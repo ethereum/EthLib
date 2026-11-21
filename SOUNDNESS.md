@@ -1309,6 +1309,8 @@ RFC 5280 §4.1.2.2 asks certificate users to handle unusual serial numbers, and 
 `authenticate_peerId` says that the returned peer ID belongs to the host key in the libp2p extension.
 For a secp256k1 key it is the identity peer ID of the key's point, and for a P-256 key the SHA-256 peer ID of its protobuf.
 In both cases the host signature verifies over `libp2p-tls-handshake:` and the certificate's exact encoded key.
+`readSignedKey_eq_ok_iff` states that the libp2p extension value reads exactly when it is a SEQUENCE of two OCTET STRINGs, the SignedKey of libp2p TLS.
+It reads as the octets of the key, then of the signature, so another tag, a third field or a trailing octet is rejected.
 `authenticate_single`, `authenticate_empty`, `authenticate_validity`, `authenticate_extension` and `authenticate_critical` reject a chain of another length, a time outside the interval, a missing libp2p extension and another critical extension.
 `authenticatePeer_peerId` proves that a dialer that succeeds gets the peer ID it expected.
 These are correctness properties of the checks, not an unforgeability theorem.
