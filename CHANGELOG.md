@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `byte_eq_ok_iff` (`Execution/Proofs/Rpc/Base.lean`) states the reader of the `byte` schema of the execution JSON-RPC API in full.
+  A byte reads exactly from its quantity, such as `0x5`, or from its two lowercase hex digits, such as `0x05`, which the pattern `^0x[0-9a-f]{1,2}$` admits.
+  So `0x` alone, an uppercase digit and three digits are rejected, as in the `yParity` of an authorization of a call request.
+  Before, only the round trip of the writer was proved, and that round trip never reads `0x` alone.
+
 - In Lean, `EthLib.Consensus.nextSlot_boundary_of_crossing` proves that advancing one slot into a later epoch lands on its first slot (`Consensus/Proofs/Time.lean`).
 
 - In Lean, at every fork before Gloas, Phase 0 included, the root that any one call of an honest validator stores lies on later honest heads, under the run premises and the obligations of each call (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
