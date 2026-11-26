@@ -9,6 +9,8 @@ public import EthLib.Execution.Proofs.Transactions.Network
 /-!
 # Proofs: the submission of a raw transaction
 
+A blob transaction is read only in its network form, from Dencun.
+
 The hash that a submission returns is the hash of the transaction that its raw form holds.
 
 A network form is accepted only when its blobs pass their checks, KZG proofs included.
@@ -31,6 +33,61 @@ namespace EthLib.Execution.Rpc
 open EthLib.Base
 open EthLib.Execution.Transactions
 open EthLib.Cryptography.Hash.Keccak (keccak256)
+
+/-- The raw form decodes to a network form exactly when the decoder of that form reads it.
+
+It decodes to any other form exactly to a transaction of a block that is not a blob transaction.
+-/
+theorem decodeRawTransaction_eq_ok_iff (fork : Fork) (bytes : ByteArray) (raw : RawTransaction) :
+    decodeRawTransaction fork bytes = .ok raw ↔
+      match raw with
+      | .plain tx => decodeTransaction fork bytes = .ok tx ∧ tx.type ≠ 3
+      | .network w => decodeNetwork fork bytes = .ok w := by
+  -- The first byte of decoded bytes is the type of the transaction.
+  have head {tx : Transaction} (h : decodeTransaction fork bytes = .ok tx) :
+      tx.type = 3 ↔ bytes.data[0]? = some 3 := by
+    obtain ⟨h0, hLegacy, hTyped⟩ :=
+      encodeTransaction_head (encodeTransaction_of_decodeTransaction h).1
+    have hget : bytes.data[0]? = some bytes[0] :=
+      Array.getElem?_eq_getElem (by simpa using h0)
+    rw [hget, Option.some.injEq]
+    constructor
+    · intro h3
+      rw [hTyped (by rw [h3]; decide), h3]
+    · intro h3
+      have hne : tx.type ≠ 0 := fun hz => by
+        have := hLegacy.mp hz
+        rw [h3] at this
+        exact absurd this (by decide)
+      rw [← hTyped hne, h3]
+  -- Bytes of a network form start with the type 3, at a fork from Dencun.
+  have net {w : NetworkBlobTransaction} (h : decodeNetwork fork bytes = .ok w) :
+      bytes.data[0]? = some 3 ∧ .dencun ≤ fork := by
+    unfold decodeNetwork at h
+    split at h
+    · exact nomatch h
+    · rename_i type payload hbytes
+      split at h
+      · rename_i hc
+        refine ⟨?_, hc.2⟩
+        rw [← Array.getElem?_toList, hbytes, hc.1]
+        rfl
+      · exact nomatch h
+  unfold decodeRawTransaction
+  split
+  · rename_i hc
+    rcases hd : decodeNetwork fork bytes with e | w <;> cases raw <;>
+      simp [Functor.map, Except.map]
+    all_goals exact fun h => (head h).mpr hc.1
+  · rename_i hc
+    rcases hd : decodeTransaction fork bytes with e | tx <;> cases raw <;>
+      simp [Functor.map, Except.map, Except.mapError]
+    · exact fun h => hc (net h)
+    · rintro rfl h3
+      refine hc ⟨(head hd).mp h3, ?_⟩
+      have hFork := (encodeTransaction_of_decodeTransaction hd).2
+      cases tx <;> simp_all [Transaction.type, Transaction.fork, typeFork]
+    · exact fun h => hc (net h)
 
 /-- The hash of an accepted submission is the hash of the transaction of its raw form.
 
