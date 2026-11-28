@@ -1201,8 +1201,8 @@ Not yet released.
 - `LookaheadActive` says that, from Fulu, each entry of the proposer lookahead of a state is active in its epoch.
   Position `k` is `k / SLOTS_PER_EPOCH` epochs after the current epoch.
   `Run.lookaheadActive` states it along every run from genesis, when `MAX_SEED_LOOKAHEAD` is above `MIN_SEED_LOOKAHEAD`.
-  `LookaheadActive.proposer_active` states that a proposer read from a state that holds it is active in the epoch of the state.
-  The pin's whistleblower and sync bounds read it to show that a validator that exited before the finalized epoch proposes no block.
+  `LookaheadActive.proposer_active` states that, under it, a successful proposer read is active in the current epoch of the state.
+  The pin's whistleblower and sync bounds read it to show that a validator that exited by the finalized epoch proposes no block.
 
 - `processBlock_proposerLookahead` states that a successful block leaves the proposer lookahead unchanged.
   `processEpoch_lookahead_cut` states that, from Fulu, an epoch draws its new last epoch of proposers from a state just before that draw.
@@ -1402,6 +1402,22 @@ Not yet released.
   EIP-8159 lets the peer stop appending lists at its 2 MiB soft limit, so `Message.accessListsResponse` no longer refuses a response cut at the tail.
   `Message.accessListsResponse_eq_true_iff` (`Execution/Proofs/Network/Message.lean`) asks for no more entries than expected hashes, in place of exactly one entry per hash.
   The Python binding `execution.network.access_lists_answer` accepts such a response.
+
+- In Lean, the replay helpers of the pin's drift bound hold from Electra to before Gloas, not only from Fulu (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  With `LookaheadActive`, a successful proposer read returns a validator active in the state's current epoch at every fork.
+  Before Fulu the invariant is vacuous, and the proposer is sampled from the active indices.
+  From Fulu the invariant constrains the cached proposer indices.
+  `PinDrift.Internal.block_gross_keys` and `PinDrift.Internal.block_step_gross_keys` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`) take `(electra : .pectra ≤ _)` in place of `(fulu : .fusaka ≤ _)`, with the same position, other premises and conclusion.
+  `PinDrift.Internal.credited_pieces_seated` and `PinDrift.Internal.credited_pieces` (`Setting.lean`) take `.pectra ≤ x.fork` in place of `.fusaka ≤ x.fork` for the start of the run.
+  `PinDrift.Internal.credited_piece` (`Setting.lean`) takes `(electra : .pectra ≤ x.fork)` in place of `(fulu : .fusaka ≤ x.fork) (altair : .altair ≤ x.fork)`, and reads the starting committee at the Altair floor that Electra gives.
+  `PinDrift.Internal.Run.syncDebits_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/SeatDebits.lean`) takes `(electra : .pectra ≤ x.fork)` in place of `(fulu : .fusaka ≤ x.fork)`.
+  Its total premise, and the apartness premise of its movement bound, take a selection argument and cover only the blocks that start by epoch `high + 1`.
+  `LookaheadActive.proposer_active` (`Consensus/Proofs/Transition/LookaheadActive.lean`) drops its premise `(fulu : .fusaka ≤ fork)`.
+  The pin's endpoint keeps its Fulu floor, so `JustifiedPinned` stays without a proof at Electra.
+  Migration: with `fulu` the former proof of `.fusaka ≤ _`, pass `Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) fulu` in place of it to `block_gross_keys`, `block_step_gross_keys`, `credited_pieces_seated`, `credited_pieces` and `Run.syncDebits_le`.
+  For `Run.syncDebits_le`, pass `fun step member _ => band step member` for the old `band`, and the same form for the movement bound's apartness.
+  For `credited_piece`, pass the Electra term in place of `fulu` and delete the `altair` argument.
+  For `LookaheadActive.proposer_active`, delete the `fulu` argument.
 
 - From Gloas, a proposer refuses a fetched bid whose block hash equals its parent hash, as the Builder API now requires ([#5025](https://github.com/ethereum/EthLib/issues/5025)).
   `BuilderApi.ValidateBidError` gains `repeatsParentHash`, which gives that hash, and `BuilderApi.validateBid` checks the rule after the parent hash.

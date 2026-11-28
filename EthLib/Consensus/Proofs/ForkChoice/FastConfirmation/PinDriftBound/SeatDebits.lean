@@ -498,11 +498,14 @@ def stepApart (keys : Finset ℕ) :
 
 The credits and debits together fit one envelope and proposer share for each seat and block. -/
 private theorem run_syncDebits_le {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (fulu : .fusaka ≤ x.fork) (early : y.fork < .glamsterdam) (high : ℕ)
+    (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam) (high : ℕ)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
     (total : ℕ)
     (band : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
-      tail.Contains step → ∀ t : Gwei, getTotalActiveBalance w.state = .ok t →
+      tail.Contains step → (match step with
+        | .slot _ => False
+        | .block .. => (getCurrentEpoch u.state).toNat ≤ high + 1) →
+      ∀ t : Gwei, getTotalActiveBalance w.state = .ok t →
         2 * t.toNat ≤ 3 * total)
     (keys : Finset ℕ) :
     ∑ i ∈ keys, (events.map (PinDrift.Internal.syncDebit i)).sum ≤
@@ -513,7 +516,10 @@ private theorem run_syncDebits_le {x y : ForkedBeaconState preset} (tail : Run c
         preset total) ∧
     (∀ debited moving : Finset ℕ, Disjoint debited moving →
       (∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
-        tail.Contains step → PinDrift.Internal.stepApart moving step) →
+        tail.Contains step → (match step with
+          | .slot _ => False
+          | .block .. => (getCurrentEpoch u.state).toNat ≤ high + 1) →
+        PinDrift.Internal.stepApart moving step) →
       PinDrift.Internal.syncSeatMoves debited moving events ≤
         tail.blockCount *
           (preset.SYNC_COMMITTEE_SIZE.toNat * PinTerms.syncEnvelope preset total)) := by
@@ -521,23 +527,29 @@ private theorem run_syncDebits_le {x y : ForkedBeaconState preset} (tail : Run c
   | nil =>
     simp only [Run.balanceEvents, pure, Except.pure, Except.ok.injEq] at replayed
     subst replayed
-    simp [Run.blockCount, PinDrift.Internal.syncSeatMoves]
+    -- The selection guard is a `match` on the step, so `simp` must not see it.
+    exact ⟨by simp [Run.blockCount], by simp [Run.blockCount],
+      fun _ _ _ _ => by simp [Run.blockCount, PinDrift.Internal.syncSeatMoves]⟩
   | @snoc middle last pre step ih =>
     have earlyMiddle : middle.fork < .glamsterdam :=
       Nat.lt_of_le_of_lt step.chainStep.fork_le early
-    have fuluMiddle : .fusaka ≤ middle.fork :=
-      Nat.le_trans fulu (fork_le_of_chainSteps pre.chainSteps)
+    have electraMiddle : .pectra ≤ middle.fork :=
+      Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
     simp only [Run.balanceEvents, bind_ok_iff] at replayed
     obtain ⟨prior, priorOk, rest⟩ := replayed
     obtain ⟨priorDebits, priorMoves, priorApart⟩ := ih earlyMiddle priorOk
-      (fun inner member => band inner (Run.Contains.earlier member step))
+      (fun inner member selected => band inner (Run.Contains.earlier member step) selected)
     have priorApart' := fun (debited moving : Finset ℕ) (apartSets : Disjoint debited moving)
         (apart : ∀ {u w : ForkedBeaconState preset} (inner : Step config checks u w),
-          (pre.snoc step).Contains inner → PinDrift.Internal.stepApart moving inner) =>
-      priorApart debited moving apartSets fun inner member =>
-        apart inner (Run.Contains.earlier member step)
+          (pre.snoc step).Contains inner → (match inner with
+            | .slot _ => False
+            | .block .. => (getCurrentEpoch u.state).toNat ≤ high + 1) →
+          PinDrift.Internal.stepApart moving inner) =>
+      priorApart debited moving apartSets fun inner member selected =>
+        apart inner (Run.Contains.earlier member step) selected
     split at rest
-    · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
+    · rename_i selected
+      simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
       obtain ⟨added, addedOk, rfl⟩ := rest
       have debitsSplit : ∑ i ∈ keys, ((prior ++ added).map (PinDrift.Internal.syncDebit i)).sum =
           ∑ i ∈ keys, (prior.map (PinDrift.Internal.syncDebit i)).sum +
@@ -546,7 +558,7 @@ private theorem run_syncDebits_le {x y : ForkedBeaconState preset} (tail : Run c
       rw [debitsSplit, sum_syncMoves_append]
       cases step with
       | slot ok =>
-        have zero := PinDrift.Internal.slot_syncDebit_zero (Nat.le_trans (by decide) fuluMiddle) ok
+        have zero := PinDrift.Internal.slot_syncDebit_zero electraMiddle ok
           early addedOk
         have none : ∀ debited moving : Finset ℕ, PinDrift.Internal.syncSeatMoves debited moving
           added = 0 := by
@@ -557,16 +569,23 @@ private theorem run_syncDebits_le {x y : ForkedBeaconState preset} (tail : Run c
         · simpa [fun i => (zero i).1, fun i => (zero i).2, Run.blockCount] using priorDebits
         · simpa [fun i => (zero i).1, fun i => (zero i).2, Run.blockCount] using priorMoves
         · rw [syncSeatMoves_append, none]
-          simpa [Run.blockCount] using priorApart' debited moving apartSets apart
+          have prior := priorApart' debited moving apartSets apart
+          simp only [Run.blockCount, Nat.add_zero] at prior ⊢
+          exact prior
       | @block fork before after engine signed due ok =>
         have altair : Fork.altair ≤ fork :=
-          Nat.le_trans (show Fork.altair ≤ Fork.fusaka by decide) fuluMiddle
+          Nat.le_trans (show Fork.altair ≤ Fork.pectra by decide) electraMiddle
         have replay := Step.balanceEvents_block early addedOk
         obtain ⟨bound, boundMoves, boundApart⟩ := block_syncDebits_le early altair replay total
-          (fun T hT => band _ (Run.Contains.last pre _) T hT) keys
-        simp only [Run.blockCount, Nat.add_mul, Nat.one_mul]
-        refine ⟨by omega, by omega, fun debited moving apartSets apart => ?_⟩
-        have here := boundApart debited moving apartSets (apart _ (Run.Contains.last pre _))
+          (fun T hT => band _ (Run.Contains.last pre _) selected T hT) keys
+        have count : (pre.snoc (Step.block engine signed due ok)).blockCount =
+            pre.blockCount + 1 := rfl
+        rw [count]
+        refine ⟨by rw [Nat.add_mul, Nat.one_mul]; omega, by rw [Nat.add_mul, Nat.one_mul]; omega,
+          fun debited moving apartSets apart => ?_⟩
+        rw [Nat.add_mul, Nat.one_mul]
+        have here := boundApart debited moving apartSets
+          (apart _ (Run.Contains.last pre _) selected)
         have before := priorApart' debited moving apartSets apart
         rw [syncSeatMoves_append]
         omega
@@ -574,7 +593,11 @@ private theorem run_syncDebits_le {x y : ForkedBeaconState preset} (tail : Run c
       subst rest
       cases step with
       | slot ok =>
-        simpa [Run.blockCount] using And.intro priorDebits (And.intro priorMoves priorApart')
+        refine ⟨by simpa [Run.blockCount] using priorDebits, by simpa [Run.blockCount] using
+          priorMoves, fun debited moving apartSets apart => ?_⟩
+        have prior := priorApart' debited moving apartSets apart
+        simp only [Run.blockCount] at prior ⊢
+        exact prior
       | block =>
         exact ⟨priorDebits.trans (Nat.mul_le_mul_right _ (Nat.le_succ _)),
           priorMoves.trans (Nat.mul_le_mul_right _ (Nat.le_succ _)),
@@ -598,16 +621,27 @@ private theorem Run.blockCount_mul_le {x y : ForkedBeaconState preset}
         Nat.mul_le_mul_right _ (Run.blockCount_le_epochs tail (Nat.pos_of_ne_zero empty))
     _ = _ := by ring
 
-/-- The sync debits of any set of keys over a run from Fulu fit one envelope per seat per slot.
+/-- A successful replay bounds sync debits, and sync credits plus debits, for the given keys.
 
-The slots are those of the epochs that the run touches. -/
+The replay keeps only the steps whose input epoch is at most `high + 1`.
+
+A block is selected when the replay keeps it, and a slot step is never selected.
+
+The budgets count the slots of all epochs touched by the run.
+
+The run starts at or after Electra and ends before Gloas.
+
+Only selected blocks need the three-halves total bound at their post-state. -/
 theorem Run.syncDebits_le {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (fulu : .fusaka ≤ x.fork) (early : y.fork < .glamsterdam) (high : ℕ)
+    (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam) (high : ℕ)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
     (total : ℕ)
-    -- Every total along the run is within three halves of `total`.
+    -- At each selected block's end, every successful total read is at most three halves of `total`.
     (band : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
-      tail.Contains step → ∀ t : Gwei, getTotalActiveBalance w.state = .ok t →
+      tail.Contains step → (match step with
+        | .slot _ => False
+        | .block .. => (getCurrentEpoch u.state).toNat ≤ high + 1) →
+      ∀ t : Gwei, getTotalActiveBalance w.state = .ok t →
         2 * t.toNat ≤ 3 * total)
     (keys : Finset ℕ) :
     -- Each block debits the keys at most one participant reward per seat.
@@ -621,14 +655,15 @@ theorem Run.syncDebits_le {x y : ForkedBeaconState preset} (tail : Run config ch
       ((getCurrentEpoch y.state).toNat + 1 - (getCurrentEpoch x.state).toNat) *
         preset.SLOTS_PER_EPOCH.toNat * preset.SYNC_COMMITTEE_SIZE.toNat *
           PinDrift.Internal.syncSeatEnvelope preset total ∧
-    -- Assume that no block's proposer is among the keys.
+    -- Take disjoint debited and moving keys, with no selected block's post-state proposer moving.
     --
-    -- Then each block moves them at most one participant reward.
-    --
-    -- That reward is per seat.
+    -- Then each block moves them at most one participant reward per seat.
     (∀ debited moving : Finset ℕ, Disjoint debited moving →
       (∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
-        tail.Contains step → PinDrift.Internal.stepApart moving step) →
+        tail.Contains step → (match step with
+          | .slot _ => False
+          | .block .. => (getCurrentEpoch u.state).toNat ≤ high + 1) →
+        PinDrift.Internal.stepApart moving step) →
       PinDrift.Internal.syncSeatMoves debited moving events ≤
         ((getCurrentEpoch y.state).toNat + 1 - (getCurrentEpoch x.state).toNat) *
           preset.SLOTS_PER_EPOCH.toNat * preset.SYNC_COMMITTEE_SIZE.toNat *
@@ -638,7 +673,7 @@ theorem Run.syncDebits_le {x y : ForkedBeaconState preset} (tail : Run config ch
     unfold PinTerms.syncEnvelope
     rw [empty]
     simp
-  have bounds := run_syncDebits_le tail fulu early high replayed total band keys
+  have bounds := run_syncDebits_le tail electra early high replayed total band keys
   exact ⟨bounds.1.trans (Run.blockCount_mul_le tail _ empty),
     bounds.2.1.trans (Run.blockCount_mul_le tail _ fun e => by
       unfold PinDrift.Internal.syncSeatEnvelope
