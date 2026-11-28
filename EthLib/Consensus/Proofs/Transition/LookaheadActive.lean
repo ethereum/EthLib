@@ -13,7 +13,7 @@ From Fulu the state keeps the proposers of the current epoch and of the epochs a
 
 Along a run from genesis, each of them is active in its epoch.
 
-With `LookaheadActive`, a successful proposer read is active at every fork.
+Under this invariant, a successful proposer read is active in the current epoch at every fork.
 
 Before Fulu that holds because the proposer is sampled from the active indices.
 -/
@@ -204,11 +204,13 @@ theorem Run.lookaheadActive {g x : ForkedBeaconState preset}
     exact fun fulu => (Nat.not_le_of_lt before (Nat.le_trans (by decide) fulu)).elim
   | snoc pre step ih => exact LookaheadActive.chainStep covers step.chainStep ih
 
-/-- With `LookaheadActive`, a successful proposer read returns an active validator at every fork.
+/-- Under the lookahead invariant, a successful proposer read returns an active validator.
 
-The validator is active in the state's current epoch.
+The validator is active in the state's current epoch, at every fork.
 
-The invariant is vacuous before Fulu; from Fulu it constrains the cached proposer indices. -/
+Before Fulu the invariant is vacuous, and the proposer is sampled from the active indices.
+
+From Fulu the invariant constrains the cached proposer indices. -/
 theorem LookaheadActive.proposer_active {state : BeaconState preset fork}
     (h : LookaheadActive state) {proposer : ValidatorIndex}
     (ok : getBeaconProposerIndex state = .ok proposer) :

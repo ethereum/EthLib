@@ -1464,7 +1464,7 @@ private theorem blockReplay_proposer_credits {fork : Fork} {a t : BeaconState pr
 
 That sync credit is for a key seated after the block.
 
-A sync credit to the proposer need not establish that the proposer holds a seat.
+A sync credit to the proposer may fall in the first case, with no seat shown.
 
 The block is replayed from Electra and before Gloas, at a state reached from genesis.
 
@@ -1709,7 +1709,7 @@ private theorem step_deposit_keys {g : ForkedBeaconState preset}
       have := quiet i fun e mem dep => absurd ⟨e, mem, dep⟩ any
       omega
 
-/-- The run stays in one sync period.
+/-- The keys that a run inside one sync period credits or debits fit three small sets.
 
 The scans and replay include only steps whose input epoch is at most `high + 1`.
 
@@ -1719,7 +1719,7 @@ Positive sync debits in a successful replay go to starting committee keys.
 
 Slot deposit credits are bounded in number of keys by the per-epoch cap times the elapsed epochs.
 
-Those epochs, like the whole block count that bounds the proposer keys, are the whole run's.
+The block count and the elapsed epochs in these bounds are those of the whole run.
 
 The run starts at or after Electra at a state reached from genesis and ends before Gloas. -/
 theorem credited_piece {g : ForkedBeaconState preset}
@@ -1930,7 +1930,9 @@ private theorem seat_positions {g : ForkedBeaconState preset}
     exact Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (Array.getElem?_eq_some_iff.mp found).1,
       w, found, mem⟩
 
-/-- The scans and replay include only steps whose input epoch is at most `high + 1`.
+/-- The keys that a run credits or debits fit three sets, counted by the sync periods it touches.
+
+The scans and replay include only steps whose input epoch is at most `high + 1`.
 
 Positive block credits from rewards, slashings or sync go to proposers or committee keys.
 
@@ -2160,7 +2162,9 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
         · omega
         · simpa [j0] using hL
 
-/-- The scans and replay include only steps whose input epoch is at most `high + 1`.
+/-- The keys that a run credits or debits fit three sets, counted by the sync periods it touches.
+
+The scans and replay include only steps whose input epoch is at most `high + 1`.
 
 Two sets cover positive block credits from rewards, slashings or sync.
 
