@@ -20,7 +20,7 @@ namespace EthLib.Cryptography.Unicode.Data
 
 
 /-- Part 1 of the decompositions table. -/
-def decompositions0 : Array (Nat × List Nat) := #[
+def decompositions0 : List (Nat × List Nat) := [
   (0xA0, [0x20]),
   (0xA8, [0x20, 0x308]),
   (0xAA, [0x61]),
@@ -89,7 +89,7 @@ def decompositions0 : Array (Nat × List Nat) := #[
 
 
 /-- Part 2 of the decompositions table. -/
-def decompositions1 : Array (Nat × List Nat) := #[
+def decompositions1 : List (Nat × List Nat) := [
   (0xFC, [0x75, 0x308]),
   (0xFD, [0x79, 0x301]),
   (0xFF, [0x79, 0x308]),
@@ -158,7 +158,7 @@ def decompositions1 : Array (Nat × List Nat) := #[
 
 
 /-- Part 3 of the decompositions table. -/
-def decompositions2 : Array (Nat × List Nat) := #[
+def decompositions2 : List (Nat × List Nat) := [
   (0x145, [0x4E, 0x327]),
   (0x146, [0x6E, 0x327]),
   (0x147, [0x4E, 0x30C]),
@@ -227,7 +227,7 @@ def decompositions2 : Array (Nat × List Nat) := #[
 
 
 /-- Part 4 of the decompositions table. -/
-def decompositions3 : Array (Nat × List Nat) := #[
+def decompositions3 : List (Nat × List Nat) := [
   (0x1CB, [0x4E, 0x6A]),
   (0x1CC, [0x6E, 0x6A]),
   (0x1CD, [0x41, 0x30C]),
@@ -296,7 +296,7 @@ def decompositions3 : Array (Nat × List Nat) := #[
 
 
 /-- Part 5 of the decompositions table. -/
-def decompositions4 : Array (Nat × List Nat) := #[
+def decompositions4 : List (Nat × List Nat) := [
   (0x210, [0x52, 0x30F]),
   (0x211, [0x72, 0x30F]),
   (0x212, [0x52, 0x311]),
@@ -365,7 +365,7 @@ def decompositions4 : Array (Nat × List Nat) := #[
 
 
 /-- Part 6 of the decompositions table. -/
-def decompositions5 : Array (Nat × List Nat) := #[
+def decompositions5 : List (Nat × List Nat) := [
   (0x38F, [0x3A9, 0x301]),
   (0x390, [0x3B9, 0x308, 0x301]),
   (0x3AA, [0x399, 0x308]),
@@ -434,7 +434,7 @@ def decompositions5 : Array (Nat × List Nat) := #[
 
 
 /-- Part 7 of the decompositions table. -/
-def decompositions6 : Array (Nat × List Nat) := #[
+def decompositions6 : List (Nat × List Nat) := [
   (0x4E7, [0x43E, 0x308]),
   (0x4EA, [0x4E8, 0x308]),
   (0x4EB, [0x4E9, 0x308]),
@@ -503,7 +503,7 @@ def decompositions6 : Array (Nat × List Nat) := #[
 
 
 /-- Part 8 of the decompositions table. -/
-def decompositions7 : Array (Nat × List Nat) := #[
+def decompositions7 : List (Nat × List Nat) := [
   (0xCCB, [0xCC6, 0xCC2, 0xCD5]),
   (0xD4A, [0xD46, 0xD3E]),
   (0xD4B, [0xD47, 0xD3E]),
@@ -572,7 +572,7 @@ def decompositions7 : Array (Nat × List Nat) := #[
 
 
 /-- Part 9 of the decompositions table. -/
-def decompositions8 : Array (Nat × List Nat) := #[
+def decompositions8 : List (Nat × List Nat) := [
   (0x1D41, [0x55]),
   (0x1D42, [0x57]),
   (0x1D43, [0x61]),
@@ -641,7 +641,7 @@ def decompositions8 : Array (Nat × List Nat) := #[
 
 
 /-- Part 10 of the decompositions table. -/
-def decompositions9 : Array (Nat × List Nat) := #[
+def decompositions9 : List (Nat × List Nat) := [
   (0x1DB1, [0x275]),
   (0x1DB2, [0x278]),
   (0x1DB3, [0x282]),
@@ -710,7 +710,7 @@ def decompositions9 : Array (Nat × List Nat) := #[
 
 
 /-- Part 11 of the decompositions table. -/
-def decompositions10 : Array (Nat × List Nat) := #[
+def decompositions10 : List (Nat × List Nat) := [
   (0x1E31, [0x6B, 0x301]),
   (0x1E32, [0x4B, 0x323]),
   (0x1E33, [0x6B, 0x323]),
@@ -779,7 +779,7 @@ def decompositions10 : Array (Nat × List Nat) := #[
 
 
 /-- Part 12 of the decompositions table. -/
-def decompositions11 : Array (Nat × List Nat) := #[
+def decompositions11 : List (Nat × List Nat) := [
   (0x1E71, [0x74, 0x32D]),
   (0x1E72, [0x55, 0x324]),
   (0x1E73, [0x75, 0x324]),
@@ -848,7 +848,7 @@ def decompositions11 : Array (Nat × List Nat) := #[
 
 
 /-- Part 13 of the decompositions table. -/
-def decompositions12 : Array (Nat × List Nat) := #[
+def decompositions12 : List (Nat × List Nat) := [
   (0x1EB5, [0x61, 0x306, 0x303]),
   (0x1EB6, [0x41, 0x323, 0x306]),
   (0x1EB7, [0x61, 0x323, 0x306]),
@@ -917,7 +917,7 @@ def decompositions12 : Array (Nat × List Nat) := #[
 
 
 /-- Part 14 of the decompositions table. -/
-def decompositions13 : Array (Nat × List Nat) := #[
+def decompositions13 : List (Nat × List Nat) := [
   (0x1EF5, [0x79, 0x323]),
   (0x1EF6, [0x59, 0x309]),
   (0x1EF7, [0x79, 0x309]),
@@ -986,7 +986,7 @@ def decompositions13 : Array (Nat × List Nat) := #[
 
 
 /-- Part 15 of the decompositions table. -/
-def decompositions14 : Array (Nat × List Nat) := #[
+def decompositions14 : List (Nat × List Nat) := [
   (0x1F3F, [0x399, 0x314, 0x342]),
   (0x1F40, [0x3BF, 0x313]),
   (0x1F41, [0x3BF, 0x314]),
@@ -1055,7 +1055,7 @@ def decompositions14 : Array (Nat × List Nat) := #[
 
 
 /-- Part 16 of the decompositions table. -/
-def decompositions15 : Array (Nat × List Nat) := #[
+def decompositions15 : List (Nat × List Nat) := [
   (0x1F89, [0x391, 0x314, 0x345]),
   (0x1F8A, [0x391, 0x313, 0x300, 0x345]),
   (0x1F8B, [0x391, 0x314, 0x300, 0x345]),
@@ -1124,7 +1124,7 @@ def decompositions15 : Array (Nat × List Nat) := #[
 
 
 /-- Part 17 of the decompositions table. -/
-def decompositions16 : Array (Nat × List Nat) := #[
+def decompositions16 : List (Nat × List Nat) := [
   (0x1FCB, [0x397, 0x301]),
   (0x1FCC, [0x397, 0x345]),
   (0x1FCD, [0x20, 0x313, 0x300]),
@@ -1193,7 +1193,7 @@ def decompositions16 : Array (Nat × List Nat) := #[
 
 
 /-- Part 18 of the decompositions table. -/
-def decompositions17 : Array (Nat × List Nat) := #[
+def decompositions17 : List (Nat × List Nat) := [
   (0x2034, [0x2032, 0x2032, 0x2032]),
   (0x2036, [0x2035, 0x2035]),
   (0x2037, [0x2035, 0x2035, 0x2035]),
@@ -1262,7 +1262,7 @@ def decompositions17 : Array (Nat × List Nat) := #[
 
 
 /-- Part 19 of the decompositions table. -/
-def decompositions18 : Array (Nat × List Nat) := #[
+def decompositions18 : List (Nat × List Nat) := [
   (0x210D, [0x48]),
   (0x210E, [0x68]),
   (0x210F, [0x127]),
@@ -1331,7 +1331,7 @@ def decompositions18 : Array (Nat × List Nat) := #[
 
 
 /-- Part 20 of the decompositions table. -/
-def decompositions19 : Array (Nat × List Nat) := #[
+def decompositions19 : List (Nat × List Nat) := [
   (0x2163, [0x49, 0x56]),
   (0x2164, [0x56]),
   (0x2165, [0x56, 0x49]),
@@ -1400,7 +1400,7 @@ def decompositions19 : Array (Nat × List Nat) := #[
 
 
 /-- Part 21 of the decompositions table. -/
-def decompositions20 : Array (Nat × List Nat) := #[
+def decompositions20 : List (Nat × List Nat) := [
   (0x2288, [0x2286, 0x338]),
   (0x2289, [0x2287, 0x338]),
   (0x22AC, [0x22A2, 0x338]),
@@ -1469,7 +1469,7 @@ def decompositions20 : Array (Nat × List Nat) := #[
 
 
 /-- Part 22 of the decompositions table. -/
-def decompositions21 : Array (Nat × List Nat) := #[
+def decompositions21 : List (Nat × List Nat) := [
   (0x2490, [0x39, 0x2E]),
   (0x2491, [0x31, 0x30, 0x2E]),
   (0x2492, [0x31, 0x31, 0x2E]),
@@ -1538,7 +1538,7 @@ def decompositions21 : Array (Nat × List Nat) := #[
 
 
 /-- Part 23 of the decompositions table. -/
-def decompositions22 : Array (Nat × List Nat) := #[
+def decompositions22 : List (Nat × List Nat) := [
   (0x24D0, [0x61]),
   (0x24D1, [0x62]),
   (0x24D2, [0x63]),
@@ -1607,7 +1607,7 @@ def decompositions22 : Array (Nat × List Nat) := #[
 
 
 /-- Part 24 of the decompositions table. -/
-def decompositions23 : Array (Nat × List Nat) := #[
+def decompositions23 : List (Nat × List Nat) := [
   (0x2F1B, [0x53B6]),
   (0x2F1C, [0x53C8]),
   (0x2F1D, [0x53E3]),
@@ -1676,7 +1676,7 @@ def decompositions23 : Array (Nat × List Nat) := #[
 
 
 /-- Part 25 of the decompositions table. -/
-def decompositions24 : Array (Nat × List Nat) := #[
+def decompositions24 : List (Nat × List Nat) := [
   (0x2F5B, [0x7259]),
   (0x2F5C, [0x725B]),
   (0x2F5D, [0x72AC]),
@@ -1745,7 +1745,7 @@ def decompositions24 : Array (Nat × List Nat) := #[
 
 
 /-- Part 26 of the decompositions table. -/
-def decompositions25 : Array (Nat × List Nat) := #[
+def decompositions25 : List (Nat × List Nat) := [
   (0x2F9B, [0x8D70]),
   (0x2F9C, [0x8DB3]),
   (0x2F9D, [0x8EAB]),
@@ -1814,7 +1814,7 @@ def decompositions25 : Array (Nat × List Nat) := #[
 
 
 /-- Part 27 of the decompositions table. -/
-def decompositions26 : Array (Nat × List Nat) := #[
+def decompositions26 : List (Nat × List Nat) := [
   (0x304C, [0x304B, 0x3099]),
   (0x304E, [0x304D, 0x3099]),
   (0x3050, [0x304F, 0x3099]),
@@ -1883,7 +1883,7 @@ def decompositions26 : Array (Nat × List Nat) := #[
 
 
 /-- Part 28 of the decompositions table. -/
-def decompositions27 : Array (Nat × List Nat) := #[
+def decompositions27 : List (Nat × List Nat) := [
   (0x3133, [0x11AA]),
   (0x3134, [0x1102]),
   (0x3135, [0x11AC]),
@@ -1952,7 +1952,7 @@ def decompositions27 : Array (Nat × List Nat) := #[
 
 
 /-- Part 29 of the decompositions table. -/
-def decompositions28 : Array (Nat × List Nat) := #[
+def decompositions28 : List (Nat × List Nat) := [
   (0x3173, [0x1120]),
   (0x3174, [0x1122]),
   (0x3175, [0x1123]),
@@ -2021,7 +2021,7 @@ def decompositions28 : Array (Nat × List Nat) := #[
 
 
 /-- Part 30 of the decompositions table. -/
-def decompositions29 : Array (Nat × List Nat) := #[
+def decompositions29 : List (Nat × List Nat) := [
   (0x3216, [0x28, 0x110C, 0x1161, 0x29]),
   (0x3217, [0x28, 0x110E, 0x1161, 0x29]),
   (0x3218, [0x28, 0x110F, 0x1161, 0x29]),
@@ -2090,7 +2090,7 @@ def decompositions29 : Array (Nat × List Nat) := #[
 
 
 /-- Part 31 of the decompositions table. -/
-def decompositions30 : Array (Nat × List Nat) := #[
+def decompositions30 : List (Nat × List Nat) := [
   (0x325F, [0x33, 0x35]),
   (0x3260, [0x1100]),
   (0x3261, [0x1102]),
@@ -2159,7 +2159,7 @@ def decompositions30 : Array (Nat × List Nat) := #[
 
 
 /-- Part 32 of the decompositions table. -/
-def decompositions31 : Array (Nat × List Nat) := #[
+def decompositions31 : List (Nat × List Nat) := [
   (0x32A0, [0x9805]),
   (0x32A1, [0x4F11]),
   (0x32A2, [0x5199]),
@@ -2228,7 +2228,7 @@ def decompositions31 : Array (Nat × List Nat) := #[
 
 
 /-- Part 33 of the decompositions table. -/
-def decompositions32 : Array (Nat × List Nat) := #[
+def decompositions32 : List (Nat × List Nat) := [
   (0x32E0, [0x30C1]),
   (0x32E1, [0x30C4]),
   (0x32E2, [0x30C6]),
@@ -2297,7 +2297,7 @@ def decompositions32 : Array (Nat × List Nat) := #[
 
 
 /-- Part 34 of the decompositions table. -/
-def decompositions33 : Array (Nat × List Nat) := #[
+def decompositions33 : List (Nat × List Nat) := [
   (0x3320, [0x30B5, 0x30F3, 0x30C1, 0x30FC, 0x30E0]),
   (0x3321, [0x30B7, 0x30EA, 0x30F3, 0x30AF, 0x3099]),
   (0x3322, [0x30BB, 0x30F3, 0x30C1]),
@@ -2366,7 +2366,7 @@ def decompositions33 : Array (Nat × List Nat) := #[
 
 
 /-- Part 35 of the decompositions table. -/
-def decompositions34 : Array (Nat × List Nat) := #[
+def decompositions34 : List (Nat × List Nat) := [
   (0x3360, [0x38, 0x70B9]),
   (0x3361, [0x39, 0x70B9]),
   (0x3362, [0x31, 0x30, 0x70B9]),
@@ -2435,7 +2435,7 @@ def decompositions34 : Array (Nat × List Nat) := #[
 
 
 /-- Part 36 of the decompositions table. -/
-def decompositions35 : Array (Nat × List Nat) := #[
+def decompositions35 : List (Nat × List Nat) := [
   (0x33A0, [0x63, 0x6D, 0x32]),
   (0x33A1, [0x6D, 0x32]),
   (0x33A2, [0x6B, 0x6D, 0x32]),
@@ -2504,7 +2504,7 @@ def decompositions35 : Array (Nat × List Nat) := #[
 
 
 /-- Part 37 of the decompositions table. -/
-def decompositions36 : Array (Nat × List Nat) := #[
+def decompositions36 : List (Nat × List Nat) := [
   (0x33E0, [0x31, 0x65E5]),
   (0x33E1, [0x32, 0x65E5]),
   (0x33E2, [0x33, 0x65E5]),
@@ -2573,7 +2573,7 @@ def decompositions36 : Array (Nat × List Nat) := #[
 
 
 /-- Part 38 of the decompositions table. -/
-def decompositions37 : Array (Nat × List Nat) := #[
+def decompositions37 : List (Nat × List Nat) := [
   (0xF913, [0x908F]),
   (0xF914, [0x6A02]),
   (0xF915, [0x6D1B]),
@@ -2642,7 +2642,7 @@ def decompositions37 : Array (Nat × List Nat) := #[
 
 
 /-- Part 39 of the decompositions table. -/
-def decompositions38 : Array (Nat × List Nat) := #[
+def decompositions38 : List (Nat × List Nat) := [
   (0xF953, [0x808B]),
   (0xF954, [0x51DC]),
   (0xF955, [0x51CC]),
@@ -2711,7 +2711,7 @@ def decompositions38 : Array (Nat × List Nat) := #[
 
 
 /-- Part 40 of the decompositions table. -/
-def decompositions39 : Array (Nat × List Nat) := #[
+def decompositions39 : List (Nat × List Nat) := [
   (0xF993, [0x7149]),
   (0xF994, [0x7489]),
   (0xF995, [0x79CA]),
@@ -2780,7 +2780,7 @@ def decompositions39 : Array (Nat × List Nat) := #[
 
 
 /-- Part 41 of the decompositions table. -/
-def decompositions40 : Array (Nat × List Nat) := #[
+def decompositions40 : List (Nat × List Nat) := [
   (0xF9D3, [0x9678]),
   (0xF9D4, [0x502B]),
   (0xF9D5, [0x5D19]),
@@ -2849,7 +2849,7 @@ def decompositions40 : Array (Nat × List Nat) := #[
 
 
 /-- Part 42 of the decompositions table. -/
-def decompositions41 : Array (Nat × List Nat) := #[
+def decompositions41 : List (Nat × List Nat) := [
   (0xFA18, [0x793C]),
   (0xFA19, [0x795E]),
   (0xFA1A, [0x7965]),
@@ -2918,7 +2918,7 @@ def decompositions41 : Array (Nat × List Nat) := #[
 
 
 /-- Part 43 of the decompositions table. -/
-def decompositions42 : Array (Nat × List Nat) := #[
+def decompositions42 : List (Nat × List Nat) := [
   (0xFA5F, [0x8457]),
   (0xFA60, [0x8910]),
   (0xFA61, [0x8996]),
@@ -2987,7 +2987,7 @@ def decompositions42 : Array (Nat × List Nat) := #[
 
 
 /-- Part 44 of the decompositions table. -/
-def decompositions43 : Array (Nat × List Nat) := #[
+def decompositions43 : List (Nat × List Nat) := [
   (0xFAA1, [0x7471]),
   (0xFAA2, [0x7506]),
   (0xFAA3, [0x753B]),
@@ -3056,7 +3056,7 @@ def decompositions43 : Array (Nat × List Nat) := #[
 
 
 /-- Part 45 of the decompositions table. -/
-def decompositions44 : Array (Nat × List Nat) := #[
+def decompositions44 : List (Nat × List Nat) := [
   (0xFB13, [0x574, 0x576]),
   (0xFB14, [0x574, 0x565]),
   (0xFB15, [0x574, 0x56B]),
@@ -3125,7 +3125,7 @@ def decompositions44 : Array (Nat × List Nat) := #[
 
 
 /-- Part 46 of the decompositions table. -/
-def decompositions45 : Array (Nat × List Nat) := #[
+def decompositions45 : List (Nat × List Nat) := [
   (0xFB5E, [0x67A]),
   (0xFB5F, [0x67A]),
   (0xFB60, [0x67A]),
@@ -3194,7 +3194,7 @@ def decompositions45 : Array (Nat × List Nat) := #[
 
 
 /-- Part 47 of the decompositions table. -/
-def decompositions46 : Array (Nat × List Nat) := #[
+def decompositions46 : List (Nat × List Nat) := [
   (0xFB9E, [0x6BA]),
   (0xFB9F, [0x6BA]),
   (0xFBA0, [0x6BB]),
@@ -3263,7 +3263,7 @@ def decompositions46 : Array (Nat × List Nat) := #[
 
 
 /-- Part 48 of the decompositions table. -/
-def decompositions47 : Array (Nat × List Nat) := #[
+def decompositions47 : List (Nat × List Nat) := [
   (0xFBFF, [0x6CC]),
   (0xFC00, [0x64A, 0x654, 0x62C]),
   (0xFC01, [0x64A, 0x654, 0x62D]),
@@ -3332,7 +3332,7 @@ def decompositions47 : Array (Nat × List Nat) := #[
 
 
 /-- Part 49 of the decompositions table. -/
-def decompositions48 : Array (Nat × List Nat) := #[
+def decompositions48 : List (Nat × List Nat) := [
   (0xFC3F, [0x644, 0x62C]),
   (0xFC40, [0x644, 0x62D]),
   (0xFC41, [0x644, 0x62E]),
@@ -3401,7 +3401,7 @@ def decompositions48 : Array (Nat × List Nat) := #[
 
 
 /-- Part 50 of the decompositions table. -/
-def decompositions49 : Array (Nat × List Nat) := #[
+def decompositions49 : List (Nat × List Nat) := [
   (0xFC7F, [0x642, 0x64A]),
   (0xFC80, [0x643, 0x627]),
   (0xFC81, [0x643, 0x644]),
@@ -3470,7 +3470,7 @@ def decompositions49 : Array (Nat × List Nat) := #[
 
 
 /-- Part 51 of the decompositions table. -/
-def decompositions50 : Array (Nat × List Nat) := #[
+def decompositions50 : List (Nat × List Nat) := [
   (0xFCBF, [0x641, 0x62D]),
   (0xFCC0, [0x641, 0x62E]),
   (0xFCC1, [0x641, 0x645]),
@@ -3539,7 +3539,7 @@ def decompositions50 : Array (Nat × List Nat) := #[
 
 
 /-- Part 52 of the decompositions table. -/
-def decompositions51 : Array (Nat × List Nat) := #[
+def decompositions51 : List (Nat × List Nat) := [
   (0xFCFF, [0x62D, 0x649]),
   (0xFD00, [0x62D, 0x64A]),
   (0xFD01, [0x62C, 0x649]),
@@ -3608,7 +3608,7 @@ def decompositions51 : Array (Nat × List Nat) := #[
 
 
 /-- Part 53 of the decompositions table. -/
-def decompositions52 : Array (Nat × List Nat) := #[
+def decompositions52 : List (Nat × List Nat) := [
   (0xFD51, [0x62A, 0x62D, 0x62C]),
   (0xFD52, [0x62A, 0x62D, 0x62C]),
   (0xFD53, [0x62A, 0x62D, 0x645]),
@@ -3677,7 +3677,7 @@ def decompositions52 : Array (Nat × List Nat) := #[
 
 
 /-- Part 54 of the decompositions table. -/
-def decompositions53 : Array (Nat × List Nat) := #[
+def decompositions53 : List (Nat × List Nat) := [
   (0xFD93, [0x647, 0x645, 0x62C]),
   (0xFD94, [0x647, 0x645, 0x645]),
   (0xFD95, [0x646, 0x62D, 0x645]),
@@ -3748,7 +3748,7 @@ def decompositions53 : Array (Nat × List Nat) := #[
 
 
 /-- Part 55 of the decompositions table. -/
-def decompositions54 : Array (Nat × List Nat) := #[
+def decompositions54 : List (Nat × List Nat) := [
   (0xFDFB, [0x62C, 0x644, 0x20, 0x62C, 0x644, 0x627, 0x644, 0x647]),
   (0xFDFC, [0x631, 0x6CC, 0x627, 0x644]),
   (0xFE10, [0x2C]),
@@ -3817,7 +3817,7 @@ def decompositions54 : Array (Nat × List Nat) := #[
 
 
 /-- Part 56 of the decompositions table. -/
-def decompositions55 : Array (Nat × List Nat) := #[
+def decompositions55 : List (Nat × List Nat) := [
   (0xFE68, [0x5C]),
   (0xFE69, [0x24]),
   (0xFE6A, [0x25]),
@@ -3886,7 +3886,7 @@ def decompositions55 : Array (Nat × List Nat) := #[
 
 
 /-- Part 57 of the decompositions table. -/
-def decompositions56 : Array (Nat × List Nat) := #[
+def decompositions56 : List (Nat × List Nat) := [
   (0xFEAE, [0x631]),
   (0xFEAF, [0x632]),
   (0xFEB0, [0x632]),
@@ -3955,7 +3955,7 @@ def decompositions56 : Array (Nat × List Nat) := #[
 
 
 /-- Part 58 of the decompositions table. -/
-def decompositions57 : Array (Nat × List Nat) := #[
+def decompositions57 : List (Nat × List Nat) := [
   (0xFEEE, [0x648]),
   (0xFEEF, [0x649]),
   (0xFEF0, [0x649]),
@@ -4024,7 +4024,7 @@ def decompositions57 : Array (Nat × List Nat) := #[
 
 
 /-- Part 59 of the decompositions table. -/
-def decompositions58 : Array (Nat × List Nat) := #[
+def decompositions58 : List (Nat × List Nat) := [
   (0xFF32, [0x52]),
   (0xFF33, [0x53]),
   (0xFF34, [0x54]),
@@ -4093,7 +4093,7 @@ def decompositions58 : Array (Nat × List Nat) := #[
 
 
 /-- Part 60 of the decompositions table. -/
-def decompositions59 : Array (Nat × List Nat) := #[
+def decompositions59 : List (Nat × List Nat) := [
   (0xFF72, [0x30A4]),
   (0xFF73, [0x30A6]),
   (0xFF74, [0x30A8]),
@@ -4162,7 +4162,7 @@ def decompositions59 : Array (Nat × List Nat) := #[
 
 
 /-- Part 61 of the decompositions table. -/
-def decompositions60 : Array (Nat × List Nat) := #[
+def decompositions60 : List (Nat × List Nat) := [
   (0xFFB2, [0x1107]),
   (0xFFB3, [0x1108]),
   (0xFFB4, [0x1121]),
@@ -4231,7 +4231,7 @@ def decompositions60 : Array (Nat × List Nat) := #[
 
 
 /-- Part 62 of the decompositions table. -/
-def decompositions61 : Array (Nat × List Nat) := #[
+def decompositions61 : List (Nat × List Nat) := [
   (0x10790, [0x2A9]),
   (0x10791, [0x264]),
   (0x10792, [0x262]),
@@ -4300,7 +4300,7 @@ def decompositions61 : Array (Nat × List Nat) := #[
 
 
 /-- Part 63 of the decompositions table. -/
-def decompositions62 : Array (Nat × List Nat) := #[
+def decompositions62 : List (Nat × List Nat) := [
   (0x16123, [0x1611E, 0x1611F]),
   (0x16124, [0x16129, 0x1611F]),
   (0x16125, [0x1611E, 0x16120]),
@@ -4369,7 +4369,7 @@ def decompositions62 : Array (Nat × List Nat) := #[
 
 
 /-- Part 64 of the decompositions table. -/
-def decompositions63 : Array (Nat × List Nat) := #[
+def decompositions63 : List (Nat × List Nat) := [
   (0x1D406, [0x47]),
   (0x1D407, [0x48]),
   (0x1D408, [0x49]),
@@ -4438,7 +4438,7 @@ def decompositions63 : Array (Nat × List Nat) := #[
 
 
 /-- Part 65 of the decompositions table. -/
-def decompositions64 : Array (Nat × List Nat) := #[
+def decompositions64 : List (Nat × List Nat) := [
   (0x1D446, [0x53]),
   (0x1D447, [0x54]),
   (0x1D448, [0x55]),
@@ -4507,7 +4507,7 @@ def decompositions64 : Array (Nat × List Nat) := #[
 
 
 /-- Part 66 of the decompositions table. -/
-def decompositions65 : Array (Nat × List Nat) := #[
+def decompositions65 : List (Nat × List Nat) := [
   (0x1D487, [0x66]),
   (0x1D488, [0x67]),
   (0x1D489, [0x68]),
@@ -4576,7 +4576,7 @@ def decompositions65 : Array (Nat × List Nat) := #[
 
 
 /-- Part 67 of the decompositions table. -/
-def decompositions66 : Array (Nat × List Nat) := #[
+def decompositions66 : List (Nat × List Nat) := [
   (0x1D4D2, [0x43]),
   (0x1D4D3, [0x44]),
   (0x1D4D4, [0x45]),
@@ -4645,7 +4645,7 @@ def decompositions66 : Array (Nat × List Nat) := #[
 
 
 /-- Part 68 of the decompositions table. -/
-def decompositions67 : Array (Nat × List Nat) := #[
+def decompositions67 : List (Nat × List Nat) := [
   (0x1D516, [0x53]),
   (0x1D517, [0x54]),
   (0x1D518, [0x55]),
@@ -4714,7 +4714,7 @@ def decompositions67 : Array (Nat × List Nat) := #[
 
 
 /-- Part 69 of the decompositions table. -/
-def decompositions68 : Array (Nat × List Nat) := #[
+def decompositions68 : List (Nat × List Nat) := [
   (0x1D55E, [0x6D]),
   (0x1D55F, [0x6E]),
   (0x1D560, [0x6F]),
@@ -4783,7 +4783,7 @@ def decompositions68 : Array (Nat × List Nat) := #[
 
 
 /-- Part 70 of the decompositions table. -/
-def decompositions69 : Array (Nat × List Nat) := #[
+def decompositions69 : List (Nat × List Nat) := [
   (0x1D59E, [0x79]),
   (0x1D59F, [0x7A]),
   (0x1D5A0, [0x41]),
@@ -4852,7 +4852,7 @@ def decompositions69 : Array (Nat × List Nat) := #[
 
 
 /-- Part 71 of the decompositions table. -/
-def decompositions70 : Array (Nat × List Nat) := #[
+def decompositions70 : List (Nat × List Nat) := [
   (0x1D5DE, [0x4B]),
   (0x1D5DF, [0x4C]),
   (0x1D5E0, [0x4D]),
@@ -4921,7 +4921,7 @@ def decompositions70 : Array (Nat × List Nat) := #[
 
 
 /-- Part 72 of the decompositions table. -/
-def decompositions71 : Array (Nat × List Nat) := #[
+def decompositions71 : List (Nat × List Nat) := [
   (0x1D61E, [0x57]),
   (0x1D61F, [0x58]),
   (0x1D620, [0x59]),
@@ -4990,7 +4990,7 @@ def decompositions71 : Array (Nat × List Nat) := #[
 
 
 /-- Part 73 of the decompositions table. -/
-def decompositions72 : Array (Nat × List Nat) := #[
+def decompositions72 : List (Nat × List Nat) := [
   (0x1D65E, [0x69]),
   (0x1D65F, [0x6A]),
   (0x1D660, [0x6B]),
@@ -5059,7 +5059,7 @@ def decompositions72 : Array (Nat × List Nat) := #[
 
 
 /-- Part 74 of the decompositions table. -/
-def decompositions73 : Array (Nat × List Nat) := #[
+def decompositions73 : List (Nat × List Nat) := [
   (0x1D69E, [0x75]),
   (0x1D69F, [0x76]),
   (0x1D6A0, [0x77]),
@@ -5128,7 +5128,7 @@ def decompositions73 : Array (Nat × List Nat) := #[
 
 
 /-- Part 75 of the decompositions table. -/
-def decompositions74 : Array (Nat × List Nat) := #[
+def decompositions74 : List (Nat × List Nat) := [
   (0x1D6E0, [0x3C1]),
   (0x1D6E1, [0x3C0]),
   (0x1D6E2, [0x391]),
@@ -5197,7 +5197,7 @@ def decompositions74 : Array (Nat × List Nat) := #[
 
 
 /-- Part 76 of the decompositions table. -/
-def decompositions75 : Array (Nat × List Nat) := #[
+def decompositions75 : List (Nat × List Nat) := [
   (0x1D720, [0x395]),
   (0x1D721, [0x396]),
   (0x1D722, [0x397]),
@@ -5266,7 +5266,7 @@ def decompositions75 : Array (Nat × List Nat) := #[
 
 
 /-- Part 77 of the decompositions table. -/
-def decompositions76 : Array (Nat × List Nat) := #[
+def decompositions76 : List (Nat × List Nat) := [
   (0x1D760, [0x39B]),
   (0x1D761, [0x39C]),
   (0x1D762, [0x39D]),
@@ -5335,7 +5335,7 @@ def decompositions76 : Array (Nat × List Nat) := #[
 
 
 /-- Part 78 of the decompositions table. -/
-def decompositions77 : Array (Nat × List Nat) := #[
+def decompositions77 : List (Nat × List Nat) := [
   (0x1D7A0, [0x3A1]),
   (0x1D7A1, [0x398]),
   (0x1D7A2, [0x3A3]),
@@ -5404,7 +5404,7 @@ def decompositions77 : Array (Nat × List Nat) := #[
 
 
 /-- Part 79 of the decompositions table. -/
-def decompositions78 : Array (Nat × List Nat) := #[
+def decompositions78 : List (Nat × List Nat) := [
   (0x1D7E2, [0x30]),
   (0x1D7E3, [0x31]),
   (0x1D7E4, [0x32]),
@@ -5473,7 +5473,7 @@ def decompositions78 : Array (Nat × List Nat) := #[
 
 
 /-- Part 80 of the decompositions table. -/
-def decompositions79 : Array (Nat × List Nat) := #[
+def decompositions79 : List (Nat × List Nat) := [
   (0x1E052, [0x431]),
   (0x1E053, [0x432]),
   (0x1E054, [0x433]),
@@ -5542,7 +5542,7 @@ def decompositions79 : Array (Nat × List Nat) := #[
 
 
 /-- Part 81 of the decompositions table. -/
-def decompositions80 : Array (Nat × List Nat) := #[
+def decompositions80 : List (Nat × List Nat) := [
   (0x1EE2A, [0x643]),
   (0x1EE2B, [0x644]),
   (0x1EE2C, [0x645]),
@@ -5611,7 +5611,7 @@ def decompositions80 : Array (Nat × List Nat) := #[
 
 
 /-- Part 82 of the decompositions table. -/
-def decompositions81 : Array (Nat × List Nat) := #[
+def decompositions81 : List (Nat × List Nat) := [
   (0x1EE8C, [0x645]),
   (0x1EE8D, [0x646]),
   (0x1EE8E, [0x633]),
@@ -5680,7 +5680,7 @@ def decompositions81 : Array (Nat × List Nat) := #[
 
 
 /-- Part 83 of the decompositions table. -/
-def decompositions82 : Array (Nat × List Nat) := #[
+def decompositions82 : List (Nat × List Nat) := [
   (0x1F11C, [0x28, 0x4D, 0x29]),
   (0x1F11D, [0x28, 0x4E, 0x29]),
   (0x1F11E, [0x28, 0x4F, 0x29]),
@@ -5749,7 +5749,7 @@ def decompositions82 : Array (Nat × List Nat) := #[
 
 
 /-- Part 84 of the decompositions table. -/
-def decompositions83 : Array (Nat × List Nat) := #[
+def decompositions83 : List (Nat × List Nat) := [
   (0x1F216, [0x89E3]),
   (0x1F217, [0x5929]),
   (0x1F218, [0x4EA4]),
@@ -5818,7 +5818,7 @@ def decompositions83 : Array (Nat × List Nat) := #[
 
 
 /-- Part 85 of the decompositions table. -/
-def decompositions84 : Array (Nat × List Nat) := #[
+def decompositions84 : List (Nat × List Nat) := [
   (0x2F805, [0x4FAE]),
   (0x2F806, [0x4FBB]),
   (0x2F807, [0x5002]),
@@ -5887,7 +5887,7 @@ def decompositions84 : Array (Nat × List Nat) := #[
 
 
 /-- Part 86 of the decompositions table. -/
-def decompositions85 : Array (Nat × List Nat) := #[
+def decompositions85 : List (Nat × List Nat) := [
   (0x2F845, [0x5584]),
   (0x2F846, [0x5584]),
   (0x2F847, [0x5599]),
@@ -5956,7 +5956,7 @@ def decompositions85 : Array (Nat × List Nat) := #[
 
 
 /-- Part 87 of the decompositions table. -/
-def decompositions86 : Array (Nat × List Nat) := #[
+def decompositions86 : List (Nat × List Nat) := [
   (0x2F885, [0x5E28]),
   (0x2F886, [0x5E3D]),
   (0x2F887, [0x5E69]),
@@ -6025,7 +6025,7 @@ def decompositions86 : Array (Nat × List Nat) := #[
 
 
 /-- Part 88 of the decompositions table. -/
-def decompositions87 : Array (Nat × List Nat) := #[
+def decompositions87 : List (Nat × List Nat) := [
   (0x2F8C5, [0x649D]),
   (0x2F8C6, [0x6477]),
   (0x2F8C7, [0x3A6C]),
@@ -6094,7 +6094,7 @@ def decompositions87 : Array (Nat × List Nat) := #[
 
 
 /-- Part 89 of the decompositions table. -/
-def decompositions88 : Array (Nat × List Nat) := #[
+def decompositions88 : List (Nat × List Nat) := [
   (0x2F905, [0x6D85]),
   (0x2F906, [0x23D1E]),
   (0x2F907, [0x6D34]),
@@ -6163,7 +6163,7 @@ def decompositions88 : Array (Nat × List Nat) := #[
 
 
 /-- Part 90 of the decompositions table. -/
-def decompositions89 : Array (Nat × List Nat) := #[
+def decompositions89 : List (Nat × List Nat) := [
   (0x2F945, [0x771E]),
   (0x2F946, [0x771F]),
   (0x2F947, [0x771F]),
@@ -6232,7 +6232,7 @@ def decompositions89 : Array (Nat × List Nat) := #[
 
 
 /-- Part 91 of the decompositions table. -/
-def decompositions90 : Array (Nat × List Nat) := #[
+def decompositions90 : List (Nat × List Nat) := [
   (0x2F985, [0x813E]),
   (0x2F986, [0x5AB5]),
   (0x2F987, [0x267A7]),
@@ -6301,7 +6301,7 @@ def decompositions90 : Array (Nat × List Nat) := #[
 
 
 /-- Part 92 of the decompositions table. -/
-def decompositions91 : Array (Nat × List Nat) := #[
+def decompositions91 : List (Nat × List Nat) := [
   (0x2F9C5, [0x27667]),
   (0x2F9C6, [0x88D7]),
   (0x2F9C7, [0x88DE]),
@@ -6370,7 +6370,7 @@ def decompositions91 : Array (Nat × List Nat) := #[
 
 
 /-- Part 93 of the decompositions table. -/
-def decompositions92 : Array (Nat × List Nat) := #[
+def decompositions92 : List (Nat × List Nat) := [
   (0x2FA05, [0x99A7]),
   (0x2FA06, [0x99C2]),
   (0x2FA07, [0x99FE]),
@@ -6404,104 +6404,104 @@ def decompositions : Array (Nat × List Nat) :=
   -- The table recursively expands both canonical and compatibility mappings.
   --
   -- Hangul syllables are decomposed by the algorithm in `Unicode.lean`.
-  decompositions0
-    ++   decompositions1
-    ++   decompositions2
-    ++   decompositions3
-    ++   decompositions4
-    ++   decompositions5
-    ++   decompositions6
-    ++   decompositions7
-    ++   decompositions8
-    ++   decompositions9
-    ++   decompositions10
-    ++   decompositions11
-    ++   decompositions12
-    ++   decompositions13
-    ++   decompositions14
-    ++   decompositions15
-    ++   decompositions16
-    ++   decompositions17
-    ++   decompositions18
-    ++   decompositions19
-    ++   decompositions20
-    ++   decompositions21
-    ++   decompositions22
-    ++   decompositions23
-    ++   decompositions24
-    ++   decompositions25
-    ++   decompositions26
-    ++   decompositions27
-    ++   decompositions28
-    ++   decompositions29
-    ++   decompositions30
-    ++   decompositions31
-    ++   decompositions32
-    ++   decompositions33
-    ++   decompositions34
-    ++   decompositions35
-    ++   decompositions36
-    ++   decompositions37
-    ++   decompositions38
-    ++   decompositions39
-    ++   decompositions40
-    ++   decompositions41
-    ++   decompositions42
-    ++   decompositions43
-    ++   decompositions44
-    ++   decompositions45
-    ++   decompositions46
-    ++   decompositions47
-    ++   decompositions48
-    ++   decompositions49
-    ++   decompositions50
-    ++   decompositions51
-    ++   decompositions52
-    ++   decompositions53
-    ++   decompositions54
-    ++   decompositions55
-    ++   decompositions56
-    ++   decompositions57
-    ++   decompositions58
-    ++   decompositions59
-    ++   decompositions60
-    ++   decompositions61
-    ++   decompositions62
-    ++   decompositions63
-    ++   decompositions64
-    ++   decompositions65
-    ++   decompositions66
-    ++   decompositions67
-    ++   decompositions68
-    ++   decompositions69
-    ++   decompositions70
-    ++   decompositions71
-    ++   decompositions72
-    ++   decompositions73
-    ++   decompositions74
-    ++   decompositions75
-    ++   decompositions76
-    ++   decompositions77
-    ++   decompositions78
-    ++   decompositions79
-    ++   decompositions80
-    ++   decompositions81
-    ++   decompositions82
-    ++   decompositions83
-    ++   decompositions84
-    ++   decompositions85
-    ++   decompositions86
-    ++   decompositions87
-    ++   decompositions88
-    ++   decompositions89
-    ++   decompositions90
-    ++   decompositions91
-    ++   decompositions92
+  (decompositions0
+    ++ decompositions1
+    ++ decompositions2
+    ++ decompositions3
+    ++ decompositions4
+    ++ decompositions5
+    ++ decompositions6
+    ++ decompositions7
+    ++ decompositions8
+    ++ decompositions9
+    ++ decompositions10
+    ++ decompositions11
+    ++ decompositions12
+    ++ decompositions13
+    ++ decompositions14
+    ++ decompositions15
+    ++ decompositions16
+    ++ decompositions17
+    ++ decompositions18
+    ++ decompositions19
+    ++ decompositions20
+    ++ decompositions21
+    ++ decompositions22
+    ++ decompositions23
+    ++ decompositions24
+    ++ decompositions25
+    ++ decompositions26
+    ++ decompositions27
+    ++ decompositions28
+    ++ decompositions29
+    ++ decompositions30
+    ++ decompositions31
+    ++ decompositions32
+    ++ decompositions33
+    ++ decompositions34
+    ++ decompositions35
+    ++ decompositions36
+    ++ decompositions37
+    ++ decompositions38
+    ++ decompositions39
+    ++ decompositions40
+    ++ decompositions41
+    ++ decompositions42
+    ++ decompositions43
+    ++ decompositions44
+    ++ decompositions45
+    ++ decompositions46
+    ++ decompositions47
+    ++ decompositions48
+    ++ decompositions49
+    ++ decompositions50
+    ++ decompositions51
+    ++ decompositions52
+    ++ decompositions53
+    ++ decompositions54
+    ++ decompositions55
+    ++ decompositions56
+    ++ decompositions57
+    ++ decompositions58
+    ++ decompositions59
+    ++ decompositions60
+    ++ decompositions61
+    ++ decompositions62
+    ++ decompositions63
+    ++ decompositions64
+    ++ decompositions65
+    ++ decompositions66
+    ++ decompositions67
+    ++ decompositions68
+    ++ decompositions69
+    ++ decompositions70
+    ++ decompositions71
+    ++ decompositions72
+    ++ decompositions73
+    ++ decompositions74
+    ++ decompositions75
+    ++ decompositions76
+    ++ decompositions77
+    ++ decompositions78
+    ++ decompositions79
+    ++ decompositions80
+    ++ decompositions81
+    ++ decompositions82
+    ++ decompositions83
+    ++ decompositions84
+    ++ decompositions85
+    ++ decompositions86
+    ++ decompositions87
+    ++ decompositions88
+    ++ decompositions89
+    ++ decompositions90
+    ++ decompositions91
+    ++ decompositions92).toArray
 
 
 
 /-- Part 1 of the combiningClasses table. -/
-def combiningClasses0 : Array (Nat × Nat) := #[
+def combiningClasses0 : List (Nat × Nat) := [
   (0x300, 230),
   (0x301, 230),
   (0x302, 230),
@@ -6570,7 +6570,7 @@ def combiningClasses0 : Array (Nat × Nat) := #[
 
 
 /-- Part 2 of the combiningClasses table. -/
-def combiningClasses1 : Array (Nat × Nat) := #[
+def combiningClasses1 : List (Nat × Nat) := [
   (0x340, 230),
   (0x341, 230),
   (0x342, 230),
@@ -6639,7 +6639,7 @@ def combiningClasses1 : Array (Nat × Nat) := #[
 
 
 /-- Part 3 of the combiningClasses table. -/
-def combiningClasses2 : Array (Nat × Nat) := #[
+def combiningClasses2 : List (Nat × Nat) := [
   (0x59D, 230),
   (0x59E, 230),
   (0x59F, 230),
@@ -6708,7 +6708,7 @@ def combiningClasses2 : Array (Nat × Nat) := #[
 
 
 /-- Part 4 of the combiningClasses table. -/
-def combiningClasses3 : Array (Nat × Nat) := #[
+def combiningClasses3 : List (Nat × Nat) := [
   (0x659, 230),
   (0x65A, 230),
   (0x65B, 230),
@@ -6777,7 +6777,7 @@ def combiningClasses3 : Array (Nat × Nat) := #[
 
 
 /-- Part 5 of the combiningClasses table. -/
-def combiningClasses4 : Array (Nat × Nat) := #[
+def combiningClasses4 : List (Nat × Nat) := [
   (0x7FD, 220),
   (0x816, 230),
   (0x817, 230),
@@ -6846,7 +6846,7 @@ def combiningClasses4 : Array (Nat × Nat) := #[
 
 
 /-- Part 6 of the combiningClasses table. -/
-def combiningClasses5 : Array (Nat × Nat) := #[
+def combiningClasses5 : List (Nat × Nat) := [
   (0x8E9, 220),
   (0x8EA, 230),
   (0x8EB, 230),
@@ -6915,7 +6915,7 @@ def combiningClasses5 : Array (Nat × Nat) := #[
 
 
 /-- Part 7 of the combiningClasses table. -/
-def combiningClasses6 : Array (Nat × Nat) := #[
+def combiningClasses6 : List (Nat × Nat) := [
   (0xF19, 220),
   (0xF35, 220),
   (0xF37, 220),
@@ -6984,7 +6984,7 @@ def combiningClasses6 : Array (Nat × Nat) := #[
 
 
 /-- Part 8 of the combiningClasses table. -/
-def combiningClasses7 : Array (Nat × Nat) := #[
+def combiningClasses7 : List (Nat × Nat) := [
   (0x1AC3, 220),
   (0x1AC4, 220),
   (0x1AC5, 230),
@@ -7053,7 +7053,7 @@ def combiningClasses7 : Array (Nat × Nat) := #[
 
 
 /-- Part 9 of the combiningClasses table. -/
-def combiningClasses8 : Array (Nat × Nat) := #[
+def combiningClasses8 : List (Nat × Nat) := [
   (0x1DC8, 230),
   (0x1DC9, 230),
   (0x1DCA, 220),
@@ -7122,7 +7122,7 @@ def combiningClasses8 : Array (Nat × Nat) := #[
 
 
 /-- Part 10 of the combiningClasses table. -/
-def combiningClasses9 : Array (Nat × Nat) := #[
+def combiningClasses9 : List (Nat × Nat) := [
   (0x20D8, 1),
   (0x20D9, 1),
   (0x20DA, 1),
@@ -7191,7 +7191,7 @@ def combiningClasses9 : Array (Nat × Nat) := #[
 
 
 /-- Part 11 of the combiningClasses table. -/
-def combiningClasses10 : Array (Nat × Nat) := #[
+def combiningClasses10 : List (Nat × Nat) := [
   (0xA675, 230),
   (0xA676, 230),
   (0xA677, 230),
@@ -7260,7 +7260,7 @@ def combiningClasses10 : Array (Nat × Nat) := #[
 
 
 /-- Part 12 of the combiningClasses table. -/
-def combiningClasses11 : Array (Nat × Nat) := #[
+def combiningClasses11 : List (Nat × Nat) := [
   (0xFE2C, 220),
   (0xFE2D, 220),
   (0xFE2E, 230),
@@ -7329,7 +7329,7 @@ def combiningClasses11 : Array (Nat × Nat) := #[
 
 
 /-- Part 13 of the combiningClasses table. -/
-def combiningClasses12 : Array (Nat × Nat) := #[
+def combiningClasses12 : List (Nat × Nat) := [
   (0x112EA, 9),
   (0x1133B, 7),
   (0x1133C, 7),
@@ -7398,7 +7398,7 @@ def combiningClasses12 : Array (Nat × Nat) := #[
 
 
 /-- Part 14 of the combiningClasses table. -/
-def combiningClasses13 : Array (Nat × Nat) := #[
+def combiningClasses13 : List (Nat × Nat) := [
   (0x1D167, 1),
   (0x1D168, 1),
   (0x1D169, 1),
@@ -7467,7 +7467,7 @@ def combiningClasses13 : Array (Nat × Nat) := #[
 
 
 /-- Part 15 of the combiningClasses table. -/
-def combiningClasses14 : Array (Nat × Nat) := #[
+def combiningClasses14 : List (Nat × Nat) := [
   (0x1E026, 230),
   (0x1E027, 230),
   (0x1E028, 230),
@@ -7511,21 +7511,21 @@ def combiningClasses14 : Array (Nat × Nat) := #[
 
 /-- The combiningClasses table, sorted by code point. -/
 def combiningClasses : Array (Nat × Nat) :=
-  combiningClasses0
-    ++   combiningClasses1
-    ++   combiningClasses2
-    ++   combiningClasses3
-    ++   combiningClasses4
-    ++   combiningClasses5
-    ++   combiningClasses6
-    ++   combiningClasses7
-    ++   combiningClasses8
-    ++   combiningClasses9
-    ++   combiningClasses10
-    ++   combiningClasses11
-    ++   combiningClasses12
-    ++   combiningClasses13
-    ++   combiningClasses14
+  (combiningClasses0
+    ++ combiningClasses1
+    ++ combiningClasses2
+    ++ combiningClasses3
+    ++ combiningClasses4
+    ++ combiningClasses5
+    ++ combiningClasses6
+    ++ combiningClasses7
+    ++ combiningClasses8
+    ++ combiningClasses9
+    ++ combiningClasses10
+    ++ combiningClasses11
+    ++ combiningClasses12
+    ++ combiningClasses13
+    ++ combiningClasses14).toArray
 
 
 

@@ -74,7 +74,7 @@ namespace EthLib.Cryptography.Unicode.Data
             lines.extend(
                 [
                     f"\n/-- Part {i + 1} of the {name} table. -/\n"
-                    f"def {name}{i} : Array {type_} := #[",
+                    f"def {name}{i} : List {type_} := [",
                     ",\n".join(chunk),
                     "]\n",
                 ]
@@ -83,7 +83,8 @@ namespace EthLib.Cryptography.Unicode.Data
         lines.append(f"def {name} : Array {type_} :=")
         if notes:
             lines.append("\n  --\n".join(f"  -- {note}" for note in notes))
-        lines.append("\n    ++ ".join("  " + name + str(i) for i in range(len(chunks))))
+        parts = "\n    ++ ".join(f"{name}{i}" for i in range(len(chunks)))
+        lines.append(f"  ({parts}).toArray")
         lines.append("\n")
 
     table(
