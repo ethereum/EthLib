@@ -177,14 +177,14 @@ private theorem processDeposit {before : fork < .hegota} {deposit : Deposit}
 private theorem slashValidator {index : ValidatorIndex} {whistleblower : Option ValidatorIndex}
     (ok : Consensus.slashValidator config state index whistleblower = .ok after) :
     SameSyncCommittees state after := by
-  obtain ⟨_, _, _, marked, _, _, slashings, _, _, _, _, last, exited, _, _, set,
-    _, _, _, lowered, _, _, raised, paid, rfl⟩ := slashValidator_ok ok
-  have first := (initiateValidatorExit exited).trans (setValidator set)
-  have second : SameSyncCommittees marked last := by
-    have kept := (decreaseBalance lowered).trans ((increaseBalance raised).trans
-      (increaseBalance paid))
+  obtain ⟨run, rfl⟩ := slashValidator_ok ok
+  have first := (initiateValidatorExit run.exitedOk).trans (setValidator run.markedOk)
+  have second : SameSyncCommittees run.marked run.last := by
+    have kept := (decreaseBalance run.loweredOk).trans ((increaseBalance run.raisedOk).trans
+      (increaseBalance run.lastOk))
     exact kept
   have kept := first.trans second
+  unfold SlashValidatorRun.result
   split <;> exact kept
 
 private theorem processDepositRequest {electra : .pectra ≤ fork} {request : DepositRequest}

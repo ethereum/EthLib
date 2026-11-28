@@ -320,10 +320,9 @@ private theorem slashValidator {i : ValidatorIndex} {v : Validator}
     (assigned : v.activationEpoch ≤ getCurrentEpoch state)
     (ok : Consensus.slashValidator config state i whistleblower = .ok after) :
     Kept config state after := by
-  obtain ⟨_, _, _, marked, _, _, slashings, _, _, _, _, last, exited, read, _, set,
-    _, _, _, lowered, _, _, raised, paid, rfl⟩ := slashValidator_ok ok
-  have first := (initiateValidatorExit found assigned exited).trans
-    (setValidator (config := config) read set (fun h => h) (fun h assigned => by
+  obtain ⟨run, rfl⟩ := slashValidator_ok ok
+  have first := (initiateValidatorExit found assigned run.exitedOk).trans
+    (setValidator (config := config) run.validatorOk run.markedOk (fun h => h) (fun h assigned => by
       -- Slashing only raises the withdrawable epoch.
       refine Nat.le_trans (h assigned) (UInt64.le_iff_toNat_le.mp ?_)
       rw [UInt64.max_def]
@@ -338,10 +337,12 @@ private theorem slashValidator {i : ValidatorIndex} {v : Validator}
         · rfl,
         -- The slashed validator is out of reach of the bound.
         fun unslashed => by simp at unslashed⟩))
-  have second := (of_data (config := config) (state := marked)
-    (t := { marked with slashings })).trans
-    ((decreaseBalance lowered).trans ((increaseBalance raised).trans (increaseBalance paid)))
+  have second := (of_data (config := config) (state := run.marked)
+    (t := { run.marked with slashings := run.slashings })).trans
+    ((decreaseBalance run.loweredOk).trans
+      ((increaseBalance run.raisedOk).trans (increaseBalance run.lastOk)))
   apply (first.trans second).trans
+  unfold SlashValidatorRun.result
   split <;> exact of_data
 
 private theorem processProposerSlashing {slashing : ProposerSlashing}

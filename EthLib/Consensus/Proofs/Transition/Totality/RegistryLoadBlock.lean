@@ -91,13 +91,13 @@ private theorem loadKept_slashValidator {slashedIndex : ValidatorIndex}
     {whistleblowerIndex : Option ValidatorIndex}
     (computed : slashValidator config state slashedIndex whistleblowerIndex = .ok after) :
     LoadKept state after := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, exitedOk, -, -, markedOk, -, -, -, loweredOk, -, -,
-    raisedOk, lastOk, rfl⟩ := slashValidator_ok computed
-  refine (loadKeptLaws.initiateValidatorExit exitedOk).trans <|
-    (loadKept_setValidator markedOk).trans <| LoadKept.trans LoadKept.of_validators <|
-    (loadKeptLaws.decreaseBalance loweredOk).trans <|
-    (loadKeptLaws.increaseBalance raisedOk).trans <|
-    (loadKeptLaws.increaseBalance lastOk).trans ?_
+  obtain ⟨run, rfl⟩ := slashValidator_ok computed
+  refine (loadKeptLaws.initiateValidatorExit run.exitedOk).trans <|
+    (loadKept_setValidator run.markedOk).trans <| LoadKept.trans LoadKept.of_validators <|
+    (loadKeptLaws.decreaseBalance run.loweredOk).trans <|
+    (loadKeptLaws.increaseBalance run.raisedOk).trans <|
+    (loadKeptLaws.increaseBalance run.lastOk).trans ?_
+  unfold SlashValidatorRun.result
   split
   · exact LoadKept.of_validators
   · exact LoadKept.refl _

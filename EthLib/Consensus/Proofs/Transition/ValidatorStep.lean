@@ -1953,9 +1953,9 @@ private theorem CapStep.slash {f : Fork} {s t : BeaconState preset f}
           w.activationEpoch ≠ FAR_FUTURE_EPOCH) → UnassignedEligibleBalance t) ∧
       (∀ c, PartialsAt c s → PartialsAt c t) ∧
       (ScheduledFree s → ScheduledFree t) := by
-  obtain ⟨exitedState, v, withdrawal, marked, _, _, slashings, _, _, _, _, last,
+  obtain ⟨⟨exitedState, v, withdrawal, marked, _, _, slashings, _, _, _, _, last,
     exited, found, summed, set,
-    _, _, _, lowered, _, _, raised, paid, rfl⟩ := slashValidator_ok ok
+    _, _, _, lowered, _, _, raised, paid⟩, rfl⟩ := slashValidator_ok ok
   have assigned (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
       v.exitEpoch ≠ FAR_FUTURE_EPOCH := by
     obtain ⟨old, read, unchanged | ⟨_, queued, epoch, withdrawable, _, add, written⟩⟩ :=
@@ -2091,12 +2091,12 @@ private theorem CapStep.slash {f : Fork} {s t : BeaconState preset f}
       exact active
     exact ((slashingHeld.decrease markedActive lowered).increase raised).increase paid
   by_cases gloas : Fork.glamsterdam ≤ f
-  · rw [dite_eq_left_of_eq_true (eq_true gloas)]
+  · rw [SlashValidatorRun.result, dite_eq_left_of_eq_true (eq_true gloas)]
     exact ⟨total.trans (CapStepR.data rfl), (fun held active =>
       (funding held active).transfer rfl (fun _ _ b _ _ read low => ⟨b, read, low⟩)), partials,
       fun held => (scheduled held).transfer (UInt64.le_refl _) rfl
         (fun _ _ b _ _ _ read low => ⟨b, read, low⟩)⟩
-  · rw [dite_eq_right_of_eq_false (eq_false gloas)]
+  · rw [SlashValidatorRun.result, dite_eq_right_of_eq_false (eq_false gloas)]
     exact ⟨total, funding, partials, scheduled⟩
 
 private theorem preKeyCharge_add {f : Fork} {s t : BeaconState preset f}
@@ -3092,40 +3092,39 @@ private theorem preKeyCharge_slash {f : Fork} {s t : BeaconState preset f}
     (early : f < .glamsterdam)
     (ok : slashValidator config s index none = .ok t) :
     ∀ i, preKeyCharge candidate t i ≤ preKeyCharge candidate s i := by
-  obtain ⟨exited, validator, withdrawal, marked, _, _, slashings, lowered, proposer,
-    reward, raised, last, exitOk, found, _, set, _, _, _, debit, chosen, _, credit,
-    paid, result⟩ := slashValidator_ok ok
+  obtain ⟨run, result⟩ := slashValidator_ok ok
   have markCharge := preKeyCharge_setValidatorAt candidate
-    (v := validator) (w := { validator with
+    (v := run.validator) (w := { run.validator with
       slashed := true
-      withdrawableEpoch := max validator.withdrawableEpoch withdrawal })
-    (by simpa only [getValidator_eq_getValidatorAt] using found)
-    (by simpa only [setValidator_eq_setValidatorAt] using set) rfl rfl id
+      withdrawableEpoch := max run.validator.withdrawableEpoch run.withdrawable })
+    (by simpa only [getValidator_eq_getValidatorAt] using run.validatorOk)
+    (by simpa only [setValidator_eq_setValidatorAt] using run.markedOk) rfl rfl id
     (fun far assigned => (assigned far).elim)
-  have exitedProposers := (CapStepR.exit exitOk).1.proposers early proposers
-  have markedProposers : AssignedProposers marked := exitedProposers.transfer
-    (.setValidator found set ⟨fun _ => rfl, fun _ => rfl⟩) (fun late => ⟨late, by
-      obtain ⟨_, rfl⟩ := setValidator_ok set
+  have exitedProposers := (CapStepR.exit run.exitedOk).1.proposers early proposers
+  have markedProposers : AssignedProposers run.marked := exitedProposers.transfer
+    (.setValidator run.validatorOk run.markedOk ⟨fun _ => rfl, fun _ => rfl⟩) (fun late => ⟨late, by
+      obtain ⟨_, marked⟩ := setValidator_ok run.markedOk
+      rw [marked]
       rfl⟩)
-  have loweredProposers : AssignedProposers lowered :=
-    (CapStep.decrease (config := config) debit).proposers early markedProposers
-  have assigned : ∀ v, lowered.validators.data[proposer.toNat]? = some v →
+  have loweredProposers : AssignedProposers run.lowered :=
+    (CapStep.decrease (config := config) run.loweredOk).proposers early markedProposers
+  have assigned : ∀ v, run.lowered.validators.data[run.proposer.toNat]? = some v →
       v.activationEpoch ≠ FAR_FUTURE_EPOCH := by
     intro v read
-    obtain ⟨w, named, active⟩ := loweredProposers.selected chosen
+    obtain ⟨w, named, active⟩ := loweredProposers.selected run.proposerOk
     obtain rfl := Option.some.inj (named.symm.trans read)
     exact active
-  have first := preKeyCharge_increase_assigned candidate assigned credit
+  have first := preKeyCharge_increase_assigned candidate assigned run.raisedOk
   have second := preKeyCharge_increase_assigned candidate (by
     intro v read
     apply assigned v
-    simpa only [increaseBalance_validators credit, Option.getD_none] using read) paid
-  rw [result]
+    simpa only [increaseBalance_validators run.raisedOk, Option.getD_none] using read) run.lastOk
+  rw [result, SlashValidatorRun.result]
   simp only [show ¬ .glamsterdam ≤ f from Nat.not_le_of_lt early, ↓reduceDIte]
   intro i
-  have down := preKeyCharge_decrease candidate debit i
+  have down := preKeyCharge_decrease candidate run.loweredOk i
   have markedCharge := markCharge i
-  have exitedCharge := (CapStepR.exit exitOk).2.2.2.1 candidate i
+  have exitedCharge := (CapStepR.exit run.exitedOk).2.2.2.1 candidate i
   rw [second i, first i]
   exact down.trans (markedCharge.trans exitedCharge)
 

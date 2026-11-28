@@ -1285,25 +1285,26 @@ private theorem slashing_exit_site {fork : Fork} {s t : BeaconState preset fork}
       DepartureCoverage s t calls ∧ PartialsAppended electra s t calls ∧
       ∀ called ∈ calls, exitChurnLimit config s = .ok called.call.rate ∧
         computeActivationExitEpoch preset (getCurrentEpoch s) = .ok called.call.first := by
-  obtain ⟨exited, validator, withdrawable, marked, _, _, _, _, _, _, _, last, exitedOk,
-    found, _, markedOk, _, _, _, lowered, _, _, raised, final, done⟩ := slashValidator_ok ok
-  obtain ⟨calls, trace, appended, sites, covered⟩ := initiate_exit_site electra exitedOk
+  obtain ⟨run, done⟩ := slashValidator_ok ok
+  obtain ⟨calls, trace, appended, sites, covered⟩ := initiate_exit_site electra run.exitedOk
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
-  simp only [notGloas, ↓reduceDIte] at done
+  simp only [SlashValidatorRun.result, notGloas, ↓reduceDIte] at done
   subst t
-  have registry := (increaseBalance_validators final).trans
-    ((increaseBalance_validators raised).trans (decreaseBalance_validators lowered))
-  have frame : departureQueues electra last = departureQueues electra exited := by
-    rw [departureQueues_increase electra final, departureQueues_increase electra raised,
-      departureQueues_decrease electra lowered]
-    obtain ⟨_, rfl⟩ := setValidator_ok markedOk
+  have registry := (increaseBalance_validators run.lastOk).trans
+    ((increaseBalance_validators run.raisedOk).trans (decreaseBalance_validators run.loweredOk))
+  have frame : departureQueues electra run.last = departureQueues electra run.exited := by
+    rw [departureQueues_increase electra run.lastOk, departureQueues_increase electra run.raisedOk,
+      departureQueues_decrease electra run.loweredOk]
+    obtain ⟨_, marked⟩ := setValidator_ok run.markedOk
+    rw [marked]
     rfl
   refine ⟨calls, ?_, DepartureCoverage.of_accessor early ?_,
     appended.kept_right (congrArg (fun q => q.2.2.2.2) frame), sites⟩
   · have epoch := congrArg Prod.fst frame
     have balance := congrArg (fun q => q.2.1) frame
-    change last.earliestExitEpoch electra = exited.earliestExitEpoch electra at epoch
-    change last.exitBalanceToConsume electra = exited.exitBalanceToConsume electra at balance
+    change run.last.earliestExitEpoch electra = run.exited.earliestExitEpoch electra at epoch
+    change run.last.exitBalanceToConsume electra = run.exited.exitBalanceToConsume electra
+      at balance
     rw [epoch, balance]
     exact trace
   · intro other old next before after unset assigned
@@ -1311,10 +1312,10 @@ private theorem slashing_exit_site {fork : Fork} {s t : BeaconState preset fork}
     by_cases same : other = index
     · subst other
       have sameNext := Except.ok.inj
-        ((getValidator_setValidator_self markedOk).symm.trans readMarked)
+        ((getValidator_setValidator_self run.markedOk).symm.trans readMarked)
       subst next
-      exact covered index old validator before found unset assigned
-    · have readExited := (getValidator_setValidator_of_ne markedOk same).symm.trans readMarked
+      exact covered index old run.validator before run.validatorOk unset assigned
+    · have readExited := (getValidator_setValidator_of_ne run.markedOk same).symm.trans readMarked
       exact covered other old next before readExited unset assigned
 
 /-- Calls that read the state's own exit churn and activation epoch start no earlier than it.
@@ -3847,16 +3848,19 @@ private theorem CountCohortStep.slash {f : Fork} {s t : BeaconState preset f}
     {whistleblower : Option ValidatorIndex}
     (ok : slashValidator config s index whistleblower = .ok t) (counted : activeCount s ≤ bound) :
     CountCohortStep config bound s t := by
-  obtain ⟨_, _, _, marked, _, _, slashings, _, _, _, _, last, exited, found, _, set,
-    _, _, _, lowered, _, _, raised, paid, rfl⟩ := slashValidator_ok ok
+  obtain ⟨run, rfl⟩ := slashValidator_ok ok
+  have found := run.validatorOk
+  have set := run.markedOk
   rw [getValidator_eq_getValidatorAt] at found
   rw [setValidator_eq_setValidatorAt] at set
-  have first := (CountCohortStep.exit early bound exited counted).trans
+  have first := (CountCohortStep.exit early bound run.exitedOk counted).trans
     (CountCohortStep.setExitUnchanged bound found set rfl)
-  have second := (CountCohortStep.decrease (config := config) bound lowered).trans
-    ((CountCohortStep.increase bound raised).trans (CountCohortStep.increase bound paid))
-  have total := first.trans ((CountCohortStep.data bound (s := marked)
-    (t := { marked with slashings })).trans second)
+  have second := (CountCohortStep.decrease (config := config) bound run.loweredOk).trans
+    ((CountCohortStep.increase bound run.raisedOk).trans
+      (CountCohortStep.increase bound run.lastOk))
+  have total := first.trans ((CountCohortStep.data bound (s := run.marked)
+    (t := { run.marked with slashings := run.slashings })).trans second)
+  unfold SlashValidatorRun.result
   split
   · exact total.trans (.data bound rfl)
   · exact total

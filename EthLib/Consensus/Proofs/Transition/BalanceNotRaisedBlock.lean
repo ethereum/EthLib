@@ -400,18 +400,18 @@ private theorem fixed_slashValidator {slashedIndex : ValidatorIndex}
     {whistleblowerIndex : Option ValidatorIndex}
     (computed : slashValidator config state slashedIndex whistleblowerIndex = .ok after) :
     FixedZ state after := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, last, exitedOk, -, -, markedOk, -, -, -, loweredOk, -, -,
-    raisedOk, lastOk, done⟩ := slashValidator_ok computed
-  have cancelled : FixedZ last after := by
+  obtain ⟨run, done⟩ := slashValidator_ok computed
+  have cancelled : FixedZ run.last after := by
     subst done
+    unfold SlashValidatorRun.result
     split
     · exact FixedZ.of_eq
     · exact FixedZ.refl _
-  refine (fixed_initiateValidatorExit exitedOk).trans <|
-    ((fixed_setValidator markedOk).trans ?_).trans <|
-    (fixed_decreaseBalance loweredOk).trans <|
-    (fixed_increaseBalance raisedOk).trans <|
-    (fixed_increaseBalance lastOk).trans cancelled
+  refine (fixed_initiateValidatorExit run.exitedOk).trans <|
+    ((fixed_setValidator run.markedOk).trans ?_).trans <|
+    (fixed_decreaseBalance run.loweredOk).trans <|
+    (fixed_increaseBalance run.raisedOk).trans <|
+    (fixed_increaseBalance run.lastOk).trans cancelled
   exact FixedZ.of_eq
 
 /-- A deposit request keeps the fields. -/
@@ -693,25 +693,27 @@ private theorem down_slashValidator {slashedIndex proposer : ValidatorIndex}
     (computed : slashValidator config state slashedIndex none = .ok after)
     (read : getBeaconProposerIndex after = .ok proposer) {index : Nat}
     (other : proposer.toNat ≠ index) : BalanceDown index state after := by
-  obtain ⟨_, _, _, _, _, _, _, lowered, chosen, _, raised, last, exitedOk, -, -, markedOk, -, -,
-    -, loweredOk, chosenOk, -, raisedOk, lastOk, done⟩ := slashValidator_ok computed
+  obtain ⟨run, done⟩ := slashValidator_ok computed
   -- The proposer read in the slashing is the one after it, since the rest keeps it.
-  have cancelled : Steady last after := by
+  have cancelled : Steady run.last after := by
     subst done
+    unfold SlashValidatorRun.result
     split
     · exact Steady.of_validators BlockFixed.of_eq rfl
     · exact Steady.refl _
-  have same : chosen = proposer := by
-    rw [Steady.proposer apart cancelled, getBeaconProposerIndex_increaseBalance lastOk,
-      getBeaconProposerIndex_increaseBalance raisedOk, chosenOk] at read
+  have same : run.proposer = proposer := by
+    rw [Steady.proposer apart cancelled, getBeaconProposerIndex_increaseBalance run.lastOk,
+      getBeaconProposerIndex_increaseBalance run.raisedOk, run.proposerOk] at read
     exact Except.ok.inj read
   subst same
+  have lastOk := run.lastOk
   simp only [Option.getD_none] at lastOk
-  refine (down_initiateValidatorExit exitedOk index).trans <|
-    ((down_setValidator markedOk index).trans (BalanceDown.of_balances rfl)).trans <|
-    (down_decreaseBalance loweredOk index).trans <|
-    (down_increaseBalance raisedOk other).trans <| (down_increaseBalance lastOk other).trans ?_
+  refine (down_initiateValidatorExit run.exitedOk index).trans <|
+    ((down_setValidator run.markedOk index).trans (BalanceDown.of_balances rfl)).trans <|
+    (down_decreaseBalance run.loweredOk index).trans <|
+    (down_increaseBalance run.raisedOk other).trans <| (down_increaseBalance lastOk other).trans ?_
   subst done
+  unfold SlashValidatorRun.result
   split <;> exact BalanceDown.of_balances rfl
 
 /-- A slashing with no whistleblower keeps a balance other than the proposer's from rising. -/

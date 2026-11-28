@@ -319,48 +319,49 @@ private theorem slashedBalanceSum_slash {a b : BeaconState preset fork} {i : Val
     {whistleblower : Option ValidatorIndex} (ok : slashValidator config a i whistleblower = .ok b) :
     slashedBalanceSum b ≤ slashedBalanceSum a + effectiveAt ⟨fork, a⟩ i.toNat := by
   have kept := effectiveKept_slash ok
-  obtain ⟨exited, validator, delay, marked, slashed, total, slashings, lowered, _, _, raised, last,
-    exitedOk, _, _, markedOk, readOk, totalOk, writeOk, loweredOk, _, _, raisedOk, lastOk,
-    done⟩ := slashValidator_ok ok
+  obtain ⟨run, done⟩ := slashValidator_ok ok
   -- The last steps change only the balances and the builder payments.
-  have tail : b.validators = marked.validators ∧ b.slashings = slashings := by
-    have lowerValidators := decreaseBalance_validators loweredOk
-    have lowerSlashings := same_decrease loweredOk
-    have validators : last.validators = marked.validators :=
-      (increaseBalance_validators lastOk).trans
-        ((increaseBalance_validators raisedOk).trans lowerValidators)
-    have written : last.slashings = slashings :=
-      (same_increase lastOk).trans ((same_increase raisedOk).trans lowerSlashings)
+  have tail : b.validators = run.marked.validators ∧ b.slashings = run.slashings := by
+    have lowerValidators := decreaseBalance_validators run.loweredOk
+    have lowerSlashings := same_decrease run.loweredOk
+    have validators : run.last.validators = run.marked.validators :=
+      (increaseBalance_validators run.lastOk).trans
+        ((increaseBalance_validators run.raisedOk).trans lowerValidators)
+    have written : run.last.slashings = run.slashings :=
+      (same_increase run.lastOk).trans ((same_increase run.raisedOk).trans lowerSlashings)
     subst done
+    unfold SlashValidatorRun.result
     split <;> exact ⟨validators, written⟩
-  have earlier : marked.slashings = a.slashings :=
-    (same_setValidator markedOk).trans (slashings_initiateValidatorExit exitedOk)
+  have earlier : run.marked.slashings = a.slashings :=
+    (same_setValidator run.markedOk).trans (slashings_initiateValidatorExit run.exitedOk)
   -- The slashed balances rise by the effective balance of the validator.
+  have readOk := run.slashedOk
+  have writeOk := run.slashingsOk
   have nonzero : preset.EPOCHS_PER_SLASHINGS_VECTOR ≠ 0 := by
     intro zero
     simp [readCircular, zero] at readOk
   simp only [readCircular, nonzero, ↓reduceDIte, Except.ok.injEq] at readOk
   simp only [writeCircularRooted, nonzero, ↓reduceDIte, Except.ok.injEq] at writeOk
-  obtain ⟨_, totalNat⟩ := Base.Uint64.addChecked_ok_iff.mp totalOk
-  have summed : slashedBalanceSum b + slashed.toNat =
-      slashedBalanceSum a + total.toNat := by
+  obtain ⟨_, totalNat⟩ := Base.Uint64.addChecked_ok_iff.mp run.totalOk
+  have summed : slashedBalanceSum b + run.slashed.toNat =
+      slashedBalanceSum a + run.total.toNat := by
     unfold slashedBalanceSum
     rw [tail.2, ← writeOk, ← readOk, ← earlier]
     simp only [Serialization.Ssz.RootedVector.elements_set, Vector.toList_set, List.map_set]
-    have moved := sum_set_add (l := marked.slashings.elements.toList.map (·.toNat))
+    have moved := sum_set_add (l := run.marked.slashings.elements.toList.map (·.toNat))
       (i := (getCurrentEpoch a % preset.EPOCHS_PER_SLASHINGS_VECTOR).toNat)
       (by simp only [List.length_map, Vector.length_toList]; exact toNat_mod_lt nonzero)
-      total.toNat
+      run.total.toNat
     simpa using moved
   -- The validator keeps its effective balance.
-  obtain ⟨_, found, -⟩ := initiateValidatorExit_ok exitedOk
+  obtain ⟨_, found, -⟩ := initiateValidatorExit_ok run.exitedOk
   rw [getValidator_eq_getValidatorAt, getValidatorAt_eq_ok_iff] at found
   have inside := (Array.getElem?_eq_some_iff.mp found).1
-  rw [setValidator_eq_setValidatorAt] at markedOk
-  obtain ⟨insideExited, rfl⟩ := setValidatorAt_ok markedOk
-  have marks : b.validators.data[i.toNat]? = some { validator with
-      slashed := true, withdrawableEpoch := validator.withdrawableEpoch ⊔ delay } := by
-    rw [tail.1]
+  obtain ⟨insideExited, marked⟩ := setValidator_ok run.markedOk
+  have marks : b.validators.data[i.toNat]? = some { run.validator with
+      slashed := true
+      withdrawableEpoch := run.validator.withdrawableEpoch ⊔ run.withdrawable } := by
+    rw [tail.1, marked]
     simp [BeaconState.putValidator, Serialization.Ssz.RootedForkList.data_set]
   have same := kept i.toNat inside
   simp only [effectiveAt, marks, Option.map_some, Option.getD_some] at same

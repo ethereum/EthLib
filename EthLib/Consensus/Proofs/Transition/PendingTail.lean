@@ -117,16 +117,17 @@ private theorem pendingTail_slashValidator {config : Config}
     {whistleblower : Option ValidatorIndex} {count : Nat} {epoch : Epoch}
     (run : slashValidator config state index whistleblower = .ok after)
     (tail : PendingTail count epoch state) : PendingTail count epoch after := by
-  obtain ⟨exited, old, _, marked, _, _, _, _, _, _, _, last, exitedOk, found, _, set,
-    _, _, _, lowered, _, _, raised, final, done⟩ := slashValidator_ok run
-  have same := (slashValidator_last (last := last) (after := after) (index := index)
-    (by subst done; rfl)).1.trans ((increaseBalance_validators final).trans
-      ((increaseBalance_validators raised).trans (decreaseBalance_validators lowered)))
+  obtain ⟨run, done⟩ := slashValidator_ok run
+  have same := (slashValidator_last (last := run.last) (after := after) (index := index)
+    (by subst done; rfl)).1.trans ((increaseBalance_validators run.lastOk).trans
+      ((increaseBalance_validators run.raisedOk).trans (decreaseBalance_validators run.loweredOk)))
+  have set := run.markedOk
+  have found := run.validatorOk
   rw [setValidator_eq_setValidatorAt] at set
   rw [getValidator_eq_getValidatorAt] at found
   exact pendingTail_of_validators (congrArg (·.data) same)
     (pendingTail_setValidatorAt found set rfl rfl
-      (pendingTail_initiateValidatorExit exitedOk tail))
+      (pendingTail_initiateValidatorExit run.exitedOk tail))
 
 /-- A proposer slashing preserves the pending activation suffix. -/
 private theorem pendingTail_processProposerSlashing {config : Config} {checks : SignatureChecks}

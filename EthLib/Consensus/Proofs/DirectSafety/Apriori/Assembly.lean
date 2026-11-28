@@ -2127,50 +2127,51 @@ private theorem SlashStep.slashValidator {fork : Fork} {electra : .pectra ≤ fo
     (slashable : isSlashableValidator v (getCurrentEpoch s) = true)
     (ordered : ExitsOrdered s) (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH) :
     SlashStep electra s t := by
-  obtain ⟨exited, validator, withdrawable, marked, _, _, slashings, lowered, _, _, raised, last,
-    exitedOk, foundE, _, markedOk, _, _, _, loweredOk, _, _, raisedOk, lastOk, done⟩ :=
-    slashValidator_ok ok
-  have quiet := QuietStep.initiateValidatorExit (electra := electra) exitedOk ordered finite
+  obtain ⟨run, done⟩ := slashValidator_ok ok
+  have quiet := QuietStep.initiateValidatorExit (electra := electra) run.exitedOk ordered finite
   have read : s.validators.data[index.toNat]? = some v := getValidator_eq_ok_iff.mp found
-  have readE : exited.validators.data[index.toNat]? = some validator :=
-    getValidator_eq_ok_iff.mp foundE
-  have epochE : getCurrentEpoch exited = getCurrentEpoch s := by
+  have readE : run.exited.validators.data[index.toNat]? = some run.validator :=
+    getValidator_eq_ok_iff.mp run.validatorOk
+  have epochE : getCurrentEpoch run.exited = getCurrentEpoch s := by
     simp only [getCurrentEpoch, quiet.1.2.2.2.1]
   -- After the exit the withdrawable epoch is still after the current epoch.
   have slashableLate : getCurrentEpoch s < v.withdrawableEpoch := by
     simp only [isSlashableValidator, Bool.and_eq_true, decide_eq_true_eq] at slashable
     exact slashable.2
-  have oldLate : getCurrentEpoch exited < validator.withdrawableEpoch := by
+  have oldLate : getCurrentEpoch run.exited < run.validator.withdrawableEpoch := by
     rw [epochE]
-    rcases quiet.1.2.1 _ v validator read readE with same | ⟨_, late⟩
+    rcases quiet.1.2.1 _ v run.validator read readE with same | ⟨_, late⟩
     · exact same ▸ slashableLate
     · exact late
-  have grows : validator.withdrawableEpoch ≤ max validator.withdrawableEpoch withdrawable := by
+  have grows :
+      run.validator.withdrawableEpoch ≤ max run.validator.withdrawableEpoch run.withdrawable := by
     rw [UInt64.max_def]
     split
     · assumption
     · exact UInt64.le_refl _
   have orderedE := quiet.1.2.2.2.2.2.2
-  have mark : SlashStep electra exited marked := by
-    have registry := RegistryStep.set readE markedOk rfl rfl rfl (fun flag => by simp at flag)
+  have mark : SlashStep electra run.exited run.marked := by
+    have registry := RegistryStep.set readE run.markedOk rfl rfl rfl (fun flag => by simp at flag)
       ⟨fun _ => rfl, fun _ => rfl⟩ (.inr ⟨oldLate, UInt64.lt_of_lt_of_le oldLate grows⟩)
       (fun _ _ => rfl)
-      (UInt64.le_trans (orderedE validator (Array.mem_of_getElem? readE)) grows) orderedE
-    have sizes := (sameSizes_setValidator markedOk).2
-    obtain ⟨_, rfl⟩ := setValidator_ok markedOk
+      (UInt64.le_trans (orderedE run.validator (Array.mem_of_getElem? readE)) grows) orderedE
+    have sizes := (sameSizes_setValidator run.markedOk).2
+    obtain ⟨_, marked⟩ := setValidator_ok run.markedOk
+    rw [marked] at registry sizes ⊢
     exact ⟨registry, rfl, rfl, rfl, sizes⟩
   have orderedM := mark.1.2.2.2.2.2.2
-  obtain ⟨_, loweredSet⟩ := decreaseBalance_ok loweredOk
-  obtain ⟨_, raisedSet⟩ := increaseBalance_ok raisedOk
-  obtain ⟨_, lastSet⟩ := increaseBalance_ok lastOk
-  have slashed : SlashStep electra marked { marked with slashings } :=
+  obtain ⟨_, loweredSet⟩ := decreaseBalance_ok run.loweredOk
+  obtain ⟨_, raisedSet⟩ := increaseBalance_ok run.raisedOk
+  obtain ⟨_, lastSet⟩ := increaseBalance_ok run.lastOk
+  have slashed : SlashStep electra run.marked { run.marked with slashings := run.slashings } :=
     ⟨.of_validators rfl rfl orderedM, rfl, rfl, rfl, rfl⟩
-  have lower : SlashStep electra { marked with slashings } lowered :=
+  have lower : SlashStep electra { run.marked with slashings := run.slashings } run.lowered :=
     .setBalance loweredSet orderedM
-  have raise : SlashStep electra lowered raised := .setBalance raisedSet lower.1.2.2.2.2.2.2
-  have pay : SlashStep electra raised last := .setBalance lastSet raise.1.2.2.2.2.2.2
-  have final : t = last := by
-    rw [done]
+  have raise : SlashStep electra run.lowered run.raised :=
+    .setBalance raisedSet lower.1.2.2.2.2.2.2
+  have pay : SlashStep electra run.raised run.last := .setBalance lastSet raise.1.2.2.2.2.2.2
+  have final : t = run.last := by
+    rw [done, SlashValidatorRun.result]
     split
     · rename_i gloas
       exact absurd gloas (Nat.not_le_of_gt early)

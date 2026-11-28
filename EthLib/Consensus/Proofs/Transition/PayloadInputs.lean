@@ -125,19 +125,19 @@ theorem payloadInputs_slashValidator {slashedIndex : ValidatorIndex}
     {whistleblowerIndex : Option ValidatorIndex}
     (computed : slashValidator config state slashedIndex whistleblowerIndex = .ok after) :
     PayloadInputs state after := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, last, exitedOk, -, -, markedOk, -, -, -, loweredOk, -, -,
-    raisedOk, lastOk, done⟩ := slashValidator_ok computed
+  obtain ⟨run, done⟩ := slashValidator_ok computed
   -- The last step changes at most the builder payments, which are not an input of a payload.
-  have cancelled : PayloadInputs last after := by
+  have cancelled : PayloadInputs run.last after := by
     subst done
+    unfold SlashValidatorRun.result
     split
     · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · exact PayloadInputs.refl _
-  refine (payloadInputs_initiateValidatorExit exitedOk).trans <|
-    ((payloadInputs_setValidator markedOk).trans ?_).trans <|
-    (payloadInputs_decreaseBalance loweredOk).trans <|
-    (payloadInputs_increaseBalance raisedOk).trans <|
-    (payloadInputs_increaseBalance lastOk).trans cancelled
+  refine (payloadInputs_initiateValidatorExit run.exitedOk).trans <|
+    ((payloadInputs_setValidator run.markedOk).trans ?_).trans <|
+    (payloadInputs_decreaseBalance run.loweredOk).trans <|
+    (payloadInputs_increaseBalance run.raisedOk).trans <|
+    (payloadInputs_increaseBalance run.lastOk).trans cancelled
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-! ## Steps of an epoch -/

@@ -1947,6 +1947,14 @@ Not yet released.
   A fork that writes another field adds it to `SlotWrites`, so the proofs that use `processSlot_ok` keep working ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
   Migration: destructure the contract with one witness, as `obtain ⟨_, h⟩ := processSlot_ok computed`, where it had four.
 
+- In Lean, `slashValidator_ok` (`Consensus/Proofs/Mutators.lean`) now states the result of a slashing as `run.result`, for some `run : SlashValidatorRun config state slashedIndex whistleblowerIndex`.
+  `SlashValidatorRun` holds the twelve values that a slashing computes, each with the fact that gives it.
+  Five of them are the states after the exit, the marking, the penalty and the two payments.
+  The others are the record of the validator, the current epoch plus `EPOCHS_PER_SLASHINGS_VECTOR`, the slashed balance of the epoch before and after, the slashings vector, the proposer and its reward.
+  `run.result` is the state after the whistleblower is paid, with the pending builder payments of the validator cancelled from Gloas.
+  A fork that adds a step to a slashing adds its value and its fact to `SlashValidatorRun`, so the proofs that use `slashValidator_ok` keep working ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  Migration: destructure the contract as `obtain ⟨run, h⟩ := slashValidator_ok computed`, where it had twelve witnesses and thirteen facts, and read each fact by name, as `run.markedOk`.
+
 - In Lean, the capacity term of the sponge indifferentiability bound is `(N^2 + N) / |C|`, down from `(N (2N + 1) + N (N + 1)) / |C|` ([#4716](https://github.com/ethereum/EthLib/issues/4716)).
   - `Sponge.spongeIndiffBound cardS cardC N` (`Cryptography/Proofs/Sponge/Indifferentiability.lean`) is `N.choose 2 / cardS + (N * N + N) / cardC`, and `Sponge.Indiff.prEvent_visRun_le` and `prEvent_foldIdeal_diff_le` state `(N * N + N) / |C|`; `keccak256_indifferentiable` and the leanXMSS transfer to the random-permutation model get the smaller bound.
   - `prEvent_bad_le_of_weightBudget` and `size_le_of_mem_support_run_weightBudget` (`Cryptography/Proofs/BadOnBudget.lean`) are removed: use `tsum_le_of_isQueryBound`, which charges a potential on the budget and the state and a final charge for a good end.

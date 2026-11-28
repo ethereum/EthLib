@@ -472,16 +472,15 @@ theorem frame_slashValidator {slashedIndex : ValidatorIndex}
     {whistleblowerIndex : Option ValidatorIndex}
     (computed : slashValidator config state slashedIndex whistleblowerIndex = .ok after) :
     MutatorFrame state after := by
-  obtain ⟨_, validator, _, _, _, _, _, _, _, _, _, last, exitedOk, found, -, markedOk, -, -, -,
-    loweredOk, -, -, raisedOk, lastOk, done⟩ := slashValidator_ok computed
-  refine (frame_initiateValidatorExit exitedOk).trans <|
-    ((frame_setValidator markedOk found rfl (fun _ => rfl)
+  obtain ⟨run, done⟩ := slashValidator_ok computed
+  refine (frame_initiateValidatorExit run.exitedOk).trans <|
+    ((frame_setValidator run.markedOk run.validatorOk rfl (fun _ => rfl)
       fun ordered => ?_).trans
       (frame_slashings _ _)).trans <|
-    (frame_decreaseBalance loweredOk).trans <| (frame_increaseBalance raisedOk).trans <|
-    (frame_increaseBalance lastOk).trans (frame_slashValidatorLast
-      (last := last) (after := after) (index := slashedIndex) (by subst done; rfl))
-  refine UInt64.le_trans (ordered validator (mem_of_getValidator found)) ?_
+    (frame_decreaseBalance run.loweredOk).trans <| (frame_increaseBalance run.raisedOk).trans <|
+    (frame_increaseBalance run.lastOk).trans (frame_slashValidatorLast
+      (last := run.last) (after := after) (index := slashedIndex) (by subst done; rfl))
+  refine UInt64.le_trans (ordered run.validator (mem_of_getValidator run.validatorOk)) ?_
   rw [UInt64.max_def]
   split
   · assumption

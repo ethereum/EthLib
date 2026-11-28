@@ -613,18 +613,18 @@ private theorem keeps_slashValidator {slashedIndex : ValidatorIndex}
     {whistleblowerIndex : Option ValidatorIndex}
     (computed : slashValidator config state slashedIndex whistleblowerIndex = .ok after) :
     Keeps state after := by
-  obtain ⟨exited, validator, _, marked, _, _, slashings, lowered, _, _, raised, last, exitedOk,
-    found, _, markedOk, _, _, _, loweredOk, _, _, raisedOk, lastOk, done⟩ :=
-    slashValidator_ok computed
+  obtain ⟨run, done⟩ := slashValidator_ok computed
   -- Marking the validator slashed keeps its activation and exit epochs.
-  refine (keeps_initiateValidatorExit exitedOk).trans <|
+  refine (keeps_initiateValidatorExit run.exitedOk).trans <|
     (keeps_setValidator
-      (validator := { validator with slashed := true, withdrawableEpoch := _ })
-      found (fun _ _ => rfl) markedOk).trans <|
-    (Keeps.of_eq rfl rfl rfl rfl rfl : Keeps marked { marked with slashings }).trans <|
-    (keeps_decreaseBalance loweredOk).trans <| (keeps_increaseBalance raisedOk).trans <|
-    (keeps_increaseBalance lastOk).trans ?_
+      (validator := { run.validator with slashed := true, withdrawableEpoch := _ })
+      run.validatorOk (fun _ _ => rfl) run.markedOk).trans <|
+    (Keeps.of_eq rfl rfl rfl rfl rfl :
+      Keeps run.marked { run.marked with slashings := run.slashings }).trans <|
+    (keeps_decreaseBalance run.loweredOk).trans <| (keeps_increaseBalance run.raisedOk).trans <|
+    (keeps_increaseBalance run.lastOk).trans ?_
   subst done
+  unfold SlashValidatorRun.result
   split <;> exact Keeps.refl _
 
 /-! ## Blocks and epochs before Altair -/

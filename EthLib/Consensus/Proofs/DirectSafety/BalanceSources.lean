@@ -163,48 +163,53 @@ theorem initial_slashing_bounds {fork : Fork} (s t : BeaconState preset fork)
       (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ∧
     balanceCredits s t ≤ v.effectiveBalance.toNat /
       (EthLib.Consensus.parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat := by
-  obtain ⟨exited, validator, withdrawable, marked, slashed, total, slashings, lowered,
-    proposer, reward, raised, last, exit, validatorOk, _, mark, _, _, _, lower, _, share,
-    raise, lastOk, final⟩ := slashValidator_ok ok
-  have exitFacts : exited.balances = s.balances ∧
-      validator.effectiveBalance = v.effectiveBalance := by
+  obtain ⟨run, final⟩ := slashValidator_ok ok
+  have exitFacts : run.exited.balances = s.balances ∧
+      run.validator.effectiveBalance = v.effectiveBalance := by
     obtain ⟨balances, -, -, e, eFound, effective⟩ :=
-      effectiveBalance_initiateValidatorExit found exit
-    rw [validatorOk, Except.ok.injEq] at eFound
+      effectiveBalance_initiateValidatorExit found run.exitedOk
+    rw [run.validatorOk, Except.ok.injEq] at eFound
     subst eFound
     exact ⟨balances, effective⟩
-  have markedBalance : marked.balances = s.balances := by
-    obtain ⟨_, rfl⟩ := setValidator_ok mark
+  have markedBalance : run.marked.balances = s.balances := by
+    obtain ⟨_, marked⟩ := setValidator_ok run.markedOk
+    rw [marked]
     exact exitFacts.1
-  have shareLe : reward.toNat ≤
-      (validator.effectiveBalance /
+  have shareLe : run.reward.toNat ≤
+      (run.validator.effectiveBalance /
         (EthLib.Consensus.parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT).toNat :=
-    proposerShare_le share
-  have lo := debits_decrease lower
-  have up := credits_increase raise
-  have tail := credits_increase lastOk
-  have firstCredits := credits_triangle { marked with slashings } lowered raised
-    (sameSizes_increaseBalance raise).2
-  have firstDebits := debits_triangle { marked with slashings } lowered raised
-    (sameSizes_decreaseBalance lower).2.symm
-  have secondCredits := credits_triangle { marked with slashings } raised last
-    (sameSizes_increaseBalance lastOk).2
-  have secondDebits := debits_triangle { marked with slashings } raised last
-    ((sameSizes_increaseBalance raise).2.trans (sameSizes_decreaseBalance lower).2).symm
-  have leftReward : (validator.effectiveBalance /
-      (EthLib.Consensus.parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT - reward).toNat =
-        (validator.effectiveBalance /
+    proposerShare_le run.rewardOk
+  have lo := debits_decrease run.loweredOk
+  have up := credits_increase run.raisedOk
+  have tail := credits_increase run.lastOk
+  have firstCredits :=
+    credits_triangle { run.marked with slashings := run.slashings } run.lowered run.raised
+      (sameSizes_increaseBalance run.raisedOk).2
+  have firstDebits :=
+    debits_triangle { run.marked with slashings := run.slashings } run.lowered run.raised
+      (sameSizes_decreaseBalance run.loweredOk).2.symm
+  have secondCredits :=
+    credits_triangle { run.marked with slashings := run.slashings } run.raised run.last
+      (sameSizes_increaseBalance run.lastOk).2
+  have secondDebits :=
+    debits_triangle { run.marked with slashings := run.slashings } run.raised run.last
+      ((sameSizes_increaseBalance run.raisedOk).2.trans
+        (sameSizes_decreaseBalance run.loweredOk).2).symm
+  have leftReward : (run.validator.effectiveBalance /
+      (EthLib.Consensus.parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT - run.reward).toNat =
+        (run.validator.effectiveBalance /
           (EthLib.Consensus.parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT).toNat -
-            reward.toNat := UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr shareLe)
-  have bound : balanceDebits { marked with slashings } last ≤
-      (validator.effectiveBalance /
+            run.reward.toNat := UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr shareLe)
+  have bound : balanceDebits { run.marked with slashings := run.slashings } run.last ≤
+      (run.validator.effectiveBalance /
         (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT).toNat ∧
-      balanceCredits { marked with slashings } last ≤
-      (validator.effectiveBalance /
+      balanceCredits { run.marked with slashings := run.slashings } run.last ≤
+      (run.validator.effectiveBalance /
         (EthLib.Consensus.parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT).toNat := by
+    dsimp only at firstCredits firstDebits secondCredits secondDebits ⊢
     omega
-  have finalBalance : t.balances = last.balances := by
-    rw [final]
+  have finalBalance : t.balances = run.last.balances := by
+    rw [final, SlashValidatorRun.result]
     split <;> rfl
   simpa only [balanceDebits, balanceCredits, actualBalanceAt, finalBalance, markedBalance,
     UInt64.toNat_div, exitFacts.2] using bound

@@ -2381,8 +2381,8 @@ private theorem slashValidator_balance_le {fork : Fork} {s t : BeaconState prese
   split
   · rename_i same
     subst same
-    obtain ⟨exited, _, _, _, _, _, _, _, _, _, _, _, exitedOk, _⟩ := slashValidator_ok ok
-    obtain ⟨v, found, _⟩ := initiateValidatorExit_ok exitedOk
+    obtain ⟨run, -⟩ := slashValidator_ok ok
+    obtain ⟨v, found, _⟩ := initiateValidatorExit_ok run.exitedOk
     have bound := (initial_slashing_bounds s t index whistleblower v found ok).1
     have effective : effectiveAt ⟨fork, s⟩ index.toNat = v.effectiveBalance.toNat := by
       simp [effectiveAt, getValidator_eq_ok_iff.mp found]
@@ -2396,19 +2396,17 @@ private theorem slashValidator_balance_le {fork : Fork} {s t : BeaconState prese
     · simp [actualBalanceAt, Array.getElem?_eq_none (Nat.le_of_not_lt inside)]
   rename_i different
   rw [Nat.add_zero]
-  obtain ⟨exited, validator, withdrawable, marked, slashed, total, slashings, lowered,
-    proposer, reward, raised, last, exitedOk, _, _, markedOk, _, _, _, lower, _, _,
-    raise, pay, final⟩ := slashValidator_ok ok
-  have first : marked.balances = s.balances := by
-    obtain ⟨_, rfl⟩ := setValidator_ok markedOk
-    simpa only [BeaconState.putValidator] using coverage_exit exitedOk
-  have debit : actualBalanceAt ⟨fork, lowered⟩ i = actualBalanceAt ⟨fork, s⟩ i := by
-    obtain ⟨inside, rfl⟩ := decreaseBalance_eq_ok_iff.mp lower
-    simp [actualBalanceAt, BeaconState.putBalance, different, first]
-  have one := intervalLoss_increase raise i
-  have two := intervalLoss_increase pay i
+  obtain ⟨run, final⟩ := slashValidator_ok ok
+  have first : run.marked.balances = s.balances := by
+    obtain ⟨_, marked⟩ := setValidator_ok run.markedOk
+    simpa only [marked, BeaconState.putValidator] using coverage_exit run.exitedOk
+  have debit : actualBalanceAt ⟨fork, run.lowered⟩ i = actualBalanceAt ⟨fork, s⟩ i := by
+    obtain ⟨inside, lowered⟩ := decreaseBalance_eq_ok_iff.mp run.loweredOk
+    simp [lowered, actualBalanceAt, BeaconState.putBalance, different, first]
+  have one := intervalLoss_increase run.raisedOk i
+  have two := intervalLoss_increase run.lastOk i
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
-  simp only [notGloas, ↓reduceDIte] at final
+  simp only [SlashValidatorRun.result, notGloas, ↓reduceDIte] at final
   subst t
   omega
 

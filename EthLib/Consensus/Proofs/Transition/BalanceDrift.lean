@@ -392,18 +392,20 @@ theorem effectiveKept_exit {f : Fork} {s t : BeaconState preset f}
 theorem effectiveKept_slash {f : Fork} {s t : BeaconState preset f}
     {index : ValidatorIndex} {whistleblower : Option ValidatorIndex}
     (ok : slashValidator config s index whistleblower = .ok t) : EffectiveKept s t := by
-  obtain ⟨_, _, _, marked, _, _, slashings, _, _, _, _, last, exited, found, _, set,
-    _, _, _, lowered, _, _, raised, paid, rfl⟩ := slashValidator_ok ok
-  have first := effectiveKept_trans (effectiveKept_exit exited)
-    (effectiveKept_setValidator found set rfl) (frame_initiateValidatorExit exited).registryGrows
-  have second := effectiveKept_trans (effectiveKept_decrease lowered)
-    (effectiveKept_trans (effectiveKept_increase raised) (effectiveKept_increase paid)
-      (frame_increaseBalance raised).registryGrows) (frame_decreaseBalance lowered).registryGrows
-  have middle := effectiveKept_trans (effectiveKept_data (s := marked)
-    (t := { marked with slashings })) second (Nat.le_refl _)
+  obtain ⟨run, rfl⟩ := slashValidator_ok ok
+  have first := effectiveKept_trans (effectiveKept_exit run.exitedOk)
+    (effectiveKept_setValidator run.validatorOk run.markedOk rfl)
+    (frame_initiateValidatorExit run.exitedOk).registryGrows
+  have second := effectiveKept_trans (effectiveKept_decrease run.loweredOk)
+    (effectiveKept_trans (effectiveKept_increase run.raisedOk) (effectiveKept_increase run.lastOk)
+      (frame_increaseBalance run.raisedOk).registryGrows)
+    (frame_decreaseBalance run.loweredOk).registryGrows
+  have middle := effectiveKept_trans (effectiveKept_data (s := run.marked)
+    (t := { run.marked with slashings := run.slashings })) second (Nat.le_refl _)
   have total := effectiveKept_trans first middle
-    (Nat.le_trans (frame_initiateValidatorExit exited).registryGrows
-      (Nat.le_of_eq (sameSizes_setValidator set).1.symm))
+    (Nat.le_trans (frame_initiateValidatorExit run.exitedOk).registryGrows
+      (Nat.le_of_eq (sameSizes_setValidator run.markedOk).1.symm))
+  unfold SlashValidatorRun.result
   split <;> exact total
 
 theorem effectiveKept_fold {f : Fork} {s t : BeaconState preset f}
