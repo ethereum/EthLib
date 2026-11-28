@@ -207,8 +207,8 @@ private theorem down_queueConsolidation {electra : .pectra ≤ fork}
     (computed :
       queueConsolidation config state electra sourceIndex source targetIndex = .ok after)
     (index : Nat) : BalanceDown index state after := by
-  obtain ⟨_, _, _, _, _, _, _, set, _, rfl⟩ := queueConsolidation_steps computed
-  exact (down_setValidator set index).trans (BalanceDown.of_balances rfl)
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps computed
+  exact (down_setValidator run.writtenOk index).trans (BalanceDown.of_balances rfl)
 
 /-- A consolidation request keeps every balance from rising. -/
 private theorem down_processConsolidationRequest {electra : .pectra ≤ fork}
@@ -473,8 +473,8 @@ private theorem fixed_queueConsolidation {electra : .pectra ≤ fork}
     (computed :
       queueConsolidation config state electra sourceIndex source targetIndex = .ok after) :
     FixedZ state after := by
-  obtain ⟨_, _, _, _, _, _, _, set, _, rfl⟩ := queueConsolidation_steps computed
-  refine (FixedZ.trans ?_ (fixed_setValidator set)).trans ?_ <;> exact FixedZ.of_eq
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps computed
+  refine (FixedZ.trans ?_ (fixed_setValidator run.writtenOk)).trans ?_ <;> exact FixedZ.of_eq
 
 /-- A consolidation request keeps the fields. -/
 private theorem fixed_processConsolidationRequest {electra : .pectra ≤ fork}

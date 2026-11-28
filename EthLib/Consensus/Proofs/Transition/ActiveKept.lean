@@ -486,10 +486,10 @@ private theorem blockKeeps_queueConsolidation {electra : .pectra ≤ fork}
     (computed :
       queueConsolidation config state electra sourceIndex source targetIndex = .ok after) :
     BlockKeeps state after := by
-  obtain ⟨_, _, _, _, _, churned, _, set, _, rfl⟩ := queueConsolidation_steps computed
-  have later := consolidationEpoch_lt churned
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps computed
+  have later := consolidationEpoch_lt run.churned
   refine BlockKeeps.trans BlockKeeps.of_validators ((blockKeeps_setValidator
-    (by exact getValidator_eq_ok_iff.mpr found) set (fun _ le => ?_)
+    (by exact getValidator_eq_ok_iff.mpr found) run.writtenOk (fun _ le => ?_)
     (fun _ _ => activationLe_of_active active)).trans BlockKeeps.of_validators)
   exact isActiveValidator_eq_of_exit rfl far (activityFixedEpoch_lt_of_toNat_lt later) le
 

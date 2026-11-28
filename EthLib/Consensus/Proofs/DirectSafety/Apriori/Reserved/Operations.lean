@@ -2801,10 +2801,10 @@ theorem queueConsolidation_pendingConsolidations {fork : Fork}
     (ok : queueConsolidation config s electra sourceIndex source targetIndex = .ok t) :
     (t.pendingConsolidations electra).data.toList =
       (s.pendingConsolidations electra).data.toList ++ [⟨sourceIndex, targetIndex⟩] := by
-  obtain ⟨_, _, _, _, _, _, _, set, appended, rfl⟩ := queueConsolidation_steps ok
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
   -- The churn update and the registry write keep the queue.
-  obtain ⟨_, rfl⟩ := setValidator_ok set
-  simp [appendWithinLimit_data appended, BeaconState.putValidator]
+  obtain ⟨_, written⟩ := setValidator_ok run.writtenOk
+  simp [appendWithinLimit_data run.pendingOk, written, BeaconState.putValidator]
 
 /-- Switching to compounding credentials keeps the pending consolidations.
 
@@ -4318,9 +4318,11 @@ private theorem endpointCover_queueConsolidation {x : ForkedBeaconState preset} 
   -- No balance changes.
   have slot := (frame_queueConsolidation found ok).slot
   have epoch : getCurrentEpoch v = getCurrentEpoch u := by simp only [getCurrentEpoch, slot]
-  obtain ⟨exitEpoch, _, _, _, _, churned, _, set, _, rfl⟩ := queueConsolidation_steps ok
-  obtain ⟨-, -, balances⟩ := computeConsolidationEpochAndUpdateChurn_earliest churned
-  obtain ⟨inside, rfl⟩ := setValidator_ok set
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
+  obtain ⟨-, -, balances⟩ := computeConsolidationEpochAndUpdateChurn_earliest run.churned
+  obtain ⟨inside, written⟩ := setValidator_ok run.writtenOk
+  unfold ConsolidationRun.result
+  rw [written]
   have farNat : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
   apply endpointCover_mono (u := ⟨fork, u⟩) ?_ (fun _ => Nat.le_refl _) cover
   intro i w foundV clean notExited current
@@ -4332,7 +4334,7 @@ private theorem endpointCover_queueConsolidation {x : ForkedBeaconState preset} 
     cases foundV
     -- Before the step the source had not started to exit, so it was covered.
     have lt := UInt64.lt_iff_toNat_lt.mp notExited
-    have bound := exitEpoch.toNat_lt
+    have bound := run.epoch.toNat_lt
     refine ⟨source, found, clean, ?_, ?_, rfl, ?_⟩
     · rw [far]
       exact UInt64.lt_iff_toNat_lt.mpr (by simp only at lt; omega)

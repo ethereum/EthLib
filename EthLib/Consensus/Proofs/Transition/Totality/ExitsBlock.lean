@@ -740,15 +740,18 @@ private theorem moves_queueConsolidation (rates : Rates preset config)
     (stays : source.exitEpoch = FAR_FUTURE_EPOCH)
     (computed : queueConsolidation config a electra sourceIndex source targetIndex = .ok b) :
     Moves config start ceiling 0 a b := by
-  obtain ⟨epoch, _, _, _, _, churnStep, added, set, _, rfl⟩ := queueConsolidation_steps computed
-  have fits := (Uint64.addChecked_ok_iff.mp added).1
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps computed
+  have fits := (Uint64.addChecked_ok_iff.mp run.withdrawalOk).1
   intro r u holds
   obtain ⟨-, -, epochLe⟩ := consolidationChurn_bound rates.increment rates.activation
-    holds.opens (holds.consolidationQueue _) churnOk above churnStep
+    holds.opens (holds.consolidationQueue _) churnOk above run.churned
+  have set := run.writtenOk
   rw [setValidator_eq_setValidatorAt] at set
-  obtain ⟨inside, rfl⟩ := setValidatorAt_ok set
+  obtain ⟨inside, written⟩ := setValidatorAt_ok set
+  unfold ConsolidationRun.result
+  rw [written]
   -- The withdrawal delay keeps the exit below the far future.
-  have started : epoch ≠ FAR_FUTURE_EPOCH := by
+  have started : run.epoch ≠ FAR_FUTURE_EPOCH := by
     intro equal
     have farValue : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
     have := rates.delay

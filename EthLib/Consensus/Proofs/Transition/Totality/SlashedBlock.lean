@@ -145,8 +145,8 @@ private theorem same_queueConsolidation {s t : BeaconState preset fork} {electra
     {sourceIndex targetIndex : ValidatorIndex} {source : Validator}
     (ok : queueConsolidation config s electra sourceIndex source targetIndex = .ok t) :
     t.slashings = s.slashings := by
-  obtain ⟨_, _, _, _, _, churn, _, set, _, rfl⟩ := queueConsolidation_steps ok
-  exact (same_setValidator set).trans (same_consolidationChurn churn)
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
+  exact (same_setValidator run.writtenOk).trans (same_consolidationChurn run.churned)
 
 private theorem same_consolidationRequest {s t : BeaconState preset fork} {electra : .pectra ≤ fork}
     {request : ConsolidationRequest}

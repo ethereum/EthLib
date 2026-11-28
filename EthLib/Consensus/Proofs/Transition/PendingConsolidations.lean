@@ -974,13 +974,13 @@ theorem queueConsolidation_queued {electra : .pectra ≤ fork}
       after.validators = written.validators ∧
       (after.pendingConsolidations electra).data.toList =
         (state.pendingConsolidations electra).data.toList ++ [⟨sourceIndex, targetIndex⟩] := by
-  obtain ⟨epoch, withdrawal, _, written, pending, churnOk, added, set, appended, rfl⟩ :=
-    queueConsolidation_steps ok
-  have queueEq := (QueueKept.setValidator set).queue
-  change written.pendingConsolidations = state.pendingConsolidations at queueEq
-  have sum := (Uint64.addChecked_ok_iff.mp added).2
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
+  have churnOk := run.churned
+  have queueEq := (QueueKept.setValidator run.writtenOk).queue
+  change run.written.pendingConsolidations = state.pendingConsolidations at queueEq
+  have sum := (Uint64.addChecked_ok_iff.mp run.withdrawalOk).2
   -- The churn places the exit no earlier than the first epoch an exit may take.
-  have later : getCurrentEpoch state < epoch := by
+  have later : getCurrentEpoch state < run.epoch := by
     apply UInt64.lt_iff_toNat_lt.mpr
     cases first : computeActivationExitEpoch preset (getCurrentEpoch state) with
     | error =>
@@ -991,14 +991,15 @@ theorem queueConsolidation_queued {electra : .pectra ≤ fork}
         (computeConsolidationEpochAndUpdateChurn_first first churnOk).1
       have firstEq := (computeActivationExitEpoch_ok_iff.mp first).2
       omega
-  refine ⟨_, written, epoch, withdrawal, churnOk, fun eq => ?_, later, sum, set, rfl, ?_⟩
-  · have bound := withdrawal.toNat_lt
+  refine ⟨_, run.written, run.epoch, run.withdrawal, churnOk, fun eq => ?_, later, sum,
+    run.writtenOk, rfl, ?_⟩
+  · have bound := run.withdrawal.toNat_lt
     rw [eq] at sum
     have farNat : FAR_FUTURE_EPOCH.toNat = 18446744073709551615 := rfl
     rw [farNat] at sum
     omega
-  · show pending.data.toList = _
-    rw [appendWithinLimit_data appended, queueEq, Array.toList_push]
+  · show run.pending.data.toList = _
+    rw [appendWithinLimit_data run.pendingOk, queueEq, Array.toList_push]
 
 /-- The steps of an epoch keep the earliest consolidation epoch.
 
@@ -1380,9 +1381,9 @@ private theorem queue {electra : .pectra ≤ fork} {sourceIndex targetIndex : Va
   have frame := frame_queueConsolidation found ok
   have sameEpoch : getCurrentEpoch after = getCurrentEpoch state :=
     congrArg (computeEpochAtSlot preset) frame.slot
-  obtain ⟨epoch, withdrawal, _, written, pending, churnOk, added, set, appended, rfl⟩ :=
-    queueConsolidation_steps ok
-  have data := appendWithinLimit_data appended
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
+  have churnOk := run.churned
+  have data := appendWithinLimit_data run.pendingOk
   obtain ⟨churnEarliest, churnRegistry, -⟩ :=
     computeConsolidationEpochAndUpdateChurn_earliest churnOk
   -- The churn call opens no earlier than the queue, and no earlier than the first exit epoch.
@@ -1395,24 +1396,24 @@ private theorem queue {electra : .pectra ≤ fork} {sourceIndex targetIndex : Va
   obtain ⟨firstLe, earliestLe⟩ := computeConsolidationEpochAndUpdateChurn_first firstOk churnOk
   have firstNat := (computeActivationExitEpoch_ok_iff.mp firstOk).2
   have firstLeNat := UInt64.le_iff_toNat_le.mp firstLe
-  have writtenKept := QueueKept.setValidator set
+  have writtenKept := QueueKept.setValidator run.writtenOk
   have queueEq := writtenKept.queue
-  change written.pendingConsolidations = state.pendingConsolidations at queueEq
-  have sum := (Uint64.addChecked_ok_iff.mp added).2
-  have assigned : epoch ≠ FAR_FUTURE_EPOCH := by
+  change run.written.pendingConsolidations = state.pendingConsolidations at queueEq
+  have sum := (Uint64.addChecked_ok_iff.mp run.withdrawalOk).2
+  have assigned : run.epoch ≠ FAR_FUTURE_EPOCH := by
     intro eq
-    have bound := withdrawal.toNat_lt
+    have bound := run.withdrawal.toNat_lt
     rw [eq] at sum
     have farNat : FAR_FUTURE_EPOCH.toNat = 18446744073709551615 := rfl
     rw [farNat] at sum
     omega
-  have newRead : written.validators.data[sourceIndex.toNat]? =
-      some { source with exitEpoch := epoch, withdrawableEpoch := withdrawal } :=
-    getValidator_eq_ok_iff.mp (getValidator_setValidator_self set)
+  have newRead : run.written.validators.data[sourceIndex.toNat]? =
+      some { source with exitEpoch := run.epoch, withdrawableEpoch := run.withdrawal } :=
+    getValidator_eq_ok_iff.mp (getValidator_setValidator_self run.writtenOk)
   -- Each queued source has an exit, so it is not the new source and keeps its validator.
   have unchanged : ∀ witness : .pectra ≤ fork,
       ∀ c ∈ (state.pendingConsolidations witness).data.toList,
-        written.validators.data[c.sourceIndex.toNat]? =
+        run.written.validators.data[c.sourceIndex.toNat]? =
           state.validators.data[c.sourceIndex.toNat]? := by
     intro witness c mem
     have distinct : c.sourceIndex ≠ sourceIndex := by
@@ -1421,7 +1422,7 @@ private theorem queue {electra : .pectra ≤ fork} {sourceIndex targetIndex : Va
       rw [eq, found] at read
       cases read
       exact assignedOld far
-    have same := (getValidator_setValidator_of_ne set distinct).trans
+    have same := (getValidator_setValidator_of_ne run.writtenOk distinct).trans
       (getValidator_of_validators_eq churnRegistry c.sourceIndex)
     exact Option.ext fun v => by rw [← getValidator_eq_ok_iff, ← getValidator_eq_ok_iff, same]
   refine ⟨⟨fun witness => ?_, fun witness => ?_⟩,
@@ -1435,7 +1436,7 @@ private theorem queue {electra : .pectra ≤ fork} {sourceIndex targetIndex : Va
       rw [eq, found] at read
       cases read
       exact assigned far
-    change (pending.data.toList.map (·.sourceIndex)).Nodup ∧ _
+    change (run.pending.data.toList.map (·.sourceIndex)).Nodup ∧ _
     rw [data, queueEq, Array.toList_push]
     refine ⟨?_, ?_⟩
     · simpa [List.map_append, List.nodup_append, unique] using absent
@@ -1444,22 +1445,23 @@ private theorem queue {electra : .pectra ≤ fork} {sourceIndex targetIndex : Va
       rcases mem with mem | rfl
       · obtain ⟨v, read, activation, ordered, assigned⟩ := sources c mem
         refine ⟨v, by rw [unchanged witness c mem]; exact read, ?_, ordered, assigned⟩
-        change v.activationEpoch ≤ getCurrentEpoch written
-        rw [show getCurrentEpoch written = getCurrentEpoch state from sameEpoch]
+        change v.activationEpoch ≤ getCurrentEpoch run.written
+        rw [show getCurrentEpoch run.written = getCurrentEpoch state from sameEpoch]
         exact activation
       · refine ⟨_, newRead, ?_, Nat.le_of_eq sum.symm, assigned⟩
-        change source.activationEpoch ≤ getCurrentEpoch written
-        rw [show getCurrentEpoch written = getCurrentEpoch state from sameEpoch]
+        change source.activationEpoch ≤ getCurrentEpoch run.written
+        rw [show getCurrentEpoch run.written = getCurrentEpoch state from sameEpoch]
         exact active
   · obtain ⟨sorted, sources⟩ := holds.2 witness
-    have newEarliest : written.earliestConsolidationEpoch witness = epoch :=
+    have newEarliest : run.written.earliestConsolidationEpoch witness = run.epoch :=
       (congrFun writtenKept.earliest witness).trans churnEarliest
     rw [sameEpoch]
-    change (pending.data.toList.Pairwise fun a b => ∀ v w,
-        written.validators.data[a.sourceIndex.toNat]? = some v →
-          written.validators.data[b.sourceIndex.toNat]? = some w → v.exitEpoch ≤ w.exitEpoch) ∧
-      ∀ c ∈ pending.data.toList, ∀ v, written.validators.data[c.sourceIndex.toNat]? = some v →
-        v.exitEpoch ≤ written.earliestConsolidationEpoch witness ∧ _ ∧ _
+    change (run.pending.data.toList.Pairwise fun a b => ∀ v w,
+        run.written.validators.data[a.sourceIndex.toNat]? = some v →
+          run.written.validators.data[b.sourceIndex.toNat]? = some w → v.exitEpoch ≤ w.exitEpoch) ∧
+      ∀ c ∈ run.pending.data.toList, ∀ v,
+        run.written.validators.data[c.sourceIndex.toNat]? = some v →
+        v.exitEpoch ≤ run.written.earliestConsolidationEpoch witness ∧ _ ∧ _
     rw [data, queueEq, Array.toList_push, newEarliest, List.pairwise_append]
     refine ⟨⟨sorted.imp_of_mem fun memA memB order v w readA readB =>
         order v w (by rwa [unchanged witness _ memA] at readA)
@@ -1478,7 +1480,7 @@ private theorem queue {electra : .pectra ≤ fork} {sourceIndex targetIndex : Va
         subst read
         refine ⟨UInt64.le_refl _, fun _ => ?_, ?_⟩ <;> simp only <;> omega
   · -- The queue gains only the new pair.
-    change c ∈ pending.data.toList at member
+    change c ∈ run.pending.data.toList at member
     rw [data, queueEq, Array.toList_push] at member
     rcases List.mem_append.mp member with member | member
     · exact ⟨(apart witness c member).1,

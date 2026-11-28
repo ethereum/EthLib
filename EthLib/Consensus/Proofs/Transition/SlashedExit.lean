@@ -130,8 +130,8 @@ private theorem queueConsolidation_slashed_exit_assigned {f : Fork}
     cases flag : source.slashed with
     | false => rfl
     | true => exact (held _ source (getValidator_eq_ok_iff.mp found) flag unset).elim
-  obtain ⟨_, _, _, _, _, _, _, set, _, rfl⟩ := queueConsolidation_steps ok
-  have kept := (held.of_validators_eq rfl).of_setValidator set rfl
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
+  have kept := (held.of_validators_eq rfl).of_setValidator run.writtenOk rfl
     (fun (flag : source.slashed = true) => by simp [clean] at flag)
   exact kept
 

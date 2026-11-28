@@ -1079,15 +1079,14 @@ theorem queueConsolidation {electra : .pectra ≤ fork} {sourceIndex : Validator
     (computed : Consensus.queueConsolidation config state electra sourceIndex source targetIndex =
       .ok after) :
     R state after := by
-  obtain ⟨exitEpoch, withdrawable, _, _, _, churned, added, set, _, rfl⟩ :=
-    queueConsolidation_steps computed
-  have sum := (addChecked_ok_iff.mp added).2
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps computed
+  have sum := (addChecked_ok_iff.mp run.withdrawalOk).2
   obtain ⟨inside, rfl⟩ := Array.getElem?_eq_some_iff.mp found
-  have le : exitEpoch ≤ withdrawable :=
+  have le : run.epoch ≤ run.withdrawal :=
     UInt64.le_iff_toNat_le.mpr (by omega)
-  have validators := (computeConsolidationEpochAndUpdateChurn_earliest churned).2.1
-  refine laws.trans (keep (frame_computeConsolidationEpochAndUpdateChurn churned) validators) <|
-    laws.trans (laws.setValidator (old := state.validators.data[sourceIndex.toNat]) set
+  have validators := (computeConsolidationEpochAndUpdateChurn_earliest run.churned).2.1
+  refine laws.trans (keep (frame_computeConsolidationEpochAndUpdateChurn run.churned) validators) <|
+    laws.trans (laws.setValidator (old := state.validators.data[sourceIndex.toNat]) run.writtenOk
       (by simp [getValidator_eq_getValidatorAt, getValidatorAt, inside]) rfl rfl
       (fun _ => le) fun _ holds => holds state.validators.data[sourceIndex.toNat]
         (Array.getElem_mem inside))

@@ -457,14 +457,14 @@ private theorem queueConsolidation {electra : .pectra ≤ fork}
     (assigned : source.activationEpoch ≤ getCurrentEpoch state)
     (ok : Consensus.queueConsolidation config state electra sourceIndex source targetIndex =
       .ok after) : Kept config state after := by
-  obtain ⟨exitEpoch, withdrawable, rest, written, _, churn, delayed, set, _, rfl⟩ :=
-    queueConsolidation_steps ok
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
+  have churn := run.churned
   exact (of_data (config := config) (state := state)
     (t := { state with
-      consolidationBalanceToConsume := fun _ => rest
-      earliestConsolidationEpoch := fun _ => exitEpoch }) rfl).trans <|
+      consolidationBalanceToConsume := fun _ => run.rest
+      earliestConsolidationEpoch := fun _ => run.epoch }) rfl).trans <|
     (setValidator (config := config) (old := source)
-      (getValidator_eq_ok_iff.mpr (by simpa using found)) set (fun _ => by
+      (getValidator_eq_ok_iff.mpr (by simpa using found)) run.writtenOk (fun _ => by
       cases first : computeActivationExitEpoch preset (getCurrentEpoch state) with
       | error =>
         simp [computeConsolidationEpochAndUpdateChurn, first, liftArith, Except.mapError,
@@ -479,7 +479,7 @@ private theorem queueConsolidation {electra : .pectra ≤ fork}
         omega)
       -- The source's new exit waits exactly the withdrawal delay.
       (fun _ _ => by
-        have sum := (Uint64.addChecked_ok_iff.mp delayed).2
+        have sum := (Uint64.addChecked_ok_iff.mp run.withdrawalOk).2
         dsimp only at *
         omega)
       -- The source's new exit is beyond the seed lookahead of the current epoch.
@@ -500,9 +500,9 @@ private theorem queueConsolidation {electra : .pectra ≤ fork}
       (fun held => held)
       -- The source's new exit leaves the withdrawable epoch exactly the delay after it.
       (fun _ => by
-        have sum := (Uint64.addChecked_ok_iff.mp delayed).2
+        have sum := (Uint64.addChecked_ok_iff.mp run.withdrawalOk).2
         have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
-        have below := (Uint64.addChecked_ok_iff.mp delayed).1
+        have below := (Uint64.addChecked_ok_iff.mp run.withdrawalOk).1
         refine ⟨fun exitFar => UInt64.toNat_inj.mp ?_, fun _ _ => ?_⟩
         · have exitNat := congrArg UInt64.toNat exitFar
           dsimp only at *

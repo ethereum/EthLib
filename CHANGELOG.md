@@ -1970,6 +1970,13 @@ Not yet released.
   A fork that adds a step to the pending deposits adds its value and its fact to `PendingDepositsRun`, so the proofs that use `processPendingDeposits_applied` keep working ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
   Migration: destructure the contract as `obtain ⟨run, h⟩ := processPendingDeposits_applied computed`, where it had seven witnesses and eight facts, and read each fact by name, as `run.applies`.
 
+- In Lean, `queueConsolidation_steps` (`Consensus/Proofs/Transition/Requests.lean`) now states the result of queueing a consolidation as `run.result`, for some `run : ConsolidationRun config state electra sourceIndex source targetIndex`.
+  `ConsolidationRun` holds the five values that the step computes and the four facts that give them.
+  The values are the exit and the withdrawable epochs of the source, the churn left over, the state with the source exiting and the new queue.
+  `run.result` is that state with the new queue.
+  A fork that adds a computation to the queueing of a consolidation adds its value and its fact to `ConsolidationRun`, so the proofs that use `queueConsolidation_steps` keep working ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  Migration: destructure the contract as `obtain ⟨run, h⟩ := queueConsolidation_steps computed`, where it had five witnesses and five facts, and read each fact by name, as `run.writtenOk`.
+
 - In Lean, the capacity term of the sponge indifferentiability bound is `(N^2 + N) / |C|`, down from `(N (2N + 1) + N (N + 1)) / |C|` ([#4716](https://github.com/ethereum/EthLib/issues/4716)).
   - `Sponge.spongeIndiffBound cardS cardC N` (`Cryptography/Proofs/Sponge/Indifferentiability.lean`) is `N.choose 2 / cardS + (N * N + N) / cardC`, and `Sponge.Indiff.prEvent_visRun_le` and `prEvent_foldIdeal_diff_le` state `(N * N + N) / |C|`; `keccak256_indifferentiable` and the leanXMSS transfer to the random-permutation model get the smaller bound.
   - `prEvent_bad_le_of_weightBudget` and `size_le_of_mem_support_run_weightBudget` (`Cryptography/Proofs/BadOnBudget.lean`) are removed: use `tsum_le_of_isQueryBound`, which charges a potential on the budget and the state and a final charge for a good end.

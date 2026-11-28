@@ -107,15 +107,15 @@ private theorem funding_request_support {fork : Fork} {s t : BeaconState preset 
       ∃ v, s.validators.data[i]? = some v ∧
         (isActiveValidator v (getCurrentEpoch s) = true ∨
           getCurrentEpoch s < v.activationEpoch) := by
-    obtain ⟨_, _, _, _, _, _, _, set, appended, rfl⟩ := queueConsolidation_steps ok
-    obtain ⟨_, rfl⟩ := setValidator_ok set
-    have push := appendWithinLimit_data appended
+    obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
+    obtain ⟨_, written⟩ := setValidator_ok run.writtenOk
+    have push := appendWithinLimit_data run.pendingOk
     intro i member
     rw [push] at member
     simp only [Array.toList_push, List.any_append, List.any_cons, List.any_nil,
       Bool.or_false, Bool.or_eq_true, beq_iff_eq] at member
     rcases member with old | eq
-    · exact Or.inl (by simpa only [BeaconState.putValidator] using old)
+    · exact Or.inl (by simpa only [written, BeaconState.putValidator] using old)
     · exact Or.inr ⟨source, eq ▸ found, Or.inl active⟩
   rcases consolidationRequest_cases ok with rfl | ⟨_, _, _, switched⟩ |
     ⟨_, _, _, _, accepted, ok⟩

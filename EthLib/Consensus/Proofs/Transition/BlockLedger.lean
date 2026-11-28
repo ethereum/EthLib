@@ -524,8 +524,8 @@ private theorem lives_queueConsolidation {electra : .pectra ≤ fork} {sourceInd
     (far : source.exitEpoch = FAR_FUTURE_EPOCH)
     (computed : queueConsolidation config s electra sourceIndex source targetIndex = .ok t) :
     Lives s t := by
-  obtain ⟨_, _, _, _, _, _, _, set, _, rfl⟩ := queueConsolidation_steps computed
-  have step := Lives.setValidator (old := source) (by simp [getValidator, found]) set
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps computed
+  have step := Lives.setValidator (old := source) (by simp [getValidator, found]) run.writtenOk
     ⟨rfl, fun set => absurd far set⟩
   exact (Lives.of_data_left (s := s) (by rfl) step).of_data_right rfl
 
@@ -1401,12 +1401,12 @@ private theorem Ledger.consolidate {electra : .pectra ≤ fork}
     (found : s.validators.data[sourceIndex.toNat]? = some source)
     (computed : queueConsolidation config s electra sourceIndex source targetIndex = .ok t) :
     Ledger s t ∅ ∅ 0 0 0 := by
-  obtain ⟨_, _, _, marked, pending, _, _, set, _, rfl⟩ := queueConsolidation_steps computed
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps computed
   have two := Ledger.setValidator (old := source) (by rw [getValidator_eq_ok_iff]; exact found)
-    (by rfl) set
+    (by rfl) run.writtenOk
   have one := (Ledger.of_eq (s := s) (by rfl) (by rfl)).trans two
   simpa only [Finset.empty_union, add_zero] using one.trans
-    (Ledger.of_eq (t := { marked with pendingConsolidations := fun _ => pending }) rfl rfl)
+    (Ledger.of_eq (t := run.result) rfl rfl)
 
 /-- A consolidation request converts at most one validator, and moves no other balance. -/
 theorem ledger_processConsolidationRequest {electra : .pectra ≤ fork}
