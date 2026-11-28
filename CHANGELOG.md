@@ -1955,6 +1955,13 @@ Not yet released.
   A fork that adds a step to a slashing adds its value and its fact to `SlashValidatorRun`, so the proofs that use `slashValidator_ok` keep working ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
   Migration: destructure the contract as `obtain ⟨run, h⟩ := slashValidator_ok computed`, where it had twelve witnesses and thirteen facts, and read each fact by name, as `run.markedOk`.
 
+- In Lean, `processRandao_eq` (`Consensus/Proofs/Transition/Block.lean`) now states the result of the RANDAO step of a block as `run.result`, for some `run : RandaoRun config checks state body`.
+  `RandaoRun` holds the six values that the step computes, each with the fact that gives it, and the fact that the reveal verifies against the key of the proposer.
+  The values are the index and the record of the proposer, the domain, the signing root, the old mix and the new mixes.
+  `run.result` is the state with the new mixes.
+  A fork that adds a computation to the RANDAO step adds its value and its fact to `RandaoRun`, so the proofs that use `processRandao_eq` keep working ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  Migration: destructure the contract as `obtain ⟨run, h⟩ := processRandao_eq computed`, where it had six witnesses and eight facts, and read each fact by name, as `run.randaoMixesOk`.
+
 - In Lean, the capacity term of the sponge indifferentiability bound is `(N^2 + N) / |C|`, down from `(N (2N + 1) + N (N + 1)) / |C|` ([#4716](https://github.com/ethereum/EthLib/issues/4716)).
   - `Sponge.spongeIndiffBound cardS cardC N` (`Cryptography/Proofs/Sponge/Indifferentiability.lean`) is `N.choose 2 / cardS + (N * N + N) / cardC`, and `Sponge.Indiff.prEvent_visRun_le` and `prEvent_foldIdeal_diff_le` state `(N * N + N) / |C|`; `keccak256_indifferentiable` and the leanXMSS transfer to the random-permutation model get the smaller bound.
   - `prEvent_bad_le_of_weightBudget` and `size_le_of_mem_support_run_weightBudget` (`Cryptography/Proofs/BadOnBudget.lean`) are removed: use `tsum_le_of_isQueryBound`, which charges a potential on the budget and the state and a final charge for a good end.

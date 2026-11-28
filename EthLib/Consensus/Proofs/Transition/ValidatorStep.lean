@@ -3522,7 +3522,7 @@ private theorem CapStepR.block {f : Fork} {s t : BeaconState preset f}
             (fun _ => SamePendingQueue.blockExecution executed),
             fun before => (early before).elim⟩)
       (fun revealed => by
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq revealed
+        obtain ⟨_, rfl⟩ := processRandao_eq revealed
         exact plain (same rfl rfl rfl rfl) rfl rfl rfl rfl)
       (fun _ voted => by
         obtain ⟨_, _, rest⟩ := processEth1Data_eq voted

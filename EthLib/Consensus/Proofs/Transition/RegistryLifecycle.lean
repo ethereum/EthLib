@@ -427,7 +427,7 @@ theorem registryLifecycle_processBlockHeader {block : BeaconBlock preset fork}
 theorem registryLifecycle_processRandao {body : BeaconBlockBody preset fork}
     (computed : processRandao config checks state body = .ok after) :
     RegistryLifecycle state after := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq computed
+  obtain ⟨_, rfl⟩ := processRandao_eq computed
   exact .of_data rfl
 
 theorem registryLifecycle_processEth1Data {before : fork < .hegota}
@@ -726,7 +726,7 @@ theorem OperationsInput.validators_eq {block : BeaconBlock preset fork}
       rfl)
     (fun _ executed => processBlockExecution_validators executed)
     (fun revealed => by
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq revealed
+      obtain ⟨_, rfl⟩ := processRandao_eq revealed
       rfl)
     (fun _ voted => by
       obtain ⟨_, _, rest⟩ := processEth1Data_eq voted

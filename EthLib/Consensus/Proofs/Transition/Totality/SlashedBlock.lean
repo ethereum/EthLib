@@ -450,7 +450,7 @@ private theorem Kept.operationsInput {engine : ExecutionEngine preset fork}
   · exact Kept.of_validators (processBlockExecution_validators executed)
       (same_blockExecution executed) (frame_processBlockExecution executed).toFrame
   · have frame := (frame_processRandao revealed).toFrame
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq revealed
+    obtain ⟨_, rfl⟩ := processRandao_eq revealed
     exact Kept.of_validators rfl rfl frame
   · have frame := (frame_processEth1Data voted).toFrame
     obtain ⟨_, _, rest⟩ := processEth1Data_eq voted

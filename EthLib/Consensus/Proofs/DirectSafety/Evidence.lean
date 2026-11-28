@@ -299,7 +299,7 @@ private theorem slashedKept_operationsInput {fork : Fork}
     (fun ok => ?_) (fun _ ok => ?_)
   · obtain ⟨_, _, rfl⟩ := processBlockHeader_eq ok
     exact keep (frame_processBlockHeader ok) rfl
-  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq ok
+  · obtain ⟨_, rfl⟩ := processRandao_eq ok
     exact keep (frame_processRandao ok) rfl
   · obtain ⟨_, _, rest⟩ := processEth1Data_eq ok
     exact keep (frame_processEth1Data ok) (by rw [← rest])

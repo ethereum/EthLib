@@ -888,7 +888,7 @@ private theorem blockHeader {block : BeaconBlock preset fork}
 
 private theorem randao {body : BeaconBlockBody preset fork}
     (ok : processRandao config checks state body = .ok after) : Kept config state after := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq ok
+  obtain ⟨_, rfl⟩ := processRandao_eq ok
   exact of_data
 
 private theorem eth1Data {before : fork < .hegota} {body : BeaconBlockBody preset fork}

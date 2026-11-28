@@ -1176,7 +1176,7 @@ private theorem kept_processBlockHeader {block : BeaconBlock preset fork} {index
 private theorem kept_processRandao {body : BeaconBlockBody preset fork} {index : Nat}
     (computed : processRandao config checks state body = .ok after) : Kept index state after := by
   have mixes := mixesKeptBut_processRandao computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq computed
+  obtain ⟨_, rfl⟩ := processRandao_eq computed
   exact ⟨BalanceDown.of_balances rfl, ⟨⟨rfl, rfl, rfl⟩,
     fun _ => ⟨ActiveKept.of_validators rfl _, mixes, effectiveKept_data rfl, Nat.le_refl _⟩⟩,
     List.prefix_refl _⟩
@@ -1534,7 +1534,7 @@ theorem scoresKept_processBlock {block : BeaconBlock preset fork}
       (fun _ ok => ⟨(fixedZ_processBlockExecution (index := 0) ok).1.2.2.2.2.2,
         (fixedZ_processBlockExecution (index := 0) ok).2⟩)
       (fun ok => by
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq ok
+        obtain ⟨_, rfl⟩ := processRandao_eq ok
         exact ⟨BlockScored.of_eq rfl rfl, ScoreZero.of_scores rfl⟩)
       (fun _ ok => by
         obtain ⟨_, _, rest⟩ := processEth1Data_eq ok

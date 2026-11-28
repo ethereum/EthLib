@@ -543,7 +543,7 @@ private theorem pendingTail_processBlock {config : Config} {checks : SignatureCh
         pendingTail_of_validators (congrArg (·.data) (processBlockExecution_validators executed))
           tail)
       (fun revealed tail => by
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq revealed
+        obtain ⟨_, rfl⟩ := processRandao_eq revealed
         exact tail)
       (fun _ voted tail => by
         obtain ⟨_, _, rest⟩ := processEth1Data_eq voted

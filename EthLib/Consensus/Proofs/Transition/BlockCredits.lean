@@ -965,7 +965,7 @@ private theorem steady_processBlockHeader {block : BeaconBlock preset fork}
 
 private theorem steady_processRandao {body : BeaconBlockBody preset fork}
     (computed : processRandao config checks s body = .ok t) : Steady s t := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq computed
+  obtain ⟨_, rfl⟩ := processRandao_eq computed
   exact steady_of_validators rfl rfl
 
 private theorem steady_processEth1Data {before : fork < .hegota}
@@ -1106,7 +1106,7 @@ theorem block_balances {engine : ExecutionEngine preset fork}
     have h2 : executed.validators = headed.validators :=
       processBlockExecution_validators executedOk
     have h3 : revealed.validators = executed.validators := by
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq revealedOk
+      obtain ⟨_, rfl⟩ := processRandao_eq revealedOk
       rfl
     rw [votedStep.2.2, h3, h2, h1]
   have livesVoted : Lives s voted := livesParent.of_data_right afterParent

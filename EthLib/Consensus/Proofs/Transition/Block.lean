@@ -173,34 +173,62 @@ theorem sameSizes_processBlockHeader {state after : BeaconState preset fork}
 
 /-! ## RANDAO -/
 
+/-- The values that a successful RANDAO step computes, each with the step that gives it. -/
+structure RandaoRun (config : Config) (checks : SignatureChecks) (state : BeaconState preset fork)
+    (body : BeaconBlockBody preset fork) where
+  /-- The index of the proposer of the slot. -/
+  index : ValidatorIndex
+  /-- The record of the proposer. -/
+  proposer : Validator
+  /-- The RANDAO domain of the current epoch. -/
+  domain : Domain
+  /-- The signing root of the current epoch in that domain. -/
+  signingRoot : Root
+  /-- The mix of the current epoch before the step. -/
+  mix : Bytes32
+  /-- The mixes with the new mix of the current epoch written. -/
+  randaoMixes : RootedVector Bytes32 preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat
+  /-- The proposer index is read. -/
+  indexOk : getBeaconProposerIndex state = .ok index
+  /-- The record of the proposer is read. -/
+  proposerOk : getValidator state index = .ok proposer
+  /-- The domain is computed. -/
+  domainOk : getDomain config state DOMAIN_RANDAO = .ok domain
+  /-- The signing root is computed. -/
+  signingRootOk : computeSigningRoot (getCurrentEpoch state) domain = .ok signingRoot
+  /-- The reveal is the proposer's signature of that root. -/
+  verified : checks.verify proposer.pubkey (packBytes signingRoot) body.randaoReveal = true
+  /-- The mix of the current epoch is read. -/
+  mixOk : getRandaoMix state (getCurrentEpoch state) = .ok mix
+  /-- The hash of the reveal is mixed into it, and the result is written back. -/
+  randaoMixesOk : writeCircularRooted state.randaoMixes (getCurrentEpoch state)
+    (Vector.zipWith (· ^^^ ·) mix
+      (Cryptography.Hash.Sha256.hash32 (packBytes body.randaoReveal))) = .ok randaoMixes
+
+/-- The result of a successful RANDAO step: the state with the new mixes. -/
+abbrev RandaoRun.result {config : Config} {checks : SignatureChecks}
+    {state : BeaconState preset fork} {body : BeaconBlockBody preset fork}
+    (run : RandaoRun config checks state body) : BeaconState preset fork :=
+  { state with randaoMixes := run.randaoMixes }
+
 /-- The RANDAO step checks that the reveal is the proposer's signature of the current epoch.
 
 It then mixes the hash of the reveal into the mix of the epoch, and changes nothing else. -/
 theorem processRandao_eq {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
     (computed : processRandao config checks state body = .ok after) :
-    ∃ index proposer domain signingRoot mix randaoMixes,
-      getBeaconProposerIndex state = .ok index ∧ getValidator state index = .ok proposer ∧
-      getDomain config state DOMAIN_RANDAO = .ok domain ∧
-      computeSigningRoot (getCurrentEpoch state) domain = .ok signingRoot ∧
-      checks.verify proposer.pubkey (packBytes signingRoot) body.randaoReveal = true ∧
-      getRandaoMix state (getCurrentEpoch state) = .ok mix ∧
-      writeCircularRooted state.randaoMixes (getCurrentEpoch state)
-        (Vector.zipWith (· ^^^ ·) mix
-          (Cryptography.Hash.Sha256.hash32 (packBytes body.randaoReveal))) =
-          .ok randaoMixes ∧
-      after = { state with randaoMixes } := by
+    ∃ run : RandaoRun config checks state body, after = run.result := by
   simp only [processRandao, bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftSsz_ok, pure,
     Except.pure, Except.ok.injEq] at computed
   obtain ⟨index, indexOk, proposer, found, domain, domainOk, signingRoot, rootOk, _, verified, mix,
     mixOk, randaoMixes, written, stored⟩ := computed
-  exact ⟨index, proposer, domain, signingRoot, mix, randaoMixes, indexOk, found, domainOk, rootOk,
-    verified, mixOk, written, stored.symm⟩
+  exact ⟨⟨index, proposer, domain, signingRoot, mix, randaoMixes, indexOk, found, domainOk, rootOk,
+    verified, mixOk, written⟩, stored.symm⟩
 
 theorem sameSizes_processRandao {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
     (computed : processRandao config checks state body = .ok after) : SameSizes state after := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq computed
+  obtain ⟨_, rfl⟩ := processRandao_eq computed
   exact SameSizes.refl state
 
 /-! ## Votes on the deposit contract -/

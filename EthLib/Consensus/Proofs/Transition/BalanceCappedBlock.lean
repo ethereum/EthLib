@@ -880,7 +880,7 @@ theorem cappedNotLowered_processBlock {block : BeaconBlock preset fork}
   -- The RANDAO reveal and the vote on the deposit contract keep the balances and the registry.
   have late : input.balances = executed.balances ∧ input.validators = executed.validators ∧
       input.currentSyncCommittee = executed.currentSyncCommittee := by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq randaoOk
+    obtain ⟨_, rfl⟩ := processRandao_eq randaoOk
     split at eth1Ok
     · obtain ⟨_, _, rest⟩ := processEth1Data_eq eth1Ok
       exact ⟨congrArg (·.balances) rest, congrArg (·.validators) rest,

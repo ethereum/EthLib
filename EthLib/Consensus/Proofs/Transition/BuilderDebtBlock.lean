@@ -195,7 +195,7 @@ theorem processBlock_gloas_steps (gloas : .glamsterdam ≤ fork)
     withdrawnOk, biddedOk, revealedOk, votedOk, kept, operatedOk, synced⟩ :=
     processBlock_gloas_ok gloas computed
   have revealedFrame : BuilderFrame bidded revealed := by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq revealedOk
+    obtain ⟨_, rfl⟩ := processRandao_eq revealedOk
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   -- Heze drops the vote on the deposit contract.
   have votedFrame : BuilderFrame revealed voted ∧ BlockFrame revealed voted := by

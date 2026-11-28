@@ -421,7 +421,7 @@ private theorem processBlock_listed {block : BeaconBlock preset fork}
       exact id)
     (fun _ executed => (Kept.blockExecution executed).listed)
     (fun revealed => by
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq revealed
+      obtain ⟨_, rfl⟩ := processRandao_eq revealed
       exact id)
     (fun _ voted held => by
       obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
@@ -599,7 +599,7 @@ theorem processBlock_blockKept {block : BeaconBlock preset fork}
         exact BlockKept.of_eq)
       (fun _ executed => (Kept.blockExecution executed).kept)
       (fun revealed => by
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq revealed
+        obtain ⟨_, rfl⟩ := processRandao_eq revealed
         exact BlockKept.of_eq)
       (fun _ voted => by
         obtain ⟨_, _, rest⟩ := processEth1Data_eq voted

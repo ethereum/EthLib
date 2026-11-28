@@ -1081,7 +1081,7 @@ private theorem moves_operationsInput (rates : Rates preset config)
     · cases executionOk
       exact Plain.refl _
   have randao : Plain executed revealed := by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq randaoOk
+    obtain ⟨_, rfl⟩ := processRandao_eq randaoOk
     exact Plain.of_validators
   have eth1 : Plain revealed input := by
     split at eth1Ok
