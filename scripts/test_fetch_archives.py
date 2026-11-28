@@ -130,6 +130,15 @@ class Fetch(unittest.TestCase):
         with self.raises_exactly("vectors: no member under fixtures/c"):
             fetch.unpack(self.archive(tar_gz(MEMBERS)), self.cache, ["fixtures/c"])
 
+    def test_paths_with_members_are_kept_when_another_path_fails(self):
+        archive = self.archive(tar_gz(MEMBERS))
+        with self.raises_exactly("vectors: no member under fixtures/c"):
+            fetch.unpack(archive, self.cache, ["fixtures/a", "fixtures/c"])
+        (self.cache / f"{archive.sha256}.tar.gz").unlink()
+        (self.root / "served.tar.gz").unlink()
+        target = fetch.unpack(archive, self.cache, ["fixtures/a"])
+        self.assertEqual((target / "fixtures/a/two.json").read_bytes(), b"two")
+
     def test_path_outside_the_archive_fails(self):
         for path in ("../fixtures", "/fixtures", "", "."):
             with self.subTest(path=path), self.assertRaises(fetch.ArchiveError):

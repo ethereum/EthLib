@@ -9,12 +9,15 @@ FAIL=0
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
-if ! lake build --wfail ProofCoverageTest proof-coverage >"$WORK/build" 2>&1; then
-  echo "FAIL: the fixtures or the report do not build"; cat "$WORK/build"; exit 1
+# With ETHLIB_PREBUILT=1, the caller has built these targets already, as CI does.
+if [ "${ETHLIB_PREBUILT:-0}" != "1" ]; then
+  if ! lake build --wfail ProofCoverageTest proof-coverage >"$WORK/build" 2>&1; then
+    echo "FAIL: the fixtures or the report do not build"; cat "$WORK/build"; exit 1
+  fi
 fi
 
 coverage() {
-  lake exe proof-coverage --src scripts --scope ProofCoverageTest \
+  lake env .lake/build/bin/proof-coverage --src scripts --scope ProofCoverageTest \
     --claims "$WORK/claims" --baseline "$WORK/baseline" "$@" 2>"$WORK/err"
 }
 
