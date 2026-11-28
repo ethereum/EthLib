@@ -79,7 +79,15 @@ structure Header (fork : Fork) : Type where
   number : Nat
   /-- The most gas that the transactions of the block may use. -/
   gasLimit : Nat
-  /-- The gas that the transactions of the block use. -/
+  /-- The gas that the transactions of the block use.
+
+  Before Glamsterdam, it is the sum of the gas that each transaction uses after its refund.
+
+  From Glamsterdam, it is the larger of the execution gas and the state gas (EIP-8037).
+
+  Refunds do not lower it (EIP-7778).
+
+  So it need not equal the cumulative gas used of the last receipt. -/
   gasUsed : Nat
   /-- The time of the block, in seconds since the Unix epoch. -/
   timestamp : U256
@@ -139,7 +147,9 @@ def toItem (h : Header fork) : Item :=
   --
   -- Then the block access list hash of EIP-7928 and the slot of EIP-7843, from Glamsterdam.
   --
-  -- EIP-7685, EIP-7928 and EIP-7843 do not place their fields: each is appended last, in order.
+  -- EIP-8159 places the block access list hash right after the requests hash.
+  --
+  -- EIP-7685 and EIP-7843 do not place their fields: each is appended last, in order.
   .list ([Codec.toItem h.parentHash, Codec.toItem h.ommersHash,
     Codec.toItem h.coinbase, Codec.toItem h.stateRoot, Codec.toItem h.transactionsRoot,
     Codec.toItem h.receiptRoot, Codec.toItem h.bloom, Codec.toItem h.difficulty,
