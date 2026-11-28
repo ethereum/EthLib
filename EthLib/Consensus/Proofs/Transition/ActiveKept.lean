@@ -1079,7 +1079,7 @@ theorem activeKept_processEpoch
     (computed : processEpoch config checks state = .ok after) :
     ActiveKept (activityFixedEpoch state) state after := by
   by_cases altair : Fork.altair ≤ fork
-  · simp only [processEpoch, altair, ↓reduceDIte] at computed
+  · rw [processEpoch_of_altair altair] at computed
     exact (blockKeeps_processEpochAltair computed).1.2.2
   · exact activeKept_processEpoch_of_lt_altair (Nat.lt_of_not_le altair) computed
 
@@ -1505,7 +1505,7 @@ private theorem exitsStart_advanceSlot (electra : .pectra ≤ fork)
   unfold epochIfLast at epochedOk
   split at epochedOk
   · have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
-    simp only [processEpoch, altair, ↓reduceDIte] at epochedOk
+    rw [processEpoch_of_altair altair] at epochedOk
     exact ExitsStart.of_data_right
       ((first.trans (blockKeeps_processEpochAltair epochedOk)).2 electra)
   · simp only [pure, Except.pure, Except.ok.injEq] at epochedOk

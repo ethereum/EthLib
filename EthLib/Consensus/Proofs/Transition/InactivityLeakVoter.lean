@@ -348,18 +348,19 @@ theorem voterEpoch_processEpoch (altair : .altair ≤ fork)
       now.pubkey = validator.pubkey ∧
       now.withdrawalCredentials = validator.withdrawalCredentials := by
   have altairRun : processEpochAltair config checks state altair = .ok after := by
-    unfold processEpoch at computed
-    simpa only [altair, ↓reduceDIte] using computed
+    rwa [← processEpoch_of_altair altair]
   rw [processEpochAltair_eq_run] at altairRun
   -- From Altair, an epoch lowers a balance in three ways.
   --
   -- - The rewards and penalties charge a validator that misses the timely source or target flag.
   -- - The slashings charge a slashed validator.
   -- - From Electra, a pending consolidation moves the balance of its source.
-  obtain ⟨justified, scored, rewarded, registered, slashed, reset, deposited, consolidated, settled,
-    updated, justifiedOk, scoredOk, rewardedOk, registeredOk, slashedOk, resetOk, depositedOk,
-    consolidatedOk, settledOk, updatedOk, trace⟩ :=
-    (EpochTrace.run_ok_iff.mp altairRun).through_effectiveBalances
+  obtain ⟨run⟩ := (EpochTrace.run_ok_iff.mp altairRun).through_payments
+  match run with
+  | { justified, justifiedOk, scored, scoredOk, rewarded, rewardedOk, registered,
+      registeredOk, slashed, slashedOk, reset, resetOk, deposited, depositedOk, consolidated,
+      consolidatedOk, paid, paidOk, settled, settledOk := between, updated, updatedOk,
+      laterOk := trace, .. } => ?_
   have justifiedEq : processJustificationAndFinalization state = .ok justified :=
     EpochStage.action_cases.mp justifiedOk
   have scoredEq := EpochStage.action_cases.mp scoredOk
@@ -543,15 +544,18 @@ theorem voterEpoch_processEpoch (altair : .altair ≤ fork)
     · subst edge
       exact ⟨rfl, BalanceNotLowered.refl index _⟩
   -- The builder payments keep the balances and the registry.
+  --
+  -- So do the stages after them and before the update.
   have settledSame : settled.validators = consolidated.validators ∧
       settled.balances = consolidated.balances := by
-    have edge := EpochStage.action_cases.mp settledOk
+    have edge := EpochStage.action_cases.mp paidOk
+    have later := sameBalancesRegistryScores_between between
     simp only [EpochStage.Edge] at edge
     split at edge
     · have frame := processBuilderPendingPayments_eq edge
-      exact ⟨by rw [frame], by rw [frame]⟩
+      exact ⟨by rw [later.2.1, frame], by rw [later.1, frame]⟩
     · subst edge
-      exact ⟨rfl, rfl⟩
+      exact ⟨later.2.1, later.1⟩
   have toRewarded : BalanceNotLowered index state rewarded := fun earlier atEarlier =>
     ⟨earlier, by rw [rewardedBalance, justifiedSame.1]; exact atEarlier, UInt64.le_refl _⟩
   have toSlashed : BalanceNotLowered index registered slashed := fun earlier atEarlier =>

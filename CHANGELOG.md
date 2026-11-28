@@ -1465,6 +1465,26 @@ Not yet released.
   It no longer adds a branch to them ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
   No statement changes.
 
+- In Lean, `processEpoch_cut` (`Consensus/Proofs/Transition/EpochDecomposition.lean`) cuts a successful epoch at any of its stages.
+  It gives a trace of the stages before that stage, the result of that stage and a trace of the stages after it.
+  `EpochStage.stagesBefore`, `EpochStage.stagesAfter` and `EpochStage.stagesBetween` name these parts of the schedule, so a proof does not list the stages.
+  `EpochStage` derives `DecidableEq`, so `decide` checks which stages each part holds.
+  `EpochTrace.cut_after` cuts the stages after a stage at a later stage, and `processEpoch_of_cut` joins the three parts into a successful epoch.
+  `EpochTrace.through_payments` gives an `EpochPaymentsRun`, a named run with the state after each stage up to the builder payments.
+  `EpochStage.startsAt` gives the first fork that runs a stage, before which the stage keeps the state, and `EpochTrace.eq_of_lt_startsAt` and `EpochTrace.of_lt_startsAt` apply it to a trace.
+  `processEpoch_of_altair` says that from Altair the epoch transition is the one of Altair and later forks.
+  The same file also adds `EpochStage.epochStages_eq_cut`, `EpochStage.stagesAfter_eq_cut`, `EpochStage.action_of_lt_startsAt`, `EpochTrace.cut`, `EpochTrace.snoc`, `EpochTrace.eq_of_forall_ok_self`, `EpochTrace.of_forall_ok_self` and `stagesBefore_payments`.
+  `EpochTrace.records` (`Transition/RegistryLifecycle.lean`) says that a trace of stages other than the six that write the records keeps them.
+  `EpochStage.records_other_of_mem` says that a stage of a list that holds none of those six is none of them.
+  `EpochStage.Edge.payloadInputs` (`Transition/PayloadInputs.lean`) says which stages keep the inputs of a payload.
+  `sameBalancesRegistryScores_between` (`Transition/BalanceNotRaised.lean`) says that the stages between the payments and the effective balance updates keep the balances, the registry and the scores.
+  `supply_le_of_mem_stagesBetween` (`Transition/Totality/Supply.lean`) says that a stage between the rewards and the effective balance updates raises no supply.
+  `balanceDrift_late` and `sameBalancesRegistryScores_tail` take the stages after the effective balance updates by name, as a list equal by definition to the one that they took.
+  51 proofs outside the proof file of the epoch transition now cite these theorems instead of reading its body or listing its stages ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  In an experiment, a Heze step at the end of the epoch that writes one more field broke 15 proofs outside that file, against 38 before.
+  Each of them proves a property or the success of the epoch stage by stage, so the new step must have that property.
+  The same step just after the builder payments broke 20 proofs outside that file, against 36 before.
+
 ### Changes that break callers
 
 - In Lean, proofs that unfold `intrinsicGas`, `baseCost`, `dataCost`, `createCost` or `accessListCost` to their old formulas, by `rfl`, `unfold` or `simp`, now rewrite with `intrinsicGas_eq`, `baseCost_eq`, `dataCost_eq`, `createCost_eq` or `accessListCost_eq_sum` from `EthLib.Execution.Proofs.Transactions.Validity`.

@@ -2543,8 +2543,7 @@ theorem processEpoch_frame (computed : processEpoch config checks state = .ok af
     ∃ justified, processJustificationAndFinalization state = .ok justified ∧
       EpochFrame justified after := by
   by_cases altair : .altair ≤ fork
-  · unfold processEpoch at computed
-    simp only [altair, ↓reduceDIte] at computed
+  · rw [processEpoch_of_altair altair] at computed
     exact processEpochAltair_frame computed
   obtain ⟨justified, justifiedOk, frame⟩ :=
     mutatorEpochFrameLaws.processEpoch_split_of_lt_altair (Nat.lt_of_not_le altair) computed

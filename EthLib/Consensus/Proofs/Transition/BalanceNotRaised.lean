@@ -724,14 +724,13 @@ def SameBalancesRegistryScores (state after : BeaconState preset fork) : Prop :=
 They also keep the scores. -/
 theorem sameBalancesRegistryScores_tail (altair : .altair ≤ fork)
     (trace : EpochTrace (EpochStage.action config checks)
-      [.slashingsReset, .randaoReset, .history, .participation, .syncCommittees,
-        .proposerLookahead, .ptcWindow] state after) :
+      (EpochStage.stagesAfter .effectiveBalances) state after) :
     SameBalancesRegistryScores state after := by
   refine trace.transport SameBalancesRegistryScores (fun _ => ⟨rfl, rfl, rfl⟩)
     (fun one two => ⟨two.1.trans one.1, two.2.1.trans one.2.1, two.2.2.trans one.2.2⟩)
     fun k member a b ok => ?_
   have edge := EpochStage.action_cases.mp ok
-  cases k <;> simp only [EpochStage.Edge] at edge <;> try (simp at member; done)
+  cases k <;> simp only [EpochStage.Edge] at edge <;> try exact absurd member (by decide)
   case slashingsReset =>
     obtain ⟨_, _, _, _, rfl⟩ := processSlashingsReset_eq edge
     exact ⟨rfl, rfl, rfl⟩
@@ -773,6 +772,17 @@ theorem sameBalancesRegistryScores_tail (altair : .altair ≤ fork)
       exact ⟨rfl, rfl, rfl⟩
     · subst edge
       exact ⟨rfl, rfl, rfl⟩
+
+/-- The stages between the builder payments and the effective balances keep the balances.
+
+They also keep the registry and the scores, since no stage runs between those two. -/
+theorem sameBalancesRegistryScores_between
+    (trace : EpochTrace (EpochStage.action config checks)
+      (EpochStage.stagesBetween .payments .effectiveBalances) state after) :
+    SameBalancesRegistryScores state after :=
+  trace.transport SameBalancesRegistryScores (fun _ => ⟨rfl, rfl, rfl⟩)
+    (fun one two => ⟨two.1.trans one.1, two.2.1.trans one.2.1, two.2.2.trans one.2.2⟩)
+    fun k member _ _ _ => by cases k <;> exact absurd member (by decide)
 
 /-- The update of the effective balances keeps the scores. -/
 private theorem processEffectiveBalanceUpdates_scores
@@ -854,10 +864,12 @@ private theorem processEpochAltair_walk {altair : .altair ≤ fork}
           -- Every step after the rewards keeps the inactivity score at the position.
           ScoreKept index rewarded after := by
   rw [processEpochAltair_eq_run] at computed
-  obtain ⟨justified, scored, rewarded, registered, slashed, reset, deposited, consolidated, settled,
-    updated, justifiedOk, scoredOk, rewardedOk, registeredOk, slashedOk, resetOk, depositedOk,
-    consolidatedOk, settledOk, updatedOk, trace⟩ :=
-    (EpochTrace.run_ok_iff.mp computed).through_effectiveBalances
+  obtain ⟨run⟩ := (EpochTrace.run_ok_iff.mp computed).through_payments
+  match run with
+  | { justified, justifiedOk, scored, scoredOk, rewarded, rewardedOk, registered,
+      registeredOk, slashed, slashedOk, reset, resetOk, deposited, depositedOk, consolidated,
+      consolidatedOk, paid, paidOk, settled, settledOk := between, updated, updatedOk,
+      laterOk := trace, .. } => ?_
   have justifiedEq : processJustificationAndFinalization state = .ok justified :=
     EpochStage.action_cases.mp justifiedOk
   have scoredEq := EpochStage.action_cases.mp scoredOk
@@ -941,16 +953,19 @@ private theorem processEpochAltair_walk {altair : .altair ≤ fork}
     · subst edge
       exact ⟨rfl, fun _ => BalanceNotRaised.refl index _, rfl⟩
   -- The builder payments keep the balances, the registry and the scores.
+  --
+  -- So do the stages after them and before the update.
   have settledSame : settled.validators = consolidated.validators ∧
       settled.balances = consolidated.balances ∧
       settled.inactivityScores = consolidated.inactivityScores := by
-    have edge := EpochStage.action_cases.mp settledOk
+    have edge := EpochStage.action_cases.mp paidOk
+    have later := sameBalancesRegistryScores_between between
     simp only [EpochStage.Edge] at edge
     split at edge
     · have frame := processBuilderPendingPayments_eq edge
-      exact ⟨by rw [frame], by rw [frame], by rw [frame]⟩
+      exact ⟨by rw [later.2.1, frame], by rw [later.1, frame], by rw [later.2.2, frame]⟩
     · subst edge
-      exact ⟨rfl, rfl, rfl⟩
+      exact ⟨later.2.1, later.1, later.2.2⟩
   -- The update of the effective balances reads the balance reached at that point.
   have tail := sameBalancesRegistryScores_tail altair trace
   refine ⟨justified, scored, rewarded, settled, updated, justifiedEq, justifiedSame.1,

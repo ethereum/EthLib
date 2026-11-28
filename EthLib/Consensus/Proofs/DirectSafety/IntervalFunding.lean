@@ -587,21 +587,18 @@ theorem epochBalanceReplay_result_before {fork : Fork} (s t : BeaconState preset
       updated.validators = t.validators ∧ middle.balances = t.balances ∧
       epochBeforePayments config checks s = .ok middle := by
   have gloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
-  have trace := processEpoch_trace ok
-  change EpochTrace _ (EpochStage.prefixStages ++ [.payments, .effectiveBalances,
-    .slashingsReset, .randaoReset, .history, .participation, .syncCommittees,
-    .proposerLookahead, .ptcWindow]) _ _ at trace
-  obtain ⟨middle, head, tail⟩ := EpochTrace.append_iff.mp trace
+  obtain ⟨middle, paid, head, paidOk, tail⟩ := processEpoch_cut .payments ok
+  rw [stagesBefore_payments] at head
   obtain ⟨events, replay⟩ := epochReplay_of_trace head (fun _ member => member) []
-  cases tail
-  rename_i paid paidOk tail
-  cases tail
-  rename_i updated updatedOk tail
+  obtain ⟨ready, updated, between, updatedOk, rest⟩ :=
+    tail.cut_after (last := .effectiveBalances) (by decide)
   have paidEdge := EpochStage.action_cases.mp paidOk
   simp only [EpochStage.Edge, gloas, ↓reduceDIte] at paidEdge
-  subst paidEdge
+  -- Before Gloas, the stages after the payments and before the update keep the state.
+  have readyEq : ready = middle := (between.eq_of_lt_startsAt early (by decide)).trans paidEdge.symm
+  rw [readyEq] at updatedOk
   have updatedEdge := EpochStage.action_cases.mp updatedOk
-  have kept := balanceDrift_late tail
+  have kept := balanceDrift_late rest
   exact ⟨middle, updated, events, EpochTrace.run_ok_iff.mpr replay, updatedEdge, kept.1.symm,
     ((kept.2).trans (processEffectiveBalanceUpdates_balances updatedEdge)).symm,
     (epochBeforePayments_eq_run config checks s).trans (EpochTrace.run_ok_iff.mpr head)⟩

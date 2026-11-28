@@ -794,8 +794,7 @@ private theorem ScoresBelowAt.step_all {m l : ForkedBeaconState preset}
     · -- The last slot of an epoch updates the scores once, and moves the epoch on by one.
       rw [nextSlot_epoch_of_boundary sum last, Nat.add_sub_cancel_left, Nat.mul_one]
       have epochRun : processEpochAltair config checks cached altair = .ok epoched := by
-        unfold processEpoch at epochedOk
-        simpa only [altair, ↓reduceDIte] using epochedOk
+        rwa [← processEpoch_of_altair altair]
       intro later i member score found
       obtain ⟨just, pass, justified, scored, -, kept⟩ := scoresKept_processEpochAltair epochRun
       rcases kept i score found with old | zero

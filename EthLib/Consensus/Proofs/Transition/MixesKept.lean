@@ -44,30 +44,21 @@ private theorem Kept.of_payloadInputs (inputs : PayloadInputs state after) : Kep
 
 /-! ## The steps of an epoch from Altair -/
 
-/-- The last steps of an epoch, from the participation flags on, keep the mixes and the slot. -/
-private theorem kept_epochTail {altair : .altair ≤ fork}
-    {rooted synced looked : BeaconState preset fork}
-    (syncedOk : processSyncCommitteeUpdates (processParticipationFlagUpdates rooted altair)
-      altair = .ok synced)
-    (lookedOk : if fulu : .fusaka ≤ fork then processProposerLookahead synced fulu = .ok looked
-      else synced = looked)
-    (windowed : if gloas : .glamsterdam ≤ fork then processPtcWindow looked gloas = .ok after
-      else looked = after) : Kept rooted after := by
-  have flags : Kept rooted (processParticipationFlagUpdates rooted altair) := ⟨rfl, rfl⟩
-  have syncedKept : Kept (processParticipationFlagUpdates rooted altair) synced :=
-    Kept.of_payloadInputs (payloadInputsLaws.processSyncCommitteeUpdates syncedOk)
-  have lookedKept : Kept synced looked := by
-    split at lookedOk
+/-- An epoch stage other than the RANDAO reset keeps the mixes and the slot. -/
+private theorem Kept.of_action {stage : EpochStage} {a b : BeaconState preset fork}
+    (other : stage ≠ .randaoReset) (computed : EpochStage.action config checks stage a = .ok b) :
+    Kept a b := by
+  have edge := EpochStage.action_cases.mp computed
+  by_cases look : stage = .proposerLookahead
+  · subst look
+    simp only [EpochStage.Edge] at edge
+    split at edge
     · simp only [processProposerLookahead, bind_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at lookedOk
-      obtain ⟨_, _, _, _, rfl⟩ := lookedOk
+        Except.ok.injEq] at edge
+      obtain ⟨_, _, _, _, rfl⟩ := edge
       exact ⟨rfl, rfl⟩
-    · exact lookedOk ▸ Kept.refl _
-  have windowedKept : Kept looked after := by
-    split at windowed
-    · exact Kept.of_payloadInputs (payloadInputsLaws.processPtcWindow windowed)
-    · exact windowed ▸ Kept.refl _
-  exact flags.trans <| syncedKept.trans <| lookedKept.trans windowedKept
+    · exact edge ▸ Kept.refl _
+  · exact Kept.of_payloadInputs (edge.payloadInputs ⟨other, look⟩)
 
 /-- An epoch one above another, as natural numbers, is its successor. -/
 private theorem eq_add_one_of_toNat {next epoch : Epoch}
@@ -80,19 +71,14 @@ private theorem processEpochAltair_mixesKeptBut {altair : .altair ≤ fork}
     (computed : processEpochAltair config checks state altair = .ok after) :
     MixesKeptBut (getCurrentEpoch state + 1) state after := by
   have epochOk : processEpoch config checks state = .ok after := by
-    simpa only [processEpoch, altair, ↓reduceDIte] using computed
-  obtain ⟨cleared, mixed, rooted, rotated, synced, looked, initial, mixedOk, rootedOk, rotation,
-    syncedOk, lookedOk, windowed⟩ := processEpoch_randaoCut epochOk
-  have head : Kept state cleared := Kept.of_payloadInputs (payloadInputs_epochPrefix initial)
-  have tail : Kept mixed after := by
-    simp only [EpochStage.Edge, altair, ↓reduceDIte] at rootedOk rotation syncedOk lookedOk windowed
-    subst rotation
-    split at rootedOk
-    · exact (Kept.of_payloadInputs
-        (payloadInputsLaws.processHistoricalSummariesUpdate rootedOk)).trans
-        (kept_epochTail syncedOk lookedOk windowed)
-    · exact (Kept.of_payloadInputs (payloadInputsLaws.processHistoricalRootsUpdate rootedOk)).trans
-        (kept_epochTail syncedOk lookedOk windowed)
+    rwa [processEpoch_of_altair altair]
+  obtain ⟨cleared, mixed, initial, mixedOk, rest⟩ := processEpoch_cut .randaoReset epochOk
+  -- The stages before and after the RANDAO reset keep the mixes and the slot.
+  have head : Kept state cleared := initial.transport Kept Kept.refl (fun one two => one.trans two)
+    fun _ member _ _ ok => Kept.of_action (ne_of_mem_of_not_mem member (by decide)) ok
+  have tail : Kept mixed after := rest.transport Kept Kept.refl (fun one two => one.trans two)
+    fun _ member _ _ ok => Kept.of_action (ne_of_mem_of_not_mem member (by decide)) ok
+  have mixedOk : processRandaoMixesReset cleared = .ok mixed := EpochStage.action_cases.mp mixedOk
   have epoch : getCurrentEpoch cleared = getCurrentEpoch state := by
     simp only [getCurrentEpoch, head.2]
   obtain ⟨next, mix, randaoMixes, nextEq, -, written, rfl⟩ := processRandaoMixesReset_eq mixedOk
@@ -108,7 +94,7 @@ private theorem processEpochAltair_mixesKeptBut {altair : .altair ≤ fork}
 theorem mixesKeptBut_processEpoch (computed : processEpoch config checks state = .ok after) :
     MixesKeptBut (getCurrentEpoch state + 1) state after := by
   by_cases altair : Fork.altair ≤ fork
-  · simp only [processEpoch, altair, ↓reduceDIte] at computed
+  · rw [processEpoch_of_altair altair] at computed
     exact processEpochAltair_mixesKeptBut computed
   · obtain ⟨next, nextEq, mixes⟩ :=
       mixesKeptBut_processEpoch_of_lt_altair (Nat.lt_of_not_le altair) computed
