@@ -9,11 +9,14 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 # The fixtures contain `sorry` on purpose, so they are built without --wfail.
-if ! lake build CheckDeclsTest >"$WORK/build" 2>&1; then
-  echo "FAIL: the fixtures do not build"; cat "$WORK/build"; exit 1
+# With ETHLIB_PREBUILT=1, the caller has built these targets already, as CI does.
+if [ "${ETHLIB_PREBUILT:-0}" != "1" ]; then
+  if ! lake build CheckDeclsTest check-decls >"$WORK/build" 2>&1; then
+    echo "FAIL: the fixtures or the check do not build"; cat "$WORK/build"; exit 1
+  fi
 fi
 
-check() { lake exe check-decls --scope CheckDeclsTest "$@" CheckDeclsTest; }
+check() { lake env .lake/build/bin/check-decls --scope CheckDeclsTest "$@" CheckDeclsTest; }
 
 # One line per planted finding: its kind, then the declaration it is reported at.
 # `usesNative` and everything in Good and Exports must not appear.

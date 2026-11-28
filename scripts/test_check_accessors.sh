@@ -10,11 +10,14 @@ FAIL=0
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
-if ! lake build --wfail CheckAccessorsTest check-accessors >"$WORK/build" 2>&1; then
-  echo "FAIL: the fixtures or the check do not build"; cat "$WORK/build"; exit 1
+# With ETHLIB_PREBUILT=1, the caller has built these targets already, as CI does.
+if [ "${ETHLIB_PREBUILT:-0}" != "1" ]; then
+  if ! lake build --wfail CheckAccessorsTest check-accessors >"$WORK/build" 2>&1; then
+    echo "FAIL: the fixtures or the check do not build"; cat "$WORK/build"; exit 1
+  fi
 fi
 
-check() { lake exe check-accessors --root scripts/CheckAccessorsTest "$@" 2>"$WORK/err"; }
+check() { lake env .lake/build/bin/check-accessors --root scripts/CheckAccessorsTest "$@" 2>"$WORK/err"; }
 
 # One line per planted site, in the format of the baseline.
 # The doc comment of each fixture says why it has this entry, or none.
@@ -78,7 +81,7 @@ expect_fail "an entry below its count" \
   "more than listed: GetElem?.getElem! CheckAccessorsTest.Spec.twice 2, listed 1"
 
 # The proof tree holds no module of the specification, so the scan loads no definition.
-lake exe check-accessors --root scripts/CheckAccessorsTest/Proofs --baseline "$WORK/expected" \
+lake env .lake/build/bin/check-accessors --root scripts/CheckAccessorsTest/Proofs --baseline "$WORK/expected" \
   >"$WORK/out" 2>"$WORK/err"; got=$?
 empty="check-accessors: no definition of the specification was loaded"
 if [ "$got" -eq 3 ] && grep -qxF "$empty" "$WORK/err"; then
@@ -88,7 +91,7 @@ else
 fi
 
 # A root that ends in a separator has no last part to name its modules.
-lake exe check-accessors --root scripts/CheckAccessorsTest/ --baseline "$WORK/expected" \
+lake env .lake/build/bin/check-accessors --root scripts/CheckAccessorsTest/ --baseline "$WORK/expected" \
   >"$WORK/out" 2>"$WORK/err"; got=$?
 noroot="check-accessors: the root scripts/CheckAccessorsTest/ has no last part to name its modules"
 if [ "$got" -eq 2 ] && grep -qxF "$noroot" "$WORK/err"; then

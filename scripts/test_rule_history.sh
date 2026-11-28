@@ -11,12 +11,15 @@ FAIL=0
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
-if ! lake build --wfail RuleHistoryTest rule-history >"$WORK/build" 2>&1; then
-  echo "FAIL: the fixtures or the tool do not build"; cat "$WORK/build"; exit 1
+# With ETHLIB_PREBUILT=1, the caller has built these targets already, as CI does.
+if [ "${ETHLIB_PREBUILT:-0}" != "1" ]; then
+  if ! lake build --wfail RuleHistoryTest rule-history >"$WORK/build" 2>&1; then
+    echo "FAIL: the fixtures or the tool do not build"; cat "$WORK/build"; exit 1
+  fi
 fi
 
 history() {
-  lake exe rule-history --module RuleHistoryTest --scope RuleHistoryTest.Rules \
+  lake env .lake/build/bin/rule-history --module RuleHistoryTest --scope RuleHistoryTest.Rules \
     --base RuleHistoryTest.Base "$@" 2>"$WORK/err"
 }
 
@@ -132,7 +135,7 @@ fi
 expect_exit() {
   local what=$1 code=$2 message=$3 got
   shift 3
-  lake exe rule-history "$@" >"$WORK/out" 2>"$WORK/err"; got=$?
+  lake env .lake/build/bin/rule-history "$@" >"$WORK/out" 2>"$WORK/err"; got=$?
   if [ "$got" -eq "$code" ] && grep -qxF -- "$message" "$WORK/err"; then
     echo "ok:   $what exits with $code"
   else
@@ -156,7 +159,7 @@ expect_exit "an unknown argument" 2 "unknown argument --chek" --chek
 expect_crash() {
   local what=$1 got
   shift
-  lake exe rule-history "$@" >"$WORK/out" 2>"$WORK/err"; got=$?
+  lake env .lake/build/bin/rule-history "$@" >"$WORK/out" 2>"$WORK/err"; got=$?
   if [ "$got" -eq 4 ] && grep -q '^rule-history: ' "$WORK/err"; then
     echo "ok:   $what exits with 4"
   else
