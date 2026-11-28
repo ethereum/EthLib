@@ -47,14 +47,14 @@ theorem lookup_eq_none_of_lt {α : Type} [Inhabited α] {table : Array (Nat × �
 theorem combiningClasses_keys :
     Data.combiningClasses.toList.all (fun entry => decide (0x300 ≤ entry.1)) = true := by
   -- The table is a concatenation of small parts, and each part is checked on its own.
-  simp only [Data.combiningClasses, Array.toList_append, List.all_append, Bool.and_eq_true]
+  simp only [Data.combiningClasses, List.toList_toArray, List.all_append, Bool.and_eq_true]
   and_intros <;> decide +kernel
 
 /-- Every key of the decompositions is at least U+00A0. -/
 theorem decompositions_keys :
     Data.decompositions.toList.all (fun entry => decide (0xA0 ≤ entry.1)) = true := by
   -- The table is a concatenation of small parts, and each part is checked on its own.
-  simp only [Data.decompositions, Array.toList_append, List.all_append, Bool.and_eq_true]
+  simp only [Data.decompositions, List.toList_toArray, List.all_append, Bool.and_eq_true]
   and_intros <;> decide +kernel
 
 /-! ## Characters below U+00A0 -/
