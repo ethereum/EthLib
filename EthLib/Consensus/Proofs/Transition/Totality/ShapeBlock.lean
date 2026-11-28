@@ -143,13 +143,15 @@ private theorem Kept.exit {i : ValidatorIndex} (ok : initiateValidatorExit confi
 
 private theorem Kept.slash {i : ValidatorIndex} {whistleblower : Option ValidatorIndex}
     (ok : slashValidator config s i whistleblower = .ok t) : Kept s t := by
-  obtain ⟨_, _, _, marked, _, _, slashings, _, _, _, _, last, exited, _, _, set,
-    _, _, _, lowered, _, _, raised, paid, rfl⟩ := slashValidator_ok ok
-  have first := (Kept.exit exited).trans (Kept.setValidator set)
-  have second : Kept marked last :=
-    (show Kept marked { marked with slashings } from ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩).trans
-      ((Kept.decrease lowered).trans ((Kept.increase raised).trans (Kept.increase paid)))
+  obtain ⟨run, rfl⟩ := slashValidator_ok ok
+  have first := (Kept.exit run.exitedOk).trans (Kept.setValidator run.markedOk)
+  have second : Kept run.marked run.last :=
+    (show Kept run.marked { run.marked with slashings := run.slashings } from
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩).trans
+      ((Kept.decrease run.loweredOk).trans
+        ((Kept.increase run.raisedOk).trans (Kept.increase run.lastOk)))
   refine (first.trans second).trans ?_
+  unfold SlashValidatorRun.result
   split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem Kept.proposerSlashing {slashing : ProposerSlashing}

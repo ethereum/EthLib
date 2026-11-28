@@ -192,18 +192,17 @@ theorem slashValidator_eq_cancelProposerPayments {gloas : .glamsterdam ≤ fork}
     (computed : slashValidator config state slashedIndex whistleblowerIndex = .ok after) :
     ∃ last proposer, BuilderFrame state last ∧
       after = Consensus.cancelProposerPayments last gloas proposer := by
-  obtain ⟨_, _, _, marked, _, _, _, lowered, _, _, _, last, exitedOk, -, -, markedOk, -, -, -,
-    loweredOk, -, -, raisedOk, lastOk, rfl⟩ := slashValidator_ok computed
-  have loweredFrame : BuilderFrame marked lowered := by
-    refine BuilderFrame.trans ?_ (builderFrame_decreaseBalance loweredOk)
+  obtain ⟨run, rfl⟩ := slashValidator_ok computed
+  have loweredFrame : BuilderFrame run.marked run.lowered := by
+    refine BuilderFrame.trans ?_ (builderFrame_decreaseBalance run.loweredOk)
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have frame : BuilderFrame state last :=
-    (builderFrame_initiateValidatorExit exitedOk).trans <|
-      (builderFrame_setValidator markedOk).trans <|
+  have frame : BuilderFrame state run.last :=
+    (builderFrame_initiateValidatorExit run.exitedOk).trans <|
+      (builderFrame_setValidator run.markedOk).trans <|
       loweredFrame.trans <|
-      (builderFrame_increaseBalance raisedOk).trans (builderFrame_increaseBalance lastOk)
-  rw [dite_eq_left gloas]
-  exact ⟨last, _, frame, rfl⟩
+      (builderFrame_increaseBalance run.raisedOk).trans (builderFrame_increaseBalance run.lastOk)
+  rw [SlashValidatorRun.result, dite_eq_left gloas]
+  exact ⟨run.last, _, frame, rfl⟩
 
 /-- From Gloas, slashing a validator keeps the builder debt invariant. -/
 theorem BuilderDebtCovered.slashValidator {gloas : .glamsterdam ≤ fork}

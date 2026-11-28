@@ -320,18 +320,20 @@ private theorem blockKeeps_slashValidator {slashedIndex : ValidatorIndex}
       v.activationEpoch ≤ getCurrentEpoch state)
     (computed : slashValidator config state slashedIndex whistleblowerIndex = .ok after) :
     BlockKeeps state after := by
-  obtain ⟨exited, validator, _, marked, _, _, slashings, lowered, _, _, raised, last, exitedOk,
-    found, _, markedOk, _, _, _, loweredOk, _, _, raisedOk, lastOk, done⟩ :=
-    slashValidator_ok computed
+  obtain ⟨run, done⟩ := slashValidator_ok computed
   -- Marking the validator slashed keeps its activation and exit epochs.
-  refine (blockKeeps_initiateValidatorExit active exitedOk).trans <|
+  refine (blockKeeps_initiateValidatorExit active run.exitedOk).trans <|
     (blockKeeps_setValidator
-      (validator := { validator with slashed := true, withdrawableEpoch := _ })
-      found markedOk (fun _ _ => rfl) (fun far assigned => absurd far assigned)).trans <|
-    (BlockKeeps.of_validators : BlockKeeps marked { marked with slashings }).trans <|
-    (blockKeeps_decreaseBalance loweredOk).trans <| (blockKeeps_increaseBalance raisedOk).trans <|
-    (blockKeeps_increaseBalance lastOk).trans ?_
+      (validator := { run.validator with slashed := true, withdrawableEpoch := _ })
+      run.validatorOk run.markedOk (fun _ _ => rfl)
+      (fun far assigned => absurd far assigned)).trans <|
+    (BlockKeeps.of_validators :
+      BlockKeeps run.marked { run.marked with slashings := run.slashings }).trans <|
+    (blockKeeps_decreaseBalance run.loweredOk).trans <|
+    (blockKeeps_increaseBalance run.raisedOk).trans <|
+    (blockKeeps_increaseBalance run.lastOk).trans ?_
   subst done
+  unfold SlashValidatorRun.result
   split <;> exact BlockKeeps.refl _
 
 /-! ## Deposits -/

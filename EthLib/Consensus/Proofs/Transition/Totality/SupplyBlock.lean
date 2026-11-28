@@ -557,50 +557,53 @@ That reward is the effective balance over the whistleblower quotient. -/
 private theorem rise_slashValidator {a b : BeaconState preset fork} {i : ValidatorIndex}
     {whistleblower : Option ValidatorIndex}
     (ok : slashValidator config a i whistleblower = .ok b) : Rise 0 a b := by
-  obtain ⟨exited, validator, delay, marked, slashed, total, slashings, lowered, proposer, reward,
-    raised, last, exitedOk, _, _, markedOk, readOk, totalOk, writeOk, loweredOk, _, rewardOk,
-    raisedOk, lastOk, done⟩ := slashValidator_ok ok
-  have earlier : Fixed a marked := (fixed_exit exitedOk).trans (fixed_setValidator markedOk)
-  have low := decrease_facts loweredOk
-  have first := increase_facts raisedOk
-  have second := increase_facts lastOk
+  obtain ⟨run, done⟩ := slashValidator_ok ok
+  have earlier : Fixed a run.marked :=
+    (fixed_exit run.exitedOk).trans (fixed_setValidator run.markedOk)
+  have low := decrease_facts run.loweredOk
+  have first := increase_facts run.raisedOk
+  have second := increase_facts run.lastOk
   -- Cancelling the payments of builders keeps the supply and the slashed balances.
-  have cancelled : b.slashings = last.slashings ∧ supply b = supply last := by
+  have cancelled : b.slashings = run.last.slashings ∧ supply b = supply run.last := by
     subst done
+    unfold SlashValidatorRun.result
     split
     · exact ⟨rfl, rfl⟩
     · exact ⟨rfl, rfl⟩
-  have share := proposerShare_le rewardOk
+  have share := proposerShare_le run.rewardOk
   -- The slashed balances rise by the effective balance of the validator.
+  have readOk := run.slashedOk
+  have writeOk := run.slashingsOk
   have nonzero : preset.EPOCHS_PER_SLASHINGS_VECTOR ≠ 0 := by
     intro zero
     simp [readCircular, zero] at readOk
   simp only [readCircular, nonzero, ↓reduceDIte, Except.ok.injEq] at readOk
   simp only [writeCircularRooted, nonzero, ↓reduceDIte, Except.ok.injEq] at writeOk
-  obtain ⟨_, totalNat⟩ := Base.Uint64.addChecked_ok_iff.mp totalOk
-  have finalSlashings : b.slashings = slashings :=
+  obtain ⟨_, totalNat⟩ := Base.Uint64.addChecked_ok_iff.mp run.totalOk
+  have finalSlashings : b.slashings = run.slashings :=
     cancelled.1.trans (second.1.trans (first.1.trans low.1))
-  have summed : slashedBalanceSum b + slashed.toNat = slashedBalanceSum a + total.toNat := by
+  have summed :
+      slashedBalanceSum b + run.slashed.toNat = slashedBalanceSum a + run.total.toNat := by
     unfold slashedBalanceSum
     rw [finalSlashings, ← writeOk, ← readOk, ← earlier.2.2.1]
     simp only [Serialization.Ssz.RootedVector.elements_set, Vector.toList_set, List.map_set]
-    have moved := sum_set_add (l := marked.slashings.elements.toList.map (·.toNat))
+    have moved := sum_set_add (l := run.marked.slashings.elements.toList.map (·.toNat))
       (i := (getCurrentEpoch a % preset.EPOCHS_PER_SLASHINGS_VECTOR).toNat)
       (by simp only [List.length_map, Vector.length_toList]; exact toNat_mod_lt nonzero)
-      total.toNat
+      run.total.toNat
     simpa using moved
-  have markedSupply : supply { marked with slashings } = supply a := by
+  have markedSupply : supply { run.marked with slashings := run.slashings } = supply a := by
     have := earlier.same
     unfold supply at this ⊢
     exact this
-  have difference : (validator.effectiveBalance /
-      (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT - reward).toNat =
-      (validator.effectiveBalance /
-        (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT).toNat - reward.toNat :=
+  have difference : (run.validator.effectiveBalance /
+      (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT - run.reward).toNat =
+      (run.validator.effectiveBalance /
+        (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT).toNat - run.reward.toNat :=
     UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr share)
   rw [UInt64.toNat_div] at share difference
   refine ⟨by omega, ?_⟩
-  have rise : slashedBalanceSum b - slashedBalanceSum a = validator.effectiveBalance.toNat := by
+  have rise : slashedBalanceSum b - slashedBalanceSum a = run.validator.effectiveBalance.toNat := by
     omega
   rw [rise]
   unfold quotient
@@ -874,12 +877,12 @@ theorem flags_processExecutionRequests {body : BeaconBlockBody preset fork}
 private theorem flags_slashValidator {a b : BeaconState preset fork} {i : ValidatorIndex}
     {whistleblower : Option ValidatorIndex}
     (ok : slashValidator config a i whistleblower = .ok b) : ParticipationKept a b := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, exitedOk, _, _, markedOk, _, _, _, loweredOk, _, _,
-    raisedOk, lastOk, done⟩ := slashValidator_ok ok
-  have earlier := (fixed_exit exitedOk).trans (fixed_setValidator markedOk)
-  refine earlier.flags.trans <| (flags_decrease loweredOk).trans <|
-    (flags_increase raisedOk).trans <| (flags_increase lastOk).trans ?_
+  obtain ⟨run, done⟩ := slashValidator_ok ok
+  have earlier := (fixed_exit run.exitedOk).trans (fixed_setValidator run.markedOk)
+  refine earlier.flags.trans <| (flags_decrease run.loweredOk).trans <|
+    (flags_increase run.raisedOk).trans <| (flags_increase run.lastOk).trans ?_
   subst done
+  unfold SlashValidatorRun.result
   split
   · exact ⟨rfl, rfl⟩
   · exact ParticipationKept.refl _

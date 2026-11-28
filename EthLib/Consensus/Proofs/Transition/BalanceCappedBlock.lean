@@ -243,19 +243,19 @@ private theorem rise_slashValidator {slashedIndex : ValidatorIndex}
     {whistleblowerIndex : Option ValidatorIndex}
     (computed : slashValidator config state slashedIndex whistleblowerIndex = .ok after)
     {index : Nat} (other : slashedIndex.toNat ≠ index) : Rise index state after := by
-  obtain ⟨exited, validator, _, marked, _, _, _, lowered, _, _, raised, last, exitedOk, found, -,
-    markedOk, -, -, -, loweredOk, -, -, raisedOk, lastOk, done⟩ := slashValidator_ok computed
-  have cancelled : Rise index last after := by
+  obtain ⟨run, done⟩ := slashValidator_ok computed
+  have cancelled : Rise index run.last after := by
     subst done
+    unfold SlashValidatorRun.result
     split
     · exact Rise.of_eq rfl rfl index
     · exact Rise.refl _ _
-  exact (rise_initiateValidatorExit exitedOk index).trans <|
-    ((rise_setValidator_of_get found markedOk rfl rfl index).trans
+  exact (rise_initiateValidatorExit run.exitedOk index).trans <|
+    ((rise_setValidator_of_get run.validatorOk run.markedOk rfl rfl index).trans
       (Rise.of_eq rfl rfl index)).trans <|
-    (rise_decreaseBalance loweredOk other).trans <|
-    (rise_increaseBalance raisedOk index).trans <|
-    (rise_increaseBalance lastOk index).trans cancelled
+    (rise_decreaseBalance run.loweredOk other).trans <|
+    (rise_increaseBalance run.raisedOk index).trans <|
+    (rise_increaseBalance run.lastOk index).trans cancelled
 
 /-- A proposer slashing of another validator keeps the balance of this one from falling. -/
 private theorem rise_processProposerSlashing {slashing : ProposerSlashing}

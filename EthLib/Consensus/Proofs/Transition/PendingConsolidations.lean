@@ -170,13 +170,13 @@ namespace QueueKept
 private theorem slash {i : ValidatorIndex} {whistleblower : Option ValidatorIndex}
     (ok : slashValidator config state i whistleblower = .ok after) :
     QueueKept state after := by
-  obtain ⟨_, _, _, marked, _, _, slashings, _, _, _, _, last, exited, read, _, set,
-    _, _, _, lowered, _, _, raised, paid, rfl⟩ := slashValidator_ok ok
-  have first := (exit exited).trans (setValidator set)
-  have second : QueueKept marked last :=
-    (show QueueKept marked { marked with slashings } from rfl).trans
-      ((decrease lowered).trans ((increase raised).trans (increase paid)))
+  obtain ⟨run, rfl⟩ := slashValidator_ok ok
+  have first := (exit run.exitedOk).trans (setValidator run.markedOk)
+  have second : QueueKept run.marked run.last :=
+    (show QueueKept run.marked { run.marked with slashings := run.slashings } from rfl).trans
+      ((decrease run.loweredOk).trans ((increase run.raisedOk).trans (increase run.lastOk)))
   apply (first.trans second).trans
+  unfold SlashValidatorRun.result
   split <;> rfl
 
 private theorem proposer {slashing : ProposerSlashing}
@@ -657,20 +657,19 @@ private theorem increase {i : ValidatorIndex} {amount : Gwei}
 private theorem slash {i : ValidatorIndex} {whistleblower : Option ValidatorIndex}
     (ok : slashValidator config state i whistleblower = .ok after) :
     WithdrawalKept state after := by
-  obtain ⟨exited, validator, withdrawal, marked, _, _, _, _, _, _, _, last, exitedOk,
-    found, _, markedOk, _, _, _, lowered, _, _, raised, final, done⟩ := slashValidator_ok ok
-  have same := (slashValidator_last (last := last) (after := after) (index := i)
-    (by subst done; rfl)).1.trans ((increaseBalance_validators final).trans
-    ((increaseBalance_validators raised).trans (decreaseBalance_validators lowered)))
-  exact (exit exitedOk).trans
-    ((set found markedOk (fun _ => ⟨by
+  obtain ⟨run, done⟩ := slashValidator_ok ok
+  have same := (slashValidator_last (last := run.last) (after := after) (index := i)
+    (by subst done; rfl)).1.trans ((increaseBalance_validators run.lastOk).trans
+    ((increaseBalance_validators run.raisedOk).trans (decreaseBalance_validators run.loweredOk)))
+  exact (exit run.exitedOk).trans
+    ((set run.validatorOk run.markedOk (fun _ => ⟨by
       rw [UInt64.max_def]
       split
       · assumption
       · exact UInt64.le_refl _, fun unslashed => nomatch unslashed⟩)).trans
       (of_data (congrArg (·.data) same))
-      (.setValidator found markedOk ⟨fun _ => rfl, fun _ => rfl⟩))
-    (registryLifecycle_initiateValidatorExit exitedOk)
+      (.setValidator run.validatorOk run.markedOk ⟨fun _ => rfl, fun _ => rfl⟩))
+    (registryLifecycle_initiateValidatorExit run.exitedOk)
 
 /-- Effective-balance updates write only effective balances. -/
 private theorem effectiveUpdates

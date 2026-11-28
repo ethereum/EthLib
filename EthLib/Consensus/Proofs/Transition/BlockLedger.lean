@@ -419,28 +419,29 @@ private theorem lives_initiateValidatorExit {index : ValidatorIndex}
 private theorem lives_slashValidator {slashedIndex : ValidatorIndex}
     {whistleblowerIndex : Option ValidatorIndex}
     (computed : slashValidator config s slashedIndex whistleblowerIndex = .ok t) : Lives s t := by
-  obtain ⟨exited, validator, withdrawal, marked, _, _, _, _, _, _, _, last, exitedOk,
-    found, _, markedOk, _, _, _, lowered, _, _, raised, final, done⟩ := slashValidator_ok computed
-  have same := (slashValidator_last (last := last) (after := t) (index := slashedIndex)
-    (by subst done; rfl)).1.trans ((increaseBalance_validators final).trans
-    ((increaseBalance_validators raised).trans (decreaseBalance_validators lowered)))
-  have later : validator.withdrawableEpoch ≤ max validator.withdrawableEpoch withdrawal := by
+  obtain ⟨run, done⟩ := slashValidator_ok computed
+  have same := (slashValidator_last (last := run.last) (after := t) (index := slashedIndex)
+    (by subst done; rfl)).1.trans ((increaseBalance_validators run.lastOk).trans
+    ((increaseBalance_validators run.raisedOk).trans (decreaseBalance_validators run.loweredOk)))
+  have later :
+      run.validator.withdrawableEpoch ≤ max run.validator.withdrawableEpoch run.withdrawable := by
     rw [UInt64.max_def]
     split
     · assumption
     · exact UInt64.le_refl _
   -- The write marks the validator, so every slash stays.
-  have slashed : SlashedPersistence exited marked := by
-    obtain ⟨inside, rfl⟩ := setValidator_ok markedOk
+  have slashed : SlashedPersistence run.exited run.marked := by
+    obtain ⟨inside, marked⟩ := setValidator_ok run.markedOk
+    rw [marked]
     intro j x read flag
     simp only [BeaconState.putValidator, Serialization.Ssz.RootedForkList.data_set,
       Array.getElem?_set]
     split
     · exact ⟨_, rfl, rfl⟩
     · exact ⟨x, read, flag⟩
-  exact ((lives_initiateValidatorExit exitedOk).trans
-    (Lives.setValidator found markedOk ⟨rfl, fun _ => ⟨later, .inl rfl⟩⟩)
-    (registryLifecycle_initiateValidatorExit exitedOk) slashed).of_data_right
+  exact ((lives_initiateValidatorExit run.exitedOk).trans
+    (Lives.setValidator run.validatorOk run.markedOk ⟨rfl, fun _ => ⟨later, .inl rfl⟩⟩)
+    (registryLifecycle_initiateValidatorExit run.exitedOk) slashed).of_data_right
       (congrArg (·.data) same)
 
 theorem lives_processProposerSlashing {slashing : ProposerSlashing}
@@ -898,25 +899,24 @@ private theorem credentials_slashValidator {u w : BeaconState preset fork}
     (before : Validator) (read : u.validators.data[j.toNat]? = some before) :
     ∃ later, w.validators.data[j.toNat]? = some later ∧
       later.withdrawalCredentials = before.withdrawalCredentials := by
-  obtain ⟨exited, validator, _, marked, _, _, slashings, lowered, _, _, raised, last, exitOk,
-    validatorOk, _, markedOk, _, _, _, loweredOk, _, _, raisedOk, lastOk, done⟩ :=
-    slashValidator_ok computed
-  have exitedRead : ∃ middle, getValidator exited j = .ok middle ∧
+  obtain ⟨run, done⟩ := slashValidator_ok computed
+  have exitedRead : ∃ middle, getValidator run.exited j = .ok middle ∧
       middle.withdrawalCredentials = before.withdrawalCredentials := by
-    obtain ⟨old, found, ⟨_, rfl⟩ | ⟨_, queued, _, _, queue, _, set⟩⟩ :=
-      initiateValidatorExit_ok exitOk
-    · exact ⟨before, getValidator_eq_ok_iff.mpr read, rfl⟩
+    obtain ⟨old, found, ⟨_, exited⟩ | ⟨_, queued, _, _, queue, _, set⟩⟩ :=
+      initiateValidatorExit_ok run.exitedOk
+    · rw [exited]
+      exact ⟨before, getValidator_eq_ok_iff.mpr read, rfl⟩
     · have same := getValidator_of_validators_eq (exitQueue_validators queue).1
       exact credentials_setValidator ((same index).trans found) set rfl j before
         ((same j).trans (getValidator_eq_ok_iff.mpr read))
   obtain ⟨middle, middleRead, middleSame⟩ := exitedRead
   obtain ⟨later, laterRead, laterSame⟩ :=
-    credentials_setValidator validatorOk markedOk rfl j middle middleRead
-  have registry : w.validators = marked.validators := by
-    have cancelled := slashValidator_last (last := last) (after := w) (index := index)
+    credentials_setValidator run.validatorOk run.markedOk rfl j middle middleRead
+  have registry : w.validators = run.marked.validators := by
+    have cancelled := slashValidator_last (last := run.last) (after := w) (index := index)
       (by subst done; rfl)
-    rw [cancelled.1, increaseBalance_validators lastOk, increaseBalance_validators raisedOk,
-      decreaseBalance_validators loweredOk]
+    rw [cancelled.1, increaseBalance_validators run.lastOk, increaseBalance_validators run.raisedOk,
+      decreaseBalance_validators run.loweredOk]
   refine ⟨later, ?_, laterSame.trans middleSame⟩
   rw [registry]
   exact getValidator_eq_ok_iff.mp laterRead
@@ -935,71 +935,61 @@ private theorem ledger_slashValidator {r u w : BeaconState preset fork} {index :
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat else 0)
         (fun v => if v = index then validator.effectiveBalance.toNat /
           (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat else 0) := by
-  obtain ⟨exited, current, _, marked, _, _, slashings, lowered, proposer, reward, raised, last,
-    exitOk, currentOk, _, markedOk, _, _, _, lowerOk, proposerOk, share, raiseOk, lastOk,
-    final⟩ := slashValidator_ok computed
+  obtain ⟨run, final⟩ := slashValidator_ok computed
   have inside : index.toNat < u.validators.data.size := (Array.getElem?_eq_some_iff.mp found).1
-  have sameEffective : current.effectiveBalance = validator.effectiveBalance := by
-    have kept := effectiveKept_exit exitOk index.toNat inside
-    simp only [effectiveAt, getValidator_eq_ok_iff.mp currentOk, found, Option.map_some,
+  have sameEffective : run.validator.effectiveBalance = validator.effectiveBalance := by
+    have kept := effectiveKept_exit run.exitedOk index.toNat inside
+    simp only [effectiveAt, getValidator_eq_ok_iff.mp run.validatorOk, found, Option.map_some,
       Option.getD_some] at kept
     exact UInt64.toNat_inj.mp kept
   -- The proposer is read after the exit, the slashed mark, the slashings write and the debit.
-  have proposerRead : getBeaconProposerIndex r = .ok proposer := by
-    rw [← getBeaconProposerIndex_slashDebit keeps inputs effective exitOk currentOk markedOk
-      lowerOk]
-    exact proposerOk
-  refine ⟨proposer, proposerRead, ?_⟩
+  have proposerRead : getBeaconProposerIndex r = .ok run.proposer := by
+    rw [← getBeaconProposerIndex_slashDebit keeps inputs effective run.exitedOk run.validatorOk
+      run.markedOk run.loweredOk]
+    exact run.proposerOk
+  refine ⟨run.proposer, proposerRead, ?_⟩
   -- The balances move only by the debit and the two credits.
-  have exitBalances : exited.balances = u.balances := by
-    obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, queued, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok exitOk
-    · rfl
-    · obtain ⟨_, rfl⟩ := setValidator_ok set
+  have exitBalances : run.exited.balances = u.balances := by
+    obtain ⟨_, _, ⟨_, exited⟩ | ⟨_, queued, _, _, queue, _, set⟩⟩ :=
+      initiateValidatorExit_ok run.exitedOk
+    · rw [exited]
+    · obtain ⟨_, exited⟩ := setValidator_ok set
+      rw [exited]
       exact (exitQueue_validators queue).2
-  have markedBalances : marked.balances = u.balances := by
-    obtain ⟨_, rfl⟩ := setValidator_ok markedOk
+  have markedBalances : run.marked.balances = u.balances := by
+    obtain ⟨_, marked⟩ := setValidator_ok run.markedOk
+    rw [marked]
     exact exitBalances
-  have shareLe : reward.toNat ≤
-      (current.effectiveBalance /
-        (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT).toNat := by
-    unfold proposerShare at share
-    split at share
-    · simp only [bind_ok_iff, liftArith, mapError_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at share
-      obtain ⟨product, productOk, rfl⟩ := share
-      have productEq := (mulChecked_ok_iff.mp productOk).2
-      rw [UInt64.toNat_div, productEq]
-      change _ * 8 / 64 ≤ _
-      omega
-    · simp only [pure, Except.pure, Except.ok.injEq] at share
-      subst reward
-      exact Nat.div_le_self _ _
-  have leftReward : (current.effectiveBalance /
-      (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT - reward).toNat =
-        (current.effectiveBalance /
-          (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT).toNat - reward.toNat :=
+  have shareLe : run.reward.toNat ≤
+      (run.validator.effectiveBalance /
+        (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT).toNat :=
+    proposerShare_le run.rewardOk
+  have leftReward : (run.validator.effectiveBalance /
+      (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT - run.reward).toNat =
+        (run.validator.effectiveBalance /
+          (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT).toNat - run.reward.toNat :=
     UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr shareLe)
-  have cancelled := (slashValidator_last (last := last) (after := w) (index := index)
+  have cancelled := (slashValidator_last (last := run.last) (after := w) (index := index)
     (by subst final; rfl)).2
   have point (v : ValidatorIndex) :
       actualBalanceAt ⟨fork, w⟩ v.toNat =
         (actualBalanceAt ⟨fork, u⟩ v.toNat - if v = index then
           validator.effectiveBalance.toNat /
             (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat else 0) +
-          (if v = proposer then reward.toNat else 0) +
-          (if v = proposer then validator.effectiveBalance.toNat /
-            (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat - reward.toNat
+          (if v = run.proposer then run.reward.toNat else 0) +
+          (if v = run.proposer then validator.effectiveBalance.toNat /
+            (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat - run.reward.toNat
             else 0) := by
-    rw [show actualBalanceAt ⟨fork, w⟩ v.toNat = actualBalanceAt ⟨fork, last⟩ v.toNat by
+    rw [show actualBalanceAt ⟨fork, w⟩ v.toNat = actualBalanceAt ⟨fork, run.last⟩ v.toNat by
         simp only [actualBalanceAt, cancelled],
-      actualBalanceAt_increaseBalance lastOk, actualBalanceAt_increaseBalance raiseOk,
-      actualBalanceAt_decreaseBalance lowerOk, leftReward]
-    have start : actualBalanceAt ⟨fork, { marked with slashings }⟩ v.toNat =
+      actualBalanceAt_increaseBalance run.lastOk, actualBalanceAt_increaseBalance run.raisedOk,
+      actualBalanceAt_decreaseBalance run.loweredOk, leftReward]
+    have start : actualBalanceAt ⟨fork, { run.marked with slashings := run.slashings }⟩ v.toNat =
         actualBalanceAt ⟨fork, u⟩ v.toNat := by
       simp only [actualBalanceAt, markedBalances]
     simp only [start, Option.getD_none, UInt64.toNat_inj, eq_comm (a := index),
-      eq_comm (a := proposer), UInt64.toNat_div, sameEffective]
-  have shareLe' : reward.toNat ≤ validator.effectiveBalance.toNat /
+      eq_comm (a := run.proposer), UInt64.toNat_div, sameEffective]
+  have shareLe' : run.reward.toNat ≤ validator.effectiveBalance.toNat /
       (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat := by
     simpa only [UInt64.toNat_div, sameEffective] using shareLe
   exact {

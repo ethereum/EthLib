@@ -871,18 +871,20 @@ private theorem moves_slash (rates : Rates preset config) {a b : BeaconState pre
     {index : ValidatorIndex} {whistleblower : Option ValidatorIndex}
     (ok : slashValidator config a index whistleblower = .ok b) :
     Moves config start ceiling 0 a b := by
-  obtain ⟨exited, validator, _, marked, _, _, slashings, lowered, _, _, raised, last, exitedOk,
-    foundOk, _, markedOk, _, _, _, loweredOk, _, _, raisedOk, lastOk, done⟩ := slashValidator_ok ok
+  obtain ⟨run, done⟩ := slashValidator_ok ok
   -- The last steps change only the balances, the slashed balances and the builder payments.
-  have tail : Plain marked b := by
-    have chain := ((Plain.of_validators : Plain marked { marked with slashings }).trans
-      (Plain.decrease loweredOk)).trans ((Plain.increase raisedOk).trans (Plain.increase lastOk))
+  have tail : Plain run.marked b := by
+    have chain := ((Plain.of_validators :
+      Plain run.marked { run.marked with slashings := run.slashings }).trans
+      (Plain.decrease run.loweredOk)).trans
+      ((Plain.increase run.raisedOk).trans (Plain.increase run.lastOk))
     subst done
+    unfold SlashValidatorRun.result
     split
     · exact chain.trans Plain.of_validators
     · exact chain
-  exact (moves_exit rates exitedOk).trans₀
-    ((Plain.of_setValidator foundOk markedOk rfl rfl).trans tail).moves
+  exact (moves_exit rates run.exitedOk).trans₀
+    ((Plain.of_setValidator run.validatorOk run.markedOk rfl rfl).trans tail).moves
 
 private theorem moves_proposerSlashing (rates : Rates preset config)
     {a b : BeaconState preset fork} {slashing : ProposerSlashing}

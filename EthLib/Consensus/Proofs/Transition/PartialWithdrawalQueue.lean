@@ -445,15 +445,16 @@ theorem slashValidator_departureQueues {fork : Fork} {s t : BeaconState preset f
     (ok : slashValidator config s index whistleblower = .ok t) :
     ∃ exited, initiateValidatorExit config s index = .ok exited ∧
       departureQueues electra t = departureQueues electra exited := by
-  obtain ⟨exited, _, _, _, _, _, _, _, _, _, _, last, exitedOk, _, _, markedOk, _, _, _,
-    lowered, _, _, raised, final, done⟩ := slashValidator_ok ok
-  have cancelled : departureQueues electra t = departureQueues electra last := by
+  obtain ⟨run, done⟩ := slashValidator_ok ok
+  have cancelled : departureQueues electra t = departureQueues electra run.last := by
     subst done
+    unfold SlashValidatorRun.result
     split <;> rfl
-  refine ⟨exited, exitedOk, ?_⟩
-  rw [cancelled, departureQueues_increase electra final, departureQueues_increase electra raised,
-    departureQueues_decrease electra lowered]
-  obtain ⟨_, rfl⟩ := setValidator_ok markedOk
+  refine ⟨run.exited, run.exitedOk, ?_⟩
+  rw [cancelled, departureQueues_increase electra run.lastOk,
+    departureQueues_increase electra run.raisedOk, departureQueues_decrease electra run.loweredOk]
+  obtain ⟨_, marked⟩ := setValidator_ok run.markedOk
+  rw [marked]
   rfl
 
 /-- A pass over pending consolidations keeps both departure queues. -/
