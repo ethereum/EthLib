@@ -24,6 +24,30 @@ class RunBuildChecksTests(unittest.TestCase):
         full = {check.name for check in build_checks(with_bindings=True)}
         self.assertEqual(full - base, {"build pipeline regressions"})
 
+    def test_build_checks_lists_every_check(self) -> None:
+        names = [check.name for check in build_checks(with_bindings=True)]
+        expected = [
+            "theorem check fixtures",
+            "module system regression",
+            "rule history fixtures",
+            "export proof regression",
+            "proof coverage fixtures",
+            "accessor check fixtures",
+            "declaration check fixtures",
+            "known answers",
+            "proof coverage",
+            "defaulting accessors",
+            "specification theorems",
+            "rule history",
+            "build pipeline regressions",
+            "timing report fixtures",
+            "theorem baseline fixtures",
+            "runtime object selection regressions",
+            "proof shard check",
+            "proof shard regressions",
+        ]
+        self.assertEqual(names, expected)
+
     def test_run_all_collects_passes_and_failures_with_prebuilt_env(self) -> None:
         checks = [
             python_check("prebuilt", "import os; assert os.environ['ETHLIB_PREBUILT'] == '1'"),

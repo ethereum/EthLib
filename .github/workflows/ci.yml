@@ -343,8 +343,8 @@ jobs:
             | xargs -0 uv run --no-project --python 3.12 python scripts/check_memory.py \
                 --summary "$GITHUB_STEP_SUMMARY"
 
-      # Build every checker executable and fixture library once, in one Lake run.
-      # The checks below then run concurrently and only read `.lake/build`.
+      # Build every checker executable and fixture library once, before the checks below.
+      # The parallel checks then only read these targets, without competing over `.lake/build`.
       - name: build checkers and fixtures
         if: ${{ !cancelled() }}
         run: |
@@ -399,7 +399,7 @@ jobs:
           uv run --no-project --python 3.12 python scripts/check_theorems_baseline.py --base "$baseline_base"
 
       # Run the other checkers, fixture scripts and regressions concurrently.
-      # Each one reads only the targets built above, or builds in its own temporary package.
+      # No Lean check here builds in the root package; a fixture package builds in a temporary one.
       - name: verification checks
         if: ${{ !cancelled() }}
         shell: bash
