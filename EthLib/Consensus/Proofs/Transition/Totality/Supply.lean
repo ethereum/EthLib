@@ -447,17 +447,16 @@ theorem processPendingDeposits_effectiveSupply_le {config : Config} {checks : Si
     (computed : processPendingDeposits config checks state electra = .ok after) :
     effectiveBalanceSum after + pendingDepositSum after ≤
       effectiveBalanceSum state + pendingDepositSum state := by
-  obtain ⟨read, rest, applied, postponed, next, pending, carried, queue, kept, _, _, _, perm,
-    later, rfl⟩ := processPendingDeposits_applied computed
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied computed
   -- Deposits applied in order raise the effective balances by at most their amounts.
   have raised := foldlM_ok_le_add_sum effectiveBalanceSum (·.amount.toNat)
-    (fun _ _ _ step => effectiveBalanceSum_applyPendingDeposit_le step) later
-  have amounts := (perm.map (·.amount.toNat)).sum_nat
-  change effectiveBalanceSum next + pendingDepositSum { next with
-    pendingDeposits := fun _ => pending, depositBalanceToConsume := fun _ => carried } ≤ _
+    (fun _ _ _ step => effectiveBalanceSum_applyPendingDeposit_le step) run.applies
+  have amounts := (run.perm.map (·.amount.toNat)).sum_nat
+  change effectiveBalanceSum run.next + pendingDepositSum { run.next with
+    pendingDeposits := fun _ => run.pending, depositBalanceToConsume := fun _ => run.carried } ≤ _
   unfold pendingDepositSum
   simp only [electra, ↓reduceDIte]
-  rw [queue, kept]
+  rw [run.split, run.pushed]
   simp only [pendingAmount, List.map_append, List.sum_append_nat] at amounts raised ⊢
   omega
 

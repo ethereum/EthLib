@@ -67,13 +67,12 @@ private theorem processPendingDeposits_effectiveBalance_lt {config : Config}
     (old : ∀ validator ∈ state.validators.data, validator.effectiveBalance.toNat < bound)
     (queued : pendingDepositSum state < bound) :
     ∀ validator ∈ after.validators.data, validator.effectiveBalance.toNat < bound := by
-  obtain ⟨read, rest, applied, _, next, _, _, queue, _, _, sublist, _, _, later, rfl⟩ :=
-    processPendingDeposits_applied computed
-  refine (foldlM_applyPendingDeposit_effectiveBalance_lt (after := next) later old
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied computed
+  refine (foldlM_applyPendingDeposit_effectiveBalance_lt (after := run.next) run.applies old
     fun deposit member => ?_ :)
   have inQueue : deposit ∈ (state.pendingDeposits electra).data.toList := by
-    rw [queue]
-    exact List.mem_append_left _ (sublist.subset member)
+    rw [run.split]
+    exact List.mem_append_left _ (run.appliedSublist.subset member)
   have le : deposit.amount.toNat ≤ pendingDepositSum state := by
     unfold pendingDepositSum
     simp only [electra, ↓reduceDIte, pendingAmount]

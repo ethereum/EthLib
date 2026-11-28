@@ -582,6 +582,45 @@ theorem balancesMatch_processPendingDeposits {electra : .pectra ≤ fork}
   rw [validators, balances]
   exact kept
 
+/-- What the pending deposits of an epoch read, apply and postpone, with the facts on them. -/
+structure PendingDepositsRun (config : Config) (checks : SignatureChecks)
+    (state : BeaconState preset fork) (electra : .pectra ≤ fork) where
+  /-- The prefix of the queue that the epoch reads. -/
+  read : List PendingDeposit
+  /-- The rest of the queue. -/
+  rest : List PendingDeposit
+  /-- The deposits of the prefix that are applied. -/
+  applied : List PendingDeposit
+  /-- The deposits of the prefix that move to the end of the queue. -/
+  postponed : List PendingDeposit
+  /-- The state after the applied deposits. -/
+  next : BeaconState preset fork
+  /-- The new queue. -/
+  pending : PendingDeposits preset fork
+  /-- The new churn left over. -/
+  carried : Gwei
+  /-- The queue is the prefix, then the rest. -/
+  split : (state.pendingDeposits electra).data.toList = read ++ rest
+  /-- The new queue is the rest, then the postponed deposits. -/
+  pushed : pending.data.toList = rest ++ postponed
+  /-- The prefix holds at most the limit per epoch. -/
+  bounded : read.length ≤ preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat
+  /-- The applied deposits keep their order in the prefix. -/
+  appliedSublist : applied.Sublist read
+  /-- The postponed deposits keep their order in the prefix. -/
+  postponedSublist : postponed.Sublist read
+  /-- The applied and the postponed deposits together are the prefix, up to order. -/
+  perm : (applied ++ postponed).Perm read
+  /-- The applied deposits, in order, give the state after them. -/
+  applies : applied.foldlM (applyPendingDeposit config checks) state = .ok next
+
+/-- The state after the applied deposits, with the new queue and the churn left over. -/
+abbrev PendingDepositsRun.result {state : BeaconState preset fork} {electra : .pectra ≤ fork}
+    (run : PendingDepositsRun config checks state electra) : BeaconState preset fork :=
+  { run.next with
+    pendingDeposits := fun _ => run.pending
+    depositBalanceToConsume := fun _ => run.carried }
+
 /-- The pending deposits of an epoch read a prefix of the queue, at most the limit per epoch.
 
 They apply some of those in order, and move the others to the end of the queue in order.
@@ -589,25 +628,16 @@ They apply some of those in order, and move the others to the end of the queue i
 The state after is the state of those applied, with a new queue and a new churn left over. -/
 theorem processPendingDeposits_applied {electra : .pectra ≤ fork}
     (computed : processPendingDeposits config checks state electra = .ok after) :
-    ∃ (read rest applied postponed : List PendingDeposit) (next : BeaconState preset fork)
-        (pending : PendingDeposits preset fork) (carried : Gwei),
-      (state.pendingDeposits electra).data.toList = read ++ rest ∧
-        pending.data.toList = rest ++ postponed ∧
-        read.length ≤ preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat ∧
-        applied.Sublist read ∧ postponed.Sublist read ∧ (applied ++ postponed).Perm read ∧
-        applied.foldlM (applyPendingDeposit config checks) state = .ok next ∧
-        after = { next with
-          pendingDeposits := fun _ => pending
-          depositBalanceToConsume := fun _ => carried } := by
+    ∃ run : PendingDepositsRun config checks state electra, after = run.result := by
   unfold processPendingDeposits at computed
   simp only [bind, Except.bind, pure, Except.pure] at computed
   -- Each success ends in the same record, after a pass from count zero with nothing postponed.
   repeat' (split at computed <;> try cases computed)
   all_goals
     obtain ⟨read, applied, postponed, facts⟩ := passPendingDeposits_applied ‹_›
-    exact ⟨read, _, applied, postponed, _, _, _, facts.split, by simpa using facts.pushed,
+    exact ⟨⟨read, _, applied, postponed, _, _, _, facts.split, by simpa using facts.pushed,
       by simpa using facts.bounded, facts.appliedSublist, facts.movedSublist, facts.perm,
-      facts.applies, rfl⟩
+      facts.applies⟩, rfl⟩
 
 /-- A new validator keeps the pending consolidations. -/
 theorem addValidatorToRegistry_pendingConsolidations {pubkey : Cryptography.Bls.BLSPubkey}
@@ -637,11 +667,10 @@ theorem applyPendingDeposit_pendingConsolidations {deposit : PendingDeposit}
 theorem processPendingDeposits_pendingConsolidations {electra : .pectra ≤ fork}
     (computed : processPendingDeposits config checks state electra = .ok after) :
     after.pendingConsolidations = state.pendingConsolidations := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, folded, rfl⟩ :=
-    processPendingDeposits_applied computed
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied computed
   exact foldlM_ok_invariant (fun b => b.pendingConsolidations = state.pendingConsolidations)
     (fun _ _ _ prior step => (applyPendingDeposit_pendingConsolidations step).trans prior) rfl
-    folded
+    run.applies
 
 /-- A new validator keeps the slashed balances and the historical roots.
 
@@ -680,12 +709,11 @@ theorem processPendingDeposits_history {electra : .pectra ≤ fork}
     (computed : processPendingDeposits config checks state electra = .ok after) :
     after.slashings = state.slashings ∧ after.historicalRoots = state.historicalRoots ∧
       after.historicalSummaries = state.historicalSummaries := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, folded, rfl⟩ :=
-    processPendingDeposits_applied computed
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied computed
   refine foldlM_ok_invariant (fun b => b.slashings = state.slashings ∧
       b.historicalRoots = state.historicalRoots ∧
       b.historicalSummaries = state.historicalSummaries)
-    (fun _ _ _ prior step => ?_) ⟨rfl, rfl, rfl⟩ folded
+    (fun _ _ _ prior step => ?_) ⟨rfl, rfl, rfl⟩ run.applies
   obtain ⟨slashings, roots, summaries⟩ := applyPendingDeposit_history step
   exact ⟨slashings.trans prior.1, roots.trans prior.2.1, summaries.trans prior.2.2⟩
 
@@ -812,29 +840,27 @@ theorem processPendingDeposits_partition {electra : .pectra ≤ fork}
           (state.pendingDeposits electra).data.toList ∧
         (∀ deposit ∈ dropped, DepositDroppable config checks state deposit) ∧
         balanceSum after = balanceSum state + pendingAmount added := by
-  obtain ⟨read, rest, applied, postponed, next, pending, carried, queue, kept, length, inRead, _,
-    perm, later, rfl⟩ := processPendingDeposits_applied computed
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied computed
   obtain ⟨added, dropped, split, all, sum⟩ :=
-    foldlM_applyPendingDeposit_partition later holds
+    foldlM_applyPendingDeposit_partition run.applies holds
   refine ⟨added, dropped, ?_, all, sum⟩
-  change (added ++ dropped ++ pending.data.toList).Perm _
-  rw [queue, kept]
+  change (added ++ dropped ++ run.pending.data.toList).Perm _
+  rw [run.split, run.pushed]
   -- The queue before is `read ++ rest`, and `read` holds `applied` and `postponed` together.
-  refine (split.append_right _).trans ((List.perm_append_comm.append_left applied).trans ?_)
+  refine (split.append_right _).trans ((List.perm_append_comm.append_left run.applied).trans ?_)
   rw [← List.append_assoc]
-  exact perm.append_right rest
+  exact run.perm.append_right run.rest
 
 /-- The pending deposits of an epoch never raise the balances plus the amounts in the queue. -/
 theorem processPendingDeposits_total_le {electra : .pectra ≤ fork}
     (computed : processPendingDeposits config checks state electra = .ok after) :
     balanceSum after + pendingAmount (after.pendingDeposits electra).data.toList ≤
       balanceSum state + pendingAmount (state.pendingDeposits electra).data.toList := by
-  obtain ⟨read, rest, applied, postponed, next, pending, carried, queue, kept, _, _, _, perm,
-    later, rfl⟩ := processPendingDeposits_applied computed
-  have raised := foldlM_applyPendingDeposit_le later
-  have amounts := (perm.map (·.amount.toNat)).sum_nat
-  change balanceSum next + pendingAmount pending.data.toList ≤ _
-  rw [queue, kept]
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied computed
+  have raised := foldlM_applyPendingDeposit_le run.applies
+  have amounts := (run.perm.map (·.amount.toNat)).sum_nat
+  change balanceSum run.next + pendingAmount run.pending.data.toList ≤ _
+  rw [run.split, run.pushed]
   simp only [pendingAmount, List.map_append, List.sum_append_nat] at amounts raised ⊢
   omega
 

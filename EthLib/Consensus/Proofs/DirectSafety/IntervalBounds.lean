@@ -1142,10 +1142,9 @@ private theorem intervalLoss_late_deposits {bound : Nat} {fork : Fork}
     {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} (ok : processPendingDeposits config checks s electra = .ok t) :
     intervalLoss_Late bound s t := by
-  obtain ⟨_, _, applied, _, next, _, _, _, _, _, _, _, _, folded, rfl⟩ :=
-    processPendingDeposits_applied ok
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
   refine (foldlM_ok_invariant (fun u : BeaconState preset fork => intervalLoss_Late bound s u)
-    (fun _ _ _ prior step => prior.trans ?_) (.refl _ _) folded).trans (.of_data rfl)
+    (fun _ _ _ prior step => prior.trans ?_) (.refl _ _) run.applies).trans (.of_data rfl)
   rcases applyPendingDeposit_cases step with rfl | ⟨_, increased⟩ | ⟨_, added⟩
   · exact .refl _ _
   · exact .of_data (congrArg (·.data) (increaseBalance_validators increased))

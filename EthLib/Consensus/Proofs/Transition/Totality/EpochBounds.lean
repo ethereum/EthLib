@@ -100,11 +100,10 @@ private theorem ScoresAtMost.of_action {altair : .altair ≤ fork} {bound : Nat}
       exact scored
   case pendingDeposits =>
     split at edge
-    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, folded, rfl⟩ :=
-        processPendingDeposits_applied edge
+    · obtain ⟨run, rfl⟩ := processPendingDeposits_applied edge
       have kept := foldlM_ok_invariant (g := applyPendingDeposit config checks)
         (ScoresAtMost altair bound) (fun _ _ _ prior step => prior.of_applyPendingDeposit step)
-        scored folded
+        scored run.applies
       exact kept.of_eq rfl
     · subst edge
       exact scored
@@ -433,11 +432,11 @@ private theorem processPendingDeposits_validators_size_le {fork : Base.Fork}
     t.validators.data.size ≤ s.validators.data.size +
       preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by
   -- Applied deposits form a sublist of the bounded prefix read by this pass.
-  obtain ⟨read, rest, applied, postponed, next, pending, carried,
-    _, _, cap, subset, _, _, folded, rfl⟩ := processPendingDeposits_applied ok
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
   have growth := foldlM_validators_size_le
-    (fun _ _ _ h => (applyPendingDeposit_validators_size_le_and_mem h).1) folded
-  have count := subset.length_le
+    (fun _ _ _ h => (applyPendingDeposit_validators_size_le_and_mem h).1) run.applies
+  have cap := run.bounded
+  have count := run.appliedSublist.length_le
   dsimp only
   omega
 

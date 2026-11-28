@@ -863,9 +863,9 @@ private theorem deposit {deposit : PendingDeposit}
 private theorem pendingDeposits {electra : .pectra ≤ fork}
     (ok : processPendingDeposits config checks state electra = .ok after) :
     WithdrawalKept state after := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, folded, rfl⟩ := processPendingDeposits_applied ok
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
   exact (fold (fun _ _ _ => deposit) (fun _ _ _ => registryLifecycle_applyPendingDeposit)
-    folded :)
+    run.applies :)
 
 /-- A proposer slashing moves the withdrawable epoch only of the validator it slashes. -/
 private theorem proposer {slashing : ProposerSlashing}

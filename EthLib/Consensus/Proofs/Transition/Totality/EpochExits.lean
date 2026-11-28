@@ -242,11 +242,10 @@ private theorem ExitsKept.of_edge {config : Config} {checks : SignatureChecks}
   case pendingDeposits =>
     simp only [Edge] at edge
     split at edge
-    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, folded, rfl⟩ :=
-        processPendingDeposits_applied edge
+    · obtain ⟨run, rfl⟩ := processPendingDeposits_applied edge
       have kept := foldlM_ok_invariant (g := applyPendingDeposit config checks)
         (ExitEpochsKept s) (fun _ _ _ prior step => prior.trans (.of_applyPendingDeposit step))
-        (.refl s) folded
+        (.refl s) run.applies
       exact kept
     · subst edge
       exact .refl _

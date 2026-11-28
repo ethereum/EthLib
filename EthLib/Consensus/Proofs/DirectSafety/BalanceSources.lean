@@ -479,24 +479,20 @@ theorem pending_deposit_rises {fork : Fork} (s t : BeaconState preset fork)
       have count := (Finset.card_le_card subset).trans (Finset.card_insert_le _ _)
       simp only [List.map_cons, List.sum_cons, List.length_cons]
       exact ⟨by omega, by omega, sizes.trans b.2.2.1, by omega⟩
-  obtain ⟨read, rest, applied, postponed, next, pending, carried, queue, kept, readLe, appliedSub,
-    _, perm, steps, rfl⟩ := processPendingDeposits_applied ok
-  have bounds := fold applied s next «matches» steps
-  have amounts := (perm.map (fun d => d.amount.toNat)).sum_eq
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
+  have bounds := fold run.applied s run.next «matches» run.applies
+  have amounts := (run.perm.map (fun d => d.amount.toNat)).sum_eq
   -- Postponed deposits return to the queue, so only applied amounts are consumed.
-  have consumed : consumedDeposits s
-      { next with
-        pendingDeposits := fun _ => pending
-        depositBalanceToConsume := fun _ => carried } electra =
-      (applied.map fun d => d.amount.toNat).sum := by
+  have consumed : consumedDeposits s run.result electra =
+      (run.applied.map fun d => d.amount.toNat).sum := by
     unfold consumedDeposits
-    rw [queue]
-    change _ - (pending.data.toList.map _).sum = _
-    rw [kept]
+    rw [run.split]
+    change _ - (run.pending.data.toList.map _).sum = _
+    rw [run.pushed]
     simp only [List.map_append, List.sum_append] at amounts ⊢
     omega
   rw [consumed]
-  exact ⟨bounds.1, bounds.2.1, bounds.2.2.2.trans (appliedSub.length_le.trans readLe)⟩
+  exact ⟨bounds.1, bounds.2.1, bounds.2.2.2.trans (run.appliedSublist.length_le.trans run.bounded)⟩
 
 /-- This covers top-ups and withdrawn-key exceptions without charging an unprocessed queue. -/
 theorem pending_deposit_bound {fork : Fork} (s t : BeaconState preset fork)

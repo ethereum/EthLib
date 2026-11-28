@@ -710,8 +710,8 @@ private theorem processRegistryUpdates
 private theorem processPendingDeposits {electra : .pectra ≤ fork}
     (ok : Consensus.processPendingDeposits config checks state electra = .ok after) :
     Kept config state after := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, folded, rfl⟩ := processPendingDeposits_applied ok
-  exact (foldlM (fun _ _ _ => applyPendingDeposit) folded).trans of_data
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
+  exact (foldlM (fun _ _ _ => applyPendingDeposit) run.applies).trans of_data
 
 /-- A validator that is not yet activated, put back into the queue, stays not activated. -/
 private theorem queuePreActivation {electra : .pectra ≤ fork} {index : ValidatorIndex}
