@@ -111,8 +111,13 @@ class BaselineTests(unittest.TestCase):
     def workflow_command(self) -> str:
         lines = (HERE.parent / ".github/workflows/ci.yml").read_text().splitlines()
         start = lines.index("      - name: theorem baseline")
+        # The step ends at the next line at step indentation: a step or a comment above one.
         stop = next(
-            (i for i in range(start + 1, len(lines)) if lines[i].startswith("      - ")),
+            (
+                i
+                for i in range(start + 1, len(lines))
+                if lines[i].startswith("      ") and lines[i][6:7] not in ("", " ")
+            ),
             len(lines),
         )
         step = lines[start:stop]
