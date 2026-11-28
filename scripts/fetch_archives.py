@@ -218,10 +218,11 @@ def unpack(archive: Archive, cache: Path, paths: list[str]) -> Path:
                     shutil.copyfileobj(data, out, CHUNK)
             else:
                 raise ArchiveError(f"{archive.name}: {name} is not a file or a directory")
+        # The pass read the whole archive, so each matched path is complete even when another fails.
+        target.mkdir(parents=True, exist_ok=True)
+        record.write_text(json.dumps(sorted(done | {p.as_posix() for p in matched}), indent=1))
         if unmatched := sorted(p.as_posix() for p in missing - matched):
             raise ArchiveError(f"{archive.name}: no member under {', '.join(unmatched)}")
-        target.mkdir(parents=True, exist_ok=True)
-        record.write_text(json.dumps(sorted(done | {p.as_posix() for p in missing}), indent=1))
     return target
 
 

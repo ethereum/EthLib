@@ -1,5 +1,6 @@
 """The marker `archive`, for a test that reads a release archive, and the parity report."""
 
+from contextlib import suppress
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,9 @@ from parity import report as parity
 SKIP_REASON = (
     f"set {archives.fetch_archives.ENVIRONMENT} to a cache directory to read the release archives"
 )
+
+# The marked paths of the selected tests, by archive, until a test requests that archive.
+PENDING = pytest.StashKey[dict[str, set[str]]]()
 
 
 def pytest_collection_modifyitems(items) -> None:
@@ -30,10 +34,29 @@ def pytest_generate_tests(metafunc) -> None:
         metafunc.parametrize(argnames, cases())
 
 
+def marked_paths(items) -> dict[str, set[str]]:
+    """The paths that the `archive` markers of `items` name, by archive."""
+    paths: dict[str, set[str]] = {}
+    for item in items:
+        marker = item.get_closest_marker("archive")
+        if marker is not None and marker.args:
+            paths.setdefault(marker.args[0], set()).update(marker.args[1:])
+    return paths
+
+
 @pytest.fixture
 def archive(request) -> Path:
     """The directory of the archive that the test's marker names, with its paths unpacked."""
     marker = request.node.get_closest_marker("archive")
+    stash = request.session.stash
+    if PENDING not in stash:
+        stash[PENDING] = marked_paths(request.session.items)
+    # Each unpack of a new path reads the whole archive.
+    # So the first test of an archive unpacks the paths of every selected test in one pass.
+    if paths := stash[PENDING].pop(marker.args[0], None):
+        # An error of the shared pass comes back in the unpack of the test that it concerns.
+        with suppress(archives.fetch_archives.ArchiveError):
+            archives.unpack(marker.args[0], *paths)
     return archives.unpack(*marker.args)
 
 
