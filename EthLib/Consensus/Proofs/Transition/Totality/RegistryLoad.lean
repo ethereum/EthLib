@@ -130,13 +130,12 @@ theorem processPendingDeposits_registryLoad_le {electra : .pectra ≤ fork}
   -- A top-up leaves the queue and adds no validator, so the count falls by one.
   --
   -- A postponed deposit leaves the queue and enters it again at its end.
-  obtain ⟨read, rest, applied, postponed, next, pending, carried, queue, pushed, _, _, _, perm,
-    applies, rfl⟩ := processPendingDeposits_applied computed
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied computed
   have grown := foldlM_validators_size_le
-    (fun _ _ _ ok => (applyPendingDeposit_validators_size_le_and_mem ok).1) applies
-  have lengths := perm.length_eq
-  have queueLength := congrArg List.length queue
-  have pushedLength := congrArg List.length pushed
+    (fun _ _ _ ok => (applyPendingDeposit_validators_size_le_and_mem ok).1) run.applies
+  have lengths := run.perm.length_eq
+  have queueLength := congrArg List.length run.split
+  have pushedLength := congrArg List.length run.pushed
   simp only [Array.length_toList, List.length_append] at queueLength pushedLength lengths
   unfold registryLoad
   simp only [electra, ↓reduceDIte]

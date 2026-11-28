@@ -166,12 +166,11 @@ theorem processPendingDeposits_matches {config : Config} {checks : SignatureChec
     (computed : processPendingDeposits config checks state electra = .ok after)
     (sized : ParticipationMatches state) (scored : InactivityScoresMatch state) :
     ParticipationMatches after ∧ InactivityScoresMatch after := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, applies, rfl⟩ :=
-    processPendingDeposits_applied computed
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied computed
   have flags := foldlM_ok_invariant
     (fun s : BeaconState preset fork => ParticipationMatches s ∧ InactivityScoresMatch s)
     (fun _ _ _ before step => applyPendingDeposit_matches step before.1 before.2) ⟨sized, scored⟩
-    applies
+    run.applies
   exact flags
 
 /-- A pass over the pending deposits succeeds under bounds on what it may still read.
@@ -537,14 +536,13 @@ theorem processPendingDeposits_total (config : Config) (checks : SignatureChecks
       exact ⟨_, rfl⟩
     · exact ⟨_, rfl⟩
   have frame := frame_processPendingDeposits computed
-  obtain ⟨_, _, applied, _, next, _, _, _, _, _, _, _, _, applies, rest⟩ :=
-    processPendingDeposits_applied computed
+  obtain ⟨run, rest⟩ := processPendingDeposits_applied computed
   have flags := processPendingDeposits_matches computed sized scored
   -- Each effective balance is within its cap before, and each deposit keeps it so.
   have bounded := foldlM_ok_invariant
     (fun s : BeaconState preset fork => ∀ validator ∈ s.validators.data,
       validator.effectiveBalance ≤ withdrawalMaxEffectiveBalance preset fork validator)
-    (fun _ _ _ before step => applyPendingDeposit_capped step before) capped applies
+    (fun _ _ _ before step => applyPendingDeposit_capped step before) capped run.applies
   refine ⟨after, computed, (processPendingDeposits_registryLoad_le computed).trans loaded,
     balancesMatch_processPendingDeposits computed matched, ?_, frame.registryGrows, ?_, ?_,
     ?_, ?_, processPendingDeposits_depositBalanceToConsume_le computed, ?_⟩

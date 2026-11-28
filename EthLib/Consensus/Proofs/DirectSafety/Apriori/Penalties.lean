@@ -857,10 +857,9 @@ private theorem retained_pass_consolidations {fork : Fork} {next : Epoch}
 private theorem retained_pending_registry {fork : Fork} {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} (ok : processPendingDeposits config checks s electra = .ok t) :
     ∀ i, i < s.validators.data.size → t.validators.data[i]? = s.validators.data[i]? := by
-  obtain ⟨_, _, applied, _, next, _, _, _, _, _, _, _, _, folded, rfl⟩ :=
-    processPendingDeposits_applied ok
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
   refine foldlM_ok_invariant (fun u => ∀ i, i < s.validators.data.size →
-      u.validators.data[i]? = s.validators.data[i]?) ?_ (fun _ _ => rfl) folded
+      u.validators.data[i]? = s.validators.data[i]?) ?_ (fun _ _ => rfl) run.applies
   intro a deposit b prior credited i inside
   -- An old key is still in the registry before this deposit.
   have atA : i < a.validators.data.size := by

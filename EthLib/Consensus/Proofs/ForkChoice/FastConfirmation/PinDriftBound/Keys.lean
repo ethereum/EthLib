@@ -2747,12 +2747,11 @@ private theorem ExitFarFrom.of_apply {n : ℕ} {f : Fork} {s t : BeaconState pre
 private theorem ExitFarFrom.of_deposits {n : ℕ} {f : Fork} {s t : BeaconState preset f}
     {electra : .pectra ≤ f} (ok : Consensus.processPendingDeposits config checks s electra = .ok t)
     (holds : ExitFarFrom n s) : ExitFarFrom n t := by
-  obtain ⟨_, _, _, _, next, _, _, _, _, _, _, _, _, folded, rfl⟩ :=
-    processPendingDeposits_applied ok
-  have kept : ExitFarFrom n next :=
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
+  have kept : ExitFarFrom n run.next :=
     foldlM_ok_invariant (g := Consensus.applyPendingDeposit config checks)
       (fun u : BeaconState preset f => ExitFarFrom n u)
-      (fun _ _ _ before step => ExitFarFrom.of_apply step before) holds folded
+      (fun _ _ _ before step => ExitFarFrom.of_apply step before) holds run.applies
   exact kept
 
 /-- The effective-balance updates write only effective balances. -/

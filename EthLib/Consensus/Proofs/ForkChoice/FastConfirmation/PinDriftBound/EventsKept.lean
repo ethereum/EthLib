@@ -89,8 +89,7 @@ private theorem pendingDeposits_entries {fork : Fork} {s t : BeaconState preset 
     {electra : .pectra ≤ fork} (ok : processPendingDeposits config checks s electra = .ok t)
     (i : ℕ) (v : Validator) (found : s.validators.data[i]? = some v) :
     t.validators.data[i]? = some v := by
-  obtain ⟨_, _, applied, _, next, _, _, _, _, _, _, _, _, appliedOk, rfl⟩ :=
-    processPendingDeposits_applied ok
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
   have kept := foldlM_ok_invariant
     (fun u : BeaconState preset fork => u.validators.data[i]? = some v)
     (fun u deposit u' previous step => by
@@ -102,7 +101,7 @@ private theorem pendingDeposits_entries {fork : Fork} {s t : BeaconState preset 
         rw [addValidatorToRegistry_validators_eq_push added, Array.getElem?_push]
         simp only [Nat.ne_of_lt inside, ↓reduceIte]
         exact previous)
-    found appliedOk
+    found run.applies
   exact kept
 
 /-- The update of the effective balances keeps the withdrawable epoch of each validator. -/

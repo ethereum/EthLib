@@ -1962,6 +1962,14 @@ Not yet released.
   A fork that adds a computation to the RANDAO step adds its value and its fact to `RandaoRun`, so the proofs that use `processRandao_eq` keep working ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
   Migration: destructure the contract as `obtain ⟨run, h⟩ := processRandao_eq computed`, where it had six witnesses and eight facts, and read each fact by name, as `run.randaoMixesOk`.
 
+- In Lean, `processPendingDeposits_applied` (`Consensus/Proofs/Transition/EpochPending.lean`) now states the result of the pending deposits of an epoch as `run.result`, for some `run : PendingDepositsRun config checks state electra`.
+  `PendingDepositsRun` holds the seven values of the step and the seven facts that link them.
+  Four of them are lists: the prefix of the queue that the epoch reads, the rest of the queue, and the applied and the postponed deposits of the prefix.
+  The others are the state after the applied deposits, the new queue and the churn left over.
+  `run.result` is the state after the applied deposits, with the new queue and churn.
+  A fork that adds a step to the pending deposits adds its value and its fact to `PendingDepositsRun`, so the proofs that use `processPendingDeposits_applied` keep working ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  Migration: destructure the contract as `obtain ⟨run, h⟩ := processPendingDeposits_applied computed`, where it had seven witnesses and eight facts, and read each fact by name, as `run.applies`.
+
 - In Lean, the capacity term of the sponge indifferentiability bound is `(N^2 + N) / |C|`, down from `(N (2N + 1) + N (N + 1)) / |C|` ([#4716](https://github.com/ethereum/EthLib/issues/4716)).
   - `Sponge.spongeIndiffBound cardS cardC N` (`Cryptography/Proofs/Sponge/Indifferentiability.lean`) is `N.choose 2 / cardS + (N * N + N) / cardC`, and `Sponge.Indiff.prEvent_visRun_le` and `prEvent_foldIdeal_diff_le` state `(N * N + N) / |C|`; `keccak256_indifferentiable` and the leanXMSS transfer to the random-permutation model get the smaller bound.
   - `prEvent_bad_le_of_weightBudget` and `size_le_of_mem_support_run_weightBudget` (`Cryptography/Proofs/BadOnBudget.lean`) are removed: use `tsum_le_of_isQueryBound`, which charges a potential on the budget and the state and a final charge for a good end.

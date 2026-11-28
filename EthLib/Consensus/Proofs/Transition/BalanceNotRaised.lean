@@ -788,8 +788,7 @@ private theorem scoresKeptOrZero_processPendingDeposits {electra : .pectra ≤ f
     (altair : .altair ≤ fork) (i : Nat) (v : UInt64)
     (found : (after.inactivityScores altair).data[i]? = some v) :
     (state.inactivityScores altair).data[i]? = some v ∨ v = 0 := by
-  obtain ⟨_, _, _, _, next, _, _, _, _, _, _, _, _, applies, rfl⟩ :=
-    processPendingDeposits_applied computed
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied computed
   have each := foldlM_ok_invariant
     (fun s : BeaconState preset fork => ∀ (i : Nat) (v : UInt64),
       (s.inactivityScores altair).data[i]? = some v →
@@ -800,7 +799,7 @@ private theorem scoresKeptOrZero_processPendingDeposits {electra : .pectra ≤ f
       · obtain ⟨_, _, rfl⟩ := increaseBalance_eq_ok_iff.mp raised
         exact held j w seen
       · exact ((addValidatorToRegistry_keeps altair added).2.2.2 j w seen).elim (held j w) .inr)
-    (fun _ _ found => .inl found) applies
+    (fun _ _ found => .inl found) run.applies
   exact each i v found
 
 /-- From Altair, a successful epoch runs its steps in order, each with its effect on a validator.

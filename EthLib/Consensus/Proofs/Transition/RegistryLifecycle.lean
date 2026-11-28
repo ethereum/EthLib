@@ -327,11 +327,10 @@ theorem EpochStage.Edge.exitQueue {stage : EpochStage} {s t : BeaconState preset
       exact ⟨congrArg (·.earliestExitEpoch) restored, congrArg (·.exitBalanceToConsume) restored⟩
   case pendingDeposits =>
     split at edge
-    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, folded, rfl⟩ :=
-        processPendingDeposits_applied edge
+    · obtain ⟨run, rfl⟩ := processPendingDeposits_applied edge
       refine foldlM_ok_invariant (fun b => b.earliestExitEpoch = s.earliestExitEpoch ∧
         b.exitBalanceToConsume = s.exitBalanceToConsume) (fun _ _ _ prior step => ?_)
-        ⟨rfl, rfl⟩ folded
+        ⟨rfl, rfl⟩ run.applies
       rcases applyPendingDeposit_cases step with rfl | ⟨_, raised⟩ | ⟨_, added⟩
       · exact prior
       · obtain ⟨_, _, rfl⟩ := increaseBalance_eq_ok_iff.mp raised

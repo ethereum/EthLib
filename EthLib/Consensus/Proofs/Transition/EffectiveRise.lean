@@ -87,8 +87,7 @@ private theorem pendingDeposits_validators {f : Fork} {s t : BeaconState preset 
     {electra : .pectra ≤ f} (ok : processPendingDeposits config checks s electra = .ok t)
     (i : ℕ) (inside : i < s.validators.data.size) :
     t.validators.data[i]? = s.validators.data[i]? := by
-  obtain ⟨_, _, applied, _, next, _, _, _, _, _, _, _, _, appliedOk, rfl⟩ :=
-    processPendingDeposits_applied ok
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
   have kept := foldlM_ok_invariant
     (fun u : BeaconState preset f => s.validators.data.size ≤ u.validators.data.size ∧
       u.validators.data[i]? = s.validators.data[i]?)
@@ -103,7 +102,7 @@ private theorem pendingDeposits_validators {f : Fork} {s t : BeaconState preset 
         split
         · omega
         · exact previous.2)
-    ⟨Nat.le_refl _, rfl⟩ appliedOk
+    ⟨Nat.le_refl _, rfl⟩ run.applies
   exact kept.2
 
 /-- From Electra, the pending deposits run one pass with the churn available. -/
