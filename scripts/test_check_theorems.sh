@@ -7,11 +7,13 @@ FAIL=0
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
-if ! lake build --wfail CheckTheoremsTest CheckTheoremsAttributesTest check-theorems \
-    >"$WORK/build" 2>&1; then
-  echo "FAIL: the fixtures or the check do not build"
-  cat "$WORK/build"
-  exit 1
+if [ "${ETHLIB_PREBUILT:-0}" != "1" ]; then
+  if ! lake build --wfail CheckTheoremsTest CheckTheoremsAttributesTest check-theorems \
+      >"$WORK/build" 2>&1; then
+    echo "FAIL: the fixtures or the check do not build"
+    cat "$WORK/build"
+    exit 1
+  fi
 fi
 
 if python3 - "$WORK" <<'PY'

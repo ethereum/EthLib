@@ -343,6 +343,18 @@ jobs:
             | xargs -0 uv run --no-project --python 3.12 python scripts/check_memory.py \
                 --summary "$GITHUB_STEP_SUMMARY"
 
+      # Prebuild every checker executable and fixture library once so verification checks
+      # can run concurrently without competing over `.lake/build`.
+      - name: build checkers and fixtures
+        if: ${{ !cancelled() }}
+        run: |
+          lake build --wfail KernelVectors Exports:shared known-answers check-decls \
+            check-accessors rule-history check-theorems proof-coverage \
+            CheckAccessorsTest RuleHistoryTest CheckTheoremsTest \
+            CheckTheoremsAttributesTest ProofCoverageTest
+          # `CheckDeclsTest` plants intentional `sorry` findings, so build it without `--wfail`.
+          lake build CheckDeclsTest
+
       # Known answers that the kernel checks, outside the default build.
       # Each file must elaborate alone in under 20 CPU seconds, with a peak memory under 2 GiB.
       # check-decls does not read this library, so a search rejects the tactics
@@ -356,53 +368,17 @@ jobs:
             echo "::error::tests/kernel trusts compiled code or states an axiom"
             exit 1
           fi
-          lake build --wfail KernelVectors
           find tests/kernel -name '*.lean' -print0 | sort -z \
             | xargs -0 uv run --no-project --python 3.12 python scripts/check_memory.py \
                 --warn-gib 2 --fail-gib 2 --fail-cpu-seconds 20 --summary "$GITHUB_STEP_SUMMARY"
 
-      # Run compiled specification checks (shuffling, SHA-256 and KZG trusted-setup subgroup/IDFT).
-      - name: known answers
-        if: ${{ !cancelled() }}
-        run: lake exe known-answers
-
       # Every compiled declaration: its axioms, and anything the kernel cannot
       # unfold or the compiler runs differently. Only the findings that exist
       # today, listed in scripts/check_decls_baseline.txt, pass.
+      # Run alone because `check-decls` uses ~6.3 GiB RAM and records a timing row.
       - name: declarations
         if: ${{ !cancelled() }}
-        run: bash scripts/build_timing_report.sh run declarations "$BUILD_TIMING_RESULTS" -- lake exe check-decls
-
-      # Find every defaulting accessor of the specification, such as xs[i]!.
-      # Only the sites listed in scripts/check_accessors_baseline.txt pass.
-      - name: defaulting accessors
-        if: ${{ !cancelled() }}
-        run: lake exe check-accessors
-
-      # Each fork-indexed rule must compute the values in tests/execution/history/rules.tsv.
-      # A pull request that changes a line names the source that requires it.
-      - name: rule history
-        if: ${{ !cancelled() }}
-        run: lake exe rule-history --check
-
-      # The check must report exactly what its fixtures plant.
-      - name: declaration check fixtures
-        if: ${{ !cancelled() }}
-        run: scripts/test_check_decls.sh
-
-      # The accessor check must report exactly the sites its fixtures plant.
-      - name: accessor check fixtures
-        if: ${{ !cancelled() }}
-        run: scripts/test_check_accessors.sh
-
-      # The rule history must write exactly the lines that its fixtures plant.
-      - name: rule history fixtures
-        if: ${{ !cancelled() }}
-        run: scripts/test_rule_history.sh
-
-      - name: specification theorems
-        if: ${{ !cancelled() }}
-        run: lake exe check-theorems
+        run: bash scripts/build_timing_report.sh run declarations "$BUILD_TIMING_RESULTS" -- lake env .lake/build/bin/check-decls
 
       - name: theorem baseline
         if: ${{ !cancelled() }}
@@ -420,62 +396,19 @@ jobs:
           fi
           uv run --no-project --python 3.12 python scripts/check_theorems_baseline.py --base "$baseline_base"
 
-      - name: theorem check fixtures
+      - name: verification checks
         if: ${{ !cancelled() }}
-        run: scripts/test_check_theorems.sh
-
-      - name: theorem baseline fixtures
-        if: ${{ !cancelled() }}
-        run: uv run --no-project --python 3.12 python -m unittest scripts/test_check_theorems_baseline.py
-
-      # Each pair of a consensus rule and a beacon fork keeps the tier that
-      # scripts/proof_coverage_baseline.txt records, so a change of coverage is a reviewed line.
-      - name: proof coverage
-        if: ${{ !cancelled() }}
-        run: lake exe proof-coverage --check
-
-      # The report must grade exactly the pairs that its fixtures plant.
-      - name: proof coverage fixtures
-        if: ${{ !cancelled() }}
-        run: scripts/test_proof_coverage.sh
-
-      - name: module system regression
-        if: ${{ !cancelled() }}
-        run: bash scripts/test_module_system.sh
-
-      - name: export proof regression
-        if: ${{ !cancelled() }}
-        run: bash scripts/test_export_proofs.sh
-
-      # A separate package that requires EthLib, as a downstream project does, must still build.
-      # EthLib is built above, so this elaborates one small file, in a few seconds.
-      # The package has no manifest, so Lake resolves it from the root's; Mathlib's update hook
-      # would then fetch its cache, which the packages built above make unneeded.
-      - name: downstream package
-        if: ${{ !cancelled() && steps.proofs.outcome == 'success' }}
-        working-directory: tests/downstream
-        env:
-          MATHLIB_NO_CACHE_ON_UPDATE: "1"
-        run: lake build --wfail
-
-      - name: timing report fixtures
-        if: ${{ !cancelled() }}
-        run: uv run --no-project --python 3.12 python -m unittest discover -s scripts -p 'test_build_timing.py'
-
-      # These tests import the test extra, which only the bindings step installs.
-      - name: build pipeline regressions
-        if: ${{ !cancelled() && steps.bindings.outcome == 'success' }}
-        run: uv run --no-sync python -m unittest discover -s scripts -p 'test_build_pipeline.py'
-
-      - name: runtime object selection regressions
-        if: ${{ !cancelled() }}
-        run: uv run --no-project --python 3.12 python -m unittest scripts/test_setup_runtime.py
-
-      - name: proof shard regressions
-        if: ${{ !cancelled() }}
+        shell: bash
         run: |
-          uv run --no-project --python 3.12 python scripts/proof_shards.py check
-          uv run --no-project --python 3.12 python -m unittest discover -s scripts -p 'test_proof_shards.py'
+          # Run the remaining independent checkers, fixture scripts and regressions concurrently.
+          args=()
+          if [ "${{ steps.bindings.outcome }}" = "success" ]; then
+            args+=(--with-bindings)
+          fi
+          if [ "${{ steps.proofs.outcome }}" = "success" ]; then
+            args+=(--with-downstream)
+          fi
+          uv run --no-project --python 3.12 python scripts/run_build_checks.py "${args[@]}"
 
       - name: every proof shard passed
         if: ${{ always() && needs.proofs.result != 'success' }}
@@ -899,6 +832,9 @@ jobs:
         run: |
           uv run --no-sync python scripts/proof_shards.py check
           uv run --no-sync python -m unittest discover -s scripts -p 'test_proof_shards.py'
+
+      - name: build check runner, unit tests
+        run: uv run --no-sync python -m unittest discover -s scripts -p 'test_run_build_checks.py'
 
   soundness:
     runs-on: ubuntu-latest

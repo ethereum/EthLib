@@ -360,6 +360,8 @@ echo "ok:   erased laws elaborate, and a native extension preserves C exports wi
 echo "ok:   the runtime walk excludes cached property objects and retains ordinary imports"
 
 # Check the production graph too, including proof dependencies absent from the synthetic package.
-lake build --wfail Exports Exports:shared >"$export_proofs_dir/real-exports.log" 2>&1
+if [ "${ETHLIB_PREBUILT:-0}" != "1" ]; then
+  lake build --wfail Exports Exports:shared >"$export_proofs_dir/real-exports.log" 2>&1
+fi
 check_objects "$PWD" real
 echo "ok:   every real export object is selected, and no real property object is selected"
