@@ -665,7 +665,7 @@ theorem ledger_processBlockHeader {block : BeaconBlock preset fork}
 
 theorem ledger_processRandao {body : BeaconBlockBody preset fork}
     (computed : processRandao config checks s body = .ok t) : Ledger s t ∅ ∅ 0 0 0 := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq computed
+  obtain ⟨_, rfl⟩ := processRandao_eq computed
   exact Ledger.of_eq rfl rfl
 
 theorem ledger_processEth1Data {before : fork < .hegota}

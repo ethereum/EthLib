@@ -164,7 +164,7 @@ private theorem operationReplay_randao {x : ForkedBeaconState preset} {high : Na
     (ok : processRandao config checks s body = .ok t) :
     OperationReplay (config := config) (checks := checks) x high rounding electra s t [] [] := by
   have path : FramePath config checks ⟨fork, s⟩ ⟨fork, t⟩ := .cons (.randao ok) .nil
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq ok
+  obtain ⟨_, rfl⟩ := processRandao_eq ok
   exact operationReplay_carry path rfl rfl rfl rfl rfl rfl
 
 /-- The eth1 vote records nothing. -/
@@ -650,7 +650,7 @@ theorem blockReplay_proved :
       exact keptSame rfl
     have k2 := keptSame (processBlockExecution_validators executionOk)
     have k3 : RegistryLifecycle executed revealed ∧ EffectiveKept executed revealed := by
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq randaoOk
+      obtain ⟨_, rfl⟩ := processRandao_eq randaoOk
       exact keptSame rfl
     have k4 : RegistryLifecycle revealed voted ∧ EffectiveKept revealed voted := by
       have same := (processEth1Data_eq eth1Ok).2.2

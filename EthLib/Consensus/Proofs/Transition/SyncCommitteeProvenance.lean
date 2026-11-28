@@ -451,7 +451,7 @@ private theorem processBlockHeader {block : BeaconBlock preset fork}
 private theorem processRandao {body : BeaconBlockBody preset fork}
     (ok : Consensus.processRandao config checks state body = .ok after) :
     SameSyncCommittees state after := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq ok
+  obtain ⟨_, rfl⟩ := processRandao_eq ok
   exact ⟨rfl, rfl, rfl⟩
 
 private theorem processEth1Data {before : fork < .hegota} {body : BeaconBlockBody preset fork}

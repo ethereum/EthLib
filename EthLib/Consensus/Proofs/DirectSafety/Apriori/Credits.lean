@@ -488,7 +488,7 @@ private theorem block_credits_generic {f : Fork} {b t : BeaconState preset f}
       exact one
   have three := SiteKept.carry inside (fun _ _ ok => ⟨frame_processRandao ok,
     effectiveKept_data (by
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, same⟩ := processRandao_eq ok
+      obtain ⟨_, same⟩ := processRandao_eq ok
       rw [same]), activeStep_processRandao ok⟩) revealedOk two
   have four := SiteKept.carry inside (fun _ _ ok => ⟨frame_processEth1Data ok,
     by obtain ⟨_, _, rest⟩ := processEth1Data_eq ok

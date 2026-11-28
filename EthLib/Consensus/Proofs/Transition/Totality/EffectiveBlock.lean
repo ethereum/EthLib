@@ -144,7 +144,7 @@ private theorem joined_processBlock {engine : ExecutionEngine preset fork}
         exact Joined.of_validators rfl)
       (fun _ executed => Joined.of_validators (by rw [processBlockExecution_validators executed]))
       (fun revealed => by
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq revealed
+        obtain ⟨_, rfl⟩ := processRandao_eq revealed
         exact Joined.of_validators rfl)
       (fun _ voted => by
         obtain ⟨_, _, rest⟩ := processEth1Data_eq voted

@@ -2437,7 +2437,7 @@ private theorem blockHead_sitePrefix {fork : Fork} {engine : ExecutionEngine pre
   have randao : SitePrefix executed revealed := by
     refine ⟨(frame_processRandao revealedOk).registryGrows,
       activeStep_processRandao revealedOk, ?_⟩
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq revealedOk
+    obtain ⟨_, rfl⟩ := processRandao_eq revealedOk
     exact effectiveKept_refl _
   have vote : SitePrefix revealed voted := by
     refine ⟨(frame_processEth1Data votedOk).registryGrows,

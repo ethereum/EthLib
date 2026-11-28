@@ -432,7 +432,7 @@ theorem blockHead_departureQueues {fork : Fork} (electra : .pectra ≤ fork)
   have voteFrame := congrArg (departureQueues electra) (processEth1Data_eq votedOk).2.2
   change departureQueues electra voted = departureQueues electra revealed at voteFrame
   rw [voteFrame]
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq revealedOk
+  obtain ⟨_, rfl⟩ := processRandao_eq revealedOk
   change departureQueues electra executed = _
   rw [executedFrame]
   obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headedOk

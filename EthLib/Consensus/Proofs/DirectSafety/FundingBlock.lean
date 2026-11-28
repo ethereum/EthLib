@@ -340,14 +340,14 @@ private theorem funding_block_replay {fork : Fork} {s : BeaconState preset fork}
   have randaoBound : FundingReplay extra s randao := by
     apply carry (fun _ _ ok => (frame_processRandao ok).toFrame)
       (fun _ _ ok => registryLifecycle_processRandao ok)
-      (fun _ _ ok => by obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ :=
+      (fun _ _ ok => by obtain ⟨_, rfl⟩ :=
         processRandao_eq ok; rfl)
-      (fun _ _ ok => by obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ :=
+      (fun _ _ ok => by obtain ⟨_, rfl⟩ :=
         processRandao_eq ok; exact effectiveKept_refl _)
       (fun _ _ ok _ => by
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq ok
+        obtain ⟨_, rfl⟩ := processRandao_eq ok
         rfl)
-      (fun _ _ ok => by obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ :=
+      (fun _ _ ok => by obtain ⟨_, rfl⟩ :=
         processRandao_eq ok; rfl) executedBound randaoOk
   have votedBound : FundingReplay extra s voted := by
     apply carry (fun _ _ ok => (frame_processEth1Data ok).toFrame)

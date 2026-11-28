@@ -911,7 +911,7 @@ private theorem block_floor {f : Fork}
   -- The header keeps the registry, the balances and the slot.
   obtain ⟨_, _, headedEq⟩ := processBlockHeader_eq headedOk
   -- The RANDAO reveal and the vote keep the registry and the balances.
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, revealedEq⟩ := processRandao_eq revealedOk
+  obtain ⟨_, revealedEq⟩ := processRandao_eq revealedOk
   have inputSame : input.validators = executed.validators ∧ input.balances = executed.balances := by
     split at votedOk
     · obtain ⟨-, -, votedEq⟩ := processEth1Data_eq votedOk
@@ -1502,7 +1502,7 @@ private theorem block_partialLedger {fork : Fork} {s t : BeaconState preset fork
   -- The RANDAO reveal and the vote keep the queue.
   have votedQueue : voted.pendingPartialWithdrawals electra =
       executed.pendingPartialWithdrawals electra := by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, revealedEq⟩ := processRandao_eq revealedOk
+    obtain ⟨_, revealedEq⟩ := processRandao_eq revealedOk
     split at votedOk
     · obtain ⟨-, -, votedEq⟩ := processEth1Data_eq votedOk
       exact (congrArg (fun u => u.pendingPartialWithdrawals electra) votedEq).trans

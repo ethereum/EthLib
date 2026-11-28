@@ -684,7 +684,7 @@ private theorem blockKeeps_processBlockHeader {block : BeaconBlock preset fork}
 
 private theorem blockKeeps_processRandao {body : BeaconBlockBody preset fork}
     (computed : processRandao config checks state body = .ok after) : BlockKeeps state after := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq computed
+  obtain ⟨_, rfl⟩ := processRandao_eq computed
   exact BlockKeeps.of_validators
 
 private theorem blockKeeps_processEth1Data {before : fork < .hegota}

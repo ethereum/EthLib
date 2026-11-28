@@ -685,20 +685,19 @@ private theorem pendingFrame_processEth1Data {before : fork < .hegota}
 theorem mixesKeptBut_processRandao {body : BeaconBlockBody preset fork}
     (computed : processRandao config checks state body = .ok after) :
     MixesKeptBut (getCurrentEpoch state) state after := by
-  obtain ⟨_, _, _, _, mix, randaoMixes, _, _, _, _, _, _, written, rfl⟩ :=
-    processRandao_eq computed
+  obtain ⟨run, rfl⟩ := processRandao_eq computed
   intro other apart
   have plain := writeCircularRooted_elements state.randaoMixes (getCurrentEpoch state)
-    (Vector.zipWith (· ^^^ ·) mix
+    (Vector.zipWith (· ^^^ ·) run.mix
       (Cryptography.Hash.Sha256.hash32 (Base.packBytes body.randaoReveal)))
-  rw [written] at plain
+  rw [run.randaoMixesOk] at plain
   exact readCircular_writeCircular_of_ne plain.symm (Ne.symm apart)
 
 private theorem pendingFrame_processRandao {body : BeaconBlockBody preset fork}
     (computed : processRandao config checks state body = .ok after) : PendingFrame state after := by
   have frame := frame_processRandao computed
   have mixes := mixesKeptBut_processRandao computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq computed
+  obtain ⟨_, rfl⟩ := processRandao_eq computed
   exact ⟨frame, ActiveKept.of_validators rfl _, mixes, fun _ => rfl, fun _ => rfl⟩
 
 private theorem pendingFrame_processProposerSlashing {slashing : ProposerSlashing}

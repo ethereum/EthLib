@@ -358,7 +358,7 @@ theorem stateBeforeOperations_honestBlock_deposits [LawfulSszType (BeaconBlockBo
   obtain ⟨revealed, randaoOk⟩ :=
     processRandao_honest nonzero proposes registered pubkey current signed
   have written := mixesKeptBut_processRandao randaoOk
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, revealedEq⟩ := processRandao_eq randaoOk
+  obtain ⟨_, revealedEq⟩ := processRandao_eq randaoOk
   -- Before Heze the vote passes, since the earlier steps keep the votes.
   have votedExists : ∃ input, (if early : fork < .hegota then
       processEth1Data early revealed block.body else pure revealed) = .ok input := by

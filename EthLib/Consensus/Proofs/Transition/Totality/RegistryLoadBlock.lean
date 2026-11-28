@@ -567,7 +567,7 @@ private theorem operationsInput_parented {block : BeaconBlock preset fork}
     · cases executionOk
       exact LoadKept.refl _
   have randao : LoadKept executed revealed := by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq randaoOk
+    obtain ⟨_, rfl⟩ := processRandao_eq randaoOk
     exact LoadKept.of_validators
   have eth1 : LoadKept revealed input := by
     split at eth1Ok

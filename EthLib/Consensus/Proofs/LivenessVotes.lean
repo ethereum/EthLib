@@ -650,7 +650,7 @@ private theorem of_processBlock {fork : Fork} {state after : BeaconState preset 
       (fun ok => ?_) (fun _ ok => ?_)
     · obtain ⟨_, _, rfl⟩ := processBlockHeader_eq ok
       exact of_validators
-    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq ok
+    · obtain ⟨_, rfl⟩ := processRandao_eq ok
       exact of_validators
     · obtain ⟨_, _, rest⟩ := processEth1Data_eq ok
       exact of_validators (by rw [← rest])

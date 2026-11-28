@@ -338,7 +338,7 @@ private theorem fixed_header {s t : BeaconState preset fork} {block : BeaconBloc
 
 private theorem fixed_randao {s t : BeaconState preset fork} {body : BeaconBlockBody preset fork}
     (ok : processRandao config checks s body = .ok t) : Fixed s t := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq ok
+  obtain ⟨_, rfl⟩ := processRandao_eq ok
   exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem fixed_eth1 {s t : BeaconState preset fork} {before : fork < .hegota}
@@ -1778,7 +1778,7 @@ private theorem attestationsStart_same {engine : ExecutionEngine preset fork}
     (fun _ executed => Steady.of_validators (processBlockExecution_validators executed)
       (frame_processBlockExecution executed).slot)
     (fun revealed => by
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq revealed
+      obtain ⟨_, rfl⟩ := processRandao_eq revealed
       exact Steady.of_validators rfl rfl)
     (fun _ voted => by
       obtain ⟨_, _, rest⟩ := processEth1Data_eq voted

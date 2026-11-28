@@ -1398,7 +1398,7 @@ private theorem intervalLoss_sites_block {fork : Fork} {s : BeaconState preset f
       exited, exitOk, changed, changedOk, rest⟩ := rest
     have randaoSites := intervalLoss_block_carry (fun _ _ ok => ⟨.of_frame
       (registryLifecycle_processRandao ok) (frame_processRandao ok).toFrame, by
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq ok
+        obtain ⟨_, rfl⟩ := processRandao_eq ok
         exact .of_data rfl⟩) executedSites randaoOk
     have votedSites := intervalLoss_block_carry (fun _ _ ok => ⟨.of_frame
       (registryLifecycle_processEth1Data ok) (frame_processEth1Data ok).toFrame,

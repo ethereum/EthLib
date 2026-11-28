@@ -652,7 +652,7 @@ theorem effectiveKept_processBlock {f : Fork} {s t : BeaconState preset f}
         exact same rfl)
       (fun _ executed => same (processBlockExecution_validators executed))
       (fun revealed => by
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq revealed
+        obtain ⟨_, rfl⟩ := processRandao_eq revealed
         exact same rfl)
       (fun _ voted => by
         obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
@@ -1866,7 +1866,7 @@ private theorem admissionFunded_block {f : Fork} {s t : BeaconState preset f}
       (fun headed => by obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headed; rfl)
       (fun _ executed => processBlockExecution_currentSyncCommittee altair executed)
       (fun revealed => by
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq revealed
+        obtain ⟨_, rfl⟩ := processRandao_eq revealed
         rfl)
       (fun _ voted => by obtain ⟨_, _, rest⟩ := processEth1Data_eq voted; rw [← rest])
       started

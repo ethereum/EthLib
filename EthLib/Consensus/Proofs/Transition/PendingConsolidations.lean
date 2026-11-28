@@ -1640,7 +1640,7 @@ private theorem block
         h.2.kept (QueueKept.blockExecution executed)
           (.of_data (congrArg (·.data) (processBlockExecution_validators executed)))⟩)
       (fun revealed => by
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq revealed
+        obtain ⟨_, rfl⟩ := processRandao_eq revealed
         exact id)
       (fun _ voted h => by
         obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
@@ -2205,7 +2205,7 @@ theorem appendStep_processBlock {engine : ExecutionEngine preset f}
         (fun _ => SamePendingQueue.blockExecution executed))
       (fun revealed => by
         have frame := (frame_processRandao revealed).toFrame
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq revealed
+        obtain ⟨_, rfl⟩ := processRandao_eq revealed
         exact AppendStep.of_data frame rfl fun _ => rfl)
       (fun _ voted => by
         obtain ⟨_, _, rest⟩ := processEth1Data_eq voted

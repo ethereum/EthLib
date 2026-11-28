@@ -231,7 +231,7 @@ private theorem ages_operationsInput {config : Config} {checks : SignatureChecks
       rfl))
     (fun _ executed => Ages.of_validators (processBlockExecution_validators executed))
     (fun revealed => Ages.of_validators (by
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := processRandao_eq revealed
+      obtain ⟨_, rfl⟩ := processRandao_eq revealed
       rfl))
     (fun _ voted => Ages.of_validators (by
       obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
