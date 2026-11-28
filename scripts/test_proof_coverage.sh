@@ -9,6 +9,7 @@ FAIL=0
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
+# With ETHLIB_PREBUILT=1, the caller has built these targets already, as CI does.
 if [ "${ETHLIB_PREBUILT:-0}" != "1" ]; then
   if ! lake build --wfail ProofCoverageTest proof-coverage >"$WORK/build" 2>&1; then
     echo "FAIL: the fixtures or the report do not build"; cat "$WORK/build"; exit 1

@@ -166,7 +166,10 @@ The six Python `suites` jobs and `parity-sample` download those artifacts and se
 In parallel, six `proofs` shards build their proof targets.
 Each proof module has one owning shard, which uploads its build files to the `build` job.
 A module that several shards import is built in each of them, but only its owner uploads it.
-The `build` job merges those shards, finishes `EthLib.Engine.Proofs` and the umbrella modules, runs every verification check (including `lake exe known-answers`), and saves `ethlib-build-v3` on `master`.
+The `build` job merges those shards, finishes `EthLib.Engine.Proofs` and the umbrella modules, and builds every checker and fixture library in one Lake run.
+It runs the declaration check alone, then the other verification checks in parallel with `scripts/run_build_checks.py`.
+That script sets `ETHLIB_PREBUILT=1`, so the fixture scripts use the built targets instead of building them again; run it locally only after the same build.
+The job saves `ethlib-build-v3` on `master`.
 Its full `lake build --wfail` builds any module that no shard uploaded, and replays the warnings of the others, so no module escapes the check.
 It runs even when a shard fails, so every check still reports, and it then fails too.
 

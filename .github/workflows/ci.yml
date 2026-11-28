@@ -343,8 +343,8 @@ jobs:
             | xargs -0 uv run --no-project --python 3.12 python scripts/check_memory.py \
                 --summary "$GITHUB_STEP_SUMMARY"
 
-      # Prebuild every checker executable and fixture library once so verification checks
-      # can run concurrently without competing over `.lake/build`.
+      # Build every checker executable and fixture library once, in one Lake run.
+      # The checks below then run concurrently and only read `.lake/build`.
       - name: build checkers and fixtures
         if: ${{ !cancelled() }}
         run: |
@@ -375,10 +375,12 @@ jobs:
       # Every compiled declaration: its axioms, and anything the kernel cannot
       # unfold or the compiler runs differently. Only the findings that exist
       # today, listed in scripts/check_decls_baseline.txt, pass.
-      # Run alone because `check-decls` uses ~6.3 GiB RAM and records a timing row.
+      # It runs outside the parallel checks: it needs the most memory, and it records a timing row.
       - name: declarations
         if: ${{ !cancelled() }}
-        run: bash scripts/build_timing_report.sh run declarations "$BUILD_TIMING_RESULTS" -- lake env .lake/build/bin/check-decls
+        run: >-
+          bash scripts/build_timing_report.sh run declarations "$BUILD_TIMING_RESULTS" --
+          lake env .lake/build/bin/check-decls
 
       - name: theorem baseline
         if: ${{ !cancelled() }}
@@ -396,19 +398,31 @@ jobs:
           fi
           uv run --no-project --python 3.12 python scripts/check_theorems_baseline.py --base "$baseline_base"
 
+      # Run the other checkers, fixture scripts and regressions concurrently.
+      # Each one reads only the targets built above, or builds in its own temporary package.
       - name: verification checks
         if: ${{ !cancelled() }}
         shell: bash
+        env:
+          BINDINGS_OUTCOME: ${{ steps.bindings.outcome }}
         run: |
-          # Run the remaining independent checkers, fixture scripts and regressions concurrently.
           args=()
-          if [ "${{ steps.bindings.outcome }}" = "success" ]; then
+          if [ "$BINDINGS_OUTCOME" = "success" ]; then
             args+=(--with-bindings)
           fi
-          if [ "${{ steps.proofs.outcome }}" = "success" ]; then
-            args+=(--with-downstream)
-          fi
           uv run --no-project --python 3.12 python scripts/run_build_checks.py "${args[@]}"
+
+      # A separate package that requires EthLib, as a downstream project does, must still build.
+      # EthLib is built above, so this elaborates one small file, in a few seconds.
+      # It runs after the parallel checks, since it shares the root's build directory.
+      # The package has no manifest, so Lake resolves it from the root's; Mathlib's update hook
+      # would then fetch its cache, which the packages built above make unneeded.
+      - name: downstream package
+        if: ${{ !cancelled() && steps.proofs.outcome == 'success' }}
+        working-directory: tests/downstream
+        env:
+          MATHLIB_NO_CACHE_ON_UPDATE: "1"
+        run: lake build --wfail
 
       - name: every proof shard passed
         if: ${{ always() && needs.proofs.result != 'success' }}

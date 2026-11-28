@@ -360,6 +360,7 @@ echo "ok:   erased laws elaborate, and a native extension preserves C exports wi
 echo "ok:   the runtime walk excludes cached property objects and retains ordinary imports"
 
 # Check the production graph too, including proof dependencies absent from the synthetic package.
+# With ETHLIB_PREBUILT=1, the caller has built these targets already, as CI does.
 if [ "${ETHLIB_PREBUILT:-0}" != "1" ]; then
   lake build --wfail Exports Exports:shared >"$export_proofs_dir/real-exports.log" 2>&1
 fi
