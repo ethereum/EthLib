@@ -63,16 +63,16 @@ def ofFnInOrder {m : Type → Type} [Monad m] {α : Type} (n : Nat) (f : Fin n �
     m (Vector α n) :=
   -- Core's monadic vector builder recurses on a well-founded measure.
   --
-  -- The kernel does not reduce that recursion.
+  -- Such a definition is irreducible, so `decide` and `rfl` cannot unfold it.
   --
   -- So this one recurses structurally on the number of entries left.
   go n (Array.emptyWithCapacity n) (by simp)
 where
   /-- The results of the last `k` indices, after the results of the others in `acc`.
 
-  Structural recursion, so the kernel can evaluate it.
+  Structural recursion, so the elaborator can unfold it.
 
-  Each result is pushed at the end, so `n` results take linear time. -/
+  Each result is pushed at the end, so compiled code takes linear time. -/
   go : (k : Nat) → (acc : Array α) → acc.size + k = n → m (Vector α n)
     | 0, acc, h => pure ⟨acc, by omega⟩
     | k + 1, acc, h => do
