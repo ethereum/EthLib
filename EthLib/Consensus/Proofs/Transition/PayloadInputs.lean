@@ -263,8 +263,8 @@ theorem payloadInputs_queueConsolidation {electra : .pectra ≤ fork}
     (computed :
       queueConsolidation config state electra sourceIndex source targetIndex = .ok after) :
     PayloadInputs state after := by
-  obtain ⟨_, _, _, _, _, _, _, set, _, rfl⟩ := queueConsolidation_steps computed
-  refine (PayloadInputs.trans ?_ (payloadInputs_setValidator set)).trans ?_ <;>
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps computed
+  refine (PayloadInputs.trans ?_ (payloadInputs_setValidator run.writtenOk)).trans ?_ <;>
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem payloadInputs_processConsolidationRequest {electra : .pectra ≤ fork}

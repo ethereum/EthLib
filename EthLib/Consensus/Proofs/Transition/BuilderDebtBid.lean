@@ -228,8 +228,8 @@ private theorem builderFrame_queueConsolidation {electra : .pectra ≤ fork}
     (computed :
       queueConsolidation config state electra sourceIndex source targetIndex = .ok after) :
     BuilderFrame state after := by
-  obtain ⟨_, _, _, _, _, _, _, set, _, rfl⟩ := queueConsolidation_steps computed
-  refine (BuilderFrame.trans ?_ (builderFrame_setValidator set)).trans ?_ <;>
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps computed
+  refine (BuilderFrame.trans ?_ (builderFrame_setValidator run.writtenOk)).trans ?_ <;>
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- A consolidation request keeps the builder fields and the two slots. -/

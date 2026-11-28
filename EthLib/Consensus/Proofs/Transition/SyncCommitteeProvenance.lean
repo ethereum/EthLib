@@ -241,8 +241,8 @@ private theorem queueConsolidation {electra : .pectra ≤ fork}
     {sourceIndex targetIndex : ValidatorIndex} {source : Validator}
     (ok : Consensus.queueConsolidation config state electra sourceIndex source targetIndex =
       .ok after) : SameSyncCommittees state after := by
-  obtain ⟨_, _, _, _, _, _, _, set, _, rfl⟩ := queueConsolidation_steps ok
-  have kept := setValidator set
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
+  have kept := setValidator run.writtenOk
   exact kept
 
 private theorem processConsolidationRequest {electra : .pectra ≤ fork}

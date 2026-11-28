@@ -793,8 +793,8 @@ private theorem queueConsolidation_facts {fork : Fork} {s t : BeaconState preset
         ∀ k, k ≠ sourceIndex.toNat → t.validators.data[k]? = s.validators.data[k]? := by
   have balances := queueConsolidation_balances ok
   have slot := (frame_queueConsolidation found ok).slot
-  obtain ⟨epoch, withdrawable, _, changed, _, called, withdrawableOk, set, _, rfl⟩ :=
-    queueConsolidation_steps ok
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
+  have called := run.churned
   -- The churn call opens no earlier than the first exit epoch, after the current one.
   obtain ⟨first, firstOk⟩ : ∃ first,
       computeActivationExitEpoch preset (getCurrentEpoch s) = .ok first := by
@@ -805,15 +805,15 @@ private theorem queueConsolidation_facts {fork : Fork} {s t : BeaconState preset
     exact ⟨first, firstOk⟩
   have firstLe := (computeConsolidationEpochAndUpdateChurn_first firstOk called).1
   have firstNat := (computeActivationExitEpoch_ok_iff.mp firstOk).2
-  have withdrawableNat := (Uint64.addChecked_ok_iff.mp withdrawableOk).2
+  have withdrawableNat := (Uint64.addChecked_ok_iff.mp run.withdrawalOk).2
   obtain ⟨_, validators, _⟩ := computeConsolidationEpochAndUpdateChurn_earliest called
-  obtain ⟨inside, rfl⟩ := setValidator_ok set
-  refine ⟨balances, slot, epoch, withdrawable, ?_, withdrawableNat, ?_, ?_⟩
+  obtain ⟨inside, written⟩ := setValidator_ok run.writtenOk
+  refine ⟨balances, slot, run.epoch, run.withdrawal, ?_, withdrawableNat, ?_, ?_⟩
   · exact UInt64.lt_iff_toNat_lt.mpr
       (by have := UInt64.le_iff_toNat_le.mp firstLe; omega)
-  · simp [BeaconState.putValidator]
+  · simp [written, BeaconState.putValidator]
   · intro k different
-    simp only [BeaconState.putValidator, Serialization.Ssz.RootedForkList.data_set]
+    simp only [written, BeaconState.putValidator, Serialization.Ssz.RootedForkList.data_set]
     rw [Array.getElem?_set_ne _ (Ne.symm different), validators]
 
 /-- Queueing an unslashed, active source with no exit keeps the reserve cut at the current epoch. -/

@@ -623,10 +623,10 @@ private theorem registryLifecycle_queueConsolidation {electra : .pectra ≤ fork
     (computed :
       queueConsolidation config state electra sourceIndex source targetIndex = .ok after) :
     RegistryLifecycle state after := by
-  obtain ⟨_, _, _, _, _, churned, _, set, _, rfl⟩ := queueConsolidation_steps computed
-  exact (registryLifecycle_computeConsolidationEpochAndUpdateChurn churned).trans <|
-    (RegistryLifecycle.setValidator (old := source) (by exact getValidator_eq_ok_iff.mpr found) set
-      ⟨fun _ => rfl, fun set => absurd far set⟩).trans (.of_data rfl)
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps computed
+  exact (registryLifecycle_computeConsolidationEpochAndUpdateChurn run.churned).trans <|
+    (RegistryLifecycle.setValidator (old := source) (by exact getValidator_eq_ok_iff.mpr found)
+      run.writtenOk ⟨fun _ => rfl, fun set => absurd far set⟩).trans (.of_data rfl)
 
 theorem registryLifecycle_processConsolidationRequest {electra : .pectra ≤ fork}
     {request : ConsolidationRequest}
@@ -1346,9 +1346,9 @@ private theorem queueConsolidation {electra : .pectra ≤ fork}
     (notPending : ¬Unassigned source)
     (ok : Consensus.queueConsolidation config state electra sourceIndex source targetIndex =
       .ok after) : UnassignedKept state after := by
-  obtain ⟨_, _, _, _, _, _, _, set, _, rfl⟩ := queueConsolidation_steps ok
-  exact (of_data rfl).trans <| (setValidator (by exact getValidator_eq_ok_iff.mpr found) set
-    (fun h => False.elim (notPending h))).trans of_data
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
+  exact (of_data rfl).trans <| (setValidator (by exact getValidator_eq_ok_iff.mpr found)
+    run.writtenOk (fun h => False.elim (notPending h))).trans of_data
 
 private theorem processConsolidationRequest {electra : .pectra ≤ fork}
     {request : ConsolidationRequest}

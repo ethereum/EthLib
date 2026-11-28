@@ -506,10 +506,10 @@ private theorem effectiveKept_consolidate {f : Fork} {s t : BeaconState preset f
     (found : s.validators.data[sourceIndex.toNat]? = some source)
     (ok : queueConsolidation config s electra sourceIndex source targetIndex = .ok t) :
     EffectiveKept s t := by
-  obtain ⟨_, _, _, _, _, _, _, set, _, rfl⟩ := queueConsolidation_steps ok
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
   have kept := effectiveKept_trans (effectiveKept_setValidator (old := source)
-    (by exact getValidator_eq_ok_iff.mpr found) set rfl) (effectiveKept_data rfl)
-    (Nat.le_of_eq (sameSizes_setValidator set).1.symm)
+    (by exact getValidator_eq_ok_iff.mpr found) run.writtenOk rfl) (effectiveKept_data rfl)
+    (Nat.le_of_eq (sameSizes_setValidator run.writtenOk).1.symm)
   exact kept
 
 theorem effectiveKept_consolidationRequest {f : Fork} {s t : BeaconState preset f}

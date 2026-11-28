@@ -530,8 +530,8 @@ private theorem still_queueConsolidation {electra : .pectra ≤ fork}
     (computed :
       queueConsolidation config state electra sourceIndex source targetIndex = .ok after)
     {index : Nat} (other : sourceIndex.toNat ≠ index) : Still index state after := by
-  obtain ⟨_, _, _, _, _, _, _, set, _, rfl⟩ := queueConsolidation_steps computed
-  exact ((Still.of_eq rfl rfl rfl index).trans (still_setValidator set other)).trans
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps computed
+  exact ((Still.of_eq rfl rfl rfl index).trans (still_setValidator run.writtenOk other)).trans
     (Still.of_eq rfl rfl rfl index)
 
 /-- A consolidation request from another key keeps the balance and validator of this one. -/

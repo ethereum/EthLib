@@ -1328,8 +1328,9 @@ private theorem consolidationRequest_partialsSame {fork : Fork} {s t : BeaconSta
   · exact PartialsSame.refl _
   · exact .of_frame fun e => switchToCompounding_departureQueues e switched
   · intro e
-    obtain ⟨_, _, _, _, _, _, _, set, _, rfl⟩ := queueConsolidation_steps queued
-    obtain ⟨_, rfl⟩ := setValidator_ok set
+    obtain ⟨run, rfl⟩ := queueConsolidation_steps queued
+    obtain ⟨_, written⟩ := setValidator_ok run.writtenOk
+    rw [ConsolidationRun.result, written]
     rfl
 
 private theorem executionRequests_queueAppend {fork : Fork} {s t : BeaconState preset fork}

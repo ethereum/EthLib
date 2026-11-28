@@ -405,9 +405,10 @@ private theorem pendingTail_queueConsolidation {config : Config}
     (found : state.validators.data[index.toNat]? = some source)
     (run : queueConsolidation config state electra index source target = .ok after)
     (tail : PendingTail count epoch state) : PendingTail count epoch after := by
-  obtain ⟨_, _, _, written, _, _, _, set, _, rfl⟩ := queueConsolidation_steps run
+  obtain ⟨done, rfl⟩ := queueConsolidation_steps run
+  have set := done.writtenOk
   rw [setValidator_eq_setValidatorAt] at set
-  exact pendingTail_of_validators (state := written) rfl
+  exact pendingTail_of_validators (state := done.written) rfl
     (pendingTail_setValidatorAt (old := source)
       (by rw [← getValidator_eq_getValidatorAt]; exact getValidator_eq_ok_iff.mpr found) set rfl
       rfl (pendingTail_of_validators rfl tail))

@@ -428,6 +428,43 @@ theorem getElem?_toNat_of_ofNatChecked {position : Fin state.validators.data.siz
   rw [getElem?_toNat_eq_of_ofNatChecked checked]
   simp
 
+/-- From Electra: what queueing a consolidation computes, with the step that gives each value. -/
+structure ConsolidationRun (config : Config) (state : BeaconState preset fork)
+    (electra : .pectra ≤ fork) (sourceIndex : ValidatorIndex) (source : Validator)
+    (targetIndex : ValidatorIndex) where
+  /-- The exit epoch of the source. -/
+  epoch : Epoch
+  /-- The withdrawable epoch of the source. -/
+  withdrawal : Epoch
+  /-- The consolidation churn left over. -/
+  rest : Gwei
+  /-- The state with the churn updated and the source exiting. -/
+  written : BeaconState preset fork
+  /-- The queue of pending consolidations with the new one appended. -/
+  pending : PendingConsolidations preset fork
+  /-- The consolidation churn writes only the churn left and the earliest consolidation epoch. -/
+  churned : computeConsolidationEpochAndUpdateChurn config state electra source.effectiveBalance =
+    .ok ({ state with
+      consolidationBalanceToConsume := fun _ => rest
+      earliestConsolidationEpoch := fun _ => epoch }, epoch)
+  /-- The withdrawable epoch is a fixed delay after the exit epoch. -/
+  withdrawalOk : addChecked epoch config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY = .ok withdrawal
+  /-- The source gets both epochs. -/
+  writtenOk : ({ state with
+      consolidationBalanceToConsume := fun _ => rest
+      earliestConsolidationEpoch := fun _ => epoch } : BeaconState preset fork).setValidator
+    sourceIndex { source with exitEpoch := epoch, withdrawableEpoch := withdrawal } = .ok written
+  /-- The consolidation is appended to the queue. -/
+  pendingOk : appendWithinLimit (written.pendingConsolidations electra) ⟨sourceIndex, targetIndex⟩ =
+    .ok pending
+
+/-- From Electra: the state after queueing a consolidation, with the new queue. -/
+abbrev ConsolidationRun.result {state : BeaconState preset fork} {electra : .pectra ≤ fork}
+    {sourceIndex : ValidatorIndex} {source : Validator} {targetIndex : ValidatorIndex}
+    (run : ConsolidationRun config state electra sourceIndex source targetIndex) :
+    BeaconState preset fork :=
+  { run.written with pendingConsolidations := fun _ => run.pending }
+
 /-- From Electra: the steps of queueing a consolidation.
 
 The consolidation churn writes only the churn left and the earliest consolidation epoch.
@@ -439,20 +476,8 @@ theorem queueConsolidation_steps {electra : .pectra ≤ fork} {sourceIndex : Val
     {source : Validator} {targetIndex : ValidatorIndex}
     (computed :
       queueConsolidation config state electra sourceIndex source targetIndex = .ok after) :
-    ∃ (epoch withdrawal : Epoch) (rest : Gwei) (written : BeaconState preset fork), ∃ pending,
-      computeConsolidationEpochAndUpdateChurn config state electra source.effectiveBalance =
-        .ok ({ state with
-          consolidationBalanceToConsume := fun _ => rest
-          earliestConsolidationEpoch := fun _ => epoch }, epoch) ∧
-      addChecked epoch config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY = .ok withdrawal ∧
-      ({ state with
-          consolidationBalanceToConsume := fun _ => rest
-          earliestConsolidationEpoch := fun _ => epoch } : BeaconState preset fork).setValidator
-        sourceIndex { source with exitEpoch := epoch, withdrawableEpoch := withdrawal } =
-          .ok written ∧
-      appendWithinLimit (written.pendingConsolidations electra) ⟨sourceIndex, targetIndex⟩ =
-        .ok pending ∧
-      after = { written with pendingConsolidations := fun _ => pending } := by
+    ∃ run : ConsolidationRun config state electra sourceIndex source targetIndex,
+      after = run.result := by
   simp only [queueConsolidation, bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
     pure, Except.pure, Except.ok.injEq] at computed
   obtain ⟨⟨_, epoch⟩, churned, withdrawal, added, written, set, pending, appended, rfl⟩ :=
@@ -462,7 +487,7 @@ theorem queueConsolidation_steps {electra : .pectra ≤ fork} {sourceIndex : Val
     Except.ok.injEq] at churned
   obtain ⟨_, _, _, _, ⟨_, rest⟩, _, churned⟩ := churned
   cases churned
-  exact ⟨_, withdrawal, rest, written, pending, call, added, set, appended, rfl⟩
+  exact ⟨⟨_, withdrawal, rest, written, pending, call, added, set, appended⟩, rfl⟩
 
 /-- Queueing a consolidation keeps the size of the registry and every balance. -/
 private theorem queueConsolidation_kept {electra : .pectra ≤ fork} {sourceIndex : ValidatorIndex}
@@ -471,10 +496,11 @@ private theorem queueConsolidation_kept {electra : .pectra ≤ fork} {sourceInde
       queueConsolidation config state electra sourceIndex source targetIndex = .ok after) :
     after.validators.data.size = state.validators.data.size ∧
       after.balances = state.balances := by
-  obtain ⟨_, _, _, _, _, _, _, set, _, rfl⟩ := queueConsolidation_steps computed
-  have sizes := (sameSizes_setValidator set).1
-  obtain ⟨_, rfl⟩ := setValidator_ok set
-  exact ⟨sizes, rfl⟩
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps computed
+  have sizes := (sameSizes_setValidator run.writtenOk).1
+  obtain ⟨_, written⟩ := setValidator_ok run.writtenOk
+  have balances : run.written.balances = state.balances := by rw [written]; rfl
+  exact ⟨sizes, balances⟩
 
 /-- Queueing a consolidation keeps the sizes of the registry and the balances. -/
 theorem sameSizes_queueConsolidation {electra : .pectra ≤ fork} {sourceIndex : ValidatorIndex}

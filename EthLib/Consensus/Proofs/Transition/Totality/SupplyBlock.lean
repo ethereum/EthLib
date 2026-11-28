@@ -316,8 +316,8 @@ private theorem fixed_queueConsolidation {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} {sourceIndex targetIndex : ValidatorIndex} {source : Validator}
     (ok : queueConsolidation config s electra sourceIndex source targetIndex = .ok t) :
     Fixed s t := by
-  obtain ⟨_, _, _, _, _, churn, _, set, _, rfl⟩ := queueConsolidation_steps ok
-  exact ((fixed_consolidationChurn churn).trans (fixed_setValidator set)).trans
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
+  exact ((fixed_consolidationChurn run.churned).trans (fixed_setValidator run.writtenOk)).trans
     ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem fixed_voluntaryExit {s t : BeaconState preset fork}

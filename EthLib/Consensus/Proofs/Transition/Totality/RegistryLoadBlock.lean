@@ -212,9 +212,9 @@ private theorem loadKept_queueConsolidation {electra : .pectra ≤ fork}
       queueConsolidation config state electra sourceIndex source targetIndex = .ok after) :
     LoadKept state after := by
   refine ⟨(sameSizes_queueConsolidation computed).1, ?_⟩
-  obtain ⟨_, _, _, _, _, churned, _, set, _, rfl⟩ := queueConsolidation_steps computed
-  exact (loadKept_setValidator set).2.trans
-    (loadKept_computeConsolidationEpochAndUpdateChurn churned).2
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps computed
+  exact (loadKept_setValidator run.writtenOk).2.trans
+    (loadKept_computeConsolidationEpochAndUpdateChurn run.churned).2
 
 /-- A withdrawal keeps the count. -/
 private theorem loadKept_applyWithdrawal {withdrawal : Withdrawal}

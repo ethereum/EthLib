@@ -770,12 +770,14 @@ private theorem queueConsolidation_call {fork : Fork} {s t : BeaconState preset 
       getConsolidationChurnLimit config s = .ok call.rate ∧
       computeActivationExitEpoch preset (getCurrentEpoch s) = .ok call.first ∧
       ∃ next, getValidator t sourceIndex = .ok next ∧ next.exitEpoch = call.epoch := by
-  obtain ⟨_, _, _, _, _, called, _, set, _, rfl⟩ := queueConsolidation_steps ok
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
   obtain ⟨call, earliest, available, amount, placed, left, rate, firstOk⟩ :=
-    consolidationQueueCall_of_computed electra called
-  have queuedEpoch := (computeConsolidationEpochAndUpdateChurn_earliest called).1
-  have read := getValidator_setValidator_self set
-  obtain ⟨inside, rfl⟩ := setValidator_ok set
+    consolidationQueueCall_of_computed electra run.churned
+  have queuedEpoch := (computeConsolidationEpochAndUpdateChurn_earliest run.churned).1
+  have read := getValidator_setValidator_self run.writtenOk
+  obtain ⟨inside, written⟩ := setValidator_ok run.writtenOk
+  unfold ConsolidationRun.result
+  rw [written] at read ⊢
   exact ⟨call, amount, earliest, available, placed.trans queuedEpoch.symm, left,
     rate, firstOk, _, read, placed.symm⟩
 
@@ -785,8 +787,8 @@ private theorem queueConsolidation_other {fork : Fork} {s t : BeaconState preset
     {source : Validator}
     (ok : queueConsolidation config s electra sourceIndex source targetIndex = .ok t)
     (different : other ≠ sourceIndex) : getValidator t other = getValidator s other := by
-  obtain ⟨_, _, _, changed, _, _, _, set, _, rfl⟩ := queueConsolidation_steps ok
-  have kept := getValidator_setValidator_of_ne set different
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
+  have kept := getValidator_setValidator_of_ne run.writtenOk different
   exact kept
 
 /-- A consolidation charge comes from its unique source and uses that source's old balance. -/
@@ -2035,8 +2037,10 @@ private theorem consolidationRequest_exitFrame {fork : Fork} {s t : BeaconState 
   · have frame := switchToCompounding_departureQueues electra switched
     exact ⟨congrArg Prod.fst frame, congrArg (fun q => q.2.1) frame,
       congrArg (fun q => q.2.2.2.2) frame⟩
-  · obtain ⟨_, _, _, _, _, _, _, set, _, rfl⟩ := queueConsolidation_steps called
-    obtain ⟨_, rfl⟩ := setValidator_ok set
+  · obtain ⟨run, rfl⟩ := queueConsolidation_steps called
+    obtain ⟨_, written⟩ := setValidator_ok run.writtenOk
+    unfold ConsolidationRun.result
+    rw [written]
     exact ⟨rfl, rfl, rfl⟩
 
 private theorem queueExcess_registry {fork : Fork} {s t : BeaconState preset fork}

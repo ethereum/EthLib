@@ -345,12 +345,12 @@ private theorem listed_queueConsolidation {electra : .pectra ≤ fork}
     (targetInside : targetIndex.toNat < s.validators.data.size)
     (ok : queueConsolidation config s electra sourceIndex source targetIndex = .ok t)
     (listed : Listed s) : Listed t := by
-  obtain ⟨_, _, _, _, _, churn, _, set, appended, rfl⟩ := queueConsolidation_steps ok
-  have kept := (Kept.consolidationChurn churn).trans (Kept.setValidator set)
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
+  have kept := (Kept.consolidationChurn run.churned).trans (Kept.setValidator run.writtenOk)
   obtain ⟨flags, scored, -⟩ := kept.listed listed
   refine ⟨flags, scored, fun electra' c member => ?_⟩
   rw [kept.1]
-  have pushed := appendWithinLimit_data appended
+  have pushed := appendWithinLimit_data run.pendingOk
   simp only at member
   rw [pushed, Array.mem_push] at member
   rcases member with old | rfl
@@ -485,8 +485,8 @@ private theorem kept_queueConsolidation {electra : .pectra ≤ fork}
     {sourceIndex targetIndex : ValidatorIndex} {source : Validator}
     (ok : queueConsolidation config s electra sourceIndex source targetIndex = .ok t) :
     BlockKept s t := by
-  obtain ⟨_, _, _, _, _, churn, _, set, _, rfl⟩ := queueConsolidation_steps ok
-  exact ((Kept.consolidationChurn churn).trans (Kept.setValidator set)).kept.trans
+  obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
+  exact ((Kept.consolidationChurn run.churned).trans (Kept.setValidator run.writtenOk)).kept.trans
     BlockKept.of_eq
 
 private theorem kept_consolidationRequest {electra : .pectra ≤ fork}
