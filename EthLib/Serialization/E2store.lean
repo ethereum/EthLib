@@ -162,10 +162,16 @@ def decodeFile (bytes : ByteArray) : Except E2storeError (List Record) := do
   return records
 
 /-- The position of each record in the bytes that encode the records, from the position `pos`. -/
-def recordStarts (pos : Nat) : List Record → List Nat
-  | [] => []
-  -- The next record starts after the 8-byte header and the data of this one.
-  | record :: rest => pos :: recordStarts (pos + 8 + record.data.size) rest
+def recordStarts (pos : Nat) (records : List Record) : List Nat :=
+  go pos records #[]
+where
+  /-- The loop, after the positions `starts` of the records before.
+
+  It calls itself last, so a file of millions of records takes no stack. -/
+  go (pos : Nat) : List Record → Array Nat → List Nat
+    | [], starts => starts.toList
+    -- The next record starts after the 8-byte header and the data of this one.
+    | record :: rest, starts => go (pos + 8 + record.data.size) rest (starts.push pos)
 
 /-! ### Index records -/
 

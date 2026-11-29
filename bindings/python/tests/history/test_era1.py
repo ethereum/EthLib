@@ -201,6 +201,20 @@ def test_file_without_index_is_rejected() -> None:
         decode_era1(_without_index(data, 1))
 
 
+def test_million_other_records_are_read() -> None:
+    # The decoder reads every record and the last two without running out of stack.
+    data = _record(VERSION, b"") + _record(UNKNOWN, b"") * 1_000_000
+    with raises(Era1Error, _error("noTrailer")):
+        decode_era1(data)
+
+
+def test_quarter_million_empty_blocks_are_read() -> None:
+    # A million records in block order, then no trailer.
+    block = b"".join(_record(t, b"") for t in (HEADER, BODY, RECEIPTS, TOTAL_DIFFICULTY))
+    with raises(Era1Error, _error("noTrailer")):
+        decode_era1(_record(VERSION, b"") + block * 250_000)
+
+
 def test_cut_block_is_rejected() -> None:
     blocks = _chain(0, 2)
     # A lone header among the other records is a block cut short.

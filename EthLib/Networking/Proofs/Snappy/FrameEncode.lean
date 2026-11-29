@@ -57,7 +57,6 @@ theorem decodeFrames_encodeFrames (d : ByteArray) : decodeFrames (encodeFrames d
   have hn : d.data.toList.length ≤ d.size := Nat.le_of_eq Array.length_toList
   rw [decodeChunks_encodeChunks (chunk := dataChunk) (fun _ h => dataChunk_spec h) _ hn
     (by omega)]
-  rfl
 
 /-- Two streams of the encoder, one after the other, decode to their two pieces of data in turn. -/
 theorem decodeFrames_encodeFrames_append (d e : ByteArray) :

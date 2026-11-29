@@ -32,6 +32,52 @@ theorem Era1Error.code_injective (e₁ e₂ : Era1Error) (h : e₁.code = e₂.c
     e₁.ctorIdx = e₂.ctorIdx := by
   code_injective Era1Error.code
 
+/-- The loop after some blocks ends with those blocks in front of the blocks it takes alone. -/
+theorem takeBlocks_go (rs : List E2store.Record)
+    (blocks : Array (E2store.Record × E2store.Record × E2store.Record × E2store.Record)) :
+    takeBlocks.go rs blocks = (blocks.toList ++ (takeBlocks rs).1, (takeBlocks rs).2) := by
+  match rs with
+  | h :: b :: r :: t :: rest =>
+    by_cases hc : h.type = COMPRESSED_HEADER ∧ b.type = COMPRESSED_BODY ∧
+        r.type = COMPRESSED_RECEIPTS ∧ t.type = TOTAL_DIFFICULTY
+    · rw [takeBlocks, takeBlocks.go, takeBlocks.go, ite_eq_left hc, ite_eq_left hc, takeBlocks_go rest,
+        takeBlocks_go rest]
+      simp
+    · rw [takeBlocks, takeBlocks.go, takeBlocks.go, ite_eq_right hc, ite_eq_right hc]
+      simp
+  | [] | [_] | [_, _] | [_, _, _] => simp [takeBlocks, takeBlocks.go]
+
+/-- Four records of a block in order are taken as a block, before the blocks after them.
+
+Records out of that order end the blocks. -/
+theorem takeBlocks_cons (h b r t : E2store.Record) (rest : List E2store.Record) :
+    takeBlocks (h :: b :: r :: t :: rest) =
+      if h.type = COMPRESSED_HEADER ∧ b.type = COMPRESSED_BODY ∧
+          r.type = COMPRESSED_RECEIPTS ∧ t.type = TOTAL_DIFFICULTY then
+        ((h, b, r, t) :: (takeBlocks rest).1, (takeBlocks rest).2)
+      else ([], h :: b :: r :: t :: rest) := by
+  rw [takeBlocks, takeBlocks.go]
+  split
+  · rw [takeBlocks_go]
+    rfl
+  · rfl
+
+/-- The split gives the records before the last two, then the last two, and nothing else. -/
+theorem splitLastTwo_eq_some_iff {rs front : List E2store.Record} {a b : E2store.Record} :
+    splitLastTwo rs = some (front, a, b) ↔ rs = front ++ [a, b] := by
+  unfold splitLastTwo
+  constructor
+  · intro h
+    split at h
+    · rename_i b' a' front' hrev
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl, rfl⟩ := h
+      rw [← List.reverse_reverse rs, hrev]
+      simp
+    · cases h
+  · rintro rfl
+    simp
+
 /-- The front records split into the four records of each block, then the records after them. -/
 private theorem takeBlocks_spec (rs : List E2store.Record) :
     rs.drop (4 * (takeBlocks rs).1.length) = (takeBlocks rs).2 ∧
@@ -45,7 +91,7 @@ private theorem takeBlocks_spec (rs : List E2store.Record) :
         r.type = COMPRESSED_RECEIPTS ∧ t.type = TOTAL_DIFFICULTY
     · have e : takeBlocks (h :: b :: r :: t :: rest) =
           ((h, b, r, t) :: (takeBlocks rest).1, (takeBlocks rest).2) := by
-        rw [takeBlocks.eq_1, ite_eq_left hc]
+        rw [takeBlocks_cons, ite_eq_left hc]
       rw [e]
       refine ⟨?_, fun i hi => ?_⟩
       · simpa [Nat.mul_add] using ihd
@@ -55,7 +101,7 @@ private theorem takeBlocks_spec (rs : List E2store.Record) :
           obtain ⟨hk, h1, h2⟩ := ihi i (by simpa using hi)
           refine ⟨by simp; omega, ?_, h2⟩
           simpa [Nat.mul_add] using h1
-    · rw [takeBlocks.eq_1, ite_eq_right hc]
+    · rw [takeBlocks_cons, ite_eq_right hc]
       exact ⟨rfl, fun i hi => absurd hi (Nat.not_lt_zero _)⟩
   | [] | [_] | [_, _] | [_, _, _] =>
     exact ⟨rfl, fun i hi => absurd hi (Nat.not_lt_zero _)⟩

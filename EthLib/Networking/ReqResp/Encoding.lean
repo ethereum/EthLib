@@ -168,10 +168,10 @@ def decodePayload (maxPayloadSize typeMin typeBound : UInt64) (bs : ByteArray) :
   -- The stream is read until it holds `n` bytes.
   let (data, trailing) ← (Snappy.readFrames declared.toNat rest).mapError .frame
   -- It must then hold exactly `n` bytes: an early end, or a last chunk past `n`, is invalid.
-  if data.length ≠ declared.toNat then throw (.lengthMismatch declared data.length)
+  if data.size ≠ declared.toNat then throw (.lengthMismatch declared data.size)
   -- Any byte after the chunk that completes `n` bytes is invalid, even a chunk that adds none.
   if trailing ≠ [] then throw (.trailingBytes trailing.length)
-  return ⟨data.toArray⟩
+  return data
 
 /-- A payload that decodes to `data`: its length as a varint, then uncompressed Snappy frames.
 
