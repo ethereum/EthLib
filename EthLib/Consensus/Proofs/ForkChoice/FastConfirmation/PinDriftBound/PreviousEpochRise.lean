@@ -719,12 +719,13 @@ private theorem charge_credits_to (h : Setting config checks g split fin pulled 
     intro u' w' ok contains es' replayedEs e inStep sourceEq
     exfalso
     obtain ⟨pre', post', -⟩ := Run.contains_split r (Step.slot ok) contains
-    have fuluU : .fusaka ≤ u'.fork := Nat.le_trans (by rw [cFork]; exact h.fulu)
-      (fork_le_of_chainSteps pre'.chainSteps)
+    have electraU : .pectra ≤ u'.fork :=
+      Nat.le_trans (by rw [cFork]; exact Nat.le_trans (by decide) h.fulu)
+        (fork_le_of_chainSteps pre'.chainSteps)
     have earlyW : w'.fork < .glamsterdam :=
       Nat.lt_of_le_of_lt (fork_le_of_chainSteps post'.chainSteps) aEarly
     have strict :=
-      (Internal.Step.deposit_input ok fuluU earlyW replayedEs e inStep sourceEq).2.2.2.2
+      (Internal.Step.deposit_input ok electraU earlyW replayedEs e inStep sourceEq).2.2.2.2
     have e1 := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre'.chainSteps)
     have e2 := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps post'.chainSteps)
     have eq := congrArg UInt64.toNat same
@@ -735,8 +736,8 @@ private theorem charge_credits_to (h : Setting config checks g split fin pulled 
       ((Internal.scan_le_events (fun _ => false) (fun s => decide (s = .deposits)) (· = .deposits)
         (by intro s; simp) _ highC v hR).trans (Nat.le_of_eq ?_))
     exact Internal.Run.charge_deposit_credit_zero (toX.append (before.append r))
-      h.genesis step post (by rw [aFork]; exact h.fulu) yEarly highC aEpoch hR v.toNat inside w
-      foundB exited (held w foundB)
+      h.genesis step post (by rw [aFork]; exact Nat.le_trans (by decide) h.fulu) yEarly highC hR
+      v.toNat inside w foundB exited (held w foundB).le
   -- the credits of the run from the epoch's start, by source
   have gross := Internal.credits_le_sources (toX.append before) h.genesis
     (r.append ((Run.nil.snoc step).append post)) yEarly cElectra v.toNat highC hX
@@ -955,8 +956,9 @@ private theorem previousOnlyKeys_charged_held
   obtain rfl : w = w0 := Option.some.inj (foundB.symm.trans foundB0)
   obtain ⟨u, foundU, activeBefore, notNow⟩ := previousOnlyKeys_previous_only h member
   have exitU := ((previous_only_iff_exit counted u).mp ⟨activeBefore, notNow⟩).2
-  have kept := Internal.kept_run (shared.append (fromFin.append (pre.snoc step)))
-    h.genesis (by rw [bFork]; exact h.fulu) post h.early
+  have kept := Run.registryKept
+    ((shared.append (fromFin.append (pre.snoc step))).invariant h.genesis.invariant)
+    (by rw [bFork]; exact Nat.le_trans (by decide) h.fulu) post
   obtain ⟨x, foundX, life⟩ := kept.life.validators v.toNat w foundB
   obtain rfl : x = u := Option.some.inj (foundX.symm.trans foundU)
   have exitX := congrArg UInt64.toNat (life.exitEpoch set)
@@ -1231,8 +1233,10 @@ private theorem registry_charge_of (h : Setting config checks g split fin pulled
       Internal.newly_slashed_unwithdrawable h.genesis h.caps (shared.append (fromFin.append front))
         step
         foundA foundB cleanA markedB
-    have kept := Internal.kept_run (shared.append (fromFin.append (cf.snoc step'))) h.genesis
-      (Nat.le_trans h.fulu (fork_le_of_chainSteps (cf.snoc step').chainSteps)) post' aEarly
+    have kept := Run.registryKept
+      ((shared.append (fromFin.append (cf.snoc step'))).invariant h.genesis.invariant)
+      (Nat.le_trans (Nat.le_trans (by decide) h.fulu)
+        (fork_le_of_chainSteps (cf.snoc step').chainSteps)) post'
     obtain ⟨-, wdEq⟩ := kept.withdrawable v.toNat ww old foundQ foundA setQ
     have same : old.withdrawableEpoch = ww.withdrawableEpoch :=
       wdEq.resolve_left (by simp [cleanA])
@@ -1619,8 +1623,8 @@ private theorem previousOnlyKeys_uncharged_key
     refine Nat.le_zero.mp
       ((Internal.scan_le_events (fun _ => false) (fun s => decide (s = .deposits)) (· = .deposits)
         (by intro s; simp) tailC highC v replayedC).trans (Nat.le_of_eq ?_))
-    exact Internal.Run.exiting_deposit_credit_zero (shared.append fromFin) h.genesis tailC h.fulu
-      h.early highC replayedC v.toNat v0 found0 exited held
+    exact Internal.Run.exiting_deposit_credit_zero (shared.append fromFin) h.genesis tailC
+      (Nat.le_trans (by decide) h.fulu) h.early highC replayedC v.toNat v0 found0 exited held.le
   have credEq : Internal.credC tailC highC v.toNat = Internal.propC tailC highC v.toNat := by
     have split := Internal.credC_split tailC highC v.toNat
     have splitN := Internal.credN_split tailC highC v.toNat

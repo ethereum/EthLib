@@ -1398,6 +1398,42 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the pin's deposit-credit and one-epoch balance bounds hold from Electra to before Gloas ([#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  This is part of #2056; the pin endpoint keeps its Fulu floor.
+  `Consensus.Run.registryKept` replaces `PinDrift.Internal.kept_run`.
+  Its new home is `Consensus/Proofs/Transition/RegistryKept.lean`.
+  It starts from Electra rather than Fulu and drops the ceiling on the run's end fork.
+  It takes the starting state invariant instead of genesis history.
+  For a start reached from genesis, pass `shared.invariant genesis.invariant`.
+  Use `Consensus.RegistryKept` in place of `PinDrift.Internal.Kept`.
+  Its `life`, `slashed` and `withdrawable` fields are unchanged.
+  `RegistryKept.trans` composes transports; `RegistryKept.of_data` uses equal validator arrays.
+  `Consensus.processPendingDeposits_getElem?` preserves an existing validator at its index.
+  It lives in `Consensus/Proofs/Transition/EpochPending.lean` and is shared with `EffectiveRise`.
+  `EpochStage.Edge.registryKept` gives the transport for one epoch stage from Electra.
+  `PinDrift.Internal.Step.deposit_input` and `PinDrift.Internal.Run.events_kept` start from Electra.
+  In `PinDriftBound/EventsKept.lean` both give equal event-input and slot-input registry sizes.
+  `Run.events_kept` now puts the event epoch strictly before the run's end epoch.
+  Its pre-Gloas bound applies to the contained slot's end instead of the run's end.
+  Derive it from the former bound by suffix fork monotonicity.
+  Use `.le` where only a weak conclusion is needed.
+  `PinDrift.Internal.Run.exiting_deposit_credit_zero` takes an Electra floor instead of Fulu.
+  So does `PinDrift.Internal.Run.charge_deposit_credit_zero` in `PinDriftBound/Keys.lean`.
+  Both allow the run's end epoch to equal the key's withdrawable epoch.
+  The latter drops the premise that the first step starts by epoch `high + 1`.
+  The replay still keeps only steps whose input epoch is at most `high + 1`.
+  `Consensus.minSlashingPenaltyQuotient_of_electra` replaces `PinDrift.Internal.mspq_fusaka`.
+  Its new home is `Consensus/Proofs/Preset.lean`, the proof module for `Consensus/Preset.lean`.
+  Its right side is the Electra preset field, not a fork-specific parameter read.
+  To compare two forks at or after Electra, rewrite both reads.
+  `PinDrift.Internal.epochFloor` in `PinDriftBound/SlashFloor.lean` now starts from Electra.
+  It takes an assigned activation or a Fulu-or-later start.
+  Only an initially clean key needs a positive slashing-vector length, formerly at least four.
+  For an initially slashed key, test the delayed penalty at the starting rather than ending epoch.
+  The cap bounds the lesser of the initial balance and `C`, not `C` alone.
+  The floor conclusion is unchanged.
+  Migration: for each replaced Fulu input floor, pass `Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) fulu`.
+
 - An eth/71 BlockAccessLists response may hold fewer lists than its request asked for, a prefix in the order of the request ([#5042](https://github.com/ethereum/EthLib/issues/5042)).
   EIP-8159 lets the peer stop appending lists at its 2 MiB soft limit, so `Message.accessListsResponse` no longer refuses a response cut at the tail.
   `Message.accessListsResponse_eq_true_iff` (`Execution/Proofs/Network/Message.lean`) asks for no more entries than expected hashes, in place of exactly one entry per hash.

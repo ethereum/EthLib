@@ -5,6 +5,7 @@ import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.QuorumDriftBound
 import EthLib.Consensus.Proofs.Transition.SlashedFlags
 import EthLib.Consensus.Proofs.Transition.LookaheadActive
 import EthLib.Consensus.Proofs.DirectSafety.Apriori.BlockFold
+import EthLib.Consensus.Proofs.Preset
 import Mathlib.Algebra.Order.Floor.Div
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.PinDriftBound.EventsKept
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.PinDriftBound.SlashFloor
@@ -2530,16 +2531,16 @@ theorem Run.exiting_deposit_credit_zero_of_exited {x y : ForkedBeaconState prese
     have same := keeps i v read exited held
     simp [PinDrift.Internal.keyCredit, actualBalanceAt, same]
 
-/-- The deposit bound along a run.
+/-- Deposits credit nothing to an assigned exit when the slot events keep its registry facts.
 
-Along C's run, no deposit credits a key that exits at the run's start. -/
+The key's withdrawable epoch is at least the run's end epoch. -/
 private theorem Run.exiting_deposit_credit_zero_of_kept {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam)
     (high : ℕ) {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events)
     -- This is the withdrawable-kept fact at the state before each deposit event of a slot step.
     --
-    -- It also says that the epoch of each event's state is at most the run's last epoch.
+    -- It also says that the epoch of each event's state precedes the run's last epoch.
     --
     -- A block deposit needs no such fact.
     --
@@ -2549,14 +2550,14 @@ private theorem Run.exiting_deposit_credit_zero_of_kept {x y : ForkedBeaconState
         (Step.slot ok : Step config checks u w).balanceEvents = .ok es →
         ∀ e ∈ es, e.source = .deposits →
           RegistryLifecycle x.state e.before.state ∧ WithdrawableKept x.state e.before.state ∧
-          getCurrentEpoch e.before.state ≤ getCurrentEpoch y.state)
+          getCurrentEpoch e.before.state < getCurrentEpoch y.state)
     (i : ℕ) (v : Validator) (found : x.state.validators.data[i]? = some v)
     -- An assigned exit epoch stays fixed.
     --
     -- Once the exit is set, the withdrawable epoch can only rise.
     (exited : v.exitEpoch.toNat < 2 ^ 64 - 1)
-    -- The key stays not withdrawable through the run's end.
-    (held : (getCurrentEpoch y.state).toNat < v.withdrawableEpoch.toNat) :
+    -- The key's withdrawable epoch is at least the run's end epoch.
+    (held : (getCurrentEpoch y.state).toNat ≤ v.withdrawableEpoch.toNat) :
     ((events.filter (·.source = .deposits)).map (PinDrift.Internal.keyCredit i)).sum = 0 :=
   PinDrift.Internal.Run.exiting_deposit_credit_zero_of_exited tail electra early high replayed i
     (by
@@ -2568,97 +2569,118 @@ private theorem Run.exiting_deposit_credit_zero_of_kept {x y : ForkedBeaconState
         exact absurd exited (Nat.lt_irrefl _)
       have sameExit := lifecycle.exitEpoch assigned
       have later := UInt64.le_iff_toNat_le.mp (withdrawal i v w found read assigned).1
-      have now := UInt64.le_iff_toNat_le.mp epoch
+      -- The event precedes the end, which the withdrawable epoch reaches.
+      have now := UInt64.lt_iff_toNat_lt.mp epoch
       exact ⟨w, read, by rw [sameExit]; exact exited, by omega⟩)
 
-/-- Along C's run from Fulu, no deposit credits a key that exits at the run's start.
+/-- Deposits credit nothing to a key whose exit is assigned at the run's start.
 
-The key stays not withdrawable through the run's end.
+Its withdrawable epoch is at least the run's end epoch.
 
-The withdrawable epoch cannot drop before any deposit event of a slot step. -/
+The replay keeps steps whose input epoch is at most `high + 1`.
+
+The run starts at a state reached from genesis at or after Electra and ends before Gloas. -/
 theorem Run.exiting_deposit_credit_zero {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (tail : Run config checks x y) (fulu : .fusaka ≤ x.fork) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y) (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam)
     (high : ℕ) {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events)
     (i : ℕ) (v : Validator) (found : x.state.validators.data[i]? = some v)
     (exited : v.exitEpoch.toNat < 2 ^ 64 - 1)
-    (held : (getCurrentEpoch y.state).toNat < v.withdrawableEpoch.toNat) :
+    (held : (getCurrentEpoch y.state).toNat ≤ v.withdrawableEpoch.toNat) :
     ((events.filter (·.source = .deposits)).map (PinDrift.Internal.keyCredit i)).sum = 0 :=
-  Run.exiting_deposit_credit_zero_of_kept tail (Nat.le_trans (by decide) fulu) early high replayed
-    (fun {_ _} ok contained {_} replayedEs e member source =>
-      let kept := PinDrift.Internal.Run.events_kept shared genesis tail fulu early ok contained
-        replayedEs
-        e member source
-      ⟨kept.1, kept.2.1, kept.2.2.1⟩)
+  Run.exiting_deposit_credit_zero_of_kept tail electra early high replayed
+    (fun {_ w} ok contained {_} replayedEs e member source => by
+      -- The contained slot ends no later in the fork order than the run.
+      obtain ⟨-, post, -⟩ := Run.contains_split tail (Step.slot ok) contained
+      have earlyW : w.fork < .glamsterdam :=
+        Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
+      have kept := PinDrift.Internal.Run.events_kept shared genesis tail electra ok contained
+        earlyW replayedEs e member source
+      exact ⟨kept.1, kept.2.1, kept.2.2.1⟩)
     i v found exited held
 
-/-- A step that starts a key's exit credits no deposit to it.
+/-- A step's deposits credit nothing to an input index with an assigned exit at the step's end.
 
-A slot step's pending deposits come after its registry updates, which postpone the key.
+That key's withdrawable epoch is at least the step's end epoch.
 
-The exit and withdrawable epochs at the step's end are those at the input of its deposits. -/
+The step starts at or after Electra and ends before Gloas. -/
 private theorem Step.charge_deposit_credit_zero {a b : ForkedBeaconState preset}
-    (step : Step config checks a b) (fulu : .fusaka ≤ a.fork) (early : b.fork < .glamsterdam)
+    (step : Step config checks a b) (electra : .pectra ≤ a.fork) (early : b.fork < .glamsterdam)
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
     (i : ℕ) (inside : i < a.state.validators.data.size) (w : Validator)
     (found : b.state.validators.data[i]? = some w) (exited : w.exitEpoch.toNat < 2 ^ 64 - 1)
-    (held : (getCurrentEpoch b.state).toNat < w.withdrawableEpoch.toNat) :
+    (held : (getCurrentEpoch b.state).toNat ≤ w.withdrawableEpoch.toNat) :
     ((events.filter (·.source = .deposits)).map (PinDrift.Internal.keyCredit i)).sum = 0 := by
   refine PinDrift.Internal.Run.exiting_deposit_credit_zero_of_exited (Run.nil.snoc step)
-    (Nat.le_trans (by decide) fulu) early (getCurrentEpoch b.state).toNat
+    electra early (getCurrentEpoch b.state).toNat
     (DirectSafety.Apriori.Internal.single_balanceEvents step replayed) i ?_
   intro u w' ok contains es replayedEs e member source
   cases contains with
   | last =>
-    obtain ⟨kept, -, same, stay, -⟩ :=
-      PinDrift.Internal.Step.deposit_input ok fulu early replayedEs e member source
+    -- The slot's deposits read the registry at its pending deposits, in the slot's input epoch.
+    --
+    -- The slot crosses into a later epoch, and its end keeps that input's exit fields.
+    obtain ⟨kept, -, same, stay, crossed⟩ :=
+      PinDrift.Internal.Step.deposit_input ok electra early replayedEs e member source
     obtain ⟨v, readV⟩ : ∃ v, e.before.state.validators.data[i]? = some v :=
       ⟨_, Array.getElem?_eq_getElem (Nat.lt_of_lt_of_le inside kept.life.size_le)⟩
     obtain ⟨w'', read, exit, wd⟩ := stay i v readV
     rw [found, Option.some.injEq] at read
     subst read
-    have epochLe := UInt64.le_iff_toNat_le.mp
-      (Step.slot ok : Step config checks a b).chainStep.currentEpoch_le
     refine ⟨v, readV, by rw [← exit]; exact exited, ?_⟩
     rw [same, ← wd]
     omega
   | earlier member _ => cases member
 
-/-- Along a run from the step that starts a key's exit, no deposit credits the key.
+/-- Deposits credit nothing to an input index whose key has an assigned exit after the first step.
 
-The key is exited and not withdrawable at the run's end.
+Its withdrawable epoch is at least the run's end epoch.
 
-The step is counted by the replay. -/
+The replay keeps steps whose input epoch is at most `high + 1`.
+
+This may exclude the first step.
+
+The run starts at a state reached from genesis at or after Electra and ends before Gloas. -/
 theorem Run.charge_deposit_credit_zero {g a b y : ForkedBeaconState preset}
     (shared : Run config checks g a) (genesis : Genesis (config := config) (checks := checks) g)
-    (step : Step config checks a b) (post : Run config checks b y) (fulu : .fusaka ≤ a.fork)
+    (step : Step config checks a b) (post : Run config checks b y) (electra : .pectra ≤ a.fork)
     (early : y.fork < .glamsterdam) (high : ℕ)
-    (counted : (getCurrentEpoch a.state).toNat ≤ high + 1) {events : List (BalanceEvent preset)}
+    {events : List (BalanceEvent preset)}
     (replayed : ((Run.nil.snoc step).append post).balanceEvents high = .ok events)
     (i : ℕ) (inside : i < a.state.validators.data.size) (w : Validator)
     (found : b.state.validators.data[i]? = some w) (exited : w.exitEpoch.toNat < 2 ^ 64 - 1)
-    (held : (getCurrentEpoch y.state).toNat < w.withdrawableEpoch.toNat) :
+    (held : (getCurrentEpoch y.state).toNat ≤ w.withdrawableEpoch.toNat) :
     ((events.filter (·.source = .deposits)).map (PinDrift.Internal.keyCredit i)).sum = 0 := by
   have bEarly : b.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
   obtain ⟨es, replayedS⟩ := step.balanceEvents_ok bEarly
   obtain ⟨later, replayedP⟩ := post.balanceEvents_ok early high
-  have one : (Run.nil.snoc step : Run config checks a b).balanceEvents high = .ok es := by
-    simp [Run.balanceEvents, counted, replayedS, pure, Except.pure]
-    rfl
-  rw [DirectSafety.Apriori.Internal.balanceEvents_append _ _ high one replayedP] at replayed
-  obtain rfl := Except.ok.inj replayed
-  have heldB : (getCurrentEpoch b.state).toNat < w.withdrawableEpoch.toNat :=
-    Nat.lt_of_le_of_lt (UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps post.chainSteps))
-      held
-  have first := Step.charge_deposit_credit_zero step fulu bEarly replayedS i inside w found exited
-    heldB
+  -- The rest of the run credits nothing, from the record at the first step's end.
   have second := PinDrift.Internal.Run.exiting_deposit_credit_zero (shared.append (Run.nil.snoc
     step)) genesis post
-    (Nat.le_trans fulu step.chainStep.fork_le) early high replayedP i w found exited held
-  simp only [List.filter_append, List.map_append, List.sum_append]
-  omega
+    (Nat.le_trans electra step.chainStep.fork_le) early high replayedP i w found exited held
+  by_cases counted : (getCurrentEpoch a.state).toNat ≤ high + 1
+  · -- The replay keeps the first step, which credits nothing either.
+    have one : (Run.nil.snoc step : Run config checks a b).balanceEvents high = .ok es := by
+      simp [Run.balanceEvents, counted, replayedS, pure, Except.pure]
+      rfl
+    rw [DirectSafety.Apriori.Internal.balanceEvents_append _ _ high one replayedP] at replayed
+    obtain rfl := Except.ok.inj replayed
+    have heldB : (getCurrentEpoch b.state).toNat ≤ w.withdrawableEpoch.toNat :=
+      Nat.le_trans (UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps post.chainSteps))
+        held
+    have first := Step.charge_deposit_credit_zero step electra bEarly replayedS i inside w found
+      exited heldB
+    simp only [List.filter_append, List.map_append, List.sum_append]
+    omega
+  · -- The replay drops the first step, so only the rest of the run counts.
+    have one : (Run.nil.snoc step : Run config checks a b).balanceEvents high = .ok [] := by
+      simp [Run.balanceEvents, counted, pure, Except.pure]
+      rfl
+    rw [DirectSafety.Apriori.Internal.balanceEvents_append _ _ high one replayedP] at replayed
+    obtain rfl := Except.ok.inj replayed
+    simpa using second
 
 /-- The consolidation credits to the keys in `T` along the run.
 
@@ -3512,9 +3534,18 @@ private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
   obtain ⟨positiveQ, capLe, capEB, hB⟩ := c.step_facts hm found
   obtain ⟨z', pre', post', -, hz', ineq⟩ := PinDrift.Internal.epochFloor shared' c.genesis c.caps
     c.delay
-    c.vector positiveQ (pre.snoc (Step.slot ok)) fuluM early
-    (Or.inr ⟨z, pre, ok, rfl, same, step⟩) i val found activated exit slashedCond
-    (withdrawalMaxEffectiveBalance preset m.fork val).toNat le_rfl replayed
+    positiveQ (pre.snoc (Step.slot ok)) (Nat.le_trans (by decide) fuluM) early
+    (Or.inr ⟨z, pre, ok, rfl, same, step⟩) i val found (Or.inl activated)
+    (fun _ => by have := c.vector; omega) exit
+    (fun slashed => by
+      -- The old guard at the end epoch implies the new one at the starting epoch.
+      have later := slashedCond slashed
+      have forward := UInt64.le_iff_toNat_le.mp
+        (currentEpoch_le_of_chainSteps (pre.snoc (Step.slot ok)).chainSteps)
+      have half : (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat =
+          preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat / 2 := by simp
+      omega)
+    (withdrawalMaxEffectiveBalance preset m.fork val).toNat (Nat.min_le_right _ _) replayed
   have zForkLe : z'.fork ≤ n.fork := fork_le_of_chainSteps post'.chainSteps
   have z'Early : z'.fork < .glamsterdam := Nat.lt_of_le_of_lt zForkLe early
   have z'x : Run config checks x z' := hm.append pre'
@@ -3580,7 +3611,8 @@ private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
       exact this
     · rw [ite_eq_right (fun h' => h h'.2)]
       simp
-  rw [PinDrift.Internal.mspq_fusaka fuluM] at ineq
+  rw [minSlashingPenaltyQuotient_of_electra (Nat.le_trans (by decide) fuluM),
+    ← minSlashingPenaltyQuotient_of_electra (by decide : Fork.pectra ≤ .fusaka)] at ineq
   set K := preset.MAX_EFFECTIVE_BALANCE.toNat with hK
   set Q := (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat
     with hQ
@@ -3659,9 +3691,18 @@ private theorem Ctx.inside {g x m n : ForkedBeaconState preset} {high : ℕ}
   obtain ⟨positiveQ, capLe, capEB, hB⟩ := c.step_facts hm found
   obtain ⟨z', pre', post', -, -, ineq⟩ := PinDrift.Internal.epochFloor shared' c.genesis c.caps
     c.delay
-    c.vector positiveQ seg fuluM early (Or.inl same) i val found activated exit slashedCond
-    (withdrawalMaxEffectiveBalance preset m.fork val).toNat le_rfl replayed
-  rw [PinDrift.Internal.mspq_fusaka fuluM] at ineq
+    positiveQ seg (Nat.le_trans (by decide) fuluM) early (Or.inl same) i val found
+    (Or.inl activated) (fun _ => by have := c.vector; omega) exit
+    (fun slashed => by
+      -- The old guard at the end epoch implies the new one at the starting epoch.
+      have later := slashedCond slashed
+      have forward := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps seg.chainSteps)
+      have half : (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat =
+          preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat / 2 := by simp
+      omega)
+    (withdrawalMaxEffectiveBalance preset m.fork val).toNat (Nat.min_le_right _ _) replayed
+  rw [minSlashingPenaltyQuotient_of_electra (Nat.le_trans (by decide) fuluM),
+    ← minSlashingPenaltyQuotient_of_electra (by decide : Fork.pectra ≤ .fusaka)] at ineq
   have noPass : ¬ (getCurrentEpoch m.state < getCurrentEpoch n.state ∧
       ∃ total, getTotalActiveBalance z'.state = .ok total) := by
     intro h

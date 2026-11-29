@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.QuorumReserve
 public import EthLib.Consensus.Proofs.Transition.EpochReads
+public import EthLib.Consensus.Proofs.Transition.RegistryKept
 import EthLib.Consensus.Proofs.Transition.InactivityLeakBound
 import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.QuorumDriftBound
 import EthLib.Consensus.Proofs.Transition.SlashedFlags
@@ -26,194 +27,16 @@ open Base Uint64 Models DirectSafety
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- What a chain of steps keeps of the registry, at any forks.
-
-Assigned exits stay, and a slash stays.
-
-The withdrawable epoch of a key with an exit set only rises, and only for a slashed key. -/
-structure Kept {f g : Fork} (s : BeaconState preset f) (t : BeaconState preset g) :
-    Prop where
-  life : RegistryLifecycle s t
-  slashed : SlashedPersistence s t
-  withdrawable : WithdrawableKept s t
-
-/-- Two steps keep what one keeps.
-
-The exit of the first comes from its lifecycle, and the slash of the second from its persistence. -/
-private theorem Kept.trans {f g h : Fork} {s : BeaconState preset f} {t : BeaconState preset g}
-    {u : BeaconState preset h} (one : PinDrift.Internal.Kept s t) (two : PinDrift.Internal.Kept t u)
-      : PinDrift.Internal.Kept s u where
-  life := one.life.trans two.life
-  slashed := one.slashed.trans two.slashed
-  withdrawable i v w found read far := by
-    obtain ⟨m, mFound, step⟩ := one.life.validators i v found
-    have mFar : m.exitEpoch ≠ FAR_FUTURE_EPOCH := by rw [step.exitEpoch far]; exact far
-    obtain ⟨le1, moved1⟩ := one.withdrawable i v m found mFound far
-    obtain ⟨le2, moved2⟩ := two.withdrawable i m w mFound read mFar
-    refine ⟨UInt64.le_trans le1 le2, ?_⟩
-    rcases moved2 with flag | same
-    · exact .inl flag
-    · rcases moved1 with flag | same1
-      · obtain ⟨w', read', marked⟩ := two.slashed i m mFound flag
-        rw [read, Option.some.injEq] at read'
-        subst read'
-        exact .inl marked
-      · exact .inr (same.trans same1)
-
-/-- A state with the same validators keeps everything. -/
-private theorem Kept.of_data {f g : Fork} {s : BeaconState preset f} {t : BeaconState preset g}
-    (same : t.validators.data = s.validators.data) : PinDrift.Internal.Kept s t where
-  life := .of_data same
-  slashed := .of_data same
-  withdrawable i v w found read _ := by
-    rw [same, found, Option.some.injEq] at read
-    subst read
-    exact ⟨UInt64.le_refl _, .inr rfl⟩
-
-/-- A step that keeps the lifecycle, the slashes and each withdrawable epoch keeps everything. -/
-private theorem Kept.of_withdrawable {f g : Fork} {s : BeaconState preset f}
-    {t : BeaconState preset g} (life : RegistryLifecycle s t) (slashed : SlashedPersistence s t)
-    (same : ∀ (i : ℕ) (v : Validator), s.validators.data[i]? = some v →
-      ∃ w, t.validators.data[i]? = some w ∧ w.withdrawableEpoch = v.withdrawableEpoch) :
-    PinDrift.Internal.Kept s t where
-  life := life
-  slashed := slashed
-  withdrawable i v w found read _ := by
-    obtain ⟨w', read', equal⟩ := same i v found
-    rw [read, Option.some.injEq] at read'
-    subst read'
-    exact ⟨UInt64.le_of_eq equal.symm, .inr equal⟩
-
-/-- The pending deposits keep every validator of the registry before them as it was. -/
-private theorem pendingDeposits_entries {fork : Fork} {s t : BeaconState preset fork}
-    {electra : .pectra ≤ fork} (ok : processPendingDeposits config checks s electra = .ok t)
-    (i : ℕ) (v : Validator) (found : s.validators.data[i]? = some v) :
-    t.validators.data[i]? = some v := by
-  obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
-  have kept := foldlM_ok_invariant
-    (fun u : BeaconState preset fork => u.validators.data[i]? = some v)
-    (fun u deposit u' previous step => by
-      rcases applyPendingDeposit_cases step with rfl | ⟨index, raised⟩ | ⟨_, added⟩
-      · exact previous
-      · rw [increaseBalance_validators raised]
-        exact previous
-      · have inside := (Array.getElem?_eq_some_iff.mp previous).1
-        rw [addValidatorToRegistry_validators_eq_push added, Array.getElem?_push]
-        simp only [Nat.ne_of_lt inside, ↓reduceIte]
-        exact previous)
-    found run.applies
-  exact kept
-
-/-- The update of the effective balances keeps the withdrawable epoch of each validator. -/
-private theorem effectiveUpdates_withdrawable {fork : Fork} {s t : BeaconState preset fork}
-    (ok : processEffectiveBalanceUpdates s = .ok t) (i : ℕ) (v : Validator)
-    (found : s.validators.data[i]? = some v) :
-    ∃ w, t.validators.data[i]? = some w ∧ w.withdrawableEpoch = v.withdrawableEpoch := by
-  obtain ⟨_, owned⟩ := processEffectiveBalanceUpdates_owned ok found
-  obtain ⟨_, read, -⟩ := processEffectiveBalanceUpdates_effectiveBalance_eq ok found owned
-  exact ⟨_, read, rfl⟩
-
-/-- From Electra, every stage of an epoch keeps the registry. -/
-private theorem kept_stage {fork : Fork} {k : EpochStage} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (edge : EpochStage.Edge config checks k s t) : PinDrift.Internal.Kept
-      s t := by
-  cases k
-  case registry =>
-    simp only [EpochStage.Edge] at edge
-    exact ⟨registryLifecycle_processRegistryUpdates edge,
-      .of_frame (frame_processRegistryUpdates edge).toFrame,
-      withdrawableKept_processRegistryUpdates electra edge⟩
-  case pendingDeposits =>
-    simp only [EpochStage.Edge, electra, ↓reduceDIte] at edge
-    exact PinDrift.Internal.Kept.of_withdrawable (registryLifecycle_processPendingDeposits edge)
-      (.of_frame (frame_processPendingDeposits edge).toFrame)
-      fun i v found => ⟨v, pendingDeposits_entries edge i v found, rfl⟩
-  case effectiveBalances =>
-    simp only [EpochStage.Edge] at edge
-    exact PinDrift.Internal.Kept.of_withdrawable (registryLifecycle_processEffectiveBalanceUpdates
-      edge)
-      (.of_frame (frame_processEffectiveBalanceUpdates edge).toFrame)
-      (effectiveUpdates_withdrawable edge)
-  all_goals exact PinDrift.Internal.Kept.of_data (congrArg (·.data) (edge.validators_eq ⟨nofun,
-    nofun, nofun⟩))
-
-/-- From Electra, a whole epoch transition keeps the registry. -/
-private theorem kept_processEpoch {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (ok : processEpoch config checks s = .ok t) : PinDrift.Internal.Kept
-      s t :=
-  (processEpoch_trace ok).transport (fun a b => PinDrift.Internal.Kept a b) (fun _ =>
-    PinDrift.Internal.Kept.of_data rfl)
-    (fun one two => one.trans two)
-    (fun _ _ _ _ computed => kept_stage electra (EpochStage.action_cases.mp computed))
-
-/-- From Electra, a slot of a run keeps the registry. -/
-private theorem kept_slot {u w : ForkedBeaconState preset} (electra : .pectra ≤ u.fork)
-    (ok : advanceSlotAcross config checks u = .ok w) : PinDrift.Internal.Kept u.state w.state := by
-  obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
-  obtain ⟨_, cached, epoched, _, cachedOk, epochedOk, afterEq⟩ := advanceSlot_ok slotOk
-  have cachedKept : PinDrift.Internal.Kept u.state cached := by
-    obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-    exact PinDrift.Internal.Kept.of_data rfl
-  have epochKept : PinDrift.Internal.Kept cached epoched := by
-    unfold epochIfLast at epochedOk
-    split at epochedOk
-    · exact kept_processEpoch electra epochedOk
-    · simp only [pure, Except.pure, Except.ok.injEq] at epochedOk
-      exact epochedOk ▸ PinDrift.Internal.Kept.of_data rfl
-  have advancedKept : PinDrift.Internal.Kept u.state advanced := by
-    rw [afterEq]
-    exact cachedKept.trans (epochKept.trans (PinDrift.Internal.Kept.of_data rfl))
-  exact (processUpgrades_induction (forked := ⟨u.fork, advanced⟩)
-    (property := fun z => .pectra ≤ z.fork ∧ PinDrift.Internal.Kept u.state z.state)
-    (fun {_ post} held more => ⟨Nat.le_trans held.1 (Nat.le_of_lt post.property),
-      held.2.trans (PinDrift.Internal.Kept.of_data (upgradeNext_validators_of_electra held.1
-        more))⟩)
-    ⟨electra, advancedKept⟩ upgrades).2
-
-/-- From Fulu, a block keeps the registry. -/
-private theorem kept_block {fork : Fork} {a t : BeaconState preset fork}
-    {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
-    {due : upgradeDue config ⟨fork, a⟩ = false}
-    {ok : applySignedBlock config checks engine a signed true = .ok t}
-    (fulu : .fusaka ≤ fork) (matched : BalancesMatch a) :
-    PinDrift.Internal.Kept a t := by
-  have processed := (applySignedBlock_ok ok).2.1
-  have frame := frame_processBlock processed
-  refine ⟨registryLifecycle_processBlock processed, .of_frame frame, ?_⟩
-  exact Run.withdrawableKept_of_same_epoch (Run.nil.snoc (Step.block engine signed due ok))
-    (Nat.le_trans (by decide) fulu) (by simp only [getCurrentEpoch, frame.slot]) matched
-
-/-- From Fulu and before Gloas, a run keeps the registry. -/
-theorem kept_run {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (fulu : .fusaka ≤ x.fork) (tail : Run config checks x y) (early : y.fork < .glamsterdam) :
-    PinDrift.Internal.Kept x.state y.state := by
-  induction tail with
-  | nil => exact PinDrift.Internal.Kept.of_data rfl
-  | @snoc middle last pre step ih =>
-    have earlyMiddle : middle.fork < .glamsterdam :=
-      Nat.lt_of_le_of_lt step.chainStep.fork_le early
-    have fuluMiddle : .fusaka ≤ middle.fork :=
-      Nat.le_trans fulu (fork_le_of_chainSteps pre.chainSteps)
-    refine (ih earlyMiddle).trans ?_
-    cases step with
-    | slot ok =>
-      exact kept_slot (Nat.le_trans (by decide) fuluMiddle) ok
-    | block engine signed due ok =>
-      exact kept_block (engine := engine) (signed := signed) (due := due) (ok := ok)
-        fuluMiddle
-        (run_justified_separated (shared.append pre) genesis).1.balancesMatch
-
 /-- A replay step keeps the registry and the slot, and records no deposit event. -/
 private structure Grew {f : Fork} (p q : BalanceReplay preset f) : Prop where
-  kept : PinDrift.Internal.Kept p.1 q.1
+  kept : RegistryKept p.1 q.1
   slot : q.1.slot = p.1.slot
   size : q.1.validators.data.size = p.1.validators.data.size
   events : ∀ e ∈ q.2, e ∈ p.2 ∨ e.source ≠ .deposits
 
 /-- A replay step that does nothing grows the replay. -/
 private theorem Grew.refl {f : Fork} (p : BalanceReplay preset f) : Grew p p :=
-  ⟨PinDrift.Internal.Kept.of_data rfl, rfl, rfl, fun _ member => .inl member⟩
+  ⟨RegistryKept.of_data rfl, rfl, rfl, fun _ member => .inl member⟩
 
 /-- Two growing replay steps in a row grow the replay. -/
 private theorem Grew.trans {f : Fork} {p q r : BalanceReplay preset f} (one : Grew p q)
@@ -259,7 +82,7 @@ private theorem replayDeltas_grew {f : Fork} {source : BalanceSource}
   have raisedAction := liftAccessor_ok.mp raisedAction
   have loweredAction := liftAccessor_ok.mp loweredAction
   have first : Grew r raised :=
-    ⟨PinDrift.Internal.Kept.of_data (congrArg (·.data) (increaseBalance_validators raisedAction)),
+    ⟨RegistryKept.of_data (congrArg (·.data) (increaseBalance_validators raisedAction)),
       (frame_increaseBalance raisedAction).toFrame.slot,
       congrArg Array.size (congrArg (·.data) (increaseBalance_validators raisedAction)),
       fun e member => by
@@ -269,7 +92,7 @@ private theorem replayDeltas_grew {f : Fork} {source : BalanceSource}
           rw [new]
           exact (show BalanceSource.rewards ≠ .deposits by decide)⟩
   have second : Grew raised r' :=
-    ⟨PinDrift.Internal.Kept.of_data (congrArg (·.data) (decreaseBalance_validators loweredAction)),
+    ⟨RegistryKept.of_data (congrArg (·.data) (decreaseBalance_validators loweredAction)),
       (frame_decreaseBalance loweredAction).toFrame.slot,
       congrArg Array.size (congrArg (·.data) (decreaseBalance_validators loweredAction)),
       fun e member => by
@@ -314,7 +137,7 @@ private theorem replay_stage {f : Fork} (electra : .pectra ≤ f) {k : EpochStag
     congrArg Array.size (congrArg (·.data) (e.validators_eq other))
   have ofEdge (edge : EpochStage.Edge config checks k p.1 q.1) (same : q.2 = p.2)
       (size : q.1.validators.data.size = p.1.validators.data.size) : Grew p q :=
-    ⟨kept_stage electra edge, edge.slot_eq, size, fun e member => .inl (same ▸ member)⟩
+    ⟨edge.registryKept electra, edge.slot_eq, size, fun e member => .inl (same ▸ member)⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl | rfl | rfl | rfl | rfl
   · simp only [epochReplayAction] at ok
@@ -339,7 +162,7 @@ private theorem replay_stage {f : Fork} (electra : .pectra ≤ f) {k : EpochStag
   · simp only [epochReplayAction] at ok
     obtain ⟨_, _, _, action, events⟩ := recordBalance_single ok
     have edge : EpochStage.Edge config checks .slashings p.1 q.1 := action
-    exact ⟨kept_stage electra edge, edge.slot_eq, sizeOf edge ⟨nofun, nofun, nofun⟩,
+    exact ⟨edge.registryKept electra, edge.slot_eq, sizeOf edge ⟨nofun, nofun, nofun⟩,
       fun e member => by
         rcases PinDrift.Internal.mem_or_source_of_append events rfl member with old | new
         · exact .inl old
@@ -377,25 +200,27 @@ private theorem ExitsStay.of_data {f g : Fork} {s : BeaconState preset f} {t : B
     (same : t.validators.data = s.validators.data) : PinDrift.Internal.ExitsStay s t :=
   fun i v found => ⟨v, by rw [same]; exact found, rfl, rfl⟩
 
-/-- The state at the input of a slot step's pending deposits, for a deposit event of the step.
+/-- A slot's deposit event reads a registry that keeps the slot input's lifecycle facts.
 
-It keeps the registry of the step's start, at its epoch and with at most its size.
+It also keeps the slot input's slashing and withdrawability facts.
 
-The step's end state has the exit and withdrawable epochs of that input.
+The event and slot inputs have the same epoch and registry size.
 
-A step with a deposit event ends in a later epoch. -/
+The slot ends in a later epoch with the event input's exit and withdrawable epochs.
+
+The slot starts at or after Electra and ends before Gloas. -/
 theorem Step.deposit_input {u w : ForkedBeaconState preset}
-    (ok : advanceSlotAcross config checks u = .ok w) (fulu : .fusaka ≤ u.fork)
+    (ok : advanceSlotAcross config checks u = .ok w) (electra : .pectra ≤ u.fork)
     (early : w.fork < .glamsterdam) {events : List (BalanceEvent preset)}
     (replayed : (Step.slot ok : Step config checks u w).balanceEvents = .ok events) :
     ∀ e ∈ events, e.source = .deposits →
-      PinDrift.Internal.Kept u.state e.before.state ∧
-      e.before.state.validators.data.size ≤ u.state.validators.data.size ∧
+      RegistryKept u.state e.before.state ∧
+      e.before.state.validators.data.size = u.state.validators.data.size ∧
       getCurrentEpoch e.before.state = getCurrentEpoch u.state ∧
       PinDrift.Internal.ExitsStay e.before.state w.state ∧
       (getCurrentEpoch u.state).toNat < (getCurrentEpoch w.state).toNat := by
   intro e member source
-  have electraU : .pectra ≤ u.fork := Nat.le_trans (by decide) fulu
+  have electraU : .pectra ≤ u.fork := electra
   obtain ⟨advanced, cached, crossings, advanceOk, upgrades, cachedOk, crossingOk, branch⟩ :=
     Step.balanceEvents_slot ok early replayed
   have noCrossings : crossings = [] :=
@@ -406,9 +231,9 @@ theorem Step.deposit_input {u w : ForkedBeaconState preset}
   · rw [eventsEq, noCrossings] at member
     cases member
   rw [eventsEq, noCrossings, List.append_nil] at member
-  have cachedKept : PinDrift.Internal.Kept u.state cached := by
+  have cachedKept : RegistryKept u.state cached := by
     obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-    exact PinDrift.Internal.Kept.of_data rfl
+    exact RegistryKept.of_data rfl
   have cachedSlot : cached.slot = u.state.slot := (frame_processSlot cachedOk).slot
   have trace := epochBalanceReplay_trace recordOk
   change EpochTrace _ ([EpochStage.justification, .inactivity, .rewards, .registry, .slashings,
@@ -439,7 +264,7 @@ theorem Step.deposit_input {u w : ForkedBeaconState preset}
           have same : getCurrentEpoch six.1 = getCurrentEpoch u.state := by
             simp only [getCurrentEpoch, grew.slot, cachedSlot]
           have deposits : PinDrift.Internal.ExitsStay six.1 deposited := fun i v found =>
-            ⟨v, pendingDeposits_entries depositOk i v found, rfl, rfl⟩
+            ⟨v, processPendingDeposits_getElem? depositOk i v found, rfl, rfl⟩
           have consolidations : PinDrift.Internal.ExitsStay deposited consolidated :=
             PinDrift.Internal.ExitsStay.of_data (congrArg (·.data)
               (processPendingConsolidations_fields consolidatedOk).1)
@@ -457,29 +282,31 @@ theorem Step.deposit_input {u w : ForkedBeaconState preset}
               (processUpgrades_slot upgrades).trans nextSlot,
               nextSlot_epoch_of_boundary nextNat nextMod]
             omega
-          exact ⟨cachedKept.trans grew.kept, (grew.size.trans cachedSize).le, same,
+          exact ⟨cachedKept.trans grew.kept, grew.size.trans cachedSize, same,
             deposits.trans (consolidations.trans (updates.trans upgraded)), crossed⟩
       · rw [List.mem_singleton.mp last] at source
         cases source
 
-/-- Every deposit event of a slot step of the run starts at a state that keeps the registry.
+/-- Each deposit event in a slot replay keeps lifecycle and withdrawability from the run's start.
 
-Block deposits are not covered.
+Its input epoch is strictly before the run's end epoch.
 
-From Electra they credit no existing key. -/
+The run starts at a state reached from genesis at or after Electra.
+
+The contained slot ends before Gloas. -/
 theorem Run.events_kept {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (tail : Run config checks x y) (fulu : .fusaka ≤ x.fork) (early : y.fork < .glamsterdam)
+    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
     {u w : ForkedBeaconState preset} (ok : advanceSlotAcross config checks u = .ok w)
-    (contained : tail.Contains (Step.slot ok))
+    (contained : tail.Contains (Step.slot ok)) (early : w.fork < .glamsterdam)
     {events : List (BalanceEvent preset)}
     (replayed : (Step.slot ok : Step config checks u w).balanceEvents = .ok events) :
     ∀ e ∈ events, e.source = .deposits →
       RegistryLifecycle x.state e.before.state ∧
       WithdrawableKept x.state e.before.state ∧
-      getCurrentEpoch e.before.state ≤ getCurrentEpoch y.state ∧
-      -- The registry at the event's start has at most the size of the one at the slot step's start.
-      e.before.state.validators.data.size ≤ u.state.validators.data.size ∧
+      getCurrentEpoch e.before.state < getCurrentEpoch y.state ∧
+      -- The registry at the event's start has the same size as the one at the slot step's start.
+      e.before.state.validators.data.size = u.state.validators.data.size ∧
       -- A slashed key at the slot step's start is slashed at the event's start.
       --
       -- The epochs of the two states agree.
@@ -487,18 +314,10 @@ theorem Run.events_kept {g x y : ForkedBeaconState preset}
       getCurrentEpoch e.before.state = getCurrentEpoch u.state := by
   intro e member source
   obtain ⟨pre, post, rfl⟩ := Run.contains_split tail (Step.slot ok) contained
-  have stepFork := (Step.slot ok : Step config checks u w).chainStep.fork_le
-  have earlyW : w.fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
-  have earlyU : u.fork < .glamsterdam := Nat.lt_of_le_of_lt stepFork earlyW
-  have fuluU : .fusaka ≤ u.fork := Nat.le_trans fulu (fork_le_of_chainSteps pre.chainSteps)
+  have electraU : .pectra ≤ u.fork := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
   -- The steps of the run before the slot keep the registry.
-  have run : PinDrift.Internal.Kept x.state u.state := PinDrift.Internal.kept_run shared genesis
-    fulu pre earlyU
-  have epochLe : getCurrentEpoch u.state ≤ getCurrentEpoch y.state :=
-    currentEpoch_le_of_chainSteps
-      (Relation.ReflTransGen.head (Step.slot ok : Step config checks u w).chainStep
-        post.chainSteps)
+  have run : RegistryKept x.state u.state :=
+    Run.registryKept (shared.invariant genesis.invariant) electra pre
   -- A slot step records a deposit event only for the pending deposits of its epoch pass.
   --
   -- So the event starts at the input of that pass.
@@ -508,10 +327,14 @@ theorem Run.events_kept {g x y : ForkedBeaconState preset}
   -- They are justification, inactivity, rewards, registry updates, slashings and the eth1 reset.
   --
   -- Each of those stages keeps the registry.
-  obtain ⟨kept, size, same, -, -⟩ := PinDrift.Internal.Step.deposit_input ok fuluU earlyW replayed e
-    member source
+  obtain ⟨kept, size, same, -, crossed⟩ :=
+    PinDrift.Internal.Step.deposit_input ok electraU early replayed e member source
+  -- The slot ends in a later epoch, and the rest of the run does not go back.
+  have later := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps post.chainSteps)
   have total := run.trans kept
-  exact ⟨total.life, total.withdrawable, same ▸ epochLe, size, kept.slashed, same⟩
+  refine ⟨total.life, total.withdrawable, ?_, size, kept.slashed, same⟩
+  rw [same]
+  exact UInt64.lt_iff_toNat_lt.mpr (Nat.lt_of_lt_of_le crossed later)
 
 end PinDrift.Internal
 

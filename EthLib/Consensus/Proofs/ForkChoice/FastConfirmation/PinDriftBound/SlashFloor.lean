@@ -2,6 +2,7 @@ module
 
 import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.QuorumDriftBound
 import EthLib.Consensus.Proofs.DirectSafety.Apriori.BlockFold
+import EthLib.Consensus.Proofs.Preset
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.PinDriftBound.Band
 
 @[expose] public section
@@ -19,15 +20,6 @@ namespace PinDrift.Internal
 open Base Uint64 Models DirectSafety DirectSafety.Apriori.Internal
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
-
-/-- Every fork from Fulu on has the slashing quotient of Electra. -/
-theorem mspq_fusaka {f : Fork} (h : .fusaka ≤ f) :
-    (EthLib.Consensus.parameters preset f).MIN_SLASHING_PENALTY_QUOTIENT =
-      (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT := by
-  have pectra : .pectra ≤ f := Nat.le_trans (by decide) h
-  have pectra' : .pectra ≤ Fork.fusaka := by decide
-  simp [EthLib.Consensus.parameters, ge_iff_le, pectra, pectra']
-
 
 /-- Epochs cannot decrease, so a step inside a same-epoch run starts in that epoch. -/
 private theorem step_start_epoch_eq {m n a b : ForkedBeaconState preset}
@@ -85,21 +77,20 @@ private theorem lastPass_debit_le {m z n : ForkedBeaconState preset} (pre : Run 
   rwa [ite_eq_left (by rw [same] at crossed; exact UInt64.lt_iff_toNat_lt.mpr crossed)] at bound
 
 open Classical in
-/-- The floor of one key over a run that crosses at most one epoch boundary.
+/-- The final balance plus its charges covers the capped starting balance.
 
-Take any `C` below the key's largest effective balance at `m`.
+The charges are for the pass, sync, partial withdrawals and a new slashing.
 
-The least of the balance at `m` and `C` is at most the balance at `n`, plus its debits.
+The run stays in its starting epoch or enters the next epoch on its final slot step.
 
-The effective balance changes only at the boundary, after any slashing before it. -/
+A pass charge requires an epoch change and a successful total-active-balance read at the split. -/
 theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config checks g m)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (vector : 4 ≤ preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat)
     (positive :
       0 < (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat)
-    -- The run starts at `m`, reached from genesis, and ends at `n`, from Fulu and before Gloas.
-    (r : Run config checks m n) (hm : .fusaka ≤ m.fork) (hn : n.fork < .glamsterdam)
+    -- The run starts at `m`, reached from genesis, and ends at `n`, from Electra and before Gloas.
+    (r : Run config checks m n) (hm : .pectra ≤ m.fork) (hn : n.fork < .glamsterdam)
     -- The run stays in the epoch of `m`.
     --
     -- Or it ends with the slot step that leaves that epoch, at the first slot of the next epoch.
@@ -108,15 +99,17 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
         (ok : advanceSlotAcross config checks z = .ok n),
         r = pre.snoc (Step.slot ok) ∧ getCurrentEpoch z.state = getCurrentEpoch m.state ∧
           (getCurrentEpoch n.state).toNat = (getCurrentEpoch m.state).toNat + 1)
-    -- The key must be assigned an activation at `m`, and not exit by the epoch after that of `m`.
+    -- Before Fulu the key needs an assigned activation; its exit must outlast the next epoch.
     (i : ℕ) (val : Validator) (hval : m.state.validators.data[i]? = some val)
-    (hact : val.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    (hact : val.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .fusaka ≤ m.fork)
+    (vector : val.slashed = false → 0 < preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat)
     (hexit : ∀ w, n.state.validators.data[i]? = some w →
       (getCurrentEpoch m.state).toNat + 1 < w.exitEpoch.toNat)
-    -- If it is slashed at `m`, its delayed slashing penalty must not be due by the epoch of `n`.
-    (hslash : val.slashed = true → (getCurrentEpoch n.state).toNat +
-      preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat / 2 < val.withdrawableEpoch.toNat)
-    (C : ℕ) (hC : C ≤ (withdrawalMaxEffectiveBalance preset m.fork val).toNat)
+    -- If it is slashed at `m`, its delayed slashing penalty must not be due in the epoch of `m`.
+    (hslash : val.slashed = true → (getCurrentEpoch m.state).toNat +
+      (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat < val.withdrawableEpoch.toNat)
+    (C : ℕ) (hC : min (actualBalanceAt m i) C ≤
+       (withdrawalMaxEffectiveBalance preset m.fork val).toNat)
     {events : List (BalanceEvent preset)}
     (replayed : r.balanceEvents (getCurrentEpoch m.state).toNat = .ok events) :
     ∃ (z : ForkedBeaconState preset) (pre : Run config checks m z) (post : Run config checks z n),
@@ -156,11 +149,11 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
     rcases shape with same | ⟨z, pre, ok, -, -, h1⟩
     · rw [same]; omega
     · omega
-  -- Every step of the run starts in the epoch of `m`, at a fork from Fulu.
+  -- Every step of the run starts in the epoch of `m`, at a fork from Electra.
   have starts : ∀ {a b : ForkedBeaconState preset} (pre' : Run config checks m a)
       (step : Step config checks a b) (post : Run config checks b n),
       (pre'.snoc step).append post = r → getCurrentEpoch a.state = getCurrentEpoch m.state ∧
-        .fusaka ≤ a.fork ∧ b.fork < .glamsterdam := by
+        .pectra ≤ a.fork ∧ b.fork < .glamsterdam := by
     intro a b pre' step post split
     have forkLo := fork_le_of_chainSteps pre'.chainSteps
     have forkHi := fork_le_of_chainSteps post.chainSteps
@@ -205,26 +198,28 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
     obtain ⟨epoch, -, bEarly⟩ := starts pre' step post' split
     have aEarly : a.fork < .glamsterdam := Nat.lt_of_le_of_lt step.chainStep.fork_le bEarly
     exact run_same_epoch_effective pre' epoch iv.toNat inside
+  -- From Electra every fork reads the preset's Electra slashing quotient.
   have positive' :
       0 < (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat := by
-    rw [PinDrift.Internal.mspq_fusaka hm]; exact positive
+    rw [minSlashingPenaltyQuotient_of_electra hm]
+    rwa [minSlashingPenaltyQuotient_of_electra (by decide : Fork.pectra ≤ .fusaka)] at positive
   have half : (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat =
       preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat / 2 := by simp
   obtain ⟨last, trace, balance, debt, -, w, final, -, used, -, bounded, startSlashed⟩ :=
     FloorTrace.run_of_le_cap_general shared r genesis caps delay hn
-      (getCurrentEpoch m.state).toNat endEpoch iv val hval (Or.inl hact)
+      (getCurrentEpoch m.state).toNat endEpoch iv val hval hact
       (min (actualBalanceAt m iv.toNat) C) (effectiveAt m iv.toNat)
       (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
-      (Nat.le_trans (Nat.min_le_right _ _) hC) positive'
+      hC positive'
       (fun {a b} pre' step post' split w found => by
-        obtain ⟨epoch, fusaka, bEarly⟩ := starts pre' step post' split
+        obtain ⟨epoch, electraA, bEarly⟩ := starts pre' step post' split
         have epochs : (getCurrentEpoch a.state).toNat = (getCurrentEpoch m.state).toNat := by
           rw [epoch]
         have atMost := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps
           ((Run.nil.snoc step).append post').chainSteps)
-        have inv := Run.invariant genesis.invariant (shared.append pre')
-        refine ⟨Or.inl ?_, ⟨fun _ => by omega, fun slashed => ?_⟩, ?_,
-          fun evs hevs e member crossing => ?_⟩
+        refine ⟨Or.inl ?_, ⟨fun clean => ?_, fun slashed => ?_⟩, ?_,
+          fun evs hevs => no_crossing_of_regime shared pre' genesis caps step bEarly
+            (.inl electraA) hevs⟩
         · obtain ⟨w', found', life⟩ := post'.registryLifecycle.validators iv.toNat w found
           have kept := hexit w' found'
           have small := w'.exitEpoch.toNat_lt
@@ -233,12 +228,15 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
             simp [FAR_FUTURE_EPOCH]
             omega
           · rw [← life.exitEpoch assigned]; exact kept
-        · have := hslash slashed
+        · -- A clean key needs a positive vector, so its delayed penalty is not due this epoch.
+          have long := vector clean
+          rw [epochs, half]
           omega
-        · rw [PinDrift.Internal.mspq_fusaka hm, PinDrift.Internal.mspq_fusaka fusaka]
-        · have sites := (step.balanceEvents_sites bEarly inv caps.compounding hevs) e member
-          obtain ⟨before, -⟩ := sites.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 crossing
-          exact Nat.not_le_of_lt before (Nat.le_trans (by decide) fusaka))
+        · -- A slashed key's delayed penalty is not due in the epoch where each step starts.
+          rw [epochs]
+          exact hslash slashed
+        · rw [minSlashingPenaltyQuotient_of_electra hm,
+            minSlashingPenaltyQuotient_of_electra electraA])
       replayed
   obtain ⟨-, slashBound⟩ := bounded (effectiveAt m iv.toNat) le_rfl
     (fun pre' step post' split => (effEq pre' step post' split).le)

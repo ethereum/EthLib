@@ -188,7 +188,8 @@ private theorem exited_credit_ceiling
     have := getCurrentEpoch_succ_lt_farFuture h.twoSlots fin
     have := congrArg UInt64.toNat far
     omega
-  have kept := Internal.kept_run shared h.genesis h.fulu (fromFin.append pre) aEarly
+  have kept := Run.registryKept (shared.invariant h.genesis.invariant)
+    (Nat.le_trans (by decide) h.fulu) (fromFin.append pre)
   obtain ⟨vA', foundA', -⟩ := kept.life.validators i u foundFin
   obtain rfl := Option.some.inj (foundA'.symm.trans foundA)
   have constant : vA'.withdrawableEpoch = u.withdrawableEpoch :=
@@ -198,7 +199,8 @@ private theorem exited_credit_ceiling
       step foundA foundB cleanA slashedB
   have exitLt := Internal.exitEpoch_toNat_lt_of_ne_far unset
   have deposits := Internal.Run.exiting_deposit_credit_zero shared h.genesis (fromFin.append pre)
-    h.fulu aEarly highC wholeR i u foundFin exitLt (by rw [← constant]; exact lateA)
+    (Nat.le_trans (by decide) h.fulu) aEarly highC wholeR i u foundFin exitLt
+    (by rw [← constant]; exact lateA.le)
   have index : i.toUInt64.toNat = i := toNat_toUInt64_of_lt
     (BeaconState.registryWithinLimit_of_lt h.early fin) insideFin
   have depScan : (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) i highC

@@ -2214,7 +2214,8 @@ private theorem created_credC_le (h : Setting config checks g split fin pulled a
     simp only at finSplit
     omega
   have zeroS := Internal.Run.charge_deposit_credit_zero (shared.append (fromFin.append pre))
-    h.genesis step post aFulu h.early highC aEpoch replayedS v.toNat insideA w foundB exited held
+    h.genesis step post (Nat.le_trans (by decide) aFulu) h.early highC replayedS v.toNat insideA w
+    foundB exited held.le
   have cleanPre := Internal.prefix_deposits_clean h pre aEarly highC replayed1 v (by simp [foundA,
       cleanA])
   have depFirst := Internal.deposits_le_depPre e1 v.toNat cleanPre
