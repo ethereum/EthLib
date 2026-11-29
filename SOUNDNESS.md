@@ -6701,8 +6701,11 @@ The checks of the kind run first, so a request that also mixes the fields of two
 The gas limit must cover the intrinsic gas and, from Pectra, the floor of EIP-7623.
 The checks of the blobs, of the authorization list and of a sender with code do not run, and neither the nonce of the request nor that of the sender is checked.
 The default gas limit is that of the block, which may exceed the cap of EIP-7825.
-The hashes that BLOCKHASH reads are those of the canonical blocks that the view holds.
-They leave out the blocks of the history, and they are not the ancestors of a block off the canonical chain.
+The hashes that BLOCKHASH reads are those of the ancestors of the block.
+The view holds them on or off the canonical chain, or as headers of its history.
+A call needs the hashes of the 256 blocks before its block, or of all of them when fewer.
+When the view lacks one, the call fails with code `4444`, the code of pruned history, a choice of EthLib.
+It does not run with 0 in place of the missing hash, which BLOCKHASH would read.
 A revert has the message `"execution reverted"`, the only text that the source gives, though the fixtures append the reason.
 A halt that is not a revert has code 801 for a lack of gas, 4 for an invalid opcode, and `-32000` otherwise.
 The error groups of the source define these codes, but no text assigns them to `eth_call`.
