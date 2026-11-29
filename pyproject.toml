@@ -66,12 +66,12 @@ src = ["bindings/python", "bindings/python/tests", "scripts"]
 # The scripts run on Python 3.12. The package supports Python 3.10, and the test of each wheel
 # runs the suites, the vector check and the archive fetcher on the Python of the wheel.
 target-version = "py312"
-# `lake exe gen-bindings` writes the stub and the type aliases.
+# `lake exe gen-bindings` writes the stub and every `_types.py` module of type aliases.
 # Its check compares them byte for byte.
 # The relay-spec documents are vendored byte for byte and pinned by their digests.
 extend-exclude = [
   "bindings/python/ethlib/cryptography/_native.pyi",
-  "bindings/python/ethlib/networking/noise/_types.py",
+  "bindings/python/ethlib/**/_types.py",
   "tests/consensus/large_amounts/generator/",
   "tests/consensus/relay_api/specs/",
 ]
