@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `byte_eq_ok_iff` (`Execution/Proofs/Rpc/Base.lean`) states the reader of the `byte` schema of the execution JSON-RPC API in full.
+  A byte reads exactly from its quantity, such as `0x5`, or from its two lowercase hex digits, such as `0x05`, which the pattern `^0x[0-9a-f]{1,2}$` of [`base-types.yaml`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/base-types.yaml) admits.
+  So `0x` alone, an uppercase digit and three or more digits are rejected wherever the API reads a byte, such as the `type` of a call request and each `yParity`.
+  Before, only the round trip of the writer was proved, which says nothing about the texts that no writer writes.
+
 - In Lean, `EthLib.Consensus.lookaheadState_slot` (`Consensus/Proofs/ForkChoice/Handlers.lean`) shows that a successful lookahead from a state at or before the requested slot returns a state at that slot.
 
 - In Lean, `EthLib.Consensus.nextSlot_boundary_of_crossing` proves that advancing one slot into a later epoch lands on its first slot (`Consensus/Proofs/Time.lean`).

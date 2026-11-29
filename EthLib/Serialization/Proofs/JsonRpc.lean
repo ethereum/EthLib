@@ -628,6 +628,17 @@ private theorem toUTF8_of_hexDigits {what s : String} {digits : ByteArray}
       rfl
   · cases h
 
+/-- Two texts with the same digits after their marker `0x` are the same text. -/
+theorem eq_of_hexDigits {what s t : String} {digits : ByteArray}
+    (hs : hexDigits what (.str s) = .ok digits) (ht : hexDigits what (.str t) = .ok digits) :
+    s = t := by
+  have es := toUTF8_of_hexDigits hs
+  have et := toUTF8_of_hexDigits ht
+  rw [← et] at es
+  apply String.toByteArray_inj.mp
+  rw [← String.toUTF8_eq_toByteArray, ← String.toUTF8_eq_toByteArray]
+  exact ByteArray.ext (Array.ext' es)
+
 /-- The decoder of numbers of any size returns a number exactly when the text is its canonical text.
 
 That text is `0x` and the lowercase hex digits of the number, without leading zeros.
@@ -740,7 +751,7 @@ private theorem hexValue_lt_lt : ∀ n, n < 256 → ∀ upper : Bool,
   decide +kernel
 
 /-- A code that the decoder reads as a hex digit is ASCII, and its value is below sixteen. -/
-private theorem hexValue_lt {upper : Bool} {c v : UInt8} (h : hexValue upper c = some v) :
+theorem hexValue_lt {upper : Bool} {c v : UInt8} (h : hexValue upper c = some v) :
     c.toNat < 128 ∧ v.toNat < 16 := by
   have := hexValue_lt_lt c.toNat c.toNat_lt upper
   simp only [show c.toNat.toUInt8 = c from UInt8.ofNat_toNat, h, Option.isSome_some,
@@ -820,7 +831,7 @@ private theorem bytesOf_eq_ok_digits {what : String} {upper : Bool} {j : Lean.Js
     simp [hexDigits] at hd
 
 /-- A code that the decoder reads as a lowercase hex digit of a value is the code of that digit. -/
-private theorem eq_of_hexValue_false {c : UInt8} {n : Fin 16}
+theorem eq_of_hexValue_false {c : UInt8} {n : Fin 16}
     (h : hexValue false c = some n.val.toUInt8) : c = (hexDigitChar n).val.toUInt8 := by
   obtain ⟨code, -⟩ := hexDigitChar_hexValue c (by simp [h])
   have digit : (⟨digitValue c % 16, Nat.mod_lt _ (by decide)⟩ : Fin 16) = n := by

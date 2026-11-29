@@ -12,6 +12,8 @@ Each reader of a base type reads back what its writer writes.
 
 A byte reads back from the digits of its value, and a decimal number from its decimal digits.
 
+Its two lowercase hex digits, as `0x05` for 5, are the only other text that reads as a byte.
+
 The 32-bit and 256-bit numbers read back from their quantities.
 
 A storage slot reads back from the hex digits of its 32 bytes.
@@ -118,6 +120,107 @@ theorem byte_byteJson (what : String) (b : UInt8) : byte what (byteJson b) = .ok
     obtain ⟨d, hd⟩ := Option.isSome_iff_exists.mp (hsome c hc)
     simp [hd]
     rfl
+
+/-- A code that the reader takes as a lowercase hex digit is the code of the digit of its value. -/
+private theorem code_of_hexValue {c v : UInt8} (h : hexValue false c = some v) :
+    v.toNat < 16 ∧ c = (hexDigitChar ⟨v.toNat % 16, Nat.mod_lt _ (by decide)⟩).val.toUInt8 := by
+  have lt := (hexValue_lt h).2
+  refine ⟨lt, eq_of_hexValue_false ?_⟩
+  simpa [Nat.mod_eq_of_lt lt, UInt8.ofNat_toNat] using h
+
+/-- The reader of bytes returns a byte exactly when the text is one of its two forms.
+
+Those forms are its quantity and its two lowercase hex digits, as `0x5` and `0x05` for 5.
+
+So uppercase digits, `0x` alone, three or more digits, and any other JSON are rejected. -/
+theorem byte_eq_ok_iff {what : String} {j : Lean.Json} {b : UInt8} :
+    byte what j = .ok b ↔ j = byteJson b ∨ j = .str (hexString [b]) := by
+  constructor
+  · intro h
+    unfold byte at h
+    obtain ⟨digits, hd, h⟩ := bind_ok_iff.mp h
+    dsimp only at h
+    split at h
+    · cases h
+    rename_i hsize
+    obtain ⟨w, hw, h⟩ := bind_ok_iff.mp h
+    have hwb : w = b := Except.ok.inj h
+    subst hwb
+    cases j with
+    | str s =>
+      rw [forIn_eq_forIn_toList] at hw
+      have hlen : digits.data.toList.length = 1 ∨ digits.data.toList.length = 2 := by
+        simp only [ByteArray.size, ← Array.length_toList] at hsize
+        omega
+      rcases hlen with hlen | hlen
+      · -- One digit: the text is the quantity of the byte, as the reader of numbers says.
+        obtain ⟨c, hc⟩ := List.length_eq_one_iff.mp hlen
+        rw [hc] at hw
+        cases hv : hexValue false c with
+        | none => simp [hv, bind, Except.bind, pure, Except.pure] at hw
+        | some v =>
+          simp only [List.forIn_cons, List.forIn_nil, hv, bind, Except.bind, pure,
+            Except.pure, Except.ok.injEq] at hw
+          subst hw
+          left
+          have hu : uint what (.str s) = .ok (16 * (0 : UInt8) + v).toNat := by
+            unfold uint
+            rw [hd]
+            simp only [bind, Except.bind]
+            have hs1 : digits.size = 1 := by
+              simpa [ByteArray.size, ← Array.length_toList] using hlen
+            rw [ite_eq_right (by omega), ite_eq_right (by omega), forIn_eq_forIn_toList, hc]
+            simp [hv, bind, Except.bind, pure, Except.pure]
+          exact uint_eq_ok_iff.mp hu
+      · -- Two digits: the text is the two lowercase digits of the byte.
+        obtain ⟨c₁, c₂, hc⟩ : ∃ a b, digits.data.toList = [a, b] := by
+          exact ⟨_, _, List.eq_getElem_of_length_eq_two _ hlen⟩
+        rw [hc] at hw
+        cases hv₁ : hexValue false c₁ with
+        | none => simp [hv₁, bind, Except.bind, pure, Except.pure] at hw
+        | some v₁ =>
+          cases hv₂ : hexValue false c₂ with
+          | none => simp [hv₁, hv₂, bind, Except.bind, pure, Except.pure] at hw
+          | some v₂ =>
+            simp only [List.forIn_cons, List.forIn_nil, hv₁, hv₂, bind, Except.bind, pure,
+              Except.pure, Except.ok.injEq] at hw
+            subst hw
+            right
+            obtain ⟨lt₁, e₁⟩ := code_of_hexValue hv₁
+            obtain ⟨lt₂, e₂⟩ := code_of_hexValue hv₂
+            congr 1
+            refine eq_of_hexDigits hd ?_
+            rw [hexDigits_hexString]
+            congr 1
+            apply ByteArray.ext
+            apply Array.ext'
+            have hb : (16 * (16 * (0 : UInt8) + v₁) + v₂).toNat = 16 * v₁.toNat + v₂.toNat := by
+              simp only [UInt8.toNat_add, UInt8.toNat_mul]
+              simp
+              omega
+            rw [hc]
+            simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, byteHexDigits,
+              List.map_cons, List.map_nil, List.data_toByteArray, e₁, e₂, hb]
+            have f₁ : (16 * v₁.toNat + v₂.toNat) / 16 = v₁.toNat % 16 := by omega
+            have f₂ : (16 * v₁.toNat + v₂.toNat) % 16 = v₂.toNat % 16 := by omega
+            simp only [f₁, f₂]
+    | _ => simp [hexDigits] at hd
+  · rintro (rfl | rfl)
+    · exact byte_byteJson what b
+    · unfold byte
+      rw [hexDigits_hexString]
+      simp only [bind, Except.bind]
+      have hb := b.toNat_lt
+      have hv := hexValue_hexDigitChar false
+      simp only [Char.toUInt8] at hv
+      rw [ite_eq_right (by simp [byteHexDigits]), forIn_eq_forIn_toList]
+      simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, byteHexDigits,
+        List.map_cons, List.map_nil, List.data_toByteArray, List.forIn_cons, List.forIn_nil,
+        hv, bind, Except.bind, pure, Except.pure, Except.ok.injEq]
+      apply UInt8.toNat_inj.mp
+      simp only [UInt8.toNat_add, UInt8.toNat_mul, Nat.toUInt8_eq, UInt8.toNat_ofNat']
+      simp
+      omega
 
 /-- Each decimal digit of a number is an ASCII digit whose code gives its value. -/
 private theorem digitChar_dec : ∀ d, d < 10 →
