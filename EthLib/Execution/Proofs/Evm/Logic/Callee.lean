@@ -76,6 +76,7 @@ theorem processMessage_map_val_value {Meter : Type} [GasMeter Meter] [LawfulGasM
   rw [← ran, processMessage, processMessageWith.eq_def]
   simp only [transfers, ne_eq, not_false_eq_true, and_self, ite_true, moved, Except.mapError,
     liftExcept, pure_bind, noPrecompile, runFrame]
+  -- Projecting the bounded frame after rollback gives the rollback of its projection.
   change Functor.map (f := Except EvmError) _ _ = Functor.map (f := Except EvmError) _ _
   rw [Functor.map_map, Functor.map_map]
   rfl
