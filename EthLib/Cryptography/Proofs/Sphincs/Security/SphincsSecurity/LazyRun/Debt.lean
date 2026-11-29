@@ -521,7 +521,7 @@ theorem withTable_swap {β Y : Type} (step : ProbComp (Y × DebtState D R ι))
     (completion state.known >>= fun table => step >>= fun result =>
         continuation result.1 result.2 table) =ᵈ
       (step >>= fun result => completion result.2.known >>= continuation result.1 result.2) := by
-  refine (FiniteGraphSampling.bind_bind_swap _ _ _).trans (evalDistEq_of_eq ?_)
+  refine (EvalDistEq.bind_bind_swap _ _ _).trans (evalDistEq_of_eq ?_)
   apply bind_congr_of_forall_mem_support
   intro result hresult
   rw [hknown result hresult]

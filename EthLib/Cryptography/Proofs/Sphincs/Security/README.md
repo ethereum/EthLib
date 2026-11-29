@@ -102,7 +102,6 @@ The changes that follow from this are:
   The third is in `Reduction/SeedElimination.lean`.
   A lemma says that handlers with equal distributions give simulations with equal distributions.
   It now takes only handlers into probabilistic computations, the only handlers that the proof uses.
-- `Base/Prelude.lean` gains a lemma: two independent draws have the same joint distribution in either order.
 - `Base/Domination.lean` and `Base/Virtual.lean` import the parts of Mathlib that they use instead of all of Mathlib.
   A file that imports all of Mathlib needs more memory than EthLib's limit per file.
 - `HiddenOracle/Reveal.lean` states that revealing a coordinate commutes with sampling the rest of a uniform table as an equality in distribution.

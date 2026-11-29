@@ -94,7 +94,7 @@ theorem evalDist_romImpl_eq_table {α : Type} (oa : OracleComp OracleWorld α) (
             (my := (liftM (unifSpec.query draw) : ProbComp _) >>= fun answer =>
               ($ᵗ Table) >>= fun table =>
                 simulateQ (fixedRom (extend cache table)) (next answer)) ?_
-            (FiniteGraphSampling.bind_bind_swap _ _ _)
+            (EvalDistEq.bind_bind_swap _ _ _)
           refine EvalDistEq.bind_right _ fun answer => ?_
           rw [← StateT.run'_eq]
           exact ih answer (hnext answer) cache

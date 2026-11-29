@@ -105,7 +105,7 @@ theorem presample_readOutside {γ : Type} (x y : D) (state : DebtState D R ι)
                 (fun v => (v, (state.store x u).store y v)) <$> ($ᵗ R : ProbComp R) := fun u =>
               readOutside_fresh y _ (by rw [store_cache_ne state x y hxy u]; exact hcy)
             simp only [hL, bind_map_left]
-            refine (FiniteGraphSampling.bind_bind_swap _ _ _).trans (evalDistEq_of_eq ?_)
+            refine (EvalDistEq.bind_bind_swap _ _ _).trans (evalDistEq_of_eq ?_)
             refine bind_congr fun v => ?_
             rw [presample_fresh x _ (by rw [store_cache_ne state y x (Ne.symm hxy) v]; exact hcx),
                 bind_map_left]
@@ -181,7 +181,7 @@ theorem presample_sampleCoordinate {γ : Type} (x : D) (coordinate : ι) (state 
     bind_congr_of_forall_mem_support _ fun s hs => by rw [hstep s hs]
   rw [hcongr]
   simp only [sampleCoordinate, bind_map_left]
-  refine (FiniteGraphSampling.bind_bind_swap _ _ _).trans (evalDistEq_of_eq ?_)
+  refine (EvalDistEq.bind_bind_swap _ _ _).trans (evalDistEq_of_eq ?_)
   refine bind_congr fun r => ?_
   rw [presample_setKnown x state r.2, bind_map_left]
 
@@ -226,7 +226,7 @@ theorem presample_indep {T γ : Type} (x : D) (state : DebtState D R ι) (query 
       (((fun v => (v, state)) <$> query) >>= fun r => presample x r.2 >>= fun s => next
           (r.1, s)) := by
   simp only [bind_map_left]
-  exact FiniteGraphSampling.bind_bind_swap _ _ _
+  exact EvalDistEq.bind_bind_swap _ _ _
 
 omit [Params] [Fintype ι] in
 theorem presample_costStep {γ : Type} (x : D) (input : (SourceCostSpec D R ι).Domain)
