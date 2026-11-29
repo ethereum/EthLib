@@ -6691,6 +6691,10 @@ So do bounds that resolve above the head or out of order, whatever the pruned hi
 So two equal bounds between the lowest block and the head are valid, and so is a last bound at the head, as the inclusive range of the method requires.
 A block hash reads the one block of that hash (`filterBlocks_hash`).
 The returned logs are the matching logs of the receipt objects of those blocks, in block order, then in their order in each block (`getLogs_eq_ok`).
+Only a block whose stored receipts hold a log that the filter selects builds its receipt objects, which hash its transactions and recover their senders.
+When every block that the filter reads builds its receipt objects, the answer is the same as when each block builds them (`getLogs_eq`).
+A block without a selected log that fails to build them does not make the method fail.
+When the method fails after its blocks resolve, a block with a selected log fails to build them, with that error (`getLogs_eq_error`).
 Every returned log matches the filter and is a log of a receipt object of a block that the filter reads (`getLogs_sound`).
 When the method answers, every such log that matches is returned, and so is every matching log of the receipts of those blocks (`getLogs_complete`, `getLogs_complete_log`).
 In a valid view, take a canonical block after the lowest.
@@ -6700,6 +6704,9 @@ The source leaves several cases open: a block hash with a bound, an empty topic 
 The module header gives the choice for each, and follows the official fixtures where they decide.
 A log with fewer topics than the filter has positions does not match, even when each extra position takes any topic (`Filter.selects_eq_false_of_length_lt`).
 No fixture filter ends with a position that takes any topic, and no text of the source decides the case.
+A filter with more than four topic positions is rejected with `-32602`, a choice of EthLib, though the schema allows it.
+Such a filter would take no log of the EVM, which writes at most four topics.
+The check runs after the bounds and the block hash are read, so their errors come first.
 
 The account queries of [`state.yaml`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/state.yaml) read the state after the block that their parameter names, `latest` by default (`Execution/Rpc/Account.lean`).
 `eth_getStorageValues` gives, for each key of each address of its request, the word that `eth_getStorageAt` gives for the same block (`storageValues_agree`).
