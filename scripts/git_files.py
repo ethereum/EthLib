@@ -72,6 +72,20 @@ def git(root: Path, *args: str) -> str:
     return result.stdout
 
 
+def listed_files(root: Path, *pathspecs: str) -> list[str]:
+    """Return, sorted, the regular files under the pathspecs that git tracks or would add."""
+    # Ignored files, such as a build or a virtual environment, are never listed.
+    listed = git(
+        root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *pathspecs
+    )
+    # A symbolic link may point outside the checkout, or at a device that never ends.
+    # A tracked file deleted from the working tree stays listed until its deletion is staged.
+    names = set(filter(None, listed.split("\0")))
+    return sorted(
+        name for name in names if (root / name).is_file() and not (root / name).is_symlink()
+    )
+
+
 def _line_count(data: bytes) -> int:
     """Return the number of lines that git counts in a file, an unterminated last line included."""
     if not data or data.endswith(b"\n"):

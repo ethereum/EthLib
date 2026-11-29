@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal, TypeGuard
 
-from git_files import GitError, git
+from git_files import GitError, listed_files
 
 ROOT: Final = Path(__file__).resolve().parent.parent
 
@@ -171,20 +171,12 @@ def read_allowlist(root: Path) -> tuple[set[tuple[str, str, Rule]], list[str]]:
     return entries, problems
 
 
-def package_files(root: Path) -> list[str]:
-    """The Python files of the package that git tracks or would add, by relative path."""
-    listed = git(
-        root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", str(PACKAGE)
-    )
-    paths = sorted({name for name in listed.split("\0") if name.endswith(".py")})
-    return [path for path in paths if (root / path).is_file()]
-
-
 def check_all(root: Path) -> list[str]:
     """Each conversion outside the allowlist, and each allowlist entry that matches none."""
     allowed, problems = read_allowlist(root)
     used: set[tuple[str, str, Rule]] = set()
-    for path in package_files(root):
+    # The star of a pathspec matches a slash too, so the glob reaches every subpackage.
+    for path in listed_files(root, f"{PACKAGE.as_posix()}/*.py"):
         for item in findings(path, (root / path).read_text(encoding="utf-8")):
             key = (item.path, item.function, item.rule)
             if key in allowed:

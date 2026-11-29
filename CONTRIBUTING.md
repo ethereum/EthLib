@@ -789,10 +789,12 @@ Otherwise it has short sentences, one per line, with a blank line between groups
 
 A comment follows the same rule: each sentence fits on one line.
 `scripts/check_python_comments.py` fails when a sentence of a comment runs onto the next line.
+The two checks find a wrapped sentence by one rule, which `scripts/sentences.py` defines.
 A list item and a field of a provenance record, such as `Commit: <hash>`, continue no sentence.
 After a line that ends with a colon, a line that starts in lowercase continues the sentence.
-The check skips code blocks, table rows and lines that hold only a URL.
-With `--all`, the check reads every Python file that git tracks, as CI does.
+The rule skips code blocks, doctests, headings, table rows and lines that hold only a URL.
+With `--all`, the comment check reads every Python file that git tracks or would add, as CI does.
+The docstring check, and the comment check with `--all`, read no symbolic link.
 
 `pyproject.toml` configures each tool, and `uv.lock` pins its version.
 
