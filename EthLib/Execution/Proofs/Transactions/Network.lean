@@ -133,6 +133,14 @@ theorem decodeNetwork_eq_ok_iff (fork : Fork) (bytes : ByteArray) (w : NetworkBl
     exact hc.2
   · exact nomatch h
 
+/-- Bytes that decode to a network form start with the type 3. -/
+theorem getElem?_zero_of_decodeNetwork {fork : Fork} {bytes : ByteArray}
+    {w : NetworkBlobTransaction} (h : decodeNetwork fork bytes = .ok w) :
+    bytes.data[0]? = some 3 := by
+  obtain ⟨payload, -, rfl⟩ := map_ok_iff.mp (encodeNetwork_of_decodeNetwork h)
+  simp only [typedBytes, ByteArray.data_append]
+  exact Array.getElem?_append_left (by simp)
+
 /--
 The transaction of a decoded network form is the first item of its RLP list.
 

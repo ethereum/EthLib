@@ -1335,6 +1335,9 @@ So another key type such as id-ecDH (RFC 5480 §2.1.2), another curve, another p
 The result is the OID content, whether the TRUE is present, and the octets of the OCTET STRING.
 An explicit FALSE is rejected, because DER omits a value equal to its default (X.690 §11.5).
 The octets of the OCTET STRING are not read here; the reader of each extension reads them.
+`readSignedKey_eq_ok_iff` states that the value of the libp2p extension reads exactly when it is the DER of a SEQUENCE of two OCTET STRINGs, the SignedKey of libp2p TLS.
+The key is the content of the first string, and the signature the content of the second.
+Another outer or field tag, another number of fields and a trailing octet are each rejected.
 `boolean_ok_iff` states that a BOOLEAN is one octet, FF for TRUE and 00 for FALSE (X.690 §§8.2, 11.1).
 `bitString_ok_iff` states that the BIT STRING reader accepts exactly the octet 0, then the octets it returns.
 `validBits_ok_iff` states that BIT STRING contents count at most 7 unused bits, all zero (X.690 §§8.6.2, 11.2.1).
@@ -6851,6 +6854,8 @@ A ratio is written with at most 18 decimal places, rounded down, and the rewards
 `eth_sendRawTransaction` of [`submit.yaml`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/submit.yaml) submits a signed transaction in its raw form (`Execution/Rpc/Submit.lean`).
 A blob transaction must come in its network form at the fork of the next block.
 Before Fusaka that form has one proof per blob, and from Fusaka it has cell proofs.
+The raw bytes decode to a network form exactly when the decoder of that form reads them (`decodeRawTransaction_eq_ok_iff`).
+They decode to a transaction of a block exactly when the decoder of a block reads it and it is not a blob transaction.
 The hash of an accepted submission is the hash of the transaction that the raw form holds, without blobs, commitments or proofs (`ChainView.sendRawTransaction_hash`, `Proofs/Rpc/Submit.lean`).
 When the first byte is not 3, it is the Keccak-256 hash of the raw bytes (`ChainView.sendRawTransaction_keccak`).
 The dispatcher reads the raw bytes and answers with that hash (`ChainView.call_sendRawTransaction`).
