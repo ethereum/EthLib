@@ -1320,11 +1320,9 @@ theorem previousStake_le_ceiling {g z w : ForkedBeaconState preset}
   obtain ⟨_, cachedZEq⟩ := processSlot_ok cachedZOk
   -- The slot from `z` ends epoch `t - 1`, so it runs the epoch transition.
   have last : next % preset.SLOTS_PER_EPOCH = 0 := by
-    by_contra inside
-    have epochs := nextSlot_epoch_of_inside sum inside
     have later := UInt64.lt_iff_toNat_lt.mp crossing
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, wSlot] at later
-    omega
+    exact nextSlot_boundary_of_crossing sum later
   have epochs := nextSlot_epoch_of_boundary sum last
   simp only [epochIfLast, last, ↓reduceIte] at epochOk
   obtain ⟨_, justifiedZ, frame⟩ := processEpoch_frame epochOk

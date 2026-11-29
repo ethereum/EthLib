@@ -659,6 +659,13 @@ theorem nextSlot_epoch_of_inside {slot next : Slot} (sum : next.toNat = slot.toN
   rw [sum]
   exact Nat.succ_div_of_not_dvd notDvd
 
+/-- A single slot advance into a later epoch lands on its first slot. -/
+theorem nextSlot_boundary_of_crossing {slot next : Slot} (sum : next.toNat = slot.toNat + 1)
+    (crossing : slot.toNat / preset.SLOTS_PER_EPOCH.toNat <
+      next.toNat / preset.SLOTS_PER_EPOCH.toNat) : next % preset.SLOTS_PER_EPOCH = 0 := by
+  exact Classical.byContradiction fun inside =>
+    (Nat.ne_of_lt crossing) (nextSlot_epoch_of_inside sum inside).symm
+
 /-- A defined slot stays defined at a later time, and does not decrease. -/
 theorem exists_computeSlotAtTimeMs_of_le {config : Config} {g t later : UInt64} {slot : Slot}
     (le : t ≤ later) (ok : computeSlotAtTimeMs config g t = .ok slot) :

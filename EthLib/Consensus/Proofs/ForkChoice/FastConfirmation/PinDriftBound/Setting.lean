@@ -128,6 +128,8 @@ end Internal
 
 /-- The setting of the pin's drift bound for one call.
 
+It holds from Electra to before Gloas.
+
 The call's own-epoch runs are left out. -/
 structure Setting (config : Config) (checks : SignatureChecks) (g : ForkedBeaconState preset)
     (split fin pulled anc counted : BeaconState preset fork) (V : Finset ValidatorIndex) :
@@ -138,7 +140,7 @@ structure Setting (config : Config) (checks : SignatureChecks) (g : ForkedBeacon
   toPulled : Nonempty (Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
   toCounted : Nonempty (Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
   early : fork < .glamsterdam
-  fulu : .fusaka ≤ fork
+  electra : .pectra ≤ fork
   bands : preset.IncrementWithinUpwardBand
   caps : CapOrder preset
   window : preset.SeedLookaheadAtLeastThree
@@ -198,7 +200,7 @@ theorem total_band_of_setting (h : Setting config checks g split fin pulled anc 
   obtain ⟨shared⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
   obtain ⟨toPulled⟩ := h.toPulled
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
+  have electra : .pectra ≤ fork := h.electra
   have toP := fromFin.append toPulled
   exact ⟨Internal.total_band_of_guard shared h.genesis h.parameters h.caps h.aligned h.twoSlots
       electra h.guard toM early inside toP h.early (Nat.le_succ _) totalOk pulledOk,
@@ -1605,7 +1607,7 @@ theorem depPre_pos_scan (h : Setting config checks g split fin pulled anc counte
       obtain ⟨inEvents, selected⟩ := List.mem_filter.mp filtered
       exact Nat.le_zero.mp (none' e inEvents (of_decide_eq_true selected).1)
     omega
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
+  have electra : .pectra ≤ fork := h.electra
   rcases (Internal.run_located tailC electra h.early highC replayedC).1 e member dep with
     unconditional | ⟨u, w, ok, es, contains, replayedEs, inEs, -⟩
   · exfalso
@@ -2301,14 +2303,14 @@ theorem seat_union_card (h : Setting config checks g split fin pulled anc counte
       (Internal.Setting.delay h) high
       ((getCurrentEpoch pulled).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
         (getCurrentEpoch split).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat)
-      (toFin.append fromFin) tail (Nat.le_trans (by decide) h.fulu)
+      (toFin.append fromFin) tail h.electra
       (by rw [hP]; exact periodsR)
   obtain ⟨LsC, BC, SC, DC, -, -, -, -, -, grossC, propC, debitC, familyC⟩ :=
     Internal.credited_pieces_seated h.genesis apart (y := ⟨fork, counted⟩) h.early
       (Internal.Setting.delay h) highC
       ((getCurrentEpoch counted).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
         (getCurrentEpoch fin).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat)
-      toFin (fromFin.append tailC) (Nat.le_trans (by decide) h.fulu)
+      toFin (fromFin.append tailC) h.electra
       (by rw [hP]; exact periodsC)
   simp only [hP] at familyR familyC debitR debitC grossC
   have replayedRC : (fromFin.append tailC).balanceEvents highC = .ok (eventsF ++ eventsC) :=
@@ -2502,7 +2504,7 @@ private theorem banded_keys_le (h : Setting config checks g split fin pulled anc
     (y := ⟨fork, x⟩) h.early (Internal.Setting.delay h) high
     ((getCurrentEpoch x).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
       (getCurrentEpoch split).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat)
-    shared tail (Nat.le_trans (by decide) h.fulu) periods
+    shared tail h.electra periods
   have cardD' : D.card ≤ preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
       ((getCurrentEpoch x).toNat - (getCurrentEpoch split).toNat) := cardD
   have subset : keys ⊆ B ∪ S ∪ D := fun i member => by

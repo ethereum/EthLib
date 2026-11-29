@@ -158,7 +158,7 @@ private theorem stake_le_total {state : BeaconState preset fork} {total : Gwei}
 
 /-- The quorum drifts from a call's pulled-up state to a counting state by at most the pin reserve.
 
-The bound holds under the drift setting, which requires `fusaka ≤ fork < glamsterdam`. -/
+The bound holds under the drift setting, which requires `pectra ≤ fork < glamsterdam`. -/
 theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted V)
     {total pulledTotal : Gwei} (totalOk : getTotalActiveBalance counted = .ok total)
     (pulledOk : getTotalActiveBalance pulled = .ok pulledTotal) :
@@ -247,7 +247,7 @@ theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted 
   have b16 := Internal.budget_exitedR (config := config) (pulled := pulled) (anc := anc)
     (fin := fin) (counted := counted)
   -- `budget_consolidations` pays the band of each due entry: the counted keys' bands and V's share.
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
+  have electra : .pectra ≤ fork := h.electra
   have bandV : ∑ v ∈ Internal.stayingKeys pulled counted V, Internal.bandX fin highC v.toNat +
         ∑ v ∈ Internal.joinedKeys pulled counted, Internal.bandX fin highC v.toNat +
         3 * ∑ v ∈ Internal.previousOnlyKeys counted V, Internal.bandX fin highC v.toNat +

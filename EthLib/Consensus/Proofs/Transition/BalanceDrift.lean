@@ -2271,14 +2271,9 @@ theorem hysteresis_of_crossing_slot {m n : ForkedBeaconState preset}
     Hysteresis n.state := by
   obtain ⟨next, advanced, upgraded⟩ := bind_ok_iff.mp ok
   have slot : n.state.slot = next.slot := processUpgrades_slot upgraded
+  have boundary := nextSlot_boundary_of_crossing (advanceSlotAcross_cases ok).1
+    (by simpa only [getCurrentEpoch_toNat] using crossing)
   obtain rfl := processUpgrades_eq_of_window (z := ⟨m.fork, next⟩) upgraded stable
-  have boundary : next.slot % preset.SLOTS_PER_EPOCH = 0 := by
-    by_contra inside
-    obtain ⟨nextSlot, cached, epoched, sum, -, -, rfl⟩ := advanceSlot_ok advanced
-    have same := nextSlot_epoch_of_inside sum (by simpa using inside)
-    rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat] at crossing
-    simp only at crossing
-    omega
   exact hysteresis_of_advanceSlot bands advanced boundary
 
 /-- An effective balance of a state with the invariant is a whole number of increments.
