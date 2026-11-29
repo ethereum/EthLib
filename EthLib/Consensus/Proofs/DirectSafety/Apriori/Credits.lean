@@ -300,7 +300,7 @@ theorem PenaltyFree.append {left right : List (BalanceEvent preset)}
 
 The potential rises by `448` times the proposer credits.
 
-No sync credit and no sync debit is recorded yet, and no penalty or inactivity event.
+No sync credit and no sync debit is recorded yet.
 
 The registry does not shrink. -/
 def BlockKept {f : Fork} (b : BeaconState preset f)
@@ -309,7 +309,7 @@ def BlockKept {f : Fork} (b : BeaconState preset f)
   flagPotential previous current base ⟨f, b⟩ + 448 * sourceCredits .rewards pre.2 ≤
       flagPotential previous current base ⟨f, pre.1⟩ ∧
     sourceCredits .sync pre.2 = 0 ∧ sourceDebits .sync pre.2 = 0 ∧
-    b.validators.data.size ≤ pre.1.validators.data.size ∧ PenaltyFree pre.2
+    b.validators.data.size ≤ pre.1.validators.data.size
 
 /-- A replayed step that forms a block frame and records no reward, sync credit or sync debit. -/
 theorem BlockKept.step {f : Fork} {b : BeaconState preset f}
@@ -318,11 +318,11 @@ theorem BlockKept.step {f : Fork} {b : BeaconState preset f}
     {pre : BalanceReplay preset f} {u : BeaconState preset f} {added : List (BalanceEvent preset)}
     (held : BlockKept b previous current base pre) (frame : BlockFrame pre.1 u)
     (quiet : sourceCredits .rewards added = 0) (silent : sourceCredits .sync added = 0)
-    (mute : sourceDebits .sync added = 0) (free : PenaltyFree added) :
+    (mute : sourceDebits .sync added = 0) :
     BlockKept b previous current base (u, pre.2 ++ added) := by
   have raised := flagPotential_le_of_flags (base := base) frame.flags
-    fun i member => Nat.lt_of_lt_of_le (inside i member) held.2.2.2.1
-  refine ⟨?_, ?_, ?_, held.2.2.2.1.trans frame.registryGrows, held.2.2.2.2.append free⟩
+    fun i member => Nat.lt_of_lt_of_le (inside i member) held.2.2.2
+  refine ⟨?_, ?_, ?_, held.2.2.2.trans frame.registryGrows⟩
   · simp only [sourceCredits_append, quiet, Nat.add_zero]
     exact held.1.trans raised
   · simp only [sourceCredits_append, silent, held.2.1]
@@ -338,7 +338,6 @@ private theorem BlockKept.carry {f : Fork} {b : BeaconState preset f}
   simp only [carryBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
   obtain ⟨u, computed, rfl⟩ := ok
   have kept := held.step inside (frame _ _ computed) (added := []) rfl rfl rfl
-    (by simp [PenaltyFree])
   rwa [List.append_nil] at kept
 
 private theorem BlockKept.record {f : Fork} {b : BeaconState preset f}
@@ -349,13 +348,12 @@ private theorem BlockKept.record {f : Fork} {b : BeaconState preset f}
     {action : BeaconState preset f → Except TransitionError (BeaconState preset f)}
     (frame : ∀ x y, action x = .ok y → BlockFrame x y) {pre post : BalanceReplay preset f}
     (ok : recordBalance source limits action pre = .ok post)
-    (other : source ≠ .rewards ∧ source ≠ .sync ∧ source ≠ .penalties ∧ source ≠ .inactivity)
+    (other : source ≠ .rewards ∧ source ≠ .sync)
     (held : BlockKept b previous current base pre) : BlockKept b previous current base post := by
   simp only [recordBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
   obtain ⟨_, _, u, computed, rfl⟩ := ok
   exact held.step inside (frame _ _ computed) (by simp [sourceCredits, other.1])
-    (by simp [sourceCredits, other.2.1]) (by simp [sourceDebits, other.2.1])
-    (by simp [PenaltyFree, other.2.2])
+    (by simp [sourceCredits, other.2]) (by simp [sourceDebits, other.2])
 
 private theorem BlockKept.fold {f : Fork} {b : BeaconState preset f}
     {previous current : Finset ValidatorIndex} {base : ValidatorIndex → Nat} {α : Type}
@@ -404,7 +402,7 @@ private theorem SiteKept.record {f : Fork} {b : BeaconState preset f}
     {action : BeaconState preset f → Except TransitionError (BeaconState preset f)}
     (step : ∀ x y, action x = .ok y → SiteStep x y) {pre post : BalanceReplay preset f}
     (ok : recordBalance source limits action pre = .ok post)
-    (other : source ≠ .rewards ∧ source ≠ .sync ∧ source ≠ .penalties ∧ source ≠ .inactivity)
+    (other : source ≠ .rewards ∧ source ≠ .sync)
     (held : BlockKept b previous current base pre ∧ SiteKept b pre) :
     BlockKept b previous current base post ∧ SiteKept b post := by
   refine ⟨held.1.record inside (fun x y computed => (step x y computed).1) ok other, ?_⟩
@@ -449,8 +447,7 @@ private theorem block_credits_generic {f : Fork} {b t : BeaconState preset f}
         preset.epochIssuanceBeforeAltair total.toNat ∧
       -- Its sync debit limit is at most its sync credit limit.
       sourceDebits .sync events ≤ sourceCredits .sync events ∧
-      -- It records no penalty event.
-      0 < preset.SLOTS_PER_EPOCH.toNat ∧ PenaltyFree events := by
+      0 < preset.SLOTS_PER_EPOCH.toNat := by
   have normalized := replay
   unfold blockBalanceReplay at normalized
   simp only [altair, ↓reduceDIte] at normalized
@@ -471,7 +468,7 @@ private theorem block_credits_generic {f : Fork} {b t : BeaconState preset f}
   refine ⟨total, perIncrement, totalEnd, per, ?_⟩
   intro previous current base inside attest
   have start : BlockKept b previous current base (b, []) ∧ SiteKept b (b, []) :=
-    ⟨⟨by simp [sourceCredits], rfl, rfl, Nat.le_refl _, by simp [PenaltyFree]⟩,
+    ⟨⟨by simp [sourceCredits], rfl, rfl, Nat.le_refl _⟩,
       effectiveKept_refl _, .refl _,
       Nat.le_refl _⟩
   -- The steps before the attestations keep the effective balances and the activity.
@@ -515,8 +512,7 @@ private theorem block_credits_generic {f : Fork} {b t : BeaconState preset f}
       obtain ⟨_, creditOk, rfl, rfl⟩ := limitsOk
       have raised := attest prior.2.1 prior.2.2.1 processed creditOk
       have before := prior.1.1
-      refine ⟨⟨?_, ?_, ?_, prior.1.2.2.2.1.trans (frame_processAttestation processed).registryGrows,
-        prior.1.2.2.2.2.append (by simp [PenaltyFree])⟩,
+      refine ⟨⟨?_, ?_, ?_, prior.1.2.2.2.trans (frame_processAttestation processed).registryGrows⟩,
         prior.2.step (effectiveKept_data (by rw [(processAttestation_registry processed).1]))
           (activeStep_processAttestation processed)
           (frame_processAttestation processed).registryGrows _⟩
@@ -566,7 +562,7 @@ private theorem block_credits_generic {f : Fork} {b t : BeaconState preset f}
       show (WEIGHT_DENOMINATOR - PROPOSER_WEIGHT).toNat = 56 from rfl]
     omega
   obtain ⟨bound, positive⟩ := syncCredit_le rewardOk share totalEnd
-  refine ⟨?_, ?_, ?_, positive, thirteen.2.2.2.2.append (by simp [PenaltyFree])⟩
+  refine ⟨?_, ?_, ?_, positive⟩
   · calc _ = flagPotential previous current base ⟨f, b⟩ +
           448 * sourceCredits .rewards consolidated.2 := by
           simp [sourceCredits]
@@ -580,7 +576,66 @@ private theorem block_credits_generic {f : Fork} {b t : BeaconState preset f}
     simpa [sourceCredits, sourceDebits] using
       Nat.mul_le_mul_left preset.SYNC_COMMITTEE_SIZE.toNat (Nat.le_add_right _ proposer.toNat)
 
-/-- A run's step inside an epoch from Electra raises the flag potential by its proposer credits. -/
+/-- A slot within one epoch records no events and advances the slot by one.
+
+It preserves the latest block header's slot and the flag potential. -/
+private theorem slot_same_epoch_data {m l : ForkedBeaconState preset}
+    (ok : advanceSlotAcross config checks m = .ok l)
+    (same : getCurrentEpoch l.state = getCurrentEpoch m.state)
+    {added : List (BalanceEvent preset)} (addedOk : (Step.slot ok).balanceEvents = .ok added) :
+    added = [] ∧ l.state.slot.toNat = m.state.slot.toNat + 1 ∧
+      l.state.latestBlockHeader.slot = m.state.latestBlockHeader.slot ∧
+      ∀ previous current base, flagPotential previous current base m =
+        flagPotential previous current base l := by
+  obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
+  have advanceCopy := advanceOk
+  simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at advanceCopy
+  obtain ⟨next, nextOk, cached, cachedOk, epoched, epochOk, advancedEq⟩ := advanceCopy
+  have sum := (Uint64.addChecked_ok_iff.mp
+    (mapError_ok_iff.mp (liftAccessor_ok.mp nextOk))).2
+  simp only [UInt64.toNat_one] at sum
+  have lSlot : l.state.slot = next := by rw [processUpgrades_slot upgrades, ← advancedEq]
+  -- The slot stays inside the epoch, so it runs no epoch transition and no upgrade.
+  have notLast : ¬ next % preset.SLOTS_PER_EPOCH = 0 := by
+    intro last
+    have epochs := nextSlot_epoch_of_boundary sum last
+    have equal := congrArg UInt64.toNat same
+    rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, lSlot] at equal
+    omega
+  simp only [epochIfLast, notLast, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at epochOk
+  subst epochOk
+  have due : upgradeDue config ⟨m.fork, advanced⟩ = false := by
+    apply upgradeDue_of_not_first
+    rw [← advancedEq]
+    exact notLast
+  have kept := (Except.ok.inj ((processUpgrades_of_not_due due).symm.trans upgrades)).symm
+  have none : added = [] := by
+    have crossings : upgradeBalanceReplay (config := config) (checks := checks)
+        ⟨m.fork, advanced⟩ = .ok [] := by
+      unfold upgradeBalanceReplay
+      simp [due, pure, Except.pure]
+    simp only [Step.balanceEvents, cachedOk, nextOk, notLast, ↓reduceIte, advanceOk,
+      crossings, bind, Except.bind, pure, Except.pure, List.append_nil,
+      Except.ok.injEq] at addedOk
+    exact addedOk.symm
+  subst kept
+  obtain ⟨root, _, header⟩ := advanceSlot_latestBlockHeader advanceOk
+  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+  refine ⟨none, by rw [← advancedEq]; exact sum, by rw [header]; split <;> rfl, ?_⟩
+  intro previous current base
+  rw [← advancedEq]
+  rfl
+
+/-- A successfully replayed step within one epoch records no penalty or inactivity event. -/
+theorem step_same_epoch_penaltyFree {m n : ForkedBeaconState preset}
+    (step : Step config checks m n)
+    (same : getCurrentEpoch n.state = getCurrentEpoch m.state)
+    {added : List (BalanceEvent preset)} (addedOk : step.balanceEvents = .ok added) :
+    PenaltyFree added := by
+  cases step with
+  | slot ok => rw [(slot_same_epoch_data ok same addedOk).1]; simp [PenaltyFree]
+  | block engine signed due ok => exact Step.block_balanceEvents_no_penalties addedOk
+
 private theorem step_credits_generic {r m l : ForkedBeaconState preset}
     (pre : Run config checks r m)
     (step : Step config checks m l) (altairR : .altair ≤ r.fork) (early : l.fork < .glamsterdam)
@@ -637,50 +692,15 @@ private theorem step_credits_generic {r m l : ForkedBeaconState preset}
       (registryGrows_of_chainSteps pre.chainSteps))).trans (prefixEffective i inside)
   cases step with
   | slot ok =>
-    obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
-    have advanceCopy := advanceOk
-    simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at advanceCopy
-    obtain ⟨next, nextOk, cached, cachedOk, epoched, epochOk, advancedEq⟩ := advanceCopy
-    have sum := (Uint64.addChecked_ok_iff.mp
-      (mapError_ok_iff.mp (liftAccessor_ok.mp nextOk))).2
-    simp only [UInt64.toNat_one] at sum
-    have lSlot : l.state.slot = next := by rw [processUpgrades_slot upgrades, ← advancedEq]
-    -- The slot stays inside the epoch, so it runs no epoch transition and no upgrade.
-    have notLast : ¬ next % preset.SLOTS_PER_EPOCH = 0 := by
-      intro last
-      have epochs := nextSlot_epoch_of_boundary sum last
-      have equal := congrArg UInt64.toNat (same.trans mEpoch.symm)
-      rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, lSlot] at equal
-      omega
-    simp only [epochIfLast, notLast, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at epochOk
-    subst epochOk
-    have due : upgradeDue config ⟨m.fork, advanced⟩ = false := by
-      apply upgradeDue_of_not_first
-      rw [← advancedEq]
-      exact notLast
-    have kept := (Except.ok.inj ((processUpgrades_of_not_due due).symm.trans upgrades)).symm
-    have none : added = [] := by
-      have crossings : upgradeBalanceReplay (config := config) (checks := checks)
-          ⟨m.fork, advanced⟩ = .ok [] := by
-        unfold upgradeBalanceReplay
-        simp [due, pure, Except.pure]
-      simp only [Step.balanceEvents, cachedOk, nextOk, notLast, ↓reduceIte, advanceOk,
-        crossings, bind, Except.bind, pure, Except.pure, List.append_nil,
-        Except.ok.injEq] at addedOk
-      exact addedOk.symm
-    subst kept none
-    obtain ⟨root, _, header⟩ := advanceSlot_latestBlockHeader advanceOk
-    obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+    obtain ⟨rfl, sum, header, flags⟩ := slot_same_epoch_data ok (same.trans mEpoch.symm) addedOk
     refine ⟨effectiveEnd, ?_⟩
     refine ⟨.inr ⟨by simp [sourceCredits], by simp [sourceCredits],
       by simp [sourceDebits], by simp [PenaltyFree]⟩, ?_⟩
     intro total perIncrement totalOk per previous current base previousEq currentEq baseEq
     refine ⟨Nat.le_of_eq ?_, by simp [sourceDebits, sourceCredits],
-      .inl ⟨by simp [sourceCredits], by rw [← advancedEq]; exact sum,
-      by rw [header]; split <;> rfl⟩, by simp [PenaltyFree]⟩
+      .inl ⟨by simp [sourceCredits], sum, header⟩, by simp [PenaltyFree]⟩
     simp only [sourceCredits, List.map_nil, List.sum_nil, Nat.mul_zero, Nat.add_zero]
-    rw [← advancedEq]
-    rfl
+    exact flags _ _ _
   | @block f before after engine signed due ok =>
     have altair : .altair ≤ f := mAltair
     have processed := (applySignedBlock_ok ok).2.1
@@ -752,13 +772,13 @@ private theorem step_credits_generic {r m l : ForkedBeaconState preset}
         rw [← effective i.toNat small, ← siteEffective i.toNat (Nat.lt_of_lt_of_le small sizeR)]
         simp [effectiveAt, found]
       rw [value, read, baseEq]
-    obtain ⟨potential, sync, mute, positive, free⟩ := credits previous current base
+    obtain ⟨potential, sync, mute, positive⟩ := credits previous current base
       (fun i member => Nat.lt_of_lt_of_le (insideR i member) sizeR) attest
     obtain ⟨atSlot, newer, -⟩ := processBlock_parentRoot processed
     obtain ⟨_, -, header⟩ := latestBlockHeader_processBlock processed
     exact ⟨potential, mute, .inr ⟨sync, positive, afterSlot,
       atSlot ▸ UInt64.lt_iff_toNat_lt.mp newer,
-      by rw [header, afterSlot, atSlot]⟩, free⟩
+      by rw [header, afterSlot, atSlot]⟩, Step.block_balanceEvents_no_penalties addedOk⟩
 
 /-- The flag potential is at most `54` times the base rewards of the two sets of keys. -/
 private theorem flagPotential_le (previous current : Finset ValidatorIndex)

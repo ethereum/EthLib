@@ -313,17 +313,21 @@ def syncDebit (v : ℕ) (event : BalanceEvent preset) : ℕ :=
 def syncCredit (v : ℕ) (event : BalanceEvent preset) : ℕ :=
   if event.source = .sync then actualBalanceAt event.after v - actualBalanceAt event.before v else 0
 
-/-- The balance of a key that stays unslashed falls over a branch only by its debits, as events. -/
-theorem Run.balanceFloor_events_or_fulu {g x y : ForkedBeaconState preset}
+/-- The final balance plus debits covers the capped starting balance of a key that stays unslashed.
+
+Assume the run ends before Gloas.
+
+Assume the key has an assigned activation, the run starts from Electra, or its fork is fixed. -/
+theorem Run.balanceFloor_events_of_route {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (early : y.fork < .glamsterdam) (high : ℕ)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (v : ValidatorIndex) (val : Validator) (initial : x.state.validators.data[v.toNat]? = some val)
-    (unslashed : val.slashed = false)
-    -- A key with no activation epoch is allowed if the branch starts from Fulu or later.
-    (activated : val.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .fusaka ≤ x.fork)
+    -- A key without an assigned activation is allowed from Electra or on a fixed fork.
+    (route : (val.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .pectra ≤ x.fork) ∨
+      y.fork ≤ x.fork)
     (quotient : ℕ) (positive : 0 < quotient)
     -- The guards are those of the per-key floor of the a priori bound.
     (guards : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
@@ -344,11 +348,16 @@ theorem Run.balanceFloor_events_or_fulu {g x y : ForkedBeaconState preset}
       actualBalanceAt y v.toNat + (events.map (penaltyDebit v.toNat)).sum +
         (events.map (PinDrift.Internal.syncDebit v.toNat)).sum + (events.map (floorPartialDebit
           v)).sum := by
+  have unslashed : val.slashed = false := by
+    cases flag : val.slashed
+    · rfl
+    · obtain ⟨w, read, marked⟩ := tail.slashedPersistence v.toNat val initial flag
+      simp [stays w read] at marked
   obtain ⟨last, trace, balance, debt, -, w, final, -, used, -⟩ :=
-    FloorTrace.run_of_le_cap_or_fulu shared tail genesis caps delay early high endEpoch v val
+    FloorTrace.run_of_le_cap_of_route shared tail genesis caps delay early high endEpoch v val
       initial
       unslashed
-      activated (min (actualBalanceAt x v.toNat)
+      route (min (actualBalanceAt x v.toNat)
         (withdrawalMaxEffectiveBalance preset x.fork val).toNat) 0 quotient
       (Nat.min_le_right _ _) positive guards replayed
   have clean : last.slashedHigh = none := by

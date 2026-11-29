@@ -338,7 +338,7 @@ private theorem charge_epoch_start (h : Setting config checks g split fin pulled
   have nEarly : n.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps rest.chainSteps) aEarly
   -- the bands of hysteresis at the start of the epoch
-  have hyst := DirectSafety.Apriori.Internal.hysteresis_of_crossing_slot ok h.bands zFulu nEarly
+  have hyst := EthLib.Consensus.hysteresis_of_crossing_slot ok h.bands (.inr ⟨zFulu, nEarly⟩)
     (by omega)
   obtain ⟨insideN, effEq, floor, up, rise⟩ := charge_start_at h highC rest step i inside unset
     aFulu same hyst (by omega) charged
@@ -539,8 +539,7 @@ private theorem charge_rise_fold (h : Setting config checks g split fin pulled a
     | block => intro p hp; simpa [Step.balancePath] using hp
     | slot ok =>
       obtain ⟨next, advanced, upgraded⟩ := bind_ok_iff.mp ok
-      have same := DirectSafety.Apriori.Internal.processUpgrades_eq_of_window upgraded
-        aFulu bEarly
+      have same := EthLib.Consensus.processUpgrades_eq_of_window upgraded (.inr ⟨aFulu, bEarly⟩)
       subst same
       intro p hp
       simpa [Step.balancePath, advanced, Except.toOption] using hp
