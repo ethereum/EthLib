@@ -88,15 +88,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1328 | 11 |
-| altair | 1345 | 11 |
-| bellatrix | 1346 | 11 |
-| shapella | 1357 | 11 |
-| dencun | 1366 | 11 |
-| pectra | 1387 | 11 |
-| fusaka | 1393 | 11 |
-| glamsterdam | 1517 | 13 |
-| hegota | 1506 | 13 |
+| phase0 | 1331 | 11 |
+| altair | 1348 | 11 |
+| bellatrix | 1349 | 11 |
+| shapella | 1360 | 11 |
+| dencun | 1369 | 11 |
+| pectra | 1390 | 11 |
+| fusaka | 1396 | 11 |
+| glamsterdam | 1520 | 13 |
+| hegota | 1509 | 13 |
 <!-- end generated -->
 
 ### XMSS
@@ -3315,23 +3315,34 @@ The node's own Ping after 12 hours without contact, which the source says "shoul
 
 `step` (`Networking/Discv5/Node.lean`) follows a discv5 node through the packets that it receives, and `sendRequest` through the requests that it sends.
 It follows [Sessions to Session Cache](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/discv5/discv5-theory.md#sessions) of `discv5-theory.md`, with the handshake of `Discv5/Handshake.lean`.
-The node keeps its sessions and the WHOAREYOU challenges that it sent, both by node ID and endpoint, and its pending requests by endpoint.
+The node keeps its sessions and the WHOAREYOU challenges that it sent by node ID and endpoint, and its pending requests by endpoint.
+Each step takes the time in milliseconds.
 Every random value, such as an ID nonce, a masking IV or an ephemeral key, is an input of the step.
 
 `step_resend` (`Networking/Proofs/Discv5/Node.lean`) states that while a challenge is pending, a message that no session opens gets the same WHOAREYOU, byte for byte.
+`receiveMessage_resend` states that a second such message before the challenge expires gets the WHOAREYOU of the first.
 `step_endpoint` states that a message from an endpoint with no session and no challenge gets a new WHOAREYOU, whatever the peer holds at other endpoints.
+`receiveHandshake_expired` states that a handshake packet that comes once its challenge has expired is ignored.
+`size_step_le` states that a step keeps at most `MAX_SESSIONS` sessions and `MAX_CHALLENGES` challenges, and `size_sendRequest_le` the same for a request.
+`putSession_full` states that a new session in a full cache takes the place of the least recently used one: no session has an earlier time of use.
+`getElem?_putChallenge_of_ne` states that a new challenge keeps the challenges of every other peer while the store has room, so a forged node ID cannot cancel one.
 `step_whoareyou_unsolicited` states that a WHOAREYOU that mirrors no pending request changes nothing, and `receiveHandshake_unchallenged` the same for a handshake packet with no stored challenge.
-`lookup_challenges_receiveHandshake` states that a handshake that opens removes the challenge it answers.
+`getElem?_challenges_receiveHandshake` states that a handshake that opens removes the challenge it answers.
 `receiveHandshake_replay` follows from it.
 In the state right after such a handshake, any handshake packet under the same session key changes nothing and gets no answer.
-So the same packet, sent again at once, opens no second session.
+So the same packet, sent again as the next packet, opens no second session.
 A replay that comes after a new challenge for that key is rejected only if it fails to open under that challenge, which no theorem shows.
 `handshake_agree` states that after a handshake run by both nodes through their steps, each opens what the other seals.
 `seal_nonce_distinct` states that two packets sealed at two counters of a session carry two different nonces.
 `counter_add_ne` states that the counters of `2^32` messages in a row differ.
 
-The source leaves three points open, and EthLib reads them as follows.
-It gives no lifetime for a challenge ("a short duration") or for a session, so both last until they are replaced.
+The source leaves four points open, and EthLib reads them as follows.
+A challenge lasts "a short duration": EthLib takes the handshake timeout of 1 s that [UDP Communication](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/discv5/discv5-wire.md#udp-communication) of `discv5-wire.md` gives as a good value.
+The session cache holds "a limited number of sessions" in an LRU cache; `MAX_SESSIONS`, 1024, is an EthLib choice, and a session counts as used when it opens or seals a message.
+The source bounds a challenge only by time, so a flood of packets with forged source IDs and endpoints could fill the store within one timeout.
+EthLib keeps at most `MAX_CHALLENGES`, 1024, challenges in all, an EthLib choice, keyed like sessions by node ID and endpoint.
+A new key in a full store evicts the oldest challenge, so a flood of forged packets cannot shut a new peer out for a whole timeout.
+EthLib sets no separate bound per endpoint: a forged source endpoint costs nothing, so a quota per endpoint would let a spoofer fill the quota of a real node's endpoint and shut it out.
 The nonce layout, the counter in the first 32 bits, is "strongly recommended", not required, and the theorems on nonces hold for that layout only.
 The number of messages per key "is limited" with no number; [Widths that the networking sources leave open](#widths-that-the-networking-sources-leave-open) records the wrap of the counter.
 
