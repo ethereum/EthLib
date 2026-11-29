@@ -267,7 +267,13 @@ structure Message (fork : Fork) where
   data : ByteArray
   /-- The account whose code runs, or none for a creation. -/
   codeAddress : Option Address
-  /-- The code that runs. -/
+  /-- The code that runs.
+
+  A message that a transaction or a system call sends to an account starts with no code.
+
+  Its first frame reads the code of that account, then that of its delegate if it names one.
+
+  So empty code in such a message does not say that the account has none. -/
   code : ByteArray
   /-- The number of frames below this one. -/
   depth : Nat

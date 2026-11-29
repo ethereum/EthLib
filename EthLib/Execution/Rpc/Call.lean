@@ -180,7 +180,9 @@ structure CallSetup where
   transaction : Transaction
   /-- The state after the block, with the nonce and the fee of the sender taken. -/
   state : TransactionState
-  /-- The message of the transaction. -/
+  /-- The message of the transaction.
+
+  A call to an account starts with no code, which its first frame reads. -/
   message : Message fork
   /-- The substate that the message starts from. -/
   substate : Substate
@@ -192,15 +194,15 @@ The sender is `sender`, the target `target`, and the code sees the price per gas
 The gas past the intrinsic gas `intrinsic` splits between execution gas and a reservoir.
 
 These are the steps that a transaction takes between buying its gas and running its message. -/
-def transactionStart {fork : Fork} (env : BlockEnvironment fork) (state : TransactionState)
-    (sender target : Address) (gasPrice intrinsic : Nat) (tx : Transaction) :
+def transactionStart {fork : Fork} (env : BlockEnvironment fork) (sender target : Address)
+    (gasPrice intrinsic : Nat) (tx : Transaction) :
     Except EvmError (Message fork × Substate) := do
   -- The environment of the transaction: the Yellow Paper's `I_o` is the sender, `I_p` the price.
   let txEnv : TransactionEnvironment fork :=
     { origin := sender, gasPrice, blobVersionedHashes := fun _ => tx.blobHashes }
   -- The gas past the intrinsic gas: execution gas, and from Glamsterdam a reservoir, by EIP-8037.
   let gas := allocateGas fork tx intrinsic
-  let message ← transactionMessage env txEnv state sender target gas.execution tx
+  let message ← transactionMessage env txEnv sender target gas.execution tx
   return ({ message with reservoir := gas.reservoir },
     startSubstate fork env.coinbase sender target tx)
 
@@ -308,9 +310,13 @@ def ChainView.prepareCall (v : ChainView) (tx : GenericTransaction) (p : BlockPa
     -- The other checks of a transaction before its block do not run.
     --
     -- They are the checks of the blobs and of the authorization list, and of a sender with code.
+    --
+    -- The start of the message reads no state, so it does not fail here.
+    --
+    -- A code that the state lacks aborts the run of the call instead.
     let (message, substate) ←
-      (transactionStart env state sender target price (intrinsicGas fork sender t) t).mapError
-        fun _ => callInternalError "code: missing from the state"
+      (transactionStart env sender target price (intrinsicGas fork sender t) t).mapError
+        fun _ => callInternalError "the message of the call"
     return { fork, env, sender, transaction := t, state, message, substate }
 
 /-- Run the message of a call as the state transition runs the message of a transaction.

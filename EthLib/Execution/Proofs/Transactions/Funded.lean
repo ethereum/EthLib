@@ -208,22 +208,12 @@ private theorem runTransaction_ne_insufficientBalance [LawfulGasMeter Meter]
   dsimp only [Except.mapError, bind, Except.bind] at h
   rcases Base.bind_eq_error h with h | ⟨message, hmsg, h⟩
   · unfold transactionMessage at h
-    split at h
-    · dsimp only at h
-      generalize hx : Except.mapError EvmError.state _ = x at h
-      cases x with
-      | error e' =>
-        cases h
-        obtain ⟨e'', he'', hee⟩ := Base.mapError_eq_error hx
-        cases hee
-        exact getCode_ne_insufficientBalance _ _ _ he''
-      | ok _ => cases h
-    · cases h
+    split at h <;> cases h
   have key : message.caller = included.sender ∧ message.value = tx.value ∧
       message.shouldTransferValue = true := by
     unfold transactionMessage at hmsg
     split at hmsg
-    · obtain ⟨_, -, rfl⟩ := Base.map_ok_iff.mp hmsg
+    · cases hmsg
       exact ⟨rfl, rfl, rfl⟩
     · cases hmsg
       exact ⟨rfl, rfl, rfl⟩

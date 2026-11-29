@@ -300,7 +300,7 @@ theorem processTransaction_gasLeft_le_of_glamsterdam {env : BlockEnvironment for
         .ok target ∧
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
       transactionMessage env ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some⟩
-          bought included.sender target gas.execution tx = .ok message ∧
+          included.sender target gas.execution tx = .ok message ∧
       processMessageCall (Meter := StateGasMeter) env.chainId.toNat
           { message with reservoir := gas.reservoir } bought
           (startSubstate fork env.coinbase included.sender target tx) tx.authorizations

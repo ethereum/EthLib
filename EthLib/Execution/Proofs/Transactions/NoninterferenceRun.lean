@@ -274,55 +274,6 @@ section Message
 
 variable {Meter : Type} [GasMeter Meter]
 
-/-- On a state that holds every code, the message of a transaction is built. -/
-private theorem exists_transactionMessage {env : BlockEnvironment fork}
-    (txEnv : TransactionEnvironment fork) {state : TransactionState} (hcodes : HasCodes state)
-    (sender target : Address) (gas : Nat) (t : Transaction) :
-    ∃ message, transactionMessage env txEnv state sender target gas t = .ok message := by
-  unfold transactionMessage
-  split
-  · rename_i to _
-    -- Only the code of the recipient must be held.
-    --
-    -- A call fetches it before it records the recipient.
-    obtain ⟨c, hc⟩ := hcodes to
-    rw [hc]
-    exact ⟨_, rfl⟩
-  · exact ⟨_, rfl⟩
-
-/-- Two messages of a transaction, built on two states, give the same run.
-
-They differ at most in the code that a call fetches, which the run ignores. -/
-private theorem processMessageCall_transactionMessage [LawfulGasMeter Meter]
-    {env : BlockEnvironment fork} {txEnv : TransactionEnvironment fork}
-    {state state' : TransactionState} {sender target : Address} {gas : Nat} {t : Transaction}
-    {message message' : Message fork}
-    (h : transactionMessage env txEnv state sender target gas t = .ok message)
-    (h' : transactionMessage env txEnv state' sender target gas t = .ok message')
-    (chainId reservoir : Nat) (start : TransactionState) (substate : Substate)
-    (auths : List Authorization) (paid : Std.ExtTreeSet Address) :
-    processMessageCall (Meter := Meter) chainId { message' with reservoir } start substate auths
-        paid =
-      processMessageCall (Meter := Meter) chainId { message with reservoir } start substate auths
-        paid := by
-  have htarget := (target_transactionMessage h).1
-  unfold transactionMessage at h h'
-  cases hto : t.to with
-  | some to =>
-    simp only [hto] at h h' htarget
-    obtain ⟨c, -, hm⟩ := map_ok_iff.mp h
-    obtain ⟨c', -, hm'⟩ := map_ok_iff.mp h'
-    have hcode : message' = { message with code := c' } := by
-      rw [← hm, ← hm']
-    rw [hcode]
-    exact processMessageCall_withCode (Meter := Meter) (message := { message with reservoir })
-      htarget c' start substate auths paid
-  | none =>
-    simp only [hto] at h h'
-    cases h
-    cases h'
-    rfl
-
 /-- The message of a transaction keeps every created account among the reads.
 
 It starts on a state that has created no account, and a call runs at its recipient. -/
@@ -370,24 +321,11 @@ private theorem parent_buyGas {env : BlockEnvironment fork} {tx tx' : Transactio
     (TransactionState.createdAccounts_modifyState h).trans
       (TransactionState.createdAccounts_modifyState hmid)⟩
 
-/-- Buying gas keeps the code of every account available. -/
-private theorem hasCodes_buyGas {env : BlockEnvironment fork} {tx tx' : TransactionState}
-    {sender : Address} {t : Transaction} (h : buyGas env tx sender t = .ok tx')
-    (hcodes : HasCodes tx) : HasCodes tx' := by
-  unfold buyGas at h
-  rw [paidBaseFee_empty] at h
-  obtain ⟨mid, hmid, h⟩ := bind_ok_iff.mp h
-  refine hasCodes_modifyState h (hasCodes_incrementNonce hmid hcodes) fun _ hf => .inl ?_
-  split at hf
-  · cases hf
-    rfl
-  · cases hf
-
 /-- A transaction that ends with its reads in the sets gives the same output on an agreeing block.
 
 The two outputs differ only in their states, which agree.
 
-The sets must cover the first block, and the second block must hold the code of every account.
+The sets must cover the first block.
 
 It holds from Paris, for any lawful gas meter. -/
 theorem runTransaction_agrees {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
@@ -395,8 +333,7 @@ theorem runTransaction_agrees {Meter : Type} [GasMeter Meter] [LawfulGasMeter Me
     {included : Included} {tx : Transaction} {account : Address → Prop}
     {slot : Address → Bytes32 → Prop} {code : Hash32 → Prop}
     (covers : CoversBlock block account code)
-    (hagree : BlockState.AgreesOn account slot code block other)
-    (hcodes : HasCodes (TransactionState.ofBlock other)) {output : TransactionOutput}
+    (hagree : BlockState.AgreesOn account slot code block other) {output : TransactionOutput}
     (h : runTransaction Meter env block included tx = .ok output)
     (hreads : ReadsIn account slot output.state) :
     ∃ output', runTransaction Meter env other included tx = .ok output' ∧
@@ -426,11 +363,7 @@ theorem runTransaction_agrees {Meter : Type} [GasMeter Meter] [LawfulGasMeter Me
     rw [hfresh.getAccount_eq (.inr hs)]
     exact htarget
   obtain ⟨bought', hbought', hagreeB⟩ := buyGas_agrees hfresh hs hbought
-  -- The message.
-  obtain ⟨message', hmessage'⟩ := exists_transactionMessage
-    { origin := included.sender, gasPrice := included.gasPrice,
-      blobVersionedHashes := fun _ => tx.blobHashes } (hasCodes_buyGas hbought' hcodes)
-    included.sender target (allocateGas fork tx included.intrinsicGas).execution tx (env := env)
+  -- The message reads no state, so both runs build the same one.
   have hrecipient : ∀ to, ({ message with
       reservoir := (allocateGas fork tx included.intrinsicGas).reservoir } : Message fork).target =
         some to → to = ({ message with
@@ -472,9 +405,9 @@ theorem runTransaction_agrees {Meter : Type} [GasMeter Meter] [LawfulGasMeter Me
   dsimp only [bind, Except.bind]
   rw [hbought']
   dsimp only [Except.mapError]
-  rw [hmessage']
+  rw [hmessage]
   dsimp only
-  rw [processMessageCall_transactionMessage hmessage hmessage', hout']
+  rw [hout']
   dsimp only
   rw [hsettle']
   dsimp only [Except.mapError]
@@ -485,15 +418,14 @@ theorem runTransaction_agrees {Meter : Type} [GasMeter Meter] [LawfulGasMeter Me
 
 The two outputs differ only in their states, which agree.
 
-The sets must cover the first block, and the second block must hold the code of every account.
+The sets must cover the first block.
 
 It holds from Paris, with the gas meter that each fork uses. -/
 theorem processTransaction_agrees (hfork : .paris ≤ fork) {env : BlockEnvironment fork}
     {block other : BlockState} {included : Included} {tx : Transaction}
     {account : Address → Prop} {slot : Address → Bytes32 → Prop}
     {code : Hash32 → Prop} (covers : CoversBlock block account code)
-    (hagree : BlockState.AgreesOn account slot code block other)
-    (hcodes : HasCodes (TransactionState.ofBlock other)) {output : TransactionOutput}
+    (hagree : BlockState.AgreesOn account slot code block other) {output : TransactionOutput}
     (h : processTransaction env block included tx = .ok output)
     (hreads : ReadsIn account slot output.state) :
     ∃ output', processTransaction env other included tx = .ok output' ∧
@@ -508,10 +440,10 @@ theorem processTransaction_agrees (hfork : .paris ≤ fork) {env : BlockEnvironm
   split at h
   · rename_i hglam
     rw [ite_eq_left_of_eq_true _ _ (eq_true hglam)]
-    exact runTransaction_agrees hfork covers hagree hcodes h hreads
+    exact runTransaction_agrees hfork covers hagree h hreads
   · rename_i hglam
     rw [ite_eq_right_of_eq_false _ _ (eq_false hglam)]
-    exact runTransaction_agrees hfork covers hagree hcodes h hreads
+    exact runTransaction_agrees hfork covers hagree h hreads
 
 /-- From Paris, a transaction that succeeds has read its sender. -/
 theorem sender_mem_processTransaction (hfork : .paris ≤ fork) {env : BlockEnvironment fork}
@@ -543,13 +475,11 @@ theorem sender_mem_processTransaction (hfork : .paris ≤ fork) {env : BlockEnvi
 
 The two outputs differ only in their states, which agree on those records.
 
-The second block must hold the code of every account.
-
 It holds from Paris. -/
 theorem processTransaction_agrees_of_tracker (hfork : .paris ≤ fork)
     {env : BlockEnvironment fork} {block other : BlockState} {included : Included}
-    {tx : Transaction} (hcodes : HasCodes (TransactionState.ofBlock other))
-    {output : TransactionOutput} (h : processTransaction env block included tx = .ok output)
+    {tx : Transaction} {output : TransactionOutput}
+    (h : processTransaction env block included tx = .ok output)
     (hagree : BlockState.AgreesOnTracker output.state block other) :
     ∃ output', processTransaction env other included tx = .ok output' ∧
       output' = { output with state := output'.state } ∧
@@ -557,7 +487,7 @@ theorem processTransaction_agrees_of_tracker (hfork : .paris ≤ fork)
         (accessedCode block output.state)
         output.state output'.state :=
   -- The tracker sets of the first run cover the first block.
-  processTransaction_agrees hfork (CoversBlock.ofTracker block output.state) hagree hcodes h
+  processTransaction_agrees hfork (CoversBlock.ofTracker block output.state) hagree h
     ⟨fun _ h => .inl h, fun _ _ h => .inl h⟩
 
 end EthLib.Execution.Transactions

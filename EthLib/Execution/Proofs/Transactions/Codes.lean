@@ -493,12 +493,7 @@ private theorem noMiss_runTransaction [LawfulGasMeter Meter] {env : BlockEnviron
   dsimp only at h
   rcases Base.bind_eq_error h with h | ⟨message, -, h⟩
   · unfold transactionMessage at h
-    split at h
-    · rename_i to _
-      obtain ⟨code, hcode⟩ := vb.1 to
-      rw [hcode] at h
-      cases h
-    · cases h
+    split at h <;> cases h
   rcases Base.bind_eq_error h with h | ⟨output, hOutput, h⟩
   · exact noMiss_processMessageCall vb _ h c rfl
   rcases Base.bind_eq_error h with h | ⟨⟨settled, used⟩, -, h⟩

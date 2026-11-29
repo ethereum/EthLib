@@ -433,14 +433,14 @@ private theorem getAccount_ofBlock {r : BlockRecord} {a : Address} :
 
 It carries the value of the transaction, and the data of a call to a recipient. -/
 private theorem transactionMessage_ok {fork : Fork} {env : BlockEnvironment fork}
-    {txEnv : TransactionEnvironment fork} {st : TransactionState} {sender target : Address}
-    {gas : Nat} {t : Transaction} {m : Message fork}
-    (h : transactionMessage env txEnv st sender target gas t = .ok m) :
+    {txEnv : TransactionEnvironment fork} {sender target : Address} {gas : Nat}
+    {t : Transaction} {m : Message fork}
+    (h : transactionMessage env txEnv sender target gas t = .ok m) :
     m.caller = sender ∧ m.target = t.to ∧ m.depth = 0 ∧ m.value = t.value ∧
       (t.to.isSome → m.data = t.data) := by
   unfold transactionMessage at h
   split at h
-  · obtain ⟨_, -, rfl⟩ := map_ok_iff.mp h
+  · cases h
     simp_all
   · cases h
     simp_all
@@ -449,9 +449,9 @@ private theorem transactionMessage_ok {fork : Fork} {env : BlockEnvironment fork
 
 It carries the value of the transaction, and the data of a call to a recipient. -/
 private theorem transactionStart_ok {fork : Fork} {env : BlockEnvironment fork}
-    {st : TransactionState} {sender target : Address} {price intrinsic : Nat} {t : Transaction}
+    {sender target : Address} {price intrinsic : Nat} {t : Transaction}
     {ms : Message fork × Substate}
-    (h : transactionStart env st sender target price intrinsic t = .ok ms) :
+    (h : transactionStart env sender target price intrinsic t = .ok ms) :
     ms.1.caller = sender ∧ ms.1.target = t.to ∧ ms.1.depth = 0 ∧ ms.1.value = t.value ∧
       (t.to.isSome → ms.1.data = t.data) := by
   unfold transactionStart at h
@@ -474,7 +474,7 @@ theorem runTransaction_eq_transactionStart {fork : Fork} (Meter : Type) [GasMete
       let target ← messageTarget sender (state.getAccount sender).nonce tx
       let state ← (buyGas env state sender tx).mapError .state
       let (message, substate) ←
-        transactionStart env state sender target included.gasPrice included.intrinsicGas tx
+        transactionStart env sender target included.gasPrice included.intrinsicGas tx
       let output ← processMessageCall (Meter := Meter) env.chainId.toNat message state substate
         tx.authorizations (paidWrites sender target tx)
       let gasLeft := output.gasLeft + output.reservoir
