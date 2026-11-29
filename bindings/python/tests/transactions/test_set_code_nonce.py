@@ -40,7 +40,7 @@ def _fee_market(nonce: int) -> bytes:
 
 def test_set_code_nonce_above_64_bits() -> None:
     """A nonce of 2^64 does not fit 64 bits, so the set-code transaction fails to decode."""
-    message = "decoding: field 1: scalarTooLarge 18446744073709551616 64"
+    message = "decoding: field 1: scalarTooLong 9 64"
     with raises(transactions.TransactionError, message):
         transactions.check("pectra", 1, _set_code(2**64))
 

@@ -1440,6 +1440,15 @@ Not yet released.
   `ackBacklog`, `Stream.pending`, `Session.backlog` and `Session.refuses` are new; `run_backlog`, `run_backlog_empty` and `run_keys` prove that a run keeps the backlog at most 256.
   `state_eq_closed_iff`, `run_mono`, `run_rst`, `run_fin_recv` and `FlagStep` (`Networking/Proofs/Libp2p/YamuxSession.lean`) gain `refused` in their statements; `run_fin_recv` also takes the hypothesis that the final stream is not refused.
 
+- RLP rejects a scalar whose byte string is longer than any value below its bound before it reads the value, with the new error `scalarTooLong size bits` (closes [#5086](https://github.com/ethereum/EthLib/issues/5086)).
+  A byte string of more than `(bits + 7) / 8` bytes used to fail with `scalarTooLarge value bits` once read; the 9 bytes of `2^64` as a 64-bit field now fail with `scalarTooLong 9 64`.
+  `scalarTooLarge` stays for a scalar of an allowed length whose value is still too big, such as `2` for a boolean.
+  In Lean, `Serialization.Rlp.RlpError` gains the constructor, with code 15, so a match on it needs a new case.
+  The RLPx message ID is read below `2^64`, an EthLib choice.
+  A longer ID fails as RLP, where it used to fail later, or to reach a capability whose IDs extend past `2^64`.
+  `splitFrame_append` and `decodeMessage_tooLarge` (`Networking/Proofs/Devp2p/P2p.lean`) take the hypothesis that the ID is below `2^64`.
+  The new `lt_of_splitFrame_append` states that an ID the reader accepts is below `2^64`.
+
 - In Lean, DER validation walks offsets into one buffer, and the sibling reader reads headers first ([#5107](https://github.com/ethereum/EthLib/issues/5107)).
   `Serialization.Der.children.go`, `children.goAt` and `validate.go` are removed; `headerAt`, `Header`, `headers`, `encodingLe`, `ascending`, `primitive`, `components` and `validate.walk` are new.
   In `Serialization/Proofs/Der.lean`, `children_go_zero` and `children_go_succ` are removed: use `children_eq`.

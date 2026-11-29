@@ -3154,6 +3154,9 @@ Without the check, a peer could claim any node ID in its Hello while it holds on
 In an active session, a Ping asks for a Pong.
 After a Disconnect, every frame is rejected.
 An ID from `0x10` on goes to the shared capability that holds it, and `route` gives that capability and the relative ID.
+`rlpx.md` gives the message ID no width; reading it below `2^64` is an EthLib choice.
+An ID of more than 8 bytes then fails on its length before its value is read, so a long ID costs no big-number decoding.
+Every message ID in use is far below that bound.
 
 `receive_beforeHello`, `receive_hello_active`, `receive_hello_unexpectedIdentity`, `receive_ping` and `receive_closed` (`Networking/Proofs/Devp2p/Session.lean`) state these steps.
 `receive_hello_of_respond` joins the two.

@@ -135,6 +135,9 @@ def _scalar_fault(prefix: str, value: bytes | list, bits: int = 256) -> str | No
         return f"{prefix}listAsScalar"
     if value[:1] == b"\0":
         return f"{prefix}leadingZeroInScalar"
+    # A byte string longer than any scalar below 2^bits fails on its length, before its value.
+    if len(value) > (bits + 7) // 8:
+        return f"{prefix}scalarTooLong {len(value)} {bits}"
     if int.from_bytes(value, "big") >= 2**bits:
         return f"{prefix}scalarTooLarge {int.from_bytes(value, 'big')} {bits}"
     return None
