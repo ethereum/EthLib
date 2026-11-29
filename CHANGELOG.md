@@ -1434,6 +1434,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- The libp2p QUIC TLS steps refuse a handshake message longer than 64 KiB, its header included, with the new error `cryptoBufferExceeded`, code 0x0d ([#5109](https://github.com/ethereum/EthLib/issues/5109)).
+  In Lean, `Networking.Quic.Tls.Handshake.Error` gains that constructor, so a match on it needs a new case.
+  `clientStep_ticket` (`Networking/Proofs/Quic/Tls/Handshake.lean`) takes the hypothesis `small : input.data.size ≤ maxMessageSize`.
+
 - In Lean, `Networking.Encoding.Protobuf.readRecord` takes the step budget of a group as its first argument, `fuel`, in place of measuring the rest of the input ([#5108](https://github.com/ethereum/EthLib/issues/5108)).
   Pass a budget at least the length of the input after its first byte, as the record loop does.
   `readRecord_group` and `readRecord_encodeRecord` (`Networking/Proofs/Encoding/Protobuf.lean`) take that budget and the bound `hfuel` on it.
