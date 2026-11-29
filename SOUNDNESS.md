@@ -4439,7 +4439,7 @@ The maximum seed lookahead is at least three epochs, an epoch has more than one 
 
 No theorem yet discharges origin coverage where the rule runs the no-conflict test.
 There the confirmed block is of an earlier epoch than the target, so Theorem 1 stays open.
-The confirmed-root coverage theorem does not supply this origin coverage, even from Fulu.
+The confirmed-root coverage theorem does not supply this origin coverage, even from Electra.
 Its confirmed root may predate the target epoch.
 Its coverage starts at the following slot, not at the call.
 `Execution.confirmedRoot_covers` applies only to the last call of a consecutive run, and `Execution.confirmedWalk_end_on_honest_heads` to any call of it before Gloas.
@@ -4503,8 +4503,10 @@ When the pulled-up epoch plus two exceeds the finalized state's epoch by more th
 The cross-store `finality` premise links one honest store's finalized block to another's justified chain.
 The chain must contain the finalized block if the justified epoch is at least the finalized epoch.
 The fork is from Electra and before Gloas, and the next fork is past the horizon.
+Every honest store and state of the execution has that one fork, so the theorem covers no run that crosses an upgrade, such as the Fulu upgrade from Electra.
+At Electra on the mainnet configuration, the horizon is therefore before Fulu's epoch 411392.
 It derives the agreement of honest blocks, the held states before the next fork and the justified chain of each store itself.
-`setting_runs_of_call` constructs the runs without a fork floor; the pin bound still needs Electra.
+`setting_runs_of_call` constructs the runs without a fork floor; only the setting's drift bound needs Electra.
 The endpoint above still assumes `JustifiedPinned`.
 Only the two preset theorems `justifiedPinned_of_setting.mainnet` and `.minimal` and `Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setting` call `justifiedPinned_of_setting`, and no endpoint calls any of them.
 
