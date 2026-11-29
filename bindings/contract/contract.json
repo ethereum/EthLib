@@ -14323,10 +14323,11 @@
      "codes":
      [{"constructor": "reusedId", "code": 101},
       {"constructor": "unknownStream", "code": 102},
+      {"constructor": "closedStream", "code": 104},
       {"constructor": "writeAfterClose", "code": 103}]}],
    "error_class": "MplexError",
    "docstring":
-   "The streams of one side after the frames it receives and sends, from an empty table.\n\nEach event says whether this side receives its bytes, and holds whole frames.\n\nThe streams come as their ID, whether this side opened them, and their state.\n\nA frame that does not decode, or that the side refuses, raises its error.\n\nThe error names the index of the event."},
+   "The streams of one side after the frames it receives and sends, from an empty table.\n\nEach event says whether this side receives its bytes, and holds whole frames.\n\nThe open streams come in order of ID, each with whether this side opened it and its state.\n\nA frame that does not decode, or that the side refuses, raises its error.\n\nThe error names the index of the event."},
   {"summary": "The bytes of a valid yamux frame.",
    "signature": "(frame: dict[str, Any]) -> bytes",
    "operation": "EthLib.Networking.Libp2p.Exports.yamuxEncodeExport",

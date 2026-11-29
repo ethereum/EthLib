@@ -3723,18 +3723,24 @@ They follow [mplex, "Protocol"](https://github.com/libp2p/specs/blob/4facaf9876d
 A stream is known by its ID and by whether this side opened it, since "Both parties can open a substream with the same ID".
 The flag of a frame says whether its writer opened the stream, so a received Initiator flag names a stream that the peer opened.
 A close closes the stream for its writer, and a reset closes both directions.
-A side's writes after its own close or reset, or after a reset it received, are refused as "a protocol violation".
+While a stream is in the table, a side's writes after its own close are refused as "a protocol violation", and so are this side's writes after a reset it received.
+A reset, or a close each way, takes the stream out of the table, and the rules below for a closed stream apply.
 `step_find?_of_ne` (`Networking/Proofs/Libp2p/MplexSession.lean`) proves that an accepted frame changes the state of its own stream only.
-`run_receive_writeAfterClose` proves that once the peer has closed or reset a stream, this side refuses its later data on it.
+`run_receive_writeAfterClose` proves that, from an empty table, once the peer has closed or reset a stream, this side refuses its later data on it, or drops it once the stream has closed both ways.
+`closed_of_reset` and `closed_of_closes` prove that a reset, or a close each way, closes a stream, and `run_closed_stays` that a closed stream never opens again.
 
-The source leaves three cases open.
-A NewStream on an ID and opener already in the table is `reusedId`: the source says only that reusing an ID after a close "may result in undefined behaviour".
-A frame on a stream not in the table is `unknownStream`, and the source fixes no reaction.
-A second close or a second reset by one side gets no error of its own, and is refused as a write after a close or a reset.
-A closed or reset stream stays in the table, so a later NewStream with its ID and opener is `reusedId`.
+The source leaves several cases open, and EthLib reads them as follows.
+The source says only that reusing an ID after a close "may result in undefined behaviour".
+EthLib's choice: each side's new IDs only grow, so a NewStream on an ID below the next one of its opener is `reusedId`, and a closed ID never opens again.
+A stream leaves the table once both directions are closed, by a close each way or by a reset of either side, so the table stays as small as the open streams.
+A frame on a stream never opened is `unknownStream`, and the source fixes no reaction.
+A second close by one side, while the stream is in the table, gets no error of its own, and is refused as a write after a close.
+A second reset, or a second close once both directions are closed, finds the stream gone: the peer's is dropped, and this side's is `closedStream`.
 Each side has its own close and its own reset, and a side may reset a stream after it closed it.
 This side writes nothing after it has received a reset, but the peer's reset may cross one that this side sent.
-Frames that the peer wrote before it learned of a reset by this side may also still arrive, so this side accepts and drops them until the peer closes or resets.
+Frames that the peer wrote before it learned of a reset by this side may also still arrive, and the table cannot tell them from other late frames once the stream has left it.
+So every frame of the peer on a closed stream is accepted and dropped, data or a close after both closes included, and a frame of this side on it is `closedStream`.
+This departs from the source's rule that a write after a close is a protocol violation, for the peer's frames once the stream has left the table.
 The export decodes every frame first, and the decoder refuses data over 1 MiB and data on a close or a reset.
 So the table does not check them again.
 The stream name of a NewStream is not read, since the source says that the protocol does not consider it.

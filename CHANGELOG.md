@@ -1434,6 +1434,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- An mplex session keeps only its open streams, in one tree map per opener, and a stream leaves once both directions are closed, by a close each way or by a reset of either side (part of [#5105](https://github.com/ethereum/EthLib/issues/5105)).
+  Each side's new stream IDs must be at least one above every ID it opened, so a NewStream on a closed ID, or below a later one, is `reusedId`.
+  A frame of the peer on a closed stream is dropped, and a frame of this side on one raises the new error `closedStream`, code 104.
+  So a frame of the peer after its own reset is dropped where it raised `writeAfterClose`, and so is its data after its close once this side has reset the stream.
+  A frame of the peer on a stream closed each way, data or a close included, is dropped where it raised `writeAfterClose`.
+  `mplex_session` lists the open streams only, in order of ID, the stream that this side opened first for one ID.
+  In Lean, `Mplex.Streams` is a structure with `ours`, `theirs`, `ourNext` and `theirNext`, and `Streams.next`, `Streams.start`, `Streams.closed` and `StreamState.finished` are new.
+  `find?_set_self` gives `none` for a finished stream, and `run_receive_writeAfterClose` (`Networking/Proofs/Libp2p/MplexSession.lean`) now starts from an empty table and concludes that the data is refused, or the stream has closed and the data is dropped.
+  `Blocked`, `blocked_step`, `blocked_foldlM` and `blocked_of_end` are removed; `closed_of_reset`, `closed_of_closes`, `run_open`, `run_next_mono` and `run_closed_stays` are new.
+
 - A yamux session keeps only its open streams, keyed by ID, and a stream leaves once both directions are closed, by FIN each way or by a RST of either side (part of [#5105](https://github.com/ethereum/EthLib/issues/5105)).
   Each side's new stream IDs must exceed every ID it opened, so a closed ID never opens again: a SYN at or below that mark is `reusedId`.
   A frame of the peer without SYN on a closed stream is dropped, and a frame of this side on it raises the new error `closedStream`, code 110.
