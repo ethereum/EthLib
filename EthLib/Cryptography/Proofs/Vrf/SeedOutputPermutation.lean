@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Vrf.SeedOutputRandomOracle
-public import EthLib.Cryptography.Proofs.Hash.Keccak.Sponge
+public import EthLib.Cryptography.Proofs.Vrf.Permutation
 
 /-!
 # Proofs: the outputs of the tree of a seed over a uniform permutation
@@ -22,10 +22,23 @@ The seed, the indices and the event are fixed before the permutation is drawn.
 namespace EthLib.Cryptography.Vrf
 
 open OracleComp
-open EthLib.Cryptography.Indifferentiability (Indifferentiable isQueryBound_listMapM)
+open EthLib.Cryptography.Indifferentiability (isQueryBound_listMapM)
 open EthLib.Cryptography.Sponge (spongeIndiffBound)
-open EthLib.Cryptography.Hash.Keccak (State RATE_256 blockCount keccak256With keccak256Cost
-  keccak256_indifferentiable)
+open EthLib.Cryptography.Hash.Keccak (State RATE_256 blockCount keccak256With keccak256Cost)
+
+/-- Computing the outputs of the tree of a seed costs two blocks of Keccak-256 per index. -/
+theorem isQueryBound_seedOutputs (seed : Seed) (indices : List UInt32) :
+    IsQueryBound (indices.mapM fun i => do
+        let s ← oracleHash (secretInput seed i)
+        oracleHash (outputInput i s))
+      (2 * indices.length) (fun m n => keccak256Cost m ≤ n) fun m n => n - keccak256Cost m := by
+  -- A secret input and an output input have 49 bytes each, so each index costs two blocks.
+  have hcost := isQueryBound_listMapM (hashCost := keccak256Cost) indices
+    (fun i => do
+      let s ← oracleHash (secretInput seed i)
+      oracleHash (outputInput i s)) (fun _ => 2) fun _ _ => by
+      simp [oracleHash, keccak256Cost, blockCount, RATE_256]
+  rwa [show (indices.map fun _ => 2).sum = 2 * indices.length by simp [Nat.mul_comm]] at hcost
 
 /-- **The outputs of the tree of a seed at `n` distinct indices, over a uniform permutation.**
 
@@ -46,24 +59,15 @@ theorem prEvent_seedOutputs_keccak256With_le_add (seed : Seed) (indices : List U
           Id.run (keccak256With (fun S => pure (π S)) (outputInput i
             (Id.run (keccak256With (fun S => pure (π S)) (secretInput seed i))))))] +
           spongeIndiffBound (2 ^ 1600) (2 ^ 512) (2 * indices.length) := by
-  -- The digests of Keccak-256 are those of the VRF.
-  have hind : Indifferentiable (Dg := Digest)
-      (fun π msg => Id.run (keccak256With (fun S => pure (π S)) msg)) keccak256Cost
-      (spongeIndiffBound (2 ^ 1600) (2 ^ 512)) :=
-    keccak256_indifferentiable
-  -- A secret input and an output input have 49 bytes each, so each index costs two blocks.
-  have hcost := isQueryBound_listMapM (hashCost := keccak256Cost) indices
-    (fun i => do
-      let s ← oracleHash (secretInput seed i)
-      oracleHash (outputInput i s)) (fun _ => 2) fun _ _ => by
-      simp [oracleHash, keccak256Cost, blockCount, RATE_256]
-  rw [show (indices.map fun _ => 2).sum = 2 * indices.length by simp [Nat.mul_comm]] at hcost
-  obtain ⟨hle, hge⟩ := hind.prEvent_le_add hcost P
+  -- With each hash call answered by `H`, each output hashes the hash of its secret input.
+  obtain ⟨hle, hge⟩ := prEvent_keccak256With_le_add (isQueryBound_seedOutputs seed indices)
+    (fun H => indices.map fun i => (H (outputInput i (H (secretInput seed i)).run)).run)
+    (fun _ => by
+      simp only [simulateQ_list_mapM, simulateQ_bind, oracleHash, simulateQ_spec_query, pure_bind,
+        List.mapM_pure])
+    P
   -- With a random oracle from an empty cache, the outputs are independent uniform values.
   rw [(run_seedOutputs_evalDistEq seed indices ∅ distinct fun _ _ _ _ => rfl).prEvent_eq] at hle hge
-  -- Over a fixed permutation, each hash call returns Keccak-256 over that permutation.
-  simp only [simulateQ_list_mapM, simulateQ_bind, oracleHash, simulateQ_spec_query,
-    List.mapM_pure, map_pure, bind_pure_comp] at hle hge
   exact ⟨hle, hge⟩
 
 end EthLib.Cryptography.Vrf

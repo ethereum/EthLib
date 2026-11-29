@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Vrf.OutputRandomOracle
-public import EthLib.Cryptography.Proofs.Hash.Keccak.Sponge
+public import EthLib.Cryptography.Proofs.Vrf.Permutation
 
 /-!
 # Proofs: the outputs of one secret over a uniform permutation
@@ -20,10 +20,9 @@ The secret, the indices and the events are fixed before the permutation is drawn
 namespace EthLib.Cryptography.Vrf
 
 open OracleSpec OracleComp ENNReal
-open EthLib.Cryptography.Indifferentiability (Indifferentiable isQueryBound_listMapM)
+open EthLib.Cryptography.Indifferentiability (isQueryBound_listMapM)
 open EthLib.Cryptography.Sponge (spongeIndiffBound)
-open EthLib.Cryptography.Hash.Keccak (State RATE_256 blockCount keccak256With keccak256Cost
-  keccak256_indifferentiable)
+open EthLib.Cryptography.Hash.Keccak (State RATE_256 blockCount keccak256With keccak256Cost)
 
 /-- **The outputs of one secret at distinct indices, over a uniform permutation.**
 
@@ -44,22 +43,18 @@ theorem prEvent_outputs_keccak256With_le_add (secret : Digest) (indices : List U
         Pr{let π ← $ᵗ (Equiv.Perm State)}[P (indices.map fun i =>
           Id.run (keccak256With (fun S => pure (π S)) (outputInput i secret)))] +
           spongeIndiffBound (2 ^ 1600) (2 ^ 512) indices.length := by
-  -- The digests of Keccak-256 are those of the VRF.
-  have hind : Indifferentiable (Dg := Digest)
-      (fun π msg => Id.run (keccak256With (fun S => pure (π S)) msg)) keccak256Cost
-      (spongeIndiffBound (2 ^ 1600) (2 ^ 512)) :=
-    keccak256_indifferentiable
   -- An output input has 49 bytes, so each hash call costs one block.
   have hcost := isQueryBound_listMapM (hashCost := keccak256Cost) indices
     (fun i => oracleHash (outputInput i secret)) (fun _ => 1) fun _ _ => by
       simp [oracleHash, keccak256Cost, blockCount, RATE_256]
   rw [show (indices.map fun _ => 1).sum = indices.length by simp] at hcost
-  obtain ⟨hle, hge⟩ := hind.prEvent_le_add hcost P
+  -- With each hash call answered by `H`, the outputs are the hashes of the output inputs.
+  obtain ⟨hle, hge⟩ := prEvent_keccak256With_le_add hcost
+    (fun H => indices.map fun i => (H (outputInput i secret)).run)
+    (fun _ => by simp only [simulateQ_list_mapM, oracleHash, simulateQ_spec_query, List.mapM_pure])
+    P
   -- With a random oracle from an empty cache, the outputs are independent uniform values.
   rw [(run_outputs_evalDistEq secret indices ∅ distinct fun _ _ => rfl).prEvent_eq] at hle hge
-  -- Over a fixed permutation, each hash call returns Keccak-256 over that permutation.
-  simp only [simulateQ_list_mapM, oracleHash, simulateQ_spec_query, List.mapM_pure, map_pure,
-    bind_pure_comp] at hle hge
   exact ⟨hle, hge⟩
 
 /-- **Two outputs of one secret at distinct indices, over a uniform permutation.**
