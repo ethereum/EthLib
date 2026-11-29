@@ -201,8 +201,9 @@ def readStrings : Json → Option (List String)
 def readCode (j : Json) : Option Nat :=
   -- The source types the code as a JSON number.
   --
-  -- EthLib reads a code only when it is a natural number: an integer, read as JSON-RPC reads one,
-  -- that is at least 0.
+  -- EthLib reads a code only when it is a natural number.
+  --
+  -- That is an integer, read as JSON-RPC reads one, that is at least 0.
   match Serialization.JsonRpc.integer "code" j with
   | .ok i => if 0 ≤ i then some i.toNat else none
   | .error _ => none

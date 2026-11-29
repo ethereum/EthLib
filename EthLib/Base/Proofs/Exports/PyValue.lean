@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.Exports.PyValueCore
+public import EthLib.Base.Proofs.HexDigits
 -- The theorem on the wrapper unfolds the conversion of an error into the result of an export.
 import all EthLib.Base.Exports.Result
 

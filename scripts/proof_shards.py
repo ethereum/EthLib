@@ -27,8 +27,10 @@ UNSHARDED_PROOFS = frozenset(
     }
 )
 
-# `PythonConversions` owns `EthLib.Base.Proofs.Exports.PyValue`, which `Exports` builds in stage 1.
-SPEC_EXPORTS_PROOF_MODULES = frozenset({"EthLib.Base.Proofs.Exports.PyValue"})
+# `PythonConversions` owns these proof modules, which `Exports` builds in stage 1.
+SPEC_EXPORTS_PROOF_MODULES = frozenset(
+    {"EthLib.Base.Proofs.Exports.PyValue", "EthLib.Base.Proofs.HexDigits"}
+)
 
 
 def direct_imports(root: Path, module: str) -> list[str]:

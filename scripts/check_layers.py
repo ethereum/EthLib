@@ -116,8 +116,8 @@ def meta_problems(
     An `elab` or a `meta def` written in a specification with no `meta import` is not seen here.
 
     A specification whose own imports are all in the toolchain does not count as reached.
-    It can run no other specification code, so a shared primitive such as the hex reader
-    can serve both the specification and the conversion core of the exports.
+    It can run no other specification code.
+    So a shared primitive, such as the hex reader, can serve the specification and the exports.
     """
     reaches: dict[str, bool] = {}
 
