@@ -139,6 +139,10 @@ private theorem skipGroup_succ_of_ok {fuel : Nat} {groups : List Nat} {bytes res
     | nil => simpa [skipGroup] using h
     | cons expected outer =>
       rw [skipGroup] at h ⊢
+      -- An empty input fails at once, whatever the steps left.
+      by_cases he : bytes.isEmpty = true
+      · simp [he, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+      simp only [he, Bool.false_eq_true, ite_false] at h ⊢
       cases hk : readKey bytes with
       | error e => simp [hk, bind, Except.bind] at h
       | ok k =>
@@ -175,25 +179,26 @@ private theorem skipGroup_encodeRecord {r : Record} (hr : r.WellFormed) {fuel ex
   | varint v =>
     simp only [encodeRecord, encodeValue, Value.wireType, List.append_assoc]
     rw [skipGroup, readKey_encodeKey h0 hmax (by decide)]
-    simpa [readScalar, readVarint_encode, bind, Except.bind, Except.map] using h1
+    simpa [encodeKey_ne_nil, readScalar, readVarint_encode, bind, Except.bind, Except.map] using h1
   | i64 bytes =>
     simp only [encodeRecord, encodeValue, Value.wireType, List.append_assoc]
     rw [skipGroup, readKey_encodeKey h0 hmax (by decide)]
-    simpa [readScalar, readFixed_append, bind, Except.bind, Except.map] using h1
+    simpa [encodeKey_ne_nil, readScalar, readFixed_append, bind, Except.bind, Except.map] using h1
   | len bytes =>
     simp only [encodeRecord, Value.wireType, List.append_assoc]
     rw [skipGroup, readKey_encodeKey h0 hmax (by decide)]
-    simpa [readScalar, readLen_encodeValue hv, bind, Except.bind, Except.map] using h1
+    simpa [encodeKey_ne_nil, readScalar, readLen_encodeValue hv, bind, Except.bind, Except.map]
+      using h1
   | group =>
     simp only [encodeRecord, encodeValue, Value.wireType, List.append_assoc]
     rw [skipGroup, readKey_encodeKey h0 hmax (by decide)]
     simp only [bind, Except.bind]
     rw [skipGroup, readKey_encodeKey h0 hmax (by decide)]
-    simpa [bind, Except.bind] using h
+    simpa [encodeKey_ne_nil, bind, Except.bind] using h
   | i32 bytes =>
     simp only [encodeRecord, encodeValue, Value.wireType, List.append_assoc]
     rw [skipGroup, readKey_encodeKey h0 hmax (by decide)]
-    simpa [readScalar, readFixed_append, bind, Except.bind, Except.map] using h1
+    simpa [encodeKey_ne_nil, readScalar, readFixed_append, bind, Except.bind, Except.map] using h1
 
 /-- Inside a group, well-formed records are skipped in at most two steps each. -/
 private theorem skipGroup_encodeRecords {rs : List Record} (hrs : ∀ r ∈ rs, r.WellFormed)
@@ -224,30 +229,37 @@ private theorem two_mul_length_le_encodeRecords (rs : List Record) :
 
 Its contents are well-formed records, and empty groups may be among them.
 
-The record holds the field number and a group value, and the bytes after the end key remain. -/
+The record holds the field number and a group value, and the bytes after the end key remain.
+
+The budget covers the encoded group after its first byte. -/
 theorem readRecord_group {field : Nat} (h0 : 0 < field) (h29 : field < 2 ^ 29)
-    {rs : List Record} (hrs : ∀ r ∈ rs, r.WellFormed) (rest : List UInt8) :
-    readRecord (encodeKey field 3 ++ encodeRecords rs ++ encodeKey field 4 ++ rest) =
+    {rs : List Record} (hrs : ∀ r ∈ rs, r.WellFormed) (rest : List UInt8) {fuel : Nat}
+    (hfuel : (encodeKey field 3 ++ encodeRecords rs ++ encodeKey field 4).length ≤ fuel + 1) :
+    readRecord fuel (encodeKey field 3 ++ encodeRecords rs ++ encodeKey field 4 ++ rest) =
       .ok (⟨field, .group⟩, rest) := by
   have hmax : field ≤ maxField := by simp only [maxField]; omega
   have hend : skipGroup 1 [field] (encodeKey field 4 ++ rest) = .ok rest := by
     rw [skipGroup, readKey_encodeKey h0 hmax (by decide)]
-    simp [skipGroup, bind, Except.bind]
+    simp [encodeKey_ne_nil, skipGroup, bind, Except.bind]
   have hs := skipGroup_encodeRecords hrs hend
   have hl := two_mul_length_le_encodeRecords rs
   have hk := List.length_pos_iff.mpr (encodeKey_ne_nil field 4)
-  obtain ⟨k, hlen⟩ : ∃ k, (encodeRecords rs ++ (encodeKey field 4 ++ rest)).length =
-      1 + 2 * rs.length + k :=
-    ⟨_, (Nat.add_sub_of_le (by simp only [List.length_append]; omega)).symm⟩
+  have hk3 := List.length_pos_iff.mpr (encodeKey_ne_nil field 3)
+  -- The budget covers the two steps of each record inside, and the end key.
+  obtain ⟨k, rfl⟩ : ∃ k, fuel = 1 + 2 * rs.length + k :=
+    ⟨_, (Nat.add_sub_of_le (by simp only [List.length_append] at hfuel; omega)).symm⟩
   simp only [readRecord, List.append_assoc]
   rw [readKey_encodeKey h0 hmax (by decide)]
-  simp [bind, Except.bind, hlen, skipGroup_add_of_ok k hs, pure, Except.pure]
+  simp [bind, Except.bind, skipGroup_add_of_ok k hs, pure, Except.pure]
 
 /-- Reading a well-formed record back from its encoding returns it.
 
-Its key needs a field number in range, and a length-delimited value is shorter than `2^64` bytes. -/
-theorem readRecord_encodeRecord {r : Record} (h : r.WellFormed) (rest : List UInt8) :
-    readRecord (encodeRecord r ++ rest) = .ok (r, rest) := by
+Its key needs a field number in range, and a length-delimited value is shorter than `2^64` bytes.
+
+The budget covers the encoded record after its first byte. -/
+theorem readRecord_encodeRecord {r : Record} (h : r.WellFormed) (rest : List UInt8) {fuel : Nat}
+    (hfuel : (encodeRecord r).length ≤ fuel + 1) :
+    readRecord fuel (encodeRecord r ++ rest) = .ok (r, rest) := by
   obtain ⟨field, value⟩ := r
   obtain ⟨h0, hmax, hv⟩ := h
   cases value with
@@ -267,6 +279,8 @@ theorem readRecord_encodeRecord {r : Record} (h : r.WellFormed) (rest : List UIn
     -- A group value is encoded empty: its start key, then its end key at once.
     simpa [encodeRecord, encodeValue, Value.wireType, encodeRecords, List.append_assoc] using
       readRecord_group (rs := []) h0 (Nat.lt_of_le_of_lt hmax (by simp [maxField])) (by simp) rest
+        (fuel := fuel)
+        (by simpa [encodeRecord, encodeValue, Value.wireType, encodeRecords] using hfuel)
   | i32 bytes =>
     simp [readRecord, encodeRecord, encodeValue, Value.wireType, List.append_assoc,
       readKey_encodeKey h0 hmax, readScalar, readFixed_append, bind, Except.bind, pure,
@@ -289,7 +303,7 @@ theorem records_go_encodeRecords {rs : List Record} (h : ∀ r ∈ rs, r.WellFor
     obtain ⟨b, bs, hb⟩ := List.exists_cons_of_ne_nil hne
     rw [he, hb]
     simp only [List.cons_append, records.go]
-    rw [← List.cons_append, ← hb, readRecord_encodeRecord hr]
+    rw [← List.cons_append, ← hb, readRecord_encodeRecord hr _ (by omega)]
     simp only [bind, Except.bind]
     rw [ih (fun r' hr' => h r' (by simp [hr'])) fuel (by omega)]
     simp
