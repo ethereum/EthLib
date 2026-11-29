@@ -51,7 +51,11 @@ SHARDS = tuple(dict.fromkeys(owner for _, owner in OWNERS if owner != "build"))
 def direct_imports(root: Path, module: str) -> list[str]:
     """The direct `EthLib.*` imports of one Lean module, in source order."""
     path = root / Path(*module.split(".")).with_suffix(".lean")
-    return [m for m in imports(path.read_text()) if m == "EthLib" or m.startswith("EthLib.")]
+    return [
+        m
+        for m in imports(path.read_text(encoding="utf-8"))
+        if m == "EthLib" or m.startswith("EthLib.")
+    ]
 
 
 def shard_targets(root: Path, shard: str) -> list[str]:

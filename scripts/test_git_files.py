@@ -93,7 +93,7 @@ class AddedLines(GitRepositoryTestCase):
             "binary.lean": {1, 2, 3, 4, 5},
         }
         # A text conversion would number the lines of its output, not those of the file.
-        (self.root / ".git/info/attributes").write_text("*.lean diff=shifted\n")
+        (self.root / ".git/info/attributes").write_text("*.lean diff=shifted\n", encoding="utf-8")
         self.assertEqual(added_lines(self.root, "base", lean), expected)
         settings = [
             ("diff.noprefix", "true"),

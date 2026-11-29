@@ -18,7 +18,7 @@ def repository(files: Mapping[str, str]) -> tempfile.TemporaryDirectory[str]:
     directory = tempfile.TemporaryDirectory()
     for path, text in files.items():
         (Path(directory.name) / path).parent.mkdir(parents=True, exist_ok=True)
-        (Path(directory.name) / path).write_text(text)
+        (Path(directory.name) / path).write_text(text, encoding="utf-8")
     return directory
 
 

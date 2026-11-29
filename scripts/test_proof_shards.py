@@ -79,7 +79,7 @@ class ProofShardsTests(unittest.TestCase):
             for module, imported in modules.items():
                 path = root / Path(*module.split(".")).with_suffix(".lean")
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text("".join(f"import {name}\n" for name in imported))
+                path.write_text("".join(f"import {name}\n" for name in imported), encoding="utf-8")
             self.assertEqual(
                 {shard: shard_targets(root, shard) for shard in SHARDS},
                 {
@@ -110,12 +110,17 @@ class ProofShardsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / WORKFLOW).parent.mkdir(parents=True)
-            (root / WORKFLOW).write_text(workflow.replace("          - crypto-pq\n", ""))
+            (root / WORKFLOW).write_text(
+                workflow.replace("          - crypto-pq\n", ""), encoding="utf-8"
+            )
             (root / "EthLib").mkdir()
-            (root / "EthLib/Proofs.lean").write_text("import EthLib.Cryptography.Proofs\n")
+            (root / "EthLib/Proofs.lean").write_text(
+                "import EthLib.Cryptography.Proofs\n", encoding="utf-8"
+            )
             (root / "EthLib/Cryptography").mkdir()
             (root / "EthLib/Cryptography/Proofs.lean").write_text(
-                "".join(f"import EthLib.Cryptography.Proofs.{name}\n" for name in ("Xmss", "Aes"))
+                "".join(f"import EthLib.Cryptography.Proofs.{name}\n" for name in ("Xmss", "Aes")),
+                encoding="utf-8",
             )
             missing = sorted(shard for shard in SHARDS if shard != "crypto-pq")
             self.assertEqual(
@@ -139,11 +144,11 @@ class ProofShardsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "EthLib").mkdir()
-            (root / "EthLib/Proofs.lean").write_text("")
+            (root / "EthLib/Proofs.lean").write_text("", encoding="utf-8")
             problems = [problem for problem in check_partition(root) if "matrix" in problem]
             self.assertEqual(problems, [f"{WORKFLOW} has no shard matrix"])
             (root / WORKFLOW).parent.mkdir(parents=True)
-            (root / WORKFLOW).write_text(swapped)
+            (root / WORKFLOW).write_text(swapped, encoding="utf-8")
             self.assertEqual([p for p in check_partition(root) if "matrix" in p], [])
 
     def test_module_of_artifact_handles_multi_suffix_lake_files(self) -> None:
@@ -181,7 +186,7 @@ class ProofShardsTests(unittest.TestCase):
             for rel in files:
                 path = build / rel
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(rel)
+                path.write_text(rel, encoding="utf-8")
 
             seen: dict[Path, str] = {}
             for owner in ("spec-exports", *SHARDS):
