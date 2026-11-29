@@ -170,8 +170,7 @@ private theorem extract_id_append (idE rest : ByteArray) :
     (idE ++ rest).extract idE.size (idE ++ rest).size = rest :=
   ByteArray.extract_append_eq_right rfl ByteArray.size_append
 
-/-- Frame data that starts with an encoded message ID below `2^64` splits into that ID and the
-bytes after it. -/
+/-- Frame data that starts with an encoded message ID below `2^64` splits into it and the rest. -/
 theorem splitFrame_append {id : Nat} {idE : ByteArray} (hid : encode (Item.scalar id) = .ok idE)
     (hlt : id < 2 ^ 64) (rest : ByteArray) : splitFrame (idE ++ rest) = .ok (id, rest) := by
   unfold splitFrame
