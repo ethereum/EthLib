@@ -122,8 +122,7 @@ private theorem length_filter_split (l : List Nat) (bound : Nat) :
 
 private theorem sum_map_const (l : List Nat) (value : Nat) :
     (l.map fun _ => value).sum = l.length * value := by
-  induction l <;> simp_all [Nat.add_mul]
-  omega
+  rw [List.map_const', List.sum_replicate_nat]
 
 private theorem claimPaths_lt {indices : List Nat} {depth : Nat}
     (uniform : ∀ index ∈ indices, levelOf index = depth) {node : Nat}

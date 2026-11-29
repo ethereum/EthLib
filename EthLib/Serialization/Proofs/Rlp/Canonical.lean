@@ -1,6 +1,7 @@
 module
 
 import EthLib.Base.Proofs.Bytes
+import EthLib.Base.Proofs.Except
 public import EthLib.Serialization.Proofs.Rlp.RoundTrip
 
 /-!
@@ -134,10 +135,7 @@ theorem readPrefix_ok {input : ByteArray} {first : UInt8} {pos stop : Nat} {kind
 
 /-- A mapped success comes from a success. -/
 theorem except_map_ok {α β : Type} (f : α → β) (r : Except RlpError α) (b : β) (h : r.map f = .ok b) :
-    ∃ a, r = .ok a ∧ f a = b := by
-  cases r with
-  | error e => simp [Except.map] at h
-  | ok a => exact ⟨a, rfl, by simpa [Except.map] using h⟩
+    ∃ a, r = .ok a ∧ f a = b := Base.map_ok_iff.mp h
 
 /-- The encoding of a byte string whose bytes are `payload`, after a prefix the decoder accepted. -/
 theorem encode_bytes_of_prefix (data : ByteArray) (pre : ByteArray) (hNotSingle : isSingleLowByte data = false)
