@@ -133,17 +133,6 @@ def SourceOnParentChain (store : Store preset fork) (checkpoint : Checkpoint)
     (computeEpochAtSlot preset parent.slot).toNat ≤ checkpoint.epoch.toNat + 2 ∧
     store.getCheckpointBlock parentRoot checkpoint.epoch = .ok checkpoint.root
 
-/-- A lookahead state from a state at or before a slot is at that slot. -/
-private theorem lookaheadState_slot {config : Config} {checks : SignatureChecks}
-    {base state : BeaconState preset fork} {start : Slot} (early : base.slot ≤ start)
-    (computed : lookaheadState config checks base start = .ok state) : state.slot = start := by
-  unfold lookaheadState at computed
-  split at computed
-  · exact (processSlots_slot (mapError_ok_iff.mp computed)).2
-  · rename_i notBelow
-    cases computed
-    exact UInt64.le_antisymm early (UInt64.not_lt.mp notBelow)
-
 variable {config : Config} {checks : SignatureChecks} {sources : BlockSources preset fork}
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
   {assignment : Assignment preset} {genesisTimeMs : UInt64} {J : Set ValidatorIndex}

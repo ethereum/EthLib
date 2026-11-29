@@ -4426,7 +4426,7 @@ If both events are by the limit, an up-to-date honest receiver's justified check
 That evidence is two honest stores with different justified or unrealized checkpoints of one epoch.
 With enough churn since the anchor, its stake inequality holds with no accountable key.
 
-`Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setting` in `Consensus/Proofs/ForkChoice/FastConfirmation/PinJustified.lean` derives the pin from Fulu until Gloas, under the setting's hypotheses.
+`Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setting` in `Consensus/Proofs/ForkChoice/FastConfirmation/PinJustified.lean` derives the pin from Electra until Gloas, under the setting's hypotheses.
 It derives the held-state bound from the fork window.
 It still assumes origin coverage.
 The setting uses BLS checks, and the anchor state's header matches the anchor block except for its zero state root.
@@ -4439,7 +4439,7 @@ The maximum seed lookahead is at least three epochs, an epoch has more than one 
 
 No theorem yet discharges origin coverage where the rule runs the no-conflict test.
 There the confirmed block is of an earlier epoch than the target, so Theorem 1 stays open.
-The confirmed-root coverage theorem does not supply this origin coverage, even from Fulu.
+The confirmed-root coverage theorem does not supply this origin coverage, even from Electra.
 Its confirmed root may predate the target epoch.
 Its coverage starts at the following slot, not at the call.
 `Execution.confirmedRoot_covers` applies only to the last call of a consecutive run, and `Execution.confirmedWalk_end_on_honest_heads` to any call of it before Gloas.
@@ -4456,7 +4456,7 @@ Each evidence alternative is relative to the anchor, so with enough churn since 
 The theorem covers executions whose honest stores verify signatures with BLS (`checks = .bls`).
 The specification's pulled-up head state processes slots with BLS checks, and a run under other checks can differ from it.
 From Electra it derives `QuorumDriftWithin`; before Electra it takes it as an assumption that no theorem discharges.
-At Electra `JustifiedPinned` stays a premise without a proof: `justifiedPinned_of_setting` covers Fulu up to Gloas.
+`JustifiedPinned` stays a premise: `justifiedPinned_of_setting` proves it from Electra up to Gloas under the setting's hypotheses.
 From Gloas it takes three premises, each saying nothing before Gloas.
 `room` says that the anchor's registry leaves room up to the horizon.
 `weights` says that the head reads of the configuration fit 64 bits for an active stake up to 2·10^17 Gwei.
@@ -4493,17 +4493,20 @@ The run also assumes `JustifiedPinned` at margin 0, `ByzantineCountedStake ancho
 The endpoint derives the signed justification inside, as the historical-anchor headlines do.
 It derives it from the Byzantine bound, a positive inclusion delay and the two conditions on the anchor.
 The Byzantine bound and the two conditions on the anchor are assumptions on the run; the anchor store checks neither condition.
-`justifiedPinned_of_setting` proves `JustifiedPinned` at any margin for `fusaka ≤ fork < glamsterdam`.
+`justifiedPinned_of_setting` proves `JustifiedPinned` at any margin for `pectra ≤ fork < glamsterdam`.
 Its mainnet and minimal instances discharge the preset conditions, not the assumptions on the run.
 Its conclusion allows a collision of two honest stores.
 It assumes the nonzero roots of the held block states and the absent parent of the anchor.
-It assumes the bounded honest store epochs, the stake floors and the unslashed counted voters.
-It also assumes the a priori guard at the finalized state for each head selected by an honest store (`PinGuarded`).
+It assumes the bounded honest store epochs, the stake floors, and that every honest validator is unslashed in each counted state through the limit.
+It also assumes the a priori guard at the finalized state for each head selected by an honest store (`PinGuarded`), only within the withdrawal delay of that state.
 When the pulled-up epoch plus two exceeds the finalized state's epoch by more than the withdrawal delay, the reserve alone covers three times the voters' stake, so the call cannot meet the strict stake threshold.
 The cross-store `finality` premise links one honest store's finalized block to another's justified chain.
 The chain must contain the finalized block if the justified epoch is at least the finalized epoch.
-The fork is from Fusaka and before Gloas, and the next fork is past the horizon.
+The fork is from Electra and before Gloas, and the next fork is past the horizon.
+Every honest store and state of the execution has that one fork, so the theorem covers no run that crosses an upgrade, such as the Fulu upgrade from Electra.
+At Electra on the mainnet configuration, the horizon is therefore before Fulu's epoch 411392.
 It derives the agreement of honest blocks, the held states before the next fork and the justified chain of each store itself.
+`setting_runs_of_call` constructs the runs without a fork floor; only the setting's drift bound needs Electra.
 The endpoint above still assumes `JustifiedPinned`.
 Only the two preset theorems `justifiedPinned_of_setting.mainnet` and `.minimal` and `Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setting` call `justifiedPinned_of_setting`, and no endpoint calls any of them.
 
@@ -4539,7 +4542,7 @@ The obligations of later calls are not read, so a caller may end the run at the 
 
 Three premises of this endpoint lack a proof on some fork it covers.
 No theorem derives `CallObligations`.
-No endpoint derives `JustifiedPinned`; `justifiedPinned_of_setting` covers only Fulu up to Gloas.
+The walk assumes `JustifiedPinned`; `justifiedPinned_of_setting` proves it from Electra up to Gloas under the setting's hypotheses.
 No theorem derives `QuorumDriftWithin` before Electra.
 
 `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedRoot.lean` states where the confirmed block of a slot comes from.
