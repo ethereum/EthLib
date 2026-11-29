@@ -49,18 +49,27 @@ structure Value where
   content : ByteArray
   encoded : ByteArray
 
-/-- Read the low-tag-number tag, length and value at offset `pos` (X.690 §§8.1.2, 8.1.3, 10.1).
+/-- The tag of one value, and where it lies in its input.
 
-It gives the value and the offset after it. -/
-def readAt (input : ByteArray) (pos : Nat) : Except Error (Value × Nat) := do
-  -- A count of bytes in an error is relative to the bytes from `pos`.
+The value starts at `offset`, its contents at `start`, and it ends before `stop`. -/
+structure Header where
+  tag : UInt8
+  offset : Nat
+  start : Nat
+  stop : Nat
+
+/-- Read the low-tag-number tag and the length at offset `pos` (X.690 §§8.1.2, 8.1.3, 10.1).
+
+The value must end by the offset `stop`, at most the size of the input.
+
+A larger `stop` fails as truncated. -/
+def headerAt (input : ByteArray) (pos stop : Nat) : Except Error Header := do
+  -- A count of bytes in an error is relative to the bytes from `pos` to `stop`.
   --
-  -- Only the value and its length octets are cut from the input.
-  --
-  -- So a read costs its own size, not the input's.
-  let left := input.size - pos
+  -- Only the length octets are copied, so a read costs at most 128 octets.
+  let left := stop - pos
   -- §8.1.1.1: an encoding has at least one identifier octet and one length octet.
-  if h : pos + 2 ≤ input.size then
+  if h : pos + 2 ≤ stop ∧ stop ≤ input.size then
     let tag := input[pos]
     let first := input[pos + 1]
     -- §8.1.2.2: one identifier octet, with the tag number from 0 to 30 in bits 5 to 1.
@@ -94,10 +103,20 @@ def readAt (input : ByteArray) (pos : Nat) : Except Error (Value × Nat) := do
           pure (length, 2 + count)
     -- §8.1.1.1 and §8.1.3.3: the contents octets follow the length octets, as many as it gives.
     if left < header + length then throw (.truncated (header + length) left)
-    -- The value keeps its contents and its whole encoding, then the offset after it.
-    let next := pos + header + length
-    return (⟨tag, input.extract (pos + header) next, input.extract pos next⟩, next)
+    return ⟨tag, pos, pos + header, pos + header + length⟩
   else throw (.truncated 2 left)
+
+/-- The value that a header describes, with its contents and its whole encoding. -/
+def Header.value (header : Header) (input : ByteArray) : Value :=
+  ⟨header.tag, input.extract header.start header.stop, input.extract header.offset header.stop⟩
+
+/-- Read the low-tag-number tag, length and value at offset `pos` (X.690 §§8.1.2, 8.1.3, 10.1).
+
+It gives the value and the offset after it. -/
+def readAt (input : ByteArray) (pos : Nat) : Except Error (Value × Nat) := do
+  let header ← headerAt input pos input.size
+  -- Only the value is cut from the input, so a read costs its own size, not the input's.
+  return (header.value input, header.stop)
 
 /-- Read one low-tag-number tag, length and value, and give the bytes after it.
 
@@ -119,22 +138,59 @@ def exact (tag : UInt8) (input : ByteArray) : Except Error Value := do
   -- No octet may follow the value.
   if rest.isEmpty then return value else throw (.trailing rest.size)
 
-/-- Read siblings, with at most one value per input byte. -/
-def children (input : ByteArray) : Except Error (List Value) := go input.size input
+/-- Read the headers of the siblings from offset `pos` to offset `stop`, in order.
+
+The offset `stop` is at most the size of the input, or a read fails as truncated. -/
+def headers (input : ByteArray) (pos stop : Nat) : Except Error (List Header) :=
+  go (stop - pos) pos []
 where
-  /-- Read the siblings from offset `pos`, each after the last. -/
-  goAt : Nat → ByteArray → Nat → Except Error (List Value)
+  /-- Read the siblings from offset `pos`, each after the last, after the reversed `read`. -/
+  go : Nat → Nat → List Header → Except Error (List Header)
     -- Unreachable: each read takes two bytes or more, so the fuel never runs out first.
-    | 0, input, pos =>
-      if input.size ≤ pos then .ok [] else .error (.truncated 2 (input.size - pos))
-    | fuel + 1, input, pos => do
+    | 0, pos, read => if stop ≤ pos then .ok read.reverse else .error (.truncated 2 (stop - pos))
+    | fuel + 1, pos, read =>
       -- §8.9.2, §8.10.2, §8.11.2 and §8.12.2: the contents are complete encodings, in turn.
-      if input.size ≤ pos then return []
-      -- Each value is read at its offset, so the bytes after it are never copied.
-      let (value, next) ← readAt input pos
-      return value :: (← goAt fuel input next)
-  /-- Read the siblings from the start of the input. -/
-  go (fuel : Nat) (input : ByteArray) : Except Error (List Value) := goAt fuel input 0
+      if stop ≤ pos then .ok read.reverse
+      else match headerAt input pos stop with
+        | .error e => .error e
+        -- The loop is a tail call, so a long list of siblings takes no stack.
+        | .ok header => go fuel header.stop (header :: read)
+
+/-- Read siblings, with at most one value per input byte. -/
+def children (input : ByteArray) : Except Error (List Value) := do
+  let found ← headers input 0 input.size
+  -- Each value is cut once from the input, never the bytes after it.
+  return found.map (·.value input)
+
+/-- Whether the octets of `input` from `i` to `j` come before those from `k` to `l`, or equal them.
+
+Octets compare in turn, and a proper prefix comes first.
+
+The offsets `j` and `l` are at most the size of the input. -/
+def encodingLe (input : ByteArray) (i j k l : Nat) : Bool := go (j - i) i k
+where
+  /-- Compare from the offsets `i` and `k`, with `n` octets left in the first range. -/
+  go : Nat → Nat → Nat → Bool
+    -- The first range ends, so it is a prefix of the second, or equal to it.
+    | 0, _, _ => true
+    | n + 1, i, k =>
+      -- The second range ends first, so it is a proper prefix of the first.
+      if l ≤ k then false
+      -- The first octets that differ decide.
+      else if input[i]! < input[k]! then true
+      else if input[k]! < input[i]! then false
+      else go n (i + 1) (k + 1)
+
+/-- Whether the encodings of the siblings come in ascending order (X.690 §11.6).
+
+Each sibling is compared with the next only, since the order is transitive. -/
+def ascending (input : ByteArray) : List Header → Bool
+  | [] => true
+  | first :: rest =>
+    match rest with
+    | [] => true
+    | second :: _ =>
+      encodingLe input first.offset first.stop second.offset second.stop && ascending input rest
 
 /-- A DER INTEGER, rejecting redundant sign octets (X.690 §8.3). -/
 def integer (value : Value) : Except Error Int := do
@@ -231,67 +287,93 @@ def fixedString (width : Nat) (bytes : List UInt8) : Bool :=
   -- The octets form whole characters, and each character is a Unicode scalar.
   state.1 == 0 && state.2.2
 
+/-- Validate one value of the certificate subset that has no components.
+
+Every other tag is rejected, among them the constructed strings that X.690 §10.2 forbids. -/
+def primitive (value : Value) : Except Error Unit :=
+  match value.tag.toNat with
+  -- BOOLEAN, §8.2 and §11.1.
+  | 1 => do let _ ← boolean value; pure ()
+  -- INTEGER, §8.3.
+  | 2 => do let _ ← integer value; pure ()
+  -- BIT STRING, §8.6.2 and §11.2.1, primitive as §10.2 asks.
+  | 3 => validBits value.content
+  -- OCTET STRING, §8.7.2: any contents octets, primitive as §10.2 asks.
+  | 4 => pure ()
+  -- NULL, §8.8.2: no contents octets.
+  | 5 => if value.content.isEmpty then pure () else throw .value
+  -- OBJECT IDENTIFIER, §8.19.
+  | 6 => do let _ ← oid value; pure ()
+  -- UTF8String, §8.23.10: the UTF-8 octets of ISO/IEC 10646, Annex D.
+  | 12 => if (String.fromUTF8? value.content).isSome then pure () else throw .value
+  -- PrintableString: the letters, the digits, the space and `' ( ) + , - . / : = ?`.
+  --
+  -- X.680 §41.4, Table 10, lists those characters.
+  | 19 =>
+    if value.content.data.toList.all (fun byte =>
+      (48 ≤ byte.toNat && byte.toNat ≤ 57) ||
+      (65 ≤ byte.toNat && byte.toNat ≤ 90) ||
+      (97 ≤ byte.toNat && byte.toNat ≤ 122) ||
+      ([32, 39, 40, 41, 43, 44, 45, 46, 47, 58, 61, 63] : List UInt8).contains byte)
+    then pure () else throw .value
+  -- IA5String: X.680 Table 8 gives registers 1 and 6, SPACE and DELETE, so octets below 0x80.
+  | 22 =>
+    if value.content.data.toList.all (fun b => b.toNat < 128) then pure ()
+    else throw .value
+  -- UniversalString, §8.23.7: four octets per character.
+  | 28 => if fixedString 4 value.content.data.toList then pure () else throw .value
+  -- BMPString, §8.23.8: two octets per character.
+  | 30 => if fixedString 2 value.content.data.toList then pure () else throw .value
+  | _ => throw (.tag none value.tag)
+
+/-- Read the components of a SEQUENCE or a SET of tag `tag`, from offset `start` to `stop`.
+
+The components of a SET OF must also come in ascending order (X.690 §11.6). -/
+def components (input : ByteArray) (tag : UInt8) (start stop : Nat) :
+    Except Error (List Header) := do
+  -- §8.9.2, §8.10.2, §8.11.2 and §8.12.2: the contents are complete encodings, in turn.
+  let found ← headers input start stop
+  -- §11.6: the components of a SET OF appear in ascending order, compared as octet strings.
+  --
+  -- No encoding is a proper prefix of another, so the zero padding of §11.6 never decides.
+  --
+  -- The tag 0x31 also marks a SET, whose components §10.3 orders by their tags instead.
+  --
+  -- EthLib asks the order of §11.6 of every value of that tag.
+  if tag = 49 ∧ ascending input found = false then throw .value
+  return found
+
 /-- Validate the certificate subset of DER values, including values inside a Name.
 
 Every other tag, primitive or constructed, is rejected.
 
-X.690 §§8.2–8.12, 8.19, 8.23 and 11 fix these encodings. -/
-def validate (value : Value) : Except Error Unit := go (value.encoded.size + 1) value
+X.690 §§8.2–8.12, 8.19, 8.23 and 11 fix these encodings.
+
+The walk reads offsets into the contents, and cuts out each primitive value once. -/
+def validate (value : Value) : Except Error Unit :=
+  -- SEQUENCE, SEQUENCE OF, SET and SET OF, constructed (§8.9.1, §8.10.1, §8.11.1, §8.12.1).
+  if value.tag = 48 ∨ value.tag = 49 then do
+    let found ← components value.content value.tag 0 value.content.size
+    walk value.content (value.content.size + 1) found
+  else primitive value
 where
-  go : Nat → Value → Except Error Unit
-    -- Unreachable: each level of nesting is at least two octets shorter than the one above it.
-    | 0, _ => .error .value
-    | fuel + 1, value => do
-      match value.tag.toNat with
-      -- BOOLEAN, §8.2 and §11.1.
-      | 1 => let _ ← boolean value; pure ()
-      -- INTEGER, §8.3.
-      | 2 => let _ ← integer value; pure ()
-      -- BIT STRING, §8.6.2 and §11.2.1, primitive as §10.2 asks.
-      | 3 => validBits value.content
-      -- OCTET STRING, §8.7.2: any contents octets, primitive as §10.2 asks.
-      | 4 => pure ()
-      -- NULL, §8.8.2: no contents octets.
-      | 5 => if value.content.isEmpty then pure () else throw .value
-      -- OBJECT IDENTIFIER, §8.19.
-      | 6 => let _ ← oid value; pure ()
-      -- UTF8String, §8.23.10: the UTF-8 octets of ISO/IEC 10646, Annex D.
-      | 12 => if (String.fromUTF8? value.content).isSome then pure () else throw .value
-      -- PrintableString: the letters, the digits, the space and `' ( ) + , - . / : = ?`.
-      --
-      -- X.680 §41.4, Table 10, lists those characters.
-      | 19 =>
-        if value.content.data.toList.all (fun byte =>
-          (48 ≤ byte.toNat && byte.toNat ≤ 57) ||
-          (65 ≤ byte.toNat && byte.toNat ≤ 90) ||
-          (97 ≤ byte.toNat && byte.toNat ≤ 122) ||
-          ([32, 39, 40, 41, 43, 44, 45, 46, 47, 58, 61, 63] : List UInt8).contains byte)
-        then pure () else throw .value
-      -- IA5String: X.680 Table 8 gives registers 1 and 6, SPACE and DELETE, so octets below 0x80.
-      | 22 =>
-        if value.content.data.toList.all (fun b => b.toNat < 128) then pure ()
-        else throw .value
-      -- UniversalString, §8.23.7: four octets per character.
-      | 28 => if fixedString 4 value.content.data.toList then pure () else throw .value
-      -- BMPString, §8.23.8: two octets per character.
-      | 30 => if fixedString 2 value.content.data.toList then pure () else throw .value
-      -- SEQUENCE, SEQUENCE OF, SET and SET OF, constructed (§8.9.1, §8.10.1, §8.11.1, §8.12.1).
-      | 48 | 49 =>
-        let values ← children value.content
-        -- §11.6: the components of a SET OF appear in ascending order, compared as octet strings.
+  /-- Validate the values that remain, first to last, each one's components before the next. -/
+  walk (input : ByteArray) : Nat → List Header → Except Error Unit
+    | _, [] => .ok ()
+    -- Unreachable: each value takes two octets or more, so the fuel never runs out first.
+    | 0, _ :: _ => .error .value
+    | fuel + 1, header :: rest =>
+      if header.tag = 48 ∨ header.tag = 49 then
+        match components input header.tag header.start header.stop with
+        | .error e => .error e
+        -- The components go before the values that remain, so the walk keeps the order.
         --
-        -- No encoding is a proper prefix of another, so the zero padding of §11.6 never decides.
-        --
-        -- The tag 0x31 also marks a SET, whose components §10.3 orders by their tags instead.
-        --
-        -- EthLib asks the order of §11.6 of every value of that tag.
-        if value.tag = 49 then
-          if (values.map (·.encoded.data.toList)).Pairwise (· ≤ ·) then pure ()
-          else throw .value
-        -- Each component is valid in turn.
-        values.forM (go fuel)
-      -- Every other tag is rejected, among them the constructed strings that §10.2 forbids.
-      | _ => throw (.tag none value.tag)
+        -- The walk is a tail call, so a deep nesting takes no stack.
+        | .ok found => walk input fuel (found ++ rest)
+      else
+        match primitive (header.value input) with
+        | .error e => .error e
+        | .ok () => walk input fuel rest
 
 /-! ## ECDSA signatures
 

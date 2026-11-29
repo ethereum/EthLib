@@ -249,3 +249,54 @@ if TYPE_CHECKING:
         assert_type(certificate.not_before, tuple[bool, int])
         assert_type(certificate.extensions[0]["oid"], bytes)
         assert_type(certificate.extensions[0]["critical"], bool)
+
+
+def _der(tag: int, content: bytes) -> bytes:
+    """One DER value: its tag, its length in the shortest form (X.690 §10.1), then its content."""
+    size = len(content)
+    if size < 0x80:
+        return bytes([tag, size]) + content
+    length = size.to_bytes((size.bit_length() + 7) // 8, "big")
+    return bytes([tag, 0x80 | len(length)]) + length + content
+
+
+def _nested(depth: int) -> bytes:
+    """An empty SEQUENCE inside `depth` more SEQUENCEs, built from the inside out."""
+    headers = []
+    size = 2
+    for _ in range(depth):
+        header = _der(0x30, bytes(size))[: -size or None]
+        headers.append(header)
+        size += len(header)
+    return b"".join(reversed(headers)) + b"\x30\x00"
+
+
+def _with_parameter(parameter: bytes) -> bytes:
+    """A certificate with the parameter in its signature algorithm, and an empty TBSCertificate."""
+    algorithm = _der(0x30, _der(0x06, bytes.fromhex("2a8648ce3d040302")) + parameter)
+    return _der(0x30, _der(0x30, b"") + algorithm + _der(0x03, b"\x00"))
+
+
+@pytest.mark.parametrize(
+    "parameter",
+    [
+        # A nesting of 100 000 SEQUENCEs.
+        _nested(100_000),
+        # A SET OF with 100 000 NULL components.
+        _der(0x31, b"\x05\x00" * 100_000),
+    ],
+)
+def test_validates_a_deep_or_wide_parameter(parameter: bytes) -> None:
+    # The parameter validates, so reading stops only at the empty TBSCertificate.
+    with raises(tls.TlsCertificateError, ERROR + "certificate") as info:
+        tls.read_certificate(_with_parameter(parameter))
+    assert info.value.code == 2
+
+
+def test_a_set_of_out_of_order_is_rejected() -> None:
+    parameter = _der(0x31, b"\x05\x00" * 1000 + b"\x02\x01\x00")
+    with raises(
+        tls.TlsCertificateError, ERROR + "der (EthLib.Serialization.Der.Error.value)"
+    ) as info:
+        tls.read_certificate(_with_parameter(parameter))
+    assert info.value.code == 1
