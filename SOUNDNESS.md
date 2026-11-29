@@ -88,15 +88,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1331 | 11 |
-| altair | 1348 | 11 |
-| bellatrix | 1349 | 11 |
-| shapella | 1360 | 11 |
-| dencun | 1369 | 11 |
-| pectra | 1390 | 11 |
-| fusaka | 1396 | 11 |
-| glamsterdam | 1520 | 13 |
-| hegota | 1509 | 13 |
+| phase0 | 1334 | 11 |
+| altair | 1351 | 11 |
+| bellatrix | 1352 | 11 |
+| shapella | 1363 | 11 |
+| dencun | 1372 | 11 |
+| pectra | 1393 | 11 |
+| fusaka | 1399 | 11 |
+| glamsterdam | 1523 | 13 |
+| hegota | 1512 | 13 |
 <!-- end generated -->
 
 ### XMSS
@@ -3750,17 +3750,21 @@ FIN closes the direction of its writer, and RST closes the stream at once.
 Data spends the window of its direction, which starts at 256 KiB by ["Flow Control"](https://github.com/libp2p/specs/blob/1a084b699d9d424ca7027edf350cf4184cd6f5bd/yamux/README.md#flow-control), and a Window Update adds its length to the window of the other direction.
 A Ping with SYN gets a Ping with ACK and the same value, and a Go Away from the peer marks the session.
 `receive_ping` (`Networking/Proofs/Libp2p/YamuxSession.lean`) proves the reply to a Ping.
-`run_parity` proves that every stream has a nonzero ID of its opener's parity.
+`run_parity` proves that every stream in the table has a nonzero ID of its opener's parity.
 `send_window` proves that the data sent on a stream is at most 256 KiB plus the deltas of the Window Updates received on it.
-`closed_iff` proves that a stream is closed iff each side sent FIN on it and no frame on it carried RST.
+The table keeps the open streams by ID, and a stream leaves it once both directions are closed: by FIN each way, or by a RST of either side.
+Each side keeps the highest ID that it opened, and a stream whose ID is at or below the mark of its opener and that is not in the table is closed.
+`closed_of_fin` and `closed_of_rst` prove that FIN both ways, or any RST, closes a stream, and `closed_iff` states which IDs are closed: those outside the table that some opening by the same side reached.
 
 The source leaves several cases open, and each refused one gets its own error.
 Data beyond the window of the receiver is `windowExceeded`, though the source says only to track the window and names no reaction.
-A frame from this side after either RST is `afterReset`, and so is a frame from the peer after its own RST, if this side has not reset the stream.
-Frames that the peer wrote before it learned of a RST by this side may still arrive, so once this side has reset a stream, it accepts and drops every later frame of the peer on it without SYN, a RST included; a SYN on its ID is still `reusedId`.
+Frames that the peer wrote before it learned of a RST by this side may still arrive, and the table cannot tell them from other late frames once the stream has left it.
+So every frame of the peer without SYN on a closed ID is accepted and dropped, and a frame of this side on it is `closedStream`.
+That covers an ID that its opener passed over, and data of the peer after its own FIN once both FINs are in, which is `afterFin` while this side's direction is still open.
 Nonempty data or FIN after its writer's FIN is `afterFin`, since FIN says "the sender will send no further data"; a Window Update after FIN is accepted, since the other direction may still be open.
 A second ACK is `unexpectedAck`, and so is an ACK from the side that opened the stream.
-A frame without SYN on a stream not in the table is `unknownStream`, and a closed or reset stream stays in the table, so its ID cannot open a stream again.
+A frame without SYN on an ID above the mark of its opener is `unknownStream`.
+The source asks a new StreamID to open a stream, and EthLib reads that as an ID above every ID that its writer opened, as the senders of the source allocate them in order; a SYN at or below that mark is `reusedId`, so a closed ID never opens again.
 A Data or Window Update frame on stream 0 is `sessionStream`, since the source reserves 0 for the session.
 The source says that SYN "should" be set to open a stream; a frame without SYN on a new ID is refused as `unknownStream`, a stricter reading.
 The windows are unbounded naturals, since the source fixes no maximum window.
@@ -3771,10 +3775,10 @@ Neither side is stopped from opening streams after a Go Away, since the source f
 EthLib keeps that bound for the streams that the peer opens, and leaves the streams that this side opens to the caller.
 A stream counts in the backlog until this side sends ACK or RST on it, or the peer resets it.
 A new stream of the peer past the bound is refused: this side answers with a Window Update that carries RST and a delta of 0, the reject of "Opening a stream".
-The opening frame is still read as usual, and later frames of the peer on the stream are dropped, like frames that cross a RST of this side.
+The opening frame is still read as usual, then the stream is closed at once, so later frames of the peer on it are dropped.
 The source also allows buffering such streams instead, in a bounded buffer; EthLib does not.
-`run_backlog` (`Networking/Proofs/Libp2p/YamuxSession.lean`) proves that a run of accepted frames keeps the backlog at most 256, from a table whose stream IDs are distinct.
-`run_keys` proves that every table reached from an empty session has distinct stream IDs, so `run_backlog_empty` gives the bound for every run from an empty session.
+The session counts the backlog as it goes, and `backlog_eq` proves that the count is that of the waiting streams in the table.
+`run_backlog` proves that a run of accepted frames keeps the backlog at most 256, and `run_backlog_empty` gives the bound for every run from an empty session.
 The export decodes every frame first, so the table does not check the size of the data again.
 
 ### The transaction pool of the eth protocol

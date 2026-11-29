@@ -1434,6 +1434,17 @@ Not yet released.
 
 ### Changes that break callers
 
+- A yamux session keeps only its open streams, keyed by ID, and a stream leaves once both directions are closed, by FIN each way or by a RST of either side (part of [#5105](https://github.com/ethereum/EthLib/issues/5105)).
+  Each side's new stream IDs must exceed every ID it opened, so a closed ID never opens again: a SYN at or below that mark is `reusedId`.
+  A frame of the peer without SYN on a closed stream is dropped, and a frame of this side on it raises the new error `closedStream`, code 110.
+  So `afterReset`, code 106, is gone: a frame of this side after a RST now raises `closedStream`, and a frame of the peer after its own RST is dropped.
+  After both FINs, a frame of this side, which a Window Update, an empty Data or a RST could be, raises `closedStream`, and every frame of the peer is dropped, where late data or FIN raised `afterFin` and a Window Update or RST changed the stream.
+  A frame without SYN on an ID that its opener passed over raised `unknownStream`; it now raises `closedStream` from this side and is dropped from the peer.
+  `yamux_session` lists the open streams only, in order of ID, so a closed or reset stream no longer appears.
+  In Lean, `Session` no longer derives `DecidableEq` and `Repr`, `Session.streams` is a `Std.TreeMap UInt32 Stream`, `Session` gains `localMax`, `remoteMax` and a counted `backlog`, `Stream.refused` and `Session.set` are removed, and `Session.put`, `Session.mark`, `Session.closed` and `Stream.finished` are new.
+  In `Networking/Proofs/Libp2p/YamuxSession.lean`, `closed_iff` now states which IDs are closed, `closed_of_fin`, `closed_of_rst`, `run_open`, `run_marks_mono` and `backlog_eq` are new, and `step_window` and `run_window` measure the room of a stream by `sendRoom` and take `TableOpen`.
+  `find?_set_self`, `find?_set_of_ne`, `isClient_set`, `FlagStep`, `step_flags`, `run_mono`, `run_prov`, `run_rst`, `run_fin_sent`, `run_fin_recv`, `state_eq_closed_iff` and `run_keys` are removed; `run_backlog` drops its hypothesis on distinct keys.
+
 - A yamux session refuses a stream that the peer opens past the ACK backlog of 256 streams ([#5104](https://github.com/ethereum/EthLib/issues/5104)).
   The stream is reset, its later frames from the peer are dropped, and `yamux_session` replies with a Window Update that carries RST.
   In Lean, `Networking.Libp2p.Yamux.Stream` gains the field `refused`, and `reply` takes the session before the frame as its first argument, so `receive` may now return that RST.
