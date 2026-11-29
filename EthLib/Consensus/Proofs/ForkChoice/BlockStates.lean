@@ -407,15 +407,8 @@ theorem Store.Reachable.anchorState_root
     SszType.hashTreeRoot anchorState = .ok anchorBlock.stateRoot := by
   induction reachable with
   | anchor made =>
-    unfold getForkchoiceStore at made
-    cases hashed : SszType.hashTreeRoot anchorState with
-    | error err => simp [hashed, bind, Except.bind, Except.mapError] at made
-    | ok root =>
-      simp only [hashed, bind, Except.bind, Except.mapError] at made
-      split at made
-      · simp [throw, throwThe, MonadExceptOf.throw] at made
-      · rename_i same
-        simp only [not_not.mp same]
+    obtain ⟨_, _, hashed, -⟩ := reads_of_getForkchoiceStore made
+    exact hashed
   | _ => assumption
 
 /-- A non-anchor block state has the block's slot and header with an empty state root. -/
