@@ -272,32 +272,19 @@ def decodeTransaction (fork : Fork) (bytes : ByteArray) : Except TransactionErro
 
 /-- The transaction that one item of the transactions of a block holds at `fork`.
 
-A list is a legacy transaction, at every fork.
+A list is a legacy transaction, and a byte string a typed one: its type, then its payload.
 
-A byte string is a typed transaction: its type, then its payload.
-
-[EIP-2718][eip-2718] tells the two forms of bytes apart by the first byte.
-
-A byte from `0` to `0x7f` is a type, and a byte from `0xc0` to `0xfe` starts a legacy transaction.
-
-From Glamsterdam, a byte string whose first byte is from `0xc0` to `0xfe` is a legacy transaction.
-
-No EIP says that a block may hold a legacy transaction in this form.
-
-EthLib accepts it all the same.
-
-The first byte `0xff` is a type that no fork has, as before Glamsterdam.
-
-[eip-2718]: https://eips.ethereum.org/EIPS/eip-2718#backwards-compatibility -/
+Both hold at every fork. -/
 def decodeBodyTransaction (fork : Fork) : Item → Except TransactionError Transaction
   -- `~L_T(T) = L_T(T)`, a list, for a legacy transaction.
   | .list items => (.legacy <$> Codec.ofItem (.list items)).mapError .decoding
   -- A byte string `(T_x) · RLP(L_T(T))` for a typed one.
   | .bytes bytes =>
     if h : 0 < bytes.size then
-      -- A type below `0xc0`, or from Glamsterdam a legacy transaction in bytes, but never `0xff`.
-      if bytes[0] < 0xc0 ∨ (.glamsterdam ≤ fork ∧ bytes[0] ≠ 0xff) then
-        decodeTransaction fork bytes
+      -- A type is at most `0x7f`, so a legacy transaction is never a byte string here.
+      --
+      -- https://eips.ethereum.org/EIPS/eip-2718#transactiontype-only-goes-up-to-0x7f
+      if bytes[0] < 0x80 then decodeTransaction fork bytes
       else .error (.unsupportedType bytes[0])
     else .error .emptyTransaction
 
