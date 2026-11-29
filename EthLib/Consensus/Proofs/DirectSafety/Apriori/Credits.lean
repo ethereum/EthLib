@@ -591,44 +591,44 @@ private theorem slot_same_epoch_data {m l : ForkedBeaconState preset}
       l.state.latestBlockHeader.slot = m.state.latestBlockHeader.slot ∧
       ∀ previous current base, flagPotential previous current base m =
         flagPotential previous current base l := by
-    obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
-    have advanceCopy := advanceOk
-    simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at advanceCopy
-    obtain ⟨next, nextOk, cached, cachedOk, epoched, epochOk, advancedEq⟩ := advanceCopy
-    have sum := (Uint64.addChecked_ok_iff.mp
-      (mapError_ok_iff.mp (liftAccessor_ok.mp nextOk))).2
-    simp only [UInt64.toNat_one] at sum
-    have lSlot : l.state.slot = next := by rw [processUpgrades_slot upgrades, ← advancedEq]
-    -- The slot stays inside the epoch, so it runs no epoch transition and no upgrade.
-    have notLast : ¬ next % preset.SLOTS_PER_EPOCH = 0 := by
-      intro last
-      have epochs := nextSlot_epoch_of_boundary sum last
-      have equal := congrArg UInt64.toNat same
-      rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, lSlot] at equal
-      omega
-    simp only [epochIfLast, notLast, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at epochOk
-    subst epochOk
-    have due : upgradeDue config ⟨m.fork, advanced⟩ = false := by
-      apply upgradeDue_of_not_first
-      rw [← advancedEq]
-      exact notLast
-    have kept := (Except.ok.inj ((processUpgrades_of_not_due due).symm.trans upgrades)).symm
-    have none : added = [] := by
-      have crossings : upgradeBalanceReplay (config := config) (checks := checks)
-          ⟨m.fork, advanced⟩ = .ok [] := by
-        unfold upgradeBalanceReplay
-        simp [due, pure, Except.pure]
-      simp only [Step.balanceEvents, cachedOk, nextOk, notLast, ↓reduceIte, advanceOk,
-        crossings, bind, Except.bind, pure, Except.pure, List.append_nil,
-        Except.ok.injEq] at addedOk
-      exact addedOk.symm
-    subst kept
-    obtain ⟨root, _, header⟩ := advanceSlot_latestBlockHeader advanceOk
-    obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-    refine ⟨none, by rw [← advancedEq]; exact sum, by rw [header]; split <;> rfl, ?_⟩
-    intro previous current base
+  obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
+  have advanceCopy := advanceOk
+  simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at advanceCopy
+  obtain ⟨next, nextOk, cached, cachedOk, epoched, epochOk, advancedEq⟩ := advanceCopy
+  have sum := (Uint64.addChecked_ok_iff.mp
+    (mapError_ok_iff.mp (liftAccessor_ok.mp nextOk))).2
+  simp only [UInt64.toNat_one] at sum
+  have lSlot : l.state.slot = next := by rw [processUpgrades_slot upgrades, ← advancedEq]
+  -- The slot stays inside the epoch, so it runs no epoch transition and no upgrade.
+  have notLast : ¬ next % preset.SLOTS_PER_EPOCH = 0 := by
+    intro last
+    have epochs := nextSlot_epoch_of_boundary sum last
+    have equal := congrArg UInt64.toNat same
+    rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, lSlot] at equal
+    omega
+  simp only [epochIfLast, notLast, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at epochOk
+  subst epochOk
+  have due : upgradeDue config ⟨m.fork, advanced⟩ = false := by
+    apply upgradeDue_of_not_first
     rw [← advancedEq]
-    rfl
+    exact notLast
+  have kept := (Except.ok.inj ((processUpgrades_of_not_due due).symm.trans upgrades)).symm
+  have none : added = [] := by
+    have crossings : upgradeBalanceReplay (config := config) (checks := checks)
+        ⟨m.fork, advanced⟩ = .ok [] := by
+      unfold upgradeBalanceReplay
+      simp [due, pure, Except.pure]
+    simp only [Step.balanceEvents, cachedOk, nextOk, notLast, ↓reduceIte, advanceOk,
+      crossings, bind, Except.bind, pure, Except.pure, List.append_nil,
+      Except.ok.injEq] at addedOk
+    exact addedOk.symm
+  subst kept
+  obtain ⟨root, _, header⟩ := advanceSlot_latestBlockHeader advanceOk
+  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+  refine ⟨none, by rw [← advancedEq]; exact sum, by rw [header]; split <;> rfl, ?_⟩
+  intro previous current base
+  rw [← advancedEq]
+  rfl
 
 /-- A successfully replayed step within one epoch records no penalty or inactivity event. -/
 theorem step_same_epoch_penaltyFree {m n : ForkedBeaconState preset}
@@ -1048,8 +1048,6 @@ theorem epoch_total_transport {r s : ForkedBeaconState preset}
   exact (total_active_congr
     ((activeKept_of_chainSteps inner.chainSteps).mono
       (getCurrentEpoch_le_activityFixedEpoch _)) same effective).symm.trans computed
-
-#print axioms step_same_epoch_penaltyFree
 
 end
 

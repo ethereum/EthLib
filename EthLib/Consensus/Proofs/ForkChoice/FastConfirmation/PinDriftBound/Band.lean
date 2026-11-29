@@ -313,8 +313,6 @@ def syncDebit (v : ℕ) (event : BalanceEvent preset) : ℕ :=
 def syncCredit (v : ℕ) (event : BalanceEvent preset) : ℕ :=
   if event.source = .sync then actualBalanceAt event.after v - actualBalanceAt event.before v else 0
 
-
-set_option autoImplicit false
 /-- The final balance plus debits covers the capped starting balance of a key that stays unslashed.
 
 Assume the run ends before Gloas.
@@ -445,90 +443,6 @@ theorem Run.partialDebit_le {x y : ForkedBeaconState preset}
   Nat.le_of_add_right_le (PinDrift.Internal.Run.partialDebit_net tail electra early high cutoff
     endpoint short v
     replayed)
-
-example {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (early : y.fork < .glamsterdam) (high : ℕ)
-    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    (v : ValidatorIndex) (val : Validator) (initial : x.state.validators.data[v.toNat]? = some val)
-    (xf : x.fork = .pectra) (yf : y.fork = .pectra)
-    (quotient : ℕ) (positive : 0 < quotient)
-    (guards : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
-      (step : Step config checks m n) (post : Run config checks n y),
-      (pre.snoc step).append post = tail → ∀ w, n.state.validators.data[v.toNat]? = some w →
-      (high + 1 < w.exitEpoch.toNat ∨
-        ∀ u, m.state.validators.data[v.toNat]? = some u → high + 1 < u.withdrawableEpoch.toNat) ∧
-      (getCurrentEpoch m.state).toNat < (getCurrentEpoch x.state).toNat +
-        preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat -
-          (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat ∧
-      quotient ≤ (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ∧
-      ∀ events, step.balanceEvents = .ok events → ∀ e ∈ events, e.source ≠ .crossing)
-    (stays : ∀ w, y.state.validators.data[v.toNat]? = some w → w.slashed = false)
-    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
-    min (actualBalanceAt x v.toNat) (withdrawalMaxEffectiveBalance preset x.fork val).toNat ≤
-      actualBalanceAt y v.toNat + (events.map (penaltyDebit v.toNat)).sum +
-        (events.map (PinDrift.Internal.syncDebit v.toNat)).sum + (events.map (floorPartialDebit
-          v)).sum := Run.balanceFloor_events_of_route shared tail genesis caps delay early high
-              endEpoch v val initial (Or.inr (by rw [xf, yf]; decide)) quotient positive guards
-              stays replayed
-
-example {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (early : y.fork < .glamsterdam) (high : ℕ)
-    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    (v : ValidatorIndex) (val : Validator) (initial : x.state.validators.data[v.toNat]? = some val)
-    (fulu : .pectra ≤ x.fork)
-    (quotient : ℕ) (positive : 0 < quotient)
-    (guards : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
-      (step : Step config checks m n) (post : Run config checks n y),
-      (pre.snoc step).append post = tail → ∀ w, n.state.validators.data[v.toNat]? = some w →
-      (high + 1 < w.exitEpoch.toNat ∨
-        ∀ u, m.state.validators.data[v.toNat]? = some u → high + 1 < u.withdrawableEpoch.toNat) ∧
-      (getCurrentEpoch m.state).toNat < (getCurrentEpoch x.state).toNat +
-        preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat -
-          (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat ∧
-      quotient ≤ (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ∧
-      ∀ events, step.balanceEvents = .ok events → ∀ e ∈ events, e.source ≠ .crossing)
-    (stays : ∀ w, y.state.validators.data[v.toNat]? = some w → w.slashed = false)
-    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
-    min (actualBalanceAt x v.toNat) (withdrawalMaxEffectiveBalance preset x.fork val).toNat ≤
-      actualBalanceAt y v.toNat + (events.map (penaltyDebit v.toNat)).sum +
-        (events.map (PinDrift.Internal.syncDebit v.toNat)).sum + (events.map (floorPartialDebit
-          v)).sum := Run.balanceFloor_events_of_route shared tail genesis caps delay early high
-              endEpoch v val initial (Or.inl (Or.inr fulu)) quotient positive guards stays replayed
-
-example {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (early : y.fork < .glamsterdam) (high : ℕ)
-    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    (v : ValidatorIndex) (val : Validator) (initial : x.state.validators.data[v.toNat]? = some val)
-    (activated : val.activationEpoch ≠ FAR_FUTURE_EPOCH)
-    (quotient : ℕ) (positive : 0 < quotient)
-    (guards : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
-      (step : Step config checks m n) (post : Run config checks n y),
-      (pre.snoc step).append post = tail → ∀ w, n.state.validators.data[v.toNat]? = some w →
-      (high + 1 < w.exitEpoch.toNat ∨
-        ∀ u, m.state.validators.data[v.toNat]? = some u → high + 1 < u.withdrawableEpoch.toNat) ∧
-      (getCurrentEpoch m.state).toNat < (getCurrentEpoch x.state).toNat +
-        preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat -
-          (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat ∧
-      quotient ≤ (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ∧
-      ∀ events, step.balanceEvents = .ok events → ∀ e ∈ events, e.source ≠ .crossing)
-    (stays : ∀ w, y.state.validators.data[v.toNat]? = some w → w.slashed = false)
-    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
-    min (actualBalanceAt x v.toNat) (withdrawalMaxEffectiveBalance preset x.fork val).toNat ≤
-      actualBalanceAt y v.toNat + (events.map (penaltyDebit v.toNat)).sum +
-        (events.map (PinDrift.Internal.syncDebit v.toNat)).sum + (events.map (floorPartialDebit
-          v)).sum := Run.balanceFloor_events_of_route shared tail genesis caps delay early high
-              endEpoch v val initial (Or.inl (Or.inl activated)) quotient positive guards stays
-              replayed
-#print axioms Run.balanceFloor_events_of_route
 
 end PinDrift.Internal
 

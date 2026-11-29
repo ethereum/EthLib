@@ -2083,7 +2083,6 @@ private theorem FloorTrace.slot_update {fork : Fork} {s t : BeaconState preset f
     rw [balance]
     omega
 
-set_option autoImplicit false
 /-- A slot extends the trace through the effective-balance update and preserves its debt.
 
 Assume the step ends before Gloas.

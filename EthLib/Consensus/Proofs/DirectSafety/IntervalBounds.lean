@@ -2574,27 +2574,6 @@ theorem _root_.EthLib.Consensus.Step.block_balanceEvents_no_penalties {fork : Fo
         replayed)).2.2 e mem
   exact free
 
-#print axioms Step.block_balanceEvents_no_penalties
-
-example {fork : Fork} {s t : BeaconState preset fork} {engine : ExecutionEngine preset fork}
-    {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, s⟩ = false}
-    {ok : applySignedBlock config checks engine s signed true = .ok t} (late : .glamsterdam ≤ fork)
-        :
-    (Step.block engine signed due ok).balanceEvents = .error (.accessor (.forkNotYetSpecified
-        fork)) := by
-  have early : ¬ fork < .glamsterdam := Nat.not_lt_of_ge late
-  simp only [Step.balanceEvents, early, ↓reduceDIte]
-  rfl
-
-example {fork : Fork} {s t : BeaconState preset fork} {engine : ExecutionEngine preset fork}
-    {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, s⟩ = false}
-    {ok : applySignedBlock config checks engine s signed true = .ok t} (early : fork <
-        .glamsterdam) :
-    ∃ events, (Step.block engine signed due ok).balanceEvents = .ok events ∧
-      ∀ e ∈ events, e.source ≠ .penalties ∧ e.source ≠ .inactivity := by
-  obtain ⟨events, replayed⟩ := (Step.block engine signed due ok).balanceEvents_ok early
-  exact ⟨events, replayed, Step.block_balanceEvents_no_penalties replayed⟩
-
 /-- A slashing site lowers no key that is unslashed at both its ends. -/
 private theorem intervalLoss_SlashingSite.nondebit {a b : ForkedBeaconState preset} {credit : Nat}
     (site : intervalLoss_SlashingSite config checks a b credit) (early : a.fork < .glamsterdam)

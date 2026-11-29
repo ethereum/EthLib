@@ -662,7 +662,6 @@ private theorem penaltyDebit_le_floor (i : ℕ) (events : List (BalanceEvent pre
     (events.map (penaltyDebit i)).sum ≤ (events.map (floorPenaltyDebit i)).sum :=
   List.sum_le_sum fun e _ => by unfold floorPenaltyDebit; omega
 
-set_option autoImplicit false
 /-- The balance plus non-pass debits bounds the effective balance up to the band and initial slack.
 
 A key unslashed at the start has a closed floor for either final slashing status.
@@ -1321,8 +1320,6 @@ theorem FloorTrace.run_potential_floor_slash
       · exact spare _ (by split <;> omega) _ _ ((Nat.mul_le_mul_left _
           (Nat.mul_le_mul_right _ fewer)).trans stale)
       · exact fresh
-
-set_option autoImplicit true
 
 /-- The per-key accounting trace of a branch, from a floor. -/
 private theorem FloorTrace.run_of_le_cap

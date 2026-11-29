@@ -394,8 +394,8 @@ theorem slashed_floor (h : Setting config checks g split fin pulled anc counted 
     exact envelope _ (by rw [atHead]; exact List.mem_cons_self)
   obtain ⟨last, trace, balance, debt, -, w, -, -, -, -, ceiling, startNone⟩ :=
     DirectSafety.Apriori.Internal.FloorTrace.run_of_le_cap_general (toFin.append toZ) tail
-      h.genesis h.caps (Internal.Setting.delay h) h.early high endEpoch i val initial (.inr
-          (Nat.le_refl _))
+      h.genesis h.caps (Internal.Setting.delay h) h.early high endEpoch i val initial
+      (.inr (Nat.le_refl _))
       (min (actualBalanceAt ⟨fork, zs⟩ i.toNat)
         (withdrawalMaxEffectiveBalance preset fork val).toNat) top _
       (Nat.min_le_right _ _) positive
@@ -615,15 +615,15 @@ private theorem segment_potential_slash (h : Setting config checks g split fin p
   obtain ⟨endEpoch, quotient, -, same, guards⟩ :=
     segment_guards h near i pre seg rest retained
   have two : 2 ≤ quotient := by
-    rw [same, minSlashingPenaltyQuotient_of_electra (Nat.le_trans (by decide : Fork.pectra ≤
-        .fusaka) h.fulu)]
-    simpa only [minSlashingPenaltyQuotient_of_electra (by decide : Fork.pectra ≤ .fusaka)] using
-        h.facts.quotient
+    rw [same, minSlashingPenaltyQuotient_of_electra
+      (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) h.fulu)]
+    simpa only [minSlashingPenaltyQuotient_of_electra (by decide : Fork.pectra ≤ .fusaka)]
+      using h.facts.quotient
   rw [← same]
   exact FloorTrace.run_potential_floor_slash (toFin.append pre) seg h.genesis h.caps
     (Internal.Setting.delay h) early
     (.inr (Nat.le_refl _)) h.bands (getCurrentEpoch pulled).toNat endEpoch i valW initialW
-        unslashed quotient two
+    unslashed quotient two
     guards segOk slack ρn ρd start pass
 
 /-- A state between two runs is of the fork of the start.

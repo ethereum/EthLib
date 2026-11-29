@@ -2250,8 +2250,6 @@ theorem getBeaconProposerIndex_slashDebit
 
 end SlashDebit
 
-
-set_option autoImplicit false
 /-- An epoch-crossing slot ends within the hysteresis bands if the fork does not advance.
 
 The same holds from Fulu when the slot ends before Gloas. -/
@@ -2328,11 +2326,4 @@ theorem Run.effective_origin {x y : ForkedBeaconState preset}
       · exact .inr ⟨k, head, rest.snoc step, by simp only [Run.append, split], kept.trans eq, below⟩
     · exact .inr ⟨n, pre.snoc step, .nil, rfl, rfl, set⟩
 
-
-#print axioms processUpgrades_eq_of_window
-#print axioms hysteresis_of_crossing_slot
-#print axioms Run.effective_aligned
-#print axioms effective_origin_slot
-#print axioms effective_origin_step
-#print axioms Run.effective_origin
 end EthLib.Consensus

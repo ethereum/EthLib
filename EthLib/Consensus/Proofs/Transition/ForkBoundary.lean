@@ -362,8 +362,6 @@ theorem processUpgrades_nextFork_ne {forked after : ForkedBeaconState preset} {n
   have done := processUpgrades_upgradeDue computed
   simpa [upgradeDue, scheduled, processUpgrades_slot computed, first] using done
 
-
-set_option autoImplicit false
 /-- Successful upgrades leave the state unchanged if the fork does not advance.
 
 The same holds from Fulu when the result is before Gloas. -/
