@@ -196,11 +196,14 @@ class ListedFiles(GitRepositoryTestCase):
         # A tracked file deleted from the working tree, a new file and an ignored one.
         (self.root / "gone.py").unlink()
         self.write({"new.py": "n\n", "ignored.py": "i\n", ".gitignore": "ignored.py\n"})
-        self.assertEqual(listed_files(self.root, "--", "*.py"), ["a.py", "b.py"])
+        self.assertEqual(listed_files(self.root, "*.py"), ["a.py", "b.py", "new.py"])
         self.assertEqual(
-            listed_files(self.root, "--cached", "--others", "--exclude-standard", "--", "*.py"),
-            ["a.py", "b.py", "new.py"],
+            listed_files(self.root), [".gitignore", "a.py", "b.py", "c.lean", "new.py"]
         )
+
+    def test_an_option_is_a_pathspec(self) -> None:
+        self.commit({"-s": "s\n", "a.py": "a\n"})
+        self.assertEqual(listed_files(self.root, "-s"), ["-s"])
 
 
 class Git(GitRepositoryTestCase):

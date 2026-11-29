@@ -2,9 +2,10 @@
 
 import ast
 import sys
+import textwrap
 from pathlib import Path
 
-from git_files import listed_files
+from git_files import GitError, listed_files
 from sentences import wrapped_lines
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -13,12 +14,9 @@ ROOT = Path(__file__).resolve().parent.parent
 def docstring_lines(docstring: str, first: int) -> list[tuple[int, str]]:
     """Return each line of a docstring with its number, the first stripped and the rest dedented."""
     # The first line follows the opening quotes, so its indentation says nothing.
-    head, *rest = docstring.split("\n")
-    indent = min((len(line) - len(line.lstrip(" ")) for line in rest if line.strip()), default=0)
-    return [
-        (first, head.strip()),
-        *((first + offset, line[indent:]) for offset, line in enumerate(rest, 1)),
-    ]
+    head, _, rest = docstring.partition("\n")
+    lines = [head.strip(), *textwrap.dedent(rest).split("\n")]
+    return list(enumerate(lines, first))
 
 
 def check_text(path: str, text: str) -> list[str]:
@@ -46,14 +44,18 @@ def check_text(path: str, text: str) -> list[str]:
 def check(root: Path) -> list[str]:
     """Each docstring problem of the Python files under the root."""
     problems: list[str] = []
-    for path in listed_files(root, "--cached", "--others", "--exclude-standard", "--", "*.py"):
+    for path in listed_files(root, "*.py"):
         problems += check_text(path, (root / path).read_text(encoding="utf-8"))
     return problems
 
 
 def main() -> int:
     """Print each problem that the check finds, and return the exit code."""
-    problems = check(ROOT)
+    try:
+        problems = check(ROOT)
+    except GitError as error:
+        print(error, file=sys.stderr)
+        return 2
     for problem in problems:
         print(problem, file=sys.stderr)
     return 1 if problems else 0

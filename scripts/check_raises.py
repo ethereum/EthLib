@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from typing import TypeGuard
 
-from git_files import listed_files
+from git_files import GitError, listed_files
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -128,7 +128,7 @@ def check(root: Path) -> list[str]:
     """Each use of a pytest exception matcher outside the helper module and the allowlist."""
     allowed, problems = read_allowlist(root)
     used = set()
-    for path in listed_files(root, "--cached", "--others", "--exclude-standard", "--", "*.py"):
+    for path in listed_files(root, "*.py"):
         if path == HELPER.as_posix():
             continue
         for line, what, function, bare in uses((root / path).read_text(encoding="utf-8")):
@@ -150,7 +150,11 @@ def check(root: Path) -> list[str]:
 
 def main() -> int:
     """Print each problem that the check finds, and return the exit code."""
-    problems = check(ROOT)
+    try:
+        problems = check(ROOT)
+    except GitError as error:
+        print(error, file=sys.stderr)
+        return 2
     for problem in problems:
         print(problem, file=sys.stderr)
     return 1 if problems else 0

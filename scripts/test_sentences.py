@@ -65,6 +65,24 @@ class OneRule(unittest.TestCase):
     def test_a_fence_closes_the_colon_above_it(self) -> None:
         self.assert_wraps(["Usage:", "```", "```", "then more."], [])
 
+    def test_a_run_on_after_a_colon_keeps_running(self) -> None:
+        self.assert_wraps(["Usage:", "then this runs", "onto here."], [1, 2])
+
+    def test_a_blank_line_closes_the_colon_above_it(self) -> None:
+        self.assert_wraps(["Usage:", "", "then more."], [])
+
+    def test_a_digit_after_a_colon_starts_a_sentence(self) -> None:
+        self.assert_wraps(["Values:", "2 bytes."], [])
+
+    def test_code_after_a_colon_starts_a_sentence(self) -> None:
+        self.assert_wraps(["Values:", "`x` is one."], [])
+
+    def test_an_indent_of_less_than_four_spaces_is_prose(self) -> None:
+        self.assert_wraps(["A sentence that", "   runs on."], [1])
+
+    def test_a_list_marker_alone_starts_an_item(self) -> None:
+        self.assert_wraps(["Steps", "1."], [])
+
     def test_a_wrapped_sentence_is_found_in_both(self) -> None:
         self.assert_wraps(["A sentence that runs", "onto the next line."], [1])
 

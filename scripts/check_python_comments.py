@@ -60,7 +60,9 @@ def check_text(path: str, text: str) -> list[Finding]:
 def main(argv: list[str]) -> int:
     """Print each wrapped sentence of the files, and return the exit code."""
     parser = argparse.ArgumentParser(description=__doc__.strip())
-    parser.add_argument("--all", action="store_true", help="check every tracked Python file")
+    parser.add_argument(
+        "--all", action="store_true", help="check every Python file that git tracks or would add"
+    )
     parser.add_argument("files", nargs="*", help="check these files")
     parser.add_argument("--github", action="store_true", help="print GitHub annotations")
     args = parser.parse_args(argv[1:])
@@ -68,7 +70,7 @@ def main(argv: list[str]) -> int:
         parser.error("give --all or at least one file")
     if args.all:
         try:
-            paths = listed_files(ROOT, "--", "*.py")
+            paths = listed_files(ROOT, "*.py")
         except GitError as error:
             parser.error(str(error))
         root = ROOT

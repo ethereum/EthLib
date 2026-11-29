@@ -104,6 +104,10 @@ class WrappedSentences(unittest.TestCase):
         self.assertEqual(wraps("x = 1  # one\n# two.\n"), [])
         self.assertEqual(wraps("def f():\n    # One\n    # two.\n    pass\n"), [3])
 
+    def test_code_is_indented_past_the_space_after_the_hash(self):
+        # Four spaces after the hash are three past the least indented line, so the line is prose.
+        self.assertEqual(wraps("# A sentence that\n#    runs on.\n"), [2])
+
     def test_strings_are_not_comments(self):
         self.assertEqual(wraps('x = """\n# One\n# two.\n"""\n'), [])
 
@@ -119,7 +123,7 @@ class Modes(unittest.TestCase):
             status = check.main(["check_python_comments.py", *args])
         return status, out.getvalue()
 
-    def test_all_tracked_files(self):
+    def test_all_files_that_git_tracks_or_would_add(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self.git(root, "init", "-q", "-b", "base")
@@ -128,6 +132,8 @@ class Modes(unittest.TestCase):
             self.git(root, "add", ".")
             self.git(root, "commit", "-q", "-m", "base")
             (root / "untracked.py").write_text("# One\n# two.\n")
+            (root / ".gitignore").write_text("ignored.py\n")
+            (root / "ignored.py").write_text("# One\n# two.\n")
 
             status, out = self.run_main(root, "--all", "--github")
             self.assertEqual(status, 1)
@@ -135,11 +141,18 @@ class Modes(unittest.TestCase):
                 out.splitlines(),
                 [
                     f"::error file=old.py,line=2,title=Python comment::{MESSAGE}",
-                    "1 wrapped comment line(s).",
+                    f"::error file=untracked.py,line=2,title=Python comment::{MESSAGE}",
+                    "2 wrapped comment line(s).",
                 ],
             )
             (root / "old.py").write_text("# One.\n# Two.\n")
+            (root / "untracked.py").write_text("# One.\n# Two.\n")
             self.assertEqual(self.run_main(root, "--all"), (0, "No wrapped comment lines.\n"))
+
+    def test_a_missing_file_is_skipped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = str(Path(tmp) / "missing.py")
+            self.assertEqual(self.run_main(Path(tmp), missing), (0, "No wrapped comment lines.\n"))
 
     def usage_error(self, root: Path, *args: str) -> str:
         stderr = io.StringIO()
@@ -160,7 +173,7 @@ class Modes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, environment):
             self.assertEqual(
                 self.usage_error(Path(tmp), "--all"),
-                "git ls-files -z -- '*.py':"
+                "git ls-files -z --cached --others --exclude-standard -- '*.py':"
                 " fatal: not a git repository (or any of the parent directories): .git",
             )
 

@@ -235,7 +235,7 @@ class Usage(unittest.TestCase):
         self.assertEqual(raised.exception.code, 2)
         self.assertEqual(
             stderr.getvalue().splitlines()[-1].partition(": error: ")[2],
-            "git ls-files -z --cached --others --exclude-standard -- bindings/python/ethlib:"
+            "git ls-files -z --cached --others --exclude-standard -- 'bindings/python/ethlib/*.py':"
             " fatal: not a git repository (or any of the parent directories): .git",
         )
 

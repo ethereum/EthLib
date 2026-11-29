@@ -175,8 +175,8 @@ def check_all(root: Path) -> list[str]:
     """Each conversion outside the allowlist, and each allowlist entry that matches none."""
     allowed, problems = read_allowlist(root)
     used: set[tuple[str, str, Rule]] = set()
-    listed = listed_files(root, "--cached", "--others", "--exclude-standard", "--", str(PACKAGE))
-    for path in (name for name in listed if name.endswith(".py")):
+    # The star of a pathspec matches a slash too, so the glob reaches every subpackage.
+    for path in listed_files(root, f"{PACKAGE.as_posix()}/*.py"):
         for item in findings(path, (root / path).read_text(encoding="utf-8")):
             key = (item.path, item.function, item.rule)
             if key in allowed:
