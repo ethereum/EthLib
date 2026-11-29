@@ -123,6 +123,42 @@ theorem Valid.london_le_next {v : ChainView} {checkSeal : Bool} (hv : v.Valid ch
 
 end ChainView
 
+/-- A number whose binary logarithm is below `d` is below `10^d`. -/
+private theorem lt_ten_pow_of_log2_lt {n d : Nat} (h : n.log2 < d) : n < 10 ^ d :=
+  calc n < 2 ^ (n.log2 + 1) := Nat.lt_log2_self
+    _ ≤ 2 ^ d := Nat.pow_le_pow_right (by decide) h
+    _ ≤ 10 ^ d := Nat.pow_le_pow_left (by decide) d
+
+/-- The comparison of two numbers scaled by powers of 10 decides the comparison it names. -/
+theorem scaledLt_eq (a x b y : Nat) : scaledLt a x b y = decide (a * 10 ^ x < b * 10 ^ y) := by
+  have hpos : ∀ k, 0 < 10 ^ k := fun k => Nat.pow_pos (by decide)
+  unfold scaledLt
+  split
+  · rename_i hyx
+    obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hyx
+    have hsplit : a * 10 ^ (y + d) = a * 10 ^ d * 10 ^ y := by rw [Nat.pow_add]; ac_rfl
+    simp only [hsplit, Nat.mul_lt_mul_right (hpos y), Nat.add_sub_cancel_left]
+    split
+    · rename_i hb
+      have := lt_ten_pow_of_log2_lt hb
+      rcases Nat.eq_zero_or_pos a with rfl | ha
+      · simp
+      · have : b < a * 10 ^ d := Nat.lt_of_lt_of_le this (Nat.le_mul_of_pos_left _ ha)
+        simp [Nat.pos_iff_ne_zero.mp ha]; omega
+    · rfl
+  · rename_i hyx
+    obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_lt (Nat.lt_of_not_le hyx))
+    have hsplit : b * 10 ^ (x + d) = b * 10 ^ d * 10 ^ x := by rw [Nat.pow_add]; ac_rfl
+    simp only [hsplit, Nat.mul_lt_mul_right (hpos x), Nat.add_sub_cancel_left]
+    split
+    · rename_i ha
+      have := lt_ten_pow_of_log2_lt ha
+      rcases Nat.eq_zero_or_pos b with rfl | hb
+      · simp
+      · have : a < b * 10 ^ d := Nat.lt_of_lt_of_le this (Nat.le_mul_of_pos_left _ hb)
+        simp [hb, this]
+    · rfl
+
 namespace BlockRecord
 
 /-- The tip at a percentile of two or more entries: the first one's, or one of the rest. -/
@@ -130,7 +166,9 @@ private theorem tipAt_cons_cons (p : Percentile) (total before tip gas : Nat) (b
     (rest : List (Nat × Nat)) :
     tipAt p total before ((tip, gas) :: b :: rest) =
       if p.num * total ≤ (before + gas) * 100 * 10 ^ p.exponent then tip
-      else tipAt p total (before + gas) (b :: rest) := rfl
+      else tipAt p total (before + gas) (b :: rest) := by
+  simp only [tipAt, scaledLt_eq, Nat.mul_one, Nat.pow_zero, Bool.not_eq_true',
+    decide_eq_false_iff_not, Nat.not_lt]
 
 /-- The tip at a percentile of a nonempty list is the tip of one of its entries. -/
 private theorem tipAt_mem (p : Percentile) (total : Nat) :
@@ -146,7 +184,7 @@ private theorem tipAt_mem (p : Percentile) (total : Nat) :
 /-- A gas share that reaches a percentile also reaches any lower percentile. -/
 private theorem reaches_of_lt {p q : Percentile} (hpq : p.lt q = true) {total s : Nat}
     (h : q.num * total ≤ s * 10 ^ q.exponent) : p.num * total ≤ s * 10 ^ p.exponent := by
-  simp only [Percentile.lt, decide_eq_true_eq] at hpq
+  simp only [Percentile.lt, scaledLt_eq, decide_eq_true_eq] at hpq
   have hpos : 0 < 10 ^ q.exponent := Nat.pow_pos (by decide)
   apply Nat.le_of_mul_le_mul_right _ hpos
   calc p.num * total * 10 ^ q.exponent = p.num * 10 ^ q.exponent * total := by ac_rfl

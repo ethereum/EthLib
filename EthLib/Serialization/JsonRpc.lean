@@ -183,8 +183,14 @@ def integer (what : String) : Json → Read Int
   -- JSON-RPC 2.0, section 5.1: the code MUST be an integer.
   --
   -- A JSON number `m * 10^(-e)` is one when `10^e` divides `m`.
+  --
+  -- The exponent can be billions, so the power is built only when `2^e` is at most `|m|`.
+  --
+  -- A multiple of `10^e` other than 0 is at least `2^e`, so its binary logarithm is at least `e`.
   | .num ⟨m, e⟩ =>
-    if m % 10 ^ e = 0 then pure (m / 10 ^ e) else reject s!"{what}: not an integer"
+    if m = 0 then pure 0
+    else if m.natAbs.log2 < e then reject s!"{what}: not an integer"
+    else if m % 10 ^ e = 0 then pure (m / 10 ^ e) else reject s!"{what}: not an integer"
   | _ => reject s!"{what}: not an integer"
 
 /-- A JSON boolean. -/
