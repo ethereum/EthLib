@@ -43,40 +43,12 @@ theorem processMessage_map_val {Meter : Type} [GasMeter Meter] [LawfulGasMeter M
     -- It rolls back a failure.
     (processMessage fork message state substate meter held).map Subtype.val =
       result.map (rollbackOnError state) := by
-  have ran' : ∀ within, runFrame (step fork) (step_decreases fork) message.gas
-      (processRunner fork message.gas)
-      (startFrame message (startState fork message state)
-        (if message.shouldTransferValue = true ∧ message.value ≠ 0 then
-          { substate with
-            logs := pushTransferLog fork substate.logs message.caller message.currentTarget
-              message.value
-            simulatedLogs := pushSimulatedTransferLog fork substate.simulatedLogs message.caller
-              message.currentTarget message.value } else substate)
-        meter) within = result := by
-    intro within
-    simp only [noValue, ite_false]
-    exact ran
-  rw [processMessage_unfold]
-  simp only [Except.map, noPrecompile, noValue, ite_false, bind, pure, Except.bind, Except.pure]
-  split <;> rename_i heq
-  · split at heq <;> rename_i heq'
-    · split at heq' <;> rename_i h3
-      · cases heq'
-        cases heq
-        have hr := (ran' _).symm.trans h3
-        subst hr
-        rfl
-      · cases heq'
-    · cases heq
-  · split at heq <;> rename_i heq'
-    · cases heq
-    · split at heq' <;> rename_i h3
-      · cases heq'
-      · cases heq'
-        cases heq
-        have hr := (ran' _).symm.trans h3
-        subst hr
-        rfl
+  rw [← ran, processMessage, processMessageWith.eq_def]
+  simp only [noValue, ite_false, pure_bind, noPrecompile, runFrame]
+  -- Projecting the bounded frame after rollback gives the rollback of its projection.
+  change Functor.map (f := Except EvmError) _ _ = Functor.map (f := Except EvmError) _ _
+  rw [Functor.map_map, Functor.map_map]
+  rfl
 
 /-- A message with value and no precompile ends as the run of its code from its frame ends.
 
@@ -101,41 +73,12 @@ theorem processMessage_map_val_value {Meter : Type} [GasMeter Meter] [LawfulGasM
         meter) held = result) :
     (processMessage fork message state substate meter held).map Subtype.val =
       result.map (rollbackOnError state) := by
-  have ran' : ∀ within, runFrame (step fork) (step_decreases fork) message.gas
-      (processRunner fork message.gas)
-      (startFrame message movedState
-        (if message.shouldTransferValue = true ∧ message.value ≠ 0 then
-          { substate with
-            logs := pushTransferLog fork substate.logs message.caller message.currentTarget
-              message.value
-            simulatedLogs := pushSimulatedTransferLog fork substate.simulatedLogs message.caller
-              message.currentTarget message.value } else substate)
-        meter) within = result := by
-    intro within
-    simp only [transfers, ne_eq, not_false_eq_true, and_self, ite_true]
-    exact ran
-  rw [processMessage_unfold]
-  simp only [Except.map, noPrecompile, transfers, ne_eq, not_false_eq_true, and_self, ite_true,
-    bind, pure, Except.bind, Except.pure, Except.mapError, moved]
-  split <;> rename_i heq
-  · split at heq <;> rename_i heq'
-    · split at heq' <;> rename_i h3
-      · cases heq'
-        cases heq
-        have hr := (ran' _).symm.trans h3
-        subst hr
-        rfl
-      · cases heq'
-    · cases heq
-  · split at heq <;> rename_i heq'
-    · cases heq
-    · split at heq' <;> rename_i h3
-      · cases heq'
-      · cases heq'
-        cases heq
-        have hr := (ran' _).symm.trans h3
-        subst hr
-        rfl
+  rw [← ran, processMessage, processMessageWith.eq_def]
+  simp only [transfers, ne_eq, not_false_eq_true, and_self, ite_true, moved, Except.mapError,
+    liftExcept, pure_bind, noPrecompile, runFrame]
+  change Functor.map (f := Except EvmError) _ _ = Functor.map (f := Except EvmError) _ _
+  rw [Functor.map_map, Functor.map_map]
+  rfl
 
 /-- A message with value that ends with a frame has moved its value. -/
 theorem moveEther_of_processMessage_eq_ok {message : Message fork} {state : TransactionState}
