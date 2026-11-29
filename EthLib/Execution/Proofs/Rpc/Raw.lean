@@ -135,7 +135,7 @@ private theorem outputRoots_receipts {fork : Fork} {transactions : List Transact
     {post : State.State} {roots : OutputRoots}
     (h : outputRoots transactions withdrawals output post = .ok roots) :
     receiptsRoot output.receipts = .ok roots.receipts := by
-  unfold outputRoots at h
+  rw [outputRoots_unfold] at h
   obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
   obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
   obtain ⟨_, hr, h⟩ := bind_ok_iff.mp h

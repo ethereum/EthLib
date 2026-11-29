@@ -432,15 +432,32 @@ def withdrawalsRootOf {fork : Fork} (withdrawals : Since .shapella fork (List Wi
   if h : .shapella ≤ fork then some <$> (withdrawalsRoot (withdrawals h)).mapError .trie
   else .ok none
 
+/-- Compute the roots of a block from its transactions and its output, in the monad `N`.
+
+The caller gives the computation of the state root, which runs after the transactions root. -/
+def outputRootsWith {fork : Fork} {N : Type → Type} [Monad N] [MonadExceptOf BlockError N]
+    (transactions : List Transaction) (withdrawals : Since .shapella fork (List Withdrawal))
+    (output : BlockOutput fork) (givenRoot : N Hash32) : N OutputRoots := do
+  let txRoot ← liftExcept ((transactionsRoot transactions).mapError BlockError.trie)
+  let postRoot ← givenRoot
+  let receiptRoot ← liftExcept ((receiptsRoot output.receipts).mapError BlockError.trie)
+  let withdrawalRoot ← liftExcept (withdrawalsRootOf withdrawals)
+  return ⟨txRoot, postRoot, receiptRoot, withdrawalRoot⟩
+
 /-- Compute the roots of a block from its transactions, its output and the state after it. -/
 def outputRoots {fork : Fork} (transactions : List Transaction)
     (withdrawals : Since .shapella fork (List Withdrawal)) (output : BlockOutput fork)
-    (post : State) : Except BlockError OutputRoots := do
-  let txRoot ← (transactionsRoot transactions).mapError .trie
-  let postRoot ← (stateRoot keccak256 post).mapError .trie
-  let receiptRoot ← (receiptsRoot output.receipts).mapError .trie
-  let withdrawalRoot ← withdrawalsRootOf withdrawals
-  return ⟨txRoot, postRoot, receiptRoot, withdrawalRoot⟩
+    (post : State) : Except BlockError OutputRoots :=
+  -- The state root commits to the whole state after the block.
+  outputRootsWith transactions withdrawals output ((stateRoot keccak256 post).mapError .trie)
+
+/-- The state root after a block, from the whole state after it, in the monad `N`.
+
+It is the state root of every block that runs on the whole state of its parent. -/
+def wholeStateRoot {N : Type → Type} [Monad N] [MonadExceptOf BlockError N]
+    (block : BlockState) : N Hash32 :=
+  -- The writes of the block apply to the state before it, and the root commits to the result.
+  liftExcept ((stateRoot keccak256 block.applyChanges).mapError BlockError.trie)
 
 /-- The checks of a block against what its body gave, in order, each with its error. -/
 def outputChecks {fork : Fork} (header : Header fork) (output : BlockOutput fork)
@@ -506,15 +523,19 @@ So a builder can run it before it fills those fields. -/
 def runBodyWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
     [Monad N] [MonadExceptOf BlockError N] (obs : BodyObserver M N fork) (chain : BlockChain)
     (block : Block fork Transaction) (overrides : BodyOverrides := {})
-    (blobGasPrice : Option Nat := none) : N (BodyResult fork) := do
+    (blobGasPrice : Option Nat := none)
+    (stateRootOf : BlockState → N Hash32 := wholeStateRoot) : N (BodyResult fork) := do
   -- The body runs in the environment of its header and of the recent hashes of the chain.
   let hashes ← liftExcept (recentHashes chain.recent)
   -- A simulation sets its base fee per blob gas here.
   let env := blockEnvironment chain.config hashes block.header blobGasPrice
   -- A simulation runs the body with its overrides.
   let output ← applyBodyWith obs chain.config env block ⟨chain.state, ∅, ∅, ∅, ∅⟩ overrides
-  let roots ← liftExcept
-    (outputRoots block.transactions block.withdrawals output output.block.applyChanges)
+  -- By default the state root commits to the whole state after the block.
+  --
+  -- A caller that holds only a part of the state gives the root from the writes of the block.
+  let roots ← outputRootsWith block.transactions block.withdrawals output
+    (stateRootOf output.block)
   return ⟨output, roots⟩
 
 /-- Run the body of `block` on the state of the chain `chain`, and compute the roots it gives.
@@ -558,7 +579,8 @@ With `checkSeal` off, the proof of work is left out, as for chains that run with
 From Hegotá it fails, since the rules of that fork are not yet specified here. -/
 def stateTransitionWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
     [Monad N] [MonadExceptOf BlockError N] (obs : BodyObserver M N fork) (chain : BlockChain)
-    (block : Block fork Transaction) (checkSeal : Bool := true) : N (BodyResult fork) := do
+    (block : Block fork Transaction) (checkSeal : Bool := true)
+    (stateRootOf : BlockState → N Hash32 := wholeStateRoot) : N (BodyResult fork) := do
   -- No EIP fixes the rules of Hegotá yet.
   if .hegota ≤ fork then throw (.aborted (.forkNotYetSpecified fork))
   -- The fork of the block is the one that the chain activates at it.
@@ -569,7 +591,9 @@ def stateTransitionWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExce
   -- The checks of the block: the size, the header and the ommers.
   liftExcept (checkBlock chain.config checkSeal chain.recent block)
   -- Then its body runs on the state after the parent, and gives the roots.
-  let result ← runBodyWith obs chain block
+  --
+  -- The state root comes from the given function, by default from the whole state.
+  let result ← runBodyWith obs chain block (stateRootOf := stateRootOf)
   -- Last, the block must agree with what the body gave.
   --
   -- The checks of the header against the output, in order.

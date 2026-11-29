@@ -159,7 +159,22 @@ theorem applyBody_unfold {fork : Fork} (config : ChainConfig) (env : BlockEnviro
   simp only [liftExcept_except]
   rfl
 
-/-- Running the body on its chain with no observer gives the output and its roots. -/
+/-- The roots of a block from the state after it unfold to their four computations, in order. -/
+theorem outputRoots_unfold {fork : Fork} (transactions : List Transaction)
+    (withdrawals : Since .shapella fork (List Withdrawal)) (output : BlockOutput fork)
+    (post : State) :
+    outputRoots transactions withdrawals output post = (do
+      let txRoot ← (transactionsRoot transactions).mapError .trie
+      let postRoot ← (stateRoot keccak256 post).mapError .trie
+      let receiptRoot ← (receiptsRoot output.receipts).mapError .trie
+      let withdrawalRoot ← withdrawalsRootOf withdrawals
+      return ⟨txRoot, postRoot, receiptRoot, withdrawalRoot⟩) := by
+  rw [outputRoots, outputRootsWith]
+  simp only [liftExcept_except]
+
+/-- Running the body on its chain with no observer gives the output and its roots.
+
+The state root is that of the whole state after the block. -/
 theorem runBody_unfold {fork : Fork} (chain : BlockChain) (block : Block fork Transaction)
     (overrides : BodyOverrides) (blobGasPrice : Option Nat) :
     runBody chain block overrides blobGasPrice = (do
@@ -169,7 +184,7 @@ theorem runBody_unfold {fork : Fork} (chain : BlockChain) (block : Block fork Tr
       let roots ← outputRoots block.transactions block.withdrawals output output.block.applyChanges
       return ⟨output, roots⟩) := by
   rw [runBody, runBodyWith]
-  simp only [liftExcept_except]
+  simp only [wholeStateRoot, liftExcept_except]
   rfl
 
 /-- The transition with no observer gives the post-state after the checks in order. -/

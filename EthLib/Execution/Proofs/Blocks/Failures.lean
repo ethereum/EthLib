@@ -451,7 +451,7 @@ theorem errorsMeet_stateTransition_of_plain {chain : BlockChain} {block : Block 
             fun _ _ => ErrorsMeet.pure _
       refine ErrorsMeet.bind (body hashes) fun output _ => ?_
       refine ErrorsMeet.bind ?_ fun _ _ => ErrorsMeet.pure _
-      unfold outputRoots
+      rw [outputRoots_unfold]
       refine ErrorsMeet.bind (trie _) fun _ _ => ?_
       refine ErrorsMeet.bind (trie _) fun _ _ => ?_
       refine ErrorsMeet.bind (trie _) fun _ _ => ?_

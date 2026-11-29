@@ -193,7 +193,7 @@ theorem outputRoots_state {transactions : List Transaction}
     {post : State} {roots : OutputRoots}
     (h : outputRoots transactions withdrawals output post = .ok roots) :
     stateRoot keccak256 post = .ok roots.state := by
-  unfold outputRoots at h
+  rw [outputRoots_unfold] at h
   obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
   obtain ⟨postRoot, hPost, h⟩ := bind_ok_iff.mp h
   obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
@@ -235,7 +235,7 @@ theorem outputRoots_transactions {transactions : List Transaction}
     {post : State} {roots : OutputRoots}
     (h : outputRoots transactions withdrawals output post = .ok roots) :
     transactionsRoot transactions = .ok roots.transactions := by
-  unfold outputRoots at h
+  rw [outputRoots_unfold] at h
   obtain ⟨_, htx, h⟩ := bind_ok_iff.mp h
   obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
   obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
@@ -249,7 +249,7 @@ theorem outputRoots_withdrawals {transactions : List Transaction}
     {post : State} {roots : OutputRoots} (hs : .shapella ≤ fork)
     (h : outputRoots transactions withdrawals output post = .ok roots) :
     ∃ r, withdrawalsRoot (withdrawals hs) = .ok r ∧ roots.withdrawals = some r := by
-  unfold outputRoots at h
+  rw [outputRoots_unfold] at h
   obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
   obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
   obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
