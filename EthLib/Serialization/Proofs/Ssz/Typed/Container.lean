@@ -385,6 +385,7 @@ theorem LawfulSszType.progressiveContainer {σ β : Type} [SszFields β] [Lawful
     (left : ∀ s, build (fields s) = s) (right : ∀ b, fields (build b) = b) :
     @LawfulSszType σ (SszType.progressiveContainer active names fields build) := by
   letI := SszType.progressiveContainer active names fields build
+  have ordinary := LawfulSszType.container named left right
   obtain ⟨last, narrow, set⟩ := layout
   obtain ⟨count, present, distinct⟩ := named
   have nonempty : descs β ≠ [] := fun empty => present (List.eq_nil_of_length_eq_zero (by
@@ -396,17 +397,8 @@ theorem LawfulSszType.progressiveContainer {σ β : Type} [SszFields β] [Lawful
         nonempty, ← set, List.count, count, distinct, LawfulSszFields.allWellFormed (β := β)]
     fits := fun s => .progressiveContainer (LawfulSszFields.fits (fields s)).1
       (LawfulSszFields.fits (fields s)).2
-    ofValue_toValue := fun s => by
-      simp [toValue, ofValue, LawfulSszFields.ofValues_toValues, left, Functor.map, Except.map]
-    toValue_of_ofValue := fun {value s} made => by
-      cases value <;> simp only [ofValue] at made <;> try cases made
-      rename_i values
-      cases read : ofValues (β := β) values with
-      | error fault => simp [read, Functor.map, Except.map] at made
-      | ok b =>
-        simp only [read, Functor.map, Except.map, Except.ok.injEq] at made
-        subst made
-        simp [toValue, right, LawfulSszFields.toValues_of_ofValues read]
+    ofValue_toValue := ordinary.ofValue_toValue
+    toValue_of_ofValue := ordinary.toValue_of_ofValue
     root_eq := fun s => by
       -- Every field has a root, and the container of those roots has the container's root.
       obtain ⟨roots, rooted⟩ := LawfulSszFields.roots_total (fields s)
@@ -416,13 +408,9 @@ theorem LawfulSszType.progressiveContainer {σ β : Type} [SszFields β] [Lawful
       change Fits (.progressiveContainer active names (descs β)) value at fits
       cases fits with
       | progressiveContainer paired each =>
-        cases read : ofValues (β := β) _ with
-        | error other => exact absurd read (LawfulSszFields.ofValues_ne_error paired each)
-        | ok b => simp [ofValue, read, Functor.map, Except.map]
-    encode_eq := fun s => by
-      simp only [encode, encodeStruct_eq, desc, toValue, serialize_progressiveContainer_seq]
+        exact ordinary.ofValue_ne_error (.container paired each)
+    encode_eq := ordinary.encode_eq
     decode_eq := fun data => by
-      simp only [decode, decodeStruct_eq, desc, Ssz.deserialize]
-      cases deserializeStruct (descs β) data <;> rfl }
+      simpa only [decode, desc, Ssz.deserialize, ofValue] using ordinary.decode_eq data }
 
 end EthLib.Serialization.Ssz
