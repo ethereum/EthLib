@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.List
+public import Std.Data.TreeMap
 public import EthLib.Networking.Libp2p.Yamux
 
 /-!
@@ -46,8 +47,6 @@ structure Stream where
   localReset : Bool := false
   /-- This side has received RST before it sent one. -/
   remoteReset : Bool := false
-  /-- This side refused the stream, which the peer opened past the ACK backlog, with RST. -/
-  refused : Bool := false
   /-- The bytes of data that this side may still send. -/
   sendWindow : Nat := initialWindow
   /-- The bytes of data that this side still accepts. -/
@@ -66,18 +65,16 @@ inductive StreamState where
   | localClosed
   /-- The peer has sent FIN, and this side has not. -/
   | remoteClosed
-  /-- Both sides have sent FIN. -/
+  /-- Both sides have sent FIN; such a stream leaves the table at once. -/
   | closed
-  /-- A side has sent RST. -/
+  /-- A side has sent RST; such a stream leaves the table at once. -/
   | reset
   deriving DecidableEq, Repr
 
 /-- The state of a stream: a reset first, then the closes, then whether it is acknowledged. -/
 def Stream.state (s : Stream) : StreamState :=
   -- RST closes the stream immediately, whatever FIN came before.
-  --
-  -- A refused stream is reset by this side, with the RST of its reply.
-  if s.localReset || s.remoteReset || s.refused then .reset
+  if s.localReset || s.remoteReset then .reset
   -- Once both sides have closed the connection with FIN, the stream is closed.
   else if s.localClosed && s.remoteClosed then .closed
   else if s.localClosed then .localClosed
@@ -91,15 +88,20 @@ def Stream.state (s : Stream) : StreamState :=
 structure Session where
   /-- This side is the client, which opens streams with odd IDs. -/
   isClient : Bool
-  /-- Each stream with its ID, in the order they opened. -/
-  streams : List (UInt32 × Stream) := []
+  /-- The open streams by ID; a stream leaves once both of its directions are closed. -/
+  streams : Std.TreeMap UInt32 Stream := {}
+  /-- The highest ID of a stream that this side opened, or 0. -/
+  localMax : UInt32 := 0
+  /-- The highest ID of a stream that the peer opened, or 0. -/
+  remoteMax : UInt32 := 0
+  /-- The streams of the table that the peer opened and that wait for an answer. -/
+  backlog : Nat := 0
   /-- This side has received Go Away; no rule reads it, so it informs the caller only. -/
   goneAway : Bool := false
-  deriving DecidableEq, Repr
 
 /-- The stream of an ID, if the table has it. -/
 def Session.find? (session : Session) (id : UInt32) : Option Stream :=
-  session.streams.lookup id
+  session.streams[id]?
 
 /-- The most streams that the peer may have opened and this side not yet answered. -/
 def ackBacklog : Nat := 256
@@ -108,11 +110,11 @@ def ackBacklog : Nat := 256
 
 A stream that the peer has reset needs no answer. -/
 def Stream.pending (s : Stream) : Bool :=
-  !s.localOpened && !s.acked && !s.localReset && !s.remoteReset && !s.refused
+  !s.localOpened && !s.acked && !s.localReset && !s.remoteReset
 
-/-- The ACK backlog: the number of streams that the peer opened and that wait for an answer. -/
-def Session.backlog (session : Session) : Nat :=
-  session.streams.countP (·.2.pending)
+/-- Whether both directions of a stream are closed: by FIN each way, or by a RST of either side. -/
+def Stream.finished (s : Stream) : Bool :=
+  s.localReset || s.remoteReset || (s.localClosed && s.remoteClosed)
 
 /-- Whether this side refuses the stream that a received frame opens, past the ACK backlog.
 
@@ -120,14 +122,31 @@ A frame that also resets the stream opens nothing that waits for an answer. -/
 def Session.refuses (session : Session) (frame : Frame) : Bool :=
   frame.hasFlag syn && !frame.hasFlag rst && ackBacklog ≤ session.backlog
 
-/-- The session with the stream of an ID set, in place if the table has it, else at the end. -/
-def Session.set (session : Session) (id : UInt32) (s : Stream) : Session :=
-  { session with streams := Base.replaceKey session.streams id s }
+/-- The session with a stream of an ID after a frame, `old` being the stream before it.
+
+A finished stream leaves the table, and the backlog counts the change of the stream. -/
+def Session.put (session : Session) (id : UInt32) (old : Option Stream) (s : Stream) :
+    Session :=
+  -- The backlog loses the stream as it was, and gains it as it is if it stays.
+  let before := if (old.map Stream.pending).getD false then 1 else 0
+  let after := if !s.finished && s.pending then 1 else 0
+  let backlog := session.backlog - before + after
+  -- EthLib's choice: a finished stream leaves the table, and its ID stays below the high mark.
+  if s.finished then { session with streams := session.streams.erase id, backlog }
+  else { session with streams := session.streams.insert id s, backlog }
 
 /-- Whether this side opens the streams of an ID: odd IDs for the client, even for the server. -/
 def Session.ownsId (session : Session) (id : UInt32) : Bool :=
   -- StreamID Field: the client side uses odd IDs, and the server even.
   (id.toNat % 2 == 1) == session.isClient
+
+/-- The highest ID of a stream that the opener of an ID, by its parity, has opened. -/
+def Session.mark (session : Session) (id : UInt32) : UInt32 :=
+  if session.ownsId id then session.localMax else session.remoteMax
+
+/-- Whether an ID is out of the table and at most the mark of its opener, so it can never open. -/
+def Session.closed (session : Session) (id : UInt32) : Bool :=
+  id != 0 && !session.streams.contains id && id ≤ session.mark id
 
 /-- Why a side refuses a frame. -/
 inductive YamuxSessionError where
@@ -135,7 +154,7 @@ inductive YamuxSessionError where
   | sessionStream
   /-- A frame opens a stream whose ID has the parity of the other side. -/
   | wrongParity (id : UInt32)
-  /-- A frame opens a stream that the table already has. -/
+  /-- A frame opens a stream whose ID is in the table, or not above every ID its writer opened. -/
   | reusedId (id : UInt32)
   /-- A frame without SYN names a stream that the table does not have. -/
   | unknownStream (id : UInt32)
@@ -143,8 +162,8 @@ inductive YamuxSessionError where
   | unexpectedAck (id : UInt32)
   /-- A frame of the side that did not open the stream, with neither ACK nor RST, before its ACK. -/
   | missingAck (id : UInt32)
-  /-- A frame from this side after either reset, or from the peer after its own reset. -/
-  | afterReset (id : UInt32)
+  /-- A frame from this side on an ID out of the table and at most the mark of its opener. -/
+  | closedStream (id : UInt32)
   /-- Data or FIN from a side that has sent FIN. -/
   | afterFin (id : UInt32)
   /-- Data longer than the window of its direction; the source names no reaction. -/
@@ -158,7 +177,7 @@ def YamuxSessionError.code : YamuxSessionError → UInt32
   | .reusedId _ => 103
   | .unknownStream _ => 104
   | .unexpectedAck _ => 105
-  | .afterReset _ => 106
+  | .closedStream _ => 110
   | .afterFin _ => 107
   | .windowExceeded _ _ _ => 108
   | .missingAck _ => 109
@@ -231,32 +250,36 @@ def step (remote : Bool) (session : Session) (frame : Frame) :
     let id := frame.streamId
     -- StreamID Field: the 0 ID is reserved to represent the session.
     if id = 0 then throw .sessionStream
-    -- Opening a stream: a data or window update frame with SYN and a new StreamID.
-    let s ← if frame.hasFlag syn then
-        if (session.find? id).isSome then throw (.reusedId id)
+    match session.find? id with
+    -- A stream in the table is open in at least one direction, and no side has reset it.
+    | some s =>
+      -- Opening a stream: SYN needs a new StreamID.
+      if frame.hasFlag syn then throw (.reusedId id)
+      return session.put id (some s) (← s.apply remote id frame)
+    | none =>
+      if frame.hasFlag syn then
         -- StreamID Field: the client side uses odd IDs and the server even, against collisions.
         if session.ownsId id == remote then throw (.wrongParity id)
-        pure ({ localOpened := !remote } : Stream)
+        -- Not in the source: EthLib reads a new StreamID as one above every ID its writer opened.
+        if id ≤ session.mark id then throw (.reusedId id)
+        let session := if remote then { session with remoteMax := id }
+          else { session with localMax := id }
+        let s ← ({ localOpened := !remote } : Stream).apply remote id frame
+        -- ACK backlog: an endpoint should at most allow a backlog of 256 streams.
+        --
+        -- So a new stream of the peer past it is reset, the reject of the section Opening a stream.
+        --
+        -- The frame is read as usual, then the stream leaves at once, as a reset one does.
+        if remote && session.refuses frame then return session
+        return session.put id none s
+      -- An ID at or below the mark of its opener names a stream that has left the table.
+      else if id ≤ session.mark id then
+        -- Not in the source: frames of the peer may cross a RST of this side, so they are dropped.
+        --
+        -- This side writes nothing more on such a stream.
+        if remote then return session else throw (.closedStream id)
       -- The source says only that SYN should be set; any other frame needs a stream in the table.
-      else match session.find? id with
-        | none => throw (.unknownStream id)
-        | some s => pure s
-    -- Not in the source: frames of the peer may cross a RST of this side, so they are dropped.
-    --
-    -- That holds for every frame without SYN, a RST included, and for a refused stream too.
-    if remote && (s.localReset || s.refused) then return session
-    -- RST resets the stream immediately.
-    --
-    -- Not in the source: after RST, nothing more is written, except by the crossing above.
-    if s.remoteReset || (!remote && (s.localReset || s.refused)) then throw (.afterReset id)
-    let s ← s.apply remote id frame
-    -- ACK backlog: an endpoint should at most allow a backlog of 256 streams.
-    --
-    -- So a new stream of the peer past it is reset, the reject of the section Opening a stream.
-    --
-    -- The frame itself is read as usual, since the peer sent it before it learned of the RST.
-    if remote && session.refuses frame then return session.set id { s with refused := true }
-    return session.set id s
+      else throw (.unknownStream id)
 
 /-- The reply to a frame received in a session, before that frame.
 

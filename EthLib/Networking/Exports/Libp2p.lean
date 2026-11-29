@@ -280,7 +280,7 @@ def yamuxSessionMessage : Yamux.YamuxSessionError → String
   | .reusedId i => s!"stream {i} was opened before"
   | .unknownStream i => s!"stream {i} is unknown"
   | .unexpectedAck i => s!"unexpected ACK on stream {i}"
-  | .afterReset i => s!"frame on stream {i} after its reset"
+  | .closedStream i => s!"frame on stream {i} after it closed"
   | .afterFin i => s!"data or FIN on stream {i} after its writer's FIN"
   | .windowExceeded i l w => s!"data of {l} bytes on stream {i} exceeds its window of {w}"
   | .missingAck i => s!"frame on stream {i} without ACK or RST before its ACK"
@@ -307,7 +307,7 @@ The first argument says whether this side is the client.
 
 Each event says whether this side receives its bytes, and holds whole frames.
 
-The streams come as their ID, their state, and the windows to send and to receive.
+The open streams come in order of ID, each with its state and the windows to send and to receive.
 
 Then come whether the side received Go Away, and the bytes of the frames it sends back.
 
@@ -329,7 +329,7 @@ def yamuxSessionExport (args : PyValue) : Result PyValue :=
           replies := replies ++ (Yamux.reply before frame).toArray.map
             fun r => (⟨(Yamux.encode r).toArray⟩ : ByteArray)
     -- Each stream crosses as its ID, its state name, and the windows to send and to receive.
-    let streams := session.streams.map fun ((id, s) : UInt32 × Yamux.Stream) =>
+    let streams := session.streams.toList.map fun ((id, s) : UInt32 × Yamux.Stream) =>
       (id.toNat, yamuxStateName s.state, s.sendWindow, s.recvWindow)
     -- Then come whether the side received Go Away, and the bytes of the frames it sends back.
     return (streams, session.goneAway, replies.toList)) args
