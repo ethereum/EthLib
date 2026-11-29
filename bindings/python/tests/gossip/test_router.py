@@ -414,6 +414,32 @@ def test_iwant_answers_stop_at_the_retransmission_limit() -> None:
     )
 
 
+def test_ihave_against_a_large_seen_cache() -> None:
+    # 5000 advertised IDs, all seen, against a seen cache of 50 000 IDs.
+    seen = tuple((i.to_bytes(20, "big"), 1_000) for i in range(50_000))
+    ids = tuple(i.to_bytes(20, "big") for i in range(0, 50_000, 10))
+    _, out = _receive(E, Rpc(control=Control(ihave=(_ihave(*ids),))), replace(JOINED, seen=seen))
+    assert out == Out()
+
+
+def test_iwant_against_a_large_message_cache() -> None:
+    # 5000 named IDs, none cached, against a message cache of 20 000 messages.
+    cached = tuple(
+        (i.to_bytes(20, "big"), Message(data=i.to_bytes(4, "big"), topic=TOPIC))
+        for i in range(20_000)
+    )
+    ids = tuple(i.to_bytes(20, "big") for i in range(20_000, 25_000))
+    _, out = _receive(
+        E, Rpc(control=Control(iwant=(IWant(message_ids=ids),))), replace(JOINED, mcache=(cached,))
+    )
+    assert out == Out()
+
+
+def test_seen_cache_keeps_the_latest_time_of_an_id() -> None:
+    state, _ = _receive(A, Rpc(), replace(JOINED, seen=((M_ID, 100), (M_ID, 900), (M_ID, 500))))
+    assert state.seen == ((M_ID, 900),)
+
+
 def test_gossip_below_threshold_is_ignored() -> None:
     state, _ = _receive(A, Rpc(publish=(M,)), JOINED)
     rpc = Rpc(
