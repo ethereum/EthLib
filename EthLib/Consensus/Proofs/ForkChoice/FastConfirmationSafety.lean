@@ -87,7 +87,9 @@ theorem Execution.confirmedWalk_end_on_honest_heads [DecidablePred (· ∈ J)]
     (terminal : HeldTerminalStakeFloor (e := e) horizon limit)
     -- An assumption on the run: the justification of each call's epoch is pinned.
     --
-    -- No endpoint derives it; from Fulu up to Gloas it follows only from further premises.
+    -- This walk takes it as a premise.
+    --
+    -- From Electra up to Gloas the pin follows under the setting's hypotheses.
     (pinned : JustifiedPinned (e := e) anchor.justifiedCheckpoint.epoch 0 0 limit)
     -- An assumption on the run: Byzantine stake is under two thirds in each vote-counting state.
     (byzantine : ByzantineCountedStake (e := e) anchor.justifiedCheckpoint.epoch 0 limit)

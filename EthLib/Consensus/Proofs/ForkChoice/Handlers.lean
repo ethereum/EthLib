@@ -4,6 +4,7 @@ public import EthLib.Base.Except
 public import EthLib.Consensus.ForkChoice.Handlers
 public import EthLib.Consensus.Proofs.ForkChoice.Head
 public import EthLib.Consensus.Proofs.Time
+import EthLib.Consensus.Proofs.Transition.StateTransition
 
 /-!
 # Proofs: the handlers of the fork choice
@@ -24,6 +25,17 @@ namespace EthLib.Consensus
 open Base Uint64 Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork}
+
+/-- A lookahead state from a state at or before a slot is at that slot. -/
+theorem lookaheadState_slot {config : Config} {checks : SignatureChecks}
+    {base state : BeaconState preset fork} {start : Slot} (early : base.slot ≤ start)
+    (computed : lookaheadState config checks base start = .ok state) : state.slot = start := by
+  unfold lookaheadState at computed
+  split at computed
+  · exact (processSlots_slot (mapError_ok_iff.mp computed)).2
+  · rename_i notBelow
+    cases computed
+    exact UInt64.le_antisymm early (UInt64.not_lt.mp notBelow)
 
 /-- Setting the votes at some positions leaves every other position as it was. -/
 theorem setPtcVotes_get_of_not_mem {n : Nat} {votes : Vector (Option Bool) n}
