@@ -3023,10 +3023,13 @@ private theorem slashed_deposit_held (h : Setting config checks g split fin pull
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) h.early
   have fuluU : .fusaka ≤ u.fork := Nat.le_trans h.fulu (fork_le_of_chainSteps pre.chainSteps)
   have toU := (toFin.append fromFin).append pre
-  obtain ⟨-, wdKept, -, size, persist, sameEpoch⟩ := Internal.Run.events_kept toU h.genesis
-    (Run.nil.snoc (Step.slot ok)) fuluU earlyW ok (.last .nil _) replayedEs e inStep dep
+  obtain ⟨-, wdKept, -, size, persist, sameEpoch⟩ := Internal.Run.events_kept
+    (toU.invariant h.genesis.invariant) (Run.nil.snoc (Step.slot ok))
+    (Nat.le_trans (by decide) fuluU) ok (.last .nil _) earlyW
+    replayedEs e inStep dep
   obtain ⟨au, foundU⟩ : ∃ au, u.state.validators.data[i]? = some au :=
-    ⟨_, Array.getElem?_eq_getElem (lt_of_lt_of_le (Array.getElem?_eq_some_iff.mp found).1 size)⟩
+    ⟨_, Array.getElem?_eq_getElem
+      (lt_of_lt_of_le (Array.getElem?_eq_some_iff.mp found).1 size.le)⟩
   have cleanU : au.slashed = false := by
     cases flag : au.slashed
     · rfl
@@ -3076,8 +3079,8 @@ private theorem slashed_deposit_held (h : Setting config checks g split fin pull
         ((Run.nil.snoc (Step.slot ok)).append post) (Nat.le_trans (by decide) fuluU) h.early charge
         member
       omega
-  · have keptM := Internal.kept_run toU h.genesis fuluU preR
-      (Nat.lt_of_le_of_lt step.chainStep.fork_le earlyN)
+  · have keptM := Run.registryKept (toU.invariant h.genesis.invariant)
+      (Nat.le_trans (by decide) fuluU) preR
     obtain ⟨le1, moved1⟩ := wdKept i au a foundU found unset
     obtain ⟨le2, moved2⟩ := keptM.withdrawable i au bm foundU foundM unset
     have e1 := UInt64.le_iff_toNat_le.mp le1

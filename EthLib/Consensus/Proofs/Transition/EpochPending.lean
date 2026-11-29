@@ -639,6 +639,27 @@ theorem processPendingDeposits_applied {electra : .pectra ≤ fork}
       by simpa using facts.bounded, facts.appliedSublist, facts.movedSublist, facts.perm,
       facts.applies⟩, rfl⟩
 
+/-- A pending deposit pass retains every existing validator at its index. -/
+theorem processPendingDeposits_getElem? {fork : Fork} {s t : BeaconState preset fork}
+    {electra : .pectra ≤ fork} (ok : processPendingDeposits config checks s electra = .ok t)
+    (i : Nat) (v : Validator) (found : s.validators.data[i]? = some v) :
+    t.validators.data[i]? = some v := by
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
+  -- A top-up keeps the registry, and a new validator goes after every existing index.
+  have kept := foldlM_ok_invariant
+    (fun u : BeaconState preset fork => u.validators.data[i]? = some v)
+    (fun u deposit u' previous step => by
+      rcases applyPendingDeposit_cases step with rfl | ⟨index, raised⟩ | ⟨_, added⟩
+      · exact previous
+      · rw [increaseBalance_validators raised]
+        exact previous
+      · have inside := (Array.getElem?_eq_some_iff.mp previous).1
+        rw [addValidatorToRegistry_validators_eq_push added, Array.getElem?_push]
+        simp only [Nat.ne_of_lt inside, ↓reduceIte]
+        exact previous)
+    found run.applies
+  exact kept
+
 /-- A new validator keeps the pending consolidations. -/
 theorem addValidatorToRegistry_pendingConsolidations {pubkey : Cryptography.Bls.BLSPubkey}
     {credentials : Bytes32} {amount : Gwei}

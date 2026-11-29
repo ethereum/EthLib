@@ -1142,16 +1142,8 @@ private theorem intervalLoss_late_deposits {bound : Nat} {fork : Fork}
     {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} (ok : processPendingDeposits config checks s electra = .ok t) :
     intervalLoss_Late bound s t := by
-  obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
-  refine (foldlM_ok_invariant (fun u : BeaconState preset fork => intervalLoss_Late bound s u)
-    (fun _ _ _ prior step => prior.trans ?_) (.refl _ _) run.applies).trans (.of_data rfl)
-  rcases applyPendingDeposit_cases step with rfl | ⟨_, increased⟩ | ⟨_, added⟩
-  · exact .refl _ _
-  · exact .of_data (congrArg (·.data) (increaseBalance_validators increased))
-  · intro i v found
-    have push := addValidatorToRegistry_validators_eq_push added
-    exact ⟨v, by simpa [push, Array.getElem?_push,
-      Nat.ne_of_lt (Array.getElem?_eq_some_iff.mp found).1] using found, .inl rfl⟩
+  intro i v found
+  exact ⟨v, processPendingDeposits_getElem? ok i v found, .inl rfl⟩
 
 /-- The replay of an epoch keeps its sites, one replay stage at a time. -/
 private theorem intervalLoss_sites_epoch {fork : Fork} {s : BeaconState preset fork}
