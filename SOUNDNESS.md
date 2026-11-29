@@ -3259,18 +3259,27 @@ The root itself is bound by its signature only under the unforgeability of ECDSA
 
 `receive` (`Networking/Discv4/Exchange.lean`) follows what a node of discv4 does with a packet from an address: the state it keeps, and the packets it sends back.
 It follows [Endpoint Proof and the packet sections](https://github.com/ethereum/devp2p/blob/88f1c80800d622cc3a542a2125bbe33cc18c9f9c/discv4.md#L48-L170) of `discv4.md`.
-An address is proven when it sent a Pong with the hash of the node's most recent Ping to it, at most 12 hours earlier.
-A FindNode gets Neighbors, at most twelve nodes per packet, and an ENRRequest gets an ENRResponse, only from a proven address.
+A node is proven at an IP address when it signed a Pong from that IP address, at most 12 hours earlier.
+That Pong carried the hash of the node's most recent Ping to its key at that IP address.
+A FindNode gets Neighbors, at most twelve nodes per packet, and an ENRRequest gets an ENRResponse.
+Each gets an answer only when the key that signed it is proven at the IP address that it came from.
+`discv4.md` does not say what the proof is keyed by.
+Keying it by the key and the IP address together is an EthLib choice.
+A proof by the address alone would let a node that forges that address draw Neighbors packets to it, which the proof exists to prevent.
+The UDP port is not part of the key: a flood reaches the IP address whatever its port, and a NAT may change the port of a node.
+An ENRResponse counts only when the node that the ENRRequest went to signed it, another EthLib choice.
+Two ENRRequests with the same expiration have the same hash, so the hash alone names no node.
 `run` follows a node through a list of events: the Pings that it sends and the packets that it receives.
 
 `pongAt_of_step` (`Networking/Proofs/Discv4/Exchange.lean`) states the amplification bound along any run that starts from the empty state.
-When the node sends Neighbors or an ENRResponse to an address, that address sent it a Pong at most 12 hours earlier.
+When the node sends Neighbors or an ENRResponse to an address, the key that signed the query had signed a Pong from that IP address.
+That Pong came at most 12 hours earlier.
 That Pong had not expired when it arrived.
-That Pong carried the hash of the node's last Ping to the address at that moment.
+That Pong carried the hash of the node's last Ping to that key at the IP address at that moment.
 `proven_of_receive` and `lastPong_receive` are its two steps for one packet.
 `receive_expired`, `receive_pong_unsolicited` and `receive_ping` state the other steps.
 `proven_ping_pong` states that the Pong for a Ping proves the endpoint to the node that sent the Ping.
-`receive_other` states that a packet changes only what the node keeps of its sender.
+`receive_other` states that a packet changes only what the node keeps of its sender's key at its IP address.
 `acceptEnrResponse_eq_true_iff` states the check of an ENRResponse against its ENRRequest.
 `neighborsPackets_eq` states the Neighbors packets whole: the nodes in order, at most twelve to a packet, and one packet with no nodes for none.
 
