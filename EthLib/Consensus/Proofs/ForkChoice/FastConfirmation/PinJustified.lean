@@ -178,8 +178,8 @@ theorem justifiedPinned_of_setting [DecidablePred (· ∈ J)] {anchor : Store pr
           .ok ((e.world i).state a).finalizedCheckpoint.root)
     -- The a priori guard holds at the selected head's finalized state.
     (guarded : PinGuarded (e := e) last)
-    -- The theorem covers only `fusaka ≤ fork < glamsterdam`.
-    (preGloas : fork < .glamsterdam) (fusaka : .fusaka ≤ fork)
+    -- The theorem covers only `pectra ≤ fork < glamsterdam`.
+    (preGloas : fork < .glamsterdam) (electra : .pectra ≤ fork)
     (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
     (bands : preset.IncrementWithinUpwardBand) (caps : CapOrder preset)
     (exitWindow : preset.SeedLookaheadAtLeastThree)
@@ -263,8 +263,8 @@ theorem justifiedPinned_of_setting [DecidablePred (· ∈ J)] {anchor : Store pr
         ⟨.bls, slot', childRoot, child, found, parent, le, ok⟩⟩
     obtain ⟨pulledEpoch, split, ⟨toFin⟩, ⟨fromFin⟩, ⟨toPulled⟩, ⟨toCounted⟩, finalizedS,
         laterS⟩ :=
-      setting_runs_of_call anchored start anchorSlot slots positive genesis pre fusaka
-        forkWindow bounded bands caps facts.activation caller callTime pulledOk targetOk
+      setting_runs_of_call anchored start anchorSlot slots positive genesis pre
+        forkWindow bounded caller callTime pulledOk targetOk
         ancOk finHeld finAnchor ancReads receiver high (agree u caller w receiver n k callTime high)
         held
         (shape.imp id fun ⟨slot', _, _, _, _, _, ok⟩ => ⟨slot', ok⟩) finReadRoot
@@ -277,9 +277,8 @@ theorem justifiedPinned_of_setting [DecidablePred (· ∈ J)] {anchor : Store pr
     have guard := guarded u caller n node pulled anc fin target callTime nodeOk pulledOk targetOk
       ancOk finHeld finAnchor lag
     have setting : Setting config .bls g split fin pulled anc state voters :=
-      ⟨genesis, ⟨toFin⟩, ⟨fromFin⟩, ⟨toPulled⟩, ⟨toCounted⟩, preGloas,
-        Nat.le_trans (by decide) fusaka, bands, caps, exitWindow, parameters, maxAligned,
-        twoSlots, lag, ⟨total, totalOk⟩,
+      ⟨genesis, ⟨toFin⟩, ⟨fromFin⟩, ⟨toPulled⟩, ⟨toCounted⟩, preGloas, electra, bands, caps,
+        exitWindow, parameters, maxAligned, twoSlots, lag, ⟨total, totalOk⟩,
         facts, guard, finalizedS, laterS, nearPulled,
         fun v member => ⟨(votersOk v member).2,
           unslashed w receiver k state high counts v (votersOk v member).1⟩⟩
@@ -319,34 +318,34 @@ variable [DecidablePred (· ∈ J)] {anchor : Store preset fork} {g : ForkedBeac
       ((e.world i).state a).finalizedCheckpoint.epoch =
         .ok ((e.world i).state a).finalizedCheckpoint.root)
   (guarded : PinGuarded (e := e) last)
-  (preGloas : fork < .glamsterdam) (fusaka : .fusaka ≤ fork)
+  (preGloas : fork < .glamsterdam) (electra : .pectra ≤ fork)
   (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
 
 include bls anchored start anchorSlot anchorEpochOk anchorHeader anchorZero slots genesis pre roots
-  absent bounded enough terminal unslashed finality guarded preGloas fusaka forkWindow
+  absent bounded enough terminal unslashed finality guarded preGloas electra forkWindow
 
 /-- On the mainnet preset, the voters of a call pin the justified checkpoints of its epoch.
 
-From Fusaka until Gloas this assumes cross-store finality and the guard for the selected head. -/
+From Electra until Gloas this assumes cross-store finality and the guard for the selected head. -/
 theorem justifiedPinned_of_setting.mainnet (mainnet : preset = Preset.mainnet) :
     JustifiedPinned (e := e) anchorEpoch margin first last := by
   subst mainnet
   exact justifiedPinned_of_setting bls anchored start anchorSlot anchorEpochOk anchorHeader
     anchorZero slots ⟨by decide, by decide, by decide⟩ Preset.inclusionDelayPositive_mainnet
-    genesis pre roots absent bounded enough terminal unslashed finality guarded preGloas fusaka
+    genesis pre roots absent bounded enough terminal unslashed finality guarded preGloas electra
     forkWindow Preset.incrementWithinUpwardBand_mainnet CapOrder.mainnet
     Preset.seedLookaheadAtLeastThree_mainnet maxEffectiveBalancesAligned_mainnet (by decide)
       PinPresetFacts.mainnet
 
 /-- On the minimal preset, the voters of a call pin the justified checkpoints of its epoch.
 
-From Fusaka until Gloas this assumes cross-store finality and the guard for the selected head. -/
+From Electra until Gloas this assumes cross-store finality and the guard for the selected head. -/
 theorem justifiedPinned_of_setting.minimal (minimal : preset = Preset.minimal) :
     JustifiedPinned (e := e) anchorEpoch margin first last := by
   subst minimal
   exact justifiedPinned_of_setting bls anchored start anchorSlot anchorEpochOk anchorHeader
     anchorZero slots ⟨by decide, by decide, by decide⟩ Preset.inclusionDelayPositive_minimal
-    genesis pre roots absent bounded enough terminal unslashed finality guarded preGloas fusaka
+    genesis pre roots absent bounded enough terminal unslashed finality guarded preGloas electra
     forkWindow Preset.incrementWithinUpwardBand_minimal CapOrder.minimal
     Preset.seedLookaheadAtLeastThree_minimal maxEffectiveBalancesAligned_minimal (by decide)
       PinPresetFacts.minimal
@@ -410,7 +409,7 @@ include anchored start anchorSlot anchorBoundary slots fits windows params roots
   callBeginOk atCall originEpochOk descends nextOk firstOk beginOk covers callBound byTime
   ready sameEpoch
 
-/-- From Fulu until Gloas, the setting gives the main theorem's pin and held-state fork bound.
+/-- From Electra until Gloas, the setting gives the main theorem's pin and held-state fork bound.
 
 The conclusion is the main theorem's, under its other premises, including coverage and the reserve.
 
@@ -436,8 +435,9 @@ theorem Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setti
       ((e.world j).state b).getCheckpointBlock ((e.world j).state b).justifiedCheckpoint.root
         ((e.world i).state a).finalizedCheckpoint.epoch =
           .ok ((e.world i).state a).finalizedCheckpoint.root)
-    -- The pin guard holds, the fork is Fulu until Gloas, and the horizon is before the next fork.
-    (guarded : PinGuarded (e := e) time) (preGloas : fork < .glamsterdam) (fusaka : .fusaka ≤ fork)
+    -- The pin guard holds, the fork is Electra until Gloas, and the horizon precedes the next fork.
+    (guarded : PinGuarded (e := e) time)
+    (preGloas : fork < .glamsterdam) (electra : .pectra ≤ fork)
     (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
     -- The facts of the preset that the pin reads.
     (bands : preset.IncrementWithinUpwardBand) (caps : CapOrder preset)
@@ -452,7 +452,7 @@ theorem Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setti
   -- The setting pins the justified checkpoints of each epoch past the anchor's justified one.
   have pins := justifiedPinned_of_setting (margin := margin) (first := 0) bls anchored start
     anchorSlot rfl header zero slots params delay genesis pre roots absent storeBound enough
-    terminal unslashed finality guarded preGloas fusaka forkWindow bands caps exitWindow
+    terminal unslashed finality guarded preGloas electra forkWindow bands caps exitWindow
     maxAligned long facts
   exact Execution.justified_eq_currentTarget_of_noConflictingCheckpoint anchored start anchorSlot
     anchorBoundary slots fits windows params roots absent genesis pre storeBound enough terminal
