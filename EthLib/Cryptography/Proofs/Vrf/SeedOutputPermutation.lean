@@ -22,7 +22,7 @@ The seed, the indices and the event are fixed before the permutation is drawn.
 namespace EthLib.Cryptography.Vrf
 
 open OracleComp
-open EthLib.Cryptography.Indifferentiability (Indifferentiable)
+open EthLib.Cryptography.Indifferentiability (Indifferentiable isQueryBound_listMapM)
 open EthLib.Cryptography.Sponge (spongeIndiffBound)
 open EthLib.Cryptography.Hash.Keccak (State RATE_256 blockCount keccak256With keccak256Cost
   keccak256_indifferentiable)
@@ -52,7 +52,7 @@ theorem prEvent_seedOutputs_keccak256With_le_add (seed : Seed) (indices : List U
       (spongeIndiffBound (2 ^ 1600) (2 ^ 512)) :=
     keccak256_indifferentiable
   -- A secret input and an output input have 49 bytes each, so each index costs two blocks.
-  have hcost := isQueryBound_mapM keccak256Cost indices
+  have hcost := isQueryBound_listMapM (hashCost := keccak256Cost) indices
     (fun i => do
       let s ← oracleHash (secretInput seed i)
       oracleHash (outputInput i s)) (fun _ => 2) fun _ _ => by

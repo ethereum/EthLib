@@ -146,8 +146,7 @@ That holds for a secret and indices fixed before the oracle answers any of their
 Over a uniform permutation in place of Keccak-f[1600], events on two such outputs hold with the product chance, up to `2^-1600 + 6 / 2^512`, below `2^-509` (`prEvent_outputs_pair_keccak256With_le_add`, `OutputPermutation.lean`).
 Over that permutation, an event on `n` such outputs holds with its chance for independent uniform values, up to `n (n - 1) / 2^1601 + (n^2 + n) / 2^512`, below `2^-447` (`prEvent_outputs_keccak256With_le_add`, `OutputPermutation.lean`).
 Both bounds hold for a secret, the indices and the events, fixed before the permutation is drawn.
-A secret hashed from a seed depends on the permutation, so neither bound covers it.
-With a seed fixed before the draw, and its secrets hashed with the permutation, the bound for `n` outputs is `2 n (2 n - 1) / 2^1601 + (4 n^2 + 2 n) / 2^512`, below `2^-445` (`prEvent_seedOutputs_keccak256With_le_add`, `SeedOutputPermutation.lean`).
+A secret hashed from a seed depends on the permutation, so neither of these two bounds covers it.
 
 The binding and uniqueness guarantees hold for a tree built from a seed (`KeyGen.lean`).
 That tree verifies at every index, with the output of that index's secret (`verify_prove`).
@@ -155,6 +154,7 @@ Every valid opening of it gives that output, or `findHashCollision` returns a co
 In the random oracle model, its outputs at distinct indices are also independent uniform values (`run_seedOutputs_evalDistEq`, `SeedOutputRandomOracle.lean`).
 That holds for a seed and indices fixed before the oracle answers the output input of each index with its secret.
 At an index whose secret the oracle has not answered yet, that covers the output inputs of the index with any secret.
+Over a uniform permutation, with the seed, distinct indices and the event fixed before the draw, an event on `n` outputs holds with its chance for independent uniform values, up to `2 n (2 n - 1) / 2^1601 + (4 n^2 + 2 n) / 2^512`, below `2^-445` (`prEvent_seedOutputs_keccak256With_le_add`, `SeedOutputPermutation.lean`).
 
 Uniqueness turns two outputs into a collision only if no two different kinds of hash input can be confused.
 The proofs establish this domain separation (`Hash.lean`, `KeyGen.lean`).

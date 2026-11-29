@@ -20,7 +20,7 @@ The secret, the indices and the events are fixed before the permutation is drawn
 namespace EthLib.Cryptography.Vrf
 
 open OracleSpec OracleComp ENNReal
-open EthLib.Cryptography.Indifferentiability (Indifferentiable)
+open EthLib.Cryptography.Indifferentiability (Indifferentiable isQueryBound_listMapM)
 open EthLib.Cryptography.Sponge (spongeIndiffBound)
 open EthLib.Cryptography.Hash.Keccak (State RATE_256 blockCount keccak256With keccak256Cost
   keccak256_indifferentiable)
@@ -50,7 +50,7 @@ theorem prEvent_outputs_keccak256With_le_add (secret : Digest) (indices : List U
       (spongeIndiffBound (2 ^ 1600) (2 ^ 512)) :=
     keccak256_indifferentiable
   -- An output input has 49 bytes, so each hash call costs one block.
-  have hcost := isQueryBound_mapM keccak256Cost indices
+  have hcost := isQueryBound_listMapM (hashCost := keccak256Cost) indices
     (fun i => oracleHash (outputInput i secret)) (fun _ => 1) fun _ _ => by
       simp [oracleHash, keccak256Cost, blockCount, RATE_256]
   rw [show (indices.map fun _ => 1).sum = indices.length by simp] at hcost

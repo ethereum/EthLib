@@ -389,6 +389,23 @@ theorem realProb_le_of_romProb_le [FinEnum A] [DecidableEq Msg] [SampleableType 
 Such a computation is a game whose image never asks the simulator.
 -/
 
+/-- Computations on the members of a list, each within its own bound, cost the sum of the bounds. -/
+theorem isQueryBound_listMapM {hashCost : Msg → ℕ} {α β : Type} (l : List α)
+    (f : α → OracleComp (Msg →ₒ Dg) β) (bound : α → ℕ)
+    (each : ∀ a ∈ l, IsQueryBound (f a) (bound a) (fun m n => hashCost m ≤ n)
+      fun m n => n - hashCost m) :
+    IsQueryBound (l.mapM f) (l.map bound).sum (fun m n => hashCost m ≤ n)
+      fun m n => n - hashCost m := by
+  induction l with
+  | nil => simp
+  | cons a rest ih =>
+    rw [List.mapM_cons, List.map_cons, List.sum_cons]
+    -- Adding a budget keeps each query allowed, and paying before or after the addition agrees.
+    refine isQueryBound_bind (fun m n : ℕ => m + n) (fun _ _ _ _ _ => ⟨by omega, by omega⟩)
+      (fun _ _ _ _ _ => ⟨by omega, by omega⟩) (each a List.mem_cons_self) fun _ => ?_
+    simpa only [bind_pure_comp, isQueryBound_map_iff] using
+      ih fun b mem => each b (List.mem_cons_of_mem a mem)
+
 /-- A computation of the hash alone, as a game, costs what the computation costs. -/
 private theorem withinCost_liftComp {hashCost : Msg → ℕ} {α : Type}
     {oa : OracleComp (Msg →ₒ Dg) α} {N : ℕ}

@@ -16,7 +16,7 @@ The seed and distinct indices are fixed, and the cache may hold answers at the s
 
 If it holds none at their output inputs, the outputs are independent uniform values.
 
-No theorem carries this over to Keccak-f[1600] itself.
+A theorem carries the empty cache over to a uniform permutation, and none to Keccak-f[1600].
 -/
 
 @[expose] public section
