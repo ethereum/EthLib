@@ -1222,7 +1222,9 @@ theorem FloorTrace.run_potential_floor_once
     (slack ρn ρd : Nat)
     -- The starting effective balance exceeds the balance by at most the band plus `slack`.
     (start : effectiveAt x i.toNat ≤ actualBalanceAt x i.toNat + (preset.downwardBand + slack))
-    -- Each step's penalties are at most `ρn / ρd` of its starting effective balance.
+    -- Each step's penalty sum is at most `(ρn * effectiveAt m i.toNat) / ρd`.
+    --
+    -- The division is natural-number division.
     (pass : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
       (step : Step config checks m n) (post : Run config checks n y),
       (pre.snoc step).append post = tail → ∀ evs, step.balanceEvents = .ok evs →
@@ -1289,7 +1291,9 @@ theorem FloorTrace.run_potential_floor_slash
     (slack ρn ρd : Nat)
     -- The starting effective balance exceeds the balance by at most the band plus `slack`.
     (start : effectiveAt x i.toNat ≤ actualBalanceAt x i.toNat + (preset.downwardBand + slack))
-    -- Each step's penalties are at most `ρn / ρd` of its starting effective balance.
+    -- Each step's penalty sum is at most `(ρn * effectiveAt m i.toNat) / ρd`.
+    --
+    -- The division is natural-number division.
     (pass : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
       (step : Step config checks m n) (post : Run config checks n y),
       (pre.snoc step).append post = tail → ∀ evs, step.balanceEvents = .ok evs →

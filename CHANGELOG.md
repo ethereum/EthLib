@@ -846,7 +846,7 @@ Not yet released.
 - `Consensus.Run.effective_origin` replaces `DirectSafety.Apriori.Internal.FloorTrace.run_effective_origin` and the pin's `PinDrift.Internal.cfloor_origin`.
   It needs an initial index bound and either a fixed fork or the Fulu window, not a genesis prefix, aligned caps, or floor-replay guards.
   Either the end value equals the start value, or the run splits at a witness whose effective balance equals the end value.
-  Only in the second case is the effective balance funded: at the witness it is at most the balance.
+  The second alternative guarantees funding at the witness: there the effective balance is at most the balance.
   It gives no modulus.
   The origin statement gives equal effective balances at the split and end; it does not quantify over every intervening state's effective balance.
   Callers with endpoint alignment can transport it by that equality.
