@@ -99,6 +99,13 @@ def test_unknown_id_rejected() -> None:
     assert info.value.code == 4
 
 
+def test_long_id_rejected() -> None:
+    # A message ID of 9 bytes is above 2^64, so it fails as RLP before its value is read.
+    with raises(devp2p.Devp2pError, "message is not RLP of the expected shape") as info:
+        devp2p.decode_message(False, b"\x89\x01" + bytes(8) + b"\xc0")
+    assert info.value.code == 1
+
+
 def test_ping_with_items_rejected() -> None:
     # Code 1 names RLP of the wrong shape.
     with raises(devp2p.Devp2pError, "message is not RLP of the expected shape") as info:

@@ -76,7 +76,9 @@ class RouterState:
     backoff: tuple[tuple[tuple[str, bytes], int], ...] = ()
     outbound: tuple[bytes, ...] = ()
     explicit: tuple[bytes, ...] = ()
+    # Each window lists its IDs, each with the newest message of that ID.
     mcache: tuple[tuple[tuple[bytes, Message], ...], ...] = ((),)
+    # The router returns the seen cache in the order of the IDs, one entry per ID.
     seen: tuple[tuple[bytes, int], ...] = ()
     # Per peer: the IHAVEs it sent and the IDs asked of it since the heartbeat.
     ihaves: tuple[tuple[bytes, int], ...] = ()
@@ -127,15 +129,48 @@ def _choices_value(choices: ClientChoices) -> dict[str, Any]:
     return value
 
 
+def _mcache_value(windows: list[list[tuple[bytes, dict[str, Any]]]]) -> dict[str, Any]:
+    # The native cache numbers its windows: the current one is the count of shifts so far.
+    # A state from Python starts that count at the number of windows, so each window has a number.
+    # Each ID keeps its newest message, from the newest window that lists it.
+    shifts = len(windows)
+    messages: dict[bytes, tuple[dict[str, Any], int]] = {}
+    for age, window in enumerate(windows):
+        for id_, message in window:
+            messages.setdefault(id_, (message, shifts - age))
+    return {
+        "windows": [[(id_, message["topic"]) for id_, message in window] for window in windows],
+        "shifts": shifts,
+        "messages": [(id_, message, number) for id_, (message, number) in messages.items()],
+    }
+
+
+def _seen_value(seen: list[tuple[bytes, int]]) -> dict[str, Any]:
+    # The native cache keeps the latest time of each ID.
+    times: dict[bytes, int] = {}
+    for id_, time in seen:
+        times[id_] = max(times.get(id_, time), time)
+    return {"times": list(times.items())}
+
+
 def _state_value(state: RouterState) -> dict[str, Any]:
     # The native dict keys are the Lean field names in snake case.
-    # The two caches are structures there, with one field each.
+    # The two caches are structures there, keyed by message ID.
     # The three counts are fields of one structure there.
     value = asdict(state)
-    value["mcache"] = {"windows": value["mcache"]}
-    value["seen"] = {"entries": value["seen"]}
+    value["mcache"] = _mcache_value(value["mcache"])
+    value["seen"] = _seen_value(value["seen"])
     value["counts"] = {key: value.pop(key) for key in ("ihaves", "requested", "answered")}
     return value
+
+
+def _mcache(value: dict[str, Any]) -> tuple[tuple[tuple[bytes, Message], ...], ...]:
+    # Each window lists its IDs with the newest message of each.
+    messages = {id_: _message(message) for id_, message, _ in value["messages"]}
+    return tuple(
+        tuple((id_, messages[id_]) for id_, _ in window if id_ in messages)
+        for window in value["windows"]
+    )
 
 
 def _state(value: dict[str, Any]) -> RouterState:
@@ -148,10 +183,8 @@ def _state(value: dict[str, Any]) -> RouterState:
         backoff=tuple(((topic, peer), end) for (topic, peer), end in value["backoff"]),
         outbound=tuple(value["outbound"]),
         explicit=tuple(value["explicit"]),
-        mcache=tuple(
-            tuple((id_, _message(m)) for id_, m in window) for window in value["mcache"]["windows"]
-        ),
-        seen=tuple((id_, time) for id_, time in value["seen"]["entries"]),
+        mcache=_mcache(value["mcache"]),
+        seen=tuple((id_, time) for id_, time in value["seen"]["times"]),
         ihaves=tuple((peer, n) for peer, n in value["counts"]["ihaves"]),
         requested=tuple((peer, n) for peer, n in value["counts"]["requested"]),
         answered=tuple(((peer, id_), n) for (peer, id_), n in value["counts"]["answered"]),
@@ -174,6 +207,7 @@ def _out(value: dict[str, Any]) -> Out:
 def receive_rpc(
     *,
     fork: str,
+    max_payload_size: int,
     params: GossipsubParameters,
     choices: ClientChoices,
     backoff_ms: int,
@@ -187,10 +221,12 @@ def receive_rpc(
 ) -> tuple[RouterState, Out]:
     """The state after one RPC from a peer, and what the router sends and delivers."""
     # The fork names the rule of every message ID, whatever the digest of the topic.
+    # Data whose Snappy preamble declares more than the payload cap gets the ID of raw data.
     # A peer missing from the standing has every flag false.
     # A message whose ID is missing from the validation is ignored.
     new_state, out = _native.gossip_receive_rpc(
         fork,
+        max_payload_size,
         _params_value(params),
         _choices_value(choices),
         backoff_ms,
@@ -242,6 +278,7 @@ def leave(
 def publish(
     *,
     fork: str,
+    max_payload_size: int,
     params: GossipsubParameters,
     choices: ClientChoices,
     standing: Mapping[bytes, Standing],
@@ -253,6 +290,7 @@ def publish(
     # The fork names the rule of the message ID, whatever the digest of the topic.
     new_state, out = _native.gossip_publish(
         fork,
+        max_payload_size,
         _params_value(params),
         _choices_value(choices),
         _standing_value(standing),

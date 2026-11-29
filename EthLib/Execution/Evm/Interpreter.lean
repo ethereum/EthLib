@@ -155,6 +155,25 @@ An observer that fails stops the run. -/
 abbrev StepObserver (M : Type → Type) (fork : Fork) (Meter : Type) : Type :=
   Evm fork Meter → Except EvmError (StepResult fork Meter) → M Unit
 
+/-- The observer that stops a run when BLOCKHASH reads a hash that the block of its frame lacks.
+
+The run of a block reads 0 for such a hash.
+
+A node that answers a query may hold fewer blocks than the chain, and has no answer then. -/
+def hashGuard {M : Type → Type} [Monad M] [MonadExceptOf EvmError M] :
+    StepObserver M fork Meter := fun evm result =>
+  match result, evm.code[evm.pc]?, evm.stack.val with
+  -- A step of BLOCKHASH that succeeds has read the hash of the block on top of the stack.
+  --
+  -- It read it from the block of its frame, as the step does.
+  | .ok _, some byte, number :: _ =>
+    let env := evm.message.blockEnv
+    if Op.ofByte fork byte = some .blockhash ∧
+        hashKnown env.blockHashes env.number number.toNat = false then
+      throw (.unknownBlockHash number.toNat)
+    else pure ()
+  | _, _, _ => pure ()
+
 /-- Run the frame `evm` until it stops, in the monad `M`, with the steps of `step`.
 
 Each step lowers the measure of the frame.

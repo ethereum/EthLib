@@ -69,7 +69,7 @@ In such a file, `rfl`, `unfold`, `decide` and `decide +kernel` stop at the hidde
 A downstream file without a `module` header sees hidden bodies, so the module system does not hold it to the laws.
 
 The `EthLib` library holds the specification, and `Proofs` holds its properties.
-`PythonConversions` holds the shared Python conversion core and the proofs of its laws.
+`PythonConversions` holds the shared Python conversion core and the proofs of its laws, with the hex reader that the core shares with the specification.
 `Exports` holds the remaining C exports that the Python bindings call.
 The conversion library imports only the Lean toolchain, so both exports and properties can use it without a cycle between native libraries.
 
@@ -151,6 +151,7 @@ The shared libraries of the exports are still relinked, because they link agains
 This is safe because no export runs compiled code of the specification while it is elaborated.
 `scripts/check_lean_commands.py` fails on a `#` command, such as `#eval`, in any module under `EthLib`.
 Review must still reject a `run_cmd`, an `initialize` or a `meta import` of a specification module in an export.
+The one exception is a specification module whose own imports are all in the Lean toolchain, which `scripts/check_layers.py` accepts.
 
 Before saving, CI deletes `*.setup.json`, `*.irsetup.json` and `bin/` from the build directory.
 Setup files contain absolute runner paths, and Lake regenerates them.

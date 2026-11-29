@@ -2,6 +2,7 @@
 
 from ethlib.networking import discv5, enr
 from ethlib.serialization import rlp
+from raising import raises
 
 # The steps come from "Sessions" in discv5/discv5-theory.md of ethereum/devp2p.
 # No official vectors exist for a run of several packets, so the run is built here.
@@ -39,7 +40,7 @@ def _randoms(n: int) -> tuple[bytes, bytes, bytes, bytes]:
 
 def _send(state: tuple, plaintext: bytes, n: int) -> tuple[tuple, bytes]:
     state, sent = discv5.node_send(
-        NODE_A, _randoms(n), state, ID_B, IP_B, PORT, bytes([0xAA]) * 16, plaintext
+        NODE_A, _randoms(n), 0, state, ID_B, IP_B, PORT, bytes([0xAA]) * 16, plaintext
     )
     assert len(sent) == 1
     return state, sent[0]
@@ -48,53 +49,53 @@ def _send(state: tuple, plaintext: bytes, n: int) -> tuple[tuple, bytes]:
 def test_handshake_and_roaming() -> None:
     # 1. A sends FINDNODE in a packet that B cannot open: B sends WHOAREYOU and stores it.
     state_a, findnode = _send(EMPTY, FINDNODE, 1)
-    state_b, (whoareyou,) = discv5.node_step(NODE_B, _randoms(2), EMPTY, IP_A, PORT, findnode)
+    state_b, (whoareyou,) = discv5.node_step(NODE_B, _randoms(2), 0, EMPTY, IP_A, PORT, findnode)
     assert len(state_b[1]) == 1
 
     # 2. A sends PING before it sees the challenge: B sends the same WHOAREYOU, not a new one.
     _, ping = _send(state_a, PING, 3)
-    again, (whoareyou_again,) = discv5.node_step(NODE_B, _randoms(4), state_b, IP_A, PORT, ping)
+    again, (whoareyou_again,) = discv5.node_step(NODE_B, _randoms(4), 0, state_b, IP_A, PORT, ping)
     assert whoareyou_again == whoareyou
     assert again == state_b
 
     # 3. A answers with a handshake packet, and B derives the keys and answers.
-    state_a, (handshake,) = discv5.node_step(NODE_A, _randoms(5), state_a, IP_B, PORT, whoareyou)
-    state_b, (answer,) = discv5.node_step(NODE_B, _randoms(6), state_b, IP_A, PORT, handshake)
+    state_a, (handshake,) = discv5.node_step(NODE_A, _randoms(5), 0, state_a, IP_B, PORT, whoareyou)
+    state_b, (answer,) = discv5.node_step(NODE_B, _randoms(6), 0, state_b, IP_A, PORT, handshake)
     # Both nodes hold one session with the same two keys, and B's challenge is gone.
-    ((_, _, _, a_init, a_recip, a_initiator, _),) = state_a[0]
-    ((_, _, _, b_init, b_recip, b_initiator, _),) = state_b[0]
+    ((_, _, _, a_init, a_recip, a_initiator, _, _),) = state_a[0]
+    ((_, _, _, b_init, b_recip, b_initiator, _, _),) = state_b[0]
     assert (a_init, a_recip, a_initiator) == (b_init, b_recip, True)
     assert not b_initiator
     assert state_b[1] == []
     # A opens B's answer in the session, and settles its request.
-    state_a, replies = discv5.node_step(NODE_A, _randoms(7), state_a, IP_B, PORT, answer)
+    state_a, replies = discv5.node_step(NODE_A, _randoms(7), 0, state_a, IP_B, PORT, answer)
     assert replies == []
     assert state_a[2] == []
 
     # 4. A moves to another address and sends PING: B has no keys there, so it sends WHOAREYOU.
     _, ping = discv5.node_send(
-        NODE_A, _randoms(8), state_a, ID_B, IP_B, PORT, bytes([0xAA]) * 16, PING
+        NODE_A, _randoms(8), 0, state_a, ID_B, IP_B, PORT, bytes([0xAA]) * 16, PING
     )
     moved_b, (challenge,) = discv5.node_step(
-        NODE_B, _randoms(9), state_b, IP_A_MOVED, PORT, ping[0]
+        NODE_B, _randoms(9), 0, state_b, IP_A_MOVED, PORT, ping[0]
     )
     # The new challenge is kept at the new endpoint, and the session at the old one is unchanged.
-    assert moved_b[1] == [(ID_A, IP_A_MOVED, PORT, challenge, moved_b[1][0][4])]
+    assert moved_b[1] == [(ID_A, IP_A_MOVED, PORT, challenge, moved_b[1][0][4], 0)]
     assert moved_b[0] == state_b[0]
 
 
 def test_unsolicited_whoareyou_is_ignored() -> None:
     # A WHOAREYOU that no request of A caused changes nothing and gets nothing.
     _, findnode = _send(EMPTY, FINDNODE, 1)
-    _, (whoareyou,) = discv5.node_step(NODE_B, _randoms(2), EMPTY, IP_A, PORT, findnode)
-    assert discv5.node_step(NODE_A, _randoms(3), EMPTY, IP_B, PORT, whoareyou) == (EMPTY, [])
+    _, (whoareyou,) = discv5.node_step(NODE_B, _randoms(2), 0, EMPTY, IP_A, PORT, findnode)
+    assert discv5.node_step(NODE_A, _randoms(3), 0, EMPTY, IP_B, PORT, whoareyou) == (EMPTY, [])
 
 
 def test_session_messages_use_counter_nonces() -> None:
     # Each message sealed in the session carries the counter in the first 4 bytes of its nonce.
     state_a, findnode = _send(EMPTY, FINDNODE, 1)
-    _, (whoareyou,) = discv5.node_step(NODE_B, _randoms(2), EMPTY, IP_A, PORT, findnode)
-    state_a, _ = discv5.node_step(NODE_A, _randoms(3), state_a, IP_B, PORT, whoareyou)
+    _, (whoareyou,) = discv5.node_step(NODE_B, _randoms(2), 0, EMPTY, IP_A, PORT, findnode)
+    state_a, _ = discv5.node_step(NODE_A, _randoms(3), 0, state_a, IP_B, PORT, whoareyou)
     counter = state_a[0][0][6]
     state_a, first = _send(state_a, PING, 4)
     state_a, second = _send(state_a, PING, 5)
@@ -110,7 +111,111 @@ def test_handshake_with_the_record_in_the_packet() -> None:
     # B has no record of A, so its WHOAREYOU holds 0 and A puts its record in the handshake.
     node_b = (KEY_B, ID_B, RECORD_B, 1, [], NODES)
     state_a, findnode = _send(EMPTY, FINDNODE, 1)
-    state_b, (whoareyou,) = discv5.node_step(node_b, _randoms(2), EMPTY, IP_A, PORT, findnode)
-    state_a, (handshake,) = discv5.node_step(NODE_A, _randoms(3), state_a, IP_B, PORT, whoareyou)
-    state_b, (answer,) = discv5.node_step(node_b, _randoms(4), state_b, IP_A, PORT, handshake)
+    state_b, (whoareyou,) = discv5.node_step(node_b, _randoms(2), 0, EMPTY, IP_A, PORT, findnode)
+    state_a, (handshake,) = discv5.node_step(NODE_A, _randoms(3), 0, state_a, IP_B, PORT, whoareyou)
+    state_b, (answer,) = discv5.node_step(node_b, _randoms(4), 0, state_b, IP_A, PORT, handshake)
     assert state_b[0][0][3:5] == state_a[0][0][3:5]
+
+
+# A challenge lasts the handshake timeout of 1000 ms, and the stores of a node are bounded.
+TIMEOUT = 1000
+MAX_CHALLENGES = 1024
+MAX_SESSIONS = 1024
+
+
+def _challenge_at(now: int) -> tuple[tuple, tuple, bytes, bytes]:
+    # A sends FINDNODE, and B sends WHOAREYOU at `now`; A answers with a handshake packet.
+    state_a, findnode = _send(EMPTY, FINDNODE, 1)
+    state_b, (whoareyou,) = discv5.node_step(NODE_B, _randoms(2), now, EMPTY, IP_A, PORT, findnode)
+    _, (handshake,) = discv5.node_step(NODE_A, _randoms(3), now, state_a, IP_B, PORT, whoareyou)
+    return state_a, state_b, whoareyou, handshake
+
+
+def test_challenge_expires_after_the_timeout() -> None:
+    state_a, state_b, whoareyou, handshake = _challenge_at(5000)
+    # 1 ms before the timeout the challenge is pending: a message gets the same WHOAREYOU.
+    _, ping = _send(state_a, PING, 4)
+    assert discv5.node_step(NODE_B, _randoms(5), 5000 + TIMEOUT - 1, state_b, IP_A, PORT, ping) == (
+        state_b,
+        [whoareyou],
+    )
+    # At the timeout it has expired: the handshake packet is ignored.
+    expired = 5000 + TIMEOUT
+    assert discv5.node_step(NODE_B, _randoms(6), expired, state_b, IP_A, PORT, handshake) == (
+        state_b,
+        [],
+    )
+    # A message then gets a new challenge, sent at that time.
+    renewed, (fresh,) = discv5.node_step(NODE_B, _randoms(7), expired, state_b, IP_A, PORT, ping)
+    assert fresh != whoareyou
+    assert [entry[5] for entry in renewed[1]] == [expired]
+
+
+def _endpoint(i: int) -> bytes:
+    return bytes([10, 1]) + i.to_bytes(2, "big")
+
+
+def test_full_challenge_store_evicts_the_oldest() -> None:
+    # MAX_CHALLENGES pending challenges at other endpoints; the one at endpoint 0 is the oldest.
+    challenges = [
+        (i.to_bytes(32, "big"), _endpoint(i), PORT, b"w", b"c", 100 + i)
+        for i in range(MAX_CHALLENGES)
+    ]
+    _, findnode = _send(EMPTY, FINDNODE, 1)
+    state, (_,) = discv5.node_step(
+        NODE_B, _randoms(2), 500, ([], challenges, []), IP_A, PORT, findnode
+    )
+    # A's challenge takes the place of the oldest one, and the store stays full.
+    kept = {(entry[0], entry[1]) for entry in state[1]}
+    assert len(state[1]) == MAX_CHALLENGES
+    assert (ID_A, IP_A) in kept
+    assert (bytes(32), _endpoint(0)) not in kept
+
+
+def test_forged_node_id_keeps_the_pending_challenge() -> None:
+    # B has a pending challenge for A; a packet from A's endpoint with another node ID gets its own.
+    state_a, state_b, whoareyou, handshake = _challenge_at(0)
+    forged = discv5.node_send(
+        (KEY_B, ID_B, RECORD_B, 1, [(ID_B, PUB_B, 1)], None),
+        _randoms(8),
+        0,
+        EMPTY,
+        ID_B,
+        IP_B,
+        PORT,
+        bytes([0xAA]) * 16,
+        PING,
+    )[1][0]
+    state_b, (other,) = discv5.node_step(NODE_B, _randoms(9), 10, state_b, IP_A, PORT, forged)
+    assert other != whoareyou
+    assert sorted(entry[0] for entry in state_b[1]) == sorted([ID_A, ID_B])
+    # A's handshake still opens a session.
+    after, _ = discv5.node_step(NODE_B, _randoms(10), 20, state_b, IP_A, PORT, handshake)
+    assert [entry[0] for entry in after[0]] == [ID_A]
+
+
+def test_state_with_two_entries_for_one_key_is_rejected() -> None:
+    challenge = (ID_A, IP_A, PORT, b"w", b"c", 0)
+    with raises(discv5.Discv5Error, "two challenges share a key") as error:
+        discv5.node_step(NODE_B, _randoms(2), 0, ([], [challenge, challenge], []), IP_A, PORT, b"")
+    assert error.value.code == 0
+
+
+def test_session_cache_evicts_the_least_recently_used() -> None:
+    # B holds MAX_SESSIONS sessions with other peers; the one used at time 7 is the oldest.
+    sessions = [
+        (i.to_bytes(32, "big"), bytes([10, 2, 0, 0]), PORT, bytes(16), bytes(16), False, 0, 8 + i)
+        for i in range(MAX_SESSIONS)
+    ]
+    sessions[100] = sessions[100][:7] + (7,)
+    state_a, findnode = _send(EMPTY, FINDNODE, 1)
+    state_b, (whoareyou,) = discv5.node_step(
+        NODE_B, _randoms(2), 10_000, (sessions, [], []), IP_A, PORT, findnode
+    )
+    _, (handshake,) = discv5.node_step(NODE_A, _randoms(3), 10_000, state_a, IP_B, PORT, whoareyou)
+    state_b, _ = discv5.node_step(NODE_B, _randoms(4), 10_001, state_b, IP_A, PORT, handshake)
+    # The cache stays full: the session with A replaces the least recently used one.
+    peers = {entry[0] for entry in state_b[0]}
+    assert len(state_b[0]) == MAX_SESSIONS
+    assert ID_A in peers
+    assert (100).to_bytes(32, "big") not in peers

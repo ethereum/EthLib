@@ -83,6 +83,7 @@ def stepErrorText : EvmError → String
   | .encoding _ => "encoding error"
   | .forkNotYetSpecified _ => "fork not yet specified"
   | .wordOverflow _ => "value above a word"
+  | .unknownBlockHash _ => "block hash unknown"
 
 /-- Memory as words of 32 bytes, the last one padded with zeros. -/
 def memoryWords (memory : ByteArray) : List Json :=
@@ -168,10 +169,29 @@ A valid view never gives it for a canonical block. -/
 def runFailed : RpcError :=
   internalError.toRpcError (some (.str "the block fails to run"))
 
+/-- The error when the first `count` transactions of a block read a block hash that the node lacks.
+
+The chain of the view may lack hashes of the window of BLOCKHASH, when the node holds fewer blocks.
+
+Such a hash has no answer: code 4444, EthLib's choice. -/
+def checkHashes (chain : BlockChain) {fork : Fork} (block : Block fork Transactions.Transaction)
+    (count : Nat) : Except RpcError Unit :=
+  -- The transactions run once more, with an observer that stops at such a read.
+  --
+  -- So a trace runs them twice, and the trace itself is that of the run with no such check.
+  --
+  -- A run that fails for another reason is left to the trace, which reports it.
+  match do
+    let (env, body) ← bodyStart chain block
+    applyTransactionsWith hashGuardedBody env body (block.transactions.take count) with
+  | .error (.aborted (.unknownBlockHash n)) => .error (unknownHashError n)
+  | _ => .ok ()
+
 /-- The traces of the transactions of a block, each with its hash. -/
 def traceBlockRecord (v : ChainView) (config : TraceConfig) (r : BlockRecord) :
     Except RpcError (List (Hash32 × TransactionTrace)) := do
   let chain ← v.traceChain r
+  checkHashes chain r.block r.block.transactions.length
   let traces ← (traceBlock config chain r.block).mapError fun _ => runFailed
   return (← r.transactionHashes).zip traces
 
@@ -202,6 +222,7 @@ def traceTransactionByHash (v : ChainView) (config : TraceConfig) (hash : Hash32
   | none => .error (invalidInput.toRpcError (some (.str "transaction not found")))
   | some (r, _, index) =>
     let chain ← v.traceChain r
+    checkHashes chain r.block (index + 1)
     match ← (traceTransactionAt config chain r.block index).mapError fun _ => runFailed with
     | some trace => return trace
     | none => .error runFailed

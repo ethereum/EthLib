@@ -1663,6 +1663,7 @@ Execution.Network.POOLED_TRANSACTIONS_ID	-	10
 Execution.Network.RECEIPTS_ID	-	16
 Execution.Network.STATUS_ID	-	0
 Execution.Network.TRANSACTIONS_ID	-	2
+Execution.Rpc.ChainView.maxProofKeys	-	1024
 Execution.Transactions.MAX_BLOBS_PER_TRANSACTION	-	6
 Execution.Transactions.WRAPPER_VERSION	-	1
 Execution.Transactions.authorizationCost ·	frontier	25000

@@ -406,7 +406,7 @@ GENERATOR_XY = bytes.fromhex(
             GossipError,
             0,
             "no fork named nofork",
-            lambda: gossip.message_id("nofork", b"", b""),
+            lambda: gossip.message_id("nofork", b"", b"", max_payload_size=0),
             id="gossip-fork",
         ),
         # 0xff starts a Snappy length that the input ends inside.

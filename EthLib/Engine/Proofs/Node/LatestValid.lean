@@ -72,36 +72,21 @@ private theorem InvalidDescent.ancestors {l : List Hash32} {v : Hash32}
     congr 2
     simp
 
-/-- A list of pairs that looks up a key holds that key among its keys. -/
-private theorem mem_keys_of_lookup {α β : Type} [BEq α] [LawfulBEq α] {l : List (α × β)} {a : α}
-    {b : β} (h : l.lookup a = some b) : a ∈ l.map Prod.fst := by
-  induction l with
-  | nil => simp at h
-  | cons e rest ih =>
-    obtain ⟨k, w⟩ := e
-    by_cases hk : a = k
-    · simp [hk]
-    · have hne : (a == k) = false := by simp [hk]
-      simp only [List.lookup, hne] at h
-      exact List.mem_cons_of_mem _ (ih h)
-
 /-- A path of invalid blocks with no repeat, with its end, fits within the length of the tree. -/
 private theorem InvalidDescent.length_le {l : List Hash32} {v : Hash32}
-    (h : node.InvalidDescent l v) (hn : (l ++ [v]).Nodup) : l.length + 1 ≤ node.tree.length := by
-  have hsub : l ++ [v] ⊆ node.blocks.map Prod.fst := by
-    intro x hx
+    (h : node.InvalidDescent l v) (hn : (l ++ [v]).Nodup) : l.length + 1 ≤ node.tree.size := by
+  have := ByHash.length_le_size (m := node.tree) hn fun x hx => by
     obtain ⟨c, hc, -⟩ := InvalidDescent.not_accepted h x hx
-    exact mem_keys_of_lookup hc
-  have := hn.length_le_of_subset hsub
-  simpa [tree] using this
+    simp [tree_lookup, hc]
+  simpa using this
 
 /-- A path of invalid blocks with no repeat has its end as the latest valid block of its start. -/
 private theorem InvalidDescent.latestValid {l : List Hash32} {v : Hash32}
     (h : node.InvalidDescent l v) (hn : (l ++ [v]).Nodup) :
     Engine.latestValid node.tree (l.headD v) = some v := by
   have hlen := h.length_le hn
-  obtain ⟨m, hm⟩ : ∃ m, node.tree.length - l.length = m + 1 :=
-    ⟨node.tree.length - l.length - 1, by omega⟩
+  obtain ⟨m, hm⟩ : ∃ m, node.tree.size - l.length = m + 1 :=
+    ⟨node.tree.size - l.length - 1, by omega⟩
   obtain ⟨c, hc, -⟩ := InvalidDescent.not_accepted h v (by simp)
   obtain ⟨post, hpost⟩ := h.end_valid
   obtain ⟨c', hc', hv⟩ := validState_eq_some_iff.mp hpost
@@ -116,8 +101,9 @@ private theorem InvalidDescent.latestValid {l : List Hash32} {v : Hash32}
     intro x hx
     obtain ⟨d, hd, hi⟩ := h.mem_invalid x hx
     simp [tree_lookup, hd, KnownBlock.toKnownPayload, hi, Validity.isValid]
-  unfold Engine.latestValid chainOf
-  rw [h.ancestors node.tree.length (by omega), hm, List.find?_append, hNone, Option.none_or,
+  rw [Engine.latestValid_eq]
+  unfold chainOf
+  rw [h.ancestors node.tree.size (by omega), hm, List.find?_append, hNone, Option.none_or,
     Engine.ancestors, ht]
   simp [ht, KnownBlock.toKnownPayload, hv, Validity.isValid]
 
@@ -203,8 +189,10 @@ private theorem Grounded.terminal_or_zero {hash : Hash32} {b : KnownBlock} (hg :
           simp [hi, Validity.isValid] at this
       simp [tree_lookup, hd', KnownBlock.toKnownPayload, hdp]
     left
-    unfold chainPassesTerminalCheck latestPow chainOf
-    rw [show hash = (hash :: rest).headD v from rfl, hd.ancestors node.tree.length (by omega),
+    unfold chainPassesTerminalCheck
+    rw [latestPow_eq]
+    unfold chainOf
+    rw [show hash = (hash :: rest).headD v from rfl, hd.ancestors node.tree.size (by omega),
       List.findSome?_append, hNone, Option.none_or]
     split
     · rename_i t pt heq
@@ -221,7 +209,7 @@ private theorem validateHead_of_invalid_head {state : ForkchoiceState}
   simp only at hInvalid
   subst hInvalid
   simp only [validateHead, hParams]
-  generalize node.blocks.length = n
+  generalize node.blocks.size = n
   cases n <;> simp [validateChain, hb]
 
 /-- An invalid answer on a chain ending at the parent names the parent, or zero before Paris. -/

@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.ConsensusVersion
 public import EthLib.Consensus.Types
+public import EthLib.Serialization.JsonRpc
 public import EthLib.Serialization.Ssz.Codec.Json
 public import EthLib.Serialization.Ssz.Typed.Class
 
@@ -197,17 +198,14 @@ def readStrings : Json → Option (List String)
   | _ => none
 
 /-- A code: a JSON number whose value is a natural number, however it is written. -/
-def readCode : Json → Option Nat
+def readCode (j : Json) : Option Nat :=
   -- The source types the code as a JSON number.
   --
-  -- EthLib reads a code only when it is a natural number.
-  --
-  -- A number m * 10^-e is a natural number when m >= 0 and 10^e divides m.
-  | .num n =>
-    if 0 ≤ n.mantissa ∧ (10 ^ n.exponent : Int) ∣ n.mantissa then
-      some (n.mantissa / 10 ^ n.exponent).toNat
-    else none
-  | _ => none
+  -- EthLib reads a code only when it is a natural number: an integer, read as JSON-RPC reads one,
+  -- that is at least 0.
+  match Serialization.JsonRpc.integer "code" j with
+  | .ok i => if 0 ≤ i then some i.toNat else none
+  | .error _ => none
 
 /-- The error body that a JSON document holds. -/
 def ofJson (document : Json) : Option ErrorMessage := do

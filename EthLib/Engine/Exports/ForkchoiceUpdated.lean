@@ -95,7 +95,9 @@ def forkchoiceUpdatedOf (args : PyValue × PyValue × PyValue × Nat × PyValue)
   let some version := forkchoiceUpdatedVersion method
     | rejectArgument none s!"no method {method}"
   let params := request.getObjValD "params"
-  let answer := forkchoiceUpdatedCall config transition version tree finalized params
+  -- The blocks go into a map by hash, which reads each in logarithmic time.
+  let known : PayloadTree := Std.TreeMap.ofList tree compare
+  let answer := forkchoiceUpdatedCall config transition version known finalized params
   -- A JSON-RPC error has the code of its Engine API error: 32602, 38002, 38003 or 38005.
   let result ← toResult "engine error" answer
   -- Step 8: valid attributes on an applied valid head start a build, named by its ID.

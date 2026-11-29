@@ -2,6 +2,7 @@ module
 
 public import EthLib.Engine.Node.View
 public import EthLib.Engine.Proofs.Node
+import Std.Data.TreeMap.Lemmas
 
 /-!
 # Proofs: the chain view of a node holds exactly its valid blocks
@@ -67,17 +68,6 @@ private theorem exists_mem_of_mapM {α β : Type} {f : α → Option β} :
         · exact ⟨c, List.mem_cons_self, ha⟩
         · obtain ⟨y, hy, hfy⟩ := exists_mem_of_mapM hl hx
           exact ⟨y, List.mem_cons_of_mem _ hy, hfy⟩
-
-/-- A key that a lookup finds is a key of the list. -/
-private theorem mem_map_fst_of_lookup {α β : Type} [BEq α] [LawfulBEq α] {a : α} {b : β} :
-    ∀ {l : List (α × β)}, l.lookup a = some b → a ∈ l.map (·.1)
-  | [], h => by simp at h
-  | (k, x) :: l, h => by
-    by_cases hk : a = k
-    · simp [hk]
-    · have hne : (a == k) = false := by simp [hk]
-      simp only [List.lookup, hne] at h
-      exact List.mem_cons_of_mem _ (mem_map_fst_of_lookup h)
 
 /-- A record of a known valid block is that block, under its hash, with the state after it. -/
 theorem validRecord_some {hash : Hash32} {r : BlockRecord} (h : node.validRecord hash = some r) :
@@ -165,7 +155,7 @@ theorem mem_view_of_validState (h : node.view networkId setup = some v) {hash : 
   have hvalid : hash ∈ node.validHashes := by
     unfold validHashes
     simp only [List.mem_filter, hv, Option.isSome_some, and_true]
-    exact List.mem_eraseDups.mpr (mem_map_fst_of_lookup hb)
+    exact (ByHash.mem_keys_iff _ _).mpr (by simp [hb])
   by_cases hin : hash ∈ node.canonicalHashes
   · obtain ⟨r, hr, hrec⟩ := exists_mem_of_mapM hc hin
     exact ⟨r, List.mem_append_left _ hr, (validRecord_some hrec).1⟩
@@ -192,19 +182,19 @@ The block must not be its own parent. -/
 private theorem view_of_single {hash : Hash32} {fork : Fork}
     {block : Execution.Blocks.Block fork Execution.Transactions.Transaction}
     {pow : Option (Nat × Nat)} {post : Execution.State.State}
-    (hb : node.blocks = [(hash, ⟨⟨fork, block⟩, pow, .valid post⟩)])
+    (hb : node.blocks = (∅ : ByHash KnownBlock).insert hash ⟨⟨fork, block⟩, pow, .valid post⟩)
     (hhead : node.forkchoice.headBlockHash = hash) (hparent : block.header.parentHash ≠ hash)
     (htx : block.transactions = []) :
     ∃ v, node.view networkId setup = some v ∧
       v.canonical = [⟨fork, block, hash, post, [], [], none⟩] ∧ v.side = [] := by
   have hv : node.validState hash = some post := by simp [validState, hb]
   have hpv : node.validState block.header.parentHash = none := by
-    have hne : (block.header.parentHash == hash) = false := by simp [hparent]
-    simp [validState, hb, List.lookup, hne]
+    simp [validState, hb, ByHash.lookup_insert_of_ne _ _ hparent]
   have hcanon : node.canonicalHashes = [hash] := by
-    simp [canonicalHashes, chainOf, tree, hb, hhead, ancestors]
+    have hsize : node.tree.size = 0 + 1 := by simp [tree, hb, Std.TreeMap.size_insert]
+    simp [canonicalHashes, chainOf, hsize, hhead, ancestors, tree_lookup, hb]
   have hvalid : node.validHashes = [hash] := by
-    simp [validHashes, hb, hv, List.eraseDups_cons]
+    simp [validHashes, hb, hv, ByHash.keys_insert_empty]
   have hrec : node.validRecord hash = some ⟨fork, block, hash, post, [], [], none⟩ := by
     simp [validRecord, hb, hpv, htx]
   unfold view
@@ -232,8 +222,9 @@ theorem view_of_start {config : ChainConfig} {transition : TransitionConfigurati
       exact hParent hh
     -- Whatever its total difficulty, the node knows the anchor alone, as its head.
     have hOne : ∀ (n : Node) pow,
-        n.blocks = [(hash, ⟨⟨_, ⟨anchor.header, [], anchor.ommers, fun _ => []⟩⟩, pow,
-          .valid post⟩)] → n.forkchoice.headBlockHash = hash →
+        n.blocks = (∅ : ByHash KnownBlock).insert hash
+          ⟨⟨_, ⟨anchor.header, [], anchor.ommers, fun _ => []⟩⟩, pow, .valid post⟩ →
+          n.forkchoice.headBlockHash = hash →
         ∃ v r, n.view networkId setup = some v ∧ v.canonical = [r] ∧ v.side = [] ∧
           anchor.header.hash = .ok r.hash ∧ r.state = post := by
       intro n pow hb hhead

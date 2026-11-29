@@ -42,7 +42,7 @@ def validRecord (node : Node) (hash : Hash32) : Option BlockRecord :=
 
 /-- The hashes of the valid blocks that the node knows, each once. -/
 def validHashes (node : Node) : List Hash32 :=
-  (node.blocks.map (·.1)).eraseDups.filter fun hash => (node.validState hash).isSome
+  node.blocks.keys.filter fun hash => (node.validState hash).isSome
 
 /-- The hashes of the blocks of the chain of the head, oldest first. -/
 def canonicalHashes (node : Node) : List Hash32 :=

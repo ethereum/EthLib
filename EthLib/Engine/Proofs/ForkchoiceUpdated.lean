@@ -6,6 +6,7 @@ public import EthLib.Engine.Proofs.Json
 import EthLib.Base.Proofs.Toolchain.JsonBasic
 import EthLib.Base.Proofs.ByteOrder
 import EthLib.Base.Proofs.List
+public import EthLib.Base.Proofs.ByHash
 public import EthLib.Base.Proofs.Except
 
 /-!
@@ -50,17 +51,69 @@ theorem lookup_of_mem_ancestors {fuel : Nat} {start h : Hash32}
 /-- A block that the tree holds is the first block of its chain. -/
 theorem chainOf_head {h : Hash32} {p : KnownPayload} (hp : tree.lookup h = some p) :
     (chainOf tree h).head? = some h := by
-  have hLen : 0 < tree.length := by
-    cases tree with
-    | nil => simp at hp
-    | cons _ _ => simp
-  obtain ⟨n, hn⟩ : ∃ n, tree.length = n + 1 := ⟨tree.length - 1, by omega⟩
+  have hLen : 0 < tree.size :=
+    ByHash.length_le_size (hashes := [h]) (by simp) (by simp [hp])
+  obtain ⟨n, hn⟩ : ∃ n, tree.size = n + 1 := ⟨tree.size - 1, by omega⟩
   simp [chainOf, hn, ancestors, hp]
+
+/-- A walk on the chain of a block gives the first answer of its test on the ancestors. -/
+theorem findOnChain_eq {β : Type} (test : Hash32 → KnownPayload → Option β) (fuel : Nat)
+    (hash : Hash32) :
+    findOnChain tree test fuel hash =
+      (ancestors tree fuel hash).findSome? fun h => (tree.lookup h).bind (test h) := by
+  induction fuel generalizing hash with
+  | zero => rfl
+  | succ fuel ih =>
+    unfold findOnChain ancestors
+    cases hp : tree.lookup hash with
+    | none => rfl
+    | some p =>
+      cases ht : test hash p with
+      | some answer => simp [hp, ht]
+      | none => simp [hp, ht, ih]
+
+/-- The latest valid block is the first valid block of the chain. -/
+theorem latestValid_eq (h : Hash32) :
+    latestValid tree h = (chainOf tree h).find? fun x => (tree.lookup x).any (·.valid) := by
+  unfold latestValid chainOf
+  rw [findOnChain_eq]
+  generalize ancestors tree tree.size h = l
+  induction l with
+  | nil => rfl
+  | cons x rest ih =>
+    cases hp : tree.lookup x with
+    | none => simp [hp, ih]
+    | some p => cases hv : p.valid <;> simp [hp, hv, ih]
+
+/-- The latest totals of proof of work are the first totals on the chain. -/
+theorem latestPow_eq (h : Hash32) :
+    latestPow tree h =
+      (chainOf tree h).findSome? fun x => (tree.lookup x).bind (·.powTotalDifficulty) := by
+  unfold latestPow chainOf
+  rw [findOnChain_eq]
+
+/-- A block is on the chain of another exactly when that chain holds it. -/
+theorem onChainOf_eq (top hash : Hash32) :
+    onChainOf tree top hash = (chainOf tree top).contains hash := by
+  unfold onChainOf chainOf
+  rw [findOnChain_eq]
+  have hHeld : ∀ x ∈ ancestors tree tree.size top, ∃ p, tree.lookup x = some p :=
+    fun _ hx => lookup_of_mem_ancestors hx
+  generalize ancestors tree tree.size top = l at hHeld
+  induction l with
+  | nil => rfl
+  | cons x rest ih =>
+    obtain ⟨p, hp⟩ := hHeld x (by simp)
+    have ih := ih fun y hy => hHeld y (by simp [hy])
+    by_cases hx : x = hash
+    · subst hx
+      simp [hp]
+    · simp [hp, hx, ih, Ne.symm hx]
 
 /-- The latest valid block of a chain is a valid block of that chain. -/
 theorem latestValid_spec {h v : Hash32} (hv : latestValid tree h = some v) :
     v ∈ chainOf tree h ∧ (tree.lookup v).any (·.valid) = true := by
-  unfold latestValid at hv
+  rw [latestValid_eq] at hv
   have hValid := List.find?_some hv
   exact ⟨List.mem_of_find?_eq_some hv, hValid⟩
 
@@ -72,7 +125,7 @@ theorem latestValid_eq_some_iff {h v : Hash32} :
       ∃ (i : Nat) (hi : i < (chainOf tree h).length), (chainOf tree h)[i] = v ∧
         (tree.lookup v).any (·.valid) = true ∧
         ∀ (j : Nat) (hj : j < i), (tree.lookup (chainOf tree h)[j]).any (·.valid) = false := by
-  unfold latestValid
+  rw [latestValid_eq]
   rw [List.find?_eq_some_iff_getElem]
   constructor
   · rintro ⟨hv, i, hi, rfl, hj⟩
@@ -83,7 +136,7 @@ theorem latestValid_eq_some_iff {h v : Hash32} :
 /-- A chain has no latest valid block exactly when none of its blocks is valid. -/
 theorem latestValid_eq_none_iff {h : Hash32} :
     latestValid tree h = none ↔ ∀ x ∈ chainOf tree h, (tree.lookup x).any (·.valid) = false := by
-  unfold latestValid
+  rw [latestValid_eq]
   simp [List.find?_eq_none]
 
 /-- Each block of the ancestors of a block, after the first, is the parent of the one before. -/
@@ -181,26 +234,13 @@ theorem latestPow_of_lookup {h : Hash32} {p : KnownPayload} {totals : Nat × Nat
     | cons a rest =>
       simp only [hch, List.head?_cons, Option.some.injEq] at hc
       exact ⟨rest, by rw [hc]⟩
-  simp [latestPow, hrest, hp, hPow]
+  simp [latestPow_eq, hrest, hp, hPow]
 
 /-- A tree that holds two distinct blocks has at least two entries. -/
-theorem two_le_length_of_lookup {a b : Hash32} {p q : KnownPayload}
+theorem two_le_size_of_lookup {a b : Hash32} {p q : KnownPayload}
     (ha : tree.lookup a = some p) (hb : tree.lookup b = some q) (hne : a ≠ b) :
-    2 ≤ tree.length := by
-  induction tree with
-  | nil => simp at ha
-  | cons e rest ih =>
-    obtain ⟨k, v⟩ := e
-    cases rest with
-    | cons _ _ => simp
-    | nil =>
-      by_cases hka : a = k
-      · by_cases hkb : b = k
-        · exact absurd (hka.trans hkb.symm) hne
-        · have hbk : (b == k) = false := by simp [hkb]
-          simp [List.lookup, hbk] at hb
-      · have hak : (a == k) = false := by simp [hka]
-        simp [List.lookup, hak] at ha
+    2 ≤ tree.size :=
+  ByHash.length_le_size (hashes := [a, b]) (by simp [hne]) (by simp [ha, hb])
 
 /-- On the chain of a held payload, the latest totals of proof of work are those of its parent.
 
@@ -214,9 +254,9 @@ theorem latestPow_of_parent {h : Hash32} {p q : KnownPayload} {totals : Nat × N
     rw [hp] at hq
     cases hq
     simp [hPayload] at hPow
-  obtain ⟨n, hn⟩ : ∃ n, tree.length = n + 2 :=
-    ⟨tree.length - 2, by have := two_le_length_of_lookup hp hq hne; omega⟩
-  simp [latestPow, chainOf, hn, ancestors, hp, hq, hPayload, hPow]
+  obtain ⟨n, hn⟩ : ∃ n, tree.size = n + 2 :=
+    ⟨tree.size - 2, by have := two_le_size_of_lookup hp hq hne; omega⟩
+  simp [latestPow_eq, chainOf, hn, ancestors, hp, hq, hPayload, hPow]
 
 /-- The check on the chain of a held block of proof of work is the check of that block. -/
 theorem chainPassesTerminalCheck_of_lookup {h : Hash32} {p : KnownPayload}
@@ -720,7 +760,7 @@ theorem onChain_of_forkchoiceUpdated {status : PayloadStatus} {head : Hash32}
 /-- A block that is on the chain of a head and is not the zero hash is a block of that chain. -/
 theorem mem_chainOf_of_onChain {head hash : Hash32} (h : onChain tree head hash = true)
     (nonzero : hash ≠ ZERO_HASH) : hash ∈ chainOf tree head := by
-  simpa [onChain, nonzero] using h
+  simpa [onChain, onChainOf_eq, nonzero] using h
 
 /-- On an applied valid head, decoded attributes give the answer of their checks against it.
 
@@ -1286,7 +1326,7 @@ theorem forkchoiceUpdatedCall_ok_cases {version : Nat} {params : Lean.Json}
       cases hd : payloadAttributesOfVersion version j with
       | error e => simp [hd] at h
       | ok v =>
-        cases hk : List.lookup h' tree with
+        cases hk : tree.lookup h' with
         | none =>
           simp only [hd, hk, pure, Except.pure, Except.ok.injEq] at h
           subst h

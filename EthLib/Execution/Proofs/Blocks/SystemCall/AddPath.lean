@@ -165,16 +165,15 @@ theorem pushData_one {code : ByteArray} {pc : Nat} (h : pc + 1 < code.size) :
     pushData code pc 1 = BitVec.ofNat 256 (code[pc + 1]).toNat := by
   unfold pushData
   rw [bufferRead_eq]
-  simp [EthLib.Base.byteAtOrZero, h, EthLib.Base.ByteOrder.ofBE, EthLib.Base.ByteOrder.ofBE.go,
-    EthLib.Base.ByteOrder.ofBE.horner]
+  simp [EthLib.Base.byteAtOrZero, h, EthLib.Base.ByteOrder.ofBE_eq_foldl]
 
 /-- The data of a PUSH1 is below 256. -/
 theorem toNat_pushData_one_lt (code : ByteArray) (pc : Nat) :
     (pushData code pc 1).toNat < 256 := by
   unfold pushData
   rw [bufferRead_eq]
-  simp only [List.range_one, List.map_cons, List.map_nil, EthLib.Base.ByteOrder.ofBE,
-    EthLib.Base.ByteOrder.ofBE.go, EthLib.Base.ByteOrder.ofBE.horner, BitVec.toNat_ofNat]
+  simp only [List.range_one, List.map_cons, List.map_nil, EthLib.Base.ByteOrder.ofBE_eq_foldl,
+    List.foldl_cons, List.foldl_nil, BitVec.toNat_ofNat]
   simp
   have := (EthLib.Base.byteAtOrZero code (pc + 1)).toNat_lt
   omega

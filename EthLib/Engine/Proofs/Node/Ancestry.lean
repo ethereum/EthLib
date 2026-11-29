@@ -35,7 +35,7 @@ private theorem keeps_of_blocks_eq {later : Node} (hb : later.blocks = node.bloc
 private theorem keeps_record {hash : Hash32} {b : KnownBlock}
     (hFresh : ∀ c, node.blocks.lookup hash = some c → c.validity.isAccepted = true) :
     Keeps node (node.record hash b) := by
-  refine ⟨fun {x c} hc hca => ?_, lookup_eq_none_of_suffix (List.suffix_cons _ _), rfl⟩
+  refine ⟨fun {x c} hc hca => ?_, lookup_eq_none_of_grows (grows_insert _ _ _), rfl⟩
   have hne : x ≠ hash := by
     rintro rfl
     rw [hFresh c hc] at hca
@@ -62,7 +62,7 @@ private theorem keeps_executeOn {hash : Hash32}
 /-- Validation keeps the blocks. -/
 private theorem keeps_validateChain (fuel : Nat) (hash : Hash32) :
     Keeps node (node.validateChain fuel hash) :=
-  ⟨fun h hb => validateChain_lookup h hb, lookup_eq_none_of_suffix (validateChain_suffix _ _ _),
+  ⟨fun h hb => validateChain_lookup h hb, lookup_eq_none_of_grows (validateChain_grows _ _ _),
     validateChain_config _ _ _⟩
 
 /-! ## Valid blocks sit on valid parents -/
@@ -111,7 +111,7 @@ private theorem ValidParents.record {root hash : Hash32} {b : KnownBlock}
   refine ⟨fun x c post hc hval => ?_⟩
   by_cases hx : x = hash
   · subst hx
-    simp only [Node.record, List.lookup, beq_self_eq_true, Option.some.injEq] at hc
+    simp only [Node.record, ByHash.lookup_insert_self, Option.some.injEq] at hc
     subst hc
     rcases hValid post hval with ⟨s, hs⟩ | h
     · exact .inl ⟨s, validState_record hFresh hs⟩
@@ -223,8 +223,9 @@ theorem ValidParents.forkchoiceUpdatedStep {root : Hash32} {version : Nat} {para
 private theorem blocks_of_start {config : ChainConfig} {transition : TransitionConfiguration}
     {anchor : RecentBlock} {post : Execution.State.State} {total : Nat}
     (h : Node.start config transition anchor post total = some node) :
-    ∃ hash pow, node.blocks = [(hash, ⟨⟨anchor.fork, ⟨anchor.header, [], anchor.ommers,
-      fun _ => []⟩⟩, pow, .valid post⟩)] ∧ node.forkchoice.headBlockHash = hash := by
+    ∃ hash pow, node.blocks = (∅ : ByHash KnownBlock).insert hash ⟨⟨anchor.fork,
+      ⟨anchor.header, [], anchor.ommers, fun _ => []⟩⟩, pow, .valid post⟩ ∧
+      node.forkchoice.headBlockHash = hash := by
   unfold start at h
   cases hh : anchor.header.hash with
   | error e => simp [hh, Except.toOption] at h
@@ -244,16 +245,6 @@ private theorem blocks_of_start {config : ChainConfig} {transition : TransitionC
       subst h
       exact ⟨hash, _, rfl, rfl⟩
 
-/-- The only block found in a list of one entry is the block of that entry. -/
-private theorem eq_of_lookup_singleton {x k : Hash32} {b c : KnownBlock}
-    (h : [(k, c)].lookup x = some b) : b = c := by
-  by_cases hx : x = k
-  · subst hx
-    simp only [List.lookup, beq_self_eq_true, Option.some.injEq] at h
-    exact h.symm
-  · have : (x == k) = false := by simp [hx]
-    simp [List.lookup, this] at h
-
 /-- A node that starts from a block has valid parents, under the parent hash of that block. -/
 theorem validParents_of_start {config : ChainConfig} {transition : TransitionConfiguration}
     {anchor : RecentBlock} {post : Execution.State.State} {total : Nat}
@@ -263,7 +254,7 @@ theorem validParents_of_start {config : ChainConfig} {transition : TransitionCon
   -- The node knows the anchor alone, and its parent is the root hash.
   refine ⟨fun other b s hc _ => .inr ?_⟩
   rw [hb] at hc
-  cases eq_of_lookup_singleton hc
+  cases ByHash.eq_of_lookup_insert_empty hc
   rfl
 
 /-- Every node that the steps reach from a node with valid parents has them too. -/

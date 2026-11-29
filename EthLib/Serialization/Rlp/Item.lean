@@ -111,6 +111,8 @@ inductive RlpError where
   | wrongLength (expected actual : Nat)
   /-- A scalar `value` of `2 ^ bits` or more, where the type holds only smaller values. -/
   | scalarTooLarge (value bits : Nat)
+  /-- A byte string of `size` bytes with no leading zero, too long for a scalar below `2 ^ bits`. -/
+  | scalarTooLong (size bits : Nat)
   /-- A list of `actual` items, where the structure has exactly `expected` fields. -/
   | wrongFieldCount (expected actual : Nat)
   /-- Field `index` of a structure holds no value, for the reason `error`.
@@ -141,6 +143,7 @@ def RlpError.code : RlpError → UInt32
   | .scalarTooLarge .. => 12
   | .wrongFieldCount .. => 13
   | .inField .. => 14
+  | .scalarTooLong .. => 15
 
 /-- `BE` of the Yellow Paper: `n` in base 256, most significant byte first, with no leading zero.
 

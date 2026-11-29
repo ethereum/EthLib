@@ -4,6 +4,7 @@ public import EthLib.Base.Proofs.Bytes
 public import EthLib.Consensus.BeaconApi.Encoding
 public import EthLib.Consensus.BeaconApi.Spelling
 public import EthLib.Consensus.Proofs.ConsensusVersion
+public import EthLib.Serialization.Proofs.JsonRpc
 public import EthLib.Serialization.Proofs.Ssz.Codec.JsonHexCase
 public import EthLib.Serialization.Proofs.Ssz.Codec.JsonRoundTrip
 public import EthLib.Serialization.Proofs.Ssz.Codec.JsonTotal
@@ -376,10 +377,36 @@ theorem readVersioned_version {α : Type} [SszType α] [ApiSpelling α] {version
     document.getObjVal? "version" = .ok (.str version.name) :=
   (readVersioned_eq_ok_iff.mp read).2.1
 
+/-- The code of a number is read only by testing that it is at least 0 and that `10^e` divides it.
+
+The integer reader gives that result without building a power that cannot divide. -/
+theorem readCode_num_eq (n : JsonNumber) :
+    ErrorMessage.readCode (.num n) =
+      if 0 ≤ n.mantissa ∧ (10 ^ n.exponent : Int) ∣ n.mantissa then
+        some (n.mantissa / 10 ^ n.exponent).toNat
+      else none := by
+  have hpos : (0 : Int) < 10 ^ n.exponent := Int.pow_pos (by decide)
+  unfold ErrorMessage.readCode
+  rw [Serialization.JsonRpc.integer_num]
+  by_cases hd : n.mantissa % 10 ^ n.exponent = 0
+  · have hdvd : (10 ^ n.exponent : Int) ∣ n.mantissa := Int.dvd_of_emod_eq_zero hd
+    -- A multiple of a positive power is at least 0 exactly when its quotient is.
+    have hq : 0 ≤ n.mantissa / 10 ^ n.exponent ↔ 0 ≤ n.mantissa := by
+      constructor
+      · intro h
+        rw [← Int.ediv_mul_cancel hdvd]
+        exact Int.mul_nonneg h (Int.le_of_lt hpos)
+      · intro h
+        exact Int.ediv_nonneg h (Int.le_of_lt hpos)
+    simp [hd, hdvd, hq, pure, Except.pure]
+  · have hdvd : ¬(10 ^ n.exponent : Int) ∣ n.mantissa := fun h => hd (Int.emod_eq_zero_of_dvd h)
+    simp [hd, hdvd, Serialization.JsonRpc.reject, throw, throwThe, MonadExceptOf.throw]
+
 /-- A code reads back from the number that the writer gives it. -/
 theorem readCode_num (n : Nat) :
     ErrorMessage.readCode (Json.num (JsonNumber.fromNat n)) = some n := by
-  simp [ErrorMessage.readCode, JsonNumber.fromNat]
+  rw [readCode_num_eq]
+  simp [JsonNumber.fromNat]
 
 /-- Lines of text read back from the array that the writer gives them. -/
 theorem readStrings_arr (lines : List String) :

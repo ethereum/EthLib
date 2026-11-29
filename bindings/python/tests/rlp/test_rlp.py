@@ -171,9 +171,15 @@ def test_bool_two_rejected() -> None:
 
 
 def test_uint64_overflow_rejected() -> None:
-    # 89 01 then 8 zero bytes holds 2^64, which is no 64-bit integer.
-    with raises(ValueError, _REJECTED + "scalarTooLarge 18446744073709551616 64"):
+    # 89 01 then 8 zero bytes holds 2^64: 9 bytes, longer than any 64-bit integer.
+    with raises(ValueError, _REJECTED + "scalarTooLong 9 64"):
         rlp.decode_as("uint64", bytes.fromhex("89010000000000000000"))
+
+
+def test_long_scalar_rejected() -> None:
+    # ba 0f 42 40, then a million bytes 01: rejected on its length, before its value is read.
+    with raises(ValueError, _REJECTED + "scalarTooLong 1000000 64"):
+        rlp.decode_as("uint64", bytes.fromhex("ba0f4240") + bytes([1]) * 1_000_000)
 
 
 def test_recipient_none() -> None:

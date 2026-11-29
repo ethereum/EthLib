@@ -13,6 +13,8 @@ Each message reads back from its frame data, compressed or not.
 
 With Snappy, a message other than Hello that a reader accepts decompresses to at most 16 MiB.
 
+A message ID that the reader accepts is below `2^64`.
+
 Both peers negotiate the same capabilities and message IDs, whichever of them asks.
 -/
 
@@ -168,12 +170,32 @@ private theorem extract_id_append (idE rest : ByteArray) :
     (idE ++ rest).extract idE.size (idE ++ rest).size = rest :=
   ByteArray.extract_append_eq_right rfl ByteArray.size_append
 
-/-- Frame data that starts with an encoded message ID splits into that ID and the bytes after it. -/
+/-- Frame data that starts with an encoded message ID below `2^64` splits into that ID and the
+bytes after it. -/
 theorem splitFrame_append {id : Nat} {idE : ByteArray} (hid : encode (Item.scalar id) = .ok idE)
-    (rest : ByteArray) : splitFrame (idE ++ rest) = .ok (id, rest) := by
+    (hlt : id < 2 ^ 64) (rest : ByteArray) : splitFrame (idE ++ rest) = .ok (id, rest) := by
   unfold splitFrame
   simp only [decodeItem_id_append hid, extract_id_append, Except.mapError, bind, Except.bind,
-    toScalar_scalar, pure, Except.pure]
+    Item.toScalarBelow_scalar hlt, pure, Except.pure]
+
+/-- An ID that the reader accepts from frame data that starts with it is below `2^64`. -/
+theorem lt_of_splitFrame_append {id : Nat} {idE rest : ByteArray} {p : Nat × ByteArray}
+    (hid : encode (Item.scalar id) = .ok idE) (h : splitFrame (idE ++ rest) = .ok p) :
+    id < 2 ^ 64 := by
+  unfold splitFrame at h
+  simp only [decodeItem_id_append hid, Except.mapError, bind, Except.bind] at h
+  cases hs : (Item.scalar id).toScalarBelow 64 with
+  | error e => simp [hs] at h
+  | ok n =>
+    obtain ⟨heq, hn⟩ := Item.eq_scalar_of_toScalarBelow hs
+    have hid' := toScalar_scalar id
+    rw [heq, toScalar_scalar] at hid'
+    cases hid'
+    exact hn
+
+/-- Every message ID is below `2^64`. -/
+private theorem Message.id_lt (m : Message) : m.id < 2 ^ 64 := by
+  cases m <;> simp [Message.id]
 
 /-- Uncompressed message data is the data itself. -/
 theorem messageData_false (rest : ByteArray) : messageData false rest = .ok rest := rfl
@@ -232,7 +254,7 @@ theorem decodeBody_encodeMessage {snappy : Bool} {m : Message} {data frame : Byt
   simp only [hid, hdata, Except.mapError, bind, Except.bind, pure, Except.pure,
     Except.ok.injEq] at h
   subst h
-  refine ⟨_, splitFrame_append hid _, ?_⟩
+  refine ⟨_, splitFrame_append hid m.id_lt _, ?_⟩
   have hmsg : messageData (snappy && m.id != 0x00)
       (if (snappy && m.id != 0x00) = true then Snappy.compress data else data) = .ok data := by
     by_cases hc : (snappy && m.id != 0x00) = true
@@ -254,7 +276,7 @@ theorem decodeBody_encodeMessage_false {m : Message} {data frame : ByteArray}
   simp only [hid, hdata, Except.mapError, bind, Except.bind, pure, Except.pure,
     Except.ok.injEq] at h
   subst h
-  refine ⟨_, splitFrame_append hid _, ?_⟩
+  refine ⟨_, splitFrame_append hid m.id_lt _, ?_⟩
   simp only [decodeBody, Bool.false_and, Bool.false_eq_true, ↓reduceIte, messageData_false, bind,
     Except.bind, Except.mapError, decode_encode _ _ hdata, Message.ofItem_toItem]
 
@@ -272,15 +294,18 @@ theorem decodeMessage_encodeMessage {snappy : Bool} {m : Message} {data frame : 
 /--
 With Snappy, a message other than Hello whose preamble declares more than 16 MiB is rejected.
 
+The ID is assumed below `2^64`, since the reader rejects a larger one.
+
 The rejection does not depend on the bytes after the preamble.
 -/
 theorem decodeMessage_tooLarge {id size : Nat} {idE rest : ByteArray} {tail : List UInt8}
-    (hid : encode (Item.scalar id) = .ok idE) (hne : id ≠ 0x00)
+    (hid : encode (Item.scalar id) = .ok idE) (hlt : id < 2 ^ 64) (hne : id ≠ 0x00)
     (hpre : Snappy.readPreamble rest.data.toList = .ok (size, tail))
     (hsize : MAX_MESSAGE_SIZE < size) :
     decodeMessage true (idE ++ rest) = .error (.tooLarge size) := by
   have hc : (true && id != 0x00) = true := by simpa using hne
-  simp only [decodeMessage, decodeBody, splitFrame_append hid, hc, messageData_tooLarge hpre hsize,
+  simp only [decodeMessage, decodeBody, splitFrame_append hid hlt, hc,
+    messageData_tooLarge hpre hsize,
     bind, Except.bind]
 
 /--
@@ -290,8 +315,13 @@ theorem size_le_of_decodeMessage {id : Nat} {idE rest : ByteArray} {m : Message}
     (hid : encode (Item.scalar id) = .ok idE) (hne : id ≠ 0x00)
     (h : decodeMessage true (idE ++ rest) = .ok m) :
     ∃ data, Snappy.decompress rest = .ok data ∧ data.size ≤ MAX_MESSAGE_SIZE := by
+  -- The reader accepted the frame, so it accepted the ID, which is then below `2^64`.
+  have hlt : id < 2 ^ 64 := by
+    cases hs : splitFrame (idE ++ rest) with
+    | error e => simp [decodeMessage, hs, bind, Except.bind] at h
+    | ok p => exact lt_of_splitFrame_append hid hs
   have hc : (true && id != 0x00) = true := by simpa using hne
-  simp only [decodeMessage, decodeBody, splitFrame_append hid, hc, bind, Except.bind] at h
+  simp only [decodeMessage, decodeBody, splitFrame_append hid hlt, hc, bind, Except.bind] at h
   cases hd : messageData true rest with
   | error e => simp [hd] at h
   | ok data => exact ⟨data, size_le_of_messageData hd⟩

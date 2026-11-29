@@ -88,15 +88,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1328 | 11 |
-| altair | 1345 | 11 |
-| bellatrix | 1346 | 11 |
-| shapella | 1357 | 11 |
-| dencun | 1366 | 11 |
-| pectra | 1387 | 11 |
-| fusaka | 1393 | 11 |
-| glamsterdam | 1517 | 13 |
-| hegota | 1506 | 13 |
+| phase0 | 1334 | 11 |
+| altair | 1351 | 11 |
+| bellatrix | 1352 | 11 |
+| shapella | 1363 | 11 |
+| dencun | 1372 | 11 |
+| pectra | 1393 | 11 |
+| fusaka | 1399 | 11 |
+| glamsterdam | 1523 | 13 |
+| hegota | 1512 | 13 |
 <!-- end generated -->
 
 ### XMSS
@@ -1390,8 +1390,7 @@ The trailing zero bits of a named bit list (X.690 §11.2.2) are not checked, sin
 The reader takes a scalar value to be at most 10FFFF and outside D800 to DFFF.
 X.690 also forbids a leading signature and some control functions (§§8.23.7 to 8.23.9), which the reader does not check.
 A BMPString may also hold FFFE or FFFF, which X.680 §41.15 leaves out of its character set.
-`validate_go_boolean_ok_iff`, `validate_go_bitString`, `validate_go_bmpString_ok_iff` and `validate_go_universalString_ok_iff` state what validation accepts for one value of these tags, for any positive fuel.
-`validate_boolean_ok_iff`, `validate_bitString`, `validate_bmpString_ok_iff` and `validate_universalString_ok_iff` give the same at the top, as the certificate reader validates each Name attribute value and each algorithm parameter.
+`validate_boolean_ok_iff`, `validate_bitString`, `validate_bmpString_ok_iff` and `validate_universalString_ok_iff` state what validation accepts for one value of these tags, as the certificate reader validates each Name attribute value and each algorithm parameter.
 `oid_ok_iff` states that an OBJECT IDENTIFIER reads as its content exactly when that content is one or more subidentifiers (X.690 §8.19.2).
 Each subidentifier has bit 8 set on every octet but the last, and a first octet other than 80, so it takes the fewest octets.
 The reader does not check the two arcs that the first subidentifier combines, since every value of it names a valid pair.
@@ -1404,8 +1403,6 @@ An OCTET STRING passes whatever its content, and an IA5String passes exactly whe
 `validate_eq_error_tag` states that a value of every tag outside the subset fails with a tag error.
 `validate_sequence_ok_iff` and `validate_set_ok_iff` state that a SEQUENCE or a SET OF passes exactly when its content reads as values that each pass.
 A SET OF also needs the encodings of those values in ascending order, compared octet by octet (X.690 §11.6).
-Both hold for a value whose encoding is longer than its content.
-Every value that the reader returns is one (`size_lt_of_read_ok`, `children_go_sizes`).
 The comparison puts a proper prefix first, where X.690 pads the shorter encoding with zero octets.
 `encoded_eq_of_prefix` states that no encoding that reads is a proper prefix of another one, since its header fixes its length.
 `encoded_le_iff_padded` follows: two such encodings compare alike with or without the zero padding.
@@ -3157,6 +3154,9 @@ Without the check, a peer could claim any node ID in its Hello while it holds on
 In an active session, a Ping asks for a Pong.
 After a Disconnect, every frame is rejected.
 An ID from `0x10` on goes to the shared capability that holds it, and `route` gives that capability and the relative ID.
+`rlpx.md` gives the message ID no width; reading it below `2^64` is an EthLib choice.
+An ID of more than 8 bytes then fails on its length before its value is read, so a long ID costs no big-number decoding.
+Every message ID in use is far below that bound.
 
 `receive_beforeHello`, `receive_hello_active`, `receive_hello_unexpectedIdentity`, `receive_ping` and `receive_closed` (`Networking/Proofs/Devp2p/Session.lean`) state these steps.
 `receive_hello_of_respond` joins the two.
@@ -3318,23 +3318,34 @@ The node's own Ping after 12 hours without contact, which the source says "shoul
 
 `step` (`Networking/Discv5/Node.lean`) follows a discv5 node through the packets that it receives, and `sendRequest` through the requests that it sends.
 It follows [Sessions to Session Cache](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/discv5/discv5-theory.md#sessions) of `discv5-theory.md`, with the handshake of `Discv5/Handshake.lean`.
-The node keeps its sessions and the WHOAREYOU challenges that it sent, both by node ID and endpoint, and its pending requests by endpoint.
+The node keeps its sessions and the WHOAREYOU challenges that it sent by node ID and endpoint, and its pending requests by endpoint.
+Each step takes the time in milliseconds.
 Every random value, such as an ID nonce, a masking IV or an ephemeral key, is an input of the step.
 
 `step_resend` (`Networking/Proofs/Discv5/Node.lean`) states that while a challenge is pending, a message that no session opens gets the same WHOAREYOU, byte for byte.
+`receiveMessage_resend` states that a second such message before the challenge expires gets the WHOAREYOU of the first.
 `step_endpoint` states that a message from an endpoint with no session and no challenge gets a new WHOAREYOU, whatever the peer holds at other endpoints.
+`receiveHandshake_expired` states that a handshake packet that comes once its challenge has expired is ignored.
+`size_step_le` states that a step keeps at most `MAX_SESSIONS` sessions and `MAX_CHALLENGES` challenges, and `size_sendRequest_le` the same for a request.
+`putSession_full` states that a new session in a full cache takes the place of the least recently used one: no session has an earlier time of use.
+`getElem?_putChallenge_of_ne` states that a new challenge keeps the challenges of every other peer while the store has room, so a forged node ID cannot cancel one.
 `step_whoareyou_unsolicited` states that a WHOAREYOU that mirrors no pending request changes nothing, and `receiveHandshake_unchallenged` the same for a handshake packet with no stored challenge.
-`lookup_challenges_receiveHandshake` states that a handshake that opens removes the challenge it answers.
+`getElem?_challenges_receiveHandshake` states that a handshake that opens removes the challenge it answers.
 `receiveHandshake_replay` follows from it.
 In the state right after such a handshake, any handshake packet under the same session key changes nothing and gets no answer.
-So the same packet, sent again at once, opens no second session.
+So the same packet, sent again as the next packet, opens no second session.
 A replay that comes after a new challenge for that key is rejected only if it fails to open under that challenge, which no theorem shows.
 `handshake_agree` states that after a handshake run by both nodes through their steps, each opens what the other seals.
 `seal_nonce_distinct` states that two packets sealed at two counters of a session carry two different nonces.
 `counter_add_ne` states that the counters of `2^32` messages in a row differ.
 
-The source leaves three points open, and EthLib reads them as follows.
-It gives no lifetime for a challenge ("a short duration") or for a session, so both last until they are replaced.
+The source leaves four points open, and EthLib reads them as follows.
+A challenge lasts "a short duration": EthLib takes the handshake timeout of 1 s that [UDP Communication](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/discv5/discv5-wire.md#udp-communication) of `discv5-wire.md` gives as a good value.
+The session cache holds "a limited number of sessions" in an LRU cache; `MAX_SESSIONS`, 1024, is an EthLib choice, and a session counts as used when it opens or seals a message.
+The source bounds a challenge only by time, so a flood of packets with forged source IDs and endpoints could fill the store within one timeout.
+EthLib keeps at most `MAX_CHALLENGES`, 1024, challenges in all, an EthLib choice, keyed like sessions by node ID and endpoint.
+A new key in a full store evicts the oldest challenge, so a flood of forged packets cannot shut a new peer out for a whole timeout.
+EthLib sets no separate bound per endpoint: a forged source endpoint costs nothing, so a quota per endpoint would let a spoofer fill the quota of a real node's endpoint and shut it out.
 The nonce layout, the counter in the first 32 bits, is "strongly recommended", not required, and the theorems on nonces hold for that layout only.
 The number of messages per key "is limited" with no number; [Widths that the networking sources leave open](#widths-that-the-networking-sources-leave-open) records the wrap of the counter.
 
@@ -3427,6 +3438,19 @@ A cap whose largest message overflows 64 bits rejects every RPC, with `RpcError.
 `maxMessageSize_eq` (`Networking/Proofs/Gossip/Payload.lean`) gives the closed form of the size for a cap of at most the largest Snappy block.
 The same section says that a client must not emit or propagate a larger message, which the encoder leaves to its caller.
 
+### The message ID of oversized data
+
+The [phase 0 message ID](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/phase0/p2p-interface.md#topics-and-messages) hashes the decompressed payload when the data is valid Snappy, and the raw data otherwise.
+It names no size limit, while the Gossipsub size limits of the same text reject a payload above `MAX_PAYLOAD_SIZE`.
+A router computes the ID before it validates a message, and a Snappy preamble may declare up to `2^32 - 1` bytes.
+A 3-byte copy writes 64 bytes, so a message of at most `max_compressed_len(MAX_PAYLOAD_SIZE)` bytes, about 11.7 MiB, can expand to about 250 MiB.
+An ID that decompresses any valid block would build and hash all of it before the message is rejected.
+
+This is an EthLib choice: `messageId` (`Networking/Gossip/MessageId.lean`) takes the payload cap.
+Data whose preamble declares more than the cap is hashed as data that does not decompress, and is never decompressed.
+Data within the cap gets the ID of the source (`messageId_of_ok`, `messageId_of_error`), and data above it the raw-data ID (`messageId_of_declared_gt`).
+With the cap `MAX_PAYLOAD_SIZE`, the ID differs from the source only for data that every node must reject, which no honest node forwards.
+
 ### The gossip RPC and the partial message extension
 
 The gossip RPC (`Networking/Gossip/Rpc.lean`) carries the fields of the partial message extension, from the [gossipsub v1.3 schema](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.3.md#protobuf) and the [partial messages schema](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/partial-messages.md#protobuf).
@@ -3460,14 +3484,24 @@ The sources leave these points open.
 
 `MessageCache` and `SeenCache` (`Networking/Gossip/Cache.lean`) are the two caches of [gossipsub v1.0, "Message Cache"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.0.md#message-cache).
 The message cache keeps history windows, the newest first, with `put`, `get`, `gossipIds` and `shift`, one per operation of the source.
-`shift len` starts a new window and keeps at most `len` windows.
+Each window lists the IDs put into it with their topics, and a map keyed by ID holds the newest message of each ID with the number of its window.
+So `get` reads the map, in a time logarithmic in the size of the cache, where a scan of the windows would be linear.
+`gossipIds` still reads the gossip windows, and `shift` walks the whole map; both run once per heartbeat.
+`shift len` starts a new window, keeps at most `len` windows, and drops from the map every message whose window is gone.
 So a message put into the current window stays for `len` heartbeats, and `gossipIds gossip` reads at most the newest `gossip` windows.
 `get_shift_iterate` and `gossipIds_shift_iterate` (`Networking/Proofs/Gossip/Cache.lean`) prove these lifetimes for a history of at least one window.
-The second one also needs an ID that the cache did not hold before the put.
-`gossipIds_subset_get` proves that every ID told of in gossip is found by `get`.
-It needs no bound between the two window counts, since gossip reads only the newest of the windows that `get` searches.
-The seen cache keeps each ID with the time in milliseconds when it was inserted.
+The second one also needs an ID that no window listed before the put.
+`gossipIds_subset_get` proves that every ID told of in gossip is found by `get`; gossip tells only of IDs that the map holds.
+A cache is well formed when the map holds every ID of the windows, no older than its window (`MessageCache.WellFormed`).
+The default cache is well formed, and `put` and `shift` keep it so (`wellFormed_default`, `wellFormed_put`, `wellFormed_shift`).
+In a well-formed cache, gossip tells of every ID of the topic in the gossip windows, as the source says (`gossipIds_of_wellFormed`).
+A state that a caller builds by hand may break this, and then gossip leaves out the IDs that the map lacks.
+The rule does not bound the map by the windows, so it gives the old meaning of `gossipIds` but not of `get`; `get_shift_iterate` covers `get` after a put.
+The seen cache keeps, for each ID, the latest time in milliseconds when it was inserted, in a map keyed by ID.
 `contains`, `insert` and `expire` read, add and remove entries for a lifetime in milliseconds.
+`contains` and `insert` take a time logarithmic in the size of the cache; `expire` walks the whole map, once per heartbeat.
+An ID inserted twice keeps the later time, so an insertion answers as the cache before it or the new entry alone (`contains_insert_eq`).
+Expiry keeps every answer at the time it runs (`contains_expire`).
 The consensus layer sets `seen_ttl` in seconds (`gossipsubParameters`), so a caller passes it times 1000 as the lifetime.
 
 The source calls the seen cache "a timed least-recently-used cache", and does not say whether a lookup refreshes the time of an entry.
@@ -3503,8 +3537,8 @@ The theorems state these properties.
 - A graylisted peer that is not explicit changes nothing.
 - A GRAFT for a joined topic within the backoff of its sender puts the sender out of the mesh.
   This holds for a sender that is neither explicit nor graylisted.
-- No RPC removes an entry of the seen cache.
-- A forwarded or delivered message has its ID in the seen cache, with the time of the RPC.
+- No RPC removes an ID from the seen cache, or makes its time earlier (`receiveRpc_seen`).
+- A forwarded or delivered message has its ID in the seen cache, with the time of the RPC or a later one.
 - So after a message is forwarded or delivered, no later RPC forwards or delivers its ID.
   This holds within the lifetime of the seen cache, whatever RPCs come between, with any parameters, standing and validation.
   The first and the last RPC use the same parameters and the same message ID function.
@@ -3689,18 +3723,24 @@ They follow [mplex, "Protocol"](https://github.com/libp2p/specs/blob/4facaf9876d
 A stream is known by its ID and by whether this side opened it, since "Both parties can open a substream with the same ID".
 The flag of a frame says whether its writer opened the stream, so a received Initiator flag names a stream that the peer opened.
 A close closes the stream for its writer, and a reset closes both directions.
-A side's writes after its own close or reset, or after a reset it received, are refused as "a protocol violation".
+While a stream is in the table, a side's writes after its own close are refused as "a protocol violation", and so are this side's writes after a reset it received.
+A reset, or a close each way, takes the stream out of the table, and the rules below for a closed stream apply.
 `step_find?_of_ne` (`Networking/Proofs/Libp2p/MplexSession.lean`) proves that an accepted frame changes the state of its own stream only.
-`run_receive_writeAfterClose` proves that once the peer has closed or reset a stream, this side refuses its later data on it.
+`run_receive_writeAfterClose` proves that, from an empty table, once the peer has closed or reset a stream, this side refuses its later data on it, or drops it once the stream has closed both ways.
+`closed_of_reset` and `closed_of_closes` prove that a reset, or a close each way, closes a stream, and `run_closed_stays` that a closed stream never opens again.
 
-The source leaves three cases open.
-A NewStream on an ID and opener already in the table is `reusedId`: the source says only that reusing an ID after a close "may result in undefined behaviour".
-A frame on a stream not in the table is `unknownStream`, and the source fixes no reaction.
-A second close or a second reset by one side gets no error of its own, and is refused as a write after a close or a reset.
-A closed or reset stream stays in the table, so a later NewStream with its ID and opener is `reusedId`.
+The source leaves several cases open, and EthLib reads them as follows.
+The source says only that reusing an ID after a close "may result in undefined behaviour".
+EthLib's choice: each side's new IDs only grow, so a NewStream on an ID below the next one of its opener is `reusedId`, and a closed ID never opens again.
+A stream leaves the table once both directions are closed, by a close each way or by a reset of either side, so the table stays as small as the open streams.
+A frame on a stream never opened is `unknownStream`, and the source fixes no reaction.
+A second close by one side, while the stream is in the table, gets no error of its own, and is refused as a write after a close.
+A second reset, or a second close once both directions are closed, finds the stream gone: the peer's is dropped, and this side's is `closedStream`.
 Each side has its own close and its own reset, and a side may reset a stream after it closed it.
 This side writes nothing after it has received a reset, but the peer's reset may cross one that this side sent.
-Frames that the peer wrote before it learned of a reset by this side may also still arrive, so this side accepts and drops them until the peer closes or resets.
+Frames that the peer wrote before it learned of a reset by this side may also still arrive, and the table cannot tell them from other late frames once the stream has left it.
+So every frame of the peer on a closed stream is accepted and dropped, data or a close after both closes included, and a frame of this side on it is `closedStream`.
+This departs from the source's rule that a write after a close is a protocol violation, for the peer's frames once the stream has left the table.
 The export decodes every frame first, and the decoder refuses data over 1 MiB and data on a close or a reset.
 So the table does not check them again.
 The stream name of a NewStream is not read, since the source says that the protocol does not consider it.
@@ -3716,24 +3756,35 @@ FIN closes the direction of its writer, and RST closes the stream at once.
 Data spends the window of its direction, which starts at 256 KiB by ["Flow Control"](https://github.com/libp2p/specs/blob/1a084b699d9d424ca7027edf350cf4184cd6f5bd/yamux/README.md#flow-control), and a Window Update adds its length to the window of the other direction.
 A Ping with SYN gets a Ping with ACK and the same value, and a Go Away from the peer marks the session.
 `receive_ping` (`Networking/Proofs/Libp2p/YamuxSession.lean`) proves the reply to a Ping.
-`run_parity` proves that every stream has a nonzero ID of its opener's parity.
+`run_parity` proves that every stream in the table has a nonzero ID of its opener's parity.
 `send_window` proves that the data sent on a stream is at most 256 KiB plus the deltas of the Window Updates received on it.
-`closed_iff` proves that a stream is closed iff each side sent FIN on it and no frame on it carried RST.
+The table keeps the open streams by ID, and a stream leaves it once both directions are closed: by FIN each way, or by a RST of either side.
+Each side keeps the highest ID that it opened, and a stream whose ID is at or below the mark of its opener and that is not in the table is closed.
+`closed_of_fin` and `closed_of_rst` prove that FIN both ways, or any RST, closes a stream, and `closed_iff` states which IDs are closed: those outside the table that some opening by the same side reached.
 
 The source leaves several cases open, and each refused one gets its own error.
 Data beyond the window of the receiver is `windowExceeded`, though the source says only to track the window and names no reaction.
-A frame from this side after either RST is `afterReset`, and so is a frame from the peer after its own RST, if this side has not reset the stream.
-Frames that the peer wrote before it learned of a RST by this side may still arrive, so once this side has reset a stream, it accepts and drops every later frame of the peer on it without SYN, a RST included; a SYN on its ID is still `reusedId`.
+Frames that the peer wrote before it learned of a RST by this side may still arrive, and the table cannot tell them from other late frames once the stream has left it.
+So every frame of the peer without SYN on a closed ID is accepted and dropped, and a frame of this side on it is `closedStream`.
+That covers an ID that its opener passed over, and data of the peer after its own FIN once both FINs are in, which is `afterFin` while this side's direction is still open.
 Nonempty data or FIN after its writer's FIN is `afterFin`, since FIN says "the sender will send no further data"; a Window Update after FIN is accepted, since the other direction may still be open.
 A second ACK is `unexpectedAck`, and so is an ACK from the side that opened the stream.
-A frame without SYN on a stream not in the table is `unknownStream`, and a closed or reset stream stays in the table, so its ID cannot open a stream again.
+A frame without SYN on an ID above the mark of its opener is `unknownStream`.
+The source asks a new StreamID to open a stream, and EthLib reads that as an ID above every ID that its writer opened, as the senders of the source allocate them in order; a SYN at or below that mark is `reusedId`, so a closed ID never opens again.
 A Data or Window Update frame on stream 0 is `sessionStream`, since the source reserves 0 for the session.
 The source says that SYN "should" be set to open a stream; a frame without SYN on a new ID is refused as `unknownStream`, a stricter reading.
 The windows are unbounded naturals, since the source fixes no maximum window.
 A Ping with both SYN and ACK is answered like a Ping with SYN.
 The source says only that Ping and Go Away "should" use stream 0, so they are read the same on any stream.
 Neither side is stopped from opening streams after a Go Away, since the source fixes no rule.
-The ACK backlog of 256 streams is a SHOULD under [yamux, "ACK backlog & backpressure"](https://github.com/libp2p/specs/blob/1a084b699d9d424ca7027edf350cf4184cd6f5bd/yamux/README.md#ack-backlog--backpressure), and is left out.
+[yamux, "ACK backlog & backpressure"](https://github.com/libp2p/specs/blob/1a084b699d9d424ca7027edf350cf4184cd6f5bd/yamux/README.md#ack-backlog--backpressure) says that an endpoint should at most allow an ACK backlog of 256 streams, the streams that the peer opened and that are not yet acknowledged.
+EthLib keeps that bound for the streams that the peer opens, and leaves the streams that this side opens to the caller.
+A stream counts in the backlog until this side sends ACK or RST on it, or the peer resets it.
+A new stream of the peer past the bound is refused: this side answers with a Window Update that carries RST and a delta of 0, the reject of "Opening a stream".
+The opening frame is still read as usual, then the stream is closed at once, so later frames of the peer on it are dropped.
+The source also allows buffering such streams instead, in a bounded buffer; EthLib does not.
+The session counts the backlog as it goes, and `backlog_eq` proves that the count is that of the waiting streams in the table.
+`run_backlog` proves that a run of accepted frames keeps the backlog at most 256, and `run_backlog_empty` gives the bound for every run from an empty session.
 The export decodes every frame first, so the table does not check the size of the data again.
 
 ### The transaction pool of the eth protocol
@@ -6681,6 +6732,10 @@ So do bounds that resolve above the head or out of order, whatever the pruned hi
 So two equal bounds between the lowest block and the head are valid, and so is a last bound at the head, as the inclusive range of the method requires.
 A block hash reads the one block of that hash (`filterBlocks_hash`).
 The returned logs are the matching logs of the receipt objects of those blocks, in block order, then in their order in each block (`getLogs_eq_ok`).
+Only a block whose stored receipts hold a log that the filter selects builds its receipt objects, which hash its transactions and recover their senders.
+When every block that the filter reads builds its receipt objects, the answer is the same as when each block builds them (`getLogs_eq`).
+A block without a selected log that fails to build them does not make the method fail.
+When the method fails after its blocks resolve, a block with a selected log fails to build them, with that error (`getLogs_eq_error`).
 Every returned log matches the filter and is a log of a receipt object of a block that the filter reads (`getLogs_sound`).
 When the method answers, every such log that matches is returned, and so is every matching log of the receipts of those blocks (`getLogs_complete`, `getLogs_complete_log`).
 In a valid view, take a canonical block after the lowest.
@@ -6690,6 +6745,9 @@ The source leaves several cases open: a block hash with a bound, an empty topic 
 The module header gives the choice for each, and follows the official fixtures where they decide.
 A log with fewer topics than the filter has positions does not match, even when each extra position takes any topic (`Filter.selects_eq_false_of_length_lt`).
 No fixture filter ends with a position that takes any topic, and no text of the source decides the case.
+A filter with more than four topic positions is rejected with `-32602`, a choice of EthLib, though the schema allows it.
+Such a filter would take no log of the EVM, which writes at most four topics.
+The check runs after the bounds and the block hash are read, so their errors come first.
 
 The account queries of [`state.yaml`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/state.yaml) read the state after the block that their parameter names, `latest` by default (`Execution/Rpc/Account.lean`).
 `eth_getStorageValues` gives, for each key of each address of its request, the word that `eth_getStorageAt` gives for the same block (`storageValues_agree`).
@@ -6749,9 +6807,12 @@ The checks of the blobs, of the authorization list and of a sender with code do 
 The default gas limit is that of the block, which may exceed the cap of EIP-7825.
 The hashes that BLOCKHASH reads are those of the ancestors of the block.
 The view holds them on or off the canonical chain, or as headers of its history.
-A call needs the hashes of the 256 blocks before its block, or of all of them when fewer.
-When the view lacks one, the call fails with code `4444`, the code of pruned history, a choice of EthLib.
-It does not run with 0 in place of the missing hash, which BLOCKHASH would read.
+The view may lack some of the 256 blocks before the block, as a node started from an anchor does.
+A call fails with code `4444`, the code of pruned history, only when BLOCKHASH reads the hash of such a block.
+That code is a choice of EthLib.
+An observer of the steps, `hashGuard` (`Execution/Evm/Interpreter.lean`), stops the run at that read; the run of a block reads 0 there instead.
+A call that reads no such hash runs, and its answer is that of the run (`hashKnown_eq_false_iff` gives the hashes that the observer counts as missing).
+`eth_estimateGas` answers `4444` when the call reads such a hash at its highest gas limit; a lower limit at which it reads one counts as a limit at which the call does not complete.
 A revert has the message `"execution reverted"`, the only text that the source gives, though the fixtures append the reason.
 A halt that is not a revert has code 801 for a lack of gas, 4 for an invalid opcode, and `-32000` otherwise.
 The error groups of the source define these codes, but no text assigns them to `eth_call`.
@@ -6853,7 +6914,8 @@ A simulated block differs from a real one in these places:
 - the notes fix no answer for a call that names more gas than the budget left, so EthLib chooses one;
 - without validation, such a call runs with the budget left as its gas limit, and the block holds it with that gas limit;
 - with validation, such a call gets `-38026`, the code of a client limit, before every check of the call, so its gas is never changed;
-- otherwise, a call whose gas limit is below its intrinsic gas gets `-38013`, as a default gas does.
+- otherwise, a call whose gas limit is below its intrinsic gas gets `-38013`, as a default gas does;
+- a call that reads with BLOCKHASH a hash of its window that the view lacks gets `4444`, as `eth_call` does.
 
 Each simulated block follows the last block of its chain at the number that it is given (`simulateBlock_links`, `Proofs/Rpc/SimulateBlocks.lean`).
 Its parent hash is the hash of the header of that block, and its own hash is the hash of its header.
@@ -7007,6 +7069,8 @@ A transaction that the body of a block runs has a trace (`traceTransaction_ok`),
 The trace of a block has one entry per transaction, and each entry is the trace of that transaction alone, after those before it (`traceBlock_eq_ok`).
 A block whose transactions run after the start of its body has a trace (`traceBlock_ok`).
 So a block that passes its transition has a trace with one entry per receipt, and from Byzantium each entry failed exactly when its receipt says so (`stateTransition_traceBlock`).
+Before it traces, a method runs the transactions once more with the observer `hashGuard`.
+When BLOCKHASH there reads a hash of its window that the view lacks, the method answers `4444`, as `eth_call` does.
 The Python suite runs the 13 vendored fixtures under `bindings/python/tests/rpc/fixtures/debug_trace*`; each success fixture is `speconly`, and EthLib matches it field for field.
 The [schema of an entry](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/opcode-tracer.yaml#L144-L199) gives `refund` only when it is not zero, and `storage` only at an SLOAD or SSTORE step that does not halt with an error.
 `record_storage` (`Proofs/Rpc/Trace.lean`) shows that an entry holds storage only at a step that read or wrote a slot, and `record_slots_of_stepError` that a step that fails changes the slots of no account.
