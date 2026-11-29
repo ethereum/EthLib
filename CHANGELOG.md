@@ -1434,6 +1434,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `SphincsSecurity.FiniteGraphSampling.bind_bind_swap` (`Cryptography/Proofs/Sphincs/Security/SphincsSecurity/Base/Prelude.lean`) is removed.
+  It stated the same fact as `OracleComp.EvalDistEq.bind_bind_swap` of VCVio, which takes the same arguments; call that theorem instead.
+
 - In Lean, `XmssSecurity.CappedChain.simulate_sequenceFin_run_eq_pure` (`Cryptography/Proofs/Xmss/Security/XmssSecurity/Proof/CappedChain/CausalSigningKeygenCoupling.lean`) is removed.
   It stated the same fact as `XmssSecurity.sequenceFin_run_eq_pure` (`Cryptography/Proofs/Xmss/Security/XmssSecurity/Proof/CausalTreeCoupling.lean`), which takes the same arguments; call that theorem instead.
 

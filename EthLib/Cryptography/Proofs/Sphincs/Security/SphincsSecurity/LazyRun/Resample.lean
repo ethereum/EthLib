@@ -150,11 +150,11 @@ theorem evalDist_seedFree_completion (adversary : Adversary) (q : Nat)
           (splitAnswers highs remaining (mix (truncateHash parameterOutput) fixed fresh))
               outsideTable) =ᵈ _
   simp only [seedFreeRun_mix]
-  refine (FiniteGraphSampling.bind_bind_swap _ _ _).trans ?_
+  refine (EvalDistEq.bind_bind_swap _ _ _).trans ?_
   refine EvalDistEq.bind_right _ fun highs => ?_
-  refine (FiniteGraphSampling.bind_bind_swap _ _ _).trans ?_
+  refine (EvalDistEq.bind_bind_swap _ _ _).trans ?_
   refine EvalDistEq.bind_right _ fun remaining => ?_
-  refine (FiniteGraphSampling.bind_bind_swap _ _ _).trans ?_
+  refine (EvalDistEq.bind_bind_swap _ _ _).trans ?_
   refine EvalDistEq.bind_right _ fun outsideTable => ?_
   refine EvalDistEq.trans ?_ (evalDist_completion_bind _ _).symm
   rfl

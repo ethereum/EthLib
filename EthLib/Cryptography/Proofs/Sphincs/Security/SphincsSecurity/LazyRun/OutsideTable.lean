@@ -206,7 +206,7 @@ theorem evalDist_stopped_lazy {α : Type}
       rcases input with draw | (bytes | coordinate)
       · simp only [HiddenRows.stopped_private]
         rw [outside_stopped_private, map_bind]
-        refine (FiniteGraphSampling.bind_bind_swap _ _ _).trans ?_
+        refine (EvalDistEq.bind_bind_swap _ _ _).trans ?_
         exact EvalDistEq.bind_right _ fun value => ih value (hnext value) known cache
       · have hlong : IsShort bytes := by
           rcases hshort.1 with hnot | hzero

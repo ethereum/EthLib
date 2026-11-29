@@ -227,7 +227,7 @@ theorem evalDist_sampleMaterial_graph :
         (fun pair => (((parameterOutput, prf), pair.1), pair.2)) <$> sampleSplitPair) := by
   simp only [sampleMaterial, bind_assoc, pure_bind]
   refine EvalDistEq.bind_right _ fun parameterOutput => ?_
-  refine (FiniteGraphSampling.bind_bind_swap _ _ _).trans ?_
+  refine (EvalDistEq.bind_bind_swap _ _ _).trans ?_
   refine EvalDistEq.bind_right _ fun prf => ?_
   have h := EvalDistEq.map evalDist_sampleSplitPair
     (fun pair : SecretOutputs × CanonicalGraphLabels =>

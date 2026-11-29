@@ -135,7 +135,7 @@ theorem marked_hit_le {S Ω γ : Type} (secret : ProbComp S) (Bad : S → HashIn
     Pr{let x ← secret >>= fun s => pack s <$> program}[event x] ≤ q * ε := by
   calc
     _ = Pr{let x ← program >>= fun result => (fun s => pack s result) <$> secret}[event x] := by
-      have h := (FiniteGraphSampling.bind_bind_swap secret program
+      have h := (EvalDistEq.bind_bind_swap secret program
         (fun s result => (pure (pack s result) : ProbComp γ))).prEvent_eq event
       simpa only [bind_pure_comp] using h
     _ ≤ ∑' result, Pr{let x ← program}[x = result] * (q * ε) := by
@@ -318,7 +318,7 @@ theorem evalDist_rtable_split {β : Type} (F : RTable → ProbComp β) :
       exact hpair.symm.bind_left _
     _ =ᵈ _ := by
       simp only [bind_assoc, pure_bind]
-      exact FiniteGraphSampling.bind_bind_swap _ _ _
+      exact EvalDistEq.bind_bind_swap _ _ _
 
 /-! ### One sample -/
 
@@ -565,18 +565,18 @@ theorem budgetedWinMaster_le_seedFree (adversary : Adversary) (q : Nat) (B : ℝ
                 (joinTable lows steps))}[Win x] := by
           refine EvalDistEq.prEvent_eq ?_ _
           refine EvalDistEq.trans ?_
-            (FiniteGraphSampling.bind_bind_swap ($ᵗ LTable : ProbComp LTable) sampleMaterial _).symm
+            (EvalDistEq.bind_bind_swap ($ᵗ LTable : ProbComp LTable) sampleMaterial _).symm
           refine EvalDistEq.bind_right _ fun material => ?_
           refine EvalDistEq.trans ?_
-            (FiniteGraphSampling.bind_bind_swap
+            (EvalDistEq.bind_bind_swap
                 ($ᵗ LTable : ProbComp LTable) sampleMasterSeed _).symm
           refine EvalDistEq.bind_right _ fun _ => ?_
-          refine EvalDistEq.trans ?_ (FiniteGraphSampling.bind_bind_swap
+          refine EvalDistEq.trans ?_ (EvalDistEq.bind_bind_swap
               ($ᵗ LTable : ProbComp LTable)
             ($ᵗ CanonicalGraphLabels) _).symm
           refine EvalDistEq.bind_right _ fun answers => ?_
           refine EvalDistEq.trans ?_
-            (FiniteGraphSampling.bind_bind_swap ($ᵗ LTable : ProbComp LTable)
+            (EvalDistEq.bind_bind_swap ($ᵗ LTable : ProbComp LTable)
                 ($ᵗ Eager.Table) _).symm
           refine EvalDistEq.bind_right _ fun table => ?_
           exact evalDist_rtable_split _
@@ -592,13 +592,13 @@ theorem budgetedWinMaster_le_seedFree (adversary : Adversary) (q : Nat) (B : ℝ
           · exact Or.inr ⟨input, hmem, hinput⟩
         · -- The secret seed is drawn independently of the seed-free run.
           refine probEvent_bind_le_of _ _ _ _ fun material => ?_
-          rw [(FiniteGraphSampling.bind_bind_swap sampleMasterSeed
+          rw [(EvalDistEq.bind_bind_swap sampleMasterSeed
             ($ᵗ CanonicalGraphLabels) _).prEvent_eq]
           refine probEvent_bind_le_of _ _ _ _ fun answers => ?_
-          rw [(FiniteGraphSampling.bind_bind_swap sampleMasterSeed
+          rw [(EvalDistEq.bind_bind_swap sampleMasterSeed
             ($ᵗ Eager.Table) _).prEvent_eq]
           refine probEvent_bind_le_of _ _ _ _ fun table => ?_
-          rw [(FiniteGraphSampling.bind_bind_swap sampleMasterSeed
+          rw [(EvalDistEq.bind_bind_swap sampleMasterSeed
             ($ᵗ RTable) _).prEvent_eq]
           refine probEvent_bind_le_of _ _ _ _ fun rnd => ?_
           refine le_trans (marked_hit_le sampleMasterSeed

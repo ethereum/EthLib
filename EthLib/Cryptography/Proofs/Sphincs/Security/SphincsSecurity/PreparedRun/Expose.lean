@@ -172,7 +172,7 @@ theorem evalDist_expose_prep {A α : Type}
     exact (preparation_support parameter message base prepared hprepared (extend prepared.2 outside)
       (extend_agrees _ _)).2 key
   simp only [hres]
-  refine (FiniteGraphSampling.bind_bind_swap _ _ _).trans ?_
+  refine (EvalDistEq.bind_bind_swap _ _ _).trans ?_
   refine EvalDistEq.bind_right _ fun known' => ?_
   exact evalDist_stoppedExperiment_lazy model _ computation hshort known'
 
