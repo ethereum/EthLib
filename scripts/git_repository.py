@@ -8,25 +8,34 @@ from pathlib import Path
 from unittest import mock
 
 
-class GitRepository(unittest.TestCase):
+class GitRepositoryTestCase(unittest.TestCase):
     """A test case that runs in a new repository, with no git configuration of the machine."""
 
     def setUp(self) -> None:
         """Create the repository on the branch `base`, and isolate git from the environment."""
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        directory = Path(temporary.name)
         # Variables such as `GIT_DIR` from a hook would point git at another repository.
+        # A home that does not exist hides the ignore and attributes files of the user.
         # The C locale keeps the messages of git in English.
         environment = {
             name: value for name, value in os.environ.items() if not name.startswith("GIT_")
         }
+        home = str(directory / "home")
         environment.update(
-            GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, LC_ALL="C", LANGUAGE="C"
+            GIT_CONFIG_NOSYSTEM="1",
+            GIT_CONFIG_GLOBAL=os.devnull,
+            HOME=home,
+            XDG_CONFIG_HOME=home,
+            LC_ALL="C",
+            LANGUAGE="C",
         )
         patcher = mock.patch.dict(os.environ, environment, clear=True)
         patcher.start()
         self.addCleanup(patcher.stop)
-        temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
+        self.root = directory / "repository"
+        self.root.mkdir()
         self.git("init", "-q", "-b", "base")
         self.git("config", "user.name", "t")
         self.git("config", "user.email", "t@t")

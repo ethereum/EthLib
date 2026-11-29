@@ -1,7 +1,6 @@
 """Tests of `check_python_comments.py` on planted Python text and on a small git repository."""
 
 import contextlib
-import importlib.util
 import io
 import os
 import subprocess
@@ -10,15 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-
-# Load the script by path: `scripts` is not a package.
-spec = importlib.util.spec_from_file_location(
-    "check_python_comments", HERE / "check_python_comments.py"
-)
-assert spec and spec.loader
-check = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(check)
+import check_python_comments as check
 
 MESSAGE = "sentence runs onto this line; give each sentence a line of its own"
 
@@ -169,7 +160,7 @@ class Modes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, environment):
             self.assertEqual(
                 self.usage_error(Path(tmp), "--all"),
-                "git ls-files -z -- *.py:"
+                "git ls-files -z -- '*.py':"
                 " fatal: not a git repository (or any of the parent directories): .git",
             )
 

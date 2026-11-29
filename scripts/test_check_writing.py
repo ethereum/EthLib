@@ -398,7 +398,11 @@ class ChangedFileRegressionTests(unittest.TestCase):
             key: value for key, value in os.environ.items() if not key.startswith("GIT_")
         }
         environment.update(
-            GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull
+            LC_ALL="C",
+            LANGUAGE="C",
+            GIT_CONFIG_NOSYSTEM="1",
+            GIT_CONFIG_GLOBAL=os.devnull,
+            GIT_CONFIG_SYSTEM=os.devnull,
         )
         patcher = mock.patch.dict(os.environ, environment, clear=True)
         patcher.start()
@@ -443,6 +447,20 @@ class ChangedFileRegressionTests(unittest.TestCase):
                     found = WRITING.check_blocks(WRITING.changed_blocks("master"))
                     self.assertEqual({f.path for f in found if f.rule == "W1"}, set(names))
                     self.assertEqual({f.line for f in found if f.rule == "W1"}, {2})
+
+    def test_only_prose_files_are_read(self) -> None:
+        prose = "We utilize this.\n"
+        for name in ("page.md", "code.py", "EthLib.lean", ".lake/a.md", "Module.lean"):
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / name).write_text(
+                prose if name.endswith(".md") else f"/-! {prose.strip()} -/\n"
+            )
+        self.git("add", "--force", ".")
+        found = WRITING.check_blocks(WRITING.changed_blocks("master"))
+        self.assertEqual(
+            sorted((item.path, item.line) for item in found if item.rule == "W1"),
+            [("Module.lean", 1), ("page.md", 1)],
+        )
 
     def test_doc_length_covers_every_changed_lean_file(self) -> None:
         long_doc = doc("/--", 5) + "def f : Nat := 1\n"

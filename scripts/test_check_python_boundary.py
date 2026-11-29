@@ -1,7 +1,6 @@
 """Tests of `check_python_boundary.py` on small repositories in a temporary directory."""
 
 import contextlib
-import importlib.util
 import io
 import os
 import subprocess
@@ -11,15 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-
-# Load the script by path: `scripts` is not a package.
-spec = importlib.util.spec_from_file_location(
-    "check_python_boundary", HERE / "check_python_boundary.py"
-)
-assert spec and spec.loader
-boundary = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(boundary)
+import check_python_boundary as boundary
 
 WRAPPER = "bindings/python/ethlib/a/__init__.py"
 
@@ -119,7 +110,7 @@ class Reader:
 """
 
 
-def problem(line: int, function: str, rule: str, path: str = WRAPPER) -> str:
+def problem(line: int, function: str, rule: boundary.Rule, path: str = WRAPPER) -> str:
     what = boundary.RULES[rule]
     return (
         f"{path}:{line}: {function} {what} ({rule}); pass a typed value to the native call instead"

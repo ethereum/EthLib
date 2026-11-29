@@ -263,6 +263,14 @@ def is_lean(path: str) -> bool:
     return path.endswith(".lean")
 
 
+def readable(path: str) -> bool:
+    """Return whether a path that git lists is a regular file of the checkout."""
+    # A symbolic link may point outside the checkout, or at a device that never ends.
+    # A tracked file deleted from the working tree is still listed.
+    file = ROOT / path
+    return file.is_file() and not file.is_symlink()
+
+
 def main(argv: list[str]) -> int:
     """Print the layout findings of the files, and return the exit code."""
     parser = argparse.ArgumentParser(description=__doc__.strip().split("\n")[0])
@@ -286,10 +294,11 @@ def main(argv: list[str]) -> int:
         if args.base:
             # A Lean file that git does not track yet is new, so each of its lines is added.
             added = added_lines(ROOT, args.base, is_lean) | untracked_lines(ROOT, is_lean)
-            targets = [(path, lines) for path, lines in sorted(added.items())]
+            targets = [(path, lines) for path, lines in sorted(added.items()) if readable(path)]
         elif args.all:
             tracked = git(ROOT, "ls-files", "-z", "--", "*.lean")
-            targets = [(path, None) for path in sorted(filter(None, tracked.split("\0")))]
+            paths = sorted(filter(None, tracked.split("\0")))
+            targets = [(path, None) for path in paths if readable(path)]
         else:
             targets = [(name, None) for name in args.files]
             root = Path.cwd()
@@ -297,11 +306,7 @@ def main(argv: list[str]) -> int:
         parser.error(str(error))
     found = []
     for path, lines in targets:
-        file = root / path
-        # A symbolic link may point outside the checkout, or at a device that never ends.
-        if file.is_symlink() or not file.is_file():
-            continue
-        found += check_text(path, file.read_text(encoding="utf-8"), lines, rules)
+        found += check_text(path, (root / path).read_text(encoding="utf-8"), lines, rules)
     for item in found:
         if args.github:
             print(f"::error file={item.path},line={item.line},title=Lean layout::{item.message}")

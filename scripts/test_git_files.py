@@ -8,14 +8,14 @@ import unittest
 from unittest import mock
 
 from git_files import GitError, _line_count, added_lines, git, untracked_lines
-from git_repository import GitRepository
+from git_repository import GitRepositoryTestCase
 
 
 def lean(path: str) -> bool:
     return path.endswith(".lean")
 
 
-class AddedLines(GitRepository):
+class AddedLines(GitRepositoryTestCase):
     def test_committed_staged_and_unstaged_lines(self) -> None:
         old = "a\nb\nc\n"
         self.commit({"Old.lean": old, "Doc.md": "y\n"})
@@ -124,6 +124,20 @@ class AddedLines(GitRepository):
             with self.subTest(variable=variable), mock.patch.dict(os.environ, {variable: value}):
                 self.assertEqual(added_lines(self.root, "base", lean), expected)
 
+    def test_the_diff_algorithm_of_the_checkout_changes_nothing(self) -> None:
+        # In these two edits, another algorithm or no indent heuristic would mark other lines.
+        self.commit({"H.lean": "a\na\nc\n", "I.lean": "a\na\nc\n    x\nb\n}\nb\n"})
+        self.write({"H.lean": "a\n\nc\nb\n\nc\na\n", "I.lean": "}\nb\n    x\nb\n"})
+        expected = {"H.lean": {2, 3, 4, 5, 7}, "I.lean": {2, 3}}
+        self.assertEqual(added_lines(self.root, "base", lean), expected)
+        for option, value in (("diff.algorithm", "histogram"), ("diff.indentHeuristic", "false")):
+            with self.subTest(option=option):
+                self.git("config", option, value)
+                try:
+                    self.assertEqual(added_lines(self.root, "base", lean), expected)
+                finally:
+                    self.git("config", "--unset", option)
+
     @unittest.skipUnless(sys.platform == "linux", "only Linux takes any bytes as a file name")
     def test_a_name_that_is_not_utf8(self) -> None:
         name = os.fsdecode(b"\xff.lean")
@@ -153,7 +167,7 @@ class AddedLines(GitRepository):
         )
 
 
-class UntrackedLines(GitRepository):
+class UntrackedLines(GitRepositoryTestCase):
     def test_every_line_of_a_file_that_git_neither_tracks_nor_ignores(self) -> None:
         self.commit({"Tracked.lean": "t\n"})
         self.write({"New.lean": "u\nv", "Doc.md": "d\n", "Tracked.lean": "t\nu\n"})
@@ -172,16 +186,29 @@ class UntrackedLines(GitRepository):
         )
 
 
-class Git(GitRepository):
+class Git(GitRepositoryTestCase):
     def test_output_of_a_command(self) -> None:
         self.commit({"a.lean": "a\n"})
         self.assertEqual(git(self.root, "ls-files", "-z"), "a.lean\0")
 
     def test_an_error_survives_a_copy_and_a_pickle(self) -> None:
-        error = GitError(("status",), "fatal: no\n")
+        error = GitError(("status",), 128, "fatal: no\n")
         for twin in (copy.copy(error), pickle.loads(pickle.dumps(error))):
-            self.assertEqual((twin.command, twin.stderr), (("status",), "fatal: no\n"))
+            self.assertEqual(
+                (twin.command, twin.status, twin.stderr), (("status",), 128, "fatal: no\n")
+            )
             self.assertEqual(str(twin), "git status: fatal: no")
+
+    def test_a_failure_without_a_message_names_its_status(self) -> None:
+        # Two histories with no common commit have no merge base, and git then says nothing.
+        self.commit({"a.lean": "a\n"})
+        self.git("checkout", "-q", "--orphan", "other")
+        self.commit({"b.lean": "b\n"})
+        with self.assertRaises(GitError) as raised:
+            added_lines(self.root, "base", lean)
+        self.assertEqual(
+            str(raised.exception), "git merge-base --end-of-options base HEAD: exit status 1"
+        )
 
 
 class LineCount(unittest.TestCase):

@@ -1,7 +1,6 @@
 """Tests of `check_lean_layout.py` on planted Lean text and on a small git repository."""
 
 import contextlib
-import importlib.util
 import io
 import os
 import tempfile
@@ -9,15 +8,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from git_repository import GitRepository
-
-HERE = Path(__file__).resolve().parent
-
-# Load the script by path: `scripts` is not a package.
-spec = importlib.util.spec_from_file_location("check_lean_layout", HERE / "check_lean_layout.py")
-assert spec and spec.loader
-layout = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(layout)
+import check_lean_layout as layout
+from git_repository import GitRepositoryTestCase
 
 URL = "https://example.org/" + "a" * 120
 
@@ -200,7 +192,7 @@ class WrappedSentences(unittest.TestCase):
         self.assertEqual(len(layout.check_text("T.lean", text, None)), 3)
 
 
-class ChangedLines(GitRepository):
+class ChangedLines(GitRepositoryTestCase):
     def run_main(self, *args: str) -> tuple[int, list[str]]:
         out = io.StringIO()
         with mock.patch.object(layout, "ROOT", self.root), contextlib.redirect_stdout(out):
@@ -270,6 +262,15 @@ class ChangedLines(GitRepository):
             self.assertEqual(self.run_main("--base", "base"), (0, ["No layout findings."]))
             self.git("commit", "-q", "-m", "link")
             self.assertEqual(self.run_main("--all"), (0, ["No layout findings."]))
+
+    def test_a_tracked_file_deleted_from_the_working_tree_is_not_read(self):
+        self.commit({"Gone.lean": "-- One\n-- two.\n", "Kept.lean": "def x := 1\n"})
+        (self.root / "Gone.lean").unlink()
+        self.assertEqual(self.run_main("--all"), (0, ["No layout findings."]))
+
+    def test_a_missing_file_named_on_the_command_line_fails(self):
+        with self.assertRaises(FileNotFoundError):
+            self.run_main(str(self.root / "Missing.lean"))
 
     def test_a_missing_base_is_a_usage_error(self):
         stderr = io.StringIO()

@@ -2,6 +2,7 @@
 
 import os
 import re
+import shlex
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -12,7 +13,14 @@ _HUNK: Final = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.MULTILI
 
 # Options that override every setting of the checkout that would change what a diff lists.
 # Renames are found whatever `diff.renames` says, so a moved file adds only the lines it changes.
-_DIFF_OPTIONS: Final = ("--no-ext-diff", "--no-textconv", "--find-renames")
+# The algorithm and its heuristic decide where an edit adds its lines; these are the defaults.
+_DIFF_OPTIONS: Final = (
+    "--no-ext-diff",
+    "--no-textconv",
+    "--find-renames",
+    "--diff-algorithm=myers",
+    "--indent-heuristic",
+)
 
 # Variables of the environment that change what git lists, and that no option overrides.
 # `GIT_DIFF_OPTS` adds context to each hunk, and the pathspec variables change what a glob matches.
@@ -28,19 +36,22 @@ _IGNORED_VARIABLES: Final = frozenset(
 
 
 class GitError(Exception):
-    """A git command that failed, with what git wrote to its standard error."""
+    """A git command that failed, with its exit status and what git wrote to its standard error."""
 
-    def __init__(self, command: tuple[str, ...], stderr: str) -> None:
-        """Keep the arguments of the command and its error output."""
+    def __init__(self, command: tuple[str, ...], status: int, stderr: str) -> None:
+        """Keep the arguments of the command, its exit status and its error output."""
         # The arguments are those of the constructor, so a copy or a pickle rebuilds the error.
-        super().__init__(command, stderr)
+        super().__init__(command, status, stderr)
         self.command: Final = command
+        self.status: Final = status
         self.stderr: Final = stderr
 
     @override
     def __str__(self) -> str:
-        """Return the command and what git wrote to its standard error."""
-        return f"git {' '.join(self.command)}: {self.stderr.strip()}"
+        """Return the command and what git wrote, or its exit status when git wrote nothing."""
+        return (
+            f"git {shlex.join(self.command)}: {self.stderr.strip() or f'exit status {self.status}'}"
+        )
 
 
 def git(root: Path, *args: str) -> str:
@@ -57,7 +68,7 @@ def git(root: Path, *args: str) -> str:
         env={name: value for name, value in os.environ.items() if name not in _IGNORED_VARIABLES},
     )
     if result.returncode != 0:
-        raise GitError(args, result.stderr)
+        raise GitError(args, result.returncode, result.stderr)
     return result.stdout
 
 
