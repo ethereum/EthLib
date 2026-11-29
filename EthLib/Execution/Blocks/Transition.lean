@@ -432,7 +432,7 @@ def withdrawalsRootOf {fork : Fork} (withdrawals : Since .shapella fork (List Wi
   if h : .shapella ≤ fork then some <$> (withdrawalsRoot (withdrawals h)).mapError .trie
   else .ok none
 
-/-- Compute the roots of a block from its transactions and its output, in the monad `N`.
+/-- Compute the roots of a block from its transactions, withdrawals and output, in the monad `N`.
 
 The caller gives the computation of the state root, which runs after the transactions root. -/
 def outputRootsWith {fork : Fork} {N : Type → Type} [Monad N] [MonadExceptOf BlockError N]
@@ -453,7 +453,7 @@ def outputRoots {fork : Fork} (transactions : List Transaction)
 
 /-- The state root after a block, from the whole state after it, in the monad `N`.
 
-It is the state root of every block that runs on the whole state of its parent. -/
+It is the default, for a caller that holds the whole state before the block. -/
 def wholeStateRoot {N : Type → Type} [Monad N] [MonadExceptOf BlockError N]
     (block : BlockState) : N Hash32 :=
   -- The writes of the block apply to the state before it, and the root commits to the result.
@@ -533,7 +533,9 @@ def runBodyWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf Evm
   let output ← applyBodyWith obs chain.config env block ⟨chain.state, ∅, ∅, ∅, ∅⟩ overrides
   -- By default the state root commits to the whole state after the block.
   --
-  -- A caller that holds only a part of the state gives the root from the writes of the block.
+  -- A caller that holds only a part of the state can give the root from the writes of the block.
+  --
+  -- Before Byzantium the roots in the receipts still come from the whole state.
   let roots ← outputRootsWith block.transactions block.withdrawals output
     (stateRootOf output.block)
   return ⟨output, roots⟩
@@ -575,6 +577,10 @@ The observer runs the system calls and the transactions of the body, before the 
 The fork of the block must be the active fork of the chain at its number and its time.
 
 With `checkSeal` off, the proof of work is left out, as for chains that run without one.
+
+The header must match the state root that `stateRootOf` gives, by default that of the whole state.
+
+A caller that gives another function must show that it gives the root of the whole state.
 
 From Hegotá it fails, since the rules of that fork are not yet specified here. -/
 def stateTransitionWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
