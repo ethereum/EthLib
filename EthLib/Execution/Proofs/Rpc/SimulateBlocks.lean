@@ -880,7 +880,7 @@ private theorem outputRoots_of_transactionsRoot {fork : Fork} {txs txs' : List T
   have hTx : (transactionsRoot txs).mapError BlockError.trie = .ok root := by
     rw [hRoot]
     rfl
-  unfold outputRoots at h ⊢
+  rw [outputRoots_unfold] at h ⊢
   obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
   obtain ⟨postRoot, hPost, h⟩ := bind_ok_iff.mp h
   obtain ⟨receiptRoot, hReceipt, h⟩ := bind_ok_iff.mp h
