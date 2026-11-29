@@ -2252,7 +2252,9 @@ end SlashDebit
 
 /-- An epoch-crossing slot ends within the hysteresis bands if the fork does not advance.
 
-The same holds from Fulu when the slot ends before Gloas. -/
+The same holds from Fulu when the slot ends before Gloas.
+
+It assumes `preset.IncrementWithinUpwardBand`: a positive increment within the upward band. -/
 theorem hysteresis_of_crossing_slot {m n : ForkedBeaconState preset}
     (ok : advanceSlotAcross config checks m = .ok n) (bands : preset.IncrementWithinUpwardBand)
     (stable : n.fork ≤ m.fork ∨ (.fusaka ≤ m.fork ∧ n.fork < .glamsterdam))
@@ -2270,12 +2272,15 @@ theorem hysteresis_of_crossing_slot {m n : ForkedBeaconState preset}
     omega
   exact hysteresis_of_advanceSlot bands advanced boundary
 
-/-- A reachable effective balance is a whole number of increments when the caps are aligned. -/
-theorem Run.effective_aligned {g x : ForkedBeaconState preset} (run : Run config checks g x)
-    (genesis : Genesis config checks g)
+/-- An effective balance of a state with the invariant is a whole number of increments.
+
+It assumes `MaxEffectiveBalancesAligned preset`, the aligned caps of the preset.
+
+An index outside the registry reads zero. -/
+theorem Invariant.effective_aligned {x : ForkedBeaconState preset} (holds : Invariant x.state)
     (aligned : MaxEffectiveBalancesAligned preset) (i : ℕ) :
     effectiveAt x i % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 := by
-  have whole := (run.invariant genesis.invariant).aligned aligned
+  have whole := holds.aligned aligned
   cases found : x.state.validators.data[i]? with
   | none => simp [effectiveAt, found]
   | some v =>
@@ -2297,7 +2302,11 @@ private theorem effective_origin_step {m n : ForkedBeaconState preset}
     obtain rfl := processUpgrades_eq_of_window (z := ⟨m.fork, next⟩) upgraded stable
     exact effective_origin_slot advanced i inside
 
-/-- An existing effective balance keeps its start value or has a funded origin on the run.
+/-- An existing effective balance ends equal to its start value, or it has a funded origin.
+
+A funded origin splits the run at a witness, whose effective balance equals the end value.
+
+There that effective balance is at most the witness's balance.
 
 The run stays on one fork or starts from Fulu and ends before Gloas. -/
 theorem Run.effective_origin {x y : ForkedBeaconState preset}

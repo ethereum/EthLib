@@ -1204,6 +1204,9 @@ theorem FloorTrace.run_potential_floor_once
     (initial : x.state.validators.data[i.toNat]? = some v)
     (clean : ∀ w, y.state.validators.data[i.toNat]? = some w → w.slashed = false)
     (quotient : Nat) (positive : 0 < quotient)
+    -- Each step holds the exit or withdrawability guard and starts inside the penalty window.
+    --
+    -- It also bounds the slashing quotient and records no crossing event.
     (guards : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
       (step : Step config checks m n) (post : Run config checks n y),
       (pre.snoc step).append post = tail → ∀ w, n.state.validators.data[i.toNat]? = some w →
@@ -1214,9 +1217,12 @@ theorem FloorTrace.run_potential_floor_once
           (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat ∧
       quotient ≤ (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ∧
       ∀ events, step.balanceEvents = .ok events → ∀ e ∈ events, e.source ≠ .crossing)
+    -- The run replays the events of each step that starts at an epoch of at most `high + 1`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
     (slack ρn ρd : Nat)
+    -- The starting effective balance exceeds the balance by at most the band plus `slack`.
     (start : effectiveAt x i.toNat ≤ actualBalanceAt x i.toNat + (preset.downwardBand + slack))
+    -- Each step's penalties are at most `ρn / ρd` of its starting effective balance.
     (pass : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
       (step : Step config checks m n) (post : Run config checks n y),
       (pre.snoc step).append post = tail → ∀ evs, step.balanceEvents = .ok evs →
@@ -1265,6 +1271,9 @@ theorem FloorTrace.run_potential_floor_slash
     (i : ValidatorIndex) (v : Validator)
     (initial : x.state.validators.data[i.toNat]? = some v) (unslashed : v.slashed = false)
     (quotient : Nat) (two : 2 ≤ quotient)
+    -- Each step holds the exit or withdrawability guard and starts inside the penalty window.
+    --
+    -- It also bounds the slashing quotient and records no crossing event.
     (guards : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
       (step : Step config checks m n) (post : Run config checks n y),
       (pre.snoc step).append post = tail → ∀ w, n.state.validators.data[i.toNat]? = some w →
@@ -1275,9 +1284,12 @@ theorem FloorTrace.run_potential_floor_slash
           (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat ∧
       quotient ≤ (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ∧
       ∀ events, step.balanceEvents = .ok events → ∀ e ∈ events, e.source ≠ .crossing)
+    -- The run replays the events of each step that starts at an epoch of at most `high + 1`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
     (slack ρn ρd : Nat)
+    -- The starting effective balance exceeds the balance by at most the band plus `slack`.
     (start : effectiveAt x i.toNat ≤ actualBalanceAt x i.toNat + (preset.downwardBand + slack))
+    -- Each step's penalties are at most `ρn / ρd` of its starting effective balance.
     (pass : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
       (step : Step config checks m n) (post : Run config checks n y),
       (pre.snoc step).append post = tail → ∀ evs, step.balanceEvents = .ok evs →

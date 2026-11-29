@@ -840,22 +840,27 @@ Not yet released.
   `DirectSafety.Apriori.Internal.step_same_epoch_penaltyFree` gives the same exclusion for any successfully replayed step within one epoch.
   Neither takes `early`.
   This does not extend the public potential bounds to Gloas.
+  `DirectSafety.Apriori.Internal.BlockKept` drops its penalty-free conjunct, and `BlockKept.step` drops its `free` premise.
+  The replay of a block reads that exclusion from `Step.block_balanceEvents_no_penalties`.
 
 - `Consensus.Run.effective_origin` replaces `DirectSafety.Apriori.Internal.FloorTrace.run_effective_origin` and the pin's `PinDrift.Internal.cfloor_origin`.
   It needs an initial index bound and either a fixed fork or the Fulu window, not a genesis prefix, aligned caps, or floor-replay guards.
-  The split gives funding at the witness and equality to the endpoint, not a modulus.
+  Either the end value equals the start value, or the run splits at a witness whose effective balance equals the end value.
+  Only in the second case is the effective balance funded: at the witness it is at most the balance.
+  It gives no modulus.
   The origin statement gives equal effective balances at the split and end; it does not quantify over every intervening state's effective balance.
   Callers with endpoint alignment can transport it by that equality.
   `balanceDrift_slot_upper` and the member form of `reachable_effective_alignment` keep their existing contracts.
   The stay step of the pin's counting-branch floor reads it.
 
-- `Consensus.Run.effective_aligned` replaces `DirectSafety.Apriori.Internal.FloorTrace.effective_aligned` with the same premises and conclusion.
-  It says that a key's effective balance at a state of a run from genesis is a whole number of increments.
+- `Consensus.Invariant.effective_aligned` replaces `DirectSafety.Apriori.Internal.FloorTrace.effective_aligned`.
+  It says that a key's effective balance at a state with the invariant is a whole number of increments, given the aligned caps `MaxEffectiveBalancesAligned preset`.
+  It takes the state invariant in place of a run from genesis; pass `run.invariant genesis.invariant`.
   Update its qualified readers, including `ActiveRise`, `BalanceBounds`, `CreditBudgets`, `ExitCharges`, `HeaderSupplies` and `Whistleblower`.
   The pin's drift bound reads it.
 
 - `Consensus.hysteresis_of_crossing_slot` moves from `DirectSafety.Apriori.Internal` to the balance-drift proofs and takes those same alternatives.
-  It says that a slot step to a later epoch leaves the state within the bands of hysteresis.
+  It says that a slot step to a later epoch leaves the state within the bands of hysteresis, given `preset.IncrementWithinUpwardBand`.
   The slot stays on one fork, or runs from Fulu to before Gloas.
   `DirectSafety.Apriori.Internal.slot_of_crossing` says that a step that ends in a later epoch is a slot step.
   The pin's claim about the keys that are pending at the start of an epoch reads them.

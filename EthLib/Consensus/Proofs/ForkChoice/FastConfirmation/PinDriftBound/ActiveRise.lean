@@ -1437,7 +1437,7 @@ private theorem key_close (h : Setting config checks g split fin pulled anc coun
     omega
   -- the closing: R's rise, the flows, and the bands that pay the rounding
   have alignedC : balanceAt ending v.toNat % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 :=
-    EthLib.Consensus.Run.effective_aligned (toFin.append (fromFin.append tailC)) h.genesis
+    ((toFin.append (fromFin.append tailC)).invariant h.genesis.invariant).effective_aligned
         h.aligned v.toNat
   have atMax : balanceAt ending v.toNat ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat :=
     Internal.effectiveAt_le_capMax (toFin.append (fromFin.append tailC)) h.genesis h.caps
@@ -1943,7 +1943,7 @@ private theorem key_core_frozen_from (h : Setting config checks g split fin pull
               preset.EFFECTIVE_BALANCE_INCREMENT.toNat) := by
     intro S ceiling
     exact start_le_round
-      (EthLib.Consensus.Run.effective_aligned (toFin.append toC) h.genesis h.aligned v.toNat)
+      (((toFin.append toC).invariant h.genesis.invariant).effective_aligned h.aligned v.toNat)
       (Internal.effective_le_cap_at (toFin.append toC) h.genesis h.caps v.toNat) (by omega)
       (start.imp_left And.right)
   -- on the headroom of C's cap, which R's cap may not reach, the cap adds to the rounded credits
@@ -2149,7 +2149,7 @@ theorem registry_frozen (h : Setting config checks g split fin pulled anc counte
         have forOf := Internal.capAt_le_capFor config pulled anc fin v.toNat
           (Internal.capAt_le_capMax h.caps (Nat.le_trans (by decide) h.fulu) v.toNat)
         exact ⟨by omega, Internal.short_start_floor h.bands.1
-          (EthLib.Consensus.Run.effective_aligned (toFin.append toC) h.genesis h.aligned v.toNat)
+          (((toFin.append toC).invariant h.genesis.invariant).effective_aligned h.aligned v.toNat)
               capped
           ceiling floorC slack⟩)
     kept

@@ -9,6 +9,7 @@ import EthLib.Consensus.Proofs.DirectSafety.Provenance
 import EthLib.Consensus.Proofs.DirectSafety.Cohorts
 public import EthLib.Consensus.Proofs.Transition.SlashedPersistence
 import EthLib.Consensus.Proofs.Transition.ActiveKept
+import EthLib.Consensus.Proofs.Transition.ChainRoots
 import EthLib.Consensus.Proofs.Transition.BalanceCappedBlock
 import EthLib.Consensus.Proofs.Transition.InactivityLeakVoter
 import EthLib.Consensus.Proofs.Transition.Totality.EpochBounds
@@ -2953,7 +2954,7 @@ theorem reachable_effective_alignment {g x : ForkedBeaconState preset}
   have member : v ∈ x.state.validators.data := by simpa using found
   obtain ⟨i, hi, eq⟩ := Array.mem_iff_getElem.mp member
   have read : x.state.validators.data[i]? = some v := by simp [hi, eq]
-  simpa [effectiveAt, read] using run.effective_aligned genesis aligned i
+  simpa [effectiveAt, read] using (run.invariant genesis.invariant).effective_aligned aligned i
 
 private theorem intervalLoss_effective_loss {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)

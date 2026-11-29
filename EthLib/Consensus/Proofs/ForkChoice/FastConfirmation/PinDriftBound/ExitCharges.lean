@@ -1822,7 +1822,7 @@ theorem passRate_le_leakAt (h : Setting config checks g split fin pulled anc cou
   have aligned : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ∣
       effectiveAt (⟨fork, m⟩ : ForkedBeaconState preset) v :=
     Nat.dvd_of_mod_eq_zero
-      (EthLib.Consensus.Run.effective_aligned (shared.append toM) h.genesis
+      (((shared.append toM).invariant h.genesis.invariant).effective_aligned
         h.aligned v)
   have bandTotal := (total_band_of_setting h toM h.early inside totalOk pulledOk).1
   have band : 2 * T.toNat ≤ 3 * activeBalanceTotal m := by

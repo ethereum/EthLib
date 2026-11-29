@@ -668,8 +668,9 @@ theorem created_first_state (h : Setting config checks g split fin pulled anc co
     cases found
     exact clean
   · -- the effective balance of a key within its balance is within the floor of the balance
-    have aligned := EthLib.Consensus.Run.effective_aligned (toFin.append (pre0.snoc step)) h.genesis
-      h.aligned v.toNat
+    have aligned :=
+      ((toFin.append (pre0.snoc step)).invariant h.genesis.invariant).effective_aligned h.aligned
+        v.toNat
     have within : effectiveAt (⟨fork, ns⟩ : ForkedBeaconState preset) v.toNat ≤
         actualBalanceAt (⟨fork, ns⟩ : ForkedBeaconState preset) v.toNat := by
       simp only [effectiveAt, actualBalanceAt, foundN, foundB, Option.map_some, Option.getD_some]
@@ -898,7 +899,7 @@ private theorem cut_balance_core (h : Setting config checks g split fin pulled a
     rw [hBc, hHeq, Nat.mul_add Df _ _]
     omega
   have alignedC : balanceAt split v.toNat % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 :=
-    EthLib.Consensus.Run.effective_aligned (toFin.append fromFin) h.genesis h.aligned v.toNat
+    ((toFin.append fromFin).invariant h.genesis.invariant).effective_aligned h.aligned v.toNat
   have cappedC : balanceAt split v.toNat ≤
       (pinTerms config pulled anc fin).capFor v.toNat :=
     Nat.le_trans (Internal.effective_le_cap_pulled h fromFin tail v.toNat)
