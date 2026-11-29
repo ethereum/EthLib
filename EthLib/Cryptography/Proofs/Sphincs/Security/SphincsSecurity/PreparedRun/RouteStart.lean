@@ -34,7 +34,7 @@ attribute [local instance] sampleCellFintypeInst sampleCellDecEq hiddenTableSamp
     highsSampleable
   remainingSampleable
 
-/-- The capped game's stopped win has the probability of the rich program's `StopOr RichWin`.
+/-- Stopping or winning has the same probability in the capped game as in the rich program.
 
 This holds from any knowledge and cache. -/
 private theorem stopped_win_eq_richWin {A : Type}
@@ -52,11 +52,18 @@ private theorem stopped_win_eq_richWin {A : Type}
   rw [cap_costGame_eq, trace_map, erase_map, outside_stopped_map, probEvent_stopOr_map]
   apply prEvent_congr
   intro result
-  rcases result with _ | ⟨⟨⟨outcome, reveals⟩, entries⟩, cache⟩
+  rcases result with _ | ⟨⟨⟨outcome, _⟩, _⟩, _⟩
   · rfl
   · cases outcome <;> simp [HiddenReveal.StopOr, Function.comp_def, Win, RichWin]
 
-set_option maxRecDepth 100000 in
+/-- The sampled program of an internalized adversary asks only short queries. -/
+private theorem sampleProgram_onlyShort (adversary : Adversary) (q : Nat)
+    (steps : Message → Randomness) (parameterOutput : HashOutput) (fixed : HiddenGraph.Table)
+    (highs : CoordinateHighs) (remaining : RemainingOutputs) :
+    OnlyShort (erase (trace (sampleProgram (internalize adversary) q steps parameterOutput fixed
+      highs remaining))) :=
+  OnlyC.erase (OnlyC.trace (OnlyC.cap (OnlyC.costGame _ _ adversary) q))
+
 /-- The seed-free win is at most the win in the stopped prepared world. -/
 theorem seedFree_le_prep (adversary : Adversary) (q : Nat) (steps : Message → Randomness) :
     Pr{let x ← seedFreeExperiment (internalize adversary) q steps}[Win x] ≤
@@ -80,12 +87,11 @@ theorem seedFree_le_prep (adversary : Adversary) (q : Nat) (steps : Message → 
   rw [(evalDist_stoppedExperiment_prep (sampleModel parameterOutput highs) _
       (truncateHash parameterOutput)
       (sampleData parameterOutput fixed highs remaining)
-      (erase (trace (sampleProgram (internalize adversary) q steps _ _ _ _)))
-      (OnlyC.erase (OnlyC.trace (OnlyC.cap (OnlyC.costGame _ _ adversary) q))) _).prEvent_eq]
+      _ (sampleProgram_onlyShort adversary q steps parameterOutput fixed highs
+        remaining) _).prEvent_eq]
   refine probEvent_bind_congr₂ _ _ _ _ _ fun prepared => ?_
   exact stopped_win_eq_richWin (knownOf (truncateHash parameterOutput) fixed) prepared.2
 
-set_option maxRecDepth 100000 in
 /-- The seed-free win is at most the win in the stopped prepared world.
 
 In that world, the chain values above the words are exposed. -/
@@ -118,8 +124,8 @@ theorem seedFree_le_exposeP (adversary : Adversary) (q : Nat) (steps : Message �
   rw [(evalDist_expose_prep (sampleModel parameterOutput highs) _ (truncateHash parameterOutput)
       (keyMessages (sampleData parameterOutput fixed highs remaining))
       (fun key => shortMessage_keyMessage _ _ _ _)
-      (erase (trace (sampleProgram (internalize adversary) q steps _ _ _ _)))
-      (OnlyC.erase (OnlyC.trace (OnlyC.cap (OnlyC.costGame _ _ adversary) q))) _
+      _ (sampleProgram_onlyShort adversary q steps parameterOutput fixed highs
+        remaining) _
       (aboveList (truncateHash parameterOutput))).prEvent_eq]
   refine probEvent_bind_congr₂ _ _ _ _ _ fun prepared => ?_
   refine probEvent_bind_congr₂ _ _ _ _ _ fun known => ?_
