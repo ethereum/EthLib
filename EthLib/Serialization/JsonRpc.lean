@@ -80,26 +80,47 @@ def fixed (what : String) (n : Nat) (j : Json) (upper : Bool := false) :
 /-- An address of 20 bytes, whose hex digits may be uppercase, as `^0x[0-9a-fA-F]{40}$` allows. -/
 def address (what : String) (j : Json) : Read Address := fixed what 20 j (upper := true)
 
-/-- A number of any size, without leading zeros. -/
-def uint (what : String) (j : Json) : Read Nat := do
+/-- The bytes so far, then hex digit values two by two as bytes, the high digit first. -/
+def digitBytes : List Nat → ByteArray → ByteArray
+  | d :: e :: rest, out => digitBytes rest (out.push (16 * d + e).toUInt8)
+  | [d], out => out.push d.toUInt8
+  | [], out => out
+
+/-- The number that hex digits write, the most significant first.
+
+A code that is not a hex digit counts as the digit 0. -/
+def hexNumber (digits : ByteArray) : Nat :=
+  let ds := digits.data.toList.map fun c => ((hexValue false c).getD 0).toNat
+  -- Two digits make one byte, so an odd count first takes a leading 0.
+  --
+  -- The bytes then read big-endian in `n log n` bit operations.
+  --
+  -- Horner's rule on the digits would take `n^2`.
+  ByteOrder.ofBE (digitBytes (if ds.length % 2 = 0 then ds else 0 :: ds) .empty).data.toList
+
+/-- The digits of a number of any size: at least one, lowercase, and without leading zeros. -/
+def uintDigits (what : String) (j : Json) : Read ByteArray := do
   let digits ← hexDigits what j
   -- uint: `^0x(0|[1-9a-f][0-9a-f]*)$`, so at least one digit, and `0` leads only in `0x0`.
   if digits.size = 0 then reject s!"{what}: no digits" else
   if digits.size > 1 ∧ digits[0]? = some 48 then reject s!"{what}: leading zero" else
-  let mut value := 0
-  -- The digits are read high first: `v = 16 v + d` for each lowercase digit `d`.
-  for c in digits do
-    match hexValue false c with
-    | some d => value := 16 * value + d.toNat
-    | none => reject s!"{what}: not a hex digit"
-  return value
+  if digits.data.all fun c => (hexValue false c).isSome then pure digits
+  else reject s!"{what}: not a hex digit"
+
+/-- A number of any size, without leading zeros. -/
+def uint (what : String) (j : Json) : Read Nat :=
+  return hexNumber (← uintDigits what j)
 
 /-- A number below `2^bits`, without leading zeros. -/
 def quantity (what : String) (bits : Nat) (j : Json) : Read Nat := do
-  let value ← uint what j
+  let digits ← uintDigits what j
   -- uint32, uint64 and uint256: the uint pattern with at most `bits / 4` digits.
   --
   -- Without leading zeros, that is a value below `2^bits`.
+  --
+  -- More than `bits / 4 + 1` digits write at least `16^(bits / 4 + 1)`, so they fail undecoded.
+  if digits.size > bits / 4 + 1 then reject s!"{what}: above 2^{bits}" else
+  let value := hexNumber digits
   if value < 2 ^ bits then pure value else reject s!"{what}: above 2^{bits}"
 
 /-- A byte string of at most `n` bytes. -/
