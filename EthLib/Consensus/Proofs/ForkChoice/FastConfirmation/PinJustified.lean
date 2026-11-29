@@ -159,7 +159,7 @@ theorem justifiedPinned_of_setting [DecidablePred (· ∈ J)] {anchor : Store pr
       anchorState.latestBlockHeader.parentRoot = anchorBlock.parentRoot ∧
       SszType.hashTreeRoot anchorBlock.body = .ok anchorState.latestBlockHeader.bodyRoot)
     (anchorZero : anchorState.latestBlockHeader.stateRoot = Vector.replicate 32 0)
-    (slots : 0 < config.SLOT_DURATION_MS) (parameters : DirectSafety.Parameters preset)
+    (parameters : DirectSafety.Parameters preset)
     (delay : preset.InclusionDelayPositive)
     (genesis : Genesis config checks g) (pre : Run config checks g ⟨fork, anchorState⟩)
     (roots : HeldBlockStateRootsNonzero (e := e) last) (absent : AnchorParentAbsent (e := e) last)
@@ -176,7 +176,7 @@ theorem justifiedPinned_of_setting [DecidablePred (· ∈ J)] {anchor : Store pr
       ((e.world j).state b).getCheckpointBlock ((e.world j).state b).justifiedCheckpoint.root
         ((e.world i).state a).finalizedCheckpoint.epoch =
           .ok ((e.world i).state a).finalizedCheckpoint.root)
-    -- The a priori guard holds at the selected head's finalized state.
+    -- The a priori guard holds at the selected head's finalized state, within the withdrawal delay.
     (guarded : PinGuarded (e := e) last)
     -- The theorem covers only `pectra ≤ fork < glamsterdam`.
     (preGloas : fork < .glamsterdam) (electra : .pectra ≤ fork)
@@ -199,11 +199,12 @@ theorem justifiedPinned_of_setting [DecidablePred (· ∈ J)] {anchor : Store pr
     have := UInt64.lt_iff_toNat_lt.mp long
     simp only [UInt64.toNat_one] at this
     omega
-  have heldEarly := Execution.heldStatesBeforeUpgrade_of_bounded (e := e) anchored start
-    anchorSlot slots positive forkWindow bounded
   intro u caller n head pulled total epoch voters callTime headRead pulledOk totalOk epochOk
     target anc fin targetOk ancOk finHeld finAnchor votersOk quorum w receiver k slot _ high
     _ slotOk justifiedEpoch afterAnchorEpoch
+  have slots := Store.slotDuration_pos slotOk
+  have heldEarly := Execution.heldStatesBeforeUpgrade_of_bounded (e := e) anchored start
+    anchorSlot slots positive forkWindow bounded
   obtain agree | collision := Execution.blocksAgree_or_collision (e := e) last
   swap
   · exact .inr collision
@@ -263,7 +264,7 @@ theorem justifiedPinned_of_setting [DecidablePred (· ∈ J)] {anchor : Store pr
         ⟨.bls, slot', childRoot, child, found, parent, le, ok⟩⟩
     obtain ⟨pulledEpoch, split, ⟨toFin⟩, ⟨fromFin⟩, ⟨toPulled⟩, ⟨toCounted⟩, finalizedS,
         laterS⟩ :=
-      setting_runs_of_call anchored start anchorSlot slots positive genesis pre
+      setting_runs_of_call anchored start anchorSlot positive genesis pre
         forkWindow bounded caller callTime pulledOk targetOk
         ancOk finHeld finAnchor ancReads receiver high (agree u caller w receiver n k callTime high)
         held
@@ -304,7 +305,6 @@ variable [DecidablePred (· ∈ J)] {anchor : Store preset fork} {g : ForkedBeac
     anchorState.latestBlockHeader.parentRoot = anchorBlock.parentRoot ∧
     SszType.hashTreeRoot anchorBlock.body = .ok anchorState.latestBlockHeader.bodyRoot)
   (anchorZero : anchorState.latestBlockHeader.stateRoot = Vector.replicate 32 0)
-  (slots : 0 < config.SLOT_DURATION_MS)
   (genesis : Genesis config checks g) (pre : Run config checks g ⟨fork, anchorState⟩)
   (roots : HeldBlockStateRootsNonzero (e := e) last) (absent : AnchorParentAbsent (e := e) last)
   (bounded : HonestStoreEpochsBounded (e := e) horizon last)
@@ -321,7 +321,7 @@ variable [DecidablePred (· ∈ J)] {anchor : Store preset fork} {g : ForkedBeac
   (preGloas : fork < .glamsterdam) (electra : .pectra ≤ fork)
   (forkWindow : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
 
-include bls anchored start anchorSlot anchorEpochOk anchorHeader anchorZero slots genesis pre roots
+include bls anchored start anchorSlot anchorEpochOk anchorHeader anchorZero genesis pre roots
   absent bounded enough terminal unslashed finality guarded preGloas electra forkWindow
 
 /-- On the mainnet preset, the voters of a call pin the justified checkpoints of its epoch.
@@ -331,7 +331,7 @@ theorem justifiedPinned_of_setting.mainnet (mainnet : preset = Preset.mainnet) :
     JustifiedPinned (e := e) anchorEpoch margin first last := by
   subst mainnet
   exact justifiedPinned_of_setting bls anchored start anchorSlot anchorEpochOk anchorHeader
-    anchorZero slots ⟨by decide, by decide, by decide⟩ Preset.inclusionDelayPositive_mainnet
+    anchorZero ⟨by decide, by decide, by decide⟩ Preset.inclusionDelayPositive_mainnet
     genesis pre roots absent bounded enough terminal unslashed finality guarded preGloas electra
     forkWindow Preset.incrementWithinUpwardBand_mainnet CapOrder.mainnet
     Preset.seedLookaheadAtLeastThree_mainnet maxEffectiveBalancesAligned_mainnet (by decide)
@@ -344,7 +344,7 @@ theorem justifiedPinned_of_setting.minimal (minimal : preset = Preset.minimal) :
     JustifiedPinned (e := e) anchorEpoch margin first last := by
   subst minimal
   exact justifiedPinned_of_setting bls anchored start anchorSlot anchorEpochOk anchorHeader
-    anchorZero slots ⟨by decide, by decide, by decide⟩ Preset.inclusionDelayPositive_minimal
+    anchorZero ⟨by decide, by decide, by decide⟩ Preset.inclusionDelayPositive_minimal
     genesis pre roots absent bounded enough terminal unslashed finality guarded preGloas electra
     forkWindow Preset.incrementWithinUpwardBand_minimal CapOrder.minimal
     Preset.seedLookaheadAtLeastThree_minimal maxEffectiveBalancesAligned_minimal (by decide)
@@ -360,8 +360,8 @@ variable {Δ time : ℕ} {anchor : Store preset fork} {horizon : Epoch} {margin 
   (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
   (start : ∀ a ∈ J, e.start a = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
   (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-  -- The slot duration is positive, the delay fits a slot, and honest stores agree on duty windows.
-  (slots : 0 < config.SLOT_DURATION_MS) (fits : DelayFits fork config genesisTimeMs Δ)
+  -- The delay fits a slot, and honest stores agree on duty windows.
+  (fits : DelayFits fork config genesisTimeMs Δ)
   (windows : AssignmentWindowAgreement (e := e) time) (params : DirectSafety.Parameters preset)
   -- Through the limit, honest stores hold only blocks with nonzero state roots.
   (roots : HeldBlockStateRootsNonzero (e := e) time)
@@ -404,7 +404,7 @@ variable {Δ time : ℕ} {anchor : Store preset fork} {horizon : Epoch} {margin 
   (ready : UpToDate config checks sources (e.world k).time ((e.world k).view w)
     ((e.world k).state w))
   (sameEpoch : ((e.world k).state w).justifiedCheckpoint.epoch = target.epoch)
-include anchored start anchorSlot anchorBoundary slots fits windows params roots absent genesis pre
+include anchored start anchorSlot anchorBoundary fits windows params roots absent genesis pre
   storeBound enough terminal caller receiver headOk check targetOk reserved afterAnchor callOk
   callBeginOk atCall originEpochOk descends nextOk firstOk beginOk covers callBound byTime
   ready sameEpoch
@@ -446,12 +446,14 @@ theorem Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setti
     (facts : PinPresetFacts preset) :
     ((e.world k).state w).justifiedCheckpoint = target ∨ HonestCollision (e := e) time ∨
       CrossStoreJustifiedEvidence (e := e) pre time := by
+  -- The call reads a slot, so the slot duration is positive.
+  have slots := Store.slotDuration_pos callOk
   -- The fork window bounds the held states before the next fork.
   have early := Execution.heldStatesBeforeUpgrade_of_bounded (e := e) anchored start anchorSlot
     slots params.slots forkWindow storeBound
   -- The setting pins the justified checkpoints of each epoch past the anchor's justified one.
   have pins := justifiedPinned_of_setting (margin := margin) (first := 0) bls anchored start
-    anchorSlot rfl header zero slots params delay genesis pre roots absent storeBound enough
+    anchorSlot rfl header zero params delay genesis pre roots absent storeBound enough
     terminal unslashed finality guarded preGloas electra forkWindow bands caps exitWindow
     maxAligned long facts
   exact Execution.justified_eq_currentTarget_of_noConflictingCheckpoint anchored start anchorSlot

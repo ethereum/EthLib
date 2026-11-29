@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- `EthLib.Consensus.lookaheadState_slot` shows that a successful lookahead from a state at or before the requested slot returns a state at that slot.
+- In Lean, `EthLib.Consensus.lookaheadState_slot` (`Consensus/Proofs/ForkChoice/Handlers.lean`) shows that a successful lookahead from a state at or before the requested slot returns a state at that slot.
 
 - In Lean, `EthLib.Consensus.nextSlot_boundary_of_crossing` proves that advancing one slot into a later epoch lands on its first slot (`Consensus/Proofs/Time.lean`).
 
@@ -151,7 +151,7 @@ Not yet released.
   - The receiver: the honest `receiver`, up to date (`ready`), with a justified checkpoint of the target epoch (`sameEpoch`); both events are by the limit (`callBound`, `byTime`).
   - The pin `pins` (`JustifiedPinned` at the anchor's justified epoch).
   In `Consensus/Proofs/ForkChoice/FastConfirmation/PinJustified.lean`, `Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setting` derives the pin and the held-state fork bound from the setting from Electra until Gloas.
-  It takes the same premises without `early` and `pins`, and adds `[DecidablePred (· ∈ J)]`, `bls`, `header` and `zero` (the anchor header matches the anchor block except for its zero state root), `delay` (a positive inclusion delay), `unslashed` (no honest slashing in counted states), `finality` (each honest justified chain reads each honest finalized checkpoint whose epoch it reaches), `guarded` (the pin guard), `preGloas`, `electra`, `forkWindow` (the horizon precedes the next scheduled fork), `bands` (the balance increment is positive and within the upward band), `caps` and `maxAligned` (the balance caps are ordered and increment-aligned), `exitWindow` (the maximum seed lookahead is at least three epochs), `long` (an epoch has more than one slot) and `facts` (the preset meets the pin's drift bounds).
+  It takes the same premises without `slots`, `early` and `pins`, and adds `[DecidablePred (· ∈ J)]`, `bls`, `header` and `zero` (the anchor header matches the anchor block except for its zero state root), `delay` (a positive inclusion delay), `unslashed` (no honest slashing in counted states), `finality` (each honest justified chain reads each honest finalized checkpoint whose epoch it reaches), `guarded` (the pin guard), `preGloas`, `electra`, `forkWindow` (the horizon precedes the next scheduled fork), `bands` (the balance increment is positive and within the upward band), `caps` and `maxAligned` (the balance caps are ordered and increment-aligned), `exitWindow` (the maximum seed lookahead is at least three epochs), `long` (an epoch has more than one slot) and `facts` (the preset meets the pin's drift bounds).
 
 - In Lean, `Execution/Proofs/State/RandomOracle.lean` bounds the probability of finding two storages, or two states, with one root that differ, with the hash a random oracle.
   `prEvent_storageWins_le` and `prEvent_stateWins_le` give the bound `Q^2 / 2^256`, for `Q` hash calls of the experiment.
@@ -1433,6 +1433,7 @@ Not yet released.
   These four theorems in `Consensus/Proofs/ForkChoice/FastConfirmation/PinJustified.lean` take `(electra : .pectra ≤ fork)` in place of the Fulu floor, in the same position.
   For an old Fulu call, pass `Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) fulu`, where `fulu` is the former floor proof.
   In `QuorumDrift.lean`, `setting_runs_of_call` has no fork floor: omit the former floor, `bands`, `caps` and `activation` arguments.
+  The four theorems and `setting_runs_of_call` also drop `slots : 0 < config.SLOT_DURATION_MS`, which they derive from a successful slot read; omit it.
 
 - In Lean, the pin's deposit-credit and one-epoch balance bounds hold from Electra to before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinDrift.le_pinReserve` gives the same reserve inequality in that range.

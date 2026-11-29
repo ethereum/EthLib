@@ -384,6 +384,15 @@ private theorem reach_of_lookahead {base middle : BeaconState preset fork} {star
   · simp only [pure, Except.pure, Except.ok.injEq] at lookOk
     exact .inl lookOk.symm
 
+/-- A successful current-target read implies a slot duration above zero. -/
+private theorem slotDuration_pos_of_target {store : Store preset fork} {head : Root}
+    {target : Checkpoint} (targetOk : store.getCurrentTarget config head = .ok target) :
+    0 < config.SLOT_DURATION_MS := by
+  obtain ⟨epoch, checkpoint, epochOk, -, -⟩ := Store.getCurrentTarget_eq_ok_iff.mp targetOk
+  simp only [Store.getCurrentStoreEpoch, bind_ok_iff] at epochOk
+  obtain ⟨now, nowOk, -⟩ := epochOk
+  exact Store.slotDuration_pos nowOk
+
 /-- The target's lookahead reaches the pulled-up state before the next fork. -/
 private theorem call_lookahead_run
     {e : Execution (honestForkChoice config .bls sources anchorState anchorBlock assignment
@@ -391,7 +400,7 @@ private theorem call_lookahead_run
     {limit : ℕ} {anchor : Store preset fork} {horizon : Epoch}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (slots : 0 < config.SLOT_DURATION_MS) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (window : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
     (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
     {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ} (callTime : (e.world n).time ≤ limit)
@@ -409,39 +418,27 @@ private theorem call_lookahead_run
         Nonempty (Run config .bls ⟨fork, middle⟩ ⟨fork, pulled⟩) := by
   have forward := e.forwardReachableWith (anchorState := anchorState) (anchorBlock := anchorBlock)
     (fun a member => (start a member) ▸ Store.ForwardReachableWith.anchor anchored) n u caller
-  obtain ⟨epochBefore, heldBefore⟩ := held_beforeFork window positive slots anchorSlot
-    forward.forwardReachable (fun epoch ok => bounded u caller n epoch callTime ok)
   obtain ⟨epoch, checkpoint, epochOk, checkpointOk, rfl⟩ :=
     Store.getCurrentTarget_eq_ok_iff.mp targetOk
+  have slots := slotDuration_pos_of_target targetOk
+  obtain ⟨epochBefore, heldBefore⟩ := held_beforeFork window positive slots anchorSlot
+    forward.forwardReachable (fun epoch ok => bounded u caller n epoch callTime ok)
   dsimp only at held ⊢
   obtain ⟨boundary, aBlock, boundaryOk, aFound, aLe, -⟩ :=
     Store.isAncestor_of_getCheckpointBlock checkpointOk
   have boundaryNat := (computeStartSlotAtEpoch_ok_iff.mp boundaryOk).2
-  have epochAt {s : BeaconState preset fork} (atSlot : s.slot = boundary) :
-      getCurrentEpoch s = epoch := by
-    simp only [getCurrentEpoch, atSlot]
-    exact computeEpochAtSlot_computeStartSlotAtEpoch (UInt64.lt_iff_toNat_lt.mpr positive)
-      boundaryOk
   have ancSlot : anc.slot = aBlock.slot :=
     forward.reachable.blockState_slot_eq anchorSlot aFound held
   have ancLe : anc.slot ≤ boundary := ancSlot ▸ aLe
-  -- The epoch of the store's clock bounds every slot the call reads.
-  obtain ⟨now, nowOk, -, statesLe⟩ := forward.forwardReachable.slots_le_current
-    slots (UInt64.le_of_eq anchorSlot)
-  have epochNow : epoch.toNat = now.toNat / preset.SLOTS_PER_EPOCH.toNat := by
-    have same : epoch = computeEpochAtSlot preset now := by
-      refine Except.ok.inj (epochOk.symm.trans ?_)
-      simp only [Store.getCurrentStoreEpoch, nowOk, bind, Except.bind, pure, Except.pure]
-    rw [same]
-    simp only [computeEpochAtSlot, UInt64.toNat_div]
+  have pulledEpoch := forward.forwardReachable.pulledUpHeadState_epoch positive epochOk pulledOk
   simp only [Store.getPulledUpHeadState, bind_ok_iff] at pulledOk
   obtain ⟨headState, headOk, current, currentOk, pulledOk⟩ := pulledOk
   have headStored := Store.blockState_ok_iff.mp headOk
   obtain rfl : current = epoch := Except.ok.inj (currentOk.symm.trans epochOk)
   -- The pulled-up head state is the head state, or the target state processed to the start.
-  obtain ⟨pulledReach, pulledLater, pulledEpoch⟩ :
+  obtain ⟨pulledReach, pulledLater⟩ :
       (pulled = headState ∨ ∃ slot, processSlots config .bls headState slot = .ok pulled) ∧
-        boundary ≤ pulled.slot ∧ getCurrentEpoch pulled = current := by
+        boundary ≤ pulled.slot := by
     split at pulledOk
     · simp only [bind_ok_iff] at pulledOk
       obtain ⟨boundary', boundaryOk', processed⟩ := pulledOk
@@ -449,19 +446,15 @@ private theorem call_lookahead_run
         Except.ok.inj (boundaryOk.symm.trans (mapError_ok_iff.mp boundaryOk'))
       have processed := mapError_ok_iff.mp processed
       have atSlot := (processSlots_slot processed).2
-      exact ⟨.inr ⟨boundary, processed⟩, UInt64.le_of_eq atSlot.symm, epochAt atSlot⟩
+      exact ⟨.inr ⟨boundary, processed⟩, UInt64.le_of_eq atSlot.symm⟩
     · rename_i notOlder
       simp only [pure, Except.pure, Except.ok.injEq] at pulledOk
       subst pulledOk
       have notOlderNat := UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp notOlder)
       rw [getCurrentEpoch_toNat] at notOlderNat
-      refine ⟨.inl rfl, ?_, ?_⟩
-      · rw [UInt64.le_iff_toNat_le, boundaryNat]
-        exact (Nat.le_div_iff_mul_le positive).mp notOlderNat
-      · have upper := UInt64.le_iff_toNat_le.mp (statesLe head _ headStored)
-        apply UInt64.toNat_inj.mp
-        rw [getCurrentEpoch_toNat]
-        exact Nat.le_antisymm (epochNow ▸ Nat.div_le_div_right upper) notOlderNat
+      refine ⟨.inl rfl, ?_⟩
+      rw [UInt64.le_iff_toNat_le, boundaryNat]
+      exact (Nat.le_div_iff_mul_le positive).mp notOlderNat
   obtain ⟨middle, lookOk, toPulled⟩ := lookahead_runsTo anchorSlot forward
     (checkpoint := ⟨current, checkpoint⟩) boundaryOk held headStored checkpointOk pulledReach
     pulledLater
@@ -481,7 +474,7 @@ private theorem call_runs
     {limit : ℕ} {anchor : Store preset fork} {horizon : Epoch}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (slots : 0 < config.SLOT_DURATION_MS) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     {g : ForkedBeaconState preset} (genesis : Genesis config .bls g)
     (history : Run config .bls g ⟨fork, anchorState⟩)
     (electra : .pectra ≤ fork)
@@ -511,7 +504,7 @@ private theorem call_runs
           edge.blockCount + tail.blockCount ≤
             pulled.slot.toNat - target.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat + 1 := by
   obtain ⟨pulledEpoch, epochBoundaryOk, boundary, boundaryOk, ancLe, middle, lookOk, ⟨ancRun⟩,
-    ⟨tail⟩⟩ := call_lookahead_run anchored start anchorSlot slots positive window bounded
+    ⟨tail⟩⟩ := call_lookahead_run anchored start anchorSlot positive window bounded
       caller callTime pulledOk targetOk held
   have boundaryNat := (computeStartSlotAtEpoch_ok_iff.mp boundaryOk).2
   have atStart : boundary % preset.SLOTS_PER_EPOCH = 0 := by
@@ -590,7 +583,7 @@ private theorem runs_of_call
           Nonempty (Run config .bls ⟨fork, anchorState⟩ ⟨fork, middle⟩) := by
   obtain ⟨pulledEpoch, epochBefore, start', startOk, -, boundary, middle, lookOk, middleSlot,
     boundarySlot, banded, first, queue, edge, tail, single, counted⟩ :=
-    call_runs anchored start anchorSlot slots positive genesis history electra window bounded
+    call_runs anchored start anchorSlot positive genesis history electra window bounded
       bands caps activation caller callTime pulledOk targetOk held
   have startNat := (computeStartSlotAtEpoch_ok_iff.mp startOk).2
   have epochAt {s : BeaconState preset fork} (atSlot : s.slot = start') :
@@ -643,7 +636,7 @@ theorem setting_runs_of_call
     {limit : ℕ} {anchor : Store preset fork} {horizon : Epoch}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (slots : 0 < config.SLOT_DURATION_MS) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     {g : ForkedBeaconState preset} (genesis : Genesis config .bls g)
     (history : Run config .bls g ⟨fork, anchorState⟩)
     (window : ∀ next ∈ config.nextFork fork, horizon.toNat < next.2.toNat)
@@ -679,6 +672,7 @@ theorem setting_runs_of_call
         anc.finalizedCheckpoint.epoch ≤ getCurrentEpoch split ∧
         getCurrentEpoch pulled ≤ getCurrentEpoch counted := by
   obtain ⟨sound, -, -⟩ := DirectSafety.run_justified_separated history genesis
+  have slots := slotDuration_pos_of_target targetOk
   have forward (v : ValidatorIndex) (honest : v ∈ J) (i : ℕ) :=
     e.forwardReachableWith (anchorState := anchorState) (anchorBlock := anchorBlock)
       (fun a member => (start a member) ▸ Store.ForwardReachableWith.anchor anchored) i v honest
@@ -689,7 +683,7 @@ theorem setting_runs_of_call
     (fun epoch ok => bounded w receiver k epoch receiveTime ok)
   -- The target's lookahead reaches the pulled-up state on the caller's branch.
   obtain ⟨pulledEpoch, epochBefore, startE, startEOk, ancLe, middleE, lookE, ⟨ancRun⟩, ⟨tailM⟩⟩ :=
-    call_lookahead_run anchored start anchorSlot slots positive window bounded caller callTime
+    call_lookahead_run anchored start anchorSlot positive window bounded caller callTime
       pulledOk targetOk held
   have middleSlot := lookaheadState_slot ancLe lookE
   have startENat := (computeStartSlotAtEpoch_ok_iff.mp startEOk).2

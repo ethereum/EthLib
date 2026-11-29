@@ -4497,8 +4497,8 @@ The Byzantine bound and the two conditions on the anchor are assumptions on the 
 Its mainnet and minimal instances discharge the preset conditions, not the assumptions on the run.
 Its conclusion allows a collision of two honest stores.
 It assumes the nonzero roots of the held block states and the absent parent of the anchor.
-It assumes the bounded honest store epochs, the stake floors and the unslashed counted voters.
-It also assumes the a priori guard at the finalized state for each head selected by an honest store (`PinGuarded`).
+It assumes the bounded honest store epochs, the stake floors, and that every honest validator is unslashed in each counted state through the limit.
+It also assumes the a priori guard at the finalized state for each head selected by an honest store (`PinGuarded`), only within the withdrawal delay of that state.
 When the pulled-up epoch plus two exceeds the finalized state's epoch by more than the withdrawal delay, the reserve alone covers three times the voters' stake, so the call cannot meet the strict stake threshold.
 The cross-store `finality` premise links one honest store's finalized block to another's justified chain.
 The chain must contain the finalized block if the justified epoch is at least the finalized epoch.
