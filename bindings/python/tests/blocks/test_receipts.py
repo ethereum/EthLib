@@ -48,10 +48,8 @@ def test_state_root_receipt_rejected_from_byzantium() -> None:
         ValueError,
         (
             "receipt rejected: EthLib.Execution.Blocks.ReceiptError.decoding\n  "
-            "(EthLib.Serialization.Rlp.RlpError.inField\n    0\n    "
-            "(EthLib.Serialization.Rlp.RlpError.scalarTooLarge\n      "
-            "36275914291122208996321553314393517492983287139762320008492702682652323682353\n      "
-            "1))"
+            "(EthLib.Serialization.Rlp.RlpError.inField 0 "
+            "(EthLib.Serialization.Rlp.RlpError.scalarTooLong 32 1))"
         ),
     ):
         blocks.receipt_reencode("byzantium", _first("Frontier", "0x00"))

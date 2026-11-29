@@ -188,7 +188,9 @@ def splitFrame (frameData : ByteArray) : Except P2pError (Nat × ByteArray) := d
   let (idItem, next) ← ((decodeItem frameData 0 frameData.size).map fun r => (r.1, r.2.1)).mapError
     .rlp
   -- `msg-id` is an RLP-encoded integer, so a list fails.
-  let id ← idItem.toScalar.mapError .rlp
+  --
+  -- EthLib reads it below `2^64`, so an ID of more than 8 bytes fails before it is read.
+  let id ← (idItem.toScalarBelow 64).mapError .rlp
   return (id, frameData.extract next frameData.size)
 
 /-- The bytes of `msg-data` before compression, given whether they are compressed. -/
