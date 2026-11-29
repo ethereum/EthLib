@@ -193,6 +193,15 @@ theorem Run.balancePath_append {x m y : ForkedBeaconState preset}
     | nil => simp [h] at head
     | cons a l => simp
 
+/-- The source of a step belongs to the balance path of its run. -/
+theorem Run.source_mem_balancePath {x y z w : ForkedBeaconState preset} {r : Run config checks x y}
+    {st : Step config checks z w} (member : r.Contains st) : z ∈ r.balancePath := by
+  obtain ⟨pre, post, split⟩ := r.contains_split st member
+  rw [split, Run.balancePath_append]
+  refine List.mem_append_left _ ?_
+  simp only [Run.balancePath, List.mem_append]
+  exact .inr (List.mem_of_mem_head? (Step.balancePath_ends st).1)
+
 /-- A run that extends to a run ending in a step is that whole run, or extends to its prefix. -/
 theorem Run.prefix_snoc {x m k n : ForkedBeaconState preset}
     (p : Run config checks x m) (r : Run config checks m n)

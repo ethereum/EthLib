@@ -1462,6 +1462,20 @@ Not yet released.
   The cap bounds the lesser of the initial balance and `C`, not `C` alone.
   The floor conclusion is unchanged.
   Migration: for each replaced Fulu input floor, pass `Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) fulu`.
+  In `PinDriftBound/Keys.lean`, `PinDrift.Internal.Run.effective_floor_pair`, `PinDrift.Internal.Run.effective_floor_rounded` and `PinDrift.Internal.Run.effective_ceiling_of_balance_ceiling` accept runs from Electra to before Gloas.
+  `Run.effective_ceiling_of_balance_ceiling` and the third conjunct of `Run.effective_floor_pair` no longer give the same-epoch equality or the epoch order; use `Run.effectiveKept_of_same_epoch` and `currentEpoch_le_of_chainSteps`.
+  The fourth conjunct of `Run.effective_floor_pair`, and the rate premise of `PinDrift.Internal.key_credit_ceiling`, take inactivity or the rate bound at each step's source.
+  Drop the Fulu argument to `PinDrift.Internal.Run.new_key_effective_floor`; keep its Electra argument.
+  In `ExitCharges.lean`, `key_credit_ceiling`, `PinDrift.Internal.step_flip_not_slot`, `PinDrift.Internal.step_flip_min`, `PinDrift.Internal.step_flip_epoch` and `PinDrift.Internal.Run.flip_split` accept that fork window.
+  `step_flip_min` takes `BalancesMatch` in place of the state invariant.
+  `Run.flip_split` bounds the balance after the switching step by the lesser of its balance before that step and the activation balance, plus the step's credits.
+  In `BalanceBounds.lean`, `PinDrift.Internal.c_ceiling_abstract` takes `electra : .pectra ≤ n.fork` in place of `fulu : .fusaka ≤ n.fork`, and no longer takes a positive-increment proof.
+  It takes inactivity or the rate bound at each step's source, not a rate proof at every balance-path state.
+  New: `Consensus.Run.source_mem_balancePath` (`Transition/BalanceDrift.lean`) puts the source of each step of a run on its balance path.
+  New: `Consensus.slashedFlagAt_advanceSlotAcross` and `Consensus.Step.slash_same_epoch` (`Transition/SlashedFlags.lean`) hold at every fork.
+  Migration: for each replaced Fulu floor of these declarations, pass `Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) fulu`.
+  For a rate premise on the balance path, pass `fun {z _} _ src => rate z (Run.source_mem_balancePath src)`, with `.inr` for `c_ceiling_abstract`.
+  For `step_flip_min`, pass `invariant.balancesMatch`; weaken the bound of `Run.flip_split` with `Nat.min_le_right`.
 
 - In Lean, the message of a transaction reads no state.
   A call starts with no code, and its first frame reads the code of its recipient once, after the authorizations.

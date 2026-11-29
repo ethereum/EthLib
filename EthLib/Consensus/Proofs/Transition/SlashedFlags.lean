@@ -2,6 +2,8 @@ module
 
 public import EthLib.Consensus.Proofs.Transition.FfgStake
 public import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
+public import EthLib.Consensus.Proofs.Transition.Trace
+import EthLib.Consensus.Proofs.Transition.ForkBoundary
 
 /-!
 # Proofs: processing slots keeps every slashed flag
@@ -122,6 +124,44 @@ theorem slashedFlagAt_advanceSlot {config : Config} {checks : SignatureChecks}
     · exact slashFlags_processEpoch epochOk
     · exact fun _ => rfl
   exact fun i => (middle i).trans (first i)
+
+variable {config : Config} {checks : SignatureChecks}
+
+/-- A slot step keeps the slashed flag at each registry position.
+
+The slot step may cross a fork boundary. -/
+theorem slashedFlagAt_advanceSlotAcross {m n : ForkedBeaconState preset}
+    (ok : advanceSlotAcross config checks m = .ok n) (i : Nat) :
+    (slashedFlagAt n.state i).getD false = (slashedFlagAt m.state i).getD false := by
+  obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
+  have same := processUpgrades_induction
+    (property := fun z => (slashedFlagAt z.state i).getD false =
+      (slashedFlagAt advanced i).getD false)
+    (fun {pre post} held stepOk => by
+      rw [(upgradeFrame_upgradeNext stepOk).slashed i]
+      exact held)
+    (forked := (⟨_, advanced⟩ : ForkedBeaconState preset)) rfl upgraded
+  exact same.trans (slashedFlagAt_advanceSlot advancedOk i)
+
+/-- A step that slashes a key stays in its epoch.
+
+A slot step keeps each slashed flag, and a block keeps the slot.
+
+The step may start at any fork. -/
+theorem Step.slash_same_epoch {m n : ForkedBeaconState preset} (step : Step config checks m n)
+    (i : ℕ)
+    (clean : (slashedFlagAt m.state i).getD false = false)
+    (slashed : (slashedFlagAt n.state i).getD false = true) :
+    (getCurrentEpoch n.state).toNat = (getCurrentEpoch m.state).toNat := by
+  cases step with
+  | slot ok =>
+    have same := slashedFlagAt_advanceSlotAcross ok i
+    rw [clean] at same
+    exact absurd (same.symm.trans slashed) Bool.false_ne_true
+  | @block f s t engine signed due ok =>
+    obtain ⟨-, processed, -⟩ := applySignedBlock_ok ok
+    have slot := (frame_processBlock processed).slot
+    simp only [getCurrentEpoch, slot]
 
 /-- Processing slots keeps the slashed flag at each registry position.
 

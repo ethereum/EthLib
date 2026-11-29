@@ -290,20 +290,6 @@ theorem Run.slashed_withdrawable_eq {x y : ForkedBeaconState preset}
     before after).1 slashed assigned
   exact ⟨flag, same⟩
 
-/-- A slot step keeps the slashed flag at each registry position. -/
-private theorem slot_slashedFlag {m n : ForkedBeaconState preset}
-    (ok : advanceSlotAcross config checks m = .ok n) (i : Nat) :
-    (slashedFlagAt n.state i).getD false = (slashedFlagAt m.state i).getD false := by
-  obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
-  have same := processUpgrades_induction
-    (property := fun z => (slashedFlagAt z.state i).getD false =
-      (slashedFlagAt advanced i).getD false)
-    (fun {pre post} held stepOk => by
-      rw [(upgradeFrame_upgradeNext stepOk).slashed i]
-      exact held)
-    (forked := (⟨_, advanced⟩ : ForkedBeaconState preset)) rfl upgraded
-  exact same.trans (slashedFlagAt_advanceSlot advancedOk i)
-
 /-- From Electra, a key that a step newly slashes was activated by the epoch of its start.
 
 The key is unslashed at the start, or absent from the registry there. -/
@@ -331,7 +317,7 @@ theorem Step.slashed_activated {a b : ForkedBeaconState preset} (step : Step con
   cases step with
   -- A slot step sets no flag.
   | slot ok =>
-    have := slot_slashedFlag ok i
+    have := slashedFlagAt_advanceSlotAcross ok i
     simp only [slashedFlagAt, before, after] at this
     cases this
   | @block fork s t engine signed due ok =>

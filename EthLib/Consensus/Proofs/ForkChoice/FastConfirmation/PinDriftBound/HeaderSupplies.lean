@@ -2278,9 +2278,11 @@ private theorem ceiling_run (h : Setting config checks g split fin pulled anc co
     exact rateAll z (toC.append r1) (Nat.le_trans (fork_le_of_chainSteps r2.chainSteps) aFork)
       (by omega)
   obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair tail aEarly
-    (Nat.le_trans h.fulu cFork) i inside 0 0 capHigh highC
+    (Nat.le_trans (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) h.fulu) cFork)
+      i inside 0 0 capHigh highC
     preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat P
-  have balances := fourth alignedCap startCap capCeil rate endEpoch
+  have balances := fourth alignedCap startCap capCeil
+    (fun {z _} _ src => rate z (Run.source_mem_balancePath src)) endEpoch
     (max_le (Nat.le_trans startCap capLe) (Nat.le_trans (Nat.min_le_left _ _) capLe))
   have ceiling := (third _ alignedCap startCap balances capCeil).1
   have gain := Nat.mul_le_mul_left ((getCurrentEpoch a.state).toNat -
@@ -2445,9 +2447,11 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
       have eqn := Internal.capAt_of_found electraC foundC
       split at eqn <;> omega
     obtain ⟨s, s', pre1, step1, post1, eq1, capS, capS', balS', epochAt⟩ :=
-      Internal.Run.flip_split tail2 aEarly (Nat.le_trans h.fulu cFork)
+      Internal.Run.flip_split tail2 aEarly
+        (Nat.le_trans (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) h.fulu) cFork)
         ((shared.append (fromFin.append toCC)).invariant h.genesis.invariant) i (by omega)
         (by omega)
+    have balSwitch := balS'.trans (Nat.add_le_add_right (Nat.min_le_right _ _) _)
     have sFork : s.fork ≤ fork := Nat.le_trans step1.chainStep.fork_le
       (Nat.le_trans (fork_le_of_chainSteps post1.chainSteps) aFork)
     have s'Fork : s'.fork ≤ fork := Nat.le_trans (fork_le_of_chainSteps post1.chainSteps) aFork
@@ -2489,7 +2493,8 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
         (fork_le_of_chainSteps (toCC.append (pre1.snoc step1)).chainSteps)) i)
     -- the credits of the three parts are at most the sources of C's run
     have notSlot := Internal.step_flip_not_slot step1 s'Early
-      (Nat.le_trans (Nat.le_trans h.fulu cFork) (fork_le_of_chainSteps pre1.chainSteps)) i
+      (Nat.le_trans (Nat.le_trans (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) h.fulu) cFork)
+        (fork_le_of_chainSteps pre1.chainSteps)) i
       insideS (by omega) capS'
     obtain ⟨eT, replayedT⟩ := tail2.balanceEvents_ok aEarly highC
     have eqC' : tailC = (pre0.snoc (Step.slot ok)).append
