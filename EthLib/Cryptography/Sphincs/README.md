@@ -183,8 +183,8 @@ Definitions that derive a secret take the derivation function as an argument too
   The count `q` includes the calls of key generation, of every signing request and of the final verification.
   The adversary forges with probability at most `q / 2^127` (`unforgeable`).
   A run with more than `2^30` signing requests loses.
-  In some run with `2^30` requests, every counter search ends at its last counter.
-  So an adversary with `2^30` requests has `q > 2^30 * 3 * 2^32`, and its bound is above about `2^-63.4`.
+  In some run, each of the three counter searches of a request finds its codeword only at its last counter.
+  So an adversary that makes `2^30` requests on every run has `q > 2^30 * 3 * 2^32`, and its bound is above about `2^-63.4`.
   The game is stated in `Unforgeability/Bridge/Statement.lean`.
   Two more theorems charge only the adversary's own calls, and add the scheme's calls for each request (`unforgeable_adversary`, `unforgeable_capped`).
   The [comparison in `SOUNDNESS.md`](../../../SOUNDNESS.md#budgets-of-the-hash-based-signature-theorems) lists what each theorem charges.

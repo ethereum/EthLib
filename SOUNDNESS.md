@@ -106,7 +106,8 @@ They differ in which calls that count includes.
 Some count every hash call of the game: key generation, each signing request, the adversary's queries and the final verification.
 Others count only the adversary's own calls, and charge the scheme's calls either a fixed slack or the worst case of each algorithm.
 The table lists what the main unforgeability theorems charge, and the sections [XMSS](#xmss) and [leanSPHINCS](#leansphincs) give the proofs.
-It leaves out the corollaries `advantage_le_lifetime`, `stronglyUnforgeable_randomPermutationModel_two_pow_ten` and `advantage_le_capped`.
+It leaves out the corollaries `advantage_le_lifetime` and `stronglyUnforgeable_randomPermutationModel_two_pow_ten`.
+It also leaves out `advantage_le_capped`, the general form for every cap `T`, of which `unforgeable_capped` is the case `T = 2^22`.
 It also leaves out `reasonForgeAdvantage_le_exp`, the bound for the leanXMSS game whose signer replies with its error.
 
 In each row, `q` is the budget of the theorem and `r` is the number of signing requests.
@@ -152,7 +153,7 @@ An adversary forges against both signers with the same probability (`advantage_s
 
 At the full lifetime of a key, the bounds stay above these values, even for an adversary that makes no hash call of its own:
 
-| Theorem | Requests | Bound at least |
+| Theorem | Requests on every run | Bound at least |
 |----|----|----|
 | `Xmss.Unforgeability.unforgeable` | `2^32` | Above `2^-63`, since `q > 2^64` |
 | `Xmss.Unforgeability.advantage_le_adversaryBudget` | `2^32` | Just above `2^-62`, by `advantage_le_lifetime` |
@@ -256,7 +257,7 @@ With one unit for each seed guess, the sum is `2 qH + 636` over `2^128`, that is
 The adversary calls the permutation and its inverse, and the budget `qH` counts both kinds of call.
 EthLib proves that Keccak-256 over a uniform permutation is indifferentiable from a random oracle (`keccak256_indifferentiable`, `Proofs/Hash/Keccak/Sponge.lean`).
 Its bound is weaker than Theorem 2 of Bertoni, Daemen, Peeters and Van Assche, as [Keccak](#keccak) explains.
-Up to `2^129` permutation calls, it is at most `2^-128`.
+Up to `2^129` permutation calls, it is at most `2^-128` (`spongeIndiffBound_le`, `Proofs/Hash/Keccak/Sponge.lean`).
 `HashSig.stronglyUnforgeable_randomPermutationModel_of_randomOracleModel` (`Proofs/HashSig/Permutation.lean`) uses it to carry a random-oracle bound over to the permutation, with one more unit of slack, so the bound is `(qH + 319) / 2^127`.
 The step needs the scheme's own calls of the permutation to be at most `2^128`.
 Key generation makes at most `13893633` of them, a request at most `8603828495` and the verification at most `186`, so `2^32` requests make about `2^65.0`.
@@ -286,8 +287,8 @@ It bounds every run, including the unlucky ones, so the bound is weaker than `2^
 - Key generation alone makes `K = 13,434,881` calls, about `2^23.7`, so the bound is never below about `2^-103.3`.
 - A signing request can try up to `2^32` randomizers on each layer before one gives a codeword.
   So each signing request adds more than `2^32` to `q`, and more than `2^33` when it builds a bottom tree.
-  An adversary with `n >= 1` requests gets a bound above `n * 2^-95`.
-- An adversary that requests a signature at each of the `2^32` leaf indices has `q > 2^64`.
+  An adversary with `n >= 1` requests on every run gets a bound above `n * 2^-95`.
+- An adversary that requests a signature at each of the `2^32` leaf indices on every run has `q > 2^64`.
   So over the key's lifetime, the bound is above `2^-63`, about 63 bits, not 127.
 
 The bound is classical: the adversary queries the oracle as a classical algorithm.
@@ -760,7 +761,10 @@ Its game runs EthLib's `keyGenWith`, `signWith` and `verifyWith`, with the hash 
 
 The budget `q` bounds every run, so key generation alone, with its `264193` calls, keeps the bound above about `2^-109.0`.
 In some run, each of the three counter searches of a request finds its codeword only at its last counter.
-So an adversary with `2^30` requests has `q > 2^30 * 3 * 2^32`, and its bound is above about `2^-63.4`, as for the second theorem below.
+So an adversary that makes `2^30` requests on every run has `q > 2^30 * 3 * 2^32`, and its bound is above about `2^-63.4`, as for the second theorem below.
+An adversary can instead stop requesting after an answer with a search past `2^22` counters.
+With at most `2^30` requests and no hash call of its own, its worst run then makes at most about `2^53.6` calls.
+The third theorem below wraps every adversary that way (`capSearches`), which gives its bound of about `2^-73.4`.
 
 The proof is a port of leanVM's model of the scheme, and `Proofs/Sphincs/Security/README.md` lists what changed here.
 The model comes from the commit that merged [leanVM#662](https://github.com/leanEthereum/leanVM/pull/662), which moves the scheme to the hash layout of FIPS 205.

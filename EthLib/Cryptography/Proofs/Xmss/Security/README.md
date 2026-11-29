@@ -14,7 +14,7 @@ Here `q` counts every hash call of the game in the worst run, not only the adver
 Key generation alone makes about `2^23.7` calls, and a signing request can make more than `2^32`, one per randomizer trial.
 A request that builds a bottom tree searches twice, so it can make more than `2^33`.
 So the bound is never below about `2^-103.3`, and it grows by at least `2^-95` per signing request.
-An adversary that requests all `2^32` signatures of the key has `q > 2^64`, so over the key's lifetime the bound is above `2^-63`.
+An adversary that requests all `2^32` signatures of the key on every run has `q > 2^64`, so over the key's lifetime the bound is above `2^-63`.
 The [comparison in `SOUNDNESS.md`](../../../../../SOUNDNESS.md#budgets-of-the-hash-based-signature-theorems) lists the bounds that charge only the adversary's own calls.
 
 The real game runs EthLib's own algorithms, with the hash a query to the random oracle, and its signer keeps its key across requests.
