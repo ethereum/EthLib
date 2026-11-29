@@ -754,6 +754,22 @@ It fixes the seed and the indices.
 It assumes that the initial cache holds no answer at the output input of each index with its cached secret.
 At an index whose secret is not cached, it assumes no answer at an output input of that index with any secret.
 `evalWithAnswerFn_seedOutputs` shows that Keccak-256, answering in place of the oracle, gives the outputs of the tree of the seed.
+`run_prod_seedOutputs_evalDistEq` (`Proofs/Vrf/SeedRootRandomOracle.lean`) covers a computation of the oracle that runs before those outputs.
+It assumes the same of the initial cache as `run_seedOutputs_evalDistEq`.
+It also assumes that the computation queries no output input at which that cache must hold no answer.
+The computation may query any other input, such as a secret, leaf or node input.
+The value of the computation and the outputs then have the law of the computation alone, paired with independent uniform 32-byte values.
+`cache_eq_none_of_mem_support_run_randomOracle` (`Proofs/RandomOracleTable.lean`) shows that a run of the lazy random oracle that never queries an input, from a cache with no answer there, never caches one.
+A run also keeps the answers of its initial cache, so each cache that the computation can leave meets the assumption of `run_seedOutputs_evalDistEq`.
+`prEvent_prod_seedOutputs_and` states that an event on the value and one on the outputs then hold with the product of their probabilities.
+`prEvent_rootOf_seedOutputs_and` takes as that computation the root of the tree of the seed, computed with the oracle from the empty cache.
+Computing the root queries secret, leaf and node inputs, and none of them is an output input (`secretInput_ne_outputInput`, `Proofs/Vrf/KeyGen.lean`, and `leafInput_ne_outputInput` and `nodeInput_ne_outputInput`, `Proofs/Vrf/Hash.lean`).
+So an event on the root and one on the outputs hold with the product of their probabilities.
+`evalWithAnswerFn_rootOf_seed` shows that Keccak-256, answering in place of the oracle, gives the root that key generation publishes.
+The product law is stated for the oracle only.
+This is a statement on the joint law of the root and the outputs, not a game against a party that sees the root.
+`prEvent_seedGame_le` (`Proofs/Vrf/SeedSecrets.lean`) bounds one such game: an adversary that sees the root and asks for openings guesses the output at an index that it did not open.
+No theorem covers a computation that runs between the outputs or after them.
 `prEvent_outputs_pair_keccak256With_le_add` (`Proofs/Vrf/OutputPermutation.lean`) states the case of two different indices with Keccak-256 over a uniform permutation of the `2^1600` states, in place of Keccak-f[1600].
 The permutation is drawn after the secret, the indices and the events are fixed.
 With Keccak-f[1600] itself, the two hashes are the outputs of the specification at the two indices, by definition.
@@ -768,11 +784,17 @@ A list of distinct indices has at most `2^32` entries, since there are `2^32` in
 The bound grows with `n`, and at `n = 2^32` it is about `2^-448`, so it is below `2^-447` for every list.
 That figure is computed from the bound, and no theorem states it.
 The proof of `prEvent_outputs_keccak256With_le_add` applies `Indifferentiable.prEvent_le_add` (`Proofs/Indifferentiability.lean`) to the hash calls of the outputs, then `run_outputs_evalDistEq` with the empty cache.
-`isQueryBound_mapM_oracleHash` (`Proofs/Vrf/Oracle.lean`) bounds the cost of hash calls on a list of inputs by the sum of their costs, here `n` blocks.
+`isQueryBound_listMapM` (`Proofs/Indifferentiability.lean`) bounds the cost of computations on the members of a list by the sum of their bounds, here `n` blocks.
 `prEvent_outputs_pair_keccak256With_le_add` follows from `prEvent_outputs_keccak256With_le_add` at the two indices, where two independent uniform values give the product of the two probabilities.
-Over the permutation, no theorem covers the outputs together with other hashes, such as those of the tree.
+`prEvent_seedOutputs_keccak256With_le_add` (`Proofs/Vrf/SeedOutputPermutation.lean`) states the list case for the tree of a seed fixed before the draw, whose secrets are hashed with the same permutation.
+A secret input has 49 bytes too (`size_secretInput`, `Proofs/Vrf/KeyGen.lean`), so `isQueryBound_listMapM` counts two blocks per index, and with `n` indices the bound is `spongeIndiffBound (2 ^ 1600) (2 ^ 512) (2 * n)`.
+That bound is `2 n (2 n - 1) / 2^1601 + (4 n^2 + 2 n) / 2^512`, which grows with `n` and is about `2^-446` at `n = 2^32`, so it is below `2^-445` for every list.
+That figure is computed from the bound, and no theorem states it.
+The proof of `prEvent_seedOutputs_keccak256With_le_add` applies `Indifferentiable.prEvent_le_add` to the hash calls of the secrets and the outputs, then `run_seedOutputs_evalDistEq` with the empty cache.
+Over the permutation, no theorem covers an event on the outputs together with other hashes.
+Such hashes are the secrets of a seed, or the leaf and node hashes of the tree.
 Carrying these permutation bounds over to Keccak-f[1600] is an idealisation of A4, not a theorem.
-These theorems say nothing about a holder that chooses its secret after the oracle answered one of those inputs, or after the permutation was drawn.
+These theorems say nothing about a holder that chooses its secret, or its seed, after the oracle answered one of those inputs, or after the permutation was drawn.
 Such a holder can grind index by index, at about `2^k` hashes per index for a threshold of one in `2^k`.
 
 A selection therefore compares `mixOutput`, the hash of the output with randomness revealed after the root is registered.
@@ -9116,15 +9138,19 @@ The codeword searches of each scheme share the bullet of that scheme:
   For the tree of a seed, the seed and the indices are fixed instead.
   The initial cache then holds no answer at the output input of each index with its cached secret.
   At an index whose secret is not cached, it holds no answer at an output input of that index with any secret.
+  A computation of the oracle, such as computing the root of the tree, may also run first.
+  It must query none of those output inputs.
   The theorems say nothing about a secret or a seed chosen after the oracle answered one of those inputs.
   The oracle answers classical queries only, so the theorems say nothing about a holder that evaluates Keccak-256 in superposition.
   They say nothing either about an attack that uses the structure of Keccak.
 - VRF output independence over a permutation: Keccak-f[1600] is a uniform permutation of the `2^1600` states, drawn once.
   The Keccak-256 calls of the outputs use that permutation in place of Keccak-f[1600].
   The secret, a list of distinct indices and an event on their outputs are fixed before the permutation is drawn.
+  For the tree of a seed, the seed is fixed instead of the secret, and the Keccak-256 calls of its secrets use that permutation too.
   No party evaluates the permutation beyond those calls, and the event cannot depend on its other values, such as the root of the tree.
-  The theorems say nothing about a secret that depends on the permutation.
-  A secret chosen after the permutation was drawn, or hashed from a seed, is such a secret.
+  For the tree of a seed, the event reads only the outputs, not the secrets.
+  The theorems cover a secret that depends on the permutation only when it is hashed with that permutation from a seed fixed before the draw.
+  They say nothing about a secret chosen after the permutation was drawn, or hashed from a seed chosen after it.
   They say nothing either about an attack that uses the structure of Keccak-f[1600].
 - BLS: the hash to G2 under the message tag is a random oracle onto the multiples of `g2`, and the hash under the key tag of the proof-of-possession scheme is an independent random oracle onto the same group.
   The two tags differ, as §3.3.1 of the BLS draft requires.
