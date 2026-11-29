@@ -1,7 +1,9 @@
 # leanSPHINCS signatures
 
 leanSPHINCS is a stateless hash-based signature scheme, proposed for post-quantum transaction signatures on Ethereum.
-It is SLH-DSA of [FIPS 205](https://doi.org/10.6028/NIST.FIPS.205) on Keccak-256, with WOTS+C as its one-time signature and a hypertree whose layers have different heights.
+It follows the hash layout of SLH-DSA in [FIPS 205](https://doi.org/10.6028/NIST.FIPS.205), with FORS few-time keys under a hypertree, but it is not an SLH-DSA parameter set.
+Its hash is Keccak-256 truncated to 16 bytes, its one-time signature is WOTS+C, and the layers of its hypertree have different heights.
+It signs a 32-byte message hash, which the caller computes.
 
 This module specifies one configuration: Keccak-256, FORS, and a layered key for `2^30` signatures.
 
@@ -177,10 +179,13 @@ Definitions that derive a secret take the derivation function as an argument too
   The lemmas for one layer take each key's encodings as a separate hypothesis, since a key's search queries its own (`EncodingAvoids`).
   So in the game, key generation and each signing request make at most two 44-byte queries, those of the key expansion of `SK.seed` (`keyGenWith_H_isQueryBoundP_seedLength`, `signWith_H_isQueryBoundP_seedLength`).
 - Unforgeability in the random oracle model (`Unforgeability.lean`).
-  Take an adversary that makes at most `2^30` signing requests and whose experiment makes at most `q >= 1` hash calls.
+  Take an adversary whose experiment makes at most `q >= 1` hash calls in every run.
   The count `q` includes the calls of key generation, of every signing request and of the final verification.
   The adversary forges with probability at most `q / 2^127` (`unforgeable`).
+  A run with more than `2^30` signing requests loses.
   The game is stated in `Unforgeability/Bridge/Statement.lean`.
+  Two more theorems charge only the adversary's own calls, and add the scheme's calls for each request (`unforgeable_adversary`, `unforgeable_capped`).
+  The [comparison in `SOUNDNESS.md`](../../../SOUNDNESS.md#budgets-of-the-hash-based-signature-theorems) lists what each theorem charges.
 - Strong unforgeability for the adversary's own calls (`Unforgeability.lean`, `Unforgeability/Permutation.lean`).
   Take an adversary that makes at most `q` hash calls of its own and at most `2^30` signing requests.
   It forges with probability at most `(q + 264684) / 2^127` (`stronglyUnforgeable`).
@@ -196,7 +201,9 @@ Definitions that derive a secret take the derivation function as an argument too
   A request with no signature leaves in the oracle's cache a search whose `2^32` counters all missed the code.
   The bound counts every hash call of the run, so it needs no assumption on the cache when a request starts.
 - The security proof (`Security/`).
-  It is a ported model of the scheme with its theorem for this configuration (`h26_layered`): 127 bits, up to 1,182,000,000 signatures.
+  It is a ported model of the scheme with its theorem for this configuration (`h26_layered`).
+  The model's game allows up to 1,182,000,000 signing requests.
+  In it, an adversary whose runs make at most `q >= 1` hash calls, the scheme's included, forges with probability at most `q / 2^127`.
   Its README gives the provenance and every change to the ported text.
   The model signs its layers from the bottom up, as EthLib does.
 - The bridge to the model (`Unforgeability/Bridge/`).
