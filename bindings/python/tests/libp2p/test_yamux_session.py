@@ -272,6 +272,64 @@ def test_a_refused_frame_raises_its_error(
     assert info.value.code == code
 
 
+# The section "ACK backlog & backpressure" allows at most 256 unacknowledged streams of the peer.
+BACKLOG = 256
+
+
+def peer_opens(count: int, first: int = 1) -> list[tuple[bool, bytes]]:
+    """The client opens `count` streams with odd IDs from `first`, as the server receives them."""
+    return [(RECEIVED, frame(WINDOW_UPDATE, SYN, first + 2 * i, 0)) for i in range(count)]
+
+
+def test_the_server_resets_a_stream_past_the_ack_backlog() -> None:
+    streams, _, replies = yamux.session(SERVER, peer_opens(BACKLOG + 1))
+    assert streams[:BACKLOG] == [
+        (1 + 2 * i, "syn_received", WINDOW, WINDOW) for i in range(BACKLOG)
+    ]
+    assert streams[BACKLOG] == (1 + 2 * BACKLOG, "reset", WINDOW, WINDOW)
+    # Opening a stream: the receiver rejects a stream with RST.
+    assert replies == [frame(WINDOW_UPDATE, RST, 1 + 2 * BACKLOG, 0)]
+
+
+def test_frames_on_a_refused_stream_are_dropped() -> None:
+    refused = 1 + 2 * BACKLOG
+    events = [*peer_opens(BACKLOG + 1), (RECEIVED, frame(DATA, FIN, refused, 5, b"hello"))]
+    assert yamux.session(SERVER, events)[0][BACKLOG] == (refused, "reset", WINDOW, WINDOW)
+
+
+def test_this_side_cannot_write_on_a_refused_stream() -> None:
+    refused = 1 + 2 * BACKLOG
+    events = [*peer_opens(BACKLOG + 1), (SENT, frame(WINDOW_UPDATE, ACK, refused, 0))]
+    message = f"event {BACKLOG + 1}: frame on stream {refused} after its reset"
+    with raises(yamux.YamuxError, message) as info:
+        yamux.session(SERVER, events)
+    assert info.value.code == 106
+
+
+def test_an_ack_makes_room_in_the_backlog() -> None:
+    events = [
+        *peer_opens(BACKLOG),
+        (SENT, frame(WINDOW_UPDATE, ACK, 1, 0)),
+        *peer_opens(1, first=1 + 2 * BACKLOG),
+    ]
+    streams, _, replies = yamux.session(SERVER, events)
+    assert streams[0] == (1, "established", WINDOW, WINDOW)
+    assert streams[BACKLOG] == (1 + 2 * BACKLOG, "syn_received", WINDOW, WINDOW)
+    assert replies == []
+
+
+def test_a_peer_reset_frees_its_stream_from_the_backlog() -> None:
+    events = [*peer_opens(BACKLOG), (RECEIVED, RST_1), *peer_opens(1, first=1 + 2 * BACKLOG)]
+    assert yamux.session(SERVER, events)[2] == []
+
+
+def test_a_new_stream_that_carries_rst_is_not_refused() -> None:
+    late = frame(WINDOW_UPDATE, SYN | RST, 1 + 2 * BACKLOG, 0)
+    streams, _, replies = yamux.session(SERVER, [*peer_opens(BACKLOG), (RECEIVED, late)])
+    assert streams[BACKLOG] == (1 + 2 * BACKLOG, "reset", WINDOW, WINDOW)
+    assert replies == []
+
+
 @pytest.mark.parametrize(
     ("data", "message", "code"),
     [

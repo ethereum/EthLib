@@ -3754,7 +3754,14 @@ The windows are unbounded naturals, since the source fixes no maximum window.
 A Ping with both SYN and ACK is answered like a Ping with SYN.
 The source says only that Ping and Go Away "should" use stream 0, so they are read the same on any stream.
 Neither side is stopped from opening streams after a Go Away, since the source fixes no rule.
-The ACK backlog of 256 streams is a SHOULD under [yamux, "ACK backlog & backpressure"](https://github.com/libp2p/specs/blob/1a084b699d9d424ca7027edf350cf4184cd6f5bd/yamux/README.md#ack-backlog--backpressure), and is left out.
+[yamux, "ACK backlog & backpressure"](https://github.com/libp2p/specs/blob/1a084b699d9d424ca7027edf350cf4184cd6f5bd/yamux/README.md#ack-backlog--backpressure) says that an endpoint should at most allow an ACK backlog of 256 streams, the streams that the peer opened and that are not yet acknowledged.
+EthLib keeps that bound for the streams that the peer opens, and leaves the streams that this side opens to the caller.
+A stream counts in the backlog until this side sends ACK or RST on it, or the peer resets it.
+A new stream of the peer past the bound is refused: this side answers with a Window Update that carries RST and a delta of 0, the reject of "Opening a stream".
+The opening frame is still read as usual, and later frames of the peer on the stream are dropped, like frames that cross a RST of this side.
+The source also allows buffering such streams instead, in a bounded buffer; EthLib does not.
+`run_backlog` (`Networking/Proofs/Libp2p/YamuxSession.lean`) proves that a run of accepted frames keeps the backlog at most 256, from a table whose stream IDs are distinct.
+`run_keys` proves that every table reached from an empty session has distinct stream IDs, so `run_backlog_empty` gives the bound for every run from an empty session.
 The export decodes every frame first, so the table does not check the size of the data again.
 
 ### The transaction pool of the eth protocol

@@ -1434,6 +1434,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- A yamux session refuses a stream that the peer opens past the ACK backlog of 256 streams ([#5104](https://github.com/ethereum/EthLib/issues/5104)).
+  The stream is reset, its later frames from the peer are dropped, and `yamux_session` replies with a Window Update that carries RST.
+  In Lean, `Networking.Libp2p.Yamux.Stream` gains the field `refused`, and `reply` takes the session before the frame as its first argument, so `receive` may now return that RST.
+  `ackBacklog`, `Stream.pending`, `Session.backlog` and `Session.refuses` are new; `run_backlog`, `run_backlog_empty` and `run_keys` prove that a run keeps the backlog at most 256.
+  `state_eq_closed_iff`, `run_mono`, `run_rst`, `run_fin_recv` and `FlagStep` (`Networking/Proofs/Libp2p/YamuxSession.lean`) gain `refused` in their statements; `run_fin_recv` also takes the hypothesis that the final stream is not refused.
+
 - In Lean, DER validation walks offsets into one buffer, and the sibling reader reads headers first ([#5107](https://github.com/ethereum/EthLib/issues/5107)).
   `Serialization.Der.children.go`, `children.goAt` and `validate.go` are removed; `headerAt`, `Header`, `headers`, `encodingLe`, `ascending`, `primitive`, `components` and `validate.walk` are new.
   In `Serialization/Proofs/Der.lean`, `children_go_zero` and `children_go_succ` are removed: use `children_eq`.

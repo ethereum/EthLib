@@ -14,11 +14,14 @@ The stream IDs follow the section StreamID Field of [yamux][ids].
 
 The windows follow the section Flow Control of [yamux][window].
 
+The bound on the streams that the peer opens follows the section ACK backlog of [yamux][backlog].
+
 The cases that the source leaves open, and the choices made for them, are listed in SOUNDNESS.md.
 
-[ids]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/yamux/README.md#streamid-field
-[flow]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/yamux/README.md#message-flow
-[window]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/yamux/README.md#flow-control
+[ids]: https://github.com/libp2p/specs/blob/1a084b699d9d424ca7027edf350cf4184cd6f5bd/yamux/README.md#streamid-field
+[flow]: https://github.com/libp2p/specs/blob/1a084b699d9d424ca7027edf350cf4184cd6f5bd/yamux/README.md#message-flow
+[window]: https://github.com/libp2p/specs/blob/1a084b699d9d424ca7027edf350cf4184cd6f5bd/yamux/README.md#flow-control
+[backlog]: https://github.com/libp2p/specs/blob/1a084b699d9d424ca7027edf350cf4184cd6f5bd/yamux/README.md#ack-backlog--backpressure
 -/
 
 @[expose] public section
@@ -43,6 +46,8 @@ structure Stream where
   localReset : Bool := false
   /-- This side has received RST before it sent one. -/
   remoteReset : Bool := false
+  /-- This side refused the stream, which the peer opened past the ACK backlog, with RST. -/
+  refused : Bool := false
   /-- The bytes of data that this side may still send. -/
   sendWindow : Nat := initialWindow
   /-- The bytes of data that this side still accepts. -/
@@ -70,7 +75,9 @@ inductive StreamState where
 /-- The state of a stream: a reset first, then the closes, then whether it is acknowledged. -/
 def Stream.state (s : Stream) : StreamState :=
   -- RST closes the stream immediately, whatever FIN came before.
-  if s.localReset || s.remoteReset then .reset
+  --
+  -- A refused stream is reset by this side, with the RST of its reply.
+  if s.localReset || s.remoteReset || s.refused then .reset
   -- Once both sides have closed the connection with FIN, the stream is closed.
   else if s.localClosed && s.remoteClosed then .closed
   else if s.localClosed then .localClosed
@@ -93,6 +100,25 @@ structure Session where
 /-- The stream of an ID, if the table has it. -/
 def Session.find? (session : Session) (id : UInt32) : Option Stream :=
   session.streams.lookup id
+
+/-- The most streams that the peer may have opened and this side not yet answered. -/
+def ackBacklog : Nat := 256
+
+/-- Whether the peer opened the stream, and this side has answered it with neither ACK nor RST.
+
+A stream that the peer has reset needs no answer. -/
+def Stream.pending (s : Stream) : Bool :=
+  !s.localOpened && !s.acked && !s.localReset && !s.remoteReset && !s.refused
+
+/-- The ACK backlog: the number of streams that the peer opened and that wait for an answer. -/
+def Session.backlog (session : Session) : Nat :=
+  session.streams.countP (·.2.pending)
+
+/-- Whether this side refuses the stream that a received frame opens, past the ACK backlog.
+
+A frame that also resets the stream opens nothing that waits for an answer. -/
+def Session.refuses (session : Session) (frame : Frame) : Bool :=
+  frame.hasFlag syn && !frame.hasFlag rst && ackBacklog ≤ session.backlog
 
 /-- The session with the stream of an ID set, in place if the table has it, else at the end. -/
 def Session.set (session : Session) (id : UInt32) (s : Stream) : Session :=
@@ -217,31 +243,47 @@ def step (remote : Bool) (session : Session) (frame : Frame) :
         | some s => pure s
     -- Not in the source: frames of the peer may cross a RST of this side, so they are dropped.
     --
-    -- That holds for every frame without SYN, a RST included.
-    if remote && s.localReset then return session
+    -- That holds for every frame without SYN, a RST included, and for a refused stream too.
+    if remote && (s.localReset || s.refused) then return session
     -- RST resets the stream immediately.
     --
     -- Not in the source: after RST, nothing more is written, except by the crossing above.
-    if s.remoteReset || (!remote && s.localReset) then throw (.afterReset id)
+    if s.remoteReset || (!remote && (s.localReset || s.refused)) then throw (.afterReset id)
     let s ← s.apply remote id frame
+    -- ACK backlog: an endpoint should at most allow a backlog of 256 streams.
+    --
+    -- So a new stream of the peer past it is reset, the reject of the section Opening a stream.
+    --
+    -- The frame itself is read as usual, since the peer sent it before it learned of the RST.
+    if remote && session.refuses frame then return session.set id { s with refused := true }
     return session.set id s
 
-/-- The reply to a received frame: a Ping with ACK and the same value for a Ping with SYN.
+/-- The reply to a frame received in a session, before that frame.
 
-A Ping with both SYN and ACK is answered too. -/
-def reply (frame : Frame) : List Frame :=
+A Ping with SYN gets a Ping with ACK and the same value, even with ACK set too.
+
+A new stream past the ACK backlog gets a Window Update with RST. -/
+def reply (session : Session) (frame : Frame) : List Frame :=
   -- Flag Field: SYN with a ping indicates outbound, and ACK a response.
   --
   -- Length Field: the opaque value of a Ping is echoed back, on stream 0.
   if frame.kind = .ping && frame.hasFlag syn then
     [{ kind := .ping, flags := ack, streamId := 0, length := frame.length, data := .empty }]
+  -- Opening a stream: the receiver rejects the stream with RST.
+  --
+  -- A Window Update with a delta of 0 carries it, since it holds no data.
+  else if (frame.kind = .data || frame.kind = .windowUpdate) && session.refuses frame then
+    [{ kind := .windowUpdate, flags := rst, streamId := frame.streamId, length := 0,
+       data := .empty }]
   else []
 
 /-- The session after a frame that this side received, and the frames that it sends back.
 
-An ACK or a RST in answer to a new stream is the choice of this side, so it is not among them. -/
+An ACK in answer to a new stream is the choice of this side, so it is not among them.
+
+Nor is a RST, but for a new stream past the ACK backlog. -/
 def receive (session : Session) (frame : Frame) : Except YamuxSessionError (Session × List Frame) :=
-  return (← step true session frame, reply frame)
+  return (← step true session frame, reply session frame)
 
 /-- The session after a frame that this side sends. -/
 def send (session : Session) (frame : Frame) : Except YamuxSessionError Session :=

@@ -322,9 +322,11 @@ def yamuxSessionExport (args : PyValue) : Result PyValue :=
     for ((received, data), index) in events.zipIdx do
       let frames ← toResult s!"event {index}: yamux frame rejected" (yamuxFrames data.data.toList)
       for frame in frames do
+        -- The reply reads the session before the frame, as a refusal of a new stream does.
+        let before := session
         session ← toResult s!"event {index}" (Yamux.step received session frame)
         if received then
-          replies := replies ++ (Yamux.reply frame).toArray.map
+          replies := replies ++ (Yamux.reply before frame).toArray.map
             fun r => (⟨(Yamux.encode r).toArray⟩ : ByteArray)
     -- Each stream crosses as its ID, its state name, and the windows to send and to receive.
     let streams := session.streams.map fun ((id, s) : UInt32 × Yamux.Stream) =>

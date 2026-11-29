@@ -10,7 +10,8 @@ import EthLib.Base.Proofs.CodeInjective
 - A Ping with SYN gets exactly one reply, a Ping with ACK and the same value.
 - Along accepted frames from an empty session, every stream has a nonzero ID of its opener's parity.
 - The data that a side sends on a stream stays within the first window and the deltas it received.
-- A stream is closed iff this side sent FIN, it received FIN, and no frame on it carried RST.
+- A stream is closed iff each side sent FIN, and no frame among the events carried RST.
+- The streams that the peer opened and that wait for an answer stay within the ACK backlog.
 -/
 
 @[expose] public section
@@ -65,26 +66,44 @@ private theorem apply_spec {remote : Bool} {id : UInt32} {s s' : Stream} {frame 
     | (cases h; done)
     | (cases h; simp_all; try omega)
 
+/-- One Data or Window Update frame keeps the refusal of a stream, and an ACK seen stays seen. -/
+private theorem apply_keep {remote : Bool} {id : UInt32} {s s' : Stream} {frame : Frame}
+    (h : s.apply remote id frame = .ok s') :
+    s'.refused = s.refused ∧ (s.acked = true → s'.acked = true) := by
+  unfold Stream.apply at h
+  cases remote <;> by_cases hk : frame.kind = .data <;> by_cases ha : frame.hasFlag ack = true <;>
+    by_cases hf : frame.hasFlag fin = true <;> by_cases hr : frame.hasFlag rst = true <;>
+    simp [ha, hf, hr, hk, bind, Except.bind, pure, Except.pure, throw, throwThe,
+      MonadExceptOf.throw] at h ⊢ <;>
+    (repeat' split at h) <;>
+    first
+    | (cases h; done)
+    | (cases h; simp_all)
+
 /-- An accepted frame leaves the side alone.
 
 It either leaves the streams as they were, or sets one stream that the frame names.
 
-That stream is an existing one.
+That stream is an existing one, named without SYN.
 
-Or it is a new one that a SYN opens with the parity of its writer. -/
+Or it is a new one that a SYN opens with the parity of its writer.
+
+A new stream that the peer opens past the backlog is set refused. -/
 private theorem step_spec {remote : Bool} {session after : Session} {frame : Frame}
     (h : step remote session frame = .ok after) :
     after.isClient = session.isClient ∧
-    (((frame.kind = .ping ∨ frame.kind = .goAway) ∧ ∀ i, after.find? i = session.find? i) ∨
-    (∃ s, session.find? frame.streamId = some s ∧ s.localReset = true ∧ remote = true ∧
-      (frame.kind = .data ∨ frame.kind = .windowUpdate) ∧ after = session) ∨
+    (((frame.kind = .ping ∨ frame.kind = .goAway) ∧ after.streams = session.streams) ∨
+    (∃ s, session.find? frame.streamId = some s ∧ (s.localReset = true ∨ s.refused = true) ∧
+      remote = true ∧ (frame.kind = .data ∨ frame.kind = .windowUpdate) ∧ after = session) ∨
     (∃ s0 s', frame.streamId ≠ 0 ∧ (frame.kind = .data ∨ frame.kind = .windowUpdate) ∧
-      (session.find? frame.streamId = some s0 ∨
+      ((session.find? frame.streamId = some s0 ∧ frame.hasFlag syn = false) ∨
         (session.find? frame.streamId = none ∧ frame.hasFlag syn = true ∧
           session.ownsId frame.streamId ≠ remote ∧ s0 = { localOpened := !remote })) ∧
-      s0.remoteReset = false ∧ (remote = false → s0.localReset = false) ∧
+      s0.remoteReset = false ∧ (remote = false → s0.localReset = false) ∧ s0.refused = false ∧
       s0.apply remote frame.streamId frame = .ok s' ∧
-      after = session.set frame.streamId s')) := by
+      ((after = session.set frame.streamId s' ∧ (remote = true → session.refuses frame = false)) ∨
+        (remote = true ∧ session.refuses frame = true ∧
+          after = session.set frame.streamId { s' with refused := true })))) := by
   unfold step at h
   by_cases hd : frame.kind = .data ∨ frame.kind = .windowUpdate
   · have hm : (frame.kind = .data ∨ frame.kind = .windowUpdate) := hd
@@ -94,26 +113,38 @@ private theorem step_spec {remote : Bool} {session after : Session} {frame : Fra
     all_goals first | (cases h; done) | (cases h; simp_all; done) | skip
     all_goals
       first
-      | (rename_i hid hsyn hnf hpar _ _ _ v hap
+      | (rename_i hid hsyn hnf hpar _ _ _ v hap hr
+         cases h
+         have hr' : remote = true ∧ session.refuses frame = true := by simpa using hr
+         exact ⟨rfl, Or.inr (Or.inr ⟨{ localOpened := !remote }, v, hid, hm,
+           Or.inr ⟨by simpa using hnf, hsyn, by simpa using hpar, rfl⟩, rfl,
+           fun _ => rfl, rfl, hap, Or.inr ⟨hr'.1, hr'.2, rfl⟩⟩)⟩)
+      | (rename_i hid hsyn hnf hpar _ _ _ v hap hr
          cases h
          exact ⟨rfl, Or.inr (Or.inr ⟨{ localOpened := !remote }, v, hid, hm,
            Or.inr ⟨by simpa using hnf, hsyn, by simpa using hpar, rfl⟩, rfl,
-           fun _ => rfl, hap, rfl⟩)⟩)
-      | (rename_i hid _ _ s hfind _ h2 _ v hap
+           fun _ => rfl, rfl, hap, Or.inl ⟨rfl, by simpa using hr⟩⟩)⟩)
+      | (rename_i hid hsyn _ s hfind h1 h2 _ v hap hr
          cases h
-         refine ⟨rfl, Or.inr (Or.inr ⟨s, v, hid, hm, Or.inl hfind, ?_, ?_, hap, rfl⟩)⟩
-         · simp_all
-         · simp_all)
+         have hr' : remote = true ∧ session.refuses frame = true := by simpa using hr
+         refine ⟨rfl, Or.inr (Or.inr ⟨s, v, hid, hm, Or.inl ⟨hfind, by simpa using hsyn⟩,
+           ?_, ?_, ?_, hap, Or.inr ⟨hr'.1, hr'.2, rfl⟩⟩)⟩ <;>
+         cases remote <;> simp_all)
+      | (rename_i hid hsyn _ s hfind h1 h2 _ v hap hr
+         cases h
+         refine ⟨rfl, Or.inr (Or.inr ⟨s, v, hid, hm, Or.inl ⟨hfind, by simpa using hsyn⟩,
+           ?_, ?_, ?_, hap, Or.inl ⟨rfl, by simpa using hr⟩⟩)⟩ <;>
+         cases remote <;> simp_all)
   · have hk : frame.kind = .ping ∨ frame.kind = .goAway := by
       cases hk : frame.kind <;> simp_all
     rcases hk with hk | hk
     · simp only [hk] at h
       simp only [pure, Except.pure] at h
       cases h
-      exact ⟨rfl, Or.inl ⟨Or.inl hk, fun _ => rfl⟩⟩
+      exact ⟨rfl, Or.inl ⟨Or.inl hk, rfl⟩⟩
     · simp only [hk] at h
       simp only [pure, Except.pure] at h
-      split at h <;> (cases h; exact ⟨rfl, Or.inl ⟨Or.inr hk, fun _ => rfl⟩⟩)
+      split at h <;> (cases h; exact ⟨rfl, Or.inl ⟨Or.inr hk, rfl⟩⟩)
 
 /-- An accepted frame leaves the send window of a stream at most its old value plus a delta.
 
@@ -131,20 +162,23 @@ theorem step_window {remote : Bool} {session after : Session} {frame : Frame}
         (if remote = true ∧ frame.kind = .windowUpdate ∧ frame.streamId = id then
           frame.length.toNat else 0) := by
   obtain ⟨_, hcase⟩ := step_spec h
-  rcases hcase with ⟨hk, hsame⟩ | ⟨s, _, _, rfl, _, rfl⟩ | ⟨s0, s', _, hkind, hs0, _, _, hap, rfl⟩
-  · rw [hsame]
+  rcases hcase with ⟨hk, hstr⟩ | ⟨s, _, _, rfl, _, rfl⟩ |
+      ⟨s0, s', _, hkind, hs0, _, _, _, hap, hset⟩
+  · have hsame : after.find? id = session.find? id := by simp [Session.find?, hstr]
+    rw [hsame]
     rcases hk with hk | hk <;> simp [hk]
   · simp
-  · by_cases hid : id = frame.streamId
-    · subst hid
-      have hw := (apply_spec hkind hap).2.2.2.2.2.2.2.2.2.2.2.2.2
-      rw [find?_set_self]
-      rcases hs0 with hf | ⟨hn, _, _, rfl⟩
-      · simpa [hf] using hw
-      · simpa [hn, initialWindow] using hw
-    · rw [find?_set_of_ne _ _ hid]
-      have : frame.streamId ≠ id := fun h => hid h.symm
-      simp [this]
+  · have hw := (apply_spec hkind hap).2.2.2.2.2.2.2.2.2.2.2.2.2
+    rcases hset with ⟨rfl, _⟩ | ⟨_, _, rfl⟩ <;>
+    · by_cases hid : id = frame.streamId
+      · subst hid
+        rw [find?_set_self]
+        rcases hs0 with ⟨hf, _⟩ | ⟨hn, _, _, rfl⟩
+        · simpa [hf] using hw
+        · simpa [hn, initialWindow] using hw
+      · rw [find?_set_of_ne _ _ hid]
+        have : frame.streamId ≠ id := fun h => hid h.symm
+        simp [this]
 
 /-- A run of no frames returns the session. -/
 theorem run_nil (session : Session) : run session [] = .ok session := rfl
@@ -173,20 +207,24 @@ theorem step_parity {remote : Bool} {session after : Session} {frame : Frame}
     intro id; simp [Session.ownsId, hc]
   intro id s hs
   rw [hown]
-  rcases hcase with ⟨_, hsame⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨s0, s', hz, _, hs0, _, _, hap, rfl⟩
-  · rw [hsame] at hs; exact hinv id s hs
+  rcases hcase with ⟨_, hstr⟩ | ⟨_, _, _, _, _, rfl⟩ |
+      ⟨s0, s', hz, hkind, hs0, _, _, _, hap, hset⟩
+  · have hsame : after.find? id = session.find? id := by simp [Session.find?, hstr]
+    rw [hsame] at hs; exact hinv id s hs
   · exact hinv id s hs
-  · by_cases hid : id = frame.streamId
-    · subst hid
-      rw [find?_set_self] at hs
-      cases hs
-      refine ⟨hz, ?_⟩
-      rw [(apply_spec ‹_› hap).1]
-      rcases hs0 with hf | ⟨_, _, hp, rfl⟩
-      · exact (hinv _ _ hf).2
-      · cases hh : session.ownsId frame.streamId <;> cases remote <;> simp_all
-    · rw [find?_set_of_ne _ _ hid] at hs
-      exact hinv id s hs
+  · have hlo := (apply_spec hkind hap).1
+    rcases hset with ⟨rfl, _⟩ | ⟨_, _, rfl⟩ <;>
+    · by_cases hid : id = frame.streamId
+      · subst hid
+        rw [find?_set_self] at hs
+        cases hs
+        refine ⟨hz, ?_⟩
+        simp only [hlo]
+        rcases hs0 with ⟨hf, _⟩ | ⟨_, _, hp, rfl⟩
+        · exact (hinv _ _ hf).2
+        · cases hh : session.ownsId frame.streamId <;> cases remote <;> simp_all
+      · rw [find?_set_of_ne _ _ hid] at hs
+        exact hinv id s hs
 
 /-- A run of accepted frames keeps the side of the session. -/
 theorem run_isClient (events : List (Bool × Frame)) :
@@ -320,7 +358,8 @@ def FlagStep (remote : Bool) (session after : Session) (frame : Frame) (id : UIn
     (s.localClosed = true → s'.localClosed = true) ∧
     (s.remoteClosed = true → s'.remoteClosed = true) ∧
     (s.localReset = true → s'.localReset = true) ∧
-    (s.remoteReset = true → s'.remoteReset = true)) ∧
+    (s.remoteReset = true → s'.remoteReset = true) ∧
+    (s.refused = true → s'.refused = true)) ∧
   -- Each flag turns on only by its own frame flag from its own side.
   (∀ s', after.find? id = some s' →
     (s'.localClosed = true → (∃ s, session.find? id = some s ∧ s.localClosed = true) ∨
@@ -335,13 +374,14 @@ def FlagStep (remote : Bool) (session after : Session) (frame : Frame) (id : UIn
     ∃ s', after.find? id = some s' ∧ s'.localClosed = true) ∧
   -- FIN from the peer turns on its closed flag.
   --
-  -- The exception is a frame from the peer that this side drops after its own reset.
+  -- The exception is a frame from the peer that this side drops after its own reset or refusal.
   (remote = true → OnStream id frame → frame.hasFlag fin = true →
     (∃ s', after.find? id = some s' ∧ s'.remoteClosed = true) ∨
-      ∃ s, session.find? id = some s ∧ s.localReset = true) ∧
-  -- RST turns on a reset flag.
+      ∃ s, session.find? id = some s ∧ (s.localReset = true ∨ s.refused = true)) ∧
+  -- RST turns on a reset flag, unless this side dropped it on a stream that it refused.
   (OnStream id frame → frame.hasFlag rst = true →
-    ∃ s', after.find? id = some s' ∧ (s'.localReset = true ∨ s'.remoteReset = true))
+    ∃ s', after.find? id = some s' ∧
+      (s'.localReset = true ∨ s'.remoteReset = true ∨ s'.refused = true))
 
 /-- A frame that does not touch a stream leaves its flags as they were. -/
 theorem flagStep_of_same {remote : Bool} {session after : Session} {frame : Frame} {id : UInt32}
@@ -349,7 +389,7 @@ theorem flagStep_of_same {remote : Bool} {session after : Session} {frame : Fram
     FlagStep remote session after frame id := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro s h
-    exact ⟨s, hs.trans h, fun x => x, fun x => x, fun x => x, fun x => x⟩
+    exact ⟨s, hs.trans h, fun x => x, fun x => x, fun x => x, fun x => x, fun x => x⟩
   · intro s' h
     rw [hs] at h
     exact ⟨fun hl => Or.inl ⟨s', h, hl⟩, fun hl => Or.inl ⟨s', h, hl⟩,
@@ -363,71 +403,77 @@ theorem step_flags {remote : Bool} {session after : Session} {frame : Frame}
     (h : step remote session frame = .ok after) (id : UInt32) :
     FlagStep remote session after frame id := by
   obtain ⟨_, hcase⟩ := step_spec h
-  rcases hcase with ⟨hk, hsame⟩ | ⟨s, hs, hl, hr, hkind, rfl⟩ |
-      ⟨s0, s', hz, hkind, hs0, _, _, hap, rfl⟩
-  · refine flagStep_of_same (hsame id) ?_
+  rcases hcase with ⟨hk, hstr⟩ | ⟨s, hs, hl, hr, hkind, rfl⟩ |
+      ⟨s0, s', hz, hkind, hs0, _, _, hrf, hap, hset⟩
+  · have hsame : after.find? id = session.find? id := by simp [Session.find?, hstr]
+    refine flagStep_of_same hsame ?_
     rintro ⟨hon, _⟩
     rcases hk with hk | hk <;> rcases hon with hon | hon <;> simp_all
   · by_cases hid : id = frame.streamId
     · subst hid
       refine ⟨?_, ?_, ?_, ?_, ?_⟩
       · intro s2 h2
-        exact ⟨s2, h2, fun x => x, fun x => x, fun x => x, fun x => x⟩
+        exact ⟨s2, h2, fun x => x, fun x => x, fun x => x, fun x => x, fun x => x⟩
       · intro s' h2
         exact ⟨fun hl => Or.inl ⟨s', h2, hl⟩, fun hl => Or.inl ⟨s', h2, hl⟩,
           fun hl => Or.inl ⟨s', h2, hl⟩⟩
       · intro hr' _; simp_all
       · intro _ _ _; exact Or.inr ⟨s, hs, hl⟩
-      · intro _ _; exact ⟨s, hs, Or.inl hl⟩
+      · intro _ _
+        refine ⟨s, hs, ?_⟩
+        rcases hl with hl | hl
+        · exact Or.inl hl
+        · exact Or.inr (Or.inr hl)
     · exact flagStep_of_same rfl (fun hon => hid hon.2.symm)
-  · by_cases hid : id = frame.streamId
-    · subst hid
-      obtain ⟨_, m1, m2, m3, m4, p1, p2, p3, p4, f1, f2, r1, r2, _⟩ := apply_spec hkind hap
-      have hold : ∀ s, session.find? frame.streamId = some s → s = s0 := by
-        intro s hs
-        rcases hs0 with hf | ⟨hn, _⟩
-        · rw [hf] at hs; exact (Option.some.inj hs).symm
-        · rw [hn] at hs; cases hs
-      have hfound : ∀ f : Stream → Bool, f ({ localOpened := !remote } : Stream) = false →
-          f s0 = true → ∃ s, session.find? frame.streamId = some s ∧ f s = true := by
-        intro f hf0 hf
-        rcases hs0 with hf' | ⟨_, _, _, rfl⟩
-        · exact ⟨s0, hf', hf⟩
-        · rw [hf0] at hf; cases hf
-      have hon : OnStream frame.streamId frame := ⟨hkind, rfl⟩
-      refine ⟨?_, ?_, ?_, ?_, ?_⟩
-      · intro s hs
-        obtain rfl := hold s hs
-        exact ⟨s', find?_set_self _ _ _, m1, m2, m3, m4⟩
-      · intro s'' h2
-        rw [find?_set_self] at h2
-        obtain rfl := Option.some.inj h2
-        refine ⟨fun hl => ?_, fun hl => ?_, fun hl => ?_⟩
-        · rcases p1 hl with h3 | h3
-          · exact Or.inl (hfound (·.localClosed) rfl h3)
-          · exact Or.inr ⟨h3.1, hon, h3.2⟩
-        · rcases p2 hl with h3 | h3
-          · exact Or.inl (hfound (·.remoteClosed) rfl h3)
-          · exact Or.inr ⟨h3.1, hon, h3.2⟩
-        · rcases hl with hl | hl
-          · rcases p3 hl with h3 | h3
-            · obtain ⟨s2, hs2, h4⟩ := hfound (·.localReset) rfl h3
-              exact Or.inl ⟨s2, hs2, Or.inl h4⟩
-            · exact Or.inr ⟨hon, h3.2⟩
-          · rcases p4 hl with h3 | h3
-            · obtain ⟨s2, hs2, h4⟩ := hfound (·.remoteReset) rfl h3
-              exact Or.inl ⟨s2, hs2, Or.inr h4⟩
-            · exact Or.inr ⟨hon, h3.2⟩
-      · intro hr _ hf
-        exact ⟨s', find?_set_self _ _ _, f1 hr hf⟩
-      · intro hr _ hf
-        exact Or.inl ⟨s', find?_set_self _ _ _, f2 hr hf⟩
-      · intro _ hr
-        refine ⟨s', find?_set_self _ _ _, ?_⟩
-        cases remote
-        · exact Or.inl (r1 rfl hr)
-        · exact Or.inr (r2 rfl hr)
-    · exact flagStep_of_same (find?_set_of_ne _ _ hid) (fun hon => hid hon.2.symm)
+  · obtain ⟨_, m1, m2, m3, m4, p1, p2, p3, p4, f1, f2, r1, r2, _⟩ := apply_spec hkind hap
+    rcases hset with ⟨rfl, _⟩ | ⟨_, _, rfl⟩ <;>
+    · by_cases hid : id = frame.streamId
+      · subst hid
+        have hold : ∀ s, session.find? frame.streamId = some s → s = s0 := by
+          intro s hs
+          rcases hs0 with ⟨hf, _⟩ | ⟨hn, _⟩
+          · rw [hf] at hs; exact (Option.some.inj hs).symm
+          · rw [hn] at hs; cases hs
+        have hfound : ∀ f : Stream → Bool, f ({ localOpened := !remote } : Stream) = false →
+            f s0 = true → ∃ s, session.find? frame.streamId = some s ∧ f s = true := by
+          intro f hf0 hf
+          rcases hs0 with ⟨hf', _⟩ | ⟨_, _, _, rfl⟩
+          · exact ⟨s0, hf', hf⟩
+          · rw [hf0] at hf; cases hf
+        have hon : OnStream frame.streamId frame := ⟨hkind, rfl⟩
+        refine ⟨?_, ?_, ?_, ?_, ?_⟩
+        · intro s hs
+          obtain rfl := hold s hs
+          exact ⟨_, find?_set_self _ _ _, m1, m2, m3, m4, fun h => by simp [hrf] at h⟩
+        · intro s'' h2
+          rw [find?_set_self] at h2
+          obtain rfl := Option.some.inj h2
+          refine ⟨fun hl => ?_, fun hl => ?_, fun hl => ?_⟩
+          · rcases p1 hl with h3 | h3
+            · exact Or.inl (hfound (·.localClosed) rfl h3)
+            · exact Or.inr ⟨h3.1, hon, h3.2⟩
+          · rcases p2 hl with h3 | h3
+            · exact Or.inl (hfound (·.remoteClosed) rfl h3)
+            · exact Or.inr ⟨h3.1, hon, h3.2⟩
+          · rcases hl with hl | hl
+            · rcases p3 hl with h3 | h3
+              · obtain ⟨s2, hs2, h4⟩ := hfound (·.localReset) rfl h3
+                exact Or.inl ⟨s2, hs2, Or.inl h4⟩
+              · exact Or.inr ⟨hon, h3.2⟩
+            · rcases p4 hl with h3 | h3
+              · obtain ⟨s2, hs2, h4⟩ := hfound (·.remoteReset) rfl h3
+                exact Or.inl ⟨s2, hs2, Or.inr h4⟩
+              · exact Or.inr ⟨hon, h3.2⟩
+        · intro hr _ hf
+          exact ⟨_, find?_set_self _ _ _, f1 hr hf⟩
+        · intro hr _ hf
+          exact Or.inl ⟨_, find?_set_self _ _ _, f2 hr hf⟩
+        · intro _ hr
+          refine ⟨_, find?_set_self _ _ _, ?_⟩
+          cases remote
+          · exact Or.inl (r1 rfl hr)
+          · exact Or.inr (Or.inl (r2 rfl hr))
+      · exact flagStep_of_same (find?_set_of_ne _ _ hid) (fun hon => hid hon.2.symm)
 
 /-- Along accepted frames, the flags that a stream has on stay on. -/
 theorem run_mono (events : List (Bool × Frame)) (id : UInt32) :
@@ -436,20 +482,21 @@ theorem run_mono (events : List (Bool × Frame)) (id : UInt32) :
       (s.localClosed = true → s'.localClosed = true) ∧
       (s.remoteClosed = true → s'.remoteClosed = true) ∧
       (s.localReset = true → s'.localReset = true) ∧
-      (s.remoteReset = true → s'.remoteReset = true) := by
+      (s.remoteReset = true → s'.remoteReset = true) ∧
+      (s.refused = true → s'.refused = true) := by
   induction events with
   | nil =>
     intro session after h s hs
     rw [run_nil] at h
     cases h
-    exact ⟨s, hs, fun x => x, fun x => x, fun x => x, fun x => x⟩
+    exact ⟨s, hs, fun x => x, fun x => x, fun x => x, fun x => x, fun x => x⟩
   | cons e t ih =>
     intro session after h s hs
     obtain ⟨s1, hs1, ht⟩ := run_cons h
-    obtain ⟨s2, h2, a1, a2, a3, a4⟩ := (step_flags hs1 id).1 s hs
-    obtain ⟨s3, h3, b1, b2, b3, b4⟩ := ih ht s2 h2
+    obtain ⟨s2, h2, a1, a2, a3, a4, a5⟩ := (step_flags hs1 id).1 s hs
+    obtain ⟨s3, h3, b1, b2, b3, b4, b5⟩ := ih ht s2 h2
     exact ⟨s3, h3, fun x => b1 (a1 x), fun x => b2 (a2 x), fun x => b3 (a3 x),
-      fun x => b4 (a4 x)⟩
+      fun x => b4 (a4 x), fun x => b5 (a5 x)⟩
 
 /-- Along accepted frames, a flag of a stream is on only for a reason.
 
@@ -497,11 +544,12 @@ theorem run_prov (events : List (Bool × Frame)) (id : UInt32) :
         · exact Or.inr ⟨(r, f), List.mem_cons_self .., hon, hf⟩
       · exact Or.inr ⟨e', List.mem_cons_of_mem _ hm, hon, hf⟩
 
-/-- A frame with RST on a stream, once accepted, leaves the stream reset. -/
+/-- A frame with RST on a stream, once accepted, leaves the stream reset or refused. -/
 theorem run_rst (events : List (Bool × Frame)) (id : UInt32) :
     ∀ {session after : Session}, run session events = .ok after →
     (∃ e ∈ events, OnStream id e.2 ∧ e.2.hasFlag rst = true) →
-    ∃ s', after.find? id = some s' ∧ (s'.localReset = true ∨ s'.remoteReset = true) := by
+    ∃ s', after.find? id = some s' ∧
+      (s'.localReset = true ∨ s'.remoteReset = true ∨ s'.refused = true) := by
   induction events with
   | nil => intro session after h hex; simp at hex
   | cons e t ih =>
@@ -510,10 +558,11 @@ theorem run_rst (events : List (Bool × Frame)) (id : UInt32) :
     obtain ⟨s1, hs1, ht⟩ := run_cons h
     by_cases hf : OnStream id f ∧ f.hasFlag rst = true
     · obtain ⟨s2, h2, h3⟩ := (step_flags hs1 id).2.2.2.2 hf.1 hf.2
-      obtain ⟨s3, h3', b1, b2, b3, b4⟩ := run_mono t id ht s2 h2
-      rcases h3 with h3 | h3
+      obtain ⟨s3, h3', b1, b2, b3, b4, b5⟩ := run_mono t id ht s2 h2
+      rcases h3 with h3 | h3 | h3
       · exact ⟨s3, h3', Or.inl (b3 h3)⟩
-      · exact ⟨s3, h3', Or.inr (b4 h3)⟩
+      · exact ⟨s3, h3', Or.inr (Or.inl (b4 h3))⟩
+      · exact ⟨s3, h3', Or.inr (Or.inr (b5 h3))⟩
     · refine ih ht ?_
       obtain ⟨e', hm, hon, hr⟩ := hex
       rcases List.mem_cons.1 hm with rfl | hm
@@ -551,34 +600,44 @@ It is closed on the peer side.
 
 This holds if no frame on this stream carries RST.
 
-It also needs that this stream does not start reset. -/
+It also needs that this stream neither starts reset nor ends refused. -/
 theorem run_fin_recv (events : List (Bool × Frame)) (id : UInt32) :
     ∀ {session after : Session}, run session events = .ok after →
     (∃ f, (true, f) ∈ events ∧ OnStream id f ∧ f.hasFlag fin = true) →
     (∀ e ∈ events, OnStream id e.2 → e.2.hasFlag rst = false) →
-    (∀ s, session.find? id = some s → s.localReset = false ∧ s.remoteReset = false) →
+    (∀ s, session.find? id = some s →
+      s.localReset = false ∧ s.remoteReset = false ∧ s.refused = false) →
+    (∀ s', after.find? id = some s' → s'.refused = false) →
     ∃ s', after.find? id = some s' ∧ s'.remoteClosed = true := by
   induction events with
   | nil => intro session after h hex; simp at hex
   | cons e t ih =>
-    intro session after h hex hno hstart
+    intro session after h hex hno hstart hend
     obtain ⟨r, f⟩ := e
     obtain ⟨s1, hs1, ht⟩ := run_cons h
+    -- A stream refused after this frame would stay refused to the end.
+    have hnref : ∀ s2, s1.find? id = some s2 → s2.refused = false := by
+      intro s2 h2
+      cases hc : s2.refused
+      · rfl
+      · obtain ⟨s3, h3, _, _, _, _, b5⟩ := run_mono t id ht s2 h2
+        have := hend s3 h3
+        simp_all
     obtain ⟨f', hm, hon, hf⟩ := hex
     by_cases hh : r = true ∧ f' = f
     · obtain ⟨rfl, rfl⟩ := hh
       rcases (step_flags hs1 id).2.2.2.1 rfl hon hf with ⟨s2, h2, h3⟩ | ⟨s2, h2, h3⟩
       · obtain ⟨s3, h3', _, b2, _⟩ := run_mono t id ht s2 h2
         exact ⟨s3, h3', b2 h3⟩
-      · have := (hstart s2 h2).1
+      · have := hstart s2 h2
         simp_all
-    · refine ih ht ⟨f', ?_, hon, hf⟩ (fun e' hm' => hno e' (List.mem_cons_of_mem _ hm')) ?_
+    · refine ih ht ⟨f', ?_, hon, hf⟩ (fun e' hm' => hno e' (List.mem_cons_of_mem _ hm')) ?_ hend
       · rcases List.mem_cons.1 hm with h' | h'
         · simp only [Prod.mk.injEq] at h'
           exact absurd ⟨h'.1.symm, h'.2⟩ hh
         · exact h'
       · intro s2 h2
-        rcases ((step_flags hs1 id).2.1 s2 h2).2.2 with h3
+        have h3 := ((step_flags hs1 id).2.1 s2 h2).2.2
         have h4 : ¬ (s2.localReset = true ∨ s2.remoteReset = true) := by
           intro hc
           rcases h3 hc with ⟨s4, h4, h5⟩ | ⟨hon', hr'⟩
@@ -586,15 +645,70 @@ theorem run_fin_recv (events : List (Bool × Frame)) (id : UInt32) :
             simp_all
           · have := hno (r, f) (List.mem_cons_self ..) hon'
             simp_all
-        simp_all
+        have h5 : s2.localReset = false ∧ s2.remoteReset = false := by simpa using h4
+        exact ⟨h5.1, h5.2, hnref s2 h2⟩
 
-/-- A stream is closed iff both sides sent FIN and neither side sent RST. -/
+/-- A stream is closed iff both sides sent FIN, none sent RST, and this side did not refuse it. -/
 theorem state_eq_closed_iff (s : Stream) :
-    s.state = .closed ↔ s.localReset = false ∧ s.remoteReset = false ∧
+    s.state = .closed ↔ s.localReset = false ∧ s.remoteReset = false ∧ s.refused = false ∧
       s.localClosed = true ∧ s.remoteClosed = true := by
   unfold Stream.state
-  cases h1 : s.localReset <;> cases h2 : s.remoteReset <;> cases h3 : s.localClosed <;>
-    cases h4 : s.remoteClosed <;> cases s.acked <;> cases s.localOpened <;> simp
+  cases h1 : s.localReset <;> cases h2 : s.remoteReset <;> cases h5 : s.refused <;>
+    cases h3 : s.localClosed <;> cases h4 : s.remoteClosed <;> cases s.acked <;>
+    cases s.localOpened <;> simp
+
+/-- An accepted frame keeps every refused stream open on this side. -/
+private theorem step_refused_open {remote : Bool} {session after : Session} {frame : Frame}
+    (h : step remote session frame = .ok after)
+    (hinv : ∀ id s, session.find? id = some s → s.refused = true → s.localClosed = false) :
+    ∀ id s, after.find? id = some s → s.refused = true → s.localClosed = false := by
+  obtain ⟨_, hcase⟩ := step_spec h
+  intro id s hs hr
+  rcases hcase with ⟨_, hstr⟩ | ⟨_, _, _, _, _, rfl⟩ |
+      ⟨s0, s', _, hkind, hs0, _, _, hrf, hap, hset⟩
+  · have hsame : after.find? id = session.find? id := by simp [Session.find?, hstr]
+    rw [hsame] at hs; exact hinv id s hs hr
+  · exact hinv id s hs hr
+  · have hp1 := (apply_spec hkind hap).2.2.2.2.2.1
+    have hkeep := (apply_keep hap).1
+    by_cases hid : id = frame.streamId
+    · subst hid
+      rcases hset with ⟨rfl, _⟩ | ⟨hrem, hrefuses, rfl⟩
+      · rw [find?_set_self] at hs
+        cases hs
+        simp_all
+      · rw [find?_set_self] at hs
+        cases hs
+        have hsyn : frame.hasFlag syn = true := by
+          simp only [Session.refuses, Bool.and_eq_true] at hrefuses
+          exact hrefuses.1.1
+        show s'.localClosed = false
+        rcases hs0 with ⟨_, hns⟩ | ⟨_, _, _, rfl⟩
+        · simp_all
+        · cases hc : s'.localClosed
+          · rfl
+          · rcases hp1 hc with h1 | h1
+            · simp at h1
+            · simp_all
+    · rcases hset with ⟨rfl, _⟩ | ⟨_, _, rfl⟩ <;>
+      · rw [find?_set_of_ne _ _ hid] at hs
+        exact hinv id s hs hr
+
+/-- A run of accepted frames keeps every refused stream open on this side. -/
+private theorem run_refused_open (events : List (Bool × Frame)) :
+    ∀ {session after : Session}, run session events = .ok after →
+    (∀ id s, session.find? id = some s → s.refused = true → s.localClosed = false) →
+    ∀ id s, after.find? id = some s → s.refused = true → s.localClosed = false := by
+  induction events with
+  | nil =>
+    intro session after h hinv
+    rw [run_nil] at h
+    cases h
+    exact hinv
+  | cons e t ih =>
+    intro session after h hinv
+    obtain ⟨s1, hs1, ht⟩ := run_cons h
+    exact ih ht (step_refused_open hs1 hinv)
 
 /-- The table of a new session has no stream. -/
 theorem find?_empty (isClient : Bool) (id : UInt32) :
@@ -618,7 +732,7 @@ theorem closed_iff {isClient : Bool} {events : List (Bool × Frame)} {after : Se
       cases hf : after.find? id with
       | none => simp [hf] at hmap
       | some s' => exact ⟨s', rfl, by simpa [hf] using hmap⟩
-    obtain ⟨hlr, hrr, hlc, hrc⟩ := (state_eq_closed_iff s').1 hst
+    obtain ⟨hlr, hrr, hrf, hlc, hrc⟩ := (state_eq_closed_iff s').1 hst
     obtain ⟨c1, c2, _⟩ := run_prov events id h s' hs'
     refine ⟨?_, ?_, ?_⟩
     · rcases c1 hlc with ⟨s, hs, _⟩ | hex
@@ -634,12 +748,24 @@ theorem closed_iff {isClient : Bool} {events : List (Bool × Frame)} {after : Se
         obtain ⟨s'', hs'', hc⟩ := run_rst events id h ⟨e, he, hon, hr⟩
         rw [hs'] at hs''
         obtain rfl := Option.some.inj hs''
-        rcases hc with hc | hc <;> simp_all
+        rcases hc with hc | hc | hc <;> simp_all
   · rintro ⟨hsent, hrecv, hno⟩
     obtain ⟨sa, hsa, hlc⟩ := run_fin_sent events id h hsent
+    have hopen := run_refused_open events h (by
+      intro id s hs
+      rw [find?_empty] at hs; cases hs)
+    have hrf : sa.refused = false := by
+      cases hc : sa.refused
+      · rfl
+      · have := hopen id sa hsa hc
+        simp_all
     obtain ⟨sb, hsb, hrc⟩ := run_fin_recv events id h hrecv hno (by
       intro s hs
-      rw [find?_empty] at hs; cases hs)
+      rw [find?_empty] at hs; cases hs) (by
+      intro s' hs'
+      rw [hsa] at hs'
+      obtain rfl := Option.some.inj hs'
+      exact hrf)
     rw [hsa] at hsb
     obtain rfl := Option.some.inj hsb
     have hnr : ¬ (sa.localReset = true ∨ sa.remoteReset = true) := by
@@ -650,7 +776,189 @@ theorem closed_iff {isClient : Bool} {events : List (Bool × Frame)} {after : Se
         simp_all
     rw [hsa]
     simp only [Option.map_some, Option.some.injEq]
-    exact (state_eq_closed_iff sa).2 ⟨by simp_all, by simp_all, hlc, hrc⟩
+    exact (state_eq_closed_iff sa).2 ⟨by simp_all, by simp_all, hrf, hlc, hrc⟩
+
+/-- A table that lacks a key gains it at its end. -/
+private theorem replaceKey_of_lookup_none {α : Type} {l : List (UInt32 × α)} {k : UInt32}
+    (x : α) (h : l.lookup k = none) : Base.replaceKey l k x = l ++ [(k, x)] := by
+  have hany : l.any (·.1 == k) = false := by
+    rw [List.lookup_eq_none_iff] at h
+    rw [List.any_eq_false]
+    intro e he
+    have := h e he
+    simp only [bne_iff_ne, ne_eq] at this
+    simpa using Ne.symm this
+  simp [Base.replaceKey, hany]
+
+/-- A table that has a key sets it in place, at every entry of that key. -/
+private theorem replaceKey_of_lookup_some {α : Type} {l : List (UInt32 × α)} {k : UInt32}
+    {v : α} (x : α) (h : l.lookup k = some v) :
+    Base.replaceKey l k x = l.map fun e => if e.1 == k then (k, x) else e := by
+  have hany : l.any (·.1 == k) = true := by
+    have hs : (l.lookup k).isSome := by rw [h]; rfl
+    rw [List.lookup_isSome_iff] at hs
+    obtain ⟨p, hp, hk⟩ := hs
+    rw [List.any_eq_true]
+    exact ⟨p, hp, by rw [beq_iff_eq] at hk ⊢; exact hk.symm⟩
+  simp [Base.replaceKey, hany]
+
+/-- Setting a key in place keeps the keys of the table. -/
+private theorem keys_map_replace {α : Type} (l : List (UInt32 × α)) (k : UInt32) (x : α) :
+    (l.map fun e => if e.1 == k then (k, x) else e).map Prod.fst = l.map Prod.fst := by
+  rw [List.map_map]
+  apply List.map_congr_left
+  intro e _
+  by_cases he : e.1 = k <;> simp [he]
+
+/-- In a table with distinct keys, a value set in place counts at most as the old one did. -/
+private theorem countP_map_replace_le {α : Type} {l : List (UInt32 × α)} {k : UInt32} {v x : α}
+    (p : α → Bool) (hnd : (l.map Prod.fst).Nodup) (h : l.lookup k = some v)
+    (hp : p x = true → p v = true) :
+    (l.map fun e => if e.1 == k then (k, x) else e).countP (fun e => p e.2) ≤
+      l.countP (fun e => p e.2) := by
+  induction l with
+  | nil => simp at h
+  | cons e t ih =>
+    obtain ⟨a, b⟩ := e
+    simp only [List.map_cons, List.nodup_cons] at hnd
+    by_cases hak : a = k
+    · subst hak
+      have hv : b = v := by simpa [List.lookup] using h
+      subst hv
+      have hid : (t.map fun e => if e.1 == a then (a, x) else e) = t := by
+        rw [List.map_congr_left (g := id), List.map_id]
+        intro e he
+        have hne : e.1 ≠ a := fun h' => hnd.1 (h' ▸ List.mem_map_of_mem he)
+        simp [hne]
+      simp only [List.map_cons, beq_self_eq_true, ↓reduceIte, hid, List.countP_cons]
+      cases hx : p x <;> cases hb : p b <;> simp_all
+    · have hka : (k == a) = false := by simpa using Ne.symm hak
+      have h' : t.lookup k = some v := by simpa [List.lookup, hka] using h
+      have := ih hnd.2 h'
+      have hak' : (a == k) = false := by simpa using hak
+      simp only [List.map_cons, hak', Bool.false_eq_true, ↓reduceIte, List.countP_cons]
+      omega
+
+/-- An accepted frame keeps the keys of the table distinct, and the backlog within its bound. -/
+private theorem step_backlog {remote : Bool} {session after : Session} {frame : Frame}
+    (h : step remote session frame = .ok after) (keys : (session.streams.map Prod.fst).Nodup)
+    (start : session.backlog ≤ ackBacklog) :
+    (after.streams.map Prod.fst).Nodup ∧ after.backlog ≤ ackBacklog := by
+  obtain ⟨_, hcase⟩ := step_spec h
+  rcases hcase with ⟨_, hstr⟩ | ⟨_, _, _, _, _, rfl⟩ |
+      ⟨s0, s', _, hkind, hs0, _, _, _, hap, hset⟩
+  · simp only [Session.backlog, hstr]
+    exact ⟨keys, start⟩
+  · exact ⟨keys, start⟩
+  · obtain ⟨hlo, _, _, m3, m4, _, _, _, _, _, _, _, r2, _⟩ := apply_spec hkind hap
+    obtain ⟨hkr, hka⟩ := apply_keep hap
+    rcases hs0 with ⟨hf, hns⟩ | ⟨hn, hsyn, _, rfl⟩
+    · -- An existing stream that was answered never waits for an answer again.
+      have hp : s'.pending = true → s0.pending = true := by
+        intro hp
+        simp only [Stream.pending, Bool.and_eq_true, Bool.not_eq_true'] at hp ⊢
+        obtain ⟨⟨⟨⟨a1, a2⟩, a3⟩, a4⟩, a5⟩ := hp
+        refine ⟨⟨⟨⟨hlo ▸ a1, ?_⟩, ?_⟩, ?_⟩, hkr ▸ a5⟩
+        · cases hc : s0.acked
+          · rfl
+          · simp [hka hc] at a2
+        · cases hc : s0.localReset
+          · rfl
+          · simp [m3 hc] at a3
+        · cases hc : s0.remoteReset
+          · rfl
+          · simp [m4 hc] at a4
+      rcases hset with ⟨rfl, _⟩ | ⟨_, hrefuses, rfl⟩
+      · have hrep := replaceKey_of_lookup_some s' hf
+        refine ⟨?_, ?_⟩
+        · show ((Base.replaceKey session.streams frame.streamId s').map Prod.fst).Nodup
+          rw [hrep, keys_map_replace]
+          exact keys
+        · show (Base.replaceKey session.streams frame.streamId s').countP (·.2.pending) ≤
+            ackBacklog
+          rw [hrep]
+          exact Nat.le_trans (countP_map_replace_le Stream.pending keys hf hp) start
+      · simp [Session.refuses, hns] at hrefuses
+    · have hrep := fun x => replaceKey_of_lookup_none (l := session.streams) x hn
+      have hkeys : ∀ x : Stream,
+          ((Base.replaceKey session.streams frame.streamId x).map Prod.fst).Nodup := by
+        intro x
+        rw [hrep, List.map_append, List.nodup_append]
+        refine ⟨keys, by simp, ?_⟩
+        intro a ha b hb
+        simp only [List.map_cons, List.map_nil, List.mem_singleton] at hb
+        subst hb
+        rw [Session.find?, List.lookup_eq_none_iff] at hn
+        obtain ⟨e, he, rfl⟩ := List.mem_map.1 ha
+        have := hn e he
+        simp only [bne_iff_ne, ne_eq] at this
+        exact fun h' => this h'.symm
+      rcases hset with ⟨rfl, hnr⟩ | ⟨_, _, rfl⟩
+      · refine ⟨hkeys s', ?_⟩
+        show (Base.replaceKey session.streams frame.streamId s').countP (·.2.pending) ≤
+          ackBacklog
+        rw [hrep, List.countP_append]
+        have start' : session.streams.countP (·.2.pending) ≤ ackBacklog := start
+        cases hps : s'.pending
+        · simpa [hps] using start'
+        · -- A stream that waits for an answer was opened by the peer, without RST.
+          have hp' := hps
+          simp only [Stream.pending, Bool.and_eq_true, Bool.not_eq_true'] at hp'
+          obtain ⟨⟨⟨⟨a1, _⟩, _⟩, a4⟩, _⟩ := hp'
+          have hrem : remote = true := by
+            cases remote
+            · simp [a1] at hlo
+            · rfl
+          have hnrst : frame.hasFlag rst = false := by
+            cases hc : frame.hasFlag rst
+            · rfl
+            · simp [r2 hrem hc] at a4
+          have hlt := hnr hrem
+          simp [Session.refuses, Session.backlog, hsyn, hnrst] at hlt
+          have hlt' := of_decide_eq_false hlt
+          simp [hps]
+          omega
+      · refine ⟨hkeys _, ?_⟩
+        show (Base.replaceKey session.streams frame.streamId _).countP (·.2.pending) ≤
+          ackBacklog
+        rw [hrep, List.countP_append]
+        have start' : session.streams.countP (·.2.pending) ≤ ackBacklog := start
+        simpa [Stream.pending] using start'
+
+/-- A run of accepted frames keeps the keys distinct, and the backlog within its bound. -/
+private theorem run_backlog_aux (events : List (Bool × Frame)) :
+    ∀ {session after : Session}, run session events = .ok after →
+    (session.streams.map Prod.fst).Nodup → session.backlog ≤ ackBacklog →
+    (after.streams.map Prod.fst).Nodup ∧ after.backlog ≤ ackBacklog := by
+  induction events with
+  | nil =>
+    intro session after h keys start
+    rw [run_nil] at h
+    cases h
+    exact ⟨keys, start⟩
+  | cons e t ih =>
+    intro session after h keys start
+    obtain ⟨s1, hs1, ht⟩ := run_cons h
+    obtain ⟨k1, b1⟩ := step_backlog hs1 keys start
+    exact ih ht k1 b1
+
+/-- Along accepted frames, the streams that the peer opened and that wait stay within the backlog.
+
+The table at the start holds each stream ID once, as every table from an empty session does. -/
+theorem run_backlog {session after : Session} {events : List (Bool × Frame)}
+    (h : run session events = .ok after) (keys : (session.streams.map Prod.fst).Nodup)
+    (start : session.backlog ≤ ackBacklog) : after.backlog ≤ ackBacklog :=
+  (run_backlog_aux events h keys start).2
+
+/-- Along accepted frames from an empty session, the table holds each stream ID once. -/
+theorem run_keys {isClient : Bool} {events : List (Bool × Frame)} {after : Session}
+    (h : run { isClient } events = .ok after) : (after.streams.map Prod.fst).Nodup :=
+  (run_backlog_aux events h (by simp) (by simp [Session.backlog, ackBacklog])).1
+
+/-- Along accepted frames from an empty session, the backlog stays at most 256. -/
+theorem run_backlog_empty {isClient : Bool} {events : List (Bool × Frame)} {after : Session}
+    (h : run { isClient } events = .ok after) : after.backlog ≤ ackBacklog :=
+  run_backlog h (by simp) (by simp [Session.backlog, ackBacklog])
 
 /-- Two errors with one code come from one constructor. -/
 theorem _root_.EthLib.Networking.Libp2p.Yamux.YamuxSessionError.code_injective
