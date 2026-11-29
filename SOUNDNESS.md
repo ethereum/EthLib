@@ -748,6 +748,12 @@ It fixes the secret and the indices, and assumes that the initial cache holds no
 Two events, one on each output, both hold with the product of their probabilities for two uniform values.
 Its proof applies `run_outputs_evalDistEq` at the two indices.
 `evalWithAnswerFn_outputs` shows that Keccak-256, answering in place of the oracle, gives the outputs of the specification.
+`run_seedOutputs_evalDistEq` (`Proofs/Vrf/SeedOutputRandomOracle.lean`) shows that the outputs of the tree of a seed at distinct indices are also independent uniform 32-byte values.
+There the oracle also answers the hash of each secret, and the initial cache may already hold those answers.
+It fixes the seed and the indices.
+It assumes that the initial cache holds no answer at the output input of each index with its cached secret.
+At an index whose secret is not cached, it assumes no answer at an output input of that index with any secret.
+`evalWithAnswerFn_seedOutputs` shows that Keccak-256, answering in place of the oracle, gives the outputs of the tree of the seed.
 `prEvent_outputs_pair_keccak256With_le_add` (`Proofs/Vrf/OutputPermutation.lean`) states the case of two different indices with Keccak-256 over a uniform permutation of the `2^1600` states, in place of Keccak-f[1600].
 The permutation is drawn after the secret, the indices and the events are fixed.
 With Keccak-f[1600] itself, the two hashes are the outputs of the specification at the two indices, by definition.
@@ -9107,7 +9113,10 @@ The codeword searches of each scheme share the bullet of that scheme:
 - VRF output independence: Keccak-256 is a random oracle on byte strings, as for VRF uniqueness, but the initial cache need not be empty.
   Each new input receives 32 independent uniform bytes, and repeated inputs receive the same answer.
   The secret and the indices are fixed, and the initial cache holds no answer for any of their output inputs.
-  The theorems say nothing about a secret chosen after the oracle answered one of those inputs.
+  For the tree of a seed, the seed and the indices are fixed instead.
+  The initial cache then holds no answer at the output input of each index with its cached secret.
+  At an index whose secret is not cached, it holds no answer at an output input of that index with any secret.
+  The theorems say nothing about a secret or a seed chosen after the oracle answered one of those inputs.
   The oracle answers classical queries only, so the theorems say nothing about a holder that evaluates Keccak-256 in superposition.
   They say nothing either about an attack that uses the structure of Keccak.
 - VRF output independence over a permutation: Keccak-f[1600] is a uniform permutation of the `2^1600` states, drawn once.
