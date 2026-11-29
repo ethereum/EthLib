@@ -543,7 +543,11 @@ namespace DepositMerkleTree
 
 open DepositTreeSnapshot
 
-/-- Rebuilding a subtree preserves both the root of the climb and the parts it consumed. -/
+/--
+A subtree rebuilt from finalized roots and a count below its capacity has the root of the climb.
+
+It also gives back those roots and that count.
+-/
 private theorem fromSnapshotParts_spec {roots : List Root} {count height : Nat}
     {tree : DepositMerkleTree} {result : Root} (below : count < 2 ^ height)
     (climbed : climbFinalized roots.reverse count (zeroNode 0) 0 height = .ok result)
@@ -641,7 +645,7 @@ private theorem fromSnapshotParts_spec {roots : List Root} {count height : Nat}
         · simp only [fromSnapshotParts, zero, ite_true, Option.some.injEq] at parts
           subst parts
           subst zero
-          -- A root with no bit set to use it fails the climb.
+          -- With a count of zero, a leftover root fails the climb.
           have finalized := (ih half low (empty _ half (by simp))).2
           simp [getFinalized] at finalized
         · simp only [fromSnapshotParts, zero, notAll, notPast, Nat.le_of_lt half, ite_true,
