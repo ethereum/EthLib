@@ -1071,7 +1071,7 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
     --
     -- Suppose also that `E` is at least the greatest effective balance that the bound below allows.
     --
-    -- Then the balance at every state is at most its start, plus the epoch rewards.
+    -- Then at every state the balance, capped at `capHigh`, is at most its start plus the rewards.
     --
     -- Those rewards are read at the rate of `E`.
     --
@@ -4425,7 +4425,9 @@ theorem Run.funded_at_start {g x z : ForkedBeaconState preset}
 open DirectSafety.Apriori.Internal in
 /-- A key created on the run keeps its effective balance near two thirds of the maximum.
 
-The run starts at or after Electra and ends before Gloas. -/
+The tail from `x` to `y` starts at or after Electra and ends before Gloas.
+
+The shared run from genesis to `x` may start before Electra. -/
 theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
@@ -4439,9 +4441,9 @@ theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (bands : preset.IncrementWithinUpwardBand) (facts : PinPresetFacts preset)
     (i : ℕ)
-    -- The key is scheduled at the split.
+    -- At the split the key is absent, or not active by the epoch after the split.
     --
-    -- It is not active by the epoch after the split, and it is active at the end.
+    -- It is active at the end.
     (pending : ∀ v, x.state.validators.data[i]? = some v →
       (getCurrentEpoch x.state).toNat + 1 < v.activationEpoch.toNat)
     (active : isActiveAt y.state (getCurrentEpoch y.state) i = true)

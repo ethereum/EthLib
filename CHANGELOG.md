@@ -1469,7 +1469,7 @@ Not yet released.
   In `ExitCharges.lean`, `key_credit_ceiling`, `step_flip_not_slot`, `step_flip_min`, `step_flip_epoch` and `Run.flip_split` accept that fork window.
   Pass balance matching to `step_flip_min`; `Run.flip_split` now returns the smaller of starting balance and activation balance as the base for the step credits.
   In `Transition/BalanceDrift.lean`, `Run.source_mem_balancePath` proves that the source of a step in a run belongs to its balance path.
-  In `BalanceBounds.lean`, `c_ceiling_abstract` no longer takes a positive-increment proof.
+  In `BalanceBounds.lean`, `c_ceiling_abstract` takes `electra : .pectra ≤ n.fork` in place of `fulu : .fusaka ≤ n.fork`, and no longer takes a positive-increment proof.
   Supply inactivity or the rate bound at step starts, not a rate proof at every balance-path state.
   `Consensus.slashedFlagAt_advanceSlotAcross` and `Consensus.Step.slash_same_epoch` in `Transition/SlashedFlags.lean` apply at every fork.
 

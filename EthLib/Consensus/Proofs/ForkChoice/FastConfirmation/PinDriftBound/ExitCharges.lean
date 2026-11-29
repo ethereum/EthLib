@@ -1375,7 +1375,9 @@ theorem rise_arith {inc band capFor high finEB start eR eC Bc capHigh S U : Nat}
       omega
     omega
 
-/-- The effective balance at the end of a run is at most the rounded bound on its balance.
+/-- The effective balance at the end of a run is at most the greater of two values.
+
+They are its starting effective balance and the rounded balance bound, within the largest cap.
 
 The run starts at or after Electra and ends before Gloas. -/
 theorem key_credit_ceiling {n y : ForkedBeaconState preset}
@@ -1777,9 +1779,9 @@ theorem step_flip_epoch {m n : ForkedBeaconState preset} (step : Step config che
     have slot := (frame_processBlock processed).slot
     simp only [getCurrentEpoch, slot]
 
-/-- A run from a key with plain credentials to a key with compounding credentials splits at a step.
+/-- A run on which a key's cap rises above the activation balance splits at the step of the rise.
 
-The step makes the key compound.
+A key outside the registry has cap zero, so the key need not start with plain credentials.
 
 It bounds the new balance by the smaller of the old balance and activation balance, plus credits.
 

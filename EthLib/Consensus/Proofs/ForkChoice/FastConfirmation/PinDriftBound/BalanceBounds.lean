@@ -495,7 +495,9 @@ private theorem ceiling_arith (incPos : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.t
   · unfold Internal.gainOn
     omega
 
-/-- A key's balance along a run is at most a stake bound, its credits and the gain at the bound.
+/-- Along a run, a key's balance capped at `capHigh` is at most a stake bound, credits and a gain.
+
+The gain is read at the bound.
 
 The run starts at or after Electra and ends before Gloas. -/
 theorem c_ceiling_abstract {n y : ForkedBeaconState preset}
