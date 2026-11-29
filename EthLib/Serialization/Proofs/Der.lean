@@ -1704,14 +1704,15 @@ theorem children_sizes {input : ByteArray} {vs : List Value} (h : children input
 /-- The octets of a nonempty range start with its first octet. -/
 private theorem extract_toList_succ {input : ByteArray} {i j : Nat} (h : i < j)
     (hj : j ≤ input.size) :
-    (input.extract i j).data.toList = input[i]! :: (input.extract (i + 1) j).data.toList := by
+    (input.extract i j).data.toList =
+      input[i]?.getD 0 :: (input.extract (i + 1) j).data.toList := by
   have hi : i < input.data.toList.length := by
     rw [Array.length_toList]
     exact Nat.lt_of_lt_of_le h hj
   simp only [ByteArray.data_extract, Array.toList_extract, List.extract_eq_take_drop]
   rw [List.drop_eq_getElem_cons hi, show j - i = (j - (i + 1)) + 1 by omega, List.take_succ_cons]
   congr 1
-  rw [getElem!_pos input i (Nat.lt_of_lt_of_le h hj)]
+  rw [getElem?_pos input i (Nat.lt_of_lt_of_le h hj)]
   simp [ByteArray.getElem_eq_getElem_data]
 
 /-- An empty range has no octets. -/
@@ -1737,12 +1738,13 @@ private theorem encodingLe_go {input : ByteArray} {l : Nat} (hl : l ≤ input.si
     · rw [ite_eq_left hk, extract_toList_nil hk]
       simp
     · rw [ite_eq_right hk, extract_toList_succ (by omega) hl, show i + (n + 1) = i + 1 + n by omega]
-      by_cases h1 : input[i]! < input[k]!
+      by_cases h1 : input[i]?.getD 0 < input[k]?.getD 0
       · simp [h1, List.cons_le_cons_iff]
-      · by_cases h2 : input[k]! < input[i]!
-        · have : input[i]! ≠ input[k]! := fun e => by rw [e] at h2; exact UInt8.lt_irrefl _ h2
+      · by_cases h2 : input[k]?.getD 0 < input[i]?.getD 0
+        · have : input[i]?.getD 0 ≠ input[k]?.getD 0 := fun e => by
+            rw [e] at h2; exact UInt8.lt_irrefl _ h2
           simp [h1, h2, this, List.cons_le_cons_iff]
-        · have : input[i]! = input[k]! := by
+        · have : input[i]?.getD 0 = input[k]?.getD 0 := by
             rw [UInt8.lt_iff_toNat_lt] at h1 h2
             exact UInt8.toNat_inj.mp (by omega)
           simp [this, ih (i + 1) (k + 1) (by omega), List.cons_le_cons_iff]

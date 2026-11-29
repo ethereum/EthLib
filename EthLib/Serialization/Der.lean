@@ -177,9 +177,14 @@ where
       -- The second range ends first, so it is a proper prefix of the first.
       if l ≤ k then false
       -- The first octets that differ decide.
-      else if input[i]! < input[k]! then true
-      else if input[k]! < input[i]! then false
-      else go n (i + 1) (k + 1)
+      --
+      -- Both offsets are within the input, so the default octet is never read.
+      else
+        let a := input[i]?.getD 0
+        let b := input[k]?.getD 0
+        if a < b then true
+        else if b < a then false
+        else go n (i + 1) (k + 1)
 
 /-- Whether the encodings of the siblings come in ascending order (X.690 §11.6).
 
