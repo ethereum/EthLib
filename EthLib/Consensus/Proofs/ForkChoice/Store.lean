@@ -862,6 +862,31 @@ theorem eq_of_isAncestor_antisymm
 
 end Store
 
+/-- A new store needs the anchor state root to be the block's, a block root and a slot time. -/
+theorem reads_of_getForkchoiceStore {config : Config}
+    {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+    {store : Store preset fork}
+    (made : getForkchoiceStore config anchorState anchorBlock = .ok store) :
+    ∃ anchorRoot timeMs, SszType.hashTreeRoot anchorState = .ok anchorBlock.stateRoot ∧
+      SszType.hashTreeRoot anchorBlock = .ok anchorRoot ∧
+      computeTimeAtSlotMs config (secondsToMilliseconds anchorState.genesisTime) anchorState.slot =
+        .ok timeMs := by
+  unfold getForkchoiceStore at made
+  cases stateRoot : SszType.hashTreeRoot anchorState with
+  | error e => simp [stateRoot, bind, Except.bind, Except.mapError] at made
+  | ok root =>
+    simp only [stateRoot, Except.mapError, bind, Except.bind] at made
+    by_cases matchesRoot : anchorBlock.stateRoot = root
+    · simp [matchesRoot] at made
+      cases blockRoot : SszType.hashTreeRoot anchorBlock with
+      | error e => simp [blockRoot] at made
+      | ok anchorRoot =>
+        cases time : computeTimeAtSlotMs config (secondsToMilliseconds anchorState.genesisTime)
+            anchorState.slot with
+        | error e => simp [blockRoot, time] at made
+        | ok timeMs => exact ⟨anchorRoot, timeMs, congrArg Except.ok matchesRoot.symm, rfl, rfl⟩
+    · simp [matchesRoot, throw, throwThe, MonadExceptOf.throw] at made
+
 /-- A new store holds its anchor block and state.
 
 Each of its checkpoints, realized or not, is the anchor block at the anchor's epoch. -/
@@ -875,24 +900,11 @@ theorem getForkchoiceStore_anchor {config : Config} {anchorState : BeaconState p
       store.finalizedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩ ∧
       store.unrealizedJustifiedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩ ∧
       store.unrealizedFinalizedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩ := by
-  unfold getForkchoiceStore at made
-  cases stateRoot : SszType.hashTreeRoot anchorState with
-  | error e => simp [stateRoot, bind, Except.bind, Except.mapError] at made
-  | ok stateRoot' =>
-    simp only [stateRoot, Except.mapError, bind, Except.bind] at made
-    split at made
-    · simp [throw, throwThe, MonadExceptOf.throw] at made
-    · cases blockRoot : SszType.hashTreeRoot anchorBlock with
-      | error e => simp [blockRoot] at made
-      | ok anchorRoot =>
-        simp only [blockRoot] at made
-        cases time : computeTimeAtSlotMs config (secondsToMilliseconds anchorState.genesisTime)
-            anchorState.slot with
-        | error e => simp [time] at made
-        | ok timeMs =>
-          simp only [time, pure, Except.pure, Except.ok.injEq] at made
-          subst made
-          exact ⟨anchorRoot, rfl, by simp, by simp, rfl, rfl, rfl, rfl⟩
+  obtain ⟨anchorRoot, timeMs, stateRoot, blockRoot, time⟩ := reads_of_getForkchoiceStore made
+  simp [getForkchoiceStore, stateRoot, blockRoot, time, Except.mapError, bind, Except.bind,
+    pure, Except.pure] at made
+  subst store
+  exact ⟨anchorRoot, blockRoot, by simp, by simp, rfl, rfl, rfl, rfl⟩
 
 /-- A new store knows only its anchor block, and only the anchor state. -/
 theorem getForkchoiceStore_maps {config : Config} {anchorState : BeaconState preset fork}
@@ -903,24 +915,11 @@ theorem getForkchoiceStore_maps {config : Config} {anchorState : BeaconState pre
         (∅ : Std.TreeMap Root (BeaconBlock preset fork)).insert anchorRoot anchorBlock ∧
       store.blockStates =
         (∅ : Std.TreeMap Root (BeaconState preset fork)).insert anchorRoot anchorState := by
-  unfold getForkchoiceStore at made
-  cases stateRoot : SszType.hashTreeRoot anchorState with
-  | error e => simp [stateRoot, bind, Except.bind, Except.mapError] at made
-  | ok stateRoot' =>
-    simp only [stateRoot, Except.mapError, bind, Except.bind] at made
-    split at made
-    · simp [throw, throwThe, MonadExceptOf.throw] at made
-    · cases blockRoot : SszType.hashTreeRoot anchorBlock with
-      | error e => simp [blockRoot] at made
-      | ok anchorRoot =>
-        simp only [blockRoot] at made
-        cases time : computeTimeAtSlotMs config (secondsToMilliseconds anchorState.genesisTime)
-            anchorState.slot with
-        | error e => simp [time] at made
-        | ok timeMs =>
-          simp only [time, pure, Except.pure, Except.ok.injEq] at made
-          subst made
-          exact ⟨anchorRoot, rfl, rfl, rfl⟩
+  obtain ⟨anchorRoot, timeMs, stateRoot, blockRoot, time⟩ := reads_of_getForkchoiceStore made
+  simp [getForkchoiceStore, stateRoot, blockRoot, time, Except.mapError, bind, Except.bind,
+    pure, Except.pure] at made
+  subst store
+  exact ⟨anchorRoot, blockRoot, rfl, rfl⟩
 
 /-- A new store holds the anchor state for the checkpoint of the anchor, and no other state. -/
 theorem getForkchoiceStore_checkpointStates {config : Config}
@@ -931,24 +930,11 @@ theorem getForkchoiceStore_checkpointStates {config : Config}
       store.checkpointStates =
         (∅ : Std.TreeMap Checkpoint (BeaconState preset fork) Checkpoint.compare).insert
           ⟨getCurrentEpoch anchorState, anchorRoot⟩ anchorState := by
-  unfold getForkchoiceStore at made
-  cases stateRoot : SszType.hashTreeRoot anchorState with
-  | error e => simp [stateRoot, bind, Except.bind, Except.mapError] at made
-  | ok stateRoot' =>
-    simp only [stateRoot, Except.mapError, bind, Except.bind] at made
-    split at made
-    · simp [throw, throwThe, MonadExceptOf.throw] at made
-    · cases blockRoot : SszType.hashTreeRoot anchorBlock with
-      | error e => simp [blockRoot] at made
-      | ok anchorRoot =>
-        simp only [blockRoot] at made
-        cases time : computeTimeAtSlotMs config (secondsToMilliseconds anchorState.genesisTime)
-            anchorState.slot with
-        | error e => simp [time] at made
-        | ok timeMs =>
-          simp only [time, pure, Except.pure, Except.ok.injEq] at made
-          subst made
-          exact ⟨anchorRoot, rfl, rfl⟩
+  obtain ⟨anchorRoot, timeMs, stateRoot, blockRoot, time⟩ := reads_of_getForkchoiceStore made
+  simp [getForkchoiceStore, stateRoot, blockRoot, time, Except.mapError, bind, Except.bind,
+    pure, Except.pure] at made
+  subst store
+  exact ⟨anchorRoot, blockRoot, rfl⟩
 
 /-- The genesis time of a new store is that of the anchor state, in milliseconds.
 
@@ -958,24 +944,11 @@ theorem getForkchoiceStore_timeMs {config : Config} {anchorState : BeaconState p
     (made : getForkchoiceStore config anchorState anchorBlock = .ok store) :
     store.genesisTimeMs = secondsToMilliseconds anchorState.genesisTime ∧
       computeTimeAtSlotMs config store.genesisTimeMs anchorState.slot = .ok store.timeMs := by
-  unfold getForkchoiceStore at made
-  cases stateRoot : SszType.hashTreeRoot anchorState with
-  | error e => simp [stateRoot, bind, Except.bind, Except.mapError] at made
-  | ok stateRoot' =>
-    simp only [stateRoot, Except.mapError, bind, Except.bind] at made
-    split at made
-    · simp [throw, throwThe, MonadExceptOf.throw] at made
-    · cases blockRoot : SszType.hashTreeRoot anchorBlock with
-      | error e => simp [blockRoot] at made
-      | ok anchorRoot =>
-        simp only [blockRoot] at made
-        cases time : computeTimeAtSlotMs config (secondsToMilliseconds anchorState.genesisTime)
-            anchorState.slot with
-        | error e => simp [time] at made
-        | ok timeMs =>
-          simp only [time, pure, Except.pure, Except.ok.injEq] at made
-          subst made
-          exact ⟨rfl, time⟩
+  obtain ⟨anchorRoot, timeMs, stateRoot, blockRoot, time⟩ := reads_of_getForkchoiceStore made
+  simp [getForkchoiceStore, stateRoot, blockRoot, time, Except.mapError, bind, Except.bind,
+    pure, Except.pure] at made
+  subst store
+  exact ⟨rfl, time⟩
 
 /-- A new store holds no vote, and holds the timeliness of its anchor from Gloas only.
 
@@ -996,24 +969,11 @@ theorem getForkchoiceStore_fields {config : Config} {anchorState : BeaconState p
           (Vector.replicate preset.PTC_SIZE.toNat none) ∧
         store.payloadDataAvailabilityVote gloas = (∅ : Std.TreeMap Root _).insert anchorRoot
           (Vector.replicate preset.PTC_SIZE.toNat none) := by
-  unfold getForkchoiceStore at made
-  cases stateRoot : SszType.hashTreeRoot anchorState with
-  | error e => simp [stateRoot, bind, Except.bind, Except.mapError] at made
-  | ok stateRoot' =>
-    simp only [stateRoot, Except.mapError, bind, Except.bind] at made
-    split at made
-    · simp [throw, throwThe, MonadExceptOf.throw] at made
-    · cases blockRoot : SszType.hashTreeRoot anchorBlock with
-      | error e => simp [blockRoot] at made
-      | ok anchorRoot =>
-        simp only [blockRoot] at made
-        cases time : computeTimeAtSlotMs config (secondsToMilliseconds anchorState.genesisTime)
-            anchorState.slot with
-        | error e => simp [time] at made
-        | ok timeMs =>
-          simp only [time, pure, Except.pure, Except.ok.injEq] at made
-          subst made
-          exact ⟨anchorRoot, rfl, rfl, rfl, fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
+  obtain ⟨anchorRoot, timeMs, stateRoot, blockRoot, time⟩ := reads_of_getForkchoiceStore made
+  simp [getForkchoiceStore, stateRoot, blockRoot, time, Except.mapError, bind, Except.bind,
+    pure, Except.pure] at made
+  subst store
+  exact ⟨anchorRoot, blockRoot, rfl, rfl, fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
 
 /-- From Heze a new store holds no inclusion list, and records the anchor's payload as satisfying.
 -/
@@ -1024,24 +984,25 @@ theorem getForkchoiceStore_heze {config : Config} {anchorState : BeaconState pre
       ∀ heze : .hegota ≤ fork, store.inclusionLists heze = .empty ∧
         store.payloadInclusionListSatisfaction heze =
           (∅ : Std.TreeMap Root Bool).insert anchorRoot true := by
-  unfold getForkchoiceStore at made
-  cases stateRoot : SszType.hashTreeRoot anchorState with
-  | error e => simp [stateRoot, bind, Except.bind, Except.mapError] at made
-  | ok stateRoot' =>
-    simp only [stateRoot, Except.mapError, bind, Except.bind] at made
-    split at made
-    · simp [throw, throwThe, MonadExceptOf.throw] at made
-    · cases blockRoot : SszType.hashTreeRoot anchorBlock with
-      | error e => simp [blockRoot] at made
-      | ok anchorRoot =>
-        simp only [blockRoot] at made
-        cases time : computeTimeAtSlotMs config (secondsToMilliseconds anchorState.genesisTime)
-            anchorState.slot with
-        | error e => simp [time] at made
-        | ok timeMs =>
-          simp only [time, pure, Except.pure, Except.ok.injEq] at made
-          subst made
-          exact ⟨anchorRoot, rfl, fun _ => ⟨rfl, rfl⟩⟩
+  obtain ⟨anchorRoot, timeMs, stateRoot, blockRoot, time⟩ := reads_of_getForkchoiceStore made
+  simp [getForkchoiceStore, stateRoot, blockRoot, time, Except.mapError, bind, Except.bind,
+    pure, Except.pure] at made
+  subst store
+  exact ⟨anchorRoot, blockRoot, fun _ => ⟨rfl, rfl⟩⟩
+
+/-- A new store holds one unrealized justification: the anchor checkpoint, for the anchor block. -/
+theorem getForkchoiceStore_unrealizedJustifications {config : Config}
+    {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+    {store : Store preset fork}
+    (made : getForkchoiceStore config anchorState anchorBlock = .ok store) :
+    ∃ anchorRoot, SszType.hashTreeRoot anchorBlock = .ok anchorRoot ∧
+      store.unrealizedJustifications = (∅ : Std.TreeMap Root Checkpoint).insert anchorRoot
+        ⟨getCurrentEpoch anchorState, anchorRoot⟩ := by
+  obtain ⟨anchorRoot, timeMs, stateRoot, blockRoot, time⟩ := reads_of_getForkchoiceStore made
+  simp [getForkchoiceStore, stateRoot, blockRoot, time, Except.mapError, bind, Except.bind,
+    pure, Except.pure] at made
+  subst store
+  exact ⟨anchorRoot, blockRoot, rfl⟩
 
 /-- A new store fails when the anchor block does not commit to the anchor state. -/
 theorem getForkchoiceStore_mismatch {config : Config} {anchorState : BeaconState preset fork}
@@ -1059,25 +1020,9 @@ theorem getCurrentSlot_getForkchoiceStore {config : Config}
     {store : Store preset fork} (positive : 0 < config.SLOT_DURATION_MS)
     (made : getForkchoiceStore config anchorState anchorBlock = .ok store) :
     store.getCurrentSlot config = .ok anchorState.slot := by
-  unfold getForkchoiceStore at made
-  cases stateRoot : SszType.hashTreeRoot anchorState with
-  | error e => simp [stateRoot, bind, Except.bind, Except.mapError] at made
-  | ok stateRoot' =>
-    simp only [stateRoot, Except.mapError, bind, Except.bind] at made
-    split at made
-    · simp [throw, throwThe, MonadExceptOf.throw] at made
-    · cases blockRoot : SszType.hashTreeRoot anchorBlock with
-      | error e => simp [blockRoot] at made
-      | ok anchorRoot =>
-        simp only [blockRoot] at made
-        cases time : computeTimeAtSlotMs config (secondsToMilliseconds anchorState.genesisTime)
-            anchorState.slot with
-        | error e => simp [time] at made
-        | ok timeMs =>
-          simp only [time, pure, Except.pure, Except.ok.injEq] at made
-          subst made
-          simp [Store.getCurrentSlot, computeSlotAtTimeMs_computeTimeAtSlotMs positive time,
-            Except.mapError]
+  have time := (getForkchoiceStore_timeMs made).2
+  simp [Store.getCurrentSlot, computeSlotAtTimeMs_computeTimeAtSlotMs positive time,
+    Except.mapError]
 
 /-- The clock reads a slot exactly when the store time is not before genesis.
 
