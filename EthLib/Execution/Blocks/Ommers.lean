@@ -34,7 +34,7 @@ structure RecentBlock where
   fork : Fork
   /-- The header of the block. -/
   header : Header fork
-  /-- The headers of the ommers of the block, each with the fork of its own number. -/
+  /-- The headers of the ommers of the block, each with the fork of its number and timestamp. -/
   ommers : List ((f : Fork) × Header f)
 
 /-- The hash of a header, with its encoding error as an ommer error. -/
@@ -54,10 +54,19 @@ It cites the [specification][dao] of the fork.
 -/
 def checkOmmerHeader (config : ChainConfig) (checkSeal : Bool) (recent : List RecentBlock)
     (ommer : (f : Fork) × Header f) : Except OmmerError Unit := do
+  -- The fork of the ommer is the one that the chain activates at its number and timestamp.
+  --
+  -- §11.1 asks each ommer to be a valid header, and the rules of a header are those of its fork.
+  --
+  -- So the fork is not the caller's choice.
+  --
+  -- It is also before Paris: from Paris a header has no proof of work, and no block has ommers.
+  let active := config.activeFork ommer.2.number ommer.2.timestamp.toNat
+  ensure (active = some ommer.1 ∧ ommer.1 < .paris) (.invalidHeader (.wrongFork active ommer.1))
   -- The parent is the recent block one below the ommer's number.
   let some parent := recent.find? (·.header.number + 1 = ommer.2.number)
     | .error (.parentMissing ommer.2.number)
-  -- The fork of the ommer is that of its own number, which can be a fork before the block's.
+  -- The fork of the ommer can be a fork before the block's.
   if hFork : parent.fork ≤ ommer.1 then
     -- The header rules of the ommer's fork, with or without the proof of work.
     --
