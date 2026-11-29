@@ -181,18 +181,25 @@ The fuel bounds the number of chunks.
 
 Each chunk takes at least its four header bytes, so the input length is enough fuel.
 -/
-def decodeChunks : List UInt8 → Nat → Except FrameError (List UInt8)
-  -- §1: the stream ends when the file ends, with no explicit end-of-file marker.
-  | [], _ => .ok []
-  -- Out of fuel: unreachable with enough fuel, so the field is arbitrary.
-  | bs@(_ :: _), 0 => .error (.headerTruncated bs.length)
-  | bs@(_ :: _), fuel + 1 => do
-      -- §1: chunks lie back-to-back, with no padding in between.
-      let (out, rest) ← readChunk bs
-      (decodeChunks rest fuel).map (out ++ ·)
+def decodeChunks (bs : List UInt8) (fuel : Nat) : Except FrameError ByteArray :=
+  go bs fuel .empty
+where
+  /-- The loop, after the bytes `out` that the chunks before decode to.
+
+  It calls itself last, so a stream of millions of empty chunks takes no stack. -/
+  go : List UInt8 → Nat → ByteArray → Except FrameError ByteArray
+    -- §1: the stream ends when the file ends, with no explicit end-of-file marker.
+    | [], _, out => .ok out
+    -- Out of fuel: unreachable with enough fuel, so the field is arbitrary.
+    | bs@(_ :: _), 0, _ => .error (.headerTruncated bs.length)
+    | bs@(_ :: _), fuel + 1, out =>
+        -- §1: chunks lie back-to-back, with no padding in between.
+        match readChunk bs with
+        | .error e => .error e
+        | .ok (chunk, rest) => go rest fuel (out ++ ⟨chunk.toArray⟩)
 
 /-- The bytes a framed stream decodes to, or why it is not a valid stream. -/
-def decodeFramesList (bs : List UInt8) : Except FrameError (List UInt8) :=
+def decodeFramesList (bs : List UInt8) : Except FrameError ByteArray :=
   -- The first chunk must be a stream identifier (§1), whose length and contents the loop checks.
   match bs with
   | type :: _ =>
@@ -204,27 +211,35 @@ def decodeFramesList (bs : List UInt8) : Except FrameError (List UInt8) :=
 
 The decoder reads the whole stream at once. -/
 def decodeFrames (bs : ByteArray) : Except FrameError ByteArray :=
-  (decodeFramesList bs.data.toList).map fun out => ⟨out.toArray⟩
+  decodeFramesList bs.data.toList
 
 /-- Read the chunks of a stream until they hold `need` bytes.
 
 It returns the decoded bytes of the chunks read and the bytes after the last of them.
 
 The fuel bounds the number of chunks. -/
-def readChunks (need : Nat) : List UInt8 → Nat →
-    Except FrameError (List UInt8 × List UInt8)
-  -- The stream can end first, and then the output is shorter.
-  | [], _ => .ok ([], [])
-  -- Out of fuel: unreachable with enough fuel, so the field is arbitrary.
-  | bs@(_ :: _), 0 => .error (.headerTruncated bs.length)
-  | bs@(_ :: _), fuel + 1 => do
-      -- The reader reads at least one chunk unless the stream is empty, even when `need` is 0.
-      let (out, rest) ← readChunk bs
-      -- Not in the source: the reader stops at the chunk that completes `need` bytes.
-      --
-      -- A chunk is read whole, so the output can be longer than `need`.
-      if need ≤ out.length then .ok (out, rest)
-      else (readChunks (need - out.length) rest fuel).map fun read => (out ++ read.1, read.2)
+def readChunks (need : Nat) (bs : List UInt8) (fuel : Nat) :
+    Except FrameError (ByteArray × List UInt8) :=
+  go need bs fuel .empty
+where
+  /-- The loop, after the bytes `out` that the chunks before decode to.
+
+  It calls itself last, so a stream of millions of empty chunks takes no stack. -/
+  go : Nat → List UInt8 → Nat → ByteArray → Except FrameError (ByteArray × List UInt8)
+    -- The stream can end first, and then the output is shorter.
+    | _, [], _, out => .ok (out, [])
+    -- Out of fuel: unreachable with enough fuel, so the field is arbitrary.
+    | _, bs@(_ :: _), 0, _ => .error (.headerTruncated bs.length)
+    | need, bs@(_ :: _), fuel + 1, out =>
+        -- The reader reads at least one chunk unless the stream is empty, even when `need` is 0.
+        match readChunk bs with
+        | .error e => .error e
+        | .ok (chunk, rest) =>
+          -- Not in the source: the reader stops at the chunk that completes `need` bytes.
+          --
+          -- A chunk is read whole, so the output can be longer than `need`.
+          if need ≤ chunk.length then .ok (out ++ ⟨chunk.toArray⟩, rest)
+          else go (need - chunk.length) rest fuel (out ++ ⟨chunk.toArray⟩)
 
 /-- Read a framed stream until it holds `n` bytes, and return its output with the bytes after.
 
@@ -233,7 +248,7 @@ The stream starts with the stream identifier, which the reader reads even when `
 It stops at the chunk that completes `n` bytes, so a caller can reject any byte after it.
 -/
 def readFrames (n : Nat) (bs : List UInt8) :
-    Except FrameError (List UInt8 × List UInt8) :=
+    Except FrameError (ByteArray × List UInt8) :=
   -- §1: the first chunk must always be the stream identifier chunk.
   --
   -- The loop checks its length and contents (§4.1).

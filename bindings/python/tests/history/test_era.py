@@ -316,6 +316,12 @@ def test_group_without_state_is_rejected() -> None:
         _decode(data)
 
 
+def test_million_groups_are_read() -> None:
+    # Each Version record starts a group, and the decoder splits them all without deep recursion.
+    with raises(EraError, _error("noState none")):
+        _decode(_record(VERSION, b"") * 1_000_000)
+
+
 def test_group_without_state_index_is_rejected() -> None:
     # The last 32 bytes are the whole state index, so the state ends the group.
     data, _ = _file(Group(0))

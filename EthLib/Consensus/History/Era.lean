@@ -159,18 +159,25 @@ def EraError.code : EraError → UInt32
 /-- The groups of the records of a file, each without its Version record.
 
 A group starts at a Version record, and runs until the next one. -/
-def groupsOf : List Located → List (List Located)
-  | [] => []
-  -- `era := group+`, and `group := Version | ...`: each Version record starts a group.
-  --
-  -- The section Structure of the era document gives this grammar, with one group per era.
-  --
-  -- In it, `|` separates records that follow one another, not alternatives.
-  | _ :: rest =>
-    rest.takeWhile (·.2.type != E2store.VERSION) ::
-      groupsOf (rest.dropWhile (·.2.type != E2store.VERSION))
-termination_by records => records.length
-decreasing_by exact Nat.lt_succ_of_le (List.dropWhile_suffix _).length_le
+def groupsOf (records : List Located) : List (List Located) :=
+  go records #[]
+where
+  /-- The loop, after the groups `groups` before.
+
+  It calls itself last, so a file of millions of Version records takes no stack. -/
+  go (records : List Located) (groups : Array (List Located)) : List (List Located) :=
+    match records with
+    | [] => groups.toList
+    -- `era := group+`, and `group := Version | ...`: each Version record starts a group.
+    --
+    -- The section Structure of the era document gives this grammar, with one group per era.
+    --
+    -- In it, `|` separates records that follow one another, not alternatives.
+    | _ :: rest =>
+      go (rest.dropWhile (·.2.type != E2store.VERSION))
+        (groups.push (rest.takeWhile (·.2.type != E2store.VERSION)))
+  termination_by records.length
+  decreasing_by exact Nat.lt_succ_of_le (List.dropWhile_suffix _).length_le
 
 /-- The records before the indices of a group, then the index of the blocks, then that of the state.
 
@@ -340,7 +347,10 @@ def decodeEra (preset : Preset) (config : Config) (bytes : ByteArray) :
   -- Each group is a full, independent era file, since groups can freely be split and combined.
   --
   -- So each group is read and checked on its own.
-  (groupsOf ((E2store.recordStarts 0 records).zip records)).mapM (readGroup preset config)
+  --
+  -- Each record goes with its position, paired by a loop that takes no stack.
+  (groupsOf (List.zipWith Prod.mk (E2store.recordStarts 0 records) records)).mapM
+    (readGroup preset config)
 
 /-! ### The name of a file -/
 

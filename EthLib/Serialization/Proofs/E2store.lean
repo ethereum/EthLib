@@ -213,6 +213,27 @@ private theorem decodeFrom_foldr (records : List Record) (pre : ByteArray) (acc 
     rw [List.foldr_cons, decodeFrom_record _ _ _ _ hr, ByteArray.append_assoc]
     exact this
 
+/-- No records have no positions. -/
+@[simp] theorem recordStarts_nil (pos : Nat) : recordStarts pos [] = [] := rfl
+
+/-- The loop after some positions ends with those positions in front of the rest. -/
+theorem recordStarts_go (pos : Nat) (records : List Record) (starts : Array Nat) :
+    recordStarts.go pos records starts = starts.toList ++ recordStarts pos records := by
+  induction records generalizing pos starts with
+  | nil => rw [recordStarts.go, recordStarts_nil, List.append_nil]
+  | cons r rs ih =>
+    rw [recordStarts.go, ih, show recordStarts pos (r :: rs) =
+      recordStarts.go (pos + 8 + r.data.size) rs (#[].push pos) from rfl, ih]
+    simp
+
+/-- The first record starts at the position, and the next one after its header and data. -/
+theorem recordStarts_cons (pos : Nat) (record : Record) (rest : List Record) :
+    recordStarts pos (record :: rest) =
+      pos :: recordStarts (pos + 8 + record.data.size) rest := by
+  rw [show recordStarts pos (record :: rest) =
+    recordStarts.go (pos + 8 + record.data.size) rest (#[].push pos) from rfl, recordStarts_go]
+  rfl
+
 /-- In the bytes of records after a prefix, each record sits at its position. -/
 private theorem record_at_foldr (records : List Record) (pre : ByteArray)
     (h : ∀ record ∈ records, record.data.size < 2 ^ 32) (k : Nat) (hk : k < records.length) :
@@ -230,14 +251,14 @@ private theorem record_at_foldr (records : List Record) (pre : ByteArray)
   | cons r rs ih =>
     cases k with
     | zero =>
-      rw [List.foldr_cons]
+      rw [List.foldr_cons, recordStarts_cons]
       exact record_after pre _ r (h r List.mem_cons_self)
     | succ k =>
       have := ih (pre ++ encodeHeader r.type r.data.size ++ r.data)
         (fun r' hr' => h r' (List.mem_cons_of_mem _ hr')) k (by simpa using hk)
       rw [ByteArray.size_append, ByteArray.size_append, size_encodeHeader, ByteArray.append_assoc,
         ByteArray.append_assoc] at this
-      rw [List.foldr_cons, recordStarts, List.getD_cons_succ, List.getElem_cons_succ,
+      rw [List.foldr_cons, recordStarts_cons, List.getD_cons_succ, List.getElem_cons_succ,
         ByteArray.append_assoc]
       exact this
 
@@ -343,7 +364,7 @@ theorem record_at {bytes : ByteArray} {records : List Record} (h : decode bytes 
     (recordStarts pos records).length = records.length := by
   induction records generalizing pos with
   | nil => rfl
-  | cons r rs ih => simp [recordStarts, ih]
+  | cons r rs ih => simp [recordStarts_cons, ih]
 
 /-- In bytes that decode, a record paired with its position sits there.
 
