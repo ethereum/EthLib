@@ -4078,7 +4078,7 @@ private theorem cons_slack_le (h : Setting config checks g split fin pulled anc 
   rw [sameF] at replayedFin
   obtain ⟨shared⟩ := h.toFin
   have boundC := Internal.cons_due_bound h.genesis shared h.caps electra h.early
-    (Internal.Setting.delay h) fromFin tailC highC endEpochC (by have := h.shallow; omega)
+    fromFin tailC highC endEpochC (by have := h.shallow; omega)
     replayedFin replayedC T
   have caps : ∀ H, H ≤ (getCurrentEpoch pulled).toNat →
       ((Internal.dueList fin electra H T).map fun v =>

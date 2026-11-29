@@ -1431,10 +1431,13 @@ Not yet released.
   `PinDrift.le_pinReserve` gives the same reserve inequality in that range.
   `PinDrift.Setting.electra` replaces `PinDrift.Setting.fulu`.
   For a Fulu call, pass `Nat.le_trans (by decide : Fork.pectra ≤ Fork.fusaka) fusaka` to the constructor.
+  `Setting.mk` takes `electra` in place of `fulu`, and the generated `Setting.rec`, `Setting.recOn` and `Setting.casesOn` change with it.
+  `PinDrift.Internal.c_ceiling` and `PinDrift.Internal.path_ceiling` read `h.electra` in their due amounts, in place of `Nat.le_trans _ h.fulu`.
+  Their callers need no edit, nor do the callers of `PinDrift.le_pinReserve`.
   `justifiedPinned_of_setting` still requires Fulu.
   In `PinDrift.Internal.key_floorR_from`, omit the initial unslashed proof but keep the final one and the retention condition.
   In `PinDrift.Internal.debits_le_top`, pass only the tail replay; the proof obtains the finalized prefix replay from the run.
-  In `PinDrift.Internal.cons_due_bound`, pass genesis, the run to the finalized state, cap order, the fork bounds and positive withdrawal delay instead of the setting.
+  In `PinDrift.Internal.cons_due_bound`, pass genesis, the run to the finalized state, cap order and the fork bounds instead of the setting.
   Replace the bound on the horizon by `high + 2 ≤ epoch(fin) + delay`.
   `Consensus.Run.registryKept` replaces `PinDrift.Internal.kept_run`.
   Its new home is `Consensus/Proofs/Transition/RegistryKept.lean`.

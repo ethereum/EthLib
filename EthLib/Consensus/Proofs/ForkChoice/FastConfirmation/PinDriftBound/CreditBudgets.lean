@@ -2139,7 +2139,7 @@ theorem maxEffectiveBalance_pos
   simp only [Nat.mul_zero, Nat.zero_div, Nat.zero_sub, Nat.le_zero] at newKey
   omega
 
-/-- The consolidation credits of a run after the shared segment fit the due entries.
+/-- The consolidation credits of the shared segment and the run after it fit the due entries.
 
 The keys of a set are credited at most the caps of the due entries of X's queue that name them.
 
@@ -2149,7 +2149,6 @@ The horizon plus two epochs is within the withdrawal delay of X. -/
 theorem cons_due_bound (genesis : Genesis config checks g)
     (shared : Run config checks g ⟨fork, fin⟩) (caps : CapOrder preset)
     (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     {z : BeaconState preset fork} (tail : Run config checks ⟨fork, split⟩ ⟨fork, z⟩) (high : ℕ)
     (endEpoch : (getCurrentEpoch z).toNat ≤ high + 1)
@@ -2162,6 +2161,11 @@ theorem cons_due_bound (genesis : Genesis config checks g)
       ((Internal.dueList fin electra high T).map fun v =>
         (withdrawalMaxEffectiveBalance preset fork v).toNat).sum := by
   classical
+  have order := UInt64.le_iff_toNat_le.mp
+    (currentEpoch_le_of_chainSteps (fromFin.append tail).chainSteps)
+  have delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat := by
+    simp only at order
+    omega
   have bound := Internal.Run.consolidation_credits_le_X_targets (config := config)
     (checks := checks) shared genesis caps (fromFin.append tail) electra early high
     (Apriori.Internal.balanceEvents_append fromFin tail high replayedF replayed) endEpoch
@@ -2191,7 +2195,7 @@ theorem cons_keys_le (h : Setting config checks g split fin pulled anc counted V
   obtain ⟨shared⟩ := h.toFin
   have each (v : ValidatorIndex) (hv : v ∈ T) : 1 ≤ Internal.dueAt fin highC {v} := by
     have bound := Internal.cons_due_bound h.genesis shared h.caps electra h.early
-      (Internal.Setting.delay h) fromFin tailC highC endEpochC (by omega) replayedF replayedC {v}
+      fromFin tailC highC endEpochC (by omega) replayedF replayedC {v}
     rw [Internal.dueAt_eq fin electra highC]
     by_contra none
     have empty : Internal.dueList fin electra highC {v} = [] := List.length_eq_zero_iff.mp (by
@@ -2269,7 +2273,7 @@ theorem consAmt_zero (h : Setting config checks g split fin pulled anc counted V
     (by simp only; omega)] at replayedC
   obtain ⟨shared⟩ := h.toFin
   have bound := Internal.cons_due_bound h.genesis shared h.caps electra h.early
-    (Internal.Setting.delay h) fromFin tailC hc (by omega) (by have := h.shallow; omega)
+    fromFin tailC hc (by omega) (by have := h.shallow; omega)
     replayedF replayedC {v}
   have empty : Internal.dueList fin electra hc {v} = [] := List.length_eq_zero_iff.mp (by
     have := dueList_length_mono fin electra (show hc ≤ highC by omega) {v}
@@ -2403,9 +2407,9 @@ theorem budget_consolidations_base
         createdSlashed counted split := ⟨_, rfl⟩
   obtain ⟨shared⟩ := h.toFin
   have boundC := Internal.cons_due_bound h.genesis shared h.caps h.electra h.early
-    (Internal.Setting.delay h) fromFin tailC highC endEpochC (by omega) replayedFin replayedC Kall
+    fromFin tailC highC endEpochC (by omega) replayedFin replayedC Kall
   have boundR := Internal.cons_due_bound h.genesis shared h.caps h.electra h.early
-    (Internal.Setting.delay h) fromFin tail high endEpoch (by omega) replayedF replayed V
+    fromFin tail high endEpoch (by omega) replayedF replayed V
   -- The shared segment's amounts of the newly slashed keys that exited before the finalized epoch.
   set S' := (newlySlashed pulled counted split).filter fun v =>
     (pinTerms config pulled anc fin).exitBeforeFin v.toNat = true with hS'
@@ -3602,7 +3606,7 @@ private theorem credit_gross {x y : ForkedBeaconState preset} (electra : .pectra
 
 /-- A key credited on `pre` is a proposer of its epoch, or holds a seat of the split's committee.
 
-The run `pre` is inside one epoch, from the start `b` of the split's epoch.
+The run `pre` leads from `b` to the split, and both are in the same epoch.
 
 At most one block of `pre` is proposed in each of the epoch's slots. -/
 private theorem pre_credit_seat (genesis : Genesis config checks g)

@@ -360,11 +360,9 @@ private theorem epoch_issuance_actual {r s w : ForkedBeaconState preset}
   simp only [UInt64.toNat_one] at sum
   have wSlot : w.state.slot = next := by rw [processUpgrades_slot upgrades, ← advancedEq]
   have last : next % preset.SLOTS_PER_EPOCH = 0 := by
-    by_contra inside
-    have epochs := nextSlot_epoch_of_inside sum inside
     have later := UInt64.lt_iff_toNat_lt.mp crossing
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, wSlot] at later
-    omega
+    exact nextSlot_boundary_of_crossing sum later
   have epochs := nextSlot_epoch_of_boundary sum last
   simp only [epochIfLast, last, ↓reduceIte] at epochOk
   obtain ⟨middle, -, epochEvents, epochReplay, -⟩ :=

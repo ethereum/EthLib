@@ -259,7 +259,9 @@ private theorem floor_guards (h : Setting config checks g split fin pulled anc c
       (Nat.lt_of_le_of_lt (fork_le_of_chainSteps after.chainSteps) h.early)
       (.inl (Nat.le_trans electra (fork_le_of_chainSteps before.chainSteps))) addedOk
 
-/-- R's balance of a key that does not exit in the window falls only by its debit events. -/
+/-- R's balance of a key that is not withdrawable in the window falls only by its debit events.
+
+The key may exit in the window if it becomes withdrawable after it. -/
 theorem key_floorR_from (h : Setting config checks g split fin pulled anc counted V)
     -- The state `zs` lies on R's run from the finalized block.
     --

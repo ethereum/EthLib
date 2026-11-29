@@ -1370,7 +1370,7 @@ theorem key_stay_to (h : Setting config checks g split fin pulled anc counted V)
   · exact .inr ⟨by omega, c3 (by omega), c1⟩
 
 open DirectSafety.Apriori.Internal in
-/-- A key's balance on C's branch is at most R's balance, its debits, its credits and the gains. -/
+/-- On C's branch, a key's capped balance is at most R's balance, debits, `W`, credits and gains. -/
 theorem c_ceiling (h : Setting config checks g split fin pulled anc counted V)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     {e : BeaconState preset fork}
