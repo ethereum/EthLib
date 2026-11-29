@@ -2,17 +2,20 @@
 
 import argparse
 import contextlib
+import fcntl  # POSIX only: the suites run on Linux and macOS, as CI does.
 import hashlib
 import json
 import os
 import shutil
 import sys
 import tarfile
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from typing import Final
 
 # The test of each wheel runs the suites, and so this module, on Python 3.10 too.
 if sys.version_info >= (3, 11):
@@ -25,6 +28,9 @@ ROOT = Path(__file__).resolve().parent.parent
 SOURCES = "tests/sources.toml"
 ENVIRONMENT = "ETHLIB_ARCHIVES"
 CHUNK = 1 << 20
+# The seconds that one socket operation may wait, so that a stalled host fails the run.
+# It bounds each wait, not the whole transfer, which a slow link may need longer for.
+TIMEOUT: Final = 60
 UNPACKED = ".unpacked.json"
 
 
@@ -55,12 +61,7 @@ def load(root: Path = ROOT) -> dict[str, Archive]:
 def locked(cache: Path, archive: Archive):
     """Hold the lock of one archive in the cache, so that two processes do not write one file."""
     cache.mkdir(parents=True, exist_ok=True)
-    with (cache / f"{archive.sha256}.lock").open("w") as lock:
-        try:
-            import fcntl
-        except ImportError:
-            yield
-            return
+    with (cache / f"{archive.sha256}.lock").open("w", encoding="utf-8") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:
             yield
@@ -103,13 +104,23 @@ def _download(archive: Archive, cache: Path) -> Path:
     h, size = hashlib.sha256(), 0
     # Some hosts, such as csrc.nist.gov, refuse the default user agent of urllib.
     request = urllib.request.Request(archive.url, headers={"User-Agent": "ethlib-fetch-archives"})
-    with urllib.request.urlopen(request) as response, part.open("wb") as out:
-        for chunk in iter(lambda: response.read(CHUNK), b""):
-            size += len(chunk)
-            if size > archive.size:
-                break
-            h.update(chunk)
-            out.write(chunk)
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response, part.open("wb") as out:
+            for chunk in iter(lambda: response.read(CHUNK), b""):
+                size += len(chunk)
+                if size > archive.size:
+                    break
+                h.update(chunk)
+                out.write(chunk)
+    except TimeoutError as error:
+        part.unlink(missing_ok=True)
+        raise ArchiveError(f"{archive.url}: no answer within {TIMEOUT} seconds") from error
+    except urllib.error.URLError as error:
+        # A timeout while connecting arrives wrapped, as the reason of a `URLError`.
+        if not isinstance(error.reason, TimeoutError):
+            raise
+        part.unlink(missing_ok=True)
+        raise ArchiveError(f"{archive.url}: no answer within {TIMEOUT} seconds") from error
     if size != archive.size or h.hexdigest() != archive.sha256:
         part.unlink()
         raise ArchiveError(
@@ -172,11 +183,11 @@ def members(archive: Archive, cache: Path) -> list[str]:
     listing = cache / f"{archive.sha256}.members.json"
     with locked(cache, archive):
         if listing.is_file():
-            return json.loads(listing.read_text())
+            return json.loads(listing.read_text(encoding="utf-8"))
         source = _download(archive, cache)
         paths = (_member_path(name) for name, kind, _ in _entries(archive, source) if kind == FILE)
         names = sorted(path.as_posix() for path in paths if path is not None)
-        listing.write_text(json.dumps(names))
+        listing.write_text(json.dumps(names), encoding="utf-8")
     return names
 
 
@@ -193,7 +204,7 @@ def unpack(archive: Archive, cache: Path, paths: list[str]) -> Path:
     target = cache / archive.sha256
     with locked(cache, archive):
         record = target / UNPACKED
-        done = set(json.loads(record.read_text())) if record.is_file() else set()
+        done = set(json.loads(record.read_text(encoding="utf-8"))) if record.is_file() else set()
         finished = {PurePosixPath(d) for d in done}
         missing = {p for p in prefixes if not _prefixes_of(p, finished)}
         if not missing:
@@ -220,7 +231,9 @@ def unpack(archive: Archive, cache: Path, paths: list[str]) -> Path:
                 raise ArchiveError(f"{archive.name}: {name} is not a file or a directory")
         # The pass read the whole archive, so each matched path is complete even when another fails.
         target.mkdir(parents=True, exist_ok=True)
-        record.write_text(json.dumps(sorted(done | {p.as_posix() for p in matched}), indent=1))
+        record.write_text(
+            json.dumps(sorted(done | {p.as_posix() for p in matched}), indent=1), encoding="utf-8"
+        )
         if unmatched := sorted(p.as_posix() for p in missing - matched):
             raise ArchiveError(f"{archive.name}: no member under {', '.join(unmatched)}")
     return target

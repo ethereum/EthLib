@@ -6,8 +6,10 @@ import re
 import tarfile
 import tempfile
 import unittest
+import urllib.error
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 import fetch_archives as fetch
 
@@ -73,6 +75,54 @@ class Fetch(unittest.TestCase):
         data = tar_gz(MEMBERS)
         path = fetch.download(self.archive(data), self.cache)
         self.assertEqual(path.read_bytes(), data)
+
+    def test_a_stalled_download_fails_with_a_message_and_leaves_no_part(self):
+        archive = self.archive(tar_gz(MEMBERS))
+        timeouts = []
+
+        def urlopen(request, timeout):
+            timeouts.append(timeout)
+            raise urllib.error.URLError(TimeoutError())
+
+        with (
+            mock.patch.object(fetch.urllib.request, "urlopen", urlopen),
+            self.raises_exactly(f"{archive.url}: no answer within {fetch.TIMEOUT} seconds"),
+        ):
+            fetch.download(archive, self.cache)
+        self.assertEqual(timeouts, [fetch.TIMEOUT])
+        self.assertEqual(list(self.cache.glob("*.part")), [])
+
+    def test_a_download_that_stalls_midway_fails_with_a_message(self):
+        archive = self.archive(tar_gz(MEMBERS))
+
+        class Stalled:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exception):
+                return False
+
+            def read(self, size):
+                raise TimeoutError
+
+        with (
+            mock.patch.object(fetch.urllib.request, "urlopen", lambda request, timeout: Stalled()),
+            self.raises_exactly(f"{archive.url}: no answer within {fetch.TIMEOUT} seconds"),
+        ):
+            fetch.download(archive, self.cache)
+        self.assertEqual(list(self.cache.glob("*.part")), [])
+
+    def test_another_network_error_is_not_a_timeout(self):
+        archive = self.archive(tar_gz(MEMBERS))
+        error = urllib.error.URLError(ConnectionRefusedError())
+
+        def urlopen(request, timeout):
+            raise error
+
+        with mock.patch.object(fetch.urllib.request, "urlopen", urlopen):
+            with self.assertRaises(urllib.error.URLError) as caught:
+                fetch.download(archive, self.cache)
+        self.assertIs(caught.exception, error)
 
     def test_download_of_another_file_fails(self):
         with self.assertRaises(fetch.ArchiveError):

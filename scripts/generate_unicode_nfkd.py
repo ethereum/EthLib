@@ -18,7 +18,7 @@ def generate() -> str:
         raise ValueError("UnicodeData.txt differs from the pinned Unicode 16.0.0 file")
     mappings = {}
     classes = {}
-    for line in data.decode().splitlines():
+    for line in data.decode("utf-8").splitlines():
         fields = line.split(";")
         code = int(fields[0], 16)
         rank = int(fields[3])
@@ -45,7 +45,13 @@ def generate() -> str:
         return 0 <= code <= 0x10FFFF and not 0xD800 <= code <= 0xDFFF
 
     expanded = [(code, expand(code)) for code in sorted(mappings)]
-    assert all(scalar(code) and all(map(scalar, parts)) for code, parts in expanded)
+    for code, parts in expanded:
+        for value in (code, *parts):
+            if not scalar(value):
+                raise ValueError(
+                    f"U+{value:04X} in the mapping of U+{code:04X} is not a Unicode scalar value "
+                    "(U+0000 to U+10FFFF, without U+D800 to U+DFFF)"
+                )
     header = """module
 
 /-!
@@ -118,10 +124,10 @@ def main() -> None:
     args = parser.parse_args()
     expected = generate()
     if args.check:
-        if TARGET.read_text() != expected:
+        if TARGET.read_text(encoding="utf-8") != expected:
             raise SystemExit("Unicode normalization table is stale")
     else:
-        TARGET.write_text(expected)
+        TARGET.write_text(expected, encoding="utf-8")
 
 
 if __name__ == "__main__":
