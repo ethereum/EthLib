@@ -23,23 +23,8 @@ theorem simulate_sequenceFin_run_eq_pure
       (simulateQ randomOracle (computation index)).run cache =
         pure (values index, cache)) :
     (simulateQ randomOracle (Concrete.sequenceFin computation)).run cache =
-      pure (values, cache) := by
-  induction n with
-  | zero =>
-      have hvalues : (Fin.elim0 : Fin 0 → α) = values := by
-        funext index
-        exact Fin.elim0 index
-      simp [Concrete.sequenceFin, hvalues]
-  | succ n ih =>
-      rw [Concrete.sequenceFin, simulateQ_bind, StateT.run_bind, hrun 0]
-      simp only [pure_bind]
-      rw [simulateQ_bind, StateT.run_bind,
-        ih (fun index => computation index.succ)
-          (fun index => values index.succ) (fun index => hrun index.succ)]
-      simp only [pure_bind, simulateQ_pure, StateT.run_pure]
-      congr
-      funext index
-      exact Fin.cases rfl (fun _ => rfl) index
+      pure (values, cache) :=
+  XmssSecurity.sequenceFin_run_eq_pure computation cache values hrun
 
 theorem Concrete.keygen_signedChainValues_run_eq_pure
     (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec)
