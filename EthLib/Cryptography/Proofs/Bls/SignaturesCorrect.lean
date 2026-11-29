@@ -550,13 +550,6 @@ private theorem aggregate_scalars {α : Type} (l : List α) (f g : α → Fr) :
     simp only [List.map_cons, List.sum_cons]
     linear_combination ih
 
-/-- Zipping two maps of one list maps the list to pairs. -/
-private theorem zip_map_map {α β γ : Type} (l : List α) (f : α → β) (g : α → γ) :
-    (l.map f).zip (l.map g) = l.map fun x => (f x, g x) := by
-  induction l with
-  | nil => rfl
-  | cons x l ih => simp [ih]
-
 /-- Honest signatures on several messages aggregate to a signature that verifies.
 
 The messages need not differ, as the proof-of-possession scheme allows. -/
@@ -593,7 +586,7 @@ theorem aggregateVerify_aggregate (l : List (SecretKey × ByteArray))
       fun p => (keyPoint_spec p.1).1
     generalize (fun x : SecretKey × ByteArray => skToPk x.1) = keyOf at hkey ⊢
     rw [show signatureSubgroupCheck r = true from hsub, Bool.true_and, List.map_toArray,
-      List.map_map, List.zip_toArray, zip_map_map, List.mapM_toArray]
+      List.map_map, List.zip_toArray, List.zip_map', List.mapM_toArray]
     simp only [Function.comp_apply]
     rw [mapM_pairs keyOf hkey]
     dsimp only [Functor.map, Except.map]
