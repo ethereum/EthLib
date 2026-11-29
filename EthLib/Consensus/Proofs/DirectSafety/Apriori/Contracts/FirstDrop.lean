@@ -636,51 +636,6 @@ private theorem slashed_cross (ρn ρd s M k d g cap EB Pm Pn pen EB' : ℕ) (hM
     ring_nf
     omega
 
-/-- An upgrade from Fusaka lands at Glamsterdam or later. -/
-private theorem upgradeNext_glamsterdam_le {pre : ForkedBeaconState preset}
-    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}} (fulu : .fusaka ≤ pre.fork)
-    (computed : upgradeNext config checks pre = .ok post) : .glamsterdam ≤ post.val.fork := by
-  obtain ⟨fork, state⟩ := pre
-  cases fork <;>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw, throwThe,
-      MonadExceptOf.throw, reduceCtorEq] at computed <;>
-    dsimp only at fulu <;>
-    first
-      | exact absurd fulu (by decide)
-      | (obtain ⟨_, -, rfl⟩ := computed; dsimp only; decide)
-
-/-- From Fusaka, the upgrades of a slot that ends before Glamsterdam leave the state as it is. -/
-private theorem processUpgrades_eq_of_early {forked after : ForkedBeaconState preset}
-    (fulu : .fusaka ≤ forked.fork) (early : after.fork < .glamsterdam)
-    (computed : processUpgrades config checks forked = .ok after) : after = forked := by
-  rw [processUpgrades] at computed
-  split at computed
-  · exfalso
-    obtain ⟨next, nextOk, rest⟩ := bind_ok_iff.mp computed
-    have far := upgradeNext_glamsterdam_le fulu nextOk
-    have order := processUpgrades_fork_le rest
-    exact absurd (Nat.lt_of_le_of_lt (Nat.le_trans far order) early) (Nat.lt_irrefl _)
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed.symm
-
-/-- A slot step that crosses an epoch leaves the state within the bands of hysteresis. -/
-theorem hysteresis_of_crossing_slot {m n : ForkedBeaconState preset}
-    (ok : advanceSlotAcross config checks m = .ok n) (bands : preset.IncrementWithinUpwardBand)
-    (fulu : .fusaka ≤ m.fork) (early : n.fork < .glamsterdam)
-    (crossing : (getCurrentEpoch m.state).toNat < (getCurrentEpoch n.state).toNat) :
-    Hysteresis n.state := by
-  obtain ⟨next, advanced, upgraded⟩ := bind_ok_iff.mp ok
-  have slot : n.state.slot = next.slot := processUpgrades_slot upgraded
-  obtain rfl := processUpgrades_eq_of_early (forked := ⟨m.fork, next⟩) fulu early upgraded
-  have boundary : next.slot % preset.SLOTS_PER_EPOCH = 0 := by
-    by_contra inside
-    obtain ⟨nextSlot, cached, epoched, sum, -, -, rfl⟩ := advanceSlot_ok advanced
-    have same := nextSlot_epoch_of_inside sum (by simpa using inside)
-    rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat] at crossing
-    simp only at crossing
-    omega
-  exact hysteresis_of_advanceSlot bands advanced boundary
-
 /-- A step that crosses an epoch is a slot step. -/
 theorem slot_of_crossing {m n : ForkedBeaconState preset} (step : Step config checks m n)
     (crossing : (getCurrentEpoch m.state).toNat < (getCurrentEpoch n.state).toNat) :
@@ -707,101 +662,18 @@ private theorem penaltyDebit_le_floor (i : ℕ) (events : List (BalanceEvent pre
     (events.map (penaltyDebit i)).sum ≤ (events.map (floorPenaltyDebit i)).sum :=
   List.sum_le_sum fun e _ => by unfold floorPenaltyDebit; omega
 
-/-- At a state of a run from genesis, a key's effective balance is a whole number of increments. -/
-theorem FloorTrace.effective_aligned (run : Run config checks g x)
-    (genesis : Genesis (config := config) (checks := checks) g)
-    (aligned : MaxEffectiveBalancesAligned preset) (i : ℕ) :
-    effectiveAt x i % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 := by
-  have whole := (run.invariant genesis.invariant).aligned aligned
-  cases found : x.state.validators.data[i]? with
-  | none => simp [effectiveAt, found]
-  | some v =>
-    have := congrArg UInt64.toNat (whole v (Array.mem_of_getElem? found))
-    simpa [effectiveAt, found, UInt64.toNat_mod] using this
+set_option autoImplicit false
+/-- The balance plus non-pass debits bounds the effective balance up to the band and initial slack.
 
-/-- A slot step keeps the effective balance of a key, or sets it at most to its balance.
+A key unslashed at the start has a closed floor for either final slashing status.
 
-The update of the effective balances at an epoch's end is the only place that changes it. -/
-private theorem effective_origin_slot {f : Fork} {s t : BeaconState preset f}
-    (ok : advanceSlot config checks s = .ok t) (i : ℕ) (inside : i < s.validators.data.size)
-    (matched : t.balances.data.size = t.validators.data.size) :
-    effectiveAt ⟨f, t⟩ i = effectiveAt ⟨f, s⟩ i ∨
-      effectiveAt ⟨f, t⟩ i ≤ actualBalanceAt ⟨f, t⟩ i := by
-  have life := (registryLifecycle_advanceSlot ok).size_le
-  obtain ⟨next, cached, epoched, sum, cache, edge, rfl⟩ := advanceSlot_ok ok
-  obtain ⟨_, rfl⟩ := processSlot_ok cache
-  have cases : ∀ c : BeaconState preset f, epochIfLast config checks next c = .ok epoched →
-      processEpoch config checks c = .ok epoched ∨ epoched = c := by
-    intro c edge
-    unfold epochIfLast at edge
-    split at edge
-    · exact .inl edge
-    · exact .inr (Except.ok.inj edge).symm
-  rcases cases _ edge with epoch | rfl
-  · obtain ⟨before, after, kept, updated, validators, balances⟩ := balanceDrift_epoch epoch
-    have sizes := (sameSizes_processEffectiveBalanceUpdates updated).1
-    have insideTail : i < epoched.validators.data.size := by
-      simpa using Nat.lt_of_lt_of_le inside life
-    have insideBefore : i < before.validators.data.size := by
-      rw [validators] at insideTail
-      omega
-    have found : before.validators.data[i]? = some before.validators.data[i] :=
-      Array.getElem?_eq_getElem insideBefore
-    have insideBalance : i < before.balances.data.size := by
-      have m : epoched.balances.data.size = epoched.validators.data.size := matched
-      rw [balances, validators] at m
-      omega
-    have owned : before.balances.data[i]? = some before.balances.data[i] :=
-      Array.getElem?_eq_getElem insideBalance
-    obtain ⟨new, read, updatedOk⟩ :=
-      processEffectiveBalanceUpdates_effectiveBalance_eq updated found owned
-    have eNew : effectiveAt ⟨f, { epoched with slot := next }⟩ i = new.toNat := by
-      simp only [effectiveAt, validators, read, Option.map_some, Option.getD_some]
-    have bNew : actualBalanceAt ⟨f, { epoched with slot := next }⟩ i =
-        before.balances.data[i].toNat := by
-      simp only [actualBalanceAt, balances, owned, Option.map_some, Option.getD_some]
-    have keptS : effectiveAt ⟨f, before⟩ i = effectiveAt ⟨f, s⟩ i := kept i inside
-    rcases updatedEffectiveBalance_cases updatedOk with same | rounded
-    · left
-      rw [eNew, ← keptS, same]
-      simp [effectiveAt, found]
-    · right
-      rw [eNew, bNew, rounded, UInt64.toNat_min, toNat_rounded]
-      exact Nat.le_trans (Nat.min_le_left _ _) (Nat.sub_le _ _)
-  · exact .inl rfl
-
-/-- A step keeps the effective balance of a key, or sets it at most to its balance. -/
-private theorem effective_origin_step {m n : ForkedBeaconState preset}
-    (step : Step config checks m n) (i : ℕ) (inside : i < m.state.validators.data.size)
-    (matched : n.state.balances.data.size = n.state.validators.data.size)
-    (fulu : .fusaka ≤ m.fork) (early : n.fork < .glamsterdam) :
-    effectiveAt n i = effectiveAt m i ∨ effectiveAt n i ≤ actualBalanceAt n i := by
-  cases step with
-  | block engine signed due ok =>
-    exact .inl (effectiveKept_processBlock (applySignedBlock_ok ok).2.1 i inside)
-  | slot ok =>
-    obtain ⟨next, advanced, upgraded⟩ := bind_ok_iff.mp ok
-    obtain rfl := processUpgrades_eq_of_early (forked := ⟨m.fork, next⟩) fulu early upgraded
-    exact effective_origin_slot advanced i inside matched
-
-/-- The effective balance at the end of a run is the one at its start, or was set by an update.
-
-The update is at the last state where it changed, which splits the run in two. -/
-private def EffectiveOrigin {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (i : ℕ) : Prop :=
-  effectiveAt y i = effectiveAt x i ∨
-    ∃ (m : ForkedBeaconState preset) (pre : Run config checks x m) (post : Run config checks m y),
-      pre.append post = tail ∧ effectiveAt y i = effectiveAt m i ∧
-        effectiveAt m i ≤ actualBalanceAt m i ∧
-        effectiveAt m i % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0
-
-/-- The floor of a branch from its start: its effective balance stays within the potential.
-
-The potential is the balance plus the debits that are no pass penalties. -/
+The bound applies if the run starts from Fulu or stays on one fork. -/
 private def PotentialFloor {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (i : ValidatorIndex) (v : Validator) (events : List (BalanceEvent preset)) (M : ℕ) : Prop :=
-  -- The key is unslashed at the start.
-  ∀ ρn ρd slack : ℕ, .fusaka ≤ x.fork → preset.IncrementWithinUpwardBand → v.slashed = false →
+  ∀ ρn ρd slack : ℕ,
+    -- This bound applies on a fixed fork or to a run starting from Fulu.
+    (.fusaka ≤ x.fork ∨ y.fork ≤ x.fork) →
+    preset.IncrementWithinUpwardBand → v.slashed = false →
     effectiveAt x i.toNat ≤ actualBalanceAt x i.toNat + (preset.downwardBand + slack) →
     -- The rate bounds a pass penalty by a fraction of the effective balance.
     (∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
@@ -833,8 +705,12 @@ private def PotentialFloor {x y : ForkedBeaconState preset} (tail : Run config c
           preset.downwardBand (actualBalanceAt y i.toNat + nonPassDebt i events)
           (effectiveAt y i.toNat))
 
-/-- The per-key floor trace of a branch, for an activated key or a branch from Fulu. -/
-private theorem FloorTrace.run_of_le_cap_general_or_fulu
+/-- The trace accounts for the branch debits and bounds its high-water and slash marks.
+
+Assume the run ends before Gloas.
+
+Assume the key has an assigned activation, the run starts from Electra, or its fork is fixed. -/
+private theorem FloorTrace.run_of_le_cap_with_potential
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
@@ -842,7 +718,8 @@ private theorem FloorTrace.run_of_le_cap_general_or_fulu
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (i : ValidatorIndex) (v : Validator)
     (initial : x.state.validators.data[i.toNat]? = some v)
-    (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .fusaka ≤ x.fork)
+    (route : (v.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .pectra ≤ x.fork) ∨
+      y.fork ≤ x.fork)
     (low base quotient : Nat) (low_le : low ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
     (positive : 0 < quotient)
     (guards : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
@@ -878,9 +755,7 @@ private theorem FloorTrace.run_of_le_cap_general_or_fulu
           last.high ≤ max bound (effectiveAt y i.toNat) ∧
             ∀ h, last.slashedHigh = some h → h ≤ bound) ∧
         (v.slashed = true → last.slashedHigh = none) ∧
-        PotentialFloor tail i v events quotient ∧
-        (MaxEffectiveBalancesAligned preset → .fusaka ≤ x.fork →
-          EffectiveOrigin tail i.toNat) := by
+        PotentialFloor tail i v events quotient := by
   have assignedStart : v.slashed = true → v.exitEpoch ≠ FAR_FUTURE_EPOCH := fun slashed =>
     run_slashed_exit_assigned shared genesis caps delay i.toNat v
       initial
@@ -899,8 +774,7 @@ private theorem FloorTrace.run_of_le_cap_general_or_fulu
       omega
     refine ⟨⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩,
       .nil, rfl, by simp, le_rfl, v, initial, capped, by simp, ?_,
-      fun bound atStart _ => ⟨atStart.trans (Nat.le_max_left _ _), nofun⟩, fun _ => rfl, ?_,
-      fun _ _ => .inl rfl⟩
+      fun bound atStart _ => ⟨atStart.trans (Nat.le_max_left _ _), nofun⟩, fun _ => rfl, ?_⟩
     · intro p member
       have same : p = x := List.mem_singleton.mp member
       subst p
@@ -941,18 +815,20 @@ private theorem FloorTrace.run_of_le_cap_general_or_fulu
       · simp only [Run.append, split]
       · exact found
     obtain ⟨before, trace, balance, debt, effective, u, middle, capped, flagged, earlier,
-      priorHigh, priorNone, priorPot, priorOrigin⟩ := ih middleEarly middleEpoch priorGuards priorOk
+      priorHigh, priorNone, priorPot⟩ := ih middleEarly middleEpoch (route.imp_right (Nat.le_trans
+          step.chainStep.fork_le)) priorGuards priorOk
     obtain ⟨w, final, _⟩ := (Run.nil.snoc step).registryLifecycle.validators i.toNat u middle
     obtain ⟨retained, window, quotient_le, noCrossing⟩ := guards pre step .nil rfl w final
     obtain ⟨old, located, life⟩ := pre.registryLifecycle.validators i.toNat v initial
     have same := Option.some.inj (located.symm.trans middle)
     subst old
-    have assigned : u.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .fusaka ≤ m.fork :=
-      activated.imp (fun far => by rwa [life.activationEpoch far])
-        (fun fulu => Nat.le_trans fulu (fork_le_of_chainSteps pre.chainSteps))
+    have assigned : (u.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .pectra ≤ m.fork) ∨ n.fork ≤ m.fork :=
+      route.elim (fun act => .inl (act.imp (fun far => by rwa [life.activationEpoch far])
+          (fun electra => Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps))))
+        (fun fixed => .inr (Nat.le_trans fixed (fork_le_of_chainSteps pre.chainSteps)))
     obtain ⟨last, done, atEnd, exactDebt, highBound, capBound, used, later, stepHigh, marks,
       stepNone⟩ :=
-      FloorTrace.step_general_or_fulu shared pre genesis caps step early delay addedOk i v u w
+      FloorTrace.step_general_of_route shared pre genesis caps step early delay addedOk i v u w
         initial middle final assignedStart assigned
         (by
           cases flag : v.slashed
@@ -970,7 +846,7 @@ private theorem FloorTrace.run_of_le_cap_general_or_fulu
         have equal := Option.some.inj (located.symm.trans final)
         subst z
         simp [marked]
-    refine ⟨last, done, atEnd, ?_, highBound, w, final, capBound, used, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨last, done, atEnd, ?_, highBound, w, final, capBound, used, ?_, ?_, ?_, ?_⟩
     · simp only [exactEvents, List.map_append, List.sum_append]
       omega
     · intro p member
@@ -1001,9 +877,11 @@ private theorem FloorTrace.run_of_le_cap_general_or_fulu
             (evs.map (penaltyDebit i.toNat)).sum ≤ ρn * effectiveAt a i.toNat / ρd := by
         intro a b head edge rest split evs evsOk
         exact pass head edge (rest.snoc step) (by simp only [Run.append, split]) evs evsOk
-      have priorBoth := priorPot ρn ρd slack fulu bands unslashed start passPre u middle
-      have forkM : .fusaka ≤ m.fork := Nat.le_trans fulu (fork_le_of_chainSteps pre.chainSteps)
-      have altairM : .altair ≤ m.fork := Nat.le_trans (by decide) forkM
+      have priorBoth := priorPot ρn ρd slack (fulu.imp_right (Nat.le_trans step.chainStep.fork_le))
+          bands unslashed start passPre u middle
+      have stable : n.fork ≤ m.fork ∨ (.fusaka ≤ m.fork ∧ n.fork < .glamsterdam) :=
+        fulu.elim (fun f => .inr ⟨Nat.le_trans f (fork_le_of_chainSteps pre.chainSteps), early⟩)
+          (fun fixed => .inl (Nat.le_trans fixed (fork_le_of_chainSteps pre.chainSteps)))
       have room : i.toNat < m.state.validators.data.size :=
         Nat.lt_of_lt_of_le (Array.getElem?_eq_some_iff.mp initial).1 pre.registryLifecycle.size_le
       have ebCap : effectiveAt m i.toNat ≤ (withdrawalMaxEffectiveBalance preset m.fork u).toNat :=
@@ -1016,7 +894,7 @@ private theorem FloorTrace.run_of_le_cap_general_or_fulu
         exact UInt64.le_iff_toNat_le.mp mono
       let fresh : FloorAccount := ⟨actualBalanceAt m i.toNat, 0, effectiveAt m i.toNat, none⟩
       obtain ⟨last2, done2, balance2, debt2, -, -, used2, -, -, marks2, none2⟩ :=
-        FloorTrace.step_general_or_fulu shared pre genesis caps step early delay addedOk i v u w
+        FloorTrace.step_general_of_route shared pre genesis caps step early delay addedOk i v u w
           initial middle final assignedStart assigned
           (by
             cases flag : v.slashed
@@ -1088,11 +966,8 @@ private theorem FloorTrace.run_of_le_cap_general_or_fulu
       · have eq : getCurrentEpoch n.state = getCurrentEpoch m.state :=
           UInt64.le_antisymm (UInt64.le_iff_toNat_le.mpr sameEpoch)
             (currentEpoch_le_of_chainSteps (Run.nil.snoc step).chainSteps)
-        have replay1 : (Run.nil.snoc step).balanceEvents high = .ok added := by
-          simp [Run.balanceEvents, middleEpoch, addedOk, bind, Except.bind, pure, Except.pure]
-        obtain ⟨effKept, free, -, -⟩ :=
-          epoch_sync_data (Run.nil.snoc step) altairM early eq high replay1
-        have ebEq : effectiveAt n i.toNat = effectiveAt m i.toNat := effKept i.toNat room
+        have free := step_same_epoch_penaltyFree step eq addedOk
+        have ebEq := step_same_epoch_effective step eq i.toNat room
         have penZero := penaltyDebit_sum_zero_of_free free i.toNat
         have epochEq := congrArg UInt64.toNat eq
         rw [epochEq, ebEq]
@@ -1134,7 +1009,7 @@ private theorem FloorTrace.run_of_le_cap_general_or_fulu
           omega
         have ok := slot_of_crossing step crossing
         have succ := (ChainStep.slot ok).epoch_le_succ
-        have hyst := hysteresis_of_crossing_slot ok bands forkM early crossing
+        have hyst := EthLib.Consensus.hysteresis_of_crossing_slot ok bands stable crossing
         have matched : n.state.balances.data.size = n.state.validators.data.size :=
           reachable_balancesMatch (shared.append (pre.snoc step)) genesis
         have insideN : i.toNat < n.state.validators.data.size :=
@@ -1193,21 +1068,12 @@ private theorem FloorTrace.run_of_le_cap_general_or_fulu
             (priorBoth.2 hu hM)
             (by simp only [hu, Bool.true_eq_false, false_and, ↓reduceIte] at stepFloor; omega)
             rate (by omega)
-    · intro aligned fulu
-      have forkM : .fusaka ≤ m.fork := Nat.le_trans fulu (fork_le_of_chainSteps pre.chainSteps)
-      have room : i.toNat < m.state.validators.data.size :=
-        Nat.lt_of_lt_of_le (Array.getElem?_eq_some_iff.mp initial).1 pre.registryLifecycle.size_le
-      have matchedN : n.state.balances.data.size = n.state.validators.data.size :=
-        reachable_balancesMatch (shared.append (pre.snoc step)) genesis
-      rcases effective_origin_step step i.toNat room matchedN forkM early with kept | set
-      · rcases priorOrigin aligned fulu with prior | ⟨k, head, rest, split, eq, below, whole⟩
-        · exact .inl (kept.trans prior)
-        · exact .inr ⟨k, head, rest.snoc step, by simp only [Run.append, split], kept.trans eq,
-            below, whole⟩
-      · exact .inr ⟨n, pre.snoc step, .nil, rfl, rfl, set,
-          FloorTrace.effective_aligned (shared.append (pre.snoc step)) genesis aligned i.toNat⟩
 
-/-- The per-key accounting trace of a branch, from a floor. -/
+/-- The per-key trace covers every balance-path state and bounds its high-water and slash marks.
+
+Assume the run ends before Gloas.
+
+Assume the key has an assigned activation, the run starts from Electra, or its fork is fixed. -/
 theorem FloorTrace.run_of_le_cap_general
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
@@ -1216,8 +1082,9 @@ theorem FloorTrace.run_of_le_cap_general
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (i : ValidatorIndex) (v : Validator)
     (initial : x.state.validators.data[i.toNat]? = some v)
-    -- The key is activated, or the branch is from Fulu.
-    (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .fusaka ≤ x.fork)
+    -- A fixed fork also admits a key without an assigned activation epoch.
+    (route : (v.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .pectra ≤ x.fork) ∨
+      y.fork ≤ x.fork)
     -- The floor is at most the key's largest effective balance at the start.
     (low base quotient : Nat) (low_le : low ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
     (positive : 0 < quotient)
@@ -1268,12 +1135,16 @@ theorem FloorTrace.run_of_le_cap_general
   --
   -- Each step extends the trace, keeping the carried account.
   obtain ⟨last, trace, balance, debt, effective, w, final, capped, used, path, marks, none, -⟩ :=
-    FloorTrace.run_of_le_cap_general_or_fulu shared tail genesis caps delay early high endEpoch i v
-      initial activated low base quotient low_le positive guards replayed
+    FloorTrace.run_of_le_cap_with_potential shared tail genesis caps delay early high endEpoch i v
+      initial route low base quotient low_le positive guards replayed
   exact ⟨last, trace, balance, debt, effective, w, final, capped, used, path, marks, none⟩
 
-/-- The per-key floor trace of a branch from a floor, for an activated key or a branch from Fulu. -/
-theorem FloorTrace.run_of_le_cap_or_fulu
+/-- An initially unslashed key has a floor trace covering each state on the balance path.
+
+Assume the run ends before Gloas.
+
+Assume the key has an assigned activation, the run starts from Electra, or its fork is fixed. -/
+theorem FloorTrace.run_of_le_cap_of_route
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
@@ -1282,7 +1153,8 @@ theorem FloorTrace.run_of_le_cap_or_fulu
     (i : ValidatorIndex) (v : Validator)
     (initial : x.state.validators.data[i.toNat]? = some v)
     (unslashed : v.slashed = false)
-    (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .fusaka ≤ x.fork)
+    (route : (v.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .pectra ≤ x.fork) ∨
+      y.fork ≤ x.fork)
     (low base quotient : Nat) (low_le : low ≤ (withdrawalMaxEffectiveBalance preset x.fork v).toNat)
     (positive : 0 < quotient)
     (guards : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
@@ -1311,60 +1183,22 @@ theorem FloorTrace.run_of_le_cap_or_fulu
           (if c.slashedHigh.isSome then 1 else 0) ≤ (if w.slashed then 1 else 0) := by
   obtain ⟨last, trace, balance, debt, effective, w, final, capped, used, path, -⟩ :=
     FloorTrace.run_of_le_cap_general shared tail genesis caps delay early high endEpoch i v
-      initial activated low base quotient low_le positive
+      initial route low base quotient low_le positive
       (fun pre step post split w found => by
         obtain ⟨retained, short, quotient_le, noCrossing⟩ := guards pre step post split w found
         exact ⟨retained, ⟨fun _ => short, fun h => absurd h (by simp [unslashed])⟩, quotient_le,
           noCrossing⟩) replayed
   exact ⟨last, trace, balance, debt, effective, w, final, capped, used, path⟩
 
-/-- The potential floor and the origin of a branch from Fusaka, for a key that stays unslashed. -/
-private theorem FloorTrace.run_potential_core
-    (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (early : y.fork < .glamsterdam) (fulu : .fusaka ≤ x.fork) (high : Nat)
-    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    (i : ValidatorIndex) (v : Validator)
-    (initial : x.state.validators.data[i.toNat]? = some v)
-    (clean : ∀ w, y.state.validators.data[i.toNat]? = some w → w.slashed = false)
-    (quotient : Nat) (positive : 0 < quotient)
-    (guards : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
-      (step : Step config checks m n) (post : Run config checks n y),
-      (pre.snoc step).append post = tail → ∀ w, n.state.validators.data[i.toNat]? = some w →
-      (high + 1 < w.exitEpoch.toNat ∨
-        ∀ u, m.state.validators.data[i.toNat]? = some u → high + 1 < u.withdrawableEpoch.toNat) ∧
-      (getCurrentEpoch m.state).toNat < (getCurrentEpoch x.state).toNat +
-        preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat -
-          (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat ∧
-      quotient ≤ (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ∧
-      ∀ events, step.balanceEvents = .ok events → ∀ e ∈ events, e.source ≠ .crossing)
-    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
-    PotentialFloor tail i v events quotient ∧ v.slashed = false ∧
-      (MaxEffectiveBalancesAligned preset → EffectiveOrigin tail i.toNat) := by
-  have unslashed : v.slashed = false := by
-    cases flag : v.slashed
-    · rfl
-    · obtain ⟨z, found, marked⟩ := tail.slashedPersistence i.toNat v initial flag
-      have := clean z found
-      simp [marked] at this
-  obtain ⟨last, -, -, -, -, w, -, -, -, -, -, -, potential, origin⟩ :=
-    FloorTrace.run_of_le_cap_general_or_fulu shared tail genesis caps delay early high endEpoch i v
-      initial (Or.inr fulu) 0 0 quotient (Nat.zero_le _) positive
-      (fun pre step post split w found => by
-        obtain ⟨retained, short, quotient_le, noCrossing⟩ := guards pre step post split w found
-        exact ⟨retained, ⟨fun _ => short, fun h => absurd h (by simp [unslashed])⟩,
-          quotient_le, noCrossing⟩) replayed
-  exact ⟨potential, unslashed, fun aligned => origin aligned fulu⟩
+/-- A key that ends unslashed pays the initial effective-balance slack at most once.
 
-/-- The potential floor of a run whose effective balance starts above its balance, charged once.
-
-The guard keeps the exit or withdrawable epoch of the key after the call's cutoff at each state. -/
+Assume the run ends before Gloas and either starts from Fulu or stays on one fork. -/
 theorem FloorTrace.run_potential_floor_once
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (early : y.fork < .glamsterdam) (fulu : .fusaka ≤ x.fork)
+    (early : y.fork < .glamsterdam)
+    (route : .fusaka ≤ x.fork ∨ y.fork ≤ x.fork)
     (bands : preset.IncrementWithinUpwardBand) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (i : ValidatorIndex) (v : Validator)
@@ -1394,10 +1228,22 @@ theorem FloorTrace.run_potential_floor_once
           (min (actualBalanceAt x i.toNat) (withdrawalMaxEffectiveBalance preset x.fork v).toNat +
             preset.downwardBand) ≤
         ρd * (actualBalanceAt y i.toNat + D + preset.downwardBand) + ρn * slack := by
-  have core := FloorTrace.run_potential_core shared tail genesis caps delay early fulu high
-    endEpoch i v initial clean quotient positive guards replayed
+  have unslashed : v.slashed = false := by
+    cases flag : v.slashed
+    · rfl
+    · obtain ⟨z, found, marked⟩ := tail.slashedPersistence i.toNat v initial flag
+      have := clean z found
+      simp [marked] at this
+  obtain ⟨last, -, -, -, -, w, -, -, -, -, -, -, potential⟩ :=
+    FloorTrace.run_of_le_cap_with_potential shared tail genesis caps delay early high endEpoch i v
+      initial (route.elim (fun f => .inl (.inr (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka)
+          f))) Or.inr) 0 0 quotient (Nat.zero_le _) positive
+      (fun pre step post split w found => by
+        obtain ⟨retained, short, quotient_le, noCrossing⟩ := guards pre step post split w found
+        exact ⟨retained, ⟨fun _ => short, fun h => absurd h (by simp [unslashed])⟩,
+          quotient_le, noCrossing⟩) replayed
   obtain ⟨w, found, -⟩ := tail.registryLifecycle.validators i.toNat v initial
-  obtain ⟨-, closed⟩ := (core.1 ρn ρd slack fulu bands core.2.1 start pass w found).1
+  obtain ⟨-, closed⟩ := (potential ρn ρd slack route bands unslashed start pass w found).1
     (clean w found)
   refine ⟨nonPassDebt i events, ?_, ?_⟩
   · have := penaltyDebit_le_floor i.toNat events
@@ -1406,18 +1252,15 @@ theorem FloorTrace.run_potential_floor_once
   · refine Nat.le_trans closed (Nat.add_le_add_left ?_ _)
     split <;> simp
 
-/-- From Fusaka, a key unslashed at the start keeps its balance within the closed form of a slash.
+/-- An initially unslashed key satisfies the floor with one slash and one extra pass allowed.
 
-A slash charges `1 / M` of the potential.
-
-The stale pass after it is charged with one more pass than the unslashed closed form.
-
-The guard keeps the exit or withdrawable epoch of the key after the call's cutoff at each state. -/
+Assume the run ends before Gloas and either starts from Fulu or stays on one fork. -/
 theorem FloorTrace.run_potential_floor_slash
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (early : y.fork < .glamsterdam) (fulu : .fusaka ≤ x.fork)
+    (early : y.fork < .glamsterdam)
+    (route : .fusaka ≤ x.fork ∨ y.fork ≤ x.fork)
     (bands : preset.IncrementWithinUpwardBand) (high : Nat)
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (i : ValidatorIndex) (v : Validator)
@@ -1448,14 +1291,15 @@ theorem FloorTrace.run_potential_floor_slash
             preset.downwardBand)) ≤
         quotient * (ρd * (actualBalanceAt y i.toNat + D + preset.downwardBand) + ρn * slack) +
           ρd * (preset.downwardBand + slack) := by
-  obtain ⟨-, -, -, -, -, w, found, -, -, -, -, -, potential, -⟩ :=
-    FloorTrace.run_of_le_cap_general_or_fulu shared tail genesis caps delay early high endEpoch i v
-      initial (Or.inr fulu) 0 0 quotient (Nat.zero_le _) (by omega)
+  obtain ⟨-, -, -, -, -, w, found, -, -, -, -, -, potential⟩ :=
+    FloorTrace.run_of_le_cap_with_potential shared tail genesis caps delay early high endEpoch i v
+      initial (route.elim (fun f => .inl (.inr (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka)
+          f))) Or.inr) 0 0 quotient (Nat.zero_le _) (by omega)
       (fun pre step post split w found => by
         obtain ⟨retained, short, quotient_le, noCrossing⟩ := guards pre step post split w found
         exact ⟨retained, ⟨fun _ => short, fun h => absurd h (by simp [unslashed])⟩,
           quotient_le, noCrossing⟩) replayed
-  obtain ⟨old, slashed⟩ := potential ρn ρd slack fulu bands unslashed start pass w found
+  obtain ⟨old, slashed⟩ := potential ρn ρd slack route bands unslashed start pass w found
   refine ⟨nonPassDebt i events, ?_, ?_⟩
   · have := penaltyDebit_le_floor i.toNat events
     unfold nonPassDebt
@@ -1478,39 +1322,7 @@ theorem FloorTrace.run_potential_floor_slash
           (Nat.mul_le_mul_right _ fewer)).trans stale)
       · exact fresh
 
-/-- From Fusaka, a key's effective balance after a run is its start value or an update's.
-
-The guard keeps the exit or withdrawable epoch of the key after the call's cutoff at each state. -/
-theorem FloorTrace.run_effective_origin
-    (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (early : y.fork < .glamsterdam) (fulu : .fusaka ≤ x.fork)
-    (maxAligned : MaxEffectiveBalancesAligned preset) (high : Nat)
-    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    (i : ValidatorIndex) (v : Validator)
-    (initial : x.state.validators.data[i.toNat]? = some v)
-    (clean : ∀ w, y.state.validators.data[i.toNat]? = some w → w.slashed = false)
-    (quotient : Nat) (positive : 0 < quotient)
-    (guards : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
-      (step : Step config checks m n) (post : Run config checks n y),
-      (pre.snoc step).append post = tail → ∀ w, n.state.validators.data[i.toNat]? = some w →
-      (high + 1 < w.exitEpoch.toNat ∨
-        ∀ u, m.state.validators.data[i.toNat]? = some u → high + 1 < u.withdrawableEpoch.toNat) ∧
-      (getCurrentEpoch m.state).toNat < (getCurrentEpoch x.state).toNat +
-        preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat -
-          (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat ∧
-      quotient ≤ (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ∧
-      ∀ events, step.balanceEvents = .ok events → ∀ e ∈ events, e.source ≠ .crossing)
-    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
-    effectiveAt y i.toNat = effectiveAt x i.toNat ∨
-      ∃ (m : ForkedBeaconState preset) (pre : Run config checks x m)
-          (post : Run config checks m y),
-        pre.append post = tail ∧ effectiveAt y i.toNat = effectiveAt m i.toNat ∧
-          effectiveAt m i.toNat ≤ actualBalanceAt m i.toNat ∧
-          effectiveAt m i.toNat % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 := by
-  exact (FloorTrace.run_potential_core shared tail genesis caps delay early fulu high endEpoch i v
-    initial clean quotient positive guards replayed).2.2 maxAligned
+set_option autoImplicit true
 
 /-- The per-key accounting trace of a branch, from a floor. -/
 private theorem FloorTrace.run_of_le_cap
@@ -1552,8 +1364,8 @@ private theorem FloorTrace.run_of_le_cap
   -- A sweep or a switch to compounding leaves at least the floor, and the largest only grows.
   --
   -- Each step extends the trace, keeping the carried account.
-  FloorTrace.run_of_le_cap_or_fulu shared tail genesis caps delay early high endEpoch i v initial
-    unslashed (Or.inl activated) low base quotient low_le positive
+  FloorTrace.run_of_le_cap_of_route shared tail genesis caps delay early high endEpoch i v initial
+    unslashed (Or.inl (Or.inl activated)) low base quotient low_le positive
     (fun pre step post split w found => by
       obtain ⟨retained, rest⟩ := guards pre step post split w found
       exact ⟨Or.inl retained, rest⟩) replayed

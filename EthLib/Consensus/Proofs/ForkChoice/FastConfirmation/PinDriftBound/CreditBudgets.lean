@@ -914,7 +914,7 @@ theorem proposer_rewards_le (h : Setting config checks g split fin pulled anc co
     · refine stake_le_base (g := UInt64.toNat) (fun j => balanceAt pulled j) incPos
         (fun a _ b _ same => UInt64.toNat_inj.mp same) (fun a member => ?_)
         (fun a _ => Nat.le_trans (Nat.le_add_right _ _) (le_max_left _ _)) fun j =>
-          Nat.dvd_of_mod_eq_zero (FloorTrace.effective_aligned
+          Nat.dvd_of_mod_eq_zero (EthLib.Consensus.Run.effective_aligned
             (toFin.append (fromFin.append toPulled)) h.genesis h.aligned j)
       obtain ⟨w, found, active⟩ := (mem_getActiveValidatorIndices
         (pulled.validators.bound h.early)).mp (List.mem_toFinset.mp member)
@@ -2821,7 +2821,7 @@ private theorem step_slash_epoch {m n : ForkedBeaconState preset} (step : Step c
   cases step with
   | slot ok =>
     obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
-    obtain rfl := DirectSafety.Apriori.Internal.processUpgrades_eq_of_window upgraded fulu early
+    obtain rfl := EthLib.Consensus.processUpgrades_eq_of_window upgraded (.inr ⟨fulu, early⟩)
     have same := slashedFlagAt_advanceSlot advancedOk i
     rw [clean] at same
     exact absurd (same.symm.trans slashed) Bool.false_ne_true

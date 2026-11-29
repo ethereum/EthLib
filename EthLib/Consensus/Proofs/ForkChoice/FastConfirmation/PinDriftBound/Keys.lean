@@ -1215,8 +1215,7 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
         simp [Step.balancePath, advanced, Except.toOption]
       have fuluMiddle : Fork.fusaka ≤ middle.fork :=
         Nat.le_trans fulu (fork_le_of_chainSteps pre.chainSteps)
-      have same := DirectSafety.Apriori.Internal.processUpgrades_eq_of_window upgraded
-        fuluMiddle early
+      have same := EthLib.Consensus.processUpgrades_eq_of_window upgraded (.inr ⟨fuluMiddle, early⟩)
       subst same
       refine ⟨fun balanceFloor capFloor => ?_, fun aligned downs capFloor => ?_,
         fun ceil alignedHigh startCap balanceCeil capCeil => ?_,
@@ -3967,7 +3966,7 @@ private theorem Ctx.inv_step {g x z y q p' m : ForkedBeaconState preset} {high :
   have fuluQ : .fusaka ≤ q.fork :=
     Nat.le_trans c.fulu (fork_le_of_chainSteps (hz.append (rm.append ins)).chainSteps)
   exact ⟨claim', Ctx.hyst_start c (hz.append (rm.append (ins.snoc (Step.slot ok))))
-    (DirectSafety.Apriori.Internal.hysteresis_of_crossing_slot ok c.bands fuluQ pEarly
+    (EthLib.Consensus.hysteresis_of_crossing_slot ok c.bands (.inr ⟨fuluQ, pEarly⟩)
       (UInt64.lt_iff_toNat_lt.mp lt)) found'⟩
 
 /-- The potential claim holds at the start of the epoch of every state of the climb.

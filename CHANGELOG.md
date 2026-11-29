@@ -638,6 +638,9 @@ Not yet released.
 
 - `DirectSafety.Apriori.Internal.FloorTrace.run_potential_floor_slash` is public: a key unslashed at the start of a run keeps its balance within the closed form of a slash, over one more epoch.
   The pin's `segment_potential_slash` reads it for the floor of a key that the counting run slashes.
+  The clean and slashed potential bounds admit a fixed fork without an Altair floor; they retain the Fulu alternative and pre-Gloas endpoint.
+  The justified-pin endpoint still requires Fulu.
+  `run_potential_floor_once` and `run_potential_floor_slash` take `.inl fulu` or `.inr back`.
 
 - `Run.exit_activated` says that a validator with an assigned exit, in a run from genesis, has reached its activation epoch.
   It lets a reader of `Step.slashed_activated` discharge its `exited` premise.
@@ -818,23 +821,42 @@ Not yet released.
   For a deposit event from Electra, that sum is its funding credit.
   The pin's bound on the deposits credited to the active keys of the counting run reads it, in `deposit_each_le`.
 
-- `FloorTrace.step_general_or_fulu` and `FloorTrace.run_of_le_cap_or_fulu` extend the per-key floor trace to a key with no activation epoch, from Fulu.
+- `FloorTrace.step_general_of_route` and `FloorTrace.run_of_le_cap_of_route` extend the per-key floor trace to a key with no activation epoch.
+  Before Gloas, the floor trace also covers an unassigned key from Electra or on any fixed fork.
   They also accept a different guard in place of the final key's exit.
   It is that the withdrawable epoch of the key at the start of the step is past the call's epochs.
   The existing statements are the cases with the exit guard.
-  `FloorTrace.run_of_le_cap_general` takes the same guard and covers an activated key or a branch from Fulu.
-  `processUpgrades_eq_of_window` states that the upgrades from Fulu up to before Gloas leave the state as it is.
+  In `DirectSafety.Apriori.Internal.FloorTrace`, `step_general_of_route` replaces `step_general_or_fulu`; `run_of_le_cap_of_route` replaces `run_of_le_cap_or_fulu`.
+  Both, and `run_of_le_cap_general`, accept assigned activation or an Electra start in the left arm, or a fixed fork in the right.
+  For old Fulu calls, weaken the fork bound by `.pectra ≤ .fusaka` before injecting it.
+  `PinDrift.Internal.Run.balanceFloor_events_of_route` replaces `balanceFloor_events_or_fulu`.
+  Pass the widened trace route and omit initial `unslashed`; final `stays` suffices.
+  The debit inequality and other replay guards do not change.
+  `Consensus.processUpgrades_eq_of_window` moves from `DirectSafety.Apriori.Internal` to the fork-boundary proofs.
+  Pass `.inl back` or `.inr ⟨fulu, early⟩`.
   The pin's drift bound reads them for keys that are not yet active.
 
-- `FloorTrace.run_effective_origin` says where a key's effective balance after a run from Fusaka comes from.
-  It is its value at the start, or an update set it at most to the balance at the last state where it changed.
-  The run splits at that state, with the effective balance constant after it and aligned.
+- `Consensus.Step.block_balanceEvents_no_penalties` rules out penalty and inactivity sources in any successful block replay.
+  `DirectSafety.Apriori.Internal.step_same_epoch_penaltyFree` gives the same exclusion for any successfully replayed step within one epoch.
+  Neither takes `early`.
+  This does not extend the public potential bounds to Gloas.
+
+- `Consensus.Run.effective_origin` replaces `DirectSafety.Apriori.Internal.FloorTrace.run_effective_origin` and the pin's `PinDrift.Internal.cfloor_origin`.
+  It needs an initial index bound and either a fixed fork or the Fulu window, not a genesis prefix, aligned caps, or floor-replay guards.
+  The split gives funding at the witness and equality to the endpoint, not a modulus.
+  The origin statement gives equal effective balances at the split and end; it does not quantify over every intervening state's effective balance.
+  Callers with endpoint alignment can transport it by that equality.
+  `balanceDrift_slot_upper` and the member form of `reachable_effective_alignment` keep their existing contracts.
   The stay step of the pin's counting-branch floor reads it.
 
-- `FloorTrace.effective_aligned` says that a key's effective balance at a state of a run from genesis is a whole number of increments.
+- `Consensus.Run.effective_aligned` replaces `DirectSafety.Apriori.Internal.FloorTrace.effective_aligned` with the same premises and conclusion.
+  It says that a key's effective balance at a state of a run from genesis is a whole number of increments.
+  Update its qualified readers, including `ActiveRise`, `BalanceBounds`, `CreditBudgets`, `ExitCharges`, `HeaderSupplies` and `Whistleblower`.
   The pin's drift bound reads it.
 
-- `hysteresis_of_crossing_slot` says that a slot step to a later epoch, from Fusaka before Gloas, leaves the state within the bands of hysteresis.
+- `Consensus.hysteresis_of_crossing_slot` moves from `DirectSafety.Apriori.Internal` to the balance-drift proofs and takes those same alternatives.
+  It says that a slot step to a later epoch leaves the state within the bands of hysteresis.
+  The slot stays on one fork, or runs from Fulu to before Gloas.
   `DirectSafety.Apriori.Internal.slot_of_crossing` says that a step that ends in a later epoch is a slot step.
   The pin's claim about the keys that are pending at the start of an epoch reads them.
 

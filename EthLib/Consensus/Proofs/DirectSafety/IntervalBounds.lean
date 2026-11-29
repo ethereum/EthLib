@@ -853,6 +853,7 @@ private def intervalLoss_BlockEvent {fork : Fork} (start : BeaconState preset fo
       ((∃ sl, processProposerSlashing config checks s sl = .ok t) ∨
         ∃ sl, processAttesterSlashing config checks s sl = .ok t)) ∧
     e.source ≠ .consolidations ∧
+    (e.source ≠ .penalties ∧ e.source ≠ .inactivity) ∧
     ((e.source = .withdrawals ∨ e.source = .excess ∨ e.source = .penalties ∨
       e.source = .inactivity ∨ e.source = .crossing) → e.creditLimit = 0)
 
@@ -990,6 +991,7 @@ private theorem intervalLoss_block_record {fork : Fork} {start : BeaconState pre
         ((∃ sl, processProposerSlashing config checks pre.1 sl = .ok t) ∨
           ∃ sl, processAttesterSlashing config checks pre.1 sl = .ok t) := by
       intro h; cases h)
+    (free : source ≠ .penalties ∧ source ≠ .inactivity := by decide)
     (notPending : source ≠ .consolidations := by decide)
     (zeroCredit : ∀ credit debit, limits pre.1 = .ok (credit, debit) →
       (source = .withdrawals ∨ source = .excess ∨ source = .penalties ∨
@@ -1002,7 +1004,7 @@ private theorem intervalLoss_block_record {fork : Fork} {start : BeaconState pre
     (fun t credit debit limited computed => ⟨pre.1, t, rfl, rfl, prior.2.1,
       (provenance t computed).1,
       (provenance t computed).2.1, (provenance t computed).2.2 credit debit,
-      (fun source => ⟨(sized source).1, (sized source).2 t computed⟩), notPending,
+      (fun source => ⟨(sized source).1, (sized source).2 t computed⟩), notPending, free,
       zeroCredit credit debit limited⟩) ok
   simp only [recordBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
   obtain ⟨_, _, after, computed, rfl⟩ := ok
@@ -2555,6 +2557,44 @@ theorem _root_.EthLib.Consensus.Step.block_balanceEvents_slashed_nondebit {fork 
   have bound := intervalLoss_initial_slashing_balance (operation source).2 early i v found
   simpa [slashed] using bound
 
+/-- A successfully replayed block records no penalty or inactivity event. -/
+theorem _root_.EthLib.Consensus.Step.block_balanceEvents_no_penalties {fork : Fork}
+    {s t : BeaconState preset fork} {engine : ExecutionEngine preset fork}
+    {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, s⟩ = false}
+    {ok : applySignedBlock config checks engine s signed true = .ok t}
+    {events : List (BalanceEvent preset)}
+    (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
+    ∀ e ∈ events, e.source ≠ .penalties ∧ e.source ≠ .inactivity := by
+  by_cases early : fork < .glamsterdam
+  swap
+  · simp [Step.balanceEvents, early, throw] at replayed
+  intro e mem
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, free, _⟩ :=
+    (intervalLoss_sites_block early engine signed.message (Step.balanceEvents_block early
+        replayed)).2.2 e mem
+  exact free
+
+#print axioms Step.block_balanceEvents_no_penalties
+
+example {fork : Fork} {s t : BeaconState preset fork} {engine : ExecutionEngine preset fork}
+    {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, s⟩ = false}
+    {ok : applySignedBlock config checks engine s signed true = .ok t} (late : .glamsterdam ≤ fork)
+        :
+    (Step.block engine signed due ok).balanceEvents = .error (.accessor (.forkNotYetSpecified
+        fork)) := by
+  have early : ¬ fork < .glamsterdam := Nat.not_lt_of_ge late
+  simp only [Step.balanceEvents, early, ↓reduceDIte]
+  rfl
+
+example {fork : Fork} {s t : BeaconState preset fork} {engine : ExecutionEngine preset fork}
+    {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, s⟩ = false}
+    {ok : applySignedBlock config checks engine s signed true = .ok t} (early : fork <
+        .glamsterdam) :
+    ∃ events, (Step.block engine signed due ok).balanceEvents = .ok events ∧
+      ∀ e ∈ events, e.source ≠ .penalties ∧ e.source ≠ .inactivity := by
+  obtain ⟨events, replayed⟩ := (Step.block engine signed due ok).balanceEvents_ok early
+  exact ⟨events, replayed, Step.block_balanceEvents_no_penalties replayed⟩
+
 /-- A slashing site lowers no key that is unslashed at both its ends. -/
 private theorem intervalLoss_SlashingSite.nondebit {a b : ForkedBeaconState preset} {credit : Nat}
     (site : intervalLoss_SlashingSite config checks a b credit) (early : a.fork < .glamsterdam)
@@ -2672,7 +2712,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_credit_sources
       e.source = .inactivity ∨ e.source = .crossing) → e.creditLimit = 0 := by
     rcases kind with crossing | block | epoch
     · exact fun _ => crossing.2.2.2
-    · obtain ⟨_, _, _, _, _, _, _, _, _, _, zero⟩ := block
+    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, zero⟩ := block
       exact zero
     · exact epoch.2.2.2.2
   cases source : e.source <;> simp_all
@@ -2931,9 +2971,10 @@ theorem reachable_effective_alignment {g x : ForkedBeaconState preset}
     (aligned : MaxEffectiveBalancesAligned preset) (v : Validator)
     (found : v ∈ x.state.validators.data.toList) :
     v.effectiveBalance.toNat % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 := by
-  have whole := (run_justified_separated run genesis).1.aligned aligned v (by simpa using found)
-  have numeric := congrArg UInt64.toNat whole
-  simpa only [UInt64.toNat_mod, UInt64.reduceToNat] using numeric
+  have member : v ∈ x.state.validators.data := by simpa using found
+  obtain ⟨i, hi, eq⟩ := Array.mem_iff_getElem.mp member
+  have read : x.state.validators.data[i]? = some v := by simp [hi, eq]
+  simpa [effectiveAt, read] using run.effective_aligned genesis aligned i
 
 private theorem intervalLoss_effective_loss {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)

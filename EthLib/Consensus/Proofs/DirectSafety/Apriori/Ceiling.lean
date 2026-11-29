@@ -2083,35 +2083,12 @@ private theorem FloorTrace.slot_update {fork : Fork} {s t : BeaconState preset f
     rw [balance]
     omega
 
-/-- Between the first fork of Fulu and Gloas, the upgrades leave the state as it is. -/
-theorem processUpgrades_eq_of_window {z z' : ForkedBeaconState preset}
-    (ok : processUpgrades config checks z = .ok z') (fulu : .fusaka ≤ z.fork)
-    (early : z'.fork < .glamsterdam) : z' = z := by
-  have stays : z'.fork ≤ z.fork := by
-    rw [processUpgrades] at ok
-    split at ok
-    · obtain ⟨next, nextOk, rest⟩ := bind_ok_iff.mp ok
-      have later := processUpgrades_fork_le rest
-      have reached : Fork.glamsterdam ≤ next.val.fork := by
-        obtain ⟨fork, state⟩ := z
-        cases fork <;> dsimp only at fulu <;>
-          first
-            | exact absurd fulu (by decide)
-            | (simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
-                throwThe, MonadExceptOf.throw, reduceCtorEq] at nextOk
-               first
-                 | done
-                 | (obtain ⟨_, -, rfl⟩ := nextOk; exact Nat.le_refl _)
-                 | (obtain ⟨_, -, rfl⟩ := nextOk
-                    exact Nat.le_of_lt (by decide : Fork.glamsterdam < Fork.hegota)))
-      exact absurd (Nat.lt_of_le_of_lt (Nat.le_trans reached later) early) (Nat.lt_irrefl _)
-    · cases ok
-      exact Nat.le_refl _
-  exact processUpgrades_eq_of_fork_le ok stays
+set_option autoImplicit false
+/-- A slot extends the trace through the effective-balance update and preserves its debt.
 
-/-- Upgrades keep the effective balance of an activated key, or of any key from Fulu.
+Assume the step ends before Gloas.
 
-The reachable cap covers its high. -/
+Assume the key has an assigned activation, the step starts from Electra, or its fork is fixed. -/
 private theorem FloorTrace.slot_transport {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (ok : advanceSlotAcross config checks x = .ok y) (caps : CapOrder preset)
@@ -2120,7 +2097,8 @@ private theorem FloorTrace.slot_transport {g x y : ForkedBeaconState preset}
     (upgrades : processUpgrades config checks ⟨x.fork, advanced⟩ = .ok y)
     (i : Nat) (v w : Validator) (initial : x.state.validators.data[i]? = some v)
     (final : y.state.validators.data[i]? = some w)
-    (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .fusaka ≤ x.fork)
+    (route : (v.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .pectra ≤ x.fork) ∨
+      y.fork ≤ x.fork)
     {low base quotient : Nat} {a b : FloorAccount} (trace : FloorTrace low base quotient a b)
     (balance : b.balance = actualBalanceAt ⟨x.fork, advanced⟩ i)
     (high : effectiveAt x i ≤ b.high)
@@ -2132,10 +2110,12 @@ private theorem FloorTrace.slot_transport {g x y : ForkedBeaconState preset}
       last.high = max b.high (effectiveAt y i) := by
   obtain ⟨u, found, life⟩ := (registryLifecycle_advanceSlot advanceOk).validators i v initial
   have kept : effectiveAt y i = effectiveAt ⟨x.fork, advanced⟩ i := by
-    rcases activated with activated | fulu
+    rcases route with (activated | electra) | fixed
     · exact balanceDrift_upgrades_active upgrades i u found
         (by rwa [life.activationEpoch activated])
-    · rw [processUpgrades_eq_of_window upgrades fulu early]
+    · simp only [effectiveAt, processUpgrades_validators_of_electra (s := ⟨x.fork, advanced⟩)
+        electra early upgrades]
+    · rw [processUpgrades_eq_of_fork_le upgrades fixed]
   obtain ⟨last, done, balance, debt, slashed, raised⟩ := trace.slot_update advanceOk i
     (Array.getElem?_eq_some_iff.mp initial).1 balance high
   have tail : Run config checks x y := Run.nil.snoc (.slot ok)
@@ -2155,7 +2135,11 @@ private theorem FloorTrace.slot_transport {g x y : ForkedBeaconState preset}
     omega
   · rw [raised, ← kept]
 
-/-- A slot folds its epoch sites before updating the backed high-water mark. -/
+/-- A slot extends the trace across its events and bounds the final effective balance.
+
+Assume the step ends before Gloas.
+
+Assume the key has an assigned activation, the step starts from Electra, or its fork is fixed. -/
 private theorem FloorTrace.slot_step {g x m y : ForkedBeaconState preset}
     (shared : Run config checks g x) (pre : Run config checks x m)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
@@ -2167,7 +2151,8 @@ private theorem FloorTrace.slot_step {g x m y : ForkedBeaconState preset}
     (middle : m.state.validators.data[i.toNat]? = some u)
     (final : y.state.validators.data[i.toNat]? = some w)
     (assigned : v.slashed = true → v.exitEpoch ≠ FAR_FUTURE_EPOCH)
-    (activated : u.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .fusaka ≤ m.fork)
+    (route : (u.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .pectra ≤ m.fork) ∨
+      y.fork ≤ m.fork)
     (window : (v.slashed = false ∧
       (getCurrentEpoch m.state).toNat < (getCurrentEpoch x.state).toNat +
       preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat -
@@ -2246,15 +2231,27 @@ private theorem FloorTrace.slot_step {g x m y : ForkedBeaconState preset}
       exact (finish _ found).trans (ends _ found i.toNat)
   obtain ⟨last, done, atLast, lastDebt, flag, effective, cap, lastHigh⟩ := folded.slot_transport
     (shared.append pre) genesis ok caps early advanceOk upgrades i.toNat u w middle final
-      activated atBefore (by simpa only [kept] using effective)
+      route atBefore (by simpa only [kept] using effective)
       (by simpa only [kept] using capped)
+  have endBalance : actualBalanceAt y i.toNat = actualBalanceAt ⟨m.fork, advanced⟩ i.toNat := by
+    by_cases electra : .pectra ≤ m.fork
+    · have target : .pectra ≤ y.fork := Nat.le_trans electra (processUpgrades_fork_le (forked :=
+        ⟨m.fork, advanced⟩) upgrades)
+      have data := (processUpgrades_retained_data (s := ⟨m.fork, advanced⟩) electra early upgrades
+          target).2.1
+      simp only [actualBalanceAt, data]
+    · exact empty' rfl i.toNat
   exact ⟨before, last, folded, done, ⟨advanced, advanceOk, atBefore⟩,
-    atLast.trans (atBefore.trans (empty' rfl i.toNat).symm), lastDebt.symm,
+    atLast.trans (atBefore.trans endBalance.symm), lastDebt.symm,
     flag.symm, lastDebt.trans debt, effective, cap, by simpa only [flag] using used,
     by rw [lastHigh, kept], fun h hh => marks h (flag.symm.trans hh)⟩
 
-/-- One step of the floor trace, guarded by the final key's exit or its start withdrawable epoch. -/
-theorem FloorTrace.step_general_or_fulu {g x m y : ForkedBeaconState preset}
+/-- A step extends the floor trace and covers every state on its balance path.
+
+Assume the step ends before Gloas.
+
+Assume the key has an assigned activation, the step starts from Electra, or its fork is fixed. -/
+theorem FloorTrace.step_general_of_route {g x m y : ForkedBeaconState preset}
     (shared : Run config checks g x) (pre : Run config checks x m)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (step : Step config checks m y) (early : y.fork < .glamsterdam)
@@ -2265,7 +2262,8 @@ theorem FloorTrace.step_general_or_fulu {g x m y : ForkedBeaconState preset}
     (middle : m.state.validators.data[i.toNat]? = some u)
     (final : y.state.validators.data[i.toNat]? = some w)
     (assigned : v.slashed = true → v.exitEpoch ≠ FAR_FUTURE_EPOCH)
-    (activated : u.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .fusaka ≤ m.fork)
+    (route : (u.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .pectra ≤ m.fork) ∨
+      y.fork ≤ m.fork)
     (window : (v.slashed = false ∧
       (getCurrentEpoch m.state).toNat < (getCurrentEpoch x.state).toNat +
       preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat -
@@ -2338,7 +2336,7 @@ theorem FloorTrace.step_general_or_fulu {g x m y : ForkedBeaconState preset}
     obtain ⟨before, last, folded, done, ⟨advanced, advanceOk, atBefore⟩,
       balance', sameDebt, sameFlag, debt, effective, cap, used, raised, marks⟩ :=
       trace.slot_step shared pre genesis caps ok early delay replayed i v u w initial middle
-        final assigned activated window high endEpoch
+        final assigned route window high endEpoch
         (retained.imp_right (fun r => ⟨r, delay⟩)) noCrossing balance budget capped
         effective
     refine ⟨last, done, balance', debt, effective, cap, by omega, ?_, raised.le, marks, ?_⟩
@@ -2402,8 +2400,9 @@ private theorem FloorTrace.step_general {g x m y : ForkedBeaconState preset}
       last.high ≤ max b.high (effectiveAt y i.toNat) ∧
       (∀ h, last.slashedHigh = some h → b.slashedHigh = some h ∨ h = b.high) ∧
       (u.slashed = true → b.slashedHigh = none → last.slashedHigh = none) :=
-  FloorTrace.step_general_or_fulu shared pre genesis caps step early delay replayed i v u w initial
-    middle final assigned (Or.inl activated) window high endEpoch (Or.inl retained) noCrossing trace
+  FloorTrace.step_general_of_route shared pre genesis caps step early delay replayed i v u w initial
+    middle final assigned (Or.inl (Or.inl activated)) window high endEpoch (Or.inl retained)
+        noCrossing trace
     balance
     consumed capped effective positive quotient_le
 

@@ -4,6 +4,7 @@ import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.QuorumDriftBound
 import EthLib.Consensus.Proofs.Transition.SlashedFlags
 import EthLib.Consensus.Proofs.Transition.LookaheadActive
 import EthLib.Consensus.Proofs.DirectSafety.Apriori.BlockFold
+import EthLib.Consensus.Proofs.Preset
 import Mathlib.Algebra.Order.Floor.Div
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.PinDriftBound.Setting
 
@@ -268,7 +269,7 @@ theorem key_floorR_from (h : Setting config checks g split fin pulled anc counte
     (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : rest.balanceEvents high = .ok events)
     (i : ValidatorIndex) (val : Validator)
-    (initial : zs.validators.data[i.toNat]? = some val) (unslashed : val.slashed = false)
+    (initial : zs.validators.data[i.toNat]? = some val) (_unslashed : val.slashed = false)
     (stays : ∀ w, pulled.validators.data[i.toNat]? = some w → w.slashed = false)
     (retained : ∀ {m n : ForkedBeaconState preset} (before : Run config checks ⟨fork, zs⟩ m)
       (step : Step config checks m n) (after : Run config checks n ⟨fork, pulled⟩),
@@ -289,9 +290,9 @@ theorem key_floorR_from (h : Setting config checks g split fin pulled anc counte
   --
   -- No upgrade runs from Fulu, so no step records a crossing.
   obtain ⟨positive, guards⟩ := floor_guards h pre (y := pulled) (Nat.le_succ _)
-  refine Internal.Run.balanceFloor_events_or_fulu (toFin.append pre) rest h.genesis h.caps
+  refine Internal.Run.balanceFloor_events_of_route (toFin.append pre) rest h.genesis h.caps
     (Internal.Setting.delay h)
-    h.early high endEpoch i val initial unslashed (Or.inr h.fulu) _ positive ?_ stays replayed
+    h.early high endEpoch i val initial (.inr (Nat.le_refl _)) _ positive ?_ stays replayed
   intro m n before step after cut w found
   exact ⟨retained before step after cut w found, guards before step after⟩
 
@@ -393,8 +394,8 @@ theorem slashed_floor (h : Setting config checks g split fin pulled anc counted 
     exact envelope _ (by rw [atHead]; exact List.mem_cons_self)
   obtain ⟨last, trace, balance, debt, -, w, -, -, -, -, ceiling, startNone⟩ :=
     DirectSafety.Apriori.Internal.FloorTrace.run_of_le_cap_general (toFin.append toZ) tail
-      h.genesis h.caps (Internal.Setting.delay h) h.early high endEpoch i val initial (Or.inr
-        h.fulu)
+      h.genesis h.caps (Internal.Setting.delay h) h.early high endEpoch i val initial (.inr
+          (Nat.le_refl _))
       (min (actualBalanceAt ⟨fork, zs⟩ i.toNat)
         (withdrawalMaxEffectiveBalance preset fork val).toNat) top _
       (Nat.min_le_right _ _) positive
@@ -560,7 +561,7 @@ theorem segment_potential (h : Setting config checks g split fin pulled anc coun
     segment_guards h near i pre seg rest retained
   exact FloorTrace.run_potential_floor_once (toFin.append pre) seg h.genesis h.caps
     (Internal.Setting.delay h) early
-    h.fulu h.bands (getCurrentEpoch pulled).toNat endEpoch i valW initialW
+    (.inr (Nat.le_refl _)) h.bands (getCurrentEpoch pulled).toNat endEpoch i valW initialW
     (fun w found => Internal.unslashed_of_run rest found clean) quotient positive guards segOk slack
       ρn ρd
     start pass
@@ -614,12 +615,15 @@ private theorem segment_potential_slash (h : Setting config checks g split fin p
   obtain ⟨endEpoch, quotient, -, same, guards⟩ :=
     segment_guards h near i pre seg rest retained
   have two : 2 ≤ quotient := by
-    rw [same, Internal.parameters_of_fusaka h.fulu h.early]
-    exact h.facts.quotient
+    rw [same, minSlashingPenaltyQuotient_of_electra (Nat.le_trans (by decide : Fork.pectra ≤
+        .fusaka) h.fulu)]
+    simpa only [minSlashingPenaltyQuotient_of_electra (by decide : Fork.pectra ≤ .fusaka)] using
+        h.facts.quotient
   rw [← same]
   exact FloorTrace.run_potential_floor_slash (toFin.append pre) seg h.genesis h.caps
     (Internal.Setting.delay h) early
-    h.fulu h.bands (getCurrentEpoch pulled).toNat endEpoch i valW initialW unslashed quotient two
+    (.inr (Nat.le_refl _)) h.bands (getCurrentEpoch pulled).toNat endEpoch i valW initialW
+        unslashed quotient two
     guards segOk slack ρn ρd start pass
 
 /-- A state between two runs is of the fork of the start.
@@ -763,50 +767,6 @@ private theorem cfloor_balance_slash (h : Setting config checks g split fin pull
       (getCurrentEpoch e).toNat - (getCurrentEpoch fin).toNat :=
     Nat.sub_le_sub_right order _
   exact arithS _ D _ window (prefix_debit_le i before rest' D split) closed
-
-open DirectSafety.Apriori DirectSafety.Apriori.Internal in
-/-- The effective balance of a key at a prefix end of C's run is the finalized one or an update's.
-
-An update is at a state of the prefix.
-
-There the effective balance is aligned and at most the balance. -/
-theorem cfloor_origin (h : Setting config checks g split fin pulled anc counted V)
-    (e : BeaconState preset fork) (wholeRun : Run config checks ⟨fork, fin⟩ ⟨fork, e⟩)
-    (near : (getCurrentEpoch e).toNat ≤ (getCurrentEpoch pulled).toNat + 1)
-    {events : List (BalanceEvent preset)}
-    (replayed : wholeRun.balanceEvents (getCurrentEpoch pulled).toNat = .ok events)
-    (i : ValidatorIndex) (val : Validator) (initial : fin.validators.data[i.toNat]? = some val)
-    (clean : ∀ w, e.validators.data[i.toNat]? = some w → w.slashed = false)
-    (retained : ∀ {m n : ForkedBeaconState preset} (before : Run config checks ⟨fork, fin⟩ m)
-      (step : Step config checks m n) (after : Run config checks n ⟨fork, e⟩),
-      (before.snoc step).append after = wholeRun → ∀ w,
-      n.state.validators.data[i.toNat]? = some w →
-      ((getCurrentEpoch pulled).toNat + 1 < w.exitEpoch.toNat ∨
-        ∀ u, m.state.validators.data[i.toNat]? = some u →
-          (getCurrentEpoch pulled).toNat + 1 < u.withdrawableEpoch.toNat))
-    {p : ForkedBeaconState preset} (r1 : Run config checks ⟨fork, fin⟩ p)
-    (r2 : Run config checks p ⟨fork, e⟩) (whole : r1.append r2 = wholeRun) :
-    effectiveAt p i.toNat = effectiveAt (⟨fork, fin⟩ : ForkedBeaconState preset) i.toNat ∨
-      ∃ (w : ForkedBeaconState preset) (pre : Run config checks ⟨fork, fin⟩ w)
-          (post : Run config checks w p),
-        pre.append post = r1 ∧ effectiveAt p i.toNat = effectiveAt w i.toNat ∧
-          effectiveAt w i.toNat ≤ actualBalanceAt w i.toNat ∧
-          effectiveAt w i.toNat % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 := by
-  obtain ⟨toFin⟩ := h.toFin
-  obtain ⟨pFork, pState⟩ := p
-  obtain rfl : fork = pFork := (Internal.fork_eq_of_run r1 r2 (Nat.le_refl _)).symm
-  have early : (⟨fork, pState⟩ : ForkedBeaconState preset).fork < .glamsterdam :=
-    Nat.lt_of_le_of_lt (fork_le_of_chainSteps r2.chainSteps) h.early
-  obtain ⟨before, beforeOk, -⟩ := Run.balanceEvents_prefix r1 r2
-    (getCurrentEpoch pulled).toNat events (by rw [whole]; exact replayed)
-  obtain ⟨endEpoch, quotient, positive, -, guards⟩ := segment_guards h near i
-    Run.nil r1 r2 (fun before' step after cut' w found => retained before' step (after.append r2)
-      (by rw [Run.append_assoc, cut', whole]) w found)
-  exact FloorTrace.run_effective_origin toFin r1 h.genesis h.caps (Internal.Setting.delay h) early
-    h.fulu h.aligned
-    (getCurrentEpoch pulled).toNat endEpoch i val initial (fun w found => Internal.unslashed_of_run
-      r2 found
-      clean) quotient positive guards beforeOk
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- The effective balance of a key at a state of C's run is above a least value.
@@ -1506,7 +1466,7 @@ private theorem slot_compounding_kept {m n : ForkedBeaconState preset}
     ∃ w, n.state.validators.data[i]? = some w ∧
       hasCompoundingWithdrawalCredential w = hasCompoundingWithdrawalCredential v := by
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
-  obtain rfl := DirectSafety.Apriori.Internal.processUpgrades_eq_of_window upgraded fulu early
+  obtain rfl := EthLib.Consensus.processUpgrades_eq_of_window upgraded (.inr ⟨fulu, early⟩)
   obtain ⟨_, cached, epoched, _, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok advancedOk
   obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
   rcases epochIfLast_cases epochedOk with ⟨_, epochOk⟩ | ⟨_, rfl⟩
@@ -1862,7 +1822,7 @@ theorem passRate_le_leakAt (h : Setting config checks g split fin pulled anc cou
   have aligned : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ∣
       effectiveAt (⟨fork, m⟩ : ForkedBeaconState preset) v :=
     Nat.dvd_of_mod_eq_zero
-      (DirectSafety.Apriori.Internal.FloorTrace.effective_aligned (shared.append toM) h.genesis
+      (EthLib.Consensus.Run.effective_aligned (shared.append toM) h.genesis
         h.aligned v)
   have bandTotal := (total_band_of_setting h toM h.early inside totalOk pulledOk).1
   have band : 2 * T.toNat ≤ 3 * activeBalanceTotal m := by

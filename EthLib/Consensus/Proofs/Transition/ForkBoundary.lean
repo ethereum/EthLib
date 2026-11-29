@@ -362,4 +362,35 @@ theorem processUpgrades_nextFork_ne {forked after : ForkedBeaconState preset} {n
   have done := processUpgrades_upgradeDue computed
   simpa [upgradeDue, scheduled, processUpgrades_slot computed, first] using done
 
+
+set_option autoImplicit false
+/-- Successful upgrades leave the state unchanged if the fork does not advance.
+
+The same holds from Fulu when the result is before Gloas. -/
+theorem processUpgrades_eq_of_window {z z' : ForkedBeaconState preset}
+    (ok : processUpgrades config checks z = .ok z')
+    (stable : z'.fork ≤ z.fork ∨ (.fusaka ≤ z.fork ∧ z'.fork < .glamsterdam)) : z' = z := by
+  rcases stable with fixed | ⟨fulu, early⟩
+  · exact processUpgrades_eq_of_fork_le ok fixed
+  · have stays : z'.fork ≤ z.fork := by
+      rw [processUpgrades] at ok
+      split at ok
+      · obtain ⟨next, nextOk, rest⟩ := bind_ok_iff.mp ok
+        have later := processUpgrades_fork_le rest
+        have reached : Fork.glamsterdam ≤ next.val.fork := by
+          obtain ⟨fork, state⟩ := z
+          cases fork <;> dsimp only at fulu <;>
+            first
+              | exact absurd fulu (by decide)
+              | (simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
+                  throwThe, MonadExceptOf.throw, reduceCtorEq] at nextOk
+                 first
+                   | done
+                   | (obtain ⟨_, -, rfl⟩ := nextOk; exact Nat.le_refl _)
+                   | (obtain ⟨_, -, rfl⟩ := nextOk
+                      exact Nat.le_of_lt (by decide : Fork.glamsterdam < Fork.hegota)))
+        exact absurd (Nat.lt_of_le_of_lt (Nat.le_trans reached later) early) (Nat.lt_irrefl _)
+      · cases ok
+        exact Nat.le_refl _
+    exact processUpgrades_eq_of_fork_le ok stays
 end EthLib.Consensus

@@ -668,7 +668,7 @@ theorem created_first_state (h : Setting config checks g split fin pulled anc co
     cases found
     exact clean
   · -- the effective balance of a key within its balance is within the floor of the balance
-    have aligned := FloorTrace.effective_aligned (toFin.append (pre0.snoc step)) h.genesis
+    have aligned := EthLib.Consensus.Run.effective_aligned (toFin.append (pre0.snoc step)) h.genesis
       h.aligned v.toNat
     have within : effectiveAt (⟨fork, ns⟩ : ForkedBeaconState preset) v.toNat ≤
         actualBalanceAt (⟨fork, ns⟩ : ForkedBeaconState preset) v.toNat := by
@@ -898,7 +898,7 @@ private theorem cut_balance_core (h : Setting config checks g split fin pulled a
     rw [hBc, hHeq, Nat.mul_add Df _ _]
     omega
   have alignedC : balanceAt split v.toNat % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 :=
-    FloorTrace.effective_aligned (toFin.append fromFin) h.genesis h.aligned v.toNat
+    EthLib.Consensus.Run.effective_aligned (toFin.append fromFin) h.genesis h.aligned v.toNat
   have cappedC : balanceAt split v.toNat ≤
       (pinTerms config pulled anc fin).capFor v.toNat :=
     Nat.le_trans (Internal.effective_le_cap_pulled h fromFin tail v.toNat)
@@ -2378,7 +2378,7 @@ theorem earlier_charge (h : Setting config checks g split fin pulled anc counted
   have fuluZ : .fusaka ≤ z.fork :=
     Nat.le_trans h.fulu (fork_le_of_chainSteps pre0.chainSteps)
   have hyst : Hysteresis cc.state :=
-    hysteresis_of_crossing_slot ok h.bands fuluZ ccEarly (by omega)
+    EthLib.Consensus.hysteresis_of_crossing_slot ok h.bands (.inr ⟨fuluZ, ccEarly⟩) (by omega)
   -- the key is in the registry at the first state of the epoch of the charge
   have fixedC : getCurrentEpoch p.state ≤ activityFixedEpoch cc.state := by
     rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]

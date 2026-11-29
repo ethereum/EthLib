@@ -811,9 +811,9 @@ theorem balances_aligned (h : Setting config checks g split fin pulled anc count
   obtain ⟨shared⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
   obtain ⟨toPulled⟩ := h.toPulled
-  exact ⟨DirectSafety.Apriori.Internal.FloorTrace.effective_aligned
+  exact ⟨EthLib.Consensus.Run.effective_aligned
     (shared.append (fromFin.append toPulled)) h.genesis h.aligned i,
-    DirectSafety.Apriori.Internal.FloorTrace.effective_aligned shared h.genesis h.aligned i⟩
+    EthLib.Consensus.Run.effective_aligned shared h.genesis h.aligned i⟩
 
 /-- With aligned effective balances, the ceiling is a whole number of increments. -/
 theorem ebUp_aligned (h : Setting config checks g split fin pulled anc counted V) (i : ℕ) :
@@ -1893,7 +1893,8 @@ theorem prefix_envelope (h : Setting config checks g split fin pulled anc counte
           (Run.nil_append _)
         have capped := Internal.effective_le_cap_at (shared.append toC) h.genesis h.caps
           v.toNat
-        have aligned := FloorTrace.effective_aligned (shared.append toC) h.genesis h.aligned v.toNat
+        have aligned := EthLib.Consensus.Run.effective_aligned (shared.append toC) h.genesis
+            h.aligned v.toNat
         have rounded := rounded_mono preset.EFFECTIVE_BALANCE_INCREMENT.toNat
           (show effectiveAt (⟨fork, c⟩ : ForkedBeaconState preset) v.toNat ≤ B by omega)
         omega
@@ -2370,7 +2371,7 @@ private theorem pass_of_leak (h : Setting config checks g split fin pulled anc c
     Internal.quarter_base_ok h.facts perOk ((getTotalActiveBalance pulled).toOption.getD 0)
   have rate := Internal.passRate_le_leakAt h pre startE totalOk pqOk i.toNat
   exact rate.trans (leaky _ (Nat.dvd_of_mod_eq_zero
-    (FloorTrace.effective_aligned (shared.append pre) h.genesis h.aligned i.toNat)))
+    (EthLib.Consensus.Run.effective_aligned (shared.append pre) h.genesis h.aligned i.toNat)))
 
 /-- The floor of the potential, in naturals.
 
@@ -3164,7 +3165,7 @@ private theorem floorC_stay (h : Setting config checks g split fin pulled anc co
     finEB ≤ effectiveAt z i.toNat := by
   obtain ⟨toFin⟩ := h.toFin
   have incPos := h.bands.1
-  have alignedFin := FloorTrace.effective_aligned toFin h.genesis h.aligned i.toNat
+  have alignedFin := EthLib.Consensus.Run.effective_aligned toFin h.genesis h.aligned i.toNat
   have aligned : finEB % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 := by
     rw [hfin]
     exact alignedFin
@@ -3211,14 +3212,14 @@ private theorem floorC_stay (h : Setting config checks g split fin pulled anc co
     have atN := floorAt (before.snoc step) (after.append rest) eqn
     by_cases down : effectiveAt (⟨fork, mS⟩ : ForkedBeaconState preset) i.toNat ≤ finEB
     · omega
-    have alignedM := FloorTrace.effective_aligned (toFin.append before) h.genesis h.aligned i.toNat
+    have alignedM := EthLib.Consensus.Run.effective_aligned (toFin.append before) h.genesis
+        h.aligned i.toNat
     have gap := add_le_of_lt_of_aligned alignedM aligned (by omega)
-    have origin := Internal.cfloor_origin h counted (fromFin.append tailC) h.near replayed i val
-      initial
-      clean retained before ((Run.nil.snoc step).append (after.append rest))
-      (by rw [Run.append_assoc]; exact eqn)
-    rcases origin with same | ⟨w, pre, post, hpre, hm, hle, -⟩
+    rcases before.effective_origin (.inl (Nat.le_refl _)) i.toNat inside with same | ⟨w, pre, post,
+        hpre, hm, hle⟩
     · omega
+    have oldModulus : effectiveAt w i.toNat % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 := hm ▸
+        alignedM
     have wSame := Internal.fork_eq_of_run pre post (Nat.le_refl _)
     obtain ⟨wF, wS⟩ := w
     obtain rfl : fork = wF := wSame.symm

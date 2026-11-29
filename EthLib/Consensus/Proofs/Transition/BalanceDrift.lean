@@ -954,22 +954,56 @@ private theorem balanceDrift_update_upper {f : Fork} {s t : BeaconState preset f
     · simpa [effectiveAt, BeaconState.putValidator, Serialization.Ssz.RootedForkList.data_set,
         Ne.symm eq] using previous.2
 
+/-- A slot keeps an existing effective balance or leaves it no greater than its actual balance. -/
+private theorem effective_origin_slot {f : Fork} {s t : BeaconState preset f}
+    (ok : advanceSlot config checks s = .ok t) (i : ℕ) (inside : i < s.validators.data.size) :
+    effectiveAt ⟨f, t⟩ i = effectiveAt ⟨f, s⟩ i ∨
+      effectiveAt ⟨f, t⟩ i ≤ actualBalanceAt ⟨f, t⟩ i := by
+  have life := (registryLifecycle_advanceSlot ok).size_le
+  obtain ⟨next, cached, epoched, sum, cache, edge, rfl⟩ := advanceSlot_ok ok
+  obtain ⟨_, rfl⟩ := processSlot_ok cache
+  have cases : ∀ c : BeaconState preset f, epochIfLast config checks next c = .ok epoched →
+      processEpoch config checks c = .ok epoched ∨ epoched = c := by
+    intro c edge
+    unfold epochIfLast at edge
+    split at edge
+    · exact .inl edge
+    · exact .inr (Except.ok.inj edge).symm
+  rcases cases _ edge with epoch | rfl
+  · obtain ⟨before, after, kept, updated, validators, balances⟩ := balanceDrift_epoch epoch
+    have sizes := (sameSizes_processEffectiveBalanceUpdates updated).1
+    have insideTail : i < epoched.validators.data.size := by
+      simpa using Nat.lt_of_lt_of_le inside life
+    have insideBefore : i < before.validators.data.size := by
+      rw [validators] at insideTail
+      omega
+    have found : before.validators.data[i]? = some before.validators.data[i] :=
+      Array.getElem?_eq_getElem insideBefore
+    obtain ⟨balance, owned⟩ := processEffectiveBalanceUpdates_owned updated found
+    obtain ⟨new, read, updatedOk⟩ :=
+      processEffectiveBalanceUpdates_effectiveBalance_eq updated found owned
+    have eNew : effectiveAt ⟨f, { epoched with slot := next }⟩ i = new.toNat := by
+      simp only [effectiveAt, validators, read, Option.map_some, Option.getD_some]
+    have bNew : actualBalanceAt ⟨f, { epoched with slot := next }⟩ i =
+        balance.toNat := by
+      simp only [actualBalanceAt, balances, owned, Option.map_some, Option.getD_some]
+    have keptS : effectiveAt ⟨f, before⟩ i = effectiveAt ⟨f, s⟩ i := kept i inside
+    rcases updatedEffectiveBalance_cases updatedOk with same | rounded
+    · left
+      rw [eNew, ← keptS, same]
+      simp [effectiveAt, found]
+    · right
+      rw [eNew, bNew, rounded, UInt64.toNat_min, toNat_rounded]
+      exact Nat.le_trans (Nat.min_le_left _ _) (Nat.sub_le _ _)
+  · exact .inl rfl
+
 theorem balanceDrift_slot_upper {f : Fork} {s t : BeaconState preset f}
     (ok : advanceSlot config checks s = .ok t)
     (i : Nat) (inside : i < s.validators.data.size) :
     effectiveAt ⟨f, t⟩ i ≤ max (effectiveAt ⟨f, s⟩ i) (actualBalanceAt ⟨f, t⟩ i) := by
-  simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-  obtain ⟨next, _, cached, cache, advanced, advance, rfl⟩ := ok
-  obtain ⟨_, rfl⟩ := processSlot_ok cache
-  unfold epochIfLast at advance
-  split at advance
-  · obtain ⟨before, after, kept, updated, validators, balances⟩ := balanceDrift_epoch advance
-    have bound := balanceDrift_update_upper updated i
-    have same := kept i inside
-    rw [same] at bound
-    simpa only [effectiveAt, actualBalanceAt, validators, balances] using bound
-  · cases advance
-    exact Nat.le_max_left _ _
+  rcases effective_origin_slot ok i inside with kept | funded
+  · rw [kept]; exact Nat.le_max_left _ _
+  · exact funded.trans (Nat.le_max_right _ _)
 
 private theorem balanceDrift_upgrade_upper {s : ForkedBeaconState preset}
     {t : {t : ForkedBeaconState preset // s.fork < t.fork}}
@@ -2216,4 +2250,89 @@ theorem getBeaconProposerIndex_slashDebit
 
 end SlashDebit
 
+
+set_option autoImplicit false
+/-- An epoch-crossing slot ends within the hysteresis bands if the fork does not advance.
+
+The same holds from Fulu when the slot ends before Gloas. -/
+theorem hysteresis_of_crossing_slot {m n : ForkedBeaconState preset}
+    (ok : advanceSlotAcross config checks m = .ok n) (bands : preset.IncrementWithinUpwardBand)
+    (stable : n.fork ≤ m.fork ∨ (.fusaka ≤ m.fork ∧ n.fork < .glamsterdam))
+    (crossing : (getCurrentEpoch m.state).toNat < (getCurrentEpoch n.state).toNat) :
+    Hysteresis n.state := by
+  obtain ⟨next, advanced, upgraded⟩ := bind_ok_iff.mp ok
+  have slot : n.state.slot = next.slot := processUpgrades_slot upgraded
+  obtain rfl := processUpgrades_eq_of_window (z := ⟨m.fork, next⟩) upgraded stable
+  have boundary : next.slot % preset.SLOTS_PER_EPOCH = 0 := by
+    by_contra inside
+    obtain ⟨nextSlot, cached, epoched, sum, -, -, rfl⟩ := advanceSlot_ok advanced
+    have same := nextSlot_epoch_of_inside sum (by simpa using inside)
+    rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat] at crossing
+    simp only at crossing
+    omega
+  exact hysteresis_of_advanceSlot bands advanced boundary
+
+/-- A reachable effective balance is a whole number of increments when the caps are aligned. -/
+theorem Run.effective_aligned {g x : ForkedBeaconState preset} (run : Run config checks g x)
+    (genesis : Genesis config checks g)
+    (aligned : MaxEffectiveBalancesAligned preset) (i : ℕ) :
+    effectiveAt x i % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 := by
+  have whole := (run.invariant genesis.invariant).aligned aligned
+  cases found : x.state.validators.data[i]? with
+  | none => simp [effectiveAt, found]
+  | some v =>
+    have := congrArg UInt64.toNat (whole v (Array.mem_of_getElem? found))
+    simpa [effectiveAt, found, UInt64.toNat_mod] using this
+
+/-- A step keeps an existing effective balance or leaves it backed by its ending balance.
+
+The step stays on one fork or runs from Fulu to before Gloas. -/
+private theorem effective_origin_step {m n : ForkedBeaconState preset}
+    (step : Step config checks m n) (i : ℕ) (inside : i < m.state.validators.data.size)
+    (stable : n.fork ≤ m.fork ∨ (.fusaka ≤ m.fork ∧ n.fork < .glamsterdam)) :
+    effectiveAt n i = effectiveAt m i ∨ effectiveAt n i ≤ actualBalanceAt n i := by
+  cases step with
+  | block engine signed due ok =>
+    exact .inl (effectiveKept_processBlock (applySignedBlock_ok ok).2.1 i inside)
+  | slot ok =>
+    obtain ⟨next, advanced, upgraded⟩ := bind_ok_iff.mp ok
+    obtain rfl := processUpgrades_eq_of_window (z := ⟨m.fork, next⟩) upgraded stable
+    exact effective_origin_slot advanced i inside
+
+/-- An existing effective balance keeps its start value or has a funded origin on the run.
+
+The run stays on one fork or starts from Fulu and ends before Gloas. -/
+theorem Run.effective_origin {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y)
+    (stable : y.fork ≤ x.fork ∨ (.fusaka ≤ x.fork ∧ y.fork < .glamsterdam))
+    (i : Nat) (inside : i < x.state.validators.data.size) :
+    effectiveAt y i = effectiveAt x i ∨
+      ∃ (m : ForkedBeaconState preset) (pre : Run config checks x m) (post : Run config checks m y),
+        pre.append post = tail ∧ effectiveAt y i = effectiveAt m i ∧
+          effectiveAt m i ≤ actualBalanceAt m i := by
+  induction tail with
+  | nil => exact .inl rfl
+  | @snoc m n pre step ih =>
+    have xm := fork_le_of_chainSteps pre.chainSteps
+    have mn := step.chainStep.fork_le
+    have mid : m.fork ≤ x.fork ∨ (.fusaka ≤ x.fork ∧ m.fork < .glamsterdam) :=
+      stable.elim (fun fixed => .inl (Nat.le_trans mn fixed))
+        (fun ⟨f, e⟩ => .inr ⟨f, Nat.lt_of_le_of_lt mn e⟩)
+    have last : n.fork ≤ m.fork ∨ (.fusaka ≤ m.fork ∧ n.fork < .glamsterdam) :=
+      stable.elim (fun fixed => .inl (Nat.le_trans fixed xm))
+        (fun ⟨f, e⟩ => .inr ⟨Nat.le_trans f xm, e⟩)
+    have room := Nat.lt_of_lt_of_le inside pre.registryLifecycle.size_le
+    rcases effective_origin_step step i room last with kept | set
+    · rcases ih mid with same | ⟨k, head, rest, split, eq, below⟩
+      · exact .inl (kept.trans same)
+      · exact .inr ⟨k, head, rest.snoc step, by simp only [Run.append, split], kept.trans eq, below⟩
+    · exact .inr ⟨n, pre.snoc step, .nil, rfl, rfl, set⟩
+
+
+#print axioms processUpgrades_eq_of_window
+#print axioms hysteresis_of_crossing_slot
+#print axioms Run.effective_aligned
+#print axioms effective_origin_slot
+#print axioms effective_origin_step
+#print axioms Run.effective_origin
 end EthLib.Consensus
