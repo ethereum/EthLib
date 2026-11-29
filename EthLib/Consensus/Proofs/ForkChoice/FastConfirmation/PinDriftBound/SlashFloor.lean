@@ -85,6 +85,7 @@ The run stays in its starting epoch or enters the next epoch on its final slot s
 
 A pass charge requires an epoch change and a successful total-active-balance read at the split. -/
 theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config checks g m)
+    -- The preset orders its caps, and the withdrawal delay and the slashing quotient are positive.
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (positive :
@@ -102,14 +103,17 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
     -- Before Fulu the key needs an assigned activation; its exit must outlast the next epoch.
     (i : ℕ) (val : Validator) (hval : m.state.validators.data[i]? = some val)
     (hact : val.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .fusaka ≤ m.fork)
+    -- A key that starts unslashed needs a slashing vector of positive length.
     (vector : val.slashed = false → 0 < preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat)
     (hexit : ∀ w, n.state.validators.data[i]? = some w →
       (getCurrentEpoch m.state).toNat + 1 < w.exitEpoch.toNat)
-    -- If it is slashed at `m`, its delayed slashing penalty must not be due in the epoch of `m`.
+    -- If slashed at `m`, its start epoch plus half the vector is below its withdrawable epoch.
     (hslash : val.slashed = true → (getCurrentEpoch m.state).toNat +
       (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat < val.withdrawableEpoch.toNat)
+    -- The lesser of the starting balance and `C` is at most the key's largest effective balance.
     (C : ℕ) (hC : min (actualBalanceAt m i) C ≤
        (withdrawalMaxEffectiveBalance preset m.fork val).toNat)
+    -- The run replays successfully from its starting epoch.
     {events : List (BalanceEvent preset)}
     (replayed : r.balanceEvents (getCurrentEpoch m.state).toNat = .ok events) :
     ∃ (z : ForkedBeaconState preset) (pre : Run config checks m z) (post : Run config checks z n),

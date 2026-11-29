@@ -2579,9 +2579,11 @@ Its withdrawable epoch is at least the run's end epoch.
 
 The replay keeps steps whose input epoch is at most `high + 1`.
 
-The run starts at a state reached from genesis at or after Electra and ends before Gloas. -/
-theorem Run.exiting_deposit_credit_zero {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+The run starts at a state with the state invariant, at or after Electra.
+
+It ends before Gloas. -/
+theorem Run.exiting_deposit_credit_zero {x y : ForkedBeaconState preset}
+    (holds : Invariant x.state)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam)
     (high : ℕ) {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events)
@@ -2595,7 +2597,7 @@ theorem Run.exiting_deposit_credit_zero {g x y : ForkedBeaconState preset}
       obtain ⟨-, post, -⟩ := Run.contains_split tail (Step.slot ok) contained
       have earlyW : w.fork < .glamsterdam :=
         Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
-      have kept := PinDrift.Internal.Run.events_kept shared genesis tail electra ok contained
+      have kept := PinDrift.Internal.Run.events_kept holds tail electra ok contained
         earlyW replayedEs e member source
       exact ⟨kept.1, kept.2.1, kept.2.2.1⟩)
     i v found exited held
@@ -2641,9 +2643,11 @@ The replay keeps steps whose input epoch is at most `high + 1`.
 
 This may exclude the first step.
 
-The run starts at a state reached from genesis at or after Electra and ends before Gloas. -/
-theorem Run.charge_deposit_credit_zero {g a b y : ForkedBeaconState preset}
-    (shared : Run config checks g a) (genesis : Genesis (config := config) (checks := checks) g)
+The run starts at a state with the state invariant, at or after Electra.
+
+It ends before Gloas. -/
+theorem Run.charge_deposit_credit_zero {a b y : ForkedBeaconState preset}
+    (holds : Invariant a.state)
     (step : Step config checks a b) (post : Run config checks b y) (electra : .pectra ≤ a.fork)
     (early : y.fork < .glamsterdam) (high : ℕ)
     {events : List (BalanceEvent preset)}
@@ -2657,8 +2661,10 @@ theorem Run.charge_deposit_credit_zero {g a b y : ForkedBeaconState preset}
   obtain ⟨es, replayedS⟩ := step.balanceEvents_ok bEarly
   obtain ⟨later, replayedP⟩ := post.balanceEvents_ok early high
   -- The rest of the run credits nothing, from the record at the first step's end.
-  have second := PinDrift.Internal.Run.exiting_deposit_credit_zero (shared.append (Run.nil.snoc
-    step)) genesis post
+  --
+  -- The invariant crosses the first step.
+  have second := PinDrift.Internal.Run.exiting_deposit_credit_zero
+    ((Run.nil.snoc step).invariant holds) post
     (Nat.le_trans electra step.chainStep.fork_le) early high replayedP i w found exited held
   by_cases counted : (getCurrentEpoch a.state).toNat ≤ high + 1
   · -- The replay keeps the first step, which credits nothing either.
@@ -3538,12 +3544,10 @@ private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
     (Or.inr ⟨z, pre, ok, rfl, same, step⟩) i val found (Or.inl activated)
     (fun _ => by have := c.vector; omega) exit
     (fun slashed => by
-      -- The old guard at the end epoch implies the new one at the starting epoch.
+      -- The run ends one epoch after it starts, so the end guard gives the start guard.
       have later := slashedCond slashed
-      have forward := UInt64.le_iff_toNat_le.mp
-        (currentEpoch_le_of_chainSteps (pre.snoc (Step.slot ok)).chainSteps)
-      have half : (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat =
-          preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat / 2 := by simp
+      rw [step] at later
+      simp only [UInt64.toNat_div, UInt64.reduceToNat]
       omega)
     (withdrawalMaxEffectiveBalance preset m.fork val).toNat (Nat.min_le_right _ _) replayed
   have zForkLe : z'.fork ≤ n.fork := fork_le_of_chainSteps post'.chainSteps
@@ -3694,12 +3698,10 @@ private theorem Ctx.inside {g x m n : ForkedBeaconState preset} {high : ℕ}
     positiveQ seg (Nat.le_trans (by decide) fuluM) early (Or.inl same) i val found
     (Or.inl activated) (fun _ => by have := c.vector; omega) exit
     (fun slashed => by
-      -- The old guard at the end epoch implies the new one at the starting epoch.
+      -- The run stays in its starting epoch, so the end guard is the start guard.
       have later := slashedCond slashed
-      have forward := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps seg.chainSteps)
-      have half : (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat =
-          preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat / 2 := by simp
-      omega)
+      rw [same] at later
+      simpa only [UInt64.toNat_div, UInt64.reduceToNat] using later)
     (withdrawalMaxEffectiveBalance preset m.fork val).toNat (Nat.min_le_right _ _) replayed
   rw [minSlashingPenaltyQuotient_of_electra (Nat.le_trans (by decide) fuluM),
     ← minSlashingPenaltyQuotient_of_electra (by decide : Fork.pectra ≤ .fusaka)] at ineq

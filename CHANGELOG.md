@@ -1398,8 +1398,8 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, the pin's deposit-credit and one-epoch balance bounds hold from Electra to before Gloas ([#2056](https://github.com/ethereum/EthLib/issues/2056)).
-  This is part of #2056; the pin endpoint keeps its Fulu floor.
+- In Lean, the pin's deposit-credit and one-epoch balance bounds hold from Electra to before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  The pin endpoint keeps its Fulu floor.
   `Consensus.Run.registryKept` replaces `PinDrift.Internal.kept_run`.
   Its new home is `Consensus/Proofs/Transition/RegistryKept.lean`.
   It starts from Electra rather than Fulu and drops the ceiling on the run's end fork.
@@ -1417,6 +1417,8 @@ Not yet released.
   Its pre-Gloas bound applies to the contained slot's end instead of the run's end.
   Derive it from the former bound by suffix fork monotonicity.
   Use `.le` where only a weak conclusion is needed.
+  `Run.events_kept`, `PinDrift.Internal.Run.exiting_deposit_credit_zero` and `PinDrift.Internal.Run.charge_deposit_credit_zero` take the state invariant at the run's start in place of a run from genesis.
+  For a start reached from genesis, pass `shared.invariant genesis.invariant`.
   `PinDrift.Internal.Run.exiting_deposit_credit_zero` takes an Electra floor instead of Fulu.
   So does `PinDrift.Internal.Run.charge_deposit_credit_zero` in `PinDriftBound/Keys.lean`.
   Both allow the run's end epoch to equal the key's withdrawable epoch.

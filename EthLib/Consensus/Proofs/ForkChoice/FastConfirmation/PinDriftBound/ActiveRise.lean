@@ -198,7 +198,8 @@ private theorem exited_credit_ceiling
     Internal.newly_slashed_unwithdrawable h.genesis h.caps (shared.append (fromFin.append pre))
       step foundA foundB cleanA slashedB
   have exitLt := Internal.exitEpoch_toNat_lt_of_ne_far unset
-  have deposits := Internal.Run.exiting_deposit_credit_zero shared h.genesis (fromFin.append pre)
+  have deposits := Internal.Run.exiting_deposit_credit_zero (shared.invariant h.genesis.invariant)
+    (fromFin.append pre)
     (Nat.le_trans (by decide) h.fulu) aEarly highC wholeR i u foundFin exitLt
     (by rw [← constant]; exact lateA.le)
   have index : i.toUInt64.toNat = i := toNat_toUInt64_of_lt

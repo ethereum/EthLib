@@ -155,7 +155,9 @@ private theorem kept_slot {u w : ForkedBeaconState preset} (electra : .pectra �
 
 The withdrawable epoch of a key with an assigned exit can only rise, and only for a slashed key.
 
-The block succeeds from Electra with matching validator and balance arrays. -/
+The block is a checked signed block that succeeds from Electra, with no upgrade due.
+
+Its input has matching validator and balance arrays. -/
 private theorem kept_block {fork : Fork} {a t : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
     {due : upgradeDue config ⟨fork, a⟩ = false}

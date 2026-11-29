@@ -735,8 +735,9 @@ private theorem charge_credits_to (h : Setting config checks g split fin pulled 
     refine Nat.le_zero.mp
       ((Internal.scan_le_events (fun _ => false) (fun s => decide (s = .deposits)) (· = .deposits)
         (by intro s; simp) _ highC v hR).trans (Nat.le_of_eq ?_))
-    exact Internal.Run.charge_deposit_credit_zero (toX.append (before.append r))
-      h.genesis step post (by rw [aFork]; exact Nat.le_trans (by decide) h.fulu) yEarly highC hR
+    exact Internal.Run.charge_deposit_credit_zero
+      ((toX.append (before.append r)).invariant h.genesis.invariant) step post
+      (by rw [aFork]; exact Nat.le_trans (by decide) h.fulu) yEarly highC hR
       v.toNat inside w foundB exited (held w foundB).le
   -- the credits of the run from the epoch's start, by source
   have gross := Internal.credits_le_sources (toX.append before) h.genesis
@@ -1623,7 +1624,8 @@ private theorem previousOnlyKeys_uncharged_key
     refine Nat.le_zero.mp
       ((Internal.scan_le_events (fun _ => false) (fun s => decide (s = .deposits)) (· = .deposits)
         (by intro s; simp) tailC highC v replayedC).trans (Nat.le_of_eq ?_))
-    exact Internal.Run.exiting_deposit_credit_zero (shared.append fromFin) h.genesis tailC
+    exact Internal.Run.exiting_deposit_credit_zero
+      ((shared.append fromFin).invariant h.genesis.invariant) tailC
       (Nat.le_trans (by decide) h.fulu) h.early highC replayedC v.toNat v0 found0 exited held.le
   have credEq : Internal.credC tailC highC v.toNat = Internal.propC tailC highC v.toNat := by
     have split := Internal.credC_split tailC highC v.toNat

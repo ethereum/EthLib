@@ -291,11 +291,10 @@ theorem Step.deposit_input {u w : ForkedBeaconState preset}
 
 Its input epoch is strictly before the run's end epoch.
 
-The run starts at a state reached from genesis at or after Electra.
+The run starts at a state with the state invariant, at or after Electra.
 
 The contained slot ends before Gloas. -/
-theorem Run.events_kept {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+theorem Run.events_kept {x y : ForkedBeaconState preset} (holds : Invariant x.state)
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
     {u w : ForkedBeaconState preset} (ok : advanceSlotAcross config checks u = .ok w)
     (contained : tail.Contains (Step.slot ok)) (early : w.fork < .glamsterdam)
@@ -317,7 +316,7 @@ theorem Run.events_kept {g x y : ForkedBeaconState preset}
   have electraU : .pectra ≤ u.fork := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
   -- The steps of the run before the slot keep the registry.
   have run : RegistryKept x.state u.state :=
-    Run.registryKept (shared.invariant genesis.invariant) electra pre
+    Run.registryKept holds electra pre
   -- A slot step records a deposit event only for the pending deposits of its epoch pass.
   --
   -- So the event starts at the input of that pass.

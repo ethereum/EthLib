@@ -3023,8 +3023,9 @@ private theorem slashed_deposit_held (h : Setting config checks g split fin pull
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) h.early
   have fuluU : .fusaka ≤ u.fork := Nat.le_trans h.fulu (fork_le_of_chainSteps pre.chainSteps)
   have toU := (toFin.append fromFin).append pre
-  obtain ⟨-, wdKept, -, size, persist, sameEpoch⟩ := Internal.Run.events_kept toU h.genesis
-    (Run.nil.snoc (Step.slot ok)) (Nat.le_trans (by decide) fuluU) ok (.last .nil _) earlyW
+  obtain ⟨-, wdKept, -, size, persist, sameEpoch⟩ := Internal.Run.events_kept
+    (toU.invariant h.genesis.invariant) (Run.nil.snoc (Step.slot ok))
+    (Nat.le_trans (by decide) fuluU) ok (.last .nil _) earlyW
     replayedEs e inStep dep
   obtain ⟨au, foundU⟩ : ∃ au, u.state.validators.data[i]? = some au :=
     ⟨_, Array.getElem?_eq_getElem
