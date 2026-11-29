@@ -3,6 +3,7 @@
 import contextlib
 import importlib.util
 import io
+import os
 import subprocess
 import tempfile
 import unittest
@@ -148,6 +149,29 @@ class Modes(unittest.TestCase):
             )
             (root / "old.py").write_text("# One.\n# Two.\n")
             self.assertEqual(self.run_main(root, "--all"), (0, "No wrapped comment lines.\n"))
+
+    def usage_error(self, root: Path, *args: str) -> str:
+        stderr = io.StringIO()
+        with self.assertRaises(SystemExit) as raised, contextlib.redirect_stderr(stderr):
+            self.run_main(root, *args)
+        self.assertEqual(raised.exception.code, 2)
+        return stderr.getvalue().splitlines()[-1].partition(": error: ")[2]
+
+    def test_one_mode_exactly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for args in ((), ("--all", "a.py")):
+                with self.subTest(args=args):
+                    message = self.usage_error(Path(tmp), *args)
+                    self.assertEqual(message, "give --all or at least one file")
+
+    def test_all_outside_a_repository_is_a_usage_error(self):
+        environment = {"LC_ALL": "C", "LANGUAGE": "C", "GIT_CEILING_DIRECTORIES": "/"}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, environment):
+            self.assertEqual(
+                self.usage_error(Path(tmp), "--all"),
+                "git ls-files -z -- *.py:"
+                " fatal: not a git repository (or any of the parent directories): .git",
+            )
 
 
 if __name__ == "__main__":

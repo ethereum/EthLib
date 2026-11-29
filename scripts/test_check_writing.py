@@ -539,7 +539,11 @@ class ChangedFileRegressionTests(unittest.TestCase):
             with self.assertRaises(SystemExit) as result:
                 WRITING.main(["check_writing.py", "--base", "missing-base"])
         self.assertEqual(result.exception.code, 2)
-        self.assertIn("git failed", error.getvalue())
+        self.assertEqual(
+            error.getvalue().splitlines()[-1].partition(": error: ")[2],
+            "git merge-base --end-of-options missing-base HEAD:"
+            " fatal: Not a valid object name missing-base",
+        )
         with mock.patch("sys.stderr", io.StringIO()), mock.patch("sys.stdin", io.StringIO("")):
             with self.assertRaises(SystemExit) as result:
                 WRITING.main(

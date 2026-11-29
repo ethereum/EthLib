@@ -1,11 +1,15 @@
 """Tests of `check_python_boundary.py` on small repositories in a temporary directory."""
 
+import contextlib
 import importlib.util
+import io
+import os
 import subprocess
 import tempfile
 import typing
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 
@@ -222,6 +226,26 @@ class CheckAll(unittest.TestCase):
                 f"{boundary.ALLOWLIST}:2: expected `path function rule` with a rule in"
                 f" {sorted(boundary.RULES)}, got {WRAPPER + ' call shift'!r}",
             ],
+        )
+
+
+class Usage(unittest.TestCase):
+    def test_outside_a_repository_is_a_usage_error(self) -> None:
+        environment = {"LC_ALL": "C", "LANGUAGE": "C", "GIT_CEILING_DIRECTORIES": "/"}
+        stderr = io.StringIO()
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            mock.patch.dict(os.environ, environment),
+            mock.patch.object(boundary, "ROOT", Path(directory)),
+            contextlib.redirect_stderr(stderr),
+            self.assertRaises(SystemExit) as raised,
+        ):
+            boundary.main(["check_python_boundary.py"])
+        self.assertEqual(raised.exception.code, 2)
+        self.assertEqual(
+            stderr.getvalue().splitlines()[-1].partition(": error: ")[2],
+            "git ls-files -z --cached --others --exclude-standard -- bindings/python/ethlib:"
+            " fatal: not a git repository (or any of the parent directories): .git",
         )
 
 

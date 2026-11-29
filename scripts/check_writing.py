@@ -754,7 +754,7 @@ def main(argv: list[str]) -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument(
         "--base",
-        help="check each paragraph, list item or table cell of a file "
+        help="check each paragraph, list item or table cell of a tracked file "
         "with a line added since the merge base",
     )
     mode.add_argument("--stdin", metavar="LABEL", help="check Markdown from standard input")
@@ -806,7 +806,7 @@ def main(argv: list[str]) -> int:
             parser.error("give --base, --stdin, or at least one file")
         found = diagnostics + check_blocks(blocks, args.vocabulary) + lengths
     except GitError as error:
-        parser.error(f"git failed: {error}")
+        parser.error(str(error))
     except (OSError, ValueError) as error:
         parser.error(str(error))
     report(found, args.github, label_is_file)

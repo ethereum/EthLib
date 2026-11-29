@@ -1,52 +1,21 @@
 """Tests of `git_files.py` on small repositories in a temporary directory."""
 
+import copy
 import os
-import subprocess
-import tempfile
+import pickle
+import sys
 import unittest
-from pathlib import Path
 from unittest import mock
 
-from git_files import GitError, added_lines, git, line_count, untracked_lines
+from git_files import GitError, _line_count, added_lines, git, untracked_lines
+from git_repository import GitRepository
 
 
 def lean(path: str) -> bool:
     return path.endswith(".lean")
 
 
-class Repository(unittest.TestCase):
-    def setUp(self) -> None:
-        # The tests read no configuration of the machine or the user.
-        environment = {
-            key: value for key, value in os.environ.items() if not key.startswith("GIT_")
-        }
-        environment.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
-        patcher = mock.patch.dict(os.environ, environment, clear=True)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
-        self.git("init", "-q", "-b", "base")
-        self.git("config", "user.name", "t")
-        self.git("config", "user.email", "t@t")
-        self.git("config", "commit.gpgsign", "false")
-        self.git("config", "core.hooksPath", os.devnull)
-
-    def git(self, *args: str) -> None:
-        subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True)
-
-    def write(self, files: dict[str, str]) -> None:
-        for name, text in files.items():
-            (self.root / name).write_text(text, encoding="utf-8")
-
-    def commit(self, files: dict[str, str]) -> None:
-        self.write(files)
-        self.git("add", ".")
-        self.git("commit", "-q", "-m", "commit")
-
-
-class AddedLines(Repository):
+class AddedLines(GitRepository):
     def test_committed_staged_and_unstaged_lines(self) -> None:
         old = "a\nb\nc\n"
         self.commit({"Old.lean": old, "Doc.md": "y\n"})
@@ -61,6 +30,15 @@ class AddedLines(Repository):
             {"New.lean": {1, 2}, "Old.lean": {1, 4}, "Staged.lean": {1}},
         )
 
+    def test_lines_that_the_base_adds_after_the_fork_are_not_the_branch_s(self) -> None:
+        self.commit({"Shared.lean": "a\nb\nc\n"})
+        self.git("checkout", "-q", "-b", "topic")
+        self.commit({"Shared.lean": "a\nb\nc\nd\n"})
+        self.git("checkout", "-q", "base")
+        self.commit({"Shared.lean": "A\nb\nc\n", "Master.lean": "m\n"})
+        self.git("checkout", "-q", "topic")
+        self.assertEqual(added_lines(self.root, "base", lean), {"Shared.lean": {4}})
+
     def test_deleted_files_and_removed_lines_add_nothing(self) -> None:
         self.commit({"Gone.lean": "a\n", "Shrunk.lean": "a\nb\n"})
         self.write({"Shrunk.lean": "a\n"})
@@ -73,6 +51,14 @@ class AddedLines(Repository):
         self.write({"New Name.lean": "a\nb\nc\nd\ne\n"})
         self.git("add", ".")
         self.assertEqual(added_lines(self.root, "base", lean), {"New Name.lean": {5}})
+
+    def test_a_file_that_becomes_a_link_is_listed(self) -> None:
+        self.commit({"Target.lean": "t\n", "Link.lean": "a\nb\n"})
+        (self.root / "Link.lean").unlink()
+        (self.root / "Link.lean").symlink_to("Target.lean")
+        self.git("add", ".")
+        # The new content of a link is the path that it holds, on one line.
+        self.assertEqual(added_lines(self.root, "base", lean), {"Link.lean": {1}})
 
     def test_staging_a_new_file_changes_none_of_its_lines(self) -> None:
         self.commit({"Old.lean": "a\n"})
@@ -93,6 +79,7 @@ class AddedLines(Repository):
             'quote"name.lean',
             "line\nbreak.lean",
             "a[1].lean",
+            "*.lean",
             ":(glob)magic.lean",
         ]
         self.commit({name: "a\nb\nc\nd\ne\n" for name in names} | {"Moved.lean": "m\nn\no\np\n"})
@@ -113,54 +100,98 @@ class AddedLines(Repository):
             ("diff.mnemonicPrefix", "true"),
             ("core.quotePath", "true"),
             ("diff.renames", "false"),
+            ("diff.renames", "copies"),
             ("diff.interHunkContext", "100"),
             ("diff.external", "false"),
             ("color.ui", "always"),
             ("diff.shifted.textconv", "printf 'x\\n'; cat"),
         ]
         for option, value in settings:
-            with self.subTest(option=option):
+            with self.subTest(option=option, value=value):
                 self.git("config", option, value)
+                try:
+                    self.assertEqual(added_lines(self.root, "base", lean), expected)
+                finally:
+                    self.git("config", "--unset", option)
+        variables = [
+            ("GIT_DIFF_OPTS", "-u5"),
+            ("GIT_LITERAL_PATHSPECS", "1"),
+            ("GIT_GLOB_PATHSPECS", "1"),
+            ("GIT_NOGLOB_PATHSPECS", "1"),
+            ("GIT_ICASE_PATHSPECS", "1"),
+        ]
+        for variable, value in variables:
+            with self.subTest(variable=variable), mock.patch.dict(os.environ, {variable: value}):
                 self.assertEqual(added_lines(self.root, "base", lean), expected)
-                self.git("config", "--unset", option)
+
+    @unittest.skipUnless(sys.platform == "linux", "only Linux takes any bytes as a file name")
+    def test_a_name_that_is_not_utf8(self) -> None:
+        name = os.fsdecode(b"\xff.lean")
+        self.commit({name: "a\n"})
+        self.write({name: "a\nb\n"})
+        self.assertEqual(added_lines(self.root, "base", lean), {name: {2}})
 
     def test_a_missing_base_raises_what_git_says(self) -> None:
         with self.assertRaises(GitError) as raised:
             added_lines(self.root, "missing", lean)
-        self.assertEqual(raised.exception.command, ("merge-base", "missing", "HEAD"))
+        self.assertEqual(
+            raised.exception.command, ("merge-base", "--end-of-options", "missing", "HEAD")
+        )
         self.assertEqual(
             str(raised.exception),
-            "git merge-base missing HEAD: fatal: Not a valid object name missing",
+            "git merge-base --end-of-options missing HEAD: fatal: Not a valid object name missing",
+        )
+
+    def test_a_base_that_starts_with_a_dash_is_a_name(self) -> None:
+        self.commit({"a.lean": "a\n"})
+        with self.assertRaises(GitError) as raised:
+            added_lines(self.root, "--independent", lean)
+        self.assertEqual(
+            str(raised.exception),
+            "git merge-base --end-of-options --independent HEAD:"
+            " fatal: Not a valid object name --independent",
         )
 
 
-class UntrackedLines(Repository):
+class UntrackedLines(GitRepository):
     def test_every_line_of_a_file_that_git_neither_tracks_nor_ignores(self) -> None:
         self.commit({"Tracked.lean": "t\n"})
         self.write({"New.lean": "u\nv", "Doc.md": "d\n", "Tracked.lean": "t\nu\n"})
         self.write({"Ignored.lean": "w\n", ".gitignore": "Ignored.lean\n"})
-        (self.root / "sub").mkdir()
         self.write({"sub/Deep.lean": "x\n"})
         (self.root / "Link.lean").symlink_to("New.lean")
+        # git lists a nested repository as a directory, which holds no line of its own.
+        self.git("init", "-q", "Nested.lean")
+        self.write({"Nested.lean/Inner.lean": "i\n"})
         self.assertEqual(
             untracked_lines(self.root, lean), {"New.lean": {1, 2}, "sub/Deep.lean": {1}}
         )
+        self.assertEqual(
+            untracked_lines(self.root, lambda path: True),
+            {"New.lean": {1, 2}, "Doc.md": {1}, ".gitignore": {1}, "sub/Deep.lean": {1}},
+        )
 
 
-class Git(Repository):
+class Git(GitRepository):
     def test_output_of_a_command(self) -> None:
         self.commit({"a.lean": "a\n"})
         self.assertEqual(git(self.root, "ls-files", "-z"), "a.lean\0")
 
+    def test_an_error_survives_a_copy_and_a_pickle(self) -> None:
+        error = GitError(("status",), "fatal: no\n")
+        for twin in (copy.copy(error), pickle.loads(pickle.dumps(error))):
+            self.assertEqual((twin.command, twin.stderr), (("status",), "fatal: no\n"))
+            self.assertEqual(str(twin), "git status: fatal: no")
+
 
 class LineCount(unittest.TestCase):
     def test_lines_as_git_counts_them(self) -> None:
-        self.assertEqual(line_count(b""), 0)
-        self.assertEqual(line_count(b"\n"), 1)
-        self.assertEqual(line_count(b"a"), 1)
-        self.assertEqual(line_count(b"a\nb"), 2)
-        self.assertEqual(line_count(b"a\nb\n"), 2)
-        self.assertEqual(line_count(b"a\r\nb\r\n"), 2)
+        self.assertEqual(_line_count(b""), 0)
+        self.assertEqual(_line_count(b"\n"), 1)
+        self.assertEqual(_line_count(b"a"), 1)
+        self.assertEqual(_line_count(b"a\nb"), 2)
+        self.assertEqual(_line_count(b"a\nb\n"), 2)
+        self.assertEqual(_line_count(b"a\r\nb\r\n"), 2)
 
 
 if __name__ == "__main__":

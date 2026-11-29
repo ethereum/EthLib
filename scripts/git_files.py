@@ -1,17 +1,30 @@
 """Files and added lines of a git checkout, read the same way under every git configuration."""
 
+import os
 import re
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
-from typing import Final
+from typing import Final, override
 
 # The new side of a hunk header: `@@ -a,b +first,count @@`, where a missing count means one line.
-HUNK: Final = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
+_HUNK: Final = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
 
 # Options that override every setting of the checkout that would change what a diff lists.
 # Renames are found whatever `diff.renames` says, so a moved file adds only the lines it changes.
-DIFF_OPTIONS: Final = ("--no-ext-diff", "--no-textconv", "--find-renames")
+_DIFF_OPTIONS: Final = ("--no-ext-diff", "--no-textconv", "--find-renames")
+
+# Variables of the environment that change what git lists, and that no option overrides.
+# `GIT_DIFF_OPTS` adds context to each hunk, and the pathspec variables change what a glob matches.
+_IGNORED_VARIABLES: Final = frozenset(
+    {
+        "GIT_DIFF_OPTS",
+        "GIT_LITERAL_PATHSPECS",
+        "GIT_GLOB_PATHSPECS",
+        "GIT_NOGLOB_PATHSPECS",
+        "GIT_ICASE_PATHSPECS",
+    }
+)
 
 
 class GitError(Exception):
@@ -19,9 +32,15 @@ class GitError(Exception):
 
     def __init__(self, command: tuple[str, ...], stderr: str) -> None:
         """Keep the arguments of the command and its error output."""
-        super().__init__(f"git {' '.join(command)}: {stderr.strip()}")
-        self.command = command
-        self.stderr = stderr
+        # The arguments are those of the constructor, so a copy or a pickle rebuilds the error.
+        super().__init__(command, stderr)
+        self.command: Final = command
+        self.stderr: Final = stderr
+
+    @override
+    def __str__(self) -> str:
+        """Return the command and what git wrote to its standard error."""
+        return f"git {' '.join(self.command)}: {self.stderr.strip()}"
 
 
 def git(root: Path, *args: str) -> str:
@@ -35,13 +54,14 @@ def git(root: Path, *args: str) -> str:
         encoding="utf-8",
         errors="surrogateescape",
         check=False,
+        env={name: value for name, value in os.environ.items() if name not in _IGNORED_VARIABLES},
     )
     if result.returncode != 0:
         raise GitError(args, result.stderr)
     return result.stdout
 
 
-def line_count(data: bytes) -> int:
+def _line_count(data: bytes) -> int:
     """Return the number of lines that git counts in a file, an unterminated last line included."""
     if not data or data.endswith(b"\n"):
         return data.count(b"\n")
@@ -55,13 +75,14 @@ def added_lines(root: Path, base: str, select: Callable[[str], bool]) -> dict[st
     The working tree counts, committed or not; a file that git does not track is not listed.
     A file whose changes add no line, such as a pure rename, maps to the empty set.
     """
-    merge_base = git(root, "merge-base", base, "HEAD").strip()
+    # A base that starts with a dash is a name too, never an option.
+    merge_base = git(root, "merge-base", "--end-of-options", base, "HEAD").strip()
     # NUL-separated names depend on no quoting setting and no prefix of a patch header.
     names = iter(
         git(
             root,
             "diff",
-            *DIFF_OPTIONS,
+            *_DIFF_OPTIONS,
             "--name-status",
             "-z",
             "--diff-filter=ACMRT",
@@ -84,7 +105,7 @@ def added_lines(root: Path, base: str, select: Callable[[str], bool]) -> dict[st
             root,
             "--literal-pathspecs",
             "diff",
-            *DIFF_OPTIONS,
+            *_DIFF_OPTIONS,
             "--text",
             "--unified=0",
             "--inter-hunk-context=0",
@@ -94,7 +115,7 @@ def added_lines(root: Path, base: str, select: Callable[[str], bool]) -> dict[st
             *paths,
         )
         lines = result.setdefault(path, set())
-        for hunk in HUNK.finditer(diff):
+        for hunk in _HUNK.finditer(diff):
             first = int(hunk.group(1))
             count = 1 if hunk.group(2) is None else int(hunk.group(2))
             lines.update(range(first, first + count))
@@ -109,5 +130,5 @@ def untracked_lines(root: Path, select: Callable[[str], bool]) -> dict[str, set[
         file = root / path
         # A symbolic link holds no line of its own.
         if select(path) and file.is_file() and not file.is_symlink():
-            result[path] = set(range(1, line_count(file.read_bytes()) + 1))
+            result[path] = set(range(1, _line_count(file.read_bytes()) + 1))
     return result

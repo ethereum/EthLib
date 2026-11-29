@@ -297,7 +297,11 @@ def main(argv: list[str]) -> int:
         parser.error(str(error))
     found = []
     for path, lines in targets:
-        found += check_text(path, (root / path).read_text(encoding="utf-8"), lines, rules)
+        file = root / path
+        # A symbolic link may point outside the checkout, or at a device that never ends.
+        if file.is_symlink() or not file.is_file():
+            continue
+        found += check_text(path, file.read_text(encoding="utf-8"), lines, rules)
     for item in found:
         if args.github:
             print(f"::error file={item.path},line={item.line},title=Lean layout::{item.message}")
