@@ -1429,7 +1429,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, `justifiedPinned_of_setting`, its `.mainnet` and `.minimal` theorems, and `Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setting` derive the pin from Electra to before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+- In Lean, `justifiedPinned_of_setting`, its `.mainnet` and `.minimal` theorems, and `Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setting` derive the pin from Electra to before Gloas under the setting's hypotheses (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   These four theorems in `Consensus/Proofs/ForkChoice/FastConfirmation/PinJustified.lean` take `(electra : .pectra ≤ fork)` in place of the Fulu floor, in the same position.
   For an old Fulu call, pass `Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) fulu`, where `fulu` is the former floor proof.
   In `QuorumDrift.lean`, `setting_runs_of_call` has no fork floor: omit the former floor, `bands`, `caps` and `activation` arguments.
