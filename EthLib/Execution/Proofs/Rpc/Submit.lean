@@ -9,7 +9,7 @@ public import EthLib.Execution.Proofs.Transactions.Network
 /-!
 # Proofs: the submission of a raw transaction
 
-A blob transaction is read only in its network form, from Dencun.
+From Dencun, a blob transaction is read only in its network form.
 
 The hash that a submission returns is the hash of the transaction that its raw form holds.
 
@@ -36,58 +36,45 @@ open EthLib.Cryptography.Hash.Keccak (keccak256)
 
 /-- The raw form decodes to a network form exactly when the decoder of that form reads it.
 
-It decodes to any other form exactly to a transaction of a block that is not a blob transaction.
+It decodes to a plain form exactly when the decoder of a block reads a transaction from it.
+
+That transaction is never a blob transaction.
 -/
 theorem decodeRawTransaction_eq_ok_iff (fork : Fork) (bytes : ByteArray) (raw : RawTransaction) :
     decodeRawTransaction fork bytes = .ok raw ↔
       match raw with
       | .plain tx => decodeTransaction fork bytes = .ok tx ∧ tx.type ≠ 3
       | .network w => decodeNetwork fork bytes = .ok w := by
-  -- The first byte of decoded bytes is the type of the transaction.
+  -- A decoded transaction is a blob transaction exactly when its first byte is 3.
   have head {tx : Transaction} (h : decodeTransaction fork bytes = .ok tx) :
-      tx.type = 3 ↔ bytes.data[0]? = some 3 := by
-    obtain ⟨h0, hLegacy, hTyped⟩ :=
-      encodeTransaction_head (encodeTransaction_of_decodeTransaction h).1
-    have hget : bytes.data[0]? = some bytes[0] :=
-      Array.getElem?_eq_getElem (by simpa using h0)
-    rw [hget, Option.some.injEq]
-    constructor
-    · intro h3
-      rw [hTyped (by rw [h3]; decide), h3]
-    · intro h3
-      have hne : tx.type ≠ 0 := fun hz => by
-        have := hLegacy.mp hz
-        rw [h3] at this
-        exact absurd this (by decide)
-      rw [← hTyped hne, h3]
-  -- Bytes of a network form start with the type 3, at a fork from Dencun.
+      tx.type = 3 ↔ bytes.data[0]? = some 3 :=
+    type_eq_three_iff_of_encodeTransaction (encodeTransaction_of_decodeTransaction h).1
+  -- Bytes that decode to a network form start with 3, and the fork is from Dencun.
   have net {w : NetworkBlobTransaction} (h : decodeNetwork fork bytes = .ok w) :
-      bytes.data[0]? = some 3 ∧ .dencun ≤ fork := by
-    unfold decodeNetwork at h
-    split at h
-    · exact nomatch h
-    · rename_i type payload hbytes
-      split at h
-      · rename_i hc
-        refine ⟨?_, hc.2⟩
-        rw [← Array.getElem?_toList, hbytes, hc.1]
-        rfl
-      · exact nomatch h
-  unfold decodeRawTransaction
-  split
-  · rename_i hc
-    rcases hd : decodeNetwork fork bytes with e | w <;> cases raw <;>
-      simp [Functor.map, Except.map]
-    all_goals exact fun h => (head h).mpr hc.1
-  · rename_i hc
-    rcases hd : decodeTransaction fork bytes with e | tx <;> cases raw <;>
-      simp [Functor.map, Except.map, Except.mapError]
-    · exact fun h => hc (net h)
-    · rintro rfl h3
-      refine hc ⟨(head hd).mp h3, ?_⟩
-      have hFork := (encodeTransaction_of_decodeTransaction hd).2
-      cases tx <;> simp_all [Transaction.type, Transaction.fork, typeFork]
-    · exact fun h => hc (net h)
+      bytes.data[0]? = some 3 ∧ .dencun ≤ fork :=
+    ⟨getElem?_zero_of_decodeNetwork h, ((decodeNetwork_eq_ok_iff _ _ _).mp h).1⟩
+  by_cases hc : bytes.data[0]? = some 3 ∧ .dencun ≤ fork
+  · -- Under the guard, a decoded block transaction starts with 3, so it is a blob transaction.
+    simp only [decodeRawTransaction, hc, and_self, ↓reduceIte]
+    cases raw with
+    | plain tx =>
+      simp only [map_ok_iff, reduceCtorEq, and_false, exists_false, false_iff, not_and,
+        Decidable.not_not]
+      exact fun h => (head h).mpr hc.1
+    | network w =>
+      simp only [map_ok_iff, RawTransaction.network.injEq, exists_eq_right]
+  · simp only [decodeRawTransaction, hc, ↓reduceIte, mapError_ok_iff]
+    cases raw with
+    | plain tx =>
+      simp only [map_ok_iff, RawTransaction.plain.injEq, exists_eq_right]
+      refine ⟨fun h => ⟨h, fun h3 => hc ⟨(head h).mp h3, ?_⟩⟩, fun h => h.1⟩
+      -- A blob transaction decodes only from Dencun, so the guard would have held.
+      have hFork := (encodeTransaction_of_decodeTransaction h).2
+      have : tx.fork = .dencun := by simp [Transaction.fork, h3, typeFork]
+      exact this ▸ hFork
+    | network w =>
+      simp only [map_ok_iff, reduceCtorEq, and_false, exists_false, false_iff]
+      exact fun h => hc (net h)
 
 /-- The hash of an accepted submission is the hash of the transaction of its raw form.
 

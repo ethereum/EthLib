@@ -6849,8 +6849,9 @@ A ratio is written with at most 18 decimal places, rounded down, and the rewards
 
 `eth_sendRawTransaction` of [`submit.yaml`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/submit.yaml) submits a signed transaction in its raw form (`Execution/Rpc/Submit.lean`).
 A blob transaction must come in its network form at the fork of the next block.
-The raw form decodes to a network form exactly when the decoder of that form reads it, and otherwise only to a transaction of a block that is not a blob transaction (`decodeRawTransaction_eq_ok_iff`).
 Before Fusaka that form has one proof per blob, and from Fusaka it has cell proofs.
+The raw bytes decode to a network form exactly when the decoder of that form reads them (`decodeRawTransaction_eq_ok_iff`).
+They decode to a transaction of a block exactly when the decoder of a block reads it and it is not a blob transaction.
 The hash of an accepted submission is the hash of the transaction that the raw form holds, without blobs, commitments or proofs (`ChainView.sendRawTransaction_hash`, `Proofs/Rpc/Submit.lean`).
 When the first byte is not 3, it is the Keccak-256 hash of the raw bytes (`ChainView.sendRawTransaction_keccak`).
 The dispatcher reads the raw bytes and answers with that hash (`ChainView.call_sendRawTransaction`).
