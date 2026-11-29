@@ -45,12 +45,15 @@ def generate() -> str:
         return 0 <= code <= 0x10FFFF and not 0xD800 <= code <= 0xDFFF
 
     expanded = [(code, expand(code)) for code in sorted(mappings)]
+    range_note = "(U+0000 to U+10FFFF, without U+D800 to U+DFFF)"
     for code, parts in expanded:
-        for value in (code, *parts):
-            if not scalar(value):
+        if not scalar(code):
+            raise ValueError(f"U+{code:04X} is not a Unicode scalar value {range_note}")
+        for part in parts:
+            if not scalar(part):
                 raise ValueError(
-                    f"U+{value:04X} in the mapping of U+{code:04X} is not a Unicode scalar value "
-                    "(U+0000 to U+10FFFF, without U+D800 to U+DFFF)"
+                    f"U+{part:04X} in the mapping of U+{code:04X} is not a Unicode scalar value "
+                    f"{range_note}"
                 )
     header = """module
 

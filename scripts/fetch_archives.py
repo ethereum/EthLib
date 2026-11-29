@@ -95,12 +95,8 @@ def _suffix(archive: Archive) -> str:
     return PurePosixPath(urllib.parse.urlparse(archive.url).path).suffix
 
 
-def _download(archive: Archive, cache: Path) -> Path:
-    """The file `<sha256><suffix>` of the cache, checked against the pin."""
-    path = cache / (archive.sha256 + _suffix(archive))
-    if path.is_file() and path.stat().st_size == archive.size and _digest(path) == archive.sha256:
-        return path
-    part = path.with_suffix(".part")
+def _receive(archive: Archive, part: Path) -> tuple[int, str]:
+    """Write the answer of the host to `part`, and return its size and digest."""
     h, size = hashlib.sha256(), 0
     # Some hosts, such as csrc.nist.gov, refuse the default user agent of urllib.
     request = urllib.request.Request(archive.url, headers={"User-Agent": "ethlib-fetch-archives"})
@@ -112,16 +108,29 @@ def _download(archive: Archive, cache: Path) -> Path:
                     break
                 h.update(chunk)
                 out.write(chunk)
-    except TimeoutError as error:
+    except BaseException:
+        # A partial file never stays, whatever interrupted the transfer.
         part.unlink(missing_ok=True)
+        raise
+    return size, h.hexdigest()
+
+
+def _download(archive: Archive, cache: Path) -> Path:
+    """The file `<sha256><suffix>` of the cache, checked against the pin."""
+    path = cache / (archive.sha256 + _suffix(archive))
+    if path.is_file() and path.stat().st_size == archive.size and _digest(path) == archive.sha256:
+        return path
+    part = path.with_suffix(".part")
+    try:
+        size, digest = _receive(archive, part)
+    except TimeoutError as error:
         raise ArchiveError(f"{archive.url}: no answer within {TIMEOUT} seconds") from error
     except urllib.error.URLError as error:
         # A timeout while connecting arrives wrapped, as the reason of a `URLError`.
         if not isinstance(error.reason, TimeoutError):
             raise
-        part.unlink(missing_ok=True)
         raise ArchiveError(f"{archive.url}: no answer within {TIMEOUT} seconds") from error
-    if size != archive.size or h.hexdigest() != archive.sha256:
+    if size != archive.size or digest != archive.sha256:
         part.unlink()
         raise ArchiveError(
             f"{archive.url}: not the pinned archive {archive.name} "
@@ -178,12 +187,25 @@ def _entries(archive: Archive, source: Path):
             yield member.name, kind, lambda member=member: tar.extractfile(member)
 
 
+def _read_names(path: Path) -> list[str]:
+    """The list of strings of a cache file, or an error that names the file and what it holds."""
+    data: object = json.loads(path.read_text(encoding="utf-8"))
+    names: list[str] = []
+    if isinstance(data, list):
+        for name in data:
+            if isinstance(name, str):
+                names.append(name)
+    if not isinstance(data, list) or len(names) != len(data):
+        raise ArchiveError(f"{path}: expected a JSON list of strings, found {data!r}")
+    return names
+
+
 def members(archive: Archive, cache: Path) -> list[str]:
     """The paths of the archive's regular files, listed once and then kept in the cache."""
     listing = cache / f"{archive.sha256}.members.json"
     with locked(cache, archive):
         if listing.is_file():
-            return json.loads(listing.read_text(encoding="utf-8"))
+            return _read_names(listing)
         source = _download(archive, cache)
         paths = (_member_path(name) for name, kind, _ in _entries(archive, source) if kind == FILE)
         names = sorted(path.as_posix() for path in paths if path is not None)
@@ -204,7 +226,7 @@ def unpack(archive: Archive, cache: Path, paths: list[str]) -> Path:
     target = cache / archive.sha256
     with locked(cache, archive):
         record = target / UNPACKED
-        done = set(json.loads(record.read_text(encoding="utf-8"))) if record.is_file() else set()
+        done = set(_read_names(record)) if record.is_file() else set()
         finished = {PurePosixPath(d) for d in done}
         missing = {p for p in prefixes if not _prefixes_of(p, finished)}
         if not missing:

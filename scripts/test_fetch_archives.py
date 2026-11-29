@@ -76,7 +76,7 @@ class Fetch(unittest.TestCase):
         path = fetch.download(self.archive(data), self.cache)
         self.assertEqual(path.read_bytes(), data)
 
-    def test_a_stalled_download_fails_with_a_message_and_leaves_no_part(self):
+    def test_a_stalled_connection_fails_with_a_message(self):
         archive = self.archive(tar_gz(MEMBERS))
         timeouts = []
 
@@ -90,7 +90,6 @@ class Fetch(unittest.TestCase):
         ):
             fetch.download(archive, self.cache)
         self.assertEqual(timeouts, [fetch.TIMEOUT])
-        self.assertEqual(list(self.cache.glob("*.part")), [])
 
     def test_a_download_that_stalls_midway_fails_with_a_message(self):
         archive = self.archive(tar_gz(MEMBERS))
@@ -111,6 +110,48 @@ class Fetch(unittest.TestCase):
         ):
             fetch.download(archive, self.cache)
         self.assertEqual(list(self.cache.glob("*.part")), [])
+
+    def test_a_failure_midway_leaves_no_part_file(self):
+        archive = self.archive(tar_gz(MEMBERS))
+
+        class Reset:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exception):
+                return False
+
+            def read(self, size):
+                raise ConnectionResetError("reset by peer")
+
+        with (
+            mock.patch.object(fetch.urllib.request, "urlopen", lambda request, timeout: Reset()),
+            self.assertRaises(ConnectionResetError),
+        ):
+            fetch.download(archive, self.cache)
+        self.assertEqual(list(self.cache.glob("*.part")), [])
+
+    def test_a_listing_that_is_not_a_list_of_strings_is_an_error(self):
+        archive = self.archive(tar_gz(MEMBERS))
+        listing = self.cache / f"{archive.sha256}.members.json"
+        self.cache.mkdir()
+        for text, found in (("{}", "{}"), ("[1]", "[1]")):
+            with self.subTest(text=text):
+                listing.write_text(text, encoding="utf-8")
+                message = f"{listing}: expected a JSON list of strings, found {found}"
+                with self.raises_exactly(message):
+                    fetch.members(archive, self.cache)
+
+    def test_a_record_that_is_not_a_list_of_strings_is_an_error(self):
+        archive = self.archive(tar_gz(MEMBERS))
+        record = self.cache / archive.sha256 / fetch.UNPACKED
+        record.parent.mkdir(parents=True)
+        for text, found in (("{}", "{}"), ("[1]", "[1]")):
+            with self.subTest(text=text):
+                record.write_text(text, encoding="utf-8")
+                message = f"{record}: expected a JSON list of strings, found {found}"
+                with self.raises_exactly(message):
+                    fetch.unpack(archive, self.cache, ["fixtures"])
 
     def test_another_network_error_is_not_a_timeout(self):
         archive = self.archive(tar_gz(MEMBERS))

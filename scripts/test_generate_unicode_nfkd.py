@@ -38,8 +38,7 @@ class Generate(unittest.TestCase):
 
     def test_a_code_point_beyond_the_range_is_an_error_with_the_facts(self):
         message = (
-            "U+110000 in the mapping of U+110000 is not a Unicode scalar value "
-            "(U+0000 to U+10FFFF, without U+D800 to U+DFFF)"
+            "U+110000 is not a Unicode scalar value (U+0000 to U+10FFFF, without U+D800 to U+DFFF)"
         )
         with self.assertRaisesRegex(ValueError, rf"\A{re.escape(message)}\Z"):
             self.generate_from(entry(0x110000, "0041"))
