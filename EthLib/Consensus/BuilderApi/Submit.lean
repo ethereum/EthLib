@@ -64,6 +64,21 @@ def ValidBlindedBlock (config : Config) (checks : SignatureChecks)
   ∃ full, signed.unblind range payload = .ok full ∧
     ∃ post, stateTransition config checks engine state full = .ok post
 
+/-- Whether the slot of a block gives the timestamp of its payload, from the time of genesis.
+
+Before Capella an empty payload may not run, so it passes at any slot.
+
+The transition checks the same time once the payload runs. -/
+def payloadTimeMatches (config : Config) (state : BeaconState preset fork)
+    (range : HasBuilderApi fork) (block : BeaconBlock preset fork) : Bool :=
+  let payload := block.body.executionPayload range
+  -- Before Capella, the empty payload runs only once the merge is past, so it is not checked.
+  (decide (fork < .shapella) && payload == .empty preset fork) ||
+    -- Otherwise its timestamp is the time of the slot of the block.
+    match computeTimeAtSlot config state.genesisTime block.slot with
+    | .ok time => decide (payload.timestamp = time)
+    | .error _ => false
+
 /-- From Bellatrix to Fulu: the status of a request that submits a signed blinded block.
 
 It is the success of the endpoint when the block is valid for the builder, and 400 otherwise. -/
@@ -77,13 +92,22 @@ def submitBlindedBlockStatus (config : Config) (checks : SignatureChecks)
   -- Such a block does not unblind, so EthLib holds it invalid, with 400.
   | .error _ => 400
   | .ok full =>
-    -- The block is valid by the rules of consensus, and signed by the expected proposer.
+    -- A slot that does not give the timestamp of the payload fails the transition.
     --
-    -- The state transition from the builder's state checks both.
-    match stateTransition config checks engine state full with
-    -- The API: the success of the endpoint for a valid block.
-    | .ok _ => version.success
-    -- The API: 400 for an invalid block.
-    | .error _ => 400
+    -- Checked first, it bounds the slots that the transition runs to those of the bid.
+    --
+    -- That holds for a positive slot duration, and before Capella for a payload that is not empty.
+    if payloadTimeMatches config state range full.message then
+      -- The block is valid by the rules of consensus, and signed by the expected proposer.
+      --
+      -- The state transition from the builder's state checks both.
+      --
+      -- It checks the signature on the state at the slot of the block, before the block runs.
+      match stateTransition config checks engine state full with
+      -- The API: the success of the endpoint for a valid block.
+      | .ok _ => version.success
+      -- The API: 400 for an invalid block.
+      | .error _ => 400
+    else 400
 
 end EthLib.Consensus.BuilderApi

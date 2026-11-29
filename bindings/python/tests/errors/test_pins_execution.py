@@ -644,7 +644,7 @@ ACCOUNT_ANSWER = {
             Devp2pError,
             0,
             "our Hello: message is not RLP of the expected shape",
-            lambda: devp2p.session(b"\x80", []),
+            lambda: devp2p.session(b"\x80", bytes(64), []),
             id="devp2p-hello",
         ),
         # A request is a list, not an empty string.

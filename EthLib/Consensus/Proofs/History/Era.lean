@@ -29,15 +29,46 @@ theorem EraError.code_injective (e₁ e₂ : EraError) (h : e₁.code = e₂.cod
     e₁.ctorIdx = e₂.ctorIdx := by
   code_injective EraError.code
 
+/-- The loop after some groups ends with those groups in front of the groups it reads alone. -/
+theorem groupsOf_go : (rs : List Located) → (groups : Array (List Located)) →
+    groupsOf.go rs groups = groups.toList ++ groupsOf rs
+  | [], groups => by simp [groupsOf, groupsOf.go]
+  | first :: rest, groups => by
+    rw [groupsOf, groupsOf.go, groupsOf.go, groupsOf_go _ (groups.push _),
+      groupsOf_go _ (#[].push _)]
+    simp
+termination_by rs => rs.length
+decreasing_by all_goals exact Nat.lt_succ_of_le (List.dropWhile_suffix _).length_le
+
+/-- No records have no groups. -/
+@[simp] theorem groupsOf_nil : groupsOf [] = [] := by
+  simp [groupsOf, groupsOf.go]
+
+/-- The first record starts a group, which runs until the next Version record. -/
+theorem groupsOf_cons (first : Located) (rest : List Located) :
+    groupsOf (first :: rest) =
+      rest.takeWhile (·.2.type != E2store.VERSION) ::
+        groupsOf (rest.dropWhile (·.2.type != E2store.VERSION)) := by
+  rw [groupsOf, groupsOf.go, groupsOf_go]
+  simp
+
 /-- Each record of a group is a record of the file. -/
 private theorem mem_of_mem_groupsOf {records : List Located} {g : List Located}
     (hg : g ∈ groupsOf records) {x : Located} (hx : x ∈ g) : x ∈ records := by
-  fun_induction groupsOf records with
-  | case1 => simp at hg
-  | case2 first rest ih =>
-    rcases List.mem_cons.mp hg with rfl | hg
-    · exact List.mem_cons_of_mem _ ((List.takeWhile_prefix _).subset hx)
-    · exact List.mem_cons_of_mem _ ((List.dropWhile_suffix _).subset (ih hg))
+  -- The loop keeps each group it has, and each group it adds is a run of records it reads.
+  suffices ∀ (rs : List Located) (groups : Array (List Located)),
+      g ∈ groupsOf.go rs groups → g ∈ groups.toList ∨ x ∈ rs by
+    simpa using this records #[] hg
+  intro rs groups hm
+  fun_induction groupsOf.go rs groups with
+  | case1 => exact .inl hm
+  | case2 groups first rest ih =>
+    rcases ih hm with hm | hm
+    · rw [Array.toList_push, List.mem_append, List.mem_singleton] at hm
+      rcases hm with hm | rfl
+      · exact .inl hm
+      · exact .inr (List.mem_cons_of_mem _ ((List.takeWhile_prefix _).subset hx))
+    · exact .inr (List.mem_cons_of_mem _ ((List.dropWhile_suffix _).subset hm))
 
 /-- The indices that split off are records of the group, and SlotIndex records. -/
 private theorem splitIndices_spec {records : List Located} {others : List Located}

@@ -58,7 +58,7 @@ theorem decodePayload_ok {maxPayloadSize typeMin typeBound : UInt64} {bs d : Byt
       d.size = declared.toNat ∧ declared ≤ typeBound ∧ declared ≤ maxPayloadSize ∧
       typeMin ≤ declared ∧ maxCompressedLen declared = .ok b ∧
       (split bs.data.toList).2.length ≤ b.toNat ∧
-      Snappy.readFrames declared.toNat (split bs.data.toList).2 = .ok (d.data.toList, []) := by
+      Snappy.readFrames declared.toNat (split bs.data.toList).2 = .ok (d, []) := by
   simp only [decodePayload] at h
   generalize split bs.data.toList = sp at h ⊢
   obtain ⟨header, rest⟩ := sp
@@ -100,7 +100,7 @@ theorem decodePayload_ok {maxPayloadSize typeMin typeBound : UInt64} {bs d : Byt
                       simp only [UInt64.not_lt, UInt64.le_iff_toNat_le] at hlt hcond <;> omega
                   simp only [ne_eq, Decidable.not_not] at hsz htr
                   subst htr
-                  exact ⟨declared, b, by simp, by simpa [ByteArray.size] using hsz,
+                  exact ⟨declared, b, by simp, hsz,
                     UInt64.le_iff_toNat_le.mpr hle.1, UInt64.le_iff_toNat_le.mpr hle.2,
                     UInt64.not_lt.mp hmin, by simp [hm], by simpa using hc, by simpa using hf⟩
 
@@ -120,7 +120,7 @@ theorem decodePayload_eq_ok_iff {maxPayloadSize typeMin typeBound : UInt64} {bs 
       d.size ≤ (min typeBound maxPayloadSize).toNat ∧ typeMin.toNat ≤ d.size ∧
       ∃ rest, bs.data.toList = encode (UInt64.ofNat d.size) ++ rest ∧
         rest.length ≤ 32 + d.size + d.size / 6 ∧
-        Snappy.readFrames d.size rest = .ok (d.data.toList, []) := by
+        Snappy.readFrames d.size rest = .ok (d, []) := by
   constructor
   · intro h
     obtain ⟨declared, b, hv, hs, hty, hle, hmin, hb, hlen, hf⟩ := decodePayload_ok h
@@ -160,13 +160,13 @@ theorem decodePayload_eq_ok_iff {maxPayloadSize typeMin typeBound : UInt64} {bs 
       rw [UInt64.lt_iff_toNat_lt, hs]
       omega
     have hc : ¬ b.toNat < rest.length := by omega
-    have hsize : ¬ d.data.toList.length ≠ (UInt64.ofNat d.size).toNat := by
-      rw [hs, Array.length_toList]
+    have hsize : ¬ d.size ≠ (UInt64.ofNat d.size).toNat := by
+      rw [hs]
       exact fun h => h rfl
     rw [← hs] at hf
     simp only [decodePayload, hbs, split_encode, decode_encode, hb, hf, bind, Except.bind,
       Except.mapError, hgt, hlt, hc, hsize, ite_false, pure, Except.pure, ne_eq,
-      not_true_eq_false, Array.toArray_toList]
+      not_true_eq_false]
 
 /-! ## Bytes after a payload -/
 
@@ -195,7 +195,7 @@ theorem decodePayload_append_ne_ok {maxPayloadSize typeMin typeBound : UInt64}
     rwa [UInt64.toNat_ofNat_of_lt' (by unfold UInt64.size; omega),
       UInt64.toNat_ofNat_of_lt' (by unfold UInt64.size; omega), eq_comm] at this
   -- The reader stops where the first message ends, and leaves the extra bytes.
-  rw [hsize, ← hrest, readFrames_append hf (Nat.le_of_eq Array.length_toList.symm)] at hf'
+  rw [hsize, ← hrest, readFrames_append hf (Nat.le_refl _)] at hf'
   obtain ⟨-, hnil⟩ := Prod.mk.inj (Except.ok.inj hf')
   apply hextra
   have hlen := congrArg List.length hnil

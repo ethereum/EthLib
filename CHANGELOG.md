@@ -1441,6 +1441,71 @@ Not yet released.
 
 ### Changes that break callers
 
+- An mplex session keeps only its open streams, in one tree map per opener, and a stream leaves once both directions are closed, by a close each way or by a reset of either side (part of [#5105](https://github.com/ethereum/EthLib/issues/5105)).
+  Each side's new stream IDs must be at least one above every ID it opened, so a NewStream on a closed ID, or below a later one, is `reusedId`.
+  A frame of the peer on a closed stream is dropped, and a frame of this side on one raises the new error `closedStream`, code 104.
+  So a frame of the peer after its own reset is dropped where it raised `writeAfterClose`, and so is its data after its close once this side has reset the stream.
+  A frame of the peer on a stream closed each way, data or a close included, is dropped where it raised `writeAfterClose`.
+  `mplex_session` lists the open streams only, in order of ID, the stream that this side opened first for one ID.
+  In Lean, `Mplex.Streams` is a structure with `ours`, `theirs`, `ourNext` and `theirNext`, and `Streams.next`, `Streams.start`, `Streams.closed` and `StreamState.finished` are new.
+  `find?_set_self` gives `none` for a finished stream, and `run_receive_writeAfterClose` (`Networking/Proofs/Libp2p/MplexSession.lean`) now starts from an empty table and concludes that the data is refused, or the stream has closed and the data is dropped.
+  `Blocked`, `blocked_step`, `blocked_foldlM` and `blocked_of_end` are removed; `closed_of_reset`, `closed_of_closes`, `run_open`, `run_next_mono` and `run_closed_stays` are new.
+
+- A yamux session keeps only its open streams, keyed by ID, and a stream leaves once both directions are closed, by FIN each way or by a RST of either side (part of [#5105](https://github.com/ethereum/EthLib/issues/5105)).
+  Each side's new stream IDs must exceed every ID it opened, so a closed ID never opens again: a SYN at or below that mark is `reusedId`.
+  A frame of the peer without SYN on a closed stream is dropped, and a frame of this side on it raises the new error `closedStream`, code 110.
+  So `afterReset`, code 106, is gone: a frame of this side after a RST now raises `closedStream`, and a frame of the peer after its own RST is dropped.
+  After both FINs, a frame of this side, which a Window Update, an empty Data or a RST could be, raises `closedStream`, and every frame of the peer is dropped, where late data or FIN raised `afterFin` and a Window Update or RST changed the stream.
+  A frame without SYN on an ID that its opener passed over raised `unknownStream`; it now raises `closedStream` from this side and is dropped from the peer.
+  `yamux_session` lists the open streams only, in order of ID, so a closed or reset stream no longer appears.
+  In Lean, `Session` no longer derives `DecidableEq` and `Repr`, `Session.streams` is a `Std.TreeMap UInt32 Stream`, `Session` gains `localMax`, `remoteMax` and a counted `backlog`, `Stream.refused` and `Session.set` are removed, and `Session.put`, `Session.mark`, `Session.closed` and `Stream.finished` are new.
+  In `Networking/Proofs/Libp2p/YamuxSession.lean`, `closed_iff` now states which IDs are closed, `closed_of_fin`, `closed_of_rst`, `run_open`, `run_marks_mono` and `backlog_eq` are new, and `step_window` and `run_window` measure the room of a stream by `sendRoom` and take `TableOpen`.
+  `find?_set_self`, `find?_set_of_ne`, `isClient_set`, `FlagStep`, `step_flags`, `run_mono`, `run_prov`, `run_rst`, `run_fin_sent`, `run_fin_recv`, `state_eq_closed_iff` and `run_keys` are removed; `run_backlog` drops its hypothesis on distinct keys.
+
+- A yamux session refuses a stream that the peer opens past the ACK backlog of 256 streams ([#5104](https://github.com/ethereum/EthLib/issues/5104)).
+  The stream is reset, its later frames from the peer are dropped, and `yamux_session` replies with a Window Update that carries RST.
+  In Lean, `Networking.Libp2p.Yamux.Stream` gains the field `refused`, and `reply` takes the session before the frame as its first argument, so `receive` may now return that RST.
+  `ackBacklog`, `Stream.pending`, `Session.backlog` and `Session.refuses` are new; `run_backlog`, `run_backlog_empty` and `run_keys` prove that a run keeps the backlog at most 256.
+  `state_eq_closed_iff`, `run_mono`, `run_rst`, `run_fin_recv` and `FlagStep` (`Networking/Proofs/Libp2p/YamuxSession.lean`) gain `refused` in their statements; `run_fin_recv` also takes the hypothesis that the final stream is not refused.
+
+- RLP rejects a scalar whose byte string is longer than any value below its bound before it reads the value, with the new error `scalarTooLong size bits` (closes [#5086](https://github.com/ethereum/EthLib/issues/5086)).
+  A byte string of more than `(bits + 7) / 8` bytes used to fail with `scalarTooLarge value bits` once read; the 9 bytes of `2^64` as a 64-bit field now fail with `scalarTooLong 9 64`.
+  `scalarTooLarge` stays for a scalar of an allowed length whose value is still too big, such as `2` for a boolean.
+  In Lean, `Serialization.Rlp.RlpError` gains the constructor, with code 15, so a match on it needs a new case.
+  The RLPx message ID is read below `2^64`, an EthLib choice.
+  A longer ID fails as RLP, where it used to fail later, or to reach a capability whose IDs extend past `2^64`.
+  `splitFrame_append` and `decodeMessage_tooLarge` (`Networking/Proofs/Devp2p/P2p.lean`) take the hypothesis that the ID is below `2^64`.
+  The new `lt_of_splitFrame_append` states that an ID the reader accepts is below `2^64`.
+
+- In Lean, DER validation walks offsets into one buffer, and the sibling reader reads headers first ([#5107](https://github.com/ethereum/EthLib/issues/5107)).
+  `Serialization.Der.children.go`, `children.goAt` and `validate.go` are removed; `headerAt`, `Header`, `headers`, `encodingLe`, `ascending`, `primitive`, `components` and `validate.walk` are new.
+  In `Serialization/Proofs/Der.lean`, `children_go_zero` and `children_go_succ` are removed: use `children_eq`.
+  `exists_of_children_go_eq_ok_cons`, `isEmpty_of_children_go_eq_ok_nil`, `children_go_succ_eq_ok_of_read`, `children_go_empty` and `children_go_sizes` become `exists_of_children_eq_ok_cons`, `isEmpty_of_children_eq_ok_nil`, `children_eq_ok_cons_of_read`, `children_empty` and `children_sizes`, with no fuel.
+  `validate_go_boolean_ok_iff`, `validate_go_bitString`, `validate_go_bmpString_ok_iff` and `validate_go_universalString_ok_iff` are removed: use the `validate_*` theorems of the same tags.
+  `validate_sequence_ok_iff` and `validate_set_ok_iff` drop the hypothesis `header`; omit it.
+  `validate` now sets its budget from the contents, not the encoding, so a value built by hand with an encoding shorter than its contents may now pass where it failed with `value`.
+  Every value that the reader returns gives the same answer as before.
+
+- The libp2p QUIC TLS steps refuse a handshake message longer than 64 KiB, its header included, with the new error `cryptoBufferExceeded`, code 0x0d ([#5109](https://github.com/ethereum/EthLib/issues/5109)).
+  In Lean, `Networking.Quic.Tls.Handshake.Error` gains that constructor, so a match on it needs a new case.
+  `clientStep_ticket` (`Networking/Proofs/Quic/Tls/Handshake.lean`) takes the hypothesis `small : input.data.size ≤ maxMessageSize`.
+
+- In Lean, `Networking.Encoding.Protobuf.readRecord` takes the step budget of a group as its first argument, `fuel`, in place of measuring the rest of the input ([#5108](https://github.com/ethereum/EthLib/issues/5108)).
+  Pass a budget at least the length of the input after its first byte, as the record loop does.
+  `readRecord_group` and `readRecord_encodeRecord` (`Networking/Proofs/Encoding/Protobuf.lean`) take that budget and the bound `hfuel` on it.
+  An input that ends between the records of a group now fails with `truncated 1 0` whatever budget is left, where it could fail as a varint error before.
+
+- In Lean, `ByteOrder.ofBE` (`Base/ByteOrder.lean`) and the JSON-RPC readers `uint` and `quantity` (`Serialization/JsonRpc.lean`) cost `n log n` bit operations on `n` bytes or digits, not `n^2` (part of [#5086](https://github.com/ethereum/EthLib/issues/5086)).
+  They accept the same inputs and give the same numbers and errors.
+  - `ofBE` splits the bytes in halves down to 64 bytes, and reads each half seven bytes at a time; unfolding it now gives `ofBE.split`.
+    `ofBE.split` and the theorems `ofBE.split_eq` and `ofBE.horner_append` are new; `ofBE_eq_foldl` keeps its statement.
+  - `JsonRpc.uintDigits` checks the digits of a number, and `JsonRpc.hexNumber` reads them by halves with `Base.ofHexDigits` (`Base/HexDigits.lean`, [#5140](https://github.com/ethereum/EthLib/issues/5140)); `uint` is now these two.
+    `Exports.natOfHexDigits` reads the digits of a Python `int` with the same function.
+    `Base.ofHexDigits_eq` states its fold for any digit values, and `Base.foldl_shift` is the step lemma of that fold.
+    `JsonRpc.hexNumber_eq` (`Serialization/Proofs/JsonRpc.lean`) states the fold of the digits.
+  - `quantity` rejects more than `bits / 4 + 1` digits before it reads them.
+    `JsonRpc.quantity_eq` states its old body, `uint` and then the bound; rewrite with it where a proof unfolded `quantity`.
+
 - In Lean, `SphincsSecurity.FiniteGraphSampling.bind_bind_swap` (`Cryptography/Proofs/Sphincs/Security/SphincsSecurity/Base/Prelude.lean`) is removed.
   It stated the same fact as `OracleComp.EvalDistEq.bind_bind_swap` of VCVio, which takes the same arguments; call that theorem instead.
 

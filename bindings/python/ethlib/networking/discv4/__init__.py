@@ -24,7 +24,7 @@ def record_signed_by(sender: bytes, record: bytes) -> bool:
 
 
 class Peer(NamedTuple):
-    """What a node knows of an address: its last Ping hash, and the time of the matching Pong."""
+    """What a node knows of a key at an IP address: its last Ping hash, and the time of its Pong."""
 
     last_ping: bytes | None
     last_pong: int | None
@@ -32,6 +32,7 @@ class Peer(NamedTuple):
 
 def receive(
     now: int,
+    key: bytes,
     ip: bytes,
     port: int,
     peer: Peer,
@@ -42,19 +43,30 @@ def receive(
     nodes: bytes,
 ) -> tuple[Peer, list[bytes]]:
     """
-    What a node knows of a packet's sender after it, and the contents of the packets it sends back.
+    What a node knows of the 64-byte `key` at a packet's IP address, and what it sends back.
 
+    `peer` is what it knew of that key there, and it knows nothing of any other.
     The node answers with the expiration, sequence number, record and RLP list of nodes given.
     """
     after, replies = _native.discv4_receive(
-        now, ip, port, peer.last_ping, peer.last_pong, packet, expiration, enr_seq, record, nodes
+        now,
+        key,
+        ip,
+        port,
+        peer.last_ping,
+        peer.last_pong,
+        packet,
+        expiration,
+        enr_seq,
+        record,
+        nodes,
     )
     return Peer(*after), replies
 
 
-def accept_enr_response(request: bytes, response: bytes) -> bool:
-    """Whether an ENRResponse packet holds the request's hash and a record of its own signer."""
-    return _native.discv4_accept_enr_response(request, response)
+def accept_enr_response(queried: bytes, request: bytes, response: bytes) -> bool:
+    """Whether `queried` signed an ENRResponse packet with the request's hash and its own record."""
+    return _native.discv4_accept_enr_response(queried, request, response)
 
 
 __all__ = [

@@ -1499,6 +1499,35 @@ def test_client_rejects_an_empty_server_certificate_with_decode_error() -> None:
     assert error.value.code == 0x132
 
 
+def test_client_refuses_a_certificate_message_past_64_kib() -> None:
+    client_config, client, _ = client_before(3)
+    # RFC 9846 §4.5.1: 20 000 entries of a one-byte certificate and no extensions, 6 bytes each.
+    entries = b"\x00\x00\x01\x30\x00\x00" * 20_000
+    body = b"\x00" + len(entries).to_bytes(3, "big") + entries
+    incoming: hs.FlightMessage = {
+        "level": "handshake",
+        "data": b"\x0b" + len(body).to_bytes(3, "big") + body,
+    }
+    # RFC 9000 §7.5: an endpoint that buffers less closes with CRYPTO_BUFFER_EXCEEDED.
+    with raises(hs.TlsStepError, PREFIX + "cryptoBufferExceeded") as error:
+        hs.client_step(client_config, SERVER_PEER_ID, client["state"], incoming)
+    assert error.value.code == 0x0D
+
+
+@pytest.mark.parametrize(("size", "accepted"), [(65536, True), (65537, False)])
+def test_completed_client_bounds_a_ticket_at_64_kib(size: int, accepted: bool) -> None:
+    client_config, _, client, _ = client_flight()
+    # The four-byte header counts toward the bound.
+    incoming = framed_ticket(bytes(size - 4))
+    if accepted:
+        result = hs.client_step(client_config, SERVER_PEER_ID, client["state"], incoming)
+        assert result == {"state": client["state"], "output": [], "completion": None}
+    else:
+        with raises(hs.TlsStepError, PREFIX + "cryptoBufferExceeded") as error:
+            hs.client_step(client_config, SERVER_PEER_ID, client["state"], incoming)
+        assert error.value.code == 0x0D
+
+
 @pytest.mark.parametrize("client_role", [False, True])
 def test_legacy_compression_must_be_null(client_role: bool) -> None:
     client_config, server_config, client, server = server_flight()

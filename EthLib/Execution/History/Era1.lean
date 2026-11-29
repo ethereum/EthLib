@@ -185,22 +185,30 @@ def Era1Error.code : Era1Error → UInt32
 /-- The blocks at the front of the records, four records each, and the records after them.
 
 A block is a header, a body, receipts and a total difficulty, in that order. -/
-def takeBlocks : List Record → List (Record × Record × Record × Record) × List Record
-  -- `block-tuple := CompressedHeader | CompressedBody | CompressedReceipts | TotalDifficulty`.
-  | h :: b :: r :: t :: rest =>
-    if h.type = COMPRESSED_HEADER ∧ b.type = COMPRESSED_BODY ∧
-        r.type = COMPRESSED_RECEIPTS ∧ t.type = TOTAL_DIFFICULTY then
-      let (blocks, after) := takeBlocks rest
-      ((h, b, r, t) :: blocks, after)
-    else
-      ([], h :: b :: r :: t :: rest)
-  | rest => ([], rest)
+def takeBlocks (records : List Record) : List (Record × Record × Record × Record) × List Record :=
+  go records #[]
+where
+  /-- The loop, after the blocks `blocks` taken before.
 
-/-- The records before the last two, and the last two, if there are two. -/
-def splitLastTwo : List Record → Option (List Record × Record × Record)
-  | [] | [_] => none
-  | [a, b] => some ([], a, b)
-  | r :: rest => (splitLastTwo rest).map fun (front, a, b) => (r :: front, a, b)
+  It calls itself last, so a file of millions of blocks takes no stack. -/
+  go : List Record → Array (Record × Record × Record × Record) →
+      List (Record × Record × Record × Record) × List Record
+    -- `block-tuple := CompressedHeader | CompressedBody | CompressedReceipts | TotalDifficulty`.
+    | h :: b :: r :: t :: rest, blocks =>
+      if h.type = COMPRESSED_HEADER ∧ b.type = COMPRESSED_BODY ∧
+          r.type = COMPRESSED_RECEIPTS ∧ t.type = TOTAL_DIFFICULTY then
+        go rest (blocks.push (h, b, r, t))
+      else
+        (blocks.toList, h :: b :: r :: t :: rest)
+    | rest, blocks => (blocks.toList, rest)
+
+/-- The records before the last two, and the last two, if there are two.
+
+The records are read from the back, so the work takes no stack. -/
+def splitLastTwo (records : List Record) : Option (List Record × Record × Record) :=
+  match records.reverse with
+  | b :: a :: front => some (front.reverse, a, b)
+  | _ => none
 
 /-- The 32 bytes of a TotalDifficulty or Accumulator record. -/
 def bytes32Of (record : Record) : Except Era1Error Bytes32 :=
@@ -294,7 +302,6 @@ def accumulatorRoot (blocks : List Era1Block) : Except Era1Error Bytes32 := do
 The records must follow the order of the era1 document, and the blocks must form a chain. -/
 def decodeEra1 (bytes : ByteArray) : Except Era1Error Era1 := do
   let records ← (E2store.decodeFile bytes).mapError .e2store
-  let starts := (E2store.recordStarts 0 records).toArray
   -- `era1 := Version | block-tuple* | other-entries* | Accumulator | BlockIndex`.
   --
   -- A file is a Version record, four records per block, other records, the Accumulator, the index.
@@ -309,6 +316,8 @@ def decodeEra1 (bytes : ByteArray) : Except Era1Error Era1 := do
     throw (.misplacedRecord other.type)
   -- At most 8192 blocks, the limit of the accumulator.
   unless tuples.length ≤ MAX_ERA1_BLOCKS do throw (.tooManyBlocks tuples.length)
+  -- The position of each record, computed once the count of blocks is known to be within bounds.
+  let starts := (E2store.recordStarts 0 records).toArray
   -- `block-index := starting-number | index | index | index ... | count`.
   --
   -- The block index gives the first block number and where the header of each block starts.

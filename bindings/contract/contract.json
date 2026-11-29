@@ -2686,17 +2686,17 @@
   {"summary":
    "A node's state after a packet from an endpoint, and the packets it sends back.",
    "signature":
-   "(node: tuple[bytes, bytes, bytes, int, list[tuple[bytes, bytes, int]], bytes | None], randoms: tuple[bytes, bytes, bytes, bytes], state: tuple[list[tuple[bytes, bytes, int, bytes, bytes, bool, int]], list[tuple[bytes, bytes, int, bytes, bytes]], list[tuple[bytes, int, bytes, bytes, bytes]]], ip: bytes, port: int, packet: bytes) -> tuple[tuple[list[tuple[bytes, bytes, int, bytes, bytes, bool, int]], list[tuple[bytes, bytes, int, bytes, bytes]], list[tuple[bytes, int, bytes, bytes, bytes]]], list[bytes]]",
+   "(node: tuple[bytes, bytes, bytes, int, list[tuple[bytes, bytes, int]], bytes | None], randoms: tuple[bytes, bytes, bytes, bytes], now: int, state: tuple[list[tuple[bytes, bytes, int, bytes, bytes, bool, int, int]], list[tuple[bytes, bytes, int, bytes, bytes, int]], list[tuple[bytes, int, bytes, bytes, bytes]]], ip: bytes, port: int, packet: bytes) -> tuple[tuple[list[tuple[bytes, bytes, int, bytes, bytes, bool, int, int]], list[tuple[bytes, bytes, int, bytes, bytes, int]], list[tuple[bytes, int, bytes, bytes, bytes]]], list[bytes]]",
    "operation": "EthLib.Networking.Discv5.Exports.nodeStepExport",
    "method": "discv5_node_step",
    "errors": [],
    "error_class": "Discv5Error",
    "docstring":
-   "A node's state after a packet from an endpoint, and the packets it sends back.\n\nThe node is its private key, node ID, record, record sequence number, peers and answer.\n\nThe random values are the masking IV, the nonce tail, the ID nonce and the ephemeral key.\n\nThe state is its sessions, its sent challenges and its pending requests."},
+   "A node's state after a packet from an endpoint, and the packets it sends back.\n\nThe node is its private key, node ID, record, record sequence number, peers and answer.\n\nThe random values are the masking IV, the nonce tail, the ID nonce and the ephemeral key.\n\nThe time is in milliseconds.\n\nThe state is its sessions, its sent challenges and its pending requests."},
   {"summary":
    "A node's state after it sends a request to a peer, and the packet it sends.",
    "signature":
-   "(node: tuple[bytes, bytes, bytes, int, list[tuple[bytes, bytes, int]], bytes | None], randoms: tuple[bytes, bytes, bytes, bytes], state: tuple[list[tuple[bytes, bytes, int, bytes, bytes, bool, int]], list[tuple[bytes, bytes, int, bytes, bytes]], list[tuple[bytes, int, bytes, bytes, bytes]]], node_id: bytes, ip: bytes, port: int, unknown_key: bytes, plaintext: bytes) -> tuple[tuple[list[tuple[bytes, bytes, int, bytes, bytes, bool, int]], list[tuple[bytes, bytes, int, bytes, bytes]], list[tuple[bytes, int, bytes, bytes, bytes]]], list[bytes]]",
+   "(node: tuple[bytes, bytes, bytes, int, list[tuple[bytes, bytes, int]], bytes | None], randoms: tuple[bytes, bytes, bytes, bytes], now: int, state: tuple[list[tuple[bytes, bytes, int, bytes, bytes, bool, int, int]], list[tuple[bytes, bytes, int, bytes, bytes, int]], list[tuple[bytes, int, bytes, bytes, bytes]]], node_id: bytes, ip: bytes, port: int, unknown_key: bytes, plaintext: bytes) -> tuple[tuple[list[tuple[bytes, bytes, int, bytes, bytes, bool, int, int]], list[tuple[bytes, bytes, int, bytes, bytes, int]], list[tuple[bytes, int, bytes, bytes, bytes]]], list[bytes]]",
    "operation": "EthLib.Networking.Discv5.Exports.nodeSendExport",
    "method": "discv5_node_send",
    "errors": [],
@@ -11735,6 +11735,7 @@
       {"constructor": "bytesAsList", "code": 10},
       {"constructor": "wrongLength", "code": 11},
       {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
       {"constructor": "wrongFieldCount", "code": 13},
       {"constructor": "inField", "code": 14}]}],
    "error_class": "BlockError",
@@ -11759,6 +11760,7 @@
       {"constructor": "bytesAsList", "code": 10},
       {"constructor": "wrongLength", "code": 11},
       {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
       {"constructor": "wrongFieldCount", "code": 13},
       {"constructor": "inField", "code": 14}]}],
    "error_class": "BlockError",
@@ -11794,6 +11796,7 @@
       {"constructor": "bytesAsList", "code": 10},
       {"constructor": "wrongLength", "code": 11},
       {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
       {"constructor": "wrongFieldCount", "code": 13},
       {"constructor": "inField", "code": 14}]}],
    "error_class": "BlockError",
@@ -11819,6 +11822,7 @@
       {"constructor": "bytesAsList", "code": 10},
       {"constructor": "wrongLength", "code": 11},
       {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
       {"constructor": "wrongFieldCount", "code": 13},
       {"constructor": "inField", "code": 14}]}],
    "error_class": "BlockError",
@@ -11844,6 +11848,7 @@
       {"constructor": "bytesAsList", "code": 10},
       {"constructor": "wrongLength", "code": 11},
       {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
       {"constructor": "wrongFieldCount", "code": 13},
       {"constructor": "inField", "code": 14}]},
     {"type": "EthLib.Execution.Blocks.PowError",
@@ -11875,6 +11880,7 @@
       {"constructor": "bytesAsList", "code": 10},
       {"constructor": "wrongLength", "code": 11},
       {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
       {"constructor": "wrongFieldCount", "code": 13},
       {"constructor": "inField", "code": 14}]},
     {"type": "EthLib.Execution.Blocks.OmmerError",
@@ -11915,6 +11921,7 @@
       {"constructor": "bytesAsList", "code": 10},
       {"constructor": "wrongLength", "code": 11},
       {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
       {"constructor": "wrongFieldCount", "code": 13},
       {"constructor": "inField", "code": 14}]}],
    "error_class": "BlockError",
@@ -11940,6 +11947,7 @@
       {"constructor": "bytesAsList", "code": 10},
       {"constructor": "wrongLength", "code": 11},
       {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
       {"constructor": "wrongFieldCount", "code": 13},
       {"constructor": "inField", "code": 14}]}],
    "error_class": "BlockError",
@@ -11965,6 +11973,7 @@
       {"constructor": "bytesAsList", "code": 10},
       {"constructor": "wrongLength", "code": 11},
       {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
       {"constructor": "wrongFieldCount", "code": 13},
       {"constructor": "inField", "code": 14}]},
     {"type": "EthLib.Execution.Blocks.DepositError",
@@ -11995,6 +12004,7 @@
       {"constructor": "bytesAsList", "code": 10},
       {"constructor": "wrongLength", "code": 11},
       {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
       {"constructor": "wrongFieldCount", "code": 13},
       {"constructor": "inField", "code": 14}]}],
    "error_class": "BlockError",
@@ -12020,6 +12030,7 @@
       {"constructor": "bytesAsList", "code": 10},
       {"constructor": "wrongLength", "code": 11},
       {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
       {"constructor": "wrongFieldCount", "code": 13},
       {"constructor": "inField", "code": 14}]}],
    "error_class": "BlockError",
@@ -12045,6 +12056,7 @@
       {"constructor": "bytesAsList", "code": 10},
       {"constructor": "wrongLength", "code": 11},
       {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
       {"constructor": "wrongFieldCount", "code": 13},
       {"constructor": "inField", "code": 14}]},
     {"type": "EthLib.Execution.Blocks.BlockAccessList.Error",
@@ -12082,6 +12094,7 @@
       {"constructor": "bytesAsList", "code": 10},
       {"constructor": "wrongLength", "code": 11},
       {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
       {"constructor": "wrongFieldCount", "code": 13},
       {"constructor": "inField", "code": 14}]},
     {"type": "EthLib.Execution.Blocks.BlockError",
@@ -12232,6 +12245,7 @@
       {"constructor": "bytesAsList", "code": 10},
       {"constructor": "wrongLength", "code": 11},
       {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
       {"constructor": "wrongFieldCount", "code": 13},
       {"constructor": "inField", "code": 14}]},
     {"type": "EthLib.Execution.Evm.Exports.ArgumentError",
@@ -12273,6 +12287,7 @@
       {"constructor": "bytesAsList", "code": 10},
       {"constructor": "wrongLength", "code": 11},
       {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
       {"constructor": "wrongFieldCount", "code": 13},
       {"constructor": "inField", "code": 14}]}],
    "error_class": "RlpError",
@@ -12297,6 +12312,7 @@
       {"constructor": "bytesAsList", "code": 10},
       {"constructor": "wrongLength", "code": 11},
       {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
       {"constructor": "wrongFieldCount", "code": 13},
       {"constructor": "inField", "code": 14}]}],
    "error_class": "RlpError",
@@ -12322,6 +12338,7 @@
       {"constructor": "bytesAsList", "code": 10},
       {"constructor": "wrongLength", "code": 11},
       {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
       {"constructor": "wrongFieldCount", "code": 13},
       {"constructor": "inField", "code": 14}]}],
    "error_class": "RlpError",
@@ -12925,7 +12942,7 @@
   {"summary":
    "The outcomes of the frames a session receives in turn, from before the peer's Hello.",
    "signature":
-   "(hello: bytes, frames: list[bytes]) -> list[tuple[str, str, bytes, int, int, bytes, bool]]",
+   "(hello: bytes, remote: bytes, frames: list[bytes]) -> list[tuple[str, str, bytes, int, int, bytes, bool, int | None]]",
    "operation": "EthLib.Execution.Network.Exports.sessionExport",
    "method": "devp2p_session",
    "errors":
@@ -12939,7 +12956,7 @@
       {"constructor": "message", "code": null}]}],
    "error_class": "Devp2pError",
    "docstring":
-   "The outcomes of the frames a session receives in turn, from before the peer's Hello.\n\nOur Hello is given as its uncompressed frame data, and each frame as the data of a frame.\n\nEach outcome first gives the phase after the frame, then `p2p` or `capability`.\n\nThen come the capability's name and version, the message ID and the RLP data of the message.\n\nFor a capability message, the ID is relative to the capability's first ID.\n\nLast comes whether to send a Pong.\n\nA rejected frame raises the error of the session, and names the index of the frame."},
+   "The outcomes of the frames a session receives in turn, from before the peer's Hello.\n\nOur Hello is given as its uncompressed frame data, and each frame as the data of a frame.\n\nBetween them comes the peer's static key from the RLPx handshake, as the 64 bytes `x || y`.\n\nEach outcome first gives the phase after the frame, then `p2p` or `capability`.\n\nThen come the capability's name and version, the message ID and the RLP data of the message.\n\nFor a capability message, the ID is relative to the capability's first ID.\n\nThen comes whether to send a Pong.\n\nLast comes the reason of the Disconnect to send, if any.\n\nA rejected frame raises the error of the session, and names the index of the frame."},
   {"summary":
    "The hash, the sender's key and the content of the packet in the bytes `packet`.",
    "signature": "(packet: bytes) -> bytes",
@@ -12986,9 +13003,9 @@
    "docstring":
    "Whether the RLP record `record` of an ENRResponse is signed by the public key `sender`."},
   {"summary":
-   "What a node knows of the sender of a packet after it receives it, and what it sends back.",
+   "What a node knows of a key at the sender's address after a packet, and what it sends back.",
    "signature":
-   "(now: int, ip: bytes, port: int, last_ping: bytes | None, last_pong: int | None, packet: bytes, expiration: int, enr_seq: int | None, record: bytes, nodes: bytes) -> tuple[tuple[bytes | None, int | None], list[bytes]]",
+   "(now: int, key: bytes, ip: bytes, port: int, last_ping: bytes | None, last_pong: int | None, packet: bytes, expiration: int, enr_seq: int | None, record: bytes, nodes: bytes) -> tuple[tuple[bytes | None, int | None], list[bytes]]",
    "operation": "EthLib.Networking.Discv4.Exports.receiveExport",
    "method": "discv4_receive",
    "errors":
@@ -13003,10 +13020,10 @@
       {"constructor": "rlp", "code": 7}]}],
    "error_class": "Discv4Error",
    "docstring":
-   "What a node knows of the sender of a packet after it receives it, and what it sends back.\n\nThe arguments are the time, the sender's IP and UDP port, and what the node knows of it.\n\nThat is the hash of the node's last Ping to it, and the time of the last Pong that carried it.\n\nThen come the packet and the expiration of the answers.\n\nLast come the node's record sequence number, its record and the nodes it gives for any target.\n\nThe record and the list of nodes are RLP bytes.\n\nThe result is the new hash and time, and the content of each packet that the node sends."},
+   "What a node knows of a key at the sender's address after a packet, and what it sends back.\n\nThe arguments are the time, a node's 64-byte key, the sender's IP and UDP port.\n\nThen comes what the node knows of that key at that IP address, and nothing of any other.\n\nThat is the hash of the node's last Ping to it, and the time of the last Pong that carried it.\n\nThen come the packet and the expiration of the answers.\n\nLast come the node's record sequence number, its record and the nodes it gives for any target.\n\nThe record and the list of nodes are RLP bytes.\n\nThe result is the new hash and time, and the content of each packet that the node sends."},
   {"summary":
-   "Whether an ENRResponse packet answers an ENRRequest packet that the node sent.",
-   "signature": "(request: bytes, response: bytes) -> bool",
+   "Whether an ENRResponse packet answers an ENRRequest packet that the node sent to a key.",
+   "signature": "(queried: bytes, request: bytes, response: bytes) -> bool",
    "operation": "EthLib.Networking.Discv4.Exports.acceptEnrResponseExport",
    "method": "discv4_accept_enr_response",
    "errors":
@@ -13021,7 +13038,7 @@
       {"constructor": "rlp", "code": 7}]}],
    "error_class": "Discv4Error",
    "docstring":
-   "Whether an ENRResponse packet answers an ENRRequest packet that the node sent.\n\nIt must hold the hash of the request packet, and a record signed by the key of the response."},
+   "Whether an ENRResponse packet answers an ENRRequest packet that the node sent to a key.\n\nThe key is 64 bytes, and it must have signed the response.\n\nThe response must hold the hash of the request packet, and a record signed by its own key."},
   {"summary": "The type and the fields of an entry text, as a `dict`.",
    "signature": "(text: str) -> dict[str, Any]",
    "operation": "EthLib.Networking.DnsDisc.Exports.parseEntryExport",
@@ -13751,6 +13768,7 @@
       {"constructor": "decodeError", "code": 306},
       {"constructor": "decryptError", "code": 307},
       {"constructor": "protocolViolation", "code": 10},
+      {"constructor": "cryptoBufferExceeded", "code": 13},
       {"constructor": "configuration", "code": 336},
       {"constructor": "certificate", "code": 298},
       {"constructor": "crypto", "code": null}]}],
@@ -13776,6 +13794,7 @@
       {"constructor": "decodeError", "code": 306},
       {"constructor": "decryptError", "code": 307},
       {"constructor": "protocolViolation", "code": 10},
+      {"constructor": "cryptoBufferExceeded", "code": 13},
       {"constructor": "configuration", "code": 336},
       {"constructor": "certificate", "code": 298},
       {"constructor": "crypto", "code": null}]}],
@@ -13802,6 +13821,7 @@
       {"constructor": "decodeError", "code": 306},
       {"constructor": "decryptError", "code": 307},
       {"constructor": "protocolViolation", "code": 10},
+      {"constructor": "cryptoBufferExceeded", "code": 13},
       {"constructor": "configuration", "code": 336},
       {"constructor": "certificate", "code": 298},
       {"constructor": "crypto", "code": null}]}],
@@ -13828,6 +13848,7 @@
       {"constructor": "decodeError", "code": 306},
       {"constructor": "decryptError", "code": 307},
       {"constructor": "protocolViolation", "code": 10},
+      {"constructor": "cryptoBufferExceeded", "code": 13},
       {"constructor": "configuration", "code": 336},
       {"constructor": "certificate", "code": 298},
       {"constructor": "crypto", "code": null}]}],
@@ -14302,10 +14323,11 @@
      "codes":
      [{"constructor": "reusedId", "code": 101},
       {"constructor": "unknownStream", "code": 102},
+      {"constructor": "closedStream", "code": 104},
       {"constructor": "writeAfterClose", "code": 103}]}],
    "error_class": "MplexError",
    "docstring":
-   "The streams of one side after the frames it receives and sends, from an empty table.\n\nEach event says whether this side receives its bytes, and holds whole frames.\n\nThe streams come as their ID, whether this side opened them, and their state.\n\nA frame that does not decode, or that the side refuses, raises its error.\n\nThe error names the index of the event."},
+   "The streams of one side after the frames it receives and sends, from an empty table.\n\nEach event says whether this side receives its bytes, and holds whole frames.\n\nThe open streams come in order of ID, each with whether this side opened it and its state.\n\nA frame that does not decode, or that the side refuses, raises its error.\n\nThe error names the index of the event."},
   {"summary": "The bytes of a valid yamux frame.",
    "signature": "(frame: dict[str, Any]) -> bytes",
    "operation": "EthLib.Networking.Libp2p.Exports.yamuxEncodeExport",
@@ -14349,12 +14371,12 @@
       {"constructor": "unknownStream", "code": 104},
       {"constructor": "unexpectedAck", "code": 105},
       {"constructor": "missingAck", "code": 109},
-      {"constructor": "afterReset", "code": 106},
+      {"constructor": "closedStream", "code": 110},
       {"constructor": "afterFin", "code": 107},
       {"constructor": "windowExceeded", "code": 108}]}],
    "error_class": "YamuxError",
    "docstring":
-   "One side of a yamux session after the frames it receives and sends, from no stream.\n\nThe first argument says whether this side is the client.\n\nEach event says whether this side receives its bytes, and holds whole frames.\n\nThe streams come as their ID, their state, and the windows to send and to receive.\n\nThen come whether the side received Go Away, and the bytes of the frames it sends back.\n\nA frame that does not decode, or that the side refuses, raises its error.\n\nThe error names the index of the event."},
+   "One side of a yamux session after the frames it receives and sends, from no stream.\n\nThe first argument says whether this side is the client.\n\nEach event says whether this side receives its bytes, and holds whole frames.\n\nThe open streams come in order of ID, each with its state and the windows to send and to receive.\n\nThen come whether the side received Go Away, and the bytes of the frames it sends back.\n\nA frame that does not decode, or that the side refuses, raises its error.\n\nThe error names the index of the event."},
   {"summary": "The certificate's signed bytes, SPKI, validity and extensions.",
    "signature": "(data: bytes) -> tuple[Any, ...]",
    "operation": "EthLib.Networking.Libp2p.Tls.Exports.readExport",
@@ -14498,13 +14520,14 @@
    "docstring": "The key protobuf that a binary secp256k1 peer ID names."},
   {"summary":
    "The message ID of a message on a topic of a fork: the first 20 bytes of a SHA-256 digest.",
-   "signature": "(fork: str, topic: bytes, data: bytes) -> bytes",
+   "signature":
+   "(fork: str, max_payload_size: int, topic: bytes, data: bytes) -> bytes",
    "operation": "EthLib.Networking.Gossip.messageId",
    "method": "gossip_message_id",
    "errors": [],
    "error_class": "GossipError",
    "docstring":
-   "The message ID of a message on a topic of a fork: the first 20 bytes of a SHA-256 digest.\n\nA missing topic or data field of the protobuf message is the empty byte string.\n\nGossipsub, the consensus publish-subscribe protocol, drops a message whose ID is in its seen cache.\n\nSo a second copy of the same data on one topic gets the same ID and is dropped."},
+   "The message ID of a message on a topic of a fork: the first 20 bytes of a SHA-256 digest.\n\nThe caller passes the payload cap of the network configuration, `MAX_PAYLOAD_SIZE`.\n\nData whose Snappy preamble declares more than the cap is hashed as raw data, unlike in the source.\n\nA missing topic or data field of the protobuf message is the empty byte string.\n\nGossipsub, the consensus publish-subscribe protocol, drops a message whose ID is in its seen cache.\n\nSo a second copy of the same data on one topic gets the same ID and is dropped."},
   {"summary":
    "The SSZ bytes of the data of a gossip message, given the payload cap and the size bound of its type.",
    "signature":
@@ -14559,13 +14582,13 @@
   {"summary":
    "What the router does with one RPC, with its client choices given as tables.",
    "signature":
-   "(fork: str, params: dict[str, Any], backoff_ms: int, prune_backoff_ms: int, standing: list[tuple[bytes, dict[str, Any]]], validation: list[tuple[bytes, str | tuple[str, str]]], now: int, src: bytes, rpc: dict[str, Any], state: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]",
+   "(fork: str, max_payload_size: int, params: dict[str, Any], choices: dict[str, Any], backoff_ms: int, prune_backoff_ms: int, standing: list[tuple[bytes, dict[str, Any]]], validation: list[tuple[bytes, str | tuple[str, str]]], now: int, src: bytes, rpc: dict[str, Any], state: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]",
    "operation": "EthLib.Networking.Gossip.Exports.receiveRpcOf",
    "method": "gossip_receive_rpc",
    "errors": [],
    "error_class": "GossipError",
    "docstring":
-   "What the router does with one RPC, with its client choices given as tables.\n\nThe arguments come in this order.\n\n- The name of a fork, whose rule gives the ID of every message, whatever the digest of its topic.\n- The gossipsub parameters, then the two durations in milliseconds that the router takes.\n- The standing of some peers.\n- The validation result of some message IDs.\n- The time in milliseconds, the peer that sent the RPC, the RPC and the state.\n\nA peer outside the standings has every flag false.\n\nA message whose ID has no validation result is ignored.\n\nIn each table, the first entry for a key counts.\n\nOne rule for every message fits a router whose topics all carry digests of forks with that rule.\n\nPhase 0 has one rule, and every fork from Altair on has another."},
+   "What the router does with one RPC, with its client choices given as tables.\n\nThe arguments come in this order.\n\n- The name of a fork, whose rule gives the ID of every message, whatever the digest of its topic.\n- The payload cap, which the ID of every message takes.\n- The gossipsub parameters, the client choices, then the two durations in milliseconds.\n- The standing of some peers.\n- The validation result of some message IDs.\n- The time in milliseconds, the peer that sent the RPC, the RPC and the state.\n\nA peer outside the standings has every flag false.\n\nA message whose ID has no validation result is ignored.\n\nIn each table, the first entry for a key counts.\n\nClient choices outside the bounds of gossipsub v1.1 are rejected.\n\nOne rule for every message fits a router whose topics all carry digests of forks with that rule.\n\nPhase 0 has one rule, and every fork from Altair on has another."},
   {"summary":
    "The router after this node joins a topic, and the GRAFTs it sends.",
    "signature":
@@ -14589,13 +14612,13 @@
   {"summary":
    "The router after this node publishes a message, and where the message goes.",
    "signature":
-   "(fork: str, params: dict[str, Any], choices: dict[str, Any], standing: list[tuple[bytes, dict[str, Any]]], now: int, message: dict[str, Any], state: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]",
+   "(fork: str, max_payload_size: int, params: dict[str, Any], choices: dict[str, Any], standing: list[tuple[bytes, dict[str, Any]]], now: int, message: dict[str, Any], state: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]",
    "operation": "EthLib.Networking.Gossip.Exports.publishOf",
    "method": "gossip_publish",
    "errors": [],
    "error_class": "GossipError",
    "docstring":
-   "The router after this node publishes a message, and where the message goes.\n\nThe arguments come in this order.\n\n- The name of a fork, whose rule gives the ID of the message, whatever the digest of its topic.\n- The parameters, the client choices and the standing of some peers.\n- The time in milliseconds, the message and the state.\n\nOn a topic not joined, without flood publishing, an empty fanout takes the first peers.\n\nThey are peers of the topic, neither explicit nor below the publish threshold.\n\nClient choices outside the bounds of gossipsub v1.1 are rejected."},
+   "The router after this node publishes a message, and where the message goes.\n\nThe arguments come in this order.\n\n- The name of a fork, whose rule gives the ID of the message, whatever the digest of its topic.\n- The payload cap, which the ID of the message takes.\n- The parameters, the client choices and the standing of some peers.\n- The time in milliseconds, the message and the state.\n\nOn a topic not joined, without flood publishing, an empty fanout takes the first peers.\n\nThey are peers of the topic, neither explicit nor below the publish threshold.\n\nClient choices outside the bounds of gossipsub v1.1 are rejected."},
   {"summary":
    "The router after one heartbeat, and the control messages it sends.",
    "signature":
@@ -14626,6 +14649,7 @@
       {"constructor": "bytesAsList", "code": 10},
       {"constructor": "wrongLength", "code": 11},
       {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
       {"constructor": "wrongFieldCount", "code": 13},
       {"constructor": "inField", "code": 14}]},
     {"type": "EthLib.Execution.Blocks.ReceiptError",
@@ -14656,6 +14680,7 @@
       {"constructor": "bytesAsList", "code": 10},
       {"constructor": "wrongLength", "code": 11},
       {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
       {"constructor": "wrongFieldCount", "code": 13},
       {"constructor": "inField", "code": 14}]}],
    "error_class": "BlockError",
@@ -14681,6 +14706,7 @@
       {"constructor": "bytesAsList", "code": 10},
       {"constructor": "wrongLength", "code": 11},
       {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
       {"constructor": "wrongFieldCount", "code": 13},
       {"constructor": "inField", "code": 14}]},
     {"type": "EthLib.Execution.Blocks.ReceiptError",
@@ -14991,9 +15017,9 @@
    "docstring":
    "The packet `auth` from the initiator to the recipient's public key."},
   {"summary":
-   "The recipient's answer to `auth`: the packet `ack`, and the 128 bytes of its secrets.",
+   "The recipient's answer to `auth`: `ack`, the 128 bytes of its secrets, and the peer's key.",
    "signature":
-   "(static_key: bytes, ephemeral_key: bytes, nonce: bytes, r: bytes, iv: bytes, padding: bytes, auth: bytes, probe: bytes) -> tuple[bytes, bytes]",
+   "(static_key: bytes, ephemeral_key: bytes, nonce: bytes, r: bytes, iv: bytes, padding: bytes, auth: bytes, probe: bytes) -> tuple[bytes, bytes, bytes]",
    "operation": "EthLib.Networking.Rlpx.Exports.respondExport",
    "method": "rlpx_respond",
    "errors":
@@ -15014,7 +15040,7 @@
       {"constructor": "tagMismatch", "code": 5}]}],
    "error_class": "RlpxError",
    "docstring":
-   "The recipient's answer to `auth`: the packet `ack`, and the 128 bytes of its secrets.\n\nThe arguments are the static key, the ephemeral key, the nonce, `r`, the IV and the padding.\n\nLast come the packet `auth` and the probe that the MAC digests read after."},
+   "The recipient's answer to `auth`: `ack`, the 128 bytes of its secrets, and the peer's key.\n\nThe key is the initiator's static public key, as the 64 bytes `x || y`.\n\nThe arguments are the static key, the ephemeral key, the nonce, `r`, the IV and the padding.\n\nLast come the packet `auth` and the probe that the MAC digests read after."},
   {"summary":
    "The recipient's secrets for an `auth` it received and an `ack` it sent.",
    "signature":
@@ -15118,6 +15144,7 @@
       {"constructor": "bytesAsList", "code": 10},
       {"constructor": "wrongLength", "code": 11},
       {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
       {"constructor": "wrongFieldCount", "code": 13},
       {"constructor": "inField", "code": 14}]},
     {"type": "EthLib.Execution.Blocks.BlockError",
@@ -15187,6 +15214,7 @@
       {"constructor": "bytesAsList", "code": 10},
       {"constructor": "wrongLength", "code": 11},
       {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
       {"constructor": "wrongFieldCount", "code": 13},
       {"constructor": "inField", "code": 14}]},
     {"type": "EthLib.Execution.Blocks.BlockError",
@@ -15255,6 +15283,7 @@
       {"constructor": "bytesAsList", "code": 10},
       {"constructor": "wrongLength", "code": 11},
       {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
       {"constructor": "wrongFieldCount", "code": 13},
       {"constructor": "inField", "code": 14}]}],
    "error_class": "BlockError",

@@ -15,7 +15,7 @@ A fork decodes exactly the bytes of the transactions of the kinds that it has.
 
 So two transactions with the same bytes are equal.
 
-A block holds a typed transaction as a byte string, and from Glamsterdam also a legacy one.
+A block holds a legacy transaction as a list and a typed one as a byte string, at every fork.
 -/
 
 @[expose] public section
@@ -264,29 +264,27 @@ theorem encodeTransaction_injective {t u : Transaction} {bytes : ByteArray}
 
 /-! ## The transactions of a block -/
 
-/-- A byte string that starts with a type holds the transaction of its bytes, at every fork. -/
+/-- A byte string whose first byte is not a type holds no transaction, at every fork. -/
+theorem decodeBodyTransaction_untyped (fork : Fork) {bytes : ByteArray} (h0 : 0 < bytes.size)
+    (hList : (0x80 : UInt8) ≤ bytes[0]) :
+    decodeBodyTransaction fork (.bytes bytes) = .error (.unsupportedType bytes[0]) := by
+  simp [decodeBodyTransaction, h0, UInt8.not_lt.mpr hList]
+
+/-- A byte string with a first byte below `0xc0` decodes as its bytes, at every fork. -/
 theorem decodeBodyTransaction_typed (fork : Fork) {bytes : ByteArray} (h0 : 0 < bytes.size)
     (hType : bytes[0] < (0xc0 : UInt8)) :
     decodeBodyTransaction fork (.bytes bytes) = decodeTransaction fork bytes := by
-  simp [decodeBodyTransaction, h0, hType]
-
-/-- Before Glamsterdam, a byte string that starts like an RLP list holds no transaction. -/
-theorem decodeBodyTransaction_legacy_of_lt {fork : Fork} (hFork : fork < .glamsterdam)
-    {bytes : ByteArray} (h0 : 0 < bytes.size) (hList : (0xc0 : UInt8) ≤ bytes[0]) :
-    decodeBodyTransaction fork (.bytes bytes) = .error (.unsupportedType bytes[0]) := by
-  have hType : ¬bytes[0] < 0xc0 := UInt8.not_lt.mpr hList
-  have hGlam : ¬Fork.glamsterdam ≤ fork := fun h => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le hFork h)
-  simp [decodeBodyTransaction, h0, hType, hGlam]
-
-/-- From Glamsterdam, a byte string holds the transaction of its bytes, unless it starts with 0xff.
--/
-theorem decodeBodyTransaction_bytes {fork : Fork} (hFork : .glamsterdam ≤ fork)
-    {bytes : ByteArray} (hFF : ∀ h : 0 < bytes.size, bytes[0] ≠ (0xff : UInt8)) :
-    decodeBodyTransaction fork (.bytes bytes) = decodeTransaction fork bytes := by
-  unfold decodeBodyTransaction
-  by_cases h0 : 0 < bytes.size
-  · simp [h0, hFork, hFF h0]
-  · simp [h0, decodeTransaction]
+  by_cases hLow : bytes[0] < 0x80
+  · simp [decodeBodyTransaction, h0, hLow]
+  · -- A first byte from `0x80` to `0xbf` is no type that a fork has, so both fail alike.
+    have hHigh : (0x80 : UInt8) ≤ bytes[0] := UInt8.not_lt.mp hLow
+    rw [decodeBodyTransaction_untyped fork h0 hHigh]
+    have ne : ∀ k : UInt8, k < 0x80 → bytes[0] ≠ k := fun k hk h =>
+      UInt8.not_le.mpr hk (h ▸ hHigh)
+    have hNone : typeFork bytes[0] = none := by
+      simp [typeFork, ne 1 (by decide), ne 2 (by decide), ne 3 (by decide), ne 4 (by decide)]
+    unfold decodeTransaction
+    simp [h0, UInt8.not_le.mpr hType, hNone]
 
 /-- The item of a transaction in a body holds that transaction, at each fork that has its kind. -/
 theorem decodeBodyTransaction_bodyItem {fork : Fork} {t : Transaction} {item : Item}

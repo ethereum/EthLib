@@ -261,6 +261,7 @@ private theorem ofState_spec {hash : ByteArray → Hash32} {state : State} {a : 
     exact ⟨rfl, rfl⟩
   · obtain ⟨_, _, hp⟩ := bind_ok_iff.mp hp
     obtain ⟨_, _, hp⟩ := bind_ok_iff.mp hp
+    obtain ⟨_, _, hp⟩ := bind_ok_iff.mp hp
     obtain ⟨sp, hsp, hp⟩ := bind_ok_iff.mp hp
     obtain rfl := Except.ok.inj hp
     refine ⟨rfl, rfl, rfl, ?_, fun _ => ?_, by simp⟩
@@ -283,11 +284,29 @@ private theorem accountProof_eq_ok {v : ChainView} {a : Address} {keys : List St
     {p : BlockParam} {answer : AccountProof} (h : v.accountProof a keys p = .ok answer) :
     ∃ r, v.resolve p = .ok (some r) ∧
       AccountProof.ofState keccak256 r.state a keys = .ok answer := by
+  unfold accountProof at h
+  split at h
+  · cases h
   obtain ⟨r, hr, hf⟩ := ofBlock_eq_ok.mp h
   refine ⟨r, hr, ?_⟩
   cases hx : AccountProof.ofState keccak256 r.state a keys with
   | error e => rw [hx] at hf; cases hf
   | ok x => rw [hx] at hf; exact congrArg Except.ok (Except.ok.inj hf)
+
+/-- A request with more storage keys than the limit gets code -32602, whatever its block. -/
+theorem accountProof_tooManyKeys {v : ChainView} {a : Address} {keys : List StorageKey}
+    (p : BlockParam) (h : maxProofKeys < keys.length) :
+    v.accountProof a keys p =
+      .error (RpcError.invalidParams s!"storage keys: more than {maxProofKeys}") := by
+  simp [accountProof, h]
+
+/-- A request with at most 1024 storage keys is served at its block, as the method requires. -/
+theorem accountProof_of_le {v : ChainView} {a : Address} {keys : List StorageKey}
+    (p : BlockParam) (h : keys.length ≤ 1024) :
+    v.accountProof a keys p = v.ofBlock p fun r =>
+      (AccountProof.ofState keccak256 r.state a keys).mapError fun _ =>
+        internalError.toRpcError (some (.str "proof: the state has no proof")) := by
+  simp [accountProof, maxProofKeys, Nat.not_lt.mpr h]
 
 /-- When the proof query answers, it agrees with the account queries of the same block. -/
 theorem accountProof_agree {v : ChainView} {a : Address} {keys : List StorageKey}

@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.Exports.PyValueCore
+public import EthLib.Base.Proofs.HexDigits
 -- The theorem on the wrapper unfolds the conversion of an error into the result of an export.
 import all EthLib.Base.Exports.Result
 
@@ -239,30 +240,12 @@ theorem hexDigit_digitChar (m : Nat) (h : m < 16) : hexDigit (Nat.digitChar m) =
 theorem foldl_hexDigit (a : Nat) (cs : List Char) :
     cs.foldl (fun n c => 16 * n + hexDigit c) a =
       a * 16 ^ cs.length + cs.foldl (fun n c => 16 * n + hexDigit c) 0 := by
-  induction cs generalizing a with
-  | nil => simp
-  | cons c cs ih =>
-    simp only [List.foldl_cons, List.length_cons]
-    rw [ih, ih (16 * 0 + hexDigit c), Nat.pow_succ]
-    simp only [Nat.mul_zero, Nat.zero_add, Nat.add_mul]
-    rw [Nat.mul_comm 16 a, Nat.mul_assoc, Nat.mul_comm 16]
-    omega
+  simpa [List.foldl_map] using Base.foldl_shift a (cs.map hexDigit)
 
 /-- Reading the digits by halves gives the number that reading them one by one gives. -/
 theorem natOfHexDigits_eq_foldl (cs : List Char) :
     natOfHexDigits cs = cs.foldl (fun n c => 16 * n + hexDigit c) 0 := by
-  induction cs using natOfHexDigits.induct with
-  | case1 cs h =>
-    rw [natOfHexDigits]
-    simp only [h, ↓reduceIte]
-  | case2 cs h ih1 ih2 =>
-    rw [natOfHexDigits]
-    simp only [h, ↓reduceIte]
-    rw [ih1, ih2, Nat.shiftLeft_eq]
-    conv => rhs; rw [← List.take_append_drop (cs.length - cs.length / 2) cs, List.foldl_append,
-      foldl_hexDigit (List.foldl _ 0 _), List.length_drop]
-    have hk : cs.length - (cs.length - cs.length / 2) = cs.length / 2 := by omega
-    rw [hk, Nat.pow_mul]
+  rw [natOfHexDigits, Base.ofHexDigits_eq, List.foldl_map]
 
 /-- The padded digits of a number are `m` digits, and they write its remainder by `16 ^ m`. -/
 theorem hexDigitsPadded_spec (m n : Nat) :

@@ -92,7 +92,7 @@ py_discv4_receive(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_discv4_receive, args, 10, DISCV4_ERROR);
+  return call_pyvalue_export(eth_discv4_receive, args, 11, DISCV4_ERROR);
 }
 
 PyObject*
@@ -100,5 +100,5 @@ py_discv4_accept_enr_response(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_discv4_accept_enr_response, args, 2, DISCV4_ERROR);
+  return call_pyvalue_export(eth_discv4_accept_enr_response, args, 3, DISCV4_ERROR);
 }

@@ -75,6 +75,25 @@ structure Standing where
   belowGraylist : Bool := false
   deriving DecidableEq, Repr
 
+/-- The count of a key in a map from keys to counts; zero if the key is absent. -/
+def countOf {α : Type} [BEq α] (counts : List (α × Nat)) (key : α) : Nat :=
+  (counts.lookup key).getD 0
+
+/-- The map with the count of a key replaced. -/
+def setCount {α : Type} [BEq α] (counts : List (α × Nat)) (key : α) (n : Nat) :
+    List (α × Nat) :=
+  (key, n) :: counts.filter (·.1 != key)
+
+/-- What the router counts of the gossip of each peer, for the spam limits of gossipsub v1.1. -/
+structure GossipCounts where
+  /-- For each peer, the IHAVEs it sent since the last heartbeat. -/
+  ihaves : List (PeerId × Nat) := []
+  /-- For each peer, the message IDs that this node asked it for since the last heartbeat. -/
+  requested : List (PeerId × Nat) := []
+  /-- For each peer and message ID, the times this node sent the message in answer to an IWANT. -/
+  answered : List ((PeerId × MessageId) × Nat) := []
+  deriving DecidableEq
+
 /-- The state of a gossipsub router.
 
 The router is a pure function of its state, the time, and its inputs. -/
@@ -99,6 +118,8 @@ structure RouterState where
   mcache : MessageCache := {}
   /-- The seen cache. -/
   seen : SeenCache := {}
+  /-- The counts of the gossip of each peer. -/
+  counts : GossipCounts := {}
   deriving DecidableEq
 
 /-- What the router sends and delivers on one RPC, each list in the order it was produced.
@@ -251,97 +272,6 @@ def receivePrune (pruneBackoffMs now : Nat) (src : PeerId) (s : RouterState) (q 
     mesh := setPeers s.mesh t ((peersOf s.mesh t).filter (· != src))
     backoff := setBackoff s.backoff t src (max (backoffEnd s.backoff t src) (now + duration)) }
 
-/-- The IDs of an IHAVE that the router asks for: those of 20 bytes that it has not seen. -/
-def wantedIds (seen : SeenCache) (now ttlMs : Nat) (ids : List ByteArray) : List ByteArray :=
-  ids.filter fun b =>
-    match MessageId.ofBytes? b with
-    -- Message Processing: the router requests the IDs that its seen cache does not hold.
-    | some id => !seen.contains now ttlMs id
-    -- EthLib never requests an ID that is not 20 bytes, the size of every message ID here.
-    | none => false
-
-/-- The messages that answer an IWANT: those of its IDs that the message cache holds. -/
-def answeredMessages (mcache : MessageCache) (ids : List ByteArray) : List Message :=
-  -- Message Processing: each requested message present in the message cache.
-  --
-  -- EthLib answers in the order asked.
-  --
-  -- EthLib never answers an ID that is not 20 bytes.
-  ids.filterMap fun b => (MessageId.ofBytes? b).bind mcache.get
-
-/-- The router after one IHAVE of an RPC: an IWANT for the unseen IDs, if there are some. -/
-def receiveIHave (p : GossipsubParameters) (now : Nat) (src : PeerId) (s : RouterState)
-    (out : Out) (h : IHave) : Out :=
-  -- EthLib ignores an IHAVE for a topic that this node has not joined.
-  --
-  -- The caps of Spam Protection Measures on IHAVE messages per heartbeat are not modelled.
-  if h.topicId ∉ s.topics then out else
-  -- Message Processing: an IWANT for the IDs not seen, and none when every ID was seen.
-  match wantedIds s.seen now (p.seen_ttl * 1000) h.messageIds with
-  | [] => out
-  | ids => { out with control := out.control ++ [(src, { iwant := [{ messageIds := ids }] })] }
-
-/-- The router after one IWANT of an RPC: the messages it names that the cache holds. -/
-def receiveIWant (src : PeerId) (s : RouterState) (out : Out) (w : IWant) : Out :=
-  -- Message Processing: they go to the peer that sent the IWANT.
-  --
-  -- The limit of Spam Protection Measures on retransmissions to one peer is not modelled.
-  { out with answers := out.answers ++ (answeredMessages s.mcache w.messageIds).map (src, ·) }
-
-/-- What the router does with one RPC from a peer, at a time in milliseconds.
-
-The caller passes two durations in milliseconds.
-
-They are the extension of a backoff, and the backoff of a PRUNE that carries none.
-
-It also passes the standing of each peer, the message ID and the validation.
-
-So every result holds for every choice that a client makes for them. -/
-def receiveRpc (p : GossipsubParameters) (backoffMs pruneBackoffMs : Nat)
-    (standing : PeerId → Standing)
-    (msgId : Message → MessageId) (validate : Message → ValidationResult) (now : Nat)
-    (src : PeerId) (rpc : Rpc) (s : RouterState) : RouterState × Out :=
-  -- Score Thresholds: below the graylist threshold, the peer is graylisted and its RPCs ignored.
-  --
-  -- Explicit Peering Agreements: the RPCs of an explicit peer are always accepted.
-  if (standing src).belowGraylist ∧ src ∉ s.explicit then (s, {})
-  else
-    -- The RPC of pubsub: each subscription change updates the topics of the peer, in order.
-    let s := { s with peerTopics := rpc.subscriptions.foldl (applySubscription src) s.peerTopics }
-    -- Message Processing: first the message payloads, in order.
-    let acc := rpc.publish.foldl (receiveMessage p msgId validate now) (s, {})
-    -- Then the control messages; EthLib takes them in the order of the source's list.
-    --
-    -- First the GRAFTs, then the PRUNEs.
-    let (s, out) := rpc.control.graft.foldl (receiveGraft p backoffMs now src) acc
-    let s := rpc.control.prune.foldl (receivePrune pruneBackoffMs now src) s
-    -- Score Thresholds: the gossip of a peer below the gossip threshold is ignored.
-    --
-    -- EthLib counts both IHAVE and IWANT as gossip, and an explicit peer is never ignored.
-    if (standing src).belowGossip ∧ src ∉ s.explicit then (s, out)
-    else
-      -- Last the IHAVEs, then the IWANTs.
-      --
-      -- EthLib ignores IDONTWANT, which v1.2 allows a receiver to do.
-      let out := rpc.control.ihave.foldl (receiveIHave p now src s) out
-      (s, rpc.control.iwant.foldl (receiveIWant src s) out)
-
-/-- The choice that a client makes among candidate peers, given how many it wants.
-
-Gossipsub chooses at random, so the choice is an argument. -/
-abbrev Select := Nat → List PeerId → List PeerId
-
-/-- A lawful choice keeps the order of the candidates, and takes as many as it can.
-
-That is the count, or every candidate when there are fewer.
-
-Any choice of a set of candidates can be listed in their order, so the order loses no choice. -/
-def Select.Lawful (sel : Select) : Prop :=
-  ∀ n l, (sel n l).Sublist l ∧ (sel n l).length = min n l.length
-
-/-- The choice of the first candidates, in their order: a fixed choice, for replays. -/
-def Select.first : Select := fun n l => l.take n
-
 /-- The values that gossipsub v1.1 leaves to the client, and the consensus layer does not fix.
 
 They are an argument of the router.
@@ -362,6 +292,12 @@ structure ClientChoices where
   pruneBackoffS : UInt64
   /-- The backoff that a PRUNE carries when this node leaves a topic. -/
   unsubscribeBackoffS : UInt64
+  /-- The number of IHAVEs of a peer that the router reads in one heartbeat. -/
+  maxIHaveMessages : Nat
+  /-- The number of message IDs that the router asks a peer for in one heartbeat. -/
+  maxIHaveLength : Nat
+  /-- The number of times the router sends one message to one peer in answer to an IWANT. -/
+  gossipRetransmission : Nat
   deriving DecidableEq, Repr
 
 /-- The bounds of gossipsub v1.1 on the client choices.
@@ -374,6 +310,132 @@ Both backoffs are positive, since a PRUNE with no backoff asks its receiver for 
 def ClientChoices.Valid (p : GossipsubParameters) (c : ClientChoices) : Prop :=
   c.dOut < p.D_low ∧ 2 * c.dOut ≤ p.D ∧ 0 < c.gossipFactor.2 ∧
     c.gossipFactor.1 ≤ c.gossipFactor.2 ∧ 0 < c.pruneBackoffS ∧ 0 < c.unsubscribeBackoffS
+
+/-- The IDs of an IHAVE that the router asks for: those of 20 bytes that it has not seen.
+
+Each appears once in the IWANT for that IHAVE. -/
+def wantedIds (seen : SeenCache) (now ttlMs : Nat) (ids : List ByteArray) : List ByteArray :=
+  (ids.filter fun b =>
+    match MessageId.ofBytes? b with
+    -- Message Processing: the router requests the IDs that its seen cache does not hold.
+    | some id => !seen.contains now ttlMs id
+    -- EthLib never requests an ID that is not 20 bytes, the size of every message ID here.
+    | none => false).eraseDups
+
+/-- The counts and output after one IHAVE of an RPC: an IWANT for unseen IDs, if there are some.
+
+The router reads the state before the IHAVEs and IWANTs of the RPC. -/
+def receiveIHave (p : GossipsubParameters) (c : ClientChoices) (now : Nat) (src : PeerId)
+    (s : RouterState) (acc : GossipCounts × Out) (h : IHave) : GossipCounts × Out :=
+  let (k, out) := acc
+  let n := countOf k.ihaves src
+  -- Spam Protection Measures: the IHAVEs of a peer are capped per heartbeat, and others ignored.
+  --
+  -- The client sets the cap; EthLib counts every IHAVE of the peer, whatever its topic.
+  if c.maxIHaveMessages ≤ n then (k, out) else
+  let k := { k with ihaves := setCount k.ihaves src (n + 1) }
+  -- EthLib ignores an IHAVE for a topic that this node has not joined.
+  if h.topicId ∉ s.topics then (k, out) else
+  -- Spam Protection Measures: so are the message IDs that a peer advertises per heartbeat.
+  --
+  -- EthLib caps the IDs that it asks the peer for, and the client sets the cap.
+  --
+  -- So an IHAVE past the cap asks for nothing, and one that reaches it asks for its first IDs.
+  let asked := countOf k.requested src
+  -- Message Processing: an IWANT for the IDs not seen, and none when every ID was seen.
+  match (wantedIds s.seen now (p.seen_ttl * 1000) h.messageIds).take
+      (c.maxIHaveLength - asked) with
+  | [] => (k, out)
+  | ids =>
+    ({ k with requested := setCount k.requested src (asked + ids.length) },
+      { out with control := out.control ++ [(src, { iwant := [{ messageIds := ids }] })] })
+
+/-- The counts and output after the router reads one ID of an IWANT, from the peer that sent it.
+
+The router answers with the message of the ID, if the cache holds it. -/
+def answerId (c : ClientChoices) (src : PeerId) (s : RouterState) (acc : GossipCounts × Out)
+    (id : MessageId) : GossipCounts × Out :=
+  let (k, out) := acc
+  -- Message Processing: each requested message present in the message cache.
+  match s.mcache.get id with
+  | none => (k, out)
+  | some m =>
+    -- Spam Protection Measures: the router answers a limited number of times to each peer.
+    --
+    -- EthLib counts the answers of each message to each peer, and the client sets the limit.
+    let n := countOf k.answered (src, id)
+    if c.gossipRetransmission ≤ n then (k, out)
+    else
+      ({ k with answered := setCount k.answered (src, id) (n + 1) },
+        { out with answers := out.answers ++ [(src, m)] })
+
+/-- The counts and output after one IWANT of an RPC: the messages it names that the cache holds.
+
+The router reads the state before the IHAVEs and IWANTs of the RPC. -/
+def receiveIWant (c : ClientChoices) (src : PeerId) (s : RouterState) (acc : GossipCounts × Out)
+    (w : IWant) : GossipCounts × Out :=
+  -- Message Processing: the messages go to the peer that sent the IWANT.
+  --
+  -- EthLib answers in the order asked, each ID once, and never an ID that is not 20 bytes.
+  (w.messageIds.filterMap MessageId.ofBytes?).eraseDups.foldl (answerId c src s) acc
+
+/-- What the router does with one RPC from a peer, at a time in milliseconds.
+
+The caller passes the client choices, of which the router reads the spam limits.
+
+It also passes two durations in milliseconds.
+
+They are the extension of a backoff, and the backoff of a PRUNE that carries none.
+
+It also passes the standing of each peer, the message ID and the validation.
+
+So every result holds for every choice that a client makes for them. -/
+def receiveRpc (p : GossipsubParameters) (c : ClientChoices) (backoffMs pruneBackoffMs : Nat)
+    (standing : PeerId → Standing)
+    (msgId : Message → MessageId) (validate : Message → ValidationResult) (now : Nat)
+    (src : PeerId) (rpc : Rpc) (s : RouterState) : RouterState × Out :=
+  -- Score Thresholds: below the graylist threshold, the peer is graylisted and its RPCs ignored.
+  --
+  -- Explicit Peering Agreements: the RPCs of an explicit peer are always accepted.
+  if (standing src).belowGraylist ∧ src ∉ s.explicit then (s, {})
+  else
+    -- The RPC of pubsub: each subscription change updates the topics of the peer, in order.
+    let s := { s with peerTopics := rpc.subscriptions.foldl (applySubscription src) s.peerTopics }
+    -- Message Processing: first the message payloads, in order.
+    let acc := rpc.publish.foldl (receiveMessage p msgId validate now) (s, {})
+    -- Then the control messages; EthLib takes them in the order of the source's list.
+    --
+    -- First the GRAFTs, then the PRUNEs.
+    let (s, out) := rpc.control.graft.foldl (receiveGraft p backoffMs now src) acc
+    let s := rpc.control.prune.foldl (receivePrune pruneBackoffMs now src) s
+    -- Score Thresholds: the gossip of a peer below the gossip threshold is ignored.
+    --
+    -- EthLib counts both IHAVE and IWANT as gossip, and an explicit peer is never ignored.
+    let (counts, out) :=
+      if (standing src).belowGossip ∧ src ∉ s.explicit then (s.counts, out)
+      -- Last the IHAVEs, then the IWANTs; they update the counts of the gossip of the peer.
+      --
+      -- EthLib ignores IDONTWANT, which v1.2 allows a receiver to do.
+      else
+        rpc.control.iwant.foldl (receiveIWant c src s)
+          (rpc.control.ihave.foldl (receiveIHave p c now src s) (s.counts, out))
+    ({ s with counts }, out)
+
+/-- The choice that a client makes among candidate peers, given how many it wants.
+
+Gossipsub chooses at random, so the choice is an argument. -/
+abbrev Select := Nat → List PeerId → List PeerId
+
+/-- A lawful choice keeps the order of the candidates, and takes as many as it can.
+
+That is the count, or every candidate when there are fewer.
+
+Any choice of a set of candidates can be listed in their order, so the order loses no choice. -/
+def Select.Lawful (sel : Select) : Prop :=
+  ∀ n l, (sel n l).Sublist l ∧ (sel n l).length = min n l.length
+
+/-- The choice of the first candidates, in their order: a fixed choice, for replays. -/
+def Select.first : Select := fun n l => l.take n
 
 /-- The GRAFT of a topic. -/
 def graftOf (topic : String) : Control :=
@@ -659,11 +721,16 @@ def heartbeat (p : GossipsubParameters) (c : ClientChoices) (sel : Select) (rank
   -- Gossip Emission, for each topic in mesh and fanout, after their maintenance.
   let gossip := (s.topics ++ s.fanout.map (·.1)).flatMap (gossipOf p c sel standing s)
   -- Message Cache: the windows shift after gossip emission.
-  --
+  let mcache := s.mcache.shift p.mcache_len
   -- EthLib also drops the expired entries of the seen cache here, and keeps the ended backoffs.
+  --
+  -- Spam Protection Measures: the counts of IHAVEs and asked IDs start again at each heartbeat.
+  --
+  -- EthLib keeps the count of the answers of a message while the message cache holds it.
   ({ s with
-      mcache := s.mcache.shift p.mcache_len
-      seen := s.seen.expire now (p.seen_ttl * 1000) },
+      mcache
+      seen := s.seen.expire now (p.seen_ttl * 1000)
+      counts := { answered := s.counts.answered.filter fun e => (mcache.get e.1.2).isSome } },
     -- EthLib sends the GRAFTs, then the PRUNEs, then the IHAVEs.
     { control := grafts ++ prunes ++ gossip })
 

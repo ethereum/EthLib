@@ -58,6 +58,11 @@ SECRET = bytes(31) + b"\x01"
 
 # The compressed generator of secp256k1, a valid public key.
 GENERATOR = bytes.fromhex("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")
+# The same point as the 64 bytes `x || y` that discv4 uses for a node key.
+GENERATOR_XY = bytes.fromhex(
+    "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+    "483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8"
+)
 
 # An export turns the typed error of an operation into a code and a message.
 # Each case pins one way of doing so, with the code and the message that Python sees.
@@ -196,7 +201,7 @@ GENERATOR = bytes.fromhex("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f
             Devp2pError,
             0,
             "our Hello: message is not RLP of the expected shape",
-            lambda: devp2p.session(b"", []),
+            lambda: devp2p.session(b"", bytes(64), []),
             id="devp2p-session",
         ),
         # Ten bytes are too few for a header and a packet type.
@@ -401,7 +406,7 @@ GENERATOR = bytes.fromhex("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f
             GossipError,
             0,
             "no fork named nofork",
-            lambda: gossip.message_id("nofork", b"", b""),
+            lambda: gossip.message_id("nofork", b"", b"", max_payload_size=0),
             id="gossip-fork",
         ),
         # 0xff starts a Snappy length that the input ends inside.
@@ -600,8 +605,24 @@ GENERATOR = bytes.fromhex("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f
             Discv4Error,
             2,
             "packet has 0 bytes, too few for a header and a packet type",
-            lambda: discv4.accept_enr_response(b"", b""),
+            lambda: discv4.accept_enr_response(GENERATOR_XY, b"", b""),
             id="discv4-accept",
+        ),
+        # A node key of discv4 is the 64 bytes `x || y`.
+        pytest.param(
+            Discv4Error,
+            0,
+            "key has 33 bytes, expected 64",
+            lambda: discv4.accept_enr_response(GENERATOR, b"", b""),
+            id="discv4-key-size",
+        ),
+        # The point (0, 0) is not on the curve.
+        pytest.param(
+            Discv4Error,
+            0,
+            "key is not a point of the curve",
+            lambda: discv4.accept_enr_response(bytes(64), b"", b""),
+            id="discv4-key-point",
         ),
         # Message ID 4 is past the p2p messages.
         pytest.param(

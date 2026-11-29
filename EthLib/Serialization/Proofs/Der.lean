@@ -30,29 +30,39 @@ private theorem extract_min_size (a : ByteArray) (i j : Nat) :
   simp [Array.extract_eq_extract_right]
   omega
 
-/-- A read at an offset is the read at the start of the bytes from that offset, shifted back. -/
-private theorem readAt_shift (input : ByteArray) (pos : Nat) :
-    readAt input pos =
-      (fun r => (r.1, r.2 + pos)) <$> readAt (input.extract pos input.size) 0 := by
-  have hE : (input.extract pos input.size).size = input.size - pos := by
+/-- A header moved `a` octets later. -/
+private def shift (a : Nat) (h : Header) : Header :=
+  ⟨h.tag, h.offset + a, h.start + a, h.stop + a⟩
+
+/-- A header at an offset is the header at the start of the bytes from there, shifted back. -/
+private theorem headerAt_shift {input : ByteArray} {stop : Nat} (pos : Nat)
+    (hs : stop ≤ input.size) :
+    headerAt input pos stop = shift pos <$> headerAt (input.extract pos stop) 0 (stop - pos) := by
+  have hE : (input.extract pos stop).size = stop - pos := by
     simp [ByteArray.size_extract]
-  unfold readAt
-  by_cases h : pos + 2 ≤ input.size
-  · have h' : 0 + 2 ≤ (input.extract pos input.size).size := by rw [hE]; omega
-    rw [dite_eq_left h, dite_eq_left h']
-    simp only [ByteArray.getElem_extract, hE, Nat.sub_zero, Nat.zero_add,
-      ByteArray.extract_extract, extract_min_size, Nat.add_assoc]
+    omega
+  unfold headerAt
+  by_cases h : pos + 2 ≤ stop
+  · rw [dite_eq_left_of_eq_true (by simp; omega), dite_eq_left_of_eq_true (by simp; omega)]
+    simp only [ByteArray.getElem_extract, Nat.sub_zero, Nat.zero_add, ByteArray.extract_extract,
+      Nat.add_zero]
     simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind, pure, Except.pure,
       Functor.map, Except.map]
     generalize input[pos] = tag
     generalize input[pos + 1] = first
-    generalize (input.extract (pos + 2) (pos + (2 + (first.toNat - 128)))).data.toList = B
-    rcases B with _ | ⟨b, B⟩ <;>
-      by_cases c1 : tag.toNat % 32 = 31 ∨ tag = 0 <;> simp only [c1, ite_true, ite_false] <;>
-      by_cases c2 : first.toNat < 128 <;> simp only [c2, ite_true, ite_false] <;>
-      simp_all <;> repeat (split <;> (try simp_all [Nat.add_comm]))
-  · rw [dite_eq_right h, dite_eq_right (by rw [hE]; omega)]
-    simp [hE, throw, throwThe, MonadExceptOf.throw, Functor.map, Except.map]
+    by_cases hc : stop - pos - 2 < first.toNat - 128
+    · by_cases c1 : tag.toNat % 32 = 31 ∨ tag = 0 <;> simp only [c1, ite_true, ite_false] <;>
+        by_cases c2 : first.toNat < 128 <;> simp only [c2, hc, ite_true, ite_false] <;>
+        repeat (split <;> (try simp_all [shift, Nat.add_comm, Nat.add_assoc]))
+    · rw [show min (pos + (2 + (first.toNat - 128))) stop = pos + 2 + (first.toNat - 128) by
+        omega]
+      generalize (input.extract (pos + 2) (pos + 2 + (first.toNat - 128))).data.toList = B
+      rcases B with _ | ⟨b, B⟩ <;>
+        by_cases c1 : tag.toNat % 32 = 31 ∨ tag = 0 <;> simp only [c1, ite_true, ite_false] <;>
+        by_cases c2 : first.toNat < 128 <;> simp only [c2, hc, ite_true, ite_false] <;>
+        repeat (split <;> (try simp_all [shift, Nat.add_comm, Nat.add_assoc]))
+  · rw [dite_eq_right_of_eq_false (by simp; omega), dite_eq_right_of_eq_false (by simp; omega)]
+    simp [throw, throwThe, MonadExceptOf.throw, Functor.map, Except.map]
 
 /-- The reader at offset 0 in its form on the list of the input's octets.
 
@@ -80,7 +90,7 @@ theorem read_eq (input : ByteArray) : read input = (do
         input.extract 0 (header + length)⟩, input.extract (header + length) input.size)
     | _ => throw (.truncated 2 input.size)
   : Except Error (Value × ByteArray)) := by
-  unfold EthLib.Serialization.Der.read readAt
+  unfold EthLib.Serialization.Der.read readAt headerAt
   have hsz : input.size = input.data.toList.length := by simp
   rcases hL : input.data.toList with _ | ⟨tag, _ | ⟨first, rest⟩⟩ <;> rw [hL] at hsz
   · simp at hsz
@@ -94,58 +104,237 @@ theorem read_eq (input : ByteArray) : read input = (do
     have hb : ∀ n, (input.extract (0 + 2) (0 + 2 + n)).data.toList = rest.take n := by
       intro n; simp [ByteArray.data_extract, hL]
     simp at hsz
-    rw [dite_eq_left (by omega)]
-    simp only [h0, h1, hb, throw, throwThe, MonadExceptOf.throw, bind, Except.bind, pure,
-      Except.pure, Nat.sub_zero, Nat.zero_add]
+    rw [dite_eq_left ⟨by omega, Nat.le_refl _⟩]
+    simp only [h0, h1, hb, Header.value, throw, throwThe, MonadExceptOf.throw, bind, Except.bind,
+      pure, Except.pure, Nat.sub_zero, Nat.zero_add]
     have hl : input.size - 2 = rest.length := by omega
     simp only [hl]
     symm
     generalize List.take (first.toNat - 128) rest = B
     rcases B with _ | ⟨b, B⟩ <;> repeat (split <;> (try simp_all))
 
-/-- The siblings from an offset are the siblings of the bytes from that offset. -/
-private theorem goAt_shift (fuel : Nat) : ∀ (input : ByteArray) (pos : Nat),
-    children.goAt fuel input pos = children.go fuel (input.extract pos input.size) := by
+/-- A header that the reader returns starts at its offset, and ends after its contents. -/
+private theorem headerAt_ok {input : ByteArray} {pos stop : Nat} {h : Header}
+    (hh : headerAt input pos stop = .ok h) :
+    h.offset = pos ∧ pos + 2 ≤ h.start ∧ h.start ≤ h.stop ∧ h.stop ≤ stop ∧
+      stop ≤ input.size := by
+  unfold headerAt at hh
+  split at hh
+  · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind, pure,
+      Except.pure] at hh
+    repeat (split at hh <;> (try simp only [reduceCtorEq] at hh))
+    all_goals repeat (split at hh <;> (try simp only [reduceCtorEq] at hh))
+    all_goals
+      simp only [Except.ok.injEq] at hh
+      rw [← hh]
+      refine ⟨rfl, ?_, ?_, ?_, ?_⟩ <;> (try simp only) <;> omega
+  · simp [throw, throwThe, MonadExceptOf.throw] at hh
+
+/-- The headers of siblings come after the ones already read, in order. -/
+private theorem headers_go_acc (input : ByteArray) (stop : Nat) :
+    ∀ fuel pos acc, headers.go input stop fuel pos acc =
+      (acc.reverse ++ ·) <$> headers.go input stop fuel pos [] := by
+  intro fuel
   induction fuel with
   | zero =>
-    intro input pos
-    simp only [children.go, children.goAt, ByteArray.size_extract, Nat.min_self, Nat.sub_zero,
-      Nat.le_zero, Nat.sub_eq_zero_iff_le]
+    intro pos acc
+    simp only [headers.go]
+    split <;> simp [Functor.map, Except.map]
   | succ fuel ih =>
-    intro input pos
-    simp only [children.go, children.goAt, ByteArray.size_extract, Nat.min_self,
-      Nat.le_zero, Nat.sub_eq_zero_iff_le]
-    by_cases hp : input.size ≤ pos
-    · simp [hp]
-    · rw [readAt_shift]
-      simp only [hp, ite_false]
-      cases readAt (input.extract pos input.size) 0 with
+    intro pos acc
+    simp only [headers.go]
+    split
+    · simp [Functor.map, Except.map]
+    · cases headerAt input pos stop with
       | error e => rfl
-      | ok r =>
-        obtain ⟨v, n⟩ := r
-        simp only [Functor.map, Except.map, bind, Except.bind]
-        rw [ih, ih, ByteArray.extract_extract, ByteArray.size_extract, Nat.min_self,
-          Nat.add_comm n pos, show pos + (input.size - pos) = input.size by omega, Nat.min_self]
+      | ok h =>
+        simp only
+        rw [ih _ (h :: acc), ih _ [h]]
+        cases headers.go input stop fuel h.stop [] <;> simp [Functor.map, Except.map]
 
-/-- With no fuel, the siblings of an empty input are none, and any other input is truncated. -/
-theorem children_go_zero (input : ByteArray) :
-    children.go 0 input = if input.isEmpty then .ok [] else .error (.truncated 2 input.size) := by
-  simp [children.go, children.goAt, ByteArray.isEmpty]
+/-- The headers of siblings are the same for any fuel that covers the octets left. -/
+private theorem headers_go_fuel (input : ByteArray) (stop : Nat) :
+    ∀ f g pos acc, stop - pos ≤ f → stop - pos ≤ g →
+      headers.go input stop f pos acc = headers.go input stop g pos acc := by
+  intro f
+  induction f with
+  | zero =>
+    intro g pos acc hf hg
+    have hp : stop ≤ pos := by omega
+    cases g <;> simp [headers.go, hp]
+  | succ f ih =>
+    intro g pos acc hf hg
+    by_cases hp : stop ≤ pos
+    · cases g <;> simp [headers.go, hp]
+    · cases g with
+      | zero => omega
+      | succ g =>
+        simp only [headers.go, hp, ite_false]
+        cases hH : headerAt input pos stop with
+        | error e => rfl
+        | ok h =>
+          obtain ⟨-, h1, h2, h3, -⟩ := headerAt_ok hH
+          exact ih g _ _ (by omega) (by omega)
 
-/-- With fuel, the siblings are the value read first, then the siblings of the bytes after it. -/
-theorem children_go_succ (fuel : Nat) (input : ByteArray) :
-    children.go (fuel + 1) input = (do
+/-- A header at an offset is the header in the bytes from an earlier offset, shifted back. -/
+private theorem headerAt_shift_from {input : ByteArray} {stop a pos : Nat}
+    (hs : stop ≤ input.size) (ha : a ≤ pos) :
+    headerAt input pos stop = shift a <$> headerAt (input.extract a stop) (pos - a) (stop - a) := by
+  have hE : stop - a ≤ (input.extract a stop).size := by
+    simp [ByteArray.size_extract]
+    omega
+  rw [headerAt_shift pos hs, headerAt_shift (pos - a) hE, ByteArray.extract_extract,
+    show a + (pos - a) = pos by omega, show min (a + (stop - a)) stop = stop by omega,
+    show stop - a - (pos - a) = stop - pos by omega]
+  cases headerAt (input.extract pos stop) 0 (stop - pos) with
+  | error e => rfl
+  | ok h =>
+    simp only [Functor.map, Except.map, shift, Except.ok.injEq, Header.mk.injEq]
+    refine ⟨trivial, ?_, ?_, ?_⟩ <;> omega
+
+/-- The headers of siblings from an offset are those in the bytes from an earlier one, shifted. -/
+private theorem headers_go_shift {input : ByteArray} {stop a : Nat} (hs : stop ≤ input.size) :
+    ∀ fuel pos acc, a ≤ pos → headers.go input stop fuel pos (acc.map (shift a)) =
+      List.map (shift a) <$> headers.go (input.extract a stop) (stop - a) fuel (pos - a) acc := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro pos acc ha
+    simp only [headers.go]
+    by_cases hp : stop ≤ pos
+    · simp [hp, show stop - a ≤ pos - a by omega, Functor.map, Except.map, List.map_reverse]
+    · simp [hp, show ¬ stop - a ≤ pos - a by omega, Functor.map, Except.map,
+        show stop - a - (pos - a) = stop - pos by omega]
+  | succ fuel ih =>
+    intro pos acc ha
+    simp only [headers.go]
+    by_cases hp : stop ≤ pos
+    · simp [hp, show stop - a ≤ pos - a by omega, Functor.map, Except.map, List.map_reverse]
+    · rw [ite_eq_right hp, ite_eq_right (by omega), headerAt_shift_from hs ha]
+      cases hH : headerAt (input.extract a stop) (pos - a) (stop - a) with
+      | error e => rfl
+      | ok h =>
+        have := ih (h.stop + a) (h :: acc) (by omega)
+        rw [show h.stop + a - a = h.stop by omega] at this
+        exact this
+
+/-- Where a header lies: from `pos`, with a header of two octets or more, and ending by `stop`. -/
+private def Within (pos stop : Nat) (h : Header) : Prop :=
+  pos ≤ h.offset ∧ h.offset + 2 ≤ h.start ∧ h.start ≤ h.stop ∧ h.stop ≤ stop
+
+/-- The total length of the encodings of some headers. -/
+private def span (hs : List Header) : Nat := (hs.map fun h => h.stop - h.offset).sum
+
+/-- The span of a header and more is its length and the span of the rest. -/
+private theorem span_cons (h : Header) (hs : List Header) :
+    span (h :: hs) = (h.stop - h.offset) + span hs := by
+  simp [span]
+
+/-- The span of two lists of headers is the sum of their spans. -/
+private theorem span_append (hs gs : List Header) : span (hs ++ gs) = span hs + span gs := by
+  simp [span]
+
+/-- The siblings lie in the range they are read from, and their encodings fit in it. -/
+private theorem headers_go_within {input : ByteArray} {stop : Nat} :
+    ∀ fuel pos hs, headers.go input stop fuel pos [] = .ok hs →
+      (∀ h ∈ hs, Within pos stop h) ∧ span hs ≤ stop - pos := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro pos hs hg
+    simp only [headers.go] at hg
+    split at hg
+    · simp only [List.reverse_nil, Except.ok.injEq] at hg
+      subst hg
+      simp [span]
+    · cases hg
+  | succ fuel ih =>
+    intro pos hs hg
+    simp only [headers.go] at hg
+    split at hg
+    · simp only [List.reverse_nil, Except.ok.injEq] at hg
+      subst hg
+      simp [span]
+    · cases hH : headerAt input pos stop with
+      | error e => simp [hH] at hg
+      | ok h =>
+        simp only [hH] at hg
+        rw [headers_go_acc] at hg
+        cases hr : headers.go input stop fuel h.stop [] with
+        | error e => simp [hr, Functor.map, Except.map] at hg
+        | ok rs =>
+          simp only [hr, Functor.map, Except.map, List.reverse_cons, List.reverse_nil,
+            List.nil_append, List.singleton_append, Except.ok.injEq] at hg
+          subst hg
+          obtain ⟨w, sp⟩ := ih _ _ hr
+          obtain ⟨o, h1, h2, h3, -⟩ := headerAt_ok hH
+          refine ⟨?_, ?_⟩
+          · intro g hg
+            rcases List.mem_cons.mp hg with rfl | hg
+            · exact ⟨by omega, by omega, h2, h3⟩
+            · obtain ⟨a1, a2, a3, a4⟩ := w g hg
+              exact ⟨by omega, a2, a3, a4⟩
+          · rw [span_cons]
+            omega
+
+/-- The value of a shifted header is the value of the header in the bytes from the shift on. -/
+private theorem value_shift {input : ByteArray} {a stop : Nat} {h : Header}
+    (hh : h.stop + a ≤ stop) :
+    (shift a h).value input = h.value (input.extract a stop) := by
+  simp only [Header.value, shift, ByteArray.extract_extract, Nat.add_comm a]
+  rw [Nat.min_eq_left hh]
+
+/-- The siblings of an input are the values of the headers read from its start to its end. -/
+private theorem children_eq_headers (input : ByteArray) :
+    children input = List.map (·.value input) <$> headers.go input input.size input.size 0 [] := by
+  simp only [children, headers, Nat.sub_zero]
+  cases headers.go input input.size input.size 0 [] <;> rfl
+
+/-- An empty input has no siblings, and any other has the value read first, then those after it. -/
+theorem children_eq (input : ByteArray) :
+    children input = (do
       if input.isEmpty then return []
       let (value, rest) ← read input
-      return value :: (← children.go fuel rest)) := by
-  simp only [children.go, children.goAt, EthLib.Serialization.Der.read, ByteArray.isEmpty,
-    Nat.le_zero, beq_iff_eq]
-  cases readAt input 0 with
-  | error e => rfl
-  | ok r =>
-    obtain ⟨v, n⟩ := r
-    simp only [bind, Except.bind, pure, Except.pure]
-    rw [goAt_shift, children.go]
+      return value :: (← children rest)) := by
+  rw [children_eq_headers]
+  by_cases he : input.isEmpty = true
+  · have h0 : input.size = 0 := by simpa [ByteArray.isEmpty] using he
+    simp [he, h0, headers.go, Functor.map, Except.map, pure, Except.pure]
+  · have hpos : 0 < input.size := by
+      simp only [ByteArray.isEmpty, beq_iff_eq] at he
+      omega
+    rw [headers_go_fuel input input.size input.size (input.size - 1 + 1) 0 [] (by omega)
+      (by omega)]
+    simp only [headers.go, he, Bool.false_eq_true, ite_false, Nat.le_zero,
+      show input.size ≠ 0 by omega]
+    unfold EthLib.Serialization.Der.read readAt
+    cases hH : headerAt input 0 input.size with
+    | error e => rfl
+    | ok h =>
+      obtain ⟨-, h1, h2, h3, -⟩ := headerAt_ok hH
+      have hR : (input.extract h.stop input.size).size = input.size - h.stop := by
+        simp [ByteArray.size_extract]
+      have key : headers.go input input.size (input.size - 1) h.stop [] =
+          List.map (shift h.stop) <$> headers.go (input.extract h.stop input.size)
+            (input.size - h.stop) (input.size - h.stop) 0 [] := by
+        rw [headers_go_fuel input input.size (input.size - 1) (input.size - h.stop) h.stop []
+          (by omega) (by omega)]
+        have := headers_go_shift (a := h.stop) (Nat.le_refl input.size) (input.size - h.stop)
+          h.stop [] (Nat.le_refl _)
+        simpa using this
+      simp only [bind, Except.bind, pure, Except.pure]
+      rw [children_eq_headers, hR, headers_go_acc, key]
+      cases hr : headers.go (input.extract h.stop input.size) (input.size - h.stop)
+          (input.size - h.stop) 0 [] with
+      | error e => rfl
+      | ok rs =>
+        simp only [Functor.map, Except.map, List.reverse_cons, List.reverse_nil, List.nil_append,
+          List.singleton_append, List.map_cons, List.map_map, Except.ok.injEq, List.cons.injEq,
+          true_and]
+        apply List.map_congr_left
+        intro g hg
+        obtain ⟨-, -, -, hg4⟩ := (headers_go_within _ _ _ hr).1 g hg
+        exact value_shift (by omega)
 
 /-- A typed read succeeds only with the requested tag and the underlying reader's result. -/
 theorem readTag_ok_iff {tag : UInt8} {input rest : ByteArray} {value : Value} :
@@ -1114,9 +1303,14 @@ theorem oid_ok_iff {value : Value} {bytes : ByteArray} :
 
 /-! ## The certificate subset -/
 
-/-- With positive fuel, a value of tag 1 passes validation exactly when its content is 00 or FF. -/
-theorem validate_go_boolean_ok_iff {value : Value} (fuel : Nat) (tag : value.tag = 1) :
-    validate.go (fuel + 1) value = .ok () ↔
+/-- A value of a tag other than 48 and 49 is validated by the primitive check. -/
+private theorem validate_eq_primitive {value : Value} (h : value.tag ≠ 48 ∧ value.tag ≠ 49) :
+    validate value = primitive value := by
+  rw [validate, ite_eq_right (fun h' => h'.elim h.1 h.2)]
+
+/-- A value of tag 1 passes the primitive check exactly when its content is 00 or FF. -/
+private theorem primitive_boolean_ok_iff {value : Value} (tag : value.tag = 1) :
+    primitive value = .ok () ↔
       value.content.data.toList = [0x00] ∨ value.content.data.toList = [0xFF] := by
   have hb : (∃ b, boolean value = .ok b) ↔
       value.content.data.toList = [0x00] ∨ value.content.data.toList = [0xFF] := by
@@ -1127,67 +1321,69 @@ theorem validate_go_boolean_ok_iff {value : Value} (fuel : Nat) (tag : value.tag
     · rintro (h | h)
       · exact ⟨false, by simp [h]⟩
       · exact ⟨true, by simp [h]⟩
-  rw [← hb, validate.go, tag]
+  rw [← hb, primitive, tag]
   cases boolean value <;> simp [bind, Except.bind, pure, Except.pure]
 
-/-- With positive fuel, a value of tag 3 passes validation exactly when its contents do. -/
-theorem validate_go_bitString {value : Value} (fuel : Nat) (tag : value.tag = 3) :
-    validate.go (fuel + 1) value = validBits value.content := by
-  rw [validate.go, tag]
+/-- A value of tag 3 passes the primitive check exactly when its contents do. -/
+private theorem primitive_bitString {value : Value} (tag : value.tag = 3) :
+    primitive value = validBits value.content := by
+  rw [primitive, tag]
   rfl
 
-/-- With positive fuel, a value of tag 30 passes validation exactly when it writes scalar values.
+/-- A value of tag 30 passes the primitive check exactly when it writes scalar values.
 
 Each takes two octets. -/
-theorem validate_go_bmpString_ok_iff {value : Value} (fuel : Nat) (tag : value.tag = 30) :
-    validate.go (fuel + 1) value = .ok () ↔ ∃ chars : List Nat,
+private theorem primitive_bmpString_ok_iff {value : Value} (tag : value.tag = 30) :
+    primitive value = .ok () ↔ ∃ chars : List Nat,
       (∀ c ∈ chars, c < 256 ^ 2 ∧ c ≤ 0x10FFFF ∧ (c < 0xD800 ∨ 0xDFFF < c)) ∧
       value.content.data.toList = chars.flatMap (fun x => (ByteOrder.toBE 2 x).toList) := by
-  rw [← fixedString_eq_true_iff (by decide), validate.go, tag]
-  dsimp only
+  rw [← fixedString_eq_true_iff (by decide), primitive, tag]
   split <;> simp_all [pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
 
-/-- With positive fuel, a value of tag 28 passes validation exactly when it writes scalar values.
+/-- A value of tag 28 passes the primitive check exactly when it writes scalar values.
 
 Each takes four octets. -/
-theorem validate_go_universalString_ok_iff {value : Value} (fuel : Nat) (tag : value.tag = 28) :
-    validate.go (fuel + 1) value = .ok () ↔ ∃ chars : List Nat,
+private theorem primitive_universalString_ok_iff {value : Value} (tag : value.tag = 28) :
+    primitive value = .ok () ↔ ∃ chars : List Nat,
       (∀ c ∈ chars, c < 256 ^ 4 ∧ c ≤ 0x10FFFF ∧ (c < 0xD800 ∨ 0xDFFF < c)) ∧
       value.content.data.toList = chars.flatMap (fun x => (ByteOrder.toBE 4 x).toList) := by
-  rw [← fixedString_eq_true_iff (by decide), validate.go, tag]
-  dsimp only
+  rw [← fixedString_eq_true_iff (by decide), primitive, tag]
   split <;> simp_all [pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
 
 /-- A value of tag 1 passes validation exactly when its content is the octet 00 or the octet FF. -/
 theorem validate_boolean_ok_iff {value : Value} (tag : value.tag = 1) :
     validate value = .ok () ↔
-      value.content.data.toList = [0x00] ∨ value.content.data.toList = [0xFF] :=
-  validate_go_boolean_ok_iff _ tag
+      value.content.data.toList = [0x00] ∨ value.content.data.toList = [0xFF] := by
+  rw [validate_eq_primitive (by simp [tag])]
+  exact primitive_boolean_ok_iff tag
 
 /-- A value of tag 3 passes validation exactly when its contents are those of a BIT STRING. -/
 theorem validate_bitString {value : Value} (tag : value.tag = 3) :
-    validate value = validBits value.content :=
-  validate_go_bitString _ tag
+    validate value = validBits value.content := by
+  rw [validate_eq_primitive (by simp [tag])]
+  exact primitive_bitString tag
 
 /-- A BMPString passes validation exactly when it writes Unicode scalar values, two octets each. -/
 theorem validate_bmpString_ok_iff {value : Value} (tag : value.tag = 30) :
     validate value = .ok () ↔ ∃ chars : List Nat,
       (∀ c ∈ chars, c < 256 ^ 2 ∧ c ≤ 0x10FFFF ∧ (c < 0xD800 ∨ 0xDFFF < c)) ∧
-      value.content.data.toList = chars.flatMap (fun x => (ByteOrder.toBE 2 x).toList) :=
-  validate_go_bmpString_ok_iff _ tag
+      value.content.data.toList = chars.flatMap (fun x => (ByteOrder.toBE 2 x).toList) := by
+  rw [validate_eq_primitive (by simp [tag])]
+  exact primitive_bmpString_ok_iff tag
 
 /-- A UniversalString passes validation exactly when it writes scalar values, four octets each. -/
 theorem validate_universalString_ok_iff {value : Value} (tag : value.tag = 28) :
     validate value = .ok () ↔ ∃ chars : List Nat,
       (∀ c ∈ chars, c < 256 ^ 4 ∧ c ≤ 0x10FFFF ∧ (c < 0xD800 ∨ 0xDFFF < c)) ∧
-      value.content.data.toList = chars.flatMap (fun x => (ByteOrder.toBE 4 x).toList) :=
-  validate_go_universalString_ok_iff _ tag
+      value.content.data.toList = chars.flatMap (fun x => (ByteOrder.toBE 4 x).toList) := by
+  rw [validate_eq_primitive (by simp [tag])]
+  exact primitive_universalString_ok_iff tag
 
-/-- With positive fuel, a value of tag 6 passes validation exactly when it is subidentifiers.
+/-- A value of tag 6 passes the primitive check exactly when it is subidentifiers.
 
 Each has bit 8 set on all its octets but the last, and a first octet other than 80. -/
-private theorem validate_go_oid_ok_iff {value : Value} (fuel : Nat) (tag : value.tag = 6) :
-    validate.go (fuel + 1) value = .ok () ↔
+private theorem primitive_oid_ok_iff {value : Value} (tag : value.tag = 6) :
+    primitive value = .ok () ↔
       ∃ parts : List (List UInt8), parts ≠ [] ∧ value.content.data.toList = parts.flatten ∧
         ∀ p ∈ parts, p.head? ≠ some 0x80 ∧ ∃ init last, p = init ++ [last] ∧
           (∀ b ∈ init, 0x80 ≤ b.toNat) ∧ last.toNat < 0x80 := by
@@ -1196,26 +1392,26 @@ private theorem validate_go_oid_ok_iff {value : Value} (fuel : Nat) (tag : value
         ∃ init last, p = init ++ [last] ∧ (∀ b ∈ init, 0x80 ≤ b.toNat) ∧
           last.toNat < 0x80 := by
     simp only [oid_ok_iff, tag, true_and, exists_eq_left]
-  rw [← ho, validate.go, tag]
+  rw [← ho, primitive, tag]
   cases oid value <;> simp [bind, Except.bind, pure, Except.pure]
 
-/-- With positive fuel, a value of tag 5 passes validation exactly when its content is empty.
+/-- A value of tag 5 passes the primitive check exactly when its content is empty.
 
 That is the NULL of X.690 §8.8.2. -/
-private theorem validate_go_null_ok_iff {value : Value} (fuel : Nat) (tag : value.tag = 5) :
-    validate.go (fuel + 1) value = .ok () ↔ value.content.data.toList = [] := by
+private theorem primitive_null_ok_iff {value : Value} (tag : value.tag = 5) :
+    primitive value = .ok () ↔ value.content.data.toList = [] := by
   have hsize : value.content.size = value.content.data.toList.length := by
     rw [Array.length_toList]
     rfl
-  rw [validate.go, tag]
+  rw [primitive, tag]
   simp only [ByteArray.isEmpty, hsize, beq_iff_eq, List.length_eq_zero_iff]
   split <;> simp_all [pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
 
-/-- With positive fuel, a value of tag 12 passes validation exactly when it is UTF-8 characters.
+/-- A value of tag 12 passes the primitive check exactly when it is UTF-8 characters.
 
 That is the UTF8String of X.690 §8.23.10. -/
-private theorem validate_go_utf8String_ok_iff {value : Value} (fuel : Nat) (tag : value.tag = 12) :
-    validate.go (fuel + 1) value = .ok () ↔
+private theorem primitive_utf8String_ok_iff {value : Value} (tag : value.tag = 12) :
+    primitive value = .ok () ↔
       ∃ chars : List Char, value.content = chars.utf8Encode := by
   have hv : (String.fromUTF8? value.content).isSome = true ↔
       ∃ chars : List Char, value.content = chars.utf8Encode := by
@@ -1226,7 +1422,7 @@ private theorem validate_go_utf8String_ok_iff {value : Value} (fuel : Nat) (tag 
     · simp only [String.fromUTF8?, h, dite_false, Option.isSome_none, Bool.false_eq_true,
         false_iff, not_exists]
       exact fun chars hc => h ⟨chars, hc⟩
-  rw [← hv, validate.go, tag]
+  rw [← hv, primitive, tag]
   split <;> simp_all [pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
 
 /-- The marks of PrintableString besides the letters and digits (X.680 §41.4). -/
@@ -1248,30 +1444,30 @@ private theorem printable_iff (b : UInt8) :
   have := key b.toNat b.toNat_lt
   rwa [UInt8.ofNat_toNat] at this
 
-/-- With positive fuel, a value of tag 19 passes validation exactly when it is PrintableString.
+/-- A value of tag 19 passes the primitive check exactly when it is PrintableString.
 
 Each octet is then a Latin letter, a digit, a space or one of `'()+,-./:=?` (X.680 §41.4). -/
-private theorem validate_go_printableString_ok_iff {value : Value} (fuel : Nat)
+private theorem primitive_printableString_ok_iff {value : Value}
     (tag : value.tag = 19) :
-    validate.go (fuel + 1) value = .ok () ↔ ∀ b ∈ value.content.data.toList,
+    primitive value = .ok () ↔ ∀ b ∈ value.content.data.toList,
       (Char.ofNat b.toNat).isAlphanum ∨
         Char.ofNat b.toNat ∈ [' ', '\'', '(', ')', '+', ',', '-', '.', '/', ':', '=', '?'] := by
   simp only [show [' ', '\'', '(', ')', '+', ',', '-', '.', '/', ':', '=', '?'] = printableMarks
     from rfl, ← printable_iff]
-  rw [← List.all_eq_true, validate.go, tag]
+  rw [← List.all_eq_true, primitive, tag]
   split <;> simp_all [pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
 
-/-- With positive fuel, a value of tag 2 passes validation exactly when it is a DER INTEGER.
+/-- A value of tag 2 passes the primitive check exactly when it is a DER INTEGER.
 
 Its content has one octet or more (X.690 §8.3.1).
 
 With two octets or more, its first nine bits are neither all zero nor all one (X.690 §8.3.2). -/
-private theorem validate_go_integer_ok_iff {value : Value} (fuel : Nat) (tag : value.tag = 2) :
-    validate.go (fuel + 1) value = .ok () ↔ value.content.data.toList ≠ [] ∧
+private theorem primitive_integer_ok_iff {value : Value} (tag : value.tag = 2) :
+    primitive value = .ok () ↔ value.content.data.toList ≠ [] ∧
       ∀ first next rest, value.content.data.toList = first :: next :: rest →
         ¬(first = 0x00 ∧ next.toNat < 0x80) ∧ ¬(first = 0xFF ∧ 0x80 ≤ next.toNat) := by
-  have step : validate.go (fuel + 1) value = (do let _ ← integer value; pure ()) := by
-    rw [validate.go, tag]
+  have step : primitive value = (do let _ ← integer value; pure ()) := by
+    rw [primitive, tag]
     rfl
   rw [step, integer]
   simp only [tag, bne_self_eq_false, Bool.false_eq_true, ite_false]
@@ -1293,34 +1489,34 @@ private theorem validate_go_integer_ok_iff {value : Value} (fuel : Nat) (tag : v
       rintro f n r ⟨rfl, rfl, rfl⟩
       exact ⟨fun h => hr (.inl h), fun h => hr (.inr h)⟩
 
-/-- With positive fuel, a value of tag 4 passes validation whatever its content. -/
-private theorem validate_go_octetString {value : Value} (fuel : Nat) (tag : value.tag = 4) :
-    validate.go (fuel + 1) value = .ok () := by
-  rw [validate.go, tag]
+/-- A value of tag 4 passes the primitive check whatever its content. -/
+private theorem primitive_octetString {value : Value} (tag : value.tag = 4) :
+    primitive value = .ok () := by
+  rw [primitive, tag]
   rfl
 
-/-- With positive fuel, a value of tag 22 passes validation exactly when each octet is below 128.
+/-- A value of tag 22 passes the primitive check exactly when each octet is below 128.
 
 Those are the 128 characters of IA5, one octet each. -/
-private theorem validate_go_ia5String_ok_iff {value : Value} (fuel : Nat) (tag : value.tag = 22) :
-    validate.go (fuel + 1) value = .ok () ↔ ∀ b ∈ value.content.data.toList, b.toNat < 0x80 := by
+private theorem primitive_ia5String_ok_iff {value : Value} (tag : value.tag = 22) :
+    primitive value = .ok () ↔ ∀ b ∈ value.content.data.toList, b.toNat < 0x80 := by
   have hall : (value.content.data.toList.all fun b => decide (b.toNat < 128)) = true ↔
       ∀ b ∈ value.content.data.toList, b.toNat < 0x80 := by
     simp only [List.all_eq_true, decide_eq_true_eq]
-  rw [← hall, validate.go, tag]
+  rw [← hall, primitive, tag]
   split <;> simp_all [pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
 
-/-- With positive fuel, a value of any tag outside the certificate subset is rejected by its tag.
+/-- A value of any tag outside the certificate subset fails the primitive check by its tag.
 
 The subset is BOOLEAN, INTEGER, BIT STRING, OCTET STRING, NULL and OBJECT IDENTIFIER.
 
 It also holds the UTF8String, PrintableString, IA5String, UniversalString and BMPString.
 
 The constructed SEQUENCE and SET have identifier octets 48 and 49. -/
-private theorem validate_go_eq_error_tag {value : Value} (fuel : Nat)
+private theorem primitive_eq_error_tag {value : Value}
     (tag : value.tag.toNat ∉ [1, 2, 3, 4, 5, 6, 12, 19, 22, 28, 30, 48, 49]) :
-    validate.go (fuel + 1) value = .error (.tag none value.tag) := by
-  rw [validate.go]
+    primitive value = .error (.tag none value.tag) := by
+  rw [primitive]
   split <;> simp_all <;> rfl
 
 /-- A value of tag 6 passes validation exactly when its content is one or more subidentifiers.
@@ -1330,18 +1526,21 @@ theorem validate_oid_ok_iff {value : Value} (tag : value.tag = 6) :
     validate value = .ok () ↔
       ∃ parts : List (List UInt8), parts ≠ [] ∧ value.content.data.toList = parts.flatten ∧
         ∀ p ∈ parts, p.head? ≠ some 0x80 ∧ ∃ init last, p = init ++ [last] ∧
-          (∀ b ∈ init, 0x80 ≤ b.toNat) ∧ last.toNat < 0x80 :=
-  validate_go_oid_ok_iff _ tag
+          (∀ b ∈ init, 0x80 ≤ b.toNat) ∧ last.toNat < 0x80 := by
+  rw [validate_eq_primitive (by simp [tag])]
+  exact primitive_oid_ok_iff tag
 
 /-- A NULL passes validation exactly when its content is empty (X.690 §8.8.2). -/
 theorem validate_null_ok_iff {value : Value} (tag : value.tag = 5) :
-    validate value = .ok () ↔ value.content.data.toList = [] :=
-  validate_go_null_ok_iff _ tag
+    validate value = .ok () ↔ value.content.data.toList = [] := by
+  rw [validate_eq_primitive (by simp [tag])]
+  exact primitive_null_ok_iff tag
 
 /-- A UTF8String passes validation exactly when it is the UTF-8 encoding of some characters. -/
 theorem validate_utf8String_ok_iff {value : Value} (tag : value.tag = 12) :
-    validate value = .ok () ↔ ∃ chars : List Char, value.content = chars.utf8Encode :=
-  validate_go_utf8String_ok_iff _ tag
+    validate value = .ok () ↔ ∃ chars : List Char, value.content = chars.utf8Encode := by
+  rw [validate_eq_primitive (by simp [tag])]
+  exact primitive_utf8String_ok_iff tag
 
 /-- A PrintableString passes validation exactly when each octet is one of its characters.
 
@@ -1349,8 +1548,9 @@ Those are the Latin letters, the digits, the space and `'()+,-./:=?` (X.680 §41
 theorem validate_printableString_ok_iff {value : Value} (tag : value.tag = 19) :
     validate value = .ok () ↔ ∀ b ∈ value.content.data.toList,
       (Char.ofNat b.toNat).isAlphanum ∨
-        Char.ofNat b.toNat ∈ [' ', '\'', '(', ')', '+', ',', '-', '.', '/', ':', '=', '?'] :=
-  validate_go_printableString_ok_iff _ tag
+        Char.ofNat b.toNat ∈ [' ', '\'', '(', ')', '+', ',', '-', '.', '/', ':', '=', '?'] := by
+  rw [validate_eq_primitive (by simp [tag])]
+  exact primitive_printableString_ok_iff tag
 
 /-- An INTEGER passes validation exactly when its content is the fewest octets of its value.
 
@@ -1360,27 +1560,31 @@ With two octets or more, its first nine bits are neither all zero nor all one (X
 theorem validate_integer_ok_iff {value : Value} (tag : value.tag = 2) :
     validate value = .ok () ↔ value.content.data.toList ≠ [] ∧
       ∀ first next rest, value.content.data.toList = first :: next :: rest →
-        ¬(first = 0x00 ∧ next.toNat < 0x80) ∧ ¬(first = 0xFF ∧ 0x80 ≤ next.toNat) :=
-  validate_go_integer_ok_iff _ tag
+        ¬(first = 0x00 ∧ next.toNat < 0x80) ∧ ¬(first = 0xFF ∧ 0x80 ≤ next.toNat) := by
+  rw [validate_eq_primitive (by simp [tag])]
+  exact primitive_integer_ok_iff tag
 
 /-- An OCTET STRING passes validation whatever its content (X.690 §8.7.2). -/
-theorem validate_octetString {value : Value} (tag : value.tag = 4) : validate value = .ok () :=
-  validate_go_octetString _ tag
+theorem validate_octetString {value : Value} (tag : value.tag = 4) : validate value = .ok () := by
+  rw [validate_eq_primitive (by simp [tag])]
+  exact primitive_octetString tag
 
 /-- An IA5String passes validation exactly when each octet is below 128.
 
 Those are the 128 characters of IA5, one octet each (X.680 §41.1, Table 8). -/
 theorem validate_ia5String_ok_iff {value : Value} (tag : value.tag = 22) :
-    validate value = .ok () ↔ ∀ b ∈ value.content.data.toList, b.toNat < 0x80 :=
-  validate_go_ia5String_ok_iff _ tag
+    validate value = .ok () ↔ ∀ b ∈ value.content.data.toList, b.toNat < 0x80 := by
+  rw [validate_eq_primitive (by simp [tag])]
+  exact primitive_ia5String_ok_iff tag
 
 /-- A value of a tag outside the certificate subset fails validation with a tag error.
 
 The error names that tag, and no expected one. -/
 theorem validate_eq_error_tag {value : Value}
     (tag : value.tag.toNat ∉ [1, 2, 3, 4, 5, 6, 12, 19, 22, 28, 30, 48, 49]) :
-    validate value = .error (.tag none value.tag) :=
-  validate_go_eq_error_tag _ tag
+    validate value = .error (.tag none value.tag) := by
+  rw [validate_eq_primitive ⟨fun h => tag (by simp [h]), fun h => tag (by simp [h])⟩]
+  exact primitive_eq_error_tag tag
 
 /-! ## SEQUENCE and SET OF -/
 
@@ -1429,200 +1633,344 @@ theorem read_eq_ok_of_length_lt {tag : UInt8} {content rest : List UInt8}
     .inl ⟨show content.toArray.size < 128 by simpa using small, by simp [ByteArray.size]⟩⟩
 
 /-- A read of siblings that returns a value has read that value first. -/
-theorem exists_of_children_go_eq_ok_cons {fuel : Nat} {input : ByteArray} {v : Value}
-    {vs : List Value} (h : children.go fuel input = .ok (v :: vs)) :
-    ∃ f rest, fuel = f + 1 ∧ read input = .ok (v, rest) ∧ children.go f rest = .ok vs := by
-  cases fuel with
-  | zero =>
-    rw [children_go_zero] at h
-    split at h <;> simp at h
-  | succ f =>
-    rw [children_go_succ] at h
-    by_cases he : input.isEmpty = true
-    · simp [he, pure, Except.pure] at h
-    · cases hr : read input with
-      | error e => simp [he, hr, bind, Except.bind] at h
-      | ok p =>
-        obtain ⟨w, rest⟩ := p
-        cases hg : children.go f rest with
-        | error e => simp [he, hr, hg, bind, Except.bind] at h
-        | ok ws =>
-          simp [he, hr, hg, bind, Except.bind, pure, Except.pure] at h
-          obtain ⟨rfl, rfl⟩ := h
-          exact ⟨f, rest, rfl, rfl, hg⟩
+theorem exists_of_children_eq_ok_cons {input : ByteArray} {v : Value} {vs : List Value}
+    (h : children input = .ok (v :: vs)) :
+    ∃ rest, read input = .ok (v, rest) ∧ children rest = .ok vs := by
+  rw [children_eq] at h
+  by_cases he : input.isEmpty = true
+  · simp [he, pure, Except.pure] at h
+  · cases hr : read input with
+    | error e => simp [he, hr, bind, Except.bind] at h
+    | ok p =>
+      obtain ⟨w, rest⟩ := p
+      cases hg : children rest with
+      | error e => simp [he, hr, hg, bind, Except.bind] at h
+      | ok ws =>
+        simp [he, hr, hg, bind, Except.bind, pure, Except.pure] at h
+        obtain ⟨rfl, rfl⟩ := h
+        exact ⟨rest, rfl, hg⟩
 
 /-- A read of siblings that returns no value has read an empty input. -/
-theorem isEmpty_of_children_go_eq_ok_nil {fuel : Nat} {input : ByteArray}
-    (h : children.go fuel input = .ok []) : input.isEmpty = true := by
-  cases fuel with
-  | zero =>
-    rw [children_go_zero] at h
-    split at h
-    · assumption
-    · simp at h
-  | succ f =>
-    rw [children_go_succ] at h
-    by_cases he : input.isEmpty = true
-    · exact he
-    · cases hr : read input with
-      | error e => simp [he, hr, bind, Except.bind] at h
-      | ok p =>
-        cases hg : children.go f p.2 with
-        | error e => simp [he, hr, hg, bind, Except.bind] at h
-        | ok ws => simp [he, hr, hg, bind, Except.bind, pure, Except.pure] at h
+theorem isEmpty_of_children_eq_ok_nil {input : ByteArray} (h : children input = .ok []) :
+    input.isEmpty = true := by
+  rw [children_eq] at h
+  by_cases he : input.isEmpty = true
+  · exact he
+  · cases hr : read input with
+    | error e => simp [he, hr, bind, Except.bind] at h
+    | ok p =>
+      cases hg : children p.2 with
+      | error e => simp [he, hr, hg, bind, Except.bind] at h
+      | ok ws => simp [he, hr, hg, bind, Except.bind, pure, Except.pure] at h
 
 /-- A value read first, then siblings read from the rest, are the siblings of the input. -/
-theorem children_go_succ_eq_ok_of_read {fuel : Nat} {input rest : ByteArray} {v : Value}
-    {vs : List Value} (h : read input = .ok (v, rest))
-    (hg : children.go fuel rest = .ok vs) :
-    children.go (fuel + 1) input = .ok (v :: vs) := by
+theorem children_eq_ok_cons_of_read {input rest : ByteArray} {v : Value} {vs : List Value}
+    (h : read input = .ok (v, rest)) (hg : children rest = .ok vs) :
+    children input = .ok (v :: vs) := by
   obtain ⟨hv, hs⟩ := size_lt_of_read_ok h
   have he : input.isEmpty = false := by
     simp only [ByteArray.isEmpty, beq_eq_false_iff_ne, ne_eq]
     omega
-  simp [children_go_succ, he, h, hg, bind, Except.bind, pure, Except.pure]
+  simp [children_eq input, he, h, hg, bind, Except.bind, pure, Except.pure]
 
-/-- An empty input has no siblings, whatever the fuel. -/
-theorem children_go_empty (fuel : Nat) : children.go fuel ⟨#[]⟩ = .ok [] := by
-  cases fuel <;> rfl
+/-- An empty input has no siblings. -/
+theorem children_empty : children ⟨#[]⟩ = .ok [] := by
+  rfl
 
 /-- Two siblings are read in turn, and nothing follows them. -/
 theorem exists_read_of_children_eq_ok_pair {input : ByteArray} {a b : Value}
     (h : children input = .ok [a, b]) :
     ∃ rest last, read input = .ok (a, rest) ∧ read rest = .ok (b, last) ∧
       last.isEmpty = true := by
-  obtain ⟨f, rest, -, ha, h⟩ := exists_of_children_go_eq_ok_cons h
-  obtain ⟨g, last, -, hb, h⟩ := exists_of_children_go_eq_ok_cons h
-  exact ⟨rest, last, ha, hb, isEmpty_of_children_go_eq_ok_nil h⟩
+  obtain ⟨rest, ha, h⟩ := exists_of_children_eq_ok_cons h
+  obtain ⟨last, hb, h⟩ := exists_of_children_eq_ok_cons h
+  exact ⟨rest, last, ha, hb, isEmpty_of_children_eq_ok_nil h⟩
 
 /-- Each value that a read of siblings returns has a header and is at most as long as the input. -/
-theorem children_go_sizes : ∀ (fuel : Nat) (input : ByteArray) (vs : List Value),
-    children.go fuel input = .ok vs →
-      ∀ v ∈ vs, v.content.size < v.encoded.size ∧ v.encoded.size ≤ input.size := by
-  intro fuel
-  induction fuel with
+theorem children_sizes {input : ByteArray} {vs : List Value} (h : children input = .ok vs) :
+    ∀ v ∈ vs, v.content.size < v.encoded.size ∧ v.encoded.size ≤ input.size := by
+  rw [children_eq_headers] at h
+  cases hr : headers.go input input.size input.size 0 [] with
+  | error e => simp [hr, Functor.map, Except.map] at h
+  | ok hs =>
+    simp only [hr, Functor.map, Except.map, Except.ok.injEq] at h
+    subst h
+    intro v hv
+    obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hv
+    obtain ⟨-, h2, h3, h4⟩ := (headers_go_within _ _ _ hr).1 g hg
+    simp only [Header.value, ByteArray.size_extract]
+    omega
+
+/-- The octets of a nonempty range start with its first octet. -/
+private theorem extract_toList_succ {input : ByteArray} {i j : Nat} (h : i < j)
+    (hj : j ≤ input.size) :
+    (input.extract i j).data.toList =
+      input[i]?.getD 0 :: (input.extract (i + 1) j).data.toList := by
+  have hi : i < input.data.toList.length := by
+    rw [Array.length_toList]
+    exact Nat.lt_of_lt_of_le h hj
+  simp only [ByteArray.data_extract, Array.toList_extract, List.extract_eq_take_drop]
+  rw [List.drop_eq_getElem_cons hi, show j - i = (j - (i + 1)) + 1 by omega, List.take_succ_cons]
+  congr 1
+  rw [getElem?_pos input i (Nat.lt_of_lt_of_le h hj)]
+  simp [ByteArray.getElem_eq_getElem_data]
+
+/-- An empty range has no octets. -/
+private theorem extract_toList_nil {input : ByteArray} {i j : Nat} (h : j ≤ i) :
+    (input.extract i j).data.toList = [] := by
+  simp [ByteArray.data_extract, Array.toList_extract, List.extract_eq_take_drop,
+    show j - i = 0 by omega]
+
+/-- The comparison loop decides the order of the two ranges, octet by octet. -/
+private theorem encodingLe_go {input : ByteArray} {l : Nat} (hl : l ≤ input.size) :
+    ∀ n i k, i + n ≤ input.size → encodingLe.go input l n i k =
+      decide ((input.extract i (i + n)).data.toList ≤ (input.extract k l).data.toList) := by
+  intro n
+  induction n with
   | zero =>
-    intro input vs h v hv
-    rw [children_go_zero] at h
+    intro i k _
+    simp [encodingLe.go, List.nil_le]
+  | succ n ih =>
+    intro i k hi
+    simp only [encodingLe.go]
+    rw [extract_toList_succ (by omega) hi]
+    by_cases hk : l ≤ k
+    · rw [ite_eq_left hk, extract_toList_nil hk]
+      simp
+    · rw [ite_eq_right hk, extract_toList_succ (by omega) hl, show i + (n + 1) = i + 1 + n by omega]
+      by_cases h1 : input[i]?.getD 0 < input[k]?.getD 0
+      · simp [h1, List.cons_le_cons_iff]
+      · by_cases h2 : input[k]?.getD 0 < input[i]?.getD 0
+        · have : input[i]?.getD 0 ≠ input[k]?.getD 0 := fun e => by
+            rw [e] at h2; exact UInt8.lt_irrefl _ h2
+          simp [h1, h2, this, List.cons_le_cons_iff]
+        · have : input[i]?.getD 0 = input[k]?.getD 0 := by
+            rw [UInt8.lt_iff_toNat_lt] at h1 h2
+            exact UInt8.toNat_inj.mp (by omega)
+          simp [this, ih (i + 1) (k + 1) (by omega), List.cons_le_cons_iff]
+
+/-- The in-place comparison is the order of the octets of the two ranges. -/
+private theorem encodingLe_eq {input : ByteArray} {i j k l : Nat} (hj : j ≤ input.size)
+    (hl : l ≤ input.size) : encodingLe input i j k l =
+      decide ((input.extract i j).data.toList ≤ (input.extract k l).data.toList) := by
+  unfold encodingLe
+  by_cases hij : i ≤ j
+  · rw [encodingLe_go hl (j - i) i k (by omega), show i + (j - i) = j by omega]
+  · rw [show j - i = 0 by omega, extract_toList_nil (by omega : j ≤ i)]
+    simp [encodingLe.go, List.nil_le]
+
+/-- The order check of siblings holds exactly when all their encodings come in order. -/
+private theorem ascending_iff {input : ByteArray} : ∀ hs : List Header,
+    (∀ h ∈ hs, h.stop ≤ input.size) → (ascending input hs = true ↔
+      (hs.map fun h => (input.extract h.offset h.stop).data.toList).Pairwise (· ≤ ·))
+  | [], _ => by simp [ascending]
+  | [a], _ => by simp [ascending]
+  | a :: b :: rest, hb => by
+    have ih := ascending_iff (b :: rest) (fun h hh => hb h (List.mem_cons_of_mem a hh))
+    have e : ascending input (a :: b :: rest) =
+        (encodingLe input a.offset a.stop b.offset b.stop && ascending input (b :: rest)) := rfl
+    rw [e]
+    simp only [Bool.and_eq_true, ih,
+      encodingLe_eq (hb a (by simp)) (hb b (by simp)), decide_eq_true_eq, List.map_cons,
+      List.pairwise_cons, List.mem_cons, forall_eq_or_imp]
+    constructor
+    · rintro ⟨hab, ⟨hb', hp⟩⟩
+      exact ⟨⟨hab, fun z hz => List.le_trans hab (hb' z hz)⟩, hb', hp⟩
+    · rintro ⟨⟨hab, -⟩, hb', hp⟩
+      exact ⟨hab, hb', hp⟩
+
+/-- Components that read have read their headers. -/
+private theorem headers_of_components {input : ByteArray} {tag : UInt8} {start stop : Nat}
+    {found : List Header} (h : components input tag start stop = .ok found) :
+    headers input start stop = .ok found := by
+  unfold components at h
+  cases hr : headers input start stop with
+  | error e => simp [hr, bind, Except.bind] at h
+  | ok hs =>
+    simp only [hr, bind, Except.bind] at h
     split at h
     · cases h
-      simp at hv
-    · cases h
-  | succ fuel ih =>
-    intro input vs h v hv
-    rw [children_go_succ] at h
-    by_cases he : input.isEmpty = true
-    · simp only [he, ite_true, pure, Except.pure, bind, Except.bind, Except.ok.injEq] at h
-      subst h
-      simp at hv
-    · cases hr : read input with
-      | error e => simp [he, hr, bind, Except.bind] at h
-      | ok p =>
-        obtain ⟨w, rest⟩ := p
-        obtain ⟨hw, hsize⟩ := size_lt_of_read_ok hr
-        cases hg : children.go fuel rest with
-        | error e => simp [he, hr, hg, bind, Except.bind] at h
-        | ok ws =>
-          simp only [he, hr, hg, Bool.false_eq_true, ite_false, bind, Except.bind, pure,
-            Except.pure, Except.ok.injEq] at h
-          subst h
-          rcases List.mem_cons.mp hv with rfl | hv
-          · exact ⟨hw, by omega⟩
-          · have := ih rest ws hg v hv
-            omega
+    · simpa [pure, Except.pure] using h
 
-/-- Two checks that agree on each value agree on the list. -/
-private theorem forM_congr {F G : Value → Except Error Unit} :
-    ∀ vs : List Value, (∀ v ∈ vs, F v = G v) → vs.forM F = vs.forM G
-  | [], _ => rfl
-  | v :: vs, h => by
-    show (F v >>= fun _ => vs.forM F) = (G v >>= fun _ => vs.forM G)
-    rw [h v (by simp), forM_congr vs (fun w hw => h w (by simp [hw]))]
+/-- The components in a range are those of the bytes of that range, shifted. -/
+private theorem components_shift {input : ByteArray} {tag : UInt8} {start stop : Nat}
+    (hs : stop ≤ input.size) (hst : start ≤ stop) :
+    components input tag start stop =
+      List.map (shift start) <$> components (input.extract start stop) tag 0 (stop - start) := by
+  have hh : headers input start stop =
+      List.map (shift start) <$> headers (input.extract start stop) 0 (stop - start) := by
+    have := headers_go_shift (a := start) hs (stop - start) start [] (Nat.le_refl _)
+    simpa [headers] using this
+  have hE : (input.extract start stop).size = stop - start := by
+    simp [ByteArray.size_extract]
+    omega
+  unfold components
+  rw [hh]
+  cases hr : headers (input.extract start stop) 0 (stop - start) with
+  | error e => rfl
+  | ok found =>
+    have w := (headers_go_within _ _ _ hr).1
+    have hasc : ascending input (found.map (shift start)) =
+        ascending (input.extract start stop) found := by
+      apply Bool.eq_iff_iff.mpr
+      rw [ascending_iff _ (fun g hg => by
+          obtain ⟨g', hg', rfl⟩ := List.mem_map.mp hg
+          have := (w g' hg').2.2.2
+          simp only [shift]
+          omega),
+        ascending_iff _ (fun g hg => by have := (w g hg).2.2.2; omega), List.map_map]
+      apply iff_of_eq
+      congr 1
+      apply List.map_congr_left
+      intro g hg
+      have := (w g hg).2.2.2
+      simp only [Function.comp, shift, ByteArray.extract_extract, Nat.add_comm start]
+      rw [Nat.min_eq_left (by omega)]
+    simp only [Functor.map, Except.map, bind, Except.bind, hasc]
+    split <;> rfl
 
-/-- Validation of a read value gives one verdict for every fuel above its encoded size. -/
-private theorem go_fuel : ∀ (f g : Nat) (w : Value), w.content.size < w.encoded.size →
-    w.encoded.size < f → w.encoded.size < g → validate.go f w = validate.go g w := by
-  intro f
-  induction f with
-  | zero => intros; omega
-  | succ f ih =>
-    intro g w hw hf hg
-    cases g with
-    | zero => omega
-    | succ g =>
-      rw [validate.go, validate.go]
-      split <;> try rfl
-      all_goals
-        cases hc : children w.content with
-        | error e => rfl
-        | ok vs =>
-          have hvs : vs.forM (validate.go f) = vs.forM (validate.go g) := by
-            apply forM_congr
-            intro v hv
-            have := children_go_sizes _ _ _ hc v hv
-            exact ih g v this.1 (by omega) (by omega)
-          simp only [bind, Except.bind, hvs]
+/-- A walk over headers of a buffer, with fuel above their span, validates each one's value. -/
+private theorem walk_ok_iff : ∀ (fuel : Nat) (input : ByteArray) (hs : List Header),
+    (∀ h ∈ hs, Within 0 input.size h) → span hs ≤ fuel →
+      (validate.walk input fuel hs = .ok () ↔ ∀ h ∈ hs, validate (h.value input) = .ok ()) := by
+  intro fuel
+  induction fuel using Nat.strongRecOn with
+  | _ fuel ih =>
+  intro input hs hw hspan
+  rcases hs with _ | ⟨h, rest⟩
+  · simp [validate.walk]
+  obtain ⟨-, h1, h2, h3⟩ := hw h (by simp)
+  have hrest : ∀ g ∈ rest, Within 0 input.size g := fun g hg => hw g (by simp [hg])
+  rw [span_cons] at hspan
+  rcases fuel with _ | fuel
+  · omega
+  rw [List.forall_mem_cons]
+  by_cases ht : h.tag = 48 ∨ h.tag = 49
+  · simp only [validate.walk, ite_eq_left ht]
+    -- The value of the header is validated on its own contents.
+    have hval : validate (h.value input) = (do
+        let found ← components (input.extract h.start h.stop) h.tag 0 (h.stop - h.start)
+        validate.walk (input.extract h.start h.stop) (h.stop - h.start + 1) found) := by
+      have hE : (input.extract h.start h.stop).size = h.stop - h.start := by
+        simp [ByteArray.size_extract]
+        omega
+      rw [validate]
+      simp [Header.value, ht, hE]
+    rw [components_shift h3 h2, hval]
+    cases hc : components (input.extract h.start h.stop) h.tag 0 (h.stop - h.start) with
+    | error e => simp [Functor.map, Except.map, bind, Except.bind]
+    | ok found =>
+      obtain ⟨w, sp⟩ := headers_go_within _ _ _ (headers_of_components hc)
+      have hE : (input.extract h.start h.stop).size = h.stop - h.start := by
+        simp [ByteArray.size_extract]
+        omega
+      simp only [Functor.map, Except.map, bind, Except.bind]
+      have hspan' : span (found.map (shift h.start) ++ rest) ≤ fuel := by
+        have : span (found.map (shift h.start)) = span found := by
+          simp only [span, List.map_map]
+          congr 1
+          apply List.map_congr_left
+          intro g _
+          simp only [Function.comp, shift]
+          omega
+        rw [span_append, this]
+        omega
+      rw [ih fuel (by omega) input _ (by
+          intro g hg
+          rcases List.mem_append.mp hg with hg | hg
+          · obtain ⟨g', hg', rfl⟩ := List.mem_map.mp hg
+            obtain ⟨-, a2, a3, a4⟩ := w g' hg'
+            exact ⟨by omega, by simp only [shift]; omega, by simp only [shift]; omega,
+              by simp only [shift]; omega⟩
+          · exact hrest g hg) hspan',
+        ih (h.stop - h.start + 1) (by omega) _ _ (by
+          intro g hg
+          obtain ⟨-, a2, a3, a4⟩ := w g hg
+          exact ⟨by omega, a2, a3, by omega⟩) (by omega)]
+      simp only [List.mem_append, List.mem_map]
+      constructor
+      · intro hall
+        refine ⟨fun g hg => ?_, fun g hg => hall g (.inr hg)⟩
+        rw [← value_shift (stop := h.stop) (by have := (w g hg).2.2.2; omega)]
+        exact hall _ (.inl ⟨g, hg, rfl⟩)
+      · rintro ⟨hf, hr⟩ g (⟨g', hg', rfl⟩ | hg)
+        · rw [value_shift (stop := h.stop) (by have := (w g' hg').2.2.2; omega)]
+          exact hf g' hg'
+        · exact hr g hg
+  · simp only [validate.walk, ite_eq_right ht]
+    have hval : validate (h.value input) = primitive (h.value input) :=
+      validate_eq_primitive (by simpa [Header.value, not_or] using ht)
+    rw [hval]
+    cases hp : primitive (h.value input) with
+    | error e => simp
+    | ok u =>
+      simp only [true_and]
+      exact ih fuel (by omega) input rest hrest (by omega)
 
 /-- A constructed value passes validation exactly when its content reads as values that pass.
 
 A SET OF also needs the encodings of those values in ascending order. -/
 private theorem validate_constructed_ok_iff {value : Value}
-    (tag : value.tag.toNat = 48 ∨ value.tag.toNat = 49)
-    (header : value.content.size < value.encoded.size) :
+    (tag : value.tag.toNat = 48 ∨ value.tag.toNat = 49) :
     validate value = .ok () ↔ ∃ values, children value.content = .ok values ∧
       (value.tag = 49 → (values.map (·.encoded.data.toList)).Pairwise (· ≤ ·)) ∧
         ∀ v ∈ values, validate v = .ok () := by
-  have hforM : ∀ vs, children value.content = .ok vs →
-      (vs.forM (validate.go value.encoded.size) = .ok () ↔
-        ∀ v ∈ vs, validate v = .ok ()) := by
-    intro vs hc
-    rw [forM_ok_iff]
-    have hgo : ∀ v ∈ vs, validate.go value.encoded.size v = validate v := by
-      intro v hv
-      have := children_go_sizes _ _ _ hc v hv
-      exact go_fuel _ _ v this.1 (by omega) (by omega)
-    constructor
-    · intro h v hv
-      rw [← hgo v hv]
-      exact h v hv
-    · intro h v hv
-      rw [hgo v hv]
-      exact h v hv
-  rw [validate, validate.go]
-  rcases tag with h | h <;> simp only [h] <;>
-    cases hc : children value.content with
-    | error e => simp [bind, Except.bind]
-    | ok vs =>
-      simp only [bind, Except.bind, Except.ok.injEq, exists_eq_left', ← hforM vs hc]
-      by_cases h49 : value.tag = 49
-      · by_cases hp : (vs.map (·.encoded.data.toList)).Pairwise (· ≤ ·)
-        · simp [h49, hp]
-        · simp [h49, hp, throw, throwThe, MonadExceptOf.throw]
-      · simp [h49]
+  have ht : value.tag = 48 ∨ value.tag = 49 := by
+    rcases tag with h | h
+    · exact .inl (UInt8.toNat_inj.mp h)
+    · exact .inr (UInt8.toNat_inj.mp h)
+  rw [validate, ite_eq_left ht, children_eq_headers]
+  unfold components
+  simp only [headers, Nat.sub_zero]
+  cases hr : headers.go value.content value.content.size value.content.size 0 [] with
+  | error e => simp [Functor.map, Except.map, bind, Except.bind]
+  | ok found =>
+    obtain ⟨w, sp⟩ := headers_go_within _ _ _ hr
+    have hasc := ascending_iff (input := value.content) found
+      (fun g hg => (w g hg).2.2.2)
+    have hwalk := walk_ok_iff (value.content.size + 1) value.content found w (by omega)
+    have hasc' : ascending value.content found = true ↔
+        ((found.map (·.value value.content)).map (·.encoded.data.toList)).Pairwise (· ≤ ·) := by
+      rw [List.map_map]
+      exact hasc
+    simp only [Functor.map, Except.map, bind, Except.bind, pure, Except.pure, Except.ok.injEq,
+      exists_eq_left', List.forall_mem_map]
+    by_cases hc : value.tag = 49 ∧ ascending value.content found = false
+    · rw [ite_eq_left hc]
+      simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq, false_iff, not_and]
+      intro hpw
+      have := hasc'.mpr (hpw hc.1)
+      simp [hc.2] at this
+    · rw [ite_eq_right hc]
+      simp only
+      rw [hwalk]
+      constructor
+      · intro h
+        refine ⟨fun h49 => hasc'.mp ?_, h⟩
+        cases hb : ascending value.content found
+        · exact absurd ⟨h49, hb⟩ hc
+        · rfl
+      · exact fun h => h.2
 
-/-- A SEQUENCE passes validation exactly when its content reads as values that each pass.
-
-Every value that the reader returns has a header, so its encoding is longer than its content. -/
-theorem validate_sequence_ok_iff {value : Value} (tag : value.tag = 48)
-    (header : value.content.size < value.encoded.size) :
+/-- A SEQUENCE passes validation exactly when its content reads as values that each pass. -/
+theorem validate_sequence_ok_iff {value : Value} (tag : value.tag = 48) :
     validate value = .ok () ↔ ∃ values, children value.content = .ok values ∧
       ∀ v ∈ values, validate v = .ok () := by
-  rw [validate_constructed_ok_iff (.inl (by rw [tag]; rfl)) header]
+  rw [validate_constructed_ok_iff (.inl (by rw [tag]; rfl))]
   simp [tag]
 
 /-- Every value in a read of siblings reads on its own. -/
-private theorem exists_read_of_mem_children_go : ∀ (fuel : Nat) (input : ByteArray)
-    (vs : List Value), children.go fuel input = .ok vs →
-      ∀ v ∈ vs, ∃ a rest, read a = .ok (v, rest) := by
-  intro fuel input vs
-  induction vs generalizing fuel input with
+private theorem exists_read_of_mem_children : ∀ (input : ByteArray) (vs : List Value),
+    children input = .ok vs → ∀ v ∈ vs, ∃ a rest, read a = .ok (v, rest) := by
+  intro input vs
+  induction vs generalizing input with
   | nil => intro _ v hv; simp at hv
   | cons w ws ih =>
     intro h v hv
-    obtain ⟨f, rest, -, hw, h⟩ := exists_of_children_go_eq_ok_cons h
+    obtain ⟨rest, hw, h⟩ := exists_of_children_eq_ok_cons h
     rcases List.mem_cons.mp hv with rfl | hv
     · exact ⟨input, rest, hw⟩
-    · exact ih f rest h v hv
+    · exact ih rest h v hv
 
 /-- Siblings are in ascending order exactly when they are once padded with zero octets.
 
@@ -1636,23 +1984,20 @@ theorem pairwise_le_iff_padded {input : ByteArray} {values : List Value}
   apply List.Pairwise.iff_of_mem
   intro v w hv hw
   -- Each sibling reads, so each pair compares alike with or without the padding.
-  obtain ⟨a, rest, ha⟩ := exists_read_of_mem_children_go _ _ _ h v hv
-  obtain ⟨b, rest', hb⟩ := exists_read_of_mem_children_go _ _ _ h w hw
+  obtain ⟨a, rest, ha⟩ := exists_read_of_mem_children _ _ h v hv
+  obtain ⟨b, rest', hb⟩ := exists_read_of_mem_children _ _ h w hw
   exact encoded_le_iff_padded ha hb n
 
 /-- A SET OF passes validation exactly when its content reads as values that each pass.
 
 Their encodings must also come in ascending order, compared octet by octet, a proper prefix first.
 
-X.690 §11.6 pads the shorter encoding with zero octets instead, which never changes the order.
-
-Every value that the reader returns has a header, so its encoding is longer than its content. -/
-theorem validate_set_ok_iff {value : Value} (tag : value.tag = 49)
-    (header : value.content.size < value.encoded.size) :
+X.690 §11.6 pads the shorter encoding with zero octets instead, which never changes the order. -/
+theorem validate_set_ok_iff {value : Value} (tag : value.tag = 49) :
     validate value = .ok () ↔ ∃ values, children value.content = .ok values ∧
       (values.map (·.encoded.data.toList)).Pairwise (· ≤ ·) ∧
         ∀ v ∈ values, validate v = .ok () := by
-  rw [validate_constructed_ok_iff (.inr (by rw [tag]; rfl)) header]
+  rw [validate_constructed_ok_iff (.inr (by rw [tag]; rfl))]
   simp [tag]
 
 /-! ## ECDSA signatures

@@ -207,6 +207,9 @@ theorem verify_ofState {hash : ByteArray → Hash32} {state : State} {address : 
     rename_i storageHash hsroot
     split at hp
     · cases hp
+    rename_i prepared hprepared
+    split at hp
+    · cases hp
     rename_i slots hmap
     simp only [Except.ok.injEq] at hp
     -- The entry of the address holds the account and the root of its storage.
@@ -243,6 +246,7 @@ theorem verify_ofState {hash : ByteArray → Hash32} {state : State} {address : 
     split at hs
     · cases hs
     rename_i proof hproof
+    rw [← getProof_of_prepareProof hprepared] at hproof
     simp only [Except.ok.injEq] at hs
     subst hs
     have hvalueS : valueAt hash ⟨true, sentries⟩ ⟨key.slot.toArray⟩ =

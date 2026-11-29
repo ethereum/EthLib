@@ -164,13 +164,21 @@ theorem byte_eq_ok_iff {what : String} {j : Lean.Json} {b : UInt8} :
           subst hw
           left
           have hu : uint what (.str s) = .ok (16 * (0 : UInt8) + v).toNat := by
-            unfold uint
-            rw [hd]
-            simp only [bind, Except.bind]
             have hs1 : digits.size = 1 := by
               simpa [ByteArray.size, ← Array.length_toList] using hlen
-            rw [ite_eq_right (by omega), ite_eq_right (by omega), forIn_eq_forIn_toList, hc]
-            simp [hv, bind, Except.bind, pure, Except.pure]
+            have hall : (digits.data.all fun c => (hexValue false c).isSome) = true := by
+              rw [Array.all_eq_true_iff_forall_mem]
+              intro x hx
+              rw [← Array.mem_toList_iff, hc, List.mem_singleton] at hx
+              subst hx
+              simp [hv]
+            unfold uint uintDigits
+            rw [hd]
+            simp only [bind, Except.bind]
+            rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left hall]
+            simp only [pure, Except.pure, Except.ok.injEq]
+            rw [hexNumber_eq, hc]
+            simp [digitValue, hv]
           exact uint_eq_ok_iff.mp hu
       · -- Two digits: the text is the two lowercase digits of the byte.
         obtain ⟨c₁, c₂, hc⟩ : ∃ a b, digits.data.toList = [a, b] := by

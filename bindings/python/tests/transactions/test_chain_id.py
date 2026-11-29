@@ -11,8 +11,8 @@ from raising import raises
 
 KEY = bytes(31) + b"\x01"
 OTHER = b"\x11" * 20
-# The error of a first field of 2^64, read as a scalar below 2^64.
-TOO_LARGE = "decoding: field 0: scalarTooLarge 18446744073709551616 64"
+# The error of a first field of 2^64, 9 bytes, read as a scalar below 2^64.
+TOO_LARGE = "decoding: field 0: scalarTooLong 9 64"
 
 
 def _int(n: int) -> bytes:

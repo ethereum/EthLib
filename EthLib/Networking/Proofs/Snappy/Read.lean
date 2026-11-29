@@ -25,6 +25,37 @@ open EthLib.Base (ByteOrder.ofLE ByteOrder.toLE)
 
 /-! ## One chunk -/
 
+/-- The reader after some output ends with that output in front of what the reader alone gives. -/
+theorem readChunks_go (need : Nat) (bs : List UInt8) (fuel : Nat) (out : ByteArray) :
+    readChunks.go need bs fuel out =
+      (readChunks need bs fuel).map fun read => (out ++ read.1, read.2) := by
+  induction fuel generalizing need bs out with
+  | zero =>
+    cases bs <;> simp [readChunks, readChunks.go, Except.map, ByteArray.append_empty]
+  | succ fuel ih =>
+    cases bs with
+    | nil => simp [readChunks, readChunks.go, Except.map, ByteArray.append_empty]
+    | cons b l =>
+      rw [readChunks]
+      simp only [readChunks.go]
+      cases readChunk (b :: l) with
+      | error e => rfl
+      | ok r =>
+        obtain ⟨chunk, rest⟩ := r
+        by_cases hn : need ≤ chunk.length
+        · simp [hn, Except.map, ByteArray.empty_append]
+        · simp only [hn, ite_false, ih]
+          cases readChunks (need - chunk.length) rest fuel <;>
+            simp [Except.map, ByteArray.append_assoc, ByteArray.empty_append]
+
+/-- The reader of an empty stream gives no bytes and leaves none. -/
+@[simp] theorem readChunks_nil (need fuel : Nat) : readChunks need [] fuel = .ok (.empty, []) := by
+  cases fuel <;> rfl
+
+/-- Out of fuel, the reader rejects a stream that is not empty. -/
+@[simp] theorem readChunks_cons_zero (need : Nat) (b : UInt8) (l : List UInt8) :
+    readChunks need (b :: l) 0 = .error (.headerTruncated (l.length + 1)) := rfl
+
 /-- With fuel left, the reader reads the first chunk of a stream that is not empty.
 
 It reads on only when that chunk does not hold the bytes still needed. -/
@@ -33,14 +64,17 @@ theorem readChunks_cons_succ (need : Nat) (b : UInt8) (l : List UInt8) (fuel : N
       match readChunk (b :: l) with
       | .error e => .error e
       | .ok (out, rest) =>
-        if need ≤ out.length then .ok (out, rest)
+        if need ≤ out.length then .ok (⟨out.toArray⟩, rest)
         else (readChunks (need - out.length) rest fuel).map
-          fun read => (out ++ read.1, read.2) := by
-  cases hr : readChunk (b :: l) with
-  | error e => simp [readChunks, hr, bind, Except.bind]
-  | ok c =>
-    obtain ⟨o, r⟩ := c
-    simp [readChunks, hr, bind, Except.bind]
+          fun read => (⟨out.toArray⟩ ++ read.1, read.2) := by
+  rw [readChunks, readChunks.go]
+  cases readChunk (b :: l) with
+  | error e => rfl
+  | ok r =>
+    obtain ⟨chunk, rest⟩ := r
+    by_cases hn : need ≤ chunk.length
+    · simp [hn, ByteArray.empty_append]
+    · simp only [hn, ite_false, readChunks_go, ByteArray.empty_append]
 
 /-- A chunk that decodes stops the reader when its output holds the bytes still needed.
 
@@ -49,25 +83,25 @@ theorem readChunks_chunk_ok {type : UInt8} {body out : List UInt8} (need : Nat)
     (rest : List UInt8) (fuel : Nat) (h : body.length < 2 ^ 24)
     (hc : decodeChunk type body = .ok out) :
     readChunks need (type :: (ByteOrder.toLE 3 body.length).toList ++ body ++ rest) (fuel + 1) =
-      if need ≤ out.length then .ok (out, rest)
+      if need ≤ out.length then .ok (⟨out.toArray⟩, rest)
       else (readChunks (need - out.length) rest fuel).map
-        fun read => (out ++ read.1, read.2) := by
+        fun read => (⟨out.toArray⟩ ++ read.1, read.2) := by
   have := readChunk_chunk_ok rest h hc
   simp only [List.cons_append] at this ⊢
   rw [readChunks_cons_succ, this]
 
 /-- A reader that succeeds with some fuel succeeds the same with more. -/
-theorem readChunks_of_le {need f g : Nat} {bs : List UInt8} {r : List UInt8 × List UInt8}
+theorem readChunks_of_le {need f g : Nat} {bs : List UInt8} {r : ByteArray × List UInt8}
     (h : readChunks need bs f = .ok r) (hfg : f ≤ g) : readChunks need bs g = .ok r := by
   induction f generalizing need bs r g with
   | zero =>
     match bs with
-    | [] => cases g <;> simpa [readChunks] using h
-    | _ :: _ => simp [readChunks] at h
+    | [] => simpa using h
+    | _ :: _ => simp at h
   | succ f ih =>
     obtain ⟨g, rfl⟩ : ∃ g', g = g' + 1 := ⟨g - 1, by omega⟩
     match bs with
-    | [] => simpa [readChunks] using h
+    | [] => simpa using h
     | b :: l =>
       rw [readChunks_cons_succ] at h ⊢
       cases hr : readChunk (b :: l) with
@@ -86,23 +120,23 @@ theorem readChunks_of_le {need f g : Nat} {bs : List UInt8} {r : List UInt8 × L
 /-! ## The chunks read form a stream -/
 
 /-- The reader reads a run of whole chunks, which decodes to its output, and leaves the rest. -/
-theorem readChunks_sound {need fuel : Nat} {bs out rest : List UInt8}
+theorem readChunks_sound {need fuel : Nat} {bs rest : List UInt8} {out : ByteArray}
     (h : readChunks need bs fuel = .ok (out, rest)) :
     ∃ read, bs = read ++ rest ∧ decodeChunks read fuel = .ok out := by
   induction fuel generalizing need bs out rest with
   | zero =>
     match bs with
     | [] =>
-      simp only [readChunks, Except.ok.injEq, Prod.mk.injEq] at h
+      simp only [readChunks_nil, Except.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
-      exact ⟨[], rfl, by simp [decodeChunks]⟩
-    | _ :: _ => simp [readChunks] at h
+      exact ⟨[], rfl, by simp⟩
+    | _ :: _ => simp at h
   | succ fuel ih =>
     match bs with
     | [] =>
-      simp only [readChunks, Except.ok.injEq, Prod.mk.injEq] at h
+      simp only [readChunks_nil, Except.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
-      exact ⟨[], rfl, by simp [decodeChunks]⟩
+      exact ⟨[], rfl, by simp⟩
     | b :: l =>
       rw [readChunks_cons_succ] at h
       cases hr : readChunk (b :: l) with
@@ -115,7 +149,7 @@ theorem readChunks_sound {need fuel : Nat} {bs out rest : List UInt8}
           obtain ⟨rfl, rfl⟩ := h
           refine ⟨chunk, hbs, ?_⟩
           rw [decodeChunks_of_readChunk fuel hch]
-          simp [decodeChunks, Except.map]
+          simp [Except.map]
         · cases hd : readChunks (need - o.length) rest' fuel with
           | error e => simp [hr, hn, hd, Except.map] at h
           | ok c' =>
@@ -129,7 +163,7 @@ theorem readChunks_sound {need fuel : Nat} {bs out rest : List UInt8}
               rfl
 
 /-- A stream that the reader reads whole decodes to the reader's output. -/
-theorem decodeFramesList_of_readFrames {n : Nat} {bs out : List UInt8}
+theorem decodeFramesList_of_readFrames {n : Nat} {bs : List UInt8} {out : ByteArray}
     (h : readFrames n bs = .ok (out, [])) : decodeFramesList bs = .ok out := by
   match bs with
   | [] => simp [readFrames] at h
@@ -149,14 +183,14 @@ theorem decodeFramesList_of_readFrames {n : Nat} {bs out : List UInt8}
 /-- Nonempty chunks that the reader reads whole, with the bytes it needs, stop it.
 
 So bytes after them are left unread. -/
-theorem readChunks_append {need fuel : Nat} {a b out : List UInt8} (ha : a ≠ [])
-    (h : readChunks need a fuel = .ok (out, [])) (hn : need ≤ out.length) :
+theorem readChunks_append {need fuel : Nat} {a b : List UInt8} {out : ByteArray} (ha : a ≠ [])
+    (h : readChunks need a fuel = .ok (out, [])) (hn : need ≤ out.size) :
     readChunks need (a ++ b) fuel = .ok (out, b) := by
   induction fuel generalizing need a out with
   | zero =>
     match a with
     | [] => contradiction
-    | _ :: _ => simp [readChunks] at h
+    | _ :: _ => simp at h
   | succ fuel ih =>
     match a with
     | [] => contradiction
@@ -180,23 +214,23 @@ theorem readChunks_append {need fuel : Nat} {a b out : List UInt8} (ha : a ≠ [
             simp only [hr, hno, hd, ite_false, Except.map, Except.ok.injEq,
               Prod.mk.injEq] at h
             obtain ⟨rfl, rfl⟩ := h
-            simp only [List.length_append] at hn
+            rw [ByteArray.size_append] at hn
+            change need ≤ o.toArray.size + o'.size at hn
+            rw [List.size_toArray] at hn
             -- The chunks after the first one hold the bytes still needed, so there are some.
             have hne : rest ≠ [] := by
               intro hnil
-              rw [hnil] at hd
-              cases fuel <;>
-              · simp only [readChunks, Except.ok.injEq, Prod.mk.injEq] at hd
-                obtain ⟨rfl, -⟩ := hd
-                simp only [List.length_nil, Nat.add_zero] at hn
-                omega
+              rw [hnil, readChunks_nil, Except.ok.injEq, Prod.mk.injEq] at hd
+              obtain ⟨rfl, -⟩ := hd
+              rw [ByteArray.size_empty] at hn
+              omega
             have := ih hne hd (by omega)
             rw [List.cons_append, readChunks_cons_succ, ← List.cons_append, hra]
             simp [hno, this, Except.map]
 
 /-- A stream that the reader reads whole, with the bytes it needs, leaves the bytes after it. -/
-theorem readFrames_append {n : Nat} {a b out : List UInt8}
-    (h : readFrames n a = .ok (out, [])) (hn : n ≤ out.length) :
+theorem readFrames_append {n : Nat} {a b : List UInt8} {out : ByteArray}
+    (h : readFrames n a = .ok (out, [])) (hn : n ≤ out.size) :
     readFrames n (a ++ b) = .ok (out, b) := by
   match a with
   | [] => simp [readFrames] at h
@@ -231,7 +265,7 @@ theorem readChunks_encodeChunks {chunk : List UInt8 → List UInt8}
         decodeChunk type body = .ok piece)
     (data : List UInt8) {n fuel : Nat}
     (hn : data.length ≤ n) (hfuel : (encodeChunks chunk data n).length ≤ fuel) :
-    readChunks data.length (encodeChunks chunk data n) fuel = .ok (data, []) := by
+    readChunks data.length (encodeChunks chunk data n) fuel = .ok (⟨data.toArray⟩, []) := by
   induction n generalizing data fuel with
   | zero =>
       cases data with
@@ -272,7 +306,9 @@ theorem readChunks_encodeChunks {chunk : List UInt8 → List UInt8}
               simp only [List.length_drop, List.length_cons, maxChunkLength] at hn ⊢
               omega
             rw [hrest, ih _ hdrop (show tail.length ≤ fuel by omega)]
-            simp [Except.map, piece]
+            simp only [Except.map, Except.ok.injEq, Prod.mk.injEq, and_true]
+            apply ByteArray.ext
+            simp only [ByteArray.data_append, piece, List.append_toArray, List.take_append_drop]
 
 /-- The reader reads a stream of the encoder whole: the identifier, then the chunks of the data.
 
@@ -287,7 +323,7 @@ theorem readFrames_streamIdentifier_encodeChunks {chunk : List UInt8 → List UI
         decodeChunk type body = .ok piece)
     (data : List UInt8) {n : Nat} (hn : data.length ≤ n) :
     readFrames data.length (streamIdentifier ++ encodeChunks chunk data n) =
-      .ok (data, []) := by
+      .ok (⟨data.toArray⟩, []) := by
   have hid : streamIdentifier ++ encodeChunks chunk data n =
       streamIdentifierType :: (ByteOrder.toLE 3 (streamIdentifier.drop 4).length).toList ++
         streamIdentifier.drop 4 ++ encodeChunks chunk data n := rfl
@@ -314,7 +350,7 @@ theorem readFrames_streamIdentifier_encodeChunks {chunk : List UInt8 → List UI
 
 /-- The reader reads a stream of the literal encoder whole. -/
 theorem readFrames_encodeFramesLiteral (d : ByteArray) :
-    readFrames d.size (encodeFramesLiteral d).data.toList = .ok (d.data.toList, []) := by
+    readFrames d.size (encodeFramesLiteral d).data.toList = .ok (d, []) := by
   have hs : d.size = d.data.toList.length := Array.length_toList.symm
   simp only [encodeFramesLiteral, List.toList_toArray]
   rw [hs]
@@ -323,7 +359,7 @@ theorem readFrames_encodeFramesLiteral (d : ByteArray) :
 
 /-- The reader reads a stream of the encoder that compresses whole. -/
 theorem readFrames_encodeFrames (d : ByteArray) :
-    readFrames d.size (encodeFrames d).data.toList = .ok (d.data.toList, []) := by
+    readFrames d.size (encodeFrames d).data.toList = .ok (d, []) := by
   have hs : d.size = d.data.toList.length := Array.length_toList.symm
   simp only [encodeFrames, List.toList_toArray]
   rw [hs]

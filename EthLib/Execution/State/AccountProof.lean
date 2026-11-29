@@ -280,8 +280,10 @@ def ofState (hash : ByteArray → Hash32) (state : State) (address : Address)
     let storage := state.storage.getD address ∅
     let storageTrie : Trie := ⟨true, ← (storageEntries storage).mapError .rlp⟩
     let storageHash ← root hash storageTrie
+    -- The storage trie is prepared once, and each slot takes its proof from it.
+    let prepared ← prepareProof hash storageTrie
     let storageProof ← keys.mapM fun key => do
-      let proof ← getProof hash storageTrie ⟨key.slot.toArray⟩
+      let proof ← prepared.proof hash ⟨key.slot.toArray⟩
       return (⟨key, storage.getD key.slot 0, proof⟩ : StorageProof)
     return ⟨address, account.nonce, account.balance, account.codeHash, storageHash, accountProof,
       storageProof⟩

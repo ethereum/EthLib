@@ -7,6 +7,7 @@ import pytest
 from ethlib.errors import GossipError
 from ethlib.networking import gossip
 from ethlib.networking.gossip.router import (
+    ClientChoices,
     GossipsubParameters,
     Out,
     RouterState,
@@ -37,6 +38,8 @@ from raising import raises
 # Neither document publishes vectors, so each case below is built by hand.
 
 FORK = "fusaka"
+# The payload cap of the consensus layer, MAX_PAYLOAD_SIZE: 10 MiB.
+MAX_PAYLOAD_SIZE = 10 * 2**20
 TOPIC = "/eth2/b5303f2a/beacon_block/ssz_snappy"
 OTHER = "/eth2/b5303f2a/voluntary_exit/ssz_snappy"
 A, B, C, D, E, X = b"peer-a", b"peer-b", b"peer-c", b"peer-d", b"peer-e", b"peer-x"
@@ -45,9 +48,22 @@ A, B, C, D, E, X = b"peer-a", b"peer-b", b"peer-c", b"peer-d", b"peer-e", b"peer
 PARAMS = parameters(12000, 32)
 EXTEND_MS = 30_000
 PRUNE_MS = 60_000
+# Per peer: 10 IHAVEs and 5000 asked IDs per heartbeat, and 3 answers of each message.
+CHOICES = ClientChoices(
+    d_score=4,
+    d_out=2,
+    gossip_factor=(1, 4),
+    gossip_round_up=True,
+    flood_publish=False,
+    prune_backoff_s=60,
+    unsubscribe_backoff_s=10,
+    max_ihave_messages=10,
+    max_ihave_length=5000,
+    gossip_retransmission=3,
+)
 
 M = Message(data=b"block", topic=TOPIC)
-M_ID = gossip.message_id(FORK, TOPIC.encode(), M.data)
+M_ID = gossip.message_id(FORK, TOPIC.encode(), M.data, max_payload_size=MAX_PAYLOAD_SIZE)
 UNSEEN = bytes(range(20))
 
 JOINED = RouterState(topics=(TOPIC,), mesh=((TOPIC, (A, B)),))
@@ -62,11 +78,14 @@ def _receive(
     validation: dict[bytes, ValidationResult] | None = None,
     standing: dict[bytes, Standing] | None = None,
     params: GossipsubParameters | None = None,
+    choices: ClientChoices = CHOICES,
     fork: str = FORK,
 ) -> tuple[RouterState, Out]:
     return receive_rpc(
         fork=fork,
+        max_payload_size=MAX_PAYLOAD_SIZE,
         params=PARAMS if params is None else params,
+        choices=choices,
         backoff_ms=EXTEND_MS,
         prune_backoff_ms=PRUNE_MS,
         standing={} if standing is None else standing,
@@ -114,7 +133,7 @@ def test_seen_lifetime_fits_64_bits() -> None:
 
 # Every field holds two distinct entries, and the message cache two windows.
 OLD = Message(data=b"old", topic=TOPIC)
-OLD_ID = gossip.message_id(FORK, TOPIC.encode(), OLD.data)
+OLD_ID = gossip.message_id(FORK, TOPIC.encode(), OLD.data, max_payload_size=MAX_PAYLOAD_SIZE)
 FULL = RouterState(
     topics=(TOPIC, OTHER),
     peer_topics=((A, (TOPIC, OTHER)), (B, (TOPIC,))),
@@ -154,7 +173,9 @@ def test_idontwant_is_ignored() -> None:
 
 
 def test_phase0_ids_follow_the_phase0_rule() -> None:
-    phase0_id = gossip.message_id("phase0", TOPIC.encode(), M.data)
+    phase0_id = gossip.message_id(
+        "phase0", TOPIC.encode(), M.data, max_payload_size=MAX_PAYLOAD_SIZE
+    )
     assert phase0_id != M_ID
     state, out = _receive(
         A, Rpc(publish=(M,)), JOINED, fork="phase0", validation={phase0_id: "accept"}
@@ -206,7 +227,7 @@ def test_message_without_validation_result_is_ignored() -> None:
 
 def test_message_on_unjoined_topic_is_dropped_before_the_seen_cache() -> None:
     other = Message(data=M.data, topic=OTHER)
-    other_id = gossip.message_id(FORK, OTHER.encode(), M.data)
+    other_id = gossip.message_id(FORK, OTHER.encode(), M.data, max_payload_size=MAX_PAYLOAD_SIZE)
     state, out = _receive(A, Rpc(publish=(other,)), JOINED, validation={other_id: "accept"})
     assert out == Out()
     assert state == JOINED
@@ -323,6 +344,102 @@ def test_iwant_is_answered_from_the_message_cache() -> None:
     assert out == Out(answers=((E, M),))
 
 
+# The limits of "Spam Protection Measures" in gossipsub v1.1 on IHAVE and IWANT.
+# The source names no value, so each test sets small ones.
+
+
+def _ihave(*ids: bytes) -> IHave:
+    return IHave(topic_id=TOPIC, message_ids=ids)
+
+
+def _iwant_of(out: Out) -> tuple[bytes, ...]:
+    return tuple(i for _, c in out.control for w in c.iwant for i in w.message_ids)
+
+
+def test_ihaves_past_the_cap_are_ignored() -> None:
+    choices = replace(CHOICES, max_ihave_messages=2)
+    first, second, third = bytes([1] * 20), bytes([2] * 20), bytes([3] * 20)
+    rpc = Rpc(control=Control(ihave=(_ihave(first), _ihave(second), _ihave(third))))
+    state, out = _receive(E, rpc, JOINED, choices=choices)
+    assert _iwant_of(out) == (first, second)
+    assert state.ihaves == ((E, 2),)
+    # The cap holds over RPCs, and for one peer only.
+    assert (
+        _receive(E, Rpc(control=Control(ihave=(_ihave(third),))), state, choices=choices)[1]
+        == Out()
+    )
+    assert _iwant_of(_receive(D, rpc, state, choices=choices)[1]) == (first, second)
+
+
+def test_ihave_asks_for_at_most_the_cap_of_ids() -> None:
+    choices = replace(CHOICES, max_ihave_length=3)
+    ids = tuple(bytes([i] * 20) for i in range(1, 6))
+    rpc = Rpc(control=Control(ihave=(_ihave(*ids[:2]), _ihave(*ids[2:]))))
+    state, out = _receive(E, rpc, JOINED, choices=choices)
+    assert _iwant_of(out) == ids[:3]
+    assert state.requested == ((E, 3),)
+    assert (
+        _receive(E, Rpc(control=Control(ihave=(_ihave(UNSEEN),))), state, choices=choices)[1]
+        == Out()
+    )
+
+
+def test_ihave_asks_for_a_repeated_id_once() -> None:
+    state, out = _receive(E, Rpc(control=Control(ihave=(_ihave(UNSEEN, UNSEEN),))), JOINED)
+    assert _iwant_of(out) == (UNSEEN,)
+    assert state.requested == ((E, 1),)
+
+
+def test_iwant_answers_a_repeated_id_once() -> None:
+    # A peer that repeats one ID many times in one IWANT gets one answer.
+    state, _ = _receive(A, Rpc(publish=(M,)), JOINED)
+    rpc = Rpc(control=Control(iwant=(IWant(message_ids=(M_ID,) * 10_000),)))
+    state, out = _receive(E, rpc, state)
+    assert out == Out(answers=((E, M),))
+    assert state.answered == (((E, M_ID), 1),)
+
+
+def test_iwant_answers_stop_at_the_retransmission_limit() -> None:
+    choices = replace(CHOICES, gossip_retransmission=2)
+    state, _ = _receive(A, Rpc(publish=(M,)), JOINED)
+    iwant = IWant(message_ids=(M_ID,))
+    state, out = _receive(
+        E, Rpc(control=Control(iwant=(iwant, iwant, iwant))), state, choices=choices
+    )
+    assert out == Out(answers=((E, M), (E, M)))
+    assert _receive(E, Rpc(control=Control(iwant=(iwant,))), state, choices=choices)[1] == Out()
+    # Another peer has its own count.
+    assert _receive(D, Rpc(control=Control(iwant=(iwant,))), state, choices=choices)[1] == Out(
+        answers=((D, M),)
+    )
+
+
+def test_ihave_against_a_large_seen_cache() -> None:
+    # 5000 advertised IDs, all seen, against a seen cache of 50 000 IDs.
+    seen = tuple((i.to_bytes(20, "big"), 1_000) for i in range(50_000))
+    ids = tuple(i.to_bytes(20, "big") for i in range(0, 50_000, 10))
+    _, out = _receive(E, Rpc(control=Control(ihave=(_ihave(*ids),))), replace(JOINED, seen=seen))
+    assert out == Out()
+
+
+def test_iwant_against_a_large_message_cache() -> None:
+    # 5000 named IDs, none cached, against a message cache of 20 000 messages.
+    cached = tuple(
+        (i.to_bytes(20, "big"), Message(data=i.to_bytes(4, "big"), topic=TOPIC))
+        for i in range(20_000)
+    )
+    ids = tuple(i.to_bytes(20, "big") for i in range(20_000, 25_000))
+    _, out = _receive(
+        E, Rpc(control=Control(iwant=(IWant(message_ids=ids),))), replace(JOINED, mcache=(cached,))
+    )
+    assert out == Out()
+
+
+def test_seen_cache_keeps_the_latest_time_of_an_id() -> None:
+    state, _ = _receive(A, Rpc(), replace(JOINED, seen=((M_ID, 100), (M_ID, 900), (M_ID, 500))))
+    assert state.seen == ((M_ID, 900),)
+
+
 def test_gossip_below_threshold_is_ignored() -> None:
     state, _ = _receive(A, Rpc(publish=(M,)), JOINED)
     rpc = Rpc(
@@ -358,7 +475,9 @@ def test_unknown_fork_is_rejected() -> None:
     with raises(GossipError, "no fork named nofork"):
         receive_rpc(
             fork="nofork",
+            max_payload_size=MAX_PAYLOAD_SIZE,
             params=PARAMS,
+            choices=CHOICES,
             backoff_ms=EXTEND_MS,
             prune_backoff_ms=PRUNE_MS,
             standing={},

@@ -36,19 +36,54 @@ structure CallEnvironment where
   /-- The block environment of the call. -/
   env : BlockEnvironment fork
 
+/-- At most `n` hashes of ancestors, newest first, from the hash of the newest one.
+
+Each block that the view holds names the hash of its parent.
+
+Past the lowest block, `older` gives the hashes of the history, newest first.
+
+The walk stops at a block that the view does not hold. -/
+def ChainView.ancestorWalk (v : ChainView) (older : List Hash32) :
+    Nat → Hash32 → List BlockRecord → List Hash32
+  | 0, _, _ => []
+  | n + 1, hash, canonical =>
+    hash :: match v.side.find? (·.hash == hash) with
+      -- A block off the canonical chain names its parent.
+      | some b => v.ancestorWalk older n b.block.header.parentHash canonical
+      | none =>
+        -- The canonical ancestors come in the order of the list, newest first.
+        --
+        -- So each search starts where the last one stopped.
+        match canonical.dropWhile (·.hash != hash) with
+        | b :: rest => v.ancestorWalk older n b.block.header.parentHash rest
+        -- A block of the history: the hashes before it follow it in `older`.
+        | [] =>
+          match older.dropWhile (· != hash) with
+          | _ :: rest => rest.take n
+          | [] => []
+
+/-- The hashes of the blocks before a block of the view, oldest first.
+
+They are those of the 256 blocks before it, or of all of them when fewer.
+
+They are fewer when the view does not hold a block of that window, other than the oldest one. -/
+def ChainView.ancestorHashes (v : ChainView) (r : BlockRecord) : List Hash32 :=
+  -- BLOCKHASH reads at most 256 ancestors, and block zero has none.
+  let count := min 256 r.block.header.number
+  -- The last block of the history is the parent of the lowest block.
+  --
+  -- Each header of the history names the block before it.
+  let older := v.lowest.block.header.parentHash :: v.history.reverse.map (·.header.parentHash)
+  (v.ancestorWalk older count r.block.header.parentHash v.canonical.reverse).reverse
+
 /-- The environment of the header of a block of the view, in which a call runs by default.
 
-The hashes before it are those of the last 256 canonical blocks below its number, or fewer.
-
-They leave out the blocks of the history.
-
-For a block off the canonical chain, they are not the hashes of its ancestors. -/
+The hashes before it are those of its ancestors, for a block on or off the canonical chain. -/
 def ChainView.headerEnvironment (v : ChainView) (r : BlockRecord) : CallEnvironment :=
-  let before := (v.canonical.filter (·.block.header.number < r.block.header.number)).map (·.hash)
   -- The fixtures `call-callenv.io` and `call-block-hash-object.io` expect the number of the block.
   --
   -- The source fixes no other field of the environment.
-  ⟨r.fork, blockEnvironment v.config (before.drop (before.length - 256)) r.block.header⟩
+  ⟨r.fork, blockEnvironment v.config (v.ancestorHashes r) r.block.header⟩
 
 /-- The choices that the source leaves to the node, for a call.
 
@@ -321,16 +356,18 @@ def ChainView.prepareCall (v : ChainView) (tx : GenericTransaction) (p : BlockPa
 
 /-- Run the message of a call as the state transition runs the message of a transaction.
 
-From Glamsterdam, the gas meter also meters state gas. -/
+From Glamsterdam, the gas meter also meters state gas.
+
+The run stops when BLOCKHASH reads a hash of its window that the environment lacks. -/
 def CallSetup.run (s : CallSetup) : Except EvmError CallOutput :=
   let paid := paidWrites s.sender s.message.currentTarget s.transaction
   -- From Glamsterdam, the meter of EIP-8037; before, one counter of gas.
   if s.fork ≥ .glamsterdam then
-    processMessageCall (Meter := StateGasMeter) s.env.chainId.toNat s.message s.state s.substate
-      s.transaction.authorizations paid
+    processMessageCallWith (Meter := StateGasMeter) hashGuard s.env.chainId.toNat
+      s.message s.state s.substate s.transaction.authorizations paid
   else
-    processMessageCall (Meter := Nat) s.env.chainId.toNat s.message s.state s.substate
-      s.transaction.authorizations paid
+    processMessageCallWith (Meter := Nat) hashGuard s.env.chainId.toNat s.message s.state
+      s.substate s.transaction.authorizations paid
 
 /-- The error of a call that reverts, code 3, with the output of the revert as its data. -/
 def revertError (output : ByteArray) : RpcError :=
@@ -360,13 +397,22 @@ def callAnswer (o : CallOutput) : Except RpcError ByteArray :=
   -- Another halt: the source fixes no answer.
   | some e => .error (haltError e)
 
+/-- The error of a run that aborts.
+
+A block hash that the node does not hold is pruned history: code 4444, EthLib's choice.
+
+Any other abort is a failure of the node: code -32603. -/
+def abortError : EvmError → RpcError
+  | .unknownBlockHash n => unknownHashError n
+  | _ => callInternalError "the execution aborted"
+
 /-- The call of a request on the state after a block, and the output of its message.
 
 It fails with the error that stops the call before its message, or that aborts the message. -/
 def ChainView.runCall (v : ChainView) (tx : GenericTransaction) (p : BlockParam)
     (choices : CallChoices) : Except RpcError (CallSetup × CallOutput) := do
   let s ← v.prepareCall tx p choices
-  let o ← s.run.mapError fun _ => callInternalError "the execution aborted"
+  let o ← s.run.mapError abortError
   return (s, o)
 
 /-- The answer of `eth_call` for a request on the state after the block that `p` names.

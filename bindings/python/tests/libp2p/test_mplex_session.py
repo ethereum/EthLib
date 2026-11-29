@@ -46,24 +46,43 @@ def test_listener_may_still_write_after_the_peer_closed() -> None:
     assert mplex.session([*EXCHANGE, (SENT, OK)]) == [(3, False, "remote_closed")]
 
 
-def test_stream_is_closed_once_both_sides_closed() -> None:
+def test_stream_leaves_the_table_once_both_sides_closed() -> None:
     events = [*EXCHANGE, (SENT, CLOSE_RECEIVER)]
-    assert mplex.session(events) == [(3, False, "closed")]
+    assert mplex.session(events) == []
+
+
+def test_a_closed_id_never_opens_again() -> None:
+    events = [*EXCHANGE, (SENT, CLOSE_RECEIVER), (RECEIVED, OPEN_3)]
+    with raises(
+        mplex.MplexError, "event 5: stream 3 (opened locally: false) was opened before"
+    ) as info:
+        mplex.session(events)
+    assert info.value.code == 101
+
+
+def test_a_new_id_is_at_least_the_next_one_of_its_opener() -> None:
+    open_5 = bytes.fromhex("2800")  # NewStream on stream 5, empty name.
+    with raises(
+        mplex.MplexError, "event 1: stream 3 (opened locally: false) was opened before"
+    ) as info:
+        mplex.session([(RECEIVED, open_5), (RECEIVED, OPEN_3)])
+    assert info.value.code == 101
 
 
 def test_both_sides_may_open_one_id() -> None:
     events = [(RECEIVED, OPEN_3), (SENT, OPEN_3)]
-    assert mplex.session(events) == [(3, False, "open"), (3, True, "open")]
+    assert mplex.session(events) == [(3, True, "open"), (3, False, "open")]
 
 
 def test_a_reset_ends_both_directions() -> None:
     events = [(RECEIVED, OPEN_3), (RECEIVED, RESET_INITIATOR)]
-    assert mplex.session(events) == [(3, False, "open+remote_reset")]
+    assert mplex.session(events) == []
     with raises(
         mplex.MplexError,
-        "event 2: write on stream 3 (opened locally: false) after its close or reset",
-    ):
+        "event 2: write on stream 3 (opened locally: false) after it closed both ways",
+    ) as info:
         mplex.session([*events, (SENT, OK)])
+    assert info.value.code == 104
 
 
 def test_crossing_resets_after_a_close() -> None:
@@ -73,7 +92,7 @@ def test_crossing_resets_after_a_close() -> None:
         (SENT, RESET_RECEIVER),
         (RECEIVED, RESET_INITIATOR),
     ]
-    assert mplex.session(events) == [(3, False, "remote_closed+local_reset+remote_reset")]
+    assert mplex.session(events) == []
 
 
 def test_several_frames_in_one_event() -> None:
@@ -84,31 +103,23 @@ def test_several_frames_in_one_event() -> None:
 
 def test_data_in_flight_after_a_reset_by_this_side_is_dropped() -> None:
     events = [(RECEIVED, OPEN_3), (SENT, RESET_RECEIVER), (RECEIVED, HI)]
-    assert mplex.session(events) == [(3, False, "open+local_reset")]
+    assert mplex.session(events) == []
 
 
-def test_the_peer_reset_ends_the_frames_in_flight() -> None:
-    events = [(RECEIVED, OPEN_3), (SENT, RESET_RECEIVER), (RECEIVED, RESET_INITIATOR)]
-    assert mplex.session(events) == [(3, False, "open+local_reset+remote_reset")]
-    with raises(
-        mplex.MplexError,
-        "event 3: write on stream 3 (opened locally: false) after its close or reset",
-    ):
-        mplex.session([*events, (RECEIVED, HI)])
+def test_every_late_frame_of_the_peer_on_a_closed_stream_is_dropped() -> None:
+    events = [
+        (RECEIVED, OPEN_3),
+        (SENT, RESET_RECEIVER),
+        (RECEIVED, RESET_INITIATOR),
+        (RECEIVED, HI),
+        (RECEIVED, CLOSE_INITIATOR),
+    ]
+    assert mplex.session(events) == []
 
 
-def test_the_peer_close_ends_the_frames_in_flight() -> None:
-    events = [(RECEIVED, OPEN_3), (SENT, RESET_RECEIVER), (RECEIVED, CLOSE_INITIATOR)]
-    assert mplex.session(events) == [(3, False, "remote_closed+local_reset")]
-
-
-def test_a_reset_after_the_peer_closed_drops_nothing() -> None:
+def test_a_reset_after_the_peer_closed_drops_its_late_data() -> None:
     events = [*EXCHANGE, (SENT, RESET_RECEIVER), (RECEIVED, HI)]
-    with raises(
-        mplex.MplexError,
-        "event 5: write on stream 3 (opened locally: false) after its close or reset",
-    ):
-        mplex.session(events)
+    assert mplex.session(events) == []
 
 
 def test_no_event_leaves_no_stream() -> None:
@@ -120,18 +131,6 @@ def test_no_event_leaves_no_stream() -> None:
     [
         # The peer writes after it closed its side.
         ([*EXCHANGE, (RECEIVED, BANG)], "event 4: write on stream 3", 103),
-        # Data after a reset.
-        (
-            [(RECEIVED, OPEN_3), (RECEIVED, RESET_INITIATOR), (RECEIVED, HI)],
-            "event 2: write on stream 3",
-            103,
-        ),
-        # A second reset.
-        (
-            [(RECEIVED, OPEN_3), (RECEIVED, RESET_INITIATOR), (RECEIVED, RESET_INITIATOR)],
-            "event 2: write on stream 3",
-            103,
-        ),
         # A second close by the peer.
         ([*EXCHANGE, (RECEIVED, CLOSE_INITIATOR)], "event 4: write on stream 3", 103),
     ],

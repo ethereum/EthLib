@@ -94,6 +94,8 @@ def simulateInclusionError (e : InclusionError) : RpcError :=
 /-- The error of a simulated block whose body fails: that of its call, else an internal error. -/
 def simulateBlockError : BlockError → RpcError
   | .invalidTransaction _ e => simulateInclusionError e
+  -- A block hash that the node does not hold, which BLOCKHASH reads: code 4444, EthLib's choice.
+  | .aborted (.unknownBlockHash n) => unknownHashError n
   | _ => internalError.toRpcError (some (.str "simulated block: the block is invalid"))
 
 /-! ## The defaults of a block -/
@@ -275,14 +277,28 @@ def fillCalls {fork : Fork} (env : BlockEnvironment fork) (validation : Bool)
     let call := call.withDefaults nonce gas
     -- A blob fee cap on a call without blobs is dropped, as the fixtures show.
     let call := if call.simulateType = 3 then call else { call with maxFeePerBlobGas := none }
-    let tx ← call.toTransaction env.chainId (call.nonce.getD nonce) (call.gas.getD gas)
+    -- The notes say that a simulation cannot exceed its global gas limit over its lifespan.
+    --
+    -- They do not say what a call that names more gas than the budget left gets.
+    --
+    -- EthLib's choice, with validation: code -38026 before the call runs, and before its checks.
+    --
+    -- Validation checks the call as the request names it, so its gas is not changed.
+    let named := call.gas.getD gas
+    if validation then
+      ensure (named ≤ budget) (clientLimitExceeded.toRpcError (some (.str "gas budget exceeded")))
+    -- Without validation: a named gas above the budget left is lowered to it, as the default is.
+    let limit := min named budget
+    let tx ← call.toTransaction env.chainId (call.nonce.getD nonce) limit
       (call.maxFeePerGas.getD 0)
     -- The call runs as a transaction from its given sender, with no signature.
-    let after ← (applyTransaction env index before tx
+    --
+    -- It stops when BLOCKHASH reads a hash of its window that the node does not hold.
+    let after ← (applyTransactionWith hashGuardedBody env index before tx
       { senders := fun _ => some sender, precompiles, lifted }).mapError simulateBlockError
     -- The gas that the call used comes off the global budget, as the notes say.
     --
-    -- A call that uses more than the budget left fails with code -38026.
+    -- The gas limit is at most the budget left, so this check guards the subtraction only.
     let used := after.cumulativeGasUsed - before.cumulativeGasUsed
     ensure (used ≤ budget) (clientLimitExceeded.toRpcError (some (.str "gas budget exceeded")))
     return (after, filled ++ [(tx, sender)], budget - used)

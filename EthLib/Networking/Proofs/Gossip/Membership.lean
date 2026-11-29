@@ -353,41 +353,42 @@ This holds while the last RPC comes within the lifetime of the seen cache.
 So within that lifetime, this node does not forward its own message, as gossipsub v1.0 asks. -/
 theorem publish_receiveRpc {m : Message}
     (hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false)
-    -- Any RPCs may come between, with any sender, parameters, message ID and validation.
+    -- Any RPCs may come between, with any sender, parameters, choices, message ID and validation.
     (steps : List (RouterState → RouterState))
     -- The RPCs between are received RPCs.
     --
     -- No other step of the router comes between.
-    (hsteps : ∀ f ∈ steps, ∃ (p' : GossipsubParameters) (backoffMs' pruneBackoffMs' : Nat)
+    (hsteps : ∀ f ∈ steps, ∃ (p' : GossipsubParameters) (c' : ClientChoices)
+      (backoffMs' pruneBackoffMs' : Nat)
       (standing' : PeerId → Standing) (msgId' : Message → MessageId)
       (validate' : Message → ValidationResult) (now' : Nat) (src' : PeerId) (rpc' : Rpc),
-      f = fun r => (receiveRpc p' backoffMs' pruneBackoffMs' standing' msgId' validate' now' src'
-        rpc' r).1)
+      f = fun r => (receiveRpc p' c' backoffMs' pruneBackoffMs' standing' msgId' validate' now'
+        src' rpc' r).1)
     {s' : RouterState}
     (hs' : s' = steps.foldl (fun r f => f r) (publish p c sel standing msgId now m s).1)
     -- The last RPC may take any other arguments.
     --
     -- It uses the same parameters and message ID function as the publish.
-    (backoffMs pruneBackoffMs : Nat) (standing' : PeerId → Standing)
+    (c' : ClientChoices) (backoffMs pruneBackoffMs : Nat) (standing' : PeerId → Standing)
     (validate : Message → ValidationResult) (now' : Nat) (src : PeerId) (rpc : Rpc)
     -- It comes within the lifetime of the seen cache.
     (ht : now' < now + p.seen_ttl * 1000) {q : PeerId} {m' : Message} (hid : msgId m' = msgId m) :
-    (q, m') ∉ (receiveRpc p backoffMs pruneBackoffMs standing' msgId validate now' src rpc
+    (q, m') ∉ (receiveRpc p c' backoffMs pruneBackoffMs standing' msgId validate now' src rpc
         s').2.forward ∧
-      m' ∉ (receiveRpc p backoffMs pruneBackoffMs standing' msgId validate now' src rpc
+      m' ∉ (receiveRpc p c' backoffMs pruneBackoffMs standing' msgId validate now' src rpc
         s').2.delivered := by
   have hs : (publish p c sel standing msgId now m s).1.seen = s.seen.insert now (msgId m) := by
     simp only [publish, hn, Bool.false_eq_true, ↓reduceIte]
     exact (publishPeers_keep p c sel standing now m.topic _).1
-  have he : (msgId m, now) ∈ (publish p c sel standing msgId now m s).1.seen.entries := by
-    rw [hs]; simp [SeenCache.insert]
-  have he' : (msgId m, now) ∈ s'.seen.entries := by
+  have he : (publish p c sel standing msgId now m s).1.seen.Holds (msgId m) now := by
+    rw [hs]; exact Cache.holds_insert _ _ _
+  have he' : s'.seen.Holds (msgId m) now := by
     rw [hs']
-    exact Router.foldl_inv steps (fun r : RouterState => (msgId m, now) ∈ r.seen.entries)
+    exact Router.foldl_inv steps (fun r : RouterState => r.seen.Holds (msgId m) now)
       (fun r f => f r) (fun r f hf hr => by
-        obtain ⟨p', b', pb', st', mi', v', n', sr', r', rfl⟩ := hsteps f hf
-        exact Router.receiveRpc_seen p' b' pb' st' mi' v' n' sr' r' r _ hr) he
-  exact Router.receiveRpc_seen_skip p backoffMs pruneBackoffMs standing' msgId validate now' src
+        obtain ⟨p', c'', b', pb', st', mi', v', n', sr', r', rfl⟩ := hsteps f hf
+        exact Router.receiveRpc_seen p' c'' b' pb' st' mi' v' n' sr' r' r hr) he
+  exact Router.receiveRpc_seen_skip p c' backoffMs pruneBackoffMs standing' msgId validate now' src
     rpc _ he' ht hid
 
 /-- The choice of the first candidates is lawful, so every result holds for it. -/

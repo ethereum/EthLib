@@ -86,7 +86,7 @@ def ofBE.horner (acc : Nat) (bytes : List UInt8) : Nat :=
 
 Seven bytes read as a number below `2 ^ 56`, which a 64-bit runtime holds without an allocation.
 
-So a large number is rebuilt once per seven bytes, rather than once per byte. -/
+So a short number is rebuilt once per seven bytes, rather than once per byte. -/
 def ofBE.go (acc : Nat) : List UInt8 → Nat
   | b0 :: b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: rest =>
     -- A shift by 56 bits multiplies by `256 ^ 7`, which makes room for the seven bytes.
@@ -97,14 +97,35 @@ def ofBE.go (acc : Nat) : List UInt8 → Nat
 
 /-- The number whose bytes these are, the most significant first.
 
+The bytes are split in halves at most `fuel` times, down to 64 bytes. -/
+def ofBE.split : Nat → List UInt8 → Nat
+  -- Out of fuel, the bytes read seven at a time.
+  | 0, bytes => go 0 bytes
+  | fuel + 1, bytes =>
+    let n := bytes.length
+    -- A short input reads seven bytes at a time.
+    if n ≤ 64 then go 0 bytes
+    else
+      -- Each half is read alone, and the high half moves past the `k` bytes of the low half.
+      let k := n / 2
+      (split fuel (bytes.take (n - k)) <<< (8 * k)) + split fuel (bytes.drop (n - k))
+
+/-- The number whose bytes these are, the most significant first.
+
 Any number of bytes is allowed, and no bytes read as 0.
 
 Appendix H of the Yellow Paper reads a word this way.
 
 For example, `[0x12, 0x34]` reads as `0x1234`. -/
 def ofBE (bytes : List UInt8) : Nat :=
-  -- Horner's rule from the most significant byte, the first one, down, seven bytes at a time.
-  ofBE.go 0 bytes
+  -- Halves read alone and then joined: each level of halving shifts every bit once.
+  --
+  -- There are about `log2 n` levels, so `n` bytes cost `n log n` bit operations.
+  --
+  -- Horner's rule alone would shift the whole number once per byte, `n^2` bit operations.
+  --
+  -- Each level leaves at most `n - n / 2` bytes, so the length is enough fuel.
+  ofBE.split bytes.length bytes
 
 /-- Horner's rule from any start value shifts it by one factor of 256 per byte. -/
 theorem ofBE.horner_eq (acc : Nat) (bytes : List UInt8) :
@@ -132,10 +153,32 @@ theorem ofBE.go_eq_horner (acc : Nat) (bytes : List UInt8) : go acc bytes = horn
     -- The last bytes move the start value up by `256` per byte, or `2 ^ 8`.
     rw [Nat.shiftLeft_eq, horner_eq acc rest, Nat.pow_mul, Nat.mul_comm]
 
+/-- Horner's rule on two lists in a row shifts the first past the bytes of the second. -/
+theorem ofBE.horner_append (xs ys : List UInt8) :
+    horner 0 (xs ++ ys) = 256 ^ ys.length * horner 0 xs + horner 0 ys := by
+  rw [horner, List.foldl_append, ← horner, horner_eq]
+  rfl
+
+/-- Splitting in halves with any fuel gives the number that Horner's rule reads. -/
+theorem ofBE.split_eq (fuel : Nat) (bytes : List UInt8) : split fuel bytes = horner 0 bytes := by
+  induction fuel generalizing bytes with
+  | zero => exact go_eq_horner 0 bytes
+  | succ fuel ih =>
+    simp only [split]
+    split
+    · exact go_eq_horner 0 bytes
+    · -- The halves are the bytes in a row, and the low half has `k` bytes.
+      rw [ih, ih, Nat.shiftLeft_eq]
+      conv => rhs; rw [← List.take_append_drop (bytes.length - bytes.length / 2) bytes]
+      rw [horner_append, List.length_drop,
+        show bytes.length - (bytes.length - bytes.length / 2) = bytes.length / 2 by omega,
+        Nat.pow_mul, Nat.mul_comm]
+
 /-- Big-endian bytes read by Horner's rule, one byte at a time. -/
 theorem ofBE_eq_foldl (bytes : List UInt8) :
-    ofBE bytes = bytes.foldl (fun acc b => 256 * acc + b.toNat) 0 :=
-  ofBE.go_eq_horner 0 bytes
+    ofBE bytes = bytes.foldl (fun acc b => 256 * acc + b.toNat) 0 := by
+  rw [ofBE, ofBE.split_eq]
+  rfl
 
 /-- Reading big-endian bytes from any start value shifts it by one factor of 256 per byte. -/
 theorem foldl_ofBE (bytes : List UInt8) (acc : Nat) :

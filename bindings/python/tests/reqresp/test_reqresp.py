@@ -182,6 +182,13 @@ def test_stream_longer_than_declared():
         reqresp.decode_payload(MAX_PAYLOAD_SIZE, 0, 100, message)
 
 
+def test_three_million_padding_chunks():
+    # The compressed bound of the largest payload leaves room for three million empty chunks.
+    message = _varint(MAX_PAYLOAD_SIZE) + STREAM_IDENTIFIER + bytes.fromhex("fe000000") * 3_000_000
+    with raises(ValueError, f"payload has 0 bytes, not the declared {MAX_PAYLOAD_SIZE}"):
+        reqresp.decode_payload(MAX_PAYLOAD_SIZE, 0, MAX_PAYLOAD_SIZE, message)
+
+
 def test_compressed_bytes_at_the_bound():
     # Declared length 4 allows 32 + 4 + 4 // 6 = 36 bytes.
     # The identifier (10), a padding chunk of 4 + 10 and the data chunk (12) make 36.

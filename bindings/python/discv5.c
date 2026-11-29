@@ -292,7 +292,7 @@ py_discv5_node_step(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_discv5_node_step, args, 6, DISCV5_ERROR);
+  return call_pyvalue_export(eth_discv5_node_step, args, 7, DISCV5_ERROR);
 }
 
 PyObject*
@@ -300,7 +300,7 @@ py_discv5_node_send(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_discv5_node_send, args, 8, DISCV5_ERROR);
+  return call_pyvalue_export(eth_discv5_node_send, args, 9, DISCV5_ERROR);
 }
 
 PyObject*

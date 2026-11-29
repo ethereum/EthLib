@@ -10,7 +10,7 @@ import pytest
 
 from ethlib.cryptography import ethash
 from ethlib.cryptography.keccak import keccak256
-from ethlib.execution import rpc, trie
+from ethlib.execution import blocks, rpc, trie
 from ethlib.execution.pow import seal_hash
 from ethlib.serialization import rlp
 from raising import raises
@@ -323,6 +323,28 @@ def test_trace_bad_config(config: dict[str, object], data: str) -> None:
     assert answer["error"] == {"code": -32602, "message": "Invalid params", "data": data}
 
 
+@pytest.mark.parametrize(
+    ("limit", "error"),
+    [
+        ("0e-4294967296", None),
+        ("1e-4294967296", "limit: not an integer"),
+        ("-1e-4294967296", "limit: not an integer"),
+    ],
+    ids=["zero", "fraction", "negative-fraction"],
+)
+def test_trace_limit_with_a_huge_exponent(limit: str, error: str | None) -> None:
+    """A limit with a negative exponent of 2^32 reads at once: 0 is no limit, 1 is a fraction."""
+    # JSON text, since a Python float of this size is zero.
+    params = f'["{_TRACED}", {{"limit": {limit}}}]'
+    answer = _answer(
+        f'{{"jsonrpc": "2.0", "id": 1, "method": "debug_traceTransaction", "params": {params}}}'
+    )
+    if error is None:
+        assert answer["result"] == _call("debug_traceTransaction", [_TRACED])
+    else:
+        assert answer["error"] == {"code": -32602, "message": "Invalid params", "data": error}
+
+
 def _entry(**fields: object) -> dict[str, object]:
     """A valid StructLog entry, with some fields replaced."""
     return {"pc": 0, "op": "STOP", "gas": 0, "gasCost": 0, "depth": 1} | fields
@@ -600,7 +622,8 @@ def test_logs_need_a_topic_at_each_position() -> None:
     assert len(counts) > 1
     # Both null and an empty list take any topic at a position.
     for wildcard in (None, []):
-        for size in range(max(counts) + 2):
+        # A filter takes at most four positions.
+        for size in range(min(max(counts) + 2, 5)):
             topics = [wildcard] * size
             result = _call("eth_getLogs", [{"fromBlock": "earliest", "topics": topics}])
             assert result == [log for log in logs if len(log["topics"]) >= size]
@@ -628,6 +651,17 @@ def test_bad_filter(log_filter: dict[str, str], code: int) -> None:
     """The method rejects each bad filter with the expected error code."""
     request = {"jsonrpc": "2.0", "id": 1, "method": "eth_getLogs", "params": [log_filter]}
     assert _error(json.dumps(request))["error"]["code"] == code
+
+
+def test_filter_of_five_topic_positions() -> None:
+    """A filter with five topic positions is an invalid parameter."""
+    log_filter = {"fromBlock": "earliest", "topics": [None] * 5}
+    request = {"jsonrpc": "2.0", "id": 1, "method": "eth_getLogs", "params": [log_filter]}
+    assert _error(json.dumps(request))["error"] == {
+        "code": -32602,
+        "message": "Invalid params",
+        "data": "topics: more than 4 positions",
+    }
 
 
 # A contract of the test chain with code and a storage word at key 0, as the fixtures show.
@@ -807,6 +841,24 @@ def test_proof_empty_key() -> None:
     assert empty["key"] == "0x0"
 
 
+def test_proof_key_limit() -> None:
+    """A request of 1024 storage keys gets every proof, and one of 1025 keys gets code -32602."""
+    keys = [hex(slot) for slot in range(1024)]
+    result = _call("eth_getProof", [CONTRACT, keys, "latest"])
+    assert [slot["key"] for slot in result["storageProof"]] == keys
+    request = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "eth_getProof",
+        "params": [CONTRACT, [*keys, "0x400"], "latest"],
+    }
+    assert _error(json.dumps(request))["error"] == {
+        "code": -32602,
+        "message": "Invalid params",
+        "data": "storage keys: more than 1024",
+    }
+
+
 def test_account_at_each_block() -> None:
     """The nonce and the code of an account are those of the state after the named block."""
     assert _call("eth_getTransactionCount", [SENDER, "0x0"]) == "0x0"
@@ -870,6 +922,106 @@ def test_estimate_is_least(request_text: str) -> None:
         )
     )
     assert answer["error"]["code"] in {800, 801}
+
+
+def _blockhash_code(back: int) -> str:
+    """A creation whose code returns BLOCKHASH(NUMBER - back) as one 32-byte word."""
+    return f"0x60{back:02x}43034060005260206000f3"
+
+
+def _call_text(fields: dict[str, object], block: str) -> str:
+    return json.dumps({"jsonrpc": "2.0", "id": 1, "method": "eth_call", "params": [fields, block]})
+
+
+def _answer_of(chain: ReplayChain, text: str) -> dict[str, Any]:
+    (response,) = chain.serve([text])
+    assert response is not None
+    return json.loads(response)
+
+
+@pytest.mark.parametrize("number", [1, 16, 60])
+def test_call_reads_parent_hash(number: int) -> None:
+    """BLOCKHASH in a call reads the hash of the parent of the block."""
+    chain = replay_chain()
+    answer = _answer_of(chain, _call_text({"input": _blockhash_code(1)}, hex(number)))
+    assert answer["result"] == "0x" + block_hash(chain.blocks[number - 1]).hex()
+
+
+# The parent hash of the lowest block of the pruned view, which its header names.
+_PRUNED_PARENT: Final = bytes([0x11]) * 32
+
+
+def _pruned_chain() -> ReplayChain:
+    """A view whose only block is an empty block 100, with no block before it."""
+    state = rlp.encode([])
+    genesis = blocks.genesis_block(
+        "dencun",
+        state,
+        timestamp=100,
+        coinbase=bytes(20),
+        difficulty=0,
+        gas_limit=30000000,
+        extra_data=b"",
+        mix_hash=bytes(32),
+        nonce=bytes(8),
+    )
+    item = rlp.decode(genesis)
+    # The parent hash is the first field of the header, and the number the ninth.
+    item[0][0] = _PRUNED_PARENT
+    item[0][8] = (100).to_bytes(1, "big")
+    lowest = ("dencun", rlp.encode(item))
+    return ReplayChain(
+        config={
+            "chainId": 1,
+            "depositContractAddress": "0x" + "00" * 20,
+            "activations": [["dencun", "block", 0]],
+        },
+        state=state,
+        blocks=(lowest,),
+        forkchoice=(block_hash(lowest), bytes(32), bytes(32)),
+        network_id=1,
+    )
+
+
+# Each call on block 100 of the pruned view that reads no unknown hash, and what it returns.
+PRUNED_CALLS = [
+    pytest.param({"input": "0x"}, "0x", id="no-blockhash"),
+    pytest.param({"input": _blockhash_code(1)}, "0x" + _PRUNED_PARENT.hex(), id="parent"),
+    pytest.param({"input": _blockhash_code(0)}, "0x" + "00" * 32, id="current-block"),
+]
+
+
+@pytest.mark.parametrize(("fields", "result"), PRUNED_CALLS)
+def test_pruned_call_runs(fields: dict[str, object], result: str) -> None:
+    """A call that reads no block hash that the view lacks runs, though the view lacks history."""
+    assert _answer_of(_pruned_chain(), _call_text(fields, "latest"))["result"] == result
+
+
+def test_pruned_call_unknown_hash() -> None:
+    """A call whose BLOCKHASH reads a hash of its window that the view lacks gets code 4444."""
+    answer = _answer_of(_pruned_chain(), _call_text({"input": _blockhash_code(2)}, "latest"))
+    assert answer["error"] == {
+        "code": 4444,
+        "message": "Pruned history unavailable",
+        "data": "block hash of block 98",
+    }
+
+
+@pytest.mark.parametrize(("back", "known"), [(2, True), (3, False)])
+def test_pruned_simulate_unknown_hash(back: int, known: bool) -> None:
+    """A simulated call on block 101 reads hash 99 from the view, and gets code 4444 for 98."""
+    payload = {"blockStateCalls": [{"calls": [{"input": _blockhash_code(back)}]}]}
+    request = {"jsonrpc": "2.0", "id": 1, "method": "eth_simulateV1", "params": [payload]}
+    answer = _answer_of(_pruned_chain(), json.dumps(request))
+    if known:
+        (call,) = answer["result"][0]["calls"]
+        assert call["returnData"] == "0x" + _PRUNED_PARENT.hex()
+    else:
+        assert answer["error"] == {
+            "code": 4444,
+            "message": "Pruned history unavailable",
+            "data": "block hash of block 98",
+        }
 
 
 # Each result that breaks the schema of `eth_createAccessList`, and the error of its check.

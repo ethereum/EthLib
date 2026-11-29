@@ -21,7 +21,7 @@ The pubsub interface of libp2p lets the application choose the function that com
 
 namespace EthLib.Networking.Gossip
 
-/-- The domain of data that does not decompress. -/
+/-- The domain of data that does not decompress, or that declares more than the payload cap. -/
 def MESSAGE_DOMAIN_INVALID_SNAPPY : Vector UInt8 4 := #v[0x00, 0x00, 0x00, 0x00]
 
 /-- The domain of data that decompresses. -/
@@ -69,17 +69,17 @@ def hashInput (fork : Base.Fork) (domain : Vector UInt8 4) (topic bytes : ByteAr
 /--
 The message ID of a message on a topic of a fork: the first 20 bytes of a SHA-256 digest.
 
+The caller passes the payload cap of the network configuration, `MAX_PAYLOAD_SIZE`.
+
+Data whose Snappy preamble declares more than the cap is hashed as raw data, unlike in the source.
+
 A missing topic or data field of the protobuf message is the empty byte string.
 
 Gossipsub, the consensus publish-subscribe protocol, drops a message whose ID is in its seen cache.
 
 So a second copy of the same data on one topic gets the same ID and is dropped.
 -/
-def messageId (fork : Base.Fork) (topic data : ByteArray) : MessageId :=
-  -- Clients reject messages over a size limit, as a separate check.
-  --
-  -- The message ID rules do not mention that limit, so the ID does not apply it.
-  --
+def messageId (fork : Base.Fork) (maxPayloadSize : UInt64) (topic data : ByteArray) : MessageId :=
   -- The data of a message is Snappy-compressed.
   --
   -- One payload, the uncompressed content, has many compressions.
@@ -87,19 +87,32 @@ def messageId (fork : Base.Fork) (topic data : ByteArray) : MessageId :=
   -- Data decompresses when the Snappy block decoder accepts it.
   --
   -- That decoder reads at most five preamble bytes, which hold any length up to 2^32 - 1.
-  match Snappy.decompress data with
-  -- Data that decompresses to the payload `p`: the first 20 bytes of SHA-256 of the input.
+  --
+  -- Clients reject a payload above the payload cap, and the message ID rules do not mention it.
+  --
+  -- EthLib reads data whose preamble declares more than the cap as data that does not decompress.
+  --
+  -- So the ID never decompresses more than the cap, and a node rejects such data anyway.
+  --
+  -- Data whose preamble does not read does not decompress either.
+  let payload? : Option ByteArray :=
+    match Snappy.declaredLength data with
+    | .ok declared =>
+      if maxPayloadSize.toNat < declared then none else (Snappy.decompress data).toOption
+    | .error _ => none
+  match payload? with
+  -- Data that decompresses within the cap to the payload `p`: the first 20 bytes of SHA-256.
   --
   -- There `b = p` and the domain is `d = 01 00 00 00`.
   --
-  -- So on one topic, all data that decompresses to one payload gets one ID.
-  | .ok payload =>
+  -- So on one topic, all data that decompresses to one payload within the cap gets one ID.
+  | some payload =>
     (Cryptography.Hash.Sha256.hash32
       (hashInput fork MESSAGE_DOMAIN_VALID_SNAPPY topic payload)).take 20
   -- Otherwise the same, with `b` the raw data and the domain `d = 00 00 00 00`.
   --
   -- The two domains tell a payload apart from raw data with the same bytes.
-  | .error _ =>
+  | none =>
     (Cryptography.Hash.Sha256.hash32
       (hashInput fork MESSAGE_DOMAIN_INVALID_SNAPPY topic data)).take 20
 

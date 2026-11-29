@@ -70,7 +70,11 @@ def test_round_trip(padding: bytes) -> None:
     auth = rlpx.make_auth(
         *KEYS_A, b"\x04" + public_key(STATIC_KEY_B), EPHEMERAL_KEY_B, bytes(16), padding
     )
-    ack, b = rlpx.respond(*KEYS_B, EPHEMERAL_KEY_A, bytes(range(16)), padding, auth, b"x")
+    ack, b, initiator = rlpx.respond(
+        *KEYS_B, EPHEMERAL_KEY_A, bytes(range(16)), padding, auth, b"x"
+    )
+    # The recipient learns the initiator's static key, the key that its Hello must name.
+    assert initiator == public_key(STATIC_KEY_A)
     a = rlpx.finish(*KEYS_A, auth, ack, b"x")
     a_aes, a_mac, a_egress, a_ingress = _parts(a)
     b_aes, b_mac, b_egress, b_ingress = _parts(b)

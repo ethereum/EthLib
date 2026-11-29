@@ -241,21 +241,21 @@ def pathStep (shape : Option Desc) (part : PyValue) : Result PathStep :=
   | .str name, _ => rejectArgument "path" s!"no field {name}"
   | _, _ => rejectArgument "path" "a part must be an int or a str"
 
-/-- The steps that the parts of a path name, after the steps already read.
+/-- The steps that the parts of a path name, in path order, after the steps read (held last first).
 
 The type is the one those steps reach, or none where they leave the tree.
 
-A field name past that point gets the fault that the index gives for any step there. -/
+The first part past that point gets the fault that the index gives for any step there. -/
 def pathSteps (root : Desc) (read : List PathStep) (shape : Option Desc) :
     List PyValue → Result (List PathStep)
-  | [] => return read
+  | [] => return read.reverse
   | part :: rest => do
-    if let (.str name, none) := (part, shape) then
-      if !["__len__", "__active_fields__", "__selector__"].contains name then
-        let _ ← toResult "path rejected" (getGeneralizedIndex root (read ++ [.position 0]))
+    -- No step resolves past the point where the steps leave the tree, so reading stops there.
+    if shape.isNone then
+      let _ ← toResult "path rejected" (getGeneralizedIndex root (read.reverse ++ [.position 0]))
     let step ← pathStep shape part
     let next := shape.bind fun shape => (shape.resolveStep step).toOption.bind (·.2)
-    pathSteps root (read ++ [step]) next rest
+    pathSteps root (step :: read) next rest
 
 /-- The generalized index of the node that a path selects in the tree of a type. -/
 def generalizedIndexOf (args : PyValue × List PyValue) : Result Nat := do

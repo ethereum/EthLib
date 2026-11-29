@@ -23,8 +23,8 @@ public section
 
 namespace EthLib.Networking.Gossip.Exports
 
-open EthLib.Exports (ExportError Result PyValue UnreadArgument forkOfName pyExport rejectArgument
-  toResult)
+open EthLib.Exports (ExportError FromPy FromPyItems LawfulPy LawfulPyItems PlainPy PyValue Result
+  ToPy ToPyItems UnreadArgument forkOfName fromPy pyExport rejectArgument toPy toResult)
 
 -- An RPC crosses as a `dict` whose keys are the field names of its Lean structure, in snake case.
 --
@@ -71,14 +71,14 @@ instance : ExportError RpcError where
   code := RpcError.code
   message := reprStr
 
-/-- The message ID of a message on a topic of a named fork, from the topic and the data. -/
-def messageIdOf (args : String × ByteArray × ByteArray) : Result MessageId := do
-  let (fork, topic, data) := args
-  return messageId (← forkOfName fork.toUTF8) topic data
+/-- The message ID of a message on a topic of a named fork, from the payload cap, topic and data. -/
+def messageIdOf (args : String × UInt64 × ByteArray × ByteArray) : Result MessageId := do
+  let (fork, maxPayloadSize, topic, data) := args
+  return messageId (← forkOfName fork.toUTF8) maxPayloadSize topic data
 
 /-- The message ID of a message on a topic of a named fork.
 
-The arguments are the name of the fork, the topic and the data.
+The arguments are the name of the fork, the payload cap, the topic and the data.
 
 They are typed values: the name of a fork is a `str`. -/
 @[export eth_gossip_message_id]
@@ -108,10 +108,51 @@ derive_py ValidationResult
 derive_py_laws ValidationResult
 derive_py Standing
 derive_py_laws Standing
+/-- A map keyed by message ID crosses as the `list` of its entries, in the order of the IDs. -/
+instance {β : Type} [ToPyItems β] : ToPy (Std.ExtTreeMap MessageId β compare) :=
+  ⟨fun m => toPy m.toList⟩
+
+/-- A map keyed by message ID is read from the `list` of its entries.
+
+A later entry of a key wins; the Python wrapper passes each key once. -/
+instance {β : Type} [FromPyItems β] : FromPy (Std.ExtTreeMap MessageId β compare) :=
+  ⟨fun v => do
+    let entries : List (MessageId × β) ← fromPy v
+    return Std.ExtTreeMap.ofList entries compare⟩
+
+/-- The entries of a map, read back, give that map. -/
+theorem ofList_toList {β : Type} (m : Std.ExtTreeMap MessageId β compare) :
+    Std.ExtTreeMap.ofList m.toList compare = m := by
+  apply Std.ExtTreeMap.ext_getElem?
+  intro k
+  cases h : m[k]? with
+  | some v =>
+    exact Std.ExtTreeMap.getElem?_ofList_of_mem Std.ReflCmp.compare_self
+      Std.ExtTreeMap.distinct_keys_toList (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.2 h)
+  | none =>
+    apply Std.ExtTreeMap.getElem?_ofList_of_contains_eq_false
+    rw [Std.ExtTreeMap.map_fst_toList_eq_keys, Std.ExtTreeMap.contains_keys,
+      Std.ExtTreeMap.contains_eq_isSome_getElem?, h]
+    rfl
+
+instance {β : Type} [ToPyItems β] [FromPyItems β] [LawfulPyItems β] :
+    LawfulPy (Std.ExtTreeMap MessageId β compare) where
+  fromPy_toPy m := by
+    show (do
+      let entries : List (MessageId × β) ← fromPy (toPy m.toList)
+      return Std.ExtTreeMap.ofList entries compare) = _
+    rw [LawfulPy.fromPy_toPy]
+    exact congrArg Except.ok (ofList_toList m)
+
+instance {β : Type} [ToPyItems β] : PlainPy (Std.ExtTreeMap MessageId β compare) where
+  isPlain_toPy := fun _ => rfl
+
 derive_py MessageCache
 derive_py_laws MessageCache
 derive_py SeenCache
 derive_py_laws SeenCache
+derive_py GossipCounts
+derive_py_laws GossipCounts
 derive_py RouterState
 derive_py_laws RouterState
 derive_py Out
@@ -126,6 +167,15 @@ def parametersExport (args : PyValue) : Result PyValue :=
     toResult none ((gossipsubParameters slotDurationMs slotsPerEpoch).mapError fun _ =>
       UnreadArgument.mk "two epochs in milliseconds are not below 2^64")) args
 
+derive_py ClientChoices
+derive_py_laws ClientChoices
+
+/-- The client choices, when they keep the bounds of gossipsub v1.1 for the parameters. -/
+def checkChoices (p : GossipsubParameters) (c : ClientChoices) : Result ClientChoices :=
+  have : Decidable (c.Valid p) := by unfold ClientChoices.Valid; infer_instance
+  if c.Valid p then pure c
+  else rejectArgument none "client choices outside the bounds of gossipsub v1.1"
+
 /-- The standing of a peer, from a table; a peer missing from it has every flag false.
 
 The first entry for a peer counts. -/
@@ -137,7 +187,8 @@ def standingOf (standings : List (PeerId × Standing)) (peer : PeerId) : Standin
 The arguments come in this order.
 
 - The name of a fork, whose rule gives the ID of every message, whatever the digest of its topic.
-- The gossipsub parameters, then the two durations in milliseconds that the router takes.
+- The payload cap, which the ID of every message takes.
+- The gossipsub parameters, the client choices, then the two durations in milliseconds.
 - The standing of some peers.
 - The validation result of some message IDs.
 - The time in milliseconds, the peer that sent the RPC, the RPC and the state.
@@ -148,40 +199,35 @@ A message whose ID has no validation result is ignored.
 
 In each table, the first entry for a key counts.
 
+Client choices outside the bounds of gossipsub v1.1 are rejected.
+
 One rule for every message fits a router whose topics all carry digests of forks with that rule.
 
 Phase 0 has one rule, and every fork from Altair on has another. -/
-def receiveRpcOf (args : String × GossipsubParameters × Nat × Nat × List (PeerId × Standing) ×
-    List (MessageId × ValidationResult) × Nat × PeerId × Rpc × RouterState) :
-    Result (RouterState × Out) := do
-  let (fork, p, backoffMs, pruneBackoffMs, standings, results, now, src, rpc, s) := args
+def receiveRpcOf (args : String × UInt64 × GossipsubParameters × ClientChoices × Nat × Nat ×
+    List (PeerId × Standing) × List (MessageId × ValidationResult) × Nat × PeerId × Rpc ×
+    RouterState) : Result (RouterState × Out) := do
+  let (fork, maxPayloadSize, p, c, backoffMs, pruneBackoffMs, standings, results, now, src, rpc,
+    s) := args
   let fork ← forkOfName fork.toUTF8
-  let msgId (m : Message) : MessageId := messageId fork m.topic.toUTF8 m.data
+  let c ← checkChoices p c
+  let msgId (m : Message) : MessageId := messageId fork maxPayloadSize m.topic.toUTF8 m.data
   let standing := standingOf standings
   let validate (m : Message) : ValidationResult :=
     (results.lookup (msgId m)).getD (.ignore "no validation result")
-  return receiveRpc p backoffMs pruneBackoffMs standing msgId validate now src rpc s
+  return receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s
 
-/-- What the router does with one RPC, given a fork name, the parameters and the tables.
+/-- What the router does with one RPC, given a fork name, the parameters, choices and tables.
 
 The result is the new state, and what the router sends and delivers. -/
 @[export eth_gossip_receive_rpc]
 def receiveRpcExport (args : PyValue) : Result PyValue :=
   pyExport receiveRpcOf args
 
-derive_py ClientChoices
-derive_py_laws ClientChoices
-
 /-- The order of the peers by score in the exports, from a list of peers, the best first.
 
 A peer missing from the list ranks after every listed peer. -/
 def rankOf (ranking : List PeerId) : Rank := fun a b => ranking.idxOf a ≤ ranking.idxOf b
-
-/-- The client choices, when they keep the bounds of gossipsub v1.1 for the parameters. -/
-def checkChoices (p : GossipsubParameters) (c : ClientChoices) : Result ClientChoices :=
-  have : Decidable (c.Valid p) := by unfold ClientChoices.Valid; infer_instance
-  if c.Valid p then pure c
-  else rejectArgument none "client choices outside the bounds of gossipsub v1.1"
 
 /-- The router after this node joins a topic, and the GRAFTs it sends.
 
@@ -219,6 +265,7 @@ def leaveExport (args : PyValue) : Result PyValue :=
 The arguments come in this order.
 
 - The name of a fork, whose rule gives the ID of the message, whatever the digest of its topic.
+- The payload cap, which the ID of the message takes.
 - The parameters, the client choices and the standing of some peers.
 - The time in milliseconds, the message and the state.
 
@@ -227,12 +274,12 @@ On a topic not joined, without flood publishing, an empty fanout takes the first
 They are peers of the topic, neither explicit nor below the publish threshold.
 
 Client choices outside the bounds of gossipsub v1.1 are rejected. -/
-def publishOf (args : String × GossipsubParameters × ClientChoices × List (PeerId × Standing) ×
-    Nat × Message × RouterState) : Result (RouterState × Out) := do
-  let (fork, p, c, standings, now, m, s) := args
+def publishOf (args : String × UInt64 × GossipsubParameters × ClientChoices ×
+    List (PeerId × Standing) × Nat × Message × RouterState) : Result (RouterState × Out) := do
+  let (fork, maxPayloadSize, p, c, standings, now, m, s) := args
   let fork ← forkOfName fork.toUTF8
   let c ← checkChoices p c
-  let msgId (m : Message) : MessageId := messageId fork m.topic.toUTF8 m.data
+  let msgId (m : Message) : MessageId := messageId fork maxPayloadSize m.topic.toUTF8 m.data
   return publish p c Select.first (standingOf standings) msgId now m s
 
 /-- The router after this node publishes a message, given a fork name and some standings. -/

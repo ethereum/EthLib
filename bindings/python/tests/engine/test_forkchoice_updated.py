@@ -1,6 +1,7 @@
 """The head that engine_forkchoiceUpdated selects, on chains of the engine blockchain tests."""
 
 import json
+import time
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -141,6 +142,23 @@ def test_ancestors() -> None:
     """A safe and a finalized block among the ancestors of the head are accepted."""
     status = _update(CONFIG, TREE, _hash(3), safe=_hash(2), finalized=_hash(1))["payloadStatus"]
     assert status["status"] == "VALID"
+
+
+# A chain of fifty thousand payloads, each the child of the one before.
+LONG_TREE = [
+    _known(_hash(n), _hash(n - 1) if n > 1 else ZERO, hex(n), hex(10 * n)) for n in range(1, 50_001)
+]
+
+# The time that an update on LONG_TREE may take, far below that of a linear lookup per block.
+LONG_SECONDS = 5
+
+
+def test_long_chain() -> None:
+    """An update walks a long chain to its first block in about linear time."""
+    start = time.perf_counter()
+    response = _update(CONFIG, LONG_TREE, _hash(50_000), safe=_hash(49_999), finalized=_hash(1))
+    assert time.perf_counter() - start < LONG_SECONDS
+    assert response["payloadStatus"]["status"] == "VALID"
 
 
 def test_wrong_fields() -> None:

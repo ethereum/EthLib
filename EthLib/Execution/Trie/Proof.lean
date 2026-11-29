@@ -272,17 +272,47 @@ def proofBelow (hash : ByteArray → Hash32) (fuel : Nat) (obj : List (List Nibb
     (level : Nat) (path : List Nibble) : Except RlpError (List ByteArray) :=
   (proofBelowM (m := Id) hash fuel obj level path).run
 
+/-- A trie ready for the proofs of its keys.
+
+Its keys are paths, and its root node is encoded, once for all the keys. -/
+structure ProofTrie where
+  /-- Whether the trie hashes its keys. -/
+  secured : Bool
+  /-- The paths of the keys, each with its value. -/
+  obj : List (List Nibble × ByteArray)
+  /-- `RLP(c(I, 0))`, the encoding of the root node. -/
+  encodedRoot : ByteArray
+
+/-- A trie ready for the proofs of its keys. -/
+def prepareProofM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32) (trie : Trie) :
+    ExceptT TrieError m ProofTrie := do
+  let obj ← prepareDataM hash trie.data trie.secured
+  -- EIP-1186: each proof starts with `RLP(c(I, 0))`, the root node.
+  let rootNode ← (patricializeM hash obj 0).adapt .rlp
+  let encoded ← ((encode (unencoded rootNode)).mapError .rlp : Except TrieError ByteArray)
+  return ⟨trie.secured, obj, encoded⟩
+
+/-- A trie ready for the proofs of its keys, with a plain hash. -/
+def prepareProof (hash : ByteArray → Hash32) (trie : Trie) : Except TrieError ProofTrie :=
+  (prepareProofM (m := Id) hash trie).run
+
+/-- The proof of one key: the encoding of the root node, then the proof below it. -/
+def ProofTrie.proofM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32) (t : ProofTrie)
+    (key : ByteArray) : ExceptT TrieError m (List ByteArray) := do
+  let path ← ExceptT.lift (keyPathM hash t.secured key)
+  -- Then each node on the path of the key that its parent holds by hash.
+  let below ← (proofBelowM hash (path.length + 1) t.obj 0 path).adapt .rlp
+  return t.encodedRoot :: below
+
+/-- The proof of one key, with a plain hash. -/
+def ProofTrie.proof (hash : ByteArray → Hash32) (t : ProofTrie) (key : ByteArray) :
+    Except TrieError (List ByteArray) :=
+  (t.proofM (m := Id) hash key).run
+
 /-- The proof of one key of a trie: the encoding of the root node, then the proof below it. -/
 def getProofM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32) (trie : Trie)
     (key : ByteArray) : ExceptT TrieError m (List ByteArray) := do
-  let obj ← prepareDataM hash trie.data trie.secured
-  let path ← ExceptT.lift (keyPathM hash trie.secured key)
-  -- EIP-1186: the proof starts with `RLP(c(I, 0))`, the root node.
-  let rootNode ← (patricializeM hash obj 0).adapt .rlp
-  let encoded ← ((encode (unencoded rootNode)).mapError .rlp : Except TrieError ByteArray)
-  -- Then each node on the path of the key that its parent holds by hash.
-  let below ← (proofBelowM hash (path.length + 1) obj 0 path).adapt .rlp
-  return encoded :: below
+  (← prepareProofM hash trie).proofM hash key
 
 /-- The proof of one key of a trie, with a plain hash. -/
 def getProof (hash : ByteArray → Hash32) (trie : Trie) (key : ByteArray) :

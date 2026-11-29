@@ -421,11 +421,15 @@ def openHandshakeExport (args : PyValue) : Result PyValue :=
 
 /-! ## Node states -/
 
-/-- A session as Python values: the peer, its endpoint, the two keys, the side and the counter. -/
-abbrev SessionValue := NodeId × ByteArray × UInt16 × ByteArray × ByteArray × Bool × UInt32
+/-- A session as Python values: the peer, its endpoint, the two keys, the side and the counter.
 
-/-- A sent challenge as Python values: the peer, its endpoint, the packet and the challenge data. -/
-abbrev ChallengeValue := NodeId × ByteArray × UInt16 × ByteArray × ByteArray
+Last comes the time of its last use, in milliseconds. -/
+abbrev SessionValue := NodeId × ByteArray × UInt16 × ByteArray × ByteArray × Bool × UInt32 × Nat
+
+/-- A sent challenge as Python values: the peer, its endpoint, the packet and the challenge data.
+
+Last comes the time at which it was sent, in milliseconds. -/
+abbrev ChallengeValue := NodeId × ByteArray × UInt16 × ByteArray × ByteArray × Nat
 
 /-- A pending request as Python values: the endpoint, the peer, the nonce and the plaintext. -/
 abbrev RequestValue := ByteArray × UInt16 × NodeId × Vector UInt8 12 × ByteArray
@@ -460,28 +464,45 @@ def randomsOf (value : RandomsValue) : Result Randoms := do
   let (maskingIv, nonceTail, idNonce, ephemeralKey) := value
   return ⟨maskingIv, nonceTail, idNonce, ← privateKeyOf ephemeralKey⟩
 
-/-- The state of its Python values. -/
-def stateOf (value : StateValue) : NodeState :=
+/-- The state of its Python values, or an error for two entries with one key or a store too large.
+-/
+def stateOf (value : StateValue) : Result NodeState := do
   let (sessions, challenges, requests) := value
-  ⟨sessions.map fun (id, ip, port, ik, rk, init, counter) =>
-      (⟨id, ⟨ip, port⟩⟩, ⟨⟨ik, rk⟩, init, counter⟩),
-    challenges.map fun (id, ip, port, packet, cd) => (⟨id, ⟨ip, port⟩⟩, ⟨packet, cd⟩),
-    requests.map fun (ip, port, id, nonce, plaintext) => (⟨ip, port⟩, ⟨id, nonce, plaintext⟩)⟩
+  let state : NodeState :=
+    ⟨.ofList (sessions.map fun (id, ip, port, ik, rk, init, counter, used) =>
+        ((⟨id, ⟨ip, port⟩⟩ : SessionKey), ((⟨⟨ik, rk⟩, init, counter⟩ : Session), used))),
+      .ofList (challenges.map fun (id, ip, port, packet, cd, sentAt) =>
+        ((⟨id, ⟨ip, port⟩⟩ : SessionKey), (⟨packet, cd, sentAt⟩ : SentChallenge))),
+      .ofList (requests.map fun (ip, port, id, nonce, plaintext) =>
+        ((⟨ip, port⟩ : Endpoint), (⟨id, nonce, plaintext⟩ : Request)))⟩
+  -- Each store keeps one entry per key, so a repeated key would drop an entry.
+  if state.sessions.size ≠ sessions.length then rejectArgument none "two sessions share a key"
+  if state.challenges.size ≠ challenges.length then
+    rejectArgument none "two challenges share a key"
+  if state.requests.size ≠ requests.length then
+    rejectArgument none "two requests share an endpoint"
+  -- The bounds of a node hold for every state that it reaches from a state within them.
+  if MAX_SESSIONS < sessions.length then
+    rejectArgument none s!"{sessions.length} sessions, more than {MAX_SESSIONS}"
+  if MAX_CHALLENGES < challenges.length then
+    rejectArgument none s!"{challenges.length} challenges, more than {MAX_CHALLENGES}"
+  return state
 
-/-- The Python values of a state. -/
+/-- The Python values of a state, each store in the order of its keys. -/
 def stateValue (state : NodeState) : StateValue :=
-  (state.sessions.map fun (k, s) =>
+  (state.sessions.toList.map fun (k, s, used) =>
       (k.id, k.endpoint.ip, k.endpoint.port, s.keys.initiatorKey, s.keys.recipientKey,
-        s.initiator, s.counter),
-    state.challenges.map fun (k, c) => (k.id, k.endpoint.ip, k.endpoint.port, c.packet,
-      c.challengeData),
-    state.requests.map fun (e, r) => (e.ip, e.port, r.id, r.nonce, r.plaintext))
+        s.initiator, s.counter, used),
+    state.challenges.toList.map fun (k, c) => (k.id, k.endpoint.ip, k.endpoint.port, c.packet,
+      c.challengeData, c.sentAt),
+    state.requests.toList.map fun (e, r) => (e.ip, e.port, r.id, r.nonce, r.plaintext))
 
 /-- A node's state after a packet from an endpoint, and the packets it sends back. -/
-def nodeStepOf (args : LocalValue × RandomsValue × StateValue × ByteArray × UInt16 × ByteArray) :
-    Result (StateValue × List ByteArray) := do
-  let (node, rand, state, ip, port, bytes) := args
-  let (state, replies) := step (← localOf node) (← randomsOf rand) (stateOf state) ⟨ip, port⟩ bytes
+def nodeStepOf (args : LocalValue × RandomsValue × Nat × StateValue × ByteArray × UInt16 ×
+    ByteArray) : Result (StateValue × List ByteArray) := do
+  let (node, rand, now, state, ip, port, bytes) := args
+  let (state, replies) :=
+    step (← localOf node) (← randomsOf rand) now (← stateOf state) ⟨ip, port⟩ bytes
   return (stateValue state, replies)
 
 /-- A node's state after a packet from an endpoint, and the packets it sends back.
@@ -490,16 +511,18 @@ The node is its private key, node ID, record, record sequence number, peers and 
 
 The random values are the masking IV, the nonce tail, the ID nonce and the ephemeral key.
 
+The time is in milliseconds.
+
 The state is its sessions, its sent challenges and its pending requests. -/
 @[export eth_discv5_node_step]
 def nodeStepExport (args : PyValue) : Result PyValue :=
   pyExport nodeStepOf args
 
 /-- A node's state after it sends a request to a peer, and the packet it sends. -/
-def nodeSendOf (args : LocalValue × RandomsValue × StateValue × NodeId × ByteArray × UInt16 ×
-    Vector UInt8 16 × ByteArray) : Result (StateValue × List ByteArray) := do
-  let (node, rand, state, id, ip, port, unknownKey, plaintext) := args
-  let (state, sent) := sendRequest (← localOf node) (← randomsOf rand) (stateOf state)
+def nodeSendOf (args : LocalValue × RandomsValue × Nat × StateValue × NodeId × ByteArray ×
+    UInt16 × Vector UInt8 16 × ByteArray) : Result (StateValue × List ByteArray) := do
+  let (node, rand, now, state, id, ip, port, unknownKey, plaintext) := args
+  let (state, sent) := sendRequest (← localOf node) (← randomsOf rand) now (← stateOf state)
     ⟨id, ⟨ip, port⟩⟩ unknownKey plaintext
   return (stateValue state, sent)
 

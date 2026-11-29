@@ -10,7 +10,7 @@ public import EthLib.Serialization.Ssz.Codec.HexBytes
 
 What a relay keeps from the blocks that builders submit, and the bid that it serves from one.
 
-A new submission replaces the previous one with the same builder key, even when it is worth less.
+A new signed submission replaces the previous one of the same builder key, even if worth less.
 
 The [submission endpoint] states this rule.
 
@@ -80,17 +80,28 @@ def get (store : SubmissionStore preset fork) (pubkey : BLSPubkey) :
     Option (SubmitBlockRequest preset fork) :=
   store.entries.find? (·.message.builderPubkey = pubkey)
 
-/-- The store after a submission. -/
-def submit (store : SubmissionStore preset fork) (request : SubmitBlockRequest preset fork) :
-    SubmissionStore preset fork :=
+/-- The store after a submission.
+
+It keeps the submission only when its builder key signed its bid trace.
+
+The source does not require this check; EthLib adds it so that no one else replaces the entry.
+
+It verifies the signing root under the domain of bids of the Builder API, which the source omits. -/
+def submit (store : SubmissionStore preset fork) (config : Config) (checks : SignatureChecks)
+    (request : SubmitBlockRequest preset fork) : SubmissionStore preset fork :=
   -- The rule names no slot, so the store holds one slot, and another slot leaves it as it was.
   if request.message.slot = store.slot then
-    -- A new submission overwrites the previous one of the same builder key.
-    --
-    -- It does so even when it is less profitable.
-    { store with
-      entries := request ::
-        store.entries.filter (·.message.builderPubkey ≠ request.message.builderPubkey) }
+    -- The builder key of the bid trace signed it, or the store keeps its previous entry.
+    match verifyBuilderApiSignature config checks request.message request.message.builderPubkey
+        request.signature with
+    | .ok true =>
+      -- A new submission overwrites the previous one of the same builder key.
+      --
+      -- It does so even when it is less profitable.
+      { store with
+        entries := request ::
+          store.entries.filter (·.message.builderPubkey ≠ request.message.builderPubkey) }
+    | _ => store
   else store
 
 end SubmissionStore

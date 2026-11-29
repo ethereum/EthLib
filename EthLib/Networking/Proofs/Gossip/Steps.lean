@@ -24,11 +24,11 @@ open EthLib.Networking.Proofs.Gossip
 A join, a publish and a heartbeat use a lawful choice. -/
 inductive RouterStep : (RouterState → RouterState) → Prop where
   /-- A received RPC. -/
-  | receive (p : GossipsubParameters) (backoffMs pruneBackoffMs : Nat)
+  | receive (p : GossipsubParameters) (c : ClientChoices) (backoffMs pruneBackoffMs : Nat)
       (standing : PeerId → Standing) (msgId : Message → MessageId)
       (validate : Message → ValidationResult) (now : Nat) (src : PeerId) (rpc : Rpc) :
-      RouterStep fun r => (receiveRpc p backoffMs pruneBackoffMs standing msgId validate now src rpc
-        r).1
+      RouterStep fun r => (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src
+        rpc r).1
   /-- A join of a topic. -/
   | join (p : GossipsubParameters) (sel : Select) (standing : PeerId → Standing) (now : Nat)
       (topic : String) (hsel : sel.Lawful) :
@@ -56,10 +56,10 @@ private theorem step_nodup {f : RouterState → RouterState} (hf : RouterStep f)
       ((f r).peerTopics.map (·.1)).Nodup := by
   obtain ⟨hm, hn, hk⟩ := h
   cases hf with
-  | receive p b pb st mi v now src rpc =>
+  | receive p c b pb st mi v now src rpc =>
     dsimp only
-    refine ⟨Router.receiveRpc_mesh_nodup p b pb st mi v now src rpc r hm, ?_,
-      Router.receiveRpc_peerTopics_nodup p b pb st mi v now src rpc r hk⟩
+    refine ⟨Router.receiveRpc_mesh_nodup p c b pb st mi v now src rpc r hm, ?_,
+      Router.receiveRpc_peerTopics_nodup p c b pb st mi v now src rpc r hk⟩
     rw [Router.receiveRpc_fanout]
     exact hn
   | join p sel st now topic hsel =>
@@ -151,9 +151,9 @@ private theorem step_explicit {f : RouterState → RouterState} (hf : RouterStep
     {r : RouterState} (h : ∀ t, ∀ q ∈ peersOf r.mesh t, q ∉ r.explicit) :
     (f r).explicit = r.explicit ∧ ∀ t, ∀ q ∈ peersOf (f r).mesh t, q ∉ (f r).explicit := by
   cases hf with
-  | receive p b pb st mi v now src rpc =>
-    exact ⟨Router.receiveRpc_explicit_eq p b pb st mi v now src rpc r,
-      Router.receiveRpc_explicit p b pb st mi v now src rpc r h⟩
+  | receive p c b pb st mi v now src rpc =>
+    exact ⟨Router.receiveRpc_explicit_eq p c b pb st mi v now src rpc r,
+      Router.receiveRpc_explicit p c b pb st mi v now src rpc r h⟩
   | join p sel st now topic hsel =>
     exact ⟨Membership.join_explicit_eq p sel st now topic r,
       Membership.join_explicit p sel st now topic r hsel h⟩
@@ -195,12 +195,13 @@ theorem steps_receiveRpc_forward_nodup (steps : List (RouterState → RouterStat
     (hsteps : ∀ f ∈ steps, RouterStep f) {s0 s : RouterState} (hm : s0.mesh = [])
     (hf : s0.fanout = []) (hk : s0.peerTopics = []) (hx : s0.explicit.Nodup)
     (hs : s = steps.foldl (fun r f => f r) s0) (p : GossipsubParameters) (hp : 0 < p.seen_ttl)
-    (backoffMs pruneBackoffMs : Nat) (standing : PeerId → Standing) (msgId : Message → MessageId)
+    (c : ClientChoices) (backoffMs pruneBackoffMs : Nat) (standing : PeerId → Standing)
+    (msgId : Message → MessageId)
     (validate : Message → ValidationResult) (now : Nat) (src : PeerId) (rpc : Rpc) :
-    (receiveRpc p backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.forward.Nodup
+    (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.forward.Nodup
     := by
   obtain ⟨e, hd⟩ := steps_explicit steps hsteps (fun t q hq => by simp [peersOf, hm] at hq) hs
-  exact Router.receiveRpc_forward_nodup p backoffMs pruneBackoffMs standing msgId validate now src
-    rpc s hp (steps_nodup_of_empty steps hsteps hm hf hk hs).1 (e ▸ hx) hd
+  exact Router.receiveRpc_forward_nodup p c backoffMs pruneBackoffMs standing msgId validate now
+    src rpc s hp (steps_nodup_of_empty steps hsteps hm hf hk hs).1 (e ▸ hx) hd
 
 end EthLib.Networking.Proofs.Gossip.Steps

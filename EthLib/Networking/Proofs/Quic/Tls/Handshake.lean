@@ -240,13 +240,20 @@ theorem serverStep_finished (config : Config) (state : State) (input : FlightMes
     serverStep config state input = .error .decryptError := by
   simp [serverStep, phase, message, rejected, bind, Except.bind]
 
-/-- A completed dialer ignores a 1-RTT NewSessionTicket, whatever its body, RFC 9846 §4.7.1.
+/-- A message at its level but longer than 64 KiB is refused before any byte of it is read. -/
+theorem readMessage_large (expected : Level) (input : FlightMessage)
+    (level : input.level = expected) (large : maxMessageSize < input.data.size) :
+    readMessage expected input = .error .cryptoBufferExceeded := by
+  simp [readMessage, checkInput, checkLevel, level, ensure, Nat.not_le.mpr large, bind,
+    Except.bind]
+
+/-- A completed dialer ignores a 1-RTT NewSessionTicket of at most 64 KiB, RFC 9846 §4.7.1.
 
 It keeps its state and sends nothing, so a malformed ticket leaves the connection up. -/
 theorem clientStep_ticket (config : Config) (expected : ByteArray) (state : State)
     (input : FlightMessage) (body : ByteArray)
     (phase : state.phase = .complete) (level : input.level = .application)
-    (framed : frame 4 body = .ok input.data) :
+    (framed : frame 4 body = .ok input.data) (small : input.data.size ≤ maxMessageSize) :
     clientStep config expected state input = .ok ⟨state, [], none⟩ := by
   -- The framed input is the four-byte header of type 4, then the body.
   have bound : body.size < 2 ^ 24 := by
@@ -261,7 +268,7 @@ theorem clientStep_ticket (config : Config) (expected : ByteArray) (state : Stat
   rw [show body.data.toList.length = body.size by simp] at read
   have whole : Wire.exact readFrame input.data.data.toList = .ok (4, body.data.toList) := by
     simp [← framed, Wire.exact, read, bind, Except.bind, pure, Except.pure]
-  simp [clientStep, phase, receiveTicket, checkLevel, level, whole, wire, ensure,
+  simp [clientStep, phase, receiveTicket, checkInput, checkLevel, level, small, whole, wire, ensure,
     Except.mapError, bind, Except.bind, pure, Except.pure]
 
 /-- A normal server flight cannot report an authenticated completion before the client replies. -/

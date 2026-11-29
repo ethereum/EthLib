@@ -47,12 +47,61 @@ theorem decryptWithKey_of_checksum_mismatch (store : Store) (key : ByteArray)
   simp [decryptWithKey, hsize, hcheck]
   rfl
 
-/-- A key derivation beyond the limits gives the limit error, for any checksum and ciphertext. -/
+/-- The SHA-256 compressions of an HMAC call do not decrease as its key grows. -/
+theorem hmacBlocks_mono {key key' : Nat} (message : Nat) (h : key ≤ key') :
+    hmacBlocks key message ≤ hmacBlocks key' message := by
+  unfold hmacBlocks shaBlocks
+  have : (key + 9 + 63) / 64 ≤ (key' + 9 + 63) / 64 := Nat.div_le_div_right (by omega)
+  split <;> split <;> omega
+
+/-- The SHA-256 compressions of PBKDF2 do not decrease as the password grows. -/
+theorem pbkdf2Blocks_mono {password password' : Nat} (salt iterations length : Nat)
+    (h : password ≤ password') :
+    pbkdf2Blocks password salt iterations length ≤
+      pbkdf2Blocks password' salt iterations length := by
+  unfold pbkdf2Blocks
+  apply Nat.mul_le_mul_left
+  have := hmacBlocks_mono (salt + 4) h
+  have := Nat.mul_le_mul_left (iterations - 1) (hmacBlocks_mono 32 h)
+  omega
+
+/-- The work of a key derivation does not decrease as the password grows. -/
+theorem Kdf.work_mono (kdf : Kdf) {password password' : Nat} (h : password ≤ password') :
+    kdf.work password ≤ kdf.work password' := by
+  cases kdf with
+  | pbkdf2 iterations length salt => exact pbkdf2Blocks_mono _ _ _ h
+  | scrypt n r p length salt =>
+    have := pbkdf2Blocks_mono salt.size 1 (128 * r * p) h
+    have := pbkdf2Blocks_mono (128 * r * p) 1 length h
+    simp only [Kdf.work]
+    omega
+
+/-- Limits that admit a key derivation for a password admit it for a shorter one. -/
+theorem KdfLimits.admits_of_le {limits : KdfLimits} {kdf : Kdf} {password password' : Nat}
+    (h : password ≤ password') (admitted : limits.admits password' kdf = true) :
+    limits.admits password kdf = true := by
+  simp only [KdfLimits.admits, Bool.and_eq_true, decide_eq_true_eq] at admitted ⊢
+  exact ⟨admitted.1, Nat.le_trans (kdf.work_mono h) admitted.2⟩
+
+/-- A key derivation that the limits refuse for an empty password gives the limit error.
+
+The error gives the work of an empty password, for any password, checksum and ciphertext. -/
+theorem decryptStore_of_not_admits_empty (limits : KdfLimits) (store : Store) (password : String)
+    (h : limits.admits 0 store.kdf = false) :
+    decryptStore limits store password =
+      .error (.limitExceeded store.kdf.memory (store.kdf.work 0)) := by
+  simp [decryptStore, h]
+  rfl
+
+/-- A key derivation beyond the limits gives the limit error, for any checksum and ciphertext.
+
+When some password fits, the error gives the work for the prepared password. -/
 theorem decryptStore_of_not_admits (limits : KdfLimits) (store : Store) (password : String)
+    (fits : limits.admits 0 store.kdf = true)
     (h : limits.admits (passwordBytes password).size store.kdf = false) :
     decryptStore limits store password =
       .error (.limitExceeded store.kdf.memory (store.kdf.work (passwordBytes password).size)) := by
-  simp [decryptStore, h]
+  simp [decryptStore, fits, h]
   rfl
 
 /-! ## What verification accepts -/
@@ -377,7 +426,8 @@ theorem decrypt_encrypt {limits : KdfLimits} {kdf : Kdf} {iv : Aes.Block}
     (admitted : limits.admits (passwordBytes password).size kdf = true) :
     decrypt limits json password = .ok secret := by
   obtain ⟨key, derived, long, read⟩ := readStore_of_encrypt written
-  simp [decrypt, decryptStore, read, admitted, derived, decryptWithKey, long, Aes.ctr_ctr,
+  have fits := KdfLimits.admits_of_le (Nat.zero_le _) admitted
+  simp [decrypt, decryptStore, read, fits, admitted, derived, decryptWithKey, long, Aes.ctr_ctr,
     bind, Except.bind, pure, Except.pure]
 
 /-- A keystore written with the public key of its secret passes the public key check. -/

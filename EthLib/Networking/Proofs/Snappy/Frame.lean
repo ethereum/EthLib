@@ -77,17 +77,60 @@ theorem readChunk_ok_split {bs out rest : List UInt8} (h : readChunk bs = .ok (o
           simp [readChunk, hlen, List.take_of_length_le, hc, Except.map]
   | [], h | [_], h | [_, _], h | [_, _, _], h => simp [readChunk] at h
 
+/-- The loop after some output ends with that output in front of what the loop alone gives. -/
+theorem decodeChunks_go (bs : List UInt8) (fuel : Nat) (out : ByteArray) :
+    decodeChunks.go bs fuel out = (decodeChunks bs fuel).map (out ++ ·) := by
+  induction fuel generalizing bs out with
+  | zero =>
+    cases bs <;> simp [decodeChunks, decodeChunks.go, Except.map, ByteArray.append_empty]
+  | succ fuel ih =>
+    cases bs with
+    | nil => simp [decodeChunks, decodeChunks.go, Except.map, ByteArray.append_empty]
+    | cons b l =>
+      have hl : decodeChunks.go (b :: l) (fuel + 1) out = match readChunk (b :: l) with
+          | .error e => .error e
+          | .ok (chunk, rest) => decodeChunks.go rest fuel (out ++ ⟨chunk.toArray⟩) := rfl
+      have hr : decodeChunks (b :: l) (fuel + 1) = match readChunk (b :: l) with
+          | .error e => .error e
+          | .ok (chunk, rest) => decodeChunks.go rest fuel (.empty ++ ⟨chunk.toArray⟩) := rfl
+      rw [hl, hr]
+      cases readChunk (b :: l) with
+      | error e => rfl
+      | ok r =>
+        obtain ⟨chunk, rest⟩ := r
+        simp only [ih]
+        cases decodeChunks rest fuel <;>
+          simp [Except.map, ByteArray.append_assoc, ByteArray.empty_append]
+
+/-- The loop over an empty stream gives no bytes. -/
+@[simp] theorem decodeChunks_nil (fuel : Nat) : decodeChunks [] fuel = .ok .empty := by
+  cases fuel <;> rfl
+
+/-- Out of fuel, the loop rejects a stream that is not empty. -/
+@[simp] theorem decodeChunks_cons_zero (b : UInt8) (l : List UInt8) :
+    decodeChunks (b :: l) 0 = .error (.headerTruncated (l.length + 1)) := rfl
+
 /-- With fuel left, the loop over a non-empty stream reads its first chunk, then the rest. -/
 theorem decodeChunks_cons_succ (b : UInt8) (l : List UInt8) (fuel : Nat) :
     decodeChunks (b :: l) (fuel + 1) = (do
       let (out, rest) ← readChunk (b :: l)
-      (decodeChunks rest fuel).map (out ++ ·)) := rfl
+      (decodeChunks rest fuel).map (⟨out.toArray⟩ ++ ·)) := by
+  have hr : decodeChunks (b :: l) (fuel + 1) = match readChunk (b :: l) with
+      | .error e => .error e
+      | .ok (chunk, rest) => decodeChunks.go rest fuel (.empty ++ ⟨chunk.toArray⟩) := rfl
+  rw [hr]
+  cases readChunk (b :: l) with
+  | error e => rfl
+  | ok r =>
+    obtain ⟨chunk, rest⟩ := r
+    simp only [decodeChunks_go, ByteArray.empty_append]
+    rfl
 
 /-- A chunk that decodes adds its output, and the loop goes on after it. -/
 theorem decodeChunks_chunk_ok {type : UInt8} {body out : List UInt8} (rest : List UInt8)
     (fuel : Nat) (h : body.length < 2 ^ 24) (hc : decodeChunk type body = .ok out) :
     decodeChunks (type :: (ByteOrder.toLE 3 body.length).toList ++ body ++ rest) (fuel + 1) =
-      (decodeChunks rest fuel).map (out ++ ·) := by
+      (decodeChunks rest fuel).map (⟨out.toArray⟩ ++ ·) := by
   have := readChunk_chunk_ok rest h hc
   simp only [List.cons_append] at this ⊢
   rw [decodeChunks_cons_succ, this]
@@ -177,7 +220,7 @@ theorem decodeChunks_encodeChunks {chunk : List UInt8 → List UInt8}
         decodeChunk type body = .ok piece)
     (data : List UInt8) {n fuel : Nat}
     (hn : data.length ≤ n) (hfuel : (encodeChunks chunk data n).length ≤ fuel) :
-    decodeChunks (encodeChunks chunk data n) fuel = .ok data := by
+    decodeChunks (encodeChunks chunk data n) fuel = .ok ⟨data.toArray⟩ := by
   induction n generalizing data fuel with
   | zero =>
       cases data with
@@ -197,7 +240,9 @@ theorem decodeChunks_encodeChunks {chunk : List UInt8 → List UInt8}
           obtain ⟨fuel, rfl⟩ : ∃ f, fuel = f + 1 := ⟨fuel - 1, by omega⟩
           rw [decodeChunks_chunk_ok tail fuel hbl hdec]
           rw [ih _ (by simp [maxChunkLength] at hn ⊢; omega) (show tail.length ≤ fuel by omega)]
-          simp [Except.map, piece]
+          simp only [Except.map, Except.ok.injEq]
+          apply ByteArray.ext
+          simp only [ByteArray.data_append, piece, List.append_toArray, List.take_append_drop]
 
 /-- A stream that starts with the stream identifier decodes as the chunks after it. -/
 theorem decodeFramesList_streamIdentifier (rest : List UInt8) :
@@ -220,14 +265,13 @@ theorem decodeFrames_encodeFramesLiteral (d : ByteArray) :
   have hn : d.data.toList.length ≤ d.size := Nat.le_of_eq Array.length_toList
   rw [decodeChunks_encodeChunks (chunk := uncompressedChunk) (fun _ h => uncompressedChunk_spec h) _
     hn (by omega)]
-  rfl
 
 /-! ## Concatenated streams -/
 
 /-- When the first chunk of a stream reads, the loop decodes that chunk, then the rest. -/
 theorem decodeChunks_of_readChunk {bs out rest : List UInt8} (fuel : Nat)
     (h : readChunk bs = .ok (out, rest)) :
-    decodeChunks bs (fuel + 1) = (decodeChunks rest fuel).map (out ++ ·) := by
+    decodeChunks bs (fuel + 1) = (decodeChunks rest fuel).map (⟨out.toArray⟩ ++ ·) := by
   cases bs with
   | nil => simp [readChunk] at h
   | cons b l => rw [decodeChunks_cons_succ, h]; rfl
@@ -259,17 +303,17 @@ theorem readChunk_append {bs out rest : List UInt8} (t : List UInt8)
   | [], h | [_], h | [_, _], h | [_, _, _], h => simp [readChunk] at h
 
 /-- A loop that decodes with some fuel decodes the same with more. -/
-theorem decodeChunks_of_le {l out : List UInt8} {f g : Nat} (h : decodeChunks l f = .ok out)
-    (hfg : f ≤ g) : decodeChunks l g = .ok out := by
+theorem decodeChunks_of_le {l : List UInt8} {out : ByteArray} {f g : Nat}
+    (h : decodeChunks l f = .ok out) (hfg : f ≤ g) : decodeChunks l g = .ok out := by
   induction f generalizing l out g with
   | zero =>
     match l with
-    | [] => simpa [decodeChunks] using h
-    | _ :: _ => simp [decodeChunks] at h
+    | [] => simpa using h
+    | _ :: _ => simp at h
   | succ f ih =>
     obtain ⟨g, rfl⟩ : ∃ g', g = g' + 1 := ⟨g - 1, by omega⟩
     match l with
-    | [] => simpa [decodeChunks] using h
+    | [] => simpa using h
     | b :: l =>
       rw [decodeChunks_cons_succ] at h ⊢
       cases hr : readChunk (b :: l) with
@@ -284,21 +328,21 @@ theorem decodeChunks_of_le {l out : List UInt8} {f g : Nat} (h : decodeChunks l 
           exact h
 
 /-- Two runs of chunks that decode, one after the other, decode to their two outputs in turn. -/
-theorem decodeChunks_append {a b oa ob : List UInt8} {f g : Nat}
+theorem decodeChunks_append {a b : List UInt8} {oa ob : ByteArray} {f g : Nat}
     (ha : decodeChunks a f = .ok oa) (hb : decodeChunks b g = .ok ob) :
     decodeChunks (a ++ b) (f + g) = .ok (oa ++ ob) := by
   induction f generalizing a oa with
   | zero =>
     match a with
     | [] =>
-      simp only [decodeChunks, Except.ok.injEq] at ha
+      simp only [decodeChunks_nil, Except.ok.injEq] at ha
       subst ha
       simpa using decodeChunks_of_le hb (by omega)
-    | _ :: _ => simp [decodeChunks] at ha
+    | _ :: _ => simp at ha
   | succ f ih =>
     match a with
     | [] =>
-      simp only [decodeChunks, Except.ok.injEq] at ha
+      simp only [decodeChunks_nil, Except.ok.injEq] at ha
       subst ha
       simpa using decodeChunks_of_le hb (by omega)
     | x :: l =>
@@ -314,13 +358,14 @@ theorem decodeChunks_append {a b oa ob : List UInt8} {f g : Nat}
           subst ha
           rw [show f + 1 + g = (f + g) + 1 by omega, List.cons_append,
             decodeChunks_cons_succ, ← List.cons_append, readChunk_append b hr]
-          simp only [ih hd, Except.map, bind, Except.bind, List.append_assoc]
+          simp only [ih hd, Except.map, bind, Except.bind, ByteArray.append_assoc]
 
 /-- Two framed streams that decode, one after the other, decode to their two outputs in turn.
 
 The stream identifier at the start of the second is a chunk that adds nothing (§4.1). -/
-theorem decodeFramesList_append {a b oa ob : List UInt8} (ha : decodeFramesList a = .ok oa)
-    (hb : decodeFramesList b = .ok ob) : decodeFramesList (a ++ b) = .ok (oa ++ ob) := by
+theorem decodeFramesList_append {a b : List UInt8} {oa ob : ByteArray}
+    (ha : decodeFramesList a = .ok oa) (hb : decodeFramesList b = .ok ob) :
+    decodeFramesList (a ++ b) = .ok (oa ++ ob) := by
   match a, b with
   | [], _ => simp [decodeFramesList] at ha
   | _, [] => simp [decodeFramesList] at hb
@@ -342,26 +387,16 @@ theorem decodeFramesList_append {a b oa ob : List UInt8} (ha : decodeFramesList 
 theorem decodeFrames_append {a b oa ob : ByteArray} (ha : decodeFrames a = .ok oa)
     (hb : decodeFrames b = .ok ob) : decodeFrames (a ++ b) = .ok (oa ++ ob) := by
   simp only [decodeFrames] at ha hb ⊢
-  cases hla : decodeFramesList a.data.toList with
-  | error e => simp [hla, Except.map] at ha
-  | ok la =>
-    cases hlb : decodeFramesList b.data.toList with
-    | error e => simp [hlb, Except.map] at hb
-    | ok lb =>
-      simp only [hla, hlb, Except.map, Except.ok.injEq] at ha hb
-      subst ha hb
-      have hab : (a ++ b).data.toList = a.data.toList ++ b.data.toList := by
-        simp [ByteArray.data_append]
-      rw [hab, decodeFramesList_append hla hlb]
-      simp only [Except.map, Except.ok.injEq]
-      apply ByteArray.ext
-      simp [ByteArray.data_append]
+  have hab : (a ++ b).data.toList = a.data.toList ++ b.data.toList := by
+    simp [ByteArray.data_append]
+  rw [hab]
+  exact decodeFramesList_append ha hb
 
 /-! ## Rejected streams -/
 
 /-- A stream that decodes starts with the ten bytes of the stream identifier (§1, §4.1). -/
-theorem decodeFramesList_ok_prefix {bs out : List UInt8} (h : decodeFramesList bs = .ok out) :
-    streamIdentifier <+: bs := by
+theorem decodeFramesList_ok_prefix {bs : List UInt8} {out : ByteArray}
+    (h : decodeFramesList bs = .ok out) : streamIdentifier <+: bs := by
   match bs, h with
   | t :: l0 :: l1 :: l2 :: rest, h =>
       simp only [decodeFramesList] at h

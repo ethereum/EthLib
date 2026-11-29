@@ -31,6 +31,8 @@ from raising import raises
 # The exports choose the first candidates, in the order of the candidate list.
 
 FORK = "fusaka"
+# The payload cap of the consensus layer, MAX_PAYLOAD_SIZE: 10 MiB.
+MAX_PAYLOAD_SIZE = 10 * 2**20
 TOPIC = "/eth2/b5303f2a/beacon_block/ssz_snappy"
 OTHER = "/eth2/b5303f2a/voluntary_exit/ssz_snappy"
 NOW = 100_000
@@ -46,12 +48,15 @@ CHOICES = ClientChoices(
     flood_publish=False,
     prune_backoff_s=60,
     unsubscribe_backoff_s=10,
+    max_ihave_messages=10,
+    max_ihave_length=5000,
+    gossip_retransmission=3,
 )
 FLOOD = replace(CHOICES, flood_publish=True)
 PEERS = tuple(f"peer-{i:02}".encode() for i in range(40))
 
 M = Message(data=b"block", topic=TOPIC)
-M_ID = gossip.message_id(FORK, TOPIC.encode(), M.data)
+M_ID = gossip.message_id(FORK, TOPIC.encode(), M.data, max_payload_size=MAX_PAYLOAD_SIZE)
 
 
 def _on(topic: str, peers: tuple[bytes, ...]) -> tuple[tuple[bytes, tuple[str, ...]], ...]:
@@ -97,6 +102,7 @@ def _publish(
 ) -> tuple[RouterState, Out]:
     return publish(
         fork=FORK,
+        max_payload_size=MAX_PAYLOAD_SIZE,
         params=PARAMS,
         choices=choices,
         standing={} if standing is None else standing,
@@ -282,9 +288,11 @@ def test_gossip_for_a_fanout_topic_names_the_gossip_windows_only() -> None:
     old = Message(data=b"old", topic=TOPIC)
     late = Message(data=b"late", topic=TOPIC)
     other = Message(data=b"exit", topic=OTHER)
-    old_id = gossip.message_id(FORK, TOPIC.encode(), old.data)
-    late_id = gossip.message_id(FORK, TOPIC.encode(), late.data)
-    other_id = gossip.message_id(FORK, OTHER.encode(), other.data)
+    old_id = gossip.message_id(FORK, TOPIC.encode(), old.data, max_payload_size=MAX_PAYLOAD_SIZE)
+    late_id = gossip.message_id(FORK, TOPIC.encode(), late.data, max_payload_size=MAX_PAYLOAD_SIZE)
+    other_id = gossip.message_id(
+        FORK, OTHER.encode(), other.data, max_payload_size=MAX_PAYLOAD_SIZE
+    )
     state = RouterState(
         peer_topics=_on(TOPIC, PEERS[:12]),
         fanout=((TOPIC, PEERS[:8]),),
@@ -328,6 +336,22 @@ def test_heartbeat_drops_expired_seen_entries() -> None:
     state = RouterState(seen=((M_ID, 0),))
     assert _beat(state, now=767_999)[0].seen == ((M_ID, 0),)
     assert _beat(state, now=768_000)[0].seen == ()
+
+
+def test_heartbeat_restarts_the_ihave_counts_and_keeps_answers_of_cached_messages() -> None:
+    # Six windows of history: a message put now leaves the cache after six shifts.
+    state = RouterState(
+        mcache=(((M_ID, M),),),
+        ihaves=((PEERS[0], 10),),
+        requested=((PEERS[0], 5000),),
+        answered=(((PEERS[0], M_ID), 3), ((PEERS[0], bytes(20)), 1)),
+    )
+    after, _ = _beat(state)
+    assert (after.ihaves, after.requested) == ((), ())
+    assert after.answered == (((PEERS[0], M_ID), 3),)
+    for _ in range(5):
+        after, _ = _beat(after)
+    assert after.answered == ()
 
 
 # Topic membership.
@@ -458,7 +482,9 @@ def test_own_message_received_back_is_not_forwarded() -> None:
     published, _ = _publish(state)
     _, out = receive_rpc(
         fork=FORK,
+        max_payload_size=MAX_PAYLOAD_SIZE,
         params=PARAMS,
+        choices=CHOICES,
         backoff_ms=30_000,
         prune_backoff_ms=60_000,
         standing={},
@@ -493,3 +519,18 @@ def test_invalid_client_choices_are_rejected(choices: ClientChoices) -> None:
         _publish(RouterState(), choices=choices)
     with raises(GossipError, message):
         leave(params=PARAMS, choices=choices, now_ms=NOW, topic=TOPIC, state=RouterState())
+    with raises(GossipError, message):
+        receive_rpc(
+            fork=FORK,
+            max_payload_size=MAX_PAYLOAD_SIZE,
+            params=PARAMS,
+            choices=choices,
+            backoff_ms=30_000,
+            prune_backoff_ms=60_000,
+            standing={},
+            validation={},
+            now_ms=NOW,
+            src=PEERS[0],
+            rpc=Rpc(),
+            state=RouterState(),
+        )

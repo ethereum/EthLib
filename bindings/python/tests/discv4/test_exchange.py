@@ -7,10 +7,12 @@ from raising import raises
 # The rules come from "Endpoint Proof" and the packet sections of discv4.md in ethereum/devp2p.
 # No official vectors exist for them, so the packets are RLP built here and signed by test keys.
 # Node A is at 10.0.0.1:30303 and node B at 10.0.0.2:30303; B receives the packets of A.
+# Node C signs packets that come from the address of A, as a forged source address would.
 # A time is a UNIX time in seconds, and a packet expires once its expiration is in the past.
 
 KEY_A = (1).to_bytes(32, "big")
 KEY_B = (2).to_bytes(32, "big")
+KEY_C = (3).to_bytes(32, "big")
 IP_A = bytes([10, 0, 0, 1])
 IP_B = bytes([10, 0, 0, 2])
 PORT = 30303
@@ -36,9 +38,16 @@ def _packet(key: bytes, packet_type: int, *fields: object) -> bytes:
     return discv4.encode(key, bytes([packet_type]) + rlp.encode(list(fields)))
 
 
+def _public(key: bytes) -> bytes:
+    # The 64-byte public key `x || y` of a private key, which decoding a signed packet recovers.
+    return discv4.decode(_packet(key, 5, _int(1)))[32:96]
+
+
 def _receive(now: int, peer: discv4.Peer, packet: bytes) -> tuple[discv4.Peer, list[bytes]]:
-    # B receives a packet from the address of A.
-    return discv4.receive(now, IP_A, PORT, peer, packet, now + 20, None, RECORD, rlp.encode([NODE]))
+    # B receives a packet from the address of A, and `peer` is what it knows of A's key there.
+    return discv4.receive(
+        now, _public(KEY_A), IP_A, PORT, peer, packet, now + 20, None, RECORD, rlp.encode([NODE])
+    )
 
 
 def _find_node(expiration: int) -> bytes:
@@ -116,7 +125,16 @@ def test_sixteen_nodes_take_two_packets() -> None:
     peer = _proof_at_1000()
     nodes = [NODE] * 16
     _, replies = discv4.receive(
-        2000, IP_A, PORT, peer, _find_node(2020), 2020, None, RECORD, rlp.encode(nodes)
+        2000,
+        _public(KEY_A),
+        IP_A,
+        PORT,
+        peer,
+        _find_node(2020),
+        2020,
+        None,
+        RECORD,
+        rlp.encode(nodes),
     )
     assert replies == [
         bytes([4]) + rlp.encode([[NODE] * 12, _int(2020)]),
@@ -135,14 +153,39 @@ def test_twelve_ipv6_nodes_fit_in_a_packet() -> None:
         discv4.encode(KEY_B, content)
 
 
+def test_pong_of_another_key_proves_nothing() -> None:
+    # B pinged the key of A, and C answers from the address of A with the hash of that Ping.
+    ping_hash = bytes([1]) * 32
+    pong = _packet(KEY_C, 2, _endpoint(IP_B, PORT), ping_hash, _int(1020))
+    peer = discv4.Peer(ping_hash, None)
+    assert _receive(1000, peer, pong) == (peer, [])
+
+
+def test_proof_of_a_key_answers_no_other_key() -> None:
+    # A proved its endpoint, and C sends a FindNode and an ENRRequest from the address of A.
+    peer = _proof_at_1000()
+    assert _receive(2000, peer, _packet(KEY_C, 3, bytes(64), _int(2020))) == (peer, [])
+    assert _receive(2000, peer, _packet(KEY_C, 5, _int(2020))) == (peer, [])
+
+
+def _record_of(key: bytes) -> object:
+    return rlp.decode(enr.make_record_v4(key, 1, rlp.encode([])))
+
+
 def test_accept_enr_response() -> None:
     request = _packet(KEY_B, 5, _int(1020))
-    response = _packet(
-        KEY_A, 6, request[:32], rlp.decode(enr.make_record_v4(KEY_A, 1, rlp.encode([])))
-    )
-    assert discv4.accept_enr_response(request, response)
+    response = _packet(KEY_A, 6, request[:32], _record_of(KEY_A))
+    assert discv4.accept_enr_response(_public(KEY_A), request, response)
     # Another hash, or a record of another key, is refused.
-    other = _packet(KEY_A, 6, bytes(32), rlp.decode(enr.make_record_v4(KEY_A, 1, rlp.encode([]))))
-    assert not discv4.accept_enr_response(request, other)
+    other = _packet(KEY_A, 6, bytes(32), _record_of(KEY_A))
+    assert not discv4.accept_enr_response(_public(KEY_A), request, other)
     foreign = _packet(KEY_A, 6, request[:32], rlp.decode(RECORD))
-    assert not discv4.accept_enr_response(request, foreign)
+    assert not discv4.accept_enr_response(_public(KEY_A), request, foreign)
+
+
+def test_enr_response_only_from_the_queried_key() -> None:
+    # B sent the request to A; C answers with the hash and a record of its own key.
+    request = _packet(KEY_B, 5, _int(1020))
+    response = _packet(KEY_C, 6, request[:32], _record_of(KEY_C))
+    assert discv4.accept_enr_response(_public(KEY_C), request, response)
+    assert not discv4.accept_enr_response(_public(KEY_A), request, response)

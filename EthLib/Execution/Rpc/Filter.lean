@@ -71,13 +71,13 @@ def selects (f : Filter) (log : Log) : Bool :=
   -- EthLib's choice: the log has a topic at each position, even one that takes any topic.
   --
   -- No fixture and no text of the source decides a filter that ends with such a position.
-  --
-  -- So a list of more than four positions is no error, but takes no log.
-  --
-  -- A log has at most four topics.
   decide (f.topics.length ≤ log.topics.length) &&
   -- The topic at each position is taken there.
   (f.topics.zip log.topics).all fun (taken, t) => takesTopic taken t
+
+/-- Whether a block holds a log that a filter selects, in the receipts that it stores. -/
+def selectsIn (f : Filter) (r : BlockRecord) : Bool :=
+  r.receipts.any fun (_, receipt) => receipt.logs.any f.selects
 
 end Filter
 
@@ -124,6 +124,12 @@ def filterOfJson (j : Json) : Read Filter := do
     | some h, none, none => FilterBlocks.hash <$> hash32 "blockHash" h
     | some _, _, _ => reject "filter: a block hash with a bound"
     | none, _, _ => pure (FilterBlocks.range fromBlock toBlock)
+  -- EthLib's choice: more than four positions is an invalid parameter, which the schema allows.
+  --
+  -- A log that the EVM writes has at most four topics, since LOG4 writes the most.
+  --
+  -- So such a filter takes none of them.
+  if 4 < topics.length then reject "topics: more than 4 positions"
   return { blocks, address, topics }
 
 namespace ChainView
@@ -181,8 +187,11 @@ def filterBlocks (v : ChainView) : FilterBlocks → Except RpcError (List BlockR
 /-- The logs of some blocks that match a filter, in the order of the blocks, then of the logs. -/
 def matchingLogs (v : ChainView) (f : Filter) (blocks : List BlockRecord) :
     Except RpcError (List LogInfo) := do
-  -- The logs of the blocks in order, each block's in their order, that the filter selects.
-  let infos ← blocks.mapM (·.receiptInfos v.config)
+  -- The receipt objects of a block hash its transactions and recover their senders.
+  --
+  -- So only the blocks with a log that the filter selects build them.
+  let infos ← (blocks.filter f.selectsIn).mapM (·.receiptInfos v.config)
+  -- The logs of those blocks in order, each block's in their order, that the filter selects.
   return (infos.flatten.flatMap (·.logs)).filter (f.selects ·.log)
 
 /-- The logs that a filter selects, as `eth_getLogs` returns them.

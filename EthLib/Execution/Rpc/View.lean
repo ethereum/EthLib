@@ -74,6 +74,18 @@ def namedBlock (hash : Hash32) : Option Hash32 :=
   -- Engine API of Paris: the safe and finalized hashes may be zero until the transition is final.
   if hash = Vector.replicate 32 0 then none else some hash
 
+/-- The body observer that stops a transaction when BLOCKHASH reads a hash that its block lacks.
+
+The run then aborts with an unknown block hash. -/
+def hashGuardedBody {fork : Fork} : BodyObserver (Except Evm.EvmError) (Except BlockError) fork :=
+  .ofSteps Evm.hashGuard (·.mapError .aborted) fun _ _ _ _ => pure ()
+
+/-- The error of a block hash that BLOCKHASH reads and the node does not hold.
+
+It is pruned history, code 4444, EthLib's choice. -/
+def unknownHashError (n : Nat) : RpcError :=
+  prunedHistoryUnavailable.toRpcError (some (.str s!"block hash of block {n}"))
+
 /-- What a node holds when it answers a query.
 
 A query of the execution JSON-RPC API names a block, and its answer reads that block. -/

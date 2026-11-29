@@ -12,6 +12,8 @@ Properties of the session states of a discv5 node.
 
 - While a challenge is pending, a message that does not open gets the same WHOAREYOU again.
 - Without a session and a challenge at an endpoint, a message gets a new WHOAREYOU there.
+- A challenge expires after the handshake timeout, and then answers no handshake.
+- The session cache and the store of challenges stay within their bounds.
 - A WHOAREYOU that mirrors no pending request changes nothing and gets no answer.
 - A handshake packet with no stored challenge changes nothing.
 - A handshake that opens removes its challenge, so the same packet sent again at once is ignored.
@@ -25,39 +27,262 @@ namespace EthLib.Networking.Discv5
 
 open EthLib.Cryptography.Secp256k1
 
-/-! ## Lists of pairs -/
+/-! ## The stores of a node -/
 
-/-- A key that was just set has the value it was set to. -/
-theorem lookup_setKey_self {κ α : Type} [DecidableEq κ] (pairs : List (κ × α)) (key : κ)
-    (value : α) : (setKey pairs key value).lookup key = some value := by
-  simp [setKey]
+/-- The order of endpoints is transitive, as an order by IP address and then by port. -/
+instance : Std.TransOrd Endpoint := inferInstanceAs (Std.TransCmp (compareLex _ _))
 
-/-- Setting a key leaves the value of every other key as it was. -/
-theorem lookup_setKey_of_ne {κ α : Type} [DecidableEq κ] (pairs : List (κ × α)) {key other : κ}
-    (value : α) (ne : other ≠ key) :
-    (setKey pairs key value).lookup other = pairs.lookup other := by
-  -- The new pair has the set key, so the lookup of another key reads the filtered list.
-  have hne : (other == key) = false := beq_false_of_ne ne
-  simp only [setKey, List.lookup, hne]
-  -- The filter removes only entries of the set key, never one of the other key.
-  induction pairs with
-  | nil => rfl
-  | cons p rest ih =>
-    obtain ⟨k, v⟩ := p
-    by_cases hk : k = key
-    · subst hk
-      simpa [List.filter, List.lookup, hne] using ih
-    · by_cases ho : other = k
-      · subst ho
-        simp [List.filter, List.lookup, hk]
-      · simpa [List.filter, List.lookup, hk, beq_false_of_ne ho] using ih
+/-- Two endpoints that compare equal are equal. -/
+instance : Std.LawfulEqOrd Endpoint where
+  eq_of_compare {a b} h := by
+    obtain ⟨⟨a⟩, p⟩ := a
+    obtain ⟨⟨b⟩, q⟩ := b
+    change compareLex _ _ _ _ = .eq at h
+    rw [compareLex, Ordering.then_eq_eq, compareOn, compareOn, Std.LawfulEqCmp.compare_eq_iff_eq,
+      Std.LawfulEqCmp.compare_eq_iff_eq] at h
+    simp_all
+  compare_self := Std.ReflCmp.compare_self (cmp := compareLex _ _)
 
-/-- A key that was just erased has no value. -/
-theorem lookup_eraseKey_self {κ α : Type} [DecidableEq κ] (pairs : List (κ × α)) (key : κ) :
-    (eraseKey pairs key).lookup key = none := by
-  simp [eraseKey]
-  -- Every pair that the filter keeps has a key other than the erased one.
-  exact fun _ _ _ h e => h e.symm
+/-- The order of session keys is transitive, as an order by node ID and then by endpoint. -/
+instance : Std.TransOrd SessionKey :=
+  inferInstanceAs
+    (Std.TransCmp (compareLex (compareOn SessionKey.id) (compareOn SessionKey.endpoint)))
+
+/-- Two session keys that compare equal are equal. -/
+instance : Std.LawfulEqOrd SessionKey where
+  eq_of_compare {a b} h := by
+    obtain ⟨i, e⟩ := a
+    obtain ⟨j, f⟩ := b
+    change compareLex _ _ _ _ = .eq at h
+    rw [compareLex, Ordering.then_eq_eq, compareOn, compareOn, Std.LawfulEqCmp.compare_eq_iff_eq,
+      Std.LawfulEqCmp.compare_eq_iff_eq] at h
+    simp_all
+  compare_self :=
+    Std.ReflCmp.compare_self
+      (cmp := compareLex (compareOn SessionKey.id) (compareOn SessionKey.endpoint))
+
+/-- The fold of the oldest step over a list ends on the start or on an entry of the list.
+
+Its time is at most the time of every entry, and at most the time of the start. -/
+private theorem oldest_fold {κ α : Type} (time : α → Nat) :
+    ∀ (entries : List (κ × α)) (start : Option (κ × Nat)) {last : κ × Nat},
+      entries.foldl (fun best entry => oldestStep time best entry.1 entry.2) start = some last →
+        (start = some last ∨ ∃ v, (last.1, v) ∈ entries ∧ time v = last.2) ∧
+          (∀ entry ∈ entries, last.2 ≤ time entry.2) ∧ (∀ p, start = some p → last.2 ≤ p.2)
+  | [], start, last, h => by
+    simp only [List.foldl_nil] at h
+    exact ⟨.inl h, by simp, fun p hp => by rw [h] at hp; cases hp; exact Nat.le_refl _⟩
+  | entry :: rest, start, last, h => by
+    rw [List.foldl_cons] at h
+    obtain ⟨origin, below, first⟩ := oldest_fold time rest _ h
+    -- The step keeps the start, or takes the entry when its time is smaller.
+    have step : (oldestStep time start entry.1 entry.2 = start ∧
+        ∀ p, start = some p → p.2 ≤ time entry.2) ∨
+        (oldestStep time start entry.1 entry.2 = some (entry.1, time entry.2) ∧
+          ∀ p, start = some p → time entry.2 ≤ p.2) := by
+      cases start with
+      | none => exact .inr ⟨rfl, by simp⟩
+      | some q =>
+        obtain ⟨k, t⟩ := q
+        simp only [oldestStep]
+        split
+        · exact .inr ⟨rfl, by simp; omega⟩
+        · exact .inl ⟨rfl, by simp; omega⟩
+    rcases step with ⟨keep, le⟩ | ⟨take, le⟩
+    · rw [keep] at origin first
+      refine ⟨origin.imp_right fun ⟨v, hv, ht⟩ => ⟨v, List.mem_cons_of_mem _ hv, ht⟩, ?_, first⟩
+      intro e he
+      rcases List.mem_cons.mp he with rfl | he
+      · cases start with
+        | none => simp [oldestStep] at keep
+        | some p => exact Nat.le_trans (first p rfl) (le p rfl)
+      · exact below e he
+    · rw [take] at origin first
+      refine ⟨?_, ?_, fun p hp => Nat.le_trans (first _ rfl) (le p hp)⟩
+      · rcases origin with h | ⟨v, hv, ht⟩
+        · cases h
+          exact .inr ⟨entry.2, List.mem_cons_self .., rfl⟩
+        · exact .inr ⟨v, List.mem_cons_of_mem _ hv, ht⟩
+      · intro e he
+        rcases List.mem_cons.mp he with rfl | he
+        · exact first _ rfl
+        · exact below e he
+
+/-- The fold of the oldest step ends on something, over a list that is not empty or from something.
+-/
+private theorem oldest_fold_isSome {κ α : Type} (time : α → Nat) :
+    ∀ (entries : List (κ × α)) (start : Option (κ × Nat)),
+      entries ≠ [] ∨ start.isSome →
+      (entries.foldl (fun best entry => oldestStep time best entry.1 entry.2) start).isSome
+  | [], start, h => by simpa using h
+  | entry :: rest, start, _ => by
+    rw [List.foldl_cons]
+    apply oldest_fold_isSome time rest
+    right
+    cases start with
+    | none => rfl
+    | some q => simp only [oldestStep]; split <;> rfl
+
+/-- A map that holds an entry has an oldest key: the map holds it, and no time is smaller. -/
+theorem oldest_spec {κ α : Type} [Ord κ] [Std.TransOrd κ] [Std.LawfulEqOrd κ]
+    {map : Std.TreeMap κ α} {time : α → Nat} (nonempty : map.size ≠ 0) :
+    ∃ old value, oldest map time = some old ∧ map[old]? = some value ∧
+      ∀ (key : κ) (other : α), map[key]? = some other → time value ≤ time other := by
+  unfold oldest
+  rw [Std.TreeMap.foldl_eq_foldl_toList]
+  have listed : map.toList ≠ [] := by
+    intro h
+    apply nonempty
+    rw [← Std.TreeMap.length_toList, h, List.length_nil]
+  obtain ⟨last, hl⟩ := Option.isSome_iff_exists.mp
+    (oldest_fold_isSome time map.toList none (.inl listed))
+  obtain ⟨origin, below, -⟩ := oldest_fold time map.toList none hl
+  rcases origin with h | ⟨v, hv, ht⟩
+  · cases h
+  refine ⟨last.1, v, by rw [hl]; rfl, Std.TreeMap.mem_toList_iff_getElem?_eq_some.mp hv, ?_⟩
+  intro key other h
+  rw [ht]
+  exact below (key, other) (Std.TreeMap.mem_toList_iff_getElem?_eq_some.mpr h)
+
+/-- A session stored in the cache is there right after, with the time it was used. -/
+theorem getElem?_putSession_self (sessions : Std.TreeMap SessionKey (Session × Nat)) (now : Nat)
+    (key : SessionKey) (session : Session) :
+    (putSession sessions now key session)[key]? = some (session, now) := by
+  unfold putSession
+  split
+  · exact Std.TreeMap.getElem?_insert_self
+  · split <;> exact Std.TreeMap.getElem?_insert_self
+
+/-- The session cache never holds more than `MAX_SESSIONS` sessions. -/
+theorem size_putSession_le {sessions : Std.TreeMap SessionKey (Session × Nat)} {now : Nat}
+    {key : SessionKey} {session : Session} (bounded : sessions.size ≤ MAX_SESSIONS) :
+    (putSession sessions now key session).size ≤ MAX_SESSIONS := by
+  unfold putSession
+  split
+  · rename_i room
+    rw [Std.TreeMap.size_insert]
+    split
+    · exact bounded
+    · rename_i absent
+      rcases room with present | below
+      · exact absurd (Std.TreeMap.contains_iff_mem.mpr present) absent
+      · omega
+  · rename_i full
+    simp only [not_or, Nat.not_lt] at full
+    have cap : MAX_SESSIONS = 1024 := rfl
+    obtain ⟨old, value, hold, mem', -⟩ :=
+      oldest_spec (map := sessions) (time := (·.2)) (by omega)
+    have mem : old ∈ sessions := Std.TreeMap.mem_iff_isSome_getElem?.mpr (by simp [mem'])
+    rw [hold]
+    simp only
+    have ne : old ≠ key := fun e => full.1 (e ▸ mem)
+    rw [Std.TreeMap.size_insert, Std.TreeMap.size_erase]
+    have : (sessions.erase old).contains key = false := by
+      rw [Std.TreeMap.contains_erase]
+      simp only [Bool.and_eq_false_iff]
+      right
+      exact Bool.eq_false_iff.mpr fun h => full.1 (Std.TreeMap.contains_iff_mem.mp h)
+    simp only [this, Std.TreeMap.contains_iff_mem.mpr mem]
+    simp
+    omega
+
+/-- A new key in a full cache evicts the least recently used session.
+
+No session of the cache has an earlier time of use. -/
+theorem putSession_full {sessions : Std.TreeMap SessionKey (Session × Nat)} {now : Nat}
+    {key : SessionKey} {session : Session} (absent : key ∉ sessions)
+    (full : MAX_SESSIONS ≤ sessions.size) :
+    ∃ old used, sessions[old]? = some used ∧
+      (∀ (other : SessionKey) (entry : Session × Nat), sessions[other]? = some entry →
+        used.2 ≤ entry.2) ∧
+      putSession sessions now key session = (sessions.erase old).insert key (session, now) := by
+  have cap : MAX_SESSIONS = 1024 := rfl
+  obtain ⟨old, used, hold, stored, least⟩ :=
+    oldest_spec (map := sessions) (time := (·.2)) (by omega)
+  refine ⟨old, used, stored, least, ?_⟩
+  unfold putSession
+  rw [ite_eq_right (by simp only [not_or, Nat.not_lt]; exact ⟨absent, full⟩), hold]
+
+/-- A new challenge, once stored, is the challenge of its peer at its endpoint. -/
+theorem getElem?_putChallenge_self (challenges : Std.TreeMap SessionKey SentChallenge)
+    (key : SessionKey) (challenge : SentChallenge) :
+    (putChallenge challenges key challenge)[key]? = some challenge := by
+  unfold putChallenge
+  split
+  · exact Std.TreeMap.getElem?_insert_self
+  · split <;> exact Std.TreeMap.getElem?_insert_self
+
+/-- The store of challenges never holds more than `MAX_CHALLENGES` challenges. -/
+theorem size_putChallenge_le {challenges : Std.TreeMap SessionKey SentChallenge}
+    {key : SessionKey} {challenge : SentChallenge} (bounded : challenges.size ≤ MAX_CHALLENGES) :
+    (putChallenge challenges key challenge).size ≤ MAX_CHALLENGES := by
+  have cap : MAX_CHALLENGES = 1024 := rfl
+  unfold putChallenge
+  split
+  · rename_i room
+    rw [Std.TreeMap.size_insert]
+    split
+    · exact bounded
+    · rename_i absent
+      rcases room with present | below
+      · exact absurd (Std.TreeMap.contains_iff_mem.mpr present) absent
+      · omega
+  · rename_i full
+    simp only [not_or, Nat.not_lt] at full
+    obtain ⟨old, value, hold, stored, -⟩ :=
+      oldest_spec (map := challenges) (time := SentChallenge.sentAt) (by omega)
+    rw [hold]
+    simp only
+    have hm : challenges.contains old = true := by
+      rw [Std.TreeMap.contains_eq_isSome_getElem?, stored]; rfl
+    have ne : old ≠ key := fun e => full.1 (e ▸ Std.TreeMap.contains_iff_mem.mp hm)
+    have : (challenges.erase old).contains key = false := by
+      rw [Std.TreeMap.contains_erase]
+      simp only [Bool.and_eq_false_iff]
+      right
+      exact Bool.eq_false_iff.mpr fun h => full.1 (Std.TreeMap.contains_iff_mem.mp h)
+    rw [Std.TreeMap.size_insert, this, Std.TreeMap.size_erase, ite_eq_left hm]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    omega
+
+/-- Storing a challenge keeps the challenge of every other peer, unless the store was full.
+
+So a packet with a forged node ID can take the place of another peer's challenge only by eviction.
+-/
+theorem getElem?_putChallenge_of_ne {challenges : Std.TreeMap SessionKey SentChallenge}
+    {key other : SessionKey} {challenge : SentChallenge} (differ : other ≠ key)
+    (room : challenges.size < MAX_CHALLENGES) :
+    (putChallenge challenges key challenge)[other]? = challenges[other]? := by
+  unfold putChallenge
+  rw [ite_eq_left (.inr room), Std.TreeMap.getElem?_insert]
+  simp [Std.LawfulEqCmp.compare_eq_iff_eq, Ne.symm differ]
+
+/-- A pending challenge is the one stored for its peer at its endpoint, and it has not expired. -/
+theorem challenge?_eq_some {state : NodeState} {now : Nat} {key : SessionKey}
+    {challenge : SentChallenge} :
+    state.challenge? now key = some challenge ↔
+      state.challenges[key]? = some challenge ∧ challenge.live now = true := by
+  unfold NodeState.challenge?
+  split
+  · rename_i c stored
+    rw [stored]
+    by_cases hl : c.live now = true
+    · simp only [hl, ↓reduceIte, Option.some.injEq]
+      exact ⟨fun h => ⟨h, h ▸ hl⟩, And.left⟩
+    · simp only [hl, Bool.false_eq_true, ↓reduceIte, reduceCtorEq, false_iff, not_and,
+        Option.some.injEq]
+      intro h
+      subst h
+      simpa using hl
+  · rename_i none_
+    simp [none_]
+
+/-- An expired challenge is not pending. -/
+theorem challenge?_expired {state : NodeState} {now : Nat} {key : SessionKey}
+    {challenge : SentChallenge} (stored : state.challenges[key]? = some challenge)
+    (expired : challenge.sentAt + HANDSHAKE_TIMEOUT ≤ now) :
+    state.challenge? now key = none := by
+  simp [NodeState.challenge?, stored, SentChallenge.live, Nat.not_lt.mpr expired]
 
 /-- Sealing in a session gives the same session with its counter raised by one. -/
 theorem sealInSession_next {node : Local} {rand : Randoms} {peer : NodeId}
@@ -73,10 +298,10 @@ theorem sealInSession_next {node : Local} {rand : Randoms} {peer : NodeId}
     exact h.2.symm
 
 /-- Answering in a session keeps the keys of the session stored under that key, and its side. -/
-theorem answerIn_keys (node : Local) (rand : Randoms) (state : NodeState) (key : SessionKey)
-    (session : Session) (plaintext : ByteArray)
-    (stored : state.sessions.lookup key = some session) :
-    ((answerIn node rand state key session plaintext).1.sessions.lookup key).map
+theorem answerIn_keys (node : Local) (rand : Randoms) (now : Nat) (state : NodeState)
+    (key : SessionKey) (session : Session) (plaintext : ByteArray)
+    (stored : state.session? key = some session) :
+    ((answerIn node rand now state key session plaintext).1.session? key).map
         (fun s => (s.incomingKey, s.outgoingKey)) =
       some (session.incomingKey, session.outgoingKey) := by
   unfold answerIn
@@ -84,8 +309,8 @@ theorem answerIn_keys (node : Local) (rand : Randoms) (state : NodeState) (key :
   · simp [stored]
   · split
     · rename_i bytes next sealed
-      simp [sealInSession_next sealed, lookup_setKey_self, Session.incomingKey,
-        Session.outgoingKey]
+      simp [NodeState.session?, sealInSession_next sealed, getElem?_putSession_self,
+        Session.incomingKey, Session.outgoingKey]
     · simp [stored]
 
 /-! ## Decoding what a node sends -/
@@ -155,193 +380,263 @@ theorem decode_sealInSession {node : Local} {rand : Randoms} {peer : NodeId}
 
 /-- No session of a peer at an endpoint opens a packet: there is none, or its key fails. -/
 def NoOpen (state : NodeState) (key : SessionKey) (packet : Packet) : Prop :=
-  ∀ session, state.sessions.lookup key = some session →
+  ∀ session, state.session? key = some session →
     (openPacket SessionError.packet SessionError.decryption session.incomingKey packet).toOption =
       none
 
 /-- While a challenge is pending and no session opens a message, it gets that WHOAREYOU again. -/
-theorem receiveMessage_pending {node : Local} {rand : Randoms} {state : NodeState}
+theorem receiveMessage_pending {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
     {key : SessionKey} {nonce : Vector UInt8 12} {packet : Packet} {challenge : SentChallenge}
     (noOpen : NoOpen state key packet)
-    (pending : state.challenges.lookup key = some challenge) :
-    receiveMessage node rand state key nonce packet = (state, [challenge.packet]) := by
-  cases hs : state.sessions.lookup key with
+    (pending : state.challenge? now key = some challenge) :
+    receiveMessage node rand now state key nonce packet = (state, [challenge.packet]) := by
+  cases hs : state.session? key with
   | none => simp [receiveMessage, hs, pending]
   | some session => simp [receiveMessage, hs, noOpen session hs, pending]
 
-/-- A second message that does not open gets the WHOAREYOU of the first, byte for byte.
-
-The second step may have other random values and another nonce, and it changes nothing. -/
-theorem receiveMessage_resend {node : Local} {rand rand' : Randoms} {state state' : NodeState}
-    {key : SessionKey} {nonce nonce' : Vector UInt8 12} {packet packet' : Packet}
-    {whoareyou : ByteArray}
-    (noOpen : NoOpen state key packet) (noOpen' : NoOpen state key packet')
-    (noChallenge : state.challenges.lookup key = none)
-    (first : receiveMessage node rand state key nonce packet = (state', [whoareyou])) :
-    receiveMessage node rand' state' key nonce' packet' = (state', [whoareyou]) := by
-  cases hm : makeWhoareyou key.id rand.maskingIv nonce rand.idNonce (node.knownSeq key.id) with
-  | error e =>
-    cases hs : state.sessions.lookup key with
-    | none => simp [receiveMessage, hs, noChallenge, hm] at first
-    | some session => simp [receiveMessage, hs, noOpen session hs, noChallenge, hm] at first
-  | ok r =>
-    have unopened : receiveMessage node rand state key nonce packet =
-        ({ state with challenges := setKey state.challenges key ⟨r.1, r.2⟩ }, [r.1]) := by
-      cases hs : state.sessions.lookup key with
-      | none => simp [receiveMessage, hs, noChallenge, hm]
-      | some session => simp [receiveMessage, hs, noOpen session hs, noChallenge, hm]
-    rw [unopened] at first
-    simp only [Prod.mk.injEq, List.cons.injEq, and_true] at first
-    obtain ⟨rfl, rfl⟩ := first
-    exact receiveMessage_pending
-      (state := { state with challenges := setKey state.challenges key ⟨r.1, r.2⟩ })
-      noOpen' (lookup_setKey_self _ _ _)
-
 /-- A message that no session opens, with no pending challenge, gets a new WHOAREYOU.
 
+The node stores the challenge, sent now.
+
 The sessions that the peer holds at other endpoints play no part, since keys are per endpoint. -/
-theorem receiveMessage_new {node : Local} {rand : Randoms} {state : NodeState}
+theorem receiveMessage_new {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
     {key : SessionKey} {nonce : Vector UInt8 12} {packet : Packet}
     {whoareyou challengeData : ByteArray}
     (noOpen : NoOpen state key packet)
-    (noChallenge : state.challenges.lookup key = none)
+    (noChallenge : state.challenge? now key = none)
     (made : makeWhoareyou key.id rand.maskingIv nonce rand.idNonce (node.knownSeq key.id) =
       .ok (whoareyou, challengeData)) :
-    receiveMessage node rand state key nonce packet =
-      ({ state with challenges := setKey state.challenges key ⟨whoareyou, challengeData⟩ },
+    receiveMessage node rand now state key nonce packet =
+      ({ state with
+          challenges := putChallenge state.challenges key ⟨whoareyou, challengeData, now⟩ },
         [whoareyou]) := by
-  cases hs : state.sessions.lookup key with
+  cases hs : state.session? key with
   | none => simp [receiveMessage, hs, noChallenge, made]
   | some session => simp [receiveMessage, hs, noOpen session hs, noChallenge, made]
 
+/-- A second message that does not open, before the challenge expires, gets the same WHOAREYOU.
+
+The second step may have other random values and another nonce, and it changes nothing. -/
+theorem receiveMessage_resend {node : Local} {rand rand' : Randoms} {now later : Nat}
+    {state state' : NodeState} {key : SessionKey} {nonce nonce' : Vector UInt8 12}
+    {packet packet' : Packet} {whoareyou : ByteArray}
+    (noOpen : NoOpen state key packet) (noOpen' : NoOpen state key packet')
+    (noChallenge : state.challenge? now key = none)
+    (soon : later < now + HANDSHAKE_TIMEOUT)
+    (first : receiveMessage node rand now state key nonce packet = (state', [whoareyou])) :
+    receiveMessage node rand' later state' key nonce' packet' = (state', [whoareyou]) := by
+  cases hm : makeWhoareyou key.id rand.maskingIv nonce rand.idNonce (node.knownSeq key.id) with
+  | error e =>
+    -- A WHOAREYOU that cannot be made sends nothing, unlike the first step.
+    have silent : receiveMessage node rand now state key nonce packet = (state, []) := by
+      cases hs : state.session? key with
+      | none => simp [receiveMessage, hs, noChallenge, hm]
+      | some session => simp [receiveMessage, hs, noOpen session hs, noChallenge, hm]
+    rw [first] at silent
+    simp at silent
+  | ok made =>
+    obtain ⟨bytes, challengeData⟩ := made
+    rw [receiveMessage_new noOpen noChallenge hm] at first
+    simp only [Prod.mk.injEq, List.cons.injEq, and_true] at first
+    obtain ⟨rfl, rfl⟩ := first
+    exact receiveMessage_pending (challenge := ⟨bytes, challengeData, now⟩) noOpen'
+      (challenge?_eq_some.mpr
+        ⟨getElem?_putChallenge_self _ _ _, by simpa [SentChallenge.live] using soon⟩)
+
 /-- A WHOAREYOU from an endpoint with no pending request changes nothing and gets no answer. -/
-theorem receiveWhoareyou_unsolicited {node : Local} {rand : Randoms} {state : NodeState}
-    {endpoint : Endpoint} {bytes : ByteArray}
-    (noRequest : state.requests.lookup endpoint = none) :
-    receiveWhoareyou node rand state endpoint bytes = (state, []) := by
+theorem receiveWhoareyou_unsolicited {node : Local} {rand : Randoms} {now : Nat}
+    {state : NodeState} {endpoint : Endpoint} {bytes : ByteArray}
+    (noRequest : state.requests[endpoint]? = none) :
+    receiveWhoareyou node rand now state endpoint bytes = (state, []) := by
   simp [receiveWhoareyou, noRequest]
 
 /-- A WHOAREYOU that mirrors another nonce than that of the pending request changes nothing. -/
-theorem receiveWhoareyou_other_nonce {node : Local} {rand : Randoms} {state : NodeState}
-    {endpoint : Endpoint} {bytes : ByteArray} {request : Request} {challenge : Challenge}
-    (pending : state.requests.lookup endpoint = some request)
+theorem receiveWhoareyou_other_nonce {node : Local} {rand : Randoms} {now : Nat}
+    {state : NodeState} {endpoint : Endpoint} {bytes : ByteArray} {request : Request}
+    {challenge : Challenge}
+    (pending : state.requests[endpoint]? = some request)
     (read : readWhoareyou node.nodeId bytes = .ok challenge)
     (other : challenge.nonce ≠ request.nonce) :
-    receiveWhoareyou node rand state endpoint bytes = (state, []) := by
+    receiveWhoareyou node rand now state endpoint bytes = (state, []) := by
   simp [receiveWhoareyou, pending, read, other]
 
-/-- A handshake packet from a peer with no stored challenge changes nothing and gets no answer.
+/-- A handshake packet from a peer with no pending challenge changes nothing and gets no answer.
 
 So a handshake packet sent again, while no new challenge is stored, opens nothing. -/
-theorem receiveHandshake_unchallenged {node : Local} {rand : Randoms} {state : NodeState}
-    {key : SessionKey} {record bytes : ByteArray}
-    (noChallenge : state.challenges.lookup key = none) :
-    receiveHandshake node rand state key record bytes = (state, []) := by
+theorem receiveHandshake_unchallenged {node : Local} {rand : Randoms} {now : Nat}
+    {state : NodeState} {key : SessionKey} {record bytes : ByteArray}
+    (noChallenge : state.challenge? now key = none) :
+    receiveHandshake node rand now state key record bytes = (state, []) := by
   simp [receiveHandshake, noChallenge]
 
+/-- A handshake packet that comes once the challenge of its endpoint has expired is ignored. -/
+theorem receiveHandshake_expired {node : Local} {rand : Randoms} {now : Nat}
+    {state : NodeState} {key : SessionKey} {record bytes : ByteArray}
+    {challenge : SentChallenge}
+    (stored : state.challenges[key]? = some challenge)
+    (expired : challenge.sentAt + HANDSHAKE_TIMEOUT ≤ now) :
+    receiveHandshake node rand now state key record bytes = (state, []) :=
+  receiveHandshake_unchallenged (challenge?_expired stored expired)
+
 /-- Answering in a session keeps the stored challenges. -/
-theorem answerIn_challenges (node : Local) (rand : Randoms) (state : NodeState) (key : SessionKey)
-    (session : Session) (plaintext : ByteArray) :
-    (answerIn node rand state key session plaintext).1.challenges = state.challenges := by
+theorem answerIn_challenges (node : Local) (rand : Randoms) (now : Nat) (state : NodeState)
+    (key : SessionKey) (session : Session) (plaintext : ByteArray) :
+    (answerIn node rand now state key session plaintext).1.challenges = state.challenges := by
   simp only [answerIn]
   split <;> (try split) <;> rfl
 
 /-- A handshake that opens removes the challenge it answers from the store. -/
-theorem lookup_challenges_receiveHandshake {node : Local} {rand : Randoms}
+theorem getElem?_challenges_receiveHandshake {node : Local} {rand : Randoms} {now : Nat}
     {state : NodeState} {key : SessionKey} {record bytes : ByteArray}
     {challenge : SentChallenge} {srcKey : Point} {received : HandshakeReceived}
-    (stored : state.challenges.lookup key = some challenge)
+    (stored : state.challenge? now key = some challenge)
     (known : (node.publicKeyOf key.id <|> recordKey key.id record) = some srcKey)
     (opens : openHandshake node.staticKey challenge.challengeData node.nodeId srcKey bytes =
       .ok received) :
-    (receiveHandshake node rand state key record bytes).1.challenges.lookup key = none := by
+    (receiveHandshake node rand now state key record bytes).1.challenges[key]? = none := by
   simp only [receiveHandshake, stored, known, opens]
   rw [answerIn_challenges]
-  exact lookup_eraseKey_self _ _
+  exact Std.TreeMap.getElem?_erase_self
 
 /-- In the state right after a handshake opens, any handshake packet under its key changes nothing.
 
-So the same packet, sent again at once, opens no second session and gets no answer. -/
-theorem receiveHandshake_replay {node : Local} {rand rand' : Randoms}
+So the same packet, sent again as the next packet, at any time, opens no second session. -/
+theorem receiveHandshake_replay {node : Local} {rand rand' : Randoms} {now later : Nat}
     {state : NodeState} {key : SessionKey} {record bytes record' bytes' : ByteArray}
     {challenge : SentChallenge} {srcKey : Point} {received : HandshakeReceived}
-    (stored : state.challenges.lookup key = some challenge)
+    (stored : state.challenge? now key = some challenge)
     (known : (node.publicKeyOf key.id <|> recordKey key.id record) = some srcKey)
     (opens : openHandshake node.staticKey challenge.challengeData node.nodeId srcKey bytes =
       .ok received) :
-    let next := (receiveHandshake node rand state key record bytes).1
-    receiveHandshake node rand' next key record' bytes' = (next, []) :=
-  receiveHandshake_unchallenged (lookup_challenges_receiveHandshake stored known opens)
+    let next := (receiveHandshake node rand now state key record bytes).1
+    receiveHandshake node rand' later next key record' bytes' = (next, []) := by
+  intro next
+  apply receiveHandshake_unchallenged
+  simp [NodeState.challenge?, next, getElem?_challenges_receiveHandshake stored known opens]
 
 /-! ## Steps -/
 
 /-- While a challenge is pending, a message packet that no session opens gets that WHOAREYOU. -/
-theorem step_resend {node : Local} {rand : Randoms} {state : NodeState} {endpoint : Endpoint}
-    {bytes : ByteArray} {packet : Packet} {srcId : NodeId} {challenge : SentChallenge}
+theorem step_resend {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
+    {endpoint : Endpoint} {bytes : ByteArray} {packet : Packet} {srcId : NodeId}
+    {challenge : SentChallenge}
     (decoded : Packet.decode node.nodeId bytes = .ok packet)
     (message : packet.header.authdata = .message srcId)
     (noOpen : NoOpen state ⟨srcId, endpoint⟩ packet)
-    (pending : state.challenges.lookup ⟨srcId, endpoint⟩ = some challenge) :
-    step node rand state endpoint bytes = (state, [challenge.packet]) := by
+    (pending : state.challenge? now ⟨srcId, endpoint⟩ = some challenge) :
+    step node rand now state endpoint bytes = (state, [challenge.packet]) := by
   simp only [step, decoded, message]
   exact receiveMessage_pending noOpen pending
 
 /-- A message packet from an endpoint where the peer has no session gets a new WHOAREYOU.
 
+The node stores the challenge, sent now.
+
 The sessions of the peer at other endpoints play no part. -/
-theorem step_endpoint {node : Local} {rand : Randoms} {state : NodeState} {endpoint : Endpoint}
-    {bytes : ByteArray} {packet : Packet} {srcId : NodeId} {whoareyou challengeData : ByteArray}
+theorem step_endpoint {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
+    {endpoint : Endpoint} {bytes : ByteArray} {packet : Packet} {srcId : NodeId}
+    {whoareyou challengeData : ByteArray}
     (decoded : Packet.decode node.nodeId bytes = .ok packet)
     (message : packet.header.authdata = .message srcId)
-    (noSession : state.sessions.lookup ⟨srcId, endpoint⟩ = none)
-    (noChallenge : state.challenges.lookup ⟨srcId, endpoint⟩ = none)
+    (noSession : state.session? ⟨srcId, endpoint⟩ = none)
+    (noChallenge : state.challenge? now ⟨srcId, endpoint⟩ = none)
     (made : makeWhoareyou srcId rand.maskingIv packet.header.nonce rand.idNonce
       (node.knownSeq srcId) = .ok (whoareyou, challengeData)) :
-    step node rand state endpoint bytes =
+    step node rand now state endpoint bytes =
       ({ state with
-          challenges := setKey state.challenges ⟨srcId, endpoint⟩ ⟨whoareyou, challengeData⟩ },
+          challenges :=
+            putChallenge state.challenges ⟨srcId, endpoint⟩ ⟨whoareyou, challengeData, now⟩ },
         [whoareyou]) := by
   simp only [step, decoded, message]
   refine receiveMessage_new (fun session h => ?_) noChallenge made
   simp [noSession] at h
 
 /-- A WHOAREYOU packet from an endpoint with no pending request changes nothing. -/
-theorem step_whoareyou_unsolicited {node : Local} {rand : Randoms} {state : NodeState}
-    {endpoint : Endpoint} {bytes : ByteArray} {packet : Packet} {idNonce : Vector UInt8 16}
-    {enrSeq : UInt64}
+theorem step_whoareyou_unsolicited {node : Local} {rand : Randoms} {now : Nat}
+    {state : NodeState} {endpoint : Endpoint} {bytes : ByteArray} {packet : Packet}
+    {idNonce : Vector UInt8 16} {enrSeq : UInt64}
     (decoded : Packet.decode node.nodeId bytes = .ok packet)
     (isWhoareyou : packet.header.authdata = .whoareyou idNonce enrSeq)
-    (noRequest : state.requests.lookup endpoint = none) :
-    step node rand state endpoint bytes = (state, []) := by
+    (noRequest : state.requests[endpoint]? = none) :
+    step node rand now state endpoint bytes = (state, []) := by
   simp only [step, decoded, isWhoareyou]
   exact receiveWhoareyou_unsolicited noRequest
+
+/-! ## Bounds -/
+
+/-- Answering in a session keeps the session cache within `MAX_SESSIONS`. -/
+theorem size_answerIn_le {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
+    {key : SessionKey} {session : Session} {plaintext : ByteArray}
+    (bounded : state.sessions.size ≤ MAX_SESSIONS) :
+    (answerIn node rand now state key session plaintext).1.sessions.size ≤ MAX_SESSIONS := by
+  unfold answerIn
+  split
+  · exact bounded
+  · split
+    · exact size_putSession_le bounded
+    · exact bounded
+
+/-- A step keeps the session cache and the store of challenges within their bounds. -/
+theorem size_step_le {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
+    {endpoint : Endpoint} {bytes : ByteArray}
+    (sessions : state.sessions.size ≤ MAX_SESSIONS)
+    (challenges : state.challenges.size ≤ MAX_CHALLENGES) :
+    (step node rand now state endpoint bytes).1.sessions.size ≤ MAX_SESSIONS ∧
+      (step node rand now state endpoint bytes).1.challenges.size ≤ MAX_CHALLENGES := by
+  -- Each branch keeps a store, stores one session, stores one challenge, or erases one.
+  unfold step receiveMessage receiveWhoareyou receiveHandshake
+  dsimp only
+  repeat' split
+  all_goals first
+    | exact ⟨sessions, challenges⟩
+    | exact ⟨size_putSession_le sessions, challenges⟩
+    | exact ⟨sessions, size_putChallenge_le challenges⟩
+    | exact ⟨size_answerIn_le (size_putSession_le sessions),
+        by rw [answerIn_challenges]; exact challenges⟩
+    | exact ⟨size_answerIn_le (size_putSession_le sessions),
+        by rw [answerIn_challenges]; exact Nat.le_trans Std.TreeMap.size_erase_le challenges⟩
+
+/-- A request keeps the session cache within `MAX_SESSIONS` and leaves the challenges as they are.
+-/
+theorem size_sendRequest_le {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
+    {key : SessionKey} {unknownKey : Cryptography.Aes.Key .aes128} {plaintext : ByteArray}
+    (sessions : state.sessions.size ≤ MAX_SESSIONS) :
+    (sendRequest node rand now state key unknownKey plaintext).1.sessions.size ≤ MAX_SESSIONS ∧
+      (sendRequest node rand now state key unknownKey plaintext).1.challenges =
+        state.challenges := by
+  unfold sendRequest
+  dsimp only
+  repeat' split
+  all_goals first
+    | exact ⟨sessions, rfl⟩
+    | exact ⟨size_putSession_le sessions, rfl⟩
 
 /-! ## The handshake -/
 
 /-- After a handshake run by both nodes, node B opens what node A seals, and the other way.
 
-Node B sent a WHOAREYOU for the pending request of node A, and keeps its challenge.
+Node B sent a WHOAREYOU for the pending request of node A, and its challenge is still pending.
 
 Node A steps on it and sends a handshake packet, and node B steps on that packet.
 
 Each node has the public key of the other. -/
-theorem handshake_agree {nodeA nodeB : Local} {randA randB : Randoms}
+theorem handshake_agree {nodeA nodeB : Local} {randA randB : Randoms} {nowA nowB sentAt : Nat}
     {stateA stateA' stateB stateB' : NodeState} {endpointA endpointB : Endpoint}
     {request : Request} {maskingIv : Vector UInt8 16} {idNonce : Vector UInt8 16} {seq : UInt64}
     {whoareyou challengeData handshake : ByteArray} {replies : List ByteArray}
     {session : Session}
     (keyOfB : nodeA.publicKeyOf nodeB.nodeId = some (Point.mul nodeB.staticKey Point.generator))
     (keyOfA : nodeB.publicKeyOf nodeA.nodeId = some (Point.mul nodeA.staticKey Point.generator))
-    (pending : stateA.requests.lookup endpointB = some request)
+    (pending : stateA.requests[endpointB]? = some request)
     (toB : request.id = nodeB.nodeId)
     (made : makeWhoareyou nodeA.nodeId maskingIv request.nonce idNonce seq =
       .ok (whoareyou, challengeData))
-    (kept : stateB.challenges.lookup ⟨nodeA.nodeId, endpointA⟩ =
-      some ⟨whoareyou, challengeData⟩)
-    (stepA : step nodeA randA stateA endpointB whoareyou = (stateA', [handshake]))
-    (stepB : step nodeB randB stateB endpointA handshake = (stateB', replies))
-    (sessionA : stateA'.sessions.lookup ⟨nodeB.nodeId, endpointB⟩ = some session) :
-    (stateB'.sessions.lookup ⟨nodeA.nodeId, endpointA⟩).map
+    (kept : stateB.challenge? nowB ⟨nodeA.nodeId, endpointA⟩ =
+      some ⟨whoareyou, challengeData, sentAt⟩)
+    (stepA : step nodeA randA nowA stateA endpointB whoareyou = (stateA', [handshake]))
+    (stepB : step nodeB randB nowB stateB endpointA handshake = (stateB', replies))
+    (sessionA : stateA'.session? ⟨nodeB.nodeId, endpointB⟩ = some session) :
+    (stateB'.session? ⟨nodeA.nodeId, endpointA⟩).map
         (fun s => (s.incomingKey, s.outgoingKey)) =
       some (session.outgoingKey, session.incomingKey) := by
   obtain ⟨-, readA⟩ := Proofs.Discv5.Session.readWhoareyou_makeWhoareyou made
@@ -351,18 +646,20 @@ theorem handshake_agree {nodeA nodeB : Local} {randA randB : Randoms}
   · rename_i packet keys sealed
     simp only [Prod.mk.injEq, List.cons.injEq, and_true] at stepA
     obtain ⟨rfl, rfl⟩ := stepA
-    simp only [lookup_setKey_self, Option.some.injEq] at sessionA
+    simp only [NodeState.session?, getElem?_putSession_self, Option.map_some,
+      Option.some.injEq] at sessionA
     subst sessionA
     obtain ⟨signature, ephemeral, message, decodedB⟩ := decode_sealHandshake sealed
     have opened := Proofs.Discv5.Handshake.openHandshake_sealHandshake sealed
     simp only [step, decodedB, receiveHandshake, kept, keyOfA, Option.orElse_eq_orElse,
       Option.orElse_eq_or, Option.some_or, opened] at stepB
     let keyA : SessionKey := ⟨nodeA.nodeId, endpointA⟩
-    have answered := answerIn_keys nodeB randB
+    have answered := answerIn_keys nodeB randB nowB
       { stateB with
-        sessions := setKey stateB.sessions keyA ⟨keys, false, 0⟩
-        challenges := eraseKey stateB.challenges keyA }
-      keyA ⟨keys, false, 0⟩ request.plaintext (lookup_setKey_self _ _ _)
+        sessions := putSession stateB.sessions nowB keyA ⟨keys, false, 0⟩
+        challenges := stateB.challenges.erase keyA }
+      keyA ⟨keys, false, 0⟩ request.plaintext
+      (by simp [NodeState.session?, getElem?_putSession_self])
     rw [stepB] at answered
     simpa [Session.incomingKey, Session.outgoingKey] using answered
   · simp at stepA

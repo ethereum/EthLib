@@ -94,15 +94,16 @@ def answers_request(request: bytes, answer: bytes) -> bool:
 
 
 def node_step(
-    node: tuple, randoms: tuple, state: tuple, ip: bytes, port: int, packet: bytes
+    node: tuple, randoms: tuple, now: int, state: tuple, ip: bytes, port: int, packet: bytes
 ) -> tuple[tuple, list[bytes]]:
-    """A node's state after a packet from an endpoint, and the packets it sends back."""
-    return _native.discv5_node_step(node, randoms, state, ip, port, packet)
+    """A node's state after a packet from an endpoint at `now` milliseconds, and its answers."""
+    return _native.discv5_node_step(node, randoms, now, state, ip, port, packet)
 
 
 def node_send(
     node: tuple,
     randoms: tuple,
+    now: int,
     state: tuple,
     node_id: bytes,
     ip: bytes,
@@ -110,8 +111,10 @@ def node_send(
     unknown_key: bytes,
     plaintext: bytes,
 ) -> tuple[tuple, list[bytes]]:
-    """A node's state after it sends a request to a peer, and the packet it sends."""
-    return _native.discv5_node_send(node, randoms, state, node_id, ip, port, unknown_key, plaintext)
+    """A node's state after it sends a request to a peer at `now` milliseconds, and the packet."""
+    return _native.discv5_node_send(
+        node, randoms, now, state, node_id, ip, port, unknown_key, plaintext
+    )
 
 
 def talk_response(request: bytes) -> bytes:

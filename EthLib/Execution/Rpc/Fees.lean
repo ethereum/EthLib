@@ -35,9 +35,28 @@ structure Percentile where
   exponent : Nat
   deriving DecidableEq, Repr
 
+/-- Whether `a * 10^x` is below `b * 10^y`, without a power of 10 far larger than the operands. -/
+def scaledLt (a x b y : Nat) : Bool :=
+  -- A JSON number can carry an exponent of billions, which no power of 10 in memory reaches.
+  --
+  -- So a power is built only when its exponent is at most the bit length of the other side.
+  --
+  -- Divide both sides by the smaller power of 10, and let `d` be the difference of the exponents.
+  if y ≤ x then
+    -- Compare `a * 10^d` with `b`.
+    --
+    -- When `2^d` exceeds `b`, so does `10^d`, and only `a = 0` stays below `b`.
+    if b.log2 < x - y then a = 0 && 0 < b else a * 10 ^ (x - y) < b
+  else
+    -- Compare `a` with `b * 10^d`.
+    --
+    -- When `2^d` exceeds `a`, so does `10^d`, and any `b` other than 0 makes the right side larger.
+    if a.log2 < y - x then 0 < b else a < b * 10 ^ (y - x)
+
 /-- One percentile is below another. -/
 def Percentile.lt (p q : Percentile) : Bool :=
-  p.num * 10 ^ q.exponent < q.num * 10 ^ p.exponent
+  -- `p.num / 10^p.exponent < q.num / 10^q.exponent`, with both sides multiplied by the powers.
+  scaledLt p.num q.exponent q.num p.exponent
 
 /-- A reward percentile: a JSON number from 0 to 100.
 
@@ -46,7 +65,7 @@ def percentile : Json → Read Percentile
   -- A JSON number `m × 10^-e`, read exactly, from 0 to 100 as the schema bounds it.
   | .num ⟨m, e⟩ =>
     if m < 0 then reject "rewardPercentile: below 0"
-    else if 100 * 10 ^ e < m.toNat then reject "rewardPercentile: above 100"
+    else if scaledLt 100 e m.toNat 0 then reject "rewardPercentile: above 100"
     else pure ⟨m.toNat, e⟩
   | _ => reject "rewardPercentile: not a number"
 
@@ -68,8 +87,10 @@ def tipAt (p : Percentile) (total : Nat) : Nat → List (Nat × Nat) → Nat
   -- The last transaction gives its tip when none before it reached the share.
   | _, [(tip, _)] => tip
   -- The first transaction at which the gas so far reaches `p / 100` of the total, compared exactly.
+  --
+  -- That is `p.num * total ≤ (before + gas) * 100 * 10^p.exponent`.
   | before, (tip, gas) :: rest =>
-    if p.num * total ≤ (before + gas) * 100 * 10 ^ p.exponent then tip
+    if !scaledLt ((before + gas) * 100) p.exponent (p.num * total) 0 then tip
     else tipAt p total (before + gas) rest
 
 /-- The fee history of a range of blocks that ends at a newest block, before it is written as JSON.

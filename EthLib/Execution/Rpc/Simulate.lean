@@ -245,7 +245,7 @@ structure SimulateChoices where
   blockTime_pos : 0 < blockTime := by decide
   /-- The most blocks of a simulation, gap blocks included. -/
   maxBlocks : Nat := 256
-  /-- The gas budget of a whole simulation, which each call spends and which caps a default gas.
+  /-- The gas budget of a whole simulation, which each call spends and which bounds its gas limit.
 
   The fixtures take 50,000,000. -/
   gasCap : Nat := 50000000

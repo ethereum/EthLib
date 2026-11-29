@@ -29,8 +29,8 @@ structure Binding where
 
 /-- The Python type of the state of a discv5 node: its sessions, challenges and requests. -/
 def discv5StateType : String :=
-  "tuple[list[tuple[bytes, bytes, int, bytes, bytes, bool, int]], " ++
-    "list[tuple[bytes, bytes, int, bytes, bytes]], " ++
+  "tuple[list[tuple[bytes, bytes, int, bytes, bytes, bool, int, int]], " ++
+    "list[tuple[bytes, bytes, int, bytes, bytes, int]], " ++
     "list[tuple[bytes, int, bytes, bytes, bytes]]]"
 
 /-- The Python type of a deposit tree: its subtrees in preorder, its count, its finalized block. -/
@@ -567,13 +567,13 @@ def bindings : List Binding := [
     [], some "Discv5Error"⟩,
   ⟨"discv5_node_step", `EthLib.Networking.Discv5.Exports.nodeStepExport,
     "(node: tuple[bytes, bytes, bytes, int, list[tuple[bytes, bytes, int]], bytes | None], " ++
-      "randoms: tuple[bytes, bytes, bytes, bytes], state: " ++ discv5StateType ++
+      "randoms: tuple[bytes, bytes, bytes, bytes], now: int, state: " ++ discv5StateType ++
       ", ip: bytes, port: int, packet: bytes) -> " ++
       "tuple[" ++ discv5StateType ++ ", list[bytes]]",
     [], some "Discv5Error"⟩,
   ⟨"discv5_node_send", `EthLib.Networking.Discv5.Exports.nodeSendExport,
     "(node: tuple[bytes, bytes, bytes, int, list[tuple[bytes, bytes, int]], bytes | None], " ++
-      "randoms: tuple[bytes, bytes, bytes, bytes], state: " ++ discv5StateType ++
+      "randoms: tuple[bytes, bytes, bytes, bytes], now: int, state: " ++ discv5StateType ++
       ", node_id: bytes, ip: bytes, port: int, " ++
       "unknown_key: bytes, plaintext: bytes) -> tuple[" ++ discv5StateType ++ ", list[bytes]]",
     [], some "Discv5Error"⟩,
@@ -1542,8 +1542,8 @@ def bindings : List Binding := [
       "tuple[bytes, int, int] | None",
     [], some "Devp2pError"⟩,
   ⟨"devp2p_session", `EthLib.Execution.Network.Exports.sessionExport,
-    "(hello: bytes, frames: list[bytes]) -> " ++
-      "list[tuple[str, str, bytes, int, int, bytes, bool]]",
+    "(hello: bytes, remote: bytes, frames: list[bytes]) -> " ++
+      "list[tuple[str, str, bytes, int, int, bytes, bool, int | None]]",
     [`EthLib.Networking.Devp2p.SessionError], some "Devp2pError"⟩,
   ⟨"discv4_decode", `EthLib.Networking.Discv4.Exports.decodeExport,
     "(packet: bytes) -> bytes",
@@ -1555,12 +1555,13 @@ def bindings : List Binding := [
     "(sender: bytes, record: bytes) -> bool",
     [], some "Discv4Error"⟩,
   ⟨"discv4_receive", `EthLib.Networking.Discv4.Exports.receiveExport,
-    "(now: int, ip: bytes, port: int, last_ping: bytes | None, last_pong: int | None, " ++
+    "(now: int, key: bytes, ip: bytes, port: int, last_ping: bytes | None, " ++
+      "last_pong: int | None, " ++
       "packet: bytes, expiration: int, enr_seq: int | None, record: bytes, nodes: bytes) -> " ++
       "tuple[tuple[bytes | None, int | None], list[bytes]]",
     [`EthLib.Networking.Discv4.Discv4Error], some "Discv4Error"⟩,
   ⟨"discv4_accept_enr_response", `EthLib.Networking.Discv4.Exports.acceptEnrResponseExport,
-    "(request: bytes, response: bytes) -> bool",
+    "(queried: bytes, request: bytes, response: bytes) -> bool",
     [`EthLib.Networking.Discv4.Discv4Error], some "Discv4Error"⟩,
   ⟨"dnsdisc_parse_entry", `EthLib.Networking.DnsDisc.Exports.parseEntryExport,
     "(text: str) -> dict[str, Any]",
@@ -1849,7 +1850,7 @@ def bindings : List Binding := [
     "(peer_id: bytes) -> bytes",
     [`EthLib.Networking.Libp2p.IdentityError], some "Libp2pIdentityError"⟩,
   ⟨"gossip_message_id", `EthLib.Networking.Gossip.messageId,
-    "(fork: str, topic: bytes, data: bytes) -> bytes",
+    "(fork: str, max_payload_size: int, topic: bytes, data: bytes) -> bytes",
     [], some "GossipError"⟩,
   ⟨"gossip_decode_payload", `EthLib.Networking.Gossip.decodePayload,
     "(max_payload_size: int, type_bound: int, data: bytes) -> bytes",
@@ -1864,7 +1865,9 @@ def bindings : List Binding := [
     "(slot_duration_ms: int, slots_per_epoch: int) -> dict[str, Any]",
     [], some "GossipError"⟩,
   ⟨"gossip_receive_rpc", `EthLib.Networking.Gossip.Exports.receiveRpcOf,
-    "(fork: str, params: dict[str, Any], backoff_ms: int, prune_backoff_ms: int, " ++
+    "(fork: str, max_payload_size: int, params: dict[str, Any], choices: dict[str, Any], " ++
+      "backoff_ms: int, " ++
+      "prune_backoff_ms: int, " ++
       "standing: list[tuple[bytes, dict[str, Any]]], " ++
       "validation: list[tuple[bytes, str | tuple[str, str]]], now: int, src: bytes, " ++
       "rpc: dict[str, Any], state: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]",
@@ -1879,7 +1882,7 @@ def bindings : List Binding := [
       "tuple[dict[str, Any], dict[str, Any]]",
     [], some "GossipError"⟩,
   ⟨"gossip_publish", `EthLib.Networking.Gossip.Exports.publishOf,
-    "(fork: str, params: dict[str, Any], choices: dict[str, Any], " ++
+    "(fork: str, max_payload_size: int, params: dict[str, Any], choices: dict[str, Any], " ++
       "standing: list[tuple[bytes, dict[str, Any]]], now: int, message: dict[str, Any], " ++
       "state: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]",
     [], some "GossipError"⟩,
@@ -1943,7 +1946,7 @@ def bindings : List Binding := [
       `EthLib.Networking.Rlpx.Ecies.EciesError], some "RlpxError"⟩,
   ⟨"rlpx_respond", `EthLib.Networking.Rlpx.Exports.respondExport,
     "(static_key: bytes, ephemeral_key: bytes, nonce: bytes, r: bytes, iv: bytes, " ++
-      "padding: bytes, auth: bytes, probe: bytes) -> tuple[bytes, bytes]",
+      "padding: bytes, auth: bytes, probe: bytes) -> tuple[bytes, bytes, bytes]",
     [`EthLib.Networking.Rlpx.HandshakeError,
       `EthLib.Networking.Rlpx.Ecies.EciesError], some "RlpxError"⟩,
   ⟨"rlpx_recipient_secrets", `EthLib.Networking.Rlpx.Exports.recipientSecretsExport,

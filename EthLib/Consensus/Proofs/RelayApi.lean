@@ -15,7 +15,9 @@ import EthLib.Base.Proofs.Toolchain.JsonBasic
 /-!
 # Proofs: what a relay keeps from a submission, and the bid it serves
 
-A submission for the slot of a store replaces the entry of its builder, whatever the values.
+A signed submission for the slot of a store replaces the entry of its builder, whatever the values.
+
+A submission whose signature does not verify changes nothing.
 
 The served bid holds the header, the value, the key and, from Deneb, the commitments of the bundle.
 -/
@@ -30,43 +32,62 @@ variable {preset : Preset} {fork : Fork}
 
 namespace RelayApi
 
-/-- After a submission for the slot of the store, the entry of its builder is that submission.
+/-- After a signed submission for the slot of the store, its builder's entry is that submission.
 
 This holds whatever the value of the entry before, even when it was higher. -/
 theorem SubmissionStore.submit_overwrites (store : SubmissionStore preset fork)
-    {request : SubmitBlockRequest preset fork} (slot : request.message.slot = store.slot) :
-    (store.submit request).get request.message.builderPubkey = some request := by
-  simp [SubmissionStore.submit, SubmissionStore.get, slot]
+    {config : Config} {checks : SignatureChecks} {request : SubmitBlockRequest preset fork}
+    (slot : request.message.slot = store.slot)
+    (signed : verifyBuilderApiSignature config checks request.message request.message.builderPubkey
+      request.signature = .ok true) :
+    (store.submit config checks request).get request.message.builderPubkey = some request := by
+  simp [SubmissionStore.submit, SubmissionStore.get, slot, signed]
 
-/-- A submission leaves the entries of other builders unchanged. -/
-theorem SubmissionStore.submit_other (store : SubmissionStore preset fork)
-    (request : SubmitBlockRequest preset fork) {pubkey : BLSPubkey}
-    (other : pubkey ≠ request.message.builderPubkey) :
-    (store.submit request).get pubkey = store.get pubkey := by
+/-- A submission whose signature does not verify leaves the store as it was. -/
+theorem SubmissionStore.submit_of_not_signed (store : SubmissionStore preset fork)
+    {config : Config} {checks : SignatureChecks} {request : SubmitBlockRequest preset fork}
+    (unsigned : verifyBuilderApiSignature config checks request.message
+      request.message.builderPubkey request.signature ≠ .ok true) :
+    store.submit config checks request = store := by
   unfold SubmissionStore.submit
   split
-  · unfold SubmissionStore.get
-    dsimp only
-    rw [List.find?_cons_of_neg (by simpa using fun h => other h.symm)]
-    induction store.entries with
-    | nil => rfl
-    | cons head rest ih =>
-      by_cases same : head.message.builderPubkey = request.message.builderPubkey
-      · have mine : ¬head.message.builderPubkey = pubkey := fun h => other (h.symm.trans same)
-        rw [List.filter_cons_of_neg (by simpa using same),
-          List.find?_cons_of_neg (by simpa using mine), ih]
-      · rw [List.filter_cons_of_pos (by simpa using same)]
-        by_cases mine : head.message.builderPubkey = pubkey
-        · rw [List.find?_cons_of_pos (by simpa using mine),
-            List.find?_cons_of_pos (by simpa using mine)]
-        · rw [List.find?_cons_of_neg (by simpa using mine),
+  · split
+    · contradiction
+    · rfl
+  · rfl
+
+/-- A submission leaves the entries of other builders unchanged. -/
+theorem SubmissionStore.submit_other (store : SubmissionStore preset fork) (config : Config)
+    (checks : SignatureChecks) (request : SubmitBlockRequest preset fork) {pubkey : BLSPubkey}
+    (other : pubkey ≠ request.message.builderPubkey) :
+    (store.submit config checks request).get pubkey = store.get pubkey := by
+  unfold SubmissionStore.submit
+  split
+  · split
+    · unfold SubmissionStore.get
+      dsimp only
+      rw [List.find?_cons_of_neg (by simpa using fun h => other h.symm)]
+      induction store.entries with
+      | nil => rfl
+      | cons head rest ih =>
+        by_cases same : head.message.builderPubkey = request.message.builderPubkey
+        · have mine : ¬head.message.builderPubkey = pubkey := fun h => other (h.symm.trans same)
+          rw [List.filter_cons_of_neg (by simpa using same),
             List.find?_cons_of_neg (by simpa using mine), ih]
+        · rw [List.filter_cons_of_pos (by simpa using same)]
+          by_cases mine : head.message.builderPubkey = pubkey
+          · rw [List.find?_cons_of_pos (by simpa using mine),
+              List.find?_cons_of_pos (by simpa using mine)]
+          · rw [List.find?_cons_of_neg (by simpa using mine),
+              List.find?_cons_of_neg (by simpa using mine), ih]
+    · rfl
   · rfl
 
 /-- A submission for another slot leaves the store as it was. -/
 theorem SubmissionStore.submit_other_slot (store : SubmissionStore preset fork)
-    {request : SubmitBlockRequest preset fork} (slot : request.message.slot ≠ store.slot) :
-    store.submit request = store := by
+    {config : Config} {checks : SignatureChecks} {request : SubmitBlockRequest preset fork}
+    (slot : request.message.slot ≠ store.slot) :
+    store.submit config checks request = store := by
   simp [SubmissionStore.submit, slot]
 
 /-! ## The data API -/

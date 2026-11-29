@@ -2,6 +2,7 @@ module
 
 public import EthLib.Networking.Devp2p.Session
 public import EthLib.Networking.Proofs.Devp2p.P2p
+public import EthLib.Networking.Proofs.Rlpx.Handshake
 import EthLib.Base.Proofs.CodeInjective
 
 /-!
@@ -30,28 +31,66 @@ theorem DisconnectReason.toNat_of_ofNat? {n : Nat} {reason : DisconnectReason}
   split at h <;> cases h <;> rfl
 
 /-- Before the peer's Hello, a frame whose ID is neither Hello nor Disconnect is rejected. -/
-theorem receive_beforeHello {length : Capability → Nat} {ours : Hello} {frameData rest : ByteArray}
-    {id : Nat} (split : splitFrame frameData = .ok (id, rest)) (notHello : id ≠ 0x00)
+theorem receive_beforeHello {length : Capability → Nat} {ours : Hello}
+    {remote : Cryptography.Secp256k1.Point} {frameData rest : ByteArray} {id : Nat}
+    (split : splitFrame frameData = .ok (id, rest)) (notHello : id ≠ 0x00)
     (notDisconnect : id ≠ 0x01) :
-    receive length ours .awaitHello frameData = .error (.beforeHello id) := by
+    receive length ours (.awaitHello remote) frameData = .error (.beforeHello id) := by
   have hc : (id != 0x00 && id != 0x01) = true := by simpa using ⟨notHello, notDisconnect⟩
   simp only [receive, split, Except.mapError, bind, Except.bind, hc, ↓reduceIte]
   rfl
 
-/-- Before the peer's Hello, the peer's Hello opens the session.
+/-- Before the peer's Hello, a Hello with the key of the handshake opens the session.
 
 The session holds the shared capabilities with their IDs, and the Snappy flag of both versions. -/
 theorem receive_hello_active {length : Capability → Nat} {ours theirs : Hello}
-    {data frame : ByteArray} (encoded : encode (Message.hello theirs).toItem = .ok data)
-    (framed : encodeMessage false (.hello theirs) = .ok frame) :
-    receive length ours .awaitHello frame =
+    {remote : Cryptography.Secp256k1.Point} {data frame : ByteArray}
+    (encoded : encode (Message.hello theirs).toItem = .ok data)
+    (framed : encodeMessage false (.hello theirs) = .ok frame)
+    (named : theirs.nodeId = Rlpx.encodePublicKey remote) :
+    receive length ours (.awaitHello remote) frame =
       .ok (.active ours theirs (snappyEnabled ours.protocolVersion theirs.protocolVersion)
         (negotiate length ours.capabilities theirs.capabilities),
         some (.p2p (.hello theirs)), []) := by
   obtain ⟨rest, hs, hb⟩ := decodeBody_encodeMessage_false encoded framed
   simp only [Message.id] at hs hb
-  simp only [receive, hs, hb, Except.mapError, bind, Except.bind]
+  simp only [receive, hs, hb, Except.mapError, bind, Except.bind, named]
   rfl
+
+/-- Before the peer's Hello, a Hello that names another key than the handshake's closes the session.
+
+The session sends a Disconnect for an unexpected identity, `0x09`, and reports no message. -/
+theorem receive_hello_unexpectedIdentity {length : Capability → Nat} {ours theirs : Hello}
+    {remote : Cryptography.Secp256k1.Point} {data frame : ByteArray}
+    (encoded : encode (Message.hello theirs).toItem = .ok data)
+    (framed : encodeMessage false (.hello theirs) = .ok frame)
+    (other : theirs.nodeId ≠ Rlpx.encodePublicKey remote) :
+    receive length ours (.awaitHello remote) frame =
+      .ok (.closed (some 0x09), none, [.sendDisconnect .unexpectedIdentity]) := by
+  obtain ⟨rest, hs, hb⟩ := decodeBody_encodeMessage_false encoded framed
+  simp only [Message.id] at hs hb
+  simp only [receive, hs, hb, Except.mapError, bind, Except.bind, other]
+  rfl
+
+/-- After the recipient's handshake, a Hello that names another key than `auth` closes the session.
+
+The key that the session keeps is the one that `initiator-pubk` of `auth` encodes.
+
+The session sends a Disconnect for an unexpected identity, `0x09`. -/
+theorem receive_hello_of_respond {length : Capability → Nat} {ours theirs : Hello}
+    {keys : Rlpx.Keys} {sealing : Rlpx.Sealing} {auth ack data frame : ByteArray}
+    {remote : Cryptography.Secp256k1.Point} {secrets : Rlpx.Secrets}
+    (responded : Rlpx.respond keys sealing auth = .ok (ack, remote, secrets))
+    (encoded : encode (Message.hello theirs).toItem = .ok data)
+    (framed : encodeMessage false (.hello theirs) = .ok frame) :
+    ∃ msg remoteEphemeral,
+      Rlpx.readAuth keys.staticKey auth = .ok (msg, remote, remoteEphemeral) ∧
+      (theirs.nodeId ≠ msg.initiatorPubkey →
+        receive length ours (.awaitHello remote) frame =
+          .ok (.closed (some 0x09), none, [.sendDisconnect .unexpectedIdentity])) := by
+  obtain ⟨msg, remoteEphemeral, read, named, -⟩ := Rlpx.exists_readAuth_of_respond responded
+  exact ⟨msg, remoteEphemeral, read, fun other =>
+    receive_hello_unexpectedIdentity encoded framed (named ▸ other)⟩
 
 /-- Among ID blocks that do not overlap, the search for an ID finds the block that holds it. -/
 private theorem find?_of_pairwise {length : Capability → Nat} :

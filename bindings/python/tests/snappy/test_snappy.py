@@ -176,6 +176,12 @@ def test_skipped_chunks() -> None:
     assert snappy.decode_frames(stream) == b""
 
 
+def test_million_padding_chunks() -> None:
+    # Each padding chunk adds nothing, and the decoder reads them all without running out of stack.
+    stream = STREAM_IDENTIFIER + bytes.fromhex("fe000000") * 1_000_000
+    assert snappy.decode_frames(stream + FRAMED_DIGITS[len(STREAM_IDENTIFIER) :]) == b"123456789"
+
+
 def test_encode_frames_python_snappy() -> None:
     # The encoder that compresses writes both python-snappy streams, byte for byte.
     # The digits do not compress, so their chunk stays uncompressed.

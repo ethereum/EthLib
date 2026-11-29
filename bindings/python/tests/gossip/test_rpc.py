@@ -520,6 +520,22 @@ def test_bytes_that_are_not_protobuf(data: bytes, fault: str) -> None:
     assert info.value.code == 101
 
 
+def test_many_empty_groups_are_skipped() -> None:
+    # Each empty group of field 9 takes two bytes: its start key, then its end key.
+    #
+    # Skipping a group must not depend on the length of the rest of the input.
+    data = (_varint(9 << 3 | 3) + _varint(9 << 3 | 4)) * 200_000
+    assert rpc.decode(MAX_PAYLOAD_SIZE, data) == rpc.Rpc()
+
+
+def test_a_group_cut_after_a_record() -> None:
+    # A group holds one varint record, and the input ends before its end key.
+    data = _varint(9 << 3 | 3) + _uint(1, 1)
+    with raises(rpc.GossipError, PROTOBUF + "truncated 1 0)") as info:
+        rpc.decode(MAX_PAYLOAD_SIZE, data)
+    assert info.value.code == 101
+
+
 def test_key_cut_inside_its_varint() -> None:
     data = b"\x8a"
     message = (

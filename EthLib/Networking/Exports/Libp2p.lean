@@ -208,6 +208,7 @@ def mplexSessionMessage : Mplex.MplexSessionError → String
   | .reusedId i l => s!"stream {i} (opened locally: {l}) was opened before"
   | .unknownStream i l => s!"stream {i} (opened locally: {l}) is unknown"
   | .writeAfterClose i l => s!"write on stream {i} (opened locally: {l}) after its close or reset"
+  | .closedStream i l => s!"write on stream {i} (opened locally: {l}) after it closed both ways"
 
 /-- A refused mplex frame reaches Python with its code, and its message names the fault. -/
 instance : ExportError Mplex.MplexSessionError where
@@ -229,7 +230,7 @@ def mplexFrames (data : List UInt8) : Except Mplex.MplexError (List Mplex.Frame)
 
 Each event says whether this side receives its bytes, and holds whole frames.
 
-The streams come as their ID, whether this side opened them, and their state.
+The open streams come in order of ID, each with whether this side opened it and its state.
 
 A frame that does not decode, or that the side refuses, raises its error.
 
@@ -237,13 +238,17 @@ The error names the index of the event. -/
 @[export eth_mplex_session]
 def mplexSessionExport (args : PyValue) : Result PyValue :=
   pyExport (fun (events : List (Bool × ByteArray)) => do
-    let mut streams : Mplex.Streams := []
+    let mut streams : Mplex.Streams := {}
     for ((received, data), index) in events.zipIdx do
       let frames ← toResult s!"event {index}: mplex frame rejected" (mplexFrames data.data.toList)
       for frame in frames do
         streams ← toResult s!"event {index}" (Mplex.step received streams frame)
-    -- Each stream crosses as its ID, whether this side opened it, and its state name.
-    return streams.map fun ((id, opened), state) => (id, opened, mplexStateName state)) args
+    -- Each open stream crosses as its ID, whether this side opened it, and its state name.
+    --
+    -- They come in order of ID, the stream that this side opened first for one ID.
+    let ours := streams.ours.toList.map fun (id, state) => (id, true, mplexStateName state)
+    let theirs := streams.theirs.toList.map fun (id, state) => (id, false, mplexStateName state)
+    return (ours ++ theirs).mergeSort fun a b => a.1 ≤ b.1) args
 
 /-- The bytes of a valid yamux frame. -/
 @[export eth_yamux_encode]
@@ -280,7 +285,7 @@ def yamuxSessionMessage : Yamux.YamuxSessionError → String
   | .reusedId i => s!"stream {i} was opened before"
   | .unknownStream i => s!"stream {i} is unknown"
   | .unexpectedAck i => s!"unexpected ACK on stream {i}"
-  | .afterReset i => s!"frame on stream {i} after its reset"
+  | .closedStream i => s!"frame on stream {i} after it closed"
   | .afterFin i => s!"data or FIN on stream {i} after its writer's FIN"
   | .windowExceeded i l w => s!"data of {l} bytes on stream {i} exceeds its window of {w}"
   | .missingAck i => s!"frame on stream {i} without ACK or RST before its ACK"
@@ -307,7 +312,7 @@ The first argument says whether this side is the client.
 
 Each event says whether this side receives its bytes, and holds whole frames.
 
-The streams come as their ID, their state, and the windows to send and to receive.
+The open streams come in order of ID, each with its state and the windows to send and to receive.
 
 Then come whether the side received Go Away, and the bytes of the frames it sends back.
 
@@ -322,12 +327,14 @@ def yamuxSessionExport (args : PyValue) : Result PyValue :=
     for ((received, data), index) in events.zipIdx do
       let frames ← toResult s!"event {index}: yamux frame rejected" (yamuxFrames data.data.toList)
       for frame in frames do
+        -- The reply reads the session before the frame, as a refusal of a new stream does.
+        let before := session
         session ← toResult s!"event {index}" (Yamux.step received session frame)
         if received then
-          replies := replies ++ (Yamux.reply frame).toArray.map
+          replies := replies ++ (Yamux.reply before frame).toArray.map
             fun r => (⟨(Yamux.encode r).toArray⟩ : ByteArray)
     -- Each stream crosses as its ID, its state name, and the windows to send and to receive.
-    let streams := session.streams.map fun ((id, s) : UInt32 × Yamux.Stream) =>
+    let streams := session.streams.toList.map fun ((id, s) : UInt32 × Yamux.Stream) =>
       (id.toNat, yamuxStateName s.state, s.sendWindow, s.recvWindow)
     -- Then come whether the side received Go Away, and the bytes of the frames it sends back.
     return (streams, session.goneAway, replies.toList)) args

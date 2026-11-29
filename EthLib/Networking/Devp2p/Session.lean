@@ -98,15 +98,17 @@ def DisconnectReason.ofNat? : Nat → Option DisconnectReason
 
 /-- The phase of a session. -/
 inductive Phase where
-  /-- No Hello has been received yet. -/
-  | awaitHello
+  /-- No Hello has been received yet.
+
+  The key is the peer's static public key from the RLPx handshake, which its Hello must name. -/
+  | awaitHello (remote : Cryptography.Secp256k1.Point)
   /-- Both Hello messages have passed.
 
   The flag says whether later messages are compressed.
 
   The list gives the first ID of each shared capability. -/
   | active (ours theirs : Hello) (snappy : Bool) (offsets : List (Capability × Nat))
-  /-- A Disconnect has been received, with its reason if it had one. -/
+  /-- A Disconnect has been received or sent, with its reason if it had one. -/
   | closed (reason : Option Nat)
 
 /-- The phase that the peer's Hello opens, given our own Hello and the IDs each capability takes. -/
@@ -145,6 +147,8 @@ inductive Event where
 inductive Action where
   /-- A Pong, which a Ping asks for. -/
   | sendPong
+  /-- A Disconnect with a reason, which closes the session. -/
+  | sendDisconnect (reason : DisconnectReason)
 deriving DecidableEq, Repr
 
 /-- Every way the session rejects a frame. -/
@@ -184,7 +188,7 @@ def receive (length : Capability → Nat) (ours : Hello) (phase : Phase) (frameD
   --
   -- So EthLib rejects every frame after it.
   | .closed _ => throw .closed
-  | .awaitHello =>
+  | .awaitHello remote =>
     -- `frame-data = msg-id || msg-data`.
     let (id, rest) ← (splitFrame frameData).mapError .message
     -- Both sides must send either Hello or a Disconnect message first.
@@ -202,7 +206,18 @@ def receive (length : Capability → Nat) (ours : Hello) (phase : Phase) (frameD
     -- Implementations must ignore any difference in protocol version, so no version fails.
     --
     -- Open point: EthLib never rejects a Hello for its version.
-    | .hello theirs => return (.opened length ours theirs, some (.p2p (.hello theirs)), [])
+    --
+    -- `nodeId` is the secp256k1 public key corresponding to the node's private key.
+    --
+    -- Not in the source: it must be the static key that the RLPx handshake authenticated.
+    --
+    -- A Hello that names another key gets a Disconnect for an unexpected identity, `0x09`.
+    | .hello theirs =>
+      if theirs.nodeId = Rlpx.encodePublicKey remote then
+        return (.opened length ours theirs, some (.p2p (.hello theirs)), [])
+      else
+        let reason := DisconnectReason.unexpectedIdentity
+        return (.closed (some reason.toNat), none, [.sendDisconnect reason])
     -- A Disconnect may come instead of Hello, and it closes the session.
     --
     -- Open point: EthLib does not check the identities that some reasons of Disconnect name.

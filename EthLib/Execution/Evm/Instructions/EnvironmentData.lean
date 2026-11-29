@@ -63,9 +63,15 @@ def blockHash (hashes : List Hash32) (current n : Nat) : U256 :=
     --
     -- No list is too short inside the window on a chain whose recent blocks are linked.
     --
-    -- The hashes must also number at least 255, or the number of the last block when fewer.
+    -- The hashes must also number at least 256, or the number of the current block when fewer.
     | none => 0
   else 0
+
+/-- Whether the hashes before block `current` hold the hash of block `n`, for BLOCKHASH.
+
+A block outside the window of the 256 blocks before the current one needs no hash. -/
+def hashKnown (hashes : List Hash32) (current n : Nat) : Bool :=
+  !(decide (n < current) && decide (current ≤ n + 256)) || (hashes.reverse[current - n - 1]?).isSome
 
 /-- BLOCKHASH: replace a block number with the hash of that block. -/
 def blockhashStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
