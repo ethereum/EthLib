@@ -3,12 +3,13 @@
 import argparse
 import ast
 import re
-import subprocess
 import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal, TypeGuard
+
+from git_files import GitError, listed_files
 
 ROOT: Final = Path(__file__).resolve().parent.parent
 
@@ -170,67 +171,12 @@ def read_allowlist(root: Path) -> tuple[set[tuple[str, str, Rule]], list[str]]:
     return entries, problems
 
 
-def git(root: Path, *args: str) -> str:
-    """The standard output of a git command run at the root."""
-    return subprocess.run(
-        ["git", *args], check=True, capture_output=True, text=True, cwd=root
-    ).stdout
-
-
-def package_files(root: Path) -> list[str]:
-    """The Python files of the package that git tracks or would add, by relative path."""
-    listed = git(
-        root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", str(PACKAGE)
-    )
-    paths = sorted({name for name in listed.split("\0") if name.endswith(".py")})
-    return [path for path in paths if (root / path).is_file()]
-
-
-def changed_lines(root: Path, base: str) -> dict[str, set[int]]:
-    """Map each Python file of the package to the lines that the branch adds to it."""
-    merge_base = git(root, "merge-base", base, "HEAD").strip()
-    # Fixed prefixes and unquoted paths, whatever the git configuration of the checkout says.
-    diff = git(
-        root,
-        "-c",
-        "core.quotePath=false",
-        "diff",
-        "--unified=0",
-        "--no-color",
-        "--no-ext-diff",
-        "--src-prefix=a/",
-        "--dst-prefix=b/",
-        merge_base,
-        "--",
-        str(PACKAGE),
-    )
-    result: dict[str, set[int]] = {}
-    path = None
-    for line in diff.splitlines():
-        if line.startswith("+++ "):
-            target = line[4:]
-            path = target[2:] if target.startswith("b/") else None
-            continue
-        hunk = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", line)
-        if hunk and path is not None:
-            first = int(hunk.group(1))
-            count = int(hunk.group(2)) if hunk.group(2) is not None else 1
-            result.setdefault(path, set()).update(range(first, first + count))
-    # `git diff` lists no untracked file, so every line of a new file counts.
-    untracked = git(root, "ls-files", "-z", "--others", "--exclude-standard", "--", str(PACKAGE))
-    for path in filter(None, untracked.split("\0")):
-        if not path.endswith(".py"):
-            continue
-        count = len((root / path).read_text(encoding="utf-8").splitlines())
-        result[path] = set(range(1, count + 1))
-    return result
-
-
 def check_all(root: Path) -> list[str]:
     """Each conversion outside the allowlist, and each allowlist entry that matches none."""
     allowed, problems = read_allowlist(root)
     used: set[tuple[str, str, Rule]] = set()
-    for path in package_files(root):
+    # The star of a pathspec matches a slash too, so the glob reaches every subpackage.
+    for path in listed_files(root, f"{PACKAGE.as_posix()}/*.py"):
         for item in findings(path, (root / path).read_text(encoding="utf-8")):
             key = (item.path, item.function, item.rule)
             if key in allowed:
@@ -239,18 +185,6 @@ def check_all(root: Path) -> list[str]:
                 problems.append(message(item))
     for path, function, rule in sorted(allowed - used):
         problems.append(f"{ALLOWLIST}: {path} {function} {rule} matches nothing; remove the entry")
-    return problems
-
-
-def check_base(root: Path, base: str) -> list[str]:
-    """Each conversion on a line that the branch adds, unless the allowlist names it."""
-    allowed, problems = read_allowlist(root)
-    for path, lines in sorted(changed_lines(root, base).items()):
-        if not path.endswith(".py") or not (root / path).is_file():
-            continue
-        for item in findings(path, (root / path).read_text(encoding="utf-8")):
-            if item.line in lines and (item.path, item.function, item.rule) not in allowed:
-                problems.append(message(item))
     return problems
 
 
@@ -265,9 +199,11 @@ def message(item: Finding) -> str:
 def main(argv: Sequence[str]) -> int:
     """Print each finding and each allowlist problem, and return the exit code."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base", help="check only the lines changed since the merge base")
-    args = parser.parse_args(argv[1:])
-    problems = check_base(ROOT, args.base) if args.base else check_all(ROOT)
+    parser.parse_args(argv[1:])
+    try:
+        problems = check_all(ROOT)
+    except GitError as error:
+        parser.error(str(error))
     for problem in problems:
         print(problem, file=sys.stderr)
     return 1 if problems else 0

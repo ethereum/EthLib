@@ -25,28 +25,35 @@ open Completeness HiddenCost GraphView
 set_option maxRecDepth 10000
 attribute [local instance] Classical.propDecidable
 
+section Honest
+
+variable {H : Type} [HonestReads H HashInput]
+
 /-- Private draws are uniform, hash queries read a fixed function and reveals read a fixed table.
 
-Ticks of honest work return at once, and the trace keeps their cost. -/
+Ticks of honest work return at once, and the trace keeps their cost.
+
+An honest read reads the fixed function at its raw input. -/
 noncomputable def fixedCostP (f : HashInput → HashOutput) (table : HiddenGraph.Table) :
-    QueryImpl CostSpec ProbComp
+    QueryImpl (CostSpec H) ProbComp
   | .inl (.inl draw) => liftM (unifSpec.query draw)
   | .inl (.inr (.inl input)) => pure (f input)
   | .inl (.inr (.inr coordinate)) => pure (table coordinate)
-  | .inr _ => pure ()
+  | .inr (.inl _) => pure ()
+  | .inr (.inr honest) => pure (f (HonestReads.toInput honest))
 
 noncomputable def costRun {α : Type} (f : HashInput → HashOutput) (table : HiddenGraph.Table)
-    (computation : OracleComp CostSpec α) : ProbComp (α × List (Entry HashInput)) :=
+    (computation : OracleComp (CostSpec H) α) : ProbComp (α × List (Entry HashInput)) :=
   simulateQ (fixedCostP f table) (trace computation)
 
 theorem costRun_pure {α : Type} (f : HashInput → HashOutput) (table : HiddenGraph.Table)
     (value : α) :
-    costRun f table (pure value) = pure (value, []) := by
+    costRun f table (pure value : OracleComp (CostSpec H) α) = pure (value, []) := by
   simp [costRun, trace_pure]
 
 theorem costRun_query_bind {α : Type} (f : HashInput → HashOutput) (table : HiddenGraph.Table)
-    (input : CostSpec.Domain) (next : CostSpec.Range input → OracleComp CostSpec α) :
-    costRun f table (liftM (CostSpec.query input) >>= next) =
+    (input : (CostSpec H).Domain) (next : (CostSpec H).Range input → OracleComp (CostSpec H) α) :
+    costRun f table (liftM ((CostSpec H).query input) >>= next) =
       fixedCostP f table input >>= fun answer =>
         (fun result => (result.1, recorded input ++ result.2)) <$>
           costRun f table (next answer) := by
@@ -55,12 +62,15 @@ theorem costRun_query_bind {α : Type} (f : HashInput → HashOutput) (table : H
 
 /-- The base handler underneath the cost writer. -/
 noncomputable def fixedCostBase (f : QueryImpl HashSpec Id) (table : HiddenGraph.Table) :
-    QueryImpl CostSpec ProbComp :=
-  fun | .inl request => GraphView.fixedSource f table request | .inr _ => pure ()
+    QueryImpl (CostSpec H) ProbComp
+  | .inl request => GraphView.fixedSource f table request
+  | .inr (.inl _) => pure ()
+  | .inr (.inr honest) => GraphView.fixedSource f table (.inr (.inl (HonestReads.toInput honest)))
 
+omit [HonestReads H HashInput] in
 /-- Writer cost is the cost of the recorded trace. -/
 theorem run_withAddCost_trace {m : Type → Type} [Monad m] [LawfulMonad m] {α : Type}
-    (impl : QueryImpl CostSpec m) (computation : OracleComp CostSpec α) :
+    (impl : QueryImpl (CostSpec H) m) (computation : OracleComp (CostSpec H) α) :
     (simulateQ (impl.withAddCost sourceCost) computation).run =
       (fun result => (result.1, Multiplicative.ofAdd (traceCost result.2))) <$>
         simulateQ impl (trace computation) := by
@@ -74,17 +84,19 @@ theorem run_withAddCost_trace {m : Type → Type} [Monad m] [LawfulMonad m] {α 
         recorded_cost, ← ofAdd_add]
 
 theorem fixedCostBase_eq (f : QueryImpl HashSpec Id) (table : HiddenGraph.Table) :
-    fixedCostBase f table = fixedCostP f table := by
+    fixedCostBase (H := H) f table = fixedCostP f table := by
   funext input
-  rcases input with (draw | (bytes | coordinate)) | amount <;> rfl
+  rcases input with (draw | (bytes | coordinate)) | (amount | honest) <;> rfl
 
 theorem evalDist_fixedCostSource {α : Type} (f : QueryImpl HashSpec Id) (table : HiddenGraph.Table)
-    (computation : OracleComp CostSpec α) :
+    (computation : OracleComp (CostSpec H) α) :
     (simulateQ (fixedCostSource f table) computation).run =
       (fun result => (result.1, Multiplicative.ofAdd (traceCost result.2))) <$>
         costRun f table computation := by
   rw [show fixedCostSource f table = (fixedCostBase f table).withAddCost sourceCost from rfl,
     run_withAddCost_trace, fixedCostBase_eq, costRun]
+
+end Honest
 
 /-! ### Identical until a marked ordinary input -/
 
@@ -100,7 +112,8 @@ theorem hits_append_recorded (marked : HashInput → Prop) (input : CostSpec.Dom
   · rintro ⟨bytes, hmem, hmarked⟩
     rw [List.mem_append] at hmem
     rcases hmem with hrec | htail
-    · rcases input with (draw | (other | coordinate)) | amount <;> simp [recorded] at hrec
+    · rcases input with (draw | (other | coordinate)) | (amount | honest) <;>
+        simp [recorded] at hrec
       subst other
       exact absurd hmarked (hinput bytes rfl)
     · exact ⟨bytes, htail, hmarked⟩
@@ -135,12 +148,13 @@ theorem probEvent_costRun_le {α : Type} (f f₀ : HashInput → HashOutput) (ta
         rw [hone]
         exact (prEvent_le_one _).trans (le_add_self)
       · have hsame : fixedCostP f table input = fixedCostP f₀ table input := by
-          rcases input with (draw | (bytes | coordinate)) | amount
+          rcases input with (draw | (bytes | coordinate)) | (amount | honest)
           · rfl
           · simp only [fixedCostP]
             rw [hagree bytes (fun h => hmarked ⟨bytes, rfl, h⟩)]
           · rfl
           · rfl
+          · exact honest.elim
         have hnot : ∀ bytes, input = .inl (.inr (.inl bytes)) → ¬marked bytes :=
           fun bytes heq h => hmarked ⟨bytes, heq, h⟩
         rw [costRun_query_bind, costRun_query_bind, hsame]

@@ -69,7 +69,7 @@ theorem interp_recd_avoid {α : Type} (comp : OracleComp CostSpec α)
         simp only [Set.mem_iUnion, support_map, Set.mem_image] at hout
         obtain ⟨result, hresult, inner, hinner, rfl⟩ := hout
         have h1 := ih result.1 (hnext result.1) _ result.2 inner hinner f hf
-        rcases input with (draw | (bytes | coordinate)) | amount
+        rcases input with (draw | (bytes | coordinate)) | (amount | honest)
         · change result ∈ support ((fun v => (v, s)) <$>
             (liftM (unifSpec.query draw) : ProbComp _)) at hresult
           rw [support_map] at hresult
@@ -96,6 +96,7 @@ theorem interp_recd_avoid {α : Type} (comp : OracleComp CostSpec α)
           rw [support_pure, Set.mem_singleton_iff] at hresult
           subst hresult
           exact h1
+        · exact honest.elim
       · rw [support_pure, Set.mem_singleton_iff] at hout
         subst hout
         exact hf

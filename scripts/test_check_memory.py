@@ -1,16 +1,8 @@
 """Unit tests for the classification of `scripts/check_memory.py`."""
 
-import importlib.util
 import unittest
-from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-
-# Load the script by path: `scripts` is not a package.
-spec = importlib.util.spec_from_file_location("check_memory", HERE / "check_memory.py")
-assert spec and spec.loader
-check_memory = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(check_memory)
+import check_memory
 
 GIB = check_memory.GIB
 classify = check_memory.classify

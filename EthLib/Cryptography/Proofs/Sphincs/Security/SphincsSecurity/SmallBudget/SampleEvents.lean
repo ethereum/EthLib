@@ -49,11 +49,12 @@ section Flagged
 variable {D R A ι : Type} [Fintype ι] [SampleableType R]
 variable (tg : Targeting D R ι) (initial : HiddenOutside.Cache D R)
     (model : HiddenRows.Model D R A ι)
+variable {H : Type} [HonestReads H D]
 
-omit [Params] [Fintype ι] [SampleableType R] in
-theorem flaggedCount_touch_leF (state : DebtState D R ι) (input : (SourceCostSpec D R ι).Domain) :
+omit [Params] [Fintype ι] [SampleableType R] [HonestReads H D] in
+theorem flaggedCount_touch_leF (state : DebtState D R ι) (input : (SourceCostSpec D R ι H).Domain) :
     flaggedCount tg (touch tg initial state input) ≤ digestCount tg (recorded input) := by
-  rcases input with (draw | (bytes | coordinate)) | amount
+  rcases input with (draw | (bytes | coordinate)) | (amount | honest)
   · simp [touch, flaggedCount, recorded, digestCount]
   · by_cases hd : tg.digest bytes
     · simp only [touch, flaggedCount, recorded, digestCount, hd, List.filter_cons, List.filter_nil]
@@ -61,9 +62,10 @@ theorem flaggedCount_touch_leF (state : DebtState D R ι) (input : (SourceCostSp
     · simp [touch, flaggedCount, recorded, digestCount, hd]
   · simp [touch, flaggedCount, recorded, digestCount]
   · simp [touch, flaggedCount, recorded, digestCount]
+  · simp [touch, flaggedCount, recorded, digestCount]
 
 omit [Params] [Fintype ι] in
-theorem flagged_le_digestF {α : Type} (comp : OracleComp (SourceCostSpec D R ι) α) :
+theorem flagged_le_digestF {α : Type} (comp : OracleComp (SourceCostSpec D R ι H) α) :
     ∀ budget s, ∀ out ∈ support (interp tg initial model comp budget s),
       flaggedCount tg out.1.2.2.2 ≤ digestCount tg out.1.2.2.1 := by
   induction comp using OracleComp.inductionOn with
@@ -87,7 +89,7 @@ theorem flagged_le_digestF {α : Type} (comp : OracleComp (SourceCostSpec D R ι
         simp [flaggedCount, digestCount]
 
 omit [Params] [Fintype ι] in
-theorem expectedFlagged_le_digestF {α : Type} (comp : OracleComp (SourceCostSpec D R ι) α)
+theorem expectedFlagged_le_digestF {α : Type} (comp : OracleComp (SourceCostSpec D R ι H) α)
     (budget : ℕ)
     (s : DebtState D R ι) :
     expectedFlagged tg initial model comp budget s ≤

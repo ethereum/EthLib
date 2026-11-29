@@ -1,5 +1,6 @@
 """The contract that `lake exe gen-bindings` writes agrees with the built extension."""
 
+import ast
 import inspect
 import json
 import re
@@ -10,9 +11,8 @@ import pytest
 from ethlib import errors
 from ethlib.cryptography import _native
 
-CONTRACT = json.loads((Path(__file__).parents[3] / "contract" / "contract.json").read_text())[
-    "methods"
-]
+DOCUMENT = json.loads((Path(__file__).parents[3] / "contract" / "contract.json").read_text())
+CONTRACT = DOCUMENT["methods"]
 
 
 # The C body of each wrapper, from its name to the closing brace at the start of a line.
@@ -98,3 +98,27 @@ def test_method_matches_contract(entry: dict) -> None:
 def test_contract_covers_every_method() -> None:
     methods = {name for name in dir(_native) if callable(getattr(_native, name))}
     assert methods == {m["method"] for m in CONTRACT}
+
+
+def test_contract_covers_every_constant() -> None:
+    constants = {name for name in dir(_native) if type(getattr(_native, name)) is int}
+    assert constants == set(DOCUMENT["constants"])
+
+
+def test_stub_declares_exactly_the_module_names() -> None:
+    stub = ast.parse((Path(_native.__file__).parent / "_native.pyi").read_text())
+    declared = {node.name for node in stub.body if isinstance(node, ast.FunctionDef)}
+    declared |= {
+        node.target.id
+        for node in stub.body
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
+    }
+    # In a stub, only an import of a name as itself re-exports the name.
+    declared |= {
+        alias.name
+        for node in stub.body
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+        if alias.asname == alias.name
+    }
+    assert declared == {name for name in dir(_native) if not name.startswith("__")}

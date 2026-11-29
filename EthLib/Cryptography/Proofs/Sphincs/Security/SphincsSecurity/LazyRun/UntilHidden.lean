@@ -99,7 +99,7 @@ theorem costRun_le_stopped {α : Type} (model : HiddenRows.Model HashInput HashO
       simp [HiddenReveal.StopOr]
   | query_bind input next ih =>
       rw [costRun_query_bind, erase_trace_query_bind]
-      rcases input with (draw | (bytes | coordinate)) | amount
+      rcases input with (draw | (bytes | coordinate)) | (amount | honest)
       · change _ ≤ Pr{let x ← (HiddenRows.stopped model table outside
           (liftM ((HiddenRows.SourceSpec HashInput HashOutput Coordinate).query (.inl draw)) >>= _)
               known)}[(HiddenReveal.StopOr event) x]
@@ -139,5 +139,6 @@ theorem costRun_le_stopped {α : Type} (model : HiddenRows.Model HashInput HashO
                (pure () >>= _) known}[(HiddenReveal.StopOr event) x]
         rw [pure_bind, pure_bind, stopped_map, probEvent_stopOr_map, prEvent_map]
         exact ih () known hknown _
+      · exact honest.elim
 
 end SphincsSecurity.Security.HiddenBridge

@@ -88,13 +88,13 @@ theorem signLoop_revealed (parameter : PublicParameter) (data : PublicData) (mes
       result.1.2 = revealsOf f parameter data message signature.randomness := by
   induction attempts generalizing result randomness with
   | zero =>
-      rw [signCostSourceLoop, costRun_withReveals_pure, support_pure,
+      rw [signCostSourceLoop, signCostSourceLoopWith, costRun_withReveals_pure, support_pure,
           Set.mem_singleton_iff] at hresult
       subst result
       intro signature h
       cases h
   | succ attempts ih =>
-      rw [signCostSourceLoop] at hresult
+      rw [signCostSourceLoop, signCostSourceLoopWith] at hresult
       obtain ⟨r3, h3, r4, h4, rfl⟩ := costRun_withReveals_bind f table _ _ result hresult
       obtain rfl := costRun_withReveals_liftHash f table _ r3 h3
       dsimp only at h4 ⊢
@@ -119,7 +119,7 @@ theorem sign_revealed (parameter : PublicParameter) (data : PublicData) (message
         (messageDigest parameter data.root message signature.randomness : OracleComp HashSpec
             MessageDigest))) = some pair) ∧
       result.1.2 = revealsOf f parameter data message signature.randomness := by
-  rw [signCostSource] at hresult
+  rw [signCostSource, signCostSourceWith] at hresult
   obtain ⟨r1, h1, r2, h2, rfl⟩ := costRun_withReveals_bind f table _ _ result hresult
   obtain ⟨hr1, -⟩ := costRun_withReveals_liftProb f table _ r1 h1
   dsimp only

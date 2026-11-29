@@ -1133,33 +1133,47 @@ section Monitor
 
 open HiddenCost
 
-variable (model : HiddenRows.Model D R A ι)
+variable (model : HiddenRows.Model D R A ι) {H : Type} [HonestReads H D]
 
 /-- One lazy comparison step on the cost interface.
 
-Ticks change nothing. -/
-noncomputable def costStep : (input : (SourceCostSpec D R ι).Domain) → DebtState D R ι →
-    ProbComp ((SourceCostSpec D R ι).Range input × DebtState D R ι)
+Ticks change nothing, and an honest read is answered as the raw query that it stands for. -/
+noncomputable def costStep : (input : (SourceCostSpec D R ι H).Domain) → DebtState D R ι →
+    ProbComp ((SourceCostSpec D R ι H).Range input × DebtState D R ι)
   | .inl input, state => (lazyStep model input).run state
-  | .inr _, state => pure ((), state)
+  | .inr (.inl _), state => pure ((), state)
+  | .inr (.inr honest), state =>
+      (lazyStep model (.inr (.inl (HonestReads.toInput honest)))).run state
 
-/-- A digest query pays the baseline exactly when no hit is decided yet. -/
-noncomputable def pays (state : DebtState D R ι) : (SourceCostSpec D R ι).Domain → ℕ
+/-- A digest query pays the baseline exactly when no hit is decided yet.
+
+An honest read pays nothing. -/
+noncomputable def pays (state : DebtState D R ι) : (SourceCostSpec D R ι H).Domain → ℕ
   | .inl (.inr (.inl bytes)) => if tg.digest bytes ∧ ¬Realized tg initial state then 1 else 0
   | _ => 0
 
 omit [Params] [Fintype ι] [SampleableType R] in
 theorem erase_query_bind_inl {α : Type} (input : (HiddenRows.SourceSpec D R ι).Domain)
-    (next : (HiddenRows.SourceSpec D R ι).Range input → OracleComp (SourceCostSpec D R ι) α) :
-    erase (liftM ((SourceCostSpec D R ι).query (.inl input)) >>= next) =
+    (next : (HiddenRows.SourceSpec D R ι).Range input → OracleComp (SourceCostSpec D R ι H) α) :
+    erase (liftM ((SourceCostSpec D R ι H).query (.inl input)) >>= next) =
       liftM ((HiddenRows.SourceSpec D R ι).query input) >>= fun value => erase (next value) := by
   simp only [erase, simulateQ_bind, simulateQ_spec_query]
   rfl
 
 omit [Params] [Fintype ι] [SampleableType R] in
 theorem erase_query_bind_inr {α : Type} (amount : ℕ)
-    (next : Unit → OracleComp (SourceCostSpec D R ι) α) :
-    erase (liftM ((SourceCostSpec D R ι).query (.inr amount)) >>= next) = erase (next ()) := by
+    (next : Unit → OracleComp (SourceCostSpec D R ι H) α) :
+    erase (liftM ((SourceCostSpec D R ι H).query (.inr (.inl amount))) >>= next) =
+      erase (next ()) := by
+  simp only [erase, simulateQ_bind, simulateQ_spec_query]
+  rfl
+
+omit [Params] [Fintype ι] [SampleableType R] in
+theorem erase_query_bind_honest {α : Type} (honest : H)
+    (next : R → OracleComp (SourceCostSpec D R ι H) α) :
+    erase (liftM ((SourceCostSpec D R ι H).query (.inr (.inr honest))) >>= next) =
+      liftM ((HiddenRows.SourceSpec D R ι).query (.inr (.inl (HonestReads.toInput honest)))) >>=
+        fun value => erase (next value) := by
   simp only [erase, simulateQ_bind, simulateQ_spec_query]
   rfl
 
@@ -1356,8 +1370,9 @@ structure Compatible : Prop where
   digestParse : ∀ bytes, tg.digest bytes → model.parse bytes = none
 
 omit [Params] [Fintype ι] in
-theorem costStep_inl (input : (HiddenRows.SourceSpec D R ι).Domain) (state : DebtState D R ι) :
-    costStep model (.inl input) state = (lazyStep model input).run state := rfl
+theorem costStep_inl {H : Type} [HonestReads H D] (input : (HiddenRows.SourceSpec D R ι).Domain)
+    (state : DebtState D R ι) :
+    costStep (H := H) model (.inl input) state = (lazyStep model input).run state := rfl
 
 omit [Params] in
 theorem probeFactor_sq_le (probes : ℕ) (hprobes : (probes : ℝ) < spaceReal) (weightValue : ℝ≥0∞) :

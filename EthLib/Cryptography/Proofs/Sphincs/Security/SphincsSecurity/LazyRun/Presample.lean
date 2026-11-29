@@ -83,8 +83,14 @@ noncomputable def ordinaryStep (bytes : D) (known : Knowledge ι) (state : DebtS
         else readOutside bytes state
 
 omit [Params] [Fintype ι] in
-theorem costStep_ordinary (bytes : D) (state : DebtState D R ι) :
-    (costStep model (.inl (.inr (.inl bytes))) state : ProbComp (R × DebtState D R ι)) =
+/-- An honest read steps as the raw query that it stands for. -/
+theorem costStep_honest {H : Type} [HonestReads H D] (honest : H) (state : DebtState D R ι) :
+    (costStep model (.inr (.inr honest)) state : ProbComp (R × DebtState D R ι)) =
+      costStep (H := H) model (.inl (.inr (.inl (HonestReads.toInput honest)))) state := rfl
+
+omit [Params] [Fintype ι] in
+theorem costStep_ordinary {H : Type} [HonestReads H D] (bytes : D) (state : DebtState D R ι) :
+    (costStep (H := H) model (.inl (.inr (.inl bytes))) state : ProbComp (R × DebtState D R ι)) =
       ordinaryStep model bytes state.known state := by
   rw [costStep_inl]
   cases hp : model.parse bytes with

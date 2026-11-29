@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-UV_PY312 = ("uv", "run", "--no-project", "--python", "3.12", "python")
 # The Python environment that the bindings step installs.
 UV_SYNCED = ("uv", "run", "--no-sync", "python")
 
@@ -33,15 +32,10 @@ class CheckResult:
     output: str
 
 
-def unittest_discover(pattern: str, python: tuple[str, ...] = UV_PY312) -> tuple[str, ...]:
-    """Return the command that runs the unit tests of `scripts` matching `pattern`."""
-    return (*python, "-m", "unittest", "discover", "-s", "scripts", "-p", pattern)
-
-
 def build_checks(*, with_bindings: bool = False) -> list[Check]:
     """Return the independent verification checks, in the order they are submitted."""
     # The slow fixture scripts come first, so they start first.
-    checks: list[Check] = [
+    checks = [
         Check("theorem check fixtures", ("bash", "scripts/test_check_theorems.sh")),
         Check("module system regression", ("bash", "scripts/test_module_system.sh")),
         Check("rule history fixtures", ("bash", "scripts/test_rule_history.sh")),
@@ -63,26 +57,18 @@ def build_checks(*, with_bindings: bool = False) -> list[Check]:
         Check("rule history", ("lake", "env", ".lake/build/bin/rule-history", "--check")),
     ]
     if with_bindings:
-        # These tests import the test extra, which only the bindings step installs.
-        checks.append(
-            Check(
-                "build pipeline regressions",
-                unittest_discover("test_build_pipeline.py", UV_SYNCED),
-            )
+        # These regressions build a Lean project with Lake, and import the test extra.
+        # Their file name keeps them out of the unit tests that the python job discovers.
+        pipeline = (
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            "scripts",
+            "-p",
+            "build_pipeline_regressions.py",
         )
-    checks += [
-        Check("timing report fixtures", unittest_discover("test_build_timing.py")),
-        Check(
-            "theorem baseline fixtures",
-            (*UV_PY312, "-m", "unittest", "scripts/test_check_theorems_baseline.py"),
-        ),
-        Check(
-            "runtime object selection regressions",
-            (*UV_PY312, "-m", "unittest", "scripts/test_setup_runtime.py"),
-        ),
-        Check("proof shard check", (*UV_PY312, "scripts/proof_shards.py", "check")),
-        Check("proof shard regressions", unittest_discover("test_proof_shards.py")),
-    ]
+        checks.append(Check("build pipeline regressions", (*UV_SYNCED, *pipeline)))
     return checks
 
 

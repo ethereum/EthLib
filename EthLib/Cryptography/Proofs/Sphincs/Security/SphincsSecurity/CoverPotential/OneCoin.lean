@@ -1025,7 +1025,8 @@ theorem goodO_ordinary (hparse : ∀ p call, model.parse (pblk parameter data p 
     simp only
     rw [readOutside_fresh _ s (hfresh c), OracleComp.tsum_prEvent_map_mul,
         OracleComp.tsum_prEvent_map_mul]
-    have hpay : (pays tg initial s (.inl (.inr (.inl (pblk parameter data p c)))) : ℝ≥0∞) =
+    have hpay :
+        (pays (H := Empty) tg initial s (.inl (.inr (.inl (pblk parameter data p c)))) : ℝ≥0∞) =
         if Realized tg initial s then 0 else 1 := by
       by_cases hr : Realized tg initial s <;> simp [pays, hdigest p c, hr]
     rw [hpay]
@@ -1461,7 +1462,7 @@ theorem fresh_expectO (hparse : ∀ ρ call, model.parse (GraphView.pblk paramet
     ∑' out, Pr{let x ← interp tg initial model (signCostSource parameter data m) budget s}[x =
         out] *
         freshNewWeight parameter data m s gf out ≤ freshAvg Finset.univ gf := by
-  unfold signCostSource
+  unfold signCostSource signCostSourceWith
   rw [interp_liftProb_bind, OracleComp.tsum_prEvent_bind_mul]
   have hstart : ∀ start : Randomness, ∑' out, Pr{let x ← (interp tg initial model
       (signCostSourceLoop parameter data m (data.step m) digestAttemptLimit start) budget s)}[x =

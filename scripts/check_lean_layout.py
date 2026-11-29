@@ -2,11 +2,12 @@
 
 import argparse
 import re
-import subprocess
 import sys
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
+
+from git_files import GitError, added_lines, git, untracked_lines
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -257,37 +258,17 @@ def check_text(
     return sorted(found, key=lambda f: f.line)
 
 
-def git(*args: str) -> str:
-    """The standard output of a git command run at the root of the repository."""
-    return subprocess.run(
-        ["git", *args], check=True, capture_output=True, text=True, cwd=ROOT
-    ).stdout
+def is_lean(path: str) -> bool:
+    """Return whether a path names a Lean file."""
+    return path.endswith(".lean")
 
 
-def changed_lines(base: str) -> dict[str, set[int]]:
-    """Map each Lean file that the branch adds or changes to the line numbers that it adds."""
-    merge_base = git("merge-base", base, "HEAD").strip()
-    diff = git("diff", "--unified=0", "--no-color", "--no-ext-diff", merge_base, "--", "*.lean")
-    result: dict[str, set[int]] = {}
-    path = None
-    for line in diff.splitlines():
-        if line.startswith("+++ "):
-            target = line[4:]
-            path = target[2:] if target.startswith("b/") else None
-            continue
-        hunk = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", line)
-        if hunk and path is not None:
-            first = int(hunk.group(1))
-            count = int(hunk.group(2)) if hunk.group(2) is not None else 1
-            result.setdefault(path, set()).update(range(first, first + count))
-    # `git diff` lists no untracked file, so a new file that is not yet added would go unchecked.
-    # Such a file is new, so every one of its lines counts as added.
-    # With -z, git gives each name as it is, without quoting the unusual ones.
-    untracked = git("ls-files", "-z", "--others", "--exclude-standard", "--", "*.lean")
-    for path in filter(None, untracked.split("\0")):
-        count = len((ROOT / path).read_text(encoding="utf-8").splitlines())
-        result[path] = set(range(1, count + 1))
-    return result
+def readable(path: str) -> bool:
+    """Return whether a path that git lists is a regular file of the checkout."""
+    # A symbolic link may point outside the checkout, or at a device that never ends.
+    # A tracked file deleted from the working tree is still listed.
+    file = ROOT / path
+    return file.is_file() and not file.is_symlink()
 
 
 def main(argv: list[str]) -> int:
@@ -307,16 +288,22 @@ def main(argv: list[str]) -> int:
     if sum((bool(args.base), bool(args.files), args.all)) != 1:
         parser.error("give one of --base, --all or at least one file")
     rules = tuple(args.rule or RULES)
-    if args.base:
-        targets = [(path, lines) for path, lines in sorted(changed_lines(args.base).items())]
-        root = ROOT
-    elif args.all:
-        tracked = git("ls-files", "-z", "--", "*.lean")
-        targets = [(path, None) for path in sorted(filter(None, tracked.split("\0")))]
-        root = ROOT
-    else:
-        targets = [(name, None) for name in args.files]
-        root = Path.cwd()
+    root = ROOT
+    targets: list[tuple[str, set[int] | None]]
+    try:
+        if args.base:
+            # A Lean file that git does not track yet is new, so each of its lines is added.
+            added = added_lines(ROOT, args.base, is_lean) | untracked_lines(ROOT, is_lean)
+            targets = [(path, lines) for path, lines in sorted(added.items()) if readable(path)]
+        elif args.all:
+            tracked = git(ROOT, "ls-files", "-z", "--", "*.lean")
+            paths = sorted(filter(None, tracked.split("\0")))
+            targets = [(path, None) for path in paths if readable(path)]
+        else:
+            targets = [(name, None) for name in args.files]
+            root = Path.cwd()
+    except GitError as error:
+        parser.error(str(error))
     found = []
     for path, lines in targets:
         found += check_text(path, (root / path).read_text(encoding="utf-8"), lines, rules)

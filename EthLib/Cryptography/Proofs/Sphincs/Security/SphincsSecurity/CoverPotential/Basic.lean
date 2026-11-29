@@ -487,7 +487,8 @@ theorem ordinaryStep_cache_ne (x : HashInput) (s : State) :
 theorem ordinaryStep_extends (x : HashInput) (s : State) :
     ∀ r ∈ support (ordinaryStep model x s.known s), Extends s r.2 := by
   intro r hr
-  exact extends_costStep model (.inl (.inr (.inl x))) s r (by rw [costStep_ordinary]; exact hr)
+  exact extends_costStep (H := Empty) model (.inl (.inr (.inl x))) s r
+    (by rw [costStep_ordinary]; exact hr)
 
 variable (parameter : PublicParameter) (data : PublicData)
 
@@ -516,7 +517,7 @@ theorem flagged_ordinary (x : HashInput)
     (budget : ℕ) (hb : 1 ≤ budget) (s : State) :
     expectedFlagged tg initial model (liftM (CostSpec.query (.inl (.inr (.inl x)))) >>= next) budget
         s =
-      (pays tg initial s (.inl (.inr (.inl x))) : ℝ≥0∞) +
+      (pays (H := Empty) tg initial s (.inl (.inr (.inl x))) : ℝ≥0∞) +
         ∑' r, Pr{let y ← ordinaryStep model x s.known s}[y = r] *
           expectedFlagged tg initial model (next r.1) (budget - 1) r.2 := by
   unfold expectedFlagged
