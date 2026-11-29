@@ -135,42 +135,29 @@ def test_body_roots_cover_both_cases() -> None:
     assert types == {1, 2, 3, 4}
 
 
-def test_legacy_transaction_in_bytes_before_glamsterdam() -> None:
-    case = next(c for c in CASES if c["network"] == "Prague")
+@pytest.mark.parametrize("network", ["Prague", "Amsterdam"])
+def test_legacy_transaction_in_bytes(network: str) -> None:
+    case = next(
+        (
+            c
+            for c in CASES
+            if c["network"] == network
+            and any(isinstance(tx, list) for tx in rlp.decode(bytes.fromhex(c["rlp"]))[1])
+        ),
+        None,
+    )
+    assert case is not None, f"no vendored {network} block holds a legacy transaction"
     block = rlp.decode(bytes.fromhex(case["rlp"]))
-    # Before Glamsterdam, a byte string that holds a legacy transaction is no transaction.
-    block[1] = [rlp.encode([b"", b"", b"", b"", b"", b"", b"", b"", b""])]
+    legacy = next(tx for tx in block[1] if isinstance(tx, list))
+    # A legacy transaction in a body is a list; as the byte string of its encoding it is none.
+    block[1] = [rlp.encode(legacy)]
     with raises(
         blocks.BlockError,
         "transaction rejected: EthLib.Execution.Transactions.TransactionError.unsupportedType "
-        "(type := 201)",
+        f"(type := {rlp.encode(legacy)[0]})",
     ) as error:
-        blocks.transactions_root("pectra", rlp.encode(block))
+        blocks.transactions_root(FORK_OF_NETWORK[network], rlp.encode(block))
     assert error.value.code == 0
-
-
-def test_legacy_transaction_in_bytes_from_glamsterdam() -> None:
-    cases = [
-        c
-        for c in CASES
-        if c["network"] == "Amsterdam"
-        and any(isinstance(tx, list) for tx in rlp.decode(bytes.fromhex(c["rlp"]))[1])
-    ]
-    assert cases, "no vendored Amsterdam block holds a legacy transaction"
-    case = cases[0]
-    block = rlp.decode(bytes.fromhex(case["rlp"]))
-    root = block[0][4]
-    # From Glamsterdam, each legacy transaction may come as the byte string of its encoding.
-    block[1] = [rlp.encode(tx) if isinstance(tx, list) else tx for tx in block[1]]
-    assert blocks.transactions_root("glamsterdam", rlp.encode(block)) == root
-    # The first byte 0xff is a type that no fork has.
-    block[1] = [b"\xff" + rlp.encode(tx)[1:] for tx in block[1][:1]]
-    with raises(
-        blocks.BlockError,
-        "transaction rejected: EthLib.Execution.Transactions.TransactionError.unsupportedType "
-        "(type := 255)",
-    ):
-        blocks.transactions_root("glamsterdam", rlp.encode(block))
 
 
 def test_trailing_byte_rejected() -> None:

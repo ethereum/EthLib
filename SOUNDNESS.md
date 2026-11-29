@@ -3717,6 +3717,10 @@ The transactions and the withdrawals must have the roots of the header.
 The ommers list must hold at most two items, and its Keccak-256 hash must be the ommers hash of the header.
 No ommer may have a number above the block's.
 A transaction sent as a byte string must start with a type below `0x80`, as EIP-2718 asks, so that it cannot stand for a legacy transaction.
+The state transition reads the transactions of a block by the same rule, at every fork.
+From its Amsterdam fork, execution-specs also reads a byte string that starts with `0xc0` to `0xfe` as a legacy transaction.
+No EIP gives a block that form, so EthLib rejects it; the question is open upstream in [execution-specs#4094](https://github.com/ethereum/execution-specs/issues/4094).
+`decodeBodyTransaction_untyped` (`Execution/Proofs/Transactions/Envelope.lean`) proves that such a byte string holds no transaction.
 Each transaction must decode at the fork of the header, with a gas limit at most the gas limit of the header.
 The sum of the gas limits may exceed it, since a transaction only has to fit in the gas that the block has left.
 
