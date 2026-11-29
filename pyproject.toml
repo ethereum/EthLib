@@ -50,7 +50,8 @@ cache-keys = [
 
 [tool.pytest.ini_options]
 testpaths = ["bindings/python/tests"]
-pythonpath = ["bindings/python/tests"]
+# The directories whose modules the suites and the scripts import by bare name, as for the type checker.
+pythonpath = ["bindings/python/tests", "scripts"]
 # importlib import mode keeps the per-suite fixtures.py files from
 # clashing in sys.modules during collection.
 addopts = "--import-mode=importlib"

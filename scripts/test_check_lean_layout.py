@@ -130,6 +130,7 @@ FORK_ID_RULE = (
 
 
 WRAP_MESSAGE = "sentence runs onto this line; give each sentence a line of its own"
+PAIR_MESSAGE = "comment has two sentence lines in a row; put a blank line between them"
 
 
 class WrappedSentences(unittest.TestCase):
@@ -219,15 +220,37 @@ class ChangedLines(unittest.TestCase):
             self.git(root, "commit", "-q", "-m", "topic")
 
             with mock.patch.object(layout, "ROOT", root):
-                self.assertEqual(
-                    layout.changed_lines("base"), {"New.lean": {1, 2}, "Old.lean": {5}}
-                )
                 out = io.StringIO()
                 with contextlib.redirect_stdout(out):
                     status = layout.main(["check_lean_layout.py", "--base", "base"])
             self.assertEqual(status, 1)
-            self.assertIn("New.lean:2:", out.getvalue())
-            self.assertNotIn("Old.lean", out.getvalue())
+            self.assertEqual(
+                out.getvalue().splitlines(), [f"New.lean:2: {PAIR_MESSAGE}", "1 layout finding(s)."]
+            )
+
+    def test_git_settings_of_the_checkout_change_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.git(root, "init", "-q", "-b", "base")
+            (root / "Old.lean").write_text("def x := 1\n")
+            self.git(root, "add", ".")
+            self.git(root, "commit", "-q", "-m", "base")
+            (root / "Old.lean").write_text("def x := 1\n" + "z" * 101 + "\n")
+            for option in ("diff.noprefix", "diff.mnemonicPrefix"):
+                self.git(root, "config", option, "true")
+                with self.subTest(option=option), mock.patch.object(layout, "ROOT", root):
+                    out = io.StringIO()
+                    with contextlib.redirect_stdout(out):
+                        status = layout.main(["check_lean_layout.py", "--base", "base"])
+                    self.assertEqual(status, 1)
+                    self.assertEqual(
+                        out.getvalue().splitlines(),
+                        [
+                            "Old.lean:2: line has 101 characters, more than 100",
+                            "1 layout finding(s).",
+                        ],
+                    )
+                self.git(root, "config", "--unset", option)
 
     def test_untracked_file(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -242,14 +265,18 @@ class ChangedLines(unittest.TestCase):
             (root / ".gitignore").write_text("Ignored.lean\n")
 
             with mock.patch.object(layout, "ROOT", root):
-                self.assertEqual(layout.changed_lines("base"), {"New.lean": {1, 2, 3}})
                 out = io.StringIO()
                 with contextlib.redirect_stdout(out):
                     status = layout.main(["check_lean_layout.py", "--base", "base"])
             self.assertEqual(status, 1)
-            self.assertIn("New.lean:2:", out.getvalue())
-            self.assertIn("New.lean:3:", out.getvalue())
-            self.assertNotIn("Ignored.lean", out.getvalue())
+            self.assertEqual(
+                out.getvalue().splitlines(),
+                [
+                    f"New.lean:2: {PAIR_MESSAGE}",
+                    "New.lean:3: line has 101 characters, more than 100",
+                    "2 layout finding(s).",
+                ],
+            )
 
     def test_all_tracked_files(self):
         with tempfile.TemporaryDirectory() as tmp:

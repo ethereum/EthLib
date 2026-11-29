@@ -22,8 +22,8 @@ spec.loader.exec_module(check)
 MESSAGE = "sentence runs onto this line; give each sentence a line of its own"
 
 
-def wraps(text: str, changed: set[int] | None = None) -> list[int]:
-    return [finding.line for finding in check.check_text("t.py", text, changed)]
+def wraps(text: str) -> list[int]:
+    return [finding.line for finding in check.check_text("t.py", text)]
 
 
 class WrappedSentences(unittest.TestCase):
@@ -115,12 +115,6 @@ class WrappedSentences(unittest.TestCase):
     def test_strings_are_not_comments(self):
         self.assertEqual(wraps('x = """\n# One\n# two.\n"""\n'), [])
 
-    def test_only_changed_pairs(self):
-        text = "# One\n# two\n# three.\n"
-        self.assertEqual(wraps(text, {1}), [2])
-        self.assertEqual(wraps(text, {3}), [3])
-        self.assertEqual(wraps(text, set()), [])
-
 
 class Modes(unittest.TestCase):
     def git(self, root: Path, *args: str) -> None:
@@ -132,39 +126,6 @@ class Modes(unittest.TestCase):
         with mock.patch.object(check, "ROOT", root), contextlib.redirect_stdout(out):
             status = check.main(["check_python_comments.py", *args])
         return status, out.getvalue()
-
-    def test_branch(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            self.git(root, "init", "-q", "-b", "base")
-            old = "# One\n# two.\nx = 1\n"
-            (root / "old.py").write_text(old)
-            self.git(root, "add", ".")
-            self.git(root, "commit", "-q", "-m", "base")
-            self.git(root, "checkout", "-q", "-b", "topic")
-            (root / "old.py").write_text(old + "# Three\n# four.\n")
-            (root / "new.py").write_text("# One\n# two.\n")
-            self.git(root, "add", ".")
-            self.git(root, "commit", "-q", "-m", "topic")
-            # A new file that is not added: `git diff` alone does not list it.
-            (root / "untracked.py").write_text("# One\n# two.\n")
-
-            with mock.patch.object(check, "ROOT", root):
-                self.assertEqual(
-                    check.changed_lines("base"),
-                    {"new.py": {1, 2}, "old.py": {4, 5}, "untracked.py": {1, 2}},
-                )
-            status, out = self.run_main(root, "--base", "base")
-            self.assertEqual(status, 1)
-            self.assertEqual(
-                out.splitlines(),
-                [
-                    f"new.py:2: {MESSAGE}",
-                    f"old.py:5: {MESSAGE}",
-                    f"untracked.py:2: {MESSAGE}",
-                    "3 wrapped comment line(s).",
-                ],
-            )
 
     def test_all_tracked_files(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -7,10 +7,11 @@ import argparse
 import html
 import os
 import re
-import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+
+from git_files import GitError, added_lines
 
 ROOT = Path(__file__).resolve().parent.parent
 VOCABULARY = ROOT / "WRITING.md"
@@ -637,19 +638,6 @@ def check_blocks(blocks: list[Block], vocabulary: Path = VOCABULARY) -> list[Fin
 # Changed lines
 
 
-def git(*args: str) -> str:
-    """Return the standard output of a git command run at the root of the repository."""
-    return subprocess.run(
-        ["git", *args],
-        check=True,
-        capture_output=True,
-        text=True,
-        cwd=ROOT,
-        encoding="utf-8",
-        errors="surrogateescape",
-    ).stdout
-
-
 def checked_path(path: str) -> bool:
     """Return whether the checker reads the prose of a path."""
     return (
@@ -657,46 +645,6 @@ def checked_path(path: str) -> bool:
         and path not in EXCLUDED_FILES
         and not path.startswith(EXCLUDED_PREFIXES)
     )
-
-
-def added_lines(base: str) -> dict[str, set[int]]:
-    """Map each changed tracked file to the line numbers that it adds since the merge base."""
-    merge_base = git("merge-base", base, "HEAD").strip()
-    # NUL-delimited names do not depend on quoting or patch-header prefixes.
-    # Keep both sides of a rename so unchanged prose is not treated as an addition.
-    options = ("--no-ext-diff", "--no-textconv", "--find-renames")
-    names = iter(
-        git("diff", *options, "--name-status", "-z", "--diff-filter=ACMRT", merge_base, "--").split(
-            "\0"
-        )
-    )
-    result: dict[str, set[int]] = {}
-    for status in names:
-        if not status:
-            continue
-        source = next(names)
-        path = next(names) if status[0] in "RC" else source
-        if not checked_path(path):
-            continue
-        paths = (source, path) if status[0] in "RC" else (path,)
-        diff = git(
-            "--literal-pathspecs",
-            "diff",
-            *options,
-            "--text",
-            "--unified=0",
-            "--inter-hunk-context=0",
-            "--no-color",
-            merge_base,
-            "--",
-            *paths,
-        )
-        lines = result.setdefault(path, set())
-        for hunk in re.finditer(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", diff, re.MULTILINE):
-            first = int(hunk.group(1))
-            count = int(hunk.group(2)) if hunk.group(2) is not None else 1
-            lines.update(range(first, first + count))
-    return result
 
 
 def read_source(path: Path, label: str, diagnostics: list[Finding]) -> str | None:
@@ -732,7 +680,7 @@ def changed_blocks(
     """
     blocks: list[Block] = []
     diagnostics = [] if diagnostics is None else diagnostics
-    for path, lines in sorted(added_lines(base).items()):
+    for path, lines in sorted(added_lines(ROOT, base, checked_path).items()):
         text = read_source(ROOT / path, path, diagnostics)
         if text is None:
             continue
@@ -806,7 +754,7 @@ def main(argv: list[str]) -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument(
         "--base",
-        help="check each paragraph, list item or table cell of a tracked file "
+        help="check each paragraph, list item or table cell of a file "
         "with a line added since the merge base",
     )
     mode.add_argument("--stdin", metavar="LABEL", help="check Markdown from standard input")
@@ -857,8 +805,8 @@ def main(argv: list[str]) -> int:
         else:
             parser.error("give --base, --stdin, or at least one file")
         found = diagnostics + check_blocks(blocks, args.vocabulary) + lengths
-    except subprocess.CalledProcessError as error:
-        parser.error(f"git failed: {error.stderr.strip()}")
+    except GitError as error:
+        parser.error(f"git failed: {error}")
     except (OSError, ValueError) as error:
         parser.error(str(error))
     report(found, args.github, label_is_file)
