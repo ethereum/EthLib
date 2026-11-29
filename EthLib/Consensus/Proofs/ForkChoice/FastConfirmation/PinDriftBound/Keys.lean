@@ -984,7 +984,7 @@ end Rewards
 
 /-- The state inside a slot step has the registry and the balances of the state after its upgrades.
 
-The upgrades after Electra and before Gloas keep both. -/
+The upgrades from Electra to before Gloas keep both. -/
 private theorem mid_data {s n : ForkedBeaconState preset}
     (electra : .pectra ≤ s.fork) (early : n.fork < .glamsterdam)
     (upgrades : processUpgrades config checks s = .ok n) :
@@ -1054,7 +1054,7 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
     --
     -- They are its effective balance at the start, and the ceiling rounded down, at most the cap.
     --
-    -- After a boundary, it is at most `ceil` plus the downward band.
+    -- If the run crosses an epoch boundary, it is at most `ceil` plus the downward band.
     (∀ ceil : ℕ, capHigh % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 →
       effectiveAt x i ≤ capHigh →
       (∀ z ∈ tail.balancePath, min (actualBalanceAt z i) capHigh ≤ ceil) →
@@ -1354,7 +1354,7 @@ theorem Run.effective_ceiling_of_balance_ceiling {x y : ForkedBeaconState preset
     (capCeil : ∀ z ∈ tail.balancePath, PinTerms.capAt z i ≤ capHigh) :
     effectiveAt y i ≤ max (effectiveAt x i)
       (min (ceil - ceil % preset.EFFECTIVE_BALANCE_INCREMENT.toNat) capHigh) ∧
-    -- After a boundary, it is at most `ceil` plus the downward band.
+    -- If the run crosses an epoch boundary, it is at most `ceil` plus the downward band.
     ((getCurrentEpoch x.state).toNat < (getCurrentEpoch y.state).toNat →
       effectiveAt y i ≤ ceil + preset.downwardBand) :=
   (PinDrift.Internal.Run.effective_floor_pair tail early electra i inside 0 0 capHigh 0 0 0).2.2.1
