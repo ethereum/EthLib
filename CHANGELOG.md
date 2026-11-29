@@ -1434,6 +1434,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, DER validation walks offsets into one buffer, and the sibling reader reads headers first ([#5107](https://github.com/ethereum/EthLib/issues/5107)).
+  `Serialization.Der.children.go`, `children.goAt` and `validate.go` are removed; `headerAt`, `Header`, `headers`, `encodingLe`, `ascending`, `primitive`, `components` and `validate.walk` are new.
+  In `Serialization/Proofs/Der.lean`, `children_go_zero` and `children_go_succ` are removed: use `children_eq`.
+  `exists_of_children_go_eq_ok_cons`, `isEmpty_of_children_go_eq_ok_nil`, `children_go_succ_eq_ok_of_read`, `children_go_empty` and `children_go_sizes` become `exists_of_children_eq_ok_cons`, `isEmpty_of_children_eq_ok_nil`, `children_eq_ok_cons_of_read`, `children_empty` and `children_sizes`, with no fuel.
+  `validate_go_boolean_ok_iff`, `validate_go_bitString`, `validate_go_bmpString_ok_iff` and `validate_go_universalString_ok_iff` are removed: use the `validate_*` theorems of the same tags.
+  `validate_sequence_ok_iff` and `validate_set_ok_iff` drop the hypothesis `header`; omit it.
+  `validate` now sets its budget from the contents, not the encoding, so a value built by hand with an encoding shorter than its contents may now pass where it failed with `value`.
+  Every value that the reader returns gives the same answer as before.
+
 - The libp2p QUIC TLS steps refuse a handshake message longer than 64 KiB, its header included, with the new error `cryptoBufferExceeded`, code 0x0d ([#5109](https://github.com/ethereum/EthLib/issues/5109)).
   In Lean, `Networking.Quic.Tls.Handshake.Error` gains that constructor, so a match on it needs a new case.
   `clientStep_ticket` (`Networking/Proofs/Quic/Tls/Handshake.lean`) takes the hypothesis `small : input.data.size ≤ maxMessageSize`.
