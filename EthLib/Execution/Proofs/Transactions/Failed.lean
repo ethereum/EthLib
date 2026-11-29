@@ -772,7 +772,7 @@ abbrev FirstFrameHalts (Meter : Type) [GasMeter Meter] (tx : Transaction)
     buyGas env pre included.sender tx = .ok bought ∧
     transactionMessage env
       { origin := included.sender, gasPrice := included.gasPrice,
-        blobVersionedHashes := fun _ => tx.blobHashes } bought included.sender target
+        blobVersionedHashes := fun _ => tx.blobHashes } included.sender target
       (allocateGas fork tx included.intrinsicGas).execution tx = .ok message ∧
     transactionFirstFrame Meter tx env included bought target message = .error (e, read)
 
@@ -789,7 +789,7 @@ abbrev FailedRun (Meter : Type) [GasMeter Meter] [LawfulGasMeter Meter] (tx : Tr
     buyGas env pre included.sender tx = .ok bought ∧
     transactionMessage env
       { origin := included.sender, gasPrice := included.gasPrice,
-        blobVersionedHashes := fun _ => tx.blobHashes } bought included.sender target
+        blobVersionedHashes := fun _ => tx.blobHashes } included.sender target
       (allocateGas fork tx included.intrinsicGas).execution tx = .ok message ∧
     processMessageCall (Meter := Meter) env.chainId.toNat
       { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir } bought
@@ -856,7 +856,6 @@ theorem runTransaction_values_of_error {Meter : Type} [GasMeter Meter] [LawfulGa
       exact ⟨rfl, rfl⟩
     | some to =>
       rw [hto] at hmessage
-      obtain ⟨code, -, hmessage⟩ := map_ok_iff.mp hmessage
       cases hmessage
       exact ⟨rfl, rfl⟩
   refine ⟨target, bought, message, output, output.state, output.gasLeft + output.reservoir,

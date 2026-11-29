@@ -394,54 +394,51 @@ end Meter
 
 /-- The message of a transaction holds the gas it is given. -/
 theorem gas_transactionMessage {env : BlockEnvironment fork} {txEnv : TransactionEnvironment fork}
-    {state : State.TransactionState} {sender target : Address} {gas : Nat} {tx : Transaction}
-    {message : Message fork}
-    (h : transactionMessage env txEnv state sender target gas tx = .ok message) :
+    {sender target : Address} {gas : Nat} {tx : Transaction} {message : Message fork}
+    (h : transactionMessage env txEnv sender target gas tx = .ok message) :
     message.gas = gas := by
   unfold transactionMessage at h
   split at h
-  · obtain ⟨_, -, h⟩ := map_ok_iff.mp h
-    rw [← h]
+  · cases h
+    rfl
   · cases h
     rfl
 
 /-- The message of a transaction keeps its recipient, and runs at the address it is given. -/
 theorem target_transactionMessage {env : BlockEnvironment fork}
-    {txEnv : TransactionEnvironment fork} {state : State.TransactionState}
-    {sender target : Address} {gas : Nat} {tx : Transaction} {message : Message fork}
-    (h : transactionMessage env txEnv state sender target gas tx = .ok message) :
+    {txEnv : TransactionEnvironment fork} {sender target : Address} {gas : Nat}
+    {tx : Transaction} {message : Message fork}
+    (h : transactionMessage env txEnv sender target gas tx = .ok message) :
     message.target = tx.to ∧ message.currentTarget = target := by
   unfold transactionMessage at h
   split at h
-  · obtain ⟨_, -, h⟩ := map_ok_iff.mp h
-    rw [← h]
+  · cases h
     exact ⟨rfl, rfl⟩
   · cases h
     exact ⟨rfl, rfl⟩
 
 /-- The message of a transaction comes from its sender. -/
 theorem caller_transactionMessage {env : BlockEnvironment fork}
-    {txEnv : TransactionEnvironment fork} {state : State.TransactionState}
-    {sender target : Address} {gas : Nat} {tx : Transaction} {message : Message fork}
-    (h : transactionMessage env txEnv state sender target gas tx = .ok message) :
+    {txEnv : TransactionEnvironment fork} {sender target : Address} {gas : Nat}
+    {tx : Transaction} {message : Message fork}
+    (h : transactionMessage env txEnv sender target gas tx = .ok message) :
     message.caller = sender := by
   unfold transactionMessage at h
   split at h
-  · obtain ⟨_, -, h⟩ := map_ok_iff.mp h
-    rw [← h]
+  · cases h
+    rfl
   · cases h
     rfl
 
 /-- The message of a transaction that creates runs the code of no account. -/
 theorem codeAddress_transactionMessage {env : BlockEnvironment fork}
-    {txEnv : TransactionEnvironment fork} {state : State.TransactionState}
-    {sender target : Address} {gas : Nat} {tx : Transaction} {message : Message fork}
-    (h : transactionMessage env txEnv state sender target gas tx = .ok message)
+    {txEnv : TransactionEnvironment fork} {sender target : Address} {gas : Nat}
+    {tx : Transaction} {message : Message fork}
+    (h : transactionMessage env txEnv sender target gas tx = .ok message)
     (create : message.target = none) : message.codeAddress = none := by
   unfold transactionMessage at h
   split at h
-  · obtain ⟨_, -, h⟩ := map_ok_iff.mp h
-    rw [← h] at create ⊢
+  · cases h
     simp_all
   · cases h
     rfl
@@ -483,7 +480,7 @@ def TransactionRun (Meter : Type) [GasMeter Meter] [LawfulGasMeter Meter]
     -- The sender buys the gas, which gives the state `bought`.
     buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
     transactionMessage env ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some⟩
-        bought included.sender target gas.execution tx = .ok message ∧
+        included.sender target gas.execution tx = .ok message ∧
     -- The message call gives `output`.
     processMessageCall (Meter := Meter) env.chainId.toNat
         { message with reservoir := gas.reservoir } bought
@@ -565,7 +562,7 @@ private theorem processTransaction_eq_ok_of_lt {env : BlockEnvironment fork}
         .ok target ∧
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
       transactionMessage env ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some⟩
-          bought included.sender target (tx.gas.toNat - included.intrinsicGas) tx = .ok message ∧
+          included.sender target (tx.gas.toNat - included.intrinsicGas) tx = .ok message ∧
       processMessageCall (Meter := Nat) env.chainId.toNat { message with reservoir := 0 } bought
           (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
           (paidWrites included.sender target tx) = .ok output ∧
@@ -596,7 +593,7 @@ theorem processTransaction_gasUsed_of_lt_london {env : BlockEnvironment fork}
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
       -- It gets the gas limit minus the intrinsic gas.
       transactionMessage env ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some⟩
-          bought included.sender target (tx.gas.toNat - included.intrinsicGas) tx = .ok message ∧
+          included.sender target (tx.gas.toNat - included.intrinsicGas) tx = .ok message ∧
       -- It runs on the state after the sender buys the gas.
       processMessageCall (Meter := Nat) env.chainId.toNat { message with reservoir := 0 } bought
           (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
@@ -639,7 +636,7 @@ theorem processTransaction_gasUsed_of_london_of_lt_pectra {env : BlockEnvironmen
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
       -- It gets the gas limit minus the intrinsic gas.
       transactionMessage env ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some⟩
-          bought included.sender target (tx.gas.toNat - included.intrinsicGas) tx = .ok message ∧
+          included.sender target (tx.gas.toNat - included.intrinsicGas) tx = .ok message ∧
       -- It runs on the state after the sender buys the gas.
       processMessageCall (Meter := Nat) env.chainId.toNat { message with reservoir := 0 } bought
           (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
@@ -682,7 +679,7 @@ theorem processTransaction_gasUsed {env : BlockEnvironment fork} {block : State.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
       -- It gets the gas limit minus the intrinsic gas.
       transactionMessage env ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some⟩
-          bought included.sender target (tx.gas.toNat - included.intrinsicGas) tx = .ok message ∧
+          included.sender target (tx.gas.toNat - included.intrinsicGas) tx = .ok message ∧
       -- It runs on the state after the sender buys the gas.
       processMessageCall (Meter := Nat) env.chainId.toNat { message with reservoir := 0 } bought
           (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
@@ -731,7 +728,7 @@ theorem processTransaction_gasUsed_of_glamsterdam {env : BlockEnvironment fork}
         .ok target ∧
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
       transactionMessage env ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some⟩
-          bought included.sender target gas.execution tx = .ok message ∧
+          included.sender target gas.execution tx = .ok message ∧
       processMessageCall (Meter := StateGasMeter) env.chainId.toNat
           { message with reservoir := gas.reservoir } bought
           (startSubstate fork env.coinbase included.sender target tx) tx.authorizations

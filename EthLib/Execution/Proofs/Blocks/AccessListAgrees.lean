@@ -15,8 +15,6 @@ When that state agrees with the one the call ran on, at what the list names, the
 
 A transaction also needs both states to agree on code.
 
-The other state must also hold the code of every account.
-
 Source: [EIP-7928, Scope and Inclusion][bal].
 
 [bal]: https://eips.ethereum.org/EIPS/eip-7928#scope-and-inclusion
@@ -140,8 +138,6 @@ theorem stateTransition_transaction_agrees {fork : Fork} {chain : BlockChain}
         processTransaction env before.block included block.transactions[i] = .ok out ∧
         -- Take another block state that agrees with the state before it on what the list names.
         ∀ other, BlockState.AgreesOnList output.body.builder.build before.block other →
-          -- The other block state must hold the code of every account.
-          Transactions.HasCodes (.ofBlock other) →
           -- The transaction is accepted alike there.
           checkInclusion env.chainId env before.gas (.ofBlock other) block.transactions[i] =
             .ok included ∧
@@ -155,20 +151,18 @@ theorem stateTransition_transaction_agrees {fork : Fork} {chain : BlockChain}
     stateTransition_accessList_covers hFork h
   refine ⟨hashes, env, output, body, hHashes, hEnv, hOutput, hBal, hStart, fun i hi => ?_⟩
   obtain ⟨before, included, out, hBefore, hIncluded, hRun, hCovers⟩ := hTx i hi
-  refine ⟨before, included, out, hBefore, hIncluded, hRun, fun other hagree hcodes => ?_⟩
+  refine ⟨before, included, out, hBefore, hIncluded, hRun, fun other hagree => ?_⟩
   have hParis : Fork.paris ≤ fork := Nat.le_trans (by decide) hFork
   have hSender := hCovers.accountRead _ (sender_mem_processTransaction hParis hRun)
   have hFresh := TransactionState.AgreesOn.ofBlock hagree
   refine ⟨checkInclusion_of_sender hIncluded (hFresh.getAccount_eq (.inr hSender))
     (hFresh.getCode_eq (.inr (.inr ⟨_, hSender, rfl⟩))), ?_⟩
-  exact processTransaction_agrees hParis ⟨fun address h => ⟨address, h, rfl⟩⟩ hagree hcodes hRun
+  exact processTransaction_agrees hParis ⟨fun address h => ⟨address, h, rfl⟩⟩ hagree hRun
     hCovers.readsIn
 
 /-- From Glamsterdam, the calls of a block that passes depend only on what its list names.
 
 They are the two system calls at the start, the withdrawals and each call to a request contract.
-
-Unlike a transaction, none of them needs another block state to hold the code of every account.
 
 From Hegotá the transition is not yet specified, so this holds from Glamsterdam up to Hegotá. -/
 theorem stateTransition_calls_agree {fork : Fork} {chain : BlockChain}

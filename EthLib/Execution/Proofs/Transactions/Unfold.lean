@@ -73,7 +73,7 @@ theorem runTransaction_unfold {fork : Fork} [LawfulGasMeter Meter]
         { origin := sender, gasPrice := included.gasPrice,
           blobVersionedHashes := fun _ => tx.blobHashes, precompiles }
       let gas := allocateGas fork tx included.intrinsicGas lifted
-      let message ← transactionMessage env txEnv state sender target gas.execution tx
+      let message ← transactionMessage env txEnv sender target gas.execution tx
       let output ← processMessageCall (Meter := Meter) env.chainId.toNat
         { message with reservoir := gas.reservoir } state
         (startSubstate fork env.coinbase sender target tx) tx.authorizations

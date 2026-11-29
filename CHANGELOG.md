@@ -1398,6 +1398,17 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the message of a transaction reads no state.
+  A call starts with no code, and its first frame reads the code of its recipient once, after the authorizations.
+  `transactionMessage` (`Execution/Transactions/Process.lean`) and `transactionStart` (`Execution/Rpc/Call.lean`) take no state.
+  On a state that holds every code, a transaction runs as before.
+  On a state that lacks the code of a recipient, the run no longer aborts before the authorizations.
+  It aborts only when the first frame reads that code.
+  `eth_call` on such a state answers with the internal error of an aborted execution, where it named a missing code.
+  `runTransaction_agrees`, `processTransaction_agrees` and `processTransaction_agrees_of_tracker` (`Execution/Proofs/Transactions/NoninterferenceRun.lean`) no longer assume that the other block state holds the code of every account.
+  Nor does `stateTransition_transaction_agrees` (`Execution/Proofs/Blocks/AccessListAgrees.lean`).
+  Migration: drop the state argument of `transactionMessage` and `transactionStart`, and the `HasCodes` argument of the four theorems.
+
 - An eth/71 BlockAccessLists response may hold fewer lists than its request asked for, a prefix in the order of the request ([#5042](https://github.com/ethereum/EthLib/issues/5042)).
   EIP-8159 lets the peer stop appending lists at its 2 MiB soft limit, so `Message.accessListsResponse` no longer refuses a response cut at the tail.
   `Message.accessListsResponse_eq_true_iff` (`Execution/Proofs/Network/Message.lean`) asks for no more entries than expected hashes, in place of exactly one entry per hash.

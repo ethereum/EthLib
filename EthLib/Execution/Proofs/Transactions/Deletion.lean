@@ -387,7 +387,7 @@ theorem runTransaction_deletes_created {Meter : Type} [GasMeter Meter] [LawfulGa
       transactionMessage env
           { origin := included.sender, gasPrice := included.gasPrice,
             blobVersionedHashes := fun _ => tx.blobHashes }
-          bought included.sender target (allocateGas fork tx included.intrinsicGas).execution tx =
+          included.sender target (allocateGas fork tx included.intrinsicGas).execution tx =
         .ok message ∧
       processMessageCall (Meter := Meter) env.chainId.toNat
           { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir } bought
@@ -470,7 +470,7 @@ theorem runTransaction_removes_marked {Meter : Type} [GasMeter Meter] [LawfulGas
     (hmessage : transactionMessage env
         { origin := included.sender, gasPrice := included.gasPrice,
           blobVersionedHashes := fun _ => tx.blobHashes }
-        bought included.sender target (allocateGas fork tx included.intrinsicGas).execution tx =
+        included.sender target (allocateGas fork tx included.intrinsicGas).execution tx =
       .ok message)
     (hfirst : prepareFirstFrame (Meter := Meter) env.chainId.toNat
         { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir } bought
@@ -520,7 +520,7 @@ theorem runTransaction_removes_selfdestructed {Meter : Type} [GasMeter Meter]
     (hmessage : transactionMessage env
         { origin := included.sender, gasPrice := included.gasPrice,
           blobVersionedHashes := fun _ => tx.blobHashes }
-        bought included.sender target (allocateGas fork tx included.intrinsicGas).execution tx =
+        included.sender target (allocateGas fork tx included.intrinsicGas).execution tx =
       .ok message)
     (hfirst : prepareFirstFrame (Meter := Meter) env.chainId.toNat
         { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir } bought

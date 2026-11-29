@@ -60,13 +60,13 @@ private theorem depth_prepareFirstFrame {fork : Fork} {chainId : Nat} {message :
 
 /-- The message of a transaction starts at depth 0. -/
 private theorem depth_transactionMessage {fork : Fork} {env : BlockEnvironment fork}
-    {txEnv : TransactionEnvironment fork} {state : State.TransactionState}
-    {sender target : Address} {gas : Nat} {tx : Transaction} {message : Message fork}
-    (h : transactionMessage env txEnv state sender target gas tx = .ok message) :
+    {txEnv : TransactionEnvironment fork} {sender target : Address} {gas : Nat}
+    {tx : Transaction} {message : Message fork}
+    (h : transactionMessage env txEnv sender target gas tx = .ok message) :
     message.depth = 0 := by
   unfold transactionMessage at h
   split at h
-  · obtain ⟨_, -, rfl⟩ := Base.map_ok_iff.mp h
+  · cases h
     rfl
   · cases h
     rfl

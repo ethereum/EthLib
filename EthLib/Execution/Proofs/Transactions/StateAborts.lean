@@ -201,19 +201,13 @@ private theorem runTransaction_eq_error {env : BlockEnvironment fork} {block : B
   dsimp only at h
   rcases Base.bind_eq_error h with h | ⟨message, hmessage, h⟩
   · unfold transactionMessage at h
-    split at h
-    · dsimp only at h
-      generalize hx : Except.mapError EvmError.state _ = x at h
-      cases x with
-      | error e' => cases h; exact mapError_state_eq_error hx
-      | ok _ => cases h
-    · cases h
+    split at h <;> cases h
   rcases Base.bind_eq_error h with h | ⟨output, -, h⟩
   · -- The message has the block environment and the gas price of the transaction.
     have henv : message.blockEnv = env ∧ message.txEnv.gasPrice = included.gasPrice := by
       unfold transactionMessage at hmessage
       split at hmessage
-      · obtain ⟨_, -, rfl⟩ := Base.map_ok_iff.mp hmessage
+      · cases hmessage
         exact ⟨rfl, rfl⟩
       · cases hmessage
         exact ⟨rfl, rfl⟩

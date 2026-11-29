@@ -133,18 +133,21 @@ def messageTarget (sender : Address) (nonce : Nat) (tx : Transaction) :
 
 /-- The message of a transaction from `sender` to `target`, with `gas` gas, at `fork`.
 
-A call runs the code of its recipient on the data, and a creation runs the data as init code. -/
+A call passes the data and starts with no code, and a creation runs the data as init code. -/
 def transactionMessage {fork : Fork} (env : BlockEnvironment fork)
-    (txEnv : TransactionEnvironment fork) (state : TransactionState) (sender target : Address)
-    (gas : Nat) (tx : Transaction) : Except EvmError (Message fork) :=
+    (txEnv : TransactionEnvironment fork) (sender target : Address) (gas : Nat)
+    (tx : Transaction) : Except EvmError (Message fork) :=
   let start (data : ByteArray) (codeAddress : Option Address) (code : ByteArray) : Message fork :=
     { blockEnv := env, txEnv, caller := sender, target := tx.to, currentTarget := target, gas,
       value := tx.value, data, codeAddress, code, depth := 0, shouldTransferValue := true,
       isStatic := false, disablePrecompiles := false }
   match tx.to with
-  -- A call passes the data of the transaction and runs the code of its recipient, its code address.
-  | some to =>
-    start tx.data (some to) <$> (state.getCode (state.getAccount to).codeHash).mapError .state
+  -- A call passes the data of the transaction, and its code address is its recipient.
+  --
+  -- It starts with no code: its first frame reads the code of the recipient.
+  --
+  -- That read comes after the authorizations, and it is recorded.
+  | some to => .ok (start tx.data (some to) .empty)
   -- A creation passes no data, runs the data of the transaction as code, and has no code address.
   | none => .ok (start .empty none tx.data)
 
@@ -308,6 +311,8 @@ def prepareFirstFrame {fork : Fork} (chainId : Nat) (message : Message fork)
     --
     -- It moves after the charge, which reads no accessed address.
     let substate := { substate with accessedAddresses := done.accessed }
+    -- The message takes its code here, whatever code it starts with.
+    --
     -- The resolution of a delegation reads the code of the recipient.
     let state := state.recordAccountRead target
     let code ← (state.getCode (state.getAccount target).codeHash).mapError (.state ·, state)
@@ -329,6 +334,7 @@ def prepareFirstFrame {fork : Fork} (chainId : Nat) (message : Message fork)
       -- The delegate joins the accessed addresses.
       let substate := { substate with accessedAddresses := done.accessed.insert delegate }
       return .ofMeter message state substate done.refund meter
+    -- With no delegate, the message runs the code of the recipient.
     | none => return .ofMeter { message with code } state substate done.refund meter
 
 /-- The message of a transaction at `fork`, on the chain `chainId`, in the monad `M`.
@@ -345,6 +351,8 @@ def processMessageCallWith {fork : Fork} [LawfulGasMeter Meter] {M : Type → Ty
     (auths : List Authorization := []) (paidWrites : Std.ExtTreeSet Address := ∅) :
     M CallOutput :=
   -- The first frame.
+  --
+  -- Its preparation reads the code of a call, whose message starts with none.
   match prepareFirstFrame (Meter := Meter) chainId message state substate auths paidWrites with
   -- An exceptional halt there puts the state back to before the preparation, and keeps its reads.
   --
@@ -359,7 +367,7 @@ def processMessageCallWith {fork : Fork} [LawfulGasMeter Meter] {M : Type → Ty
       let ⟨evm, _⟩ ← processCreateMessageWith fork observe first.message first.state
         first.substate first.meter first.held
       return .ofFrame evm 0 evm.substate.touchedAccounts
-    -- A call runs the code of its message.
+    -- A call runs the code that the preparation gave its message.
     | some target => do
       let ⟨evm, _⟩ ← processMessageWith fork observe first.message first.state first.substate
         first.meter first.held
@@ -491,7 +499,7 @@ def runTransactionWith {fork : Fork} (Meter : Type) [GasMeter Meter] [LawfulGasM
   -- That EIP is in Last Call.
   let gas := allocateGas fork tx included.intrinsicGas lifted
   -- The message of the transaction.
-  let message ← liftExcept (transactionMessage env txEnv state sender target gas.execution tx)
+  let message ← liftExcept (transactionMessage env txEnv sender target gas.execution tx)
   -- Its run, the paper's `Lambda_4` or `Theta_4`, from the accesses `A*`.
   let output ← processMessageCallWith (Meter := Meter) observe env.chainId.toNat
     { message with reservoir := gas.reservoir } state
