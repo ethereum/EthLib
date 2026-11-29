@@ -1506,6 +1506,19 @@ Not yet released.
   - `quantity` rejects more than `bits / 4 + 1` digits before it reads them.
     `JsonRpc.quantity_eq` states its old body, `uint` and then the bound; rewrite with it where a proof unfolded `quantity`.
 
+- EthLib builds with VCVio commit `de1c84d`, on its main branch, in place of the tag `v4.36.0`.
+  The PolyFun that this VCVio pins moves with it, to commit `7f64d8b`.
+  A Lean package that depends on EthLib moves to the same VCVio.
+  In this PolyFun, the predicate that a free-monad computation can return a value is inductive.
+  So membership in the support of `pure x` is no longer equality with `x` by definition; rewrite with `mem_support_pure_iff` or `support_pure` first.
+
+- In Lean, `OracleComp.prEvent_bind_le_add_of_forall_le_of_support` (`Cryptography/Proofs/EvalDistEq.lean`) is removed.
+  VCVio now has `prEvent_bind_le_add_of_forall_le_of_support`, which states the same fact for every monad with a distribution semantics and takes the same arguments in the same order; call that theorem instead.
+
+- In Lean, `OracleComp.isChargeBound_run_simulateQ` (`Cryptography/Proofs/ChargeBound.lean`) is renamed `OracleComp.isChargeBound_run_run_simulateQ`.
+  VCVio now declares `OracleComp.isChargeBound_run_simulateQ` for a handler with a state and no log, so a file that imported both would not build.
+  The statement is unchanged.
+
 - In Lean, `SphincsSecurity.FiniteGraphSampling.bind_bind_swap` (`Cryptography/Proofs/Sphincs/Security/SphincsSecurity/Base/Prelude.lean`) is removed.
   It stated the same fact as `OracleComp.EvalDistEq.bind_bind_swap` of VCVio, which takes the same arguments; call that theorem instead.
 

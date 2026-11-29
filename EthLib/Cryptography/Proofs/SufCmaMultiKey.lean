@@ -488,7 +488,7 @@ theorem isChargeBound_multiPhase (c : (unifSpec + hs).Domain → ℕ) {S q n : �
       (q + n * S) := by
   have h := hq.add_mul ((isQueryBoundP_iff_isChargeBound _ _ _).1 hn) S
   rw [zero_mul, add_zero] at h
-  refine isChargeBound_run_simulateQ _ (fun t sks => ?_) h sks
+  refine isChargeBound_run_run_simulateQ _ (fun t sks => ?_) h sks
   rcases t with t | request
   · simp only [QueryImpl.add_apply_inl, QueryImpl.ofLift_apply, StateT.run_monadLift,
       adversaryCharge, SignatureAlg.IsSignQuery, ↓reduceIte, zero_mul, add_zero]
