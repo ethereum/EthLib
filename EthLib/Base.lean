@@ -13,6 +13,7 @@ public import EthLib.Base.Fork
 public import EthLib.Base.GasLimit
 public import EthLib.Base.Hash32
 public import EthLib.Base.Hex
+public import EthLib.Base.HexDigits
 public import EthLib.Base.Json
 public import EthLib.Base.Json.Document
 public import EthLib.Base.List

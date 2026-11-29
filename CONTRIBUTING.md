@@ -150,6 +150,10 @@ Keep `EthLib.Exports` as its only root so that it remains a native plugin.
 
 The Python conversion core and its law proofs form `PythonConversions`, which both the exports and the remaining proofs can import without a cycle between native libraries.
 Its law module lives under `Base/Proofs/Exports/` and enters the exports through `meta import`, so its object does not link into the Python extension.
+Code that a `meta import` makes runnable must not reach the specification.
+`scripts/check_layers.py` allows one exception: a specification module whose own imports are all in the Lean toolchain.
+Such a module runs no other specification code, so the conversion core can share it, as it shares the hex reader of `Base/HexDigits.lean`.
+That module is a root of `PythonConversions`, so the exports link no code of the `EthLib` library.
 
 These four libraries form one package, `EthLib`.
 A property or a model may import Mathlib, Batteries or VCVio, and it goes in `EthLib/<Domain>/Proofs/<Module>/` like any other property.

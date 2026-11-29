@@ -358,6 +358,29 @@ class Rules(unittest.TestCase):
         self.assertEqual(len(problems), 2, problems)
         self.assertTrue(all("which forms a directory cycle" in problem for problem in problems))
 
+    def test_export_meta_imports_a_toolchain_only_specification(self):
+        # A conversion law reaches a specification that imports only the toolchain.
+        tree: dict[str, list[str] | str] = dict(GOOD)
+        tree["EthLib.Base.Digits"] = ["Lean.Data.Json"]
+        tree["EthLib.Base.Exports.Core"] = ["EthLib.Base.Digits"]
+        tree["EthLib.Base.Proofs.Exports.Laws"] = ["EthLib.Base.Exports.Core"]
+        tree["EthLib.Base.Exports.Value"] = (
+            "module\npublic import EthLib.Base.Exports.Core\n"
+            "public meta import EthLib.Base.Proofs.Exports.Laws\n"
+        )
+        tree["EthLib.Exports"] = [*GOOD["EthLib.Exports"], "EthLib.Base.Exports.Value"]
+        tree["EthLib.Proofs"] = [*GOOD["EthLib.Proofs"], "EthLib.Base.Proofs.Exports.Laws"]
+        tree["EthLib"] = [*GOOD["EthLib"], "EthLib.Base.Digits"]
+        self.assertEqual(Tree(tree).problems(), [])
+
+        # Once that specification imports another one, the meta import breaks the rule.
+        tree["EthLib.Base.Digits"] = ["EthLib.Base.A"]
+        self.assert_fails(
+            tree,
+            "EthLib/Base/Exports/Value.lean:3: meta-imports EthLib.Base.Proofs.Exports.Laws, "
+            "but no export runs specification code while it is elaborated",
+        )
+
     def test_export_meta_imports_an_export_of_the_toolchain(self):
         # As `derive_py` would be, if its module imported only the toolchain.
         tree: dict[str, list[str] | str] = dict(
