@@ -174,6 +174,7 @@ def _out(value: dict[str, Any]) -> Out:
 def receive_rpc(
     *,
     fork: str,
+    max_payload_size: int,
     params: GossipsubParameters,
     choices: ClientChoices,
     backoff_ms: int,
@@ -187,10 +188,12 @@ def receive_rpc(
 ) -> tuple[RouterState, Out]:
     """The state after one RPC from a peer, and what the router sends and delivers."""
     # The fork names the rule of every message ID, whatever the digest of the topic.
+    # Data whose Snappy preamble declares more than the payload cap gets the ID of raw data.
     # A peer missing from the standing has every flag false.
     # A message whose ID is missing from the validation is ignored.
     new_state, out = _native.gossip_receive_rpc(
         fork,
+        max_payload_size,
         _params_value(params),
         _choices_value(choices),
         backoff_ms,
@@ -242,6 +245,7 @@ def leave(
 def publish(
     *,
     fork: str,
+    max_payload_size: int,
     params: GossipsubParameters,
     choices: ClientChoices,
     standing: Mapping[bytes, Standing],
@@ -253,6 +257,7 @@ def publish(
     # The fork names the rule of the message ID, whatever the digest of the topic.
     new_state, out = _native.gossip_publish(
         fork,
+        max_payload_size,
         _params_value(params),
         _choices_value(choices),
         _standing_value(standing),
