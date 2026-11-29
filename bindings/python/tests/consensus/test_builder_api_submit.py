@@ -81,3 +81,11 @@ def test_unknown_version() -> None:
     with raises(SszError, "no endpoint version v3") as error:
         _status(BLINDED, PAYLOAD, "v3")
     assert error.value.code == 0
+
+
+def test_far_slot() -> None:
+    """A slot that does not give the timestamp of the payload gets 400 before any slot runs."""
+    # The slot is the first field of the message, after the offset of the message and the signature.
+    blinded = bytearray(BLINDED)
+    blinded[100:108] = (2**40).to_bytes(8, "little")
+    assert _status(bytes(blinded), PAYLOAD, "v1") == 400
