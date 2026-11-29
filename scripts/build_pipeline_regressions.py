@@ -36,7 +36,7 @@ FIXTURE_ROOTS = {
 
 def default_libraries():
     """Map each default library of `lakefile.lean` to its build settings."""
-    text = (ROOT / "lakefile.lean").read_text()
+    text = (ROOT / "lakefile.lean").read_text(encoding="utf-8")
     libraries = {}
     for match in LIBRARY.finditer(text):
         if not match.group(1):
@@ -75,21 +75,23 @@ class BuildPipelineTests(unittest.TestCase):
                 f"roots = {json.dumps(FIXTURE_ROOTS[name])}",
             ]
             lines += [f"{key} = {value}" for key, value in settings.items()]
-        (self.project / "lakefile.toml").write_text("\n".join(lines) + "\n")
+        (self.project / "lakefile.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")
         (self.project / "EthLib.lean").write_text(
-            "module\npublic import EthLib.Base.Value\npublic import EthLib.Base.Other\n"
+            "module\npublic import EthLib.Base.Value\npublic import EthLib.Base.Other\n",
+            encoding="utf-8",
         )
         self.write_spec("Value", 1)
         self.write_spec("Other", 1)
         (self.project / "EthLib" / "Base" / "Proofs.lean").write_text(
             "module\npublic import EthLib.Base.Value\n"
-            "public theorem fixtureValue_eq : fixtureValue = 1 := rfl\n"
+            "public theorem fixtureValue_eq : fixtureValue = 1 := rfl\n",
+            encoding="utf-8",
         )
         (self.project / "EthLib" / "Exports.lean").write_text(
-            "module\npublic import EthLib.Exports.Probe\n"
+            "module\npublic import EthLib.Exports.Probe\n", encoding="utf-8"
         )
         self.write_export(1)
-        with (ROOT / ".github" / "workflows" / "ci.yml").open() as handle:
+        with (ROOT / ".github" / "workflows" / "ci.yml").open(encoding="utf-8") as handle:
             self.steps = YAML(typ="safe").load(handle)["jobs"]["build"]["steps"]
         # Keep fixture measurements and summaries apart from the hosting workflow's files.
         self.env = {
@@ -109,14 +111,16 @@ class BuildPipelineTests(unittest.TestCase):
         path.write_text(
             "module\n"
             f"@[expose] public def fixture{name} : Nat := 1\n"
-            f"@[expose] public def spare{name} : Nat := {spare}\n"
+            f"@[expose] public def spare{name} : Nat := {spare}\n",
+            encoding="utf-8",
         )
 
     def write_export(self, value):
         self.source.write_text(
             "module\n"
             "@[export ethlib_timing_probe]\n"
-            f"public def probe (_ : Unit) : UInt64 := {value}\n"
+            f"public def probe (_ : Unit) : UInt64 := {value}\n",
+            encoding="utf-8",
         )
 
     def run_command(self, args):
@@ -141,10 +145,12 @@ class BuildPipelineTests(unittest.TestCase):
 
     def test_export_only_edit_is_reported_before_the_cached_proof_build(self):
         baseline_log = self.logs / "baseline.log"
-        baseline_log.write_text(self.run_command(["lake", "build", "--wfail", "Exports"]))
+        baseline_log.write_text(
+            self.run_command(["lake", "build", "--wfail", "Exports"]), encoding="utf-8"
+        )
         baseline = {"schema_version": 1, "commit": None, "modules": parse_logs([baseline_log])}
         self.assertIn(self.module, baseline["modules"])
-        (self.build / "ethlib-module-times.json").write_text(json.dumps(baseline))
+        (self.build / "ethlib-module-times.json").write_text(json.dumps(baseline), encoding="utf-8")
         self.run_step("keep earlier module times")
 
         # Change executable export code while the specification and proofs stay untouched.
@@ -159,12 +165,12 @@ class BuildPipelineTests(unittest.TestCase):
         self.assertNotIn(self.module, parse_logs([self.logs / "proofs_build.log"]))
 
         self.run_step("build timing report")
-        report = (self.logs / "report.md").read_text()
+        report = (self.logs / "report.md").read_text(encoding="utf-8")
         self.assertIn("| Exports build |", report)
         self.assertIn("`EthLib/Exports/Probe.lean`", report)
         row = next(line for line in report.splitlines() if "`EthLib/Exports/Probe.lean`" in line)
         self.assertNotEqual(row.split("|")[2].strip(), "-")
-        table = json.loads((self.logs / "module-times.json").read_text())
+        table = json.loads((self.logs / "module-times.json").read_text(encoding="utf-8"))
         self.assertEqual(table["modules"][self.module], samples[self.module])
 
     def test_spec_edit_rebuilds_only_the_proofs_that_import_it(self):
@@ -173,14 +179,14 @@ class BuildPipelineTests(unittest.TestCase):
         # The proof does not import this module.
         self.write_spec("Other", 2)
         unrelated = self.logs / "unrelated.log"
-        unrelated.write_text(self.run_command(["lake", "build", "--wfail"]))
+        unrelated.write_text(self.run_command(["lake", "build", "--wfail"]), encoding="utf-8")
         self.assertIn("EthLib.Base.Other", parse_logs([unrelated]))
         self.assertNotIn("EthLib.Base.Proofs", parse_logs([unrelated]))
 
         # The proof imports this module.
         self.write_spec("Value", 2)
         imported = self.logs / "imported.log"
-        imported.write_text(self.run_command(["lake", "build", "--wfail"]))
+        imported.write_text(self.run_command(["lake", "build", "--wfail"]), encoding="utf-8")
         self.assertIn("EthLib.Base.Proofs", parse_logs([imported]))
 
     def test_saved_parent_archive_excludes_setup_files_and_restores_a_warm_build(self):
@@ -189,17 +195,19 @@ class BuildPipelineTests(unittest.TestCase):
         nested = self.build / "ir" / "a directory"
         nested.mkdir(parents=True)
         setup = nested / "Probe.setup.json"
-        setup.write_text('{"path":"/another/runner/EthLib/.lake/build"}')
-        (nested / "Probe.irsetup.json").write_text('{"path":"/another/runner/EthLib/.lake/build"}')
+        setup.write_text('{"path":"/another/runner/EthLib/.lake/build"}', encoding="utf-8")
+        (nested / "Probe.irsetup.json").write_text(
+            '{"path":"/another/runner/EthLib/.lake/build"}', encoding="utf-8"
+        )
         (nested / "Link.setup.json").symlink_to("/another/runner/missing.setup.json")
         bin_dir = self.build / "bin"
         bin_dir.mkdir(parents=True, exist_ok=True)
-        (bin_dir / "check-decls").write_text("binary")
+        (bin_dir / "check-decls").write_text("binary", encoding="utf-8")
         (self.build / "ethlib-module-times.json").write_text(
-            json.dumps({"schema_version": 1, "commit": None, "modules": {}})
+            json.dumps({"schema_version": 1, "commit": None, "modules": {}}), encoding="utf-8"
         )
         keep = nested / "ordinary.json"
-        keep.write_text("{}")
+        keep.write_text("{}", encoding="utf-8")
 
         # Run cleanup only if the workflow actually wires it before cache/save.
         save = self.step("save EthLib build")

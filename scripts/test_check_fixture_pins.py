@@ -57,7 +57,7 @@ class Tree:
     def write(self, name: str, text: str) -> None:
         path = self.root / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
+        path.write_text(text, encoding="utf-8")
 
     def problems(self, members: dict[str, list[str]] | None = None) -> list[str]:
         try:
@@ -273,7 +273,7 @@ class Archives(unittest.TestCase):
             cache.mkdir()
             self.assertEqual(pins.archive_members(tree.root, None), {})
             self.assertEqual(pins.archive_members(tree.root, cache), {})
-            (cache / f"{'3' * 64}.members.json").write_text('["top/a/data.yaml"]')
+            (cache / f"{'3' * 64}.members.json").write_text('["top/a/data.yaml"]', encoding="utf-8")
             self.assertEqual(
                 pins.archive_members(tree.root, cache), {"vectors/v1/all": ["top/a/data.yaml"]}
             )

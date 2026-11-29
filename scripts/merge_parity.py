@@ -2,6 +2,7 @@
 
 # uv run --no-project --python 3.12 python scripts/merge_parity.py <report.md> <shard.json>...
 
+import argparse
 import importlib.util
 import json
 import sys
@@ -20,11 +21,14 @@ _spec.loader.exec_module(report)
 
 def main(arguments: list[str]) -> int:
     """Write the merged report, print each case count that disagrees, and return the exit code."""
-    output, *inputs = arguments
-    shards = [json.loads(Path(path).read_text(encoding="utf-8")) for path in inputs]
+    parser = argparse.ArgumentParser(prog="merge_parity.py", description=__doc__)
+    parser.add_argument("report", type=Path, help="the Markdown report to write")
+    parser.add_argument("shards", nargs="*", metavar="shard", type=Path, help="a shard count file")
+    parsed = parser.parse_args(arguments)
+    shards = [json.loads(path.read_text(encoding="utf-8")) for path in parsed.shards]
     problems = report.merge(shards) if shards else ["no shard counts"]
     if shards:
-        Path(output).write_text(report.markdown() + "\n", encoding="utf-8")
+        parsed.report.write_text(report.markdown() + "\n", encoding="utf-8")
     for problem in problems:
         print(problem, file=sys.stderr)
     return 1 if problems else 0

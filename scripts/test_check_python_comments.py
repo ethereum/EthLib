@@ -127,13 +127,13 @@ class Modes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self.git(root, "init", "-q", "-b", "base")
-            (root / "old.py").write_text("# One\n# two.\n")
-            (root / "fine.py").write_text("# One.\n# Two.\n")
+            (root / "old.py").write_text("# One\n# two.\n", encoding="utf-8")
+            (root / "fine.py").write_text("# One.\n# Two.\n", encoding="utf-8")
             self.git(root, "add", ".")
             self.git(root, "commit", "-q", "-m", "base")
-            (root / "untracked.py").write_text("# One\n# two.\n")
-            (root / ".gitignore").write_text("ignored.py\n")
-            (root / "ignored.py").write_text("# One\n# two.\n")
+            (root / "untracked.py").write_text("# One\n# two.\n", encoding="utf-8")
+            (root / ".gitignore").write_text("ignored.py\n", encoding="utf-8")
+            (root / "ignored.py").write_text("# One\n# two.\n", encoding="utf-8")
 
             status, out = self.run_main(root, "--all", "--github")
             self.assertEqual(status, 1)
@@ -145,8 +145,8 @@ class Modes(unittest.TestCase):
                     "2 wrapped comment line(s).",
                 ],
             )
-            (root / "old.py").write_text("# One.\n# Two.\n")
-            (root / "untracked.py").write_text("# One.\n# Two.\n")
+            (root / "old.py").write_text("# One.\n# Two.\n", encoding="utf-8")
+            (root / "untracked.py").write_text("# One.\n# Two.\n", encoding="utf-8")
             self.assertEqual(self.run_main(root, "--all"), (0, "No wrapped comment lines.\n"))
 
     def test_a_missing_file_is_skipped(self):

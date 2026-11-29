@@ -25,7 +25,9 @@ MALFORMED = "1: expected a module and a declaration name"
 
 class ParserTests(unittest.TestCase):
     def test_shared_parser_cases(self) -> None:
-        cases = json.loads((HERE / "check_theorems_baseline_cases.json").read_text())
+        cases = json.loads(
+            (HERE / "check_theorems_baseline_cases.json").read_text(encoding="utf-8")
+        )
         for case in cases:
             with self.subTest(case=case["name"]):
                 if "error" in case:
@@ -104,7 +106,7 @@ class BaselineTests(unittest.TestCase):
         return f"{guard.BASELINE}: entry added since {base}: EthLib.Base.Sample EthLib.Base.third"
 
     def workflow_command(self) -> str:
-        lines = (HERE.parent / ".github/workflows/ci.yml").read_text().splitlines()
+        lines = (HERE.parent / ".github/workflows/ci.yml").read_text(encoding="utf-8").splitlines()
         start = lines.index("      - name: theorem baseline")
         # The step ends at the next line at step indentation: a step or a comment above one.
         stop = next(

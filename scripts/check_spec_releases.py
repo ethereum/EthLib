@@ -12,9 +12,13 @@ import urllib.request
 from collections.abc import Iterable, Mapping, Set
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Final
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCES = "tests/sources.toml"
+
+# The seconds that one socket operation may wait, so that a stalled API fails the check.
+TIMEOUT: Final = 30
 
 # The repositories whose releases the parity suites follow.
 WATCHED = ("ethereum/consensus-specs", "ethereum/execution-specs")
@@ -57,13 +61,20 @@ def pins(root: Path = ROOT) -> list[tuple[str, str]]:
 
 def _get(path: str):
     """The JSON answer of the GitHub API to `path`."""
-    request = urllib.request.Request(
-        f"https://api.github.com/{path}", headers={"Accept": "application/vnd.github+json"}
-    )
+    url = f"https://api.github.com/{path}"
+    request = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json"})
     if token := os.environ.get("GITHUB_TOKEN"):
         request.add_header("Authorization", f"Bearer {token}")
-    with urllib.request.urlopen(request) as response:
-        return json.load(response)
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            return json.load(response)
+    except TimeoutError as error:
+        raise TimeoutError(f"{url}: no answer within {TIMEOUT} seconds") from error
+    except urllib.error.URLError as error:
+        # A timeout while connecting arrives wrapped, as the reason of a `URLError`.
+        if isinstance(error.reason, TimeoutError):
+            raise TimeoutError(f"{url}: no answer within {TIMEOUT} seconds") from error
+        raise
 
 
 def holds(repository: str, ref: str, directory: str) -> bool:
@@ -162,7 +173,9 @@ def main() -> int:
     found = {}
     downloads = {}
     for repository, pinned in pins():
-        published = cache.setdefault(repository, releases(repository))
+        if repository not in cache:
+            cache[repository] = releases(repository)
+        published = cache[repository]
         found[(repository, pinned)] = newer(pinned, published)
         downloads[(repository, pinned)] = assets(repository, pinned)
     lines = unplaced(downloads, placed()) + next_fork(found)

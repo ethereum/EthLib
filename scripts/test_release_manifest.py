@@ -26,18 +26,18 @@ class ReleaseManifestTest(unittest.TestCase):
         self.root = Path(self.tmp.name)
         (self.root / "EthLib" / "Exports").mkdir(parents=True)
         (self.root / "tests").mkdir()
-        (self.root / "EthLib" / "Exports" / "Some.lean").write_text(EXPORTS)
-        (self.root / "tests" / "sources.toml").write_text(SOURCES)
-        (self.root / "lake-manifest.json").write_text(json.dumps(LAKE_MANIFEST))
-        (self.root / "lean-toolchain").write_text("leanprover/lean4:v4.35.0\n")
+        (self.root / "EthLib" / "Exports" / "Some.lean").write_text(EXPORTS, encoding="utf-8")
+        (self.root / "tests" / "sources.toml").write_text(SOURCES, encoding="utf-8")
+        (self.root / "lake-manifest.json").write_text(json.dumps(LAKE_MANIFEST), encoding="utf-8")
+        (self.root / "lean-toolchain").write_text("leanprover/lean4:v4.35.0\n", encoding="utf-8")
         self.write_versions("1.2.3", "1.2.3")
 
     def tearDown(self):
         self.tmp.cleanup()
 
     def write_versions(self, python, lake):
-        (self.root / "pyproject.toml").write_text(PYPROJECT.format(python))
-        (self.root / "lakefile.lean").write_text(LAKEFILE.format(lake))
+        (self.root / "pyproject.toml").write_text(PYPROJECT.format(python), encoding="utf-8")
+        (self.root / "lakefile.lean").write_text(LAKEFILE.format(lake), encoding="utf-8")
 
     def test_agreeing_versions_pass(self):
         self.assertEqual(release_manifest.version_errors(self.root, "v1.2.3"), [])
@@ -54,7 +54,7 @@ class ReleaseManifestTest(unittest.TestCase):
         self.assertEqual(len(release_manifest.version_errors(self.root, None)), 1)
 
     def test_missing_lake_version_fails(self):
-        (self.root / "lakefile.lean").write_text("package «EthLib» where\n")
+        (self.root / "lakefile.lean").write_text("package «EthLib» where\n", encoding="utf-8")
         self.assertEqual(len(release_manifest.version_errors(self.root, None)), 1)
 
     def test_manifest(self):
@@ -69,7 +69,7 @@ class ReleaseManifestTest(unittest.TestCase):
         out = self.root / "manifest.json"
         code = release_manifest.main(["--root", str(self.root), "--check", "--output", str(out)])
         self.assertEqual(code, 0)
-        self.assertEqual(json.loads(out.read_text())["version"], "1.2.3")
+        self.assertEqual(json.loads(out.read_text(encoding="utf-8"))["version"], "1.2.3")
 
     def test_main_fails_on_a_wrong_tag(self):
         code = release_manifest.main(["--root", str(self.root), "--check", "--tag", "v9.9.9"])
