@@ -1972,7 +1972,7 @@ def gossip_parameters(slot_duration_ms: int, slots_per_epoch: int) -> dict[str, 
     """The gossipsub parameters, given the slot duration in milliseconds and the slots per epoch."""
     ...
 
-def gossip_receive_rpc(fork: str, params: dict[str, Any], backoff_ms: int, prune_backoff_ms: int, standing: list[tuple[bytes, dict[str, Any]]], validation: list[tuple[bytes, str | tuple[str, str]]], now: int, src: bytes, rpc: dict[str, Any], state: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+def gossip_receive_rpc(fork: str, params: dict[str, Any], choices: dict[str, Any], backoff_ms: int, prune_backoff_ms: int, standing: list[tuple[bytes, dict[str, Any]]], validation: list[tuple[bytes, str | tuple[str, str]]], now: int, src: bytes, rpc: dict[str, Any], state: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     """What the router does with one RPC, with its client choices given as tables."""
     ...
 

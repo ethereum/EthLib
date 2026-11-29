@@ -112,6 +112,8 @@ derive_py MessageCache
 derive_py_laws MessageCache
 derive_py SeenCache
 derive_py_laws SeenCache
+derive_py GossipCounts
+derive_py_laws GossipCounts
 derive_py RouterState
 derive_py_laws RouterState
 derive_py Out
@@ -126,6 +128,15 @@ def parametersExport (args : PyValue) : Result PyValue :=
     toResult none ((gossipsubParameters slotDurationMs slotsPerEpoch).mapError fun _ =>
       UnreadArgument.mk "two epochs in milliseconds are not below 2^64")) args
 
+derive_py ClientChoices
+derive_py_laws ClientChoices
+
+/-- The client choices, when they keep the bounds of gossipsub v1.1 for the parameters. -/
+def checkChoices (p : GossipsubParameters) (c : ClientChoices) : Result ClientChoices :=
+  have : Decidable (c.Valid p) := by unfold ClientChoices.Valid; infer_instance
+  if c.Valid p then pure c
+  else rejectArgument none "client choices outside the bounds of gossipsub v1.1"
+
 /-- The standing of a peer, from a table; a peer missing from it has every flag false.
 
 The first entry for a peer counts. -/
@@ -137,7 +148,7 @@ def standingOf (standings : List (PeerId × Standing)) (peer : PeerId) : Standin
 The arguments come in this order.
 
 - The name of a fork, whose rule gives the ID of every message, whatever the digest of its topic.
-- The gossipsub parameters, then the two durations in milliseconds that the router takes.
+- The gossipsub parameters, the client choices, then the two durations in milliseconds.
 - The standing of some peers.
 - The validation result of some message IDs.
 - The time in milliseconds, the peer that sent the RPC, the RPC and the state.
@@ -148,40 +159,34 @@ A message whose ID has no validation result is ignored.
 
 In each table, the first entry for a key counts.
 
+Client choices outside the bounds of gossipsub v1.1 are rejected.
+
 One rule for every message fits a router whose topics all carry digests of forks with that rule.
 
 Phase 0 has one rule, and every fork from Altair on has another. -/
-def receiveRpcOf (args : String × GossipsubParameters × Nat × Nat × List (PeerId × Standing) ×
-    List (MessageId × ValidationResult) × Nat × PeerId × Rpc × RouterState) :
-    Result (RouterState × Out) := do
-  let (fork, p, backoffMs, pruneBackoffMs, standings, results, now, src, rpc, s) := args
+def receiveRpcOf (args : String × GossipsubParameters × ClientChoices × Nat × Nat ×
+    List (PeerId × Standing) × List (MessageId × ValidationResult) × Nat × PeerId × Rpc ×
+    RouterState) : Result (RouterState × Out) := do
+  let (fork, p, c, backoffMs, pruneBackoffMs, standings, results, now, src, rpc, s) := args
   let fork ← forkOfName fork.toUTF8
+  let c ← checkChoices p c
   let msgId (m : Message) : MessageId := messageId fork m.topic.toUTF8 m.data
   let standing := standingOf standings
   let validate (m : Message) : ValidationResult :=
     (results.lookup (msgId m)).getD (.ignore "no validation result")
-  return receiveRpc p backoffMs pruneBackoffMs standing msgId validate now src rpc s
+  return receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s
 
-/-- What the router does with one RPC, given a fork name, the parameters and the tables.
+/-- What the router does with one RPC, given a fork name, the parameters, choices and tables.
 
 The result is the new state, and what the router sends and delivers. -/
 @[export eth_gossip_receive_rpc]
 def receiveRpcExport (args : PyValue) : Result PyValue :=
   pyExport receiveRpcOf args
 
-derive_py ClientChoices
-derive_py_laws ClientChoices
-
 /-- The order of the peers by score in the exports, from a list of peers, the best first.
 
 A peer missing from the list ranks after every listed peer. -/
 def rankOf (ranking : List PeerId) : Rank := fun a b => ranking.idxOf a ≤ ranking.idxOf b
-
-/-- The client choices, when they keep the bounds of gossipsub v1.1 for the parameters. -/
-def checkChoices (p : GossipsubParameters) (c : ClientChoices) : Result ClientChoices :=
-  have : Decidable (c.Valid p) := by unfold ClientChoices.Valid; infer_instance
-  if c.Valid p then pure c
-  else rejectArgument none "client choices outside the bounds of gossipsub v1.1"
 
 /-- The router after this node joins a topic, and the GRAFTs it sends.
 
