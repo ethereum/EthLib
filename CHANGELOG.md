@@ -1452,6 +1452,15 @@ Not yet released.
   `readRecord_group` and `readRecord_encodeRecord` (`Networking/Proofs/Encoding/Protobuf.lean`) take that budget and the bound `hfuel` on it.
   An input that ends between the records of a group now fails with `truncated 1 0` whatever budget is left, where it could fail as a varint error before.
 
+- In Lean, `ByteOrder.ofBE` (`Base/ByteOrder.lean`) and the JSON-RPC readers `uint` and `quantity` (`Serialization/JsonRpc.lean`) cost `n log n` bit operations on `n` bytes or digits, not `n^2` (part of [#5086](https://github.com/ethereum/EthLib/issues/5086)).
+  They accept the same inputs and give the same numbers and errors.
+  - `ofBE` splits the bytes in halves down to 64 bytes, and reads each half seven bytes at a time; unfolding it now gives `ofBE.split`.
+    `ofBE.split` and the theorems `ofBE.split_eq` and `ofBE.horner_append` are new; `ofBE_eq_foldl` keeps its statement.
+  - `JsonRpc.uintDigits` checks the digits of a number, and `JsonRpc.hexNumber` pairs them into bytes with `JsonRpc.digitBytes` and reads those through `ofBE`; `uint` is now these two.
+    `JsonRpc.hexNumber_eq` (`Serialization/Proofs/JsonRpc.lean`) states the fold of the digits.
+  - `quantity` rejects more than `bits / 4 + 1` digits before it reads them.
+    `JsonRpc.quantity_eq` states its old body, `uint` and then the bound; rewrite with it where a proof unfolded `quantity`.
+
 - In Lean, `SphincsSecurity.FiniteGraphSampling.bind_bind_swap` (`Cryptography/Proofs/Sphincs/Security/SphincsSecurity/Base/Prelude.lean`) is removed.
   It stated the same fact as `OracleComp.EvalDistEq.bind_bind_swap` of VCVio, which takes the same arguments; call that theorem instead.
 
