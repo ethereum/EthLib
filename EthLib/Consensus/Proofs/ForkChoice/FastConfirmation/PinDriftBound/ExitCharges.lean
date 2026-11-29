@@ -798,7 +798,8 @@ private theorem cfloor_endpoint_of (h : Setting config checks g split fin pulled
     obtain ⟨r1, r2, whole⟩ := Internal.balancePath_endpoint rp rest (Nat.le_refl _) member
     exact ⟨r1, r2, whole.trans cut⟩
   have inside : i.toNat < fin.validators.data.size := (Array.getElem?_eq_some_iff.mp initial).1
-  refine Internal.Run.effective_floor_rounded rp (forkEnd rest) h.fulu i.toNat inside floor
+  refine Internal.Run.effective_floor_rounded rp (forkEnd rest)
+    (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) h.fulu) i.toNat inside floor
     (withdrawalMaxEffectiveBalance preset fork val).toNat ?_ ?_
   · intro p member
     obtain ⟨r1, r2, whole⟩ := pathEndpoint member
@@ -1374,9 +1375,11 @@ theorem rise_arith {inc band capFor high finEB start eR eC Bc capHigh S U : Nat}
       omega
     omega
 
-/-- The effective balance at the end of a run is at most the rounded bound on its balance. -/
+/-- The effective balance at the end of a run is at most the rounded bound on its balance.
+
+The run starts at or after Electra and ends before Gloas. -/
 theorem key_credit_ceiling {n y : ForkedBeaconState preset}
-    (post : Run config checks n y) (early : y.fork < .glamsterdam) (fulu : .fusaka ≤ n.fork)
+    (post : Run config checks n y) (early : y.fork < .glamsterdam) (electra : .pectra ≤ n.fork)
     (i : ℕ) (inside : i < n.state.validators.data.size) (high P E : ℕ)
     (aligned : preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat %
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
@@ -1384,7 +1387,7 @@ theorem key_credit_ceiling {n y : ForkedBeaconState preset}
     (startCap : effectiveAt n i ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat)
     (capCeil : ∀ z ∈ post.balancePath,
       PinTerms.capAt z i ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat)
-    (rate : ∀ z ∈ post.balancePath,
+    (rate : ∀ {z w} (st : Step config checks z w), post.Contains st →
       i.toUInt64 ∉ getActiveValidatorIndices z.state (getPreviousEpoch z.state) ∨
       ∀ total perIncrement : Gwei,
         getTotalActiveBalance z.state = .ok total →
@@ -1406,7 +1409,7 @@ theorem key_credit_ceiling {n y : ForkedBeaconState preset}
         Internal.creditBound post i high E P preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat %
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
       preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat) := by
-  obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair post early fulu i inside 0 0
+  obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair post early electra i inside 0 0
     preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat high E P
   -- The starting balance, epoch rewards and other credits bound the actual balance at every state.
   have balances := fourth aligned startCap capCeil rate endEpoch fixpoint
@@ -1456,21 +1459,21 @@ theorem capAt_aligned (aligned : MaxEffectiveBalancesAligned preset)
   have values := Internal.cap_values_aligned aligned
   split <;> first | exact values.1 | exact values.2
 
-/-- From Fusaka, a slot step before Gloas keeps whether each validator of its first state compounds.
+/-- From Electra, a slot before Gloas keeps whether each validator of its first state compounds.
 
 It keeps the position of each such validator. -/
 private theorem slot_compounding_kept {m n : ForkedBeaconState preset}
-    (ok : advanceSlotAcross config checks m = .ok n) (fulu : .fusaka ≤ m.fork)
+    (ok : advanceSlotAcross config checks m = .ok n) (electra : .pectra ≤ m.fork)
     (early : n.fork < .glamsterdam) {i : ℕ} {v : Validator}
     (found : m.state.validators.data[i]? = some v) :
     ∃ w, n.state.validators.data[i]? = some w ∧
       hasCompoundingWithdrawalCredential w = hasCompoundingWithdrawalCredential v := by
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
-  obtain rfl := EthLib.Consensus.processUpgrades_eq_of_window upgraded (.inr ⟨fulu, early⟩)
+  rw [processUpgrades_validators_of_electra (s := ⟨m.fork, advanced⟩) electra early upgraded]
   obtain ⟨_, cached, epoched, _, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok advancedOk
   obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
   rcases epochIfLast_cases epochedOk with ⟨_, epochOk⟩ | ⟨_, rfl⟩
-  · have altair : .altair ≤ m.fork := Nat.le_trans (by decide) fulu
+  · have altair : .altair ≤ m.fork := Nat.le_trans (by decide) electra
     simp only [processEpoch, altair, ↓reduceDIte] at epochOk
     obtain ⟨later, laterFound, same⟩ := processEpochAltair_credentials epochOk found
     exact ⟨later, laterFound, by unfold hasCompoundingWithdrawalCredential; rw [same]⟩
@@ -1568,14 +1571,14 @@ private theorem CompKept.of_ledger {f : Fork} {s t : BeaconState preset f}
     (ledger : BlockLedger.Ledger s t paid ∅ sync other slash) : CompKept s t :=
   fun v validator located => ledger.kept v validator (Finset.notMem_empty v) located
 
-/-- From Fulu and before Gloas, a block's replay leaves a switched key within activation balance.
+/-- From Electra and before Gloas, a block's replay leaves a switched key within activation balance.
 
 The key switches by a consolidation request.
 
 The events after the switch then add their credits. -/
 private theorem block_flip_balance {engine : ExecutionEngine preset fork}
     {s t : BeaconState preset fork} {block : BeaconBlock preset fork}
-    {events : List (BalanceEvent preset)} (early : fork < .glamsterdam) (fulu : .fusaka ≤ fork)
+    {events : List (BalanceEvent preset)} (early : fork < .glamsterdam) (electra : .pectra ≤ fork)
     (matched : BalancesMatch s)
     (replayed : blockBalanceReplay (config := config) (checks := checks) early engine s block =
       .ok (t, events))
@@ -1585,9 +1588,8 @@ private theorem block_flip_balance {engine : ExecutionEngine preset fork}
     (switched : hasCompoundingWithdrawalCredential w = true) :
     actualBalanceAt (⟨fork, t⟩ : ForkedBeaconState preset) key.toNat ≤
       preset.MIN_ACTIVATION_BALANCE.toNat + (events.map (Internal.keyCredit key.toNat)).sum := by
-  have altair : .altair ≤ fork := Nat.le_trans (by decide) fulu
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) fulu
-  have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) fulu
+  have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
+  have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) electra
   unfold blockBalanceReplay at replayed
   dsimp only at replayed
   obtain ⟨⟨u1, E1⟩, h1, replayed⟩ := bind_ok_iff.mp replayed
@@ -1648,16 +1650,18 @@ private theorem block_flip_balance {engine : ExecutionEngine preset fork}
 
 /-- A step that makes a registered key compound is not a slot step.
 
-A slot step keeps whether each validator of its first state compounds. -/
+A slot step keeps whether each validator of its first state compounds.
+
+The step starts at or after Electra and ends before Gloas. -/
 theorem step_flip_not_slot {m n : ForkedBeaconState preset} (step : Step config checks m n)
-    (early : n.fork < .glamsterdam) (fulu : .fusaka ≤ m.fork)
+    (early : n.fork < .glamsterdam) (electra : .pectra ≤ m.fork)
     (i : ℕ) (inside : i < m.state.validators.data.size)
     (flat : ¬preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt m i)
     (large : preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt n i) :
     ∀ ok : advanceSlotAcross config checks m = .ok n, step ≠ Step.slot ok := by
   intro ok same
   subst same
-  have electraM : .pectra ≤ m.fork := Nat.le_trans (by decide) fulu
+  have electraM : .pectra ≤ m.fork := Nat.le_trans (by decide) electra
   have electraN : .pectra ≤ n.fork := Nat.le_trans electraM (Step.slot ok).chainStep.fork_le
   obtain ⟨v, found⟩ : ∃ v, m.state.validators.data[i]? = some v :=
     ⟨_, Array.getElem?_eq_getElem inside⟩
@@ -1673,16 +1677,18 @@ theorem step_flip_not_slot {m n : ForkedBeaconState preset} (step : Step config 
     rw [Internal.capAt_of_found electraM found, yes] at flat
     simp at flat
     omega
-  obtain ⟨w', found', same⟩ := slot_compounding_kept ok fulu early found
+  obtain ⟨w', found', same⟩ := slot_compounding_kept ok electra early found
   have equal := Option.some.inj (found'.symm.trans foundN)
   subst equal
   simp [switched, plain] at same
 
 /-- A step makes a key compound.
 
-It leaves the balance of the key within the activation balance plus the credits of the step. -/
+It leaves the balance of the key within the activation balance plus the credits of the step.
+
+The step starts at or after Electra and ends before Gloas. -/
 private theorem step_flip_balance {m n : ForkedBeaconState preset} (step : Step config checks m n)
-    (early : n.fork < .glamsterdam) (fulu : .fusaka ≤ m.fork) (invariant : Invariant m.state)
+    (early : n.fork < .glamsterdam) (electra : .pectra ≤ m.fork) (sizes : BalancesMatch m.state)
     (i : ℕ) (flat : ¬preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt m i)
     (large : preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt n i) :
     actualBalanceAt n i ≤ preset.MIN_ACTIVATION_BALANCE.toNat +
@@ -1696,7 +1702,6 @@ private theorem step_flip_balance {m n : ForkedBeaconState preset} (step : Step 
   cases found : m.state.validators.data[i]? with
   | none =>
     have out := Array.getElem?_eq_none_iff.mp found
-    have sizes := invariant.balancesMatch
     unfold BalancesMatch at sizes
     have zero : actualBalanceAt m i = 0 := by
       simp [actualBalanceAt,
@@ -1706,14 +1711,14 @@ private theorem step_flip_balance {m n : ForkedBeaconState preset} (step : Step 
     cases step with
     | slot ok =>
       have inside := (Array.getElem?_eq_some_iff.mp found).1
-      exact absurd rfl (Internal.step_flip_not_slot (Step.slot ok) early fulu i inside flat large
+      exact absurd rfl (Internal.step_flip_not_slot (Step.slot ok) early electra i inside flat large
         ok)
     | @block f s t engine signed due ok =>
-      have electra : .pectra ≤ f := Nat.le_trans (by decide) fulu
-      obtain ⟨w, foundN, switched⟩ := compounding_of_cap electra large
+      have electraF : .pectra ≤ f := electra
+      obtain ⟨w, foundN, switched⟩ := compounding_of_cap electraF large
       have strict : preset.MIN_ACTIVATION_BALANCE.toNat <
           preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat := by
-        rw [Internal.capAt_of_found electra foundN, switched] at large
+        rw [Internal.capAt_of_found electraF foundN, switched] at large
         simpa using large
       have plain : hasCompoundingWithdrawalCredential v = false := by
         by_contra compounds
@@ -1727,16 +1732,18 @@ private theorem step_flip_balance {m n : ForkedBeaconState preset} (step : Step 
       obtain ⟨key, hkey⟩ : ∃ key : ValidatorIndex, key.toNat = i :=
         ⟨UInt64.ofNat i, UInt64.toNat_ofNat_of_lt' bound⟩
       subst hkey
-      exact block_flip_balance (fork := f) early fulu invariant.balancesMatch replay key found
+      exact block_flip_balance (fork := f) early electra sizes replay key found
         plain foundN switched
 
 /-- A step that makes a key compound leaves its balance within the smaller of two bounds.
 
 Those are its balance before the step and the activation balance, each plus the credits of the step.
 
-Both bounds add the same credits, so the smaller of the two bases carries them. -/
+Both bounds add the same credits, so the smaller of the two bases carries them.
+
+The step starts at or after Electra and ends before Gloas. -/
 theorem step_flip_min {m n : ForkedBeaconState preset} (step : Step config checks m n)
-    (early : n.fork < .glamsterdam) (fulu : .fusaka ≤ m.fork) (invariant : Invariant m.state)
+    (early : n.fork < .glamsterdam) (electra : .pectra ≤ m.fork) (sizes : BalancesMatch m.state)
     (i : ℕ) (flat : ¬preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt m i)
     (large : preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt n i) :
     actualBalanceAt n i ≤ min (actualBalanceAt m i) preset.MIN_ACTIVATION_BALANCE.toNat +
@@ -1746,22 +1753,25 @@ theorem step_flip_min {m n : ForkedBeaconState preset} (step : Step config check
   have credit : Internal.stepCredit (fun _ => true) (fun _ => true) i step =
       (events.map (Internal.keyCredit i)).sum := by
     cases step <;> simp [Internal.stepCredit, replayed, Except.toOption]
-  have flip := step_flip_balance step early fulu invariant i flat large
+  have flip := step_flip_balance step early electra sizes i flat large
   rw [credit] at flip ⊢
   omega
 
 /-- A step that makes a registered key compound stays in its epoch.
 
-It is a block step, and a block keeps the slot. -/
+It is a block step, and a block keeps the slot.
+
+The step starts at or after Electra and ends before Gloas. -/
 theorem step_flip_epoch {m n : ForkedBeaconState preset} (step : Step config checks m n)
-    (early : n.fork < .glamsterdam) (fulu : .fusaka ≤ m.fork)
+    (early : n.fork < .glamsterdam) (electra : .pectra ≤ m.fork)
     (i : ℕ) (inside : i < m.state.validators.data.size)
     (flat : ¬preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt m i)
     (large : preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt n i) :
     (getCurrentEpoch n.state).toNat = (getCurrentEpoch m.state).toNat := by
   cases step with
   | slot ok =>
-    exact absurd rfl (Internal.step_flip_not_slot (Step.slot ok) early fulu i inside flat large ok)
+    exact absurd rfl
+      (Internal.step_flip_not_slot (Step.slot ok) early electra i inside flat large ok)
   | @block f s t engine signed due ok =>
     obtain ⟨-, processed, -⟩ := applySignedBlock_ok ok
     have slot := (frame_processBlock processed).slot
@@ -1771,11 +1781,13 @@ theorem step_flip_epoch {m n : ForkedBeaconState preset} (step : Step config che
 
 The step makes the key compound.
 
-It leaves the balance of the key within the activation balance plus the credits of the step.
+It bounds the new balance by the smaller of the old balance and activation balance, plus credits.
 
-If the key is in the registry of the first state, the step does not cross an epoch. -/
+If the key is in the registry of the first state, the step does not cross an epoch.
+
+The run starts at or after Electra and ends before Gloas. -/
 theorem Run.flip_split {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (early : y.fork < .glamsterdam) (fulu : .fusaka ≤ x.fork) (invariant : Invariant x.state)
+    (early : y.fork < .glamsterdam) (electra : .pectra ≤ x.fork) (invariant : Invariant x.state)
     (i : ℕ) (flat : PinTerms.capAt x i ≤ preset.MIN_ACTIVATION_BALANCE.toNat)
     (compounding : preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt y i) :
     ∃ (m n : ForkedBeaconState preset) (pre : Run config checks x m) (step : Step config checks m n)
@@ -1783,7 +1795,7 @@ theorem Run.flip_split {x y : ForkedBeaconState preset} (tail : Run config check
       (pre.snoc step).append post = tail ∧
       PinTerms.capAt m i ≤ preset.MIN_ACTIVATION_BALANCE.toNat ∧
       preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt n i ∧
-      actualBalanceAt n i ≤ preset.MIN_ACTIVATION_BALANCE.toNat +
+      actualBalanceAt n i ≤ min (actualBalanceAt m i) preset.MIN_ACTIVATION_BALANCE.toNat +
         Internal.stepCredit (fun _ => true) (fun _ => true) i step ∧
       (i < x.state.validators.data.size →
         (getCurrentEpoch n.state).toNat = (getCurrentEpoch m.state).toNat) := by
@@ -1792,12 +1804,12 @@ theorem Run.flip_split {x y : ForkedBeaconState preset} (tail : Run config check
     (show ¬preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt x i by omega) compounding
   have before : ¬preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt m i := notYet
   have after : preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt n i := arrived
-  have fuluM : .fusaka ≤ m.fork := Nat.le_trans fulu (fork_le_of_chainSteps pre.chainSteps)
+  have electraM : .pectra ≤ m.fork := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
   have earlyN : n.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
   exact ⟨m, n, pre, step, post, split.symm, Nat.le_of_not_lt before, after,
-    step_flip_balance step earlyN fuluM (Run.invariant invariant pre) i before after,
-    fun inside => Internal.step_flip_epoch step earlyN fuluM i
+    step_flip_min step earlyN electraM (Run.invariant invariant pre).balancesMatch i before after,
+    fun inside => Internal.step_flip_epoch step earlyN electraM i
       (Nat.lt_of_lt_of_le inside (registryGrows_of_chainSteps pre.chainSteps)) before after⟩
 
 /-- The penalty rate of a rewards pass at a state of a run from the finalized state is bounded.

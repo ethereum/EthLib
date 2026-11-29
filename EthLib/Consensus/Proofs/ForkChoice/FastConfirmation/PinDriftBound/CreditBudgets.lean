@@ -167,7 +167,7 @@ private theorem pending_key_claim (h : Setting config checks g split fin pulled 
       rw [far]
       exact getCurrentEpoch_succ_lt_farFuture h.twoSlots fin
   have floor := Internal.Run.new_key_effective_floor toFin h.genesis h.parameters h.caps h.aligned
-    h.twoSlots electra h.fulu (getCurrentEpoch pulled).toNat h.guard (fromFin.append pre) aEarly
+    h.twoSlots electra (getCurrentEpoch pulled).toNat h.guard (fromFin.append pre) aEarly
     aInside h.window (Internal.Setting.delay h) h.bands h.facts v.toNat pending active priorOk
   -- no queued partial withdrawal names the key at the finalized state, which has no activation
   have genesisPartials : Internal.AssignedPartials g.state := by
@@ -2810,26 +2810,6 @@ theorem depthFin_lt_half (h : Setting config checks g split fin pulled anc count
     preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat / 2 at short
   omega
 
-/-- A step that slashes a key stays in its epoch.
-
-A slot step keeps each slashed flag, and a block keeps the slot. -/
-private theorem step_slash_epoch {m n : ForkedBeaconState preset} (step : Step config checks m n)
-    (early : n.fork < .glamsterdam) (fulu : .fusaka ≤ m.fork) (i : ℕ)
-    (clean : (slashedFlagAt m.state i).getD false = false)
-    (slashed : (slashedFlagAt n.state i).getD false = true) :
-    (getCurrentEpoch n.state).toNat = (getCurrentEpoch m.state).toNat := by
-  cases step with
-  | slot ok =>
-    obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
-    obtain rfl := EthLib.Consensus.processUpgrades_eq_of_window upgraded (.inr ⟨fulu, early⟩)
-    have same := slashedFlagAt_advanceSlot advancedOk i
-    rw [clean] at same
-    exact absurd (same.symm.trans slashed) Bool.false_ne_true
-  | @block f s t engine signed due ok =>
-    obtain ⟨-, processed, -⟩ := applySignedBlock_ok ok
-    have slot := (frame_processBlock processed).slot
-    simp only [getCurrentEpoch, slot]
-
 /-- A state before the last step of a run leads to the first state of that step. -/
 private theorem prefix_leads {x m n : ForkedBeaconState preset} (pre : Run config checks x m)
     (step : Step config checks m n) {m1 n1 : ForkedBeaconState preset}
@@ -3023,7 +3003,7 @@ theorem slash_floor_across (h : Setting config checks g split fin pulled anc cou
       simp [slashedFlagAt, foundN, slashedN]
     -- the slashing step is a block, so it stays in its epoch
     have sameEpoch : (getCurrentEpoch nS).toNat = (getCurrentEpoch mS).toNat :=
-      step_slash_epoch step h.early h.fulu v.toNat flagM flagN
+      Step.slash_same_epoch step v.toNat flagM flagN
     have nearN : (getCurrentEpoch nS).toNat ≤ (getCurrentEpoch pulled).toNat :=
       UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps post.chainSteps)
     -- the key is not yet withdrawable when the step slashes it

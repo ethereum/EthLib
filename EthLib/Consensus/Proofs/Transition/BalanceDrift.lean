@@ -120,6 +120,17 @@ def _root_.EthLib.Consensus.Run.balancePath {x : ForkedBeaconState preset} :
   | _, .nil => [x]
   | _, .snoc pre step => pre.balancePath ++ step.balancePath
 
+/-- The source of a step belongs to the balance path of its run. -/
+theorem Run.source_mem_balancePath {x y z w : ForkedBeaconState preset} {r : Run config checks x y}
+    {st : Step config checks z w} (member : r.Contains st) : z ∈ r.balancePath := by
+  induction member with
+  | last pre step =>
+    apply List.mem_append_right
+    cases step with
+    | block => simp [Step.balancePath]
+    | slot => unfold Step.balancePath; split <;> simp
+  | earlier _ _ ih => exact List.mem_append_left _ ih
+
 /-- A state on the balance path of a run is a state of the run, or the state inside a slot step.
 
 The state inside a slot step comes after the slot and its epoch transition, before the upgrades. -/

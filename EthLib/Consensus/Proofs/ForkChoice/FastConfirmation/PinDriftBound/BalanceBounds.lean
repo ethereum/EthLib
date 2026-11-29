@@ -495,14 +495,18 @@ private theorem ceiling_arith (incPos : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.t
   · unfold Internal.gainOn
     omega
 
-/-- A key's balance along a run is at most a stake bound, its credits and the gain at the bound. -/
+/-- A key's balance along a run is at most a stake bound, its credits and the gain at the bound.
+
+The run starts at or after Electra and ends before Gloas. -/
 theorem c_ceiling_abstract {n y : ForkedBeaconState preset}
-    (post : Run config checks n y) (early : y.fork < .glamsterdam) (fulu : .fusaka ≤ n.fork)
+    (post : Run config checks n y) (early : y.fork < .glamsterdam) (electra : .pectra ≤ n.fork)
     (i : ℕ) (inside : i < n.state.validators.data.size) (high P capHigh : ℕ)
     (alignedCap : capHigh % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
     (startCap : effectiveAt n i ≤ capHigh)
     (capCeil : ∀ z ∈ post.balancePath, PinTerms.capAt z i ≤ capHigh)
-    (rate : ∀ z ∈ post.balancePath, ∀ total perIncrement : Gwei,
+    (rate : ∀ {z w} (st : Step config checks z w), post.Contains st →
+      i.toUInt64 ∉ getActiveValidatorIndices z.state (getPreviousEpoch z.state) ∨
+      ∀ total perIncrement : Gwei,
       getTotalActiveBalance z.state = .ok total →
       getBaseRewardPerIncrement preset total = .ok perIncrement →
       perIncrement.toNat * ((∑ j ∈ (getActiveValidatorIndices z.state
@@ -510,7 +514,6 @@ theorem c_ceiling_abstract {n y : ForkedBeaconState preset}
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ≤
         P * (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat))
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    (incPos : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     (depth Cr Cr' e0 C S W F q : ℕ)
     (hF : F = (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum)
     (hq : q = e0 / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * P * F / WEIGHT_DENOMINATOR.toNat)
@@ -536,6 +539,9 @@ theorem c_ceiling_abstract {n y : ForkedBeaconState preset}
         (gc + (depth * q + depth))) ∧
       -- Once the credits are rounded down to increments, the bound `e0` is closed.
       effectiveAt y i ≤ e0 + C := by
+  have incPos : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
+    by_contra! zero
+    simp [Nat.eq_zero_of_le_zero zero] at key
   obtain ⟨alignedE, closed, splitAll, hform, hten⟩ := ceiling_arith incPos P depth Cr Cr' e0 C S W F
     q hF hq alignedE0 hC key start
   subst hF
@@ -550,9 +556,9 @@ theorem c_ceiling_abstract {n y : ForkedBeaconState preset}
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤ e0 + C :=
     max_le startEff (Nat.le_trans (Nat.min_le_right _ _)
       (floor_le_of_lt incPos alignedE (Nat.lt_of_le_of_lt bound closed)))
-  obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair post early fulu i inside 0 0
+  obtain ⟨-, -, third, fourth⟩ := Internal.Run.effective_floor_pair post early electra i inside 0 0
     capHigh high (e0 + C) P
-  have balances := fourth alignedCap startCap capCeil (fun z member => .inr (rate z member))
+  have balances := fourth alignedCap startCap capCeil rate
     endEpoch fixpoint
   refine ⟨Internal.gainOn preset depth P C, hform, hten,
     fun z member => Nat.le_trans (balances z member) bound, ?_⟩
@@ -560,11 +566,13 @@ theorem c_ceiling_abstract {n y : ForkedBeaconState preset}
     rw [Nat.min_comm]
     exact fixpoint
 
-/-- A key's balance along a run that makes it compound has the ceiling of a run with one cap. -/
+/-- A key's balance along a run that makes it compound has the ceiling of a run with one cap.
+
+The run starts at or after Electra and ends before Gloas. -/
 private theorem c_ceiling_abstract_flip {x m n y : ForkedBeaconState preset}
     -- The run splits at the step that makes the key compound.
     (pre : Run config checks x m) (step : Step config checks m n) (post : Run config checks n y)
-    (early : y.fork < .glamsterdam) (fulu : .fusaka ≤ x.fork)
+    (early : y.fork < .glamsterdam) (electra : .pectra ≤ x.fork)
     (i : ℕ) (inside : i < x.state.validators.data.size) (high P lo hi : ℕ)
     (alignedLo : lo % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
     (alignedHi : hi % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0) (loLe : lo ≤ hi)
@@ -572,7 +580,9 @@ private theorem c_ceiling_abstract_flip {x m n y : ForkedBeaconState preset}
     -- Before the step the balance counts up to `lo`, and after it up to `hi`.
     (capsPre : ∀ z ∈ pre.balancePath, PinTerms.capAt z i ≤ lo)
     (capsPost : ∀ z ∈ post.balancePath, PinTerms.capAt z i ≤ hi)
-    (rate : ∀ z, z ∈ pre.balancePath ∨ z ∈ post.balancePath → ∀ total perIncrement : Gwei,
+    (rate : ∀ {z w} (st : Step config checks z w), pre.Contains st ∨ post.Contains st →
+      i.toUInt64 ∉ getActiveValidatorIndices z.state (getPreviousEpoch z.state) ∨
+      ∀ total perIncrement : Gwei,
       getTotalActiveBalance z.state = .ok total →
       getBaseRewardPerIncrement preset total = .ok perIncrement →
       perIncrement.toNat * ((∑ j ∈ (getActiveValidatorIndices z.state
@@ -580,7 +590,6 @@ private theorem c_ceiling_abstract_flip {x m n y : ForkedBeaconState preset}
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ≤
         P * (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat))
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    (incPos : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     (depth Cr Cr' e0 C S W F q : ℕ)
     (hF : F = (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum)
     (hq : q = e0 / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * P * F / WEIGHT_DENOMINATOR.toNat)
@@ -613,8 +622,10 @@ private theorem c_ceiling_abstract_flip {x m n y : ForkedBeaconState preset}
       (∀ z ∈ pre.balancePath, min (actualBalanceAt z i) lo ≤ S + Cr +
         (gc + (depth * q + depth))) ∧
       (∀ z ∈ post.balancePath, min (actualBalanceAt z i) hi ≤ S + Cr +
-        (gc + (depth * q + depth))) ∧
-      effectiveAt y i ≤ e0 + C := by
+        (gc + (depth * q + depth))) := by
+  have incPos : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
+    by_contra! zero
+    simp [Nat.eq_zero_of_le_zero zero] at key
   obtain ⟨alignedE, closed, splitAll, hform, hten⟩ := ceiling_arith incPos P depth Cr Cr' e0 C S W F
     q hF hq alignedE0 hC key start
   subst hF
@@ -626,8 +637,8 @@ private theorem c_ceiling_abstract_flip {x m n y : ForkedBeaconState preset}
   have epochPost := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps post.chainSteps)
   have forkM : m.fork < .glamsterdam := Nat.lt_of_le_of_lt
     (fork_le_of_chainSteps ((Run.nil.snoc step).append post).chainSteps) early
-  have fuluN : .fusaka ≤ n.fork :=
-    Nat.le_trans fulu (fork_le_of_chainSteps (pre.snoc step).chainSteps)
+  have electraN : .pectra ≤ n.fork :=
+    Nat.le_trans electra (fork_le_of_chainSteps (pre.snoc step).chainSteps)
   have insideN : i < n.state.validators.data.size :=
     Nat.lt_of_lt_of_le inside (registryGrows_of_chainSteps (pre.snoc step).chainSteps)
   have split := splitAll ((getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat +
@@ -643,9 +654,9 @@ private theorem c_ceiling_abstract_flip {x m n y : ForkedBeaconState preset}
     max_le startEff (Nat.le_trans (Nat.min_le_right _ _)
       (floor_le_of_lt incPos alignedE (Nat.lt_of_le_of_lt boundPre closed)))
   obtain ⟨-, -, thirdPre, fourthPre⟩ := Internal.Run.effective_floor_pair pre
-    forkM fulu i inside 0 0 lo high (e0 + C) P
+    forkM electra i inside 0 0 lo high (e0 + C) P
   have balPre := fourthPre alignedLo startCap capsPre
-    (fun z member => .inr (rate z (.inl member))) (by omega) fixPre
+    (fun z member => rate z (.inl member)) (by omega) fixPre
   obtain ⟨front, atLast⟩ := Run.balancePath_last pre
   have mPre : min (actualBalanceAt m i) lo ≤
       Internal.creditBound pre i high (e0 + C) P lo :=
@@ -666,16 +677,13 @@ private theorem c_ceiling_abstract_flip {x m n y : ForkedBeaconState preset}
         preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤ e0 + C :=
     max_le (keepEff ▸ effM) (Nat.le_trans (Nat.min_le_right _ _)
       (floor_le_of_lt incPos alignedE (Nat.lt_of_le_of_lt boundPost closed)))
-  obtain ⟨-, -, thirdPost, fourthPost⟩ := Internal.Run.effective_floor_pair post early fuluN i
+  obtain ⟨-, -, -, fourthPost⟩ := Internal.Run.effective_floor_pair post early electraN i
     insideN 0 0 hi high (e0 + C) P
   have balPost := fourthPost alignedHi (by omega) capsPost
-    (fun z member => .inr (rate z (.inr member))) endEpoch fixPost
+    (fun z member => rate z (.inr member)) endEpoch fixPost
   refine ⟨Internal.gainOn preset depth P C, hform, hten,
     fun z member => Nat.le_trans (balPre z member) boundPre,
-    fun z member => Nat.le_trans (balPost z member) boundPost, ?_⟩
-  refine Nat.le_trans (thirdPost _ alignedHi (by omega) balPost capsPost).1 ?_
-  rw [Nat.min_comm]
-  exact fixPost
+    fun z member => Nat.le_trans (balPost z member) boundPost⟩
 
 open DirectSafety.Apriori.Internal in
 /-- The rise bound uses the key's own cap when its gain is low and the largest cap otherwise. -/
@@ -1192,11 +1200,16 @@ theorem effective_ceiling_flip (h : Setting config checks g split fin pulled anc
           effectiveAt (⟨fork, b⟩ : ForkedBeaconState preset) i ≤ ceil + preset.downwardBand) ∧
         (getCurrentEpoch a).toNat ≤ (getCurrentEpoch b).toNat := by
     intro a b r c0 aligned le insideA start cap bal
-    obtain ⟨p1, p2, p3, p4⟩ := Internal.Run.effective_ceiling_of_balance_ceiling r h.early h.fulu
+    obtain ⟨p1, p3⟩ := Internal.Run.effective_ceiling_of_balance_ceiling r h.early
+      (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) h.fulu)
       i insideA ceil c0 aligned start
       (fun z member => by rw [← cap z member]; exact bal z member)
       (fun z member => (cap z member).le)
-    exact ⟨le_trans p1 (max_le_max le_rfl (min_le_min le_rfl le)), p2, p3, p4⟩
+    have ordered := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps r.chainSteps)
+    exact ⟨le_trans p1 (max_le_max le_rfl (min_le_min le_rfl le)),
+      fun back => r.effectiveKept_of_same_epoch (UInt64.toNat_inj.mp (Nat.le_antisymm back ordered))
+        i insideA,
+      p3, ordered⟩
   -- the cap of a key in the registry is one of two values
   have kind := fun (z : BeaconState preset fork) (within : i < z.validators.data.size) =>
     (Internal.capAt_kind h i within).1
@@ -1247,7 +1260,8 @@ theorem effective_ceiling_flip (h : Setting config checks g split fin pulled anc
         (by have := capped _ headMem; omega) all balanceCeil
     · -- the cap is the activation balance until the step that makes the key compound
       obtain ⟨m, n, pre, step, post, cut, flatM, largeN, -, sameEpoch⟩ :=
-        Internal.Run.flip_split tail h.early h.fulu invariant i
+        Internal.Run.flip_split tail h.early
+          (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) h.fulu) invariant i
           (by omega) compoundsEnd
       obtain ⟨mf, ms⟩ := m
       obtain ⟨nf, ns⟩ := n
@@ -1535,8 +1549,9 @@ theorem c_ceiling (h : Setting config checks g split fin pulled anc counted V)
   · -- the cap rises on C's branch, so the run splits at the step that makes the key compound
     have cover := flipCover flipped
     have invariantS := Run.invariant h.genesis.invariant (shared.append fromFin)
-    obtain ⟨m, n, pre, step, post, cut, flatM, largeN, -, sameEpoch⟩ :=
-      Internal.Run.flip_split tailC h.early h.fulu invariantS i flipped.1 flipped.2
+    obtain ⟨m, n, pre, step, post, cut, flatM, largeN, junction, sameEpoch⟩ :=
+      Internal.Run.flip_split tailC h.early
+        (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) h.fulu) invariantS i flipped.1 flipped.2
     obtain ⟨mf, ms⟩ := m
     have sameM : fork = mf :=
       (Internal.fork_eq_of_run pre ((Run.nil.snoc step).append post) (Nat.le_refl _)).symm
@@ -1546,12 +1561,9 @@ theorem c_ceiling (h : Setting config checks g split fin pulled anc counted V)
     obtain ⟨preMem, postMem⟩ := flip_path_mem pre step post cut
     have notSlot := Internal.step_flip_not_slot step
       (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) h.early)
-      (Nat.le_trans h.fulu (fork_le_of_chainSteps pre.chainSteps)) i insideM
+      (Nat.le_trans (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) h.fulu)
+        (fork_le_of_chainSteps pre.chainSteps)) i insideM
       (Nat.not_lt.mpr flatM) largeN
-    have junction := Internal.step_flip_min step
-      (Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) h.early)
-      (Nat.le_trans h.fulu (fork_le_of_chainSteps pre.chainSteps))
-      (Run.invariant invariantS pre) i (Nat.not_lt.mpr flatM) largeN
     have capMin : PinTerms.capAt (⟨fork, split⟩ : ForkedBeaconState preset) i =
         preset.MIN_ACTIVATION_BALANCE.toNat := by omega
     clear kindS kindC
@@ -1569,11 +1581,14 @@ theorem c_ceiling (h : Setting config checks g split fin pulled anc counted V)
       h.early electra i highC epochM (by rw [cut]; exact replayedC)
     rw [cut] at fc
     have minLe : preset.MIN_ACTIVATION_BALANCE.toNat ≤ capI := capMin ▸ capSP
-    obtain ⟨gc, hform, hgc, bPre, bPost, -⟩ := c_ceiling_abstract_flip pre step post h.early
-      h.fulu i inside highC P preset.MIN_ACTIVATION_BALANCE.toNat
+    obtain ⟨gc, hform, hgc, bPre, bPost⟩ := c_ceiling_abstract_flip pre step post h.early
+      (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) h.fulu) i inside highC P
+        preset.MIN_ACTIVATION_BALANCE.toNat
       (PinTerms.capAt (⟨fork, e⟩ : ForkedBeaconState preset) i) aMin alignedC
       (by omega) (by omega) capsPre (fun z member => capCeil z (postMem z member))
-      (fun z member => rateAll z (member.elim (preMem z) (postMem z))) endEpochC incPos D Cr
+      (fun {z _} _ member => .inr (rateAll z (member.elim
+        (fun h => preMem z (Run.source_mem_balancePath h))
+        (fun h => postMem z (Run.source_mem_balancePath h))))) endEpochC D Cr
       (Cr + Ds + DsF) e0 C
       (min (actualBalanceAt (⟨fork, pulled⟩ : ForkedBeaconState preset) i + Dp + Ds + W)
         preset.MIN_ACTIVATION_BALANCE.toNat) W
@@ -1597,10 +1612,12 @@ theorem c_ceiling (h : Setting config checks g split fin pulled anc counted V)
         PinTerms.capAt (⟨fork, split⟩ : ForkedBeaconState preset) i := by
       rcases kindS with s1 | s1 <;> rcases kindC with f | f <;> omega
     clear kindS kindC
-    obtain ⟨gc, hform, hgc, bound, -⟩ := Internal.c_ceiling_abstract tailC h.early h.fulu i inside
+    obtain ⟨gc, hform, hgc, bound, -⟩ := Internal.c_ceiling_abstract tailC h.early
+      (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) h.fulu) i inside
       highC P
       (PinTerms.capAt (⟨fork, e⟩ : ForkedBeaconState preset) i) alignedC
-      (by omega) capCeil rateAll endEpochC incPos D Cr (Cr + Ds + DsF) e0 C
+      (by omega) capCeil (fun {z _} _ src => .inr (rateAll z (Run.source_mem_balancePath src)))
+      endEpochC D Cr (Cr + Ds + DsF) e0 C
       (min (actualBalanceAt (⟨fork, pulled⟩ : ForkedBeaconState preset) i + Dp + Ds + W)
         (PinTerms.capAt (⟨fork, split⟩ : ForkedBeaconState preset) i)) W
       (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum q rfl hq' alignedE0 hC epochs
@@ -2015,9 +2032,10 @@ theorem exited_ceiling (h : Setting config checks g split fin pulled anc counted
   obtain ⟨E, hE⟩ : ∃ E, E = max (effectiveAt (⟨fork, fin⟩ : ForkedBeaconState preset) i)
       (min preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
         (cb - cb % preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) := ⟨_, rfl⟩
-  have ceiling := Internal.key_credit_ceiling run h.early h.fulu i inside high 0 E alignedMax
+  have ceiling := Internal.key_credit_ceiling run h.early
+    (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) h.fulu) i inside high 0 E alignedMax
     startCap
-    capCeil (fun z member => .inl (idle z member)) endEpoch
+    capCeil (fun {z _} _ member => .inl (idle z (Run.source_mem_balancePath member))) endEpoch
     (by rw [cbE]; exact le_of_eq hE.symm)
   rw [cbE] at ceiling
   have mono := rounded_mono preset.EFFECTIVE_BALANCE_INCREMENT.toNat
@@ -3197,7 +3215,8 @@ private theorem floorC_stay (h : Setting config checks g split fin pulled anc co
     DirectSafety.Apriori.Internal.effectiveAt_le_withdrawalMax toFin h.genesis h.caps
       initial
   rw [hfin]
-  refine (Internal.Run.effective_floor_pair rp (forkEnd rest) h.fulu i.toNat inside 0 0 0 0 0
+  refine (Internal.Run.effective_floor_pair rp (forkEnd rest)
+    (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) h.fulu) i.toNat inside 0 0 0 0 0
     0).2.1 alignedFin ?_ ?_
   · intro m n before step after cut' below
     have nSame := Internal.fork_eq_of_run (before.snoc step) (after.append rest) (Nat.le_refl _)

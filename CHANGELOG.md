@@ -1462,6 +1462,16 @@ Not yet released.
   The cap bounds the lesser of the initial balance and `C`, not `C` alone.
   The floor conclusion is unchanged.
   Migration: for each replaced Fulu input floor, pass `Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) fulu`.
+  In `PinDriftBound/Keys.lean`, `Run.effective_floor_pair`, `Run.effective_floor_rounded` and `Run.effective_ceiling_of_balance_ceiling` accept runs from Electra to before Gloas.
+  `Run.effective_ceiling_of_balance_ceiling` and the third conjunct of `Run.effective_floor_pair` no longer give the same-epoch equality or the epoch order; use `Run.effectiveKept_of_same_epoch` and `currentEpoch_le_of_chainSteps`.
+  The fourth conjunct of `Run.effective_floor_pair` and `key_credit_ceiling` take inactivity or the rate bound at step starts.
+  Drop the Fulu argument to `Run.new_key_effective_floor`; keep its Electra argument.
+  In `ExitCharges.lean`, `key_credit_ceiling`, `step_flip_not_slot`, `step_flip_min`, `step_flip_epoch` and `Run.flip_split` accept that fork window.
+  Pass balance matching to `step_flip_min`; `Run.flip_split` now returns the smaller of starting balance and activation balance as the base for the step credits.
+  In `Transition/BalanceDrift.lean`, `Run.source_mem_balancePath` proves that the source of a step in a run belongs to its balance path.
+  In `BalanceBounds.lean`, `c_ceiling_abstract` no longer takes a positive-increment proof.
+  Supply inactivity or the rate bound at step starts, not a rate proof at every balance-path state.
+  `Consensus.slashedFlagAt_advanceSlotAcross` and `Consensus.Step.slash_same_epoch` in `Transition/SlashedFlags.lean` apply at every fork.
 
 - In Lean, the message of a transaction reads no state.
   A call starts with no code, and its first frame reads the code of its recipient once, after the authorizations.

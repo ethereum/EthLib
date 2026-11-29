@@ -982,9 +982,23 @@ def creditBound {x y : ForkedBeaconState preset} (tail : Run config checks x y)
 
 end Rewards
 
-/-- A balance ceiling, an envelope or a floor on a key's balance bounds its effective balance. -/
+/-- The state inside a slot step has the registry and the balances of the state after its upgrades.
+
+The upgrades after Electra and before Gloas keep both. -/
+private theorem mid_data {s n : ForkedBeaconState preset}
+    (electra : .pectra ≤ s.fork) (early : n.fork < .glamsterdam)
+    (upgrades : processUpgrades config checks s = .ok n) :
+    n.state.validators.data = s.state.validators.data ∧
+      n.state.balances.data = s.state.balances.data := by
+  have target : .pectra ≤ n.fork := Nat.le_trans electra (processUpgrades_fork_le upgrades)
+  obtain ⟨validators, balances, -⟩ := processUpgrades_retained_data electra early upgrades target
+  exact ⟨validators, balances⟩
+
+/-- A balance ceiling, an envelope or a floor on a key's balance bounds its effective balance.
+
+The run starts at or after Electra and ends before Gloas. -/
 theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam) (fulu : .fusaka ≤ x.fork)
+    (tail : Run config checks x y) (early : y.fork < .glamsterdam) (electra : .pectra ≤ x.fork)
     (i : ℕ) (inside : i < x.state.validators.data.size)
     (floor capLow capHigh high E P : ℕ) :
     -- First, suppose a key's balance stays at least `floor` at every state of the run.
@@ -1040,25 +1054,18 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
     --
     -- They are its effective balance at the start, and the ceiling rounded down, at most the cap.
     --
-    -- If no epoch boundary is crossed, it is the effective balance at the start.
-    --
     -- After a boundary, it is at most `ceil` plus the downward band.
-    --
-    -- The epoch never moves back.
     (∀ ceil : ℕ, capHigh % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 →
       effectiveAt x i ≤ capHigh →
       (∀ z ∈ tail.balancePath, min (actualBalanceAt z i) capHigh ≤ ceil) →
       (∀ z ∈ tail.balancePath, PinTerms.capAt z i ≤ capHigh) →
       effectiveAt y i ≤ max (effectiveAt x i)
         (min (ceil - ceil % preset.EFFECTIVE_BALANCE_INCREMENT.toNat) capHigh) ∧
-      ((getCurrentEpoch y.state).toNat ≤ (getCurrentEpoch x.state).toNat →
-        effectiveAt y i = effectiveAt x i) ∧
       ((getCurrentEpoch x.state).toNat < (getCurrentEpoch y.state).toNat →
-        effectiveAt y i ≤ ceil + preset.downwardBand) ∧
-      (getCurrentEpoch x.state).toNat ≤ (getCurrentEpoch y.state).toNat) ∧
+        effectiveAt y i ≤ ceil + preset.downwardBand)) ∧
     -- Fourth, suppose the cap stays at most `capHigh`, as in the third.
     --
-    -- Suppose the rate of the rewards at every state is at most `P`.
+    -- At step starts, the key is inactive in the previous epoch or the reward rate is at most `P`.
     --
     -- Suppose also that the run ends by the epoch `high + 1`.
     --
@@ -1071,7 +1078,7 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
     -- It also adds the other credits that the events of the run give the key.
     (capHigh % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 → effectiveAt x i ≤ capHigh →
       (∀ z ∈ tail.balancePath, PinTerms.capAt z i ≤ capHigh) →
-      (∀ z ∈ tail.balancePath,
+      (∀ {z w} (st : Step config checks z w), tail.Contains st →
         i.toUInt64 ∉ getActiveValidatorIndices z.state (getPreviousEpoch z.state) ∨
         ∀ total perIncrement : Gwei,
           getTotalActiveBalance z.state = .ok total →
@@ -1088,8 +1095,7 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
         PinDrift.Internal.creditBound tail i high E P capHigh) := by
   induction tail with
   | nil => exact ⟨fun _ _ => Nat.min_le_left _ _, fun _ _ _ => Nat.le_refl _,
-      fun _ _ _ _ _ => ⟨Nat.le_max_left _ _, fun _ => rfl, fun h => absurd h (Nat.lt_irrefl _),
-        Nat.le_refl _⟩,
+      fun _ _ _ _ _ => ⟨Nat.le_max_left _ _, fun h => absurd h (Nat.lt_irrefl _)⟩,
       fun _ _ _ _ _ _ z hz => by
         rw [Run.balancePath, List.mem_singleton] at hz
         subst hz
@@ -1103,10 +1109,10 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
     have atMiddle : middle ∈ pre.balancePath :=
       List.mem_of_mem_getLast? (Run.balancePath_ends pre).2
     have altair : .altair ≤ middle.fork :=
-      Nat.le_trans (by decide) (Nat.le_trans fulu (fork_le_of_chainSteps pre.chainSteps))
+      Nat.le_trans (by decide) (Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps))
     have key : capHigh % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 → effectiveAt x i ≤ capHigh →
         (∀ z ∈ (pre.snoc step).balancePath, PinTerms.capAt z i ≤ capHigh) →
-        (∀ z ∈ (pre.snoc step).balancePath,
+        (∀ {z w} (st : Step config checks z w), (pre.snoc step).Contains st →
           i.toUInt64 ∉ getActiveValidatorIndices z.state (getPreviousEpoch z.state) ∨
           ∀ total perIncrement : Gwei,
             getTotalActiveBalance z.state = .ok total →
@@ -1120,7 +1126,8 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
           capHigh -
           PinDrift.Internal.creditBound (pre.snoc step) i high E P capHigh %
             preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤ E →
-        (∀ z ∈ step.balancePath, z = middle ∨ z = last) →
+        (∀ z ∈ step.balancePath, actualBalanceAt z i = actualBalanceAt middle i ∨
+          actualBalanceAt z i = actualBalanceAt last i) →
         ∀ z ∈ (pre.snoc step).balancePath,
           min (actualBalanceAt z i) capHigh ≤ PinDrift.Internal.creditBound (pre.snoc step) i high E
             P capHigh := by
@@ -1162,16 +1169,16 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
         le_trans (max_le_max le_rfl (min_le_min le_rfl (rounded_mono _ (by omega)))) closed
       have ihPre := ihCredit alignedHigh startCap
         (fun p member => capC p (List.mem_append_left _ member))
-        (fun p member => rate p (List.mem_append_left _ member)) within closedPre
+        (fun st mem => rate st (.earlier mem step)) within closedPre
       rcases List.mem_append.mp hz with old | stepMember
       · exact (ihPre z old).trans (by omega)
-      · rcases pathCases z stepMember with rfl | rfl
+      · rcases pathCases z stepMember with e | e <;> rw [e]
         · exact (ihPre _ atMiddle).trans (by omega)
         · have ceilings : ∀ p ∈ pre.balancePath,
               min (actualBalanceAt p i) capHigh ≤ PinDrift.Internal.creditBound (pre.snoc step) i
                 high E P capHigh :=
             fun p member => (ihPre p member).trans (by omega)
-          obtain ⟨c1, -, -, -⟩ := ihCeiling (PinDrift.Internal.creditBound (pre.snoc step) i high E
+          obtain ⟨c1, -⟩ := ihCeiling (PinDrift.Internal.creditBound (pre.snoc step) i high E
             P capHigh)
             alignedHigh startCap ceilings
             (fun p member => capC p (List.mem_append_left _ member))
@@ -1179,7 +1186,7 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
           have envelope : effectiveAt middle i ≤ E := c1.trans closed
           have rewards := PinDrift.Internal.epochRewards_le step altair early i (Or.inl room) E P
             (.inr envelope)
-            (rate middle (List.mem_append_left _ atMiddle))
+            (rate step (.last pre step))
           have stepBound := PinDrift.Internal.step_balance_le step early i
           have mid := ihPre _ atMiddle
           rw [tailEq]
@@ -1193,7 +1200,9 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
         fun ceil alignedHigh startCap balanceCeil capCeil => ?_,
         fun alignedHigh startCap capC rate endEp closed =>
           key alignedHigh startCap capC rate endEp closed
-            (fun z hz => by simpa [Step.balancePath] using hz)⟩
+            (fun z hz => by
+              rcases (show z = _ ∨ z = _ from by simpa [Step.balancePath] using hz) with
+                rfl | rfl <;> simp)⟩
       · rw [kept]
         exact ihFloor (fun p member => balanceFloor p (List.mem_append_left _ member))
           (fun p member => capFloor p (List.mem_append_left _ member))
@@ -1202,30 +1211,42 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
           (fun r1 st r2 cut => downs r1 st (r2.snoc (Step.block engine signed due ok))
             (congrArg (fun r => Run.snoc r (Step.block engine signed due ok)) cut))
           (fun p member => capFloor p (List.mem_append_left _ member))
-      · obtain ⟨c1, c2, c3, c4⟩ := ihCeiling ceil alignedHigh startCap
+      · obtain ⟨c1, c3⟩ := ihCeiling ceil alignedHigh startCap
           (fun p member => balanceCeil p (List.mem_append_left _ member))
           (fun p member => capCeil p (List.mem_append_left _ member))
-        simp only at epoch c2 c3 c4 ⊢
+        simp only at epoch c3 ⊢
         rw [kept, epoch]
-        exact ⟨c1, c2, c3, c4⟩
+        exact ⟨c1, c3⟩
     | slot ok =>
       obtain ⟨next, advanced, upgraded⟩ := bind_ok_iff.mp ok
       have onPath : (⟨middle.fork, next⟩ : ForkedBeaconState preset) ∈
           (Step.slot ok).balancePath := by
         simp [Step.balancePath, advanced, Except.toOption]
-      have fuluMiddle : Fork.fusaka ≤ middle.fork :=
-        Nat.le_trans fulu (fork_le_of_chainSteps pre.chainSteps)
-      have same := EthLib.Consensus.processUpgrades_eq_of_window upgraded (.inr ⟨fuluMiddle, early⟩)
-      subst same
+      have electraM : .pectra ≤ middle.fork := Nat.le_trans electra
+        (fork_le_of_chainSteps pre.chainSteps)
+      obtain ⟨vr, br⟩ := mid_data (s := ⟨middle.fork, next⟩) electraM early upgraded
+      have balance : actualBalanceAt last i = actualBalanceAt ⟨middle.fork, next⟩ i := by
+        simp only [actualBalanceAt, br]
+      have eff : effectiveAt last i = effectiveAt ⟨middle.fork, next⟩ i := by
+        simp only [effectiveAt, vr]
+      have ep : getCurrentEpoch last.state = getCurrentEpoch next := by
+        simp only [getCurrentEpoch, processUpgrades_slot upgraded]
       refine ⟨fun balanceFloor capFloor => ?_, fun aligned downs capFloor => ?_,
         fun ceil alignedHigh startCap balanceCeil capCeil => ?_,
         fun alignedHigh startCap capC rate endEp closed =>
           key alignedHigh startCap capC rate endEp closed
-            (fun z hz => by simpa [Step.balancePath, advanced, Except.toOption] using hz)⟩
+            (fun z hz => by
+              simp only [Step.balancePath, advanced, Except.toOption, List.mem_cons,
+                List.not_mem_nil, or_false] at hz
+              rcases hz with rfl | rfl | rfl
+              · exact .inl rfl
+              · exact .inr balance.symm
+              · exact .inr rfl)⟩
       · have funded := balanceFloor _ (List.mem_append_right _ onPath)
         have capped := capFloor _ (List.mem_append_right _ onPath)
         have prior := ihFloor (fun p member => balanceFloor p (List.mem_append_left _ member))
           (fun p member => capFloor p (List.mem_append_left _ member))
+        rw [eff]
         refine effective_floor_slot advanced i capLow _ room
           (Nat.le_trans (Nat.min_le_right _ _) (Nat.min_le_left _ _)) (fun _ => ?_) prior
           (fun v read => by simpa [PinTerms.capAt, read] using capped)
@@ -1235,6 +1256,7 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
           (fun r1 st r2 cut => downs r1 st (r2.snoc (Step.slot ok))
             (congrArg (fun r => Run.snoc r (Step.slot ok)) cut))
           (fun p member => capFloor p (List.mem_append_left _ member))
+        rw [eff]
         refine effective_floor_slot advanced i (PinTerms.capAt ⟨middle.fork, next⟩ i) _ room capped
           (fun fires => ?_) prior (fun v read => by simp [PinTerms.capAt, read])
         have eta : effectiveAt (⟨middle.fork, middle.state⟩ : ForkedBeaconState preset) i =
@@ -1242,14 +1264,14 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
         rw [eta] at fires
         have reach : effectiveAt x i ≤ actualBalanceAt ⟨middle.fork, next⟩ i := by
           rcases fires with below | above
-          · exact downs pre (Step.slot ok) Run.nil rfl below
+          · exact balance ▸ downs pre (Step.slot ok) Run.nil rfl (balance ▸ below)
           · omega
         have lift := rounded_mono preset.EFFECTIVE_BALANCE_INCREMENT.toNat reach
         rw [aligned, Nat.sub_zero] at lift
         exact lift
       · have funded := balanceCeil _ (List.mem_append_right _ onPath)
         have capped := capCeil _ (List.mem_append_right _ onPath)
-        obtain ⟨c1, c2, c3, c4⟩ := ihCeiling ceil alignedHigh startCap
+        obtain ⟨c1, c3⟩ := ihCeiling ceil alignedHigh startCap
           (fun p member => balanceCeil p (List.mem_append_left _ member))
           (fun p member => capCeil p (List.mem_append_left _ member))
         have oldHigh : effectiveAt (⟨middle.fork, middle.state⟩ : ForkedBeaconState preset) i ≤
@@ -1260,33 +1282,31 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
           omega
         obtain ⟨d1, d2⟩ := effective_ceiling_slot advanced i ceil capHigh room alignedHigh oldHigh
           funded (fun v read => by simpa [PinTerms.capAt, read] using capped)
-        simp only at c1 c2 c3 c4 d1 d2 ⊢
+        rw [eff, ep]
         have eta : effectiveAt (⟨middle.fork, middle.state⟩ : ForkedBeaconState preset) i =
             effectiveAt middle i := rfl
         rw [eta] at d1 d2
         generalize min (ceil - ceil % preset.EFFECTIVE_BALANCE_INCREMENT.toNat) capHigh = bound
           at c1 d1 ⊢
         rcases d2 with ⟨keep, same⟩ | ⟨rise, later⟩
-        · refine ⟨by omega, fun h => ?_, fun h => ?_, by omega⟩
-          · rw [keep]
-            exact c2 (by omega)
-          · rw [keep]
-            exact c3 (by omega)
-        · refine ⟨by omega, fun h => by omega, fun _ => rise, by omega⟩
+        · exact ⟨by omega, fun h => keep ▸ c3 (by omega)⟩
+        · exact ⟨by omega, fun _ => rise⟩
 
 /-- A balance floor and a cap floor along a run give an effective-balance floor, rounded.
 
 Its effective balance at the end is at least the least of three values.
 
-They are its effective balance at the start, `capLow`, and `floor` rounded down to an increment. -/
+They are its effective balance at the start, `capLow`, and `floor` rounded down to an increment.
+
+The run starts at or after Electra and ends before Gloas. -/
 theorem Run.effective_floor_rounded {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam) (fulu : .fusaka ≤ x.fork)
+    (tail : Run config checks x y) (early : y.fork < .glamsterdam) (electra : .pectra ≤ x.fork)
     (i : ℕ) (inside : i < x.state.validators.data.size) (floor capLow : ℕ)
     (balanceFloor : ∀ z ∈ tail.balancePath, floor ≤ actualBalanceAt z i)
     (capFloor : ∀ z ∈ tail.balancePath, capLow ≤ PinTerms.capAt z i) :
     min (effectiveAt x i) (min capLow (floor - floor % preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤
       effectiveAt y i :=
-  (PinDrift.Internal.Run.effective_floor_pair tail early fulu i inside floor capLow 0 0 0 0).1
+  (PinDrift.Internal.Run.effective_floor_pair tail early electra i inside floor capLow 0 0 0 0).1
     balanceFloor
     capFloor
 
@@ -1294,9 +1314,11 @@ theorem Run.effective_floor_rounded {x y : ForkedBeaconState preset}
 
 The key's effective balance at the end is at least the least of three values.
 
-They are its starting effective balance, `capLow`, and `floor` less one increment of rounding. -/
+They are its starting effective balance, `capLow`, and `floor` less one increment of rounding.
+
+The run starts at or after Electra and ends before Gloas. -/
 private theorem Run.effective_floor_of_balance_floor {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam) (fulu : .fusaka ≤ x.fork)
+    (tail : Run config checks x y) (early : y.fork < .glamsterdam) (electra : .pectra ≤ x.fork)
     (incPos : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat) (i : ℕ)
     (inside : i < x.state.validators.data.size) (floor capLow : ℕ)
     -- Suppose a key's balance stays at least `floor` at every state of a run.
@@ -1308,7 +1330,7 @@ private theorem Run.effective_floor_of_balance_floor {x y : ForkedBeaconState pr
   -- The floor rounded down to an increment is at least `floor + 1 - inc`.
   have remainder := Nat.mod_lt floor incPos
   refine Nat.le_trans ?_
-    (PinDrift.Internal.Run.effective_floor_rounded tail early fulu i inside floor capLow
+    (PinDrift.Internal.Run.effective_floor_rounded tail early electra i inside floor capLow
       balanceFloor capFloor)
   omega
 
@@ -1316,9 +1338,11 @@ private theorem Run.effective_floor_of_balance_floor {x y : ForkedBeaconState pr
 
 The key's effective balance at the end is at most the greater of two values.
 
-They are its effective balance at the start, and the ceiling rounded down, at most the cap. -/
+They are its effective balance at the start, and the ceiling rounded down, at most the cap.
+
+The run starts at or after Electra and ends before Gloas. -/
 theorem Run.effective_ceiling_of_balance_ceiling {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam) (fulu : .fusaka ≤ x.fork)
+    (tail : Run config checks x y) (early : y.fork < .glamsterdam) (electra : .pectra ≤ x.fork)
     (i : ℕ) (inside : i < x.state.validators.data.size) (ceil capHigh : ℕ)
     -- The bound `capHigh` is a whole number of increments.
     (alignedHigh : capHigh % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
@@ -1330,15 +1354,11 @@ theorem Run.effective_ceiling_of_balance_ceiling {x y : ForkedBeaconState preset
     (capCeil : ∀ z ∈ tail.balancePath, PinTerms.capAt z i ≤ capHigh) :
     effectiveAt y i ≤ max (effectiveAt x i)
       (min (ceil - ceil % preset.EFFECTIVE_BALANCE_INCREMENT.toNat) capHigh) ∧
-    -- If no epoch boundary is crossed, it is the effective balance at the start.
-    ((getCurrentEpoch y.state).toNat ≤ (getCurrentEpoch x.state).toNat →
-      effectiveAt y i = effectiveAt x i) ∧
     -- After a boundary, it is at most `ceil` plus the downward band.
     ((getCurrentEpoch x.state).toNat < (getCurrentEpoch y.state).toNat →
-      effectiveAt y i ≤ ceil + preset.downwardBand) ∧
-    -- The epoch never moves back.
-    (getCurrentEpoch x.state).toNat ≤ (getCurrentEpoch y.state).toNat :=
-  (PinDrift.Internal.Run.effective_floor_pair tail early fulu i inside 0 0 capHigh 0 0 0).2.2.1 ceil
+      effectiveAt y i ≤ ceil + preset.downwardBand) :=
+  (PinDrift.Internal.Run.effective_floor_pair tail early electra i inside 0 0 capHigh 0 0 0).2.2.1
+    ceil
     alignedHigh startCap balanceCeil capCeil
 
 /-! ## The penalty rate of one key in a rewards pass -/
@@ -3368,7 +3388,9 @@ private def newBq (preset : Preset) : ℕ :=
 
 They are the guard and the facts that it reads.
 
-They also hold the preset facts that the floor reads. -/
+They also hold the preset facts that the floor reads.
+
+The split state is at or after Electra. -/
 private structure Ctx (config : Config) (checks : SignatureChecks) {preset : Preset}
     (g x : ForkedBeaconState preset) (high : ℕ) where
   shared : Run config checks g x
@@ -3378,7 +3400,6 @@ private structure Ctx (config : Config) (checks : SignatureChecks) {preset : Pre
   aligned : MaxEffectiveBalancesAligned preset
   twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat
   electra : .pectra ≤ x.fork
-  fulu : .fusaka ≤ x.fork
   guard : aprioriGuardAt config x high
   delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat
   vector : 4 ≤ preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat
@@ -3533,13 +3554,13 @@ private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
   have hxm := fork_le_of_chainSteps hm.chainSteps
   have zn : z.fork ≤ n.fork := (Step.slot ok).chainStep.fork_le
   have mEarly : m.fork < .glamsterdam := Nat.lt_of_le_of_lt (Nat.le_trans mz zn) early
-  have fuluM : .fusaka ≤ m.fork := Nat.le_trans c.fulu hxm
+  have electraM : .pectra ≤ m.fork := Nat.le_trans c.electra hxm
   have shared' := c.shared.append hm
   have xm := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps hm.chainSteps)
   obtain ⟨positiveQ, capLe, capEB, hB⟩ := c.step_facts hm found
   obtain ⟨z', pre', post', -, hz', ineq⟩ := PinDrift.Internal.epochFloor shared' c.genesis c.caps
     c.delay
-    positiveQ (pre.snoc (Step.slot ok)) (Nat.le_trans (by decide) fuluM) early
+    positiveQ (pre.snoc (Step.slot ok)) electraM early
     (Or.inr ⟨z, pre, ok, rfl, same, step⟩) i val found (Or.inl activated)
     (fun _ => by have := c.vector; omega) exit
     (fun slashed => by
@@ -3558,7 +3579,7 @@ private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
   have insideM : i < m.state.validators.data.size := (Array.getElem?_eq_some_iff.mp found).1
   have effEq : effectiveAt z' i = effectiveAt m i :=
     run_same_epoch_effective pre' hz' i insideM
-  have altairX : .altair ≤ x.fork := Nat.le_trans (by decide) c.fulu
+  have altairX : .altair ≤ x.fork := Nat.le_trans (by decide) c.electra
   have altairZ : .altair ≤ z'.fork :=
     Nat.le_trans altairX (Nat.le_trans hxm (fork_le_of_chainSteps pre'.chainSteps))
   have pass : (if getCurrentEpoch m.state < getCurrentEpoch n.state ∧
@@ -3614,7 +3635,7 @@ private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
       exact this
     · rw [ite_eq_right (fun h' => h h'.2)]
       simp
-  rw [minSlashingPenaltyQuotient_of_electra (Nat.le_trans (by decide) fuluM),
+  rw [minSlashingPenaltyQuotient_of_electra electraM,
     ← minSlashingPenaltyQuotient_of_electra (by decide : Fork.pectra ≤ .fusaka)] at ineq
   set K := preset.MAX_EFFECTIVE_BALANCE.toNat with hK
   set Q := (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat
@@ -3689,12 +3710,12 @@ private theorem Ctx.inside {g x m n : ForkedBeaconState preset} {high : ℕ}
   have hxm := fork_le_of_chainSteps hm.chainSteps
   have mn := fork_le_of_chainSteps seg.chainSteps
   have mEarly : m.fork < .glamsterdam := Nat.lt_of_le_of_lt mn early
-  have fuluM : .fusaka ≤ m.fork := Nat.le_trans c.fulu hxm
+  have electraM : .pectra ≤ m.fork := Nat.le_trans c.electra hxm
   have shared' := c.shared.append hm
   obtain ⟨positiveQ, capLe, capEB, hB⟩ := c.step_facts hm found
   obtain ⟨z', pre', post', -, -, ineq⟩ := PinDrift.Internal.epochFloor shared' c.genesis c.caps
     c.delay
-    positiveQ seg (Nat.le_trans (by decide) fuluM) early (Or.inl same) i val found
+    positiveQ seg electraM early (Or.inl same) i val found
     (Or.inl activated) (fun _ => by have := c.vector; omega) exit
     (fun slashed => by
       -- The run stays in its starting epoch, so the end guard is the start guard.
@@ -3702,7 +3723,7 @@ private theorem Ctx.inside {g x m n : ForkedBeaconState preset} {high : ℕ}
       rw [same] at later
       simpa only [UInt64.toNat_div, UInt64.reduceToNat] using later)
     (withdrawalMaxEffectiveBalance preset m.fork val).toNat (Nat.min_le_right _ _) replayed
-  rw [minSlashingPenaltyQuotient_of_electra (Nat.le_trans (by decide) fuluM),
+  rw [minSlashingPenaltyQuotient_of_electra electraM,
     ← minSlashingPenaltyQuotient_of_electra (by decide : Fork.pectra ≤ .fusaka)] at ineq
   have noPass : ¬ (getCurrentEpoch m.state < getCurrentEpoch n.state ∧
       ∃ total, getTotalActiveBalance z'.state = .ok total) := by
@@ -3963,11 +3984,22 @@ private theorem Ctx.inv_step {g x z y q p' m : ForkedBeaconState preset} {high :
     i v0 found0
   have lt : getCurrentEpoch q.state < getCurrentEpoch p'.state :=
     UInt64.lt_iff_toNat_lt.mpr (by omega)
-  have fuluQ : .fusaka ≤ q.fork :=
-    Nat.le_trans c.fulu (fork_le_of_chainSteps (hz.append (rm.append ins)).chainSteps)
-  exact ⟨claim', Ctx.hyst_start c (hz.append (rm.append (ins.snoc (Step.slot ok))))
-    (EthLib.Consensus.hysteresis_of_crossing_slot ok c.bands (.inr ⟨fuluQ, pEarly⟩)
-      (UInt64.lt_iff_toNat_lt.mp lt)) found'⟩
+  have eQ : .pectra ≤ q.fork :=
+    Nat.le_trans c.electra (fork_le_of_chainSteps (hz.append (rm.append ins)).chainSteps)
+  refine ⟨claim', Ctx.hyst_start c (hz.append (rm.append (ins.snoc (Step.slot ok)))) ?_ found'⟩
+  by_cases fixed : p'.fork ≤ q.fork
+  · exact EthLib.Consensus.hysteresis_of_crossing_slot ok c.bands (.inl fixed)
+      (UInt64.lt_iff_toNat_lt.mp lt)
+  obtain ⟨next, advanced, upgraded⟩ := bind_ok_iff.mp ok
+  have first : next.slot % preset.SLOTS_PER_EPOCH = 0 := by
+    by_contra inside
+    have same := processUpgrades_of_not_due (config := config) (checks := checks)
+      (forked := ⟨q.fork, next⟩) (upgradeDue_of_not_first inside)
+    exact fixed (by rw [Except.ok.inj (upgraded.symm.trans same)]; exact Nat.le_refl _)
+  obtain ⟨vr, br⟩ := mid_data (s := ⟨q.fork, next⟩) eQ pEarly upgraded
+  have eN : .pectra ≤ p'.fork := Nat.le_trans eQ (Step.slot ok).chainStep.fork_le
+  exact (hysteresis_of_advanceSlot c.bands advanced first).of_data vr br (fun v => by
+    simp only [withdrawalMaxEffectiveBalance, eN, eQ, ite_true])
 
 /-- The potential claim holds at the start of the epoch of every state of the climb.
 
@@ -4243,18 +4275,6 @@ private theorem Ctx.claimEnd {g x z y zz n : ForkedBeaconState preset} {high : �
   have := Nat.min_le_left (actualBalanceAt n i) preset.MAX_EFFECTIVE_BALANCE.toNat
   omega
 
-/-- The state inside a slot step has the registry and the balances of the state after its upgrades.
-
-The upgrades after Electra and before Gloas keep both. -/
-private theorem mid_data {s n : ForkedBeaconState preset}
-    (electra : .pectra ≤ s.fork) (early : n.fork < .glamsterdam)
-    (upgrades : processUpgrades config checks s = .ok n) :
-    n.state.validators.data = s.state.validators.data ∧
-      n.state.balances.data = s.state.balances.data := by
-  have target : .pectra ≤ n.fork := Nat.le_trans electra (processUpgrades_fork_le upgrades)
-  obtain ⟨validators, balances, -⟩ := processUpgrades_retained_data electra early upgrades target
-  exact ⟨validators, balances⟩
-
 /-- Every state on the balance path of the climb has the key, and the floor of the pin. -/
 private theorem Ctx.floors {g x z y zz n : ForkedBeaconState preset} {high : ℕ}
     (c : Ctx config checks g x high) (hz : Run config checks x z)
@@ -4403,12 +4423,14 @@ theorem Run.funded_at_start {g x z : ForkedBeaconState preset}
     simpa [effectiveAt, found0] using this
 
 open DirectSafety.Apriori.Internal in
-/-- A key created on the run keeps its effective balance near two thirds of the maximum. -/
+/-- A key created on the run keeps its effective balance near two thirds of the maximum.
+
+The run starts at or after Electra and ends before Gloas. -/
 theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    (electra : .pectra ≤ x.fork) (fulu : .fusaka ≤ x.fork) (high : ℕ)
+    (electra : .pectra ≤ x.fork) (high : ℕ)
     -- Under the guard at the split, the key's effective balance at the end of the window is large.
     (guard : DirectSafety.Apriori.aprioriGuardAt config x high)
     (tail : Run config checks x y) (early : y.fork < .glamsterdam)
@@ -4454,7 +4476,6 @@ theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
   have zEarly : z.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) early
   have electraZ : .pectra ≤ z.fork := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
-  have fuluZ : .fusaka ≤ z.fork := Nat.le_trans fulu (fork_le_of_chainSteps pre.chainSteps)
   have actNeFar : v0.activationEpoch ≠ FAR_FUTURE_EPOCH := by
     intro h
     rw [sameAct] at h
@@ -4483,7 +4504,7 @@ theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
     (fork_le_of_chainSteps tail.chainSteps) early) electra guard facts
   have c : Ctx config checks g x high :=
     { shared := shared, genesis := genesis, parameters := parameters, caps := caps,
-      aligned := aligned, twoSlots := twoSlots, electra := electra, fulu := fulu, guard := guard,
+      aligned := aligned, twoSlots := twoSlots, electra := electra, guard := guard,
       delay := delay, vector := facts.vector, big := big, factor :=
         (PinDrift.Internal.PinPresetFacts.reward facts),
       quotientTwo := facts.quotient, margin := facts.margin, room := room,
@@ -4514,7 +4535,7 @@ theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
     omega
   -- the balance floor along the climb, and the effective balance by hysteresis
   have nIn : i < z.state.validators.data.size := (Array.getElem?_eq_some_iff.mp found0).1
-  have hBal := Run.effective_floor_of_balance_floor (pre0.snoc (Step.slot ok)) nEarly fuluZ
+  have hBal := Run.effective_floor_of_balance_floor (pre0.snoc (Step.slot ok)) nEarly electraZ
     (Nat.lt_of_lt_of_le (by norm_num) facts.incrementSize) i nIn
     (2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
         preset.MAX_EFFECTIVE_BALANCE.toNat /

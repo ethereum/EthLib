@@ -391,8 +391,10 @@ private theorem charge_flip (h : Setting config checks g split fin pulled anc co
       effectiveAt (⟨fork, cs⟩ : ForkedBeaconState preset) i := by omega
   -- the run splits at the step that makes the key compound
   obtain ⟨m, n, pre, step, post, cut, flatM, largeN, balN, sameEpoch⟩ :=
-    Internal.Run.flip_split r h.early h.fulu (Run.invariant (Genesis.invariant h.genesis)
+    Internal.Run.flip_split r h.early (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) h.fulu)
+      (Run.invariant (Genesis.invariant h.genesis)
       toC) i (by omega) strict
+  have balSwitch := balN.trans (Nat.add_le_add_right (Nat.min_le_right _ _) _)
   obtain ⟨mf, ms⟩ := m
   obtain ⟨nf, ns⟩ := n
   have sameM : fork = mf :=
@@ -412,7 +414,8 @@ private theorem charge_flip (h : Setting config checks g split fin pulled anc co
         step := by
     cases step with
     | slot ok =>
-      exact absurd rfl (Internal.step_flip_not_slot (Step.slot ok) h.early h.fulu i
+      exact absurd rfl (Internal.step_flip_not_slot (Step.slot ok) h.early
+        (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) h.fulu) i
         (Nat.lt_of_lt_of_le inside (registryGrows_of_chainSteps pre.chainSteps))
         (by omega) largeN ok)
     | block engine signed due ok =>
@@ -852,7 +855,8 @@ private theorem charge_effective_bound_of
         simpa [PinTerms.capAt, foundA] using capped
       have alignedCap := Internal.capAt_aligned h.aligned (aFork ▸ electra) foundA
       have ceil := Internal.Run.effective_ceiling_of_balance_ceiling
-        ((Run.nil.snoc step).append post) yEarly (aFork ▸ h.fulu) v.toNat hin
+        ((Run.nil.snoc step).append post) yEarly
+          (aFork ▸ (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) h.fulu)) v.toNat hin
         (effectiveAt a v.toNat + preset.upwardBand + (Internal.propC TC
           highC v.toNat + Internal.whistC TC highC v.toNat +
           Internal.syncCr eventsY v.toNat) +
@@ -877,15 +881,17 @@ private theorem charge_effective_bound_of
         have order := UInt64.le_iff_toNat_le.mp h.caps.compounding
         split at ca <;> split at cb <;> omega
       have flat : ¬preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt a v.toNat := by omega
-      have epochEq := Internal.step_flip_epoch step (bFork ▸ h.early) (aFork ▸ h.fulu) v.toNat hin
+      have epochEq := Internal.step_flip_epoch step (bFork ▸ h.early)
+        (aFork ▸ (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) h.fulu)) v.toNat hin
         flat
         large
       have creditsFlip := creditsStep (Internal.step_flip_not_slot step (bFork ▸ h.early)
-        (aFork ▸ h.fulu) v.toNat hin flat large)
+        (aFork ▸ (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) h.fulu)) v.toNat hin flat large)
       have effB := run_same_epoch_effective (Run.nil.snoc step : Run config checks a b)
         (UInt64.toNat_inj.mp (by omega)) v.toNat hin
-      have bound := Internal.step_flip_min step (bFork ▸ h.early) (aFork ▸ h.fulu)
-        ((toX.append (before.append r)).invariant h.genesis.invariant)
+      have bound := Internal.step_flip_min step (bFork ▸ h.early)
+        (aFork ▸ (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) h.fulu))
+        ((toX.append (before.append r)).invariant h.genesis.invariant).balancesMatch
         v.toNat flat large
       have capped := DirectSafety.Apriori.Internal.effectiveAt_le_withdrawalMax
         (toX.append ((before.append r).snoc step)) h.genesis h.caps foundB
@@ -893,7 +899,7 @@ private theorem charge_effective_bound_of
         simpa [PinTerms.capAt, foundB] using capped
       have alignedCap := Internal.capAt_aligned h.aligned (bFork ▸ electra) foundB
       have ceil := Internal.Run.effective_ceiling_of_balance_ceiling post yEarly
-        (bFork ▸ h.fulu) v.toNat insideB
+        (bFork ▸ (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) h.fulu)) v.toNat insideB
         (effectiveAt a v.toNat + preset.upwardBand + (Internal.propC TC
           highC v.toNat + Internal.whistC TC highC v.toNat +
           Internal.syncCr eventsY v.toNat) +

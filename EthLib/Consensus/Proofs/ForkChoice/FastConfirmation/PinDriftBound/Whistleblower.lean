@@ -359,7 +359,6 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
       (Internal.creditScan (fun _ => false) (fun s => decide (s ≠ .rewards)) v.toNat highC tailC) ≤
         Z :=
     (Internal.credits_le_sources shared h.genesis tailC h.early electra v.toNat highC replayedC).1
-  have incPos := h.bands.1
   have alignedMax := (Internal.cap_values_aligned h.aligned).2
   have fuluZ : .fusaka ≤ z.fork := Nat.le_trans h.fulu (fork_le_of_chainSteps pre.chainSteps)
   have electraZ : .pectra ≤ z.fork := Nat.le_trans (by decide) fuluZ
@@ -405,13 +404,13 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
   have alignedE0 : e0 % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 := by
     rw [he0]
     exact ((shared.append pre).invariant h.genesis.invariant).effective_aligned h.aligned v.toNat
-  have core := Internal.c_ceiling_abstract post h.early fuluZ v.toNat inside highC P
+  have core := Internal.c_ceiling_abstract post h.early
+    (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) fuluZ) v.toNat inside highC P
     preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat alignedMax
     (Internal.effectiveAt_le_capMax (shared.append pre) h.genesis h.caps v.toNat)
     capCeil
-    (fun p member total perIncrement totalOk perOk =>
-      rate p (inRun p member) total perIncrement totalOk perOk)
-    endEpochC incPos D Cr Cr e0 C S W (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum q rfl hq
+    (fun {p _} _ src => .inr (rate p (inRun p (Run.source_mem_balancePath src))))
+    endEpochC D Cr Cr e0 C S W (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum q rfl hq
     alignedE0 hC (by simp only at splitZ ⊢; omega) (by rw [hS]; exact Nat.min_le_left _ _)
     (by omega) (le_of_eq hCr.symm) key (by omega)
   obtain ⟨gc, rfl, -, bound, -⟩ := core
@@ -461,7 +460,8 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
     exact List.mem_append_left _ mem
   have pEarly : p.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps r2.chainSteps) h.early
-  have ceiling := Internal.Run.effective_ceiling_of_balance_ceiling r1 pEarly fuluZ v.toNat
+  have ceiling := Internal.Run.effective_ceiling_of_balance_ceiling r1 pEarly
+    (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) fuluZ) v.toNat
     inside
     (S + Cr + (D * (11 * (Cr + W + D * q + D) / (10 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat) *
       P * (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum / WEIGHT_DENOMINATOR.toNat) +
@@ -469,11 +469,13 @@ theorem created_ceiling (h : Setting config checks g split fin pulled anc counte
     preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat alignedMax
     (Internal.effectiveAt_le_capMax (shared.append pre) h.genesis h.caps v.toNat)
     (fun z' mem => bound z' (prefixPath z' mem)) (fun z' mem => capCeil z' (prefixPath z' mem))
-  obtain ⟨-, same, third, ordered⟩ := ceiling
+  obtain ⟨-, third⟩ := ceiling
+  have ordered := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps r1.chainSteps)
   by_cases crossed : (getCurrentEpoch z.state).toNat < (getCurrentEpoch p.state).toNat
   · have := third crossed
     omega
-  · have stays := same (by omega)
+  · have stays := r1.effectiveKept_of_same_epoch (UInt64.toNat_inj.mp (by omega)) v.toNat inside
+    change effectiveAt p v.toNat = effectiveAt z v.toNat at stays
     omega
 
 /-- Off the high gain rate, the full window's weighted gain is below an increment. -/
