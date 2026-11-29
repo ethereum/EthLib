@@ -1533,7 +1533,7 @@
   "The packet `auth` from the initiator to the recipient's public key."
 
 #define DOC_rlpx_respond \
-  "The recipient's answer to `auth`: the packet `ack`, and the 128 bytes of its secrets."
+  "The recipient's answer to `auth`: `ack`, the 128 bytes of its secrets, and the peer's key."
 
 #define DOC_rlpx_recipient_secrets \
   "The recipient's secrets for an `auth` it received and an `ack` it sent."

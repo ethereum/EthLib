@@ -1588,7 +1588,7 @@ def devp2p_route(ours: list[tuple[bytes, int]], theirs: list[tuple[bytes, int]],
     """The shared capability that holds a message ID, given both lists of capabilities."""
     ...
 
-def devp2p_session(hello: bytes, frames: list[bytes]) -> list[tuple[str, str, bytes, int, int, bytes, bool]]:
+def devp2p_session(hello: bytes, remote: bytes, frames: list[bytes]) -> list[tuple[str, str, bytes, int, int, bytes, bool, int | None]]:
     """The outcomes of the frames a session receives in turn, from before the peer's Hello."""
     ...
 
@@ -2052,8 +2052,8 @@ def rlpx_make_auth(static_key: bytes, ephemeral_key: bytes, nonce: bytes, recipi
     """The packet `auth` from the initiator to the recipient's public key."""
     ...
 
-def rlpx_respond(static_key: bytes, ephemeral_key: bytes, nonce: bytes, r: bytes, iv: bytes, padding: bytes, auth: bytes, probe: bytes) -> tuple[bytes, bytes]:
-    """The recipient's answer to `auth`: the packet `ack`, and the 128 bytes of its secrets."""
+def rlpx_respond(static_key: bytes, ephemeral_key: bytes, nonce: bytes, r: bytes, iv: bytes, padding: bytes, auth: bytes, probe: bytes) -> tuple[bytes, bytes, bytes]:
+    """The recipient's answer to `auth`: `ack`, the 128 bytes of its secrets, and the peer's key."""
     ...
 
 def rlpx_recipient_secrets(static_key: bytes, ephemeral_key: bytes, nonce: bytes, auth: bytes, ack: bytes, probe: bytes) -> bytes:

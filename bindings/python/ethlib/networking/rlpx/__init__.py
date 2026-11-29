@@ -43,8 +43,8 @@ def respond(
     padding: bytes,
     auth: bytes,
     probe: bytes,
-) -> tuple[bytes, bytes]:
-    """The recipient's packet ack and its secrets, with the MAC digests after `probe`."""
+) -> tuple[bytes, bytes, bytes]:
+    """The recipient's packet ack, its secrets after `probe`, and the initiator's 64-byte key."""
     return _native.rlpx_respond(static_key, ephemeral_key, nonce, r, iv, padding, auth, probe)
 
 
