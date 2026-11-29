@@ -857,22 +857,9 @@ private theorem retained_pass_consolidations {fork : Fork} {next : Epoch}
 private theorem retained_pending_registry {fork : Fork} {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} (ok : processPendingDeposits config checks s electra = .ok t) :
     ∀ i, i < s.validators.data.size → t.validators.data[i]? = s.validators.data[i]? := by
-  obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
-  refine foldlM_ok_invariant (fun u => ∀ i, i < s.validators.data.size →
-      u.validators.data[i]? = s.validators.data[i]?) ?_ (fun _ _ => rfl) run.applies
-  intro a deposit b prior credited i inside
-  -- An old key is still in the registry before this deposit.
-  have atA : i < a.validators.data.size := by
-    by_contra outside
-    have absent : a.validators.data[i]? = none := Array.getElem?_eq_none (by omega)
-    have present : s.validators.data[i]? ≠ none := by simp [inside]
-    exact present ((prior i inside).symm.trans absent)
-  rcases applyPendingDeposit_cases credited with rfl | ⟨_, raised⟩ | ⟨_, added⟩
-  · exact prior i inside
-  · rw [increaseBalance_validators raised]
-    exact prior i inside
-  · rw [addValidatorToRegistry_validators_eq_push added, Array.getElem?_push]
-    simpa only [show i ≠ a.validators.data.size by omega, ↓reduceIte] using prior i inside
+  intro i inside
+  rw [Array.getElem?_eq_getElem inside]
+  exact processPendingDeposits_getElem? ok i _ (Array.getElem?_eq_getElem inside)
 
 /-- The pending deposits raise the retained potential at cutoff `next` by a bounded amount.
 

@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.DirectSafety.Apriori.Contracts.Ledger
 import EthLib.Consensus.Proofs.Transition.ActiveKept
+import EthLib.Consensus.Proofs.Preset
 
 /-!
 # The new cohorts of a branch
@@ -331,7 +332,7 @@ theorem slashing_quotient_of_electra
   have later : .pectra ≤ m.fork := Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
   simp only [preElectraEpochs, notBefore, ↓reduceIte, minSlashingPenaltyQuotient, Nat.lt_irrefl,
-    EthLib.Consensus.parameters, later]
+    minSlashingPenaltyQuotient_of_electra later]
 /-- Let a step start at Electra or end before it.
 
 Then no balance event of the step is the Electra upgrade crossing. -/
