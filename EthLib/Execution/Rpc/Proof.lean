@@ -105,9 +105,14 @@ def accountProofJson (p : AccountProof) : Json :=
 
 namespace ChainView
 
+/-- The most storage keys of one request of `eth_getProof`, an EthLib choice.
+
+The source requires a node to take at least 1024 keys, and lets it limit the number above that. -/
+def maxProofKeys : Nat := 1024
+
 /-- The proof of an address and some of its slots after a block, as `eth_getProof` gives it.
 
-The source requires a node to take at least 1024 keys, and here a request may hold any number.
+A request with more than 1024 storage keys is an invalid parameter.
 
 The source does not bound how far back a node serves proofs.
 
@@ -118,6 +123,12 @@ def accountProof (v : ChainView) (a : Address) (keys : List StorageKey) (p : Blo
     Except RpcError AccountProof :=
   -- The method: one slot for each key, in the order of the request, even for a key given twice.
   --
+  -- The method: a request over the limit of the node gets code -32602.
+  --
+  -- The keys are counted before any trie is read.
+  if maxProofKeys < keys.length then
+    .error (RpcError.invalidParams s!"storage keys: more than {maxProofKeys}")
+  else
   -- EthLib's choice: a trie of the state that the node cannot encode gets code -32603.
   v.ofBlock p fun r =>
     (AccountProof.ofState Cryptography.Hash.Keccak.keccak256 r.state a keys).mapError fun _ =>

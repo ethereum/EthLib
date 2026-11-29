@@ -3124,6 +3124,11 @@ The node's side is `AccountProof.ofState`: the answer that a state gives, with t
 For an address with no account it reads no storage, and gives the answer that the text fixes.
 Each slot gives back its key in the form of the request: 32 bytes for a key of 63 or 64 hex digits, and a number otherwise.
 `ChainView.accountProof` (`Execution/Rpc/Proof.lean`) serves it as `eth_getProof` at the block that the parameter names.
+It prepares the storage trie once, and takes the proof of each slot from it.
+`getProof_of_prepareProof` (`Execution/Proofs/Trie/Proof.lean`) shows that this proof is the one that `getProof` gives.
+A request with more than 1024 storage keys gets `-32602` before any trie is read (`accountProof_tooManyKeys`), and one with at most 1024 is served (`accountProof_of_le`).
+The method requires a node to take at least 1024 keys, and lets it limit the number above that.
+So the limit of 1024 is a choice of EthLib, the least that the method allows.
 `verify_ofState` (`Execution/Proofs/State/AccountProofOfState.lean`) proves completeness: the answer passes the check against the state root.
 It reports the account present exactly when the state has it, and, for a present account, each slot set exactly when its word is not zero.
 The theorem does not assume distinct key hashes.

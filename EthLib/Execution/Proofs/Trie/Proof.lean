@@ -112,9 +112,25 @@ theorem getProof_eq (hash : ByteArray → Hash32) (trie : Trie) (key : ByteArray
       let encoded ← (encode (unencoded (← (patricialize hash obj 0).mapError .rlp))).mapError .rlp
       let below ← (proofBelow hash (path.length + 1) obj 0 path).mapError .rlp
       return encoded :: below := by
-  simp only [getProof, getProofM, ExceptT.run, exceptT_id_bind, exceptT_id_adapt,
-    exceptT_id_monadLift, exceptT_id_lift, except_bind_eq]
-  rfl
+  simp only [getProof, getProofM, prepareProofM, ProofTrie.proofM, ExceptT.run, exceptT_id_bind,
+    exceptT_id_adapt, exceptT_id_monadLift, exceptT_id_lift, except_bind_eq, prepareData,
+    patricialize, keyPath, proofBelow, ExceptT.run]
+  cases prepareDataM (m := Id) hash trie.data trie.secured with
+  | error => rfl
+  | ok obj =>
+    simp only [Except.bind, Except.mapError]
+    cases patricializeM (m := Id) hash obj 0 with
+    | error => rfl
+    | ok node =>
+      dsimp only
+      cases encode (unencoded node) <;> rfl
+
+/-- The proof of a key is the proof that the prepared trie gives. -/
+theorem getProof_of_prepareProof {hash : ByteArray → Hash32} {trie : Trie} {t : ProofTrie}
+    (h : prepareProof hash trie = .ok t) (key : ByteArray) :
+    getProof hash trie key = t.proof hash key := by
+  simp only [prepareProof, ExceptT.run] at h
+  simp only [getProof, getProofM, ExceptT.run, exceptT_id_bind, h, ProofTrie.proof, Except.bind]
 
 /-! ## Decoding inverts `unencoded` -/
 

@@ -289,12 +289,22 @@ theorem evalWithAnswerFn_rootM (f : QueryImpl HashOracle Id) (trie : Trie) :
 /-- The proof of a key, run against a full answer table, is the proof with that table. -/
 theorem evalWithAnswerFn_getProofM (f : QueryImpl HashOracle Id) (trie : Trie) (key : ByteArray) :
     evalWithAnswerFn f (getProofM queryHash trie key).run = getProof (fun x => f x) trie key := by
-  simp only [getProofM, evalWithAnswerFn_exceptT_bind, evalWithAnswerFn_prepareDataM,
+  simp only [getProofM, prepareProofM, ProofTrie.proofM, evalWithAnswerFn_exceptT_bind,
+    evalWithAnswerFn_prepareDataM,
     evalWithAnswerFn_exceptT_lift, evalWithAnswerFn_keyPathM, evalWithAnswerFn_exceptT_adapt,
     evalWithAnswerFn_patricializeM, evalWithAnswerFn_exceptT_liftExcept,
     evalWithAnswerFn_proofBelowM, evalWithAnswerFn_exceptT_pure]
   rw [getProof_eq]
-  rfl
+  simp only [bind, Except.bind, Except.mapError, pure, Except.pure]
+  cases prepareData (fun x => f x) trie.data trie.secured with
+  | error => rfl
+  | ok obj =>
+    dsimp only
+    cases patricialize (fun x => f x) obj 0 with
+    | error => rfl
+    | ok node =>
+      dsimp only
+      cases Serialization.Rlp.encode (unencoded node) <;> rfl
 
 /-- A replayed run of queries on a list caches every input of the list. -/
 theorem cached_of_mapM_queryHash {cache : HashOracle.QueryCache} :

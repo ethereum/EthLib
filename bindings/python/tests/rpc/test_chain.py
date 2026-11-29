@@ -829,6 +829,24 @@ def test_proof_empty_key() -> None:
     assert empty["key"] == "0x0"
 
 
+def test_proof_key_limit() -> None:
+    """A request of 1024 storage keys gets every proof, and one of 1025 keys gets code -32602."""
+    keys = [hex(slot) for slot in range(1024)]
+    result = _call("eth_getProof", [CONTRACT, keys, "latest"])
+    assert [slot["key"] for slot in result["storageProof"]] == keys
+    request = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "eth_getProof",
+        "params": [CONTRACT, [*keys, "0x400"], "latest"],
+    }
+    assert _error(json.dumps(request))["error"] == {
+        "code": -32602,
+        "message": "Invalid params",
+        "data": "storage keys: more than 1024",
+    }
+
+
 def test_account_at_each_block() -> None:
     """The nonce and the code of an account are those of the state after the named block."""
     assert _call("eth_getTransactionCount", [SENDER, "0x0"]) == "0x0"
