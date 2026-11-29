@@ -33,17 +33,8 @@ variable {node : Node} {version : Nat} {params : Lean.Json}
 
 /-- The tree holds the blocks that the node knows, each as the forkchoice update reads it. -/
 theorem tree_lookup (node : Node) (hash : Hash32) :
-    node.tree.lookup hash = (node.blocks.lookup hash).map (·.toKnownPayload) := by
-  unfold tree
-  induction node.blocks with
-  | nil => rfl
-  | cons entry rest ih =>
-    obtain ⟨key, b⟩ := entry
-    by_cases hk : hash = key
-    · subst hk
-      simp [List.lookup]
-    · have hne : (hash == key) = false := by simp [hk]
-      simp [List.lookup, hne, ih]
+    node.tree.lookup hash = (node.blocks.lookup hash).map (·.toKnownPayload) :=
+  ByHash.lookup_map _ _ _
 
 /-- The chain that ends at a known block has that block last. -/
 theorem recentTo_getLast? {hash : Hash32} {b : KnownBlock}
@@ -466,9 +457,8 @@ theorem validateHead_transition (node : Node) (version : Nat) (params : Lean.Jso
 
 /-- Recording a block keeps every other known block as it was. -/
 theorem record_lookup_of_ne {hash other : Hash32} (node : Node) (b : KnownBlock)
-    (hne : other ≠ hash) : (node.record hash b).blocks.lookup other = node.blocks.lookup other := by
-  have hb : (other == hash) = false := by simp [hne]
-  simp [record, List.lookup, hb]
+    (hne : other ≠ hash) : (node.record hash b).blocks.lookup other = node.blocks.lookup other :=
+  ByHash.lookup_insert_of_ne _ _ hne
 
 /-- A run keeps every other known block as it was. -/
 theorem executeOn_lookup_of_ne {hash other : Hash32} (node : Node)
@@ -1144,104 +1134,120 @@ theorem Reachable.config {start node : Node} (hr : Reachable start node) :
 
 /-! ## The known hashes only grow -/
 
-/-- A run keeps the known blocks, behind any it records. -/
-private theorem executeOn_suffix (node : Node) (hash : Hash32)
+/-- Every hash that one map of known blocks holds, a later one holds too. -/
+private def Grows (old new : ByHash KnownBlock) : Prop :=
+  ∀ hash : Hash32, new.lookup hash = none → old.lookup hash = none
+
+private theorem Grows.refl (m : ByHash KnownBlock) : Grows m m := fun _ => id
+
+private theorem Grows.trans {a b c : ByHash KnownBlock} (hab : Grows a b) (hbc : Grows b c) :
+    Grows a c := fun hash h => hab hash (hbc hash h)
+
+/-- A map with one more block set holds every hash it held. -/
+private theorem grows_insert (m : ByHash KnownBlock) (hash : Hash32) (b : KnownBlock) :
+    Grows m (m.insert hash b) := by
+  intro other h
+  by_cases hne : other = hash
+  · subst hne
+    simp at h
+  · rwa [ByHash.lookup_insert_of_ne m b hne] at h
+
+/-- A run keeps every known hash. -/
+private theorem executeOn_grows (node : Node) (hash : Hash32)
     (block : (fork : Fork) × Block fork Transaction)
     (post : Execution.State.State) (version : Nat) (params : Lean.Json) :
-    node.blocks <:+ (node.executeOn hash block post version params).2.blocks := by
+    Grows node.blocks (node.executeOn hash block post version params).2.blocks := by
   simp only [executeOn]
   split
-  · exact List.suffix_refl _
+  · exact Grows.refl _
   · simp only [recordExecution]
     split
-    · exact List.suffix_cons _ _
+    · exact grows_insert _ _ _
     · split
-      · exact List.suffix_cons _ _
-      · exact List.suffix_refl _
+      · exact grows_insert _ _ _
+      · exact Grows.refl _
 
-/-- The answer by the parent keeps the known blocks, behind any it records. -/
-private theorem onParent_suffix (node : Node) (hash : Hash32)
+/-- The answer by the parent keeps every known hash. -/
+private theorem onParent_grows (node : Node) (hash : Hash32)
     (block : (fork : Fork) × Block fork Transaction) (version : Nat) (params : Lean.Json) :
-    node.blocks <:+ (node.onParent hash block version params).2.blocks := by
+    Grows node.blocks (node.onParent hash block version params).2.blocks := by
   simp only [onParent]
   split
   · split
-    · exact executeOn_suffix _ _ _ _ _ _
-    · exact List.suffix_cons _ _
-  · exact List.suffix_cons _ _
-  · exact List.suffix_cons _ _
-  · exact List.suffix_refl _
+    · exact executeOn_grows _ _ _ _ _ _
+    · exact grows_insert _ _ _
+  · exact grows_insert _ _ _
+  · exact grows_insert _ _ _
+  · exact Grows.refl _
 
-/-- A step of `engine_newPayload` keeps the known blocks, behind any it records. -/
-private theorem newPayloadStep_suffix (node : Node) (version : Nat) (params : Lean.Json) :
-    node.blocks <:+ (node.newPayloadStep version params).2.blocks := by
+/-- A step of `engine_newPayload` keeps every known hash. -/
+private theorem newPayloadStep_grows (node : Node) (version : Nat) (params : Lean.Json) :
+    Grows node.blocks (node.newPayloadStep version params).2.blocks := by
   unfold newPayloadStep
   split
-  · exact List.suffix_refl _
-  · exact List.suffix_refl _
+  · exact Grows.refl _
+  · exact Grows.refl _
   · dsimp only
     split
-    · exact List.suffix_refl _
+    · exact Grows.refl _
     · split
-      · exact List.suffix_refl _
-      · exact List.suffix_refl _
-      · exact onParent_suffix _ _ _ _ _
+      · exact Grows.refl _
+      · exact Grows.refl _
+      · exact onParent_grows _ _ _ _ _
 
-/-- Validation keeps the known blocks, behind any it records. -/
-private theorem validateChain_suffix (node : Node) (fuel : Nat) (hash : Hash32) :
-    node.blocks <:+ (node.validateChain fuel hash).blocks := by
+/-- Validation keeps every known hash. -/
+private theorem validateChain_grows (node : Node) (fuel : Nat) (hash : Hash32) :
+    Grows node.blocks (node.validateChain fuel hash).blocks := by
   induction fuel generalizing node hash with
-  | zero => exact List.suffix_refl _
+  | zero => exact Grows.refl _
   | succ fuel ih =>
     simp only [validateChain]
     split
     · rename_i block pow version params hb
       have h := ih node block.2.header.parentHash
       split
-      · exact h.trans (executeOn_suffix _ _ _ _ _ _)
-      · exact h.trans (List.suffix_cons _ _)
+      · exact h.trans (executeOn_grows _ _ _ _ _ _)
+      · exact h.trans (grows_insert _ _ _)
       · exact h
-    · exact List.suffix_refl _
+    · exact Grows.refl _
 
-/-- A step of `engine_forkchoiceUpdated` keeps the known blocks, behind any it records. -/
-private theorem forkchoiceUpdatedStep_suffix (node : Node) (version : Nat) (params : Lean.Json) :
-    node.blocks <:+ (node.forkchoiceUpdatedStep version params).2.blocks := by
-  have hv : node.blocks <:+ (node.validateHead version params).blocks := by
+/-- A step of `engine_forkchoiceUpdated` keeps every known hash. -/
+private theorem forkchoiceUpdatedStep_grows (node : Node) (version : Nat) (params : Lean.Json) :
+    Grows node.blocks (node.forkchoiceUpdatedStep version params).2.blocks := by
+  have hv : Grows node.blocks (node.validateHead version params).blocks := by
     simp only [validateHead]
     split
-    · exact validateChain_suffix _ _ _
-    · exact List.suffix_refl _
+    · exact validateChain_grows _ _ _
+    · exact Grows.refl _
   simp only [forkchoiceUpdatedStep]
   split
   · exact hv
   · simp only [updateStep]
     split <;> exact hv
 
-/-- Every node that the steps reach keeps the known blocks, behind any it records. -/
-private theorem Reachable.blocks_suffix {start node : Node} (hr : Reachable start node) :
-    start.blocks <:+ node.blocks := by
+/-- Every node that the steps reach keeps every known hash. -/
+private theorem Reachable.blocks_grow {start node : Node} (hr : Reachable start node) :
+    Grows start.blocks node.blocks := by
   induction hr with
-  | refl => exact List.suffix_refl _
-  | newPayload version params _ ih => exact ih.trans (newPayloadStep_suffix _ _ _)
+  | refl => exact Grows.refl _
+  | newPayload version params _ ih => exact ih.trans (newPayloadStep_grows _ _ _)
   | forkchoiceUpdated version params _ ih =>
-    exact ih.trans (forkchoiceUpdatedStep_suffix _ _ _)
+    exact ih.trans (forkchoiceUpdatedStep_grows _ _ _)
   | forkchoiceUpdatedBuild builder version params _ ih =>
     rw [(forkchoiceUpdatedBuildStep_keeps _ _ _ _).1]
-    exact ih.trans (forkchoiceUpdatedStep_suffix _ _ _)
+    exact ih.trans (forkchoiceUpdatedStep_grows _ _ _)
   | getPayload setup version id _ ih => exact ih
 
-/-- A hash missing from known blocks that end with those of a node is missing from that node. -/
-private theorem lookup_eq_none_of_suffix {later : Node} {hash : Hash32}
-    (hs : node.blocks <:+ later.blocks) (h : later.blocks.lookup hash = none) :
-    node.blocks.lookup hash = none := by
-  obtain ⟨l, hl⟩ := hs
-  rw [← hl, List.lookup_append, Option.or_eq_none_iff] at h
-  exact h.2
+/-- A hash missing from known blocks that hold every hash of a node is missing from that node. -/
+private theorem lookup_eq_none_of_grows {later : Node} {hash : Hash32}
+    (hs : Grows node.blocks later.blocks) (h : later.blocks.lookup hash = none) :
+    node.blocks.lookup hash = none :=
+  hs hash h
 
 /-- A hash that a reached node does not know is unknown to the node it is reached from. -/
 theorem Reachable.lookup_eq_none {start node : Node} {hash : Hash32} (hr : Reachable start node)
     (h : node.blocks.lookup hash = none) : start.blocks.lookup hash = none :=
-  lookup_eq_none_of_suffix hr.blocks_suffix h
+  lookup_eq_none_of_grows hr.blocks_grow h
 
 /-! ## A later node keeps the blocks that are not accepted -/
 

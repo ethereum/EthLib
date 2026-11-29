@@ -409,20 +409,15 @@ theorem grounded_of_start {config : ChainConfig} {transition : TransitionConfigu
     simp only [hh, hc, Except.toOption] at h
     -- The node knows the anchor alone, valid, with totals exactly when it is from before Paris.
     have hOne : ∀ pow, (pow.isSome ↔ anchor.fork < .paris) →
-        (⟨config, transition, [(hash, ⟨⟨_, ⟨anchor.header, [], anchor.ommers, fun _ => []⟩⟩, pow,
-          .valid post⟩)],
+        (⟨config, transition, (∅ : ByHash KnownBlock).insert hash
+          ⟨⟨_, ⟨anchor.header, [], anchor.ommers, fun _ => []⟩⟩, pow, .valid post⟩,
           ⟨hash, ZERO_HASH, ZERO_HASH⟩, none, []⟩ : Node).Grounded := by
       intro pow hp
-      have hl : ∀ other b, List.lookup other [(hash, (⟨⟨_, ⟨anchor.header, [], anchor.ommers,
-          fun _ => []⟩⟩, pow, .valid post⟩ : KnownBlock))] = some b →
-          b = ⟨⟨_, ⟨anchor.header, [], anchor.ommers, fun _ => []⟩⟩, pow, .valid post⟩ := by
-        intro other b hb
-        by_cases hne : other = hash
-        · subst hne
-          simp only [List.lookup, beq_self_eq_true, Option.some.injEq] at hb
-          exact hb.symm
-        · have : (other == hash) = false := by simp [hne]
-          simp [List.lookup, this] at hb
+      have hl : ∀ other b, ByHash.lookup ((∅ : ByHash KnownBlock).insert hash
+          ⟨⟨_, ⟨anchor.header, [], anchor.ommers, fun _ => []⟩⟩, pow, .valid post⟩) other =
+            some b →
+          b = ⟨⟨_, ⟨anchor.header, [], anchor.ommers, fun _ => []⟩⟩, pow, .valid post⟩ :=
+        fun _ _ hb => ByHash.eq_of_lookup_insert_empty hb
       refine ⟨?_, ?_, ?_, ?_⟩
       · intro other b hb
         cases hl other b hb

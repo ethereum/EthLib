@@ -84,8 +84,8 @@ structure Node where
   config : ChainConfig
   /-- The configuration of the transition, with the terminal total difficulty. -/
   transition : TransitionConfiguration
-  /-- The known blocks by hash, newest first; the first entry of a hash is the one that counts. -/
-  blocks : List (Hash32 × KnownBlock)
+  /-- The known blocks by hash. -/
+  blocks : ByHash KnownBlock
   /-- The forkchoice state of the last update that applied a head. -/
   forkchoice : ForkchoiceState
   /-- The finalized block that the last such update named, unless that hash was zero. -/
@@ -128,12 +128,13 @@ def start (config : ChainConfig) (transition : TransitionConfiguration) (anchor 
       else none
     else some none
   -- The safe and finalized hashes are zero, and the node knows no finalized block.
-  return { config, transition, blocks := [(hash, ⟨⟨_, block⟩, pow, .valid post⟩)],
+  return { config, transition,
+           blocks := (∅ : ByHash KnownBlock).insert hash ⟨⟨_, block⟩, pow, .valid post⟩,
            forkchoice := ⟨hash, ZERO_HASH, ZERO_HASH⟩, finalized := none, builds := [] }
 
 /-- The tree of the known blocks, as the forkchoice update reads it. -/
 def tree (node : Node) : PayloadTree :=
-  node.blocks.map fun (hash, b) => (hash, b.toKnownPayload)
+  node.blocks.map fun _ b => b.toKnownPayload
 
 /-- The builds, as the request for a payload reads them. -/
 def store (node : Node) : PayloadStore :=
@@ -159,9 +160,9 @@ def recentTo (node : Node) (hash : Hash32) : List RecentBlock :=
 def chainAt (node : Node) (hash : Hash32) (post : Execution.State.State) : BlockChain :=
   ⟨node.config, post, node.recentTo hash⟩
 
-/-- The node that also knows a block; its entry comes first, so it is the one that counts. -/
+/-- The node that also knows a block; its entry replaces any earlier entry of that hash. -/
 def record (node : Node) (hash : Hash32) (b : KnownBlock) : Node :=
-  { node with blocks := (hash, b) :: node.blocks }
+  { node with blocks := node.blocks.insert hash b }
 
 /-- The node after the execution of a payload on its parent. -/
 def recordExecution (node : Node) (hash : Hash32) (block : (fork : Fork) × Block fork Transaction)
@@ -270,7 +271,7 @@ def validateChain (node : Node) : Nat → Hash32 → Node
 /-- The node after an update validates the chain of the head that it names. -/
 def validateHead (node : Node) (version : Nat) (params : Json) : Node :=
   match forkchoiceUpdatedParams version params with
-  | .ok (state, _) => node.validateChain node.blocks.length state.headBlockHash
+  | .ok (state, _) => node.validateChain node.blocks.size state.headBlockHash
   -- Parameters that do not decode validate nothing.
   | .error _ => node
 
