@@ -1404,7 +1404,7 @@ private theorem le_log2_of_emod_eq_zero {m : Int} {e : Nat} (hm : m ≠ 0) (h : 
   exact Nat.le_trans (Nat.pow_le_pow_left (by decide) e) hle
 
 /-- The integer reader on a number tests only whether `10^e` divides the mantissa. -/
-private theorem integer_num (what : String) (m : Int) (e : Nat) :
+theorem integer_num (what : String) (m : Int) (e : Nat) :
     integer what (.num ⟨m, e⟩) =
       if m % 10 ^ e = 0 then pure (m / 10 ^ e) else reject s!"{what}: not an integer" := by
   by_cases h0 : m = 0
