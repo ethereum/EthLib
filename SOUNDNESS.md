@@ -784,6 +784,7 @@ A list of distinct indices has at most `2^32` entries, since there are `2^32` in
 The bound grows with `n`, and at `n = 2^32` it is about `2^-448`, so it is below `2^-447` for every list.
 That figure is computed from the bound, and no theorem states it.
 The proof of `prEvent_outputs_keccak256With_le_add` applies `Indifferentiable.prEvent_le_add` (`Proofs/Indifferentiability.lean`) to the hash calls of the outputs, then `run_outputs_evalDistEq` with the empty cache.
+The permutation theorems of the VRF apply it through `prEvent_keccak256With_le_add` (`Proofs/Vrf/Permutation.lean`), which states it for Keccak-256 and a computation whose value under each hash is given.
 `isQueryBound_listMapM` (`Proofs/Indifferentiability.lean`) bounds the cost of computations on the members of a list by the sum of their bounds, here `n` blocks.
 `prEvent_outputs_pair_keccak256With_le_add` follows from `prEvent_outputs_keccak256With_le_add` at the two indices, where two independent uniform values give the product of the two probabilities.
 `prEvent_seedOutputs_keccak256With_le_add` (`Proofs/Vrf/SeedOutputPermutation.lean`) states the list case for the tree of a seed fixed before the draw, whose secrets are hashed with the same permutation.
@@ -803,8 +804,11 @@ Its second factor is the chance of the event on the outputs for `n` independent 
 The bound grows with `n`, and at `n = 2^32` it is about `34 * 2^64 / 2^512`, so it is below `2^-442` for every list.
 That figure is computed from the bounds, and no theorem states it.
 The proof of `prEvent_rootOf_seedOutputs_keccak256With_le_add` applies `Indifferentiable.prEvent_le_add` to the root and the outputs, then `prEvent_rootOf_seedOutputs_and`, then `Indifferentiable.prEvent_le_add` to the root alone.
-Over the permutation, no theorem covers an event on the outputs together with hashes other than the root.
-Such hashes are the secrets of a seed, or the leaf and node hashes below the root.
+The theorem covers a pair of events, one that reads only the root and one that reads only the outputs.
+It does not cover one event that reads both, such as an output that equals a part of the root.
+An additive bound on each such pair does not bound the joint law of the root and the outputs.
+It is not a game either against a party that sees the root and then chooses indices or a test of the outputs.
+Over the permutation, no theorem covers the outputs together with other hashes, such as the secrets of a seed or the leaf and node hashes below the root.
 Carrying these permutation bounds over to Keccak-f[1600] is an idealisation of A4, not a theorem.
 These theorems say nothing about a holder that chooses its secret, or its seed, after the oracle answered one of those inputs, or after the permutation was drawn.
 Such a holder can grind index by index, at about `2^k` hashes per index for a threshold of one in `2^k`.

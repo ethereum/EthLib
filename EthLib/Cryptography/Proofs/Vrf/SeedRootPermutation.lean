@@ -8,7 +8,7 @@ public import EthLib.Cryptography.Proofs.Vrf.SeedOutputPermutation
 
 Each hash is Keccak-256 with a uniform permutation in place of Keccak-f[1600].
 
-With Keccak-f[1600] itself, the root and the outputs are those of key generation.
+With Keccak-f[1600] itself, the root is the root of key generation.
 
 An event on the root and one on the outputs at distinct indices hold with nearly a product chance.
 
@@ -22,21 +22,20 @@ namespace EthLib.Cryptography.Vrf
 open EthLib.Cryptography.Vrf.Constants
 open OracleComp ENNReal
 open PFunctor.FreeM (isChargeBound_iff_isRollBound_nat)
-open EthLib.Cryptography.Indifferentiability (Indifferentiable)
 open EthLib.Cryptography.Sponge (spongeIndiffBound)
 open EthLib.Cryptography.Hash.Keccak (State RATE_256 blockCount keccakF keccak256With
-  keccak256With_keccakF keccak256Cost keccak256_indifferentiable)
+  keccak256With_keccakF keccak256Cost)
 
 -- With the height unfolded, checking a type that holds the root would compute its `2^32` leaves.
 attribute [local irreducible] VRF_TREE_HEIGHT
 
 /-- **The root and the outputs of the tree of a seed, over a uniform permutation.**
 
-An event on the root and one on `n` outputs at distinct indices hold with nearly a product chance.
+An event on the root and one on the outputs at distinct indices hold with nearly a product chance.
 
-The first factor is the chance of the root event over the permutation.
+The product is the root event's chance over the permutation times the other's for uniform values.
 
-The second is the chance of the output event for independent uniform values. -/
+The difference is at most the bound at `3 * 2^32 - 1` blocks plus that at two more per index. -/
 theorem prEvent_rootOf_seedOutputs_keccak256With_le_add (seed : Seed) (indices : List UInt32)
     (distinct : indices.Nodup) (E : Digest → Prop) (F : List Digest → Prop) :
     Pr{let π ← $ᵗ (Equiv.Perm State)}[E (rootOf (m := Id) (keccak256With fun S => pure (π S))
@@ -57,11 +56,6 @@ theorem prEvent_rootOf_seedOutputs_keccak256With_le_add (seed : Seed) (indices :
             (Id.run (keccak256With (fun S => pure (π S)) (secretInput seed i))))))] +
         (spongeIndiffBound (2 ^ 1600) (2 ^ 512) (3 * 2 ^ 32 - 1) +
           spongeIndiffBound (2 ^ 1600) (2 ^ 512) (3 * 2 ^ 32 - 1 + 2 * indices.length)) := by
-  -- The digests of Keccak-256 are those of the VRF.
-  have hind : Indifferentiable (Dg := Digest)
-      (fun π msg => Id.run (keccak256With (fun S => pure (π S)) msg)) keccak256Cost
-      (spongeIndiffBound (2 ^ 1600) (2 ^ 512)) :=
-    keccak256_indifferentiable
   -- A leaf hashes a secret input and a leaf input, and a node a node input, one block each.
   have hleaf : ∀ j, IsQueryBound (leafOf oracleHash (fun i => oracleHash (secretInput seed i)) j)
       2 (fun m n => keccak256Cost m ≤ n) fun m n => n - keccak256Cost m := fun _ => by
@@ -132,33 +126,12 @@ theorem prEvent_rootOf_seedOutputs_keccak256With_le_add (seed : Seed) (indices :
     rw [simulateQ_bind, hRH, pure_bind]
     simp only [simulateQ_map, simulateQ_bind, simulateQ_list_mapM, oracleHash, simulateQ_spec_query,
       List.mapM_pure, map_pure, bind_pure_comp]
-  -- Over a fixed permutation, `H` is Keccak-256 with that permutation.
-  have hR : ∀ π : Equiv.Perm State,
-      simulateQ (fun m => pure (Id.run (keccak256With (fun S => pure (π S)) m)) :
-        QueryImpl HashSpec ProbComp) (rootOf oracleHash fun i => oracleHash (secretInput seed i)) =
-      pure (rootOf (m := Id) (keccak256With fun S => pure (π S))
-        fun i => keccak256With (fun S => pure (π S)) (secretInput seed i)).run :=
-    fun π => hRH (keccak256With fun S => pure (π S))
-  have hRY : ∀ π : Equiv.Perm State,
-      simulateQ (fun m => pure (Id.run (keccak256With (fun S => pure (π S)) m)) :
-        QueryImpl HashSpec ProbComp) (do
-          let r ← rootOf oracleHash fun i => oracleHash (secretInput seed i)
-          let ys ← indices.mapM fun i => do
-            let s ← oracleHash (secretInput seed i)
-            oracleHash (outputInput i s)
-          return (r, ys)) =
-      pure (((rootOf (m := Id) (keccak256With fun S => pure (π S))
-          fun i => keccak256With (fun S => pure (π S)) (secretInput seed i)).run,
-        indices.map fun i => Id.run (keccak256With (fun S => pure (π S)) (outputInput i
-          (Id.run (keccak256With (fun S => pure (π S)) (secretInput seed i)))))) :
-            Digest × List Digest) :=
-    fun π => hRYH (keccak256With fun S => pure (π S))
-  obtain ⟨hle, hge⟩ := hind.prEvent_le_add (hthen _ _ hroot) fun z => E z.1 ∧ F z.2
-  obtain ⟨hleR, hgeR⟩ := hind.prEvent_le_add hroot E
+  -- Over the permutation and with the oracle, the chances differ at most by the bounds.
+  obtain ⟨hle, hge⟩ :=
+    prEvent_keccak256With_le_add (hthen _ _ hroot) _ hRYH fun z => E z.1 ∧ F z.2
+  obtain ⟨hleR, hgeR⟩ := prEvent_keccak256With_le_add hroot _ hRH E
   -- With a random oracle from the empty cache, the outputs are independent of the root.
   rw [prEvent_rootOf_seedOutputs_and seed indices distinct E F] at hle hge
-  simp only [hR, hRY] at hle hge hleR hgeR
-  simp only [map_pure, bind_pure_comp] at hle hge hleR hgeR
   -- The chance for uniform values is at most 1, so the bound on the root passes through it.
   have chain : ∀ {a b c d e f : ℝ≥0∞}, d ≤ 1 → a ≤ c * d + e → c ≤ b + f →
       a ≤ b * d + (f + e) := by

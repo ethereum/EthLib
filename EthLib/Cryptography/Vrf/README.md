@@ -158,7 +158,9 @@ From the empty cache, the outputs are also independent of the root that the orac
 Over a uniform permutation, with the seed, distinct indices and the event fixed before the draw, an event on `n` outputs holds with its chance for independent uniform values, up to `2 n (2 n - 1) / 2^1601 + (4 n^2 + 2 n) / 2^512`, below `2^-445` (`prEvent_seedOutputs_keccak256With_le_add`, `SeedOutputPermutation.lean`).
 An event on the root, fixed before the draw too, and one on those outputs hold with nearly a product chance (`prEvent_rootOf_seedOutputs_keccak256With_le_add`, `SeedRootPermutation.lean`).
 The factors are the chance of the root event over the permutation and that of the output event for uniform values.
-The difference is at most two such bounds, at costs `3 * 2^32 - 1` and `3 * 2^32 - 1 + 2 n`, below `2^-442` in sum.
+With `ε(N) = N (N - 1) / 2^1601 + (N^2 + N) / 2^512` and `R = 3 * 2^32 - 1`, the difference is at most `ε(R) + ε(R + 2 n)`.
+That sum is below `2^-442` for every list of distinct indices, a figure computed from the bound that no theorem states.
+The two events are separate: no theorem covers one event that reads both the root and the outputs, or the secrets and openings.
 
 Uniqueness turns two outputs into a collision only if no two different kinds of hash input can be confused.
 The proofs establish this domain separation (`Hash.lean`, `KeyGen.lean`).
