@@ -202,6 +202,49 @@ def test_item_cap_with_validation() -> None:
     assert _answer_codes(requests) == [RESULT, -32603]
 
 
+# Code that returns the gas left, as one 32-byte word.
+RETURN_GAS: Final = "0x5a60005260206000f3"
+
+# The global gas budget of a simulation, the value that the fixtures take.
+GAS_BUDGET: Final = 50_000_000
+
+
+def _gas_calls(gases: list[int], *, validation: bool) -> dict[str, Any]:
+    """The response to one block of calls that name `gases` and return the gas left."""
+    calls = [{"from": CALLER, "to": MOVED, "gas": hex(gas)} for gas in gases]
+    block = {
+        # A base fee of 0, so that a call without a fee passes the checks of validation.
+        "blockOverrides": {"gasLimit": hex(2**63), "baseFeePerGas": "0x0"},
+        "stateOverrides": {MOVED: {"code": RETURN_GAS}},
+        "calls": calls,
+    }
+    payload = {"blockStateCalls": [block], "validation": validation}
+    (text,) = replay_chain().serve([_request(payload)])
+    assert text is not None
+    return json.loads(text)
+
+
+def test_call_gas_capped_at_budget() -> None:
+    """Without validation, a call that names more gas than the budget left runs with the budget."""
+    capped = _gas_calls([2**62], validation=False)["result"][0]["calls"]
+    # GAS reads the same gas left as for a call that names exactly the budget.
+    assert capped == _gas_calls([GAS_BUDGET], validation=False)["result"][0]["calls"]
+    assert int(capped[0]["returnData"], 16) < GAS_BUDGET
+
+
+def test_call_gas_above_budget_left_with_validation() -> None:
+    """With validation, a call that names more gas than the budget left gets code -38026."""
+    (first, _) = _gas_calls([100_000, 100_000], validation=True)["result"][0]["calls"]
+    left = GAS_BUDGET - int(first["gasUsed"], 16)
+    # The budget left after the first call is the most gas that the second call may name.
+    assert "result" in _gas_calls([100_000, left], validation=True)
+    assert _gas_calls([100_000, left + 1], validation=True)["error"] == {
+        "code": -38026,
+        "message": "Client adjustable limit exceeded",
+        "data": "gas budget exceeded",
+    }
+
+
 def test_fee_recipient_defaults() -> None:
     """A block takes the fee recipient of the block before it, the base block for the first one."""
     # The base block is the genesis block alone, with a fee recipient that is not zero.

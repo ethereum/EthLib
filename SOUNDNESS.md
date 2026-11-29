@@ -6849,7 +6849,11 @@ A simulated block differs from a real one in these places:
 - without validation, a call whose fee cap is 0 pays nothing for its gas, apart from its blob gas, even below a base fee that the request sets;
 - the overrides of the accounts change the state before the block, and are not in its access list;
 - code that the overrides set at the address of a precompile runs in place of the precompile, as the [state override schema](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/execute.yaml) says;
-- the default gas of a call follows the gas that its block has used, within a global budget of 50,000,000 that each call spends, and a call that overspends it gets `-38026`.
+- the default gas of a call follows the gas that its block has used, within a global budget of 50,000,000 that each call spends;
+- the notes fix no answer for a call that names more gas than the budget left, so EthLib chooses one;
+- without validation, such a call runs with the budget left as its gas limit, and the block holds it with that gas limit;
+- with validation, such a call gets `-38026`, the code of a client limit, before every check of the call, so its gas is never changed;
+- otherwise, a call whose gas limit is below its intrinsic gas gets `-38013`, as a default gas does.
 
 Each simulated block follows the last block of its chain at the number that it is given (`simulateBlock_links`, `Proofs/Rpc/SimulateBlocks.lean`).
 Its parent hash is the hash of the header of that block, and its own hash is the hash of its header.
