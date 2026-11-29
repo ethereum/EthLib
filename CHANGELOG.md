@@ -10,9 +10,11 @@ Not yet released.
 ### Proof additions
 
 - In Lean, `byte_eq_ok_iff` (`Execution/Proofs/Rpc/Base.lean`) states the reader of the `byte` schema of the execution JSON-RPC API in full.
-  A byte reads exactly from its quantity, such as `0x5`, or from its two lowercase hex digits, such as `0x05`, which the pattern `^0x[0-9a-f]{1,2}$` admits.
-  So `0x` alone, an uppercase digit and three digits are rejected, as in the `yParity` of an authorization of a call request.
-  Before, only the round trip of the writer was proved, and that round trip never reads `0x` alone.
+  A byte reads exactly from its quantity, such as `0x5`, or from its two lowercase hex digits, such as `0x05`, which the pattern `^0x[0-9a-f]{1,2}$` of [`base-types.yaml`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/base-types.yaml) admits.
+  So `0x` alone, an uppercase digit and three or more digits are rejected wherever the API reads a byte, such as the `type` of a call request and each `yParity`.
+  Before, only the round trip of the writer was proved, which says nothing about the texts that no writer writes.
+
+- In Lean, `EthLib.Consensus.lookaheadState_slot` (`Consensus/Proofs/ForkChoice/Handlers.lean`) shows that a successful lookahead from a state at or before the requested slot returns a state at that slot.
 
 - In Lean, `EthLib.Consensus.nextSlot_boundary_of_crossing` proves that advancing one slot into a later epoch lands on its first slot (`Consensus/Proofs/Time.lean`).
 
@@ -22,7 +24,8 @@ Not yet released.
   `Execution.confirmedWalk_end_on_honest_heads` (`Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean`) assumes the obligations of each call of the run.
   It assumes a quorum drift within each call's reserve only before Electra, and derives it from Electra.
   That premise is itself a disjunction: the bound, or a collision of two honest stores.
-  No endpoint yet derives the call obligations, `JustifiedPinned`, or the drift premise before Electra.
+  No endpoint yet derives the call obligations or the drift premise before Electra.
+  The walk assumes `JustifiedPinned`; from Electra to before Gloas the pin follows under the setting's hypotheses.
   `Execution.callInvariant_of_run` (`Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCallStep.lean`) gives the call invariant at each call by the limit, or that evidence; `Execution.confirmedRoot_covers` reads it.
 
 - In Lean, from Glamsterdam the block access list rebuilds the state after a mainnet block in which no creation lands on an account with nonce 0, no code and storage ([#4989](https://github.com/ethereum/EthLib/issues/4989)).
@@ -152,8 +155,8 @@ Not yet released.
   - The coverage: an origin of the target epoch on the caller's head chain (`originEpochOk`, `descends`), on every up-to-date honest head from the call through the start of the next epoch's first slot (`nextOk`, `firstOk`, `beginOk`, `covers`).
   - The receiver: the honest `receiver`, up to date (`ready`), with a justified checkpoint of the target epoch (`sameEpoch`); both events are by the limit (`callBound`, `byTime`).
   - The pin `pins` (`JustifiedPinned` at the anchor's justified epoch).
-  In `Consensus/Proofs/ForkChoice/FastConfirmation/PinJustified.lean`, `Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setting` derives the pin and the held-state fork bound from the setting from Fulu until Gloas.
-  It takes the same premises without `early` and `pins`, and adds `[DecidablePred (· ∈ J)]`, `bls`, `header` and `zero` (the anchor header matches the anchor block except for its zero state root), `delay` (a positive inclusion delay), `unslashed` (no honest slashing in counted states), `finality` (each honest justified chain reads each honest finalized checkpoint whose epoch it reaches), `guarded` (the pin guard), `preGloas`, `fusaka`, `forkWindow` (the horizon precedes the next scheduled fork), `bands` (the balance increment is positive and within the upward band), `caps` and `maxAligned` (the balance caps are ordered and increment-aligned), `exitWindow` (the maximum seed lookahead is at least three epochs), `long` (an epoch has more than one slot) and `facts` (the preset meets the pin's drift bounds).
+  In `Consensus/Proofs/ForkChoice/FastConfirmation/PinJustified.lean`, `Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setting` derives the pin and the held-state fork bound from the setting from Electra until Gloas.
+  It takes the same premises without `slots`, `early` and `pins`, and adds `[DecidablePred (· ∈ J)]`, `bls`, `header` and `zero` (the anchor header matches the anchor block except for its zero state root), `delay` (a positive inclusion delay), `unslashed` (no honest slashing in counted states), `finality` (each honest justified chain reads each honest finalized checkpoint whose epoch it reaches), `guarded` (the pin guard), `preGloas`, `electra`, `forkWindow` (the horizon precedes the next scheduled fork), `bands` (the balance increment is positive and within the upward band), `caps` and `maxAligned` (the balance caps are ordered and increment-aligned), `exitWindow` (the maximum seed lookahead is at least three epochs), `long` (an epoch has more than one slot) and `facts` (the preset meets the pin's drift bounds).
 
 - In Lean, `Execution/Proofs/State/RandomOracle.lean` bounds the probability of finding two storages, or two states, with one root that differ, with the hash a random oracle.
   `prEvent_storageWins_le` and `prEvent_stateWins_le` give the bound `Q^2 / 2^256`, for `Q` hash calls of the experiment.
@@ -646,7 +649,6 @@ Not yet released.
 - `DirectSafety.Apriori.Internal.FloorTrace.run_potential_floor_slash` is public: a key unslashed at the start of a run keeps its balance within the closed form of a slash, over one more epoch.
   The pin's `segment_potential_slash` reads it for the floor of a key that the counting run slashes.
   The clean and slashed potential bounds admit a fixed fork without an Altair floor; they retain the Fulu alternative and pre-Gloas endpoint.
-  The justified-pin endpoint still requires Fulu.
   `run_potential_floor_once` and `run_potential_floor_slash` take `.inl fulu` or `.inr back`.
 
 - `Run.exit_activated` says that a validator with an assigned exit, in a run from genesis, has reached its activation epoch.
@@ -1432,6 +1434,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `justifiedPinned_of_setting`, its `.mainnet` and `.minimal` theorems, and `Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setting` derive the pin at each fork from Electra to before Gloas, for a run within that fork, under the setting's hypotheses (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
+  These four theorems in `Consensus/Proofs/ForkChoice/FastConfirmation/PinJustified.lean` take `(electra : .pectra ≤ fork)` in place of the Fulu floor, in the same position.
+  For an old Fulu call, pass `Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) fulu`, where `fulu` is the former floor proof.
+  Named calls use `electra :=` in place of `fusaka :=`.
+  In `QuorumDrift.lean`, `setting_runs_of_call` has no fork floor: omit the former floor, `bands`, `caps` and `activation` arguments.
+  The four theorems and `setting_runs_of_call` also drop `slots : 0 < config.SLOT_DURATION_MS`, which they derive from a successful slot read; omit it.
+
 - In Lean, the pin's deposit-credit and one-epoch balance bounds hold from Electra to before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   `PinDrift.le_pinReserve` gives the same reserve inequality in that range.
   `PinDrift.Setting.electra` replaces `PinDrift.Setting.fulu`.
@@ -1439,7 +1448,6 @@ Not yet released.
   `Setting.mk` takes `electra` in place of `fulu`, and the generated `Setting.rec`, `Setting.recOn` and `Setting.casesOn` change with it.
   `PinDrift.Internal.c_ceiling` and `PinDrift.Internal.path_ceiling` read `h.electra` in their due amounts, in place of `Nat.le_trans _ h.fulu`.
   Their callers need no edit, nor do the callers of `PinDrift.le_pinReserve`.
-  `justifiedPinned_of_setting` still requires Fulu.
   In `PinDrift.Internal.key_floorR_from`, omit the initial unslashed proof but keep the final one and the retention condition.
   In `PinDrift.Internal.debits_le_top`, pass only the tail replay; the proof obtains the finalized prefix replay from the run.
   In `PinDrift.Internal.cons_due_bound`, pass genesis, the run to the finalized state, cap order and the fork bounds instead of the setting.
@@ -1520,7 +1528,6 @@ Not yet released.
   `PinDrift.Internal.Run.syncDebits_le` (`Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/SeatDebits.lean`) takes `(electra : .pectra ≤ x.fork)` in place of `(fulu : .fusaka ≤ x.fork)`.
   Its total premise, and the apartness premise of its movement bound, take a selection argument and cover only the blocks that start by epoch `high + 1`.
   `LookaheadActive.proposer_active` (`Consensus/Proofs/Transition/LookaheadActive.lean`) drops its premise `(fulu : .fusaka ≤ fork)`.
-  The pin's endpoint keeps its Fulu floor, so `JustifiedPinned` stays without a proof at Electra.
   Migration: with `fulu` the former proof of `.fusaka ≤ _`, pass `Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) fulu` in place of it to `block_gross_keys`, `block_step_gross_keys`, `credited_pieces_seated`, `credited_pieces` and `Run.syncDebits_le`.
   For `Run.syncDebits_le`, pass `fun step member _ => band step member` for the old `band`, and the same form for the movement bound's apartness.
   For `credited_piece`, pass the Electra term in place of `fulu` and delete the `altair` argument.
