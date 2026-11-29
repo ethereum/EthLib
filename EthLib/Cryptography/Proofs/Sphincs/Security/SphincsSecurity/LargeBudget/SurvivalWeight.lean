@@ -36,6 +36,7 @@ attribute [local instance] Classical.propDecidable
 variable {D R A ι : Type} [Fintype ι] [SampleableType R]
 attribute [local instance] saturationDecEqCoordinate
 variable (tg : Targeting D R ι) (initial : Cache D R) (model : HiddenRows.Model D R A ι)
+variable {H : Type} [HonestReads H D]
 
 /-! ### The survival weight is a supermartingale -/
 
@@ -99,15 +100,12 @@ theorem readOutside_weight_leW (bytes : D) (state : DebtState D R ι) :
     exact weight_le_of_extendsW tg initial (extends_store state bytes r.1 hc) rfl
 
 /-- The mean weight after any comparison step is at most the weight before it. -/
-theorem meanWeight_costStep_leW (input : (SourceCostSpec D R ι).Domain) (state : DebtState D R ι) :
+theorem meanWeight_costStep_leW (input : (SourceCostSpec D R ι H).Domain)
+    (state : DebtState D R ι) :
     meanWeight tg initial (costStep model input state) ≤ weight tg initial state := by
-  rcases input with (draw | (bytes | coordinate)) | amount
-  · refine meanWeight_le_of_supportW tg initial _ _ fun r hr => ?_
-    change r ∈ support ((fun v => (v, state)) <$> (liftM (unifSpec.query draw) : ProbComp _)) at hr
-    rw [support_map] at hr
-    obtain ⟨v, _, rfl⟩ := hr
-    exact le_rfl
-  · rw [costStep_ordinary]
+  have hordinary : ∀ bytes, meanWeight tg initial (ordinaryStep model bytes state.known state) ≤
+      weight tg initial state := by
+    intro bytes
     unfold ordinaryStep
     split
     · exact meanWeight_le_of_supportW tg initial _ _ (readOutside_weight_leW tg initial bytes state)
@@ -124,13 +122,23 @@ theorem meanWeight_costStep_leW (input : (SourceCostSpec D R ι).Domain) (state 
             (debts_finiteW tg initial state _)]
         · exact meanWeight_le_of_supportW tg initial _ _
             (readOutside_weight_leW tg initial bytes state)
+  rcases input with (draw | (bytes | coordinate)) | (amount | honest)
+  · refine meanWeight_le_of_supportW tg initial _ _ fun r hr => ?_
+    change r ∈ support ((fun v => (v, state)) <$> (liftM (unifSpec.query draw) : ProbComp _)) at hr
+    rw [support_map] at hr
+    obtain ⟨v, _, rfl⟩ := hr
+    exact le_rfl
+  · rw [costStep_ordinary]
+    exact hordinary bytes
   · change meanWeight tg initial (sampleCoordinate coordinate state) ≤ _
     rw [meanWeight_sample tg initial coordinate state (debts_finiteW tg initial state _)]
   · change meanWeight tg initial (pure ((), state) : ProbComp _) ≤ _
     rw [meanWeight, OracleComp.tsum_prEvent_pure_mul]
+  · rw [costStep_honest, costStep_ordinary]
+    exact hordinary _
 
 /-- The expected final weight of an interpreted run is at most the initial weight. -/
-theorem interp_weight_leW {α : Type} (computation : OracleComp (SourceCostSpec D R ι) α) :
+theorem interp_weight_leW {α : Type} (computation : OracleComp (SourceCostSpec D R ι H) α) :
     ∀ budget (state : DebtState D R ι),
       ∑' out, Pr{let x ← interp tg initial model computation budget state}[x = out] *
           weight tg initial out.2 ≤
@@ -151,7 +159,7 @@ theorem interp_weight_leW {α : Type} (computation : OracleComp (SourceCostSpec 
       · rw [OracleComp.tsum_prEvent_pure_mul]
 
 /-- A pointwise bound on the support turns into the bound times the initial weight. -/
-theorem interp_weight_mul_leW {α : Type} (computation : OracleComp (SourceCostSpec D R ι) α)
+theorem interp_weight_mul_leW {α : Type} (computation : OracleComp (SourceCostSpec D R ι H) α)
     (budget : ℕ)
     (state : DebtState D R ι) (G : Run D ι α × DebtState D R ι → ℝ≥0∞) (K : ℝ≥0∞)
     (hG : ∀ out ∈ support (interp tg initial model computation budget state), G out ≤ K) :
@@ -173,12 +181,12 @@ theorem interp_weight_mul_leW {α : Type} (computation : OracleComp (SourceCostS
 /-! ### Weighted payments -/
 
 /-- A digest query pays the current survival weight. -/
-noncomputable def wpays (state : DebtState D R ι) : (SourceCostSpec D R ι).Domain → ℝ≥0∞
+noncomputable def wpays (state : DebtState D R ι) : (SourceCostSpec D R ι H).Domain → ℝ≥0∞
   | .inl (.inr (.inl bytes)) => if tg.digest bytes then weight tg initial state else 0
   | _ => 0
 
 /-- The expected weighted payments of an interpreted run. -/
-noncomputable def wflag {α : Type} (computation : OracleComp (SourceCostSpec D R ι) α) :
+noncomputable def wflag {α : Type} (computation : OracleComp (SourceCostSpec D R ι H) α) :
     ℕ → DebtState D R ι → ℝ≥0∞ :=
   OracleComp.construct (C := fun _ => ℕ → DebtState D R ι → ℝ≥0∞) (fun _ _ _ => 0)
     (fun input _ next budget state =>
@@ -188,13 +196,13 @@ noncomputable def wflag {α : Type} (computation : OracleComp (SourceCostSpec D 
       else 0) computation
 
 theorem wflag_pure {α : Type} (value : α) (budget : ℕ) (state : DebtState D R ι) :
-    wflag tg initial model (pure value : OracleComp (SourceCostSpec D R ι) α) budget state = 0 :=
+    wflag tg initial model (pure value : OracleComp (SourceCostSpec D R ι H) α) budget state = 0 :=
         rfl
 
-theorem wflag_query_bind {α : Type} (input : (SourceCostSpec D R ι).Domain)
-    (next : (SourceCostSpec D R ι).Range input → OracleComp (SourceCostSpec D R ι) α)
+theorem wflag_query_bind {α : Type} (input : (SourceCostSpec D R ι H).Domain)
+    (next : (SourceCostSpec D R ι H).Range input → OracleComp (SourceCostSpec D R ι H) α)
     (budget : ℕ) (state : DebtState D R ι) :
-    wflag tg initial model (liftM ((SourceCostSpec D R ι).query input) >>= next) budget state =
+    wflag tg initial model (liftM ((SourceCostSpec D R ι H).query input) >>= next) budget state =
       if sourceCost input ≤ budget then
         ∑' result, Pr{let x ← costStep model input state}[x = result] *
           (wpays tg initial state input + wflag tg initial model (next result.1)
@@ -202,8 +210,8 @@ theorem wflag_query_bind {α : Type} (input : (SourceCostSpec D R ι).Domain)
       else 0 := rfl
 
 /-- The weighted payments of a sequential run split at the end of the first computation. -/
-theorem wflag_bind {α β : Type} (first : OracleComp (SourceCostSpec D R ι) α)
-    (next : α → OracleComp (SourceCostSpec D R ι) β) :
+theorem wflag_bind {α β : Type} (first : OracleComp (SourceCostSpec D R ι H) α)
+    (next : α → OracleComp (SourceCostSpec D R ι H) β) :
     ∀ budget (state : DebtState D R ι),
       wflag tg initial model (first >>= next) budget state =
         wflag tg initial model first budget state +
@@ -240,7 +248,7 @@ A digest query frees the budget decrement times the current weight, and that pay
 theorem step_goodW (total : ℕ) (htotal : (total : ℝ) + 1 < spaceReal) (payment : ℝ≥0∞)
     (hpayment : ∀ probes remaining, probes + remaining + 1 ≤ total →
       payment ≤ budget probes remaining - budget probes (remaining + 1))
-    (input : (SourceCostSpec D R ι).Domain) (state : DebtState D R ι) (probes remaining : ℕ)
+    (input : (SourceCostSpec D R ι Empty).Domain) (state : DebtState D R ι) (probes remaining : ℕ)
     (hinv : Inv tg initial state probes) (hcost : sourceCost input ≤ remaining)
     (hsum : probes + remaining ≤ total) :
     ∃ probes', probes' + (remaining - sourceCost input) ≤ total ∧
@@ -253,17 +261,19 @@ theorem step_goodW (total : ℕ) (htotal : (total : ℝ) + 1 < spaceReal) (payme
     push_cast at h
     linarith
   cases input with
-  | inr amount =>
-      refine ⟨probes, by simp only [sourceCost]; omega, ?_, ?_⟩
-      · intro result hresult
-        change result ∈ support (pure ((), state) : ProbComp _) at hresult
-        rw [support_pure, Set.mem_singleton_iff] at hresult
-        subst hresult
-        exact hinv
-      · change _ + payment * 0 ≤ _ * meanWeight tg initial (pure ((), state) : ProbComp _)
-        rw [meanWeight, OracleComp.tsum_prEvent_pure_mul, mul_zero, add_zero]
-        gcongr
-        exact budget_le_of_le probes _ _ (Nat.sub_le _ _) (by linarith)
+  | inr input =>
+      rcases input with amount | honest
+      · refine ⟨probes, by simp only [sourceCost]; omega, ?_, ?_⟩
+        · intro result hresult
+          change result ∈ support (pure ((), state) : ProbComp _) at hresult
+          rw [support_pure, Set.mem_singleton_iff] at hresult
+          subst hresult
+          exact hinv
+        · change _ + payment * 0 ≤ _ * meanWeight tg initial (pure ((), state) : ProbComp _)
+          rw [meanWeight, OracleComp.tsum_prEvent_pure_mul, mul_zero, add_zero]
+          gcongr
+          exact budget_le_of_le probes _ _ (Nat.sub_le _ _) (by linarith)
+      · exact honest.elim
   | inl input =>
       cases input with
       | inl draw =>
@@ -292,12 +302,12 @@ theorem step_goodW (total : ℕ) (htotal : (total : ℝ) + 1 < spaceReal) (payme
                   mul_zero, add_zero]
                 simp only [sourceCost, Nat.sub_zero, le_refl]
           | inl bytes =>
-              have hone : sourceCost (D := D) (R := R) (ι := ι) (.inl (.inr (.inl bytes))) = 1 :=
-                  rfl
+              have hone : sourceCost (H := Empty) (D := D) (R := R) (ι := ι)
+                  (.inl (.inr (.inl bytes))) = 1 := rfl
               rw [hone] at hcost ⊢
               obtain ⟨rest, rfl⟩ : ∃ rest, remaining = rest + 1 := ⟨remaining - 1, by omega⟩
               simp only [Nat.add_sub_cancel]
-              have hpays : wpays tg initial state (.inl (.inr (.inl bytes))) =
+              have hpays : wpays (H := Empty) tg initial state (.inl (.inr (.inl bytes))) =
                   if tg.digest bytes then weight tg initial state else 0 := rfl
               rw [hpays]
               have hbudget : (probes + rest + 1 : ℝ) < spaceReal := by push_cast at hreal; linarith
@@ -397,7 +407,7 @@ That sum is at most the expected final survival weight. -/
 theorem saturationW (total : ℕ) (htotal : (total : ℝ) + 1 < spaceReal) (payment : ℝ≥0∞)
     (hpayment : ∀ probes remaining, probes + remaining + 1 ≤ total →
       payment ≤ budget probes remaining - budget probes (remaining + 1))
-    {α : Type} (computation : OracleComp (SourceCostSpec D R ι) α) :
+    {α : Type} (computation : OracleComp (SourceCostSpec D R ι Empty) α) :
     ∀ (remaining : ℕ) (state : DebtState D R ι) (probes : ℕ),
       Inv tg initial state probes → probes + remaining ≤ total →
       budget probes remaining * weight tg initial state +
@@ -438,7 +448,7 @@ theorem saturationW (total : ℕ) (htotal : (total : ℝ) + 1 < spaceReal) (paym
 theorem saturationW_start (total : ℕ) (htotal : (total : ℝ) + 1 < spaceReal) (payment : ℝ≥0∞)
     (hpayment : ∀ probes remaining, probes + remaining + 1 ≤ total →
       payment ≤ budget probes remaining - budget probes (remaining + 1))
-    {α : Type} (computation : OracleComp (SourceCostSpec D R ι) α) (known : Knowledge ι) :
+    {α : Type} (computation : OracleComp (SourceCostSpec D R ι Empty) α) (known : Knowledge ι) :
     budget 0 total + payment * wflag tg initial model computation total
         (DebtState.start initial known) ≤
       ∑' out, Pr{let x ← interp tg initial model computation total

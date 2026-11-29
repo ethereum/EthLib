@@ -301,7 +301,7 @@ theorem costRun_entries_short {α : Type} (f : HashInput → HashOutput) (table 
       obtain ⟨tail, htail, rfl⟩ := hresult
       intro bytes hbytes
       rcases List.mem_append.mp hbytes with hrec | hrest
-      · rcases input with (draw | (other | coordinate)) | amount <;>
+      · rcases input with (draw | (other | coordinate)) | (amount | honest) <;>
           simp [HiddenCost.recorded] at hrec
         subst hrec
         by_contra hlong
@@ -387,12 +387,13 @@ theorem costRun_support_congr {α : Type} (f g : HashInput → HashOutput) (tabl
       have htailAgree : ∀ x, Sum.inl x ∈ tail.2 → f x = g x :=
         fun x hx => hagree x (List.mem_append_right _ hx)
       refine ⟨answer, ?_, by rw [support_map]; exact ⟨tail, ih answer tail htail htailAgree, rfl⟩⟩
-      rcases input with (draw | (bytes | coordinate)) | amount
+      rcases input with (draw | (bytes | coordinate)) | (amount | honest)
       · exact hanswer
       · have hb := hagree bytes (by simp [HiddenCost.recorded])
         simpa [Stop.fixedCostP, hb] using hanswer
       · exact hanswer
       · exact hanswer
+      · exact honest.elim
 
 /-! ### Reachable coordinates of the sample model -/
 

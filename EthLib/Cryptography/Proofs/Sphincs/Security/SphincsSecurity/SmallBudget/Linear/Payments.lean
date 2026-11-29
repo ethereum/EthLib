@@ -104,26 +104,30 @@ theorem fleafCount_cons_inl (IsFleaf : D → Prop) (input : D) (entries : List (
   · simp [fleafCount, h, add_comm]
   · simp [fleafCount, h]
 
-theorem fleafCount_recorded_inl (IsFleaf : D → Prop) (input : D) :
-    (fleafCount IsFleaf (recorded (D := D) (R := R) (ι := ι) (.inl (.inr (.inl input)))) : ℝ≥0∞) =
+theorem fleafCount_recorded_inl {H : Type} (IsFleaf : D → Prop) (input : D) :
+    (fleafCount IsFleaf
+        (recorded (H := H) (D := D) (R := R) (ι := ι) (.inl (.inr (.inl input)))) : ℝ≥0∞) =
       if IsFleaf input then 1 else 0 := by
   change (fleafCount IsFleaf [.inl input] : ℝ≥0∞) = _
   have h := fleafCount_cons_inl IsFleaf input []
   simpa using h
 
 /-- Steps other than ordinary queries record no input of the class. -/
-theorem fleafCount_recorded_eq_zero (IsFleaf : D → Prop) (input : (SourceCostSpec D R ι).Domain)
+theorem fleafCount_recorded_eq_zero {H : Type} (IsFleaf : D → Prop)
+    (input : (SourceCostSpec D R ι H).Domain)
     (h : ∀ bytes, input = .inl (.inr (.inl bytes)) → ¬IsFleaf bytes) :
     fleafCount IsFleaf (recorded input) = 0 := by
-  rcases input with (draw | (bytes | coordinate)) | amount
+  rcases input with (draw | (bytes | coordinate)) | (amount | honest)
   · rfl
   · have hb := h bytes rfl
     simp [fleafCount, recorded, hb]
   · rfl
   · simp [fleafCount, recorded]
+  · rfl
 
 /-- Interpreted runs lose no mass. -/
-theorem interp_mass {α : Type} (computation : OracleComp (SourceCostSpec D R ι) α) (budget : ℕ)
+theorem interp_mass {H : Type} [HonestReads H D] {α : Type}
+    (computation : OracleComp (SourceCostSpec D R ι H) α) (budget : ℕ)
     (state : DebtState D R ι) :
     ∑' out, Pr{let x ← interp tg initial model computation budget state}[x = out] = 1 := by
   simp
@@ -149,8 +153,8 @@ theorem interp_potential2 {α : Type} (IsFleaf : D → Prop) (Inv : DebtState D 
           (budget - sourceCost input) result.2 +
         pay * digestCount tg (recorded input) + pay2 * fleafCount IsFleaf (recorded input) ≤
             Φ budget state)
-    (hinv : ∀ input state, Inv state → ∀ result ∈ support (costStep model input state),
-        Inv result.2)
+    (hinv : ∀ (input : (SourceCostSpec D R ι).Domain) state, Inv state →
+        ∀ result ∈ support (costStep model input state), Inv result.2)
     (computation : OracleComp (SourceCostSpec D R ι) α) :
     ∀ budget state, Inv state →
       ∑' out, Pr{let x ← interp tg initial model computation budget state}[x = out] *

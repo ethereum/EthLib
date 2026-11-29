@@ -162,7 +162,7 @@ theorem upper_expectW (hparse : ∀ ρ call, model.parse (GraphView.pblk paramet
           (stOf parameter data m s)
         (poolValue parameter data m s gp)
             (freshAvg Finset.univ gf) 0 digestAttemptLimit start) := by
-    unfold signCostSource
+    unfold signCostSource signCostSourceWith
     rw [interp_liftProb_bind, OracleComp.tsum_prEvent_bind_mul]
     have hpr : ∀ ρ, Pr{let x ← ($ᵗ Randomness : ProbComp Randomness)}[x = ρ] = c := by
       intro ρ
@@ -191,7 +191,7 @@ theorem fresh_expectW (hparse : ∀ ρ call, model.parse (GraphView.pblk paramet
         out] *
         (weight tg initial out.2 * freshNewWeight parameter data m s gf out) ≤
       weight tg initial s * freshAvg Finset.univ gf := by
-  unfold signCostSource
+  unfold signCostSource signCostSourceWith
   rw [interp_liftProb_bind, OracleComp.tsum_prEvent_bind_mul]
   have hstart : ∀ start : Randomness, ∑' out, Pr{let x ← (interp tg initial model
       (signCostSourceLoop parameter data m (data.step m) digestAttemptLimit start) budget s)}[x =
@@ -495,8 +495,8 @@ theorem wflag_ordinary (x : HashInput) (next : HashOutput →
     (budget : ℕ) (hb : 1 ≤ budget) (s : State) :
     wflag tg initial model (liftM (CostSpec.query (.inl (.inr (.inl x)))) >>= next) budget s =
       ∑' r, Pr{let y ← ordinaryStep model x s.known s}[y = r] *
-        (wpays tg initial s (.inl (.inr (.inl x))) + wflag tg initial model (next r.1)
-            (budget - 1) r.2) := by
+        (wpays (H := Empty) tg initial s (.inl (.inr (.inl x))) +
+          wflag tg initial model (next r.1) (budget - 1) r.2) := by
   rw [wflag_query_bind, costStep_ordinary]
   exact ite_eq_left hb
 
@@ -718,7 +718,7 @@ theorem goodW_ordinary (hparse : ∀ p call, model.parse (pblk parameter data p 
     simp only
     rw [readOutside_fresh _ s (hfresh c), OracleComp.tsum_prEvent_map_mul,
         OracleComp.tsum_prEvent_map_mul]
-    have hpay : wpays tg initial s (.inl (.inr (.inl (pblk parameter data p c)))) =
+    have hpay : wpays (H := Empty) tg initial s (.inl (.inr (.inl (pblk parameter data p c)))) =
         weight tg initial s := by
       change (if tg.digest (pblk parameter data p c) then weight tg initial s else 0) = _
       rw [ite_eq_left (hdigest p c)]
@@ -736,7 +736,7 @@ theorem goodW_ordinary (hparse : ∀ p call, model.parse (pblk parameter data p 
       s P Ms d R hprep hP hM hD hC p c (hkind p) hp0
   · have hmean : ∑' r, Pr{let y ← ordinaryStep model x s.known s}[y = r] * weight tg initial r.2 ≤
       weight tg initial s := by
-      have := meanWeight_costStep_leW tg initial model (.inl (.inr (.inl x))) s
+      have := meanWeight_costStep_leW (H := Empty) tg initial model (.inl (.inr (.inl x))) s
       rwa [costStep_ordinary] at this
     calc _ ≤ ∑' r, Pr{let y ← ordinaryStep model x s.known s}[y = r] *
           (weight tg initial r.2 * potO parameter data w b0 Fail tg initial Lmax s P Ms L d budget +

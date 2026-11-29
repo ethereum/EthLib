@@ -50,7 +50,8 @@ attribute [local instance] Classical.propDecidable
 theorem interp_reveals_known {A : Type} (tg : Targeting HashInput HashOutput Coordinate)
     (initial : HiddenOutside.Cache HashInput HashOutput)
     (model : HiddenRows.Model HashInput HashOutput A Coordinate)
-    {α : Type} (computation : OracleComp CostSpec α) :
+    {H : Type} [HonestReads H HashInput]
+    {α : Type} (computation : OracleComp (SourceCostSpec HashInput HashOutput Coordinate H) α) :
     ∀ budget (s : State), ∀ out ∈ support (interp tg initial model computation budget s),
       ∀ c ∈ out.1.2.1, out.2.known c ≠ none := by
   induction computation using OracleComp.inductionOn with
@@ -69,7 +70,7 @@ theorem interp_reveals_known {A : Type} (tg : Targeting HashInput HashOutput Coo
         show inner.2.known c ≠ none
         change c ∈ HiddenBridge.revealed input ++ inner.1.2.1 at hc
         rcases List.mem_append.1 hc with hc | hc
-        · rcases input with (draw | (bytes | coordinate)) | amount
+        · rcases input with (draw | (bytes | coordinate)) | (amount | honest)
           · cases hc
           · cases hc
           · simp only [HiddenBridge.revealed, List.mem_singleton] at hc
@@ -82,6 +83,7 @@ theorem interp_reveals_known {A : Type} (tg : Targeting HashInput HashOutput Coo
               simp [DebtState.expose, QueryCache.cacheQuery_self]
             rw [hext.2.1 _ _ hres]
             exact Option.some_ne_none _
+          · cases hc
           · cases hc
         · exact ih result.1 _ result.2 inner hinner c hc
       · rw [support_pure, Set.mem_singleton_iff] at hout
@@ -159,9 +161,9 @@ def OrdinaryPaysF (IsF : HashInput → Prop) (pay : ℝ≥0∞) (Φ : PotF) : Pr
           Φ s P Ms L d R budget + pay * (if IsF x then 1 else 0)
 
 /-- The expected number of queries of the class in the trace of an interpreted run. -/
-noncomputable def expCount (IsF : HashInput → Prop) {α : Type} (prog : OracleComp CostSpec α)
-    (budget : ℕ)
-    (s : State) : ℝ≥0∞ :=
+noncomputable def expCount (IsF : HashInput → Prop) {H : Type} [HonestReads H HashInput]
+    {α : Type} (prog : OracleComp (SourceCostSpec HashInput HashOutput Coordinate H) α)
+    (budget : ℕ) (s : State) : ℝ≥0∞ :=
   ∑' out, Pr{let x ← interp K.tg K.initial model prog budget s}[x = out] *
       (fleafCount IsF out.1.2.2.1 : ℝ≥0∞)
 

@@ -181,6 +181,21 @@ def seqCost : {n : Nat} → (Fin n → Bool) → (Fin n → Nat) → Nat
       cost (Fin.last _) + if ok (Fin.last _) then
         seqCost (fun i => ok i.castSucc) (fun i => cost i.castSucc) else 0
 
+omit [Params] in
+/-- Scaling every step's cost scales the cost of the sequence. -/
+theorem seqCost_mul : ∀ {n : Nat} (ok : Fin n → Bool) (scale : ℕ) (cost : Fin n → Nat),
+    seqCost ok (fun i => scale * cost i) = scale * seqCost ok cost
+  | 0, _, _, _ => rfl
+  | _ + 1, ok, scale, cost => by
+      simp only [seqCost, seqCost_mul _ scale, Nat.mul_add]
+      split <;> simp
+
+omit [Params] in
+/-- A sequence of steps that each cost nothing costs nothing. -/
+theorem seqCost_zero : ∀ {n : Nat} (ok : Fin n → Bool), seqCost ok (fun _ => 0) = 0
+  | 0, _ => rfl
+  | _ + 1, ok => by simp [seqCost, seqCost_zero]
+
 theorem hashCalls_messageDigestCall (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
     (root : Digest) (message : Message) (randomness : Randomness) (call : DigestCall) :
     hashCalls f (messageDigestCall parameter root message randomness call :
