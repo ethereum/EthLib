@@ -510,6 +510,21 @@ theorem heartbeat_no_negative (hsel : sel.Lawful) {t : String} {q : PeerId}
 theorem heartbeat_explicit_eq : (heartbeat p c sel rank standing now s).1.explicit = s.explicit :=
   rfl
 
+/-- A heartbeat starts the counts of IHAVEs and asked IDs again.
+
+It keeps the count of answers of each message that the cache still holds, and drops the others. -/
+theorem heartbeat_counts :
+    (heartbeat p c sel rank standing now s).1.counts.ihaves = [] ∧
+      (heartbeat p c sel rank standing now s).1.counts.requested = [] ∧
+      ∀ e, countOf (heartbeat p c sel rank standing now s).1.counts.answered e =
+        if ((heartbeat p c sel rank standing now s).1.mcache.get e.2).isSome then
+          countOf s.counts.answered e
+        else 0 :=
+  ⟨rfl, rfl, fun e => by
+    simp only [heartbeat]
+    exact Router.countOf_filter s.counts.answered
+      (fun k => ((s.mcache.shift p.mcache_len).get k.2).isSome) e⟩
+
 /-- If no explicit peer is in a mesh before a heartbeat, none is after it.
 
 It needs a lawful choice. -/

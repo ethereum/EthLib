@@ -125,7 +125,7 @@ py_gossip_receive_rpc(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_gossip_receive_rpc, args, 10, GOSSIP_ERROR);
+  return call_pyvalue_export(eth_gossip_receive_rpc, args, 11, GOSSIP_ERROR);
 }
 
 PyObject*

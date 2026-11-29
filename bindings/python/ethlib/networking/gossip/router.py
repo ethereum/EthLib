@@ -47,6 +47,11 @@ class ClientChoices:
     flood_publish: bool
     prune_backoff_s: int
     unsubscribe_backoff_s: int
+    # The spam limits of gossipsub v1.1, each per peer.
+    # They cap the IHAVEs read and the IDs asked per heartbeat, and the answers of one message.
+    max_ihave_messages: int
+    max_ihave_length: int
+    gossip_retransmission: int
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -73,6 +78,11 @@ class RouterState:
     explicit: tuple[bytes, ...] = ()
     mcache: tuple[tuple[tuple[bytes, Message], ...], ...] = ((),)
     seen: tuple[tuple[bytes, int], ...] = ()
+    # Per peer: the IHAVEs it sent and the IDs asked of it since the heartbeat.
+    ihaves: tuple[tuple[bytes, int], ...] = ()
+    requested: tuple[tuple[bytes, int], ...] = ()
+    # Per peer and message ID: the answers to its IWANTs.
+    answered: tuple[tuple[tuple[bytes, bytes], int], ...] = ()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -87,6 +97,12 @@ class Out:
 
 # The native keys of the four mesh degrees: the Lean fields D to D_lazy in snake case.
 _DEGREE_KEYS = {"d": "_d", "d_low": "_d_low", "d_high": "_d_high", "d_lazy": "_d_lazy"}
+
+# The native keys of the two IHAVE limits: the Lean fields maxIHaveMessages and maxIHaveLength.
+_LIMIT_KEYS = {
+    "max_ihave_messages": "max_i_have_messages",
+    "max_ihave_length": "max_i_have_length",
+}
 
 
 def parameters(slot_duration_ms: int, slots_per_epoch: int) -> GossipsubParameters:
@@ -104,12 +120,21 @@ def _params_value(params: GossipsubParameters) -> dict[str, int]:
     return value
 
 
+def _choices_value(choices: ClientChoices) -> dict[str, Any]:
+    value = asdict(choices)
+    for name, key in _LIMIT_KEYS.items():
+        value[key] = value.pop(name)
+    return value
+
+
 def _state_value(state: RouterState) -> dict[str, Any]:
     # The native dict keys are the Lean field names in snake case.
     # The two caches are structures there, with one field each.
+    # The three counts are fields of one structure there.
     value = asdict(state)
     value["mcache"] = {"windows": value["mcache"]}
     value["seen"] = {"entries": value["seen"]}
+    value["counts"] = {key: value.pop(key) for key in ("ihaves", "requested", "answered")}
     return value
 
 
@@ -127,6 +152,9 @@ def _state(value: dict[str, Any]) -> RouterState:
             tuple((id_, _message(m)) for id_, m in window) for window in value["mcache"]["windows"]
         ),
         seen=tuple((id_, time) for id_, time in value["seen"]["entries"]),
+        ihaves=tuple((peer, n) for peer, n in value["counts"]["ihaves"]),
+        requested=tuple((peer, n) for peer, n in value["counts"]["requested"]),
+        answered=tuple(((peer, id_), n) for (peer, id_), n in value["counts"]["answered"]),
     )
 
 
@@ -147,6 +175,7 @@ def receive_rpc(
     *,
     fork: str,
     params: GossipsubParameters,
+    choices: ClientChoices,
     backoff_ms: int,
     prune_backoff_ms: int,
     standing: Mapping[bytes, Standing],
@@ -163,6 +192,7 @@ def receive_rpc(
     new_state, out = _native.gossip_receive_rpc(
         fork,
         _params_value(params),
+        _choices_value(choices),
         backoff_ms,
         prune_backoff_ms,
         _standing_value(standing),
@@ -204,7 +234,7 @@ def leave(
     """The state after this node leaves a topic, and the PRUNEs it sends."""
     # The parameters serve only to check the client choices.
     new_state, out = _native.gossip_leave(
-        _params_value(params), asdict(choices), now_ms, topic, _state_value(state)
+        _params_value(params), _choices_value(choices), now_ms, topic, _state_value(state)
     )
     return _state(new_state), _out(out)
 
@@ -224,7 +254,7 @@ def publish(
     new_state, out = _native.gossip_publish(
         fork,
         _params_value(params),
-        asdict(choices),
+        _choices_value(choices),
         _standing_value(standing),
         now_ms,
         asdict(message),
@@ -246,7 +276,7 @@ def heartbeat(
     # The ranking lists peers by score, the best first; a peer missing from it ranks last.
     new_state, out = _native.gossip_heartbeat(
         _params_value(params),
-        asdict(choices),
+        _choices_value(choices),
         list(ranking),
         _standing_value(standing),
         now_ms,

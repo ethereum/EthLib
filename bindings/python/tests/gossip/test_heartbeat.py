@@ -46,6 +46,9 @@ CHOICES = ClientChoices(
     flood_publish=False,
     prune_backoff_s=60,
     unsubscribe_backoff_s=10,
+    max_ihave_messages=10,
+    max_ihave_length=5000,
+    gossip_retransmission=3,
 )
 FLOOD = replace(CHOICES, flood_publish=True)
 PEERS = tuple(f"peer-{i:02}".encode() for i in range(40))
@@ -330,6 +333,22 @@ def test_heartbeat_drops_expired_seen_entries() -> None:
     assert _beat(state, now=768_000)[0].seen == ()
 
 
+def test_heartbeat_restarts_the_ihave_counts_and_keeps_answers_of_cached_messages() -> None:
+    # Six windows of history: a message put now leaves the cache after six shifts.
+    state = RouterState(
+        mcache=(((M_ID, M),),),
+        ihaves=((PEERS[0], 10),),
+        requested=((PEERS[0], 5000),),
+        answered=(((PEERS[0], M_ID), 3), ((PEERS[0], bytes(20)), 1)),
+    )
+    after, _ = _beat(state)
+    assert (after.ihaves, after.requested) == ((), ())
+    assert after.answered == (((PEERS[0], M_ID), 3),)
+    for _ in range(5):
+        after, _ = _beat(after)
+    assert after.answered == ()
+
+
 # Topic membership.
 
 
@@ -459,6 +478,7 @@ def test_own_message_received_back_is_not_forwarded() -> None:
     _, out = receive_rpc(
         fork=FORK,
         params=PARAMS,
+        choices=CHOICES,
         backoff_ms=30_000,
         prune_backoff_ms=60_000,
         standing={},
@@ -493,3 +513,17 @@ def test_invalid_client_choices_are_rejected(choices: ClientChoices) -> None:
         _publish(RouterState(), choices=choices)
     with raises(GossipError, message):
         leave(params=PARAMS, choices=choices, now_ms=NOW, topic=TOPIC, state=RouterState())
+    with raises(GossipError, message):
+        receive_rpc(
+            fork=FORK,
+            params=PARAMS,
+            choices=choices,
+            backoff_ms=30_000,
+            prune_backoff_ms=60_000,
+            standing={},
+            validation={},
+            now_ms=NOW,
+            src=PEERS[0],
+            rpc=Rpc(),
+            state=RouterState(),
+        )

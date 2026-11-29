@@ -3474,8 +3474,10 @@ The standing of each peer is an input: four flags, for the zero, gossip, publish
 The consensus layer fixes no score, so a client without scoring passes every flag false.
 The message ID and the validation are inputs too; the consensus layer provides both.
 The caller also passes two durations that v1.1 leaves open: the extension of a backoff after an early GRAFT, and the backoff of a PRUNE that carries none.
-So every theorem in `Networking/Proofs/Gossip/Router.lean` holds for every standing, message ID, validation and duration.
+It passes the client choices too, whose three spam limits the router reads.
+So every theorem in `Networking/Proofs/Gossip/Router.lean` holds for every standing, message ID, validation, choice and duration.
 The export `gossip_receive_rpc` fixes the message ID, and the form of the standing and the validation.
+It rejects client choices outside the bounds of v1.1, as the other router exports do.
 It computes every message ID by the rule of one named fork, so it fits a router whose topics all carry digests of forks with one rule: Phase 0 alone, or forks from Altair on.
 It takes the standing and the validation as tables: a peer missing from the standing has every flag false, and a message whose ID is missing from the validation is ignored.
 The theorems state these properties.
@@ -3513,6 +3515,21 @@ The theorems state these properties.
   It also needs each explicit peer to be listed once and to be outside every mesh, which `receiveRpc_explicit` keeps.
   `receiveRpc_delivered_nodup` gives the delivered messages distinct IDs, and `receiveRpc_forward_delivered` gives the peers of each.
   A lifetime of zero lets a message repeated in the RPC go twice to each peer.
+- An RPC changes the counts of gossip of its sender only (`receiveRpc_counts_other`).
+- Each IHAVE that an RPC reads from its sender adds one to the count of the sender, which stays within the cap of IHAVEs per heartbeat (`receiveRpc_ihave_count`).
+  So the count grows by at least the IWANTs that the RPC sends, and a count already past the cap does not grow.
+- Every ID that the IWANTs of an RPC ask for adds one to the count of the sender, which stays within the cap of asked IDs per heartbeat (`receiveRpc_requested`).
+- Each answer to an IWANT adds one to the count of its message ID for the sender, which stays within the limit of retransmissions (`receiveRpc_answered`).
+- Take an RPC with one IWANT, from a sender that is neither graylisted nor ignored for its gossip.
+  It answers each 20-byte ID that the IWANT names, when the cache holds the message and the count of the ID is below the limit (`receiveRpc_answer_mem`).
+  So the limits do not stop an answer that they allow.
+- A heartbeat empties the counts of IHAVEs and asked IDs (`heartbeat_counts`).
+  It keeps the count of answers of each message that the cache still holds, and drops the count of the others.
+- Join, leave and publish change no count, since they copy the state with other fields replaced.
+- Take the RPCs between two heartbeats, with one choice of limits, from counts within the caps.
+  Then a peer gets at most the cap of IWANTs and of asked IDs.
+  Each message also goes to each peer at most the limit of times in answer to an IWANT, while the cache holds it.
+  This follows from the lemmas above; no single theorem states it for a run.
 
 The sources leave these points open, and the router takes one reading of each.
 
@@ -3538,7 +3555,17 @@ The sources leave these points open, and the router takes one reading of each.
 - A message goes to the mesh, then to the explicit peers.
   `receiveRpc_explicit` keeps the two lists from overlapping, and `receiveRpc_mesh_nodup` keeps a mesh from repeating a peer.
   The explicit peers come with the state, and `receiveRpc_forward_nodup` asks that they repeat no peer.
-- The v1.1 limits on IWANT answers and on IHAVE messages per heartbeat fix no count, so none is modelled.
+- v1.1 limits the IHAVE messages and the advertised message IDs that a router processes from a peer per heartbeat, and the answers to the IWANTs of a peer, and names no count.
+  Here the three counts are client choices: `maxIHaveMessages`, `maxIHaveLength` and `gossipRetransmission`.
+  Every IHAVE of the peer counts against the cap of IHAVEs, whatever its topic, and an IHAVE past it is ignored.
+  Each IHAVE entry of a control message counts once, so an RPC with many IHAVEs spends as many of the cap.
+  The cap of advertised IDs counts the IDs that the router asks for: an IHAVE asks for at most what remains of it, its first unseen IDs.
+  So IDs that the router has seen use none of it, since asking is what costs the router.
+  An IHAVE asks for a repeated ID once, and an IWANT answers a repeated ID once.
+  Two IHAVEs of one RPC that name one ID ask for it twice, and spend the cap twice.
+  A limit of zero is accepted, and turns that gossip off: the source asks for limits, and gives no lower bound.
+  The count of answers of a message to a peer is kept while the message cache holds the message, since no answer is possible after.
+  The tracking of IWANT promises and its `P₇` penalty are left out, since peer scoring is not modelled.
 - The `peers.floodsub` set of v1.0 is left out: the consensus layer fixes `/meshsub/1.1.0` and names no floodsub peer.
 - A message ID that is not 20 bytes is never requested and never answered, since no consensus message has one.
 
@@ -3555,7 +3582,7 @@ The client choices are arguments, so every theorem holds for each choice that me
 - The order of the peers by score, which v1.1 uses to keep the best peers of a pruned mesh.
 - The standing of each peer, as for a received RPC.
 - The values that v1.1 leaves open and the consensus layer does not fix.
-  They are `D_score`, `D_out`, the gossip factor and its rounding, flood publishing, and the backoffs of a pruned mesh and of an unsubscribe.
+  They are `D_score`, `D_out`, the gossip factor and its rounding, flood publishing, the backoffs of a pruned mesh and of an unsubscribe, and the three spam limits of a received RPC.
 
 `ClientChoices.Valid` states the bounds of v1.1 on `D_out`: `D_out < D_low` and `2 · D_out ≤ D`.
 It adds a gossip factor in `[0, 1]` and positive backoffs, since a PRUNE with no backoff asks its receiver for the default.

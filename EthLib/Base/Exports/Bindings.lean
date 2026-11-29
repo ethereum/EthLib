@@ -1865,7 +1865,8 @@ def bindings : List Binding := [
     "(slot_duration_ms: int, slots_per_epoch: int) -> dict[str, Any]",
     [], some "GossipError"⟩,
   ⟨"gossip_receive_rpc", `EthLib.Networking.Gossip.Exports.receiveRpcOf,
-    "(fork: str, params: dict[str, Any], backoff_ms: int, prune_backoff_ms: int, " ++
+    "(fork: str, params: dict[str, Any], choices: dict[str, Any], backoff_ms: int, " ++
+      "prune_backoff_ms: int, " ++
       "standing: list[tuple[bytes, dict[str, Any]]], " ++
       "validation: list[tuple[bytes, str | tuple[str, str]]], now: int, src: bytes, " ++
       "rpc: dict[str, Any], state: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]",
