@@ -41,13 +41,8 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 private theorem anchor_stateRoot
     (made : getForkchoiceStore config anchorState anchorBlock = .ok store) :
     stateRoot anchorState = .ok anchorBlock.stateRoot := by
-  cases hashed : SszType.hashTreeRoot anchorState with
-  | error e => simp [getForkchoiceStore, hashed, bind, Except.bind, Except.mapError] at made
-  | ok root =>
-    by_cases same : anchorBlock.stateRoot = root
-    · simp [stateRoot, hashed, same]
-    · rw [getForkchoiceStore_mismatch hashed same] at made
-      cases made
+  obtain ⟨_, _, hashed, -⟩ := reads_of_getForkchoiceStore made
+  simp [stateRoot, hashed]
 
 /-- In a reachable store, the anchor state has the state root of the anchor block. -/
 private theorem reachable_anchor_stateRoot
