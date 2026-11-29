@@ -152,7 +152,8 @@ The binding and uniqueness guarantees hold for a tree built from a seed (`KeyGen
 That tree verifies at every index, with the output of that index's secret (`verify_prove`).
 Every valid opening of it gives that output, or `findHashCollision` returns a collision with the honest opening (`verify_keyGen_unique`).
 In the random oracle model, its outputs at distinct indices are also independent uniform values (`run_seedOutputs_evalDistEq`, `SeedOutputRandomOracle.lean`).
-That holds for a seed and indices fixed before the oracle answers an output input at those indices, with any secret.
+That holds for a seed and indices fixed before the oracle answers the output input of each index with its secret.
+At an index whose secret the oracle has not answered yet, that covers the output inputs of the index with any secret.
 
 Uniqueness turns two outputs into a collision only if no two different kinds of hash input can be confused.
 The proofs establish this domain separation (`Hash.lean`, `KeyGen.lean`).
