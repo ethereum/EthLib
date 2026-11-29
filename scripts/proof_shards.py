@@ -38,11 +38,11 @@ OWNERS = (
     ("EthLib.Networking.Proofs", "base-ser-net"),
     ("EthLib.Cryptography.Proofs.Xmss", "crypto-pq"),
     ("EthLib.Cryptography.Proofs.Sphincs", "crypto-pq"),
-    ("EthLib.Cryptography.Proofs.", "crypto-core"),
+    ("EthLib.Cryptography.Proofs", "crypto-core"),
     ("EthLib.Execution.Proofs", "execution"),
     ("EthLib.Consensus.Proofs.ForkChoice", "consensus-forkchoice"),
     ("EthLib.Consensus.Proofs.DirectSafety", "consensus-forkchoice"),
-    ("EthLib.Consensus.Proofs.", "consensus-rest"),
+    ("EthLib.Consensus.Proofs", "consensus-rest"),
 )
 
 SHARDS = tuple(dict.fromkeys(owner for _, owner in OWNERS if owner != "build"))
@@ -129,20 +129,26 @@ def stage_owner(build_dir: Path, out_dir: Path, owner: str) -> int:
     return copied
 
 
-def matrix_shards(workflow: str) -> list[str]:
-    """The shards that the matrix of the proof build lists, in order."""
+def matrix_shards(workflow: str) -> list[str] | None:
+    """The shards that the matrix of the proof build lists, in order, or None without a matrix."""
     match = MATRIX.search(workflow)
     if match is None:
-        return []
-    return [line.split("- ", 1)[1] for line in match.group(2).splitlines()]
+        return None
+    return re.findall(r"- ([\w-]+)", match.group(2))
 
 
 def check_partition(root: Path) -> list[str]:
-    """Verify every proof module has one unique owner and every shard has non-empty targets."""
+    """Check that each proof module has one owner, each shard has targets and CI runs each shard."""
     problems: list[str] = []
-    matrix = matrix_shards((root / WORKFLOW).read_text(encoding="utf-8"))
-    if matrix != list(SHARDS):
-        problems.append(f"the shard matrix of {WORKFLOW} lists {matrix}, expected {list(SHARDS)}")
+    workflow = root / WORKFLOW
+    matrix = matrix_shards(workflow.read_text(encoding="utf-8")) if workflow.is_file() else None
+    if matrix is None:
+        problems.append(f"{WORKFLOW} has no shard matrix")
+    # The order of a matrix does not matter to CI.
+    elif sorted(matrix) != sorted(SHARDS):
+        problems.append(
+            f"the shard matrix of {WORKFLOW} lists {sorted(matrix)}, expected {sorted(SHARDS)}"
+        )
     seen_targets: dict[str, str] = {}
     for shard in SHARDS:
         targets = shard_targets(root, shard)

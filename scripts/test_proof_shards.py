@@ -61,7 +61,7 @@ class ProofShardsTests(unittest.TestCase):
         }
         self.assertEqual({module: owner_of_module(module) for module in owners}, owners)
 
-    def test_an_unknown_shard_has_no_targets(self) -> None:
+    def test_an_unknown_shard_is_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, r"\Aunknown proof shard: build\Z"):
             shard_targets(ROOT, "build")
 
@@ -103,7 +103,7 @@ class ProofShardsTests(unittest.TestCase):
             matrix_shards(workflow + shards.replace("          - crypto-pq\n", "")),
             [shard for shard in SHARDS if shard != "crypto-pq"],
         )
-        self.assertEqual(matrix_shards("jobs: {}\n"), [])
+        self.assertIsNone(matrix_shards("jobs: {}\n"))
 
     def test_a_matrix_that_differs_from_the_table_fails_the_check(self) -> None:
         workflow = (ROOT / WORKFLOW).read_text(encoding="utf-8")
@@ -117,17 +117,34 @@ class ProofShardsTests(unittest.TestCase):
             (root / "EthLib/Cryptography/Proofs.lean").write_text(
                 "".join(f"import EthLib.Cryptography.Proofs.{name}\n" for name in ("Xmss", "Aes"))
             )
-            missing = [shard for shard in SHARDS if shard != "crypto-pq"]
+            missing = sorted(shard for shard in SHARDS if shard != "crypto-pq")
             self.assertEqual(
                 check_partition(root),
                 [
-                    f"the shard matrix of {WORKFLOW} lists {missing}, expected {list(SHARDS)}",
+                    f"the shard matrix of {WORKFLOW} lists {missing}, expected {sorted(SHARDS)}",
                     "shard base-ser-net has no targets",
                     "shard execution has no targets",
                     "shard consensus-forkchoice has no targets",
                     "shard consensus-rest has no targets",
                 ],
             )
+
+    def test_the_order_of_the_matrix_and_a_missing_workflow(self) -> None:
+        workflow = (ROOT / WORKFLOW).read_text(encoding="utf-8")
+        swapped = workflow.replace(
+            "          - crypto-pq\n          - crypto-core\n",
+            "          - crypto-core\n          - crypto-pq\n",
+        )
+        self.assertNotEqual(swapped, workflow)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "EthLib").mkdir()
+            (root / "EthLib/Proofs.lean").write_text("")
+            problems = [problem for problem in check_partition(root) if "matrix" in problem]
+            self.assertEqual(problems, [f"{WORKFLOW} has no shard matrix"])
+            (root / WORKFLOW).parent.mkdir(parents=True)
+            (root / WORKFLOW).write_text(swapped)
+            self.assertEqual([p for p in check_partition(root) if "matrix" in p], [])
 
     def test_module_of_artifact_handles_multi_suffix_lake_files(self) -> None:
         self.assertEqual(
