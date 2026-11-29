@@ -47,7 +47,9 @@ inductive KeystoreError where
   | scrypt (error : Hash.Scrypt.ScryptError)
   /-- The checksum did not match, so the password was not verified. -/
   | checksumMismatch
-  /-- The modeled memory or work of key derivation exceeds the caller's limits; both are given. -/
+  /-- The modeled memory or work of key derivation exceeds the caller's limits; both are given.
+
+  The work is for the prepared password, or for an empty one when no password fits. -/
   | limitExceeded (memory work : Nat)
   deriving Repr
 
@@ -348,14 +350,21 @@ def decryptWithKey (store : Store) (key : ByteArray) : Except KeystoreError Byte
     return Aes.ctr (Aes.ciph .aes128 (aesKey key h)) 128 store.iv store.message
   else throw (.shortKey key.size)
 
-/-- Prepare the password, check the caller's limits, then decrypt a parsed keystore. -/
+/-- Check the caller's limits, prepare the password, then decrypt a parsed keystore. -/
 def decryptStore (limits : KdfLimits) (store : Store) (password : String) :
     Except KeystoreError ByteArray := do
-  -- Password requirements: NFKD, control codes stripped, UTF-8.
-  let password := passwordBytes password
   -- Not in ERC-2335: the caller's bounds on the memory and work of key derivation.
   --
   -- They are checked before any derivation step runs, since a keystore may request any cost.
+  --
+  -- The memory does not depend on the password, and the work does not decrease as it grows.
+  --
+  -- So a keystore that no password fits is refused before the password is prepared.
+  unless limits.admits 0 store.kdf do
+    throw (.limitExceeded store.kdf.memory (store.kdf.work 0))
+  -- Password requirements: NFKD, control codes stripped, UTF-8.
+  let password := passwordBytes password
+  -- The work for the prepared password, which is at least that of an empty one.
   unless limits.admits password.size store.kdf do
     throw (.limitExceeded store.kdf.memory (store.kdf.work password.size))
   -- Decryption key, then password verification and secret decryption.

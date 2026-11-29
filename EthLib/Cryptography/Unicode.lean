@@ -45,25 +45,23 @@ def decompose (c : Char) : List Char :=
     else (lookup Data.decompositions code).getD [code]
   parts.map Char.ofNat
 
-/-- Insert a non-starter after those of equal class, preserving their original order (§3.11.5). -/
-def insertMark (c : Char) (rank : Nat) : List (Char × Nat) → List (Char × Nat)
-  | [] => [(c, rank)]
-  | (d, other) :: rest =>
-    -- Stop before the first mark of a higher class, so equal classes keep their order.
-    if rank < other then (c, rank) :: (d, other) :: rest
-    else (d, other) :: insertMark c rank rest
+/-- Sort a run of non-starters by combining class, keeping the order of equal classes (§3.11.5).
+
+The sort is a stable merge sort, so a run of `m` marks takes `O(m log m)` comparisons. -/
+def sortMarks (marks : List (Char × Nat)) : List (Char × Nat) :=
+  marks.mergeSort fun a b => a.2 ≤ b.2
 
 /-- Order each run of non-starters without moving a character across a starter (§3.11.5). -/
 def canonicalOrder (chars : List Char) : List Char :=
-  -- The output so far, and the sorted run of non-starters since the last starter.
+  -- The output so far, and the run of non-starters since the last starter, latest first.
   let (out, marks) := chars.foldl (fun (out, marks) c =>
     let rank := combiningClass c
-    -- A starter flushes the run, then joins the output.
-    if rank = 0 then (out ++ marks.map Prod.fst |>.push c, [])
-    -- A non-starter joins the run at its place by class.
-    else (out, insertMark c rank marks)) ((#[] : Array Char), [])
+    -- A starter flushes the run, sorted, then joins the output.
+    if rank = 0 then (out ++ (sortMarks marks.reverse).map Prod.fst |>.push c, [])
+    -- A non-starter joins the run.
+    else (out, (c, rank) :: marks)) ((#[] : Array Char), [])
   -- Flush the run after the last starter.
-  (out ++ marks.map Prod.fst).toList
+  (out ++ (sortMarks marks.reverse).map Prod.fst).toList
 
 /-- Normalization Form KD (NFKD), Unicode 16.0.0 §3.11.7, definition D119.
 
