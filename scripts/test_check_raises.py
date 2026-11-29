@@ -1,18 +1,11 @@
 """Tests of `check_raises.py` on small repositories in a temporary directory."""
 
-import importlib.util
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-
-# Load the script by path: `scripts` is not a package.
-spec = importlib.util.spec_from_file_location("check_raises", HERE / "check_raises.py")
-assert spec and spec.loader
-check_raises = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(check_raises)
+import check_raises
 
 HELPER = """\
 import re

@@ -1,17 +1,13 @@
 """Tests of `check_fixture_pins.py` on small repositories in a temporary directory."""
 
-import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
 
+import check_fixture_pins as pins
+
 HERE = Path(__file__).resolve().parent
 
-# Load the script by path: `scripts` is not a package.
-spec = importlib.util.spec_from_file_location("check_fixture_pins", HERE / "check_fixture_pins.py")
-assert spec and spec.loader
-pins = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(pins)
 
 PIN = "1111111111111111111111111111111111111111"
 OTHER = "2222222222222222222222222222222222222222"

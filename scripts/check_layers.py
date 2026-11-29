@@ -1,6 +1,5 @@
 """Check the import rules of ARCHITECTURE.md on the header of every Lean module under `EthLib/`."""
 
-import importlib.util
 import re
 import sys
 import tomllib
@@ -10,16 +9,10 @@ from functools import cache
 from pathlib import Path
 from typing import NamedTuple
 
+from soundness_facts import strip_lean
+
 ROOT = Path(__file__).resolve().parent.parent
 
-# Load the comment stripper of `soundness_facts.py` by path: `scripts` is not a package.
-_spec = importlib.util.spec_from_file_location(
-    "soundness_facts", Path(__file__).resolve().parent / "soundness_facts.py"
-)
-assert _spec and _spec.loader
-_facts = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_facts)
-strip_lean = _facts.strip_lean
 
 # The layers of ARCHITECTURE.md "Layers", by rank. Execution and Consensus share a rank.
 LAYERS = {

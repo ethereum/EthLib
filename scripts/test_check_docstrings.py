@@ -1,18 +1,11 @@
 """Tests of `check_docstrings.py` on small repositories in a temporary directory."""
 
-import importlib.util
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-
-# Load the script by path: `scripts` is not a package.
-spec = importlib.util.spec_from_file_location("check_docstrings", HERE / "check_docstrings.py")
-assert spec and spec.loader
-check_docstrings = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(check_docstrings)
+import check_docstrings
 
 ONE_LINE = '''\
 """The one line of a module."""

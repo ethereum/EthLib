@@ -2,18 +2,14 @@
 
 import argparse
 import ast
-import importlib.util
 import sys
 from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
 
+from check_layers import imports
+
 ROOT = Path(__file__).resolve().parent.parent
 
-# Load the import reader of `check_layers.py` by path: `scripts` is not a package.
-_spec = importlib.util.spec_from_file_location("check_layers", ROOT / "scripts" / "check_layers.py")
-assert _spec and _spec.loader
-_layers = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_layers)
 
 # The modules of the C exports that the runners of the execution parity tests call.
 # A test of this script checks that they define every native function that those runners reach.
@@ -73,7 +69,7 @@ def lean_files(root: Path, modules: Iterable[str]) -> set[str]:
         if module.split(".")[0] != "EthLib" or path in found:
             continue
         found.add(path)
-        pending += _layers.imports((root / path).read_text(encoding="utf-8"))
+        pending += imports((root / path).read_text(encoding="utf-8"))
     return found
 
 

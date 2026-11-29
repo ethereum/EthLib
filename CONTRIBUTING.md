@@ -574,7 +574,7 @@ When you change either check, also run its tests:
 
 ```bash
 scripts/test_check_theorems.sh
-uv run --no-project --python 3.12 python -m unittest scripts/test_check_theorems_baseline.py
+uv run --no-project --python 3.12 python -m unittest discover -s scripts -p 'test_check_theorems_baseline.py'
 ```
 
 Then check which consensus rules the theorems reach, fork by fork:
@@ -615,7 +615,7 @@ Then check that `SOUNDNESS.md` still holds:
 
 ```bash
 uv run --no-project --python 3.12 python scripts/soundness_facts.py --check
-uv run --no-project --python 3.12 python -m unittest scripts/test_soundness_facts.py
+uv run --no-project --python 3.12 python -m unittest discover -s scripts -p 'test_soundness_facts.py'
 ```
 
 It fails when a fact it generates, such as the theorems that still use `native_decide`, no longer matches the repository.
@@ -630,7 +630,7 @@ A version bump changes both, and this check fails when they differ:
 
 ```bash
 uv run --no-project --python 3.12 python scripts/release_manifest.py --check
-uv run --no-project --python 3.12 python -m unittest scripts/test_release_manifest.py
+uv run --no-project --python 3.12 python -m unittest discover -s scripts -p 'test_release_manifest.py'
 ```
 
 When a tag `v<version>` is pushed, `publish.yml` runs the same check against the tag.
@@ -761,7 +761,7 @@ It checks the encoded receipt, cumulative gas used and status when the fixture s
 Use `--suite`, `--network`, `--format` or `--group` to limit the replay.
 The command exits with status 1 if a fixture fails its checks.
 
-When you change Python code, format it, lint it and check its types and its spelling:
+When you change Python code, format it, lint it, check its types and its spelling, and run the tests of the scripts:
 
 ```bash
 uv sync --frozen --extra test --group lint
@@ -773,6 +773,7 @@ uv run --no-sync python scripts/check_raises.py
 uv run --no-sync python scripts/check_docstrings.py
 uv run --no-project --python 3.12 python scripts/check_python_boundary.py
 uv run --no-project --python 3.12 python scripts/check_python_comments.py --all
+uv run --no-sync python -m unittest discover -s scripts
 ```
 
 A test expects an exception through `raises` of `bindings/python/tests/raising.py`, which matches the whole message.

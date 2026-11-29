@@ -820,35 +820,18 @@ jobs:
       - name: exception messages
         run: uv run --no-sync python scripts/check_raises.py
 
-      - name: exception messages, unit tests
-        run: uv run --no-sync python -m unittest scripts/test_check_raises.py
-
-      - name: release watcher, unit tests
-        run: uv run --no-sync python -m unittest scripts/test_check_spec_releases.py
-
-      - name: parity shard merge, unit tests
-        run: uv run --no-sync python -m unittest scripts/test_merge_parity.py
-
-      - name: parity sample selection, unit tests
-        run: uv run --no-sync python -m unittest scripts/test_parity_sample.py
-
       # A module docstring is one line, and no docstring wraps a sentence onto a second line.
       - name: docstrings
         run: uv run --no-sync python scripts/check_docstrings.py
 
-      - name: docstrings, unit tests
-        run: uv run --no-sync python -m unittest scripts/test_check_docstrings.py
+      # Each proof module belongs to exactly one shard of the proof build.
+      - name: proof shards
+        run: uv run --no-sync python scripts/proof_shards.py check
 
-      - name: memory check, unit tests
-        run: uv run --no-sync python -m unittest scripts/test_check_memory.py
-
-      - name: proof shards, unit tests
-        run: |
-          uv run --no-sync python scripts/proof_shards.py check
-          uv run --no-sync python -m unittest discover -s scripts -p 'test_proof_shards.py'
-
-      - name: build check runner, unit tests
-        run: uv run --no-sync python -m unittest discover -s scripts -p 'test_run_build_checks.py'
+      # The tests of every script, which import the scripts by name.
+      # The build job runs the regressions of the Lake pipeline, which need a Lean toolchain.
+      - name: scripts, unit tests
+        run: uv run --no-sync python -m unittest discover -s scripts
 
   soundness:
     runs-on: ubuntu-latest
@@ -867,53 +850,33 @@ jobs:
           version: "0.13.6"
           enable-cache: false
 
-
       # SOUNDNESS.md must name the package version in pyproject.toml, and its
       # generated facts must match the repository. These checks use only the
       # standard library, without installing the native bindings.
       - run: uv run --no-project --python 3.12 python scripts/soundness_facts.py --check
 
-      # The generator must count exports however they are written, count
-      # calls rather than declarations, and fail on each kind of drift.
-      - run: uv run --no-project --python 3.12 python -m unittest scripts/test_soundness_facts.py
-
       # Every import follows the rules of ARCHITECTURE.md, and every module is reached
       # from a library root.
       - run: uv run --no-project --python 3.12 python scripts/check_layers.py
 
-      - run: uv run --no-project --python 3.12 python -m unittest scripts/test_check_layers.py
-
       # Every C export that reads a fork name caps it at the last fork whose rules it holds.
       - run: uv run --no-project --python 3.12 python scripts/check_fork_cap.py
-
-      - run: uv run --no-project --python 3.12 python -m unittest scripts/test_check_fork_cap.py
 
       # No Lean comment quotes code in a programming language or cites the Python specs,
       # except notation that its source writes, listed with a reason in the allowlist.
       - run: uv run --no-project --python 3.12 python scripts/check_comment_code.py
-
-      - run: uv run --no-project --python 3.12 python -m unittest scripts/test_check_comment_code.py
 
       # No library module runs a command such as #print or #eval at every build,
       # except one listed with a reason in the allowlist.
       # lake exe check-decls, in the build job, fails on any axiom beyond the three standard ones.
       - run: uv run --no-project --python 3.12 python scripts/check_lean_commands.py
 
-      - run: uv run --no-project --python 3.12 python -m unittest scripts/test_check_lean_commands.py
-
       # Every test cites only the pinned commits of tests/sources.toml, and every pinned
       # vector directory names its sources.
       # pyproject.toml and lakefile.lean declare one release version.
       - run: uv run --no-project --python 3.12 python scripts/release_manifest.py --check
 
-      - run: uv run --no-project --python 3.12 python -m unittest scripts/test_release_manifest.py
-
       - run: uv run --no-project --python 3.12 python scripts/check_fixture_pins.py
-
-      - run: uv run --no-project --python 3.12 python -m unittest scripts/test_check_fixture_pins.py
-
-      # The fetcher of the release archives checks each digest and unpacks no unsafe member.
-      - run: uv run --no-project --python 3.12 python -m unittest scripts/test_fetch_archives.py
 
       # Each Lean line that a pull request changes has at most 100 characters.
       # In a comment, no two sentence lines touch, and no sentence runs onto a second line.
@@ -928,19 +891,11 @@ jobs:
       - name: Lean comments, one sentence per line
         run: uv run --no-project --python 3.12 python scripts/check_lean_layout.py --all --rule wrap --github
 
-      - run: uv run --no-project --python 3.12 python -m unittest discover -s scripts -p 'test_check_lean_layout.py'
-
-      # The checks of changed lines read them the same way under every git configuration.
-      - run: uv run --no-project --python 3.12 python -m unittest discover -s scripts -p 'test_git_files.py'
-
       # The allowlist names every hand conversion that remains in the Python package.
       - name: Python package, no hand conversion outside the allowlist
         run: uv run --no-project --python 3.12 python scripts/check_python_boundary.py
-
-      - run: uv run --no-project --python 3.12 python -m unittest discover -s scripts -p 'test_check_python_boundary.py'
 
       # No sentence of a Python comment runs onto a second line, in any file.
       - name: Python comments, one sentence per line
         run: uv run --no-project --python 3.12 python scripts/check_python_comments.py --all --github
 
-      - run: uv run --no-project --python 3.12 python -m unittest discover -s scripts -p 'test_check_python_comments.py'

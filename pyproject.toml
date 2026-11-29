@@ -108,6 +108,8 @@ known-third-party = ["ssz"]
 # so a suite reaches it by a relative import.
 "bindings/python/tests/**" = ["D", "TID252"]
 "scripts/test_*.py" = ["D"]
+# The regressions of the Lake pipeline are tests too; their name keeps them out of unit discovery.
+"scripts/build_pipeline_regressions.py" = ["D"]
 "tests/**" = ["D"]
 # The evaluator dispatches on the name of each `ast` node class.
 "bindings/python/tests/precompile/execution_specs/extract_alt_bn128_cases.py" = ["N802"]

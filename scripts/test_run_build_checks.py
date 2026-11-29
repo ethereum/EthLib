@@ -40,11 +40,6 @@ class RunBuildChecksTests(unittest.TestCase):
             "specification theorems",
             "rule history",
             "build pipeline regressions",
-            "timing report fixtures",
-            "theorem baseline fixtures",
-            "runtime object selection regressions",
-            "proof shard check",
-            "proof shard regressions",
         ]
         self.assertEqual(names, expected)
 

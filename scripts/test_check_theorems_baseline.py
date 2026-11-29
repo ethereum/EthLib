@@ -1,7 +1,6 @@
 """Test the theorem baseline guard against commits in isolated Git repositories."""
 
 import contextlib
-import importlib.util
 import io
 import json
 import os
@@ -14,13 +13,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import check_theorems_baseline as guard
+
 HERE = Path(__file__).resolve().parent
-SPEC = importlib.util.spec_from_file_location(
-    "check_theorems_baseline", HERE / "check_theorems_baseline.py"
-)
-assert SPEC and SPEC.loader
-guard = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(guard)
 
 ONE = "EthLib.Base.Sample EthLib.Base.first\n"
 TWO = "EthLib.Base.Sample EthLib.Base.second\n"

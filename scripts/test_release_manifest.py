@@ -1,14 +1,11 @@
 """Tests of the release version check and the release manifest."""
 
 import json
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-import release_manifest  # noqa: E402
+import release_manifest
 
 LAKEFILE = 'package «EthLib» where\n  version := v!"{}"\n'
 PYPROJECT = '[project]\nname = "ethlib"\nversion = "{}"\n'
