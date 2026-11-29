@@ -40,6 +40,16 @@ theorem readFrame_of_length_lt {cost : Nat} {value : Evm fork Meter → U256}
   rcases hc : GasMeter.charge evm.gas cost with _ | _ <;>
     simp [bind, Except.bind, pure, Except.pure, Except.map, full]
 
+/-- A hash is unknown exactly when its block is in the window and the list has no entry for it.
+
+That entry is the one that BLOCKHASH reads, which gives 0 when it is missing. -/
+theorem hashKnown_eq_false_iff {hashes : List Hash32} {current n : Nat} :
+    hashKnown hashes current n = false ↔
+      (n < current ∧ current ≤ n + 256) ∧ hashes.reverse[current - n - 1]? = none := by
+  unfold hashKnown
+  by_cases h1 : n < current <;> by_cases h2 : current ≤ n + 256 <;>
+    simp [h1, h2]
+
 /-- BLOCKHASH on a block number: pay, then put the hash of that block in its place. -/
 theorem blockhashStep_cons {evm : Evm fork Meter} {number : U256} {rest : List U256}
     (h : evm.stack.val = number :: rest) :

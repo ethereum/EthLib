@@ -94,6 +94,8 @@ def simulateInclusionError (e : InclusionError) : RpcError :=
 /-- The error of a simulated block whose body fails: that of its call, else an internal error. -/
 def simulateBlockError : BlockError → RpcError
   | .invalidTransaction _ e => simulateInclusionError e
+  -- A block hash that the node does not hold, which BLOCKHASH reads: code 4444, EthLib's choice.
+  | .aborted (.unknownBlockHash n) => unknownHashError n
   | _ => internalError.toRpcError (some (.str "simulated block: the block is invalid"))
 
 /-! ## The defaults of a block -/
@@ -290,7 +292,9 @@ def fillCalls {fork : Fork} (env : BlockEnvironment fork) (validation : Bool)
     let tx ← call.toTransaction env.chainId (call.nonce.getD nonce) limit
       (call.maxFeePerGas.getD 0)
     -- The call runs as a transaction from its given sender, with no signature.
-    let after ← (applyTransaction env index before tx
+    --
+    -- It stops when BLOCKHASH reads a hash of its window that the node does not hold.
+    let after ← (applyTransactionWith hashGuardedBody env index before tx
       { senders := fun _ => some sender, precompiles, lifted }).mapError simulateBlockError
     -- The gas that the call used comes off the global budget, as the notes say.
     --

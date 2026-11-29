@@ -342,13 +342,6 @@ def ChainView.prepareCall (v : ChainView) (tx : GenericTransaction) (p : BlockPa
     ensure (t.value.toNat ≤ (state.getAccount sender).balance.toNat) insufficientFunds.toRpcError
     -- A gas limit below the intrinsic gas, or from Pectra the floor of EIP-7623: code 800.
     ensure (minimumGas fork sender t ≤ gas) intrinsicGasTooLow.toRpcError
-    -- BLOCKHASH reads the hashes of the 256 blocks before the block, or of all when fewer.
-    --
-    -- When the environment lacks one, the node does not hold that history: code 4444.
-    --
-    -- The call does not run with 0 in its place.
-    ensure (min 256 env.number ≤ env.blockHashes.length)
-      (prunedHistoryUnavailable.toRpcError (some (.str "call: a block hash before the block")))
     -- The other checks of a transaction before its block do not run.
     --
     -- They are the checks of the blobs and of the authorization list, and of a sender with code.
@@ -363,16 +356,18 @@ def ChainView.prepareCall (v : ChainView) (tx : GenericTransaction) (p : BlockPa
 
 /-- Run the message of a call as the state transition runs the message of a transaction.
 
-From Glamsterdam, the gas meter also meters state gas. -/
+From Glamsterdam, the gas meter also meters state gas.
+
+The run stops when BLOCKHASH reads a hash of its window that the environment lacks. -/
 def CallSetup.run (s : CallSetup) : Except EvmError CallOutput :=
   let paid := paidWrites s.sender s.message.currentTarget s.transaction
   -- From Glamsterdam, the meter of EIP-8037; before, one counter of gas.
   if s.fork ≥ .glamsterdam then
-    processMessageCall (Meter := StateGasMeter) s.env.chainId.toNat s.message s.state s.substate
-      s.transaction.authorizations paid
+    processMessageCallWith (Meter := StateGasMeter) hashGuard s.env.chainId.toNat
+      s.message s.state s.substate s.transaction.authorizations paid
   else
-    processMessageCall (Meter := Nat) s.env.chainId.toNat s.message s.state s.substate
-      s.transaction.authorizations paid
+    processMessageCallWith (Meter := Nat) hashGuard s.env.chainId.toNat s.message s.state
+      s.substate s.transaction.authorizations paid
 
 /-- The error of a call that reverts, code 3, with the output of the revert as its data. -/
 def revertError (output : ByteArray) : RpcError :=
@@ -402,13 +397,22 @@ def callAnswer (o : CallOutput) : Except RpcError ByteArray :=
   -- Another halt: the source fixes no answer.
   | some e => .error (haltError e)
 
+/-- The error of a run that aborts.
+
+A block hash that the node does not hold is pruned history: code 4444, EthLib's choice.
+
+Any other abort is a failure of the node: code -32603. -/
+def abortError : EvmError → RpcError
+  | .unknownBlockHash n => unknownHashError n
+  | _ => callInternalError "the execution aborted"
+
 /-- The call of a request on the state after a block, and the output of its message.
 
 It fails with the error that stops the call before its message, or that aborts the message. -/
 def ChainView.runCall (v : ChainView) (tx : GenericTransaction) (p : BlockParam)
     (choices : CallChoices) : Except RpcError (CallSetup × CallOutput) := do
   let s ← v.prepareCall tx p choices
-  let o ← s.run.mapError fun _ => callInternalError "the execution aborted"
+  let o ← s.run.mapError abortError
   return (s, o)
 
 /-- The answer of `eth_call` for a request on the state after the block that `p` names.

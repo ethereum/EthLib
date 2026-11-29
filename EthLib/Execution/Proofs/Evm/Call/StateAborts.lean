@@ -45,11 +45,14 @@ def WordsFit (block : BlockEnvironment fork) (tx : TransactionEnvironment fork) 
 
 /-! ## Results that abort only with an error of the state -/
 
-/-- The error is no unspecified opcode, no failure of encoding, no unspecified fork and no word.
+/-- The error is no unspecified opcode, no failure of encoding, no unspecified fork, no word.
+
+Nor is it an unknown block hash.
 
 An error of a word is a number of the environment of `2^256` or more. -/
 private def Harmless : EvmError → Prop
-  | .unspecifiedOpcode _ | .encoding _ | .forkNotYetSpecified _ | .wordOverflow _ => False
+  | .unspecifiedOpcode _ | .encoding _ | .forkNotYetSpecified _ | .wordOverflow _
+  | .unknownBlockHash _ => False
   | _ => True
 
 /-- A harmless error that aborts is an error of the state. -/
