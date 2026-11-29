@@ -622,7 +622,8 @@ def test_logs_need_a_topic_at_each_position() -> None:
     assert len(counts) > 1
     # Both null and an empty list take any topic at a position.
     for wildcard in (None, []):
-        for size in range(max(counts) + 2):
+        # A filter takes at most four positions.
+        for size in range(min(max(counts) + 2, 5)):
             topics = [wildcard] * size
             result = _call("eth_getLogs", [{"fromBlock": "earliest", "topics": topics}])
             assert result == [log for log in logs if len(log["topics"]) >= size]
@@ -650,6 +651,17 @@ def test_bad_filter(log_filter: dict[str, str], code: int) -> None:
     """The method rejects each bad filter with the expected error code."""
     request = {"jsonrpc": "2.0", "id": 1, "method": "eth_getLogs", "params": [log_filter]}
     assert _error(json.dumps(request))["error"]["code"] == code
+
+
+def test_filter_of_five_topic_positions() -> None:
+    """A filter with five topic positions is an invalid parameter."""
+    log_filter = {"fromBlock": "earliest", "topics": [None] * 5}
+    request = {"jsonrpc": "2.0", "id": 1, "method": "eth_getLogs", "params": [log_filter]}
+    assert _error(json.dumps(request))["error"] == {
+        "code": -32602,
+        "message": "Invalid params",
+        "data": "topics: more than 4 positions",
+    }
 
 
 # A contract of the test chain with code and a storage word at key 0, as the fixtures show.
