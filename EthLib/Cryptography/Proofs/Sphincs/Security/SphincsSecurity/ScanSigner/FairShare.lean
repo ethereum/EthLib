@@ -255,7 +255,7 @@ theorem finishCostSource_eq (parameter : PublicParameter) (data : PublicData) (m
           OracleComp CostSpec HashOutput)) >>=
         fun outputs => finishRest parameter data message randomness
             (truncateMessageDigest outputs) := by
-  unfold finishCostSource finishRest messageDigest messageDigestCall
+  unfold finishCostSource finishCostSourceWith finishRest messageDigest messageDigestCall
   simp only [liftM_bind, bind_assoc, liftM_pure, pure_bind, liftM_sequenceFin]
   rfl
 
@@ -286,7 +286,7 @@ theorem avoids_sequenceDep (avoid : HashInput → Prop) : ∀ {n : Nat} {α : Fi
 
 theorem avoids_layerCostSearch (parameter : PublicParameter) (data : PublicData) (index : Index)
     (lay : Layer) : Avoids IsMsgInput (layerCostSearch parameter data index lay) := by
-  unfold layerCostSearch layerSearch
+  unfold layerCostSearch layerCostSearchWith layerSearch
   have hmessage :
       (data.keyMessage lay (treeIndexAt index lay) (leafIndexAt index lay)).length = 16 := by
     unfold PublicData.keyMessage

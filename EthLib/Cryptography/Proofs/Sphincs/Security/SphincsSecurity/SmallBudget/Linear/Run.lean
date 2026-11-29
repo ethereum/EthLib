@@ -79,7 +79,7 @@ theorem inv_step (input : (SourceCostSpec HashInput HashOutput Coordinate).Domai
     (hinv : K.Inv s) :
     ∀ r ∈ support (costStep M input s), K.Inv r.2 := by
   intro r hr
-  rcases input with (draw | (bytes | c)) | amount
+  rcases input with (draw | (bytes | c)) | (amount | honest)
   · rw [costStep_inl, lazyStep_draw, support_map] at hr
     obtain ⟨v, _, rfl⟩ := hr
     exact hinv
@@ -115,9 +115,10 @@ theorem inv_step (input : (SourceCostSpec HashInput HashOutput Coordinate).Domai
     rw [support_pure, Set.mem_singleton_iff] at hr
     rw [hr]
     exact hinv
+  · exact honest.elim
 
 theorem digestCount_bytes (tg' : Targeting HashInput HashOutput Coordinate) (bytes : HashInput) :
-    (digestCount tg' (recorded (D := HashInput) (R := HashOutput) (ι := Coordinate)
+    (digestCount tg' (recorded (H := Empty) (D := HashInput) (R := HashOutput) (ι := Coordinate)
         (.inl (.inr (.inl bytes))))
       : ℝ≥0∞) = if tg'.digest bytes then 1 else 0 := by
   simp only [digestCount, recorded, List.filter_cons, List.filter_nil]
@@ -149,15 +150,16 @@ theorem step (tg' : Targeting HashInput HashOutput Coordinate)
         K.pot (budget - sourceCost input) r.2 := fun r => ite_eq_left ((Nat.sub_le _ _).trans hb)
   simp only [hpot]
   have hxr : (0 : ℝ) ≤ (total : ℝ) / 2 ^ 128 := by positivity
-  rcases input with (draw | (bytes | c)) | amount
-  · have hrec : digestCount tg' (recorded (D := HashInput) (R := HashOutput) (ι := Coordinate)
+  rcases input with (draw | (bytes | c)) | (amount | honest)
+  · have hrec : digestCount tg'
+        (recorded (H := Empty) (D := HashInput) (R := HashOutput) (ι := Coordinate)
         (.inl (.inl draw))) = 0 := rfl
     rw [hrec, Nat.cast_zero, mul_zero, add_zero, costStep_inl, lazyStep_draw,
         OracleComp.tsum_prEvent_map_mul]
     simp only [sourceCost, Nat.sub_zero]
     rw [ENNReal.tsum_mul_right]
     exact mul_le_of_le_one_left' (OracleComp.tsum_prEvent_le_one _)
-  · have hcost1 : sourceCost (D := HashInput) (R := HashOutput) (ι := Coordinate)
+  · have hcost1 : sourceCost (H := Empty) (D := HashInput) (R := HashOutput) (ι := Coordinate)
       (.inl (.inr (.inl bytes))) = 1 :=
       rfl
     rw [hcost1] at hcost ⊢
@@ -217,18 +219,21 @@ theorem step (tg' : Targeting HashInput HashOutput Coordinate)
                   rw [readOutside_cached bytes s u hc, OracleComp.tsum_prEvent_pure_mul]
                   exact K.pot_mono (Nat.le_succ _) s
               | none => exact K.fresh_zero hN hxr hY hsec hinv hc
-  · have hrec : digestCount tg' (recorded (D := HashInput) (R := HashOutput) (ι := Coordinate)
+  · have hrec : digestCount tg'
+        (recorded (H := Empty) (D := HashInput) (R := HashOutput) (ι := Coordinate)
         (.inl (.inr (.inr c)))) = 0 := rfl
     rw [hrec, Nat.cast_zero, mul_zero, add_zero, costStep_inl, lazyStep_reveal]
     simp only [sourceCost, Nat.sub_zero]
     exact K.sample_mean budget s c
-  · have hrec : digestCount tg' (recorded (D := HashInput) (R := HashOutput) (ι := Coordinate)
-      (.inr amount)) = 0 :=
+  · have hrec : digestCount tg'
+        (recorded (H := Empty) (D := HashInput) (R := HashOutput) (ι := Coordinate)
+      (.inr (.inl amount))) = 0 :=
       rfl
     rw [hrec, Nat.cast_zero, mul_zero, add_zero]
     change ∑' r, Pr{let x ← (pure ((), s) : ProbComp _)}[x = r] * _ ≤ _
     rw [OracleComp.tsum_prEvent_pure_mul]
     exact K.pot_mono (Nat.sub_le _ _) s
+  · exact honest.elim
 
 end Model
 

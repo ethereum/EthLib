@@ -113,7 +113,8 @@ noncomputable def signCostDet (parameter : PublicParameter) (data : PublicData) 
 noncomputable def costInteractionDet (parameter : PublicParameter) (data : PublicData)
     (rnd : RTable) :
     QueryImpl (OracleWorld + SigningSpec) (WriterT (QueryLog SigningSpec) (OracleComp CostSpec)) :=
-  ordinaryCostSource.liftTarget (WriterT (QueryLog SigningSpec) (OracleComp CostSpec)) +
+  (ordinaryCostSource (H := Empty)).liftTarget
+      (WriterT (QueryLog SigningSpec) (OracleComp CostSpec)) +
     QueryImpl.withLogging (spec := SigningSpec) (m := OracleComp CostSpec)
       (fun message => signCostDet parameter data rnd message)
 
@@ -180,8 +181,8 @@ theorem fixed_signCostDetLoop (f : QueryImpl HashSpec Id) (parameter : PublicPar
           OracleComp OracleWorld (Option Signature)) := by
   induction attempts generalizing start with
   | zero =>
-      simp only [signCostSourceLoop, seededFrom, Seeded.signDigestLoop, pure_bind, simulateQ_pure,
-        liftM_pure]
+      simp only [signCostSourceLoop, signCostSourceLoopWith, seededFrom, Seeded.signDigestLoop,
+        pure_bind, simulateQ_pure, liftM_pure]
   | succ attempts ih =>
       have hX : seededFrom ⟨seed, prf, parameter, data.root⟩ message step (attempts + 1) start =
           (Seeded.signAttempt ⟨seed, prf, parameter, data.root⟩ message start :
@@ -195,8 +196,8 @@ theorem fixed_signCostDetLoop (f : QueryImpl HashSpec Id) (parameter : PublicPar
         refine bind_congr fun result => ?_
         cases result <;> simp
       rw [fixedWorldCost_lift_hash, hX]
-      simp only [signCostSourceLoop, simulateQ_bind, fixedCostSource_lift_hash,
-        fixedWorldCost_lift_hash]
+      rw [signCostSourceLoop, signCostSourceLoopWith, ← signCostSourceLoop, ← finishCostSource]
+      simp only [simulateQ_bind, fixedCostSource_lift_hash, fixedWorldCost_lift_hash]
       simp only [evalWithAnswerFn_bind, hashCalls_bind, hashCalls_signAttempt, eval_signAttempt,
         hashCalls_messageDigestCall]
       by_cases hland : Landed parameter (blockIndex (evalWithAnswerFn f
@@ -256,7 +257,8 @@ theorem fixedCostSource_interactionDet (f : QueryImpl HashSpec Id) (parameter : 
   cases request with
   | inl request =>
       change ((fixedCostSource f table).writerTMapBase
-        (ordinaryCostSource.liftTarget (WriterT (QueryLog SigningSpec) (OracleComp CostSpec))))
+        ((ordinaryCostSource (H := Empty)).liftTarget
+          (WriterT (QueryLog SigningSpec) (OracleComp CostSpec))))
           request = _
       rw [map_lift_query, fixedCostSource_ordinary]
       apply WriterT.ext

@@ -135,10 +135,12 @@ theorem costRun_withReveals_liftProb {α : Type} (oa : ProbComp α) (result : Ru
 
 theorem costRun_withReveals_tick (amount : Nat) (result : RunResult Unit)
     (hresult : result ∈ support (costRun f table (withReveals
-      (HiddenCost.tick (D := HashInput) (R := HashOutput) (ι := HiddenGraph.Coordinate) amount)))) :
+      (HiddenCost.tick (H := Empty) (D := HashInput) (R := HashOutput)
+        (ι := HiddenGraph.Coordinate) amount)))) :
     result = (((), []), [.inr amount]) := by
-  have h : HiddenCost.tick (D := HashInput) (R := HashOutput) (ι := HiddenGraph.Coordinate) amount =
-      liftM (CostSpec.query (.inr amount)) >>= fun value => pure value := by
+  have h : HiddenCost.tick (H := Empty) (D := HashInput) (R := HashOutput)
+      (ι := HiddenGraph.Coordinate) amount =
+      liftM (CostSpec.query (.inr (.inl amount))) >>= fun value => pure value := by
     rw [bind_pure]
     rfl
   rw [h, costRun_withReveals_query_bind, mem_support_bind_iff] at hresult
@@ -149,9 +151,9 @@ theorem costRun_withReveals_tick (amount : Nat) (result : RunResult Unit)
 
 theorem costRun_withReveals_reveal (coordinate : HiddenGraph.Coordinate) (result : RunResult Digest)
     (hresult : result ∈ support (costRun f table (withReveals
-      (HiddenCost.reveal (D := HashInput) (R := HashOutput) coordinate)))) :
+      (HiddenCost.reveal (H := Empty) (D := HashInput) (R := HashOutput) coordinate)))) :
     result = ((table coordinate, [coordinate]), []) := by
-  have h : HiddenCost.reveal (D := HashInput) (R := HashOutput) coordinate =
+  have h : HiddenCost.reveal (H := Empty) (D := HashInput) (R := HashOutput) coordinate =
       liftM (CostSpec.query (.inl (.inr (.inr coordinate)))) >>= fun value => pure value := by
     rw [bind_pure]
     rfl
@@ -197,8 +199,8 @@ theorem costRun_withReveals_cap {α : Type} (computation : OracleComp CostSpec �
 theorem costRun_withReveals_sequenceReveal {n : Nat} (which : Fin n → HiddenGraph.Coordinate)
     (result : RunResult (Fin n → Digest))
     (hresult : result ∈ support (costRun f table (withReveals
-      (Concrete.sequenceFin fun index => HiddenCost.reveal (D := HashInput) (R := HashOutput)
-          (which index))))) :
+      (Concrete.sequenceFin fun index =>
+        HiddenCost.reveal (H := Empty) (D := HashInput) (R := HashOutput) (which index))))) :
     result = (((fun index => table (which index)), List.ofFn which), []) := by
   induction n with
   | zero =>
@@ -286,7 +288,7 @@ theorem costRun_withReveals_treeCostSource (data : PublicData) (index : Index)
     (leaves : FTree → FLeaf)
     (κ : FTree) (result : RunResult TreeOpening)
     (hresult : result ∈ support (costRun f table
-        (withReveals (treeCostSource data index κ (leaves κ))))) :
+        (withReveals (treeCostSource (H := Empty) data index κ (leaves κ))))) :
     result = ((assembledFors data table index leaves κ, treeReveals index κ (leaves κ)), []) := by
   unfold treeCostSource at hresult
   have := costRun_withReveals_bind_pure_det f table _ _ _ _
@@ -324,7 +326,7 @@ theorem costRun_withReveals_layerCostSearch (parameter : PublicParameter) (data 
     result.1 = (firstEncoding f parameter lay (treeIndexAt index lay) (leafIndexAt index lay)
       (data.keyMessage lay (treeIndexAt index lay) (leafIndexAt index lay)) encodingAttemptLimit 0,
           []) := by
-  unfold layerCostSearch at hresult
+  unfold layerCostSearch layerCostSearchWith at hresult
   obtain ⟨r3, h3, r4, h4, rfl⟩ := costRun_withReveals_bind f table _ _ result hresult
   obtain rfl := costRun_withReveals_liftHash f table _ r3 h3
   dsimp only at h4 ⊢
@@ -419,7 +421,7 @@ theorem finish_support (parameter : PublicParameter) (data : PublicData) (messag
       (finishCostSource parameter data message randomness)))) :
     result.1.1 = assembled f parameter data table message randomness ∧
       result.1.2 = revealsOf f parameter data message randomness := by
-  unfold finishCostSource at hresult
+  unfold finishCostSource finishCostSourceWith at hresult
   obtain ⟨r1, h1, r2, h2, rfl⟩ := costRun_withReveals_bind f table _ _ result hresult
   obtain rfl := costRun_withReveals_liftHash f table _ r1 h1
   obtain ⟨r3, h3, r4, h4, rfl⟩ := costRun_withReveals_bind f table _ _ r2 h2
@@ -495,12 +497,12 @@ theorem signLoop_support (parameter : PublicParameter) (seed : MasterSeed) (data
     SignOutcome f parameter seed data message result.1 := by
   induction attempts generalizing result randomness with
   | zero =>
-      rw [signCostSourceLoop, costRun_withReveals_pure, support_pure,
+      rw [signCostSourceLoop, signCostSourceLoopWith, costRun_withReveals_pure, support_pure,
           Set.mem_singleton_iff] at hresult
       subst result
       exact ⟨fun _ => rfl, fun _ h => by cases h⟩
   | succ attempts ih =>
-      rw [signCostSourceLoop] at hresult
+      rw [signCostSourceLoop, signCostSourceLoopWith] at hresult
       obtain ⟨r3, h3, r4, h4, rfl⟩ := costRun_withReveals_bind f table _ _ result hresult
       obtain rfl := costRun_withReveals_liftHash f table _ r3 h3
       dsimp only at h4 ⊢
@@ -524,7 +526,7 @@ theorem sign_support (parameter : PublicParameter) (seed : MasterSeed) (data : P
     (hresult : result ∈ support (costRun f table
         (withReveals (signCostSource parameter data message)))) :
     SignOutcome f parameter seed data message result.1 := by
-  rw [signCostSource] at hresult
+  rw [signCostSource, signCostSourceWith] at hresult
   obtain ⟨r1, h1, r2, h2, rfl⟩ := costRun_withReveals_bind f table _ _ result hresult
   obtain ⟨hr1, -⟩ := costRun_withReveals_liftProb f table _ r1 h1
   dsimp only

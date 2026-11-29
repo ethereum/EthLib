@@ -70,7 +70,7 @@ theorem signCostSourceLoop_succ (parameter : PublicParameter) (data : PublicData
               randomness
           else signCostSourceLoop parameter data message (data.step message) attempts
               (nextRand (data.steps message) randomness) := by
-  rw [signCostSourceLoop]
+  rw [signCostSourceLoop, signCostSourceLoopWith]
   rfl
 
 section Pairs
@@ -585,7 +585,7 @@ theorem source_post (hparse : ∀ ρ call, model.parse (pblk parameter data mess
     ∀ out ∈ support (interp tg initial model (signCostSource parameter data message) budget s),
       ∀ r, out.1.1 = some r → SignPost parameter data message Fail s out.2 out.1.2.1 r := by
   intro out hout r hr
-  unfold signCostSource at hout
+  unfold signCostSource signCostSourceWith at hout
   -- Rewrite the set: the kernel reduces a membership in `support` by running the computation.
   obtain ⟨ρ, _, hout⟩ := Set.mem_iUnion₂.1
     (Set.mem_of_subset_of_mem (by rw [interp_liftProb_bind, support_bind]) hout)
@@ -766,7 +766,7 @@ theorem source_pairFresh (hparse : ∀ ρ call, model.parse (pblk parameter data
     ∀ out ∈ support (interp tg initial model (signCostSource parameter data message) budget s),
       PairFresh parameter data message out.2 := by
   intro out hout
-  unfold signCostSource at hout
+  unfold signCostSource signCostSourceWith at hout
   -- Rewrite the set: the kernel reduces a membership in `support` by running the computation.
   obtain ⟨ρ, _, hout⟩ := Set.mem_iUnion₂.1
     (Set.mem_of_subset_of_mem (by rw [interp_liftProb_bind, support_bind]) hout)
@@ -779,7 +779,7 @@ theorem source_pairInv (hparse : ∀ ρ call, model.parse (pblk parameter data m
     ∀ out ∈ support (interp tg initial model (signCostSource parameter data message) budget s),
       ∀ r, out.1.1 = some r → PairInv parameter data message out.2 := by
   intro out hout r hr
-  unfold signCostSource at hout
+  unfold signCostSource signCostSourceWith at hout
   -- Rewrite the set: the kernel reduces a membership in `support` by running the computation.
   obtain ⟨ρ, _, hout⟩ := Set.mem_iUnion₂.1
     (Set.mem_of_subset_of_mem (by rw [interp_liftProb_bind, support_bind]) hout)

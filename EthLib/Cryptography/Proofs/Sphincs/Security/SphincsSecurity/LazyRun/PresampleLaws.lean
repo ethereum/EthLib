@@ -228,13 +228,15 @@ theorem presample_indep {T γ : Type} (x : D) (state : DebtState D R ι) (query 
   simp only [bind_map_left]
   exact EvalDistEq.bind_bind_swap _ _ _
 
+variable {H : Type} [HonestReads H D]
+
 omit [Params] [Fintype ι] in
-theorem presample_costStep {γ : Type} (x : D) (input : (SourceCostSpec D R ι).Domain)
+theorem presample_costStep {γ : Type} (x : D) (input : (SourceCostSpec D R ι H).Domain)
     (state : DebtState D R ι)
-    (next : (SourceCostSpec D R ι).Range input × DebtState D R ι → ProbComp γ) :
+    (next : (SourceCostSpec D R ι H).Range input × DebtState D R ι → ProbComp γ) :
     (presample x state >>= fun s => costStep model input s >>= next) =ᵈ
       (costStep model input state >>= fun r => presample x r.2 >>= fun s => next (r.1, s)) := by
-  rcases input with (draw | (bytes | coordinate)) | amount
+  rcases input with (draw | (bytes | coordinate)) | (amount | honest)
   · exact presample_indep x state (liftM (unifSpec.query draw) : ProbComp _) next
   · have hcongr : (presample x state >>= fun s => costStep model (.inl (.inr (.inl bytes))) s >>=
       next) =
@@ -250,11 +252,19 @@ theorem presample_costStep {γ : Type} (x : D) (input : (SourceCostSpec D R ι).
       ((pure ((), state) : ProbComp _) >>= fun r => presample x r.2 >>= fun s => next (r.1, s))
     refine evalDistEq_of_eq ?_
     simp only [pure_bind]
+  · have hcongr : (presample x state >>= fun s =>
+        costStep (H := H) model (.inr (.inr honest)) s >>= next) =
+        (presample x state >>= fun s =>
+          ordinaryStep model (HonestReads.toInput honest) state.known s >>= next) :=
+      bind_congr_of_forall_mem_support _ fun s hs => by
+        rw [costStep_honest, costStep_ordinary, (presample_known x state s hs).1]
+    rw [hcongr, costStep_honest, costStep_ordinary]
+    exact presample_ordinaryStep model x _ state next
 
 omit [Params] [Fintype ι] in
 /-- Presampling an untargeted input commutes with the interpreted run. -/
 theorem presample_interp (x : D) (hk : tg.kind x = .none) {α : Type}
-    (computation : OracleComp (SourceCostSpec D R ι) α) :
+    (computation : OracleComp (SourceCostSpec D R ι H) α) :
     ∀ budget state, (presample x state >>= fun s => interp tg initial model computation budget s) =ᵈ
       (interp tg initial model computation budget state >>= fun out =>
         (fun s => (out.1, s)) <$> presample x out.2) := by
@@ -274,9 +284,10 @@ theorem presample_interp (x : D) (hk : tg.kind x = .none) {α : Type}
         have htouch : ∀ s ∈ support (presample x state),
             touch tg initial s input = touch tg initial state input := by
           intro s hs
-          rcases input with (draw | (bytes | coordinate)) | amount
+          rcases input with (draw | (bytes | coordinate)) | (amount | honest)
           · rfl
           · simp only [touch, realized_presample tg initial x hk state s hs]
+          · rfl
           · rfl
           · rfl
         have hcongr : (presample x state >>= fun s => costStep model input s >>= fun result =>
@@ -314,7 +325,7 @@ omit [Params] [Fintype ι] in
 
 The final value must not drop when the input is presampled at the end of the run. -/
 theorem interp_presample_le (x : D) (hk : tg.kind x = .none) {α : Type}
-    (computation : OracleComp (SourceCostSpec D R ι) α) (budget : ℕ) (state : DebtState D R ι)
+    (computation : OracleComp (SourceCostSpec D R ι H) α) (budget : ℕ) (state : DebtState D R ι)
     (F : Run D ι α × DebtState D R ι → ℝ≥0∞)
     (hF : ∀ out (s : DebtState D R ι), s ∈ support (presample x out.2) → F out ≤ F (out.1, s)) :
     ∑' out, Pr{let x ← interp tg initial model computation budget state}[x = out] * F out ≤
@@ -343,7 +354,7 @@ theorem interp_presample_le (x : D) (hk : tg.kind x = .none) {α : Type}
 omit [Params] [Fintype ι] in
 /-- A value of the run alone is unchanged by presampling. -/
 theorem interp_presample_eq (x : D) (hk : tg.kind x = .none) {α : Type}
-    (computation : OracleComp (SourceCostSpec D R ι) α) (budget : ℕ) (state : DebtState D R ι)
+    (computation : OracleComp (SourceCostSpec D R ι H) α) (budget : ℕ) (state : DebtState D R ι)
     (F : Run D ι α → ℝ≥0∞) :
     ∑' s, Pr{let y ← presample x state}[y = s] *
         ∑' out, Pr{let x ← interp tg initial model computation budget s}[x = out] * F out.1 =
@@ -451,7 +462,7 @@ omit [Params] [Fintype ι] in
 
 The final value must not drop when an answer is stored at a fresh input. -/
 theorem interp_presample_fresh_le (x : D) (hk : tg.kind x = .none) {α : Type}
-    (computation : OracleComp (SourceCostSpec D R ι) α) (budget : ℕ) (state : DebtState D R ι)
+    (computation : OracleComp (SourceCostSpec D R ι H) α) (budget : ℕ) (state : DebtState D R ι)
     (hx : state.cache x = none) (F : Run D ι α × DebtState D R ι → ℝ≥0∞)
     (hF : ∀ out (y : D) (v : R), out.2.cache y = none → F out ≤ F (out.1, out.2.store y v)) :
     ∑' out, Pr{let x ← interp tg initial model computation budget state}[x = out] * F out ≤
@@ -474,7 +485,7 @@ omit [Params] [Fintype ι] in
 /-- Presampling an injective fresh untargeted family can only raise the mean of a final value.
 
 The final value must not drop when an answer is stored at a fresh input. -/
-theorem interp_presampleAll_le {α : Type} (computation : OracleComp (SourceCostSpec D R ι) α)
+theorem interp_presampleAll_le {α : Type} (computation : OracleComp (SourceCostSpec D R ι H) α)
     (budget : ℕ)
     (F : Run D ι α × DebtState D R ι → ℝ≥0∞)
     (hF : ∀ out (y : D) (v : R), out.2.cache y = none → F out ≤ F (out.1, out.2.store y v)) :
@@ -532,7 +543,7 @@ Take a uniform answer at input `c` and then the run.
 
 Its mean is at most the mean of the run after uniform answers at the whole family. -/
 theorem interp_presample_new {α : Type} {n : ℕ} (x : Fin n → D) (hx : Function.Injective x)
-    (hk : ∀ i, tg.kind (x i) = .none) (c : Fin n) (next : R → OracleComp (SourceCostSpec D R ι) α)
+    (hk : ∀ i, tg.kind (x i) = .none) (c : Fin n) (next : R → OracleComp (SourceCostSpec D R ι H) α)
     (budget : ℕ) (state : DebtState D R ι) (hfresh : ∀ i, state.cache (x i) = none)
     (F : Run D ι α × DebtState D R ι → ℝ≥0∞)
     (hF : ∀ out (y : D) (v : R), out.2.cache y = none → F out ≤ F (out.1, out.2.store y v)) :
@@ -589,7 +600,7 @@ theorem interp_presample_new {α : Type} {n : ℕ} (x : Fin n → D) (hx : Funct
 omit [Params] [Fintype ι] in
 /-- Presampling one fresh untargeted input keeps a value of the run alone. -/
 theorem interp_presample_fresh_eq (x : D) (hk : tg.kind x = .none) {α : Type}
-    (computation : OracleComp (SourceCostSpec D R ι) α) (budget : ℕ) (state : DebtState D R ι)
+    (computation : OracleComp (SourceCostSpec D R ι H) α) (budget : ℕ) (state : DebtState D R ι)
     (hx : state.cache x = none) (F : Run D ι α → ℝ≥0∞) :
     ∑' out, Pr{let x ← interp tg initial model computation budget state}[x = out] * F out.1 =
       (Fintype.card R : ℝ≥0∞)⁻¹ * ∑ v, ∑' out,
@@ -600,7 +611,7 @@ theorem interp_presample_fresh_eq (x : D) (hk : tg.kind x = .none) {α : Type}
 
 omit [Params] [Fintype ι] in
 /-- Presampling an injective family of fresh untargeted inputs keeps a value of the run alone. -/
-theorem interp_presampleAll_eq {α : Type} (computation : OracleComp (SourceCostSpec D R ι) α)
+theorem interp_presampleAll_eq {α : Type} (computation : OracleComp (SourceCostSpec D R ι H) α)
     (budget : ℕ)
     (F : Run D ι α → ℝ≥0∞) :
     ∀ {n : ℕ} (x : Fin n → D), Function.Injective x → (∀ i, tg.kind (x i) = .none) →
@@ -654,7 +665,7 @@ Take a uniform answer at input `c` and then the run.
 
 Its mean equals the mean of the run after uniform answers at the whole family. -/
 theorem interp_presample_new_eq {α : Type} {n : ℕ} (x : Fin n → D) (hx : Function.Injective x)
-    (hk : ∀ i, tg.kind (x i) = .none) (c : Fin n) (next : R → OracleComp (SourceCostSpec D R ι) α)
+    (hk : ∀ i, tg.kind (x i) = .none) (c : Fin n) (next : R → OracleComp (SourceCostSpec D R ι H) α)
     (budget : ℕ) (state : DebtState D R ι) (hfresh : ∀ i, state.cache (x i) = none)
     (F : Run D ι α → ℝ≥0∞) :
     ∑' v, Pr{let x ← ($ᵗ R : ProbComp R)}[x = v] *

@@ -264,7 +264,7 @@ theorem costRestDet_eq (parameter : PublicParameter) (data : PublicData) (rnd : 
 theorem costRest_eq (parameter : PublicParameter) (data : PublicData) (adversary : Adversary) :
     costRest parameter data adversary = advRand parameter data
         (adversary.main ⟨data.root, parameter⟩) [] := by
-  unfold costRest advRand finishBool
+  unfold costRest costRestWith advRand finishBool
   refine bind_congr fun r => ?_
   rcases r with ⟨forgery, log⟩
   simp only [List.nil_append]
@@ -287,10 +287,11 @@ theorem advDet_world (parameter : PublicParameter) (data : PublicData) (rnd : De
     (t : OracleWorld.Domain) (next : OracleWorld.Range t → OracleComp AdvSpec Forgery)
     (L : QueryLog SigningSpec) :
     advDet parameter data rnd (liftM (AdvSpec.query (.inl t)) >>= next) L =
-      ordinaryCostSource t >>= fun v => advDet parameter data rnd (next v) L := by
+      ordinaryCostSource (H := Empty) t >>= fun v => advDet parameter data rnd (next v) L := by
   unfold advDet
   rw [simulateQ_bind, WriterT.run_bind, simulateQ_spec_query]
-  change (((fun v => (v, (∅ : QueryLog SigningSpec))) <$> ordinaryCostSource t) >>= _) >>= _ = _
+  change (((fun v => (v, (∅ : QueryLog SigningSpec))) <$> ordinaryCostSource (H := Empty) t) >>=
+    _) >>= _ = _
   simp only [bind_map_left, bind_assoc]
   rfl
 
@@ -298,10 +299,11 @@ theorem advRand_world (parameter : PublicParameter) (data : PublicData)
     (t : OracleWorld.Domain) (next : OracleWorld.Range t → OracleComp AdvSpec Forgery)
     (L : QueryLog SigningSpec) :
     advRand parameter data (liftM (AdvSpec.query (.inl t)) >>= next) L =
-      ordinaryCostSource t >>= fun v => advRand parameter data (next v) L := by
+      ordinaryCostSource (H := Empty) t >>= fun v => advRand parameter data (next v) L := by
   unfold advRand
   rw [simulateQ_bind, WriterT.run_bind, simulateQ_spec_query]
-  change (((fun v => (v, (∅ : QueryLog SigningSpec))) <$> ordinaryCostSource t) >>= _) >>= _ = _
+  change (((fun v => (v, (∅ : QueryLog SigningSpec))) <$> ordinaryCostSource (H := Empty) t) >>=
+    _) >>= _ = _
   simp only [bind_map_left, bind_assoc]
   rfl
 
@@ -424,7 +426,7 @@ theorem avg_advDet (E : Bool → Prop) (parameter : PublicParameter) (data : Pub
             refine tsum_le_tsum fun low => mul_le_mul' le_rfl ?_
             exact val_bind_le_avg g c E _ _ _ _ (fun r _ b' => ih r (S ++ [m]) _ (hrest r) b') b
           _ ≤ _ := by
-            rw [signCostSource]
+            rw [signCostSource, signCostSourceWith]
             exact row_le g c E parameter data m _ digestAttemptLimit b
 
 /-! ### The deterministic signer is deterministic on a fixed answer function -/
@@ -445,13 +447,18 @@ theorem fixedCostP_liftHash {γ : Type} (oa : OracleComp HashSpec γ) :
       rw [pure_bind, ih, evalWithAnswerFn_bind]
       rfl
 
+section Honest
+
+variable {H : Type} [HonestReads H HashInput]
+
 theorem fixedCostP_tick (amount : ℕ) :
-    simulateQ (fixedCostP g c) (HiddenCost.tick (D := HashInput) (R := HashOutput)
+    simulateQ (fixedCostP g c) (HiddenCost.tick (H := H) (D := HashInput) (R := HashOutput)
       (ι := HiddenGraph.Coordinate) amount) = pure () := by
   rw [HiddenCost.tick, simulateQ_spec_query]
   rfl
 
-theorem fixedCostP_sequenceFin_pure {α : Type} {n : ℕ} (computation : Fin n → OracleComp CostSpec α)
+theorem fixedCostP_sequenceFin_pure {α : Type} {n : ℕ}
+    (computation : Fin n → OracleComp (CostSpec H) α)
     (h : ∀ i, ∃ x, simulateQ (fixedCostP g c) (computation i) = pure x) :
     ∃ x, simulateQ (fixedCostP g c) (Concrete.sequenceFin computation) = pure x := by
   induction n with
@@ -463,23 +470,24 @@ theorem fixedCostP_sequenceFin_pure {α : Type} {n : ℕ} (computation : Fin n �
       simp only [Concrete.sequenceFin, simulateQ_bind, h0, pure_bind, hs, simulateQ_pure]
 
 theorem fixedCostP_reveal (which : HiddenGraph.Coordinate) :
-    simulateQ (fixedCostP g c) (HiddenCost.reveal (D := HashInput) (R := HashOutput) which) = pure
-        (c which) := by
+    simulateQ (fixedCostP g c)
+        (HiddenCost.reveal (H := H) (D := HashInput) (R := HashOutput) which) =
+      pure (c which) := by
   rw [HiddenCost.reveal, simulateQ_spec_query]
   rfl
 
 theorem fixedCostP_fors_det (data : PublicData) (index : Index) (leaves : FTree → FLeaf) :
-    ∃ x, simulateQ (fixedCostP g c) (Concrete.sequenceFin fun κ => treeCostSource data index κ
-        (leaves κ)) =
+    ∃ x, simulateQ (fixedCostP g c)
+        (Concrete.sequenceFin fun κ => treeCostSource (H := H) data index κ (leaves κ)) =
       pure x := by
   apply fixedCostP_sequenceFin_pure
   intro κ
-  obtain ⟨x, hx⟩ := fixedCostP_sequenceFin_pure g c _ (fun k : Fin 2 => ⟨_, fixedCostP_reveal g c
-    (.fors index κ (leaves κ) k)⟩)
+  obtain ⟨x, hx⟩ := fixedCostP_sequenceFin_pure g c _ (fun k : Fin 2 =>
+    ⟨_, fixedCostP_reveal (H := H) g c (.fors index κ (leaves κ) k)⟩)
   exact ⟨_, by rw [treeCostSource, simulateQ_bind, hx, pure_bind, simulateQ_pure]⟩
 
-theorem fixedCostP_bind_det {α β : Type} (oa : OracleComp CostSpec α)
-    (next : α → OracleComp CostSpec β)
+theorem fixedCostP_bind_det {α β : Type} (oa : OracleComp (CostSpec H) α)
+    (next : α → OracleComp (CostSpec H) β)
     (h : ∃ x, simulateQ (fixedCostP g c) oa = pure x)
     (hnext : ∀ y, ∃ z, simulateQ (fixedCostP g c) (next y) = pure z) :
     ∃ w, simulateQ (fixedCostP g c) (oa >>= next) = pure w := by
@@ -488,7 +496,7 @@ theorem fixedCostP_bind_det {α β : Type} (oa : OracleComp CostSpec α)
   exact ⟨z, by rw [simulateQ_bind, hx, pure_bind, hz]⟩
 
 theorem fixedCostP_sequenceDep_det : ∀ {n : Nat} {α : Fin n → Type}
-    (computation : (i : Fin n) → OracleComp CostSpec (Option (α i))),
+    (computation : (i : Fin n) → OracleComp (CostSpec H) (Option (α i))),
     (∀ i, ∃ x, simulateQ (fixedCostP g c) (computation i) = pure x) →
     ∃ x, simulateQ (fixedCostP g c) (Concrete.sequenceDep computation) = pure x
   | 0, _, _, _ => ⟨_, by simp only [Concrete.sequenceDep, simulateQ_pure]; rfl⟩
@@ -502,10 +510,12 @@ theorem fixedCostP_sequenceDep_det : ∀ {n : Nat} {α : Fin n → Type}
         simp only [simulateQ_bind, hs, pure_bind]
         rcases xs with _ | tail <;> exact ⟨_, simulateQ_pure _ _⟩
 
+end Honest
+
 theorem layerCostSearch_det (parameter : PublicParameter) (data : PublicData) (index : Index)
     (lay : Layer) :
     ∃ x, simulateQ (fixedCostP g c) (layerCostSearch parameter data index lay) = pure x := by
-  simp only [layerCostSearch, simulateQ_bind, fixedCostP_liftHash, pure_bind]
+  simp only [layerCostSearch, layerCostSearchWith, simulateQ_bind, fixedCostP_liftHash, pure_bind]
   split
   · simp only [simulateQ_bind, fixedCostP_tick, pure_bind, simulateQ_pure]
     exact ⟨_, rfl⟩
@@ -515,7 +525,10 @@ theorem finishCostSource_det (parameter : PublicParameter) (data : PublicData) (
     (randomness : Randomness) :
     ∃ x, simulateQ (fixedCostP g c) (finishCostSource parameter data message randomness) =
         pure x := by
-  simp only [finishCostSource, simulateQ_bind, fixedCostP_liftHash, pure_bind, fixedCostP_tick]
+  have hlayer : layerCostSearchWith (fun c => liftM c) HiddenCost.tick parameter data =
+      layerCostSearch parameter data := rfl
+  rw [finishCostSource, finishCostSourceWith, hlayer]
+  simp only [simulateQ_bind, fixedCostP_liftHash, pure_bind, fixedCostP_tick]
   obtain ⟨xs, hs⟩ := fixedCostP_sequenceDep_det g c _
     (fun lay => layerCostSearch_det g c parameter data _ lay)
   rw [hs, pure_bind]
@@ -535,7 +548,8 @@ theorem signCostDetLoop_det (parameter : PublicParameter) (data : PublicData)
   | zero => intro start; exact ⟨none, rfl⟩
   | succ n ih =>
       intro start
-      simp only [signCostSourceLoop, simulateQ_bind, pure_bind, fixedCostP_liftHash]
+      simp only [signCostSourceLoop, signCostSourceLoopWith, simulateQ_bind, pure_bind,
+        fixedCostP_liftHash]
       split
       · exact finishCostSource_det g c parameter data message _
       · exact ih (start + step)
@@ -657,7 +671,10 @@ theorem avg_game (parameter : PublicParameter) (data : PublicData) (adversary : 
         val g c (· = true) (Det.costGameDet parameter data
             (Det.joinTable lows data.steps) adversary) b ≤
       val g c (· = true) (costGame parameter data adversary) b := by
-  unfold Det.costGameDet costGame
+  rw [show costGame parameter data adversary =
+      (HiddenCost.tick Prefix.keygenHashCost >>= fun _ => costRest parameter data adversary) from
+        rfl]
+  unfold Det.costGameDet
   refine val_bind_le_avg g c _ _ _ _ _ (fun _ _ b' => ?_) b
   simp only [costRestDet_eq, costRest_eq]
   exact avg_advDet g c _ parameter data _ [] [] (hnr _) b'

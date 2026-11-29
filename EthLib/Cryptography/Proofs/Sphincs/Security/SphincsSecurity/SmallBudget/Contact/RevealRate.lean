@@ -284,7 +284,7 @@ theorem reveal_le_all (hparse : ∀ p call, model.parse (pblk parameter data p c
   set cinv := (Fintype.card Randomness : ℝ≥0∞)⁻¹ with hc
   have hcard : cinv * (Fintype.card Randomness : ℝ≥0∞) = 1 :=
     ENNReal.inv_mul_cancel (by exact_mod_cast Fintype.card_ne_zero) (ENNReal.natCast_ne_top _)
-  unfold signCostSource
+  unfold signCostSource signCostSourceWith
   rw [interp_liftProb_bind, OracleComp.tsum_prEvent_bind_mul]
   have hpr : ∀ ρ, Pr{let x ← ($ᵗ Randomness : ProbComp Randomness)}[x = ρ] = cinv := by
     intro ρ
