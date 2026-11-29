@@ -9,8 +9,12 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `EthLib.Consensus.reads_of_getForkchoiceStore` (`Consensus/Proofs/ForkChoice/Store.lean`) states the three reads of a successful `getForkchoiceStore`.
-  The anchor state hashes to the state root of the anchor block, the anchor block hashes to a root, and the time of the anchor slot is computed.
+- In Lean, `EthLib.Consensus.reads_of_getForkchoiceStore` (`Consensus/Proofs/ForkChoice/Store.lean`) states the three steps that a successful `getForkchoiceStore` passes.
+  The anchor state hashes to the state root of the anchor block, and the anchor block hashes to some root.
+  The time of the anchor slot also computes without error.
+
+- In Lean, `EthLib.Consensus.getForkchoiceStore_unrealizedJustifications` (`Consensus/Proofs/ForkChoice/Store.lean`) shows that a new store holds one unrealized justification.
+  It is the anchor checkpoint, recorded for the anchor block.
 
 - In Lean, `byte_eq_ok_iff` (`Execution/Proofs/Rpc/Base.lean`) states the reader of the `byte` schema of the execution JSON-RPC API in full.
   A byte reads exactly from its quantity, such as `0x5`, or from its two lowercase hex digits, such as `0x05`, which the pattern `^0x[0-9a-f]{1,2}$` of [`base-types.yaml`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/base-types.yaml) admits.

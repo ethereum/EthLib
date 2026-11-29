@@ -862,7 +862,7 @@ theorem eq_of_isAncestor_antisymm
 
 end Store
 
-/-- A new store reads the anchor state root as the block's, then the block root and slot time. -/
+/-- A new store needs the anchor state root to be the block's, a block root and a slot time. -/
 theorem reads_of_getForkchoiceStore {config : Config}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {store : Store preset fork}
@@ -989,6 +989,20 @@ theorem getForkchoiceStore_heze {config : Config} {anchorState : BeaconState pre
     pure, Except.pure] at made
   subst store
   exact ⟨anchorRoot, blockRoot, fun _ => ⟨rfl, rfl⟩⟩
+
+/-- A new store holds one unrealized justification: the anchor checkpoint, for the anchor block. -/
+theorem getForkchoiceStore_unrealizedJustifications {config : Config}
+    {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+    {store : Store preset fork}
+    (made : getForkchoiceStore config anchorState anchorBlock = .ok store) :
+    ∃ anchorRoot, SszType.hashTreeRoot anchorBlock = .ok anchorRoot ∧
+      store.unrealizedJustifications = (∅ : Std.TreeMap Root Checkpoint).insert anchorRoot
+        ⟨getCurrentEpoch anchorState, anchorRoot⟩ := by
+  obtain ⟨anchorRoot, timeMs, stateRoot, blockRoot, time⟩ := reads_of_getForkchoiceStore made
+  simp [getForkchoiceStore, stateRoot, blockRoot, time, Except.mapError, bind, Except.bind,
+    pure, Except.pure] at made
+  subst store
+  exact ⟨anchorRoot, blockRoot, rfl⟩
 
 /-- A new store fails when the anchor block does not commit to the anchor state. -/
 theorem getForkchoiceStore_mismatch {config : Config} {anchorState : BeaconState preset fork}

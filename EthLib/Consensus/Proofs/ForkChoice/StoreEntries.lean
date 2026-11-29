@@ -447,12 +447,10 @@ private theorem getForkchoiceStore_unrealized {anchorState : BeaconState preset 
     (made : getForkchoiceStore config anchorState anchorBlock = .ok store) {anchorRoot : Root}
     (hashed : SszType.hashTreeRoot anchorBlock = .ok anchorRoot) :
     (store.unrealizedJustifications[anchorRoot]?).isSome := by
-  obtain ⟨anchorRoot', timeMs, stateRoot, blockRoot, time⟩ := reads_of_getForkchoiceStore made
-  simp [getForkchoiceStore, stateRoot, blockRoot, time, Except.mapError, bind, Except.bind,
-    pure, Except.pure] at made
-  subst made
+  obtain ⟨_, blockRoot, justifications⟩ := getForkchoiceStore_unrealizedJustifications made
   rw [blockRoot] at hashed
   cases hashed
+  rw [justifications]
   exact isSome_insert_self
 
 /-- The entries of a known block, as the statement of the theorem gives them. -/

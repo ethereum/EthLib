@@ -541,18 +541,6 @@ private theorem Tracked.onTick {config : Config} {timeMs : UInt64}
 
 end Store
 
-/-- A new store holds one unrealized justification: the anchor checkpoint, for the anchor block. -/
-private theorem getForkchoiceStore_unrealizedJustifications {config : Config}
-    (made : getForkchoiceStore config anchorState anchorBlock = .ok store) :
-    ∃ anchorRoot, hashTreeRoot anchorBlock = .ok anchorRoot ∧
-      store.unrealizedJustifications = (∅ : Std.TreeMap Root Checkpoint).insert anchorRoot
-        ⟨getCurrentEpoch anchorState, anchorRoot⟩ := by
-  obtain ⟨anchorRoot, timeMs, stateRoot, blockRoot, time⟩ := reads_of_getForkchoiceStore made
-  simp [getForkchoiceStore, stateRoot, blockRoot, time, Except.mapError, bind, Except.bind,
-    pure, Except.pure] at made
-  subst made
-  exact ⟨anchorRoot, blockRoot, rfl⟩
-
 namespace Store
 
 variable {after : Store preset fork}

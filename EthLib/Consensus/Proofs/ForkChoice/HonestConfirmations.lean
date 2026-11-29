@@ -318,13 +318,10 @@ private theorem getForkchoiceStore_unrealizedJustification
     (made : getForkchoiceStore config anchorState anchorBlock = .ok store)
     {anchorRoot : Root} (hashed : SszType.hashTreeRoot anchorBlock = .ok anchorRoot) :
     store.unrealizedJustification anchorRoot = .ok ⟨getCurrentEpoch anchorState, anchorRoot⟩ := by
-  obtain ⟨anchorRoot', timeMs, stateRoot, blockRoot, time⟩ := reads_of_getForkchoiceStore made
-  simp [getForkchoiceStore, stateRoot, blockRoot, time, Except.mapError, bind, Except.bind,
-    pure, Except.pure] at made
-  subst made
+  obtain ⟨_, blockRoot, justifications⟩ := getForkchoiceStore_unrealizedJustifications made
   rw [blockRoot, Except.ok.injEq] at hashed
   subst hashed
-  simp [Store.unrealizedJustification, pure, Except.pure]
+  simp [Store.unrealizedJustification, justifications, pure, Except.pure]
 
 /-- Before Gloas, the rule runs on a store that holds only an anchor block at slot zero.
 
