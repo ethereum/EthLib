@@ -153,6 +153,16 @@ def test_generalized_index_refuses_a_path_out_of_the_tree(ssz_type, path, fault)
         ssz.get_generalized_index(ssz_type, *path)
 
 
+def test_generalized_index_stops_at_the_first_step_out_of_the_tree():
+    # The parts after the step that leaves the tree are not read one by one.
+    path = ["pairs", 9, *range(300_000)]
+    with raises(SszError, "path rejected: EthLib.Serialization.Ssz.Err.noSuchPosition 9"):
+        ssz.get_generalized_index(NESTED, *path)
+    # A part of any kind after that step gets the fault of that step.
+    with raises(SszError, "path rejected: EthLib.Serialization.Ssz.Err.noSuchPosition 9"):
+        ssz.get_generalized_index(NESTED, "pairs", 9, None)  # ty: ignore[invalid-argument-type]
+
+
 def test_generalized_index_refuses_an_unknown_field():
     with raises(SszError, "path: no field c"):
         ssz.get_generalized_index(MIXED_PAIR, "c")
