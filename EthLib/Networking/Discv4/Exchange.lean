@@ -9,7 +9,7 @@ When a node of discv4 answers a packet.
 
 The sources are the section Endpoint Proof and the sections of the packets of [discv4].
 
-A node answers a query only from an endpoint that has proved that it takes part in discovery.
+A node answers a query only from a node that has proved its endpoint: its key and its IP address.
 
 That guards against traffic amplification: a forged source address gets no large answer.
 
@@ -26,6 +26,7 @@ The node's own Ping, after 12 hours without contact, is left to the caller.
 
 namespace EthLib.Networking.Discv4
 
+open EthLib.Cryptography.Secp256k1
 open EthLib.Serialization.Rlp
 
 /-- How long an endpoint proof lasts, in seconds: 12 hours. -/
@@ -39,23 +40,26 @@ structure Address where
   port : UInt16
   deriving DecidableEq
 
-/-- What a node remembers of one address. -/
+/-- What a node remembers of one node at one IP address. -/
 structure Peer where
-  /-- The hash of the most recent Ping that the node sent there, if any. -/
+  /-- The hash of the most recent Ping that the node sent to it there, if any. -/
   lastPing : Option (Vector UInt8 32)
-  /-- The time of the last Pong from there that carried the hash of the node's Ping then. -/
+  /-- The time of the last Pong that it signed from there, with the hash of the node's Ping then. -/
   lastPong : Option Nat
   deriving DecidableEq
 
-/-- What a node remembers of every address; an address it never met has nothing. -/
-abbrev PeerState := Address → Peer
+/-- A node of the network: its public key, and the IP address that its packets come from. -/
+abbrev Remote := Point × ByteArray
 
-/-- The state of a node that has met no address. -/
+/-- What a node remembers of every node at every IP address; one it never met has nothing. -/
+abbrev PeerState := Remote → Peer
+
+/-- The state of a node that has met no other node. -/
 def PeerState.empty : PeerState := fun _ => ⟨none, none⟩
 
-/-- The state with the peer of one address replaced. -/
-def PeerState.set (state : PeerState) (address : Address) (peer : Peer) : PeerState :=
-  fun a => if a = address then peer else state a
+/-- The state with the peer of one node at one IP address replaced. -/
+def PeerState.set (state : PeerState) (remote : Remote) (peer : Peer) : PeerState :=
+  fun r => if r = remote then peer else state r
 
 /-- What a node puts into the packets that it sends. -/
 structure Local where
@@ -68,12 +72,18 @@ structure Local where
   /-- Its node record, as an RLP item. -/
   record : Item
 
-/-- Whether an address has proved its endpoint at a time. -/
-def proven (now : Nat) (state : PeerState) (address : Address) : Bool :=
+/-- Whether a node at an IP address has proved its endpoint at a time. -/
+def proven (now : Nat) (state : PeerState) (remote : Remote) : Bool :=
   -- Endpoint Proof: the sender is verified if it sent a valid Pong with matching ping hash.
   --
-  -- The source keys the proof by the sender, which EthLib reads as its IP address and UDP port.
-  match (state address).lastPong with
+  -- The source does not say what the proof is keyed by.
+  --
+  -- EthLib keys it by the node's key and its IP address, both.
+  --
+  -- A proof by the address alone would let any key that forges that address draw answers to it.
+  --
+  -- The UDP port is left out: a large answer floods the IP address, whatever its port.
+  match (state remote).lastPong with
   -- That Pong came within the last 12 hours; 12 hours exactly still counts.
   | some time => time ≤ now && now ≤ time + ENDPOINT_PROOF_SECONDS
   -- No such Pong, so the sender is not verified.
@@ -99,10 +109,10 @@ def neighborsPackets (expiration : Nat) (nodes : List Node) : List Packet :=
 termination_by nodes.length
 decreasing_by simp only [List.length_drop, MAX_NEIGHBORS] at *; omega
 
-/-- The state after the node sends a Ping with a hash to an address. -/
-def sendPing (state : PeerState) (address : Address) (hash : Vector UInt8 32) : PeerState :=
+/-- The state after the node sends a Ping with a hash to a node at an IP address. -/
+def sendPing (state : PeerState) (remote : Remote) (hash : Vector UInt8 32) : PeerState :=
   -- The node keeps the hash of its most recent Ping, which a Pong must carry.
-  state.set address { state address with lastPing := some hash }
+  state.set remote { state remote with lastPing := some hash }
 
 /-- The expiration of a packet; an ENRResponse has none. -/
 def Packet.expiration? : Packet → Option Nat
@@ -119,7 +129,8 @@ def Packet.expired (now : Nat) (p : Packet) : Bool :=
   | none => false
 
 /-- The state of a node after it receives a packet from an address, and the packets it sends back.
--/
+
+The packet's sender is the key that signed it, at the IP address that it came from. -/
 def receive (node : Local) (now : Nat) (state : PeerState) (address : Address)
     (received : Received) :
     PeerState × List Packet :=
@@ -138,14 +149,17 @@ def receive (node : Local) (now : Nat) (state : PeerState) (address : Address)
       (state, [.pong ⟨address.ip, address.port, sender.tcpPort⟩ received.hash node.expiration
         node.enrSeq])
     -- Pong: a Pong with the hash of the most recent Ping proves the endpoint from now.
+    --
+    -- That Ping went to the key that signed the Pong, at the IP address that the Pong came from.
     | .pong _ hash _ _ =>
-      if (state address).lastPing = some hash then
-        (state.set address { state address with lastPong := some now }, [])
+      if (state (received.sender, address.ip)).lastPing = some hash then
+        (state.set (received.sender, address.ip)
+          { state (received.sender, address.ip) with lastPong := some now }, [])
       -- Implementations should ignore pongs without the hash of the most recent ping.
       else (state, [])
     -- FindNode: Neighbors with the closest nodes to `target`, only from a verified sender.
     | .findNode target _ =>
-      (state, if proven now state address then
+      (state, if proven now state (received.sender, address.ip) then
         neighborsPackets node.expiration (node.neighbors target) else [])
     -- ENRRequest: an ENRResponse with the node's record, only from a verified sender.
     --
@@ -155,36 +169,43 @@ def receive (node : Local) (now : Nat) (state : PeerState) (address : Address)
     --
     -- That hash covers every byte of the packet after it.
     | .enrRequest _ =>
-      (state, if proven now state address then [.enrResponse received.hash node.record] else [])
+      (state, if proven now state (received.sender, address.ip) then
+        [.enrResponse received.hash node.record] else [])
     -- Neighbors and ENRResponse are replies, which the node checks on their own.
     | .neighbors .. | .enrResponse .. => (state, [])
 
-/-- Whether an ENRResponse answers an ENRRequest that the node sent. -/
-def acceptEnrResponse (request response : Received) : Bool :=
+/-- Whether an ENRResponse answers an ENRRequest that the node sent to the node of a key. -/
+def acceptEnrResponse (queried : Point) (request response : Received) : Bool :=
   match request.packet, response.packet with
   -- `request-hash` is the hash of the entire ENRRequest packet being replied to.
   --
   -- EthLib compares it with the `hash` of the request header, as for `ping-hash`.
   --
+  -- Not in the source: the response must be signed by the node that the request went to.
+  --
+  -- The address of the response is not checked: the key already names the node.
+  --
+  -- Two requests with the same expiration have the same hash, so the hash alone names no node.
+  --
   -- The recipient should verify that the record is signed by the key that signed the response.
   | .enrRequest _, .enrResponse hash record =>
-    hash == request.hash && recordSignedBy response.sender record
+    response.sender == queried && hash == request.hash && recordSignedBy response.sender record
   -- Only an ENRResponse answers an ENRRequest.
   | _, _ => false
 
 /-- An event of a node: a Ping that it sends, or a packet that it receives. -/
 inductive Event where
-  /-- The node sends a Ping with a hash to an address. -/
-  | sent (address : Address) (hash : Vector UInt8 32)
+  /-- The node sends a Ping with a hash to the node of a key at an IP address. -/
+  | sent (remote : Remote) (hash : Vector UInt8 32)
   /-- The node receives a packet from an address at a time. -/
   | received (now : Nat) (address : Address) (packet : Received)
 
 /-- The state of a node after an event, and the packets that it sends back. -/
 def step (node : Local) (state : PeerState) : Event → PeerState × List Packet
-  | .sent address hash => (sendPing state address hash, [])
+  | .sent remote hash => (sendPing state remote hash, [])
   | .received now address packet => receive node now state address packet
 
-/-- The state of a node after a run of events, from a node that has met no address. -/
+/-- The state of a node after a run of events, from a node that has met no other node. -/
 def run (node : Local) (events : List Event) : PeerState :=
   events.foldl (fun state event => (step node state event).1) PeerState.empty
 

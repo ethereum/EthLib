@@ -1604,12 +1604,12 @@ def discv4_record_signed_by(sender: bytes, record: bytes) -> bool:
     """Whether the RLP record `record` of an ENRResponse is signed by the public key `sender`."""
     ...
 
-def discv4_receive(now: int, ip: bytes, port: int, last_ping: bytes | None, last_pong: int | None, packet: bytes, expiration: int, enr_seq: int | None, record: bytes, nodes: bytes) -> tuple[tuple[bytes | None, int | None], list[bytes]]:
-    """What a node knows of the sender of a packet after it receives it, and what it sends back."""
+def discv4_receive(now: int, key: bytes, ip: bytes, port: int, last_ping: bytes | None, last_pong: int | None, packet: bytes, expiration: int, enr_seq: int | None, record: bytes, nodes: bytes) -> tuple[tuple[bytes | None, int | None], list[bytes]]:
+    """What a node knows of a key at the sender's address after a packet, and what it sends back."""
     ...
 
-def discv4_accept_enr_response(request: bytes, response: bytes) -> bool:
-    """Whether an ENRResponse packet answers an ENRRequest packet that the node sent."""
+def discv4_accept_enr_response(queried: bytes, request: bytes, response: bytes) -> bool:
+    """Whether an ENRResponse packet answers an ENRRequest packet that the node sent to a key."""
     ...
 
 def dnsdisc_parse_entry(text: str) -> dict[str, Any]:
