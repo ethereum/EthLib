@@ -154,6 +154,7 @@ Every valid opening of it gives that output, or `findHashCollision` returns a co
 In the random oracle model, its outputs at distinct indices are also independent uniform values (`run_seedOutputs_evalDistEq`, `SeedOutputRandomOracle.lean`).
 That holds for a seed and indices fixed before the oracle answers the output input of each index with its secret.
 At an index whose secret the oracle has not answered yet, that covers the output inputs of the index with any secret.
+From the empty cache, the outputs are also independent of the root that the oracle computes before them (`prEvent_rootOf_seedOutputs_and`, `SeedRootRandomOracle.lean`).
 Over a uniform permutation, with the seed, distinct indices and the event fixed before the draw, an event on `n` outputs holds with its chance for independent uniform values, up to `2 n (2 n - 1) / 2^1601 + (4 n^2 + 2 n) / 2^512`, below `2^-445` (`prEvent_seedOutputs_keccak256With_le_add`, `SeedOutputPermutation.lean`).
 
 Uniqueness turns two outputs into a collision only if no two different kinds of hash input can be confused.

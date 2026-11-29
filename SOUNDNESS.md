@@ -754,6 +754,18 @@ It fixes the seed and the indices.
 It assumes that the initial cache holds no answer at the output input of each index with its cached secret.
 At an index whose secret is not cached, it assumes no answer at an output input of that index with any secret.
 `evalWithAnswerFn_seedOutputs` shows that Keccak-256, answering in place of the oracle, gives the outputs of the tree of the seed.
+`run_prod_seedOutputs_evalDistEq` (`Proofs/Vrf/SeedRootRandomOracle.lean`) covers a computation of the oracle that runs before those outputs.
+It assumes the same of the initial cache as `run_seedOutputs_evalDistEq`.
+It also assumes that the computation queries no output input at which that cache must hold no answer.
+The computation may query any other input, such as a secret, leaf or node input.
+The value of the computation and the outputs then have the law of the computation alone, paired with independent uniform 32-byte values.
+`cache_eq_none_of_mem_support_run_randomOracle` (`Proofs/RandomOracleTable.lean`) shows that a run of the lazy random oracle never caches an input that it never queries.
+A run also keeps the answers of its initial cache, so each cache that the computation can leave meets the assumption of `run_seedOutputs_evalDistEq`.
+`prEvent_prod_seedOutputs_and` states that an event on the value and one on the outputs then hold with the product of their probabilities.
+`prEvent_rootOf_seedOutputs_and` takes as that computation the root of the tree of the seed, computed with the oracle from the empty cache.
+Computing the root queries secret, leaf and node inputs, and none of them is an output input (`secretInput_ne_outputInput`, `Proofs/Vrf/KeyGen.lean`, and `leafInput_ne_outputInput` and `nodeInput_ne_outputInput`, `Proofs/Vrf/Hash.lean`).
+So an event on the root and one on the outputs hold with the product of their probabilities.
+No theorem covers a computation that runs between the outputs or after them.
 `prEvent_outputs_pair_keccak256With_le_add` (`Proofs/Vrf/OutputPermutation.lean`) states the case of two different indices with Keccak-256 over a uniform permutation of the `2^1600` states, in place of Keccak-f[1600].
 The permutation is drawn after the secret, the indices and the events are fixed.
 With Keccak-f[1600] itself, the two hashes are the outputs of the specification at the two indices, by definition.
@@ -9122,6 +9134,8 @@ The codeword searches of each scheme share the bullet of that scheme:
   For the tree of a seed, the seed and the indices are fixed instead.
   The initial cache then holds no answer at the output input of each index with its cached secret.
   At an index whose secret is not cached, it holds no answer at an output input of that index with any secret.
+  A computation of the oracle, such as computing the root of the tree, may also run first.
+  It must query none of those output inputs.
   The theorems say nothing about a secret or a seed chosen after the oracle answered one of those inputs.
   The oracle answers classical queries only, so the theorems say nothing about a holder that evaluates Keccak-256 in superposition.
   They say nothing either about an attack that uses the structure of Keccak.
