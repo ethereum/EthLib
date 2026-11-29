@@ -8318,7 +8318,13 @@ The source leaves two points about the containers open:
 
 The source says that a new submission by a builder replaces the previous one by the same key, "even if it is less profitable".
 The rule names no slot, so EthLib keeps the submissions of one slot in a store, which ignores a submission for another slot.
-`SubmissionStore.submit_overwrites` (`Consensus/Proofs/RelayApi.lean`) shows that after a submission for its slot the entry of its builder is that submission, whatever the value of the entry before.
+The source gives the builder signature "for accountability", but it does not say that the relay checks it before the replacement, and it names no domain.
+Without the check, anyone who knows a builder's key could replace that builder's latest submission.
+So, as an EthLib choice, the store keeps a submission only when the builder key of its bid trace signed that trace.
+A bid trace is a builder's bid, so the check uses the domain that the Builder API gives to registrations and builder bids, with the genesis fork version and a zero validators root.
+As for every Builder API signature, the signed message is the signing root of the bid trace under that domain, not its SSZ encoding.
+`SubmissionStore.submit_overwrites` (`Consensus/Proofs/RelayApi.lean`) shows that after a signed submission for its slot the entry of its builder is that submission, whatever the value of the entry before.
+`SubmissionStore.submit_of_not_signed` shows that a submission whose signature does not verify changes nothing.
 `SubmissionStore.submit_other` shows that the entries of other builders do not change, and `SubmissionStore.submit_other_slot` that a submission for another slot changes nothing.
 
 From Bellatrix to Fulu, a relay serves a submission to proposers as a bid of the Builder API.
@@ -8336,16 +8342,15 @@ It subtracts the amounts of the withdrawals to the fee recipient, each converted
 `verifyBidValue_of_excluded_eq_zero` shows that, when no Wei is withdrawn to the fee recipient, it passes exactly when the change is the value.
 The change is an input: computing it runs the payload on a state that the source does not fix.
 `SubmitBlockRequest.servable` (`Consensus/RelayApi.lean`) says whether the block scoring rule lets a relay serve a submission: from Deneb, only when its bid value passes the check, and before Deneb the rule sets no condition.
-The other conditions on serving, such as the signature, stay open, as listed below.
+The other conditions on serving stay open, as listed below.
 The source says that the fee recipient is "provided by the builder in their payload submission".
 A submission holds two such addresses: the proposer's fee recipient in its bid trace and the fee recipient of its payload.
 The check is of "the payment delivered by the builder to the proposer", so EthLib reads the proposer's fee recipient of the bid trace ([ethereum/builder-specs#191](https://github.com/ethereum/builder-specs/issues/191)).
 `SubmitBlockRequest.servable_iff` (`Consensus/Proofs/RelayApi.lean`) shows that from Deneb a submission is servable exactly when the change of that recipient's balance is the value of its bid trace plus the withdrawals to it.
 `SubmitBlockRequest.servable_of_lt_deneb` shows that before Deneb the rule sets no condition.
 
-The source leaves four points about a submission open, and EthLib specifies none of them:
+The source leaves three more points about a submission open, and EthLib specifies none of them:
 
-- The signature check of a submission: the source says only that the "builder signature is over the SSZ encoded `message`", and names no domain.
 - What a submission with `cancellations=1` changes, beyond "opt into bid cancellations".
 - The order of submissions that reach the relay at the same time.
 - The simulation of the payload, which the relay runs "to verify properties and proposer payment".
