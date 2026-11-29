@@ -714,6 +714,31 @@ private theorem filter_matrixRow_fk20 (keep : DataAvailability.ColumnIndex → B
   intro c _
   simp [getElem!_pos, cellsSize, proofsSize]
 
+/-- The `n` rows from row `row` on are those of the `n` indices from `row`, recovered in turn. -/
+theorem recoverMatrix_rows_eq (setup : TrustedSetup) (partialMatrix : List MatrixEntry)
+    (row n : Nat) :
+    recoverMatrix.rows setup partialMatrix row n =
+      (fun rows => rows.flatten) <$>
+        (List.range' row n).mapM (recoverMatrixRow setup partialMatrix) := by
+  induction n generalizing row with
+  | zero => rfl
+  | succ n ih =>
+    rw [recoverMatrix.rows, ih, List.range'_succ, List.mapM_cons]
+    cases recoverMatrixRow setup partialMatrix row with
+    | error e => rfl
+    | ok first =>
+      cases (List.range' (row + 1) n).mapM (recoverMatrixRow setup partialMatrix) with
+      | error e => rfl
+      | ok rest => rfl
+
+/-- The recovered matrix is the flattened list of its rows, each recovered in turn. -/
+theorem recoverMatrix_eq (setup : TrustedSetup) (partialMatrix : List MatrixEntry)
+    (count : UInt64) :
+    recoverMatrix setup partialMatrix count =
+      (fun rows => rows.flatten) <$>
+        (List.range count.toNat).mapM (recoverMatrixRow setup partialMatrix) := by
+  rw [recoverMatrix, recoverMatrix_rows_eq, List.range_eq_range']
+
 /-- Recovering the matrix of some blobs from the columns that a filter keeps gives the matrix.
 
 The filter must keep at least half of the 128 columns.
@@ -795,8 +820,7 @@ theorem recoverMatrix_computeMatrix {setup : TrustedSetup} {blobs : List Blob}
       c < CELLS_PER_EXT_BLOB := fun c hc => List.mem_range.mp (List.mem_filter.mp hc).1
   have hsorted : ((List.range CELLS_PER_EXT_BLOB).filter fun c => keep c.toUInt64).Pairwise
       (· < ·) := List.pairwise_lt_range.filter _
-  unfold recoverMatrix
-  rw [toNat_toUInt64_of_lt fits]
+  rw [recoverMatrix_eq, toNat_toUInt64_of_lt fits]
   rw [Base.mapM_eq_ok_map (g := fun j => rows[j]!) ?_]
   · have hrows : ((List.range blobs.length).map fun j => rows[j]!) = rows := by
       apply List.ext_getElem (by simp [hlen])
@@ -808,6 +832,7 @@ theorem recoverMatrix_computeMatrix {setup : TrustedSetup} {blobs : List Blob}
   intro j hj
   have hj' := List.mem_range.mp hj
   obtain ⟨p, hp, hpj⟩ := hrow j hj'
+  unfold recoverMatrixRow
   simp only [hselect j hj', getElem!_pos rows j (hlen ▸ hj'), hpj, filter_matrixRow_fk20 _ _ _ hp,
     List.map_map]
   have hidx : List.map ((fun x => UInt64.toNat x.columnIndex) ∘ fun c =>

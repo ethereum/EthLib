@@ -288,24 +288,36 @@ def computeMatrix (setup : TrustedSetup) (blobs : List Blob) :
   -- The rows, one after another.
   return rows.flatten
 
+/-- Row `row` of a matrix, recovered from the entries of that row. -/
+def recoverMatrixRow (setup : TrustedSetup) (partialMatrix : List MatrixEntry) (row : Nat) :
+    Except KzgError (List MatrixEntry) := do
+  -- The entries whose row is `row`, in their order.
+  let entries := partialMatrix.filter (·.rowIndex = row.toUInt64)
+  -- The cells and the proofs of the whole extended blob are recovered.
+  --
+  -- They come from the column index and the cell of each of those entries.
+  let (cells, proofs) ← recoverCellsAndKzgProofs setup
+    (entries.map (·.columnIndex.toNat)).toArray (entries.map (·.cell)).toArray
+  -- Cell `i` and proof `i` form the entry of column `i` in the row.
+  return matrixRow row.toUInt64 cells proofs
+
 /-- The full matrix of `count` rows, recovered from some of its entries.
 
 The recovery of a row fails unless its entries name at least half of the columns, each once. -/
 def recoverMatrix (setup : TrustedSetup) (partialMatrix : List MatrixEntry) (count : UInt64) :
-    Except KzgError (List MatrixEntry) := do
-  -- Each row `r < count` in turn.
-  let rows ← (List.range count.toNat).mapM fun row => do
-    -- The entries whose row is `r`, in their order.
-    let entries := partialMatrix.filter (·.rowIndex = row.toUInt64)
-    -- The cells and the proofs of the whole extended blob are recovered.
-    --
-    -- They come from the column index and the cell of each of those entries.
-    let (cells, proofs) ← recoverCellsAndKzgProofs setup
-      (entries.map (·.columnIndex.toNat)).toArray (entries.map (·.cell)).toArray
-    -- Cell `i` and proof `i` form the entry of column `i` in row `r`.
-    return matrixRow row.toUInt64 cells proofs
-  -- The rows, one after another.
-  return rows.flatten
+    Except KzgError (List MatrixEntry) :=
+  -- Rows `0` to `count - 1`, one after another.
+  rows 0 count.toNat
+where
+  /-- The `n` rows from row `row` on, one after another.
+
+  The first row that fails stops the recovery, so no later row index is built. -/
+  rows (row : Nat) : Nat → Except KzgError (List MatrixEntry)
+    | 0 => pure []
+    | n + 1 => do
+      -- Row `row`, then the rows after it.
+      let entries ← recoverMatrixRow setup partialMatrix row
+      return entries ++ (← rows (row + 1) n)
 
 /-- The column sidecars of a block, from the cells and the proofs of each of its blobs. -/
 def getDataColumnSidecars (preset : Preset) {fork : Fork}

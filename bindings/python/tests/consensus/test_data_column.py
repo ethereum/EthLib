@@ -396,6 +396,12 @@ def test_matrix_entry_of_wrong_length():
     assert caught.value.code == 0
 
 
+def test_recover_matrix_stops_at_the_first_row():
+    # Row 0 has no cells, so the recovery fails before it reaches any other row.
+    with raises(KzgError, "not enough cells provided: 0"):
+        consensus.recover_matrix([], 2**64 - 1)
+
+
 def test_matrix_blob_of_wrong_length():
     with raises(KzgError, "expected 131072 bytes, got 1") as caught:
         consensus.compute_matrix([b"\x00"])
