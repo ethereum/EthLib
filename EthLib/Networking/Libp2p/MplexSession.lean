@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.List
+public import Std.Data.TreeMap
 public import EthLib.Networking.Libp2p.Mplex
 
 /-!
@@ -14,7 +15,7 @@ The source fixes no reaction to an ID used again, nor to a frame on an unknown s
 
 Each of these cases gets its own error.
 
-A closed or reset stream stays in the table, so its ID and opener cannot open a stream again.
+A stream leaves the table once both directions are closed, and each side's IDs only grow.
 
 [mplex]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/mplex/README.md#protocol
 -/
@@ -40,10 +41,12 @@ structure StreamState where
 
 /-- Why a side refuses a frame. -/
 inductive MplexSessionError where
-  /-- A stream with this ID and opener is already in the table; the source leaves the case open. -/
+  /-- A NewStream on an ID below the next one of its opener; the source leaves the case open. -/
   | reusedId (id : Nat) (localOpened : Bool)
   /-- The frame is for a stream that is not in the table; the source fixes no reaction. -/
   | unknownStream (id : Nat) (localOpened : Bool)
+  /-- This side writes on an ID below the next one of its opener that the table lacks. -/
+  | closedStream (id : Nat) (localOpened : Bool)
   /-- The writer of the frame has closed the stream, or the stream was reset. -/
   | writeAfterClose (id : Nat) (localOpened : Bool)
   deriving DecidableEq, Repr
@@ -53,6 +56,7 @@ def MplexSessionError.code : MplexSessionError → UInt32
   | .reusedId _ _ => 101
   | .unknownStream _ _ => 102
   | .writeAfterClose _ _ => 103
+  | .closedStream _ _ => 104
 
 /-- Whether a frame of this flag is written by the side that opened its stream. -/
 def Flag.initiator : Flag → Bool
@@ -67,16 +71,45 @@ def streamKey (remote : Bool) (frame : Frame) : StreamKey :=
   -- This side opened the stream when it writes an initiator flag or receives a receiver flag.
   (frame.streamId, frame.flag.initiator != remote)
 
-/-- The table of streams of one side, each with its state. -/
-abbrev Streams := List (StreamKey × StreamState)
+/-- The open streams of one side, by opener and ID, with the next ID each side may open. -/
+structure Streams where
+  /-- The open streams that this side opened. -/
+  ours : Std.TreeMap Nat StreamState := {}
+  /-- The open streams that the other side opened. -/
+  theirs : Std.TreeMap Nat StreamState := {}
+  /-- Every ID below this one, this side has opened or passed over. -/
+  ourNext : Nat := 0
+  /-- Every ID below this one, the other side has opened or passed over. -/
+  theirNext : Nat := 0
 
 /-- The state of a stream, if the table has it. -/
 def Streams.find? (streams : Streams) (key : StreamKey) : Option StreamState :=
-  streams.lookup key
+  if key.2 then streams.ours[key.1]? else streams.theirs[key.1]?
 
-/-- The table with the state of a stream set, in place if the table has it, else at the end. -/
+/-- The next ID that the opener of a stream may open. -/
+def Streams.next (streams : Streams) (opened : Bool) : Nat :=
+  if opened then streams.ourNext else streams.theirNext
+
+/-- Whether both directions of a stream are closed: by a close each way, or by a reset. -/
+def StreamState.finished (s : StreamState) : Bool :=
+  s.localReset || s.remoteReset || (s.localClosed && s.remoteClosed)
+
+/-- The table with the state of a stream set, or without the stream once it is finished. -/
 def Streams.set (streams : Streams) (key : StreamKey) (state : StreamState) : Streams :=
-  Base.replaceKey streams key state
+  let update (table : Std.TreeMap Nat StreamState) :=
+    if state.finished then table.erase key.1 else table.insert key.1 state
+  if key.2 then { streams with ours := update streams.ours }
+  else { streams with theirs := update streams.theirs }
+
+/-- The table after its opener opens the stream of a key, with every ID up to it used. -/
+def Streams.start (streams : Streams) (key : StreamKey) : Streams :=
+  let streams := if key.2 then { streams with ourNext := key.1 + 1 }
+    else { streams with theirNext := key.1 + 1 }
+  streams.set key {}
+
+/-- Whether an ID is below the next of its opener and out of the table, closed or passed over. -/
+def Streams.closed (streams : Streams) (key : StreamKey) : Bool :=
+  (streams.find? key).isNone && key.1 < streams.next key.2
 
 /-- The table after one frame, written by the other side or by this side.
 
@@ -91,13 +124,26 @@ def step (remote : Bool) (streams : Streams) (frame : Frame) :
   let refuse : Except MplexSessionError Streams := .error (.writeAfterClose key.1 key.2)
   match frame.flag, streams.find? key with
   -- Opening a new stream: NewStream with a newly allocated ID; the stream name is not read.
-  | .newStream, none => .ok (streams.set key {})
+  --
   -- Not in the source, which says only that reusing an ID after a close may be undefined.
   --
+  -- EthLib's choice: a new ID is at least the next one of its opener, so none opens twice.
+  | .newStream, none =>
+    if key.1 < streams.next key.2 then .error (.reusedId key.1 key.2) else .ok (streams.start key)
   -- A NewStream on an ID and opener already in the table is refused.
   | .newStream, some _ => .error (.reusedId key.1 key.2)
-  -- Not in the source: a frame on a stream not in the table is refused.
-  | _, none => .error (.unknownStream key.1 key.2)
+  | _, none =>
+    -- A stream that its opener opened and that has left the table is closed both ways.
+    --
+    -- Not in the source: frames of the other side may cross a reset by this side.
+    --
+    -- So they are accepted and dropped, and this side writes nothing more on the stream.
+    if key.1 < streams.next key.2 then
+      if remote then .ok streams else .error (.closedStream key.1 key.2)
+    -- Not in the source: a frame on a stream never opened is refused.
+    else .error (.unknownStream key.1 key.2)
+  -- A reset stream has left the table, so the reset tests below only guard a table built by hand.
+  --
   -- Writing to a stream: MessageReceiver (1) or MessageInitiator (2); the table does not change.
   | .messageReceiver, some s | .messageInitiator, some s =>
     -- The other side writes nothing after its own close or its own reset.
@@ -121,7 +167,7 @@ def step (remote : Bool) (streams : Streams) (frame : Frame) :
     else .ok (streams.set key { s with localClosed := true })
   -- Resetting a stream: ResetReceiver (5) or ResetInitiator (6) closes both ends at once.
   | .resetReceiver, some s | .resetInitiator, some s =>
-    -- Each side has its own reset, which may follow its own close but not its own reset.
+    -- Each side has its own reset, which may follow its own close.
     if remote then
       if s.remoteReset then refuse else .ok (streams.set key { s with remoteReset := true })
     -- This side also writes no reset after a reset it received.
