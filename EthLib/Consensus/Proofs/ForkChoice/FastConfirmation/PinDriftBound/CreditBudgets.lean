@@ -1,5 +1,6 @@
 module
 
+import EthLib.Consensus.Proofs.Preset
 import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.QuorumDriftBound
 import EthLib.Consensus.Proofs.Transition.SlashedFlags
 import EthLib.Consensus.Proofs.Transition.LookaheadActive
@@ -118,7 +119,7 @@ private theorem pending_key_claim (h : Setting config checks g split fin pulled 
   -- An entry queued later is not due in the window.
   classical
   obtain ⟨toFin⟩ := h.toFin
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
+  have electra : .pectra ≤ fork := h.electra
   obtain ⟨c, cMember, cIndex⟩ := charged
   obtain ⟨a, b, pre, step, post, split', vv, w, found, foundB, unset, set, activated, amount,
     epoch⟩ := Internal.charge_activated (x := ⟨fork, split⟩) electra tailC c
@@ -207,7 +208,8 @@ private theorem pending_key_claim (h : Setting config checks g split fin pulled 
         preset.MAX_EFFECTIVE_BALANCE.toNat /
           (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
         preset.downwardBand - preset.EFFECTIVE_BALANCE_INCREMENT.toNat := rfl
-  rw [Internal.parameters_of_fusaka h.fulu h.early] at floorEq
+  rw [minSlashingPenaltyQuotient_of_electra h.electra,
+    ← minSlashingPenaltyQuotient_of_electra (by decide : Fork.pectra ≤ .fusaka)] at floorEq
   have effective : effectiveAt a v.toNat = c.amount := by
     simp only [effectiveAt, found, Option.map_some, Option.getD_some]
     exact amount.symm
@@ -302,7 +304,7 @@ theorem syncDebits_window_le (h : Setting config checks g split fin pulled anc c
       run.Contains step → ∀ T : Gwei, getTotalActiveBalance w.state = .ok T →
         2 * T.toNat ≤ 3 * pulledTotal.toNat :=
     Internal.step_band_of_guard h run within pulledOk
-  have debits := (Internal.Run.syncDebits_le run (Nat.le_trans (by decide) h.fulu)
+  have debits := (Internal.Run.syncDebits_le run h.electra
     h.early (getCurrentEpoch pulled).toNat
     replayed pulledTotal.toNat (fun step member _ => band step member)
     (S.image fun v : ValidatorIndex => v.toNat)).1
@@ -460,7 +462,7 @@ theorem budget_queueRise (h : Setting config checks g split fin pulled anc count
       (pinTerms config pulled anc fin).queueRise := by
   classical
   rw [Internal.queueRise_unfold]
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
+  have electra : .pectra ≤ fork := h.electra
   have finalized := UInt64.le_iff_toNat_le.mp h.finalized
   have called := UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)
   have near := h.near
@@ -676,7 +678,7 @@ private theorem propN_epoch_le (h : Setting config checks g split fin pulled anc
       324 * ((pinTerms config pulled anc fin).perIncrement *
         (T.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) +
         216 * (pinTerms config pulled anc fin).perIncrement := by
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
+  have electra : .pectra ≤ fork := h.electra
   have uFork : u.fork = fork := Internal.fork_eq_of_run inner rest (Nat.le_refl _)
   have uEarly : u.fork < .glamsterdam := by rw [uFork]; exact h.early
   have within : (getCurrentEpoch m).toNat ≤ (getCurrentEpoch pulled).toNat + 1 :=
@@ -1241,7 +1243,7 @@ theorem debit_keys_le (h : Setting config checks g split fin pulled anc counted 
   have inj : Function.Injective fun v : ValidatorIndex => v.toNat := fun a b same =>
     UInt64.toNat_inj.mp same
   have union := Internal.seat_union_card h fromFin tail tailC high high replayed replayedF replayedC
-    (Nat.le_trans (by decide) h.fulu) (A.image fun v => v.toNat) (B.image fun v => v.toNat)
+    (Nat.le_trans (by decide) h.electra) (A.image fun v => v.toNat) (B.image fun v => v.toNat)
     (fun i hi => by
       obtain ⟨v, hv, rfl⟩ := Finset.mem_image.mp hi
       have := debitsF v hv
@@ -1921,7 +1923,7 @@ private theorem key_idle_walk (h : Setting config checks g split fin pulled anc 
           := by
   obtain ⟨toFin⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
+  have electra : .pectra ≤ fork := h.electra
   -- The key is not active at any epoch up to the current one, at a state of the rest of the run.
   have inactive : ∀ m : ForkedBeaconState preset, Run config checks m z → ∀ w : Validator,
       m.state.validators.data[v]? = some w → ∀ e : Epoch,
@@ -2070,7 +2072,7 @@ theorem created_start (h : Setting config checks g split fin pulled anc counted 
   obtain ⟨toFin⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
   have shared : Run config checks g ⟨fork, split⟩ := toFin.append fromFin
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
+  have electra : .pectra ≤ fork := h.electra
   -- The key is activated at C, before its exit, and absent at the split.
   obtain ⟨w, foundC, neFar, lowC⟩ := activated
   have ordered := activated_ordered h fromFin tailC ⟨w, foundC, neFar, lowC⟩
@@ -2143,30 +2145,27 @@ The keys of a set are credited at most the caps of the due entries of X's queue 
 
 The run from X to the end is the shared segment and then the run from the split.
 
-The horizon is within the withdrawal delay of X, as `shallow` says. -/
-theorem cons_due_bound (h : Setting config checks g split fin pulled anc counted V)
+The horizon plus two epochs is within the withdrawal delay of X. -/
+theorem cons_due_bound (genesis : Genesis config checks g)
+    (shared : Run config checks g ⟨fork, fin⟩) (caps : CapOrder preset)
+    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     {z : BeaconState preset fork} (tail : Run config checks ⟨fork, split⟩ ⟨fork, z⟩) (high : ℕ)
     (endEpoch : (getCurrentEpoch z).toNat ≤ high + 1)
-    (highLe : high ≤ (getCurrentEpoch pulled).toNat)
+    (withinDelay : high + 2 ≤ (getCurrentEpoch fin).toNat +
+      config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {events eventsF : List (BalanceEvent preset)}
     (replayedF : fromFin.balanceEvents high = .ok eventsF)
     (replayed : tail.balanceEvents high = .ok events) (T : Finset ValidatorIndex) :
     ∑ v ∈ T, Internal.consAmt (eventsF ++ events) v.toNat ≤
-      ((Internal.dueList fin (Nat.le_trans (by decide) h.fulu) high T).map fun v =>
+      ((Internal.dueList fin electra high T).map fun v =>
         (withdrawalMaxEffectiveBalance preset fork v).toNat).sum := by
   classical
-  have shallow := h.shallow
-  obtain ⟨shared⟩ := h.toFin
-  have finEpoch : (getCurrentEpoch fin).toNat ≤ (getCurrentEpoch split).toNat :=
-    UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps fromFin.chainSteps)
-  have splitPulled : (getCurrentEpoch split).toNat ≤ (getCurrentEpoch pulled).toNat :=
-    UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)
   have bound := Internal.Run.consolidation_credits_le_X_targets (config := config)
-    (checks := checks) shared h.genesis h.caps (fromFin.append tail)
-    (Nat.le_trans (by decide) h.fulu) h.early high
+    (checks := checks) shared genesis caps (fromFin.append tail) electra early high
     (Apriori.Internal.balanceEvents_append fromFin tail high replayedF replayed) endEpoch
-    (by simp only; omega) (by omega) (T.image UInt64.toNat)
+    withinDelay delay (T.image UInt64.toNat)
   have injective : Function.Injective UInt64.toNat := fun _ _ same => UInt64.toNat_inj.mp same
   simp only [injective.mem_finset_image] at bound
   rw [← Finset.sum_image (f := fun i => Internal.consAmt (eventsF ++ events) i)
@@ -2188,10 +2187,11 @@ theorem cons_keys_le (h : Setting config checks g split fin pulled anc counted V
     T.card ≤ (pinTerms config pulled anc fin).consolidationsXCount := by
   classical
   have shallow := h.shallow
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
+  have electra : .pectra ≤ fork := h.electra
+  obtain ⟨shared⟩ := h.toFin
   have each (v : ValidatorIndex) (hv : v ∈ T) : 1 ≤ Internal.dueAt fin highC {v} := by
-    have bound := Internal.cons_due_bound h fromFin tailC highC endEpochC highLe replayedF replayedC
-      {v}
+    have bound := Internal.cons_due_bound h.genesis shared h.caps electra h.early
+      (Internal.Setting.delay h) fromFin tailC highC endEpochC (by omega) replayedF replayedC {v}
     rw [Internal.dueAt_eq fin electra highC]
     by_contra none
     have empty : Internal.dueList fin electra highC {v} = [] := List.length_eq_zero_iff.mp (by
@@ -2235,7 +2235,7 @@ theorem consolidationsX_aligned
     (h : Setting config checks g split fin pulled anc counted V) :
     (pinTerms config pulled anc fin).consolidationsX % preset.EFFECTIVE_BALANCE_INCREMENT.toNat =
       0 := by
-  rw [Internal.consolidationsX_eq h (Nat.le_trans (by decide) h.fulu)]
+  rw [Internal.consolidationsX_eq h h.electra]
   apply Nat.mod_eq_zero_of_dvd
   refine List.dvd_sum fun x hx => ?_
   obtain ⟨v, -, rfl⟩ := List.mem_map.mp hx
@@ -2257,7 +2257,7 @@ theorem consAmt_zero (h : Setting config checks g split fin pulled anc counted V
     (v : ValidatorIndex) (none : Internal.dueAt fin highC {v} = 0) :
     Internal.consAmt eventsF v.toNat + Internal.consAmt eventsC v.toNat = 0 := by
   classical
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
+  have electra : .pectra ≤ fork := h.electra
   have called := UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)
   have later := UInt64.le_iff_toNat_le.mp h.later
   have ahead : (getCurrentEpoch split).toNat ≤ (getCurrentEpoch ending).toNat :=
@@ -2267,8 +2267,10 @@ theorem consAmt_zero (h : Setting config checks g split fin pulled anc counted V
     (by simp only; omega)] at replayedF
   rw [balanceEvents_eq_of_endpoint_le tailC (localHigh := hc) (by simp only; omega)
     (by simp only; omega)] at replayedC
-  have bound := Internal.cons_due_bound h fromFin tailC hc (by omega) (by omega) replayedF replayedC
-    {v}
+  obtain ⟨shared⟩ := h.toFin
+  have bound := Internal.cons_due_bound h.genesis shared h.caps electra h.early
+    (Internal.Setting.delay h) fromFin tailC hc (by omega) (by have := h.shallow; omega)
+    replayedF replayedC {v}
   have empty : Internal.dueList fin electra hc {v} = [] := List.length_eq_zero_iff.mp (by
     have := dueList_length_mono fin electra (show hc ≤ highC by omega) {v}
     rw [Internal.dueAt_eq fin electra highC] at none
@@ -2380,7 +2382,7 @@ theorem budget_consolidations_base
   classical
   have shallow := h.shallow
   have early := h.early
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
+  have electra : .pectra ≤ fork := h.electra
   have finEpoch : (getCurrentEpoch fin).toNat ≤ (getCurrentEpoch split).toNat :=
     UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps fromFin.chainSteps)
   have splitPulled : (getCurrentEpoch split).toNat ≤ (getCurrentEpoch pulled).toNat :=
@@ -2399,9 +2401,11 @@ theorem budget_consolidations_base
       K = stayingKeys pulled counted V ∪ previousOnlyKeys counted V ∪ joinedKeys pulled counted ∪
         newlySlashed pulled counted split ∪
         createdSlashed counted split := ⟨_, rfl⟩
-  have boundC := Internal.cons_due_bound h fromFin tailC highC endEpochC highLe replayedFin
-    replayedC Kall
-  have boundR := Internal.cons_due_bound h fromFin tail high endEpoch highLeR replayedF replayed V
+  obtain ⟨shared⟩ := h.toFin
+  have boundC := Internal.cons_due_bound h.genesis shared h.caps h.electra h.early
+    (Internal.Setting.delay h) fromFin tailC highC endEpochC (by omega) replayedFin replayedC Kall
+  have boundR := Internal.cons_due_bound h.genesis shared h.caps h.electra h.early
+    (Internal.Setting.delay h) fromFin tail high endEpoch (by omega) replayedF replayed V
   -- The shared segment's amounts of the newly slashed keys that exited before the finalized epoch.
   set S' := (newlySlashed pulled counted split).filter fun v =>
     (pinTerms config pulled anc fin).exitBeforeFin v.toNat = true with hS'
@@ -2915,7 +2919,7 @@ theorem slash_floor_across (h : Setting config checks g split fin pulled anc cou
   -- After it the key is slashed, so its withdrawable epoch is beyond R's horizon.
   classical
   obtain ⟨shared⟩ := h.toFin
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
+  have electra : .pectra ≤ fork := h.electra
   obtain ⟨uB, foundB⟩ : ∃ uB, c.validators.data[v.toNat]? = some uB :=
     ⟨_, Array.getElem?_eq_getElem inside⟩
   have cleanB : uB.slashed = false := clean uB foundB
@@ -2934,7 +2938,8 @@ theorem slash_floor_across (h : Setting config checks g split fin pulled anc cou
         preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat /
           (EthLib.Consensus.parameters preset .fusaka).MIN_SLASHING_PENALTY_QUOTIENT.toNat := by
       simp [Internal.slashW, rb]
-    rw [hW, Internal.parameters_of_fusaka h.fulu h.early]
+    rw [hW, minSlashingPenaltyQuotient_of_electra h.electra,
+      ← minSlashingPenaltyQuotient_of_electra (by decide : Fork.pectra ≤ .fusaka)]
     exact Nat.div_le_div_right (Internal.capAt_le_capMax h.caps electra v.toNat)
   -- the floor of a slashed key from a state to R
   have slashedTail : ∀ {a : BeaconState preset fork}
@@ -3160,7 +3165,6 @@ theorem voter_floorAt (h : Setting config checks g split fin pulled anc counted 
       slashedP rb pre after ev
   · have cleanP : wP.slashed = false := by simpa using slashedP
     have lateP := late wP foundP cleanP
-    have cleanZ : val.slashed = false := Internal.unslashed_of_run after foundZ (only foundP cleanP)
     have retainedZ : ∀ {m n : ForkedBeaconState preset} (before : Run config checks ⟨fork, zs⟩ m)
         (step : Step config checks m n) (later : Run config checks n ⟨fork, pulled⟩),
         (before.snoc step).append later = after → ∀ w,
@@ -3178,7 +3182,7 @@ theorem voter_floorAt (h : Setting config checks g split fin pulled anc counted 
           w foundW
     have floor := Internal.key_floorR_from h (toC.append pre) after (getCurrentEpoch pulled).toNat
       (Nat.le_succ _) ev v
-      val foundZ cleanZ
+      val foundZ
       (fun w fw => by
         rw [← Option.some.inj (foundP.symm.trans fw)]
         exact cleanP)
@@ -3191,7 +3195,7 @@ theorem effective_fin_le_ebUp (h : Setting config checks g split fin pulled anc 
     (i : ℕ) :
     effectiveAt (⟨fork, fin⟩ : ForkedBeaconState preset) i ≤
       (pinTerms config pulled anc fin).ebUp i := by
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
+  have electra : .pectra ≤ fork := h.electra
   rw [Internal.ebUp_eq config pulled anc fin electra i _ rfl]
   exact Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_left _ _)
 
@@ -3481,7 +3485,7 @@ theorem syncCr_gross_shared (h : Setting config checks g split fin pulled anc co
     {eventsF : List (BalanceEvent preset)} (replayedF : fromFin.balanceEvents high = .ok eventsF)
     (v : ℕ) (positive : 0 < Internal.syncCr eventsF v) :
     0 < Internal.grossScan v high (fromFin.append tailC) := by
-  have shared := Internal.syncCr_gross (Nat.le_trans (by decide) h.fulu) h.early fromFin high
+  have shared := Internal.syncCr_gross h.electra h.early fromFin high
     replayedF v
     positive
   have split := Internal.creditScan_append (fun s => decide (s = .rewards ∨ s = .slashings ∨ s =
@@ -3601,25 +3605,27 @@ private theorem credit_gross {x y : ForkedBeaconState preset} (electra : .pectra
 The run `pre` is inside one epoch, from the start `b` of the split's epoch.
 
 At most one block of `pre` is proposed in each of the epoch's slots. -/
-private theorem pre_credit_seat (h : Setting config checks g split fin pulled anc counted V)
+private theorem pre_credit_seat (genesis : Genesis config checks g)
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     {b : BeaconState preset fork} (toB : Run config checks g ⟨fork, b⟩)
     (pre : Run config checks ⟨fork, b⟩ ⟨fork, split⟩)
     (sameEpoch : getCurrentEpoch split = getCurrentEpoch b) (highC : ℕ) :
     ∃ B : Finset ℕ, B.card ≤ preset.SLOTS_PER_EPOCH.toNat ∧
       ∀ i, 0 < Internal.grossScan i highC pre → i ∈ B ∨ ∃ w, split.validators.data[i]? = some w ∧
         w.pubkey ∈
-          (split.currentSyncCommittee (Nat.le_trans (by decide) h.fulu)).value.pubkeys.toList := by
-  have altair : .altair ≤ fork := Nat.le_trans (by decide) h.fulu
+          (split.currentSyncCommittee (Nat.le_trans (by decide) electra)).value.pubkeys.toList := by
+  have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
   have samePeriod : (getCurrentEpoch split).toNat /
       max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat =
       (getCurrentEpoch b).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat := by
     rw [sameEpoch]
-  obtain ⟨B, D, cardB, -, gross, -, -, -⟩ := Internal.credited_piece h.genesis
-    h.parameters.lookahead toB
-    pre (Nat.le_trans (by decide) h.fulu) h.early (Internal.Setting.delay h) highC samePeriod
+  obtain ⟨B, D, cardB, -, gross, -, -, -⟩ := Internal.credited_piece genesis apart toB
+    pre electra early delay highC samePeriod
   refine ⟨B, ?_, fun i pos => ?_⟩
   · -- the blocks of `pre` are at most one in each slot of the epoch
-    have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by have := h.twoSlots; omega
     have count : pre.blockCount ≤
         ((getCurrentEpoch split).toNat + 1 - (getCurrentEpoch b).toNat) *
           preset.SLOTS_PER_EPOCH.toNat := pre.blockCount_le_epochs positive
@@ -3765,8 +3771,9 @@ theorem bands_seats (h : Setting config checks g split fin pulled anc counted V)
   have dKS : Disjoint (Internal.cutKeys config pulled anc fin split) (newlySlashed pulled counted
     split) :=
     Finset.disjoint_of_subset_right (fun v hv => by simp [Finset.mem_union, hv]) cutApart
-  obtain ⟨B, cardB, creditB⟩ := pre_credit_seat h toB pre sameEpoch highC
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
+  obtain ⟨B, cardB, creditB⟩ := pre_credit_seat h.genesis h.parameters.lookahead h.electra h.early
+    (Internal.Setting.delay h) (by have := h.twoSlots; omega) toB pre sameEpoch highC
+  have electra : .pectra ≤ fork := h.electra
   have altairF : .altair ≤ fork := Nat.le_trans (by decide) electra
   have whistleblower := h.facts.whistleblower fork
   -- the charged newly slashed keys that were credited on `pre`

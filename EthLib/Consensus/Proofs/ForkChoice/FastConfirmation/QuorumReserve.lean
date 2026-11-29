@@ -18,7 +18,7 @@ The reserves use only the call's states to account for changes in the quorum.
 
 The quorum reserve covers a later state on the call's own chain, from Electra.
 
-The pin reserve also covers a counting state on another branch, from Fulu to before Gloas.
+The pin reserve also covers a counting state on another branch, from Electra to before Gloas.
 -/
 
 @[expose] public section
@@ -915,7 +915,7 @@ def pinTerms (config : Config) (state ancestor finalizedState : BeaconState pres
 
 It bounds drift in the quorum inequality at the target's epoch or the next.
 
-The proof covers only `fusaka ≤ fork < glamsterdam` under the pin's drift assumptions.
+The proof covers only `pectra ≤ fork < glamsterdam` under the pin's drift assumptions.
 
 The reserve's other fork branches are not proved to bound the drift. -/
 def pinReserve (config : Config) (state ancestor finalizedState : BeaconState preset fork) : ℕ :=

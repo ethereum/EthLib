@@ -232,10 +232,10 @@ private theorem floor_guards (h : Setting config checks g split fin pulled anc c
         (DirectSafety.Apriori.preElectraEpochs config ⟨fork, zs⟩
           (getCurrentEpoch pulled).toNat) ≤
         (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ∧
-      -- No upgrade runs from Fulu, so no step records a crossing.
+      -- From Electra no step records a crossing event.
       ∀ events, step.balanceEvents = .ok events → ∀ e ∈ events, e.source ≠ .crossing := by
   obtain ⟨toFin⟩ := h.toFin
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
+  have electra : .pectra ≤ fork := h.electra
   have finZ : (getCurrentEpoch fin).toNat ≤ (getCurrentEpoch zs).toNat :=
     UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre.chainSteps)
   have atFin := DirectSafety.Apriori.Internal.slashing_quotient_of_electra (config := config)
@@ -269,7 +269,7 @@ theorem key_floorR_from (h : Setting config checks g split fin pulled anc counte
     (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1)
     {events : List (BalanceEvent preset)} (replayed : rest.balanceEvents high = .ok events)
     (i : ValidatorIndex) (val : Validator)
-    (initial : zs.validators.data[i.toNat]? = some val) (_unslashed : val.slashed = false)
+    (initial : zs.validators.data[i.toNat]? = some val)
     (stays : ∀ w, pulled.validators.data[i.toNat]? = some w → w.slashed = false)
     (retained : ∀ {m n : ForkedBeaconState preset} (before : Run config checks ⟨fork, zs⟩ m)
       (step : Step config checks m n) (after : Run config checks n ⟨fork, pulled⟩),
@@ -288,7 +288,7 @@ theorem key_floorR_from (h : Setting config checks g split fin pulled anc counte
   --
   -- The window of the slashing vector and the slashing quotient are the guard's.
   --
-  -- No upgrade runs from Fulu, so no step records a crossing.
+  -- From Electra no step records a crossing event.
   obtain ⟨positive, guards⟩ := floor_guards h pre (y := pulled) (Nat.le_succ _)
   refine Internal.Run.balanceFloor_events_of_route (toFin.append pre) rest h.genesis h.caps
     (Internal.Setting.delay h)
@@ -375,10 +375,10 @@ theorem slashed_floor (h : Setting config checks g split fin pulled anc counted 
         (if val.slashed = true then 0 else
           top / (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat) := by
   obtain ⟨toFin⟩ := h.toFin
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
+  have electra : .pectra ≤ fork := h.electra
   -- The guard at the finalized block supplies the conditions for the floor along the branch.
   --
-  -- No upgrade runs from Fulu, so no step records a crossing.
+  -- From Electra no step records a crossing event.
   obtain ⟨positive, guards⟩ := floor_guards h toZ (y := e) near
   have member : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks ⟨fork, zs⟩ m)
       (step : Step config checks m n) (post : Run config checks n ⟨fork, e⟩),
@@ -507,7 +507,7 @@ private theorem segment_guards (h : Setting config checks g split fin pulled anc
   obtain ⟨positive, guards⟩ := floor_guards h (zs := wS) (y := pS) pre endEpoch
   exact ⟨endEpoch, _, positive,
     slashing_quotient_of_electra (high := (getCurrentEpoch pulled).toNat)
-      (Run.nil : Run config checks ⟨fork, wS⟩ ⟨fork, wS⟩) (Nat.le_trans (by decide) h.fulu),
+      (Run.nil : Run config checks ⟨fork, wS⟩ ⟨fork, wS⟩) h.electra,
     fun before step after cut w found =>
       ⟨retained before step after cut w found, guards before step after⟩⟩
 
@@ -615,8 +615,7 @@ private theorem segment_potential_slash (h : Setting config checks g split fin p
   obtain ⟨endEpoch, quotient, -, same, guards⟩ :=
     segment_guards h near i pre seg rest retained
   have two : 2 ≤ quotient := by
-    rw [same, minSlashingPenaltyQuotient_of_electra
-      (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) h.fulu)]
+    rw [same, minSlashingPenaltyQuotient_of_electra h.electra]
     simpa only [minSlashingPenaltyQuotient_of_electra (by decide : Fork.pectra ≤ .fusaka)]
       using h.facts.quotient
   rw [← same]
@@ -798,8 +797,7 @@ private theorem cfloor_endpoint_of (h : Setting config checks g split fin pulled
     obtain ⟨r1, r2, whole⟩ := Internal.balancePath_endpoint rp rest (Nat.le_refl _) member
     exact ⟨r1, r2, whole.trans cut⟩
   have inside : i.toNat < fin.validators.data.size := (Array.getElem?_eq_some_iff.mp initial).1
-  refine Internal.Run.effective_floor_rounded rp (forkEnd rest)
-    (Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) h.fulu) i.toNat inside floor
+  refine Internal.Run.effective_floor_rounded rp (forkEnd rest) h.electra i.toNat inside floor
     (withdrawalMaxEffectiveBalance preset fork val).toNat ?_ ?_
   · intro p member
     obtain ⟨r1, r2, whole⟩ := pathEndpoint member
@@ -1266,7 +1264,7 @@ theorem rate_of_guard
   intro total perIncrement totalOk perOk
   obtain ⟨T, pulledOk⟩ := h.pulledTotal
   obtain ⟨shared⟩ := h.toFin
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
+  have electra : .pectra ≤ fork := h.electra
   have band := (total_band_of_setting h toM h.early inside totalOk pulledOk).1
   obtain ⟨-, -, value⟩ := getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok totalOk)
   have stake : 2 * ∑ i ∈ (getActiveValidatorIndices m epoch).toFinset,
@@ -1831,8 +1829,8 @@ theorem passRate_le_leakAt (h : Setting config checks g split fin pulled anc cou
         v := by
   obtain ⟨T, pulledOk⟩ := h.pulledTotal
   obtain ⟨shared⟩ := h.toFin
-  have altair : .altair ≤ fork := Nat.le_trans (by decide) h.fulu
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
+  have altair : .altair ≤ fork := Nat.le_trans (by decide) h.electra
+  have electra : .pectra ≤ fork := h.electra
   have aligned : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ∣
       effectiveAt (⟨fork, m⟩ : ForkedBeaconState preset) v :=
     Nat.dvd_of_mod_eq_zero
@@ -2056,7 +2054,7 @@ theorem no_charge_of_settled {g : ForkedBeaconState preset}
     obtain ⟨c, member, -, epoch⟩ := rp.departure_charge_of_assigned i _ w oldFound found unset
       wAssigned
     have late : (getCurrentEpoch split).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ c.epoch :=
-      DirectSafety.Run.departureCharges_epoch_ge_start rp (Nat.le_trans (by decide) h.fulu)
+      DirectSafety.Run.departureCharges_epoch_ge_start rp h.electra
         h.early c member
     omega
   intro c member
@@ -2355,7 +2353,7 @@ theorem exit_charged (h : Setting config checks g split fin pulled anc counted V
   obtain ⟨toPulled⟩ := h.toPulled
   obtain ⟨shared⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
+  have electra : .pectra ≤ fork := h.electra
   by_cases inherited : ∃ old, split.validators.data[v.toNat]? = some old ∧
       old.exitEpoch ≠ FAR_FUTURE_EPOCH
   · exfalso
@@ -2627,7 +2625,7 @@ private theorem charges_le_queueWindow (h : Setting config checks g split fin pu
   obtain ⟨shared⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
   obtain ⟨_, pulledOk⟩ := h.pulledTotal
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
+  have electra : .pectra ≤ fork := h.electra
   obtain ⟨finalized, called, later, near, -⟩ := Internal.setting_epochs h
   -- the exit and consolidation churn of every state on the runs from the finalized state
   have band : ∀ (u : ForkedBeaconState preset) (run : Run config checks ⟨fork, fin⟩ u),
@@ -2739,7 +2737,7 @@ theorem budget_queues (h : Setting config checks g split fin pulled anc counted 
         Internal.exitQ tailC v.toNat)) ≤
       (pinTerms config pulled anc fin).queueExit := by
   classical
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
+  have electra : .pectra ≤ fork := h.electra
   have early := h.early
   obtain ⟨finalized, -, -, near, -⟩ := Internal.setting_epochs h
   -- the two sets are disjoint
@@ -2995,11 +2993,11 @@ private theorem slashed_deposit_held (h : Setting config checks g split fin pull
   obtain ⟨pre, post, rfl⟩ := Run.contains_split tailC (Step.slot ok) contained
   have earlyW : w.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps post.chainSteps) h.early
-  have fuluU : .fusaka ≤ u.fork := Nat.le_trans h.fulu (fork_le_of_chainSteps pre.chainSteps)
+  have electraU : .pectra ≤ u.fork := Nat.le_trans h.electra (fork_le_of_chainSteps pre.chainSteps)
   have toU := (toFin.append fromFin).append pre
   obtain ⟨-, wdKept, -, size, persist, sameEpoch⟩ := Internal.Run.events_kept
     (toU.invariant h.genesis.invariant) (Run.nil.snoc (Step.slot ok))
-    (Nat.le_trans (by decide) fuluU) ok (.last .nil _) earlyW
+    electraU ok (.last .nil _) earlyW
     replayedEs e inStep dep
   obtain ⟨au, foundU⟩ : ∃ au, u.state.validators.data[i]? = some au :=
     ⟨_, Array.getElem?_eq_getElem
@@ -3050,11 +3048,11 @@ private theorem slashed_deposit_held (h : Setting config checks g split fin pull
         ((Run.nil.snoc (Step.slot ok)).append post) i au later foundU readC unset
         (by rw [lifeL.exitEpoch assigned]; exact assigned)
       have late := DirectSafety.Run.departureCharges_epoch_ge_start
-        ((Run.nil.snoc (Step.slot ok)).append post) (Nat.le_trans (by decide) fuluU) h.early charge
+        ((Run.nil.snoc (Step.slot ok)).append post) electraU h.early charge
         member
       omega
   · have keptM := Run.registryKept (toU.invariant h.genesis.invariant)
-      (Nat.le_trans (by decide) fuluU) preR
+      electraU preR
     obtain ⟨le1, moved1⟩ := wdKept i au a foundU found unset
     obtain ⟨le2, moved2⟩ := keptM.withdrawable i au bm foundU foundM unset
     have e1 := UInt64.le_iff_toNat_le.mp le1
@@ -3084,7 +3082,7 @@ theorem deposits_active_le (h : Setting config checks g split fin pulled anc cou
         := by
   obtain ⟨toFin⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
-  have located := (Internal.run_located tailC (Nat.le_trans (by decide) h.fulu) h.early highC
+  have located := (Internal.run_located tailC h.electra h.early highC
     replayedC).1
   refine deposits_scan_le h tailC highC endEpochC replayedC S P fun e member dep => ?_
   rcases located e member dep with unconditional | ⟨u, w, ok, es, contained, replayedEs, inStep, -⟩
@@ -3100,7 +3098,7 @@ theorem deposits_active_le (h : Setting config checks g split fin pulled anc cou
     (toFin.append fromFin) tailC h.genesis h.early highC endEpochC _ replayedC e member
   have union := deposit_each_le e
     (S ∪ P.filter fun v => ¬ slashedFlagAt e.before.state v.toNat = some true) dep
-    (Nat.le_trans (Nat.le_trans (by decide) h.fulu) forkLe) matched fun v inUnion a found => ?_
+    (Nat.le_trans h.electra forkLe) matched fun v inUnion a found => ?_
   · rwa [Finset.sum_union (Finset.disjoint_of_subset_right (Finset.filter_subset _ _) apart)]
       at union
   rcases Finset.mem_union.mp inUnion with inS | inP
@@ -3130,7 +3128,7 @@ theorem budget_deposits (h : Setting config checks g split fin pulled anc counte
       by
   obtain ⟨toFin⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
+  have electra : .pectra ≤ fork := h.electra
   have within := BeaconState.registryWithinLimit_of_lt h.early pulled
   -- The keys of `V` are active at R's epoch, so no deposit event credits a withdrawable one.
   have recent : ∀ i ∈ V.image UInt64.toNat, ∃ w, pulled.validators.data[i]? = some w ∧

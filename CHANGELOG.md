@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `EthLib.Consensus.nextSlot_boundary_of_crossing` proves that advancing one slot into a later epoch lands on its first slot (`Consensus/Proofs/Time.lean`).
+
 - In Lean, at every fork before Gloas, Phase 0 included, the root that any one call of an honest validator stores lies on later honest heads, under the run premises and the obligations of each call (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
   It lies on every up-to-date honest head from the start of the following slot through the inclusive time limit.
   Otherwise two honest stores collide or accountable-safety evidence holds.
@@ -1426,7 +1428,14 @@ Not yet released.
 ### Changes that break callers
 
 - In Lean, the pin's deposit-credit and one-epoch balance bounds hold from Electra to before Gloas (part of [#2056](https://github.com/ethereum/EthLib/issues/2056)).
-  The pin endpoint keeps its Fulu floor.
+  `PinDrift.le_pinReserve` gives the same reserve inequality in that range.
+  `PinDrift.Setting.electra` replaces `PinDrift.Setting.fulu`.
+  For a Fulu call, pass `Nat.le_trans (by decide : Fork.pectra ≤ Fork.fusaka) fusaka` to the constructor.
+  `justifiedPinned_of_setting` still requires Fulu.
+  In `PinDrift.Internal.key_floorR_from`, omit the initial unslashed proof but keep the final one and the retention condition.
+  In `PinDrift.Internal.debits_le_top`, pass only the tail replay; the proof obtains the finalized prefix replay from the run.
+  In `PinDrift.Internal.cons_due_bound`, pass genesis, the run to the finalized state, cap order, the fork bounds and positive withdrawal delay instead of the setting.
+  Replace the bound on the horizon by `high + 2 ≤ epoch(fin) + delay`.
   `Consensus.Run.registryKept` replaces `PinDrift.Internal.kept_run`.
   Its new home is `Consensus/Proofs/Transition/RegistryKept.lean`.
   It starts from Electra rather than Fulu and drops the ceiling on the run's end fork.

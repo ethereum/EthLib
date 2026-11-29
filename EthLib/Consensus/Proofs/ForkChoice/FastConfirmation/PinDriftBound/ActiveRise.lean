@@ -98,7 +98,7 @@ private theorem exited_proposer_credits_zero
         obtain ⟨pre, -, -, mEarly, -⟩ :=
           DirectSafety.Apriori.Internal.Run.contains_step_facts member early
         exact block_proposer_credit_zero h.genesis h.parameters.lookahead (toFin.append pre)
-          (Nat.le_trans (Nat.le_trans (by decide) h.fulu) (fork_le_of_chainSteps pre.chainSteps))
+          (Nat.le_trans h.electra (fork_le_of_chainSteps pre.chainSteps))
           mEarly i
           (fun p read => Internal.exited_not_proposer h foundPulled exited _ pre p read)
             blockP _
@@ -143,7 +143,7 @@ private theorem exited_credit_ceiling
   obtain ⟨shared⟩ := h.toFin
   obtain ⟨pre, post, cut, aEarly, aEpoch⟩ :=
     DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
+  have electra : .pectra ≤ fork := h.electra
   obtain ⟨u, foundFin, sameExit⟩ := Internal.exit_kept_of_le_fin h foundPulled (by omega)
   have exitedFin : u.exitEpoch.toNat + 1 ≤ (getCurrentEpoch fin).toNat := by
     rw [sameExit]; exact exited
@@ -189,7 +189,7 @@ private theorem exited_credit_ceiling
     have := congrArg UInt64.toNat far
     omega
   have kept := Run.registryKept (shared.invariant h.genesis.invariant)
-    (Nat.le_trans (by decide) h.fulu) (fromFin.append pre)
+    h.electra (fromFin.append pre)
   obtain ⟨vA', foundA', -⟩ := kept.life.validators i u foundFin
   obtain rfl := Option.some.inj (foundA'.symm.trans foundA)
   have constant : vA'.withdrawableEpoch = u.withdrawableEpoch :=
@@ -200,7 +200,7 @@ private theorem exited_credit_ceiling
   have exitLt := Internal.exitEpoch_toNat_lt_of_ne_far unset
   have deposits := Internal.Run.exiting_deposit_credit_zero (shared.invariant h.genesis.invariant)
     (fromFin.append pre)
-    (Nat.le_trans (by decide) h.fulu) aEarly highC wholeR i u foundFin exitLt
+    h.electra aEarly highC wholeR i u foundFin exitLt
     (by rw [← constant]; exact lateA.le)
   have index : i.toUInt64.toNat = i := toNat_toUInt64_of_lt
     (BeaconState.registryWithinLimit_of_lt h.early fin) insideFin
@@ -327,7 +327,7 @@ theorem registry_exited
     rcases positive credited with sharedSync | sync | cons
     · simp only [sharedSync, ↓reduceIte]
       omega
-    · have gross := Internal.syncCr_gross (Nat.le_trans (by decide) h.fulu) h.early tailC highC
+    · have gross := Internal.syncCr_gross h.electra h.early tailC highC
         replayedC i sync
       unfold Internal.bandC
       split_ifs <;> omega
@@ -391,7 +391,7 @@ private theorem unit_gate (h : Setting config checks g split fin pulled anc coun
           replayedC)))
   by_cases seat : 0 < Internal.syncCr eventsC v.toNat
   · left
-    have := Internal.syncCr_gross (Nat.le_trans (by decide) h.fulu) h.early tailC highC replayedC
+    have := Internal.syncCr_gross h.electra h.early tailC highC replayedC
       v.toNat seat
     simp only [Internal.creditedKey, decide_eq_true_eq]
     omega
@@ -1304,9 +1304,9 @@ private theorem key_close (h : Setting config checks g split fin pulled anc coun
     -- It adds the debits and slack on R's runs, and the credits and gains of C's run.
     (hBc : Bc = actualBalanceAt (⟨fork, pulled⟩ : ForkedBeaconState preset) v.toNat +
         (Df * (pinTerms config pulled anc fin).leakAt M v.toNat +
-          (PinTerms.dueAmount fin (Nat.le_trans (by decide) h.fulu) v.toNat
+          (PinTerms.dueAmount fin h.electra v.toNat
               ((getCurrentEpoch pulled).toNat + 1) -
-            PinTerms.dueAmount pulled (Nat.le_trans (by decide) h.fulu) v.toNat
+            PinTerms.dueAmount pulled h.electra v.toNat
               ((getCurrentEpoch pulled).toNat + 1))) +
       ((eventsF.map (Internal.syncDebit v.toNat)).sum + (events.map (Internal.syncDebit
         v.toNat)).sum +
@@ -1364,7 +1364,7 @@ private theorem key_close (h : Setting config checks g split fin pulled anc coun
         Internal.bandX fin highC v.toNat +
         Internal.slashR (pinTerms config pulled anc fin) v.toNat) := by
   classical
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
+  have electra : .pectra ≤ fork := h.electra
   -- the gain of the flows, and of the base stake, is the flow gain with a unit and the base gain
   have hDle : D ≤ (pinTerms config pulled anc fin).depth := hD ▸ min_le_left _ _
   obtain ⟨toFin⟩ := h.toFin
@@ -1708,21 +1708,19 @@ private theorem key_core_frozen_from (h : Setting config checks g split fin pull
   -- The credits `Cr` are all of C's, so they cover the cap's rise on C's run.
   classical
   obtain ⟨toFin⟩ := h.toFin
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
+  have electra : .pectra ≤ fork := h.electra
   have sizeC := registryGrows_of_chainSteps fromC.chainSteps
   -- the floor of each state of R's run, and the largest effective balance on it
   obtain ⟨M, hM⟩ : ∃ M, M = ((fromFin.append tail).balancePath.map
       fun z => effectiveAt z v.toNat).foldl max 0 := ⟨_, rfl⟩
   -- the credit ceiling of C's run, from the floor and the debits of R's
   have splitSize : v.toNat < split.validators.data.size := Nat.lt_of_lt_of_le inside sizeC
-  have debitsM := Internal.debits_le_top h fromFin tail (getCurrentEpoch pulled).toNat (Nat.le_succ
-    _)
-    replayedF replayed v splitSize M
+  have debitsM := Internal.debits_le_top h fromFin tail (getCurrentEpoch pulled).toNat
+    (Nat.le_succ _) replayed v splitSize M
     (fun pre post same => hM ▸ Internal.effective_le_foldl_max (fromFin.append tail) v.toNat
       (fromFin.append pre) post (by rw [← Run.append_assoc, ← same]))
   have debitsCap := Internal.debits_le_top h fromFin tail (getCurrentEpoch pulled).toNat
-    (Nat.le_succ _)
-    replayedF replayed v splitSize
+    (Nat.le_succ _) replayed v splitSize
     (PinTerms.capAt (⟨fork, pulled⟩ : ForkedBeaconState preset) v.toNat)
     (fun pre post _ => Internal.effective_le_cap_pulled h (fromFin.append pre) post v.toNat)
   have splitOn {x : ForkedBeaconState preset} (pre : Run config checks x ⟨fork, split⟩) :
@@ -1930,7 +1928,7 @@ private theorem key_core_frozen_from (h : Setting config checks g split fin pull
         omega
       · omega
     have noSeat : ¬ 0 < Internal.syncCr eventsC v.toNat := fun pos => by
-      have := Internal.syncCr_gross (Nat.le_trans (by decide) h.fulu) h.early tailC highC replayedC
+      have := Internal.syncCr_gross h.electra h.early tailC highC replayedC
         v.toNat pos
       omega
     unfold Internal.syncCr at noSeat
@@ -2147,7 +2145,7 @@ theorem registry_frozen (h : Setting config checks g split fin pulled anc counte
           v.toNat
         have capsLater := Internal.cap_le_cap_of_run h.caps (fromC.append tail) v.toNat
         have forOf := Internal.capAt_le_capFor config pulled anc fin v.toNat
-          (Internal.capAt_le_capMax h.caps (Nat.le_trans (by decide) h.fulu) v.toNat)
+          (Internal.capAt_le_capMax h.caps h.electra v.toNat)
         exact ⟨by omega, Internal.short_start_floor h.bands.1
           (((toFin.append toC).invariant h.genesis.invariant).effective_aligned h.aligned v.toNat)
               capped
