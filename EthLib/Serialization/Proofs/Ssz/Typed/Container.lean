@@ -385,6 +385,7 @@ theorem LawfulSszType.progressiveContainer {σ β : Type} [SszFields β] [Lawful
     (left : ∀ s, build (fields s) = s) (right : ∀ b, fields (build b) = b) :
     @LawfulSszType σ (SszType.progressiveContainer active names fields build) := by
   letI := SszType.progressiveContainer active names fields build
+  -- EIP-7495 codes a progressive container as a container of the same fields.
   have ordinary := LawfulSszType.container named left right
   obtain ⟨last, narrow, set⟩ := layout
   obtain ⟨count, present, distinct⟩ := named
