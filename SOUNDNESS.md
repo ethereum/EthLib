@@ -6387,6 +6387,7 @@ Each reader of a base type reads back what its writer writes.
 A number of any size reads back from its quantity, and that quantity is the only text that reads as it (`uint_quantityJson`, `uint_eq_ok_iff`, `Serialization/Proofs/JsonRpc.lean`).
 A byte reads back from the hex digits of its value (`byte_byteJson`).
 The schema of a byte also admits a leading zero, so `0x05` reads as the byte 5 but no writer writes it.
+No other text reads as a byte, so `0x` alone, an uppercase digit and three or more digits are rejected (`byte_eq_ok_iff`).
 A decimal number reads back from its decimal digits (`uintDecimal_uintDecimalJson`).
 A 32-bit and a 256-bit number read back from their quantities (`uint32_quantityJson`, `uint256_quantityJson`).
 A storage slot, a number on 32 bytes, reads back from the hex of its 32 bytes (`bytesMax32_dataJson`).
@@ -6859,6 +6860,8 @@ A ratio is written with at most 18 decimal places, rounded down, and the rewards
 `eth_sendRawTransaction` of [`submit.yaml`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/submit.yaml) submits a signed transaction in its raw form (`Execution/Rpc/Submit.lean`).
 A blob transaction must come in its network form at the fork of the next block.
 Before Fusaka that form has one proof per blob, and from Fusaka it has cell proofs.
+The raw bytes decode to a network form exactly when the decoder of that form reads them (`decodeRawTransaction_eq_ok_iff`).
+They decode to a transaction of a block exactly when the decoder of a block reads it and it is not a blob transaction.
 The hash of an accepted submission is the hash of the transaction that the raw form holds, without blobs, commitments or proofs (`ChainView.sendRawTransaction_hash`, `Proofs/Rpc/Submit.lean`).
 When the first byte is not 3, it is the Keccak-256 hash of the raw bytes (`ChainView.sendRawTransaction_keccak`).
 The dispatcher reads the raw bytes and answers with that hash (`ChainView.call_sendRawTransaction`).

@@ -180,6 +180,23 @@ theorem encodeTransaction_head {t : Transaction} {bytes : ByteArray}
     exact ⟨by simp [size_typedBytes], by simp [Transaction.type, typedBytes_getElem_zero],
       by simp [Transaction.type, typedBytes_getElem_zero]⟩
 
+/-- A transaction is a blob transaction exactly when the first byte of its bytes is 3. -/
+theorem type_eq_three_iff_of_encodeTransaction {t : Transaction} {bytes : ByteArray}
+    (h : encodeTransaction t = .ok bytes) : t.type = 3 ↔ bytes.data[0]? = some 3 := by
+  obtain ⟨h0, hLegacy, hTyped⟩ := encodeTransaction_head h
+  have hget : bytes.data[0]? = some bytes[0] := Array.getElem?_eq_getElem (by simpa using h0)
+  rw [hget, Option.some.injEq]
+  constructor
+  · intro h3
+    rw [hTyped (by rw [h3]; decide), h3]
+  · intro h3
+    -- A legacy transaction starts with a byte of at least `0xc0`, so it is not 3.
+    have hne : t.type ≠ 0 := fun hz => by
+      have := hLegacy.mp hz
+      rw [h3] at this
+      exact absurd this (by decide)
+    rw [← hTyped hne, h3]
+
 /-! ## Decoding undoes encoding -/
 
 /-- Decoding the bytes of a transaction gives the transaction, at each fork that has its kind. -/
