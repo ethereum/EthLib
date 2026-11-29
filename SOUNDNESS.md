@@ -763,11 +763,12 @@ The value of the computation and the outputs then have the law of the computatio
 A run also keeps the answers of its initial cache, so each cache that the computation can leave meets the assumption of `run_seedOutputs_evalDistEq`.
 `prEvent_prod_seedOutputs_and` states that an event on the value and one on the outputs then hold with the product of their probabilities.
 `prEvent_rootOf_seedOutputs_and` takes as that computation the root of the tree of the seed, computed with the oracle from the empty cache.
-`evalWithAnswerFn_rootOf_seed` shows that Keccak-256, answering in place of the oracle, gives the root that key generation publishes.
 Computing the root queries secret, leaf and node inputs, and none of them is an output input (`secretInput_ne_outputInput`, `Proofs/Vrf/KeyGen.lean`, and `leafInput_ne_outputInput` and `nodeInput_ne_outputInput`, `Proofs/Vrf/Hash.lean`).
 So an event on the root and one on the outputs hold with the product of their probabilities.
+`evalWithAnswerFn_rootOf_seed` shows that Keccak-256, answering in place of the oracle, gives the root that key generation publishes.
+The product law is stated for the oracle only.
 This is a statement on the joint law of the root and the outputs, not a game against a party that sees the root.
-`prEvent_seedGame_le` (`Proofs/Vrf/SeedSecrets.lean`) bounds such a game.
+`prEvent_seedGame_le` (`Proofs/Vrf/SeedSecrets.lean`) bounds one such game: an adversary that sees the root and asks for openings guesses the output at an index that it did not open.
 No theorem covers a computation that runs between the outputs or after them.
 `prEvent_outputs_pair_keccak256With_le_add` (`Proofs/Vrf/OutputPermutation.lean`) states the case of two different indices with Keccak-256 over a uniform permutation of the `2^1600` states, in place of Keccak-f[1600].
 The permutation is drawn after the secret, the indices and the events are fixed.

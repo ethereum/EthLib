@@ -29,7 +29,7 @@ open OracleSpec OracleComp
 
 A random oracle answers the computation, then the outputs at distinct indices.
 
-The cache and the computation leave unanswered each output input that the outputs can read.
+The cache answers no output input that the outputs can read, and the computation queries none.
 
 The pair then has the law of the computation alone, paired with independent uniform values. -/
 theorem run_prod_seedOutputs_evalDistEq {α : Type} (oa : OracleComp HashSpec α) (seed : Seed)
@@ -83,7 +83,7 @@ theorem run_prod_seedOutputs_evalDistEq {α : Type} (oa : OracleComp HashSpec α
 
 A random oracle answers both, with the outputs at distinct indices.
 
-The cache and the computation leave unanswered each output input that the outputs can read.
+The cache answers no output input that the outputs can read, and the computation queries none.
 
 The second factor is the chance of its event for independent uniform values. -/
 theorem prEvent_prod_seedOutputs_and {α : Type} (oa : OracleComp HashSpec α) (seed : Seed)
