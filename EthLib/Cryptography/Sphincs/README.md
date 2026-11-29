@@ -186,7 +186,7 @@ Definitions that derive a secret take the derivation function as an argument too
   In some run, each of the three counter searches of a request finds its codeword only at its last counter.
   So an adversary that makes `2^30` requests on every run has `q > 2^30 * 3 * 2^32`, and its bound is above about `2^-63.4`.
   The game is stated in `Unforgeability/Bridge/Statement.lean`.
-  Two more theorems charge only the adversary's own calls, and add the scheme's calls for each request (`unforgeable_adversary`, `unforgeable_capped`).
+  Two more theorems count only the adversary's own calls in their budget, and add an upper estimate of the scheme's calls (`unforgeable_adversary`, `unforgeable_capped`).
   The [comparison in `SOUNDNESS.md`](../../../SOUNDNESS.md#budgets-of-the-hash-based-signature-theorems) lists what each theorem charges.
 - Strong unforgeability for the adversary's own calls (`Unforgeability.lean`, `Unforgeability/Permutation.lean`).
   Take an adversary that makes at most `q` hash calls of its own and at most `2^30` signing requests.

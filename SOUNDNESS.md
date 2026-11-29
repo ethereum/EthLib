@@ -253,7 +253,7 @@ Over `2^128`, lane 1 charges `qH + 462`: the verification's `172` calls and the 
 Lane 2 charges `qH + 172`, since the verification's encoding queries and structural queries are disjoint and together at most its `172` calls.
 With one unit for each seed guess, the sum is `2 qH + 636` over `2^128`, that is `(qH + 318) / 2^127`.
 
-`Unforgeability.stronglyUnforgeable_randomPermutationModel` (`Proofs/Xmss/Unforgeability/Permutation.lean`) states the same bound with `H` computed as Keccak-256 over a uniform permutation of the Keccak state.
+`Unforgeability.stronglyUnforgeable_randomPermutationModel` (`Proofs/Xmss/Unforgeability/Permutation.lean`) states a bound of the same form with `H` computed as Keccak-256 over a uniform permutation of the Keccak state.
 The adversary calls the permutation and its inverse, and the budget `qH` counts both kinds of call.
 EthLib proves that Keccak-256 over a uniform permutation is indifferentiable from a random oracle (`keccak256_indifferentiable`, `Proofs/Hash/Keccak/Sponge.lean`).
 Its bound is weaker than Theorem 2 of Bertoni, Daemen, Peeters and Van Assche, as [Keccak](#keccak) explains.

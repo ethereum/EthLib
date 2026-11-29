@@ -202,7 +202,7 @@ With all `2^32` leaf indices signed on every run, `q` exceeds `2^64`, so over th
 Against the game whose signer replies with its error, an adversary forges with probability at most `q / 2^127 + Q exp(-2000)` (`reasonForgeAdvantage_le_exp`, `Unforgeability/SearchFailure.lean`).
 The proof, adapted from leanerVM's, reasons over these same definitions (`Proofs/Xmss/Security/`).
 
-Other theorems charge only the adversary's own calls.
+Other theorems count only the adversary's own calls in their budget.
 In the random oracle model, an adversary with at most `qH` calls of `H` and at most `2^32` requests forges with probability at most `(qH + 318) / 2^127` (`stronglyUnforgeable`, `Unforgeability/AdversaryBudget.lean`).
 In the random-permutation model, `H` is Keccak-256 over a uniform permutation.
 The adversary calls the permutation in both directions, `qH` counts those calls, and the bound is `(qH + 319) / 2^127` (`stronglyUnforgeable_randomPermutationModel`, `Unforgeability/Permutation.lean`).
