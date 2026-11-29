@@ -630,6 +630,30 @@ theorem readCertificate_validity {bytes : ByteArray} {certificate : Certificate}
     · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
   · simp [throw, throwThe, MonadExceptOf.throw] at h
 
+/-- Bytes read as a SignedKey exactly when they are the DER of a SEQUENCE of two OCTET STRINGs.
+
+The key is the content of the first string, and the signature the content of the second. -/
+theorem readSignedKey_eq_ok_iff {bytes key signature : ByteArray} :
+    readSignedKey bytes = .ok (key, signature) ↔ ∃ sequence first last,
+      der (Der.exact 0x30 bytes) = .ok sequence ∧ fields 0x30 sequence = .ok [first, last] ∧
+        first.tag = 4 ∧ last.tag = 4 ∧ first.content = key ∧ last.content = signature := by
+  unfold readSignedKey
+  rw [bind_ok_iff]
+  constructor
+  · rintro ⟨sequence, hs, h⟩
+    obtain ⟨children, hc, h⟩ := bind_ok_iff.mp h
+    rcases children with _ | ⟨first, _ | ⟨last, _ | ⟨other, rest⟩⟩⟩
+    · simp [throw, throwThe, MonadExceptOf.throw] at h
+    · simp [throw, throwThe, MonadExceptOf.throw] at h
+    · simp only [bind_ok_iff, ensure_ok_iff, pure, Except.pure, Except.ok.injEq,
+        Prod.mk.injEq] at h
+      obtain ⟨_, ⟨h1, h2⟩, rfl, rfl⟩ := h
+      exact ⟨sequence, first, last, hs, hc, h1, h2, rfl, rfl⟩
+    · simp [throw, throwThe, MonadExceptOf.throw] at h
+  · rintro ⟨sequence, first, last, hs, hc, h1, h2, rfl, rfl⟩
+    refine ⟨sequence, hs, bind_ok_iff.mpr ⟨[first, last], hc, ?_⟩⟩
+    simp [h1, h2, ensure, bind, Except.bind, pure, Except.pure]
+
 /-! ## The values of the extension errors -/
 
 /-- A list with a repeated value names one that occurs at least twice. -/
