@@ -33,8 +33,9 @@ require "leanprover-community" / "mathlib" @ git "v4.36.0"
 --
 -- The library code never imports it.
 --
--- VCVio's release tag for this Lean version, built against the same Mathlib.
-require VCVio from git "https://github.com/Verified-zkEVM/VCVio.git" @ "v4.36.0"
+-- A commit of VCVio's main branch, built against the same Mathlib.
+require VCVio from git "https://github.com/Verified-zkEVM/VCVio.git" @
+  "de1c84d6a948a3f7f6b379d94dd4358904188b34"
 
 @[default_target]
 lean_lib «EthLib» where

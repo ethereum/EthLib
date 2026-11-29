@@ -410,7 +410,7 @@ theorem isChargeBound_adversaryPhase (c : (unifSpec + hs).Domain → ℕ) {S q n
         (OracleComp (unifSpec + hs)))) + signingOracle scheme) oa).run sk).run c (q + n * S) := by
   have h := hq.add_mul ((isQueryBoundP_iff_isChargeBound _ _ _).1 hn) S
   rw [zero_mul, add_zero] at h
-  refine isChargeBound_run_simulateQ _ (fun t sk => ?_) h sk
+  refine isChargeBound_run_run_simulateQ _ (fun t sk => ?_) h sk
   rcases t with t | request
   · simp only [QueryImpl.add_apply_inl, QueryImpl.ofLift_apply, StateT.run_monadLift,
       adversaryCharge, SignatureAlg.IsSignQuery, ↓reduceIte, zero_mul, add_zero]

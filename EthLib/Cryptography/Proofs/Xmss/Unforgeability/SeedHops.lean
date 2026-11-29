@@ -652,7 +652,7 @@ theorem isQueryBoundP_run_keyed {R : Type}
     ((isQueryBoundP_iff_isChargeBound _ _ _).1 hr) requestQueries
   rw [zero_mul, add_zero] at h
   refine (isQueryBoundP_iff_isChargeBound _ _ _).2
-    (OracleComp.isChargeBound_run_simulateQ impl (fun t sk => ?_) h sk)
+    (OracleComp.isChargeBound_run_run_simulateQ impl (fun t sk => ?_) h sk)
   rcases t with (n | x) | request
   · simpa [SignatureAlg.IsHashQuery, SignatureAlg.IsSignQuery] using
       (isQueryBoundP_iff_isChargeBound _ _ _).1 (hcoin n sk)
