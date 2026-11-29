@@ -10,7 +10,7 @@ import pytest
 
 from ethlib.cryptography import ethash
 from ethlib.cryptography.keccak import keccak256
-from ethlib.execution import rpc, trie
+from ethlib.execution import blocks, rpc, trie
 from ethlib.execution.pow import seal_hash
 from ethlib.serialization import rlp
 from raising import raises
@@ -892,6 +892,68 @@ def test_estimate_is_least(request_text: str) -> None:
         )
     )
     assert answer["error"]["code"] in {800, 801}
+
+
+# A creation whose code returns BLOCKHASH(NUMBER - 1) as one 32-byte word.
+_PARENT_HASH_CODE: Final = "0x600143034060005260206000f3"
+
+
+def _parent_hash_call(block: str) -> str:
+    return json.dumps(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "eth_call",
+            "params": [{"input": _PARENT_HASH_CODE}, block],
+        }
+    )
+
+
+@pytest.mark.parametrize("number", [1, 16, 60])
+def test_call_reads_parent_hash(number: int) -> None:
+    """BLOCKHASH in a call reads the hash of the parent of the block."""
+    chain = replay_chain()
+    (response,) = chain.serve([_parent_hash_call(hex(number))])
+    assert response is not None
+    assert json.loads(response)["result"] == "0x" + block_hash(chain.blocks[number - 1]).hex()
+
+
+def test_call_without_ancestors_fails() -> None:
+    """A call on a block whose 256 ancestors the view lacks fails with code 4444, not with 0."""
+    state = rlp.encode([])
+    genesis = blocks.genesis_block(
+        "dencun",
+        state,
+        timestamp=100,
+        coinbase=bytes(20),
+        difficulty=0,
+        gas_limit=30000000,
+        extra_data=b"",
+        mix_hash=bytes(32),
+        nonce=bytes(8),
+    )
+    item = rlp.decode(genesis)
+    # The number is the ninth field of the header: an empty block 100, with no block before it.
+    item[0][8] = (100).to_bytes(1, "big")
+    lowest = ("dencun", rlp.encode(item))
+    chain = ReplayChain(
+        config={
+            "chainId": 1,
+            "depositContractAddress": "0x" + "00" * 20,
+            "activations": [["dencun", "block", 0]],
+        },
+        state=state,
+        blocks=(lowest,),
+        forkchoice=(block_hash(lowest), bytes(32), bytes(32)),
+        network_id=1,
+    )
+    (response,) = chain.serve([_parent_hash_call("latest")])
+    assert response is not None
+    assert json.loads(response)["error"] == {
+        "code": 4444,
+        "message": "Pruned history unavailable",
+        "data": "call: a block hash before the block",
+    }
 
 
 # Each result that breaks the schema of `eth_createAccessList`, and the error of its check.
