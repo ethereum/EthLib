@@ -447,26 +447,13 @@ private theorem getForkchoiceStore_unrealized {anchorState : BeaconState preset 
     (made : getForkchoiceStore config anchorState anchorBlock = .ok store) {anchorRoot : Root}
     (hashed : SszType.hashTreeRoot anchorBlock = .ok anchorRoot) :
     (store.unrealizedJustifications[anchorRoot]?).isSome := by
-  unfold getForkchoiceStore at made
-  cases stateRoot : SszType.hashTreeRoot anchorState with
-  | error e => simp [stateRoot, bind, Except.bind, Except.mapError] at made
-  | ok stateRoot' =>
-    simp only [stateRoot, Except.mapError, bind, Except.bind] at made
-    split at made
-    · simp [throw, throwThe, MonadExceptOf.throw] at made
-    · cases blockRoot : SszType.hashTreeRoot anchorBlock with
-      | error e => simp [blockRoot] at made
-      | ok anchorRoot' =>
-        simp only [blockRoot] at made
-        cases time : computeTimeAtSlotMs config (secondsToMilliseconds anchorState.genesisTime)
-            anchorState.slot with
-        | error e => simp [time] at made
-        | ok timeMs =>
-          simp only [time, pure, Except.pure, Except.ok.injEq] at made
-          subst made
-          rw [blockRoot] at hashed
-          cases hashed
-          exact isSome_insert_self
+  obtain ⟨anchorRoot', timeMs, stateRoot, blockRoot, time⟩ := reads_of_getForkchoiceStore made
+  simp [getForkchoiceStore, stateRoot, blockRoot, time, Except.mapError, bind, Except.bind,
+    pure, Except.pure] at made
+  subst made
+  rw [blockRoot] at hashed
+  cases hashed
+  exact isSome_insert_self
 
 /-- The entries of a known block, as the statement of the theorem gives them. -/
 private abbrev Entries (anchorBlock : BeaconBlock preset fork) (store : Store preset fork)

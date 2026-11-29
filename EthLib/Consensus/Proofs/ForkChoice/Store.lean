@@ -863,7 +863,7 @@ theorem eq_of_isAncestor_antisymm
 end Store
 
 /-- A new store reads the anchor state root as the block's, then the block root and slot time. -/
-private theorem reads_of_getForkchoiceStore {config : Config}
+theorem reads_of_getForkchoiceStore {config : Config}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {store : Store preset fork}
     (made : getForkchoiceStore config anchorState anchorBlock = .ok store) :

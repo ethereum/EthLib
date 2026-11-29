@@ -304,24 +304,11 @@ private theorem Reachable.boostHeld {anchorState : BeaconState preset fork}
   induction reachable with
   | anchor made =>
     left
-    unfold getForkchoiceStore at made
-    cases stateRoot : Serialization.Ssz.SszType.hashTreeRoot anchorState with
-    | error e => simp [stateRoot, bind, Except.bind, Except.mapError] at made
-    | ok stateRoot' =>
-      simp only [stateRoot, Except.mapError, bind, Except.bind] at made
-      split at made
-      · simp [throw, throwThe, MonadExceptOf.throw] at made
-      · cases blockRoot : Serialization.Ssz.SszType.hashTreeRoot anchorBlock with
-        | error e => simp [blockRoot] at made
-        | ok anchorRoot =>
-          simp only [blockRoot] at made
-          cases time : computeTimeAtSlotMs config (secondsToMilliseconds anchorState.genesisTime)
-              anchorState.slot with
-          | error e => simp [time] at made
-          | ok timeMs =>
-            simp only [time, pure, Except.pure, Except.ok.injEq] at made
-            subst made
-            rfl
+    obtain ⟨anchorRoot, timeMs, stateRoot, blockRoot, time⟩ := reads_of_getForkchoiceStore made
+    simp [getForkchoiceStore, stateRoot, blockRoot, time, Except.mapError, bind, Except.bind,
+      pure, Except.pure] at made
+    subst made
+    rfl
   | tick _ ticked ih =>
     obtain ⟨tickSlot, caught, -, caughtUp, last⟩ := onTick_ok ticked
     have caughtHolds := catchUp_preserves (P := fun s : Store preset fork =>

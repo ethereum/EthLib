@@ -547,24 +547,11 @@ private theorem getForkchoiceStore_unrealizedJustifications {config : Config}
     ∃ anchorRoot, hashTreeRoot anchorBlock = .ok anchorRoot ∧
       store.unrealizedJustifications = (∅ : Std.TreeMap Root Checkpoint).insert anchorRoot
         ⟨getCurrentEpoch anchorState, anchorRoot⟩ := by
-  unfold getForkchoiceStore at made
-  cases stateRoot : hashTreeRoot anchorState with
-  | error e => simp [stateRoot, bind, Except.bind, Except.mapError] at made
-  | ok stateRoot' =>
-    simp only [stateRoot, Except.mapError, bind, Except.bind] at made
-    split at made
-    · simp [throw, throwThe, MonadExceptOf.throw] at made
-    · cases blockRoot : hashTreeRoot anchorBlock with
-      | error e => simp [blockRoot] at made
-      | ok anchorRoot =>
-        simp only [blockRoot] at made
-        cases time : computeTimeAtSlotMs config (secondsToMilliseconds anchorState.genesisTime)
-            anchorState.slot with
-        | error e => simp [time] at made
-        | ok timeMs =>
-          simp only [time, pure, Except.pure, Except.ok.injEq] at made
-          subst made
-          exact ⟨anchorRoot, rfl, rfl⟩
+  obtain ⟨anchorRoot, timeMs, stateRoot, blockRoot, time⟩ := reads_of_getForkchoiceStore made
+  simp [getForkchoiceStore, stateRoot, blockRoot, time, Except.mapError, bind, Except.bind,
+    pure, Except.pure] at made
+  subst made
+  exact ⟨anchorRoot, blockRoot, rfl⟩
 
 namespace Store
 
