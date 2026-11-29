@@ -75,5 +75,5 @@ py_devp2p_session(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_devp2p_session, args, 2, DEVP2P_ERROR);
+  return call_pyvalue_export(eth_devp2p_session, args, 3, DEVP2P_ERROR);
 }

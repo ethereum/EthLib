@@ -121,15 +121,18 @@ def makeAuthExport (staticKey ephemeralKey nonce recipient r iv padding : ByteAr
   let q ← readPublicKey recipient
   toResult none (makeAuth keys q (← readSealing r iv padding))
 
-/-- The recipient's answer to `auth`: the packet `ack`, and the 128 bytes of its secrets. -/
+/-- The recipient's answer to `auth`: `ack`, the 128 bytes of its secrets, and the peer's key. -/
 def respondOf (args : ByteArray × ByteArray × ByteArray × ByteArray × ByteArray × ByteArray ×
-    ByteArray × ByteArray) : Result (ByteArray × ByteArray) := do
+    ByteArray × ByteArray) : Result (ByteArray × ByteArray × ByteArray) := do
   let (staticKey, ephemeralKey, nonce, r, iv, padding, auth, probe) := args
   let keys ← readKeys staticKey ephemeralKey nonce
-  let (ack, secrets) ← toResult none (respond keys (← readSealing r iv padding) auth)
-  return (ack, secretsBytes secrets probe)
+  let (ack, remote, secrets) ← toResult none (respond keys (← readSealing r iv padding) auth)
+  -- The initiator's static key crosses as the 64 bytes `x || y`, the form of a Hello's node ID.
+  return (ack, secretsBytes secrets probe, ⟨(encodePublicKey remote).toArray⟩)
 
-/-- The recipient's answer to `auth`: the packet `ack`, and the 128 bytes of its secrets.
+/-- The recipient's answer to `auth`: `ack`, the 128 bytes of its secrets, and the peer's key.
+
+The key is the initiator's static public key, as the 64 bytes `x || y`.
 
 The arguments are the static key, the ephemeral key, the nonce, `r`, the IV and the padding.
 

@@ -142,9 +142,10 @@ theorem readFrames_writeFrames {st : FrameState} {frames : List ByteArray} {byte
 
 /-- After an honest handshake, the recipient reads back the frame data that the initiator writes. -/
 theorem readFrames_of_respond_initiator {initiator recipient : Keys} {sealingI sealingR : Sealing}
-    {auth ack : ByteArray} {secrets mine : Secrets} {frames : List ByteArray} {bytes : ByteArray}
+    {auth ack : ByteArray} {remote : Cryptography.Secp256k1.Point} {secrets mine : Secrets}
+    {frames : List ByteArray} {bytes : ByteArray}
     (hauth : makeAuth initiator (mul recipient.staticKey generator) sealingI = .ok auth)
-    (hresp : respond recipient sealingR auth = .ok (ack, secrets))
+    (hresp : respond recipient sealingR auth = .ok (ack, remote, secrets))
     (hmine : finish initiator auth ack = .ok mine)
     (h : writeFrames mine.egress frames = .ok bytes) :
     readFrames bytes.size secrets.ingress bytes 0 = .ok frames := by
@@ -155,9 +156,10 @@ theorem readFrames_of_respond_initiator {initiator recipient : Keys} {sealingI s
 
 /-- After an honest handshake, the initiator reads back the frame data that the recipient writes. -/
 theorem readFrames_of_respond_recipient {initiator recipient : Keys} {sealingI sealingR : Sealing}
-    {auth ack : ByteArray} {secrets mine : Secrets} {frames : List ByteArray} {bytes : ByteArray}
+    {auth ack : ByteArray} {remote : Cryptography.Secp256k1.Point} {secrets mine : Secrets}
+    {frames : List ByteArray} {bytes : ByteArray}
     (hauth : makeAuth initiator (mul recipient.staticKey generator) sealingI = .ok auth)
-    (hresp : respond recipient sealingR auth = .ok (ack, secrets))
+    (hresp : respond recipient sealingR auth = .ok (ack, remote, secrets))
     (hmine : finish initiator auth ack = .ok mine)
     (h : writeFrames secrets.egress frames = .ok bytes) :
     readFrames bytes.size mine.ingress bytes 0 = .ok frames := by

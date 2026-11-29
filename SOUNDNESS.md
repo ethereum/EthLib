@@ -3138,11 +3138,17 @@ For an account in the state, it proves that the words are those of `eth_getStora
 `receive` (`Networking/Devp2p/Session.lean`) follows an RLPx session after the handshake, frame by frame.
 It follows ["p2p" Capability](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/rlpx.md#p2p-capability), [Message Encoding](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/rlpx.md#message-encoding) and [Message ID-based Multiplexing](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/rlpx.md#message-id-based-multiplexing) in `rlpx.md`.
 Before the peer's Hello, only Hello and Disconnect pass, and Hello opens the session.
+The Hello must name the static key that the RLPx handshake authenticated; `rlpx.md` does not say so.
+Checking it is an EthLib choice: a Hello with another key gets a Disconnect for an unexpected identity, `0x09`, and closes the session.
+Without the check, a peer could claim any node ID in its Hello while it holds only its own key.
 In an active session, a Ping asks for a Pong.
 After a Disconnect, every frame is rejected.
 An ID from `0x10` on goes to the shared capability that holds it, and `route` gives that capability and the relative ID.
 
-`receive_beforeHello`, `receive_hello_active`, `receive_ping` and `receive_closed` (`Networking/Proofs/Devp2p/Session.lean`) state these steps.
+`receive_beforeHello`, `receive_hello_active`, `receive_hello_unexpectedIdentity`, `receive_ping` and `receive_closed` (`Networking/Proofs/Devp2p/Session.lean`) state these steps.
+`receive_hello_of_respond` joins the two.
+The key that the recipient's handshake returns is the one that `initiator-pubk` of `auth` encodes, and a Hello that names another key gets that Disconnect.
+`exists_readAuth_of_respond` and `encodePublicKey_readAuth` (`Networking/Proofs/Rlpx/Handshake.lean`) state that link, and `remote_of_respond` that after an honest `auth` the key is the initiator's static public key.
 `route_negotiate` states that each ID a shared capability holds routes to it, and `route_negotiate_of_lt` that no ID below `0x10` does.
 `route_injective` states that two IDs never route to one place, and `route_comm` that both peers route every ID the same way.
 `Message.ofItem_eq_ok_iff` (`Networking/Proofs/Devp2p/P2p.lean`) states that a message is read only from its own ID and its own items, and that only Hello takes further items after its fields.

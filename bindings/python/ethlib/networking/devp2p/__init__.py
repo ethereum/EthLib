@@ -26,10 +26,10 @@ def route(
 
 
 def session(
-    hello: bytes, frames: Sequence[bytes]
-) -> list[tuple[str, str, bytes, int, int, bytes, bool]]:
-    """The outcomes of the frames a session receives in turn, from before the peer's Hello."""
-    return _native.devp2p_session(hello, list(frames))
+    hello: bytes, remote: bytes, frames: Sequence[bytes]
+) -> list[tuple[str, str, bytes, int, int, bytes, bool, int | None]]:
+    """The outcomes of the frames a session with the peer key `remote` receives in turn."""
+    return _native.devp2p_session(hello, remote, list(frames))
 
 
 __all__ = ["Devp2pError", "decode_message", "encode_message", "route", "session"]

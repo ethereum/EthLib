@@ -201,7 +201,7 @@ GENERATOR_XY = bytes.fromhex(
             Devp2pError,
             0,
             "our Hello: message is not RLP of the expected shape",
-            lambda: devp2p.session(b"", []),
+            lambda: devp2p.session(b"", bytes(64), []),
             id="devp2p-session",
         ),
         # Ten bytes are too few for a header and a packet type.

@@ -14,7 +14,16 @@ from raising import raises
 # Repository: ethereum/devp2p
 # Commit: 277ceb399c15df86efb17d51eb58200c26879784
 
-NODE_ID = bytes(range(64))
+# The peer's static key from the handshake, as the 64 bytes `x || y`: the generator G of secp256k1.
+NODE_ID = bytes.fromhex(
+    "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+    "483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8"
+)
+# Another key: the point 2G.
+OTHER_ID = bytes.fromhex(
+    "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5"
+    "1ae168fea63dc339a3c58419466ceaeef7f632653266d0e1236431a950cfe52a"
+)
 
 # The data of a Ping or a Pong, the empty RLP list.
 EMPTY = b"\xc0"
@@ -84,51 +93,60 @@ def test_route(message_id: int, expected: tuple[bytes, int, int] | None) -> None
 
 def test_hello_ping_and_capability() -> None:
     account_range = rlp.encode([_int(7), [], []])
-    outcomes = devp2p.session(OURS, [THEIRS, PING, _frame(0x23, account_range)])
+    outcomes = devp2p.session(OURS, NODE_ID, [THEIRS, PING, _frame(0x23, account_range)])
     assert outcomes == [
-        ("active", "p2p", b"", 0, 0x00, THEIRS[1:], False),
-        ("active", "p2p", b"", 0, 0x02, EMPTY, True),
-        ("active", "capability", b"snap", 1, 0x01, account_range, False),
+        ("active", "p2p", b"", 0, 0x00, THEIRS[1:], False, None),
+        ("active", "p2p", b"", 0, 0x02, EMPTY, True, None),
+        ("active", "capability", b"snap", 1, 0x01, account_range, False, None),
     ]
 
 
 def test_pong_needs_no_answer() -> None:
     pong = devp2p.encode_message(True, _id(3) + EMPTY)
-    assert devp2p.session(OURS, [THEIRS, pong])[1] == ("active", "p2p", b"", 0, 0x03, EMPTY, False)
+    assert devp2p.session(OURS, NODE_ID, [THEIRS, pong])[1] == (
+        "active",
+        "p2p",
+        b"",
+        0,
+        0x03,
+        EMPTY,
+        False,
+        None,
+    )
 
 
 def test_disconnect_closes() -> None:
-    outcomes = devp2p.session(OURS, [THEIRS, _disconnect(0x04, True)])
-    assert outcomes[1] == ("closed", "p2p", b"", 0, 0x01, rlp.encode([_int(0x04)]), False)
+    outcomes = devp2p.session(OURS, NODE_ID, [THEIRS, _disconnect(0x04, True)])
+    assert outcomes[1] == ("closed", "p2p", b"", 0, 0x01, rlp.encode([_int(0x04)]), False, None)
 
 
 def test_disconnect_before_hello() -> None:
     # A Disconnect before Hello is read uncompressed, as Hello is.
-    outcomes = devp2p.session(OURS, [_disconnect(0x10, False)])
-    assert outcomes == [("closed", "p2p", b"", 0, 0x01, rlp.encode([_int(0x10)]), False)]
+    outcomes = devp2p.session(OURS, NODE_ID, [_disconnect(0x10, False)])
+    assert outcomes == [("closed", "p2p", b"", 0, 0x01, rlp.encode([_int(0x10)]), False, None)]
 
 
 def test_unknown_version_is_accepted() -> None:
     """A Hello of another version opens the session, without Snappy below version 5."""
     old = _hello([(b"eth", 69)], version=4)
-    outcomes = devp2p.session(OURS, [old, _id(2) + EMPTY])
-    assert outcomes[1] == ("active", "p2p", b"", 0, 0x02, EMPTY, True)
+    outcomes = devp2p.session(OURS, NODE_ID, [old, _id(2) + EMPTY])
+    assert outcomes[1] == ("active", "p2p", b"", 0, 0x02, EMPTY, True, None)
 
 
 def test_before_hello() -> None:
     with raises(devp2p.Devp2pError, "frame 0: message ID 2 came before the peer's Hello") as error:
-        devp2p.session(OURS, [PING])
+        devp2p.session(OURS, NODE_ID, [PING])
     assert error.value.code == 1
 
 
 def test_capability_before_hello() -> None:
     with raises(devp2p.Devp2pError, "frame 0: message ID 35 came before the peer's Hello"):
-        devp2p.session(OURS, [_frame(0x23, rlp.encode([_int(7), [], []]))])
+        devp2p.session(OURS, NODE_ID, [_frame(0x23, rlp.encode([_int(7), [], []]))])
 
 
 def test_second_hello() -> None:
     with raises(devp2p.Devp2pError, "frame 1: a second Hello came in an active session") as error:
-        devp2p.session(OURS, [THEIRS, THEIRS])
+        devp2p.session(OURS, NODE_ID, [THEIRS, THEIRS])
     assert error.value.code == 2
 
 
@@ -136,7 +154,7 @@ def test_second_hello() -> None:
 def test_unknown_id(message_id: int) -> None:
     message = f"frame 1: message ID {message_id} belongs to no shared capability"
     with raises(devp2p.Devp2pError, message) as error:
-        devp2p.session(OURS, [THEIRS, _frame(message_id, EMPTY)])
+        devp2p.session(OURS, NODE_ID, [THEIRS, _frame(message_id, EMPTY)])
     assert error.value.code == 3
 
 
@@ -147,7 +165,7 @@ def test_too_large_uncompressed() -> None:
     with raises(
         devp2p.Devp2pError, f"frame 1: message data has {2**24 + 1} bytes, more than {2**24}"
     ) as error:
-        devp2p.session(OURS, [old, frame])
+        devp2p.session(OURS, NODE_ID, [old, frame])
     assert error.value.code == 5
 
 
@@ -158,24 +176,47 @@ def test_too_large_compressed() -> None:
     with raises(
         devp2p.Devp2pError, f"frame 1: message decompresses to {2**24 + 1} bytes, more than {2**24}"
     ) as error:
-        devp2p.session(OURS, [THEIRS, _id(0x10) + header])
+        devp2p.session(OURS, NODE_ID, [THEIRS, _id(0x10) + header])
     assert error.value.code == 13
 
 
 def test_closed() -> None:
     with raises(devp2p.Devp2pError, "frame 2: a frame came after a Disconnect") as error:
-        devp2p.session(OURS, [THEIRS, _disconnect(0x00, True), PING])
+        devp2p.session(OURS, NODE_ID, [THEIRS, _disconnect(0x00, True), PING])
     assert error.value.code == 4
 
 
 def test_message_error() -> None:
     """A Ping that is not compressed after Hello does not decode, with the code of its error."""
     with raises(devp2p.Devp2pError, "frame 1: message is not a valid Snappy block") as error:
-        devp2p.session(OURS, [THEIRS, _id(2) + EMPTY])
+        devp2p.session(OURS, NODE_ID, [THEIRS, _id(2) + EMPTY])
     assert error.value.code == 12
+
+
+def test_hello_of_another_key_disconnects() -> None:
+    """A Hello with another node key than the handshake's gets a Disconnect, reason 0x09."""
+    outcomes = devp2p.session(OURS, OTHER_ID, [THEIRS])
+    assert outcomes == [("closed", "none", b"", 0, 0, b"", False, 0x09)]
+
+
+def test_frame_after_unexpected_identity() -> None:
+    with raises(devp2p.Devp2pError, "frame 1: a frame came after a Disconnect"):
+        devp2p.session(OURS, OTHER_ID, [THEIRS, PING])
+
+
+def test_peer_key_must_be_64_bytes() -> None:
+    with raises(devp2p.Devp2pError, "peer key has 33 bytes, expected 64") as error:
+        devp2p.session(OURS, bytes(33), [])
+    assert error.value.code == 0
+
+
+def test_peer_key_must_be_on_the_curve() -> None:
+    with raises(devp2p.Devp2pError, "peer key is not a point of the curve") as error:
+        devp2p.session(OURS, bytes(64), [])
+    assert error.value.code == 0
 
 
 def test_our_hello_must_be_hello() -> None:
     with raises(devp2p.Devp2pError, "our Hello is another message") as error:
-        devp2p.session(_id(2) + EMPTY, [])
+        devp2p.session(_id(2) + EMPTY, NODE_ID, [])
     assert error.value.code == 0

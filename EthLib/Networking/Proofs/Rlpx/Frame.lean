@@ -508,9 +508,9 @@ After an honest handshake, the initiator's sending state is the recipient's rece
 The initiator's receiving state is the recipient's sending state.
 -/
 theorem egress_ingress_of_respond {initiator recipient : Keys} {sealingI sealingR : Sealing}
-    {auth ack : ByteArray} {secrets : Secrets}
+    {auth ack : ByteArray} {remote : Secp256k1.Point} {secrets : Secrets}
     (hauth : makeAuth initiator (mul recipient.staticKey generator) sealingI = .ok auth)
-    (hresp : respond recipient sealingR auth = .ok (ack, secrets)) :
+    (hresp : respond recipient sealingR auth = .ok (ack, remote, secrets)) :
     ∃ mine, finish initiator auth ack = .ok mine ∧ mine.egress = secrets.ingress ∧
       mine.ingress = secrets.egress :=
   ⟨_, finish_respond hauth hresp, rfl, rfl⟩

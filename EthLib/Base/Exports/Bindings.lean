@@ -1542,8 +1542,8 @@ def bindings : List Binding := [
       "tuple[bytes, int, int] | None",
     [], some "Devp2pError"⟩,
   ⟨"devp2p_session", `EthLib.Execution.Network.Exports.sessionExport,
-    "(hello: bytes, frames: list[bytes]) -> " ++
-      "list[tuple[str, str, bytes, int, int, bytes, bool]]",
+    "(hello: bytes, remote: bytes, frames: list[bytes]) -> " ++
+      "list[tuple[str, str, bytes, int, int, bytes, bool, int | None]]",
     [`EthLib.Networking.Devp2p.SessionError], some "Devp2pError"⟩,
   ⟨"discv4_decode", `EthLib.Networking.Discv4.Exports.decodeExport,
     "(packet: bytes) -> bytes",
@@ -1944,7 +1944,7 @@ def bindings : List Binding := [
       `EthLib.Networking.Rlpx.Ecies.EciesError], some "RlpxError"⟩,
   ⟨"rlpx_respond", `EthLib.Networking.Rlpx.Exports.respondExport,
     "(static_key: bytes, ephemeral_key: bytes, nonce: bytes, r: bytes, iv: bytes, " ++
-      "padding: bytes, auth: bytes, probe: bytes) -> tuple[bytes, bytes]",
+      "padding: bytes, auth: bytes, probe: bytes) -> tuple[bytes, bytes, bytes]",
     [`EthLib.Networking.Rlpx.HandshakeError,
       `EthLib.Networking.Rlpx.Ecies.EciesError], some "RlpxError"⟩,
   ⟨"rlpx_recipient_secrets", `EthLib.Networking.Rlpx.Exports.recipientSecretsExport,

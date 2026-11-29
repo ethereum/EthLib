@@ -339,9 +339,13 @@ def deriveSecrets (initiator : Bool) (ephemeralKey initiatorNonce recipientNonce
   -- Recipient: `egress-mac` is the state of `ack`, and `ingress-mac` the state of `auth`.
   else ⟨aesSecret, macSecret, ackMac, authMac⟩
 
-/-- The recipient's answer to `auth`: the packet `ack` and the secrets of the session. -/
+/-- The recipient's answer to `auth`: the packet `ack`, the initiator's key and the secrets.
+
+The key is the static public key that `auth` names, `initiator-pubk`.
+
+The peer proves that it holds that key when its first frame passes the MAC of the session. -/
 def respond (keys : Keys) (sealing : Sealing) (auth : ByteArray) :
-    Except HandshakeError (ByteArray × Secrets) := do
+    Except HandshakeError (ByteArray × Point × Secrets) := do
   -- Step 2: the recipient decrypts and verifies `auth`.
   let (msg, remoteStatic, remoteEphemeral) ← readAuth keys.staticKey auth
   -- Step 3: the recipient generates `ack`, encrypted to `initiator-pubk`.
@@ -349,7 +353,7 @@ def respond (keys : Keys) (sealing : Sealing) (auth : ByteArray) :
   -- `ephemeral-key = ecdh.agree(ephemeral-privkey, remote-ephemeral-pubk)`.
   let shared ← (ecdh keys.ephemeralKey remoteEphemeral).mapError .secp256k1
   -- Step 4: the recipient derives the secrets; its first frame is left to the caller.
-  return (ack, deriveSecrets false shared msg.initiatorNonce keys.nonce auth ack)
+  return (ack, remoteStatic, deriveSecrets false shared msg.initiatorNonce keys.nonce auth ack)
 
 /-- The initiator's secrets of the session, once `ack` answers its `auth`. -/
 def finish (keys : Keys) (auth ack : ByteArray) : Except HandshakeError Secrets := do
