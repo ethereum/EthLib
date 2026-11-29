@@ -1,29 +1,21 @@
 """Tests of `check_python_comments.py` on planted Python text and on a small git repository."""
 
 import contextlib
-import importlib.util
 import io
+import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-
-# Load the script by path: `scripts` is not a package.
-spec = importlib.util.spec_from_file_location(
-    "check_python_comments", HERE / "check_python_comments.py"
-)
-assert spec and spec.loader
-check = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(check)
+import check_python_comments as check
 
 MESSAGE = "sentence runs onto this line; give each sentence a line of its own"
 
 
-def wraps(text: str, changed: set[int] | None = None) -> list[int]:
-    return [finding.line for finding in check.check_text("t.py", text, changed)]
+def wraps(text: str) -> list[int]:
+    return [finding.line for finding in check.check_text("t.py", text)]
 
 
 class WrappedSentences(unittest.TestCase):
@@ -115,12 +107,6 @@ class WrappedSentences(unittest.TestCase):
     def test_strings_are_not_comments(self):
         self.assertEqual(wraps('x = """\n# One\n# two.\n"""\n'), [])
 
-    def test_only_changed_pairs(self):
-        text = "# One\n# two\n# three.\n"
-        self.assertEqual(wraps(text, {1}), [2])
-        self.assertEqual(wraps(text, {3}), [3])
-        self.assertEqual(wraps(text, set()), [])
-
 
 class Modes(unittest.TestCase):
     def git(self, root: Path, *args: str) -> None:
@@ -132,39 +118,6 @@ class Modes(unittest.TestCase):
         with mock.patch.object(check, "ROOT", root), contextlib.redirect_stdout(out):
             status = check.main(["check_python_comments.py", *args])
         return status, out.getvalue()
-
-    def test_branch(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            self.git(root, "init", "-q", "-b", "base")
-            old = "# One\n# two.\nx = 1\n"
-            (root / "old.py").write_text(old)
-            self.git(root, "add", ".")
-            self.git(root, "commit", "-q", "-m", "base")
-            self.git(root, "checkout", "-q", "-b", "topic")
-            (root / "old.py").write_text(old + "# Three\n# four.\n")
-            (root / "new.py").write_text("# One\n# two.\n")
-            self.git(root, "add", ".")
-            self.git(root, "commit", "-q", "-m", "topic")
-            # A new file that is not added: `git diff` alone does not list it.
-            (root / "untracked.py").write_text("# One\n# two.\n")
-
-            with mock.patch.object(check, "ROOT", root):
-                self.assertEqual(
-                    check.changed_lines("base"),
-                    {"new.py": {1, 2}, "old.py": {4, 5}, "untracked.py": {1, 2}},
-                )
-            status, out = self.run_main(root, "--base", "base")
-            self.assertEqual(status, 1)
-            self.assertEqual(
-                out.splitlines(),
-                [
-                    f"new.py:2: {MESSAGE}",
-                    f"old.py:5: {MESSAGE}",
-                    f"untracked.py:2: {MESSAGE}",
-                    "3 wrapped comment line(s).",
-                ],
-            )
 
     def test_all_tracked_files(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -187,6 +140,29 @@ class Modes(unittest.TestCase):
             )
             (root / "old.py").write_text("# One.\n# Two.\n")
             self.assertEqual(self.run_main(root, "--all"), (0, "No wrapped comment lines.\n"))
+
+    def usage_error(self, root: Path, *args: str) -> str:
+        stderr = io.StringIO()
+        with self.assertRaises(SystemExit) as raised, contextlib.redirect_stderr(stderr):
+            self.run_main(root, *args)
+        self.assertEqual(raised.exception.code, 2)
+        return stderr.getvalue().splitlines()[-1].partition(": error: ")[2]
+
+    def test_one_mode_exactly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for args in ((), ("--all", "a.py")):
+                with self.subTest(args=args):
+                    message = self.usage_error(Path(tmp), *args)
+                    self.assertEqual(message, "give --all or at least one file")
+
+    def test_all_outside_a_repository_is_a_usage_error(self):
+        environment = {"LC_ALL": "C", "LANGUAGE": "C", "GIT_CEILING_DIRECTORIES": "/"}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, environment):
+            self.assertEqual(
+                self.usage_error(Path(tmp), "--all"),
+                "git ls-files -z -- '*.py':"
+                " fatal: not a git repository (or any of the parent directories): .git",
+            )
 
 
 if __name__ == "__main__":

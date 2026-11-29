@@ -3,11 +3,12 @@
 import argparse
 import io
 import re
-import subprocess
 import sys
 import tokenize
 from dataclasses import dataclass
 from pathlib import Path
+
+from git_files import GitError, git
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -117,79 +118,37 @@ def wrapped_lines(comment: list[tuple[int, str]]) -> list[int]:
     return out
 
 
-def check_text(path: str, text: str, changed: set[int] | None) -> list[Finding]:
-    """
-    The wrapped sentences of one Python file that touch a changed line.
-
-    With no set of changed lines, every line counts as changed.
-    """
-    found = []
-    for comment in comments(text):
-        numbers = [number for number, _ in comment]
-        for number in wrapped_lines(comment):
-            # A pair of lines fails when the branch changes at least one of them.
-            previous = numbers[numbers.index(number) - 1]
-            if changed is None or number in changed or previous in changed:
-                found.append(Finding(path, number))
-    return found
-
-
-def git(*args: str) -> str:
-    """The standard output of a git command run at the root of the repository."""
-    return subprocess.run(
-        ["git", *args], check=True, capture_output=True, text=True, cwd=ROOT
-    ).stdout
-
-
-def changed_lines(base: str) -> dict[str, set[int]]:
-    """Map each Python file that the branch adds or changes to the line numbers that it adds."""
-    merge_base = git("merge-base", base, "HEAD").strip()
-    diff = git("diff", "--unified=0", "--no-color", "--no-ext-diff", merge_base, "--", "*.py")
-    result: dict[str, set[int]] = {}
-    path = None
-    for line in diff.splitlines():
-        if line.startswith("+++ "):
-            target = line[4:]
-            path = target[2:] if target.startswith("b/") else None
-            continue
-        hunk = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", line)
-        if hunk and path is not None:
-            first = int(hunk.group(1))
-            count = int(hunk.group(2)) if hunk.group(2) is not None else 1
-            result.setdefault(path, set()).update(range(first, first + count))
-    # `git diff` lists no untracked file, so every line of a new file that is not yet added counts.
-    untracked = git("ls-files", "-z", "--others", "--exclude-standard", "--", "*.py")
-    for path in filter(None, untracked.split("\0")):
-        count = len((ROOT / path).read_text(encoding="utf-8").splitlines())
-        result[path] = set(range(1, count + 1))
-    return result
+def check_text(path: str, text: str) -> list[Finding]:
+    """The wrapped sentences of one Python file."""
+    return [
+        Finding(path, number) for comment in comments(text) for number in wrapped_lines(comment)
+    ]
 
 
 def main(argv: list[str]) -> int:
     """Print each wrapped sentence of the files, and return the exit code."""
     parser = argparse.ArgumentParser(description=__doc__.strip())
-    parser.add_argument("--base", help="check the lines changed since the merge base with BASE")
     parser.add_argument("--all", action="store_true", help="check every tracked Python file")
-    parser.add_argument("files", nargs="*", help="check every line of these files")
+    parser.add_argument("files", nargs="*", help="check these files")
     parser.add_argument("--github", action="store_true", help="print GitHub annotations")
     args = parser.parse_args(argv[1:])
-    if sum((bool(args.base), bool(args.files), args.all)) != 1:
-        parser.error("give one of --base, --all or at least one file")
-    if args.base:
-        targets = sorted(changed_lines(args.base).items())
-        root = ROOT
-    elif args.all:
-        tracked = git("ls-files", "-z", "--", "*.py")
-        targets = [(path, None) for path in sorted(filter(None, tracked.split("\0")))]
+    if args.all == bool(args.files):
+        parser.error("give --all or at least one file")
+    if args.all:
+        try:
+            tracked = git(ROOT, "ls-files", "-z", "--", "*.py")
+        except GitError as error:
+            parser.error(str(error))
+        paths = sorted(filter(None, tracked.split("\0")))
         root = ROOT
     else:
-        targets = [(name, None) for name in args.files]
+        paths = args.files
         root = Path.cwd()
     found = []
-    for path, lines in targets:
+    for path in paths:
         if not (root / path).is_file():
             continue
-        found += check_text(path, (root / path).read_text(encoding="utf-8"), lines)
+        found += check_text(path, (root / path).read_text(encoding="utf-8"))
     message = "sentence runs onto this line; give each sentence a line of its own"
     for item in found:
         if args.github:

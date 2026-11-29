@@ -1,21 +1,15 @@
 """Tests of `check_lean_layout.py` on planted Lean text and on a small git repository."""
 
 import contextlib
-import importlib.util
 import io
-import subprocess
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-
-# Load the script by path: `scripts` is not a package.
-spec = importlib.util.spec_from_file_location("check_lean_layout", HERE / "check_lean_layout.py")
-assert spec and spec.loader
-layout = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(layout)
+import check_lean_layout as layout
+from git_repository import GitRepositoryTestCase
 
 URL = "https://example.org/" + "a" * 120
 
@@ -130,6 +124,7 @@ FORK_ID_RULE = (
 
 
 WRAP_MESSAGE = "sentence runs onto this line; give each sentence a line of its own"
+PAIR_MESSAGE = "comment has two sentence lines in a row; put a blank line between them"
 
 
 class WrappedSentences(unittest.TestCase):
@@ -197,78 +192,105 @@ class WrappedSentences(unittest.TestCase):
         self.assertEqual(len(layout.check_text("T.lean", text, None)), 3)
 
 
-class ChangedLines(unittest.TestCase):
-    def git(self, root: Path, *args: str) -> None:
-        config = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
-        subprocess.run(["git", *config, *args], cwd=root, check=True, capture_output=True)
+class ChangedLines(GitRepositoryTestCase):
+    def run_main(self, *args: str) -> tuple[int, list[str]]:
+        out = io.StringIO()
+        with mock.patch.object(layout, "ROOT", self.root), contextlib.redirect_stdout(out):
+            status = layout.main(["check_lean_layout.py", *args])
+        return status, out.getvalue().splitlines()
 
     def test_branch(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            self.git(root, "init", "-q", "-b", "base")
-            old = "x" * 101 + "\n/-- One.\nTwo. -/\ndef x := 1\n"
-            (root / "Old.lean").write_text(old)
-            (root / "Doc.md").write_text("y" * 101 + "\n")
-            self.git(root, "add", ".")
-            self.git(root, "commit", "-q", "-m", "base")
-            self.git(root, "checkout", "-q", "-b", "topic")
-            (root / "Old.lean").write_text(old + "-- Three.\n")
-            (root / "New.lean").write_text("-- One.\n-- Two.\n")
-            (root / "Doc.md").write_text("y" * 102 + "\n")
-            self.git(root, "add", ".")
-            self.git(root, "commit", "-q", "-m", "topic")
+        old = "x" * 101 + "\n/-- One.\nTwo. -/\ndef x := 1\n"
+        self.commit({"Old.lean": old, "Doc.md": "y" * 101 + "\n"})
+        self.git("checkout", "-q", "-b", "topic")
+        self.commit(
+            {
+                "Old.lean": old + "-- Three.\n",
+                "New.lean": "-- One.\n-- Two.\n",
+                "Doc.md": "y" * 102 + "\n",
+            }
+        )
+        self.assertEqual(
+            self.run_main("--base", "base"),
+            (1, [f"New.lean:2: {PAIR_MESSAGE}", "1 layout finding(s)."]),
+        )
 
-            with mock.patch.object(layout, "ROOT", root):
-                self.assertEqual(
-                    layout.changed_lines("base"), {"New.lean": {1, 2}, "Old.lean": {5}}
-                )
-                out = io.StringIO()
-                with contextlib.redirect_stdout(out):
-                    status = layout.main(["check_lean_layout.py", "--base", "base"])
-            self.assertEqual(status, 1)
-            self.assertIn("New.lean:2:", out.getvalue())
-            self.assertNotIn("Old.lean", out.getvalue())
+    def test_git_settings_of_the_checkout_change_nothing(self):
+        self.commit({"Old.lean": "def x := 1\n", "Café.lean": "def y := 1\n"})
+        self.write({"Old.lean": "def x := 1\n" + "z" * 101 + "\n", "Café.lean": "-- A.\n-- B.\n"})
+        expected = (
+            1,
+            [
+                f"Café.lean:2: {PAIR_MESSAGE}",
+                "Old.lean:2: line has 101 characters, more than 100",
+                "2 layout finding(s).",
+            ],
+        )
+        for option in ("diff.noprefix", "diff.mnemonicPrefix", "core.quotePath"):
+            with self.subTest(option=option):
+                self.git("config", option, "true")
+                try:
+                    self.assertEqual(self.run_main("--base", "base"), expected)
+                finally:
+                    self.git("config", "--unset", option)
 
     def test_untracked_file(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            self.git(root, "init", "-q", "-b", "base")
-            (root / "Old.lean").write_text("def x := 1\n")
-            self.git(root, "add", ".")
-            self.git(root, "commit", "-q", "-m", "base")
-            # A new file that is not added: `git diff` alone does not list it.
-            (root / "New.lean").write_text("-- One.\n-- Two.\n" + "z" * 101 + "\n")
-            (root / "Ignored.lean").write_text("w" * 101 + "\n")
-            (root / ".gitignore").write_text("Ignored.lean\n")
+        self.commit({"Old.lean": "def x := 1\n"})
+        # A new file that is not added: `git diff` alone does not list it.
+        self.write({"New.lean": "-- One.\n-- Two.\n" + "z" * 101 + "\n"})
+        self.write({"Ignored.lean": "w" * 101 + "\n", ".gitignore": "Ignored.lean\n"})
+        self.assertEqual(
+            self.run_main("--base", "base"),
+            (
+                1,
+                [
+                    f"New.lean:2: {PAIR_MESSAGE}",
+                    "New.lean:3: line has 101 characters, more than 100",
+                    "2 layout finding(s).",
+                ],
+            ),
+        )
 
-            with mock.patch.object(layout, "ROOT", root):
-                self.assertEqual(layout.changed_lines("base"), {"New.lean": {1, 2, 3}})
-                out = io.StringIO()
-                with contextlib.redirect_stdout(out):
-                    status = layout.main(["check_lean_layout.py", "--base", "base"])
-            self.assertEqual(status, 1)
-            self.assertIn("New.lean:2:", out.getvalue())
-            self.assertIn("New.lean:3:", out.getvalue())
-            self.assertNotIn("Ignored.lean", out.getvalue())
+    def test_a_link_is_never_read(self):
+        # The target lies outside the checkout, where the check has nothing to read.
+        with tempfile.TemporaryDirectory() as outside:
+            target = Path(outside) / "Outside.lean"
+            target.write_text("o" * 101 + "\n")
+            self.commit({"Old.lean": "def x := 1\n"})
+            (self.root / "Link.lean").symlink_to(target)
+            self.git("add", "Link.lean")
+            self.assertEqual(self.run_main("--base", "base"), (0, ["No layout findings."]))
+            self.git("commit", "-q", "-m", "link")
+            self.assertEqual(self.run_main("--all"), (0, ["No layout findings."]))
+
+    def test_a_tracked_file_deleted_from_the_working_tree_is_not_read(self):
+        self.commit({"Gone.lean": "-- One\n-- two.\n", "Kept.lean": "def x := 1\n"})
+        (self.root / "Gone.lean").unlink()
+        self.assertEqual(self.run_main("--all"), (0, ["No layout findings."]))
+
+    def test_a_missing_file_named_on_the_command_line_fails(self):
+        with self.assertRaises(FileNotFoundError):
+            self.run_main(str(self.root / "Missing.lean"))
+
+    def test_a_missing_base_is_a_usage_error(self):
+        stderr = io.StringIO()
+        with self.assertRaises(SystemExit) as raised, contextlib.redirect_stderr(stderr):
+            self.run_main("--base", "missing")
+        self.assertEqual(raised.exception.code, 2)
+        self.assertEqual(
+            stderr.getvalue().splitlines()[-1].partition(": error: ")[2],
+            "git merge-base --end-of-options missing HEAD: fatal: Not a valid object name missing",
+        )
 
     def test_all_tracked_files(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            self.git(root, "init", "-q", "-b", "base")
-            (root / "Old.lean").write_text("-- One\n-- two.\n" + "x" * 101 + "\n")
-            self.git(root, "add", ".")
-            self.git(root, "commit", "-q", "-m", "base")
-            (root / "Untracked.lean").write_text("-- One\n-- two.\n")
-
-            with mock.patch.object(layout, "ROOT", root):
-                out = io.StringIO()
-                with contextlib.redirect_stdout(out):
-                    status = layout.main(["check_lean_layout.py", "--all", "--rule", "wrap"])
-            self.assertEqual(status, 1)
-            self.assertEqual(
-                out.getvalue().splitlines(),
-                [f"Old.lean:2: {WRAP_MESSAGE}", "1 layout finding(s)."],
-            )
+        self.commit({"Old.lean": "-- One\n-- two.\n" + "x" * 101 + "\n"})
+        self.write({"Untracked.lean": "-- One\n-- two.\n"})
+        expected = (1, [f"Old.lean:2: {WRAP_MESSAGE}", "1 layout finding(s)."])
+        self.assertEqual(self.run_main("--all", "--rule", "wrap"), expected)
+        # These variables would make the glob of the listing match no file.
+        for variable in ("GIT_LITERAL_PATHSPECS", "GIT_NOGLOB_PATHSPECS"):
+            with self.subTest(variable=variable), mock.patch.dict(os.environ, {variable: "1"}):
+                self.assertEqual(self.run_main("--all", "--rule", "wrap"), expected)
 
 
 if __name__ == "__main__":

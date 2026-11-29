@@ -357,7 +357,7 @@ The checker does not establish clarity, technical accuracy or STE conformance.
 When you change the checker, also run its tests:
 
 ```bash
-uv run --no-project --python 3.12 python -m unittest scripts/test_check_writing.py
+uv run --no-project --python 3.12 python -m unittest discover -s scripts -p 'test_check_writing.py'
 ```
 
 ## Documentation
@@ -487,9 +487,7 @@ The C exports and the Python package are the public surface for clients.
   Lean then defines every value that crosses the boundary, and its proofs can cover that value.
 
 `scripts/check_python_boundary.py` finds the usual forms of such conversions in `bindings/python/ethlib`.
-With `--base`, it fails on any conversion on a line added since the merge base, committed or not.
-Without it, it fails on any conversion in the package.
-Both forms skip the conversions that `scripts/check_python_boundary_allowlist.txt` lists.
+It fails on any conversion in the package that `scripts/check_python_boundary_allowlist.txt` does not list.
 That list names the conversions that remain from before the rule.
 A new entry is an exception that a maintainer approves, so the list only shrinks otherwise.
 
@@ -773,8 +771,8 @@ uv run --no-sync ty check
 git ls-files -z '*.py' | xargs -0 uv run --no-sync codespell
 uv run --no-sync python scripts/check_raises.py
 uv run --no-sync python scripts/check_docstrings.py
-uv run --no-project --python 3.12 python scripts/check_python_boundary.py --base origin/master
-uv run --no-project --python 3.12 python scripts/check_python_comments.py --base origin/master
+uv run --no-project --python 3.12 python scripts/check_python_boundary.py
+uv run --no-project --python 3.12 python scripts/check_python_comments.py --all
 ```
 
 A test expects an exception through `raises` of `bindings/python/tests/raising.py`, which matches the whole message.
@@ -789,12 +787,11 @@ Otherwise it has short sentences, one per line, with a blank line between groups
 `scripts/check_docstrings.py` fails on a module docstring of more than one line, and on a docstring sentence that wraps onto a second line.
 
 A comment follows the same rule: each sentence fits on one line.
-`scripts/check_python_comments.py` fails when a sentence of a comment runs onto the next line, and at least one of the two lines is changed.
+`scripts/check_python_comments.py` fails when a sentence of a comment runs onto the next line.
 A list item and a field of a provenance record, such as `Commit: <hash>`, continue no sentence.
 After a line that ends with a colon, a line that starts in lowercase continues the sentence.
 The check skips code blocks, table rows and lines that hold only a URL.
-With `--all` in place of `--base`, the check reads every Python file that git tracks.
-CI runs `--all`, so no Python file in the tree may hold a wrapped sentence.
+With `--all`, the check reads every Python file that git tracks, as CI does.
 
 `pyproject.toml` configures each tool, and `uv.lock` pins its version.
 
