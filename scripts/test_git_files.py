@@ -7,7 +7,7 @@ import sys
 import unittest
 from unittest import mock
 
-from git_files import GitError, _line_count, added_lines, git, untracked_lines
+from git_files import GitError, _line_count, added_lines, git, listed_files, untracked_lines
 from git_repository import GitRepositoryTestCase
 
 
@@ -183,6 +183,23 @@ class UntrackedLines(GitRepositoryTestCase):
         self.assertEqual(
             untracked_lines(self.root, lambda path: True),
             {"New.lean": {1, 2}, "Doc.md": {1}, ".gitignore": {1}, "sub/Deep.lean": {1}},
+        )
+
+
+class ListedFiles(GitRepositoryTestCase):
+    def test_only_regular_files_are_listed(self) -> None:
+        outside = self.root.parent / "outside.py"
+        outside.write_text("o\n", encoding="utf-8")
+        (self.root / "inside.py").symlink_to("b.py")
+        (self.root / "outside.py").symlink_to(outside)
+        self.commit({"b.py": "b\n", "a.py": "a\n", "gone.py": "g\n", "c.lean": "c\n"})
+        # A tracked file deleted from the working tree, a new file and an ignored one.
+        (self.root / "gone.py").unlink()
+        self.write({"new.py": "n\n", "ignored.py": "i\n", ".gitignore": "ignored.py\n"})
+        self.assertEqual(listed_files(self.root, "--", "*.py"), ["a.py", "b.py"])
+        self.assertEqual(
+            listed_files(self.root, "--cached", "--others", "--exclude-standard", "--", "*.py"),
+            ["a.py", "b.py", "new.py"],
         )
 
 
