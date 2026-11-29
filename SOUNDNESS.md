@@ -766,7 +766,7 @@ A run also keeps the answers of its initial cache, so each cache that the comput
 Computing the root queries secret, leaf and node inputs, and none of them is an output input (`secretInput_ne_outputInput`, `Proofs/Vrf/KeyGen.lean`, and `leafInput_ne_outputInput` and `nodeInput_ne_outputInput`, `Proofs/Vrf/Hash.lean`).
 So an event on the root and one on the outputs hold with the product of their probabilities.
 `evalWithAnswerFn_rootOf_seed` shows that Keccak-256, answering in place of the oracle, gives the root that key generation publishes.
-The product law is stated for the oracle only.
+The exact product law is stated for the oracle only.
 This is a statement on the joint law of the root and the outputs, not a game against a party that sees the root.
 `prEvent_seedGame_le` (`Proofs/Vrf/SeedSecrets.lean`) bounds one such game: an adversary that sees the root and asks for openings guesses the output at an index that it did not open.
 No theorem covers a computation that runs between the outputs or after them.
@@ -787,12 +787,24 @@ The proof of `prEvent_outputs_keccak256With_le_add` applies `Indifferentiable.pr
 `isQueryBound_listMapM` (`Proofs/Indifferentiability.lean`) bounds the cost of computations on the members of a list by the sum of their bounds, here `n` blocks.
 `prEvent_outputs_pair_keccak256With_le_add` follows from `prEvent_outputs_keccak256With_le_add` at the two indices, where two independent uniform values give the product of the two probabilities.
 `prEvent_seedOutputs_keccak256With_le_add` (`Proofs/Vrf/SeedOutputPermutation.lean`) states the list case for the tree of a seed fixed before the draw, whose secrets are hashed with the same permutation.
-A secret input has 49 bytes too (`size_secretInput`, `Proofs/Vrf/KeyGen.lean`), so `isQueryBound_listMapM` counts two blocks per index, and with `n` indices the bound is `spongeIndiffBound (2 ^ 1600) (2 ^ 512) (2 * n)`.
+A secret input has 49 bytes too (`size_secretInput`, `Proofs/Vrf/KeyGen.lean`), so `isQueryBound_seedOutputs` counts two blocks per index with `isQueryBound_listMapM`, and with `n` indices the bound is `spongeIndiffBound (2 ^ 1600) (2 ^ 512) (2 * n)`.
 That bound is `2 n (2 n - 1) / 2^1601 + (4 n^2 + 2 n) / 2^512`, which grows with `n` and is about `2^-446` at `n = 2^32`, so it is below `2^-445` for every list.
 That figure is computed from the bound, and no theorem states it.
 The proof of `prEvent_seedOutputs_keccak256With_le_add` applies `Indifferentiable.prEvent_le_add` to the hash calls of the secrets and the outputs, then `run_seedOutputs_evalDistEq` with the empty cache.
-Over the permutation, no theorem covers an event on the outputs together with other hashes.
-Such hashes are the secrets of a seed, or the leaf and node hashes of the tree.
+`prEvent_rootOf_seedOutputs_keccak256With_le_add` (`Proofs/Vrf/SeedRootPermutation.lean`) adds an event on the root of the tree of that seed, fixed before the draw too.
+The Keccak-256 calls that compute the root, at the secret, leaf and node inputs, use the same permutation.
+With Keccak-f[1600] itself, that root is the root of key generation (`rootOf_keccak256With_keccakF`).
+Computing the root hashes `2^32` secret inputs, `2^32` leaf inputs and `2^32 - 1` node inputs, each in one block (`size_leafInput` and `size_nodeInput`, `Proofs/Vrf/Hash.lean`).
+So `Merkle.isChargeBound_node` (`Proofs/Merkle/QueryBound.lean`) charges it `R = 3 * 2^32 - 1` blocks, and the outputs add two blocks per index (`isQueryBound_seedOutputs`).
+Write `ε(N) = N (N - 1) / 2^1601 + (N^2 + N) / 2^512` for `spongeIndiffBound (2 ^ 1600) (2 ^ 512) N`, the bound at a cost of `N` blocks.
+The chance that both events hold is then within `ε(R) + ε(R + 2 n)` of a product of two chances.
+Its first factor is the chance of the event on the root over the permutation.
+Its second factor is the chance of the event on the outputs for `n` independent uniform values.
+The bound grows with `n`, and at `n = 2^32` it is about `34 * 2^64 / 2^512`, so it is below `2^-442` for every list.
+That figure is computed from the bounds, and no theorem states it.
+The proof of `prEvent_rootOf_seedOutputs_keccak256With_le_add` applies `Indifferentiable.prEvent_le_add` to the root and the outputs, then `prEvent_rootOf_seedOutputs_and`, then `Indifferentiable.prEvent_le_add` to the root alone.
+Over the permutation, no theorem covers an event on the outputs together with hashes other than the root.
+Such hashes are the secrets of a seed, or the leaf and node hashes below the root.
 Carrying these permutation bounds over to Keccak-f[1600] is an idealisation of A4, not a theorem.
 These theorems say nothing about a holder that chooses its secret, or its seed, after the oracle answered one of those inputs, or after the permutation was drawn.
 Such a holder can grind index by index, at about `2^k` hashes per index for a threshold of one in `2^k`.
@@ -9147,8 +9159,10 @@ The codeword searches of each scheme share the bullet of that scheme:
   The Keccak-256 calls of the outputs use that permutation in place of Keccak-f[1600].
   The secret, a list of distinct indices and an event on their outputs are fixed before the permutation is drawn.
   For the tree of a seed, the seed is fixed instead of the secret, and the Keccak-256 calls of its secrets use that permutation too.
-  No party evaluates the permutation beyond those calls, and the event cannot depend on its other values, such as the root of the tree.
-  For the tree of a seed, the event reads only the outputs, not the secrets.
+  In one theorem for the tree of a seed, the Keccak-256 calls of its root use that permutation too.
+  There a second event, fixed before the draw, reads only the root.
+  No party evaluates the permutation beyond those calls, and the events cannot depend on its other values.
+  For the tree of a seed, the event on the outputs reads only the outputs, not the secrets.
   The theorems cover a secret that depends on the permutation only when it is hashed with that permutation from a seed fixed before the draw.
   They say nothing about a secret chosen after the permutation was drawn, or hashed from a seed chosen after it.
   They say nothing either about an attack that uses the structure of Keccak-f[1600].

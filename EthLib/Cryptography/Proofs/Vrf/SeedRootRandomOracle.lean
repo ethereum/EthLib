@@ -16,7 +16,7 @@ The outputs are then independent uniform values, independent of the value of the
 
 Computing the root from the empty cache is such a computation, as it queries no output input.
 
-No theorem carries this over to a uniform permutation or to Keccak-f[1600] itself.
+A theorem carries the case of the root over to a uniform permutation, and none to Keccak-f[1600].
 -/
 
 @[expose] public section

@@ -156,6 +156,9 @@ That holds for a seed and indices fixed before the oracle answers the output inp
 At an index whose secret the oracle has not answered yet, that covers the output inputs of the index with any secret.
 From the empty cache, the outputs are also independent of the root that the oracle computes before them (`prEvent_rootOf_seedOutputs_and`, `SeedRootRandomOracle.lean`).
 Over a uniform permutation, with the seed, distinct indices and the event fixed before the draw, an event on `n` outputs holds with its chance for independent uniform values, up to `2 n (2 n - 1) / 2^1601 + (4 n^2 + 2 n) / 2^512`, below `2^-445` (`prEvent_seedOutputs_keccak256With_le_add`, `SeedOutputPermutation.lean`).
+An event on the root, fixed before the draw too, and one on those outputs hold with nearly a product chance (`prEvent_rootOf_seedOutputs_keccak256With_le_add`, `SeedRootPermutation.lean`).
+The factors are the chance of the root event over the permutation and that of the output event for uniform values.
+The difference is at most two such bounds, at costs `3 * 2^32 - 1` and `3 * 2^32 - 1 + 2 n`, below `2^-442` in sum.
 
 Uniqueness turns two outputs into a collision only if no two different kinds of hash input can be confused.
 The proofs establish this domain separation (`Hash.lean`, `KeyGen.lean`).

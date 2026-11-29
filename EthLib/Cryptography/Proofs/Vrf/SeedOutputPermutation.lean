@@ -27,6 +27,20 @@ open EthLib.Cryptography.Sponge (spongeIndiffBound)
 open EthLib.Cryptography.Hash.Keccak (State RATE_256 blockCount keccak256With keccak256Cost
   keccak256_indifferentiable)
 
+/-- Computing the outputs of the tree of a seed costs two blocks of Keccak-256 per index. -/
+theorem isQueryBound_seedOutputs (seed : Seed) (indices : List UInt32) :
+    IsQueryBound (indices.mapM fun i => do
+        let s ← oracleHash (secretInput seed i)
+        oracleHash (outputInput i s))
+      (2 * indices.length) (fun m n => keccak256Cost m ≤ n) fun m n => n - keccak256Cost m := by
+  -- A secret input and an output input have 49 bytes each, so each index costs two blocks.
+  have hcost := isQueryBound_listMapM (hashCost := keccak256Cost) indices
+    (fun i => do
+      let s ← oracleHash (secretInput seed i)
+      oracleHash (outputInput i s)) (fun _ => 2) fun _ _ => by
+      simp [oracleHash, keccak256Cost, blockCount, RATE_256]
+  rwa [show (indices.map fun _ => 2).sum = 2 * indices.length by simp [Nat.mul_comm]] at hcost
+
 /-- **The outputs of the tree of a seed at `n` distinct indices, over a uniform permutation.**
 
 An event on them holds with its chance for `n` independent uniform values, up to `ε`.
@@ -51,14 +65,7 @@ theorem prEvent_seedOutputs_keccak256With_le_add (seed : Seed) (indices : List U
       (fun π msg => Id.run (keccak256With (fun S => pure (π S)) msg)) keccak256Cost
       (spongeIndiffBound (2 ^ 1600) (2 ^ 512)) :=
     keccak256_indifferentiable
-  -- A secret input and an output input have 49 bytes each, so each index costs two blocks.
-  have hcost := isQueryBound_listMapM (hashCost := keccak256Cost) indices
-    (fun i => do
-      let s ← oracleHash (secretInput seed i)
-      oracleHash (outputInput i s)) (fun _ => 2) fun _ _ => by
-      simp [oracleHash, keccak256Cost, blockCount, RATE_256]
-  rw [show (indices.map fun _ => 2).sum = 2 * indices.length by simp [Nat.mul_comm]] at hcost
-  obtain ⟨hle, hge⟩ := hind.prEvent_le_add hcost P
+  obtain ⟨hle, hge⟩ := hind.prEvent_le_add (isQueryBound_seedOutputs seed indices) P
   -- With a random oracle from an empty cache, the outputs are independent uniform values.
   rw [(run_seedOutputs_evalDistEq seed indices ∅ distinct fun _ _ _ _ => rfl).prEvent_eq] at hle hge
   -- Over a fixed permutation, each hash call returns Keccak-256 over that permutation.

@@ -65,6 +65,28 @@ theorem simulateQ_findCollision_of_pure {ι : Type} {spec : OracleSpec ι} {r : 
   simp only [hH] at hmap
   exact hmap.trans (findCollision_pure H s t p a b)
 
+/-- With node hashes answered by `H` and leaves by `L`, the node is the node over `H` and `L`. -/
+theorem simulateQ_node_of_pure {ι : Type} {spec : OracleSpec ι} {r : Type → Type}
+    [Monad r] [LawfulMonad r] {α : Type} (impl : QueryImpl spec r)
+    (hash : Position → α → α → OracleComp spec α) (leaves : Nat → OracleComp spec α)
+    (H : Position → α → α → α) (L : Nat → α)
+    (hH : ∀ q left right, simulateQ impl (hash q left right) = pure (H q left right))
+    (hL : ∀ j, simulateQ impl (leaves j) = pure (L j)) (p : Position) :
+    simulateQ impl (node hash leaves p) =
+      pure (node (m := Id) (fun q left right => pure (H q left right)) (fun j => pure (L j))
+        p).run := by
+  have hbind : ∀ {β γ : Type} (x : OracleComp spec β) (f : β → OracleComp spec γ),
+      simulateQ impl (x >>= f) = simulateQ impl x >>= fun b => simulateQ impl (f b) :=
+    fun x f => simulateQ_bind _ _ _
+  -- Answering the queries maps the node to the node over the answered hashes and leaves.
+  rw [node_map hash _ hbind]
+  simp only [hH, hL]
+  -- Lifting the node in the identity monad by `pure` lifts each of its hashes and leaves.
+  exact (node_map (fun q left right => (pure (H q left right) : Id α))
+    (fun x => (pure x.run : r _))
+    (fun x f => (pure_bind x.run fun b => (pure (f b).run : r _)).symm) (fun j => pure (L j))
+    p).symm
+
 /-- With node hashes answered by `H` and leaves by `L`, the path is the path over `H` and `L`. -/
 theorem simulateQ_path_of_pure {ι : Type} {spec : OracleSpec ι} {r : Type → Type}
     [Monad r] [LawfulMonad r] {α : Type} (impl : QueryImpl spec r)
