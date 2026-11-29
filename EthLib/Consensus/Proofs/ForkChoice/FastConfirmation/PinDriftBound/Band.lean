@@ -19,7 +19,7 @@ A counting state C of another honest store may lie on another branch since the f
 
 The two branches leave one split state, at or after the finalized checkpoint's epoch.
 
-The pin reserve bounds quorum drift from R to C for `pectra ≤ fork < glamsterdam`.
+The pin reserve bounds quorum drift from R to C for `fusaka ≤ fork < glamsterdam`.
 -/
 
 @[expose] public section
