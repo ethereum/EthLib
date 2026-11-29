@@ -545,12 +545,14 @@ open DepositTreeSnapshot
 
 /--
 A subtree rebuilt from finalized roots and a count below its capacity has the root of the climb.
+
+It also gives back those roots and that count.
 -/
-theorem root_fromSnapshotParts {roots : List Root} {count height : Nat}
+private theorem fromSnapshotParts_spec {roots : List Root} {count height : Nat}
     {tree : DepositMerkleTree} {result : Root} (below : count < 2 ^ height)
     (climbed : climbFinalized roots.reverse count (zeroNode 0) 0 height = .ok result)
     (parts : fromSnapshotParts roots count height = some tree) :
-    tree.root = result := by
+    tree.root = result ∧ tree.getFinalized = (roots, count) := by
   induction height generalizing roots count tree result with
   | zero =>
     obtain rfl : count = 0 := by simpa using below
@@ -561,7 +563,7 @@ theorem root_fromSnapshotParts {roots : List Root} {count height : Nat}
       simp only [List.reverse_nil, climbFinalized_zero, List.isEmpty_nil, ite_true,
         Except.ok.injEq] at climbed
       rw [← climbed]
-      rfl
+      exact ⟨rfl, rfl⟩
     | cons first rest => simp [climbFinalized_zero] at climbed
   | succ height ih =>
     obtain ⟨lower, upper, middle, split, low, high⟩ :=
@@ -604,115 +606,17 @@ theorem root_fromSnapshotParts {roots : List Root} {count height : Nat}
           simp only [Nat.le_refl, ite_true, whole, Option.map_eq_map, Option.map_some,
             Option.some.injEq] at parts
           subst parts
-          have := ih (Nat.mod_lt _ (Nat.two_pow_pos height)) low'
+          obtain ⟨rootEq, finalized⟩ := ih (Nat.mod_lt _ (Nat.two_pow_pos height)) low'
             (empty _ (Nat.mod_lt _ (Nat.two_pow_pos height)) (Nat.mod_mod _ _ ▸ by simp))
-          simp [root, ← this]
-        · simp only [show ¬count ≤ 2 ^ height by omega, ite_false, Option.map_eq_map,
-            Option.map_eq_some_iff] at parts
-          obtain ⟨right, rebuilt, rfl⟩ := parts
-          rw [rem] at low'
-          simp [root, ih (by omega) low' rebuilt]
-      | [], high => simp [climbFinalized_succ, bit] at high
-      | _ :: _ :: _, high => simp [climbFinalized_succ, climbFinalized_zero, bit] at high
-    · have half : count < 2 ^ height := Nat.lt_of_not_le fun over =>
-        bit (Nat.testBit_of_two_pow_le_and_two_pow_add_one_gt over below)
-      cases upper with
-      | cons _ _ => simp [climbFinalized_succ, climbFinalized_zero, bit] at high
-      | nil =>
-      simp only [climbFinalized_succ, climbFinalized_zero, bit, Bool.false_eq_true,
-        List.isEmpty_nil, ite_true, ite_false, Except.ok.injEq] at high
-      subst high
-      rw [List.append_nil] at split
-      rw [← split] at low
-      have notAll : count ≠ 2 ^ (height + 1) := Nat.ne_of_lt below
-      have notPast : ¬2 ^ (height + 1) < count := Nat.not_lt_of_lt below
-      cases roots with
-      | nil =>
-        simp only [fromSnapshotParts, Option.some.injEq] at parts
-        subst parts
-        have := ih half low (by rw [fromSnapshotParts.eq_def])
-        simp [root, zeroNode_succ, ← this]
-      | cons first rest =>
-        by_cases zero : count = 0
-        · simp only [fromSnapshotParts, zero, ite_true, Option.some.injEq] at parts
-          subst parts
-          subst zero
-          have := ih half low (empty _ half (by simp))
-          simp [root, zeroNode_succ, ← this]
-        · simp only [fromSnapshotParts, zero, notAll, notPast, Nat.le_of_lt half, ite_true,
-            ite_false, Option.map_eq_map, Option.map_eq_some_iff] at parts
-          obtain ⟨left, rebuilt, rfl⟩ := parts
-          simp [root, ih half low rebuilt]
-
-/-- A subtree rebuilt from finalized roots and a count below its capacity gives them back.
-
-The roots are one per bit set in the count, which the climb from them checks. -/
-theorem getFinalized_fromSnapshotParts {roots : List Root} {count height : Nat}
-    {tree : DepositMerkleTree} {result : Root} (below : count < 2 ^ height)
-    (climbed : climbFinalized roots.reverse count (zeroNode 0) 0 height = .ok result)
-    (parts : fromSnapshotParts roots count height = some tree) :
-    tree.getFinalized = (roots, count) := by
-  induction height generalizing roots count tree result with
-  | zero =>
-    obtain rfl : count = 0 := by simpa using below
-    cases roots with
-    | nil =>
-      simp only [fromSnapshotParts, Option.some.injEq] at parts
-      subst parts
-      rfl
-    | cons first rest => simp [climbFinalized_zero] at climbed
-  | succ height ih =>
-    obtain ⟨lower, upper, middle, split, low, high⟩ :=
-      exists_of_climbFinalized_add (more := 1) climbed
-    rw [Nat.zero_add] at high
-    -- A count with no bit below the height rebuilds the empty subtree.
-    have empty : ∀ {count : Nat} (rest : List Root), count < 2 ^ height →
-        count % 2 ^ height = 0 → fromSnapshotParts rest count height = some (.zero height) := by
-      intro count rest fits zero
-      rw [Nat.mod_eq_of_lt fits] at zero
-      subst zero
-      cases rest <;> rw [fromSnapshotParts.eq_def] <;> simp
-    by_cases bit : count.testBit height
-    · match upper, high with
-      | [last], high =>
-        simp only [climbFinalized_succ, climbFinalized_zero, bit, List.isEmpty_nil, ite_true,
-          Except.ok.injEq] at high
-        subst high
-        obtain rfl : roots = last :: lower.reverse := by
-          simpa using congrArg List.reverse split
-        have atLeast := Nat.ge_two_pow_of_testBit bit
-        have rem : count % 2 ^ height = count - 2 ^ height := by
-          rw [Nat.mod_eq_sub_mod atLeast, Nat.mod_eq_of_lt (by rw [Nat.pow_succ] at below; omega)]
-        have low' : climbFinalized lower.reverse.reverse (count % 2 ^ height) (zeroNode 0) 0 height
-            = .ok middle := by
-          rw [List.reverse_reverse, climbFinalized_congr]
-          · exact low
-          · intro i _ high
-            simp [Nat.testBit_mod_two_pow, show i < height by omega]
-        have notAll : count ≠ 2 ^ (height + 1) := Nat.ne_of_lt below
-        have notPast : ¬2 ^ (height + 1) < count := Nat.not_lt_of_lt below
-        have notZero : count ≠ 0 := by have := Nat.two_pow_pos height; omega
-        simp only [fromSnapshotParts, notZero, notAll, notPast, ite_false] at parts
-        by_cases exact : count = 2 ^ height
-        · subst exact
-          have whole : fromSnapshotParts (last :: lower.reverse) (2 ^ height) height
-              = some (.finalized (2 ^ height) last) := by
-            rw [fromSnapshotParts.eq_def]
-            simp
-          simp only [Nat.le_refl, ite_true, whole, Option.map_eq_map, Option.map_some,
-            Option.some.injEq] at parts
-          subst parts
           -- The empty right half leaves no root after the first.
-          have := ih (Nat.mod_lt _ (Nat.two_pow_pos height)) low'
-            (empty _ (Nat.mod_lt _ (Nat.two_pow_pos height)) (Nat.mod_mod _ _ ▸ by simp))
-          simp only [getFinalized, Prod.mk.injEq] at this
-          simp [getFinalized, ← this.1]
+          simp only [getFinalized, Prod.mk.injEq] at finalized
+          simp [root, ← rootEq, getFinalized, ← finalized.1]
         · simp only [show ¬count ≤ 2 ^ height by omega, ite_false, Option.map_eq_map,
             Option.map_eq_some_iff] at parts
           obtain ⟨right, rebuilt, rfl⟩ := parts
           rw [rem] at low'
-          simp only [getFinalized, ih (by omega) low' rebuilt]
-          simp only [List.singleton_append, Prod.mk.injEq, true_and]
+          obtain ⟨rootEq, finalized⟩ := ih (by omega) low' rebuilt
+          simp [root, rootEq, getFinalized, finalized]
           omega
       | [], high => simp [climbFinalized_succ, bit] at high
       | _ :: _ :: _, high => simp [climbFinalized_succ, climbFinalized_zero, bit] at high
@@ -732,22 +636,43 @@ theorem getFinalized_fromSnapshotParts {roots : List Root} {count height : Nat}
       | nil =>
         simp only [fromSnapshotParts, Option.some.injEq] at parts
         subst parts
+        obtain ⟨rootEq, finalized⟩ := ih half low (by rw [fromSnapshotParts.eq_def])
         -- No root left means a count with no bit set.
-        have := ih half low (by rw [fromSnapshotParts.eq_def])
-        simp only [getFinalized, Prod.mk.injEq] at this
-        simp [getFinalized, ← this.2]
+        simp only [getFinalized, Prod.mk.injEq] at finalized
+        simp [root, zeroNode_succ, ← rootEq, getFinalized, ← finalized.2]
       | cons first rest =>
         by_cases zero : count = 0
         · simp only [fromSnapshotParts, zero, ite_true, Option.some.injEq] at parts
           subst parts
           subst zero
-          -- A root with no bit set to use it fails the climb.
-          have := ih half low (empty _ half (by simp))
-          simp [getFinalized] at this
+          -- With a count of zero, a leftover root fails the climb.
+          have finalized := (ih half low (empty _ half (by simp))).2
+          simp [getFinalized] at finalized
         · simp only [fromSnapshotParts, zero, notAll, notPast, Nat.le_of_lt half, ite_true,
             ite_false, Option.map_eq_map, Option.map_eq_some_iff] at parts
           obtain ⟨left, rebuilt, rfl⟩ := parts
-          simp [getFinalized, ih half low rebuilt]
+          obtain ⟨rootEq, finalized⟩ := ih half low rebuilt
+          simp [root, rootEq, getFinalized, finalized]
+
+/--
+A subtree rebuilt from finalized roots and a count below its capacity has the root of the climb.
+-/
+theorem root_fromSnapshotParts {roots : List Root} {count height : Nat}
+    {tree : DepositMerkleTree} {result : Root} (below : count < 2 ^ height)
+    (climbed : climbFinalized roots.reverse count (zeroNode 0) 0 height = .ok result)
+    (parts : fromSnapshotParts roots count height = some tree) :
+    tree.root = result :=
+  (fromSnapshotParts_spec below climbed parts).1
+
+/-- A subtree rebuilt from finalized roots and a count below its capacity gives them back.
+
+The roots are one per bit set in the count, which the climb from them checks. -/
+theorem getFinalized_fromSnapshotParts {roots : List Root} {count height : Nat}
+    {tree : DepositMerkleTree} {result : Root} (below : count < 2 ^ height)
+    (climbed : climbFinalized roots.reverse count (zeroNode 0) 0 height = .ok result)
+    (parts : fromSnapshotParts roots count height = some tree) :
+    tree.getFinalized = (roots, count) :=
+  (fromSnapshotParts_spec below climbed parts).2
 
 /--
 A walk down to a leaf gives a branch that climbs back to the root of the subtree.
