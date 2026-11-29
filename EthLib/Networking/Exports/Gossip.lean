@@ -23,8 +23,8 @@ public section
 
 namespace EthLib.Networking.Gossip.Exports
 
-open EthLib.Exports (ExportError Result PyValue UnreadArgument forkOfName pyExport rejectArgument
-  toResult)
+open EthLib.Exports (ExportError FromPy FromPyItems LawfulPy LawfulPyItems PlainPy PyValue Result
+  ToPy ToPyItems UnreadArgument forkOfName fromPy pyExport rejectArgument toPy toResult)
 
 -- An RPC crosses as a `dict` whose keys are the field names of its Lean structure, in snake case.
 --
@@ -108,6 +108,45 @@ derive_py ValidationResult
 derive_py_laws ValidationResult
 derive_py Standing
 derive_py_laws Standing
+/-- A map keyed by message ID crosses as the `list` of its entries, in the order of the IDs. -/
+instance {β : Type} [ToPyItems β] : ToPy (Std.ExtTreeMap MessageId β compare) :=
+  ⟨fun m => toPy m.toList⟩
+
+/-- A map keyed by message ID is read from the `list` of its entries.
+
+A later entry of a key wins; the Python wrapper passes each key once. -/
+instance {β : Type} [FromPyItems β] : FromPy (Std.ExtTreeMap MessageId β compare) :=
+  ⟨fun v => do
+    let entries : List (MessageId × β) ← fromPy v
+    return Std.ExtTreeMap.ofList entries compare⟩
+
+/-- The entries of a map, read back, give that map. -/
+theorem ofList_toList {β : Type} (m : Std.ExtTreeMap MessageId β compare) :
+    Std.ExtTreeMap.ofList m.toList compare = m := by
+  apply Std.ExtTreeMap.ext_getElem?
+  intro k
+  cases h : m[k]? with
+  | some v =>
+    exact Std.ExtTreeMap.getElem?_ofList_of_mem Std.ReflCmp.compare_self
+      Std.ExtTreeMap.distinct_keys_toList (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.2 h)
+  | none =>
+    apply Std.ExtTreeMap.getElem?_ofList_of_contains_eq_false
+    rw [Std.ExtTreeMap.map_fst_toList_eq_keys, Std.ExtTreeMap.contains_keys,
+      Std.ExtTreeMap.contains_eq_isSome_getElem?, h]
+    rfl
+
+instance {β : Type} [ToPyItems β] [FromPyItems β] [LawfulPyItems β] :
+    LawfulPy (Std.ExtTreeMap MessageId β compare) where
+  fromPy_toPy m := by
+    show (do
+      let entries : List (MessageId × β) ← fromPy (toPy m.toList)
+      return Std.ExtTreeMap.ofList entries compare) = _
+    rw [LawfulPy.fromPy_toPy]
+    exact congrArg Except.ok (ofList_toList m)
+
+instance {β : Type} [ToPyItems β] : PlainPy (Std.ExtTreeMap MessageId β compare) where
+  isPlain_toPy := fun _ => rfl
+
 derive_py MessageCache
 derive_py_laws MessageCache
 derive_py SeenCache

@@ -3481,14 +3481,24 @@ The sources leave these points open.
 
 `MessageCache` and `SeenCache` (`Networking/Gossip/Cache.lean`) are the two caches of [gossipsub v1.0, "Message Cache"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.0.md#message-cache).
 The message cache keeps history windows, the newest first, with `put`, `get`, `gossipIds` and `shift`, one per operation of the source.
-`shift len` starts a new window and keeps at most `len` windows.
+Each window lists the IDs put into it with their topics, and a map keyed by ID holds the newest message of each ID with the number of its window.
+So `get` reads the map, in a time logarithmic in the size of the cache, where a scan of the windows would be linear.
+`gossipIds` still reads the gossip windows, and `shift` walks the whole map; both run once per heartbeat.
+`shift len` starts a new window, keeps at most `len` windows, and drops from the map every message whose window is gone.
 So a message put into the current window stays for `len` heartbeats, and `gossipIds gossip` reads at most the newest `gossip` windows.
 `get_shift_iterate` and `gossipIds_shift_iterate` (`Networking/Proofs/Gossip/Cache.lean`) prove these lifetimes for a history of at least one window.
-The second one also needs an ID that the cache did not hold before the put.
-`gossipIds_subset_get` proves that every ID told of in gossip is found by `get`.
-It needs no bound between the two window counts, since gossip reads only the newest of the windows that `get` searches.
-The seen cache keeps each ID with the time in milliseconds when it was inserted.
+The second one also needs an ID that no window listed before the put.
+`gossipIds_subset_get` proves that every ID told of in gossip is found by `get`; gossip tells only of IDs that the map holds.
+A cache is well formed when the map holds every ID of the windows, no older than its window (`MessageCache.WellFormed`).
+The default cache is well formed, and `put` and `shift` keep it so (`wellFormed_default`, `wellFormed_put`, `wellFormed_shift`).
+In a well-formed cache, gossip tells of every ID of the topic in the gossip windows, as the source says (`gossipIds_of_wellFormed`).
+A state that a caller builds by hand may break this, and then gossip leaves out the IDs that the map lacks.
+The rule does not bound the map by the windows, so it gives the old meaning of `gossipIds` but not of `get`; `get_shift_iterate` covers `get` after a put.
+The seen cache keeps, for each ID, the latest time in milliseconds when it was inserted, in a map keyed by ID.
 `contains`, `insert` and `expire` read, add and remove entries for a lifetime in milliseconds.
+`contains` and `insert` take a time logarithmic in the size of the cache; `expire` walks the whole map, once per heartbeat.
+An ID inserted twice keeps the later time, so an insertion answers as the cache before it or the new entry alone (`contains_insert_eq`).
+Expiry keeps every answer at the time it runs (`contains_expire`).
 The consensus layer sets `seen_ttl` in seconds (`gossipsubParameters`), so a caller passes it times 1000 as the lifetime.
 
 The source calls the seen cache "a timed least-recently-used cache", and does not say whether a lookup refreshes the time of an entry.
@@ -3524,8 +3534,8 @@ The theorems state these properties.
 - A graylisted peer that is not explicit changes nothing.
 - A GRAFT for a joined topic within the backoff of its sender puts the sender out of the mesh.
   This holds for a sender that is neither explicit nor graylisted.
-- No RPC removes an entry of the seen cache.
-- A forwarded or delivered message has its ID in the seen cache, with the time of the RPC.
+- No RPC removes an ID from the seen cache, or makes its time earlier (`receiveRpc_seen`).
+- A forwarded or delivered message has its ID in the seen cache, with the time of the RPC or a later one.
 - So after a message is forwarded or delivered, no later RPC forwards or delivers its ID.
   This holds within the lifetime of the seen cache, whatever RPCs come between, with any parameters, standing and validation.
   The first and the last RPC use the same parameters and the same message ID function.

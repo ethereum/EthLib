@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Proofs.List
 public import EthLib.Networking.Gossip.Router
+public import EthLib.Networking.Proofs.Gossip.Cache
 
 /-!
 # Proofs: the gossipsub router on a received RPC
@@ -160,12 +161,6 @@ theorem topicPeers_nodup {s : RouterState} (h : (s.peerTopics.map (·.1)).Nodup)
     (topicPeers s t).Nodup := by
   unfold topicPeers
   exact (List.filter_sublist.map _).nodup h
-
-/-- Inserting an ID into the seen cache keeps every ID that it held. -/
-private theorem contains_insert_mono (c : SeenCache) (now ttl : Nat) (id id' : MessageId)
-    (h : c.contains now ttl id' = true) : (c.insert now id).contains now ttl id' = true := by
-  simp only [SeenCache.contains, SeenCache.insert, List.any_cons, Bool.or_eq_true] at h ⊢
-  exact Or.inr h
 
 section Graft
 
@@ -404,7 +399,7 @@ private theorem message_step :
     simp only [hs, ↓reduceIte]
     have mono : ∀ id, s.seen.contains now (p.seen_ttl * 1000) id = true →
         (s.seen.insert now (msgId m)).contains now (p.seen_ttl * 1000) id = true :=
-      fun id h => contains_insert_mono _ _ _ _ _ h
+      fun id h => Cache.contains_insert_mono _ _ _ _ _ _ h
     cases hv : validate m with
     | accept =>
       refine ⟨⟨_, _, rfl, mono⟩, ?_, ?_, rfl, rfl⟩
@@ -423,39 +418,36 @@ private theorem message_step :
     | reject r =>
       exact ⟨⟨_, s.mcache, rfl, mono⟩, fun x hx => Or.inl hx, fun x hx => Or.inl hx, rfl, rfl⟩
 
-/-- Receiving a message keeps the entries of the seen cache.
+/-- Receiving a message keeps every ID that the seen cache holds, at its time or later.
 
 A message that it forwards or delivers has its ID there, with the current time. -/
 private theorem message_step_seen :
-    (∀ e ∈ s.seen.entries, e ∈ (receiveMessage p msgId validate now (s, out) m).1.seen.entries) ∧
+    (∀ id t, s.seen.Holds id t →
+      (receiveMessage p msgId validate now (s, out) m).1.seen.Holds id t) ∧
     (∀ x ∈ (receiveMessage p msgId validate now (s, out) m).2.forward, x ∈ out.forward ∨
-      (x.2 = m ∧ (msgId m, now) ∈
-        (receiveMessage p msgId validate now (s, out) m).1.seen.entries)) ∧
+      (x.2 = m ∧ (receiveMessage p msgId validate now (s, out) m).1.seen.Holds (msgId m) now)) ∧
     (∀ y ∈ (receiveMessage p msgId validate now (s, out) m).2.delivered, y ∈ out.delivered ∨
-      (y = m ∧ (msgId m, now) ∈
-        (receiveMessage p msgId validate now (s, out) m).1.seen.entries)) := by
+      (y = m ∧ (receiveMessage p msgId validate now (s, out) m).1.seen.Holds (msgId m) now)) := by
   unfold receiveMessage
   by_cases hs : m.topic ∉ s.topics ∨ s.seen.contains now (p.seen_ttl * 1000) (msgId m) = true
   · simp only [hs, ↓reduceIte]
-    exact ⟨fun e he => he, fun x hx => Or.inl hx, fun y hy => Or.inl hy⟩
+    exact ⟨fun _ _ h => h, fun x hx => Or.inl hx, fun y hy => Or.inl hy⟩
   · simp only [hs, ↓reduceIte]
+    have mono := fun id t (h : s.seen.Holds id t) =>
+      Cache.holds_insert_mono s.seen now (msgId m) id h
     cases hv : validate m with
     | accept =>
-      refine ⟨fun e he => by simp [SeenCache.insert, he], fun x hx => ?_, fun y hy => ?_⟩
+      refine ⟨mono, fun x hx => ?_, fun y hy => ?_⟩
       · simp only [List.mem_append, List.mem_map] at hx
         rcases hx with hx | ⟨a, _, rfl⟩
         · exact Or.inl hx
-        · exact Or.inr ⟨rfl, by simp [SeenCache.insert]⟩
+        · exact Or.inr ⟨rfl, Cache.holds_insert _ _ _⟩
       · simp only [List.mem_append, List.mem_singleton] at hy
         rcases hy with hy | rfl
         · exact Or.inl hy
-        · exact Or.inr ⟨rfl, by simp [SeenCache.insert]⟩
-    | ignore r =>
-      exact ⟨fun e he => by simp [SeenCache.insert, he], fun x hx => Or.inl hx,
-        fun y hy => Or.inl hy⟩
-    | reject r =>
-      exact ⟨fun e he => by simp [SeenCache.insert, he], fun x hx => Or.inl hx,
-        fun y hy => Or.inl hy⟩
+        · exact Or.inr ⟨rfl, Cache.holds_insert _ _ _⟩
+    | ignore r => exact ⟨mono, fun x hx => Or.inl hx, fun y hy => Or.inl hy⟩
+    | reject r => exact ⟨mono, fun x hx => Or.inl hx, fun y hy => Or.inl hy⟩
 
 /-- A message adds nothing to the forwards and deliveries, or it was not seen and adds itself.
 
@@ -679,7 +671,7 @@ private theorem graft_fold_prune {g : Graft} (l : List Graft) (hg : g ∈ l)
       · exact Or.inl h
       · exact Or.inr ⟨h1, Nat.lt_of_lt_of_le h2 (graft_backoff_mono p backoffMs now src s o x _)⟩
 
-/-- The fold of the messages keeps the seen entries, and records the ID of each message it sends.
+/-- The fold of the messages keeps the seen IDs, and records the ID of each message it sends.
 
 The ID is recorded with the time of the RPC.
 
@@ -688,41 +680,39 @@ It forwards each message it delivers to the mesh of its topic and to the explici
 With a positive lifetime of the seen cache, it delivers at most one message of each ID. -/
 private theorem message_fold_seen (msgId : Message → MessageId)
     (validate : Message → ValidationResult) (s0 : RouterState) (l : List Message) :
-    (∀ e ∈ s0.seen.entries,
-      e ∈ (l.foldl (receiveMessage p msgId validate now) (s0, {})).1.seen.entries) ∧
+    (∀ id t, s0.seen.Holds id t →
+      (l.foldl (receiveMessage p msgId validate now) (s0, {})).1.seen.Holds id t) ∧
     (∀ x ∈ (l.foldl (receiveMessage p msgId validate now) (s0, {})).2.forward,
-      (msgId x.2, now) ∈
-        (l.foldl (receiveMessage p msgId validate now) (s0, {})).1.seen.entries) ∧
+      (l.foldl (receiveMessage p msgId validate now) (s0, {})).1.seen.Holds (msgId x.2) now) ∧
     (∀ y ∈ (l.foldl (receiveMessage p msgId validate now) (s0, {})).2.delivered,
-      (msgId y, now) ∈
-        (l.foldl (receiveMessage p msgId validate now) (s0, {})).1.seen.entries) ∧
+      (l.foldl (receiveMessage p msgId validate now) (s0, {})).1.seen.Holds (msgId y) now) ∧
     (l.foldl (receiveMessage p msgId validate now) (s0, {})).2.forward =
       List.flatMap (fun m => (peersOf s0.mesh m.topic ++ s0.explicit).map (·, m))
         (l.foldl (receiveMessage p msgId validate now) (s0, {})).2.delivered ∧
     (0 < p.seen_ttl →
       ((l.foldl (receiveMessage p msgId validate now) (s0, {})).2.delivered.map msgId).Nodup) := by
   have H := foldl_inv l (fun a : RouterState × Out =>
-    (∀ e ∈ s0.seen.entries, e ∈ a.1.seen.entries) ∧
-    (∀ x ∈ a.2.forward, (msgId x.2, now) ∈ a.1.seen.entries) ∧
-    (∀ y ∈ a.2.delivered, (msgId y, now) ∈ a.1.seen.entries) ∧
+    (∀ id t, s0.seen.Holds id t → a.1.seen.Holds id t) ∧
+    (∀ x ∈ a.2.forward, a.1.seen.Holds (msgId x.2) now) ∧
+    (∀ y ∈ a.2.delivered, a.1.seen.Holds (msgId y) now) ∧
     a.1.mesh = s0.mesh ∧ a.1.explicit = s0.explicit ∧
     a.2.forward =
       List.flatMap (fun m => (peersOf s0.mesh m.topic ++ s0.explicit).map (·, m)) a.2.delivered ∧
     (0 < p.seen_ttl → (a.2.delivered.map msgId).Nodup))
     (receiveMessage p msgId validate now) ?_ (b := (s0, {}))
-    ⟨fun e he => he, by simp, by simp, rfl, rfl, rfl, by simp⟩
+    ⟨fun _ _ h => h, by simp, by simp, rfl, rfl, rfl, by simp⟩
   · exact ⟨H.1, H.2.1, H.2.2.1, H.2.2.2.2.2.1, H.2.2.2.2.2.2⟩
   rintro ⟨s, o⟩ m _ ⟨h1, h2, h3, hm, hx, hf, hn⟩
   simp only at h3 hm hx hf hn
   obtain ⟨⟨se, mc, es, -⟩, -⟩ := message_step p msgId validate now s o m
   obtain ⟨k1, k2, k3⟩ := message_step_seen p msgId validate now s o m
-  refine ⟨fun e he => k1 e (h1 e he), fun x hx => ?_, fun y hy => ?_, by rw [es]; exact hm,
+  refine ⟨fun id t h => k1 id t (h1 id t h), fun x hx => ?_, fun y hy => ?_, by rw [es]; exact hm,
     by rw [es]; exact hx, ?_, fun hp => ?_⟩
   · rcases k2 x hx with h | ⟨rfl, h⟩
-    · exact k1 _ (h2 x h)
+    · exact k1 _ _ (h2 x h)
     · exact h
   · rcases k3 y hy with h | ⟨rfl, h⟩
-    · exact k1 _ (h3 y h)
+    · exact k1 _ _ (h3 y h)
     · exact h
   · rcases message_step_out p msgId validate now s o m with ⟨f, d⟩ | ⟨-, f, d⟩
     · rw [f, d]
@@ -740,8 +730,8 @@ private theorem message_fold_seen (msgId : Message → MessageId)
       rw [List.mem_singleton] at hz
       rw [hz] at hab
       have hc : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = true := by
-        simp only [SeenCache.contains, List.any_eq_true, Bool.and_eq_true, decide_eq_true_eq]
-        exact ⟨(msgId y, now), h3 y hy, hab, by omega⟩
+        rw [← hab]
+        exact Cache.contains_of_holds _ (h3 y hy) (by omega)
       exact Bool.noConfusion (hc.symm.trans c)
 
 /-- A GRAFT for a joined topic within the backoff of its sender puts the sender out of the mesh.
@@ -1299,11 +1289,11 @@ private theorem receiveRpc_facts (hn : ¬ ((standing src).belowGraylist = true �
 private theorem receiveRpc_seen_facts
     (hn : ¬ ((standing src).belowGraylist = true ∧ src ∉ s.explicit)) (r : RouterState × Out)
     (hr : receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s = r) :
-    -- It keeps the seen entries.
-    (∀ e ∈ s.seen.entries, e ∈ r.1.seen.entries) ∧
+    -- It keeps the seen IDs, each at its time or later.
+    (∀ id t, s.seen.Holds id t → r.1.seen.Holds id t) ∧
     -- It records the ID of each message it forwards or delivers, with the time of the RPC.
-    (∀ x ∈ r.2.forward, (msgId x.2, now) ∈ r.1.seen.entries) ∧
-    (∀ y ∈ r.2.delivered, (msgId y, now) ∈ r.1.seen.entries) ∧
+    (∀ x ∈ r.2.forward, r.1.seen.Holds (msgId x.2) now) ∧
+    (∀ y ∈ r.2.delivered, r.1.seen.Holds (msgId y) now) ∧
     -- It forwards each message it delivers, and nothing else.
     --
     -- Each goes to the mesh of its topic before the RPC and to the explicit peers.
@@ -1614,30 +1604,28 @@ theorem receiveRpc_graft_backoff_leave {g : Graft} (hg : g ∈ rpc.control.graft
   receiveRpc_leave_facts p c backoffMs pruneBackoffMs standing msgId validate now src rpc s
     (by simp [hl]) hg hx ht hb
 
-/-- Every entry of the seen cache before an RPC is in it after the RPC. -/
-theorem receiveRpc_seen (e : MessageId × Nat) (he : e ∈ s.seen.entries) :
-    e ∈ (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now
-      src rpc s).1.seen.entries
-    := by
+/-- Every ID that the seen cache holds at a time before an RPC, it holds at that time after it. -/
+theorem receiveRpc_seen {id : MessageId} {t : Nat} (he : s.seen.Holds id t) :
+    (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).1.seen.Holds
+      id t := by
   by_cases hn : (standing src).belowGraylist = true ∧ src ∉ s.explicit
   · rw [receiveRpc_graylist p c backoffMs pruneBackoffMs standing msgId validate now src rpc s hn.1
       hn.2]
     exact he
   · exact (receiveRpc_seen_facts p c backoffMs pruneBackoffMs standing msgId validate now src rpc s
-      hn _ rfl).1 e he
+      hn _ rfl).1 id t he
 
 /-- A message that an RPC forwards or delivers has its ID in the seen cache after the RPC.
 
-The entry carries the time of the RPC. -/
+The ID is held at the time of the RPC or later. -/
 theorem receiveRpc_forward_seen {q : PeerId} {m : Message}
     (h : (q, m) ∈
         (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.forward ∨
       m ∈
         (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now
           src rpc s).2.delivered) :
-    (msgId m, now) ∈
-      (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).1.seen.entries
-    := by
+    (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).1.seen.Holds
+      (msgId m) now := by
   by_cases hn : (standing src).belowGraylist = true ∧ src ∉ s.explicit
   · rw [receiveRpc_graylist p c backoffMs pruneBackoffMs standing msgId validate now src rpc s hn.1
       hn.2] at h
@@ -1650,8 +1638,8 @@ theorem receiveRpc_forward_seen {q : PeerId} {m : Message}
 
 /-- An RPC neither forwards nor delivers a message whose ID is in the seen cache.
 
-This holds while the entry of the ID is younger than the lifetime of the cache. -/
-theorem receiveRpc_seen_skip {id : MessageId} {t₀ : Nat} (he : (id, t₀) ∈ s.seen.entries)
+This holds while the ID is held at a time younger than the lifetime of the cache. -/
+theorem receiveRpc_seen_skip {id : MessageId} {t₀ : Nat} (he : s.seen.Holds id t₀)
     (ht : now < t₀ + p.seen_ttl * 1000) {q : PeerId} {m : Message} (hid : msgId m = id) :
     (q, m) ∉
         (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.forward ∧
@@ -1659,8 +1647,8 @@ theorem receiveRpc_seen_skip {id : MessageId} {t₀ : Nat} (he : (id, t₀) ∈ 
         (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.delivered
     := by
   have hc : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = true := by
-    simp only [SeenCache.contains, List.any_eq_true, Bool.and_eq_true, decide_eq_true_eq]
-    exact ⟨(id, t₀), he, hid.symm, ht⟩
+    rw [hid]
+    exact Cache.contains_of_holds _ he ht
   refine ⟨fun h => ?_, fun h => ?_⟩
   · have := (receiveRpc_forward_accept p c backoffMs pruneBackoffMs standing msgId validate now src
       rpc s (Or.inl h)).2.2.1
@@ -1703,12 +1691,12 @@ theorem receiveRpc_forward_once {q : PeerId} {m : Message}
           s').2.delivered := by
   have he := receiveRpc_forward_seen p c backoffMs pruneBackoffMs standing msgId validate now src
     rpc s h
-  have he' : (msgId m, now) ∈ s'.seen.entries := by
+  have he' : s'.seen.Holds (msgId m) now := by
     rw [hs']
-    exact foldl_inv steps (fun r : RouterState => (msgId m, now) ∈ r.seen.entries)
+    exact foldl_inv steps (fun r : RouterState => r.seen.Holds (msgId m) now)
       (fun r f => f r) (fun r f hf hr => by
         obtain ⟨p', c', b', pb', st', mi', v', n', sr', r', rfl⟩ := hsteps f hf
-        exact receiveRpc_seen p' c' b' pb' st' mi' v' n' sr' r' r _ hr) he
+        exact receiveRpc_seen p' c' b' pb' st' mi' v' n' sr' r' r hr) he
   exact receiveRpc_seen_skip p c' backoffMs' pruneBackoffMs' standing' msgId validate' now' src'
     rpc' _ he' ht hid
 
