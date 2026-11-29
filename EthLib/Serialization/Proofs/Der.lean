@@ -1779,6 +1779,16 @@ private theorem ascending_iff {input : ByteArray} : ∀ hs : List Header,
     · rintro ⟨⟨hab, -⟩, hb', hp⟩
       exact ⟨hab, hb', hp⟩
 
+/-- The siblings read from an input come in order exactly when their encodings do. -/
+theorem ascending_eq_true_iff {input : ByteArray} {found : List Header}
+    (read : headers input 0 input.size = .ok found) :
+    ascending input found = true ↔
+      ((found.map (·.value input)).map (·.encoded.data.toList)).Pairwise (· ≤ ·) := by
+  simp only [headers, Nat.sub_zero] at read
+  obtain ⟨w, -⟩ := headers_go_within _ _ _ read
+  rw [List.map_map]
+  exact ascending_iff found (fun g hg => (w g hg).2.2.2)
+
 /-- Components that read have read their headers. -/
 private theorem headers_of_components {input : ByteArray} {tag : UInt8} {start stop : Nat}
     {found : List Header} (h : components input tag start stop = .ok found) :

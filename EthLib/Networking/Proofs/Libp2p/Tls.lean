@@ -591,6 +591,42 @@ theorem readExtension_eq_ok_iff {value : Der.Value} {ext : Extension} :
       rw [hv, ← hf]
       rfl
 
+/-- A Name is valid exactly when it is a SEQUENCE of SETs, each nonempty and in DER order.
+
+Each member of a SET is a SEQUENCE of an OBJECT IDENTIFIER and one valid DER value. -/
+theorem readName_eq_ok_iff {value : Der.Value} :
+    readName value = .ok () ↔ ∃ rdns, fields 0x30 value = .ok rdns ∧ ∀ rdn ∈ rdns,
+      ∃ attributes, fields 0x31 rdn = .ok attributes ∧ attributes ≠ [] ∧
+        (attributes.map (·.encoded.data.toList)).Pairwise (· ≤ ·) ∧
+        ∀ item ∈ attributes, ∃ oid v, fields 0x30 item = .ok [oid, v] ∧
+          (∃ o, Der.oid oid = .ok o) ∧ Der.validate v = .ok () := by
+  unfold readName
+  simp only [bind_ok_iff, forM_ok_iff, ensure_ok_iff, exists_const]
+  refine exists_congr fun rdns => and_congr_right fun _ => forall₂_congr fun rdn _ => ?_
+  simp only [fields, Der.children, bind_ok_iff, ensure_ok_iff, der_ok_iff, pure, Except.pure,
+    Except.ok.injEq, exists_const]
+  constructor
+  · rintro ⟨tag, found, hh, hne, hasc, hall⟩
+    refine ⟨_, ⟨tag, found, hh, rfl⟩, by simpa using hne,
+      (Proofs.Der.ascending_eq_true_iff hh).mp hasc, ?_⟩
+    rw [List.forall_mem_map]
+    intro header hm
+    obtain ⟨children, hc, h⟩ := hall header hm
+    rcases children with _ | ⟨oid, _ | ⟨v, _ | ⟨other, rest⟩⟩⟩
+    · simp [throw, throwThe, MonadExceptOf.throw] at h
+    · simp [throw, throwThe, MonadExceptOf.throw] at h
+    · simp only [bind_ok_iff, der_ok_iff] at h
+      obtain ⟨o, ho, w, hw, -⟩ := h
+      exact ⟨oid, v, hc, ⟨o, ho⟩, hw⟩
+    · simp [throw, throwThe, MonadExceptOf.throw] at h
+  · rintro ⟨_, ⟨tag, found, hh, rfl⟩, hne, hpw, hall⟩
+    refine ⟨tag, found, hh, by simpa using hne, (Proofs.Der.ascending_eq_true_iff hh).mpr hpw, ?_⟩
+    rw [List.forall_mem_map] at hall
+    intro header hm
+    obtain ⟨oid, v, hc, ⟨o, ho⟩, hw⟩ := hall header hm
+    refine ⟨[oid, v], hc, ?_⟩
+    simp [ho, hw, der, Except.mapError, bind, Except.bind]
+
 /-- The validity endpoints of a parsed certificate are what its own validity field reads as.
 
 The signed part is the first field of the certificate that the input bytes encode.
