@@ -56,7 +56,7 @@ private theorem Decodes.record {hash : Hash32} {b : KnownBlock} (hd : node.Decod
   intro x c version params hc hval
   by_cases hx : x = hash
   · subst hx
-    simp only [Node.record, List.lookup, beq_self_eq_true, Option.some.injEq] at hc
+    simp only [Node.record, ByHash.lookup_insert_self, Option.some.injEq] at hc
     subst hc
     exact hb version params hval
   · rw [record_lookup_of_ne _ _ hx] at hc
@@ -180,7 +180,7 @@ private theorem Runs.record {root hash : Hash32} {b : KnownBlock} (hR : node.Run
   refine RunsAt.keeps hv (keeps_record hFresh) hRoot ?_
   by_cases hx : x = hash
   · subst hx
-    simp only [Node.record, List.lookup, beq_self_eq_true, Option.some.injEq] at hc
+    simp only [Node.record, ByHash.lookup_insert_self, Option.some.injEq] at hc
     subst hc
     exact hb post hval
   · rw [record_lookup_of_ne _ _ hx] at hc
@@ -390,7 +390,7 @@ private theorem Reachable.decodes {config : ChainConfig} {transition : Transitio
     obtain ⟨hash, pow, hb, -⟩ := blocks_of_start hStart
     intro x c v p hc hval
     rw [hb] at hc
-    cases eq_of_lookup_singleton hc
+    cases ByHash.eq_of_lookup_insert_empty hc
     cases hval
   | newPayload version params _ ih => exact ih.newPayloadStep
   | forkchoiceUpdated version params _ ih => exact ih.forkchoiceUpdatedStep
@@ -417,7 +417,7 @@ private theorem Reachable.runs {config : ChainConfig} {transition : TransitionCo
     obtain ⟨hash, pow, hb, -⟩ := blocks_of_start hStart
     intro x c v hc hval
     rw [hb] at hc
-    cases eq_of_lookup_singleton hc
+    cases ByHash.eq_of_lookup_insert_empty hc
     exact .inr ⟨rfl, rfl⟩
   | newPayload version params hr' ih =>
     have hPrev := (Reachable.newPayload version params .refl).lookup_eq_none hRoot

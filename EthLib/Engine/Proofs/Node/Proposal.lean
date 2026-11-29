@@ -66,17 +66,16 @@ theorem consistent_of_start {config : ChainConfig} {transition : TransitionConfi
     have hOne : ∀ pow, (.paris ≤ anchor.fork ∨
         ∃ total, pow = some (total, total - anchor.header.difficulty) ∧
           anchor.header.difficulty ≤ total) →
-        (⟨config, transition, [(hash, ⟨⟨_, ⟨anchor.header, [], anchor.ommers, fun _ => []⟩⟩, pow,
-          .valid post⟩)],
+        (⟨config, transition, (∅ : ByHash KnownBlock).insert hash
+          ⟨⟨_, ⟨anchor.header, [], anchor.ommers, fun _ => []⟩⟩, pow, .valid post⟩,
           ⟨hash, ZERO_HASH, ZERO_HASH⟩, none, []⟩ : Node).Consistent := by
       intro pow hp other b hb
       by_cases hne : other = hash
       · subst hne
-        simp only [List.lookup, beq_self_eq_true, Option.some.injEq] at hb
+        simp only [ByHash.lookup_insert_self, Option.some.injEq] at hb
         subst hb
         exact ⟨hh, hp.imp_right fun h => ⟨rfl, h⟩⟩
-      · have : (other == hash) = false := by simp [hne]
-        simp [List.lookup, this] at hb
+      · simp [ByHash.lookup_insert_of_ne _ _ hne] at hb
     by_cases hp : anchor.fork < .paris
     · by_cases hd : anchor.header.difficulty ≤ total
       · simp only [hp, hd, ↓reduceIte, Option.bind_eq_bind, Option.bind_some,
@@ -103,7 +102,7 @@ private theorem Consistent.record {hash : Hash32} {b : KnownBlock} (hc : node.Co
   intro other c hl
   by_cases hne : other = hash
   · subst hne
-    simp only [Node.record, List.lookup, beq_self_eq_true, Option.some.injEq] at hl
+    simp only [Node.record, ByHash.lookup_insert_self, Option.some.injEq] at hl
     subst hl
     exact ⟨hHash, .inl hFork⟩
   · rw [record_lookup_of_ne _ _ hne] at hl
