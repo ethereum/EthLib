@@ -1696,6 +1696,11 @@ These theorems do not establish HMAC unforgeability.
 
 The keystore proofs show that a short intermediate key, a mismatched checksum, or a key derivation beyond the caller's limits prevents decryption (`Proofs/Keystore.lean`).
 `canonicalOrder_perm` (`Cryptography/Proofs/Unicode.lean`) proves that canonical ordering only reorders characters.
+`sortMarks_sorted` proves that the sort applied to each run of non-starters puts it in order of combining class.
+`sortMarks_stable` proves that this sort keeps the marks of each class in their order, as Unicode 16.0.0 §3.11.5 asks.
+`Kdf.work_mono` proves that the modeled work does not decrease as the password grows.
+`decryptStore_of_not_admits_empty` proves that a keystore that the limits refuse for an empty password is refused with the work of an empty password, whatever the password.
+The definition makes that check before it prepares the password.
 `nfkd_of_lt` proves that text below U+00A0, so all of ASCII, is its own NFKD form, from the least keys of the two tables.
 `passwordBytes_eq_toUTF8_of_ascii` follows: an ASCII password free of control codes prepares to its own UTF-8 bytes.
 The proofs do not prove Unicode normalization correct for every input, or prove the cryptographic security of the keystore.

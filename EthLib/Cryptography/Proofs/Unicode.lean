@@ -75,18 +75,35 @@ theorem decompose_of_lt {c : Char} (below : c.toNat < 0xA0) : decompose c = [c] 
 
 /-! ## Canonical ordering -/
 
-/-- Inserting a mark into a run only reorders the run. -/
-theorem insertMark_perm (c : Char) (rank : Nat) (marks : List (Char × Nat)) :
-    ((insertMark c rank marks).map Prod.fst).Perm (c :: marks.map Prod.fst) := by
-  induction marks with
-  | nil => simp [insertMark]
-  | cons m rest ih =>
-    unfold insertMark
-    split
-    · simp
-    · -- The mark goes past the first entry, so the two swap.
-      simp only [List.map_cons]
-      exact (ih.cons m.1).trans (List.Perm.swap c m.1 _)
+/-- Sorting a run only reorders the run. -/
+theorem sortMarks_perm (marks : List (Char × Nat)) : (sortMarks marks).Perm marks :=
+  List.mergeSort_perm _ _
+
+/-- An empty run sorts to itself. -/
+@[simp] theorem sortMarks_nil : sortMarks [] = [] := by
+  simp [sortMarks]
+
+/-- A sorted run has its classes in order. -/
+theorem sortMarks_sorted (marks : List (Char × Nat)) :
+    (sortMarks marks).Pairwise fun a b => a.2 ≤ b.2 := by
+  have := List.pairwise_mergeSort (le := fun a b : Char × Nat => decide (a.2 ≤ b.2))
+    (fun _ _ _ hab hbc => by simp only [decide_eq_true_eq] at *; omega)
+    (fun a b => by simpa using Nat.le_total a.2 b.2) marks
+  simpa [sortMarks] using this
+
+/-- A sorted run keeps the marks of each class in their order (§3.11.5). -/
+theorem sortMarks_stable (marks : List (Char × Nat)) (rank : Nat) :
+    (marks.filter (·.2 = rank)).Sublist (sortMarks marks) := by
+  apply List.sublist_mergeSort
+    (fun _ _ _ hab hbc => by simp only [decide_eq_true_eq] at *; omega)
+    (fun a b => by simpa using Nat.le_total a.2 b.2)
+  · -- The marks of one class are pairwise in order, since their classes are equal.
+    refine List.Pairwise.imp_of_mem ?_ (List.pairwise_of_forall (R := fun _ _ => True)
+      (fun _ _ => trivial))
+    intro a b ha hb _
+    simp only [List.mem_filter, decide_eq_true_eq] at ha hb
+    simp [ha.2, hb.2]
+  · exact List.filter_sublist
 
 /-- A fold whose steps keep the characters seen, in some order, keeps them all. -/
 private theorem foldl_perm (f : Array Char × List (Char × Nat) → Char →
@@ -111,13 +128,17 @@ private theorem foldl_flush_perm (f : Array Char × List (Char × Nat) → Char 
       (acc.1.toList ++ acc.2.map Prod.fst ++ [c]))
     (chars : List Char) :
     (match chars.foldl f ((#[] : Array Char), []) with
-      | (out, marks) => (out ++ marks.map Prod.fst).toList).Perm chars := by
+      | (out, marks) => (out ++ (sortMarks marks.reverse).map Prod.fst).toList).Perm chars := by
   have key := foldl_perm f step chars ((#[] : Array Char), [])
   revert key
   -- Name the result of the fold, so the match on it reduces.
   generalize chars.foldl f ((#[] : Array Char), []) = result
   obtain ⟨out, marks⟩ := result
-  simp
+  intro key
+  refine List.Perm.trans ?_ (by simpa using key)
+  simp only [Array.toList_appendList]
+  exact List.Perm.append_left _
+    (((sortMarks_perm _).trans (List.reverse_perm _)).map Prod.fst)
 
 /-- Canonical ordering only reorders the characters. -/
 theorem canonicalOrder_perm (chars : List Char) : (canonicalOrder chars).Perm chars := by
@@ -127,10 +148,13 @@ theorem canonicalOrder_perm (chars : List Char) : (canonicalOrder chars).Perm ch
     obtain ⟨out, marks⟩ := acc
     dsimp only
     split
-    · simp
-    · simp only [List.append_assoc]
+    · simp only [Array.toList_push, Array.toList_appendList, List.map_nil, List.append_nil,
+        List.append_assoc]
+      refine List.Perm.append_left _ (List.Perm.append_right _ ?_)
+      exact (((sortMarks_perm _).trans (List.reverse_perm _)).map Prod.fst)
+    · simp only [List.map_cons, List.append_assoc]
       refine List.Perm.append_left _ ?_
-      exact (insertMark_perm c _ marks).trans (List.perm_append_singleton c _).symm
+      exact (List.perm_append_singleton c _).symm
 
 /-- A fold whose steps push a starter onto an empty run leaves a list of starters as it is. -/
 private theorem foldl_starters (f : Array Char × List (Char × Nat) → Char →

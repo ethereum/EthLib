@@ -74,6 +74,14 @@ def test_nfkd_unlisted_identity() -> None:
     assert keystore.nfkd(text) == text
 
 
+def test_nfkd_orders_a_long_run_of_marks() -> None:
+    # U+0316 has class 220 and U+0301 class 230, so each U+0316 moves before every U+0301.
+    run = "\u0301\u0316" * 100_000
+    assert keystore.nfkd("a" + run) == "a" + "\u0316" * 100_000 + "\u0301" * 100_000
+    # U+0300 also has class 230, so it stays after the U+0301 before it.
+    assert keystore.nfkd("a\u0301\u0300\u0316") == "a\u0316\u0301\u0300"
+
+
 def test_password_preparation() -> None:
     assert keystore.password_bytes(PASSWORD) == bytes.fromhex("7465737470617373776f7264f09f9491")
     controls = "".join(chr(code) for code in [*range(0x20), *range(0x7F, 0xA0)])
@@ -479,3 +487,14 @@ def test_nesting_bound(depth: int, accepted: bool) -> None:
             'EthLib.Cryptography.Keystore.KeystoreError.invalidJson "nesting too deep"',
         ):
             keystore.decrypt(text, "password")
+
+
+def test_limits_refuse_before_the_password_is_prepared() -> None:
+    # No password fits a table of 2^50 bytes, so the error gives the work of an empty password.
+    memory, work = scrypt_cost(0, 0, 2**40, 8, 1, 32)
+    password = "a" + "\u0301\u0316" * 100_000
+    with raises(
+        KeystoreError,
+        f"EthLib.Cryptography.Keystore.KeystoreError.limitExceeded {memory} {work}",
+    ):
+        keystore.decrypt(scrypt_store(2**40, 8, 1, 32), password)
