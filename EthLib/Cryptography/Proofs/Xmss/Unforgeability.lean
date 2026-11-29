@@ -32,9 +32,11 @@ A signing request can make more than `2^32` calls, when its randomizer trials ke
 
 It can make more than `2^33` when it builds a bottom tree, which runs a second search.
 
-So the bound is never below about `2^-103.3`, and each signing request adds at least `2^-95`.
+So the bound is never below about `2^-103.3`.
 
-With all `2^32` leaf indices signed, `q` exceeds `2^64`, and the bound exceeds `2^-63`.
+Each request that every run makes adds at least `2^-95`.
+
+With all `2^32` leaf indices signed on every run, `q` exceeds `2^64`, and the bound exceeds `2^-63`.
 
 A second form counts only the adversary's own calls: `qH` calls of `H` and `r` requests.
 
