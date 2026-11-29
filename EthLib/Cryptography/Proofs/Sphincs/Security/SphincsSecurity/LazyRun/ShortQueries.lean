@@ -322,7 +322,7 @@ theorem evalDist_stoppedExperiment_lazy {A α : Type}
       Option.map Prod.fst <$> HiddenOutside.stoppedExperiment model computation known cache := by
   unfold HiddenRows.stoppedExperiment HiddenOutside.stoppedExperiment
   rw [map_bind]
-  refine (FiniteGraphSampling.bind_bind_swap _ _ _).trans ?_
+  refine (EvalDistEq.bind_bind_swap _ _ _).trans ?_
   exact EvalDistEq.bind_right _ fun table =>
       evalDist_stopped_lazy model table computation hshort known cache
 
