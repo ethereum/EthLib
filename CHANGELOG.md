@@ -1482,7 +1482,9 @@ Not yet released.
   They accept the same inputs and give the same numbers and errors.
   - `ofBE` splits the bytes in halves down to 64 bytes, and reads each half seven bytes at a time; unfolding it now gives `ofBE.split`.
     `ofBE.split` and the theorems `ofBE.split_eq` and `ofBE.horner_append` are new; `ofBE_eq_foldl` keeps its statement.
-  - `JsonRpc.uintDigits` checks the digits of a number, and `JsonRpc.hexNumber` pairs them into bytes with `JsonRpc.digitBytes` and reads those through `ofBE`; `uint` is now these two.
+  - `JsonRpc.uintDigits` checks the digits of a number, and `JsonRpc.hexNumber` reads them by halves with `Base.ofHexDigits` (`Base/HexDigits.lean`, [#5140](https://github.com/ethereum/EthLib/issues/5140)); `uint` is now these two.
+    `Exports.natOfHexDigits` reads the digits of a Python `int` with the same function.
+    `Base.ofHexDigits_eq` states its fold for any digit values, and `Base.foldl_shift` is the step lemma of that fold.
     `JsonRpc.hexNumber_eq` (`Serialization/Proofs/JsonRpc.lean`) states the fold of the digits.
   - `quantity` rejects more than `bits / 4 + 1` digits before it reads them.
     `JsonRpc.quantity_eq` states its old body, `uint` and then the bound; rewrite with it where a proof unfolded `quantity`.

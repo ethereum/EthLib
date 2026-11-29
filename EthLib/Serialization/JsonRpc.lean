@@ -3,6 +3,7 @@ module
 public import Lean.Data.Json
 public import EthLib.Base.Address
 public import EthLib.Base.Hex
+public import EthLib.Base.HexDigits
 
 /-!
 # `Serialization.JsonRpc`
@@ -80,23 +81,12 @@ def fixed (what : String) (n : Nat) (j : Json) (upper : Bool := false) :
 /-- An address of 20 bytes, whose hex digits may be uppercase, as `^0x[0-9a-fA-F]{40}$` allows. -/
 def address (what : String) (j : Json) : Read Address := fixed what 20 j (upper := true)
 
-/-- The bytes so far, then hex digit values two by two as bytes, the high digit first. -/
-def digitBytes : List Nat → ByteArray → ByteArray
-  | d :: e :: rest, out => digitBytes rest (out.push (16 * d + e).toUInt8)
-  | [d], out => out.push d.toUInt8
-  | [], out => out
-
 /-- The number that hex digits write, the most significant first.
 
 A code that is not a hex digit counts as the digit 0. -/
 def hexNumber (digits : ByteArray) : Nat :=
-  let ds := digits.data.toList.map fun c => ((hexValue false c).getD 0).toNat
-  -- Two digits make one byte, so an odd count first takes a leading 0.
-  --
-  -- The bytes then read big-endian in `n log n` bit operations.
-  --
-  -- Horner's rule on the digits would take `n^2`.
-  ByteOrder.ofBE (digitBytes (if ds.length % 2 = 0 then ds else 0 :: ds) .empty).data.toList
+  -- The digits are read by halves, so `n` digits cost `n log n` bit operations, not `n^2`.
+  ofHexDigits (digits.data.toList.map fun c => ((hexValue false c).getD 0).toNat)
 
 /-- The digits of a number of any size: at least one, lowercase, and without leading zeros. -/
 def uintDigits (what : String) (j : Json) : Read ByteArray := do

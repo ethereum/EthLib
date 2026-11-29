@@ -441,54 +441,11 @@ private theorem digitChar_code_zero : ∀ n, n < 16 →
   simp only [Base.digitChar_eq]
   decide
 
-/-- The value of every code is below sixteen, checked by the kernel on each of the 256 codes. -/
-private theorem digitValue_lt_of_lt : ∀ n, n < 256 → digitValue n.toUInt8 < 16 := by
-  decide +kernel
-
-/-- The value of every code is below sixteen, and 0 for a code that is not a hex digit. -/
-private theorem digitValue_lt (c : UInt8) : digitValue c < 16 := by
-  have := digitValue_lt_of_lt c.toNat c.toNat_lt
-  simpa only [show c.toNat.toUInt8 = c from UInt8.ofNat_toNat] using this
-
-/-- Digit values paired into bytes read as the digits do, for an even count of digits. -/
-private theorem foldl_digitBytes : ∀ (ds : List Nat) (out : ByteArray), (∀ d ∈ ds, d < 16) →
-    ds.length % 2 = 0 →
-    (digitBytes ds out).data.toList.foldl (fun a b => 256 * a + b.toNat) 0 =
-      ds.foldl (fun a d => 16 * a + d) (out.data.toList.foldl (fun a b => 256 * a + b.toNat) 0)
-  | d :: e :: rest, out, h, hl => by
-    have hd := h d (by simp)
-    have he := h e (by simp)
-    have hb : (16 * d + e).toUInt8.toNat = 16 * d + e := by
-      simp only [Nat.toUInt8_eq, UInt8.toNat_ofNat']
-      omega
-    rw [digitBytes, foldl_digitBytes rest _ (fun x hx => h x (by simp [hx]))
-      (by simp only [List.length_cons] at hl; omega)]
-    simp only [ByteArray.data_push, Array.toList_push, List.foldl_append, List.foldl_cons,
-      List.foldl_nil, hb]
-    congr 1
-    omega
-  | [_], _, _, hl => by simp at hl
-  | [], _, _, _ => rfl
-
 /-- The number that hex digits write is the fold of their values, the high digit first. -/
 theorem hexNumber_eq (digits : ByteArray) :
     hexNumber digits = digits.data.toList.foldl (fun a c => 16 * a + digitValue c) 0 := by
-  have hval : ∀ d ∈ digits.data.toList.map digitValue, d < 16 := by
-    simp only [List.mem_map]
-    rintro _ ⟨c, -, rfl⟩
-    exact digitValue_lt c
-  unfold hexNumber
-  rw [show (fun c : UInt8 => ((hexValue false c).getD 0).toNat) = digitValue from rfl,
-    ByteOrder.ofBE_eq_foldl, ← List.foldl_map (f := digitValue)]
-  split
-  · exact foldl_digitBytes _ _ hval (by assumption)
-  · have hval' : ∀ d ∈ 0 :: digits.data.toList.map digitValue, d < 16 := by
-      intro d hd
-      rcases List.mem_cons.mp hd with rfl | hd
-      · decide
-      · exact hval d hd
-    rw [foldl_digitBytes _ _ hval' (by simp only [List.length_cons]; omega)]
-    rfl
+  rw [hexNumber, ofHexDigits_eq, List.foldl_map]
+  rfl
 
 /-- What the reader of digits checks about the digits it returns. -/
 private theorem uintDigits_eq_ok {what : String} {j : Lean.Json} {digits : ByteArray}
