@@ -751,7 +751,7 @@ private theorem hexValue_lt_lt : ∀ n, n < 256 → ∀ upper : Bool,
   decide +kernel
 
 /-- A code that the decoder reads as a hex digit is ASCII, and its value is below sixteen. -/
-private theorem hexValue_lt {upper : Bool} {c v : UInt8} (h : hexValue upper c = some v) :
+theorem hexValue_lt {upper : Bool} {c v : UInt8} (h : hexValue upper c = some v) :
     c.toNat < 128 ∧ v.toNat < 16 := by
   have := hexValue_lt_lt c.toNat c.toNat_lt upper
   simp only [show c.toNat.toUInt8 = c from UInt8.ofNat_toNat, h, Option.isSome_some,
@@ -831,7 +831,7 @@ private theorem bytesOf_eq_ok_digits {what : String} {upper : Bool} {j : Lean.Js
     simp [hexDigits] at hd
 
 /-- A code that the decoder reads as a lowercase hex digit of a value is the code of that digit. -/
-private theorem eq_of_hexValue_false {c : UInt8} {n : Fin 16}
+theorem eq_of_hexValue_false {c : UInt8} {n : Fin 16}
     (h : hexValue false c = some n.val.toUInt8) : c = (hexDigitChar n).val.toUInt8 := by
   obtain ⟨code, -⟩ := hexDigitChar_hexValue c (by simp [h])
   have digit : (⟨digitValue c % 16, Nat.mod_lt _ (by decide)⟩ : Fin 16) = n := by

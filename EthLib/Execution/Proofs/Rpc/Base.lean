@@ -12,7 +12,7 @@ Each reader of a base type reads back what its writer writes.
 
 A byte reads back from the digits of its value, and a decimal number from its decimal digits.
 
-A byte reads only from the digits of its value, or from its two digits with a leading zero.
+Its two lowercase hex digits, as `0x05` for 5, are the only other text that reads as a byte.
 
 The 32-bit and 256-bit numbers read back from their quantities.
 
@@ -121,25 +121,18 @@ theorem byte_byteJson (what : String) (b : UInt8) : byte what (byteJson b) = .ok
     simp [hd]
     rfl
 
-/-- The fact below, checked by the kernel on each of the 256 codes. -/
-private theorem code_of_hexValue_lt : ∀ n, n < 256 →
-    ((hexValue false n.toUInt8).all fun v => decide (v.toNat < 16) &&
-      n.toUInt8 == (hexDigitChar ⟨v.toNat % 16, Nat.mod_lt _ (by decide)⟩).val.toUInt8) = true := by
-  decide +kernel
-
 /-- A code that the reader takes as a lowercase hex digit is the code of the digit of its value. -/
 private theorem code_of_hexValue {c v : UInt8} (h : hexValue false c = some v) :
     v.toNat < 16 ∧ c = (hexDigitChar ⟨v.toNat % 16, Nat.mod_lt _ (by decide)⟩).val.toUInt8 := by
-  have := code_of_hexValue_lt c.toNat c.toNat_lt
-  simp only [show c.toNat.toUInt8 = c from UInt8.ofNat_toNat, h, Option.all_some,
-    Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at this
-  exact this
+  have lt := (hexValue_lt h).2
+  refine ⟨lt, eq_of_hexValue_false ?_⟩
+  simpa [Nat.mod_eq_of_lt lt, UInt8.ofNat_toNat] using h
 
 /-- The reader of bytes returns a byte exactly when the text is one of its two forms.
 
-They are the quantity of the value, and its two lowercase hex digits, as `0x5` and `0x05` for 5.
+Those forms are its quantity and its two lowercase hex digits, as `0x5` and `0x05` for 5.
 
-So uppercase digits, `0x` alone, three digits or more, and any other text are rejected. -/
+So uppercase digits, `0x` alone, three or more digits, and any other JSON are rejected. -/
 theorem byte_eq_ok_iff {what : String} {j : Lean.Json} {b : UInt8} :
     byte what j = .ok b ↔ j = byteJson b ∨ j = .str (hexString [b]) := by
   constructor
@@ -181,7 +174,7 @@ theorem byte_eq_ok_iff {what : String} {j : Lean.Json} {b : UInt8} :
           exact uint_eq_ok_iff.mp hu
       · -- Two digits: the text is the two lowercase digits of the byte.
         obtain ⟨c₁, c₂, hc⟩ : ∃ a b, digits.data.toList = [a, b] := by
-          rcases h : digits.data.toList with _ | ⟨a, _ | ⟨b, _ | _⟩⟩ <;> simp_all
+          exact ⟨_, _, List.eq_getElem_of_length_eq_two _ hlen⟩
         rw [hc] at hw
         cases hv₁ : hexValue false c₁ with
         | none => simp [hv₁, bind, Except.bind, pure, Except.pure] at hw
