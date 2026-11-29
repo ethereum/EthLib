@@ -16,16 +16,6 @@ open OracleComp.ProgramLogic.Relational
 
 namespace XmssSecurity.CappedChain
 
-theorem simulate_sequenceFin_run_eq_pure
-    {n : Nat} (computation : Fin n → OracleComp HashSpec α)
-    (cache : QueryCache HashSpec) (values : Fin n → α)
-    (hrun : ∀ index,
-      (simulateQ randomOracle (computation index)).run cache =
-        pure (values index, cache)) :
-    (simulateQ randomOracle (Concrete.sequenceFin computation)).run cache =
-      pure (values, cache) :=
-  XmssSecurity.sequenceFin_run_eq_pure computation cache values hrun
-
 theorem Concrete.keygen_signedChainValues_run_eq_pure
     (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec)
     (hkeyResult : keyResult ∈ support
@@ -54,7 +44,7 @@ theorem Concrete.keygen_signedChainValues_run_eq_pure
       ((Concrete.keygenChainValueTable_edgesMatch
         keyResult hkeyResult chain).mono hle)
       leafIndex (encoding chain).val (encoding chain).isLt
-  have hsequence := simulate_sequenceFin_run_eq_pure
+  have hsequence := sequenceFin_run_eq_pure
     (fun chain => Concrete.chainWalk keyResult.1.2.parameter leafIndex chain 0
       (encoding chain).val (keyResult.1.2.chainStart leafIndex chain))
     largerCache values hrun
@@ -87,7 +77,7 @@ theorem TreeCacheStable.authenticationPath_run_eq_pure
     exact hstable level.val (Concrete.authenticationPathNode leafIndex level)
       (by omega) (authenticationPathNode_subtreeValid leafIndex level)
         largerCache hle
-  have hsequence := simulate_sequenceFin_run_eq_pure
+  have hsequence := sequenceFin_run_eq_pure
     (fun level => Concrete.treeNode secretKey.parameter secretKey.chainStart
       level.val (Concrete.authenticationPathNode leafIndex level)) largerCache
     (Concrete.CacheReplay.authenticationPath cache secretKey leafIndex) hrun
