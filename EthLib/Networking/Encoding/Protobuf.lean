@@ -41,9 +41,9 @@ inductive ProtobufError where
 
   A value needs `needed` bytes and only `available` remain.
 
-  Input that ends inside a group usually fails on the next key, as a varint error.
+  Input that ends between the records of a group needs one byte, with none available.
 
-  This error comes instead, with one byte needed, when the group reader runs out of steps. -/
+  Input that ends inside a key of a group fails as a varint error instead. -/
   | truncated (needed available : Nat)
   /-- A group ends with the number of another field. -/
   | groupEnd (field : Nat)
@@ -170,13 +170,17 @@ def readScalar (wire : Nat) (bytes : List UInt8) : Except ProtobufError (Value �
 
 The list holds the field numbers of the open groups, innermost first.
 
-Each step reads a key, so a budget of one step per input byte never runs out. -/
+Each step reads a key, so a budget of one step per input byte never runs out.
+
+With such a budget, an input that ends inside a group needs one byte, whatever the budget. -/
 def skipGroup : Nat → List Nat → List UInt8 → Except ProtobufError (List UInt8)
   -- Every group is closed: the bytes after the last end tag remain.
   | _, [], bytes => .ok bytes
   -- Out of steps inside a group: one more byte is needed, for an end key.
   | 0, _ :: _, bytes => .error (.truncated 1 bytes.length)
   | fuel + 1, expected :: outer, bytes => do
+    -- The input ends inside a group: the same error, whatever the steps left.
+    if bytes.isEmpty then throw (.truncated 1 0)
     -- Groups: the next key is a field of the group, a nested start, or the end tag that closes it.
     let (field, wire, rest) ← readKey bytes
     match wire with
@@ -189,13 +193,19 @@ def skipGroup : Nat → List Nat → List UInt8 → Except ProtobufError (List U
     -- Any other record of the group is read and dropped, as a group keeps no content here.
     | _ => skipGroup fuel (expected :: outer) (← readScalar wire rest).2
 
-/-- The record at the start of the input, and the bytes after it. -/
-def readRecord (bytes : List UInt8) : Except ProtobufError (Record × List UInt8) := do
+/-- The record at the start of the input, and the bytes after it.
+
+A group takes at most `fuel` steps, so the length of the input after its first byte suffices.
+
+A smaller budget may fail with one byte needed. -/
+def readRecord (fuel : Nat) (bytes : List UInt8) : Except ProtobufError (Record × List UInt8) := do
   -- Message Structure: a record is a tag, then the payload its wire type describes.
   let (field, wire, rest) ← readKey bytes
   -- Groups: an `SGROUP` tag starts a group, read up to its matching `EGROUP` tag.
+  --
+  -- The caller gives the budget, so the bytes after the tag are never counted.
   if wire = 3 then
-    return (⟨field, .group⟩, ← skipGroup rest.length [field] rest)
+    return (⟨field, .group⟩, ← skipGroup fuel [field] rest)
   let (value, rest) ← readScalar wire rest
   return (⟨field, value⟩, rest)
 
@@ -210,8 +220,10 @@ where
     -- Out of fuel: unreachable, so the fields are arbitrary.
     | 0, bytes@(_ :: _), _ => .error (.truncated 1 bytes.length)
     -- Otherwise the next record starts here.
+    --
+    -- The budget left is at least the length of the input after its first byte.
     | fuel + 1, bytes@(_ :: _), acc => do
-      let (record, rest) ← readRecord bytes
+      let (record, rest) ← readRecord fuel bytes
       go fuel rest (record :: acc)
 
 /-- The values of one field, in the order of the records. -/

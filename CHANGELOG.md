@@ -1434,6 +1434,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `Networking.Encoding.Protobuf.readRecord` takes the step budget of a group as its first argument, `fuel`, in place of measuring the rest of the input ([#5108](https://github.com/ethereum/EthLib/issues/5108)).
+  Pass a budget at least the length of the input after its first byte, as the record loop does.
+  `readRecord_group` and `readRecord_encodeRecord` (`Networking/Proofs/Encoding/Protobuf.lean`) take that budget and the bound `hfuel` on it.
+  An input that ends between the records of a group now fails with `truncated 1 0` whatever budget is left, where it could fail as a varint error before.
+
 - In Lean, `SphincsSecurity.FiniteGraphSampling.bind_bind_swap` (`Cryptography/Proofs/Sphincs/Security/SphincsSecurity/Base/Prelude.lean`) is removed.
   It stated the same fact as `OracleComp.EvalDistEq.bind_bind_swap` of VCVio, which takes the same arguments; call that theorem instead.
 
