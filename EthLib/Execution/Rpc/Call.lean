@@ -311,7 +311,9 @@ def ChainView.prepareCall (v : ChainView) (tx : GenericTransaction) (p : BlockPa
     --
     -- They are the checks of the blobs and of the authorization list, and of a sender with code.
     --
-    -- The message reads no state, so a code that the state lacks aborts the run of the call.
+    -- The start of the message reads no state, so it does not fail here.
+    --
+    -- A code that the state lacks aborts the run of the call instead.
     let (message, substate) ←
       (transactionStart env sender target price (intrinsicGas fork sender t) t).mapError
         fun _ => callInternalError "the message of the call"

@@ -271,7 +271,7 @@ structure Message (fork : Fork) where
 
   A message that a transaction or a system call sends to an account starts with no code.
 
-  Its first frame reads the code of that account, or of its delegate.
+  Its first frame reads the code of that account, then that of its delegate if it names one.
 
   So empty code in such a message does not say that the account has none. -/
   code : ByteArray

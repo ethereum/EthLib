@@ -1403,7 +1403,7 @@ Not yet released.
   `transactionMessage` (`Execution/Transactions/Process.lean`) and `transactionStart` (`Execution/Rpc/Call.lean`) take no state.
   On a state that holds every code, a transaction runs as before.
   On a state that lacks the code of a recipient, the run no longer aborts before the authorizations.
-  It aborts only when the first frame reads that code.
+  It aborts only when the first frame reads that code, so a run that halts earlier, in the authorizations, ends as a failed transaction.
   `eth_call` on such a state answers with the internal error of an aborted execution, where it named a missing code.
   `runTransaction_agrees`, `processTransaction_agrees` and `processTransaction_agrees_of_tracker` (`Execution/Proofs/Transactions/NoninterferenceRun.lean`) no longer assume that the other block state holds the code of every account.
   Nor does `stateTransition_transaction_agrees` (`Execution/Proofs/Blocks/AccessListAgrees.lean`).
