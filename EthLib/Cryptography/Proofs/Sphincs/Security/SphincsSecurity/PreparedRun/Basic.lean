@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.CoverPotential.Game
+public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.PreparedRun.HonestSigner
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.PreparedRun.Replay
 
 /-!
@@ -310,19 +311,12 @@ theorem noQ_search_counter {bad : HashInput → Prop} [DecidablePred bad]
       ¬bad (tweakableHashInput parameter (.encoding lay tree leaf)
         (message ++ (ByteOrder.toBE 4 counter.toNat).toList))) :
     ∀ attempts start, (ReferenceChoice.search parameter lay tree leaf message attempts start :
-      OracleComp HashSpec (Option (Counter × Encoding))).IsQueryBoundP bad 0
-  | 0, _ => trivial
-  | attempts + 1, start => by
-      rw [ReferenceChoice.search]
-      refine noQ_bind ?_ fun found => ?_
-      · unfold Concrete.encode Concrete.tweakableHash
-        refine noQ_bind (noQ_bind ?_ fun _ => trivial) fun _ => trivial
-        simp only [oracleHash, HasQuery.query]
-        rw [isQueryBoundP_query_iff]
-        exact fun hm => absurd hm (hbad _)
-      · cases found with
-        | none => exact noQ_search_counter parameter lay tree leaf message hbad attempts (start + 1)
-        | some _ => trivial
+      OracleComp HashSpec (Option (Counter × Encoding))).IsQueryBoundP bad 0 := by
+  intro attempts start
+  have h := (isQueryBoundP_zero_iff _ (fun input => ¬bad input)).2
+    (GraphView.allQueriesSatisfy_search parameter lay tree leaf message (fun input => ¬bad input)
+      (fun _ => hbad _) attempts start)
+  simpa only [not_not] using h
 
 /-- The encoding search queries only encoding inputs. -/
 theorem noQ_search {bad : HashInput → Prop} [DecidablePred bad]
@@ -444,7 +438,7 @@ theorem layerCostSearch_fail (parameterOutput : HashOutput) (fixed : HiddenGraph
         index lay) budget s1))
     (hnone : out.1.1 = some none) : prepared.1 (keyAt index lay) = none := by
   set model := sampleModel parameterOutput highs
-  unfold layerCostSearch at hout
+  unfold layerCostSearch layerCostSearchWith at hout
   obtain ⟨o3, ho3, h3⟩ := interp_bind_mem tg prepared.2 model _ _ budget s1 out hout
   rcases h3 with ⟨_, hn, _⟩ | ⟨found, hfound, o4, ho4, hres4, _, _⟩
   · rw [hnone] at hn; cases hn

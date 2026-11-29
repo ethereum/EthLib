@@ -2,10 +2,11 @@
 
 import ast
 import re
-import subprocess
 import sys
 from pathlib import Path
 from typing import TypeGuard
+
+from git_files import GitError, listed_files
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -27,7 +28,8 @@ NOT_IN_TEMPLATE = ("|", ".*", "{", "}", "\\")
 def read_allowlist(root: Path) -> tuple[dict[tuple[str, str], str], list[str]]:
     """The allowlisted functions, each with its reason, and the malformed lines."""
     path = root / ALLOWLIST
-    entries, problems = {}, []
+    entries: dict[tuple[str, str], str] = {}
+    problems: list[str] = []
     if not path.exists():
         return entries, problems
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
@@ -41,21 +43,6 @@ def read_allowlist(root: Path) -> tuple[dict[tuple[str, str], str], list[str]]:
             continue
         entries[(match.group(1), match.group(2))] = match.group(3)
     return entries, problems
-
-
-def python_files(root: Path) -> list[Path]:
-    """The Python files that git tracks or would add under the root, by relative path."""
-    # Ignored files, such as a build or a virtual environment, are never listed.
-    listed = subprocess.run(
-        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.py"],
-        cwd=root,
-        capture_output=True,
-        check=True,
-        text=True,
-    ).stdout
-    # A tracked file deleted from the working tree stays in the index until its deletion is staged.
-    paths = sorted({Path(name) for name in listed.split("\0") if name})
-    return [path for path in paths if (root / path).is_file()]
 
 
 def uses(text: str) -> list[tuple[int, str, str | None, bool]]:
@@ -141,11 +128,11 @@ def check(root: Path) -> list[str]:
     """Each use of a pytest exception matcher outside the helper module and the allowlist."""
     allowed, problems = read_allowlist(root)
     used = set()
-    for path in python_files(root):
-        if path == HELPER:
+    for path in listed_files(root, "*.py"):
+        if path == HELPER.as_posix():
             continue
         for line, what, function, bare in uses((root / path).read_text(encoding="utf-8")):
-            key = (path.as_posix(), function or "")
+            key = (path, function or "")
             if key in allowed and bare:
                 used.add(key)
                 continue
@@ -163,7 +150,11 @@ def check(root: Path) -> list[str]:
 
 def main() -> int:
     """Print each problem that the check finds, and return the exit code."""
-    problems = check(ROOT)
+    try:
+        problems = check(ROOT)
+    except GitError as error:
+        print(error, file=sys.stderr)
+        return 2
     for problem in problems:
         print(problem, file=sys.stderr)
     return 1 if problems else 0

@@ -1,11 +1,9 @@
 """Keep the facts in SOUNDNESS.md that the repository can state for itself."""
 
 import argparse
-import importlib.util
 import json
 import re
 import sys
-from collections.abc import Callable
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -288,18 +286,6 @@ def pins(root: Path) -> str:
     )
 
 
-def lean_imports() -> Callable[[str], list[str]]:
-    """The import reader of `check_layers.py`, loaded by path: `scripts` is not a package."""
-    # Loaded on use, because `check_layers.py` loads this file for `strip_lean`.
-    spec = importlib.util.spec_from_file_location(
-        "check_layers", Path(__file__).resolve().parent / "check_layers.py"
-    )
-    assert spec and spec.loader
-    layers = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(layers)
-    return layers.imports
-
-
 def vcvio_users(root: Path) -> str:
     """
     The Lean files and proof directories whose imports reach VCVio.
@@ -315,7 +301,9 @@ def vcvio_users(root: Path) -> str:
         ".".join(path.relative_to(root).with_suffix("").parts): path
         for path in sorted((root / "EthLib").rglob("*.lean"))
     }
-    read = lean_imports()
+    # Imported here, because `check_layers.py` imports this module for `strip_lean`.
+    from check_layers import imports as read
+
     imports = {module: read(path.read_text(encoding="utf-8")) for module, path in files.items()}
     reached = {m for m, names in imports.items() if any(n.split(".")[0] == "VCVio" for n in names)}
     # Add each file that imports a reached file, until a pass adds none.

@@ -49,7 +49,7 @@ class BuildTimingTests(unittest.TestCase):
 
     def render(self, *rows):
         results = self.root / "results.jsonl"
-        results.write_text("".join(json.dumps(row) + "\n" for row in rows))
+        results.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
         # The tests must work under the workflow's exported timing paths too.
         env = {
             key: value for key, value in os.environ.items() if not key.startswith("BUILD_TIMING_")
@@ -82,7 +82,7 @@ class BuildTimingTests(unittest.TestCase):
         table = self.root / "table.json"
         self.assertIsNone(load_table(table))
         for text in ("{broken", '{"schema_version":99,"modules":{}}', "[]"):
-            table.write_text(text)
+            table.write_text(text, encoding="utf-8")
             self.assertIsNone(load_table(table))
         self.assertEqual(update_table(empty_table(), {}, None, self.root)["modules"], {})
 
@@ -96,13 +96,13 @@ class BuildTimingTests(unittest.TestCase):
             {"seconds": 1, "decimals": "1"},
         ):
             data = {"schema_version": 1, "commit": None, "modules": {"EthLib.Bad": entry}}
-            table.write_text(json.dumps(data))
+            table.write_text(json.dumps(data), encoding="utf-8")
             self.assertIsNone(load_table(table))
 
     def test_report_compares_the_same_rebuilt_modules(self):
-        (self.root / "module-times-base.json").write_text(json.dumps(self.base))
+        (self.root / "module-times-base.json").write_text(json.dumps(self.base), encoding="utf-8")
         table = update_table(self.base, parse_logs([self.log]), "b" * 40, self.root)
-        (self.root / "module-times.json").write_text(json.dumps(table))
+        (self.root / "module-times.json").write_text(json.dumps(table), encoding="utf-8")
         report = self.render(
             {"label": "proofs_build", "real": 90.0, "user": 70.0, "sys": 10.0, "exit_code": 0}
         )
@@ -115,7 +115,7 @@ class BuildTimingTests(unittest.TestCase):
 
     def test_missing_data_and_failed_build_do_not_claim_a_cache_hit(self):
         self.assertIn("No timing data was captured", self.render())
-        self.log.write_text("")
+        self.log.write_text("", encoding="utf-8")
         report = self.render(
             {"label": "library_build", "real": 1.0, "user": 0.5, "sys": 0.1, "exit_code": 7}
         )
@@ -143,8 +143,8 @@ class BuildTimingTests(unittest.TestCase):
         )
         self.assertEqual(run.returncode, 7)
         self.assertIn("diagnostic", run.stdout)
-        self.assertIn("diagnostic", self.log.read_text())
-        self.assertEqual(json.loads(results.read_text())["exit_code"], 7)
+        self.assertIn("diagnostic", self.log.read_text(encoding="utf-8"))
+        self.assertEqual(json.loads(results.read_text(encoding="utf-8"))["exit_code"], 7)
 
     def test_invalid_label_is_rejected_before_execution(self):
         marker = self.root / "should-not-exist"
@@ -179,7 +179,9 @@ class BuildTimingTests(unittest.TestCase):
             capture_output=True,
         )
         self.assertNotEqual(run.returncode, 0)
-        self.assertEqual(json.loads(results.read_text())["exit_code"], run.returncode)
+        self.assertEqual(
+            json.loads(results.read_text(encoding="utf-8"))["exit_code"], run.returncode
+        )
 
     def test_missing_measurement_does_not_report_zero_time(self):
         report = self.render(

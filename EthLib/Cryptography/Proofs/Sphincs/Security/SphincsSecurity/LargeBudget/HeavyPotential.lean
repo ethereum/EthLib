@@ -361,7 +361,7 @@ theorem upper_scanW (hparse : ∀ ρ call, model.parse (GraphView.pblk parameter
           (stOf parameter data m s)
         (poolValue parameter data m s gp)
             (freshAvg Finset.univ gf) 0 digestAttemptLimit start) := by
-    unfold signCostSource
+    unfold signCostSource signCostSourceWith
     rw [interp_liftProb_bind, OracleComp.tsum_prEvent_bind_mul]
     have hpr : ∀ ρ, Pr{let x ← ($ᵗ Randomness : ProbComp Randomness)}[x = ρ] = c := by
       intro ρ
@@ -1035,7 +1035,7 @@ theorem goodHW_ordinary (hparse : ∀ p call, model.parse (pblk parameter data p
     simp only
     rw [readOutside_fresh _ s (hfresh c), OracleComp.tsum_prEvent_map_mul,
         OracleComp.tsum_prEvent_map_mul]
-    have hpay : wpays tg initial s (.inl (.inr (.inl (pblk parameter data p c)))) =
+    have hpay : wpays (H := Empty) tg initial s (.inl (.inr (.inl (pblk parameter data p c)))) =
         weight tg initial s := by
       change (if tg.digest (pblk parameter data p c) then weight tg initial s else 0) = _
       rw [ite_eq_left (hdigest p c)]
@@ -1053,7 +1053,7 @@ theorem goodHW_ordinary (hparse : ∀ p call, model.parse (pblk parameter data p
       s P Ms d R hprep hP hM hD hT p c (hkind p) hp0
   · have hmean : ∑' r, Pr{let y ← ordinaryStep model x s.known s}[y = r] * weight tg initial r.2 ≤
       weight tg initial s := by
-      have := meanWeight_costStep_leW tg initial model (.inl (.inr (.inl x))) s
+      have := meanWeight_costStep_leW (H := Empty) tg initial model (.inl (.inr (.inl x))) s
       rwa [costStep_ordinary] at this
     calc _ ≤ ∑' r, Pr{let y ← ordinaryStep model x s.known s}[y = r] *
           (weight tg initial r.2 * potH parameter data Qtot w b0 Fail tg initial Lmax s P Ms L d

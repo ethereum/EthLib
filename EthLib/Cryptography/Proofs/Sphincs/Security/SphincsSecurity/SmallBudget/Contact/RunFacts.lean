@@ -144,11 +144,11 @@ theorem guessCached_ordinary (bytes : HashInput) (s : State) (h : GuessCached mo
   · rw [h1] at hg
     exact hold hg
 
-theorem guessCached_costStep (input : (SourceCostSpec HashInput HashOutput Coordinate).Domain)
-    (s : State)
+theorem guessCached_costStep {H : Type} [HonestReads H HashInput]
+    (input : (SourceCostSpec HashInput HashOutput Coordinate H).Domain) (s : State)
     (h : GuessCached model s) : ∀ r ∈ support (costStep model input s), GuessCached model r.2 := by
   intro r hr
-  rcases input with (draw | (bytes | coordinate)) | amount
+  rcases input with (draw | (bytes | coordinate)) | (amount | honest)
   · change r ∈ support ((fun v => (v, s)) <$> (liftM (unifSpec.query draw) : ProbComp _)) at hr
     rw [support_map] at hr
     obtain ⟨v, _, rfl⟩ := hr
@@ -162,6 +162,8 @@ theorem guessCached_costStep (input : (SourceCostSpec HashInput HashOutput Coord
     rw [support_pure, Set.mem_singleton_iff] at hr
     subst hr
     exact h
+  · rw [costStep_honest, costStep_ordinary] at hr
+    exact guessCached_ordinary model _ s h r hr
 
 /-- Guesses stay backed by cached queries along any run. -/
 theorem interp_guessCached {α : Type} (computation : OracleComp CostSpec α) :
@@ -206,7 +208,7 @@ theorem costStep_known_new (input : (SourceCostSpec HashInput HashOutput Coordin
     ∀ r ∈ support (costStep model input s), r.2.known c ≠ none →
       s.known c ≠ none ∨ c ∈ HiddenBridge.revealed input := by
   intro r hr hk
-  rcases input with (draw | (bytes | coordinate)) | amount
+  rcases input with (draw | (bytes | coordinate)) | (amount | honest)
   · change r ∈ support ((fun v => (v, s)) <$> (liftM (unifSpec.query draw) : ProbComp _)) at hr
     rw [support_map] at hr
     obtain ⟨v, _, rfl⟩ := hr
@@ -235,6 +237,7 @@ theorem costStep_known_new (input : (SourceCostSpec HashInput HashOutput Coordin
     rw [support_pure, Set.mem_singleton_iff] at hr
     subst hr
     exact Or.inl hk
+  · exact honest.elim
 
 /-- A run that never asks a row writing `c` exposes a new `c` only by revealing it. -/
 theorem interp_known_new {α : Type} (computation : OracleComp CostSpec α) (c : Coordinate)
@@ -283,7 +286,7 @@ theorem avoids_finishRest_fleaf (p : PublicParameter) (parameter : PublicParamet
   unfold finishRest
   refine avoids_bind _ (avoids_tick _ _) fun _ => ?_
   refine avoids_bind _ (avoids_sequenceDep _ fun lay => ?_) fun found => ?_
-  · unfold layerCostSearch layerSearch
+  · unfold layerCostSearch layerCostSearchWith layerSearch
     refine avoids_bind _ (avoids_liftHash _ _ (noQ_search _ _ _ _ _ (fun payload => ?_) _ _))
         fun found => ?_
     · rintro ⟨f, hf⟩

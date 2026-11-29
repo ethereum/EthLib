@@ -101,7 +101,7 @@ theorem costStep_value_le (input : (SourceCostSpec D R ι).Domain) (s : DebtStat
     by_cases hr : r ∈ support step
     · rw [hstep r hr, hc]; simp
     · rw [(prEvent_eq_zero_of_not_mem_support _) hr, zero_mul]
-  rcases input with (draw | (bytes | coordinate)) | amount
+  rcases input with (draw | (bytes | coordinate)) | (amount | honest)
   · refine le_of_eq_of_le (hzero _ fun r hr => ?_) bot_le
     rw [costStep_inl, lazyStep_draw, support_map] at hr
     obtain ⟨_, _, rfl⟩ := hr
@@ -133,6 +133,7 @@ theorem costStep_value_le (input : (SourceCostSpec D R ι).Domain) (s : DebtStat
     change r ∈ support (pure ((), s) : ProbComp _) at hr
     rw [support_pure, Set.mem_singleton_iff] at hr
     rw [hr]
+  · exact honest.elim
 
 /-- A whole interpreted run gives an unexposed coordinate the target value with at most its share.
 

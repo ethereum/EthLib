@@ -22,7 +22,7 @@ class SetupRuntimeTests(unittest.TestCase):
         self.root = Path(self.work.name)
         self.ir = self.root / ".lake/build/ir"
         self.lean = self.root / ".lake/build/lib/lean"
-        tree = ast.parse((ROOT / "setup.py").read_text())
+        tree = ast.parse((ROOT / "setup.py").read_text(encoding="utf-8"))
         helpers: list[ast.stmt] = [
             node
             for node in tree.body
@@ -46,10 +46,12 @@ class SetupRuntimeTests(unittest.TestCase):
         path = Path(*module.split("."))
         source = self.root / path.with_suffix(".lean")
         source.parent.mkdir(parents=True, exist_ok=True)
-        source.write_text("module\n")
+        source.write_text("module\n", encoding="utf-8")
         metadata = self.lean / path.with_suffix(".ilean")
         metadata.parent.mkdir(parents=True, exist_ok=True)
-        metadata.write_text(json.dumps({"version": 5, "module": module, "directImports": imports}))
+        metadata.write_text(
+            json.dumps({"version": 5, "module": module, "directImports": imports}), encoding="utf-8"
+        )
         obj = self.ir / path.with_suffix(".c.o.export")
         obj.parent.mkdir(parents=True, exist_ok=True)
         obj.touch()
@@ -125,7 +127,7 @@ class SetupRuntimeTests(unittest.TestCase):
         for changes in [{"version": 4}, {"module": "EthLib.Other"}]:
             with self.subTest(changes=changes):
                 data = {"version": 5, "module": "EthLib.Exports", "directImports": []}
-                metadata.write_text(json.dumps(data | changes))
+                metadata.write_text(json.dumps(data | changes), encoding="utf-8")
                 message = f"unsupported or mismatched Lean import metadata: {metadata}"
                 with self.assertRaisesRegex(RuntimeError, rf"\A{re.escape(message)}\Z"):
                     self.collect()

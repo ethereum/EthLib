@@ -1,26 +1,17 @@
 """libp2p TLS certificates and peer authentication with an explicit algorithm policy."""
 
 from collections.abc import Sequence
-from typing import Literal, NamedTuple, TypeAlias, TypedDict
+from typing import NamedTuple, TypedDict
 
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
 from ethlib.errors import TlsCertificateError as TlsCertificateError
-
-# The host-key types whose signatures EthLib checks.
-HostAlgorithm: TypeAlias = Literal["secp256k1", "p256"]
-
-# The certificate self-signature algorithms EthLib checks: ECDSA on P-256 with SHA-256.
-CertificateAlgorithm: TypeAlias = Literal["p256_sha256"]
-
-
-class Policy(TypedDict):
-    """The accepted host and certificate algorithms, and whether to reject unique IDs."""
-
-    host_algorithms: list[HostAlgorithm]
-    certificate_algorithms: list[CertificateAlgorithm]
-    reject_unique_ids: bool
+from ethlib.networking.libp2p._tls_types import (
+    CertificateAlgorithm as CertificateAlgorithm,
+    HostAlgorithm as HostAlgorithm,
+    Policy as Policy,
+)
 
 
 class Extension(TypedDict):

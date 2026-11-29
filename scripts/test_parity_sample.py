@@ -2,7 +2,6 @@
 
 import ast
 import contextlib
-import importlib.util
 import io
 import re
 import tempfile
@@ -11,13 +10,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-
-# Load the script by path: `scripts` is not a package.
-spec = importlib.util.spec_from_file_location("parity_sample", HERE / "parity_sample.py")
-assert spec and spec.loader
-sample = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(sample)
+import parity_sample as sample
 
 
 def repository(files: Mapping[str, str]) -> tempfile.TemporaryDirectory[str]:
@@ -25,7 +18,7 @@ def repository(files: Mapping[str, str]) -> tempfile.TemporaryDirectory[str]:
     directory = tempfile.TemporaryDirectory()
     for path, text in files.items():
         (Path(directory.name) / path).parent.mkdir(parents=True, exist_ok=True)
-        (Path(directory.name) / path).write_text(text)
+        (Path(directory.name) / path).write_text(text, encoding="utf-8")
     return directory
 
 

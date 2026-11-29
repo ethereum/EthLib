@@ -1,18 +1,13 @@
 """Tests of `merge_parity.py` on shard counts written here."""
 
-import importlib.util
+import contextlib
+import io
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-
-# Load the script by path: `scripts` is not a package.
-spec = importlib.util.spec_from_file_location("merge_parity", HERE / "merge_parity.py")
-assert spec and spec.loader
-merge = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(merge)
+import merge_parity as merge
 
 ROW = "execution-spec-tests - Osaka state_test"
 CATALOGUE = {ROW: {"rank": 17, "cases": 5, "runnable": 4, "plan": "later"}}
@@ -34,11 +29,11 @@ class Merge(unittest.TestCase):
             paths = []
             for index, counts in enumerate(shards):
                 path = root / f"{index}.json"
-                path.write_text(json.dumps(counts))
+                path.write_text(json.dumps(counts), encoding="utf-8")
                 paths.append(str(path))
             output = root / "parity.md"
             code = merge.main([str(output), *paths])
-            return code, output.read_text() if output.exists() else ""
+            return code, output.read_text(encoding="utf-8") if output.exists() else ""
 
     def test_shards_that_run_each_case_once_merge(self):
         code, text = self.run_merge(shard(3), shard(0, failed=1))
@@ -59,6 +54,16 @@ class Merge(unittest.TestCase):
         other = {ROW: {**CATALOGUE[ROW], "runnable": 3}}
         problems = merge.report.merge([shard(3), shard(1, catalogue=other)])
         self.assertIn("the shards hold different catalogues", problems)
+
+    def test_no_argument_prints_the_usage_and_exits_with_2(self):
+        usage = io.StringIO()
+        with contextlib.redirect_stderr(usage), self.assertRaises(SystemExit) as stopped:
+            merge.main([])
+        self.assertEqual(stopped.exception.code, 2)
+        self.assertEqual(
+            usage.getvalue().splitlines()[0],
+            "usage: merge_parity.py [-h] report [shard ...]",
+        )
 
     def test_no_shard_fails(self):
         self.assertEqual(self.run_merge(), (1, ""))

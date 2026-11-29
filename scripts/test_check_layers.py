@@ -1,18 +1,14 @@
 """Tests of `check_layers.py` on small repositories in a temporary directory."""
 
-import importlib.util
 import tempfile
 import unittest
 from collections.abc import Mapping
 from pathlib import Path
 
+import check_layers as layers
+
 HERE = Path(__file__).resolve().parent
 
-# Load the script by path: `scripts` is not a package.
-spec = importlib.util.spec_from_file_location("check_layers", HERE / "check_layers.py")
-assert spec and spec.loader
-layers = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(layers)
 
 LAKEFILE = """\
 package «EthLib» where

@@ -1,23 +1,15 @@
 """Tests of `check_spec_releases.py` on release lists and source files written here."""
 
 import contextlib
-import importlib.util
 import io
 import re
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-
-# Load the script by path: `scripts` is not a package.
-spec = importlib.util.spec_from_file_location(
-    "check_spec_releases", HERE / "check_spec_releases.py"
-)
-assert spec and spec.loader
-check = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(check)
+import check_spec_releases as check
 
 Release = check.Release
 
@@ -80,7 +72,7 @@ repository = "ethereum/consensus-specs"
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "tests").mkdir()
-            (root / "tests" / "sources.toml").write_text(sources)
+            (root / "tests" / "sources.toml").write_text(sources, encoding="utf-8")
             self.assertEqual(
                 check.pins(root),
                 [
@@ -141,7 +133,7 @@ url = "{DOWNLOAD.format("mainnet.tar.gz")}"
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "tests").mkdir()
-            (root / "tests" / "sources.toml").write_text(sources)
+            (root / "tests" / "sources.toml").write_text(sources, encoding="utf-8")
             self.assertEqual(
                 check.placed(root),
                 {DOWNLOAD.format("mainnet.tar.gz"), DOWNLOAD.format("comptests.tar.gz")},
@@ -191,6 +183,28 @@ class Main(unittest.TestCase):
             code = check.main()
         return code, printed.getvalue().splitlines()
 
+    def test_the_releases_of_a_repository_are_asked_once_for_all_its_pins(self):
+        pins = [
+            ("ethereum/consensus-specs", "v1.7.0-beta.4"),
+            ("ethereum/consensus-specs", "v1.6.1"),
+        ]
+        asked = []
+
+        def releases(repository):
+            asked.append(repository)
+            return CONSENSUS
+
+        with (
+            mock.patch.object(check, "pins", lambda: pins),
+            mock.patch.object(check, "releases", releases),
+            mock.patch.object(check, "assets", lambda repository, tag: []),
+            mock.patch.object(check, "placed", lambda: set()),
+            mock.patch.object(check, "next_fork", lambda found: []),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            check.main()
+        self.assertEqual(asked, ["ethereum/consensus-specs"])
+
     def test_an_unplaced_asset_fails_the_run_and_is_named(self):
         code, lines = self.run_main({DOWNLOAD.format("a")})
         self.assertEqual(code, 1)
@@ -225,6 +239,40 @@ class Main(unittest.TestCase):
         self.assertEqual(
             lines, ["ethereum/consensus-specs: v1.7.0-beta.4 is the latest release of its line"]
         )
+
+
+class Get(unittest.TestCase):
+    def get_with(self, error: BaseException) -> None:
+        """Run `_get` against an opener that raises `error`; record the timeout it was given."""
+        self.timeouts = []
+
+        def urlopen(request, timeout):
+            self.timeouts.append(timeout)
+            raise error
+
+        with mock.patch.object(check.urllib.request, "urlopen", urlopen):
+            check._get("repos/ethereum/execution-specs")
+
+    def test_the_request_has_a_timeout(self):
+        with self.assertRaises(TimeoutError):
+            self.get_with(TimeoutError())
+        self.assertEqual(self.timeouts, [check.TIMEOUT])
+
+    def test_a_timeout_is_reported_with_the_url_and_the_limit(self):
+        message = (
+            "https://api.github.com/repos/ethereum/execution-specs: "
+            f"no answer within {check.TIMEOUT} seconds"
+        )
+        for error in (TimeoutError(), urllib.error.URLError(TimeoutError())):
+            with self.subTest(error=error):
+                with self.assertRaisesRegex(TimeoutError, rf"\A{re.escape(message)}\Z"):
+                    self.get_with(error)
+
+    def test_another_network_error_is_not_a_timeout(self):
+        error = urllib.error.URLError(ConnectionRefusedError())
+        with self.assertRaises(urllib.error.URLError) as caught:
+            self.get_with(error)
+        self.assertIs(caught.exception, error)
 
 
 class NextFork(unittest.TestCase):

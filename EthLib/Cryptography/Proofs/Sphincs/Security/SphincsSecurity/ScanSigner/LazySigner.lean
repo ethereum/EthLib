@@ -29,13 +29,14 @@ attribute [local instance] Classical.propDecidable
 variable {D R A ι : Type} [Fintype ι] [SampleableType R]
 attribute [local instance] saturationDecEqCoordinate
 variable (tg : Targeting D R ι) (initial : Cache D R) (model : HiddenRows.Model D R A ι)
+variable {H : Type} [HonestReads H D]
 
 omit [Params] [Fintype ι] in
 /-- A private draw is drawn directly and changes nothing else. -/
 theorem interp_draw {β : Type} (draw : ℕ)
-    (next : Fin (draw + 1) → OracleComp (SourceCostSpec D R ι) β) (budget : ℕ)
+    (next : Fin (draw + 1) → OracleComp (SourceCostSpec D R ι H) β) (budget : ℕ)
     (state : DebtState D R ι) :
-    interp tg initial model (liftM ((SourceCostSpec D R ι).query (.inl (.inl draw))) >>= next)
+    interp tg initial model (liftM ((SourceCostSpec D R ι H).query (.inl (.inl draw))) >>= next)
         budget state =
       (liftM (unifSpec.query draw) : ProbComp (Fin (draw + 1))) >>= fun value =>
         interp tg initial model (next value) budget state := by
@@ -102,14 +103,14 @@ theorem avoids_bind (avoid : D → Prop) {α β : Type} {first : OracleComp (Sou
 
 omit [Params] [Fintype ι] [SampleableType R] in
 theorem avoids_tick (avoid : D → Prop) (amount : ℕ) :
-    Avoids avoid (tick (D := D) (R := R) (ι := ι) amount) := by
+    Avoids avoid (tick (H := Empty) (D := D) (R := R) (ι := ι) amount) := by
   unfold tick
-  rw [← bind_pure (liftM ((SourceCostSpec D R ι).query (.inr amount)))]
+  rw [← bind_pure (liftM ((SourceCostSpec D R ι).query (.inr (.inl amount))))]
   exact (avoids_query_bind avoid _ _).2 ⟨fun bytes h => (by cases h), fun _ => trivial⟩
 
 omit [Params] [Fintype ι] [SampleableType R] in
 theorem avoids_reveal (avoid : D → Prop) (coordinate : ι) :
-    Avoids avoid (reveal (D := D) (R := R) coordinate) := by
+    Avoids avoid (reveal (H := Empty) (D := D) (R := R) coordinate) := by
   unfold reveal
   rw [← bind_pure (liftM ((SourceCostSpec D R ι).query (.inl (.inr (.inr coordinate)))))]
   exact (avoids_query_bind avoid _ _).2 ⟨fun bytes h => (by cases h), fun _ => trivial⟩
@@ -169,7 +170,7 @@ theorem interp_avoids_cache (avoid : D → Prop) {α : Type}
         obtain ⟨result, hresult, inner, hinner, rfl⟩ := hout
         rw [ih result.1 (hnext result.1) _ result.2 inner hinner x hx]
         -- one step keeps the avoided entry
-        rcases input with (draw | (bytes | coordinate)) | amount
+        rcases input with (draw | (bytes | coordinate)) | (amount | honest)
         · change result ∈ support ((fun v => (v, state)) <$>
             (liftM (unifSpec.query draw) : ProbComp _)) at hresult
           rw [support_map] at hresult
@@ -202,6 +203,7 @@ theorem interp_avoids_cache (avoid : D → Prop) {α : Type}
         · change result ∈ support (pure ((), state) : ProbComp _) at hresult
           rw [support_pure, Set.mem_singleton_iff] at hresult
           rw [hresult]
+        · exact honest.elim
       · rw [support_pure, Set.mem_singleton_iff] at hout
         rw [hout]
 
@@ -211,13 +213,13 @@ omit [Params] [Fintype ι] in
 /-- One ordinary query in the interpreted run.
 
 Within the budget it takes the ordinary step, and past the budget the run stops. -/
-theorem interp_ordinary {β : Type} (x : D) (next : R → OracleComp (SourceCostSpec D R ι) β)
+theorem interp_ordinary {β : Type} (x : D) (next : R → OracleComp (SourceCostSpec D R ι H) β)
     (budget : ℕ) (state : DebtState D R ι) :
-    interp tg initial model (liftM ((SourceCostSpec D R ι).query (.inl (.inr (.inl x)))) >>= next)
+    interp tg initial model (liftM ((SourceCostSpec D R ι H).query (.inl (.inr (.inl x)))) >>= next)
         budget state =
       if 1 ≤ budget then ordinaryStep model x state.known state >>= fun result =>
         (fun out => ((out.1.1, out.1.2.1, Sum.inl x :: out.1.2.2.1,
-          touch tg initial state (.inl (.inr (.inl x))) ++ out.1.2.2.2), out.2)) <$>
+          touch (H := H) tg initial state (.inl (.inr (.inl x))) ++ out.1.2.2.2), out.2)) <$>
             interp tg initial model (next result.1) (budget - 1) result.2
       else pure ((none, [], [], []), state) := by
   rw [interp_query_bind]

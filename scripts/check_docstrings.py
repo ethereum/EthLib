@@ -1,68 +1,28 @@
 """Check that every Python module docstring is one line, and that no docstring wraps a sentence."""
 
 import ast
-import re
-import subprocess
 import sys
+import textwrap
 from pathlib import Path
+
+from git_files import GitError, listed_files
+from sentences import wrapped_lines
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# A line that ends a sentence, or introduces a list or a block.
-END = (".", ":", "!", "?")
-# A line that starts a list item.
-ITEM = re.compile(r"(?:[-*+]|\d+[.)])\s")
-# A line that holds only a URL.
-URL = re.compile(r"<?https?://\S+>?")
-# A line that opens or closes a fenced block.
-FENCE = re.compile(r"(```|~~~)")
 
-
-def python_files(root: Path) -> list[Path]:
-    """The Python files that git tracks or would add under the root, by relative path."""
-    # Ignored files, such as a build or a virtual environment, are never listed.
-    listed = subprocess.run(
-        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.py"],
-        cwd=root,
-        capture_output=True,
-        check=True,
-        text=True,
-    ).stdout
-    # A tracked file deleted from the working tree stays in the index until its deletion is staged.
-    paths = sorted({Path(name) for name in listed.split("\0") if name})
-    return [path for path in paths if (root / path).is_file()]
-
-
-def wrapped_lines(docstring: str) -> list[int]:
-    """The offsets, from the first line, of each line that continues the sentence above it."""
-    lines = docstring.split("\n")
-    # The indentation of the body: the least of every non-blank line after the first.
-    rest = [line for line in lines[1:] if line.strip()]
-    base = min((len(line) - len(line.lstrip(" ")) for line in rest), default=0)
-    found = []
-    in_fence = False
-    previous = None
-    for offset, line in enumerate(lines):
-        stripped = line.strip()
-        if FENCE.match(stripped):
-            in_fence = not in_fence
-            previous = None
-            continue
-        # Code, a doctest, a table row and a URL alone are not prose.
-        code = in_fence or (offset > 0 and len(line) - len(line.lstrip(" ")) >= base + 4)
-        if not stripped or code or stripped.startswith((">>>", "|")) or URL.fullmatch(stripped):
-            previous = None
-            continue
-        if previous is not None and not previous.endswith(END) and not ITEM.match(stripped):
-            found.append(offset)
-        previous = stripped
-    return found
+def docstring_lines(docstring: str, first: int) -> list[tuple[int, str]]:
+    """Return each line of a docstring with its number, the first stripped and the rest dedented."""
+    # The first line follows the opening quotes, so its indentation says nothing.
+    head, _, rest = docstring.partition("\n")
+    lines = [head.strip(), *textwrap.dedent(rest).split("\n")]
+    return list(enumerate(lines, first))
 
 
 def check_text(path: str, text: str) -> list[str]:
     """Each docstring problem of one Python file."""
     tree = ast.parse(text)
-    problems = []
+    problems: list[str] = []
     module = ast.get_docstring(tree, clean=False)
     if module is not None and "\n" in module:
         problems.append(f"{path}:1: the module docstring has more than one line")
@@ -74,25 +34,28 @@ def check_text(path: str, text: str) -> list[str]:
             continue
         # The first statement of the body is the docstring, and its first line holds the quotes.
         first = node.body[0].lineno
-        for offset in wrapped_lines(docstring):
+        for number in wrapped_lines(docstring_lines(docstring, first)):
             problems.append(
-                f"{path}:{first + offset}: a sentence of the docstring of {node.name} "
-                "wraps onto this line"
+                f"{path}:{number}: a sentence of the docstring of {node.name} wraps onto this line"
             )
     return problems
 
 
 def check(root: Path) -> list[str]:
     """Each docstring problem of the Python files under the root."""
-    problems = []
-    for path in python_files(root):
-        problems += check_text(path.as_posix(), (root / path).read_text(encoding="utf-8"))
+    problems: list[str] = []
+    for path in listed_files(root, "*.py"):
+        problems += check_text(path, (root / path).read_text(encoding="utf-8"))
     return problems
 
 
 def main() -> int:
     """Print each problem that the check finds, and return the exit code."""
-    problems = check(ROOT)
+    try:
+        problems = check(ROOT)
+    except GitError as error:
+        print(error, file=sys.stderr)
+        return 2
     for problem in problems:
         print(problem, file=sys.stderr)
     return 1 if problems else 0

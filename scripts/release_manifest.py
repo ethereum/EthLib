@@ -14,12 +14,9 @@ import re
 import sys
 import tomllib
 from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
 from typing import Any
 
-from soundness_facts import lean_exports  # noqa: E402
+from soundness_facts import lean_exports
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -35,7 +32,7 @@ def python_version(root: Path) -> str:
 
 def lake_version(root: Path) -> str:
     """The version of the Lake package in `lakefile.lean`."""
-    found = LAKE_VERSION.findall((root / "lakefile.lean").read_text())
+    found = LAKE_VERSION.findall((root / "lakefile.lean").read_text(encoding="utf-8"))
     if len(found) != 1:
         raise ValueError(f"lakefile.lean declares {len(found)} versions, not 1")
     return found[0]
@@ -60,7 +57,7 @@ def version_errors(root: Path, tag: str | None) -> list[str]:
 
 def packages(root: Path) -> list[dict[str, str]]:
     """The name, URL and revision of each Lake package in `lake-manifest.json`."""
-    manifest = json.loads((root / "lake-manifest.json").read_text())
+    manifest = json.loads((root / "lake-manifest.json").read_text(encoding="utf-8"))
     return [
         {"name": p["name"], "url": p["url"], "rev": p["rev"]}
         for p in sorted(manifest["packages"], key=lambda p: p["name"])
@@ -82,7 +79,7 @@ def manifest(root: Path) -> dict[str, Any]:
     """The release manifest of the checkout at `root`."""
     return {
         "version": python_version(root),
-        "lean_toolchain": (root / "lean-toolchain").read_text().strip(),
+        "lean_toolchain": (root / "lean-toolchain").read_text(encoding="utf-8").strip(),
         "packages": packages(root),
         "fixture_sources": fixture_sources(root),
         "exports": exports(root),
@@ -107,7 +104,7 @@ def main(argv: list[str] | None = None) -> int:
     if errors:
         return 1
     if args.output is not None:
-        args.output.write_text(json.dumps(manifest(args.root), indent=2) + "\n")
+        args.output.write_text(json.dumps(manifest(args.root), indent=2) + "\n", encoding="utf-8")
     return 0
 
 

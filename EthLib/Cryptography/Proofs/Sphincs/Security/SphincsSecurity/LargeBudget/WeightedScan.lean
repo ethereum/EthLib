@@ -197,13 +197,15 @@ theorem interp_presample_newW {α : Type} {n : ℕ} (x : Fin n → D) (hx : Func
 
 /-! ### Presampling and the weighted payments -/
 
+variable {H : Type} [HonestReads H D]
+
 /-- Presampling an untargeted input keeps the weighted payments.
 
 The payment of a step reads the state only through its weight, which an untargeted store keeps.
 
 The rest of the run commutes with the presample. -/
 theorem wflag_presample_eq (x : D) (hk : tg.kind x = .none) {α : Type}
-    (computation : OracleComp (SourceCostSpec D R ι) α) :
+    (computation : OracleComp (SourceCostSpec D R ι H) α) :
     ∀ (budget : ℕ) (state : DebtState D R ι),
       ∑' s, Pr{let y ← presample x state}[y = s] * wflag tg initial model computation budget s =
         wflag tg initial model computation budget state := by
@@ -228,14 +230,15 @@ theorem wflag_presample_eq (x : D) (hk : tg.kind x = .none) {α : Type}
           wpays tg initial s input = wpays tg initial state input := by
         intro s hs
         have h := hw s hs
-        rcases input with (draw | (bytes | coordinate)) | amount
+        rcases input with (draw | (bytes | coordinate)) | (amount | honest)
         · rfl
         · simp only [wpays, h]
         · rfl
         · rfl
+        · rfl
       simp only [wflag_query_bind]
       split_ifs with hcost
-      · set K : (SourceCostSpec D R ι).Range input × DebtState D R ι → ℝ≥0∞ := fun r =>
+      · set K : (SourceCostSpec D R ι H).Range input × DebtState D R ι → ℝ≥0∞ := fun r =>
           wpays tg initial state input +
             wflag tg initial model (next r.1) (budget - sourceCost input) r.2 with hK
         have hleft : ∑' s, Pr{let y ← presample x state}[y = s] *
@@ -278,7 +281,7 @@ theorem wflag_presample_eq (x : D) (hk : tg.kind x = .none) {α : Type}
 
 /-- Presampling one fresh untargeted input keeps the weighted payments. -/
 theorem wflag_presample_fresh_eq (x : D) (hk : tg.kind x = .none) {α : Type}
-    (computation : OracleComp (SourceCostSpec D R ι) α) (budget : ℕ) (state : DebtState D R ι)
+    (computation : OracleComp (SourceCostSpec D R ι H) α) (budget : ℕ) (state : DebtState D R ι)
     (hx : state.cache x = none) :
     wflag tg initial model computation budget state =
       (Fintype.card R : ℝ≥0∞)⁻¹ * ∑ v, wflag tg initial model computation budget
@@ -288,7 +291,7 @@ theorem wflag_presample_fresh_eq (x : D) (hk : tg.kind x = .none) {α : Type}
     OracleComp.tsum_prEvent_map_mul, tsum_uniform_eq]
 
 /-- Presampling an injective family of fresh untargeted inputs keeps the weighted payments. -/
-theorem wflag_presampleAll_eq {α : Type} (computation : OracleComp (SourceCostSpec D R ι) α)
+theorem wflag_presampleAll_eq {α : Type} (computation : OracleComp (SourceCostSpec D R ι H) α)
     (budget : ℕ) :
     ∀ {n : ℕ} (x : Fin n → D), Function.Injective x → (∀ i, tg.kind (x i) = .none) →
       ∀ state : DebtState D R ι, (∀ i, state.cache (x i) = none) →
@@ -334,7 +337,7 @@ Take a uniform answer at input `c` and then the run.
 
 It pays the same as the run after uniform answers at the whole family. -/
 theorem wflag_presample_new_eq {α : Type} {n : ℕ} (x : Fin n → D) (hx : Function.Injective x)
-    (hk : ∀ i, tg.kind (x i) = .none) (c : Fin n) (next : R → OracleComp (SourceCostSpec D R ι) α)
+    (hk : ∀ i, tg.kind (x i) = .none) (c : Fin n) (next : R → OracleComp (SourceCostSpec D R ι H) α)
     (budget : ℕ) (state : DebtState D R ι) (hfresh : ∀ i, state.cache (x i) = none) :
     ∑' v, Pr{let x ← ($ᵗ R : ProbComp R)}[x = v] *
         wflag tg initial model (next v) budget (state.store (x c) v) =

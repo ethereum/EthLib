@@ -25,36 +25,36 @@ attribute [local instance] Classical.propDecidable
 
 section Generic
 
-variable {D R ι : Type}
+variable {D R ι H : Type}
 
-def revealed : (SourceCostSpec D R ι).Domain → List ι
+def revealed : (SourceCostSpec D R ι H).Domain → List ι
   | .inl (.inr (.inr coordinate)) => [coordinate]
   | _ => []
 
 /-- Record the coordinates of every privileged reveal, in order. -/
-def withReveals {α : Type} (computation : OracleComp (SourceCostSpec D R ι) α) :
-    OracleComp (SourceCostSpec D R ι) (α × List ι) :=
+def withReveals {α : Type} (computation : OracleComp (SourceCostSpec D R ι H) α) :
+    OracleComp (SourceCostSpec D R ι H) (α × List ι) :=
   OracleComp.construct (fun value => pure (value, []))
     (fun input _ next => do
-      let value ← liftM ((SourceCostSpec D R ι).query input)
+      let value ← liftM ((SourceCostSpec D R ι H).query input)
       let result ← next value
       return (result.1, revealed input ++ result.2)) computation
 
 omit [Params] in
 theorem withReveals_pure {α : Type} (value : α) :
-    withReveals (pure value : OracleComp (SourceCostSpec D R ι) α) = pure (value, []) := rfl
+    withReveals (pure value : OracleComp (SourceCostSpec D R ι H) α) = pure (value, []) := rfl
 
 omit [Params] in
-theorem withReveals_query_bind {α : Type} (input : (SourceCostSpec D R ι).Domain)
-    (next : (SourceCostSpec D R ι).Range input → OracleComp (SourceCostSpec D R ι) α) :
-    withReveals (liftM ((SourceCostSpec D R ι).query input) >>= next) =
-      liftM ((SourceCostSpec D R ι).query input) >>= fun value =>
+theorem withReveals_query_bind {α : Type} (input : (SourceCostSpec D R ι H).Domain)
+    (next : (SourceCostSpec D R ι H).Range input → OracleComp (SourceCostSpec D R ι H) α) :
+    withReveals (liftM ((SourceCostSpec D R ι H).query input) >>= next) =
+      liftM ((SourceCostSpec D R ι H).query input) >>= fun value =>
         (fun result => (result.1, revealed input ++ result.2)) <$> withReveals (next value) := by
   simp only [withReveals, OracleComp.construct_query_bind, map_eq_bind_pure_comp]
   rfl
 
 omit [Params] in
-theorem fst_withReveals {α : Type} (computation : OracleComp (SourceCostSpec D R ι) α) :
+theorem fst_withReveals {α : Type} (computation : OracleComp (SourceCostSpec D R ι H) α) :
     Prod.fst <$> withReveals computation = computation := by
   induction computation using OracleComp.inductionOn with
   | pure value => rfl
@@ -66,17 +66,17 @@ theorem fst_withReveals {α : Type} (computation : OracleComp (SourceCostSpec D 
       exact ih value
 
 omit [Params] in
-theorem cap_query_bind_gen {α : Type} (input : (SourceCostSpec D R ι).Domain)
-    (next : (SourceCostSpec D R ι).Range input → OracleComp (SourceCostSpec D R ι) α)
+theorem cap_query_bind_gen {α : Type} (input : (SourceCostSpec D R ι H).Domain)
+    (next : (SourceCostSpec D R ι H).Range input → OracleComp (SourceCostSpec D R ι H) α)
     (budget : Nat) :
-    cap (liftM ((SourceCostSpec D R ι).query input) >>= next) budget =
+    cap (liftM ((SourceCostSpec D R ι H).query input) >>= next) budget =
       if sourceCost input ≤ budget then
-        liftM ((SourceCostSpec D R ι).query input) >>= fun value => cap (next value)
+        liftM ((SourceCostSpec D R ι H).query input) >>= fun value => cap (next value)
             (budget - sourceCost input)
       else pure none := rfl
 
 omit [Params] in
-theorem cap_map {α β : Type} (g : α → β) (computation : OracleComp (SourceCostSpec D R ι) α)
+theorem cap_map {α β : Type} (g : α → β) (computation : OracleComp (SourceCostSpec D R ι H) α)
     (budget : Nat) : cap (g <$> computation) budget = Option.map g <$> cap computation budget := by
   induction computation using OracleComp.inductionOn generalizing budget with
   | pure value => rfl
@@ -90,7 +90,7 @@ theorem cap_map {α β : Type} (g : α → β) (computation : OracleComp (Source
       · rfl
 
 omit [Params] in
-theorem trace_map {α β : Type} (g : α → β) (computation : OracleComp (SourceCostSpec D R ι) α) :
+theorem trace_map {α β : Type} (g : α → β) (computation : OracleComp (SourceCostSpec D R ι H) α) :
     trace (g <$> computation) = (fun result => (g result.1, result.2)) <$> trace computation := by
   induction computation using OracleComp.inductionOn with
   | pure value => rfl
@@ -101,7 +101,8 @@ theorem trace_map {α β : Type} (g : α → β) (computation : OracleComp (Sour
       rw [ih value, Functor.map_map, Functor.map_map]
 
 omit [Params] in
-theorem erase_map {α β : Type} (g : α → β) (computation : OracleComp (SourceCostSpec D R ι) α) :
+theorem erase_map [HonestReads H D] {α β : Type} (g : α → β)
+    (computation : OracleComp (SourceCostSpec D R ι H) α) :
     erase (g <$> computation) = g <$> erase computation := by
   simp only [erase, simulateQ_map]
 
@@ -170,7 +171,8 @@ noncomputable def costGameX (parameter : PublicParameter) (data : PublicData)
 
 theorem costGame_eq_map (parameter : PublicParameter) (data : PublicData) (adversary : Adversary) :
     costGame parameter data adversary = outcomeWins <$> costGameX parameter data adversary := by
-  simp only [costGame, costGameX, costRest, costRestX, map_bind, map_pure, outcomeWins]
+  simp only [costGame, costGameWith, costGameX, costRestWith, costRestX, costInteraction, map_bind,
+    map_pure, outcomeWins]
 
 /-- The rich program run in the stopped and comparison worlds. -/
 noncomputable def richProgram (adversary : Adversary) (q : Nat) (parameter : PublicParameter)

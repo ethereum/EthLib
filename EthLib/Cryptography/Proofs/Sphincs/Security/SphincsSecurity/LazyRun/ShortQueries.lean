@@ -157,7 +157,7 @@ theorem OnlyC.erase {α : Type} {computation : OracleComp CostSpec α} (h : Only
           (next value)) := by
         have hfirst : OnlyShort (HiddenCost.eraseQuery (D := HashInput) (R := HashOutput)
             (ι := HiddenGraph.Coordinate) input) := by
-          rcases input with source | amount
+          rcases input with source | (amount | honest)
           · change OnlyShort (liftM ((HiddenRows.SourceSpec HashInput HashOutput
               HiddenGraph.Coordinate).query
               source) : OracleComp _ _)
@@ -169,6 +169,7 @@ theorem OnlyC.erase {α : Type} {computation : OracleComp CostSpec α} (h : Only
             · exact hlong.elim
           · exact (trivial : (pure () : OracleComp (HiddenRows.SourceSpec HashInput HashOutput
               HiddenGraph.Coordinate) Unit).IsQueryBoundP LongSource 0)
+          · exact honest.elim
         have := isQueryBoundP_bind (n := 0) (m := 0) hfirst (fun value _ => ih value (hnext value))
         simpa [OnlyShort] using this
       simpa only [HiddenCost.erase, simulateQ_bind, simulateQ_spec_query] using hbind
@@ -205,7 +206,7 @@ theorem shortMessage_keyMessage (data : PublicData) (lay : Layer) (tree : TreeIn
 
 theorem OnlyC.layerCostSearch (parameter : PublicParameter) (data : PublicData) (index : Index)
     (lay : Layer) : OnlyC (GraphView.layerCostSearch parameter data index lay) := by
-  unfold GraphView.layerCostSearch GraphView.layerSearch
+  unfold GraphView.layerCostSearch GraphView.layerCostSearchWith GraphView.layerSearch
   refine OnlyC.bind (OnlyC.liftHash (Only.search _ _ _ _ _ (shortMessage_keyMessage _ _ _ _) _ _))
     (fun found => ?_)
   rcases found with _ | pair
@@ -215,7 +216,7 @@ theorem OnlyC.layerCostSearch (parameter : PublicParameter) (data : PublicData) 
 theorem OnlyC.finishCostSource (parameter : PublicParameter) (data : PublicData) (message : Message)
     (randomness : Randomness) : OnlyC (GraphView.finishCostSource parameter data message
         randomness) := by
-  unfold GraphView.finishCostSource
+  unfold GraphView.finishCostSource GraphView.finishCostSourceWith
   refine OnlyC.bind (OnlyC.liftHash (Short.Only.messageDigest _ _ _ _)) (fun digest => ?_)
   refine OnlyC.bind (OnlyC.tick _) (fun _ => ?_)
   refine OnlyC.bind (OnlyC.sequenceDep fun lay => OnlyC.layerCostSearch _ _ _ lay) (fun found => ?_)
@@ -233,7 +234,7 @@ theorem OnlyC.signCostSourceLoop (parameter : PublicParameter) (data : PublicDat
       OnlyC (GraphView.signCostSourceLoop parameter data message step attempts randomness)
   | 0, _ => OnlyC.pure' _
   | attempts + 1, randomness => by
-      rw [GraphView.signCostSourceLoop]
+      rw [GraphView.signCostSourceLoop, GraphView.signCostSourceLoopWith]
       refine OnlyC.bind (OnlyC.liftHash (Short.Only.messageDigestCall _ _ _ _ _)) (fun first => ?_)
       split
       · exact OnlyC.finishCostSource _ _ _ _
@@ -241,7 +242,7 @@ theorem OnlyC.signCostSourceLoop (parameter : PublicParameter) (data : PublicDat
 
 theorem OnlyC.signCostSource (parameter : PublicParameter) (data : PublicData) (message : Message) :
     OnlyC (GraphView.signCostSource parameter data message) := by
-  unfold GraphView.signCostSource
+  unfold GraphView.signCostSource GraphView.signCostSourceWith
   exact OnlyC.bind (OnlyC.liftProb _) (fun _ =>
       OnlyC.signCostSourceLoop parameter data message _ _ _)
 
@@ -277,7 +278,7 @@ theorem OnlyC.costInteraction (parameter : PublicParameter) (data : PublicData) 
 
 theorem OnlyC.costGame (parameter : PublicParameter) (data : PublicData) (adversary : Adversary) :
     OnlyC (GraphView.costGame parameter data (internalize adversary)) := by
-  unfold GraphView.costGame GraphView.costRest
+  unfold GraphView.costGame GraphView.costGameWith GraphView.costRestWith
   refine OnlyC.bind (OnlyC.tick _) (fun _ => ?_)
   refine OnlyC.bind ?_ (fun output => ?_)
   · exact OnlyC.costInteraction _ _ _ (OnlyAdv.map _ (OnlyAdv.internal _ _))

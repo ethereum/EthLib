@@ -87,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
     report = "\n".join(rows) + "\n"
     print(report, end="")
     if args.summary is not None:
-        with args.summary.open("a") as summary:
+        with args.summary.open("a", encoding="utf-8") as summary:
             summary.write(report)
     return 1 if failed else 0
 

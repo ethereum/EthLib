@@ -155,7 +155,7 @@ theorem lazy_support {β : Type} (computation : OracleComp CostSpec β) :
       intro known cache cacheF value entries h
       rw [erase_trace_withReveals_query_bind] at h
       rw [withReveals_query_bind', costRun_query_bind]
-      rcases input with (draw | (bytes | coordinate)) | amount
+      rcases input with (draw | (bytes | coordinate)) | (amount | honest)
       · -- A private draw.
         change some _ ∈ support (HiddenOutside.stopped model table
           (liftM ((HiddenRows.SourceSpec HashInput HashOutput HiddenGraph.Coordinate).query
@@ -182,7 +182,8 @@ theorem lazy_support {β : Type} (computation : OracleComp CostSpec β) :
             (.inr (.inl bytes))) >>= _) known cache) at h
         rw [outside_stopped_hash] at h
         simp only [revealed, recorded, List.nil_append, List.singleton_append] at h ⊢
-        have hfirst : fixedCostP (finalFn model table cacheF) table (.inl (.inr (.inl bytes))) =
+        have hfirst :
+            fixedCostP (H := Empty) (finalFn model table cacheF) table (.inl (.inr (.inl bytes))) =
             pure (finalFn model table cacheF bytes) := rfl
         rw [hfirst, pure_bind]
         cases hp : model.parse bytes with
@@ -308,6 +309,7 @@ theorem lazy_support {β : Type} (computation : OracleComp CostSpec β) :
         · intro bytes hmem query hparse hmatch
           simp only [recorded, List.singleton_append, List.mem_cons, reduceCtorEq, false_or] at hmem
           exact hguess bytes hmem query hparse hmatch
+      · exact honest.elim
 
 /-- Queried inputs other than canonical row inputs are in the final outside cache. -/
 def CachedQueries (cacheF : QueryCache HashSpec) (entries : List (Entry HashInput)) : Prop :=
@@ -333,7 +335,7 @@ theorem lazy_cached {β : Type} (computation : OracleComp CostSpec β) :
   | query_bind input next ih =>
       intro known cache cacheF value entries h
       rw [erase_trace_withReveals_query_bind] at h
-      rcases input with (draw | (bytes | coordinate)) | amount
+      rcases input with (draw | (bytes | coordinate)) | (amount | honest)
       · change some _ ∈ support (HiddenOutside.stopped model table
           (liftM ((HiddenRows.SourceSpec HashInput HashOutput HiddenGraph.Coordinate).query
               (.inl draw)) >>= _)
@@ -421,6 +423,7 @@ theorem lazy_cached {β : Type} (computation : OracleComp CostSpec β) :
         refine ⟨hcache, fun bytes hmem => ?_⟩
         simp only [recorded, List.singleton_append, List.mem_cons, reduceCtorEq, false_or] at hmem
         exact hcached bytes hmem
+      · exact honest.elim
 
 end Support
 

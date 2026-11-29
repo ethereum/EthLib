@@ -1,6 +1,7 @@
 """Partition EthLib proof targets into disjoint CI shards and stage their build artifacts."""
 
 import argparse
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -8,17 +9,13 @@ from pathlib import Path
 from check_layers import imports
 
 ROOT = Path(__file__).resolve().parent.parent
+WORKFLOW = Path(".github/workflows/ci.yml")
 
-SHARDS = (
-    "base-ser-net",
-    "crypto-pq",
-    "crypto-core",
-    "execution",
-    "consensus-forkchoice",
-    "consensus-rest",
-)
+# The shard matrix of the proof build in the workflow: `shard:`, then one `- name` per line.
+MATRIX = re.compile(r"^( *)shard:\n((?:\1  - [\w-]+\n)+)", re.MULTILINE)
 
-# Umbrella roots and Engine proofs are built quickly in the final `build` job after merging shards.
+# The umbrella modules that only gather the proofs of a domain.
+# The final `build` job builds them quickly after merging the shards.
 UNSHARDED_PROOFS = frozenset(
     {
         "EthLib.Proofs",
@@ -32,89 +29,60 @@ SPEC_EXPORTS_PROOF_MODULES = frozenset(
     {"EthLib.Base.Proofs.Exports.PyValue", "EthLib.Base.Proofs.HexDigits"}
 )
 
+# The owner of each other proof module: the first entry whose prefix starts the name of the module.
+# The `build` job builds the Engine proofs, and each other owner is a shard of the proof build.
+OWNERS = (
+    ("EthLib.Engine.Proofs", "build"),
+    ("EthLib.Base.Proofs", "base-ser-net"),
+    ("EthLib.Serialization.Proofs", "base-ser-net"),
+    ("EthLib.Networking.Proofs", "base-ser-net"),
+    ("EthLib.Cryptography.Proofs.Xmss", "crypto-pq"),
+    ("EthLib.Cryptography.Proofs.Sphincs", "crypto-pq"),
+    ("EthLib.Cryptography.Proofs", "crypto-core"),
+    ("EthLib.Execution.Proofs", "execution"),
+    ("EthLib.Consensus.Proofs.ForkChoice", "consensus-forkchoice"),
+    ("EthLib.Consensus.Proofs.DirectSafety", "consensus-forkchoice"),
+    ("EthLib.Consensus.Proofs", "consensus-rest"),
+)
+
+SHARDS = tuple(dict.fromkeys(owner for _, owner in OWNERS if owner != "build"))
+
 
 def direct_imports(root: Path, module: str) -> list[str]:
     """The direct `EthLib.*` imports of one Lean module, in source order."""
     path = root / Path(*module.split(".")).with_suffix(".lean")
-    return [m for m in imports(path.read_text()) if m == "EthLib" or m.startswith("EthLib.")]
+    return [
+        m
+        for m in imports(path.read_text(encoding="utf-8"))
+        if m == "EthLib" or m.startswith("EthLib.")
+    ]
 
 
 def shard_targets(root: Path, shard: str) -> list[str]:
     """The Lake module targets that one proof shard builds."""
-    if shard == "base-ser-net":
-        return [
-            "EthLib.Base.Proofs",
-            "EthLib.Serialization.Proofs",
-            "EthLib.Networking.Proofs",
-        ]
-    if shard == "crypto-pq":
-        return [
-            m
-            for m in direct_imports(root, "EthLib.Cryptography.Proofs")
-            if m.startswith("EthLib.Cryptography.Proofs.Xmss")
-            or m.startswith("EthLib.Cryptography.Proofs.Sphincs")
-        ]
-    if shard == "crypto-core":
-        return [
-            m
-            for m in direct_imports(root, "EthLib.Cryptography.Proofs")
-            if not m.startswith("EthLib.Cryptography.Proofs.Xmss")
-            and not m.startswith("EthLib.Cryptography.Proofs.Sphincs")
-        ]
-    if shard == "execution":
-        return ["EthLib.Execution.Proofs"]
-    if shard == "consensus-forkchoice":
-        return [
-            m
-            for m in direct_imports(root, "EthLib.Consensus.Proofs")
-            if m.startswith("EthLib.Consensus.Proofs.ForkChoice")
-            or m.startswith("EthLib.Consensus.Proofs.DirectSafety")
-        ]
-    if shard == "consensus-rest":
-        return [
-            m
-            for m in direct_imports(root, "EthLib.Consensus.Proofs")
-            if not m.startswith("EthLib.Consensus.Proofs.ForkChoice")
-            and not m.startswith("EthLib.Consensus.Proofs.DirectSafety")
-        ]
-    raise ValueError(f"unknown proof shard: {shard}")
+    if shard not in SHARDS:
+        raise ValueError(f"unknown proof shard: {shard}")
+    targets: list[str] = []
+
+    # The targets of a shard are the modules it owns that an umbrella imports.
+    def gather(umbrella: str) -> None:
+        for module in direct_imports(root, umbrella):
+            if module in UNSHARDED_PROOFS:
+                gather(module)
+            elif owner_of_module(module) == shard:
+                targets.append(module)
+
+    gather("EthLib.Proofs")
+    return targets
 
 
 def owner_of_module(module: str) -> str:
     """The unique build stage or proof shard that owns artifacts for `module`."""
     if module in SPEC_EXPORTS_PROOF_MODULES:
         return "spec-exports"
-    if (
-        module in UNSHARDED_PROOFS
-        or module == "EthLib.Engine.Proofs"
-        or module.startswith("EthLib.Engine.Proofs.")
-    ):
+    if module in UNSHARDED_PROOFS:
         return "build"
-    if module in (
-        "EthLib.Base.Proofs",
-        "EthLib.Serialization.Proofs",
-        "EthLib.Networking.Proofs",
-    ) or module.startswith(
-        (
-            "EthLib.Base.Proofs.",
-            "EthLib.Serialization.Proofs.",
-            "EthLib.Networking.Proofs.",
-        )
-    ):
-        return "base-ser-net"
-    if module.startswith(("EthLib.Cryptography.Proofs.Xmss", "EthLib.Cryptography.Proofs.Sphincs")):
-        return "crypto-pq"
-    if module.startswith("EthLib.Cryptography.Proofs."):
-        return "crypto-core"
-    if module == "EthLib.Execution.Proofs" or module.startswith("EthLib.Execution.Proofs."):
-        return "execution"
-    if module.startswith(
-        ("EthLib.Consensus.Proofs.ForkChoice", "EthLib.Consensus.Proofs.DirectSafety")
-    ):
-        return "consensus-forkchoice"
-    if module.startswith("EthLib.Consensus.Proofs."):
-        return "consensus-rest"
-    return "spec-exports"
+    return next((owner for prefix, owner in OWNERS if module.startswith(prefix)), "spec-exports")
 
 
 def module_of_artifact(rel: Path) -> str | None:
@@ -165,9 +133,26 @@ def stage_owner(build_dir: Path, out_dir: Path, owner: str) -> int:
     return copied
 
 
+def matrix_shards(workflow: str) -> list[str] | None:
+    """The shards that the matrix of the proof build lists, in order, or None without a matrix."""
+    match = MATRIX.search(workflow)
+    if match is None:
+        return None
+    return re.findall(r"- ([\w-]+)", match.group(2))
+
+
 def check_partition(root: Path) -> list[str]:
-    """Verify every proof module has one unique owner and every shard has non-empty targets."""
+    """Check that each proof module has one owner, each shard has targets and CI runs each shard."""
     problems: list[str] = []
+    workflow = root / WORKFLOW
+    matrix = matrix_shards(workflow.read_text(encoding="utf-8")) if workflow.is_file() else None
+    if matrix is None:
+        problems.append(f"{WORKFLOW} has no shard matrix")
+    # The order of a matrix does not matter to CI.
+    elif sorted(matrix) != sorted(SHARDS):
+        problems.append(
+            f"the shard matrix of {WORKFLOW} lists {sorted(matrix)}, expected {sorted(SHARDS)}"
+        )
     seen_targets: dict[str, str] = {}
     for shard in SHARDS:
         targets = shard_targets(root, shard)

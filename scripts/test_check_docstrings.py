@@ -1,18 +1,15 @@
 """Tests of `check_docstrings.py` on small repositories in a temporary directory."""
 
-import importlib.util
+import contextlib
+import io
+import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-
-# Load the script by path: `scripts` is not a package.
-spec = importlib.util.spec_from_file_location("check_docstrings", HERE / "check_docstrings.py")
-assert spec and spec.loader
-check_docstrings = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(check_docstrings)
+import check_docstrings
 
 ONE_LINE = '''\
 """The one line of a module."""
@@ -77,6 +74,12 @@ def f():
     A sentence that runs past the end of its line and
     wraps onto the next one.
     """
+'''
+
+WRAPPED_INDENTED_SUMMARY = '''\
+def f():
+    """    A summary that runs
+    onto a second line."""
 '''
 
 WRAPPED_ITEM = '''\
@@ -144,6 +147,12 @@ class CheckDocstrings(unittest.TestCase):
             ],
         )
 
+    def test_an_indented_summary_that_wraps_fails(self) -> None:
+        self.assertEqual(
+            self.run_check({"a.py": WRAPPED_INDENTED_SUMMARY}),
+            ["a.py:3: a sentence of the docstring of f wraps onto this line"],
+        )
+
     def test_ignored_files_are_skipped(self) -> None:
         files = {
             ".gitignore": "build/\nvenv/\n",
@@ -157,6 +166,27 @@ class CheckDocstrings(unittest.TestCase):
         self.assertEqual(
             [problem.split(":")[0] for problem in self.run_check(files)],
             ["a/h.py", "b/g.py"],
+        )
+
+
+class Usage(unittest.TestCase):
+    def test_outside_a_repository_prints_what_git_says(self) -> None:
+        environment = {"LC_ALL": "C", "LANGUAGE": "C", "GIT_CEILING_DIRECTORIES": "/"}
+        stderr = io.StringIO()
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            mock.patch.dict(os.environ, environment),
+            mock.patch.object(check_docstrings, "ROOT", Path(directory)),
+            contextlib.redirect_stderr(stderr),
+        ):
+            status = check_docstrings.main()
+        self.assertEqual(
+            (status, stderr.getvalue()),
+            (
+                2,
+                "git ls-files -z --cached --others --exclude-standard -- '*.py':"
+                " fatal: not a git repository (or any of the parent directories): .git\n",
+            ),
         )
 
 

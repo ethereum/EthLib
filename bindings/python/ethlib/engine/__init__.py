@@ -36,7 +36,7 @@ def new_payload_on_chain(
     *,
     terminal_total_difficulty: int,
     total_difficulty: int,
-) -> tuple[dict, bytes | None, bytes | None]:
+) -> tuple[dict[str, Any], bytes, bytes] | tuple[dict[str, Any], None, None]:
     """The payload status of an `engine_newPayload` call, on a chain that holds the parent."""
     # `total_difficulty` is that of the last recent block.
     # A last block before Paris must be terminal for `terminal_total_difficulty`.
