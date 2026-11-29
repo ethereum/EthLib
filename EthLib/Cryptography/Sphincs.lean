@@ -24,5 +24,5 @@ A stateless hash-based signature for post-quantum Ethereum, for `2^30` signature
 
 It follows the hash layout of SLH-DSA in FIPS 205, but it is not an SLH-DSA parameter set.
 
-Its hash is Keccak-256 truncated to 16 bytes, and its one-time signature is WOTS+C.
+Its tweakable hash is Keccak-256 truncated to 16 bytes, and its one-time signature is WOTS+C.
 -/

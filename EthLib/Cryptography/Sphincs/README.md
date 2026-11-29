@@ -2,7 +2,7 @@
 
 leanSPHINCS is a stateless hash-based signature scheme, proposed for post-quantum transaction signatures on Ethereum.
 It follows the hash layout of SLH-DSA in [FIPS 205](https://doi.org/10.6028/NIST.FIPS.205), with FORS few-time keys under a hypertree, but it is not an SLH-DSA parameter set.
-Its hash is Keccak-256 truncated to 16 bytes, its one-time signature is WOTS+C, and the layers of its hypertree have different heights.
+Its tweakable hash is Keccak-256 truncated to 16 bytes, its one-time signature is WOTS+C, and the layers of its hypertree have different heights.
 It signs a 32-byte message hash, which the caller computes.
 
 This module specifies one configuration: Keccak-256, FORS, and a layered key for `2^30` signatures.
@@ -183,6 +183,8 @@ Definitions that derive a secret take the derivation function as an argument too
   The count `q` includes the calls of key generation, of every signing request and of the final verification.
   The adversary forges with probability at most `q / 2^127` (`unforgeable`).
   A run with more than `2^30` signing requests loses.
+  In some run with `2^30` requests, every counter search ends at its last counter.
+  So an adversary with `2^30` requests has `q > 2^30 * 3 * 2^32`, and its bound is above about `2^-63.4`.
   The game is stated in `Unforgeability/Bridge/Statement.lean`.
   Two more theorems charge only the adversary's own calls, and add the scheme's calls for each request (`unforgeable_adversary`, `unforgeable_capped`).
   The [comparison in `SOUNDNESS.md`](../../../SOUNDNESS.md#budgets-of-the-hash-based-signature-theorems) lists what each theorem charges.

@@ -5,6 +5,7 @@ Strong unforgeability means that an adversary who sees signatures of messages of
 This includes a second signature of a message already signed.
 The random oracle model treats the hash as an ideal random function that everyone, the adversary included, can only query.
 
+`Unforgeability.Bridge.unforgeable` (`Proofs/Sphincs/Unforgeability.lean`) states the result for EthLib's leanSPHINCS.
 For one key and up to `2^30` signatures, an adversary whose game makes at most `q >= 1` hash calls forges with probability at most `q / 2^127`.
 The count `q` includes the calls of key generation, of the signer and of the final verification.
 The [comparison in `SOUNDNESS.md`](../../../../../SOUNDNESS.md#budgets-of-the-hash-based-signature-theorems) lists the bounds that charge only the adversary's own calls.

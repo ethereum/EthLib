@@ -105,7 +105,9 @@ The unforgeability theorems of leanXMSS and leanSPHINCS bound the probability of
 They differ in which calls that count includes.
 Some count every hash call of the game: key generation, each signing request, the adversary's queries and the final verification.
 Others count only the adversary's own calls, and charge the scheme's calls either a fixed slack or the worst case of each algorithm.
-The table lists what each theorem charges, and the sections [XMSS](#xmss) and [leanSPHINCS](#leansphincs) give the proofs.
+The table lists what the main unforgeability theorems charge, and the sections [XMSS](#xmss) and [leanSPHINCS](#leansphincs) give the proofs.
+It leaves out the corollaries `advantage_le_lifetime`, `stronglyUnforgeable_randomPermutationModel_two_pow_ten` and `advantage_le_capped`.
+It also leaves out `reasonForgeAdvantage_le_exp`, the bound for the leanXMSS game whose signer replies with its error.
 
 In each row, `q` is the budget of the theorem and `r` is the number of signing requests.
 Both bound every run of the game.
@@ -114,17 +116,17 @@ Each column of calls says how the bound pays for that part of the game:
 - A number is a charge that the bound adds to `q`: `K` once, `S` for each request and `V` once.
 - "In `q`" means that `q` itself counts those calls.
 - "In the slack" means that the constant of the bound covers them.
-- "None" means that the bound charges nothing for them.
+- "In the slack, under the `2^32` cap" means that the constant covers them because the cap on requests bounds them.
 
 Every bound counts classical queries only, and [A4](#a4-idealisations) lists the model of each oracle.
 
 | Theorem | Scheme and oracle | Keys and requests | Adversary's calls | Key generation `K` | Each request `S` | Verification `V` | Forgery probability at most |
-| --- | --- | --- | --- | --- | --- | --- | --- |
+|----|----|----|----|----|----|----|----|
 | [`Xmss.Unforgeability.unforgeable`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/Game.lean) | leanXMSS, random oracle | One key, any number of requests | In `q` | In `q` | In `q` | In `q` | `q / 2^127`, for `q >= 1` |
 | [`Xmss.Unforgeability.advantage_le_adversaryBudget`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/AdversaryBudget.lean) | leanXMSS, random oracle | One key, `r` requests | `q` calls of `H` | `205 * 2^16 + 1` | `2^33 + 205 * 2^16 + 407` | `172` | `(q + K + r S + V) / 2^127` |
-| [`Xmss.Unforgeability.stronglyUnforgeable`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/AdversaryBudget.lean) | leanXMSS, random oracle | One key, at most `2^32` requests | `q` calls of `H` | None | None | In the slack | `(q + 318) / 2^127` |
-| [`Xmss.Unforgeability.stronglyUnforgeable_randomPermutationModel`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/Permutation.lean) | leanXMSS, Keccak-256 over a uniform permutation | One key, at most `2^32` requests | `q` calls of the permutation or its inverse | None | None | In the slack | `(q + 319) / 2^127` |
-| [`Xmss.Unforgeability.stronglyUnforgeable_randomPermutationModel_stateless`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/Stateless.lean) | leanXMSS with a stateless signer, Keccak-256 over a uniform permutation | One key, at most `2^32` requests | `q` calls of the permutation or its inverse | None | None | In the slack | `(q + 319) / 2^127` |
+| [`Xmss.Unforgeability.stronglyUnforgeable`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/AdversaryBudget.lean) | leanXMSS, random oracle | One key, at most `2^32` requests | `q` calls of `H` | In the slack, under the `2^32` cap | In the slack, under the `2^32` cap | In the slack | `(q + 318) / 2^127` |
+| [`Xmss.Unforgeability.stronglyUnforgeable_randomPermutationModel`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/Permutation.lean) | leanXMSS, Keccak-256 over a uniform permutation | One key, at most `2^32` requests | `q` calls of the permutation or its inverse | In the slack, under the `2^32` cap | In the slack, under the `2^32` cap | In the slack | `(q + 319) / 2^127` |
+| [`Xmss.Unforgeability.stronglyUnforgeable_randomPermutationModel_stateless`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/Stateless.lean) | leanXMSS with a stateless signer, Keccak-256 over a uniform permutation | One key, at most `2^32` requests | `q` calls of the permutation or its inverse | In the slack, under the `2^32` cap | In the slack, under the `2^32` cap | In the slack | `(q + 319) / 2^127` |
 | [`Xmss.Unforgeability.multiAdvantage_le`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/MultiKey.lean) | leanXMSS, random oracle | `N` keys, `r` requests in all | `q` calls of `H` | `N (205 * 2^16 + 1)` | `2^33 + 205 * 2^16 + 407` | `172` | `N (q + K + r S + V) / 2^127` |
 | [`Sphincs.Unforgeability.Bridge.unforgeable`](EthLib/Cryptography/Proofs/Sphincs/Unforgeability.lean) | leanSPHINCS, random oracle | One key, and a run past `2^30` requests loses | In `q` | In `q` | In `q` | In `q` | `q / 2^127`, for `q >= 1` |
 | [`Sphincs.Unforgeability.Bridge.unforgeable_adversary`](EthLib/Cryptography/Proofs/Sphincs/Unforgeability.lean) | leanSPHINCS, random oracle | One key, `r` requests, and a run past `2^30` loses | `q` calls of `H` | `264193` | `470595 + 3 * 2^32` | `491` | `(q + K + r S + V) / 2^127` |
@@ -133,11 +135,15 @@ Every bound counts classical queries only, and [A4](#a4-idealisations) lists the
 The rule of use of leanXMSS forbids a second request at one leaf index of a key.
 The rule of use of leanSPHINCS allows at most `2^30` requests.
 A run that breaks the rule loses, so it adds nothing to the probability of a forgery.
-The limit of `2^32` requests in the slack theorems of leanXMSS is instead a hypothesis on the adversary, on every run and for every public key.
 In the theorem for `N` keys, the rule applies to the requests to the key of the forgery.
 
+In the slack theorems of leanXMSS, the limit of `2^32` requests is instead a hypothesis on the adversary.
+It holds on every run and for every public key.
+That cap keeps the scheme's calls at most `2^128`.
+The two guesses of the seed need that in the random oracle model, and the indifferentiability term needs it over the permutation.
+
 The slack `318` comes from the verification's `172` calls, the `290` probes of the forgery and the two guesses of the seed, as [XMSS](#xmss) explains.
-The slack `319` adds one unit `2^-127` for the step from the random oracle to Keccak-256 over a uniform permutation.
+The slack `319` adds one unit `2^-127` for the step from the random oracle to Keccak-256 over a uniform permutation (`keccakOutput_indifferentiable`).
 That permutation stands for Keccak-f[1600], and the adversary evaluates it in both directions.
 Keccak-256 of an input of `b` blocks makes at most `b` calls of the permutation (`HashSig.isChargeBound_keccak256LanesWith_forward`), so an adversary that hashes pays for each block.
 The two theorems over the permutation differ in the signer.
@@ -147,13 +153,14 @@ An adversary forges against both signers with the same probability (`advantage_s
 At the full lifetime of a key, the bounds stay above these values, even for an adversary that makes no hash call of its own:
 
 | Theorem | Requests | Bound at least |
-| --- | --- | --- |
+|----|----|----|
 | `Xmss.Unforgeability.unforgeable` | `2^32` | Above `2^-63`, since `q > 2^64` |
 | `Xmss.Unforgeability.advantage_le_adversaryBudget` | `2^32` | Just above `2^-62`, by `advantage_le_lifetime` |
 | `Xmss.Unforgeability.stronglyUnforgeable` | At most `2^32` | About `2^-118.7` |
 | `Xmss.Unforgeability.stronglyUnforgeable_randomPermutationModel` | At most `2^32` | About `2^-118.7` |
+| `Xmss.Unforgeability.stronglyUnforgeable_randomPermutationModel_stateless` | At most `2^32` | About `2^-118.7` |
 | `Xmss.Unforgeability.multiAdvantage_le`, `N = 2^20` | No request, `2^32` in all, or `2^32` per key | About `2^-63.3`, `2^-42.0` or `2^-22.0` |
-| `Sphincs.Unforgeability.Bridge.unforgeable` | Any | At least about `2^-109.0`, from key generation alone |
+| `Sphincs.Unforgeability.Bridge.unforgeable` | `2^30` | About `2^-63.4`, since `q > 2^30 * 3 * 2^32` |
 | `Sphincs.Unforgeability.Bridge.unforgeable_adversary` | `2^30` | About `2^-63.4` |
 | `Sphincs.Unforgeability.Bridge.unforgeable_capped` | `2^30` | About `2^-73.4` |
 
@@ -161,7 +168,8 @@ A floor such as `2^-63.4` is a property of the upper estimate of the signer's ca
 The estimate charges each request as if every codeword search tried all its `2^32` trials.
 Some runs do, and each theorem bounds every run.
 A search stops at its first codeword, after about `2^20` trials on average for leanXMSS and `2^13.84` counters for leanSPHINCS.
-So at the full lifetime of a key, the estimate charges about `2^65` calls for leanXMSS and `2^63.6` for leanSPHINCS, and the floor follows from that charge.
+So at the full lifetime of a key, the estimate charges about `2^65` calls for leanXMSS and `2^63.6` for leanSPHINCS.
+The floor follows from that charge.
 No theorem bounds the probability of a forgery from below.
 `unforgeable_capped` charges each request its searches up to `2^22` counters, and one request all `2^32`.
 Its final `1` pays for the event that some search runs past `2^22` counters.
@@ -246,7 +254,9 @@ With one unit for each seed guess, the sum is `2 qH + 636` over `2^128`, that is
 
 `Unforgeability.stronglyUnforgeable_randomPermutationModel` (`Proofs/Xmss/Unforgeability/Permutation.lean`) states the same bound with `H` computed as Keccak-256 over a uniform permutation of the Keccak state.
 The adversary calls the permutation and its inverse, and the budget `qH` counts both kinds of call.
-Keccak-256 over a uniform permutation is indifferentiable from a random oracle, by Theorem 2 of [Bertoni, Daemen, Peeters and Van Assche](https://keccak.team/files/SpongeIndifferentiability.pdf).
+EthLib proves that Keccak-256 over a uniform permutation is indifferentiable from a random oracle (`keccak256_indifferentiable`, `Proofs/Hash/Keccak/Sponge.lean`).
+Its bound is weaker than Theorem 2 of Bertoni, Daemen, Peeters and Van Assche, as [Keccak](#keccak) explains.
+Up to `2^129` permutation calls, it is at most `2^-128`.
 `HashSig.stronglyUnforgeable_randomPermutationModel_of_randomOracleModel` (`Proofs/HashSig/Permutation.lean`) uses it to carry a random-oracle bound over to the permutation, with one more unit of slack, so the bound is `(qH + 319) / 2^127`.
 The step needs the scheme's own calls of the permutation to be at most `2^128`.
 Key generation makes at most `13893633` of them, a request at most `8603828495` and the verification at most `186`, so `2^32` requests make about `2^65.0`.
@@ -747,6 +757,10 @@ Take an adversary whose game makes at most `q >= 1` hash calls.
 In the random oracle model, it forges a signature with probability at most `q / 2^127`.
 Its game runs EthLib's `keyGenWith`, `signWith` and `verifyWith`, with the hash `H` a query to the random oracle.
 `keyGen`, `sign` and `verify` are the same definitions with Keccak-256 as `H`.
+
+The budget `q` bounds every run, so key generation alone, with its `264193` calls, keeps the bound above about `2^-109.0`.
+In some run, each of the three counter searches of a request finds its codeword only at its last counter.
+So an adversary with `2^30` requests has `q > 2^30 * 3 * 2^32`, and its bound is above about `2^-63.4`, as for the second theorem below.
 
 The proof is a port of leanVM's model of the scheme, and `Proofs/Sphincs/Security/README.md` lists what changed here.
 The model comes from the commit that merged [leanVM#662](https://github.com/leanEthereum/leanVM/pull/662), which moves the scheme to the hash layout of FIPS 205.
@@ -1936,6 +1950,7 @@ It is the Keccak-256 instance of `indifferentiable_spongeHash` (`Proofs/Sponge/I
 Its proof is for pad10*1 itself.
 The distinguisher here asks only for 256-bit outputs of byte strings.
 The definition bounds no running time, so only random-oracle bounds that count queries alone carry over.
+`keccakOutput_indifferentiable` (`Proofs/HashSig/Permutation.lean`) states the same bound on byte strings, and the leanXMSS theorems over a permutation rest on it, as [XMSS](#xmss) describes.
 
 `prEvent_duplexRealRun_le` and `prEvent_duplexIdealRun_le` (`Proofs/Sponge/Duplex/Indifferentiability.lean`) add direct calls of the permutation, in a duplex.
 In the ideal world, the hash and those calls are two independent random oracles, with the bound `spongeIndiffBound` plus `N^2 / |C|`.

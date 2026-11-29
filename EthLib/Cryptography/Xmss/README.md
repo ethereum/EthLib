@@ -202,14 +202,16 @@ Against the game whose signer replies with its error, an adversary forges with p
 The proof, adapted from leanerVM's, reasons over these same definitions (`Proofs/Xmss/Security/`).
 
 Other theorems charge only the adversary's own calls.
-In the random oracle model, an adversary with at most `qH` calls of `H` and `2^32` requests forges with probability at most `(qH + 318) / 2^127` (`stronglyUnforgeable`, `Unforgeability/AdversaryBudget.lean`).
-With `H` computed as Keccak-256 over a uniform permutation, which the adversary calls in both directions, `qH` counts those calls and the bound is `(qH + 319) / 2^127` (`stronglyUnforgeable_randomPermutationModel`, `Unforgeability/Permutation.lean`).
+In the random oracle model, an adversary with at most `qH` calls of `H` and at most `2^32` requests forges with probability at most `(qH + 318) / 2^127` (`stronglyUnforgeable`, `Unforgeability/AdversaryBudget.lean`).
+In the random-permutation model, `H` is Keccak-256 over a uniform permutation.
+The adversary calls the permutation in both directions, `qH` counts those calls, and the bound is `(qH + 319) / 2^127` (`stronglyUnforgeable_randomPermutationModel`, `Unforgeability/Permutation.lean`).
 `multiAdvantage_le` (`Unforgeability/MultiKey.lean`) bounds a forgery under one of `N` keys.
 The [comparison in `SOUNDNESS.md`](../../../SOUNDNESS.md#budgets-of-the-hash-based-signature-theorems) lists what each of these theorems charges.
 
 ## What is not proved
 
-- The theorems model Keccak-256 as a random oracle, or Keccak-f[1600] as a uniform permutation, so they say nothing about an attack that uses the structure of Keccak.
+- The theorems model Keccak-256 as a random oracle, or Keccak-f[1600] as a uniform permutation.
+  So they say nothing about an attack that uses the structure of Keccak.
 - Security against a quantum adversary is not proved.
 - No theorem bounds the failure of signing when several keys share the oracle, as on a node that holds several keys.
   The bound for signing inside the unforgeability game covers its one key.
