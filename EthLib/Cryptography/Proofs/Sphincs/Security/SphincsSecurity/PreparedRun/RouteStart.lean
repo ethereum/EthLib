@@ -34,7 +34,9 @@ attribute [local instance] sampleCellFintypeInst sampleCellDecEq hiddenTableSamp
     highsSampleable
   remainingSampleable
 
-/-- From any knowledge and cache, the capped game's stopped win is the rich program's `RichWin`. -/
+/-- The capped game's stopped win has the probability of the rich program's `StopOr RichWin`.
+
+This holds from any knowledge and cache. -/
 private theorem stopped_win_eq_richWin {A : Type}
     {model : HiddenRows.Model HashInput HashOutput A HiddenGraph.Coordinate}
     {adversary : Adversary} {q : Nat} {parameter : PublicParameter} {data : PublicData}
