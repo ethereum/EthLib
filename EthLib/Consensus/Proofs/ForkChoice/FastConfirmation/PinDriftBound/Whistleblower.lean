@@ -555,7 +555,7 @@ private theorem created_active (h : Setting config checks g split fin pulled anc
   obtain ⟨shared⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
   have electra : .pectra ≤ fork := Nat.le_trans (by decide) h.fulu
-  obtain ⟨pre', post', cut', aEarly, -⟩ :=
+  obtain ⟨pre', post', -, aEarly, -⟩ :=
     DirectSafety.Apriori.Internal.Run.contains_step_facts member h.early
   by_cases high : (pinTerms config pulled anc fin).gainHigh = true
   · simp only [createdCeil, high, ↓reduceIte]
@@ -578,11 +578,7 @@ private theorem created_active (h : Setting config checks g split fin pulled anc
       endEpochC
     replayedC activated absent (pinTerms config pulled anc fin).perIncrement rfl key
   -- the state `a` is a state of the run, so it is before `z` or after it
-  have inPath : a ∈ tailC.balancePath := by
-    rw [cut', Run.balancePath_append]
-    refine List.mem_append_left _ ?_
-    simp only [Run.balancePath, List.mem_append]
-    exact .inr (List.mem_of_mem_head? (Step.balancePath_ends step).1)
+  have inPath : a ∈ tailC.balancePath := Run.source_mem_balancePath member
   have ends : a ∈ pre.balancePath ∨ a ∈ post.balancePath := by
     rw [cut, Run.balancePath_append] at inPath
     rcases List.mem_append.mp inPath with first | later
