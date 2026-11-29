@@ -23,11 +23,11 @@ open OracleComp OracleSpec ENNReal
 
 /-- **A run of a lazy random oracle that never queries a set of inputs never caches one.**
 
-The run starts from a cache that holds no input outside `P`.
+The run starts from a cache that holds no answer at an input outside `P`.
 
 Each query it makes is in `P`.
 
-Then every cache it can end with holds no input outside `P` either. -/
+Then every cache it can end with holds no answer at an input outside `P` either. -/
 theorem cache_eq_none_of_mem_support_run_randomOracle {ι α : Type} [DecidableEq ι]
     {spec : OracleSpec ι} [∀ t : spec.Domain, SampleableType (spec.Range t)] {P : ι → Prop}
     {oa : OracleComp spec α} (h : oa.AllQueriesSatisfy P) {cache : spec.QueryCache}

@@ -10,7 +10,7 @@ import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial
 
 A computation of the oracle runs first, then the outputs of the tree of a seed at distinct indices.
 
-The cache and the computation leave unanswered each output input that the outputs can read.
+The cache answers no output input that the outputs can read, and the computation queries none.
 
 The outputs are then independent uniform values, independent of the value of the computation.
 
@@ -34,14 +34,14 @@ The cache and the computation leave unanswered each output input that the output
 The pair then has the law of the computation alone, paired with independent uniform values. -/
 theorem run_prod_seedOutputs_evalDistEq {α : Type} (oa : OracleComp HashSpec α) (seed : Seed)
     (indices : List UInt32) (cache : HashSpec.QueryCache) (distinct : indices.Nodup)
-    -- The cache may hold answers at secret, leaf and node inputs, such as those of the tree.
+    -- The cache may hold answers at any other input, such as the secret, leaf and node inputs.
     --
     -- It holds none at the output input of each index with its cached secret.
     --
     -- At an index whose secret is not cached, it holds none at an output input with any secret.
     (fresh : ∀ i ∈ indices, ∀ s, (cache (secretInput seed i)).all (· = s) →
       cache (outputInput i s) = none)
-    -- The computation may query secret, leaf and node inputs, such as those of the tree.
+    -- The computation may query any other input, such as the secret, leaf and node inputs.
     --
     -- It queries no output input at which the cache must hold no answer.
     (avoids : oa.AllQueriesSatisfy fun x => ∀ i ∈ indices, ∀ s,
@@ -88,14 +88,14 @@ The cache and the computation leave unanswered each output input that the output
 The second factor is the chance of its event for independent uniform values. -/
 theorem prEvent_prod_seedOutputs_and {α : Type} (oa : OracleComp HashSpec α) (seed : Seed)
     (indices : List UInt32) (cache : HashSpec.QueryCache) (distinct : indices.Nodup)
-    -- The cache may hold answers at secret, leaf and node inputs, such as those of the tree.
+    -- The cache may hold answers at any other input, such as the secret, leaf and node inputs.
     --
     -- It holds none at the output input of each index with its cached secret.
     --
     -- At an index whose secret is not cached, it holds none at an output input with any secret.
     (fresh : ∀ i ∈ indices, ∀ s, (cache (secretInput seed i)).all (· = s) →
       cache (outputInput i s) = none)
-    -- The computation may query secret, leaf and node inputs, such as those of the tree.
+    -- The computation may query any other input, such as the secret, leaf and node inputs.
     --
     -- It queries no output input at which the cache must hold no answer.
     (avoids : oa.AllQueriesSatisfy fun x => ∀ i ∈ indices, ∀ s,
@@ -111,6 +111,18 @@ theorem prEvent_prod_seedOutputs_and {α : Type} (oa : OracleComp HashSpec α) (
         Pr{let ys ← indices.mapM fun _ => ($ᵗ Digest)}[F ys] := by
   rw [(run_prod_seedOutputs_evalDistEq oa seed indices cache distinct fresh avoids).prEvent_eq]
   simp
+
+/-- Answering each hash call with Keccak-256 gives the published root of the tree of the seed. -/
+theorem evalWithAnswerFn_rootOf_seed (seed : Seed) :
+    evalWithAnswerFn (QueryImpl.ofFn hash)
+      (rootOf oracleHash fun i => oracleHash (secretInput seed i)) = keyGen seed := by
+  rw [← rootOf_secret]
+  change simulateQ (QueryImpl.ofFn hash) (rootOf oracleHash _) = _
+  -- Answering the calls passes through each bind of the tree, down to the leaves and the nodes.
+  rw [rootOf, rootOf, Merkle.root, Merkle.root,
+    Merkle.node_map (φ := fun {β} (x : OracleComp HashSpec β) =>
+      (simulateQ (QueryImpl.ofFn hash) x : Id β)) (map_bind := fun _ _ => simulateQ_bind _ _ _)]
+  congr 1
 
 /-- **Events on the root of the tree of a seed and on its outputs hold with the product chance.**
 
