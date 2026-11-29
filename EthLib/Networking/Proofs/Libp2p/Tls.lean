@@ -688,8 +688,7 @@ theorem criticalOid_spec (es : List Extension)
 /-! ## The P-256 key of a certificate -/
 
 open Proofs.Der (data_toList_eq_nil_of_isEmpty data_toList_eq_of_read_ok read_eq_ok_of_length_lt
-  exists_read_of_children_eq_ok_pair children_go_succ_eq_ok_of_read children_go_empty
-  size_eq_length)
+  exists_read_of_children_eq_ok_pair children_eq_ok_cons_of_read children_empty size_eq_length)
 
 /-- The fields of a value are its children, after a check of its tag. -/
 private theorem fields_ok_iff {tag : UInt8} {value : Der.Value} {values : List Der.Value} :
@@ -838,13 +837,8 @@ theorem readP256_eq_ok_iff {spki : ByteArray} {point : Cryptography.Secp256r1.Po
       (by simp [hk])
     have hexact := Proofs.Der.exact_ok_iff.mpr
       ⟨_, Proofs.Der.readTag_ok_iff.mpr ⟨hsequence, rfl⟩, rfl⟩
-    have hchildren := children_go_succ_eq_ok_of_read halgorithm
-      (children_go_succ_eq_ok_of_read (fuel := 87) hkey (children_go_empty _))
-    have hsize : (⟨(0x30 :: UInt8.ofNat p256Algorithm.length :: (p256Algorithm ++
-        (3 :: UInt8.ofNat (0 :: key).length :: ((0 :: key) ++ [])))).toArray⟩ : ByteArray).size =
-        87 + 1 + 1 := by
-      rw [size_eq_length]
-      simp [hk]
+    have hchildren := children_eq_ok_cons_of_read halgorithm
+      (children_eq_ok_cons_of_read hkey children_empty)
     have hcurve : Der.exact 6 ⟨#[0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07]⟩ =
         .ok ⟨6, ⟨#[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07]⟩,
           ⟨#[0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07]⟩⟩ := by
@@ -862,7 +856,7 @@ theorem readP256_eq_ok_iff {spki : ByteArray} {point : Cryptography.Secp256r1.Po
     unfold readP256
     refine bind_ok_iff.mpr ⟨_, der_ok_iff.mpr hexact, ?_⟩
     refine bind_ok_iff.mpr
-      ⟨_, fields_ok_iff.mpr ⟨rfl, by rw [Der.children, hsize]; exact hchildren⟩, ?_⟩
+      ⟨_, fields_ok_iff.mpr ⟨rfl, hchildren⟩, ?_⟩
     dsimp only
     refine bind_ok_iff.mpr ⟨_, hparameters, ?_⟩
     refine bind_ok_iff.mpr ⟨_, der_ok_iff.mpr hcurve, ?_⟩

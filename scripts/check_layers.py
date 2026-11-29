@@ -114,15 +114,22 @@ def meta_problems(
 
     A specification never uses `meta import`, whether an export reaches it or not.
     An `elab` or a `meta def` written in a specification with no `meta import` is not seen here.
+
+    A specification whose own imports are all in the toolchain does not count as reached.
+    It can run no other specification code.
+    So a shared primitive, such as the hex reader, can serve the specification and the exports.
     """
     reaches: dict[str, bool] = {}
+
+    def toolchain_only(module: str) -> bool:
+        return all(module_parts(found.module)[0] in TOOLCHAIN for found in headers.get(module, []))
 
     def reaches_specification(module: str) -> bool:
         if module not in reaches:
             # Lean rejects a cycle of imports; the mark only keeps a broken tree from looping.
             reaches[module] = False
             reaches[module] = module in graph and (
-                kind(module) == "specification"
+                (kind(module) == "specification" and not toolchain_only(module))
                 or any(reaches_specification(imported) for imported in graph[module])
             )
         return reaches[module]

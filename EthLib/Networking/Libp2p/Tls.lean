@@ -209,15 +209,17 @@ def readName (value : Der.Value) : Except TlsCertError Unit := do
   let rdns ← fields 0x30 value
   rdns.forM fun rdn => do
     -- `RelativeDistinguishedName ::= SET SIZE (1..MAX) OF AttributeTypeAndValue`.
-    let attributes ← fields 0x31 rdn
-    ensure (attributes ≠ []) .certificate
+    ensure (rdn.tag = 0x31) .certificate
+    let found ← der (Der.headers rdn.content 0 rdn.content.size)
+    ensure (found ≠ []) .certificate
     -- X.690 §11.6: the encodings of a set-of value appear in ascending order.
     --
     -- §11.6 pads the shorter encoding with zeros to compare.
     --
     -- A DER encoding is never a proper prefix of another, so the order is lexicographic.
-    ensure (attributes.map (·.encoded.data.toList) |>.Pairwise (· ≤ ·)) .certificate
-    attributes.forM fun item => do
+    ensure (Der.ascending rdn.content found) .certificate
+    found.forM fun header => do
+      let item := header.value rdn.content
       -- `AttributeTypeAndValue ::= SEQUENCE { type AttributeType, value AttributeValue }`.
       --
       -- The type is an OBJECT IDENTIFIER, and the value any valid DER value.

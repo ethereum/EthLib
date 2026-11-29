@@ -634,7 +634,7 @@ private theorem ethCall_eq {v : ChainView} {tx : GenericTransaction} {p : BlockP
     {c : CallChoices} :
     v.ethCall tx p c = (do
       let s ← v.prepareCall tx p c
-      let o ← s.run.mapError fun _ => callInternalError "the execution aborted"
+      let o ← s.run.mapError abortError
       callAnswer o) := by
   unfold ethCall runCall
   rcases v.prepareCall tx p c with e | s <;> simp only [bind, Except.bind]
@@ -681,8 +681,8 @@ theorem ethCall_eq_revertError_iff {v : ChainView} {tx : GenericTransaction} {p 
     · simp only [Except.mapError, reduceCtorEq, false_and, exists_false, iff_false]
       intro h
       have := congrArg RpcError.code (Except.error.inj h)
-      simp [callInternalError, revertError, internalError, executionReverted,
-        ErrorCode.toRpcError] at this
+      cases e <;> simp [abortError, callInternalError, revertError, internalError,
+        executionReverted, unknownHashError, prunedHistoryUnavailable, ErrorCode.toRpcError] at this
     · simp only [Except.mapError, Except.ok.injEq, exists_eq_left', callAnswer]
       split
       · simp_all
@@ -744,7 +744,8 @@ theorem ethCall_ne_insufficientFunds {v : ChainView} {tx : GenericTransaction} {
     rcases s.run with e' | o
     · simp only [Except.mapError, Except.error.injEq]
       rintro rfl
-      simp [callInternalError, internalError, insufficientFunds, ErrorCode.toRpcError]
+      cases e' <;> simp [abortError, callInternalError, internalError, insufficientFunds,
+        unknownHashError, prunedHistoryUnavailable, ErrorCode.toRpcError]
     · simp only [Except.mapError, callAnswer]
       split
       · simp

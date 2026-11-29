@@ -380,14 +380,14 @@ theorem publish_receiveRpc {m : Message}
   have hs : (publish p c sel standing msgId now m s).1.seen = s.seen.insert now (msgId m) := by
     simp only [publish, hn, Bool.false_eq_true, ↓reduceIte]
     exact (publishPeers_keep p c sel standing now m.topic _).1
-  have he : (msgId m, now) ∈ (publish p c sel standing msgId now m s).1.seen.entries := by
-    rw [hs]; simp [SeenCache.insert]
-  have he' : (msgId m, now) ∈ s'.seen.entries := by
+  have he : (publish p c sel standing msgId now m s).1.seen.Holds (msgId m) now := by
+    rw [hs]; exact Cache.holds_insert _ _ _
+  have he' : s'.seen.Holds (msgId m) now := by
     rw [hs']
-    exact Router.foldl_inv steps (fun r : RouterState => (msgId m, now) ∈ r.seen.entries)
+    exact Router.foldl_inv steps (fun r : RouterState => r.seen.Holds (msgId m) now)
       (fun r f => f r) (fun r f hf hr => by
         obtain ⟨p', c'', b', pb', st', mi', v', n', sr', r', rfl⟩ := hsteps f hf
-        exact Router.receiveRpc_seen p' c'' b' pb' st' mi' v' n' sr' r' r _ hr) he
+        exact Router.receiveRpc_seen p' c'' b' pb' st' mi' v' n' sr' r' r hr) he
   exact Router.receiveRpc_seen_skip p c' backoffMs pruneBackoffMs standing' msgId validate now' src
     rpc _ he' ht hid
 

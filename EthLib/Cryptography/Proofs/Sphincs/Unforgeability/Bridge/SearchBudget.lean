@@ -278,8 +278,7 @@ theorem calls_capGame {Seed' SK PK : Type} (seeds : ProbComp Seed')
     refine ⟨x, hx, (_, hashCalls f (verify kp.2 x.1.1.1) + 0), ?_, rfl⟩
     rw [mem_support_countedRun_liftM_bind]
     refine ⟨(_, 0), ?_, rfl⟩
-    rw [countedRun_pure]
-    exact Set.mem_singleton _
+    rw [countedRun_pure, mem_support_pure_iff]
   · have hmul := Nat.mul_le_mul_right C h₂
     refine (Nat.add_le_add_left (Nat.add_le_add (hK seed) (Nat.add_le_add h₃
       (Nat.add_le_add_right (hV _ _) 0))) 0).trans ?_

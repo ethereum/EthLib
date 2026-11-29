@@ -250,6 +250,7 @@ A pull request that breaks one says why in its description.
   Mathlib and the probability libraries enter only in properties and models.
 - No export runs specification code while it is elaborated.
   No export, and no module that an export reaches through its imports, meta-imports a module that reaches a specification.
+  A specification module whose own imports are all in the Lean toolchain does not count, since it runs no other specification code.
   A specification never uses `meta import`, since an export may reach it later.
   The command that derives the Python conversions of an export runs while the export is elaborated, and its module meta-imports only the Lean toolchain.
 - A C export imports only EthLib and the Lean toolchain, and a property that it imports reaches nothing else, directly or through other properties.
@@ -562,6 +563,7 @@ EthLib is one Lake package, and four libraries hold its code.
 - The library `Proofs` holds the properties and the models, in the `Proofs/` directory of each layer.
 - The library `Exports` holds the C exports that the Python bindings call.
 - The library `PythonConversions` holds the Python conversion core and its law proofs, which import only that core and the Lean toolchain.
+  It also holds the hex reader `Base/HexDigits.lean`, which the specification and the core share.
   Separate ownership lets both `Exports` and `Proofs` import them without a cycle between native libraries.
 
 The bindings initialize the runtime phase of `EthLib.Exports` and link the objects reached through its ordinary imports.

@@ -33,8 +33,9 @@ require "leanprover-community" / "mathlib" @ git "v4.36.0"
 --
 -- The library code never imports it.
 --
--- VCVio's release tag for this Lean version, built against the same Mathlib.
-require VCVio from git "https://github.com/Verified-zkEVM/VCVio.git" @ "v4.36.0"
+-- A commit of VCVio's main branch, built against the same Mathlib.
+require VCVio from git "https://github.com/Verified-zkEVM/VCVio.git" @
+  "de1c84d6a948a3f7f6b379d94dd4358904188b34"
 
 @[default_target]
 lean_lib «EthLib» where
@@ -122,9 +123,11 @@ Lake assigns a module to the last library whose globs match it, so this block st
 A downstream project can then precompile the exports without a native library cycle. -/
 lean_lib «PythonConversions» where
   requiresModuleSystem := true
-  -- The core imports only the Lean toolchain, and the law module imports only the core.
-  roots := #[`EthLib.Base.Exports.Result, `EthLib.Base.Exports.PyValueCore,
-    `EthLib.Base.Proofs.Exports.PyValue]
+  -- The core and the hex reader import only the Lean toolchain.
+  --
+  -- The proofs of the hex reader import only the reader, and the law module only the core.
+  roots := #[`EthLib.Base.HexDigits, `EthLib.Base.Proofs.HexDigits, `EthLib.Base.Exports.Result,
+    `EthLib.Base.Exports.PyValueCore, `EthLib.Base.Proofs.Exports.PyValue]
   libName := "EthLib_PythonConversions"
   -- The bindings link the core's runtime objects, but not the meta-imported law module.
   precompileModules := true

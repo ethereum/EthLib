@@ -105,20 +105,41 @@ theorem Item.fields_list {count : Nat} {items : List Item} (h : items.length = c
 /-- A scalar below `2 ^ bits` reads back as itself. -/
 theorem Item.toScalarBelow_scalar {bits n : Nat} (h : n < 2 ^ bits) :
     (Item.scalar n).toScalarBelow bits = .ok n := by
-  simp [Item.toScalarBelow, toScalar_scalar, h, bind, Except.bind]
+  -- `BE` of a scalar below `2 ^ bits` has at most `(bits + 7) / 8` bytes.
+  have hsize : (bigEndian n).size ≤ (bits + 7) / 8 := by
+    refine bigEndian_size_le n _ (Nat.lt_of_lt_of_le h ?_)
+    rw [show (256 : Nat) = 2 ^ 8 from rfl, ← Nat.pow_mul]
+    exact Nat.pow_le_pow_right (by decide) (by omega)
+  simp only [Item.toScalarBelow, Item.scalar] at hsize ⊢
+  have hs := toScalar_scalar n
+  simp only [Item.scalar] at hs
+  have hshort : ¬((bits + 7) / 8 < (bigEndian n).size ∧ (bigEndian n)[0]? ≠ some 0) :=
+    fun hc => absurd hc.1 (Nat.not_lt.mpr hsize)
+  simp [hshort, hs, h, bind, Except.bind]
 
 /-- An item that holds a scalar below `2 ^ bits` is that scalar. -/
 theorem Item.eq_scalar_of_toScalarBelow {bits n : Nat} {item : Item}
     (h : item.toScalarBelow bits = .ok n) : item = .scalar n ∧ n < 2 ^ bits := by
   unfold Item.toScalarBelow at h
+  -- A byte string that is too long fails before its value is read.
+  have h' : (do
+      let m ← item.toScalar
+      if m < 2 ^ bits then .ok m else .error (.scalarTooLarge m bits) :
+        Except RlpError Nat) = .ok n := by
+    cases item with
+    | bytes data =>
+      by_cases hs : (bits + 7) / 8 < data.size ∧ data[0]? ≠ some 0
+      · simp [hs, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+      · simpa [hs] using h
+    | list xs => simpa using h
   cases hs : item.toScalar with
-  | error e => simp [hs, bind, Except.bind] at h
+  | error e => simp [hs, bind, Except.bind] at h'
   | ok m =>
-    simp only [hs, bind, Except.bind] at h
-    split at h
-    · cases h
+    simp only [hs, bind, Except.bind] at h'
+    split at h'
+    · cases h'
       exact ⟨eq_scalar_of_toScalar item _ hs, by assumption⟩
-    · cases h
+    · cases h'
 
 /-- A structure reads back exactly when its item is a list of its fields and they read back. -/
 theorem Item.fields_bind_eq_ok {β : Type} {count : Nat} {item : Item}

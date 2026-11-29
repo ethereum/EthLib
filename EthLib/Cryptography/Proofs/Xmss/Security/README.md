@@ -90,9 +90,11 @@ Declarations the theorem does not use are removed too, about 1,600 lines, among 
 
 The remaining changes adapt the proof to the versions of Lean, VCVio and EthLib used here:
 
-- leanerVM builds with Lean v4.34.1 and VCVio `afa6593f`, while EthLib builds with Lean v4.36.0 and VCVio `v4.36.0`, on the same Mathlib as EthLib.
+- leanerVM builds with Lean v4.34.1 and VCVio `afa6593f`, while EthLib builds with Lean v4.36.0 and VCVio `de1c84d`, on the same Mathlib as EthLib.
 - On Lean v4.35.0, unfolding `RevealProbeOracleSimulation.tableHits` at a concrete index type makes Lean evaluate its decision procedure over every index, past 30 GB of memory.
   So `XmssSecurity/Proof/RevealProbeOracleSimulation.lean` gains `tableHits_eq_true_iff` and `tableHits_eq_false_iff`, proved at a generic index type, and `CappedGlobalChainHighLocalCoupling.lean`, `CappedGlobalChainHighCoverage.lean` and `CappedGlobalChainHighReplay.lean` rewrite with them instead of unfolding.
+- In the PolyFun that this VCVio pins, membership in the support of `pure x` is no longer equality with `x` by definition.
+  So `CappedGlobalChainHighReplay.lean`, `CappedGlobalChainHighCoverage.lean` and `CappedExactFirstLaneTransportReduction.lean` rewrite with `mem_support_pure_iff` before they substitute a result.
 - `lake exe check-decls` rejects `opaque` declarations, which the kernel cannot unfold.
   So the four sampling instances `randomizerOutputsSampleableType` (`Deterministic/TableSigner.lean`), `bottomSampleable`, `topOtsSampleable` and `topRndSampleable` (`Bridge/Program.lean`) are `@[irreducible] noncomputable def` instead.
 - leanSPHINCS uses the same random oracle, and neither scheme imports the other.

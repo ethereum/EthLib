@@ -6,6 +6,7 @@ public import EthLib.Base.Proofs.BitVec
 public import EthLib.Base.Proofs.BitVec.Mask
 public import EthLib.Base.Proofs.BitVec.Popcount
 public import EthLib.Base.Proofs.ByteList
+public import EthLib.Base.Proofs.ByHash
 public import EthLib.Base.Proofs.ByteOrder
 public import EthLib.Base.Proofs.ByteOrder.Bits
 public import EthLib.Base.Proofs.ByteOrder.Digits
@@ -24,6 +25,7 @@ public import EthLib.Base.Proofs.Forall2
 public import EthLib.Base.Proofs.Fork
 public import EthLib.Base.Proofs.GasLimit
 public import EthLib.Base.Proofs.Hex
+public import EthLib.Base.Proofs.HexDigits
 public import EthLib.Base.Proofs.Json
 public import EthLib.Base.Proofs.Json.Document
 public import EthLib.Base.Proofs.Json.Escape

@@ -203,7 +203,7 @@ theorem lift {β : Type} {x y : OracleComp HashSpec β}
   intro r hr
   rw [countedRun_liftM, support_pure, Set.mem_singleton_iff] at hr
   subst hr
-  exact ⟨hashCalls f x, by rw [countedRun_liftM, heq]; exact rfl, hle⟩
+  exact ⟨hashCalls f x, by rw [countedRun_liftM, heq, mem_support_pure_iff], hle⟩
 
 /-- After one hash computation, only its answer under `f` matters. -/
 theorem lift_bind {β γ : Type} (oc : OracleComp HashSpec β)

@@ -1,5 +1,6 @@
 """The rules of the readers of the parameters that the official fixtures do not cover."""
 
+import time
 from typing import TYPE_CHECKING, get_args
 
 import pytest
@@ -97,6 +98,34 @@ def test_rejected(schema: rpc.Schema, value: object, reason: str) -> None:
     """A value outside the pattern of its schema raises the code of invalid parameters."""
     with raises(rpc.RpcError, reason) as error:
         rpc.read_param(schema, value)
+    assert error.value.code == INVALID_PARAMS
+
+
+# A number of a million hex digits, all `f`.
+LONG = "0x" + "f" * 1_000_000
+
+
+# The time that a read of LONG may take, far below the tens of seconds of a quadratic reader.
+LONG_SECONDS = 5
+
+
+def test_long_number() -> None:
+    """A number of a million digits reads at once, as a string and as an EIP-1898 object."""
+    start = time.perf_counter()
+    assert rpc.read_param("uint", LONG) == 16**1_000_000 - 1
+    assert rpc.read_param("BlockNumberOrTagOrHash", {"blockNumber": LONG}) == (
+        "number",
+        16**1_000_000 - 1,
+    )
+    assert time.perf_counter() - start < 2 * LONG_SECONDS
+
+
+def test_long_bounded_number() -> None:
+    """A bounded number of a million digits fails at once, above its bound."""
+    start = time.perf_counter()
+    with raises(rpc.RpcError, "uint64: above 2^64") as error:
+        rpc.read_param("uint64", LONG)
+    assert time.perf_counter() - start < LONG_SECONDS
     assert error.value.code == INVALID_PARAMS
 
 

@@ -31,6 +31,8 @@ from raising import raises
 # The exports choose the first candidates, in the order of the candidate list.
 
 FORK = "fusaka"
+# The payload cap of the consensus layer, MAX_PAYLOAD_SIZE: 10 MiB.
+MAX_PAYLOAD_SIZE = 10 * 2**20
 TOPIC = "/eth2/b5303f2a/beacon_block/ssz_snappy"
 OTHER = "/eth2/b5303f2a/voluntary_exit/ssz_snappy"
 NOW = 100_000
@@ -54,7 +56,7 @@ FLOOD = replace(CHOICES, flood_publish=True)
 PEERS = tuple(f"peer-{i:02}".encode() for i in range(40))
 
 M = Message(data=b"block", topic=TOPIC)
-M_ID = gossip.message_id(FORK, TOPIC.encode(), M.data)
+M_ID = gossip.message_id(FORK, TOPIC.encode(), M.data, max_payload_size=MAX_PAYLOAD_SIZE)
 
 
 def _on(topic: str, peers: tuple[bytes, ...]) -> tuple[tuple[bytes, tuple[str, ...]], ...]:
@@ -100,6 +102,7 @@ def _publish(
 ) -> tuple[RouterState, Out]:
     return publish(
         fork=FORK,
+        max_payload_size=MAX_PAYLOAD_SIZE,
         params=PARAMS,
         choices=choices,
         standing={} if standing is None else standing,
@@ -285,9 +288,11 @@ def test_gossip_for_a_fanout_topic_names_the_gossip_windows_only() -> None:
     old = Message(data=b"old", topic=TOPIC)
     late = Message(data=b"late", topic=TOPIC)
     other = Message(data=b"exit", topic=OTHER)
-    old_id = gossip.message_id(FORK, TOPIC.encode(), old.data)
-    late_id = gossip.message_id(FORK, TOPIC.encode(), late.data)
-    other_id = gossip.message_id(FORK, OTHER.encode(), other.data)
+    old_id = gossip.message_id(FORK, TOPIC.encode(), old.data, max_payload_size=MAX_PAYLOAD_SIZE)
+    late_id = gossip.message_id(FORK, TOPIC.encode(), late.data, max_payload_size=MAX_PAYLOAD_SIZE)
+    other_id = gossip.message_id(
+        FORK, OTHER.encode(), other.data, max_payload_size=MAX_PAYLOAD_SIZE
+    )
     state = RouterState(
         peer_topics=_on(TOPIC, PEERS[:12]),
         fanout=((TOPIC, PEERS[:8]),),
@@ -477,6 +482,7 @@ def test_own_message_received_back_is_not_forwarded() -> None:
     published, _ = _publish(state)
     _, out = receive_rpc(
         fork=FORK,
+        max_payload_size=MAX_PAYLOAD_SIZE,
         params=PARAMS,
         choices=CHOICES,
         backoff_ms=30_000,
@@ -516,6 +522,7 @@ def test_invalid_client_choices_are_rejected(choices: ClientChoices) -> None:
     with raises(GossipError, message):
         receive_rpc(
             fork=FORK,
+            max_payload_size=MAX_PAYLOAD_SIZE,
             params=PARAMS,
             choices=choices,
             backoff_ms=30_000,

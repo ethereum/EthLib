@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.Exports.Result
+public import EthLib.Base.HexDigits
 public import Lean.Data.Json
 
 /-!
@@ -282,17 +283,8 @@ It writes one digit for each started group of four bits, so only zero starts wit
 @[export eth_pyvalue_nat_to_hex]
 def natToHex (n : Nat) : String := String.ofList (hexDigitsPadded (n.log2 / 4 + 1) n)
 
-/-- The number that lower-case digits in base 16 write, most significant first.
-
-It splits the digits in two halves, so a large number costs a shift and an addition per level. -/
-def natOfHexDigits (digits : List Char) : Nat :=
-  if digits.length ≤ 1 then digits.foldl (fun n c => 16 * n + hexDigit c) 0
-  else
-    natOfHexDigits (digits.take (digits.length - digits.length / 2)) <<<
-        (4 * (digits.length / 2)) +
-      natOfHexDigits (digits.drop (digits.length - digits.length / 2))
-termination_by digits.length
-decreasing_by all_goals simp only [List.length_take, List.length_drop]; omega
+/-- The number that lower-case digits in base 16 write, most significant first. -/
+def natOfHexDigits (digits : List Char) : Nat := Base.ofHexDigits (digits.map hexDigit)
 
 /-- The number that lower-case digits in base 16 write, for a large `int` from the C layer. -/
 @[export eth_pyvalue_nat_of_hex]

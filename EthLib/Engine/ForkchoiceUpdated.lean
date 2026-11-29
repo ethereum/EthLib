@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.ByHash
 public import EthLib.Base.ByteOrder
 public import EthLib.Base.ChainConfig
 public import EthLib.Cryptography.Hash.Keccak
@@ -85,7 +86,7 @@ structure KnownPayload where
 def KnownPayload.isPow (p : KnownPayload) : Bool := p.powTotalDifficulty.isSome
 
 /-- The payloads that the execution layer holds, by block hash. -/
-abbrev PayloadTree := List (Hash32 × KnownPayload)
+abbrev PayloadTree := ByHash KnownPayload
 
 /-- The hashes from a block back through its known ancestors, at most `fuel` of them. -/
 def ancestors (tree : PayloadTree) : Nat → Hash32 → List Hash32
@@ -101,14 +102,34 @@ def ancestors (tree : PayloadTree) : Nat → Hash32 → List Hash32
 /-- The chain of a block in a tree: the block and its known ancestors. -/
 def chainOf (tree : PayloadTree) (hash : Hash32) : List Hash32 :=
   -- A chain without a cycle holds each block of the tree at most once, so this fuel suffices.
-  ancestors tree tree.length hash
+  ancestors tree tree.size hash
+
+/-- The first answer of `test` on the chain of a block, from the block down, within `fuel` blocks.
+
+It stops at that answer, so it reads no block below it. -/
+def findOnChain {β : Type} (tree : PayloadTree) (test : Hash32 → KnownPayload → Option β) :
+    Nat → Hash32 → Option β
+  | 0, _ => none
+  | fuel + 1, hash =>
+    match tree.lookup hash with
+    | some p =>
+      match test hash p with
+      | some answer => some answer
+      -- The walk goes on with the parent, as the chain does.
+      | none => findOnChain tree test fuel p.parentHash
+    -- The chain stops at the first block that the tree does not hold.
+    | none => none
+
+/-- Whether a block is on the chain of another: that block or one of its known ancestors. -/
+def onChainOf (tree : PayloadTree) (top hash : Hash32) : Bool :=
+  (findOnChain tree (fun h _ => if h = hash then some () else none) tree.size top).isSome
 
 /-- The most recent valid block on the chain of a block, if any. -/
 def latestValid (tree : PayloadTree) (hash : Hash32) : Option Hash32 :=
   -- Payload validation, step 3: the ancestor that is `VALID`, below ancestors that are `INVALID`.
   --
   -- The chain runs from the block down, so its first valid block is that ancestor.
-  (chainOf tree hash).find? fun h => (tree.lookup h).any (·.valid)
+  findOnChain tree (fun h p => if p.valid then some h else none) tree.size hash
 
 /-- The latest valid hash of an invalid block: the latest valid block of its chain.
 
@@ -131,7 +152,7 @@ def latestPow (tree : PayloadTree) (hash : Hash32) : Option (Nat × Nat) :=
   -- Payload validation, step 2, reads the most recent PoW block among the ancestors of a payload.
   --
   -- Step 3 reads the head when it is a PoW block, so the block itself counts here.
-  (chainOf tree hash).findSome? fun h => (tree.lookup h).bind (·.powTotalDifficulty)
+  findOnChain tree (fun _ p => p.powTotalDifficulty) tree.size hash
 
 /-- Whether the chain of a block passes the terminal block check.
 
@@ -174,7 +195,7 @@ def onChain (tree : PayloadTree) (head hash : Hash32) : Bool :=
   -- A zero hash passes here, and the check of zero hashes after the transition runs apart.
   --
   -- Otherwise the block is the head or one of the ancestors of the head that the tree holds.
-  hash == ZERO_HASH || (chainOf tree head).contains hash
+  hash == ZERO_HASH || onChainOf tree head hash
 
 /-- Whether a block is a strict ancestor of the finalized block that the execution layer knows. -/
 def belowFinalized (tree : PayloadTree) (finalized : Option Hash32) (hash : Hash32) : Bool :=
@@ -182,7 +203,7 @@ def belowFinalized (tree : PayloadTree) (finalized : Option Hash32) (hash : Hash
   -- Step 2: an ancestor of the latest known finalized block.
   --
   -- EthLib reads ancestor as strict, so a head equal to that block runs the steps after step 2.
-  | some f => hash != f && (chainOf tree f).contains hash
+  | some f => hash != f && onChainOf tree f hash
   -- Step 2 needs a known finalized block.
   | none => false
 

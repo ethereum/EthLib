@@ -622,7 +622,8 @@ def test_logs_need_a_topic_at_each_position() -> None:
     assert len(counts) > 1
     # Both null and an empty list take any topic at a position.
     for wildcard in (None, []):
-        for size in range(max(counts) + 2):
+        # A filter takes at most four positions.
+        for size in range(min(max(counts) + 2, 5)):
             topics = [wildcard] * size
             result = _call("eth_getLogs", [{"fromBlock": "earliest", "topics": topics}])
             assert result == [log for log in logs if len(log["topics"]) >= size]
@@ -650,6 +651,17 @@ def test_bad_filter(log_filter: dict[str, str], code: int) -> None:
     """The method rejects each bad filter with the expected error code."""
     request = {"jsonrpc": "2.0", "id": 1, "method": "eth_getLogs", "params": [log_filter]}
     assert _error(json.dumps(request))["error"]["code"] == code
+
+
+def test_filter_of_five_topic_positions() -> None:
+    """A filter with five topic positions is an invalid parameter."""
+    log_filter = {"fromBlock": "earliest", "topics": [None] * 5}
+    request = {"jsonrpc": "2.0", "id": 1, "method": "eth_getLogs", "params": [log_filter]}
+    assert _error(json.dumps(request))["error"] == {
+        "code": -32602,
+        "message": "Invalid params",
+        "data": "topics: more than 4 positions",
+    }
 
 
 # A contract of the test chain with code and a storage word at key 0, as the fixtures show.
@@ -912,32 +924,35 @@ def test_estimate_is_least(request_text: str) -> None:
     assert answer["error"]["code"] in {800, 801}
 
 
-# A creation whose code returns BLOCKHASH(NUMBER - 1) as one 32-byte word.
-_PARENT_HASH_CODE: Final = "0x600143034060005260206000f3"
+def _blockhash_code(back: int) -> str:
+    """A creation whose code returns BLOCKHASH(NUMBER - back) as one 32-byte word."""
+    return f"0x60{back:02x}43034060005260206000f3"
 
 
-def _parent_hash_call(block: str) -> str:
-    return json.dumps(
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "eth_call",
-            "params": [{"input": _PARENT_HASH_CODE}, block],
-        }
-    )
+def _call_text(fields: dict[str, object], block: str) -> str:
+    return json.dumps({"jsonrpc": "2.0", "id": 1, "method": "eth_call", "params": [fields, block]})
+
+
+def _answer_of(chain: ReplayChain, text: str) -> dict[str, Any]:
+    (response,) = chain.serve([text])
+    assert response is not None
+    return json.loads(response)
 
 
 @pytest.mark.parametrize("number", [1, 16, 60])
 def test_call_reads_parent_hash(number: int) -> None:
     """BLOCKHASH in a call reads the hash of the parent of the block."""
     chain = replay_chain()
-    (response,) = chain.serve([_parent_hash_call(hex(number))])
-    assert response is not None
-    assert json.loads(response)["result"] == "0x" + block_hash(chain.blocks[number - 1]).hex()
+    answer = _answer_of(chain, _call_text({"input": _blockhash_code(1)}, hex(number)))
+    assert answer["result"] == "0x" + block_hash(chain.blocks[number - 1]).hex()
 
 
-def test_call_without_ancestors_fails() -> None:
-    """A call on a block whose 256 ancestors the view lacks fails with code 4444, not with 0."""
+# The parent hash of the lowest block of the pruned view, which its header names.
+_PRUNED_PARENT: Final = bytes([0x11]) * 32
+
+
+def _pruned_chain() -> ReplayChain:
+    """A view whose only block is an empty block 100, with no block before it."""
     state = rlp.encode([])
     genesis = blocks.genesis_block(
         "dencun",
@@ -951,10 +966,11 @@ def test_call_without_ancestors_fails() -> None:
         nonce=bytes(8),
     )
     item = rlp.decode(genesis)
-    # The number is the ninth field of the header: an empty block 100, with no block before it.
+    # The parent hash is the first field of the header, and the number the ninth.
+    item[0][0] = _PRUNED_PARENT
     item[0][8] = (100).to_bytes(1, "big")
     lowest = ("dencun", rlp.encode(item))
-    chain = ReplayChain(
+    return ReplayChain(
         config={
             "chainId": 1,
             "depositContractAddress": "0x" + "00" * 20,
@@ -965,13 +981,47 @@ def test_call_without_ancestors_fails() -> None:
         forkchoice=(block_hash(lowest), bytes(32), bytes(32)),
         network_id=1,
     )
-    (response,) = chain.serve([_parent_hash_call("latest")])
-    assert response is not None
-    assert json.loads(response)["error"] == {
+
+
+# Each call on block 100 of the pruned view that reads no unknown hash, and what it returns.
+PRUNED_CALLS = [
+    pytest.param({"input": "0x"}, "0x", id="no-blockhash"),
+    pytest.param({"input": _blockhash_code(1)}, "0x" + _PRUNED_PARENT.hex(), id="parent"),
+    pytest.param({"input": _blockhash_code(0)}, "0x" + "00" * 32, id="current-block"),
+]
+
+
+@pytest.mark.parametrize(("fields", "result"), PRUNED_CALLS)
+def test_pruned_call_runs(fields: dict[str, object], result: str) -> None:
+    """A call that reads no block hash that the view lacks runs, though the view lacks history."""
+    assert _answer_of(_pruned_chain(), _call_text(fields, "latest"))["result"] == result
+
+
+def test_pruned_call_unknown_hash() -> None:
+    """A call whose BLOCKHASH reads a hash of its window that the view lacks gets code 4444."""
+    answer = _answer_of(_pruned_chain(), _call_text({"input": _blockhash_code(2)}, "latest"))
+    assert answer["error"] == {
         "code": 4444,
         "message": "Pruned history unavailable",
-        "data": "call: a block hash before the block",
+        "data": "block hash of block 98",
     }
+
+
+@pytest.mark.parametrize(("back", "known"), [(2, True), (3, False)])
+def test_pruned_simulate_unknown_hash(back: int, known: bool) -> None:
+    """A simulated call on block 101 reads hash 99 from the view, and gets code 4444 for 98."""
+    payload = {"blockStateCalls": [{"calls": [{"input": _blockhash_code(back)}]}]}
+    request = {"jsonrpc": "2.0", "id": 1, "method": "eth_simulateV1", "params": [payload]}
+    answer = _answer_of(_pruned_chain(), json.dumps(request))
+    if known:
+        (call,) = answer["result"][0]["calls"]
+        assert call["returnData"] == "0x" + _PRUNED_PARENT.hex()
+    else:
+        assert answer["error"] == {
+            "code": 4444,
+            "message": "Pruned history unavailable",
+            "data": "block hash of block 98",
+        }
 
 
 # Each result that breaks the schema of `eth_createAccessList`, and the error of its check.

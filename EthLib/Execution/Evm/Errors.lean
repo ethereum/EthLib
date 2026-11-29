@@ -60,6 +60,10 @@ inductive EvmError where
 
   No word holds it, and no source says what the instruction does then. -/
   | wordOverflow (value : Nat)
+  /-- BLOCKHASH reads the hash of block `number`, inside its window, which the node does not hold.
+
+  Only a node that answers a query, with fewer blocks than the chain, stops a run so. -/
+  | unknownBlockHash (number : Nat)
   deriving DecidableEq
 
 /-- A constructor of the error, named in full, applied to its arguments. -/
@@ -91,6 +95,8 @@ def EvmError.reprPrec : EvmError → Nat → Std.Format
   | .forkNotYetSpecified fork, p =>
     evmErrorFormat "forkNotYetSpecified" [namedArg "fork" fork] p
   | .wordOverflow value, p => evmErrorFormat "wordOverflow" [namedArg "value" value] p
+  | .unknownBlockHash number, p =>
+    evmErrorFormat "unknownBlockHash" [namedArg "number" number] p
 
 instance : Repr EvmError := ⟨EvmError.reprPrec⟩
 
@@ -102,9 +108,10 @@ So does a creation whose address has no preimage, which no nonce below 2^256 giv
 
 So does a transaction at a fork whose rules are not yet specified.
 
-So does a value of the environment that no word holds. -/
+So does a value of the environment that no word holds, and a block hash that the node lacks. -/
 def EvmError.aborts : EvmError → Bool
-  | .state _ | .unspecifiedOpcode _ | .encoding _ | .forkNotYetSpecified _ | .wordOverflow _ => true
+  | .state _ | .unspecifiedOpcode _ | .encoding _ | .forkNotYetSpecified _ | .wordOverflow _
+  | .unknownBlockHash _ => true
   -- Every other error is a halt of one frame.
   --
   -- Each of them but a revert is an exceptional halt, which consumes all the gas of the frame.

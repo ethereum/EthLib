@@ -20,6 +20,9 @@ RAW = PAYLOAD
 # The beacon block topic; the ID reads it only as bytes, so any fork digest would do.
 TOPIC = b"/eth2/afcaaba0/beacon_block/ssz_snappy"
 
+# The payload cap of the consensus layer, MAX_PAYLOAD_SIZE: 10 MiB.
+MAX = 10 * 2**20
+
 VALID = bytes.fromhex("01000000")
 INVALID = bytes.fromhex("00000000")
 
@@ -35,32 +38,32 @@ def _length(topic: bytes) -> bytes:
 def test_phase0_valid() -> None:
     expected = bytes.fromhex("11bc115c0226329c9a35a7fee1d29c1f5248e0f7")
     assert expected == _id(VALID, PAYLOAD)
-    assert gossip.message_id("phase0", TOPIC, COMPRESSED) == expected
+    assert gossip.message_id("phase0", TOPIC, COMPRESSED, max_payload_size=MAX) == expected
 
 
 def test_phase0_invalid() -> None:
     expected = bytes.fromhex("6db65fd59fd356f6729140571b5bcd6bb3b83492")
     assert expected == _id(INVALID, RAW)
-    assert gossip.message_id("phase0", TOPIC, RAW) == expected
+    assert gossip.message_id("phase0", TOPIC, RAW, max_payload_size=MAX) == expected
 
 
 def test_altair_valid() -> None:
     expected = bytes.fromhex("df1bb54c62c1776b5028f44cb879b2b4f3926c09")
     assert expected == _id(VALID, _length(TOPIC), TOPIC, PAYLOAD)
-    assert gossip.message_id("altair", TOPIC, COMPRESSED) == expected
+    assert gossip.message_id("altair", TOPIC, COMPRESSED, max_payload_size=MAX) == expected
 
 
 def test_altair_invalid() -> None:
     expected = bytes.fromhex("723e3f2785c7227da1fe5cb06a5ed46a3a647ad4")
     assert expected == _id(INVALID, _length(TOPIC), TOPIC, RAW)
-    assert gossip.message_id("altair", TOPIC, RAW) == expected
+    assert gossip.message_id("altair", TOPIC, RAW, max_payload_size=MAX) == expected
 
 
 def test_altair_empty() -> None:
     # Empty data is not a Snappy block, since a block starts with its length.
     expected = bytes.fromhex("15ec7bf0b50732b49f8228e07d24365338f9e3ab")
     assert expected == _id(INVALID, bytes(8))
-    assert gossip.message_id("altair", b"", b"") == expected
+    assert gossip.message_id("altair", b"", b"", max_payload_size=MAX) == expected
 
 
 def test_phase0_long_preamble() -> None:
@@ -71,27 +74,68 @@ def test_phase0_long_preamble() -> None:
     expected = bytes.fromhex("f50bf126b68e05a9aa7f6c4f039ab9ad253fd405")
     assert expected == _id(INVALID, data)
     assert expected != _id(VALID)
-    assert gossip.message_id("phase0", TOPIC, data) == expected
+    assert gossip.message_id("phase0", TOPIC, data, max_payload_size=MAX) == expected
 
 
 @pytest.mark.parametrize(
     "fork", ["bellatrix", "shapella", "dencun", "pectra", "fusaka", "glamsterdam"]
 )
 def test_later_forks_keep_altair(fork: str) -> None:
-    assert gossip.message_id(fork, TOPIC, COMPRESSED) == _id(VALID, _length(TOPIC), TOPIC, PAYLOAD)
+    assert gossip.message_id(fork, TOPIC, COMPRESSED, max_payload_size=MAX) == _id(
+        VALID, _length(TOPIC), TOPIC, PAYLOAD
+    )
 
 
 def test_phase0_ignores_topic() -> None:
-    assert gossip.message_id("phase0", b"", RAW) == gossip.message_id("phase0", TOPIC, RAW)
+    assert gossip.message_id("phase0", b"", RAW, max_payload_size=MAX) == gossip.message_id(
+        "phase0", TOPIC, RAW, max_payload_size=MAX
+    )
 
 
 def test_unknown_fork() -> None:
     with raises(GossipError, "no fork named nofork"):
-        gossip.message_id("nofork", TOPIC, RAW)
+        gossip.message_id("nofork", TOPIC, RAW, max_payload_size=MAX)
 
 
 def test_fork_name_as_bytes() -> None:
     """A fork name crosses as a `str`, so bytes fail with code 0."""
     with raises(GossipError, "expected a str") as error:
-        gossip.message_id(b"phase0", TOPIC, RAW)  # ty: ignore[invalid-argument-type]
+        gossip.message_id(b"phase0", TOPIC, RAW, max_payload_size=MAX)  # ty: ignore[invalid-argument-type]
     assert error.value.code == 0
+
+
+def test_payload_above_the_cap_is_hashed_as_raw_data() -> None:
+    # The compressed payload declares 32 bytes, so a cap of 31 hashes it as raw data.
+    expected = _id(INVALID, _length(TOPIC), TOPIC, COMPRESSED)
+    assert gossip.message_id("altair", TOPIC, COMPRESSED, max_payload_size=31) == expected
+    assert gossip.message_id("altair", TOPIC, COMPRESSED, max_payload_size=32) == _id(
+        VALID, _length(TOPIC), TOPIC, PAYLOAD
+    )
+
+
+def _varint(n: int) -> bytes:
+    out = bytearray()
+    while n >= 0x80:
+        out.append(n & 0x7F | 0x80)
+        n >>= 7
+    return bytes(out + bytes([n]))
+
+
+def test_valid_block_above_the_cap_is_not_decompressed() -> None:
+    # One literal zero byte, then 200 000 copies of 64 bytes from 1 byte back.
+    # The block is valid Snappy of 12 800 001 zero bytes, above the cap of 10 MiB.
+    # A copy of 64 bytes from 1 byte back is the tag 0xfe and the offset 01 00.
+    length = 1 + 64 * 200_000
+    data = _varint(length) + bytes(2) + bytes.fromhex("fe0100") * 200_000
+    expected = _id(INVALID, _length(TOPIC), TOPIC, data)
+    assert gossip.message_id("altair", TOPIC, data, max_payload_size=MAX) == expected
+
+
+def test_cap_on_the_declared_length_of_a_valid_block() -> None:
+    # The same form, small: one literal zero byte, then 10 copies of 64 bytes, 641 zero bytes.
+    length = 1 + 64 * 10
+    data = _varint(length) + bytes(2) + bytes.fromhex("fe0100") * 10
+    valid = _id(VALID, _length(TOPIC), TOPIC, bytes(length))
+    assert gossip.message_id("altair", TOPIC, data, max_payload_size=length) == valid
+    invalid = _id(INVALID, _length(TOPIC), TOPIC, data)
+    assert gossip.message_id("altair", TOPIC, data, max_payload_size=length - 1) == invalid

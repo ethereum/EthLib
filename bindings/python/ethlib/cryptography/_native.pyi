@@ -564,11 +564,11 @@ def discv5_nodes_match(recipient: bytes, distances: list[int], records: list[byt
     """Whether records match the distances of a FINDNODE, from the node ID of its recipient."""
     ...
 
-def discv5_node_step(node: tuple[bytes, bytes, bytes, int, list[tuple[bytes, bytes, int]], bytes | None], randoms: tuple[bytes, bytes, bytes, bytes], state: tuple[list[tuple[bytes, bytes, int, bytes, bytes, bool, int]], list[tuple[bytes, bytes, int, bytes, bytes]], list[tuple[bytes, int, bytes, bytes, bytes]]], ip: bytes, port: int, packet: bytes) -> tuple[tuple[list[tuple[bytes, bytes, int, bytes, bytes, bool, int]], list[tuple[bytes, bytes, int, bytes, bytes]], list[tuple[bytes, int, bytes, bytes, bytes]]], list[bytes]]:
+def discv5_node_step(node: tuple[bytes, bytes, bytes, int, list[tuple[bytes, bytes, int]], bytes | None], randoms: tuple[bytes, bytes, bytes, bytes], now: int, state: tuple[list[tuple[bytes, bytes, int, bytes, bytes, bool, int, int]], list[tuple[bytes, bytes, int, bytes, bytes, int]], list[tuple[bytes, int, bytes, bytes, bytes]]], ip: bytes, port: int, packet: bytes) -> tuple[tuple[list[tuple[bytes, bytes, int, bytes, bytes, bool, int, int]], list[tuple[bytes, bytes, int, bytes, bytes, int]], list[tuple[bytes, int, bytes, bytes, bytes]]], list[bytes]]:
     """A node's state after a packet from an endpoint, and the packets it sends back."""
     ...
 
-def discv5_node_send(node: tuple[bytes, bytes, bytes, int, list[tuple[bytes, bytes, int]], bytes | None], randoms: tuple[bytes, bytes, bytes, bytes], state: tuple[list[tuple[bytes, bytes, int, bytes, bytes, bool, int]], list[tuple[bytes, bytes, int, bytes, bytes]], list[tuple[bytes, int, bytes, bytes, bytes]]], node_id: bytes, ip: bytes, port: int, unknown_key: bytes, plaintext: bytes) -> tuple[tuple[list[tuple[bytes, bytes, int, bytes, bytes, bool, int]], list[tuple[bytes, bytes, int, bytes, bytes]], list[tuple[bytes, int, bytes, bytes, bytes]]], list[bytes]]:
+def discv5_node_send(node: tuple[bytes, bytes, bytes, int, list[tuple[bytes, bytes, int]], bytes | None], randoms: tuple[bytes, bytes, bytes, bytes], now: int, state: tuple[list[tuple[bytes, bytes, int, bytes, bytes, bool, int, int]], list[tuple[bytes, bytes, int, bytes, bytes, int]], list[tuple[bytes, int, bytes, bytes, bytes]]], node_id: bytes, ip: bytes, port: int, unknown_key: bytes, plaintext: bytes) -> tuple[tuple[list[tuple[bytes, bytes, int, bytes, bytes, bool, int, int]], list[tuple[bytes, bytes, int, bytes, bytes, int]], list[tuple[bytes, int, bytes, bytes, bytes]]], list[bytes]]:
     """A node's state after it sends a request to a peer, and the packet it sends."""
     ...
 
@@ -1952,7 +1952,7 @@ def libp2p_decode_peer_id(peer_id: bytes) -> bytes:
     """The key protobuf that a binary secp256k1 peer ID names."""
     ...
 
-def gossip_message_id(fork: str, topic: bytes, data: bytes) -> bytes:
+def gossip_message_id(fork: str, max_payload_size: int, topic: bytes, data: bytes) -> bytes:
     """The message ID of a message on a topic of a fork: the first 20 bytes of a SHA-256 digest."""
     ...
 
@@ -1972,7 +1972,7 @@ def gossip_parameters(slot_duration_ms: int, slots_per_epoch: int) -> dict[str, 
     """The gossipsub parameters, given the slot duration in milliseconds and the slots per epoch."""
     ...
 
-def gossip_receive_rpc(fork: str, params: dict[str, Any], choices: dict[str, Any], backoff_ms: int, prune_backoff_ms: int, standing: list[tuple[bytes, dict[str, Any]]], validation: list[tuple[bytes, str | tuple[str, str]]], now: int, src: bytes, rpc: dict[str, Any], state: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+def gossip_receive_rpc(fork: str, max_payload_size: int, params: dict[str, Any], choices: dict[str, Any], backoff_ms: int, prune_backoff_ms: int, standing: list[tuple[bytes, dict[str, Any]]], validation: list[tuple[bytes, str | tuple[str, str]]], now: int, src: bytes, rpc: dict[str, Any], state: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     """What the router does with one RPC, with its client choices given as tables."""
     ...
 
@@ -1984,7 +1984,7 @@ def gossip_leave(params: dict[str, Any], choices: dict[str, Any], now: int, topi
     """The router after this node leaves a topic, and the PRUNEs it sends."""
     ...
 
-def gossip_publish(fork: str, params: dict[str, Any], choices: dict[str, Any], standing: list[tuple[bytes, dict[str, Any]]], now: int, message: dict[str, Any], state: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+def gossip_publish(fork: str, max_payload_size: int, params: dict[str, Any], choices: dict[str, Any], standing: list[tuple[bytes, dict[str, Any]]], now: int, message: dict[str, Any], state: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     """The router after this node publishes a message, and where the message goes."""
     ...
 
