@@ -1513,6 +1513,9 @@ They check message order, encryption level, extension placement, offered selecti
 The caller supplies reassembled CRYPTO data and validates the opaque QUIC transport parameters.
 The steps require those parameters in ClientHello and EncryptedExtensions.
 They do not implement CRYPTO reassembly, packet transport, resumption or 0-RTT.
+A message longer than 64 KiB, its header included, is refused with CRYPTO_BUFFER_EXCEEDED before any byte of it is read (`readMessage_large`, `Networking/Proofs/Quic/Tls/Handshake.lean`).
+That bound is EthLib's choice: [RFC 9846 §4](https://www.rfc-editor.org/rfc/rfc9846#section-4) allows a message of up to `2^24 + 3` bytes, and [RFC 9000 §7.5](https://www.rfc-editor.org/rfc/rfc9000#section-7.5) lets an endpoint buffer less.
+A libp2p handshake message, a Certificate of one self-signed certificate included, takes a few kilobytes at most.
 
 The caller supplies an explicit policy, with no default cipher suites, groups or signature schemes.
 The available suites are TLS_AES_128_GCM_SHA256 and TLS_CHACHA20_POLY1305_SHA256.

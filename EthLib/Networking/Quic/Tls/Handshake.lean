@@ -54,6 +54,8 @@ inductive Error where
   | decodeError
   | decryptError
   | protocolViolation
+  /-- A handshake message longer than this endpoint buffers (RFC 9000 §7.5). -/
+  | cryptoBufferExceeded
   | configuration
   | certificate (error : Libp2p.Tls.TlsCertError)
   | crypto (error : Crypto.Error)
@@ -83,6 +85,8 @@ def Error.code : Error → UInt32
   | .decryptError => 0x133
   -- RFC 9000 §20.1: PROTOCOL_VIOLATION is the transport error 0x0a, not a TLS alert.
   | .protocolViolation => 0x0a
+  -- RFC 9000 §20.1: CRYPTO_BUFFER_EXCEEDED is the transport error 0x0d.
+  | .cryptoBufferExceeded => 0x0d
   -- EthLib's choice: a fault of the local configuration is internal_error, alert 80.
   | .configuration => 0x150
   -- EthLib's choice: a rejected certificate is bad_certificate, alert 42.
@@ -383,9 +387,22 @@ def checkLevel (expected : Level) (input : FlightMessage) : Except Error Unit :=
   -- §4.1.3 names no error for this; EthLib takes unexpected_message.
   ensure (input.level = expected) .unexpectedMessage
 
+/-- The most bytes of one handshake message that an endpoint accepts, its header included.
+
+RFC 9846 §4 allows `2 ^ 24 + 3`, and RFC 9000 §7.5 lets an endpoint buffer less.
+
+EthLib's choice: 64 KiB, far above a libp2p handshake message. -/
+def maxMessageSize : Nat := 65536
+
+/-- Check the level of a message, then its size, before any byte of it is read. -/
+def checkInput (expected : Level) (input : FlightMessage) : Except Error Unit := do
+  checkLevel expected input
+  -- RFC 9000 §7.5: an endpoint that does not buffer more closes with CRYPTO_BUFFER_EXCEEDED.
+  ensure (input.data.size ≤ maxMessageSize) .cryptoBufferExceeded
+
 /-- Decode one complete message at its required QUIC encryption level, RFC 9001 §4. -/
 def readMessage (expected : Level) (input : FlightMessage) : Except Error Message := do
-  checkLevel expected input
+  checkInput expected input
   -- RFC 9846 §4: exactly one handshake message, with the 32-byte Finished of SHA-256.
   wire (Wire.exact (decodeList 32) input.data.data.toList)
 
@@ -1052,7 +1069,7 @@ def clientFinished (config : Config) (expected : ByteArray) (state : State)
   let (state, finished) ← sendFinished false state
   complete config (some expected) state [certificate, cv, finished]
 
-/-- Ignore a 1-RTT NewSessionTicket, whatever its body, since this client never resumes.
+/-- Ignore a 1-RTT NewSessionTicket of at most 64 KiB, since this client never resumes.
 
 RFC 9846 §4.7.1: a client without resumption MUST silently ignore a ticket.
 
@@ -1061,7 +1078,11 @@ So the body is never parsed, and the early_data MUST of RFC 9001 §4.6.1 goes un
 Post-handshake authentication and TLS KeyUpdate stay errors, RFC 9001 §§4.4 and 6. -/
 def receiveTicket (input : FlightMessage) : Except Error Unit := do
   -- RFC 9001 §4.5 and Figure 5: tickets travel after the handshake, so at the 1-RTT level.
-  checkLevel .application input
+  --
+  -- EthLib's choice: RFC 9000 §7.5 allows discarding a large message after the handshake.
+  --
+  -- This client closes instead, as during the handshake.
+  checkInput .application input
   -- RFC 9846 §4: one handshake message, whose type and length delimit it.
   let (kind, _) ← wire (Wire.exact readFrame input.data.data.toList)
   -- RFC 9001 §4.4: a post-handshake CertificateRequest (13) is a PROTOCOL_VIOLATION.
