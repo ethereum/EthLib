@@ -6794,9 +6794,12 @@ The checks of the blobs, of the authorization list and of a sender with code do 
 The default gas limit is that of the block, which may exceed the cap of EIP-7825.
 The hashes that BLOCKHASH reads are those of the ancestors of the block.
 The view holds them on or off the canonical chain, or as headers of its history.
-A call needs the hashes of the 256 blocks before its block, or of all of them when fewer.
-When the view lacks one, the call fails with code `4444`, the code of pruned history, a choice of EthLib.
-It does not run with 0 in place of the missing hash, which BLOCKHASH would read.
+The view may lack some of the 256 blocks before the block, as a node started from an anchor does.
+A call fails with code `4444`, the code of pruned history, only when BLOCKHASH reads the hash of such a block.
+That code is a choice of EthLib.
+An observer of the steps, `hashGuard` (`Execution/Evm/Interpreter.lean`), stops the run at that read; the run of a block reads 0 there instead.
+A call that reads no such hash runs, and its answer is that of the run (`hashKnown_eq_false_iff` gives the hashes that the observer counts as missing).
+`eth_estimateGas` answers `4444` when the call reads such a hash at its highest gas limit; a lower limit at which it reads one counts as a limit at which the call does not complete.
 A revert has the message `"execution reverted"`, the only text that the source gives, though the fixtures append the reason.
 A halt that is not a revert has code 801 for a lack of gas, 4 for an invalid opcode, and `-32000` otherwise.
 The error groups of the source define these codes, but no text assigns them to `eth_call`.
@@ -6898,7 +6901,8 @@ A simulated block differs from a real one in these places:
 - the notes fix no answer for a call that names more gas than the budget left, so EthLib chooses one;
 - without validation, such a call runs with the budget left as its gas limit, and the block holds it with that gas limit;
 - with validation, such a call gets `-38026`, the code of a client limit, before every check of the call, so its gas is never changed;
-- otherwise, a call whose gas limit is below its intrinsic gas gets `-38013`, as a default gas does.
+- otherwise, a call whose gas limit is below its intrinsic gas gets `-38013`, as a default gas does;
+- a call that reads with BLOCKHASH a hash of its window that the view lacks gets `4444`, as `eth_call` does.
 
 Each simulated block follows the last block of its chain at the number that it is given (`simulateBlock_links`, `Proofs/Rpc/SimulateBlocks.lean`).
 Its parent hash is the hash of the header of that block, and its own hash is the hash of its header.
@@ -7052,6 +7056,8 @@ A transaction that the body of a block runs has a trace (`traceTransaction_ok`),
 The trace of a block has one entry per transaction, and each entry is the trace of that transaction alone, after those before it (`traceBlock_eq_ok`).
 A block whose transactions run after the start of its body has a trace (`traceBlock_ok`).
 So a block that passes its transition has a trace with one entry per receipt, and from Byzantium each entry failed exactly when its receipt says so (`stateTransition_traceBlock`).
+Before it traces, a method runs the transactions once more with the observer `hashGuard`.
+When BLOCKHASH there reads a hash of its window that the view lacks, the method answers `4444`, as `eth_call` does.
 The Python suite runs the 13 vendored fixtures under `bindings/python/tests/rpc/fixtures/debug_trace*`; each success fixture is `speconly`, and EthLib matches it field for field.
 The [schema of an entry](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/opcode-tracer.yaml#L144-L199) gives `refund` only when it is not zero, and `storage` only at an SLOAD or SSTORE step that does not halt with an error.
 `record_storage` (`Proofs/Rpc/Trace.lean`) shows that an entry holds storage only at a step that read or wrote a slot, and `record_slots_of_stepError` that a step that fails changes the slots of no account.
