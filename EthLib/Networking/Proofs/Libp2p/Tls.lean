@@ -630,11 +630,9 @@ theorem readCertificate_validity {bytes : ByteArray} {certificate : Certificate}
     · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
   · simp [throw, throwThe, MonadExceptOf.throw] at h
 
-/-- A SignedKey reads exactly when it is a SEQUENCE of two OCTET STRINGs and nothing more.
+/-- Bytes read as a SignedKey exactly when they are the DER of a SEQUENCE of two OCTET STRINGs.
 
-The SEQUENCE is the whole input, with no trailing octets.
-
-It reads as the octets of the first string, the key, then those of the second, the signature. -/
+The key is the content of the first string, and the signature the content of the second. -/
 theorem readSignedKey_eq_ok_iff {bytes key signature : ByteArray} :
     readSignedKey bytes = .ok (key, signature) ↔ ∃ sequence first last,
       der (Der.exact 0x30 bytes) = .ok sequence ∧ fields 0x30 sequence = .ok [first, last] ∧

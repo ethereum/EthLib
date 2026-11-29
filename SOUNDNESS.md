@@ -1309,8 +1309,6 @@ RFC 5280 §4.1.2.2 asks certificate users to handle unusual serial numbers, and 
 `authenticate_peerId` says that the returned peer ID belongs to the host key in the libp2p extension.
 For a secp256k1 key it is the identity peer ID of the key's point, and for a P-256 key the SHA-256 peer ID of its protobuf.
 In both cases the host signature verifies over `libp2p-tls-handshake:` and the certificate's exact encoded key.
-`readSignedKey_eq_ok_iff` states that the libp2p extension value reads exactly when it is a SEQUENCE of two OCTET STRINGs, the SignedKey of libp2p TLS.
-It reads as the octets of the key, then of the signature, so another tag, a third field or a trailing octet is rejected.
 `authenticate_single`, `authenticate_empty`, `authenticate_validity`, `authenticate_extension` and `authenticate_critical` reject a chain of another length, a time outside the interval, a missing libp2p extension and another critical extension.
 `authenticatePeer_peerId` proves that a dialer that succeeds gets the peer ID it expected.
 These are correctness properties of the checks, not an unforgeability theorem.
@@ -1337,6 +1335,9 @@ So another key type such as id-ecDH (RFC 5480 §2.1.2), another curve, another p
 The result is the OID content, whether the TRUE is present, and the octets of the OCTET STRING.
 An explicit FALSE is rejected, because DER omits a value equal to its default (X.690 §11.5).
 The octets of the OCTET STRING are not read here; the reader of each extension reads them.
+`readSignedKey_eq_ok_iff` states that the value of the libp2p extension reads exactly when it is the DER of a SEQUENCE of two OCTET STRINGs, the SignedKey of libp2p TLS.
+The key is the content of the first string, and the signature the content of the second.
+Another outer or field tag, another number of fields and a trailing octet are each rejected.
 `boolean_ok_iff` states that a BOOLEAN is one octet, FF for TRUE and 00 for FALSE (X.690 §§8.2, 11.1).
 `bitString_ok_iff` states that the BIT STRING reader accepts exactly the octet 0, then the octets it returns.
 `validBits_ok_iff` states that BIT STRING contents count at most 7 unused bits, all zero (X.690 §§8.6.2, 11.2.1).
