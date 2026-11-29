@@ -3427,6 +3427,19 @@ A cap whose largest message overflows 64 bits rejects every RPC, with `RpcError.
 `maxMessageSize_eq` (`Networking/Proofs/Gossip/Payload.lean`) gives the closed form of the size for a cap of at most the largest Snappy block.
 The same section says that a client must not emit or propagate a larger message, which the encoder leaves to its caller.
 
+### The message ID of oversized data
+
+The [phase 0 message ID](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/phase0/p2p-interface.md#topics-and-messages) hashes the decompressed payload when the data is valid Snappy, and the raw data otherwise.
+It names no size limit, while the Gossipsub size limits of the same text reject a payload above `MAX_PAYLOAD_SIZE`.
+A router computes the ID before it validates a message, and a Snappy preamble may declare up to `2^32 - 1` bytes.
+A 3-byte copy writes 64 bytes, so a message of at most `max_compressed_len(MAX_PAYLOAD_SIZE)` bytes, about 11.7 MiB, can expand to about 250 MiB.
+An ID that decompresses any valid block would build and hash all of it before the message is rejected.
+
+This is an EthLib choice: `messageId` (`Networking/Gossip/MessageId.lean`) takes the payload cap.
+Data whose preamble declares more than the cap is hashed as data that does not decompress, and is never decompressed.
+Data within the cap gets the ID of the source (`messageId_of_ok`, `messageId_of_error`), and data above it the raw-data ID (`messageId_of_declared_gt`).
+With the cap `MAX_PAYLOAD_SIZE`, the ID differs from the source only for data that every node must reject, which no honest node forwards.
+
 ### The gossip RPC and the partial message extension
 
 The gossip RPC (`Networking/Gossip/Rpc.lean`) carries the fields of the partial message extension, from the [gossipsub v1.3 schema](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.3.md#protobuf) and the [partial messages schema](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/partial-messages.md#protobuf).

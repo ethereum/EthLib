@@ -77,7 +77,7 @@ py_gossip_message_id(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_gossip_message_id, args, 3, GOSSIP_ERROR);
+  return call_pyvalue_export(eth_gossip_message_id, args, 4, GOSSIP_ERROR);
 }
 
 PyObject*
@@ -125,7 +125,7 @@ py_gossip_receive_rpc(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_gossip_receive_rpc, args, 11, GOSSIP_ERROR);
+  return call_pyvalue_export(eth_gossip_receive_rpc, args, 12, GOSSIP_ERROR);
 }
 
 PyObject*
@@ -149,7 +149,7 @@ py_gossip_publish(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_gossip_publish, args, 7, GOSSIP_ERROR);
+  return call_pyvalue_export(eth_gossip_publish, args, 8, GOSSIP_ERROR);
 }
 
 PyObject*

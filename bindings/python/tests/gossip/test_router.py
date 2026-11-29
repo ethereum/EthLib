@@ -38,6 +38,8 @@ from raising import raises
 # Neither document publishes vectors, so each case below is built by hand.
 
 FORK = "fusaka"
+# The payload cap of the consensus layer, MAX_PAYLOAD_SIZE: 10 MiB.
+MAX_PAYLOAD_SIZE = 10 * 2**20
 TOPIC = "/eth2/b5303f2a/beacon_block/ssz_snappy"
 OTHER = "/eth2/b5303f2a/voluntary_exit/ssz_snappy"
 A, B, C, D, E, X = b"peer-a", b"peer-b", b"peer-c", b"peer-d", b"peer-e", b"peer-x"
@@ -61,7 +63,7 @@ CHOICES = ClientChoices(
 )
 
 M = Message(data=b"block", topic=TOPIC)
-M_ID = gossip.message_id(FORK, TOPIC.encode(), M.data)
+M_ID = gossip.message_id(FORK, TOPIC.encode(), M.data, max_payload_size=MAX_PAYLOAD_SIZE)
 UNSEEN = bytes(range(20))
 
 JOINED = RouterState(topics=(TOPIC,), mesh=((TOPIC, (A, B)),))
@@ -81,6 +83,7 @@ def _receive(
 ) -> tuple[RouterState, Out]:
     return receive_rpc(
         fork=fork,
+        max_payload_size=MAX_PAYLOAD_SIZE,
         params=PARAMS if params is None else params,
         choices=choices,
         backoff_ms=EXTEND_MS,
@@ -130,7 +133,7 @@ def test_seen_lifetime_fits_64_bits() -> None:
 
 # Every field holds two distinct entries, and the message cache two windows.
 OLD = Message(data=b"old", topic=TOPIC)
-OLD_ID = gossip.message_id(FORK, TOPIC.encode(), OLD.data)
+OLD_ID = gossip.message_id(FORK, TOPIC.encode(), OLD.data, max_payload_size=MAX_PAYLOAD_SIZE)
 FULL = RouterState(
     topics=(TOPIC, OTHER),
     peer_topics=((A, (TOPIC, OTHER)), (B, (TOPIC,))),
@@ -170,7 +173,9 @@ def test_idontwant_is_ignored() -> None:
 
 
 def test_phase0_ids_follow_the_phase0_rule() -> None:
-    phase0_id = gossip.message_id("phase0", TOPIC.encode(), M.data)
+    phase0_id = gossip.message_id(
+        "phase0", TOPIC.encode(), M.data, max_payload_size=MAX_PAYLOAD_SIZE
+    )
     assert phase0_id != M_ID
     state, out = _receive(
         A, Rpc(publish=(M,)), JOINED, fork="phase0", validation={phase0_id: "accept"}
@@ -222,7 +227,7 @@ def test_message_without_validation_result_is_ignored() -> None:
 
 def test_message_on_unjoined_topic_is_dropped_before_the_seen_cache() -> None:
     other = Message(data=M.data, topic=OTHER)
-    other_id = gossip.message_id(FORK, OTHER.encode(), M.data)
+    other_id = gossip.message_id(FORK, OTHER.encode(), M.data, max_payload_size=MAX_PAYLOAD_SIZE)
     state, out = _receive(A, Rpc(publish=(other,)), JOINED, validation={other_id: "accept"})
     assert out == Out()
     assert state == JOINED
@@ -444,6 +449,7 @@ def test_unknown_fork_is_rejected() -> None:
     with raises(GossipError, "no fork named nofork"):
         receive_rpc(
             fork="nofork",
+            max_payload_size=MAX_PAYLOAD_SIZE,
             params=PARAMS,
             choices=CHOICES,
             backoff_ms=EXTEND_MS,

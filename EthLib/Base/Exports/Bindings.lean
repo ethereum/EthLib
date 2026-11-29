@@ -1850,7 +1850,7 @@ def bindings : List Binding := [
     "(peer_id: bytes) -> bytes",
     [`EthLib.Networking.Libp2p.IdentityError], some "Libp2pIdentityError"⟩,
   ⟨"gossip_message_id", `EthLib.Networking.Gossip.messageId,
-    "(fork: str, topic: bytes, data: bytes) -> bytes",
+    "(fork: str, max_payload_size: int, topic: bytes, data: bytes) -> bytes",
     [], some "GossipError"⟩,
   ⟨"gossip_decode_payload", `EthLib.Networking.Gossip.decodePayload,
     "(max_payload_size: int, type_bound: int, data: bytes) -> bytes",
@@ -1865,7 +1865,8 @@ def bindings : List Binding := [
     "(slot_duration_ms: int, slots_per_epoch: int) -> dict[str, Any]",
     [], some "GossipError"⟩,
   ⟨"gossip_receive_rpc", `EthLib.Networking.Gossip.Exports.receiveRpcOf,
-    "(fork: str, params: dict[str, Any], choices: dict[str, Any], backoff_ms: int, " ++
+    "(fork: str, max_payload_size: int, params: dict[str, Any], choices: dict[str, Any], " ++
+      "backoff_ms: int, " ++
       "prune_backoff_ms: int, " ++
       "standing: list[tuple[bytes, dict[str, Any]]], " ++
       "validation: list[tuple[bytes, str | tuple[str, str]]], now: int, src: bytes, " ++
@@ -1881,7 +1882,7 @@ def bindings : List Binding := [
       "tuple[dict[str, Any], dict[str, Any]]",
     [], some "GossipError"⟩,
   ⟨"gossip_publish", `EthLib.Networking.Gossip.Exports.publishOf,
-    "(fork: str, params: dict[str, Any], choices: dict[str, Any], " ++
+    "(fork: str, max_payload_size: int, params: dict[str, Any], choices: dict[str, Any], " ++
       "standing: list[tuple[bytes, dict[str, Any]]], now: int, message: dict[str, Any], " ++
       "state: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]",
     [], some "GossipError"⟩,

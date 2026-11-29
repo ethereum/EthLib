@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Bytes
 public import EthLib.Networking.Gossip.MessageId
+public import EthLib.Networking.Proofs.Snappy.Block
 public import EthLib.Serialization.Proofs.Ssz.Codec.LengthBinding
 public import EthLib.Serialization.Proofs.Ssz.Codec.Table
 
@@ -27,19 +28,34 @@ open EthLib.Serialization.Ssz (uintBytes_size uintBytes_injective)
 
 /-! ## The two cases -/
 
-/-- Data that decompresses is hashed as its payload, under the valid domain `01 00 00 00`. -/
-theorem messageId_of_ok (fork : Base.Fork) (topic : ByteArray) {data payload : ByteArray}
-    (h : decompress data = .ok payload) :
-    messageId fork topic data =
+/-- Data that decompresses within the cap is hashed as its payload, under the valid domain. -/
+theorem messageId_of_ok (fork : Base.Fork) (maxPayloadSize : UInt64) (topic : ByteArray)
+    {data payload : ByteArray} (h : decompress data = .ok payload)
+    (hb : payload.size ≤ maxPayloadSize.toNat) :
+    messageId fork maxPayloadSize topic data =
       (hash32 (hashInput fork MESSAGE_DOMAIN_VALID_SNAPPY topic payload)).take 20 := by
-  simp only [messageId, h]
+  have hd := Proofs.Snappy.Block.declaredLength_of_decompress h
+  simp only [messageId, hd, h, Except.toOption, Nat.not_lt.mpr hb, ↓reduceIte]
 
 /-- Data that does not decompress is hashed as it is, under the invalid domain `00 00 00 00`. -/
-theorem messageId_of_error (fork : Base.Fork) (topic : ByteArray) {data : ByteArray}
-    {e : SnappyError} (h : decompress data = .error e) :
-    messageId fork topic data =
+theorem messageId_of_error (fork : Base.Fork) (maxPayloadSize : UInt64) (topic : ByteArray)
+    {data : ByteArray} {e : SnappyError} (h : decompress data = .error e) :
+    messageId fork maxPayloadSize topic data =
       (hash32 (hashInput fork MESSAGE_DOMAIN_INVALID_SNAPPY topic data)).take 20 := by
-  simp only [messageId, h]
+  unfold messageId
+  split
+  · split <;> simp [h, Except.toOption]
+  · rfl
+
+/-- Data whose preamble declares more than the cap is hashed as it is, under the invalid domain.
+
+The ID does not decompress it. -/
+theorem messageId_of_declared_gt (fork : Base.Fork) (maxPayloadSize : UInt64) (topic : ByteArray)
+    {data : ByteArray} {declared : Nat} (h : Snappy.declaredLength data = .ok declared)
+    (hb : maxPayloadSize.toNat < declared) :
+    messageId fork maxPayloadSize topic data =
+      (hash32 (hashInput fork MESSAGE_DOMAIN_INVALID_SNAPPY topic data)).take 20 := by
+  simp only [messageId, h, hb, ↓reduceIte]
 
 /-! ## The ID as a byte string -/
 
@@ -49,34 +65,38 @@ theorem packBytes_hash32_take (input : ByteArray) :
   apply ByteArray.ext
   simp [Base.packBytes, hash32, sha256]
 
-/-- As a byte string, the ID of data that decompresses is the first 20 bytes of a SHA-256 digest.
+/-- As a byte string, the ID of data that decompresses within the cap.
 
-The hash input holds the payload, under the valid domain. -/
-theorem packBytes_messageId_of_ok (fork : Base.Fork) (topic : ByteArray)
-    {data payload : ByteArray} (h : decompress data = .ok payload) :
-    Base.packBytes (messageId fork topic data) =
+It is the first 20 bytes of a SHA-256 digest, whose input holds the payload under the valid domain.
+-/
+theorem packBytes_messageId_of_ok (fork : Base.Fork) (maxPayloadSize : UInt64)
+    (topic : ByteArray) {data payload : ByteArray} (h : decompress data = .ok payload)
+    (hb : payload.size ≤ maxPayloadSize.toNat) :
+    Base.packBytes (messageId fork maxPayloadSize topic data) =
       (sha256 (hashInput fork MESSAGE_DOMAIN_VALID_SNAPPY topic payload)).extract 0 20 := by
-  rw [messageId_of_ok fork topic h, packBytes_hash32_take]
+  rw [messageId_of_ok fork maxPayloadSize topic h hb, packBytes_hash32_take]
 
 /-- As a byte string, the ID of other data is the first 20 bytes of a SHA-256 digest.
 
 The hash input holds the data as it is, under the invalid domain. -/
-theorem packBytes_messageId_of_error (fork : Base.Fork) (topic : ByteArray) {data : ByteArray}
-    {e : SnappyError} (h : decompress data = .error e) :
-    Base.packBytes (messageId fork topic data) =
+theorem packBytes_messageId_of_error (fork : Base.Fork) (maxPayloadSize : UInt64)
+    (topic : ByteArray) {data : ByteArray} {e : SnappyError} (h : decompress data = .error e) :
+    Base.packBytes (messageId fork maxPayloadSize topic data) =
       (sha256 (hashInput fork MESSAGE_DOMAIN_INVALID_SNAPPY topic data)).extract 0 20 := by
-  rw [messageId_of_error fork topic h, packBytes_hash32_take]
+  rw [messageId_of_error fork maxPayloadSize topic h, packBytes_hash32_take]
 
 /--
-Two byte strings that decompress to one payload get one ID on one topic.
+Two byte strings that decompress to one payload within the cap get one ID on one topic.
 
 Several byte strings can decompress to the same value, so they share an ID.
 -/
-theorem messageId_eq_of_decompress (fork : Base.Fork) (topic : ByteArray)
-    {data₁ data₂ payload : ByteArray}
-    (h₁ : decompress data₁ = .ok payload) (h₂ : decompress data₂ = .ok payload) :
-    messageId fork topic data₁ = messageId fork topic data₂ := by
-  rw [messageId_of_ok fork topic h₁, messageId_of_ok fork topic h₂]
+theorem messageId_eq_of_decompress (fork : Base.Fork) (maxPayloadSize : UInt64)
+    (topic : ByteArray) {data₁ data₂ payload : ByteArray}
+    (h₁ : decompress data₁ = .ok payload) (h₂ : decompress data₂ = .ok payload)
+    (hb : payload.size ≤ maxPayloadSize.toNat) :
+    messageId fork maxPayloadSize topic data₁ = messageId fork maxPayloadSize topic data₂ := by
+  rw [messageId_of_ok fork maxPayloadSize topic h₁ hb,
+    messageId_of_ok fork maxPayloadSize topic h₂ hb]
 
 /-! ## The fork -/
 
@@ -94,8 +114,8 @@ theorem hashInput_of_altair_le {fork : Base.Fork} (since : .altair ≤ fork)
 
 /-- Before Altair the topic does not change the ID. -/
 theorem messageId_topic_of_lt_altair {fork : Base.Fork} (before : fork < .altair)
-    (topic₁ topic₂ data : ByteArray) :
-    messageId fork topic₁ data = messageId fork topic₂ data := by
+    (maxPayloadSize : UInt64) (topic₁ topic₂ data : ByteArray) :
+    messageId fork maxPayloadSize topic₁ data = messageId fork maxPayloadSize topic₂ data := by
   simp only [messageId, hashInput_of_lt_altair before]
 
 /-! ## The hash input -/

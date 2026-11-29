@@ -71,14 +71,14 @@ instance : ExportError RpcError where
   code := RpcError.code
   message := reprStr
 
-/-- The message ID of a message on a topic of a named fork, from the topic and the data. -/
-def messageIdOf (args : String × ByteArray × ByteArray) : Result MessageId := do
-  let (fork, topic, data) := args
-  return messageId (← forkOfName fork.toUTF8) topic data
+/-- The message ID of a message on a topic of a named fork, from the payload cap, topic and data. -/
+def messageIdOf (args : String × UInt64 × ByteArray × ByteArray) : Result MessageId := do
+  let (fork, maxPayloadSize, topic, data) := args
+  return messageId (← forkOfName fork.toUTF8) maxPayloadSize topic data
 
 /-- The message ID of a message on a topic of a named fork.
 
-The arguments are the name of the fork, the topic and the data.
+The arguments are the name of the fork, the payload cap, the topic and the data.
 
 They are typed values: the name of a fork is a `str`. -/
 @[export eth_gossip_message_id]
@@ -148,6 +148,7 @@ def standingOf (standings : List (PeerId × Standing)) (peer : PeerId) : Standin
 The arguments come in this order.
 
 - The name of a fork, whose rule gives the ID of every message, whatever the digest of its topic.
+- The payload cap, which the ID of every message takes.
 - The gossipsub parameters, the client choices, then the two durations in milliseconds.
 - The standing of some peers.
 - The validation result of some message IDs.
@@ -164,13 +165,14 @@ Client choices outside the bounds of gossipsub v1.1 are rejected.
 One rule for every message fits a router whose topics all carry digests of forks with that rule.
 
 Phase 0 has one rule, and every fork from Altair on has another. -/
-def receiveRpcOf (args : String × GossipsubParameters × ClientChoices × Nat × Nat ×
+def receiveRpcOf (args : String × UInt64 × GossipsubParameters × ClientChoices × Nat × Nat ×
     List (PeerId × Standing) × List (MessageId × ValidationResult) × Nat × PeerId × Rpc ×
     RouterState) : Result (RouterState × Out) := do
-  let (fork, p, c, backoffMs, pruneBackoffMs, standings, results, now, src, rpc, s) := args
+  let (fork, maxPayloadSize, p, c, backoffMs, pruneBackoffMs, standings, results, now, src, rpc,
+    s) := args
   let fork ← forkOfName fork.toUTF8
   let c ← checkChoices p c
-  let msgId (m : Message) : MessageId := messageId fork m.topic.toUTF8 m.data
+  let msgId (m : Message) : MessageId := messageId fork maxPayloadSize m.topic.toUTF8 m.data
   let standing := standingOf standings
   let validate (m : Message) : ValidationResult :=
     (results.lookup (msgId m)).getD (.ignore "no validation result")
@@ -224,6 +226,7 @@ def leaveExport (args : PyValue) : Result PyValue :=
 The arguments come in this order.
 
 - The name of a fork, whose rule gives the ID of the message, whatever the digest of its topic.
+- The payload cap, which the ID of the message takes.
 - The parameters, the client choices and the standing of some peers.
 - The time in milliseconds, the message and the state.
 
@@ -232,12 +235,12 @@ On a topic not joined, without flood publishing, an empty fanout takes the first
 They are peers of the topic, neither explicit nor below the publish threshold.
 
 Client choices outside the bounds of gossipsub v1.1 are rejected. -/
-def publishOf (args : String × GossipsubParameters × ClientChoices × List (PeerId × Standing) ×
-    Nat × Message × RouterState) : Result (RouterState × Out) := do
-  let (fork, p, c, standings, now, m, s) := args
+def publishOf (args : String × UInt64 × GossipsubParameters × ClientChoices ×
+    List (PeerId × Standing) × Nat × Message × RouterState) : Result (RouterState × Out) := do
+  let (fork, maxPayloadSize, p, c, standings, now, m, s) := args
   let fork ← forkOfName fork.toUTF8
   let c ← checkChoices p c
-  let msgId (m : Message) : MessageId := messageId fork m.topic.toUTF8 m.data
+  let msgId (m : Message) : MessageId := messageId fork maxPayloadSize m.topic.toUTF8 m.data
   return publish p c Select.first (standingOf standings) msgId now m s
 
 /-- The router after this node publishes a message, given a fork name and some standings. -/

@@ -14502,13 +14502,14 @@
    "docstring": "The key protobuf that a binary secp256k1 peer ID names."},
   {"summary":
    "The message ID of a message on a topic of a fork: the first 20 bytes of a SHA-256 digest.",
-   "signature": "(fork: str, topic: bytes, data: bytes) -> bytes",
+   "signature":
+   "(fork: str, max_payload_size: int, topic: bytes, data: bytes) -> bytes",
    "operation": "EthLib.Networking.Gossip.messageId",
    "method": "gossip_message_id",
    "errors": [],
    "error_class": "GossipError",
    "docstring":
-   "The message ID of a message on a topic of a fork: the first 20 bytes of a SHA-256 digest.\n\nA missing topic or data field of the protobuf message is the empty byte string.\n\nGossipsub, the consensus publish-subscribe protocol, drops a message whose ID is in its seen cache.\n\nSo a second copy of the same data on one topic gets the same ID and is dropped."},
+   "The message ID of a message on a topic of a fork: the first 20 bytes of a SHA-256 digest.\n\nThe caller passes the payload cap of the network configuration, `MAX_PAYLOAD_SIZE`.\n\nData whose Snappy preamble declares more than the cap is hashed as raw data, unlike in the source.\n\nA missing topic or data field of the protobuf message is the empty byte string.\n\nGossipsub, the consensus publish-subscribe protocol, drops a message whose ID is in its seen cache.\n\nSo a second copy of the same data on one topic gets the same ID and is dropped."},
   {"summary":
    "The SSZ bytes of the data of a gossip message, given the payload cap and the size bound of its type.",
    "signature":
@@ -14563,13 +14564,13 @@
   {"summary":
    "What the router does with one RPC, with its client choices given as tables.",
    "signature":
-   "(fork: str, params: dict[str, Any], choices: dict[str, Any], backoff_ms: int, prune_backoff_ms: int, standing: list[tuple[bytes, dict[str, Any]]], validation: list[tuple[bytes, str | tuple[str, str]]], now: int, src: bytes, rpc: dict[str, Any], state: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]",
+   "(fork: str, max_payload_size: int, params: dict[str, Any], choices: dict[str, Any], backoff_ms: int, prune_backoff_ms: int, standing: list[tuple[bytes, dict[str, Any]]], validation: list[tuple[bytes, str | tuple[str, str]]], now: int, src: bytes, rpc: dict[str, Any], state: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]",
    "operation": "EthLib.Networking.Gossip.Exports.receiveRpcOf",
    "method": "gossip_receive_rpc",
    "errors": [],
    "error_class": "GossipError",
    "docstring":
-   "What the router does with one RPC, with its client choices given as tables.\n\nThe arguments come in this order.\n\n- The name of a fork, whose rule gives the ID of every message, whatever the digest of its topic.\n- The gossipsub parameters, the client choices, then the two durations in milliseconds.\n- The standing of some peers.\n- The validation result of some message IDs.\n- The time in milliseconds, the peer that sent the RPC, the RPC and the state.\n\nA peer outside the standings has every flag false.\n\nA message whose ID has no validation result is ignored.\n\nIn each table, the first entry for a key counts.\n\nClient choices outside the bounds of gossipsub v1.1 are rejected.\n\nOne rule for every message fits a router whose topics all carry digests of forks with that rule.\n\nPhase 0 has one rule, and every fork from Altair on has another."},
+   "What the router does with one RPC, with its client choices given as tables.\n\nThe arguments come in this order.\n\n- The name of a fork, whose rule gives the ID of every message, whatever the digest of its topic.\n- The payload cap, which the ID of every message takes.\n- The gossipsub parameters, the client choices, then the two durations in milliseconds.\n- The standing of some peers.\n- The validation result of some message IDs.\n- The time in milliseconds, the peer that sent the RPC, the RPC and the state.\n\nA peer outside the standings has every flag false.\n\nA message whose ID has no validation result is ignored.\n\nIn each table, the first entry for a key counts.\n\nClient choices outside the bounds of gossipsub v1.1 are rejected.\n\nOne rule for every message fits a router whose topics all carry digests of forks with that rule.\n\nPhase 0 has one rule, and every fork from Altair on has another."},
   {"summary":
    "The router after this node joins a topic, and the GRAFTs it sends.",
    "signature":
@@ -14593,13 +14594,13 @@
   {"summary":
    "The router after this node publishes a message, and where the message goes.",
    "signature":
-   "(fork: str, params: dict[str, Any], choices: dict[str, Any], standing: list[tuple[bytes, dict[str, Any]]], now: int, message: dict[str, Any], state: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]",
+   "(fork: str, max_payload_size: int, params: dict[str, Any], choices: dict[str, Any], standing: list[tuple[bytes, dict[str, Any]]], now: int, message: dict[str, Any], state: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]",
    "operation": "EthLib.Networking.Gossip.Exports.publishOf",
    "method": "gossip_publish",
    "errors": [],
    "error_class": "GossipError",
    "docstring":
-   "The router after this node publishes a message, and where the message goes.\n\nThe arguments come in this order.\n\n- The name of a fork, whose rule gives the ID of the message, whatever the digest of its topic.\n- The parameters, the client choices and the standing of some peers.\n- The time in milliseconds, the message and the state.\n\nOn a topic not joined, without flood publishing, an empty fanout takes the first peers.\n\nThey are peers of the topic, neither explicit nor below the publish threshold.\n\nClient choices outside the bounds of gossipsub v1.1 are rejected."},
+   "The router after this node publishes a message, and where the message goes.\n\nThe arguments come in this order.\n\n- The name of a fork, whose rule gives the ID of the message, whatever the digest of its topic.\n- The payload cap, which the ID of the message takes.\n- The parameters, the client choices and the standing of some peers.\n- The time in milliseconds, the message and the state.\n\nOn a topic not joined, without flood publishing, an empty fanout takes the first peers.\n\nThey are peers of the topic, neither explicit nor below the publish threshold.\n\nClient choices outside the bounds of gossipsub v1.1 are rejected."},
   {"summary":
    "The router after one heartbeat, and the control messages it sends.",
    "signature":
