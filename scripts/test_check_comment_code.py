@@ -1,20 +1,16 @@
 """Tests of `check_comment_code.py` on small repositories in a temporary directory."""
 
 import contextlib
-import importlib.util
 import io
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
+import check_comment_code as check
+
 HERE = Path(__file__).resolve().parent
 
-# Load the script by path: `scripts` is not a package.
-spec = importlib.util.spec_from_file_location("check_comment_code", HERE / "check_comment_code.py")
-assert spec and spec.loader
-check = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(check)
 
 FORMAL = """\
 /-- The base fee of a block, from its parent.

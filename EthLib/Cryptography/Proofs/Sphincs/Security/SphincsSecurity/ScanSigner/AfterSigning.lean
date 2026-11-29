@@ -138,7 +138,7 @@ def ForsOk (digest : MessageDigest) (x : Coordinate) : Prop :=
   ∀ i κ l q, x = .fors i κ l q → i = digestIndex digest ∧ l = digestLeaves digest κ
 
 theorem revealsIn_treeCostSource (digest : MessageDigest) (data : PublicData) (κ : FTree) :
-    RevealsIn (D := HashInput) (R := HashOutput) (ForsOk digest)
+    RevealsIn (H := Empty) (D := HashInput) (R := HashOutput) (ForsOk digest)
       (treeCostSource data (digestIndex digest) κ (digestLeaves digest κ)) := by
   unfold treeCostSource
   refine revealsIn_bind _ (revealsIn_sequenceFin _ _ fun k => revealsIn_reveal _ _ ?_)
@@ -166,7 +166,7 @@ theorem revealsIn_sequenceDep (P : Coordinate → Prop) : ∀ {n : Nat} {α : Fi
 theorem revealsIn_layerCostSearch (P : Coordinate → Prop) (parameter : PublicParameter)
     (data : PublicData) (index : Index) (lay : Layer) :
     RevealsIn (D := HashInput) (R := HashOutput) P (layerCostSearch parameter data index lay) := by
-  unfold layerCostSearch
+  unfold layerCostSearch layerCostSearchWith
   refine revealsIn_bind _ (revealsIn_liftHash _ _) fun found => ?_
   rcases found with _ | pair
   · exact revealsIn_pure _ _
@@ -193,7 +193,8 @@ theorem revealsIn_finishRest (parameter : PublicParameter) (data : PublicData) (
     exact revealsIn_pure _ _
 
 theorem revealsIn_false_tick (amount : ℕ) :
-    RevealsIn (D := HashInput) (R := HashOutput) (ι := Coordinate) (fun _ => False) (tick amount) :=
+    RevealsIn (H := Empty) (D := HashInput) (R := HashOutput) (ι := Coordinate) (fun _ => False)
+      (tick amount) :=
   revealsIn_tick _ _
 
 section Finish

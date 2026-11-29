@@ -1,7 +1,8 @@
 # Report optional wording suggestions for pull request prose.
 #
 # Suggestions and unsupported-input notices return success.
-# Git, usage and configuration errors, and failures of the tests, fail the job.
+# Git, usage and configuration errors fail the job.
+# The ci workflow runs the tests of the checker.
 #
 # The description comes from the pull request author, so it reaches the script
 # through an environment variable and is never interpolated into a command.
@@ -38,9 +39,6 @@ jobs:
         with:
           version: "0.13.6"
           enable-cache: false
-
-      - name: checker tests
-        run: uv run --no-project --python 3.12 python -m unittest scripts/test_check_writing.py
 
       - name: changed prose (warnings only)
         env:

@@ -50,7 +50,8 @@ cache-keys = [
 
 [tool.pytest.ini_options]
 testpaths = ["bindings/python/tests"]
-pythonpath = ["bindings/python/tests"]
+# The tests of the scripts import the scripts by bare name, as the type checker resolves them.
+pythonpath = ["bindings/python/tests", "scripts"]
 # importlib import mode keeps the per-suite fixtures.py files from
 # clashing in sys.modules during collection.
 addopts = "--import-mode=importlib"
@@ -65,12 +66,12 @@ src = ["bindings/python", "bindings/python/tests", "scripts"]
 # The scripts run on Python 3.12. The package supports Python 3.10, and the test of each wheel
 # runs the suites, the vector check and the archive fetcher on the Python of the wheel.
 target-version = "py312"
-# `lake exe gen-bindings` writes the stub and the type aliases.
+# `lake exe gen-bindings` writes the stub and every `_types.py` module of type aliases.
 # Its check compares them byte for byte.
 # The relay-spec documents are vendored byte for byte and pinned by their digests.
 extend-exclude = [
   "bindings/python/ethlib/cryptography/_native.pyi",
-  "bindings/python/ethlib/networking/noise/_types.py",
+  "bindings/python/ethlib/**/_types.py",
   "tests/consensus/large_amounts/generator/",
   "tests/consensus/relay_api/specs/",
 ]
@@ -107,6 +108,8 @@ known-third-party = ["ssz"]
 # so a suite reaches it by a relative import.
 "bindings/python/tests/**" = ["D", "TID252"]
 "scripts/test_*.py" = ["D"]
+# The regressions of the Lake pipeline are tests too; their name keeps them out of unit discovery.
+"scripts/build_pipeline_regressions.py" = ["D"]
 "tests/**" = ["D"]
 # The evaluator dispatches on the name of each `ast` node class.
 "bindings/python/tests/precompile/execution_specs/extract_alt_bn128_cases.py" = ["N802"]

@@ -9,6 +9,7 @@ import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Iterable, Mapping, Set
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -89,7 +90,7 @@ def placed(root: Path = ROOT) -> set[str]:
     return pinned | set(config.get("unread_assets", {}))
 
 
-def unplaced(found: dict[tuple[str, str], list[str]], known: set[str]) -> list[str]:
+def unplaced(found: Mapping[tuple[str, str], Iterable[str]], known: Set[str]) -> list[str]:
     """One line for each asset of a pinned release that is neither pinned nor declared unread."""
     return [
         f"{repository}: {pinned} has the asset {url}, which {SOURCES} neither pins in archives "

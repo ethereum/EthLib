@@ -1,22 +1,15 @@
 """Check that no Lean module of the library runs a command such as `#print` when it is built."""
 
-import importlib.util
 import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from soundness_facts import strip_lean
+
 ROOT = Path(__file__).resolve().parent.parent
 ALLOWLIST = Path("scripts/check_lean_commands_allowlist.txt")
 
-# Load the comment stripper of `soundness_facts.py` by path: `scripts` is not a package.
-_spec = importlib.util.spec_from_file_location(
-    "soundness_facts", Path(__file__).resolve().parent / "soundness_facts.py"
-)
-assert _spec and _spec.loader
-_facts = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_facts)
-strip_lean = _facts.strip_lean
 
 # A keyword that starts with `#`, such as `#print`, `#eval` or `#eval!`, read whole.
 # A literal such as `#v[1, 2]` or `#[1, 2]` puts `[` right after it, so it is no command.

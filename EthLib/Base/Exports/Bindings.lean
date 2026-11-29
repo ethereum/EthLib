@@ -27,33 +27,6 @@ structure Binding where
   /-- The class of `ethlib.errors` that the method raises, if it can fail. -/
   errorClass : Option String
 
-/-- The Python type of the state of a discv5 node: its sessions, challenges and requests. -/
-def discv5StateType : String :=
-  "tuple[list[tuple[bytes, bytes, int, bytes, bytes, bool, int, int]], " ++
-    "list[tuple[bytes, bytes, int, bytes, bytes, int]], " ++
-    "list[tuple[bytes, int, bytes, bytes, bytes]]]"
-
-/-- The Python type of a deposit tree: its subtrees in preorder, its count, its finalized block. -/
-def depositTreeType : String :=
-  "tuple[list[Literal['node'] | tuple[Literal['zero'], int] | tuple[Literal['leaf'], bytes] | " ++
-    "tuple[Literal['finalized'], int, bytes]], int, tuple[bytes, int] | None]"
-
-/-- The Python type of a deposit tree snapshot: its five fields, in order. -/
-def depositTreeSnapshotType : String := "tuple[list[bytes], bytes, int, bytes, int]"
-
-/-- The Python type of a block parameter: a number, a tag, or a hash and its flag. -/
-def rpcBlockParamType : String :=
-  "tuple[Literal['number'], int] | " ++
-    "tuple[Literal['tag'], Literal['earliest', 'finalized', 'safe', 'latest', 'pending']] | " ++
-    "tuple[Literal['hash'], bytes, bool]"
-
-/-- The Python type of an error code, which may be negative: its sign, then its absolute value. -/
-def rpcSignedCodeType : String := "tuple[bool, int]"
-
-/-- The Python type of gossip outcomes: valid with no reason, or ignore or reject with one. -/
-def gossipOutcomesType : String :=
-  "list[tuple[Literal['valid'], None] | tuple[Literal['ignore', 'reject'], str]]"
-
 /-- A Python type alias, which the generator writes into a module of the package.
 
 The stub of the extension imports it, so a signature can name it. -/
@@ -105,9 +78,146 @@ def noiseCompletionAlias : PythonAlias := ⟨noiseTypesModule, "Completion",
   "tuple[bytes, " ++ noiseIdentityAlias.name ++ ", " ++ noiseCipherAlias.name ++ ", " ++
     noiseCipherAlias.name ++ ", bytes]"⟩
 
+/-- The module of the consensus aliases. -/
+def consensusTypesModule : String := "ethlib.consensus._types"
+
+/-- The Python type of a step of a fork choice case. -/
+def forkChoiceStepAlias : PythonAlias := ⟨consensusTypesModule, "ForkChoiceStep",
+  "A step of a fork choice case: its kind, then its data.\n" ++
+    "A block may come alone, or with the blobs and proofs that the node holds.\n" ++
+    "It may also come with the columns that the node holds.\n" ++
+    "A read is one bool, or the three parts that it asks for.\n" ++
+    "A payload verdict is the Engine API status and the latest valid hash, or None.",
+  "tuple[Literal['tick'], int] | tuple[Literal['block'], bytes | " ++
+    "tuple[bytes, list[bytes], list[bytes]] | tuple[bytes, list[bytes]]] | " ++
+    "tuple[Literal['attestation', 'attester_slashing', 'pow_block', 'execution_payload', " ++
+    "'payload_attestation_message'], bytes] | " ++
+    "tuple[Literal['checks'], bool | tuple[bool, bool, bytes | None]] | " ++
+    "tuple[Literal['payload'], tuple[str, bytes | None]] | " ++
+    "tuple[Literal['fast_confirmation'], None]"⟩
+
+/-- The Python type of a Beacon API query. -/
+def apiQueryAlias : PythonAlias := ⟨consensusTypesModule, "ApiQuery",
+  "A query of the Beacon API: a state identifier or a block identifier.\n" ++
+    "Or a state identifier and a validator identifier.\n" ++
+    "It is a tagged tuple, with the tag first.",
+  "tuple[Literal['state', 'block'], str] | tuple[Literal['validator'], str, str]"⟩
+
+/-- The Python type of the answer to a Beacon API query. -/
+def apiAnswerAlias : PythonAlias := ⟨consensusTypesModule, "ApiAnswer",
+  "The answer to a query: what it names, or None, or the code and message of its refusal.",
+  "tuple[Literal['found'], dict[str, Any] | None] | tuple[Literal['refused'], int, str]"⟩
+
+/-- The Python type of a header after a step of a light client sync. -/
+def syncHeaderAlias : PythonAlias := ⟨consensusTypesModule, "SyncHeader",
+  "A header after a step of a sync: its slot, its beacon root and its execution root.",
+  "tuple[int, bytes, bytes]"⟩
+
+/-- The Python type of the name of a light client update container. -/
+def updateTypeAlias : PythonAlias := ⟨consensusTypesModule, "UpdateType",
+  "The light client containers that a light client update gives.",
+  "Literal['LightClientUpdate', 'LightClientFinalityUpdate', 'LightClientOptimisticUpdate']"⟩
+
+/-- The Python type of the outcome of a gossip message. -/
+def gossipOutcomeAlias : PythonAlias := ⟨consensusTypesModule, "GossipOutcome",
+  "The outcome of a gossip message: valid with no reason, or ignore or reject with its reason.",
+  "tuple[Literal['valid'], None] | tuple[Literal['ignore', 'reject'], str]"⟩
+
+/-- The Python type of a light client update that a node knows. -/
+def knownUpdateAlias : PythonAlias := ⟨consensusTypesModule, "KnownUpdate",
+  "A light client update that a node knows: its period, the name of its fork and its SSZ bytes.",
+  "tuple[int, str, bytes]"⟩
+
+/-- The Python type of an item of a deposit tree in preorder. -/
+def depositSubtreeAlias : PythonAlias := ⟨consensusTypesModule, "DepositSubtree",
+  "An item of a deposit tree in preorder: \"node\", which its two subtrees follow.\n" ++
+    "Or a subtree: (\"zero\", height), (\"leaf\", root) or (\"finalized\", count, root).",
+  "Literal['node'] | tuple[Literal['zero'], int] | tuple[Literal['leaf'], bytes] | " ++
+    "tuple[Literal['finalized'], int, bytes]"⟩
+
+/-- The Python type of a deposit tree. -/
+def depositTreeAlias : PythonAlias := ⟨consensusTypesModule, "DepositTree",
+  "A deposit tree: its subtrees in preorder, its count of deposits, and its finalized block.\n" ++
+    "Every function that reads a tree raises DepositTreeError when it has not that shape.",
+  "tuple[list[DepositSubtree], int, tuple[bytes, int] | None]"⟩
+
+/-- The Python type of a deposit tree snapshot. -/
+def depositTreeSnapshotAlias : PythonAlias := ⟨consensusTypesModule, "DepositTreeSnapshot",
+  "A deposit tree snapshot: the finalized roots, the deposit root and the count.\n" ++
+    "Then the hash and the height of the block.",
+  "tuple[list[bytes], bytes, int, bytes, int]"⟩
+
+/-- The Python type of the deposit data of the chain. -/
+def eth1DataAlias : PythonAlias := ⟨consensusTypesModule, "Eth1Data",
+  "Deposit data of the chain: the deposit root, the deposit count and the block hash.",
+  "tuple[bytes, int, bytes]"⟩
+
+/-- The module of the discv5 aliases. -/
+def discv5TypesModule : String := "ethlib.networking.discv5._types"
+
+/-- The Python type of what a discv5 node knows. -/
+def discv5LocalNodeAlias : PythonAlias := ⟨discv5TypesModule, "LocalNode",
+  "What a node knows: its private key, node ID, record and record sequence number.\n" ++
+    "Then its peers, each a node ID, a public key and a sequence number.\n" ++
+    "Last, its answer to any message, if it answers.",
+  "tuple[bytes, bytes, bytes, int, list[tuple[bytes, bytes, int]], bytes | None]"⟩
+
+/-- The Python type of the random values of a discv5 step. -/
+def discv5RandomsAlias : PythonAlias := ⟨discv5TypesModule, "Randoms",
+  "The random values of a step: masking IV, nonce tail, ID nonce and ephemeral private key.",
+  "tuple[bytes, bytes, bytes, bytes]"⟩
+
+/-- The Python type of a discv5 session. -/
+def discv5SessionAlias : PythonAlias := ⟨discv5TypesModule, "Session",
+  "A session: the peer, its IP and port, the two keys and whether this node initiated it.\n" ++
+    "Then its message counter and its last use in milliseconds.",
+  "tuple[bytes, bytes, int, bytes, bytes, bool, int, int]"⟩
+
+/-- The Python type of a challenge that a discv5 node sent. -/
+def discv5SentChallengeAlias : PythonAlias := ⟨discv5TypesModule, "SentChallenge",
+  "A sent challenge: the peer, its IP and port, the packet and the challenge data.\n" ++
+    "Last comes the time of sending, in milliseconds.",
+  "tuple[bytes, bytes, int, bytes, bytes, int]"⟩
+
+/-- The Python type of a request that a discv5 node awaits an answer to. -/
+def discv5PendingRequestAlias : PythonAlias := ⟨discv5TypesModule, "PendingRequest",
+  "A pending request: the IP and port of the peer, its node ID, the nonce and the plaintext.",
+  "tuple[bytes, int, bytes, bytes, bytes]"⟩
+
+/-- The Python type of the state of a discv5 node. -/
+def discv5StateAlias : PythonAlias := ⟨discv5TypesModule, "NodeState",
+  "The state of a node: its sessions, its sent challenges and its pending requests.",
+  "tuple[list[Session], list[SentChallenge], list[PendingRequest]]"⟩
+
+/-- The module of the execution JSON-RPC aliases. -/
+def rpcTypesModule : String := "ethlib.execution.rpc._types"
+
+/-- The Python type of an error code, which may be negative. -/
+def rpcSignedCodeAlias : PythonAlias := ⟨rpcTypesModule, "SignedCode",
+  "An error code: whether it is negative, then its absolute value.\n" ++
+    "The extension carries only integers that are not negative.\n" ++
+    "So a code crosses with its sign.",
+  "tuple[bool, int]"⟩
+
+/-- The Python type of a tag that names a block. -/
+def rpcBlockTagAlias : PythonAlias := ⟨rpcTypesModule, "BlockTag",
+  "A tag that names a block by its role.",
+  "Literal['earliest', 'finalized', 'safe', 'latest', 'pending']"⟩
+
+/-- The Python type of a block parameter. -/
+def rpcBlockParamAlias : PythonAlias := ⟨rpcTypesModule, "BlockParam",
+  "A block parameter: a number, a tag, or a hash with the flag that the block be canonical.",
+  "tuple[Literal['number'], int] | tuple[Literal['tag'], BlockTag] | " ++
+    "tuple[Literal['hash'], bytes, bool]"⟩
+
 /-- Every Python type alias, in the order of definition. -/
 def pythonAliases : List PythonAlias := [noiseCipherAlias, noiseStateAlias, noiseRemoteAlias,
-  noiseLibp2pAlias, noiseIdentityAlias, noiseCompletionAlias]
+  noiseLibp2pAlias, noiseIdentityAlias, noiseCompletionAlias, forkChoiceStepAlias, apiQueryAlias,
+  apiAnswerAlias, syncHeaderAlias, updateTypeAlias, gossipOutcomeAlias, knownUpdateAlias,
+  depositSubtreeAlias, depositTreeAlias, depositTreeSnapshotAlias, eth1DataAlias,
+  discv5LocalNodeAlias, discv5RandomsAlias, discv5SessionAlias, discv5SentChallengeAlias,
+  discv5PendingRequestAlias, discv5StateAlias, rpcSignedCodeAlias, rpcBlockTagAlias,
+  rpcBlockParamAlias]
 
 /-- The aliases as plain data: the module, the name, the comment and the type. -/
 def pythonAliasesData : List (String × String × String × String) :=
@@ -119,7 +229,7 @@ structure PythonTypeImport where
   name : String
   stubName : String
 
-/-- Shared codec types, under distinct names in the native stub. -/
+/-- Shared types written by hand, under distinct names in the native stub. -/
 def pythonTypeImports : List PythonTypeImport := [
   ⟨"ethlib.networking.quic._codec_types", "Header", "QuicHeader"⟩,
   ⟨"ethlib.networking.quic._codec_types", "Frame", "QuicFrame"⟩,
@@ -127,11 +237,32 @@ def pythonTypeImports : List PythonTypeImport := [
   ⟨"ethlib.networking.quic._tls_types", "Message", "TlsMessage"⟩,
   ⟨"ethlib.networking.quic._tls_types", "Extension", "TlsExtension"⟩,
   ⟨"ethlib.networking.quic._tls_types", "Payload", "TlsPayload"⟩,
-  ⟨"ethlib.networking.quic._tls_types", "PayloadForm", "TlsPayloadForm"⟩]
+  ⟨"ethlib.networking.quic._tls_types", "PayloadForm", "TlsPayloadForm"⟩,
+  ⟨"ethlib.networking.quic._tls_types", "Config", "TlsConfig"⟩,
+  ⟨"ethlib.networking.quic._tls_types", "State", "TlsState"⟩,
+  ⟨"ethlib.networking.quic._tls_types", "Step", "TlsStep"⟩,
+  ⟨"ethlib.networking.quic._tls_types", "FlightMessage", "TlsFlightMessage"⟩,
+  ⟨"ethlib.errors", "ForkChoiceError", "ForkChoiceError"⟩]
 
 /-- The shared imports as plain data: module, original name and native-stub name. -/
 def pythonTypeImportsData : List (String × String × String) :=
   pythonTypeImports.map fun value => (value.pyModule, value.name, value.stubName)
+
+/-- The integer constants of the extension module, in the order that it adds them. -/
+def pythonConstants : List String := [
+  "BYTES_PER_PUBKEY", "BYTES_PER_SIGNATURE", "BYTES_PER_BLOB", "BYTES_PER_FIELD_ELEMENT",
+  "BYTES_PER_COMMITMENT", "BYTES_PER_PROOF", "FIELD_ELEMENTS_PER_BLOB", "FIELD_ELEMENTS_PER_CELL",
+  "BYTES_PER_CELL", "CELLS_PER_EXT_BLOB", "XMSS_MESSAGE_LEN", "XMSS_SEED_LEN", "XMSS_PUB_KEY_SIZE",
+  "XMSS_SIG_SIZE", "SPHINCS_MESSAGE_LEN", "SPHINCS_SEED_LEN", "SPHINCS_PUB_KEY_SIZE",
+  "SPHINCS_SIG_SIZE", "XMSS_DIGEST_LEN", "XMSS_PUBLIC_PARAM_LEN", "XMSS_RANDOMIZER_LEN",
+  "XMSS_CHAINS", "XMSS_LAYER_HEIGHT", "XMSS_LEAF_INDEX_SIZE", "XMSS_CHAIN_LENGTH",
+  "XMSS_TARGET_SUM", "SPHINCS_N", "SPHINCS_RANDOMIZER_LEN", "SPHINCS_CHAINS", "SPHINCS_COUNTER_LEN",
+  "SPHINCS_TOP_HEIGHT", "SPHINCS_LOWER_HEIGHT", "SPHINCS_FORS_TREES", "SPHINCS_FORS_HEIGHT",
+  "SECP256K1_HASH_LEN", "SECP256K1_SIGNATURE_LEN", "SECP256R1_PUBLIC_KEY_LEN", "SECP256R1_HASH_LEN",
+  "SECP256R1_SIGNATURE_LEN", "ENR_MAX_RECORD_SIZE", "RLPX_SECRETS_SIZE",
+  "REQRESP_MAX_ERROR_MESSAGE_SIZE", "PBKDF2_HASH_LEN", "SALSA_BLOCK_SIZE", "SCRYPT_BLOCK_SIZE",
+  "X25519_KEY_SIZE", "CHACHAPOLY_KEY_SIZE", "CHACHAPOLY_NONCE_SIZE", "CHACHAPOLY_TAG_SIZE",
+  "CHACHA20_BLOCK_SIZE"]
 
 /-- The name of the Python type of a Noise cipher state. -/
 def noiseCipherType : String := noiseCipherAlias.name
@@ -323,7 +454,7 @@ def bindings : List Binding := [
     "(root: bytes, start: bytes, entries: list[tuple[bytes, bytes]], proof: list[bytes]) -> bool",
     [`EthLib.Execution.Trie.RangeError], some "TrieError"⟩,
   ⟨"trie_verify_account_proof", `EthLib.Engine.Exports.verifyAccountProofExport,
-    "(root: bytes, answer: dict) -> list[bool] | None",
+    "(root: bytes, answer: dict[str, Any]) -> list[bool] | None",
     [`EthLib.Execution.State.AccountProofError], some "TrieError"⟩,
   ⟨"vrf_verify", `EthLib.Cryptography.Vrf.Exports.verify,
     "(root: bytes, index: int, opening: bytes) -> bytes | None",
@@ -539,7 +670,7 @@ def bindings : List Binding := [
       "node_id_b: bytes, signature: bytes) -> bool",
     [], some "Discv5Error"⟩,
   ⟨"discv5_decode_packet", `EthLib.Networking.Discv5.Exports.decodePacketExport,
-    "(dest_id: bytes, packet: bytes) -> dict",
+    "(dest_id: bytes, packet: bytes) -> dict[str, Any]",
     [`EthLib.Networking.Discv5.PacketError], some "Discv5Error"⟩,
   ⟨"discv5_reencode_packet", `EthLib.Networking.Discv5.Exports.reencodePacketExport,
     "(dest_id: bytes, packet: bytes) -> bytes",
@@ -551,7 +682,7 @@ def bindings : List Binding := [
     "(key: bytes, nonce: bytes, message: bytes, ad: bytes) -> bytes",
     [], some "Discv5Error"⟩,
   ⟨"discv5_decode_message", `EthLib.Networking.Discv5.Exports.decodeMessageExport,
-    "(plaintext: bytes) -> dict",
+    "(plaintext: bytes) -> dict[str, Any]",
     [`EthLib.Networking.Discv5.MessageError], some "Discv5Error"⟩,
   ⟨"discv5_reencode_message", `EthLib.Networking.Discv5.Exports.reencodeMessageExport,
     "(plaintext: bytes) -> bytes",
@@ -566,16 +697,12 @@ def bindings : List Binding := [
     "(recipient: bytes, distances: list[int], records: list[bytes]) -> bool",
     [], some "Discv5Error"⟩,
   ⟨"discv5_node_step", `EthLib.Networking.Discv5.Exports.nodeStepExport,
-    "(node: tuple[bytes, bytes, bytes, int, list[tuple[bytes, bytes, int]], bytes | None], " ++
-      "randoms: tuple[bytes, bytes, bytes, bytes], now: int, state: " ++ discv5StateType ++
-      ", ip: bytes, port: int, packet: bytes) -> " ++
-      "tuple[" ++ discv5StateType ++ ", list[bytes]]",
+    "(node: LocalNode, randoms: Randoms, now: int, state: NodeState, ip: bytes, port: int, " ++
+      "packet: bytes) -> tuple[NodeState, list[bytes]]",
     [], some "Discv5Error"⟩,
   ⟨"discv5_node_send", `EthLib.Networking.Discv5.Exports.nodeSendExport,
-    "(node: tuple[bytes, bytes, bytes, int, list[tuple[bytes, bytes, int]], bytes | None], " ++
-      "randoms: tuple[bytes, bytes, bytes, bytes], now: int, state: " ++ discv5StateType ++
-      ", node_id: bytes, ip: bytes, port: int, " ++
-      "unknown_key: bytes, plaintext: bytes) -> tuple[" ++ discv5StateType ++ ", list[bytes]]",
+    "(node: LocalNode, randoms: Randoms, now: int, state: NodeState, node_id: bytes, ip: bytes, " ++
+      "port: int, unknown_key: bytes, plaintext: bytes) -> tuple[NodeState, list[bytes]]",
     [], some "Discv5Error"⟩,
   ⟨"discv5_make_whoareyou", `EthLib.Networking.Discv5.Exports.makeWhoareyouExport,
     "(dest_id: bytes, masking_iv: bytes, nonce: bytes, id_nonce: bytes, enr_seq: int) -> " ++
@@ -583,7 +710,7 @@ def bindings : List Binding := [
     [`EthLib.Networking.Discv5.PacketError, `EthLib.Networking.Discv5.SessionError],
       some "Discv5Error"⟩,
   ⟨"discv5_read_whoareyou", `EthLib.Networking.Discv5.Exports.readWhoareyouExport,
-    "(dest_id: bytes, packet: bytes) -> dict",
+    "(dest_id: bytes, packet: bytes) -> dict[str, Any]",
     [`EthLib.Networking.Discv5.PacketError, `EthLib.Networking.Discv5.SessionError],
       some "Discv5Error"⟩,
   ⟨"discv5_seal_message", `EthLib.Networking.Discv5.Exports.sealMessageExport,
@@ -603,7 +730,7 @@ def bindings : List Binding := [
       some "Discv5Error"⟩,
   ⟨"discv5_open_handshake", `EthLib.Networking.Discv5.Exports.openHandshakeExport,
     "(static_key: bytes, challenge_data: bytes, dest_id: bytes, src_pubkey: bytes, " ++
-      "packet: bytes) -> dict",
+      "packet: bytes) -> dict[str, Any]",
     [`EthLib.Networking.Discv5.PacketError, `EthLib.Networking.Discv5.HandshakeError],
       some "Discv5Error"⟩,
   ⟨"consensus_preset", `EthLib.Consensus.Exports.presetExport,
@@ -681,12 +808,12 @@ def bindings : List Binding := [
     "(name: str, fork: str, block: bytes, query: str) -> bytes",
     [], some "ConsensusError"⟩,
   ⟨"consensus_api_header", `EthLib.Consensus.Exports.apiHeaderExport,
-    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list, " ++
-      "verify: bool, block: bytes) -> dict[str, Any]",
+    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
+      "steps: list[ForkChoiceStep], verify: bool, block: bytes) -> dict[str, Any]",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_api_headers", `EthLib.Consensus.Exports.apiHeadersExport,
-    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list, " ++
-      "verify: bool, headers: list[bytes], slot: int | None, " ++
+    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
+      "steps: list[ForkChoiceStep], verify: bool, headers: list[bytes], slot: int | None, " ++
       "parent_root: bytes | None) -> dict[str, Any]",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_api_columns", `EthLib.Consensus.Exports.apiColumnsExport,
@@ -696,12 +823,13 @@ def bindings : List Binding := [
     "(name: str, fork: str, sidecars: list[bytes], indices: list[int] | None) -> bytes",
     [], some "ConsensusError"⟩,
   ⟨"consensus_api_payload_envelope", `EthLib.Consensus.Exports.apiPayloadEnvelopeExport,
-    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list, " ++
-      "verify: bool, root: bytes, envelope: bytes) -> dict[str, Any]",
+    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
+      "steps: list[ForkChoiceStep], verify: bool, root: bytes, envelope: bytes) " ++
+      "-> dict[str, Any]",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_api_payload_envelope_ssz", `EthLib.Consensus.Exports.apiPayloadEnvelopeSszExport,
-    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list, " ++
-      "verify: bool, root: bytes, envelope: bytes) -> bytes",
+    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
+      "steps: list[ForkChoiceStep], verify: bool, root: bytes, envelope: bytes) -> bytes",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_api_cached_envelope", `EthLib.Consensus.Exports.apiCachedEnvelopeExport,
     "(name: str, fork: str, cached: tuple[int, bytes] | None, slot: int, root: bytes) -> " ++
@@ -712,23 +840,25 @@ def bindings : List Binding := [
     [], some "ConsensusError"⟩,
   ⟨"consensus_api_light_client_bootstrap",
     `EthLib.Consensus.Exports.apiLightClientBootstrapExport,
-    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list, " ++
-      "verify: bool, config: dict[str, Any] | None, root: bytes) -> dict[str, Any]",
+    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
+      "steps: list[ForkChoiceStep], verify: bool, config: dict[str, Any] | None, root: bytes) " ++
+      "-> dict[str, Any]",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_api_light_client_bootstrap_ssz",
     `EthLib.Consensus.Exports.apiLightClientBootstrapSszExport,
-    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list, " ++
-      "verify: bool, config: dict[str, Any] | None, root: bytes) -> bytes",
+    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
+      "steps: list[ForkChoiceStep], verify: bool, config: dict[str, Any] | None, root: bytes) " ++
+      "-> bytes",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_api_light_client_updates",
     `EthLib.Consensus.Exports.apiLightClientUpdatesExport,
-    "(name: str, config: dict[str, Any] | None, known: list[tuple[int, str, bytes]], " ++
+    "(name: str, config: dict[str, Any] | None, known: list[KnownUpdate], " ++
       "start_period: int, count: int) -> list[dict[str, Any]]",
     [`EthLib.Consensus.BeaconApi.ChunkError], some "ConsensusError"⟩,
   ⟨"consensus_api_light_client_updates_ssz",
     `EthLib.Consensus.Exports.apiLightClientUpdatesSszExport,
     "(name: str, config: dict[str, Any] | None, genesis_validators_root: bytes, " ++
-      "known: list[tuple[int, str, bytes]], start_period: int, count: int) -> bytes",
+      "known: list[KnownUpdate], start_period: int, count: int) -> bytes",
     [`EthLib.Consensus.BeaconApi.ChunkError], some "ConsensusError"⟩,
   ⟨"consensus_api_light_client_decode_updates",
     `EthLib.Consensus.Exports.apiLightClientDecodeUpdatesExport,
@@ -740,35 +870,36 @@ def bindings : List Binding := [
     "(name: str, fork: str, kind: str, update: bytes | None) -> dict[str, Any]",
     [`EthLib.Consensus.LightClientError], some "ConsensusError"⟩,
   ⟨"consensus_api_attestation_data", `EthLib.Consensus.Exports.apiAttestationDataExport,
-    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list, " ++
-      "verify: bool, optimistic_roots: list[bytes], slot: int, " ++
+    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
+      "steps: list[ForkChoiceStep], verify: bool, optimistic_roots: list[bytes], slot: int, " ++
       "committee_index: int) -> dict[str, Any]",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_api_payload_attestation_data",
     `EthLib.Consensus.Exports.apiPayloadAttestationDataExport,
-    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list, " ++
-      "verify: bool, slot: int, payload_present: bool, " ++
+    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
+      "steps: list[ForkChoiceStep], verify: bool, slot: int, payload_present: bool, " ++
       "blob_data_available: bool) -> dict[str, Any] | None",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_api_fork_choice", `EthLib.Consensus.Exports.apiForkChoiceExport,
-    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list, " ++
-      "verify: bool, optimistic_roots: list[bytes], config: dict[str, Any] | None) " ++
-      "-> dict[str, Any]",
+    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
+      "steps: list[ForkChoiceStep], verify: bool, optimistic_roots: list[bytes], " ++
+      "config: dict[str, Any] | None) -> dict[str, Any]",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_api_chain_heads", `EthLib.Consensus.Exports.apiChainHeadsExport,
-    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list, " ++
-      "verify: bool, optimistic_roots: list[bytes], config: dict[str, Any] | None) " ++
-      "-> dict[str, Any]",
+    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
+      "steps: list[ForkChoiceStep], verify: bool, optimistic_roots: list[bytes], " ++
+      "config: dict[str, Any] | None) -> dict[str, Any]",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_api_chain_events", `EthLib.Consensus.Exports.apiChainEventsExport,
-    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list, " ++
-      "verify: bool, first: int, genesis_root: bytes, optimistic_roots: list[bytes], " ++
-      "config: dict[str, Any] | None) -> list[tuple[str, str]]",
+    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
+      "steps: list[ForkChoiceStep], verify: bool, first: int, genesis_root: bytes, " ++
+      "optimistic_roots: list[bytes], config: dict[str, Any] | None) -> list[tuple[str, str]]",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_api_fast_confirmation_event",
     `EthLib.Consensus.Exports.apiFastConfirmationEventExport,
-    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list, " ++
-      "verify: bool, config: dict[str, Any] | None) -> tuple[str, str]",
+    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
+      "steps: list[ForkChoiceStep], verify: bool, config: dict[str, Any] | None) " ++
+      "-> tuple[str, str]",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_api_aggregate_attestation",
     `EthLib.Consensus.Exports.apiAggregateAttestationExport,
@@ -835,8 +966,8 @@ def bindings : List Binding := [
       "slot: int | None) -> bytes",
     [], some "ConsensusError"⟩,
   ⟨"consensus_api_resolve", `EthLib.Consensus.Exports.apiResolveExport,
-    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list, " ++
-      "verify: bool, queries: list) -> list",
+    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
+      "steps: list[ForkChoiceStep], verify: bool, queries: list[ApiQuery]) -> list[ApiAnswer]",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_builder_api_json", `EthLib.Consensus.Exports.builderApiJsonExport,
     "(name: str, fork: str, type: str, data: bytes) -> Any",
@@ -983,31 +1114,31 @@ def bindings : List Binding := [
     "(name: str, fork: str, state: bytes, config: dict[str, Any] | None) -> bool",
     [], some "TransitionError"⟩,
   ⟨"consensus_deposit_tree_new", `EthLib.Consensus.Exports.depositTreeNewExport,
-    "() -> " ++ depositTreeType, [], some "DepositTreeError"⟩,
+    "() -> DepositTree", [], some "DepositTreeError"⟩,
   ⟨"consensus_deposit_tree_push_leaf", `EthLib.Consensus.Exports.depositTreePushLeafExport,
-    "(tree: " ++ depositTreeType ++ ", leaf: bytes) -> " ++ depositTreeType,
+    "(tree: DepositTree, leaf: bytes) -> DepositTree",
     [`EthLib.Consensus.DepositTreeError], some "DepositTreeError"⟩,
   ⟨"consensus_deposit_tree_push_leaves", `EthLib.Consensus.Exports.depositTreePushLeavesExport,
-    "(tree: " ++ depositTreeType ++ ", leaves: list[bytes]) -> " ++ depositTreeType,
+    "(tree: DepositTree, leaves: list[bytes]) -> DepositTree",
     [`EthLib.Consensus.DepositTreeError], some "DepositTreeError"⟩,
   ⟨"consensus_deposit_tree_get_root", `EthLib.Consensus.Exports.depositTreeGetRootExport,
-    "(tree: " ++ depositTreeType ++ ") -> bytes", [], some "DepositTreeError"⟩,
+    "(tree: DepositTree) -> bytes", [], some "DepositTreeError"⟩,
   ⟨"consensus_deposit_tree_finalize", `EthLib.Consensus.Exports.depositTreeFinalizeExport,
-    "(tree: " ++ depositTreeType ++ ", eth1_data: tuple[bytes, int, bytes], " ++
-      "execution_block_height: int) -> " ++ depositTreeType,
+    "(tree: DepositTree, eth1_data: Eth1Data, " ++
+      "execution_block_height: int) -> DepositTree",
     [`EthLib.Consensus.DepositTreeError], some "DepositTreeError"⟩,
   ⟨"consensus_deposit_tree_get_proof", `EthLib.Consensus.Exports.depositTreeGetProofExport,
-    "(tree: " ++ depositTreeType ++ ", index: int) -> tuple[bytes, list[bytes]]",
+    "(tree: DepositTree, index: int) -> tuple[bytes, list[bytes]]",
     [`EthLib.Consensus.DepositTreeError], some "DepositTreeError"⟩,
   ⟨"consensus_deposit_tree_get_snapshot", `EthLib.Consensus.Exports.depositTreeGetSnapshotExport,
-    "(tree: " ++ depositTreeType ++ ") -> " ++ depositTreeSnapshotType,
+    "(tree: DepositTree) -> DepositTreeSnapshot",
     [`EthLib.Consensus.DepositTreeError], some "DepositTreeError"⟩,
   ⟨"consensus_deposit_tree_from_snapshot", `EthLib.Consensus.Exports.depositTreeFromSnapshotExport,
-    "(snapshot: " ++ depositTreeSnapshotType ++ ") -> " ++ depositTreeType,
+    "(snapshot: DepositTreeSnapshot) -> DepositTree",
     [`EthLib.Consensus.DepositTreeError], some "DepositTreeError"⟩,
   ⟨"consensus_deposit_tree_snapshot_calculate_root",
     `EthLib.Consensus.Exports.depositTreeSnapshotCalculateRootExport,
-    "(snapshot: " ++ depositTreeSnapshotType ++ ") -> bytes",
+    "(snapshot: DepositTreeSnapshot) -> bytes",
     [`EthLib.Consensus.DepositTreeError], some "DepositTreeError"⟩,
   ⟨"consensus_compute_weak_subjectivity_period",
     `EthLib.Consensus.Exports.computeWeakSubjectivityPeriodExport,
@@ -1147,15 +1278,16 @@ def bindings : List Binding := [
       "first: bytes) -> list[bytes]",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_is_optimistic_node", `EthLib.Consensus.Exports.isOptimisticNodeExport,
-    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list, " ++
-      "verify: bool, config: dict | None, optimistic_roots: list[bytes], head: bytes, " ++
-      "head_payload_status: int) -> bool",
+    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
+      "steps: list[ForkChoiceStep], verify: bool, config: dict[str, Any] | None, " ++
+      "optimistic_roots: list[bytes], head: bytes, head_payload_status: int) -> bool",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_inclusion_list_satisfaction",
     `EthLib.Consensus.Exports.inclusionListSatisfactionExport,
-    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list, " ++
-      "verify: bool, config: dict | None, validation_status: int, satisfied: bool, " ++
-      "validated_root: bytes | None, roots: list[bytes]) -> list[bool | None]",
+    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
+      "steps: list[ForkChoiceStep], verify: bool, config: dict[str, Any] | None, " ++
+      "validation_status: int, satisfied: bool, validated_root: bytes | None, " ++
+      "roots: list[bytes]) -> list[bool | None]",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_is_optimistic_restricted_domain",
     `EthLib.Consensus.Exports.isOptimisticRestrictedDomainExport,
@@ -1207,8 +1339,9 @@ def bindings : List Binding := [
     "(name: str, fork: str, pre: bytes, config: dict[str, Any] | None, verify: bool) -> bytes",
     [`EthLib.Consensus.TransitionError], some "TransitionError"⟩,
   ⟨"consensus_fork_choice", `EthLib.Consensus.Exports.forkChoiceExport,
-    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list, " ++
-      "verify: bool, config: dict | None) -> list[list]",
+    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
+      "steps: list[ForkChoiceStep], verify: bool, config: dict[str, Any] | None) " ++
+      "-> list[list[dict[str, Any] | ForkChoiceError | None]]",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_gossip_validation", `EthLib.Engine.Exports.gossipValidationExport,
     "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
@@ -1237,7 +1370,7 @@ def bindings : List Binding := [
     "(name: str, fork: str, bootstrap_fork: str, config: dict[str, Any] | None, " ++
       "trusted: bytes, genesis_validators_root: bytes, bootstrap: bytes, " ++
       "steps: list[tuple[str, str, int, bytes] | tuple[str, int] | tuple[str, str]]) " ++
-      "-> list[tuple[tuple[int, bytes, bytes], tuple[int, bytes, bytes]]]",
+      "-> list[tuple[SyncHeader, SyncHeader]]",
     [`EthLib.Consensus.LightClientError], some "LightClientError"⟩,
   ⟨"consensus_block_to_light_client_header",
     `EthLib.Consensus.Exports.blockToLightClientHeaderExport,
@@ -1263,19 +1396,18 @@ def bindings : List Binding := [
       "attested_block: bytes, finalized_block: bytes | None) -> bytes",
     [`EthLib.Consensus.LightClientError], some "LightClientError"⟩,
   ⟨"consensus_light_client_update_as", `EthLib.Consensus.Exports.lightClientUpdateAsExport,
-    "(name: str, fork: str, type: Literal['LightClientUpdate', 'LightClientFinalityUpdate', " ++
-      "'LightClientOptimisticUpdate'], data: bytes) -> bytes",
+    "(name: str, fork: str, type: UpdateType, data: bytes) -> bytes",
     [`EthLib.Consensus.LightClientError], some "LightClientError"⟩,
   ⟨"consensus_light_client_gossip_full_node",
     `EthLib.Consensus.Exports.lightClientGossipFullNodeExport,
     "(name: str, fork: str, config: dict[str, Any] | None, genesis_time_ms: int, " ++
-      "messages: list[tuple[str, int, bytes, bytes | None]]) -> " ++ gossipOutcomesType,
+      "messages: list[tuple[str, int, bytes, bytes | None]]) -> list[GossipOutcome]",
     [`EthLib.Consensus.LightClientError], some "LightClientError"⟩,
   ⟨"consensus_light_client_gossip_light_client",
     `EthLib.Consensus.Exports.lightClientGossipLightClientExport,
     "(name: str, fork: str, config: dict[str, Any] | None, genesis_time_ms: int, " ++
       "trusted: bytes, genesis_validators_root: bytes, bootstrap: bytes, verify: bool, " ++
-      "messages: list[tuple[str, int, bytes]]) -> " ++ gossipOutcomesType,
+      "messages: list[tuple[str, int, bytes]]) -> list[GossipOutcome]",
     [`EthLib.Consensus.LightClientError], some "LightClientError"⟩,
   ⟨"consensus_compute_fork_digest", `EthLib.Consensus.Exports.computeForkDigestExport,
     "(name: str, config: dict[str, Any] | None, genesis_validators_root: bytes, " ++
@@ -1707,21 +1839,20 @@ def bindings : List Binding := [
     [`EthLib.Cryptography.Hash.Tls13.Error], some "Tls13Error"⟩,
   ⟨"quic_tls_client_start",
     `EthLib.Networking.Quic.Tls.Handshake.Exports.clientStartExport,
-    "(config: dict[str, object]) -> dict[str, object]",
+    "(config: TlsConfig) -> TlsStep",
     [`EthLib.Networking.Quic.Tls.Handshake.Error], some "TlsStepError"⟩,
   ⟨"quic_tls_server_start",
     `EthLib.Networking.Quic.Tls.Handshake.Exports.serverStartExport,
-    "(config: dict[str, object]) -> dict[str, object]",
+    "(config: TlsConfig) -> TlsState",
     [`EthLib.Networking.Quic.Tls.Handshake.Error], some "TlsStepError"⟩,
   ⟨"quic_tls_client_step",
     `EthLib.Networking.Quic.Tls.Handshake.Exports.clientStepExport,
-    "(config: dict[str, object], expected: bytes, state: dict[str, object], " ++
-      "message: dict[str, object]) -> dict[str, object]",
+    "(config: TlsConfig, expected: bytes, state: TlsState, message: TlsFlightMessage) -> " ++
+      "TlsStep",
     [`EthLib.Networking.Quic.Tls.Handshake.Error], some "TlsStepError"⟩,
   ⟨"quic_tls_server_step",
     `EthLib.Networking.Quic.Tls.Handshake.Exports.serverStepExport,
-    "(config: dict[str, object], state: dict[str, object], " ++
-      "message: dict[str, object]) -> dict[str, object]",
+    "(config: TlsConfig, state: TlsState, message: TlsFlightMessage) -> TlsStep",
     [`EthLib.Networking.Quic.Tls.Handshake.Error], some "TlsStepError"⟩,
   ⟨"quic_tls_key_schedule", `EthLib.Networking.Quic.Exports.scheduleExport,
     "(shared_secret: bytes, hello_transcript: bytes, server_transcript: bytes) -> " ++
@@ -1977,8 +2108,8 @@ def bindings : List Binding := [
     "(dao_block: int, fork: str, header: bytes) -> bool",
     [`EthLib.Serialization.Rlp.RlpError], some "BlockError"⟩,
   ⟨"state_transition", `EthLib.Execution.Blocks.Exports.stateTransitionExport,
-    "(config: dict, state: bytes, recent: list[tuple[str, bytes, list[bytes]]], fork: str, " ++
-      "block: bytes, check_seal: bool) -> bytes",
+    "(config: dict[str, Any], state: bytes, recent: list[tuple[str, bytes, list[bytes]]], " ++
+      "fork: str, block: bytes, check_seal: bool) -> bytes",
     [`EthLib.Execution.Blocks.BlockError], some "BlockError"⟩,
   ⟨"genesis_block", `EthLib.Execution.Blocks.Exports.genesisExport,
     "(fork: str, params: tuple[bytes, int, int, int, bytes, bytes, bytes, int, int, int], " ++
@@ -2028,7 +2159,7 @@ def bindings : List Binding := [
     "(config: dict[str, Any]) -> dict[str, Any]",
     [], some "ChainError"⟩,
   ⟨"engine_new_payload", `EthLib.Engine.Exports.newPayloadExport,
-    "(config: dict, request: dict) -> dict",
+    "(config: dict[str, Any], request: dict[str, Any]) -> dict[str, Any]",
     [`EthLib.Engine.EngineError], some "EngineError"⟩,
   ⟨"engine_jwt_build", `EthLib.Engine.Exports.jwtBuildExport,
     "(secret: bytes, issued_at: int) -> str",
@@ -2036,37 +2167,38 @@ def bindings : List Binding := [
   ⟨"engine_jwt_check", `EthLib.Engine.Exports.jwtCheckExport,
     "(secret: bytes, token: str, clock: int) -> bool", [], some "JwtError"⟩,
   ⟨"engine_new_payload_on_chain", `EthLib.Engine.Exports.newPayloadOnChainExport,
-    "(config: dict, state: bytes, recent: list[tuple[str, bytes, list[bytes]]], " ++
+    "(config: dict[str, Any], state: bytes, recent: list[tuple[str, bytes, list[bytes]]], " ++
       "terminal_total_difficulty: int, total_difficulty: int, " ++
-      "request: dict) -> tuple[dict, bytes, bytes] | tuple[dict, None, None]",
+      "request: dict[str, Any]) -> tuple[dict[str, Any], bytes, bytes] | " ++
+      "tuple[dict[str, Any], None, None]",
     [`EthLib.Engine.EngineError], some "EngineError"⟩,
   ⟨"engine_build_payload", `EthLib.Engine.Exports.buildPayloadExport,
-    "(config: dict, state: bytes, recent: list[tuple[str, bytes, list[bytes]]], " ++
-      "method: str, attributes: dict, fee_recipient: bytes, extra_data: bytes, " ++
+    "(config: dict[str, Any], state: bytes, recent: list[tuple[str, bytes, list[bytes]]], " ++
+      "method: str, attributes: dict[str, Any], fee_recipient: bytes, extra_data: bytes, " ++
       "target_gas_limit: int, transactions: list[bytes]) -> tuple[bytes, bytes, list[bytes], int]",
     [`EthLib.Engine.EngineError, `EthLib.Engine.PayloadError,
       `EthLib.Execution.Blocks.BlockError], some "EngineError"⟩,
   ⟨"engine_forkchoice_updated", `EthLib.Engine.Exports.forkchoiceUpdatedExport,
-    "(config: dict, tree: list, finalized: str | None, terminal_total_difficulty: int, " ++
-      "request: dict) -> dict",
+    "(config: dict[str, Any], tree: list[dict[str, Any]], finalized: str | None, " ++
+      "terminal_total_difficulty: int, request: dict[str, Any]) -> dict[str, Any]",
     [`EthLib.Engine.EngineError], some "EngineError"⟩,
   ⟨"engine_get_blobs", `EthLib.Engine.Exports.getBlobsExport,
     "(pool: list[tuple[bytes, bytes | None, bytes | None, " ++
       "list[tuple[bytes, bytes] | None] | None]], serving: bool, max_request: int, " ++
-      "fork: str, request: dict) -> list | None",
+      "fork: str, request: dict[str, Any]) -> list[dict[str, Any] | None] | None",
     [`EthLib.Engine.EngineError], some "EngineError"⟩,
   ⟨"engine_get_payload", `EthLib.Engine.Exports.getPayloadExport,
-    "(config: dict, store: list[tuple[bytes, str, bytes, bytes, list[bytes], int, " ++
-      "list[bytes], bool, bytes | None]], request: dict) -> dict[str, Any]",
+    "(config: dict[str, Any], store: list[tuple[bytes, str, bytes, bytes, list[bytes], int, " ++
+      "list[bytes], bool, bytes | None]], request: dict[str, Any]) -> dict[str, Any]",
     [`EthLib.Engine.EngineError], some "EngineError"⟩,
   ⟨"engine_get_payload_bodies", `EthLib.Engine.Exports.payloadBodiesExport,
     "(store: list[tuple[bytes, int | None, str, list[bytes], " ++
       "list[tuple[int, int, bytes, int]] | None, bytes | None]], latest: int, " ++
-      "max_request: int, request: dict) -> list[dict | None]",
+      "max_request: int, request: dict[str, Any]) -> list[dict[str, Any] | None]",
     [`EthLib.Engine.EngineError], some "EngineError"⟩,
   ⟨"engine_new_payload_routes", `EthLib.Engine.Exports.newPayloadRoutesExport,
-    "(config: dict, preset: str, fork: str, request: bytes) -> " ++
-      "tuple[list | None, str | None, int | None, bool]",
+    "(config: dict[str, Any], preset: str, fork: str, request: bytes) -> " ++
+      "tuple[list[Any] | None, str | None, int | None, bool]",
     [], some "EngineError"⟩,
   ⟨"engine_read_payload_status", `EthLib.Engine.Exports.readPayloadStatusExport,
     "(status: dict[str, Any]) -> tuple[str, bytes | None, str | None]",
@@ -2086,21 +2218,22 @@ def bindings : List Binding := [
   ⟨"engine_exchange_transition_configuration",
     `EthLib.Engine.Exports.exchangeTransitionConfigurationExport,
     "(terminal_total_difficulty: int, terminal_block_hash: bytes, terminal_block_number: int, " ++
-      "request: dict) -> dict[str, Any]",
+      "request: dict[str, Any]) -> dict[str, Any]",
     [`EthLib.Engine.EngineError], some "EngineError"⟩,
   ⟨"engine_run_node", `EthLib.Engine.Exports.runNodeExport,
-    "(config: dict, state: bytes, anchor: tuple[str, bytes, list[bytes]], " ++
-      "terminal_total_difficulty: int, total_difficulty: int, requests: list[dict]) -> " ++
-      "list[dict[str, Any]]",
+    "(config: dict[str, Any], state: bytes, anchor: tuple[str, bytes, list[bytes]], " ++
+      "terminal_total_difficulty: int, total_difficulty: int, requests: list[dict[str, Any]]) " ++
+      "-> list[dict[str, Any]]",
     [`EthLib.Engine.EngineError], some "EngineError"⟩,
   ⟨"engine_get_inclusion_list", `EthLib.Engine.Exports.getInclusionListExport,
-    "(candidates: list[bytes], request: dict) -> list[str]",
+    "(candidates: list[bytes], request: dict[str, Any]) -> list[str]",
     [`EthLib.Engine.EngineError], some "EngineError"⟩,
   ⟨"engine_exchange_capabilities", `EthLib.Engine.Exports.exchangeCapabilitiesExport,
-    "(request: dict) -> list[str]",
+    "(request: dict[str, Any]) -> list[str]",
     [`EthLib.Engine.EngineError], some "EngineError"⟩,
   ⟨"engine_get_client_version", `EthLib.Engine.Exports.getClientVersionExport,
-    "(code: str, name: str, version: str, commit: bytes, request: dict) -> list[dict[str, str]]",
+    "(code: str, name: str, version: str, commit: bytes, request: dict[str, Any]) " ++
+      "-> list[dict[str, str]]",
     [`EthLib.Engine.EngineError], some "EngineError"⟩,
   ⟨"engine_error_object", `EthLib.Engine.Exports.errorObjectExport,
     "(code: int) -> str",
@@ -2109,44 +2242,45 @@ def bindings : List Binding := [
     "(method: str, params: list[Any]) -> list[Any]",
     [`EthLib.Engine.EngineError], some "EngineError"⟩,
   ⟨"engine_prepare_execution_payload", `EthLib.Engine.Exports.prepareExecutionPayloadExport,
-    "(name: str, fork: str, state: bytes, config: dict | None, safe_block_hash: bytes, " ++
-      "finalized_block_hash: bytes, suggested_fee_recipient: bytes, pow_chain: list[bytes]) " ++
-      "-> dict | None",
+    "(name: str, fork: str, state: bytes, config: dict[str, Any] | None, " ++
+      "safe_block_hash: bytes, finalized_block_hash: bytes, suggested_fee_recipient: bytes, " ++
+      "pow_chain: list[bytes]) -> dict[str, Any] | None",
     [`EthLib.Consensus.ProposerError], some "ProposerError"⟩,
   ⟨"engine_prepare_execution_payload_gloas",
     `EthLib.Engine.Exports.prepareExecutionPayloadGloasExport,
-    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list, " ++
-      "head_root: bytes, head_status: int, state: bytes, safe_block_hash: bytes, " ++
-      "suggested_fee_recipient: bytes, target_gas_limit: int, custody_columns: bytes | None, " ++
-      "verify: bool, config: dict | None) -> dict",
+    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
+      "steps: list[ForkChoiceStep], head_root: bytes, head_status: int, state: bytes, " ++
+      "safe_block_hash: bytes, suggested_fee_recipient: bytes, target_gas_limit: int, " ++
+      "custody_columns: bytes | None, verify: bool, config: dict[str, Any] | None) " ++
+      "-> dict[str, Any]",
     [`EthLib.Consensus.ProposerError], some "ProposerError"⟩,
   ⟨"engine_payload_attributes_event", `EthLib.Engine.Exports.payloadAttributesEventExport,
-    "(name: str, fork: str, state: bytes, config: dict | None, safe_block_hash: bytes, " ++
-      "finalized_block_hash: bytes, suggested_fee_recipient: bytes, pow_chain: list[bytes], " ++
-      "terminal_number: int) -> tuple[str, str] | None",
+    "(name: str, fork: str, state: bytes, config: dict[str, Any] | None, " ++
+      "safe_block_hash: bytes, finalized_block_hash: bytes, suggested_fee_recipient: bytes, " ++
+      "pow_chain: list[bytes], terminal_number: int) -> tuple[str, str] | None",
     [`EthLib.Consensus.ProposerError], some "ProposerError"⟩,
   ⟨"engine_payload_attributes_event_gloas",
     `EthLib.Engine.Exports.payloadAttributesEventGloasExport,
-    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list, " ++
-      "head_root: bytes, head_status: int, state: bytes, safe_block_hash: bytes, " ++
-      "suggested_fee_recipient: bytes, target_gas_limit: int, verify: bool, " ++
-      "config: dict | None) -> tuple[str, str]",
+    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
+      "steps: list[ForkChoiceStep], head_root: bytes, head_status: int, state: bytes, " ++
+      "safe_block_hash: bytes, suggested_fee_recipient: bytes, target_gas_limit: int, " ++
+      "verify: bool, config: dict[str, Any] | None) -> tuple[str, str]",
     [`EthLib.Consensus.ProposerError], some "ProposerError"⟩,
   ⟨"engine_finalized_execution_block_hash",
     `EthLib.Engine.Exports.finalizedExecutionBlockHashExport,
-    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list, " ++
-      "verify: bool, config: dict | None) -> bytes",
+    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
+      "steps: list[ForkChoiceStep], verify: bool, config: dict[str, Any] | None) -> bytes",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"rpc_read_param", `EthLib.Execution.Rpc.Exports.readParamExport,
-    "(schema: str, value: object) -> int | bytes | " ++ rpcBlockParamType,
+    "(schema: str, value: object) -> int | bytes | BlockParam",
     [], some "RpcError"⟩,
   ⟨"rpc_error_groups", `EthLib.Execution.Rpc.Exports.errorGroupsExport,
-    "() -> list[tuple[str, tuple[" ++ rpcSignedCodeType ++ ", " ++ rpcSignedCodeType ++
-      "] | None, list[tuple[" ++ rpcSignedCodeType ++ ", str]]]]",
+    "() -> list[tuple[str, tuple[SignedCode, SignedCode] | None, " ++
+      "list[tuple[SignedCode, str]]]]",
     [], some "RpcError"⟩,
   ⟨"rpc_pruned_history_unavailable",
     `EthLib.Execution.Rpc.Exports.prunedHistoryUnavailableExport,
-    "() -> tuple[" ++ rpcSignedCodeType ++ ", str]",
+    "() -> tuple[SignedCode, str]",
     [], some "RpcError"⟩,
   ⟨"rpc_serve", `EthLib.Execution.Rpc.Exports.serveExport,
     "(view: tuple[dict[str, Any], bytes, list[tuple[str, bytes]], tuple[bytes, bytes, bytes], " ++

@@ -14,12 +14,9 @@ import re
 import sys
 import tomllib
 from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
 from typing import Any
 
-from soundness_facts import lean_exports  # noqa: E402
+from soundness_facts import lean_exports
 
 ROOT = Path(__file__).resolve().parent.parent
 

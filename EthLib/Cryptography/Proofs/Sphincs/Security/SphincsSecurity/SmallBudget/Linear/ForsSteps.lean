@@ -234,8 +234,8 @@ theorem stepFleaf {total : ℕ} (hN : Numeric K.ρ ((total : ℝ) / 2 ^ 128))
     (hsec : ∀ x, SecondOrderInput K.p K.R x → K.tg.kind x = .none)
     (bytes : HashInput) (hF : IsFleafIn K.p bytes) (budget : ℕ) (s : St) (hinv : K.Inv s)
     (hcost : 1 ≤ budget) :
-    ∑' r, Pr{let x ← costStep M (.inl (.inr (.inl bytes))) s}[x = r] * K.potCap total
-        (budget - 1) r.2 +
+    ∑' r, Pr{let x ← costStep (H := Empty) M (.inl (.inr (.inl bytes))) s}[x = r] *
+        K.potCap total (budget - 1) r.2 +
       ν * ENNReal.ofReal (K.ρ - 1 - (total : ℝ) / 2 ^ 128) ≤ K.potCap total budget s := by
   unfold potCap
   by_cases hb : budget ≤ total
@@ -298,7 +298,7 @@ theorem stepFleaf {total : ℕ} (hN : Numeric K.ρ ((total : ℝ) / 2 ^ 128))
 
 theorem digestCount_fleaf (tg' : Targeting HashInput HashOutput Coordinate)
     (hdig : tg'.digest = ForsSigner.IsMsgInput) (bytes : HashInput) (hF : IsFleafIn K.p bytes) :
-    digestCount tg' (recorded (D := HashInput) (R := HashOutput) (ι := Coordinate)
+    digestCount tg' (recorded (H := Empty) (D := HashInput) (R := HashOutput) (ι := Coordinate)
         (.inl (.inr (.inl bytes)))) =
       0 := by
   have hnm : ¬ForsSigner.IsMsgInput bytes := by
@@ -325,7 +325,7 @@ theorem stepF (tg' : Targeting HashInput HashOutput Coordinate)
         K.potCap total budget s := by
   by_cases hF : ∃ bytes, input = .inl (.inr (.inl bytes)) ∧ IsFleafIn K.p bytes
   · obtain ⟨bytes, rfl, hF⟩ := hF
-    have hc1 : sourceCost (D := HashInput) (R := HashOutput) (ι := Coordinate)
+    have hc1 : sourceCost (H := Empty) (D := HashInput) (R := HashOutput) (ι := Coordinate)
         (.inl (.inr (.inl bytes))) = 1 :=
       rfl
     rw [hc1] at hcost ⊢

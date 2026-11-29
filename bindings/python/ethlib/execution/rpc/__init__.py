@@ -8,19 +8,10 @@ from typing import Any, Literal, TypeAlias, overload
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
 from ethlib.errors import RpcError
-
-# An error code as the extension carries it: whether it is negative, then its absolute value.
-# The extension carries only integers that are not negative, so a code crosses with its sign.
-_SignedCode: TypeAlias = tuple[bool, int]
-
-# A tag that names a block by its role.
-BlockTag: TypeAlias = Literal["earliest", "finalized", "safe", "latest", "pending"]
-
-# A block parameter: a number, a tag, or a hash with the flag that the block be canonical.
-BlockParam: TypeAlias = (
-    tuple[Literal["number"], int]
-    | tuple[Literal["tag"], BlockTag]
-    | tuple[Literal["hash"], bytes, bool]
+from ethlib.execution.rpc._types import (
+    BlockParam as BlockParam,
+    BlockTag as BlockTag,
+    SignedCode as _SignedCode,
 )
 
 # The schemas of the source whose values read as an `int`.

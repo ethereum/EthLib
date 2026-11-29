@@ -3,6 +3,20 @@
 from collections.abc import Sequence
 from typing import Any, Literal, TypeAlias
 
+from ethlib.consensus._types import (
+    ApiAnswer as ApiAnswer,
+    ApiQuery as ApiQuery,
+    DepositSubtree as DepositSubtree,
+    DepositTree as DepositTree,
+    DepositTreeSnapshot as DepositTreeSnapshot,
+    Eth1Data as Eth1Data,
+    ForkChoiceStep as ForkChoiceStep,
+    GossipOutcome as GossipOutcome,
+    KnownUpdate as KnownUpdate,
+    SyncHeader as SyncHeader,
+    UpdateType as UpdateType,
+)
+
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
@@ -582,9 +596,6 @@ SyncStep: TypeAlias = (
     | tuple[Literal["upgrade"], str]
 )
 
-# A header after a step of a sync: its slot, its beacon root and its execution root.
-SyncHeader: TypeAlias = tuple[int, bytes, bytes]
-
 
 def light_client_sync(
     name: str,
@@ -680,19 +691,9 @@ def create_light_client_update(
     )
 
 
-# The light client containers that a light client update gives.
-UpdateType: TypeAlias = Literal[
-    "LightClientUpdate", "LightClientFinalityUpdate", "LightClientOptimisticUpdate"
-]
-
-
 def light_client_update_as(name: str, fork: str, type_name: UpdateType, update: bytes) -> bytes:
     """The SSZ bytes of a light client update, or of its finality or optimistic update."""
     return _native.consensus_light_client_update_as(name, fork, type_name, update)
-
-
-# The outcome of a gossip message: valid with no reason, or ignore or reject with its reason.
-GossipOutcome: TypeAlias = tuple[Literal["valid"], None] | tuple[Literal["ignore", "reject"], str]
 
 
 def light_client_gossip_full_node(
@@ -931,33 +932,6 @@ def state_transitions_across(
     )
 
 
-# A step of a fork choice case: its kind, then its data.
-#
-# A block may come alone, or with the blobs and proofs, or with the columns, that the node holds.
-# A read is one bool, or the three parts it asks for.
-# A payload verdict is the Engine API status and the latest valid hash, or None.
-ForkChoiceStep: TypeAlias = (
-    tuple[Literal["tick"], int]
-    | tuple[
-        Literal["block"],
-        bytes | tuple[bytes, list[bytes], list[bytes]] | tuple[bytes, list[bytes]],
-    ]
-    | tuple[
-        Literal[
-            "attestation",
-            "attester_slashing",
-            "pow_block",
-            "execution_payload",
-            "payload_attestation_message",
-        ],
-        bytes,
-    ]
-    | tuple[Literal["checks"], bool | tuple[bool, bool, bytes | None]]
-    | tuple[Literal["payload"], tuple[str, bytes | None]]
-    | tuple[Literal["fast_confirmation"], None]
-)
-
-
 def fork_choice(
     name: str,
     fork: str,
@@ -1001,11 +975,6 @@ def fork_choice(
     )
 
 
-# A query of the Beacon API: a state or a block identifier, or a state and a validator identifier.
-# It is a tagged tuple, with the tag first.
-ApiQuery: TypeAlias = tuple[Literal["state", "block"], str] | tuple[Literal["validator"], str, str]
-
-
 def api_resolve(
     name: str,
     fork: str,
@@ -1014,7 +983,7 @@ def api_resolve(
     steps: list[ForkChoiceStep],
     queries: list[ApiQuery],
     verify: bool = True,
-) -> list:
+) -> list[ApiAnswer]:
     """Resolve Beacon API identifiers against the store after the steps of a fork choice case."""
     # The steps are those of `fork_choice`.
     # Each answer is a dict with the root and slot of the block, or of the block a state follows.
@@ -1268,10 +1237,6 @@ def api_cached_envelope_ssz(
 ) -> bytes:
     """The Beacon API SSZ body of the envelope that a node built, or ConsensusError."""
     return _native.consensus_api_cached_envelope_ssz(name, fork, cached, slot, root)
-
-
-# A light client update that a node knows: its period, the name of its fork and its SSZ bytes.
-KnownUpdate: TypeAlias = tuple[int, str, bytes]
 
 
 def api_light_client_bootstrap(
@@ -1863,23 +1828,6 @@ def is_within_weak_subjectivity_period(
     return _native.consensus_is_within_weak_subjectivity_period(
         name, fork, ws_state, ws_checkpoint, config, genesis_time_ms, time_ms
     )
-
-
-# An item of a deposit tree in preorder: "node", which its two subtrees follow.
-# Or a subtree: ("zero", height), ("leaf", root) or ("finalized", count, root).
-DepositSubtree: TypeAlias = (
-    Literal["node"]
-    | tuple[Literal["zero"], int]
-    | tuple[Literal["leaf"], bytes]
-    | tuple[Literal["finalized"], int, bytes]
-)
-# A tree is its subtrees in preorder, its count of deposits, and its finalized block.
-# Every function that reads a tree raises DepositTreeError when it has not that shape.
-DepositTree: TypeAlias = tuple[list[DepositSubtree], int, tuple[bytes, int] | None]
-# The finalized roots, the deposit root, the count, and the hash and height of the block.
-DepositTreeSnapshot: TypeAlias = tuple[list[bytes], bytes, int, bytes, int]
-# Deposit data of the chain: the deposit root, the deposit count and the block hash.
-Eth1Data: TypeAlias = tuple[bytes, int, bytes]
 
 
 def deposit_tree_new() -> DepositTree:
@@ -2560,7 +2508,11 @@ __all__ = [
     "process_operation",
     "LightClientError",
     "ForkChoiceError",
+    "ForkChoiceStep",
     "fork_choice",
+    "ApiQuery",
+    "ApiAnswer",
+    "api_resolve",
     "api_post",
     "api_gossip_event",
     "PostRequest",

@@ -1,18 +1,15 @@
 """Tests of `check_raises.py` on small repositories in a temporary directory."""
 
-import importlib.util
+import contextlib
+import io
+import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-
-# Load the script by path: `scripts` is not a package.
-spec = importlib.util.spec_from_file_location("check_raises", HERE / "check_raises.py")
-assert spec and spec.loader
-check_raises = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(check_raises)
+import check_raises
 
 HELPER = """\
 import re
@@ -286,6 +283,27 @@ class CheckRaises(unittest.TestCase):
         self.assertEqual(
             self.run_check({"test_o.py": SHAPE_DEFINED}),
             ["test_o.py:1: defines raises_shape; import it from raising"],
+        )
+
+
+class Usage(unittest.TestCase):
+    def test_outside_a_repository_prints_what_git_says(self) -> None:
+        environment = {"LC_ALL": "C", "LANGUAGE": "C", "GIT_CEILING_DIRECTORIES": "/"}
+        stderr = io.StringIO()
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            mock.patch.dict(os.environ, environment),
+            mock.patch.object(check_raises, "ROOT", Path(directory)),
+            contextlib.redirect_stderr(stderr),
+        ):
+            status = check_raises.main()
+        self.assertEqual(
+            (status, stderr.getvalue()),
+            (
+                2,
+                "git ls-files -z --cached --others --exclude-standard -- '*.py':"
+                " fatal: not a git repository (or any of the parent directories): .git\n",
+            ),
         )
 
 

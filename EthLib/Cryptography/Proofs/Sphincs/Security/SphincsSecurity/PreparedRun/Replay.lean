@@ -108,8 +108,8 @@ theorem interp_liftHash_replay [DecidableEq D] {α : Type} (c : OracleComp (D �
           hcache t a.1 (randomOracle_run_grows (next a.1) a.2 r hr t a.1 hans)
       rw [liftM_bind] at hout
       change out ∈ support (interp tg initial model
-        (liftM ((SourceCostSpec D R ι).query (.inl (.inr (.inl t)))) >>= fun u => liftM (next u))
-            budget s) at hout
+        (liftM ((SourceCostSpec D R ι).query (.inl (.inr (.inl t)))) >>= fun u =>
+          (liftM (next u) : OracleComp (SourceCostSpec D R ι) α)) budget s) at hout
       rw [interp_ordinary] at hout
       split_ifs at hout with h1
       · rw [ordinaryStep, hparse] at hout

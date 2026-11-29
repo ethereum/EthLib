@@ -7,6 +7,14 @@ from typing import NamedTuple
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
 from ethlib.errors import Discv5Error
+from ethlib.networking.discv5._types import (
+    LocalNode as LocalNode,
+    NodeState as NodeState,
+    PendingRequest as PendingRequest,
+    Randoms as Randoms,
+    SentChallenge as SentChallenge,
+    Session as Session,
+)
 
 # An invalid input raises `Discv5Error`, a `ValueError`.
 
@@ -94,23 +102,29 @@ def answers_request(request: bytes, answer: bytes) -> bool:
 
 
 def node_step(
-    node: tuple, randoms: tuple, now: int, state: tuple, ip: bytes, port: int, packet: bytes
-) -> tuple[tuple, list[bytes]]:
+    node: LocalNode,
+    randoms: Randoms,
+    now: int,
+    state: NodeState,
+    ip: bytes,
+    port: int,
+    packet: bytes,
+) -> tuple[NodeState, list[bytes]]:
     """A node's state after a packet from an endpoint at `now` milliseconds, and its answers."""
     return _native.discv5_node_step(node, randoms, now, state, ip, port, packet)
 
 
 def node_send(
-    node: tuple,
-    randoms: tuple,
+    node: LocalNode,
+    randoms: Randoms,
     now: int,
-    state: tuple,
+    state: NodeState,
     node_id: bytes,
     ip: bytes,
     port: int,
     unknown_key: bytes,
     plaintext: bytes,
-) -> tuple[tuple, list[bytes]]:
+) -> tuple[NodeState, list[bytes]]:
     """A node's state after it sends a request to a peer at `now` milliseconds, and the packet."""
     return _native.discv5_node_send(
         node, randoms, now, state, node_id, ip, port, unknown_key, plaintext
@@ -213,6 +227,12 @@ __all__ = [
     "answers_request",
     "nodes_match",
     "talk_response",
+    "LocalNode",
+    "Randoms",
+    "Session",
+    "SentChallenge",
+    "PendingRequest",
+    "NodeState",
     "node_step",
     "node_send",
     "reencode_message",

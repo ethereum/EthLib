@@ -1,17 +1,13 @@
 """Tests of `check_fork_cap.py` on small repositories in a temporary directory."""
 
-import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
 
+import check_fork_cap as cap
+
 HERE = Path(__file__).resolve().parent
 
-# Load the script by path: `scripts` is not a package.
-spec = importlib.util.spec_from_file_location("check_fork_cap", HERE / "check_fork_cap.py")
-assert spec and spec.loader
-cap = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(cap)
 
 CAPPED = """\
 /-- The fork, capped. -/

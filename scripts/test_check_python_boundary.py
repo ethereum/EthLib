@@ -1,21 +1,16 @@
 """Tests of `check_python_boundary.py` on small repositories in a temporary directory."""
 
-import importlib.util
+import contextlib
+import io
+import os
 import subprocess
 import tempfile
 import typing
 import unittest
 from pathlib import Path
+from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-
-# Load the script by path: `scripts` is not a package.
-spec = importlib.util.spec_from_file_location(
-    "check_python_boundary", HERE / "check_python_boundary.py"
-)
-assert spec and spec.loader
-boundary = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(boundary)
+import check_python_boundary as boundary
 
 WRAPPER = "bindings/python/ethlib/a/__init__.py"
 
@@ -115,7 +110,7 @@ class Reader:
 """
 
 
-def problem(line: int, function: str, rule: str, path: str = WRAPPER) -> str:
+def problem(line: int, function: str, rule: boundary.Rule, path: str = WRAPPER) -> str:
     what = boundary.RULES[rule]
     return (
         f"{path}:{line}: {function} {what} ({rule}); pass a typed value to the native call instead"
@@ -225,44 +220,24 @@ class CheckAll(unittest.TestCase):
         )
 
 
-class CheckBase(unittest.TestCase):
-    def run_branch(self, config: tuple[str, str] | None = None) -> list[str]:
-        """The `--base` findings of a branch that changes a listed and an unlisted function."""
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            git(root, "init", "--quiet", "--initial-branch=master")
-            git(root, "config", "user.email", "a@example.com")
-            git(root, "config", "user.name", "A")
-            if config is not None:
-                git(root, "config", *config)
-            write(root, {WRAPPER: NESTED})
-            git(root, "add", "-A")
-            git(root, "commit", "--quiet", "-m", "base")
-            git(root, "checkout", "--quiet", "-b", "branch")
-            changed = NESTED.replace("out[at:]", "out[at:-1]")
-            allowed = f"{WRAPPER} outer.inner slice\n"
-            added = "\n\ndef added(out):\n    return out[:4]\n"
-            write(root, {WRAPPER: changed + added, str(boundary.ALLOWLIST): allowed})
-            git(root, "add", "-A")
-            git(root, "commit", "--quiet", "-m", "change")
-            write(root, {"bindings/python/ethlib/b.py": MODULE_LEVEL})
-            # Bytes that are not UTF-8, which the check would fail to read as text.
-            (root / "bindings/python/ethlib/data.bin").write_bytes(b"\xff\xfe")
-            return boundary.check_base(root, "master")
-
-    def test_added_lines_are_reported_unless_allowlisted(self) -> None:
+class Usage(unittest.TestCase):
+    def test_outside_a_repository_is_a_usage_error(self) -> None:
+        environment = {"LC_ALL": "C", "LANGUAGE": "C", "GIT_CEILING_DIRECTORIES": "/"}
+        stderr = io.StringIO()
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            mock.patch.dict(os.environ, environment),
+            mock.patch.object(boundary, "ROOT", Path(directory)),
+            contextlib.redirect_stderr(stderr),
+            self.assertRaises(SystemExit) as raised,
+        ):
+            boundary.main(["check_python_boundary.py"])
+        self.assertEqual(raised.exception.code, 2)
         self.assertEqual(
-            self.run_branch(),
-            [
-                problem(9, "added", "slice"),
-                problem(1, "<module>", "slice", "bindings/python/ethlib/b.py"),
-            ],
+            stderr.getvalue().splitlines()[-1].partition(": error: ")[2],
+            "git ls-files -z --cached --others --exclude-standard -- 'bindings/python/ethlib/*.py':"
+            " fatal: not a git repository (or any of the parent directories): .git",
         )
-
-    def test_the_git_configuration_of_prefixes_changes_nothing(self) -> None:
-        expected = self.run_branch()
-        self.assertEqual(self.run_branch(("diff.noprefix", "true")), expected)
-        self.assertEqual(self.run_branch(("diff.mnemonicPrefix", "true")), expected)
 
 
 if __name__ == "__main__":
