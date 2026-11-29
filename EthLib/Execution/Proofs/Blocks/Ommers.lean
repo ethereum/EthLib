@@ -86,6 +86,8 @@ theorem validateOmmers_daoExtraData {fork : Fork} {config : ChainConfig} {checkS
   intro ommer hm
   obtain ⟨_, -, hcheck⟩ := bind_ok_iff.mp (forM_ok_iff.mp hfirst ommer hm)
   unfold checkOmmerHeader at hcheck
+  -- The fork check comes first, and passes.
+  obtain ⟨_, -, hcheck⟩ := bind_ok_iff.mp hcheck
   -- The extra data check is the last step of the header check of the ommer.
   cases hfind : recent.find? (·.header.number + 1 = ommer.2.number) with
   | none => simp [hfind] at hcheck
@@ -96,6 +98,26 @@ theorem validateOmmers_daoExtraData {fork : Fork} {config : ChainConfig} {checkS
       exact ensure_ok_iff.mp hdao
     · obtain ⟨_, h, -⟩ := bind_ok_iff.mp hcheck
       exact nomatch h
+
+/-- Each valid ommer carries the fork that the chain activates at its number and timestamp.
+
+That fork is before Paris. -/
+theorem validateOmmers_activeFork {fork : Fork} {config : ChainConfig} {checkSeal : Bool}
+    {recent : List RecentBlock} {header : Header fork} {ommers : List ((f : Fork) × Header f)}
+    (h : validateOmmers config checkSeal recent header ommers = .ok ()) :
+    ∀ ommer ∈ ommers,
+      config.activeFork ommer.2.number ommer.2.timestamp.toNat = some ommer.1 ∧
+        ommer.1 < .paris := by
+  unfold validateOmmers at h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, hfirst, -⟩ := bind_ok_iff.mp h
+  intro ommer hm
+  obtain ⟨_, -, hcheck⟩ := bind_ok_iff.mp (forM_ok_iff.mp hfirst ommer hm)
+  unfold checkOmmerHeader at hcheck
+  -- The fork check is the first step of the header check of the ommer.
+  obtain ⟨_, hfork, -⟩ := bind_ok_iff.mp hcheck
+  exact ensure_ok_iff.mp hfork
 
 /-- Two errors with one code come from one constructor. -/
 theorem OmmerError.code_injective (e₁ e₂ : OmmerError) (h : e₁.code = e₂.code) :
