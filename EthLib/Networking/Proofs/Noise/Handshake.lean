@@ -253,13 +253,22 @@ private theorem chainingKey_of_decryptAndHash {s next : SymmetricState} {c p : B
     rw [← h.1]
     rfl
 
+/-- A remote key that the handshake required is present in the state. -/
+private theorem eq_some_of_requireKey_eq_ok {key : Option Key} {k : Key}
+    (h : requireKey key = .ok k) : key = some k := by
+  cases key <;> cases h
+  rfl
+
 /-- Writing message 1 keeps the chaining key, since its one token `e` mixes only into the hash. -/
 theorem chainingKey_writeMessage_of_step_eq_zero {s next : HandshakeState}
     {payload message : ByteArray} (h : writeMessage s payload = .ok (next, message))
     (hs : s.step = 0) : next.symmetric.chainingKey = s.symmetric.chainingKey := by
+  -- `hs` fixes the message pattern, so only the role of the sender is left to match.
   simp only [writeMessage, hs] at h
+  -- Both the token pass and the payload operation succeeded.
   obtain ⟨⟨_, _⟩, tokens, rest⟩ := bind_ok_iff.mp h
   obtain ⟨⟨_, _⟩, payloadOk, result⟩ := bind_ok_iff.mp rest
+  -- The other role throws, and so does a failed length check.
   split at tokens <;> try contradiction
   split at tokens <;> cases tokens
   cases result
@@ -269,10 +278,13 @@ theorem chainingKey_writeMessage_of_step_eq_zero {s next : HandshakeState}
 theorem chainingKey_readMessage_of_step_eq_zero {s next : HandshakeState}
     {message payload : ByteArray} (h : readMessage s message = .ok (next, payload))
     (hs : s.step = 0) : next.symmetric.chainingKey = s.symmetric.chainingKey := by
+  -- `hs` fixes the message pattern; a message over 65535 bytes is an error.
   simp only [readMessage, hs] at h
   split at h <;> try contradiction
+  -- Both the token pass and the payload operation succeeded.
   obtain ⟨⟨_, _⟩, tokens, rest⟩ := bind_ok_iff.mp h
   obtain ⟨⟨_, _⟩, payloadOk, result⟩ := bind_ok_iff.mp rest
+  -- The other role throws, and so does a failed length check.
   split at tokens <;> try contradiction
   split at tokens <;> cases tokens
   cases result
@@ -289,16 +301,20 @@ theorem chainingKey_writeMessage_of_step_eq_one {s next : HandshakeState}
     ∃ re, s.remoteEphemeral = some re ∧ next.symmetric.chainingKey =
       ⟨(hkdf2 ⟨(hkdf2 s.symmetric.chainingKey (packBytes (X25519.x25519 s.ephemeralKey re))).1⟩
         (packBytes (X25519.x25519 s.staticKey re))).1⟩ := by
+  -- `hs` fixes the message pattern, so only the role of the sender is left to match.
   simp only [writeMessage, hs] at h
+  -- Both the token pass and the payload operation succeeded.
   obtain ⟨⟨_, _⟩, tokens, rest⟩ := bind_ok_iff.mp h
   obtain ⟨⟨_, _⟩, payloadOk, result⟩ := bind_ok_iff.mp rest
+  -- The other role throws, and so does a failed length check.
   split at tokens <;> try contradiction
   split at tokens <;> try contradiction
   obtain ⟨re, key, rest⟩ := bind_ok_iff.mp tokens
   obtain ⟨⟨_, _⟩, staticOk, tokenResult⟩ := bind_ok_iff.mp rest
   cases tokenResult
   cases result
-  refine ⟨re, by cases hr : s.remoteEphemeral <;> simp_all [requireKey], ?_⟩
+  -- The token pass read the remote ephemeral key, so the state holds it.
+  refine ⟨re, eq_some_of_requireKey_eq_ok key, ?_⟩
   rw [chainingKey_of_encryptAndHash payloadOk, chainingKey_mixKey,
     chainingKey_of_encryptAndHash staticOk, chainingKey_mixKey]
   rfl
@@ -317,10 +333,13 @@ theorem chainingKey_readMessage_of_step_eq_one {s next : HandshakeState}
       next.symmetric.chainingKey =
         ⟨(hkdf2 ⟨(hkdf2 s.symmetric.chainingKey (packBytes (X25519.x25519 s.ephemeralKey re))).1⟩
           (packBytes (X25519.x25519 s.ephemeralKey rs))).1⟩ := by
+  -- `hs` fixes the message pattern; a message over 65535 bytes is an error.
   simp only [readMessage, hs] at h
   split at h <;> try contradiction
+  -- Both the token pass and the payload operation succeeded.
   obtain ⟨⟨_, _⟩, tokens, rest⟩ := bind_ok_iff.mp h
   obtain ⟨⟨_, _⟩, payloadOk, result⟩ := bind_ok_iff.mp rest
+  -- The other role throws, and so does a failed length check.
   split at tokens <;> try contradiction
   split at tokens <;> try contradiction
   obtain ⟨⟨_, _⟩, staticOk, rest⟩ := bind_ok_iff.mp tokens
@@ -340,16 +359,20 @@ theorem chainingKey_writeMessage_of_step_eq_two {s next : HandshakeState}
     (hs : s.step = 2) :
     ∃ re, s.remoteEphemeral = some re ∧ next.symmetric.chainingKey =
       ⟨(hkdf2 s.symmetric.chainingKey (packBytes (X25519.x25519 s.staticKey re))).1⟩ := by
+  -- `hs` fixes the message pattern, so only the role of the sender is left to match.
   simp only [writeMessage, hs] at h
+  -- Both the token pass and the payload operation succeeded.
   obtain ⟨⟨_, _⟩, tokens, rest⟩ := bind_ok_iff.mp h
   obtain ⟨⟨_, _⟩, payloadOk, result⟩ := bind_ok_iff.mp rest
+  -- The other role throws, and so does a failed length check.
   split at tokens <;> try contradiction
   split at tokens <;> try contradiction
   obtain ⟨re, key, rest⟩ := bind_ok_iff.mp tokens
   obtain ⟨⟨_, _⟩, staticOk, tokenResult⟩ := bind_ok_iff.mp rest
   cases tokenResult
   cases result
-  refine ⟨re, by cases hr : s.remoteEphemeral <;> simp_all [requireKey], ?_⟩
+  -- The token pass read the remote ephemeral key, so the state holds it.
+  refine ⟨re, eq_some_of_requireKey_eq_ok key, ?_⟩
   rw [chainingKey_of_encryptAndHash payloadOk, chainingKey_mixKey,
     chainingKey_of_encryptAndHash staticOk]
 
@@ -364,10 +387,13 @@ theorem chainingKey_readMessage_of_step_eq_two {s next : HandshakeState}
     next.remoteEphemeral = s.remoteEphemeral ∧ ∃ rs, next.remoteStatic = some rs ∧
       next.symmetric.chainingKey =
         ⟨(hkdf2 s.symmetric.chainingKey (packBytes (X25519.x25519 s.ephemeralKey rs))).1⟩ := by
+  -- `hs` fixes the message pattern; a message over 65535 bytes is an error.
   simp only [readMessage, hs] at h
   split at h <;> try contradiction
+  -- Both the token pass and the payload operation succeeded.
   obtain ⟨⟨_, _⟩, tokens, rest⟩ := bind_ok_iff.mp h
   obtain ⟨⟨_, _⟩, payloadOk, result⟩ := bind_ok_iff.mp rest
+  -- The other role throws, and so does a failed length check.
   split at tokens <;> try contradiction
   split at tokens <;> try contradiction
   obtain ⟨⟨_, _⟩, staticOk, rest⟩ := bind_ok_iff.mp tokens
