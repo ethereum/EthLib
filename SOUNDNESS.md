@@ -768,9 +768,15 @@ A list of distinct indices has at most `2^32` entries, since there are `2^32` in
 The bound grows with `n`, and at `n = 2^32` it is about `2^-448`, so it is below `2^-447` for every list.
 That figure is computed from the bound, and no theorem states it.
 The proof of `prEvent_outputs_keccak256With_le_add` applies `Indifferentiable.prEvent_le_add` (`Proofs/Indifferentiability.lean`) to the hash calls of the outputs, then `run_outputs_evalDistEq` with the empty cache.
-`isQueryBound_mapM_oracleHash` (`Proofs/Vrf/Oracle.lean`) bounds the cost of hash calls on a list of inputs by the sum of their costs, here `n` blocks.
+`isQueryBound_mapM` (`Proofs/Vrf/Oracle.lean`) bounds the cost of computations on the members of a list by the sum of their bounds, here `n` blocks.
 `prEvent_outputs_pair_keccak256With_le_add` follows from `prEvent_outputs_keccak256With_le_add` at the two indices, where two independent uniform values give the product of the two probabilities.
-Over the permutation, no theorem covers the outputs together with other hashes, such as those of the tree.
+`prEvent_seedOutputs_keccak256With_le_add` (`Proofs/Vrf/SeedOutputPermutation.lean`) states the list case for the tree of a seed fixed before the draw, whose secrets are hashed with the same permutation.
+A secret input has 49 bytes too (`size_secretInput`, `Proofs/Vrf/KeyGen.lean`), so `isQueryBound_mapM` counts two blocks per index, and with `n` indices the bound is `spongeIndiffBound (2 ^ 1600) (2 ^ 512) (2 * n)`.
+That bound is `2 n (2 n - 1) / 2^1601 + (4 n^2 + 2 n) / 2^512`, which grows with `n` and is about `2^-446` at `n = 2^32`, so it is below `2^-445` for every list.
+That figure is computed from the bound, and no theorem states it.
+The proof of `prEvent_seedOutputs_keccak256With_le_add` applies `Indifferentiable.prEvent_le_add` to the hash calls of the secrets and the outputs, then `run_seedOutputs_evalDistEq` with the empty cache.
+Over the permutation, no theorem covers an event on the outputs together with other hashes.
+Such hashes are the secrets of a seed, or the leaf and node hashes of the tree.
 Carrying these permutation bounds over to Keccak-f[1600] is an idealisation of A4, not a theorem.
 These theorems say nothing about a holder that chooses its secret after the oracle answered one of those inputs, or after the permutation was drawn.
 Such a holder can grind index by index, at about `2^k` hashes per index for a threshold of one in `2^k`.
@@ -9122,9 +9128,10 @@ The codeword searches of each scheme share the bullet of that scheme:
 - VRF output independence over a permutation: Keccak-f[1600] is a uniform permutation of the `2^1600` states, drawn once.
   The Keccak-256 calls of the outputs use that permutation in place of Keccak-f[1600].
   The secret, a list of distinct indices and an event on their outputs are fixed before the permutation is drawn.
+  For the tree of a seed, the seed is fixed instead of the secret, and the Keccak-256 calls of its secrets use that permutation too.
   No party evaluates the permutation beyond those calls, and the event cannot depend on its other values, such as the root of the tree.
-  The theorems say nothing about a secret that depends on the permutation.
-  A secret chosen after the permutation was drawn, or hashed from a seed, is such a secret.
+  The theorems say nothing about a secret that depends on the permutation, except one hashed with that permutation from a seed fixed before the draw.
+  A secret chosen after the permutation was drawn, or hashed from a seed chosen after it, is such a secret.
   They say nothing either about an attack that uses the structure of Keccak-f[1600].
 - BLS: the hash to G2 under the message tag is a random oracle onto the multiples of `g2`, and the hash under the key tag of the proof-of-possession scheme is an independent random oracle onto the same group.
   The two tags differ, as §3.3.1 of the BLS draft requires.

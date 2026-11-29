@@ -49,10 +49,11 @@ theorem prEvent_outputs_keccak256With_le_add (secret : Digest) (indices : List U
       (fun π msg => Id.run (keccak256With (fun S => pure (π S)) msg)) keccak256Cost
       (spongeIndiffBound (2 ^ 1600) (2 ^ 512)) :=
     keccak256_indifferentiable
-  have hcost := isQueryBound_mapM_oracleHash keccak256Cost indices fun i => outputInput i secret
   -- An output input has 49 bytes, so each hash call costs one block.
-  rw [show (indices.map fun i => keccak256Cost (outputInput i secret)).sum = indices.length by
-    simp [keccak256Cost, blockCount, RATE_256]] at hcost
+  have hcost := isQueryBound_mapM keccak256Cost indices
+    (fun i => oracleHash (outputInput i secret)) (fun _ => 1) fun _ _ => by
+      simp [oracleHash, keccak256Cost, blockCount, RATE_256]
+  rw [show (indices.map fun _ => 1).sum = indices.length by simp] at hcost
   obtain ⟨hle, hge⟩ := hind.prEvent_le_add hcost P
   -- With a random oracle from an empty cache, the outputs are independent uniform values.
   rw [(run_outputs_evalDistEq secret indices ∅ distinct fun _ _ => rfl).prEvent_eq] at hle hge

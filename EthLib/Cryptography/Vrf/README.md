@@ -147,6 +147,7 @@ Over a uniform permutation in place of Keccak-f[1600], events on two such output
 Over that permutation, an event on `n` such outputs holds with its chance for independent uniform values, up to `n (n - 1) / 2^1601 + (n^2 + n) / 2^512`, below `2^-447` (`prEvent_outputs_keccak256With_le_add`, `OutputPermutation.lean`).
 Both bounds hold for a secret, the indices and the events, fixed before the permutation is drawn.
 A secret hashed from a seed depends on the permutation, so neither bound covers it.
+With a seed fixed before the draw, and its secrets hashed with the permutation, the bound for `n` outputs is `2 n (2 n - 1) / 2^1601 + (4 n^2 + 2 n) / 2^512`, below `2^-445` (`prEvent_seedOutputs_keccak256With_le_add`, `SeedOutputPermutation.lean`).
 
 The binding and uniqueness guarantees hold for a tree built from a seed (`KeyGen.lean`).
 That tree verifies at every index, with the output of that index's secret (`verify_prove`).
