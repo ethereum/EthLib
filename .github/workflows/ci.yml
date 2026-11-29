@@ -402,7 +402,15 @@ jobs:
       # No Lean check here builds in the root package; a fixture package builds in a temporary one.
       - name: verification checks
         if: ${{ !cancelled() }}
-        run: uv run --no-project --python 3.12 python scripts/run_build_checks.py
+        shell: bash
+        env:
+          BINDINGS_OUTCOME: ${{ steps.bindings.outcome }}
+        run: |
+          args=()
+          if [ "$BINDINGS_OUTCOME" = "success" ]; then
+            args+=(--with-bindings)
+          fi
+          uv run --no-project --python 3.12 python scripts/run_build_checks.py "${args[@]}"
 
       # A separate package that requires EthLib, as a downstream project does, must still build.
       # EthLib is built above, so this elaborates one small file, in a few seconds.
@@ -820,7 +828,8 @@ jobs:
       - name: proof shards
         run: uv run --no-sync python scripts/proof_shards.py check
 
-      # The tests of every script, which the scripts import by name.
+      # The tests of every script, which import the scripts by name.
+      # The build job runs the regressions of the Lake pipeline, which need a Lean toolchain.
       - name: scripts, unit tests
         run: uv run --no-sync python -m unittest discover -s scripts
 

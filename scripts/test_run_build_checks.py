@@ -16,8 +16,16 @@ def python_check(name: str, code: str) -> Check:
 
 
 class RunBuildChecksTests(unittest.TestCase):
+    def test_build_checks_respects_optional_flags(self) -> None:
+        base = {check.name for check in build_checks()}
+        self.assertIn("known answers", base)
+        self.assertNotIn("build pipeline regressions", base)
+
+        full = {check.name for check in build_checks(with_bindings=True)}
+        self.assertEqual(full - base, {"build pipeline regressions"})
+
     def test_build_checks_lists_every_check(self) -> None:
-        names = [check.name for check in build_checks()]
+        names = [check.name for check in build_checks(with_bindings=True)]
         expected = [
             "theorem check fixtures",
             "module system regression",
@@ -31,6 +39,7 @@ class RunBuildChecksTests(unittest.TestCase):
             "defaulting accessors",
             "specification theorems",
             "rule history",
+            "build pipeline regressions",
         ]
         self.assertEqual(names, expected)
 

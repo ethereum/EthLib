@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# The Python environment that the bindings step installs.
+UV_SYNCED = ("uv", "run", "--no-sync", "python")
 
 
 @dataclass(frozen=True)
@@ -30,11 +32,10 @@ class CheckResult:
     output: str
 
 
-def build_checks() -> list[Check]:
+def build_checks(*, with_bindings: bool = False) -> list[Check]:
     """Return the independent verification checks, in the order they are submitted."""
-    # The unit tests of the scripts need no build, so the python job runs them.
     # The slow fixture scripts come first, so they start first.
-    checks: list[Check] = [
+    checks = [
         Check("theorem check fixtures", ("bash", "scripts/test_check_theorems.sh")),
         Check("module system regression", ("bash", "scripts/test_module_system.sh")),
         Check("rule history fixtures", ("bash", "scripts/test_rule_history.sh")),
@@ -55,6 +56,19 @@ def build_checks() -> list[Check]:
         # A pull request that changes a line names the source that requires it.
         Check("rule history", ("lake", "env", ".lake/build/bin/rule-history", "--check")),
     ]
+    if with_bindings:
+        # These regressions build a Lean project with Lake, and import the test extra.
+        # Their file name keeps them out of the unit tests that the python job discovers.
+        pipeline = (
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            "scripts",
+            "-p",
+            "build_pipeline_regressions.py",
+        )
+        checks.append(Check("build pipeline regressions", (*UV_SYNCED, *pipeline)))
     return checks
 
 
@@ -110,10 +124,13 @@ def main(argv: list[str] | None = None) -> int:
     """Run the checks, print one line per check, then the output of each failure."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workers", type=positive_int, default=min(4, os.cpu_count() or 1))
+    parser.add_argument(
+        "--with-bindings", action="store_true", help="also run the tests that need the bindings"
+    )
     args = parser.parse_args(argv)
 
     wall_start = time.monotonic()
-    results = run_all(build_checks(), workers=args.workers)
+    results = run_all(build_checks(with_bindings=args.with_bindings), workers=args.workers)
     wall_seconds = time.monotonic() - wall_start
 
     failures = [result for result in results if result.returncode != 0]
