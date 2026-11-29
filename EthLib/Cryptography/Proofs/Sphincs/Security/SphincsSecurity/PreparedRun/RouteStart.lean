@@ -34,6 +34,26 @@ attribute [local instance] sampleCellFintypeInst sampleCellDecEq hiddenTableSamp
     highsSampleable
   remainingSampleable
 
+/-- From any knowledge and cache, the capped game's stopped win is the rich program's `RichWin`. -/
+private theorem stopped_win_eq_richWin {A : Type}
+    {model : HiddenRows.Model HashInput HashOutput A HiddenGraph.Coordinate}
+    {adversary : Adversary} {q : Nat} {parameter : PublicParameter} {data : PublicData}
+    (known : HiddenReveal.Knowledge HiddenGraph.Coordinate) (cache : QueryCache HashSpec) :
+    Pr{let x ← Option.map Prod.fst <$> HiddenOutside.stoppedExperiment model
+        (erase (trace (cap (costGame parameter data adversary) q))) known cache}[StopOr Win x] =
+      Pr{let x ← HiddenOutside.stoppedExperiment model
+          (erase (trace (richProgram adversary q parameter data))) known cache}[
+        StopOr RichWin x] := by
+  rw [probEvent_stopOr_map]
+  unfold HiddenOutside.stoppedExperiment
+  refine probEvent_bind_congr₂ _ _ _ _ _ fun table => ?_
+  rw [cap_costGame_eq, trace_map, erase_map, outside_stopped_map, probEvent_stopOr_map]
+  apply prEvent_congr
+  intro result
+  rcases result with _ | ⟨⟨⟨outcome, reveals⟩, entries⟩, cache⟩
+  · rfl
+  · cases outcome <;> simp [HiddenReveal.StopOr, Function.comp_def, Win, RichWin]
+
 set_option maxRecDepth 100000 in
 /-- The seed-free win is at most the win in the stopped prepared world. -/
 theorem seedFree_le_prep (adversary : Adversary) (q : Nat) (steps : Message → Randomness) :
@@ -54,34 +74,14 @@ theorem seedFree_le_prep (adversary : Adversary) (q : Nat) (steps : Message → 
   refine probEvent_bind_congr₂ _ _ _ _ _ fun fixed => ?_
   refine probEvent_bind_congr₂ _ _ _ _ _ fun highs => ?_
   refine probEvent_bind_congr₂ _ _ _ _ _ fun remaining => ?_
-  have hshort : OnlyShort (HiddenCost.erase (HiddenCost.trace
-      (sampleProgram (internalize adversary) q steps parameterOutput fixed highs remaining))) :=
-    OnlyC.erase (OnlyC.trace (OnlyC.cap (OnlyC.costGame (truncateHash parameterOutput)
-      (GraphView.publicData (labelsOf (splitMaterial parameterOutput highs remaining fixed)
-        (splitAnswers highs remaining fixed)) steps) adversary) q))
   unfold outsideFn
   rw [(evalDist_stoppedExperiment_prep (sampleModel parameterOutput highs) _
       (truncateHash parameterOutput)
-      (sampleData parameterOutput fixed highs remaining) _ hshort _).prEvent_eq]
+      (sampleData parameterOutput fixed highs remaining)
+      (erase (trace (sampleProgram (internalize adversary) q steps _ _ _ _)))
+      (OnlyC.erase (OnlyC.trace (OnlyC.cap (OnlyC.costGame _ _ adversary) q))) _).prEvent_eq]
   refine probEvent_bind_congr₂ _ _ _ _ _ fun prepared => ?_
-  rw [probEvent_stopOr_map]
-  unfold HiddenOutside.stoppedExperiment
-  refine probEvent_bind_congr₂ _ _ _ _ _ fun table => ?_
-  have hprog : sampleProgram (internalize adversary) q steps parameterOutput fixed highs remaining =
-      (fun result => Option.map outcomeWins result.1) <$> richProgram (internalize adversary) q
-        (truncateHash parameterOutput) (sampleData parameterOutput fixed highs remaining steps) :=
-    cap_costGame_eq _ _ _ _
-  rw [hprog, trace_map, erase_map, outside_stopped_map, probEvent_stopOr_map]
-  have hevent : (HiddenReveal.StopOr ((Win ∘ Prod.fst) ∘ fun result :
-      ((Option Outcome × List HiddenGraph.Coordinate) × List (Entry HashInput)) ×
-          QueryCache HashSpec =>
-        ((Option.map outcomeWins result.1.1.1, result.1.2), result.2))) =
-      HiddenReveal.StopOr RichWin := by
-    funext result
-    rcases result with _ | ⟨⟨⟨outcome, reveals⟩, entries⟩, cache⟩
-    · rfl
-    · rcases outcome with _ | value <;> simp [HiddenReveal.StopOr, Win, RichWin]
-  rw [hevent]
+  exact stopped_win_eq_richWin (knownOf (truncateHash parameterOutput) fixed) prepared.2
 
 set_option maxRecDepth 100000 in
 /-- The seed-free win is at most the win in the stopped prepared world.
@@ -112,35 +112,15 @@ theorem seedFree_le_exposeP (adversary : Adversary) (q : Nat) (steps : Message �
   refine probEvent_bind_congr₂ _ _ _ _ _ fun fixed => ?_
   refine probEvent_bind_congr₂ _ _ _ _ _ fun highs => ?_
   refine probEvent_bind_congr₂ _ _ _ _ _ fun remaining => ?_
-  have hshort : OnlyShort (HiddenCost.erase (HiddenCost.trace
-      (sampleProgram (internalize adversary) q steps parameterOutput fixed highs remaining))) :=
-    OnlyC.erase (OnlyC.trace (OnlyC.cap (OnlyC.costGame (truncateHash parameterOutput)
-      (GraphView.publicData (labelsOf (splitMaterial parameterOutput highs remaining fixed)
-        (splitAnswers highs remaining fixed)) steps) adversary) q))
   unfold outsideFn
   rw [(evalDist_expose_prep (sampleModel parameterOutput highs) _ (truncateHash parameterOutput)
       (keyMessages (sampleData parameterOutput fixed highs remaining))
-      (fun key => shortMessage_keyMessage _ _ _ _) _ hshort _
+      (fun key => shortMessage_keyMessage _ _ _ _)
+      (erase (trace (sampleProgram (internalize adversary) q steps _ _ _ _)))
+      (OnlyC.erase (OnlyC.trace (OnlyC.cap (OnlyC.costGame _ _ adversary) q))) _
       (aboveList (truncateHash parameterOutput))).prEvent_eq]
   refine probEvent_bind_congr₂ _ _ _ _ _ fun prepared => ?_
   refine probEvent_bind_congr₂ _ _ _ _ _ fun known => ?_
-  rw [probEvent_stopOr_map]
-  unfold HiddenOutside.stoppedExperiment
-  refine probEvent_bind_congr₂ _ _ _ _ _ fun table => ?_
-  have hprog : sampleProgram (internalize adversary) q steps parameterOutput fixed highs remaining =
-      (fun result => Option.map outcomeWins result.1) <$> richProgram (internalize adversary) q
-        (truncateHash parameterOutput) (sampleData parameterOutput fixed highs remaining steps) :=
-    cap_costGame_eq _ _ _ _
-  rw [hprog, trace_map, erase_map, outside_stopped_map, probEvent_stopOr_map]
-  have hevent : (HiddenReveal.StopOr ((Win ∘ Prod.fst) ∘ fun result :
-      ((Option Outcome × List HiddenGraph.Coordinate) × List (Entry HashInput)) ×
-          QueryCache HashSpec =>
-        ((Option.map outcomeWins result.1.1.1, result.1.2), result.2))) =
-      HiddenReveal.StopOr RichWin := by
-    funext result
-    rcases result with _ | ⟨⟨⟨outcome, reveals⟩, entries⟩, cache⟩
-    · rfl
-    · rcases outcome with _ | value <;> simp [HiddenReveal.StopOr, Win, RichWin]
-  rw [hevent]
+  exact stopped_win_eq_richWin known prepared.2
 
 end SphincsSecurity.Security.HiddenBridge
