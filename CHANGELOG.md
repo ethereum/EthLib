@@ -1441,6 +1441,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Python, the type stub of the extension marks the parameters of every method positional-only, as the extension reads them, and types each integer constant as `Final[int]`.
+  A name that the extension lacks is now a type error, where the stub typed it `int`.
+  Each shared type has one definition, and `lake exe gen-bindings` writes those of the Lean table of bindings.
+  `ethlib.consensus` gains `ApiAnswer` and exports `ApiQuery`, `ForkChoiceStep` and `api_resolve`, and `ethlib.networking.discv5` gains `LocalNode`, `Randoms`, `Session`, `SentChallenge`, `PendingRequest` and `NodeState`.
+  Only type checkers see the change: `discv5.node_step` and `discv5.node_send` take and return a `NodeState` where they took any tuple, `consensus.api_resolve` returns `list[ApiAnswer]`, and `engine.new_payload_on_chain` returns both encodings or neither.
+
 - An mplex session keeps only its open streams, in one tree map per opener, and a stream leaves once both directions are closed, by a close each way or by a reset of either side (part of [#5105](https://github.com/ethereum/EthLib/issues/5105)).
   Each side's new stream IDs must be at least one above every ID it opened, so a NewStream on a closed ID, or below a later one, is `reusedId`.
   A frame of the peer on a closed stream is dropped, and a frame of this side on one raises the new error `closedStream`, code 104.
