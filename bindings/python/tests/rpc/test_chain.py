@@ -323,6 +323,28 @@ def test_trace_bad_config(config: dict[str, object], data: str) -> None:
     assert answer["error"] == {"code": -32602, "message": "Invalid params", "data": data}
 
 
+@pytest.mark.parametrize(
+    ("limit", "error"),
+    [
+        ("0e-4294967296", None),
+        ("1e-4294967296", "limit: not an integer"),
+        ("-1e-4294967296", "limit: not an integer"),
+    ],
+    ids=["zero", "fraction", "negative-fraction"],
+)
+def test_trace_limit_with_a_huge_exponent(limit: str, error: str | None) -> None:
+    """A limit with a negative exponent of 2^32 reads at once: 0 is no limit, 1 is a fraction."""
+    # JSON text, since a Python float of this size is zero.
+    params = f'["{_TRACED}", {{"limit": {limit}}}]'
+    answer = _answer(
+        f'{{"jsonrpc": "2.0", "id": 1, "method": "debug_traceTransaction", "params": {params}}}'
+    )
+    if error is None:
+        assert answer["result"] == _call("debug_traceTransaction", [_TRACED])
+    else:
+        assert answer["error"] == {"code": -32602, "message": "Invalid params", "data": error}
+
+
 def _entry(**fields: object) -> dict[str, object]:
     """A valid StructLog entry, with some fields replaced."""
     return {"pc": 0, "op": "STOP", "gas": 0, "gasCost": 0, "depth": 1} | fields

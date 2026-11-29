@@ -268,6 +268,23 @@ def test_percentiles_accepted(percentiles: list[float]) -> None:
     assert len(got["reward"][0]) == len(percentiles)
 
 
+def test_percentile_with_a_huge_exponent() -> None:
+    """A percentile with a negative exponent of 2^32 is tiny, and reads at once."""
+    # JSON text, since a Python float of this size is zero.
+    request = (
+        '{"jsonrpc": "2.0", "id": 1, "method": "eth_feeHistory", "params": ["0x1", "latest", %s]}'
+    )
+    (tiny,) = replay_chain().serve([request % "[1e-4294967296, 1e-4294967295, 50]"])
+    (small,) = replay_chain().serve([request % "[1e-9, 1e-8, 50]"])
+    assert tiny is not None
+    assert json.loads(tiny) == json.loads(str(small))
+    # Equal tiny percentiles still compare, and a large mantissa is still below 100.
+    (equal,) = replay_chain().serve([request % "[1e-4294967296, 1e-4294967296]"])
+    assert json.loads(str(equal))["error"]["data"] == "rewardPercentiles: not strictly increasing"
+    (large,) = replay_chain().serve([request % "[1000e-4294967296]"])
+    assert "result" in json.loads(str(large))
+
+
 INVALID_PARAMS: Final = {"code": -32602, "message": "Invalid params"}
 
 # Each request that fails, with its whole error object.

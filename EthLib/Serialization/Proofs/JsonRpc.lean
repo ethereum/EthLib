@@ -1304,10 +1304,33 @@ theorem hasOnly_of_perm {fs pairs : List (String × Lean.Json)} {names : List St
 
 /-! ## The error object -/
 
+/-- A multiple of `10^e` other than 0 has a binary logarithm of at least `e`. -/
+private theorem le_log2_of_emod_eq_zero {m : Int} {e : Nat} (hm : m ≠ 0) (h : m % 10 ^ e = 0) :
+    e ≤ m.natAbs.log2 := by
+  have hd : (10 : Int) ^ e ∣ m := Int.dvd_of_emod_eq_zero h
+  have hn : 10 ^ e ∣ m.natAbs := by
+    have := Int.natAbs_dvd_natAbs.mpr hd
+    simpa [Int.natAbs_pow] using this
+  have hle : 10 ^ e ≤ m.natAbs := Nat.le_of_dvd (Int.natAbs_pos.mpr hm) hn
+  rw [Nat.le_log2 (by omega)]
+  exact Nat.le_trans (Nat.pow_le_pow_left (by decide) e) hle
+
+/-- The integer reader on a number tests only whether `10^e` divides the mantissa. -/
+private theorem integer_num (what : String) (m : Int) (e : Nat) :
+    integer what (.num ⟨m, e⟩) =
+      if m % 10 ^ e = 0 then pure (m / 10 ^ e) else reject s!"{what}: not an integer" := by
+  by_cases h0 : m = 0
+  · subst h0
+    simp [integer]
+  · by_cases hl : m.natAbs.log2 < e
+    · have h : m % 10 ^ e ≠ 0 := fun h => absurd (le_log2_of_emod_eq_zero h0 h) (by omega)
+      simp [integer, h0, hl, h]
+    · simp [integer, h0, hl]
+
 /-- The integer reader reads back the number that an integer writes. -/
 theorem integer_fromInt (what : String) (c : Int) :
     integer what (.num (.fromInt c)) = .ok c := by
-  simp [integer, Lean.JsonNumber.fromInt]
+  simp [integer_num, Lean.JsonNumber.fromInt]
   rfl
 
 /-- The reader of error objects reads back the error object that the writer writes for any error.
@@ -1374,13 +1397,13 @@ theorem integer_eq_ok_iff {what : String} {j : Lean.Json} {i : Int} :
     constructor
     · intro hi
       by_cases h : m % 10 ^ e = 0
-      · simp only [integer, h, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at hi
+      · simp only [integer_num, h, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at hi
         exact ⟨m, e, rfl, h, hi.symm⟩
-      · simp [integer, h, reject, throw, throwThe, MonadExceptOf.throw] at hi
+      · simp [integer_num, h, reject, throw, throwThe, MonadExceptOf.throw] at hi
     · rintro ⟨m', e', heq, h, rfl⟩
       simp only [Lean.Json.num.injEq, Lean.JsonNumber.mk.injEq] at heq
       obtain ⟨rfl, rfl⟩ := heq
-      simp [integer, h, pure, Except.pure]
+      simp [integer_num, h, pure, Except.pure]
   | _ => simp [integer, reject, throw, throwThe, MonadExceptOf.throw]
 
 /-- A JSON value reads as an error object exactly when it is an object with no unknown member.
