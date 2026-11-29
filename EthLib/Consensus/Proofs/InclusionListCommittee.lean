@@ -192,7 +192,7 @@ private theorem epochSlots_spec {start : Slot} {count : UInt64}
       rw [value _ (by omega)]
       omega
 
-/-- A successful assignment searches the slots of the epoch without overflow. -/
+/-- A successful assignment is the search of the slots of its epoch, which end below `2 ^ 64`. -/
 private theorem firstInclusionListSlot_of_assignment {epoch : Epoch} {start : Slot}
     {result : Option Slot} (first : computeStartSlotAtEpoch preset epoch = .ok start)
     (found : getInclusionListCommitteeAssignment state epoch validator = .ok result) :
@@ -206,7 +206,8 @@ private theorem firstInclusionListSlot_of_assignment {epoch : Epoch} {start : Sl
   split at found
   · cases found
   obtain ⟨slots, listed, searched⟩ := bind_ok_iff.mp found
-  obtain ⟨fits, rfl⟩ := epochSlots_eq_ok_of_start first (mapError_ok_iff.mp listed)
+  rw [liftArith, mapError_ok_iff] at listed
+  obtain ⟨fits, rfl⟩ := epochSlots_eq_ok_of_start first listed
   exact ⟨fits, searched⟩
 
 /-- An assignment names the first slot of the epoch whose committee seats the validator.
