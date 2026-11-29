@@ -114,6 +114,18 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      # A tag publishes only a commit on master, so a release holds only merged changes.
+      - name: check that the tagged commit is on master
+        if: github.ref_type == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          git fetch --no-tags origin +refs/heads/master:refs/remotes/origin/master
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then
+            echo "::error::the tag $TAG names $GITHUB_SHA, which is not on master"
+            exit 1
+          fi
+
       - name: Set up uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
