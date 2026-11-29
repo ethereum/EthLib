@@ -1081,7 +1081,7 @@ theorem FloorTrace.run_of_le_cap_general
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     (i : ValidatorIndex) (v : Validator)
     (initial : x.state.validators.data[i.toNat]? = some v)
-    -- A fixed fork also admits a key without an assigned activation epoch.
+    -- The key has an assigned activation, or the run starts from Electra or stays on one fork.
     (route : (v.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .pectra ≤ x.fork) ∨
       y.fork ≤ x.fork)
     -- The floor is at most the key's largest effective balance at the start.
