@@ -1,7 +1,6 @@
 """Tests of `fetch_archives.py` on small archives in a temporary directory."""
 
 import hashlib
-import importlib.util
 import io
 import re
 import tarfile
@@ -10,13 +9,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-
-# Load the script by path: `scripts` is not a package.
-spec = importlib.util.spec_from_file_location("fetch_archives", HERE / "fetch_archives.py")
-assert spec and spec.loader
-fetch = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(fetch)
+import fetch_archives as fetch
 
 MEMBERS = {
     "./fixtures/a/one.json": b"one",

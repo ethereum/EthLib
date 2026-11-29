@@ -94,7 +94,7 @@ From the repository root, run the soundness checks used by CI:
 
 ```bash
 uv run --no-project --python 3.12 python scripts/soundness_facts.py --check
-uv run --no-project --python 3.12 python -m unittest scripts/test_soundness_facts.py
+uv run --no-project --python 3.12 python -m unittest discover -s scripts -p 'test_soundness_facts.py'
 ```
 
 These checks use only the standard library.

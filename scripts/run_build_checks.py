@@ -10,9 +10,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-UV_PY312 = ("uv", "run", "--no-project", "--python", "3.12", "python")
-# The Python environment that the bindings step installs.
-UV_SYNCED = ("uv", "run", "--no-sync", "python")
 
 
 @dataclass(frozen=True)
@@ -33,13 +30,9 @@ class CheckResult:
     output: str
 
 
-def unittest_discover(pattern: str, python: tuple[str, ...] = UV_PY312) -> tuple[str, ...]:
-    """Return the command that runs the unit tests of `scripts` matching `pattern`."""
-    return (*python, "-m", "unittest", "discover", "-s", "scripts", "-p", pattern)
-
-
-def build_checks(*, with_bindings: bool = False) -> list[Check]:
+def build_checks() -> list[Check]:
     """Return the independent verification checks, in the order they are submitted."""
+    # The unit tests of the scripts need no build, so the python job runs them.
     # The slow fixture scripts come first, so they start first.
     checks: list[Check] = [
         Check("theorem check fixtures", ("bash", "scripts/test_check_theorems.sh")),
@@ -61,27 +54,6 @@ def build_checks(*, with_bindings: bool = False) -> list[Check]:
         # Each fork-indexed rule must compute the values in tests/execution/history/rules.tsv.
         # A pull request that changes a line names the source that requires it.
         Check("rule history", ("lake", "env", ".lake/build/bin/rule-history", "--check")),
-    ]
-    if with_bindings:
-        # These tests import the test extra, which only the bindings step installs.
-        checks.append(
-            Check(
-                "build pipeline regressions",
-                unittest_discover("test_build_pipeline.py", UV_SYNCED),
-            )
-        )
-    checks += [
-        Check("timing report fixtures", unittest_discover("test_build_timing.py")),
-        Check(
-            "theorem baseline fixtures",
-            (*UV_PY312, "-m", "unittest", "scripts/test_check_theorems_baseline.py"),
-        ),
-        Check(
-            "runtime object selection regressions",
-            (*UV_PY312, "-m", "unittest", "scripts/test_setup_runtime.py"),
-        ),
-        Check("proof shard check", (*UV_PY312, "scripts/proof_shards.py", "check")),
-        Check("proof shard regressions", unittest_discover("test_proof_shards.py")),
     ]
     return checks
 
@@ -138,13 +110,10 @@ def main(argv: list[str] | None = None) -> int:
     """Run the checks, print one line per check, then the output of each failure."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workers", type=positive_int, default=min(4, os.cpu_count() or 1))
-    parser.add_argument(
-        "--with-bindings", action="store_true", help="also run the tests that need the bindings"
-    )
     args = parser.parse_args(argv)
 
     wall_start = time.monotonic()
-    results = run_all(build_checks(with_bindings=args.with_bindings), workers=args.workers)
+    results = run_all(build_checks(), workers=args.workers)
     wall_seconds = time.monotonic() - wall_start
 
     failures = [result for result in results if result.returncode != 0]

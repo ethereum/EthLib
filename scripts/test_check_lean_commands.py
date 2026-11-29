@@ -1,19 +1,13 @@
 """Tests of `check_lean_commands.py` on small repositories in a temporary directory."""
 
-import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
 
+import check_lean_commands as commands
+
 HERE = Path(__file__).resolve().parent
 
-# Load the script by path: `scripts` is not a package.
-spec = importlib.util.spec_from_file_location(
-    "check_lean_commands", HERE / "check_lean_commands.py"
-)
-assert spec and spec.loader
-commands = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(commands)
 
 PRINT = """\
 theorem t : True := trivial

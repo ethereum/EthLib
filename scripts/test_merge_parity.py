@@ -1,18 +1,11 @@
 """Tests of `merge_parity.py` on shard counts written here."""
 
-import importlib.util
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-
-# Load the script by path: `scripts` is not a package.
-spec = importlib.util.spec_from_file_location("merge_parity", HERE / "merge_parity.py")
-assert spec and spec.loader
-merge = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(merge)
+import merge_parity as merge
 
 ROW = "execution-spec-tests - Osaka state_test"
 CATALOGUE = {ROW: {"rank": 17, "cases": 5, "runnable": 4, "plan": "later"}}
