@@ -68,6 +68,7 @@ theorem popCallOperands_fails {kind : CallKind} {evm : Evm fork Meter} {l : Nat}
 theorem callStep_fails {kind : CallKind} {evm : Evm fork Meter} {e : EvmError}
     (h : callStep kind evm = .error e) :
     FailsByTables (if kind.sendsValue then 7 else 6) 1 evm e := by
+  rw [callStep_eq] at h
   rcases Base.bind_eq_error h with h | ⟨⟨call, e1⟩, h1, h⟩
   · exact popCallOperands_fails h
   have m1 := popCallOperands_moves h1
@@ -188,7 +189,8 @@ theorem messageInstruction_fails {op : Op}
   | some call =>
     simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at hrun
     subst hrun
-    cases op <;> simp only [callInstruction, Option.some.injEq, reduceCtorEq] at hc <;>
+    cases op <;> simp only [callInstruction, callInstructionFor,
+      Option.some.injEq, reduceCtorEq] at hc <;>
       simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw <;>
       obtain ⟨rfl, rfl⟩ := hw
     all_goals first

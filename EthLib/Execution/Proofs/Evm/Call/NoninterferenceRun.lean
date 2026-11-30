@@ -95,7 +95,7 @@ private theorem stack_payCall {kind : CallKind} {call : CallOperands}
     {memoryCost extraGas newAccount subCall : Nat} {evm after : Evm fork Meter}
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
     after.stack = evm.stack := by
-  unfold payCall at h
+  rw [payCall_eq] at h
   split at h
   · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
@@ -118,7 +118,7 @@ private theorem shortCaller_finishCall {kind : CallKind} {call : CallOperands}
     (hlt : evm.stack.val.length < before.stack.val.length)
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
     ShortCaller before result := by
-  unfold Evm.finishCall at h
+  unfold Evm.finishCall finishCallUsing at h
   split at h
   · cases h
   dsimp only at h
@@ -163,7 +163,7 @@ private theorem length_popCallOperands {kind : CallKind} {evm after : Evm fork M
 private theorem shortCaller_callStep {kind : CallKind} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : callStep kind evm = .ok result) :
     ShortCaller evm result := by
-  unfold Evm.callStep at h
+  rw [Evm.callStep_eq] at h
   obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   have l1 := length_popCallOperands h1
   dsimp only at h
@@ -254,7 +254,8 @@ private theorem shortCaller_messageInstruction {op : Op}
   | some call =>
     simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at hrun
     subst hrun
-    cases op <;> simp only [callInstruction, Option.some.injEq, reduceCtorEq] at hc
+    cases op <;> simp only [callInstruction, callInstructionFor,
+      Option.some.injEq, reduceCtorEq] at hc
     all_goals first
       | (subst hc; exact shortCaller_callStep h)
       | (split at hc
@@ -276,7 +277,8 @@ private theorem shortCaller_messageInstruction {op : Op}
 /-- Every step sends its message from a frame that holds fewer words. -/
 private theorem shortCaller_step {evm : Evm fork Meter} {result : StepResult fork Meter}
     (h : step fork evm = .ok result) : ShortCaller evm result := by
-  unfold Evm.step at h
+  unfold Evm.step Evm.stepWith at h
+  dsimp (config := { zeta := false }) only [id] at h
   split at h
   · dsimp only at h
     split at h

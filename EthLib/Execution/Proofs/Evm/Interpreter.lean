@@ -23,13 +23,13 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 /-- A step past the end of the code stops the frame, as STOP does, and moves past the end. -/
 theorem step_of_size_le {evm : Evm fork Meter} (h : evm.code.size ≤ evm.pc) :
     step fork evm = .ok (.next (advance { evm with running := false })) := by
-  simp [step, Nat.not_lt.mpr h, stopStep, Functor.map, Except.map]
+  simp [step, stepWith, Nat.not_lt.mpr h, stopStep, Functor.map, Except.map]
 
 /-- A step on a byte that is no opcode at the fork fails with that byte. -/
 theorem step_of_ofByte_eq_none {evm : Evm fork Meter} (h : evm.pc < evm.code.size)
     (none : Op.ofByte fork evm.code[evm.pc] = none) :
     step fork evm = .error (.invalidOpcode evm.code[evm.pc]) := by
-  simp [step, h, none, throw, throwThe, MonadExceptOf.throw]
+  simp [step, stepWith, h, none, throw, throwThe, MonadExceptOf.throw]
 
 /-- A step on a call or a creation runs it.
 
@@ -39,14 +39,14 @@ theorem step_of_instruction_eq_none {evm : Evm fork Meter} {op : Op}
     (noInstruction : instruction (Meter := Meter) fork op = none)
     (noMessage : messageInstruction (Meter := Meter) fork op = none) :
     step fork evm = .error (.unspecifiedOpcode evm.code[evm.pc]) := by
-  simp [step, h, decoded, noInstruction, noMessage, throw, throwThe, MonadExceptOf.throw]
+  simp [step, stepWith, h, decoded, noInstruction, noMessage, throw, throwThe, MonadExceptOf.throw]
 
 /-- A step on an opcode with an instruction runs that instruction. -/
 theorem step_of_instruction {evm : Evm fork Meter} {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} (h : evm.pc < evm.code.size)
     (decoded : Op.ofByte fork evm.code[evm.pc] = some op) (hrun : instruction fork op = some run) :
     step fork evm = .next <$> run evm := by
-  simp [step, h, decoded, hrun]
+  simp [step, stepWith, h, decoded, hrun]
 
 /-- A step on a call or a creation runs it, and it may give a message to run first. -/
 theorem step_of_messageInstruction {evm : Evm fork Meter} {op : Op}
@@ -55,7 +55,7 @@ theorem step_of_messageInstruction {evm : Evm fork Meter} {op : Op}
     (noInstruction : instruction (Meter := Meter) fork op = none)
     (hrun : messageInstruction fork op = some run) :
     step fork evm = run evm := by
-  simp [step, h, decoded, noInstruction, hrun]
+  simp [step, stepWith, h, decoded, noInstruction, hrun]
 
 /-- Every opcode has an instruction at each fork from the fork that adds it.
 
@@ -66,8 +66,8 @@ theorem instruction_or_messageInstruction_isSome {op : Op} (h : op.since ≤ for
   cases op <;> simp only [Op.since] at h <;>
     simp [instruction, messageInstruction, stackOnlyStep, controlFlowStep, memoryDataStep,
       returnOpStep, environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-      selfdestructOpStep, callInstruction, createInstruction, h, HOrElse.hOrElse,
-      OrElse.orElse, Option.orElse] <;>
+      selfdestructOpStep, callInstruction, callInstructionFor, createInstruction, h,
+      HOrElse.hOrElse, OrElse.orElse, Option.orElse] <;>
     by_cases hp : Fork.paris ≤ fork <;> simp [hp]
 
 /-- A byte decodes at a fork only to an opcode that the fork has. -/
@@ -95,6 +95,45 @@ theorem step_of_ofByte_eq_some {evm : Evm fork Meter} {op : Op} (h : evm.pc < ev
       exact .inr ⟨run, rfl, hrun, step_of_messageInstruction h decoded hi hrun⟩
 
 section Loop
+
+/-- With no observer, steps with equal results give equal runs. -/
+theorem runFrameWith_eq_of_results [LawfulGasMeter Meter]
+    {α β : Type} [StepOutcomeView fork Meter α] [StepOutcomeView fork Meter β]
+    {step₁ : Evm fork Meter → α} {step₂ : Evm fork Meter → β}
+    (results : ∀ frame, StepOutcomeView.result (step₁ frame) = StepOutcomeView.result (step₂ frame))
+    (decreases₁ : ∀ {frame result}, frame.running = true →
+      StepOutcomeView.result (step₁ frame) = .ok result → result.Decreases frame)
+    (decreases₂ : ∀ {frame result}, frame.running = true →
+      StepOutcomeView.result (step₂ frame) = .ok result → result.Decreases frame)
+    {bound : Nat} (runChild : MessageRunner fork Meter bound) (evm : Evm fork Meter)
+    (within : GasMeter.gasHeld evm.gas ≤ bound) :
+    runFrameWith none step₁ decreases₁ bound runChild evm within =
+      runFrameWith none step₂ decreases₂ bound runChild evm within := by
+  induction h : measure evm using Nat.strongRecOn generalizing evm with
+  | _ n ih =>
+  subst h
+  generalize hl : runFrameWith none step₁ decreases₁ bound runChild evm within = l
+  generalize hr : runFrameWith none step₂ decreases₂ bound runChild evm within = r
+  rw [runFrameWith] at hl hr
+  by_cases running : evm.running
+  · simp only [running, dite_true] at hl hr
+    split at hl <;> rename_i hs <;> subst hl <;> split at hr <;> rename_i hs' <;>
+      have same := results evm <;> rw [hs, hs'] at same <;> cases same <;> subst hr
+    · rfl
+    · exact ih _ (decreases₁ running hs) _ _ rfl
+    · rename_i caller message resume
+      simp only [bind, Except.bind, pure, Except.pure]
+      generalize runChild caller message
+        (Nat.lt_of_lt_of_le (decreases₁ running hs).1 within) = result
+      rcases result with e | ⟨child, used⟩
+      · rfl
+      · dsimp only
+        split <;> rename_i hres
+        · rfl
+        · exact ih _ ((decreases₁ running hs).2 child _ used hres) _ _ rfl
+  · simp only [running] at hl hr
+    subst hl hr
+    rfl
 
 variable {step : Evm fork Meter → Except EvmError (StepResult fork Meter)}
   {decreases : ∀ {evm result}, evm.running = true → step evm = .ok result →
@@ -132,16 +171,16 @@ theorem runFrame_unfold (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.ga
                 (Nat.le_trans (gasHeld_le_of_measure_lt lower) within)
       else .ok evm := by
   unfold runFrame
-  rw [runFrameWith]
+  rw [runFrameWith.eq_def none step decreases bound runChild evm within]
   by_cases running : evm.running
   · simp only [running, dite_true]
     symm
     split <;> rename_i hs <;> symm <;> split <;> rename_i h <;> rw [hs] at h <;> cases h
-    · simp only [bind, Except.bind, pure, Except.pure]
+    · simp only [pure, Except.pure]
       rename_i e
       by_cases aborts : e.aborts <;>
         simp [aborts, throw, throwThe, MonadExceptOf.throw, Functor.map, Except.map]
-    · simp only [bind, Except.bind, pure, Except.pure, Functor.map, Except.map]
+    · simp only [Functor.map, Except.map]
     · generalize runChild _ _ _ = c
       rcases c with e | ⟨child, used⟩
       · rfl

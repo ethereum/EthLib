@@ -12,6 +12,7 @@ public import EthLib.Cryptography.Proofs.Sphincs.Tree
 public import EthLib.Cryptography.Proofs.Sphincs.TweakableHash
 public import EthLib.Cryptography.Proofs.Sphincs.Verify
 public import EthLib.Execution.Proofs.Transactions.Envelope
+public import EthLib.Execution.Transactions.Process
 public import EthLib.Networking.Proofs.Quic.Frame
 public import EthLib.Networking.Proofs.Quic.Packet
 public import EthLib.Networking.Proofs.Quic.Tls.Messages
@@ -33,6 +34,12 @@ When an example fails, the public surface of EthLib changed: keep it, or mark th
 -/
 
 open EthLib
+
+-- A downstream caller can supply a plain observer when it runs a transaction.
+open Execution.Evm Execution.Transactions in
+example {fork : Base.Fork} (env : BlockEnvironment fork) (block : Execution.State.BlockState)
+    (included : Included) (tx : Transaction) : Except EvmError TransactionOutput :=
+  processTransactionWith (some (.plain fun _ _ => pure ())) env block included tx
 
 -- A proof that a Keccak-256 circuit or program is right compares its output with this function.
 example : (Cryptography.Hash.Keccak.keccak256 : ByteArray → Vector UInt8 32) =

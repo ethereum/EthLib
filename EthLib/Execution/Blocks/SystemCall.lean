@@ -147,7 +147,7 @@ def systemSubstate {fork : Fork} (env : BlockEnvironment fork) (target : Address
 
 /-- Make a system call to `target` with the data `data`, on the block state `block` at `fork`.
 
-It runs in the monad `M`, and the observer sees each step of its frames.
+It runs in the monad `M`, and the optional observer sees each step of its frames.
 
 A call that fails leaves the block state as it was, and its logs enter no receipt. -/
 @[specialize]
@@ -184,7 +184,7 @@ A call that fails leaves the block state as it was.
 It fails only with an error that aborts the whole execution, such as missing code. -/
 def systemCall {fork : Fork} (env : BlockEnvironment fork) (block : BlockState)
     (target : Address) (data : ByteArray) : Except EvmError SystemCallOutput :=
-  systemCallWith (fun _ _ => pure ()) env block target data
+  systemCallWith none env block target data
 
 /-- The code of the account at `target`, in the block state `block`. -/
 def codeAt (block : BlockState) (target : Address) : Except EvmError ByteArray :=
@@ -209,7 +209,7 @@ structure BodyObserver (M N : Type → Type) (fork : Fork) where
   It receives the position of the transaction, its checks, the transaction and its output. -/
   onTransaction : Nat → Included → Transaction → TransactionOutput → N Unit
 
-/-- The observer whose runs give each step of each frame to `observe`.
+/-- The body observer whose runs use the optional step observer `observe`.
 
 Its errors are those of this specification when `abort` maps an error `e` to `.aborted e`. -/
 @[inline]
@@ -217,7 +217,6 @@ def BodyObserver.ofSteps {fork : Fork} {M N : Type → Type} [Monad M] [MonadExc
     (observe : TransactionObserver M fork) (abort : {α : Type} → M α → N α)
     (onTransaction : Nat → Included → Transaction → TransactionOutput → N Unit) :
     BodyObserver M N fork where
-  -- The runs of this specification, which give each step to `observe`.
   systemCall := systemCallWith observe
   runTransaction := fun env block included tx precompiles lifted =>
     processTransactionWith observe env block included tx precompiles lifted
@@ -226,7 +225,7 @@ def BodyObserver.ofSteps {fork : Fork} {M N : Type → Type} [Monad M] [MonadExc
 
 /-- The observer that observes nothing: the body runs in the monad of errors. -/
 def BodyObserver.none {fork : Fork} : BodyObserver (Except EvmError) (Except BlockError) fork where
-  -- The runs with no observer, which are the runs with a step observer that does nothing.
+  -- The runs with no step observer.
   systemCall := Blocks.systemCall
   runTransaction := fun env block included tx precompiles lifted =>
     processTransaction env block included tx precompiles lifted

@@ -285,10 +285,11 @@ theorem traceRun_count {fork : Fork} (config : TraceConfig) (unbounded : config.
     (precompiles : Address → Option Address) (lifted : LiftedRules) :
     (fun p => (p.1, p.2.logs.size)) <$> traceRun config env block included tx precompiles lifted =
       (processTransactionWith (M := StateT Nat (Except EvmError))
-        (fun evm result => modify (countSteps evm result)) env block included tx precompiles
-        lifted).run 0 := by
+        (some (.plain fun evm result => modify (countSteps evm result)))
+        env block included tx precompiles lifted).run 0 := by
   refine processTransactionWith_map (fun tracer : Tracer => tracer.logs.size)
-    (fun evm result => Tracer.record config evm result) (fun evm result => countSteps evm result)
+    (fun evm result => Tracer.record config evm result)
+    (fun evm result => countSteps evm result)
     (fun evm result tracer => ?_) env block included tx precompiles lifted {}
   by_cases empty : evm.code.size = 0 <;> simp [Tracer.record, countSteps, unbounded, empty]
 

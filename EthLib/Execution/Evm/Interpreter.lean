@@ -34,34 +34,108 @@ def instruction (fork : Fork) (op : Op) :
     environmentStep fork op <|> accountStep fork op <|> storageStep op <|>
     transientStorageStep fork op <|> logOpStep op <|> selfdestructOpStep fork op
 
+/-- Run the opcode at the program counter, with the given result and message handlers. -/
+@[inline]
+def stepWith {α : Type} (fork : Fork)
+    (ordinary : Except EvmError (StepResult fork Meter) → α)
+    (message : Op → Option (Evm fork Meter → α)) (evm : Evm fork Meter) : α :=
+  -- Yellow Paper §9.4.1: `w = I_b[mu_{pc}]` if `mu_{pc} < ||I_b||`.
+  if h : evm.pc < evm.code.size then
+    let byte := evm.code[evm.pc]
+    match Op.ofByte fork byte with
+    -- §9.4.2: `delta_w = ∅` for a byte that is no instruction at the fork, so `Z` holds.
+    | none => ordinary (throw (.invalidOpcode byte))
+    | some op =>
+      -- Yellow Paper §9.5: `O` applies the instruction `w`, as Appendix H defines it.
+      match instruction fork op with
+      | some run => ordinary (.next <$> run evm)
+      | none =>
+        -- A call or a creation runs a message first, so its step gives that message.
+        --
+        -- Such a step also says how the frame goes on from the frame that ends the message.
+        match message op with
+        | some run => run evm
+        -- An opcode with no instruction yet aborts the whole run.
+        --
+        -- Nothing here gives its result, and the source has no such case.
+        | none => ordinary (throw (.unspecifiedOpcode byte))
+  -- `w = STOP` otherwise.
+  else ordinary (.next <$> stopStep evm)
+
 /-- The step of a frame at fork `fork`: run the opcode at the program counter.
 
 An opcode with no instruction yet fails with an error that aborts the run.
 
 The frame must run. -/
 def step (fork : Fork) (evm : Evm fork Meter) : Except EvmError (StepResult fork Meter) :=
-  -- Yellow Paper §9.4.1: `w = I_b[mu_{pc}]` if `mu_{pc} < ||I_b||`.
-  if h : evm.pc < evm.code.size then
-    let byte := evm.code[evm.pc]
-    match Op.ofByte fork byte with
-    -- §9.4.2: `delta_w = ∅` for a byte that is no instruction at the fork, so `Z` holds.
-    | none => throw (.invalidOpcode byte)
-    | some op =>
-      -- Yellow Paper §9.5: `O` applies the instruction `w`, as Appendix H defines it.
-      match instruction fork op with
-      | some run => .next <$> run evm
-      | none =>
-        -- A call or a creation runs a message first, so its step gives that message.
-        --
-        -- Such a step also says how the frame goes on from the frame that ends the message.
-        match messageInstruction fork op with
-        | some run => run evm
-        -- An opcode with no instruction yet aborts the whole run.
-        --
-        -- Nothing here gives its result, and the source has no such case.
-        | none => throw (.unspecifiedOpcode byte)
-  -- `w = STOP` otherwise.
-  else .next <$> stopStep evm
+  stepWith fork id (messageInstruction fork) evm
+
+/-- The result of an opcode step and any charge evidence from a CALL-family instruction. -/
+abbrev StepOutcome (fork : Fork) (Meter : Type) : Type :=
+  Except EvmError (StepResult fork Meter) × Option CallCharge
+
+/-- The two forms of step result that the frame runner accepts. -/
+class inductive StepOutcomeView (fork : outParam Fork) (Meter : outParam Type) : Type → Type where
+  | plain : StepOutcomeView fork Meter (Except EvmError (StepResult fork Meter))
+  | charged : StepOutcomeView fork Meter (StepOutcome fork Meter)
+
+attribute [instance] StepOutcomeView.plain StepOutcomeView.charged
+
+/-- The result of the step, independent of whether it supplies charges. -/
+@[inline]
+def StepOutcomeView.result {α : Type} [view : StepOutcomeView fork Meter α] (outcome : α) :
+    Except EvmError (StepResult fork Meter) :=
+  match view, outcome with
+  | .plain, result => result
+  | .charged, result => result.1
+
+/-- The charge evidence supplied by the step, if present. -/
+@[inline]
+def StepOutcomeView.callCharge {α : Type} [view : StepOutcomeView fork Meter α] (outcome : α) :
+    Option CallCharge :=
+  match view, outcome with
+  | .plain, _ => none
+  | .charged, result => result.2
+
+/-- The step of a frame, with charge evidence when a CALL-family instruction succeeds.
+
+Such a step can advance the frame or start a child. -/
+def stepWithCharges (fork : Fork) (evm : Evm fork Meter) : StepOutcome fork Meter :=
+  stepWith fork (fun result => (result, none)) message evm
+where
+  message (op : Op) : Option (Evm fork Meter → StepOutcome fork Meter) :=
+    (callInstructionWithCharges fork op).map (fun run frame =>
+      match run frame with
+      | .ok (result, charge) => (.ok result, charge)
+      | .error e => (.error e, none))
+    <|> (createInstruction fork op).map (fun run frame => (run frame, none))
+
+/-- Dropping charge evidence gives the ordinary step result. -/
+theorem stepWithCharges_result (fork : Fork) (evm : Evm fork Meter) :
+    (stepWithCharges fork evm).1 = step fork evm := by
+  unfold stepWithCharges step stepWith
+  split
+  · dsimp only
+    split
+    · rfl
+    · rename_i op _
+      split
+      · rfl
+      · unfold stepWithCharges.message messageInstruction
+        have hc := callInstructionWithCharges_eq (Meter := Meter) fork op
+        cases h : callInstructionWithCharges (Meter := Meter) fork op with
+        | none =>
+          simp only [h, Option.map_none] at hc
+          rw [← hc]
+          cases createInstruction (Meter := Meter) fork op <;> rfl
+        | some run =>
+          simp only [h, Option.map_some] at hc
+          rw [← hc]
+          show ((match run evm with
+            | .ok (result, charge) => (.ok result, charge)
+            | .error e => (.error e, none)) : StepOutcome fork Meter).1 = (run evm).map Prod.fst
+          cases run evm <;> rfl
+  · rfl
 
 /-- A choice among two instructions gives one of them. -/
 theorem orElse_eq_some {α : Type} {a b : Option α} {x : α}
@@ -98,7 +172,8 @@ theorem instruction_measure_lt [LawfulGasMeter Meter] {op : Op}
 theorem step_decreases [LawfulGasMeter Meter] (fork : Fork) {evm : Evm fork Meter}
     {result : StepResult fork Meter} (running : evm.running = true)
     (h : step fork evm = .ok result) : result.Decreases evm := by
-  unfold step at h
+  unfold step stepWith at h
+  dsimp (config := { zeta := false }) only [id] at h
   split at h
   · dsimp only at h
     split at h
@@ -118,6 +193,12 @@ theorem step_decreases [LawfulGasMeter Meter] (fork : Fork) {evm : Evm fork Mete
   · simp only [stopStep, Functor.map, Except.map, Except.ok.injEq] at h
     subst h
     exact measure_lt_of_stop (Nat.le_refl _) rfl running
+
+/-- Each step of a running frame with charge evidence lowers its measure. -/
+theorem stepWithCharges_decreases [LawfulGasMeter Meter] (fork : Fork)
+    {evm : Evm fork Meter} {result : StepResult fork Meter} (running : evm.running = true)
+    (h : (stepWithCharges fork evm).1 = .ok result) : result.Decreases evm :=
+  step_decreases fork running (stepWithCharges_result fork evm ▸ h)
 
 /-- A frame whose measure drops has no more gas. -/
 theorem gasHeld_le_of_measure_lt {a b : Evm fork Meter} (h : measure b < measure a) :
@@ -147,13 +228,24 @@ abbrev MessageRunnerIn (M : Type → Type) (fork : Fork) (Meter : Type) [GasMete
 abbrev MessageRunner (fork : Fork) (Meter : Type) [GasMeter Meter] (bound : Nat) : Type :=
   MessageRunnerIn (Except EvmError) fork Meter bound
 
-/-- An observer of the steps in the monad `M`: it sees each frame that runs, and its step.
+/-- An observer of the steps in the monad `M`.
 
 It gives nothing back to the run.
 
 An observer that fails stops the run. -/
 abbrev StepObserver (M : Type → Type) (fork : Fork) (Meter : Type) : Type :=
   Evm fork Meter → Except EvmError (StepResult fork Meter) → M Unit
+
+/-- A step observer that also receives any charge evidence from a CALL-family instruction. -/
+abbrev ChargeStepObserver (M : Type → Type) (fork : Fork) (Meter : Type) : Type :=
+  Evm fork Meter → Except EvmError (StepResult fork Meter) → Option CallCharge → M Unit
+
+/-- What an observer sees at each step of a frame. -/
+inductive StepObservation (M : Type → Type) (fork : Fork) (Meter : Type) where
+  /-- Observe the opcode result. -/
+  | plain (record : StepObserver M fork Meter)
+  /-- Observe the opcode result and any CALL charge evidence. -/
+  | charges (record : ChargeStepObserver M fork Meter)
 
 /-- The observer that stops a run when BLOCKHASH reads a hash that the block of its frame lacks.
 
@@ -178,31 +270,33 @@ def hashGuard {M : Type → Type} [Monad M] [MonadExceptOf EvmError M] :
 
 Each step lowers the measure of the frame.
 
-The observer sees each step, before the loop acts on it.
+An observer, if supplied, sees each step before the loop acts on it.
 
 A message gets the gas below `bound`, which is at least the gas of the frame.
 
 The frame that ends the run has at most the gas `bound`. -/
 @[specialize]
 def runFrameWith [LawfulGasMeter Meter] {M : Type → Type} [Monad M] [MonadExceptOf EvmError M]
-    (observe : StepObserver M fork Meter)
-    (step : Evm fork Meter → Except EvmError (StepResult fork Meter))
-    (decreases : ∀ {evm result}, evm.running = true → step evm = .ok result →
-      result.Decreases evm)
+    {α : Type} [StepOutcomeView fork Meter α]
+    (observe : Option (ChargeStepObserver M fork Meter))
+    (step : Evm fork Meter → α)
+    (decreases : ∀ {evm result}, evm.running = true →
+      StepOutcomeView.result (step evm) = .ok result → result.Decreases evm)
     (bound : Nat)
     (runChild : MessageRunnerIn M fork Meter bound)
     (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.gas ≤ bound) :
     M { after : Evm fork Meter // GasMeter.gasHeld after.gas ≤ bound } :=
   -- Yellow Paper §9.4: `X` cycles until `Z` holds or `H` gives an output.
   if running : evm.running then
-    match result : step evm with
+    let observed := step evm
+    match result : StepOutcomeView.result observed with
     -- `Z` holds, or a check that a later EIP adds fails: no output, and §8 gives `g' = 0`.
     --
     -- A step that fails halts the frame exceptionally.
     --
     -- An exceptional halt consumes all the gas of the frame and drops its output.
     | .error e => do
-      observe evm (.error e)
+      if let some record := observe then record evm (.error e) none
       -- An error that aborts the whole run is no halt of the frame.
       --
       -- The source has no such case.
@@ -216,14 +310,16 @@ def runFrameWith [LawfulGasMeter Meter] {M : Type → Type} [Monad M] [MonadExce
       else pure ⟨exceptionalHalt evm e, by rw [gasHeld_exceptionalHalt]; exact Nat.zero_le _⟩
     -- `X(O(sigma, mu, A, I))`: the next cycle, from the frame after the step.
     | .ok (.next after) => do
-      observe evm (.ok (.next after))
+      if let some record := observe then
+        record evm (.ok (.next after)) (StepOutcomeView.callCharge observed)
       -- Each step lowers the measure of the frame.
       have lower : measure after < measure evm := decreases running result
       runFrameWith observe step decreases bound runChild after
         (Nat.le_trans (gasHeld_le_of_measure_lt lower) within)
     -- A call or a creation: the message runs, then the step goes on from its result.
     | .ok (.child caller message resume) => do
-      observe evm (.ok (.child caller message resume))
+      if let some record := observe then
+        record evm (.ok (.child caller message resume)) (StepOutcomeView.callCharge observed)
       have lower := decreases running result
       -- The runner of messages, a parameter, runs the message that the step asks for.
       --
@@ -264,6 +360,6 @@ def runFrame [LawfulGasMeter Meter]
     (runChild : MessageRunner fork Meter bound)
     (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.gas ≤ bound) :
     Except EvmError (Evm fork Meter) :=
-  Subtype.val <$> runFrameWith (fun _ _ => pure ()) step decreases bound runChild evm within
+  Subtype.val <$> runFrameWith none step decreases bound runChild evm within
 
 end EthLib.Execution.Evm

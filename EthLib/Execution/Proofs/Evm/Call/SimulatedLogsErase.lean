@@ -722,7 +722,7 @@ private theorem accessDelegation_prepend (logs : Array Blocks.Log) (evm : Evm fo
     (address : Address) (known : Nat) :
     accessDelegation (evm.prependSimulatedLogs logs) address known =
       (fun p => (p.1, p.2.prependSimulatedLogs logs)) <$> accessDelegation evm address known := by
-  simp only [accessDelegation]
+  simp only [accessDelegation, bindDelegation]
   prepend_free
 
 /-- The payment of a call keeps the logs in front. -/
@@ -731,7 +731,7 @@ private theorem payCall_prepend (logs : Array Blocks.Log) (kind : CallKind) (cal
     payCall kind call memoryCost extraGas newAccount (evm.prependSimulatedLogs logs) =
       (fun p => (p.1, p.2.prependSimulatedLogs logs)) <$>
         payCall kind call memoryCost extraGas newAccount evm := by
-  simp only [payCall]
+  simp only [payCall_eq]
   prepend_free
 
 /-- The end of a call keeps the logs in front. -/
@@ -741,7 +741,7 @@ private theorem finishCall_prepend (logs : Array Blocks.Log) (kind : CallKind)
     finishCall kind call callee subCall newAccount expandBy (evm.prependSimulatedLogs logs) =
       StepResult.prependSimulatedLogs logs <$>
         finishCall kind call callee subCall newAccount expandBy evm := by
-  simp only [finishCall, genericCall, callerFrame, callMessage]
+  simp only [finishCall, finishCallUsing, genericCall, callerFrame, callMessage]
   prepend_free [skipCall_prepend, resumeCall_prepend', Base.map_ok,
     StepResult.prependSimulatedLogs]
 
@@ -749,7 +749,7 @@ private theorem finishCall_prepend (logs : Array Blocks.Log) (kind : CallKind)
 private theorem callStep_keeps (kind : CallKind) :
     StepKeeps (callStep (fork := fork) (Meter := Meter) kind) := by
   intro logs evm
-  simp only [callStep]
+  simp only [callStep_eq]
   prepend_free [popCallOperands_prepend, accessDelegation_prepend, payCall_prepend,
     finishCall_prepend]
 
@@ -784,7 +784,8 @@ private theorem messageInstruction_keeps {op : Op}
     (hrun : messageInstruction fork op = some run) : StepKeeps run := by
   unfold messageInstruction at hrun
   rcases orElse_eq_some hrun with hrun | hrun
-  · cases op <;> simp only [callInstruction, Option.some.injEq, reduceCtorEq] at hrun
+  · cases op <;> simp only [callInstruction, callInstructionFor,
+    Option.some.injEq, reduceCtorEq] at hrun
     all_goals (try split at hrun) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hrun)
     all_goals first
       | exact callStep_keeps _
@@ -805,7 +806,8 @@ It holds of every frame, so no step reads the simulated logs. -/
 theorem step_prependSimulatedLogs (logs : Array Blocks.Log) (evm : Evm fork Meter) :
     step fork (evm.prependSimulatedLogs logs) =
       StepResult.prependSimulatedLogs logs <$> step fork evm := by
-  unfold step
+  unfold step stepWith
+  dsimp (config := { zeta := false }) only [id]
   by_cases h : evm.pc < evm.code.size
   · simp only [prepend_proj, h, dite_true]
     rcases Op.ofByte fork evm.code[evm.pc] with _ | op
@@ -838,19 +840,27 @@ private theorem runFrameWith_prepend [LawfulGasMeter Meter] (logs : Array Blocks
       runChild (caller.prependSimulatedLogs logs) message lt = runChild caller message lt)
     (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.gas ≤ bound)
     (within' : GasMeter.gasHeld (evm.prependSimulatedLogs logs).gas ≤ bound) :
-    runFrameWith (fun _ _ => pure ()) (step fork) (step_decreases fork) bound runChild
+    runFrameWith (M := Except EvmError) none
+      (step fork) (step_decreases fork) bound runChild
         (evm.prependSimulatedLogs logs) within' =
       prependEnded logs <$>
-        runFrameWith (fun _ _ => pure ()) (step fork) (step_decreases fork) bound runChild evm
+        runFrameWith (M := Except EvmError) none
+          (step fork) (step_decreases fork) bound runChild evm
           within := by
   induction h : measure evm using Nat.strongRecOn generalizing evm with
   | _ n ih =>
   subst h
-  generalize hl : runFrameWith (fun _ _ => pure ()) (step fork) (step_decreases fork) bound
+  generalize hl : runFrameWith (M := Except EvmError) none
+    (step fork) (step_decreases fork) bound
     runChild (evm.prependSimulatedLogs logs) within' = l
-  generalize hr : runFrameWith (fun _ _ => pure ()) (step fork) (step_decreases fork) bound
+  generalize hr : runFrameWith (M := Except EvmError) none
+    (step fork) (step_decreases fork) bound
     runChild evm within = r
-  rw [runFrameWith] at hl hr
+  rw [runFrameWith.eq_def (M := Except EvmError) none (step fork) (step_decreases fork) bound
+    runChild (evm.prependSimulatedLogs logs) within'] at hl
+  rw [runFrameWith.eq_def (M := Except EvmError) none (step fork) (step_decreases fork) bound
+    runChild evm within] at hr
+  dsimp only [StepOutcomeView.result, StepOutcomeView.callCharge] at hl hr
   by_cases running : evm.running
   · have running' : (evm.prependSimulatedLogs logs).running = true := running
     simp only [running, running', dite_true] at hl hr
@@ -860,20 +870,21 @@ private theorem runFrameWith_prepend [LawfulGasMeter Meter] (logs : Array Blocks
       simp only [Functor.map, Except.map, StepResult.prependSimulatedLogs, Except.error.injEq,
         Except.ok.injEq, reduceCtorEq, StepResult.next.injEq, StepResult.child.injEq] at hstep
     · subst hstep hr
-      simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
+      simp only [pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
       split <;> rfl
     · subst hstep hr
-      simp only [bind, Except.bind, pure, Except.pure]
       exact ih _ (step_decreases fork running hs') _ _ _ rfl
     · obtain ⟨rfl, rfl, rfl⟩ := hstep
       subst hr
       rename_i message caller resume
       rw [children]
       simp only [bind, Except.bind, pure, Except.pure]
-      rcases hc : runChild caller message
-        (Nat.lt_of_lt_of_le (step_decreases fork running hs').1 within) with e | ⟨child, used⟩
-      · rfl
-      · dsimp only
+      cases hc : runChild caller message
+        (Nat.lt_of_lt_of_le (step_decreases fork running hs').1 within) with
+      | error _ => rfl
+      | ok result =>
+        obtain ⟨child, used⟩ := result
+        dsimp only
         obtain ⟨e, hres⟩ | ⟨after, hres⟩ :
             (∃ e, resume child = .error e) ∨ ∃ after, resume child = .ok after := by
           cases resume child <;> simp
@@ -1011,10 +1022,9 @@ theorem processCreateMessage_prependSimulatedLogs [LawfulGasMeter Meter]
     processCreateMessageWith]
   rcases prepareCreation fork state message.currentTarget with err | prepared
   · rfl
-  simp only [pure, Except.pure] at call
   simp only [liftExcept, bind, Except.bind, pure, Except.pure]
   rw [call]
-  rcases processMessageWith fork (fun _ _ => (Except.ok () : Except EvmError Unit)) message
+  rcases processMessageWith (M := Except EvmError) fork none message
     prepared substate meter held with err | ⟨evm, used⟩
   · rfl
   dsimp only [Functor.map, Except.map]

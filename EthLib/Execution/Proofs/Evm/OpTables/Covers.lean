@@ -450,14 +450,14 @@ theorem le_gasLeft_of_payCall {kind : CallKind} {call : CallOperands}
     {memoryCost extraGas newAccount subCall : Nat} {evm after : Evm fork StateGasMeter}
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
     extraGas ≤ GasMeter.gasLeft evm.gas := by
-  unfold payCall at h
+  rw [payCall_eq] at h
   split at h
   · obtain ⟨_, h1, -⟩ := Base.bind_ok_iff.mp h
     have := le_gasLeft_of_chargeGas charge_le_gasLeft_stateGas h1
     omega
   · obtain ⟨_, h1, -⟩ := Base.bind_ok_iff.mp h
     have := le_gasLeft_of_chargeGas charge_le_gasLeft_stateGas h1
-    unfold messageCallGas at this
+    unfold messageCallGas messageCallGasUsing at this
     dsimp only at this
     omega
 
@@ -466,6 +466,7 @@ theorem callStep_covers {kind : CallKind} {evm : Evm fork StateGasMeter}
     {result : StepResult fork StateGasMeter} (h : callStep kind evm = .ok result) :
     callBaseCost fork false ≤ GasMeter.gasLeft evm.gas ∨
       ∃ mid e, e.aborts = false ∧ result = .next (exceptionalHalt mid e) := by
+  rw [callStep_eq] at h
   obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
   split at h
@@ -523,7 +524,8 @@ theorem messageInstruction_covers {op : Op}
   | some call =>
     simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at hrun
     subst hrun
-    cases op <;> simp only [callInstruction, Option.some.injEq, reduceCtorEq] at hc
+    cases op <;> simp only [callInstruction, callInstructionFor,
+      Option.some.injEq, reduceCtorEq] at hc
     all_goals first
       | (subst hc; exact callStep_covers h)
       | (split at hc

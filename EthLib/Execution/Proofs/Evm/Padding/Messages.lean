@@ -52,7 +52,7 @@ private theorem accessDelegation_withCode (evm : Evm fork Meter) (code : ByteArr
     accessDelegation { evm with code, validJumpDestinations := jumps } address known =
       (fun p => (p.1, { p.2 with code, validJumpDestinations := jumps })) <$>
         accessDelegation evm address known := by
-  simp only [accessDelegation, accountCode]
+  simp only [accessDelegation, bindDelegation, accountCode]
   swap_code
 
 /-- The payment of a call runs the same on other code, which it keeps. -/
@@ -62,7 +62,7 @@ private theorem payCall_withCode (evm : Evm fork Meter) (code : ByteArray) (jump
         { evm with code, validJumpDestinations := jumps } =
       (fun p => (p.1, { p.2 with code, validJumpDestinations := jumps })) <$>
         payCall kind call memoryCost extraGas newAccount evm := by
-  simp only [payCall]
+  simp only [payCall_eq]
   swap_code
 
 /-- The end of a call runs the same on other code, which it keeps. -/
@@ -73,14 +73,14 @@ private theorem finishCall_withCode (evm : Evm fork Meter) (code : ByteArray)
         { evm with code, validJumpDestinations := jumps } =
       StepResult.withCode code jumps <$>
         finishCall kind call callee subCall newAccount expandBy evm := by
-  simp only [finishCall, callerFrame, genericCall, skipCall, callMessage]
+  simp only [finishCall, finishCallUsing, callerFrame, genericCall, skipCall, callMessage]
   swap_code
 
 /-- Each call runs the same on code with the same bytes. -/
 private theorem callStep_swapsCode (kind : CallKind) :
     SwapsCodeChild (callStep (fork := fork) (Meter := Meter) kind) := by
   intro evm code jumps _ _
-  simp only [callStep, popCallOperands_withCode, bind_map_left, map_bind]
+  simp only [callStep_eq, popCallOperands_withCode, bind_map_left, map_bind]
   refine bind_congr fun p => ?_
   simp only [accessAddress_withCode, recordAccountRead_withCode]
   split
@@ -108,7 +108,8 @@ theorem messageInstruction_swapsCode {op : Op}
     (hstep : messageInstruction fork op = some run) : SwapsCodeChild run := by
   unfold messageInstruction at hstep
   rcases orElse_eq_some hstep with hstep | hstep
-  · cases op <;> simp only [callInstruction, Option.some.injEq, reduceCtorEq] at hstep
+  · cases op <;> simp only [callInstruction, callInstructionFor,
+    Option.some.injEq, reduceCtorEq] at hstep
     all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep)
     all_goals first
       | (subst hstep; exact callStep_swapsCode _)

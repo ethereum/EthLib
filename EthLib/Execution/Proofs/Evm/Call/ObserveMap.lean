@@ -28,31 +28,38 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] {�
 The map must send each record of the first observer to the record of the second.
 
 Each observed run of a message, with its state mapped, must be that of the second runner. -/
-theorem runFrameWith_map (h : σ → τ)
-    (f : Evm fork Meter → Except EvmError (StepResult fork Meter) → σ → σ)
-    (g : Evm fork Meter → Except EvmError (StepResult fork Meter) → τ → τ)
-    (hfg : ∀ evm result s, h (f evm result s) = g evm result (h s))
-    {step : Evm fork Meter → Except EvmError (StepResult fork Meter)}
-    {decreases : ∀ {evm result}, evm.running = true → step evm = .ok result →
-      result.Decreases evm}
+theorem runFrameWith_map {α : Type} [StepOutcomeView fork Meter α] (h : σ → τ)
+    (f : Evm fork Meter → Except EvmError (StepResult fork Meter) → Option CallCharge → σ → σ)
+    (g : Evm fork Meter → Except EvmError (StepResult fork Meter) → Option CallCharge → τ → τ)
+    (hfg : ∀ evm result charge s, h (f evm result charge s) = g evm result charge (h s))
+    {step : Evm fork Meter → α}
+    {decreases : ∀ {evm result}, evm.running = true →
+      StepOutcomeView.result (step evm) = .ok result → result.Decreases evm}
     {bound : Nat}
     {runChild : MessageRunnerIn (StateT σ (Except EvmError)) fork Meter bound}
     {runChild' : MessageRunnerIn (StateT τ (Except EvmError)) fork Meter bound}
     (children : ∀ caller message lt s,
       Prod.map id h <$> runChild caller message lt s = runChild' caller message lt (h s))
     (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.gas ≤ bound) (s : σ) :
-    Prod.map id h <$> runFrameWith (fun evm result => modify (f evm result)) step decreases
+    Prod.map id h <$> runFrameWith (some fun evm result charge => modify (f evm result charge))
+      step decreases
         bound runChild evm within s =
-      runFrameWith (fun evm result => modify (g evm result)) step decreases bound runChild'
+      runFrameWith (some fun evm result charge => modify (g evm result charge))
+        step decreases bound runChild'
         evm within (h s) := by
   induction hm : measure evm using Nat.strongRecOn generalizing evm s with
   | _ n ih =>
   subst hm
-  generalize hl : runFrameWith (fun evm result => modify (f evm result)) step decreases
+  generalize hl : runFrameWith (some fun evm result charge => modify (f evm result charge))
+    step decreases
     bound runChild evm within = l
-  generalize hr : runFrameWith (fun evm result => modify (g evm result)) step decreases
+  generalize hr : runFrameWith (some fun evm result charge => modify (g evm result charge))
+    step decreases
     bound runChild' evm within = r
-  rw [runFrameWith] at hl hr
+  rw [runFrameWith.eq_def (some fun evm result charge => modify (f evm result charge))
+    step decreases bound runChild evm within] at hl
+  rw [runFrameWith.eq_def (some fun evm result charge => modify (g evm result charge))
+    step decreases bound runChild' evm within] at hr
   by_cases running : evm.running
   · simp only [running, dite_true] at hl hr
     split at hl <;> rename_i hs <;> subst hl <;> split at hr <;> rename_i hs' <;>
@@ -73,9 +80,11 @@ theorem runFrameWith_map (h : σ → τ)
         StateT.modifyGet, pure, Except.bind, Except.pure]
       rw [← hfg]
       generalize Nat.lt_of_lt_of_le (decreases running hs).1 within = lt at run ⊢
-      have run := run (f evm (.ok (.child caller message resume)) s)
+      have run := run (f evm (.ok (.child caller message resume))
+        (StepOutcomeView.callCharge (step evm)) s)
       rw [← run]
-      cases hc : runChild caller message lt (f evm (.ok (.child caller message resume)) s)
+      cases hc : runChild caller message lt (f evm (.ok (.child caller message resume))
+        (StepOutcomeView.callCharge (step evm)) s)
       · rfl
       · rename_i a
         obtain ⟨⟨child, used⟩, s'⟩ := a
@@ -122,23 +131,28 @@ private theorem process_map (h : σ → τ)
     ∀ message : Message fork, message.gas = n →
       (∀ state substate (meter : Meter) held s,
         Prod.map id h <$> processMessageWith (M := StateT σ (Except EvmError)) fork
-          (fun evm result => modify (f evm result)) message state substate meter held s =
+          (some (.plain fun evm result => modify (f evm result)))
+            message state substate meter held s =
         processMessageWith (M := StateT τ (Except EvmError)) fork
-          (fun evm result => modify (g evm result)) message state substate meter held (h s)) ∧
+          (some (.plain fun evm result => modify (g evm result)))
+            message state substate meter held (h s)) ∧
       (∀ state substate (meter : Meter) held s,
         Prod.map id h <$> processCreateMessageWith (M := StateT σ (Except EvmError)) fork
-          (fun evm result => modify (f evm result)) message state substate meter held s =
+          (some (.plain fun evm result => modify (f evm result)))
+            message state substate meter held s =
         processCreateMessageWith (M := StateT τ (Except EvmError)) fork
-          (fun evm result => modify (g evm result)) message state substate meter held
-          (h s)) := by
+          (some (.plain fun evm result => modify (g evm result)))
+            message state substate meter held (h s)) := by
   induction n using Nat.strongRecOn with
   | _ n ih =>
   intro message gas
   have call : ∀ state substate (meter : Meter) held s,
       Prod.map id h <$> processMessageWith (M := StateT σ (Except EvmError)) fork
-        (fun evm result => modify (f evm result)) message state substate meter held s =
+        (some (.plain fun evm result => modify (f evm result)))
+          message state substate meter held s =
       processMessageWith (M := StateT τ (Except EvmError)) fork
-        (fun evm result => modify (g evm result)) message state substate meter held (h s) := by
+        (some (.plain fun evm result => modify (g evm result)))
+          message state substate meter held (h s) := by
     intro state substate meter held s
     rw [processMessageWith, processMessageWith]
     refine map_map_of h _ _ _ _ ?_
@@ -167,7 +181,9 @@ private theorem process_map (h : σ → τ)
         · rw [ite_eq_right hd, ite_eq_right hd]
           exact precompile_map h _ _ _ _
       · rw [hp]
-        refine runFrameWith_map h f g hfg (fun caller child lt s' => ?_) _ _ _
+        refine runFrameWith_map h (fun evm result _ => f evm result)
+          (fun evm result _ => g evm result) (fun evm result _ => hfg evm result)
+          (fun caller child lt s' => ?_) _ _ _
         have lt' : child.gas < n := gas ▸ lt
         cases child.target <;> dsimp only
         · exact (ih _ lt' child rfl).2 _ _ _ _ _
@@ -184,7 +200,8 @@ private theorem process_map (h : σ → τ)
   simp only [liftExcept, pure, bind, StateT.bind, StateT.pure, Except.bind, Except.pure]
   rw [← run]
   cases hpm : processMessageWith (M := StateT σ (Except EvmError)) fork
-    (fun evm result => modify (f evm result)) message prepared substate meter held s
+    (some (.plain fun evm result => modify (f evm result)))
+    message prepared substate meter held s
   · rfl
   rename_i ended
   obtain ⟨⟨evm, used⟩, s'⟩ := ended
@@ -207,9 +224,11 @@ theorem processMessageWith_map (h : σ → τ)
     (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
     (held : GasMeter.gasHeld meter ≤ message.gas) (s : σ) :
     Prod.map id h <$> processMessageWith (M := StateT σ (Except EvmError)) fork
-        (fun evm result => modify (f evm result)) message state substate meter held s =
+        (some (.plain fun evm result => modify (f evm result)))
+          message state substate meter held s =
       processMessageWith (M := StateT τ (Except EvmError)) fork
-        (fun evm result => modify (g evm result)) message state substate meter held (h s) :=
+        (some (.plain fun evm result => modify (g evm result)))
+          message state substate meter held (h s) :=
   (process_map h f g hfg _ message rfl).1 state substate meter held s
 
 /-- An observed run of a creation, with its state mapped, is the run of the observer it maps to.
@@ -222,9 +241,11 @@ theorem processCreateMessageWith_map (h : σ → τ)
     (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
     (held : GasMeter.gasHeld meter ≤ message.gas) (s : σ) :
     Prod.map id h <$> processCreateMessageWith (M := StateT σ (Except EvmError)) fork
-        (fun evm result => modify (f evm result)) message state substate meter held s =
+        (some (.plain fun evm result => modify (f evm result)))
+          message state substate meter held s =
       processCreateMessageWith (M := StateT τ (Except EvmError)) fork
-        (fun evm result => modify (g evm result)) message state substate meter held (h s) :=
+        (some (.plain fun evm result => modify (g evm result)))
+          message state substate meter held (h s) :=
   (process_map h f g hfg _ message rfl).2 state substate meter held s
 
 end EthLib.Execution.Evm

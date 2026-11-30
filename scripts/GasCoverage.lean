@@ -84,18 +84,19 @@ def transactionGasRules (fork : Fork) (included : Included) (tx : Transaction)
     | .atCap _ => "transaction.refund.at-cap"
     | .capped _ => "transaction.refund.capped"
 
-/-- Record the gas rules of a completed opcode step. -/
+/-- Record the gas rules of a successful opcode step. -/
 def observeStep {fork : Fork} {Meter : Type} [GasMeter Meter] :
-    StepObserver (StateT Counts (Except EvmError)) fork Meter :=
-  fun evm result => do
+    ChargeStepObserver (StateT Counts (Except EvmError)) fork Meter :=
+  fun evm result callCharge => do
     if let .ok step := result then
-      unless evm.code.isEmpty do modify (addRules · (stepGasRules evm step))
+      unless evm.code.isEmpty do modify (addRules · (stepGasRules evm step callCharge))
 
 /-- Run a transaction and count the gas rules that it uses. -/
 def observeTransaction {fork : Fork} (env : BlockEnvironment fork) (block : BlockState)
     (included : Included) (tx : Transaction) :
     Except EvmError (TransactionOutput × Counts) := do
-  let (output, counts) ← (processTransactionWith observeStep env block included tx).run {}
+  let (output, counts) ←
+    (processTransactionWith (some (.charges observeStep)) env block included tx).run {}
   return (output, addRules counts (transactionGasRules fork included tx output))
 
 /-- Encode the counts as a JSON object keyed by gas-rule label. -/
@@ -165,7 +166,7 @@ def blockRequest (request : Json) (forkName : String) : Result Json := do
   let checkSeal : Bool ← field request "checkSeal"
   let observer : BodyObserver (StateT Counts (Except EvmError))
       (StateT Counts (Except BlockError)) fork :=
-    { BodyObserver.ofSteps observeStep
+    { BodyObserver.ofSteps (some (.charges observeStep))
         (fun run counts => (run.run counts).mapError .aborted)
         (fun _ included tx output =>
           modify (addRules · (transactionGasRules fork included tx output))) with

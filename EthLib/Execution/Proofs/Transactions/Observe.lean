@@ -51,8 +51,8 @@ theorem processMessageCallWith_modify [LawfulGasMeter Meter] {fork : Fork}
     (message : Message fork) (state : TransactionState) (substate : Substate)
     (auths : List Authorization) (paidWrites : Std.ExtTreeSet Address) (s : σ) :
     Prod.fst <$> processMessageCallWith (Meter := Meter) (M := StateT σ (Except EvmError))
-        (fun evm result => modify (record evm result)) chainId message state substate auths
-        paidWrites s =
+        (some (.plain fun evm result => modify (record evm result))) chainId message state
+        substate auths paidWrites s =
       processMessageCall (Meter := Meter) chainId message state substate auths paidWrites := by
   rw [processMessageCallWith, processMessageCall_unfold]
   rcases prepareFirstFrame (Meter := Meter) chainId message state substate auths paidWrites
@@ -76,8 +76,8 @@ theorem runTransactionWith_modify [LawfulGasMeter Meter] {fork : Fork}
     (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
     (precompiles : Address → Option Address) (lifted : LiftedRules) (s : σ) :
     Prod.fst <$> runTransactionWith Meter (M := StateT σ (Except EvmError))
-        (fun evm result => modify (record evm result)) env block included tx precompiles
-        lifted s =
+        (some (.plain fun evm result => modify (record evm result)))
+        env block included tx precompiles lifted s =
       runTransaction Meter env block included tx precompiles lifted := by
   rw [runTransactionWith, runTransaction_unfold]
   simp only [fst_liftExcept_bind]
@@ -99,8 +99,8 @@ theorem processTransactionWith_modify {fork : Fork}
     (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
     (precompiles : Address → Option Address) (lifted : LiftedRules) (s : σ) :
     Prod.fst <$> processTransactionWith (M := StateT σ (Except EvmError))
-        (fun evm result => modify (record evm result)) env block included tx precompiles
-        lifted s =
+        (some (.plain fun evm result => modify (record evm result)))
+        env block included tx precompiles lifted s =
       processTransaction env block included tx precompiles lifted := by
   rw [processTransactionWith, processTransaction_unfold]
   split
@@ -139,11 +139,11 @@ theorem processMessageCallWith_map [LawfulGasMeter Meter] {fork : Fork} {τ : Ty
     (message : Message fork) (state : TransactionState) (substate : Substate)
     (auths : List Authorization) (paidWrites : Std.ExtTreeSet Address) (s : σ) :
     Prod.map id h <$> processMessageCallWith (Meter := Meter) (M := StateT σ (Except EvmError))
-        (fun evm result => modify (f evm result)) chainId message state substate auths
-        paidWrites s =
+        (some (.plain fun evm result => modify (f evm result))) chainId message state
+        substate auths paidWrites s =
       processMessageCallWith (Meter := Meter) (M := StateT τ (Except EvmError))
-        (fun evm result => modify (g evm result)) chainId message state substate auths
-        paidWrites (h s) := by
+        (some (.plain fun evm result => modify (g evm result))) chainId message state
+        substate auths paidWrites (h s) := by
   rw [processMessageCallWith, processMessageCallWith]
   rcases prepareFirstFrame (Meter := Meter) chainId message state substate auths paidWrites
     with ⟨e, read⟩ | first
@@ -168,10 +168,11 @@ theorem runTransactionWith_map [LawfulGasMeter Meter] {fork : Fork} {τ : Type} 
     (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
     (precompiles : Address → Option Address) (lifted : LiftedRules) (s : σ) :
     Prod.map id h <$> runTransactionWith Meter (M := StateT σ (Except EvmError))
-        (fun evm result => modify (f evm result)) env block included tx precompiles lifted s =
+        (some (.plain fun evm result => modify (f evm result)))
+        env block included tx precompiles lifted s =
       runTransactionWith Meter (M := StateT τ (Except EvmError))
-        (fun evm result => modify (g evm result)) env block included tx precompiles lifted
-        (h s) := by
+        (some (.plain fun evm result => modify (g evm result)))
+        env block included tx precompiles lifted (h s) := by
   rw [runTransactionWith, runTransactionWith]
   refine map_bind_of h (map_liftExcept h _) (fun target s => ?_) s
   refine map_bind_of h (map_liftExcept h _) (fun state s => ?_) s
@@ -195,10 +196,11 @@ theorem processTransactionWith_map {fork : Fork} {τ : Type} (h : σ → τ)
     (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
     (precompiles : Address → Option Address) (lifted : LiftedRules) (s : σ) :
     Prod.map id h <$> processTransactionWith (M := StateT σ (Except EvmError))
-        (fun evm result => modify (f evm result)) env block included tx precompiles lifted s =
+        (some (.plain fun evm result => modify (f evm result)))
+        env block included tx precompiles lifted s =
       processTransactionWith (M := StateT τ (Except EvmError))
-        (fun evm result => modify (g evm result)) env block included tx precompiles lifted
-        (h s) := by
+        (some (.plain fun evm result => modify (g evm result)))
+        env block included tx precompiles lifted (h s) := by
   rw [processTransactionWith, processTransactionWith]
   split
   · rfl

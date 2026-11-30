@@ -69,7 +69,7 @@ theorem callStep_fails_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
     exact .inr ⟨_, rfl, rfl, nofun⟩
   -- Up to BPO5, the charge of the call fails and the frame halts.
   have hle : cb + dc ≤ (messageCallGas fork 0 g.toNat evm.gas growth.cost (cb + dc)).cost := by
-    simp [messageCallGas]
+    simp [messageCallGas, messageCallGasUsing]
   have c3 : evm.gas <
       (messageCallGas fork 0 g.toNat evm.gas growth.cost (cb + dc)).cost + growth.cost := by omega
   simp only [hG, c3, false_and, ↓reduceIte]
@@ -117,10 +117,11 @@ theorem callStep_deep_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
       evm.gas - growth.cost - (cb + dc) := Nat.sub_le _ _
   have hcost : (messageCallGas fork 0 g.toNat evm.gas growth.cost (cb + dc)).cost =
       (messageCallGas fork 0 g.toNat evm.gas growth.cost (cb + dc)).subCall + (cb + dc) := by
-    simp [messageCallGas]
+    simp [messageCallGas, messageCallGasUsing]
   have hsub : (messageCallGas fork 0 g.toNat evm.gas growth.cost (cb + dc)).subCall ≤
       evm.gas - growth.cost - (cb + dc) := by
-    simp only [messageCallGas, htw, show cb + dc + growth.cost ≤ evm.gas by omega]
+    simp only [messageCallGas, messageCallGasUsing, htw,
+      show cb + dc + growth.cost ≤ evm.gas by omega]
     simp only [and_self, ↓reduceIte, Nat.add_zero]
     omega
   have c1 : ¬ evm.gas < cb + growth.cost := by omega
@@ -136,7 +137,7 @@ theorem callStep_deep_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
       have := evm.stack.property
       rw [hst] at this
       cases kind <;> simp [CallKind.sendsValue] at this <;> omega
-    simp [finishCall, genericCall, skipCall, refillStateGas, GasMeter.refill,
+    simp [finishCall, finishCallUsing, genericCall, skipCall, refillStateGas, GasMeter.refill,
       hdeep, pushWord, Stack.push, hlen, bind, Except.bind, pure, Except.pure, Functor.map,
       Except.map] at hf
   | ok r =>
@@ -177,9 +178,9 @@ theorem callStep_fails_of_missing {kind : CallKind}
         (extendMemory memory.size [(i, isz), (o, osz)]).cost
     · refine .inl ⟨.outOfGas, ?_⟩
       cases kind <;>
-      simp [callStep, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop, bind,
-        Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hG, callValueCost, hk1,
-        GasMeter.gasLeft, throw, throwThe, MonadExceptOf.throw]
+      simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop,
+        bind, Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hG, callValueCost,
+        hk1, GasMeter.gasLeft, throw, throwThe, MonadExceptOf.throw]
     · by_cases hk2 : gas <
           callBaseCost fork (!decide (toAddressMasked a ∈ substate.accessedAddresses)) +
           (extendMemory memory.size [(i, isz), (o, osz)]).cost +
@@ -187,21 +188,24 @@ theorem callStep_fails_of_missing {kind : CallKind}
             (!decide (toAddressMasked a = d) && !decide (d ∈ substate.accessedAddresses))
       · refine .inr ?_
         cases kind <;>
-        simp [hab', callStep, popCallOperands, popCallValue, CallKind.sendsValue, popWord,
+        simp [hab', callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord,
           Stack.pop, bind, Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hG,
-          accessDelegation, accountCode, recordAccountRead, hcode, hdel',
+          accessDelegation, bindDelegation, accountCode, recordAccountRead,
+          hcode, hdel',
           Except.mapError, keepReads, callValueCost, hk1, hk2, GasMeter.gasLeft, exceptionalHalt,
           throw, throwThe, MonadExceptOf.throw]
       · refine .inl ⟨.state e, ?_⟩
         cases kind <;>
-        simp [hab, callStep, popCallOperands, popCallValue, CallKind.sendsValue, popWord,
+        simp [hab, callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord,
           Stack.pop, bind, Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hG,
-          accessDelegation, accountCode, recordAccountRead, hcode, hdel', hmissing,
+          accessDelegation, bindDelegation, accountCode, recordAccountRead,
+          hcode, hdel', hmissing,
           Except.mapError, keepReads, callValueCost, hk1, hk2, GasMeter.gasLeft]
   · refine .inl ⟨.state e, ?_⟩
     cases kind <;>
-    simp [hab, callStep, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop,
+    simp [hab, callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop,
       bind, Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hG, accessDelegation,
-      accountCode, recordAccountRead, hcode, hdel', hmissing, Except.mapError, keepReads]
+      bindDelegation, accountCode, recordAccountRead, hcode, hdel', hmissing,
+      Except.mapError, keepReads]
 
 end EthLib.Execution.Evm.Logic

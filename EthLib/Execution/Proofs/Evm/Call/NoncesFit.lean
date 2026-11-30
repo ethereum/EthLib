@@ -216,7 +216,8 @@ theorem step_eq_child_create_nonce_le {evm caller : Evm fork Meter} {message : M
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : step fork evm = .ok (.child caller message resume)) (create : message.target = none) :
     (caller.state.getAccount message.currentTarget).nonce ≤ 1 := by
-  unfold Evm.step at h
+  unfold Evm.step Evm.stepWith at h
+  dsimp (config := { zeta := false }) only [id] at h
   split at h
   · dsimp only at h
     split at h
@@ -232,7 +233,8 @@ theorem step_eq_child_create_nonce_le {evm caller : Evm fork Meter} {message : M
           | some call =>
             simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at hm
             subst hm
-            cases op <;> simp only [callInstruction, Option.some.injEq, reduceCtorEq] at hc
+            cases op <;> simp only [callInstruction, callInstructionFor,
+              Option.some.injEq, reduceCtorEq] at hc
             all_goals first
               | (subst hc; exact absurd create (callStep_target_ne h))
               | (split at hc

@@ -205,7 +205,8 @@ theorem wp_iff_endsBy {runChild : MessageRunner fork Meter bound} {evm : Evm for
     {Q : Evm fork Meter → Prop} {op : Op} (hlt : evm.pc < evm.code.size)
     (hop : Op.ofByte fork evm.code[evm.pc] = some op) :
     wp fork runChild op Q evm ↔ EndsBy runChild evm Q (step fork evm) := by
-  unfold step
+  unfold step stepWith
+  dsimp (config := { zeta := false }) only [id]
   simp only [hlt, ↓reduceDIte, hop]
   clear hop
   -- Each opcode runs one instruction, which some forks gate.
@@ -214,8 +215,8 @@ theorem wp_iff_endsBy {runChild : MessageRunner fork Meter bound} {evm : Evm for
   cases op <;>
     simp only [wp, instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
       environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-      selfdestructOpStep, messageInstruction, callInstruction, createInstruction,
-      HOrElse.hOrElse, OrElse.orElse, Option.orElse, endsBy_map_next] <;>
+      selfdestructOpStep, messageInstruction, callInstruction, callInstructionFor,
+      createInstruction, HOrElse.hOrElse, OrElse.orElse, Option.orElse, endsBy_map_next] <;>
     first
     | rfl
     | (by_cases hf : Fork.homestead ≤ fork <;> simp [hf]; done)
@@ -251,12 +252,14 @@ theorem wpFrame_iff_endsBy {runChild : MessageRunner fork Meter bound} {evm : Ev
     · next op hop => exact wp_iff_endsBy hlt hop
     · next hop =>
       -- An invalid opcode is an exceptional halt, which does not abort the run.
-      unfold step
+      unfold step stepWith
+      dsimp (config := { zeta := false }) only [id]
       simp only [hlt, ↓reduceDIte, hop]
       rw [endsBy_throw]
       exact (and_iff_right rfl).symm
   · next hlt =>
-    unfold step
+    unfold step stepWith
+    dsimp (config := { zeta := false }) only [id]
     simp only [hlt, ↓reduceDIte, endsBy_map_next]
 
 /-! ## The steps that send no message -/

@@ -107,7 +107,8 @@ private theorem processMessageCallWith_inv [LawfulGasMeter Meter] {fork : Fork}
     (state : State.TransactionState) (substate : Substate) (auths : List Authorization)
     (paid : Std.ExtTreeSet Address) {s : σ} (start : inv s) {r : CallOutput × σ}
     (run : processMessageCallWith (Meter := Meter) (M := StateT σ (Except EvmError))
-      (fun evm result => modify (f evm result)) chainId message state substate auths paid s =
+      (some (.plain fun evm result => modify (f evm result)))
+        chainId message state substate auths paid s =
         .ok r) :
     inv r.2 := by
   rw [processMessageCallWith] at run
@@ -154,7 +155,8 @@ private theorem runTransactionWith_inv [LawfulGasMeter Meter] {fork : Fork}
     (holds : P 0 (allocateGas fork tx included.intrinsicGas lifted).execution) {s : σ}
     (start : inv s) {r : TransactionOutput × σ}
     (run : runTransactionWith Meter (M := StateT σ (Except EvmError))
-      (fun evm result => modify (f evm result)) env block included tx precompiles lifted s =
+      (some (.plain fun evm result => modify (f evm result)))
+        env block included tx precompiles lifted s =
         .ok r) :
     inv r.2 := by
   rw [runTransactionWith] at run
@@ -193,7 +195,8 @@ theorem processTransactionWith_inv_of_depth_le {fork : Fork} (inv : σ → Prop)
     (precompiles : Address → Option Address) (lifted : LiftedRules) {s : σ} (start : inv s)
     {r : TransactionOutput × σ}
     (run : processTransactionWith (M := StateT σ (Except EvmError))
-      (fun evm result => modify (f evm result)) env block included tx precompiles lifted s =
+      (some (.plain fun evm result => modify (f evm result)))
+        env block included tx precompiles lifted s =
         .ok r) :
     inv r.2 := by
   rw [processTransactionWith] at run
@@ -336,7 +339,8 @@ theorem processTransactionWith_inv_of_gasAtDepth {fork : Fork} (hfork : .berlin 
     (gas : (allocateGas fork tx included.intrinsicGas lifted).execution ≤ G) {s : σ}
     (start : inv s) {r : TransactionOutput × σ}
     (run : processTransactionWith (M := StateT σ (Except EvmError))
-      (fun evm result => modify (f evm result)) env block included tx precompiles lifted s =
+      (some (.plain fun evm result => modify (f evm result)))
+        env block included tx precompiles lifted s =
         .ok r) :
     inv r.2 := by
   -- A message at depth `d` has at most `gasAtDepth G d` gas, and its sender held at least 100.
@@ -415,7 +419,8 @@ theorem processTransactionWith_inv_of_fusaka {fork : Fork} (hfork : .fusaka ≤ 
     (gas : (allocateGas fork tx included.intrinsicGas lifted).execution ≤ TX_MAX_GAS_LIMIT)
     {s : σ} (start : inv s) {r : TransactionOutput × σ}
     (run : processTransactionWith (M := StateT σ (Except EvmError))
-      (fun evm result => modify (f evm result)) env block included tx precompiles lifted s =
+      (some (.plain fun evm result => modify (f evm result)))
+        env block included tx precompiles lifted s =
         .ok r) :
     inv r.2 := by
   refine processTransactionWith_inv_of_gasAtDepth (Nat.le_trans (by decide) hfork) inv f

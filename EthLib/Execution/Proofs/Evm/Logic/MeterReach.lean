@@ -63,8 +63,8 @@ theorem step_of_callKindOf {Meter : Type} [GasMeter Meter] {evm : Evm fork Meter
       (by simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
         environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
         selfdestructOpStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse])
-      (by simp [messageInstruction, callInstruction, HOrElse.hOrElse, OrElse.orElse,
-        Option.orElse, since])
+      (by simp [messageInstruction, callInstruction, callInstructionFor, HOrElse.hOrElse,
+        OrElse.orElse, Option.orElse, since])
 
 /-- Every opcode position contains a supported instruction, GAS right before a call, or no opcode.
 -/

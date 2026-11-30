@@ -31,7 +31,7 @@ private theorem depth_finishCall {kind : CallKind} {call : CallOperands} {callee
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : finishCall kind call callee subCall newAccount expandBy evm =
       .ok (.child caller message resume)) : message.depth ≤ STACK_DEPTH_LIMIT := by
-  unfold Evm.finishCall at h
+  unfold Evm.finishCall finishCallUsing at h
   split at h
   · cases h
   simp only at h
@@ -54,7 +54,7 @@ private theorem depth_callStep {kind : CallKind} {evm caller : Evm fork Meter}
     {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : callStep kind evm = .ok (.child caller message resume)) :
     message.depth ≤ STACK_DEPTH_LIMIT := by
-  unfold Evm.callStep at h
+  rw [Evm.callStep_eq] at h
   obtain ⟨⟨call, e1⟩, -, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
   split at h
@@ -122,7 +122,8 @@ private theorem depth_messageInstruction {op : Op}
     (h : run evm = .ok (.child caller message resume)) : message.depth ≤ STACK_DEPTH_LIMIT := by
   unfold Evm.messageInstruction at hrun
   rcases orElse_eq_some hrun with hc | hc
-  · cases op <;> simp only [callInstruction, Option.some.injEq, reduceCtorEq] at hc
+  · cases op <;> simp only [callInstruction, callInstructionFor,
+    Option.some.injEq, reduceCtorEq] at hc
     all_goals (try split at hc) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hc) <;>
       (try subst hc)
     all_goals first
@@ -143,7 +144,8 @@ theorem depth_le_of_step_eq_child {evm caller : Evm fork Meter} {message : Messa
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : step fork evm = .ok (.child caller message resume)) :
     message.depth ≤ STACK_DEPTH_LIMIT := by
-  unfold Evm.step at h
+  unfold Evm.step Evm.stepWith at h
+  dsimp (config := { zeta := false }) only [id] at h
   split at h
   · dsimp only at h
     split at h
@@ -177,16 +179,18 @@ private theorem runFrameWith_inv (Q : Message fork → Prop) (inv : σ → Prop)
     (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.gas ≤ bound)
     (hbound : evm.message.gas = bound) (holds : Q evm.message) {s : σ} (start : inv s)
     {r : { after : Evm fork Meter // GasMeter.gasHeld after.gas ≤ bound } × σ}
-    (run : runFrameWith (fun evm result => modify (f evm result)) (step fork)
+    (run : runFrameWith (some fun evm result _ => modify (f evm result)) (step fork)
       (step_decreases fork) bound runChild evm within s = .ok r) :
     inv r.2 := by
   induction h : measure evm using Nat.strongRecOn generalizing evm s r with
   | _ n ih =>
   subst h
   have held : GasMeter.gasHeld evm.gas ≤ evm.message.gas := hbound ▸ within
-  generalize hm : runFrameWith (fun evm result => modify (f evm result)) (step fork)
+  generalize hm : runFrameWith (some fun evm result _ => modify (f evm result)) (step fork)
     (step_decreases fork) bound runChild evm within = m at run
-  rw [runFrameWith] at hm
+  rw [runFrameWith.eq_def (some fun evm result _ => modify (f evm result))
+    (step fork) (step_decreases fork) bound runChild evm within] at hm
+  dsimp only [StepOutcomeView.result, StepOutcomeView.callCharge] at hm
   by_cases running : evm.running
   · simp only [running, dite_true] at hm
     split at hm <;> rename_i hs <;> subst hm
@@ -270,18 +274,21 @@ private theorem process_inv (Q : Message fork → Prop) (inv : σ → Prop)
     ∀ message : Message fork, message.gas = n → Q message →
       (∀ state substate (meter : Meter) held s r, inv s →
         processMessageWith (M := StateT σ (Except EvmError)) fork
-          (fun evm result => modify (f evm result)) message state substate meter held s =
+          (some (.plain fun evm result => modify (f evm result)))
+        message state substate meter held s =
             .ok r → inv r.2) ∧
       (∀ state substate (meter : Meter) held s r, inv s →
         processCreateMessageWith (M := StateT σ (Except EvmError)) fork
-          (fun evm result => modify (f evm result)) message state substate meter held s =
+          (some (.plain fun evm result => modify (f evm result)))
+        message state substate meter held s =
             .ok r → inv r.2) := by
   induction n using Nat.strongRecOn with
   | _ n ih =>
   intro message gas within
   have call : ∀ state substate (meter : Meter) held s r, inv s →
       processMessageWith (M := StateT σ (Except EvmError)) fork
-        (fun evm result => modify (f evm result)) message state substate meter held s =
+        (some (.plain fun evm result => modify (f evm result)))
+        message state substate meter held s =
           .ok r → inv r.2 := by
     intro state substate meter held s r start run
     rw [processMessageWith] at run
@@ -327,7 +334,8 @@ private theorem process_inv (Q : Message fork → Prop) (inv : σ → Prop)
   simp only [hpc, liftExcept, pure, bind, StateT.bind, StateT.pure, Except.bind,
     Except.pure] at run
   cases hpm : processMessageWith (M := StateT σ (Except EvmError)) fork
-    (fun evm result => modify (f evm result)) message prepared substate meter held s
+    (some (.plain fun evm result => modify (f evm result)))
+        message prepared substate meter held s
   · rw [hpm] at run
     cases run
   rename_i ended
@@ -352,7 +360,8 @@ theorem processMessageWith_inv_of_depth_le (inv : σ → Prop)
     (held : GasMeter.gasHeld meter ≤ message.gas) {s : σ} (start : inv s)
     {r : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas } × σ}
     (run : processMessageWith (M := StateT σ (Except EvmError)) fork
-      (fun evm result => modify (f evm result)) message state substate meter held s = .ok r) :
+      (some (.plain fun evm result => modify (f evm result)))
+        message state substate meter held s = .ok r) :
     inv r.2 :=
   (process_inv (fun message => message.depth ≤ STACK_DEPTH_LIMIT) inv f
     (fun evm result s depth _ start => keeps evm result s depth start)
@@ -371,7 +380,8 @@ theorem processCreateMessageWith_inv_of_depth_le (inv : σ → Prop)
     (held : GasMeter.gasHeld meter ≤ message.gas) {s : σ} (start : inv s)
     {r : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas } × σ}
     (run : processCreateMessageWith (M := StateT σ (Except EvmError)) fork
-      (fun evm result => modify (f evm result)) message state substate meter held s = .ok r) :
+      (some (.plain fun evm result => modify (f evm result)))
+        message state substate meter held s = .ok r) :
     inv r.2 :=
   (process_inv (fun message => message.depth ≤ STACK_DEPTH_LIMIT) inv f
     (fun evm result s depth _ start => keeps evm result s depth start)
@@ -397,7 +407,8 @@ theorem processMessageWith_inv_of (Q : Message fork → Prop) (inv : σ → Prop
     (held : GasMeter.gasHeld meter ≤ message.gas) {s : σ} (start : inv s)
     {r : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas } × σ}
     (run : processMessageWith (M := StateT σ (Except EvmError)) fork
-      (fun evm result => modify (f evm result)) message state substate meter held s = .ok r) :
+      (some (.plain fun evm result => modify (f evm result)))
+        message state substate meter held s = .ok r) :
     inv r.2 :=
   (process_inv Q inv f keeps closed _ message rfl holds).1 state substate meter held s r start run
 
@@ -416,7 +427,8 @@ theorem processCreateMessageWith_inv_of (Q : Message fork → Prop) (inv : σ �
     (held : GasMeter.gasHeld meter ≤ message.gas) {s : σ} (start : inv s)
     {r : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas } × σ}
     (run : processCreateMessageWith (M := StateT σ (Except EvmError)) fork
-      (fun evm result => modify (f evm result)) message state substate meter held s = .ok r) :
+      (some (.plain fun evm result => modify (f evm result)))
+        message state substate meter held s = .ok r) :
     inv r.2 :=
   (process_inv Q inv f keeps closed _ message rfl holds).2 state substate meter held s r start run
 

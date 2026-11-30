@@ -29,7 +29,7 @@ private theorem funded_finishCall {kind : CallKind} {call : CallOperands} {calle
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : finishCall kind call callee subCall newAccount expandBy evm =
       .ok (.child caller message resume)) : Funded message caller.state := by
-  unfold Evm.finishCall at h
+  unfold Evm.finishCall finishCallUsing at h
   split at h
   · cases h
   dsimp only at h
@@ -54,7 +54,7 @@ private theorem funded_finishCall {kind : CallKind} {call : CallOperands} {calle
 private theorem funded_callStep {kind : CallKind} {evm caller : Evm fork Meter}
     {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : callStep kind evm = .ok (.child caller message resume)) : Funded message caller.state := by
-  unfold Evm.callStep at h
+  rw [Evm.callStep_eq] at h
   obtain ⟨⟨call, e1⟩, -, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
   split at h
@@ -119,7 +119,8 @@ private theorem funded_messageInstruction {op : Op}
     (h : run evm = .ok (.child caller message resume)) : Funded message caller.state := by
   unfold Evm.messageInstruction at hrun
   rcases orElse_eq_some hrun with hc | hc
-  · cases op <;> simp only [callInstruction, Option.some.injEq, reduceCtorEq] at hc
+  · cases op <;> simp only [callInstruction, callInstructionFor,
+    Option.some.injEq, reduceCtorEq] at hc
     all_goals (try split at hc) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hc) <;>
       (try subst hc)
     all_goals first
@@ -136,7 +137,8 @@ private theorem funded_messageInstruction {op : Op}
 theorem step_eq_child_funded {evm caller : Evm fork Meter} {message : Message fork}
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : step fork evm = .ok (.child caller message resume)) : Funded message caller.state := by
-  unfold Evm.step at h
+  unfold Evm.step Evm.stepWith at h
+  dsimp (config := { zeta := false }) only [id] at h
   split at h
   · dsimp only at h
     split at h

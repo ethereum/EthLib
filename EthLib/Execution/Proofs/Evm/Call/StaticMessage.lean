@@ -449,7 +449,7 @@ theorem staticTouchResult_finishCall {kind : CallKind} {call : CallOperands} {ca
       (evm.state.getAccount call.address).codeHash ≠ EMPTY_CODE_HASH)
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
     StaticTouchResult evm result := by
-  unfold finishCall at h
+  unfold finishCall finishCallUsing at h
   split at h
   · cases h
   rename_i hnot
@@ -492,7 +492,7 @@ theorem staticTouchResult_callStep {kind : CallKind} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (static : evm.message.isStatic = true)
     (self : (evm.state.getAccount evm.message.currentTarget).codeHash ≠ EMPTY_CODE_HASH)
     (h : callStep kind evm = .ok result) : StaticTouchResult evm result := by
-  unfold callStep at h
+  rw [callStep_eq] at h
   obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨c1, hv⟩ := staticStep_popCallOperands h1
   dsimp only at h
@@ -533,7 +533,8 @@ theorem staticTouchResult_messageInstruction {op : Op}
   | some call =>
     simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at hrun
     subst hrun
-    cases op <;> simp only [callInstruction, Option.some.injEq, reduceCtorEq] at hc
+    cases op <;> simp only [callInstruction, callInstructionFor,
+      Option.some.injEq, reduceCtorEq] at hc
     all_goals first
       | (subst hc; exact staticTouchResult_callStep static self h)
       | (split at hc
@@ -557,7 +558,8 @@ theorem staticTouchResult_step {evm : Evm fork Meter} {result : StepResult fork 
     (static : evm.message.isStatic = true) (hcode : evm.code = evm.message.code)
     (hhold : StaticCode evm.state evm.message) (h : step fork evm = .ok result) :
     StaticTouchResult evm result := by
-  unfold step at h
+  unfold step stepWith at h
+  dsimp (config := { zeta := false }) only [id] at h
   split at h
   · rename_i hlt
     dsimp only at h

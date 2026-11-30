@@ -825,7 +825,7 @@ theorem finishCall_keeps (rules : MeterRules Q)
     {evm : Evm fork Meter} {result : StepResult fork Meter}
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
     result.Keeps (fun a b => Q a.gas b.gas) C evm := by
-  unfold finishCall at h
+  unfold finishCall finishCallUsing at h
   split at h
   · cases h
   dsimp only at h
@@ -876,7 +876,7 @@ theorem payCall_keeps (rules : MeterRules Q) {kind : CallKind} {call : CallOpera
     {memoryCost extraGas newAccount subCall : Nat} {evm after : Evm fork Meter}
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
     Q evm.gas after.gas := by
-  unfold payCall at h
+  rw [payCall_eq] at h
   split at h
   · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
@@ -893,7 +893,7 @@ theorem callStep_keeps (rules : MeterRules Q)
     {C : Evm fork Meter → Message fork → Evm fork Meter → Prop} {kind : CallKind}
     {evm : Evm fork Meter} {result : StepResult fork Meter} (h : callStep kind evm = .ok result) :
     result.Keeps (fun a b => Q a.gas b.gas) C evm := by
-  unfold callStep at h
+  rw [callStep_eq] at h
   obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
   split at h
@@ -989,7 +989,8 @@ theorem messageInstruction_keeps (rules : MeterRules Q)
   | some call =>
     simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at hrun
     subst hrun
-    cases op <;> simp only [callInstruction, Option.some.injEq, reduceCtorEq] at hc
+    cases op <;> simp only [callInstruction, callInstructionFor,
+      Option.some.injEq, reduceCtorEq] at hc
     all_goals first
       | (subst hc; exact rules.callStep_keeps h)
       | (split at hc

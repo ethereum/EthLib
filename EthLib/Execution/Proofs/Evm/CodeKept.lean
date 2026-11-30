@@ -45,7 +45,8 @@ theorem step_keepsCode [LawfulGasMeter Meter] {evm : Evm fork Meter}
   · cases hop : Op.ofByte fork evm.code[evm.pc] with
     | none =>
       -- A byte that is no opcode fails the step.
-      unfold step at h
+      unfold step stepWith at h
+      dsimp (config := { zeta := false }) only [id] at h
       simp only [hlt, ↓reduceDIte, hop] at h
       cases h
     | some op =>
@@ -64,7 +65,8 @@ theorem step_keepsCode [LawfulGasMeter Meter] {evm : Evm fork Meter}
           obtain ⟨code, jumps, -⟩ := hf.resume child after hr
           exact ⟨code.trans hf.code, jumps.trans hf.jumps⟩
   · -- Past the end of its code, the frame stops as STOP does.
-    unfold step at h
+    unfold step stepWith at h
+    dsimp (config := { zeta := false }) only [id] at h
     simp only [hlt, ↓reduceDIte, stopStep, Functor.map, Except.map, Except.ok.injEq] at h
     subst h
     exact ⟨rfl, rfl⟩
