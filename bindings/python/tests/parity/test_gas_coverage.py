@@ -62,6 +62,10 @@ AMSTERDAM_JUMPDEST = (
 DENCUN_TLOAD = (
     "fixtures/state_tests/for_cancun/cancun/eip1153_tstore/basic_tload/basic_tload_gasprice.json"
 )
+PRAGUE_TRANSACTION_VALIDITY = (
+    "fixtures/state_tests/for_prague/prague/eip7623_increase_calldata_cost/"
+    "transaction_validity/transaction_validity_type_0.json"
+)
 EXTCODECOPY_BOUNDS = "frontier/opcodes/extcodecopy/extcodecopy_bounds.json"
 EXTCODECOPY_CASES = [
     (f"fixtures/state_tests/for_frontier/{EXTCODECOPY_BOUNDS}", "Frontier", "frontier", 20),
@@ -465,6 +469,62 @@ def test_expected_admission_error_supplies_no_coverage(monkeypatch: pytest.Monke
     ]
 
 
+@pytest.mark.parametrize(
+    ("expected", "rejection", "diagnostic"),
+    [
+        pytest.param(
+            "TransactionException.NONCE_MISMATCH_TOO_HIGH",
+            "nonceTooLow (expected := 5) (nonce := 4)",
+            "('TransactionException.NONCE_MISMATCH_TOO_HIGH', "
+            "'nonceTooLow (expected := 5) (nonce := 4)')",
+            id="wrong-rejection-reason",
+        ),
+        pytest.param(
+            None,
+            "nonceTooHigh (expected := 0) (nonce := 1)",
+            "nonceTooHigh (expected := 0) (nonce := 1)",
+            id="unexpected-rejection",
+        ),
+        pytest.param(
+            "TransactionException.NONCE_MISMATCH_TOO_HIGH",
+            None,
+            "transaction accepted despite expected exception "
+            "TransactionException.NONCE_MISMATCH_TOO_HIGH",
+            id="unexpected-acceptance",
+        ),
+    ],
+)
+def test_admission_expectation_mismatch_supplies_no_counts(
+    monkeypatch: pytest.MonkeyPatch, expected: str | None, rejection: str | None, diagnostic: str
+) -> None:
+    case = Case("execution-spec-tests", "", "Amsterdam", "state_test", "case", "case.json")
+    post: dict[str, JsonValue] = {"hash": "0x" + "01" * 32, "logs": "0x" + "02" * 32}
+    if expected is not None:
+        post["expectException"] = expected
+    monkeypatch.setattr(
+        runners, "state_test_input", lambda *_: (("glamsterdam", 1, b"tx", b"pre", b"env"), post)
+    )
+
+    def request(_payload: Mapping[str, object]) -> dict[str, JsonValue]:
+        if rejection is not None:
+            raise gas_coverage.FixtureError(rejection)
+        return {
+            "stateRoot": "01" * 32,
+            "logsHash": "02" * 32,
+            "gasUsed": 21_000,
+            "succeeded": True,
+            "receipt": "03",
+            "gasRules": {"transaction.base.other-no-value": 1},
+        }
+
+    report = gas_coverage.replay_cases(Path(), [case], request)
+    assert report.outcomes == {
+        (case.suite, case.fork, case.group, "failed", "parity check failed"): 1
+    }
+    assert report.failures == [(case, diagnostic)]
+    assert report.counts == {}
+
+
 def test_later_block_failure_discards_earlier_events(monkeypatch: pytest.MonkeyPatch) -> None:
     case = Case(
         "execution-spec-tests",
@@ -538,6 +598,30 @@ def observer(coverage_executable: Path) -> Iterator[gas_coverage.Request]:
             return reply
 
         yield request
+
+
+@pytest.mark.archive(catalogue.EXECUTION, PRAGUE_TRANSACTION_VALIDITY)
+def test_pinned_calldata_floor_rejection_records_zero_counts(
+    archive: Path, observer: gas_coverage.Request
+) -> None:
+    # The gas limit of 21,009 covers the intrinsic cost of 21,004.
+    # EIP-7623 sets a floor of 21,010 for one zero calldata byte.
+    case = Case(
+        "execution-spec-tests",
+        "",
+        "Prague",
+        "state_test",
+        "tests/prague/eip7623_increase_calldata_cost/test_transaction_validity.py"
+        "::test_transaction_validity_type_0[fork_Prague-state_test-to_eoa-type_0-protected-"
+        "insufficient_gas-floor_gas_greater_than_intrinsic_gas]",
+        PRAGUE_TRANSACTION_VALIDITY,
+    )
+    report = gas_coverage.replay_cases(archive, [case], observer)
+    assert report.outcomes == {
+        (case.suite, case.fork, case.group, "checked without observed events", ""): 1
+    }
+    assert report.failures == []
+    assert report.counts == {"pectra": gas_coverage.Counts()}
 
 
 def test_vendored_dao_transition(observer: gas_coverage.Request) -> None:
