@@ -79,16 +79,15 @@ private theorem keepsCodeRules_foldlM_applyAuthorization {chainId : Nat} :
     ∀ {auths : List Authorization} {start done : Delegations Meter},
       (auths = [] ∨ .pectra ≤ fork) →
       auths.foldlM (applyAuthorization fork chainId) start = .ok done →
-      KeepsCodeRules (TxCodeRules fork) start.state done.state
-  | [], _, _, _, h => by
-    cases h
+      KeepsCodeRules (TxCodeRules fork) start.state done.state := by
+  intro auths start done allowed computed
+  rcases allowed with rfl | hp
+  · cases computed
     exact .refl _
-  | _ :: _, _, _, hp, h => by
-    -- A list that is not empty needs Pectra.
-    have hp : .pectra ≤ fork := hp.resolve_left nofun
-    obtain ⟨next, hnext, h⟩ := Base.bind_ok_iff.mp h
-    exact (keepsCodeRules_applyAuthorization hp hnext).trans
-      (keepsCodeRules_foldlM_applyAuthorization (.inr hp) h)
+  · exact Base.foldlM_ok_rel (fun a b : Delegations Meter =>
+      KeepsCodeRules (TxCodeRules fork) a.state b.state)
+      (fun _ => .refl _) (fun one two => one.trans two)
+      (fun _ _ _ ok => keepsCodeRules_applyAuthorization hp ok) computed
 
 /-! ## The message -/
 
