@@ -1467,6 +1467,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- Light client finality and optimistic update gossip no longer compute the start time of a future signature slot.
+  When that time would overflow, both topics return `IGNORE` instead of an arithmetic error: the sync messages are not yet due.
+
 - In Lean, `Store.isFutureSlot`, `Store.isWithinSlotRange` and `Store.isPastSlot` now compare the message slot with the slot of the adjusted clock before converting any slot to milliseconds.
   For example, block gossip can now return `IGNORE` instead of an overflow when the start time of the block's slot does not fit in 64 bits.
   `Store.isFutureEpoch` returns true instead of an underflow when the clock plus the maximum gossip disparity is before genesis.

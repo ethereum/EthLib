@@ -63,9 +63,20 @@ def LightClientFinalityUpdate.toOptimisticUpdate (update : LightClientFinalityUp
 
 /-- Whether the sync committee messages of a slot are due, by the clock.
 
-A time that leaves the 64-bit range is an error. -/
+If the slot starts after the clock plus the maximum gossip disparity, its messages are not due.
+
+A time that leaves the 64-bit range is an error when the check computes it. -/
 def isSyncMessageDue (config : Config) (preset : Preset) (genesisTimeMs : UInt64) (slot : Slot)
     (currentTimeMs : UInt64) : Except ArithError Bool := do
+  -- No signature slot has started before genesis, even slot zero.
+  let latest ← addChecked currentTimeMs config.MAXIMUM_GOSSIP_CLOCK_DISPARITY
+  if latest < genesisTimeMs then return false
+  -- At positive slot duration, compare slots before computing the signature slot's start time.
+  --
+  -- At zero duration every slot starts at genesis.
+  if 0 < config.SLOT_DURATION_MS then
+    let current ← computeSlotAtTimeMs config genesisTimeMs latest
+    if current < slot then return false
   -- Let `t_0` be the start of the slot, in milliseconds.
   let start ← computeTimeAtSlotMs config genesisTimeMs slot
   -- Let `d` be the time into a slot at which sync committee messages are due.
@@ -78,7 +89,6 @@ def isSyncMessageDue (config : Config) (preset : Preset) (genesisTimeMs : UInt64
   --
   -- The messages are due when `t_0 + d ≤ t + MAXIMUM_GOSSIP_CLOCK_DISPARITY`.
   let deadline ← addChecked start due
-  let latest ← addChecked currentTimeMs config.MAXIMUM_GOSSIP_CLOCK_DISPARITY
   return deadline ≤ latest
 
 namespace LightClientForwarded
