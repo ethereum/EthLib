@@ -3,6 +3,7 @@ module
 public import EthLib.Cryptography.Proofs.Sphincs.Constants
 public import EthLib.Cryptography.Sphincs.Digest
 public import EthLib.Base.Proofs.ByteOrder
+import EthLib.Base.Proofs.Bytes
 import EthLib.Base.Proofs.List
 
 /-!
@@ -229,5 +230,13 @@ theorem digest_fields_inj {d d' : MessageDigest} (hidx : digestIndex d = digestI
   rw [(digest_fields d).1, (digest_fields d).2, (digest_fields d').1, (digest_fields d').2, hidx,
     hleaves]
   exact ⟨rfl, rfl⟩
+
+/-! ## The input of a call -/
+
+/-- Each call of `H_msg` hashes `16 + 16 + 16 + 32 + 4 = 84` bytes. -/
+theorem size_hMsgInput (rho : Randomizer) (pkSeed : PkSeed) (pkRoot : Digest) (msg : Message)
+    (i : Nat) : (hMsgInput rho pkSeed pkRoot msg i).size = 84 := by
+  simp only [hMsgInput, ByteArray.size_append, Base.size_packBytes]
+  rfl
 
 end EthLib.Cryptography.Sphincs

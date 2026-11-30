@@ -36,7 +36,7 @@ theorem ofLE_ofDigest (d : SphincsSecurity.Digest) :
 
 /-- EthLib's digits of a digest are the model's. -/
 theorem digits_ofDigest (d : SphincsSecurity.Digest) :
-    Internal.digits (ofDigest d) = ofEncoding (SphincsSecurity.TargetSum.digestEncoding d) := by
+    digits (ofDigest d) = ofEncoding (SphincsSecurity.TargetSum.digestEncoding d) := by
   apply Vector.ext
   intro i hi
   apply Fin.ext

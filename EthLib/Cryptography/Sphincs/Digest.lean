@@ -54,17 +54,30 @@ The fields `md`, `tree` and `leaf` take 30, 3 and 1 bytes, in this order. -/
 /-- The `m = 34` bytes of the message digest. -/
 abbrev MessageDigest := Vector UInt8 DIGEST_BYTES
 
-/-- `H_msg(R, PK.seed, PK.root, M)`: the first 34 bytes of two Keccak-256 calls.
+/-- The 84 bytes call `i` of `H_msg` hashes: `Z | BE_32(i)`, with `Z = R | PK.seed | PK.root | M`.
 
-Call `i` hashes `Z | BE_32(i)` with `Z = R | PK.seed | PK.root | M`, 84 bytes, call 0 first.
+Only `i < 2` is a call, and `BE_32(i)` keeps `i mod 2^32`.
 
 The message is not framed, so it stays on 16-byte boundaries. -/
+def hMsgInput (rho : Randomizer) (pkSeed : PkSeed) (pkRoot : Digest) (msg : Message) (i : Nat) :
+    ByteArray :=
+  -- Algorithm 19, line 5, with `M` in place of `M'`: `Z = R | PK.seed | PK.root | M`.
+  packBytes rho ++ packBytes pkSeed ++ packBytes pkRoot ++ packBytes msg ++ packBytes (toByte 4 i)
+
+/-- The two Keccak-256 calls of `H_msg`, call 0 first: `H(Z | BE_32(0))` and `H(Z | BE_32(1))`.
+
+The digest keeps the first 34 of their 64 bytes.
+
+A circuit that checks the other 30 reads them here. -/
+def hMsgCalls (rho : Randomizer) (pkSeed : PkSeed) (pkRoot : Digest) (msg : Message) :
+    m (Vector (Vector UInt8 32) DIGEST_CALLS) :=
+  -- The calls hash the same `Z`, and only their counter differs.
+  ofFnInOrder DIGEST_CALLS fun i => H (hMsgInput rho pkSeed pkRoot msg i.val)
+
+/-- `H_msg(R, PK.seed, PK.root, M)`: the first 34 bytes of the two calls, call 0 first. -/
 def hMsg (rho : Randomizer) (pkSeed : PkSeed) (pkRoot : Digest) (msg : Message) :
     m MessageDigest := do
-  -- Algorithm 19, line 5, with `M` in place of `M'`: `Z = R | PK.seed | PK.root | M`.
-  let z := packBytes rho ++ packBytes pkSeed ++ packBytes pkRoot ++ packBytes msg
-  -- The calls hash the same `Z`, and only their counter differs.
-  let calls ← ofFnInOrder DIGEST_CALLS fun i => H (z ++ packBytes (toByte 4 i.val))
+  let calls ← hMsgCalls H rho pkSeed pkRoot msg
   -- `D = MGF1(Z, m) = Trunc_m(H(Z | BE_32(0)) | H(Z | BE_32(1)))`, with no inner hash of `Z`.
   --
   -- FIPS 205 §11.2 applies MGF1 to `R | PK.seed | SHA-256(R | PK.seed | PK.root | M)` instead.

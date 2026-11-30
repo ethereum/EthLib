@@ -449,11 +449,6 @@ theorem ne_adrsEnc {type : AdrsType} (htype : type ≠ .wotsEnc) (layer : Layer)
 def randomizerInput (skPrf : HashOutput) (optRand : PkSeed) (msg : Message) : ByteArray :=
   packBytes skPrf ++ packBytes optRand ++ framedMessage msg
 
-/-- The 84 bytes call `i` of `H_msg` hashes: `R | PK.seed | PK.root | M | BE_32(i)`. -/
-def digestInput (rho : Randomizer) (pkSeed : PkSeed) (pkRoot : Digest) (msg : Message)
-    (i : Nat) : ByteArray :=
-  packBytes rho ++ packBytes pkSeed ++ packBytes pkRoot ++ packBytes msg ++ packBytes (toByte 4 i)
-
 /-- The key expansion's input has 44 bytes: 11 for the name, 32 for `SK.seed`, 1 for the domain. -/
 theorem size_expandInput (seed : Seed) (domain : UInt8) : (expandInput seed domain).size = 44 := by
   rw [expandInput, ByteArray.size_append, ByteArray.size_append, Base.size_packBytes, seed_tag_eq]
@@ -465,12 +460,6 @@ theorem size_randomizerInput (skPrf : HashOutput) (optRand : PkSeed) (msg : Mess
   rw [randomizerInput, framedMessage, ByteArray.size_append, ByteArray.size_append,
     ByteArray.size_append, ByteArray.size_append, Base.size_packBytes, Base.size_packBytes,
     Base.size_packBytes, seed_tag_eq]
-  rfl
-
-/-- `H_msg`'s input has `16 + 16 + 16 + 32 + 4 = 84` bytes. -/
-theorem size_digestInput (rho : Randomizer) (pkSeed : PkSeed) (pkRoot : Digest) (msg : Message)
-    (i : Nat) : (digestInput rho pkSeed pkRoot msg i).size = 84 := by
-  simp only [digestInput, ByteArray.size_append, Base.size_packBytes]
   rfl
 
 /-! ## Inputs the honest algorithms never hash
@@ -514,7 +503,7 @@ theorem th_isQueryBoundP_zero_of_hash {pkSeed : PkSeed} {A : Adrs} {payload : By
 /-- The message digest queries `p` nowhere when its two calls do not. -/
 theorem hMsg_isQueryBoundP_zero (rho : Randomizer) (pkSeed : PkSeed) (pkRoot : Digest)
     (msg : Message)
-    (hD : ∀ i : Fin DIGEST_CALLS, IsQueryBoundP (H (digestInput rho pkSeed pkRoot msg i)) p 0) :
+    (hD : ∀ i : Fin DIGEST_CALLS, IsQueryBoundP (H (hMsgInput rho pkSeed pkRoot msg i)) p 0) :
     IsQueryBoundP (hMsg H rho pkSeed pkRoot msg) p 0 :=
   isQueryBoundP_bind_zero _ _ (ofFnInOrder_isQueryBoundP_zero _ _ hD)
     fun _ => isQueryBoundP_pure _ _ _
@@ -783,7 +772,7 @@ variable {ι : Type} {spec : OracleSpec ι} {p : spec.Domain → Prop} [Decidabl
   (hH : ∀ pkSeed A payload, ¬IsDerivationAddress A → 16 ≤ payload.size →
     IsQueryBoundP (H (thInput pkSeed A payload)) p 0)
   (hD : ∀ rho pkSeed pkRoot msg i,
-    IsQueryBoundP (H (digestInput rho pkSeed pkRoot msg i)) p 0)
+    IsQueryBoundP (H (hMsgInput rho pkSeed pkRoot msg i)) p 0)
   (hprf : ∀ A, IsQueryBoundP (prf A) p 0)
 
 include hH in
@@ -890,7 +879,7 @@ theorem keyGenWith_isQueryBoundP {k : Nat} (seed : Seed)
 theorem signWith_isQueryBoundP {k : Nat} (sk : SecretKey) (msg : Message)
     (hX : IsQueryBoundP (expandKey H sk.seed) p k)
     (hD : ∀ rho pkSeed pkRoot msg i,
-      IsQueryBoundP (H (digestInput rho pkSeed pkRoot msg i)) p 0)
+      IsQueryBoundP (H (hMsgInput rho pkSeed pkRoot msg i)) p 0)
     (hR : ∀ skPrf optRand, IsQueryBoundP (H (randomizerInput skPrf optRand msg)) p 0)
     (hprf : ∀ pkSeed A, IsQueryBoundP (Sphincs.prf H pkSeed sk.seed A) p 0) :
     IsQueryBoundP (signWith H sk msg) p k :=
@@ -933,10 +922,10 @@ theorem H_thInput_isQueryBoundP_seedLength (pkSeed : PkSeed) (A : Adrs)
   H_isQueryBoundP_seedLength (by simp only [size_thInput, PREFIX_LEN, N, ADRS_LEN]; omega)
 
 /-- In the game, no call of the message digest is a seed-length query: it has 84 bytes. -/
-theorem H_digestInput_isQueryBoundP_seedLength (rho : Randomizer) (pkSeed : PkSeed)
+theorem H_hMsgInput_isQueryBoundP_seedLength (rho : Randomizer) (pkSeed : PkSeed)
     (pkRoot : Digest) (msg : Message) (i : Nat) :
-    IsQueryBoundP (H (digestInput rho pkSeed pkRoot msg i)) IsSeedLengthQuery 0 :=
-  H_isQueryBoundP_seedLength (by rw [size_digestInput]; decide)
+    IsQueryBoundP (H (hMsgInput rho pkSeed pkRoot msg i)) IsSeedLengthQuery 0 :=
+  H_isQueryBoundP_seedLength (by rw [size_hMsgInput]; decide)
 
 /-- In the game, a derivation from any `SK.seed` is not a seed-length query.
 
@@ -951,7 +940,7 @@ theorem signDerived_H_isQueryBoundP_seedLength (pkSeed : PkSeed) (seed : Seed)
     (top : Merkle.Built Digest) (rho : Randomizer) (msg : Message) :
     IsQueryBoundP (signDerived H (prf H pkSeed seed) pkSeed top rho msg) IsSeedLengthQuery 0 :=
   signDerived_isQueryBoundP_zero H _ H_thInput_isQueryBoundP_seedLength
-    H_digestInput_isQueryBoundP_seedLength (prf_H_isQueryBoundP_seedLength pkSeed seed) pkSeed top
+    H_hMsgInput_isQueryBoundP_seedLength (prf_H_isQueryBoundP_seedLength pkSeed seed) pkSeed top
     rho msg
 
 /-- In the game, the public key from the secrets of any `SK.seed` makes no seed-length query. -/
@@ -966,7 +955,7 @@ theorem publicKeyOf_H_isQueryBoundP_seedLength (pkSeed : PkSeed) (seed : Seed) :
 theorem verifyWith_H_isQueryBoundP_seedLength (pk : PublicKey) (msg : Message)
     (sig : Signature) : IsQueryBoundP (verifyWith H pk msg sig) IsSeedLengthQuery 0 :=
   verifyWith_isQueryBoundP_zero H H_thInput_isQueryBoundP_seedLength
-    H_digestInput_isQueryBoundP_seedLength pk msg sig
+    H_hMsgInput_isQueryBoundP_seedLength pk msg sig
 
 /-- In the game, one hash call is at most one seed-length query. -/
 theorem H_isQueryBoundP_seedLength_one (x : ByteArray) :
@@ -991,7 +980,7 @@ theorem keyGenWith_H_isQueryBoundP_seedLength (seed : Seed) :
 theorem signWith_H_isQueryBoundP_seedLength (sk : SecretKey) (msg : Message) :
     IsQueryBoundP (signWith H sk msg) IsSeedLengthQuery 2 :=
   signWith_isQueryBoundP H H_thInput_isQueryBoundP_seedLength sk msg
-    (expandKey_H_isQueryBoundP_seedLength sk.seed) H_digestInput_isQueryBoundP_seedLength
+    (expandKey_H_isQueryBoundP_seedLength sk.seed) H_hMsgInput_isQueryBoundP_seedLength
     (fun _ _ => H_isQueryBoundP_seedLength (by rw [size_randomizerInput]; decide))
     fun pkSeed => prf_H_isQueryBoundP_seedLength pkSeed sk.seed
 
