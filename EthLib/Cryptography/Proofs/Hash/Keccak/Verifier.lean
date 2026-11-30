@@ -37,10 +37,8 @@ open OracleComp OracleSpec ENNReal EthLib.Cryptography.LazyPermutation
   EthLib.Cryptography.Indifferentiability EthLib.Cryptography.Sponge
 
 /-- The Keccak-256 simulator with duplexing calls asks the random oracles at most once per call. -/
-theorem isQueryBoundP_duplexSimulator256 (t : (PermSpec State).Domain)
-    (s : SimState (BitVec 256) (BitVec 832) (BitVec 512)) :
-    IsQueryBoundP ((duplexSimulator256 t).run s) (·.isRight = true) 1 :=
-  isQueryBoundP_duplexRelabelSim _ _ (isQueryBoundP_duplexSimulator keccakPadding) t s
+theorem asksOnce_duplexSimulator256 : AsksOnce duplexSimulator256 :=
+  isQueryBoundP_duplexRelabelSim _ _ (asksOnce_duplexSimulator keccakPadding)
 
 /-- **A Keccak-256 verifier with the duplex discipline moves to the random-oracle model.**
 
@@ -70,7 +68,7 @@ theorem keccak256_exists_prEvent_duplexVerifierGame_le {γ β : Type}
       RunsWithSimulator duplexSimulator256 duplexSimInit256 adv adv' := by
   -- The new adversary comes from the generic bound, which picks it by maximizing.
   obtain ⟨adv', hadv', hle, hsupp⟩ := exists_prEvent_duplexRomRun_le
-    isQueryBoundP_duplexSimulator256 duplexSimInit256 adv hQ V p
+    asksOnce_duplexSimulator256 duplexSimInit256 adv hQ V p
   -- The indifferentiability bound moves the game from the permutation to the random oracles.
   have h := (keccak256_prEvent_duplexGame_le (pure ()) (fun _ => duplexLoggedAdversary adv) _
     (fun _ z => hV z) hN p).1
