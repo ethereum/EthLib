@@ -482,6 +482,12 @@ The C exports and the Python package are the public surface for clients.
 - The extension runs without the GIL on a free-threaded build of CPython.
   So a wrapper never reads the items of a list in place, since another thread may change the list.
   It reads them through `sequence_snapshot`, which copies a list into a tuple, or it passes the list to the generic converter, which copies it too.
+  In the table of bindings in `EthLib/Base/Exports/Bindings.lean`, a signature writes an argument that its wrapper reads through `sequence_snapshot` as a `Sequence`.
+  That function copies any iterable, but these arguments are ordered batches, so a set or another unordered iterable must not type-check.
+  A list argument of the converter is written `list[T]`, and `lake exe gen-bindings` lets the stub accept a tuple there too.
+  `tests/contract/test_sequence_readers.py` checks each signature against the C wrapper.
+  A wrapper of the package takes a `list[T]` argument of the converter as a `Sequence[T]` and copies it into a list for the extension, and it passes a `Sequence` argument of the stub on unchanged.
+  When a `str` could be an item, as for `str`, `Any`, `object` or a union that holds `str`, the wrapper takes `list[T] | tuple[T, ...]` and passes it on, since a bare `str` is itself a `Sequence[str]`: the extension then still rejects it.
 - A Python function passes its arguments to the export and returns its result.
   It never encodes or decodes bytes by hand: no slices, no integers or text to or from bytes, no JSON text.
   Lean then defines every value that crosses the boundary, and its proofs can cover that value.

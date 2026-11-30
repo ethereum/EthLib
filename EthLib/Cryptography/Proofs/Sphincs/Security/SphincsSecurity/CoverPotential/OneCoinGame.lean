@@ -35,18 +35,62 @@ variable (parameter : PublicParameter) (data : PublicData) (wbar b0 : ℝ≥0∞
   (initial : HiddenOutside.Cache HashInput HashOutput)
       (model : HiddenRows.Model HashInput HashOutput A Coordinate)
 
-theorem goodO_finish (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+theorem goodO_finish {H : Type} [HonestReads H HashInput]
+    (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
     (hdigest : ∀ p call, tg.digest (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     {Cmax : ℕ} (hfair : FairS wbar Cmax Lmax) (hQ : Qtot ≤ Cmax) (L : QueryLog SigningSpec)
     (forgery : Forgery) :
     GoodO parameter data wbar b0 Fail Qtot Lmax tg initial model L
-        (finishGame parameter data L forgery) := by
+        (finishGame (H := H) parameter data L forgery) := by
   unfold finishGame
   exact goodO_liftHash parameter data wbar b0 Fail Qtot Lmax tg initial model hparse hdigest hkind
       hfair hQ L _ _
     fun v => goodO_pure parameter data wbar b0 Fail Qtot Lmax tg initial model hfair.le_one L
         forgery v
+
+/-- The one-coin potential holds for an adversary that never repeats a message, against any signer.
+
+Each signing call on an unsigned message, followed by paid continuations, must be paid. -/
+theorem goodO_advProgWith {H : Type} [HonestReads H HashInput]
+    (sign : Message → OracleComp (CostSpec H) (Option Signature))
+    (hsign : ∀ (L : QueryLog SigningSpec) m, MsgLive L m →
+      ∀ next : Option Signature → OracleComp (CostSpec H) HiddenBridge.Outcome,
+        (∀ r, GoodO parameter data wbar b0 Fail Qtot Lmax tg initial model (L ++ [⟨m, r⟩])
+          (next r)) →
+        GoodO parameter data wbar b0 Fail Qtot Lmax tg initial model L (sign m >>= next))
+    (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
+    (hdigest : ∀ p call, tg.digest (pblk parameter data p call))
+    (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
+    {Cmax : ℕ} (hfair : FairS wbar Cmax Lmax) (hQ : Qtot ≤ Cmax) :
+    ∀ (M : OracleComp (OracleWorld + SigningSpec) Forgery) (L : QueryLog SigningSpec),
+      NoRepeat M (L.map Sigma.fst) →
+        GoodO parameter data wbar b0 Fail Qtot Lmax tg initial model L
+            (advProgWith parameter data sign M L) := by
+  intro M
+  induction M using OracleComp.inductionOn with
+  | pure forgery =>
+      intro L _
+      rw [advProgWith_pure]
+      exact goodO_finish parameter data wbar b0 Fail Qtot Lmax tg initial model hparse hdigest hkind
+          hfair hQ L forgery
+  | query_bind input next ih =>
+      intro L hnr
+      rcases input with (draw | bytes) | message
+      · rw [advProgWith_draw]
+        exact goodO_draw parameter data wbar b0 Fail Qtot Lmax tg initial model L draw _ fun v =>
+            ih v L (hnr v)
+      · rw [advProgWith_hash]
+        exact goodO_ordinary parameter data wbar b0 Fail Qtot Lmax tg initial model hparse hdigest
+            hkind hfair hQ L bytes _ fun v => ih v L (hnr v)
+      · rw [advProgWith_sign]
+        obtain ⟨hnot, hrest⟩ := (noRepeat_sign message next _).1 hnr
+        have hm : MsgLive L message := by
+          intro entry he heq
+          exact hnot (heq ▸ List.mem_map_of_mem he)
+        refine hsign L message hm _ fun r => ih r _ ?_
+        rw [List.map_append]
+        exact hrest r
 
 /-- The one-coin potential holds for an adversary that never repeats a message. -/
 theorem goodO_advProg (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
@@ -59,34 +103,11 @@ theorem goodO_advProg (hparse : ∀ p call, model.parse (pblk parameter data p c
     ∀ (M : OracleComp (OracleWorld + SigningSpec) Forgery) (L : QueryLog SigningSpec),
       NoRepeat M (L.map Sigma.fst) →
         GoodO parameter data wbar b0 Fail Qtot Lmax tg initial model L
-            (advProg parameter data M L) := by
-  intro M
-  induction M using OracleComp.inductionOn with
-  | pure forgery =>
-      intro L _
-      rw [advProg_pure]
-      exact goodO_finish parameter data wbar b0 Fail Qtot Lmax tg initial model hparse hdigest hkind
-          hfair hQ L forgery
-  | query_bind input next ih =>
-      intro L hnr
-      rcases input with (draw | bytes) | message
-      · rw [advProg_draw]
-        exact goodO_draw parameter data wbar b0 Fail Qtot Lmax tg initial model L draw _ fun v =>
-            ih v L (hnr v)
-      · rw [advProg_hash]
-        exact goodO_ordinary parameter data wbar b0 Fail Qtot Lmax tg initial model hparse hdigest
-            hkind hfair hQ L
-          bytes _ fun v => ih v L (hnr v)
-      · rw [advProg_sign]
-        obtain ⟨hnot, hrest⟩ := (noRepeat_sign message next _).1 hnr
-        have hm : MsgLive L message := by
-          intro entry he heq
-          exact hnot (heq ▸ List.mem_map_of_mem he)
-        refine goodO_sign tg initial model parameter data wbar b0 Fail Qtot message Lmax hparse
-            hkind hfail
-          hfair.le_one L hm _ fun r => ih r _ ?_
-        rw [List.map_append]
-        exact hrest r
+            (advProg parameter data M L) :=
+  goodO_advProgWith parameter data wbar b0 Fail Qtot Lmax tg initial model _
+    (fun L m hm _ h => goodO_sign tg initial model parameter data wbar b0 Fail Qtot m Lmax hparse
+      hkind hfail hfair.le_one L hm _ h)
+    hparse hdigest hkind hfair hQ
 
 end Induction
 

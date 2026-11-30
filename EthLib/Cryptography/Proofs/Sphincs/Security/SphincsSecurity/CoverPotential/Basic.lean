@@ -447,6 +447,16 @@ noncomputable def finalValue (R : List Coordinate)
         ¬Realized tg initial out.2
     then 1 else 0
 
+/-- After a first run, the final value of the rest reads the first reveals with the earlier ones. -/
+theorem finalValue_interpThen_append {α : Type} (R : List Coordinate)
+    (o1 : Run HashInput Coordinate α × State)
+    (o2 : Run HashInput Coordinate HiddenBridge.Outcome × State) :
+    finalValue parameter data tg initial R
+        ((o2.1.1, o1.1.2.1 ++ o2.1.2.1, o1.1.2.2.1 ++ o2.1.2.2.1, o1.1.2.2.2 ++ o2.1.2.2.2), o2.2) =
+      finalValue parameter data tg initial (R ++ o1.1.2.1) o2 := by
+  unfold finalValue
+  simp only [List.append_assoc]
+
 /-- For every message, the cached index blocks plus the remaining budget are at most the total. -/
 def CountInv (s : State) (budget : ℕ) : Prop :=
   ∀ m : Message, cachedCount parameter data m s + budget ≤ Qtot
@@ -495,15 +505,16 @@ variable (parameter : PublicParameter) (data : PublicData)
 theorem finalValue_abort (R : List Coordinate) (s : State) :
     finalValue parameter data tg initial R ((none, [], [], []), s) = 0 := rfl
 
-theorem interp_mass {α : Type} (computation : OracleComp CostSpec α) (budget : ℕ) (s : State) :
+theorem interp_mass {H : Type} [HonestReads H HashInput] {α : Type}
+    (computation : OracleComp (CostSpec H) α) (budget : ℕ) (s : State) :
     ∑' out, Pr{let x ← interp tg initial model computation budget s}[x = out] = 1 :=
   OracleComp.tsum_prEvent_eq_one _
 
-theorem finalValue_ordinary (R : List Coordinate) (x : HashInput)
-    (next : HashOutput → OracleComp CostSpec HiddenBridge.Outcome) (budget : ℕ) (hb : 1 ≤ budget)
-    (s : State) :
+theorem finalValue_ordinary {H : Type} [HonestReads H HashInput] (R : List Coordinate)
+    (x : HashInput) (next : HashOutput → OracleComp (CostSpec H) HiddenBridge.Outcome) (budget : ℕ)
+    (hb : 1 ≤ budget) (s : State) :
     ∑' out, Pr{let y ← interp tg initial model
-                 (liftM (CostSpec.query (.inl (.inr (.inl x)))) >>= next) budget s}[y = out] *
+                 (liftM ((CostSpec H).query (.inl (.inr (.inl x)))) >>= next) budget s}[y = out] *
         finalValue parameter data tg initial R out =
       ∑' r, Pr{let y ← ordinaryStep model x s.known s}[y = r] *
         ∑' out, Pr{let x ← interp tg initial model (next r.1) (budget - 1) r.2}[x = out] *
@@ -512,12 +523,12 @@ theorem finalValue_ordinary (R : List Coordinate) (x : HashInput)
   simp only [OracleComp.tsum_prEvent_map_mul]
   rfl
 
-theorem flagged_ordinary (x : HashInput)
-    (next : HashOutput → OracleComp CostSpec HiddenBridge.Outcome)
+theorem flagged_ordinary {H : Type} [HonestReads H HashInput] (x : HashInput)
+    (next : HashOutput → OracleComp (CostSpec H) HiddenBridge.Outcome)
     (budget : ℕ) (hb : 1 ≤ budget) (s : State) :
-    expectedFlagged tg initial model (liftM (CostSpec.query (.inl (.inr (.inl x)))) >>= next) budget
-        s =
-      (pays (H := Empty) tg initial s (.inl (.inr (.inl x))) : ℝ≥0∞) +
+    expectedFlagged tg initial model (liftM ((CostSpec H).query (.inl (.inr (.inl x)))) >>= next)
+        budget s =
+      (pays (H := H) tg initial s (.inl (.inr (.inl x))) : ℝ≥0∞) +
         ∑' r, Pr{let y ← ordinaryStep model x s.known s}[y = r] *
           expectedFlagged tg initial model (next r.1) (budget - 1) r.2 := by
   unfold expectedFlagged
@@ -601,8 +612,9 @@ variable {A : Type} (tg : Targeting HashInput HashOutput Coordinate)
 The final value needs to grow only under a store at that input.
 
 It need not grow under a store at a targeted input. -/
-theorem interp_presample_fresh_leF (x : HashInput) (hk : tg.kind x = .none) {α : Type}
-    (computation : OracleComp CostSpec α) (budget : ℕ) (state : State) (hx : state.cache x = none)
+theorem interp_presample_fresh_leF {H : Type} [HonestReads H HashInput] (x : HashInput)
+    (hk : tg.kind x = .none) {α : Type} (computation : OracleComp (CostSpec H) α) (budget : ℕ)
+    (state : State) (hx : state.cache x = none)
     (F : Run HashInput Coordinate α × State → ℝ≥0∞)
     (hF : ∀ out (v : HashOutput), out.2.cache x = none → F out ≤ F (out.1, out.2.store x v)) :
     ∑' out, Pr{let x ← interp tg initial model computation budget state}[x = out] * F out ≤
@@ -624,7 +636,8 @@ set_option maxRecDepth 100000 in
 /-- Presampling an injective fresh untargeted family can only raise the mean of a final value.
 
 The final value needs to grow only under a store at an input of the family. -/
-theorem interp_presampleAll_leF {α : Type} (computation : OracleComp CostSpec α) (budget : ℕ)
+theorem interp_presampleAll_leF {H : Type} [HonestReads H HashInput] {α : Type}
+    (computation : OracleComp (CostSpec H) α) (budget : ℕ)
     (F : Run HashInput Coordinate α × State → ℝ≥0∞) :
     ∀ {n : ℕ} (x : Fin n → HashInput), Function.Injective x → (∀ i, tg.kind (x i) = .none) →
       (∀ out (i : Fin n) (v : HashOutput), out.2.cache (x i) = none →
@@ -676,8 +689,9 @@ set_option maxRecDepth 100000 in
 /-- A query of one input of a fresh family can count as a query of the whole family.
 
 The final value needs to grow only under a store at an input of the family. -/
-theorem interp_presample_newF {α : Type} {n : ℕ} (x : Fin n → HashInput) (hx : Function.Injective x)
-    (hk : ∀ i, tg.kind (x i) = .none) (c : Fin n) (next : HashOutput → OracleComp CostSpec α)
+theorem interp_presample_newF {H : Type} [HonestReads H HashInput] {α : Type} {n : ℕ}
+    (x : Fin n → HashInput) (hx : Function.Injective x) (hk : ∀ i, tg.kind (x i) = .none)
+    (c : Fin n) (next : HashOutput → OracleComp (CostSpec H) α)
     (budget : ℕ) (state : State) (hfresh : ∀ i, state.cache (x i) = none)
     (F : Run HashInput Coordinate α × State → ℝ≥0∞)
     (hF : ∀ out (i : Fin n) (v : HashOutput), out.2.cache (x i) = none →
@@ -766,6 +780,18 @@ noncomputable def discAfter (d : Multiset View)
     Multiset View :=
   d + ((newPairs parameter data m s out.2).map (pview parameter data out.2) : Multiset View) +
     poolDisc parameter data m s out
+
+variable {parameter data m s} in
+/-- The disclosures after a signing call depend only on its result and its state. -/
+theorem discAfter_congr {d : Multiset View}
+    {out out' : Run HashInput Coordinate (Option Signature) × State} (h1 : out.1.1 = out'.1.1)
+    (h2 : out.2 = out'.2) :
+    discAfter parameter data m s d out = discAfter parameter data m s d out' := by
+  obtain ⟨⟨a, b, c, e⟩, st⟩ := out
+  obtain ⟨⟨a', b', c', e'⟩, st'⟩ := out'
+  simp only at h1 h2
+  subst h1 h2
+  rfl
 
 theorem newPairs_nodup (s' : State) : (newPairs parameter data m s s').Nodup :=
   (Finset.nodup_toList _).map fun _ _ h => (Prod.ext_iff.1 h).2
@@ -924,7 +950,8 @@ variable {A : Type} (tg : Targeting HashInput HashOutput Coordinate)
     (initial : HiddenOutside.Cache HashInput HashOutput)
   (model : HiddenRows.Model HashInput HashOutput A Coordinate)
 
-theorem interpThen_some {α β : Type} (next : α → OracleComp CostSpec β) (budget : ℕ)
+theorem interpThen_some {H : Type} [HonestReads H HashInput] {α β : Type}
+    (next : α → OracleComp (CostSpec H) β) (budget : ℕ)
     (o1 : Run HashInput Coordinate α × State) (v : α) (hv : o1.1.1 = some v) :
     interpThen tg initial model next budget o1 =
       (fun o2 => ((o2.1.1, o1.1.2.1 ++ o2.1.2.1, o1.1.2.2.1 ++ o2.1.2.2.1,
@@ -933,7 +960,8 @@ theorem interpThen_some {α β : Type} (next : α → OracleComp CostSpec β) (b
   unfold interpThen
   rw [hv]
 
-theorem interpThen_none {α β : Type} (next : α → OracleComp CostSpec β) (budget : ℕ)
+theorem interpThen_none {H : Type} [HonestReads H HashInput] {α β : Type}
+    (next : α → OracleComp (CostSpec H) β) (budget : ℕ)
     (o1 : Run HashInput Coordinate α × State) (hv : o1.1.1 = none) :
     interpThen tg initial model next budget o1 = pure
         ((none, o1.1.2.1, o1.1.2.2.1, o1.1.2.2.2), o1.2) := by

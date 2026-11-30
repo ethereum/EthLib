@@ -16,7 +16,7 @@ It pays a final value of the run if four kinds of steps are paid:
 
 - a new pair;
 - any other ordinary query, up to a payment per query of a class;
-- a signing call on a fresh message;
+- a signing call on a fresh message, by a signer that keeps the invariants;
 - the end of the game.
 
 A query of one digest call of a new pair presamples the other calls.
@@ -98,14 +98,13 @@ variable (K : Ctx) (data : PublicData) (Qtot : ℕ)
     (model : HiddenRows.Model HashInput HashOutput Address Coordinate)
 
 /-- The invariants of the lazy run. -/
-structure BInvF (s : State) (P : List Pair) (Ms : List Message) (d : Multiset View)
-    (R : List Coordinate)
-    (budget : ℕ) : Prop where
+structure BInvF (s : State) (P : List Pair) (Ms : List Message) (L : QueryLog SigningSpec)
+    (d : Multiset View) (R : List Coordinate) (budget : ℕ) : Prop where
   inv : K.Inv s
   pinv : PInv K.p data s P
   minv : MInv K.p data s Ms
   dinv : DInv R d
-  count : CountInv K.p data Qtot s budget
+  count : CountInvL K.p data Qtot L s budget
   gc : GuessCached model s
   rinv : ∀ c ∈ R, s.known c ≠ none
 
@@ -123,31 +122,40 @@ def NewPairPaysF (Φ : PotF) : Prop :=
   ∀ budget (s : State) (P : List Pair) (Ms : List Message) (L : QueryLog SigningSpec)
       (d : Multiset View)
     (R : List Coordinate),
-    1 ≤ budget → BInvF K data Qtot model s P Ms d R budget →
+    1 ≤ budget → BInvF K data Qtot model s P Ms L d R budget →
       ∀ p : Pair, s.cache (pblk K.p data p firstCall) = none →
         1 ≤ Φ s P Ms L d R budget ∨
         pairE (fun u => Φ (withPair K.p data s p u) (addPair K.p P p u) (addMsg Ms p.1) L d R
                           (budget - 1)) ≤
           Φ s P Ms L d R budget
 
-/-- A signing call on a fresh message is paid. -/
-def SignPaysF (Φ : PotF) : Prop :=
-  ∀ budget (s : State) (P : List Pair) (Ms : List Message) (L : QueryLog SigningSpec)
-      (d : Multiset View)
-    (R : List Coordinate),
-    BInvF K data Qtot model s P Ms d R budget → ∀ m : Message, (∀ entry ∈ L, entry.1 ≠ m) →
-      ∑' o1, Pr{let x ← interp K.tg K.initial model (signCostSource K.p data m) budget s}[x = o1] *
+/-- A signing call of the signer on a fresh message is paid. -/
+def SignPaysF {H : Type} [HonestReads H HashInput]
+    (sign : Message → OracleComp (CostSpec H) (Option Signature)) (Φ : PotF) : Prop :=
+  ∀ budget s P Ms L d R, BInvF K data Qtot model s P Ms L d R budget →
+    ∀ m : Message, (∀ entry ∈ L, entry.1 ≠ m) →
+      ∑' o1, Pr{let x ← interp K.tg K.initial model (sign m) budget s}[x = o1] *
           o1.1.1.elim 0 (fun r => Φ o1.2 (newPairs K.p data m s o1.2 ++ P) (addMsg Ms m)
-                                    (L ++ [⟨m, r⟩])
-            (discAfter K.p data m s d o1) (R ++ o1.1.2.1) (budget - traceCost o1.1.2.2.1)) ≤
+            (L ++ [⟨m, r⟩]) (discAfter K.p data m s d o1) (R ++ o1.1.2.1)
+            (budget - traceCost o1.1.2.2.1)) ≤
         Φ s P Ms L d R budget
+
+/-- The invariants hold after a signing call of the signer on a fresh message. -/
+def SignInvF {H : Type} [HonestReads H HashInput]
+    (sign : Message → OracleComp (CostSpec H) (Option Signature)) : Prop :=
+  ∀ budget s P Ms L d R, BInvF K data Qtot model s P Ms L d R budget →
+    ∀ m : Message, (∀ entry ∈ L, entry.1 ≠ m) →
+      ∀ o1 ∈ support (interp K.tg K.initial model (sign m) budget s), ∀ r, o1.1.1 = some r →
+        BInvF K data Qtot model o1.2 (newPairs K.p data m s o1.2 ++ P) (addMsg Ms m)
+          (L ++ [⟨m, r⟩]) (discAfter K.p data m s d o1) (R ++ o1.1.2.1)
+          (budget - traceCost o1.1.2.2.1)
 
 /-- The end of the game is paid. -/
 def FinalPaysF (Φ : PotF) (G : FinalF) : Prop :=
   ∀ budget (s : State) (P : List Pair) (Ms : List Message) (L : QueryLog SigningSpec)
       (d : Multiset View)
     (R : List Coordinate),
-    BInvF K data Qtot model s P Ms d R budget → ∀ (forgery : Forgery) (verified : Bool),
+    BInvF K data Qtot model s P Ms L d R budget → ∀ (forgery : Forgery) (verified : Bool),
       G (some (forgery, L, verified)) R s ≤ Φ s P Ms L d R budget
 
 /-- Any other ordinary query is paid, up to `pay` for a query of the class. -/
@@ -155,7 +163,7 @@ def OrdinaryPaysF (IsF : HashInput → Prop) (pay : ℝ≥0∞) (Φ : PotF) : Pr
   ∀ budget (s : State) (P : List Pair) (Ms : List Message) (L : QueryLog SigningSpec)
       (d : Multiset View)
     (R : List Coordinate),
-    1 ≤ budget → BInvF K data Qtot model s P Ms d R budget → ∀ x : HashInput,
+    1 ≤ budget → BInvF K data Qtot model s P Ms L d R budget → ∀ x : HashInput,
       ¬(∃ p call, x = pblk K.p data p call ∧ s.cache (pblk K.p data p firstCall) = none) →
         ∑' r, Pr{let y ← ordinaryStep model x s.known s}[y = r] * Φ r.2 P Ms L d R (budget - 1) ≤
           Φ s P Ms L d R budget + pay * (if IsF x then 1 else 0)
@@ -169,10 +177,11 @@ noncomputable def expCount (IsF : HashInput → Prop) {H : Type} [HonestReads H 
 
 /-- A program whose final value is paid by the potential and `pay` per query of the class. -/
 def GoodXF (IsF : HashInput → Prop) (pay : ℝ≥0∞) (Φ : PotF) (G : FinalF) (L : QueryLog SigningSpec)
-    (prog : OracleComp CostSpec HiddenBridge.Outcome) : Prop :=
+    {H : Type} [HonestReads H HashInput] (prog : OracleComp (CostSpec H) HiddenBridge.Outcome) :
+    Prop :=
   ∀ budget (s : State) (P : List Pair) (Ms : List Message) (d : Multiset View)
       (R : List Coordinate),
-    BInvF K data Qtot model s P Ms d R budget →
+    BInvF K data Qtot model s P Ms L d R budget →
       ∑' out, Pr{let x ← interp K.tg K.initial model prog budget s}[x = out] * G out.1.1
           (R ++ out.1.2.1) out.2 ≤
         Φ s P Ms L d R budget + pay * expCount K model IsF prog budget s
@@ -209,20 +218,19 @@ theorem inv_storeAll (hMp : model.parse = HiddenGraph.parse K.p (candidateActive
 theorem binvF_withPair (hMp : model.parse = HiddenGraph.parse K.p (candidateActive K.p))
     (hparse : ∀ p call, model.parse (pblk K.p data p call) = none)
     {budget : ℕ} (hb : 1 ≤ budget) {s : State} {P : List Pair} {Ms : List Message}
-    {d : Multiset View}
-    {R : List Coordinate}
-    (hB : BInvF K data Qtot model s P Ms d R budget) {p : Pair}
+    {L : QueryLog SigningSpec} {d : Multiset View} {R : List Coordinate}
+    (hB : BInvF K data Qtot model s P Ms L d R budget) {p : Pair}
     (hp0 : s.cache (pblk K.p data p firstCall) = none) (u : DigestCall → HashOutput) :
-    BInvF K data Qtot model (withPair K.p data s p u) (addPair K.p P p u) (addMsg Ms p.1) d R
+    BInvF K data Qtot model (withPair K.p data s p u) (addPair K.p P p u) (addMsg Ms p.1) L d R
         (budget - 1) := by
   have hext := extends_withPair hB.pinv hp0 u
   have hknown := withPair_known (parameter := K.p) (data := data) s p u
-  refine ⟨?_, pinv_withPair hB.pinv hp0 u, minv_withPair hB.minv p u, hB.dinv, fun m => ?_, ?_,
+  refine ⟨?_, pinv_withPair hB.pinv hp0 u, minv_withPair hB.minv p u, hB.dinv, fun m hm => ?_, ?_,
     fun c hc => by rw [hknown.1]; exact hB.rinv c hc⟩
   · exact inv_storeAll hMp (pblk K.p data p) u s hB.inv (pblk_call_injective K.p data p)
       (hB.pinv.first p hp0) (hparse p)
   · have h1 := count_withPair (parameter := K.p) (data := data) m s p u
-    have h2 := hB.count m
+    have h2 := hB.count m hm
     omega
   · intro g hg
     rw [hknown.2] at hg
@@ -233,63 +241,89 @@ theorem binvF_withPair (hMp : model.parse = HiddenGraph.parse K.p (candidateActi
 theorem binvF_ordinary (hMp : model.parse = HiddenGraph.parse K.p (candidateActive K.p))
     (hMi : model.incoming = Address.inputCoordinate)
     {budget : ℕ} (hb : 1 ≤ budget) {s : State} {P : List Pair} {Ms : List Message}
-    {d : Multiset View} {R : List Coordinate} (hB : BInvF K data Qtot model s P Ms d R budget)
-    (x : HashInput) (hnew : ¬∃ p call, x = pblk K.p data p call ∧ s.cache
-        (pblk K.p data p firstCall) = none)
+    {L : QueryLog SigningSpec} {d : Multiset View} {R : List Coordinate}
+    (hB : BInvF K data Qtot model s P Ms L d R budget) (x : HashInput)
+    (hnew : ¬∃ p call, x = pblk K.p data p call ∧ s.cache (pblk K.p data p firstCall) = none)
     (r : HashOutput × State) (hr : r ∈ support (ordinaryStep model x s.known s)) :
-    BInvF K data Qtot model r.2 P Ms d R (budget - 1) := by
+    BInvF K data Qtot model r.2 P Ms L d R (budget - 1) := by
   have hext := ordinaryStep_extends model x s r hr
   obtain ⟨hP', _⟩ := same_items K.p data hext (ordinaryStep_cache_ne model x s r hr) hnew hB.pinv
-  refine ⟨K.inv_step model hMp hMi (.inl (.inr (.inl x))) s hB.inv r
+  refine ⟨K.inv_step (H := Empty) model hMp hMi (.inl (.inr (.inl x))) s hB.inv r
             (by rw [costStep_ordinary]; exact hr),
     hP', minv_blocks (same_blocks hext (ordinaryStep_cache_ne model x s r hr) hnew) hB.minv,
         hB.dinv,
-    fun m => ?_, guessCached_ordinary model x s hB.gc r hr, fun c hc => ?_⟩
+    fun m hm => ?_, guessCached_ordinary model x s hB.gc r hr, fun c hc => ?_⟩
   · have h1 : cachedCount K.p data m r.2 ≤ cachedCount K.p data m s + 1 := by
       rw [cachedCount_eq, cachedCount_eq]
       exact costStep_card_le model _ (.inl (.inr (.inl x))) s r
           (by rw [costStep_ordinary]; exact hr)
-    have h2 := hB.count m
+    have h2 := hB.count m hm
     omega
   · obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.1 (hB.rinv c hc)
     rw [hext.2.1 c v hv]
     exact Option.some_ne_none _
 
-/-- The invariants hold after a signing call. -/
+/-- The invariants other than the count hold after a counted signing call.
+
+The count after the call is given, at any total and budget. -/
+theorem binvF_sign_of_countInvL (hMp : model.parse = HiddenGraph.parse K.p (candidateActive K.p))
+    (hMi : model.incoming = Address.inputCoordinate)
+    (hparse : ∀ p call, model.parse (pblk K.p data p call) = none) (m : Message)
+    (budget : ℕ) {s : State} {P : List Pair} {Ms : List Message} {L : QueryLog SigningSpec}
+    {d : Multiset View} {R : List Coordinate} (hinv : K.Inv s) (hP : PInv K.p data s P)
+    (hM : MInv K.p data s Ms) (hD : DInv R d) (hgc : GuessCached model s)
+    (hR : ∀ c ∈ R, s.known c ≠ none)
+    (o1 : Run HashInput Coordinate (Option Signature) × State)
+    (ho1 : o1 ∈ support (interp K.tg K.initial model (signCostSource K.p data m) budget s))
+    (r : Option Signature) (hr : o1.1.1 = some r) {Qtot' budget' : ℕ}
+    (hC : CountInvL K.p data Qtot' (L ++ [⟨m, r⟩]) o1.2 budget') :
+    BInvF K data Qtot' model o1.2 (newPairs K.p data m s o1.2 ++ P) (addMsg Ms m)
+      (L ++ [⟨m, r⟩]) (discAfter K.p data m s d o1) (R ++ o1.1.2.1) budget' := by
+  obtain ⟨_, hP', hM', hD', _⟩ := sign_paramsS K.tg K.initial model Finset.univ hparse
+    (fun _ _ _ _ _ _ _ _ => Finset.mem_univ _) budget s P Ms d R hinv.prepared hP hM hD o1 ho1 r hr
+  have hext := interp_extends K.tg K.initial model _ budget s o1 ho1
+  refine ⟨inv_interp K model hMp hMi K.tg K.initial _ budget s hinv o1 ho1, hP', hM', hD', hC,
+    interp_guessCached K.tg K.initial model _ budget s hgc o1 ho1, fun c hc => ?_⟩
+  rcases List.mem_append.1 hc with hc | hc
+  · obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.1 (hR c hc)
+    rw [hext.2.1 c v hv]
+    exact Option.some_ne_none _
+  · exact interp_reveals_known K.tg K.initial model _ budget s o1 ho1 c hc
+
+/-- The invariants hold after a counted signing call. -/
 theorem binvF_sign (hMp : model.parse = HiddenGraph.parse K.p (candidateActive K.p))
     (hMi : model.incoming = Address.inputCoordinate)
     (hparse : ∀ p call, model.parse (pblk K.p data p call) = none) (m : Message)
-    (budget : ℕ) {s : State} {P : List Pair} {Ms : List Message} {d : Multiset View}
-    {R : List Coordinate}
-    (hB : BInvF K data Qtot model s P Ms d R budget)
+    (budget : ℕ) {s : State} {P : List Pair} {Ms : List Message} {L : QueryLog SigningSpec}
+    {d : Multiset View} {R : List Coordinate}
+    (hB : BInvF K data Qtot model s P Ms L d R budget)
     (o1 : Run HashInput Coordinate (Option Signature) × State)
     (ho1 : o1 ∈ support (interp K.tg K.initial model (signCostSource K.p data m) budget s))
     (r : Option Signature) (hr : o1.1.1 = some r) :
     BInvF K data Qtot model o1.2 (newPairs K.p data m s o1.2 ++ P) (addMsg Ms m)
-      (discAfter K.p data m s d o1) (R ++ o1.1.2.1) (budget - traceCost o1.1.2.2.1) := by
-  obtain ⟨_, hP', hM', hD', hC', _⟩ := sign_paramsS K.tg K.initial model Finset.univ Qtot hparse
-    (fun _ _ _ _ _ _ _ _ => Finset.mem_univ _) budget s P Ms d R hB.inv.prepared hB.pinv hB.minv
-        hB.dinv hB.count
-    o1 ho1 r hr
-  have hext := interp_extends K.tg K.initial model _ budget s o1 ho1
-  refine ⟨inv_interp K model hMp hMi K.tg K.initial _ budget s hB.inv o1 ho1, hP', hM', hD', hC',
-    interp_guessCached K.tg K.initial model _ budget s hB.gc o1 ho1, fun c hc => ?_⟩
-  rcases List.mem_append.1 hc with hc | hc
-  · obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.1 (hB.rinv c hc)
-    rw [hext.2.1 c v hv]
-    exact Option.some_ne_none _
-  · exact interp_reveals_known K.tg K.initial model _ budget s o1 ho1 c hc
+      (L ++ [⟨m, r⟩]) (discAfter K.p data m s d o1) (R ++ o1.1.2.1)
+      (budget - traceCost o1.1.2.2.1) :=
+  binvF_sign_of_countInvL hMp hMi hparse m budget hB.inv hB.pinv hB.minv hB.dinv hB.gc hB.rinv o1
+    ho1 r hr ((countInvL_sign K.tg K.initial model Qtot r hB.count o1 ho1).mono (Nat.sub_le _ _))
 
 /-- The invariants hold at the start of the run. -/
 theorem binvF_start (hclean : ∀ p call, K.initial (pblk K.p data p call) = none)
     (known : HiddenReveal.Knowledge Coordinate)
     (hinv : K.Inv (DebtState.start K.initial known)) (total : ℕ) :
-    BInvF K data total model (DebtState.start K.initial known) [] [] 0 [] total :=
+    BInvF K data total model (DebtState.start K.initial known) [] [] [] 0 [] total :=
   ⟨hinv, start_pinv K.p data K.initial hclean known,
       ⟨List.nodup_nil, fun m ρ h => absurd (hclean (m, ρ) firstCall) h⟩,
     (fun i κ l q h => by cases h),
-    start_count K.p data K.initial hclean known total, guessCached_start K.initial model known,
+    (start_count K.p data K.initial hclean known total).countInvL,
+    guessCached_start K.initial model known,
     (fun c h => by cases h)⟩
+
+/-- The counted signer keeps the invariants. -/
+theorem signInvF_sign (hMp : model.parse = HiddenGraph.parse K.p (candidateActive K.p))
+    (hMi : model.incoming = Address.inputCoordinate)
+    (hparse : ∀ p call, model.parse (pblk K.p data p call) = none) :
+    SignInvF K data Qtot model (signCostSource K.p data) :=
+  fun budget _ _ _ _ _ _ hB m _ o1 ho1 r hr => binvF_sign hMp hMi hparse m budget hB o1 ho1 r hr
 
 end Inv
 
@@ -300,6 +334,7 @@ section Steps
 variable (K : Ctx) (data : PublicData) (Qtot : ℕ)
     (model : HiddenRows.Model HashInput HashOutput Address Coordinate)
   (IsF : HashInput → Prop) (pay : ℝ≥0∞) {Φ : PotF} {G : FinalF}
+  {H : Type} [HonestReads H HashInput]
 
 theorem tsum_bound_payF {α : Type} (mx : ProbComp α) (X : ℝ≥0∞) (Y : α → ℝ≥0∞) :
     ∑' a, Pr{let x ← mx}[x = a] * (X + pay * Y a) ≤ X + pay * ∑' a, Pr{let x ← mx}[x = a] *
@@ -315,10 +350,10 @@ theorem tsum_bound_payF {α : Type} (mx : ProbComp α) (X : ℝ≥0∞) (Y : α 
     _ = _ := by rw [one_mul]
 
 theorem goodXF_draw (L : QueryLog SigningSpec) (draw : ℕ)
-    (next : Fin (draw + 1) → OracleComp CostSpec HiddenBridge.Outcome)
+    (next : Fin (draw + 1) → OracleComp (CostSpec H) HiddenBridge.Outcome)
     (h : ∀ v, GoodXF K data Qtot model IsF pay Φ G L (next v)) :
     GoodXF K data Qtot model IsF pay Φ G L
-        (liftM (CostSpec.query (.inl (.inl draw))) >>= next) := by
+        (liftM ((CostSpec H).query (.inl (.inl draw))) >>= next) := by
   intro budget s P Ms d R hB
   unfold expCount
   rw [interp_draw, OracleComp.tsum_prEvent_bind_mul, OracleComp.tsum_prEvent_bind_mul]
@@ -337,17 +372,17 @@ theorem goodXF_ordinary (hMp : model.parse = HiddenGraph.parse K.p (candidateAct
     (hGstore : ∀ o R (s : State) x u, s.cache x = none → G o R s ≤ G o R (s.store x u))
     (hnewp : NewPairPaysF K data Qtot model Φ) (hord : OrdinaryPaysF K data Qtot model IsF pay Φ)
     (L : QueryLog SigningSpec) (x : HashInput)
-    (next : HashOutput → OracleComp CostSpec HiddenBridge.Outcome)
+    (next : HashOutput → OracleComp (CostSpec H) HiddenBridge.Outcome)
     (h : ∀ v, GoodXF K data Qtot model IsF pay Φ G L (next v)) :
     GoodXF K data Qtot model IsF pay Φ G L
-        (liftM (CostSpec.query (.inl (.inr (.inl x)))) >>= next) := by
+        (liftM ((CostSpec H).query (.inl (.inr (.inl x)))) >>= next) := by
   intro budget s P Ms d R hB
   by_cases hb : 1 ≤ budget
   swap
   · rw [interp_ordinary, ite_eq_right hb, OracleComp.tsum_prEvent_pure_mul]
     simp only [hG0, zero_le]
-  have hexp : expCount K model IsF (liftM (CostSpec.query (.inl (.inr (.inl x)))) >>= next) budget
-      s =
+  have hexp : expCount K model IsF (liftM ((CostSpec H).query (.inl (.inr (.inl x)))) >>= next)
+      budget s =
       ∑' r, Pr{let y ← ordinaryStep model x s.known s}[y = r] *
         ((if IsF x then 1 else 0) + expCount K model IsF (next r.1) (budget - 1) r.2) := by
     unfold expCount
@@ -362,7 +397,7 @@ theorem goodXF_ordinary (hMp : model.parse = HiddenGraph.parse K.p (candidateAct
     rcases hnewp budget s P Ms L d R hb hB p hp0 with hone | hnewp'
     · -- the potential is at least one: final values are at most one
       calc _ ≤ ∑' out, Pr{let x ← (interp K.tg K.initial model
-              (liftM (CostSpec.query (.inl (.inr (.inl (pblk K.p data p c))))) >>= next) budget
+              (liftM ((CostSpec H).query (.inl (.inr (.inl (pblk K.p data p c))))) >>= next) budget
                   s)}[x = out] * 1 :=
             tsum_le_tsum fun out => mul_le_mul_right (hG1 _ _ _) _
         _ ≤ 1 := by simp only [mul_one]; exact (OracleComp.tsum_prEvent_le_one _)
@@ -446,7 +481,8 @@ theorem goodXF_ordinary (hMp : model.parse = HiddenGraph.parse K.p (candidateAct
 
 theorem goodXF_pure (hfin : FinalPaysF K data Qtot model Φ G) (L : QueryLog SigningSpec)
     (forgery : Forgery) (verified : Bool) :
-    GoodXF K data Qtot model IsF pay Φ G L (pure (forgery, L, verified)) := by
+    GoodXF K data Qtot model IsF pay Φ G L
+        (pure (forgery, L, verified) : OracleComp (CostSpec H) HiddenBridge.Outcome) := by
   intro budget s P Ms d R hB
   rw [interp_pure, OracleComp.tsum_prEvent_pure_mul]
   simp only [List.append_nil]
@@ -461,10 +497,10 @@ theorem goodXF_liftHash (hMp : model.parse = HiddenGraph.parse K.p (candidateAct
     (hGstore : ∀ o R (s : State) x u, s.cache x = none → G o R s ≤ G o R (s.store x u))
     (hnewp : NewPairPaysF K data Qtot model Φ) (hord : OrdinaryPaysF K data Qtot model IsF pay Φ)
     (L : QueryLog SigningSpec) {α : Type} (computation : OracleComp HashSpec α)
-    (next : α → OracleComp CostSpec HiddenBridge.Outcome)
+    (next : α → OracleComp (CostSpec H) HiddenBridge.Outcome)
     (h : ∀ a, GoodXF K data Qtot model IsF pay Φ G L (next a)) :
     GoodXF K data Qtot model IsF pay Φ G L
-        ((liftM computation : OracleComp CostSpec α) >>= next) := by
+        ((liftM computation : OracleComp (CostSpec H) α) >>= next) := by
   induction computation using OracleComp.inductionOn with
   | pure value => simpa only [liftM_pure, pure_bind] using h value
   | query_bind query rest ih =>
@@ -473,17 +509,18 @@ theorem goodXF_liftHash (hMp : model.parse = HiddenGraph.parse K.p (candidateAct
           hord
         L query _ ih
 
-/-- One signing call on a message never signed before keeps the final value paid. -/
-theorem goodXF_sign (hMp : model.parse = HiddenGraph.parse K.p (candidateActive K.p))
-    (hMi : model.incoming = Address.inputCoordinate)
-    (hparse : ∀ p call, model.parse (pblk K.p data p call) = none)
-    (hG0 : ∀ R s, G none R s = 0) (hsign : SignPaysF K data Qtot model Φ)
+/-- One signing call on a message never signed before keeps the final value paid.
+
+The signer must pay the potential and keep the invariants. -/
+theorem goodXF_signWith (sign : Message → OracleComp (CostSpec H) (Option Signature))
+    (hG0 : ∀ R s, G none R s = 0) (hsign : SignPaysF K data Qtot model sign Φ)
+    (hsinv : SignInvF K data Qtot model sign)
     (L : QueryLog SigningSpec) (m : Message) (hm : ∀ entry ∈ L, entry.1 ≠ m)
-    (next : Option Signature → OracleComp CostSpec HiddenBridge.Outcome)
+    (next : Option Signature → OracleComp (CostSpec H) HiddenBridge.Outcome)
     (h : ∀ r, GoodXF K data Qtot model IsF pay Φ G (L ++ [⟨m, r⟩]) (next r)) :
-    GoodXF K data Qtot model IsF pay Φ G L (signCostSource K.p data m >>= next) := by
+    GoodXF K data Qtot model IsF pay Φ G L (sign m >>= next) := by
   intro budget s P Ms d R hB
-  set loop := signCostSource K.p data m with hloop
+  set loop := sign m with hloop
   set E1 : Run HashInput Coordinate (Option Signature) × State → ℝ≥0∞ := fun o1 =>
     o1.1.1.elim 0 (fun r => expCount K model IsF (next r)
                               (budget - traceCost o1.1.2.2.1) o1.2) with hE1
@@ -504,7 +541,7 @@ theorem goodXF_sign (hMp : model.parse = HiddenGraph.parse K.p (candidateActive 
         rw [interpThen_some K.tg K.initial model next budget o1 r hres,
             OracleComp.tsum_prEvent_map_mul]
         simp only [Option.elim, hE1, hres]
-        have hB' := binvF_sign hMp hMi hparse m budget hB o1 ho1 r hres
+        have hB' := hsinv budget s P Ms L d R hB m hm o1 ho1 r hres
         refine le_trans (le_of_eq (tsum_congr fun o2 => ?_)) (h r _ o1.2 _ _ _ _ hB')
         simp only [List.append_assoc]
   have hE1le : ∀ o1, E1 o1 ≤
@@ -546,8 +583,11 @@ theorem goodXF_sign (hMp : model.parse = HiddenGraph.parse K.p (candidateActive 
         rw [interp_bind, OracleComp.tsum_prEvent_bind_mul]
         exact tsum_le_tsum fun o1 => mul_le_mul_right (hE1le o1) _
 
-/-- A paid potential pays the run of any adversary that never repeats a message. -/
-theorem goodXF_advProg (hMp : model.parse = HiddenGraph.parse K.p (candidateActive K.p))
+/-- A paid potential pays the run of any adversary that never repeats a message, for any signer.
+
+The signer must pay the potential and keep the invariants. -/
+theorem goodXF_advProgWith (sign : Message → OracleComp (CostSpec H) (Option Signature))
+    (hMp : model.parse = HiddenGraph.parse K.p (candidateActive K.p))
     (hMi : model.incoming = Address.inputCoordinate)
     (hparse : ∀ p call, model.parse (pblk K.p data p call) = none)
     (hFp : ∀ p call, ¬IsF (pblk K.p data p call))
@@ -555,15 +595,16 @@ theorem goodXF_advProg (hMp : model.parse = HiddenGraph.parse K.p (candidateActi
     (hG0 : ∀ R s, G none R s = 0) (hG1 : ∀ o R s, G o R s ≤ 1)
     (hGstore : ∀ o R (s : State) x u, s.cache x = none → G o R s ≤ G o R (s.store x u))
     (hnewp : NewPairPaysF K data Qtot model Φ) (hord : OrdinaryPaysF K data Qtot model IsF pay Φ)
-    (hsign : SignPaysF K data Qtot model Φ) (hfin : FinalPaysF K data Qtot model Φ G) :
+    (hsign : SignPaysF K data Qtot model sign Φ) (hsinv : SignInvF K data Qtot model sign)
+    (hfin : FinalPaysF K data Qtot model Φ G) :
     ∀ (M : OracleComp (OracleWorld + SigningSpec) Forgery) (L : QueryLog SigningSpec),
       NoRepeat M (L.map Sigma.fst) →
-        GoodXF K data Qtot model IsF pay Φ G L (advProg K.p data M L) := by
+        GoodXF K data Qtot model IsF pay Φ G L (advProgWith K.p data sign M L) := by
   intro M
   induction M using OracleComp.inductionOn with
   | pure forgery =>
       intro L _
-      rw [advProg_pure]
+      rw [advProgWith_pure]
       unfold finishGame
       exact goodXF_liftHash K data Qtot model IsF pay hMp hMi hparse hFp hmsg hG0 hG1 hGstore hnewp
           hord
@@ -571,26 +612,29 @@ theorem goodXF_advProg (hMp : model.parse = HiddenGraph.parse K.p (candidateActi
   | query_bind input next ih =>
       intro L hnr
       rcases input with (draw | bytes) | message
-      · rw [advProg_draw]
+      · rw [advProgWith_draw]
         exact goodXF_draw K data Qtot model IsF pay L draw _ fun v => ih v L (hnr v)
-      · rw [advProg_hash]
+      · rw [advProgWith_hash]
         exact goodXF_ordinary K data Qtot model IsF pay hMp hMi hparse hFp hmsg hG0 hG1 hGstore
             hnewp hord
           L bytes _ fun v => ih v L (hnr v)
-      · rw [advProg_sign]
+      · rw [advProgWith_sign]
         obtain ⟨hnot, hrest⟩ := (noRepeat_sign message next _).1 hnr
         have hm : ∀ entry ∈ L, entry.1 ≠ message := by
           intro entry he heq
           exact hnot (heq ▸ List.mem_map_of_mem he)
-        refine goodXF_sign K data Qtot model IsF pay hMp hMi hparse hG0 hsign L message hm _
+        refine goodXF_signWith K data Qtot model IsF pay sign hG0 hsign hsinv L message hm _
             fun r => ih r _ ?_
         rw [List.map_append]
         exact hrest r
 
 /-- The expected final value of the whole run is at most the start potential plus a payment.
 
-The payment is `pay` times the expected number of queries of the class. -/
-theorem final_le_startF (hMp : model.parse = HiddenGraph.parse K.p (candidateActive K.p))
+The payment is `pay` times the expected number of queries of the class.
+
+The signer must pay the potential and keep the invariants. -/
+theorem final_le_startFWith (sign : Message → OracleComp (CostSpec H) (Option Signature))
+    (hMp : model.parse = HiddenGraph.parse K.p (candidateActive K.p))
     (hMi : model.incoming = Address.inputCoordinate)
     (hparse : ∀ p call, model.parse (pblk K.p data p call) = none)
     (hFp : ∀ p call, ¬IsF (pblk K.p data p call))
@@ -599,19 +643,19 @@ theorem final_le_startF (hMp : model.parse = HiddenGraph.parse K.p (candidateAct
     (total : ℕ) (hG0 : ∀ R s, G none R s = 0) (hG1 : ∀ o R s, G o R s ≤ 1)
     (hGstore : ∀ o R (s : State) x u, s.cache x = none → G o R s ≤ G o R (s.store x u))
     (hnewp : NewPairPaysF K data total model Φ) (hord : OrdinaryPaysF K data total model IsF pay Φ)
-    (hsign : SignPaysF K data total model Φ) (hfin : FinalPaysF K data total model Φ G)
+    (hsign : SignPaysF K data total model sign Φ) (hsinv : SignInvF K data total model sign)
+    (hfin : FinalPaysF K data total model Φ G)
     (M : OracleComp (OracleWorld + SigningSpec) Forgery) (hnr : NoRepeat M [])
     (known : HiddenReveal.Knowledge Coordinate)
     (hinv : K.Inv (DebtState.start K.initial known)) :
-    ∑' out, Pr{let x ← interp K.tg K.initial model (advProg K.p data M []) total
+    ∑' out, Pr{let x ← interp K.tg K.initial model (advProgWith K.p data sign M []) total
                  (DebtState.start K.initial known)}[x = out] *
         G out.1.1 out.1.2.1 out.2 ≤
       Φ (DebtState.start K.initial known) [] [] [] 0 [] total +
-        pay * expCount K model IsF (advProg K.p data M []) total
+        pay * expCount K model IsF (advProgWith K.p data sign M []) total
             (DebtState.start K.initial known) := by
-  have h := goodXF_advProg K data total model IsF pay hMp hMi hparse hFp hmsg hG0 hG1 hGstore hnewp
-      hord
-    hsign hfin M [] hnr total
+  have h := goodXF_advProgWith K data total model IsF pay sign hMp hMi hparse hFp hmsg hG0 hG1
+      hGstore hnewp hord hsign hsinv hfin M [] hnr total
     (DebtState.start K.initial known) [] [] 0 [] (binvF_start hclean known hinv total)
   simpa only [List.nil_append] using h
 

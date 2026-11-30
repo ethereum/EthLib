@@ -121,8 +121,9 @@ variable (K : Ctx) (data : PublicData) (wbar κ : ℝ≥0∞) (Fail : Finset (Fi
 theorem potNF_ge_of_near (hw : wbar ≤ 1) {budget : ℕ} {s : State} {P : List Pair}
     {Ms : List Message}
     {d : Multiset View}
-    {R : List Coordinate} (hB : BInvF K data Qtot model s P Ms d R budget) {T : Coordinate → Digest}
-    {forgery : Forgery} {L : QueryLog SigningSpec} {verified : Bool}
+    {L : QueryLog SigningSpec} {R : List Coordinate}
+    (hB : BInvF K data Qtot model s P Ms L d R budget)
+    {T : Coordinate → Digest} {forgery : Forgery} {verified : Bool}
     (h : ForsNearRecorded s T K data.root (forgery, L, verified) R) :
     1 ≤ potNF K data wbar Fail s P Ms L d budget := by
   obtain ⟨hvalid, digest, hdig, -, hunsigned, κ, -, hcov⟩ := h
@@ -222,7 +223,9 @@ variable (K : Ctx) (data : PublicData) (wbar κ : ℝ≥0∞) (Fail : Finset (Fi
   (hMi : model.incoming = Address.inputCoordinate) (hMo : model.outgoing = Address.outputCoordinate)
 
 include hMp hMi hMo in
-/-- The contact bound, for an adversary that never repeats a message.
+/-- The contact bound, for an adversary that never repeats a message, against any signer.
+
+The signer must pay the contact potential and keep the invariants.
 
 Take the lazy run of the rest of the game.
 
@@ -235,6 +238,38 @@ It holds the coin risk, the near forecasts and the cap term.
 The second is `2^-128 N rate + payB` per expected FORS leaf query.
 
 The bound needs `2^-128 ≤ payB + κ 2^-128`. -/
+theorem a4F_boundWith {H : Type} [HonestReads H HashInput]
+    (sign : Message → OracleComp (CostSpec H) (Option Signature))
+    (hparse : ∀ p call, model.parse (pblk K.p data p call) = none)
+    (hmsg : ∀ x, IsMsgInput x → K.tg.kind x = .none)
+    (hclean : ∀ p call, K.initial (pblk K.p data p call) = none)
+    (total : ℕ) {Cmax Lmax : ℕ} (hfair : FairS wbar Cmax Lmax) (hQ : total ≤ Cmax)
+    (hsign : SignPaysF K data total model sign (psiF K data wbar κ Fail Lmax))
+    (hsinv : SignInvF K data total model sign)
+    {payB : ℝ≥0∞} (hκ : ν ≤ payB + κ * ν)
+    (M : OracleComp (OracleWorld + SigningSpec) Forgery) (hnr : NoRepeat M [])
+    (known : HiddenReveal.Knowledge Coordinate) (hinv : K.Inv (DebtState.start K.initial known)) :
+    ∑' out, Pr{let x ← interp K.tg K.initial model (advProgWith K.p data sign M []) total
+                 (DebtState.start K.initial known)}[x = out] *
+        finalA4 K data.root out.1.1 out.1.2.1 out.2 ≤
+      (ν * (((Nat.choose total 2 : ℕ) : ℝ≥0∞) * rateS) +
+        κ * ν * ∑ j ∈ Finset.range total, ((j : ℝ≥0∞) * (startNearF wbar j + failMass Fail) +
+          signatureLimit * failMass Fail) + lam Lmax 0 total) +
+        (ν * ((signatureLimit : ℝ≥0∞) * revRate) + payB) *
+          expCount K model (IsFleafIn K.p) (advProgWith K.p data sign M []) total
+              (DebtState.start K.initial known) := by
+  rw [← psiF_start K data wbar κ Fail Lmax known total]
+  exact final_le_startFWith K data model (IsFleafIn K.p) _ sign hMp hMi hparse
+    (fun p call => by
+      rintro ⟨f, hf⟩
+      exact msg_ne_fleaf (msgInput_digestInput K.p data.root p.1 p.2 call) hf) hmsg hclean total
+    (fun _ _ => rfl) (finalA4_le_one K data.root) (finalA4_store K data.root)
+    (psiF_newPair K data wbar κ Fail total model hfair hQ)
+    (psiF_ordinary K data wbar κ Fail total model hMp hMi hfair.le_one hκ Lmax)
+    hsign hsinv (psiF_final K data wbar κ Fail total model hfair.le_one Lmax) M hnr known hinv
+
+include hMp hMi hMo in
+/-- The contact bound against the counted signer, for an adversary that never repeats a message. -/
 theorem a4F_bound (hparse : ∀ p call, model.parse (pblk K.p data p call) = none)
     (hmsg : ∀ x, IsMsgInput x → K.tg.kind x = .none)
     (hclean : ∀ p call, K.initial (pblk K.p data p call) = none)
@@ -253,17 +288,10 @@ theorem a4F_bound (hparse : ∀ p call, model.parse (pblk K.p data p call) = non
           signatureLimit * failMass Fail) + lam Lmax 0 total) +
         (ν * ((signatureLimit : ℝ≥0∞) * revRate) + payB) *
           expCount K model (IsFleafIn K.p) (advProg K.p data M []) total
-              (DebtState.start K.initial known) := by
-  rw [← psiF_start K data wbar κ Fail Lmax known total]
-  exact final_le_startF K data model (IsFleafIn K.p) _ hMp hMi hparse
-    (fun p call => by
-      rintro ⟨f, hf⟩
-      exact msg_ne_fleaf (msgInput_digestInput K.p data.root p.1 p.2 call) hf) hmsg hclean total
-    (fun _ _ => rfl) (finalA4_le_one K data.root) (finalA4_store K data.root)
-    (psiF_newPair K data wbar κ Fail total model hfair hQ)
-    (psiF_ordinary K data wbar κ Fail total model hMp hMi hfair.le_one hκ Lmax)
+              (DebtState.start K.initial known) :=
+  a4F_boundWith K data wbar κ Fail model hMp hMi hMo _ hparse hmsg hclean total hfair hQ
     (psiF_sign K data wbar κ Fail total model hMp hMi hMo hparse hmsg hfail hfair.le_one Lmax)
-    (psiF_final K data wbar κ Fail total model hfair.le_one Lmax) M hnr known hinv
+    (signInvF_sign hMp hMi hparse) hκ M hnr known hinv
 
 end Bound
 

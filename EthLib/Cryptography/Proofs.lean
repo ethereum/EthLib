@@ -34,6 +34,7 @@ public import EthLib.Cryptography.Proofs.HashSig.Permutation
 public import EthLib.Cryptography.Proofs.HashSig.DomainSeparation
 public import EthLib.Cryptography.Proofs.HashSig.CachedReads
 public import EthLib.Cryptography.Proofs.AllPathsSatisfy
+public import EthLib.Cryptography.Proofs.SupportSim
 public import EthLib.Cryptography.Proofs.Wots
 public import EthLib.Cryptography.Proofs.Wots.Binding
 public import EthLib.Cryptography.Proofs.Wots.TargetSum

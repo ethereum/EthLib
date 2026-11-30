@@ -1,13 +1,16 @@
 module
 
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.LazyRun.Interpreter
+public import VCVio.OracleComp.Traversal
 
 /-!
 # Linear potentials with payments on the interpreted comparison
 
 A linear potential pays a fixed amount per message-digest query and per query in a second class.
 
-Assume that every step keeps the potential in expectation.
+Assume that every good step keeps the potential in expectation.
+
+Assume that the run reaches only good queries.
 
 Then the start potential bounds the expected payoff plus the payments.
 -/
@@ -132,30 +135,34 @@ theorem interp_mass {H : Type} [HonestReads H D] {α : Type}
     ∑' out, Pr{let x ← interp tg initial model computation budget state}[x = out] = 1 := by
   simp
 
-/-- A linear potential with two payments bounds the interpreted run.
+/-- A linear potential with two payments bounds the interpreted run of good queries.
 
-Take a step within the budget, from a state with the invariant.
-
-The step must keep the potential in expectation, with both payments.
-
-The steps must keep the invariant.
-
-At each state with the invariant, the potential must bound the final payoff.
-
-Then the start potential bounds the expected final payoff plus all payments of the run. -/
-theorem interp_potential2 {α : Type} (IsFleaf : D → Prop) (Inv : DebtState D R ι → Prop)
+The start potential bounds the expected final payoff plus all payments of the run. -/
+theorem interp_potential2 {H : Type} [HonestReads H D] {α : Type}
+    (Good : (SourceCostSpec D R ι H).Domain → Prop)
+    (possible : (input : (SourceCostSpec D R ι H).Domain) →
+      Set ((SourceCostSpec D R ι H).Range input))
+    (IsFleaf : D → Prop) (Inv : DebtState D R ι → Prop)
     (Φ : ℕ → DebtState D R ι → ℝ≥0∞) (payoff : (ι → Digest) → DebtState D R ι → ℝ≥0∞)
     (pay pay2 : ℝ≥0∞)
+    -- At each state with the invariant, the potential bounds the final payoff.
     (hfinal : ∀ budget state, Inv state → endValue payoff state ≤ Φ budget state)
-    (hstep : ∀ (input : (SourceCostSpec D R ι).Domain) budget state, Inv state → sourceCost input ≤
-        budget →
+    -- A good step within the budget keeps the potential in expectation, with both payments.
+    (hstep : ∀ (input : (SourceCostSpec D R ι H).Domain) budget state, Inv state → Good input →
+        sourceCost input ≤ budget →
       ∑' result, Pr{let x ← costStep model input state}[x = result] * Φ
           (budget - sourceCost input) result.2 +
         pay * digestCount tg (recorded input) + pay2 * fleafCount IsFleaf (recorded input) ≤
             Φ budget state)
-    (hinv : ∀ (input : (SourceCostSpec D R ι).Domain) state, Inv state →
+    -- A good step keeps the invariant.
+    (hinv : ∀ (input : (SourceCostSpec D R ι H).Domain) state, Inv state → Good input →
         ∀ result ∈ support (costStep model input state), Inv result.2)
-    (computation : OracleComp (SourceCostSpec D R ι) α) :
+    -- A good step gives only possible answers.
+    (hpossible : ∀ (input : (SourceCostSpec D R ι H).Domain) state, Inv state → Good input →
+        ∀ result ∈ support (costStep model input state), result.1 ∈ possible input)
+    (computation : OracleComp (SourceCostSpec D R ι H) α)
+    -- Every query that the run reaches along possible answers is good.
+    (hreads : allPathsSatisfy Good (fun _ => True) possible computation) :
     ∀ budget state, Inv state →
       ∑' out, Pr{let x ← interp tg initial model computation budget state}[x = out] *
         (endValue payoff out.2 + pay * digestCount tg out.1.2.2.1 + pay2 *
@@ -168,6 +175,7 @@ theorem interp_potential2 {α : Type} (IsFleaf : D → Prop) (Inv : DebtState D 
       simpa [digestCount, fleafCount] using hfinal budget state hstate
   | query_bind input next ih =>
       intro budget state hstate
+      obtain ⟨hgood, hrest⟩ := (allPathsSatisfy_query_bind input next).1 hreads
       rw [interp_query_bind]
       split_ifs with hcost
       · rw [OracleComp.tsum_prEvent_bind_mul]
@@ -208,7 +216,9 @@ theorem interp_potential2 {α : Type} (IsFleaf : D → Prop) (Inv : DebtState D 
                       rw [hc]
                       ring
                   _ ≤ Φ (budget - sourceCost input) result.2 + 1 * c :=
-                      add_le_add (ih result.1 _ _ (hinv input state hstate result hr))
+                      add_le_add (ih result.1
+                        (hrest _ (hpossible input state hstate hgood result hr)) _ _
+                        (hinv input state hstate hgood result hr))
                         (mul_le_mul' (OracleComp.tsum_prEvent_le_one _) le_rfl)
                   _ = _ := by rw [one_mul]
               · rw [(prEvent_eq_zero_of_not_mem_support _) hr, zero_mul, zero_mul]
@@ -223,7 +233,7 @@ theorem interp_potential2 {α : Type} (IsFleaf : D → Prop) (Inv : DebtState D 
                 1 * c := add_le_add le_rfl (mul_le_mul' (OracleComp.tsum_prEvent_le_one _) le_rfl)
           _ ≤ _ := by
               rw [one_mul, hc, ← add_assoc]
-              exact hstep input budget state hstate hcost
+              exact hstep input budget state hstate hgood hcost
       · rw [OracleComp.tsum_prEvent_pure_mul]
         simpa [digestCount, fleafCount] using hfinal budget state hstate
 

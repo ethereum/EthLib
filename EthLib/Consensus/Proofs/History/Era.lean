@@ -30,7 +30,7 @@ theorem EraError.code_injective (e₁ e₂ : EraError) (h : e₁.code = e₂.cod
   code_injective EraError.code
 
 /-- The loop after some groups ends with those groups in front of the groups it reads alone. -/
-theorem groupsOf_go : (rs : List Located) → (groups : Array (List Located)) →
+theorem groupsOf_go : (rs : List Located) → (groups : Array (Nat × List Located)) →
     groupsOf.go rs groups = groups.toList ++ groupsOf rs
   | [], groups => by simp [groupsOf, groupsOf.go]
   | first :: rest, groups => by
@@ -44,31 +44,84 @@ decreasing_by all_goals exact Nat.lt_succ_of_le (List.dropWhile_suffix _).length
 @[simp] theorem groupsOf_nil : groupsOf [] = [] := by
   simp [groupsOf, groupsOf.go]
 
-/-- The first record starts a group, which runs until the next Version record. -/
+/-- The first record starts a group at its position, which runs until the next Version record. -/
 theorem groupsOf_cons (first : Located) (rest : List Located) :
     groupsOf (first :: rest) =
-      rest.takeWhile (·.2.type != E2store.VERSION) ::
+      (first.1, rest.takeWhile (·.2.type != E2store.VERSION)) ::
         groupsOf (rest.dropWhile (·.2.type != E2store.VERSION)) := by
   rw [groupsOf, groupsOf.go, groupsOf_go]
   simp
 
 /-- Each record of a group is a record of the file. -/
-private theorem mem_of_mem_groupsOf {records : List Located} {g : List Located}
-    (hg : g ∈ groupsOf records) {x : Located} (hx : x ∈ g) : x ∈ records := by
+private theorem mem_of_mem_groupsOf {records : List Located} {versionAt : Nat}
+    {g : List Located} (hg : (versionAt, g) ∈ groupsOf records) {x : Located} (hx : x ∈ g) :
+    x ∈ records := by
   -- The loop keeps each group it has, and each group it adds is a run of records it reads.
-  suffices ∀ (rs : List Located) (groups : Array (List Located)),
-      g ∈ groupsOf.go rs groups → g ∈ groups.toList ∨ x ∈ rs by
+  suffices ∀ (rs : List Located) (groups : Array (Nat × List Located)),
+      (versionAt, g) ∈ groupsOf.go rs groups → (versionAt, g) ∈ groups.toList ∨ x ∈ rs by
     simpa using this records #[] hg
   intro rs groups hm
   fun_induction groupsOf.go rs groups with
   | case1 => exact .inl hm
-  | case2 groups first rest ih =>
+  | case2 groups pos first rest ih =>
     rcases ih hm with hm | hm
     · rw [Array.toList_push, List.mem_append, List.mem_singleton] at hm
-      rcases hm with hm | rfl
+      rcases hm with hm | heq
       · exact .inl hm
-      · exact .inr (List.mem_cons_of_mem _ ((List.takeWhile_prefix _).subset hx))
+      · cases heq
+        exact .inr (List.mem_cons_of_mem _ ((List.takeWhile_prefix _).subset hx))
     · exact .inr (List.mem_cons_of_mem _ ((List.dropWhile_suffix _).subset hm))
+
+/-- The first record of what the loop over Version records skips to is a Version record. -/
+private theorem version_head_dropWhile (rs : List Located) :
+    ∀ r ∈ (rs.dropWhile (·.2.type != E2store.VERSION)).head?, r.2.type = E2store.VERSION := by
+  induction rs with
+  | nil => simp
+  | cons first rest ih =>
+    rw [List.dropWhile_cons]
+    split
+    · exact ih
+    · rename_i hne
+      intro r hr
+      simp only [List.head?_cons, Option.mem_def, Option.some.injEq] at hr
+      subst hr
+      simpa using hne
+
+/-- Each group follows a Version record at its position, when the records start with one.
+
+The records of the group come right after it, and none of them is a Version record. -/
+private theorem split_of_mem_groupsOf {records : List Located} {versionAt : Nat}
+    {g : List Located} (hhead : ∀ r ∈ records.head?, r.2.type = E2store.VERSION)
+    (hg : (versionAt, g) ∈ groupsOf records) :
+    ∃ (pre post : List Located) (r : E2store.Record),
+      records = pre ++ (versionAt, r) :: g ++ post ∧ r.type = E2store.VERSION ∧
+      ∀ x ∈ g, x.2.type ≠ E2store.VERSION := by
+  -- The loop starts each group at the head of what it has left, which is a Version record.
+  suffices ∀ (rs : List Located) (groups : Array (Nat × List Located)),
+      (∀ r ∈ rs.head?, r.2.type = E2store.VERSION) →
+      (versionAt, g) ∈ groupsOf.go rs groups →
+      (versionAt, g) ∈ groups.toList ∨ ∃ (pre post : List Located) (r : E2store.Record),
+        rs = pre ++ (versionAt, r) :: g ++ post ∧ r.type = E2store.VERSION ∧
+        ∀ x ∈ g, x.2.type ≠ E2store.VERSION by
+    simpa using this records #[] hhead hg
+  intro rs groups hh hm
+  fun_induction groupsOf.go rs groups with
+  | case1 => exact .inl hm
+  | case2 groups pos first rest ih =>
+    have hsplit := List.takeWhile_append_dropWhile (p := (·.2.type != E2store.VERSION)) (l := rest)
+    rcases ih (version_head_dropWhile rest) hm with hm | ⟨pre, post, r, heq, ht, hnot⟩
+    · rw [Array.toList_push, List.mem_append, List.mem_singleton] at hm
+      rcases hm with hm | heq
+      · exact .inl hm
+      · cases heq
+        refine .inr ⟨[], rest.dropWhile (·.2.type != E2store.VERSION), first, ?_, hh _ rfl, ?_⟩
+        · simp [hsplit]
+        · intro x hx
+          simpa using List.all_eq_true.mp List.all_takeWhile _ hx
+    · refine .inr ⟨(pos, first) :: rest.takeWhile (·.2.type != E2store.VERSION) ++ pre, post, r,
+        ?_, ht, hnot⟩
+      conv => lhs; rw [← hsplit, heq]
+      simp
 
 /-- The indices that split off are records of the group, and SlotIndex records. -/
 private theorem splitIndices_spec {records : List Located} {others : List Located}
@@ -94,10 +147,10 @@ private theorem splitIndices_spec {records : List Located} {others : List Locate
       exact ⟨hm _ (heq ▸ List.mem_cons_self), by simp_all, fun b hb => by cases hb⟩
   · cases h
 
-/-- Each slot that an index gives a block has a nonzero entry, and points where it says. -/
-private theorem mem_indexedSlots {indexAt : Nat} {index : E2store.Index} {slot : Nat} {pos : Int}
-    (h : (slot, pos) ∈ indexedSlots indexAt index) :
-    ∃ (i : Nat) (hi : i < index.offsets.length), index.offsets[i] ≠ 0 ∧
+/-- Each slot that an index gives a block has an entry of a block, and points where it says. -/
+private theorem mem_indexedSlots {versionAt indexAt : Nat} {index : E2store.Index} {slot : Nat}
+    {pos : Int} (h : (slot, pos) ∈ indexedSlots versionAt indexAt index) :
+    ∃ (i : Nat) (hi : i < index.offsets.length), ¬IsEmptyOffset versionAt indexAt index.offsets[i] ∧
       slot = index.start + i ∧ pos = indexAt + index.offsets[i] := by
   obtain ⟨⟨offset, i⟩, hm, he⟩ := List.mem_filterMap.mp h
   rw [List.mk_mem_zipIdx_iff_getElem?, List.getElem?_eq_some_iff] at hm
@@ -108,10 +161,12 @@ private theorem mem_indexedSlots {indexAt : Nat} {index : E2store.Index} {slot :
   · cases he
     exact ⟨i, hi, hoff ▸ by assumption, rfl, by rw [hoff]⟩
 
-/-- Each nonzero entry of an index gives its slot a block, at the position it points at. -/
-private theorem mem_indexedSlots_of_ne {indexAt : Nat} {index : E2store.Index} {i : Nat}
-    (hi : i < index.offsets.length) (hne : index.offsets[i] ≠ 0) :
-    (index.start + i, (indexAt : Int) + index.offsets[i]) ∈ indexedSlots indexAt index := by
+/-- Each entry of a block in an index gives its slot a block, at the position it points at. -/
+private theorem mem_indexedSlots_of_not_isEmptyOffset {versionAt indexAt : Nat}
+    {index : E2store.Index} {i : Nat}
+    (hi : i < index.offsets.length) (hne : ¬IsEmptyOffset versionAt indexAt index.offsets[i]) :
+    (index.start + i, (indexAt : Int) + index.offsets[i]) ∈
+      indexedSlots versionAt indexAt index := by
   refine List.mem_filterMap.mpr ⟨(index.offsets[i], i), ?_, ?_⟩
   · rw [List.mk_mem_zipIdx_iff_getElem?, List.getElem?_eq_getElem hi]
   · simp [hne]
@@ -145,16 +200,17 @@ private theorem matchBlocks_map_fst {slots : List (Nat × Int)} {records : List 
 
 It holds for each such slot but the first of the index. -/
 private theorem checkEmptySlots_root {fork : Fork} {preset : Preset}
-    {state : BeaconState preset fork} {index : E2store.Index}
-    (h : checkEmptySlots state index = .ok ()) {i : Nat} (hlt : i < index.offsets.length)
-    (hz : index.offsets[i] = 0) (h0 : i ≠ 0) :
+    {state : BeaconState preset fork} {versionAt indexAt : Nat} {index : E2store.Index}
+    (h : checkEmptySlots state versionAt indexAt index = .ok ()) {i : Nat}
+    (hlt : i < index.offsets.length) (hz : IsEmptyOffset versionAt indexAt index.offsets[i])
+    (h0 : i ≠ 0) :
     ∃ root, getBlockRootAtSlot state (UInt64.ofNat (index.start + i - 1)) = .ok root ∧
       getBlockRootAtSlot state (UInt64.ofNat (index.start + i)) = .ok root := by
   unfold checkEmptySlots at h
-  have hstep := forM_ok_iff.mp h (0, i) (by
-    rw [List.mk_mem_zipIdx_iff_getElem?, List.getElem?_eq_getElem hlt, hz])
+  have hstep := forM_ok_iff.mp h (index.offsets[i], i) (by
+    rw [List.mk_mem_zipIdx_iff_getElem?, List.getElem?_eq_getElem hlt])
   dsimp only at hstep
-  rw [ite_eq_left ⟨rfl, h0⟩] at hstep
+  rw [ite_eq_left ⟨hz, h0⟩] at hstep
   rcases hb : getBlockRootAtSlot state (UInt64.ofNat (index.start + i - 1)) with e | before
   · simp only [hb, Except.mapError, bind, Except.bind] at hstep
     cases hstep
@@ -247,14 +303,15 @@ private structure BlocksRead (preset : Preset) (config : Config) (g : List Locat
   read : E2store.readIndex blockIndexAt.2.data = .ok blockIndex
   range : blockIndex.start + preset.SLOTS_PER_HISTORICAL_ROOT.toNat = group.stateIndex.2.start
   length : blockIndex.offsets.length = preset.SLOTS_PER_HISTORICAL_ROOT.toNat
-  matched : matchBlocks (indexedSlots blockIndexAt.1 blockIndex)
+  matched : matchBlocks (indexedSlots group.versionAt blockIndexAt.1 blockIndex)
     (g.takeWhile (·.2.type == COMPRESSED_SIGNED_BEACON_BLOCK)) = .ok slots
   blocks : slots.mapM (fun p => readBlock preset config group.state p.1 p.2) = .ok group.blocks
-  empty : checkEmptySlots group.state blockIndex = .ok ()
+  empty : checkEmptySlots group.state group.versionAt blockIndexAt.1 blockIndex = .ok ()
 
 /-- What an accepted group passed on its way: its state, its indices and its blocks. -/
-private theorem readGroup_facts {preset : Preset} {config : Config} {g : List Located}
-    {group : EraGroup preset} (h : readGroup preset config g = .ok group) :
+private theorem readGroup_facts {preset : Preset} {config : Config} {versionAt : Nat}
+    {g : List Located} {group : EraGroup preset}
+    (h : readGroup preset config versionAt g = .ok group) :
     (∃ (stateAt stateIndexAt : Located) (ssz : ByteArray),
       stateAt ∈ g ∧ stateAt.2.type = COMPRESSED_BEACON_STATE ∧
       stateIndexAt ∈ g ∧ stateIndexAt.2.type = SLOT_INDEX ∧
@@ -270,7 +327,8 @@ private theorem readGroup_facts {preset : Preset} {config : Config} {g : List Lo
     (group.era = 0 ∧ group.blocks = [] ∧ group.blockIndex = none ∨
       group.era ≠ 0 ∧ ∃ (blockIndexAt : Located) (blockIndex : E2store.Index)
         (slots : List (Nat × E2store.Record)),
-        BlocksRead preset config g group blockIndexAt blockIndex slots) := by
+        BlocksRead preset config g group blockIndexAt blockIndex slots) ∧
+    group.versionAt = versionAt := by
   unfold readGroup at h
   dsimp only at h
   split at h
@@ -322,7 +380,7 @@ private theorem readGroup_facts {preset : Preset} {config : Config} {g : List Lo
       subst h
       exact ⟨⟨stateAt, stateIndexAt, ssz, hstate, htype, htail _ hsi, hsitype, rfl, hidx, hoff,
         hd, hs, rfl, hslot.1, hslot.2, (Nat.div_eq_zero_iff.mpr hera).symm⟩,
-        Or.inl ⟨rfl, rfl, rfl⟩⟩
+        Or.inl ⟨rfl, rfl, rfl⟩, rfl⟩
     · cases h
   rw [ite_eq_right hera] at h
   rcases blockIndexAt with _ | bi
@@ -335,7 +393,7 @@ private theorem readGroup_facts {preset : Preset} {config : Config} {g : List Lo
   rotate_left
   · cases h
   rename_i hrange
-  rcases hm : matchBlocks (indexedSlots bi.1 blockIndex)
+  rcases hm : matchBlocks (indexedSlots versionAt bi.1 blockIndex)
       (g.takeWhile (·.2.type == COMPRESSED_SIGNED_BEACON_BLOCK)) with e | slots
   · simp [hm] at h
   simp only [hm] at h
@@ -350,21 +408,95 @@ private theorem readGroup_facts {preset : Preset} {config : Config} {g : List Lo
     exact ⟨⟨stateAt, stateIndexAt, ssz, hstate, htype, htail _ hsi, hsitype, rfl, hidx, hoff, hd,
       hs, rfl, hslot.1, hslot.2, rfl⟩,
       Or.inr ⟨fun h0 => hera (Nat.div_eq_zero_iff.mp h0), bi, blockIndex, slots,
-        ⟨htail _ hbim, hbit, rfl, hbidx, hrange.1, hrange.2, hm, hb, hempty⟩⟩⟩
+        ⟨htail _ hbim, hbit, rfl, hbidx, hrange.1, hrange.2, hm, hb, hempty⟩⟩, rfl⟩
 
 /-- Each group of an accepted file reads from a group of the records of the decoded bytes. -/
 private theorem decodeEra_group {preset : Preset} {config : Config} {bytes : ByteArray}
     {groups : List (EraGroup preset)} (h : decodeEra preset config bytes = .ok groups)
     {group : EraGroup preset} (hg : group ∈ groups) :
-    ∃ (records : List E2store.Record) (g : List Located), E2store.decode bytes = .ok records ∧
-      g ∈ groupsOf ((E2store.recordStarts 0 records).zip records) ∧
-      readGroup preset config g = .ok group := by
+    ∃ (records : List E2store.Record) (versionAt : Nat) (g : List Located),
+      E2store.decode bytes = .ok records ∧
+      (versionAt, g) ∈ groupsOf ((E2store.recordStarts 0 records).zip records) ∧
+      readGroup preset config versionAt g = .ok group := by
   unfold decodeEra at h
   rcases hf : E2store.decodeFile bytes with e | records
   · simp [hf, Except.mapError, bind, Except.bind] at h
   simp only [hf, Except.mapError, bind, Except.bind] at h
-  obtain ⟨g, hgm, hrg⟩ := mapM_ok_mem h group hg
-  exact ⟨records, g, (E2store.decodeFile_eq_ok_iff.mp hf).1, hgm, hrg⟩
+  obtain ⟨⟨versionAt, g⟩, hgm, hrg⟩ := mapM_ok_mem h group hg
+  exact ⟨records, versionAt, g, (E2store.decodeFile_eq_ok_iff.mp hf).1, hgm, hrg⟩
+
+/-- Each group of an accepted file reads from the records after a Version record of the file. -/
+private theorem decodeEra_split {preset : Preset} {config : Config} {bytes : ByteArray}
+    {groups : List (EraGroup preset)} (h : decodeEra preset config bytes = .ok groups)
+    {group : EraGroup preset} (hg : group ∈ groups) :
+    ∃ (records : List E2store.Record) (versionAt : Nat) (pre g post : List Located)
+      (r : E2store.Record), E2store.decode bytes = .ok records ∧
+      (E2store.recordStarts 0 records).zip records = pre ++ (versionAt, r) :: g ++ post ∧
+      r.type = E2store.VERSION ∧ r.data.size = 0 ∧ (∀ x ∈ g, x.2.type ≠ E2store.VERSION) ∧
+      readGroup preset config versionAt g = .ok group := by
+  unfold decodeEra at h
+  rcases hf : E2store.decodeFile bytes with e | records
+  · simp [hf, Except.mapError, bind, Except.bind] at h
+  simp only [hf, Except.mapError, bind, Except.bind] at h
+  obtain ⟨⟨versionAt, g⟩, hgm, hrg⟩ := mapM_ok_mem h group hg
+  obtain ⟨hdec, hfirst, hsize⟩ := E2store.decodeFile_eq_ok_iff.mp hf
+  -- The file starts with a Version record, so each group starts at one.
+  have hhead : ∀ r ∈ ((E2store.recordStarts 0 records).zip records).head?,
+      r.2.type = E2store.VERSION := by
+    cases records with
+    | nil => simp
+    | cons first rest =>
+      rw [E2store.recordStarts_cons]
+      intro r hr
+      simp only [List.zip_cons_cons, List.head?_cons, Option.mem_def, Option.some.injEq] at hr
+      subst hr
+      simpa using hfirst
+  obtain ⟨pre, post, r, hsplit, htype, hnot⟩ := split_of_mem_groupsOf hhead hgm
+  have hmem : (versionAt, r) ∈ (E2store.recordStarts 0 records).zip records := by
+    rw [hsplit]
+    simp
+  exact ⟨records, versionAt, pre, g, post, r, hdec, hsplit, htype,
+    hsize r (List.of_mem_zip hmem).2 htype, hnot, hrg⟩
+
+/-- In an accepted file, there is a Version record at the position that each group gives. -/
+theorem decodeEra_versionAt {preset : Preset} {config : Config} {bytes : ByteArray}
+    {groups : List (EraGroup preset)} (h : decodeEra preset config bytes = .ok groups)
+    {group : EraGroup preset} (hg : group ∈ groups) :
+    E2store.readHeader bytes group.versionAt = .ok ⟨E2store.VERSION, 0⟩ := by
+  obtain ⟨records, versionAt, pre, g, post, r, hdec, hsplit, htype, hsize, -, hrg⟩ :=
+    decodeEra_split h hg
+  have hmem : (versionAt, r) ∈ (E2store.recordStarts 0 records).zip records := by
+    rw [hsplit]
+    simp
+  rw [(readGroup_facts hrg).2.2, (E2store.record_at_mem hdec hmem).1, htype, hsize]
+
+/-- In an accepted file, the indices of each group follow the Version record at its position.
+
+No other Version record comes between that one and the indices of the group. -/
+theorem decodeEra_groupRecords {preset : Preset} {config : Config} {bytes : ByteArray}
+    {groups : List (EraGroup preset)} (h : decodeEra preset config bytes = .ok groups)
+    {group : EraGroup preset} (hg : group ∈ groups) :
+    ∃ (records : List E2store.Record) (pre g post : List Located) (version : E2store.Record),
+      E2store.decode bytes = .ok records ∧
+      (E2store.recordStarts 0 records).zip records =
+        pre ++ (group.versionAt, version) :: g ++ post ∧
+      version.type = E2store.VERSION ∧ (∀ x ∈ g, x.2.type ≠ E2store.VERSION) ∧
+      group.stateIndex.1 ∈ g.map (·.1) ∧
+      ∀ indexAt index, group.blockIndex = some (indexAt, index) → indexAt ∈ g.map (·.1) := by
+  obtain ⟨records, versionAt, pre, g, post, r, hdec, hsplit, htype, -, hnot, hrg⟩ :=
+    decodeEra_split h hg
+  have hat := (readGroup_facts hrg).2.2
+  obtain ⟨_, stateIndexAt, _, -, -, hsi, -, hsat, -⟩ := (readGroup_facts hrg).1
+  refine ⟨records, pre, g, post, r, hdec, by rw [hat]; exact hsplit, htype, hnot,
+    by rw [hsat]; exact List.mem_map.mpr ⟨_, hsi, rfl⟩, ?_⟩
+  intro indexAt index hi
+  rcases (readGroup_facts hrg).2.1 with ⟨-, -, hnone⟩ | ⟨-, bi, blockIndex, slots, hread⟩
+  · rw [hnone] at hi
+    cases hi
+  · rw [hread.found] at hi
+    simp only [Option.some.injEq, Prod.mk.injEq] at hi
+    rw [← hi.1]
+    exact List.mem_map.mpr ⟨_, hread.mem, rfl⟩
 
 /-- A group of an accepted file with an index of blocks read its blocks through that index. -/
 private theorem decodeEra_blocksRead {preset : Preset} {config : Config} {bytes : ByteArray}
@@ -373,8 +505,8 @@ private theorem decodeEra_blocksRead {preset : Preset} {config : Config} {bytes 
     (hi : group.blockIndex = some (indexAt, index)) :
     ∃ (g : List Located) (blockIndexAt : Located) (slots : List (Nat × E2store.Record)),
       blockIndexAt.1 = indexAt ∧ BlocksRead preset config g group blockIndexAt index slots := by
-  obtain ⟨-, g, -, -, hrg⟩ := decodeEra_group h hg
-  rcases (readGroup_facts hrg).2 with ⟨-, -, hnone⟩ | ⟨-, bi, blockIndex, slots, hread⟩
+  obtain ⟨-, _, g, -, -, hrg⟩ := decodeEra_group h hg
+  rcases (readGroup_facts hrg).2.1 with ⟨-, -, hnone⟩ | ⟨-, bi, blockIndex, slots, hread⟩
   · rw [hnone] at hi
     cases hi
   have hsame := hread.found.symm.trans hi
@@ -392,12 +524,12 @@ private theorem decodeEra_block_facts {preset : Preset} {config : Config} {bytes
       indexAt ∈ (E2store.recordStarts 0 records).zip records ∧
       indexAt.2.type = SLOT_INDEX ∧ group.blockIndex = some (indexAt.1, index) ∧
       E2store.readIndex indexAt.2.data = .ok index ∧
-      (slot, (start : Int)) ∈ indexedSlots indexAt.1 index ∧
+      (slot, (start : Int)) ∈ indexedSlots group.versionAt indexAt.1 index ∧
       (start, record) ∈ (E2store.recordStarts 0 records).zip records ∧
       record.type = COMPRESSED_SIGNED_BEACON_BLOCK ∧
       readBlock preset config group.state slot record = .ok block := by
-  obtain ⟨records, g, hdec, hgm, hrg⟩ := decodeEra_group h hg
-  rcases (readGroup_facts hrg).2 with ⟨-, hnil, -⟩ | ⟨-, bi, blockIndex, slots, hread⟩
+  obtain ⟨records, _, g, hdec, hgm, hrg⟩ := decodeEra_group h hg
+  rcases (readGroup_facts hrg).2.1 with ⟨-, hnil, -⟩ | ⟨-, bi, blockIndex, slots, hread⟩
   · rw [hnil] at hb
     cases hb
   obtain ⟨⟨slot, record⟩, hsm, hrb⟩ := mapM_ok_mem hread.blocks block hb
@@ -428,7 +560,7 @@ theorem decodeEra_state {preset : Preset} {config : Config} {bytes : ByteArray}
       -- The state is at the first slot of the index, where the era of the group ends.
       group.state.slot.toNat = group.stateIndex.2.start ∧
       group.era * preset.SLOTS_PER_HISTORICAL_ROOT.toNat = group.stateIndex.2.start := by
-  obtain ⟨records, g, hdec, hgm, hrg⟩ := decodeEra_group h hg
+  obtain ⟨records, _, g, hdec, hgm, hrg⟩ := decodeEra_group h hg
   obtain ⟨stateAt, stateIndexAt, ssz, hstate, htype, hsi, hsitype, hpos, hidx, hoff, hd, hs, hfork,
     hslot, hmod, hera⟩ := (readGroup_facts hrg).1
   have hat := fun x (hx : x ∈ g) =>
@@ -449,7 +581,7 @@ theorem decodeEra_state {preset : Preset} {config : Config} {bytes : ByteArray}
 
 The group has an index of blocks, whose record sits where the group says.
 
-The entry of the slot of the block is not 0, and counts from the start of the index record.
+The entry of the slot of the block marks no empty slot, and counts from the start of the index.
 
 It finds a block record, which decompresses and decodes, at the fork of the block, to the block. -/
 theorem decodeEra_block {preset : Preset} {config : Config} {bytes : ByteArray}
@@ -460,7 +592,7 @@ theorem decodeEra_block {preset : Preset} {config : Config} {bytes : ByteArray}
       (∃ length, E2store.readHeader bytes indexAt = .ok ⟨SLOT_INDEX, length⟩ ∧
         E2store.readIndex (bytes.extract (indexAt + 8) (indexAt + 8 + length)) = .ok index) ∧
       ∃ (i : Nat) (hi : i < index.offsets.length), index.start + i = block.slot.toNat ∧
-        index.offsets[i] ≠ 0 ∧
+        ¬IsEmptyOffset group.versionAt indexAt index.offsets[i] ∧
         ∃ (pos length : Nat) (ssz : ByteArray), (pos : Int) = indexAt + index.offsets[i] ∧
           E2store.readHeader bytes pos = .ok ⟨COMPRESSED_SIGNED_BEACON_BLOCK, length⟩ ∧
           Networking.Snappy.decodeFrames (bytes.extract (pos + 8) (pos + 8 + length)) = .ok ssz ∧
@@ -509,24 +641,24 @@ theorem decodeEra_blockIndex {preset : Preset} {config : Config} {bytes : ByteAr
         group.blockIndex = some (indexAt, index) ∧
         index.start + preset.SLOTS_PER_HISTORICAL_ROOT.toNat = group.stateIndex.2.start ∧
         index.offsets.length = preset.SLOTS_PER_HISTORICAL_ROOT.toNat) := by
-  obtain ⟨-, g, -, -, hrg⟩ := decodeEra_group h hg
-  rcases (readGroup_facts hrg).2 with ⟨h0, hnil, hnone⟩ | ⟨hne, bi, blockIndex, slots, hread⟩
+  obtain ⟨-, _, g, -, -, hrg⟩ := decodeEra_group h hg
+  rcases (readGroup_facts hrg).2.1 with ⟨h0, hnil, hnone⟩ | ⟨hne, bi, blockIndex, slots, hread⟩
   · exact ⟨fun _ => ⟨hnil, hnone⟩, fun hne => absurd h0 hne⟩
   · exact ⟨fun h0 => absurd h0 hne,
       fun _ => ⟨bi.1, blockIndex, hread.found, hread.range, hread.length⟩⟩
 
-/-- In an accepted file, each entry of an index of blocks that is not 0 has its block.
+/-- In an accepted file, each entry of an index of blocks but those of empty slots has its block.
 
 The group holds a block at the slot of the entry.
 
 The index finds that block, as the theorem on the blocks of a group says.
 
-So a reader that follows any entry of the index lands on a block of the group. -/
+So a reader that follows an entry that marks no empty slot lands on a block of the group. -/
 theorem decodeEra_entry {preset : Preset} {config : Config} {bytes : ByteArray}
     {groups : List (EraGroup preset)} (h : decodeEra preset config bytes = .ok groups)
     {group : EraGroup preset} (hg : group ∈ groups) {indexAt : Nat} {index : E2store.Index}
     (hi : group.blockIndex = some (indexAt, index)) (i : Nat) (hlt : i < index.offsets.length)
-    (hne : index.offsets[i] ≠ 0) :
+    (hne : ¬IsEmptyOffset group.versionAt indexAt index.offsets[i]) :
     ∃ block ∈ group.blocks, block.slot.toNat = index.start + i := by
   obtain ⟨g, bi, slots, rfl, hread⟩ := decodeEra_blocksRead h hg hi
   have hslots := matchBlocks_map_fst hread.matched
@@ -536,21 +668,23 @@ theorem decodeEra_entry {preset : Preset} {config : Config} {bytes : ByteArray}
       exact hslot) hread.blocks
   have hmem : index.start + i ∈ group.blocks.map (·.slot.toNat) := by
     rw [hblocks, hslots]
-    exact List.mem_map_of_mem (f := Prod.fst) (mem_indexedSlots_of_ne hlt hne)
+    exact List.mem_map_of_mem (f := Prod.fst) (mem_indexedSlots_of_not_isEmptyOffset hlt hne)
   obtain ⟨block, hb, hslot⟩ := List.mem_map.mp hmem
   exact ⟨block, hb, hslot⟩
 
-/-- In an accepted file, each entry of 0 in an index of blocks, but the first, is an empty slot.
+/-- In an accepted file, each slot that the index of blocks marks empty repeats a root.
+
+It holds for each such slot but the first slot of the era.
 
 The state holds the same block root for its slot as for the slot before. -/
 theorem decodeEra_emptySlot {preset : Preset} {config : Config} {bytes : ByteArray}
     {groups : List (EraGroup preset)} (h : decodeEra preset config bytes = .ok groups)
     {group : EraGroup preset} (hg : group ∈ groups) {indexAt : Nat} {index : E2store.Index}
     (hi : group.blockIndex = some (indexAt, index)) (i : Nat) (hlt : i < index.offsets.length)
-    (hz : index.offsets[i] = 0) (h0 : i ≠ 0) :
+    (hz : IsEmptyOffset group.versionAt indexAt index.offsets[i]) (h0 : i ≠ 0) :
     ∃ root, getBlockRootAtSlot group.state (UInt64.ofNat (index.start + i - 1)) = .ok root ∧
       getBlockRootAtSlot group.state (UInt64.ofNat (index.start + i)) = .ok root := by
-  obtain ⟨_, _, _, _, hread⟩ := decodeEra_blocksRead h hg hi
+  obtain ⟨_, _, _, rfl, hread⟩ := decodeEra_blocksRead h hg hi
   exact checkEmptySlots_root hread.empty hlt hz h0
 
 /-! ## The name of a file -/

@@ -30,7 +30,7 @@ def codes_answer(version: int, request: bytes, response: bytes) -> bool:
     return _native.snap_codes_answer(version, request, response)
 
 
-def access_lists_answer(request: bytes, response: bytes, expected: list[bytes]) -> bool:
+def access_lists_answer(request: bytes, response: bytes, expected: Sequence[bytes]) -> bool:
     """Whether the BlockAccessLists `response` answers the request, with these header hashes."""
     return _native.snap_access_lists_answer(request, response, expected)
 

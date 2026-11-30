@@ -29,6 +29,11 @@ noncomputable def romImpl : QueryImpl OracleWorld (StateT (QueryCache HashSpec) 
   unifFwdImpl HashSpec +
     (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp))
 
+/-- The random oracle runs a lifted hash computation as the hash oracle runs it. -/
+theorem lift_hash_romImpl {α : Type} (c : OracleComp HashSpec α) :
+    simulateQ romImpl (liftM c : OracleComp OracleWorld α) = simulateQ randomOracle c :=
+  QueryImpl.simulateQ_add_liftM_right _ _ c
+
 /-- The interface of a synchronized signature scheme in the random-oracle experiment. -/
 structure Scheme (Key : Type) where
   keygen : OracleComp OracleWorld (PublicKey × Key)

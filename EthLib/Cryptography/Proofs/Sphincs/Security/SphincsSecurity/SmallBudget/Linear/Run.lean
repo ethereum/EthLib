@@ -74,16 +74,15 @@ variable (M : HiddenRows.Model HashInput HashOutput Address Coordinate)
   (hMi : M.incoming = Address.inputCoordinate) (hMo : M.outgoing = Address.outputCoordinate)
 
 include hMp hMi in
-/-- Every step preserves the invariant. -/
-theorem inv_step (input : (SourceCostSpec HashInput HashOutput Coordinate).Domain) (s : St)
+/-- Every step preserves the invariant, an honest read included. -/
+theorem inv_step {H : Type} [HonestReads H HashInput]
+    (input : (SourceCostSpec HashInput HashOutput Coordinate H).Domain) (s : St)
     (hinv : K.Inv s) :
     ∀ r ∈ support (costStep M input s), K.Inv r.2 := by
-  intro r hr
-  rcases input with (draw | (bytes | c)) | (amount | honest)
-  · rw [costStep_inl, lazyStep_draw, support_map] at hr
-    obtain ⟨v, _, rfl⟩ := hr
-    exact hinv
-  · rw [costStep_inl] at hr
+  have hbytes : ∀ bytes, ∀ r ∈ support (costStep (H := H) M (.inl (.inr (.inl bytes))) s),
+      K.Inv r.2 := by
+    intro bytes r hr
+    rw [costStep_inl] at hr
     cases hp : M.parse bytes with
     | none =>
         rw [lazyStep_unparsed M bytes s hp] at hr
@@ -109,16 +108,24 @@ theorem inv_step (input : (SourceCostSpec HashInput HashOutput Coordinate).Domai
               refine K.inv_read hinv bytes (fun q' hq' hk' => ?_) r hr
               rw [huniq q' hq', ← hMi, hk] at hk'
               cases hk'
+  intro r hr
+  rcases input with (draw | (bytes | c)) | (amount | honest)
+  · rw [costStep_inl, lazyStep_draw, support_map] at hr
+    obtain ⟨v, _, rfl⟩ := hr
+    exact hinv
+  · exact hbytes bytes r hr
   · rw [costStep_inl, lazyStep_reveal] at hr
     exact K.inv_sample hinv c r hr
   · change r ∈ support (pure ((), s) : ProbComp _) at hr
     rw [support_pure, Set.mem_singleton_iff] at hr
     rw [hr]
     exact hinv
-  · exact honest.elim
+  · rw [costStep_honest] at hr
+    exact hbytes _ r hr
 
-theorem digestCount_bytes (tg' : Targeting HashInput HashOutput Coordinate) (bytes : HashInput) :
-    (digestCount tg' (recorded (H := Empty) (D := HashInput) (R := HashOutput) (ι := Coordinate)
+theorem digestCount_bytes {H : Type} (tg' : Targeting HashInput HashOutput Coordinate)
+    (bytes : HashInput) :
+    (digestCount tg' (recorded (H := H) (D := HashInput) (R := HashOutput) (ι := Coordinate)
         (.inl (.inr (.inl bytes))))
       : ℝ≥0∞) = if tg'.digest bytes then 1 else 0 := by
   simp only [digestCount, recorded, List.filter_cons, List.filter_nil]
@@ -127,14 +134,16 @@ theorem digestCount_bytes (tg' : Targeting HashInput HashOutput Coordinate) (byt
 include hMp hMi hMo in
 /-- One step keeps the capped potential in expectation and pays the digest baseline.
 
-This needs the invariant, the numeric conditions, and a step cost within the budget. -/
-theorem step (tg' : Targeting HashInput HashOutput Coordinate)
+This needs the invariant, the numeric conditions, a cost within the budget and a harmless read. -/
+theorem step {H : Type} [HonestReads H HashInput] (tg' : Targeting HashInput HashOutput Coordinate)
     (hdig : tg'.digest = ForsSigner.IsMsgInput)
     {total : ℕ} (hN : Numeric K.ρ ((total : ℝ) / 2 ^ 128))
     (hsec : ∀ x, SecondOrderInput K.p K.R x → K.tg.kind x = .none)
     (hmsg : ∀ x, ForsSigner.IsMsgInput x → K.tg.kind x = .none)
-    (input : (SourceCostSpec HashInput HashOutput Coordinate).Domain) (budget : ℕ) (s : St)
+    (input : (SourceCostSpec HashInput HashOutput Coordinate H).Domain) (budget : ℕ) (s : St)
     (hinv : K.Inv s)
+    -- An honest read at this query is unparsed, and prepared or a message digest.
+    (hgood : HonestQueryGood ForsSigner.IsMsgInput K.initial M input)
     (hcost : sourceCost input ≤ budget) :
     ∑' r, Pr{let x ← costStep M input s}[x = r] * K.potCap total (budget - sourceCost input) r.2 +
       ENNReal.ofReal (K.ρ / 2 ^ 128) * digestCount tg' (recorded input) ≤
@@ -145,21 +154,21 @@ theorem step (tg' : Targeting HashInput HashOutput Coordinate)
   · rw [ite_eq_right hb]
     exact le_top
   rw [ite_eq_left hb]
-  have hpot : ∀ r : (SourceCostSpec HashInput HashOutput Coordinate).Range input × St,
+  have hpot : ∀ r : (SourceCostSpec HashInput HashOutput Coordinate H).Range input × St,
       (if budget - sourceCost input ≤ total then K.pot (budget - sourceCost input) r.2 else ⊤) =
         K.pot (budget - sourceCost input) r.2 := fun r => ite_eq_left ((Nat.sub_le _ _).trans hb)
   simp only [hpot]
   have hxr : (0 : ℝ) ≤ (total : ℝ) / 2 ^ 128 := by positivity
   rcases input with (draw | (bytes | c)) | (amount | honest)
   · have hrec : digestCount tg'
-        (recorded (H := Empty) (D := HashInput) (R := HashOutput) (ι := Coordinate)
+        (recorded (H := H) (D := HashInput) (R := HashOutput) (ι := Coordinate)
         (.inl (.inl draw))) = 0 := rfl
     rw [hrec, Nat.cast_zero, mul_zero, add_zero, costStep_inl, lazyStep_draw,
         OracleComp.tsum_prEvent_map_mul]
     simp only [sourceCost, Nat.sub_zero]
     rw [ENNReal.tsum_mul_right]
     exact mul_le_of_le_one_left' (OracleComp.tsum_prEvent_le_one _)
-  · have hcost1 : sourceCost (H := Empty) (D := HashInput) (R := HashOutput) (ι := Coordinate)
+  · have hcost1 : sourceCost (H := H) (D := HashInput) (R := HashOutput) (ι := Coordinate)
       (.inl (.inr (.inl bytes))) = 1 :=
       rfl
     rw [hcost1] at hcost ⊢
@@ -220,20 +229,23 @@ theorem step (tg' : Targeting HashInput HashOutput Coordinate)
                   exact K.pot_mono (Nat.le_succ _) s
               | none => exact K.fresh_zero hN hxr hY hsec hinv hc
   · have hrec : digestCount tg'
-        (recorded (H := Empty) (D := HashInput) (R := HashOutput) (ι := Coordinate)
+        (recorded (H := H) (D := HashInput) (R := HashOutput) (ι := Coordinate)
         (.inl (.inr (.inr c)))) = 0 := rfl
     rw [hrec, Nat.cast_zero, mul_zero, add_zero, costStep_inl, lazyStep_reveal]
     simp only [sourceCost, Nat.sub_zero]
     exact K.sample_mean budget s c
   · have hrec : digestCount tg'
-        (recorded (H := Empty) (D := HashInput) (R := HashOutput) (ι := Coordinate)
+        (recorded (H := H) (D := HashInput) (R := HashOutput) (ι := Coordinate)
       (.inr (.inl amount))) = 0 :=
       rfl
     rw [hrec, Nat.cast_zero, mul_zero, add_zero]
     change ∑' r, Pr{let x ← (pure ((), s) : ProbComp _)}[x = r] * _ ≤ _
     rw [OracleComp.tsum_prEvent_pure_mul]
     exact K.pot_mono (Nat.sub_le _ _) s
-  · exact honest.elim
+  · have hx := hgood honest rfl
+    have h := K.tsum_readOutside_pot_le hmsg hinv hx.2 budget
+    rw [costStep_honest, costStep_inl, lazyStep_unparsed M _ s hx.1]
+    simpa [sourceCost, recorded, digestCount] using h
 
 end Model
 

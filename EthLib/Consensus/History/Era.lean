@@ -59,6 +59,8 @@ structure EraBlock (preset : Preset) where
 
 /-- What one group of an era file holds. -/
 structure EraGroup (preset : Preset) where
+  /-- The position of the Version record that starts the group in the file. -/
+  versionAt : Nat
   /-- The era of the group: the slot of its state, over the length of the buffer of block roots. -/
   era : Nat
   /-- The blocks of the era, by slot. -/
@@ -156,16 +158,17 @@ def EraError.code : EraError → UInt32
   | .accessor _ => 18
   | .eraRoot _ => 19
 
-/-- The groups of the records of a file, each without its Version record.
+/-- The groups of the records of a file, each with the position of its Version record, but not it.
 
 A group starts at a Version record, and runs until the next one. -/
-def groupsOf (records : List Located) : List (List Located) :=
+def groupsOf (records : List Located) : List (Nat × List Located) :=
   go records #[]
 where
   /-- The loop, after the groups `groups` before.
 
   It calls itself last, so a file of millions of Version records takes no stack. -/
-  go (records : List Located) (groups : Array (List Located)) : List (List Located) :=
+  go (records : List Located) (groups : Array (Nat × List Located)) :
+      List (Nat × List Located) :=
     match records with
     | [] => groups.toList
     -- `era := group+`, and `group := Version | ...`: each Version record starts a group.
@@ -173,9 +176,9 @@ where
     -- The section Structure of the era document gives this grammar, with one group per era.
     --
     -- In it, `|` separates records that follow one another, not alternatives.
-    | _ :: rest =>
+    | (versionAt, _) :: rest =>
       go (rest.dropWhile (·.2.type != E2store.VERSION))
-        (groups.push (rest.takeWhile (·.2.type != E2store.VERSION)))
+        (groups.push (versionAt, rest.takeWhile (·.2.type != E2store.VERSION)))
   termination_by records.length
   decreasing_by exact Nat.lt_succ_of_le (List.dropWhile_suffix _).length_le
 
@@ -195,15 +198,35 @@ def splitIndices (records : List Located) :
   | [last] => if last.2.type ≠ SLOT_INDEX then none else some ([], none, last)
   | [] => none
 
-/-- The slots that an index at the position `indexAt` gives a block, with where each points. -/
-def indexedSlots (indexAt : Nat) (index : Index) : List (Nat × Int) :=
+/-- Whether an offset of an index marks a slot without a block.
+
+The index is at the position `indexAt`, in a group whose Version record is at `versionAt`. -/
+abbrev IsEmptyOffset (versionAt indexAt : Nat) (offset : Int) : Prop :=
+  -- SlotIndex: an offset of 0 indicates that no data is present for the slot.
+  --
+  -- EthLib's reading: so does an offset that points at the Version record of the group.
+  --
+  -- The published era files store an empty slot that way, as minus the position of the index.
+  --
+  -- In a file of one group, that record is the start of the file.
+  --
+  -- Measured from the group, the reading holds when groups are split and combined.
+  --
+  -- An offset of 0 points at the index record, and the other form at a Version record.
+  --
+  -- So neither form can point at a block.
+  offset = 0 ∨ (indexAt : Int) + offset = versionAt
+
+/-- The slots that an index at the position `indexAt` gives a block, with where each points.
+
+The Version record of the group of the index is at `versionAt`. -/
+def indexedSlots (versionAt indexAt : Nat) (index : Index) : List (Nat × Int) :=
   -- SlotIndex: entry `i` is for the slot `starting-slot + i`.
   --
-  -- An offset of 0 indicates that no data is present for the slot.
-  --
-  -- Another offset counts bytes from the beginning of the index record.
+  -- Another offset than that of an empty slot counts bytes from the beginning of the index record.
   index.offsets.zipIdx.filterMap fun (offset, i) =>
-    if offset = 0 then none else some (index.start + i, (indexAt : Int) + offset)
+    if IsEmptyOffset versionAt indexAt offset then none
+    else some (index.start + i, (indexAt : Int) + offset)
 
 /-- The block records with their slots, if the index points each slot at the next block record. -/
 def matchBlocks : List (Nat × Int) → List Located → Except EraError (List (Nat × Record))
@@ -248,24 +271,22 @@ def readBlock {fork : Fork} (preset : Preset) (config : Config) (state : BeaconS
 
 /-- Check each slot without a block against the state, except the first slot of the era. -/
 def checkEmptySlots {fork : Fork} {preset : Preset} (state : BeaconState preset fork)
-    (index : Index) : Except EraError Unit :=
+    (versionAt indexAt : Nat) (index : Index) : Except EraError Unit :=
   index.offsets.zipIdx.forM fun (offset, i) => do
-    -- An empty slot has the offset 0 in the index of the blocks.
-    --
     -- The document asks to verify the first slot of the era against the era before, if possible.
     --
     -- A group holds no era before, so EthLib skips that slot.
-    if offset = 0 ∧ i ≠ 0 then
+    if IsEmptyOffset versionAt indexAt offset ∧ i ≠ 0 then
       let slot := index.start + i
       -- The state holds the same block root for the empty slot as for the slot before it.
       let before ← (getBlockRootAtSlot state (UInt64.ofNat (slot - 1))).mapError .accessor
       let root ← (getBlockRootAtSlot state (UInt64.ofNat slot)).mapError .accessor
       unless before = root do throw (.emptySlot slot)
 
-/-- The group that the records hold, after its Version record, or why they hold none.
+/-- The group that the records after a Version record at `versionAt` hold, or why they hold none.
 
 The signatures of the blocks are not checked, since they need the keys of the validators. -/
-def readGroup (preset : Preset) (config : Config) (group : List Located) :
+def readGroup (preset : Preset) (config : Config) (versionAt : Nat) (group : List Located) :
     Except EraError (EraGroup preset) := do
   -- The grammar of a group, in order, starts with `group := Version | block* | era-state`.
   --
@@ -320,7 +341,7 @@ def readGroup (preset : Preset) (config : Config) (group : List Located) :
   if era = 0 then
     unless blockRecords.isEmpty ∧ blockIndexAt.isNone do
       throw (.genesisBlocks blockRecords.length blockIndexAt.isSome)
-    return ⟨0, [], fork, state, others, none, stateIndex⟩
+    return ⟨versionAt, 0, [], fork, state, others, none, stateIndex⟩
   -- Any later group has `slot-index(block)`, with one entry per slot of the era.
   --
   -- EthLib's reading: its first slot is the first slot of the era, one era before the state.
@@ -330,12 +351,13 @@ def readGroup (preset : Preset) (config : Config) (group : List Located) :
     throw (.blockIndexRange blockIndex.start blockIndex.offsets.length (slot - slotsPerEra)
       slotsPerEra)
   -- Offsets within indices point to entries of the correct kind, here each block record in turn.
-  let slots ← matchBlocks (indexedSlots blockIndexAt.1 blockIndex) blockRecords
+  let slots ← matchBlocks (indexedSlots versionAt blockIndexAt.1 blockIndex) blockRecords
   -- Each block decompresses, deserializes, and has the root that the state holds for its slot.
   let blocks ← slots.mapM fun (slot, record) => readBlock preset config state slot record
   -- Each empty slot but the first has the block root of the slot before it in the state.
-  checkEmptySlots state blockIndex
-  return ⟨era, blocks, fork, state, others, some (blockIndexAt.1, blockIndex), stateIndex⟩
+  checkEmptySlots state versionAt blockIndexAt.1 blockIndex
+  return ⟨versionAt, era, blocks, fork, state, others, some (blockIndexAt.1, blockIndex),
+    stateIndex⟩
 
 /-- The groups of an era file, or why the bytes are not one.
 
@@ -350,7 +372,7 @@ def decodeEra (preset : Preset) (config : Config) (bytes : ByteArray) :
   --
   -- Each record goes with its position, paired by a loop that takes no stack.
   (groupsOf (List.zipWith Prod.mk (E2store.recordStarts 0 records) records)).mapM
-    (readGroup preset config)
+    fun (versionAt, group) => readGroup preset config versionAt group
 
 /-! ### The name of a file -/
 

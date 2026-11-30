@@ -28,6 +28,26 @@ STATE = 0x0200
 SLOT_INDEX = 0x6932
 UNKNOWN = 0x7777
 
+# The mainnet preset: 8192 slots per era, and 8192 epochs of slashings.
+MAINNET_SLOTS_PER_ERA = 8192
+MAINNET_EPOCHS_PER_SLASHINGS_VECTOR = 8192
+
+# The slots without a block of era 15 of mainnet, by their index in the era.
+# The published file mainnet-00015-d60a0e74.era has these 98 empty slots.
+# Its sha256 is 14cea4e033055438aaed8037dec36ff953ff1e5eaf26aa23f995fbc515f52ccc.
+# It stores each one as minus the position of its index of blocks, and none as 0.
+MAINNET_ERA_15_EMPTY = tuple(
+    int(index)
+    for index in """
+    0 9 110 125 231 399 421 445 797 818 864 943 1209 1227 1248 1315 1337 1383 1408 1421 1584
+    1623 1672 1755 1922 1938 2051 2100 2126 2208 2301 2317 2560 2624 2823 2852 2884 2996 3072
+    3073 3136 3176 3184 3197 3296 3333 3341 3458 3465 3475 3680 3712 3717 3820 4053 4178 4222
+    4224 4243 4262 4326 4609 4702 4775 4896 4988 5068 5162 5167 5190 5469 5696 5713 5760 5978
+    5984 5992 6008 6198 6217 6269 6304 6531 6559 6590 6908 7241 7427 7448 7456 7458 7523 7680
+    7721 7761 7855 7866 8002
+""".split()
+)
+
 # The minimal preset: 8 slots per epoch, 64 slots per era.
 SLOTS_PER_EPOCH = 8
 SLOTS_PER_ERA = 64
@@ -95,6 +115,13 @@ def _block(slot: int, *, slot_field: int | None = None) -> Block:
     """A signed block at the slot, with the body of the vector of its fork and a zero signature."""
     directory, name = _fork(slot)
     body, body_root = _vector(directory, "BeaconBlockBody")
+    return _signed_block(slot, name, body, body_root, slot_field)
+
+
+def _signed_block(
+    slot: int, name: str, body: bytes, body_root: bytes, slot_field: int | None = None
+) -> Block:
+    """A signed block at the slot of the fork `name`, with the body and a zero signature."""
     written = slot if slot_field is None else slot_field
     parent, state_root = bytes([1]) * 32, bytes([2]) * 32
     # The block: slot, proposer, parent root, state root, then the offset of the body, 84.
@@ -155,8 +182,11 @@ class Group:
     extra_entries: int = 0
     shift: dict[int, int] = dataclasses.field(default_factory=dict)
     unindexed: set[int] = dataclasses.field(default_factory=set)
-    # Slots without a block whose entry is not 0.
+    # Slots without a block whose entry is 1, a position that holds no block record.
     phantom: set[int] = dataclasses.field(default_factory=set)
+    # Where the entry of a slot without a block points, from the Version record of the group.
+    # None writes 0.
+    empty_at: int | None = None
     state_index_start: int | None = None
     state_offset_shift: int = 0
     version: bytes | None = None
@@ -191,6 +221,8 @@ def _group(group: Group, at: int) -> tuple[bytes, bytes]:
             else 1
             if s in group.phantom
             else 0
+            if group.empty_at is None
+            else at + group.empty_at - index_at
             for s in range(first, first + SLOTS_PER_ERA)
         ]
         offsets += [0] * group.extra_entries
@@ -427,12 +459,101 @@ def test_block_of_another_root_is_rejected() -> None:
         _decode(_file(Group(1, blocks, roots=roots))[0])
 
 
-def test_empty_slot_with_a_new_root_is_rejected() -> None:
+@pytest.mark.parametrize("empty_at", [None, 0])
+def test_empty_slot_with_a_new_root_is_rejected(empty_at: int | None) -> None:
     blocks = [_block(1)]
     roots = _roots(0, blocks)
     roots[3] = bytes([0xBB]) * 32
     with raises(EraError, _error("emptySlot 3")):
-        _decode(_file(Group(1, blocks, roots=roots))[0])
+        _decode(_file(Group(1, blocks, roots=roots, empty_at=empty_at))[0])
+
+
+def test_empty_slot_of_a_later_group_with_a_new_root_is_rejected() -> None:
+    blocks = [_block(100)]
+    roots = _roots(64, blocks)
+    roots[40] = bytes([0xBB]) * 32
+    with raises(EraError, _error("emptySlot 104")):
+        _decode(_file(Group(1), Group(2, blocks, roots=roots, empty_at=0))[0])
+
+
+def test_empty_slots_that_point_at_the_version_record_are_read() -> None:
+    # The published era files write an empty slot as minus the position of the index.
+    # Slot 0, the first of era 1, is empty too.
+    blocks = [_block(slot) for slot in ERA_1_BLOCKS]
+    (group,) = _decode(_file(Group(1, blocks, empty_at=0))[0]).groups
+    assert [b.slot for b in group.blocks] == ERA_1_BLOCKS
+
+
+def test_empty_slot_that_points_past_the_version_record_is_rejected() -> None:
+    # Slot 0 is empty, and its entry points one byte into the Version record.
+    blocks = [_block(slot) for slot in ERA_1_BLOCKS]
+    with raises(EraError, _error("blockOffset 0")):
+        _decode(_file(Group(1, blocks, empty_at=1))[0])
+
+
+def test_two_published_files_read_after_one_another() -> None:
+    # Each file points its empty slots at its own start, which is its Version record.
+    first, _ = _file(Group(1, [_block(slot) for slot in ERA_1_BLOCKS], empty_at=0))
+    second, _ = _file(Group(2, [_block(slot) for slot in ERA_2_BLOCKS], empty_at=0))
+    groups = _decode(first + second).groups
+    assert [[b.slot for b in group.blocks] for group in groups] == [ERA_1_BLOCKS, ERA_2_BLOCKS]
+
+
+def test_empty_slot_of_a_later_group_that_points_at_the_start_of_the_file_is_rejected() -> None:
+    # The second group starts after the first, so the start of the file is no record of it.
+    first, _ = _group(Group(1), 0)
+    data, _ = _file(Group(1), Group(2, [_block(100)], empty_at=-len(first)))
+    with raises(EraError, _error("blockOffset 64")):
+        _decode(data)
+
+
+def _phase0_mainnet_state(slot: int, block_roots: list[bytes]) -> bytes:
+    """A Phase 0 state of the mainnet preset at the slot, with the block roots and empty lists."""
+    # The fixed part, field by field: genesis time and root, slot, fork, latest block header.
+    fixed = bytes(8 + 32) + slot.to_bytes(8, "little") + bytes(16) + bytes(112)
+    # Block roots, state roots, historical roots, eth1 data, its votes, the deposit index.
+    # Then validators and balances; each list is an offset, written as None here.
+    roots = b"".join(block_roots) + bytes(32 * MAINNET_SLOTS_PER_ERA)
+    rest = [roots, None, bytes(72), None, bytes(8), None, None]
+    # Randao mixes (65536 of them), slashings, the two attestation lists (offsets).
+    rest += [bytes(32 * 65536), bytes(8 * MAINNET_EPOCHS_PER_SLASHINGS_VECTOR), None, None]
+    # Justification bits and the three checkpoints.
+    rest += [bytes(1), bytes(3 * 40)]
+    size = len(fixed) + sum(4 if part is None else len(part) for part in rest)
+    # Every list is empty, so each offset is the end of the fixed part.
+    offset = size.to_bytes(4, "little")
+    return fixed + b"".join(offset if part is None else part for part in rest)
+
+
+def test_mainnet_pattern_of_empty_slots_is_read() -> None:
+    # Era 15 of mainnet: the blocks of slots 114688 to 122879 and the state at slot 122880.
+    first = 14 * MAINNET_SLOTS_PER_ERA
+    slot = first + MAINNET_SLOTS_PER_ERA
+    empty = {first + i for i in MAINNET_ERA_15_EMPTY}
+    # The Phase 0 body has the same limits in the minimal and mainnet presets, so one vector serves.
+    body, body_root = _vector("phase0", "BeaconBlockBody")
+    full = [s for s in range(first, slot) if s not in empty]
+    blocks = [_signed_block(s, "phase0", body, body_root) for s in full]
+    by_slot = {block.slot: block.root for block in blocks}
+    root, roots = bytes([0xAA]) * 32, []
+    for s in range(first, slot):
+        root = by_slot.get(s, root)
+        roots.append(root)
+    data, starts = bytearray(_record(VERSION, b"")), {}
+    for block in blocks:
+        starts[block.slot] = len(data)
+        data += _record(BLOCK, snappy.encode_frames(block.data))
+    state_at = len(data)
+    data += _record(STATE, snappy.encode_frames(_phase0_mainnet_state(slot, roots)))
+    index_at = len(data)
+    # Each empty slot is minus the position of the index, as in the published file.
+    offsets = [starts[s] - index_at if s in starts else -index_at for s in range(first, slot)]
+    data += _record(SLOT_INDEX, _index(first, offsets))
+    data += _record(SLOT_INDEX, _index(slot, [state_at - len(data)]))
+    era = decode_era("mainnet", bytes(data))
+    (group,) = era.groups
+    assert (len(empty), first in empty, group.era, group.state_fork) == (98, True, 15, "phase0")
+    assert [b.slot for b in group.blocks] == full
 
 
 def test_empty_file_is_rejected() -> None:

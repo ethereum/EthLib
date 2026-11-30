@@ -296,27 +296,30 @@ theorem stepFleaf {total : ℕ} (hN : Numeric K.ρ ((total : ℝ) / 2 ^ 128))
                 rw [mul_zero, add_zero] at h
                 exact h
 
-theorem digestCount_fleaf (tg' : Targeting HashInput HashOutput Coordinate)
+theorem digestCount_fleaf {H : Type} (tg' : Targeting HashInput HashOutput Coordinate)
     (hdig : tg'.digest = ForsSigner.IsMsgInput) (bytes : HashInput) (hF : IsFleafIn K.p bytes) :
-    digestCount tg' (recorded (H := Empty) (D := HashInput) (R := HashOutput) (ι := Coordinate)
+    digestCount tg' (recorded (H := H) (D := HashInput) (R := HashOutput) (ι := Coordinate)
         (.inl (.inr (.inl bytes)))) =
       0 := by
   have hnm : ¬ForsSigner.IsMsgInput bytes := by
     obtain ⟨f, rfl⟩ := hF
     exact fun hd => msg_ne_fleaf hd rfl
-  have h := digestCount_bytes tg' bytes
+  have h := digestCount_bytes (H := H) tg' bytes
   rw [hdig, ite_eq_right hnm] at h
   exact_mod_cast h
 
 include hMp hMi hMo in
-/-- One step pays both the digest baseline and the slack of a FORS leaf query. -/
-theorem stepF (tg' : Targeting HashInput HashOutput Coordinate)
+/-- One step pays both the digest baseline and the slack of a FORS leaf query.
+
+An honest read of an input that the linear potential allows pays nothing. -/
+theorem stepF {H : Type} [HonestReads H HashInput] (tg' : Targeting HashInput HashOutput Coordinate)
     (hdig : tg'.digest = ForsSigner.IsMsgInput)
     {total : ℕ} (hN : Numeric K.ρ ((total : ℝ) / 2 ^ 128))
     (hsec : ∀ x, SecondOrderInput K.p K.R x → K.tg.kind x = .none)
     (hmsg : ∀ x, ForsSigner.IsMsgInput x → K.tg.kind x = .none)
-    (input : (SourceCostSpec HashInput HashOutput Coordinate).Domain) (budget : ℕ) (s : St)
+    (input : (SourceCostSpec HashInput HashOutput Coordinate H).Domain) (budget : ℕ) (s : St)
     (hinv : K.Inv s)
+    (hgood : HonestQueryGood ForsSigner.IsMsgInput K.initial M input)
     (hcost : sourceCost input ≤ budget) :
     ∑' r, Pr{let x ← costStep M input s}[x = r] * K.potCap total (budget - sourceCost input) r.2 +
       ENNReal.ofReal (K.ρ / 2 ^ 128) * digestCount tg' (recorded input) +
@@ -325,7 +328,7 @@ theorem stepF (tg' : Targeting HashInput HashOutput Coordinate)
         K.potCap total budget s := by
   by_cases hF : ∃ bytes, input = .inl (.inr (.inl bytes)) ∧ IsFleafIn K.p bytes
   · obtain ⟨bytes, rfl, hF⟩ := hF
-    have hc1 : sourceCost (H := Empty) (D := HashInput) (R := HashOutput) (ι := Coordinate)
+    have hc1 : sourceCost (H := H) (D := HashInput) (R := HashOutput) (ι := Coordinate)
         (.inl (.inr (.inl bytes))) = 1 :=
       rfl
     rw [hc1] at hcost ⊢
@@ -336,7 +339,7 @@ theorem stepF (tg' : Targeting HashInput HashOutput Coordinate)
   · have hfc : fleafCount (IsFleafIn K.p) (recorded input) = 0 :=
       fleafCount_recorded_eq_zero _ input fun bytes h hb => hF ⟨bytes, h, hb⟩
     rw [hfc, Nat.cast_zero, mul_zero, add_zero]
-    exact K.step M hMp hMi hMo tg' hdig hN hsec hmsg input budget s hinv hcost
+    exact K.step M hMp hMi hMo tg' hdig hN hsec hmsg input budget s hinv hgood hcost
 
 end Model
 
@@ -358,12 +361,15 @@ It also pays `ρ / 2^128` per digest query.
 It also pays `(ρ - 1 - x) / 2^128` per FORS leaf query, with `x = total / 2^128`.
 
 A FORS leaf query counts whether its input is fresh or cached. -/
-theorem smallRoute_potentialF
+theorem smallRoute_potentialF {H : Type} [HonestReads H HashInput]
     (hknown : known ∈ support (exposeR (aboveList (truncateHash parameterOutput) prepared.1)
       (knownOf (truncateHash parameterOutput) fixed)))
     (tg : Targeting HashInput HashOutput Coordinate) (hdigest : tg.digest = ForsSigner.IsMsgInput)
     (total : ℕ) (hN : Numeric ρ ((total : ℝ) / 2 ^ 128))
-    {α : Type} (comp : OracleComp (SourceCostSpec HashInput HashOutput Coordinate) α) :
+    {α : Type} (comp : OracleComp (SourceCostSpec HashInput HashOutput Coordinate H) α)
+    -- Each honest read reached from the prepared cache is unparsed, and cached or a message digest.
+    (hreads : HonestOkFrom ForsSigner.IsMsgInput prepared.2 (sampleModel parameterOutput highs)
+      comp) :
     ∑' out, Pr{let x ← (interp tg prepared.2 (sampleModel parameterOutput highs) comp total
         (DebtState.start prepared.2 known))}[x = out] *
       (endValue (payoffA parameterOutput fixed highs remaining prepared known ρ) out.2 +
@@ -378,19 +384,20 @@ theorem smallRoute_potentialF
   have hMi := sampleModel_incoming parameterOutput highs
   have hMo := sampleModel_outgoing parameterOutput highs
   have h := interp_potential2 tg prepared.2 (sampleModel parameterOutput highs)
-      (IsFleafIn K.p) K.Inv
+      (HonestQueryGood ForsSigner.IsMsgInput prepared.2 (sampleModel parameterOutput highs))
+      (PreparedAnswer prepared.2) (IsFleafIn K.p) K.Inv
     (K.potCap total) K.payoff (ENNReal.ofReal (K.ρ / 2 ^ 128))
     (ENNReal.ofReal ((K.ρ - 1 - (total : ℝ) / 2 ^ 128) / 2 ^ 128))
     (fun budget state _ => K.endValue_le_cap total budget state)
-    (fun input budget state hinv hcost => K.stepF
-                                            (sampleModel parameterOutput highs) hMp hMi hMo tg
-                                            hdigest hN
-      (ctxA_sec parameterOutput fixed highs remaining prepared known ρ)
+    (fun input budget state hinv hgood hcost => K.stepF (sampleModel parameterOutput highs) hMp
+      hMi hMo tg hdigest hN (ctxA_sec parameterOutput fixed highs remaining prepared known ρ)
       (ctxA_msg parameterOutput fixed highs remaining prepared known ρ) input budget state hinv
-          hcost)
-    (fun input state hinv => K.inv_step (sampleModel parameterOutput highs) hMp hMi input state
-                               hinv)
-    comp total (DebtState.start prepared.2 known)
+      hgood hcost)
+    (fun input state hinv _ => K.inv_step (sampleModel parameterOutput highs) hMp hMi input
+      state hinv)
+    (fun input state hinv hgood => mem_preparedAnswer_costStep ForsSigner.IsMsgInput prepared.2
+      (sampleModel parameterOutput highs) input state hinv.prepared hgood)
+    comp hreads total (DebtState.start prepared.2 known)
     (inv_start parameterOutput fixed highs remaining prepared known ρ hknown)
   refine h.trans (le_of_eq ?_)
   unfold Ctx.potCap

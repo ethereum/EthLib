@@ -2,10 +2,10 @@
 
 from typing import TYPE_CHECKING
 
-from ethlib import consensus
+from ethlib import consensus, engine
 from ethlib.consensus import ApiAnswer, ApiQuery, DepositTree, ForkChoiceStep
 from ethlib.cryptography import _native
-from ethlib.execution import blocks
+from ethlib.execution import blocks, rpc
 from ethlib.networking import discv5
 from ethlib.networking.quic import handshake
 
@@ -77,3 +77,27 @@ if TYPE_CHECKING:
         # A key of a read of the store is missing from a fast confirmation.
         if isinstance(read, dict):
             _ = read["head"]  # ty: ignore[invalid-typed-dict-key]
+
+    def check_sequences(steps: list[ForkChoiceStep]) -> None:
+        # The converter reads a tuple wherever it reads a list, and a wrapper says so.
+        _native.trie_hex_prefix((1, 2), False)
+        consensus.fork_choice("mainnet", "deneb", b"", b"", tuple(steps))
+        # A copied batch is any ordered sequence, such as a range.
+        _native.verify_cell_kzg_proof_batch((), range(0), (), ())
+
+        # The extension copies any iterable, but a set has no order, so the stub admits no set.
+        _native.bls_aggregate({b""})  # ty: ignore[invalid-argument-type]
+
+        # Each of these fails at run time, so each must stay a type error.
+        # A bare str is no list of strs, though it is a sequence of strs.
+        consensus.api_registry_query("", "", b"", "", ids="12")  # ty: ignore[invalid-argument-type]
+        consensus.api_registry_query("", "", b"", "", statuses="x")  # ty: ignore[invalid-argument-type]
+        consensus.api_validator_balances_ssz("", "", b"", ids="12")  # ty: ignore[invalid-argument-type]
+        consensus.api_attestation_rewards("", "", b"", 0, ids="12")  # ty: ignore[invalid-argument-type]
+        consensus.api_sync_committee_rewards("", "", b"", b"", ids="12")  # ty: ignore[invalid-argument-type]
+        consensus.rewards_deltas_batch("", "", "source", b"")  # ty: ignore[invalid-argument-type]
+        consensus.state_transitions_across("", "", b"", "x", [])  # ty: ignore[invalid-argument-type]
+        engine.rewrite_params("", "[]")  # ty: ignore[invalid-argument-type]
+        rpc.serve({}, b"", [], (b"", b"", b""), 1, "{}")  # ty: ignore[invalid-argument-type]
+        # A range is neither a list nor a tuple, which is all that the converter reads.
+        _native.trie_hex_prefix(range(2), False)  # ty: ignore[invalid-argument-type]
