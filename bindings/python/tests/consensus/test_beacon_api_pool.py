@@ -1,16 +1,24 @@
 """The Beacon API pool endpoints of EthLib against the gossip validation vectors."""
 
 from pathlib import Path
+from typing import Any
 
 import pytest
-from ruamel.yaml import YAML
 
 from ethlib import consensus
 from raising import raises
 
 from .containers import FORKS
 from .test_beacon_api_events import parsed
-from .test_gossip_validation import FILES, MESSAGE_TOPICS, case_store, read, valid_case
+from .test_gossip_validation import (
+    FILES,
+    MESSAGE_TOPICS,
+    GossipMeta,
+    case_store,
+    gossip_meta,
+    read,
+    valid_case,
+)
 
 # The pool endpoint of each gossip handler whose objects a client may submit.
 ENDPOINTS = {
@@ -55,10 +63,8 @@ EARLY = {"phase0", "altair", "bellatrix", "capella", "deneb"}
 # The node picks the subnet of a submitted object itself, so these cases do not apply.
 WRONG_SUBNET = {"attestation is for wrong subnet", "subnet_id is not valid for the validator"}
 
-_YAML = YAML(typ="safe")
 
-
-def _submits(meta: dict) -> bool:
+def _submits(meta: GossipMeta) -> bool:
     """Whether a case sends only objects of its own topic, and expects no wrong subnet."""
     # A message of another topic has no pool endpoint here.
     return all(
@@ -69,18 +75,26 @@ def _submits(meta: dict) -> bool:
     )
 
 
-def _cases() -> list:
+def _vendored_cases() -> list[tuple[str, str, Path]]:
     """Every vendored case of a handler with a pool endpoint, as its preset, fork and directory."""
     cases = []
     for meta_file in sorted(FILES.rglob("meta.yaml")):
         case = meta_file.parent
         preset, fork, _, handler = case.relative_to(FILES).parts[:4]
-        if handler in ENDPOINTS and _submits(_YAML.load(meta_file.read_text())):
-            cases.append(pytest.param(preset, fork, case, id=case.relative_to(FILES).as_posix()))
+        if handler in ENDPOINTS and _submits(gossip_meta(case)):
+            cases.append((preset, fork, case))
     return cases
 
 
-def event(preset: str, fork: str, handler: str, data: bytes) -> list:
+def _cases() -> list[pytest.ParameterSet]:
+    """Every vendored case of a handler with a pool endpoint, as a parameter of a test."""
+    return [
+        pytest.param(preset, fork, case, id=case.relative_to(FILES).as_posix())
+        for preset, fork, case in _vendored_cases()
+    ]
+
+
+def event(preset: str, fork: str, handler: str, data: bytes) -> list[tuple[str, dict[str, Any]]]:
     """The events of an object that passes gossip, or none for a topic without an event."""
     if handler == "gossip_beacon_attestation":
         name, type_name = (
@@ -102,14 +116,14 @@ def event(preset: str, fork: str, handler: str, data: bytes) -> list:
 def test_every_endpoint_has_cases() -> None:
     """Each pool endpoint but the bid endpoint is exercised by a vendored gossip case."""
     # Every bid case also sends the envelopes of payloads, which no pool endpoint takes.
-    handlers = {param.values[2].parts[-3] for param in _cases()}
+    handlers: set[str] = {case.parts[-3] for _, _, case in _vendored_cases()}
     assert handlers == set(ENDPOINTS) - {"gossip_execution_payload_bid"}
 
 
 @pytest.mark.parametrize("preset, fork, case", _cases())
 def test_case(preset: str, fork: str, case: Path) -> None:
     """Each object of a case, in its own request in turn, fails exactly when gossip refuses it."""
-    meta = _YAML.load((case / "meta.yaml").read_text())
+    meta = gossip_meta(case)
     endpoint = ENDPOINTS[case.parts[-3]]
     requests = [
         (message.get("current_time_ms", 0), endpoint, [read(case, message["message"])])
@@ -133,7 +147,7 @@ def test_case(preset: str, fork: str, case: Path) -> None:
 def test_list_reports_each_failure() -> None:
     """A list of three copies of one change fails at positions 1 and 2, and the first passes."""
     case = valid_case("gossip_bls_to_execution_change")
-    meta = _YAML.load((case / "meta.yaml").read_text())
+    meta = gossip_meta(case)
     message = meta["messages"][0]
     change = read(case, message["message"])
     answers = parsed(
@@ -154,7 +168,7 @@ def test_list_reports_each_failure() -> None:
 def test_list_events_follow_positions() -> None:
     """In a list whose first item fails and second passes, only the second gives its event."""
     case = valid_case("gossip_bls_to_execution_change")
-    meta = _YAML.load((case / "meta.yaml").read_text())
+    meta = gossip_meta(case)
     message = meta["messages"][0]
     change = read(case, message["message"])
     # The message starts with the validator index, which no validator of the state holds here.
@@ -186,7 +200,7 @@ def test_list_events_follow_positions() -> None:
 def test_one_object_per_request(endpoint: str, message: str, count: int) -> None:
     """The endpoints of slashings and of exits take exactly one object."""
     case = valid_case("gossip_voluntary_exit")
-    meta = _YAML.load((case / "meta.yaml").read_text())
+    meta = gossip_meta(case)
     with raises(consensus.ForkChoiceError, message) as info:
         consensus.api_post(
             name="minimal",
@@ -217,7 +231,7 @@ def test_endpoint_refused(endpoint: str, items: list[bytes], message: str) -> No
     """An endpoint that the fork does not serve fails with code 0, after the store is built."""
     case = FILES / "minimal" / "phase0" / "networking" / "gossip_voluntary_exit" / "pyspec_tests"
     case /= "gossip_voluntary_exit__valid"
-    meta = _YAML.load((case / "meta.yaml").read_text())
+    meta = gossip_meta(case)
     with raises(consensus.ForkChoiceError, message) as info:
         consensus.api_post(
             name="minimal",
@@ -232,7 +246,7 @@ def test_one_bid_per_request() -> None:
     """The bid endpoint takes exactly one bid."""
     case = FILES / "minimal" / "gloas" / "networking" / "gossip_execution_payload_bid"
     case = next(path.parent for path in sorted(case.rglob("meta.yaml")))
-    meta = _YAML.load((case / "meta.yaml").read_text())
+    meta = gossip_meta(case)
     with raises(consensus.ForkChoiceError, "the bid endpoint takes one bid") as info:
         consensus.api_post(
             name="minimal",

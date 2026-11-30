@@ -18,7 +18,7 @@ FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "ssz_stati
 UPGRADED = ("Attestation", "IndexedAttestation", "AttesterSlashing")
 
 
-def _cases() -> list:
+def _cases() -> list[tuple[str, str, Path]]:
     """Every vendored Fulu case of an upgraded container, as its preset, container and directory."""
     cases = []
     for preset_dir in sorted(path for path in FILES.iterdir() if path.is_dir()):

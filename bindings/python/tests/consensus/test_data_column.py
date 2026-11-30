@@ -1,15 +1,18 @@
 """The data column sidecars and the matrix, from Fulu, against the vectors of consensus-specs."""
 
 import hashlib
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any, TypedDict
 
 import pytest
-from ruamel.yaml import YAML
 
+import yaml_values
 from ethlib import consensus
 from ethlib.cryptography import _native
 from ethlib.errors import KzgError, SszError
 from ethlib.networking import snappy
+from json_values import as_int, as_list, as_object, as_str
 from raising import raises
 
 from .containers import FORKS
@@ -43,12 +46,6 @@ PROOF = 48
 COMMITMENT = 48
 ENTRY = CELL + PROOF + 8 + 8
 
-_YAML = YAML(typ="safe")
-
-
-def _yaml(path: Path):
-    return _YAML.load(path.read_text())
-
 
 def _conform(base, value):
     # Give a YAML value the form of the configuration value it replaces.
@@ -63,13 +60,34 @@ def _conform(base, value):
     return value
 
 
-def replacements(case_config: dict, name: str) -> dict:
+def replacements(case_config: Mapping[str, object], name: str) -> dict[str, Any]:
     """The values of a case's configuration that the named configuration holds, in Lean's form."""
     base = _native.consensus_config(name)
     return {key: _conform(base[key], value) for key, value in case_config.items() if key in base}
 
 
-def _sidecar_parts(data: bytes) -> dict:
+class SidecarParts(TypedDict):
+    """The fields of a sidecar before Gloas that the tests compare."""
+
+    index: int
+    cells: list[bytes]
+    commitments: bytes
+    proofs: list[bytes]
+    header: bytes
+    branch: bytes
+
+
+class GloasSidecarParts(TypedDict):
+    """The fields of a sidecar from Gloas that the tests compare."""
+
+    index: int
+    cells: list[bytes]
+    proofs: list[bytes]
+    slot: bytes
+    root: bytes
+
+
+def _sidecar_parts(data: bytes) -> SidecarParts:
     """The fields of a sidecar that the tests compare, read at their SSZ offsets."""
     column, commitments, proofs = (int.from_bytes(data[i : i + 4], "little") for i in (8, 12, 16))
     header = data[20:228]
@@ -83,7 +101,7 @@ def _sidecar_parts(data: bytes) -> dict:
     }
 
 
-def _gloas_sidecar_parts(data: bytes) -> dict:
+def _gloas_sidecar_parts(data: bytes) -> GloasSidecarParts:
     """The fields of a sidecar from Gloas, read at their SSZ offsets."""
     column, proofs = (int.from_bytes(data[i : i + 4], "little") for i in (8, 12))
     return {
@@ -95,11 +113,12 @@ def _gloas_sidecar_parts(data: bytes) -> dict:
     }
 
 
-def case_blocks(case: Path, preset: str, fork: str) -> dict:
+def case_blocks(case: Path, preset: str, fork: str) -> dict[bytes, bytes]:
     """The signed blocks of a gossip case, by the root of their message."""
-    blocks = {}
-    for entry in _yaml(case / "meta.yaml").get("blocks", []):
-        signed = snappy.decompress((case / f"{entry['block']}.ssz_snappy").read_bytes())
+    blocks: dict[bytes, bytes] = {}
+    meta = as_object(yaml_values.load(case / "meta.yaml"))
+    for entry in as_list(meta.get("blocks", [])):
+        signed = snappy.decompress((case / f"{as_str(entry, 'block')}.ssz_snappy").read_bytes())
         offset = int.from_bytes(signed[:4], "little")
         root, _ = consensus.ssz_static(preset, fork, "BeaconBlock", signed[offset:])
         blocks[root] = signed
@@ -113,18 +132,24 @@ def run_gossip_case(case: Path, preset: str) -> None:
     Every other message passes them all, since the rest of gossip validation reads the store.
     """
     fork = FORKS[case.parts[-5]]
-    meta = _yaml(case / "meta.yaml")
+    meta = yaml_values.load(case / "meta.yaml")
     config_file = case / "config.yaml"
-    config = replacements(_yaml(config_file), preset) if config_file.exists() else None
+    config = (
+        replacements(as_object(yaml_values.load(config_file)), preset)
+        if config_file.exists()
+        else None
+    )
     blocks = case_blocks(case, preset, fork) if fork in GLOAS else {}
-    for message in meta["messages"]:
-        data = snappy.decompress((case / f"{message['message']}.ssz_snappy").read_bytes())
+    for message in as_list(meta, "messages"):
+        fields = as_object(message)
+        reason = as_str(fields, "reason") if "reason" in fields else None
+        data = snappy.decompress((case / f"{as_str(fields, 'message')}.ssz_snappy").read_bytes())
         block = b""
         if fork in GLOAS:
             # From Gloas the commitments are in the bid of the block that the sidecar names.
             block = blocks.get(_gloas_sidecar_parts(data)["root"])
             if block is None:
-                assert message.get("reason") in BEFORE_BLOCK, message
+                assert reason in BEFORE_BLOCK, message
                 continue
         try:
             kzg = consensus.verify_data_column_sidecar_kzg_proofs(preset, fork, data, block)
@@ -139,17 +164,25 @@ def run_gossip_case(case: Path, preset: str) -> None:
             results["inclusion"] = consensus.verify_data_column_sidecar_inclusion_proof(
                 preset, fork, data
             )
-        failing = REASONS.get(message.get("reason"))
+        failing = None if reason is None else REASONS.get(reason)
         if failing is None:
             assert all(results.values()), (message, results)
         else:
             assert not results[failing], (message, results)
 
 
-def _gossip_cases(fork: str = "*") -> list:
+def _gossip_case_dirs(fork: str = "*") -> list[Path]:
+    """The vendored gossip cases of column sidecars at a fork, or at every fork."""
+    return sorted(FILES.glob(f"*/{fork}/networking/gossip_data_column_sidecar/*/*"))
+
+
+def _gossip_id(case: Path) -> str:
+    return f"{case.parts[-6]}-{case.parts[-5]}-{case.name}"
+
+
+def _gossip_cases(fork: str = "*") -> list[pytest.ParameterSet]:
     return [
-        pytest.param(case.parts[-6], case, id=f"{case.parts[-6]}-{case.parts[-5]}-{case.name}")
-        for case in sorted(FILES.glob(f"*/{fork}/networking/gossip_data_column_sidecar/*/*"))
+        pytest.param(case.parts[-6], case, id=_gossip_id(case)) for case in _gossip_case_dirs(fork)
     ]
 
 
@@ -171,8 +204,8 @@ def test_gossip_sidecar_checks(preset, case):
 @pytest.mark.parametrize("preset, case", _gossip_cases("fulu"))
 def test_sidecars_from_column_sidecar(preset, case):
     # One sidecar and the cells of each blob give back every sidecar, the first one among them.
-    meta = _yaml(case / "meta.yaml")
-    data = snappy.decompress((case / f"{meta['messages'][0]['message']}.ssz_snappy").read_bytes())
+    name = as_str(yaml_values.load(case / "meta.yaml"), "messages", 0, "message")
+    data = snappy.decompress((case / f"{name}.ssz_snappy").read_bytes())
     parts = _sidecar_parts(data)
     if parts["index"] >= 128 or len(parts["cells"]) * COMMITMENT != len(parts["commitments"]):
         pytest.skip("the sidecar has no valid column to rebuild")
@@ -191,19 +224,16 @@ def test_sidecars_from_column_sidecar(preset, case):
         assert (other["header"], other["branch"]) == (parts["header"], parts["branch"])
 
 
-def _valid_gloas_messages() -> list:
+def _valid_gloas_messages() -> list[pytest.ParameterSet]:
     params = []
     for gloas in ("gloas", "heze"):
-        for param in _gossip_cases(gloas):
-            preset, case = param.values
-            for message in _yaml(case / "meta.yaml")["messages"]:
-                if message["expected"] == "valid":
+        for case in _gossip_case_dirs(gloas):
+            for message in as_list(yaml_values.load(case / "meta.yaml"), "messages"):
+                if as_str(message, "expected") == "valid":
+                    name = as_str(message, "message")
                     params.append(
                         pytest.param(
-                            preset,
-                            case,
-                            message["message"],
-                            id=f"{param.id}-{message['message'][-8:]}",
+                            case.parts[-6], case, name, id=f"{_gossip_id(case)}-{name[-8:]}"
                         )
                     )
     return params
@@ -244,12 +274,12 @@ def test_gloas_no_sidecar_without_blobs(preset, case, name):
 
 
 def _first_message(case: Path) -> bytes:
-    meta = _yaml(case / "meta.yaml")
-    return snappy.decompress((case / f"{meta['messages'][0]['message']}.ssz_snappy").read_bytes())
+    name = as_str(yaml_values.load(case / "meta.yaml"), "messages", 0, "message")
+    return snappy.decompress((case / f"{name}.ssz_snappy").read_bytes())
 
 
 def test_sidecar_and_block_must_match():
-    gloas = _first_message(_gossip_cases("gloas")[0].values[1])
+    gloas = _first_message(_gossip_case_dirs("gloas")[0])
     # From Gloas the check decodes the signed block, so bytes that are not one, or no block, fail.
     with raises(SszError, "block rejected: EthLib.Serialization.Ssz.Err.firstOffset 100 0"):
         consensus.verify_data_column_sidecar("minimal", "glamsterdam", gloas, bytes(200))
@@ -259,18 +289,19 @@ def test_sidecar_and_block_must_match():
     with raises(SszError, "no form of this check at glamsterdam"):
         consensus.verify_data_column_sidecar_inclusion_proof("minimal", "glamsterdam", gloas)
     # Before Gloas the sidecar carries its commitments, so a block is refused.
-    fulu = _first_message(_gossip_cases("fulu")[0].values[1])
+    fulu = _first_message(_gossip_case_dirs("fulu")[0])
     with raises(KzgError, "no block for a sidecar at fusaka"):
         consensus.verify_data_column_sidecar_kzg_proofs("minimal", "fusaka", fulu, b"\x00")
 
 
-def _gloas_sidecar_and_block() -> tuple:
+def _gloas_sidecar_and_block() -> tuple[str, bytes, bytes]:
     """The preset, a sidecar and its signed block, from the first Gloas case that has both."""
-    for param in _gossip_cases("gloas"):
-        preset, case = param.values
+    for case in _gossip_case_dirs("gloas"):
+        preset = case.parts[-6]
         blocks = case_blocks(case, preset, "glamsterdam")
-        for message in _yaml(case / "meta.yaml")["messages"]:
-            data = snappy.decompress((case / f"{message['message']}.ssz_snappy").read_bytes())
+        for message in as_list(yaml_values.load(case / "meta.yaml"), "messages"):
+            name = as_str(message, "message")
+            data = snappy.decompress((case / f"{name}.ssz_snappy").read_bytes())
             block = blocks.get(_gloas_sidecar_parts(data)["root"])
             if block is not None:
                 return preset, data, block
@@ -296,7 +327,7 @@ def test_block_of_another_root():
     assert info.value.code == 0
 
 
-def _fulu_proof_cases() -> list:
+def _fulu_proof_cases() -> list[pytest.ParameterSet]:
     return [
         pytest.param(case.parts[-6], case, id=f"{case.parts[-6]}-{case.name}")
         for case in sorted(PROOFS.glob("*/fulu/merkle_proof/*/BeaconBlockBody/*"))
@@ -306,10 +337,10 @@ def _fulu_proof_cases() -> list:
 @pytest.mark.parametrize("preset, case", _fulu_proof_cases())
 def test_sidecars_from_block(preset, case):
     # A block around a vendored body: the branch of each sidecar is the branch of the case.
-    proof = _yaml(case / "proof.yaml")
+    proof = yaml_values.load(case / "proof.yaml")
     body = snappy.decompress((case / "object.ssz_snappy").read_bytes())
     length, _ = consensus.merkle_proof(
-        preset, "fusaka", "BeaconBlockBody", body, 2 * proof["leaf_index"] + 1
+        preset, "fusaka", "BeaconBlockBody", body, 2 * as_int(proof, "leaf_index") + 1
     )
     count = int.from_bytes(length, "little")
     message = (
@@ -323,7 +354,7 @@ def test_sidecars_from_block(preset, case):
     block = (100).to_bytes(4, "little") + bytes(96) + message
     rows = [([bytes(CELL)] * 128, [bytes(PROOF)] * 128)] * count
     sidecars = consensus.get_data_column_sidecars_from_block(preset, "fusaka", block, rows)
-    branch = b"".join(bytes.fromhex(node[2:]) for node in proof["branch"])
+    branch = b"".join(bytes.fromhex(as_str(node)[2:]) for node in as_list(proof, "branch"))
     body_root, _ = consensus.ssz_static(preset, "fusaka", "BeaconBlockBody", body)
     assert count > 0
     assert len(sidecars) == 128
@@ -408,14 +439,16 @@ def test_matrix_blob_of_wrong_length():
     assert caught.value.code == 0
 
 
-def _kzg_case(i: int) -> tuple:
+def _kzg_case(i: int) -> tuple[bytes, list[bytes], list[bytes]]:
     name = f"compute_cells_and_kzg_proofs_case_valid_{i}"
-    data = _yaml(KZG / "compute_cells_and_kzg_proofs" / name / "data.yaml")
-    cells, proofs = ([bytes.fromhex(x[2:]) for x in part] for part in data["output"])
-    return bytes.fromhex(data["input"]["blob"][2:]), cells, proofs
+    data = yaml_values.load(KZG / "compute_cells_and_kzg_proofs" / name / "data.yaml")
+    cells, proofs = (
+        [bytes.fromhex(as_str(x)[2:]) for x in as_list(part)] for part in as_list(data, "output")
+    )
+    return bytes.fromhex(as_str(data, "input", "blob")[2:]), cells, proofs
 
 
-def _entry(entry: bytes) -> tuple:
+def _entry(entry: bytes) -> tuple[bytes, bytes, int, int]:
     return (
         entry[:CELL],
         entry[CELL : CELL + PROOF],

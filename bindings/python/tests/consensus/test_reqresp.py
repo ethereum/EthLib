@@ -85,7 +85,7 @@ HEZE = GLOAS + [_id("inclusion_lists_by_indices", 1)]
         ("hegota", HEZE),
     ],
 )
-def test_protocol_ids(fork: str, expected: list) -> None:
+def test_protocol_ids(fork: str, expected: list[str]) -> None:
     assert consensus.reqresp_protocol_ids(fork) == expected
 
 
@@ -116,7 +116,7 @@ def _chunk(data: bytes) -> bytes:
     return data + bytes(32 - len(data))
 
 
-def _merkleize(chunks: list) -> bytes:
+def _merkleize(chunks: list[bytes]) -> bytes:
     count = 1
     while count < len(chunks):
         count *= 2
@@ -126,7 +126,9 @@ def _merkleize(chunks: list) -> bytes:
     return nodes[0]
 
 
-def _status(fork_digest: bytes, finalized: bytes, epoch: int, head: bytes, slot: int) -> list:
+def _status(
+    fork_digest: bytes, finalized: bytes, epoch: int, head: bytes, slot: int
+) -> list[bytes]:
     return [
         _chunk(fork_digest),
         finalized,

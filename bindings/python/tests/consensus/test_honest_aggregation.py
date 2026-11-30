@@ -1,15 +1,15 @@
 """The votes of an honest attester and their aggregates, against py_ecc and the guides."""
 
 import struct
-from typing import cast
+from collections.abc import Sequence
 
 import pytest
-from eth_typing import BLSSignature
 from py_ecc.bls import G2ProofOfPossession
 
 from ethlib import consensus
 from raising import raises
 
+from .ssz_bytes import aggregate_signatures, bitlist
 from .test_honest_validator import (
     DOMAIN_BEACON_ATTESTER,
     PUBKEY,
@@ -40,18 +40,14 @@ NO_SIGNATURE = "BLS: empty signature list"
 NOT_A_POINT = "BLS: invalid G2 point"
 
 
-def bitlist(bits: list) -> bytes:
-    """The SSZ bytes of a bitlist: the bits from the lowest, then a closing bit."""
-    value = sum(1 << i for i, bit in enumerate(bits) if bit) | (1 << len(bits))
-    return value.to_bytes(len(bits) // 8 + 1, "little")
-
-
-def phase0_attestation(bits: list, data: bytes, signature: bytes) -> bytes:
+def phase0_attestation(bits: Sequence[bool], data: bytes, signature: bytes) -> bytes:
     """A Phase 0 attestation: the offset of its bits, its data and its signature, then its bits."""
     return struct.pack("<I", 4 + len(data) + 96) + data + signature + bitlist(bits)
 
 
-def electra_attestation(bits: list, data: bytes, signature: bytes, committee: int) -> bytes:
+def electra_attestation(
+    bits: Sequence[bool], data: bytes, signature: bytes, committee: int
+) -> bytes:
     """An Electra attestation, whose committee bits follow its signature."""
     committee_bits = (1 << committee).to_bytes(8, "little")
     fixed = 4 + len(data) + 96 + 8
@@ -60,11 +56,6 @@ def electra_attestation(bits: list, data: bytes, signature: bytes, committee: in
 
 def vote(key: int) -> bytes:
     return G2ProofOfPossession.Sign(key, b"vote")
-
-
-def aggregate_signatures(signatures: list) -> bytes:
-    """The aggregate of py_ecc, which types its signatures as BLSSignature."""
-    return G2ProofOfPossession.Aggregate(cast(list[BLSSignature], signatures))
 
 
 def _attestation_root(fork: str, data: bytes) -> bytes:
@@ -86,7 +77,7 @@ def test_aggregate_signature():
     [([], NO_SIGNATURE), ([phase0_attestation([True], DATA, bytes(96))], NOT_A_POINT)],
     ids=["none", "bad"],
 )
-def test_aggregate_signature_rejected(attestations: list, message: str):
+def test_aggregate_signature_rejected(attestations: list[bytes], message: str):
     # The aggregate of no signature, or of bytes that are no point, fails in BLS.
     with raises(DUTY_ERROR, message) as info:
         consensus.get_aggregate_signature("mainnet", "phase0", attestations)
@@ -143,7 +134,7 @@ def test_attestation_with_a_bad_secret_key(key: bytes):
 # ---- The aggregate of attestations ---------------------------------------------------------------
 
 
-def _aggregate(attestations: list, fork: str = "phase0") -> bytes:
+def _aggregate(attestations: Sequence[bytes], fork: str = "phase0") -> bytes:
     return consensus.construct_aggregate(
         "mainnet", fork, phase0_state(COUNT, SLOT), DATA, attestations
     )
@@ -183,7 +174,7 @@ def test_aggregate_of_attestations_with_the_attestation_of_a_validator():
     ],
     ids=["none", "other data", "three bits", "bad signature"],
 )
-def test_aggregate_of_attestations_rejected(attestations: list, message: str, code: int):
+def test_aggregate_of_attestations_rejected(attestations: list[bytes], message: str, code: int):
     with raises(DUTY_ERROR, message) as info:
         _aggregate(attestations)
     assert info.value.code == code
@@ -223,7 +214,7 @@ def pectra() -> bytes:
     return pectra_state(COUNT, SLOT)
 
 
-def _committee(state: bytes) -> list:
+def _committee(state: bytes) -> list[int]:
     """The committee of the slot, read from the committee assignments of its validators."""
     for validator in range(COUNT):
         assignment = consensus.get_committee_assignment("mainnet", "pectra", state, 2, validator)
@@ -269,7 +260,7 @@ def test_single_attestation_with_a_bad_secret_key(pectra: bytes):
     assert info.value.code == 0
 
 
-def _aggregate_singles(state: bytes, singles: list, committee: int = 0) -> bytes:
+def _aggregate_singles(state: bytes, singles: Sequence[bytes], committee: int = 0) -> bytes:
     return consensus.construct_aggregate_of_single_attestations(
         "mainnet", "pectra", state, DATA, committee, singles
     )
@@ -335,7 +326,7 @@ SUBCOMMITTEE_SIZE = SYNC_COMMITTEE_SIZE // 4
 ROOT = bytes(range(32))
 
 
-def sync_committee(keys: list) -> bytes:
+def sync_committee(keys: Sequence[bytes]) -> bytes:
     """The SSZ bytes of a sync committee of these keys, with a zero aggregate key."""
     return b"".join(keys) + bytes(48)
 
@@ -344,7 +335,7 @@ def message(slot: int, root: bytes, validator: int, signature: bytes) -> bytes:
     return struct.pack("<Q", slot) + root + struct.pack("<Q", validator) + signature
 
 
-def contribution(subcommittee: int, seats: list, signature: bytes) -> bytes:
+def contribution(subcommittee: int, seats: Sequence[int], signature: bytes) -> bytes:
     bits = sum(1 << seat for seat in seats).to_bytes(SUBCOMMITTEE_SIZE // 8, "little")
     return struct.pack("<Q", SLOT) + ROOT + struct.pack("<Q", subcommittee) + bits + signature
 
@@ -354,7 +345,9 @@ OTHER_PUBKEY = G2ProofOfPossession.SkToPk(2)
 MIXED = sync_committee([PUBKEY if seat % 2 == 0 else OTHER_PUBKEY for seat in range(512)])
 
 
-def _contribute(messages: list, subcommittee: int = 1, committee: bytes = MIXED) -> bytes:
+def _contribute(
+    messages: Sequence[bytes], subcommittee: int = 1, committee: bytes = MIXED
+) -> bytes:
     return consensus.construct_sync_committee_contribution(
         "mainnet", "altair", altair_state(COUNT, SLOT), committee, ROOT, subcommittee, messages
     )
@@ -410,7 +403,7 @@ SYNC_NO_MATCH = f"no message matches the one to aggregate, at slot {SLOT} for bl
     ids=["subcommittee", "none", "other root", "unknown validator", "no seat", "bad signature"],
 )
 def test_sync_committee_contribution_rejected(
-    messages: list, subcommittee: int, committee: bytes, error: str, code: int
+    messages: list[bytes], subcommittee: int, committee: bytes, error: str, code: int
 ):
     with raises(DUTY_ERROR, error) as info:
         _contribute(messages, subcommittee, committee)
@@ -435,7 +428,7 @@ def test_no_sync_committee_contribution_before_altair():
     ids=["committee", "root", "message"],
 )
 def test_sync_committee_contribution_with_an_input_that_does_not_decode(
-    committee: bytes, root: bytes, messages: list, message: str
+    committee: bytes, root: bytes, messages: list[bytes], message: str
 ):
     with raises(DUTY_ERROR, message):
         consensus.construct_sync_committee_contribution(

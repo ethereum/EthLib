@@ -17,7 +17,7 @@ from .containers import CONTAINERS, FORKS
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "ssz_static"
 
 
-def _cases() -> list:
+def _cases() -> list[tuple[str, str, str, Path]]:
     """Every vendored case, as its preset, fork, container and directory."""
     cases = []
     for roots in sorted(FILES.rglob("roots.yaml")):
@@ -63,7 +63,7 @@ def _check(preset, fork, container, case):
 def test_no_container_outside_its_forks(container):
     first, dropped = CONTAINERS[container]
     forks = list(FORKS)
-    end = forks.index(dropped) if dropped else len(forks)
+    end = len(forks) if dropped is None else forks.index(dropped)
     for fork in forks[: forks.index(first)] + forks[end:]:
         with raises(SszError, f"no container {container} at {FORKS[fork]}"):
             consensus.ssz_static("minimal", FORKS[fork], container, b"")
@@ -73,7 +73,7 @@ def test_every_fork_of_a_container_has_cases():
     found = {(fork, container) for _, fork, container, _ in _cases()}
     forks = list(FORKS)
     for container, (first, dropped) in CONTAINERS.items():
-        end = forks.index(dropped) if dropped else len(forks)
+        end = len(forks) if dropped is None else forks.index(dropped)
         for fork in forks[forks.index(first) : end]:
             assert (fork, container) in found, (fork, container)
 
@@ -138,11 +138,11 @@ def _within(container: str, fork: str) -> bool:
         return False
     first, dropped = CONTAINERS[container]
     forks = list(FORKS)
-    end = forks.index(dropped) if dropped else len(forks)
+    end = len(forks) if dropped is None else forks.index(dropped)
     return forks.index(first) <= forks.index(fork) < end
 
 
-def _archive_cases() -> list:
+def _archive_cases() -> list[pytest.ParameterSet]:
     """Every case of the archives for a container that EthLib defines, when the cache is set."""
     if archives.CACHE is None:
         return []

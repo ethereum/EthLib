@@ -154,17 +154,22 @@ class Leaf:
 
 
 def _mapping(value: object, where: str) -> Mapping[str, object]:
-    """A value of a vendored file that must be a mapping."""
+    """A value of a vendored file that must be a mapping with string keys."""
     if not isinstance(value, Mapping):
         raise TypeError(f"{where}: {value!r} is not a mapping")
-    return value
+    mapping: dict[str, object] = {}
+    for key, item in value.items():
+        if not isinstance(key, str):
+            raise TypeError(f"{where}: the key {key!r} is not a string")
+        mapping[key] = item
+    return mapping
 
 
 def _list(value: object, where: str) -> list[object]:
     """A value of a vendored file that must be a list."""
     if not isinstance(value, list):
         raise TypeError(f"{where}: {value!r} is not a list")
-    return value
+    return list(value)
 
 
 def _int(node: Mapping[str, object], key: str, default: int) -> int:
@@ -215,7 +220,7 @@ def _definitions() -> Mapping[tuple[str, str], Schema]:
 def _api_fork(fork: str) -> str | None:
     """The key of the types files for a fork of consensus-specs, or None for a fork they omit."""
     version = consensus.consensus_version(FORKS[fork])
-    return version.capitalize() if version else None
+    return None if version is None else version.capitalize()
 
 
 def _schema(container: str, fork: str) -> Schema | None:
@@ -272,7 +277,7 @@ def _properties(schema: Schema, where: str) -> tuple[dict[str, Schema], set[str]
     properties = {
         key: Schema(_mapping(child, where), schema.file) for key, child in children.items()
     }
-    required = set()
+    required: set[str] = set()
     for key in _list(schema.node.get("required", []), where):
         if not isinstance(key, str):
             raise SchemaError(f"{where}: the required key {key!r}")

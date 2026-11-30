@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from ethlib import consensus
+from ethlib import JsonValue, consensus
+from json_values import as_bool, as_list, as_object, as_str, load
 from raising import raises
 
 ERROR = consensus.SlashingProtectionError
@@ -20,13 +21,17 @@ ROOT_A = "0x" + "aa" * 32
 ROOT_B = "0x" + "bb" * 32
 
 
-def interchange(data: list, root: str = GVR, version: str = "5") -> bytes:
+def interchange(data: list[JsonValue], root: str = GVR, version: str = "5") -> bytes:
     """The JSON text of an interchange file."""
     metadata = {"interchange_format_version": version, "genesis_validators_root": root}
     return json.dumps({"metadata": metadata, "data": data}).encode()
 
 
-def entry(pubkey: str = KEY, blocks: list | None = None, attestations: list | None = None) -> dict:
+def entry(
+    pubkey: str = KEY,
+    blocks: list[JsonValue] | None = None,
+    attestations: list[JsonValue] | None = None,
+) -> dict[str, JsonValue]:
     return {
         "pubkey": pubkey,
         "signed_blocks": blocks or [],
@@ -34,15 +39,15 @@ def entry(pubkey: str = KEY, blocks: list | None = None, attestations: list | No
     }
 
 
-def block(slot: int, root: str | None = None) -> dict:
-    record = {"slot": str(slot)}
+def block(slot: int, root: str | None = None) -> dict[str, JsonValue]:
+    record: dict[str, JsonValue] = {"slot": str(slot)}
     if root is not None:
         record["signing_root"] = root
     return record
 
 
-def vote(source: int, target: int, root: str | None = None) -> dict:
-    record = {"source_epoch": str(source), "target_epoch": str(target)}
+def vote(source: int, target: int, root: str | None = None) -> dict[str, JsonValue]:
+    record: dict[str, JsonValue] = {"source_epoch": str(source), "target_epoch": str(target)}
     if root is not None:
         record["signing_root"] = root
     return record
@@ -271,7 +276,7 @@ def test_import_limits_survive_reload_and_checked_recording():
 # ---- The conditions on blocks --------------------------------------------------------------------
 
 
-def _check_block(record: list, slot: int, root: str = ROOT_A, key: str = KEY) -> None:
+def _check_block(record: list[JsonValue], slot: int, root: str = ROOT_A, key: str = KEY) -> None:
     consensus.check_block_signing(interchange(record), _bytes(key), slot, _bytes(root))
 
 
@@ -287,7 +292,7 @@ def _check_block(record: list, slot: int, root: str = ROOT_A, key: str = KEY) ->
     ],
     ids=["empty", "later", "repeat", "other key"],
 )
-def test_block_signed(record: list, slot: int, root: str):
+def test_block_signed(record: list[JsonValue], slot: int, root: str):
     _check_block(record, slot, root)
 
 
@@ -316,7 +321,7 @@ def test_block_signed(record: list, slot: int, root: str):
     ],
     ids=["other root", "no root", "below", "two entries"],
 )
-def test_block_refused(record: list, slot: int, root: str, code: int, message: str):
+def test_block_refused(record: list[JsonValue], slot: int, root: str, code: int, message: str):
     with raises(ERROR, message) as info:
         _check_block(record, slot, root)
     assert info.value.code == code
@@ -333,7 +338,7 @@ def test_recorded_block_refuses_another_block_of_its_slot():
 # ---- The conditions on votes ---------------------------------------------------------------------
 
 
-def _check_vote(record: list, source: int, target: int, root: str = ROOT_A) -> None:
+def _check_vote(record: list[JsonValue], source: int, target: int, root: str = ROOT_A) -> None:
     consensus.check_attestation_signing(
         interchange(record), _bytes(KEY), source, target, _bytes(root)
     )
@@ -348,7 +353,7 @@ def _check_vote(record: list, source: int, target: int, root: str = ROOT_A) -> N
     ],
     ids=["empty", "later", "repeat"],
 )
-def test_vote_signed(record: list, source: int, target: int, root: str):
+def test_vote_signed(record: list[JsonValue], source: int, target: int, root: str):
     _check_vote(record, source, target, root)
 
 
@@ -418,7 +423,9 @@ def test_vote_signed(record: list, source: int, target: int, root: str):
     ],
     ids=["double", "no root", "surrounds", "surrounded", "source", "target", "root only"],
 )
-def test_vote_refused(record: list, source: int, target: int, root: str, code: int, message: str):
+def test_vote_refused(
+    record: list[JsonValue], source: int, target: int, root: str, code: int, message: str
+):
     with raises(ERROR, message) as info:
         _check_vote(record, source, target, root)
     assert info.value.code == code
@@ -482,44 +489,46 @@ ARCHIVE_ROOT = "slashing-protection-interchange-tests-bb7900688eecd287d8723154fa
 GENERATED = f"{ARCHIVE_ROOT}/tests/generated"
 
 
-def _run(case: dict) -> None:
+def _run(case: JsonValue) -> None:
     """Run a case as a signer that imports with the minimal strategy, against `should_succeed`."""
-    held = interchange([], root=case["genesis_validators_root"])
-    for step in case["steps"]:
-        file = json.dumps(step["interchange"]).encode()
+    name, genesis_root = as_str(case, "name"), as_str(case, "genesis_validators_root")
+    held = interchange([], root=genesis_root)
+    for step in as_list(case, "steps"):
+        file = json.dumps(as_object(step, "interchange")).encode()
         # The only import that the tests refuse is that of a file of another chain.
-        if not step["should_succeed"]:
-            held_root = _root(case["genesis_validators_root"])
-            file_root = _root(step["interchange"]["metadata"]["genesis_validators_root"])
+        if not as_bool(step, "should_succeed"):
+            held_root = _root(genesis_root)
+            file_root = _root(as_str(step, "interchange", "metadata", "genesis_validators_root"))
             with raises(ERROR, f"{FAULT}.wrongChain {held_root} {file_root}") as info:
                 consensus.import_slashing_interchange(held, file)
             assert info.value.code == 8
             return
         held = consensus.import_slashing_interchange(held, file)
-        for signing in step["blocks"]:
-            expected = signing["should_succeed"]
+        for signing in as_list(step, "blocks"):
+            expected = as_bool(signing, "should_succeed")
             key, root, slot = (
-                _bytes(signing["pubkey"]),
-                _bytes(signing["signing_root"]),
-                int(signing["slot"]),
+                _bytes(as_str(signing, "pubkey")),
+                _bytes(as_str(signing, "signing_root")),
+                int(as_str(signing, "slot")),
             )
             try:
                 consensus.check_block_signing(held, key, slot, root)
             except ERROR:
-                assert not expected, (case["name"], signing)
+                assert not expected, (name, signing)
                 continue
-            assert expected, (case["name"], signing)
+            assert expected, (name, signing)
             held = consensus.record_block_signing(held, key, slot, root)
-        for signing in step["attestations"]:
-            expected = signing["should_succeed"]
-            key, root = _bytes(signing["pubkey"]), _bytes(signing["signing_root"])
-            source, target = int(signing["source_epoch"]), int(signing["target_epoch"])
+        for signing in as_list(step, "attestations"):
+            expected = as_bool(signing, "should_succeed")
+            key, root = _bytes(as_str(signing, "pubkey")), _bytes(as_str(signing, "signing_root"))
+            source = int(as_str(signing, "source_epoch"))
+            target = int(as_str(signing, "target_epoch"))
             try:
                 consensus.check_attestation_signing(held, key, source, target, root)
             except ERROR:
-                assert not expected, (case["name"], signing)
+                assert not expected, (name, signing)
                 continue
-            assert expected, (case["name"], signing)
+            assert expected, (name, signing)
             held = consensus.record_attestation_signing(held, key, source, target, root)
 
 
@@ -528,4 +537,4 @@ def test_interchange_tests(archive: Path):
     cases = sorted((archive / GENERATED).glob("*.json"))
     assert len(cases) == 38
     for path in cases:
-        _run(json.loads(path.read_text()))
+        _run(load(path))

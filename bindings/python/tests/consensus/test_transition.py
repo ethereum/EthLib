@@ -99,7 +99,7 @@ def _load(path: Path):
     return YAML(typ="safe").load(path.read_text())
 
 
-def _fork_epochs(post_fork: str, fork_epoch: int) -> dict:
+def _fork_epochs(post_fork: str, fork_epoch: int) -> dict[str, int]:
     """The fork epochs of a transition case: every fork before the post fork at 0."""
     earlier = list(FORKS)[1 : list(FORKS).index(post_fork)]
     return {f"{name.upper()}_FORK_EPOCH": 0 for name in earlier} | {
@@ -154,7 +154,7 @@ def run_case(preset: str, fork: str, group: str, case: Path) -> None:
         rejections.check_transition(rejected.value, case)
 
 
-def _cases() -> list:
+def _cases() -> list[pytest.ParameterSet]:
     """Every vendored case, as its preset, fork, group and directory."""
     cases = []
     for pre in sorted(FILES.rglob("pre.ssz_snappy")):
@@ -168,7 +168,7 @@ def _cases() -> list:
     return cases
 
 
-def _archive_cases() -> list:
+def _archive_cases() -> list[pytest.ParameterSet]:
     """Every case of the archives for a group that EthLib runs, when the cache is set."""
     if archives.CACHE is None:
         return []

@@ -2,6 +2,7 @@
 
 from hashlib import sha256
 from pathlib import Path
+from typing import Any
 
 import pytest
 from ruamel.yaml import YAML
@@ -54,11 +55,13 @@ def _hex(text: str) -> bytes:
     return bytes.fromhex(text[2:])
 
 
-def fork_digests(case_config: dict, preset: str, root: bytes, config: dict | None) -> dict:
+def fork_digests(
+    case_config: dict[str, Any], preset: str, root: bytes, config: dict[str, Any] | None
+) -> dict[str, str]:
     """The fork of each digest that a fork takes over its epochs, from Altair."""
     # From Fulu the digest also changes at each blob schedule entry.
     starts = {fork: case_config[f"{fork.upper()}_FORK_EPOCH"] for fork in SPECIFIED}
-    digests = {}
+    digests: dict[str, str] = {}
     for fork in SPECIFIED:
         first = starts[fork]
         end = min([epoch for epoch in starts.values() if epoch > first], default=2**64)
@@ -72,7 +75,7 @@ def fork_digests(case_config: dict, preset: str, root: bytes, config: dict | Non
     return digests
 
 
-def case_config(case: Path, preset: str) -> tuple[dict, dict | None]:
+def case_config(case: Path, preset: str) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """The configuration of a case with the named one under it, and the case's replacements."""
     config_file = case / "config.yaml"
     values = _YAML.load(config_file.read_text()) if config_file.exists() else {}
@@ -149,7 +152,7 @@ def run_ranking_case(case: Path, preset: str, fork: str) -> None:
     assert better > 0
 
 
-def _cases(handler: str) -> list:
+def _cases(handler: str) -> list[pytest.ParameterSet]:
     """Every vendored case of a handler that EthLib runs, as its preset, fork and directory."""
     cases = []
     for meta in sorted(FILES.rglob(f"light_client/{handler}/pyspec_tests/*/meta.yaml")):

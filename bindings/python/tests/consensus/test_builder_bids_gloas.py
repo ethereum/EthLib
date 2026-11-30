@@ -13,6 +13,8 @@ from ethlib.errors import TransitionError
 from ethlib.networking import snappy
 from raising import raises
 
+from .ssz_bytes import uint
+
 # The pre-state of a builder exit of the consensus tests: it holds an active builder.
 STATE = (
     Path(__file__).resolve().parents[4]
@@ -60,8 +62,7 @@ def _sha(data: bytes) -> bytes:
 
 def _slot(state: bytes) -> int:
     """The slot of a state."""
-    (slot,) = struct.unpack_from("<Q", state, SLOT_AT)
-    return slot
+    return uint(state[SLOT_AT : SLOT_AT + 8])
 
 
 def _mix_at(state: bytes, epoch: int) -> int:

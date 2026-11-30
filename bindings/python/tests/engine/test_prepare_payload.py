@@ -7,12 +7,12 @@ from typing import Any
 
 import pytest
 
+from consensus.ssz_bytes import container
 from consensus.test_honest_validator import (
     _ALTAIR_FIELDS,
     FAR_FUTURE_EPOCH,
     GWEI,
     PUBKEY,
-    _container,
     _validator,
 )
 from ethlib import consensus, engine
@@ -64,7 +64,7 @@ def state_at(fork: str, slot: int = SLOT, balances: int = 2) -> bytes:
     mixes = bytearray(65536 * 32)
     epoch = slot // 32 % 65536
     mixes[epoch * 32 : epoch * 32 + 32] = MIX
-    altair = _container(
+    altair = container(
         _ALTAIR_FIELDS,
         {
             "genesis_time": struct.pack("<Q", GENESIS_TIME),
