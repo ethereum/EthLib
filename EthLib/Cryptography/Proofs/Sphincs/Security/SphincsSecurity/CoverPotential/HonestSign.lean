@@ -1,8 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.CoverPotential.OneCoinGame
-public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.GraphView.HonestForm
-public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.LazyRun.HonestCoupling
+public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.CoverPotential.Coupling
 
 /-!
 # The one-coin potential with the honest signer
@@ -51,17 +50,14 @@ theorem goodO_honestSign (Lmax : ℕ)
     (h : ∀ r, GoodO parameter data w b0 Fail Qtot Lmax tg initial model (L ++ [⟨m, r⟩]) (next r)) :
     GoodO parameter data w b0 Fail Qtot Lmax tg initial model L
         (honestSignCostSource parameter data m >>= next) := by
-  have hsignEq := honestSignCostSource_eq_simulateQ_toHonest parameter data m
   -- the honest run agrees with a counted run at a budget that the counted signer cannot exhaust
-  obtain ⟨B, hB⟩ := exists_costAtMost (signCostSource parameter data m)
+  obtain ⟨B, hsum, hsupp⟩ := honestSignCostSource_coupled tg initial model parameter data m
   refine goodO_signWith tg initial model parameter data w b0 Fail Qtot m Lmax _
     (fun budget s o1 ho1 => ?_) (fun budget s G => ⟨B, ?_⟩) hparse hkind hfail hw L hm next h
-  · rw [hsignEq] at ho1
-    obtain ⟨o1', ho1', hpr⟩ := mem_support_interp_toHonest tg initial model _ B hB budget s o1 ho1
+  · obtain ⟨o1', ho1', hpr⟩ := (hsupp budget s o1 ho1).2
     exact ⟨B, o1', ho1', congrArg (fun p => p.1.1) hpr, congrArg (fun p => p.1.2) hpr,
       congrArg (fun p => p.2) hpr⟩
-  · rw [hsignEq]
-    exact le_of_eq (tsum_interp_toHonest tg initial model _ B hB (fun p => G (p.1.1, p.2)) budget s)
+  · exact le_of_eq (hsum budget s (fun p => G (p.1.1, p.2)))
 
 end HonestSign
 

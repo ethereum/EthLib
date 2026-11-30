@@ -62,6 +62,13 @@ theorem CountInv.countInvL {Qtot : ℕ} {s : State} {budget : ℕ}
     CountInvL parameter data Qtot L s budget :=
   fun m _ => h m
 
+variable {parameter data} in
+/-- The count invariant of the live messages holds at every smaller budget. -/
+theorem CountInvL.mono {Qtot : ℕ} {L : QueryLog SigningSpec} {s : State} {budget budget' : ℕ}
+    (h : CountInvL parameter data Qtot L s budget) (hle : budget' ≤ budget) :
+    CountInvL parameter data Qtot L s budget' :=
+  fun m hm => le_trans (Nat.add_le_add_left hle _) (h m hm)
+
 /-- The listed messages that were not signed: their groups are in the future. -/
 noncomputable def live (L : QueryLog SigningSpec) (Ms : List Message) : List Message :=
   Ms.filter fun m => decide (MsgLive L m)
@@ -1868,8 +1875,7 @@ theorem goodO_signWith {H : Type} [HonestReads H HashInput] (Lmax : ℕ)
         have hCs := countInvL_sign tg initial model Qtot r hC o1' ho1'
         rw [h2] at hCs
         have hC' : CountInvL parameter data Qtot (L ++ [⟨m, r⟩]) o1.2
-            (budget - traceCost o1.1.2.2.1) := fun m' hm' =>
-          le_trans (Nat.add_le_add_left (Nat.sub_le _ _) _) (hCs m' hm')
+            (budget - traceCost o1.1.2.2.1) := hCs.mono (Nat.sub_le _ _)
         have hIH := h r (budget - traceCost o1.1.2.2.1) o1.2 _ _ _ _ hprep' hP' hM' hD' hC'
         have hpot := sign_pointO tg initial model parameter data w b0 Fail m hparse (hfail m) hw
           signBudget budget s P Ms L d R hprep hP hM hD o1' ho1' r hres'

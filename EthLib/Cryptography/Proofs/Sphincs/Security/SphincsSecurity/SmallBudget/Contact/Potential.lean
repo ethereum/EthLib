@@ -455,7 +455,7 @@ theorem psiF_newPair {Cmax Lmax : ℕ} (hfair : FairS wbar Cmax Lmax) (hQ : Qtot
     by_contra hlt
     exact hcap (one_le_lam (by omega) budget)
   have hrate : MsgLive L p.1 → Rate K.p data wbar s p.1 := fun hlive =>
-    rate_of_fair hfair s p.1 (by have := hB.count p.1; omega)
+    rate_of_fair hfair s p.1 (by have := hB.count p.1 hlive; omega)
         (le_trans (landedCount_le hB.pinv L hlive) hlen)
   have hM := hB.minv
   obtain ⟨y, rfl⟩ : ∃ y, budget = y + 1 := ⟨budget - 1, by omega⟩

@@ -5,6 +5,8 @@ public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.CoverP
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.Main
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.PreparedRun.HonestProgram
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.Reduction.AdversarySeed
+public import
+    EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.SmallBudget.Contact.HonestSign
 
 /-!
 # Proofs: the model of the leanSPHINCS security proof
