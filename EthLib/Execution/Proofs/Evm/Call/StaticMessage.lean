@@ -499,13 +499,8 @@ theorem staticTouchResult_callStep {kind : CallKind} {evm : Evm fork Meter}
   split at h
   · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
     cases h
-  rcases hacc : accessAddress e1 call.address with ⟨cold, e2⟩
-  simp only [hacc] at h
-  have ha : StaticStep e1 e2 := by
-    have := staticStep_accessAddress e1 call.address
-    rwa [hacc] at this
-  have s3 : StaticStep evm (recordAccountRead e2 call.address) :=
-    (c1.trans ha).trans (staticStep_recordAccountRead e2 call.address)
+  have s3 := (c1.trans (staticStep_accessAddress e1 call.address)).trans
+    (staticStep_recordAccountRead _ call.address)
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
   · obtain ⟨⟨callee, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
