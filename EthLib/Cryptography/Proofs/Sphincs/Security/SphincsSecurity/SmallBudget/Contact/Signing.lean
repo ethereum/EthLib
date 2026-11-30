@@ -342,8 +342,8 @@ Its weight times its coefficient after the call is at most the same product befo
 An opening of its leaf has chance at most the reveal rate plus the mass off the identity.
 
 An opening costs at most `1 + Cd`. -/
-theorem sign_contact {m : Message} {budget : ℕ} {s : State} {P : List Pair} {Ms : List Message}
-    {d : Multiset View} {R : List Coordinate} (hB : BInvF K data Qtot model s P Ms d R budget)
+theorem sign_contact {m : Message} {budget : ℕ} {s : State} {P : List Pair} {R : List Coordinate}
+    (hP : PInv K.p data s P)
     (hparse : ∀ p call, model.parse (pblk K.p data p call) = none)
     (hmsg : ∀ x, IsMsgInput x → K.tg.kind x = .none)
     (f : FIn) (Cd : ℝ≥0∞) (Z : Run HashInput Coordinate (Option Signature) × State → ℝ≥0∞)
@@ -370,7 +370,7 @@ theorem sign_contact {m : Message} {budget : ℕ} {s : State} {P : List Pair} {M
   -- an unsettled contact
   have hkind : ∀ p call, K.tg.kind (pblk K.p data p call) = .none := fun p call =>
     hmsg _ (msgInput_digestInput K.p data.root p.1 p.2 call)
-  have hpi : PairInv K.p data m s := pairInv_of_pinv hB.pinv m
+  have hpi : PairInv K.p data m s := pairInv_of_pinv hP m
   have hPO : ∑' o1, Pr{let x ← run}[x = o1] * (if OpensF f o1.1.2.1 then 1 else 0) ≤ revRate +
       nm := by
     refine le_trans (le_of_eq (tsum_congr fun o1 => ?_))
@@ -491,35 +491,45 @@ variable (K : Ctx) (data : PublicData) (wbar κ : ℝ≥0∞) (Fail : Finset (Fi
   (hMi : model.incoming = Address.inputCoordinate) (hMo : model.outgoing = Address.outputCoordinate)
 
 include hMp hMi hMo in
-/-- The contact potential pays a signing call on a fresh message. -/
-theorem psiF_sign (hparse : ∀ p call, model.parse (pblk K.p data p call) = none)
+/-- The contact potential pays a counted signing call on a fresh message.
+
+The signer runs at its own budget.
+
+After the call, the potential is read at any budget up to the one before the call. -/
+theorem psiF_sign_at (hparse : ∀ p call, model.parse (pblk K.p data p call) = none)
     (hmsg : ∀ x, IsMsgInput x → K.tg.kind x = .none)
     (hfail : ∀ m ρ digest budget (s1 : State), Prepared K.initial s1 →
       ∀ out ∈ support (interp K.tg K.initial model (finishRest K.p data m ρ digest) budget s1),
         out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fail)
-    (hw : wbar ≤ 1) (Lmax : ℕ) :
-    SignPaysF K data Qtot model (psiF K data wbar κ Fail Lmax) := by
-  intro budget s P Ms L d R hB m hm
+    (hw : wbar ≤ 1) (Lmax : ℕ) (bi budget : ℕ)
+    (y : Run HashInput Coordinate (Option Signature) × State → ℕ) (hy : ∀ o1, y o1 ≤ budget)
+    {s : State} {P : List Pair} {Ms : List Message} {L : QueryLog SigningSpec}
+    {d : Multiset View} {R : List Coordinate} (hB : BInvF K data Qtot model s P Ms L d R budget)
+    (m : Message) (hm : ∀ entry ∈ L, entry.1 ≠ m) :
+    ∑' o1, Pr{let x ← interp K.tg K.initial model (signCostSource K.p data m) bi s}[x = o1] *
+        o1.1.1.elim 0 (fun r => psiF K data wbar κ Fail Lmax o1.2
+          (newPairs K.p data m s o1.2 ++ P) (addMsg Ms m) (L ++ [⟨m, r⟩])
+          (discAfter K.p data m s d o1) (R ++ o1.1.2.1) (y o1)) ≤
+      psiF K data wbar κ Fail Lmax s P Ms L d R budget := by
   have hkind : ∀ p call, K.tg.kind (pblk K.p data p call) = .none := fun p call =>
     hmsg _ (msgInput_digestInput K.p data.root p.1 p.2 call)
   have hM := hB.minv
-  set run := interp K.tg K.initial model (signCostSource K.p data m) budget s with hrun
+  set run := interp K.tg K.initial model (signCostSource K.p data m) bi s with hrun
   set ℓ := (livePairs L P).length with hℓ
   have hmass : ∑' o1, Pr{let x ← run}[x = o1] = 1 := HiddenDebt.interp_mass _ _ _ _ _ _
   -- the cap term does not grow
   have hlam : ∀ (o1 : Run HashInput Coordinate (Option Signature) × State) (r : Option Signature),
       lam Lmax (livePairs (L ++ [⟨m, r⟩]) (newPairs K.p data m s o1.2 ++ P)).length
-        (budget - traceCost o1.1.2.2.1) ≤ lam Lmax ℓ budget := fun _ _ =>
-    lam_mono livePairs_append_sign_length_le (Nat.sub_le _ _)
+        (y o1) ≤ lam Lmax ℓ budget := fun o1 _ =>
+    lam_mono livePairs_append_sign_length_le (hy o1)
   set X : Run HashInput Coordinate (Option Signature) × State → ℝ≥0∞ := fun o1 =>
     o1.1.1.elim 0 (fun r => psiCoreF K data wbar κ Fail o1.2 (newPairs K.p data m s o1.2 ++ P)
                               (addMsg Ms m)
-      (L ++ [⟨m, r⟩]) (discAfter K.p data m s d o1) (R ++ o1.1.2.1)
-          (budget - traceCost o1.1.2.2.1)) with hX
+      (L ++ [⟨m, r⟩]) (discAfter K.p data m s d o1) (R ++ o1.1.2.1) (y o1)) with hX
   have hsplitX : ∀ o1, o1.1.1.elim 0 (fun r => psiF K data wbar κ Fail Lmax o1.2
                                                  (newPairs K.p data m s o1.2 ++ P)
       (addMsg Ms m) (L ++ [⟨m, r⟩]) (discAfter K.p data m s d o1) (R ++ o1.1.2.1)
-      (budget - traceCost o1.1.2.2.1)) ≤ X o1 + lam Lmax ℓ budget := by
+      (y o1)) ≤ X o1 + lam Lmax ℓ budget := by
     intro o1
     cases hres : o1.1.1 with
     | none => simp only [Option.elim]; exact zero_le
@@ -564,14 +574,14 @@ theorem psiF_sign (hparse : ∀ p call, model.parse (pblk K.p data p call) = non
       potNF K data wbar Fail s P Ms L d k := fun k =>
     sign_expectG_level K.tg K.initial model K.p data wbar 0 Fail m witnessNear_props
         (fun _ => False) hparse
-      hkind ENNReal.zero_ne_top budget k s P Ms L hm d hM (pairInv_of_pinv hB.pinv m)
+      hkind ENNReal.zero_ne_top bi k s P Ms L hm d hM (pairInv_of_pinv hB.pinv m)
   have hpoint : ∀ o1 ∈ support run, ∀ r, o1.1.1 = some r → ∀ k' K', k' ≤ K' →
       potNF K data wbar Fail o1.2 (newPairs K.p data m s o1.2 ++ P) (addMsg Ms m) (L ++ [⟨m, r⟩])
           (discAfter K.p data m s d o1) k' ≤
         canon K' o1 := fun o1 ho1 r hr k' K' hk =>
     sign_pointG_level K.tg K.initial model K.p data wbar 0 Fail m witnessNear_props
         (fun _ _ _ h => h)
-      hparse (hfail m) hw ENNReal.zero_ne_top budget s P Ms L d R hB.inv.prepared hB.pinv hM
+      hparse (hfail m) hw ENNReal.zero_ne_top bi s P Ms L d R hB.inv.prepared hB.pinv hM
       hB.dinv o1 ho1 r hr hk
   -- the pointwise bound
   have hpt : ∀ o1 ∈ support run,
@@ -588,16 +598,16 @@ theorem psiF_sign (hparse : ∀ p call, model.parse (pblk K.p data p call) = non
         simp only [hX, hres, Option.elim]
         unfold psiCoreF
         rw [ite_eq_right (by simp only [List.length_append, List.length_singleton]; omega)]
-        set y' := budget - traceCost o1.1.2.2.1 with hy'
-        have hy'le : y' ≤ budget := Nat.sub_le _ _
+        set y' := y o1 with hy'
+        have hy'le : y' ≤ budget := hy o1
         have hrecd : ∀ f, Ctx.Recd o1.2 f ↔ Ctx.Recd s f := fun f =>
-          ⟨interp_recd_avoid K model hMp hMi _ (avoids_source_fleaf K.p K.p data m) budget s o1
-            ho1 f, fun h => (interp_extends K.tg K.initial model _ budget s o1 ho1).2.2 _ h⟩
+          ⟨interp_recd_avoid K model hMp hMi _ (avoids_source_fleaf K.p K.p data m) bi s o1
+            ho1 f, fun h => (interp_extends K.tg K.initial model _ bi s o1 ho1).2.2 _ h⟩
         have hlen : signatureLimit - (L ++ [(⟨m, r⟩ : (_ : Message) × Option Signature)]).length =
             signatureLimit - (L.length + 1) := by simp
         have hcoin : coinRiskF K data o1.2 (addMsg Ms m) (L ++ [⟨m, r⟩]) y' ≤ coinD := by
           unfold coinRiskF
-          rw [offSum_after K.tg K.initial model m budget s Ms L o1 ho1 r, hcoinD]
+          rw [offSum_after K.tg K.initial model m bi s Ms L o1 ho1 r, hcoinD]
           gcongr
         have hcoef : coefU K data wbar Fail o1.2 (newPairs K.p data m s o1.2 ++ P) (addMsg Ms m)
             (L ++ [⟨m, r⟩])
@@ -615,7 +625,7 @@ theorem psiF_sign (hparse : ∀ p call, model.parse (pblk K.p data p call) = non
           · rw [ite_eq_left ((hrecd f).2 hr), ite_eq_left hr, mul_comm]
           · rw [ite_eq_right (fun h => hr ((hrecd f).1 h)), ite_eq_right hr]
         · unfold coinPotF
-          rw [offSum_after K.tg K.initial model m budget s Ms L o1 ho1 r, hcoinPD]
+          rw [offSum_after K.tg K.initial model m bi s Ms L o1 ho1 r, hcoinPD]
           have hc : ((Nat.choose y' 2 : ℕ) : ℝ≥0∞) ≤ ((Nat.choose budget 2 : ℕ) : ℝ≥0∞) := by
             exact_mod_cast Nat.choose_le_choose 2 hy'le
           gcongr
@@ -638,7 +648,7 @@ theorem psiF_sign (hparse : ∀ p call, model.parse (pblk K.p data p call) = non
     intro f
     by_cases hr : Ctx.Recd s f
     · simp only [ite_eq_left hr]
-      exact sign_contact hMp hMi hMo hB hparse hmsg f Cd Z hZ1
+      exact sign_contact hMp hMi hMo hB.pinv hparse hmsg f Cd Z hZ1
     · simp only [ite_eq_right hr, mul_zero, tsum_zero, le_refl]
   calc _ ≤ ∑' o1, Pr{let x ← run}[x = o1] *
         ((∑ f, if Ctx.Recd s f then (if o1.1.1.isSome then K.cw o1.2 f * gA (R ++ o1.1.2.1)
@@ -694,6 +704,19 @@ theorem psiF_sign (hparse : ∀ p call, model.parse (pblk K.p data p call) = non
           · rw [mul_comm]
             exact mul_le_mul_left (gA_mono R hXc f) _
           · exact le_rfl
+
+include hMp hMi hMo in
+/-- The contact potential pays a counted signing call on a fresh message. -/
+theorem psiF_sign (hparse : ∀ p call, model.parse (pblk K.p data p call) = none)
+    (hmsg : ∀ x, IsMsgInput x → K.tg.kind x = .none)
+    (hfail : ∀ m ρ digest budget (s1 : State), Prepared K.initial s1 →
+      ∀ out ∈ support (interp K.tg K.initial model (finishRest K.p data m ρ digest) budget s1),
+        out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fail)
+    (hw : wbar ≤ 1) (Lmax : ℕ) :
+    SignPaysF K data Qtot model (signCostSource K.p data) (psiF K data wbar κ Fail Lmax) :=
+  fun budget _ _ _ _ _ _ hB m hm =>
+    psiF_sign_at K data wbar κ Fail Qtot model hMp hMi hMo hparse hmsg hfail hw Lmax budget budget
+      (fun o1 => budget - traceCost o1.1.2.2.1) (fun _ => Nat.sub_le _ _) hB m hm
 
 end SignPays
 

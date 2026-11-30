@@ -449,11 +449,12 @@ end Events
 /-- An invariant that holds at the start holds at every final state of an interpreted run.
 
 The model parses as the hidden graph does and reads the input coordinate. -/
-theorem inv_interp (K : Ctx) (M : HiddenRows.Model HashInput HashOutput Address Coordinate)
+theorem inv_interp {H : Type} [HonestReads H HashInput] (K : Ctx)
+    (M : HiddenRows.Model HashInput HashOutput Address Coordinate)
     (hMp : M.parse = HiddenGraph.parse K.p (candidateActive K.p))
     (hMi : M.incoming = Address.inputCoordinate)
     (tg' : Targeting HashInput HashOutput Coordinate) (initial' : QueryCache HashSpec) {α : Type}
-    (comp : OracleComp (SourceCostSpec HashInput HashOutput Coordinate) α) :
+    (comp : OracleComp (SourceCostSpec HashInput HashOutput Coordinate H) α) :
     ∀ budget (s : St), K.Inv s → ∀ out ∈ support (interp tg' initial' M comp budget s),
         K.Inv out.2 := by
   induction comp using OracleComp.inductionOn with
@@ -482,8 +483,8 @@ variable (parameterOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : Coo
   (known : Knowledge Coordinate) (ρ : ℝ)
   (hknown : known ∈ support (exposeR (aboveList (truncateHash parameterOutput) prepared.1)
     (knownOf (truncateHash parameterOutput) fixed)))
-  (tg : Targeting HashInput HashOutput Coordinate) {α : Type}
-  (comp : OracleComp (SourceCostSpec HashInput HashOutput Coordinate) α) (total : ℕ)
+  (tg : Targeting HashInput HashOutput Coordinate) {α : Type} {H : Type} [HonestReads H HashInput]
+  (comp : OracleComp (SourceCostSpec HashInput HashOutput Coordinate H) α) (total : ℕ)
 
 include hknown in
 /-- The invariant holds at the end of every run of the comparison from its start. -/

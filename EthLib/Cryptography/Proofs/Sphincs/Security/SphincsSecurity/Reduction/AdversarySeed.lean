@@ -216,10 +216,11 @@ theorem encodeInput_keyMessage_length (parameter : PublicParameter) (data : Publ
   unfold PublicData.keyMessage
   split <;> rw [rootPayload_length]
 
-/-- The honest reads of the deterministic signer have 68 or 84 bytes. -/
-theorem allQueriesSatisfy_honestSignCostDet (parameter : PublicParameter) (data : PublicData)
-    (rnd : RTable) (message : Message) :
-    (honestSignCostDet parameter data rnd message).AllQueriesSatisfy
+/-- The honest reads of the signing attempts of the honest signer have 68 or 84 bytes. -/
+theorem allQueriesSatisfy_honestSignCostSourceLoop (parameter : PublicParameter)
+    (data : PublicData) (message : Message) (step : Randomness) (attempts : ℕ)
+    (randomness : Randomness) :
+    (honestSignCostSourceLoop parameter data message step attempts randomness).AllQueriesSatisfy
       fun input => ∀ honest, input = .inr (.inr honest) →
         honest.input.length = 68 ∨ honest.input.length = 84 := by
   set P : HonestCostSpec.Domain → Prop := fun input => ∀ honest, input = .inr (.inr honest) →
@@ -266,20 +267,37 @@ theorem allQueriesSatisfy_honestSignCostDet (parameter : PublicParameter) (data 
         rw [treeCostSource]
         exact allQueriesSatisfy_bind (allQueriesSatisfy_sequenceFin _ _ fun _ => hreveal _)
           fun _ => allQueriesSatisfy_pure _ _
-  have hloop : ∀ step attempts randomness, (signCostSourceLoopWith liftHonest (fun _ => pure ())
-      parameter data message step attempts randomness).AllQueriesSatisfy P := by
-    intro step attempts
-    induction attempts with
-    | zero => intro randomness; exact allQueriesSatisfy_pure _ _
-    | succ attempts ih =>
-        intro randomness
-        rw [signCostSourceLoopWith]
-        refine allQueriesSatisfy_bind (hcall randomness firstCall) fun first => ?_
-        split
-        · exact hfinish randomness
-        · exact ih (randomness + step)
+  rw [honestSignCostSourceLoop]
+  induction attempts generalizing randomness with
+  | zero => exact allQueriesSatisfy_pure _ _
+  | succ attempts ih =>
+      rw [signCostSourceLoopWith]
+      refine allQueriesSatisfy_bind (hcall randomness firstCall) fun first => ?_
+      split
+      · exact hfinish randomness
+      · exact ih (randomness + step)
+
+/-- The honest reads of the deterministic signer have 68 or 84 bytes. -/
+theorem allQueriesSatisfy_honestSignCostDet (parameter : PublicParameter) (data : PublicData)
+    (rnd : RTable) (message : Message) :
+    (honestSignCostDet parameter data rnd message).AllQueriesSatisfy
+      fun input => ∀ honest, input = .inr (.inr honest) →
+        honest.input.length = 68 ∨ honest.input.length = 84 := by
   rw [honestSignCostDet, signCostDetWith]
-  exact allQueriesSatisfy_bind (allQueriesSatisfy_pure _ _) fun _ => hloop _ _ _
+  exact allQueriesSatisfy_bind (allQueriesSatisfy_pure _ _) fun _ =>
+    allQueriesSatisfy_honestSignCostSourceLoop parameter data message _ _ _
+
+/-- The honest reads of the honest signer have 68 or 84 bytes. -/
+theorem allQueriesSatisfy_honestSignCostSource (parameter : PublicParameter) (data : PublicData)
+    (message : Message) :
+    (honestSignCostSource parameter data message).AllQueriesSatisfy
+      fun input => ∀ honest, input = .inr (.inr honest) →
+        honest.input.length = 68 ∨ honest.input.length = 84 := by
+  rw [honestSignCostSource, signCostSourceWith]
+  -- The start is a coin draw, which reads nothing honestly.
+  exact allQueriesSatisfy_bind (GraphView.allQueriesSatisfy_liftM_prob _
+    (fun _ hinput honest heq => absurd heq (hinput honest)) _) fun start =>
+    allQueriesSatisfy_honestSignCostSourceLoop parameter data message _ _ start
 
 /-- A game reads honestly only what its signer reads honestly. -/
 theorem allQueriesSatisfy_costGameWith {H : Type} (P : (CostSpec H).Domain → Prop)

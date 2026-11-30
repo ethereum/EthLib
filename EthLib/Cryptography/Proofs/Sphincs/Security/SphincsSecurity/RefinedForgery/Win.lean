@@ -6,6 +6,7 @@ public import
   EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.RefinedForgery.SignedReveals
 public import
   EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.Forgery.RecoveredFors
+public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.Seed.Marks
 
 /-!
 # Proofs: a winning run yields the refined bad event
@@ -824,11 +825,13 @@ theorem badA_of_accepted (hb : 0 < keptHeight topLayer) (parameterOutput : HashO
 
 /-- A winning run that does not stop yields the refined bad event of the table.
 
+The run records fewer than `2^256` raw inputs of a seed-naming length.
+
 The knowledge holds the fixed values, and otherwise only chain values above the word.
 
 The table extends the knowledge. -/
-theorem win_implies_badA (hb : 0 < keptHeight topLayer) (adversary : Adversary) (q : Nat)
-    (hq : q < 2 ^ 256)
+theorem win_implies_badA_of_seedMarks (hb : 0 < keptHeight topLayer) (adversary : Adversary)
+    (q : Nat)
     (parameterOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
     (remaining : RemainingOutputs) (steps : Message → Randomness)
     (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
@@ -846,7 +849,7 @@ theorem win_implies_badA (hb : 0 < keptHeight topLayer) (adversary : Adversary) 
         (HiddenCost.erase (HiddenCost.trace (richProgram (Internalize.internalize adversary) q
           (truncateHash parameterOutput) (sampleData parameterOutput fixed highs remaining steps))))
         known prepared.2))
-    (hwin : outcomeWins outcome = true) :
+    (hwin : outcomeWins outcome = true) (hmarks : seedMarks entries < 2 ^ 256) :
     badA parameterOutput fixed highs remaining prepared.1 table
         (((some outcome, reveals), entries), cacheF) := by
   have htable' : tableExtending (knownOf (truncateHash parameterOutput) fixed) table = table := by
@@ -861,12 +864,11 @@ theorem win_implies_badA (hb : 0 < keptHeight topLayer) (adversary : Adversary) 
       (sampleData parameterOutput fixed highs remaining steps)) :=
     OnlyC.withReveals (OnlyC.cap (OnlyC.costGameX _ _ adversary) q)
   have hshortE := costRun_entries_short _ table _ hOnly _ hrun
-  have hcost := costRun_withReveals_cap_cost _ table _ q _ hrun
-  obtain ⟨seed, hseed⟩ := exists_seed_avoiding
-    (entries.filterMap fun entry => match entry with | .inl input => some input | .inr _ => none)
-    (lt_of_le_of_lt ((ordinary_length_le_cost entries).trans hcost) hq)
+  -- Only the inputs of a seed-naming length can name it, and fewer than `2^256` are recorded.
+  obtain ⟨seed, hseed⟩ := exists_seed_avoiding _ hmarks
   have hseed' : ∀ input, Sum.inl input ∈ entries → ¬SeedGuess.SeedHit input seed :=
-    fun input hinput => hseed input (List.mem_filterMap.mpr ⟨_, hinput, rfl⟩)
+    fun input hinput hhit => hseed input (List.mem_filter.2
+      ⟨List.mem_filterMap.mpr ⟨_, hinput, rfl⟩, decide_eq_true (seedHit_length hhit)⟩) hhit
   have hstructPrep := (preparation_support _ _ _ prepared hprepared
     (preferCache prepared.2 (sampleFn (materialT parameterOutput fixed highs remaining table) seed
       (answersT parameterOutput fixed highs remaining table)
@@ -951,6 +953,46 @@ theorem win_implies_badA (hb : 0 < keptHeight topLayer) (adversary : Adversary) 
       cacheF reveals entries
     f' seed hcons hbound hdata hcoord hfull hword hagree hcached known hknown hguess forgery log
     htrace hgood hsigned hverified.symm hvalid hnotContains
+
+/-- A winning run that does not stop yields the refined bad event of the table.
+
+The budget is below `2^256`.
+
+The knowledge holds the fixed values, and otherwise only chain values above the word.
+
+The table extends the knowledge. -/
+theorem win_implies_badA (hb : 0 < keptHeight topLayer) (adversary : Adversary) (q : Nat)
+    (hq : q < 2 ^ 256)
+    (parameterOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
+    (remaining : RemainingOutputs) (steps : Message → Randomness)
+    (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
+    (hprepared : prepared ∈ support (preparation parameterOutput fixed highs remaining))
+    (known : HiddenReveal.Knowledge Coordinate)
+    (hknownOf : ∀ c v, knownOf (truncateHash parameterOutput) fixed c = some v → known c = some v)
+    (hknown : ∀ c v, known c = some v →
+      knownOf (truncateHash parameterOutput) fixed c = some v ∨ AboveWord
+          (truncateHash parameterOutput) prepared.1 c)
+    (table : HiddenGraph.Table) (htable : tableExtending known table = table)
+    (outcome : Outcome) (reveals : List Coordinate) (entries : List (HiddenCost.Entry HashInput))
+    (cacheF : QueryCache HashSpec)
+    (hstop : some (((some outcome, reveals), entries), cacheF) ∈ support
+      (HiddenOutside.stopped (sampleModel parameterOutput highs) table
+        (HiddenCost.erase (HiddenCost.trace (richProgram (Internalize.internalize adversary) q
+          (truncateHash parameterOutput) (sampleData parameterOutput fixed highs remaining steps))))
+        known prepared.2))
+    (hwin : outcomeWins outcome = true) :
+    badA parameterOutput fixed highs remaining prepared.1 table
+        (((some outcome, reveals), entries), cacheF) := by
+  obtain ⟨-, hrun, -⟩ := lazy_support (sampleModel parameterOutput highs) table _
+    known prepared.2 cacheF _ entries hstop
+  -- Seed marks are at most the recorded raw inputs.
+  --
+  -- Each raw input costs one, so they fit in the budget.
+  have hcost := costRun_withReveals_cap_cost _ table _ q _ hrun
+  exact win_implies_badA_of_seedMarks hb adversary q parameterOutput fixed highs remaining steps
+    prepared hprepared known hknownOf hknown table htable outcome reveals entries cacheF hstop hwin
+    (lt_of_le_of_lt ((seedMarks_le entries).trans ((ordinary_length_le_cost entries).trans hcost))
+      hq)
 
 /-! ### Exposed knowledge -/
 
