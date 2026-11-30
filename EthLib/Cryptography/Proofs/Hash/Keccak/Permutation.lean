@@ -137,11 +137,15 @@ theorem ofLanes_inj {f g : Fin 5 → Fin 5 → UInt64} (h : State.ofLanes f = St
 Rho, pi, chi and iota act on single lanes or rows, so a check per bit settles them.
 -/
 
-/-- Each rotation offset is at most 64. -/
-theorem RHO_le (k : Nat) (hk : k < LANES) : (RHO[k]'hk).toNat ≤ 64 := by
+/-- Each rotation offset is below 64. -/
+theorem RHO_lt (k : Nat) (hk : k < LANES) : (RHO[k]'hk).toNat < 64 := by
   simp only [LANES] at hk
   revert k
   decide
+
+/-- Each rotation offset is at most 64. -/
+theorem RHO_le (k : Nat) (hk : k < LANES) : (RHO[k]'hk).toNat ≤ 64 :=
+  (RHO_lt k hk).le
 
 /-- Rho is injective. -/
 theorem rho_injective : Function.Injective rho := by
