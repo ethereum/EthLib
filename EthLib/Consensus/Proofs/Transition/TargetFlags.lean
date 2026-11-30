@@ -205,10 +205,9 @@ theorem foldlM_addAttesterFlags_target {total : Gwei} {earned : List UInt64}
         TargetFlagAt participation position ∨
           TIMELY_TARGET_FLAG_INDEX ∈ earned ∧
             ∃ attester ∈ attesters, attester.toNat = position := by
-  refine ⟨foldlM_ok_invariant
-      (fun (carried : EpochParticipation preset fork × Gwei) =>
-        carried.1.data.size = participation.data.size)
-      (fun ⟨_, _⟩ _ ⟨_, _⟩ holds ok => (addAttesterFlags_target ok).1.trans holds) rfl computed,
+  refine ⟨foldlM_ok_rel (fun a b : EpochParticipation preset fork × Gwei =>
+      b.1.data.size = a.1.data.size) (fun _ => rfl) (fun one two => two.trans one)
+      (fun ⟨_, _⟩ _ ⟨_, _⟩ ok => (addAttesterFlags_target ok).1) computed,
     fun position flagged => ?_⟩
   exact foldlM_targetFlag (flagsOf := Prod.fst)
     (fun ⟨_, _⟩ _ ⟨_, _⟩ ok => (addAttesterFlags_target ok).2) attesters _ _ computed position

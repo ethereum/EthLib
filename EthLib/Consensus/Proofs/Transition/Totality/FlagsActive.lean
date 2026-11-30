@@ -451,15 +451,14 @@ theorem FlagsActive.of_processBlock {engine : ExecutionEngine preset fork}
         (sameSizes_processAttesterSlashing ok)) slashingsOk
   have headActive : ActiveStep state slashingsDone :=
     (activeStep_operationsInput started).trans <|
-      (foldlM_ok_invariant (ActiveStep input) (fun _ _ _ before ok =>
-        before.trans (activeStep_processProposerSlashing ok)) (ActiveStep.refl _)
-          proposersOk).trans <|
-      foldlM_ok_invariant (ActiveStep proposersDone) (fun _ _ _ before ok =>
-        before.trans (activeStep_processAttesterSlashing ok)) (ActiveStep.refl _) slashingsOk
+      (foldlM_ok_rel ActiveStep ActiveStep.refl ActiveStep.trans
+        (fun _ _ _ ok => activeStep_processProposerSlashing ok) proposersOk).trans <|
+      foldlM_ok_rel ActiveStep ActiveStep.refl ActiveStep.trans
+        (fun _ _ _ ok => activeStep_processAttesterSlashing ok) slashingsOk
   -- The attestations set flags only at active positions.
   have votes : VoteStep slashingsDone attested :=
-    foldlM_ok_invariant (VoteStep slashingsDone) (fun _ _ _ before ok =>
-      before.trans (voteStep_processAttestation ok)) (VoteStep.refl _) attestedOk
+    foldlM_ok_rel VoteStep VoteStep.refl VoteStep.trans
+      (fun _ _ _ ok => voteStep_processAttestation ok) attestedOk
   -- After them: a frame of the flags.
   have tailFrame : FlagsFrame attested after := rest.trans <| by
     split at synced

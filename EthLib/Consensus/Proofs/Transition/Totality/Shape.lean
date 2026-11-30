@@ -360,8 +360,7 @@ private theorem QueueKept.trans {s t u : BeaconState preset fork} (one : QueueKe
 private theorem QueueKept.foldlM {α ε : Type} {step : BeaconState preset fork → α → Except ε _}
     (kept : ∀ s x t, step s x = .ok t → QueueKept s t) {items : List α}
     {s t : BeaconState preset fork} (computed : items.foldlM step s = .ok t) : QueueKept s t :=
-  foldlM_ok_invariant (QueueKept s) (fun _ _ _ before ok => before.trans (kept _ _ _ ok))
-    ⟨rfl, rfl, rfl, rfl, rfl⟩ computed
+  foldlM_ok_rel QueueKept (fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩) QueueKept.trans kept computed
 
 private theorem QueueKept.queuePreActivation {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} {index : ValidatorIndex}

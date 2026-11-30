@@ -74,7 +74,7 @@ private theorem FlagKeeps.foldlM {fork : Fork} {α ε : Type}
     {step : BeaconState preset fork → α → Except ε _}
     (each : ∀ a x b, step a x = .ok b → FlagKeeps a b) {items : List α}
     {a b : BeaconState preset fork} (computed : items.foldlM step a = .ok b) : FlagKeeps a b :=
-  (foldlM_ok_steps FlagKeeps FlagKeeps.refl FlagKeeps.trans each computed).1
+  foldlM_ok_rel FlagKeeps FlagKeeps.refl FlagKeeps.trans each computed
 
 /-- A step that grows the registry and keeps both lists of flags keeps each flag. -/
 private theorem FlagKeeps.of_flags {fork : Fork} {state after : BeaconState preset fork}
@@ -374,8 +374,7 @@ variable {fork : Fork} {s t : BeaconState preset fork}
 private theorem Kept.foldlM {α ε : Type} {step : BeaconState preset fork → α → Except ε _}
     (each : ∀ a x b, step a x = .ok b → Kept a b) {items : List α}
     (computed : items.foldlM step s = .ok t) : Kept s t :=
-  foldlM_ok_invariant (Kept s) (fun _ _ _ before ok => before.trans (each _ _ _ ok))
-    (Kept.refl s) computed
+  foldlM_ok_rel Kept Kept.refl Kept.trans each computed
 
 private theorem kept_processProposerSlashing {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks s slashing = .ok t) : Kept s t :=
@@ -850,8 +849,9 @@ private theorem credited_processOperations {body : BeaconBlockBody preset fork} 
     obtain ⟨_, _, _, _, _, five⟩ := credited_processBlsToExecutionChanges changes
     obtain ⟨_, _, _, _, _, upFive⟩ := credited_join upFour five
     -- The payload attestations keep the state.
-    have same := foldlM_ok_invariant (fun u : BeaconState preset fork => u = changed)
-      (fun _ _ _ before ok => (processPayloadAttestation_eq ok).trans before) rfl paidOk
+    have same := foldlM_ok_rel (fun a b : BeaconState preset fork => b = a)
+      (fun _ => rfl) (fun one two => two.trans one)
+      (fun _ _ _ ok => processPayloadAttestation_eq ok) paidOk
     subst same
     exact ⟨_, _, _, _, _, _, upFive, by simp [gloas]⟩
   rename_i notGloas

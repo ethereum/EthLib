@@ -146,9 +146,9 @@ theorem processInactivityUpdates_sizes {config : Config} {altair : .altair ≤ f
     obtain ⟨_, _, scores, folded, same⟩ := computed
     subst same
     refine ⟨SameSizes.refl _, ?_⟩
-    exact foldlM_ok_invariant (fun s : InactivityScores preset fork =>
-      s.data.size = (state.inactivityScores altair).data.size)
-      (fun _ _ _ hp step => (updateInactivityScore_size step).trans hp) rfl folded
+    exact foldlM_ok_rel (fun a b : InactivityScores preset fork => b.data.size = a.data.size)
+      (fun _ => rfl) (fun one two => two.trans one)
+      (fun _ _ _ ok => updateInactivityScore_size ok) folded
 
 /-! ## The value of each inactivity score
 

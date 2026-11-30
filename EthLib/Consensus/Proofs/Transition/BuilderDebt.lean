@@ -189,8 +189,7 @@ theorem BuilderFrame.trans {first second third : BeaconState preset fork}
 theorem BuilderFrame.foldlM {α ε : Type} {step : BeaconState preset fork → α → Except ε _}
     (frame : ∀ s x s', step s x = .ok s' → BuilderFrame s s') {items : List α}
     (computed : items.foldlM step state = .ok after) : BuilderFrame state after :=
-  foldlM_ok_invariant (BuilderFrame state)
-    (fun _ _ _ before ok => before.trans (frame _ _ _ ok)) (BuilderFrame.refl state) computed
+  foldlM_ok_rel BuilderFrame BuilderFrame.refl BuilderFrame.trans frame computed
 
 /-- A step that keeps the builder fields keeps each pending payment. -/
 theorem BuilderFrame.paymentAt (frame : BuilderFrame state after) (gloas : .glamsterdam ≤ fork)

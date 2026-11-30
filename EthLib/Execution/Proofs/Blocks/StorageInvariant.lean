@@ -95,8 +95,8 @@ theorem keepsAt_payRewards (hyp : CodeHyp code) {tx tx' : TransactionState} {coi
 theorem keepsAt_applyDaoFork (hyp : CodeHyp code) {tx tx' : TransactionState}
     (h : applyDaoFork fork tx = .ok tx') : KeepsAt address code tx tx' := by
   unfold applyDaoFork at h
-  exact foldlM_ok_invariant (fun s => KeepsAt address code tx s)
-    (fun _ _ _ hs hstep => hs.trans (keepsAt_moveEther hyp hstep)) (.refl _) h
+  exact foldlM_ok_rel (KeepsAt address code) KeepsAt.refl KeepsAt.trans
+    (fun _ _ _ hstep => keepsAt_moveEther hyp hstep) h
 
 /-! ## The messages of a block -/
 

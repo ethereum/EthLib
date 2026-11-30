@@ -105,8 +105,9 @@ private theorem registry_fold_size {fork : Fork} {α : Type}
     (keeps : ∀ s a t, action s a = .ok t → t.validators.data.size = s.validators.data.size)
     {items : List α} {s t : BeaconState preset fork}
     (ok : items.foldlM action s = .ok t) : t.validators.data.size = s.validators.data.size :=
-  foldlM_ok_invariant (fun t => t.validators.data.size = s.validators.data.size)
-    (fun _ _ _ prior ok => (keeps _ _ _ ok).trans prior) rfl ok
+  foldlM_ok_rel (fun a b : BeaconState preset fork =>
+      b.validators.data.size = a.validators.data.size)
+    (fun _ => rfl) (fun one two => two.trans one) keeps ok
 
 private theorem registry_operations_bound {fork : Fork} {s t : BeaconState preset fork}
     {body : BeaconBlockBody preset fork} {parentSlot : Slot} (early : fork < .glamsterdam)
@@ -947,11 +948,9 @@ private theorem intervalLoss_sites_fold {fork : Fork} {α : Type}
     (items : List α) {s t : BeaconState preset fork}
     (ok : items.foldlM action s = .ok t) :
     intervalLoss_SiteStep ⟨fork, s⟩ ⟨fork, t⟩ ∧ intervalLoss_KeepStep s t :=
-  foldlM_ok_invariant
-    (fun t => intervalLoss_SiteStep ⟨fork, s⟩ ⟨fork, t⟩ ∧ intervalLoss_KeepStep s t)
-    (fun _ item _ prior ok => ⟨prior.1.trans (preserves _ item _ ok).1,
-      prior.2.trans (preserves _ item _ ok).2 prior.1.lifecycle.size_le⟩)
-    ⟨.refl _, .of_data rfl⟩ ok
+  foldlM_ok_rel (fun a b => intervalLoss_SiteStep ⟨fork, a⟩ ⟨fork, b⟩ ∧ intervalLoss_KeepStep a b)
+    (fun _ => ⟨.refl _, .of_data rfl⟩)
+    (fun one two => ⟨one.1.trans two.1, one.2.trans two.2 one.1.lifecycle.size_le⟩) preserves ok
 
 private theorem intervalLoss_block_carry {fork : Fork} {start : BeaconState preset fork}
     {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}

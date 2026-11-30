@@ -129,13 +129,11 @@ theorem applyDaoFork_nonce_codeHash {fork : Fork} {tx tx' : TransactionState}
     (h : applyDaoFork fork tx = .ok tx') (address : Address) :
     (tx'.getAccount address).nonce = (tx.getAccount address).nonce ∧
       (tx'.getAccount address).codeHash = (tx.getAccount address).codeHash :=
-  foldlM_ok_invariant (fun mid : TransactionState =>
-      (mid.getAccount address).nonce = (tx.getAccount address).nonce ∧
-        (mid.getAccount address).codeHash = (tx.getAccount address).codeHash)
-    (fun _ _ _ keeps hstep => by
-      obtain ⟨hn, hc⟩ := moveEther_nonce_codeHash hstep address
-      exact ⟨hn.trans keeps.1, hc.trans keeps.2⟩)
-    ⟨rfl, rfl⟩ h
+  foldlM_ok_rel (fun a b : TransactionState =>
+      (b.getAccount address).nonce = (a.getAccount address).nonce ∧
+        (b.getAccount address).codeHash = (a.getAccount address).codeHash)
+    (fun _ => ⟨rfl, rfl⟩) (fun one two => ⟨two.1.trans one.1, two.2.trans one.2⟩)
+    (fun _ _ _ ok => moveEther_nonce_codeHash ok address) h
 
 /-- Moving each listed balance to an outside recipient succeeds when a sum stays below 2^256.
 

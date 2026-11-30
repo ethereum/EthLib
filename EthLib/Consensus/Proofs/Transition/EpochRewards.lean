@@ -658,8 +658,8 @@ theorem sameSizes_applyDeltas {rewards penalties : Array Gwei} {index : Nat}
 /-- Applying some deltas to every validator keeps the sizes. -/
 theorem sameSizes_applyAllDeltas {deltas : Array Gwei × Array Gwei}
     (computed : applyAllDeltas state deltas = .ok after) : SameSizes state after :=
-  foldlM_ok_invariant (SameSizes state) (fun _ _ _ sizes step =>
-    sizes.trans (sameSizes_applyDeltas step)) (SameSizes.refl state) computed
+  foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans (fun _ _ _ ok => sameSizes_applyDeltas ok)
+    computed
 
 /-- Rewards and penalties keep the sizes, at every fork. -/
 theorem processRewardsAndPenalties_sameSizes {config : Config}
@@ -671,8 +671,8 @@ theorem processRewardsAndPenalties_sameSizes {config : Config}
   split at computed
   · simp only [bind_ok_iff] at computed
     obtain ⟨_, _, _, _, applied⟩ := computed
-    exact foldlM_ok_invariant (SameSizes state) (fun before _ _ sizes step =>
-      sizes.trans (sameSizes_applyAllDeltas step)) (SameSizes.refl state) applied
+    exact foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
+      (fun _ _ _ ok => sameSizes_applyAllDeltas ok) applied
   · simp only [bind_ok_iff] at computed
     obtain ⟨_, _, applied⟩ := computed
     exact sameSizes_applyAllDeltas applied
@@ -793,9 +793,8 @@ theorem applyDeltas_frame {rewards penalties : Array Gwei} {index : Nat}
 theorem applyAllDeltas_frame {deltas : Array Gwei × Array Gwei}
     (computed : applyAllDeltas state deltas = .ok after) :
     after = { state with balances := after.balances } :=
-  foldlM_ok_invariant (fun s : BeaconState preset fork => s = { state with balances := s.balances })
-    (fun _ _ _ before step => by
-      rw [applyDeltas_frame step, before]) rfl computed
+  foldlM_ok_rel (fun a b : BeaconState preset fork => b = { a with balances := b.balances })
+    (fun _ => rfl) (fun one two => by rw [two, one]) (fun _ _ _ ok => applyDeltas_frame ok) computed
 
 /-- Rewards and penalties change only the balances, at every fork. -/
 theorem processRewardsAndPenalties_frame {config : Config}
@@ -809,9 +808,9 @@ theorem processRewardsAndPenalties_frame {config : Config}
   split at computed
   · simp only [bind_ok_iff] at computed
     obtain ⟨_, _, _, _, applied⟩ := computed
-    exact foldlM_ok_invariant
-      (fun s : BeaconState preset fork => s = { state with balances := s.balances })
-      (fun _ _ _ before step => by rw [applyAllDeltas_frame step, before]) rfl applied
+    exact foldlM_ok_rel (fun a b : BeaconState preset fork => b = { a with balances := b.balances })
+      (fun _ => rfl) (fun one two => by rw [two, one]) (fun _ _ _ ok => applyAllDeltas_frame ok)
+      applied
   · simp only [bind_ok_iff] at computed
     obtain ⟨_, _, applied⟩ := computed
     exact applyAllDeltas_frame applied

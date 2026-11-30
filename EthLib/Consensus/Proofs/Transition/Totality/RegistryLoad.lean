@@ -68,8 +68,7 @@ theorem LoadKept.registryLoad_eq (same : LoadKept state after) :
 theorem LoadKept.foldlM {α ε : Type} {step : BeaconState preset fork → α → Except ε _}
     (same : ∀ s x s', step s x = .ok s' → LoadKept s s') {items : List α}
     (computed : items.foldlM step state = .ok after) : LoadKept state after :=
-  foldlM_ok_invariant (LoadKept state) (fun _ _ _ before ok => before.trans (same _ _ _ ok))
-    (LoadKept.refl state) computed
+  foldlM_ok_rel LoadKept LoadKept.refl LoadKept.trans same computed
 
 /-- The steps of an epoch other than the pending deposits keep the registry size and the queue.
 

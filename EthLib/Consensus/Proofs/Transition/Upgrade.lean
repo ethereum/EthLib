@@ -420,9 +420,8 @@ private theorem upgradeToElectra_frame_spec {pre : BeaconState preset .dencun}
         ⟨pre.forkVersions.currentVersion, config.ELECTRA_FORK_VERSION, getCurrentEpoch pre⟩ := by
   simp only [upgradeToElectra, bind_ok_iff] at computed
   obtain ⟨_, -, _, -, _, -, _, -, middle, queued, compounded⟩ := computed
-  have first := foldlM_ok_invariant (ElectraKept _)
-    (fun _ _ _ before step => before.trans (electraKept_queuePreActivation step))
-    ⟨SameSizes.refl _, rfl, rfl, fun _ => rfl⟩ queued
+  have first := foldlM_ok_rel ElectraKept (fun s => ⟨SameSizes.refl s, rfl, rfl, fun _ => rfl⟩)
+    ElectraKept.trans (fun _ _ _ step => electraKept_queuePreActivation step) queued
   have kept := foldlM_ok_invariant (ElectraKept _)
     (fun _ _ _ before step => before.trans (electraKept_queueCompoundingExcess step))
     first compounded
