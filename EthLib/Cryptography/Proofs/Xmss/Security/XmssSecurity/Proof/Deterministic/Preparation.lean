@@ -74,7 +74,6 @@ theorem hashQueryBound_runSigning_memoize {α : Type} (sign : Request → Oracle
   let preparation : OracleComp OracleWorld (Request → Answer) := liftM (prepareSigning sign)
   intro result hresult
   rw [OracleComp.support_eq_of_evalDistEq (evalDist_presample_computation
-
     (countHashQueries (runSigning sign (memoize computation ∅))) preparation cache),
     mem_support_bind_iff] at hresult
   obtain ⟨prepared, hprepared, hresult⟩ := hresult
