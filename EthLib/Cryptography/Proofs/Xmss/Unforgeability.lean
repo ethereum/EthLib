@@ -5,6 +5,7 @@ public import EthLib.Cryptography.Proofs.Xmss.Unforgeability.Reasons
 public import EthLib.Cryptography.Proofs.Xmss.Unforgeability.SeedHops
 public import EthLib.Cryptography.Proofs.Xmss.Unforgeability.IdealFailure
 public import EthLib.Cryptography.Proofs.Xmss.Unforgeability.SearchFailure
+public import EthLib.Cryptography.Proofs.Xmss.Unforgeability.CachedSearch
 public import EthLib.Cryptography.Proofs.Xmss.Unforgeability.AdversaryBudget
 public import EthLib.Cryptography.Proofs.Xmss.Unforgeability.Permutation
 public import EthLib.Cryptography.Proofs.Xmss.Unforgeability.Stateless
