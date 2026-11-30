@@ -112,10 +112,8 @@ theorem cappedUnloggedMappedAdversaryImpl_cache_le
               (unifFwdImpl HashSpec uniformInput).run initialCache =
                 (fun sample => (sample, initialCache)) <$>
                   (liftM (unifSpec.query uniformInput) : ProbComp _) := by
-            simpa [simulateQ_query] using
-              (unifFwdImpl.simulateQ_run
-                (hashSpec := HashSpec)
-                (liftM (unifSpec.query uniformInput) : ProbComp _) initialCache)
+            exact lift_sample_romImpl
+              (liftM (unifSpec.query uniformInput) : ProbComp _) initialCache
           change result ∈ support
             ((unifFwdImpl HashSpec uniformInput).run initialCache) at hmem
           rw [hrun, support_map] at hmem

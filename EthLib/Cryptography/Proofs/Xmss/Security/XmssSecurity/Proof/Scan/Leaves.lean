@@ -136,8 +136,7 @@ theorem romImpl_expect_unif (n : ℕ) (cache : QueryCache HashSpec) (G : QueryCa
     ∑' r, Pr{let x ← (romImpl (.inl n)).run cache}[x = r] * G r.2 = G cache := by
   have hrun : (unifFwdImpl HashSpec n).run cache =
       (fun sample => (sample, cache)) <$> (liftM (unifSpec.query n) : ProbComp _) := by
-    simpa [simulateQ_query] using
-      (unifFwdImpl.simulateQ_run (hashSpec := HashSpec) (liftM (unifSpec.query n) : ProbComp _) cache)
+    exact lift_sample_romImpl (liftM (unifSpec.query n) : ProbComp _) cache
   change ∑' r, Pr{let x ← (unifFwdImpl HashSpec n).run cache}[x = r] * G r.2 = G cache
   rw [hrun, OracleComp.tsum_prEvent_map_mul]
   exact OracleComp.tsum_prEvent_mul_of_const_on_support _ (fun _ _ => rfl)
@@ -159,8 +158,7 @@ theorem romImpl_support_unif {n : ℕ} {cache : QueryCache HashSpec} {r}
     (hr : r ∈ support ((romImpl (.inl n)).run cache)) : r.2 = cache := by
   have hrun : (unifFwdImpl HashSpec n).run cache =
       (fun sample => (sample, cache)) <$> (liftM (unifSpec.query n) : ProbComp _) := by
-    simpa [simulateQ_query] using
-      (unifFwdImpl.simulateQ_run (hashSpec := HashSpec) (liftM (unifSpec.query n) : ProbComp _) cache)
+    exact lift_sample_romImpl (liftM (unifSpec.query n) : ProbComp _) cache
   change r ∈ support ((unifFwdImpl HashSpec n).run cache) at hr
   rw [hrun, support_map] at hr
   obtain ⟨_, _, rfl⟩ := hr

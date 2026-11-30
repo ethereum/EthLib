@@ -55,7 +55,9 @@ theorem mixed_adaptive_truncated_output_fresh_relevant_hit_from_cache_le_expecte
               (liftM (OracleWorld.query (.inl uniformIndex)) >>= next)).run cache =
             ((unifSpec.query uniformIndex : ProbComp _) >>= fun sampled =>
               (simulateQ romImpl (next sampled)).run cache) := by
-          simp [StateT.run_bind, romImpl, unifFwdImpl]
+          change (simulateQ romImpl ((liftM (liftM (unifSpec.query uniformIndex) : ProbComp _) :
+            OracleComp OracleWorld _) >>= next)).run cache = _
+          rw [simulateQ_bind, StateT.run_bind, lift_sample_romImpl, bind_map_left]
         have hcount :
             expectedSimulatedQueryCount romImpl (IsRelevantHashQuery relevant)
                 (liftM (OracleWorld.query (.inl uniformIndex)) >>= next) cache =

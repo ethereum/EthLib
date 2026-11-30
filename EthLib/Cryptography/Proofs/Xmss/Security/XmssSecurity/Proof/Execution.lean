@@ -32,10 +32,7 @@ theorem romImpl_query_cache_le
           (unifFwdImpl HashSpec uniformInput).run initialCache =
             (fun sample => (sample, initialCache)) <$>
               (liftM (unifSpec.query uniformInput) : ProbComp _) := by
-        simpa [simulateQ_query] using
-          (unifFwdImpl.simulateQ_run
-            (hashSpec := HashSpec)
-            (liftM (unifSpec.query uniformInput) : ProbComp _) initialCache)
+        exact lift_sample_romImpl (liftM (unifSpec.query uniformInput) : ProbComp _) initialCache
       simp only [romImpl, QueryImpl.add_apply] at hmem
       have hmem' : (output, finalCache) ∈ support
           ((unifFwdImpl HashSpec uniformInput).run initialCache) := hmem
