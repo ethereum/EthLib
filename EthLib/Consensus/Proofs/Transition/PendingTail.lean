@@ -425,19 +425,6 @@ private theorem pendingTail_processConsolidationRequest {config : Config}
   · exact pendingTail_switchToCompoundingValidator switched tail
   · exact pendingTail_queueConsolidation accepted.sourceAt queued tail
 
-/-- The existing pending-deposit pass transports the suffix through all applied deposits. -/
-private theorem pendingTail_passPendingDeposits {config : Config} {checks : SignatureChecks}
-    {stop : PendingDeposit → Bool} {nextEpoch : Epoch} {available : Gwei}
-    {deposits : List PendingDeposit} {state : BeaconState preset fork}
-    {processed : Gwei} {count : Nat} {postponed : Array PendingDeposit} {pass}
-    {boundary : Nat} {epoch : Epoch}
-    (run : passPendingDeposits config checks stop nextEpoch available state processed count
-      postponed deposits = .ok pass) (finite : epoch < FAR_FUTURE_EPOCH)
-    (tail : PendingTail boundary epoch state) : PendingTail boundary epoch pass.1.state :=
-  passPendingDeposits_of (fun s t => PendingTail boundary epoch s → PendingTail boundary epoch t)
-    (fun _ holds => holds) (fun one two holds => two (one holds))
-    (fun ok holds => pendingTail_applyPendingDeposit ok finite holds) run tail
-
 /-- Processing an epoch's pending deposits preserves the pending suffix. -/
 private theorem pendingTail_processPendingDeposits {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork} {electra : .pectra ≤ fork}
@@ -445,11 +432,10 @@ private theorem pendingTail_processPendingDeposits {config : Config} {checks : S
     (run : processPendingDeposits config checks state electra = .ok after)
     (finite : epoch < FAR_FUTURE_EPOCH) (tail : PendingTail count epoch state) :
     PendingTail count epoch after := by
-  unfold processPendingDeposits at run
-  simp only [bind, Except.bind, pure, Except.pure] at run
-  repeat' (split at run <;> try cases run)
-  all_goals
-    exact pendingTail_of_validators rfl (pendingTail_passPendingDeposits ‹_› finite tail)
+  obtain ⟨record, rfl⟩ := processPendingDeposits_applied run
+  -- Each deposit applied keeps the suffix, and the writes after them keep the registry.
+  exact pendingTail_of_validators rfl (foldlM_ok_invariant (PendingTail count epoch)
+    (fun _ _ _ holds ok => pendingTail_applyPendingDeposit ok finite holds) tail record.applies :)
 
 /-- An active entry cannot belong to the unassigned suffix, even for a future query epoch. -/
 private theorem active_before_pendingTail {state : BeaconState preset fork}

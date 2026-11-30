@@ -1485,6 +1485,18 @@ Not yet released.
   Each of them proves a property or the success of the epoch stage by stage, so the new step must have that property.
   The same step just after the builder payments broke 20 proofs outside that file, against 36 before.
 
+- In Lean, 15 proofs outside the two proof files of the pending deposits of an epoch unfolded `processPendingDeposits` ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  They now cite theorems about it instead.
+  Thirteen carry their property across the deposits that `processPendingDeposits_applied` applies, then to its result.
+  The other two read the churn and the pass from `processPendingDeposits_pass`.
+  `passPendingDeposits_balanceNotLowered` keeps its statement, and now folds over the deposits that the pass applies.
+  Five private lemmas on the pass go, since only those proofs used them.
+  In an experiment, a Heze step is added at the end of the rule as its own function.
+  It can fail, and it writes the churn of exits left over.
+  It broke 16 proofs outside those files, and now breaks 4.
+  The 4 depend on that field, or on a theorem that states the full result by position.
+  No existing statement changes.
+
 ### Changes that break callers
 
 - In Lean, proofs that unfold `intrinsicGas`, `baseCost`, `dataCost`, `createCost` or `accessListCost` to their old formulas, by `rfl`, `unfold` or `simp`, now rewrite with `intrinsicGas_eq`, `baseCost_eq`, `dataCost_eq`, `createCost_eq` or `accessListCost_eq_sum` from `EthLib.Execution.Proofs.Transactions.Validity`.

@@ -821,24 +821,15 @@ theorem processEffectiveBalanceUpdates_max_le {fork : Fork} {s t : BeaconState p
 private theorem effectiveKept_pendingDeposits {f : Fork} {s t : BeaconState preset f}
     {electra : .pectra ≤ f}
     (ok : processPendingDeposits config checks s electra = .ok t) : EffectiveKept s t := by
-  have pass {stop : PendingDeposit → Bool} {nextEpoch : Epoch} {available : Gwei} :
-      ∀ {deposits : List PendingDeposit} {state : BeaconState preset f} {processed : Gwei}
-        {count : Nat} {postponed : Array PendingDeposit} {result},
-        passPendingDeposits config checks stop nextEpoch available state processed count
-          postponed deposits = .ok result → EffectiveKept state result.1.state := fun ok =>
-    -- The registry only grows, which the transitivity of `EffectiveKept` needs.
-    (passPendingDeposits_of
-      (fun s t => EffectiveKept s t ∧ s.validators.data.size ≤ t.validators.data.size)
-      (fun _ => ⟨effectiveKept_refl _, Nat.le_refl _⟩)
-      (fun one two => ⟨effectiveKept_trans one.1 two.1 one.2, Nat.le_trans one.2 two.2⟩)
-      (fun credited => ⟨effectiveKept_deposit credited,
-        (registryLifecycle_applyPendingDeposit credited).size_le⟩) ok).1
-  unfold processPendingDeposits at ok
-  simp only [bind, Except.bind, pure, Except.pure] at ok
-  repeat' (split at ok <;> try cases ok)
-  all_goals
-    intro i inside
-    exact pass ‹_› i inside
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
+  -- The registry only grows, which the transitivity of the kept effective balances needs.
+  have kept := foldlM_ok_invariant
+    (fun t => EffectiveKept s t ∧ s.validators.data.size ≤ t.validators.data.size)
+    (fun _ _ _ one credited => ⟨effectiveKept_trans one.1 (effectiveKept_deposit credited) one.2,
+      Nat.le_trans one.2 (registryLifecycle_applyPendingDeposit credited).size_le⟩)
+    ⟨effectiveKept_refl _, Nat.le_refl _⟩ run.applies
+  intro i inside
+  exact kept.1 i inside
 
 /-- The epoch stages before payments keep every existing validator's effective balance. -/
 theorem effectiveKept_epochBeforePayments
@@ -1921,25 +1912,12 @@ private theorem admissionFunded_pendingDeposits {f : Fork} {s t : BeaconState pr
     {n : Nat} {electra : .pectra ≤ f} (holds : AdmissionFunded n s)
     (matched : BalancesMatch s)
     (ok : processPendingDeposits config checks s electra = .ok t) : AdmissionFunded n t := by
-  have pass {stop : PendingDeposit → Bool} {nextEpoch : Epoch} {available : Gwei} :
-      ∀ {deposits : List PendingDeposit} {state : BeaconState preset f} {processed : Gwei}
-        {count : Nat} {postponed : Array PendingDeposit} {result},
-        passPendingDeposits config checks stop nextEpoch available state processed count
-          postponed deposits = .ok result → AdmissionFunded n state → BalancesMatch state →
-          AdmissionFunded n result.1.state := fun ok =>
-    -- Each deposit keeps the balances matched, which the next deposit needs.
-    (passPendingDeposits_of
-      (fun s t => (AdmissionFunded n s → BalancesMatch s → AdmissionFunded n t) ∧
-        (BalancesMatch s → BalancesMatch t))
-      (fun _ => ⟨fun holds _ => holds, id⟩)
-      (fun one two => ⟨fun holds matched => two.1 (one.1 holds matched) (one.2 matched),
-        two.2 ∘ one.2⟩)
-      (fun credited => ⟨fun holds matched => admissionFunded_deposit holds matched credited,
-        (frame_applyPendingDeposit credited).balancesMatch⟩) ok).1
-  unfold processPendingDeposits at ok
-  simp only [bind, Except.bind, pure, Except.pure] at ok
-  repeat' (split at ok <;> try cases ok)
-  all_goals exact pass ‹_› holds matched
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
+  -- Each deposit keeps the balances matched, which the next deposit needs.
+  exact (foldlM_ok_invariant (fun t => AdmissionFunded n t ∧ BalancesMatch t)
+    (fun _ _ _ one credited => ⟨admissionFunded_deposit one.1 one.2 credited,
+      (frame_applyPendingDeposit credited).balancesMatch one.2⟩)
+    ⟨holds, matched⟩ run.applies).1
 
 private theorem admissionFunded_passConsolidations {f : Fork} {n : Nat} {nextEpoch : Epoch}
     {entries : List PendingConsolidation} {s : BeaconState preset f} {result}

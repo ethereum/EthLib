@@ -601,15 +601,6 @@ private theorem processEffectiveBalanceUpdates
   obtain ⟨_, _, _, _, _, _, set⟩ := ok
   exact setValidatorAt set
 
-private theorem passPendingDeposits {stop : PendingDeposit → Bool} {nextEpoch : Epoch}
-    {available : Gwei} :
-    ∀ {deposits : List PendingDeposit} {state : BeaconState preset fork} {processed : Gwei}
-      {count : Nat} {postponed : Array PendingDeposit} {pass},
-      Consensus.passPendingDeposits config checks stop nextEpoch available state processed count
-        postponed deposits = .ok pass → SameSyncCommittees state pass.1.state
-  := fun ok => passPendingDeposits_of SameSyncCommittees .refl (fun one two => one.trans two)
-    (fun step => applyPendingDeposit step) ok
-
 private theorem passPendingConsolidations {nextEpoch : Epoch} :
     ∀ {consolidations : List PendingConsolidation} {state : BeaconState preset fork}
       {result : BeaconState preset fork × Nat},
@@ -635,10 +626,10 @@ private theorem passPendingConsolidations {nextEpoch : Epoch} :
 private theorem processPendingDeposits {electra : .pectra ≤ fork}
     (ok : Consensus.processPendingDeposits config checks state electra = .ok after) :
     SameSyncCommittees state after := by
-  unfold Consensus.processPendingDeposits at ok
-  simp only [bind, Except.bind, pure, Except.pure] at ok
-  repeat' (split at ok <;> try cases ok)
-  all_goals exact passPendingDeposits ‹_›
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
+  -- Each deposit applied keeps the sync committees, and the writes after them touch none.
+  exact (foldlM_ok_invariant (SameSyncCommittees state)
+    (fun _ _ _ prior step => prior.trans (applyPendingDeposit step)) (.refl _) run.applies :)
 
 private theorem processPendingConsolidations {electra : .pectra ≤ fork}
     (ok : Consensus.processPendingConsolidations state electra = .ok after) :

@@ -992,16 +992,6 @@ private theorem blockKeeps_processEffectiveBalanceUpdates
     (activeStep_processEffectiveBalanceUpdates computed),
     fun _ => ExitsStart.of_same (exitsSame_processEffectiveBalanceUpdates computed)⟩
 
-private theorem blockKeeps_passPendingDeposits {stop : PendingDeposit → Bool} {nextEpoch : Epoch}
-    {available : Gwei} :
-    ∀ {deposits : List PendingDeposit} {state : BeaconState preset fork} {processed : Gwei}
-      {count : Nat} {postponed : Array PendingDeposit} {pass},
-      passPendingDeposits config checks stop nextEpoch available state processed count postponed
-        deposits = .ok pass →
-      BlockKeeps state pass.1.state
-  := fun computed => passPendingDeposits_of BlockKeeps BlockKeeps.refl
-    (fun one two => one.trans two) (fun ok => blockKeeps_applyPendingDeposit ok) computed
-
 private theorem blockKeeps_processEpochAltair {altair : .altair ≤ fork}
     (computed : processEpochAltair config checks state altair = .ok after) :
     BlockKeeps state after := by
@@ -1026,10 +1016,11 @@ private theorem blockKeeps_processEpochAltair {altair : .altair ≤ fork}
         (congrArg (·.validators.data) (processEth1DataReset_frame edge))
     · exact edge ▸ BlockKeeps.refl _
   · split at edge
-    · unfold processPendingDeposits at edge
-      simp only [bind, Except.bind, pure, Except.pure] at edge
-      repeat' (split at edge <;> try cases edge)
-      all_goals exact (blockKeeps_passPendingDeposits ‹_›).trans BlockKeeps.of_validators
+    · obtain ⟨run, rfl⟩ := processPendingDeposits_applied edge
+      -- Each deposit applied keeps the slot and activity, and so do the writes after them.
+      exact (foldlM_ok_invariant (BlockKeeps a)
+        (fun _ _ _ prior applied => prior.trans (blockKeeps_applyPendingDeposit applied))
+        (BlockKeeps.refl _) run.applies).trans BlockKeeps.of_validators
     · exact edge ▸ BlockKeeps.refl _
   · split at edge
     · exact BlockKeeps.of_validators

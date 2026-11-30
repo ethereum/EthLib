@@ -1069,10 +1069,11 @@ theorem registryLifecycle_passPendingDeposits {stop : PendingDeposit → Bool} {
 theorem registryLifecycle_processPendingDeposits {electra : .pectra ≤ fork}
     (computed : processPendingDeposits config checks state electra = .ok after) :
     RegistryLifecycle state after := by
-  unfold processPendingDeposits at computed
-  simp only [bind, Except.bind, pure, Except.pure] at computed
-  repeat' (split at computed <;> try cases computed)
-  all_goals exact (registryLifecycle_passPendingDeposits ‹_›).trans (.of_data rfl)
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied computed
+  -- Each deposit applied keeps the lifecycle, and the writes after them keep the registry.
+  exact (foldlM_ok_invariant (RegistryLifecycle state)
+    (fun _ _ _ prior ok => prior.trans (registryLifecycle_applyPendingDeposit ok)) (.refl _)
+    run.applies).trans (.of_data rfl)
 
 /-- Every epoch stage preserves assigned activation and exit epochs. -/
 theorem EpochStage.Edge.registryLifecycle {k : EpochStage}
@@ -1411,21 +1412,14 @@ private theorem processExecutionRequests {body : BeaconBlockBody preset fork}
     (foldlM (fun _ _ _ ok => processWithdrawalRequest ok) withdrawals).trans
       (foldlM (fun _ _ _ ok => processConsolidationRequest ok) consolidations)
 
-private theorem passPendingDeposits {stop : PendingDeposit → Bool} {nextEpoch : Epoch}
-    {available : Gwei} {deposits : List PendingDeposit} {processed : Gwei} {count : Nat}
-    {postponed : Array PendingDeposit} {pass}
-    (computed : Consensus.passPendingDeposits config checks stop nextEpoch available state
-      processed count postponed deposits = .ok pass) : UnassignedKept state pass.1.state :=
-  passPendingDeposits_of UnassignedKept refl (fun one two => one.trans two)
-    (fun ok => applyPendingDeposit ok) computed
-
 private theorem processPendingDeposits {electra : .pectra ≤ fork}
     (computed : Consensus.processPendingDeposits config checks state electra = .ok after) :
     UnassignedKept state after := by
-  unfold Consensus.processPendingDeposits at computed
-  simp only [bind, Except.bind, pure, Except.pure] at computed
-  repeat' (split at computed <;> try cases computed)
-  all_goals exact (passPendingDeposits ‹_›).trans of_data
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied computed
+  -- Each deposit applied keeps the unassigned positions, and the writes after them do too.
+  exact (foldlM_ok_invariant (UnassignedKept state)
+    (fun _ _ _ prior ok => prior.trans (applyPendingDeposit ok)) (refl state) run.applies).trans
+    of_data
 
 private theorem processEffectiveBalanceUpdates
     (computed : Consensus.processEffectiveBalanceUpdates state = .ok after) :
