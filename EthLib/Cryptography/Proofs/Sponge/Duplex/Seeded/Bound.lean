@@ -57,7 +57,7 @@ theorem simulateQ_fixDerivations_oracleChallenges (g : Root × Fin n → Z) (r :
 
 /-- Coins and hashes in the table world see only the hash cache. -/
 theorem map_run_tableImpl_romToDuplexRom (g : Root × Fin n → Z) {γ : Type}
-    (P : OracleComp (RomSpec Msg Dg) γ) (s : SimState Dg St Root n)
+    (P : OracleComp (RomSpec Msg Dg) γ) (s : SeedState Dg St Root n)
     (c : (Msg →ₒ Dg).QueryCache) :
     Prod.map id Prod.snd <$> (simulateQ (D.tableImpl g) (simulateQ romToDuplexRom P)).run (s, c) =ᵈ
       (simulateQ (Msg →ₒ Dg).romImpl P).run c := by
@@ -97,10 +97,10 @@ theorem isQueryBoundP_challenges (r : Root) :
 
 /-- Running the simulator against the hash and the table `g` is a run of the table world. -/
 theorem run_simulateQ_fixDerivations_run' (g : Root × Fin n → Z) {α : Type}
-    (X : OracleComp (DuplexRomSpec Msg Dg St) α) (s : SimState Dg St Root n)
+    (X : OracleComp (DuplexRomSpec Msg Dg St) α) (s : SeedState Dg St Root n)
     (c : (Msg →ₒ Dg).QueryCache) :
     (simulateQ (Msg →ₒ Dg).romImpl (simulateQ (fixDerivations g)
-        ((simulateQ D.simulator X).run' s))).run c =
+        ((simulateQ D.seedSim X).run' s))).run c =
       (fun z => (z.1, z.2.2)) <$> (simulateQ (D.tableImpl g) X).run (s, c) := by
   rw [StateT.run'_eq, simulateQ_map, simulateQ_map, StateT.run_map, run_simulateQ_tableImpl,
     Functor.map_map]
@@ -112,24 +112,24 @@ variable [Fintype Root]
 Here the first part ends with the flag up, or in a good state. -/
 theorem prEvent_tableImpl_le (g : Root × Fin n → Z) {β : Type}
     (P : OracleComp (DuplexRomSpec Msg Dg St) β)
-    (hP : ∀ w ∈ support ((simulateQ (D.tableImpl g) P).run (SimState.init, ∅)),
+    (hP : ∀ w ∈ support ((simulateQ (D.tableImpl g) P).run (SeedState.init, ∅)),
       w.2.1.bad = true ∨ ∃ iv, Good D g iv w.2)
     (root : β → Root) (post : β → List Z → OracleComp (RomSpec Msg Dg) Bool) :
     Pr{let z ← (simulateQ (Msg →ₒ Dg).romImpl (simulateQ (fixDerivations g)
-        ((simulateQ D.simulator (P >>= fun x => D.challenges (root x) >>= fun zs =>
-          simulateQ romToDuplexRom (post x zs))).run' SimState.init))).run ∅}[z.1 = true] ≤
+        ((simulateQ D.seedSim (P >>= fun x => D.challenges (root x) >>= fun zs =>
+          simulateQ romToDuplexRom (post x zs))).run' SeedState.init))).run ∅}[z.1 = true] ≤
       Pr{let z ← (simulateQ (Msg →ₒ Dg).romImpl (simulateQ (fixDerivations g)
-        ((simulateQ D.simulator P).run' SimState.init >>= fun x =>
+        ((simulateQ D.seedSim P).run' SeedState.init >>= fun x =>
           oracleChallenges (root x) >>= fun zs =>
             simulateQ ((Msg →ₒ Dg).withDerivationsLift (Root × Fin n) Z) (post x zs)))).run ∅}[
             z.1 = true] +
         Pr{let z ← (simulateQ (D.tableImpl g)
-          (P >>= fun x => D.challenges (root x))).run (SimState.init, ∅)}[z.2.1.bad = true] := by
+          (P >>= fun x => D.challenges (root x))).run (SeedState.init, ∅)}[z.2.1.bad = true] := by
   -- Both worlds run the first part in the table world.
   rw [run_simulateQ_fixDerivations_run', prEvent_map, simulateQ_bind (mx := P),
-    StateT.run_bind, simulateQ_bind (mx := (simulateQ D.simulator P).run' SimState.init),
+    StateT.run_bind, simulateQ_bind (mx := (simulateQ D.seedSim P).run' SeedState.init),
     simulateQ_bind (mx := simulateQ (fixDerivations g)
-      ((simulateQ D.simulator P).run' SimState.init)),
+      ((simulateQ D.seedSim P).run' SeedState.init)),
     StateT.run_bind, run_simulateQ_fixDerivations_run', bind_map_left,
     simulateQ_bind (mx := P), StateT.run_bind]
   dsimp only
@@ -172,8 +172,8 @@ theorem prEvent_challenges_le {ε : ℝ≥0∞}
         let zs ← D.challenges (root x)
         simulateQ romToDuplexRom (post x zs))}[b = true] ≤
       Pr{let b ← (simulateQ (SecretEncoding.idealImpl (Msg →ₒ Dg) (Root × Fin n) Z) (do
-          let x ← (simulateQ D.simulator (duplexHashQuery D.label >>= fun _ => B)).run'
-            SimState.init
+          let x ← (simulateQ D.seedSim (duplexHashQuery D.label >>= fun _ => B)).run'
+            SeedState.init
           let zs ← oracleChallenges (root x)
           simulateQ ((Msg →ₒ Dg).withDerivationsLift (Root × Fin n) Z) (post x zs))).run'
             (∅, ∅)}[b = true] +
@@ -205,7 +205,7 @@ theorem prEvent_challenges_le {ε : ℝ≥0∞}
       exact EvalDistEq.bind_const _ _
     rw [e1]
     exact (h.trans e2).symm
-  rw [h0.prEvent_eq, ← (D.run'_simulator_evalDistEq _).prEvent_eq]
+  rw [h0.prEvent_eq, ← (D.run'_seedSim_evalDistEq _).prEvent_eq]
   -- Draw the whole table of challenges first, in both worlds.
   simp only [StateT.run'_eq, prEvent_map]
   rw [prEvent_idealImpl_eq_bind_fixDerivations (P := fun b => b = true),
@@ -229,7 +229,7 @@ omit [Fintype Root] in
 /-- A fresh answer asks the challenge oracle at most once; its other queries draw coins. -/
 theorem isQueryBoundP_freshAnswer {q : (ChallengeSpec Msg Dg Root Z n).Domain → Prop}
     [DecidablePred q] (hq : ∀ k, ¬q (.inl (.inl k))) {k : ℕ} (hk : ∀ rj, q (.inr rj) → 0 < k)
-    (s : SimState Dg St Root n) (x : St) : IsQueryBoundP (D.freshAnswer s x) q k := by
+    (s : SeedState Dg St Root n) (x : St) : IsQueryBoundP (D.freshAnswer s x) q k := by
   have hl : ∀ {γ : Type} (oa : ProbComp γ),
       IsQueryBoundP (liftM oa : OracleComp (ChallengeSpec Msg Dg Root Z n) γ) q k :=
     fun oa => (isQueryBoundP_liftM_withDerivations hq oa).mono (Nat.zero_le _)
@@ -244,19 +244,19 @@ theorem isQueryBoundP_freshAnswer {q : (ChallengeSpec Msg Dg Root Z n).Domain �
 
 omit [Fintype Root] in
 /-- **One step of the simulator** asks the hash only for a hash, the challenges only for a call. -/
-theorem isQueryBoundP_simulator_step {q : (ChallengeSpec Msg Dg Root Z n).Domain → Prop}
+theorem isQueryBoundP_seedSim_step {q : (ChallengeSpec Msg Dg Root Z n).Domain → Prop}
     [DecidablePred q] (hq : ∀ k, ¬q (.inl (.inl k))) (t : (DuplexRomSpec Msg Dg St).Domain)
     {k : ℕ} (hh : ∀ m, t = .inr (.inl m) → q (.inl (.inr m)) → 0 < k)
-    (hc : ∀ x rj, t = .inr (.inr x) → q (.inr rj) → 0 < k) (s : SimState Dg St Root n) :
-    IsQueryBoundP ((D.simulator t).run s) q k := by
+    (hc : ∀ x rj, t = .inr (.inr x) → q (.inr rj) → 0 < k) (s : SeedState Dg St Root n) :
+    IsQueryBoundP ((D.seedSim t).run s) q k := by
   rcases t with j | m | x
-  · simp only [simulator, StateT.run_monadLift, monadLift_self]
+  · simp only [seedSim, StateT.run_monadLift, monadLift_self]
     exact (isQueryBoundP_bind_zero _ _ (isQueryBoundP_liftM_withDerivations hq _)
       fun _ => by simp).mono (Nat.zero_le _)
-  · simp only [simulator, StateT.run_mk]
+  · simp only [seedSim, StateT.run_mk]
     refine (isQueryBoundP_bind (n := k) (m := 0) ?_ fun _ _ => by simp).mono (by omega)
     exact (isQueryBoundP_query_iff _ _ _).mpr (hh m rfl)
-  · simp only [simulator, StateT.run_mk]
+  · simp only [seedSim, StateT.run_mk]
     split
     · simp
     · exact (isQueryBoundP_bind (n := k) (m := 0)
@@ -264,21 +264,21 @@ theorem isQueryBoundP_simulator_step {q : (ChallengeSpec Msg Dg Root Z n).Domain
 
 omit [Fintype Root] in
 /-- The simulator asks the challenge oracle at most once per duplexing call. -/
-theorem isQueryBoundP_simulator_challenge {β : Type} {B : OracleComp (DuplexRomSpec Msg Dg St) β}
+theorem isQueryBoundP_seedSim_challenge {β : Type} {B : OracleComp (DuplexRomSpec Msg Dg St) β}
     {N : ℕ} (hB : IsQueryBoundP B (isDuplexCallQuery (Dg := Dg) · = true) N)
-    (s : SimState Dg St Root n) :
-    IsQueryBoundP ((simulateQ D.simulator B).run s) (·.isRight = true) N :=
-  IsQueryBoundP.simulateQ_run_StateT_of_step hB (fun t s => D.isQueryBoundP_simulator_step
+    (s : SeedState Dg St Root n) :
+    IsQueryBoundP ((simulateQ D.seedSim B).run s) (·.isRight = true) N :=
+  IsQueryBoundP.simulateQ_run_StateT_of_step hB (fun t s => D.isQueryBoundP_seedSim_step
     (by simp) t (by rintro m rfl h; simp at h) (by rintro x rj rfl -; simp [isDuplexCallQuery]) s) s
 
 omit [Fintype Root] in
 /-- The simulator asks the hash at most as often as it is asked the hash. -/
-theorem isQueryBoundP_simulator_hash {β : Type} {B : OracleComp (DuplexRomSpec Msg Dg St) β}
+theorem isQueryBoundP_seedSim_hash {β : Type} {B : OracleComp (DuplexRomSpec Msg Dg St) β}
     {N : ℕ} (hB : IsQueryBoundP B (isDuplexHashQuery (Dg := Dg) · = true) N)
-    (s : SimState Dg St Root n) :
-    IsQueryBoundP ((simulateQ D.simulator B).run s) (isDerivHashQuery (Dg := Dg) (Z := Z) · = true)
+    (s : SeedState Dg St Root n) :
+    IsQueryBoundP ((simulateQ D.seedSim B).run s) (isDerivHashQuery (Dg := Dg) (Z := Z) · = true)
       N :=
-  IsQueryBoundP.simulateQ_run_StateT_of_step hB (fun t s => D.isQueryBoundP_simulator_step
+  IsQueryBoundP.simulateQ_run_StateT_of_step hB (fun t s => D.isQueryBoundP_seedSim_step
     (by simp [isDerivHashQuery]) t (by rintro m rfl -; simp [isDuplexHashQuery])
     (by rintro x rj rfl h; simp [isDerivHashQuery] at h) s) s
 

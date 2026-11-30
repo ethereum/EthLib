@@ -137,6 +137,26 @@ theorem IsDuplexCall.of_subset [XorOp Dg] [XorOp E] {iv : SpongeState Dg E C}
   obtain ⟨y, hy, B, hB, rfl⟩ := hx
   exact ⟨y, List.cons_subset_cons iv hs hy, B, hB, rfl⟩
 
+/-- **A duplexing call starts from `iv` or an earlier answer with the same capacity.**
+
+The block it absorbs is the one from that state to `x`, and it must be an allowed block. -/
+theorem isDuplexCall_iff [XorOp Dg] [XorOp E] [Zero Dg] [Zero E] [LawfulXor Dg] [LawfulXor E]
+    {iv : SpongeState Dg E C} {blocks : Dg × E → Prop} {hist : List (SpongeState Dg E C)}
+    {x : SpongeState Dg E C} :
+    IsDuplexCall iv blocks hist x ↔ ∃ y ∈ iv :: hist, y.2 = x.2 ∧ blocks (blockTo y x) := by
+  constructor
+  · rintro ⟨y, hy, B, hB, rfl⟩
+    exact ⟨y, hy, rfl, by rwa [blockTo_absorb]⟩
+  · rintro ⟨y, hy, hc, hB⟩
+    exact ⟨y, hy, _, hB, (absorb_blockTo hc).symm⟩
+
+/-- Whether a state is a duplexing call can be decided, when the allowed blocks can. -/
+instance [XorOp Dg] [XorOp E] [Zero Dg] [Zero E] [LawfulXor Dg] [LawfulXor E] [DecidableEq C]
+    (iv : SpongeState Dg E C) (blocks : Dg × E → Prop) [DecidablePred blocks]
+    (hist : List (SpongeState Dg E C)) (x : SpongeState Dg E C) :
+    Decidable (IsDuplexCall iv blocks hist x) :=
+  decidable_of_iff _ isDuplexCall_iff.symm
+
 /-- **The duplex discipline with a postcondition**, for an honest part over the random oracles.
 
 The list `hist` holds the answers of the duplexing calls so far, the most recent first.

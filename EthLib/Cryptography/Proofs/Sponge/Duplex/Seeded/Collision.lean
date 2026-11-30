@@ -42,7 +42,7 @@ theorem prEvent_capW_mem_le {ε : ℝ≥0∞}
 /-- The capacity of a fresh answer lies in a set `F` with chance at most `|F| · ε`. -/
 theorem prEvent_cap_tableAnswer_le {ε : ℝ≥0∞}
     (hcap : ∀ c, Pr{let w ← ($ᵗ W : ProbComp W)}[D.capW w = c] ≤ ε) (g : Root × Fin n → Z)
-    (s : SimState Dg St Root n) (x : St) (F : Finset Cp) :
+    (s : SeedState Dg St Root n) (x : St) (F : Finset Cp) :
     Pr{let y ← D.tableAnswer g s x}[D.cap y ∈ F] ≤ F.card * ε := by
   unfold tableAnswer
   split
@@ -54,14 +54,14 @@ theorem prEvent_cap_tableAnswer_le {ε : ℝ≥0∞}
     simpa using D.prEvent_capW_mem_le hcap F
 
 /-- At most two capacities per answered state are seen, and the one of the first states. -/
-theorem card_forb_le (s : SimState Dg St Root n) : (D.forb s).card ≤ 2 * s.log.length + 1 := by
+theorem card_forb_le (s : SeedState Dg St Root n) : (D.forb s).card ≤ 2 * s.log.length + 1 := by
   unfold forb
   refine (List.toFinset_card_le _).trans ?_
   simp only [List.length_append, List.length_map]
   rcases s.iv <;> simp <;> omega
 
 /-- A step whose outcomes keep the flag down raises it with chance zero. -/
-theorem prEvent_bad_eq_zero {σ : Type} {α : Type} (oa : ProbComp (α × SimState Dg St Root n × σ))
+theorem prEvent_bad_eq_zero {σ : Type} {α : Type} (oa : ProbComp (α × SeedState Dg St Root n × σ))
     (h : ∀ z ∈ support oa, z.2.1.bad = false) : Pr{let z ← oa}[z.2.1.bad = true] = 0 :=
   prEvent_eq_zero_of_forall_mem_support _ _ fun z hz hb => by simp [h z hz] at hb
 
@@ -71,13 +71,13 @@ Here the computation makes at most `N` duplexing calls. -/
 theorem prEvent_bad_le {ε : ℝ≥0∞} (hcap : ∀ c, Pr{let w ← ($ᵗ W : ProbComp W)}[D.capW w = c] ≤ ε)
     (g : Root × Fin n → Z) {α : Type} (X : OracleComp (DuplexRomSpec Msg Dg St) α) {N : ℕ}
     (hX : IsQueryBoundP X (isDuplexCallQuery (Dg := Dg) · = true) N) :
-    Pr{let z ← (simulateQ (D.tableImpl g) X).run (SimState.init, ∅)}[z.2.1.bad = true] ≤
+    Pr{let z ← (simulateQ (D.tableImpl g) X).run (SeedState.init, ∅)}[z.2.1.bad = true] ≤
       N * (2 * N * ε) := by
   -- The budget left and the answered states add up to at most `N`.
   refine prEvent_bad_le_of_isQueryBound (impl := D.tableImpl g)
-    (fun b (s : SimState Dg St Root n × (Msg →ₒ Dg).QueryCache) => s.1.log.length + b ≤ N)
-    (fun s => s.1.bad = true) (fun b => b * (2 * N * ε)) ?_ ?_ hX (by simp [SimState.init])
-    (by simp [SimState.init])
+    (fun b (s : SeedState Dg St Root n × (Msg →ₒ Dg).QueryCache) => s.1.log.length + b ≤ N)
+    (fun s => s.1.bad = true) (fun b => b * (2 * N * ε)) ?_ ?_ hX (by simp [SeedState.init])
+    (by simp [SeedState.init])
   · rintro t b ⟨s, c⟩ hq hinv - z hz -
     rcases t with k | m | x
     · rw [D.tableImpl_coin g k s c hz]
