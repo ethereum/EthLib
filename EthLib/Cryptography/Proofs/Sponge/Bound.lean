@@ -93,14 +93,20 @@ theorem coll_congr {H : Finset (List (Dg × E))} {K : List C} {c c' : ACache Msg
     (h : ∀ β, c' (.inr β) = c (.inr β)) : Coll H K c' ↔ Coll H K c := by
   simp only [Coll, h]
 
+omit [DecidableEq Dg] [DecidableEq E] [DecidableEq Msg] [SampleableType Dg] [SampleableType E] in
+/-- The second part of a uniform pair lands in a list with chance at most its length over `|C|`. -/
+theorem prEvent_snd_mem_le [DecidableEq C] {X : Type} [SampleableType X] (L : List C) :
+    Pr{let t ← $ᵗ (X × C)}[t.2 ∈ L] ≤ L.length / (Fintype.card C : ℝ≥0∞) :=
+  SampleableType.prEvent_uniformSample_prod_le_of_forall_fst (fun t : X × C => t.2 ∈ L)
+    fun _ => by
+      simpa [List.mem_iff_get, eq_comm] using
+        SampleableType.prEvent_uniformSample_exists_eq_le L.get
+
 omit [DecidableEq Dg] [DecidableEq E] [DecidableEq Msg] in
 /-- The capacity of a uniform state lands in a list with chance at most its length over `|C|`. -/
 theorem prEvent_cap_mem_le [DecidableEq C] (L : List C) :
     Pr{let t ← $ᵗ (SpongeState Dg E C)}[t.2 ∈ L] ≤ L.length / (Fintype.card C : ℝ≥0∞) :=
-  SampleableType.prEvent_uniformSample_prod_le_of_forall_fst (fun t : SpongeState Dg E C => t.2 ∈ L)
-    fun _ => by
-      simpa [List.mem_iff_get, eq_comm] using
-        SampleableType.prEvent_uniformSample_exists_eq_le L.get
+  prEvent_snd_mem_le L
 
 /-- **From a cache without a collision, a path value rarely makes one.**
 
