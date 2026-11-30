@@ -1467,6 +1467,8 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, proofs that unfold `intrinsicGas`, `baseCost`, `dataCost`, `createCost` or `accessListCost` to their old formulas, by `rfl`, `unfold` or `simp`, now rewrite with `intrinsicGas_eq`, `baseCost_eq`, `dataCost_eq`, `createCost_eq` or `accessListCost_eq_sum` from `EthLib.Execution.Proofs.Transactions.Validity`.
+
 - In Lean, `Store.isFutureSlot`, `Store.isWithinSlotRange` and `Store.isPastSlot` now compare the message slot with the slot of the adjusted clock before converting any slot to milliseconds.
   For example, block gossip can now return `IGNORE` instead of an overflow when the start time of the block's slot does not fit in 64 bits.
   `Store.isFutureEpoch` returns true instead of an underflow when the clock plus the maximum gossip disparity is before genesis.
