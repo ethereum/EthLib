@@ -3,6 +3,8 @@ module
 public import EthLib.Cryptography.Proofs.ProjectionInLaw
 public import EthLib.Cryptography.Proofs.Sponge.Absorb
 public import EthLib.Cryptography.Proofs.Sponge.Games
+public import EthLib.Cryptography.Proofs.OneCallPermutation
+public import EthLib.Cryptography.Proofs.Sponge.Unfold
 
 /-!
 # Proofs: the real world of the sponge over independent answers
@@ -31,11 +33,8 @@ variable {Dg E C Msg : Type} [XorOp Dg] [XorOp E]
 
 /-- The calls of a game, with each hash call replaced by the calls of the sponge. -/
 def toPerm (P : Padding Msg (Dg × E)) (iv : SpongeState Dg E C) :
-    QueryImpl (GameSpec (SpongeState Dg E C) Msg Dg) (PermComp (SpongeState Dg E C))
-  | .inl t => liftM ((unifSpec + PermSpec (SpongeState Dg E C)).query t)
-  | .inr m => (sponge (Dg := Dg) P iv (fun x => liftM
-      ((unifSpec + PermSpec (SpongeState Dg E C)).query (.inr (.inl x)))) m :
-        PermComp (SpongeState Dg E C) Dg)
+    QueryImpl (GameSpec (SpongeState Dg E C) Msg Dg) (PermComp (SpongeState Dg E C)) :=
+  gameToPerm (sponge P iv forward)
 
 /-- **The real world unfolds into the permutation model.** -/
 theorem simulateQ_permImpl_toPerm (P : Padding Msg (Dg × E)) (iv : SpongeState Dg E C)
@@ -43,43 +42,24 @@ theorem simulateQ_permImpl_toPerm (P : Padding Msg (Dg × E)) (iv : SpongeState 
     (oa : OracleComp (GameSpec (SpongeState Dg E C) Msg Dg) α) :
     simulateQ (permImpl π) (simulateQ (toPerm P iv) oa) =
       simulateQ (realImpl (spongeHash P iv) π) oa := by
-  refine QueryImpl.simulateQ_simulateQ_eq_of_apply (fun t => ?_) oa
-  rcases t with t | m
-  · rcases t with n | x | y
-    · rfl
-    · simp [toPerm]
-      rfl
-    · simp [toPerm]
-      rfl
-  · simp only [toPerm, sponge, simulateQ_map, simulateQ_absorbAll]
-    change SpongeState.out <$> absorbAll (fun x => (pure (π x) : ProbComp _)) iv (P.pad m) =
-      pure (spongeHash P iv π m)
-    rw [absorbAll_pure, map_pure]
-    rfl
+  refine simulateQ_permImpl_gameToPerm (fun m => ?_) oa
+  simp only [sponge, simulateQ_map, simulateQ_absorbAll]
+  change SpongeState.out <$> absorbAll (fun x => (pure (π x) : ProbComp _)) iv (P.pad m) =
+    pure (spongeHash P iv π m)
+  rw [absorbAll_pure, map_pure]
+  rfl
 
 /-- **A game of cost `N` unfolds into at most `N` calls of the permutation.** -/
 theorem isQueryBoundP_toPerm (P : Padding Msg (Dg × E)) (iv : SpongeState Dg E C) {α : Type}
     {oa : OracleComp (GameSpec (SpongeState Dg E C) Msg Dg) α} {N : ℕ}
     (hN : WithinCost (fun m => (P.pad m).length) oa N) :
     IsQueryBoundP (simulateQ (toPerm P iv) oa) (·.isRight = true) N := by
-  induction oa using OracleComp.inductionOn generalizing N with
-  | pure x => exact isQueryBoundP_pure _ _ _
-  | query_bind t k ih =>
-    rw [WithinCost, isQueryBound_query_bind_iff] at hN
-    obtain ⟨hle, hk⟩ := hN
-    rw [simulateQ_query_bind]
-    have hstep : IsQueryBoundP (toPerm P iv t) (·.isRight = true)
-        (queryCost (fun m => (P.pad m).length) t) := by
-      rcases t with (n | q) | m
-      · exact (isQueryBoundP_query_iff _ _ _).2 (by simp)
-      · exact (isQueryBoundP_query_iff _ _ _).2 (by simp [queryCost])
-      · have h := isQueryBoundP_bind (m := 0) (isQueryBoundP_absorbAll iv (P.pad m))
-          fun s _ => isQueryBoundP_pure (spec := unifSpec + PermSpec (SpongeState Dg E C))
-            (fun t => t.isRight = true) (SpongeState.out s) 0
-        rw [Nat.add_zero, bind_pure_comp] at h
-        exact h
-    have := isQueryBoundP_bind hstep fun u _ => ih u (hk u)
-    rwa [Nat.add_sub_cancel' hle] at this
+  refine isQueryBoundP_gameToPerm (fun m => ?_) hN
+  have h := isQueryBoundP_bind (m := 0) (isQueryBoundP_absorbAll iv (P.pad m))
+    fun s _ => isQueryBoundP_pure (spec := unifSpec + PermSpec (SpongeState Dg E C))
+      (fun t => t.isRight = true) (SpongeState.out s) 0
+  rw [Nat.add_zero, bind_pure_comp] at h
+  exact h
 
 /-! ## The switch to independent answers -/
 
@@ -93,9 +73,9 @@ theorem simulateQ_indepPermImpl_toPerm {α : Type}
     simulateQ indepPermImpl (simulateQ (toPerm P iv) oa) = simulateQ (funImpl P iv) oa := by
   refine QueryImpl.simulateQ_simulateQ_eq_of_apply (fun t => ?_) oa
   rcases t with t | m
-  · simp [toPerm]
+  · simp [toPerm, gameToPerm]
     rfl
-  · simp only [toPerm, sponge, simulateQ_map, simulateQ_absorbAll]
+  · simp only [toPerm, gameToPerm, sponge, simulateQ_map, simulateQ_absorbAll]
     rfl
 
 /-- **A uniform permutation answers as independent values, up to the birthday bound.**

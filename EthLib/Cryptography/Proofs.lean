@@ -65,6 +65,7 @@ public import EthLib.Cryptography.Proofs.Sponge.Commute
 public import EthLib.Cryptography.Proofs.Sponge.Fresh
 public import EthLib.Cryptography.Proofs.Sponge.Ideal
 public import EthLib.Cryptography.Proofs.Sponge.Real
+public import EthLib.Cryptography.Proofs.Sponge.Unfold
 public import EthLib.Cryptography.Proofs.Sponge.Switch
 public import EthLib.Cryptography.Proofs.Sponge.Bound
 public import EthLib.Cryptography.Proofs.Sponge.Agree
@@ -88,6 +89,7 @@ public import EthLib.Cryptography.Proofs.Sponge.Duplex.Seeded.Good
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Seeded.Collision
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Seeded.Bound
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Verifier
+public import EthLib.Cryptography.Proofs.Sponge.Duplex.Unfold
 public import EthLib.Cryptography.Proofs.TaggedLazyPermutation
 public import EthLib.Cryptography.Proofs.ProgrammedPermutation
 public import EthLib.Cryptography.Proofs.DerivationTable
