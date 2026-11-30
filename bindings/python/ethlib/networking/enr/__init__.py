@@ -1,6 +1,6 @@
 """Ethereum Node Records, from EIP-778, with the "v4" identity scheme."""
 
-from typing import NamedTuple
+from typing import Final, NamedTuple
 
 from ethlib import consensus
 
@@ -15,7 +15,7 @@ from ethlib.errors import EnrError
 # Each function decodes the record first.
 # A rejected record or a malformed text raises `EnrError`.
 # It is a `ValueError` with the code of the Lean error.
-MAX_RECORD_SIZE = _native.ENR_MAX_RECORD_SIZE
+MAX_RECORD_SIZE: Final = _native.ENR_MAX_RECORD_SIZE
 
 
 def from_text(text: str) -> bytes:

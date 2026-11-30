@@ -1,15 +1,17 @@
 """ERC-2335 keystores: writing, decryption and the Unicode password preparation."""
 
+from typing import Final
+
 from ethlib.cryptography import _native
 from ethlib.errors import KeystoreError
 
 # Default bound on the modeled buffers of key derivation: 2^30 bytes.
 # The ERC-2335 scrypt example needs about a quarter of it.
-MAX_MEMORY = 2**30
+MAX_MEMORY: Final = 2**30
 
 # Default work bound of key derivation, in SHA-256 compressions and Salsa20/8 cores of 64 bytes.
 # 2^24 is about twice the ERC-2335 scrypt example.
-MAX_WORK = 2**24
+MAX_WORK: Final = 2**24
 
 
 def nfkd(text: str) -> str:

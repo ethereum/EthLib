@@ -161,7 +161,8 @@ def check_upstream(archive: Path, bls_archive: Path, root: Path = ROOT) -> tuple
     if sha256_file(bls_archive) != archives[BLS_TESTS].sha256:
         return [f"{bls_archive}: not the pinned bls12-381-tests archive"], 0
     upstream = upstream_digests(archive) | bls_tests_digests(bls_archive)
-    errors, own = [], 0
+    errors: list[str] = []
+    own = 0
     # A missing manifest is reported by `check_local`, which always runs.
     for d in pinned_dirs(root):
         if not (d / "SHA256SUMS").is_file():

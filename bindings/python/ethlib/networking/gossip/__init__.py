@@ -14,3 +14,11 @@ def message_id(fork: str, topic: bytes, data: bytes, *, max_payload_size: int) -
 def decode_payload(max_payload_size: int, type_bound: int, data: bytes) -> bytes:
     """The SSZ bytes of the data of a message, given the payload cap and its type's size bound."""
     return _native.gossip_decode_payload(max_payload_size, type_bound, data)
+
+
+__all__ = [
+    "decode_payload",
+    "message_id",
+    "router",
+    "rpc",
+]

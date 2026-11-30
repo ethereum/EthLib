@@ -3,6 +3,7 @@
 # Both hash with Keccak-256, and a secured trie hashes each key before it becomes a path.
 
 from collections.abc import Sequence
+from typing import Any
 
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
@@ -37,7 +38,7 @@ def verify_range(
     return _native.trie_verify_range(root, start, list(entries), list(proof))
 
 
-def verify_account_proof(state_root: bytes, answer: dict) -> list[bool] | None:
+def verify_account_proof(state_root: bytes, answer: dict[str, Any]) -> list[bool] | None:
     """Check an answer of `eth_getProof` against a 32-byte state root, slot by slot."""
     # The answer is the `result` object of the response.
     # Its fields are those of `AccountProof` of execution-apis, and Lean reads their patterns.

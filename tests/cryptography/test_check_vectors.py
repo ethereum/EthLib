@@ -7,14 +7,19 @@ import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from typing import TYPE_CHECKING, override
 
 HERE = Path(__file__).resolve().parent
 
 # Load the check by path: `tests/cryptography` is not a package.
-spec = importlib.util.spec_from_file_location("check_vectors", HERE / "check_vectors.py")
-assert spec and spec.loader
-check_vectors = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(check_vectors)
+# The type checker resolves it by name instead, since its configuration lists the directory.
+if TYPE_CHECKING:
+    import check_vectors
+else:
+    spec = importlib.util.spec_from_file_location("check_vectors", HERE / "check_vectors.py")
+    assert spec and spec.loader
+    check_vectors = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(check_vectors)
 
 
 def write_suite(root: Path, name: str, cases: dict[str, bytes]) -> None:
@@ -29,7 +34,8 @@ def write_suite(root: Path, name: str, cases: dict[str, bytes]) -> None:
 
 
 class CheckLocal(unittest.TestCase):
-    def setUp(self):
+    @override
+    def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         write_suite(self.root, "bls", {"sign/case_0": b"bls 0"})
@@ -37,7 +43,8 @@ class CheckLocal(unittest.TestCase):
         write_suite(self.root, "secp256k1", {"verify/case_0": b"secp256k1 0"})
         write_suite(self.root, "secp256r1", {"verify/case_0": b"secp256r1 0"})
 
-    def tearDown(self):
+    @override
+    def tearDown(self) -> None:
         self.tmp.cleanup()
 
     def errors(self) -> list[str]:

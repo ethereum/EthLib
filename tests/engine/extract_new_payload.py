@@ -3,7 +3,7 @@
 import json
 import sys
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 # The exceptions that the checks before execution can find.
 STATIC = (
@@ -26,7 +26,7 @@ MAX_PARAMS = 8_000
 AMSTERDAM: Final = ("Amsterdam", "BPO2ToAmsterdamAtTime15k")
 
 
-def _typed(payload: dict) -> bool:
+def _typed(payload: dict[str, Any]) -> bool:
     """Whether a payload holds a typed transaction, whose first byte is a type below 0x80."""
     return any(int(tx[2:4], 16) < 0x80 for tx in payload["params"][0].get("transactions", []))
 

@@ -121,7 +121,7 @@ ignore-words-list = "bu,caf,datas,ommit,reencode,ser,statu"
 [tool.ty.environment]
 python-version = "3.12"
 # The package, and the directories whose modules the suites and the scripts import by bare name.
-root = ["bindings/python", "bindings/python/tests", "scripts"]
+root = ["bindings/python", "bindings/python/tests", "scripts", "tests/cryptography"]
 
 [tool.ty.src]
 # The SSZ limit and proof generators import ssz-specs as `ssz`, which resolves here to the tests.

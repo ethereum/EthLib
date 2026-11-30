@@ -38,3 +38,13 @@ def compute_merkle_proof(
 def merkleize_chunks(chunks: Sequence[bytes], limit: int | None = None) -> bytes:
     """The root of 32-byte chunks, padded to a power of two at least the limit or else the count."""
     return _native.ssz_merkleize_chunks(list(chunks), limit)
+
+
+__all__ = [
+    "compute_merkle_proof",
+    "deserialize",
+    "get_generalized_index",
+    "hash_tree_root",
+    "merkleize_chunks",
+    "serialize",
+]
