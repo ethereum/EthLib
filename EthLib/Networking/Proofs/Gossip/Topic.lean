@@ -133,9 +133,10 @@ theorem parseTopic_eq_ok_iff (topic : String) (digest : Vector UInt8 4) (name : 
       topicString digest name = topic ∧ '/' ∉ name.toList := by
   refine ⟨fun h => ?_, fun ⟨h, hs⟩ => h ▸ parseTopic_topicString digest hs⟩
   unfold parseTopic at h
-  -- Only the path returning the digest and the slash-free name can give `.ok`.
   repeat' split at h
+  -- Only the path returning the digest and the slash-free name can give `.ok`.
   all_goals try (solve | cases h)
+  -- Name what each decision returns, in the order of the parser.
   rename_i rest hrest _ d hd _ body hbody _ chars hchars hslash
   cases h
   refine ⟨?_, by simpa using hslash⟩
