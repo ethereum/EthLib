@@ -383,8 +383,8 @@ private theorem keeps_foldlM_createEther {α : Type} {f : α → Address} {g : �
     {xs : List α} {start tx : TransactionState}
     (h : xs.foldlM (fun tx x => tx.createEther fork (f x) (g x)) start = .ok tx) :
     Keeps fork start tx :=
-  Base.foldlM_ok_invariant (fun tx => Keeps fork start tx)
-    (fun _ _ _ fit step => fit.trans (keeps_createEther step)) (.refl start) h
+  Base.foldlM_ok_rel (Keeps fork) Keeps.refl Keeps.trans
+    (fun _ _ _ step => keeps_createEther step) h
 
 /-- The DAO transfer carries the codes. -/
 private theorem Carried.daoTransfer {pre : State} {config : ChainConfig} {number : Nat}
@@ -393,8 +393,8 @@ private theorem Carried.daoTransfer {pre : State} {config : ChainConfig} {number
   unfold Blocks.daoTransfer at h
   split at h
   · refine carried.onBlock (fun tx hdao => ?_) h
-    exact Base.foldlM_ok_invariant (fun tx' => Keeps fork (.ofBlock start) tx')
-      (fun _ _ _ fit step => fit.trans (keeps_moveEther step)) (.refl _) hdao
+    exact Base.foldlM_ok_rel (Keeps fork) Keeps.refl Keeps.trans
+      (fun _ _ _ step => keeps_moveEther step) hdao
   · cases h
     exact carried
 

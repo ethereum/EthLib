@@ -98,8 +98,9 @@ theorem BodyState.supply_join {body body' : BodyState} {tx : TransactionState}
 /-- The DAO transfer moves ether, and so keeps the supply. -/
 theorem supply_applyDaoFork {tx tx' : TransactionState} (h : applyDaoFork fork tx = .ok tx') :
     tx'.supply = tx.supply :=
-  foldlM_ok_invariant (fun mid : TransactionState => mid.supply = tx.supply)
-    (fun _ _ _ hmid hstep => (TransactionState.supply_moveEther hstep).trans hmid) rfl h
+  foldlM_ok_rel (fun a b : TransactionState => b.supply = a.supply)
+    (fun _ => rfl) (fun one two => two.trans one)
+    (fun _ _ _ hstep => TransactionState.supply_moveEther hstep) h
 
 /-- The DAO transfer of a block keeps the supply, whether it runs or not.
 

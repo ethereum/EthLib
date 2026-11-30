@@ -296,9 +296,8 @@ theorem sameSizes_updateEffectiveBalance {index : Nat}
 theorem sameSizes_processEffectiveBalanceUpdates
     (computed : processEffectiveBalanceUpdates state = .ok after) : SameSizes state after := by
   unfold processEffectiveBalanceUpdates at computed
-  exact foldlM_ok_invariant (SameSizes state)
-    (fun _ _ _ sizes step => sizes.trans (sameSizes_updateEffectiveBalance step))
-    (SameSizes.refl state) computed
+  exact foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
+    (fun _ _ _ step => sameSizes_updateEffectiveBalance step) computed
 
 /-- A property holds after the pass when it holds before and each update of one balance keeps it.
 
@@ -564,13 +563,10 @@ theorem processRegistryUpdates_activationEpochs {config : Config}
     · exact (getValidatorActivationChurnLimit_le limitOk).2
     · exact ⟨limit, limitOk, UInt64.le_refl _⟩
   -- The first pass leaves every input activation epoch and the current epoch unchanged.
-  have kept := foldlM_ok_invariant
-    (fun next : BeaconState preset fork => next.slot = state.slot ∧
-      ∀ index, activationEpochAt next index = activationEpochAt state index)
-    (fun _ _ _ holds step => by
-      obtain ⟨slot, epochs⟩ := updateRegistryEntry_activationEpochs step
-      exact ⟨slot.trans holds.1, fun index => (epochs index).trans (holds.2 index)⟩)
-    ⟨rfl, fun _ => rfl⟩ first
+  have kept := foldlM_ok_rel (fun a b : BeaconState preset fork => b.slot = a.slot ∧
+      ∀ i, activationEpochAt b i = activationEpochAt a i) (fun _ => ⟨rfl, fun _ => rfl⟩)
+    (fun one two => ⟨two.1.trans one.1, fun i => (two.2 i).trans (one.2 i)⟩)
+    (fun _ _ _ ok => updateRegistryEntry_activationEpochs ok) first
   obtain ⟨_, unchanged, written⟩ := foldlM_activateValidator_activationEpochs last
   refine ⟨updated, churn, limit, first, churnOk, limitOk, List.length_take_le .., ?_, ?_, ?_, ?_,
     ?_⟩
@@ -713,9 +709,8 @@ theorem sameSizes_processRegistryUpdates {config : Config}
       (SameSizes.refl state) computed
   obtain ⟨updated, _, updatedOk, _, activated⟩ :=
     processRegistryUpdates_ok_of_lt_electra (Nat.lt_of_not_le electra) computed
-  have first := foldlM_ok_invariant (SameSizes state)
-    (fun _ _ _ sizes step => sizes.trans (sameSizes_updateRegistryEntry step))
-    (SameSizes.refl state) updatedOk
+  have first := foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
+    (fun _ _ _ step => sameSizes_updateRegistryEntry step) updatedOk
   exact foldlM_ok_invariant (SameSizes state)
     (fun _ _ _ sizes step => sizes.trans (sameSizes_activateValidator step)) first activated
 
@@ -762,12 +757,10 @@ theorem sameSizes_processSlashings (computed : processSlashings state = .ok afte
   split at computed
   · simp only [bind_ok_iff] at computed
     obtain ⟨_, _, applied⟩ := computed
-    exact foldlM_ok_invariant (SameSizes state)
-      (fun _ _ _ sizes step => sizes.trans (sameSizes_applySlashingPenaltyElectra step))
-      (SameSizes.refl state) applied
-  · exact foldlM_ok_invariant (SameSizes state)
-      (fun _ _ _ sizes step => sizes.trans (sameSizes_applySlashingPenalty step))
-      (SameSizes.refl state) computed
+    exact foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
+      (fun _ _ _ step => sameSizes_applySlashingPenaltyElectra step) applied
+  · exact foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
+      (fun _ _ _ step => sameSizes_applySlashingPenalty step) computed
 
 /-! ## Balances after the slashings -/
 

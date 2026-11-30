@@ -585,23 +585,20 @@ private theorem guardedReplay_consolidationRequest {x : ForkedBeaconState preset
       subst inA
       exact ⟨_, siteIn grows, rest⟩
 
+private theorem keptTrans {f : Fork} {a b c : BeaconState preset f}
+    (one : RegistryLifecycle a b ∧ EffectiveKept a b)
+    (two : RegistryLifecycle b c ∧ EffectiveKept b c) :
+    RegistryLifecycle a c ∧ EffectiveKept a c :=
+  ⟨one.1.trans two.1, effectiveKept_trans one.2 two.2 one.1.size_le⟩
+
 /-- A fold whose steps keep the lifecycle and the effective balances keeps both. -/
 private theorem keptFold {fork : Fork} {α ε : Type}
     {step : BeaconState preset fork → α → Except ε (BeaconState preset fork)}
     (each : ∀ a item b, step a item = .ok b → RegistryLifecycle a b ∧ EffectiveKept a b)
     {items : List α} {a b : BeaconState preset fork} (ok : items.foldlM step a = .ok b) :
     RegistryLifecycle a b ∧ EffectiveKept a b :=
-  foldlM_ok_invariant (fun u => RegistryLifecycle a u ∧ EffectiveKept a u)
-    (fun u item u' held one => by
-      obtain ⟨life, kept⟩ := each u item u' one
-      exact ⟨held.1.trans life, effectiveKept_trans held.2 kept held.1.size_le⟩)
-    ⟨.refl a, effectiveKept_refl a⟩ ok
-
-private theorem keptTrans {f : Fork} {a b c : BeaconState preset f}
-    (one : RegistryLifecycle a b ∧ EffectiveKept a b)
-    (two : RegistryLifecycle b c ∧ EffectiveKept b c) :
-    RegistryLifecycle a c ∧ EffectiveKept a c :=
-  ⟨one.1.trans two.1, effectiveKept_trans one.2 two.2 one.1.size_le⟩
+  foldlM_ok_rel (fun a b => RegistryLifecycle a b ∧ EffectiveKept a b)
+    (fun a => ⟨.refl a, effectiveKept_refl a⟩) keptTrans each ok
 
 private theorem keptSame {f : Fork} {a b : BeaconState preset f}
     (same : b.validators = a.validators) : RegistryLifecycle a b ∧ EffectiveKept a b :=

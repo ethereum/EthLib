@@ -131,8 +131,7 @@ private theorem joined_processBlock {engine : ExecutionEngine preset fork}
       (each : ∀ a x b, step a x = .ok b → Joined preset.MAX_EFFECTIVE_BALANCE.toNat a b)
       {items : List α} {a b : BeaconState preset fork} (ok : items.foldlM step a = .ok b) :
       Joined preset.MAX_EFFECTIVE_BALANCE.toNat a b :=
-    foldlM_ok_invariant (Joined preset.MAX_EFFECTIVE_BALANCE.toNat a)
-      (fun _ _ _ before stepped => trans before (each _ _ _ stepped)) (refl a) ok
+    foldlM_ok_rel (Joined preset.MAX_EFFECTIVE_BALANCE.toNat) refl trans each ok
   obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
   have head : Joined preset.MAX_EFFECTIVE_BALANCE.toNat state input :=
     started.step_of _ refl trans

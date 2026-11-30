@@ -51,8 +51,7 @@ theorem PartialsSame.foldlM {fork : Fork} {state after : BeaconState preset fork
     {step : BeaconState preset fork → α → Except ε _}
     (frame : ∀ s x s', step s x = .ok s' → PartialsSame s s') {items : List α}
     (computed : items.foldlM step state = .ok after) : PartialsSame state after :=
-  foldlM_ok_invariant (PartialsSame state)
-    (fun _ _ _ before ok => before.trans (frame _ _ _ ok)) (PartialsSame.refl state) computed
+  foldlM_ok_rel PartialsSame PartialsSame.refl PartialsSame.trans frame computed
 
 /-- Equal queue fields among the departure queues give the same queue of partial withdrawals. -/
 theorem pendingPartialWithdrawals_eq_of_queues {fork : Fork}
@@ -137,10 +136,9 @@ theorem rewards_departureQueues {fork : Fork} {s t : BeaconState preset fork}
   · cases ok; rfl
   simp only [bind_ok_iff] at ok
   obtain ⟨_, _, _, _, folded⟩ := ok
-  refine foldlM_ok_invariant (fun t => departureQueues electra t = departureQueues electra s)
-    ?_ rfl folded
-  intro a deltas b kept stepped
-  exact (allDeltas_departureQueues electra stepped).trans kept
+  exact foldlM_ok_rel (fun a b => departureQueues electra b = departureQueues electra a)
+    (fun _ => rfl) (fun one two => two.trans one)
+    (fun _ _ _ ok => allDeltas_departureQueues electra ok) folded
 
 /-- Epoch slashing penalties debit balances without spending departure capacity. -/
 theorem slashingPenalties_departureQueues {fork : Fork} {s t : BeaconState preset fork}

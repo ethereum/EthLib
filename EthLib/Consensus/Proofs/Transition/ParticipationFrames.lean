@@ -37,8 +37,7 @@ theorem ParticipationKept.trans (one : ParticipationKept first second)
 theorem ParticipationKept.foldlM {α ε : Type} {step : BeaconState preset fork → α → Except ε _}
     (each : ∀ a x b, step a x = .ok b → ParticipationKept a b) {items : List α}
     (computed : items.foldlM step first = .ok second) : ParticipationKept first second :=
-  (foldlM_ok_steps ParticipationKept ParticipationKept.refl ParticipationKept.trans each
-    computed).1
+  foldlM_ok_rel ParticipationKept ParticipationKept.refl ParticipationKept.trans each computed
 
 /-- A step that keeps the flags at each position below the earlier size of the registry. -/
 def ParticipationKeptBelow (state after : BeaconState preset fork) : Prop :=

@@ -86,8 +86,7 @@ private theorem Kept.trans {u : BeaconState preset fork} (one : Kept s t) (two :
 private theorem Kept.foldlM {α ε : Type} {step : BeaconState preset fork → α → Except ε _}
     (kept : ∀ a x b, step a x = .ok b → Kept a b) {items : List α}
     (computed : items.foldlM step s = .ok t) : Kept s t :=
-  foldlM_ok_invariant (Kept s) (fun _ _ _ before ok => before.trans (kept _ _ _ ok))
-    (Kept.refl s) computed
+  foldlM_ok_rel Kept Kept.refl Kept.trans kept computed
 
 /-- A step that keeps the registry size and the lists keeps the facts. -/
 private theorem Kept.listed (kept : Kept s t) (listed : Listed s) : Listed t := by
@@ -466,8 +465,7 @@ theorem BlockKept.trans {u : BeaconState preset fork} (one : BlockKept s t)
 private theorem BlockKept.foldlM {α ε : Type} {step : BeaconState preset fork → α → Except ε _}
     (kept : ∀ a x b, step a x = .ok b → BlockKept a b) {items : List α}
     (computed : items.foldlM step s = .ok t) : BlockKept s t :=
-  foldlM_ok_invariant (BlockKept s) (fun _ _ _ before ok => before.trans (kept _ _ _ ok))
-    (BlockKept.refl s) computed
+  foldlM_ok_rel BlockKept BlockKept.refl BlockKept.trans kept computed
 
 /-- A step that writes none of the four fields keeps the history, the carry and the scores. -/
 private theorem BlockKept.of_eq (roots : t.historicalRoots = s.historicalRoots := by rfl)

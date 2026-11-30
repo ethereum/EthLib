@@ -3079,8 +3079,7 @@ private theorem CapStep.requests {f : Fork} {s t : BeaconState preset f}
   have fold {α : Type} {step : BeaconState preset f → α → Except TransitionError _}
       (kept : ∀ a x b, step a x = .ok b → R a b)
       {a b : BeaconState preset f} {xs : List α} (ok : xs.foldlM step a = .ok b) : R a b :=
-    foldlM_ok_invariant (R a)
-      (fun _ _ _ previous computed => trans previous (kept _ _ _ computed)) (refl a) ok
+    foldlM_ok_rel R refl trans kept ok
   simp only [processExecutionRequests, bind_ok_iff, ← Array.foldlM_toList] at ok
   obtain ⟨deposited, deposits, withdrawn, withdrawals, consolidations⟩ := ok
   exact trans (fold (fun _ _ _ => CapStep.depositRequest) deposits)
@@ -3553,7 +3552,7 @@ private theorem CapStepR.block {f : Fork} {s t : BeaconState preset f}
   have foldP {α : Type} {step : BeaconState preset f → α → Except TransitionError _}
       (each : ∀ a x b, step a x = .ok b → P a b)
       {a b : BeaconState preset f} {items : List α} (ok : items.foldlM step a = .ok b) :
-      P a b := (foldlM_ok_steps P reflP (fun one two => transP one two) each ok).1
+      P a b := foldlM_ok_rel P reflP (fun one two => transP one two) each ok
   obtain ⟨_, _, _, proposersOk, slashingsOk, attestedOk, rest⟩ :=
     processOperations_folds_of P reflP (fun one two => transP one two)
       (fun ok => ⟨(CapStepR.processDeposit ok).1,

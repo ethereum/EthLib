@@ -98,8 +98,7 @@ private theorem SlashedKept.foldlM {fork : Fork} {α ε : Type}
     (keeps : ∀ s x t, step s x = .ok t → SlashedKept s t)
     {items : List α} {state after : BeaconState preset fork}
     (ok : items.foldlM step state = .ok after) : SlashedKept state after :=
-  foldlM_ok_invariant (SlashedKept state)
-    (fun _ _ _ before computed => before.trans (keeps _ _ _ computed)) (.refl state) ok
+  foldlM_ok_rel SlashedKept SlashedKept.refl SlashedKept.trans keeps ok
 
 /-- A step keeps the keys before it and changes slashed flags only at its targets.
 
@@ -344,10 +343,10 @@ private theorem block_backed {fork : Fork} {state after : BeaconState preset for
     proposersOk).trans (BlockFrame.foldlM (fun _ _ _ ok => frame_processAttesterSlashing ok)
       attestersOk)).pubkeysPrefix
   have size : slashed.validators.data.size = state.validators.data.size := by
-    rw [(foldlM_ok_steps SameSizes SameSizes.refl SameSizes.trans
-        (fun _ _ _ ok => sameSizes_processAttesterSlashing ok) attestersOk).1.1,
-      (foldlM_ok_steps SameSizes SameSizes.refl SameSizes.trans
-        (fun _ _ _ ok => sameSizes_processProposerSlashing ok) proposersOk).1.1, sizeInput]
+    rw [(foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
+        (fun _ _ _ ok => sameSizes_processAttesterSlashing ok) attestersOk).1,
+      (foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
+        (fun _ _ _ ok => sameSizes_processProposerSlashing ok) proposersOk).1, sizeInput]
   -- The evidence of the block names validators before it, whose keys the block keeps.
   have slashedBacked : SlashedBacked evidence slashed :=
     .of_flags (origin := state) Named kept

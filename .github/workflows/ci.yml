@@ -81,7 +81,7 @@ jobs:
 
       - name: build the gas coverage runner
         run: |
-          lake build --wfail gas-coverage
+          bash scripts/build_timing_report.sh run gas_coverage_build "$BUILD_TIMING_RESULTS" -- lake build --wfail gas-coverage
           cp .lake/build/bin/gas-coverage "$RUNNER_TEMP/gas-coverage"
 
       - name: upload the gas coverage runner
@@ -116,6 +116,10 @@ jobs:
         with:
           path: .lake/build
           key: ethlib-spec-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: build timing report
+        if: ${{ always() && env.BUILD_TIMING_RESULTS != '' }}
+        run: bash scripts/build_timing_report.sh render "$BUILD_TIMING_RESULTS" >> "$GITHUB_STEP_SUMMARY"
 
   # Elaborate proofs in six disjoint shards in parallel, then hand each shard's owned files to `build`.
   proofs:

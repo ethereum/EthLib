@@ -298,9 +298,8 @@ private theorem upgradeToElectra_bounds {pre : BeaconState preset .dencun}
   simp only [upgradeToElectra, bind_ok_iff] at computed
   obtain ⟨activation, activationOk, earliest, earliestOk, exitChurn, exitOk, _, -, middle, queued,
     compounded⟩ := computed
-  have first := foldlM_ok_invariant (ElectraStep _)
-    (fun _ _ _ before step => before.trans (electraStep_queuePreActivation step))
-    (.refl _) queued
+  have first := foldlM_ok_rel ElectraStep ElectraStep.refl ElectraStep.trans
+    (fun _ _ _ step => electraStep_queuePreActivation step) queued
   have kept := foldlM_ok_invariant (ElectraStep _)
     (fun _ _ _ before step => before.trans (electraStep_queueCompoundingExcess step))
     first compounded

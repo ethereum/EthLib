@@ -179,8 +179,7 @@ private theorem of_data {g : Fork} {t : BeaconState preset g}
 private theorem foldlM {α ε : Type} {step : BeaconState preset fork → α → Except ε _}
     (keeps : ∀ s a t, step s a = .ok t → Kept config s t) {xs : List α}
     (ok : xs.foldlM step state = .ok after) : Kept config state after :=
-  foldlM_ok_invariant (Kept config state)
-    (fun _ _ _ h ok => h.trans (keeps _ _ _ ok)) (refl state) ok
+  foldlM_ok_rel (Kept config) refl trans keeps ok
 
 private theorem setValidatorAt {i : Nat} {old v : Validator}
     (found : getValidatorAt state i = .ok old)

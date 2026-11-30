@@ -541,8 +541,7 @@ private theorem Keeps.trans {first second third : BeaconState preset fork}
 private theorem Keeps.foldlM {α ε : Type} {step : BeaconState preset fork → α → Except ε _}
     (keeps : ∀ s x s', step s x = .ok s' → Keeps s s') {items : List α}
     (computed : items.foldlM step state = .ok after) : Keeps state after :=
-  foldlM_ok_invariant (Keeps state) (fun _ _ _ before ok => before.trans (keeps _ _ _ ok))
-    (Keeps.refl state) computed
+  foldlM_ok_rel Keeps Keeps.refl Keeps.trans keeps computed
 
 /-- A step that keeps the registry, the mixes, the attestations and the slot keeps them all. -/
 private theorem Keeps.of_eq (validators : after.validators = state.validators)
@@ -852,15 +851,13 @@ theorem processBlock_pendingSplit (before : fork < .altair) {block : BeaconBlock
   simp only [processBlsToExecutionChanges, notCapella, ↓reduceDIte, pure, Except.pure,
     Except.ok.injEq] at changesOk requestsOk
   subst changesOk requestsOk
-  have proposers := foldlM_ok_invariant (PendingFrame voted)
-    (fun _ _ _ holds ok => holds.trans (pendingFrame_processProposerSlashing ok))
-    (PendingFrame.refl voted) proposersOk
+  have proposers := foldlM_ok_rel PendingFrame PendingFrame.refl PendingFrame.trans
+    (fun _ _ _ ok => pendingFrame_processProposerSlashing ok) proposersOk
   have attesters := foldlM_ok_invariant (PendingFrame voted)
     (fun _ _ _ holds ok => holds.trans (pendingFrame_processAttesterSlashing ok)) proposers
     attestersOk
-  have deposits := foldlM_ok_invariant (PendingFrame attested)
-    (fun _ _ _ holds ok => holds.trans (pendingFrame_processDeposit before ok))
-    (PendingFrame.refl attested) depositedOk
+  have deposits := foldlM_ok_rel PendingFrame PendingFrame.refl PendingFrame.trans
+    (fun _ _ _ ok => pendingFrame_processDeposit before ok) depositedOk
   have exits := foldlM_ok_invariant (PendingFrame attested)
     (fun _ _ _ holds ok => holds.trans (pendingFrame_processVoluntaryExit ok)) deposits exitsOk
   exact ⟨_, attested, (pendingFrame_processBlockHeader headerOk).trans <|
