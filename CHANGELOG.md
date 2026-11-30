@@ -1467,7 +1467,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- The gossip clock checks no longer convert a future message slot to milliseconds.
+- The future-slot, slot-range and past-slot checks now compare the message slot with the slot of the adjusted clock before converting any slot to milliseconds.
   For example, block gossip can now return `IGNORE` instead of an overflow when the start time of the block's slot does not fit in 64 bits.
   `Store.isFutureEpoch` returns true instead of an underflow when the clock plus the maximum gossip disparity is before genesis.
 

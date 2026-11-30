@@ -94,7 +94,7 @@ variable {preset : Preset} {fork : Fork} (config : Config) (store : Store preset
 
 /-- Whether a slot starts after the clock plus the maximum gossip disparity.
 
-Before genesis, every slot is in the future of that adjusted clock. -/
+If the clock plus the maximum gossip disparity is before genesis, every slot is future. -/
 def isFutureSlot (slot : Slot) (currentTimeMs : UInt64) : Except ForkChoiceError Bool := do
   let latest ← (addChecked currentTimeMs config.MAXIMUM_GOSSIP_CLOCK_DISPARITY).mapError .arith
   if latest < store.genesisTimeMs then return true
@@ -103,7 +103,7 @@ def isFutureSlot (slot : Slot) (currentTimeMs : UInt64) : Except ForkChoiceError
 
 /-- Whether an epoch starts after the current one, by the clock.
 
-Before genesis, every epoch is in the future of the clock plus the maximum gossip disparity. -/
+If the clock plus the maximum gossip disparity is before genesis, every epoch is future. -/
 def isFutureEpoch (epoch : Epoch) (currentTimeMs : UInt64) : Except ForkChoiceError Bool := do
   -- Let `t` be the clock plus `MAXIMUM_GOSSIP_CLOCK_DISPARITY`, since the clock may run ahead.
   let latest ← (addChecked currentTimeMs config.MAXIMUM_GOSSIP_CLOCK_DISPARITY).mapError .arith
@@ -114,7 +114,9 @@ def isFutureEpoch (epoch : Epoch) (currentTimeMs : UInt64) : Except ForkChoiceEr
 
 /-- Whether the clock is in a range of slots: from a slot to a given count of slots after it.
 
-A time or a slot that leaves the 64-bit range is an error. -/
+A slot after the clock is out of the range.
+
+Otherwise a time or a slot that leaves the 64-bit range is an error. -/
 def isWithinSlotRange (slot : Slot) (slotRange currentTimeMs : UInt64) :
     Except ForkChoiceError Bool := do
   -- Let `t` be the clock, `s` the slot, `r` the count, and `d` the maximum gossip disparity.
@@ -137,7 +139,9 @@ def isCurrentSlot (slot : Slot) (currentTimeMs : UInt64) : Except ForkChoiceErro
 
 /-- Whether a slot started more than the maximum gossip clock disparity before the clock.
 
-A time or a slot that leaves the 64-bit range is an error. -/
+A slot after the clock is not past.
+
+Otherwise a time or a slot that leaves the 64-bit range is an error. -/
 def isPastSlot (slot : Slot) (currentTimeMs : UInt64) : Except ForkChoiceError Bool := do
   if ← store.isFutureSlot config slot currentTimeMs then return false
   -- The start of the slot plus `MAXIMUM_GOSSIP_CLOCK_DISPARITY` is before the clock.
