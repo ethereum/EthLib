@@ -84,19 +84,7 @@ theorem capped_detailed_execution_verification_consistent
     exists_of_mem_support_detailedGameAfterKeygen _ _ _ _ _ hrest
   subst outcome
   simp only
-  have hroute :
-      simulateQ romImpl
-          (Concrete.scheme.verify publicKey forgery.leafIndex forgery.message
-            forgery.signature) =
-        simulateQ randomOracle
-          (Concrete.verify publicKey forgery.leafIndex forgery.message forgery.signature :
-            OracleComp HashSpec Bool) := by
-    simp only [Concrete.scheme, romImpl]
-    exact QueryImpl.simulateQ_add_liftM_right (unifFwdImpl HashSpec)
-      (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp))
-      (Concrete.verify publicKey forgery.leafIndex forgery.message forgery.signature :
-        OracleComp HashSpec Bool)
-  rw [hroute] at hverify
+  simp only [Concrete.scheme, lift_hash_romImpl] at hverify
   exact (Concrete.CacheReplay.verifyFromCache_eq_of_mem_support publicKey forgery.leafIndex
     forgery.message forgery.signature adversaryCache finalCache verified hverify).symm
 
@@ -180,12 +168,7 @@ theorem capped_detailed_execution_keygen_eval
   subst outcome
   let honest : OracleComp HashSpec (Digest × (TopIndex → Option (Randomness × Encoding))) :=
     Concrete.honestKeygen parameter secret topSecret (fun key _ => pure (topBase key))
-  have hroute :
-      simulateQ romImpl (liftM honest.withQueryLog) = simulateQ randomOracle honest.withQueryLog := by
-    simp only [romImpl]
-    exact QueryImpl.simulateQ_add_liftM_right (unifFwdImpl HashSpec)
-      (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp)) honest.withQueryLog
-  rw [hroute] at hroot
+  rw [lift_hash_romImpl] at hroot
   have hroot' := mem_support_run_of_mem_support_withQueryLog honest topBaseCache hroot
   refine ⟨topBase, rfl, ?_⟩
   exact Concrete.CacheReplay.eval_answerFn_largerCache_eq_of_mem_support honest topBaseCache

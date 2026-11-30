@@ -654,22 +654,7 @@ theorem CappedTop.detailed_execution_topQueriesCached
   subst outcome
   simp only at hparameter hverified hdecode ⊢
   subst verified
-  have hroute :
-      simulateQ romImpl
-          (Concrete.scheme.verify publicKey forgery.leafIndex forgery.message forgery.signature) =
-        simulateQ (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp))
-          (Concrete.verify publicKey forgery.leafIndex forgery.message forgery.signature :
-            OracleComp HashSpec Bool) := by
-    simp only [Concrete.scheme, romImpl]
-    change simulateQ (unifFwdImpl HashSpec +
-      (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp)))
-      (liftM (Concrete.verify publicKey forgery.leafIndex forgery.message forgery.signature :
-        OracleComp HashSpec Bool)) = _
-    exact QueryImpl.simulateQ_add_liftM_right (unifFwdImpl HashSpec)
-      (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp))
-      (Concrete.verify publicKey forgery.leafIndex forgery.message forgery.signature :
-        OracleComp HashSpec Bool)
-  rw [hroute] at hverify
+  simp only [Concrete.scheme, lift_hash_romImpl] at hverify
   have hdecodePublic : TargetSum.decodeDigest
       (Concrete.CacheView.encodingHash finalCache publicKey.parameter forgery.leafIndex
         (forgery.message, forgery.signature.randomness)) = some encoding := by
