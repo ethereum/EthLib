@@ -264,6 +264,7 @@ theorem prEvent_run_roots_le {α : Type} (n : Nat) (client : OracleComp Spec α)
   rw [heq]
   simpa [run, State.rootPotential, State.blobQueries, State.batchQueries, State.empty] using h
 
+/-- Individual verification makes at most one blob query per entry and no batch query. -/
 private theorem challengeOpenings_queryBounds (out : List BlobOpening) :
     IsQueryBoundP (challengeOpenings out) (fun q => isBlobQuery q = true) out.length ∧
     IsQueryBoundP (challengeOpenings out) (fun q => isBatchQuery q = true) 0 := by
@@ -289,6 +290,7 @@ theorem challengeOpenings_batchQueries (out : List BlobOpening) :
     IsQueryBoundP (challengeOpenings out) (fun q => isBatchQuery q = true) 0 :=
   (challengeOpenings_queryBounds out).2
 
+/-- The verifier adds the cost of its final batch query to the bound of the opening walk. -/
 private theorem verifierQueries_queryBound (out : List BlobOpening) {p : Spec.Domain → Prop}
     [DecidablePred p] {walk batch : Nat} (hw : IsQueryBoundP (challengeOpenings out) p walk)
     (hb : ∀ openings, ¬ p (.inr (.batch openings)) ∨ 0 < batch) :
@@ -301,16 +303,19 @@ private theorem verifierQueries_queryBound (out : List BlobOpening) {p : Spec.Do
 
 /-- The verifier makes at most one blob challenge query for each output entry. -/
 theorem verifierQueries_blobQueries (out : List BlobOpening) :
-    IsQueryBoundP (verifierQueries out) (fun q => isBlobQuery q = true) out.length := by
-  exact verifierQueries_queryBound (batch := 0) out (challengeOpenings_blobQueries out)
+    IsQueryBoundP (verifierQueries out) (fun q => isBlobQuery q = true) out.length :=
+  verifierQueries_queryBound (batch := 0) out (challengeOpenings_blobQueries out)
     (fun _ => Or.inl (by simp [isBlobQuery, Request.isBlob]))
 
 /-- The verifier makes at most one batch challenge query. -/
 theorem verifierQueries_batchQueries (out : List BlobOpening) :
-    IsQueryBoundP (verifierQueries out) (fun q => isBatchQuery q = true) 1 := by
-  exact verifierQueries_queryBound (batch := 1) out (challengeOpenings_batchQueries out)
+    IsQueryBoundP (verifierQueries out) (fun q => isBatchQuery q = true) 1 :=
+  verifierQueries_queryBound (batch := 1) out (challengeOpenings_batchQueries out)
     (fun _ => Or.inr Nat.one_pos)
 
+/-- The capped experiment adds the verifier's bound to the adversary's.
+
+This holds for any counted predicate. -/
 private theorem boundedExperiment_queryBound (n : Nat) {p : Spec.Domain → Prop}
     [DecidablePred p] {adversary : OracleComp Spec (List BlobOpening)} {q extra : Nat}
     (hq : IsQueryBoundP adversary p q)
@@ -328,16 +333,16 @@ theorem boundedExperiment_blobQueries (n : Nat)
     {adversary : OracleComp Spec (List BlobOpening)} {qBlob : Nat}
     (hqBlob : IsQueryBoundP adversary (fun q => isBlobQuery q = true) qBlob) :
     IsQueryBoundP (boundedExperiment n adversary) (fun q => isBlobQuery q = true)
-      (qBlob + n) := by
-  exact boundedExperiment_queryBound n hqBlob fun out h => (verifierQueries_blobQueries out).mono h
+      (qBlob + n) :=
+  boundedExperiment_queryBound n hqBlob fun out h => (verifierQueries_blobQueries out).mono h
 
 /-- The capped verifier adds at most one batch call to the adversary's budget. -/
 theorem boundedExperiment_batchQueries (n : Nat)
     {adversary : OracleComp Spec (List BlobOpening)} {qBatch : Nat}
     (hqBatch : IsQueryBoundP adversary (fun q => isBatchQuery q = true) qBatch) :
     IsQueryBoundP (boundedExperiment n adversary) (fun q => isBatchQuery q = true)
-      (qBatch + 1) := by
-  exact boundedExperiment_queryBound n hqBatch (fun out _ => verifierQueries_batchQueries out)
+      (qBatch + 1) :=
+  boundedExperiment_queryBound n hqBatch (fun out _ => verifierQueries_batchQueries out)
 
 end BlobBinding
 
