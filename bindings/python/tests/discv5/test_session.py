@@ -1,7 +1,10 @@
 """discv5 session packets, written and read, against the discv5 wire test vectors."""
 
+from ethlib.cryptography import _native
 from ethlib.networking import discv5
+from ethlib.networking.discv5 import _types
 from raising import raises
+from records import conforms
 
 # The test vectors of the discv5 wire protocol, "Packet Encodings".
 #
@@ -144,6 +147,7 @@ def test_make_whoareyou_seq_fits_64_bits():
 
 def test_read_whoareyou_packet():
     c = discv5.read_whoareyou(DEST_ID, WHOAREYOU_PACKET)
+    assert conforms(c, discv5.Challenge)
     assert c["nonce"] == WHOAREYOU_NONCE
     assert c["id_nonce"] == ID_NONCE
     assert c["enr_seq"] == 0
@@ -180,10 +184,19 @@ def test_open_handshake_packet():
     r = discv5.open_handshake(
         NODE_B_KEY, HANDSHAKE_CHALLENGE_DATA, DEST_ID, _public_key(NODE_A_KEY), HANDSHAKE_PACKET
     )
+    assert conforms(r, discv5.Handshake)
     assert r["src_id"] == SRC_ID
     assert r["record"] == b""
     assert r["plaintext"] == PING_ENR_SEQ_1
     assert r["keys"].initiator_key == HANDSHAKE_READ_KEY
+
+
+def test_opened_handshake_has_the_keys_and_types_of_its_record():
+    # The wrapper reshapes the reading of the extension, so the reading is checked alone.
+    opened = _native.discv5_open_handshake(
+        NODE_B_KEY, HANDSHAKE_CHALLENGE_DATA, DEST_ID, _public_key(NODE_A_KEY), HANDSHAKE_PACKET
+    )
+    assert conforms(opened, _types.OpenedHandshake)
 
 
 def test_open_handshake_packet_with_enr():

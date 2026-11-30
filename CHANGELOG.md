@@ -1441,6 +1441,20 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Python, `execution.blocks.state_transition` returns the state root and the state after the block as bytes.
+  That state is the RLP list of its accounts, which the `state` argument of the next block takes.
+  It returned the decoded accounts, which a caller encoded again to run the next block.
+  `execution.blocks.make_receipts` now raises `BlockError` with code 0 for an argument of the wrong type, as `state_transition` does, where it raised `TypeError`.
+
+- In Python, the results with a fixed set of keys are `TypedDict` records, where they were `dict` or `dict[str, Any]`.
+  `lake exe gen-bindings` writes them from the Lean table of bindings.
+  `discv5.decode_packet` returns a `discv5.Packet`, told apart by its `flag`, `discv5.decode_message` a `discv5.Message`, told apart by its `type`, `discv5.read_whoareyou` a `discv5.Challenge` and `discv5.open_handshake` a `discv5.Handshake`.
+  `consensus.fork_choice` gives each read as a `consensus.StepRead`: a `StoreRead` or a `FastConfirmationRead`, which `consensus.is_store_read` tells apart.
+  An `ApiAnswer` holds an `ApiRead`.
+  `consensus.remote_signer_public_keys` returns `list[str]`, and the arguments that take any JSON value are typed `object`.
+  Only type checkers see these changes: a key read without narrowing the union to the kind that has it is now a type error.
+  In `bindings/contract/contract.json`, the key `aliases` becomes `types`, and a record lists its `fields` and its `source` structure.
+
 - In Python, the type stub of the extension marks the parameters of every method positional-only, as the extension reads them, and types each integer constant as `Final[int]`.
   A name that the extension lacks is now a type error, where the stub typed it `int`.
   Each shared type has one definition, and `lake exe gen-bindings` writes those of the Lean table of bindings.

@@ -78,10 +78,10 @@ def blockOf (config : ChainConfig) (fork : String) (block : ByteArray) :
 
 Without the seal check, the proof of work is left out, as for test chains that run without one.
 
-It returns the RLP list of two items: the state root, and the accounts of the state. -/
+It returns the state root, and the RLP list of the accounts of the state, as the chain takes it. -/
 def stateTransitionOf
     (args : PyValue × ByteArray × List (String × ByteArray × List ByteArray) × String × ByteArray ×
-      Bool) : Result ByteArray := do
+      Bool) : Result (ByteArray × ByteArray) := do
   let (config, state, recent, fork, block, checkSeal) := args
   let chain ← chainOf config state recent
   let ⟨_, block⟩ ← blockOf chain.config fork block
@@ -90,8 +90,9 @@ def stateTransitionOf
   let root ← State.Exports.rootOf post
   -- An account whose code the state after the block lacks fails with the code of its state error.
   let accounts ← toResult none (accountsItem post)
-  toResult none ((encode (Item.list [Codec.toItem root, accounts])).mapError
+  let accounts ← toResult none ((encode accounts).mapError
     fun e => UnreadArgument.mk s!"result: {reprStr e}")
+  return (root, accounts)
 
 /-- Run the state transition of a block on a chain, and give the state after it.
 
@@ -99,7 +100,7 @@ The arguments are the configuration of the chain, its state and its recent block
 
 Then come the fork and the block, and whether to check the seal of the proof of work.
 
-It returns the RLP list of two items: the state root, and the accounts of the state. -/
+It returns the state root, and the RLP list of the accounts of the state, as the chain takes it. -/
 @[export eth_state_transition]
 def stateTransitionExport (args : PyValue) : Result PyValue :=
   pyExport stateTransitionOf args

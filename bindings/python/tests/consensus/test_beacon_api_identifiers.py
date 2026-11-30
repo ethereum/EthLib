@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from ethlib import consensus
+from records import conforms
 
 from .containers import FORKS
 from .test_fork_choice import _hex, _inputs, _load, _read
@@ -43,7 +44,9 @@ def _found(*queries: consensus.ApiQuery) -> list:
     """What each query names, which must be found or be None."""
     answers = _resolve(*queries)
     assert all(answer[0] == "found" for answer in answers), answers
-    return [answer[1] for answer in answers]
+    found = [answer[1] for answer in answers]
+    assert all(read is None or conforms(read, consensus.ApiRead) for read in found), found
+    return found
 
 
 def _named(root: bytes, slot: int, finalized: bool, index: int | None = None) -> dict[str, Any]:

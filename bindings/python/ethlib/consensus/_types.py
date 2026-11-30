@@ -2,7 +2,7 @@
 # Do not edit.
 """The Python types of the values that the extension takes and returns."""
 
-from typing import Any, Literal, TypeAlias
+from typing import Literal, TypeAlias, TypedDict
 
 # A step of a fork choice case: its kind, then its data.
 # A block may come alone, or with the blobs and proofs that the node holds.
@@ -11,8 +11,19 @@ from typing import Any, Literal, TypeAlias
 # A payload verdict is the Engine API status and the latest valid hash, or None.
 ForkChoiceStep: TypeAlias = (
     tuple[Literal["tick"], int]
-    | tuple[Literal["block"], bytes | tuple[bytes, list[bytes], list[bytes]] | tuple[bytes, list[bytes]]]
-    | tuple[Literal["attestation", "attester_slashing", "pow_block", "execution_payload", "payload_attestation_message"], bytes]
+    | tuple[
+        Literal["block"], bytes | tuple[bytes, list[bytes], list[bytes]] | tuple[bytes, list[bytes]]
+    ]
+    | tuple[
+        Literal[
+            "attestation",
+            "attester_slashing",
+            "pow_block",
+            "execution_payload",
+            "payload_attestation_message",
+        ],
+        bytes,
+    ]
     | tuple[Literal["checks"], bool | tuple[bool, bool, bytes | None]]
     | tuple[Literal["payload"], tuple[str, bytes | None]]
     | tuple[Literal["fast_confirmation"], None]
@@ -23,17 +34,80 @@ ForkChoiceStep: TypeAlias = (
 # It is a tagged tuple, with the tag first.
 ApiQuery: TypeAlias = tuple[Literal["state", "block"], str] | tuple[Literal["validator"], str, str]
 
+
+class ApiRead(TypedDict):
+    """What an identifier names: a block, or the state after it, and a validator index if asked."""
+
+    root: bytes
+    slot: int
+    finalized: bool
+    index: int | None
+
+
 # The answer to a query: what it names, or None, or the code and message of its refusal.
-ApiAnswer: TypeAlias = (
-    tuple[Literal["found"], dict[str, Any] | None]
-    | tuple[Literal["refused"], int, str]
-)
+ApiAnswer: TypeAlias = tuple[Literal["found"], ApiRead | None] | tuple[Literal["refused"], int, str]
+
+
+class HeadRead(TypedDict):
+    """The head of a store: its slot, its root and the status of its payload."""
+
+    slot: int
+    root: bytes
+    payload_status: int
+
+
+class CheckpointRead(TypedDict):
+    """A checkpoint: an epoch and a root."""
+
+    epoch: int
+    root: bytes
+
+
+class LeafRead(TypedDict):
+    """A viable leaf of the filtered tree: its root, its weight and the status of its payload."""
+
+    root: bytes
+    weight: int
+    payload_status: int
+
+
+class StoreRead(TypedDict):
+    """What a read of a store gives; a part that the read does not ask for is None."""
+
+    head: HeadRead
+    time_ms: int
+    genesis_time_ms: int
+    justified_checkpoint: CheckpointRead
+    finalized_checkpoint: CheckpointRead
+    proposer_boost_root: bytes
+    proposer_head: bytes | None
+    viable_for_head_roots_and_weights: list[LeafRead] | None
+    payload_timeliness_vote: list[bool | None] | None
+    payload_data_availability_vote: list[bool | None] | None
+
+
+class FastConfirmationRead(TypedDict):
+    """What a fast confirmation gives; the safe execution block hash is None before Bellatrix."""
+
+    previous_epoch_observed_justified_checkpoint: CheckpointRead
+    current_epoch_observed_justified_checkpoint: CheckpointRead
+    previous_epoch_greatest_unrealized_checkpoint: CheckpointRead
+    previous_slot_head: bytes
+    current_slot_head: bytes
+    confirmed_root: bytes
+    safe_execution_block_hash: bytes | None
+
+
+# What a step reads: a read of the store, which has a head, or a fast confirmation.
+StepRead: TypeAlias = StoreRead | FastConfirmationRead
 
 # A header after a step of a sync: its slot, its beacon root and its execution root.
 SyncHeader: TypeAlias = tuple[int, bytes, bytes]
 
 # The light client containers that a light client update gives.
-UpdateType: TypeAlias = Literal["LightClientUpdate", "LightClientFinalityUpdate", "LightClientOptimisticUpdate"]
+UpdateType: TypeAlias = Literal[
+    "LightClientUpdate", "LightClientFinalityUpdate", "LightClientOptimisticUpdate"
+]
 
 # The outcome of a gossip message: valid with no reason, or ignore or reject with its reason.
 GossipOutcome: TypeAlias = tuple[Literal["valid"], None] | tuple[Literal["ignore", "reject"], str]
@@ -64,13 +138,20 @@ Eth1Data: TypeAlias = tuple[bytes, int, bytes]
 __all__ = [
     "ApiAnswer",
     "ApiQuery",
+    "ApiRead",
+    "CheckpointRead",
     "DepositSubtree",
     "DepositTree",
     "DepositTreeSnapshot",
     "Eth1Data",
+    "FastConfirmationRead",
     "ForkChoiceStep",
     "GossipOutcome",
+    "HeadRead",
     "KnownUpdate",
+    "LeafRead",
+    "StepRead",
+    "StoreRead",
     "SyncHeader",
     "UpdateType",
 ]

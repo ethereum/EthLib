@@ -8,18 +8,23 @@ from typing import TypeAlias
 CipherState: TypeAlias = tuple[bytes | None, int]
 
 # A Noise XX state: role, private keys, remote keys, step, chaining key, hash, cipher key and nonce.
-HandshakeState: TypeAlias = tuple[bool, bytes, bytes, bytes | None, bytes | None, int, bytes, bytes, bytes | None, int]
+HandshakeState: TypeAlias = tuple[
+    bool, bytes, bytes, bytes | None, bytes | None, int, bytes, bytes, bytes | None, int
+]
 
-# An authenticated remote: static key, identity key protobuf, signature and extensions; an Identity has the same shape in another order.
+# An authenticated remote: static key, identity key protobuf, signature and extensions.
+# An Identity has the same shape in another order.
 Remote: TypeAlias = tuple[bytes, bytes, bytes, bytes | None]
 
 # A libp2p Noise state: the XX state, and its authenticated remote once read.
 Libp2pState: TypeAlias = tuple[HandshakeState, Remote | None]
 
-# A remote identity: key protobuf, peer ID, signature and extensions; a Remote has the same shape in another order.
+# A remote identity: key protobuf, peer ID, signature and extensions.
+# A Remote has the same shape in another order.
 Identity: TypeAlias = tuple[bytes, bytes, bytes, bytes | None]
 
-# A completed libp2p handshake: remote static key, identity, send and receive ciphers, and handshake hash.
+# A completed libp2p handshake: remote static key, identity, send and receive ciphers.
+# Last comes the handshake hash.
 Completion: TypeAlias = tuple[bytes, Identity, CipherState, CipherState, bytes]
 
 __all__ = [

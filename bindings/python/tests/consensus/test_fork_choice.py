@@ -11,6 +11,7 @@ from ethlib import consensus
 from ethlib.cryptography.kzg import BYTES_PER_BLOB
 from ethlib.networking import snappy
 from raising import raises
+from records import conforms
 
 from . import rejections
 from .containers import FORKS
@@ -163,61 +164,89 @@ def _input(case: Path, step: dict) -> tuple:
     raise ValueError(f"no runner for the step {step}")
 
 
-def _viable_leaves(read: list[dict], want: list[dict], gloas: bool) -> tuple[list, list]:
+def _viable_leaves(
+    read: list[consensus.LeafRead], want: list[dict], gloas: bool
+) -> tuple[list, list]:
     """The viable leaves that the store gives and those that a check wants, in one order."""
     # The order of the leaves depends on the walk, so the sorted lists are compared.
     # A leaf gives its payload status from Gloas on, and only its root and weight before.
+    found = [
+        (leaf["root"], leaf["weight"], leaf["payload_status"])
+        if gloas
+        else (leaf["root"], leaf["weight"])
+        for leaf in read
+    ]
     fields = ("weight", "payload_status") if gloas else ("weight",)
     assert all(leaf.keys() == {"root", *fields} for leaf in want), want
-    found = [(leaf["root"], *(leaf[f] for f in fields)) for leaf in read]
     wanted = [(_hex(leaf["root"]), *(leaf[f] for f in fields)) for leaf in want]
     return sorted(found), sorted(wanted)
 
 
-def _check(read: dict, checks: dict, gloas: bool) -> None:
-    """Compare a read of the store with each check of a step."""
+def _check(
+    store: consensus.StoreRead | None,
+    confirmation: consensus.FastConfirmationRead | None,
+    checks: dict,
+    gloas: bool,
+) -> None:
+    """Compare the read of the store and the fast confirmation of a step with each of its checks."""
     for key, want in checks.items():
         match key:
-            case "head":
-                assert read["head"]["slot"] == want["slot"]
-                assert read["head"]["root"] == _hex(want["root"])
-                if "payload_status" in want:
-                    assert read["head"]["payload_status"] == want["payload_status"]
-            case "viable_for_head_roots_and_weights":
-                found, wanted = _viable_leaves(read[key], want, gloas)
-                assert found == wanted
-            case "payload_timeliness_vote" | "payload_data_availability_vote":
-                # The read asks for the votes on the block of the timeliness check.
-                asked = checks["payload_timeliness_vote"]["block_root"]
-                assert want["block_root"] == asked
-                assert read[key] == want["votes"]
-            case "time":
-                assert read["time_ms"] // 1000 == want
-            case "genesis_time":
-                assert read["genesis_time_ms"] // 1000 == want
-            case "justified_checkpoint" | "finalized_checkpoint":
-                assert read[key]["epoch"] == want["epoch"]
-                assert read[key]["root"] == _hex(want["root"])
-            case "proposer_boost_root":
-                assert read["proposer_boost_root"] == _hex(want)
-            case "get_proposer_head":
-                assert read["proposer_head"] == _hex(want)
             case (
                 "previous_epoch_observed_justified_checkpoint"
                 | "current_epoch_observed_justified_checkpoint"
                 | "previous_epoch_greatest_unrealized_checkpoint"
             ):
-                assert read[key]["epoch"] == want["epoch"]
-                assert read[key]["root"] == _hex(want["root"])
+                assert confirmation is not None, key
+                _check_checkpoint(confirmation[key], want)
             case (
                 "previous_slot_head"
                 | "current_slot_head"
                 | "confirmed_root"
                 | "safe_execution_block_hash"
             ):
-                assert read[key] == _hex(want)
+                assert confirmation is not None, key
+                assert confirmation[key] == _hex(want)
             case _:
-                raise ValueError(f"no runner for the check {key}")
+                assert store is not None, key
+                _check_store(store, key, want, checks, gloas)
+
+
+def _check_checkpoint(read: consensus.CheckpointRead, want: dict) -> None:
+    """Compare a checkpoint of a read with the checkpoint that a check wants."""
+    assert read["epoch"] == want["epoch"]
+    assert read["root"] == _hex(want["root"])
+
+
+def _check_store(store: consensus.StoreRead, key: str, want, checks: dict, gloas: bool) -> None:
+    """Compare a read of the store with one check of a step."""
+    match key:
+        case "head":
+            assert store["head"]["slot"] == want["slot"]
+            assert store["head"]["root"] == _hex(want["root"])
+            if "payload_status" in want:
+                assert store["head"]["payload_status"] == want["payload_status"]
+        case "viable_for_head_roots_and_weights":
+            leaves = store[key]
+            assert leaves is not None, key
+            found, wanted = _viable_leaves(leaves, want, gloas)
+            assert found == wanted
+        case "payload_timeliness_vote" | "payload_data_availability_vote":
+            # The read asks for the votes on the block of the timeliness check.
+            asked = checks["payload_timeliness_vote"]["block_root"]
+            assert want["block_root"] == asked
+            assert store[key] == want["votes"]
+        case "time":
+            assert store["time_ms"] // 1000 == want
+        case "genesis_time":
+            assert store["genesis_time_ms"] // 1000 == want
+        case "justified_checkpoint" | "finalized_checkpoint":
+            _check_checkpoint(store[key], want)
+        case "proposer_boost_root":
+            assert store["proposer_boost_root"] == _hex(want)
+        case "get_proposer_head":
+            assert store["proposer_head"] == _hex(want)
+        case _:
+            raise ValueError(f"no runner for the check {key}")
 
 
 def run_case(preset: str, fork: str, case: Path, compliance: bool = False) -> None:
@@ -258,7 +287,20 @@ def run_case(preset: str, fork: str, case: Path, compliance: bool = False) -> No
             assert all(len(group) == 1 for group in groups), (index, groups)
             found = [read for read in reads if isinstance(read, dict)]
             assert len(found) == len(reads), (index, reads)
-            _check(found[0] if len(found) == 1 else found[0] | found[1], step["checks"], gloas)
+            stores = [read for read in found if consensus.is_store_read(read)]
+            confirmations = [read for read in found if not consensus.is_store_read(read)]
+            assert all(conforms(read, consensus.StoreRead) for read in stores), (index, stores)
+            assert all(conforms(read, consensus.FastConfirmationRead) for read in confirmations), (
+                index,
+                confirmations,
+            )
+            assert len(stores) <= 1 and len(confirmations) <= 1, (index, reads)
+            _check(
+                stores[0] if stores else None,
+                confirmations[0] if confirmations else None,
+                step["checks"],
+                gloas,
+            )
         else:
             assert len(reads) == 1, (index, reads)
             outcome = reads[0]
@@ -359,7 +401,7 @@ def test_archive_case(preset, fork, case):
 
 
 # A leaf of the store, which gives its payload status at every fork.
-_LEAF = {"root": bytes([1]) * 32, "weight": 32_000_000_000, "payload_status": 0}
+_LEAF: consensus.LeafRead = {"root": bytes([1]) * 32, "weight": 32_000_000_000, "payload_status": 0}
 
 
 def test_viable_leaves_before_gloas():
@@ -583,6 +625,7 @@ def test_carried_handlers_run_on_each_receipt():
     assert isinstance(outcomes[-1][0], consensus.ForkChoiceError)
     read = outcomes[-4][0]
     assert isinstance(read, dict)
+    assert consensus.is_store_read(read)
     head = read["head"]
     assert head["slot"] == 7
     assert head["root"] == root
