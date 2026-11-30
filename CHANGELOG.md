@@ -1469,6 +1469,7 @@ Not yet released.
 
 - Light client finality and optimistic update gossip use `isSyncMessageDue` to check the signature slot.
   When the adjusted clock is representable and the slot has not started by that clock, `isSyncMessageDue` returns `.ok false` without computing the slot start or deadline.
+  Both topics then return their existing too-early IGNORE outcome where they could return an arithmetic error.
 
 - In Lean, proofs that unfold `intrinsicGas`, `baseCost`, `dataCost`, `createCost` or `accessListCost` to their old formulas, by `rfl`, `unfold` or `simp`, now rewrite with `intrinsicGas_eq`, `baseCost_eq`, `dataCost_eq`, `createCost_eq` or `accessListCost_eq_sum` from `EthLib.Execution.Proofs.Transactions.Validity`.
 
