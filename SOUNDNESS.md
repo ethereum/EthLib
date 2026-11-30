@@ -3995,6 +3995,24 @@ A node that restarts rebuilds its deposit tree from the snapshot, and may later 
 The rebuilt tree has the deposit root that the snapshot states (`getRoot_fromSnapshot_eq`, `Consensus/Proofs/DepositTree.lean`), and it agrees with the original tree on every later root (`getRoot_fromSnapshot`).
 It also gives back the same snapshot, so nothing of the snapshot is lost or changed by a rebuild (`getSnapshot_fromSnapshot`).
 
+### Empty slots of an era file
+
+An era file holds the beacon blocks of each era, and an index that gives each slot the offset of its block.
+The [SlotIndex text](https://github.com/eth-clients/e2store-format-specs/blob/923b1522f8970e9ebe939057d2a573aaf71b7f22/types/0x6932.md) says that an offset of 0 marks a slot without a block.
+The published mainnet era files mark such a slot with minus the position of the index instead.
+That offset points at the Version record of the group, which is the first byte of a file of one era ([e2store-format-specs#30](https://github.com/eth-clients/e2store-format-specs/issues/30)).
+A reader that follows the text alone rejects each such file that has an empty slot, as era 15 with its 98 empty slots shows.
+
+EthLib's choice, until the text settles: an offset marks an empty slot when it is 0 or when it points at the Version record of its group (`IsEmptyOffset`, `Consensus/History/Era.lean`).
+The [era document](https://github.com/eth-clients/e2store-format-specs/blob/923b1522f8970e9ebe939057d2a573aaf71b7f22/formats/era.md) lets groups be split and combined.
+Measured from the group, the reading still holds when published files are joined into one.
+Neither form can point at a block.
+An offset of 0 points at the index itself, and the other form at a Version record.
+So the choice rejects no file that the text accepts, and it reads no block that is not there; no theorem states this.
+`decodeEra_versionAt` and `decodeEra_groupRecords` (`Consensus/Proofs/History/Era.lean`) state that the position a group records is that of the Version record right before its indices.
+`decodeEra_entry` states that every entry that marks no empty slot has its block.
+`decodeEra_emptySlot` states that every empty slot but the first slot of the era repeats the block root of the slot before it.
+
 ### Weak subjectivity
 
 A node that starts from a recent checkpoint trusts it only for a limited time, the weak subjectivity period.
