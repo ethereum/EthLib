@@ -477,6 +477,18 @@ theorem allQueriesSatisfy_liftM_hash {H : Type} (P : (CostSpec H).Domain → Pro
       exact allQueriesSatisfy_bind ((allQueriesSatisfy_query_iff _ _).2
         (hP _ fun _ heq => by cases heq)) ih
 
+/-- A lifted coin draw asks only free draws. -/
+theorem allQueriesSatisfy_liftM_prob {H : Type} (P : (CostSpec H).Domain → Prop)
+    (hP : ∀ input, (∀ honest, input ≠ .inr (.inr honest)) → P input) {α : Type}
+    (computation : ProbComp α) :
+    (liftM computation : OracleComp (CostSpec H) α).AllQueriesSatisfy P := by
+  induction computation using OracleComp.inductionOn with
+  | pure value => exact allQueriesSatisfy_pure _ _
+  | query_bind input next ih =>
+      rw [liftM_bind]
+      exact allQueriesSatisfy_bind ((allQueriesSatisfy_query_iff _ _).2
+        (hP _ fun _ heq => by cases heq)) ih
+
 theorem fixedCostSource_ordinary {H : Type} [HiddenCost.HonestReads H HashInput]
     (f : QueryImpl HashSpec Id) (table : HiddenGraph.Table)
     (request : OracleWorld.Domain) :

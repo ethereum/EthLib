@@ -31,6 +31,12 @@ def revealed : (SourceCostSpec D R ι H).Domain → List ι
   | .inl (.inr (.inr coordinate)) => [coordinate]
   | _ => []
 
+omit [Params] in
+/-- A source query has the same reveals whatever the honest-read type. -/
+theorem revealed_source {H' : Type} (input : (HiddenRows.SourceSpec D R ι).Domain) :
+    revealed (R := R) (H := H) (.inl input) = revealed (R := R) (H := H') (.inl input) := by
+  rcases input with _ | _ | _ <;> rfl
+
 /-- Record the coordinates of every privileged reveal, in order. -/
 def withReveals {α : Type} (computation : OracleComp (SourceCostSpec D R ι H) α) :
     OracleComp (SourceCostSpec D R ι H) (α × List ι) :=

@@ -9667,6 +9667,7 @@ The files named `Proofs.lean` are roots that gather the proofs of a domain, so t
 - `EthLib/Cryptography/Proofs/SufCma/`
 - `EthLib/Cryptography/Proofs/SufCmaMultiKey.lean`
 - `EthLib/Cryptography/Proofs/SupportBind.lean`
+- `EthLib/Cryptography/Proofs/SupportSim.lean`
 - `EthLib/Cryptography/Proofs/TaggedLazyPermutation.lean`
 - `EthLib/Cryptography/Proofs/UniformReads.lean`
 - `EthLib/Cryptography/Proofs/Vrf/`

@@ -169,4 +169,14 @@ def badA (parameterOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : Coo
             (sampleData parameterOutput fixed highs remaining).root
           outcome v.1.1.2 v.2)
 
+/-- The refined bad event does not look at the recorded entries. -/
+theorem badA_congr_entries (parameterOutput : HashOutput) (fixed : HiddenGraph.Table)
+    (highs : CoordinateHighs) (remaining : RemainingOutputs)
+    (results : OtsKey → Option (Counter × Encoding)) (table : Coordinate → Digest)
+    (o : Option HiddenBridge.Outcome) (rv : List Coordinate)
+    (e e' : List (HiddenCost.Entry HashInput)) (c : QueryCache HashSpec) :
+    badA parameterOutput fixed highs remaining results table (((o, rv), e), c) ↔
+      badA parameterOutput fixed highs remaining results table (((o, rv), e'), c) :=
+  Iff.rfl
+
 end SphincsSecurity.Security.HiddenBridge

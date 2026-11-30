@@ -61,6 +61,12 @@ def recorded {D R ι H : Type} : (SourceCostSpec D R ι H).Domain → List (Entr
   | .inr (.inl amount) => [.inr amount]
   | _ => []
 
+omit [Params] in
+/-- A source query has the same cost whatever the honest-read type. -/
+theorem sourceCost_source {D R ι H H' : Type} (input : (HiddenRows.SourceSpec D R ι).Domain) :
+    sourceCost (R := R) (H := H) (.inl input) = sourceCost (R := R) (H := H') (.inl input) := by
+  rcases input with _ | _ | _ <;> rfl
+
 def entryCost {D : Type} : Entry D → Nat
   | .inl _ => 1
   | .inr amount => amount
