@@ -145,5 +145,13 @@ allowed-unresolved-imports = ["setuptools", "setuptools.**"]
 # Flag any suppression comment that no longer matches a real diagnostic.
 unused-ignore-comment = "error"
 
+# Every rule of ty is an error in the package, its tests, the scripts under tests/ and setup.py.
+# The scripts of scripts/ keep the default rules until they are typed as strictly.
+[[tool.ty.overrides]]
+include = ["bindings/**", "tests/**", "setup.py"]
+
+[tool.ty.overrides.rules]
+all = "error"
+
 [tool.ty.terminal]
 error-on-warning = true
