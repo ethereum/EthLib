@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Cryptography.Proofs.Hash.Keccak.Basic
+public import EthLib.Cryptography.Proofs.Hash.Keccak.State
 public import Mathlib.Basic.Finite.Defs
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Card
@@ -124,9 +124,8 @@ theorem ofLanes_lane (A : State) : State.ofLanes A.lane = A := by
   rfl
 
 /-- Two states with the same lanes are equal. -/
-theorem State.ext_lane {A B : State} (h : ∀ x y, A.lane x y = B.lane x y) : A = B := by
-  rw [← ofLanes_lane A, ← ofLanes_lane B]
-  exact congrArg State.ofLanes (funext fun x => funext (h x))
+theorem State.ext_lane {A B : State} (h : ∀ x y, A.lane x y = B.lane x y) : A = B :=
+  State.ext_get fun i => by rw [A.get_eq_lane, B.get_eq_lane, h]
 
 /-- Two states built from lanes are equal only when their lanes are. -/
 theorem ofLanes_inj {f g : Fin 5 → Fin 5 → UInt64} (h : State.ofLanes f = State.ofLanes g)

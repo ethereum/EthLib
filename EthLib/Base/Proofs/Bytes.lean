@@ -329,6 +329,11 @@ theorem byteAtOrZero_eq_getD (data : ByteArray) (i : Nat) : byteAtOrZero data i 
     simp [Array.getD_eq_getD_getElem?, Array.getElem?_eq_none
       (by simpa [← ByteArray.size_data] using Nat.le_of_not_lt h)]
 
+/-- Byte `i < n` of the buffer that holds `n` bytes is byte `i` of them. -/
+theorem byteAtOrZero_packBytes {n : Nat} (v : Vector UInt8 n) {i : Nat} (h : i < n) :
+    byteAtOrZero (packBytes v) i = v[i] := by
+  simp [byteAtOrZero_eq_getD, packBytes, Array.getD_eq_getD_getElem?, h]
+
 /-- Past the end of the buffer every byte reads as zero. -/
 theorem byteAtOrZero_of_size_le {data : ByteArray} {i : Nat} (h : data.size ≤ i) :
     byteAtOrZero data i = 0 := by
