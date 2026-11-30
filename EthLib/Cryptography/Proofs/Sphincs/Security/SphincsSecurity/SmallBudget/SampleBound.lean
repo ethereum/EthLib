@@ -153,11 +153,11 @@ theorem sample_boundF (hb : 0 < keptHeight topLayer) (adversary : Adversary)
         (advProg param data ((internalize adversary).main ⟨data.root, param⟩) []) q' start :=
             fun hK => by
     rw [hrun]
-    unfold costGameX
-    rw [interp_tick_bind tgA prepared.2 model _ _ q start hK, costRestX_eq]
+    unfold costGameX costGameXWith
+    rw [interp_tick_bind tgA prepared.2 model _ _ q start hK, costRestXWith_eq]
   have hrunA : ¬keygenCost ≤ q → run = pure ((none, [], [], []), start) := fun hK => by
     rw [hrun]
-    unfold costGameX
+    unfold costGameX costGameXWith
     exact interp_tick_bind_abort tgA prepared.2 model _ _ q start hK
   -- the linear potential with both payments
   have hA3 : ∑' out, Pr{let x ← run}[x = out] *
@@ -174,7 +174,7 @@ theorem sample_boundF (hb : 0 < keptHeight topLayer) (adversary : Adversary)
     · have hrunEq : run = interp tgA prepared.2 model
         (costGameX param data (internalize adversary)) 0 start := by
         rw [hrunA hK]
-        unfold costGameX
+        unfold costGameX costGameXWith
         rw [interp_tick_bind_abort tgA prepared.2 model keygenCost _ 0 start (by omega)]
       rw [hrunEq]
       have hq0 : (q' : ℕ) = 0 := by omega

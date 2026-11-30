@@ -288,15 +288,6 @@ theorem allQueriesSatisfy_costGameWith {H : Type} (P : (CostSpec H).Domain → P
     (hsign : ∀ message, (sign message).AllQueriesSatisfy P) (parameter : PublicParameter)
     (data : PublicData) (adversary : Adversary) :
     (costGameWith sign parameter data adversary).AllQueriesSatisfy P := by
-  have hraw : ∀ {α : Type} (computation : OracleComp HashSpec α),
-      (liftM computation : OracleComp (CostSpec H) α).AllQueriesSatisfy P := by
-    intro α computation
-    induction computation using OracleComp.inductionOn with
-    | pure value => exact allQueriesSatisfy_pure _ _
-    | query_bind input next ih =>
-        rw [liftM_bind]
-        exact allQueriesSatisfy_bind ((allQueriesSatisfy_query_iff _ _).2
-          (hP _ fun _ heq => by cases heq)) ih
   have hinteraction : ∀ {β : Type} (M : OracleComp AdvSpec β),
       (simulateQ (costInteractionWith sign) M).run.AllQueriesSatisfy P := by
     intro β M
@@ -319,7 +310,8 @@ theorem allQueriesSatisfy_costGameWith {H : Type} (P : (CostSpec H).Domain → P
   refine allQueriesSatisfy_bind ((allQueriesSatisfy_query_iff _ _).2
     (hP _ fun _ heq => by cases heq)) fun _ => ?_
   refine allQueriesSatisfy_bind (hinteraction _) fun result => ?_
-  exact allQueriesSatisfy_bind (hraw _) fun _ => allQueriesSatisfy_pure _ _
+  exact allQueriesSatisfy_bind (allQueriesSatisfy_liftM_hash P hP _) fun _ =>
+    allQueriesSatisfy_pure _ _
 
 /-- An input that names `SK.seed` or `SK.prf` has 44, 80 or 93 bytes. -/
 theorem marked_length {seed : MasterSeed} {prf : HashOutput} {input : HashInput}

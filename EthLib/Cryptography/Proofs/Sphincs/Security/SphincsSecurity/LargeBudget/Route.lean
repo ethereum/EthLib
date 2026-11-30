@@ -314,7 +314,7 @@ theorem sample_boundW (hb : 0 < keptHeight topLayer) (adversary : Adversary)
         (fun i o hi => hext.1 i o hi) hag (Or.inr hbad))
     · exact Or.inr ⟨outcome, hres, hfc⟩
   -- the keygen tick
-  unfold costGameX
+  unfold costGameX costGameXWith
   by_cases hK : keygenCost ≤ q
   · rw [interp_tick_bind tg prepared.2 model _ _ q start hK, bind_map_left]
     refine le_trans (le_of_eq ?_) (rest_boundW param data wbar Fail tg prepared.2 model hcompat
@@ -325,7 +325,7 @@ theorem sample_boundW (hb : 0 < keptHeight topLayer) (adversary : Adversary)
           (q - keygenCost) htotal Lmax hfair
       ((internalize adversary).main ⟨data.root, param⟩)
       (noRepeat_internalize_adversary adversary hnr _) known)
-    rw [costRestX_eq, OracleComp.prEvent_bind_eq_tsum, OracleComp.prEvent_bind_eq_tsum]
+    rw [costRestXWith_eq, OracleComp.prEvent_bind_eq_tsum, OracleComp.prEvent_bind_eq_tsum]
     refine tsum_congr fun out => ?_
     rw [prEvent_map, prEvent_map]
     rfl

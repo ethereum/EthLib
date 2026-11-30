@@ -465,6 +465,18 @@ def ordinaryCostSource {H : Type} : QueryImpl OracleWorld (OracleComp (CostSpec 
   | .inl request => liftM ((CostSpec H).query (.inl (.inl request)))
   | .inr request => liftM ((CostSpec H).query (.inl (.inr (.inl request))))
 
+/-- A lifted hash computation asks only raw queries. -/
+theorem allQueriesSatisfy_liftM_hash {H : Type} (P : (CostSpec H).Domain → Prop)
+    (hP : ∀ input, (∀ honest, input ≠ .inr (.inr honest)) → P input) {α : Type}
+    (computation : OracleComp HashSpec α) :
+    (liftM computation : OracleComp (CostSpec H) α).AllQueriesSatisfy P := by
+  induction computation using OracleComp.inductionOn with
+  | pure value => exact allQueriesSatisfy_pure _ _
+  | query_bind input next ih =>
+      rw [liftM_bind]
+      exact allQueriesSatisfy_bind ((allQueriesSatisfy_query_iff _ _).2
+        (hP _ fun _ heq => by cases heq)) ih
+
 theorem fixedCostSource_ordinary {H : Type} [HiddenCost.HonestReads H HashInput]
     (f : QueryImpl HashSpec Id) (table : HiddenGraph.Table)
     (request : OracleWorld.Domain) :

@@ -162,7 +162,7 @@ theorem stopped_le_interpV (hb : 0 < keptHeight topLayer) (adversary : Adversary
             badAV parameterOutput fixed highs remaining prepared.1 x.1 (x.2.1, x.2.2.cache)] :=
         (withTable_fixedRun _ _ _).prEvent_eq _
     _ = _ := by
-        unfold richProgram
+        unfold richProgram richProgramWith
         rw [lazyRun_wrapped tg prepared.2]
         have hcomp : ((fun out : Run HashInput Coordinate HiddenBridge.Outcome × State =>
               (((out.1.1, out.1.2.1), out.1.2.2.1), out.2)) <$>

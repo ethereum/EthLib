@@ -154,37 +154,75 @@ def outcomeWins (outcome : Outcome) : Bool :=
       ¬SigningTranscript.Contains outcome.2.1 outcome.1) &&
     outcome.2.2
 
-noncomputable def costRestX (parameter : PublicParameter) (data : PublicData)
-    (adversary : Adversary) :
-    OracleComp CostSpec Outcome := do
+/-- The rest of the game against a signer, with its whole outcome. -/
+noncomputable def costRestXWith {H : Type}
+    (sign : Message → OracleComp (GraphView.CostSpec H) (Option Signature))
+    (parameter : PublicParameter) (data : PublicData) (adversary : Adversary) :
+    OracleComp (GraphView.CostSpec H) Outcome := do
   let pk : PublicKey := ⟨data.root, parameter⟩
-  let (forgery, log) ← (simulateQ (costInteraction parameter data) (adversary.main pk)).run
+  let (forgery, log) ← (simulateQ (GraphView.costInteractionWith sign) (adversary.main pk)).run
   let verified ← liftM (Concrete.verify pk forgery.message forgery.signature : OracleComp HashSpec
       Bool)
   return (forgery, log, verified)
 
-noncomputable def costGameX (parameter : PublicParameter) (data : PublicData)
-    (adversary : Adversary) :
-    OracleComp CostSpec Outcome := do
+/-- The game against a signer with its whole outcome: key generation's tick, then the rest. -/
+noncomputable def costGameXWith {H : Type}
+    (sign : Message → OracleComp (GraphView.CostSpec H) (Option Signature))
+    (parameter : PublicParameter) (data : PublicData) (adversary : Adversary) :
+    OracleComp (GraphView.CostSpec H) Outcome := do
   HiddenCost.tick Prefix.keygenHashCost
-  costRestX parameter data adversary
+  costRestXWith sign parameter data adversary
+
+noncomputable abbrev costRestX (parameter : PublicParameter) (data : PublicData)
+    (adversary : Adversary) :
+    OracleComp CostSpec Outcome :=
+  costRestXWith (signCostSource parameter data) parameter data adversary
+
+noncomputable abbrev costGameX (parameter : PublicParameter) (data : PublicData)
+    (adversary : Adversary) :
+    OracleComp CostSpec Outcome :=
+  costGameXWith (signCostSource parameter data) parameter data adversary
+
+theorem costGameWith_eq_map {H : Type}
+    (sign : Message → OracleComp (GraphView.CostSpec H) (Option Signature))
+    (parameter : PublicParameter) (data : PublicData) (adversary : Adversary) :
+    costGameWith sign parameter data adversary =
+      outcomeWins <$> costGameXWith sign parameter data adversary := by
+  simp only [costGameWith, costGameXWith, costRestWith, costRestXWith, map_bind, map_pure,
+    outcomeWins]
 
 theorem costGame_eq_map (parameter : PublicParameter) (data : PublicData) (adversary : Adversary) :
-    costGame parameter data adversary = outcomeWins <$> costGameX parameter data adversary := by
-  simp only [costGame, costGameWith, costGameX, costRestWith, costRestX, costInteraction, map_bind,
-    map_pure, outcomeWins]
+    costGame parameter data adversary = outcomeWins <$> costGameX parameter data adversary :=
+  costGameWith_eq_map _ parameter data adversary
 
-/-- The rich program run in the stopped and comparison worlds. -/
-noncomputable def richProgram (adversary : Adversary) (q : Nat) (parameter : PublicParameter)
+/-- The rich program against a signer, run in the stopped and comparison worlds. -/
+noncomputable def richProgramWith {H : Type}
+    (sign : PublicParameter → PublicData → Message →
+      OracleComp (GraphView.CostSpec H) (Option Signature))
+    (adversary : Adversary) (q : Nat) (parameter : PublicParameter) (data : PublicData) :
+    OracleComp (GraphView.CostSpec H) (Option Outcome × List HiddenGraph.Coordinate) :=
+  withReveals (cap (costGameXWith (sign parameter data) parameter data adversary) q)
+
+/-- The rich program against the counted signer. -/
+noncomputable abbrev richProgram (adversary : Adversary) (q : Nat) (parameter : PublicParameter)
     (data : PublicData) : OracleComp CostSpec (Option Outcome × List HiddenGraph.Coordinate) :=
-  withReveals (cap (costGameX parameter data adversary) q)
+  richProgramWith signCostSource adversary q parameter data
+
+theorem cap_costGameWith_eq {H : Type}
+    (sign : PublicParameter → PublicData → Message →
+      OracleComp (GraphView.CostSpec H) (Option Signature))
+    (adversary : Adversary) (q : Nat) (parameter : PublicParameter) (data : PublicData) :
+    cap (costGameWith (sign parameter data) parameter data adversary) q =
+      (fun result => Option.map outcomeWins result.1) <$>
+          richProgramWith sign adversary q parameter data := by
+  rw [richProgramWith, ← Functor.map_map, fst_withReveals, costGameWith_eq_map, cap_map]
 
 theorem cap_costGame_eq (adversary : Adversary) (q : Nat) (parameter : PublicParameter)
     (data : PublicData) :
     cap (costGame parameter data adversary) q =
       (fun result => Option.map outcomeWins result.1) <$>
-          richProgram adversary q parameter data := by
-  rw [richProgram, ← Functor.map_map, fst_withReveals, costGame_eq_map, cap_map]
+          richProgram adversary q parameter data :=
+  cap_costGameWith_eq _ adversary q parameter data
 
 open Completeness SeedModel Graph Assembly Reduce HiddenGraph Internalize
 
