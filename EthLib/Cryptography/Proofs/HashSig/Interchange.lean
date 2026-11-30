@@ -1,6 +1,6 @@
 module
 
-public import VCVio.OracleComp.QueryTracking.RandomOracle.Commute
+public import EthLib.Cryptography.Proofs.HashSig.Commute
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
