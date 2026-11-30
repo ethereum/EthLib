@@ -8,6 +8,8 @@ public import EthLib.Base.Proofs.ByteOrder
 # Proofs: leanSPHINCS addresses
 
 Distinct call sites have distinct addresses.
+
+The bytes of an address are its six words, each big-endian.
 -/
 
 @[expose] public section
@@ -75,6 +77,21 @@ theorem toList_encodeAdrs (layer : UInt32) (tree : UInt64) (type keyPair word2 w
       ++ toByte 4 keyPair.toNat ++ toByte 4 word2.toNat ++ toByte 4 word3.toNat
       : Vector UInt8 (4 + 12 + 4 + 4 + 4 + 4)).toList = _
   simp only [Vector.toList_append, toList_toByte]
+
+/-- The 32 bytes of `ADRS` of a type in a tree of a layer: its six words, each big-endian.
+
+Each word keeps its value modulo `2^32`, and the tree its value modulo `2^64`. -/
+theorem toList_adrs (type : AdrsType) (layer : Layer) (tree keyPair word2 word3 : Nat) :
+    (adrs type layer tree keyPair word2 word3).toList
+      = (Base.ByteOrder.toBE 4 layer.toNat).toList
+        ++ (Base.ByteOrder.toBE 12 (tree % 2 ^ 64)).toList
+        ++ (Base.ByteOrder.toBE 4 type.code.toNat).toList ++ (Base.ByteOrder.toBE 4 keyPair).toList
+        ++ (Base.ByteOrder.toBE 4 word2).toList ++ (Base.ByteOrder.toBE 4 word3).toList := by
+  -- A 4-byte word keeps only its value modulo `2^32`, so the cast to `UInt32` changes nothing.
+  have h4 (x : Nat) : (Base.ByteOrder.toBE 4 (UInt32.ofNat x).toNat).toList
+      = (Base.ByteOrder.toBE 4 x).toList := by
+    rw [← toList_toByte, ← toList_toByte, UInt32.toNat_ofNat', ← toByte_mod 4 x]
+  rw [adrs, toList_encodeAdrs, h4, h4, h4, h4, UInt64.toNat_ofNat']
 
 /-- The 32 bytes of an address determine all six of its words.
 
