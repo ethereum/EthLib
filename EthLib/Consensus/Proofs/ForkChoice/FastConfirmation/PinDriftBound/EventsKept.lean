@@ -113,16 +113,14 @@ private theorem replayRewards_grew {f : Fork} {p q : BalanceReplay preset f}
     obtain ⟨ordinary, _, inactivity, _, ok⟩ := ok
     split at ok
     · obtain ⟨middle, middleOk, lastOk⟩ := bind_ok_iff.mp ok
-      have first : Grew p middle := foldlM_ok_invariant (fun r => Grew p r)
-        (fun _ _ _ previous step => previous.trans (replayDeltas_grew (by decide) step))
-        (Grew.refl p) middleOk
+      have first : Grew p middle := foldlM_ok_rel Grew Grew.refl Grew.trans
+        (fun _ _ _ ok => replayDeltas_grew (by decide) ok) middleOk
       exact first.trans (replayDeltas_grew (by decide) lastOk)
     · obtain ⟨_, _, ok⟩ := bind_ok_iff.mp ok
       obtain ⟨one, oneOk, ok⟩ := bind_ok_iff.mp ok
       obtain ⟨two, twoOk, lastOk⟩ := bind_ok_iff.mp ok
-      have middle : Grew one two := foldlM_ok_invariant (fun r => Grew one r)
-        (fun _ _ _ previous step => previous.trans (replayDeltas_grew (by decide) step))
-        (Grew.refl one) twoOk
+      have middle : Grew one two := foldlM_ok_rel Grew Grew.refl Grew.trans
+        (fun _ _ _ ok => replayDeltas_grew (by decide) ok) twoOk
       exact ((replayDeltas_grew (by decide) oneOk).trans middle).trans
         (replayDeltas_grew (by decide) lastOk)
 

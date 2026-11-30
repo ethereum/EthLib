@@ -200,10 +200,10 @@ theorem processBlock_attestation_checked
   -- Up to the attestation, the registry and the mixes are those where the attestations start.
   have midKept : mid.validators = slashingsDone.validators ∧
       mid.randaoMixes = slashingsDone.randaoMixes :=
-    foldlM_ok_invariant (fun s => s.validators = slashingsDone.validators ∧
-        s.randaoMixes = slashingsDone.randaoMixes)
-      (fun _ _ _ held ok => ⟨(processAttestation_registry ok).1.trans held.1,
-        (processAttestation_registry ok).2.trans held.2⟩) ⟨rfl, rfl⟩ earlier
+    foldlM_ok_rel (fun a b : BeaconState preset fork =>
+        b.validators = a.validators ∧ b.randaoMixes = a.randaoMixes)
+      (fun _ => ⟨rfl, rfl⟩) (fun one two => ⟨two.1.trans one.1, two.2.trans one.2⟩)
+      (fun _ _ _ ok => processAttestation_registry ok) earlier
   have kept : (if .altair ≤ fork then mid else next).validators = slashingsDone.validators ∧
       (if .altair ≤ fork then mid else next).randaoMixes = slashingsDone.randaoMixes := by
     by_cases altair : Fork.altair ≤ fork

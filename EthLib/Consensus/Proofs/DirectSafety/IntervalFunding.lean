@@ -3484,9 +3484,10 @@ private theorem funding_pending_potential {fork : Fork} {s t : BeaconState prese
       rw [UInt64.lt_iff_toNat_lt]
       omega)
   obtain ⟨read, applied, moved, facts⟩ := passPendingDeposits_applied passed
-  have slot : pass.1.state.slot = s.slot := foldlM_ok_invariant (fun t => t.slot = s.slot)
-    (fun a deposit b prior credited => (frame_applyPendingDeposit credited).slot.trans prior)
-    rfl facts.applies
+  have slot : pass.1.state.slot = s.slot :=
+    foldlM_ok_rel (fun a b : BeaconState preset fork => b.slot = a.slot)
+      (fun _ => rfl) (fun one two => two.trans one)
+      (fun _ _ _ ok => (frame_applyPendingDeposit ok).slot) facts.applies
   have finalSlot : t.slot = pass.1.state.slot :=
     (frame_processPendingDeposits ok).slot.trans slot.symm
   have potential : fundingPotential t queue = fundingPotential pass.1.state queue := by

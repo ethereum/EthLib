@@ -375,8 +375,9 @@ private theorem activationCohort_processRegistryUpdates_le (early : fork < .pect
     processRegistryUpdates_ok_of_lt_electra early ok
   have kept := CohortsKept.foldlM
     (fun _ _ _ ok => (cohorts_updateEntry ok).1) pass
-  have slot := foldlM_ok_invariant (fun next : BeaconState preset fork => next.slot = state.slot)
-    (fun _ _ _ h step => (updateRegistryEntry_activationEpochs step).1.trans h) rfl pass
+  have slot := foldlM_ok_rel (fun a b : BeaconState preset fork => b.slot = a.slot)
+    (fun _ => rfl) (fun one two => two.trans one)
+    (fun _ _ _ ok => (updateRegistryEntry_activationEpochs ok).1) pass
   have same : scheduledActivationEpoch updated = scheduledActivationEpoch state := by
     simp only [scheduledActivationEpoch, getCurrentEpoch, slot]
   have bound := cohorts_activate_many activated e

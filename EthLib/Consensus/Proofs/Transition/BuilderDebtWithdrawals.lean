@@ -382,9 +382,9 @@ private theorem applyExpectedWithdrawals_kept (gloas : .glamsterdam ≤ fork)
   obtain ⟨applied, appliedOk, -, builders⟩ := applyExpectedWithdrawals_balances computed
   unfold applyWithdrawals at appliedOk
   rw [← Array.foldlM_toList] at appliedOk
-  exact (foldlM_ok_invariant (BuildersKept gloas state)
-    (fun _ _ _ holds ok => holds.trans (applyWithdrawal_kept gloas ok)) (BuildersKept.of_eq rfl)
-    appliedOk).trans (BuildersKept.of_eq builders)
+  exact (foldlM_ok_rel (BuildersKept gloas) (fun _ => BuildersKept.of_eq rfl)
+    BuildersKept.trans (fun _ _ _ ok => applyWithdrawal_kept gloas ok) appliedOk).trans
+    (BuildersKept.of_eq builders)
 
 /-- From Gloas, the withdrawals of a block keep each builder's debt covered.
 

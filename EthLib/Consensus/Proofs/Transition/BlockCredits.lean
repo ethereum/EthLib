@@ -849,8 +849,9 @@ private theorem credited_processOperations {body : BeaconBlockBody preset fork} 
     obtain ⟨_, _, _, _, _, five⟩ := credited_processBlsToExecutionChanges changes
     obtain ⟨_, _, _, _, _, upFive⟩ := credited_join upFour five
     -- The payload attestations keep the state.
-    have same := foldlM_ok_invariant (fun u : BeaconState preset fork => u = changed)
-      (fun _ _ _ before ok => (processPayloadAttestation_eq ok).trans before) rfl paidOk
+    have same := foldlM_ok_rel (fun a b : BeaconState preset fork => b = a)
+      (fun _ => rfl) (fun one two => two.trans one)
+      (fun _ _ _ ok => processPayloadAttestation_eq ok) paidOk
     subst same
     exact ⟨_, _, _, _, _, _, upFive, by simp [gloas]⟩
   rename_i notGloas

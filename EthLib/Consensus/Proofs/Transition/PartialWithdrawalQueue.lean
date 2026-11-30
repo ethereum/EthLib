@@ -136,10 +136,9 @@ theorem rewards_departureQueues {fork : Fork} {s t : BeaconState preset fork}
   · cases ok; rfl
   simp only [bind_ok_iff] at ok
   obtain ⟨_, _, _, _, folded⟩ := ok
-  refine foldlM_ok_invariant (fun t => departureQueues electra t = departureQueues electra s)
-    ?_ rfl folded
-  intro a deltas b kept stepped
-  exact (allDeltas_departureQueues electra stepped).trans kept
+  exact foldlM_ok_rel (fun a b => departureQueues electra b = departureQueues electra a)
+    (fun _ => rfl) (fun one two => two.trans one)
+    (fun _ _ _ ok => allDeltas_departureQueues electra ok) folded
 
 /-- Epoch slashing penalties debit balances without spending departure capacity. -/
 theorem slashingPenalties_departureQueues {fork : Fork} {s t : BeaconState preset fork}

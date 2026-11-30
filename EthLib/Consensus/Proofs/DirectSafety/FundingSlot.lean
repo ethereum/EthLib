@@ -117,8 +117,8 @@ private theorem funding_upgradeToElectra {s : BeaconState preset .dencun}
       (step : ∀ a x b, f a x = .ok b → fundedStake ⟨.pectra, b⟩ ≤ fundedStake ⟨.pectra, a⟩)
       {xs : List α} {a b : BeaconState preset .pectra} (ok : xs.foldlM f a = .ok b) :
       fundedStake ⟨.pectra, b⟩ ≤ fundedStake ⟨.pectra, a⟩ :=
-    foldlM_ok_invariant (fun c => fundedStake ⟨.pectra, c⟩ ≤ fundedStake ⟨.pectra, a⟩)
-      (fun _ _ _ prior ok => (step _ _ _ ok).trans prior) (Nat.le_refl _) ok
+    foldlM_ok_rel (fun a b => fundedStake ⟨.pectra, b⟩ ≤ fundedStake ⟨.pectra, a⟩)
+      (fun _ => Nat.le_refl _) (fun one two => two.trans one) step ok
   simp only [upgradeToElectra, bind_ok_iff, liftAccessor_ok] at ok
   obtain ⟨_, _, _, _, _, _, _, _, _, first, last⟩ := ok
   refine (fold (fun _ _ _ => funding_queueCompoundingExcess) last).trans

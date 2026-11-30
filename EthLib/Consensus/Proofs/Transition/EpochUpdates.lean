@@ -563,13 +563,10 @@ theorem processRegistryUpdates_activationEpochs {config : Config}
     · exact (getValidatorActivationChurnLimit_le limitOk).2
     · exact ⟨limit, limitOk, UInt64.le_refl _⟩
   -- The first pass leaves every input activation epoch and the current epoch unchanged.
-  have kept := foldlM_ok_invariant
-    (fun next : BeaconState preset fork => next.slot = state.slot ∧
-      ∀ index, activationEpochAt next index = activationEpochAt state index)
-    (fun _ _ _ holds step => by
-      obtain ⟨slot, epochs⟩ := updateRegistryEntry_activationEpochs step
-      exact ⟨slot.trans holds.1, fun index => (epochs index).trans (holds.2 index)⟩)
-    ⟨rfl, fun _ => rfl⟩ first
+  have kept := foldlM_ok_rel (fun a b : BeaconState preset fork => b.slot = a.slot ∧
+      ∀ i, activationEpochAt b i = activationEpochAt a i) (fun _ => ⟨rfl, fun _ => rfl⟩)
+    (fun one two => ⟨two.1.trans one.1, fun i => (two.2 i).trans (one.2 i)⟩)
+    (fun _ _ _ ok => updateRegistryEntry_activationEpochs ok) first
   obtain ⟨_, unchanged, written⟩ := foldlM_activateValidator_activationEpochs last
   refine ⟨updated, churn, limit, first, churnOk, limitOk, List.length_take_le .., ?_, ?_, ?_, ?_,
     ?_⟩
