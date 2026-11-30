@@ -16,7 +16,7 @@ import pytest
 
 from ethlib import JsonValue
 from ethlib.serialization import rlp
-from json_values import as_int, as_list as as_list_json, as_object, load
+from json_values import as_int, as_list as as_list_json, as_object
 from raising import raises
 from rlp_items import as_list
 
@@ -831,7 +831,15 @@ def test_pinned_request_contract_calls(
 
 
 @pytest.mark.archive(catalogue.EXECUTION, BERLIN_LOG_GAS)
-@pytest.mark.parametrize(("topics", "logs_with_topics"), [(0, 0), (1, 3), (4, 3)])
+# The topic label counts each LOG with topics once, whatever its number of topics.
+@pytest.mark.parametrize(
+    ("topics", "logs_with_topics"),
+    [
+        pytest.param(0, 0, id="LOG0"),
+        pytest.param(1, 3, id="LOG1"),
+        pytest.param(4, 3, id="LOG4"),
+    ],
+)
 def test_pinned_log_topics_and_zero_data(
     archive: Path, observer: gas_coverage.Request, topics: int, logs_with_topics: int
 ) -> None:
@@ -849,34 +857,17 @@ def test_pinned_log_topics_and_zero_data(
     assert counts.gas_rules["opcode.log.per-data-byte"] == 0
 
 
-@pytest.mark.archive(catalogue.EXECUTION, FRONTIER_CALL_MEMORY, BERLIN_CALL, AMSTERDAM_CALL)
-@pytest.mark.parametrize(
-    ("network", "fork", "path", "expansions", "within_size"),
-    [
-        # CALL grows memory to 128 bytes before it returns early for insufficient balance.
-        # The following MSTORE writes bytes 64 through 95 within that memory.
-        ("Frontier", "frontier", FRONTIER_CALL_MEMORY, 1, 1),
-        # Each CALL in the Berlin and Amsterdam fixtures has empty input and output ranges.
-        ("Berlin", "berlin", BERLIN_CALL, 0, 1),
-        ("Amsterdam", "glamsterdam", AMSTERDAM_CALL, 0, 2),
-    ],
-)
-def test_pinned_call_memory(
-    archive: Path,
-    observer: gas_coverage.Request,
-    network: str,
-    fork: str,
-    path: str,
-    expansions: int,
-    within_size: int,
-) -> None:
-    (name,) = as_object(load(archive / path))
-    case = Case("execution-spec-tests", "", network, "state_test", name, path)
-    counts = gas_coverage.replay_state(archive, case, observer)[fork]
+@pytest.mark.archive(catalogue.EXECUTION, FRONTIER_CALL_MEMORY)
+def test_pinned_call_memory(archive: Path, observer: gas_coverage.Request) -> None:
+    # CALL grows memory to 128 bytes before it returns early for insufficient balance.
+    # The following MSTORE writes bytes 64 through 95 within that memory.
+    (name,) = json.loads((archive / FRONTIER_CALL_MEMORY).read_text())
+    case = Case("execution-spec-tests", "", "Frontier", "state_test", name, FRONTIER_CALL_MEMORY)
+    counts = gas_coverage.replay_state(archive, case, observer)["frontier"]
     assert counts.state_transactions == 1
     assert counts.gas_rules["opcode.call.grant-returned-without-child"] == 1
-    assert counts.gas_rules["opcode.memory.expand"] == expansions
-    assert counts.gas_rules["opcode.memory.within-size"] == within_size
+    assert counts.gas_rules["opcode.memory.expand"] == 1
+    assert counts.gas_rules["opcode.memory.within-size"] == 1
 
 
 @pytest.mark.archive(catalogue.EXECUTION, CALLDATA_FLOOR_REFUNDS)
@@ -1001,8 +992,8 @@ def test_pinned_legacy_gas_branches(archive: Path, observer: gas_coverage.Reques
         pytest.param(
             "Amsterdam",
             "glamsterdam",
-            "tests/amsterdam/eip8037_state_creation_gas_cost_increase/test_state_gas_selfdestruct.py"
-            "::test_selfdestruct_new_beneficiary_account_write_cost"
+            "tests/amsterdam/eip8037_state_creation_gas_cost_increase/"
+            "test_state_gas_selfdestruct.py::test_selfdestruct_new_beneficiary_account_write_cost"
             "[fork_Amsterdam-blockchain_test_from_state_test]",
             AMSTERDAM_SELFDESTRUCT_NEW,
             {
@@ -1016,8 +1007,8 @@ def test_pinned_legacy_gas_branches(archive: Path, observer: gas_coverage.Reques
         pytest.param(
             "Amsterdam",
             "glamsterdam",
-            "tests/amsterdam/eip8037_state_creation_gas_cost_increase/test_state_gas_selfdestruct.py"
-            "::test_selfdestruct_existing_beneficiary_no_state_gas"
+            "tests/amsterdam/eip8037_state_creation_gas_cost_increase/"
+            "test_state_gas_selfdestruct.py::test_selfdestruct_existing_beneficiary_no_state_gas"
             "[fork_Amsterdam-blockchain_test_from_state_test]",
             AMSTERDAM_SELFDESTRUCT_EXISTING,
             {"opcode.selfdestruct.cold-beneficiary-surcharge": 1},
@@ -1179,9 +1170,11 @@ def test_complete_inventory_at_each_execution_fork(observer: gas_coverage.Reques
 @pytest.mark.archive(catalogue.EXECUTION, BERLIN_CALL, AMSTERDAM_CALL)
 def test_skipped_calls_report_the_paid_grant(archive: Path, observer: gas_coverage.Request) -> None:
     # The Berlin caller requests GAS. The Amsterdam caller first requests zero, then 12106.
-    for network, fork, path, requested, capped in (
-        ("Berlin", "berlin", BERLIN_CALL, 0, 1),
-        ("Amsterdam", "glamsterdam", AMSTERDAM_CALL, 2, 0),
+    # Each CALL has empty input and output ranges, so it grows no memory.
+    # The Amsterdam caller makes two CALLs, so it counts two accesses within the size.
+    for network, fork, path, requested, capped, within_size in (
+        ("Berlin", "berlin", BERLIN_CALL, 0, 1, 1),
+        ("Amsterdam", "glamsterdam", AMSTERDAM_CALL, 2, 0, 2),
     ):
         (name,) = json.loads((archive / path).read_text())
         case = Case("execution-spec-tests", "", network, "state_test", name, path)
@@ -1189,6 +1182,8 @@ def test_skipped_calls_report_the_paid_grant(archive: Path, observer: gas_covera
         assert rules["opcode.call.grant-returned-without-child"] == 1
         assert rules["opcode.call.requested-gas-grant"] == requested
         assert rules["opcode.call.capped-gas-grant"] == capped
+        assert rules["opcode.memory.expand"] == 0
+        assert rules["opcode.memory.within-size"] == within_size
 
 
 @pytest.mark.archive(catalogue.EXECUTION, AMSTERDAM_JUMPDEST, DENCUN_TLOAD)
