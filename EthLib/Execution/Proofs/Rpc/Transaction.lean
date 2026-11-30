@@ -76,10 +76,7 @@ private theorem names_distinct (gp : Nat) (tx : Transaction) :
   cases tx with
   | legacy tx =>
     by_cases h : 35 ≤ tx.v.toNat <;> simp [transactionFields, h]
-  | accessList => simp [transactionFields, typedFields]
-  | feeMarket => simp [transactionFields, typedFields]
-  | blob => simp [transactionFields, typedFields]
-  | setCode => simp [transactionFields, typedFields]
+  | _ => simp [transactionFields, typedFields]
 
 /-- The names that the fields of a transaction can have. -/
 private def txNames : List String :=
@@ -91,27 +88,11 @@ private def txNames : List String :=
 private theorem names_subset (gp : Nat) (tx : Transaction) :
     ∀ p ∈ transactionFields gp tx, p.1 ∈ txNames := by
   intro p hp
-  cases tx with
-  | legacy tx =>
-    by_cases h : 35 ≤ tx.v.toNat <;> simp [transactionFields, h] at hp <;>
-      rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-      simp [txNames]
-  | accessList tx =>
-    simp [transactionFields, typedFields] at hp
-    rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-      simp [txNames]
-  | feeMarket tx =>
-    simp [transactionFields, typedFields] at hp
-    rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl <;> simp [txNames]
-  | blob tx =>
-    simp [transactionFields, typedFields] at hp
-    rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl <;> simp [txNames]
-  | setCode tx =>
-    simp [transactionFields, typedFields] at hp
-    rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl <;> simp [txNames]
+  cases tx
+  case' legacy tx => by_cases h : 35 ≤ tx.v.toNat
+  all_goals simp [transactionFields, typedFields, *] at hp
+  repeat' rcases hp with rfl | hp
+  all_goals simp [txNames]
 
 /-- The object of a transaction, after other fields, reads each of its fields by its name.
 
@@ -209,7 +190,8 @@ theorem authorization_authorizationJson (a : Authorization) :
   obtain ⟨fs, hfs, hp⟩ := fields_mkObj "authorization" hd (by
     intro p hp
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-    rcases hp with rfl | rfl | rfl | rfl | rfl | rfl <;> exact Base.Toolchain.Json.isNull_str _)
+    repeat' rcases hp with rfl | hp
+    all_goals exact Base.Toolchain.Json.isNull_str _)
   have r1 := field_of_perm (what := "authorization") hp hd
     (k := "chainId") (v := quantityJson a.chainId.toNat) (by simp)
   have r2 := field_of_perm (what := "authorization") hp hd
