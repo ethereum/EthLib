@@ -64,14 +64,10 @@ theorem rel_foldlM_applyAuthorization (refl : ∀ s, R s s)
     (code : ∀ {s s' a c}, s.setCode fork a c = .ok s' → R s s') {chainId : Nat} :
     ∀ {auths : List Authorization} {start done : Delegations Meter},
       auths.foldlM (applyAuthorization fork chainId) start = .ok done →
-      R start.state done.state
-  | [], _, _, h => by
-    cases h
-    exact refl _
-  | _ :: _, _, _, h => by
-    obtain ⟨next, hnext, h⟩ := bind_ok_iff.mp h
-    exact trans (rel_applyAuthorization refl trans read modify code hnext)
-      (rel_foldlM_applyAuthorization refl trans read modify code h)
+      R start.state done.state :=
+  fun {_ _ _} => foldlM_ok_rel (fun a b : Delegations Meter => R a.state b.state)
+    (fun a => refl a.state) trans
+    (fun _ _ _ h => rel_applyAuthorization refl trans read modify code h)
 
 /-- The first frame of a message keeps a relation of states that holds of each write it makes.
 

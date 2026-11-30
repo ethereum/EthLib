@@ -77,14 +77,9 @@ theorem keepsCodeOrigin_applyAuthorization {chainId : Nat}
 private theorem keepsCodeOrigin_foldlM_applyAuthorization {chainId : Nat} :
     ∀ {auths : List Authorization} {start done : Delegations Meter},
       auths.foldlM (applyAuthorization fork chainId) start = .ok done →
-      KeepsCodeOrigin start.state done.state
-  | [], _, _, h => by
-    cases h
-    exact .refl _
-  | _ :: _, _, _, h => by
-    obtain ⟨next, hnext, h⟩ := bind_ok_iff.mp h
-    exact (keepsCodeOrigin_applyAuthorization hnext).trans
-      (keepsCodeOrigin_foldlM_applyAuthorization h)
+      KeepsCodeOrigin start.state done.state :=
+  fun {_ _ _} => foldlM_ok_rel (fun a b : Delegations Meter => KeepsCodeOrigin a.state b.state)
+    (fun _ => .refl _) KeepsCodeOrigin.trans (fun _ _ _ h => keepsCodeOrigin_applyAuthorization h)
 
 /-- The authorizations of a transaction keep the origin of the code hashes. -/
 theorem keepsCodeOrigin_applyAuthorizations {chainId : Nat}

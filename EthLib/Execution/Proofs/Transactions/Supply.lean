@@ -70,13 +70,9 @@ theorem supply_applyAuthorization {chainId : Nat} {done done' : Delegations Mete
 theorem supply_foldlM_applyAuthorization {chainId : Nat} :
     ∀ {auths : List Authorization} {start done : Delegations Meter},
       auths.foldlM (applyAuthorization fork chainId) start = .ok done →
-      done.state.supply = start.state.supply
-  | [], _, _, h => by
-    cases h
-    rfl
-  | _ :: _, _, _, h => by
-    obtain ⟨next, hnext, h⟩ := bind_ok_iff.mp h
-    exact (supply_foldlM_applyAuthorization h).trans (supply_applyAuthorization hnext)
+      done.state.supply = start.state.supply :=
+  fun {_ _ _} => foldlM_ok_rel (fun a b : Delegations Meter => b.state.supply = a.state.supply)
+    (fun _ => rfl) (fun one two => two.trans one) (fun _ _ _ h => supply_applyAuthorization h)
 
 /-- The first frame of a transaction starts with the supply of the state before it. -/
 theorem supply_prepareFirstFrame {chainId : Nat} {message : Message fork}
