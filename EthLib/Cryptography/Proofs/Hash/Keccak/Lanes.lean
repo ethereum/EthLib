@@ -499,6 +499,18 @@ def lanes4Equiv : Lanes4 ≃ UInt64 × UInt64 × UInt64 × UInt64 where
   left_inv _ := rfl
   right_inv _ := rfl
 
+/-- The values of four lanes are finitely many, listed through their four words. -/
+-- Noncomputable: compiled, it would list all `2^256` values when a program starts.
+noncomputable instance : FinEnum Lanes4 := FinEnum.ofEquiv _ lanes4Equiv
+
+/-- There are `2^256` values of four lanes. -/
+theorem card_lanes4 : Fintype.card Lanes4 = 2 ^ 256 := by
+  have h : Fintype.card UInt64 = 2 ^ 64 := by
+    rw [← FinEnum.card_eq_fintypeCard, FinEnum.card_UInt64]
+  rw [Fintype.card_congr lanes4Equiv]
+  simp only [Fintype.card_prod, h]
+  norm_num
+
 /-- Four lanes are their 32 bytes. -/
 def lanes4BytesEquiv : Lanes4 ≃ Vector UInt8 32 where
   toFun := Lanes4.bytes
