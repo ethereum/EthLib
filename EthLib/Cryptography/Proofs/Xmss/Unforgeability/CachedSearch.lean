@@ -121,7 +121,7 @@ A cached trial stops the search when its answer is a codeword answer, and passes
 
 A fresh trial draws a uniform answer.
 
-The window must end by `2^32`, so that its trials hash distinct inputs. -/
+The hypothesis `c + fuel <= 2^32` on the window `[c, c + fuel)` keeps its trial inputs distinct. -/
 theorem prEvent_findCodeword (publicParam : PublicParam) (layer : Layer) (e : UInt32)
     (msg : Array UInt64) (base : Randomizer) {c fuel : ℕ} (hwindow : c + fuel ≤ 2 ^ 32)
     (cache : HashSpec.QueryCache)

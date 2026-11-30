@@ -8,7 +8,9 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan
 
 A search whose trials each read one answer is VCVio's scan for the first accepted answer.
 
-The scan returns the counter and the whole answer, so its law holds from any cache.
+The scan returns the counter and the whole answer.
+
+So its law from any cache covers any event on the decoded result.
 -/
 
 @[expose] public section
