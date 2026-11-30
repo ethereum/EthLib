@@ -185,13 +185,12 @@ theorem messageDigest_queryH (P : SphincsSecurity.PublicParameter) (root : Sphin
       = ofOutputs <$> sequenceFin (m := m)
           (SphincsSecurity.Concrete.messageDigestCall P root msg rho) := by
   have h : DIGEST_CALLS = SphincsSecurity.digestCalls := rfl
-  have hcalls : (fun call : Fin DIGEST_CALLS => queryH (m := m) (packBytes (ofRandomizer rho)
-      ++ packBytes (ofParam P) ++ packBytes (ofDigest root) ++ packBytes (ofMessage msg)
-      ++ packBytes (toByte 4 call.val)))
+  have hcalls : (fun call : Fin DIGEST_CALLS => queryH (m := m) (hMsgInput (ofRandomizer rho)
+      (ofParam P) (ofDigest root) (ofMessage msg) call.val))
       = fun call => (ofOutput <$> SphincsSecurity.Concrete.messageDigestCall (m := m) P root msg
           rho (Fin.cast h call) : m (Vector UInt8 32)) :=
     funext fun call => digestCall_queryH P root msg rho (Fin.cast h call)
-  rw [hMsg, hcalls, ofFnInOrder_eq_sequenceFin_cast (β := Vector UInt8 32) h
+  rw [hMsg, hMsgCalls, hcalls, ofFnInOrder_eq_sequenceFin_cast (β := Vector UInt8 32) h
     (SphincsSecurity.Concrete.messageDigestCall (m := m) P root msg rho) ofOutput]
   simp only [bind_pure_comp, Functor.map_map]
   rfl

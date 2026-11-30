@@ -1441,6 +1441,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the two Keccak-256 calls of the leanSPHINCS message digest are definitions of the specification (`Cryptography/Sphincs/Digest.lean`).
+  `Sphincs.hMsgInput` is the 84 bytes that call `i` hashes, and `Sphincs.hMsgCalls` returns both 32-byte outputs, call 0 first.
+  `Sphincs.hMsg` keeps the first 34 bytes of those outputs, with the same value as before.
+  A statement about a circuit that checks the other 30 bytes can now name them.
+  `Sphincs.Unforgeability.digestInput` is removed; use `Sphincs.hMsgInput`, which has the same bytes.
+  `Sphincs.Unforgeability.size_digestInput` is `Sphincs.size_hMsgInput` (`Cryptography/Proofs/Sphincs/Digest.lean`).
+  `Unforgeability.H_digestInput_isQueryBoundP_trial` and `Unforgeability.H_digestInput_isQueryBoundP_seedLength` are `Unforgeability.H_hMsgInput_isQueryBoundP_trial` and `Unforgeability.H_hMsgInput_isQueryBoundP_seedLength`, and `Unforgeability.Bridge.toList_digestInput` is `Unforgeability.Bridge.toList_hMsgInput`.
+  A proof that unfolds `hMsg` now also unfolds `hMsgCalls`.
+  `Sphincs.Internal.digits` is `Sphincs.digits`, since statements about the target-sum code read the digits of a digest.
+
 - In Python, `execution.blocks.state_transition` returns the state root and the state after the block as bytes.
   That state is the RLP list of its accounts, which the `state` argument of the next block takes.
   It returned the decoded accounts, which a caller encoded again to run the next block.

@@ -119,10 +119,10 @@ theorem prf_isQueryBoundP_trial (S : Layer → Prop) (pkSeed : PkSeed) (seed : S
     (H_isQueryBoundP_trial_of_ne _ fun key h => not_isDerivationAddress_adrsEnc key (h ▸ hA))
 
 /-- No call of the message digest is a trial query: it hashes 84 bytes. -/
-theorem H_digestInput_isQueryBoundP_trial (S : Layer → Prop) (rho : Randomizer)
+theorem H_hMsgInput_isQueryBoundP_trial (S : Layer → Prop) (rho : Randomizer)
     (pkSeed : PkSeed) (pkRoot : Digest) (msg : Message) (i : Nat) :
-    IsQueryBoundP (H (digestInput rho pkSeed pkRoot msg i)) (IsTrialQuery S) 0 :=
-  H_isQueryBoundP_trial_of_size (by rw [size_digestInput]; decide)
+    IsQueryBoundP (H (hMsgInput rho pkSeed pkRoot msg i)) (IsTrialQuery S) 0 :=
+  H_isQueryBoundP_trial_of_size (by rw [size_hMsgInput]; decide)
 
 /-! ## One layer fails rarely
 
@@ -246,7 +246,7 @@ theorem prEvent_signDerived_error_le (prf : Prf (OracleComp HashSig.OracleWorld)
   unfold signDerived
   refine prEvent_run'_romImpl_bind_le _ _ _ _
     (hinv (hMsg_isQueryBoundP_zero H _ _ _ _ fun i =>
-      H_digestInput_isQueryBoundP_trial _ _ _ _ _ _) _ hcache) fun d c hc => ?_
+      H_hMsgInput_isQueryBoundP_trial _ _ _ _ _ _) _ hcache) fun d c hc => ?_
   refine prEvent_run'_romImpl_bind_le _ _ _ _
     (hinv (forsSign_isQueryBoundP_zero H prf (H_thInput_isQueryBoundP_trial _) (hprf _) _ _ _) _
       hc) fun fors c hc => ?_

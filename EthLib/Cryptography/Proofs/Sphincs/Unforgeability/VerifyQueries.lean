@@ -84,7 +84,7 @@ omit [LawfulMonad m] [LawfulMonad n] in
 /-- The message digest commutes with the map. -/
 theorem hMsg_map_monad (rho : Randomizer) (pkSeed : PkSeed) (pkRoot : Digest) (msg : Message) :
     φ (hMsg H rho pkSeed pkRoot msg) = hMsg (fun x => φ (H x)) rho pkSeed pkRoot msg := by
-  rw [hMsg, hMsg, map_bind, HashSig.ofFnInOrder_map_monad φ map_pure map_bind]
+  rw [hMsg, hMsg, hMsgCalls, hMsgCalls, map_bind, HashSig.ofFnInOrder_map_monad φ map_pure map_bind]
   exact congrArg _ (funext fun _ => map_pure _)
 
 omit [LawfulMonad m] [LawfulMonad n] in
@@ -222,11 +222,10 @@ theorem th_isTotalQueryBound (pkSeed : PkSeed) (adrs : Adrs) (payload : ByteArra
 /-- The message digest makes one call per block of output. -/
 theorem hMsg_isTotalQueryBound (rho : Randomizer) (pkSeed : PkSeed) (pkRoot : Digest)
     (msg : Message) : IsTotalQueryBound (hMsg H rho pkSeed pkRoot msg) DIGEST_CALLS := by
-  rw [hMsg]
+  rw [hMsg, hMsgCalls]
   refine (isTotalQueryBound_bind (n₂ := 0) ?_ fun _ => isQueryBound_pure _ _ _ _).mono le_rfl
   have := ofFnInOrder_isTotalQueryBound DIGEST_CALLS
-    (fun i => H (packBytes rho ++ packBytes pkSeed ++ packBytes pkRoot ++ packBytes msg
-      ++ packBytes (toByte 4 i.val))) (fun _ => 1) fun _ => hH _
+    (fun i => H (hMsgInput rho pkSeed pkRoot msg i.val)) (fun _ => 1) fun _ => hH _
   rwa [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one] at this
 
 /-- Recovering one FORS tree's root makes a call for the leaf and one per height. -/
@@ -350,7 +349,7 @@ theorem length_queriesWith_th (pkSeed : PkSeed) (adrs : Adrs) (payload : ByteArr
 /-- The message digest queries one input per block of output. -/
 theorem length_queriesWith_hMsg (rho : Randomizer) (pkSeed : PkSeed) (pkRoot : Digest)
     (msg : Message) : (queriesWith F (hMsg H rho pkSeed pkRoot msg)).length = DIGEST_CALLS := by
-  rw [hMsg, queriesWith_bind, List.length_append, length_queriesWith_ofFnInOrder]
+  rw [hMsg, hMsgCalls, queriesWith_bind, List.length_append, length_queriesWith_ofFnInOrder]
   simp [hH]
 
 /-- Recovering one FORS tree's root queries the leaf, then one input per height. -/

@@ -524,7 +524,7 @@ theorem hashCalls_prfMsg (skPrf : HashOutput) (optRand : PkSeed) (msg : Message)
 /-- `H_msg` makes two calls. -/
 theorem hashCalls_hMsg (rho : Randomizer) (pkSeed : PkSeed) (pkRoot : Digest) (msg : Message) :
     hashCalls f (hMsg H rho pkSeed pkRoot msg) = DIGEST_CALLS := by
-  simp only [hMsg, hashCalls_bind, hashCalls_ofFnInOrder_const f _ 1 _ fun _ => hH _,
+  simp only [hMsg, hMsgCalls, hashCalls_bind, hashCalls_ofFnInOrder_const f _ 1 _ fun _ => hH _,
     hashCalls_pure, Nat.mul_one, Nat.add_zero]
 
 /-! ### Key generation -/
