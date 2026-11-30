@@ -110,8 +110,7 @@ It leaves out the corollaries `advantage_le_lifetime` and `stronglyUnforgeable_r
 It also leaves out `advantage_le_capped`, the general form for every cap `T`, of which `unforgeable_capped` is the case `T = 2^22`.
 It also leaves out `reasonForgeAdvantage_le_exp`, the bound for the leanXMSS game whose signer replies with its error.
 
-In each row, `q` is the budget of the theorem and `r` is the number of signing requests.
-Both bound every run of the game.
+In each row, `q` is the budget of the theorem and `r` bounds the number of signing requests.
 Each column of calls says how the bound pays for that part of the game:
 
 - A number is a charge that the bound adds to `q`: `K` once, `S` for each request and `V` once.
@@ -121,6 +120,21 @@ Each column of calls says how the bound pays for that part of the game:
 - "None" means that the bound charges nothing for them.
 
 Every bound counts classical queries only, and [A4](#a4-idealisations) lists the model of each oracle.
+
+The theorems also differ in what a caller must prove about the adversary to apply them:
+
+- Bounds over the runs of the game.
+  They hold on every run that the game can produce against the random oracle from its empty cache, so a count may depend on the oracle's answers.
+  `Xmss.Unforgeability.unforgeable` and `Sphincs.Unforgeability.Bridge.unforgeable` take one bound `q` on all the hash calls of each run, the scheme's included (`SufCma.IsGameQueryBound`).
+  `unforgeable_adversary` and `unforgeable_capped` of leanSPHINCS take, on each run, at most `q` hash calls of the adversary and at most `r` requests (`Bridge.HasAdversaryQueryBound`).
+- Caps on the adversary's program.
+  The other theorems take two separate caps, at every public key, and at every vector of `N` public keys for `multiAdvantage_le`.
+  On every path of its program, the adversary makes at most `q` of the calls in its column of the table, and at most `r` requests, or the cap of its row (`IsQueryBoundP`).
+  A path may follow any answer of the oracle, not only the answers that some run gives.
+
+A cap on every path bounds every run.
+`Xmss.Unforgeability.isGameQueryBound_of_budget` turns the two caps into the all-calls budget `K + q + r S + V` of leanXMSS.
+`Sphincs.Unforgeability.Bridge.isGameQueryBound_of_adversary` turns the bounds of `unforgeable_adversary` into the all-calls budget `q + K + r S + V` of leanSPHINCS.
 
 | Theorem | Scheme and oracle | Keys and requests | Adversary's calls | Key generation `K` | Each request `S` | Verification `V` | Forgery probability at most |
 |----|----|----|----|----|----|----|----|
@@ -160,28 +174,36 @@ An adversary forges against both signers with the same probability (`advantage_s
 
 The slack `264684` of leanSPHINCS is key generation's `264193` calls and verification's `491`, and `264685` adds the same unit for the permutation.
 
-At the full lifetime of a key, the bounds stay above these values, even for an adversary that makes no hash call of its own:
+At the full lifetime of a key, for an adversary that makes no hash call of its own, the bounds take these values:
 
-| Theorem | Requests on every run | Bound at least |
-|----|----|----|
-| `Xmss.Unforgeability.unforgeable` | `2^32` | Above `2^-63`, since `q > 2^64` |
-| `Xmss.Unforgeability.advantage_le_adversaryBudget` | `2^32` | Just above `2^-62`, by `advantage_le_lifetime` |
-| `Xmss.Unforgeability.stronglyUnforgeable` | At most `2^32` | About `2^-118.7` |
-| `Xmss.Unforgeability.stronglyUnforgeable_randomPermutationModel` | At most `2^32` | About `2^-118.7` |
-| `Xmss.Unforgeability.stronglyUnforgeable_randomPermutationModel_stateless` | At most `2^32` | About `2^-118.7` |
-| `Xmss.Unforgeability.multiAdvantage_le`, `N = 2^20` | No request, `2^32` in all, or `2^32` per key | About `2^-63.3`, `2^-42.0` or `2^-22.0` |
-| `Sphincs.Unforgeability.Bridge.unforgeable` | `2^30` | About `2^-63.4`, since `q > 2^30 * 3 * 2^32` |
-| `Sphincs.Unforgeability.Bridge.unforgeable_adversary` | `2^30` | About `2^-63.4` |
-| `Sphincs.Unforgeability.Bridge.unforgeable_capped` | `2^30` | About `2^-73.4` |
-| `Sphincs.Unforgeability.Bridge.stronglyUnforgeable` | At most `2^30` | About `2^-109.0` |
-| `Sphincs.Unforgeability.Bridge.stronglyUnforgeable_randomPermutationModel` | At most `2^30` | About `2^-109.0` |
+| Theorem | Requests | Bound | Kind of value |
+|----|----|----|----|
+| `Xmss.Unforgeability.unforgeable` | `2^32` | Above `2^-63`, at a budget `q > 2^64` | Sufficient budget |
+| `Xmss.Unforgeability.advantage_le_adversaryBudget` | `2^32` | Just above `2^-62`, by `advantage_le_lifetime` | Floor |
+| `Xmss.Unforgeability.stronglyUnforgeable` | At most `2^32` | About `2^-118.7` | Floor |
+| `Xmss.Unforgeability.stronglyUnforgeable_randomPermutationModel` | At most `2^32` | About `2^-118.7` | Floor |
+| `Xmss.Unforgeability.stronglyUnforgeable_randomPermutationModel_stateless` | At most `2^32` | About `2^-118.7` | Floor |
+| `Xmss.Unforgeability.multiAdvantage_le`, `N = 2^20` | No request, `2^32` in all, or `2^32` per key | About `2^-63.3`, `2^-42.0` or `2^-22.0` | Floor |
+| `Sphincs.Unforgeability.Bridge.unforgeable` | `2^30` | About `2^-63.4`, at a budget `q > 2^30 * 3 * 2^32` | Sufficient budget |
+| `Sphincs.Unforgeability.Bridge.unforgeable_adversary` | `2^30` | About `2^-63.4` | Floor |
+| `Sphincs.Unforgeability.Bridge.unforgeable_capped` | `2^30` | About `2^-73.4` | Floor |
+| `Sphincs.Unforgeability.Bridge.stronglyUnforgeable` | At most `2^30` | About `2^-109.0` | Floor |
+| `Sphincs.Unforgeability.Bridge.stronglyUnforgeable_randomPermutationModel` | At most `2^30` | About `2^-109.0` | Floor |
 
-A floor such as `2^-63.4` is a property of the upper estimate of the signer's calls, not of an attack.
-The estimate charges each request as if every codeword search tried all its `2^32` trials.
-Some runs do, and each theorem bounds every run.
+A floor is a value below which the theorem's bound does not go.
+Its charges for key generation, requests and verification do not depend on the run, and its `r` covers every request that the adversary makes.
+
+A sufficient budget is one value of `q` with which an all-calls theorem applies, not the least one.
+It charges each request its calls on every path, as `isGameQueryBound_of_budget` and `isGameQueryBound_of_adversary` do.
+On some path, every codeword search of a request tries all its `2^32` trials, so that budget exceeds `2^64` for `2^32` leanXMSS requests and `2^30 * 3 * 2^32` for `2^30` leanSPHINCS requests.
+It bounds every run, so the theorem holds with it.
+No theorem shows that one run of the game reaches the longest path of every request at once, against one cache and an adaptive adversary.
+If none does, a smaller `q` also bounds every run, and the theorem gives a smaller bound.
+Key generation still gives these two theorems a floor: it makes `13,434,881` calls in leanXMSS and `264193` in leanSPHINCS on every run, so their bounds are never below about `2^-103.3` and `2^-109.0`.
+
+The per-request charges are upper estimates of the signer's calls, not costs of an attack.
 A search stops at its first codeword, after about `2^20` trials on average for leanXMSS and `2^13.84` counters for leanSPHINCS.
-So at the full lifetime of a key, the estimate charges about `2^65` calls for leanXMSS and `2^63.6` for leanSPHINCS.
-The floor follows from that charge.
+At the full lifetime of a key, the estimate charges about `2^65` calls for leanXMSS and `2^63.6` for leanSPHINCS.
 No theorem bounds the probability of a forgery from below.
 `unforgeable_capped` charges each request its searches up to `2^22` counters, and one request all `2^32`.
 Its final `1` pays for the event that some search runs past `2^22` counters.
@@ -220,7 +242,7 @@ So this theorem does not bound the failure of a later signature, or of signing i
 Signing inside the game, later signatures included, has its own bound, `Unforgeability.signingFailure_le_pow` (`Proofs/Xmss/Unforgeability/SearchFailure.lean`).
 `signingFailure` (`Proofs/Xmss/Unforgeability/Reasons.lean`) is the probability that some signing request fails in the game whose signer replies with its error.
 It runs that game against the random oracle from an empty cache, and reads the log of its signing requests.
-Take an adversary that makes at most `qH` calls of `H` and `r` signing requests on every public key and every run.
+Take an adversary that makes at most `qH` calls of `H` and `r` signing requests, on every path of its program at every public key.
 Some request of its game fails with probability at most `Q (1 - p)^(2^31)`.
 Here `Q = 205 * 2^16 + 1 + qH + r (2^33 + 205 * 2^16 + 407) + 172` bounds the game's hash calls (`isQueryBoundP_reasonRun`).
 `p = |C| / 2^128` is the chance that one trial gives a codeword, about `2^-20.0045`.
@@ -250,7 +272,7 @@ Its game runs EthLib's `keyGenWith`, `signWith` and `verifyWith`, with the hash 
 
 The budget `q` bounds the calls of that game on every run, key generation, signing and the final verification included.
 `Unforgeability.advantage_le_adversaryBudget` (`Proofs/Xmss/Unforgeability/AdversaryBudget.lean`) counts only the adversary's own calls instead.
-Take an adversary that makes at most `qH` calls of `H` and `r` signing requests on every public key and every run.
+Take an adversary that makes at most `qH` calls of `H` and `r` signing requests, on every path of its program at every public key.
 It forges with probability at most `Q / 2^127`, where `Q = 205 * 2^16 + 1 + qH + r (2^33 + 205 * 2^16 + 407) + 172`.
 The constants are proved upper bounds on the calls of key generation, of one signing request, and of the verification.
 With `r <= 2^32`, `Unforgeability.advantage_le_lifetime` gives `(qH + 2^65 + 205 * 2^48 + 407 * 2^32 + 205 * 2^16 + 173) / 2^127`.
@@ -298,10 +320,11 @@ It bounds every run, including the unlucky ones, so the bound is weaker than `2^
 
 - Key generation alone makes `K = 13,434,881` calls, about `2^23.7`, so the bound is never below about `2^-103.3`.
 - A signing request can try up to `2^32` randomizers on each layer before one gives a codeword.
-  So each signing request adds more than `2^32` to `q`, and more than `2^33` when it builds a bottom tree.
-  An adversary with `n >= 1` requests on every run gets a bound above `n * 2^-95`.
-- An adversary that requests a signature at each of the `2^32` leaf indices on every run has `q > 2^64`.
-  So over the key's lifetime, the bound is above `2^-63`, about 63 bits, not 127.
+  So a budget that charges each request its calls on every path adds more than `2^32` for each request, and more than `2^33` for one that builds a bottom tree.
+  With such a budget, `n >= 1` requests give a bound above `n * 2^-95`.
+- With such a budget, signatures at all `2^32` leaf indices give `q > 2^64`, so over the key's lifetime the bound is above `2^-63`, about 63 bits, not 127.
+- Such a budget bounds every run, so the theorem holds with it, but it is not shown to be the least one.
+  No theorem shows that one run reaches the longest path of every request at once, as [Budgets](#budgets-of-the-hash-based-signature-theorems) explains.
 
 The bound is classical: the adversary queries the oracle as a classical algorithm.
 The statement is written with VCVio's oracle computations and probabilities, so their definitions are part of what it says.
@@ -772,8 +795,9 @@ Its game runs EthLib's `keyGenWith`, `signWith` and `verifyWith`, with the hash 
 `keyGen`, `sign` and `verify` are the same definitions with Keccak-256 as `H`.
 
 The budget `q` bounds every run, so key generation alone, with its `264193` calls, keeps the bound above about `2^-109.0`.
-In some run, each of the three counter searches of a request finds its codeword only at its last counter.
-So an adversary that makes `2^30` requests on every run has `q > 2^30 * 3 * 2^32`, and its bound is above about `2^-63.4`, as for the second theorem below.
+On some path, each of the three counter searches of a request finds its codeword only at its last counter.
+So a budget that charges each request its calls on every path exceeds `2^30 * 3 * 2^32` at `2^30` requests, and gives a bound of about `2^-63.4`, as for the second theorem below.
+That budget bounds every run, so the theorem holds with it, but no theorem shows that one run reaches the last counter of every search at once.
 An adversary can instead stop requesting after an answer with a search past `2^22` counters.
 With at most `2^30` requests and no hash call of its own, its worst run then makes at most about `2^53.6` calls.
 The third theorem below wraps every adversary that way (`capSearches`), which gives its bound of about `2^-73.4`.

@@ -34,9 +34,11 @@ It can make more than `2^33` when it builds a bottom tree, which runs a second s
 
 So the bound is never below about `2^-103.3`.
 
-Each request that every run makes adds at least `2^-95`.
+A budget that charges each request its calls on every path adds more than `2^-95` per request.
 
-With all `2^32` leaf indices signed on every run, `q` exceeds `2^64`, and the bound exceeds `2^-63`.
+At all `2^32` leaf indices that budget exceeds `2^64`, and the bound it gives exceeds `2^-63`.
+
+That budget bounds every run, but no theorem shows that a single run makes all those calls.
 
 A second form counts only the adversary's own calls: `qH` calls of `H` and `r` requests.
 

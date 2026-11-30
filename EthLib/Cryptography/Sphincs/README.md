@@ -183,8 +183,9 @@ Definitions that derive a secret take the derivation function as an argument too
   The count `q` includes the calls of key generation, of every signing request and of the final verification.
   The adversary forges with probability at most `q / 2^127` (`unforgeable`).
   A run with more than `2^30` signing requests loses.
-  In some run, each of the three counter searches of a request finds its codeword only at its last counter.
-  So an adversary that makes `2^30` requests on every run has `q > 2^30 * 3 * 2^32`, and its bound is above about `2^-63.4`.
+  On some path, each of the three counter searches of a request finds its codeword only at its last counter.
+  So a budget that charges each request its calls on every path exceeds `2^30 * 3 * 2^32` at `2^30` requests, and gives a bound of about `2^-63.4`.
+  That budget is sufficient, not shown to be the least: no theorem shows that one run reaches the last counter of every search at once.
   The game is stated in `Unforgeability/Bridge/Statement.lean`.
   Two of the theorems whose budget counts only the adversary's own calls add an upper estimate of the scheme's calls for each request (`unforgeable_adversary`, `unforgeable_capped`).
   The next item gives the two with a constant slack.
