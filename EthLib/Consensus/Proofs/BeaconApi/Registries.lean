@@ -177,12 +177,12 @@ theorem stateValidators_balance {state : BeaconState preset fork} {ids : List Va
     state.balances.data[entry.index.toNat]? = some entry.balance :=
   (stateValidators_mem.mp mem).2.2.1
 
-/-- A response that keeps each input index lists a sublist of the selected indices. -/
-private theorem responseIndices_sublist {α : Type} {indices : List UInt64}
-    {emit : UInt64 → Option α} {index : α → UInt64}
+/-- When each row carries the index it came from, the response indices are a sublist. -/
+private theorem responseIndices_sublist {κ α : Type} {indices : List κ}
+    {emit : κ → Option α} {index : α → κ}
     (keeps : ∀ i row, emit i = some row → index row = i) :
     ((indices.filterMap emit).map index).Sublist indices := by
-  -- Projecting the rows filters out exactly the indices with no row.
+  -- Projecting the rows to their indices keeps exactly the indices that emit a row.
   rw [List.map_filterMap, filterMap_congr (g := Option.guard fun i => (emit i).isSome) ?_,
     List.filterMap_eq_filter]
   · exact List.filter_sublist
