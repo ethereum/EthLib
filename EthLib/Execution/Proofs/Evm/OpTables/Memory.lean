@@ -1,5 +1,6 @@
 module
 
+import EthLib.Execution.Proofs.Evm.Instructions.Return
 public import EthLib.Execution.Proofs.Evm.OpTables.Parts
 
 /-!
@@ -173,10 +174,7 @@ theorem memoryDataStep_moves {op : Op} {f : Evm fork Meter → Except EvmError (
 /-- A halt with output takes two words. -/
 theorem haltWithOutput_moves {evm after : Evm fork Meter} (h : haltWithOutput evm = .ok after) :
     Moves 2 0 0 evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-  cases h
+  obtain ⟨_, _, _, _, _, h1, h2, h3, rfl⟩ := haltWithOutput_eq_ok h
   exact ((((popWord_moves h1).trans (popWord_moves h2)).trans
     (chargeGasAndMemory_moves h3)).weaken (t' := 2) (l' := 0) (p' := 0)).keep rfl rfl rfl rfl
 
@@ -192,8 +190,7 @@ theorem returnOpStep_moves {op : Op} {f : Evm fork Meter → Except EvmError (Ev
   · split at hf
     · simp only [Option.some.injEq] at hf
       subst hf
-      obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-      cases h
+      obtain ⟨_, h1, rfl⟩ := revertStep_eq_ok h
       exact (haltWithOutput_moves h1).keep rfl rfl rfl rfl
     · cases hf
 

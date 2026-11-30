@@ -1,5 +1,6 @@
 module
 
+import EthLib.Base.Proofs.Except
 public import EthLib.Execution.Evm.Instructions.Return
 public import EthLib.Execution.Proofs.Evm.Machine.Memory
 public import EthLib.Execution.Proofs.Evm.Step
@@ -48,13 +49,28 @@ theorem revertStep_eq (evm : Evm fork Meter) :
   simp only [revertStep, returnStep]
   rcases haltWithOutput evm with _ | _ <;> rfl
 
+/-- A successful halt pops a range, pays for memory growth and stops with its bytes as output. -/
+theorem haltWithOutput_eq_ok {evm after : Evm fork Meter}
+    (h : haltWithOutput evm = .ok after) :
+    ∃ start size e1 e2 charged, popWord evm = .ok (start, e1) ∧ popWord e1 = .ok (size, e2) ∧
+      chargeGasAndMemory e2 0 [(start, size)] = .ok charged ∧
+      after = { charged with output := memoryReadBytes charged.memory start.toNat size.toNat,
+                             running := false } := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, hc, h⟩ := Base.bind_ok_iff.mp h
+  exact ⟨_, _, _, _, _, h1, h2, hc, (Except.ok.inj h).symm⟩
+
+/-- A successful REVERT sets the revert error on the frame returned by RETURN. -/
+theorem revertStep_eq_ok {evm after : Evm fork Meter} (h : revertStep evm = .ok after) :
+    ∃ mid, returnStep evm = .ok mid ∧ after = { mid with error := some .revert } :=
+  let ⟨mid, hmid, heq⟩ := Base.map_ok_iff.mp ((revertStep_eq evm).symm.trans h)
+  ⟨mid, hmid, heq.symm⟩
+
 /-- RETURN keeps the message, the state, the substate and the code. -/
 theorem returnStep_sameContext {evm after : Evm fork Meter} (h : returnStep evm = .ok after) :
     SameContext evm after := by
-  obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-  cases h
+  obtain ⟨_, _, _, _, _, h1, h2, h3, rfl⟩ := haltWithOutput_eq_ok h
   have := ((popWord_sameContext h1).trans (popWord_sameContext h2)).trans
     (chargeGasAndMemory_sameContext h3)
   exact ⟨this.message, this.state, this.substate, this.code⟩
@@ -62,10 +78,26 @@ theorem returnStep_sameContext {evm after : Evm fork Meter} (h : returnStep evm 
 /-- REVERT keeps the message, the state, the substate and the code. -/
 theorem revertStep_sameContext {evm after : Evm fork Meter} (h : revertStep evm = .ok after) :
     SameContext evm after := by
-  obtain ⟨e, he, h⟩ := Base.bind_ok_iff.mp h
-  cases h
+  obtain ⟨_, he, rfl⟩ := revertStep_eq_ok h
   have := returnStep_sameContext he
   exact ⟨this.message, this.state, this.substate, this.code⟩
+
+/-- With aligned memory, a successful halt returns the requested number of bytes from memory. -/
+private theorem output_haltWithOutput {evm after : Evm fork Meter} {start size : U256}
+    {rest : List U256} (hstack : evm.stack.val = start :: size :: rest)
+    (hmod : evm.memory.size % 32 = 0) (h : haltWithOutput evm = .ok after) :
+    after.output.size = size.toNat ∧ ∀ i, byteAtOrZero after.output i =
+      if i < size.toNat then byteAtOrZero evm.memory (start.toNat + i) else 0 := by
+  obtain ⟨_, _, _, e2, _, h1, h2, h3, rfl⟩ := haltWithOutput_eq_ok h
+  obtain ⟨rfl, s1, m1, -⟩ := popWord_of_stack hstack h1
+  obtain ⟨rfl, -, m2, -⟩ := popWord_of_stack s1 h2
+  by_cases hz : size = 0
+  · subst hz
+    exact ⟨rfl, fun _ => byteAtOrZero_of_size_le (by simp [memoryReadBytes])⟩
+  · have hmod2 : e2.memory.size % 32 = 0 := by rw [m2, m1]; exact hmod
+    have fit := le_size_chargeGasAndMemory hmod2 h3 (start, size) (by simp) hz
+    refine ⟨size_memoryReadBytes fit, fun i => ?_⟩
+    rw [byteAtOrZero_memoryReadBytes fit, byteAtOrZero_chargeGasAndMemory h3, m2, m1]
 
 /-- RETURN and REVERT output as many bytes as their size.
 
@@ -73,22 +105,8 @@ Memory must start at a size that is a multiple of 32. -/
 theorem size_output_haltWithOutput {evm after : Evm fork Meter} {start size : U256}
     {rest : List U256} (hstack : evm.stack.val = start :: size :: rest)
     (hmod : evm.memory.size % 32 = 0)
-    (h : haltWithOutput evm = .ok after) : after.output.size = size.toNat := by
-  unfold haltWithOutput at h
-  obtain ⟨⟨x, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨y, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-  simp only [pure, Except.pure, Except.ok.injEq] at h
-  subst h
-  obtain ⟨rfl, s1, m1, -⟩ := popWord_of_stack hstack h1
-  obtain ⟨rfl, -, m2, -⟩ := popWord_of_stack s1 h2
-  by_cases hz : size = 0
-  · subst hz
-    simp [memoryReadBytes]
-  · have hmod2 : e2.memory.size % 32 = 0 := by rw [m2, m1]; exact hmod
-    have fit := le_size_chargeGasAndMemory hmod2 h3 (start, size) (by simp) hz
-    simp only at fit
-    exact size_memoryReadBytes fit
+    (h : haltWithOutput evm = .ok after) : after.output.size = size.toNat :=
+  (output_haltWithOutput hstack hmod h).1
 
 /-- RETURN and REVERT output the bytes of memory from their start, with zero past the size.
 
@@ -97,26 +115,9 @@ theorem byteAtOrZero_output_haltWithOutput {evm after : Evm fork Meter} {start s
     {rest : List U256} (hstack : evm.stack.val = start :: size :: rest)
     (hmod : evm.memory.size % 32 = 0)
     (h : haltWithOutput evm = .ok after) (i : Nat) :
-    byteAtOrZero after.output i = if i < size.toNat then byteAtOrZero evm.memory (start.toNat + i) else 0 := by
-  unfold haltWithOutput at h
-  obtain ⟨⟨x, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨y, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-  simp only [pure, Except.pure, Except.ok.injEq] at h
-  subst h
-  obtain ⟨rfl, s1, m1, -⟩ := popWord_of_stack hstack h1
-  obtain ⟨rfl, -, m2, -⟩ := popWord_of_stack s1 h2
-  by_cases hz : size = 0
-  · subst hz
-    simp only [memoryReadBytes]
-    exact byteAtOrZero_of_size_le (by simp)
-  · have hmod2 : e2.memory.size % 32 = 0 := by rw [m2, m1]; exact hmod
-    have fit := le_size_chargeGasAndMemory hmod2 h3 (start, size) (by simp) hz
-    simp only at fit
-    rw [byteAtOrZero_memoryReadBytes fit]
-    split
-    · rw [byteAtOrZero_chargeGasAndMemory h3, m2, m1]
-    · rfl
+    byteAtOrZero after.output i =
+      if i < size.toNat then byteAtOrZero evm.memory (start.toNat + i) else 0 :=
+  (output_haltWithOutput hstack hmod h).2 i
 
 /-- RETURN outputs as many bytes as its size.
 
@@ -144,11 +145,8 @@ theorem size_output_revertStep {evm after : Evm fork Meter} {start size : U256}
     {rest : List U256} (hstack : evm.stack.val = start :: size :: rest)
     (hmod : evm.memory.size % 32 = 0)
     (h : revertStep evm = .ok after) : after.output.size = size.toNat := by
-  unfold revertStep at h
-  obtain ⟨mid, hmid, h⟩ := Base.bind_ok_iff.mp h
-  simp only [pure, Except.pure, Except.ok.injEq] at h
-  subst h
-  exact size_output_haltWithOutput (after := mid) hstack hmod hmid
+  obtain ⟨mid, hmid, rfl⟩ := revertStep_eq_ok h
+  exact size_output_returnStep (after := mid) hstack hmod hmid
 
 /-- REVERT outputs the bytes of memory from its start, with zero past the size.
 
@@ -158,19 +156,13 @@ theorem byteAtOrZero_output_revertStep {evm after : Evm fork Meter} {start size 
     (hmod : evm.memory.size % 32 = 0)
     (h : revertStep evm = .ok after) (i : Nat) :
     byteAtOrZero after.output i = if i < size.toNat then byteAtOrZero evm.memory (start.toNat + i) else 0 := by
-  unfold revertStep at h
-  obtain ⟨mid, hmid, h⟩ := Base.bind_ok_iff.mp h
-  simp only [pure, Except.pure, Except.ok.injEq] at h
-  subst h
-  exact byteAtOrZero_output_haltWithOutput (after := mid) hstack hmod hmid i
+  obtain ⟨_, hmid, rfl⟩ := revertStep_eq_ok h
+  exact byteAtOrZero_output_returnStep hstack hmod hmid i
 
 /-- A halt with output keeps the size of memory a multiple of 32. -/
 theorem size_haltWithOutput_mod {evm after : Evm fork Meter} (hmod : evm.memory.size % 32 = 0)
     (h : haltWithOutput evm = .ok after) : after.memory.size % 32 = 0 := by
-  obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-  cases h
+  obtain ⟨_, _, _, _, e3, h1, h2, h3, rfl⟩ := haltWithOutput_eq_ok h
   exact (size_chargeGasAndMemory_mod
     (by rw [(popWord_eq_ok h2).2.1, (popWord_eq_ok h1).2.1]; exact hmod) h3 :
     e3.memory.size % 32 = 0)
@@ -187,9 +179,8 @@ theorem size_returnOpStep_mod {op : Op}
   · split at hstep
     · simp only [Option.some.injEq] at hstep
       subst hstep
-      obtain ⟨e, h1, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact (size_haltWithOutput_mod hmod h1 : e.memory.size % 32 = 0)
+      obtain ⟨mid, hmid, rfl⟩ := revertStep_eq_ok h
+      exact size_haltWithOutput_mod (after := mid) hmod hmid
     · cases hstep
 
 end EthLib.Execution.Evm
