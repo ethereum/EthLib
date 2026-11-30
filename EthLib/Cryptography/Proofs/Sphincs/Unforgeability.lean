@@ -18,7 +18,7 @@ The bound is the model's theorem in `Security/`.
 
 The bridge in `Unforgeability/Bridge/` carries it to EthLib.
 
-Two more theorems charge only the adversary's own hash calls, and take a bound on its requests.
+Other theorems charge only the adversary's own hash calls.
 -/
 
 @[expose] public section
@@ -56,6 +56,23 @@ theorem unforgeable :
   (forgeAdvantage_le adversary).trans
     (SphincsSecurity.h26_layered q hq (translate adversary)
       (hasHashQueryBound_translate_self adversary q hbound))
+
+/-- leanSPHINCS as EthLib computes it is strongly unforgeable, for the adversary's own calls.
+
+The adversary itself makes at most `q` hash calls and `2^30` signing requests.
+
+It forges with probability at most `(q + 264684) * 2^-127`.
+
+Key generation, the signer and the final verification are not charged to `q`. -/
+theorem stronglyUnforgeable :
+    SufCma.StronglyUnforgeable scheme (SufCma.randomOracleModel HashSpec) SIGNATURE_LIMIT 264684
+      127 := fun q adversary hq _ =>
+  -- The slack is key generation's 264193 hash calls and verification's 491.
+  --
+  -- The translated adversary makes the same hash calls, and the model's signer is not charged.
+  (forgeAdvantage_le adversary).trans ((secure127Adv (translate adversary) q
+    (isQueryBoundP_translate adversary hq)).trans_eq (by
+      rw [SufCma.mul_inv_two_pow, Nat.cast_add]))
 
 /-- leanSPHINCS as EthLib computes it is strongly unforgeable, with the adversary's calls as budget.
 
