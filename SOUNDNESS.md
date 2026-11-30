@@ -1836,6 +1836,13 @@ Its proof is for pad10*1 itself.
 The distinguisher here asks only for 256-bit outputs of byte strings.
 The definition bounds no running time, so only random-oracle bounds that count queries alone carry over.
 
+`prEvent_duplexRealRun_le` and `prEvent_duplexIdealRun_le` (`Proofs/Sponge/Duplex/Indifferentiability.lean`) add direct calls of the permutation, in a duplex.
+In the ideal world, the hash and those calls are two independent random oracles, with the bound `spongeIndiffBound` plus `N^2 / |C|`.
+They assume that the game obeys a discipline.
+Each call absorbs a block that no padding ends with, into the initial state or an earlier answer.
+No permutation query follows a call, since a call returns the whole state.
+The duplex of [Bertoni, Daemen, Peeters and Van Assche, SAC 2011](https://keccak.team/files/SpongeDuplex.pdf) pads with the hash's padding, so it is outside this result.
+
 ### KZG
 
 No text is agreed yet as the normative KZG specification.
@@ -9684,6 +9691,7 @@ The files named `Proofs.lean` are roots that gather the proofs of a domain, so t
 - `EthLib/Cryptography/Proofs/QueryAvoidance.lean`
 - `EthLib/Cryptography/Proofs/RandomOracleDisjoint.lean`
 - `EthLib/Cryptography/Proofs/RandomOracleFromCache.lean`
+- `EthLib/Cryptography/Proofs/RandomOracleRelabel.lean`
 - `EthLib/Cryptography/Proofs/RandomOracleTable.lean`
 - `EthLib/Cryptography/Proofs/RandomOracleWithCoins.lean`
 - `EthLib/Cryptography/Proofs/Secp256k1/`

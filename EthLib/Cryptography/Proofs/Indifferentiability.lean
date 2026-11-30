@@ -1,9 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.LazyPermutation
-public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
-import VCVio.OracleComp.MapLens
-import VCVio.OracleComp.SimSemantics.StateT.Measure
+public import EthLib.Cryptography.Proofs.RandomOracleRelabel
 
 /-!
 # Proofs: indifferentiability from a random oracle
@@ -483,7 +481,7 @@ private theorem withinCost_mapLens {hashCost : Msg → ℕ} {hashCost' : Msg' �
     (hl : ∀ t, queryCost hashCost (l.toFunA t) = queryCost hashCost' t)
     {α : Type} {game : OracleComp (GameSpec A' Msg' Dg') α} {N : ℕ}
     (hN : WithinCost hashCost' game N) : WithinCost hashCost (game.mapLens l) N :=
-  IsQueryBound.mapLens l (by simpa only [WithinCost, hl] using hN)
+  isQueryBound_mapLens_of_cost l hl hN
 
 /-- The calls of a game over the states `A'`, asked over the states `A` through the bijection. -/
 private def stateLens (e : A ≃ A') :
@@ -549,11 +547,10 @@ private theorem realProb_stateLens [FinEnum A] [FinEnum A'] (e : A ≃ A') (H : 
     · change (pure (H (fun a => e.symm (e.permCongr π (e a))) m) : ProbComp Dg) =
         id <$> pure (H π m)
       rw [id_map, hH]
-  have hmap := SampleableType.map_uniformSample_evalDistEq_of_bijective (e.permCongr).bijective
   unfold realProb
-  have h := (hmap.bind_left fun π => (fun b => b = true) <$>
+  have h := (uniformPerm_permCongr_bind_evalDistEq e fun π => (fun b => b = true) <$>
     simulateQ (realImpl (fun π msg => H (fun a => e.symm (π (e a))) msg) π) game).prEvent_eq id
-  simp only [id_map, bind_map_left, hrun] at h
+  simp only [id_map, hrun] at h
   exact h.symm
 
 /-- The calls of a game over `Msg'` and `Dg'`, asked over `Msg` and `Dg` through the bijections. -/
@@ -568,13 +565,8 @@ private def oracleLens (e : Msg' ≃ Msg) (g : Dg ≃ Dg') :
 
 /-- The calls to the random oracle over `Msg` and `Dg`, asked over `Msg'` and `Dg'`. -/
 private def romLens (e : Msg' ≃ Msg) (g : Dg ≃ Dg') :
-    PFunctor.Lens (RomSpec Msg Dg).toPFunctor (RomSpec Msg' Dg').toPFunctor where
-  toFunA
-    | .inl n => .inl n
-    | .inr m => .inr (e.symm m)
-  toFunB
-    | .inl _ => id
-    | .inr _ => g.symm
+    PFunctor.Lens (RomSpec Msg Dg).toPFunctor (RomSpec Msg' Dg').toPFunctor :=
+  relabelLens (hs := Msg →ₒ Dg) (hs' := Msg' →ₒ Dg') e.symm fun _ => g.symm
 
 /-- The relabelled simulator asks the random oracle at most once per call. -/
 private theorem asksOnce_romLens {σ : Type} (e : Msg' ≃ Msg) (g : Dg ≃ Dg')
@@ -599,9 +591,9 @@ private theorem romGame_romLens {σ : Type} (e : Msg' ≃ Msg) (g : Dg ≃ Dg')
   congr 3
   funext t
   rcases t with ((n | q) | m) <;> apply StateT.ext <;> intro s
-  · simp [oracleLens, idealImpl, romLens, QueryImpl.mapStateTBase]
+  · simp [oracleLens, idealImpl, romLens, relabelLens, QueryImpl.mapStateTBase]
   · simp [oracleLens, idealImpl, QueryImpl.mapStateTBase]
-  · simp [oracleLens, idealImpl, romLens, QueryImpl.mapStateTBase]
+  · simp [oracleLens, idealImpl, romLens, relabelLens, QueryImpl.mapStateTBase]
     rw [e.symm_apply_apply]
 
 /-- The real world of the relabelled hash is the real world of the relabelled game. -/
@@ -624,43 +616,8 @@ private theorem realProb_oracleLens [FinEnum A] (e : Msg' ≃ Msg) (g : Dg ≃ D
 /-- A random oracle read through bijections of messages and digests is a random oracle. -/
 private theorem romProb_mapLens_romLens [DecidableEq Msg] [DecidableEq Msg'] [SampleableType Dg]
     [SampleableType Dg'] (e : Msg' ≃ Msg) (g : Dg ≃ Dg') (oa : OracleComp (RomSpec Msg Dg) Bool) :
-    romProb (oa.mapLens (romLens e g)) = romProb oa := by
-  -- A cache over `Msg'` and `Dg'` is read as a cache over `Msg` and `Dg`.
-  let read : (Msg' →ₒ Dg').QueryCache → (Msg →ₒ Dg).QueryCache :=
-    fun c => QueryCache.ofFn fun m => (c (e.symm m)).map g.symm
-  have hstep : QueryImpl.IntertwinesOn (fun _ => True) (fun c => (pure (read c) : ProbComp _))
-      ((Msg' →ₒ Dg').romImpl.comapLens (romLens e g)) (Msg →ₒ Dg).romImpl := by
-    refine QueryImpl.IntertwinesOn.of_evalDistEq fun t c _ => ?_
-    rcases t with n | m
-    · simp only [QueryImpl.comapLens_apply, romLens, OracleSpec.romImpl,
-        roSim.run_apply_inl, id_map, pure_bind, bind_pure_comp]
-      exact EvalDistEq.rfl
-    · have hread : ∀ u, read (c.cacheQuery (e.symm m) u) = (read c).cacheQuery m (g.symm u) := by
-        intro u
-        ext m'
-        by_cases hm : m' = m
-        · subst hm
-          simp [read]
-        · simp [read, hm]
-      simp only [QueryImpl.comapLens_apply, romLens, OracleSpec.romImpl, StateT.run_map,
-        pure_bind, bind_pure_comp, QueryImpl.add_apply_inr, randomOracle.run_eq]
-      have hrc : (read c) m = (c (e.symm m)).map g.symm := rfl
-      rw [hrc]
-      cases hc : c (e.symm m) with
-      | some u =>
-        simp only [Option.map_some, map_pure, pure_bind]
-        exact EvalDistEq.rfl
-      | none =>
-        have hu := SampleableType.map_uniformSample_evalDistEq_of_bijective (α := Dg') (β := Dg)
-          g.symm.bijective
-        simpa [hread, Functor.map_map] using hu.map_congr fun a => (a, (read c).cacheQuery m a)
-  have h := hstep.evalDist_simulateQ_run (fun _ _ _ _ _ => trivial) oa ∅ trivial
-    (fun b _ => (pure b : ProbComp Bool))
-  have hempty : read ∅ = ∅ := rfl
-  simp only [pure_bind, map_pure, bind_pure_comp, hempty, ← StateT.run'_eq] at h
-  unfold romProb
-  rw [OracleComp.simulateQ_mapLens]
-  exact (EvalDistEq.of_evalDist_eq h).prEvent_eq _
+    romProb (oa.mapLens (romLens e g)) = romProb oa :=
+  (romImpl_mapLens_relabel_evalDistEq e.symm e.symm.injective _ oa).prEvent_eq _
 
 /-- **Relabelling the messages and the digests keeps indifferentiability**, with the same bound.
 

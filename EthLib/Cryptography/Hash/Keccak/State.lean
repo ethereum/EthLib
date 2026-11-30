@@ -66,4 +66,15 @@ Bit `z` of a lane is bit `z` of its word, from the least significant bit. -/
 def State.bit (A : State) (j : Fin 1600) : Bool :=
   (A.get ⟨j.val / 64, by omega⟩).toBitVec.getLsbD (j.val % 64)
 
+/-- The state with its first `k` lanes replaced by `M` and the other lanes kept.
+
+Overwriting known lanes is XORing in their difference, as in [the duplex][duplex], §6.2.
+
+For `k` up to 17 at the rate of Keccak-256, only lanes of the rate change.
+
+[duplex]: https://keccak.team/files/SpongeDuplex.pdf
+-/
+def State.overwrite (A : State) (k : Nat) (M : Fin k → UInt64) : State :=
+  State.ofFn fun i => if h : i.val < k then M ⟨i.val, h⟩ else A.get i
+
 end EthLib.Cryptography.Hash.Keccak

@@ -17,6 +17,7 @@ public import EthLib.Cryptography.Proofs.UniformReads
 public import EthLib.Cryptography.Proofs.RandomOracleTable
 public import EthLib.Cryptography.Proofs.RandomOracleFromCache
 public import EthLib.Cryptography.Proofs.RandomOracleWithCoins
+public import EthLib.Cryptography.Proofs.RandomOracleRelabel
 public import EthLib.Cryptography.Proofs.RandomOracleDisjoint
 public import EthLib.Cryptography.Proofs.ProjectionInLaw
 public import EthLib.Cryptography.Proofs.ExceptTAnswers
@@ -66,6 +67,15 @@ public import EthLib.Cryptography.Proofs.Sponge.Switch
 public import EthLib.Cryptography.Proofs.Sponge.Bound
 public import EthLib.Cryptography.Proofs.Sponge.Agree
 public import EthLib.Cryptography.Proofs.Sponge.Indifferentiability
+public import EthLib.Cryptography.Proofs.Sponge.Duplex.Basic
+public import EthLib.Cryptography.Proofs.Sponge.Duplex.Bridge
+public import EthLib.Cryptography.Proofs.Sponge.Duplex.Shadow
+public import EthLib.Cryptography.Proofs.Sponge.Duplex.Collision
+public import EthLib.Cryptography.Proofs.Sponge.Duplex.Disagree
+public import EthLib.Cryptography.Proofs.Sponge.Duplex.Indifferentiability
+public import EthLib.Cryptography.Proofs.Sponge.Duplex.Transfer
+public import EthLib.Cryptography.Proofs.Sponge.Duplex.Relabel
+public import EthLib.Cryptography.Proofs.Sponge.Duplex.RelabelGame
 public import EthLib.Cryptography.Proofs.TaggedLazyPermutation
 public import EthLib.Cryptography.Proofs.ProgrammedPermutation
 public import EthLib.Cryptography.Proofs.DerivationTable
