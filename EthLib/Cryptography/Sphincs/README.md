@@ -181,6 +181,13 @@ Definitions that derive a secret take the derivation function as an argument too
   The count `q` includes the calls of key generation, of every signing request and of the final verification.
   The adversary forges with probability at most `q / 2^127` (`unforgeable`).
   The game is stated in `Unforgeability/Bridge/Statement.lean`.
+- Strong unforgeability for the adversary's own calls (`Unforgeability.lean`, `Unforgeability/Permutation.lean`).
+  Take an adversary that makes at most `q` hash calls of its own and at most `2^30` signing requests.
+  It forges with probability at most `(q + 264684) / 2^127` (`stronglyUnforgeable`).
+  With `H` Keccak-256 over a uniform permutation, `q` counts the adversary's calls of the permutation and its inverse.
+  The bound is then `(q + 264685) / 2^127` (`stronglyUnforgeable_randomPermutationModel`).
+  The extra unit is the sponge's distance from a random oracle.
+  The step from that permutation to Keccak-f[1600] is an assumption, not a theorem.
 - Signing inside the unforgeability game of `Unforgeability/Bridge/Statement.lean`, in the random-oracle model (`Unforgeability/Bridge/SigningFailure.lean`).
   Take an adversary that makes at most `q` hash calls of its own and at most `r` signing requests in every run of its game.
   Some request of its game gets no signature with probability at most `(q + C) (1 - p)^(2^32)` (`signingFailure_le`), so at most `(q + C) exp(-2^18)` (`signingFailure_le_exp`).
@@ -210,7 +217,5 @@ Definitions that derive a secret take the derivation function as an argument too
 ## What is not proved
 
 - Security for more than one key, or for more than `2^30` signing requests.
-- A bound of the generic form that charges only the adversary's own calls with a fixed slack.
-  The theorems that charge the adversary's own calls add the scheme's calls of each request.
 - That signing fails with small probability when several keys share the oracle.
   The bound for signing inside the game is for its one key.

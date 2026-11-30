@@ -137,6 +137,50 @@ theorem isChargeBound_keccak256LanesWith_forward (input : Array UInt64) :
   have h := isChargeBound_keccak256LanesWith isChargeBound_forward input
   rwa [one_mul] at h
 
+/-! ## Hash calls on byte strings -/
+
+/-- `H` on bytes, its query run as Keccak-256, is Keccak-256 of the bytes over the permutation. -/
+theorem simulateQ_keccakImpl_queryH (input : ByteArray) :
+    simulateQ keccakImpl (liftM (queryH input : OracleComp HashSpec (Vector UInt8 32)) :
+      OracleComp OracleWorld (Vector UInt8 32)) = keccak256With forward input := by
+  simp only [queryH, oracleHash, _root_.liftM_map]
+  change simulateQ keccakImpl (ofOutput <$>
+    (liftM (OracleSpec.query (spec := OracleWorld) (Sum.inr input.data.toList)) :
+      OracleComp OracleWorld _)) = _
+  rw [simulateQ_map, simulateQ_spec_query]
+  change ofOutput <$> (digestEquiv.symm <$>
+    keccak256With forward (listEquivByteArray input.data.toList)) = _
+  -- The answer read back as bytes is the digest it came from.
+  have hdigest : (ofOutput ∘ digestEquiv.symm : Vector UInt8 32 → Vector UInt8 32) = id :=
+    funext fun v => (digestEquiv_eq_ofOutput _).symm.trans (Equiv.apply_symm_apply _ _)
+  have hb : listEquivByteArray input.data.toList = input :=
+    listEquivByteArray.apply_symm_apply input
+  rw [hb]
+  exact (comp_map _ _ _).symm.trans
+    ((congrArg (· <$> keccak256With forward input) hdigest).trans (LawfulFunctor.id_map _))
+
+/-- A call of `H` on bytes is charged at most one per block of its padded input. -/
+theorem isChargeBound_queryH (input : ByteArray) :
+    IsChargeBound (liftM (queryH input : OracleComp HashSpec (Vector UInt8 32)) :
+      OracleComp OracleWorld (Vector UInt8 32)) (hashCharge (hs := HashSpec) blockCost)
+        (blockCount RATE_256 input.size) := by
+  simp only [queryH, oracleHash, _root_.liftM_map, isChargeBound_map_iff']
+  change IsChargeBound (liftM (OracleSpec.query (spec := OracleWorld)
+    (Sum.inr input.data.toList)) : OracleComp OracleWorld _) _ _
+  have hcost : blockCost input.data.toList ≤ blockCount RATE_256 input.size := by
+    have hb : listEquivByteArray input.data.toList = input :=
+      listEquivByteArray.apply_symm_apply input
+    rw [blockCost, hb]
+    exact le_rfl
+  exact ⟨(zero_add _).trans_le hcost, fun _ => (zero_add _).trans_le hcost⟩
+
+/-- Keccak-256 of bytes over the permutation makes one call of it per block of its padded input. -/
+theorem isChargeBound_keccak256With_forward (input : ByteArray) :
+    IsChargeBound (keccak256With forward input) (hashCost (hs := PermSpec State))
+      (blockCount RATE_256 input.size) := by
+  have h := isChargeBound_keccak256With isChargeBound_forward input
+  rwa [one_mul] at h
+
 variable {Request Message PublicKey SecretKey Signature : Type}
   [DecidableEq Message] [DecidableEq Signature]
 
