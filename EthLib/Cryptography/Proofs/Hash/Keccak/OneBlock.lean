@@ -60,6 +60,9 @@ def laneEquiv : State ≃ (Fin 5 → Fin 5 → UInt64) where
 -- Noncomputable: compiled, it would list all `2^1600` states when a program starts.
 noncomputable instance : FinEnum State := FinEnum.ofEquiv _ laneEquiv
 
+/-- A state exists, so a uniform state can be drawn. -/
+instance : Nonempty State := ⟨State.zero⟩
+
 /-- There are `2^1600` states. -/
 theorem card_state : FinEnum.card State = 2 ^ 1600 := by
   rw [FinEnum.card_eq_fintypeCard, Fintype.card_congr laneEquiv, Fintype.card_fun,

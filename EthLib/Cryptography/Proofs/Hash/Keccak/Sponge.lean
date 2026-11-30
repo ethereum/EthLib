@@ -172,6 +172,14 @@ theorem card_spongeState256 : Fintype.card SpongeState256 = 2 ^ 1600 := by
     ← FinEnum.card_eq_fintypeCard, ← FinEnum.card_eq_fintypeCard, FinEnum.card_bitVec,
     FinEnum.card_bitVec, FinEnum.card_bitVec, ← pow_add, ← pow_add]
 
+/-- The sponge state of Keccak-256 has `2^1600` values, counted without an enumeration. -/
+theorem natCard_spongeState256 : Nat.card SpongeState256 = 2 ^ 1600 :=
+  Nat.card_eq_fintype_card.trans card_spongeState256
+
+/-- The capacity of Keccak-256 has `2^512` values, counted without an enumeration. -/
+theorem natCard_bitVec512 : Nat.card (BitVec 512) = 2 ^ 512 := by
+  rw [Nat.card_eq_fintype_card, ← FinEnum.card_eq_fintypeCard, FinEnum.card_bitVec]
+
 /-- The Keccak state and the sponge state of Keccak-256 are in bijection, lane by lane. -/
 def spongeEquiv : State ≃ SpongeState256 where
   toFun := toSpongeState
@@ -260,6 +268,10 @@ def keccakPadding : Padding ByteArray (BitVec 256 × BitVec 832) where
     rw [ne_eq, ← List.length_eq_zero_iff, length_spongePad]
     exact Nat.ne_of_gt (one_le_keccak256Cost msg)
 
+/-- A message costs one permutation call for each block of its padding. -/
+theorem keccakPadding_length : (fun m => (keccakPadding.pad m).length) = keccak256Cost :=
+  funext length_spongePad
+
 /-! ## The digest -/
 
 /-- Four lanes are their 256 bits. -/
@@ -340,6 +352,14 @@ theorem keccak256LanesWith_eq_sponge {m : Type → Type} [Monad m] [LawfulMonad 
         (fun x => spongeEquiv <$> f (spongeEquiv.symm x)) ⟨(lanesBytes lanes).toArray⟩ := by
   rw [keccak256LanesWith_lanesBytes, keccak256With_eq_sponge]
 
+/-- Keccak-256 of a byte string over a map `π` of the state. -/
+abbrev keccak256Over (π : State → State) (msg : ByteArray) : Vector UInt8 DIGEST_LEN_256 :=
+  Id.run (keccak256With (fun S => pure (π S)) msg)
+
+/-- Over the permutation Keccak-f[1600], it is Keccak-256. -/
+theorem keccak256Over_keccakF : keccak256Over keccakF = keccak256 :=
+  rfl
+
 /-- **The deployed Keccak-256 over any permutation is the abstract sponge.**
 
 Its digest part, as bytes, is the digest of Keccak-256. -/
@@ -350,6 +370,12 @@ theorem keccak256With_eq_spongeHash (π : State → State) (msg : ByteArray) :
         (fun x => spongeEquiv (π (spongeEquiv.symm x))) msg) :=
   congrArg Id.run (keccak256With_eq_sponge (m := Id) (fun S => pure (π S)) msg)
 
+/-- Keccak-256 over a map of states is the sponge over it, read on states and bytes. -/
+theorem keccak256Over_eq_spongeHash :
+    keccak256Over = fun π msg => digestEquiv (spongeHash keccakPadding ((0, 0), 0)
+      (fun a => spongeEquiv.symm.symm (π (spongeEquiv.symm a))) msg) :=
+  funext fun π => funext fun msg => keccak256With_eq_spongeHash π msg
+
 /-! ## Indifferentiability -/
 
 /-- **Keccak-256 is indifferentiable from a random oracle**, over a uniform permutation. -/
@@ -358,17 +384,9 @@ theorem keccak256_indifferentiable :
       keccak256Cost (spongeIndiffBound (2 ^ 1600) (2 ^ 512)) := by
   have h := ((indifferentiable_spongeHash keccakPadding ((0, 0), 0)).relabel_state
     spongeEquiv.symm).relabel_digest digestEquiv
-  have hH : (fun (π : State → State) msg => Id.run (keccak256With (fun S => pure (π S)) msg)) =
-      fun (π : State → State) msg => digestEquiv (spongeHash keccakPadding ((0, 0), 0)
-        (fun a => spongeEquiv.symm.symm (π (spongeEquiv.symm a))) msg) :=
-    funext fun π => funext fun msg => keccak256With_eq_spongeHash π msg
-  have hc : (fun m => (keccakPadding.pad m).length) = keccak256Cost := funext length_spongePad
   -- The bound of the instance is at the cardinalities of the sponge state and of the capacity.
-  have hcard : Nat.card SpongeState256 = 2 ^ 1600 :=
-    Nat.card_eq_fintype_card.trans card_spongeState256
-  have hcap : Nat.card (BitVec 512) = 2 ^ 512 := by
-    rw [Nat.card_eq_fintype_card, ← FinEnum.card_eq_fintypeCard, FinEnum.card_bitVec]
-  rw [Fintype.card_eq_nat_card, Fintype.card_eq_nat_card, hcard, hcap, ← hH, hc] at h
+  rw [Fintype.card_eq_nat_card, Fintype.card_eq_nat_card, natCard_spongeState256,
+    natCard_bitVec512, ← keccak256Over_eq_spongeHash, keccakPadding_length] at h
   exact h
 
 /-- **A random-oracle bound on Keccak-256 holds over a uniform permutation.**
