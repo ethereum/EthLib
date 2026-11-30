@@ -448,6 +448,7 @@ def pythonTypeImportsData : List (String × String × String) :=
 /-- The methods whose C wrappers read a list argument only as a Python `list`.
 
 A `Sequence` argument of a signature is one that its C wrapper copies with `sequence_snapshot`.
+
 Every other list argument goes through the generic converter, which also reads a tuple. -/
 def listOnlyMethods : List String := ["rlp_encode"]
 
