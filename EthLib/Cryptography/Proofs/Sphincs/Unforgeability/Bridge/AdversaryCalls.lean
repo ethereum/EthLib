@@ -29,12 +29,6 @@ open SphincsSecurity.Security.Prefix (hashCalls hashCalls_bind hashCalls_pure)
 
 variable (f : QueryImpl HashSpec Id)
 
-/-! ## The scheme's calls -/
-
-/-- The game's hash makes one oracle call, on every path. -/
-theorem isTotalQueryBound_H (x : ByteArray) : IsTotalQueryBound (H x) 1 :=
-  (isQueryBound_map_iff _ _ _ _ _).2 ((isQueryBound_query_iff _ _ _ _).2 Nat.one_pos)
-
 /-! ## The game with the adversary's counter -/
 
 /-- The game is the game with the adversary's counter, its count forgotten. -/
