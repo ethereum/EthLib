@@ -7,6 +7,7 @@ public import EthLib.Cryptography.Hash.Keccak.Lanes
 public import EthLib.Cryptography.Hash.Keccak.Rounds
 public import EthLib.Cryptography.Hash.Keccak.State
 public import EthLib.Cryptography.Hash.Keccak.Steps
+public import EthLib.Cryptography.Hash.Keccak.Unpad
 public import EthLib.Cryptography.Hash.Ripemd160
 public import EthLib.Cryptography.Hash.Crc
 public import EthLib.Cryptography.Hash.Blake2b
