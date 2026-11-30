@@ -3,6 +3,7 @@ module
 public import EthLib.Cryptography.Hash.Padding
 public import EthLib.Cryptography.Hash.Sha256
 public import EthLib.Cryptography.Hash.Keccak
+public import EthLib.Cryptography.Hash.Keccak.State
 public import EthLib.Cryptography.Hash.Ripemd160
 public import EthLib.Cryptography.Hash.Crc
 public import EthLib.Cryptography.Hash.Blake2b
