@@ -71,6 +71,13 @@ def constructVanishingPolynomialModel
     fun zeroPoly i =>
       zeroPoly.set! (i * FIELD_ELEMENTS_PER_CELL) shortZeroPoly[i]!
 
+/-- Writing the first `k` coefficients does not change the size of the extended polynomial. -/
+private theorem size_vanishing_extend (p : PolynomialCoeff) (k : Nat) :
+    ((List.range k).foldl (fun acc i => acc.set! (i * FIELD_ELEMENTS_PER_CELL) p[i]!)
+      (Array.replicate FIELD_ELEMENTS_PER_EXT_BLOB Fr.zero)).size = FIELD_ELEMENTS_PER_EXT_BLOB :=
+  List.foldlRecOn (motive := fun a : PolynomialCoeff => a.size = FIELD_ELEMENTS_PER_EXT_BLOB)
+    (List.range k) _ Array.size_replicate (fun acc h _ _ => (size_set! acc _ _).trans h)
+
 /-- After the writes of the first `k` coefficients, entry `j` is coefficient `j / 64` or zero.
 
 It is the coefficient when `j` is a multiple of 64 below `64 k`. -/
@@ -88,15 +95,7 @@ private theorem getElem!_foldl_vanishing_extend (shortZeroPoly : PolynomialCoeff
     rw [getElem!_pos _ j (by simpa using hj)]
     simp
   | succ k ih =>
-    have hsz : ((List.range k).foldl
-        (fun zeroPoly i => zeroPoly.set! (i * FIELD_ELEMENTS_PER_CELL) shortZeroPoly[i]!)
-        (Array.replicate FIELD_ELEMENTS_PER_EXT_BLOB Fr.zero)).size =
-          FIELD_ELEMENTS_PER_EXT_BLOB := by
-      clear ih
-      induction k with
-      | zero => simp
-      | succ k ihk =>
-        rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, size_set!, ihk]
+    have hsz := size_vanishing_extend shortZeroPoly k
     rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
     by_cases hjk : j = k * FIELD_ELEMENTS_PER_CELL
     · subst hjk
@@ -164,38 +163,6 @@ theorem size_constructVanishingPolynomial
   · simp
   · exact fun acc b => Array.size_setIfInBounds
 
-private theorem foldl_vanishing_extend_size_and_getElem!
-    (shortZeroPoly : PolynomialCoeff) (init : PolynomialCoeff)
-    (hinit : init.size = FIELD_ELEMENTS_PER_EXT_BLOB)
-    (k : Nat) (hk : k ≤ CELLS_PER_EXT_BLOB) :
-    let res := (List.range k).foldl
-      (fun zeroPoly i => zeroPoly.set! (i * FIELD_ELEMENTS_PER_CELL) shortZeroPoly[i]!)
-      init
-    res.size = FIELD_ELEMENTS_PER_EXT_BLOB ∧
-      ∀ j < k, res[j * FIELD_ELEMENTS_PER_CELL]! = shortZeroPoly[j]! := by
-  induction k with
-  | zero =>
-    refine ⟨hinit, fun j hj => absurd hj (Nat.not_lt_zero j)⟩
-  | succ k ih =>
-    obtain ⟨hsz, hget⟩ := ih (by omega)
-    have hstep_sz :
-        (((List.range (k + 1)).foldl
-          (fun zeroPoly i => zeroPoly.set! (i * FIELD_ELEMENTS_PER_CELL) shortZeroPoly[i]!)
-          init)).size = FIELD_ELEMENTS_PER_EXT_BLOB := by
-      rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
-          size_set!, hsz]
-    refine ⟨hstep_sz, fun j hj => ?_⟩
-    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    have hcell_pos : FIELD_ELEMENTS_PER_CELL = 64 := rfl
-    have hext_eq : FIELD_ELEMENTS_PER_EXT_BLOB = 8192 := rfl
-    have hcells_eq : CELLS_PER_EXT_BLOB = 128 := rfl
-    rcases Nat.eq_or_lt_of_le (Nat.le_of_lt_succ hj) with rfl | hlt
-    · apply getElem!_set!_self
-      rw [hsz, hext_eq, hcell_pos]
-      omega
-    · rw [getElem!_set!_ne _ _ (by rw [hcell_pos]; omega) (by rw [hsz, hext_eq, hcell_pos]; omega)]
-      exact hget j hlt
-
 /-- Take a successful `constructVanishingPolynomial missingCellIndices`.
 
 Then there are fewer than `CELLS_PER_EXT_BLOB` missing cells.
@@ -225,20 +192,14 @@ theorem leadingCoeff_constructVanishingPolynomial
       obtain ⟨hshort_sz, hshort_lead⟩ :=
         size_and_leadingCoeff_vanishingPolynomialcoeff hshort
       simp only [Array.size_map] at hshort_sz hshort_lead
-      have hfold :
-          (Array.range shortZeroPoly.size).foldl
-            (fun zeroPoly i => zeroPoly.set! (i * FIELD_ELEMENTS_PER_CELL) shortZeroPoly[i]!)
-            (Array.replicate FIELD_ELEMENTS_PER_EXT_BLOB Fr.zero) =
-          (List.range shortZeroPoly.size).foldl
-            (fun zeroPoly i => zeroPoly.set! (i * FIELD_ELEMENTS_PER_CELL) shortZeroPoly[i]!)
-            (Array.replicate FIELD_ELEMENTS_PER_EXT_BLOB Fr.zero) := by
-        rw [← Array.foldl_toList, Array.toList_range]
-      rw [hfold]
-      obtain ⟨_, hget⟩ := foldl_vanishing_extend_size_and_getElem!
-        shortZeroPoly (Array.replicate FIELD_ELEMENTS_PER_EXT_BLOB Fr.zero)
-        (by simp) shortZeroPoly.size (by omega)
-      have hval := hget missingCellIndices.size (by omega)
-      rw [hshort_lead] at hval
+      rw [← Array.foldl_toList, Array.toList_range]
+      have hval := getElem!_foldl_vanishing_extend shortZeroPoly shortZeroPoly.size
+        (missingCellIndices.size * FIELD_ELEMENTS_PER_CELL) (by
+          change missingCellIndices.size < 128 at hlt'
+          change missingCellIndices.size * 64 < 8192
+          omega)
+      rw [Nat.mul_mod_left, Nat.mul_div_cancel _ (by decide : 0 < FIELD_ELEMENTS_PER_CELL),
+        ite_eq_left ⟨rfl, by omega⟩, hshort_lead] at hval
       exact ⟨hlt', hval, by rw [hval]; rfl⟩
 
 /-- `constructVanishingPolynomial` succeeds when fewer than `CELLS_PER_EXT_BLOB` cells miss.
@@ -293,54 +254,13 @@ private theorem foldl_vanishing_extend_getElem!_all
         shortZeroPoly[m / FIELD_ELEMENTS_PER_CELL]!
       else
         Fr.zero := by
-  have hcell : FIELD_ELEMENTS_PER_CELL = 64 := rfl
-  have hext : FIELD_ELEMENTS_PER_EXT_BLOB = 8192 := rfl
-  have hcells : CELLS_PER_EXT_BLOB = 128 := rfl
-  induction k with
-  | zero =>
-    simp only [List.range_zero, List.foldl_nil, Nat.not_lt_zero, and_false, ↓reduceIte]
-    by_cases hm : m < FIELD_ELEMENTS_PER_EXT_BLOB
-    · rw [getElem!_pos _ m (by simp [hm]), Array.getElem_replicate]
-    · rw [getElem!_neg _ m (by simp [hm])]; rfl
-  | succ k ih =>
-    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    let prev := (List.range k).foldl
-      (fun zeroPoly i => zeroPoly.set! (i * FIELD_ELEMENTS_PER_CELL) shortZeroPoly[i]!)
-      (Array.replicate FIELD_ELEMENTS_PER_EXT_BLOB Fr.zero)
-    have hprev_sz : prev.size = FIELD_ELEMENTS_PER_EXT_BLOB :=
-      (foldl_vanishing_extend_size_and_getElem! shortZeroPoly
-        (Array.replicate FIELD_ELEMENTS_PER_EXT_BLOB Fr.zero) (by simp) k (by omega)).1
-    by_cases hmk : m = k * FIELD_ELEMENTS_PER_CELL
-    · subst hmk
-      rw [getElem!_set!_self prev (k * FIELD_ELEMENTS_PER_CELL) shortZeroPoly[k]!
-        (by rw [hprev_sz, hext, hcell]; omega)]
-      have hmod : (k * FIELD_ELEMENTS_PER_CELL) % FIELD_ELEMENTS_PER_CELL = 0 :=
-        Nat.mul_mod_left k FIELD_ELEMENTS_PER_CELL
-      have hdiv : (k * FIELD_ELEMENTS_PER_CELL) / FIELD_ELEMENTS_PER_CELL = k :=
-        Nat.mul_div_cancel k (by rw [hcell]; decide)
-      rw [ite_eq_left ⟨hmod, by omega⟩, hdiv]
-    · by_cases hm : m < FIELD_ELEMENTS_PER_EXT_BLOB
-      · rw [getElem!_set!_ne prev shortZeroPoly[k]! (Ne.symm hmk) (by rw [hprev_sz]; exact hm),
-            ih (by omega)]
-        have heq_cond : (m % FIELD_ELEMENTS_PER_CELL = 0 ∧ m / FIELD_ELEMENTS_PER_CELL < k) ↔
-            (m % FIELD_ELEMENTS_PER_CELL = 0 ∧ m / FIELD_ELEMENTS_PER_CELL < k + 1) := by
-          constructor
-          · rintro ⟨h1, h2⟩; exact ⟨h1, by omega⟩
-          · rintro ⟨h1, h2⟩
-            refine ⟨h1, ?_⟩
-            rw [hcell] at h1 h2 hmk ⊢
-            omega
-        by_cases hc : m % FIELD_ELEMENTS_PER_CELL = 0 ∧ m / FIELD_ELEMENTS_PER_CELL < k
-        · rw [ite_eq_left hc, ite_eq_left (heq_cond.mp hc)]
-        · rw [ite_eq_right hc, ite_eq_right (fun hc' => hc (heq_cond.mpr hc'))]
-      · rw [getElem!_neg _ m (by rw [size_set!, hprev_sz]; exact hm)]
-        have hnot : ¬ (m % FIELD_ELEMENTS_PER_CELL = 0 ∧ m / FIELD_ELEMENTS_PER_CELL < k + 1) := by
-          rintro ⟨_, hlt⟩
-          rw [hcell] at hlt
-          rw [hext] at hm
-          omega
-        rw [ite_eq_right hnot]
-        rfl
+  by_cases hm : m < FIELD_ELEMENTS_PER_EXT_BLOB
+  · exact getElem!_foldl_vanishing_extend shortZeroPoly k m hm
+  · rw [getElem!_neg _ m (by rwa [size_vanishing_extend])]
+    change ¬ m < 8192 at hm
+    change k ≤ 128 at hk
+    rw [ite_eq_right (fun h => by have : m / 64 < k := h.2; omega)]
+    rfl
 
 private theorem fr_powNat_mul (x : Fr) (c i : Nat) :
     Fr.powNat x (i * c) = Fr.powNat (Fr.powNat x c) i := by
@@ -479,22 +399,9 @@ theorem evalPolyAt_constructVanishingPolynomial
       simp only [Array.size_map] at hshort_sz
       have hk : shortZeroPoly.size ≤ CELLS_PER_EXT_BLOB := by omega
       refine ⟨shortZeroPoly, hshort, ?_⟩
-      have hfold :
-          (Array.range shortZeroPoly.size).foldl
-            (fun zeroPoly i => zeroPoly.set! (i * FIELD_ELEMENTS_PER_CELL) shortZeroPoly[i]!)
-            (Array.replicate FIELD_ELEMENTS_PER_EXT_BLOB Fr.zero) =
-          (List.range shortZeroPoly.size).foldl
-            (fun zeroPoly i => zeroPoly.set! (i * FIELD_ELEMENTS_PER_CELL) shortZeroPoly[i]!)
-            (Array.replicate FIELD_ELEMENTS_PER_EXT_BLOB Fr.zero) := by
-        rw [← Array.foldl_toList, Array.toList_range]
       unfold evalPolyAt evalCoeffPoly
-      rw [hfold]
-      have hp_sz : ((List.range shortZeroPoly.size).foldl
-          (fun zeroPoly i => zeroPoly.set! (i * FIELD_ELEMENTS_PER_CELL) shortZeroPoly[i]!)
-          (Array.replicate FIELD_ELEMENTS_PER_EXT_BLOB Fr.zero)).size =
-          FIELD_ELEMENTS_PER_EXT_BLOB :=
-        (foldl_vanishing_extend_size_and_getElem! shortZeroPoly
-          (Array.replicate FIELD_ELEMENTS_PER_EXT_BLOB Fr.zero) (by simp) shortZeroPoly.size hk).1
+      rw [← Array.foldl_toList, Array.toList_range]
+      have hp_sz := size_vanishing_extend shortZeroPoly shortZeroPoly.size
       have hsplit : FIELD_ELEMENTS_PER_EXT_BLOB =
           shortZeroPoly.size * FIELD_ELEMENTS_PER_CELL +
             (FIELD_ELEMENTS_PER_EXT_BLOB - shortZeroPoly.size * FIELD_ELEMENTS_PER_CELL) := by
