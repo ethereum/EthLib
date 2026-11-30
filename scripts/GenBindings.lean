@@ -341,10 +341,12 @@ def SequenceReader.name : SequenceReader → String
 /-- A parameter type of the converter, with each `list[T]` that a caller may give as a tuple too.
 
 The converter reads a tuple wherever it reads a list, at any depth.
-A `list` is invariant, so its branch keeps the element type as declared, and only the tuple
-branch, which is covariant, widens its elements.
-Under any other head, such as `dict`, the type stays as declared, since that head is invariant
-too. -/
+
+A `list` is invariant, so its branch keeps the element type as declared.
+
+Only the tuple branch, which is covariant, widens its elements.
+
+Under any other head, such as `dict`, the type stays as declared, since `dict` is invariant too. -/
 partial def listOrTupleType (type : String) : String :=
   let members := unionMembers type
   if members.length ≥ 2 then " | ".intercalate (members.map listOrTupleType)
