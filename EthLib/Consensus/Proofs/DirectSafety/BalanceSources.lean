@@ -313,20 +313,19 @@ theorem sync_reward_bounds {fork : Fork} (s t : BeaconState preset fork)
     (ok : applySyncReward reward proposerReward proposer s member = .ok t) :
     balanceCredits s t ≤ (if member.2 then reward.toNat + proposerReward.toNat else 0) ∧
     balanceDebits s t ≤ (if member.2 then 0 else reward.toNat) := by
-  unfold applySyncReward at ok
-  split at ok
-  · rename_i signed
-    simp only [liftAccessor_ok, bind_ok_iff] at ok
-    obtain ⟨u, first, p, _, last⟩ := ok
-    have firstBounds := credits_increase first
-    have lastBounds := credits_increase last
-    have credits := credits_triangle s u t (sameSizes_increaseBalance last).2
-    have debits := debits_triangle s u t (sameSizes_increaseBalance first).2.symm
-    simp only [signed, ↓reduceIte]
+  cases signed : member.2
+  · have bounds := debits_decrease ((applySyncReward_ok_iff_of_unsigned signed).mp ok)
+    simpa using bounds
+  · obtain ⟨run, rfl⟩ := applySyncReward_ok_of_signed signed ok
+    -- The arithmetic must see the result and the state after the share as one term.
+    unfold SignedSyncRewardRun.result
+    have firstBounds := credits_increase run.raisedOk
+    have lastBounds := credits_increase run.paidOk
+    have credits := credits_triangle s run.raised run.paid (sameSizes_increaseBalance run.paidOk).2
+    have debits :=
+      debits_triangle s run.raised run.paid (sameSizes_increaseBalance run.raisedOk).2.symm
+    simp only [↓reduceIte]
     omega
-  · rename_i absent
-    have bounds := debits_decrease (liftAccessor_ok.mp ok)
-    simpa [absent] using bounds
 
 /-- Recompute the proposer credit from the newly set participation flags. -/
 def attestationCredit {fork : Fork} (s : BeaconState preset fork)

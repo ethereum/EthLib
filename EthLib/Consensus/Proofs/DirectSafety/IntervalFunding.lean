@@ -675,9 +675,8 @@ private theorem syncLimits_result {fork : Fork} {s t : BeaconState preset fork}
         Uint64.divChecked (← Uint64.mulChecked reward PROPOSER_WEIGHT)
           (WEIGHT_DENOMINATOR - PROPOSER_WEIGHT))) =
         (Except.ok proposer : Except TransitionError Gwei) := by
-  simp only [processSyncAggregate, bind_ok_iff] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, reward, rewardOk, proposer, proposerOk, _⟩ := ok
-  exact ⟨reward, proposer, rewardOk, proposerOk⟩
+  obtain ⟨run, -⟩ := processSyncAggregate_ok ok
+  exact ⟨run.reward, run.proposerReward, run.rewardOk, run.proposerRewardOk⟩
 
 private theorem execution_bounds {fork : Fork} {s t : BeaconState preset fork}
     (early : fork < .glamsterdam) (engine : ExecutionEngine preset fork)
@@ -1218,36 +1217,31 @@ theorem sync_bounds_combined {fork : Fork} {s t : BeaconState preset fork}
       balanceDebits s t ≤ preset.SYNC_COMMITTEE_SIZE.toNat * reward.toNat ∧
       balanceCredits s t + balanceDebits s t ≤
         preset.SYNC_COMMITTEE_SIZE.toNat * (reward.toNat + proposer.toNat) := by
-  simp only [processSyncAggregate, bind_ok_iff] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, reward, rewardOk, proposer, proposerOk,
-    members, membersOk, folded⟩ := ok
-  refine ⟨reward, proposer, rewardOk, proposerOk, ?_⟩
+  obtain ⟨run, rfl⟩ := processSyncAggregate_ok ok
+  have folded := run.nextOk
+  refine ⟨run.reward, run.proposerReward, run.rewardOk, run.proposerRewardOk, ?_⟩
   have fold (xs : List (ValidatorIndex × Bool)) (s t : BeaconState preset fork)
       (proposerIndex : Except AccessorError ValidatorIndex)
-      (ok : xs.foldlM (applySyncReward reward proposer proposerIndex) s = .ok t) :
+      (ok : xs.foldlM (applySyncReward run.reward run.proposerReward proposerIndex) s = .ok t) :
       t.balances.data.size = s.balances.data.size ∧
-      balanceCredits s t ≤ xs.length * (reward.toNat + proposer.toNat) ∧
-      balanceDebits s t ≤ xs.length * reward.toNat ∧
-      balanceCredits s t + balanceDebits s t ≤ xs.length * (reward.toNat + proposer.toNat) := by
+      balanceCredits s t ≤ xs.length * (run.reward.toNat + run.proposerReward.toNat) ∧
+      balanceDebits s t ≤ xs.length * run.reward.toNat ∧
+      balanceCredits s t + balanceDebits s t ≤
+        xs.length * (run.reward.toNat + run.proposerReward.toNat) := by
     induction xs generalizing s with
     | nil => cases ok; simp [balanceCredits, balanceDebits]
     | cons x xs ih =>
       obtain ⟨u, one, rest⟩ := bind_ok_iff.mp ok
-      have bounds := sync_reward_bounds s u reward proposer proposerIndex x one
-      have sizes : u.balances.data.size = s.balances.data.size := by
-        unfold applySyncReward at one
-        split at one
-        · simp only [bind_ok_iff, liftAccessor_ok] at one
-          obtain ⟨v, first, _, _, last⟩ := one
-          exact (sameSizes_increaseBalance last).2.trans (sameSizes_increaseBalance first).2
-        · exact (sameSizes_decreaseBalance (liftAccessor_ok.mp one)).2
+      have bounds := sync_reward_bounds s u run.reward run.proposerReward proposerIndex x one
+      have sizes : u.balances.data.size = s.balances.data.size :=
+        (sameSizes_applySyncReward one).2
       have tail := ih u rest
       have triangle := And.intro (credits_triangle s u t tail.1) (debits_triangle s u t sizes.symm)
       refine ⟨tail.1.trans sizes, ?_, ?_, ?_⟩ <;>
         simp only [List.length_cons, Nat.add_mul, Nat.one_mul] <;>
         split_ifs at bounds <;> omega
-  have bounds := fold _ s t _ (by simpa only [← Array.foldlM_toList] using folded)
-  have length : (members.zip aggregate.syncCommitteeBits.bits.toArray).toList.length ≤
+  have bounds := fold _ s run.next _ (by simpa only [← Array.foldlM_toList] using folded)
+  have length : (run.members.zip aggregate.syncCommitteeBits.bits.toArray).toList.length ≤
       preset.SYNC_COMMITTEE_SIZE.toNat := by
     simp only [Array.length_toList, Array.size_zip]
     exact (Nat.min_le_right _ _).trans (by simp)

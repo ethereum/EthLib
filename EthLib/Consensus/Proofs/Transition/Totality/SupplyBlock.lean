@@ -1690,49 +1690,52 @@ private theorem rise_syncAggregate {altair : .altair ≤ fork} {aggregate : Sync
       Rise (preset.SYNC_COMMITTEE_SIZE.toNat * (participantReward preset total perIncrement +
         participantReward preset total perIncrement * PROPOSER_WEIGHT.toNat /
           (WEIGHT_DENOMINATOR.toNat - PROPOSER_WEIGHT.toNat))) last after := by
-  unfold processSyncAggregate at computed
+  obtain ⟨run, rfl⟩ := processSyncAggregate_ok computed
+  have shareOk := run.proposerRewardOk
   simp only [syncProposerReward, bind_ok_iff, liftAccessor_ok, liftArith,
-    mapError_ok_iff] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, reward, rewardOk, proposerReward, proposerRewardOk,
-    members, membersOk, folded⟩ := computed
-  obtain ⟨scaled, scaledOk, proposerRewardOk⟩ := proposerRewardOk
+    mapError_ok_iff] at shareOk
+  obtain ⟨scaled, scaledOk, proposerRewardOk⟩ := shareOk
   rw [Uint64.mulChecked_ok_iff] at scaledOk
   rw [Uint64.divChecked_ok_iff] at proposerRewardOk
   obtain ⟨total, perIncrement, totalOk, perIncrementOk, -, rewardValue⟩ :=
-    syncParticipantReward_ok rewardOk
+    syncParticipantReward_ok run.rewardOk
   refine ⟨total, perIncrement, totalOk, perIncrementOk, ?_⟩
+  have folded := run.nextOk
   rw [← Array.foldlM_toList] at folded
   -- Each member pays at most the reward to itself and the share to the proposer.
-  have each : ∀ (a : BeaconState preset fork) member b, applySyncReward reward proposerReward
-      (getBeaconProposerIndex last) a member = .ok b →
-        Rise (reward.toNat + proposerReward.toNat) a b := by
+  have each : ∀ (a : BeaconState preset fork) member b,
+      applySyncReward run.reward run.proposerReward (getBeaconProposerIndex last) a member =
+        .ok b →
+        Rise (run.reward.toNat + run.proposerReward.toNat) a b := by
     intro a member b ok
-    unfold applySyncReward at ok
-    split at ok
-    · simp only [bind_ok_iff, liftAccessor_ok] at ok
-      obtain ⟨raised, raisedOk, _, _, paid⟩ := ok
-      have one := increase_facts raisedOk
-      have two := increase_facts paid
-      exact Rise.of_le (two.1.trans one.1) (by omega)
-    · have low := decrease_facts (liftAccessor_ok.mp ok)
+    cases signed : member.2
+    · have low := decrease_facts ((applySyncReward_ok_iff_of_unsigned signed).mp ok)
       exact Rise.of_le low.1 (by omega)
-  have whole := Rise.foldlM (amount := fun _ => reward.toNat + proposerReward.toNat) each folded
+    · obtain ⟨step, rfl⟩ := applySyncReward_ok_of_signed signed ok
+      -- The arithmetic must see the result and the state after the share as one term.
+      unfold SignedSyncRewardRun.result
+      have one := increase_facts step.raisedOk
+      have two := increase_facts step.paidOk
+      exact Rise.of_le (two.1.trans one.1) (by omega)
+  have whole :=
+    Rise.foldlM (amount := fun _ => run.reward.toNat + run.proposerReward.toNat) each folded
   refine whole.mono ?_
   -- The members are the keys of the committee, one for each of its seats.
   have onList : (last.currentSyncCommittee altair).value.pubkeys.toArray.toList.mapM
-      (validatorIndexOfPubkey last) = .ok members.toList := by
-    rw [← Array.toList_mapM, membersOk]
+      (validatorIndexOfPubkey last) = .ok run.members.toList := by
+    rw [← Array.toList_mapM, run.membersOk]
     rfl
   have length := mapM_ok_length onList
-  have seats : (members.zip aggregate.syncCommitteeBits.bits.toArray).toList.length ≤
+  have seats : (run.members.zip aggregate.syncCommitteeBits.bits.toArray).toList.length ≤
       preset.SYNC_COMMITTEE_SIZE.toNat := by
     simp only [Array.toList_zip, List.length_zip, Array.length_toList] at length ⊢
     simp only [Vector.size_toArray] at length
     omega
-  have shares : reward.toNat + proposerReward.toNat = participantReward preset total perIncrement +
-      participantReward preset total perIncrement * PROPOSER_WEIGHT.toNat /
-        (WEIGHT_DENOMINATOR.toNat - PROPOSER_WEIGHT.toNat) := by
-    have participant : reward.toNat = participantReward preset total perIncrement := by
+  have shares : run.reward.toNat + run.proposerReward.toNat =
+      participantReward preset total perIncrement +
+        participantReward preset total perIncrement * PROPOSER_WEIGHT.toNat /
+          (WEIGHT_DENOMINATOR.toNat - PROPOSER_WEIGHT.toNat) := by
+    have participant : run.reward.toNat = participantReward preset total perIncrement := by
       rw [rewardValue, participantReward, Nat.mul_comm perIncrement.toNat]
     rw [proposerRewardOk.2, scaledOk.2, participant]
     rfl

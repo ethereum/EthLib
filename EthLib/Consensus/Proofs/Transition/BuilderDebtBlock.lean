@@ -158,17 +158,15 @@ private theorem builderFrame_processSyncAggregate {altair : .altair ≤ fork}
     {aggregate : SyncAggregate preset}
     (computed : processSyncAggregate config checks state altair aggregate = .ok after) :
     BuilderFrame state after := by
-  unfold processSyncAggregate at computed
-  simp only [bind_ok_iff] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, folded⟩ := computed
+  obtain ⟨run, rfl⟩ := processSyncAggregate_ok computed
+  have folded := run.nextOk
   rw [← Array.foldlM_toList] at folded
-  refine BuilderFrame.foldlM (fun _ _ _ ok => ?_) folded
-  unfold applySyncReward at ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨_, raised, _, _, paid⟩ := ok
-    exact (builderFrame_increaseBalance raised).trans (builderFrame_increaseBalance paid)
-  · exact builderFrame_decreaseBalance (liftAccessor_ok.mp ok)
+  refine BuilderFrame.foldlM (fun _ member _ ok => ?_) folded
+  cases signed : member.2
+  · exact builderFrame_decreaseBalance ((applySyncReward_ok_iff_of_unsigned signed).mp ok)
+  · obtain ⟨step, rfl⟩ := applySyncReward_ok_of_signed signed ok
+    exact (builderFrame_increaseBalance step.raisedOk).trans
+      (builderFrame_increaseBalance step.paidOk)
 
 /-- From Gloas, a block runs its parent, header, withdrawal and bid steps, then the rest. -/
 theorem processBlock_gloas_steps (gloas : .glamsterdam ≤ fork)

@@ -12,6 +12,7 @@ public import EthLib.Consensus.Proofs.Transition.ParentPayload
 public import EthLib.Consensus.Proofs.Transition.Payload
 public import EthLib.Consensus.Proofs.Transition.Requests
 public import EthLib.Consensus.Proofs.Transition.StateTransition
+public import EthLib.Consensus.Proofs.Transition.SyncAggregate
 
 /-!
 # Proofs: invariants of the state transition
@@ -863,19 +864,16 @@ theorem applySyncReward {reward proposerReward : Gwei}
     {proposer : Except AccessorError ValidatorIndex} {member : ValidatorIndex × Bool}
     (computed : Consensus.applySyncReward reward proposerReward proposer state member = .ok after) :
     R state after := by
-  unfold Consensus.applySyncReward at computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok] at computed
-    obtain ⟨_, raised, _, _, paid⟩ := computed
-    exact laws.trans (laws.increaseBalance raised) (laws.increaseBalance paid)
-  · exact laws.decreaseBalance (liftAccessor_ok.mp computed)
+  cases signed : member.2
+  · exact laws.decreaseBalance ((applySyncReward_ok_iff_of_unsigned signed).mp computed)
+  · obtain ⟨run, rfl⟩ := applySyncReward_ok_of_signed signed computed
+    exact laws.trans (laws.increaseBalance run.raisedOk) (laws.increaseBalance run.paidOk)
 
 theorem processSyncAggregate {altair : .altair ≤ fork} {aggregate : SyncAggregate preset}
     (computed : Consensus.processSyncAggregate config checks state altair aggregate = .ok after) :
     R state after := by
-  unfold Consensus.processSyncAggregate at computed
-  simp only [bind_ok_iff] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, folded⟩ := computed
+  obtain ⟨run, rfl⟩ := processSyncAggregate_ok computed
+  have folded := run.nextOk
   rw [← Array.foldlM_toList] at folded
   exact laws.foldlM (fun _ _ _ ok => laws.applySyncReward ok) folded
 

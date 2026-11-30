@@ -722,22 +722,27 @@ theorem processSyncAggregate_eq {altair : .altair ≤ fork}
     {aggregate : SyncAggregate preset}
     (computed : processSyncAggregate config checks state altair aggregate = .ok after) :
     ∃ balances, after = { state with balances } := by
-  unfold processSyncAggregate at computed
-  simp only [bind_ok_iff] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, folded⟩ := computed
+  obtain ⟨run, rfl⟩ := processSyncAggregate_ok computed
+  have folded := run.nextOk
   rw [← Array.foldlM_toList] at folded
   refine foldlM_ok_invariant (fun t => ∃ balances, t = { state with balances }) ?_
     ⟨_, rfl⟩ folded
-  rintro _ _ _ ⟨_, rfl⟩ stepped
-  unfold applySyncReward at stepped
-  split at stepped
-  · simp only [bind_ok_iff, liftAccessor_ok] at stepped
-    obtain ⟨_, raised, _, _, paid⟩ := stepped
-    obtain ⟨_, _, rfl⟩ := increaseBalance_eq_ok_iff.mp raised
-    obtain ⟨_, _, rfl⟩ := increaseBalance_eq_ok_iff.mp paid
+  rintro _ member _ ⟨_, rfl⟩ stepped
+  cases signed : member.2
+  · obtain ⟨_, rfl⟩ :=
+      decreaseBalance_eq_ok_iff.mp ((applySyncReward_ok_iff_of_unsigned signed).mp stepped)
     exact ⟨_, rfl⟩
-  · obtain ⟨_, rfl⟩ := decreaseBalance_eq_ok_iff.mp (liftAccessor_ok.mp stepped)
-    exact ⟨_, rfl⟩
+  · obtain ⟨step, rfl⟩ := applySyncReward_ok_of_signed signed stepped
+    -- Each of the two raises writes only the balances.
+    have balancesOnly {a b : BeaconState preset fork} {index : ValidatorIndex} {delta : Gwei}
+        (ok : increaseBalance a index delta = .ok b) : ∃ balances, b = { a with balances } := by
+      obtain ⟨_, _, rfl⟩ := increaseBalance_eq_ok_iff.mp ok
+      exact ⟨_, rfl⟩
+    obtain ⟨_, raised⟩ := balancesOnly step.raisedOk
+    obtain ⟨balances, paid⟩ := balancesOnly step.paidOk
+    -- The second raise replaces the balances that the first raise wrote.
+    exact ⟨balances, paid.trans
+      (congrArg (fun middle : BeaconState preset fork => { middle with balances }) raised)⟩
 
 /-- Before Gloas, the steps of a block before its operations keep the validators.
 
