@@ -352,6 +352,7 @@ theorem sInv_step [Zero Dg] [Zero E] [LawfulXor Dg] [LawfulXor E] {blocks : Dg �
     · next hx =>
       simp only [support_map, Set.mem_image, Prod.mk.injEq] at hw
       obtain ⟨a', -, rfl, rfl, rfl⟩ := hw
+      rw [SimState.recordInv_of_lookup_eq_none hx]
       have hb : bookUpd P (IsDuplexCall iv blocks) (.inl (.inl (.inr (.inr y)))) (σ, c) a' b =
           { b with dI := a' :: b.dI } := by
         simp [bookUpd, hx]

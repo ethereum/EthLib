@@ -134,7 +134,8 @@ theorem idealT_step_evalDistEq (t : (GameSpec (SpongeState Dg E C) Msg Dg).Domai
       ((simulator P (.inr y)).run σ)).run c.fst
     simp only [simulator, simulatorWith, StateT.run_mk, visInv]
     rcases hx : (σ.edges.map Prod.swap).lookup y with _ | x
-    · simp [simulateQ_romImpl_liftM_run, Functor.map_map, projT]
+    · simp [simulateQ_romImpl_liftM_run, Functor.map_map, projT,
+        SimState.recordInv_of_lookup_eq_none hx]
     · simp only [simulateQ_pure, StateT.run_pure, Functor.map_map]
       exact EvalDistEq.map_const _ _
   · rw [idealT_hash_run, ideal_hash_run, projT, ← fst_randomOracle_inl]
