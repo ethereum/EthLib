@@ -125,63 +125,37 @@ theorem parseTopic_topicString (digest : Vector UInt8 4) {name : String}
   simp [h]
   rfl
 
-/-- A string that parses is the topic string of its fork digest and its name. -/
-theorem topicString_of_parseTopic {topic name : String} {digest : Vector UInt8 4}
-    (h : parseTopic topic = .ok (digest, name)) : topicString digest name = topic := by
-  unfold parseTopic at h
-  split at h
-  next rest hrest =>
-    split at h
-    next d hd =>
-      split at h
-      next body hbody =>
-        split at h
-        next chars hchars =>
-          split at h
-          · cases h
-          · cases h
-            have hr :
-                rest = forkDigestChars digest ++ (['/'] ++ (chars ++ "/ssz_snappy".toList)) := by
-              rw [← List.take_append_drop 8 rest, forkDigestChars_of_parseForkDigest hd,
-                eq_append_of_dropPrefix? hbody, eq_append_of_dropSuffix? hchars]
-            apply String.toList_injective
-            rw [toList_topicString, String.toList_ofList, eq_append_of_dropPrefix? hrest, hr]
-            simp
-        next => cases h
-      next => cases h
-    next => cases h
-  next => cases h
-
-/-- The name that a topic string parses to contains no `/`. -/
-theorem slash_not_mem_of_parseTopic {topic name : String} {digest : Vector UInt8 4}
-    (h : parseTopic topic = .ok (digest, name)) : '/' ∉ name.toList := by
-  unfold parseTopic at h
-  split at h
-  next rest hrest =>
-    split at h
-    next d hd =>
-      split at h
-      next body hbody =>
-        split at h
-        next chars hchars =>
-          split at h
-          · cases h
-          · rename_i hslash
-            cases h
-            simpa using hslash
-        next => cases h
-      next => cases h
-    next => cases h
-  next => cases h
-
 /-- A string parses to a fork digest and a name exactly when it is their topic string.
 
 The name must also contain no `/`. -/
 theorem parseTopic_eq_ok_iff (topic : String) (digest : Vector UInt8 4) (name : String) :
     parseTopic topic = .ok (digest, name) ↔
-      topicString digest name = topic ∧ '/' ∉ name.toList :=
-  ⟨fun h => ⟨topicString_of_parseTopic h, slash_not_mem_of_parseTopic h⟩,
-    fun ⟨h, hs⟩ => h ▸ parseTopic_topicString digest hs⟩
+      topicString digest name = topic ∧ '/' ∉ name.toList := by
+  refine ⟨fun h => ?_, fun ⟨h, hs⟩ => h ▸ parseTopic_topicString digest hs⟩
+  unfold parseTopic at h
+  -- Only the path returning the digest and the slash-free name can give `.ok`.
+  repeat' split at h
+  all_goals try (solve | cases h)
+  rename_i rest hrest _ d hd _ body hbody _ chars hchars hslash
+  cases h
+  refine ⟨?_, by simpa using hslash⟩
+  -- Put the parsed pieces back in the order in which the printer writes them.
+  have hr : rest = forkDigestChars digest ++ (['/'] ++ (chars ++ "/ssz_snappy".toList)) := by
+    rw [← List.take_append_drop 8 rest, forkDigestChars_of_parseForkDigest hd,
+      eq_append_of_dropPrefix? hbody, eq_append_of_dropSuffix? hchars]
+  apply String.toList_injective
+  rw [toList_topicString, String.toList_ofList, eq_append_of_dropPrefix? hrest, hr]
+  simp
+
+/-- A string that parses is the topic string of its fork digest and its name. -/
+theorem topicString_of_parseTopic {topic name : String} {digest : Vector UInt8 4}
+    (h : parseTopic topic = .ok (digest, name)) : topicString digest name = topic :=
+  ((parseTopic_eq_ok_iff topic digest name).mp h).1
+
+/-- The name that a topic string parses to contains no `/`. -/
+theorem slash_not_mem_of_parseTopic {topic name : String} {digest : Vector UInt8 4}
+    (h : parseTopic topic = .ok (digest, name)) : '/' ∉ name.toList :=
+  ((parseTopic_eq_ok_iff topic digest name).mp h).2
 
 /-! ## Subnet topics -/
 
