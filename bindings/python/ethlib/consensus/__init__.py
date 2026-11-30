@@ -125,28 +125,30 @@ def process_registration(
     name: str,
     fork: str,
     state: bytes,
-    registry: list[bytes],
+    registry: Sequence[bytes],
     signed: bytes,
     now: int,
     # `Any`, because `dict` is invariant in its values.
     config: dict[str, Any] | None = None,
 ) -> str | None:
     """None when a builder keeps a signed registration, or the name of the rule that refuses it."""
-    return _native.consensus_process_registration(name, fork, config, state, registry, signed, now)
+    return _native.consensus_process_registration(
+        name, fork, config, state, list(registry), signed, now
+    )
 
 
 def is_eligible_for_bid(
     name: str,
     fork: str,
     state: bytes,
-    registry: list[bytes],
+    registry: Sequence[bytes],
     slot: int,
     parent_hash: bytes,
     pubkey: bytes,
 ) -> bool:
     """Whether a builder serves a request for a bid, given its signed registrations."""
     return _native.consensus_is_eligible_for_bid(
-        name, fork, state, registry, slot, parent_hash, pubkey
+        name, fork, state, list(registry), slot, parent_hash, pubkey
     )
 
 
@@ -167,7 +169,7 @@ def is_eligible_for_bid_gloas(
     name: str,
     fork: str,
     state: bytes,
-    preferences: list[bytes],
+    preferences: Sequence[bytes],
     slot: int,
     parent_hash: bytes,
     parent_root: bytes,
@@ -175,7 +177,7 @@ def is_eligible_for_bid_gloas(
 ) -> bool:
     """From Gloas: whether a builder serves a request for a bid, or TransitionError."""
     return _native.consensus_is_eligible_for_bid_gloas(
-        name, fork, state, preferences, slot, parent_hash, parent_root, pubkey
+        name, fork, state, list(preferences), slot, parent_hash, parent_root, pubkey
     )
 
 
@@ -284,10 +286,10 @@ def relay_verify_bid_value(
 
 
 def relay_validators(
-    name: str, fork: str, state: bytes, registry: list[bytes]
+    name: str, fork: str, state: bytes, registry: Sequence[bytes]
 ) -> list[dict[str, Any]]:
     """At Fulu only: the JSON entries of the validators that a relay lists, from SSZ bytes."""
-    return _native.consensus_relay_validators(name, fork, state, registry)
+    return _native.consensus_relay_validators(name, fork, state, list(registry))
 
 
 def keymanager_json(schema: str, document: object) -> Any:
@@ -303,7 +305,7 @@ def keymanager_run(
     graffiti: str,
     protection: str,
     chain: tuple[str, str, str, bytes] | None,
-    calls: list[tuple[str, str, Any]],
+    calls: Sequence[tuple[str, str, Any]],
     builder: dict[str, Any] | None = None,
 ) -> tuple[list[tuple[int, Any]], dict[str, Any]]:
     """Responses of Keymanager API calls on a client with no key, then its record and its keys."""
@@ -316,16 +318,16 @@ def keymanager_run(
             "builders": [],
         }
     return _native.consensus_keymanager_run(
-        memory, work, fee_recipient, gas_limit, graffiti, protection, chain, calls, builder
+        memory, work, fee_recipient, gas_limit, graffiti, protection, chain, list(calls), builder
     )
 
 
 def relay_validator_registration(
-    registrations: list[bytes], pubkey: str | None
+    registrations: Sequence[bytes], pubkey: str | None
 ) -> tuple[int, dict[str, Any]] | None:
     """A relay's answer to a request for the registration of a key, or None when it holds none."""
     # A later registration for a key replaces an earlier one, as the relay keeps them.
-    return _native.consensus_relay_validator_registration(registrations, pubkey)
+    return _native.consensus_relay_validator_registration(list(registrations), pubkey)
 
 
 def relay_delivered_payload(document: dict[str, Any]) -> dict[str, Any]:
@@ -368,10 +370,10 @@ def relay_received_keeps(
 
 
 def relay_sort_delivered(
-    order: Literal["value", "-value"], documents: list[dict[str, Any]]
+    order: Literal["value", "-value"], documents: Sequence[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     """Delivered payloads sorted by value in an order; payloads of equal value keep their order."""
-    return _native.consensus_relay_sort_delivered(order, documents)
+    return _native.consensus_relay_sort_delivered(order, list(documents))
 
 
 def builder_bid_value(value: int, execution_payment: int, max_execution_payment: int) -> int:
@@ -877,7 +879,11 @@ def rewards_deltas(
 
 
 def rewards_deltas_batch(
-    name: str, fork: str, components: list[str], pre: bytes, config: dict[str, Any] | None = None
+    name: str,
+    fork: str,
+    components: list[str] | tuple[str, ...],
+    pre: bytes,
+    config: dict[str, Any] | None = None,
 ) -> list[bytes]:
     """The SSZ bytes of the deltas of each named kind of vote, from one decode of the state."""
     return _native.consensus_rewards_deltas_batch(name, fork, components, pre, config)
@@ -933,7 +939,7 @@ def state_transitions_across(
     name: str,
     fork: str,
     pre: bytes,
-    block_forks: list[str],
+    block_forks: list[str] | tuple[str, ...],
     blocks: Sequence[bytes],
     verify: bool = True,
     config: dict[str, Any] | None = None,
@@ -949,7 +955,7 @@ def fork_choice(
     fork: str,
     anchor_state: bytes,
     anchor_block: bytes,
-    steps: list[ForkChoiceStep],
+    steps: Sequence[ForkChoiceStep],
     verify: bool = True,
     # `Any`, because `dict` is invariant in its values.
     config: dict[str, Any] | None = None,
@@ -983,7 +989,7 @@ def fork_choice(
     # The status is given by its Engine API name.
     # A "fast_confirmation" step, with data None, runs the fast confirmation of the slot.
     return _native.consensus_fork_choice(
-        name, fork, anchor_state, anchor_block, steps, verify, config
+        name, fork, anchor_state, anchor_block, list(steps), verify, config
     )
 
 
@@ -998,8 +1004,8 @@ def api_resolve(
     fork: str,
     anchor_state: bytes,
     anchor_block: bytes,
-    steps: list[ForkChoiceStep],
-    queries: list[ApiQuery],
+    steps: Sequence[ForkChoiceStep],
+    queries: Sequence[ApiQuery],
     verify: bool = True,
 ) -> list[ApiAnswer]:
     """Resolve Beacon API identifiers against the store after the steps of a fork choice case."""
@@ -1010,7 +1016,7 @@ def api_resolve(
     # An identifier that names nothing in the store is found as None.
     # A text that is no identifier is refused with code 400.
     return _native.consensus_api_resolve(
-        name, fork, anchor_state, anchor_block, steps, verify, queries
+        name, fork, anchor_state, anchor_block, list(steps), verify, list(queries)
     )
 
 
@@ -1065,8 +1071,8 @@ def api_registry_query(
     state: bytes,
     query: str,
     *,
-    ids: list[str] | None = None,
-    statuses: list[str] | None = None,
+    ids: list[str] | tuple[str, ...] | None = None,
+    statuses: list[str] | tuple[str, ...] | None = None,
     in_query: bool = False,
 ) -> dict[str, Any]:
     """The Beacon API response to a query on the registries of a state, or ConsensusError."""
@@ -1077,11 +1083,24 @@ def api_registry_query(
     # Only "validators" and "validator_balances" take in_query; more than 64 ids then raise 414.
     # An argument that the query does not take raises ConsensusError with code 0.
     # The flags execution_optimistic and finalized come from the store and are absent.
-    return _native.consensus_api_registry_query(name, fork, state, query, ids, statuses, in_query)
+    return _native.consensus_api_registry_query(
+        name,
+        fork,
+        state,
+        query,
+        ids,
+        statuses,
+        in_query,
+    )
 
 
 def api_validator_balances_ssz(
-    name: str, fork: str, state: bytes, *, ids: list[str] | None = None, in_query: bool = False
+    name: str,
+    fork: str,
+    state: bytes,
+    *,
+    ids: list[str] | tuple[str, ...] | None = None,
+    in_query: bool = False,
 ) -> bytes:
     """The Beacon API SSZ body of the validator balances answer, or ConsensusError."""
     # None or an empty list of ids means all validators.
@@ -1139,7 +1158,7 @@ def api_header(
     fork: str,
     anchor_state: bytes,
     anchor_block: bytes,
-    steps: list[ForkChoiceStep],
+    steps: Sequence[ForkChoiceStep],
     block: bytes,
     *,
     verify: bool = True,
@@ -1150,7 +1169,7 @@ def api_header(
     # The flags execution_optimistic and finalized are not computed, so they are absent.
     # An API error carries its HTTP code in `.code`.
     return _native.consensus_api_header(
-        name, fork, anchor_state, anchor_block, steps, verify, block
+        name, fork, anchor_state, anchor_block, list(steps), verify, block
     )
 
 
@@ -1159,7 +1178,7 @@ def api_headers(
     fork: str,
     anchor_state: bytes,
     anchor_block: bytes,
-    steps: list[ForkChoiceStep],
+    steps: Sequence[ForkChoiceStep],
     headers: Sequence[bytes],
     *,
     slot: int | None = None,
@@ -1172,7 +1191,15 @@ def api_headers(
     # The store is built from the steps of a fork choice case.
     # An API error carries its HTTP code in `.code`; a store without a head gives 500.
     return _native.consensus_api_headers(
-        name, fork, anchor_state, anchor_block, steps, verify, list(headers), slot, parent_root
+        name,
+        fork,
+        anchor_state,
+        anchor_block,
+        list(steps),
+        verify,
+        list(headers),
+        slot,
+        parent_root,
     )
 
 
@@ -1208,7 +1235,7 @@ def api_payload_envelope(
     fork: str,
     anchor_state: bytes,
     anchor_block: bytes,
-    steps: list[ForkChoiceStep],
+    steps: Sequence[ForkChoiceStep],
     root: bytes,
     envelope: bytes,
     *,
@@ -1219,7 +1246,7 @@ def api_payload_envelope(
     # It is answered when its message has the root of the envelope stored for the block.
     # Otherwise, and before Gloas, it raises ForkChoiceError with code 404.
     return _native.consensus_api_payload_envelope(
-        name, fork, anchor_state, anchor_block, steps, verify, root, envelope
+        name, fork, anchor_state, anchor_block, list(steps), verify, root, envelope
     )
 
 
@@ -1228,7 +1255,7 @@ def api_payload_envelope_ssz(
     fork: str,
     anchor_state: bytes,
     anchor_block: bytes,
-    steps: list[ForkChoiceStep],
+    steps: Sequence[ForkChoiceStep],
     root: bytes,
     envelope: bytes,
     *,
@@ -1236,7 +1263,7 @@ def api_payload_envelope_ssz(
 ) -> bytes:
     """The Beacon API SSZ body of the signed payload envelope of a block, or ForkChoiceError."""
     return _native.consensus_api_payload_envelope_ssz(
-        name, fork, anchor_state, anchor_block, steps, verify, root, envelope
+        name, fork, anchor_state, anchor_block, list(steps), verify, root, envelope
     )
 
 
@@ -1262,7 +1289,7 @@ def api_light_client_bootstrap(
     fork: str,
     anchor_state: bytes,
     anchor_block: bytes,
-    steps: list[ForkChoiceStep],
+    steps: Sequence[ForkChoiceStep],
     root: bytes,
     config: dict[str, Any] | None = None,
     *,
@@ -1272,7 +1299,7 @@ def api_light_client_bootstrap(
     # The configuration replaces values of the named one for the bootstrap, not the fork choice.
     # A block that the store lacks, or whose bootstrap cannot be built, raises code 404.
     return _native.consensus_api_light_client_bootstrap(
-        name, fork, anchor_state, anchor_block, steps, verify, config, root
+        name, fork, anchor_state, anchor_block, list(steps), verify, config, root
     )
 
 
@@ -1281,7 +1308,7 @@ def api_light_client_bootstrap_ssz(
     fork: str,
     anchor_state: bytes,
     anchor_block: bytes,
-    steps: list[ForkChoiceStep],
+    steps: Sequence[ForkChoiceStep],
     root: bytes,
     config: dict[str, Any] | None = None,
     *,
@@ -1289,7 +1316,7 @@ def api_light_client_bootstrap_ssz(
 ) -> bytes:
     """The Beacon API SSZ body of the light client bootstrap of a block, or ForkChoiceError."""
     return _native.consensus_api_light_client_bootstrap_ssz(
-        name, fork, anchor_state, anchor_block, steps, verify, config, root
+        name, fork, anchor_state, anchor_block, list(steps), verify, config, root
     )
 
 
@@ -1341,7 +1368,7 @@ def api_attestation_data(
     fork: str,
     anchor_state: bytes,
     anchor_block: bytes,
-    steps: list[ForkChoiceStep],
+    steps: Sequence[ForkChoiceStep],
     slot: int,
     committee_index: int,
     *,
@@ -1358,7 +1385,7 @@ def api_attestation_data(
         fork,
         anchor_state,
         anchor_block,
-        steps,
+        list(steps),
         verify,
         list(optimistic_roots),
         slot,
@@ -1371,7 +1398,7 @@ def api_payload_attestation_data(
     fork: str,
     anchor_state: bytes,
     anchor_block: bytes,
-    steps: list[ForkChoiceStep],
+    steps: Sequence[ForkChoiceStep],
     slot: int,
     *,
     payload_present: bool,
@@ -1387,7 +1414,7 @@ def api_payload_attestation_data(
         fork,
         anchor_state,
         anchor_block,
-        steps,
+        list(steps),
         verify,
         slot,
         payload_present,
@@ -1400,7 +1427,7 @@ def api_fork_choice(
     fork: str,
     anchor_state: bytes,
     anchor_block: bytes,
-    steps: list[ForkChoiceStep],
+    steps: Sequence[ForkChoiceStep],
     *,
     optimistic_roots: Sequence[bytes] = (),
     config: dict[str, Any] | None = None,
@@ -1411,7 +1438,7 @@ def api_fork_choice(
     # The response has one node per block and payload status; before Gloas each node is "full".
     # A store whose tree cannot be read raises code 500.
     return _native.consensus_api_fork_choice(
-        name, fork, anchor_state, anchor_block, steps, verify, list(optimistic_roots), config
+        name, fork, anchor_state, anchor_block, list(steps), verify, list(optimistic_roots), config
     )
 
 
@@ -1420,7 +1447,7 @@ def api_chain_heads(
     fork: str,
     anchor_state: bytes,
     anchor_block: bytes,
-    steps: list[ForkChoiceStep],
+    steps: Sequence[ForkChoiceStep],
     *,
     optimistic_roots: Sequence[bytes] = (),
     config: dict[str, Any] | None = None,
@@ -1430,7 +1457,7 @@ def api_chain_heads(
     # The store is built from the steps of a fork choice case, with its own config if it has one.
     # Each leaf appears once by its block root; a store that cannot be read raises code 500.
     return _native.consensus_api_chain_heads(
-        name, fork, anchor_state, anchor_block, steps, verify, list(optimistic_roots), config
+        name, fork, anchor_state, anchor_block, list(steps), verify, list(optimistic_roots), config
     )
 
 
@@ -1439,7 +1466,7 @@ def api_chain_events(
     fork: str,
     anchor_state: bytes,
     anchor_block: bytes,
-    steps: list[ForkChoiceStep],
+    steps: Sequence[ForkChoiceStep],
     *,
     first: int,
     genesis_root: bytes,
@@ -1455,7 +1482,7 @@ def api_chain_events(
         fork,
         anchor_state,
         anchor_block,
-        steps,
+        list(steps),
         verify,
         first,
         genesis_root,
@@ -1469,7 +1496,7 @@ def api_fast_confirmation_event(
     fork: str,
     anchor_state: bytes,
     anchor_block: bytes,
-    steps: list[ForkChoiceStep],
+    steps: Sequence[ForkChoiceStep],
     *,
     config: dict[str, Any] | None = None,
     verify: bool = True,
@@ -1478,7 +1505,7 @@ def api_fast_confirmation_event(
     # The slot of the clock is that of the store at that run.
     # A case with no run of the rule that passed raises code 0.
     return _native.consensus_api_fast_confirmation_event(
-        name, fork, anchor_state, anchor_block, steps, verify, config
+        name, fork, anchor_state, anchor_block, list(steps), verify, config
     )
 
 
@@ -1537,14 +1564,14 @@ def api_attestation_rewards(
     state: bytes,
     epoch: int,
     *,
-    ids: Sequence[str] = (),
+    ids: list[str] | tuple[str, ...] = (),
     config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The Beacon API attestation rewards of an epoch, read from a state, or ConsensusError."""
     # The state answers for its previous epoch; another epoch, or the first one, raises code 404.
     # The identifiers are indices or public keys as the API writes them; none names every validator.
     # The flags execution_optimistic and finalized come from the store and are absent.
-    return _native.consensus_api_attestation_rewards(name, fork, state, config, epoch, list(ids))
+    return _native.consensus_api_attestation_rewards(name, fork, state, config, epoch, ids)
 
 
 def api_sync_committee_rewards(
@@ -1553,13 +1580,13 @@ def api_sync_committee_rewards(
     state: bytes,
     aggregate: bytes,
     *,
-    ids: Sequence[str] = (),
+    ids: list[str] | tuple[str, ...] = (),
 ) -> dict[str, Any]:
     """The Beacon API sync committee rewards of a block, or ConsensusError."""
     # The state is the one the sync aggregate step reads; a state before Altair raises code 400.
     # The identifiers are indices or public keys as the API writes them; none names every member.
     # The flags execution_optimistic and finalized come from the store and are absent.
-    return _native.consensus_api_sync_committee_rewards(name, fork, state, aggregate, list(ids))
+    return _native.consensus_api_sync_committee_rewards(name, fork, state, aggregate, ids)
 
 
 def api_block_rewards(
@@ -1858,9 +1885,9 @@ def deposit_tree_push_leaf(tree: DepositTree, leaf: bytes) -> DepositTree:
     return _native.consensus_deposit_tree_push_leaf(tree, leaf)
 
 
-def deposit_tree_push_leaves(tree: DepositTree, leaves: list[bytes]) -> DepositTree:
+def deposit_tree_push_leaves(tree: DepositTree, leaves: Sequence[bytes]) -> DepositTree:
     """The tree after pushing deposits in order, by the roots of their data, or DepositTreeError."""
-    return _native.consensus_deposit_tree_push_leaves(tree, leaves)
+    return _native.consensus_deposit_tree_push_leaves(tree, list(leaves))
 
 
 def deposit_tree_get_root(tree: DepositTree) -> bytes:
@@ -2083,20 +2110,20 @@ def signing_request_root(name: str, config: str, document: object) -> bytes:
 def remote_signer_sign(
     name: str,
     config: str,
-    keys: list[bytes],
+    keys: Sequence[bytes],
     protection: bytes,
     identifier: str,
     document: object,
 ) -> tuple[int, bytes | None, bytes]:
     """The status, signature and slashing protection record of a remote signer's sign endpoint."""
     return _native.consensus_remote_signer_sign(
-        name, config, keys, protection, identifier, document
+        name, config, list(keys), protection, identifier, document
     )
 
 
-def remote_signer_public_keys(keys: list[bytes]) -> list[str]:
+def remote_signer_public_keys(keys: Sequence[bytes]) -> list[str]:
     """The public keys of a remote signer that holds secret keys, as its endpoint lists them."""
-    return _native.consensus_remote_signer_public_keys(keys)
+    return _native.consensus_remote_signer_public_keys(list(keys))
 
 
 def check_block_signing(interchange: bytes, pubkey: bytes, slot: int, signing_root: bytes) -> None:

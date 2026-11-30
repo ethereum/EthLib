@@ -56,6 +56,13 @@ theorem honestOkFrom_liftCoins {α : Type} (computation : ProbComp α) :
         (Sum.inl (Sum.inl draw)) _ _).2
         ⟨fun _ h => (by cases h), fun value => ih value⟩
 
+/-- A lifted hash computation makes no honest read. -/
+theorem honestOkFrom_liftM_hash {H : Type} [HonestReads H HashInput] {α : Type}
+    (computation : OracleComp HashSpec α) :
+    HonestOkFrom tg initial model (liftM computation : OracleComp (CostSpec H) α) :=
+  honestOkFrom_of_allQueriesSatisfy tg initial model
+    (allQueriesSatisfy_liftM_hash _ (fun _ h => h) computation)
+
 /-! ### The signer's reads -/
 
 variable {tg initial model} in

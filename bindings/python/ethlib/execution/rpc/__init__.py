@@ -116,7 +116,7 @@ def serve(
     blocks: Sequence[ChainBlock],
     forkchoice: tuple[bytes, bytes, bytes],
     network_id: int,
-    requests: list[str],
+    requests: list[str] | tuple[str, ...],
     *,
     check_seal: bool = True,
     pruned_access_lists: Collection[int] = (),

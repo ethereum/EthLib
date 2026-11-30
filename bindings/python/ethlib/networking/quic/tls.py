@@ -1,5 +1,7 @@
 """TLS 1.3 handshake wire formats and SHA-256 transcripts, without a negotiation policy."""
 
+from collections.abc import Sequence
+
 from ethlib.cryptography import _native
 from ethlib.errors import TlsHandshakeError as TlsHandshakeError
 from ethlib.networking.quic._tls_types import (
@@ -36,9 +38,9 @@ def decode_payload(form: PayloadForm, extension: Extension) -> Payload:
     return _native.quic_tls_payload_decode(form, extension)
 
 
-def transcript(messages: list[bytes]) -> tuple[bytes, bytes]:
+def transcript(messages: Sequence[bytes]) -> tuple[bytes, bytes]:
     """Return SHA-256 transcript bytes and their hash, with the retry rule of RFC 9846 §4.1."""
-    return _native.quic_tls_transcript(messages)
+    return _native.quic_tls_transcript(list(messages))
 
 
 def certificate_verify_input(server: bool, digest: bytes) -> bytes:

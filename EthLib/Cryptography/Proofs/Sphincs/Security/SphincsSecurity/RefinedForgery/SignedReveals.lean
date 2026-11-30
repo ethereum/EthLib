@@ -190,7 +190,7 @@ theorem rich_revealed (adversary : Adversary) (q : Nat) (parameter : PublicParam
       support (costRun f table (richProgram adversary q parameter data))) :
     SignedRevealed f parameter data outcome.2.1 reveals := by
   have h := costRun_withReveals_cap f table _ q outcome reveals entries hresult
-  unfold costGameX costRestX at h
+  unfold costGameXWith costRestXWith at h
   obtain ⟨r1, h1, r2, h2, heq⟩ := costRun_withReveals_bind f table _ _ _ h
   obtain rfl := costRun_withReveals_tick f table _ r1 h1
   obtain ⟨r3, h3, r4, h4, rfl⟩ := costRun_withReveals_bind f table _ _ r2 h2

@@ -87,8 +87,8 @@ variable {A : Type} (tg : Targeting HashInput HashOutput Coordinate)
       (model : HiddenRows.Model HashInput HashOutput A Coordinate)
 
 /-- A leading tick only shortens the budget. -/
-theorem interp_tick_bind {β : Type} (amount : ℕ) (next : Unit → OracleComp CostSpec β) (budget : ℕ)
-    (s : State)
+theorem interp_tick_bind {H : Type} [HonestReads H HashInput] {β : Type} (amount : ℕ)
+    (next : Unit → OracleComp (CostSpec H) β) (budget : ℕ) (s : State)
     (h : amount ≤ budget) :
     interp tg initial model (HiddenCost.tick amount >>= next) budget s =
       (fun out => ((out.1.1, out.1.2.1, Sum.inr amount :: out.1.2.2.1, out.1.2.2.2), out.2)) <$>
@@ -101,8 +101,8 @@ theorem interp_tick_bind {β : Type} (amount : ℕ) (next : Unit → OracleComp 
     rfl
   · exact absurd h hc
 
-theorem interp_tick_bind_abort {β : Type} (amount : ℕ) (next : Unit → OracleComp CostSpec β)
-    (budget : ℕ) (s : State)
+theorem interp_tick_bind_abort {H : Type} [HonestReads H HashInput] {β : Type} (amount : ℕ)
+    (next : Unit → OracleComp (CostSpec H) β) (budget : ℕ) (s : State)
     (h : ¬amount ≤ budget) :
     interp tg initial model (HiddenCost.tick amount >>= next) budget s = pure
         ((none, [], [], []), s) := by
@@ -256,7 +256,7 @@ theorem stopped_le_interp (hb : 0 < keptHeight topLayer) (adversary : Adversary)
             badFor parameterOutput fixed highs remaining prepared.1 x.1 (x.2.1, x.2.2.cache)] :=
         (withTable_fixedRun _ _ _).prEvent_eq _
     _ = _ := by
-        unfold richProgram
+        unfold richProgram richProgramWith
         rw [lazyRun_wrapped tg prepared.2]
         have hcomp : ((fun out : Run HashInput Coordinate HiddenBridge.Outcome × State =>
               (((out.1.1, out.1.2.1), out.1.2.2.1), out.2)) <$>
