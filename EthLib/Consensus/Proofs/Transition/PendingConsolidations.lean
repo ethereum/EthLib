@@ -288,25 +288,9 @@ private theorem withdrawals {capella : .shapella ≤ fork}
 
 private theorem blockExecution {body : BeaconBlockBody preset fork} {bellatrix : .bellatrix ≤ fork}
     (ok : processBlockExecution config checks engine state body bellatrix = .ok after) :
-    QueueKept state after := by
-  unfold processBlockExecution at ok
-  split at ok
-  · simp only [bind_ok_iff] at ok
-    obtain ⟨_, withdrawn, bid⟩ := ok
-    apply (withdrawals withdrawn).trans
-    obtain ⟨_, rfl⟩ := processExecutionPayloadBid_eq bid
-    rfl
-  split at ok
-  · simp only [bind_ok_iff] at ok
-    obtain ⟨_, withdrawn, paid⟩ := ok
-    apply (withdrawals withdrawn).trans
-    obtain ⟨_, _, _, rfl⟩ := processExecutionPayload_ok paid
-    rfl
-  · dsimp only at ok
-    split at ok
-    · obtain ⟨_, _, _, rfl⟩ := processExecutionPayload_ok ok
-      rfl
-    · cases ok; rfl
+    QueueKept state after :=
+  processBlockExecution_of_writes QueueKept rfl (fun one two => one.trans two) withdrawals
+    (fun _ _ => rfl) ok
 
 /-- From Gloas, the payload of the parent is a step of a relation that each request is.
 

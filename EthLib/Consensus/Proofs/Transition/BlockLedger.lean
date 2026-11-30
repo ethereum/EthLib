@@ -834,43 +834,20 @@ theorem ledger_processBlockExecution {engine : ExecutionEngine preset fork}
     (computed : processBlockExecution config checks engine s body bellatrix = .ok t) :
     ∃ paid : Finset ValidatorIndex, Ledger s t paid ∅ 0 0 0 ∧
       paid.card ≤ if .shapella ≤ fork then preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat else 0 := by
-  unfold processBlockExecution at computed
-  split at computed
-  · rename_i gloas
-    simp only [bind_ok_iff] at computed
-    obtain ⟨middle, withdrawnOk, bidOk⟩ := computed
-    obtain ⟨paid, ledger, card⟩ := ledger_processWithdrawals withdrawnOk
-    obtain ⟨payments, rfl⟩ := processExecutionPayloadBid_eq bidOk
-    have whole := ledger.trans (Ledger.of_eq (s := middle) (t := { middle with
-      builderPendingPayments := payments
-      latestExecutionPayloadBid := fun _ => (body.signedExecutionPayloadBid gloas).message })
-      rfl rfl)
-    rw [Finset.union_empty, Finset.union_empty, add_zero] at whole
-    refine ⟨_, whole, ?_⟩
-    have capella : .shapella ≤ fork := Nat.le_trans (by decide) gloas
-    simp only [capella, ↓reduceIte]
-    exact card
-  split at computed
-  · rename_i capella
-    simp only [bind_ok_iff] at computed
-    obtain ⟨middle, withdrawnOk, paidOk⟩ := computed
-    obtain ⟨paid, ledger, card⟩ := ledger_processWithdrawals withdrawnOk
-    obtain ⟨-, header, -, rfl⟩ := processExecutionPayload_ok paidOk
-    have whole := ledger.trans
-      (Ledger.of_eq (t := { middle with latestExecutionPayloadHeader := fun _ => header })
-        rfl rfl)
+  obtain ⟨run, rfl⟩ := processBlockExecution_ok computed
+  by_cases capella : .shapella ≤ fork
+  · obtain ⟨paid, ledger, card⟩ := ledger_processWithdrawals (run.withdrawnOk capella)
+    -- The fields written after the withdrawals keep the balances and the validators.
+    have written := Ledger.of_eq (s := run.withdrawn) (t := run.result) rfl rfl
+    have whole := ledger.trans written
     rw [Finset.union_empty, Finset.union_empty, add_zero] at whole
     refine ⟨_, whole, ?_⟩
     simp only [capella, ↓reduceIte]
     exact card
-  · rename_i capella
+  · -- Before Capella no withdrawals run, so the state before the writes is the state itself.
+    have same := run.withdrawnBefore (Nat.lt_of_not_le capella)
     simp only [capella, ↓reduceIte, nonpos_iff_eq_zero, Finset.card_eq_zero, exists_eq_right]
-    dsimp only at computed
-    split at computed
-    · obtain ⟨-, header, -, rfl⟩ := processExecutionPayload_ok computed
-      exact Ledger.of_eq rfl rfl
-    · cases computed
-      exact Ledger.refl s
+    exact Ledger.of_eq (congrArg (·.balances.data) same) (congrArg (·.validators.data) same)
 
 /-- Replace a validator by one with the same credentials.
 

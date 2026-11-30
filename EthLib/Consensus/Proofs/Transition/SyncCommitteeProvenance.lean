@@ -402,43 +402,12 @@ private theorem processOperations {body : BeaconBlockBody preset fork} {parentSl
     trans (fold (fun _ _ _ ok =>
       ⟨processAttestation ok, registryLifecycle_processAttestation ok⟩) attestedOk) rest
 
-private theorem processExecutionPayload {body : BeaconBlockBody preset fork}
-    {engine : ExecutionEngine preset fork}
-    {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam}
-    (ok : Consensus.processExecutionPayload config engine state body bellatrix = .ok after) :
-    SameSyncCommittees state after := by
-  obtain ⟨_, _, _, rfl⟩ := processExecutionPayload_ok ok
-  exact ⟨rfl, rfl, rfl⟩
-
-private theorem processExecutionPayloadBid {gloas : .glamsterdam ≤ fork}
-    {signed : SignedExecutionPayloadBid preset fork}
-    (ok : Consensus.processExecutionPayloadBid config checks state gloas signed = .ok after) :
-    SameSyncCommittees state after := by
-  obtain ⟨_, recorded, recordedOk, rfl⟩ := processExecutionPayloadBid_ok ok
-  by_cases paid : 0 < signed.message.value
-  · obtain ⟨_, _, _, _, rfl⟩ := recordBidPayment_of_pos paid recordedOk
-    exact ⟨rfl, rfl, rfl⟩
-  · simp only [recordBidPayment, paid, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at recordedOk
-    subst recordedOk
-    exact ⟨rfl, rfl, rfl⟩
-
 private theorem processBlockExecution {body : BeaconBlockBody preset fork}
     {engine : ExecutionEngine preset fork} {bellatrix : .bellatrix ≤ fork}
     (ok : Consensus.processBlockExecution config checks engine state body bellatrix = .ok after) :
-    SameSyncCommittees state after := by
-  unfold Consensus.processBlockExecution at ok
-  split at ok
-  · simp only [bind_ok_iff] at ok
-    obtain ⟨_, withdrawn, bid⟩ := ok
-    exact (processWithdrawals withdrawn).trans (processExecutionPayloadBid bid)
-  split at ok
-  · simp only [bind_ok_iff] at ok
-    obtain ⟨_, withdrawn, paid⟩ := ok
-    exact (processWithdrawals withdrawn).trans (processExecutionPayload paid)
-  · dsimp only at ok
-    split at ok
-    · exact processExecutionPayload ok
-    · cases ok; exact .refl _
+    SameSyncCommittees state after :=
+  processBlockExecution_of_writes SameSyncCommittees (.refl _) (fun one two => one.trans two)
+    processWithdrawals (fun _ _ => ⟨rfl, rfl, rfl⟩) ok
 
 private theorem processBlockHeader {block : BeaconBlock preset fork}
     (ok : Consensus.processBlockHeader state block = .ok after) :

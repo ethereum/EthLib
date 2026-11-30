@@ -201,24 +201,20 @@ private theorem processBlockExecution_consolidations {fork : Fork}
   have trans : ∀ {a b c}, R a b → R b c → R a c := fun one two =>
     ⟨two.1.trans one.1, two.2.1.trans one.2.1, two.2.2.1.trans one.2.2.1,
       two.2.2.2.trans one.2.2.2⟩
-  refine processBlockExecution_of R refl trans ?_ ?_ ?_ ok
-  · intro a b body' execution paid
-    obtain ⟨_, _, _, rfl⟩ := processExecutionPayload_ok paid
+  -- The fields written after the withdrawals are none of these.
+  refine processBlockExecution_of_writes R (refl _) trans ?_ (fun _ _ => refl _) ok
+  intro b capella payload withdrawnOk
+  obtain ⟨expected, _, _, applied⟩ := processWithdrawals_expected early withdrawnOk
+  refine applyExpectedWithdrawals_of_updates R refl trans ?_ (fun _ _ => refl _)
+    (fun _ _ => refl _) (fun _ _ => refl _) (fun _ _ => refl _) (fun _ _ => refl _)
+    (fun _ _ _ => refl _) applied
+  intro c d w one
+  unfold applyWithdrawal at one
+  split at one
+  · rename_i gloas
+    exact absurd gloas.1 (Nat.not_le_of_lt early)
+  · obtain ⟨_, rfl⟩ := decreaseBalance_eq_ok_iff.mp one
     exact refl _
-  · intro a b gloas _ _
-    exact absurd gloas (Nat.not_le_of_lt early)
-  · intro a b capella payload withdrawn
-    obtain ⟨expected, _, _, applied⟩ := processWithdrawals_expected early withdrawn
-    refine applyExpectedWithdrawals_of_updates R refl trans ?_ (fun _ _ => refl _)
-      (fun _ _ => refl _) (fun _ _ => refl _) (fun _ _ => refl _) (fun _ _ => refl _)
-      (fun _ _ _ => refl _) applied
-    intro c d w one
-    unfold applyWithdrawal at one
-    split at one
-    · rename_i gloas
-      exact absurd gloas.1 (Nat.not_le_of_lt early)
-    · obtain ⟨_, rfl⟩ := decreaseBalance_eq_ok_iff.mp one
-      exact refl _
 
 /-- The execution part of a block records one withdrawals event, with no credit. -/
 private theorem operationReplay_execution {x : ForkedBeaconState preset} {high : Nat}

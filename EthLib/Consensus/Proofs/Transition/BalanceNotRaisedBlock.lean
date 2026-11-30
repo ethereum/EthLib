@@ -6,8 +6,6 @@ public import EthLib.Consensus.Proofs.Transition.BlockRewards
 import EthLib.Consensus.Proofs.PayloadTimeliness
 import EthLib.Consensus.Proofs.Transition.BalanceDrift
 import EthLib.Consensus.Proofs.Transition.BuilderRequests
-import EthLib.Consensus.Proofs.Transition.Execution
-import EthLib.Consensus.Proofs.Transition.Payload
 import EthLib.Consensus.Proofs.Transition.ValidatorKeys
 import EthLib.Consensus.Proofs.Transition.Withdrawals
 
@@ -1053,31 +1051,13 @@ private theorem fixedZ_processBlockExecution {body : BeaconBlockBody preset fork
       (BalanceDown index s t ∧ BlockFixed s t) ∧ ScoreZero s t :=
     ⟨⟨down_processWithdrawals ok index, (fixed_processWithdrawals ok).1⟩,
       (fixed_processWithdrawals ok).2⟩
-  have payload {s t : BeaconState preset fork}
-      {execution : .bellatrix ≤ fork ∧ fork < .glamsterdam}
-      (ok : processExecutionPayload config engine s body execution = .ok t) :
-      (BalanceDown index s t ∧ BlockFixed s t) ∧ ScoreZero s t := by
-    obtain ⟨_, _, _, rfl⟩ := processExecutionPayload_ok ok
-    exact ⟨⟨BalanceDown.of_balances rfl, BlockFixed.of_eq⟩, ScoreZero.of_scores rfl⟩
-  unfold processBlockExecution at computed
-  split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨_, withdrawnOk, bid⟩ := computed
-    obtain ⟨_, rfl⟩ := processExecutionPayloadBid_eq bid
-    exact ⟨⟨(withdrawals withdrawnOk).1.1.trans (BalanceDown.of_balances rfl),
-      (withdrawals withdrawnOk).1.2.trans BlockFixed.of_eq⟩,
-      (withdrawals withdrawnOk).2.trans (ScoreZero.of_scores rfl)⟩
-  split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨_, withdrawnOk, paid⟩ := computed
-    exact ⟨⟨(withdrawals withdrawnOk).1.1.trans (payload paid).1.1,
-      (withdrawals withdrawnOk).1.2.trans (payload paid).1.2⟩,
-      (withdrawals withdrawnOk).2.trans (payload paid).2⟩
-  · dsimp only at computed
-    split at computed
-    · exact payload computed
-    · cases computed
-      exact ⟨⟨BalanceDown.refl _ _, BlockFixed.refl _⟩, ScoreZero.refl _⟩
+  exact processBlockExecution_of_writes
+    (fun s t => (BalanceDown index s t ∧ BlockFixed s t) ∧ ScoreZero s t)
+    ⟨⟨BalanceDown.refl _ _, BlockFixed.refl _⟩, ScoreZero.refl _⟩
+    (fun one two => ⟨⟨one.1.1.trans two.1.1, one.1.2.trans two.1.2⟩, one.2.trans two.2⟩)
+    withdrawals
+    (fun _ _ => ⟨⟨BalanceDown.of_balances rfl, BlockFixed.of_eq⟩, ScoreZero.of_scores rfl⟩)
+    computed
 
 /-- The execution part of a block keeps a balance from rising, and keeps the fields. -/
 theorem down_processBlockExecution {body : BeaconBlockBody preset fork}

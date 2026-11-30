@@ -577,15 +577,18 @@ theorem processBlock_steps_of_lt_gloas (capella : .shapella ≤ fork) (before : 
         .ok withdrawn ∧
       processExecutionPayload config engine withdrawn block.body
         ⟨Nat.le_trans (by decide) capella, before⟩ = .ok paid := by
-  have altair : .altair ≤ fork := Nat.le_trans (by decide) capella
   have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) capella
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
-  simp only [processBlock, altair, ↓reduceDIte, processBlockAltair, stateBeforeOperations,
-    notGloas, bellatrix, processBlockExecution, capella, pure_bind, bind_assoc,
-    bind_ok_iff] at computed
-  -- Before Gloas no parent step comes first, and from Capella the withdrawals precede the payload.
-  obtain ⟨headed, headedOk, withdrawn, withdrawnOk, paid, paidOk, -⟩ := computed
-  exact ⟨headed, withdrawn, paid, headedOk, withdrawnOk, paidOk⟩
+  obtain ⟨_, _, ⟨parented, headed, _, _, parentedOk, headedOk, executedOk, -⟩, -⟩ :=
+    processBlock_operationsInput computed
+  -- Before Gloas no parent step comes first.
+  simp only [notGloas, bellatrix, ↓reduceDIte, pure, Except.pure, Except.ok.injEq]
+    at parentedOk executedOk
+  subst parentedOk
+  -- From Capella the withdrawals precede the payload.
+  obtain ⟨run, -⟩ := processBlockExecution_ok executedOk
+  exact ⟨headed, run.withdrawn, run.result, headedOk, run.withdrawnOk capella,
+    run.payloadOk _ (.inl capella)⟩
 
 /-! ## A block from Gloas -/
 
@@ -629,23 +632,10 @@ theorem randaoMixes_processExecutionPayload {body : BeaconBlockBody preset fork}
 theorem randaoMixes_processBlockExecution {body : BeaconBlockBody preset fork}
     {bellatrix : .bellatrix ≤ fork}
     (computed : processBlockExecution config checks engine state body bellatrix = .ok after) :
-    after.randaoMixes = state.randaoMixes := by
-  unfold processBlockExecution at computed
-  split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨_, withdrawnOk, bid⟩ := computed
-    exact (payloadInputs_processExecutionPayloadBid bid).randaoMixes.trans
-      (payloadInputs_processWithdrawals withdrawnOk).randaoMixes
-  split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨_, withdrawnOk, paid⟩ := computed
-    exact (randaoMixes_processExecutionPayload paid).trans
-      (payloadInputs_processWithdrawals withdrawnOk).randaoMixes
-  · dsimp only at computed
-    split at computed
-    · exact randaoMixes_processExecutionPayload computed
-    · cases computed
-      rfl
+    after.randaoMixes = state.randaoMixes :=
+  processBlockExecution_of_writes (fun s t => t.randaoMixes = s.randaoMixes) rfl
+    (fun one two => two.trans one) (fun ok => (payloadInputs_processWithdrawals ok).randaoMixes)
+    (fun _ _ => rfl) computed
 
 /-- From Gloas, a block that succeeds runs each of its steps, each on the state of the last one.
 
@@ -751,26 +741,10 @@ theorem latestBlockHash_processBlock (gloas : .glamsterdam ≤ fork)
 private theorem latestBlockHeader_processBlockExecution {body : BeaconBlockBody preset fork}
     {bellatrix : .bellatrix ≤ fork}
     (computed : processBlockExecution config checks engine state body bellatrix = .ok after) :
-    after.latestBlockHeader = state.latestBlockHeader := by
-  have payload {before after : BeaconState preset fork}
-      {during : .bellatrix ≤ fork ∧ fork < .glamsterdam}
-      (ok : processExecutionPayload config engine before body during = .ok after) :
-      after.latestBlockHeader = before.latestBlockHeader := by
-    obtain ⟨_, _, _, rfl⟩ := processExecutionPayload_ok ok
-    rfl
-  unfold processBlockExecution at computed
-  split at computed
-  · obtain ⟨_, withdrawn, bid⟩ := bind_ok_iff.mp computed
-    exact (payloadInputs_processExecutionPayloadBid bid).latestBlockHeader.trans
-      (payloadInputs_processWithdrawals withdrawn).latestBlockHeader
-  · split at computed
-    · obtain ⟨_, withdrawn, executed⟩ := bind_ok_iff.mp computed
-      exact (payload executed).trans (payloadInputs_processWithdrawals withdrawn).latestBlockHeader
-    · dsimp only at computed
-      split at computed
-      · exact payload computed
-      · cases computed
-        rfl
+    after.latestBlockHeader = state.latestBlockHeader :=
+  processBlockExecution_of_writes (fun s t => t.latestBlockHeader = s.latestBlockHeader) rfl
+    (fun one two => two.trans one)
+    (fun ok => (payloadInputs_processWithdrawals ok).latestBlockHeader) (fun _ _ => rfl) computed
 
 /-- A block runs its header step on a state with the slot and latest header of the state before it.
 

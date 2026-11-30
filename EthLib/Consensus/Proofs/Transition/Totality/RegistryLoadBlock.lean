@@ -244,14 +244,8 @@ private theorem loadKept_processBlockExecution {body : BeaconBlockBody preset fo
     {bellatrix : .bellatrix ≤ fork}
     (computed : processBlockExecution config checks engine state body bellatrix = .ok after) :
     LoadKept state after :=
-  processBlockExecution_of LoadKept LoadKept.refl LoadKept.trans
-    (fun paid => by
-      obtain ⟨_, _, _, rfl⟩ := processExecutionPayload_ok paid
-      exact LoadKept.of_validators)
-    (fun bid => by
-      obtain ⟨_, rfl⟩ := processExecutionPayloadBid_eq bid
-      exact LoadKept.of_validators)
-    loadKept_processWithdrawals computed
+  processBlockExecution_of_writes LoadKept (LoadKept.refl _) LoadKept.trans
+    loadKept_processWithdrawals (fun _ _ => LoadKept.of_validators) computed
 
 /-! ## Steps that raise the count -/
 

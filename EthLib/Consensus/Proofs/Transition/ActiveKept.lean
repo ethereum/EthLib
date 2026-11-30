@@ -562,13 +562,6 @@ theorem stepKeeps_processBlsToExecutionChange {signed : SignedBLSToExecutionChan
     StepKeeps state after :=
   (blockKeeps_processBlsToExecutionChange computed).1
 
-private theorem blockKeeps_processExecutionPayload {body : BeaconBlockBody preset fork}
-    {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam}
-    (computed : processExecutionPayload config engine state body bellatrix = .ok after) :
-    BlockKeeps state after := by
-  obtain ⟨_, _, _, rfl⟩ := processExecutionPayload_ok computed
-  exact BlockKeeps.of_validators
-
 private theorem blockKeeps_processBuilderDepositRequest {gloas : .glamsterdam ≤ fork}
     {request : BuilderDepositRequest}
     (computed : processBuilderDepositRequest config checks state gloas request = .ok after) :
@@ -613,39 +606,12 @@ private theorem blockKeeps_processParentExecutionPayload {gloas : .glamsterdam �
       (BlockKeeps.foldlM (fun _ _ _ ok => blockKeeps_processBuilderExitRequest ok) exitsOk).trans
         BlockKeeps.of_validators
 
-private theorem blockKeeps_processExecutionPayloadBid {gloas : .glamsterdam ≤ fork}
-    {signed : SignedExecutionPayloadBid preset fork}
-    (computed : processExecutionPayloadBid config checks state gloas signed = .ok after) :
-    BlockKeeps state after := by
-  obtain ⟨_, recorded, recordedOk, rfl⟩ := processExecutionPayloadBid_ok computed
-  by_cases paid : 0 < signed.message.value
-  · obtain ⟨_, _, _, _, rfl⟩ := recordBidPayment_of_pos paid recordedOk
-    exact BlockKeeps.of_validators
-  · simp only [recordBidPayment, paid, ↓reduceIte, pure, Except.pure, Except.ok.injEq]
-      at recordedOk
-    subst recordedOk
-    exact BlockKeeps.of_validators
-
 private theorem blockKeeps_processBlockExecution {body : BeaconBlockBody preset fork}
     {bellatrix : .bellatrix ≤ fork}
     (computed : processBlockExecution config checks engine state body bellatrix = .ok after) :
-    BlockKeeps state after := by
-  unfold processBlockExecution at computed
-  split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨_, withdrawnOk, bid⟩ := computed
-    exact (blockKeeps_processWithdrawals withdrawnOk).trans
-      (blockKeeps_processExecutionPayloadBid bid)
-  split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨_, withdrawnOk, paid⟩ := computed
-    exact (blockKeeps_processWithdrawals withdrawnOk).trans
-      (blockKeeps_processExecutionPayload paid)
-  · dsimp only at computed
-    split at computed
-    · exact blockKeeps_processExecutionPayload computed
-    · cases computed
-      exact BlockKeeps.refl _
+    BlockKeeps state after :=
+  processBlockExecution_of_writes BlockKeeps (BlockKeeps.refl _) (fun one two => one.trans two)
+    blockKeeps_processWithdrawals (fun _ _ => BlockKeeps.of_validators) computed
 
 theorem stepKeeps_processBlockExecution {body : BeaconBlockBody preset fork}
     {bellatrix : .bellatrix ≤ fork}

@@ -1563,6 +1563,22 @@ Not yet released.
   A step there that can fail and writes a field still breaks 11 outside, against 12 before.
   No existing statement changes.
 
+- In Lean, `processBlockExecution_ok` (`Consensus/Proofs/Transition/StateTransition.lean`) gives a named run of the execution part of a block, `BlockExecutionRun`, whose `BlockExecutionRun.result` is the state after it.
+  The run holds the state after the withdrawals, with the withdrawals that give it from Capella, and the state itself before Capella.
+  It also holds a `BlockExecutionWrites`, the fields that the payload, or from Gloas the bid, writes after the withdrawals, and `BlockExecutionWrites.apply` writes them.
+  From Gloas, the bid step returns the state after the withdrawals with those writes.
+  From Bellatrix to Fulu, the payload step does, whenever it runs.
+  `processBlockExecution_of_writes` says that a relation holds across the execution part when it holds across the withdrawals and across any such write.
+  On master, 20 proofs outside that file unfold the body of `processBlockExecution`, and 7 use `processBlockExecution_of`.
+  17 of the 20, and all 7, now cite these theorems ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  Of the other 3, `processBlockExecution_of` is removed.
+  `processBlock_gloas_ok` names each step, and `processBlockExecution_eq_error_of_prepareExecutionPayload` reads the failure of the payload step, so they still unfold it.
+  In an experiment, a fork adds a step at the end of the execution part from Gloas, as its own function.
+  A step that changes no field then breaks 1 proof outside that file, against 15 before.
+  A step that writes one more field breaks 4, against 22 before, and 3 of those 4 read that field.
+  These counts leave out `processBlockExecution_of`, which broke in each experiment and is now removed.
+  No other existing statement changes.
+
 ### Changes that break callers
 
 - In Lean, `DirectSafety.Apriori.roundingBudget` (`Consensus/Proofs/DirectSafety/Apriori/Bound.lean`) adds a fourth bound in its minimum, using the new `DirectSafety.Apriori.partialSweepBudget` (part of [#2707](https://github.com/ethereum/EthLib/issues/2707)).
@@ -1623,6 +1639,11 @@ Not yet released.
   For example, light client finality and optimistic update gossip of an update whose signature slot is `2^64 - 1` now return the too-early IGNORE instead of an overflow.
   It compares the slots with `isFutureSlotAt` (`Consensus/Gossip/Clock.lean`), the check that `Store.isFutureSlot` now runs from the genesis time of the store, and `isSyncMessageDue_of_isFutureSlotAt` states the result.
   Its deadline compares as natural numbers, so it no longer overflows, and a zero slot duration is a division error, as for `Store.isFutureSlot`.
+
+- In Lean, `processBlockExecution_of` (`Consensus/Proofs/Transition/Invariants.lean`) is removed, since `processBlockExecution_ok` and `processBlockExecution_of_writes` (`Consensus/Proofs/Transition/StateTransition.lean`) supersede it ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  It took one hypothesis for each step of the execution part, so a step that a fork adds changed its statement.
+  Migration: carry a relation across the execution part with `processBlockExecution_of_writes`, from the withdrawals and from any write of a `BlockExecutionWrites`.
+  A relation that holds only across the payload step or the bid step itself reads them from the run of `processBlockExecution_ok`, as `run.payloadOk` and `run.bidOk`.
 
 - In Lean, `frame_slashValidatorLast` (`Consensus/Proofs/Transition/Invariants.lean`) is removed, since it had no caller left.
   A proof of the frame of the last step of a slashing cites `SlashValidatorRun.result_writes` instead.

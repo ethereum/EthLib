@@ -18,7 +18,6 @@ import EthLib.Consensus.Proofs.Transition.Requests
 import EthLib.Consensus.Proofs.Transition.Totality.EffectiveBalances
 import EthLib.Consensus.Proofs.Transition.WithdrawalAmounts
 import EthLib.Consensus.Proofs.Transition.Withdrawals
-import EthLib.Consensus.Proofs.Transition.Execution
 import EthLib.Consensus.Proofs.Transition.BlockRewards
 import EthLib.Consensus.Proofs.Transition.Block
 import EthLib.Consensus.Proofs.Transition.ValidatorKeys
@@ -660,16 +659,10 @@ private theorem execution_floor {f : Fork} {s t : BeaconState preset f}
         min (queuePaidAt s electra v)
           (val.effectiveBalance.toNat - preset.MIN_ACTIVATION_BALANCE.toNat) := by
   have capella : .shapella ≤ f := Nat.le_trans (by decide) electra
-  unfold processBlockExecution at computed
-  split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨middle, withdrawnOk, bidOk⟩ := computed
-    obtain ⟨_, rfl⟩ := processExecutionPayloadBid_eq bidOk
-    simpa [actualBalanceAt] using withdrawals_floor electra within withdrawnOk found later
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨middle, withdrawnOk, paidOk⟩ := computed
-    obtain ⟨-, header, -, rfl⟩ := processExecutionPayload_ok paidOk
-    simpa [actualBalanceAt] using withdrawals_floor electra within withdrawnOk found later
+  obtain ⟨run, rfl⟩ := processBlockExecution_ok computed
+  -- The fields written after the withdrawals keep the balances.
+  simpa [actualBalanceAt] using
+    withdrawals_floor electra within (run.withdrawnOk capella) found later
 
 /-! ## The sync aggregate of a block -/
 

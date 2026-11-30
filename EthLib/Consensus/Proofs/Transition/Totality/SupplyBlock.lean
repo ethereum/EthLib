@@ -11,13 +11,11 @@ import EthLib.Consensus.Proofs.Transition.Block
 import EthLib.Consensus.Proofs.Transition.BlockRewards
 import EthLib.Consensus.Proofs.Transition.BuilderRequests
 import EthLib.Consensus.Proofs.Transition.Committees
-import EthLib.Consensus.Proofs.Transition.Execution
 import EthLib.Consensus.Proofs.Transition.FfgStake
 public import EthLib.Consensus.Proofs.Transition.Invariants
 public import EthLib.Consensus.Proofs.Transition.ParticipationFrames
 import EthLib.Consensus.Proofs.Transition.Operations
 import EthLib.Consensus.Proofs.Transition.ParentPayload
-import EthLib.Consensus.Proofs.Transition.Payload
 import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
 import EthLib.Consensus.Proofs.Transition.Requests
 import EthLib.Consensus.Proofs.Transition.Totality.EpochBeforeAltair
@@ -476,27 +474,9 @@ private theorem rise_withdrawals {s t : BeaconState preset fork} {capella : .sha
 private theorem rise_blockExecution {engine : ExecutionEngine preset fork}
     {s t : BeaconState preset fork} {body : BeaconBlockBody preset fork}
     {bellatrix : .bellatrix ≤ fork}
-    (ok : processBlockExecution config checks engine s body bellatrix = .ok t) : Rise 0 s t := by
-  have payload {a b : BeaconState preset fork}
-      {execution : .bellatrix ≤ fork ∧ fork < .glamsterdam}
-      (paid : processExecutionPayload config engine a body execution = .ok b) : Rise 0 a b := by
-    obtain ⟨_, _, _, rfl⟩ := processExecutionPayload_ok paid
-    exact Fixed.rise ⟨rfl, rfl, rfl, rfl, rfl⟩
-  unfold processBlockExecution at ok
-  split at ok
-  · simp only [bind_ok_iff] at ok
-    obtain ⟨_, withdrawn, bid⟩ := ok
-    obtain ⟨_, rfl⟩ := processExecutionPayloadBid_eq bid
-    exact (rise_withdrawals withdrawn).trans (Fixed.rise ⟨rfl, rfl, rfl, rfl, rfl⟩)
-  split at ok
-  · simp only [bind_ok_iff] at ok
-    obtain ⟨_, withdrawn, paid⟩ := ok
-    exact (rise_withdrawals withdrawn).trans (payload paid)
-  · dsimp only at ok
-    split at ok
-    · exact payload ok
-    · cases ok
-      exact Rise.refl _
+    (ok : processBlockExecution config checks engine s body bellatrix = .ok t) : Rise 0 s t :=
+  processBlockExecution_of_writes (Rise 0) (Rise.refl _) (fun one two => one.trans two)
+    rise_withdrawals (fun _ _ => Fixed.rise ⟨rfl, rfl, rfl, rfl, rfl⟩) ok
 
 /-- The payload of the parent brings the amounts of its deposit requests. -/
 private theorem rise_parentPayload {s t : BeaconState preset fork}
@@ -810,28 +790,9 @@ private theorem flags_blockExecution {engine : ExecutionEngine preset fork}
     {s t : BeaconState preset fork} {body : BeaconBlockBody preset fork}
     {bellatrix : .bellatrix ≤ fork}
     (ok : processBlockExecution config checks engine s body bellatrix = .ok t) :
-    ParticipationKept s t := by
-  have payload {a b : BeaconState preset fork}
-      {execution : .bellatrix ≤ fork ∧ fork < .glamsterdam}
-      (paid : processExecutionPayload config engine a body execution = .ok b) :
-      ParticipationKept a b := by
-    obtain ⟨_, _, _, rfl⟩ := processExecutionPayload_ok paid
-    exact ⟨rfl, rfl⟩
-  unfold processBlockExecution at ok
-  split at ok
-  · simp only [bind_ok_iff] at ok
-    obtain ⟨_, withdrawn, bid⟩ := ok
-    obtain ⟨_, rfl⟩ := processExecutionPayloadBid_eq bid
-    exact (flags_withdrawals withdrawn).trans ⟨rfl, rfl⟩
-  split at ok
-  · simp only [bind_ok_iff] at ok
-    obtain ⟨_, withdrawn, paid⟩ := ok
-    exact (flags_withdrawals withdrawn).trans (payload paid)
-  · dsimp only at ok
-    split at ok
-    · exact payload ok
-    · cases ok
-      exact ParticipationKept.refl _
+    ParticipationKept s t :=
+  processBlockExecution_of_writes ParticipationKept (ParticipationKept.refl _)
+    (fun one two => one.trans two) flags_withdrawals (fun _ _ => ⟨rfl, rfl⟩) ok
 
 private theorem flags_parentPayload {s t : BeaconState preset fork}
     {gloas : .glamsterdam ≤ fork} {body : BeaconBlockBody preset fork}
