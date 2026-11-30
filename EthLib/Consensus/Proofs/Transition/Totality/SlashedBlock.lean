@@ -517,10 +517,10 @@ private theorem lowers_slashings {count : Nat} {body : BeaconBlockBody preset fo
     (attestersOk : attesters.foldlM (processAttesterSlashing config checks) proposed = .ok b) :
     Lowers count a b :=
   Lowers.trans
-    (foldlM_ok_steps (Lowers count) (Lowers.refl _) Lowers.trans
-      (fun _ _ _ ok => Lowers.proposerSlashing ok) proposersOk).1
-    (foldlM_ok_steps (Lowers count) (Lowers.refl _) Lowers.trans
-      (fun _ _ _ ok => Lowers.attesterSlashing ok) attestersOk).1
+    (foldlM_ok_rel (Lowers count) (Lowers.refl _) Lowers.trans
+      (fun _ _ _ ok => Lowers.proposerSlashing ok) proposersOk)
+    (foldlM_ok_rel (Lowers count) (Lowers.refl _) Lowers.trans
+      (fun _ _ _ ok => Lowers.attesterSlashing ok) attestersOk)
 
 end Potential
 
@@ -788,12 +788,12 @@ theorem slashingTurn_slashed_le {engine : ExecutionEngine preset fork}
   have refl (a : BeaconState preset fork) : Grows a a := ⟨effectiveKept_refl a, Nat.le_refl _⟩
   have trans {a b c : BeaconState preset fork} (one : Grows a b) (two : Grows b c) : Grows a c :=
     ⟨effectiveKept_trans one.1 two.1 one.2, one.2.trans two.2⟩
-  have proposedGrows := (foldlM_ok_steps Grows refl trans (fun _ _ _ ok =>
+  have proposedGrows := foldlM_ok_rel Grows refl trans (fun _ _ _ ok =>
     ⟨effectiveKept_proposerSlashing ok, (frame_processProposerSlashing ok).registryGrows⟩)
-    proposersOk).1
-  have turnGrows := (foldlM_ok_steps Grows refl trans (fun _ _ _ ok =>
+    proposersOk
+  have turnGrows := foldlM_ok_rel Grows refl trans (fun _ _ _ ok =>
     ⟨effectiveKept_attesterSlashing ok, (frame_processAttesterSlashing ok).registryGrows⟩)
-    attestersOk).1
+    attestersOk
   -- They keep the size of the registry.
   have turnSize := (lowers_slashings (count := input.validators.data.size) proposersOk
     attestersOk rfl).1
