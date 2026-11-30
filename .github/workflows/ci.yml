@@ -609,10 +609,25 @@ jobs:
           chmod +x .lake/build/bin/gas-coverage
           uv run --no-sync pytest bindings/python/tests/parity/test_gas_coverage.py
 
-      - name: save the legacy archive
+      - name: verify the legacy archive before saving
+        id: verify-legacy-archive
         if: >-
-          matrix.python == '3.12' && steps.legacy-archive.outputs.cache-hit != 'true'
+          ${{ !cancelled() && matrix.python == '3.12'
           && github.event_name == 'push' && github.ref == 'refs/heads/master'
+          && steps.legacy-archive.outputs.cache-hit != 'true'
+          && steps.legacy-pin.outputs.sha256 != '' }}
+        env:
+          LEGACY_ARCHIVE_SHA256: ${{ steps.legacy-pin.outputs.sha256 }}
+        run: |
+          archive="$RUNNER_TEMP/archives/$LEGACY_ARCHIVE_SHA256.tar.gz"
+          if [[ -f "$archive" ]] &&
+            printf '%s  %s\n' "$LEGACY_ARCHIVE_SHA256" "$archive" | sha256sum --check --status
+          then
+            echo 'verified=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: save the legacy archive
+        if: ${{ !cancelled() && steps.verify-legacy-archive.outputs.verified == 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/archives/${{ steps.legacy-pin.outputs.sha256 }}.tar.gz
