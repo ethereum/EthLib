@@ -77,14 +77,7 @@ theorem Concrete.precomputedKeygen_support_secretKey_components
     xmssRom_lift_probComp_cache_eq Concrete.sampleTopBase topSecretCache (topBase, topBaseCache) htopBase
   let honest : OracleComp HashSpec (Digest × (TopIndex → Option (Randomness × Encoding))) :=
     Concrete.honestKeygen parameter secret topSecret (fun key _ => pure (topBase key))
-  have hroute :
-      simulateQ romImpl (liftM honest.withQueryLog) =
-        simulateQ (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp))
-          honest.withQueryLog := by
-    simp only [romImpl]
-    exact QueryImpl.simulateQ_add_liftM_right (unifFwdImpl HashSpec)
-      (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp)) honest.withQueryLog
-  rw [hroute, h4, h3, h2, h1] at hresult
+  rw [lift_hash_romImpl, h4, h3, h2, h1] at hresult
   have hcache := hashCacheOfLog_eq_finalCache_of_empty honest (result, resultCache) hresult
   exact ⟨parameter, secret, topSecret, result.1.2, by simp only; rw [hcache]⟩
 /-- Every bottom chain walk from its start ran inside key generation. -/

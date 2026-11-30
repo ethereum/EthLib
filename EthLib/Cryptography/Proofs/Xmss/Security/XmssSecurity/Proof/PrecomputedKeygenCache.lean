@@ -131,12 +131,7 @@ theorem precomputedKeygen_support_secretKey_uses_finalCache
   have hcache0 : topBaseCache = ∅ := h4.trans (h3.trans (h2.trans h1))
   let honest : OracleComp HashSpec (Digest × (TopIndex → Option (Randomness × Encoding))) :=
     honestKeygen parameter secret topSecret (fun key _ => pure (topBase key))
-  have hroute :
-      simulateQ romImpl (liftM honest.withQueryLog) = simulateQ randomOracle honest.withQueryLog := by
-    simp only [romImpl]
-    exact QueryImpl.simulateQ_add_liftM_right (unifFwdImpl HashSpec)
-      (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp)) honest.withQueryLog
-  rw [hroute, hcache0] at hroot
+  rw [lift_hash_romImpl, hcache0] at hroot
   have hcache := hashCacheOfLog_eq_finalCache_of_empty honest (treeResult, rootCache) hroot
   simp only [materializePrecomputation, precomputedSecretKey]
   rw [hcache]

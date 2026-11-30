@@ -359,17 +359,7 @@ theorem evalDist_actualGlobalChainKeygen_eq_explicit :
   intro topSecret
   apply EvalDistEq.bind_right
   intro topBase
-  have hhonest :
-      simulateQ romImpl
-          (liftM (Concrete.honestKeygen parameter secret topSecret
-            (fun key _ => pure (topBase key)) : OracleComp HashSpec _)) =
-        simulateQ (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp))
-          (Concrete.honestKeygen parameter secret topSecret
-            (fun key _ => pure (topBase key)) : OracleComp HashSpec _) := by
-    simp only [romImpl]
-    exact QueryImpl.simulateQ_add_liftM_right (unifFwdImpl HashSpec)
-      (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp)) _
-  rw [hhonest]
+  rw [lift_hash_romImpl]
   rfl
 
 noncomputable def globalChainEdgeHighTableOfCache

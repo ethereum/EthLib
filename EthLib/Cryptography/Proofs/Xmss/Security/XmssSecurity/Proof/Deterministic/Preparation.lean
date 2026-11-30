@@ -60,9 +60,7 @@ theorem evalDist_runSigning_memoize {α : Type} (sign : Request → OracleComp H
     (evalDist_presample_computation (runSigning sign (memoize computation ∅)) preparation cache).symm)
   apply OracleComp.EvalDistEq.bind_congr_of_support
   intro prepared hprepared
-  have hrun : simulateQ romImpl preparation = simulateQ randomOracle (prepareSigning sign) :=
-    QueryImpl.simulateQ_add_liftM_right _ _ _
-  rw [hrun] at hprepared
+  rw [lift_hash_romImpl] at hprepared
   have hknown := resolves_prepareSigning sign cache prepared hprepared
   have herases := erases_memoize prepared.2 sign prepared.1 hknown computation ∅
     (fun request answer h => by simp at h)
@@ -76,14 +74,11 @@ theorem hashQueryBound_runSigning_memoize {α : Type} (sign : Request → Oracle
   let preparation : OracleComp OracleWorld (Request → Answer) := liftM (prepareSigning sign)
   intro result hresult
   rw [OracleComp.support_eq_of_evalDistEq (evalDist_presample_computation
-
     (countHashQueries (runSigning sign (memoize computation ∅))) preparation cache),
     mem_support_bind_iff] at hresult
   obtain ⟨prepared, hprepared, hresult⟩ := hresult
   have hbound' := hashQueryBound_after_preparation _ preparation cache q hbound prepared hprepared
-  have hrun : simulateQ romImpl preparation = simulateQ randomOracle (prepareSigning sign) :=
-    QueryImpl.simulateQ_add_liftM_right _ _ _
-  rw [hrun] at hprepared
+  rw [lift_hash_romImpl] at hprepared
   have hknown := resolves_prepareSigning sign cache prepared hprepared
   exact (erases_memoize prepared.2 sign prepared.1 hknown computation ∅
     (fun request answer h => by simp at h)).hashQueryBound prepared.2 le_rfl q hbound' result hresult

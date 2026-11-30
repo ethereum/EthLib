@@ -38,22 +38,7 @@ theorem capped_detailed_execution_verified_leaf_cached
   subst outcome
   simp only at hparameter hverified ⊢
   subst verified
-  have hroute :
-      simulateQ romImpl
-          (Concrete.scheme.verify publicKey forgery.leafIndex forgery.message forgery.signature) =
-        simulateQ (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp))
-          (Concrete.verify publicKey forgery.leafIndex forgery.message forgery.signature :
-            OracleComp HashSpec Bool) := by
-    simp only [Concrete.scheme, romImpl]
-    change simulateQ (unifFwdImpl HashSpec +
-      (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp)))
-      (liftM (Concrete.verify publicKey forgery.leafIndex forgery.message forgery.signature :
-        OracleComp HashSpec Bool)) = _
-    exact QueryImpl.simulateQ_add_liftM_right (unifFwdImpl HashSpec)
-      (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp))
-      (Concrete.verify publicKey forgery.leafIndex forgery.message forgery.signature :
-        OracleComp HashSpec Bool)
-  rw [hroute] at hverify
+  simp only [Concrete.scheme, lift_hash_romImpl] at hverify
   rw [← hparameter]
   exact Concrete.CacheReplay.verify_true_leaf_query_cached_in_largerCache publicKey
     forgery.leafIndex forgery.message forgery.signature adversaryCache finalCache finalCache

@@ -137,10 +137,7 @@ theorem run_lift_hash_bind {α β : Type} (c : OracleComp HashSpec α) (next : �
     (cache : QueryCache HashSpec) :
     (simulateQ romImpl ((liftM c : OracleComp OracleWorld α) >>= next)).run cache =
       (simulateQ randomOracle c).run cache >>= fun r => (simulateQ romImpl (next r.1)).run r.2 := by
-  rw [simulateQ_bind, StateT.run_bind]
-  have h : simulateQ romImpl (liftM c : OracleComp OracleWorld α) = simulateQ randomOracle c :=
-    QueryImpl.simulateQ_add_liftM_right _ _ c
-  rw [h]
+  rw [simulateQ_bind, StateT.run_bind, lift_hash_romImpl]
 
 /-! ## The key distribution -/
 
