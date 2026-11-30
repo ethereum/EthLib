@@ -1,6 +1,7 @@
 module
 
-public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.SmallBudget.SampleEvents
+public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.SmallBudget.Signer
+public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.PreparedRun.HonestProgram
 
 /-!
 # The bound for one sample of the small-budget route
@@ -9,14 +10,17 @@ Take the stopped experiment with the values above the prepared words exposed.
 
 Let `y` be the budget `q` less the key generation cost.
 
-The experiment is at most the sum of four terms:
+The experiment is at most the sum of five terms:
 
 - the linear potential `ρ y / 2^128`;
 - the one-coin cover potential;
 - the coin part of the contact bound;
-- `κ` times the near term of the contact bound.
+- the near term of the contact bound, with its main part scaled by `κ`;
+- twice the cap term.
 
 The bound needs `2 - ρ + y / 2^128 + N rate ≤ κ ≤ 1`, with `rate = 2^-b 2^-a`.
+
+It holds against every signer that satisfies the laws of the small-budget route.
 -/
 
 @[expose] public section
@@ -59,8 +63,12 @@ section SampleF
 open Completeness SeedModel Graph Assembly Reduce Internalize
 
 set_option maxRecDepth 100000 in
-/-- The bound for one sample, for an adversary that never repeats a message. -/
-theorem sample_boundF (hb : 0 < keptHeight topLayer) (adversary : Adversary)
+/-- The bound for one sample, for an adversary that never repeats a message, against a signer.
+
+The signer satisfies the laws of the small-budget route. -/
+theorem sample_boundFWith {H : Type} [HonestReads H HashInput]
+    (sign : PublicParameter → PublicData → Message → OracleComp (CostSpec H) (Option Signature))
+    (hsign : SmallRouteSigner sign) (hb : 0 < keptHeight topLayer) (adversary : Adversary)
     (hnr : adversary.NoRepeat) (q : ℕ)
     (hq : q < 2 ^ 256)
     (parameterOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
@@ -80,7 +88,8 @@ theorem sample_boundF (hb : 0 < keptHeight topLayer) (adversary : Adversary)
     (ho : H0.checkOpt H b k a t o = true) (hon : H0.checkOptN H k a t on = true)
     (hcthr : (o.cthr : ℝ) ≤ ρ / 2 ^ 128) :
     Pr{let x ← (HiddenOutside.stoppedExperiment (sampleModel parameterOutput highs)
-        (erase (trace (richProgram (internalize adversary) q (truncateHash parameterOutput)
+        (erase (trace (richProgramWith sign (internalize adversary) q
+          (truncateHash parameterOutput)
           (sampleData parameterOutput fixed highs remaining steps)))) known
               prepared.2)}[(HiddenReveal.StopOr RichWin) x] ≤
       ENNReal.ofReal (ρ * (q - keygenCost : ℕ) / 2 ^ 128) +
@@ -100,7 +109,7 @@ theorem sample_boundF (hb : 0 < keptHeight topLayer) (adversary : Adversary)
   set tgA := targetingA parameterOutput fixed highs remaining prepared.1 with htgA
   set start : State := DebtState.start prepared.2 known with hstart
   set run := interp tgA prepared.2 model
-      (costGameX param data (internalize adversary)) q start with hrun
+      (costGameXWith (sign param data) param data (internalize adversary)) q start with hrun
   set b0 : ℝ≥0∞ := ENNReal.ofReal (ρ / 2 ^ 128) with hb0
   set pay := payoffA parameterOutput fixed highs remaining prepared known ρ with hpay'
   set q' := q - keygenCost with hq'
@@ -146,18 +155,20 @@ theorem sample_boundF (hb : 0 < keptHeight topLayer) (adversary : Adversary)
   have hMi : model.incoming = Address.inputCoordinate := sampleModel_incoming parameterOutput highs
   have hMo : model.outgoing = Address.outputCoordinate := sampleModel_outgoing parameterOutput highs
   have hnr' := noRepeat_internalize_adversary adversary hnr ⟨data.root, param⟩
+  -- each honest read is unparsed, and cached or a message digest, so it records no guess
+  have hreads := hsign.reads parameterOutput fixed highs remaining steps prepared hprepared
   -- the run after the keygen tick, or an aborted run
   have hrunK : ∀ hK : keygenCost ≤ q, run =
       (fun out => ((out.1.1, out.1.2.1, Sum.inr keygenCost :: out.1.2.2.1,
       out.1.2.2.2), out.2)) <$> interp tgA prepared.2 model
-        (advProg param data ((internalize adversary).main ⟨data.root, param⟩) []) q' start :=
-            fun hK => by
+        (advProgWith param data (sign param data)
+          ((internalize adversary).main ⟨data.root, param⟩) []) q' start := fun hK => by
     rw [hrun]
-    unfold costGameX costGameXWith
+    unfold costGameXWith
     rw [interp_tick_bind tgA prepared.2 model _ _ q start hK, costRestXWith_eq]
   have hrunA : ¬keygenCost ≤ q → run = pure ((none, [], [], []), start) := fun hK => by
     rw [hrun]
-    unfold costGameX costGameXWith
+    unfold costGameXWith
     exact interp_tick_bind_abort tgA prepared.2 model _ _ q start hK
   -- the linear potential with both payments
   have hA3 : ∑' out, Pr{let x ← run}[x = out] *
@@ -167,23 +178,24 @@ theorem sample_boundF (hb : 0 < keptHeight topLayer) (adversary : Adversary)
     · rw [hrunK hK, OracleComp.tsum_prEvent_map_mul]
       refine le_trans (le_of_eq ?_) (smallRoute_potentialF parameterOutput fixed highs remaining
           prepared known ρ hk
-        tgA rfl q' hN (advProg param data ((internalize adversary).main ⟨data.root, param⟩) [])
-        (honestOkFrom_of_isEmpty _ _ _))
+        tgA rfl q' hN _ (honestOkFrom_advProgWith param data ForsSigner.IsMsgInput prepared.2 model
+          (sign param data) hreads ((internalize adversary).main ⟨data.root, param⟩) []))
       refine tsum_congr fun out => ?_
       simp only [digestCount_cons_inrF, fleafCount_cons_inr]
       rfl
     · have hrunEq : run = interp tgA prepared.2 model
-        (costGameX param data (internalize adversary)) 0 start := by
+        (costGameXWith (sign param data) param data (internalize adversary)) 0 start := by
         rw [hrunA hK]
-        unfold costGameX costGameXWith
+        unfold costGameXWith
         rw [interp_tick_bind_abort tgA prepared.2 model keygenCost _ 0 start (by omega)]
       rw [hrunEq]
       have hq0 : (q' : ℕ) = 0 := by omega
       rw [hc0, hq0]
       exact smallRoute_potentialF parameterOutput fixed highs remaining prepared known ρ hk tgA rfl
           0
-        (numeric_monoF hN (by rw [hq0]) (by norm_num))
-            (costGameX param data (internalize adversary)) (honestOkFrom_of_isEmpty _ _ _)
+        (numeric_monoF hN (by rw [hq0]) (by norm_num)) _
+        (honestOkFrom_costGameXWith param data ForsSigner.IsMsgInput prepared.2 model
+          (sign param data) hreads (internalize adversary))
   -- the cover potential
   have hcover : ∑' out, Pr{let x ← run}[x = out] * finalValue param data tgA prepared.2 [] out ≤
       (((q' : ℕ) : ℝ≥0∞) * (ENNReal.ofReal (o.B : ℝ) + φ) + signatureLimit * φ) +
@@ -191,9 +203,13 @@ theorem sample_boundF (hb : 0 < keptHeight topLayer) (adversary : Adversary)
             (digestCount tgA out.1.2.2.1 : ℝ≥0∞) := by
     by_cases hK : keygenCost ≤ q
     · rw [hrunK hK, OracleComp.tsum_prEvent_map_mul, OracleComp.tsum_prEvent_map_mul]
-      have hgood := goodO_advProg param data wbar b0 Fset q' Lmax tgA prepared.2 model
-        hparse hdigest (fun p call => hmsg _ (msgInput_digestInput param data.root p.1 p.2 call))
-        hfail hfair hQ ((internalize adversary).main ⟨data.root, param⟩) [] hnr' q' start [] [] 0 []
+      have hkind : ∀ p call, tgA.kind (pblk param data p call) = .none := fun p call =>
+        hmsg _ (msgInput_digestInput param data.root p.1 p.2 call)
+      have hgood := goodO_advProgWith param data wbar b0 Fset q' Lmax tgA prepared.2 model _
+        (hsign.oneCoin tgA prepared.2 model param data wbar b0 Fset q' Lmax hparse hkind hfail
+          hfair.le_one)
+        hparse hdigest hkind hfair hQ ((internalize adversary).main ⟨data.root, param⟩) [] hnr' q'
+        start [] [] 0 []
         (start_prepared prepared.2 known) (start_pinv param data prepared.2 hclean known)
         (start_minv param data prepared.2 hclean known)
         (fun _ _ _ _ h => by cases h)
@@ -207,17 +223,17 @@ theorem sample_boundF (hb : 0 < keptHeight topLayer) (adversary : Adversary)
         refine le_trans (potO_start_le param data wbar b0 Fset tgA prepared.2 Lmax start q') ?_
         gcongr
       calc ∑' out, Pr{let x ← (interp tgA prepared.2 model
-              (advProg param data ((internalize adversary).main ⟨data.root, param⟩) []) q'
-                  start)}[x = out] *
+              (advProgWith param data (sign param data)
+                ((internalize adversary).main ⟨data.root, param⟩) []) q' start)}[x = out] *
             finalValue param data tgA prepared.2 [] _
           = ∑' out, Pr{let x ← (interp tgA prepared.2 model
-              (advProg param data ((internalize adversary).main ⟨data.root, param⟩) []) q'
-                  start)}[x = out] *
+              (advProgWith param data (sign param data)
+                ((internalize adversary).main ⟨data.root, param⟩) []) q' start)}[x = out] *
             finalValue param data tgA prepared.2 [] out := rfl
         _ ≤ potO param data wbar b0 Fset tgA prepared.2 Lmax start [] [] [] 0 q' +
             b0 * expectedFlagged tgA prepared.2 model
-              (advProg param data ((internalize adversary).main ⟨data.root, param⟩) []) q' start :=
-                  hgood
+              (advProgWith param data (sign param data)
+                ((internalize adversary).main ⟨data.root, param⟩) []) q' start := hgood
         _ ≤ _ := by
             gcongr
             refine le_trans (expectedFlagged_le_digestF tgA prepared.2 model _ q' start)
@@ -239,8 +255,10 @@ theorem sample_boundF (hb : 0 < keptHeight topLayer) (adversary : Adversary)
     by_cases hK : keygenCost ≤ q
     · rw [hrunK hK, OracleComp.tsum_prEvent_map_mul, OracleComp.tsum_prEvent_map_mul]
       have hinv := inv_start parameterOutput fixed highs remaining prepared known ρ hk
-      have hb := a4F_bound K data wbar κE Fset model hMp hMi hMo hparse hmsg hclean hfail q' hfair
-          hQ hκspl
+      have hb := a4F_boundWith K data wbar κE Fset model hMp hMi hMo (sign param data) hparse hmsg
+        hclean q' hfair hQ
+        (hsign.contact K data wbar κE Fset q' Lmax model hMp hMi hMo hparse hmsg hfail hfair.le_one)
+        (hsign.inv K data q' model hMp hMi hparse) hκspl
         ((internalize adversary).main ⟨data.root, param⟩) hnr' known hinv
       unfold expCount at hb
       refine le_trans (le_trans (le_of_eq (tsum_congr fun out => rfl)) hb) ?_
@@ -256,9 +274,8 @@ theorem sample_boundF (hb : 0 < keptHeight topLayer) (adversary : Adversary)
       refine le_trans (le_of_eq ?_) bot_le
       rfl
   -- pointwise split and summation
-  refine le_trans (stopped_le_interp_exposeV hb adversary q hq parameterOutput fixed highs remaining
-      steps prepared
-    hprepared tgA known hk) ?_
+  refine le_trans (stopped_le_interp_exposeVWith sign adversary q (hsign.win hb adversary q hq)
+    parameterOutput fixed highs remaining steps prepared hprepared tgA known hk) ?_
   change Pr{let x ← run >>= fun result => (fun table => (table, result)) <$>
                                             completion result.2.known}[
       CorrectGuess x.1 x.2.2 ∨ badAV parameterOutput fixed highs remaining prepared.1 x.1
@@ -303,8 +320,7 @@ theorem sample_boundF (hb : 0 < keptHeight topLayer) (adversary : Adversary)
               simp only [tableExtending]
               cases out.2.known c <;> rfl
             rcases small_pointwiseF parameterOutput fixed highs remaining prepared hprepared known
-                hk ρ adversary q
-              steps out hout T hTe h with h1 | h2 | h3
+                hk ρ q steps _ out hout T hTe h with h1 | h2 | h3
             · exact Or.inl h1
             · exact Or.inr (Or.inl h2)
             · exact Or.inr (Or.inr h3)

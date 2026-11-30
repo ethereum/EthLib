@@ -49,16 +49,21 @@ theorem goodO_finish {H : Type} [HonestReads H HashInput]
     fun v => goodO_pure parameter data wbar b0 Fail Qtot Lmax tg initial model hfair.le_one L
         forgery v
 
+/-- A signing call on a fresh message, followed by paid continuations, is paid. -/
+def SignPaysO {H : Type} [HonestReads H HashInput]
+    (sign : Message → OracleComp (CostSpec H) (Option Signature)) : Prop :=
+  ∀ (L : QueryLog SigningSpec) m, MsgLive L m →
+    ∀ next : Option Signature → OracleComp (CostSpec H) HiddenBridge.Outcome,
+      (∀ r, GoodO parameter data wbar b0 Fail Qtot Lmax tg initial model (L ++ [⟨m, r⟩])
+        (next r)) →
+      GoodO parameter data wbar b0 Fail Qtot Lmax tg initial model L (sign m >>= next)
+
 /-- The one-coin potential holds for an adversary that never repeats a message, against any signer.
 
-Each signing call on an unsigned message, followed by paid continuations, must be paid. -/
+Each signing call on a fresh message, followed by paid continuations, must be paid. -/
 theorem goodO_advProgWith {H : Type} [HonestReads H HashInput]
     (sign : Message → OracleComp (CostSpec H) (Option Signature))
-    (hsign : ∀ (L : QueryLog SigningSpec) m, MsgLive L m →
-      ∀ next : Option Signature → OracleComp (CostSpec H) HiddenBridge.Outcome,
-        (∀ r, GoodO parameter data wbar b0 Fail Qtot Lmax tg initial model (L ++ [⟨m, r⟩])
-          (next r)) →
-        GoodO parameter data wbar b0 Fail Qtot Lmax tg initial model L (sign m >>= next))
+    (hsign : SignPaysO parameter data wbar b0 Fail Qtot Lmax tg initial model sign)
     (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
     (hdigest : ∀ p call, tg.digest (pblk parameter data p call))
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
@@ -91,23 +96,6 @@ theorem goodO_advProgWith {H : Type} [HonestReads H HashInput]
         refine hsign L message hm _ fun r => ih r _ ?_
         rw [List.map_append]
         exact hrest r
-
-/-- The one-coin potential holds for an adversary that never repeats a message. -/
-theorem goodO_advProg (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
-    (hdigest : ∀ p call, tg.digest (pblk parameter data p call))
-    (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
-    (hfail : ∀ m ρ digest budget (s1 : State), Prepared initial s1 →
-      ∀ out ∈ support (interp tg initial model (finishRest parameter data m ρ digest) budget s1),
-        out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fail)
-    {Cmax : ℕ} (hfair : FairS wbar Cmax Lmax) (hQ : Qtot ≤ Cmax) :
-    ∀ (M : OracleComp (OracleWorld + SigningSpec) Forgery) (L : QueryLog SigningSpec),
-      NoRepeat M (L.map Sigma.fst) →
-        GoodO parameter data wbar b0 Fail Qtot Lmax tg initial model L
-            (advProg parameter data M L) :=
-  goodO_advProgWith parameter data wbar b0 Fail Qtot Lmax tg initial model _
-    (fun L m hm _ h => goodO_sign tg initial model parameter data wbar b0 Fail Qtot m Lmax hparse
-      hkind hfail hfair.le_one L hm _ h)
-    hparse hdigest hkind hfair hQ
 
 end Induction
 

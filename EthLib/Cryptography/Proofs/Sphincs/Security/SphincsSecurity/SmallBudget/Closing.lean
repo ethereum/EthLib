@@ -10,6 +10,8 @@ A small budget leaves at most `qh` hash calls after key generation.
 The bound averages the sample bound over the prepared samples.
 
 One rational check at the end `qh` puts it in closed form, below `q / 2^127`.
+
+The seed-free bound holds against every signer with the laws of the small-budget route.
 -/
 
 @[expose] public section
@@ -209,12 +211,16 @@ section Close
 open Completeness SeedModel Graph Assembly Reduce Internalize
 
 set_option maxRecDepth 100000 in
-/-- On a small budget, the seed-free win has a closed-form bound.
+/-- On a small budget, the seed-free win against a signer has a closed-form bound.
 
 The adversary never repeats a message.
 
+The signer satisfies the laws of the small-budget route.
+
 The bound averages the sample bound over the prepared samples. -/
-theorem small_seedFree_boundF (hb : 0 < keptHeight topLayer) (adversary : Adversary)
+theorem small_seedFree_boundFWith {H : Type} [HonestReads H HashInput]
+    (sign : PublicParameter → PublicData → Message → OracleComp (CostSpec H) (Option Signature))
+    (hsign : SmallRouteSigner sign) (hb : 0 < keptHeight topLayer) (adversary : Adversary)
     (hnr : adversary.NoRepeat) (q : ℕ)
     (steps : Message → Randomness) (hq : q < 2 ^ 256)
     (ρ : ℝ) (hN : Numeric ρ (((q - keygenCost : ℕ) : ℝ) / 2 ^ 128))
@@ -226,10 +232,10 @@ theorem small_seedFree_boundF (hb : 0 < keptHeight topLayer) (adversary : Advers
     (hrt : H0.checkRate H b N qtop t = true) (hqtop : q - keygenCost ≤ qtop)
     (ho : H0.checkOpt H b k a t o = true) (hon : H0.checkOptN H k a t on = true)
     (hcthr : (o.cthr : ℝ) ≤ ρ / 2 ^ 128) :
-    Pr{let x ← seedFreeExperiment (internalize adversary) q steps}[Win x] ≤
+    Pr{let x ← seedFreeExperimentWith sign (internalize adversary) q steps}[Win x] ≤
       (smallMainFF ρ q o.B (κ * ((2 ^ b * on.En : ℚ) / 2)) +
         2 * lam (H0.LmaxOf (q - keygenCost)) 0 (q - keygenCost)) + smallFailF q * expectedFail := by
-  refine le_trans (seedFree_le_exposeP adversary q steps) ?_
+  refine le_trans (seedFree_le_exposePWith sign adversary q steps (hsign.short adversary q)) ?_
   set A := smallMainFF ρ q o.B (κ * ((2 ^ b * on.En : ℚ) / 2)) +
     2 * lam (H0.LmaxOf (q - keygenCost)) 0 (q - keygenCost) with hA
   set C := smallFailF q with hC
@@ -239,16 +245,15 @@ theorem small_seedFree_boundF (hb : 0 < keptHeight topLayer) (adversary : Advers
       ∀ known ∈ support (exposeR (aboveList (truncateHash parameterOutput) prepared.1)
         (knownOf (truncateHash parameterOutput) fixed)),
       Pr{let x ← (HiddenOutside.stoppedExperiment (sampleModel parameterOutput highs)
-          (erase (trace (richProgram (internalize adversary) q (truncateHash parameterOutput)
+          (erase (trace (richProgramWith sign (internalize adversary) q
+            (truncateHash parameterOutput)
             (sampleData parameterOutput fixed highs remaining steps)))) known
                 prepared.2)}[(HiddenReveal.StopOr RichWin) x] ≤
         A + C * failMass (failSet prepared.1) := by
     intro parameterOutput fixed highs remaining prepared hprepared known hk
-    refine le_trans (sample_boundF hb adversary hnr q hq parameterOutput fixed highs remaining steps
-        prepared
-      hprepared known hk ρ hN (κ : ℝ) hκ hκ1R H b k a N hHH hbb hkk haa hNN t o on hpt qtop hrt
-          hqtop ho hon
-      hcthr) (le_of_eq ?_)
+    refine le_trans (sample_boundFWith sign hsign hb adversary hnr q hq parameterOutput fixed highs
+        remaining steps prepared hprepared known hk ρ hN (κ : ℝ) hκ hκ1R H b k a N hHH hbb hkk haa
+        hNN t o on hpt qtop hrt hqtop ho hon hcthr) (le_of_eq ?_)
     rw [hA, hC]
     unfold smallMainFF smallFailF
     rw [Rat.cast_mul, ENNReal.ofReal_mul (Rat.cast_nonneg.2 hκ0)]
@@ -271,6 +276,12 @@ theorem small_seedFree_boundF (hb : 0 < keptHeight topLayer) (adversary : Advers
   rw [ENNReal.tsum_mul_right]
   exact mul_le_of_le_one_left' (OracleComp.tsum_prEvent_le_one _)
 
+/-- The expected failing share is at most `2^-201` in a sum. -/
+theorem add_mul_expectedFail_le (A L C : ℝ≥0∞) :
+    A + L + C * expectedFail ≤ A + C * (2 : ℝ≥0∞)⁻¹ ^ 201 + L := by
+  rw [add_right_comm]
+  exact add_le_add (add_le_add le_rfl (mul_le_mul_right expectedFail_le _)) le_rfl
+
 /-- On a small budget, the deterministic signer has a closed-form bound on the advantage.
 
 Every run of the game makes at most `q` hash calls. -/
@@ -289,12 +300,10 @@ theorem det_smallF (hb : 0 < keptHeight topLayer) (adversary : Adversary) (q : �
       smallMainFF ρ q o.B (κ * ((2 ^ b * on.En : ℚ) / 2)) + smallFailF q * (2 : ℝ≥0∞)⁻¹ ^ 201 +
         2 * lam (H0.LmaxOf (q - keygenCost)) 0 (q - keygenCost) + 3 * ((q : ℝ≥0∞) / 2 ^ 256) := by
   refine le_trans (Det.forgeAdvantage_le_seedFree adversary q hbound _ fun steps =>
-    small_seedFree_boundF hb (Memo.memoAdv adversary)
-        (Memo.memoAdv_noRepeat adversary) q steps hq ρ hN
-      κ hκ0 hκ1 hκ H b k a N hHH hbb hkk haa hNN t o on hpt qtop hrt hqtop ho hon hcthr)
-    (add_le_add ?_ le_rfl)
-  rw [add_right_comm]
-  exact add_le_add (add_le_add le_rfl (mul_le_mul_right expectedFail_le _)) le_rfl
+    small_seedFree_boundFWith signCostSource smallRouteSigner_signCostSource hb
+      (Memo.memoAdv adversary) (Memo.memoAdv_noRepeat adversary) q steps hq ρ hN κ hκ0 hκ1 hκ
+      H b k a N hHH hbb hkk haa hNN t o on hpt qtop hrt hqtop ho hon hcthr)
+    (add_le_add (add_mul_expectedFail_le _ _ _) le_rfl)
 
 end Close
 
