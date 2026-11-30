@@ -1,5 +1,6 @@
 module
 
+import EthLib.Execution.Proofs.Evm.Instructions.Return
 public import EthLib.Execution.Proofs.Evm.Call.Run
 
 /-!
@@ -456,10 +457,7 @@ theorem memoryDataStep_keeps (rules : MeterRules Q) {op : Op}
 /-- A halt with output keeps the relation. -/
 theorem haltWithOutput_keeps (rules : MeterRules Q) {evm after : Evm fork Meter}
     (h : haltWithOutput evm = .ok after) : Q evm.gas after.gas := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-  cases h
+  obtain ⟨_, _, _, _, _, h1, h2, h3, rfl⟩ := haltWithOutput_eq_ok h
   exact (rules.trans (rules.popWord_keeps h1)
     (rules.trans (rules.popWord_keeps h2) (rules.chargeGasAndMemory_keeps h3)) :)
 
@@ -473,8 +471,7 @@ theorem returnOpStep_keeps (rules : MeterRules Q) {op : Op}
   · split at hf
     · simp only [Option.some.injEq] at hf
       subst hf
-      obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-      cases h
+      obtain ⟨_, h1, rfl⟩ := revertStep_eq_ok h
       exact (rules.haltWithOutput_keeps h1 :)
     · cases hf
 
