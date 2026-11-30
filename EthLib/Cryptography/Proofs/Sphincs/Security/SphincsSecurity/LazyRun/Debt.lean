@@ -474,21 +474,8 @@ omit [Params] [Fintype ι] in
 theorem randomOracle_known_support (known : Knowledge ι) (coordinate : ι)
     (result : Digest × Knowledge ι)
     (hresult : result ∈ support ((randomOracle (spec := ι →ₒ Digest) coordinate).run known)) :
-    result.2 = known.cacheQuery coordinate result.1 := by
-  cases hc : known coordinate with
-  | none =>
-      rw [QueryImpl.withCaching_run_none _ hc, support_map] at hresult
-      obtain ⟨value, _, rfl⟩ := hresult
-      rfl
-  | some value =>
-      rw [QueryImpl.withCaching_run_some _ hc, support_pure, Set.mem_singleton_iff] at hresult
-      subst result
-      apply QueryCache.ext
-      intro other
-      by_cases heq : other = coordinate
-      · subst other
-        simp only [QueryCache.cacheQuery_self, hc]
-      · simp only [QueryCache.cacheQuery_of_ne _ _ heq]
+    result.2 = known.cacheQuery coordinate result.1 :=
+  QueryImpl.withCaching_run_eq_cacheQuery _ hresult
 
 omit [Params] [Fintype ι] in
 /-- Equal computations are equal in distribution. -/

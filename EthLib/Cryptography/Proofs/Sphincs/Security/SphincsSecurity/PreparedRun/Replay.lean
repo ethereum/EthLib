@@ -2,6 +2,7 @@ module
 
 public import
   EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.ScanSigner.InterpreterFacts
+import EthLib.Cryptography.Proofs.RandomOracleWithCoins
 
 /-!
 # Replaying a recorded hash computation
@@ -46,19 +47,8 @@ theorem randomOracle_run_grows [DecidableEq D] {α : Type} (c : OracleComp (D �
       rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, support_bind] at hr
       obtain ⟨a, ha, hr⟩ := Set.mem_iUnion₂.1 hr
       change a ∈ support ((randomOracle (spec := D →ₒ R) t).run cache0) at ha
-      cases hc : cache0 t with
-      | some u =>
-          rw [QueryImpl.withCaching_run_some _ hc, support_pure, Set.mem_singleton_iff] at ha
-          subst ha
-          exact ih u cache0 r hr x v hx
-      | none =>
-          rw [QueryImpl.withCaching_run_none _ hc, support_map] at ha
-          obtain ⟨u, _, rfl⟩ := ha
-          refine ih u _ r hr x v ?_
-          by_cases hxt : x = t
-          · subst hxt; rw [hc] at hx; cases hx
-          · show (cache0.cacheQuery t u) x = some v
-            rw [QueryCache.cacheQuery_of_ne _ _ hxt]; exact hx
+      exact ih a.1 a.2 r hr x v
+        ((EthLib.Cryptography.caches_of_mem_support_randomOracle_run t cache0 ha).1 hx)
 
 omit [Params] [Fintype ι] in
 /-- The interpreter returns the recorded result once all answers are cached. -/
@@ -95,15 +85,8 @@ theorem interp_liftHash_replay [DecidableEq D] {α : Type} (c : OracleComp (D �
       obtain ⟨a, ha, hr⟩ := Set.mem_iUnion₂.1 hr
       change a ∈ support ((randomOracle (spec := D →ₒ R) t).run cache0) at ha
       -- the answer and the cache after the query
-      have hans : a.2 t = some a.1 := by
-        cases hc : cache0 t with
-        | some u =>
-            rw [QueryImpl.withCaching_run_some _ hc, support_pure, Set.mem_singleton_iff] at ha
-            subst ha; exact hc
-        | none =>
-            rw [QueryImpl.withCaching_run_none _ hc, support_map] at ha
-            obtain ⟨u, _, rfl⟩ := ha
-            simp
+      have hans : a.2 t = some a.1 :=
+        (EthLib.Cryptography.caches_of_mem_support_randomOracle_run t cache0 ha).2.1
       have hst : s.cache t = some a.1 :=
           hcache t a.1 (randomOracle_run_grows (next a.1) a.2 r hr t a.1 hans)
       rw [liftM_bind] at hout
@@ -168,17 +151,8 @@ theorem randomOracle_run_avoid [DecidableEq D] {P : D → Prop} [DecidablePred P
       obtain ⟨a, ha, hr⟩ := Set.mem_iUnion₂.1 hr
       change a ∈ support ((randomOracle (spec := D →ₒ R) t).run cache0) at ha
       have hxt : x ≠ t := fun e => ht (e ▸ hx)
-      cases hc : cache0 t with
-      | some u =>
-          rw [QueryImpl.withCaching_run_some _ hc, support_pure, Set.mem_singleton_iff] at ha
-          subst ha
-          exact ih u (hnext u) cache0 r hr x hx
-      | none =>
-          rw [QueryImpl.withCaching_run_none _ hc, support_map] at ha
-          obtain ⟨u, _, rfl⟩ := ha
-          rw [ih u (hnext u) _ r hr x hx]
-          show (cache0.cacheQuery t u) x = cache0 x
-          rw [QueryCache.cacheQuery_of_ne _ _ hxt]
+      rw [ih a.1 (hnext a.1) a.2 r hr x hx]
+      exact (EthLib.Cryptography.caches_of_mem_support_randomOracle_run t cache0 ha).2.2 x hxt
 
 omit [Params] in
 /-- One component of a recorded sequence fails with at most the bound of one run.

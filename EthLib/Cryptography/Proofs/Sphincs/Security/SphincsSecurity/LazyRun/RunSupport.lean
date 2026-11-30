@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.LazyRun.RichProgram
+import EthLib.Cryptography.Proofs.RandomOracleWithCoins
 
 /-!
 # A lazy run that does not stop is a fixed-function run
@@ -79,29 +80,14 @@ theorem withReveals_query_bind' {α : Type} (input : CostSpec.Domain)
   withReveals_query_bind input next
 
 omit [Params] in
+/-- A lazy read caches its answer and keeps every earlier entry of the cache. -/
 theorem outsideRead_support (bytes : HashInput) (cache : QueryCache HashSpec)
     (result : HashOutput × QueryCache HashSpec)
     (hresult : result ∈ support (HiddenOutside.outsideRead bytes cache)) :
     result.2 bytes = some result.1 ∧ ∀ input answer, cache input = some answer → result.2 input =
         some answer := by
-  unfold HiddenOutside.outsideRead at hresult
-  cases hc : cache bytes with
-  | some answer =>
-      rw [QueryImpl.withCaching_run_some _ hc, support_pure, Set.mem_singleton_iff] at hresult
-      subst result
-      exact ⟨hc, fun _ _ h => h⟩
-  | none =>
-      rw [QueryImpl.withCaching_run_none _ hc, support_map] at hresult
-      obtain ⟨answer, _, rfl⟩ := hresult
-      refine ⟨by change (cache.cacheQuery bytes answer) bytes = some answer
-                 exact QueryCache.cacheQuery_self _ _ _, fun input value hinput => ?_⟩
-      have hne : input ≠ bytes := by
-        rintro rfl
-        rw [hc] at hinput
-        cases hinput
-      change (cache.cacheQuery bytes answer) input = some value
-      rw [QueryCache.cacheQuery_of_ne _ _ hne]
-      exact hinput
+  have h := EthLib.Cryptography.caches_of_mem_support_randomOracle_run bytes cache hresult
+  exact ⟨h.2.1, fun _ _ hinput => h.1 hinput⟩
 
 /-- The erased trace with reveals of a query then a continuation. -/
 theorem erase_trace_withReveals_query_bind {H : Type} [HonestReads H HashInput] {α : Type}
