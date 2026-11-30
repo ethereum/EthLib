@@ -98,8 +98,7 @@ private theorem SlashedKept.foldlM {fork : Fork} {α ε : Type}
     (keeps : ∀ s x t, step s x = .ok t → SlashedKept s t)
     {items : List α} {state after : BeaconState preset fork}
     (ok : items.foldlM step state = .ok after) : SlashedKept state after :=
-  foldlM_ok_invariant (SlashedKept state)
-    (fun _ _ _ before computed => before.trans (keeps _ _ _ computed)) (.refl state) ok
+  foldlM_ok_rel SlashedKept SlashedKept.refl SlashedKept.trans keeps ok
 
 /-- A step keeps the keys before it and changes slashed flags only at its targets.
 

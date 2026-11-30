@@ -101,8 +101,7 @@ private theorem CohortsKept.foldlM {α ε : Type}
     {step : BeaconState preset fork → α → Except ε (BeaconState preset fork)}
     {xs : List α} (keeps : ∀ s a t, step s a = .ok t → CohortsKept s t)
     (ok : xs.foldlM step state = .ok after) : CohortsKept state after :=
-  foldlM_ok_invariant (CohortsKept state)
-    (fun _ _ _ h ok => h.trans (keeps _ _ _ ok)) (.refl state) ok
+  foldlM_ok_rel CohortsKept CohortsKept.refl CohortsKept.trans keeps ok
 
 private theorem CohortsKept.setValidatorAt {i : Nat} {old v : Validator}
     (found : getValidatorAt state i = .ok old) (ok : state.setValidatorAt i v = .ok after)

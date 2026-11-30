@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Base.foldlM_ok_rel` (`Base/Proofs/MapM.lean`) relates the start and end of a successful fold when each successful step respects a reflexive, transitive relation.
+
 - In Lean, `XmssSecurity.lift_sample_romImpl` (`Cryptography/Proofs/Xmss/Security/XmssSecurity/Proof/RandomizedStatement.lean`) shows that the random oracle runs a lifted sampling computation as that computation runs, and leaves the hash cache unchanged.
 
 - In Lean, leanSPHINCS verification is stated in pieces, as leanXMSS verification is (`Cryptography/Proofs/Sphincs/Verify.lean`).

@@ -616,6 +616,13 @@ theorem foldlM_ok_steps {g : β → α → Except ε β} (R : β → β → Prop
       rw [List.take_succ_cons, List.foldlM_cons, first]
       exact hMid
 
+/-- A successful fold carries a reflexive, transitive step relation from start to end. -/
+theorem foldlM_ok_rel {g : β → α → Except ε β} (R : β → β → Prop)
+    (refl : ∀ b, R b b) (trans : ∀ {a b c}, R a b → R b c → R a c)
+    (step : ∀ b x b', g b x = .ok b' → R b b') {xs : List α} {b b' : β}
+    (computed : xs.foldlM g b = .ok b') : R b b' :=
+  (foldlM_ok_steps R refl trans step computed).1
+
 /-- A fold that succeeds succeeds at the step of each member.
 
 The list splits at the member, and the step runs on the state that the earlier members leave.
