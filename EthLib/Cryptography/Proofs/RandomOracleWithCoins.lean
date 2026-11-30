@@ -65,6 +65,22 @@ theorem fst_randomOracle_inl (m : D) (c : ((D →ₒ R) + O).QueryCache) :
   · simp [h, QueryCache.fst_cacheQuery_inl]
   · simp [h]
 
+/-- A coin draw or a query of `O` leaves the part of the cache for the left oracle alone. -/
+theorem fst_eq_of_mem_support_romImpl {t : ℕ ⊕ (D ⊕ τ)} (ht : ∀ m, t ≠ .inr (.inl m))
+    (c : ((D →ₒ R) + O).QueryCache)
+    {z : (unifSpec + ((D →ₒ R) + O)).Range t × ((D →ₒ R) + O).QueryCache}
+    (hz : z ∈ support ((((D →ₒ R) + O).romImpl t).run c)) : z.2.fst = c.fst := by
+  rcases t with n | m | x
+  -- A coin draw keeps the whole cache.
+  · rw [roSim.run_apply_inl, support_map] at hz
+    obtain ⟨u, -, rfl⟩ := hz
+    rfl
+  · exact (ht m rfl).elim
+  -- A query of `O` caches its answer outside the part of the left oracle.
+  · rw [romImpl_apply_inr] at hz
+    rw [QueryImpl.withCaching_run_eq_cacheQuery _ hz]
+    exact QueryCache.fst_cacheQuery_inr c x z.1
+
 end LeftCache
 
 variable [DecidableEq ι] [∀ t : hs.Domain, SampleableType (hs.Range t)]

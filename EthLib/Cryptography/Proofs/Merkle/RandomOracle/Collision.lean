@@ -75,6 +75,22 @@ theorem collision_cacheQuery {c : (D →ₒ R).QueryCache} {t : D} {u : R}
       rw [QueryCache.cacheQuery_of_ne _ _ hyt] at hy
       exact (hc ⟨x, y, r, hxy, hx, hy⟩).elim
 
+/-- From a cache without collision, a fresh answer at a new input makes a collision rarely.
+
+Its chance is at most the size of the cache over `|R|`. -/
+theorem prEvent_collision_cacheQuery_le [SampleableType R] {c : (D →ₒ R).QueryCache} {t : D}
+    (hc : ¬ Collision c) (ht : c t = none) :
+    Pr{let u ← $ᵗ R}[Collision (c.cacheQuery t u)] ≤ QueryCache.enncard c / Nat.card R :=
+  calc
+    _ ≤ Pr{let u ← $ᵗ R}[u ∈ Sigma.snd '' c.toSet] :=
+      prEvent_mono _ _ _ fun _ h => collision_cacheQuery hc ht h
+    _ ≤ _ := by
+      let : MeasurableSpace R := ⊤
+      rw [prEvent_eq_evalDist_of_discrete]
+      apply (SampleableType.evalDist_uniformSample_le_encard_div _).trans
+      gcongr
+      exact ENat.toENNReal_le.mpr (Set.encard_image_le _ _)
+
 /-- The birthday bound: `q` oracle queries find a collision with probability at most `q * (q / N)`.
 
 The computation is adaptive: each query may depend on the answers before it.
@@ -102,14 +118,9 @@ theorem prEvent_collision_le [SampleableType R]
     by_cases hsize : QueryCache.enncard c ≤ q
     · have hnoc : ¬ Collision c := fun h => hc ⟨h, hsize⟩
       calc
-        _ ≤ Pr{let u ← $ᵗ R}[u ∈ Sigma.snd '' c.toSet] :=
-          prEvent_mono _ _ _ fun _ h => collision_cacheQuery hnoc ht h.1
-        _ ≤ _ := by
-          let : MeasurableSpace R := ⊤
-          rw [prEvent_eq_evalDist_of_discrete]
-          apply (SampleableType.evalDist_uniformSample_le_encard_div _).trans
-          gcongr
-          exact (ENat.toENNReal_le.mpr (Set.encard_image_le _ _)).trans hsize
+        _ ≤ Pr{let u ← $ᵗ R}[Collision (c.cacheQuery t u)] := prEvent_mono _ _ _ fun _ h => h.1
+        _ ≤ QueryCache.enncard c / Nat.card R := prEvent_collision_cacheQuery_le hnoc ht
+        _ ≤ _ := by gcongr
     -- An oversized cache cannot re-enter the bounded bad predicate after another query.
     · have hfalse : ∀ u : R, ¬ P (c.cacheQuery t u) := by
         intro u h
