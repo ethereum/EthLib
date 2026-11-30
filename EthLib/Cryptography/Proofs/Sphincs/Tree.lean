@@ -42,6 +42,27 @@ theorem node_succ (z j : Nat) :
       nodeHash H pkSeed layer tree ⟨z + 1, j⟩ left right) :=
   rfl
 
+/-- A node at a position hashes its two children at `ADRS_node(l, tau, z, j)`, left first. -/
+theorem nodeHash_eq_th (p : Merkle.Position) (left right : Digest) :
+    nodeHash H pkSeed layer tree p left right
+      = th H pkSeed (adrsNode layer tree p.level p.index) (packBytes left ++ packBytes right) :=
+  rfl
+
+/-- The fold of a path is the Merkle climb from key `e`'s leaf over the path's entries. -/
+theorem fold_eq_climb (e : Nat) (leaf : Digest) (pi : Vector Digest layer.height) :
+    fold H pkSeed layer tree e leaf pi
+      = Merkle.climb (nodeHash H pkSeed layer tree) ⟨0, e⟩ leaf pi.toList :=
+  rfl
+
+/-- The fold of a path given entry by entry is the climb over the list of its entries.
+
+The climb lemmas take a list and unfold it one height at a time. -/
+theorem fold_ofFn (e : Nat) (leaf : Digest) (path : Nat → Digest) :
+    fold H pkSeed layer tree e leaf (Vector.ofFn fun k : Fin layer.height => path k.val)
+      = Merkle.climb (nodeHash H pkSeed layer tree) ⟨0, e⟩ leaf
+          (List.ofFn fun k : Fin layer.height => path k.val) := by
+  rw [fold_eq_climb, Vector.toList_ofFn]
+
 /-! ## Only the heights of the tree matter
 
 A tree hashes only at heights 1 to its own height, so only those node hashes matter.

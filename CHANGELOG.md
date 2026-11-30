@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, leanSPHINCS verification is stated in pieces, as leanXMSS verification is (`Cryptography/Proofs/Sphincs/Verify.lean`).
+  `Sphincs.layerRoot_eq_some_iff` says that a layer reaches a root exactly when its counter encodes the message as a codeword and the path leads the leaf of the codeword's chain ends there.
+  `Sphincs.layerRoot_eq_none_iff` says that a layer fails exactly when its counter does not encode the message.
+  `Sphincs.verify_iff_layerRoot` states acceptance through the roots of the three layers, from the digest of the message, and `Sphincs.verify_of_layerRoot`, `Sphincs.verify_of_layerRoot_ne`, `Sphincs.verify_of_layerRoot_none`, `Sphincs.verify_of_layerRoot_middle_none` and `Sphincs.verify_of_layerRoot_top_none` accept or reject from those roots.
+  `Sphincs.verifyWith_run` gives the answer of the verifier, and `Sphincs.verify_eq_verifyWith` applies it to the deployed verifier.
+  `Sphincs.forsRecover_eq` (`Cryptography/Proofs/Sphincs/Fors.lean`) gives the FORS public key from the root that each opening leads to.
+  Every hash call of a one-time key, a tree and FORS is a tweakable hash at its address (`Sphincs.chainStep_eq_th` and the other `_eq_th` lemmas).
+  `Sphincs.chain_succ`, `Sphincs.fold_eq_climb` and `Sphincs.treeRecover_run` unfold a chain and a path one step at a time.
+
 - In Lean, each leanSPHINCS hash call unfolds to one hash of an explicit byte list, as the leanXMSS calls do.
   `Sphincs.th_run` (`Cryptography/Proofs/Sphincs/TweakableHash.lean`) gives a tweakable hash as the first 16 bytes of the hash of `PK.seed | ADRS | M`, and `Sphincs.toList_data_thInput` lists those bytes.
   `Sphincs.toList_adrs` (`Cryptography/Proofs/Sphincs/Address.lean`) lists an address as its six big-endian words.
