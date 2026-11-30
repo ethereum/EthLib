@@ -34,6 +34,10 @@ SSTORE_RESTORATION = (
     "fixtures/state_tests/for_amsterdam/amsterdam/eip8037_state_creation_gas_cost_increase/"
     "state_gas_sstore/sstore_restoration_refund.json"
 )
+CALLDATA_FLOOR_REFUNDS = (
+    "fixtures/state_tests/for_prague/prague/eip7623_increase_calldata_cost/"
+    "refunds/gas_refunds_from_data_floor.json"
+)
 TRANSITION = (
     "fixtures/blockchain_tests/for_bpo2toamsterdamattime15k/amsterdam/"
     "eip8038_state_access_gas_cost_increase/fork_transition/sstore_write_cost_at_transition.json"
@@ -716,6 +720,38 @@ def test_pinned_request_contract_calls(
     counts = gas_coverage.replay_blockchain(archive, submission, observer)["glamsterdam"]
     assert counts.blocks == 1
     assert counts.gas_rules["opcode.log.per-data-byte"] == 1
+
+
+@pytest.mark.archive(catalogue.EXECUTION, CALLDATA_FLOOR_REFUNDS)
+@pytest.mark.parametrize(
+    ("relation", "expected"),
+    [
+        ("LESS_THAN", {"transaction.calldata-floor.at-floor": 1}),
+        ("EQUAL_TO", {"transaction.calldata-floor.at-floor": 1}),
+        (
+            "GREATER_THAN",
+            {"transaction.calldata-floor.above-floor": 1, "transaction.refund.below-cap": 1},
+        ),
+    ],
+)
+def test_pinned_calldata_floor_refunds(
+    archive: Path, observer: gas_coverage.Request, relation: str, expected: dict[str, int]
+) -> None:
+    name = (
+        "tests/prague/eip7623_increase_calldata_cost/test_refunds.py::"
+        "test_gas_refunds_from_data_floor"
+        "[fork_Prague-state_test-refund_type_RefundType.STORAGE_CLEAR-"
+        f"refund_test_type_RefundTestType.EXECUTION_GAS_MINUS_REFUND_{relation}_DATA_FLOOR]"
+    )
+    case = Case("execution-spec-tests", "", "Prague", "state_test", name, CALLDATA_FLOOR_REFUNDS)
+    rules = gas_coverage.replay_state(archive, case, observer)["pectra"].gas_rules
+    # The 4,800 gas refund leaves 21,419, 21,420 or 21,421 gas before the EIP-7623 floor.
+    # At the floor of 21,420 the settled gas can hide the refund.
+    assert {
+        rule: count
+        for rule, count in rules.items()
+        if rule.startswith(("transaction.calldata-floor.", "transaction.refund."))
+    } == expected
 
 
 @pytest.mark.archive(catalogue.EXECUTION, SSTORE_RESTORATION)
