@@ -34,6 +34,12 @@ theorem lift_hash_romImpl {α : Type} (c : OracleComp HashSpec α) :
     simulateQ romImpl (liftM c : OracleComp OracleWorld α) = simulateQ randomOracle c :=
   QueryImpl.simulateQ_add_liftM_right _ _ c
 
+/-- Sampling in the random-oracle world leaves the hash cache unchanged. -/
+theorem lift_sample_romImpl {α : Type} (c : ProbComp α) (cache : QueryCache HashSpec) :
+    (simulateQ romImpl (liftM c : OracleComp OracleWorld α)).run cache =
+      (fun a => (a, cache)) <$> c :=
+  roSim.run_liftM _ c cache
+
 /-- The interface of a synchronized signature scheme in the random-oracle experiment. -/
 structure Scheme (Key : Type) where
   keygen : OracleComp OracleWorld (PublicKey × Key)

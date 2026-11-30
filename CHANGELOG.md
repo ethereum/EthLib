@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `XmssSecurity.lift_sample_romImpl` (`Cryptography/Proofs/Xmss/Security/XmssSecurity/Proof/RandomizedStatement.lean`) shows that running a lifted sampling computation returns its sampled value paired with the unchanged hash cache.
+
 - In Lean, leanSPHINCS verification is stated in pieces, as leanXMSS verification is (`Cryptography/Proofs/Sphincs/Verify.lean`).
   `Sphincs.layerRoot_eq_some_iff` says that a layer reaches a root exactly when its counter encodes the message as a codeword and the path leads the leaf of the codeword's chain ends there.
   `Sphincs.layerRoot_eq_none_iff` says that a layer fails exactly when its counter does not encode the message.

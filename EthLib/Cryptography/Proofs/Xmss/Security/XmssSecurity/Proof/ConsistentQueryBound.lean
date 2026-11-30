@@ -72,8 +72,7 @@ theorem hashQueryBound_of_sampling_bind {α β : Type} (first : ProbComp α)
     (value : α) (hvalue : value ∈ support first) : HashQueryBound (next value) cache q := by
   have hrun : ((value, 0), cache) ∈
       support ((simulateQ romImpl (countHashQueries (liftM first : OracleComp OracleWorld α))).run cache) := by
-    rw [countHashQueries_liftM, simulateQ_map, StateT.run_map, romImpl,
-      QueryImpl.simulateQ_add_liftM_left, unifFwdImpl.simulateQ_run]
+    rw [countHashQueries_liftM, simulateQ_map, StateT.run_map, lift_sample_romImpl]
     simp only [Functor.map_map, support_map]
     exact ⟨value, hvalue, rfl⟩
   exact (hashQueryBound_bind _ next cache q hbound _ hrun).2

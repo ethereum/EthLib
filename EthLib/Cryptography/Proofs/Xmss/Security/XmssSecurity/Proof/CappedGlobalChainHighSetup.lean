@@ -1346,17 +1346,8 @@ theorem relTriple_programmed_globalFilteredCausalSigningQuery
     (Concrete.evalDist_precomputedCappedSign_materialized_eq_cappedSign
       left.keyResult hleftKey hrel.1.2.1 leftCache hstate.2.2.1
         request.leafIndex request.message)
-  rw [Concrete.cappedSign_eq, simulateQ_bind, StateT.run_bind]
-  have hsample :
-      (simulateQ romImpl (liftM Concrete.signingRandomness)).run leftCache =
-        (fun base => (base, leftCache)) <$> Concrete.signingRandomness := by
-    change (simulateQ (unifFwdImpl HashSpec +
-        (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp)))
-      (liftM Concrete.signingRandomness)).run leftCache = _
-    exact roSim.run_liftM (hashSpec := HashSpec)
-      (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp))
-      Concrete.signingRandomness leftCache
-  rw [hsample, simulateQ_bind, WriterT.run_bind',
+  rw [Concrete.cappedSign_eq, simulateQ_bind, StateT.run_bind, lift_sample_romImpl,
+    simulateQ_bind, WriterT.run_bind',
     RevealProbeOracleSimulation.simulate_eagerTrace_liftProbComp]
   simp only [map_eq_bind_pure_comp, bind_assoc, pure_bind,
     Function.comp_apply, List.nil_append]

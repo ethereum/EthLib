@@ -15,13 +15,7 @@ theorem xmssRom_lift_probComp_cache_eq {α : Type} (computation : ProbComp α)
     (hmem : result ∈ support
       ((simulateQ romImpl (liftM computation)).run initialCache)) :
     result.2 = initialCache := by
-  have hsupport := roSim.run_liftM_support
-    (hashSpec := HashSpec)
-    (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp))
-    computation initialCache
-  rw [show support ((simulateQ romImpl (liftM computation)).run initialCache) =
-      (fun output => (output, initialCache)) '' support computation by
-    simpa [romImpl] using hsupport] at hmem
+  rw [lift_sample_romImpl, support_map] at hmem
   obtain ⟨output, _houtput, heq⟩ := hmem
   exact (congrArg Prod.snd heq).symm
 
