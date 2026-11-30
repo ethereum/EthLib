@@ -356,21 +356,16 @@ theorem ordinary_length_le_cost (entries : List (HiddenCost.Entry HashInput)) :
               List.sum_cons] at ih ⊢
           omega
 
-/-- Fewer than 2^256 inputs leave a seed that none of them names. -/
-theorem exists_seed_avoiding (inputs : List HashInput) (hlength : inputs.length < 2 ^ 256) :
-    ∃ seed : MasterSeed, ∀ input ∈ inputs, ¬SeedGuess.SeedHit input seed := by
-  let named : Finset MasterSeed := (inputs.filterMap SeedGuess.parseSeed).toFinset
-  have hcard : named.card < (Finset.univ : Finset MasterSeed).card := by
-    rw [Finset.card_univ]
-    calc named.card ≤ (inputs.filterMap SeedGuess.parseSeed).length := List.toFinset_card_le _
-      _ ≤ inputs.length := List.length_filterMap_le _ _
-      _ < 2 ^ 256 := hlength
-      _ = Fintype.card MasterSeed := by simp
-  obtain ⟨seed, -, hseed⟩ := Finset.exists_mem_notMem_of_card_lt_card hcard
-  refine ⟨seed, fun input hinput hhit => hseed ?_⟩
-  have hparse := (SeedGuess.parseSeed_eq_some_iff input seed).mpr hhit
-  simp only [named, List.mem_toFinset, List.mem_filterMap]
-  exact ⟨input, hinput, hparse⟩
+/-- A run of a program capped at a budget records at most that many seed marks. -/
+theorem seedMarks_le_of_costRun_cap {α : Type} (f : HashInput → HashOutput)
+    (table : HiddenGraph.Table) (computation : OracleComp GraphView.CostSpec α) (budget : Nat)
+    (result : (Option α × List HiddenGraph.Coordinate) × List (HiddenCost.Entry HashInput))
+    (hresult : result ∈ support (Stop.costRun f table
+        (withReveals (HiddenCost.cap computation budget)))) :
+    seedMarks result.2 ≤ budget :=
+  -- Seed marks are at most the recorded raw inputs, and each raw input costs one.
+  (seedMarks_le _).trans ((ordinary_length_le_cost _).trans
+    (costRun_withReveals_cap_cost f table computation budget result hresult))
 
 /-- A run on a fixed function depends only on the function at its recorded ordinary inputs. -/
 theorem costRun_support_congr {α : Type} (f g : HashInput → HashOutput) (table : HiddenGraph.Table)
@@ -967,6 +962,41 @@ theorem labelMessage_eq (parameterOutput : HashOutput) (fixed : HiddenGraph.Tabl
   rw [publicData_T]
   exact h
 
+/-- An answer function and a seed fit the sample, and agree with a final cache on a run.
+
+The run records raw inputs and reveals coordinates from a starting knowledge. -/
+structure SampleFit (parameterOutput : HashOutput) (fixed : HiddenGraph.Table)
+    (highs : CoordinateHighs) (remaining : RemainingOutputs) (steps : Message → Randomness)
+    (table : HiddenGraph.Table) (results : OtsKey → Option (Counter × Encoding))
+    (cacheF : QueryCache HashSpec) (known : HiddenReveal.Knowledge Coordinate)
+    (reveals : List Coordinate) (entries : List (HiddenCost.Entry HashInput))
+    (f : QueryImpl HashSpec Id) (seed : MasterSeed) : Prop where
+  /-- The function computes the graph labels of the sample. -/
+  consistent : GraphCorrectness.Consistent f (truncateHash parameterOutput) seed
+    (labelsOf (materialT parameterOutput fixed highs remaining table)
+      (answersT parameterOutput fixed highs remaining table))
+  /-- The function computes the boundary labels of the sample. -/
+  boundary : GraphCorrectness.BoundaryCorrect f (truncateHash parameterOutput) seed
+    (labelsOf (materialT parameterOutput fixed highs remaining table)
+      (answersT parameterOutput fixed highs remaining table))
+  /-- The public data of the sample is correct for the function. -/
+  data : GraphView.DataCorrect f (truncateHash parameterOutput) seed
+    (sampleData parameterOutput fixed highs remaining steps)
+  /-- The coordinates of the table are correct for the function. -/
+  coordinates : GraphView.CoordinatesCorrect f (truncateHash parameterOutput) seed table
+  /-- The full table of the function is the table of the prepared results. -/
+  full : fullTable f (truncateHash parameterOutput) seed
+      (labelsOf (materialT parameterOutput fixed highs remaining table)
+        (answersT parameterOutput fixed highs remaining table)) =
+    compTable parameterOutput fixed highs remaining table results
+  /-- The function agrees with the final cache on each recorded raw input. -/
+  agree : ∀ input, Sum.inl input ∈ entries →
+    f input = finalFn (sampleModel parameterOutput highs) table cacheF input
+  /-- Each recorded raw input other than a canonical row input is in the final cache. -/
+  cached : CachedQueries (sampleModel parameterOutput highs) table cacheF entries
+  /-- Each recorded canonical row input has an incoming coordinate that the run reaches. -/
+  noGuess : NoHiddenGuess (sampleModel parameterOutput highs) table known reveals entries
+
 /-- The case analysis of an accepted fresh forgery.
 
 Take an answer function consistent with the sample that agrees with the final cache on the queries.
@@ -980,24 +1010,8 @@ theorem bad_of_accepted (hb : 0 < keptHeight topLayer) (parameterOutput : HashOu
     (results : OtsKey → Option (Counter × Encoding)) (cacheF : QueryCache HashSpec)
     (reveals : List Coordinate) (entries : List (HiddenCost.Entry HashInput))
     (f : QueryImpl HashSpec Id) (seed : MasterSeed)
-    (hcons : GraphCorrectness.Consistent f (truncateHash parameterOutput) seed
-      (labelsOf (materialT parameterOutput fixed highs remaining table)
-        (answersT parameterOutput fixed highs remaining table)))
-    (hbound : GraphCorrectness.BoundaryCorrect f (truncateHash parameterOutput) seed
-      (labelsOf (materialT parameterOutput fixed highs remaining table)
-        (answersT parameterOutput fixed highs remaining table)))
-    (hdata : GraphView.DataCorrect f (truncateHash parameterOutput) seed
-      (sampleData parameterOutput fixed highs remaining steps))
-    (hcoord : GraphView.CoordinatesCorrect f (truncateHash parameterOutput) seed table)
-    (hfull : fullTable f (truncateHash parameterOutput) seed
-        (labelsOf (materialT parameterOutput fixed highs remaining table)
-          (answersT parameterOutput fixed highs remaining table)) =
-      compTable parameterOutput fixed highs remaining table results)
-    (hagree : ∀ input, Sum.inl input ∈ entries →
-      f input = finalFn (sampleModel parameterOutput highs) table cacheF input)
-    (hcached : CachedQueries (sampleModel parameterOutput highs) table cacheF entries)
-    (hguess : NoHiddenGuess (sampleModel parameterOutput highs) table
-      (knownOf (truncateHash parameterOutput) fixed) reveals entries)
+    (hfit : SampleFit parameterOutput fixed highs remaining steps table results cacheF
+      (knownOf (truncateHash parameterOutput) fixed) reveals entries f seed)
     (forgery : Forgery) (log : QueryLog SigningSpec)
     (htrace : ∀ input ∈ SignatureWitness.trace f
         ⟨(sampleData parameterOutput fixed highs remaining).root,
@@ -1014,6 +1028,7 @@ theorem bad_of_accepted (hb : 0 < keptHeight topLayer) (parameterOutput : HashOu
       ForsCover (truncateHash parameterOutput)
           (sampleData parameterOutput fixed highs remaining).root
         (forgery, log, true) reveals cacheF := by
+  obtain ⟨hcons, hbound, hdata, hcoord, hfull, hagree, hcached, hguess⟩ := hfit
   have hhit : ∀ input ∈ SignatureWitness.trace f
       ⟨(sampleData parameterOutput fixed highs remaining).root,
       truncateHash parameterOutput⟩ forgery.message forgery.signature,
@@ -1180,6 +1195,95 @@ theorem sampleFn_final (parameterOutput : HashOutput) (fixed : HiddenGraph.Table
   unfold outsideFn
   exact answer_extend_final _ table _ cacheF hstruct input hshort
 
+/-- The sample function at a seed that a lazy run's raw inputs avoid fits the sample.
+
+Its counter searches return the prepared results, and the run replays under it. -/
+theorem sampleFit_selection_run_of_seed_avoiding (adversary : Adversary) (q : Nat)
+    (parameterOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
+    (remaining : RemainingOutputs) (steps : Message → Randomness)
+    (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
+    (hprepared : prepared ∈ support (preparation parameterOutput fixed highs remaining))
+    (table : HiddenGraph.Table)
+    (htable : tableExtending (knownOf (truncateHash parameterOutput) fixed) table = table)
+    (known : HiddenReveal.Knowledge Coordinate)
+    (outcome : Outcome) (reveals : List Coordinate) (entries : List (HiddenCost.Entry HashInput))
+    (cacheF : QueryCache HashSpec)
+    (hstop : some (((some outcome, reveals), entries), cacheF) ∈ support
+      (HiddenOutside.stopped (sampleModel parameterOutput highs) table
+        (HiddenCost.erase (HiddenCost.trace (richProgram (Internalize.internalize adversary) q
+          (truncateHash parameterOutput) (sampleData parameterOutput fixed highs remaining steps))))
+        known prepared.2))
+    (seed : MasterSeed)
+    (hseed : ∀ input, Sum.inl input ∈ entries → ¬SeedGuess.SeedHit input seed) :
+    SampleFit parameterOutput fixed highs remaining steps table prepared.1 cacheF known reveals
+        entries (sampleFn (materialT parameterOutput fixed highs remaining table) seed
+          (answersT parameterOutput fixed highs remaining table)
+          (finalTable parameterOutput highs table cacheF)) seed ∧
+      (∀ key : OtsKey, ReferenceChoice.selection
+        (sampleFn (materialT parameterOutput fixed highs remaining table) seed
+          (answersT parameterOutput fixed highs remaining table)
+          (finalTable parameterOutput highs table cacheF)) (truncateHash parameterOutput) key.1
+        key.2.1 key.2.2 (keyMessages (sampleData parameterOutput fixed highs remaining) key) =
+          prepared.1 key) ∧
+      ((some outcome, reveals), entries) ∈ support (Stop.costRun
+        (sampleFn (materialT parameterOutput fixed highs remaining table) seed
+          (answersT parameterOutput fixed highs remaining table)
+          (finalTable parameterOutput highs table cacheF)) table
+        (richProgram (Internalize.internalize adversary) q (truncateHash parameterOutput)
+          (sampleData parameterOutput fixed highs remaining steps))) := by
+  -- The run does not stop and may start from any knowledge.
+  obtain ⟨hgrow, hrun, hguess⟩ := lazy_support (sampleModel parameterOutput highs) table _
+    known prepared.2 cacheF _ entries hstop
+  obtain ⟨-, hcached⟩ := lazy_cached (sampleModel parameterOutput highs) table _
+    known prepared.2 cacheF _ entries hstop
+  have hshortE := costRun_entries_short _ table _ (onlyC_richProgram adversary q _ _) _ hrun
+  -- On the recorded short inputs, which avoid the seed, the sample function is the final cache.
+  set f' := sampleFn (materialT parameterOutput fixed highs remaining table) seed
+    (answersT parameterOutput fixed highs remaining table)
+        (finalTable parameterOutput highs table cacheF)
+  have hstructPrep := preparation_support _ _ _ prepared hprepared (preferCache prepared.2 f')
+    (preferCache_agrees _ _)
+  have hstruct : ∀ input answer, structCache (splitMaterial parameterOutput highs remaining fixed)
+      (splitAnswers highs remaining fixed) input = some answer → cacheF input = some answer :=
+    fun input answer h => hgrow input answer (hstructPrep.1 h)
+  have hagreeAll := sampleFn_final parameterOutput fixed highs remaining table htable cacheF seed
+      hstruct
+  have hagree : ∀ input, Sum.inl input ∈ entries →
+      f' input = finalFn (sampleModel parameterOutput highs) table cacheF input :=
+    fun input hinput => hagreeAll input (hshortE input hinput) (hseed input hinput)
+  have hcons := sample_consistent (materialT parameterOutput fixed highs remaining table) seed
+    (answersT parameterOutput fixed highs remaining table)
+        (finalTable parameterOutput highs table cacheF)
+  have hbound := sample_boundary (materialT parameterOutput fixed highs remaining table) seed
+    (answersT parameterOutput fixed highs remaining table)
+        (finalTable parameterOutput highs table cacheF)
+  have hdata : GraphView.DataCorrect f' (truncateHash parameterOutput) seed
+      (sampleData parameterOutput fixed highs remaining steps) := by
+    have h := GraphView.publicData_correct f' _ seed _ hcons hbound steps
+    rwa [publicData_T] at h
+  have hcoord : GraphView.CoordinatesCorrect f' (truncateHash parameterOutput) seed table := by
+    have h := GraphView.coordinates_correct f' _ seed _ hcons
+    have heq := (Reduce.sampleCoordinates_eq
+        (materialT parameterOutput fixed highs remaining table) seed
+      (answersT parameterOutput fixed highs remaining table)
+          (finalTable parameterOutput highs table cacheF)).trans
+      (graphCoordinates_T parameterOutput fixed highs remaining table htable)
+    unfold Assembly.sampleCoordinates at heq
+    rwa [heq] at h
+  -- The encoding inputs read the same value through the prepared cache, so the search agrees.
+  have hselection := selection_of_agree (truncateHash parameterOutput)
+    (keyMessages (sampleData parameterOutput fixed highs remaining)) prepared.1 f'
+        (preferCache prepared.2 f')
+    hstructPrep.2 fun key counter => encoding_preferCache parameterOutput highs table cacheF
+      prepared.2 f' seed hagreeAll hgrow _ _ _ _ (shortMessage_keyMessage _ _ _ _) counter
+  have hfull := fullTable_eq parameterOutput fixed highs remaining table prepared.1 f' seed
+    (sample_agreement (materialT parameterOutput fixed highs remaining table) seed
+      (answersT parameterOutput fixed highs remaining table)
+        (finalTable parameterOutput highs table cacheF))
+    hselection
+  exact ⟨⟨hcons, hbound, hdata, hcoord, hfull, hagree, hcached, hguess⟩, hselection,
+    costRun_support_congr _ f' table _ _ hrun fun input hinput => (hagree input hinput).symm⟩
+
 /-- Take a lazy run of the rich program that does not stop.
 
 The run records fewer than `2^256` raw inputs of a seed-naming length.
@@ -1208,90 +1312,19 @@ theorem win_implies_bad_of_seedMarks (hb : 0 < keptHeight topLayer) (adversary :
       ForsCover (truncateHash parameterOutput)
           (sampleData parameterOutput fixed highs remaining).root
         outcome reveals cacheF := by
-  obtain ⟨hgrow, hrun, hguess⟩ := lazy_support (sampleModel parameterOutput highs) table _
-    (knownOf (truncateHash parameterOutput) fixed) prepared.2 cacheF _ entries hstop
-  obtain ⟨-, hcached⟩ := lazy_cached (sampleModel parameterOutput highs) table _
-    (knownOf (truncateHash parameterOutput) fixed) prepared.2 cacheF _ entries hstop
-  have hOnly : OnlyC (richProgram (Internalize.internalize adversary) q
-      (truncateHash parameterOutput)
-      (sampleData parameterOutput fixed highs remaining steps)) :=
-    onlyC_richProgram adversary q _ _
-  have hshortE := costRun_entries_short _ table _ hOnly _ hrun
-  -- Only an input of a seed-naming length can name a seed, and fewer than `2^256` are recorded.
-  obtain ⟨seed, hseed⟩ := exists_seed_avoiding _ hmarks
-  have hseed' : ∀ input, Sum.inl input ∈ entries → ¬SeedGuess.SeedHit input seed :=
-    fun input hinput hhit => hseed input (List.mem_filter.2
-      ⟨List.mem_filterMap.mpr ⟨_, hinput, rfl⟩, decide_eq_true (seedHit_length hhit)⟩) hhit
-  have hstructPrep := (preparation_support _ _ _ prepared hprepared
-    (preferCache prepared.2 (sampleFn (materialT parameterOutput fixed highs remaining table) seed
-      (answersT parameterOutput fixed highs remaining table)
-          (finalTable parameterOutput highs table cacheF)))
-    (preferCache_agrees _ _))
-  have hstruct : ∀ input answer, structCache (splitMaterial parameterOutput highs remaining fixed)
-      (splitAnswers highs remaining fixed) input = some answer → cacheF input = some answer :=
-    fun input answer h => hgrow input answer (hstructPrep.1 h)
-  have hagreeAll := sampleFn_final parameterOutput fixed highs remaining table htable cacheF seed
-      hstruct
-  have hagree : ∀ input, Sum.inl input ∈ entries →
-      sampleFn (materialT parameterOutput fixed highs remaining table) seed
-        (answersT parameterOutput fixed highs remaining table)
-            (finalTable parameterOutput highs table cacheF) input =
-      finalFn (sampleModel parameterOutput highs) table cacheF input :=
-    fun input hinput => hagreeAll input (hshortE input hinput) (hseed' input hinput)
-  set f' := sampleFn (materialT parameterOutput fixed highs remaining table) seed
-    (answersT parameterOutput fixed highs remaining table)
-        (finalTable parameterOutput highs table cacheF) with hf'
-  have hrun' := costRun_support_congr _ f' table _ _ hrun
-      (fun input hinput => (hagree input hinput).symm)
-  have hagreement := sample_agreement (materialT parameterOutput fixed highs remaining table) seed
-    (answersT parameterOutput fixed highs remaining table)
-        (finalTable parameterOutput highs table cacheF)
-  have hcons := sample_consistent (materialT parameterOutput fixed highs remaining table) seed
-    (answersT parameterOutput fixed highs remaining table)
-        (finalTable parameterOutput highs table cacheF)
-  have hbound := sample_boundary (materialT parameterOutput fixed highs remaining table) seed
-    (answersT parameterOutput fixed highs remaining table)
-        (finalTable parameterOutput highs table cacheF)
-  have hdata : GraphView.DataCorrect f' (truncateHash parameterOutput) seed
-      (sampleData parameterOutput fixed highs remaining steps) := by
-    have h := GraphView.publicData_correct f' _ seed _ hcons hbound steps
-    rwa [publicData_T] at h
-  have hcoord : GraphView.CoordinatesCorrect f' (truncateHash parameterOutput) seed table := by
-    have h := GraphView.coordinates_correct f' _ seed _ hcons
-    have heq := (Reduce.sampleCoordinates_eq
-        (materialT parameterOutput fixed highs remaining table) seed
-      (answersT parameterOutput fixed highs remaining table)
-          (finalTable parameterOutput highs table cacheF)).trans
-      (graphCoordinates_T parameterOutput fixed highs remaining table htable)
-    unfold Assembly.sampleCoordinates at heq
-    rwa [heq] at h
-  obtain ⟨hverified, htrace, hgood⟩ := rich_support f' table (Internalize.internalize adversary) q
+  obtain ⟨seed, hseed⟩ := exists_seed_avoiding_entries entries hmarks
+  obtain ⟨hfit, -, hrun⟩ := sampleFit_selection_run_of_seed_avoiding adversary q parameterOutput
+    fixed highs
+    remaining steps prepared hprepared table htable _ outcome reveals entries cacheF hstop seed
+    hseed
+  obtain ⟨hverified, htrace, hgood⟩ := rich_support _ table (Internalize.internalize adversary) q
     (truncateHash parameterOutput) seed (sampleData parameterOutput fixed highs remaining steps)
-        hdata hcoord
-    outcome reveals entries hrun'
-  have hencAgree : ∀ (key : OtsKey) (counter : Counter),
-      f' (Wots.encodingInput (truncateHash parameterOutput) key.1 key.2.1 key.2.2
-        (keyMessages (sampleData parameterOutput fixed highs remaining) key) counter) =
-      preferCache prepared.2 f' (Wots.encodingInput
-          (truncateHash parameterOutput) key.1 key.2.1 key.2.2
-        (keyMessages (sampleData parameterOutput fixed highs remaining) key) counter) :=
-    fun key counter => encoding_preferCache parameterOutput highs table cacheF prepared.2 f' seed
-      (fun input hshort hnot => hagreeAll input hshort hnot) hgrow _ _ _ _
-      (shortMessage_keyMessage _ _ _ _) counter
-  have hselection := selection_of_agree (truncateHash parameterOutput)
-    (keyMessages (sampleData parameterOutput fixed highs remaining)) prepared.1 f'
-        (preferCache prepared.2 f')
-    hstructPrep.2 hencAgree
-  have hfull := fullTable_eq parameterOutput fixed highs remaining table prepared.1 f' seed
-      hagreement
-    hselection
+    hfit.data hfit.coordinates outcome reveals entries hrun
   obtain ⟨forgery, log, verified⟩ := outcome
   simp only [outcomeWins, Bool.and_eq_true, decide_eq_true_eq] at hwin
   obtain ⟨⟨hvalid, hnotContains⟩, rfl⟩ := hwin
   exact bad_of_accepted hb parameterOutput fixed highs remaining steps table htable prepared.1
-      cacheF reveals entries
-    f' seed hcons hbound hdata hcoord hfull hagree hcached hguess forgery log htrace hgood
-    hverified.symm hvalid hnotContains
+    cacheF reveals entries _ seed hfit forgery log htrace hgood hverified.symm hvalid hnotContains
 
 /-- A signer has this property when its rich program's wins yield a hit or a FORS cover.
 
@@ -1336,13 +1369,8 @@ theorem win_implies_bad (hb : 0 < keptHeight topLayer) (adversary : Adversary) (
     entries cacheF hstop hwin
   obtain ⟨-, hrun, -⟩ := lazy_support (sampleModel parameterOutput highs) table _
     (knownOf (truncateHash parameterOutput) fixed) prepared.2 cacheF _ entries hstop
-  -- Seed marks are at most the recorded raw inputs.
-  --
-  -- Each raw input costs one, so they fit in the budget.
-  have hcost := costRun_withReveals_cap_cost _ table _ q _ hrun
   exact win_implies_bad_of_seedMarks hb adversary q parameterOutput fixed highs remaining steps
     prepared hprepared table htable outcome reveals entries cacheF hstop hwin
-    (lt_of_le_of_lt ((seedMarks_le entries).trans ((ordinary_length_le_cost entries).trans hcost))
-      hq)
+    ((seedMarks_le_of_costRun_cap _ table _ q _ hrun).trans_lt hq)
 
 end SphincsSecurity.Security.HiddenBridge

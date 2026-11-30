@@ -1,10 +1,10 @@
 module
 
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.GraphView.HonestForm
+public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.GraphView.HonestReads
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.LazyRun.StoppedSim
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.PreparedRun.PreparedSearch
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.PreparedRun.RouteSigner
-public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.Reduction.AdversarySeed
 
 /-!
 # Proofs: the honest signer's stopped runs are counted runs
@@ -342,7 +342,7 @@ theorem corr_costGameXWith_honestSignCostSource (parameter : PublicParameter) (d
   refine corr_toHonest_bind _ _ _ h ?_
   rw [← honestSignCostSource_eq_simulateQ_toHonest]
   -- The signer's honest reads have 68 or 84 bytes, and the inputs that name a seed 44 or 80.
-  refine (AdvCount.allQueriesSatisfy_honestSignCostSource parameter data message).mono
+  refine (GraphView.allQueriesSatisfy_honestSignCostSource parameter data message).mono
     fun input hinput honest heq hseed => ?_
   rcases hinput honest heq with h | h <;> rcases hseed with h' | h' <;> omega
 

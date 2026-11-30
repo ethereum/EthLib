@@ -11,6 +11,8 @@ An input that names a seed has 44 or 80 bytes.
 The seed marks of a trace count its recorded raw inputs of those lengths.
 
 A step records at most as many seed marks as it costs.
+
+Fewer than `2^256` seed marks leave a seed that no recorded raw input names.
 -/
 
 @[expose] public section
@@ -67,5 +69,30 @@ theorem seedMarks_recorded_le {R ι H : Type}
   · exact Nat.zero_le _
   · simp [HiddenCost.recorded, seedMarks, rawInputs]
   · exact Nat.zero_le _
+
+/-- Fewer than `2^256` inputs leave a seed that none of them names. -/
+theorem exists_seed_avoiding (inputs : List HashInput) (hlength : inputs.length < 2 ^ 256) :
+    ∃ seed : MasterSeed, ∀ input ∈ inputs, ¬SeedGuess.SeedHit input seed := by
+  let named : Finset MasterSeed := (inputs.filterMap SeedGuess.parseSeed).toFinset
+  have hcard : named.card < (Finset.univ : Finset MasterSeed).card := by
+    rw [Finset.card_univ]
+    calc named.card ≤ (inputs.filterMap SeedGuess.parseSeed).length := List.toFinset_card_le _
+      _ ≤ inputs.length := List.length_filterMap_le _ _
+      _ < 2 ^ 256 := hlength
+      _ = Fintype.card MasterSeed := by simp
+  obtain ⟨seed, -, hseed⟩ := Finset.exists_mem_notMem_of_card_lt_card hcard
+  refine ⟨seed, fun input hinput hhit => hseed ?_⟩
+  have hparse := (SeedGuess.parseSeed_eq_some_iff input seed).mpr hhit
+  simp only [named, List.mem_toFinset, List.mem_filterMap]
+  exact ⟨input, hinput, hparse⟩
+
+/-- Fewer than `2^256` seed marks leave a seed that no recorded raw input names. -/
+theorem exists_seed_avoiding_entries (entries : List (HiddenCost.Entry HashInput))
+    (hmarks : seedMarks entries < 2 ^ 256) :
+    ∃ seed : MasterSeed, ∀ input, Sum.inl input ∈ entries → ¬SeedGuess.SeedHit input seed := by
+  -- Only an input of a seed-naming length can name a seed.
+  obtain ⟨seed, hseed⟩ := exists_seed_avoiding _ hmarks
+  exact ⟨seed, fun input hinput hhit => hseed input (List.mem_filter.2
+    ⟨List.mem_filterMap.mpr ⟨_, hinput, rfl⟩, decide_eq_true (seedHit_length hhit)⟩) hhit⟩
 
 end SphincsSecurity.Security.HiddenBridge
