@@ -11,7 +11,7 @@ from ethlib import consensus
 
 from .containers import FORKS
 from .test_beacon_api_json import BEACON_API
-from .test_gossip_validation import FILES, case_store, read
+from .test_gossip_validation import FILES, GossipMeta, case_store, gossip_meta, read
 
 # The event stream of ethereum/beacon-APIs at 09256e1, pinned in tests/sources.toml.
 EVENTSTREAM = BEACON_API / "apis" / "eventstream" / "index.yaml"
@@ -41,8 +41,6 @@ OBJECT_EVENTS = {
 # The events whose example carries the object under its consensus version.
 VERSIONED = {"execution_payload_bid", "payload_attestation_message", "proposer_preferences"}
 
-_YAML = YAML(typ="safe")
-
 
 def _examples() -> dict[str, tuple[str, Any]]:
     """The topic and the JSON data of each example of the event stream, by its name."""
@@ -69,13 +67,13 @@ def _lower(value: Any) -> Any:
     return value
 
 
-def _case(fork: str, handler: str, name: str) -> tuple[Path, dict]:
+def _case(fork: str, handler: str, name: str) -> tuple[Path, GossipMeta]:
     """A minimal gossip case of a handler at a fork, and its meta."""
     case = FILES / "minimal" / fork / "networking" / handler / "pyspec_tests" / name
-    return case, _YAML.load((case / "meta.yaml").read_text())
+    return case, gossip_meta(case)
 
 
-def _root(fork: str, type_name: str, value: dict) -> str:
+def _root(fork: str, type_name: str, value: object) -> str:
     """The hash tree root of the container that the JSON of the API holds."""
     encoded = consensus.api_ssz("minimal", FORKS[fork], type_name, value)
     return "0x" + consensus.ssz_static("minimal", FORKS[fork], type_name, encoded)[0].hex()
@@ -161,7 +159,7 @@ def test_column_sidecar(fork: str) -> None:
     )
 
 
-def block_events(fork: str, signed: bytes, imported: bool) -> list:
+def block_events(fork: str, signed: bytes, imported: bool) -> list[tuple[str, dict[str, Any]]]:
     """The events of a published block that passes gossip, and that the node may import."""
     block = consensus.api_json("minimal", FORKS[fork], "SignedBeaconBlock", signed)["message"]
     root = _root(fork, "BeaconBlock", block)
@@ -197,7 +195,7 @@ def test_published_block(fork: str) -> None:
     assert [event for _, _, event in answers] == [events, []]
 
 
-def envelope_events(envelope: bytes) -> list:
+def envelope_events(envelope: bytes) -> list[tuple[str, dict[str, Any]]]:
     """The gossip event and the payload event of a valid Gloas envelope."""
     message = consensus.api_json(
         "minimal", FORKS["gloas"], "SignedExecutionPayloadEnvelope", envelope

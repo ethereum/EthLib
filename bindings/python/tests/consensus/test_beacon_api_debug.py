@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from ethlib import consensus
+from json_values import as_str
 
 from .containers import FORKS
 from .test_data_column import replacements
@@ -88,12 +89,13 @@ def _heads(fork: str, path: str, optimistic: Sequence[bytes] = ()) -> list[dict[
 def _blocks(fork: str, path: str) -> dict[str, tuple[int, str]]:
     """The slot and the parent root of the anchor and of each valid block of a case, by root."""
     case = _case(fork, path)
-    anchor = _last_check(fork, path, "head", first=True)["root"]
+    anchor = as_str(_last_check(fork, path, "head", first=True), "root")
     found = {anchor: _message_slot_and_parent(_read(case, "anchor_block"), signed=False)}
     for step in _load(case / "steps.yaml"):
         if "block" in step and step.get("valid", True):
-            root = "0x" + step["block"].removeprefix("block_0x")
-            found[root] = _message_slot_and_parent(_read(case, step["block"]), signed=True)
+            block = as_str(step, "block")
+            root = "0x" + block.removeprefix("block_0x")
+            found[root] = _message_slot_and_parent(_read(case, block), signed=True)
     return found
 
 
@@ -108,7 +110,7 @@ def _message_slot_and_parent(data: bytes, *, signed: bool) -> tuple[int, str]:
 
 
 def _key(node: dict[str, Any]) -> tuple[str, str]:
-    return node["block_root"], node["payload_status"]
+    return as_str(node, "block_root"), as_str(node, "payload_status")
 
 
 def _counts(node: dict[str, Any]) -> tuple[int, int, int]:

@@ -1,8 +1,7 @@
 """The checks of the partial data column sidecars of Fulu that EthLib exports alone."""
 
 from pathlib import Path
-
-from ruamel.yaml import YAML
+from typing import TypedDict
 
 from ethlib import consensus
 from ethlib.errors import SszError
@@ -10,6 +9,7 @@ from ethlib.networking import snappy
 from raising import raises
 
 from .containers import FORKS
+from .test_gossip_validation import gossip_meta
 
 TESTS = Path(__file__).resolve().parents[4] / "tests"
 GOSSIP = TESTS / "consensus" / "gossip"
@@ -19,33 +19,44 @@ CELL = 2048
 PROOF = 48
 HEADER = 112
 
-_YAML = YAML(typ="safe")
 
-
-def _yaml(path: Path):
-    return _YAML.load(path.read_text())
-
-
-def _bits(data: bytes) -> list:
+def _bits(data: bytes) -> list[bool]:
     # A bitlist ends with a delimiter bit, the highest set bit of its last byte.
     length = 8 * (len(data) - 1) + data[-1].bit_length() - 1
     return [bool(data[i // 8] >> (i % 8) & 1) for i in range(length)]
 
 
-def _offsets(data: bytes, count: int) -> list:
+def _offsets(data: bytes, count: int) -> list[int]:
     return [int.from_bytes(data[4 * i : 4 * i + 4], "little") for i in range(count)] + [len(data)]
 
 
-def header_parts(data: bytes) -> dict:
+class HeaderParts(TypedDict):
+    """The fields of a partial header that the checks read: its bytes, message and commitments."""
+
+    data: bytes
+    message: bytes
+    commitments: bytes
+
+
+class PartialSidecarParts(TypedDict):
+    """The fields of a partial sidecar: its bitmap, its cells, its proofs and its header, if any."""
+
+    bits: list[bool]
+    cells: list[bytes]
+    proofs: list[bytes]
+    header: HeaderParts | None
+
+
+def header_parts(data: bytes) -> HeaderParts:
     """The fields of a partial header that the checks read, at their SSZ offsets."""
     start = int.from_bytes(data[:4], "little")
-    return {"bytes": data, "message": data[4 : 4 + HEADER], "commitments": data[start:]}
+    return {"data": data, "message": data[4 : 4 + HEADER], "commitments": data[start:]}
 
 
-def sidecar_parts(data: bytes) -> dict:
+def sidecar_parts(data: bytes) -> PartialSidecarParts:
     """The fields of a partial sidecar, read at their SSZ offsets."""
     bitmap, column, proofs, header, end = _offsets(data, 4)
-    parts = {
+    parts: PartialSidecarParts = {
         "bits": _bits(data[bitmap:column]),
         "cells": [data[i : i + CELL] for i in range(column, proofs, CELL)],
         "proofs": [data[i : i + PROOF] for i in range(proofs, header, PROOF)],
@@ -73,20 +84,22 @@ def _read(case: Path, name: str) -> bytes:
 def test_header_inclusion_proof():
     # The first message of the case carries a valid header.
     case = _case("valid_header_only")
-    data = _read(case, _yaml(case / "meta.yaml")["messages"][0]["message"])
+    data = _read(case, gossip_meta(case)["messages"][0]["message"])
     header = sidecar_parts(data)["header"]
+    assert header is not None
     assert consensus.verify_partial_data_column_header_inclusion_proof(
-        "minimal", FORKS["fulu"], header["bytes"]
+        "minimal", FORKS["fulu"], header["data"]
     )
 
 
 def test_sidecar_kzg_proofs():
     # The message carries a header and the cells of its block.
     case = _case("valid_header_and_cells")
-    message = _yaml(case / "meta.yaml")["messages"][0]
+    message = gossip_meta(case)["messages"][0]
     data = _read(case, message["message"])
     parts = sidecar_parts(data)
     assert sum(parts["bits"])
+    assert parts["header"] is not None
     assert consensus.verify_partial_data_column_sidecar_kzg_proofs(
         "minimal", FORKS["fulu"], data, parts["header"]["commitments"], message["column_index"]
     )

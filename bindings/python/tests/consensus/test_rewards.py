@@ -62,7 +62,7 @@ def run_case(preset: str, fork: str, case: Path) -> None:
         assert deltas == expected, component
 
 
-def _cases() -> list:
+def _cases() -> list[pytest.ParameterSet]:
     """Every vendored case, as its preset, fork and directory."""
     cases = []
     for pre in sorted(FILES.rglob("pre.ssz_snappy")):
@@ -72,7 +72,7 @@ def _cases() -> list:
     return cases
 
 
-def _archive_cases() -> list:
+def _archive_cases() -> list[pytest.ParameterSet]:
     """Every case of the archives at a fork that EthLib runs, when the cache is set."""
     if archives.CACHE is None:
         return []

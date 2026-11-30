@@ -27,7 +27,7 @@ def _checks() -> dict[str, Any]:
     return _load(CASE / "steps.yaml")[-1]["checks"]
 
 
-def _resolve(*queries: consensus.ApiQuery) -> list:
+def _resolve(*queries: consensus.ApiQuery) -> list[consensus.ApiAnswer]:
     """The answer to each query, against the store after every step of the case."""
     steps = [step for raw in _load(CASE / "steps.yaml") for step in _inputs(CASE, raw)]
     return consensus.api_resolve(
@@ -40,11 +40,13 @@ def _resolve(*queries: consensus.ApiQuery) -> list:
     )
 
 
-def _found(*queries: consensus.ApiQuery) -> list:
+def _found(*queries: consensus.ApiQuery) -> list[consensus.ApiRead | None]:
     """What each query names, which must be found or be None."""
     answers = _resolve(*queries)
-    assert all(answer[0] == "found" for answer in answers), answers
-    found = [answer[1] for answer in answers]
+    found: list[consensus.ApiRead | None] = []
+    for answer in answers:
+        assert answer[0] == "found", answers
+        found.append(answer[1])
     assert all(read is None or conforms(read, consensus.ApiRead) for read in found), found
     return found
 
@@ -78,10 +80,13 @@ def test_words_and_slots():
     )
     assert answers[:4] == [_named(head, slot, False)] * 4
     # The finalized block is reported finalized, and the justified one, after it, is not.
-    assert answers[4]["root"] == finalized
-    assert answers[4]["finalized"] is True
-    assert answers[5]["root"] == justified
-    assert answers[5]["finalized"] is False
+    finalized_block, justified_block = answers[4], answers[5]
+    assert finalized_block is not None
+    assert finalized_block["root"] == finalized
+    assert finalized_block["finalized"] is True
+    assert justified_block is not None
+    assert justified_block["root"] == justified
+    assert justified_block["finalized"] is False
 
 
 def test_genesis():
@@ -91,6 +96,7 @@ def test_genesis():
     genesis, by_slot, by_state_root = _found(
         ("block", "genesis"), ("block", "0"), ("state", anchor["state_root"])
     )
+    assert genesis is not None
     assert genesis["slot"] == 0
     assert genesis["finalized"] is True
     assert by_slot == genesis

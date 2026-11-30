@@ -121,7 +121,7 @@ def run_case(preset: str, fork: str, handler: str, case: Path) -> None:
         rejections.check_transition(rejected.value, case)
 
 
-def _cases() -> list:
+def _cases() -> list[pytest.ParameterSet]:
     """Every vendored case, as its preset, fork, handler and directory."""
     cases = []
     for pre in sorted(FILES.rglob("pre.ssz_snappy")):
@@ -133,7 +133,7 @@ def _cases() -> list:
     return cases
 
 
-def _archive_cases() -> list:
+def _archive_cases() -> list[pytest.ParameterSet]:
     """Every case of the archives for a handler that EthLib runs there, when the cache is set."""
     if archives.CACHE is None:
         return []

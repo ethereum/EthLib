@@ -27,7 +27,7 @@ CASE_NAMES = {
 SPECIFIED = ["altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze"]
 
 
-def _cases(base: Path) -> list:
+def _cases(base: Path) -> list[tuple[str, str, str, Path]]:
     """Every case under a `tests` directory, as its preset, fork, container and directory."""
     cases = []
     for proof in sorted(base.rglob("light_client/single_merkle_proof/*/*/proof.yaml")):
@@ -95,7 +95,7 @@ def _unpack(preset: str) -> Path:
     return archives.unpack(ARCHIVES[preset], *paths) / "tests"
 
 
-def _archive_cases() -> list:
+def _archive_cases() -> list[pytest.ParameterSet]:
     """Every case of the archives at a specified fork, when the cache is set."""
     if archives.CACHE is None:
         return []

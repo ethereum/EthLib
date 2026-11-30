@@ -11,6 +11,7 @@ from typing import Any, NamedTuple
 import pytest
 
 from ethlib import consensus
+from json_values import as_int, as_str
 from raising import raises
 
 from .containers import FORKS
@@ -68,7 +69,7 @@ class Case(NamedTuple):
     @property
     def genesis(self) -> str:
         """The root of the anchor, which is the genesis block in these cases."""
-        return self.checks[0][1]["head"]["root"]
+        return as_str(self.checks[0][1], "head", "root")
 
     def reads(self) -> list[tuple[int, Check]]:
         """The checks that read the head, with their steps."""
@@ -146,9 +147,8 @@ def _root_at_slot(headers: dict[str, Header], head: str, slot: int, genesis: str
 
 def _head_changed(old: Check, new: Check) -> bool:
     """Whether a head event follows: a new head block, or its payload from empty to full."""
-    return old["root"] != new["root"] or (
-        old.get("payload_status") == 0 and new.get("payload_status") == 1
-    )
+    statuses = (old.get("payload_status"), new.get("payload_status"))
+    return as_str(old, "root") != as_str(new, "root") or statuses == (0, 1)
 
 
 def _expected(fork: str, case: Case, before: Check, after: Check) -> list[dict[str, Any]]:
@@ -299,7 +299,7 @@ def test_fast_confirmation_event(fork: str, path: str) -> None:
         # The run of the rule comes just before the read of its checks.
         assert case.steps[end - 2] == ("fast_confirmation", None)
         # A tick after the run does not move the clock of its event.
-        later: consensus.ForkChoiceStep = ("tick", check["time"] + 10 * SECONDS_PER_SLOT)
+        later: consensus.ForkChoiceStep = ("tick", as_int(check, "time") + 10 * SECONDS_PER_SLOT)
         taken = [*case.steps[:end], later]
         event = _event(consensus.api_fast_confirmation_event(*case.store, taken, **case.options))
         root = check["confirmed_root"]

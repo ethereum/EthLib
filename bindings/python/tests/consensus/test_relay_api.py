@@ -86,7 +86,7 @@ def _constant(text: str) -> int:
     match = UINT_CONSTANT.fullmatch(text)
     assert match, text
     power, plain = match.groups()
-    return 2 ** int(power) if power else int(plain)
+    return 1 << int(power) if power else int(plain)
 
 
 @cache

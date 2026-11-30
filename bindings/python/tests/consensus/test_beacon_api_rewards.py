@@ -23,7 +23,7 @@ FLAG_PARTS = {"source": "source_deltas", "target": "target_deltas", "head": "hea
 WITH_FULL_VOTERS = ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu")
 
 
-def _cases() -> list:
+def _cases() -> list[pytest.ParameterSet]:
     """Every vendored rewards case, as its preset, fork and directory."""
     return [
         pytest.param(*pre.parent.relative_to(FILES).parts[:2], pre.parent, id=str(pre.parent))

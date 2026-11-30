@@ -21,7 +21,7 @@ OVERFLOW = (
 )
 
 
-def _cases(rejected: bool) -> list:
+def _cases(rejected: bool) -> list[pytest.ParameterSet]:
     """The vendored cases that have a post state, or else the rejected ones."""
     cases = []
     for pre in sorted((FILES / "minimal").rglob("pre.ssz_snappy")):

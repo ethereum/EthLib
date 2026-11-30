@@ -30,13 +30,18 @@ WEIGHT_DENOMINATOR = 64
 PARTS = ("attestations", "sync_aggregate", "proposer_slashings", "attester_slashings")
 
 
-def _cases() -> list:
+def _vendored_cases() -> list[tuple[str, Path]]:
     """Every vendored case of the groups that has a post state, as its fork and directory."""
     return [
-        pytest.param(post.parent.relative_to(FILES).parts[1], post.parent, id=str(post.parent))
+        (post.parent.relative_to(FILES).parts[1], post.parent)
         for group in GROUPS
         for post in sorted(FILES.glob(f"minimal/*/{group}/pyspec_tests/*/post.ssz_snappy"))
     ]
+
+
+def _cases() -> list[pytest.ParameterSet]:
+    """Every vendored case of the groups that has a post state, as a parameter of a test."""
+    return [pytest.param(fork, case, id=str(case)) for fork, case in _vendored_cases()]
 
 
 def _read(path: Path) -> bytes:
@@ -137,7 +142,7 @@ def test_balance_checked_with_rewards():
     # Some blocks that the balance check covers pay their proposer for attestations and signatures.
     checked = [
         rewards
-        for fork, case in (param.values for param in _cases())
+        for fork, case in _vendored_cases()
         if fork in BALANCE_FORKS
         for at_slot, block, rewards, _ in _blocks(fork, case)
         if not _credited(
@@ -152,7 +157,7 @@ def test_balance_checked_with_rewards():
 
 
 def test_block_of_another_slot():
-    fork, case = _cases()[0].values
+    fork, case = _vendored_cases()[0]
     block = _read(case / "blocks_0.ssz_snappy")
     state = _read(case / "pre.ssz_snappy")
     slot = int(_json(fork, "SignedBeaconBlock", block)["message"]["slot"])

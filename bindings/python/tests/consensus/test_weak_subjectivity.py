@@ -8,6 +8,8 @@ from py_ecc.bls import G2ProofOfPossession
 from ethlib import consensus
 from raising import raises
 
+from .ssz_bytes import container
+
 GWEI = 10**9
 FAR_FUTURE_EPOCH = 2**64 - 1
 
@@ -69,20 +71,7 @@ _ALTAIR_FIELDS = [
 ]
 
 
-def _container(fields: list, values: dict) -> bytes:
-    """The SSZ bytes of a container: its fixed part with an offset for each variable field."""
-    fixed_size = sum(4 if size is None else size for _, size in fields)
-    fixed, variable = b"", b""
-    for name, size in fields:
-        if size is None:
-            fixed += struct.pack("<I", fixed_size + len(variable))
-            variable += values.get(name, b"")
-        else:
-            fixed += values.get(name, bytes(size))
-    return fixed + variable
-
-
-def _registry(count: int, effective_balance: int) -> dict:
+def _registry(count: int, effective_balance: int) -> dict[str, bytes]:
     """The validators and the balances of `count` equal validators."""
     return {
         "validators": _validator(effective_balance) * count,
@@ -99,18 +88,18 @@ def phase0_state(count: int, effective_balance: int, slot: int = 0, roots=None) 
         for index, root in roots.items():
             block_roots[32 * index : 32 * index + 32] = root
         values["block_roots"] = bytes(block_roots)
-    return _container(_PHASE0_FIELDS, values)
+    return container(_PHASE0_FIELDS, values)
 
 
 def altair_state(count: int, effective_balance: int) -> bytes:
     """The SSZ bytes of a mainnet Altair state with `count` equal validators."""
     # Both sync committees hold the one key of every validator.
-    return _container(
+    return container(
         _ALTAIR_FIELDS, {**_altair_values(count), **_registry(count, effective_balance)}
     )
 
 
-def _altair_values(count: int) -> dict:
+def _altair_values(count: int) -> dict[str, bytes]:
     """The fields that Altair adds, for `count` validators."""
     committee = PUBKEY * 513
     return {
@@ -216,7 +205,7 @@ def test_electra_bound_is_reached():
     # The last validator holds 1 Gwei less, so the total is 65536 * 129 ether less 1 Gwei.
     last = _validator(full - 1)
     registry["validators"] = registry["validators"][:-121] + last
-    state = _container(_ALTAIR_FIELDS, {**_altair_values(count), **registry})
+    state = container(_ALTAIR_FIELDS, {**_altair_values(count), **registry})
     for later in _LATER_FORKS[: _LATER_FORKS.index("pectra") + 1]:
         state = consensus.upgrade_state("mainnet", later, state, verify=False)
     assert consensus.compute_weak_subjectivity_period("mainnet", "pectra", state) == 3558

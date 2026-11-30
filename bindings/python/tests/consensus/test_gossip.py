@@ -33,7 +33,7 @@ GLOAS = [
 HEZE = ["inclusion_list"]
 
 
-def _blobs(count: int) -> list:
+def _blobs(count: int) -> list[str]:
     return [f"blob_sidecar_{i}" for i in range(count)]
 
 
@@ -107,7 +107,7 @@ def test_subnet_for_data_column_sidecar() -> None:
         assert consensus.compute_subnet_for_data_column_sidecar(index) == index % 128
 
 
-def _subscribed(node_id: int, epoch: int, name: str) -> list:
+def _subscribed(node_id: int, epoch: int, name: str) -> list[int]:
     # Mainnet and minimal share these values.
     epochs_per_subscription, subnets_per_node, count, prefix_bits = 256, 2, 64, 6
     node_prefix = node_id >> (256 - prefix_bits)

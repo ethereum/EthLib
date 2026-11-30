@@ -11,6 +11,7 @@ from ethlib import consensus
 from raising import raises
 
 from .containers import FORKS
+from .ssz_bytes import aggregate_signatures
 from .test_beacon_api_blocks import (
     ANCHOR_ROOT,
     BLOCK_ROOT,
@@ -30,7 +31,6 @@ from .test_honest_aggregation import (
     SUBCOMMITTEE_SIZE,
     _attestation_root,
     _committee,
-    aggregate_signatures,
     contribution,
     electra_attestation,
     message,
