@@ -341,16 +341,10 @@ noncomputable def explicitGlobalChainKeygen :
 
 theorem evalDist_actualGlobalChainKeygen_eq_explicit :
     actualGlobalChainKeygen =ᵈ explicitGlobalChainKeygen := by
-  have hlift : ∀ {α : Type} (computation : ProbComp α),
-      (simulateQ romImpl (liftM computation)).run ∅ =
-        (fun value => (value, ∅)) <$> computation := fun computation => by
-    simpa only [romImpl] using
-      (roSim.run_liftM (randomOracle : QueryImpl HashSpec
-        (StateT (QueryCache HashSpec) ProbComp)) computation ∅)
   unfold actualGlobalChainKeygen explicitGlobalChainKeygen Concrete.keygen
     Concrete.sampleChainStarts
   simp only [simulateQ_bind, StateT.run_bind, simulateQ_pure, StateT.run_pure, bind_assoc,
-    pure_bind, hlift, map_eq_bind_pure_comp, Function.comp_apply]
+    pure_bind, lift_sample_romImpl, map_eq_bind_pure_comp, Function.comp_apply]
   apply EvalDistEq.bind_right
   intro parameter
   apply EvalDistEq.bind_right

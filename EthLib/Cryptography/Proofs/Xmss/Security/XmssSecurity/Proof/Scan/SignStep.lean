@@ -41,20 +41,11 @@ theorem sign_select_le (leafIndex : LeafIndex) (message : Message) (cache : Quer
     (ρ : Randomness) (hy : IsHit cache secretKey.parameter leafIndex (message, ρ)) :
     Pr{let r ← (simulateQ romImpl (Concrete.scheme.sign secretKey leafIndex message)).run cache}[∃ s, r.1 = some s ∧ s.randomness = ρ] ≤
       W cache secretKey.parameter leafIndex (message, ρ) * ((2 ^ digestBits : ℕ) : ℝ≥0∞)⁻¹ := by
-  have hsample :
-      (simulateQ romImpl (liftM Concrete.signingRandomness)).run cache =
-        (fun base => (base, cache)) <$> Concrete.signingRandomness := by
-    change (simulateQ (unifFwdImpl HashSpec +
-        (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp)))
-      (liftM Concrete.signingRandomness)).run cache = _
-    exact roSim.run_liftM (hashSpec := HashSpec)
-      (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp))
-      Concrete.signingRandomness cache
   have hstatus : Scan.scanStatus secretKey leafIndex message cache ρ = .hit := by
     rw [scanStatus_eq]; exact (isHit_iff (message, ρ)).mp hy
   change Pr{let x ← ((simulateQ romImpl (Concrete.precomputedCappedSign secretKey leafIndex message)).run
     cache)}[∃ s, x.1 = some s ∧ s.randomness = ρ] ≤ _
-  rw [Concrete.precomputedCappedSign, simulateQ_bind, StateT.run_bind, hsample,
+  rw [Concrete.precomputedCappedSign, simulateQ_bind, StateT.run_bind, lift_sample_romImpl,
     Concrete.signingRandomness_eq, bind_map_left]
   refine le_trans ?_ (Scan.selection_uniform_eq secretKey leafIndex message cache ρ hstatus).le |>.trans
     (le_of_eq ?_)
