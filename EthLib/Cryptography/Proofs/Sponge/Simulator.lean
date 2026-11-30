@@ -46,6 +46,21 @@ abbrev SimState.recordRooted (σ : SimState Dg E C) (x y : SpongeState Dg E C)
     (β : List (Dg × E)) : SimState Dg E C :=
   ⟨(x, y) :: σ.edges, (y, β) :: σ.chains⟩
 
+/-- The state after the answer `x` to an inverse query at `y`.
+
+The pair is recorded only when no recorded pair ends at `y`. -/
+def SimState.recordInv [DecidableEq Dg] [DecidableEq E] [DecidableEq C] (σ : SimState Dg E C)
+    (x y : SpongeState Dg E C) : SimState Dg E C :=
+  match (σ.edges.map Prod.swap).lookup y with
+  | some _ => σ
+  | none => σ.record x y
+
+/-- At an inverse query with no recorded pair, the simulator records the new pair. -/
+theorem SimState.recordInv_of_lookup_eq_none [DecidableEq Dg] [DecidableEq E] [DecidableEq C]
+    {σ : SimState Dg E C} {x y : SpongeState Dg E C}
+    (h : (σ.edges.map Prod.swap).lookup y = none) : σ.recordInv x y = σ.record x y := by
+  simp [SimState.recordInv, h]
+
 /-- The first rooted state whose capacity is that of `x`, with its path. -/
 def chainOf [DecidableEq C] (chains : List (SpongeState Dg E C × List (Dg × E)))
     (x : SpongeState Dg E C) : Option (SpongeState Dg E C × List (Dg × E)) :=
@@ -142,6 +157,28 @@ def SimState.recordFwd (σ : SimState Dg E C) (x y : SpongeState Dg E C) : SimSt
     | some (s, β) => σ.recordRooted x y (β ++ [blockTo s x])
     | none => σ.record x y
 
+/-- The messages whose paddings the simulator has rooted, each with the digest part of its state. -/
+noncomputable def SimState.paths (P : Padding Msg (Dg × E)) (σ : SimState Dg E C) :
+    List (Msg × Dg) :=
+  σ.chains.filterMap fun p => (P.unpad p.2).map fun m => (m, p.1.1.1)
+
+omit [SampleableType Dg] [SampleableType E] [SampleableType C] in
+/-- An input with no pair after a forward query at `x` had none before, and is not `x`. -/
+theorem lookup_recordFwd_eq_none {σ : SimState Dg E C} {x y x' : SpongeState Dg E C}
+    (h : (σ.recordFwd x y).edges.lookup x' = none) : σ.edges.lookup x' = none ∧ x' ≠ x := by
+  unfold SimState.recordFwd at h
+  split at h
+  · next hx =>
+    refine ⟨h, fun hx' => ?_⟩
+    subst hx'
+    simp [hx] at h
+  · split at h <;>
+    · by_cases hx' : x' = x
+      · subst hx'
+        simp [List.lookup] at h
+      · simp only [List.lookup, beq_false_of_ne hx'] at h
+        exact ⟨h, hx'⟩
+
 /-- **The simulator of the sponge, for any random oracles beside coins.**
 
 A query recorded in its direction gets the recorded answer again.
@@ -170,7 +207,7 @@ noncomputable def simulatorWith {ι : Type} {hs : OracleSpec ι}
     | some x => pure (x, σ)
     | none => do
       let x ← (liftM ($ᵗ (SpongeState Dg E C)) : OracleComp (unifSpec + hs) _)
-      pure (x, σ.record x y)
+      pure (x, σ.recordInv x y)
 
 /-- **The simulator of the sponge.**
 

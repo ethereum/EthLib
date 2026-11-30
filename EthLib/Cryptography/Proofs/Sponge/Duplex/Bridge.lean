@@ -130,7 +130,7 @@ noncomputable def invStep (y : SpongeState Dg E C) (s : FState Msg Dg E C) :
     ProbComp (SpongeState Dg E C × FState Msg Dg E C) :=
   match (s.1.edges.map Prod.swap).lookup y with
   | some x => pure (x, s)
-  | none => (fun x => (x, (s.1.record x y, s.2))) <$> ($ᵗ (SpongeState Dg E C))
+  | none => (fun x => (x, (s.1.recordInv x y, s.2))) <$> ($ᵗ (SpongeState Dg E C))
 
 /-- A forward query of the simulator under the random oracles. -/
 theorem duplexSimulator_fwd_run (x : SpongeState Dg E C) (s : FState Msg Dg E C) :
@@ -274,8 +274,10 @@ theorem fDom_invStep {y : SpongeState Dg E C} {s : FState Msg Dg E C} (hF : FDom
   · simp only [support_pure, Set.mem_singleton_iff] at hz
     subst hz
     exact hF
-  · simp only [support_map, Set.mem_image] at hz
+  · next hy =>
+    simp only [support_map, Set.mem_image] at hz
     obtain ⟨x, -, rfl⟩ := hz
+    rw [SimState.recordInv_of_lookup_eq_none hy]
     intro x' hx'
     obtain ⟨e, he, rfl⟩ := List.mem_map.mp (hF x' hx')
     exact List.mem_map.mpr ⟨e, List.mem_cons_of_mem _ he, rfl⟩

@@ -50,6 +50,7 @@ public import EthLib.Cryptography.Proofs.IndependentOutside
 public import EthLib.Cryptography.Proofs.OneCallPermutation
 public import EthLib.Cryptography.Proofs.Indifferentiability
 public import EthLib.Cryptography.Proofs.Sponge.Simulator
+public import EthLib.Cryptography.Proofs.Sponge.Replay
 public import EthLib.Cryptography.Proofs.Sponge.Absorb
 public import EthLib.Cryptography.Proofs.Sponge.Games
 public import EthLib.Cryptography.Proofs.Sponge.Support
@@ -75,6 +76,7 @@ public import EthLib.Cryptography.Proofs.Sponge.Duplex.Collision
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Disagree
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Indifferentiability
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Transfer
+public import EthLib.Cryptography.Proofs.Sponge.Duplex.Paths
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Relabel
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.RelabelGame
 public import EthLib.Cryptography.Proofs.TaggedLazyPermutation

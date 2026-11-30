@@ -125,6 +125,13 @@ noncomputable def unpad : List Blk → Option Msg := Function.partialInv P.pad
 theorem unpad_eq_some_iff (β : List Blk) (m : Msg) : P.unpad β = some m ↔ P.pad m = β :=
   P.pad_injective.isPartialInv m β
 
+/-- The empty list pads no message. -/
+@[simp]
+theorem unpad_nil : P.unpad [] = none := by
+  rcases Option.eq_none_or_eq_some (P.unpad []) with h | ⟨m, h⟩
+  · exact h
+  · exact absurd ((P.unpad_eq_some_iff _ m).1 h) (P.pad_ne_nil m)
+
 /-- The decoder inverts the padding. -/
 @[simp] theorem unpad_pad (m : Msg) : P.unpad (P.pad m) = some m :=
   (P.unpad_eq_some_iff _ m).2 rfl
