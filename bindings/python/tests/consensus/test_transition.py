@@ -303,6 +303,7 @@ def test_verify_must_be_a_bool(verify):
 
 def test_configuration_must_be_a_dict():
     with raises(consensus.TransitionError, "configuration: expected a dict") as info:
+        # A wrong type on purpose: the test asserts the runtime rejection.
         consensus.process_slots("minimal", "phase0", _phase0_pre(), 1, [1])  # ty: ignore[invalid-argument-type]
     assert info.value.code == 0
 

@@ -222,6 +222,7 @@ def test_eth1_data_of_another_length():
 def test_eth1_data_must_be_bytes():
     state = state_at("phase0", ONE_COMMITTEE, genesis_time=GENESIS_TIME, slot=SLOT)
     with raises(TypeError, "cannot pass a value of type bytearray to Lean"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
         consensus.get_eth1_vote("mainnet", "phase0", state, [(0, bytearray(eth1_data(1, 1)))])  # ty: ignore[invalid-argument-type]
 
 

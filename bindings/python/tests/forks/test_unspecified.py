@@ -14,6 +14,7 @@ from ethlib.precompiles import price, run
 from ethlib.serialization import rlp
 from ethlib.state import rewards_root, withdrawals_root
 from raising import raises
+from rlp_items import as_list
 
 _REPO = Path(__file__).resolve().parents[4]
 _FILE = _REPO / "tests" / "execution" / "blocks" / "blockchain_tests.json"
@@ -23,14 +24,14 @@ _CASES = json.loads(_FILE.read_text())
 AMSTERDAM_BLOCK = next(
     bytes.fromhex(c["rlp"]) for c in _CASES if c["network"] == "Amsterdam" and c["block"] == 0
 )
-HEADER = rlp.encode(rlp.decode(AMSTERDAM_BLOCK)[0])
+HEADER = rlp.encode(as_list(rlp.decode(AMSTERDAM_BLOCK))[0])
 
 # The first typed transaction of a Prague block, a form that Amsterdam keeps.
 TRANSACTION = next(
     t
     for c in _CASES
     if c["network"] == "Prague"
-    for t in rlp.decode(bytes.fromhex(c["rlp"]))[1]
+    for t in as_list(rlp.decode(bytes.fromhex(c["rlp"])), 1)
     if isinstance(t, bytes)
 )
 

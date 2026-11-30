@@ -157,6 +157,7 @@ def test_rejects_invalid_path(path: str, code: int, message: str) -> None:
 def test_rejects_wrong_types() -> None:
     parent = (1).to_bytes(32, "big")
     with raises(bls.BlsError, "expected bytes"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
         bls.derive_master_sk("seed")  # ty: ignore[invalid-argument-type]
     with raises(bls.BlsError, "expected bytes"):
         bls.derive_child_sk(1, 0)  # ty: ignore[invalid-argument-type]

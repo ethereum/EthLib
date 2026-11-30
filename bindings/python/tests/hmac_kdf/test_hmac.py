@@ -203,6 +203,7 @@ def test_concat_kdf_blocks() -> None:
 
 def test_rejects_non_bytes() -> None:
     with raises(TypeError, "key must be bytes"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
         hmac_sha256("key", b"message")  # ty: ignore[invalid-argument-type]
     with raises(TypeError, "message must be bytes"):
         hmac_sha256(b"key", "message")  # ty: ignore[invalid-argument-type]

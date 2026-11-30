@@ -6,7 +6,9 @@ from ethlib.cryptography.keccak import keccak256
 from ethlib.errors import BlockError
 from ethlib.execution.pow import validate_ommers
 from ethlib.serialization import rlp
+from ethlib.serialization.rlp import Item
 from raising import raises
+from rlp_items import as_bytes, as_int, as_list
 
 from .test_blocks import CASES
 
@@ -19,22 +21,23 @@ _CHAIN = sorted(
     (c for c in CASES if c["network"] == "Frontier"),
     key=lambda c: -1 if c["block"] == "genesis" else c["block"],
 )
-BLOCKS = [rlp.decode(bytes.fromhex(c["rlp"])) for c in _CHAIN]
+BLOCKS = [as_list(rlp.decode(bytes.fromhex(c["rlp"]))) for c in _CHAIN]
+HEADERS = [as_list(block[0]) for block in BLOCKS]
 
 FORK = "frontier"
 
 
-def _with_coinbase(header: list, byte: int) -> list:
+def _with_coinbase(header: list[Item], byte: int) -> list[Item]:
     """The header with another beneficiary, so another hash, and still a valid header."""
     header = list(header)
     header[2] = bytes([byte]) * 20
     return header
 
 
-def _block(ommers: list, ommers_hash: bytes | None = None) -> bytes:
+def _block(ommers: list[Item], ommers_hash: bytes | None = None) -> bytes:
     """The last block of the chain, holding `ommers`, with their hash in its header."""
-    header, transactions, _ = BLOCKS[3]
-    header = list(header)
+    _, transactions, _ = BLOCKS[3]
+    header = list(HEADERS[3])
     header[1] = keccak256(rlp.encode(ommers)) if ommers_hash is None else ommers_hash
     return rlp.encode([header, transactions, ommers])
 
@@ -43,10 +46,10 @@ def _block(ommers: list, ommers_hash: bytes | None = None) -> bytes:
 RECENT = [rlp.encode(b) for b in BLOCKS[:3]]
 
 # An ommer: block 2 of the chain, at the same height and with the same parent, mined by another.
-OMMER = _with_coinbase(BLOCKS[2][0], 0x11)
+OMMER = _with_coinbase(HEADERS[2], 0x11)
 
 
-def _hash(header: list) -> str:
+def _hash(header: list[Item]) -> str:
     """The hash of a header, as an error message writes it."""
     return "0x" + keccak256(rlp.encode(header)).hex()
 
@@ -60,7 +63,7 @@ def _code(recent: list[bytes], block: bytes, error: str) -> int:
 
 
 def test_chain_is_frontier_genesis_and_three_blocks() -> None:
-    assert [int.from_bytes(b[0][8], "big") for b in BLOCKS] == [0, 1, 2, 3]
+    assert [as_int(h[8]) for h in HEADERS] == [0, 1, 2, 3]
 
 
 def test_no_ommer_passes() -> None:
@@ -73,21 +76,21 @@ def test_one_ommer_passes() -> None:
 
 def test_two_ommers_pass() -> None:
     assert validate_ommers(
-        FORK, RECENT, _block([OMMER, _with_coinbase(BLOCKS[2][0], 0x22)]), check_seal=False
+        FORK, RECENT, _block([OMMER, _with_coinbase(HEADERS[2], 0x22)]), check_seal=False
     )
 
 
 def test_wrong_ommers_hash() -> None:
     # The header keeps the hash of no ommer, and the block holds one.
-    expected, actual = BLOCKS[3][0][1].hex(), keccak256(rlp.encode([OMMER])).hex()
+    expected, actual = as_bytes(HEADERS[3][1]).hex(), keccak256(rlp.encode([OMMER])).hex()
     error = f"wrongOmmersHash (expected := 0x{expected}) (actual := 0x{actual})"
-    assert _code(RECENT, _block([OMMER], ommers_hash=BLOCKS[3][0][1]), error) == 231
+    assert _code(RECENT, _block([OMMER], ommers_hash=as_bytes(HEADERS[3][1])), error) == 231
 
 
 def test_ommer_as_old_as_the_block() -> None:
     # An ommer at the block's own height is out of range.
     error = "numberOutOfRange (number := 3) (blockNumber := 3)"
-    assert _code(RECENT, _block([_with_coinbase(BLOCKS[3][0], 0x11)]), error) == 232
+    assert _code(RECENT, _block([_with_coinbase(HEADERS[3], 0x11)]), error) == 232
 
 
 def test_ommer_without_its_parent_in_the_recent_chain() -> None:
@@ -98,7 +101,7 @@ def test_ommer_without_its_parent_in_the_recent_chain() -> None:
 def test_ommer_that_is_not_a_valid_header() -> None:
     # A difficulty raised by one breaks the difficulty rule.
     ommer = list(OMMER)
-    ommer[7] = (int.from_bytes(ommer[7], "big") + 1).to_bytes(3, "big")
+    ommer[7] = (as_int(ommer[7]) + 1).to_bytes(3, "big")
     error = (
         "invalidHeader (EthLib.Execution.Blocks.BlockError.wrongDifficulty "
         "(expected := 131200) (actual := 131201))"
@@ -107,7 +110,7 @@ def test_ommer_that_is_not_a_valid_header() -> None:
 
 
 def test_three_ommers() -> None:
-    ommers = [_with_coinbase(BLOCKS[2][0], b) for b in (0x11, 0x22, 0x33)]
+    ommers: list[Item] = [_with_coinbase(HEADERS[2], b) for b in (0x11, 0x22, 0x33)]
     assert _code(RECENT, _block(ommers), "tooManyOmmers (count := 3)") == 235
 
 
@@ -117,8 +120,8 @@ def test_one_ommer_twice() -> None:
 
 
 def test_ommer_that_is_a_block_of_the_chain() -> None:
-    error = f"ommerInChain (hash := {_hash(BLOCKS[2][0])})"
-    assert _code(RECENT, _block([BLOCKS[2][0]]), error) == 237
+    error = f"ommerInChain (hash := {_hash(HEADERS[2])})"
+    assert _code(RECENT, _block([HEADERS[2]]), error) == 237
 
 
 def test_ommer_already_included_by_a_recent_block() -> None:

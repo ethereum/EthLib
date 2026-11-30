@@ -8,9 +8,10 @@ from typing import TypeAlias
 
 from ethlib.cryptography import keccak
 from ethlib.serialization import rlp
+from rlp_items import as_bytes, as_list
 
 # A node as its parent holds it: the RLP structure of a short node, or the hash of a long one.
-Node: TypeAlias = "bytes | list[Node]"
+Node: TypeAlias = rlp.Item
 
 
 def nibbles(key: bytes) -> list[int]:
@@ -86,12 +87,13 @@ class Trie:
                 # The root of the empty trie is the encoding of the empty string.
                 if not node:
                     return out
-            if len(node) == 17:
-                node, path = node[path[0]], path[1:]
+            items = as_list(node)
+            if len(items) == 17:
+                node, path = items[path[0]], path[1:]
                 continue
             # A leaf or an extension: its path follows the flag nibble and its padding.
-            compact = nibbles(node[0])
+            compact = nibbles(as_bytes(items[0]))
             segment = compact[2 - compact[0] % 2 :]
             if compact[0] >= 2 or path[: len(segment)] != segment:
                 return out
-            node, path = node[1], path[len(segment) :]
+            node, path = items[1], path[len(segment) :]

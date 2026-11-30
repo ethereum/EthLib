@@ -59,4 +59,5 @@ def test_zlib() -> None:
 
 def test_rejects_non_bytes() -> None:
     with raises(BindingError, "expected bytes"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
         crc32.digest("abc")  # ty: ignore[invalid-argument-type]

@@ -14,6 +14,7 @@ import pytest
 
 from ethlib.serialization import rlp
 from raising import raises
+from rlp_items import as_list
 
 from . import catalogue, gas_coverage, legacy, runners
 from .catalogue import Case
@@ -736,8 +737,8 @@ def test_corrupt_pinned_block_root_discards_events(archive, observer, field, err
 
     def corrupt_amsterdam(payload):
         if payload["fork"] == "glamsterdam":
-            block = rlp.decode(bytes.fromhex(payload["block"]))
-            block[0][runners.HEADER_FIELDS.index(field)] = corrupted
+            block = as_list(rlp.decode(bytes.fromhex(payload["block"])))
+            as_list(block[0])[runners.HEADER_FIELDS.index(field)] = corrupted
             payload = {**payload, "block": rlp.encode(block).hex()}
         return observer(payload)
 

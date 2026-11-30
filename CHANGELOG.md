@@ -1458,6 +1458,11 @@ Not yet released.
   A proof that unfolds `hMsg` now also unfolds `hMsgCalls`.
   `Sphincs.Internal.digits` is `Sphincs.digits`, since statements about the target-sum code read the digits of a digest.
 
+- In Python, `serialization.rlp.decode` returns an `rlp.Item`, a byte string or a list of items, where it returned `Any`.
+  `rlp.decode_as` returns the type of its kind: `int` for `nat`, `u256` and `uint64`, `bool` for `bool`, `bytes` for `address`, `bytes | None` for `recipient` and `list[int]` for `list_nat`.
+  The kind must be one of these seven literals: any other kind, or a kind typed only as `str`, is now a type error.
+  Only type checkers see the change: a caller narrows a decoded item to a list or to bytes, with `isinstance` or `match`, before it indexes it.
+
 - In Python, `execution.blocks.state_transition` returns the state root and the state after the block as bytes.
   That state is the RLP list of its accounts, which the `state` argument of the next block takes.
   It returned the decoded accounts, which a caller encoded again to run the next block.

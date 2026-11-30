@@ -26,7 +26,7 @@ WRAPPERS = {
 SIMPLE_RESULTS = {
     "bool": ("except_into_pybool", "Py_RETURN_TRUE"),
     "int": ("except_into_pyint", "PyLong_From"),
-    "Any": ("except_into_pyitem",),
+    "Item": ("except_into_pyitem",),
     "None": ("Py_None", "Py_RETURN_NONE"),
     "tuple": ("PyTuple_Pack",),
 }

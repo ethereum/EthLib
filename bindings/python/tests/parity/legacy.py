@@ -16,8 +16,10 @@ from ethlib.errors import BlockError
 from ethlib.execution import blocks
 from ethlib.execution.pow import validate_ommers
 from ethlib.serialization import rlp
+from ethlib.serialization.rlp import Item
 from ethlib.state import dao_fork_root, rewards_root, state_root
 from raising import raises
+from rlp_items import as_bytes, as_int, as_list
 from state.test_dao_fork import DAO_ACCOUNTS, DAO_RECOVERY
 
 from .catalogue import LEGACY_FORKS, Case
@@ -113,7 +115,7 @@ class Block:
     @property
     def parent_hash(self) -> str:
         """The parent hash, in the hexadecimal form of the fixtures."""
-        return "0x" + rlp.decode(self.header)[0].hex()
+        return "0x" + as_bytes(rlp.decode(self.header), 0).hex()
 
 
 # A file of state tests in blockchain form can hold hundreds of megabytes, so few stay in memory.
@@ -197,16 +199,16 @@ def _header_error(
     # An ommer with a wrong number then fails against a block that is not its parent.
     # It fails at the first check that this block breaks.
     assert codes & {207}, message
-    headers = {_number(b[0]): b[0] for b in map(rlp.decode, recent(chain, parent))}
+    headers = {_number(h): h for h in (as_list(rlp.decode(b), 0) for b in recent(chain, parent))}
     assert any(
         _number(ommer) - 1 in headers
         and ommer[0] != blocks.header_hash(block.fork, rlp.encode(headers[_number(ommer) - 1]))
-        for ommer in rlp.decode(block.block)[2]
+        for ommer in map(as_list, as_list(rlp.decode(block.block), 2))
     ), message
 
 
-def _number(header: list) -> int:
-    return int.from_bytes(header[8], "big")
+def _number(header: list[Item]) -> int:
+    return as_int(header[8])
 
 
 def run_headers(root: Path, case: Case) -> None:
@@ -220,8 +222,8 @@ def run_headers(root: Path, case: Case) -> None:
     for data, entry in entries:
         data = bytes.fromhex(data.removeprefix("0x"))
         expected = exception(network, entry) if entry else None
-        fields = rlp.decode(data)[0]
-        fork = fork_at(network, int.from_bytes(fields[8], "big"))
+        fields = as_list(rlp.decode(data), 0)
+        fork = fork_at(network, _number(fields))
         header = rlp.encode(fields)
         if len(fields) != header_fields(fork):
             # A header in the form of another fork decodes at no fork that its number runs.
@@ -300,13 +302,14 @@ def _quantity(n: int) -> bytes:
     return n.to_bytes((n.bit_length() + 7) // 8, "big")
 
 
-def _rewards(fork: str, block: list) -> Counter:
+def _rewards(fork: str, block: list[Item]) -> Counter:
     """The rewards of a block by address, as section 11.3 of the Yellow Paper gives them."""
-    header, _, ommers = block
+    header_item, _, ommers_item = block
+    header, ommers = as_list(header_item), as_list(ommers_item)
     reward, number = _block_reward(fork), _number(header)
-    paid = Counter({header[2]: reward + len(ommers) * (reward // 32)})
-    for ommer in ommers:
-        paid[ommer[2]] += (8 - (number - _number(ommer))) * reward // 8
+    paid = Counter({as_bytes(header[2]): reward + len(ommers) * (reward // 32)})
+    for ommer in map(as_list, ommers):
+        paid[as_bytes(ommer[2])] += (8 - (number - _number(ommer))) * reward // 8
     return paid
 
 
@@ -318,11 +321,12 @@ def run_ommers(root: Path, case: Case) -> None:
     checked = 0
     for data, entry in [(test["genesisRLP"], None)] + [(e["rlp"], e) for e in test["blocks"]]:
         data = bytes.fromhex(data.removeprefix("0x"))
-        decoded = rlp.decode(data)
-        fork = fork_at(network, _number(decoded[0]))
-        if len(decoded[0]) != header_fields(fork):
+        decoded = as_list(rlp.decode(data))
+        header_items = as_list(decoded[0])
+        fork = fork_at(network, _number(header_items))
+        if len(header_items) != header_fields(fork):
             continue
-        header = rlp.encode(decoded[0])
+        header = rlp.encode(header_items)
         block = Block(fork, "0x" + blocks.header_hash(fork, header).hex(), header, data)
         if entry is None:
             chain[block.hash] = block
@@ -356,28 +360,29 @@ def _state(balances: Counter) -> bytes:
     )
 
 
-def _check_rewards(network: str, decoded: list, data: bytes) -> None:
+def _check_rewards(network: str, decoded: list[Item], data: bytes) -> None:
     # From a state with no account, the rewards create one account for each address they pay.
-    fork = fork_at(network, _number(decoded[0]))
+    fork = fork_at(network, _number(as_list(decoded[0])))
     paid = _rewards(fork, decoded)
     assert rewards_root(chain_forks(network), _state(Counter()), data) == state_root(_state(paid))
 
 
-def _fee(fork: str, decoded: list) -> int | None:
+def _fee(fork: str, decoded: list[Item]) -> int | None:
     """
     The fees of a block's miner, or `None` when the header and transactions do not give them.
 
     Before London, legacy transactions that share one gas price pay the gas used at that price.
     """
-    header, transactions, _ = decoded
+    header_item, transactions_item, _ = decoded
+    header, transactions = as_list(header_item), as_list(transactions_item)
     if not transactions:
         return 0
     if fork == "london" or not all(isinstance(tx, list) for tx in transactions):
         return None
-    prices = {tx[1] for tx in transactions}
+    prices = {as_bytes(tx, 1) for tx in transactions}
     if len(prices) != 1:
         return None
-    return int.from_bytes(header[10], "big") * int.from_bytes(prices.pop(), "big")
+    return as_int(header[10]) * int.from_bytes(prices.pop(), "big")
 
 
 def _check_post_state(test: dict, chain: dict[str, Block]) -> None:
@@ -391,20 +396,21 @@ def _check_post_state(test: dict, chain: dict[str, Block]) -> None:
     while head in chain and chain[head].parent_hash in chain:
         canonical.append(chain[head])
         head = chain[head].parent_hash
-    if "postState" not in test or not any(rlp.decode(b.block)[2] for b in canonical):
+    if "postState" not in test or not any(as_list(rlp.decode(b.block))[2] for b in canonical):
         return
     pre = {bytes.fromhex(a[2:]): int(v["balance"], 16) for a, v in test["pre"].items()}
     post = {bytes.fromhex(a[2:]): int(v["balance"], 16) for a, v in test["postState"].items()}
     paid, fees, recipients, miners = Counter(), Counter(), set(), set()
     fees_known = True
     for b in canonical:
-        decoded = rlp.decode(b.block)
+        decoded = as_list(rlp.decode(b.block))
+        miner = as_bytes(decoded[0], 2)
         paid += _rewards(b.fork, decoded)
-        miners.add(decoded[0][2])
-        recipients |= {tx[3] for tx in decoded[1] if isinstance(tx, list)}
+        miners.add(miner)
+        recipients |= {as_bytes(tx[3]) for tx in as_list(decoded[1]) if isinstance(tx, list)}
         fee = _fee(b.fork, decoded)
         fees_known = fees_known and fee is not None
-        fees[decoded[0][2]] += fee or 0
+        fees[miner] += fee or 0
     anchored = 0
     for address, value in paid.items():
         if address in recipients:
@@ -459,9 +465,10 @@ def run_dao(root: Path, case: Case) -> None:
     checked = 0
     for data, entry in [(test["genesisRLP"], None)] + [(e["rlp"], e) for e in test["blocks"]]:
         data = bytes.fromhex(data.removeprefix("0x"))
-        decoded = rlp.decode(data)
-        fork = fork_at(network, _number(decoded[0]))
-        header = rlp.encode(decoded[0])
+        decoded = as_list(rlp.decode(data))
+        header_items = as_list(decoded[0])
+        fork = fork_at(network, _number(header_items))
+        header = rlp.encode(header_items)
         block = Block(fork, "0x" + blocks.header_hash(fork, header).hex(), header, data)
         expected = exception(network, entry) if entry else None
         if expected not in (None, DAO_EXTRA_DATA):
@@ -476,7 +483,7 @@ def run_dao(root: Path, case: Case) -> None:
                 except BlockError as error:
                     assert error.code == OMMER_DAO_EXTRA_DATA, str(error)
                     valid = False
-            assert valid == (expected is None), (_number(decoded[0]), expected)
+            assert valid == (expected is None), (_number(header_items), expected)
             checked += 1
         if expected is None:
             chain[block.hash] = block
@@ -484,10 +491,10 @@ def run_dao(root: Path, case: Case) -> None:
     # No transaction pays a DAO account or the recovery contract.
     # So only the fork moves their ether.
     paid = {
-        tx[3]
+        as_bytes(tx[3])
         for entry in test["blocks"]
         if "blockHeader" in entry
-        for tx in rlp.decode(bytes.fromhex(entry["rlp"].removeprefix("0x")))[1]
+        for tx in as_list(rlp.decode(bytes.fromhex(entry["rlp"].removeprefix("0x"))), 1)
         if isinstance(tx, list)
     }
     assert not paid & (set(DAO_ACCOUNTS) | {DAO_RECOVERY})
@@ -635,7 +642,7 @@ def run_blockchain(root: Path, case: Case, *, transition: BlockTransition = adva
     test = fixture(root, case)
     network = test["network"]
     config = chain_config(network)
-    genesis = rlp.decode(bytes.fromhex(test["genesisRLP"].removeprefix("0x")))[0]
+    genesis = as_list(rlp.decode(bytes.fromhex(test["genesisRLP"].removeprefix("0x"))), 0)
     # Each valid block by its hash, with three values:
     # - the state after it
     # - the recent blocks that end with it
@@ -644,7 +651,7 @@ def run_blockchain(root: Path, case: Case, *, transition: BlockTransition = adva
         keccak256(rlp.encode(genesis)): (
             _pre_state(test["pre"]),
             [(fork_at(network, 0), rlp.encode(genesis), [])],
-            int.from_bytes(genesis[7], "big"),
+            as_int(genesis[7]),
         )
     }
     head = next(iter(chains))
@@ -652,11 +659,12 @@ def run_blockchain(root: Path, case: Case, *, transition: BlockTransition = adva
         expected = exception(network, entry)
         raw = bytes.fromhex(entry["rlp"].removeprefix("0x"))
         try:
-            item = rlp.decode(raw)
-            header, ommers = item[0], item[2]
-            number, parent = _number(header), chains.get(bytes(header[0]))
+            item = as_list(rlp.decode(raw))
+            header, ommers = as_list(item[0]), as_list(item[2])
+            number, parent = _number(header), chains.get(as_bytes(header[0]))
         except (IndexError, TypeError, ValueError):
             # A block whose header, number or parent cannot be read is invalid.
+            # A part of the wrong shape cannot be read either: the helpers raise TypeError for it.
             assert expected is not None, entry
             # The block runs on the head of the chain, at the fork of the head.
             # That fork sets how many parts the decoder expects, and so the error it reports.
@@ -699,7 +707,7 @@ def run_blockchain(root: Path, case: Case, *, transition: BlockTransition = adva
         recent_blocks = recent_blocks + [
             (fork, rlp.encode(header), [rlp.encode(o) for o in ommers])
         ]
-        difficulty += int.from_bytes(header[7], "big")
+        difficulty += as_int(header[7])
         chains[block_hash] = (state, recent_blocks[-256:], difficulty)
         # The head moves only to a chain of strictly more total difficulty.
         if difficulty > chains[head][2]:

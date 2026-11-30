@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -159,6 +160,35 @@ def test_word_list_rejected() -> None:
         rlp.decode_as("u256", bytes.fromhex("c20102"))
 
 
+def test_uint64() -> None:
+    # 82 04 00 holds 1024, which fits in 64 bits.
+    assert rlp.decode_as("uint64", bytes.fromhex("820400")) == 1024
+    # 88 then 8 bytes ff holds 2^64 - 1, the largest 64-bit integer.
+    assert rlp.decode_as("uint64", bytes.fromhex("88" + "ff" * 8)) == 2**64 - 1
+
+
+def test_address() -> None:
+    # 94 is the prefix of a 20-byte string, here the bytes 1 to 20.
+    address = bytes(range(1, 21))
+    decoded = rlp.decode_as("address", bytes([0x94]) + address)
+    assert type(decoded) is bytes
+    assert decoded == address
+
+
+@pytest.mark.parametrize(
+    ("data", "fault"),
+    [
+        # 80, the empty byte string, is a recipient but no address.
+        pytest.param("80", "wrongLength 20 0", id="empty"),
+        # 95 then 21 bytes is one byte too long for an address.
+        pytest.param("95" + "01" * 21, "wrongLength 20 21", id="21-bytes"),
+    ],
+)
+def test_address_rejected(data: str, fault: str) -> None:
+    with raises(ValueError, _REJECTED + fault):
+        rlp.decode_as("address", bytes.fromhex(data))
+
+
 def test_bool() -> None:
     assert rlp.decode_as("bool", bytes.fromhex("80")) is False
     assert rlp.decode_as("bool", bytes.fromhex("01")) is True
@@ -205,11 +235,32 @@ def test_list_nat() -> None:
 
 def test_unknown_kind_rejected() -> None:
     with raises(ValueError, "unknown RLP type"):
-        rlp.decode_as("float", bytes.fromhex("80"))
+        # A wrong type on purpose: the test asserts the runtime rejection.
+        rlp.decode_as("float", bytes.fromhex("80"))  # ty: ignore[no-matching-overload]
 
 
 def test_kind_is_a_str() -> None:
     # The kind is read in Lean, so a kind given as bytes fails there with code 0.
     with raises(rlp.RlpError, "expected a str") as info:
-        rlp.decode_as(b"nat", bytes.fromhex("80"))  # ty: ignore[invalid-argument-type]
+        # A wrong type on purpose: the test asserts the runtime rejection.
+        rlp.decode_as(b"nat", bytes.fromhex("80"))  # ty: ignore[no-matching-overload]
     assert info.value.code == 0
+
+
+# The type checker checks what each overload returns.
+# These lines never run, since the suites also run on Python 3.10, which lacks `assert_type`.
+if TYPE_CHECKING:
+    from typing import assert_type
+
+    def check_overloads(kind: str) -> None:
+        """Each kind reads as the Python type of its values, and a decoded value as an item."""
+        # A kind typed only as str matches no overload, so it stays a type error.
+        rlp.decode_as(kind, b"\x80")  # ty: ignore[no-matching-overload]
+        assert_type(rlp.decode(b"\x80"), rlp.Item)
+        assert_type(rlp.decode_as("nat", b"\x80"), int)
+        assert_type(rlp.decode_as("u256", b"\x80"), int)
+        assert_type(rlp.decode_as("uint64", b"\x80"), int)
+        assert_type(rlp.decode_as("bool", b"\x80"), bool)
+        assert_type(rlp.decode_as("address", b"\x80"), bytes)
+        assert_type(rlp.decode_as("recipient", b"\x80"), bytes | None)
+        assert_type(rlp.decode_as("list_nat", b"\x80"), list[int])

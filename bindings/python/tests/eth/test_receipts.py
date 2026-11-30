@@ -15,6 +15,7 @@ from ethlib.execution.network import (
 )
 from ethlib.serialization import rlp
 from raising import raises
+from rlp_items import as_list
 
 # The receipts come from tests/execution/blocks/receipts.json, pinned as its README says.
 # Each one is sent as eth/68 and eth/69 send it.
@@ -30,10 +31,10 @@ def _consensus(case) -> bytes:
     return bytes.fromhex(case["rlp"])
 
 
-def _fields(case) -> list:
+def _fields(case) -> list[rlp.Item]:
     """The four fields of the consensus receipt: outcome, gas, bloom and logs."""
     receipt = _consensus(case)
-    return rlp.decode(receipt if receipt[0] >= 0xC0 else receipt[1:])
+    return as_list(rlp.decode(receipt if receipt[0] >= 0xC0 else receipt[1:]))
 
 
 def _eth68(case):

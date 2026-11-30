@@ -328,6 +328,7 @@ GENERATOR_XY = bytes.fromhex(
             Tls13Error,
             0,
             "expected TLS_AES_128_GCM_SHA256 or TLS_CHACHA20_POLY1305_SHA256, got nope",
+            # A wrong type on purpose: the test asserts the runtime rejection.
             lambda: quic.packet_keys("nope", bytes(32)),  # ty: ignore[invalid-argument-type]
             id="tls13-quic",
         ),
@@ -344,6 +345,7 @@ GENERATOR_XY = bytes.fromhex(
             TlsStepError,
             0,
             "no key policy",
+            # A wrong type on purpose: the test asserts the runtime rejection.
             lambda: handshake.client_start({}),  # ty: ignore[invalid-argument-type, missing-typed-dict-key]
             id="tls-step",
         ),

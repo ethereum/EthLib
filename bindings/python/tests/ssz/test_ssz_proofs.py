@@ -160,6 +160,7 @@ def test_generalized_index_stops_at_the_first_step_out_of_the_tree():
         ssz.get_generalized_index(NESTED, *path)
     # A part of any kind after that step gets the fault of that step.
     with raises(SszError, "path rejected: EthLib.Serialization.Ssz.Err.noSuchPosition 9"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
         ssz.get_generalized_index(NESTED, "pairs", 9, None)  # ty: ignore[invalid-argument-type]
 
 

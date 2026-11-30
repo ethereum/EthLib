@@ -14,6 +14,7 @@ from ethlib.cryptography.secp256k1 import address
 from ethlib.execution import transactions
 from ethlib.serialization import rlp
 from raising import raises
+from rlp_items import as_bytes, as_list
 from transactions.test_check_order import KEY, OTHER, _fee_market, _int
 from transactions.test_eip3155 import ENV, STATE, TX
 from transactions.test_transactions import CHAIN_ID, FORK_OF_NETWORK
@@ -69,7 +70,7 @@ def _stub_tracer(edit: Edit) -> SimpleNamespace:
     """A tracer of the one-byte probes from the stub table, with an edit of the probe steps."""
 
     def trace(fork: str, chain_id: int, tx: bytes, state: bytes, env: bytes) -> list[str]:
-        (byte,) = rlp.decode(state)[1][3]
+        (byte,) = as_bytes(rlp.decode(state), 1, 3)
         name, error = STUB.get(byte, ("INVALID", "invalid opcode"))
         steps: list[Step] = [{"pc": 0, "op": byte, "depth": 1, "opName": name}]
         if error is not None:
@@ -311,8 +312,8 @@ def test_report_without_undefined_bytes_ends_at_the_missed_table() -> None:
 )
 def test_opcode_inventory_matches_trace_across_forks(fork: str, name: str, slotnum: bool) -> None:
     """The inventory and the trace agree on fork-dependent names and opcode activation."""
-    accounts = rlp.decode(STATE)
-    accounts[1][3] = bytes.fromhex("444bfe")
+    accounts = as_list(rlp.decode(STATE))
+    as_list(accounts[1])[3] = bytes.fromhex("444bfe")
     trace = transactions.trace_eip3155(fork, 1, TX, rlp.encode(accounts), ENV)
     inventory = opcode_inventory(fork)
 

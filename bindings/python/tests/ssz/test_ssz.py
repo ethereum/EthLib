@@ -218,12 +218,14 @@ def test_deserialize_returns_a_dict() -> None:
 
 def test_type_of_another_form() -> None:
     with raises(SszError, "type: expected an object with one key") as info:
+        # A wrong type on purpose: the test asserts the runtime rejection.
         ssz.serialize(5, {"uint": 1})  # ty: ignore[invalid-argument-type]
     assert info.value.code == 0
 
 
 def test_data_of_another_form() -> None:
     with raises(SszError, "expected bytes") as info:
+        # A wrong type on purpose: the test asserts the runtime rejection.
         ssz.deserialize("bool", "01")  # ty: ignore[invalid-argument-type]
     assert info.value.code == 0
 

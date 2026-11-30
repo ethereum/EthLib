@@ -181,4 +181,5 @@ def test_rejects_bad_inputs() -> None:
         rlpx.write_frames(aes_secret, mac_secret, mac_init, _rlp_list([bytes(2**24)]))
     assert err.value.code == 201
     with raises(TypeError, "argument 4 must be bytes"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
         rlpx.read_frames(aes_secret, mac_secret, mac_init, "frame")  # ty: ignore[invalid-argument-type]

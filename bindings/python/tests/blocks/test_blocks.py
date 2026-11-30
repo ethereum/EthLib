@@ -8,6 +8,7 @@ import pytest
 from ethlib.execution import blocks
 from ethlib.serialization import rlp
 from raising import raises
+from rlp_items import as_list
 
 _REPO = Path(__file__).resolve().parents[4]
 _CASES_FILE = _REPO / "tests" / "execution" / "blocks" / "blockchain_tests.json"
@@ -112,7 +113,7 @@ EMPTY_TRIE_ROOT = bytes.fromhex("56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc
 def test_body_roots(case) -> None:
     fork = FORK_OF_NETWORK[case["network"]]
     block = bytes.fromhex(case["rlp"])
-    header = rlp.decode(block)[0]
+    header = as_list(rlp.decode(block), 0)
     # The roots of the body are the roots that the header of the fixture holds.
     assert blocks.transactions_root(fork, block) == header[4]
     if case["network"] in BEFORE_SHANGHAI:
@@ -125,13 +126,13 @@ def test_body_roots(case) -> None:
 
 def test_body_roots_cover_both_cases() -> None:
     # The fixtures hold empty and nonempty lists of transactions and of withdrawals.
-    bodies = [rlp.decode(bytes.fromhex(c["rlp"])) for c in CASES]
+    bodies = [as_list(rlp.decode(bytes.fromhex(c["rlp"]))) for c in CASES]
     assert any(b[1] == [] for b in bodies) and any(b[1] != [] for b in bodies)
     later = [b for b, c in zip(bodies, CASES, strict=True) if c["network"] not in BEFORE_SHANGHAI]
     assert any(b[3] == [] for b in later) and any(b[3] != [] for b in later)
-    assert any(b[0][4] == EMPTY_TRIE_ROOT for b in bodies)
+    assert any(as_list(b[0])[4] == EMPTY_TRIE_ROOT for b in bodies)
     # Each type of typed transaction appears, as its type then its payload.
-    types = {tx[0] for b in bodies for tx in b[1] if isinstance(tx, bytes)}
+    types = {tx[0] for b in bodies for tx in as_list(b[1]) if isinstance(tx, bytes)}
     assert types == {1, 2, 3, 4}
 
 
@@ -142,13 +143,13 @@ def test_legacy_transaction_in_bytes(network: str) -> None:
             c
             for c in CASES
             if c["network"] == network
-            and any(isinstance(tx, list) for tx in rlp.decode(bytes.fromhex(c["rlp"]))[1])
+            and any(isinstance(tx, list) for tx in as_list(rlp.decode(bytes.fromhex(c["rlp"])), 1))
         ),
         None,
     )
     assert case is not None, f"no vendored {network} block holds a legacy transaction"
-    block = rlp.decode(bytes.fromhex(case["rlp"]))
-    legacy = next(tx for tx in block[1] if isinstance(tx, list))
+    block = as_list(rlp.decode(bytes.fromhex(case["rlp"])))
+    legacy = next(tx for tx in as_list(block[1]) if isinstance(tx, list))
     # A legacy transaction in a body is a list; as the byte string of its encoding it is none.
     block[1] = [rlp.encode(legacy)]
     with raises(
@@ -174,4 +175,5 @@ def test_unknown_fork_rejected() -> None:
 
 def test_rejects_non_bytes() -> None:
     with raises(TypeError, "block must be bytes"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
         blocks.reencode("frontier", "c0")  # ty: ignore[invalid-argument-type]

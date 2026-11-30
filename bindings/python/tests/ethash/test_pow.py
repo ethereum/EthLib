@@ -13,6 +13,7 @@ from ethlib.errors import BlockError
 from ethlib.execution.pow import check_proof_of_work, seal_hash
 from ethlib.serialization import rlp
 from raising import raises
+from rlp_items import as_bytes, as_int, as_list
 
 from .test_cache import _bytes, _fnv, _reference_item, _words
 
@@ -29,7 +30,7 @@ FORK = "frontier"
 
 def _difficulty(header: bytes) -> int:
     """The difficulty of a header, its eighth field."""
-    return int.from_bytes(rlp.decode(header)[7], "big")
+    return as_int(rlp.decode(header), 7)
 
 
 @pytest.mark.parametrize("name", sorted(_POW))
@@ -82,11 +83,11 @@ def test_header_result_is_above_its_target(name: str) -> None:
 def test_sealed_header_passes(cache_epoch_0: bytes) -> None:
     # Difficulty 1 accepts every result.
     # So the first header sealed with its own mix digest passes.
-    fields = rlp.decode(bytes.fromhex(_POW["first"]["header"]))
+    fields = as_list(rlp.decode(bytes.fromhex(_POW["first"]["header"])))
     fields[7] = b"\x01"
     unsealed = rlp.encode(fields)
     mix, _ = ethash.hashimoto_light(
-        _POW["first"]["full_size"], cache_epoch_0, seal_hash(FORK, unsealed), fields[14]
+        _POW["first"]["full_size"], cache_epoch_0, seal_hash(FORK, unsealed), as_bytes(fields[14])
     )
     fields[13] = mix
     assert check_proof_of_work(FORK, rlp.encode(fields))
