@@ -414,12 +414,7 @@ theorem memory_selfdestructOpStep {op : Op}
   split at h
   · simp [bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
   obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  rcases hpair : accessAddress e1 (Base.toAddressMasked w) with ⟨cold, e2⟩
-  have m2 : e2.memory = evm.memory := by
-    have := memory_accessAddress e1 (Base.toAddressMasked w)
-    rw [hpair] at this
-    exact this.trans (popWord_eq_ok h1).2.1
-  simp only [hpair] at h
+  have m2 := (memory_accessAddress e1 (Base.toAddressMasked w)).trans (popWord_eq_ok h1).2.1
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
   · obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h

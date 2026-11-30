@@ -463,10 +463,8 @@ theorem selfdestructStep_eq_ok {evm after : Evm fork Meter}
   simp only [hs, ↓reduceIte] at h
   obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
-  rcases hacc : accessAddress e1 (toAddressMasked w) with ⟨cold, e2⟩
-  simp only [hacc] at h
+  let e2 := (accessAddress e1 (toAddressMasked w)).2
   have ha := staticStep_accessAddress e1 (toAddressMasked w)
-  rw [hacc] at ha
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   have c : StaticStep evm (recordAccountRead e2 (toAddressMasked w)) :=
     ((StaticStep.of_sameContext (popWord_sameContext h1)).trans ha).trans
@@ -475,8 +473,7 @@ theorem selfdestructStep_eq_ok {evm after : Evm fork Meter}
   -- Popping the word and warming the address keep the state and the error.
   have s2 : e2.state = evm.state ∧ e2.error = evm.error := by
     obtain ⟨_, ha⟩ := accessAddress_snd e1 (toAddressMasked w)
-    rw [hacc] at ha
-    dsimp only at ha
+    dsimp only [e2]
     rw [ha]
     obtain ⟨⟨_, _⟩, -, h1⟩ := Base.bind_ok_iff.mp h1
     cases h1

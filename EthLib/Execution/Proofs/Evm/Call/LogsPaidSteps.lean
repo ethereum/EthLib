@@ -56,9 +56,6 @@ theorem logs_balanceStep {evm after : Evm fork Meter} (h : balanceStep evm = .ok
     after.substate.logs = evm.substate.logs := by
   obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   have ha := logs_accessAddress e1 (toAddressMasked w)
-  rcases hacc : accessAddress e1 (toAddressMasked w) with ⟨cold, e2⟩
-  rw [hacc] at ha
-  simp only [hacc] at h
   obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
   cases h
@@ -70,9 +67,6 @@ theorem logs_extcodesizeStep {evm after : Evm fork Meter} (h : extcodesizeStep e
     after.substate.logs = evm.substate.logs := by
   obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   have ha := logs_accessAddress e1 (toAddressMasked w)
-  rcases hacc : accessAddress e1 (toAddressMasked w) with ⟨cold, e2⟩
-  rw [hacc] at ha
-  simp only [hacc] at h
   obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨code, -, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
@@ -88,9 +82,6 @@ theorem logs_extcodecopyStep {evm after : Evm fork Meter} (h : extcodecopyStep e
   obtain ⟨⟨_, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨⟨_, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
   have ha := logs_accessAddress e4 (toAddressMasked w)
-  rcases hacc : accessAddress e4 (toAddressMasked w) with ⟨cold, e5⟩
-  rw [hacc] at ha
-  simp only [hacc] at h
   obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨code, -, h⟩ := Base.bind_ok_iff.mp h
   cases h
@@ -103,9 +94,6 @@ theorem logs_extcodehashStep {evm after : Evm fork Meter} (h : extcodehashStep e
     after.substate.logs = evm.substate.logs := by
   obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   have ha := logs_accessAddress e1 (toAddressMasked w)
-  rcases hacc : accessAddress e1 (toAddressMasked w) with ⟨cold, e2⟩
-  rw [hacc] at ha
-  simp only [hacc] at h
   obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
   cases h

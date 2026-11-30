@@ -89,17 +89,13 @@ theorem reads_extcodesizeStep {evm after : Evm fork Meter} {word : U256} {rest :
       after.state.storageReads = evm.state.storageReads := by
   obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨rfl, -⟩ := popWord_of_stack hs h1
-  rcases hacc : accessAddress e1 (Base.toAddressMasked word) with ⟨cold, e2⟩
-  have s2 : e2.state = evm.state := by
-    have s := state_accessAddress e1 (Base.toAddressMasked word)
-    rw [hacc] at s
-    exact s.trans (popWord_sameContext h1).state
-  simp only [hacc] at h
+  have s2 := (state_accessAddress e1 (Base.toAddressMasked word)).trans
+    (popWord_sameContext h1).state
   obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
   cases h
-  rw [(pushWord_sameContext h4).advance.state, ← s2, ← (chargeGas_sameContext h3).state]
+  rw [(pushWord_sameContext h4).advance.state, ← ((chargeGas_sameContext h3).state.trans s2)]
   exact ⟨rfl, rfl⟩
 
 /-- EXTCODECOPY adds the account at its address to the account reads.
@@ -115,17 +111,13 @@ theorem reads_extcodecopyStep {evm after : Evm fork Meter} {word start offset si
   obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨⟨_, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨⟨_, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
-  rcases hacc : accessAddress e4 (Base.toAddressMasked word) with ⟨cold, e5⟩
-  have s5 : e5.state = evm.state := by
-    have s := state_accessAddress e4 (Base.toAddressMasked word)
-    rw [hacc] at s
-    exact s.trans ((((popWord_sameContext h1).trans (popWord_sameContext h2)).trans
+  have s5 := (state_accessAddress e4 (Base.toAddressMasked word)).trans
+    ((((popWord_sameContext h1).trans (popWord_sameContext h2)).trans
       (popWord_sameContext h3)).trans (popWord_sameContext h4)).state
-  simp only [hacc] at h
   obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   cases h
-  rw [← s5, ← (chargeGasAndMemory_sameContext h6).state]
+  rw [← ((chargeGasAndMemory_sameContext h6).state.trans s5)]
   exact ⟨rfl, rfl⟩
 
 /-- EXTCODEHASH adds the account at its address to the account reads.

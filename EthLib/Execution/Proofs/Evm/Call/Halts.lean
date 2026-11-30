@@ -308,12 +308,9 @@ private theorem resultKept_callStep {kind : CallKind} {evm : Evm fork Meter}
   split at h
   · obtain ⟨_, h, -⟩ := Base.bind_ok_iff.mp h
     cases h
-  rcases ha : accessAddress e1 call.address with ⟨cold, e2⟩
-  have err2 : e2.error = e1.error := by
-    have := congrArg (fun p => p.2.error) ha
-    simp only [accessAddress] at this
-    split at this <;> exact this.symm
-  simp only [ha] at h
+  have err2 : (accessAddress e1 call.address).2.error = e1.error := by
+    unfold accessAddress
+    split <;> rfl
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   rcases keepReads_ok h with h | ⟨e, he, rfl⟩
   · obtain ⟨p3, h3, h⟩ := Base.bind_ok_iff.mp h
