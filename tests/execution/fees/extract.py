@@ -2,6 +2,7 @@
 
 import json
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -9,7 +10,7 @@ FIELDS = ("gasLimit", "gasUsed", "baseFeePerGas", "blobGasUsed", "excessBlobGas"
 NEGATIVE = "BlockException.INCORRECT_EXCESS_BLOB_GAS"
 
 
-def fee_fields(header: dict) -> dict:
+def fee_fields(header: Mapping[str, str]) -> dict[str, int]:
     """The fee fields of a header, as integers."""
     return {key: int(header[key], 16) for key in FIELDS if key in header}
 

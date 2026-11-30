@@ -1,6 +1,22 @@
 """The exceptions that the specification raises through the bindings."""
 
+import sys
 from collections.abc import Callable
+from typing import TYPE_CHECKING, TypeVar
+
+# `typing.override` is in the standard library from Python 3.12, and the package supports 3.10.
+# Only the type checker reads `typing_extensions`, which the package does not depend on.
+if sys.version_info >= (3, 12):
+    from typing import override as _override
+elif TYPE_CHECKING:
+    from typing_extensions import override as _override
+else:
+    _Method = TypeVar("_Method", bound=Callable[..., object])
+
+    def _override(method: _Method, /) -> _Method:
+        """Mark the method as an override, as `typing.override` does."""
+        method.__override__ = True
+        return method
 
 
 # Each primitive has one exception class.
@@ -36,6 +52,7 @@ class EthLibError(Exception):
         self.code = code
         self.message = message
 
+    @_override
     def __reduce__(
         self,
     ) -> tuple[

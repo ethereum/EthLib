@@ -1,12 +1,14 @@
 """The RLPx transport of devp2p: ECIES encryption, the handshake and frames."""
 
+from typing import Final
+
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
 from ethlib.errors import RlpxError
 
 # The secrets of a session: aes-secret, mac-secret, and the egress and ingress MAC digests.
-SECRETS_SIZE = _native.RLPX_SECRETS_SIZE
+SECRETS_SIZE: Final = _native.RLPX_SECRETS_SIZE
 
 
 def ecies_encrypt(

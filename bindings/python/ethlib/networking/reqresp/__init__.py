@@ -1,6 +1,6 @@
 """The ssz_snappy encoding of consensus-layer requests and responses."""
 
-from typing import NamedTuple
+from typing import Final, NamedTuple
 
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
@@ -14,7 +14,7 @@ from ethlib.errors import ReqRespError
 # Each decoder takes the whole message.
 # A message that a decoder rejects raises `ReqRespError`, a `ValueError` with a code.
 # The encoders cannot fail.
-MAX_ERROR_MESSAGE_SIZE = _native.REQRESP_MAX_ERROR_MESSAGE_SIZE
+MAX_ERROR_MESSAGE_SIZE: Final = _native.REQRESP_MAX_ERROR_MESSAGE_SIZE
 
 
 class ResponseChunk(NamedTuple):
