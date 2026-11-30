@@ -510,7 +510,7 @@ theorem digestInputs_mem (f : QueryImpl HashSpec Id) (pk : PublicKey) (message :
 theorem OnlyC.costGameX (parameter : PublicParameter) (data : GraphView.PublicData)
     (adversary : Adversary) :
     OnlyC (HiddenBridge.costGameX parameter data (Internalize.internalize adversary)) := by
-  unfold HiddenBridge.costGameX HiddenBridge.costRestX
+  unfold HiddenBridge.costGameX HiddenBridge.costGameXWith HiddenBridge.costRestXWith
   refine OnlyC.bind (OnlyC.tick _) (fun _ => ?_)
   refine OnlyC.bind ?_ (fun output => ?_)
   · exact OnlyC.costInteraction _ _ _ (Internalize.OnlyAdv.map _ (Internalize.OnlyAdv.internal _ _))
