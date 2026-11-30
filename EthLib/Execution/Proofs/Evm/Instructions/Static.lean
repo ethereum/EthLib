@@ -298,15 +298,11 @@ theorem staticStep_exceptionalHalt (evm : Evm fork Meter) (e : EvmError) :
 theorem staticStep_balanceStep {evm after : Evm fork Meter} (h : balanceStep evm = .ok after) :
     StaticStep evm after := by
   obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  rcases hacc : accessAddress e1 (toAddressMasked w) with ⟨cold, e2⟩
-  simp only [hacc] at h
   obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
   cases h
-  have ha : StaticStep e1 e2 := by
-    have := staticStep_accessAddress e1 (toAddressMasked w)
-    rwa [hacc] at this
-  exact ((((StaticStep.of_sameContext (popWord_sameContext h1)).trans ha).trans
+  exact ((((StaticStep.of_sameContext (popWord_sameContext h1)).trans
+    (staticStep_accessAddress e1 _)).trans
     (StaticStep.of_sameContext (chargeGas_sameContext h3))).trans
     (staticStep_recordAccountRead _ _)).trans
     (StaticStep.of_sameContext (pushWord_sameContext h4)) |>.advance
@@ -315,16 +311,12 @@ theorem staticStep_balanceStep {evm after : Evm fork Meter} (h : balanceStep evm
 theorem staticStep_extcodesizeStep {evm after : Evm fork Meter}
     (h : extcodesizeStep evm = .ok after) : StaticStep evm after := by
   obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  rcases hacc : accessAddress e1 (toAddressMasked w) with ⟨cold, e2⟩
-  simp only [hacc] at h
   obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨code, h4, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
   cases h
-  have ha : StaticStep e1 e2 := by
-    have := staticStep_accessAddress e1 (toAddressMasked w)
-    rwa [hacc] at this
-  exact ((((StaticStep.of_sameContext (popWord_sameContext h1)).trans ha).trans
+  exact ((((StaticStep.of_sameContext (popWord_sameContext h1)).trans
+    (staticStep_accessAddress e1 _)).trans
     (StaticStep.of_sameContext (chargeGas_sameContext h3))).trans
     (staticStep_recordAccountRead _ _)).trans
     (StaticStep.of_sameContext (pushWord_sameContext h5)) |>.advance
@@ -333,15 +325,11 @@ theorem staticStep_extcodesizeStep {evm after : Evm fork Meter}
 theorem staticStep_extcodehashStep {evm after : Evm fork Meter}
     (h : extcodehashStep evm = .ok after) : StaticStep evm after := by
   obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  rcases hacc : accessAddress e1 (toAddressMasked w) with ⟨cold, e2⟩
-  simp only [hacc] at h
   obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
   cases h
-  have ha : StaticStep e1 e2 := by
-    have := staticStep_accessAddress e1 (toAddressMasked w)
-    rwa [hacc] at this
-  exact ((((StaticStep.of_sameContext (popWord_sameContext h1)).trans ha).trans
+  exact ((((StaticStep.of_sameContext (popWord_sameContext h1)).trans
+    (staticStep_accessAddress e1 _)).trans
     (StaticStep.of_sameContext (chargeGas_sameContext h3))).trans
     (staticStep_recordAccountRead _ _)).trans
     (StaticStep.of_sameContext (pushWord_sameContext h4)) |>.advance
@@ -353,18 +341,14 @@ theorem staticStep_extcodecopyStep {evm after : Evm fork Meter}
   obtain ⟨⟨st, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨⟨off, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨⟨sz, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
-  rcases hacc : accessAddress e4 (toAddressMasked w) with ⟨cold, e5⟩
-  simp only [hacc] at h
   obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨code, h7, h⟩ := Base.bind_ok_iff.mp h
   cases h
-  have ha : StaticStep e4 e5 := by
-    have := staticStep_accessAddress e4 (toAddressMasked w)
-    rwa [hacc] at this
   exact (((((((StaticStep.of_sameContext (popWord_sameContext h1)).trans
     (StaticStep.of_sameContext (popWord_sameContext h2))).trans
     (StaticStep.of_sameContext (popWord_sameContext h3))).trans
-    (StaticStep.of_sameContext (popWord_sameContext h4))).trans ha).trans
+    (StaticStep.of_sameContext (popWord_sameContext h4))).trans
+    (staticStep_accessAddress e4 _)).trans
     (StaticStep.of_sameContext (chargeGasAndMemory_sameContext h6))).trans
     (staticStep_recordAccountRead _ _)).trans (StaticStep.withMemory _ _) |>.advance
 

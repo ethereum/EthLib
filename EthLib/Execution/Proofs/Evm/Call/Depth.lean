@@ -59,8 +59,6 @@ private theorem depth_callStep {kind : CallKind} {evm caller : Evm fork Meter}
   dsimp only at h
   split at h
   · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h; cases h
-  rcases hacc : accessAddress e1 call.address with ⟨cold, e2⟩
-  simp only [hacc] at h
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   rcases keepReads_eq_ok h with h | ⟨_, hc⟩
   · obtain ⟨⟨callee, e4⟩, -, h⟩ := Base.bind_ok_iff.mp h

@@ -806,31 +806,23 @@ private theorem rebuildStep_accountStep {block : BlockState} {op : Op}
   case balance =>
     subst hstep
     obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    rcases hacc : accessAddress e1 (toAddressMasked w) with ⟨cold, e2⟩
-    simp only [hacc] at h
     obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
     cases h
-    have ha : RebuildStep block e1 e2 := by
-      have := rebuildStep_accessAddress (block := block) e1 (toAddressMasked w)
-      rwa [hacc] at this
-    exact ((((RebuildStep.of_sameContext (popWord_sameContext h1)).trans ha).trans
+    exact ((((RebuildStep.of_sameContext (popWord_sameContext h1)).trans
+      (rebuildStep_accessAddress (block := block) e1 _)).trans
       (.of_sameContext (chargeGas_sameContext h3))).trans
       (rebuildStep_recordAccountRead _ _)).trans
       (.of_sameContext (pushWord_sameContext h4)) |>.advance
   case extcodesize =>
     subst hstep
     obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    rcases hacc : accessAddress e1 (toAddressMasked w) with ⟨cold, e2⟩
-    simp only [hacc] at h
     obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
     cases h
-    have ha : RebuildStep block e1 e2 := by
-      have := rebuildStep_accessAddress (block := block) e1 (toAddressMasked w)
-      rwa [hacc] at this
-    exact ((((RebuildStep.of_sameContext (popWord_sameContext h1)).trans ha).trans
+    exact ((((RebuildStep.of_sameContext (popWord_sameContext h1)).trans
+      (rebuildStep_accessAddress (block := block) e1 _)).trans
       (.of_sameContext (chargeGas_sameContext h3))).trans
       (rebuildStep_recordAccountRead _ _)).trans
       (.of_sameContext (pushWord_sameContext h5)) |>.advance
@@ -840,18 +832,14 @@ private theorem rebuildStep_accountStep {block : BlockState} {op : Op}
     obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨⟨_, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨⟨_, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
-    rcases hacc : accessAddress e4 (toAddressMasked w) with ⟨cold, e5⟩
-    simp only [hacc] at h
     obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h
     cases h
-    have ha : RebuildStep block e4 e5 := by
-      have := rebuildStep_accessAddress (block := block) e4 (toAddressMasked w)
-      rwa [hacc] at this
     exact (((((((RebuildStep.of_sameContext (popWord_sameContext h1)).trans
       (.of_sameContext (popWord_sameContext h2))).trans
       (.of_sameContext (popWord_sameContext h3))).trans
-      (.of_sameContext (popWord_sameContext h4))).trans ha).trans
+      (.of_sameContext (popWord_sameContext h4))).trans
+      (rebuildStep_accessAddress (block := block) e4 _)).trans
       (.of_sameContext (chargeGasAndMemory_sameContext h6))).trans
       (rebuildStep_recordAccountRead _ _)).trans
       (RebuildStep.of_sameWrites ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl) |>.advance
@@ -864,15 +852,11 @@ private theorem rebuildStep_accountStep {block : BlockState} {op : Op}
     split at hstep
     · cases hstep
       obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-      rcases hacc : accessAddress e1 (toAddressMasked w) with ⟨cold, e2⟩
-      simp only [hacc] at h
       obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
       cases h
-      have ha : RebuildStep block e1 e2 := by
-        have := rebuildStep_accessAddress (block := block) e1 (toAddressMasked w)
-        rwa [hacc] at this
-      exact ((((RebuildStep.of_sameContext (popWord_sameContext h1)).trans ha).trans
+      exact ((((RebuildStep.of_sameContext (popWord_sameContext h1)).trans
+        (rebuildStep_accessAddress (block := block) e1 _)).trans
         (.of_sameContext (chargeGas_sameContext h3))).trans
         (rebuildStep_recordAccountRead _ _)).trans
         (.of_sameContext (pushWord_sameContext h4)) |>.advance
@@ -1115,13 +1099,8 @@ private theorem rebuildStep_callStep {block : BlockState} {kind : CallKind} {evm
   split at h
   · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
     cases h
-  rcases hacc : accessAddress e1 call.address with ⟨cold, e2⟩
-  simp only [hacc] at h
-  have ha : RebuildStep block e1 e2 := by
-    have := rebuildStep_accessAddress (block := block) e1 call.address
-    rwa [hacc] at this
-  have s3 : RebuildStep block evm (recordAccountRead e2 call.address) :=
-    (c1.trans ha).trans (rebuildStep_recordAccountRead e2 call.address)
+  have s3 := (c1.trans (rebuildStep_accessAddress (block := block) e1 call.address)).trans
+    (rebuildStep_recordAccountRead _ call.address)
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
   · obtain ⟨⟨callee, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
