@@ -1455,6 +1455,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `XmssSecurity.Bridge.lift_hash_romImpl` is `XmssSecurity.lift_hash_romImpl`, next to the random-oracle semantics in `Cryptography/Proofs/Xmss/Security/XmssSecurity/Proof/RandomizedStatement.lean`.
+  The proofs of the bounded signing loops now rewrite a lifted sign attempt with it.
+  A caller inside `XmssSecurity.Bridge` still finds it by its short name.
+
 - In Lean, `Sphincs.Unforgeability.Bridge.toList_adrs` is `Sphincs.Unforgeability.Bridge.toList_adrs_fieldBytes` (`Cryptography/Proofs/Sphincs/Unforgeability/Bridge/Address.lean`), since `Sphincs.toList_adrs` now lists the plain bytes of an address.
 
 - In Lean, the two Keccak-256 calls of the leanSPHINCS message digest are definitions of the specification (`Cryptography/Sphincs/Digest.lean`).

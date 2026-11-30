@@ -39,11 +39,6 @@ theorem liftM_hash_map {α β : Type} (f : α → β) (c : OracleComp HashSpec �
   rw [map_eq_bind_pure_comp, liftM_bind, map_eq_bind_pure_comp]
   simp only [Function.comp_def, liftM_pure]
 
-/-- The random oracle runs a lifted hash computation as the hash oracle runs it. -/
-theorem lift_hash_romImpl {α : Type} (c : OracleComp HashSpec α) :
-    simulateQ romImpl (liftM c : OracleComp OracleWorld α) = simulateQ randomOracle c :=
-  QueryImpl.simulateQ_add_liftM_right _ _ c
-
 /-! ## EthLib's game after key generation -/
 
 /-- EthLib's oracles: coins and hashes pass through, and a request signs with the kept key. -/

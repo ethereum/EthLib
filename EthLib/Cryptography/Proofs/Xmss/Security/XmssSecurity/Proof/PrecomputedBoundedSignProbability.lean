@@ -42,8 +42,7 @@ theorem Concrete.precomputedSignBoundedAttempts_run_succ_eq
           Concrete.precomputedSignBoundedAttemptsContinuation attempts (trial + 1) secretKey
             leafIndex message base) := by
   rw [Concrete.precomputedSignBoundedAttempts, simulateQ_bind, StateT.run_bind]
-  nth_rw 1 [romImpl]
-  rw [QueryImpl.simulateQ_add_liftM_right]
+  rw [lift_hash_romImpl]
   apply bind_congr
   intro result
   rcases result with ⟨result, resultCache⟩

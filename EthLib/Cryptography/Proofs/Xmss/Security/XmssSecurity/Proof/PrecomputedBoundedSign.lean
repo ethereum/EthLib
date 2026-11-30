@@ -30,7 +30,7 @@ theorem Concrete.precomputedSignBoundedAttempts_success_origin
       rw [simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hmem
       obtain ⟨⟨result, resultCache⟩, hattempt, hcontinue⟩ := hmem
       set randomness := base + BitVec.ofNat randomnessBits trial
-      rw [romImpl, QueryImpl.simulateQ_add_liftM_right] at hattempt
+      rw [lift_hash_romImpl] at hattempt
       cases result with
       | none =>
           exact ih (trial + 1) resultCache finalCache signature hcontinue
