@@ -177,28 +177,31 @@ theorem stateValidators_balance {state : BeaconState preset fork} {ids : List Va
     state.balances.data[entry.index.toNat]? = some entry.balance :=
   (stateValidators_mem.mp mem).2.2.1
 
+/-- A response that keeps each input index lists a sublist of the selected indices. -/
+private theorem responseIndices_sublist {α : Type} {indices : List UInt64}
+    {emit : UInt64 → Option α} {index : α → UInt64}
+    (keeps : ∀ i row, emit i = some row → index row = i) :
+    ((indices.filterMap emit).map index).Sublist indices := by
+  -- Projecting the rows filters out exactly the indices with no row.
+  rw [List.map_filterMap, filterMap_congr (g := Option.guard fun i => (emit i).isSome) ?_,
+    List.filterMap_eq_filter]
+  · exact List.filter_sublist
+  · intro i _
+    cases h : emit i with
+    | none => simp [Option.guard, h]
+    | some row => simp [Option.guard, h, keeps i row h]
+
 /-- The validators answer has each index at most once. -/
 theorem stateValidators_nodup (state : BeaconState preset fork) (ids : List ValidatorId)
     (filter : StatusFilter) :
     ((stateValidators state ids filter).map (·.index)).Nodup := by
-  have sub : ((stateValidators state ids filter).map (·.index)).Sublist
-      (selectValidators state ids) := by
-    unfold stateValidators
-    generalize selectValidators state ids = l
-    induction l with
-    | nil => simp
-    | cons a l ih =>
-      simp only [List.filterMap_cons]
-      split
-      · exact ih.cons _
-      · rename_i entry h
-        simp only [bind, Option.bind_eq_some_iff] at h
-        obtain ⟨validator, _, balance, _, h⟩ := h
-        split at h
-        · cases h
-          simpa using ih.cons_cons a
-        · cases h
-  exact sub.nodup (selectValidators_nodup state ids)
+  unfold stateValidators
+  refine (responseIndices_sublist ?_).nodup (selectValidators_nodup state ids)
+  intro i row emitted
+  simp only [bind, Option.bind_eq_some_iff] at emitted
+  obtain ⟨validator, _, balance, _, h⟩ := emitted
+  split at h <;> cases h
+  rfl
 
 /-- The selection of one identifier is the index that it names, or nothing. -/
 private theorem selectValidators_single (state : BeaconState preset fork) (id : ValidatorId) :
@@ -282,38 +285,20 @@ theorem stateValidator_error_code {state : BeaconState preset fork} {id : Valida
 /-- The balances answer has each index at most once. -/
 theorem stateBalances_nodup (state : BeaconState preset fork) (ids : List ValidatorId) :
     ((stateBalances state ids).map (·.index)).Nodup := by
-  have sub : ((stateBalances state ids).map (·.index)).Sublist (selectValidators state ids) := by
-    unfold stateBalances
-    generalize selectValidators state ids = l
-    induction l with
-    | nil => simp
-    | cons a l ih =>
-      simp only [List.filterMap_cons]
-      split
-      · exact ih.cons _
-      · rename_i entry h
-        simp only [Option.map_eq_some_iff] at h
-        obtain ⟨balance, _, rfl⟩ := h
-        simpa using ih.cons_cons a
-  exact sub.nodup (selectValidators_nodup state ids)
+  unfold stateBalances
+  refine (responseIndices_sublist ?_).nodup (selectValidators_nodup state ids)
+  intro i row emitted
+  obtain ⟨balance, _, rfl⟩ := Option.map_eq_some_iff.mp emitted
+  rfl
 
 /-- The identities answer has each index at most once. -/
 theorem stateIdentities_nodup (state : BeaconState preset fork) (ids : List ValidatorId) :
     ((stateIdentities state ids).map (·.index)).Nodup := by
-  have sub : ((stateIdentities state ids).map (·.index)).Sublist (selectValidators state ids) := by
-    unfold stateIdentities
-    generalize selectValidators state ids = l
-    induction l with
-    | nil => simp
-    | cons a l ih =>
-      simp only [List.filterMap_cons]
-      split
-      · exact ih.cons _
-      · rename_i entry h
-        simp only [Option.map_eq_some_iff] at h
-        obtain ⟨balance, _, rfl⟩ := h
-        simpa using ih.cons_cons a
-  exact sub.nodup (selectValidators_nodup state ids)
+  unfold stateIdentities
+  refine (responseIndices_sublist ?_).nodup (selectValidators_nodup state ids)
+  intro i row emitted
+  obtain ⟨validator, _, rfl⟩ := Option.map_eq_some_iff.mp emitted
+  rfl
 
 /-- The reader of a filter takes the name of each status. -/
 theorem StatusName.parse_status_name (status : ValidatorStatus) :
@@ -385,25 +370,13 @@ theorem stateBuilders_mem {state : BeaconState preset fork} {gloas : .glamsterda
 theorem stateBuilders_nodup (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
     (ids : List ValidatorId) (filter : List BuilderStatus) :
     ((stateBuilders state gloas ids filter).map (·.index)).Nodup := by
-  have sub : ((stateBuilders state gloas ids filter).map (·.index)).Sublist
-      (selectIndices (state.builders gloas).data.size (resolveBuilderId state gloas) ids) := by
-    unfold stateBuilders
-    generalize selectIndices (state.builders gloas).data.size (resolveBuilderId state gloas) ids
-      = l
-    induction l with
-    | nil => simp
-    | cons a l ih =>
-      simp only [List.filterMap_cons]
-      split
-      · exact ih.cons _
-      · rename_i entry h
-        simp only [bind, Option.bind_eq_some_iff] at h
-        obtain ⟨builder, _, status, _, h⟩ := h
-        split at h
-        · cases h
-          simpa using ih.cons_cons a
-        · cases h
-  exact sub.nodup (selectIndices_nodup _ _ _)
+  unfold stateBuilders
+  refine (responseIndices_sublist ?_).nodup (selectIndices_nodup _ _ _)
+  intro i row emitted
+  simp only [bind, Option.bind_eq_some_iff] at emitted
+  obtain ⟨builder, _, status, _, h⟩ := emitted
+  split at h <;> cases h
+  rfl
 
 /-- An index names a builder when it is below the size of the registry, and nothing otherwise. -/
 theorem resolveBuilderId_index {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
