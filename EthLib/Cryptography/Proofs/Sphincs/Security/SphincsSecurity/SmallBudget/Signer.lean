@@ -3,13 +3,16 @@ module
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.SmallBudget.SampleEvents
 public import
     EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.SmallBudget.Contact.Signing
+public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.PreparedRun.RouteSigner
 
 /-!
 # What the small-budget route needs of a signer
 
 The small-budget route bounds the game against a signer through six laws of that signer.
 
-The counted signer satisfies them.
+Two of them are the laws that both routes need.
+
+The counted signer satisfies all six.
 -/
 
 @[expose] public section
@@ -33,21 +36,10 @@ For one signing call, the last three restate the steps of the one-coin and conta
 They also restate the invariants of the contact potential. -/
 structure SmallRouteSigner {H : Type} [HonestReads H HashInput]
     (sign : PublicParameter → PublicData → Message → OracleComp (CostSpec H) (Option Signature)) :
-    Prop where
-  /-- The game makes only short queries. -/
-  short : ∀ (adversary : Adversary) (q : ℕ) (parameter : PublicParameter) (data : PublicData),
-    OnlyShort (erase (trace (richProgramWith sign (internalize adversary) q parameter data)))
+    Prop extends RouteSigner sign where
   /-- A win of the stopped world gives the refined bad event. -/
   win : 0 < keptHeight topLayer → ∀ (adversary : Adversary) (q : ℕ), q < 2 ^ 256 →
     WinImpliesBadA sign adversary q
-  /-- From a prepared cache, each honest read is unparsed, and cached or a message digest. -/
-  reads : ∀ (parameterOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
-      (remaining : RemainingOutputs) (steps : Message → Randomness)
-      (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec),
-    prepared ∈ support (preparation parameterOutput fixed highs remaining) → ∀ message,
-      HonestOkFrom ForsSigner.IsMsgInput prepared.2 (sampleModel parameterOutput highs)
-        (sign (truncateHash parameterOutput)
-          (sampleData parameterOutput fixed highs remaining steps) message)
   /-- Given the failing set of the finishing step, a fresh signing call pays the one-coin potential.
 
   The targeting leaves the message-digest inputs of the signer alone. -/
@@ -88,9 +80,8 @@ structure SmallRouteSigner {H : Type} [HonestReads H HashInput]
 
 /-- The counted signer satisfies the laws of the small-budget route. -/
 theorem smallRouteSigner_signCostSource : SmallRouteSigner signCostSource where
-  short := onlyShort_richProgram
+  toRouteSigner := routeSigner_signCostSource
   win := win_implies_badA
-  reads _ _ _ _ _ _ _ _ := honestOkFrom_of_isEmpty _ _ _
   oneCoin tg initial model parameter data w b0 Fail Qtot Lmax hparse hkind hfail hw L m hm next h :=
     goodO_sign tg initial model parameter data w b0 Fail Qtot m Lmax hparse hkind hfail hw L hm
       next h
