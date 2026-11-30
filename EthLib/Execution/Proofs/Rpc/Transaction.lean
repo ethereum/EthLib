@@ -76,10 +76,7 @@ private theorem names_distinct (gp : Nat) (tx : Transaction) :
   cases tx with
   | legacy tx =>
     by_cases h : 35 ≤ tx.v.toNat <;> simp [transactionFields, h]
-  | accessList => simp [transactionFields, typedFields]
-  | feeMarket => simp [transactionFields, typedFields]
-  | blob => simp [transactionFields, typedFields]
-  | setCode => simp [transactionFields, typedFields]
+  | _ => simp [transactionFields, typedFields]
 
 /-- The names that the fields of a transaction can have. -/
 private def txNames : List String :=
@@ -91,27 +88,11 @@ private def txNames : List String :=
 private theorem names_subset (gp : Nat) (tx : Transaction) :
     ∀ p ∈ transactionFields gp tx, p.1 ∈ txNames := by
   intro p hp
-  cases tx with
-  | legacy tx =>
-    by_cases h : 35 ≤ tx.v.toNat <;> simp [transactionFields, h] at hp <;>
-      rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-      simp [txNames]
-  | accessList tx =>
-    simp [transactionFields, typedFields] at hp
-    rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-      simp [txNames]
-  | feeMarket tx =>
-    simp [transactionFields, typedFields] at hp
-    rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl <;> simp [txNames]
-  | blob tx =>
-    simp [transactionFields, typedFields] at hp
-    rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl <;> simp [txNames]
-  | setCode tx =>
-    simp [transactionFields, typedFields] at hp
-    rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl <;> simp [txNames]
+  cases tx
+  case' legacy tx => by_cases h : 35 ≤ tx.v.toNat
+  all_goals simp [transactionFields, typedFields, *] at hp
+  repeat' rcases hp with rfl | hp
+  all_goals simp [txNames]
 
 /-- The object of a transaction, after other fields, reads each of its fields by its name.
 
@@ -409,19 +390,7 @@ theorem parityIsByte_of_recoverSender {fork : Fork} {tx : Transaction} {sender :
   obtain ⟨a, ha⟩ := signingInput_of_recoverSender h
   cases tx with
   | legacy t => trivial
-  | accessList t =>
-    obtain ⟨_, -, ha⟩ := bind_ok_iff.mp ha
-    obtain ⟨i, hi, -⟩ := bind_ok_iff.mp ha
-    exact parityRecovery_lt hi
-  | feeMarket t =>
-    obtain ⟨_, -, ha⟩ := bind_ok_iff.mp ha
-    obtain ⟨i, hi, -⟩ := bind_ok_iff.mp ha
-    exact parityRecovery_lt hi
-  | blob t =>
-    obtain ⟨_, -, ha⟩ := bind_ok_iff.mp ha
-    obtain ⟨i, hi, -⟩ := bind_ok_iff.mp ha
-    exact parityRecovery_lt hi
-  | setCode t =>
+  | _ =>
     obtain ⟨_, -, ha⟩ := bind_ok_iff.mp ha
     obtain ⟨i, hi, -⟩ := bind_ok_iff.mp ha
     exact parityRecovery_lt hi
