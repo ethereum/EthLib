@@ -1743,6 +1743,9 @@ Not yet released.
 - In Lean, `OracleComp.prEvent_bind_le_add_of_forall_le_of_support` (`Cryptography/Proofs/EvalDistEq.lean`) is removed.
   VCVio now has `prEvent_bind_le_add_of_forall_le_of_support`, which states the same fact for every monad with a distribution semantics and takes the same arguments in the same order; call that theorem instead.
 
+- In Lean, `HashSig.evalDist_simulateQ_run_bind_swap` (`Cryptography/Proofs/HashSig/Commute.lean`) is removed.
+  VCVio now has `randomOracle.evalDist_simulateQ_run_bind_simulateQ_run_swap`, which states the same fact and takes the same arguments in the same order; call that theorem instead.
+
 - In Lean, `OracleComp.isChargeBound_run_simulateQ` (`Cryptography/Proofs/ChargeBound.lean`) is renamed `OracleComp.isChargeBound_run_run_simulateQ`.
   VCVio now declares `OracleComp.isChargeBound_run_simulateQ` for a handler with a state and no log, so a file that imported both would not build.
   The statement is unchanged.

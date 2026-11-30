@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Cryptography.Proofs.HashSig.Commute
+public import VCVio.OracleComp.QueryTracking.RandomOracle.Commute
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
@@ -137,7 +137,7 @@ theorem evalDist_interchange_of_le {α β γ : Type} [MeasurableSpace γ]
     _ = 𝒟[(simulateQ spec₀.randomOracle ob).run cache >>= fun u ↦
         (simulateQ spec₀.randomOracle oa).run u.2 >>= fun w ↦
         (simulateQ (OracleSpec.romImpl spec₀) (cont u.1)).run w.2 >>= fun v ↦ g v.1] :=
-        evalDist_simulateQ_run_bind_swap oa ob cache fun _ b c ↦
+        randomOracle.evalDist_simulateQ_run_bind_simulateQ_run_swap oa ob cache fun _ b c ↦
           (simulateQ (OracleSpec.romImpl spec₀) (cont b)).run c >>= fun v ↦ g v.1
     _ = _ := evalDist_bind_congr_of_support _ _ _ fun u _ ↦
         evalDist_simulateQ_run_bind_romImpl_discard oa (cont u.1) u.2 g
