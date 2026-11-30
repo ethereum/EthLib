@@ -625,12 +625,11 @@ private theorem slashingLimits_result {fork : Fork} (s : BeaconState preset fork
 private theorem proposerLimits_result {fork : Fork} {s t : BeaconState preset fork}
     {sl : ProposerSlashing} (ok : processProposerSlashing config checks s sl = .ok t) :
     ∃ limit, slashingLimits [sl.signedHeader1.message.proposerIndex] s = .ok limit := by
-  simp only [processProposerSlashing, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, _, _, _, _, proposer, found, _⟩ := ok
+  obtain ⟨run, -⟩ := processProposerSlashing_steps ok
   apply slashingLimits_result
   intro i member
   simp only [List.mem_singleton] at member
-  exact member ▸ ⟨proposer, found⟩
+  exact member ▸ ⟨run.proposer, run.proposerOk⟩
 
 private theorem attesterLimits_result {fork : Fork} {s t : BeaconState preset fork}
     {sl : AttesterSlashing preset fork}
@@ -1262,11 +1261,11 @@ theorem proposer_slashing_bounds {fork : Fork} {s t : BeaconState preset fork}
     ∃ credit debit,
       slashingLimits [sl.signedHeader1.message.proposerIndex] s = .ok (credit, debit) ∧
       balanceCredits s t ≤ credit ∧ balanceDebits s t ≤ debit := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, _, _, _, _, v, found, _, slashable, _, _, _, _, slashed⟩ := ok
-  have bounds := initial_slashing_bounds s t _ none v found slashed
+  obtain ⟨run, -⟩ := processProposerSlashing_steps ok
+  have slashed := slashValidator_of_processProposerSlashing ok
+  have bounds := initial_slashing_bounds s t _ none _ run.proposerOk slashed
   refine ⟨_, _, ?_, bounds.2, bounds.1⟩
-  simp [slashingLimits, found, slashable, List.mapM_cons, List.mapM_nil, liftAccessor,
+  simp [slashingLimits, run.proposerOk, run.slashable, List.mapM_cons, List.mapM_nil, liftAccessor,
     Except.mapError, bind, Except.bind, pure, Except.pure]
 
 /-- Slashing a validator keeps the record of every other validator. -/
@@ -1350,28 +1349,29 @@ theorem attester_slashing_bounds {fork : Fork} {s t : BeaconState preset fork}
     | cons i indices ih =>
       obtain ⟨absent, distinct⟩ := List.nodup_cons.mp distinct
       obtain ⟨⟨u, flag'⟩, one, rest⟩ := bind_ok_iff.mp ok
-      simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at one
-      obtain ⟨v, read, one⟩ := one
+      obtain ⟨run, done⟩ := slashIfSlashable_steps one
+      have read := run.validatorOk
       -- One step pays at most the limits of its index, and keeps the other records.
       have oneFacts :
-          balanceCredits s u ≤ (if isSlashableValidator v (getCurrentEpoch s) then
-            v.effectiveBalance.toNat /
+          balanceCredits s u ≤ (if isSlashableValidator run.validator (getCurrentEpoch s) then
+            run.validator.effectiveBalance.toNat /
               (EthLib.Consensus.parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat
             else 0) ∧
-          balanceDebits s u ≤ (if isSlashableValidator v (getCurrentEpoch s) then
-            v.effectiveBalance.toNat /
+          balanceDebits s u ≤ (if isSlashableValidator run.validator (getCurrentEpoch s) then
+            run.validator.effectiveBalance.toNat /
               (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
             else 0) ∧
           u.balances.data.size = s.balances.data.size ∧
           (∀ j ∈ indices, getValidator u j = getValidator s j) ∧
           getCurrentEpoch u = getCurrentEpoch s ∧
-          (isSlashableValidator v (getCurrentEpoch s) = true → slashedFlag u i = .ok true) := by
-        split at one
+          (isSlashableValidator run.validator (getCurrentEpoch s) = true →
+            slashedFlag u i = .ok true) := by
+        unfold SlashIfSlashableRun.result at done
+        split at done
         · rename_i slashable
-          simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-            Except.ok.injEq, Prod.mk.injEq] at one
-          obtain ⟨u', slashed, rfl, rfl⟩ := one
-          have bounds := initial_slashing_bounds s u' i none v read slashed
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj done
+          have slashed := run.nextOk slashable
+          have bounds := initial_slashing_bounds s _ i none _ read slashed
           simp only [slashable, ↓reduceIte]
           refine ⟨bounds.2, bounds.1, (sameSizes_slashValidator slashed).2,
             fun j member => getValidator_slashValidator_of_ne slashed
@@ -1379,7 +1379,7 @@ theorem attester_slashing_bounds {fork : Fork} {s t : BeaconState preset fork}
                 (slashValidator_slashedFlag slashed).1⟩
           unfold getCurrentEpoch
           rw [(frame_slashValidator slashed).slot]
-        · cases one
+        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj done
           exact ⟨by simp [balanceCredits], by simp [balanceDebits], rfl, fun _ _ => rfl,
             rfl, by simp_all⟩
       obtain ⟨credits₁, debits₁, sizes₁, same, epoch, marked⟩ := oneFacts
@@ -1393,13 +1393,11 @@ theorem attester_slashing_bounds {fork : Fork} {s t : BeaconState preset fork}
       · cases Except.ok.inj (read.symm.trans found)
         exact (foldlM_slashIfSlashable indices rest).2.1 j (marked slashable)
       · exact support j member w ((same j member).trans found) (by rwa [epoch])
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, ⟨u, flag⟩, folded, _, _, rfl⟩ := ok
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
   have distinct : (slashingIndices sl).Nodup :=
     (sortedSet_sorted _).imp fun less => UInt64.ne_of_lt less
   obtain ⟨credit, debit, limits, credits, debits, _, support⟩ :=
-    fold _ distinct s u false flag folded
+    fold _ distinct s t false true folded
   exact ⟨credit, debit, limits, credits, debits, support⟩
 
 private theorem slashingLimits_supported {fork : Fork} {s t : BeaconState preset fork}

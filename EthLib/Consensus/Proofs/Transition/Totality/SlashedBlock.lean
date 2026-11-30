@@ -485,27 +485,22 @@ private theorem Lowers.slash {count : Nat} {a b : BeaconState preset fork} {i : 
 private theorem Lowers.proposerSlashing {count : Nat} {a b : BeaconState preset fork}
     {slashing : ProposerSlashing}
     (ok : processProposerSlashing config checks a slashing = .ok b) : Lowers count a b := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, _, _, _, _, _, found, _, slashable, _, _, _, _, slashed⟩ := ok
-  exact Lowers.slash found slashable slashed
+  obtain ⟨run, -⟩ := processProposerSlashing_steps ok
+  exact Lowers.slash run.proposerOk run.slashable (slashValidator_of_processProposerSlashing ok)
 
 private theorem Lowers.attesterSlashing {count : Nat} {a b : BeaconState preset fork}
     {slashing : AttesterSlashing preset fork}
     (ok : processAttesterSlashing config checks a slashing = .ok b) : Lowers count a b := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := ok
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
   refine foldlM_ok_invariant (fun step : BeaconState preset fork × Bool => Lowers count a step.1)
     (fun step _ _ before ok => ?_) (Lowers.refl count a) folded
   obtain ⟨middle, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, found, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, slashed, rfl⟩ := ok
-    exact before.trans (Lowers.slash found ‹_› slashed)
-  · cases ok
-    exact before
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    exact before.trans (Lowers.slash run.validatorOk slashable (run.nextOk slashable))
+  · exact before
 
 /-- The proposer slashings of a body, then attester slashings, keep the size of the registry.
 
@@ -676,8 +671,7 @@ private theorem Bounded.proposerSlashing {a b : BeaconState preset fork}
     {slashing : ProposerSlashing}
     (ok : processProposerSlashing config checks a slashing = .ok b) (bounded : Bounded a) :
     Bounded b ∧ slashedBalanceSum b ≤ slashedBalanceSum a + 1 * preset.largestEffectiveBalance := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := ok
+  have slashed := slashValidator_of_processProposerSlashing ok
   exact Bounded.slash slashed bounded
 
 /-- An attester slashing raises the slashed balances by at most the largest cap per signer.
@@ -690,21 +684,18 @@ private theorem Bounded.attesterSlashing {a b : BeaconState preset fork}
     (ok : processAttesterSlashing config checks a slashing = .ok b) (bounded : Bounded a) :
     Bounded b ∧ slashedBalanceSum b ≤ slashedBalanceSum a +
       slashing.attestation1.attestingIndices.data.size * preset.largestEffectiveBalance := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := ok
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
   have counted := foldlM_counted (fun step : BeaconState preset fork × Bool => Bounded step.1)
     (fun step => slashedBalanceSum step.1) (fun _ => 1) preset.largestEffectiveBalance
     (fun step _ _ ok before => by
       obtain ⟨middle, slashedAny⟩ := step
-      simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at ok
-      obtain ⟨_, _, ok⟩ := ok
-      split at ok
-      · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-        obtain ⟨_, slashed, rfl⟩ := ok
+      obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
+      unfold SlashIfSlashableRun.result
+      split
+      · rename_i slashable
+        have slashed := run.nextOk slashable
         exact Bounded.slash slashed before
-      · cases ok
-        exact ⟨before, Nat.le_add_right _ _⟩) folded bounded
+      · exact ⟨before, Nat.le_add_right _ _⟩) folded bounded
   refine ⟨counted.1, counted.2.trans (Nat.add_le_add_left ?_ _)⟩
   simp only [List.map_const', List.sum_replicate, Nat.nsmul_eq_mul, Nat.mul_one]
   refine Nat.mul_le_mul_right _ ((length_sortedSet_le _).trans ?_)

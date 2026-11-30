@@ -437,18 +437,16 @@ theorem registryLifecycle_slashValidator {slashedIndex : ValidatorIndex}
     {whistleblowerIndex : Option ValidatorIndex}
     (computed : slashValidator config state slashedIndex whistleblowerIndex = .ok after) :
     RegistryLifecycle state after := by
-  simp only [slashValidator, bind_ok_iff, liftArith, mapError_ok_iff] at computed
-  obtain ⟨exited, exitedOk, validator, found, delay, _, marked, markedOk, _, _, _, _, _, _,
-    lowered, loweredOk,
-    proposer, _, _, _, raised, raisedOk, last, lastOk, done⟩ := computed
+  obtain ⟨run, done⟩ := slashValidator_ok computed
+  have cancelled := slashValidator_last (last := run.last) (after := after)
+    (index := slashedIndex) (by subst done; rfl)
   -- Marking the validator slashed does not change its activation or exit epoch.
-  exact (registryLifecycle_initiateValidatorExit exitedOk).trans <|
-    ((RegistryLifecycle.setValidator found markedOk
+  exact (registryLifecycle_initiateValidatorExit run.exitedOk).trans <|
+    ((RegistryLifecycle.setValidator run.validatorOk run.markedOk
       ⟨fun _ => rfl, fun _ => rfl⟩).trans (by exact .of_data rfl)).trans <|
-    (RegistryLifecycle.decreaseBalance loweredOk).trans <|
-    (RegistryLifecycle.increaseBalance raisedOk).trans <|
-    (RegistryLifecycle.increaseBalance lastOk).trans
-      (.of_data (by rw [(slashValidator_last done).1]))
+    (RegistryLifecycle.decreaseBalance run.loweredOk).trans <|
+    (RegistryLifecycle.increaseBalance run.raisedOk).trans <|
+    (RegistryLifecycle.increaseBalance run.lastOk).trans (.of_data (by rw [cancelled.1]))
 
 /-! ## The steps of a block -/
 
@@ -472,29 +470,25 @@ theorem registryLifecycle_processEth1Data {before : fork < .hegota}
 theorem registryLifecycle_processProposerSlashing {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     RegistryLifecycle state after := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := computed
+  have slashed := slashValidator_of_processProposerSlashing computed
   exact registryLifecycle_slashValidator slashed
 
 theorem registryLifecycle_slashIfSlashable {step next : BeaconState preset fork × Bool}
     {index : ValidatorIndex} (computed : slashIfSlashable config step index = .ok next) :
     RegistryLifecycle step.1 next.1 := by
   obtain ⟨state, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, slashed, rfl⟩ := computed
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps computed
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    have slashed := run.nextOk slashable
     exact registryLifecycle_slashValidator slashed
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ .refl _
+  · exact .refl _
 
 theorem registryLifecycle_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks state slashing = .ok after) :
     RegistryLifecycle state after := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := computed
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing computed
   exact foldlM_ok_invariant (fun step => RegistryLifecycle state step.1)
     (fun _ _ _ before ok => before.trans (registryLifecycle_slashIfSlashable ok))
     (show RegistryLifecycle state (state, false).1 from .refl state) folded

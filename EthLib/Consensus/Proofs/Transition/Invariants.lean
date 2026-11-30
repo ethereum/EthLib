@@ -507,29 +507,25 @@ theorem frame_processEth1Data {before : fork < .hegota} {body : BeaconBlockBody 
 theorem frame_processProposerSlashing {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     BlockFrame state after := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := computed
+  have slashed := slashValidator_of_processProposerSlashing computed
   exact (frame_slashValidator slashed).toBlockFrame
 
 theorem frame_slashIfSlashable {step next : BeaconState preset fork × Bool}
     {index : ValidatorIndex} (computed : slashIfSlashable config step index = .ok next) :
     BlockFrame step.1 next.1 := by
   obtain ⟨state, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, slashed, rfl⟩ := computed
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps computed
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    have slashed := run.nextOk slashable
     exact (frame_slashValidator slashed).toBlockFrame
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ BlockFrame.refl _
+  · exact BlockFrame.refl _
 
 theorem frame_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks state slashing = .ok after) :
     BlockFrame state after := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := computed
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing computed
   exact foldlM_ok_invariant (fun step => BlockFrame state step.1)
     (fun _ _ _ before ok => before.trans (frame_slashIfSlashable ok))
     (show BlockFrame state (state, false).1 from BlockFrame.refl state) folded

@@ -446,29 +446,25 @@ theorem payloadInputs_processWithdrawals {capella : .shapella ≤ fork}
 theorem payloadInputs_processProposerSlashing {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     PayloadInputs state after := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := computed
+  have slashed := slashValidator_of_processProposerSlashing computed
   exact payloadInputs_slashValidator slashed
 
 theorem payloadInputs_slashIfSlashable {step next : BeaconState preset fork × Bool}
     {index : ValidatorIndex} (computed : slashIfSlashable config step index = .ok next) :
     PayloadInputs step.1 next.1 := by
   obtain ⟨state, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, slashed, rfl⟩ := computed
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps computed
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    have slashed := run.nextOk slashable
     exact payloadInputs_slashValidator slashed
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ PayloadInputs.refl _
+  · exact PayloadInputs.refl _
 
 theorem payloadInputs_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks state slashing = .ok after) :
     PayloadInputs state after := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := computed
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing computed
   exact foldlM_ok_invariant (fun step => PayloadInputs state step.1)
     (fun _ _ _ before ok => before.trans (payloadInputs_slashIfSlashable ok))
     (show PayloadInputs state (state, false).1 from PayloadInputs.refl state) folded

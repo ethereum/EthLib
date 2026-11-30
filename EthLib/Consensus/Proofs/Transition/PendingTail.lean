@@ -135,8 +135,7 @@ private theorem pendingTail_processProposerSlashing {config : Config} {checks : 
     {count : Nat} {epoch : Epoch}
     (run : processProposerSlashing config checks state slashing = .ok after)
     (tail : PendingTail count epoch state) : PendingTail count epoch after := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at run
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := run
+  have slashed := slashValidator_of_processProposerSlashing run
   exact pendingTail_slashValidator slashed tail
 
 /-- An attester-slashing step either keeps the state or slashes its selected validator. -/
@@ -146,14 +145,13 @@ private theorem pendingTail_slashIfSlashable {config : Config}
     (run : slashIfSlashable config step index = .ok next)
     (tail : PendingTail count epoch step.1) : PendingTail count epoch next.1 := by
   obtain ⟨state, flag⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at run
-  obtain ⟨_, _, run⟩ := run
-  split at run
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at run
-    obtain ⟨_, slashed, rfl⟩ := run
+  obtain ⟨steps, rfl⟩ := slashIfSlashable_steps run
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    have slashed := steps.nextOk slashable
     exact pendingTail_slashValidator slashed tail
-  · simp only [pure, Except.pure, Except.ok.injEq] at run
-    exact run ▸ tail
+  · exact tail
 
 /-- The existing attester-slashing fold preserves the pending activation suffix. -/
 private theorem pendingTail_processAttesterSlashing {config : Config} {checks : SignatureChecks}
@@ -161,9 +159,7 @@ private theorem pendingTail_processAttesterSlashing {config : Config} {checks : 
     {count : Nat} {epoch : Epoch}
     (run : processAttesterSlashing config checks state slashing = .ok after)
     (tail : PendingTail count epoch state) : PendingTail count epoch after := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at run
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := run
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing run
   exact foldlM_ok_invariant (fun step => PendingTail count epoch step.1)
     (fun _ _ _ before ok => pendingTail_slashIfSlashable ok before) tail folded
 

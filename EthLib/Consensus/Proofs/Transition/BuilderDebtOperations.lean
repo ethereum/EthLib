@@ -467,14 +467,13 @@ private theorem BuilderDebtCovered.slashIfSlashable {gloas : .glamsterdam ≤ fo
     (computed : slashIfSlashable config step index = .ok next) :
     BuilderDebtCovered next.1 gloas := by
   obtain ⟨state, slashedAny⟩ := step
-  simp only [Consensus.slashIfSlashable, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, slashed, rfl⟩ := computed
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps computed
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    have slashed := run.nextOk slashable
     exact holds.slashValidator slashed
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ holds
+  · exact holds
 
 /-- From Gloas, a relation that each step of the operations keeps holds across them.
 
@@ -503,25 +502,21 @@ theorem processOperations_of_steps {gloas : .glamsterdam ≤ fork}
     attestedOk, _, exitsOk, _, changesOk, paid⟩ := computed
   have proposers := foldlM_ok_invariant (fun s => keeps state s)
     (fun _ _ _ kept ok => by
-      simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at ok
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := ok
+      have slashed := slashValidator_of_processProposerSlashing ok
       exact trans kept (slash slashed)) (frame (BuilderFrame.refl state)) proposersOk
   have attesters := foldlM_ok_invariant (fun s => keeps state s)
     (fun s _ _ kept ok => by
-      simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at ok
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := ok
+      have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
       exact trans kept (foldlM_ok_invariant (fun step => keeps s step.1)
         (fun step _ index before ok => by
           obtain ⟨current, slashedAny⟩ := step
-          simp only [Consensus.slashIfSlashable, bind_ok_iff, liftAccessor_ok] at ok
-          obtain ⟨_, _, ok⟩ := ok
-          split at ok
-          · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-            obtain ⟨_, slashed, rfl⟩ := ok
+          obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
+          unfold SlashIfSlashableRun.result
+          split
+          · rename_i slashable
+            have slashed := run.nextOk slashable
             exact trans before (slash slashed)
-          · simp only [pure, Except.pure, Except.ok.injEq] at ok
-            exact ok ▸ before)
+          · exact before)
         (show keeps s (s, false).1 from frame (BuilderFrame.refl s)) folded))
       proposers attestersOk
   have attested := foldlM_ok_invariant (fun s => keeps state s)
@@ -571,14 +566,11 @@ theorem BuilderDebtCovered.processOperations (positive : preset.PaymentQuorumPos
   -- Any other cancelled payment only lowers the debt.
   have proposers := foldlM_ok_invariant (fun s => BuilderDebtCovered s gloas)
     (fun _ _ _ kept ok => by
-      simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at ok
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := ok
+      have slashed := slashValidator_of_processProposerSlashing ok
       exact kept.slashValidator slashed) holds proposersOk
   have attesters := foldlM_ok_invariant (fun s => BuilderDebtCovered s gloas)
     (fun s _ _ kept ok => by
-      simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at ok
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := ok
+      have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
       exact foldlM_ok_invariant (fun step => BuilderDebtCovered step.1 gloas)
         (fun _ _ _ before ok => before.slashIfSlashable ok)
         (show BuilderDebtCovered (s, false).1 gloas from kept) folded) proposers attestersOk

@@ -344,6 +344,49 @@ theorem checkHeaderSignature_ok {config : Config} {checks : SignatureChecks}
   obtain ⟨domain, domainOk, signingRoot, rootOk, verified⟩ := computed
   exact ⟨domain, signingRoot, domainOk, rootOk, verified⟩
 
+/-- The values that a successful proposer slashing computes, each with its fact, in order. -/
+structure ProposerSlashingRun (config : Config) (checks : SignatureChecks)
+    (state : BeaconState preset fork) (slashing : ProposerSlashing) where
+  /-- The record of the proposer of the two headers. -/
+  proposer : Validator
+  /-- The state after the proposer is slashed. -/
+  next : BeaconState preset fork
+  /-- The two headers have one slot. -/
+  sameSlot : slashing.signedHeader1.message.slot = slashing.signedHeader2.message.slot
+  /-- The two headers have one proposer. -/
+  sameProposer :
+    slashing.signedHeader1.message.proposerIndex = slashing.signedHeader2.message.proposerIndex
+  /-- The two headers differ. -/
+  distinct : slashing.signedHeader1.message ≠ slashing.signedHeader2.message
+  /-- The record of the proposer is read. -/
+  proposerOk : getValidator state slashing.signedHeader1.message.proposerIndex = .ok proposer
+  /-- The proposer is slashable in the current epoch. -/
+  slashable : isSlashableValidator proposer (getCurrentEpoch state) = true
+  /-- The proposer signed the first header. -/
+  firstSigned :
+    checkHeaderSignature config checks state proposer.pubkey slashing.signedHeader1 = .ok ()
+  /-- The proposer signed the second header. -/
+  secondSigned :
+    checkHeaderSignature config checks state proposer.pubkey slashing.signedHeader2 = .ok ()
+  /-- The proposer is slashed. -/
+  nextOk : slashValidator config state slashing.signedHeader1.message.proposerIndex = .ok next
+
+/-- The result of a successful proposer slashing. -/
+abbrev ProposerSlashingRun.result {config : Config} {checks : SignatureChecks}
+    {state : BeaconState preset fork} {slashing : ProposerSlashing}
+    (run : ProposerSlashingRun config checks state slashing) : BeaconState preset fork :=
+  run.next
+
+/-- The steps of a successful proposer slashing, in order. -/
+theorem processProposerSlashing_steps {config : Config} {checks : SignatureChecks}
+    {state after : BeaconState preset fork} {slashing : ProposerSlashing}
+    (computed : processProposerSlashing config checks state slashing = .ok after) :
+    ∃ run : ProposerSlashingRun config checks state slashing, after = run.result := by
+  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
+  obtain ⟨_, slot, _, index, _, distinct, proposer, found, _, slashable, _, first, _, second,
+    slashed⟩ := computed
+  exact ⟨⟨proposer, after, slot, index, distinct, found, slashable, first, second, slashed⟩, rfl⟩
+
 /-- A valid proposer slashing holds two different headers of one slot and one proposer.
 
 The proposer is slashable in the current epoch, and signed both headers. -/
@@ -360,26 +403,31 @@ theorem processProposerSlashing_checks {config : Config} {checks : SignatureChec
           .ok () ∧
         checkHeaderSignature config checks state proposer.pubkey slashing.signedHeader2 =
           .ok () := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, slot, _, index, _, distinct, proposer, found, _, slashable, _, first, _, second,
-    _⟩ := computed
-  exact ⟨slot, index, distinct, proposer, found, slashable, first, second⟩
+  obtain ⟨run, -⟩ := processProposerSlashing_steps computed
+  exact ⟨run.sameSlot, run.sameProposer, run.distinct, run.proposer, run.proposerOk,
+    run.slashable, run.firstSigned, run.secondSigned⟩
+
+/-- A valid proposer slashing gives the state that slashing its proposer gives. -/
+theorem slashValidator_of_processProposerSlashing {config : Config} {checks : SignatureChecks}
+    {state after : BeaconState preset fork} {slashing : ProposerSlashing}
+    (computed : processProposerSlashing config checks state slashing = .ok after) :
+    slashValidator config state slashing.signedHeader1.message.proposerIndex = .ok after := by
+  obtain ⟨run, rfl⟩ := processProposerSlashing_steps computed
+  exact run.nextOk
 
 /-- A valid proposer slashing slashes its proposer. -/
 theorem processProposerSlashing_slashed {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork} {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     slashedFlag after slashing.signedHeader1.message.proposerIndex = .ok true := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := computed
+  have slashed := slashValidator_of_processProposerSlashing computed
   exact (slashValidator_slashedFlag slashed).1
 
 theorem sameSizes_processProposerSlashing {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork} {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     SameSizes state after := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := computed
+  have slashed := slashValidator_of_processProposerSlashing computed
   exact sameSizes_slashValidator slashed
 
 /-- A valid proposer slashing changes no slashed flag at a position other than its proposer's. -/
@@ -388,11 +436,54 @@ theorem slashedFlagAt_processProposerSlashing {config : Config} {checks : Signat
     (computed : processProposerSlashing config checks state slashing = .ok after) (position : Nat)
     (other : slashing.signedHeader1.message.proposerIndex.toNat ≠ position) :
     slashedFlagAt after position = slashedFlagAt state position := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := computed
+  have slashed := slashValidator_of_processProposerSlashing computed
   exact (slashValidator_slashedFlag slashed).2 position other.symm
 
 /-! ## Attester slashings -/
+
+/-- The values that a successful step of an attester slashing computes, each with its fact. -/
+structure SlashIfSlashableRun (config : Config) (state : BeaconState preset fork)
+    (index : ValidatorIndex) where
+  /-- The record of the validator. -/
+  validator : Validator
+  /-- The state after the validator is slashed, when it is slashable in the current epoch.
+
+  Nothing constrains it otherwise. -/
+  next : BeaconState preset fork
+  /-- The record of the validator is read. -/
+  validatorOk : getValidator state index = .ok validator
+  /-- A validator slashable in the current epoch is slashed. -/
+  nextOk : isSlashableValidator validator (getCurrentEpoch state) = true →
+    slashValidator config state index = .ok next
+
+/-- The result of a successful step of an attester slashing, given the flag before the step.
+
+A validator slashable in the current epoch is slashed and sets the flag, or both are kept. -/
+abbrev SlashIfSlashableRun.result {config : Config} {state : BeaconState preset fork}
+    {index : ValidatorIndex} (run : SlashIfSlashableRun config state index) (slashedAny : Bool) :
+    BeaconState preset fork × Bool :=
+  if isSlashableValidator run.validator (getCurrentEpoch state) then (run.next, true)
+  else (state, slashedAny)
+
+/-- A successful step of an attester slashing reads the record of its validator.
+
+It slashes the validator if it is slashable in the current epoch. -/
+theorem slashIfSlashable_steps {config : Config} {state : BeaconState preset fork}
+    {slashedAny : Bool} {after : BeaconState preset fork × Bool} {index : ValidatorIndex}
+    (computed : slashIfSlashable config (state, slashedAny) index = .ok after) :
+    ∃ run : SlashIfSlashableRun config state index, after = run.result slashedAny := by
+  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at computed
+  obtain ⟨validator, found, computed⟩ := computed
+  split at computed
+  · rename_i slashable
+    simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨next, nextOk, rfl⟩ := computed
+    exact ⟨⟨validator, next, found, fun _ => nextOk⟩, by simp [slashable]⟩
+  · rename_i unslashable
+    simp only [pure, Except.pure, Except.ok.injEq] at computed
+    -- The state of an unslashable validator stands for the slashed state, which is never read.
+    exact ⟨⟨validator, state, found, fun slashable => absurd slashable unslashable⟩,
+      by simp [SlashIfSlashableRun.result, unslashable, computed]⟩
 
 /-- A step of an attester slashing keeps the sizes, and keeps every slashed flag that is set.
 
@@ -407,11 +498,11 @@ theorem slashIfSlashable_ok {config : Config} {step after : BeaconState preset f
       (∀ position, position ≠ index.toNat →
         slashedFlagAt after.1 position = slashedFlagAt step.1 position) := by
   obtain ⟨state, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨validator, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨slashedState, slashed, rfl⟩ := computed
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps computed
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    have slashed := run.nextOk slashable
     obtain ⟨flag, others⟩ := slashValidator_slashedFlag slashed
     refine ⟨sameSizes_slashValidator slashed, fun other set => ?_, fun _ => .inr flag, others⟩
     by_cases same : other = index
@@ -419,9 +510,7 @@ theorem slashIfSlashable_ok {config : Config} {step after : BeaconState preset f
     · have positions : other.toNat ≠ index.toNat := fun equal => same (UInt64.toNat_inj.mp equal)
       rw [slashedFlag_eq_of_slashed (others _ positions)]
       exact set
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    exact ⟨SameSizes.refl _, fun _ set => set, .inl, fun _ _ => rfl⟩
+  · exact ⟨SameSizes.refl _, fun _ set => set, .inl, fun _ _ => rfl⟩
 
 /-- The steps of an attester slashing over some indices keep the sizes and every set flag.
 
@@ -466,6 +555,21 @@ theorem foldlM_slashIfSlashable {config : Config} (indices : List ValidatorIndex
       · exact .inr ⟨first, List.mem_cons_self, restKept first flag⟩
     · exact .inr ⟨index, List.mem_cons_of_mem first member, flag⟩
 
+/-- A valid attester slashing gives the result of its steps over the indices in both attestations.
+
+The steps start from the state and an unset flag, and they end with the flag set. -/
+theorem foldlM_slashIfSlashable_of_processAttesterSlashing {config : Config}
+    {checks : SignatureChecks} {state after : BeaconState preset fork}
+    {slashing : AttesterSlashing preset fork}
+    (computed : processAttesterSlashing config checks state slashing = .ok after) :
+    (slashingIndices slashing).foldlM (slashIfSlashable config) (state, false) =
+      .ok (after, true) := by
+  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff] at computed
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, ⟨folded, slashedAny⟩, foldOk, computed⟩ := computed
+  simp only [pure, Except.pure, Except.ok.injEq] at computed
+  obtain ⟨_, rfl, rfl⟩ := computed
+  exact foldOk
+
 /-- A valid attester slashing holds two valid attestations that Casper FFG forbids together. -/
 theorem processAttesterSlashing_checks {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork} {slashing : AttesterSlashing preset fork}
@@ -485,12 +589,9 @@ theorem processAttesterSlashing_slashed {config : Config} {checks : SignatureChe
     ∃ index, index ∈ slashing.attestation1.attestingIndices.data.toList ∧
       index ∈ slashing.attestation2.attestingIndices.data.toList ∧
       slashedFlag after index = .ok true := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, ⟨folded, slashedAny⟩, foldOk, computed⟩ := computed
-  simp only [pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨_, done, rfl⟩ := computed
-  obtain ⟨_, _, flagged, -⟩ := foldlM_slashIfSlashable _ foldOk
-  rcases flagged done with never | ⟨index, member, flag⟩
+  obtain ⟨_, _, flagged, -⟩ :=
+    foldlM_slashIfSlashable _ (foldlM_slashIfSlashable_of_processAttesterSlashing computed)
+  rcases flagged rfl with never | ⟨index, member, flag⟩
   · cases never
   · rw [slashingIndices, mem_sortedSet, List.mem_filter, decide_eq_true_iff] at member
     exact ⟨index, member.1, member.2, flag⟩
@@ -502,20 +603,14 @@ theorem slashedFlagAt_processAttesterSlashing {config : Config} {checks : Signat
     (computed : processAttesterSlashing config checks state slashing = .ok after) (position : Nat)
     (outside : ∀ index ∈ slashingIndices slashing, index.toNat ≠ position) :
     slashedFlagAt after position = slashedFlagAt state position := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, ⟨folded, slashedAny⟩, foldOk, computed⟩ := computed
-  simp only [pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨_, _, rfl⟩ := computed
+  have foldOk := foldlM_slashIfSlashable_of_processAttesterSlashing computed
   exact (foldlM_slashIfSlashable _ foldOk).2.2.2 position outside
 
 theorem sameSizes_processAttesterSlashing {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork} {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks state slashing = .ok after) :
     SameSizes state after := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, ⟨folded, slashedAny⟩, foldOk, computed⟩ := computed
-  simp only [pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨_, _, rfl⟩ := computed
+  have foldOk := foldlM_slashIfSlashable_of_processAttesterSlashing computed
   exact (foldlM_slashIfSlashable _ foldOk).1
 
 end EthLib.Consensus

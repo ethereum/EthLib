@@ -1299,27 +1299,22 @@ private theorem slashValidator_partialsSame {fork : Fork} {s t : BeaconState pre
 private theorem proposerSlashing_partialsSame {fork : Fork} {s t : BeaconState preset fork}
     {slashing : ProposerSlashing}
     (ok : processProposerSlashing config checks s slashing = .ok t) : PartialsSame s t := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := ok
+  have slashed := slashValidator_of_processProposerSlashing ok
   exact slashValidator_partialsSame slashed
 
 private theorem attesterSlashing_partialsSame {fork : Fork} {s t : BeaconState preset fork}
     {slashing : AttesterSlashing preset fork}
     (ok : processAttesterSlashing config checks s slashing = .ok t) : PartialsSame s t := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, ⟨folded, flag⟩, foldedOk, ok⟩ := ok
-  simp only [pure, Except.pure, Except.ok.injEq] at ok
-  obtain ⟨_, _, rfl⟩ := ok
+  have foldedOk := foldlM_slashIfSlashable_of_processAttesterSlashing ok
   refine foldlM_ok_invariant (fun step => PartialsSame s step.1) ?_
     (PartialsSame.refl s) foldedOk
   intro ⟨state, _⟩ index next kept stepped
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at stepped
-  obtain ⟨_, _, stepped⟩ := stepped
-  split at stepped
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at stepped
-    obtain ⟨_, slashed, rfl⟩ := stepped
-    exact kept.trans (slashValidator_partialsSame slashed)
-  · cases stepped; exact kept
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps stepped
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    exact kept.trans (slashValidator_partialsSame (run.nextOk slashable))
+  · exact kept
 
 private theorem consolidationRequest_partialsSame {fork : Fork} {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} {request : ConsolidationRequest}

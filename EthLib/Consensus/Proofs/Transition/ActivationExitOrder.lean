@@ -347,31 +347,27 @@ private theorem slashValidator {i : ValidatorIndex} {v : Validator}
 private theorem processProposerSlashing {slashing : ProposerSlashing}
     (ok : Consensus.processProposerSlashing config checks state slashing = .ok after) :
     Kept config state after := by
-  simp only [Consensus.processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, _, _, _, _, v, found, _, slashable, _, _, _, _, slashed⟩ := ok
-  exact slashValidator found (activationLe_of_slashable slashable) slashed
+  obtain ⟨run, -⟩ := processProposerSlashing_steps ok
+  exact slashValidator run.proposerOk (activationLe_of_slashable run.slashable)
+    (slashValidator_of_processProposerSlashing ok)
 
 private theorem slashIfSlashable {step next : BeaconState preset fork × Bool}
     {index : ValidatorIndex} (ok : Consensus.slashIfSlashable config step index = .ok next) :
     Kept config step.1 next.1 := by
   obtain ⟨state, slashedAny⟩ := step
-  simp only [Consensus.slashIfSlashable, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨v, found, ok⟩ := ok
-  split at ok
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
+  unfold SlashIfSlashableRun.result
+  split
   · rename_i slashable
-    simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, slashed, rfl⟩ := ok
-    apply slashValidator found ?_ slashed
+    apply slashValidator run.validatorOk ?_ (run.nextOk slashable)
     simp only [isSlashableValidator, Bool.and_eq_true, decide_eq_true_eq] at slashable
     exact slashable.1.2
-  · cases ok; exact refl _
+  · exact refl _
 
 private theorem processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (ok : Consensus.processAttesterSlashing config checks state slashing = .ok after) :
     Kept config state after := by
-  simp only [Consensus.processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := ok
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
   exact foldlM_ok_invariant (fun step => Kept config state step.1)
     (fun _ _ _ before ok => before.trans (slashIfSlashable ok))
     (show Kept config state (state, false).1 from refl state) folded

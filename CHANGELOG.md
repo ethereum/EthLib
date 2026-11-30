@@ -1495,6 +1495,21 @@ Not yet released.
   It could fail, and it wrote the churn of exits left over.
   Before this change it broke 16 proofs outside those two files, and after it 4.
   Those 4 read that field, or take apart `processPendingDeposits_postponed_epochs`, which states the full result as a tuple.
+
+- In Lean, `Consensus/Proofs/Transition/Block.lean` states the slashing rules of a block over two named runs and two equations.
+  `processProposerSlashing_steps` states a successful proposer slashing over a named run, `ProposerSlashingRun`.
+  The run holds the checks of the slashing, the record of the proposer and the state after the slashing, each with its fact.
+  `slashValidator_of_processProposerSlashing` says that a valid proposer slashing gives the state that slashing its proposer gives.
+  `slashIfSlashable_steps` states a successful step of an attester slashing over a named run, `SlashIfSlashableRun`.
+  `foldlM_slashIfSlashable_of_processAttesterSlashing` says that a valid attester slashing gives the result of its steps over the indices in both attestations.
+  84 of the 85 proofs outside the proof files of the three rules that read their bodies now cite these theorems ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  `processAttesterSlashing_eq_slashValidator_of_single` in `Transition/AttesterSlashingAccepted.lean` still reads them, since it states the error case too.
+  The proofs outside that took `processProposerSlashing_checks` apart by position now read the run by name.
+  Two proofs that read the body of `slashValidator` now read its named run.
+  In an experiment, a fork adds to the proposer slashing a check that always passes.
+  It then breaks no proof outside the proof files of the rules, against 35 before.
+  A check that also adds a fact to the run and to `processProposerSlashing_checks` breaks none, against 36 before.
+  A check in the attester slashing breaks 1, the proof that still reads its body, against 36 before.
   No existing statement changes.
 
 ### Changes that break callers
