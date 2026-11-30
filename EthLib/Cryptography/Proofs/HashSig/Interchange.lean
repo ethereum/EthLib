@@ -5,6 +5,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
 public import VCVio.OracleComp.QueryTracking.WriterCost
+public import VCVio.OracleComp.QueryTracking.QueryBound.Weighted
 import EthLib.Cryptography.Proofs.RandomOracleWithCoins
 import VCVio.OracleComp.EvalDist.Measure
 
@@ -474,6 +475,28 @@ theorem map_run_simulateQ_withLogging_translateImpl {α : Type}
     · simp [translateImpl_inl, WriterT.run_bind, ← ih, QueryImpl.add_apply_inl,
         QueryImpl.ofLift_apply, hl]
     · simp [translateImpl_inr, WriterT.run_bind, ← ih, QueryImpl.add_apply_inr, hχ]
+
+omit [DecidableEq ι₀] [∀ t : spec₀.Domain, SampleableType (spec₀.Range t)] in
+/-- Translating the requests keeps a query bound for a class that holds no translated request.
+
+A target-class query to the other oracle is a source-class query before the translation. -/
+theorem isQueryBoundP_simulateQ_translateImpl {ψ : D₁ → D₂} {φ : R₂ → R₁}
+    {p₁ : (W + (D₁ →ₒ R₁)).Domain → Prop} [DecidablePred p₁]
+    {p₂ : (W + (D₂ →ₒ R₂)).Domain → Prop} [DecidablePred p₂]
+    (hW : ∀ t, p₂ (.inl t) → p₁ (.inl t)) (hD : ∀ d, ¬p₂ (.inr d)) {α : Type}
+    {A : OracleComp (W + (D₁ →ₒ R₁)) α} {n : ℕ} (h : IsQueryBoundP A p₁ n) :
+    IsQueryBoundP (simulateQ (translateImpl ψ φ) A) p₂ n := by
+  rw [isQueryBoundP_iff_isChargeBound] at h ⊢
+  refine isChargeBound_simulateQ (fun t => ?_) h
+  rcases t with t | d
+  · -- A query to the other oracle is the same query.
+    rw [translateImpl_inl, ← isQueryBoundP_iff_isChargeBound]
+    refine ((isQueryBoundP_query_iff _ _ _).2 fun hp => ?_)
+    simp [hW t hp]
+  · -- A request is one translated request, outside the target class.
+    rw [translateImpl_inr, ← isQueryBoundP_iff_isChargeBound]
+    exact ((isQueryBoundP_map_iff _ _ _).2
+      ((isQueryBoundP_query_iff _ _ 0).2 fun hp => (hD _ hp).elim)).mono (Nat.zero_le _)
 
 end Translate
 
