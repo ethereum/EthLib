@@ -4,22 +4,18 @@
 # Commit: 166e334c73d96ffce916ea84e97addbcd8b3727a.
 
 import copy
-import json
-from pathlib import Path
 from typing import Any
 
 import pytest
 
 from ethlib import engine
+from json_values import as_object
 from raising import raises
 
-_DIR = Path(__file__).resolve().parents[4] / "tests" / "engine"
-CASES = [
-    case
-    for case in json.loads((_DIR / "openrpc.json").read_text())
-    if case["method"].startswith("engine_getPayloadV")
-]
-EXAMPLES = {case["method"]: case["result"] for case in CASES}
+from .cases import openrpc_examples
+
+CASES = [case for case in openrpc_examples() if case.method.startswith("engine_getPayloadV")]
+EXAMPLES = {case.method: as_object(case.result) for case in CASES}
 
 _INVALID = "engine error: EthLib.Engine.EngineError.invalidParams "
 
@@ -39,7 +35,7 @@ def _example(method: str) -> dict[str, Any]:
 
 def test_example_count() -> None:
     """The OpenRPC file has one result example for each of the six versions, in order."""
-    assert [c["method"] for c in CASES] == [f"engine_getPayloadV{v}" for v in range(1, 7)]
+    assert [c.method for c in CASES] == [f"engine_getPayloadV{v}" for v in range(1, 7)]
 
 
 @pytest.mark.parametrize(("method", "fork"), FORKS.items())

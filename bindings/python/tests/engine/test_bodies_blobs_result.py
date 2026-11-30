@@ -6,25 +6,26 @@
 import copy
 import json
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 import pytest
 
 from ethlib import engine
+from json_values import as_list
 from raising import raises
 
-_DIR = Path(__file__).resolve().parents[4] / "tests" / "engine"
-_CASES = json.loads((_DIR / "openrpc.json").read_text())
+from .cases import openrpc_examples
+
+_CASES = openrpc_examples()
 BODIES = {
-    case["method"]: case["result"]
+    case.method: as_list(case.result)
     for case in _CASES
-    if case["method"].startswith("engine_getPayloadBodies")
+    if case.method.startswith("engine_getPayloadBodies")
 }
 BLOBS = {
-    case["method"]: case["result"]
+    case.method: as_list(case.result)
     for case in _CASES
-    if case["method"].startswith("engine_getBlobsV")
+    if case.method.startswith("engine_getBlobsV")
 }
 
 _INVALID = "engine error: EthLib.Engine.EngineError.invalidParams "

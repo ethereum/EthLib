@@ -5,13 +5,15 @@ import json
 import os
 import re
 from collections import defaultdict
-from collections.abc import Iterable, Iterator, Mapping, Set
+from collections.abc import Callable, Iterable, Iterator, Mapping, Set
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, TypeAlias
 
 import pytest
 
 import archives
+from ethlib import JsonValue
+from json_values import as_str
 
 from .catalogue import DEVNETS, EXCLUDED_FORMATS, Case
 from .runners import FORMAT_RUNNERS, NOT_YET, RUNNERS, plan, reads, runner
@@ -39,6 +41,8 @@ TESTS = {
 PARITY = Path(__file__).resolve().parent.relative_to(archives.REPO).as_posix()
 # The state upstream of a disagreement starts with the day it was last checked.
 AS_OF = re.compile(r"As of \d{4}-\d{2}-\d{2}, ")
+# The `record_property` fixture of pytest, which attaches a property to the report of a test.
+RecordProperty: TypeAlias = Callable[[str, object], None]
 
 
 def runnable(cases: list[Case]) -> list[Case]:
@@ -100,12 +104,21 @@ def unpack_read(name: str, cases: list[Case]) -> Path:
     return archives.unpack(name, *paths)
 
 
-def disagreement(case: Case, entries: Mapping[tuple[str, str | None], dict]) -> dict | None:
+def disagreement(
+    case: Case, entries: dict[tuple[str, str | None], dict[str, str]]
+) -> dict[str, str] | None:
     """Look up a fixture disagreement, preferring one for the case's group."""
-    return entries.get((case.id, case.group)) or entries.get((case.id, None))
+    entry = entries.get((case.id, case.group))
+    return entries.get((case.id, None)) if entry is None else entry
 
 
-def run(root: Path, case: Case, suite_disagreements: dict, request, record_property) -> None:
+def run(
+    root: Path,
+    case: Case,
+    suite_disagreements: dict[tuple[str, str | None], dict[str, str]],
+    request: pytest.FixtureRequest,
+    record_property: RecordProperty,
+) -> None:
     """Run one case, which must fail with the listed reason if it is a disagreement."""
     record_property("parity row", case.row)
     entry = disagreement(case, suite_disagreements)
@@ -148,10 +161,10 @@ def check_groups(cases: list[Case]) -> None:
     assert missing == []
 
 
-def unplaced_formats(index: list[dict]) -> list[str]:
+def unplaced_formats(index: Iterable[Mapping[str, JsonValue]]) -> list[str]:
     """The formats of a release index that are neither run, planned nor left out, by name."""
     # A plan for one fork or network does not place a format; only an entry of NOT_YET does.
-    formats = {entry["format"] for entry in index}
+    formats = {as_str(entry["format"]) for entry in index}
     return sorted(formats - FORMAT_RUNNERS.keys() - NOT_YET.keys() - EXCLUDED_FORMATS.keys())
 
 
@@ -166,29 +179,37 @@ def case_id(suite: str, ident: str, group: str | None) -> str:
     return ident
 
 
-def reproduce(entry: dict) -> str:
+def reproduce(entry: Mapping[str, str]) -> str:
     """The command that runs the case of a disagreement alone, from the repository root."""
     suite = entry["suite"]
     ident = case_id(suite, entry["case"], entry.get("group"))
     return f'pytest -m archive "{PARITY}/{TESTS[suite]}::test_case[{ident}]"'
 
 
-def check_entry(entry: dict) -> None:
+def _given(entry: Mapping[str, str], name: str) -> bool:
+    """Whether a disagreement gives a field as text that is not empty."""
+    value = entry.get(name)
+    return value is not None and value != ""
+
+
+def check_entry(entry: Mapping[str, str]) -> None:
     """A disagreement gives its reason, source, class, command and state upstream.
 
     It reads the entry alone, so it runs without the archives.
     """
     key = (entry.get("suite"), entry.get("case"), entry.get("group"))
-    assert entry.get("suite") in TESTS and entry.get("case"), key
-    assert entry.get("reason") and entry.get("source"), key
+    assert entry.get("suite") in TESTS and _given(entry, "case"), key
+    assert _given(entry, "reason") and _given(entry, "source"), key
     assert entry.get("class") in CLASSES, key
     # The command of a legacy case needs its group.
-    assert entry["suite"] != "legacytests" or entry.get("group"), key
+    assert entry["suite"] != "legacytests" or _given(entry, "group"), key
     assert entry.get("reproduce") == reproduce(entry), key
     assert AS_OF.match(entry.get("upstream", "")), key
 
 
-def check_disagreements(cases: list[Case], suite_disagreements: dict) -> None:
+def check_disagreements(
+    cases: list[Case], suite_disagreements: dict[tuple[str, str | None], dict[str, str]]
+) -> None:
     """Every disagreement names a runnable case."""
     keys = {key for case in runnable(cases) for key in ((case.id, case.group), (case.id, None))}
     for key in suite_disagreements:

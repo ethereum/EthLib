@@ -1,18 +1,24 @@
 """The writers of Engine API parameters, against the requests of `tests/engine`."""
 
-import json
 from collections import Counter
-from pathlib import Path
 
 import pytest
 
 from ethlib import engine
 from raising import raises
 
-_DIR = Path(__file__).resolve().parents[4] / "tests" / "engine"
-PAYLOADS = json.loads((_DIR / "new_payload.json").read_text())
-CHAINS = json.loads((_DIR / "forkchoice.json").read_text())
-EXAMPLES = json.loads((_DIR / "openrpc.json").read_text())
+from .cases import (
+    Case,
+    Chain,
+    Example,
+    forkchoice_chains,
+    new_payload_cases,
+    openrpc_examples,
+)
+
+PAYLOADS = new_payload_cases()
+CHAINS = forkchoice_chains()
+EXAMPLES = openrpc_examples()
 
 _INVALID = "engine error: EthLib.Engine.EngineError.invalidParams "
 
@@ -28,25 +34,21 @@ REJECTED = {
 }
 
 
-def _payload_id(case: dict) -> str:
-    return f"{case['network']}-{Path(case['file']).stem}-{case['test'][-50:]}-{case['payload']}"
-
-
-@pytest.mark.parametrize("case", PAYLOADS, ids=_payload_id)
-def test_new_payload(case: dict) -> None:
+@pytest.mark.parametrize("case", PAYLOADS, ids=[case.label for case in PAYLOADS])
+def test_new_payload(case: Case) -> None:
     """Parameters that decode are written back unchanged, and the others are invalid parameters."""
     try:
-        rewritten = engine.rewrite_params(case["method"], case["params"])
+        rewritten = engine.rewrite_params(case.method, case.params)
     except engine.EngineError as error:
         # Only a request that the fixture rejects as invalid parameters may fail to decode.
-        assert (case["errorCode"], error.code) == ("-32602", 32602)
+        assert (case.error_code, error.code) == ("-32602", 32602)
     else:
-        assert rewritten == case["params"]
+        assert rewritten == case.params
 
 
-def _rejected(case: dict) -> bool:
+def _rejected(case: Case) -> bool:
     try:
-        engine.rewrite_params(case["method"], case["params"])
+        engine.rewrite_params(case.method, case.params)
     except engine.EngineError:
         return True
     return False
@@ -58,50 +60,46 @@ def test_new_payload_counts() -> None:
     assert Counter(_rejected(c) for c in PAYLOADS) == {False: 239, True: 11}
 
 
-def _updates(chain: dict) -> list[tuple[str, list]]:
+def _updates(chain: Chain) -> list[tuple[str, list[dict[str, str] | None]]]:
     # Each payload as the head, with the genesis block as safe and finalized, and no attributes.
-    genesis = chain["genesisHash"]
+    genesis = chain.genesis_hash
     return [
         (
-            f"engine_forkchoiceUpdatedV{payload['forkchoiceUpdatedVersion']}",
+            f"engine_forkchoiceUpdatedV{payload.forkchoice_updated_version}",
             [
                 {
-                    "headBlockHash": payload["blockHash"],
+                    "headBlockHash": payload.block_hash,
                     "safeBlockHash": genesis,
                     "finalizedBlockHash": genesis,
                 },
                 None,
             ],
         )
-        for payload in chain["payloads"]
+        for payload in chain.payloads
     ]
 
 
-@pytest.mark.parametrize("chain", CHAINS, ids=lambda c: f"{c['network']}-{c['test'][-60:]}")
-def test_forkchoice_updated(chain: dict) -> None:
+@pytest.mark.parametrize("chain", CHAINS, ids=[chain.label for chain in CHAINS])
+def test_forkchoice_updated(chain: Chain) -> None:
     """The forkchoice state of each payload of a chain is written back unchanged."""
     for method, params in _updates(chain):
         assert engine.rewrite_params(method, params) == params
 
 
-def _example_id(case: dict) -> str:
-    return case["example"].replace(" ", "-")
-
-
-@pytest.mark.parametrize("case", EXAMPLES, ids=_example_id)
-def test_openrpc_example(case: dict) -> None:
+@pytest.mark.parametrize("case", EXAMPLES, ids=[case.label for case in EXAMPLES])
+def test_openrpc_example(case: Example) -> None:
     """Each request example is written back unchanged, or rejected for the reason it lists."""
-    message = REJECTED.get(case["example"])
+    message = REJECTED.get(case.example)
     if message is None:
-        assert engine.rewrite_params(case["method"], case["params"]) == case["params"]
+        assert engine.rewrite_params(case.method, case.params) == case.params
     else:
         with raises(engine.EngineError, message):
-            engine.rewrite_params(case["method"], case["params"])
+            engine.rewrite_params(case.method, case.params)
 
 
 def test_openrpc_rejections_exist() -> None:
     """The 25 examples have distinct names, and every rejection above names one of them."""
-    names = [c["example"] for c in EXAMPLES]
+    names = [c.example for c in EXAMPLES]
     assert len(set(names)) == len(names) == 25
     assert set(REJECTED) <= set(names)
 

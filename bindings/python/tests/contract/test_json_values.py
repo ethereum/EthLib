@@ -7,7 +7,17 @@ from pathlib import Path
 import pytest
 
 from ethlib import JsonValue
-from json_values import as_bool, as_int, as_list, as_object, as_str, load, parse, typed
+from json_values import (
+    as_bool,
+    as_int,
+    as_list,
+    as_object,
+    as_optional_str,
+    as_str,
+    load,
+    parse,
+    typed,
+)
 from raising import raises
 
 DOCUMENT: JsonValue = {"cases": [{"name": "a", "count": 2, "valid": True}], "note": None}
@@ -147,3 +157,22 @@ def test_as_bool_reads_a_boolean() -> None:
 def test_as_bool_rejects_an_integer() -> None:
     with raises(TypeError, "expected a JSON boolean, got 1"):
         as_bool(1)
+
+
+def test_as_optional_str_reads_a_string() -> None:
+    assert as_optional_str(DOCUMENT, "cases", 0, "name") == "a"
+
+
+def test_as_optional_str_reads_null_as_none() -> None:
+    assert as_optional_str(DOCUMENT, "note") is None
+
+
+def test_as_optional_str_rejects_a_number() -> None:
+    with raises(TypeError, "expected a JSON string or null, got 2"):
+        as_optional_str(DOCUMENT, "cases", 0, "count")
+
+
+def test_as_optional_str_rejects_a_missing_key() -> None:
+    # A missing member is no null: the path must name a member that is there.
+    with raises(TypeError, "expected a JSON object with the key 'other', got ['cases', 'note']"):
+        as_optional_str(DOCUMENT, "other")

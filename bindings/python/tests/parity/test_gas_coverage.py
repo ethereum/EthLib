@@ -7,17 +7,24 @@ import signal
 import subprocess
 import sys
 from collections import Counter
+from collections.abc import Callable, Iterator, Mapping
 from copy import deepcopy
 from pathlib import Path, PurePosixPath
+from typing import NoReturn, TypeAlias
 
 import pytest
 
+from ethlib import JsonValue
 from ethlib.serialization import rlp
+from json_values import as_int, as_list as as_list_json, as_object
 from raising import raises
 from rlp_items import as_list
 
 from . import catalogue, gas_coverage, legacy, runners
 from .catalogue import Case
+
+# A program that the bridge starts as its child, and every child started so far.
+BridgeChild: TypeAlias = Callable[[str], tuple[Path, list[subprocess.Popen[bytes]]]]
 
 # The fixtures come from the execution release pinned in tests/sources.toml.
 SLOAD = (
@@ -67,7 +74,7 @@ EXTCODECOPY_CASES = [
 ]
 
 
-def test_cli_requires_assertions(tmp_path) -> None:
+def test_cli_requires_assertions(tmp_path: Path) -> None:
     result = subprocess.run(
         [
             sys.executable,
@@ -88,7 +95,9 @@ def test_cli_requires_assertions(tmp_path) -> None:
 
 
 @pytest.mark.parametrize("jobs", [0, gas_coverage.MAX_JOBS + 1])
-def test_cli_limits_workers(jobs, monkeypatch, capsys) -> None:
+def test_cli_limits_workers(
+    jobs: int, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     monkeypatch.setattr(
         sys, "argv", ["gas_coverage", "--executable", sys.executable, "--jobs", str(jobs)]
     )
@@ -126,8 +135,10 @@ def test_report_orders_forks_and_networks_by_activation() -> None:
         report.outcome(case, "skipped")
     indices = {"frontier": 0, "daoFork": 2, "berlin": 11, "bpo2": 23}
 
-    def inventory(request):
-        return {"forkIndex": indices[request["fork"]], "gasRules": ["opcode.fixed-price.0"]}
+    def inventory(request: Mapping[str, object]) -> dict[str, JsonValue]:
+        fork = request["fork"]
+        assert isinstance(fork, str), request
+        return {"forkIndex": indices[fork], "gasRules": ["opcode.fixed-price.0"]}
 
     lines = gas_coverage.render_report(report, {}, inventory).splitlines()
     headings = [line[3:] for line in lines if line[3:] in indices and line.startswith("## ")]
@@ -159,7 +170,7 @@ def test_selection_and_partition_keep_every_variant() -> None:
     assert gas_coverage.partition_cases(selected, 3) == [[cold, warm], [other]]
 
 
-def test_skip_reason_follows_parity_plans_and_exclusions(monkeypatch) -> None:
+def test_skip_reason_follows_parity_plans_and_exclusions(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(runners.NOT_YET, "planned_test", "the runner that brings it")
     monkeypatch.setitem(catalogue.EXCLUDED_FORMATS, "excluded_test", "outside parity's scope")
 
@@ -182,7 +193,7 @@ def test_skip_reason_follows_parity_plans_and_exclusions(monkeypatch) -> None:
 
 
 @pytest.mark.parametrize("group", [None, "state_test"])
-def test_skip_reason_uses_listed_disagreements(group) -> None:
+def test_skip_reason_uses_listed_disagreements(group: str | None) -> None:
     case = Case("execution-spec-tests", "", "Berlin", "state_test", "case", "case.json")
     disagreements = {("case", group): {"reason": "fixture disagrees"}}
     assert gas_coverage.skip_reason(case, disagreements) == "listed parity disagreement"
@@ -194,6 +205,15 @@ def test_skip_reason_uses_listed_disagreements(group) -> None:
         ("!\n", "gas-coverage returned invalid JSON for the inventory request for berlin"),
         (
             "[" * (sys.getrecursionlimit() + 1),
+            "gas-coverage returned invalid JSON for the inventory request for berlin",
+        ),
+        # JSON has no NaN, and an object names each key once.
+        (
+            '{"forkIndex":NaN}\n',
+            "gas-coverage returned invalid JSON for the inventory request for berlin",
+        ),
+        (
+            '{"forkIndex":0,"forkIndex":1}\n',
             "gas-coverage returned invalid JSON for the inventory request for berlin",
         ),
         ("[]\n", "gas-coverage returned a non-object reply to the inventory request for berlin"),
@@ -211,7 +231,7 @@ def test_skip_reason_uses_listed_disagreements(group) -> None:
         ),
     ],
 )
-def test_bridge_diagnostics(reply, error) -> None:
+def test_bridge_diagnostics(reply: str, error: str) -> None:
     with raises(RuntimeError, error):
         gas_coverage.decode_reply(reply.encode(), "inventory", "inventory request for berlin")
 
@@ -227,17 +247,20 @@ def test_bridge_distinguishes_fixture_error_from_invalid_reply() -> None:
 
 
 @pytest.fixture
-def bridge_child(tmp_path, monkeypatch):
+def bridge_child(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> BridgeChild:
     """Start a test program through the same pipes as the fixture runner."""
     start = subprocess.Popen
-    processes = []
+    processes: list[subprocess.Popen[bytes]] = []
 
-    def record(*args, **kwargs):
-        process = start(*args, **kwargs)
+    # The bridge starts its child with these arguments alone.
+    def record(
+        command: list[str], *, stdin: int, stdout: int, bufsize: int
+    ) -> subprocess.Popen[bytes]:
+        process = start(command, stdin=stdin, stdout=stdout, bufsize=bufsize)
         processes.append(process)
         return process
 
-    def program(source):
+    def program(source: str) -> tuple[Path, list[subprocess.Popen[bytes]]]:
         script = tmp_path / "child.py"
         script.write_text(source)
         executable = tmp_path / "child"
@@ -249,7 +272,7 @@ def bridge_child(tmp_path, monkeypatch):
     return program
 
 
-def test_bridge_transfers_multiple_large_messages(bridge_child) -> None:
+def test_bridge_transfers_multiple_large_messages(bridge_child: BridgeChild) -> None:
     executable, processes = bridge_child(
         "import json, sys\n"
         "for line in sys.stdin:\n"
@@ -277,7 +300,9 @@ def test_bridge_transfers_multiple_large_messages(bridge_child) -> None:
     ],
     ids=["full input pipe", "partial output line"],
 )
-def test_bridge_times_out_and_reaps_child(bridge_child, source, payload_size, action) -> None:
+def test_bridge_times_out_and_reaps_child(
+    bridge_child: BridgeChild, source: str, payload_size: int, action: str
+) -> None:
     executable, processes = bridge_child(source)
     with (
         raises(RuntimeError, f"gas-coverage timed out while {action} the state request for berlin"),
@@ -287,7 +312,7 @@ def test_bridge_times_out_and_reaps_child(bridge_child, source, payload_size, ac
     assert processes[0].returncode == -signal.SIGKILL
 
 
-def test_bridge_reaps_child_after_early_eof(bridge_child) -> None:
+def test_bridge_reaps_child_after_early_eof(bridge_child: BridgeChild) -> None:
     executable, processes = bridge_child("import sys\nsys.stdin.readline()\n")
     with (
         raises(
@@ -299,7 +324,7 @@ def test_bridge_reaps_child_after_early_eof(bridge_child) -> None:
     assert processes[0].returncode is not None
 
 
-def test_bridge_reaps_a_child_that_ignores_eof(bridge_child) -> None:
+def test_bridge_reaps_a_child_that_ignores_eof(bridge_child: BridgeChild) -> None:
     executable, processes = bridge_child("import sys, time\nsys.stdin.read()\ntime.sleep(30)\n")
     with (
         raises(RuntimeError, "gas-coverage did not exit after closing its input"),
@@ -309,7 +334,7 @@ def test_bridge_reaps_a_child_that_ignores_eof(bridge_child) -> None:
     assert processes[0].returncode == -signal.SIGKILL
 
 
-def test_bridge_reaps_child_on_replay_failure(bridge_child) -> None:
+def test_bridge_reaps_child_on_replay_failure(bridge_child: BridgeChild) -> None:
     executable, processes = bridge_child("import time\ntime.sleep(30)\n")
     with raises(ValueError, "caller failed"), gas_coverage.open_bridge(executable):
         raise ValueError("caller failed")
@@ -319,19 +344,20 @@ def test_bridge_reaps_child_on_replay_failure(bridge_child) -> None:
 def test_reject_duplicate_inventory_and_invalid_event_counts() -> None:
     with raises(RuntimeError, "duplicate gas rules in the berlin inventory"):
         gas_coverage.parse_inventory_reply({"forkIndex": 0, "gasRules": ["warm", "warm"]}, "berlin")
-    for invalid in (["warm"], {"warm": -1}, {"warm": 0}, {"warm": True}, {"": 1}):
+    invalids: tuple[JsonValue, ...] = (["warm"], {"warm": -1}, {"warm": 0}, {"warm": True}, {"": 1})
+    for invalid in invalids:
         with raises(RuntimeError, "gas-coverage returned invalid gas event counts"):
             gas_coverage.gas_events({"gasRules": invalid})
 
 
 @pytest.mark.parametrize("response", [{"gasRules": []}, {"forkIndex": True, "gasRules": []}])
-def test_inventory_reply_requires_a_valid_index(response) -> None:
+def test_inventory_reply_requires_a_valid_index(response: dict[str, JsonValue]) -> None:
     with raises(RuntimeError, "invalid fork index in the berlin inventory"):
         gas_coverage.parse_inventory_reply(response, "berlin")
 
 
 @pytest.mark.parametrize("rules", [None, "warm", [""], [0]])
-def test_inventory_reply_requires_valid_rules(rules) -> None:
+def test_inventory_reply_requires_valid_rules(rules: JsonValue) -> None:
     with raises(RuntimeError, "invalid gas rule inventory for berlin"):
         gas_coverage.parse_inventory_reply({"forkIndex": 0, "gasRules": rules}, "berlin")
 
@@ -346,7 +372,7 @@ def test_inventory_reply_requires_valid_rules(rules) -> None:
         ("receipt", "00 01"),
     ],
 )
-def test_state_reply_rejects_missing_or_malformed_fields(field, invalid) -> None:
+def test_state_reply_rejects_missing_or_malformed_fields(field: str, invalid: JsonValue) -> None:
     reply = {
         "stateRoot": "01" * 32,
         "logsHash": "02" * 32,
@@ -372,7 +398,9 @@ def test_state_reply_rejects_missing_or_malformed_fields(field, invalid) -> None
         ({"state": "01", "receipts": ["02", "0"]}, "receipt 1"),
     ],
 )
-def test_block_reply_rejects_missing_or_malformed_fields(response, field) -> None:
+def test_block_reply_rejects_missing_or_malformed_fields(
+    response: dict[str, JsonValue], field: str
+) -> None:
     with raises(RuntimeError, f"gas-coverage returned invalid {field}"):
         gas_coverage.parse_block_reply({**response, "gasRules": {}})
 
@@ -387,7 +415,9 @@ def test_block_reply_rejects_missing_or_malformed_fields(response, field) -> Non
         ("receipt", "ff", "receipt bytes differ"),
     ],
 )
-def test_state_output_mismatch_discards_events(monkeypatch, field, value, message) -> None:
+def test_state_output_mismatch_discards_events(
+    monkeypatch: pytest.MonkeyPatch, field: str, value: JsonValue, message: str
+) -> None:
     case = Case("execution-spec-tests", "", "Amsterdam", "state_test", "case", "case.json")
     post = {
         "hash": "0x" + "01" * 32,
@@ -397,7 +427,7 @@ def test_state_output_mismatch_discards_events(monkeypatch, field, value, messag
     monkeypatch.setattr(
         runners, "state_test_input", lambda *_: (("glamsterdam", 1, b"tx", b"pre", b"env"), post)
     )
-    response = {
+    response: dict[str, JsonValue] = {
         "stateRoot": "01" * 32,
         "logsHash": "02" * 32,
         "gasUsed": 21_000,
@@ -410,14 +440,14 @@ def test_state_output_mismatch_discards_events(monkeypatch, field, value, messag
     assert report.failures == [(case, message)]
 
 
-def test_expected_admission_error_supplies_no_coverage(monkeypatch) -> None:
+def test_expected_admission_error_supplies_no_coverage(monkeypatch: pytest.MonkeyPatch) -> None:
     case = Case("execution-spec-tests", "", "Amsterdam", "state_test", "case", "case.json")
     post = {"expectException": "TransactionException.NONCE_MISMATCH_TOO_HIGH"}
     monkeypatch.setattr(
         runners, "state_test_input", lambda *_: (("glamsterdam", 1, b"tx", b"pre", b"env"), post)
     )
 
-    def reject(_payload):
+    def reject(_payload: Mapping[str, object]) -> NoReturn:
         raise gas_coverage.FixtureError("nonceTooHigh")
 
     report = gas_coverage.replay_cases(Path(), [case], reject)
@@ -435,7 +465,7 @@ def test_expected_admission_error_supplies_no_coverage(monkeypatch) -> None:
     ]
 
 
-def test_later_block_failure_discards_earlier_events(monkeypatch) -> None:
+def test_later_block_failure_discards_earlier_events(monkeypatch: pytest.MonkeyPatch) -> None:
     case = Case(
         "execution-spec-tests",
         "",
@@ -445,12 +475,16 @@ def test_later_block_failure_discards_earlier_events(monkeypatch) -> None:
         "case.json",
     )
 
-    def check_fixture(_root, _case, transition):
-        transition({}, b"", [], "dencun", b"block", False)
+    def check_fixture(_root: Path, _case: Case, transition: legacy.BlockTransition) -> None:
+        transition({}, b"", [], "dencun", b"block", False, None)
         pytest.fail("the next block failed its parity check")
 
     monkeypatch.setattr(runners, "check_blockchain_test", check_fixture)
-    response = {"state": "01", "receipts": [], "gasRules": {"opcode.sload.cold": 1}}
+    response: dict[str, JsonValue] = {
+        "state": "01",
+        "receipts": [],
+        "gasRules": {"opcode.sload.cold": 1},
+    }
     report = gas_coverage.replay_cases(Path(), [case], lambda _: response)
     assert report.counts == {}
     assert report.failures == [(case, "the next block failed its parity check")]
@@ -464,7 +498,9 @@ def test_later_block_failure_discards_earlier_events(monkeypatch) -> None:
         ("BPO2ToAmsterdamAtTime15k", None),
     ],
 )
-def test_network_with_no_accepted_blocks_has_empty_counts(monkeypatch, network, fork) -> None:
+def test_network_with_no_accepted_blocks_has_empty_counts(
+    monkeypatch: pytest.MonkeyPatch, network: str, fork: str | None
+) -> None:
     monkeypatch.setattr(runners, "check_blockchain_test", lambda *_: None)
     case = Case("execution-spec-tests", "", network, "blockchain_test", "case", "case.json")
     expected = {fork: gas_coverage.Counts()} if fork is not None else {}
@@ -483,16 +519,17 @@ def coverage_executable() -> Path:
 
 
 @pytest.fixture(scope="module")
-def observer(coverage_executable):
+def observer(coverage_executable: Path) -> Iterator[gas_coverage.Request]:
     with gas_coverage.open_bridge(coverage_executable) as bridge:
         inventories: dict[str, frozenset[str]] = {}
 
         # Every observed rule must be in its fork's inventory, as the report requires.
-        def request(payload: dict) -> dict:
+        def request(payload: Mapping[str, object]) -> dict[str, JsonValue]:
             reply = bridge.request(payload)
             rules = reply.get("gasRules")
             if payload["kind"] != "inventory" and isinstance(rules, dict):
                 fork = payload["fork"]
+                assert isinstance(fork, str), payload
                 if fork not in inventories:
                     inventory = bridge.request({"kind": "inventory", "fork": fork})
                     inventories[fork] = gas_coverage.parse_inventory_reply(inventory, fork).rules
@@ -503,7 +540,7 @@ def observer(coverage_executable):
         yield request
 
 
-def test_vendored_dao_transition(observer) -> None:
+def test_vendored_dao_transition(observer: gas_coverage.Request) -> None:
     cases = [
         case
         for case in catalogue.legacy_cases(gas_coverage.VENDORED_LEGACY)
@@ -525,7 +562,9 @@ def test_vendored_dao_transition(observer) -> None:
     assert report.counts["daoFork"].gas_rules["opcode.sstore.reset-execution-charge"] == 5
 
 
-def test_cli_reports_legacy_receipt_mismatch(coverage_executable, monkeypatch, capsys) -> None:
+def test_cli_reports_legacy_receipt_mismatch(
+    coverage_executable: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     read_fixture = legacy.fixture
     case = next(
         case
@@ -533,14 +572,14 @@ def test_cli_reports_legacy_receipt_mismatch(coverage_executable, monkeypatch, c
         if case.fork == gas_coverage.DAO and case.path.endswith("/DaoTransactions.json")
     )
 
-    def fixture_with_receipt(root, selected):
+    def fixture_with_receipt(root: Path, selected: Case) -> dict[str, JsonValue]:
         fixture = read_fixture(root, selected)
         if selected != case:
             return fixture
         fixture = deepcopy(fixture)
         # The legacy fixture pins the receipt root but gives no encoded receipts.
         # Its first block has one transaction, so supply one incorrect receipt to test the check.
-        fixture["blocks"][0]["receipts"] = [{"rlp": "0x00"}]
+        as_object(fixture, "blocks", 0)["receipts"] = [{"rlp": "0x00"}]
         return fixture
 
     monkeypatch.setattr(legacy, "fixture", fixture_with_receipt)
@@ -567,7 +606,7 @@ def test_cli_reports_legacy_receipt_mismatch(coverage_executable, monkeypatch, c
 
 
 @pytest.mark.archive(catalogue.EXECUTION, SLOAD)
-def test_pinned_sload_branches(archive, observer) -> None:
+def test_pinned_sload_branches(archive: Path, observer: gas_coverage.Request) -> None:
     # EIP-2929 makes the slot warm through the access list or a prior access in the same scope.
     # A reverted subcall's access does not warm the caller's slot.
     witnesses = [
@@ -600,7 +639,7 @@ def transition_case(archive: Path) -> Case:
 
 
 @pytest.mark.archive(catalogue.EXECUTION, TRANSITION)
-def test_pinned_sstore_transition(archive, observer) -> None:
+def test_pinned_sstore_transition(archive: Path, observer: gas_coverage.Request) -> None:
     counts = gas_coverage.replay_blockchain(archive, transition_case(archive), observer)
     assert {fork: result.blocks for fork, result in counts.items()} == {"bpo2": 1, "glamsterdam": 1}
     # The transaction in each block writes 1 to an empty slot with 0x6001600055.
@@ -620,7 +659,9 @@ def test_pinned_sstore_transition(archive, observer) -> None:
 
 
 @pytest.mark.archive(catalogue.EXECUTION, BEACON_ROOT_CALL)
-def test_pinned_transaction_reads_beacon_root(archive, observer) -> None:
+def test_pinned_transaction_reads_beacon_root(
+    archive: Path, observer: gas_coverage.Request
+) -> None:
     case = Case(
         "execution-spec-tests",
         "",
@@ -644,7 +685,9 @@ def test_pinned_transaction_reads_beacon_root(archive, observer) -> None:
     "kind",
     ["WithdrawalRequest", "ConsolidationRequest", "BuilderDepositRequest", "BuilderExitRequest"],
 )
-def test_pinned_request_contract_calls(archive, observer, kind) -> None:
+def test_pinned_request_contract_calls(
+    archive: Path, observer: gas_coverage.Request, kind: str
+) -> None:
     prefix = "tests/amsterdam/eip8282_builder_execution_requests"
     implicit = Case(
         "execution-spec-tests",
@@ -676,7 +719,7 @@ def test_pinned_request_contract_calls(archive, observer, kind) -> None:
 
 
 @pytest.mark.archive(catalogue.EXECUTION, SSTORE_RESTORATION)
-def test_pinned_sstore_restores_a_new_slot(archive, observer) -> None:
+def test_pinned_sstore_restores_a_new_slot(archive: Path, observer: gas_coverage.Request) -> None:
     (name,) = json.loads((archive / SSTORE_RESTORATION).read_text())
     case = Case("execution-spec-tests", "", "Amsterdam", "state_test", name, SSTORE_RESTORATION)
     counts = gas_coverage.replay_state(archive, case, observer)["glamsterdam"]
@@ -699,7 +742,7 @@ def test_pinned_sstore_restores_a_new_slot(archive, observer) -> None:
     catalogue.LEGACY,
     *(f"{catalogue.LEGACY_ROOT}/{path}" for path in gas_coverage.LEGACY_GAS_CASES),
 )
-def test_pinned_legacy_gas_branches(archive, observer) -> None:
+def test_pinned_legacy_gas_branches(archive: Path, observer: gas_coverage.Request) -> None:
     root = archive / catalogue.LEGACY_ROOT
     labels = {
         "frontier": "opcode.create.skipped-before-grant",
@@ -728,16 +771,20 @@ def test_pinned_legacy_gas_branches(archive, observer) -> None:
     ("field", "error"),
     [("stateRoot", "wrongStateRoot"), ("receiptTrie", "wrongReceiptRoot")],
 )
-def test_corrupt_pinned_block_root_discards_events(archive, observer, field, error) -> None:
+def test_corrupt_pinned_block_root_discards_events(
+    archive: Path, observer: gas_coverage.Request, field: str, error: str
+) -> None:
     case = transition_case(archive)
     accepted_counts = gas_coverage.replay_blockchain(archive, case, observer)
     fixture = json.loads((archive / case.path).read_text())[case.id]
     root = bytes.fromhex(fixture["blocks"][-1]["blockHeader"][field][2:])
     corrupted = bytes([root[0] ^ 1]) + root[1:]
 
-    def corrupt_amsterdam(payload):
+    def corrupt_amsterdam(payload: Mapping[str, object]) -> Mapping[str, JsonValue]:
         if payload["fork"] == "glamsterdam":
-            block = as_list(rlp.decode(bytes.fromhex(payload["block"])))
+            encoded = payload["block"]
+            assert isinstance(encoded, str), payload
+            block = as_list(rlp.decode(bytes.fromhex(encoded)))
             as_list(block[0])[runners.HEADER_FIELDS.index(field)] = corrupted
             payload = {**payload, "block": rlp.encode(block).hex()}
         return observer(payload)
@@ -749,7 +796,7 @@ def test_corrupt_pinned_block_root_discards_events(archive, observer, field, err
     assert gas_coverage.replay_blockchain(archive, case, observer) == accepted_counts
 
 
-def test_complete_inventory_at_each_execution_fork(observer) -> None:
+def test_complete_inventory_at_each_execution_fork(observer: gas_coverage.Request) -> None:
     # The labels name the decisions in the Yellow Paper's fee schedule and the fork EIPs below.
     expected: set[str] = set(
         """
@@ -844,14 +891,15 @@ def test_complete_inventory_at_each_execution_fork(observer) -> None:
         expected.difference_update(removed.split())
         expected.update(added.split())
         observed = observer({"kind": "inventory", "fork": fork})
-        assert len(observed["gasRules"]) == len(expected), fork
-        assert set(observed["gasRules"]) == expected, fork
-        assert observed["forkIndex"] > index, fork
-        index = observed["forkIndex"]
+        rules, rank = as_list_json(observed["gasRules"]), as_int(observed["forkIndex"])
+        assert len(rules) == len(expected), fork
+        assert set(rules) == expected, fork
+        assert rank > index, fork
+        index = rank
 
 
 @pytest.mark.archive(catalogue.EXECUTION, BERLIN_CALL, AMSTERDAM_CALL)
-def test_skipped_calls_report_the_paid_grant(archive, observer) -> None:
+def test_skipped_calls_report_the_paid_grant(archive: Path, observer: gas_coverage.Request) -> None:
     # The Berlin caller requests GAS. The Amsterdam caller first requests zero, then 12106.
     for network, fork, path, requested, capped in (
         ("Berlin", "berlin", BERLIN_CALL, 0, 1),
@@ -866,7 +914,7 @@ def test_skipped_calls_report_the_paid_grant(archive, observer) -> None:
 
 
 @pytest.mark.archive(catalogue.EXECUTION, AMSTERDAM_JUMPDEST, DENCUN_TLOAD)
-def test_fixed_prices_are_counted_separately(archive, observer) -> None:
+def test_fixed_prices_are_counted_separately(archive: Path, observer: gas_coverage.Request) -> None:
     # JUMPDEST costs 1, and TLOAD and TSTORE cost 100 under EIP-1153.
     for network, fork, path, transient_accesses in (
         ("Amsterdam", "glamsterdam", AMSTERDAM_JUMPDEST, 0),
@@ -883,7 +931,12 @@ def test_fixed_prices_are_counted_separately(archive, observer) -> None:
 @pytest.mark.archive(catalogue.EXECUTION, *(case[0] for case in EXTCODECOPY_CASES))
 @pytest.mark.parametrize(("path", "network", "fork", "base_price"), EXTCODECOPY_CASES)
 def test_pinned_extcodecopy_fixed_charge(
-    archive, observer, path, network, fork, base_price
+    archive: Path,
+    observer: gas_coverage.Request,
+    path: str,
+    network: str,
+    fork: str,
+    base_price: int,
 ) -> None:
     name = (
         "tests/frontier/opcodes/test_extcodecopy.py::"
@@ -897,7 +950,9 @@ def test_pinned_extcodecopy_fixed_charge(
 
 
 @pytest.mark.archive(catalogue.EXECUTION, TRANSITION)
-def test_corrupt_pinned_receipt_discards_events(archive, observer, monkeypatch) -> None:
+def test_corrupt_pinned_receipt_discards_events(
+    archive: Path, observer: gas_coverage.Request, monkeypatch: pytest.MonkeyPatch
+) -> None:
     case = transition_case(archive)
     fixtures = json.loads((archive / case.path).read_text())
     fixtures[case.id]["blocks"][-1]["receipts"][0]["rlp"] = "0x00"

@@ -7,6 +7,8 @@ from functools import cache
 from pathlib import Path
 
 import archives
+from ethlib import JsonValue
+from json_values import as_list, as_object, as_str, load
 
 EXECUTION = "execution-specs/tests@v21.0.3/fixtures"
 # The devnet pre-releases of execution-spec-tests, by the suite name of their report.
@@ -191,13 +193,13 @@ class Case:
 INDEX = "fixtures/.meta/index.json"
 
 
-def execution_index(name: str = EXECUTION) -> list[dict]:
+def execution_index(name: str = EXECUTION) -> list[dict[str, JsonValue]]:
     """The entries of the index of a release: one fixture each, with its format and network."""
     return _read_index(archives.unpack(name, INDEX))
 
 
-def _read_index(root: Path) -> list[dict]:
-    return json.loads((root / INDEX).read_text())["test_cases"]
+def _read_index(root: Path) -> list[dict[str, JsonValue]]:
+    return [as_object(entry) for entry in as_list(load(root / INDEX), "test_cases")]
 
 
 def execution_cases() -> list[Case]:
@@ -206,13 +208,13 @@ def execution_cases() -> list[Case]:
         Case(
             "execution-spec-tests",
             "",
-            entry["fork"],
-            entry["format"],
-            entry["id"],
-            "fixtures/" + entry["json_path"],
+            as_str(entry, "fork"),
+            as_str(entry, "format"),
+            as_str(entry, "id"),
+            "fixtures/" + as_str(entry, "json_path"),
         )
         for entry in execution_index()
-        if in_scope(entry["format"]) and entry["fork"] in EXECUTION_FORKS
+        if in_scope(as_str(entry, "format")) and entry["fork"] in EXECUTION_FORKS
     ]
 
 
@@ -235,21 +237,27 @@ def devnet_cases(suite: str) -> list[Case]:
     # One process computes the list while the others wait, so one process reads the indexes.
     with archives.fetch_archives.locked(archive_cache, devnet):
         if not listing.is_file():
-            known = {
-                (entry["id"], entry["format"], entry["fork"]) for entry in _read_index(roots[0])
-            }
-            entries = [
-                (entry["fork"], entry["format"], entry["id"], "fixtures/" + entry["json_path"])
-                for entry in _read_index(roots[1])
-                if in_scope(entry["format"])
-                and entry["fork"] in EXECUTION_FORKS + BOGOTA_NETWORKS
-                and (entry["id"], entry["format"], entry["fork"]) not in known
-            ]
+            known = {_index_key(entry) for entry in _read_index(roots[0])}
+            entries: list[tuple[str, str, str, str]] = []
+            for entry in _read_index(roots[1]):
+                ident, group, fork = key = _index_key(entry)
+                if (
+                    in_scope(group)
+                    and fork in EXECUTION_FORKS + BOGOTA_NETWORKS
+                    and key not in known
+                ):
+                    entries.append((fork, group, ident, "fixtures/" + as_str(entry, "json_path")))
             listing.write_text(json.dumps(entries))
+    # Each row of the listing is the network, the format, the identifier and the path of a case.
     return [
-        Case(suite, "", fork, group, ident, path)
-        for fork, group, ident, path in json.loads(listing.read_text())
+        Case(suite, "", as_str(row, 0), as_str(row, 1), as_str(row, 2), as_str(row, 3))
+        for row in as_list(load(listing))
     ]
+
+
+def _index_key(entry: dict[str, JsonValue]) -> tuple[str, str, str]:
+    """The identifier, the format and the network of an entry of a release index."""
+    return as_str(entry, "id"), as_str(entry, "format"), as_str(entry, "fork")
 
 
 def consensus_cases() -> list[Case]:
@@ -296,22 +304,24 @@ def legacy_cases(root: Path) -> list[Case]:
     ]
 
 
-def _legacy_groups(directory: str, fixture: dict) -> tuple[str, ...]:
+def _legacy_groups(directory: str, fixture: dict[str, JsonValue]) -> tuple[str, ...]:
     """The groups of runners of a test: the state transition, headers, ommers and the DAO Fork."""
 
     # An error in the header of an ommer belongs to the header checks.
-    def ommers(entry: dict) -> bool:
+    def ommers(entry: dict[str, JsonValue]) -> bool:
         named = any(
-            "Uncle" in value for key, value in entry.items() if key.startswith("expectException")
+            "Uncle" in as_str(value)
+            for key, value in entry.items()
+            if key.startswith("expectException")
         )
         return named or ("blockHeader" in entry and bool(entry.get("uncleHeaders")))
 
-    network = fixture["network"]
+    network = as_str(fixture, "network")
     transition = () if network == LEGACY_EIP1283 else ("legacy_blockchain",)
     if directory in LEGACY_STATE_DIRECTORIES:
         return transition
     groups = (*transition, "legacy_header")
-    if any(ommers(entry) for entry in fixture["blocks"]):
+    if any(ommers(as_object(entry)) for entry in as_list(fixture, "blocks")):
         groups += ("legacy_ommers",)
     if "daoFork" in LEGACY_FORKS.get(network, ()):
         groups += ("legacy_dao",)
@@ -321,15 +331,16 @@ def _legacy_groups(directory: str, fixture: dict) -> tuple[str, ...]:
 @cache
 def _legacy_index(root: Path) -> tuple[tuple[str, str, str, tuple[str, ...]], ...]:
     """Each blockchain test under `root`: its path from `root`, its name, network and groups."""
-    index = []
+    index: list[tuple[str, str, str, tuple[str, ...]]] = []
     for directory in LEGACY_DIRECTORIES:
         for path in sorted((root / directory).rglob("*.json")):
-            for name, fixture in json.loads(path.read_text()).items():
+            for name, value in as_object(load(path)).items():
+                fixture = as_object(value)
                 index.append(
                     (
                         path.relative_to(root).as_posix(),
                         name,
-                        fixture["network"],
+                        as_str(fixture, "network"),
                         _legacy_groups(directory, fixture),
                     )
                 )

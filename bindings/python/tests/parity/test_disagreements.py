@@ -1,5 +1,7 @@
 """Check the fields of every listed disagreement, from the file alone, without an archive."""
 
+from collections.abc import Mapping
+
 import pytest
 
 import archives
@@ -45,7 +47,7 @@ WRONG = {
     ENTRIES,
     ids=lambda entry: harness.case_id(entry["suite"], entry["case"], entry.get("group")),
 )
-def test_entry(entry) -> None:
+def test_entry(entry: dict[str, str]) -> None:
     harness.check_entry(entry)
 
 
@@ -54,7 +56,7 @@ def test_right_entry() -> None:
 
 
 @pytest.mark.parametrize("change", WRONG.values(), ids=WRONG.keys())
-def test_wrong_entry(change) -> None:
+def test_wrong_entry(change: Mapping[str, str | None]) -> None:
     entry = {**ENTRY, **change}
     entry = {field: value for field, value in entry.items() if value is not None}
     # The check names the entry by its suite, case and group.

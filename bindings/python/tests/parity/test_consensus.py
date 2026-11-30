@@ -25,6 +25,8 @@ from consensus.test_rewards import HANDLERS as REWARDS, SPECIFIED as REWARDS_FOR
 from consensus.test_transition import GROUPS as TRANSITION_GROUPS
 
 from . import catalogue, harness
+from .catalogue import Case
+from .harness import RecordProperty
 
 SUITE = "consensus-spec-tests"
 CASES = catalogue.consensus_cases() if archives.CACHE else []
@@ -48,11 +50,11 @@ pytestmark = pytest.mark.archive(catalogue.CONSENSUS["mainnet"])
     harness.in_shard(CASES),
     ids=lambda case: harness.case_id(case.suite, case.id, case.group),
 )
-def test_case(case, request, record_property) -> None:
+def test_case(case: Case, request: pytest.FixtureRequest, record_property: RecordProperty) -> None:
     harness.run(root(case.preset), case, DISAGREEMENTS, request, record_property)
 
 
-def test_catalogue(record_property) -> None:
+def test_catalogue(record_property: RecordProperty) -> None:
     record_property("parity catalogue", harness.catalogue(CASES))
 
 

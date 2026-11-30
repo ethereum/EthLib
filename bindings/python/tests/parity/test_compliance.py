@@ -8,6 +8,8 @@ import pytest
 import archives
 
 from . import catalogue, harness
+from .catalogue import Case
+from .harness import RecordProperty
 
 SUITE = "fork-choice-compliance"
 CASES = catalogue.compliance_cases() if archives.CACHE else []
@@ -27,11 +29,11 @@ def root() -> Path:
 @pytest.mark.parametrize(
     "case", SHARD, ids=lambda case: harness.case_id(case.suite, case.id, case.group)
 )
-def test_case(case, request, record_property) -> None:
+def test_case(case: Case, request: pytest.FixtureRequest, record_property: RecordProperty) -> None:
     harness.run(root(), case, DISAGREEMENTS, request, record_property)
 
 
-def test_catalogue(record_property) -> None:
+def test_catalogue(record_property: RecordProperty) -> None:
     record_property("parity catalogue", harness.catalogue(CASES))
 
 

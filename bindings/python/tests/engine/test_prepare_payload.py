@@ -2,6 +2,8 @@
 
 import hashlib
 import struct
+from collections.abc import Sequence
+from typing import Any
 
 import pytest
 
@@ -98,15 +100,24 @@ def pow_block(block_hash: bytes, parent_hash: bytes, total_difficulty: int) -> b
     return block_hash + parent_hash + total_difficulty.to_bytes(32, "little")
 
 
-def prepare(fork: str, state: bytes, pow_chain=None, config=None):
+def prepare(
+    fork: str,
+    state: bytes,
+    pow_chain: Sequence[bytes] | None = None,
+    config: dict[str, str] | None = None,
+) -> dict[str, Any] | None:
     return engine.prepare_execution_payload(
         "mainnet", fork, state, SAFE, FINALIZED, FEE_RECIPIENT, pow_chain, config
     )
 
 
-def expected(head: bytes, withdrawals=None, parent_root=None) -> dict:
+def expected(
+    head: bytes,
+    withdrawals: list[dict[str, str]] | None = None,
+    parent_root: bytes | None = None,
+) -> dict[str, object]:
     """The update that the guides give, with the withdrawals and the root of the later forks."""
-    attributes = {
+    attributes: dict[str, object] = {
         "timestamp": hex(TIMESTAMP),
         "prevRandao": _hex(MIX),
         "suggestedFeeRecipient": _hex(FEE_RECIPIENT),
@@ -171,7 +182,7 @@ def test_block_after_the_terminal_block_is_skipped(bellatrix: bytes):
     [[], [pow_block(_hash(1), _hash(0), TTD - 1)]],
     ids=["empty", "below"],
 )
-def test_no_terminal_block_asks_nothing(bellatrix: bytes, chain: list):
+def test_no_terminal_block_asks_nothing(bellatrix: bytes, chain: list[bytes]):
     assert prepare("bellatrix", bellatrix, chain) is None
 
 
@@ -269,7 +280,9 @@ def test_unknown_preset_or_fork(bellatrix: bytes, name: str, fork: str, message:
     ],
     ids=["safe", "finalized", "fee recipient"],
 )
-def test_input_of_the_wrong_length(bellatrix: bytes, safe, finalized, fee, message: str):
+def test_input_of_the_wrong_length(
+    bellatrix: bytes, safe: bytes, finalized: bytes, fee: bytes, message: str
+):
     with raises(PROPOSER_ERROR, f"input rejected: EthLib.Serialization.Ssz.{message}") as info:
         engine.prepare_execution_payload("mainnet", "bellatrix", bellatrix, safe, finalized, fee)
     assert info.value.code == 0

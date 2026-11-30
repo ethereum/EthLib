@@ -1,16 +1,15 @@
 """The runners of the legacy blockchain tests of ethereum/legacytests, from Frontier to London."""
 
-import json
 import re
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import cast
 
 import pytest
 
+from ethlib import JsonValue
 from ethlib.cryptography.keccak import keccak256
 from ethlib.errors import BlockError
 from ethlib.execution import blocks
@@ -18,6 +17,7 @@ from ethlib.execution.pow import validate_ommers
 from ethlib.serialization import rlp
 from ethlib.serialization.rlp import Item
 from ethlib.state import dao_fork_root, rewards_root, state_root
+from json_values import as_list as as_json_list, as_object, as_str, load
 from raising import raises
 from rlp_items import as_bytes, as_int, as_list
 from state.test_dao_fork import DAO_ACCOUNTS, DAO_RECOVERY
@@ -120,14 +120,34 @@ class Block:
 
 # A file of state tests in blockchain form can hold hundreds of megabytes, so few stay in memory.
 @lru_cache(maxsize=4)
-def _fixtures(path: Path) -> dict:
-    return json.loads(path.read_text())
+def _fixtures(path: Path) -> dict[str, JsonValue]:
+    return as_object(load(path))
 
 
-def fixture(root: Path, case: Case) -> dict:
+def fixture(root: Path, case: Case) -> dict[str, JsonValue]:
     """The blockchain test of a case."""
     # The identifier is the path, two colons and the name, which can hold colons itself.
-    return _fixtures(root / case.path)[case.id.removeprefix(f"{case.path}::")]
+    return as_object(_fixtures(root / case.path), case.id.removeprefix(f"{case.path}::"))
+
+
+def _blocks(test: dict[str, JsonValue]) -> list[dict[str, JsonValue]]:
+    """The block entries of a test, in the order of the test."""
+    return [as_object(entry) for entry in as_json_list(test, "blocks")]
+
+
+def _entries(test: dict[str, JsonValue]) -> list[tuple[bytes, dict[str, JsonValue] | None]]:
+    """The RLP of the genesis and of each block, with its entry, `None` for the genesis."""
+    blocks_ = [(as_str(entry, "rlp"), entry) for entry in _blocks(test)]
+    return [
+        (bytes.fromhex(data.removeprefix("0x")), entry)
+        for data, entry in [(as_str(test, "genesisRLP"), None), *blocks_]
+    ]
+
+
+def receipts(entry: dict[str, JsonValue]) -> list[dict[str, JsonValue]] | None:
+    """The receipts that a block entry pins, or `None` when it pins none."""
+    found = entry.get("receipts")
+    return None if found is None else [as_object(receipt) for receipt in as_json_list(found)]
 
 
 def fork_at(network: str, number: int) -> str:
@@ -147,11 +167,11 @@ def header_fields(fork: str) -> int:
     return 16 if fork == "london" else 15
 
 
-def exception(network: str, entry: dict) -> str | None:
+def exception(network: str, entry: dict[str, JsonValue]) -> str | None:
     """The exception that a block expects at the network, or `None` for a valid block."""
     for key in (f"expectException{network}", "expectExceptionALL", "expectException"):
         if key in entry:
-            return entry[key]
+            return as_str(entry, key)
     return None
 
 
@@ -160,7 +180,7 @@ def rejects_transaction(name: str) -> bool:
     return name.startswith(("TR_", "TransactionException."))
 
 
-def sealed(test: dict) -> bool:
+def sealed(test: dict[str, JsonValue]) -> bool:
     """Whether the blocks of a test carry a proof of work."""
     return test.get("sealEngine") == "Ethash"
 
@@ -173,8 +193,21 @@ def recent(chain: dict[str, Block], parent: Block) -> list[bytes]:
     return [b.block for b in reversed(blocks_)]
 
 
+def _parent(chain: dict[str, Block], block: Block) -> Block:
+    """The parent of a block whose ommers the test checks, which the chain holds."""
+    parent = chain.get(block.parent_hash)
+    if parent is None:
+        raise TypeError(f"expected the parent of block {block.hash} in the chain of the test")
+    return parent
+
+
 def _header_error(
-    network: str, test: dict, chain: dict, parent: Block, block: Block, expected: str
+    network: str,
+    test: dict[str, JsonValue],
+    chain: dict[str, Block],
+    parent: Block,
+    block: Block,
+    expected: str,
 ) -> None:
     """Check that the header of the block or of one of its ommers fails as the exception says."""
     codes = HEADER_CODES[expected]
@@ -214,14 +247,12 @@ def _number(header: list[Item]) -> int:
 def run_headers(root: Path, case: Case) -> None:
     """Check each header against its parent, with the proof of work when the test seals it."""
     test = fixture(root, case)
-    network = test["network"]
+    network = as_str(test, "network")
     check = blocks.validate_header if sealed(test) else blocks.check_header
     chain: dict[str, Block] = {}
     checked = 0
-    entries = [(test["genesisRLP"], None)] + [(e["rlp"], e) for e in test["blocks"]]
-    for data, entry in entries:
-        data = bytes.fromhex(data.removeprefix("0x"))
-        expected = exception(network, entry) if entry else None
+    for data, entry in _entries(test):
+        expected = None if entry is None else exception(network, entry)
         fields = as_list(rlp.decode(data), 0)
         fork = fork_at(network, _number(fields))
         header = rlp.encode(fields)
@@ -238,7 +269,7 @@ def run_headers(root: Path, case: Case) -> None:
             continue
         block = Block(fork, "0x" + blocks.header_hash(fork, header).hex(), header, data)
         if entry is None:
-            assert block.hash == test["genesisBlockHeader"]["hash"]
+            assert block.hash == as_str(test, "genesisBlockHeader", "hash")
             chain[block.hash] = block
             continue
         parent = chain.get(block.parent_hash)
@@ -248,7 +279,7 @@ def run_headers(root: Path, case: Case) -> None:
             assert parent is not None, block.hash
             check(parent.fork, block.fork, parent.header, block.header)
             if expected is None:
-                assert block.hash == entry["blockHeader"]["hash"]
+                assert block.hash == as_str(entry, "blockHeader", "hash")
                 chain[block.hash] = block
         else:
             assert expected in HEADER_CODES, f"no header code for {expected}"
@@ -302,7 +333,7 @@ def _quantity(n: int) -> bytes:
     return n.to_bytes((n.bit_length() + 7) // 8, "big")
 
 
-def _rewards(fork: str, block: list[Item]) -> Counter:
+def _rewards(fork: str, block: list[Item]) -> Counter[bytes]:
     """The rewards of a block by address, as section 11.3 of the Yellow Paper gives them."""
     header_item, _, ommers_item = block
     header, ommers = as_list(header_item), as_list(ommers_item)
@@ -316,11 +347,10 @@ def _rewards(fork: str, block: list[Item]) -> Counter:
 def run_ommers(root: Path, case: Case) -> None:
     """Check the ommers of each block, and the rewards of each valid block that holds some."""
     test = fixture(root, case)
-    network = test["network"]
+    network = as_str(test, "network")
     chain: dict[str, Block] = {}
     checked = 0
-    for data, entry in [(test["genesisRLP"], None)] + [(e["rlp"], e) for e in test["blocks"]]:
-        data = bytes.fromhex(data.removeprefix("0x"))
+    for data, entry in _entries(test):
         decoded = as_list(rlp.decode(data))
         header_items = as_list(decoded[0])
         fork = fork_at(network, _number(header_items))
@@ -332,28 +362,25 @@ def run_ommers(root: Path, case: Case) -> None:
             chain[block.hash] = block
             continue
         expected = exception(network, entry)
-        # A block whose ommers the test checks has its parent in the chain.
-        parent = chain.get(block.parent_hash)
         if expected is None:
             chain[block.hash] = block
             if decoded[2]:
                 assert validate_ommers(
-                    chain_forks(network), recent(chain, cast(Block, parent)), data, sealed(test)
+                    chain_forks(network), recent(chain, _parent(chain, block)), data, sealed(test)
                 )
                 _check_rewards(network, decoded, data)
                 checked += 1
         elif expected in OMMER_CODES:
+            ancestors = recent(chain, _parent(chain, block))
             with pytest.raises(BlockError) as error:
-                validate_ommers(
-                    chain_forks(network), recent(chain, cast(Block, parent)), data, sealed(test)
-                )
+                validate_ommers(chain_forks(network), ancestors, data, sealed(test))
             assert error.value.code in OMMER_CODES[expected], (expected, str(error.value))
             checked += 1
     _check_post_state(test, chain)
     assert checked > 0
 
 
-def _state(balances: Counter) -> bytes:
+def _state(balances: Counter[bytes]) -> bytes:
     """A state whose accounts hold only the given balances."""
     return rlp.encode(
         [[address, b"", _quantity(value), b"", []] for address, value in balances.items()]
@@ -385,22 +412,32 @@ def _fee(fork: str, decoded: list[Item]) -> int | None:
     return as_int(header[10]) * int.from_bytes(prices.pop(), "big")
 
 
-def _check_post_state(test: dict, chain: dict[str, Block]) -> None:
+def _balances(test: dict[str, JsonValue], accounts: str) -> dict[bytes, int]:
+    """The balance of each account of a state of the test, by address."""
+    return {
+        bytes.fromhex(a[2:]): int(as_str(v, "balance"), 16)
+        for a, v in as_object(test, accounts).items()
+    }
+
+
+def _check_post_state(test: dict[str, JsonValue], chain: dict[str, Block]) -> None:
     """Check the rewards of the canonical chain against the balances of the post state.
 
     An address that only rewards pay holds exactly its rewards.
     A miner that no transaction pays holds its balance before, its rewards and its fees.
     """
-    canonical = []
-    head = test["lastblockhash"]
+    canonical: list[Block] = []
+    head = as_str(test, "lastblockhash")
     while head in chain and chain[head].parent_hash in chain:
         canonical.append(chain[head])
         head = chain[head].parent_hash
     if "postState" not in test or not any(as_list(rlp.decode(b.block))[2] for b in canonical):
         return
-    pre = {bytes.fromhex(a[2:]): int(v["balance"], 16) for a, v in test["pre"].items()}
-    post = {bytes.fromhex(a[2:]): int(v["balance"], 16) for a, v in test["postState"].items()}
-    paid, fees, recipients, miners = Counter(), Counter(), set(), set()
+    pre, post = _balances(test, "pre"), _balances(test, "postState")
+    paid: Counter[bytes] = Counter()
+    fees: Counter[bytes] = Counter()
+    recipients: set[bytes] = set()
+    miners: set[bytes] = set()
     fees_known = True
     for b in canonical:
         decoded = as_list(rlp.decode(b.block))
@@ -425,7 +462,7 @@ def _check_post_state(test: dict, chain: dict[str, Block]) -> None:
     assert anchored > 0
 
 
-def _pre_state(accounts: dict) -> bytes:
+def _pre_state(accounts: dict[str, JsonValue]) -> bytes:
     """Accounts of a test in the form of a state input: address, nonce, balance, code, storage."""
 
     def scalar(value: str) -> bytes:
@@ -435,23 +472,26 @@ def _pre_state(accounts: dict) -> bytes:
         [
             [
                 bytes.fromhex(address[2:]),
-                scalar(a["nonce"]),
-                scalar(a["balance"]),
-                bytes.fromhex(a["code"][2:]),
-                [[int(k, 16).to_bytes(32, "big"), scalar(v)] for k, v in a["storage"].items()],
+                scalar(as_str(a, "nonce")),
+                scalar(as_str(a, "balance")),
+                bytes.fromhex(as_str(a, "code")[2:]),
+                [
+                    [int(k, 16).to_bytes(32, "big"), scalar(as_str(v))]
+                    for k, v in as_object(a, "storage").items()
+                ],
             ]
             for address, a in accounts.items()
         ]
     )
 
 
-def _dao_accounts(test: dict, accounts: str) -> bytes:
+def _dao_accounts(test: dict[str, JsonValue], accounts: str) -> bytes:
     """The DAO accounts and the recovery contract of a state of the test, as a state input."""
     wanted = set(DAO_ACCOUNTS) | {DAO_RECOVERY}
     return _pre_state(
         {
             address: a
-            for address, a in test[accounts].items()
+            for address, a in as_object(test, accounts).items()
             if bytes.fromhex(address[2:]) in wanted
         }
     )
@@ -460,17 +500,16 @@ def _dao_accounts(test: dict, accounts: str) -> bytes:
 def run_dao(root: Path, case: Case) -> None:
     """Check the extra data of the DAO Fork in each header, and the move of the DAO's ether."""
     test = fixture(root, case)
-    network = test["network"]
+    network = as_str(test, "network")
     chain: dict[str, Block] = {}
     checked = 0
-    for data, entry in [(test["genesisRLP"], None)] + [(e["rlp"], e) for e in test["blocks"]]:
-        data = bytes.fromhex(data.removeprefix("0x"))
+    for data, entry in _entries(test):
         decoded = as_list(rlp.decode(data))
         header_items = as_list(decoded[0])
         fork = fork_at(network, _number(header_items))
         header = rlp.encode(header_items)
         block = Block(fork, "0x" + blocks.header_hash(fork, header).hex(), header, data)
-        expected = exception(network, entry) if entry else None
+        expected = None if entry is None else exception(network, entry)
         if expected not in (None, DAO_EXTRA_DATA):
             continue
         if entry is not None:
@@ -492,9 +531,9 @@ def run_dao(root: Path, case: Case) -> None:
     # So only the fork moves their ether.
     paid = {
         as_bytes(tx[3])
-        for entry in test["blocks"]
+        for entry in _blocks(test)
         if "blockHeader" in entry
-        for tx in as_list(rlp.decode(bytes.fromhex(entry["rlp"].removeprefix("0x"))), 1)
+        for tx in as_list(rlp.decode(bytes.fromhex(as_str(entry, "rlp").removeprefix("0x"))), 1)
         if isinstance(tx, list)
     }
     assert not paid & (set(DAO_ACCOUNTS) | {DAO_RECOVERY})
@@ -502,11 +541,11 @@ def run_dao(root: Path, case: Case) -> None:
     # The DAO accounts hold ether, so the move changes the state.
     assert dao_fork_root(pre) != state_root(pre)
     last = next(
-        entry["blockHeader"]
-        for entry in test["blocks"]
-        if entry.get("blockHeader", {}).get("hash") == test["lastblockhash"]
+        as_object(entry, "blockHeader")
+        for entry in _blocks(test)
+        if as_object(entry.get("blockHeader", {})).get("hash") == test["lastblockhash"]
     )
-    if int(last["number"], 16) >= TRANSITION_BLOCK:
+    if int(as_str(last, "number"), 16) >= TRANSITION_BLOCK:
         assert dao_fork_root(pre) == state_root(post)
     else:
         assert state_root(pre) == state_root(post)
@@ -519,12 +558,14 @@ CHAIN_ID = 1
 DEPOSIT_CONTRACT_ADDRESS = bytes.fromhex("00000000219ab540356cbb839cbe05303d7705fa")
 
 
-def chain_config(network: str) -> dict:
+def chain_config(network: str) -> dict[str, object]:
     """The chain configuration of a network: each fork with the block from which it runs."""
     first, *second = LEGACY_FORKS[network]
     # The DAO Fork runs only as the second fork of its transition network.
     forks = [fork for fork in FORK_ORDER if fork != "daoFork"]
-    activations = [[fork, "block", 0] for fork in forks[: forks.index(first) + 1]]
+    activations: list[list[str | int]] = [
+        [fork, "block", 0] for fork in forks[: forks.index(first) + 1]
+    ]
     activations += [[fork, "block", TRANSITION_BLOCK] for fork in second]
     return {
         "chainId": CHAIN_ID,
@@ -620,17 +661,21 @@ def names(expected: str, message: str) -> bool:
 
 
 RecentBlocks = list[tuple[str, bytes, list[bytes]]]
-BlockTransition = Callable[[dict, bytes, RecentBlocks, str, bytes, bool, list[dict] | None], bytes]
+# The receipts are those that the block entry pins, or `None` when it pins none.
+BlockTransition = Callable[
+    [dict[str, object], bytes, RecentBlocks, str, bytes, bool, list[dict[str, JsonValue]] | None],
+    bytes,
+]
 
 
 def advance_block(
-    config: dict,
+    config: dict[str, object],
     state: bytes,
     recent: RecentBlocks,
     fork: str,
     raw: bytes,
     seal: bool,
-    _receipts: list[dict] | None = None,
+    _receipts: list[dict[str, JsonValue]] | None = None,
 ) -> bytes:
     """Run a block and give the state after it for the next block."""
     _, after = blocks.state_transition(config, state, recent, fork, raw, seal)
@@ -640,24 +685,25 @@ def advance_block(
 def run_blockchain(root: Path, case: Case, *, transition: BlockTransition = advance_block) -> None:
     """Run each block through the state transition, and follow the chain of most difficulty."""
     test = fixture(root, case)
-    network = test["network"]
+    network = as_str(test, "network")
     config = chain_config(network)
-    genesis = as_list(rlp.decode(bytes.fromhex(test["genesisRLP"].removeprefix("0x"))), 0)
+    genesis = as_list(rlp.decode(bytes.fromhex(as_str(test, "genesisRLP").removeprefix("0x"))), 0)
     # Each valid block by its hash, with three values:
     # - the state after it
     # - the recent blocks that end with it
     # - the total difficulty of its chain
+    genesis_blocks: RecentBlocks = [(fork_at(network, 0), rlp.encode(genesis), [])]
     chains = {
         keccak256(rlp.encode(genesis)): (
-            _pre_state(test["pre"]),
-            [(fork_at(network, 0), rlp.encode(genesis), [])],
+            _pre_state(as_object(test, "pre")),
+            genesis_blocks,
             as_int(genesis[7]),
         )
     }
     head = next(iter(chains))
-    for entry in test["blocks"]:
+    for entry in _blocks(test):
         expected = exception(network, entry)
-        raw = bytes.fromhex(entry["rlp"].removeprefix("0x"))
+        raw = bytes.fromhex(as_str(entry, "rlp").removeprefix("0x"))
         try:
             item = as_list(rlp.decode(raw))
             header, ommers = as_list(item[0]), as_list(item[2])
@@ -700,9 +746,7 @@ def run_blockchain(root: Path, case: Case, *, transition: BlockTransition = adva
                 blocks.state_transition(config, state, recent_blocks, fork, raw, sealed(test))
             assert names(expected, str(error.value)), (expected, str(error.value))
             continue
-        state = transition(
-            config, state, recent_blocks, fork, raw, sealed(test), entry.get("receipts")
-        )
+        state = transition(config, state, recent_blocks, fork, raw, sealed(test), receipts(entry))
         block_hash = keccak256(rlp.encode(header))
         recent_blocks = recent_blocks + [
             (fork, rlp.encode(header), [rlp.encode(o) for o in ommers])

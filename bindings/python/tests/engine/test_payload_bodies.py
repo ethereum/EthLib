@@ -146,7 +146,7 @@ def test_request_limit(version: int) -> None:
         ("engine_getPayloadBodiesByRangeV1", ["0x1", "0x10000000000000000"], "count: above 2^64"),
     ],
 )
-def test_invalid_params(method: str, params: list, message: str) -> None:
+def test_invalid_params(method: str, params: engine.Params, message: str) -> None:
     """The parameters are an array of 32-byte hashes, or a start and a count of 64 bits."""
     with raises(
         engine.EngineError, f'engine error: EthLib.Engine.EngineError.invalidParams "{message}"'

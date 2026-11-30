@@ -98,6 +98,14 @@ def as_str(value: JsonValue, *path: str | int) -> str:
     return found
 
 
+def as_optional_str(value: JsonValue, *path: str | int) -> str | None:
+    """The string at the path inside the value, or None for a null there."""
+    found = _at(value, path)
+    if found is not None and not isinstance(found, str):
+        raise TypeError(f"expected a JSON string or null, got {found!r}")
+    return found
+
+
 def as_int(value: JsonValue, *path: str | int) -> int:
     """The integer at the path inside the value; a bool is no integer."""
     found = _at(value, path)
