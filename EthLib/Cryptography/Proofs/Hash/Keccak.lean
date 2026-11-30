@@ -19,6 +19,7 @@ public import EthLib.Cryptography.Proofs.Hash.Keccak.Sponge
 public import EthLib.Cryptography.Proofs.Hash.Keccak.QueryBound
 public import EthLib.Cryptography.Proofs.Hash.Keccak.Unfold
 public import EthLib.Cryptography.Proofs.Hash.Keccak.Unpad
+public import EthLib.Cryptography.Proofs.Hash.Keccak.Verifier
 
 /-!
 # Proofs: Keccak

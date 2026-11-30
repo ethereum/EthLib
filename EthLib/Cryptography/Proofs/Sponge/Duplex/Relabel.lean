@@ -179,4 +179,28 @@ theorem duplexIdealRun_mapLens_evalDistEq [DecidableEq Msg] [DecidableEq A] [Dec
   rw [duplexIdeal_relabelSim]
   exact romImpl_mapLens_duplexRomLens e g _
 
+/-- **Relabelling a simulator keeps its bound on the queries to the random oracles.** -/
+theorem isQueryBoundP_duplexRelabelSim (e : A ≃ A') (g : Dg ≃ Dg')
+    {S : QueryImpl (PermSpec A) (StateT σ (OracleComp (DuplexRomSpec Msg Dg A)))} {n : ℕ}
+    (hS : ∀ t s, IsQueryBoundP ((S t).run s) (·.isRight = true) n)
+    (t : (PermSpec A').Domain) (s : σ) :
+    IsQueryBoundP ((duplexRelabelSim e g S t).run s) (·.isRight = true) n := by
+  -- A coin stays a coin, and a query of either random oracle stays one.
+  have hstep : ∀ {β : Type} {X : OracleComp (DuplexRomSpec Msg Dg A) β} {m : ℕ},
+      IsQueryBoundP X (·.isRight = true) m →
+        IsQueryBoundP (simulateQ (duplexRomRelabel e g) X) (·.isRight = true) m := by
+    intro β X m hX
+    refine hX.simulateQ_of_step (fun t ht => ?_) fun t ht => ?_
+    · rcases t with k | msg | x
+      · simp at ht
+      · simp [duplexRomRelabel]
+      · simp [duplexRomRelabel]
+    · rcases t with k | msg | x
+      · simp [duplexRomRelabel]
+      · simp at ht
+      · simp at ht
+  -- A forward and an inverse query each run the simulator once, relabelled.
+  rcases t with x | y <;>
+    simpa [duplexRelabelSim, isQueryBoundP_map_iff] using hstep (hS _ s)
+
 end EthLib.Cryptography.Sponge
