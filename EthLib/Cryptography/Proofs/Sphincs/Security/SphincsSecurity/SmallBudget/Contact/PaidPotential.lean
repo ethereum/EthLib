@@ -267,10 +267,10 @@ theorem binvF_sign (hMp : model.parse = HiddenGraph.parse K.p (candidateActive K
     (r : Option Signature) (hr : o1.1.1 = some r) :
     BInvF K data Qtot model o1.2 (newPairs K.p data m s o1.2 ++ P) (addMsg Ms m)
       (discAfter K.p data m s d o1) (R ++ o1.1.2.1) (budget - traceCost o1.1.2.2.1) := by
-  obtain ⟨_, hP', hM', hD', hC', _⟩ := sign_paramsS K.tg K.initial model Finset.univ Qtot hparse
+  obtain ⟨_, hP', hM', hD', _⟩ := sign_paramsS K.tg K.initial model Finset.univ hparse
     (fun _ _ _ _ _ _ _ _ => Finset.mem_univ _) budget s P Ms d R hB.inv.prepared hB.pinv hB.minv
-        hB.dinv hB.count
-    o1 ho1 r hr
+        hB.dinv o1 ho1 r hr
+  have hC' := countInv_sign K.tg K.initial model Qtot budget s hB.count o1 ho1
   have hext := interp_extends K.tg K.initial model _ budget s o1 ho1
   refine ⟨inv_interp K model hMp hMi K.tg K.initial _ budget s hB.inv o1 ho1, hP', hM', hD', hC',
     interp_guessCached K.tg K.initial model _ budget s hB.gc o1 ho1, fun c hc => ?_⟩

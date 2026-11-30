@@ -509,22 +509,8 @@ theorem psiF_sign (hparse : ∀ p call, model.parse (pblk K.p data p call) = non
   -- the cap term does not grow
   have hlam : ∀ (o1 : Run HashInput Coordinate (Option Signature) × State) (r : Option Signature),
       lam Lmax (livePairs (L ++ [⟨m, r⟩]) (newPairs K.p data m s o1.2 ++ P)).length
-        (budget - traceCost o1.1.2.2.1) ≤ lam Lmax ℓ budget := by
-    intro o1 r
-    refine lam_mono ?_ (Nat.sub_le _ _)
-    unfold livePairs
-    rw [List.filter_append]
-    have hnew : (newPairs K.p data m s o1.2).filter
-        (fun q => decide (MsgLive (L ++ [⟨m, r⟩]) q.1)) = [] := by
-      refine List.filter_eq_nil_iff.2 fun q hq => ?_
-      obtain ⟨hqm, _, _⟩ := (mem_newPairs K.p data m s).1 hq
-      simp only [decide_eq_true_eq, msgLive_append, not_and, not_not]
-      exact fun _ => hqm
-    rw [hnew, List.nil_append]
-    refine (List.Sublist.length_le ?_)
-    refine List.monotone_filter_right _ fun q hq => ?_
-    simp only [decide_eq_true_eq, msgLive_append] at hq ⊢
-    exact hq.1
+        (budget - traceCost o1.1.2.2.1) ≤ lam Lmax ℓ budget := fun _ _ =>
+    lam_mono livePairs_append_sign_length_le (Nat.sub_le _ _)
   set X : Run HashInput Coordinate (Option Signature) × State → ℝ≥0∞ := fun o1 =>
     o1.1.1.elim 0 (fun r => psiCoreF K data wbar κ Fail o1.2 (newPairs K.p data m s o1.2 ++ P)
                               (addMsg Ms m)
@@ -583,10 +569,10 @@ theorem psiF_sign (hparse : ∀ p call, model.parse (pblk K.p data p call) = non
       potNF K data wbar Fail o1.2 (newPairs K.p data m s o1.2 ++ P) (addMsg Ms m) (L ++ [⟨m, r⟩])
           (discAfter K.p data m s d o1) k' ≤
         canon K' o1 := fun o1 ho1 r hr k' K' hk =>
-    sign_pointG_level K.tg K.initial model K.p data wbar 0 Fail Qtot m witnessNear_props
+    sign_pointG_level K.tg K.initial model K.p data wbar 0 Fail m witnessNear_props
         (fun _ _ _ h => h)
       hparse (hfail m) hw ENNReal.zero_ne_top budget s P Ms L d R hB.inv.prepared hB.pinv hM
-      hB.dinv hB.count o1 ho1 r hr hk
+      hB.dinv o1 ho1 r hr hk
   -- the pointwise bound
   have hpt : ∀ o1 ∈ support run,
       X o1 ≤
