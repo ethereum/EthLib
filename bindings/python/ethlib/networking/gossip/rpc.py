@@ -1,12 +1,18 @@
 """The gossipsub RPC that carries consensus gossip, under the StrictNoSign policy."""
 
-from dataclasses import asdict, dataclass, field
-from typing import Any
+from dataclasses import dataclass, field
 
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
 from ethlib.errors import GossipError as GossipError
+from ethlib.networking.gossip._types import (
+    ControlExtensionsValue,
+    ControlValue,
+    MessageValue,
+    PartialMessagesExtensionValue,
+    RpcValue,
+)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -113,17 +119,25 @@ class Rpc:
     partial_message: PartialMessagesExtension | None = None
 
 
-def _message(value: dict[str, Any]) -> Message:
+# The native values of an RPC are dicts whose keys are the Lean field names in snake case.
+# The names of the fields here are the same.
+
+
+def _message(value: MessageValue) -> Message:
     return Message(data=value["data"], topic=value["topic"])
 
 
-def _extensions(value: dict[str, Any] | None) -> ControlExtensions | None:
+def _message_value(message: Message) -> MessageValue:
+    return {"data": message.data, "topic": message.topic}
+
+
+def _extensions(value: ControlExtensionsValue | None) -> ControlExtensions | None:
     if value is None:
         return None
     return ControlExtensions(partial_messages=value["partial_messages"])
 
 
-def _control(value: dict[str, Any]) -> Control:
+def _control(value: ControlValue) -> Control:
     return Control(
         ihave=tuple(
             IHave(topic_id=m["topic_id"], message_ids=tuple(m["message_ids"]))
@@ -147,7 +161,33 @@ def _control(value: dict[str, Any]) -> Control:
     )
 
 
-def _partial(value: dict[str, Any] | None) -> PartialMessagesExtension | None:
+def _control_value(control: Control) -> ControlValue:
+    extensions = control.extensions
+    return {
+        "ihave": [
+            {"topic_id": m.topic_id, "message_ids": list(m.message_ids)} for m in control.ihave
+        ],
+        "iwant": [{"message_ids": list(m.message_ids)} for m in control.iwant],
+        "graft": [{"topic_id": m.topic_id} for m in control.graft],
+        "prune": [
+            {
+                "topic_id": m.topic_id,
+                "peers": [
+                    {"peer_id": p.peer_id, "signed_peer_record": p.signed_peer_record}
+                    for p in m.peers
+                ],
+                "backoff": m.backoff,
+            }
+            for m in control.prune
+        ],
+        "idontwant": [{"message_ids": list(m.message_ids)} for m in control.idontwant],
+        "extensions": (
+            None if extensions is None else {"partial_messages": extensions.partial_messages}
+        ),
+    }
+
+
+def _partial(value: PartialMessagesExtensionValue | None) -> PartialMessagesExtension | None:
     if value is None:
         return None
     return PartialMessagesExtension(
@@ -158,9 +198,21 @@ def _partial(value: dict[str, Any] | None) -> PartialMessagesExtension | None:
     )
 
 
+def _partial_value(
+    partial: PartialMessagesExtension | None,
+) -> PartialMessagesExtensionValue | None:
+    if partial is None:
+        return None
+    return {
+        "topic_id": partial.topic_id,
+        "group_id": partial.group_id,
+        "partial_message": partial.partial_message,
+        "parts_metadata": partial.parts_metadata,
+    }
+
+
 def decode(max_payload_size: int, data: bytes) -> Rpc:
     """The RPC that the bytes encode, within the size limit of the cap; else a GossipError."""
-    # The native dict keys are the Lean field names in snake case; its lists become tuples here.
     value = _native.gossip_rpc_decode(max_payload_size, data)
     return Rpc(
         subscriptions=tuple(
@@ -178,10 +230,26 @@ def decode(max_payload_size: int, data: bytes) -> Rpc:
     )
 
 
+def _rpc_value(rpc: Rpc) -> RpcValue:
+    return {
+        "subscriptions": [
+            {
+                "subscribe": s.subscribe,
+                "topic_id": s.topic_id,
+                "requests_partial": s.requests_partial,
+                "supports_sending_partial": s.supports_sending_partial,
+            }
+            for s in rpc.subscriptions
+        ],
+        "publish": [_message_value(m) for m in rpc.publish],
+        "control": _control_value(rpc.control),
+        "partial_message": _partial_value(rpc.partial_message),
+    }
+
+
 def encode(rpc: Rpc) -> bytes:
     """The bytes of an RPC; a value out of range for its field raises GossipError or ValueError."""
-    # The native dict keys are the Lean field names in snake case, which are the names here.
-    return _native.gossip_rpc_encode(asdict(rpc))
+    return _native.gossip_rpc_encode(_rpc_value(rpc))
 
 
 __all__ = [

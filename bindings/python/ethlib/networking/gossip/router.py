@@ -1,20 +1,33 @@
 """The gossipsub router: a received RPC, membership, publishing and the heartbeat."""
 
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass
-from typing import Any, Literal, TypeAlias
+from dataclasses import dataclass
 
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
 from ethlib.errors import GossipError as GossipError
+from ethlib.networking.gossip._types import (
+    ClientChoicesValue,
+    GossipsubParametersValue,
+    MessageCacheValue,
+    OutValue,
+    RouterStateValue,
+    SeenCacheValue,
+    StandingValue,
+    ValidationResult as ValidationResult,
+)
 
 # The converters of the RPC module are private to the package, which this module is part of.
-from ethlib.networking.gossip.rpc import Control, Message, Rpc, _control, _message
-
-# A validation result: accepted, or ignored or rejected with a reason.
-# The package supports Python 3.10, which has no `type` statement.
-ValidationResult: TypeAlias = Literal["accept"] | tuple[Literal["ignore", "reject"], str]
+from ethlib.networking.gossip.rpc import (
+    Control,
+    Message,
+    Rpc,
+    _control,
+    _message,
+    _message_value,
+    _rpc_value,
+)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -97,55 +110,75 @@ class Out:
     delivered: tuple[Message, ...] = ()
 
 
-# The native keys of the four mesh degrees: the Lean fields D to D_lazy in snake case.
-_DEGREE_KEYS = {"d": "_d", "d_low": "_d_low", "d_high": "_d_high", "d_lazy": "_d_lazy"}
-
-# The native keys of the two IHAVE limits: the Lean fields maxIHaveMessages and maxIHaveLength.
-_LIMIT_KEYS = {
-    "max_ihave_messages": "max_i_have_messages",
-    "max_ihave_length": "max_i_have_length",
-}
+# The native values are dicts whose keys are the Lean field names in snake case.
+# The mesh degrees D to D_lazy are `_d` to `_d_lazy` there.
+# The IHAVE limits are `max_i_have_messages` and `max_i_have_length` there.
 
 
 def parameters(slot_duration_ms: int, slots_per_epoch: int) -> GossipsubParameters:
     """The gossipsub parameters, given the slot duration in milliseconds and the slots per epoch."""
     value = _native.gossip_parameters(slot_duration_ms, slots_per_epoch)
-    for name, key in _DEGREE_KEYS.items():
-        value[name] = value.pop(key)
-    return GossipsubParameters(**value)
+    return GossipsubParameters(
+        d=value["_d"],
+        d_low=value["_d_low"],
+        d_high=value["_d_high"],
+        d_lazy=value["_d_lazy"],
+        heartbeat_interval_ms=value["heartbeat_interval_ms"],
+        fanout_ttl=value["fanout_ttl"],
+        mcache_len=value["mcache_len"],
+        mcache_gossip=value["mcache_gossip"],
+        seen_ttl=value["seen_ttl"],
+    )
 
 
-def _params_value(params: GossipsubParameters) -> dict[str, int]:
-    value = asdict(params)
-    for name, key in _DEGREE_KEYS.items():
-        value[key] = value.pop(name)
-    return value
+def _params_value(params: GossipsubParameters) -> GossipsubParametersValue:
+    return {
+        "_d": params.d,
+        "_d_low": params.d_low,
+        "_d_high": params.d_high,
+        "_d_lazy": params.d_lazy,
+        "heartbeat_interval_ms": params.heartbeat_interval_ms,
+        "fanout_ttl": params.fanout_ttl,
+        "mcache_len": params.mcache_len,
+        "mcache_gossip": params.mcache_gossip,
+        "seen_ttl": params.seen_ttl,
+    }
 
 
-def _choices_value(choices: ClientChoices) -> dict[str, Any]:
-    value = asdict(choices)
-    for name, key in _LIMIT_KEYS.items():
-        value[key] = value.pop(name)
-    return value
+def _choices_value(choices: ClientChoices) -> ClientChoicesValue:
+    return {
+        "d_score": choices.d_score,
+        "d_out": choices.d_out,
+        "gossip_factor": choices.gossip_factor,
+        "gossip_round_up": choices.gossip_round_up,
+        "flood_publish": choices.flood_publish,
+        "prune_backoff_s": choices.prune_backoff_s,
+        "unsubscribe_backoff_s": choices.unsubscribe_backoff_s,
+        "max_i_have_messages": choices.max_ihave_messages,
+        "max_i_have_length": choices.max_ihave_length,
+        "gossip_retransmission": choices.gossip_retransmission,
+    }
 
 
-def _mcache_value(windows: list[list[tuple[bytes, dict[str, Any]]]]) -> dict[str, Any]:
+def _mcache_value(windows: tuple[tuple[tuple[bytes, Message], ...], ...]) -> MessageCacheValue:
     # The native cache numbers its windows: the current one is the count of shifts so far.
     # A state from Python starts that count at the number of windows, so each window has a number.
     # Each ID keeps its newest message, from the newest window that lists it.
     shifts = len(windows)
-    messages: dict[bytes, tuple[dict[str, Any], int]] = {}
+    messages: dict[bytes, tuple[Message, int]] = {}
     for age, window in enumerate(windows):
         for id_, message in window:
             messages.setdefault(id_, (message, shifts - age))
     return {
-        "windows": [[(id_, message["topic"]) for id_, message in window] for window in windows],
+        "windows": [[(id_, message.topic) for id_, message in window] for window in windows],
         "shifts": shifts,
-        "messages": [(id_, message, number) for id_, (message, number) in messages.items()],
+        "messages": [
+            (id_, _message_value(message), number) for id_, (message, number) in messages.items()
+        ],
     }
 
 
-def _seen_value(seen: list[tuple[bytes, int]]) -> dict[str, Any]:
+def _seen_value(seen: tuple[tuple[bytes, int], ...]) -> SeenCacheValue:
     # The native cache keeps the latest time of each ID.
     times: dict[bytes, int] = {}
     for id_, time in seen:
@@ -153,18 +186,29 @@ def _seen_value(seen: list[tuple[bytes, int]]) -> dict[str, Any]:
     return {"times": list(times.items())}
 
 
-def _state_value(state: RouterState) -> dict[str, Any]:
-    # The native dict keys are the Lean field names in snake case.
+def _state_value(state: RouterState) -> RouterStateValue:
     # The two caches are structures there, keyed by message ID.
-    # The three counts are fields of one structure there.
-    value = asdict(state)
-    value["mcache"] = _mcache_value(value["mcache"])
-    value["seen"] = _seen_value(value["seen"])
-    value["counts"] = {key: value.pop(key) for key in ("ihaves", "requested", "answered")}
-    return value
+    return {
+        "topics": list(state.topics),
+        "peer_topics": [(peer, list(topics)) for peer, topics in state.peer_topics],
+        "mesh": [(topic, list(peers)) for topic, peers in state.mesh],
+        "fanout": [(topic, list(peers)) for topic, peers in state.fanout],
+        "last_publish": list(state.last_publish),
+        "backoff": list(state.backoff),
+        "outbound": list(state.outbound),
+        "explicit": list(state.explicit),
+        "mcache": _mcache_value(state.mcache),
+        "seen": _seen_value(state.seen),
+        # The three counts are fields of one structure there.
+        "counts": {
+            "ihaves": list(state.ihaves),
+            "requested": list(state.requested),
+            "answered": list(state.answered),
+        },
+    }
 
 
-def _mcache(value: dict[str, Any]) -> tuple[tuple[tuple[bytes, Message], ...], ...]:
+def _mcache(value: MessageCacheValue) -> tuple[tuple[tuple[bytes, Message], ...], ...]:
     # Each window lists its IDs with the newest message of each.
     messages = {id_: _message(message) for id_, message, _ in value["messages"]}
     return tuple(
@@ -173,29 +217,41 @@ def _mcache(value: dict[str, Any]) -> tuple[tuple[tuple[bytes, Message], ...], .
     )
 
 
-def _state(value: dict[str, Any]) -> RouterState:
+def _state(value: RouterStateValue) -> RouterState:
+    counts = value["counts"]
     return RouterState(
         topics=tuple(value["topics"]),
         peer_topics=tuple((peer, tuple(topics)) for peer, topics in value["peer_topics"]),
         mesh=tuple((topic, tuple(peers)) for topic, peers in value["mesh"]),
         fanout=tuple((topic, tuple(peers)) for topic, peers in value["fanout"]),
-        last_publish=tuple((topic, time) for topic, time in value["last_publish"]),
-        backoff=tuple(((topic, peer), end) for (topic, peer), end in value["backoff"]),
+        last_publish=tuple(value["last_publish"]),
+        backoff=tuple(value["backoff"]),
         outbound=tuple(value["outbound"]),
         explicit=tuple(value["explicit"]),
         mcache=_mcache(value["mcache"]),
-        seen=tuple((id_, time) for id_, time in value["seen"]["times"]),
-        ihaves=tuple((peer, n) for peer, n in value["counts"]["ihaves"]),
-        requested=tuple((peer, n) for peer, n in value["counts"]["requested"]),
-        answered=tuple(((peer, id_), n) for (peer, id_), n in value["counts"]["answered"]),
+        seen=tuple(value["seen"]["times"]),
+        ihaves=tuple(counts["ihaves"]),
+        requested=tuple(counts["requested"]),
+        answered=tuple(counts["answered"]),
     )
 
 
-def _standing_value(standing: Mapping[bytes, Standing]) -> list[tuple[bytes, dict[str, bool]]]:
-    return [(peer, asdict(s)) for peer, s in standing.items()]
+def _standing_value(standing: Mapping[bytes, Standing]) -> list[tuple[bytes, StandingValue]]:
+    return [
+        (
+            peer,
+            {
+                "negative": s.negative,
+                "below_gossip": s.below_gossip,
+                "below_publish": s.below_publish,
+                "below_graylist": s.below_graylist,
+            },
+        )
+        for peer, s in standing.items()
+    ]
 
 
-def _out(value: dict[str, Any]) -> Out:
+def _out(value: OutValue) -> Out:
     return Out(
         forward=tuple((peer, _message(m)) for peer, m in value["forward"]),
         answers=tuple((peer, _message(m)) for peer, m in value["answers"]),
@@ -235,7 +291,7 @@ def receive_rpc(
         list(validation.items()),
         now_ms,
         src,
-        asdict(rpc),
+        _rpc_value(rpc),
         _state_value(state),
     )
     return _state(new_state), _out(out)
@@ -295,7 +351,7 @@ def publish(
         _choices_value(choices),
         _standing_value(standing),
         now_ms,
-        asdict(message),
+        _message_value(message),
         _state_value(state),
     )
     return _state(new_state), _out(out)
