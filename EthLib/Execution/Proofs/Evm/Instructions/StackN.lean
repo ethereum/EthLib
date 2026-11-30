@@ -132,35 +132,38 @@ theorem exchangeItems_isSome {stack : Stack} {i j : Nat} :
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
+/-- Successful SWAPN exchanges stack items, updates gas and advances the PC by two. -/
+private theorem swapnStep_eq_ok {evm after : Evm fork Meter} (h : swapnStep evm = .ok after) :
+    ∃ n stack gas, exchangeItems evm.stack 0 n = some stack ∧
+      after = advance { evm with gas, stack } 2 := by
+  obtain ⟨_, hc, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨gas, -, rfl⟩ := chargeGas_eq_ok_iff_charge.mp hc
+  split at h <;> try contradiction
+  split at h <;> cases h
+  exact ⟨_, _, gas, ‹_›, rfl⟩
+
+/-- Successful EXCHANGE exchanges stack items, updates gas and advances the PC by two. -/
+private theorem exchangeStep_eq_ok {evm after : Evm fork Meter}
+    (h : exchangeStep evm = .ok after) :
+    ∃ n m stack gas, exchangeItems evm.stack n m = some stack ∧
+      after = advance { evm with gas, stack } 2 := by
+  obtain ⟨_, hc, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨gas, -, rfl⟩ := chargeGas_eq_ok_iff_charge.mp hc
+  split at h <;> try contradiction
+  split at h <;> cases h
+  exact ⟨_, _, _, gas, ‹_›, rfl⟩
+
 /-- SWAPN keeps the items of the stack, in another order. -/
 theorem swapnStep_perm {evm after : Evm fork Meter} (h : swapnStep evm = .ok after) :
     after.stack.val.Perm evm.stack.val := by
-  obtain ⟨paid, h1, h⟩ := Base.bind_ok_iff.mp h
-  have hstack : paid.stack = evm.stack := by
-    obtain ⟨_, -, rfl⟩ := chargeGas_eq_ok_iff_charge.mp h1
-    rfl
-  split at h
-  · split at h
-    · cases h
-      rename_i hx
-      exact hstack ▸ exchangeItems_perm hx
-    · cases h
-  · cases h
+  obtain ⟨_, _, _, hx, rfl⟩ := swapnStep_eq_ok h
+  exact exchangeItems_perm hx
 
 /-- EXCHANGE keeps the items of the stack, in another order. -/
 theorem exchangeStep_perm {evm after : Evm fork Meter} (h : exchangeStep evm = .ok after) :
     after.stack.val.Perm evm.stack.val := by
-  obtain ⟨paid, h1, h⟩ := Base.bind_ok_iff.mp h
-  have hstack : paid.stack = evm.stack := by
-    obtain ⟨_, -, rfl⟩ := chargeGas_eq_ok_iff_charge.mp h1
-    rfl
-  split at h
-  · split at h
-    · cases h
-      rename_i hx
-      exact hstack ▸ exchangeItems_perm hx
-    · cases h
-  · cases h
+  obtain ⟨_, _, _, _, hx, rfl⟩ := exchangeStep_eq_ok h
+  exact exchangeItems_perm hx
 
 /-- SWAPN and EXCHANGE keep the number of items of the stack. -/
 theorem swapnStep_length {evm after : Evm fork Meter} (h : swapnStep evm = .ok after) :
@@ -172,102 +175,65 @@ theorem exchangeStep_length {evm after : Evm fork Meter} (h : exchangeStep evm =
     after.stack.val.length = evm.stack.val.length :=
   (exchangeStep_perm h).length_eq
 
+/-- Successful DUPN pushes the selected item, updates gas and advances the PC by two. -/
+private theorem dupnStep_eq_ok {evm after : Evm fork Meter} (h : dupnStep evm = .ok after) :
+    ∃ n x stack gas, decodeSingle (immediateByte evm.code evm.pc) = some n ∧
+      evm.stack.val[n - 1]? = some x ∧ stack.val = x :: evm.stack.val ∧
+      after = advance { evm with gas, stack } 2 := by
+  obtain ⟨_, hc, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨gas, -, rfl⟩ := chargeGas_eq_ok_iff_charge.mp hc
+  split at h <;> try contradiction
+  split at h <;> try contradiction
+  obtain ⟨_, hp, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨stack, hs, hp⟩ := Base.bind_ok_iff.mp hp
+  cases hp
+  cases h
+  exact ⟨_, _, stack, gas, ‹_›, ‹_›, (Stack.push_eq_ok_iff.mp hs).2, rfl⟩
+
 /-- DUPN at depth `n` pushes a copy of the item at depth `n`, counted from 1 at the top. -/
 theorem dupnStep_stack {evm after : Evm fork Meter} {n : Nat}
     (hn : decodeSingle (immediateByte evm.code evm.pc) = some n)
     (h : dupnStep evm = .ok after) :
     ∃ x, evm.stack.val[n - 1]? = some x ∧ after.stack.val = x :: evm.stack.val := by
-  obtain ⟨paid, h1, h⟩ := Base.bind_ok_iff.mp h
-  have hpaid : paid = { evm with gas := paid.gas } := by
-    obtain ⟨_, -, rfl⟩ := chargeGas_eq_ok_iff_charge.mp h1
-    rfl
-  rw [hpaid] at h
-  simp only [hn] at h
-  split at h
-  · cases h
-  · rename_i x hx
-    obtain ⟨pushed, h2, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    refine ⟨x, hx, ?_⟩
-    simp only [pushWord, Stack.push, bind, Except.bind] at h2
-    split at h2
-    · cases h2
-    · rename_i v hv
-      cases h2
-      split at hv
-      · cases hv
-      · cases hv
-        rfl
+  obtain ⟨_, x, _, _, hd, hx, hs, rfl⟩ := dupnStep_eq_ok h
+  cases Option.some.inj (hd.symm.trans hn)
+  exact ⟨x, hx, hs⟩
 
 /-- DUPN keeps the message, the state, the substate and the code. -/
 theorem dupnStep_sameContext {evm after : Evm fork Meter} (h : dupnStep evm = .ok after) :
     SameContext evm after := by
-  obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-  split at h
-  · split at h
-    · cases h
-    · obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact ((chargeGas_sameContext h1).trans (pushWord_sameContext h2)).advance _
-  · cases h
+  obtain ⟨_, _, _, _, -, -, -, rfl⟩ := dupnStep_eq_ok h
+  exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- SWAPN keeps the message, the state, the substate and the code. -/
 theorem swapnStep_sameContext {evm after : Evm fork Meter} (h : swapnStep evm = .ok after) :
     SameContext evm after := by
-  obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-  split at h
-  · split at h
-    · cases h
-      have := chargeGas_sameContext h1
-      exact ⟨this.message, this.state, this.substate, this.code⟩
-    · cases h
-  · cases h
+  obtain ⟨_, _, _, -, rfl⟩ := swapnStep_eq_ok h
+  exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- EXCHANGE keeps the message, the state, the substate and the code. -/
 theorem exchangeStep_sameContext {evm after : Evm fork Meter} (h : exchangeStep evm = .ok after) :
     SameContext evm after := by
-  obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-  split at h
-  · split at h
-    · cases h
-      have := chargeGas_sameContext h1
-      exact ⟨this.message, this.state, this.substate, this.code⟩
-    · cases h
-  · cases h
+  obtain ⟨_, _, _, _, -, rfl⟩ := exchangeStep_eq_ok h
+  exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- DUPN keeps memory. -/
 theorem memory_dupnStep {evm after : Evm fork Meter} (h : dupnStep evm = .ok after) :
     after.memory = evm.memory := by
-  obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-  split at h
-  · split at h
-    · cases h
-    · obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      simp only [advance, memory_pushWord h2, memory_chargeGas h1]
-  · cases h
+  obtain ⟨_, _, _, _, -, -, -, rfl⟩ := dupnStep_eq_ok h
+  rfl
 
 /-- SWAPN keeps memory. -/
 theorem memory_swapnStep {evm after : Evm fork Meter} (h : swapnStep evm = .ok after) :
     after.memory = evm.memory := by
-  obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-  split at h
-  · split at h
-    · cases h
-      simp only [advance, memory_chargeGas h1]
-    · cases h
-  · cases h
+  obtain ⟨_, _, _, -, rfl⟩ := swapnStep_eq_ok h
+  rfl
 
 /-- EXCHANGE keeps memory. -/
 theorem memory_exchangeStep {evm after : Evm fork Meter} (h : exchangeStep evm = .ok after) :
     after.memory = evm.memory := by
-  obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-  split at h
-  · split at h
-    · cases h
-      simp only [advance, memory_chargeGas h1]
-    · cases h
-  · cases h
+  obtain ⟨_, _, _, _, -, rfl⟩ := exchangeStep_eq_ok h
+  rfl
 
 /-! ## The order of the failures -/
 
