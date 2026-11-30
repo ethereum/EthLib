@@ -65,8 +65,7 @@ eth_receipt_logs_bloom(
 
 extern lean_object*
 eth_block_make_receipts(
-  lean_object* fork,
-  lean_object* results
+  lean_object* args
 );
 
 extern lean_object*
@@ -294,10 +293,7 @@ py_block_make_receipts(
   PyObject* self,
   PyObject* args
 ) {
-  lean_object* fork;
-  lean_object* results;
-  if (!parse_fork_and_bytes(args, "results", &fork, &results)) return NULL;
-  return except_into_pybytes(eth_block_make_receipts(fork, results), BLOCK_ERROR);
+  return call_pyvalue_export(eth_block_make_receipts, args, 2, BLOCK_ERROR);
 }
 
 PyObject*

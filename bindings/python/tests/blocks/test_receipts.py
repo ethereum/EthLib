@@ -71,3 +71,34 @@ def test_status_receipt_rejected_before_byzantium() -> None:
 def test_empty_receipt_rejected() -> None:
     with raises(ValueError, "receipt rejected: EthLib.Execution.Blocks.ReceiptError.emptyReceipt"):
         blocks.receipt_reencode("fusaka", b"")
+
+
+# The root of the empty trie: the Keccak-256 hash of the RLP of the empty string, 0x80.
+EMPTY_TRIE_ROOT = bytes.fromhex("56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421")
+
+
+def test_make_receipts_of_no_transactions() -> None:
+    assert blocks.make_receipts("frontier", b"\xc0") == (EMPTY_TRIE_ROOT, [])
+
+
+@pytest.mark.parametrize(
+    ("results", "message", "code"),
+    [
+        pytest.param(
+            b"\x80",
+            "results rejected: EthLib.Serialization.Rlp.RlpError.bytesAsList",
+            10,
+            id="results-not-a-list",
+        ),
+        pytest.param(
+            b"\xc1\xc0",
+            "result rejected: EthLib.Serialization.Rlp.RlpError.wrongFieldCount 4 0",
+            13,
+            id="result-of-no-field",
+        ),
+    ],
+)
+def test_make_receipts_rejects(results: bytes, message: str, code: int) -> None:
+    with raises(blocks.BlockError, message) as error:
+        blocks.make_receipts("frontier", results)
+    assert error.value.code == code

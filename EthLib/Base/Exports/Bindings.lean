@@ -37,8 +37,30 @@ structure PythonAlias where
   name : String
   /-- What a value of the type holds, written as the comment above the alias. -/
   doc : String
-  /-- The Python type, which may name aliases defined before it in the same module. -/
+  /-- The Python type, which may name the types defined before it in its module. -/
   type : String
+
+/-- A Python `TypedDict`, which the generator writes into a module of the package.
+
+It states the keys of a `dict` that the extension returns, and the type of each value. -/
+structure PythonRecord where
+  /-- The dotted name of the module that defines the record. -/
+  pyModule : String
+  /-- The name of the record, unique among all aliases and records. -/
+  name : String
+  /-- What a value of the record holds, in one line: its docstring. -/
+  doc : String
+  /-- Each key and the Python type of its value, which may name earlier types of its module. -/
+  fields : List (String × String)
+  /-- The structure whose `derive_py` dict the export writes, if any: its fields are the keys. -/
+  source : Option Lean.Name := none
+
+/-- A Python type that the generator writes: an alias, or a record. -/
+inductive PythonType where
+  /-- A type alias. -/
+  | alias (a : PythonAlias)
+  /-- A `TypedDict`. -/
+  | record (r : PythonRecord)
 
 /-- The module of the Noise state aliases. -/
 def noiseTypesModule : String := "ethlib.networking.noise._types"
@@ -56,8 +78,8 @@ def noiseStateAlias : PythonAlias := ⟨noiseTypesModule, "HandshakeState",
 
 /-- The Python type of the authenticated remote that a libp2p Noise state stores. -/
 def noiseRemoteAlias : PythonAlias := ⟨noiseTypesModule, "Remote",
-  "An authenticated remote: static key, identity key protobuf, signature and extensions; " ++
-    "an Identity has the same shape in another order.",
+  "An authenticated remote: static key, identity key protobuf, signature and extensions.\n" ++
+    "An Identity has the same shape in another order.",
   "tuple[bytes, bytes, bytes, bytes | None]"⟩
 
 /-- The Python type of a libp2p Noise state. -/
@@ -67,14 +89,14 @@ def noiseLibp2pAlias : PythonAlias := ⟨noiseTypesModule, "Libp2pState",
 
 /-- The Python type of the remote identity that completion reports. -/
 def noiseIdentityAlias : PythonAlias := ⟨noiseTypesModule, "Identity",
-  "A remote identity: key protobuf, peer ID, signature and extensions; " ++
-    "a Remote has the same shape in another order.",
+  "A remote identity: key protobuf, peer ID, signature and extensions.\n" ++
+    "A Remote has the same shape in another order.",
   "tuple[bytes, bytes, bytes, bytes | None]"⟩
 
 /-- The Python type of the result of libp2p completion. -/
 def noiseCompletionAlias : PythonAlias := ⟨noiseTypesModule, "Completion",
-  "A completed libp2p handshake: remote static key, identity, send and receive ciphers, " ++
-    "and handshake hash.",
+  "A completed libp2p handshake: remote static key, identity, send and receive ciphers.\n" ++
+    "Last comes the handshake hash.",
   "tuple[bytes, " ++ noiseIdentityAlias.name ++ ", " ++ noiseCipherAlias.name ++ ", " ++
     noiseCipherAlias.name ++ ", bytes]"⟩
 
@@ -103,10 +125,60 @@ def apiQueryAlias : PythonAlias := ⟨consensusTypesModule, "ApiQuery",
     "It is a tagged tuple, with the tag first.",
   "tuple[Literal['state', 'block'], str] | tuple[Literal['validator'], str, str]"⟩
 
+/-- The Python type of what a Beacon API identifier names in the store. -/
+def apiReadRecord : PythonRecord := ⟨consensusTypesModule, "ApiRead",
+  "What an identifier names: a block, or the state after it, and a validator index if asked.",
+  [("root", "bytes"), ("slot", "int"), ("finalized", "bool"), ("index", "int | None")],
+  some `EthLib.Consensus.Exports.ApiRead⟩
+
 /-- The Python type of the answer to a Beacon API query. -/
 def apiAnswerAlias : PythonAlias := ⟨consensusTypesModule, "ApiAnswer",
   "The answer to a query: what it names, or None, or the code and message of its refusal.",
-  "tuple[Literal['found'], dict[str, Any] | None] | tuple[Literal['refused'], int, str]"⟩
+  "tuple[Literal['found'], ApiRead | None] | tuple[Literal['refused'], int, str]"⟩
+
+/-- The Python type of the head of a fork choice store. -/
+def headReadRecord : PythonRecord := ⟨consensusTypesModule, "HeadRead",
+  "The head of a store: its slot, its root and the status of its payload.",
+  [("slot", "int"), ("root", "bytes"), ("payload_status", "int")],
+  some `EthLib.Consensus.Exports.HeadRead⟩
+
+/-- The Python type of a checkpoint that a fork choice read gives. -/
+def checkpointReadRecord : PythonRecord := ⟨consensusTypesModule, "CheckpointRead",
+  "A checkpoint: an epoch and a root.",
+  [("epoch", "int"), ("root", "bytes")],
+  some `EthLib.Consensus.Exports.CheckpointRead⟩
+
+/-- The Python type of a viable leaf of the filtered tree of a store. -/
+def leafReadRecord : PythonRecord := ⟨consensusTypesModule, "LeafRead",
+  "A viable leaf of the filtered tree: its root, its weight and the status of its payload.",
+  [("root", "bytes"), ("weight", "int"), ("payload_status", "int")],
+  some `EthLib.Consensus.Exports.LeafRead⟩
+
+/-- The Python type of a read of a fork choice store. -/
+def storeReadRecord : PythonRecord := ⟨consensusTypesModule, "StoreRead",
+  "What a read of a store gives; a part that the read does not ask for is None.",
+  [("head", "HeadRead"), ("time_ms", "int"), ("genesis_time_ms", "int"),
+    ("justified_checkpoint", "CheckpointRead"), ("finalized_checkpoint", "CheckpointRead"),
+    ("proposer_boost_root", "bytes"), ("proposer_head", "bytes | None"),
+    ("viable_for_head_roots_and_weights", "list[LeafRead] | None"),
+    ("payload_timeliness_vote", "list[bool | None] | None"),
+    ("payload_data_availability_vote", "list[bool | None] | None")],
+  some `EthLib.Consensus.Exports.StoreRead⟩
+
+/-- The Python type of what the fast confirmation of a slot gives. -/
+def fastConfirmationReadRecord : PythonRecord := ⟨consensusTypesModule, "FastConfirmationRead",
+  "What a fast confirmation gives; the safe execution block hash is None before Bellatrix.",
+  [("previous_epoch_observed_justified_checkpoint", "CheckpointRead"),
+    ("current_epoch_observed_justified_checkpoint", "CheckpointRead"),
+    ("previous_epoch_greatest_unrealized_checkpoint", "CheckpointRead"),
+    ("previous_slot_head", "bytes"), ("current_slot_head", "bytes"), ("confirmed_root", "bytes"),
+    ("safe_execution_block_hash", "bytes | None")],
+  some `EthLib.Consensus.Exports.FastConfirmationRead⟩
+
+/-- The Python type of what a step of a fork choice case reads. -/
+def stepReadAlias : PythonAlias := ⟨consensusTypesModule, "StepRead",
+  "What a step reads: a read of the store, which has a head, or a fast confirmation.",
+  "StoreRead | FastConfirmationRead"⟩
 
 /-- The Python type of a header after a step of a light client sync. -/
 def syncHeaderAlias : PythonAlias := ⟨consensusTypesModule, "SyncHeader",
@@ -189,6 +261,109 @@ def discv5StateAlias : PythonAlias := ⟨discv5TypesModule, "NodeState",
   "The state of a node: its sessions, its sent challenges and its pending requests.",
   "tuple[list[Session], list[SentChallenge], list[PendingRequest]]"⟩
 
+/-- The Python type of a discv5 packet with flag 0, as a destination node reads it. -/
+def discv5MessagePacketRecord : PythonRecord := ⟨discv5TypesModule, "MessagePacket",
+  "An ordinary message packet, with the additional data of its message.",
+  [("flag", "Literal[0]"), ("masking_iv", "bytes"), ("nonce", "bytes"),
+    ("message", "bytes"), ("message_ad", "bytes"),
+    ("src_id", "bytes")], none⟩
+
+/-- The Python type of a discv5 packet with flag 1, as a destination node reads it. -/
+def discv5WhoareyouPacketRecord : PythonRecord := ⟨discv5TypesModule, "WhoareyouPacket",
+  "A WHOAREYOU packet, with the additional data of its empty message.",
+  [("flag", "Literal[1]"), ("masking_iv", "bytes"), ("nonce", "bytes"),
+    ("message", "bytes"), ("message_ad", "bytes"),
+    ("id_nonce", "bytes"), ("enr_seq", "int")], none⟩
+
+/-- The Python type of a discv5 packet with flag 2, as a destination node reads it. -/
+def discv5HandshakePacketRecord : PythonRecord := ⟨discv5TypesModule, "HandshakePacket",
+  "A handshake message packet, with the additional data of its message.",
+  [("flag", "Literal[2]"), ("masking_iv", "bytes"), ("nonce", "bytes"),
+    ("message", "bytes"), ("message_ad", "bytes"),
+    ("src_id", "bytes"), ("id_signature", "bytes"),
+    ("ephemeral_pubkey", "bytes"), ("record", "bytes")], none⟩
+
+/-- The Python type of a discv5 packet, as a destination node reads it. -/
+def discv5PacketAlias : PythonAlias := ⟨discv5TypesModule, "Packet",
+  "A packet that a destination node reads, which its flag tells apart.",
+  "MessagePacket | WhoareyouPacket | HandshakePacket"⟩
+
+/-- The Python type of a discv5 message of type 1. -/
+def discv5PingRecord : PythonRecord := ⟨discv5TypesModule, "PingMessage",
+  "A PING: whether the recipient is alive, with the record sequence number of the sender.",
+  [("type", "Literal[1]"), ("request_id", "bytes"), ("enr_seq", "int")], none⟩
+
+/-- The Python type of a discv5 message of type 2. -/
+def discv5PongRecord : PythonRecord := ⟨discv5TypesModule, "PongMessage",
+  "A PONG: the reply to PING, with the address and the UDP port of the recipient as seen.",
+  [("type", "Literal[2]"), ("request_id", "bytes"), ("enr_seq", "int"), ("recipient_ip", "bytes"),
+    ("recipient_port", "int")], none⟩
+
+/-- The Python type of a discv5 message of type 3. -/
+def discv5FindnodeRecord : PythonRecord := ⟨discv5TypesModule, "FindnodeMessage",
+  "A FINDNODE: the nodes at some logarithmic distances from the recipient.",
+  [("type", "Literal[3]"), ("request_id", "bytes"), ("distances", "list[int]")], none⟩
+
+/-- The Python type of a discv5 message of type 4. -/
+def discv5NodesRecord : PythonRecord := ⟨discv5TypesModule, "NodesMessage",
+  "A NODES: records, each None if it has no encoding, and the total of responses.",
+  [("type", "Literal[4]"), ("request_id", "bytes"),
+    ("total", "int"), ("records", "list[bytes | None]")], none⟩
+
+/-- The Python type of a discv5 message of type 5. -/
+def discv5TalkreqRecord : PythonRecord := ⟨discv5TypesModule, "TalkreqMessage",
+  "A TALKREQ: an application request, for the protocol that its name selects.",
+  [("type", "Literal[5]"), ("request_id", "bytes"),
+    ("protocol", "bytes"), ("request", "bytes")], none⟩
+
+/-- The Python type of a discv5 message of type 6. -/
+def discv5TalkrespRecord : PythonRecord := ⟨discv5TypesModule, "TalkrespMessage",
+  "A TALKRESP: the reply to TALKREQ.",
+  [("type", "Literal[6]"), ("request_id", "bytes"), ("response", "bytes")], none⟩
+
+/-- The Python type of a discv5 message of type 7. -/
+def discv5RegtopicRecord : PythonRecord := ⟨discv5TypesModule, "RegtopicMessage",
+  "A REGTOPIC: a request to register the sender for a topic, with its record.",
+  [("type", "Literal[7]"), ("request_id", "bytes"), ("topic", "bytes"), ("record", "bytes | None"),
+    ("ticket", "bytes"), ("distances", "list[int]")], none⟩
+
+/-- The Python type of a discv5 message of type 8. -/
+def discv5RegconfirmationRecord : PythonRecord := ⟨discv5TypesModule, "RegconfirmationMessage",
+  "A REGCONFIRMATION: the reply to REGTOPIC, with a ticket and a wait in milliseconds.",
+  [("type", "Literal[8]"), ("request_id", "bytes"), ("total", "int"), ("ticket", "bytes"),
+    ("wait_time", "int")], none⟩
+
+/-- The Python type of a discv5 message of type 9. -/
+def discv5TopicqueryRecord : PythonRecord := ⟨discv5TypesModule, "TopicqueryMessage",
+  "A TOPICQUERY: a request for the registered advertisers of a topic.",
+  [("type", "Literal[9]"), ("request_id", "bytes"),
+    ("topic", "bytes"), ("distances", "list[int]")], none⟩
+
+/-- The Python type of a discv5 message of type 10. -/
+def discv5TopicnodesRecord : PythonRecord := ⟨discv5TypesModule, "TopicnodesMessage",
+  "A TOPICNODES: advertiser records for a topic, and the total of responses.",
+  [("type", "Literal[10]"), ("request_id", "bytes"),
+    ("total", "int"), ("records", "list[bytes | None]")], none⟩
+
+/-- The Python type of a discv5 message. -/
+def discv5MessageAlias : PythonAlias := ⟨discv5TypesModule, "Message",
+  "A message, which its type tells apart.",
+  "PingMessage | PongMessage | FindnodeMessage | NodesMessage | TalkreqMessage | " ++
+    "TalkrespMessage | RegtopicMessage | RegconfirmationMessage | TopicqueryMessage | " ++
+    "TopicnodesMessage"⟩
+
+/-- The Python type of node A's reading of a WHOAREYOU packet. -/
+def discv5ChallengeRecord : PythonRecord := ⟨discv5TypesModule, "Challenge",
+  "A WHOAREYOU challenge: the nonce that caused it, the ID nonce, the seq and its data.",
+  [("nonce", "bytes"), ("id_nonce", "bytes"), ("enr_seq", "int"), ("challenge_data", "bytes")],
+  none⟩
+
+/-- The Python type of node B's reading of a handshake message packet. -/
+def discv5OpenedHandshakeRecord : PythonRecord := ⟨discv5TypesModule, "OpenedHandshake",
+  "A handshake that node B reads: node A's ID and record, or b'', the plaintext and two keys.",
+  [("src_id", "bytes"), ("record", "bytes"), ("plaintext", "bytes"), ("initiator_key", "bytes"),
+    ("recipient_key", "bytes")], none⟩
+
 /-- The module of the execution JSON-RPC aliases. -/
 def rpcTypesModule : String := "ethlib.execution.rpc._types"
 
@@ -210,18 +385,32 @@ def rpcBlockParamAlias : PythonAlias := ⟨rpcTypesModule, "BlockParam",
   "tuple[Literal['number'], int] | tuple[Literal['tag'], BlockTag] | " ++
     "tuple[Literal['hash'], bytes, bool]"⟩
 
-/-- Every Python type alias, in the order of definition. -/
-def pythonAliases : List PythonAlias := [noiseCipherAlias, noiseStateAlias, noiseRemoteAlias,
-  noiseLibp2pAlias, noiseIdentityAlias, noiseCompletionAlias, forkChoiceStepAlias, apiQueryAlias,
-  apiAnswerAlias, syncHeaderAlias, updateTypeAlias, gossipOutcomeAlias, knownUpdateAlias,
-  depositSubtreeAlias, depositTreeAlias, depositTreeSnapshotAlias, eth1DataAlias,
-  discv5LocalNodeAlias, discv5RandomsAlias, discv5SessionAlias, discv5SentChallengeAlias,
-  discv5PendingRequestAlias, discv5StateAlias, rpcSignedCodeAlias, rpcBlockTagAlias,
-  rpcBlockParamAlias]
+/-- Every Python type that the generator writes, in the order of definition. -/
+def pythonTypes : List PythonType := [.alias noiseCipherAlias, .alias noiseStateAlias,
+  .alias noiseRemoteAlias, .alias noiseLibp2pAlias, .alias noiseIdentityAlias,
+  .alias noiseCompletionAlias, .alias forkChoiceStepAlias, .alias apiQueryAlias,
+  .record apiReadRecord, .alias apiAnswerAlias, .record headReadRecord,
+  .record checkpointReadRecord, .record leafReadRecord, .record storeReadRecord,
+  .record fastConfirmationReadRecord, .alias stepReadAlias, .alias syncHeaderAlias,
+  .alias updateTypeAlias, .alias gossipOutcomeAlias, .alias knownUpdateAlias,
+  .alias depositSubtreeAlias, .alias depositTreeAlias, .alias depositTreeSnapshotAlias,
+  .alias eth1DataAlias, .alias discv5LocalNodeAlias, .alias discv5RandomsAlias,
+  .alias discv5SessionAlias, .alias discv5SentChallengeAlias, .alias discv5PendingRequestAlias,
+  .alias discv5StateAlias, .record discv5MessagePacketRecord, .record discv5WhoareyouPacketRecord,
+  .record discv5HandshakePacketRecord, .alias discv5PacketAlias, .record discv5PingRecord,
+  .record discv5PongRecord, .record discv5FindnodeRecord, .record discv5NodesRecord,
+  .record discv5TalkreqRecord, .record discv5TalkrespRecord, .record discv5RegtopicRecord,
+  .record discv5RegconfirmationRecord, .record discv5TopicqueryRecord,
+  .record discv5TopicnodesRecord, .alias discv5MessageAlias, .record discv5ChallengeRecord,
+  .record discv5OpenedHandshakeRecord, .alias rpcSignedCodeAlias, .alias rpcBlockTagAlias,
+  .alias rpcBlockParamAlias]
 
-/-- The aliases as plain data: the module, the name, the comment and the type. -/
-def pythonAliasesData : List (String × String × String × String) :=
-  pythonAliases.map fun a => (a.pyModule, a.name, a.doc, a.type)
+/-- The types as plain data: module, name, comment, then the alias type or the record. -/
+def pythonTypesData :
+    List (String × String × String × (String ⊕ (List (String × String) × Option Lean.Name))) :=
+  pythonTypes.map fun
+    | .alias a => (a.pyModule, a.name, a.doc, .inl a.type)
+    | .record r => (r.pyModule, r.name, r.doc, .inr (r.fields, r.source))
 
 /-- A shared Python type imported by the native stub instead of generated as an alias. -/
 structure PythonTypeImport where
@@ -670,7 +859,7 @@ def bindings : List Binding := [
       "node_id_b: bytes, signature: bytes) -> bool",
     [], some "Discv5Error"⟩,
   ⟨"discv5_decode_packet", `EthLib.Networking.Discv5.Exports.decodePacketExport,
-    "(dest_id: bytes, packet: bytes) -> dict[str, Any]",
+    "(dest_id: bytes, packet: bytes) -> Packet",
     [`EthLib.Networking.Discv5.PacketError], some "Discv5Error"⟩,
   ⟨"discv5_reencode_packet", `EthLib.Networking.Discv5.Exports.reencodePacketExport,
     "(dest_id: bytes, packet: bytes) -> bytes",
@@ -682,7 +871,7 @@ def bindings : List Binding := [
     "(key: bytes, nonce: bytes, message: bytes, ad: bytes) -> bytes",
     [], some "Discv5Error"⟩,
   ⟨"discv5_decode_message", `EthLib.Networking.Discv5.Exports.decodeMessageExport,
-    "(plaintext: bytes) -> dict[str, Any]",
+    "(plaintext: bytes) -> Message",
     [`EthLib.Networking.Discv5.MessageError], some "Discv5Error"⟩,
   ⟨"discv5_reencode_message", `EthLib.Networking.Discv5.Exports.reencodeMessageExport,
     "(plaintext: bytes) -> bytes",
@@ -710,7 +899,7 @@ def bindings : List Binding := [
     [`EthLib.Networking.Discv5.PacketError, `EthLib.Networking.Discv5.SessionError],
       some "Discv5Error"⟩,
   ⟨"discv5_read_whoareyou", `EthLib.Networking.Discv5.Exports.readWhoareyouExport,
-    "(dest_id: bytes, packet: bytes) -> dict[str, Any]",
+    "(dest_id: bytes, packet: bytes) -> Challenge",
     [`EthLib.Networking.Discv5.PacketError, `EthLib.Networking.Discv5.SessionError],
       some "Discv5Error"⟩,
   ⟨"discv5_seal_message", `EthLib.Networking.Discv5.Exports.sealMessageExport,
@@ -730,7 +919,7 @@ def bindings : List Binding := [
       some "Discv5Error"⟩,
   ⟨"discv5_open_handshake", `EthLib.Networking.Discv5.Exports.openHandshakeExport,
     "(static_key: bytes, challenge_data: bytes, dest_id: bytes, src_pubkey: bytes, " ++
-      "packet: bytes) -> dict[str, Any]",
+      "packet: bytes) -> OpenedHandshake",
     [`EthLib.Networking.Discv5.PacketError, `EthLib.Networking.Discv5.HandshakeError],
       some "Discv5Error"⟩,
   ⟨"consensus_preset", `EthLib.Consensus.Exports.presetExport,
@@ -759,7 +948,7 @@ def bindings : List Binding := [
     "(name: str, fork: str, type: str, data: bytes) -> Any",
     [`EthLib.Serialization.Ssz.Err], some "SszError"⟩,
   ⟨"consensus_api_ssz", `EthLib.Consensus.Exports.apiSszExport,
-    "(name: str, fork: str, type: str, document: Any) -> bytes",
+    "(name: str, fork: str, type: str, document: object) -> bytes",
     [`EthLib.Serialization.Ssz.Err], some "SszError"⟩,
   ⟨"consensus_api_spec", `EthLib.Consensus.Exports.apiSpecExport,
     "(name: str, config: dict[str, Any] | None) -> dict[str, Any]",
@@ -973,7 +1162,7 @@ def bindings : List Binding := [
     "(name: str, fork: str, type: str, data: bytes) -> Any",
     [`EthLib.Serialization.Ssz.Err], some "SszError"⟩,
   ⟨"consensus_builder_api_ssz", `EthLib.Consensus.Exports.builderApiSszExport,
-    "(name: str, fork: str, type: str, document: Any) -> bytes",
+    "(name: str, fork: str, type: str, document: object) -> bytes",
     [`EthLib.Serialization.Ssz.Err], some "SszError"⟩,
   ⟨"consensus_is_valid_builder_signature",
     `EthLib.Consensus.Exports.isValidBuilderSignatureExport,
@@ -1220,17 +1409,17 @@ def bindings : List Binding := [
     "(held: bytes, file: bytes) -> bytes",
     [`EthLib.Consensus.SlashingProtectionError], some "SlashingProtectionError"⟩,
   ⟨"consensus_read_signing_request", `EthLib.Consensus.Exports.readSigningRequestExport,
-    "(name: str, document: Any) -> Any",
+    "(name: str, document: object) -> Any",
     [`EthLib.Consensus.RemoteSigningApi.RequestError], some "RemoteSigningError"⟩,
   ⟨"consensus_signing_request_root", `EthLib.Consensus.Exports.signingRequestRootExport,
-    "(name: str, config: str, document: Any) -> bytes",
+    "(name: str, config: str, document: object) -> bytes",
     [`EthLib.Consensus.RemoteSigningApi.RequestError], some "RemoteSigningError"⟩,
   ⟨"consensus_remote_signer_sign", `EthLib.Consensus.Exports.remoteSignerSignExport,
     "(name: str, config: str, keys: list[bytes], protection: bytes, identifier: str, " ++
-      "document: Any) -> tuple[int, bytes | None, bytes]",
+      "document: object) -> tuple[int, bytes | None, bytes]",
     [], some "RemoteSigningError"⟩,
   ⟨"consensus_remote_signer_public_keys", `EthLib.Consensus.Exports.remoteSignerPublicKeysExport,
-    "(keys: list[bytes]) -> Any", [], some "RemoteSigningError"⟩,
+    "(keys: list[bytes]) -> list[str]", [], some "RemoteSigningError"⟩,
   ⟨"consensus_check_block_signing", `EthLib.Consensus.Exports.checkBlockSigningExport,
     "(interchange: bytes, pubkey: bytes, slot: int, signing_root: bytes) -> bool",
     [`EthLib.Consensus.SlashingProtectionError], some "SlashingProtectionError"⟩,
@@ -1248,7 +1437,7 @@ def bindings : List Binding := [
       "signing_root: bytes) -> bytes",
     [`EthLib.Consensus.SlashingProtectionError], some "SlashingProtectionError"⟩,
   ⟨"consensus_keymanager_json", `EthLib.Consensus.Exports.keymanagerJsonExport,
-    "(schema: str, document: Any) -> Any",
+    "(schema: str, document: object) -> Any",
     [`EthLib.Consensus.KeymanagerApi.KeymanagerError], some "KeymanagerError"⟩,
   ⟨"consensus_keymanager_run", `EthLib.Consensus.Exports.keymanagerRunExport,
     "(memory: int, work: int, fee_recipient: bytes, gas_limit: int, graffiti: str, " ++
@@ -1341,7 +1530,7 @@ def bindings : List Binding := [
   ⟨"consensus_fork_choice", `EthLib.Consensus.Exports.forkChoiceExport,
     "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
       "steps: list[ForkChoiceStep], verify: bool, config: dict[str, Any] | None) " ++
-      "-> list[list[dict[str, Any] | ForkChoiceError | None]]",
+      "-> list[list[StepRead | ForkChoiceError | None]]",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_gossip_validation", `EthLib.Engine.Exports.gossipValidationExport,
     "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
@@ -2026,7 +2215,7 @@ def bindings : List Binding := [
     "(fork: str, receipt: bytes) -> bytes",
     [`EthLib.Serialization.Rlp.RlpError, `EthLib.Execution.Blocks.ReceiptError], some "BlockError"⟩,
   ⟨"block_make_receipts", `EthLib.Execution.Blocks.Exports.makeReceiptsExport,
-    "(fork: str, results: bytes) -> bytes",
+    "(fork: str, results: bytes) -> tuple[bytes, list[bytes]]",
     [`EthLib.Serialization.Rlp.RlpError], some "BlockError"⟩,
   ⟨"receipt_logs_bloom", `EthLib.Execution.Blocks.Exports.receiptLogsBloomExport,
     "(fork: str, receipt: bytes) -> bytes",
@@ -2109,7 +2298,7 @@ def bindings : List Binding := [
     [`EthLib.Serialization.Rlp.RlpError], some "BlockError"⟩,
   ⟨"state_transition", `EthLib.Execution.Blocks.Exports.stateTransitionExport,
     "(config: dict[str, Any], state: bytes, recent: list[tuple[str, bytes, list[bytes]]], " ++
-      "fork: str, block: bytes, check_seal: bool) -> bytes",
+      "fork: str, block: bytes, check_seal: bool) -> tuple[bytes, bytes]",
     [`EthLib.Execution.Blocks.BlockError], some "BlockError"⟩,
   ⟨"genesis_block", `EthLib.Execution.Blocks.Exports.genesisExport,
     "(fork: str, params: tuple[bytes, int, int, int, bytes, bytes, bytes, int, int, int], " ++

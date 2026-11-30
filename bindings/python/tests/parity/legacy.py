@@ -625,9 +625,9 @@ def advance_block(
     seal: bool,
     _receipts: list[dict] | None = None,
 ) -> bytes:
-    """Run a block and encode the accounts after it for the next block."""
-    _, accounts = blocks.state_transition(config, state, recent, fork, raw, seal)
-    return rlp.encode(accounts)
+    """Run a block and give the state after it for the next block."""
+    _, after = blocks.state_transition(config, state, recent, fork, raw, seal)
+    return after
 
 
 def run_blockchain(root: Path, case: Case, *, transition: BlockTransition = advance_block) -> None:

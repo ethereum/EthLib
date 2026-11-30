@@ -1,4 +1,383 @@
-{"type_imports":
+{"types":
+ [{"type": "tuple[bytes | None, int]",
+   "name": "CipherState",
+   "module": "ethlib.networking.noise._types",
+   "doc": "A Noise cipher state: its key, if set, and its next nonce."},
+  {"type":
+   "tuple[bool, bytes, bytes, bytes | None, bytes | None, int, bytes, bytes, bytes | None, int]",
+   "name": "HandshakeState",
+   "module": "ethlib.networking.noise._types",
+   "doc":
+   "A Noise XX state: role, private keys, remote keys, step, chaining key, hash, cipher key and nonce."},
+  {"type": "tuple[bytes, bytes, bytes, bytes | None]",
+   "name": "Remote",
+   "module": "ethlib.networking.noise._types",
+   "doc":
+   "An authenticated remote: static key, identity key protobuf, signature and extensions.\nAn Identity has the same shape in another order."},
+  {"type": "tuple[HandshakeState, Remote | None]",
+   "name": "Libp2pState",
+   "module": "ethlib.networking.noise._types",
+   "doc":
+   "A libp2p Noise state: the XX state, and its authenticated remote once read."},
+  {"type": "tuple[bytes, bytes, bytes, bytes | None]",
+   "name": "Identity",
+   "module": "ethlib.networking.noise._types",
+   "doc":
+   "A remote identity: key protobuf, peer ID, signature and extensions.\nA Remote has the same shape in another order."},
+  {"type": "tuple[bytes, Identity, CipherState, CipherState, bytes]",
+   "name": "Completion",
+   "module": "ethlib.networking.noise._types",
+   "doc":
+   "A completed libp2p handshake: remote static key, identity, send and receive ciphers.\nLast comes the handshake hash."},
+  {"type":
+   "tuple[Literal['tick'], int] | tuple[Literal['block'], bytes | tuple[bytes, list[bytes], list[bytes]] | tuple[bytes, list[bytes]]] | tuple[Literal['attestation', 'attester_slashing', 'pow_block', 'execution_payload', 'payload_attestation_message'], bytes] | tuple[Literal['checks'], bool | tuple[bool, bool, bytes | None]] | tuple[Literal['payload'], tuple[str, bytes | None]] | tuple[Literal['fast_confirmation'], None]",
+   "name": "ForkChoiceStep",
+   "module": "ethlib.consensus._types",
+   "doc":
+   "A step of a fork choice case: its kind, then its data.\nA block may come alone, or with the blobs and proofs that the node holds.\nIt may also come with the columns that the node holds.\nA read is one bool, or the three parts that it asks for.\nA payload verdict is the Engine API status and the latest valid hash, or None."},
+  {"type":
+   "tuple[Literal['state', 'block'], str] | tuple[Literal['validator'], str, str]",
+   "name": "ApiQuery",
+   "module": "ethlib.consensus._types",
+   "doc":
+   "A query of the Beacon API: a state identifier or a block identifier.\nOr a state identifier and a validator identifier.\nIt is a tagged tuple, with the tag first."},
+  {"source": "EthLib.Consensus.Exports.ApiRead",
+   "name": "ApiRead",
+   "module": "ethlib.consensus._types",
+   "fields":
+   [{"type": "bytes", "key": "root"},
+    {"type": "int", "key": "slot"},
+    {"type": "bool", "key": "finalized"},
+    {"type": "int | None", "key": "index"}],
+   "doc":
+   "What an identifier names: a block, or the state after it, and a validator index if asked."},
+  {"type":
+   "tuple[Literal['found'], ApiRead | None] | tuple[Literal['refused'], int, str]",
+   "name": "ApiAnswer",
+   "module": "ethlib.consensus._types",
+   "doc":
+   "The answer to a query: what it names, or None, or the code and message of its refusal."},
+  {"source": "EthLib.Consensus.Exports.HeadRead",
+   "name": "HeadRead",
+   "module": "ethlib.consensus._types",
+   "fields":
+   [{"type": "int", "key": "slot"},
+    {"type": "bytes", "key": "root"},
+    {"type": "int", "key": "payload_status"}],
+   "doc":
+   "The head of a store: its slot, its root and the status of its payload."},
+  {"source": "EthLib.Consensus.Exports.CheckpointRead",
+   "name": "CheckpointRead",
+   "module": "ethlib.consensus._types",
+   "fields":
+   [{"type": "int", "key": "epoch"}, {"type": "bytes", "key": "root"}],
+   "doc": "A checkpoint: an epoch and a root."},
+  {"source": "EthLib.Consensus.Exports.LeafRead",
+   "name": "LeafRead",
+   "module": "ethlib.consensus._types",
+   "fields":
+   [{"type": "bytes", "key": "root"},
+    {"type": "int", "key": "weight"},
+    {"type": "int", "key": "payload_status"}],
+   "doc":
+   "A viable leaf of the filtered tree: its root, its weight and the status of its payload."},
+  {"source": "EthLib.Consensus.Exports.StoreRead",
+   "name": "StoreRead",
+   "module": "ethlib.consensus._types",
+   "fields":
+   [{"type": "HeadRead", "key": "head"},
+    {"type": "int", "key": "time_ms"},
+    {"type": "int", "key": "genesis_time_ms"},
+    {"type": "CheckpointRead", "key": "justified_checkpoint"},
+    {"type": "CheckpointRead", "key": "finalized_checkpoint"},
+    {"type": "bytes", "key": "proposer_boost_root"},
+    {"type": "bytes | None", "key": "proposer_head"},
+    {"type": "list[LeafRead] | None",
+     "key": "viable_for_head_roots_and_weights"},
+    {"type": "list[bool | None] | None", "key": "payload_timeliness_vote"},
+    {"type": "list[bool | None] | None",
+     "key": "payload_data_availability_vote"}],
+   "doc":
+   "What a read of a store gives; a part that the read does not ask for is None."},
+  {"source": "EthLib.Consensus.Exports.FastConfirmationRead",
+   "name": "FastConfirmationRead",
+   "module": "ethlib.consensus._types",
+   "fields":
+   [{"type": "CheckpointRead",
+     "key": "previous_epoch_observed_justified_checkpoint"},
+    {"type": "CheckpointRead",
+     "key": "current_epoch_observed_justified_checkpoint"},
+    {"type": "CheckpointRead",
+     "key": "previous_epoch_greatest_unrealized_checkpoint"},
+    {"type": "bytes", "key": "previous_slot_head"},
+    {"type": "bytes", "key": "current_slot_head"},
+    {"type": "bytes", "key": "confirmed_root"},
+    {"type": "bytes | None", "key": "safe_execution_block_hash"}],
+   "doc":
+   "What a fast confirmation gives; the safe execution block hash is None before Bellatrix."},
+  {"type": "StoreRead | FastConfirmationRead",
+   "name": "StepRead",
+   "module": "ethlib.consensus._types",
+   "doc":
+   "What a step reads: a read of the store, which has a head, or a fast confirmation."},
+  {"type": "tuple[int, bytes, bytes]",
+   "name": "SyncHeader",
+   "module": "ethlib.consensus._types",
+   "doc":
+   "A header after a step of a sync: its slot, its beacon root and its execution root."},
+  {"type":
+   "Literal['LightClientUpdate', 'LightClientFinalityUpdate', 'LightClientOptimisticUpdate']",
+   "name": "UpdateType",
+   "module": "ethlib.consensus._types",
+   "doc": "The light client containers that a light client update gives."},
+  {"type":
+   "tuple[Literal['valid'], None] | tuple[Literal['ignore', 'reject'], str]",
+   "name": "GossipOutcome",
+   "module": "ethlib.consensus._types",
+   "doc":
+   "The outcome of a gossip message: valid with no reason, or ignore or reject with its reason."},
+  {"type": "tuple[int, str, bytes]",
+   "name": "KnownUpdate",
+   "module": "ethlib.consensus._types",
+   "doc":
+   "A light client update that a node knows: its period, the name of its fork and its SSZ bytes."},
+  {"type":
+   "Literal['node'] | tuple[Literal['zero'], int] | tuple[Literal['leaf'], bytes] | tuple[Literal['finalized'], int, bytes]",
+   "name": "DepositSubtree",
+   "module": "ethlib.consensus._types",
+   "doc":
+   "An item of a deposit tree in preorder: \"node\", which its two subtrees follow.\nOr a subtree: (\"zero\", height), (\"leaf\", root) or (\"finalized\", count, root)."},
+  {"type": "tuple[list[DepositSubtree], int, tuple[bytes, int] | None]",
+   "name": "DepositTree",
+   "module": "ethlib.consensus._types",
+   "doc":
+   "A deposit tree: its subtrees in preorder, its count of deposits, and its finalized block.\nEvery function that reads a tree raises DepositTreeError when it has not that shape."},
+  {"type": "tuple[list[bytes], bytes, int, bytes, int]",
+   "name": "DepositTreeSnapshot",
+   "module": "ethlib.consensus._types",
+   "doc":
+   "A deposit tree snapshot: the finalized roots, the deposit root and the count.\nThen the hash and the height of the block."},
+  {"type": "tuple[bytes, int, bytes]",
+   "name": "Eth1Data",
+   "module": "ethlib.consensus._types",
+   "doc":
+   "Deposit data of the chain: the deposit root, the deposit count and the block hash."},
+  {"type":
+   "tuple[bytes, bytes, bytes, int, list[tuple[bytes, bytes, int]], bytes | None]",
+   "name": "LocalNode",
+   "module": "ethlib.networking.discv5._types",
+   "doc":
+   "What a node knows: its private key, node ID, record and record sequence number.\nThen its peers, each a node ID, a public key and a sequence number.\nLast, its answer to any message, if it answers."},
+  {"type": "tuple[bytes, bytes, bytes, bytes]",
+   "name": "Randoms",
+   "module": "ethlib.networking.discv5._types",
+   "doc":
+   "The random values of a step: masking IV, nonce tail, ID nonce and ephemeral private key."},
+  {"type": "tuple[bytes, bytes, int, bytes, bytes, bool, int, int]",
+   "name": "Session",
+   "module": "ethlib.networking.discv5._types",
+   "doc":
+   "A session: the peer, its IP and port, the two keys and whether this node initiated it.\nThen its message counter and its last use in milliseconds."},
+  {"type": "tuple[bytes, bytes, int, bytes, bytes, int]",
+   "name": "SentChallenge",
+   "module": "ethlib.networking.discv5._types",
+   "doc":
+   "A sent challenge: the peer, its IP and port, the packet and the challenge data.\nLast comes the time of sending, in milliseconds."},
+  {"type": "tuple[bytes, int, bytes, bytes, bytes]",
+   "name": "PendingRequest",
+   "module": "ethlib.networking.discv5._types",
+   "doc":
+   "A pending request: the IP and port of the peer, its node ID, the nonce and the plaintext."},
+  {"type": "tuple[list[Session], list[SentChallenge], list[PendingRequest]]",
+   "name": "NodeState",
+   "module": "ethlib.networking.discv5._types",
+   "doc":
+   "The state of a node: its sessions, its sent challenges and its pending requests."},
+  {"source": null,
+   "name": "MessagePacket",
+   "module": "ethlib.networking.discv5._types",
+   "fields":
+   [{"type": "Literal[0]", "key": "flag"},
+    {"type": "bytes", "key": "masking_iv"},
+    {"type": "bytes", "key": "nonce"},
+    {"type": "bytes", "key": "message"},
+    {"type": "bytes", "key": "message_ad"},
+    {"type": "bytes", "key": "src_id"}],
+   "doc":
+   "An ordinary message packet, with the additional data of its message."},
+  {"source": null,
+   "name": "WhoareyouPacket",
+   "module": "ethlib.networking.discv5._types",
+   "fields":
+   [{"type": "Literal[1]", "key": "flag"},
+    {"type": "bytes", "key": "masking_iv"},
+    {"type": "bytes", "key": "nonce"},
+    {"type": "bytes", "key": "message"},
+    {"type": "bytes", "key": "message_ad"},
+    {"type": "bytes", "key": "id_nonce"},
+    {"type": "int", "key": "enr_seq"}],
+   "doc": "A WHOAREYOU packet, with the additional data of its empty message."},
+  {"source": null,
+   "name": "HandshakePacket",
+   "module": "ethlib.networking.discv5._types",
+   "fields":
+   [{"type": "Literal[2]", "key": "flag"},
+    {"type": "bytes", "key": "masking_iv"},
+    {"type": "bytes", "key": "nonce"},
+    {"type": "bytes", "key": "message"},
+    {"type": "bytes", "key": "message_ad"},
+    {"type": "bytes", "key": "src_id"},
+    {"type": "bytes", "key": "id_signature"},
+    {"type": "bytes", "key": "ephemeral_pubkey"},
+    {"type": "bytes", "key": "record"}],
+   "doc":
+   "A handshake message packet, with the additional data of its message."},
+  {"type": "MessagePacket | WhoareyouPacket | HandshakePacket",
+   "name": "Packet",
+   "module": "ethlib.networking.discv5._types",
+   "doc":
+   "A packet that a destination node reads, which its flag tells apart."},
+  {"source": null,
+   "name": "PingMessage",
+   "module": "ethlib.networking.discv5._types",
+   "fields":
+   [{"type": "Literal[1]", "key": "type"},
+    {"type": "bytes", "key": "request_id"},
+    {"type": "int", "key": "enr_seq"}],
+   "doc":
+   "A PING: whether the recipient is alive, with the record sequence number of the sender."},
+  {"source": null,
+   "name": "PongMessage",
+   "module": "ethlib.networking.discv5._types",
+   "fields":
+   [{"type": "Literal[2]", "key": "type"},
+    {"type": "bytes", "key": "request_id"},
+    {"type": "int", "key": "enr_seq"},
+    {"type": "bytes", "key": "recipient_ip"},
+    {"type": "int", "key": "recipient_port"}],
+   "doc":
+   "A PONG: the reply to PING, with the address and the UDP port of the recipient as seen."},
+  {"source": null,
+   "name": "FindnodeMessage",
+   "module": "ethlib.networking.discv5._types",
+   "fields":
+   [{"type": "Literal[3]", "key": "type"},
+    {"type": "bytes", "key": "request_id"},
+    {"type": "list[int]", "key": "distances"}],
+   "doc":
+   "A FINDNODE: the nodes at some logarithmic distances from the recipient."},
+  {"source": null,
+   "name": "NodesMessage",
+   "module": "ethlib.networking.discv5._types",
+   "fields":
+   [{"type": "Literal[4]", "key": "type"},
+    {"type": "bytes", "key": "request_id"},
+    {"type": "int", "key": "total"},
+    {"type": "list[bytes | None]", "key": "records"}],
+   "doc":
+   "A NODES: records, each None if it has no encoding, and the total of responses."},
+  {"source": null,
+   "name": "TalkreqMessage",
+   "module": "ethlib.networking.discv5._types",
+   "fields":
+   [{"type": "Literal[5]", "key": "type"},
+    {"type": "bytes", "key": "request_id"},
+    {"type": "bytes", "key": "protocol"},
+    {"type": "bytes", "key": "request"}],
+   "doc":
+   "A TALKREQ: an application request, for the protocol that its name selects."},
+  {"source": null,
+   "name": "TalkrespMessage",
+   "module": "ethlib.networking.discv5._types",
+   "fields":
+   [{"type": "Literal[6]", "key": "type"},
+    {"type": "bytes", "key": "request_id"},
+    {"type": "bytes", "key": "response"}],
+   "doc": "A TALKRESP: the reply to TALKREQ."},
+  {"source": null,
+   "name": "RegtopicMessage",
+   "module": "ethlib.networking.discv5._types",
+   "fields":
+   [{"type": "Literal[7]", "key": "type"},
+    {"type": "bytes", "key": "request_id"},
+    {"type": "bytes", "key": "topic"},
+    {"type": "bytes | None", "key": "record"},
+    {"type": "bytes", "key": "ticket"},
+    {"type": "list[int]", "key": "distances"}],
+   "doc":
+   "A REGTOPIC: a request to register the sender for a topic, with its record."},
+  {"source": null,
+   "name": "RegconfirmationMessage",
+   "module": "ethlib.networking.discv5._types",
+   "fields":
+   [{"type": "Literal[8]", "key": "type"},
+    {"type": "bytes", "key": "request_id"},
+    {"type": "int", "key": "total"},
+    {"type": "bytes", "key": "ticket"},
+    {"type": "int", "key": "wait_time"}],
+   "doc":
+   "A REGCONFIRMATION: the reply to REGTOPIC, with a ticket and a wait in milliseconds."},
+  {"source": null,
+   "name": "TopicqueryMessage",
+   "module": "ethlib.networking.discv5._types",
+   "fields":
+   [{"type": "Literal[9]", "key": "type"},
+    {"type": "bytes", "key": "request_id"},
+    {"type": "bytes", "key": "topic"},
+    {"type": "list[int]", "key": "distances"}],
+   "doc": "A TOPICQUERY: a request for the registered advertisers of a topic."},
+  {"source": null,
+   "name": "TopicnodesMessage",
+   "module": "ethlib.networking.discv5._types",
+   "fields":
+   [{"type": "Literal[10]", "key": "type"},
+    {"type": "bytes", "key": "request_id"},
+    {"type": "int", "key": "total"},
+    {"type": "list[bytes | None]", "key": "records"}],
+   "doc":
+   "A TOPICNODES: advertiser records for a topic, and the total of responses."},
+  {"type":
+   "PingMessage | PongMessage | FindnodeMessage | NodesMessage | TalkreqMessage | TalkrespMessage | RegtopicMessage | RegconfirmationMessage | TopicqueryMessage | TopicnodesMessage",
+   "name": "Message",
+   "module": "ethlib.networking.discv5._types",
+   "doc": "A message, which its type tells apart."},
+  {"source": null,
+   "name": "Challenge",
+   "module": "ethlib.networking.discv5._types",
+   "fields":
+   [{"type": "bytes", "key": "nonce"},
+    {"type": "bytes", "key": "id_nonce"},
+    {"type": "int", "key": "enr_seq"},
+    {"type": "bytes", "key": "challenge_data"}],
+   "doc":
+   "A WHOAREYOU challenge: the nonce that caused it, the ID nonce, the seq and its data."},
+  {"source": null,
+   "name": "OpenedHandshake",
+   "module": "ethlib.networking.discv5._types",
+   "fields":
+   [{"type": "bytes", "key": "src_id"},
+    {"type": "bytes", "key": "record"},
+    {"type": "bytes", "key": "plaintext"},
+    {"type": "bytes", "key": "initiator_key"},
+    {"type": "bytes", "key": "recipient_key"}],
+   "doc":
+   "A handshake that node B reads: node A's ID and record, or b'', the plaintext and two keys."},
+  {"type": "tuple[bool, int]",
+   "name": "SignedCode",
+   "module": "ethlib.execution.rpc._types",
+   "doc":
+   "An error code: whether it is negative, then its absolute value.\nThe extension carries only integers that are not negative.\nSo a code crosses with its sign."},
+  {"type": "Literal['earliest', 'finalized', 'safe', 'latest', 'pending']",
+   "name": "BlockTag",
+   "module": "ethlib.execution.rpc._types",
+   "doc": "A tag that names a block by its role."},
+  {"type":
+   "tuple[Literal['number'], int] | tuple[Literal['tag'], BlockTag] | tuple[Literal['hash'], bytes, bool]",
+   "name": "BlockParam",
+   "module": "ethlib.execution.rpc._types",
+   "doc":
+   "A block parameter: a number, a tag, or a hash with the flag that the block be canonical."}],
+ "type_imports":
  [{"name": "Header",
    "module": "ethlib.networking.quic._codec_types",
    "alias": "QuicHeader"},
@@ -2571,7 +2950,7 @@
    "docstring":
    "Whether an ID signature of 64 bytes `r || s` verifies under the public key of node A."},
   {"summary": "The packet that a destination node reads, as a `dict`.",
-   "signature": "(dest_id: bytes, packet: bytes) -> dict[str, Any]",
+   "signature": "(dest_id: bytes, packet: bytes) -> Packet",
    "operation": "EthLib.Networking.Discv5.Exports.decodePacketExport",
    "method": "discv5_decode_packet",
    "errors":
@@ -2627,7 +3006,7 @@
    "The plaintext of an encrypted message, or an error if it does not authenticate."},
   {"summary":
    "The message of a plaintext, as a `dict` of its type and its fields.",
-   "signature": "(plaintext: bytes) -> dict[str, Any]",
+   "signature": "(plaintext: bytes) -> Message",
    "operation": "EthLib.Networking.Discv5.Exports.decodeMessageExport",
    "method": "discv5_decode_message",
    "errors":
@@ -2744,7 +3123,7 @@
    "docstring":
    "Node B's WHOAREYOU packet for node A, and its challenge data.\n\nThe arguments are the node ID of node A, the masking IV, the nonce, the ID nonce and the seq."},
   {"summary": "Node A's reading of a WHOAREYOU packet, as a `dict`.",
-   "signature": "(dest_id: bytes, packet: bytes) -> dict[str, Any]",
+   "signature": "(dest_id: bytes, packet: bytes) -> Challenge",
    "operation": "EthLib.Networking.Discv5.Exports.readWhoareyouExport",
    "method": "discv5_read_whoareyou",
    "errors":
@@ -2852,7 +3231,7 @@
    "Node A's handshake message packet for node B, and its two session keys.\n\nThe arguments are the ephemeral key and the static key of node A, the challenge data and the IDs.\n\nThen come the public key of node B, the masking IV, the nonce, the record and the plaintext."},
   {"summary": "Node B's reading of a handshake message packet, as a `dict`.",
    "signature":
-   "(static_key: bytes, challenge_data: bytes, dest_id: bytes, src_pubkey: bytes, packet: bytes) -> dict[str, Any]",
+   "(static_key: bytes, challenge_data: bytes, dest_id: bytes, src_pubkey: bytes, packet: bytes) -> OpenedHandshake",
    "operation": "EthLib.Networking.Discv5.Exports.openHandshakeExport",
    "method": "discv5_open_handshake",
    "errors":
@@ -3122,7 +3501,7 @@
    "The JSON of the API for the value that SSZ bytes encode.\n\nThe arguments are the name of the preset, the fork, the container and the bytes."},
   {"summary":
    "The SSZ bytes of the value that a JSON document of the API holds.",
-   "signature": "(name: str, fork: str, type: str, document: Any) -> bytes",
+   "signature": "(name: str, fork: str, type: str, document: object) -> bytes",
    "operation": "EthLib.Consensus.Exports.apiSszExport",
    "method": "consensus_api_ssz",
    "errors":
@@ -4704,7 +5083,7 @@
    "The JSON body of a response of the Builder API: the version of the fork and the data.\n\nThe arguments are the name of the preset, the fork, the container and its SSZ bytes.\n\nAn unknown preset or fork, or a container that the API does not version at the fork, has code 0.\n\nBytes that do not decode keep the code of their SSZ error."},
   {"summary":
    "The SSZ bytes of the value that a JSON body of the Builder API holds.",
-   "signature": "(name: str, fork: str, type: str, document: Any) -> bytes",
+   "signature": "(name: str, fork: str, type: str, document: object) -> bytes",
    "operation": "EthLib.Consensus.Exports.builderApiSszExport",
    "method": "consensus_builder_api_ssz",
    "errors":
@@ -8411,7 +8790,7 @@
    "The record after importing a file of its chain with the minimal strategy, as JSON text.\n\nIt returns the record, or the code of the error of a file of another chain."},
   {"summary":
    "A request of the Remote-signing API, read and written again as the signer reads it.",
-   "signature": "(name: str, document: Any) -> Any",
+   "signature": "(name: str, document: object) -> Any",
    "operation": "EthLib.Consensus.Exports.readSigningRequestExport",
    "method": "consensus_read_signing_request",
    "errors":
@@ -8428,7 +8807,7 @@
    "A request of the Remote-signing API, read and written again as the signer reads it.\n\nThe arguments are the name of the preset and the JSON document of the request.\n\nThe result holds every field that the request reads, and no other field.\n\nAn unknown preset has code 0.\n\nA document that is not a request has the code of its error."},
   {"summary":
    "The root that a remote signer signs for a request of the Remote-signing API.",
-   "signature": "(name: str, config: str, document: Any) -> bytes",
+   "signature": "(name: str, config: str, document: object) -> bytes",
    "operation": "EthLib.Consensus.Exports.signingRequestRootExport",
    "method": "consensus_signing_request_root",
    "errors":
@@ -8446,7 +8825,7 @@
   {"summary":
    "The answer of the sign endpoint of a remote signer, with the rule of EIP-3076.",
    "signature":
-   "(name: str, config: str, keys: list[bytes], protection: bytes, identifier: str, document: Any) -> tuple[int, bytes | None, bytes]",
+   "(name: str, config: str, keys: list[bytes], protection: bytes, identifier: str, document: object) -> tuple[int, bytes | None, bytes]",
    "operation": "EthLib.Consensus.Exports.remoteSignerSignExport",
    "method": "consensus_remote_signer_sign",
    "errors": [],
@@ -8455,7 +8834,7 @@
    "The answer of the sign endpoint of a remote signer, with the rule of EIP-3076.\n\nThe arguments are the preset, the configuration, the secret keys and the record.\n\nThen come the path and the request.\n\nThe result is the status, the signature when the status is 200, and the record after the call.\n\nAn unknown preset or configuration has code 0.\n\nSo do a secret key that is not one and a record that does not read."},
   {"summary":
    "The answer of the public keys endpoint of a remote signer: its public keys as hex.",
-   "signature": "(keys: list[bytes]) -> Any",
+   "signature": "(keys: list[bytes]) -> list[str]",
    "operation": "EthLib.Consensus.Exports.remoteSignerPublicKeysExport",
    "method": "consensus_remote_signer_public_keys",
    "errors": [],
@@ -8540,7 +8919,7 @@
    "docstring": "The record after a key signs a vote, as JSON text."},
   {"summary":
    "A value of a schema of the Keymanager API, read from its JSON and written back.",
-   "signature": "(schema: str, document: Any) -> Any",
+   "signature": "(schema: str, document: object) -> Any",
    "operation": "EthLib.Consensus.Exports.keymanagerJsonExport",
    "method": "consensus_keymanager_json",
    "errors":
@@ -9586,7 +9965,7 @@
   {"summary":
    "The handler outcomes of each step of a fork choice case, from an anchor state and block.",
    "signature":
-   "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep], verify: bool, config: dict[str, Any] | None) -> list[list[dict[str, Any] | ForkChoiceError | None]]",
+   "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep], verify: bool, config: dict[str, Any] | None) -> list[list[StepRead | ForkChoiceError | None]]",
    "operation": "EthLib.Consensus.Exports.forkChoiceExport",
    "method": "consensus_fork_choice",
    "errors":
@@ -14668,8 +15047,8 @@
    "docstring":
    "The bytes of a receipt, decoded at the fork and encoded again with its transaction type."},
   {"summary":
-   "The receipts of the transactions of a block, and their receipts root.",
-   "signature": "(fork: str, results: bytes) -> bytes",
+   "The receipts root of a block and the bytes of each receipt, from its transaction results.",
+   "signature": "(fork: str, results: bytes) -> tuple[bytes, list[bytes]]",
    "operation": "EthLib.Execution.Blocks.Exports.makeReceiptsExport",
    "method": "block_make_receipts",
    "errors":
@@ -14692,7 +15071,7 @@
       {"constructor": "inField", "code": 14}]}],
    "error_class": "BlockError",
    "docstring":
-   "The receipts of the transactions of a block, and their receipts root.\n\nThe input is the RLP list of the results of the transactions, in order.\n\nIt returns the RLP list of the root and of the list of the bytes of each receipt."},
+   "The receipts root of a block and the bytes of each receipt, from its transaction results.\n\nThe arguments are the name of the fork and the RLP list of the results of the transactions."},
   {"summary":
    "The logs Bloom filter of the logs of a receipt, decoded at the fork.",
    "signature": "(fork: str, receipt: bytes) -> bytes",
@@ -15299,7 +15678,7 @@
   {"summary":
    "Run the state transition of a block on a chain, and give the state after it.",
    "signature":
-   "(config: dict[str, Any], state: bytes, recent: list[tuple[str, bytes, list[bytes]]], fork: str, block: bytes, check_seal: bool) -> bytes",
+   "(config: dict[str, Any], state: bytes, recent: list[tuple[str, bytes, list[bytes]]], fork: str, block: bytes, check_seal: bool) -> tuple[bytes, bytes]",
    "operation": "EthLib.Execution.Blocks.Exports.stateTransitionExport",
    "method": "state_transition",
    "errors":
@@ -15348,7 +15727,7 @@
       {"constructor": "excessBlobGasOverflow", "code": 257}]}],
    "error_class": "BlockError",
    "docstring":
-   "Run the state transition of a block on a chain, and give the state after it.\n\nThe arguments are the configuration of the chain, its state and its recent blocks.\n\nThen come the fork and the block, and whether to check the seal of the proof of work.\n\nIt returns the RLP list of two items: the state root, and the accounts of the state."},
+   "Run the state transition of a block on a chain, and give the state after it.\n\nThe arguments are the configuration of the chain, its state and its recent blocks.\n\nThen come the fork and the block, and whether to check the seal of the proof of work.\n\nIt returns the state root, and the RLP list of the accounts of the state, as the chain takes it."},
   {"summary": "The genesis block at a fork, in RLP form.",
    "signature":
    "(fork: str, params: tuple[bytes, int, int, int, bytes, bytes, bytes, int, int, int], state: bytes) -> bytes",
@@ -16361,141 +16740,4 @@
   "CHACHAPOLY_KEY_SIZE",
   "CHACHAPOLY_NONCE_SIZE",
   "CHACHAPOLY_TAG_SIZE",
-  "CHACHA20_BLOCK_SIZE"],
- "aliases":
- [{"type": "tuple[bytes | None, int]",
-   "name": "CipherState",
-   "module": "ethlib.networking.noise._types",
-   "doc": "A Noise cipher state: its key, if set, and its next nonce."},
-  {"type":
-   "tuple[bool, bytes, bytes, bytes | None, bytes | None, int, bytes, bytes, bytes | None, int]",
-   "name": "HandshakeState",
-   "module": "ethlib.networking.noise._types",
-   "doc":
-   "A Noise XX state: role, private keys, remote keys, step, chaining key, hash, cipher key and nonce."},
-  {"type": "tuple[bytes, bytes, bytes, bytes | None]",
-   "name": "Remote",
-   "module": "ethlib.networking.noise._types",
-   "doc":
-   "An authenticated remote: static key, identity key protobuf, signature and extensions; an Identity has the same shape in another order."},
-  {"type": "tuple[HandshakeState, Remote | None]",
-   "name": "Libp2pState",
-   "module": "ethlib.networking.noise._types",
-   "doc":
-   "A libp2p Noise state: the XX state, and its authenticated remote once read."},
-  {"type": "tuple[bytes, bytes, bytes, bytes | None]",
-   "name": "Identity",
-   "module": "ethlib.networking.noise._types",
-   "doc":
-   "A remote identity: key protobuf, peer ID, signature and extensions; a Remote has the same shape in another order."},
-  {"type": "tuple[bytes, Identity, CipherState, CipherState, bytes]",
-   "name": "Completion",
-   "module": "ethlib.networking.noise._types",
-   "doc":
-   "A completed libp2p handshake: remote static key, identity, send and receive ciphers, and handshake hash."},
-  {"type":
-   "tuple[Literal['tick'], int] | tuple[Literal['block'], bytes | tuple[bytes, list[bytes], list[bytes]] | tuple[bytes, list[bytes]]] | tuple[Literal['attestation', 'attester_slashing', 'pow_block', 'execution_payload', 'payload_attestation_message'], bytes] | tuple[Literal['checks'], bool | tuple[bool, bool, bytes | None]] | tuple[Literal['payload'], tuple[str, bytes | None]] | tuple[Literal['fast_confirmation'], None]",
-   "name": "ForkChoiceStep",
-   "module": "ethlib.consensus._types",
-   "doc":
-   "A step of a fork choice case: its kind, then its data.\nA block may come alone, or with the blobs and proofs that the node holds.\nIt may also come with the columns that the node holds.\nA read is one bool, or the three parts that it asks for.\nA payload verdict is the Engine API status and the latest valid hash, or None."},
-  {"type":
-   "tuple[Literal['state', 'block'], str] | tuple[Literal['validator'], str, str]",
-   "name": "ApiQuery",
-   "module": "ethlib.consensus._types",
-   "doc":
-   "A query of the Beacon API: a state identifier or a block identifier.\nOr a state identifier and a validator identifier.\nIt is a tagged tuple, with the tag first."},
-  {"type":
-   "tuple[Literal['found'], dict[str, Any] | None] | tuple[Literal['refused'], int, str]",
-   "name": "ApiAnswer",
-   "module": "ethlib.consensus._types",
-   "doc":
-   "The answer to a query: what it names, or None, or the code and message of its refusal."},
-  {"type": "tuple[int, bytes, bytes]",
-   "name": "SyncHeader",
-   "module": "ethlib.consensus._types",
-   "doc":
-   "A header after a step of a sync: its slot, its beacon root and its execution root."},
-  {"type":
-   "Literal['LightClientUpdate', 'LightClientFinalityUpdate', 'LightClientOptimisticUpdate']",
-   "name": "UpdateType",
-   "module": "ethlib.consensus._types",
-   "doc": "The light client containers that a light client update gives."},
-  {"type":
-   "tuple[Literal['valid'], None] | tuple[Literal['ignore', 'reject'], str]",
-   "name": "GossipOutcome",
-   "module": "ethlib.consensus._types",
-   "doc":
-   "The outcome of a gossip message: valid with no reason, or ignore or reject with its reason."},
-  {"type": "tuple[int, str, bytes]",
-   "name": "KnownUpdate",
-   "module": "ethlib.consensus._types",
-   "doc":
-   "A light client update that a node knows: its period, the name of its fork and its SSZ bytes."},
-  {"type":
-   "Literal['node'] | tuple[Literal['zero'], int] | tuple[Literal['leaf'], bytes] | tuple[Literal['finalized'], int, bytes]",
-   "name": "DepositSubtree",
-   "module": "ethlib.consensus._types",
-   "doc":
-   "An item of a deposit tree in preorder: \"node\", which its two subtrees follow.\nOr a subtree: (\"zero\", height), (\"leaf\", root) or (\"finalized\", count, root)."},
-  {"type": "tuple[list[DepositSubtree], int, tuple[bytes, int] | None]",
-   "name": "DepositTree",
-   "module": "ethlib.consensus._types",
-   "doc":
-   "A deposit tree: its subtrees in preorder, its count of deposits, and its finalized block.\nEvery function that reads a tree raises DepositTreeError when it has not that shape."},
-  {"type": "tuple[list[bytes], bytes, int, bytes, int]",
-   "name": "DepositTreeSnapshot",
-   "module": "ethlib.consensus._types",
-   "doc":
-   "A deposit tree snapshot: the finalized roots, the deposit root and the count.\nThen the hash and the height of the block."},
-  {"type": "tuple[bytes, int, bytes]",
-   "name": "Eth1Data",
-   "module": "ethlib.consensus._types",
-   "doc":
-   "Deposit data of the chain: the deposit root, the deposit count and the block hash."},
-  {"type":
-   "tuple[bytes, bytes, bytes, int, list[tuple[bytes, bytes, int]], bytes | None]",
-   "name": "LocalNode",
-   "module": "ethlib.networking.discv5._types",
-   "doc":
-   "What a node knows: its private key, node ID, record and record sequence number.\nThen its peers, each a node ID, a public key and a sequence number.\nLast, its answer to any message, if it answers."},
-  {"type": "tuple[bytes, bytes, bytes, bytes]",
-   "name": "Randoms",
-   "module": "ethlib.networking.discv5._types",
-   "doc":
-   "The random values of a step: masking IV, nonce tail, ID nonce and ephemeral private key."},
-  {"type": "tuple[bytes, bytes, int, bytes, bytes, bool, int, int]",
-   "name": "Session",
-   "module": "ethlib.networking.discv5._types",
-   "doc":
-   "A session: the peer, its IP and port, the two keys and whether this node initiated it.\nThen its message counter and its last use in milliseconds."},
-  {"type": "tuple[bytes, bytes, int, bytes, bytes, int]",
-   "name": "SentChallenge",
-   "module": "ethlib.networking.discv5._types",
-   "doc":
-   "A sent challenge: the peer, its IP and port, the packet and the challenge data.\nLast comes the time of sending, in milliseconds."},
-  {"type": "tuple[bytes, int, bytes, bytes, bytes]",
-   "name": "PendingRequest",
-   "module": "ethlib.networking.discv5._types",
-   "doc":
-   "A pending request: the IP and port of the peer, its node ID, the nonce and the plaintext."},
-  {"type": "tuple[list[Session], list[SentChallenge], list[PendingRequest]]",
-   "name": "NodeState",
-   "module": "ethlib.networking.discv5._types",
-   "doc":
-   "The state of a node: its sessions, its sent challenges and its pending requests."},
-  {"type": "tuple[bool, int]",
-   "name": "SignedCode",
-   "module": "ethlib.execution.rpc._types",
-   "doc":
-   "An error code: whether it is negative, then its absolute value.\nThe extension carries only integers that are not negative.\nSo a code crosses with its sign."},
-  {"type": "Literal['earliest', 'finalized', 'safe', 'latest', 'pending']",
-   "name": "BlockTag",
-   "module": "ethlib.execution.rpc._types",
-   "doc": "A tag that names a block by its role."},
-  {"type":
-   "tuple[Literal['number'], int] | tuple[Literal['tag'], BlockTag] | tuple[Literal['hash'], bytes, bool]",
-   "name": "BlockParam",
-   "module": "ethlib.execution.rpc._types",
-   "doc":
-   "A block parameter: a number, a tag, or a hash with the flag that the block be canonical."}]}
+  "CHACHA20_BLOCK_SIZE"]}

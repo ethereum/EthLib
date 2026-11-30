@@ -123,7 +123,7 @@ def test_builds_the_block_of_the_fixture(network: str) -> None:
         chain_config, state, recent, recent[0][0], built, check_seal=False
     )
     assert root == built_header[3]
-    assert rlp.encode(after) == accounts
+    assert after == accounts
     # The value is what the fee recipient gained: the block pays it only the priority fees.
     coinbase = header[COINBASE]
     gained = _balances(accounts).get(coinbase, 0) - _balances(state).get(coinbase, 0)

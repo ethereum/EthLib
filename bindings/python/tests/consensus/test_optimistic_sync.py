@@ -563,6 +563,7 @@ def test_gloas_invalid_payload_drops_the_blocks_built_on_it(latest_valid_hash: b
     # Block 2 left with the payload of block 1, and block 1 without it is the head.
     read = reads[-1][0]
     assert isinstance(read, dict)
+    assert consensus.is_store_read(read)
     assert read["head"] == {"slot": 1, "root": BLOCK_1, "payload_status": EMPTY}
 
 
@@ -591,6 +592,7 @@ def test_gloas_hash_of_the_payload_itself_removes_nothing():
     )
     read = reads[-1][0]
     assert isinstance(read, dict)
+    assert consensus.is_store_read(read)
     assert read["head"] == {"slot": 2, "root": BLOCK_2, "payload_status": EMPTY}
 
 
