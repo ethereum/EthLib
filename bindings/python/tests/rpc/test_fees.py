@@ -6,19 +6,23 @@ from typing import Any, Final
 
 import pytest
 
+import json_values
 from ethlib.serialization import rlp
 from ethlib.serialization.rlp import Item
 from rlp_items import as_int, as_list
 
 from .chain import FIXTURES, read_fixture, replay_chain
 
-GENESIS: Final = json.loads((FIXTURES / "genesis.json").read_text())["config"]
+GENESIS: Final = json_values.as_object(json_values.load(FIXTURES / "genesis.json"), "config")
 
 # The number of the London block of the test chain.
-LONDON: Final[int] = GENESIS["londonBlock"]
+LONDON: Final[int] = json_values.as_int(GENESIS, "londonBlock")
 
 # The time from which each blob schedule of the chain holds, by its name in the configuration.
-SCHEDULE_TIMES: Final = {name: GENESIS[f"{name}Time"] for name in GENESIS["blobSchedule"]}
+SCHEDULE_TIMES: Final = {
+    name: json_values.as_int(GENESIS, f"{name}Time")
+    for name in json_values.as_object(GENESIS, "blobSchedule")
+}
 
 # The blob gas of one blob, from EIP-4844.
 GAS_PER_BLOB: Final = 2**17
@@ -44,9 +48,11 @@ def _header(number: int) -> tuple[int, int, int]:
 def _schedule(timestamp: int) -> dict[str, int] | None:
     """The blob schedule of the chain at a time, or None before Cancun."""
     reached = [name for name, time in SCHEDULE_TIMES.items() if time <= timestamp]
-    return (
-        GENESIS["blobSchedule"][max(reached, key=SCHEDULE_TIMES.__getitem__)] if reached else None
-    )
+    if not reached:
+        return None
+    name = max(reached, key=SCHEDULE_TIMES.__getitem__)
+    schedule = json_values.as_object(GENESIS, "blobSchedule", name)
+    return {field: json_values.as_int(value) for field, value in schedule.items()}
 
 
 def _fake_exponential(factor: int, numerator: int, denominator: int) -> int:

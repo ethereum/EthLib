@@ -9,6 +9,7 @@
 import json
 import sys
 from pathlib import Path
+from typing import TypedDict
 
 # The EIP-2537 files that succeed, in the order the cases file keeps them.
 # Each has a file of failing cases, named with the prefix `fail-`.
@@ -32,58 +33,143 @@ PAIR_SIZE = {"msm_G1_bls": 160, "msm_G2_bls": 288}
 MAX_PAIRS = 8
 
 
-def pairs(name: str, case: dict) -> int:
-    """The number of MSM pairs in the input of a case."""
-    return len(bytes.fromhex(case["Input"])) // PAIR_SIZE[name]
+class Eip2537Case(TypedDict):
+    """A case of EIP-2537 that succeeds."""
+
+    Name: str
+    Input: str
+    Expected: str
+    Gas: int
 
 
-def is_large(name: str, case: dict) -> bool:
-    """Whether a case is an MSM with more than `MAX_PAIRS` pairs."""
-    return name in PAIR_SIZE and pairs(name, case) > MAX_PAIRS
+class Eip2537Failure(TypedDict):
+    """A case of EIP-2537 that fails."""
+
+    Name: str
+    Input: str
+    ExpectedError: str
 
 
-def eip2537_cases(assets: Path) -> dict:
+class MsmCase(TypedDict):
+    """A large MSM case, its input written as the count of its one repeated pair."""
+
+    Name: str
+    Count: int
+    Expected: str
+    Gas: int
+
+
+class MsmRepeated(TypedDict):
+    """The pair that the large MSM cases of one file repeat, and those cases."""
+
+    Pair: str
+    Cases: list[MsmCase]
+
+
+class Eip7951Case(TypedDict):
+    """A case of EIP-7951."""
+
+    Name: str
+    Input: str
+    Expected: str
+
+
+def _str(value: object) -> str:
+    """A string of an asset; any other value raises TypeError."""
+    if not isinstance(value, str):
+        raise TypeError(f"expected a string, got {value!r}")
+    return value
+
+
+def _int(value: object) -> int:
+    """An integer of an asset; a bool or any other value raises TypeError."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"expected an integer, got {value!r}")
+    return value
+
+
+def _row(value: object) -> dict[str, object]:
+    """An object of an asset, by its string keys; any other value raises TypeError."""
+    if not isinstance(value, dict):
+        raise TypeError(f"expected an object, got {value!r}")
+    return {_str(key): member for key, member in value.items()}
+
+
+def _rows(path: Path) -> list[dict[str, object]]:
+    """The array of objects that an asset file holds; any other value raises TypeError."""
+    rows = json.loads(path.read_text())
+    if not isinstance(rows, list):
+        raise TypeError(f"expected an array in {path}, got {rows!r}")
+    return [_row(row) for row in rows]
+
+
+def pairs(name: str, data: str) -> int:
+    """The number of MSM pairs in the hex input of a case."""
+    return len(bytes.fromhex(data)) // PAIR_SIZE[name]
+
+
+def is_large(name: str, data: str) -> bool:
+    """Whether a hex input is that of an MSM with more than `MAX_PAIRS` pairs."""
+    return name in PAIR_SIZE and pairs(name, data) > MAX_PAIRS
+
+
+def eip2537_cases(assets: Path) -> dict[str, list[Eip2537Case] | list[Eip2537Failure]]:
     """Every EIP-2537 case except the large MSMs, keyed by file name."""
-    result = {}
+    result: dict[str, list[Eip2537Case] | list[Eip2537Failure]] = {}
     for name in EIP2537:
-        rows = json.loads((assets / "eip-2537" / f"{name}.json").read_text())
+        rows = _rows(assets / "eip-2537" / f"{name}.json")
         result[name] = [
-            {"Name": c["Name"], "Input": c["Input"], "Expected": c["Expected"], "Gas": c["Gas"]}
+            Eip2537Case(
+                Name=_str(c["Name"]),
+                Input=_str(c["Input"]),
+                Expected=_str(c["Expected"]),
+                Gas=_int(c["Gas"]),
+            )
             for c in rows
-            if not is_large(name, c)
+            if not is_large(name, _str(c["Input"]))
         ]
     for name in EIP2537:
-        rows = json.loads((assets / "eip-2537" / f"fail-{name}.json").read_text())
+        rows = _rows(assets / "eip-2537" / f"fail-{name}.json")
         result[f"fail-{name}"] = [
-            {"Name": c["Name"], "Input": c["Input"], "ExpectedError": c["ExpectedError"]}
+            Eip2537Failure(
+                Name=_str(c["Name"]),
+                Input=_str(c["Input"]),
+                ExpectedError=_str(c["ExpectedError"]),
+            )
             for c in rows
         ]
     return result
 
 
-def eip2537_msm_repeated(assets: Path) -> dict:
+def eip2537_msm_repeated(assets: Path) -> dict[str, MsmRepeated]:
     """The large MSM cases, each input written as one pair and its count."""
-    result = {}
+    result: dict[str, MsmRepeated] = {}
     for name, size in PAIR_SIZE.items():
-        rows = json.loads((assets / "eip-2537" / f"{name}.json").read_text())
-        large = [c for c in rows if is_large(name, c)]
+        rows = _rows(assets / "eip-2537" / f"{name}.json")
+        large = [c for c in rows if is_large(name, _str(c["Input"]))]
         # Every large input repeats one pair, so the pair and the count give the input back.
-        pair = large[0]["Input"][: 2 * size]
-        cases = []
+        pair = _str(large[0]["Input"])[: 2 * size]
+        cases: list[MsmCase] = []
         for c in large:
-            count = pairs(name, c)
-            assert c["Input"] == pair * count, c["Name"]
+            data, case_name = _str(c["Input"]), _str(c["Name"])
+            count = pairs(name, data)
+            assert data == pair * count, case_name
             cases.append(
-                {"Name": c["Name"], "Count": count, "Expected": c["Expected"], "Gas": c["Gas"]}
+                MsmCase(
+                    Name=case_name, Count=count, Expected=_str(c["Expected"]), Gas=_int(c["Gas"])
+                )
             )
-        result[name] = {"Pair": pair, "Cases": cases}
+        result[name] = MsmRepeated(Pair=pair, Cases=cases)
     return result
 
 
-def eip7951_cases(assets: Path) -> list:
+def eip7951_cases(assets: Path) -> list[Eip7951Case]:
     """Every EIP-7951 case, without its price and its benchmark flag."""
-    rows = json.loads((assets / "eip-7951" / "test-vectors.json").read_text())
-    return [{"Name": c["Name"], "Input": c["Input"], "Expected": c["Expected"]} for c in rows]
+    rows = _rows(assets / "eip-7951" / "test-vectors.json")
+    return [
+        Eip7951Case(Name=_str(c["Name"]), Input=_str(c["Input"]), Expected=_str(c["Expected"]))
+        for c in rows
+    ]
 
 
 def main() -> None:

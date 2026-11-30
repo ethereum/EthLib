@@ -228,11 +228,12 @@ def devnet_cases(suite: str) -> list[Case]:
     devnet = archives.fetch_archives.load(archives.REPO)[name]
     scope = json.dumps([sorted(EXCLUDED_FORMATS), EXECUTION_FORKS, BOGOTA_NETWORKS]).encode()
     key = hashlib.sha256(pinned.sha256.encode() + devnet.sha256.encode() + scope).hexdigest()
-    listing = archives.CACHE / f"{devnet.sha256}.new-cases-{key[:16]}.json"
+    archive_cache = archives.cache()
+    listing = archive_cache / f"{devnet.sha256}.new-cases-{key[:16]}.json"
     # Both indexes are unpacked before the lock, since unpacking takes the same lock.
     roots = archives.unpack(EXECUTION, INDEX), archives.unpack(name, INDEX)
     # One process computes the list while the others wait, so one process reads the indexes.
-    with archives.fetch_archives.locked(archives.CACHE, devnet):
+    with archives.fetch_archives.locked(archive_cache, devnet):
         if not listing.is_file():
             known = {
                 (entry["id"], entry["format"], entry["fork"]) for entry in _read_index(roots[0])
@@ -271,7 +272,7 @@ def _consensus_layout(suite: str, name: str, preset: str) -> set[Case]:
     """Every case directory of one preset in an archive of consensus-specs."""
     cases = set()
     archive = archives.fetch_archives.load(archives.REPO)[name]
-    for member in archives.fetch_archives.members(archive, archives.CACHE):
+    for member in archives.fetch_archives.members(archive, archives.cache()):
         # tests/<preset>/<fork>/<runner>/<handler>/<suite>/<case>/<file>
         parts = member.split("/")
         if len(parts) == 8 and parts[1] == preset and parts[2] in CONSENSUS_FORKS:

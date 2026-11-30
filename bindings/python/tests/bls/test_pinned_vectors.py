@@ -6,9 +6,11 @@ import pytest
 from eth_typing import BLSPubkey
 from py_ecc.bls.g2_primitives import G1_to_pubkey, pubkey_to_G1
 from py_ecc.optimized_bls12_381 import add
-from ruamel.yaml import YAML
 
+import yaml_values
+from ethlib import JsonValue
 from ethlib.cryptography import bls
+from json_values import as_bool, as_int, as_list, as_object, as_str
 from raising import raises
 
 # The BLS cases come from `ethereum/bls12-381-tests` v0.1.2.
@@ -19,13 +21,17 @@ from raising import raises
 # These tests write nothing, so the digests keep their upstream provenance.
 
 ROOT = Path(__file__).resolve().parents[4] / "tests" / "cryptography"
-LOADER = YAML(typ="safe", pure=True)
 
 
-def cases(kind: str, handler: str) -> list:
+def documents(kind: str, handler: str) -> list[tuple[str, JsonValue]]:
+    """The name and the document of each case of a handler."""
     paths = sorted((ROOT / kind / handler).glob("*/data.yaml"))
     assert paths, f"no cases for {kind}/{handler}"
-    return [pytest.param(LOADER.load(p.read_text()), id=p.parent.name) for p in paths]
+    return [(p.parent.name, yaml_values.load(p)) for p in paths]
+
+
+def cases(kind: str, handler: str) -> list[pytest.ParameterSet]:
+    return [pytest.param(document, id=name) for name, document in documents(kind, handler)]
 
 
 def b(hex_str: str) -> bytes:
@@ -33,58 +39,64 @@ def b(hex_str: str) -> bytes:
 
 
 @pytest.mark.parametrize("case", cases("bls", "sign"))
-def test_sign(case: dict) -> None:
-    sk, msg = b(case["input"]["privkey"]), b(case["input"]["message"])
-    if case["output"] is None:
+def test_sign(case: JsonValue) -> None:
+    sk, msg = b(as_str(case, "input", "privkey")), b(as_str(case, "input", "message"))
+    if as_object(case)["output"] is None:
         with raises(ValueError, "invalid secret key"):
             bls.sign(sk, msg)
     else:
-        assert bls.sign(sk, msg) == b(case["output"])
+        assert bls.sign(sk, msg) == b(as_str(case, "output"))
 
 
 @pytest.mark.parametrize("case", cases("bls", "verify"))
-def test_verify(case: dict) -> None:
-    i = case["input"]
-    assert bls.verify(b(i["pubkey"]), b(i["message"]), b(i["signature"])) == case["output"]
+def test_verify(case: JsonValue) -> None:
+    i = as_object(case, "input")
+    signature = b(as_str(i, "signature"))
+    assert bls.verify(b(as_str(i, "pubkey")), b(as_str(i, "message")), signature) == as_bool(
+        case, "output"
+    )
 
 
 @pytest.mark.parametrize("case", cases("bls", "aggregate"))
-def test_aggregate(case: dict) -> None:
-    sigs = [b(s) for s in case["input"]]
-    if case["output"] is None:
+def test_aggregate(case: JsonValue) -> None:
+    sigs = [b(as_str(s)) for s in as_list(case, "input")]
+    if as_object(case)["output"] is None:
         with raises(ValueError, "empty signature list"):
             bls.aggregate(sigs)
     else:
-        assert bls.aggregate(sigs) == b(case["output"])
+        assert bls.aggregate(sigs) == b(as_str(case, "output"))
 
 
 @pytest.mark.parametrize("case", cases("bls", "fast_aggregate_verify"))
-def test_fast_aggregate_verify(case: dict) -> None:
-    i = case["input"]
-    pks = [b(pk) for pk in i["pubkeys"]]
-    assert bls.fast_aggregate_verify(pks, b(i["message"]), b(i["signature"])) == case["output"]
+def test_fast_aggregate_verify(case: JsonValue) -> None:
+    i = as_object(case, "input")
+    pks = [b(as_str(pk)) for pk in as_list(i, "pubkeys")]
+    message, signature = b(as_str(i, "message")), b(as_str(i, "signature"))
+    assert bls.fast_aggregate_verify(pks, message, signature) == as_bool(case, "output")
 
 
 @pytest.mark.parametrize("case", cases("bls", "aggregate_verify"))
-def test_aggregate_verify(case: dict) -> None:
-    i = case["input"]
-    pks = [b(pk) for pk in i["pubkeys"]]
-    msgs = [b(m) for m in i["messages"]]
-    assert bls.aggregate_verify(pks, msgs, b(i["signature"])) == case["output"]
+def test_aggregate_verify(case: JsonValue) -> None:
+    i = as_object(case, "input")
+    pks = [b(as_str(pk)) for pk in as_list(i, "pubkeys")]
+    msgs = [b(as_str(m)) for m in as_list(i, "messages")]
+    assert bls.aggregate_verify(pks, msgs, b(as_str(i, "signature"))) == as_bool(case, "output")
 
 
 @pytest.mark.parametrize("case", cases("hash_to_curve", "expand_message_xmd"))
-def test_expand_message_xmd(case: dict) -> None:
-    i = case["input"]
-    out = bls.expand_message_xmd(b(i["msg"]), b(i["dst"]), i["len_in_bytes"])
-    assert out == b(case["output"])
+def test_expand_message_xmd(case: JsonValue) -> None:
+    i = as_object(case, "input")
+    out = bls.expand_message_xmd(
+        b(as_str(i, "msg")), b(as_str(i, "dst")), as_int(i, "len_in_bytes")
+    )
+    assert out == b(as_str(case, "output"))
 
 
 @pytest.mark.parametrize("case", cases("hash_to_curve", "hash_to_g2"))
-def test_hash_to_g2(case: dict) -> None:
-    i, o = case["input"], case["output"]
-    expected = b"".join(b(c) for c in o["x"] + o["y"])
-    assert bls.hash_to_g2(b(i["msg"]), b(i["dst"])) == expected
+def test_hash_to_g2(case: JsonValue) -> None:
+    i, o = as_object(case, "input"), as_object(case, "output")
+    expected = b"".join(b(as_str(c)) for c in as_list(o, "x") + as_list(o, "y"))
+    assert bls.hash_to_g2(b(as_str(i, "msg")), b(as_str(i, "dst"))) == expected
 
 
 # The error of each failing deserialization case.
@@ -106,15 +118,15 @@ DECODE = {"G1": (bls.decode_g1, "pubkey"), "G2": (bls.decode_g2, "signature")}
 @pytest.mark.parametrize(
     "group, name, case",
     [
-        pytest.param(group, param.id, param.values[0], id=f"{group}-{param.id}")
+        pytest.param(group, name, document, id=f"{group}-{name}")
         for group in DECODE
-        for param in cases("bls", f"deserialization_{group}")
+        for name, document in documents("bls", f"deserialization_{group}")
     ],
 )
-def test_deserialization(group: str, name: str, case: dict) -> None:
+def test_deserialization(group: str, name: str, case: JsonValue) -> None:
     decode, field = DECODE[group]
-    data = b(case["input"][field])
-    if case["output"]:
+    data = b(as_str(case, "input", field))
+    if as_bool(case, "output"):
         # A valid encoding decodes, and its canonical encoding is the input itself.
         assert decode(data) == data
         return
@@ -127,13 +139,13 @@ def test_deserialization(group: str, name: str, case: dict) -> None:
 
 
 @pytest.mark.parametrize("case", cases("bls", "hash_to_G2"))
-def test_hash_to_g2_bls_tests(case: dict) -> None:
+def test_hash_to_g2_bls_tests(case: JsonValue) -> None:
     # The messages are ASCII text, hashed under the test DST of RFC 9380, Appendix J.10.1.
     # Each coordinate is written as its two Fp components, c0 then c1.
     dst = b"QUUX-V01-CS02-with-BLS12381G2_XMD:SHA-256_SSWU_RO_"
-    out = case["output"]
-    expected = b"".join(b(c) for c in out["x"].split(",") + out["y"].split(","))
-    assert bls.hash_to_g2(case["input"]["msg"].encode(), dst) == expected
+    out = as_object(case, "output")
+    expected = b"".join(b(c) for c in as_str(out, "x").split(",") + as_str(out, "y").split(","))
+    assert bls.hash_to_g2(as_str(case, "input", "msg").encode(), dst) == expected
 
 
 # The G1 point at infinity, in its one canonical compressed encoding.
@@ -148,16 +160,16 @@ ON_CURVE_OUTSIDE_G1 = {
 
 
 @pytest.mark.parametrize("case", cases("bls", "deserialization_G1"))
-def test_key_validate(case: dict) -> None:
+def test_key_validate(case: JsonValue) -> None:
     # Key validation decodes as deserialization does, and also refuses the point at infinity.
-    pubkey = b(case["input"]["pubkey"])
-    assert bls.key_validate(pubkey) == (case["output"] and pubkey != G1_INFINITY)
+    pubkey = b(as_str(case, "input", "pubkey"))
+    assert bls.key_validate(pubkey) == (as_bool(case, "output") and pubkey != G1_INFINITY)
 
 
 @pytest.mark.parametrize("case", cases("bls", "deserialization_G1"))
-def test_bytes48_to_g1(case: dict, request: pytest.FixtureRequest) -> None:
-    data = b(case["input"]["pubkey"])
-    if case["output"] or request.node.callspec.id in ON_CURVE_OUTSIDE_G1:
+def test_bytes48_to_g1(case: JsonValue, request: pytest.FixtureRequest) -> None:
+    data = b(as_str(case, "input", "pubkey"))
+    if as_bool(case, "output") or request.node.callspec.id in ON_CURVE_OUTSIDE_G1:
         # A point of the curve decodes, and its canonical encoding is the input itself.
         assert bls.bytes48_to_g1(data) == data
         return
@@ -168,13 +180,13 @@ def test_bytes48_to_g1(case: dict, request: pytest.FixtureRequest) -> None:
 
 def verify_pubkeys() -> set[bytes]:
     paths = (ROOT / "bls" / "verify").glob("*/data.yaml")
-    return {b(LOADER.load(p.read_text())["input"]["pubkey"]) for p in paths}
+    return {b(as_str(yaml_values.load(p), "input", "pubkey")) for p in paths}
 
 
 @pytest.mark.parametrize("case", cases("bls", "sign"))
-def test_sk_to_pk(case: dict) -> None:
-    sk = b(case["input"]["privkey"])
-    if case["output"] is None:
+def test_sk_to_pk(case: JsonValue) -> None:
+    sk = b(as_str(case, "input", "privkey"))
+    if as_object(case)["output"] is None:
         with raises(bls.BlsError, "invalid secret key") as error:
             bls.sk_to_pk(sk)
         assert error.value.code == 13
@@ -182,21 +194,25 @@ def test_sk_to_pk(case: dict) -> None:
     # The keys of the signing cases are the public keys of the verification cases.
     pk = bls.sk_to_pk(sk)
     assert pk in verify_pubkeys()
-    assert bls.verify(pk, b(case["input"]["message"]), b(case["output"]))
+    assert bls.verify(pk, b(as_str(case, "input", "message")), b(as_str(case, "output")))
 
 
 # The aggregation cases with a result: the others refuse a key that the addition does not check.
-SUMS = [c for c in cases("bls", "eth_aggregate_pubkeys") if c.values[0]["output"] is not None]
+SUMS = [
+    pytest.param(document, id=name)
+    for name, document in documents("bls", "eth_aggregate_pubkeys")
+    if as_object(document)["output"] is not None
+]
 
 
 @pytest.mark.parametrize("case", SUMS)
-def test_g1_add_sums_pubkeys(case: dict) -> None:
+def test_g1_add_sums_pubkeys(case: JsonValue) -> None:
     # An aggregate public key is the sum of the keys, so a fold of the addition gives it.
-    pubkeys = [b(pk) for pk in case["input"]]
+    pubkeys = [b(as_str(pk)) for pk in as_list(case, "input")]
     total = G1_INFINITY
     for pk in pubkeys:
         total = bls.g1_add(total, pk)
-    assert total == b(case["output"])
+    assert total == b(as_str(case, "output"))
 
 
 # The finite public keys of the verification cases; one more case gives the point at infinity.
@@ -222,7 +238,7 @@ def test_g1_infinity_is_neutral() -> None:
 def test_g1_operations_skip_the_subgroup_check() -> None:
     # The pinned point lies on the curve, outside the subgroup of order r.
     path = ROOT / "bls" / "deserialization_G1" / "deserialization_fails_not_in_G1" / "data.yaml"
-    point = b(LOADER.load(path.read_text())["input"]["pubkey"])
+    point = b(as_str(yaml_values.load(path), "input", "pubkey"))
     assert not bls.key_validate(point)
     assert bls.bytes48_to_g1(point) == point
     assert bls.g1_neg(bls.g1_neg(point)) == point

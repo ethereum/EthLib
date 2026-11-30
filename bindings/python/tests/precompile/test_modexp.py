@@ -1,11 +1,12 @@
 """The MODEXP precompile against its EIPs and the EIP-7883 vectors of execution-specs."""
 
-import json
 from pathlib import Path
 
 import pytest
 
+from ethlib import JsonValue
 from ethlib.precompiles import price, run
+from json_values import as_int, as_list, as_str, load
 from raising import raises
 
 from .forks import since
@@ -242,9 +243,7 @@ def test_nagydani_prices(
 # Repository: ethereum/execution-specs
 # Commit: 391d8a05d5cb182542ac7e7330c858b6ee03f990
 # Licence: CC0-1.0
-VECTORS = json.loads(
-    (Path(__file__).resolve().parent / "execution_specs" / "modexp_vectors.json").read_text()
-)
+VECTORS = as_list(load(Path(__file__).resolve().parent / "execution_specs" / "modexp_vectors.json"))
 
 
 def eip_price(data: bytes, eip7883: bool) -> int:
@@ -265,21 +264,21 @@ def eip_price(data: bytes, eip7883: bool) -> int:
     return max(200, words**2 * max(iterations, 1) // 3)
 
 
-@pytest.mark.parametrize("vector", VECTORS, ids=[v["Name"] for v in VECTORS])
-def test_execution_specs_vector_prices(vector: dict) -> None:
+@pytest.mark.parametrize("vector", VECTORS, ids=[as_str(v, "Name") for v in VECTORS])
+def test_execution_specs_vector_prices(vector: JsonValue) -> None:
     # The prices of the file agree with the formulas of the EIPs.
-    data = bytes.fromhex(vector["Input"])
-    assert eip_price(data, eip7883=False) == vector["GasOld"]
-    assert eip_price(data, eip7883=True) == vector["GasNew"]
+    data = bytes.fromhex(as_str(vector, "Input"))
+    assert eip_price(data, eip7883=False) == as_int(vector, "GasOld")
+    assert eip_price(data, eip7883=True) == as_int(vector, "GasNew")
 
 
-@pytest.mark.parametrize("vector", VECTORS, ids=[v["Name"] for v in VECTORS])
+@pytest.mark.parametrize("vector", VECTORS, ids=[as_str(v, "Name") for v in VECTORS])
 @pytest.mark.parametrize("fork", (*EIP_2565_FORKS, *EIP_7883_FORKS))
-def test_execution_specs_vectors(fork: str, vector: dict) -> None:
-    data = bytes.fromhex(vector["Input"])
-    cost = vector["GasOld"] if fork in EIP_2565_FORKS else vector["GasNew"]
+def test_execution_specs_vectors(fork: str, vector: JsonValue) -> None:
+    data = bytes.fromhex(as_str(vector, "Input"))
+    cost = as_int(vector, "GasOld" if fork in EIP_2565_FORKS else "GasNew")
     assert price(fork, 0x05, data) == cost
-    assert run(fork, 0x05, data, cost) == bytes.fromhex(vector["Expected"])
+    assert run(fork, 0x05, data, cost) == bytes.fromhex(as_str(vector, "Expected"))
 
 
 def eip198_price(length: int) -> int:

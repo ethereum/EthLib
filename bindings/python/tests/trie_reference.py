@@ -76,7 +76,8 @@ class Trie:
 
     def proof(self, key: bytes) -> list[bytes]:
         """The encodings of the root node and of each node on the path of `key` held by hash."""
-        path, out = nibbles(key), []
+        path = nibbles(key)
+        out: list[bytes] = []
         node: Node = self.root
         while True:
             if isinstance(node, bytes):

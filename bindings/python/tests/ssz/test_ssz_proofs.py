@@ -32,11 +32,11 @@ CIRCLE = {"progressive_container": [[False, True, True], [["radius", UINT16], ["
 UNION = {"compatible_union": [[1, SQUARE], [2, CIRCLE], [127, SQUARE]]}
 
 
-def _uints(values: list[int]) -> dict:
+def _uints(values: list[int]) -> dict[str, object]:
     return {"seq": [{"uint": n} for n in values]}
 
 
-def _pair(a: int, b: list[int]) -> dict:
+def _pair(a: int, b: list[int]) -> dict[str, object]:
     return {"seq": [{"uint": a}, _uints(b)]}
 
 
@@ -85,7 +85,9 @@ PATHS = [
 
 
 @pytest.mark.parametrize(("path", "gindex", "_type", "_value"), PATHS)
-def test_generalized_index(path, gindex, _type, _value):
+def test_generalized_index(
+    path: list[str | int], gindex: int, _type: dict[str, object], _value: dict[str, object]
+) -> None:
     assert ssz.get_generalized_index(NESTED, *path) == gindex
 
 
@@ -118,7 +120,9 @@ OTHER_PATHS = [
 
 
 @pytest.mark.parametrize(("ssz_type", "path", "gindex"), OTHER_PATHS)
-def test_generalized_index_of_other_shapes(ssz_type, path, gindex):
+def test_generalized_index_of_other_shapes(
+    ssz_type: dict[str, object], path: list[str | int], gindex: int
+) -> None:
     assert ssz.get_generalized_index(ssz_type, *path) == gindex
 
 
@@ -148,12 +152,14 @@ OUT_OF_TREE = [
 
 
 @pytest.mark.parametrize(("ssz_type", "path", "fault"), OUT_OF_TREE)
-def test_generalized_index_refuses_a_path_out_of_the_tree(ssz_type, path, fault):
+def test_generalized_index_refuses_a_path_out_of_the_tree(
+    ssz_type: dict[str, object], path: list[str | int], fault: str
+) -> None:
     with raises(SszError, "path rejected: EthLib.Serialization.Ssz.Err." + fault):
         ssz.get_generalized_index(ssz_type, *path)
 
 
-def test_generalized_index_stops_at_the_first_step_out_of_the_tree():
+def test_generalized_index_stops_at_the_first_step_out_of_the_tree() -> None:
     # The parts after the step that leaves the tree are not read one by one.
     path = ["pairs", 9, *range(300_000)]
     with raises(SszError, "path rejected: EthLib.Serialization.Ssz.Err.noSuchPosition 9"):
@@ -164,7 +170,7 @@ def test_generalized_index_stops_at_the_first_step_out_of_the_tree():
         ssz.get_generalized_index(NESTED, "pairs", 9, None)  # ty: ignore[invalid-argument-type]
 
 
-def test_generalized_index_refuses_an_unknown_field():
+def test_generalized_index_refuses_an_unknown_field() -> None:
     with raises(SszError, "path: no field c"):
         ssz.get_generalized_index(MIXED_PAIR, "c")
 
@@ -173,7 +179,9 @@ def test_generalized_index_refuses_an_unknown_field():
 @pytest.mark.parametrize(
     ("ssz_type", "path"), [(NESTED, [1]), (NESTED, ["pair", 0]), (SQUARE, [0]), (UNION, [1, 0])]
 )
-def test_generalized_index_refuses_a_field_position(ssz_type, path):
+def test_generalized_index_refuses_a_field_position(
+    ssz_type: dict[str, object], path: list[str | int]
+) -> None:
     with raises(SszError, f"path: no field {path[-1]}"):
         ssz.get_generalized_index(ssz_type, *path)
 
@@ -183,7 +191,9 @@ PROVEN = [path for path in PATHS if path[1] != 1]
 
 
 @pytest.mark.parametrize(("path", "gindex", "sub_type", "sub_value"), PROVEN)
-def test_merkle_proof_reaches_the_root(path, gindex, sub_type, sub_value):
+def test_merkle_proof_reaches_the_root(
+    path: list[str | int], gindex: int, sub_type: dict[str, object], sub_value: dict[str, object]
+) -> None:
     # The node at the index is the root of the value the path reaches.
     node = ssz.hash_tree_root(sub_type, sub_value)
     branch = ssz.compute_merkle_proof(NESTED, NESTED_VALUE, gindex)
@@ -191,7 +201,7 @@ def test_merkle_proof_reaches_the_root(path, gindex, sub_type, sub_value):
     assert _climb(node, gindex, branch) == ssz.hash_tree_root(NESTED, NESTED_VALUE)
 
 
-def test_merkle_proof_of_an_absent_element():
+def test_merkle_proof_of_an_absent_element() -> None:
     # Pair 3 of a list that holds two is padding, so its node is the zero chunk.
     gindex = ssz.get_generalized_index(NESTED, "pairs", 3)
     branch = ssz.compute_merkle_proof(NESTED, NESTED_VALUE, gindex)
@@ -206,7 +216,13 @@ def test_merkle_proof_of_an_absent_element():
         (UNION, {"union": [1, SQUARE_VALUE]}, [1, "color"], UINT8, 9),
     ],
 )
-def test_merkle_proof_in_progressive_shapes(ssz_type, value, path, leaf_type, leaf):
+def test_merkle_proof_in_progressive_shapes(
+    ssz_type: dict[str, object],
+    value: dict[str, object],
+    path: list[str | int],
+    leaf_type: dict[str, object],
+    leaf: int,
+) -> None:
     gindex = ssz.get_generalized_index(ssz_type, *path)
     node = ssz.hash_tree_root(leaf_type, {"uint": leaf})
     branch = ssz.compute_merkle_proof(ssz_type, value, gindex)

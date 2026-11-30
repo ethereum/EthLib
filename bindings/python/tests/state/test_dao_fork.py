@@ -5,7 +5,7 @@ from pathlib import Path
 
 from ethlib.state import dao_fork_root, state_root
 
-from .test_root import rlp_encode
+from .test_root import RlpValue, rlp_encode
 
 _EIP = (Path(__file__).resolve().parent / "dao" / "eip-779.md.txt").read_text()
 
@@ -20,7 +20,7 @@ DAO_RECOVERY = bytes.fromhex("bf4ed7b27f1d666546e30d74d50d173d20bca754")
 BYSTANDER = bytes.fromhex("00000000000000000000000000000000000000ff")
 
 
-def _entry(address: bytes, balance: int, nonce: int = 0) -> list:
+def _entry(address: bytes, balance: int, nonce: int = 0) -> list[RlpValue]:
     """An account of the state input: address, nonce, balance, code and storage."""
     return [address, nonce, balance, b"", []]
 

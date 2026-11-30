@@ -1,7 +1,5 @@
 """The draft operations against `py_ecc.bls.G2ProofOfPossession`, writing no vectors."""
 
-from typing import cast
-
 import pytest
 from eth_typing import BLSPubkey
 from py_ecc.bls import G2ProofOfPossession as RefBls
@@ -59,7 +57,8 @@ def test_aggregate_matches_reference() -> None:
     ]
     for n in range(1, len(sigs) + 1):
         # The reference types its signatures as BLSSignature, and a list is invariant.
-        assert bls.aggregate(cast(list[bytes], sigs[:n])) == RefBls.Aggregate(sigs[:n])
+        signatures: list[bytes] = list(sigs[:n])
+        assert bls.aggregate(signatures) == RefBls.Aggregate(sigs[:n])
     assert bls.aggregate([fixtures.G2_POINT_AT_INFINITY]) == fixtures.G2_POINT_AT_INFINITY
 
 
@@ -147,7 +146,7 @@ def test_key_validate_matches_reference(pubkey: bytes) -> None:
 
 def g1_bytes(k: int) -> bytes:
     """The compressed encoding of `k G`, by the reference."""
-    return cast(bytes, G1_to_pubkey(multiply(G1, k)))
+    return G1_to_pubkey(multiply(G1, k))
 
 
 # Small, large and equal multiples, so that the addition meets doubling and cancellation.

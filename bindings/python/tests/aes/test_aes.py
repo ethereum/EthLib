@@ -141,7 +141,7 @@ GCM = [
 
 
 @pytest.mark.parametrize("case", GCM, ids=range(len(GCM)))
-def test_gcm(case: dict) -> None:
+def test_gcm(case: dict[str, str]) -> None:
     k, iv, p, aad = (bytes.fromhex(case[f]) for f in ("key", "iv", "pt", "aad"))
     c, tag = bytes.fromhex(case["ct"]), bytes.fromhex(case["tag"])
     assert aes.gcm_encrypt(k, iv, p, aad, len(tag)) == c + tag

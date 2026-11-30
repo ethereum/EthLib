@@ -19,8 +19,9 @@ SLOW = os.environ.get("ETHLIB_SLOW_VECTORS") == "1"
 
 def _sections(bits: int) -> dict[str, list[tuple[bytes, bytes, bytes]]]:
     """The (key, plaintext, ciphertext) checkpoints of the encrypt and the decrypt section."""
-    sections: dict[str, list] = {}
-    direction, case = "", {}
+    sections: dict[str, list[tuple[bytes, bytes, bytes]]] = {}
+    direction = ""
+    case: dict[str, str] = {}
     for line in (CAVP / f"ECBMCT{bits}.rsp").read_text().splitlines():
         line = line.strip()
         if line in ("[ENCRYPT]", "[DECRYPT]"):
@@ -35,7 +36,11 @@ def _sections(bits: int) -> dict[str, list[tuple[bytes, bytes, bytes]]]:
         if key == ("CIPHERTEXT" if direction == "ENCRYPT" else "PLAINTEXT"):
             assert int(case["COUNT"]) == len(sections[direction])
             sections[direction].append(
-                tuple(bytes.fromhex(case[k]) for k in ("KEY", "PLAINTEXT", "CIPHERTEXT"))
+                (
+                    bytes.fromhex(case["KEY"]),
+                    bytes.fromhex(case["PLAINTEXT"]),
+                    bytes.fromhex(case["CIPHERTEXT"]),
+                )
             )
             case = {}
     return sections

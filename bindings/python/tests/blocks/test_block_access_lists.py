@@ -1,17 +1,19 @@
 """Block access lists against the EIP-7928 tests of execution-specs."""
 
-import json
 from pathlib import Path
 
 import pytest
 
+import json_values
+from ethlib import JsonValue
 from ethlib.execution import blocks
 from ethlib.serialization import rlp
+from json_values import as_int, as_object, as_str, load
 from raising import raises
 from rlp_items import as_list
 
 _FILE = Path(__file__).resolve().parents[4] / "tests" / "execution" / "blocks"
-CASES = json.loads((_FILE / "block_access_lists.json").read_text())
+CASES = [as_object(c) for c in json_values.as_list(load(_FILE / "block_access_lists.json"))]
 
 VALID = [c for c in CASES if c["error"] is None]
 INVALID = [c for c in CASES if c["error"] is not None]
@@ -42,18 +44,22 @@ GAS_LIMIT_EXCEEDED = "BlockException.BLOCK_ACCESS_LIST_GAS_LIMIT_EXCEEDED"
 EMPTY_HASH = "1dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d49347"
 
 
-def _function(case) -> str:
-    return case["test"].split("::")[-1].split("[")[0]
+def _function(case: dict[str, JsonValue]) -> str:
+    return as_str(case, "test").split("::")[-1].split("[")[0]
 
 
-def _id(case) -> str:
-    variant = case["test"].split("[")[-1].removeprefix("fork_Amsterdam-blockchain_test_engine")
+def _id(case: dict[str, JsonValue]) -> str:
+    variant = (
+        as_str(case, "test").split("[")[-1].removeprefix("fork_Amsterdam-blockchain_test_engine")
+    )
     parts = [_function(case), variant.strip("-]"), str(case["payload"])]
     return "-".join(part for part in parts if part)
 
 
-def _message(case) -> str:
-    variant = case["test"].split("[")[-1].removeprefix("fork_Amsterdam-blockchain_test_engine")
+def _message(case: dict[str, JsonValue]) -> str:
+    variant = (
+        as_str(case, "test").split("[")[-1].removeprefix("fork_Amsterdam-blockchain_test_engine")
+    )
     return _MESSAGES[_function(case), variant.strip("-]")]
 
 
@@ -274,25 +280,25 @@ _MESSAGES = {
 
 
 @pytest.mark.parametrize("case", VALID, ids=_id)
-def test_valid_list(case) -> None:
-    bal = bytes.fromhex(case["bal"])
+def test_valid_list(case: dict[str, JsonValue]) -> None:
+    bal = bytes.fromhex(as_str(case, "bal"))
     # The hash is the one that the header of the block holds.
-    assert blocks.block_access_list_hash(bal).hex() == case["hash"]
-    blocks.check_block_access_list(bal, case["gasLimit"])
+    assert blocks.block_access_list_hash(bal).hex() == as_str(case, "hash")
+    blocks.check_block_access_list(bal, as_int(case, "gasLimit"))
 
 
 @pytest.mark.parametrize("case", [c for c in INVALID if _function(c) in FORM], ids=_id)
-def test_form_rejected(case) -> None:
+def test_form_rejected(case: dict[str, JsonValue]) -> None:
     with raises(blocks.BlockError, _message(case)) as error:
-        blocks.check_block_access_list(bytes.fromhex(case["bal"]), case["gasLimit"])
+        blocks.check_block_access_list(bytes.fromhex(as_str(case, "bal")), as_int(case, "gasLimit"))
     assert error.value.code in FORM_CODES
 
 
 @pytest.mark.parametrize("case", [c for c in INVALID if _function(c) in ENCODING], ids=_id)
-def test_encoding_rejected(case) -> None:
+def test_encoding_rejected(case: dict[str, JsonValue]) -> None:
     # The decoder rejects the bytes, so no hash exists.
     with raises(blocks.BlockError, _message(case)):
-        blocks.block_access_list_hash(bytes.fromhex(case["bal"]))
+        blocks.block_access_list_hash(bytes.fromhex(as_str(case, "bal")))
 
 
 def _items(bal: bytes) -> int:
@@ -302,9 +308,9 @@ def _items(bal: bytes) -> int:
 
 
 @pytest.mark.parametrize("case", [c for c in INVALID if c["error"] == GAS_LIMIT_EXCEEDED], ids=_id)
-def test_too_many_items(case) -> None:
+def test_too_many_items(case: dict[str, JsonValue]) -> None:
     with raises(blocks.BlockError, _message(case)) as error:
-        blocks.check_block_access_list(bytes.fromhex(case["bal"]), case["gasLimit"])
+        blocks.check_block_access_list(bytes.fromhex(as_str(case, "bal")), as_int(case, "gasLimit"))
     assert error.value.code == TOO_MANY_ITEMS
 
 
@@ -361,12 +367,12 @@ PAST_CAP = "padding_past_cap-"
 TO_CAP = "padding_to_cap-"
 
 
-def _form_also(case) -> bool:
+def _form_also(case: dict[str, JsonValue]) -> bool:
     """Whether a payload that needs execution also breaks the form of the list."""
     if _function(case) in FORM_ALSO:
         return True
     extra = _function(case) == "test_bal_invalid_extraneous_entries"
-    return extra and case["test"].endswith(FORM_ALSO_EXTRA)
+    return extra and as_str(case, "test").endswith(FORM_ALSO_EXTRA)
 
 
 NEEDS_EXECUTION = [c for c in INVALID if _function(c) in EXECUTION]
@@ -382,35 +388,35 @@ def test_cases_cover_each_kind() -> None:
     read = FORM | ENCODING
     rest = [c for c in INVALID if _function(c) not in read and c["error"] != GAS_LIMIT_EXCEEDED]
     assert rest == NEEDS_EXECUTION
-    past_cap = [c for c in rest if PAST_CAP in c["test"] and not _form_also(c)]
-    to_cap = [c for c in rest if TO_CAP in c["test"] and not _form_also(c)]
+    past_cap = [c for c in rest if PAST_CAP in as_str(c, "test") and not _form_also(c)]
+    to_cap = [c for c in rest if TO_CAP in as_str(c, "test") and not _form_also(c)]
     counts = (len(rest), sum(map(_form_also, rest)), len(past_cap), len(to_cap))
     assert counts == (128, 12, 21, 21)
 
 
 @pytest.mark.parametrize("case", NEEDS_EXECUTION, ids=_id)
-def test_needs_execution(case) -> None:
+def test_needs_execution(case: dict[str, JsonValue]) -> None:
     # The blockchain tests of the same names run each of these blocks in the parity suite.
     # EthLib rejects each block there, since its list differs from the one that the body builds.
     # Here the form check alone rejects exactly the payloads that also break the form.
     # A list padded past the cap of its block has too many items, unless its form fails first.
-    bal = bytes.fromhex(case["bal"])
+    bal = bytes.fromhex(as_str(case, "bal"))
     if _form_also(case):
         with raises(blocks.BlockError, _message(case)) as error:
-            blocks.check_block_access_list(bal, case["gasLimit"])
+            blocks.check_block_access_list(bal, as_int(case, "gasLimit"))
         assert error.value.code in FORM_CODES
-    elif PAST_CAP in case["test"]:
-        cap = case["gasLimit"] // ITEM_COST
+    elif PAST_CAP in as_str(case, "test"):
+        cap = as_int(case, "gasLimit") // ITEM_COST
         message = _INVALID + f"tooManyItems {_items(bal)} {cap}"
         assert _items(bal) == cap + 1
         with raises(blocks.BlockError, message) as error:
-            blocks.check_block_access_list(bal, case["gasLimit"])
+            blocks.check_block_access_list(bal, as_int(case, "gasLimit"))
         assert error.value.code == TOO_MANY_ITEMS
     else:
         # A list padded to the cap holds exactly as many items as its block allows.
-        if TO_CAP in case["test"]:
-            assert _items(bal) == case["gasLimit"] // ITEM_COST
-        blocks.check_block_access_list(bal, case["gasLimit"])
+        if TO_CAP in as_str(case, "test"):
+            assert _items(bal) == as_int(case, "gasLimit") // ITEM_COST
+        blocks.check_block_access_list(bal, as_int(case, "gasLimit"))
 
 
 def test_empty_list() -> None:

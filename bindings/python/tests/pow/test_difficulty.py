@@ -1,12 +1,13 @@
 """The difficulty before Paris against the difficulty tests of ethereum/tests."""
 
-import json
 from pathlib import Path
 
 import pytest
 
+from ethlib import JsonValue
 from ethlib.errors import BlockError
 from ethlib.execution.pow import block_difficulty
+from json_values import as_object, as_str, load
 from raising import raises
 
 # The vendored files sit next to this module.
@@ -26,15 +27,15 @@ _FORKS = {
 }
 
 
-def _cases() -> list[tuple[str, str, dict]]:
+def _cases() -> list[tuple[str, str, JsonValue]]:
     """The (case id, fork, case) triples of every file."""
-    cases = []
+    cases: list[tuple[str, str, JsonValue]] = []
     for path in sorted(_DIR.glob("*.json")):
-        for group in json.loads(path.read_text()).values():
-            for key, tests in group.items():
+        for group in as_object(load(path)).values():
+            for key, tests in as_object(group).items():
                 if key == "_info":
                     continue
-                for name, case in tests.items():
+                for name, case in as_object(tests).items():
                     cases.append((f"{path.stem}/{name}", _FORKS[key], case))
     return cases
 
@@ -48,9 +49,9 @@ assert len(_CASES) == 18598, len(_CASES)
 @pytest.mark.parametrize(
     "fork, case", [(f, c) for _, f, c in _CASES], ids=[i for i, _, _ in _CASES]
 )
-def test_difficulty(fork: str, case: dict) -> None:
+def test_difficulty(fork: str, case: JsonValue) -> None:
     def n(key: str) -> int:
-        return int(case[key], 16)
+        return int(as_str(case, key), 16)
 
     difficulty = block_difficulty(
         fork,

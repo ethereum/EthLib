@@ -23,7 +23,7 @@ def _fee_market(
     value: int = 0,
     data: bytes = b"",
     gas: int = 10**6,
-    access_list: list | None = None,
+    access_list: list[rlp.Item] | None = None,
     nonce: int = 0,
     chain_id: int = CHAIN_ID,
 ) -> bytes:

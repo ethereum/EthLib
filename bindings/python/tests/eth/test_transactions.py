@@ -1,6 +1,5 @@
 """The transaction exchange of the eth capability."""
 
-import json
 from pathlib import Path
 
 import pytest
@@ -17,6 +16,7 @@ from ethlib.execution.network import (
     wire_hash,
 )
 from ethlib.serialization import rlp
+from json_values import as_object, as_str, load
 from raising import raises
 
 # The hashes come from the TransactionTests of ethereum/tests at the pin in tests/sources.toml.
@@ -27,12 +27,13 @@ FIXTURES = Path(__file__).resolve().parents[4] / "tests/execution/ethereum_tests
 
 def _hashed_transactions() -> list[tuple[str, bytes, bytes]]:
     """Each fixture with a hash at some fork: its name, its bytes and its hash."""
-    cases = []
+    cases: list[tuple[str, bytes, bytes]] = []
     for path in sorted(FIXTURES.rglob("*.json")):
-        for name, case in json.loads(path.read_text()).items():
-            hashes = {r["hash"] for r in case["result"].values() if "hash" in r}
+        for name, case in as_object(load(path)).items():
+            results = as_object(case, "result").values()
+            hashes = {as_str(r, "hash") for r in results if "hash" in as_object(r)}
             if len(hashes) == 1:
-                tx = bytes.fromhex(case["txbytes"][2:])
+                tx = bytes.fromhex(as_str(case, "txbytes")[2:])
                 cases.append((name, tx, bytes.fromhex(hashes.pop()[2:])))
     return cases
 
@@ -88,7 +89,7 @@ TXS = [_item(tx) for _, tx, _ in HASHED[:3]]
 HASHES = [h for _, _, h in HASHED[:3]]
 
 
-def _raw(items: list[bytes]) -> list:
+def _raw(items: list[bytes]) -> list[rlp.Item]:
     return [rlp.decode(item) for item in items]
 
 

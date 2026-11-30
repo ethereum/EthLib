@@ -30,7 +30,7 @@ PING = bytes([1]) + rlp.encode([b"\x02", b"\x01"])
 
 NODE_A = (KEY_A, ID_A, RECORD_A, 1, [(ID_B, PUB_B, 1)], None)
 NODE_B = (KEY_B, ID_B, RECORD_B, 1, [(ID_A, PUB_A, 0)], NODES)
-EMPTY = ([], [], [])
+EMPTY: discv5.NodeState = ([], [], [])
 
 
 def _randoms(n: int) -> tuple[bytes, bytes, bytes, bytes]:
@@ -38,7 +38,7 @@ def _randoms(n: int) -> tuple[bytes, bytes, bytes, bytes]:
     return (bytes([n]) * 16, bytes([n]) * 8, bytes([n + 100]) * 16, (n + 7).to_bytes(32, "big"))
 
 
-def _send(state: tuple, plaintext: bytes, n: int) -> tuple[tuple, bytes]:
+def _send(state: discv5.NodeState, plaintext: bytes, n: int) -> tuple[discv5.NodeState, bytes]:
     state, sent = discv5.node_send(
         NODE_A, _randoms(n), 0, state, ID_B, IP_B, PORT, bytes([0xAA]) * 16, plaintext
     )
@@ -123,7 +123,7 @@ MAX_CHALLENGES = 1024
 MAX_SESSIONS = 1024
 
 
-def _challenge_at(now: int) -> tuple[tuple, tuple, bytes, bytes]:
+def _challenge_at(now: int) -> tuple[discv5.NodeState, discv5.NodeState, bytes, bytes]:
     # A sends FINDNODE, and B sends WHOAREYOU at `now`; A answers with a handshake packet.
     state_a, findnode = _send(EMPTY, FINDNODE, 1)
     state_b, (whoareyou,) = discv5.node_step(NODE_B, _randoms(2), now, EMPTY, IP_A, PORT, findnode)

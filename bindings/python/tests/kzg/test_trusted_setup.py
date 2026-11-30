@@ -1,16 +1,16 @@
 """The embedded trusted setup matches the pinned file, lies in the subgroup, and its bases agree."""
 
-import json
 import re
 from pathlib import Path
 
 import pytest
 from py_ecc import optimized_bls12_381
 from py_ecc.bls.g2_primitives import G2_to_signature
-from ruamel.yaml import YAML
 
 import archives
+import yaml_values
 from ethlib.cryptography import bls, kzg
+from json_values import as_list, as_object, as_str, load
 from raising import raises
 
 from . import fixtures
@@ -55,7 +55,8 @@ def test_length(name: str) -> None:
 
 def setup_file() -> dict[str, list[str]]:
     """The lists of the pinned setup file, by their keys."""
-    return json.loads(archives.download(SETUP_ARCHIVE).read_bytes())
+    lists = as_object(load(archives.download(SETUP_ARCHIVE)))
+    return {key: [as_str(point) for point in as_list(value)] for key, value in lists.items()}
 
 
 @pytest.mark.archive(SETUP_ARCHIVE)
@@ -89,7 +90,7 @@ def test_in_subgroup(name: str) -> None:
 
 def test_not_in_subgroup_rejected() -> None:
     # A point on the curve outside the subgroup fails, so the check above is not empty.
-    pubkey = YAML(typ="safe", pure=True).load(NOT_IN_G1.read_text())["input"]["pubkey"]
+    pubkey = as_str(yaml_values.load(NOT_IN_G1), "input", "pubkey")
     with raises(bls.BlsError, "point not in subgroup") as error:
         bls.decode_g1(bytes.fromhex(pubkey))
     assert error.value.code == 7

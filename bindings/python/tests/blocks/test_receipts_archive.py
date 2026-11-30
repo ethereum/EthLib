@@ -1,12 +1,13 @@
 """The receipts of each block of the release blockchain tests, made from its results."""
 
-import json
 from pathlib import Path
 
 import pytest
 
+from ethlib import JsonValue
 from ethlib.execution import blocks
 from ethlib.serialization import rlp
+from json_values import as_bool, as_list, as_object, as_str, load
 from transactions.test_transactions import FORK_OF_NETWORK
 
 ARCHIVE = "execution-specs/tests@v21.0.3/fixtures"
@@ -50,28 +51,31 @@ def _scalar(value: int) -> bytes:
     return value.to_bytes((value.bit_length() + 7) // 8, "big")
 
 
-def _log(log: dict) -> list:
-    return [_bytes(log["address"]), [_bytes(t) for t in log["topics"]], _bytes(log["data"])]
+def _log(log: JsonValue) -> list[rlp.Item]:
+    topics: list[rlp.Item] = [_bytes(as_str(t)) for t in as_list(log, "topics")]
+    return [_bytes(as_str(log, "address")), topics, _bytes(as_str(log, "data"))]
 
 
-def _results(receipts: list[dict]) -> bytes:
+def _results(receipts: list[JsonValue]) -> bytes:
     """The results of the transactions: type, outcome, gas used, logs.
 
     The gas used is the step of the cumulative gas of the receipts.
     """
-    results, cumulative = [], 0
+    results: list[rlp.Item] = []
+    cumulative = 0
     for receipt in receipts:
-        if "postState" in receipt:
-            outcome = _bytes(receipt["postState"])
+        if "postState" in as_object(receipt):
+            outcome = _bytes(as_str(receipt, "postState"))
         else:
-            outcome = b"\x01" if receipt["status"] else b""
-        gas = int(receipt["cumulativeGasUsed"], 16)
+            outcome = b"\x01" if as_bool(receipt, "status") else b""
+        gas = int(as_str(receipt, "cumulativeGasUsed"), 16)
+        logs: list[rlp.Item] = [_log(log) for log in as_list(receipt, "logs")]
         results.append(
             [
-                _scalar(int(receipt["type"], 16)),
+                _scalar(int(as_str(receipt, "type"), 16)),
                 outcome,
                 _scalar(gas - cumulative),
-                [_log(log) for log in receipt["logs"]],
+                logs,
             ]
         )
         cumulative = gas
@@ -83,19 +87,21 @@ def _files(archive: Path, source: str) -> list[Path]:
 
 
 @pytest.mark.parametrize("source", SOURCES, ids=lambda s: s.removeprefix(f"{_ROOT}/"))
-def test_make_receipts(archive, source) -> None:
+def test_make_receipts(archive: Path, source: str) -> None:
     made = 0
     for path in _files(archive, source):
-        for fixture in json.loads(path.read_text()).values():
-            if fixture["network"] not in FORK_OF_NETWORK:
+        for fixture in as_object(load(path)).values():
+            network = as_str(fixture, "network")
+            if network not in FORK_OF_NETWORK:
                 continue
-            fork = FORK_OF_NETWORK[fixture["network"]]
-            for block in fixture["blocks"]:
-                if "receipts" not in block:
+            fork = FORK_OF_NETWORK[network]
+            for block in as_list(fixture, "blocks"):
+                if "receipts" not in as_object(block):
                     continue
-                root, receipts = blocks.make_receipts(fork, _results(block["receipts"]))
+                expected = as_list(block, "receipts")
+                root, receipts = blocks.make_receipts(fork, _results(expected))
                 # The receipts are those of the release, and so is the root of the header.
-                assert receipts == [_bytes(r["rlp"]) for r in block["receipts"]]
-                assert root == _bytes(block["blockHeader"]["receiptTrie"])
+                assert receipts == [_bytes(as_str(r, "rlp")) for r in expected]
+                assert root == _bytes(as_str(block, "blockHeader", "receiptTrie"))
                 made += len(receipts)
     assert made > 0
