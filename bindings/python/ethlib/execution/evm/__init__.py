@@ -1,5 +1,7 @@
 """The words of EVM stack instructions, the price of EVM memory and created addresses."""
 
+from collections.abc import Sequence
+
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
@@ -20,9 +22,9 @@ def memory_gas_cost(size: int) -> int:
     return _native.evm_memory_gas_cost(size)
 
 
-def extend_memory(current_size: int, ranges: list[tuple[int, int]]) -> tuple[int, int]:
+def extend_memory(current_size: int, ranges: Sequence[tuple[int, int]]) -> tuple[int, int]:
     """The price of growing a memory for the ranges `(start, size)`, and the bytes it grows by."""
-    return _native.evm_extend_memory(current_size, ranges)
+    return _native.evm_extend_memory(current_size, list(ranges))
 
 
 def create_address(sender: bytes, nonce: int) -> bytes:

@@ -1,5 +1,7 @@
 """The fork identifier of EIP-2124 and EIP-6122."""
 
+from collections.abc import Sequence
+
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
@@ -13,11 +15,11 @@ TIME = 1
 def schedule(
     genesis_hash: bytes,
     genesis_time: int,
-    forks: list[tuple[str, int, int]],
+    forks: Sequence[tuple[str, int, int]],
     merge_fork_block: int | None = None,
 ) -> bytes:
     """The RLP schedule of a chain, from its forks as (name, BLOCK or TIME, value)."""
-    return _native.fork_id_schedule(genesis_hash, genesis_time, merge_fork_block, forks)
+    return _native.fork_id_schedule(genesis_hash, genesis_time, merge_fork_block, list(forks))
 
 
 def fork_id(schedule: bytes, number: int, timestamp: int) -> tuple[bytes, int]:

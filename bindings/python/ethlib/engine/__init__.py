@@ -289,7 +289,7 @@ def error_object(code: int) -> str:
     return _native.engine_error_object(code)
 
 
-def rewrite_params(method: str, params: list[Any]) -> list[Any]:
+def rewrite_params(method: str, params: list[Any] | tuple[Any, ...]) -> list[Any]:
     """The parameters of an Engine API request, read by the decoder and written by the writer."""
     # The writer writes lowercase hex and quantities without leading zeros.
     # From version 4 of engine_forkchoiceUpdated it writes the custody columns, as `null` if absent.
@@ -324,7 +324,7 @@ def prepare_execution_payload_gloas(
     fork: str,
     anchor_state: bytes,
     anchor_block: bytes,
-    steps: list[ForkChoiceStep],
+    steps: Sequence[ForkChoiceStep],
     head_root: bytes,
     head_status: int,
     state: bytes,
@@ -346,7 +346,7 @@ def prepare_execution_payload_gloas(
         fork,
         anchor_state,
         anchor_block,
-        steps,
+        list(steps),
         head_root,
         head_status,
         state,
@@ -394,7 +394,7 @@ def payload_attributes_event_gloas(
     fork: str,
     anchor_state: bytes,
     anchor_block: bytes,
-    steps: list[ForkChoiceStep],
+    steps: Sequence[ForkChoiceStep],
     head_root: bytes,
     head_status: int,
     state: bytes,
@@ -413,7 +413,7 @@ def payload_attributes_event_gloas(
         fork,
         anchor_state,
         anchor_block,
-        steps,
+        list(steps),
         head_root,
         head_status,
         state,
@@ -430,7 +430,7 @@ def finalized_execution_block_hash(
     fork: str,
     anchor_state: bytes,
     anchor_block: bytes,
-    steps: list[ForkChoiceStep],
+    steps: Sequence[ForkChoiceStep],
     verify: bool = True,
     # `Any`, because `dict` is invariant in its values.
     config: dict[str, Any] | None = None,
@@ -438,7 +438,7 @@ def finalized_execution_block_hash(
     """From Bellatrix: the finalized block hash of an update on a store, or ForkChoiceError."""
     # The steps take the form of those of `consensus.fork_choice`, which build the store.
     return _native.engine_finalized_execution_block_hash(
-        name, fork, anchor_state, anchor_block, steps, verify, config
+        name, fork, anchor_state, anchor_block, list(steps), verify, config
     )
 
 

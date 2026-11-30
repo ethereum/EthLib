@@ -8,7 +8,7 @@
 
 import pytest
 
-from ethlib.cryptography import keccak
+from ethlib.cryptography import _native, keccak
 from ethlib.errors import SnapError
 from ethlib.execution import trie
 from ethlib.execution.network.snap import verify_account_range, verify_storage_ranges
@@ -148,6 +148,14 @@ def test_last_range_cut_short() -> None:
     last = _slots(2, 0, 25)
     proof = STORAGE_TRIES[2].proof(ZERO) + STORAGE_TRIES[2].proof(last[-1][0])
     assert verify_storage_ranges(ROOTS, b"", [_slots(0), _slots(1), last], proof) is True
+
+
+def test_ranges_given_as_tuples() -> None:
+    # The extension reads a tuple wherever it reads a list, inside the ranges too.
+    last = _slots(2, 0, 25)
+    proof = STORAGE_TRIES[2].proof(ZERO) + STORAGE_TRIES[2].proof(last[-1][0])
+    ranges = (tuple(_slots(0)), tuple(_slots(1)), tuple(last))
+    assert _native.snap_verify_storage_ranges(tuple(ROOTS), b"", ranges, tuple(proof)) is True
 
 
 def test_fewer_ranges_than_accounts() -> None:
