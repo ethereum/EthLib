@@ -8,7 +8,7 @@ public import VCVio.OracleComp.SimSemantics.StateT.Basic
 /-!
 # Unforgeability of signature aggregation
 
-The game is inspired by Definition 9 of [Hofheinz et al.](https://eprint.iacr.org/2026/723).
+The games are inspired by Definition 9 of [Hofheinz et al.](https://eprint.iacr.org/2026/723).
 -/
 
 @[expose] public section
@@ -17,87 +17,122 @@ open OracleComp OracleSpec ENNReal
 
 namespace EthLib.Cryptography.Aggregation
 
-/-- The interface of the signing oracle.
-
-A query is a context and a message.
-
-The answer is a signature, or nothing when the oracle refuses the query. -/
-abbrev SigningSpec (S : Scheme) :=
-  S.SignContext × S.Message →ₒ Option S.Signature
-
-/-- An adversary of the unforgeability game.
+/-- An adversary that may query a signing oracle with the given interface.
 
 It reads the parameters and the honest public key.
 
 It may draw random coins and ask the signing oracle.
 
 It outputs a list of claims with a signature. -/
-structure Adversary (S : Scheme) where
+structure Adversary (S : Scheme) {ι : Type} (spec : OracleSpec ι) where
   /-- The adversary's computation. -/
-  run : S.Params → S.PublicKey →
-    OracleComp (unifSpec + SigningSpec S) (List S.Claim × S.Signature)
+  run : S.Params → S.PublicKey → OracleComp (unifSpec + spec) (List S.Claim × S.Signature)
 
-/-- The signing oracle of a secret key of a kind.
+/-- A signing oracle with the given interface.
 
-Its state is the list of queries it answered, each a context and a message. -/
-def signingOracle (S : Scheme) [DecidableEq S.SignContext] (par : S.Params)
-    (kind : S.KeyKind) (sk : S.SecretKey) :
-    QueryImpl (SigningSpec S) (StateT (List (S.SignContext × S.Message)) ProbComp) :=
-  fun (ctx, m) => do
-    let answered ← get
-    -- A stateful key signs at most once in each context:
-    -- - the oracle refuses a query whose context it already signed in;
-    -- - it records nothing for a refused query.
+Its state is the list of claims it signed, in the order of the queries. -/
+abbrev SigningOracle (S : Scheme) {ι : Type} (spec : OracleSpec ι) :=
+  QueryImpl spec (StateT (List S.Claim) ProbComp)
+
+/-- The forgery experiment that both unforgeability games share. -/
+noncomputable def forgeryExperiment (S : Scheme) [DecidableEq S.PublicKey] [DecidableEq S.Epoch]
+    [DecidableEq S.Message] {ι : Type} {spec : OracleSpec ι} (pk : S.PublicKey)
+    (oracle : SigningOracle S spec) (A : Adversary S spec) : ProbComp Bool := do
+  -- Run the adversary on the parameters and the honest public key:
+  -- - its random coins pass through unchanged;
+  -- - its signing queries go to the oracle, which starts with no signed claim.
+  let ((claims, σ), signed) ←
+    (simulateQ (QueryImpl.ofLift unifSpec (StateT (List S.Claim) ProbComp) + oracle)
+      (A.run S.setup pk)).run []
+  -- A claim is fresh when the oracle never signed it:
+  -- - a claim on the same message in another epoch is fresh;
+  -- - a claim whose kind does not match the honest key is fresh, since no query signs it;
+  -- - a query the oracle refused signed nothing.
+  let fresh (c : S.Claim) : Bool := !signed.contains c
+  -- The adversary wins when two conditions hold:
+  -- - the signature verifies for its claims;
+  -- - one claim names the honest public key and is fresh.
+  return S.verify S.setup claims σ && claims.any fun c => c.publicKey == pk && fresh c
+
+/-- The interface of the stateless signing oracle: it signs any message. -/
+abbrev StatelessSigningSpec (S : Scheme) :=
+  S.Message →ₒ S.Signature
+
+/-- The signing oracle of a stateless key pair. -/
+def statelessOracle (S : Scheme) (pk : S.PublicKey) (sk : S.SecretKey) :
+    SigningOracle S (StatelessSigningSpec S) :=
+  fun m => do
+    -- A stateless key may sign any number of messages, so the oracle never refuses.
     --
-    -- A stateless key signs every query, so its oracle never refuses.
-    if S.stateful kind && answered.any (·.1 == ctx) then
+    -- It records the claim that the signature covers.
+    modify (· ++ [.stateless pk m])
+    return S.signStateless S.setup sk m
+
+/-- The interface of the epoch-based signing oracle.
+
+A query is an epoch and a message.
+
+The answer is a signature, or nothing when the oracle refuses the query. -/
+abbrev EpochSigningSpec (S : Scheme) :=
+  S.Epoch × S.Message →ₒ Option S.Signature
+
+/-- The signing oracle of an epoch-based key pair. -/
+def epochOracle (S : Scheme) [DecidableEq S.Epoch] (pk : S.PublicKey) (sk : S.SecretKey) :
+    SigningOracle S (EpochSigningSpec S) :=
+  fun (epoch, m) => do
+    let signed ← get
+    -- The key signs at most once in each epoch:
+    -- - the oracle refuses a query for an epoch it already signed in;
+    -- - it records nothing for a refused query.
+    if signed.any (·.epoch? == some epoch) then
       return none
     else
-      -- Otherwise it signs, and records the query as answered.
-      set (answered ++ [(ctx, m)])
-      return some (S.sign par sk ctx m)
+      -- Otherwise it signs, and records the claim that the signature covers.
+      set (signed ++ [.epochBased pk epoch m])
+      return some (S.signForEpoch S.setup sk epoch m)
 
-/-- The unforgeability game for an honest key of a given kind, in the chosen-key model.
+/-- The unforgeability game of a stateless honest key, in the chosen-key model.
 
-One key is honest, and the adversary chooses every other key.
+One key is honest, and the adversary chooses every other key. -/
+noncomputable def statelessGame (S : Scheme) [DecidableEq S.PublicKey] [DecidableEq S.Epoch]
+    [DecidableEq S.Message] [SampleableType S.StatelessSeed]
+    (A : Adversary S (StatelessSigningSpec S)) : ProbComp Bool := do
+  -- Step 1: draw a uniform seed, and generate the honest stateless key pair.
+  let seed ← $ᵗ S.StatelessSeed
+  let (pk, sk) := S.genStateless S.setup seed
+  -- Step 2: run the forgery experiment with the stateless signing oracle.
+  forgeryExperiment S pk (statelessOracle S pk sk) A
 
-It departs from the paper in three ways:
-- the forgery is a list of claims, because signers may sign different messages and contexts;
-- a stateful key signs at most once in each context, and freshness is per context and message;
-- the parameters are fixed once for the scheme, where the paper draws them at random. -/
-noncomputable def unforgeabilityGame (S : Scheme) [DecidableEq S.PublicKey]
-    [DecidableEq S.SignContext] [DecidableEq S.Message] (kind : S.KeyKind)
-    [SampleableType (S.KeyGenInput kind)] (A : Adversary S) : ProbComp Bool := do
-  -- Step 1: read the public parameters once, and pass the same value to every algorithm.
-  let par := S.setup
-  -- Step 2: draw the input of key generation for the kind uniformly, such as a uniform seed.
-  --
-  -- The kind is a parameter, so a security bound holds for each kind on its own.
-  let input ← $ᵗ S.KeyGenInput kind
-  -- Step 3: generate the honest key pair.
-  let (pk, sk) := S.gen par kind input
-  -- Step 4: run the adversary on the parameters and the honest public key:
-  -- - its random coins pass through unchanged;
-  -- - its signing queries go to the honest signer, which starts with no answered query.
-  let ((claims, σ), answered) ←
-    (simulateQ (QueryImpl.ofLift unifSpec
-        (StateT (List (S.SignContext × S.Message)) ProbComp) + signingOracle S par kind sk)
-      (A.run par pk)).run []
-  -- A claim is fresh when the oracle never signed its message in its context:
-  -- - a signature on the same message in another context does not make it stale;
-  -- - a query the oracle refused does not make it stale either.
-  let fresh (ctx : S.SignContext) (m : S.Message) : Bool := !answered.contains (ctx, m)
-  -- Step 5: the adversary wins when two conditions hold:
-  -- - the signature verifies for its claims;
-  -- - one claim pairs the honest public key with a fresh context and message.
-  return S.verify par claims σ && claims.any fun (key, ctx, m) => key == pk && fresh ctx m
+/-- The unforgeability game of an epoch-based honest key, in the chosen-key model.
 
-/-- The advantage of an adversary: the probability that it wins the unforgeability game.
+One key is honest, and the adversary chooses every other key. -/
+noncomputable def epochGame (S : Scheme) [DecidableEq S.PublicKey] [DecidableEq S.Epoch]
+    [DecidableEq S.Message] [SampleableType S.EpochSeed]
+    (A : Adversary S (EpochSigningSpec S)) : ProbComp Bool := do
+  -- Step 1: draw a uniform seed, and generate the honest epoch-based key pair.
+  let seed ← $ᵗ S.EpochSeed
+  let (pk, sk) := S.genEpochBased S.setup seed
+  -- Step 2: run the forgery experiment with the epoch-based signing oracle.
+  forgeryExperiment S pk (epochOracle S pk sk) A
 
-The adversary is not bounded in time, so a security theorem bounds it by a reduction. -/
-noncomputable def unforgeabilityAdvantage (S : Scheme) [DecidableEq S.PublicKey]
-    [DecidableEq S.SignContext] [DecidableEq S.Message] (kind : S.KeyKind)
-    [SampleableType (S.KeyGenInput kind)] (A : Adversary S) : ℝ≥0∞ :=
-  Pr{let won ← unforgeabilityGame S kind A}[won = true]
+/-- The advantage of an adversary against a stateless honest key.
+
+The adversary is bounded neither in time nor in signing queries.
+
+A security theorem therefore bounds the advantage by a reduction, under a bound on the queries. -/
+noncomputable def statelessAdvantage (S : Scheme) [DecidableEq S.PublicKey]
+    [DecidableEq S.Epoch] [DecidableEq S.Message] [SampleableType S.StatelessSeed]
+    (A : Adversary S (StatelessSigningSpec S)) : ℝ≥0∞ :=
+  Pr{let won ← statelessGame S A}[won = true]
+
+/-- The advantage of an adversary against an epoch-based honest key.
+
+The adversary is bounded neither in time nor in signing queries.
+
+A security theorem therefore bounds the advantage by a reduction, under a bound on the queries. -/
+noncomputable def epochAdvantage (S : Scheme) [DecidableEq S.PublicKey] [DecidableEq S.Epoch]
+    [DecidableEq S.Message] [SampleableType S.EpochSeed]
+    (A : Adversary S (EpochSigningSpec S)) : ℝ≥0∞ :=
+  Pr{let won ← epochGame S A}[won = true]
 
 end EthLib.Cryptography.Aggregation
