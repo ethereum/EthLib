@@ -785,7 +785,7 @@ theorem goodW_pure (hw : w ≤ 1) (L : QueryLog SigningSpec) (forgery : Forgery)
   intro budget s P Ms d R hprep hP hM hD hC
   have h := goodO_pure (H := Empty) parameter data w b0 Fail Qtot Lmax tg initial model hw L
       forgery verified budget s P Ms d R
-    hprep hP hM hD (countInvL_of_countInv parameter data hC)
+    hprep hP hM hD (hC.countInvL)
   have hflag : expectedFlagged tg initial model
       (pure (forgery, L, verified) : OracleComp CostSpec _) budget s = 0 := by
     unfold expectedFlagged
@@ -848,40 +848,20 @@ theorem goodW_sign (hparse : ∀ p call, model.parse (pblk parameter data p call
         exact bot_le
     | some r =>
         rw [interpThen_some tg initial model next budget o1 r hres, OracleComp.tsum_prEvent_map_mul]
-        obtain ⟨hprep', hP', hM', hD', hC', _⟩ :=
-            sign_paramsS tg initial model Fail Qtot hparse (hfail m)
-          budget s P Ms d R hprep hP hM hD hC o1 ho1 r hres
+        obtain ⟨hprep', hP', hM', hD', _⟩ :=
+            sign_paramsS tg initial model Fail hparse (hfail m)
+          budget s P Ms d R hprep hP hM hD o1 ho1 r hres
+        have hC' := countInv_sign tg initial model Qtot budget s hC o1 ho1
         have hIH := h r (budget - traceCost o1.1.2.2.1) o1.2 _ _ _ _ hprep' hP' hM' hD' hC'
-        have hpot := sign_pointO tg initial model parameter data w b0 Fail Qtot m hparse
+        have hpot := sign_pointO tg initial model parameter data w b0 Fail m hparse
             (hfail m) hw
-          budget budget s P Ms L d R hprep hP hM hD hC o1 ho1 r hres
+          budget budget s P Ms L d R hprep hP hM hD o1 ho1 r hres
               (Nat.sub_le budget (traceCost o1.1.2.2.1))
         have hlam : lam Lmax (livePairs (L ++ [⟨m, r⟩])
             (newPairs parameter data m s o1.2 ++ P)).length
-            (budget - traceCost o1.1.2.2.1) ≤ lam Lmax ℓ budget := by
-          refine lam_mono ?_ (Nat.sub_le _ _)
-          unfold livePairs
-          rw [List.filter_append]
-          have hnew : (newPairs parameter data m s o1.2).filter
-              (fun q => decide (MsgLive (L ++ [⟨m, r⟩]) q.1)) = [] := by
-            refine List.filter_eq_nil_iff.2 fun q hq => ?_
-            obtain ⟨hqm, _, _⟩ := (mem_newPairs parameter data m s).1 hq
-            simp only [decide_eq_true_eq, msgLive_append, not_and, not_not]
-            exact fun _ => hqm
-          rw [hnew, List.nil_append]
-          refine (List.Sublist.length_le ?_)
-          refine List.monotone_filter_right _ fun q hq => ?_
-          simp only [decide_eq_true_eq, msgLive_append] at hq ⊢
-          exact hq.1
-        have heq : ∀ o2 : Run HashInput Coordinate HiddenBridge.Outcome × State,
-            finalValue parameter data tg initial R
-              ((o2.1.1, o1.1.2.1 ++ o2.1.2.1, o1.1.2.2.1 ++ o2.1.2.2.1, o1.1.2.2.2 ++ o2.1.2.2.2),
-                  o2.2) =
-            finalValue parameter data tg initial (R ++ o1.1.2.1) o2 := by
-          intro o2
-          unfold finalValue
-          simp only [List.append_assoc]
-        simp only [heq]
+            (budget - traceCost o1.1.2.2.1) ≤ lam Lmax ℓ budget :=
+          lam_mono livePairs_append_sign_length_le (Nat.sub_le _ _)
+        simp only [finalValue_interpThen_append]
         refine le_trans hIH (add_le_add (mul_le_mul' le_rfl ?_) ?_)
         · unfold potO
           exact add_le_add hpot hlam

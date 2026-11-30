@@ -447,6 +447,16 @@ noncomputable def finalValue (R : List Coordinate)
         ¬Realized tg initial out.2
     then 1 else 0
 
+/-- After a first run, the final value of the rest reads the first reveals with the earlier ones. -/
+theorem finalValue_interpThen_append {α : Type} (R : List Coordinate)
+    (o1 : Run HashInput Coordinate α × State)
+    (o2 : Run HashInput Coordinate HiddenBridge.Outcome × State) :
+    finalValue parameter data tg initial R
+        ((o2.1.1, o1.1.2.1 ++ o2.1.2.1, o1.1.2.2.1 ++ o2.1.2.2.1, o1.1.2.2.2 ++ o2.1.2.2.2), o2.2) =
+      finalValue parameter data tg initial (R ++ o1.1.2.1) o2 := by
+  unfold finalValue
+  simp only [List.append_assoc]
+
 /-- For every message, the cached index blocks plus the remaining budget are at most the total. -/
 def CountInv (s : State) (budget : ℕ) : Prop :=
   ∀ m : Message, cachedCount parameter data m s + budget ≤ Qtot
