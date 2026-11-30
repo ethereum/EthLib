@@ -332,9 +332,9 @@ private theorem blockKeeps_slashValidator {slashedIndex : ValidatorIndex}
     (blockKeeps_decreaseBalance run.loweredOk).trans <|
     (blockKeeps_increaseBalance run.raisedOk).trans <|
     (blockKeeps_increaseBalance run.lastOk).trans ?_
-  subst done
-  unfold SlashValidatorRun.result
-  split <;> exact BlockKeeps.refl _
+  obtain ⟨writes, written⟩ := run.result_writes
+  rw [done, written]
+  exact BlockKeeps.refl _
 
 /-! ## Deposits -/
 

@@ -341,8 +341,9 @@ private theorem slashValidator {i : ValidatorIndex} {v : Validator}
     ((decreaseBalance run.loweredOk).trans
       ((increaseBalance run.raisedOk).trans (increaseBalance run.lastOk)))
   apply (first.trans second).trans
-  unfold SlashValidatorRun.result
-  split <;> exact of_data
+  obtain ⟨writes, written⟩ := run.result_writes
+  rw [written]
+  exact of_data
 
 private theorem processProposerSlashing {slashing : ProposerSlashing}
     (ok : Consensus.processProposerSlashing config checks state slashing = .ok after) :

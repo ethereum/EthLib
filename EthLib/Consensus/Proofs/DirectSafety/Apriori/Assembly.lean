@@ -2166,12 +2166,7 @@ private theorem SlashStep.slashValidator {fork : Fork} {electra : .pectra ≤ fo
   have raise : SlashStep electra run.lowered run.raised :=
     .setBalance raisedSet lower.1.2.2.2.2.2.2
   have pay : SlashStep electra run.raised run.last := .setBalance lastSet raise.1.2.2.2.2.2.2
-  have final : t = run.last := by
-    rw [done, SlashValidatorRun.result]
-    split
-    · rename_i gloas
-      exact absurd gloas (Nat.not_le_of_gt early)
-    · rfl
+  have final : t = run.last := done.trans (run.result_eq_last_of_lt_gloas early)
   subst final
   exact (SlashStep.trans ⟨quiet.1, quiet.2.2.1, quiet.2.2.2.1, quiet.2.2.2.2.1,
     by rw [quiet.2.1]⟩ mark).trans (slashed.trans (lower.trans (raise.trans pay)))

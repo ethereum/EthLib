@@ -420,8 +420,9 @@ private theorem lives_slashValidator {slashedIndex : ValidatorIndex}
     {whistleblowerIndex : Option ValidatorIndex}
     (computed : slashValidator config s slashedIndex whistleblowerIndex = .ok t) : Lives s t := by
   obtain ⟨run, done⟩ := slashValidator_ok computed
-  have same := (slashValidator_last (last := run.last) (after := t) (index := slashedIndex)
-    (by subst done; rfl)).1.trans ((increaseBalance_validators run.lastOk).trans
+  obtain ⟨writes, written⟩ := run.result_writes
+  have kept : t.validators = run.last.validators := by rw [done, written]
+  have same := kept.trans ((increaseBalance_validators run.lastOk).trans
     ((increaseBalance_validators run.raisedOk).trans (decreaseBalance_validators run.loweredOk)))
   have later :
       run.validator.withdrawableEpoch ≤ max run.validator.withdrawableEpoch run.withdrawable := by
@@ -909,10 +910,9 @@ private theorem credentials_slashValidator {u w : BeaconState preset fork}
   obtain ⟨later, laterRead, laterSame⟩ :=
     credentials_setValidator run.validatorOk run.markedOk rfl j middle middleRead
   have registry : w.validators = run.marked.validators := by
-    have cancelled := slashValidator_last (last := run.last) (after := w) (index := index)
-      (by subst done; rfl)
-    rw [cancelled.1, increaseBalance_validators run.lastOk, increaseBalance_validators run.raisedOk,
-      decreaseBalance_validators run.loweredOk]
+    obtain ⟨writes, written⟩ := run.result_writes
+    rw [done, written, increaseBalance_validators run.lastOk,
+      increaseBalance_validators run.raisedOk, decreaseBalance_validators run.loweredOk]
   refine ⟨later, ?_, laterSame.trans middleSame⟩
   rw [registry]
   exact getValidator_eq_ok_iff.mp laterRead
@@ -965,8 +965,8 @@ private theorem ledger_slashValidator {r u w : BeaconState preset fork} {index :
         (run.validator.effectiveBalance /
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT).toNat - run.reward.toNat :=
     UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr shareLe)
-  have cancelled := (slashValidator_last (last := run.last) (after := w) (index := index)
-    (by subst final; rfl)).2
+  obtain ⟨writes, written⟩ := run.result_writes
+  have cancelled : w.balances = run.last.balances := by rw [final, written]
   have point (v : ValidatorIndex) :
       actualBalanceAt ⟨fork, w⟩ v.toNat =
         (actualBalanceAt ⟨fork, u⟩ v.toNat - if v = index then

@@ -192,7 +192,7 @@ theorem slashValidator_eq_cancelProposerPayments {gloas : .glamsterdam ≤ fork}
     (computed : slashValidator config state slashedIndex whistleblowerIndex = .ok after) :
     ∃ last proposer, BuilderFrame state last ∧
       after = Consensus.cancelProposerPayments last gloas proposer := by
-  obtain ⟨run, rfl⟩ := slashValidator_ok computed
+  obtain ⟨run, done⟩ := slashValidator_ok computed
   have loweredFrame : BuilderFrame run.marked run.lowered := by
     refine BuilderFrame.trans ?_ (builderFrame_decreaseBalance run.loweredOk)
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -201,8 +201,19 @@ theorem slashValidator_eq_cancelProposerPayments {gloas : .glamsterdam ≤ fork}
       (builderFrame_setValidator run.markedOk).trans <|
       loweredFrame.trans <|
       (builderFrame_increaseBalance run.raisedOk).trans (builderFrame_increaseBalance run.lastOk)
-  rw [SlashValidatorRun.result, dite_eq_left gloas]
-  exact ⟨run.last, _, frame, rfl⟩
+  -- The witness is the result with the payments from before the slashing.
+  refine ⟨{ after with builderPendingPayments := state.builderPendingPayments }, slashedIndex,
+    ?_, ?_⟩
+  · -- The writes after the whistleblower is paid keep the builder fields other than the payments.
+    obtain ⟨writes, written⟩ := run.result_writes
+    rw [done, written]
+    exact ⟨frame.slot, frame.headerSlot, frame.builders, rfl, frame.withdrawals, frame.bid⟩
+  -- The result cancels the payments of the state for the blocks of the slashed validator.
+  · have cancelled : after.builderPendingPayments = fun _ => .ofVector
+        ((state.builderPendingPayments gloas).elements.map fun payment =>
+          if payment.proposerIndex = slashedIndex then .empty else payment) :=
+      funext fun _ => slashValidator_payments gloas computed
+    simp only [Consensus.cancelProposerPayments, ← cancelled]
 
 /-- From Gloas, slashing a validator keeps the builder debt invariant. -/
 theorem BuilderDebtCovered.slashValidator {gloas : .glamsterdam ≤ fork}

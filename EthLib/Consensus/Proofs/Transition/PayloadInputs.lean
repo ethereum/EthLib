@@ -128,11 +128,9 @@ theorem payloadInputs_slashValidator {slashedIndex : ValidatorIndex}
   obtain ⟨run, done⟩ := slashValidator_ok computed
   -- The last step changes at most the builder payments, which are not an input of a payload.
   have cancelled : PayloadInputs run.last after := by
-    subst done
-    unfold SlashValidatorRun.result
-    split
-    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · exact PayloadInputs.refl _
+    obtain ⟨writes, written⟩ := run.result_writes
+    rw [done, written]
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   refine (payloadInputs_initiateValidatorExit run.exitedOk).trans <|
     ((payloadInputs_setValidator run.markedOk).trans ?_).trans <|
     (payloadInputs_decreaseBalance run.loweredOk).trans <|

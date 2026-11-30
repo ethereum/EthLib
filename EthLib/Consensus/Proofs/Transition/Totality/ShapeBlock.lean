@@ -150,8 +150,9 @@ private theorem Kept.slash {i : ValidatorIndex} {whistleblower : Option Validato
       ((Kept.decrease run.loweredOk).trans
         ((Kept.increase run.raisedOk).trans (Kept.increase run.lastOk)))
   refine (first.trans second).trans ?_
-  unfold SlashValidatorRun.result
-  split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨writes, written⟩ := run.result_writes
+  rw [written]
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem Kept.proposerSlashing {slashing : ProposerSlashing}
     (ok : processProposerSlashing config checks s slashing = .ok t) : Kept s t := by
