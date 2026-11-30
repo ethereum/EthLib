@@ -27,6 +27,10 @@ from .catalogue import Case
 BridgeChild: TypeAlias = Callable[[str], tuple[Path, list[subprocess.Popen[bytes]]]]
 
 # The fixtures come from the execution release pinned in tests/sources.toml.
+VALUE_MOVING_TRANSACTIONS = (
+    "fixtures/state_tests/for_amsterdam/amsterdam/eip2780_reduce_intrinsic_tx_gas/"
+    "value_moving_transactions"
+)
 SLOAD = (
     "fixtures/state_tests/for_amsterdam/amsterdam/eip8038_state_access_gas_cost_increase/sload_gas"
 )
@@ -714,6 +718,48 @@ def test_cli_reports_legacy_receipt_mismatch(
         "block receipt 0 bytes differ |"
     )
     assert failure in capsys.readouterr().out.splitlines()
+
+
+@pytest.mark.archive(
+    catalogue.EXECUTION,
+    f"{VALUE_MOVING_TRANSACTIONS}/value_contract_creation_tx.json",
+    f"{VALUE_MOVING_TRANSACTIONS}/value_moving_transactions.json",
+)
+@pytest.mark.parametrize(
+    ("test_name", "variant", "base"),
+    [
+        # The first two fixtures send value in a creation and in a self-call.
+        ("value_contract_creation_tx", "success-non-zero_value", "creation"),
+        ("value_moving_transactions", "non-zero_value-recipient_type_RecipientType.SELF", "self"),
+        (
+            "value_moving_transactions",
+            "zero_value-recipient_type_RecipientType.EOA",
+            "other-no-value",
+        ),
+        (
+            "value_moving_transactions",
+            "non-zero_value-recipient_type_RecipientType.EOA",
+            "other-value",
+        ),
+    ],
+)
+def test_pinned_intrinsic_base_cases(
+    archive: Path, observer: gas_coverage.Request, test_name: str, variant: str, base: str
+) -> None:
+    case = Case(
+        "execution-spec-tests",
+        "",
+        "Amsterdam",
+        "state_test",
+        "tests/amsterdam/eip2780_reduce_intrinsic_tx_gas/test_value_moving_transactions.py"
+        f"::test_{test_name}[fork_Amsterdam-state_test-{variant}]",
+        f"{VALUE_MOVING_TRANSACTIONS}/{test_name}.json",
+    )
+    counts = gas_coverage.replay_state(archive, case, observer)["glamsterdam"]
+    assert counts.state_transactions == 1
+    assert {
+        rule: n for rule, n in counts.gas_rules.items() if rule.startswith("transaction.base.")
+    } == {f"transaction.base.{base}": 1}
 
 
 @pytest.mark.archive(catalogue.EXECUTION, SLOAD)
