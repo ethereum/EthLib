@@ -114,4 +114,22 @@ theorem search_targets_empty_or_miss (f : QueryImpl HashSpec Id) (parameter : Pu
     rw [ite_eq_left hexempt']
     exact Finset.notMem_empty _
 
+/-- Every query of a key's counter search is one of its trials. -/
+theorem allQueriesSatisfy_search (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
+    (leaf : LeafIndex) (message : HashInput) (good : HashInput → Prop)
+    (hgood : ∀ start, good (encodeInput parameter lay tree leaf message start)) :
+    ∀ attempts start,
+      (search parameter lay tree leaf message attempts start).AllQueriesSatisfy good
+  | 0, _ => by
+      rw [ReferenceChoice.search]
+      exact allQueriesSatisfy_pure _ _
+  | attempts + 1, start => by
+      rw [search, encode, tweakableHash, bind_assoc, bind_assoc]
+      refine (allQueriesSatisfy_query_bind_iff _ _ _).2 ⟨hgood start, fun output => ?_⟩
+      rw [pure_bind, pure_bind]
+      cases TargetSum.decodeDigest (truncateHash output) with
+      | none =>
+          exact allQueriesSatisfy_search parameter lay tree leaf message good hgood attempts _
+      | some encoding => exact allQueriesSatisfy_pure _ _
+
 end SphincsSecurity.Security.ReferenceChoice

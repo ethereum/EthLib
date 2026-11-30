@@ -29,7 +29,9 @@ from consensus.test_operations import HANDLERS as OPERATIONS, runs as runs_opera
 from consensus.test_rewards import HANDLERS as REWARDS, runs as runs_rewards
 from consensus.test_transition import GROUPS as TRANSITION_GROUPS, runs as runs_transition
 from engine.cases import EXCEPTIONS as ENGINE_EXCEPTIONS
+from ethlib.serialization.rlp import Item
 from raising import raises_shape
+from rlp_items import as_int, as_list
 from transactions.expected_errors import expected_template
 from transactions.test_inclusion_archive import names_in_block
 from transactions.test_transactions import CHAIN_ID, FORK_OF_NETWORK
@@ -366,9 +368,10 @@ def chain_of(fixture: dict) -> tuple[dict, list]:
     return config, activations
 
 
-def active_fork(activations: list, header: list) -> str:
+def active_fork(activations: list, header: list[Item]) -> str:
     """The fork of a header: the last one whose activation its number or its time reached."""
-    number, timestamp = int.from_bytes(header[8], "big"), int.from_bytes(header[11], "big")
+    number = as_int(header[8])
+    timestamp = as_int(header[11])
     reached = [
         fork for fork, kind, n in activations if (number if kind == "block" else timestamp) >= n
     ]
@@ -408,7 +411,7 @@ def check_blockchain_test(
     fixture = _fixtures(root / case.path)[case.id]
     config, activations = chain_of(fixture)
     seal = fixture.get("sealEngine", "NoProof") != "NoProof"
-    genesis = rlp.decode(_hex(fixture["genesisRLP"]))[0]
+    genesis = as_list(rlp.decode(_hex(fixture["genesisRLP"])), 0)
     recent = [(active_fork(activations, genesis), rlp.encode(genesis), [])]
     # The genesis block follows from the fields of its header that the chain chooses, and the state.
     assert genesis_of(recent[0][0], fixture["genesisBlockHeader"], fixture["pre"]) == _hex(
@@ -419,10 +422,11 @@ def check_blockchain_test(
         raw = _hex(block["rlp"])
         expected = block.get("expectException")
         try:
-            item = rlp.decode(raw)
-            fork = active_fork(activations, item[0])
+            item = as_list(rlp.decode(raw))
+            fork = active_fork(activations, as_list(item[0]))
         except (IndexError, TypeError, ValueError):
             # A block whose header cannot be read is invalid.
+            # A part of the wrong shape cannot be read either: the helpers raise TypeError for it.
             assert expected, block
             # The block has no readable number or timestamp, so it runs at the fork of the head.
             # That fork sets how many parts the decoder expects, and so the error it reports.
@@ -437,7 +441,9 @@ def check_blockchain_test(
             )
             continue
         state = transition(config, state, recent, fork, raw, seal, block.get("receipts"))
-        recent = (recent + [(fork, rlp.encode(item[0]), [rlp.encode(o) for o in item[2]])])[-256:]
+        recent = (
+            recent + [(fork, rlp.encode(item[0]), [rlp.encode(o) for o in as_list(item[2])])]
+        )[-256:]
     assert "0x" + keccak256(recent[-1][1]).hex() == fixture["lastblockhash"]
 
 
@@ -531,7 +537,7 @@ def _engine_payload(fixture: dict, payload: dict, state: bytes, recent: list) ->
         assert status["latestValidHash"] == payload["params"][0]["blockHash"]
         # A valid payload gives its header and the accounts after it.
         header, accounts = cast(bytes, header), cast(bytes, accounts)
-        fork = active_fork(chain_of(fixture)[1], rlp.decode(header))
+        fork = active_fork(chain_of(fixture)[1], as_list(rlp.decode(header)))
         return "valid", accounts, (recent + [(fork, header, [])])[-256:]
     names = expected.split("|")
     code, _, message = status["validationError"].partition(": ")
@@ -553,7 +559,7 @@ def _start(pre: dict, genesis: dict, fork: str) -> tuple[bytes, bytes]:
     """The state of a chain before its first payload, and the header of its genesis block."""
     from ethlib.serialization import rlp
 
-    return pre_state(pre), rlp.encode(rlp.decode(genesis_of(fork, genesis, pre))[0])
+    return pre_state(pre), rlp.encode(as_list(rlp.decode(genesis_of(fork, genesis, pre)))[0])
 
 
 # The fixtures of a group of blockchain_test_engine_x share one state, of up to 14 MB of JSON.
@@ -576,7 +582,7 @@ def _engine_genesis(
 
     header = _header_of_json(genesis)
     assert "0x" + keccak256(header).hex() == genesis["hash"]
-    fork = active_fork(chain_of(fixture)[1], rlp.decode(header))
+    fork = active_fork(chain_of(fixture)[1], as_list(rlp.decode(header)))
     state, computed = start(fork) if start else _start(pre, genesis, fork)
     assert computed == header
     return fork, state, header

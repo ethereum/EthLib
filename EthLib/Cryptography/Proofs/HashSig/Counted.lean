@@ -69,6 +69,27 @@ theorem simulate_withCost {m : Type → Type} [Monad m] [LawfulMonad m]
         WriterT.run_bind, WriterT.run_liftM, WriterT.run_tell, map_eq_bind_pure_comp, bind_assoc]
       rfl
 
+omit [DecidablePred selected] in
+/-- Let a cost writer over a log writer answer each query as a log writer over a cost writer.
+
+Then the two answer every computation alike, up to the order of their outputs. -/
+theorem simulateQ_writer_swap {m : Type → Type} [Monad m] [LawfulMonad m] {ω : Type}
+    [EmptyCollection ω] [Append ω] [LawfulAppend ω]
+    (A : QueryImpl spec (AddWriterT Nat (WriterT ω m)))
+    (B : QueryImpl spec (WriterT ω (AddWriterT Nat m)))
+    (h : ∀ t, (A t).run.run = (fun r => ((r.1.1, r.2), r.1.2)) <$> (B t).run.run)
+    (computation : OracleComp spec Result) :
+    (simulateQ A computation).run.run =
+      (fun r => ((r.1.1, r.2), r.1.2)) <$> (simulateQ B computation).run.run := by
+  induction computation using OracleComp.inductionOn with
+  | pure value =>
+      simp only [simulateQ_pure]
+      exact (map_pure (f := m) (fun r : (Result × ω) × Multiplicative Nat => ((r.1.1, r.2), r.1.2))
+        ((value, ∅), (1 : Multiplicative Nat))).symm
+  | query_bind t next ih =>
+      simp only [simulateQ_bind, simulateQ_spec_query, WriterT.run_bind, WriterT.run_map, h, ih,
+        map_bind, bind_map_left, Functor.map_map]
+
 /-- Forgetting the count gives the computation back. -/
 theorem counted_forget (computation : OracleComp spec Result) :
     Prod.fst <$> counted selected computation = computation := by
@@ -76,6 +97,12 @@ theorem counted_forget (computation : OracleComp spec Result) :
   | pure result => simp only [counted_pure, map_pure]
   | query_bind input next ih =>
       simp only [counted_query_bind, map_bind, bind_pure_comp, Functor.map_map, ih]
+
+/-- Counting the queries keeps every bound on them. -/
+theorem isQueryBoundP_counted_iff {P : Index → Prop} [DecidablePred P] {n : ℕ}
+    (computation : OracleComp spec Result) :
+    (counted selected computation).IsQueryBoundP P n ↔ computation.IsQueryBoundP P n :=
+  isQueryBoundP_iff_of_map_eq (counted_forget selected computation)
 
 /-- The count of a sequence is the sum of the counts of its two parts. -/
 theorem counted_bind (computation : OracleComp spec Result)
@@ -97,6 +124,54 @@ theorem counted_map (computation : OracleComp spec Result) (f : Result → Next)
       (bind_pure_comp f computation).symm,
     counted_bind]
   simp only [counted_pure, Nat.add_zero, bind_pure_comp, map_pure]
+
+/-- A computation with at most `n` selected queries on every path counts at most `n`. -/
+theorem counted_le_of_isQueryBoundP (computation : OracleComp spec Result) (n : Nat)
+    (h : computation.IsQueryBoundP selected n) :
+    ∀ result ∈ support (counted selected computation), result.2 ≤ n := by
+  induction computation using OracleComp.inductionOn generalizing n with
+  | pure value =>
+      intro result hresult
+      rw [counted_pure, support_pure, Set.mem_singleton_iff] at hresult
+      rw [hresult]
+      exact Nat.zero_le _
+  | query_bind input next ih =>
+      rw [isQueryBoundP_query_bind_iff] at h
+      intro result hresult
+      rw [counted_query_bind, mem_support_bind_iff] at hresult
+      obtain ⟨answer, _, hresult⟩ := hresult
+      rw [mem_support_bind_iff] at hresult
+      obtain ⟨tail, htail, hresult⟩ := hresult
+      rw [support_pure, Set.mem_singleton_iff] at hresult
+      have := ih answer _ (h.2 answer) tail htail
+      rw [hresult]
+      by_cases hsel : selected input
+      · simp only [hsel, ↓reduceIte] at this ⊢
+        rcases h.1 with hnot | hpos
+        · exact absurd hsel hnot
+        · omega
+      · simp only [hsel, ↓reduceIte] at this ⊢
+        omega
+
+omit [DecidablePred selected] in
+/-- An output of a computation run through a writer handler is an output of the computation. -/
+theorem fst_mem_support_simulateQ_writerT {ι' ω : Type} {spec' : OracleSpec ι'}
+    [EmptyCollection ω] [Append ω] [LawfulAppend ω]
+    (impl : QueryImpl spec (WriterT ω (OracleComp spec'))) (computation : OracleComp spec Result) :
+    ∀ result ∈ support (simulateQ impl computation).run, result.1 ∈ support computation := by
+  induction computation using OracleComp.inductionOn with
+  | pure value =>
+      intro result hresult
+      simp only [simulateQ_pure, WriterT.run_pure', support_pure, Set.mem_singleton_iff] at hresult
+      rw [hresult]
+      exact mem_support_pure_iff _ _ |>.2 rfl
+  | query_bind input next ih =>
+      intro result hresult
+      rw [simulateQ_bind, WriterT.run_bind', mem_support_bind_iff] at hresult
+      obtain ⟨first, _, hresult⟩ := hresult
+      rw [support_map] at hresult
+      obtain ⟨tail, htail, rfl⟩ := hresult
+      exact (mem_support_bind_iff _ _ _).2 ⟨first.1, mem_support_query _ _, ih first.1 tail htail⟩
 
 /-! ## The hash calls of a computation over coins and a hash oracle -/
 

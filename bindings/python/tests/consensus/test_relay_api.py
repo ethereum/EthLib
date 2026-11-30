@@ -795,6 +795,7 @@ def test_sort_delivered_compares_numbers():
 
 def test_sort_delivered_refuses_another_order():
     with raises(SszError, "unknown order VALUE"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
         consensus.relay_sort_delivered("VALUE", [])  # ty: ignore[invalid-argument-type]
     missing = 'document rejected: EthLib.Serialization.Ssz.Err.missingField "slot"'
     with raises(SszError, missing):

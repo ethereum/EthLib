@@ -70,4 +70,5 @@ def test_empty_root(secured: bool) -> None:
 def test_rejects_malformed_pairs() -> None:
     # A pair must be a list of exactly two byte strings.
     with raises(ValueError, "not enough values to unpack (expected 2, got 1)"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
         trie.root([(b"key",)], False)  # ty: ignore[invalid-argument-type]

@@ -162,6 +162,7 @@ def test_deposit_contract_not_bytes() -> None:
     # The configuration takes an address as hex text, but this function takes only its bytes.
     with raises(TypeError, "deposit_contract must be bytes"):
         blocks.deposit_requests(
+            # A wrong type on purpose: the test asserts the runtime rejection.
             "0x" + DEPOSIT_CONTRACT.hex(),  # ty: ignore[invalid-argument-type]
             rlp.encode([]),
         )

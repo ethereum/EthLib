@@ -100,6 +100,7 @@ def test_unknown_fork() -> None:
 def test_fork_name_as_bytes() -> None:
     """A fork name crosses as a `str`, so bytes fail with code 0."""
     with raises(GossipError, "expected a str") as error:
+        # A wrong type on purpose: the test asserts the runtime rejection.
         gossip.message_id(b"phase0", TOPIC, RAW, max_payload_size=MAX)  # ty: ignore[invalid-argument-type]
     assert error.value.code == 0
 

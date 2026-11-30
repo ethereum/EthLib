@@ -10,6 +10,7 @@ from ethlib.errors import TrieError
 from ethlib.execution import trie
 from ethlib.serialization import rlp
 from raising import raises
+from rlp_items import as_bytes, as_int, as_list
 from rpc.chain import FIXTURES, block_hash, read_fixture, replay_chain
 
 # `rpc/fixtures/README.md` gives the origin of the files and their licence.
@@ -44,7 +45,7 @@ def _state_root(block: object) -> bytes:
     """The state root of the block that a request names by number, hash, tag or default."""
     chain = replay_chain()
     # A header holds the state root at index 3 and the number at index 8.
-    headers = [rlp.decode(raw)[0] for _, raw in chain.blocks]
+    headers = [as_list(rlp.decode(raw), 0) for _, raw in chain.blocks]
     by_hash = {block_hash(b): header for b, header in zip(chain.blocks, headers, strict=True)}
     match block:
         # A request without a block, as with the tag latest, names the head of the forkchoice.
@@ -53,10 +54,10 @@ def _state_root(block: object) -> bytes:
         case {"blockHash": str(hash_)} | str(hash_) if len(hash_) == 66:
             header = by_hash[bytes.fromhex(hash_[2:])]
         case str(number):
-            (header,) = [h for h in headers if int.from_bytes(h[8], "big") == int(number, 16)]
+            (header,) = [h for h in headers if as_int(h[8]) == int(number, 16)]
         case _:
             raise AssertionError(block)
-    return header[3]
+    return as_bytes(header[3])
 
 
 def _answer(path: Path) -> dict:
@@ -72,7 +73,7 @@ def test_head_root() -> None:
     """The head of the chain is block 60, whose state root the other tests start from."""
     chain = replay_chain()
     (number,) = [
-        int.from_bytes(rlp.decode(block[1])[0][8], "big")
+        as_int(rlp.decode(block[1]), 0, 8)
         for block in chain.blocks
         if block_hash(block) == chain.forkchoice[0]
     ]
@@ -335,6 +336,7 @@ def test_field_out_of_its_pattern(change: dict, message: str) -> None:
 
 def test_answer_is_an_object() -> None:
     with raises(TrieError, "answer: not an object") as error:
+        # A wrong type on purpose: the test asserts the runtime rejection.
         trie.verify_account_proof(STATE_ROOT, [])  # ty: ignore[invalid-argument-type]
     assert error.value.code == 0
 

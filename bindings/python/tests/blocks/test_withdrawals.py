@@ -8,6 +8,7 @@ import pytest
 from ethlib.serialization import rlp
 from ethlib.state import StateError, state_root, withdrawals_root
 from raising import raises
+from rlp_items import as_bytes, as_int, as_list
 
 _REPO = Path(__file__).resolve().parents[4]
 _CASES_FILE = _REPO / "tests" / "execution" / "blocks" / "withdrawals.json"
@@ -54,15 +55,16 @@ def test_withdrawals_post_state(case) -> None:
 
 
 def test_cases_cover_the_edges() -> None:
-    blocks = [rlp.decode(bytes.fromhex(c["rlp"])) for c in CASES]
-    amounts = [int.from_bytes(w[3], "big") for b in blocks for w in b[3]]
+    blocks = [as_list(rlp.decode(bytes.fromhex(c["rlp"]))) for c in CASES]
+    withdrawals = [[as_list(w) for w in as_list(b[3])] for b in blocks]
+    amounts = [as_int(w[3]) for ws in withdrawals for w in ws]
     # Zero amounts, the largest amount, and an address with many withdrawals all appear.
     assert 0 in amounts and 2**64 - 1 in amounts
-    assert any(len(b[3]) != len({w[2] for w in b[3]}) for b in blocks)
+    assert any(len(ws) != len({as_bytes(w[2]) for w in ws}) for ws in withdrawals)
 
 
 def test_withdrawals_change_the_root() -> None:
-    case = next(c for c in CASES if rlp.decode(bytes.fromhex(c["rlp"]))[3])
+    case = next(c for c in CASES if as_list(rlp.decode(bytes.fromhex(c["rlp"])))[3])
     state = _state(case["pre"])
     assert withdrawals_root("shapella", state, bytes.fromhex(case["rlp"])) != state_root(state)
 

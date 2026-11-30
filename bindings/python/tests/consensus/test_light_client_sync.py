@@ -198,6 +198,7 @@ def test_unknown_step():
             bytes(32),
             bytes(32),
             b"",
+            # A wrong type on purpose: the test asserts the runtime rejection.
             [("rewind", 1)],  # ty: ignore[invalid-argument-type]
         )
     assert info.value.code == 0
@@ -253,6 +254,7 @@ def test_step_as_a_list():
             bytes(32),
             bytes(32),
             b"",
+            # A wrong type on purpose: the test asserts the runtime rejection.
             [["force", 1]],  # ty: ignore[invalid-argument-type]
         )
     assert info.value.code == 0

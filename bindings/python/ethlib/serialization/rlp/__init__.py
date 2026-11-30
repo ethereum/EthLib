@@ -1,13 +1,12 @@
 """Recursive Length Prefix, the strict encoding of byte strings and nested lists."""
 
-from typing import Any
+from typing import Any, Literal, overload
 
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
 from ethlib.errors import RlpError as RlpError
-
-Item = bytes | list["Item"]
+from ethlib.serialization.rlp._types import Item as Item
 
 
 def encode(item: bytes | list[Any]) -> bytes:
@@ -16,13 +15,22 @@ def encode(item: bytes | list[Any]) -> bytes:
     return _native.rlp_encode(item)
 
 
-def decode(data: bytes) -> Any:
+def decode(data: bytes) -> Item:
     """The item that the bytes encode, if they encode exactly one item."""
-    # The result is Any, not Item: the caller reads it in the shape that its schema gives.
     return _native.rlp_decode(data)
 
 
-def decode_as(kind: str, data: bytes) -> Any:
+@overload
+def decode_as(kind: Literal["nat", "u256", "uint64"], data: bytes) -> int: ...
+@overload
+def decode_as(kind: Literal["bool"], data: bytes) -> bool: ...
+@overload
+def decode_as(kind: Literal["address"], data: bytes) -> bytes: ...
+@overload
+def decode_as(kind: Literal["recipient"], data: bytes) -> bytes | None: ...
+@overload
+def decode_as(kind: Literal["list_nat"], data: bytes) -> list[int]: ...
+def decode_as(kind: str, data: bytes) -> int | bool | bytes | list[int] | None:
     """
     The value of one type that the bytes encode.
 
@@ -36,3 +44,6 @@ def decode_as(kind: str, data: bytes) -> Any:
     - "list_nat": a list of int.
     """
     return _native.rlp_decode_as(kind, data)
+
+
+__all__ = ["Item", "RlpError", "decode", "decode_as", "encode"]

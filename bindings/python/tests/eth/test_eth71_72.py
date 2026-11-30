@@ -13,6 +13,7 @@ from ethlib.execution.network import (
 )
 from ethlib.serialization import rlp
 from raising import raises
+from rlp_items import as_list
 
 from .test_snap import BALS
 
@@ -68,8 +69,8 @@ def test_cell_mask_of_15_bytes() -> None:
     assert info.value.code == 2
 
 
-def _bal(case) -> list:
-    return rlp.decode(bytes.fromhex(case["bal"]))
+def _bal(case) -> list[rlp.Item]:
+    return as_list(rlp.decode(bytes.fromhex(case["bal"])))
 
 
 @pytest.mark.parametrize(

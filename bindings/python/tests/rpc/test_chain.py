@@ -14,6 +14,7 @@ from ethlib.execution import blocks, rpc, trie
 from ethlib.execution.pow import seal_hash
 from ethlib.serialization import rlp
 from raising import raises
+from rlp_items import as_bytes, as_list
 
 from .chain import FIXTURES, ReplayChain, block_hash, read_fixture, replay_chain
 
@@ -236,7 +237,7 @@ def test_chain_links() -> None:
     assert len(chain.blocks) == 61
     _, first = chain.blocks[1]
     # The parent hash is the first field of the header of the first block.
-    assert rlp.decode(first)[0][0] == block_hash(chain.blocks[0])
+    assert as_list(rlp.decode(first), 0)[0] == block_hash(chain.blocks[0])
     assert chain.forkchoice[0] == block_hash(chain.blocks[-1])
 
 
@@ -255,7 +256,7 @@ def _error(text: str) -> dict[str, Any]:
 def _transaction_hash(block: rpc.ChainBlock, index: int) -> bytes:
     """The hash of a transaction of a block, from the raw block: the hash of its envelope."""
     _, raw = block
-    item = rlp.decode(raw)[1][index]
+    item = as_list(rlp.decode(raw), 1)[index]
     # A legacy transaction is an RLP list; a typed one is already its envelope bytes.
     return keccak256(rlp.encode(item) if isinstance(item, list) else item)
 
@@ -455,7 +456,7 @@ def test_headers() -> None:
         assert header["hash"] == hashes[number]
         assert header["number"] == hex(number)
         # The object holds the hash and one key for each field of the RLP header, none other.
-        assert len(header) == len(rlp.decode(raw)[0]) + 1
+        assert len(header) == len(as_list(rlp.decode(raw), 0)) + 1
 
 
 def test_blocks() -> None:
@@ -493,7 +494,7 @@ def test_raw_getters() -> None:
     transactions = [
         "0x" + _transaction_hash(block, index).hex()
         for block in chain.blocks
-        for index in range(len(rlp.decode(block[1])[1]))
+        for index in range(len(as_list(rlp.decode(block[1]), 1)))
     ]
     calls = [
         call
@@ -517,7 +518,9 @@ def test_raw_getters() -> None:
         assert raw_block == "0x" + raw.hex()
         assert keccak256(bytes.fromhex(raw_header[2:])) == block_hash(block)
         # One receipt for each transaction, whose trie by index has the receipts root of the header.
-        header, transactions_of_block, *_ = rlp.decode(raw)
+        header_items = as_list(rlp.decode(raw))
+        header = as_list(header_items[0])
+        transactions_of_block = as_list(header_items[1])
         assert len(raw_receipts) == len(transactions_of_block)
         entries = [
             # An index is the RLP of its minimal big-endian bytes, so 0 is the empty string.
@@ -569,7 +572,7 @@ def test_receipts() -> None:
     hashes = [
         "0x" + _transaction_hash(block, index).hex()
         for block in chain.blocks
-        for index in range(len(rlp.decode(block[1])[1]))
+        for index in range(len(as_list(rlp.decode(block[1]), 1)))
     ]
     calls = [("eth_getBlockReceipts", [hex(number)]) for number in range(len(chain.blocks))]
     calls += [("eth_getTransactionReceipt", [transaction]) for transaction in hashes]
@@ -965,10 +968,11 @@ def _pruned_chain() -> ReplayChain:
         mix_hash=bytes(32),
         nonce=bytes(8),
     )
-    item = rlp.decode(genesis)
+    item = as_list(rlp.decode(genesis))
+    header = as_list(item[0])
     # The parent hash is the first field of the header, and the number the ninth.
-    item[0][0] = _PRUNED_PARENT
-    item[0][8] = (100).to_bytes(1, "big")
+    header[0] = _PRUNED_PARENT
+    header[8] = (100).to_bytes(1, "big")
     lowest = ("dencun", rlp.encode(item))
     return ReplayChain(
         config={
@@ -1227,13 +1231,16 @@ def test_seal_checked() -> None:
     """With the seal checked, the first block fails, since the test chain carries no real seal."""
     # Ethash gives a mix digest that the header of block 1 does not hold.
     fork, raw = replay_chain().blocks[1]
-    header = rlp.decode(raw)[0]
+    header = as_list(rlp.decode(raw), 0)
     mix, _ = ethash.hashimoto_light(
-        ethash.dataset_size(1), ethash.cache(1), seal_hash(fork, rlp.encode(header)), header[14]
+        ethash.dataset_size(1),
+        ethash.cache(1),
+        seal_hash(fork, rlp.encode(header)),
+        as_bytes(header[14]),
     )
     pow_error = (
         f"EthLib.Execution.Blocks.PowError.wrongMixDigest (expected := 0x{mix.hex()}) "
-        f"(actual := 0x{header[13].hex()})"
+        f"(actual := 0x{as_bytes(header[13]).hex()})"
     )
     with raises(rpc.RpcError, f"block 1: block invalid: proofOfWork ({pow_error})") as error:
         _build(replay_chain(), check_seal=True)

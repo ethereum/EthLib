@@ -136,4 +136,48 @@ def cap {D R ι H α : Type} (computation : OracleComp (SourceCostSpec D R ι H)
         next value (budget - sourceCost input)
       else pure none) computation
 
+/-! ### Computations that fit a budget -/
+
+section Fits
+
+omit [Params]
+
+variable {D R ι H : Type}
+
+/-- No path of the computation costs more than the budget, so the budget cap never stops it. -/
+def CostAtMost {α : Type} (computation : OracleComp (SourceCostSpec D R ι H) α) (budget : ℕ) :
+    Prop :=
+  computation.IsQueryBound budget
+    (fun input left => sourceCost (D := D) (R := R) (ι := ι) (H := H) input ≤ left)
+    (fun input left => left - sourceCost (D := D) (R := R) (ι := ι) (H := H) input)
+
+theorem costAtMost_query_bind {α : Type} (input : (SourceCostSpec D R ι H).Domain)
+    (next : (SourceCostSpec D R ι H).Range input → OracleComp (SourceCostSpec D R ι H) α)
+    (budget : ℕ) :
+    CostAtMost (liftM ((SourceCostSpec D R ι H).query input) >>= next) budget ↔
+      sourceCost input ≤ budget ∧ ∀ r, CostAtMost (next r) (budget - sourceCost input) :=
+  Iff.rfl
+
+theorem CostAtMost.mono {α : Type} {computation : OracleComp (SourceCostSpec D R ι H) α}
+    {budget budget' : ℕ} (h : CostAtMost computation budget) (hle : budget ≤ budget') :
+    CostAtMost computation budget' :=
+  PFunctor.FreeM.IsRollBound.mono_of_rel (· ≤ ·) (fun _ _ _ hb h => h.trans hb)
+    (fun _ _ _ hb _ => Nat.sub_le_sub_right hb _) h hle
+
+/-- With finite answer types, a computation has finitely many paths, so it fits some budget. -/
+theorem exists_costAtMost [Fintype R] {α : Type}
+    (computation : OracleComp (SourceCostSpec D R ι H) α) :
+    ∃ budget, CostAtMost computation budget := by
+  induction computation using OracleComp.inductionOn with
+  | pure value => exact ⟨0, isQueryBound_pure _ _ _ _⟩
+  | query_bind input next ih =>
+      choose bound hbound using ih
+      refine ⟨sourceCost input + Finset.univ.sup bound, ?_⟩
+      rw [costAtMost_query_bind]
+      refine ⟨Nat.le_add_right _ _, fun r => CostAtMost.mono (hbound r) ?_⟩
+      rw [Nat.add_sub_cancel_left]
+      exact Finset.le_sup (Finset.mem_univ r)
+
+end Fits
+
 end SphincsSecurity.Security.HiddenCost

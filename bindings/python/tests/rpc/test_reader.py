@@ -132,7 +132,8 @@ def test_long_bounded_number() -> None:
 def test_unknown_schema() -> None:
     """A name that is no schema of the reader raises code 0."""
     with raises(rpc.RpcError, "unknown schema: Quantity") as error:
-        rpc.read_param("Quantity", "0x1")  # ty: ignore[no-matching-overload]  # not a schema
+        # A wrong type on purpose: the test asserts the runtime rejection.
+        rpc.read_param("Quantity", "0x1")  # ty: ignore[no-matching-overload]
     assert error.value.code == 0
 
 

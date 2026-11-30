@@ -510,9 +510,12 @@ theorem mix_agree (fixed fresh : HiddenGraph.Table) (coordinate : Coordinate)
 Its coordinate table completes the known coordinates of the fixed table with the fresh table.
 
 Nothing else depends on the fresh table. -/
-theorem seedFreeRun_mix (adversary : Adversary) (q : Nat) (steps : Message → Randomness)
+theorem seedFreeRun_mix {H : Type} [HiddenCost.HonestReads H HashInput]
+    (sign : PublicParameter → GraphView.PublicData → Message →
+      OracleComp (GraphView.CostSpec H) (Option Signature))
+    (adversary : Adversary) (q : Nat) (steps : Message → Randomness)
     (fixed fresh : HiddenGraph.Table) (table : Eager.Table) :
-    seedFreeRun adversary q steps
+    seedFreeRunWith sign adversary q steps
         (splitMaterial parameterOutput highs remaining
             (mix (truncateHash parameterOutput) fixed fresh))
         (splitAnswers highs remaining (mix (truncateHash parameterOutput) fixed fresh)) table =
@@ -524,11 +527,13 @@ theorem seedFreeRun_mix (adversary : Adversary) (q : Nat) (steps : Message → R
           (outsideFn (splitMaterial parameterOutput highs remaining fixed)
             (splitAnswers highs remaining fixed) table))
         (tableExtending (knownOf (truncateHash parameterOutput) fixed) fresh)
-        (HiddenCost.cap (GraphView.costGame (truncateHash parameterOutput)
+        (HiddenCost.cap (GraphView.costGameWith (sign (truncateHash parameterOutput)
+            (GraphView.publicData (labelsOf (splitMaterial parameterOutput highs remaining fixed)
+              (splitAnswers highs remaining fixed)) steps)) (truncateHash parameterOutput)
           (GraphView.publicData (labelsOf (splitMaterial parameterOutput highs remaining fixed)
             (splitAnswers highs remaining fixed)) steps) adversary) q) := by
   have hagree := mix_agree parameterOutput (fixed := fixed) (fresh := fresh)
-  unfold seedFreeRun
+  unfold seedFreeRunWith
   rw [graphFn_eq_answer, graphCoordinates_split, masked_mix, splitMaterial_parameter,
     publicData_agree parameterOutput highs remaining _ fixed steps hagree]
   rw [answer_congr_high _ _ _ _ (fun address => highs address.outputCoordinate) _

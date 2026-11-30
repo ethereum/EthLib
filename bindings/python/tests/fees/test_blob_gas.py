@@ -9,6 +9,7 @@ from ethlib.errors import FeesError
 from ethlib.execution import fees
 from ethlib.serialization import rlp
 from raising import raises
+from rlp_items import as_list
 
 _BLOCKS = json.loads(
     (
@@ -44,13 +45,13 @@ def _transactions(network: str) -> list[bytes]:
     out = []
     for case in _BLOCKS:
         if case["network"] == network:
-            for tx in rlp.decode(bytes.fromhex(case["rlp"]))[1]:
+            for tx in as_list(rlp.decode(bytes.fromhex(case["rlp"])), 1):
                 out.append(tx if isinstance(tx, bytes) else rlp.encode(tx))
     return out
 
 
 BLOB_TX = next(tx for tx in _transactions("Cancun") if tx[0] == 3)
-BLOB_COUNT = len(rlp.decode(BLOB_TX[1:])[10])
+BLOB_COUNT = len(as_list(rlp.decode(BLOB_TX[1:]), 10))
 
 
 def test_fixture_has_blobs() -> None:

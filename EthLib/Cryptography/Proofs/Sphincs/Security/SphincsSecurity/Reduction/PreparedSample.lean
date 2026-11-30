@@ -32,22 +32,8 @@ attribute [local instance] Classical.propDecidable
 omit [Params] in
 theorem OnlyW.counted {α : Type} (selected : OracleWorld.Domain → Prop) [DecidablePred selected]
     (oa : OracleComp OracleWorld α) (h : OnlyW oa) :
-    OnlyW (EthLib.Cryptography.HashSig.counted selected oa) := by
-  induction oa using OracleComp.inductionOn with
-  | pure value => exact OnlyW.pure' _
-  | query_bind input next ih =>
-      rw [OnlyW, isQueryBoundP_query_bind_iff] at h
-      rw [counted_query_bind, OnlyW, isQueryBoundP_query_bind_iff]
-      refine ⟨h.1, fun answer => ?_⟩
-      have hnext : OnlyW (next answer) := by
-        have := h.2 answer
-        split at this <;> simpa [OnlyW] using this
-      have hbind : OnlyW (EthLib.Cryptography.HashSig.counted selected (next answer) >>=
-          fun result =>
-          (pure (result.1, (if selected input then 1 else 0) + result.2) :
-            OracleComp OracleWorld (α × Nat))) :=
-        OnlyW.bind (ih answer hnext) (fun _ => OnlyW.pure' _)
-      split <;> simpa [OnlyW] using hbind
+    OnlyW (EthLib.Cryptography.HashSig.counted selected oa) :=
+  (EthLib.Cryptography.HashSig.isQueryBoundP_counted_iff selected oa).2 h
 
 omit [Params] in
 /-- Handlers that answer each query equally in distribution simulate equally in distribution. -/

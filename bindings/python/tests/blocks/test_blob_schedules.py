@@ -8,6 +8,7 @@ import pytest
 from ethlib.execution import blocks
 from ethlib.serialization import rlp
 from raising import raises
+from rlp_items import as_int
 
 from .expected_errors import expected_message, fork_schedule
 from .test_blocks import _first_item
@@ -87,7 +88,7 @@ def test_fixture_header(case) -> None:
 
 def _expected(exception: str, parent: bytes, header: bytes, own: list) -> str:
     """The message of the header error, under the last schedule of the network that applies."""
-    timestamp = int.from_bytes(rlp.decode(header)[11], "big")
+    timestamp = as_int(rlp.decode(header), 11)
     reached = [schedule[1:] for schedule in own if schedule[0] <= timestamp]
     schedule = reached[-1] if reached else fork_schedule(FORK)
     return expected_message(exception, parent, header, schedule, True)

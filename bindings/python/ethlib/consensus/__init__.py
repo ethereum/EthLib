@@ -1,18 +1,25 @@
 """The consensus layer: presets, configurations, containers, the shuffle, custody and networking."""
 
 from collections.abc import Sequence
-from typing import Any, Literal, TypeAlias
+from typing import TYPE_CHECKING, Any, Literal, TypeAlias
 
 from ethlib.consensus._types import (
     ApiAnswer as ApiAnswer,
     ApiQuery as ApiQuery,
+    ApiRead as ApiRead,
+    CheckpointRead as CheckpointRead,
     DepositSubtree as DepositSubtree,
     DepositTree as DepositTree,
     DepositTreeSnapshot as DepositTreeSnapshot,
     Eth1Data as Eth1Data,
+    FastConfirmationRead as FastConfirmationRead,
     ForkChoiceStep as ForkChoiceStep,
     GossipOutcome as GossipOutcome,
+    HeadRead as HeadRead,
     KnownUpdate as KnownUpdate,
+    LeafRead as LeafRead,
+    StepRead as StepRead,
+    StoreRead as StoreRead,
     SyncHeader as SyncHeader,
     UpdateType as UpdateType,
 )
@@ -34,6 +41,11 @@ from ethlib.errors import (
     WeakSubjectivityError,
 )
 from ethlib.networking.reqresp import ResponseChunk
+
+# TypeIs is in typing from Python 3.13; the package supports 3.10, and only checkers read it.
+# So `typing.get_type_hints` cannot resolve the annotation of `is_store_read` at run time.
+if TYPE_CHECKING:
+    from typing_extensions import TypeIs
 
 
 def preset(name: str) -> dict[str, int]:
@@ -278,7 +290,7 @@ def relay_validators(
     return _native.consensus_relay_validators(name, fork, state, registry)
 
 
-def keymanager_json(schema: str, document: Any) -> Any:
+def keymanager_json(schema: str, document: object) -> Any:
     """A value of a Keymanager API schema, checked and written back as canonical JSON."""
     return _native.consensus_keymanager_json(schema, document)
 
@@ -941,7 +953,7 @@ def fork_choice(
     verify: bool = True,
     # `Any`, because `dict` is invariant in its values.
     config: dict[str, Any] | None = None,
-) -> list[list[dict[str, Any] | ForkChoiceError | None]]:
+) -> list[list[StepRead | ForkChoiceError | None]]:
     """
     The handler outcomes of each step of a fork choice case, from an anchor state and block.
 
@@ -973,6 +985,12 @@ def fork_choice(
     return _native.consensus_fork_choice(
         name, fork, anchor_state, anchor_block, steps, verify, config
     )
+
+
+def is_store_read(read: StepRead) -> "TypeIs[StoreRead]":
+    """Whether a read of a fork choice step is a read of the store, and not a fast confirmation."""
+    # A read of the store is the only one with a head.
+    return "head" in read
 
 
 def api_resolve(
@@ -2052,12 +2070,12 @@ def import_slashing_interchange(held: bytes, file: bytes) -> bytes:
     return _native.consensus_import_slashing_interchange(held, file)
 
 
-def read_signing_request(name: str, document: Any) -> Any:
+def read_signing_request(name: str, document: object) -> Any:
     """A request of the Remote-signing API, read and written again as the signer reads it."""
     return _native.consensus_read_signing_request(name, document)
 
 
-def signing_request_root(name: str, config: str, document: Any) -> bytes:
+def signing_request_root(name: str, config: str, document: object) -> bytes:
     """The root that a remote signer signs for a request of the Remote-signing API."""
     return _native.consensus_signing_request_root(name, config, document)
 
@@ -2068,7 +2086,7 @@ def remote_signer_sign(
     keys: list[bytes],
     protection: bytes,
     identifier: str,
-    document: Any,
+    document: object,
 ) -> tuple[int, bytes | None, bytes]:
     """The status, signature and slashing protection record of a remote signer's sign endpoint."""
     return _native.consensus_remote_signer_sign(
@@ -2076,7 +2094,7 @@ def remote_signer_sign(
     )
 
 
-def remote_signer_public_keys(keys: list[bytes]) -> Any:
+def remote_signer_public_keys(keys: list[bytes]) -> list[str]:
     """The public keys of a remote signer that holds secret keys, as its endpoint lists them."""
     return _native.consensus_remote_signer_public_keys(keys)
 
@@ -2512,6 +2530,14 @@ __all__ = [
     "fork_choice",
     "ApiQuery",
     "ApiAnswer",
+    "ApiRead",
+    "StepRead",
+    "is_store_read",
+    "StoreRead",
+    "FastConfirmationRead",
+    "HeadRead",
+    "CheckpointRead",
+    "LeafRead",
     "api_resolve",
     "api_post",
     "api_gossip_event",

@@ -440,6 +440,7 @@ def test_encode_payload_of_spec_objects(case: SpecCase):
 
 def test_encode_payload_wrong_type():
     with raises(TypeError, "data must be bytes"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
         reqresp.encode_payload(bytearray(b"x"))  # ty: ignore[invalid-argument-type]
 
 
@@ -479,6 +480,7 @@ def test_encode_response_chunk_code_out_of_range(code: int):
         reqresp.encode_response_chunk(reqresp.ResponseChunk(code, b"", b""))
 
 
+# Each chunk holds a field of the wrong type on purpose: the test asserts the runtime rejection.
 WRONG_TYPES = [
     pytest.param(
         reqresp.ResponseChunk(b"\x00", b"", b""),  # ty: ignore[invalid-argument-type]

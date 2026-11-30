@@ -8,6 +8,7 @@ import pytest
 from ethlib.execution import blocks
 from ethlib.serialization import rlp
 from raising import raises
+from rlp_items import as_list
 
 from . import legacy, runners
 from .catalogue import Case
@@ -58,7 +59,7 @@ def chain_fixture() -> dict:
         "genesisRLP": "0x" + genesis.hex(),
         "genesisBlockHeader": header,
         "lastblockhash": "0x"
-        + blocks.header_hash("frontier", rlp.encode(rlp.decode(genesis)[0])).hex(),
+        + blocks.header_hash("frontier", rlp.encode(as_list(rlp.decode(genesis))[0])).hex(),
     }
 
 
@@ -80,7 +81,10 @@ def _run_execution(root: Path, fixture: dict, entry: dict) -> None:
 
 def _child(fixture: dict, parent_hash: bytes) -> str:
     """A block at number 1 on the parent, with the timestamp and the fields of the genesis block."""
-    header, transactions, ommers = rlp.decode(bytes.fromhex(fixture["genesisRLP"][2:]))
+    header_item, transactions, ommers = as_list(
+        rlp.decode(bytes.fromhex(fixture["genesisRLP"][2:]))
+    )
+    header = as_list(header_item)
     header[runners.HEADER_FIELDS.index("parentHash")] = parent_hash
     header[runners.HEADER_FIELDS.index("number")] = b"\x01"
     return "0x" + rlp.encode([header, transactions, ommers]).hex()

@@ -366,71 +366,74 @@ theorem sampleFn_plant_agree (material : Material) (seed : MasterSeed)
         ⟨SeedModel.parameter material, message, (congrArg Subtype.val heq).symm⟩)]
   · rw [dite_eq_right hshort, dite_eq_right hshort]
 
-/-- Every sample of the internalized deterministic game equals its graph-view cost game. -/
-theorem sample_costGameDet (adversary : Adversary) (material : Material) (seed : MasterSeed)
-    (answers : CanonicalGraphLabels) (table : Eager.Table) (rnd : RTable) :
-    simulateQ (fixedRom (extend (preparedCache material seed answers)
-          (plant (prf material) (SeedModel.parameter material) table rnd)))
-        (countHashQueries (gameAfterSeedDet adversary seed)) =
-      (simulateQ (GraphView.fixedCostSource
-          (sampleFn material seed answers
-            (plant (prf material) (SeedModel.parameter material) table rnd))
-          (sampleCoordinates material seed answers
-              (plant (prf material) (SeedModel.parameter material) table rnd)))
-        (costGameDet (SeedModel.parameter material)
-          (GraphView.publicData (labelsOf material answers) (highsOf rnd)) rnd
-          adversary)).run := by
-  set table' := plant (prf material) (SeedModel.parameter material) table rnd
-  rw [show (extend (preparedCache material seed answers) table') =
-      sampleFn material seed answers table' from rfl,
-    evalDist_fixedRom_eq_fixedHashWorld, fixedHashWorld_countHashQueries,
-    costGameDet_correct (sampleFn material seed answers table') (SeedModel.parameter material) seed
-      (GraphView.publicData (labelsOf material answers) (highsOf rnd))
-      (sampleCoordinates material seed answers table')
-      (GraphView.publicData_correct _ _ _ _ (sample_consistent material seed answers table')
-        (sample_boundary material seed answers table') _)
-      (GraphView.coordinates_correct _ _ _ _ (sample_consistent material seed answers table'))
-      (sample_parameter material seed answers table') (prf material)
-      (eval_prf_prepared _ seed material (sample_agreement material seed answers table')) rnd
-      (fun message => sampleFn_randomizer material seed answers table rnd message)]
+/-! ### One sample of a deterministic program -/
 
-/-- The seed-free capped deterministic run of one sample. -/
+section Signer
+
+variable {H : Type} [HonestReads H HashInput]
+  (lift : ∀ {α : Type}, OracleComp HashSpec α → OracleComp (CostSpec H) α)
+  (charge : ℕ → OracleComp (CostSpec H) Unit)
+
+/-- The seed-free capped deterministic run of one sample, against a signer's lift and charge. -/
 noncomputable def detRun (adversary : Adversary) (q : Nat) (material : Material)
     (answers : CanonicalGraphLabels) (table : Eager.Table) (rnd : RTable) :
     ProbComp (Option Bool × List (Entry HashInput)) :=
   costRun (graphFn material answers table) (graphCoordinates material answers)
-    (cap (costGameDet (SeedModel.parameter material)
-        (publicData (labelsOf material answers) (highsOf rnd))
-      rnd adversary) q)
+    (cap (costGameWith (signCostDetWith lift charge (SeedModel.parameter material)
+        (publicData (labelsOf material answers) (highsOf rnd)) rnd)
+      (SeedModel.parameter material) (publicData (labelsOf material answers) (highsOf rnd))
+      adversary) q)
 
-/-- One sample: the capped win in the deterministic game is at most the seed-free capped win.
+/-- One sample: the capped win of a game is at most the seed-free capped win of its cost program.
 
-The bound adds the chance to name the seed. -/
-theorem per_sampleDet (adversary : Adversary) (q : Nat) (material : Material) (seed : MasterSeed)
-    (answers : CanonicalGraphLabels) (table : Eager.Table) (rnd : RTable) :
-    Pr{let result ← (simulateQ (fixedRom (extend (preparedCache material seed answers)
-          (plant (prf material) (SeedModel.parameter material) table rnd)))
-          (countHashQueries (gameAfterSeedDet adversary seed)))}[result.1 = true ∧ result.2 ≤ q] ≤
-      Pr{let x ← detRun adversary q material answers table rnd}[Win x] +
-        Pr{let result ← detRun adversary q material answers table rnd}[Hits
+The cost program is the deterministic game against the signer.
+
+Its sample on the planted answers must be the game's, and it must read no marked input honestly.
+
+The bound adds the chance to name `SK.seed` or `SK.prf`. -/
+theorem per_sampleDet (adversary : Adversary)
+    (game : MasterSeed → OracleComp OracleWorld (Bool × Nat))
+    (q : Nat) (material : Material) (seed : MasterSeed) (answers : CanonicalGraphLabels)
+    (table : Eager.Table) (rnd : RTable)
+    (hsample : simulateQ (fixedRom (extend (preparedCache material seed answers)
+          (plant (prf material) (SeedModel.parameter material) table rnd))) (game seed) =
+      (simulateQ (GraphView.fixedCostSource
+          (sampleFn material seed answers
+            (plant (prf material) (SeedModel.parameter material) table rnd))
+          (sampleCoordinates material seed answers
+            (plant (prf material) (SeedModel.parameter material) table rnd)))
+        (costGameWith (signCostDetWith lift charge (SeedModel.parameter material)
+            (publicData (labelsOf material answers) (highsOf rnd)) rnd)
+          (SeedModel.parameter material) (publicData (labelsOf material answers) (highsOf rnd))
+          adversary)).run)
+    (hhonest : (costGameWith (signCostDetWith lift charge (SeedModel.parameter material)
+            (publicData (labelsOf material answers) (highsOf rnd)) rnd)
+          (SeedModel.parameter material) (publicData (labelsOf material answers) (highsOf rnd))
+          adversary).AllQueriesSatisfy (HonestAvoids (Marked seed (prf material)))) :
+    Pr{let result ← simulateQ (fixedRom (extend (preparedCache material seed answers)
+          (plant (prf material) (SeedModel.parameter material) table rnd))) (game seed)}[
+        result.1 = true ∧ result.2 ≤ q] ≤
+      Pr{let x ← detRun lift charge adversary q material answers table rnd}[Win x] +
+        Pr{let result ← detRun lift charge adversary q material answers table rnd}[Hits
             (Marked seed (prf material)) result.2] := by
   set table' := plant (prf material) (SeedModel.parameter material) table rnd
-  have hrun := (sample_costGameDet adversary material seed answers table rnd).trans
-    (evalDist_fixedCostSource _ _ _)
-  rw [hrun, prEvent_map]
+  rw [hsample, evalDist_fixedCostSource, prEvent_map]
   refine le_trans (le_of_eq ?_) (le_trans
       (probEvent_costRun_le_cap (sampleFn material seed answers table')
     (sampleCoordinates material seed answers table')
-    (costGameDet (SeedModel.parameter material)
-        (publicData (labelsOf material answers) (highsOf rnd)) rnd
-      adversary)
-    q (fun value => value = true)) ?_)
+    (costGameWith (signCostDetWith lift charge (SeedModel.parameter material)
+        (publicData (labelsOf material answers) (highsOf rnd)) rnd)
+      (SeedModel.parameter material) (publicData (labelsOf material answers) (highsOf rnd))
+      adversary) q (fun value => value = true)) ?_)
   · rfl
   · rw [sampleCoordinates_eq]
     exact probEvent_costRun_le (sampleFn material seed answers table')
         (graphFn material answers table)
       (graphCoordinates material answers) (Marked seed (prf material))
-      (sampleFn_plant_agree material seed answers table rnd) _ Win
+      (sampleFn_plant_agree material seed answers table rnd) _
+      (allQueriesSatisfy_cap _ hhonest q) Win
+
+end Signer
 
 /-! ### The whole game -/
 
@@ -459,22 +462,49 @@ private theorem traceCost_le_of_run {S A T R : Type} (seeds : ProbComp S) (answe
   obtain ⟨_, _, _, _, _, _, _, _, result, hresult, rfl⟩ := hpair
   exact bounded _ _ _ result hresult
 
-attribute [local irreducible] experiment sampleMasterSeed
+attribute [local irreducible] sampleMasterSeed
 
-/-- Seed elimination from a uniform `SK.seed`.
+section Signer
 
-Assume a bound `B` on the seed-free capped win of the internalized memoizing adversary.
+variable {H : Type} [HonestReads H HashInput]
+  (lift : ∀ {α : Type}, OracleComp HashSpec α → OracleComp (CostSpec H) α)
+  (charge : ℕ → OracleComp (CostSpec H) Unit)
 
-The bound holds in the graph-view game with fresh randomizers, for every table of walk steps.
+/-- Seed elimination for a run whose samples are deterministic games against a signer.
 
-Start the internalized game from a uniform `SK.seed`.
+The signer must read no marked input honestly.
 
-Then its capped win is at most `B` plus `2 q / 2^256`, for naming `SK.seed` or `SK.prf`. -/
-theorem budgetedWinMaster_le_seedFree (adversary : Adversary) (q : Nat) (B : ℝ≥0∞)
-    (hB : ∀ steps, Pr{let x ← seedFreeExperiment
+The win within budget `q` is a seed-free bound `B` with fresh randomizers, plus `2 q / 2^256`.
+
+The extra term covers a hash call that names `SK.seed` or `SK.prf`. -/
+theorem budgetedWin_le_seedFree (adversary : Adversary) (run : ProbComp (Bool × Nat))
+    (game : MasterSeed → OracleComp OracleWorld (Bool × Nat))
+    (hrun : run =ᵈ (do
+      let material ← sampleMaterial
+      let seed ← sampleMasterSeed
+      let answers ← $ᵗ CanonicalGraphLabels
+      let table ← $ᵗ Eager.Table
+      simulateQ (fixedRom (extend (preparedCache material seed answers) table)) (game seed)))
+    (hsample : ∀ material seed answers table rnd,
+      simulateQ (fixedRom (extend (preparedCache material seed answers)
+          (plant (prf material) (SeedModel.parameter material) table rnd))) (game seed) =
+        (simulateQ (GraphView.fixedCostSource
+            (sampleFn material seed answers
+              (plant (prf material) (SeedModel.parameter material) table rnd))
+            (sampleCoordinates material seed answers
+              (plant (prf material) (SeedModel.parameter material) table rnd)))
+          (costGameWith (signCostDetWith lift charge (SeedModel.parameter material)
+              (publicData (labelsOf material answers) (highsOf rnd)) rnd)
+            (SeedModel.parameter material) (publicData (labelsOf material answers) (highsOf rnd))
+            (internalize adversary))).run)
+    (hhonest : ∀ seed prf parameter data rnd,
+      (costGameWith (signCostDetWith lift charge parameter data rnd) parameter data
+        (internalize adversary)).AllQueriesSatisfy (HonestAvoids (Marked seed prf)))
+    (hdet : ∀ g c, Deterministic g c lift charge) (hcharge : ∀ g c, ChargeLowers g c charge)
+    (q : Nat) (B : ℝ≥0∞)
+    (hB : ∀ steps, Pr{let x ← seedFreeExperimentWith (signCostSourceWith lift charge)
                         (internalize (Memo.memoAdv adversary)) q steps}[Win x] ≤ B) :
-    Pr{let result ← experiment (internalize adversary)}[result.1 = true ∧ result.2 ≤ q] ≤ B +
-        2 * (q / (2 : ℝ≥0∞) ^ 256) := by
+    Pr{let result ← run}[result.1 = true ∧ result.2 ≤ q] ≤ B + 2 * (q / (2 : ℝ≥0∞) ^ 256) := by
   calc
     _ = Pr{let result ← (do
           let material ← sampleMaterial
@@ -482,9 +512,7 @@ theorem budgetedWinMaster_le_seedFree (adversary : Adversary) (q : Nat) (B : ℝ
           let answers ← $ᵗ CanonicalGraphLabels
           let table ← $ᵗ Eager.Table
           simulateQ (fixedRom (extend (preparedCache material seed answers) table))
-            (countHashQueries (gameAfterSeedDet (internalize adversary) seed)))}[result.1 = true ∧
-                result.2 ≤ q] :=
-      (evalDist_experiment_fixed adversary).prEvent_eq _
+            (game seed))}[result.1 = true ∧ result.2 ≤ q] := hrun.prEvent_eq _
     _ = Pr{let result ← (do
           let material ← sampleMaterial
           let seed ← sampleMasterSeed
@@ -493,8 +521,7 @@ theorem budgetedWinMaster_le_seedFree (adversary : Adversary) (q : Nat) (B : ℝ
           let rnd ← $ᵗ RTable
           simulateQ (fixedRom (extend (preparedCache material seed answers)
               (plant (prf material) (SeedModel.parameter material) table rnd)))
-            (countHashQueries (gameAfterSeedDet (internalize adversary) seed)))}[result.1 = true ∧
-                result.2 ≤ q] := by
+            (game seed))}[result.1 = true ∧ result.2 ≤ q] := by
       refine EvalDistEq.prEvent_eq ?_ _
       refine EvalDistEq.bind_right _ fun material => EvalDistEq.bind_right _ fun seed =>
         EvalDistEq.bind_right _ fun answers => ?_
@@ -505,14 +532,14 @@ theorem budgetedWinMaster_le_seedFree (adversary : Adversary) (q : Nat) (B : ℝ
           let answers ← $ᵗ CanonicalGraphLabels
           let table ← $ᵗ Eager.Table
           let rnd ← $ᵗ RTable
-          detRun (internalize adversary) q material answers table rnd)}[Win x] +
+          detRun lift charge (internalize adversary) q material answers table rnd)}[Win x] +
         Pr{let pair ← (do
           let material ← sampleMaterial
           let seed ← sampleMasterSeed
           let answers ← $ᵗ CanonicalGraphLabels
           let table ← $ᵗ Eager.Table
           let rnd ← $ᵗ RTable
-          (fun result => ((seed, prf material), result)) <$> detRun
+          (fun result => ((seed, prf material), result)) <$> detRun lift charge
               (internalize adversary) q material answers table rnd)}[Hits
               (Marked pair.1.1 pair.1.2) pair.2.2] := by
       refine probEvent_bind_le_add _ _ _ _ _ _ _ fun material => ?_
@@ -521,7 +548,8 @@ theorem budgetedWinMaster_le_seedFree (adversary : Adversary) (q : Nat) (B : ℝ
       refine probEvent_bind_le_add _ _ _ _ _ _ _ fun table => ?_
       refine probEvent_bind_le_add _ _ _ _ _ _ _ fun rnd => ?_
       rw [prEvent_map]
-      exact per_sampleDet (internalize adversary) q material seed answers table rnd
+      exact per_sampleDet lift charge (internalize adversary) game q material seed answers table rnd
+        (hsample material seed answers table rnd) (hhonest _ _ _ _ _)
     _ ≤ B + (q / (2 : ℝ≥0∞) ^ 256 + q / (2 : ℝ≥0∞) ^ 256) := by
       refine add_le_add ?_ ?_
       -- The proof fixes the step halves and averages the base randomizers.
@@ -531,21 +559,22 @@ theorem budgetedWinMaster_le_seedFree (adversary : Adversary) (q : Nat) (B : ℝ
             let answers ← $ᵗ CanonicalGraphLabels
             let table ← $ᵗ Eager.Table
             let lows ← ($ᵗ LTable : ProbComp LTable)
-            detRun (internalize adversary) q material answers table
+            detRun lift charge (internalize adversary) q material answers table
                 (joinTable lows steps))}[Win x] ≤ B := by
           intro steps
           refine le_trans ?_ (hB steps)
-          unfold seedFreeExperiment
+          unfold seedFreeExperimentWith
           refine probEvent_bind_mono _ _ _ _ fun material => ?_
           refine probEvent_bind_le_of _ _ _ _ fun _ => ?_
           refine probEvent_bind_mono _ _ _ _ fun answers => ?_
           refine probEvent_bind_mono _ _ _ _ fun table => ?_
-          unfold detRun seedFreeRun
+          unfold detRun seedFreeRunWith
           simp only [highsOf_joinTable]
           rw [Memo.internalize_memoAdv]
           exact win_avg_le (graphFn material answers table) (graphCoordinates material answers)
-            (SeedModel.parameter material) (publicData (labelsOf material answers) steps)
-                (internalize adversary)
+            lift charge (SeedModel.parameter material)
+            (publicData (labelsOf material answers) steps)
+            (hdet _ _) (hcharge _ _) (internalize adversary)
             (noRepeat_internalize_memoAdv adversary) q
         have hsplit : Pr{let x ← (do
             let material ← sampleMaterial
@@ -553,7 +582,7 @@ theorem budgetedWinMaster_le_seedFree (adversary : Adversary) (q : Nat) (B : ℝ
             let answers ← $ᵗ CanonicalGraphLabels
             let table ← $ᵗ Eager.Table
             let rnd ← $ᵗ RTable
-            detRun (internalize adversary) q material answers table rnd)}[Win x] =
+            detRun lift charge (internalize adversary) q material answers table rnd)}[Win x] =
           Pr{let x ← (do
             let steps ← ($ᵗ LTable : ProbComp LTable)
             let material ← sampleMaterial
@@ -561,7 +590,7 @@ theorem budgetedWinMaster_le_seedFree (adversary : Adversary) (q : Nat) (B : ℝ
             let answers ← $ᵗ CanonicalGraphLabels
             let table ← $ᵗ Eager.Table
             let lows ← ($ᵗ LTable : ProbComp LTable)
-            detRun (internalize adversary) q material answers table
+            detRun lift charge (internalize adversary) q material answers table
                 (joinTable lows steps))}[Win x] := by
           refine EvalDistEq.prEvent_eq ?_ _
           refine EvalDistEq.trans ?_
@@ -604,7 +633,8 @@ theorem budgetedWinMaster_le_seedFree (adversary : Adversary) (q : Nat) (B : ℝ
           refine le_trans (marked_hit_le sampleMasterSeed
             (fun seed input => SeedGuess.SeedHit input seed)
             (1 / (2 : ℝ≥0∞) ^ 256) SeedGuess.seedHit_probability_le
-            (detRun (internalize adversary) q material answers table rnd) (fun result => result.2) q
+            (detRun lift charge (internalize adversary) q material answers table rnd)
+            (fun result => result.2) q
             (fun result hresult => costRun_cap_cost_le _ _ _ q result hresult)
             (fun seed result => ((seed, prf material), result)) _ (fun _ _ h => h)) (le_of_eq ?_)
           rw [mul_one_div]
@@ -618,8 +648,8 @@ theorem budgetedWinMaster_le_seedFree (adversary : Adversary) (q : Nat) (B : ℝ
               let table ← $ᵗ Eager.Table
               let rnd ← $ᵗ RTable
               (fun result => ((seed, prf ((parameterOutput, key), outputs)), result)) <$>
-                detRun (internalize adversary) q ((parameterOutput, key), outputs) answers table
-                  rnd :
+                detRun lift charge (internalize adversary) q ((parameterOutput, key), outputs)
+                  answers table rnd :
                 ProbComp ((MasterSeed × HashOutput) × (Option Bool × List (Entry HashInput)))) =
               (fun pair => ((pair.1, key), pair.2)) <$> (do
                 let seed ← sampleMasterSeed
@@ -627,8 +657,8 @@ theorem budgetedWinMaster_le_seedFree (adversary : Adversary) (q : Nat) (B : ℝ
                 let table ← $ᵗ Eager.Table
                 let rnd ← $ᵗ RTable
                 (fun result => (seed, result)) <$>
-                  detRun (internalize adversary) q ((parameterOutput, 0), outputs) answers table
-                    rnd) := by
+                  detRun lift charge (internalize adversary) q ((parameterOutput, 0), outputs)
+                    answers table rnd) := by
             intro key
             simp only [map_bind, Functor.map_map]
             -- The run reads no PRF key from the material, so both sides unfold to the same run.
@@ -640,8 +670,8 @@ theorem budgetedWinMaster_le_seedFree (adversary : Adversary) (q : Nat) (B : ℝ
                 let table ← $ᵗ Eager.Table
                 let rnd ← $ᵗ RTable
                 (fun result => (seed, result)) <$>
-                  detRun (internalize adversary) q ((parameterOutput, 0), outputs) answers table
-                    rnd :
+                  detRun lift charge (internalize adversary) q ((parameterOutput, 0), outputs)
+                    answers table rnd :
                 ProbComp (MasterSeed × (Option Bool × List (Entry HashInput)))),
               traceCost pair.2.2 ≤ q := by
             -- The kernel would run the sampling to match it, so a lemma for any sampling decides.
@@ -654,6 +684,58 @@ theorem budgetedWinMaster_le_seedFree (adversary : Adversary) (q : Nat) (B : ℝ
             (fun key pair => ((pair.1, key), pair.2)) _ (fun _ _ h => h))
             (le_of_eq (mul_one_div _ _))
     _ = B + 2 * (q / (2 : ℝ≥0∞) ^ 256) := by rw [two_mul]
+
+end Signer
+
+/-- Every sample of the internalized deterministic game equals its graph-view cost game. -/
+theorem sample_costGameDet (adversary : Adversary) (material : Material) (seed : MasterSeed)
+    (answers : CanonicalGraphLabels) (table : Eager.Table) (rnd : RTable) :
+    simulateQ (fixedRom (extend (preparedCache material seed answers)
+          (plant (prf material) (SeedModel.parameter material) table rnd)))
+        (countHashQueries (gameAfterSeedDet adversary seed)) =
+      (simulateQ (GraphView.fixedCostSource
+          (sampleFn material seed answers
+            (plant (prf material) (SeedModel.parameter material) table rnd))
+          (sampleCoordinates material seed answers
+              (plant (prf material) (SeedModel.parameter material) table rnd)))
+        (costGameDet (SeedModel.parameter material)
+          (GraphView.publicData (labelsOf material answers) (highsOf rnd)) rnd
+          adversary)).run := by
+  set table' := plant (prf material) (SeedModel.parameter material) table rnd
+  rw [show (extend (preparedCache material seed answers) table') =
+      sampleFn material seed answers table' from rfl,
+    evalDist_fixedRom_eq_fixedHashWorld, fixedHashWorld_countHashQueries,
+    costGameDet_correct (sampleFn material seed answers table') (SeedModel.parameter material) seed
+      (GraphView.publicData (labelsOf material answers) (highsOf rnd))
+      (sampleCoordinates material seed answers table')
+      (GraphView.publicData_correct _ _ _ _ (sample_consistent material seed answers table')
+        (sample_boundary material seed answers table') _)
+      (GraphView.coordinates_correct _ _ _ _ (sample_consistent material seed answers table'))
+      (sample_parameter material seed answers table') (prf material)
+      (eval_prf_prepared _ seed material (sample_agreement material seed answers table')) rnd
+      (fun message => sampleFn_randomizer material seed answers table rnd message)]
+
+/-- Seed elimination for the counted game from a uniform `SK.seed`.
+
+Assume a bound `B` on the seed-free capped win of the internalized memoizing adversary.
+
+The bound holds in the graph-view game with fresh randomizers, for every table of walk steps.
+
+Start the internalized game from a uniform `SK.seed`.
+
+Then its capped win is at most `B` plus `2 q / 2^256`, for naming `SK.seed` or `SK.prf`. -/
+theorem budgetedWinMaster_le_seedFree (adversary : Adversary) (q : Nat) (B : ℝ≥0∞)
+    (hB : ∀ steps, Pr{let x ← seedFreeExperiment
+                        (internalize (Memo.memoAdv adversary)) q steps}[Win x] ≤ B) :
+    Pr{let result ← experiment (internalize adversary)}[result.1 = true ∧ result.2 ≤ q] ≤ B +
+        2 * (q / (2 : ℝ≥0∞) ^ 256) :=
+  budgetedWin_le_seedFree (H := Empty) (fun c => liftM c) HiddenCost.tick adversary _
+    (fun seed => countHashQueries (gameAfterSeedDet (internalize adversary) seed))
+    (evalDist_experiment_fixed adversary)
+    (fun material seed answers table rnd =>
+      sample_costGameDet (internalize adversary) material seed answers table rnd)
+    (fun _ _ _ _ _ => allQueriesSatisfy_of_forall (honestAvoids_empty _) _)
+    (fun g c => deterministic_counted g c) (fun g c => chargeLowers_tick g c) q B hB
 
 /-- Seed elimination for the signer with derived randomizers.
 

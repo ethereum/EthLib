@@ -474,6 +474,7 @@ INTERCHANGE = (
             TransitionError,
             0,
             "configuration: expected a dict",
+            # A wrong type on purpose: the test asserts the runtime rejection.
             lambda: consensus.process_slots("mainnet", "phase0", STATE, 1, 5),  # ty: ignore[invalid-argument-type]
             id="transition-config",
         ),
@@ -713,6 +714,7 @@ INTERCHANGE = (
             ConsensusError,
             0,
             "no latest update is of kind nope",
+            # A wrong type on purpose: the test asserts the runtime rejection.
             lambda: consensus.api_light_client_latest("minimal", "altair", "nope", None),  # ty: ignore[invalid-argument-type]
             id="api-light-client-latest",
         ),
@@ -862,6 +864,7 @@ INTERCHANGE = (
             SszError,
             0,
             "unknown order nope",
+            # A wrong type on purpose: the test asserts the runtime rejection.
             lambda: consensus.relay_sort_delivered("nope", []),  # ty: ignore[invalid-argument-type]
             id="relay-order",
         ),

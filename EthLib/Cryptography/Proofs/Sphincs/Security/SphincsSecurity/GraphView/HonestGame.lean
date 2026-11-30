@@ -67,6 +67,15 @@ theorem fixedCostSource_liftHonest (f : QueryImpl HashSpec Id) (table : HiddenGr
       rw [liftHonest_query_bind, simulateQ_bind, fixedCostSource_honestRead, pure_bind, ih,
         evalWithAnswerFn_bind, evalWithAnswerFn_liftM_query]
 
+/-- The honest lift and the empty charge cost nothing. -/
+theorem costsAtScale_honest (f : QueryImpl HashSpec Id) (table : HiddenGraph.Table) :
+    CostsAtScale f table liftHonest (fun _ => pure ()) 0 :=
+  ⟨fun c => by rw [fixedCostSource_liftHonest, Nat.zero_mul]; rfl,
+    fun amount => by
+      rw [simulateQ_pure, Nat.zero_mul]
+      apply WriterT.ext
+      simp [AddWriterT.addTell]⟩
+
 /-- One layer's counter search, as honest reads and with no tick. -/
 noncomputable def honestLayerCostSearch (parameter : PublicParameter) (data : PublicData)
     (index : Index) (lay : Layer) : OracleComp HonestCostSpec (Option (Counter × Encoding)) :=
@@ -85,12 +94,8 @@ theorem fixed_honestFinishCostSource (f : QueryImpl HashSpec Id) (parameter : Pu
     (randomness : Randomness) :
     simulateQ (fixedCostSource f table) (honestFinishCostSource parameter data message randomness) =
       pure (assembled f parameter data table message randomness) := by
-  rw [honestFinishCostSource, fixed_finishCostSourceWith _ _ f table 0
-    (fun c => by rw [fixedCostSource_liftHonest, Nat.zero_mul]; rfl)
-    (fun amount => by
-      rw [simulateQ_pure, Nat.zero_mul]
-      apply WriterT.ext
-      simp [AddWriterT.addTell]), Nat.zero_mul]
+  rw [honestFinishCostSource,
+    fixed_finishCostSourceWith _ _ f table 0 (costsAtScale_honest f table), Nat.zero_mul]
   rfl
 
 /-- The scan of randomizers from a start by a fixed step, with honest landing calls. -/

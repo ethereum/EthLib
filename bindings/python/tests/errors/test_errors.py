@@ -228,7 +228,8 @@ def test_rlp_error_codes() -> None:
         rlp.decode(b"")
     assert 1 <= info.value.code <= 14
     with raises(rlp.RlpError, "unknown RLP type") as info:
-        rlp.decode_as("no such type", b"")
+        # A wrong type on purpose: the test asserts the runtime rejection.
+        rlp.decode_as("no such type", b"")  # ty: ignore[no-matching-overload]
     assert info.value.code == 0
 
 

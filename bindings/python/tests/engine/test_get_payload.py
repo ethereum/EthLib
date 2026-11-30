@@ -20,6 +20,7 @@ from ethlib.cryptography.keccak import keccak256
 from ethlib.execution import blocks
 from ethlib.serialization import rlp
 from raising import raises
+from rlp_items import as_bytes, as_int, as_list
 
 from .cases import FORK_OF_NETWORK, config
 from .test_build_payload import (
@@ -96,9 +97,9 @@ def _data(raw: bytes) -> str:
 @functools.cache
 def _built(network: str) -> tuple[bytes, bytes, tuple[bytes, ...], int]:
     """The block, accounts, requests and value that the build of the fixture's first block gives."""
-    items = rlp.decode(bytes.fromhex(_first_block(network)["rlp"].removeprefix("0x")))
-    header, transactions = items[0], items[1]
-    withdrawals = items[3] if len(items) > 3 else None
+    items = as_list(rlp.decode(bytes.fromhex(_first_block(network)["rlp"].removeprefix("0x"))))
+    header, transactions = as_list(items[0]), as_list(items[1])
+    withdrawals = as_list(items[3]) if len(items) > 3 else None
     chain_config, state, recent = _chain(network)
     block, accounts, requests, value = engine.build_payload(
         chain_config,
@@ -106,24 +107,25 @@ def _built(network: str) -> tuple[bytes, bytes, tuple[bytes, ...], int]:
         recent,
         METHODS[network],
         _attributes(header, withdrawals),
-        fee_recipient=header[COINBASE],
-        extra_data=header[EXTRA_DATA],
-        target_gas_limit=int.from_bytes(header[GAS_LIMIT], "big"),
+        fee_recipient=as_bytes(header[COINBASE]),
+        extra_data=as_bytes(header[EXTRA_DATA]),
+        target_gas_limit=as_int(header[GAS_LIMIT]),
         transactions=[_payload_transaction(tx) for tx in transactions],
     )
     if network == "Amsterdam":
         # A build keeps only the hash of its access list, so the store pairs a pinned one with it.
-        items = rlp.decode(block)
-        items[0][BAL_HASH] = keccak256(ACCESS_LIST)
+        items = as_list(rlp.decode(block))
+        as_list(items[0])[BAL_HASH] = keccak256(ACCESS_LIST)
         block = rlp.encode(items)
     return block, accounts, tuple(requests), value
 
 
 def _with_transactions(network: str, block: bytes, transactions: list[bytes]) -> bytes:
     """The block with its typed transactions replaced, and its header's transactions root."""
-    items = rlp.decode(block)
-    items[1] = transactions
-    items[0][TRANSACTIONS_ROOT] = blocks.transactions_root(
+    items = as_list(rlp.decode(block))
+    # A list is invariant, so the block holds a copy typed as a list of items, not the list itself.
+    items[1] = list(transactions)
+    as_list(items[0])[TRANSACTIONS_ROOT] = blocks.transactions_root(
         FORK_OF_NETWORK[network], rlp.encode(items)
     )
     return rlp.encode(items)
@@ -131,8 +133,8 @@ def _with_transactions(network: str, block: bytes, transactions: list[bytes]) ->
 
 def _with_requests(block: bytes, requests: list[bytes]) -> bytes:
     """The block with its header's requests hash replaced by that of other requests."""
-    items = rlp.decode(block)
-    items[0][REQUESTS_HASH] = blocks.requests_hash(rlp.encode(requests))
+    items = as_list(rlp.decode(block))
+    as_list(items[0])[REQUESTS_HASH] = blocks.requests_hash(rlp.encode(requests))
     return rlp.encode(items)
 
 
@@ -178,40 +180,40 @@ def _call(
 
 def _payload_json(network: str, block: bytes) -> dict[str, object]:
     """The execution payload of a block, read here from its RLP fields."""
-    items = rlp.decode(block)
-    header = items[0]
+    items = as_list(rlp.decode(block))
+    header = as_list(items[0])
     payload: dict[str, object] = {
-        "parentHash": _data(header[0]),
-        "feeRecipient": _data(header[2]),
-        "stateRoot": _data(header[3]),
-        "receiptsRoot": _data(header[5]),
-        "logsBloom": _data(header[6]),
-        "prevRandao": _data(header[13]),
-        "blockNumber": _quantity(header[8]),
-        "gasLimit": _quantity(header[9]),
-        "gasUsed": _quantity(header[10]),
-        "timestamp": _quantity(header[11]),
-        "extraData": _data(header[12]),
-        "baseFeePerGas": _quantity(header[15]),
+        "parentHash": _data(as_bytes(header[0])),
+        "feeRecipient": _data(as_bytes(header[2])),
+        "stateRoot": _data(as_bytes(header[3])),
+        "receiptsRoot": _data(as_bytes(header[5])),
+        "logsBloom": _data(as_bytes(header[6])),
+        "prevRandao": _data(as_bytes(header[13])),
+        "blockNumber": _quantity(as_bytes(header[8])),
+        "gasLimit": _quantity(as_bytes(header[9])),
+        "gasUsed": _quantity(as_bytes(header[10])),
+        "timestamp": _quantity(as_bytes(header[11])),
+        "extraData": _data(as_bytes(header[12])),
+        "baseFeePerGas": _quantity(as_bytes(header[15])),
         "blockHash": _data(keccak256(rlp.encode(header))),
-        "transactions": [_data(_payload_transaction(tx)) for tx in items[1]],
+        "transactions": [_data(_payload_transaction(tx)) for tx in as_list(items[1])],
     }
     if len(items) > 3:
         payload["withdrawals"] = [
             {
-                "index": _quantity(index),
-                "validatorIndex": _quantity(validator),
-                "address": _data(address),
-                "amount": _quantity(amount),
+                "index": _quantity(as_bytes(index)),
+                "validatorIndex": _quantity(as_bytes(validator)),
+                "address": _data(as_bytes(address)),
+                "amount": _quantity(as_bytes(amount)),
             }
-            for index, validator, address, amount in items[3]
+            for index, validator, address, amount in map(as_list, as_list(items[3]))
         ]
     if len(header) > 18:
-        payload["blobGasUsed"] = _quantity(header[17])
-        payload["excessBlobGas"] = _quantity(header[18])
+        payload["blobGasUsed"] = _quantity(as_bytes(header[17]))
+        payload["excessBlobGas"] = _quantity(as_bytes(header[18]))
     if network == "Amsterdam":
         payload["blockAccessList"] = _data(ACCESS_LIST)
-        payload["slotNumber"] = _quantity(header[22])
+        payload["slotNumber"] = _quantity(as_bytes(header[22]))
     return payload
 
 
@@ -416,7 +418,7 @@ def test_requests_not_in_the_header() -> None:
 
 def test_transactions_not_in_the_header() -> None:
     """Transactions that the header's root does not commit to do not give back the block."""
-    items = rlp.decode(_built("Cancun")[0])
+    items = as_list(rlp.decode(_built("Cancun")[0]))
     items[1] = []
     with raises(engine.EngineError, "store: the payload does not give the block: error 403") as e:
         _call("Cancun", 3, [_entry("Cancun", block=rlp.encode(items))])

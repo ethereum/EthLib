@@ -46,6 +46,10 @@ The other directories hold the game hops and the bounds.
 `Reduction/SeedElimination.lean` bounds the advantage by any bound on the win probability of a game without seeds, plus `3 q / 2^256`.
 The extra term covers a hash call that names a hidden key value: the secret seed, or the PRF key `SK.prf` in a randomizer derivation.
 The proof gives `2 q / 2^256`, and the statement keeps the slack of `3 q / 2^256` that its consumers use.
+That proof is generic in how the signer reads the hash: its counted form charges each call, and its honest form reads each call for free.
+`Reduction/AdversaryCount.lean` and `Reduction/AdversarySeed.lean` apply it to the honest signer.
+There the budget counts only key generation, the adversary's own hash calls and the verification's.
+So the extra term is `2 (keygenHashCost + q + V) / 2^256`, where `q` counts only the adversary's calls.
 `CoverBound/` and `CoverPotential/` bound the chance that a forgery covers every FORS tree.
 `SmallBudget/` and `LargeBudget/` bound the win for small and for large hash budgets.
 `Certificates/` holds the numeric certificates of the configuration, which the kernel checks in exact rational arithmetic.

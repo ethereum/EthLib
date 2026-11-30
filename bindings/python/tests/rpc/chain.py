@@ -11,6 +11,8 @@ from ethlib.chain import active_fork
 from ethlib.cryptography.keccak import keccak256
 from ethlib.execution import blocks, rpc
 from ethlib.serialization import rlp
+from ethlib.serialization.rlp import Item
+from rlp_items import as_int, as_list
 
 # `fixtures/README.md` gives the origin of the files and their licence.
 FIXTURES: Final = Path(__file__).resolve().parent / "fixtures"
@@ -141,8 +143,9 @@ class ReplayChain:
         )
 
 
-def _fork_of(config: dict[str, Any], header: list[Any]) -> str:
-    number, timestamp = int.from_bytes(header[8], "big"), int.from_bytes(header[11], "big")
+def _fork_of(config: dict[str, Any], header: list[Item]) -> str:
+    number = as_int(header[8])
+    timestamp = as_int(header[11])
     fork = active_fork(config, number, timestamp)
     assert fork is not None
     return fork
@@ -175,7 +178,7 @@ def replay_chain() -> ReplayChain:
     state = genesis_state(genesis["alloc"])
     chain: list[rpc.ChainBlock] = [genesis_block(config)]
     for raw in rlp_items((FIXTURES / "chain.rlp").read_bytes()):
-        chain.append((_fork_of(config, rlp.decode(raw)[0]), raw))
+        chain.append((_fork_of(config, as_list(rlp.decode(raw), 0)), raw))
     # The forkchoice update of the fixtures names the head, safe and finalized blocks.
     update = json.loads((FIXTURES / "headfcu.json").read_text())
     names = update["params"][0]
@@ -197,7 +200,7 @@ def replay_chain() -> ReplayChain:
 def block_hash(block: rpc.ChainBlock) -> bytes:
     """The hash of the header of a block of the chain."""
     _, raw = block
-    return keccak256(rlp.encode(rlp.decode(raw)[0]))
+    return keccak256(rlp.encode(as_list(rlp.decode(raw))[0]))
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

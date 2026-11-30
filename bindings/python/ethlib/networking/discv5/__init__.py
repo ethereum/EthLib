@@ -1,19 +1,35 @@
 """Node distances, handshake cryptography and packets of discv5."""
 
 from collections.abc import Sequence
-from typing import NamedTuple
+from typing import NamedTuple, TypedDict
 
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
 from ethlib.errors import Discv5Error
 from ethlib.networking.discv5._types import (
+    Challenge as Challenge,
+    FindnodeMessage as FindnodeMessage,
+    HandshakePacket as HandshakePacket,
     LocalNode as LocalNode,
+    Message as Message,
+    MessagePacket as MessagePacket,
+    NodesMessage as NodesMessage,
     NodeState as NodeState,
+    Packet as Packet,
     PendingRequest as PendingRequest,
+    PingMessage as PingMessage,
+    PongMessage as PongMessage,
     Randoms as Randoms,
+    RegconfirmationMessage as RegconfirmationMessage,
+    RegtopicMessage as RegtopicMessage,
     SentChallenge as SentChallenge,
     Session as Session,
+    TalkreqMessage as TalkreqMessage,
+    TalkrespMessage as TalkrespMessage,
+    TopicnodesMessage as TopicnodesMessage,
+    TopicqueryMessage as TopicqueryMessage,
+    WhoareyouPacket as WhoareyouPacket,
 )
 
 # An invalid input raises `Discv5Error`, a `ValueError`.
@@ -24,6 +40,15 @@ class SessionKeys(NamedTuple):
 
     initiator_key: bytes
     recipient_key: bytes
+
+
+class Handshake(TypedDict):
+    """A handshake that node B reads, with its two session keys as one SessionKeys."""
+
+    src_id: bytes
+    record: bytes
+    plaintext: bytes
+    keys: SessionKeys
 
 
 def log_distance(a: bytes, b: bytes) -> int:
@@ -71,7 +96,7 @@ def id_verify(
     )
 
 
-def decode_packet(dest_id: bytes, packet: bytes) -> dict:
+def decode_packet(dest_id: bytes, packet: bytes) -> Packet:
     """The fields of a packet that node dest_id reads, with message_ad its additional data."""
     return _native.discv5_decode_packet(dest_id, packet)
 
@@ -91,7 +116,7 @@ def decrypt_message(key: bytes, nonce: bytes, message: bytes, ad: bytes) -> byte
     return _native.discv5_decrypt_message(key, nonce, message, ad)
 
 
-def decode_message(plaintext: bytes) -> dict:
+def decode_message(plaintext: bytes) -> Message:
     """The type and the fields of a message plaintext."""
     return _native.discv5_decode_message(plaintext)
 
@@ -153,7 +178,7 @@ def make_whoareyou(
     return _native.discv5_make_whoareyou(dest_id, masking_iv, nonce, id_nonce, enr_seq)
 
 
-def read_whoareyou(dest_id: bytes, packet: bytes) -> dict:
+def read_whoareyou(dest_id: bytes, packet: bytes) -> Challenge:
     """The nonce, the ID nonce, the enr-seq and the challenge data of a WHOAREYOU packet."""
     return _native.discv5_read_whoareyou(dest_id, packet)
 
@@ -205,15 +230,36 @@ def seal_handshake(
 
 def open_handshake(
     static_key: bytes, challenge_data: bytes, dest_id: bytes, src_pubkey: bytes, packet: bytes
-) -> dict:
+) -> Handshake:
     """The source ID, the record, the plaintext and the session keys of a handshake packet."""
-    fields = _native.discv5_open_handshake(static_key, challenge_data, dest_id, src_pubkey, packet)
-    keys = SessionKeys(fields.pop("initiator_key"), fields.pop("recipient_key"))
-    return {**fields, "keys": keys}
+    opened = _native.discv5_open_handshake(static_key, challenge_data, dest_id, src_pubkey, packet)
+    return {
+        "src_id": opened["src_id"],
+        "record": opened["record"],
+        "plaintext": opened["plaintext"],
+        "keys": SessionKeys(opened["initiator_key"], opened["recipient_key"]),
+    }
 
 
 __all__ = [
     "SessionKeys",
+    "Handshake",
+    "Packet",
+    "MessagePacket",
+    "WhoareyouPacket",
+    "HandshakePacket",
+    "Message",
+    "PingMessage",
+    "PongMessage",
+    "FindnodeMessage",
+    "NodesMessage",
+    "TalkreqMessage",
+    "TalkrespMessage",
+    "RegtopicMessage",
+    "RegconfirmationMessage",
+    "TopicqueryMessage",
+    "TopicnodesMessage",
+    "Challenge",
     "log_distance",
     "ecdh",
     "derive_keys",

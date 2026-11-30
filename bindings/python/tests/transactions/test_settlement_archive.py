@@ -8,6 +8,7 @@ import pytest
 from ethlib.execution import fees, transactions
 from ethlib.serialization import rlp
 from raising import raises
+from rlp_items import as_list
 
 from .test_transactions import FORK_OF_NETWORK
 
@@ -103,7 +104,7 @@ def _price(tx: dict, base_fee: int) -> int:
 
 def _raw_transactions(block: bytes) -> list[bytes]:
     """The bytes of each transaction of a block: a typed one as is, a legacy one encoded."""
-    return [t if isinstance(t, bytes) else rlp.encode(t) for t in rlp.decode(block)[1]]
+    return [t if isinstance(t, bytes) else rlp.encode(t) for t in as_list(rlp.decode(block), 1)]
 
 
 def _check_block(fixture: dict) -> int:

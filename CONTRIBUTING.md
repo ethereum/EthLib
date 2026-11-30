@@ -781,6 +781,14 @@ Where the decoder computes a number from malformed bytes, `raises_shape` matches
 `scripts/check_raises.py` fails on any other use of `pytest.raises`, except a bare call in a function that `scripts/check_raises_allowlist.txt` lists with its reason.
 It also fails on a template with `|`, `.*`, a brace or a backslash outside `{n}`.
 
+A test may pass an argument of a type that the stub does not admit, to check what the extension does with it at run time.
+It silences the type checker on the one line that the checker reports, with `# ty: ignore[<rule>]` naming the reported rule.
+A comment above that line says that the test asserts the runtime behaviour, and one comment above the first such line of a test or of a table of cases covers the rest of it.
+Two other kinds of line carry an ignore, each with a comment above it that says why.
+A type test checks that the checker rejects a misuse, and its ignore is the assertion.
+A line may read an attribute of the standard library that the stubs of the checked Python version lack.
+`unused-ignore-comment` fails on an ignore that no longer matches a diagnostic.
+
 A Python module docstring is one line that says what the module is.
 A fact that the code needs goes in a comment next to that code, or in the `--help` text of a script.
 A class or function docstring is one line when possible.

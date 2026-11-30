@@ -7,6 +7,8 @@ from typing import Any, Final
 import pytest
 
 from ethlib.serialization import rlp
+from ethlib.serialization.rlp import Item
+from rlp_items import as_int, as_list
 
 from .chain import FIXTURES, read_fixture, replay_chain
 
@@ -22,25 +24,21 @@ SCHEDULE_TIMES: Final = {name: GENESIS[f"{name}Time"] for name in GENESIS["blobS
 GAS_PER_BLOB: Final = 2**17
 
 
-def _int(field: bytes) -> int:
-    return int.from_bytes(field, "big")
-
-
 def _head() -> int:
     return len(replay_chain().blocks) - 1
 
 
-def _block(number: int) -> list[Any]:
+def _block(number: int) -> list[Item]:
     _, raw = replay_chain().blocks[number]
-    return rlp.decode(raw)
+    return as_list(rlp.decode(raw))
 
 
 def _header(number: int) -> tuple[int, int, int]:
     """The gas limit, the gas used and the base fee of a block, 0 before London."""
-    header = _block(number)[0]
+    header = as_list(_block(number)[0])
     # The base fee is the sixteenth field of the header, from London on.
-    base_fee = _int(header[15]) if number >= LONDON else 0
-    return _int(header[9]), _int(header[10]), base_fee
+    base_fee = as_int(header[15]) if number >= LONDON else 0
+    return as_int(header[9]), as_int(header[10]), base_fee
 
 
 def _schedule(timestamp: int) -> dict[str, int] | None:
@@ -63,29 +61,29 @@ def _fake_exponential(factor: int, numerator: int, denominator: int) -> int:
 
 def _blob_fields(number: int) -> tuple[int, float]:
     """The base fee per blob gas of a block and its blob gas ratio, both 0 before Cancun."""
-    header = _block(number)[0]
-    schedule = _schedule(_int(header[11]))
+    header = as_list(_block(number)[0])
+    schedule = _schedule(as_int(header[11]))
     if schedule is None:
         return 0, 0
     # From Cancun, the blob gas used and the excess blob gas are fields 17 and 18 of the header.
-    fee = _fake_exponential(1, _int(header[18]), schedule["baseFeeUpdateFraction"])
-    return fee, _int(header[17]) / (schedule["max"] * GAS_PER_BLOB)
+    fee = _fake_exponential(1, as_int(header[18]), schedule["baseFeeUpdateFraction"])
+    return fee, as_int(header[17]) / (schedule["max"] * GAS_PER_BLOB)
 
 
 def _tips(number: int) -> list[int]:
     """The tip per gas of each transaction of a block, from its decoded transactions."""
     base_fee = _header(number)[2]
     tips = []
-    for item in _block(number)[1]:
+    for item in as_list(_block(number)[1]):
         # A legacy transaction is a list, and its gas price is its second field.
         if isinstance(item, list):
-            tips.append(_int(item[1]) - base_fee)
+            tips.append(as_int(item[1]) - base_fee)
             continue
-        fields = rlp.decode(item[1:])
+        fields = as_list(rlp.decode(item[1:]))
         if item[0] == 1:
-            tips.append(_int(fields[2]) - base_fee)
+            tips.append(as_int(fields[2]) - base_fee)
         else:
-            priority, cap = _int(fields[2]), _int(fields[3])
+            priority, cap = as_int(fields[2]), as_int(fields[3])
             tips.append(min(priority, cap - base_fee))
     return tips
 

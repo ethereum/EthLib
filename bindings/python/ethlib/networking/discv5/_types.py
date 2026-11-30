@@ -2,7 +2,7 @@
 # Do not edit.
 """The Python types of the values that the extension takes and returns."""
 
-from typing import TypeAlias
+from typing import Literal, TypeAlias, TypedDict
 
 # What a node knows: its private key, node ID, record and record sequence number.
 # Then its peers, each a node ID, a public key and a sequence number.
@@ -26,11 +26,195 @@ PendingRequest: TypeAlias = tuple[bytes, int, bytes, bytes, bytes]
 # The state of a node: its sessions, its sent challenges and its pending requests.
 NodeState: TypeAlias = tuple[list[Session], list[SentChallenge], list[PendingRequest]]
 
+
+class MessagePacket(TypedDict):
+    """An ordinary message packet, with the additional data of its message."""
+
+    flag: Literal[0]
+    masking_iv: bytes
+    nonce: bytes
+    message: bytes
+    message_ad: bytes
+    src_id: bytes
+
+
+class WhoareyouPacket(TypedDict):
+    """A WHOAREYOU packet, with the additional data of its empty message."""
+
+    flag: Literal[1]
+    masking_iv: bytes
+    nonce: bytes
+    message: bytes
+    message_ad: bytes
+    id_nonce: bytes
+    enr_seq: int
+
+
+class HandshakePacket(TypedDict):
+    """A handshake message packet, with the additional data of its message."""
+
+    flag: Literal[2]
+    masking_iv: bytes
+    nonce: bytes
+    message: bytes
+    message_ad: bytes
+    src_id: bytes
+    id_signature: bytes
+    ephemeral_pubkey: bytes
+    record: bytes
+
+
+# A packet that a destination node reads, which its flag tells apart.
+Packet: TypeAlias = MessagePacket | WhoareyouPacket | HandshakePacket
+
+
+class PingMessage(TypedDict):
+    """A PING: whether the recipient is alive, with the record sequence number of the sender."""
+
+    type: Literal[1]
+    request_id: bytes
+    enr_seq: int
+
+
+class PongMessage(TypedDict):
+    """A PONG: the reply to PING, with the address and the UDP port of the recipient as seen."""
+
+    type: Literal[2]
+    request_id: bytes
+    enr_seq: int
+    recipient_ip: bytes
+    recipient_port: int
+
+
+class FindnodeMessage(TypedDict):
+    """A FINDNODE: the nodes at some logarithmic distances from the recipient."""
+
+    type: Literal[3]
+    request_id: bytes
+    distances: list[int]
+
+
+class NodesMessage(TypedDict):
+    """A NODES: records, each None if it has no encoding, and the total of responses."""
+
+    type: Literal[4]
+    request_id: bytes
+    total: int
+    records: list[bytes | None]
+
+
+class TalkreqMessage(TypedDict):
+    """A TALKREQ: an application request, for the protocol that its name selects."""
+
+    type: Literal[5]
+    request_id: bytes
+    protocol: bytes
+    request: bytes
+
+
+class TalkrespMessage(TypedDict):
+    """A TALKRESP: the reply to TALKREQ."""
+
+    type: Literal[6]
+    request_id: bytes
+    response: bytes
+
+
+class RegtopicMessage(TypedDict):
+    """A REGTOPIC: a request to register the sender for a topic, with its record."""
+
+    type: Literal[7]
+    request_id: bytes
+    topic: bytes
+    record: bytes | None
+    ticket: bytes
+    distances: list[int]
+
+
+class RegconfirmationMessage(TypedDict):
+    """A REGCONFIRMATION: the reply to REGTOPIC, with a ticket and a wait in milliseconds."""
+
+    type: Literal[8]
+    request_id: bytes
+    total: int
+    ticket: bytes
+    wait_time: int
+
+
+class TopicqueryMessage(TypedDict):
+    """A TOPICQUERY: a request for the registered advertisers of a topic."""
+
+    type: Literal[9]
+    request_id: bytes
+    topic: bytes
+    distances: list[int]
+
+
+class TopicnodesMessage(TypedDict):
+    """A TOPICNODES: advertiser records for a topic, and the total of responses."""
+
+    type: Literal[10]
+    request_id: bytes
+    total: int
+    records: list[bytes | None]
+
+
+# A message, which its type tells apart.
+Message: TypeAlias = (
+    PingMessage
+    | PongMessage
+    | FindnodeMessage
+    | NodesMessage
+    | TalkreqMessage
+    | TalkrespMessage
+    | RegtopicMessage
+    | RegconfirmationMessage
+    | TopicqueryMessage
+    | TopicnodesMessage
+)
+
+
+class Challenge(TypedDict):
+    """A WHOAREYOU challenge: the nonce that caused it, the ID nonce, the seq and its data."""
+
+    nonce: bytes
+    id_nonce: bytes
+    enr_seq: int
+    challenge_data: bytes
+
+
+class OpenedHandshake(TypedDict):
+    """A handshake that node B reads: node A's ID and record, or b'', the plaintext and two keys."""
+
+    src_id: bytes
+    record: bytes
+    plaintext: bytes
+    initiator_key: bytes
+    recipient_key: bytes
+
+
 __all__ = [
+    "Challenge",
+    "FindnodeMessage",
+    "HandshakePacket",
     "LocalNode",
+    "Message",
+    "MessagePacket",
     "NodeState",
+    "NodesMessage",
+    "OpenedHandshake",
+    "Packet",
     "PendingRequest",
+    "PingMessage",
+    "PongMessage",
     "Randoms",
+    "RegconfirmationMessage",
+    "RegtopicMessage",
     "SentChallenge",
     "Session",
+    "TalkreqMessage",
+    "TalkrespMessage",
+    "TopicnodesMessage",
+    "TopicqueryMessage",
+    "WhoareyouPacket",
 ]

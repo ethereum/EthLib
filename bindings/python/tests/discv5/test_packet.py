@@ -4,6 +4,7 @@ import pytest
 
 from ethlib.networking import discv5
 from raising import raises
+from records import conforms
 
 # The test vectors of the discv5 wire protocol.
 #
@@ -63,7 +64,9 @@ ALL_PACKETS = [PING_PACKET, WHOAREYOU_PACKET, HANDSHAKE_PACKET, HANDSHAKE_ENR_PA
 
 def test_ping_packet():
     p = discv5.decode_packet(DEST_ID, PING_PACKET)
-    assert (p["flag"], p["src_id"], p["nonce"]) == (0, SRC_ID, NONCE)
+    assert conforms(p, discv5.MessagePacket)
+    assert p["flag"] == 0
+    assert (p["src_id"], p["nonce"]) == (SRC_ID, NONCE)
     assert p["masking_iv"] == bytes(16)
     plaintext = discv5.decrypt_message(bytes(16), NONCE, p["message"], p["message_ad"])
     assert plaintext == PING_ENR_SEQ_2
@@ -71,6 +74,7 @@ def test_ping_packet():
 
 def test_whoareyou_packet():
     p = discv5.decode_packet(DEST_ID, WHOAREYOU_PACKET)
+    assert conforms(p, discv5.WhoareyouPacket)
     assert p["flag"] == 1
     assert p["nonce"] == H("0102030405060708090a0b0c")
     assert p["id_nonce"] == H("0102030405060708090a0b0c0d0e0f10")
@@ -86,7 +90,9 @@ def test_whoareyou_packet():
 
 def test_handshake_packet():
     p = discv5.decode_packet(DEST_ID, HANDSHAKE_PACKET)
-    assert (p["flag"], p["src_id"], p["nonce"]) == (2, SRC_ID, NONCE)
+    assert conforms(p, discv5.HandshakePacket)
+    assert p["flag"] == 2
+    assert (p["src_id"], p["nonce"]) == (SRC_ID, NONCE)
     assert len(p["id_signature"]) == 64
     assert p["ephemeral_pubkey"] == EPHEMERAL_PUBKEY
     assert p["record"] == b""
@@ -97,7 +103,8 @@ def test_handshake_packet():
 
 def test_handshake_packet_with_enr():
     p = discv5.decode_packet(DEST_ID, HANDSHAKE_ENR_PACKET)
-    assert (p["flag"], p["src_id"]) == (2, SRC_ID)
+    assert p["flag"] == 2
+    assert p["src_id"] == SRC_ID
     assert p["ephemeral_pubkey"] == EPHEMERAL_PUBKEY
     # The record is an RLP list, so it starts with a list prefix.
     assert p["record"][0] >= 0xC0
