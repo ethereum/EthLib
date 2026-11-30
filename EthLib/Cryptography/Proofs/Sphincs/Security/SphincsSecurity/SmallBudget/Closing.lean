@@ -50,23 +50,6 @@ noncomputable def smallMainFF (ρ : ℝ) (q : ℕ) (B c : ℚ) : ℝ≥0∞ :=
     ν * (((Nat.choose (q - keygenCost) 2 : ℕ) : ℝ≥0∞) * rateS) +
     (((q - keygenCost : ℕ) : ℝ≥0∞) * ν) * ((q - keygenCost : ℕ) * ENNReal.ofReal (c : ℝ))
 
-theorem one_le_keygenCostF : 1 ≤ keygenCost := by
-  unfold keygenCost Prefix.keygenHashCost
-  have : 1 ≤ 2 ^ keptHeight topLayer := Nat.one_le_two_pow
-  omega
-
-/-- The cap term at the start is at most `2^-201`. -/
-theorem lam_start_leF (q : ℕ) : lam (H0.LmaxOf q) 0 q ≤ (2 : ℝ≥0∞)⁻¹ ^ 201 := by
-  refine le_trans (H0.lam_start q) ?_
-  have h2 : (2 : ℝ≥0∞)⁻¹ ^ 201 = ENNReal.ofReal ((1 / 2 : ℝ) ^ 201) := by
-    rw [ENNReal.ofReal_pow (by norm_num), one_div, ENNReal.ofReal_inv_of_pos (by norm_num)]
-    norm_num
-  rw [h2]
-  refine ENNReal.ofReal_le_ofReal ?_
-  calc (64 / 65 : ℝ) ^ (2 ^ 15 : ℕ) = ((64 / 65 : ℝ) ^ 64) ^ 512 := by rw [← pow_mul]; norm_num
-    _ ≤ (1 / 2 : ℝ) ^ 512 := pow_le_pow_left₀ (by norm_num) (by norm_num) 512
-    _ ≤ (1 / 2 : ℝ) ^ 201 := pow_le_pow_of_le_one (by norm_num) (by norm_num) (by norm_num)
-
 omit [Params] in
 /-- The real inequality behind the closed form.
 
@@ -150,7 +133,7 @@ theorem small_closeFF (q qh : ℕ) (hq1 : 1 ≤ q) (hq' : q - keygenCost ≤ qh)
         2 * lam (H0.LmaxOf (q - keygenCost)) 0 (q - keygenCost) + 3 * ((q : ℝ≥0∞) / 2 ^ 256) ≤
       (q : ℝ≥0∞) / ((2 ^ 127 : ℕ) : ℝ≥0∞) := by
   set q' := q - keygenCost with hq'def
-  have hK : 1 ≤ keygenCost := one_le_keygenCostF
+  have hK : 1 ≤ keygenCost := one_le_keygenCost
   have hq'1 : q' + 1 ≤ q := by omega
   have hB' : (0 : ℝ) ≤ B := by exact_mod_cast hB
   have hc' : (0 : ℝ) ≤ c := by exact_mod_cast hc
@@ -188,7 +171,8 @@ theorem small_closeFF (q qh : ℕ) (hq1 : 1 ≤ q) (hq' : q - keygenCost ≤ qh)
       ENNReal.ofReal_ofNat]
     push_cast
     norm_num
-  refine le_trans (add_le_add (add_le_add le_rfl (mul_le_mul_right (lam_start_leF q') 2)) le_rfl) ?_
+  refine le_trans
+    (add_le_add (add_le_add le_rfl (mul_le_mul_right (H0.lam_start_le q') 2)) le_rfl) ?_
   have hC : ((Nat.choose q' 2 : ℕ) : ℝ≥0∞) ≤ ENNReal.ofReal ((q' : ℝ) * q' / 2) := by
     rw [← ENNReal.ofReal_natCast]
     refine ENNReal.ofReal_le_ofReal ?_
@@ -259,17 +243,7 @@ theorem small_seedFree_boundFWith {H : Type} [HonestReads H HashInput]
     rw [Rat.cast_mul, ENNReal.ofReal_mul (Rat.cast_nonneg.2 hκ0)]
     ring
   simp only [OracleComp.prEvent_bind_eq_tsum]
-  refine le_trans (tsum_bound_le _ _ A C
-      (fun parameterOutput => ∑' fixed, Pr{let x ← ($ᵗ HiddenGraph.Table :
-    ProbComp HiddenGraph.Table)}[x = fixed] *
-    ∑' highs, Pr{let x ← ($ᵗ CoordinateHighs : ProbComp CoordinateHighs)}[x = highs] *
-    ∑' remaining, Pr{let x ← ($ᵗ RemainingOutputs : ProbComp RemainingOutputs)}[x = remaining] *
-    ∑' prepared, Pr{let x ← preparation parameterOutput fixed highs remaining}[x = prepared] *
-      failMass (failSet prepared.1)) fun parameterOutput _ => ?_) le_rfl
-  refine tsum_bound_le _ _ A C _ fun fixed _ => ?_
-  refine tsum_bound_le _ _ A C _ fun highs _ => ?_
-  refine tsum_bound_le _ _ A C _ fun remaining _ => ?_
-  refine tsum_bound_le _ _ A C _ fun prepared hprepared => ?_
+  refine prepAverage_le _ A C fun parameterOutput fixed highs remaining prepared hprepared => ?_
   refine le_trans (tsum_bound_le _ _ A C (fun _ => failMass (failSet prepared.1))
     fun known hk => hsample parameterOutput fixed highs remaining prepared hprepared known hk) ?_
   refine add_le_add le_rfl (mul_le_mul_right ?_ _)

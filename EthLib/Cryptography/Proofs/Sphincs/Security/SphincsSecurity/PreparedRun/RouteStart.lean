@@ -167,20 +167,32 @@ theorem onlyShort_richProgram (adversary : Adversary) (q : Nat) (parameter : Pub
     OnlyShort (erase (trace (richProgram (internalize adversary) q parameter data))) :=
   OnlyC.erase (OnlyC.trace (onlyC_richProgram adversary q parameter data))
 
-/-- The seed-free win is at most the win in the stopped prepared world. -/
-theorem seedFree_le_prep (adversary : Adversary) (q : Nat) (steps : Message → Randomness) :
-    Pr{let x ← seedFreeExperiment (internalize adversary) q steps}[Win x] ≤
-      Pr{let x ← (do
-        let parameterOutput ← $ᵗ HashOutput
-        let fixed ← $ᵗ HiddenGraph.Table
-        let highs ← $ᵗ CoordinateHighs
-        let remaining ← $ᵗ RemainingOutputs
-        let prepared ← preparation parameterOutput fixed highs remaining
-        HiddenOutside.stoppedExperiment (sampleModel parameterOutput highs)
-          (erase (trace (richProgram (internalize adversary) q (truncateHash parameterOutput)
+/-- The seed-free win against a signer is at most any bound that holds for every prepared sample.
+
+That bound is a constant plus a multiple of the failing share of the sample's searches.
+
+The average then replaces the failing share by its expectation.
+
+The bound assumes that the signer's game makes only short queries. -/
+theorem seedFree_le_of_sampleWith {H : Type} [HonestReads H HashInput]
+    (sign : PublicParameter → PublicData → Message → OracleComp (CostSpec H) (Option Signature))
+    (adversary : Adversary) (q : ℕ) (steps : Message → Randomness)
+    (hshort : ∀ parameter data,
+      OnlyShort (erase (trace (richProgramWith sign (internalize adversary) q parameter data))))
+    (A C : ℝ≥0∞)
+    (hsample : ∀ parameterOutput fixed highs remaining prepared,
+      prepared ∈ support (preparation parameterOutput fixed highs remaining) →
+      Pr{let x ← (HiddenOutside.stoppedExperiment (sampleModel parameterOutput highs)
+          (erase (trace (richProgramWith sign (internalize adversary) q
+            (truncateHash parameterOutput)
             (sampleData parameterOutput fixed highs remaining steps))))
           (knownOf (truncateHash parameterOutput) fixed)
-              prepared.2)}[(HiddenReveal.StopOr RichWin) x] :=
-  seedFree_le_prepWith signCostSource adversary q steps (onlyShort_richProgram adversary q)
+              prepared.2)}[(HiddenReveal.StopOr RichWin) x] ≤
+        A + C * ForsPotential.failMass (ForsPotential.failSet prepared.1)) :
+    Pr{let x ← seedFreeExperimentWith sign (internalize adversary) q steps}[Win x] ≤
+      A + C * ForsPotential.expectedFail := by
+  refine le_trans (seedFree_le_prepWith sign adversary q steps hshort) ?_
+  simp only [OracleComp.prEvent_bind_eq_tsum]
+  exact ForsPotential.prepAverage_le _ A C hsample
 
 end SphincsSecurity.Security.HiddenBridge

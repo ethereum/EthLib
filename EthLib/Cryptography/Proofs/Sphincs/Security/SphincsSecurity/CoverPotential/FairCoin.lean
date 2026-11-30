@@ -240,4 +240,16 @@ theorem final_real (q qa qb Kc Nn Ar Le Y : ℝ) (hqa : qa ≤ q) (hqb : q ≤ q
   rw [h4, h5]
   linarith
 
+/-- At the start, the cap term is at most `2^-201`. -/
+theorem lam_start_le (q : ℕ) : lam (LmaxOf q) 0 q ≤ (2 : ℝ≥0∞)⁻¹ ^ 201 := by
+  refine le_trans (lam_start q) ?_
+  have h2 : (2 : ℝ≥0∞)⁻¹ ^ 201 = ENNReal.ofReal ((1 / 2 : ℝ) ^ 201) := by
+    rw [ENNReal.ofReal_pow (by norm_num), one_div, ENNReal.ofReal_inv_of_pos (by norm_num)]
+    norm_num
+  rw [h2]
+  refine ENNReal.ofReal_le_ofReal ?_
+  calc (64 / 65 : ℝ) ^ (2 ^ 15 : ℕ) = ((64 / 65 : ℝ) ^ 64) ^ 512 := by rw [← pow_mul]; norm_num
+    _ ≤ (1 / 2 : ℝ) ^ 512 := pow_le_pow_left₀ (by norm_num) (by norm_num) 512
+    _ ≤ (1 / 2 : ℝ) ^ 201 := pow_le_pow_of_le_one (by norm_num) (by norm_num) (by norm_num)
+
 end SphincsSecurity.Security.H0

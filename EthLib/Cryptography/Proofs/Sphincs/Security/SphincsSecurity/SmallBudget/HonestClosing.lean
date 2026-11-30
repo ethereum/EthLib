@@ -4,7 +4,6 @@ public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.SmallB
 public import
     EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.SmallBudget.Contact.HonestSign
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.CoverPotential.HonestSign
-public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.PreparedRun.PreparedSearch
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.RefinedForgery.HonestWin
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.Reduction.AdversarySeed
 
@@ -36,12 +35,8 @@ attribute [local instance] sampleCellFintypeInst sampleCellDecEq hiddenTableSamp
 
 /-- The honest signer satisfies the laws of the small-budget route. -/
 theorem smallRouteSigner_honestSignCostSource : SmallRouteSigner honestSignCostSource where
-  short := onlyShort_richProgramWith_honestSignCostSource
+  toRouteSigner := routeSigner_honestSignCostSource
   win := win_implies_badA_honestSignCostSource
-  reads parameterOutput fixed highs remaining steps prepared hprepared :=
-    honestOkFrom_honestSignCostSource _ _ _ _ _
-      (signerReadsGood_preparation ForsSigner.IsMsgInput (fun _ h => h) parameterOutput fixed
-        highs remaining steps prepared hprepared)
   oneCoin tg initial model parameter data w b0 Fail Qtot Lmax hparse hkind hfail hw L m hm next h :=
     goodO_honestSign tg initial model parameter data w b0 Fail Qtot m Lmax hparse hkind hfail hw L
       hm next h
