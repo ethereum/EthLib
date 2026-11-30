@@ -372,36 +372,14 @@ theorem stopped_richProgramWith_honestSignCostSource {A : Type}
   obtain ⟨rfl, rfl⟩ := heq
   exact ⟨budget, entries', hmarks, hstop'⟩
 
-/-- A winning run of the honest rich program that does not stop yields the refined bad event.
+/-- The honest signer's wins yield the refined bad event.
 
-The budget is below `2^256`.
-
-The knowledge holds the fixed values, and otherwise only chain values above the word.
-
-The table extends the knowledge. -/
+It assumes a positive kept height of the top layer and a budget below `2^256`. -/
 theorem win_implies_badA_honestSignCostSource (hb : 0 < keptHeight topLayer)
-    (adversary : Adversary) (q : Nat) (hq : q < 2 ^ 256)
-    (parameterOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
-    (remaining : RemainingOutputs) (steps : Message → Randomness)
-    (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
-    (hprepared : prepared ∈ support (preparation parameterOutput fixed highs remaining))
-    (known : HiddenReveal.Knowledge Coordinate)
-    (hknownOf : ∀ c v, knownOf (truncateHash parameterOutput) fixed c = some v → known c = some v)
-    (hknown : ∀ c v, known c = some v →
-      knownOf (truncateHash parameterOutput) fixed c = some v ∨ AboveWord
-          (truncateHash parameterOutput) prepared.1 c)
-    (table : HiddenGraph.Table) (htable : tableExtending known table = table)
-    (outcome : Outcome) (reveals : List Coordinate) (entries : List (HiddenCost.Entry HashInput))
-    (cacheF : QueryCache HashSpec)
-    (hstop : some (((some outcome, reveals), entries), cacheF) ∈ support
-      (HiddenOutside.stopped (sampleModel parameterOutput highs) table
-        (HiddenCost.erase (HiddenCost.trace (richProgramWith honestSignCostSource
-          (internalize adversary) q (truncateHash parameterOutput)
-          (sampleData parameterOutput fixed highs remaining steps))))
-        known prepared.2))
-    (hwin : outcomeWins outcome = true) :
-    badA parameterOutput fixed highs remaining prepared.1 table
-        (((some outcome, reveals), entries), cacheF) := by
+    (adversary : Adversary) (q : Nat) (hq : q < 2 ^ 256) :
+    WinImpliesBadA honestSignCostSource adversary q := by
+  intro parameterOutput fixed highs remaining steps prepared hprepared known hknownOf hknown
+    table htable outcome reveals entries cacheF hstop hwin
   obtain ⟨budget, entries', hmarks, hstop'⟩ :=
     stopped_richProgramWith_honestSignCostSource _ table _ q _ _ _ _ outcome reveals entries
       cacheF hstop
@@ -418,7 +396,6 @@ theorem onlyShort_richProgramWith_honestSignCostSource (adversary : Adversary) (
       parameter data))) := by
   obtain ⟨budget, hbudget⟩ := exists_costAtMost (costGameX parameter data (internalize adversary))
   exact (corr_costGameXWith_honestSignCostSource parameter data (internalize adversary)).onlyShort
-    q budget hbudget (OnlyC.erase (OnlyC.trace (OnlyC.withReveals
-      (OnlyC.cap (OnlyC.costGameX parameter data adversary) budget))))
+    q budget hbudget (OnlyC.erase (OnlyC.trace (onlyC_richProgram adversary budget parameter data)))
 
 end SphincsSecurity.Security.HiddenBridge
