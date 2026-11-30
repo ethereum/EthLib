@@ -107,7 +107,8 @@ Some count every hash call of the game: key generation, each signing request, th
 Others count only the adversary's own calls, and charge the scheme's calls either a fixed slack or the worst case of each algorithm.
 The table lists what the main unforgeability theorems charge, and the sections [XMSS](#xmss) and [leanSPHINCS](#leansphincs) give the proofs.
 It leaves out the corollaries `advantage_le_lifetime` and `stronglyUnforgeable_randomPermutationModel_two_pow_ten` of leanXMSS, and `stronglyUnforgeable_randomPermutationModel_two_pow_nineteen` of leanSPHINCS.
-It also leaves out `advantage_le_capped`, the general form for every cap `T`, of which `unforgeable_capped` is the case `T = 2^22`.
+It also leaves out `advantage_le_capped`, the general form for every cap `T`.
+`unforgeable_capped` is its case `T = 2^22`, with the term of the long searches bounded by `2^-127` (`longSearches_le`).
 It also leaves out `reasonForgeAdvantage_le_exp`, the bound for the leanXMSS game whose signer replies with its error.
 
 In each row, `q` is the budget of the theorem and `r` bounds the number of signing requests.

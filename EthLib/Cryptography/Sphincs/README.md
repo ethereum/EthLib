@@ -48,7 +48,7 @@ Each file cites the parts of FIPS 205 and of the note that it follows:
 - `Ots.lean`: WOTS+C, hashed as WOTS+ of FIPS 205 §5.
 - `Tree.lean`: the trees of FIPS 205 §6, built on the shared [Merkle trees](../Merkle/).
 - `Fors.lean`: FORS of FIPS 205 §8, on the same Merkle trees.
-- `Digest.lean`: `PRF_msg` of FIPS 205 Algorithm 22, `H_msg` as MGF1 of RFC 8017, and the digest split of Algorithm 19.
+- `Digest.lean`: the prefixed message `M'` of FIPS 205 Algorithm 22, `PRF_msg` as Algorithm 19 calls it, `H_msg` as MGF1 of RFC 8017, and the digest split of Algorithm 19.
 - `KeyGen.lean`: key generation, after FIPS 205 Algorithm 18, with `PK.seed` and `SK.prf` derived from `SK.seed`.
 - `Sign.lean`: signing, after FIPS 205 Algorithm 19, with a WOTS+C counter search on each layer.
 - `Verify.lean`: verification, after FIPS 205 Algorithm 20, with WOTS+C on each layer.
