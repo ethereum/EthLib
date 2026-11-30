@@ -4,6 +4,7 @@ public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.LargeB
 public import
     EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.LargeBudget.WeightedHonestSign
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.PreparedRun.HonestStopped
+public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.Reduction.AdversarySeed
 
 /-!
 # The large budgets at the adversary's count
