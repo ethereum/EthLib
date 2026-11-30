@@ -439,8 +439,7 @@ def test_unknown_topic():
 
 
 # The v1.7.0-beta.5 minimal fixtures supply the anchor states, blocks and valid gossip messages.
-# The far-future slots, expected IGNORE reasons and before-genesis boundary expectations come
-# from the untagged consensus-specs#5895 at ee690844c8e5ca590dcb1e5f4388b71a7e25ed74.
+# The slots and expected outcomes follow the untagged rule and tests in consensus-specs#5895.
 @pytest.mark.parametrize(
     "fork,topic,kind,reason",
     [

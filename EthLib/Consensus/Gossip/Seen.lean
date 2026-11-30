@@ -114,9 +114,9 @@ def isFutureEpoch (epoch : Epoch) (currentTimeMs : UInt64) : Except ForkChoiceEr
 
 /-- Whether the clock is in a range of slots: from a slot to a given count of slots after it.
 
-A slot after the clock is out of the range.
+If the slot starts after the clock plus the maximum gossip disparity, this check returns false.
 
-Otherwise a time or a slot that leaves the 64-bit range is an error. -/
+Checked arithmetic can still fail when reached. -/
 def isWithinSlotRange (slot : Slot) (slotRange currentTimeMs : UInt64) :
     Except ForkChoiceError Bool := do
   -- Let `t` be the clock, `s` the slot, `r` the count, and `d` the maximum gossip disparity.
@@ -139,9 +139,9 @@ def isCurrentSlot (slot : Slot) (currentTimeMs : UInt64) : Except ForkChoiceErro
 
 /-- Whether a slot started more than the maximum gossip clock disparity before the clock.
 
-A slot after the clock is not past.
+If the slot starts after the clock plus the maximum gossip disparity, this check returns false.
 
-Otherwise a time or a slot that leaves the 64-bit range is an error. -/
+Checked arithmetic can still fail when reached. -/
 def isPastSlot (slot : Slot) (currentTimeMs : UInt64) : Except ForkChoiceError Bool := do
   if ← store.isFutureSlot config slot currentTimeMs then return false
   -- The start of the slot plus `MAXIMUM_GOSSIP_CLOCK_DISPARITY` is before the clock.
