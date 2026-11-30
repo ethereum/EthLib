@@ -691,6 +691,14 @@ An answer with a long search leaves, in the oracle's cache, a search whose first
 By `HashSig.prEvent_failedSearch_le`, that has probability at most `(q + C) * (1 - p)^(2^22)`, below `2^-127` up to `2^200` calls, and the `1` covers it; above that, the bound is at least 1.
 `advantage_le_capped` states the bound for every cap `1 <= T <= 2^32`, with that term written out.
 
+A fourth theorem, `Unforgeability.Bridge.stronglyUnforgeable`, has a constant slack.
+Take an adversary that makes at most `q` hash calls of its own and at most `2^30` signing requests, counted on every path of its run.
+It forges with probability at most `(q + 264684) / 2^127`, so the bound is never below about `2^-109`.
+The slack is key generation's 264193 calls plus the 491 that verification makes at most; the signer's calls are not charged.
+The model proves this bound against a signer whose hash reads are free, at the adversary's count (`SphincsSecurity.h26_layered_adversary`).
+The model's verifier makes at most 491 calls because EthLib's verifier with the model's oracle is the model's verifier, call for call (`verify_isQueryBoundP`).
+The translated adversary makes the adversary's own hash calls and no others (`isQueryBoundP_translate`).
+
 ### VRF tree
 
 A VRF tree commits to secret outputs under one root, and later opens them one index at a time.

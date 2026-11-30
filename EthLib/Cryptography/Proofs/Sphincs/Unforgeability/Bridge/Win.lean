@@ -64,6 +64,16 @@ noncomputable def translate (adversary : Adversary) : SphincsSecurity.Security.A
   main pk := toForgery <$> simulateQ (HashSig.translateImpl toMessage (Option.map ofSignature))
     (adversary.main (ofPublicKey pk))
 
+/-- The translated adversary makes the adversary's own hash calls, and no others. -/
+theorem isQueryBoundP_translate (adversary : Adversary) {q : Nat}
+    (h : ∀ pk, IsQueryBoundP (adversary.main pk)
+      (SufCma.IsAdversaryHash HashSpec Message Signature) q)
+    (pk : SphincsSecurity.PublicKey) :
+    IsQueryBoundP ((translate adversary).main pk)
+      (SufCma.IsAdversaryHash HashSpec SphincsSecurity.Message SphincsSecurity.Signature) q :=
+  (isQueryBoundP_map_iff _ _ _).2 (HashSig.isQueryBoundP_simulateQ_translateImpl
+    (fun t => by rcases t with _ | _ <;> exact id) (fun _ h => h) (h _))
+
 /-- The log entry of a model request, as EthLib's entry. -/
 def ofEntry (entry : (_ : SphincsSecurity.Message) × Option SphincsSecurity.Signature) :
     (_ : Message) × Option Signature :=
