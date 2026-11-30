@@ -553,10 +553,8 @@ private theorem slot_step {before after : ForkedBeaconState preset}
   have endEpoch : (getCurrentEpoch after.state).toNat =
       next.toNat / preset.SLOTS_PER_EPOCH.toNat := by
     simp [getCurrentEpoch_toNat, processUpgrades_slot upgraded]
-  unfold epochIfLast at epochOk
-  split at epochOk
-  · rename_i boundary
-    obtain ⟨weighed, weighedOk, frame⟩ := processEpoch_frame epochOk
+  obtain ⟨boundary, epochOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochOk
+  · obtain ⟨weighed, weighedOk, frame⟩ := processEpoch_frame epochOk
     refine ⟨cached, weighed, cachedOk, bits.trans frame.justificationBits,
       justified.1.trans frame.previousJustified, justified.2.trans frame.currentJustified,
       finalized.trans frame.finalized, .inr ⟨?_, ?_, ?_⟩⟩
@@ -568,11 +566,9 @@ private theorem slot_step {before after : ForkedBeaconState preset}
     · by_cases early : getCurrentEpoch cached ≤ GENESIS_EPOCH + 1
       · exact .inl ⟨early, processJustificationAndFinalization_early_eq early weighedOk⟩
       · exact .inr ⟨UInt64.not_le.mp early, weighedOk⟩
-  · simp only [pure, Except.pure, Except.ok.injEq] at epochOk
-    subst epochOk
-    refine ⟨cached, cached, cachedOk, bits, justified.1, justified.2, finalized, .inl ⟨rfl, ?_⟩⟩
+  · refine ⟨epoched, epoched, cachedOk, bits, justified.1, justified.2, finalized, .inl ⟨rfl, ?_⟩⟩
     rw [endEpoch, getCurrentEpoch_toNat]
-    exact nextSlot_epoch_of_inside sum ‹_›
+    exact nextSlot_epoch_of_inside sum inside
 
 private theorem run_bits {g a : ForkedBeaconState preset} (run : Run config checks g a)
     (genesis : Genesis config checks g)

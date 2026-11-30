@@ -676,10 +676,7 @@ private theorem advanceSlot_transport {config : Config} {checks : SignatureCheck
     P after := by
   obtain ⟨next, cached, epoched, _, cacheOk, epochOk, result⟩ := advanceSlot_ok run
   apply finish next cached epoched cacheOk result
-  unfold epochIfLast at epochOk
-  split at epochOk
-  · exact .inl epochOk
-  · exact .inr (Except.ok.inj epochOk).symm
+  exact (epochIfLast_cases epochOk).imp And.right And.right
 
 /-- The actual cache, optional epoch and slot increment preserve the pending suffix. -/
 private theorem pendingTail_advanceSlot {config : Config} {checks : SignatureChecks}

@@ -97,10 +97,8 @@ private theorem LookaheadActive.advanceSlot
     (ok : Consensus.advanceSlot config checks state = .ok after) : LookaheadActive after := by
   obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok ok
   obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-  unfold epochIfLast at epochedOk
-  split at epochedOk
-  · rename_i end_
-    intro fulu k inside e he
+  obtain ⟨end_, epochedOk⟩ | ⟨inner, rfl⟩ := epochIfLast_cases epochedOk
+  · intro fulu k inside e he
     obtain ⟨m, looked, mSlot, mLook, draw, validators, lookEq, -⟩ :=
       processEpoch_lookahead_cut fulu epochedOk
     -- The epoch step shifts the lookahead by one epoch.
@@ -141,11 +139,9 @@ private theorem LookaheadActive.advanceSlot
         show ({ epoched with slot := next } : BeaconState preset fork).validators.data =
           m.validators.data from validators]
       exact getBeaconProposerIndices_active drawn _ (by simp)
-  · simp only [pure, Except.pure, Except.ok.injEq] at epochedOk
-    subst epochedOk
-    refine h.keep covers (UInt64.toNat_inj.mp ?_) rfl (ActiveKept.of_validators rfl _)
+  · refine h.keep covers (UInt64.toNat_inj.mp ?_) rfl (ActiveKept.of_validators rfl _)
     simp only [getCurrentEpoch_toNat]
-    exact nextSlot_epoch_of_inside sum ‹_›
+    exact nextSlot_epoch_of_inside sum inner
 
 /-- The upgrades keep the invariant, and Fulu starts it.
 

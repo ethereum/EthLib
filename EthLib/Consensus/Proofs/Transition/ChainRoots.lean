@@ -126,8 +126,7 @@ private theorem advanceSlot_finalized {state after : BeaconState preset fork}
       after.finalizedCheckpoint = state.currentJustifiedCheckpoint := by
   obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
   have cachedFrame := frame_processSlot cachedOk
-  unfold epochIfLast at epochedOk
-  split at epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
   · obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
     dsimp only
     rw [frame.finalized]
@@ -137,9 +136,7 @@ private theorem advanceSlot_finalized {state after : BeaconState preset fork}
     · rw [← cachedFrame.finalized, ← cachedFrame.previousJustified,
         ← cachedFrame.currentJustified]
       exact (weighJustificationAndFinalization_checkpoints weighed).2.2.1
-  · simp only [pure, Except.pure, Except.ok.injEq] at epochedOk
-    subst epochedOk
-    exact .inl cachedFrame.finalized
+  · exact .inl cachedFrame.finalized
 
 /-- After one slot, each checkpoint is a checkpoint before it, or names a recorded root.
 
