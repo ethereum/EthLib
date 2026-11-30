@@ -42,6 +42,18 @@ abbrev OnlyShort {ι α : Type} (computation : OracleComp
     Prop :=
   computation.IsQueryBoundP LongSource 0
 
+omit [Params] in
+/-- A query then a continuation queries only short inputs when both parts do. -/
+theorem onlyShort_query_bind_iff {ι α : Type}
+    (input : (HiddenRows.SourceSpec HashInput HashOutput ι).Domain)
+    (next : (HiddenRows.SourceSpec HashInput HashOutput ι).Range input →
+      OracleComp (HiddenRows.SourceSpec HashInput HashOutput ι) α) :
+    OnlyShort (liftM ((HiddenRows.SourceSpec HashInput HashOutput ι).query input) >>= next) ↔
+      ¬LongSource input ∧ ∀ value, OnlyShort (next value) := by
+  unfold OnlyShort
+  rw [isQueryBoundP_query_bind_iff]
+  simp only [Nat.lt_irrefl, or_false, Nat.zero_sub, ite_self]
+
 section Lazy
 
 variable {A : Type} (model : HiddenRows.Model HashInput HashOutput A HiddenGraph.Coordinate)
@@ -199,19 +211,14 @@ theorem evalDist_stopped_lazy {α : Type}
       rw [map_pure]
       exact OracleComp.EvalDistEq.bind_const _ _
   | query_bind input next ih =>
-      rw [OnlyShort, isQueryBoundP_query_bind_iff] at hshort
-      have hnext : ∀ answer, OnlyShort (next answer) := fun answer => by
-        have := hshort.2 answer
-        split at this <;> simpa [OnlyShort] using this
+      rw [onlyShort_query_bind_iff] at hshort
+      have hnext : ∀ answer, OnlyShort (next answer) := hshort.2
       rcases input with draw | (bytes | coordinate)
       · simp only [HiddenRows.stopped_private]
         rw [outside_stopped_private, map_bind]
         refine (EvalDistEq.bind_bind_swap _ _ _).trans ?_
         exact EvalDistEq.bind_right _ fun value => ih value (hnext value) known cache
-      · have hlong : IsShort bytes := by
-          rcases hshort.1 with hnot | hzero
-          · simpa [LongSource] using hnot
-          · omega
+      · have hlong : IsShort bytes := by simpa [LongSource] using hshort.1
         simp only [HiddenRows.stopped_hash]
         rw [outside_stopped_hash]
         cases hp : model.parse bytes with

@@ -103,13 +103,14 @@ theorem outsideRead_support (bytes : HashInput) (cache : QueryCache HashSpec)
       rw [QueryCache.cacheQuery_of_ne _ _ hne]
       exact hinput
 
-theorem erase_trace_withReveals_query_bind {α : Type} (input : CostSpec.Domain)
-    (next : CostSpec.Range input → OracleComp CostSpec α) :
-    erase (trace (withReveals (liftM (CostSpec.query input) >>= next))) =
+/-- The erased trace with reveals of a query then a continuation. -/
+theorem erase_trace_withReveals_query_bind {H : Type} [HonestReads H HashInput] {α : Type}
+    (input : (CostSpec H).Domain) (next : (CostSpec H).Range input → OracleComp (CostSpec H) α) :
+    erase (trace (withReveals (liftM ((CostSpec H).query input) >>= next))) =
       eraseQuery input >>= fun value =>
         (fun result => ((result.1.1, revealed input ++ result.1.2), recorded input ++ result.2)) <$>
           erase (trace (withReveals (next value))) := by
-  rw [withReveals_query_bind', erase_trace_query_bind]
+  rw [withReveals_query_bind, erase_trace_query_bind]
   congr 1
   funext value
   rw [trace_map, erase_map, Functor.map_map]

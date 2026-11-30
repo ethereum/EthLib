@@ -70,9 +70,10 @@ end Generic
 
 variable {A : Type}
 
-theorem erase_trace_query_bind {α : Type} (input : CostSpec.Domain)
-    (next : CostSpec.Range input → OracleComp CostSpec α) :
-    erase (trace (liftM (CostSpec.query input) >>= next)) =
+/-- The erased trace of a query then a continuation. -/
+theorem erase_trace_query_bind {H : Type} [HonestReads H HashInput] {α : Type}
+    (input : (CostSpec H).Domain) (next : (CostSpec H).Range input → OracleComp (CostSpec H) α) :
+    erase (trace (liftM ((CostSpec H).query input) >>= next)) =
       eraseQuery input >>= fun value =>
         (fun result => (result.1, recorded input ++ result.2)) <$>
           erase (trace (next value)) := by
