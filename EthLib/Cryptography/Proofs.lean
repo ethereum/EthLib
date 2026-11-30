@@ -42,6 +42,7 @@ public import EthLib.Cryptography.Proofs.Wots.TargetSum
 public import EthLib.Cryptography.Proofs.QueryAvoidance
 public import EthLib.Cryptography.Proofs.LoggedUntilBad
 public import EthLib.Cryptography.Proofs.BadOnBudget
+public import EthLib.Cryptography.Proofs.Derandomization
 public import EthLib.Cryptography.Proofs.BadOnGrowth
 public import EthLib.Cryptography.Proofs.LogKeys
 public import EthLib.Cryptography.Proofs.LazyPermutation
@@ -86,6 +87,7 @@ public import EthLib.Cryptography.Proofs.Sponge.Duplex.Seeded.Inv
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Seeded.Good
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Seeded.Collision
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Seeded.Bound
+public import EthLib.Cryptography.Proofs.Sponge.Duplex.Verifier
 public import EthLib.Cryptography.Proofs.TaggedLazyPermutation
 public import EthLib.Cryptography.Proofs.ProgrammedPermutation
 public import EthLib.Cryptography.Proofs.DerivationTable

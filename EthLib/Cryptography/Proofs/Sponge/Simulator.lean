@@ -114,15 +114,25 @@ noncomputable def rootedAnswer (P : Padding Msg (Dg × E)) (β : List (Dg × E))
   rootedAnswerWith P (fun m => ((RomSpec Msg Dg).query (.inr m) : OracleComp (RomSpec Msg Dg) Dg))
     (liftM ($ᵗ (SpongeState Dg E C))) β
 
+omit [SampleableType Dg] in
+/-- A rooted answer asks the random oracles at most once, when the hash and the other answer do. -/
+theorem isQueryBoundP_rootedAnswerWith {ι : Type} {hs : OracleSpec ι} (P : Padding Msg (Dg × E))
+    {hash : Msg → OracleComp (unifSpec + hs) Dg}
+    {other : OracleComp (unifSpec + hs) (SpongeState Dg E C)}
+    (hhash : ∀ m, IsQueryBoundP (hash m) (·.isRight = true) 1)
+    (hother : IsQueryBoundP other (·.isRight = true) 1) (β : List (Dg × E)) :
+    IsQueryBoundP (rootedAnswerWith P hash other β) (·.isRight = true) 1 := by
+  unfold rootedAnswerWith
+  split
+  · exact isQueryBoundP_bind (hhash _) fun _ _ =>
+      isQueryBoundP_bind (isQueryBoundP_liftM_isRight _) fun _ _ => isQueryBoundP_pure _ _ 0
+  · exact hother
+
 /-- A rooted answer asks the random oracle at most once. -/
 theorem isQueryBoundP_rootedAnswer (P : Padding Msg (Dg × E)) (β : List (Dg × E)) :
-    IsQueryBoundP (rootedAnswer (C := C) P β) (·.isRight = true) 1 := by
-  unfold rootedAnswer rootedAnswerWith
-  split
-  · exact isQueryBoundP_bind ((isQueryBoundP_query_iff _ _ _).2 fun _ => Nat.one_pos)
-      fun _ _ => isQueryBoundP_bind (isQueryBoundP_liftM_isRight _) fun _ _ =>
-        isQueryBoundP_pure _ _ 0
-  · exact (isQueryBoundP_liftM_isRight _).mono (Nat.zero_le 1)
+    IsQueryBoundP (rootedAnswer (C := C) P β) (·.isRight = true) 1 :=
+  isQueryBoundP_rootedAnswerWith P (fun _ => (isQueryBoundP_query_iff _ _ _).2 fun _ => Nat.one_pos)
+    ((isQueryBoundP_liftM_isRight _).mono (Nat.zero_le 1)) β
 
 omit [SampleableType Dg] in
 /-- A rooted answer at a path that pads a message, under the random oracles. -/
@@ -221,13 +231,14 @@ noncomputable def simulator (P : Padding Msg (Dg × E)) :
       (StateT (SimState Dg E C) (OracleComp (RomSpec Msg Dg))) :=
   simulatorWith (fun β _ => rootedAnswer P β) fun _ => liftM ($ᵗ (SpongeState Dg E C))
 
-/-- The simulator asks the random oracle at most once per call, from every state. -/
-theorem asksOnce_simulator (P : Padding Msg (Dg × E)) :
-    AsksOnce (simulator (C := C) P) := by
-  -- Sampling a uniform state asks the random oracle nothing.
-  have hu : IsQueryBoundP (liftM ($ᵗ (SpongeState Dg E C)) : OracleComp (RomSpec Msg Dg) _)
-      (·.isRight = true) 0 := isQueryBoundP_liftM_isRight _
-  intro t σ
+/-- The simulator asks the random oracles at most once per call, when its fresh answers do. -/
+theorem isQueryBoundP_simulatorWith {ι : Type} {hs : OracleSpec ι}
+    {rooted : List (Dg × E) → SpongeState Dg E C → OracleComp (unifSpec + hs) (SpongeState Dg E C)}
+    {fresh : SpongeState Dg E C → OracleComp (unifSpec + hs) (SpongeState Dg E C)}
+    (hrooted : ∀ β x, IsQueryBoundP (rooted β x) (·.isRight = true) 1)
+    (hfresh : ∀ x, IsQueryBoundP (fresh x) (·.isRight = true) 1)
+    (t : (PermSpec (SpongeState Dg E C)).Domain) (σ : SimState Dg E C) :
+    IsQueryBoundP ((simulatorWith rooted fresh t).run σ) (·.isRight = true) 1 := by
   rcases t with x | y
   · change IsQueryBoundP (match σ.edges.lookup x with
       | some y => pure (y, σ)
@@ -235,14 +246,21 @@ theorem asksOnce_simulator (P : Padding Msg (Dg × E)) :
     split
     · exact isQueryBoundP_pure _ _ _
     · split
-      · exact isQueryBoundP_bind (isQueryBoundP_rootedAnswer P _) fun _ _ =>
-          isQueryBoundP_pure _ _ 0
-      · exact (isQueryBoundP_bind hu fun _ _ => isQueryBoundP_pure _ _ 0).mono (Nat.zero_le 1)
+      · exact isQueryBoundP_bind (hrooted _ _) fun _ _ => isQueryBoundP_pure _ _ 0
+      · exact isQueryBoundP_bind (hfresh _) fun _ _ => isQueryBoundP_pure _ _ 0
   · change IsQueryBoundP (match (σ.edges.map Prod.swap).lookup y with
       | some x => pure (x, σ)
       | none => _) _ 1
     split
     · exact isQueryBoundP_pure _ _ _
-    · exact (isQueryBoundP_bind hu fun _ _ => isQueryBoundP_pure _ _ 0).mono (Nat.zero_le 1)
+    -- Sampling a uniform state asks the random oracles nothing.
+    · exact (isQueryBoundP_bind (isQueryBoundP_liftM_isRight _) fun _ _ =>
+        isQueryBoundP_pure _ _ 0).mono (Nat.zero_le 1)
+
+/-- The simulator asks the random oracle at most once per call, from every state. -/
+theorem asksOnce_simulator (P : Padding Msg (Dg × E)) :
+    AsksOnce (simulator (C := C) P) :=
+  isQueryBoundP_simulatorWith (fun β _ => isQueryBoundP_rootedAnswer P β)
+    fun _ => (isQueryBoundP_liftM_isRight _).mono (Nat.zero_le 1)
 
 end EthLib.Cryptography.Sponge
