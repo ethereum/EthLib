@@ -342,7 +342,7 @@ theorem isQueryBoundP_route_request
 
 /-! ## The charge of the game
 
-A bound on the charge holds on every run: the costs `c` of the run's queries sum to at most it.
+A bound on the charge holds on every path: the costs `c` of the path's queries sum to at most it.
 -/
 
 /-- An adversary's coin or hash query costs what the scheme pays for it, and a request nothing. -/
@@ -420,7 +420,7 @@ theorem isChargeBound_adversaryPhase (c : (unifSpec + hs).Domain → ℕ) {S q n
       zero_add]
     exact hS sk request
 
-/-- **The charge of the game is at most `K + (q + n * S) + V` on every run.**
+/-- **The charge of the game is at most `K + (q + n * S) + V` on every path.**
 
 Key generation costs `K`, the adversary's own queries `q`, and verification `V`.
 

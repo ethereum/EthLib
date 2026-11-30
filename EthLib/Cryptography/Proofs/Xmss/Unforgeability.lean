@@ -75,7 +75,9 @@ There the bound gains the probability that some signing request fails.
 
 Two hidden-seed hops move that probability to a game whose derivations come from a lazy table.
 
-Take an adversary that makes at most `qH` hash queries and `r` signing requests on every run.
+Take an adversary that makes at most `qH` hash queries and `r` signing requests.
+
+Both caps hold on every path of its program, at every public key.
 
 The hops cost at most `2 Q / 2^256`, where `Q` bounds the hash calls of the game on every run.
 

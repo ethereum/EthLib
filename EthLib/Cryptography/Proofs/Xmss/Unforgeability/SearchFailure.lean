@@ -8,7 +8,9 @@ import EthLib.Cryptography.Proofs.RandomOracleWithCoins
 /-!
 # Proofs: signing inside the game rarely fails, over the key's lifetime
 
-Take an adversary with at most `qH` hash queries and `r` signing requests in every run.
+Take an adversary with at most `qH` hash queries and `r` signing requests.
+
+Both caps hold on every path of its program, at every public key.
 
 Some request of its game fails with probability at most `Q (1 - p)^(2^31) <= Q exp(-2000)`.
 

@@ -419,7 +419,7 @@ end Hybrid
 
 /-! ## The calls of the reduction's game
 
-A bound on the charge holds on every run: the costs `c` of the run's queries sum to at most it.
+A bound on the charge holds on every path: the costs `c` of the path's queries sum to at most it.
 -/
 
 section Charge
@@ -484,7 +484,7 @@ theorem isChargeBound_multiPhase (c : (unifSpec + hs).Domain → ℕ) {S q n : �
       zero_add]
     exact hS _ _
 
-/-- **The charge of the reduction's game is at most `N * K + (q + n * S) + V` on every run.**
+/-- **The charge of the reduction's game is at most `N * K + (q + n * S) + V` on every path.**
 
 Key generation costs `K`, for the game's key and the `N - 1` keys the reduction makes.
 
