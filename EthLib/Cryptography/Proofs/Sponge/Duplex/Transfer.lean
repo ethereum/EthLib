@@ -76,6 +76,25 @@ def duplexAdversary {A σ : Type}
     {γ : Type} (adv : OracleComp (GameSpec A Msg Dg) γ) : OracleComp (DuplexRomSpec Msg Dg A) γ :=
   (simulateQ (duplexAdvImpl S) adv).run' s₀
 
+/-- The adversary in the random-oracle model commutes with a map of its outcome. -/
+theorem duplexAdversary_map {A σ δ ε : Type}
+    (S : QueryImpl (PermSpec A) (StateT σ (OracleComp (DuplexRomSpec Msg Dg A)))) (s₀ : σ)
+    (f : δ → ε) (X : OracleComp (GameSpec A Msg Dg) δ) :
+    duplexAdversary S s₀ (f <$> X) = f <$> duplexAdversary S s₀ X := by
+  simp only [duplexAdversary, StateT.run'_eq, simulateQ_map, StateT.run_map, Functor.map_map]
+
+/-- The adversary in the random-oracle model is the ideal world of the adversary as a game. -/
+theorem duplexAdversary_eq_run'_duplexIdealImpl {A σ γ : Type}
+    (S : QueryImpl (PermSpec A) (StateT σ (OracleComp (DuplexRomSpec Msg Dg A)))) (s₀ : σ)
+    (adv : OracleComp (GameSpec A Msg Dg) γ) :
+    duplexAdversary S s₀ adv =
+      (simulateQ (duplexIdealImpl S)
+        (adv.mapLens (PFunctor.Lens.inl (Q := (A →ₒ A).toPFunctor)))).run' s₀ := by
+  rw [duplexAdversary, OracleComp.simulateQ_mapLens]
+  congr 2
+  funext t
+  exact (id_map _).symm
+
 /-- The ideal world of a game in three parts runs the adversary in the random-oracle model. -/
 theorem duplexIdealRun_duplexGame {A σ : Type} [DecidableEq Msg] [DecidableEq A]
     [SampleableType Dg] [SampleableType A]

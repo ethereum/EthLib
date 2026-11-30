@@ -159,14 +159,13 @@ section Replay
 variable [XorOp Dg] [XorOp E] [DecidableEq Dg] [DecidableEq E] [DecidableEq C]
   [SampleableType Dg] [SampleableType E] [SampleableType C]
 
-/-- **The state of the simulator is the replay of the transcript**, on every run from `iv`. -/
-theorem snd_fst_eq_replay_of_mem_support (P : Padding Msg (Dg × E)) (iv : SpongeState Dg E C)
-    {γ : Type} (adv : OracleComp (GameSpec (SpongeState Dg E C) Msg Dg) γ) {z}
-    (hz : z ∈ support
-      ((simulateQ (duplexAdvImplLog (duplexSimulator P)) adv).run (SimState.init iv, []))) :
-    z.2.1 = SimState.replay iv z.2.2 := by
-  refine simulateQ_run_preserves_inv_of_query _ (fun s => s.1 = SimState.replay iv s.2)
-    (fun t s hs w hw => ?_) adv _ rfl z hz
+/-- One query of the adversary with the simulator keeps its state the replay of its transcript. -/
+theorem snd_fst_eq_replay_of_mem_support_run (P : Padding Msg (Dg × E)) (iv : SpongeState Dg E C)
+    (t : (GameSpec (SpongeState Dg E C) Msg Dg).Domain)
+    (s : SimState Dg E C × List (PermEntry (SpongeState Dg E C)))
+    (hs : s.1 = SimState.replay iv s.2) {w}
+    (hw : w ∈ support ((duplexAdvImplLog (duplexSimulator P) t).run s)) :
+    w.2.1 = SimState.replay iv w.2.2 := by
   rcases t with (n | x | y) | m
   · -- A coin query keeps the state and the transcript.
     rw [duplexAdvImplLog, run_duplexAdvImpl_coins, support_map] at hw
@@ -187,21 +186,30 @@ theorem snd_fst_eq_replay_of_mem_support (P : Padding Msg (Dg × E)) (iv : Spong
     obtain ⟨_, -, rfl⟩ := hw
     exact hs
 
+/-- **The state of the simulator is the replay of the transcript**, on every run from `iv`. -/
+theorem snd_fst_eq_replay_of_mem_support (P : Padding Msg (Dg × E)) (iv : SpongeState Dg E C)
+    {γ : Type} (adv : OracleComp (GameSpec (SpongeState Dg E C) Msg Dg) γ) {z}
+    (hz : z ∈ support
+      ((simulateQ (duplexAdvImplLog (duplexSimulator P)) adv).run (SimState.init iv, []))) :
+    z.2.1 = SimState.replay iv z.2.2 :=
+  simulateQ_run_preserves_inv_of_query _ (fun s => s.1 = SimState.replay iv s.2)
+    (fun t s hs _ hw => snd_fst_eq_replay_of_mem_support_run P iv t s hs hw) adv _ rfl z hz
+
 end Replay
 
 /-! ## The hashes of the transcript are the random oracle's -/
 
 /-- The joint invariant of a run of the adversary with the simulator, over the random oracles.
 
-The cache `c₀` holds the answers at the start. -/
-private structure RunInv [DecidableEq Dg] [DecidableEq E] [DecidableEq C]
-    (P : Padding Msg (Dg × E)) (c₀ : HCache Msg Dg (SpongeState Dg E C))
+The simulator starts at `iv`, and the cache `c₀` holds the answers at the start. -/
+private structure RunInv [XorOp Dg] [XorOp E] [DecidableEq Dg] [DecidableEq E] [DecidableEq C]
+    (P : Padding Msg (Dg × E)) (iv : SpongeState Dg E C) (c₀ : HCache Msg Dg (SpongeState Dg E C))
     (s : SimState Dg E C × List (PermEntry (SpongeState Dg E C)))
     (q : HCache Msg Dg (SpongeState Dg E C)) : Prop where
   /-- Each rooted hash is the random oracle's answer. -/
   hash : ∀ md ∈ s.1.paths P, q (.inl md.1) = some md.2
-  /-- An input with no pair has no forward query in the transcript. -/
-  fresh : ∀ x, s.1.edges.lookup x = none → firstForward s.2 x = none
+  /-- The state of the simulator is the replay of the transcript. -/
+  replay : s.1 = SimState.replay iv s.2
   /-- Each duplexing answer was there at the start, or is a first forward answer. -/
   call : ∀ x y, q (.inr x) = some y → c₀ (.inr x) = some y ∨ firstForward s.2 x = some y
 
@@ -296,7 +304,7 @@ private theorem fwdStep_facts (P : Padding Msg (Dg × E)) (σ : SimState Dg E C)
         obtain ⟨-, hum, hother⟩ := caches_of_mem_support_randomOracle_run _ _ hu
         have hp : (σ.recordRooted x ((u.1, ec.1), ec.2) (β ++ [blockTo r x])).paths P =
             (m, u.1) :: σ.paths P := by
-          simp [SimState.paths, hm]
+          simp [SimState.paths, SimState.pathsWith, hm]
         dsimp only
         rw [hp]
         refine ⟨fun md h => ?_, fun m' d h => ?_, fun x' y' h => Or.inl ?_,
@@ -315,46 +323,44 @@ private theorem fwdStep_facts (P : Padding Msg (Dg × E)) (σ : SimState Dg E C)
       · next hm =>
         -- A rooted path that pads no message: a duplexing call.
         exact fStep_facts P σ q x hx (fun y => by
-          simp [SimState.recordFwd, hx, hc, SimState.paths, hm]) hz
+          simp [SimState.recordFwd, hx, hc, SimState.paths, SimState.pathsWith, hm]) hz
     · next hc =>
       -- An unrooted input: a duplexing call.
       exact fStep_facts P σ q x hx (fun y => by
-        simp [SimState.recordFwd, hx, hc, SimState.paths]) hz
+        simp [SimState.recordFwd, hx, hc, SimState.paths, SimState.pathsWith]) hz
 
 omit [XorOp Dg] [XorOp E] [DecidableEq Msg] in
 /-- At an inverse query under the random oracles, the cache and the rooted states stay. -/
 private theorem invStep_facts (σ : SimState Dg E C) (q : HCache Msg Dg (SpongeState Dg E C))
     (y : SpongeState Dg E C) {z} (hz : z ∈ support (invStep y (σ, q))) :
-    z.2.2 = q ∧ z.2.1.chains = σ.chains ∧
-      ∀ x', z.2.1.edges.lookup x' = none → σ.edges.lookup x' = none := by
+    z.2.2 = q ∧ z.2.1.chains = σ.chains := by
   unfold invStep at hz
   split at hz
   · -- A recorded answer: the state and the cache stay.
     simp only [support_pure, Set.mem_singleton_iff] at hz
     subst hz
-    exact ⟨rfl, rfl, fun x' h => h⟩
+    exact ⟨rfl, rfl⟩
   · -- A new answer: one more pair, with the same rooted states.
     next hy =>
     simp only [support_map, Set.mem_image] at hz
     obtain ⟨x, -, rfl⟩ := hz
     rw [SimState.recordInv_of_lookup_eq_none hy]
-    refine ⟨rfl, rfl, fun x' h => ?_⟩
-    by_cases hx' : x' = x
-    · subst hx'
-      simp [List.lookup] at h
-    · simpa only [List.lookup, beq_false_of_ne hx'] using h
+    exact ⟨rfl, rfl⟩
 
 /-- Each query of the adversary keeps the joint invariant.
 
 A query other than the hash also keeps every hash answer explained. -/
-private theorem runInv_step (P : Padding Msg (Dg × E)) (c₀ : HCache Msg Dg (SpongeState Dg E C))
+private theorem runInv_step (P : Padding Msg (Dg × E)) (iv : SpongeState Dg E C)
+    (c₀ : HCache Msg Dg (SpongeState Dg E C))
     (t : (GameSpec (SpongeState Dg E C) Msg Dg).Domain)
     (s : SimState Dg E C × List (PermEntry (SpongeState Dg E C)))
-    (q : HCache Msg Dg (SpongeState Dg E C)) (hI : RunInv P c₀ s q) {z}
+    (q : HCache Msg Dg (SpongeState Dg E C)) (hI : RunInv P iv c₀ s q) {z}
     (hz : z ∈ support ((simulateQ (DuplexOracleSpec Msg Dg (SpongeState Dg E C)).romImpl
       ((duplexAdvImplLog (duplexSimulator P) t).run s)).run q)) :
-    RunInv P c₀ z.1.2 z.2 ∧
+    RunInv P iv c₀ z.1.2 z.2 ∧
       (HashInv P c₀ s.1 q → t.isRight = false → HashInv P c₀ z.1.2.1 z.2) := by
+  have hrep := snd_fst_eq_replay_of_mem_support_run P iv t s hI.replay
+    (fst_mem_support_of_mem_support_run_romImpl hz)
   rcases t with (n | x | y) | m
   · -- A coin query keeps the state, the transcript and the cache.
     rw [duplexAdvImplLog, run_duplexAdvImpl_coins, simulateQ_map, StateT.run_map,
@@ -374,26 +380,18 @@ private theorem runInv_step (P : Padding Msg (Dg × E)) (c₀ : HCache Msg Dg (S
     obtain ⟨hH, hD, hE, hM⟩ := fwdStep_facts P s.1 q x hv'
     have hle : q ≤ v.2 :=
       le_snd_of_mem_support_run_unifFwdImpl_add_withCaching uniformSampleImpl _ hv
-    have hrec : v.1.2 = s.1.step (.inl x, v.1.1) :=
-      snd_eq_step_of_mem_support_simulatorWith_inl _ _ x s.1
-        (fst_mem_support_of_mem_support_run_romImpl hv)
-    have hold : ∀ x' y', firstForward s.2 x' = some y' →
-        firstForward (s.2 ++ [(.inl x, v.1.1)]) x' = some y' := fun x' y' h => by
-      rw [firstForward_append, h]
-      rfl
+    have hold := firstForward_append_of_eq_some s.2 (.inl x, v.1.1)
     dsimp only
-    refine ⟨⟨fun md h => ?_, fun x' h => ?_, fun x' y' h => ?_⟩, fun hH0 _ m d h => ?_⟩
+    refine ⟨⟨fun md h => ?_, ?_, fun x' y' h => ?_⟩, fun hH0 _ m d h => ?_⟩
     · rcases hH md h with h | h
       · exact hle (hI.hash md h)
       · exact h
-    · rw [hrec] at h
-      obtain ⟨h1, h2⟩ := lookup_recordFwd_eq_none h
-      rw [firstForward_append, hI.fresh x' h1]
-      simp [Ne.symm h2]
+    · exact hrep
     · rcases hE x' y' h with h | ⟨rfl, rfl, hx⟩
       · exact (hI.call _ y' h).imp_right (hold _ y')
       · right
-        rw [firstForward_append, hI.fresh _ hx]
+        rw [firstForward_append,
+          firstForward_eq_none_of_lookup_replay_eq_none iv s.2 (hI.replay ▸ hx)]
         simp
     · rcases hD m d h with h | h
       · exact (hH0 m d h).imp_right (hM _)
@@ -404,18 +402,17 @@ private theorem runInv_step (P : Padding Msg (Dg × E)) (c₀ : HCache Msg Dg (S
     have hv' : (v.1.1, (v.1.2, v.2)) ∈ support (invStep y (s.1, q)) := by
       rw [← duplexSimulator_inv_run P y (s.1, q), support_map]
       exact ⟨v, hv, rfl⟩
-    obtain ⟨hq, hch, hlk⟩ := invStep_facts s.1 q y hv'
-    dsimp only at hq hch hlk
+    obtain ⟨hq, hch⟩ := invStep_facts s.1 q y hv'
+    dsimp only at hq hch
     have hp : v.1.2.paths P = s.1.paths P := by
-      simp only [SimState.paths, hch]
+      simp only [SimState.paths, SimState.pathsWith, hch]
     have hff : ∀ x', firstForward (s.2 ++ [(.inr y, v.1.1)]) x' = firstForward s.2 x' :=
       fun x' => by simp [firstForward_append]
     dsimp only
     rw [hq]
-    refine ⟨⟨fun md h => hI.hash md (hp ▸ h), fun x' h => ?_, fun x' y' h => ?_⟩,
+    refine ⟨⟨fun md h => hI.hash md (hp ▸ h), ?_, fun x' y' h => ?_⟩,
       fun h _ m d hmd => hp ▸ h m d hmd⟩
-    · rw [hff]
-      exact hI.fresh x' (hlk x' h)
+    · exact hrep
     · rw [hff]
       exact hI.call x' y' h
   · -- A hash query caches its answer, and keeps the state and the transcript.
@@ -426,19 +423,18 @@ private theorem runInv_step (P : Padding Msg (Dg × E)) (c₀ : HCache Msg Dg (S
       OracleSpec.romImpl_apply_inr] at hu
     obtain ⟨hle, -, hother⟩ := caches_of_mem_support_randomOracle_run _ _ hu
     dsimp only
-    refine ⟨⟨fun md h => hle (hI.hash md h), hI.fresh, fun x y h => hI.call x y ?_⟩,
+    refine ⟨⟨fun md h => hle (hI.hash md h), hI.replay, fun x y h => hI.call x y ?_⟩,
       fun _ h => by simp at h⟩
     rwa [hother _ (by simp)] at h
 
-omit [XorOp Dg] [XorOp E] [SampleableType Dg] [SampleableType E] [SampleableType C]
-  [DecidableEq Msg] in
+omit [SampleableType Dg] [SampleableType E] [SampleableType C] [DecidableEq Msg] in
 /-- The joint invariant holds at the start of a run. -/
 private theorem runInv_init (P : Padding Msg (Dg × E)) (iv : SpongeState Dg E C)
     (c : HCache Msg Dg (SpongeState Dg E C)) :
-    RunInv P c (SimState.init iv, []) c ∧ HashInv P c (SimState.init iv) c := by
+    RunInv P iv c (SimState.init iv, []) c ∧ HashInv P c (SimState.init iv) c := by
   have hp : (SimState.init iv).paths P = [] := by
-    simp [SimState.paths, SimState.init, P.unpad_nil]
-  refine ⟨⟨?_, fun _ _ => rfl, fun _ _ h => Or.inl h⟩, fun _ _ h => Or.inl h⟩
+    simp [SimState.paths, SimState.pathsWith, SimState.init, P.unpad_nil]
+  refine ⟨⟨?_, rfl, fun _ _ h => Or.inl h⟩, fun _ _ h => Or.inl h⟩
   rw [hp]
   exact fun _ h => absurd h List.not_mem_nil
 
@@ -448,9 +444,9 @@ private theorem runInv_of_mem_support (P : Padding Msg (Dg × E)) (iv : SpongeSt
     (c : HCache Msg Dg (SpongeState Dg E C)) {z}
     (hz : z ∈ support ((simulateQ (DuplexOracleSpec Msg Dg (SpongeState Dg E C)).romImpl
       ((simulateQ (duplexAdvImplLog (duplexSimulator P)) adv).run (SimState.init iv, []))).run c)) :
-    RunInv P c z.1.2 z.2 :=
-  simulateQ_run_simulateQ_run_preservesInv _ _ (RunInv P c)
-    (fun t s q h _ hz => (runInv_step P c t s q h hz).1) adv _ c (runInv_init P iv c).1 hz
+    RunInv P iv c z.1.2 z.2 :=
+  simulateQ_run_simulateQ_run_preservesInv _ _ (RunInv P iv c)
+    (fun t s q h _ hz => (runInv_step P iv c t s q h hz).1) adv _ c (runInv_init P iv c).1 hz
 
 /-- The paths of the simulator at the end of every run from `iv` are those of the transcript. -/
 private theorem paths_eq_transcriptPaths (P : Padding Msg (Dg × E)) (iv : SpongeState Dg E C)
@@ -459,8 +455,8 @@ private theorem paths_eq_transcriptPaths (P : Padding Msg (Dg × E)) (iv : Spong
     (hz : z ∈ support ((simulateQ (DuplexOracleSpec Msg Dg (SpongeState Dg E C)).romImpl
       ((simulateQ (duplexAdvImplLog (duplexSimulator P)) adv).run (SimState.init iv, []))).run c)) :
     z.1.2.1.paths P = transcriptPaths P iv z.1.2.2 := by
-  rw [transcriptPaths, ← snd_fst_eq_replay_of_mem_support P iv adv
-    (fst_mem_support_of_mem_support_run_romImpl hz)]
+  rw [transcriptPaths, transcriptPathsWith, ← (runInv_of_mem_support P iv adv c hz).replay]
+  rfl
 
 /-- **Each hash of the transcript is the random oracle's answer**, at the end of every run.
 
@@ -491,9 +487,9 @@ theorem cache_or_mem_transcriptPaths_of_cache_eq (P : Padding Msg (Dg × E))
     {m : Msg} {d : Dg} (hmd : z.2 (.inl m) = some d) :
     c (.inl m) = some d ∨ (m, d) ∈ transcriptPaths P iv z.1.2.2 := by
   have h := simulateQ_run_simulateQ_run_preservesInv_of_isQueryBoundP _ _
-    (fun s q => RunInv P c s q ∧ HashInv P c s.1 q) (fun t => t.isRight = true)
+    (fun s q => RunInv P iv c s q ∧ HashInv P c s.1 q) (fun t => t.isRight = true)
     (fun t ht s q h _ hz =>
-      have hs := runInv_step P c t s q h.1 hz
+      have hs := runInv_step P iv c t s q h.1 hz
       ⟨hs.1, hs.2 h.2 (by simpa using ht)⟩)
     adv hadv _ c (runInv_init P iv c) hz
   rw [← paths_eq_transcriptPaths P iv adv c hz]

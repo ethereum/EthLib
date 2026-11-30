@@ -167,10 +167,15 @@ def SimState.recordFwd (σ : SimState Dg E C) (x y : SpongeState Dg E C) : SimSt
     | some (s, β) => σ.recordRooted x y (β ++ [blockTo s x])
     | none => σ.record x y
 
+/-- The messages that `dec` reads from the rooted paths, each with the digest part of its state. -/
+def SimState.pathsWith (dec : List (Dg × E) → Option Msg) (σ : SimState Dg E C) :
+    List (Msg × Dg) :=
+  σ.chains.filterMap fun p => (dec p.2).map fun m => (m, p.1.1.1)
+
 /-- The messages whose paddings the simulator has rooted, each with the digest part of its state. -/
 noncomputable def SimState.paths (P : Padding Msg (Dg × E)) (σ : SimState Dg E C) :
     List (Msg × Dg) :=
-  σ.chains.filterMap fun p => (P.unpad p.2).map fun m => (m, p.1.1.1)
+  σ.pathsWith P.unpad
 
 omit [SampleableType Dg] [SampleableType E] [SampleableType C] in
 /-- An input with no pair after a forward query at `x` had none before, and is not `x`. -/
@@ -188,6 +193,18 @@ theorem lookup_recordFwd_eq_none {σ : SimState Dg E C} {x y x' : SpongeState Dg
         simp [List.lookup] at h
       · simp only [List.lookup, beq_false_of_ne hx'] at h
         exact ⟨h, hx'⟩
+
+omit [SampleableType Dg] [SampleableType E] [SampleableType C] [XorOp Dg] [XorOp E] in
+/-- An input with no pair after an inverse query had none before. -/
+theorem lookup_recordInv_eq_none {σ : SimState Dg E C} {x y x' : SpongeState Dg E C}
+    (h : (σ.recordInv x y).edges.lookup x' = none) : σ.edges.lookup x' = none := by
+  unfold SimState.recordInv at h
+  split at h
+  · exact h
+  · by_cases hx' : x' = x
+    · subst hx'
+      simp [List.lookup] at h
+    · simpa [List.lookup, beq_false_of_ne hx'] using h
 
 /-- **The simulator of the sponge, for any random oracles beside coins.**
 

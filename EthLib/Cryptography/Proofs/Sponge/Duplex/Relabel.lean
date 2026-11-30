@@ -21,21 +21,13 @@ open OracleComp OracleSpec ENNReal LazyPermutation Indifferentiability
 
 variable {A A' Msg Dg Dg' σ : Type}
 
-/-- The calls of a game over `A'` and `Dg'`, asked over `A` and `Dg` through the bijections. -/
+/-- The calls of a game over `A'` and `Dg'`, asked over `A` and `Dg` through the bijections.
+
+The duplexing calls are relabelled as the permutation is. -/
 def duplexLens (e : A ≃ A') (g : Dg ≃ Dg') :
-    PFunctor.Lens (DuplexGameSpec A' Msg Dg').toPFunctor (DuplexGameSpec A Msg Dg).toPFunctor where
-  toFunA
-    | .inl (.inl (.inl n)) => .inl (.inl (.inl n))
-    | .inl (.inl (.inr (.inl x))) => .inl (.inl (.inr (.inl (e.symm x))))
-    | .inl (.inl (.inr (.inr y))) => .inl (.inl (.inr (.inr (e.symm y))))
-    | .inl (.inr m) => .inl (.inr m)
-    | .inr x => .inr (e.symm x)
-  toFunB
-    | .inl (.inl (.inl _)) => id
-    | .inl (.inl (.inr (.inl _))) => e
-    | .inl (.inl (.inr (.inr _))) => e
-    | .inl (.inr _) => g
-    | .inr _ => e
+    PFunctor.Lens (DuplexGameSpec A' Msg Dg').toPFunctor (DuplexGameSpec A Msg Dg).toPFunctor :=
+  PFunctor.Lens.sumMap (Q := (A' →ₒ A').toPFunctor) (W := (A →ₒ A).toPFunctor)
+    (gameRelabelLens (Msg := Msg) e g) ⟨e.symm, fun _ => e⟩
 
 /-- The random oracles over `A` and `Dg`, asked through those over `A'` and `Dg'`. -/
 def duplexRomRelabel (e : A ≃ A') (g : Dg ≃ Dg') :
@@ -129,7 +121,7 @@ theorem duplexRealRun_mapLens_evalDistEq [FinEnum A] [FinEnum A'] (e : A ≃ A')
   exact EvalDistEq.rfl
 
 /-- The calls to the random oracles over `A` and `Dg`, asked over `A'` and `Dg'`. -/
-private def duplexRomLens (e : A ≃ A') (g : Dg ≃ Dg') :
+def duplexRomLens (e : A ≃ A') (g : Dg ≃ Dg') :
     PFunctor.Lens (DuplexRomSpec Msg Dg A).toPFunctor (DuplexRomSpec Msg Dg' A').toPFunctor :=
   relabelLens (hs := DuplexOracleSpec Msg Dg A) (hs' := DuplexOracleSpec Msg Dg' A') (Sum.map id e)
     fun
@@ -143,7 +135,7 @@ private theorem duplexRomRelabel_eq (e : A ≃ A') (g : Dg ≃ Dg') :
   rcases t with n | m | x <;> rfl
 
 /-- The relabelled simulator on the game is the transported image of the relabelled game. -/
-private theorem duplexIdeal_relabelSim (e : A ≃ A') (g : Dg ≃ Dg')
+theorem duplexIdeal_relabelSim (e : A ≃ A') (g : Dg ≃ Dg')
     (S : QueryImpl (PermSpec A) (StateT σ (OracleComp (DuplexRomSpec Msg Dg A)))) (s₀ : σ)
     {α : Type} (game : OracleComp (DuplexGameSpec A' Msg Dg') α) :
     (simulateQ (duplexIdealImpl (duplexRelabelSim e g S)) game).run' s₀ =
@@ -154,7 +146,8 @@ private theorem duplexIdeal_relabelSim (e : A ≃ A') (g : Dg ≃ Dg')
   congr 2
   funext t
   rcases t with (((n | x | y) | m) | x) <;> apply StateT.ext <;> intro s <;>
-    simp [duplexLens, duplexIdealImpl, duplexRelabelSim, duplexRomRelabel,
+    simp [duplexLens, PFunctor.Lens.sumMap, gameRelabelLens, duplexIdealImpl, duplexRelabelSim,
+      duplexRomRelabel,
       QueryImpl.mapStateTBase, StateT.run_map]
   -- A duplexing call at `x` is asked at `e (e.symm x)`.
   rw [e.apply_symm_apply]

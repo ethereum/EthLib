@@ -7,7 +7,7 @@ import EthLib.Base.Proofs.BitVec
 /-!
 # Proofs: Keccak-256 is indifferentiable from a random oracle
 
-Keccak-256 is KECCAK[512] of FIPS 202 §5.2, with a 256-bit output.
+Keccak-256 is KECCAK[512] of [FIPS 202][fips202] §5.2, with a 256-bit output.
 
 It is the sponge of [Bertoni, Daemen, Peeters, Van Assche, Eurocrypt 2008][sponge], §3.1.
 
@@ -16,6 +16,7 @@ Its rate of 1088 bits splits into the 256 bits of the digest and 832 more; its c
 So the indifferentiability of the sponge, with that split, carries over to Keccak-256.
 
 [sponge]: https://keccak.team/files/SpongeIndifferentiability.pdf
+[fips202]: https://doi.org/10.6028/NIST.FIPS.202
 -/
 
 @[expose] public section
@@ -208,14 +209,6 @@ theorem spongeEquiv_absorbBlock (S : State) (read : Nat → UInt64) (start : Nat
     lanesBits4_xor, lanesBits13_xor, Internal.absorbBlock, Internal.blockLane, RATE_256,
     Nat.reduceMul, Nat.reduceAdd, Nat.reduceLeDiff, ↓reduceIte, Nat.add_zero, UInt64.xor_zero]
 
-/-- A block determines the 17 lanes it reads. -/
-theorem eq_of_spongeBlock_eq {read read' : Nat → UInt64} {s t : Nat}
-    (h : spongeBlock read s = spongeBlock read' t) {i : Nat} (hi : i < 17) :
-    read (s + 8 * i) = read' (t + 8 * i) := by
-  simp only [spongeBlock, Prod.mk.injEq, lanesBits4_inj, lanesBits13_inj] at h
-  obtain ⟨⟨_, _, _, _⟩, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ := h
-  interval_cases i <;> simpa
-
 /-! ## The padding -/
 
 /-- The padded message `P` of FIPS 202 §4, cut into blocks of 136 bytes, each read as a rate. -/
@@ -228,37 +221,155 @@ def spongePad (msg : ByteArray) : List (BitVec 256 × BitVec 832) :=
     (spongePad msg).length = keccak256Cost msg :=
   List.length_ofFn
 
-/-- Distinct messages have distinct block paddings. -/
-theorem spongePad_injective : Function.Injective spongePad := by
-  intro m₁ m₂ h
-  have hn : blockCount RATE_256 m₁.size = blockCount RATE_256 m₂.size := by
-    simpa [keccak256Cost] using congrArg List.length h
-  -- Each block reads the same lanes from the two padded messages.
-  have hblock : ∀ j < blockCount RATE_256 m₁.size,
-      spongeBlock (Internal.laneAt (pad RATE_256 m₁)) (RATE_256 * j) =
-        spongeBlock (Internal.laneAt (pad RATE_256 m₂)) (RATE_256 * j) := by
-    intro j hj
-    have := congrArg (fun l => l[j]?) h
-    simpa [spongePad, hj, ← hn] using this
-  -- So the two padded messages agree byte by byte.
-  have hsz : (pad RATE_256 m₁).size = (pad RATE_256 m₂).size := by
-    rw [size_pad (by decide), size_pad (by decide), hn]
-  refine pad_injective (rate := RATE_256) (by decide) (Base.eq_of_byteAtOrZero hsz fun k => ?_)
-  -- Past the end, both bytes read as zero.
-  by_cases hk : k < (pad RATE_256 m₁).size
-  swap
-  · rw [Base.byteAtOrZero_of_size_le (Nat.le_of_not_lt hk),
-      Base.byteAtOrZero_of_size_le (hsz ▸ Nat.le_of_not_lt hk)]
-  rw [size_pad (by decide)] at hk
-  have hlane := eq_of_spongeBlock_eq (hblock (k / RATE_256)
-    (Nat.div_lt_of_lt_mul hk)) (i := k % RATE_256 / 8)
-    (by simp only [RATE_256]; omega)
-  have hbyte := congrArg (fun v => (Internal.bytesOfLane v).getD (k % 8) 0) hlane
-  simp only [getD_bytesOfLane_laneAt _ _ _ (Nat.mod_lt _ (by decide))] at hbyte
-  have hk' : RATE_256 * (k / RATE_256) + 8 * (k % RATE_256 / 8) + k % 8 = k := by
-    simp only [RATE_256]
+/-! ## The blocks as bytes -/
+
+/-- The 17 lanes of a block of Keccak-256: lanes 0 to 16 of the state with that rate part. -/
+def blockLanes (b : BitVec 256 × BitVec 832) : List UInt64 :=
+  let S := ofSpongeState (b, 0)
+  [S.a0, S.a1, S.a2, S.a3, S.a4, S.a5, S.a6, S.a7, S.a8, S.a9, S.a10, S.a11, S.a12, S.a13, S.a14,
+    S.a15, S.a16]
+
+/-- The 136 bytes of a block of Keccak-256: its lanes, each least significant byte first. -/
+def blockBytes (b : BitVec 256 × BitVec 832) : List UInt8 :=
+  lanesBytes (blockLanes b).toArray
+
+/-- The bytes of a list of blocks of Keccak-256, block after block. -/
+def spongeBlocksBytes (β : List (BitVec 256 × BitVec 832)) : ByteArray :=
+  ⟨(β.flatMap blockBytes).toArray⟩
+
+/-- A block has 136 bytes. -/
+@[simp] theorem length_blockBytes (b : BitVec 256 × BitVec 832) : (blockBytes b).length = 136 := by
+  simp [blockBytes, blockLanes, lanesBytes]
+
+/-- A list of blocks has 136 bytes for each block. -/
+@[simp] theorem size_spongeBlocksBytes (β : List (BitVec 256 × BitVec 832)) :
+    (spongeBlocksBytes β).size = RATE_256 * β.length := by
+  simp only [spongeBlocksBytes, ByteArray.size, List.size_toArray]
+  induction β with
+  | nil => rfl
+  | cons b β ih =>
+    rw [List.flatMap_cons, List.length_append, ih, length_blockBytes, List.length_cons, RATE_256]
     omega
-  rwa [hk'] at hbyte
+
+/-- A first block puts its bytes first. -/
+private theorem spongeBlocksBytes_cons (b : BitVec 256 × BitVec 832)
+    (β : List (BitVec 256 × BitVec 832)) :
+    spongeBlocksBytes (b :: β) = ⟨(blockBytes b).toArray⟩ ++ spongeBlocksBytes β := by
+  apply ByteArray.ext
+  simp [spongeBlocksBytes]
+
+/-- Byte `k < 136` of the block of lanes read at byte `st` is byte `st + k` of the buffer. -/
+private theorem byteAtOrZero_blockBytes_spongeBlock (p : ByteArray) (st k : Nat) (hk : k < 136) :
+    EthLib.Base.byteAtOrZero ⟨(blockBytes (spongeBlock (Internal.laneAt p) st)).toArray⟩ k =
+      EthLib.Base.byteAtOrZero p (st + k) := by
+  rw [EthLib.Base.byteAtOrZero_eq_getD]
+  change (List.toArray _).getD k 0 = _
+  rw [Array.getD_eq_getD_getElem?, List.getElem?_toArray, ← List.getD_eq_getElem?_getD]
+  rw [show k = 8 * (k / 8) + k % 8 by omega, blockBytes, lanesBytes, List.toList_toArray,
+    getD_flatMap_bytesOfLane _ _ _ (Nat.mod_lt _ (by decide))]
+  -- Lane `q` of the block is the lane read at byte `st + 8 q`.
+  have hlane : (blockLanes (spongeBlock (Internal.laneAt p) st)).getD (k / 8) 0 =
+      Internal.laneAt p (st + 8 * (k / 8)) := by
+    have hq : k / 8 < 17 := by omega
+    generalize k / 8 = q at hq
+    have h := toSpongeState_ofSpongeState (spongeBlock (Internal.laneAt p) st, 0)
+    unfold blockLanes
+    generalize ofSpongeState (spongeBlock (Internal.laneAt p) st, 0) = T at h ⊢
+    simp only [toSpongeState, spongeBlock, Prod.mk.injEq, lanesBits4_inj, lanesBits13_inj] at h
+    obtain ⟨⟨⟨h0, h1, h2, h3⟩, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16⟩, -⟩ := h
+    interval_cases q <;> simp_all
+  rw [hlane, getD_bytesOfLane_laneAt _ _ _ (Nat.mod_lt _ (by decide))]
+  congr 1
+  omega
+
+/-- Byte `k < 136 n` of `n` blocks read from byte `st` on, `136` bytes apart, is byte `st + k`. -/
+private theorem byteAtOrZero_spongeBlocksBytes_ofFn (p : ByteArray) (n st k : Nat)
+    (hk : k < RATE_256 * n) :
+    EthLib.Base.byteAtOrZero (spongeBlocksBytes (List.ofFn fun j : Fin n =>
+        spongeBlock (Internal.laneAt p) (st + RATE_256 * j))) k =
+      EthLib.Base.byteAtOrZero p (st + k) := by
+  induction n generalizing st k with
+  | zero => simp at hk
+  | succ n ih =>
+    rw [List.ofFn_succ, spongeBlocksBytes_cons, EthLib.Base.byteAtOrZero_append]
+    have hsz : (⟨(blockBytes (spongeBlock (Internal.laneAt p)
+        (st + RATE_256 * ↑(0 : Fin (n + 1))))).toArray⟩ : ByteArray).size = 136 := by
+      simp [ByteArray.size]
+    rw [hsz]
+    split
+    · next h =>
+      simpa using byteAtOrZero_blockBytes_spongeBlock p st k h
+    · next h =>
+      -- Block `j + 1` from `st` is block `j` from `st + 136`.
+      have hl : (List.ofFn fun i : Fin n =>
+          spongeBlock (Internal.laneAt p) (st + RATE_256 * ↑(i.succ))) =
+          List.ofFn fun j : Fin n =>
+            spongeBlock (Internal.laneAt p) (st + RATE_256 + RATE_256 * j) :=
+        congrArg List.ofFn (funext fun j => by
+          rw [Fin.val_succ, Nat.mul_succ, Nat.add_comm _ RATE_256, Nat.add_assoc])
+      rw [hl, ih (st + RATE_256) (k - 136) (by simp only [RATE_256] at hk ⊢; omega),
+        show st + RATE_256 + (k - 136) = st + k by simp only [RATE_256]; omega]
+
+/-- **The blocks of the padding of a message, as bytes, are its padding.**
+
+The padding is the string `P` of [FIPS 202][fips202] §4, Algorithm 8, step 1.
+
+[fips202]: https://doi.org/10.6028/NIST.FIPS.202 -/
+theorem spongeBlocksBytes_spongePad (msg : ByteArray) :
+    spongeBlocksBytes (spongePad msg) = pad RATE_256 msg := by
+  have hsz : (spongeBlocksBytes (spongePad msg)).size = (pad RATE_256 msg).size := by
+    rw [size_spongeBlocksBytes, size_pad (by decide), spongePad, List.length_ofFn]
+  refine EthLib.Base.eq_of_byteAtOrZero hsz fun k => ?_
+  by_cases hk : k < (pad RATE_256 msg).size
+  · rw [size_pad (by decide)] at hk
+    have h := byteAtOrZero_spongeBlocksBytes_ofFn (pad RATE_256 msg) _ 0 k hk
+    simp only [Nat.zero_add] at h
+    exact h
+  · rw [EthLib.Base.byteAtOrZero_of_size_le (Nat.le_of_not_lt hk),
+      EthLib.Base.byteAtOrZero_of_size_le (hsz ▸ Nat.le_of_not_lt hk)]
+
+/-- A block is determined by its bytes. -/
+theorem blockBytes_injective : Function.Injective blockBytes := by
+  intro b b' h
+  have hb := congrArg Prod.fst (toSpongeState_ofSpongeState (b, 0))
+  have hb' := congrArg Prod.fst (toSpongeState_ofSpongeState (b', 0))
+  unfold blockBytes blockLanes at h
+  generalize ofSpongeState (b, 0) = T at h hb
+  generalize ofSpongeState (b', 0) = T' at h hb'
+  -- The 17 lanes of the two blocks agree.
+  have hl := congrArg Array.toList (lanesBytes_injective h)
+  simp only [List.cons.injEq, and_true] at hl
+  obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16⟩ := hl
+  change _ = b at hb
+  change _ = b' at hb'
+  rw [← hb, ← hb']
+  simp only [toSpongeState, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15,
+    h16]
+
+/-- Distinct lists of blocks have distinct bytes. -/
+theorem spongeBlocksBytes_injective : Function.Injective spongeBlocksBytes := by
+  intro β β' h
+  have hlen : β.length = β'.length := by
+    have := congrArg ByteArray.size h
+    simp only [size_spongeBlocksBytes, RATE_256] at this
+    omega
+  have hl := congrArg (fun a : ByteArray => a.data.toList) h
+  simp only [spongeBlocksBytes] at hl
+  clear h
+  induction β generalizing β' with
+  | nil => exact (List.length_eq_zero_iff.mp hlen.symm).symm
+  | cons b β ih =>
+    cases β' with
+    | nil => simp at hlen
+    | cons b' β' =>
+      simp only [List.flatMap_cons] at hl
+      obtain ⟨h1, h2⟩ := List.append_inj hl (by rw [length_blockBytes, length_blockBytes])
+      rw [blockBytes_injective h1, ih (β' := β') (by simpa using hlen) h2]
+
+/-- Distinct messages have distinct block paddings. -/
+theorem spongePad_injective : Function.Injective spongePad := fun _ _ h =>
+  pad_injective (rate := RATE_256) (by decide) (by
+    rw [← spongeBlocksBytes_spongePad, ← spongeBlocksBytes_spongePad, h])
 
 /-- The padding pad10*1 of FIPS 202 §5.1, into sponge blocks of 136 bytes. -/
 def keccakPadding : Padding ByteArray (BitVec 256 × BitVec 832) where
