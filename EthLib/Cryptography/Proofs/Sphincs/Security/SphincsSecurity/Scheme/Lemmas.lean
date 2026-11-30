@@ -72,6 +72,26 @@ theorem allQueriesSatisfy_sequenceDep {τ : Type}
             fun i => h i.castSucc) fun init => ?_
           cases init <;> exact OracleComp.allQueriesSatisfy_pure _ _
 
+omit [Params] in
+/-- A simulation of computations run from the last index down simulates each in the same order. -/
+theorem simulateQ_sequenceDep {τ τ' : Type} {spec : OracleSpec τ} {spec' : OracleSpec τ'}
+    (impl : QueryImpl spec (OracleComp spec')) :
+    ∀ {n : ℕ} {α : Fin n → Type} (computation : (i : Fin n) → OracleComp spec (Option (α i))),
+      simulateQ impl (sequenceDep computation) =
+        sequenceDep fun i => simulateQ impl (computation i)
+  | 0, _, _ => by simp only [sequenceDep, simulateQ_pure]
+  | n + 1, α, computation => by
+      simp only [sequenceDep, simulateQ_bind]
+      refine bind_congr fun last => ?_
+      cases last with
+      | none => simp only [simulateQ_pure]
+      | some last =>
+          simp only [simulateQ_bind]
+          rw [simulateQ_sequenceDep impl (α := fun i => α i.castSucc)
+            fun i => computation i.castSucc]
+          refine bind_congr fun init => ?_
+          cases init <;> simp only [simulateQ_pure]
+
 end Concrete
 
 namespace Seeded

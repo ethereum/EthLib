@@ -5,6 +5,7 @@ public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import EthLib.Cryptography.Proofs.HashSig
 public import ToCslib.Data.Fin.MOfFn
+public import VCVio.OracleComp.SimSemantics.SimulateQ.FinMOfFn
 
 /-!
 # Proofs: the random oracle of the hash-based signatures
@@ -138,5 +139,12 @@ theorem sequenceFin_eq_mOfFn {m : Type → Type} [Monad m] {α : Type} :
   | n + 1, c => by
     simp only [sequenceFin, Fin.mOfFn, sequenceFin_eq_mOfFn n]
     rfl
+
+/-- A simulation of a function computed in order simulates each entry in the same order. -/
+theorem simulateQ_sequenceFin {ι ι' : Type} {spec : OracleSpec ι} {spec' : OracleSpec ι'}
+    (impl : QueryImpl spec (OracleComp spec')) {α : Type} {n : Nat}
+    (c : Fin n → OracleComp spec α) :
+    simulateQ impl (sequenceFin c) = sequenceFin fun i => simulateQ impl (c i) := by
+  rw [sequenceFin_eq_mOfFn, sequenceFin_eq_mOfFn, simulateQ_fin_mOfFn]
 
 end EthLib.Cryptography.HashSig

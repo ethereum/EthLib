@@ -75,6 +75,19 @@ theorem interp_query_bind {α : Type} (input : (SourceCostSpec D R ι H).Domain)
       else pure ((none, [], [], []), state) := rfl
 
 omit [Params] [Fintype ι] in
+/-- A free query runs its step and continues at the same budget. -/
+theorem interp_free_query_bind {α : Type}
+    (input : (SourceCostSpec D R ι H).Domain) (hfree : sourceCost input = 0)
+    (next : (SourceCostSpec D R ι H).Range input → OracleComp (SourceCostSpec D R ι H) α)
+    (budget : ℕ) (state : DebtState D R ι) :
+    interp tg initial model (liftM ((SourceCostSpec D R ι H).query input) >>= next) budget state =
+      costStep model input state >>= fun result =>
+        (fun out => ((out.1.1, HiddenBridge.revealed input ++ out.1.2.1,
+            recorded input ++ out.1.2.2.1, touch tg initial state input ++ out.1.2.2.2), out.2)) <$>
+          interp tg initial model (next result.1) budget result.2 := by
+  rw [interp_query_bind, ite_eq_left (hfree ▸ Nat.zero_le budget), hfree, Nat.sub_zero]
+
+omit [Params] [Fintype ι] in
 theorem lazyRun_map {α β : Type} (g : α → β)
     (computation : OracleComp (HiddenRows.SourceSpec D R ι) α)
     (state : DebtState D R ι) :
