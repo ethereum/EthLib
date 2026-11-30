@@ -666,6 +666,96 @@ theorem readCertificate_validity {bytes : ByteArray} {certificate : Certificate}
     · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
   · simp [throw, throwThe, MonadExceptOf.throw] at h
 
+/-- A certificate reads exactly when each of its fields reads, in their order in RFC 5280 §4.1.
+
+The version is present only as v2 or v3, since DER omits a value equal to its default v1.
+
+The algorithm in the signed part has the encoding of the algorithm outside it.
+
+The result keeps the encodings of the signed part, the key and the names.
+
+The other fields are what their readers return. -/
+theorem readCertificate_eq_ok_iff {input : ByteArray} {certificate : Certificate} :
+    readCertificate input = .ok certificate ↔
+      ∃ outer tbs algorithm signature values version rest serial innerAlgorithm issuer validity
+        subject spki tail keyAlgorithm key,
+        Der.exact 0x30 input = .ok outer ∧ fields 0x30 outer = .ok [tbs, algorithm, signature] ∧
+        readAlgorithm algorithm =
+          .ok (certificate.signatureAlgorithm, certificate.signatureParameters) ∧
+        Der.bitString signature = .ok certificate.signature ∧ fields 0x30 tbs = .ok values ∧
+        (∃ first others, values = first :: others ∧
+          (first.tag = 0xa0 ∧ (∃ integer, Der.exact 2 first.content = .ok integer ∧
+            Der.natural integer = .ok version) ∧ (version = 1 ∨ version = 2) ∧ rest = others ∨
+          first.tag ≠ 0xa0 ∧ version = 0 ∧ rest = values)) ∧
+        rest = serial :: innerAlgorithm :: issuer :: validity :: subject :: spki :: tail ∧
+        (∃ n, Der.integer serial = .ok n) ∧ (∃ a, readAlgorithm innerAlgorithm = .ok a) ∧
+        innerAlgorithm.encoded = algorithm.encoded ∧
+        readName issuer = .ok () ∧ readName subject = .ok () ∧
+        readValidity validity = .ok (certificate.notBefore, certificate.notAfter) ∧
+        fields 0x30 spki = .ok [keyAlgorithm, key] ∧ (∃ a, readAlgorithm keyAlgorithm = .ok a) ∧
+        (∃ bits, Der.bitString key = .ok bits) ∧
+        readTail version tail =
+          .ok (certificate.issuerUniqueId, certificate.subjectUniqueId, certificate.extensions) ∧
+        certificate.tbs = tbs.encoded ∧ certificate.spki = spki.encoded ∧
+        certificate.issuer = issuer.encoded ∧ certificate.subject = subject.encoded := by
+  constructor
+  · intro parsed
+    unfold readCertificate at parsed
+    simp only [bind_ok_iff, der_ok_iff] at parsed
+    obtain ⟨outer, hOuter, children, hChildren, h⟩ := parsed
+    rcases children with _ | ⟨tbs, _ | ⟨algorithm, _ | ⟨signature, _ | ⟨x, more⟩⟩⟩⟩ <;>
+      simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at h
+    simp only [bind_ok_iff, der_ok_iff] at h
+    obtain ⟨⟨oid, params⟩, hAlg, sig, hSig, values, hValues, h⟩ := h
+    rcases values with _ | ⟨first, others⟩
+    · simp [bind, Except.bind] at h
+    -- Both version branches end in the same match on the fields after the version.
+    by_cases hv : first.tag = 0xa0
+    · simp only [hv, ite_true, bind_ok_iff, der_ok_iff, ensure_ok_iff, pure, Except.pure,
+        Except.ok.injEq, exists_eq_left'] at h
+      obtain ⟨integer, hInt, version, hNat, -, hRange, h⟩ := h
+      split at h
+      · simp only [bind_ok_iff, der_ok_iff, ensure_ok_iff] at h
+        obtain ⟨n, hn, a, ha, -, henc, ⟨⟩, hIss, ⟨⟩, hSub, times, hTimes, kf, hkf, h⟩ := h
+        split at h
+        · simp only [bind_ok_iff, der_ok_iff, Except.ok.injEq] at h
+          obtain ⟨b, hb, bits, hbits, read, hRead, rfl⟩ := h
+          exact ⟨outer, tbs, algorithm, signature, _, _, _, _, _, _, _, _, _, _, _, _, hOuter,
+            hChildren, hAlg, hSig, hValues, ⟨first, _, rfl, .inl ⟨hv, ⟨integer, hInt, hNat⟩, hRange,
+            rfl⟩⟩, rfl, ⟨n, hn⟩, ⟨a, ha⟩, henc, hIss, hSub, hTimes, hkf, ⟨b, hb⟩, ⟨bits, hbits⟩,
+            hRead, rfl, rfl, rfl, rfl⟩
+        · simp [bind, Except.bind] at h
+      · simp at h
+    · simp only [hv, ite_false, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
+        exists_eq_left'] at h
+      split at h
+      · simp only [bind_ok_iff, der_ok_iff, ensure_ok_iff] at h
+        obtain ⟨n, hn, a, ha, -, henc, ⟨⟩, hIss, ⟨⟩, hSub, times, hTimes, kf, hkf, h⟩ := h
+        split at h
+        · simp only [bind_ok_iff, der_ok_iff, Except.ok.injEq] at h
+          obtain ⟨b, hb, bits, hbits, read, hRead, rfl⟩ := h
+          exact ⟨outer, tbs, algorithm, signature, _, _, _, _, _, _, _, _, _, _, _, _, hOuter,
+            hChildren, hAlg, hSig, hValues, ⟨first, _, rfl, .inr ⟨hv, rfl, rfl⟩⟩, ‹_›, ⟨n, hn⟩,
+            ⟨a, ha⟩, henc, hIss, hSub, hTimes, hkf, ⟨b, hb⟩, ⟨bits, hbits⟩, hRead, rfl, rfl, rfl,
+            rfl⟩
+        · simp [bind, Except.bind] at h
+      · simp at h
+  · rintro ⟨outer, tbs, algorithm, signature, values, version, rest, serial, innerAlgorithm, issuer,
+      validity, subject, spki, tail, keyAlgorithm, key, hOuter, hChildren, hAlg, hSig, hValues,
+      ⟨first, others, rfl, hVersion⟩, rfl, ⟨n, hn⟩, ⟨a, ha⟩, henc, hIss, hSub, hTimes, hkf, ⟨b, hb⟩,
+      ⟨bits, hbits⟩, hRead, htbs, hspki, hissuer, hsubject⟩
+    cases certificate
+    simp only at htbs hspki hissuer hsubject hAlg hSig hTimes hRead
+    subst htbs hspki hissuer hsubject
+    rcases hVersion with ⟨hv, ⟨integer, hInt, hNat⟩, hRange, rfl⟩ | ⟨hv, rfl, hrest⟩
+    · simp [readCertificate, hOuter, hChildren, hAlg, hSig, hValues, hv, hInt, hNat, hRange, hn,
+        ha, henc, hIss, hSub, hTimes, hkf, hb, hbits, hRead, der, Except.mapError, ensure, bind,
+        Except.bind, pure, Except.pure]
+    · obtain ⟨rfl, rfl⟩ := List.cons.inj hrest
+      simp [readCertificate, hOuter, hChildren, hAlg, hSig, hValues, hv, hn,
+        ha, henc, hIss, hSub, hTimes, hkf, hb, hbits, hRead, der, Except.mapError, ensure, bind,
+        Except.bind, pure, Except.pure]
+
 /-- Bytes read as a SignedKey exactly when they are the DER of a SEQUENCE of two OCTET STRINGs.
 
 The key is the content of the first string, and the signature the content of the second. -/

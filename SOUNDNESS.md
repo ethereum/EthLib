@@ -1391,6 +1391,8 @@ The days are counted in a calendar model of year and month lengths, not in the r
 `readValidity_eq_ok_iff` says that a validity reads as two such times in order.
 `readCertificate_validity` says that the endpoints of a parsed certificate are what its own validity field reads as.
 That field is located in the signed part that the input bytes encode.
+`readCertificate_eq_ok_iff` states exactly which certificates read (RFC 5280 §4.1): a SEQUENCE of the signed part, an algorithm and a BIT STRING, then the fields of the signed part in their order, each read by its own reader.
+A present version is v2 or v3, because DER omits a value equal to its default v1 (X.690 §11.5), and the algorithm in the signed part has the encoding of the outer one (§4.1.2.3).
 `readP256_eq_ok_iff` states exactly which SubjectPublicKeyInfo reads as a P-256 key, octet by octet (RFC 5480 §§2.1.1, 2.1.1.1, 2.2).
 It is 26 fixed octets, then the octets that the uncompressed P-256 point decoder accepts.
 The fixed octets are a SEQUENCE header, the DER of id-ecPublicKey with the parameter secp256r1, then the header of a BIT STRING without unused bits.
