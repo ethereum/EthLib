@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Cryptography.Proofs.Sponge.Duplex.Basic
+public import EthLib.Cryptography.Proofs.Sponge.Duplex.Unfold
 public import EthLib.Cryptography.Proofs.Sponge.Indifferentiability
 
 /-!
@@ -21,29 +21,7 @@ open OracleComp OracleSpec ENNReal LazyPermutation Indifferentiability Indiff
 
 variable {Dg E C Msg : Type}
 
-/-! ## Duplexing calls as forward queries -/
-
-/-- A duplexing call as a forward query of the permutation, and every other call as itself. -/
-def toOne {A : Type} : QueryImpl (DuplexGameSpec A Msg Dg) (OracleComp (GameSpec A Msg Dg))
-  | .inl t => liftM ((GameSpec A Msg Dg).query t)
-  | .inr x => liftM ((GameSpec A Msg Dg).query (.inl (.inr (.inl x))))
-
-/-- The real world answers a duplexing call as the forward query. -/
-theorem realImpl_comp_toOne {A : Type} (H : (A → A) → Msg → Dg) (π : Equiv.Perm A) :
-    realImpl H π ∘ₛ (toOne (Msg := Msg) (Dg := Dg)) = duplexRealImpl H π := by
-  funext t
-  rcases t with t | x
-  · simp [toOne, duplexRealImpl]
-    rfl
-  · simp [toOne, duplexRealImpl, realImpl]
-    rfl
-
-/-- The real world with duplexing calls is the real world of the sponge, on forward queries. -/
-theorem duplexRealRun_eq {A : Type} [FinEnum A] (H : (A → A) → Msg → Dg) {α : Type}
-    (game : OracleComp (DuplexGameSpec A Msg Dg) α) :
-    duplexRealRun H game =
-      ($ᵗ (Equiv.Perm A) >>= fun π => simulateQ (realImpl H π) (simulateQ toOne game)) := by
-  simp only [duplexRealRun, ← QueryImpl.simulateQ_compose, realImpl_comp_toOne]
+/-! ## The real world on forward queries -/
 
 /-- The chance of an event in the real world with duplexing calls, on forward queries. -/
 theorem prEvent_duplexRealRun_eq {A : Type} [FinEnum A] (H : (A → A) → Msg → Dg) {α : Type}
@@ -52,20 +30,6 @@ theorem prEvent_duplexRealRun_eq {A : Type} [FinEnum A] (H : (A → A) → Msg �
       Pr{let π ← $ᵗ (Equiv.Perm A)
          let a ← simulateQ (realImpl H π) (simulateQ toOne game)}[p a] := by
   rw [duplexRealRun_eq, prEvent_bind_assoc]
-
-/-- The cost of a game with duplexing calls is the cost of its forward queries. -/
-theorem withinCost_toOne {A : Type} (hashCost : Msg → ℕ) {α : Type}
-    {game : OracleComp (DuplexGameSpec A Msg Dg) α} {N : ℕ}
-    (hN : WithinDuplexCost hashCost game N) : WithinCost hashCost (simulateQ toOne game) N := by
-  induction game using OracleComp.inductionOn generalizing N with
-  | pure x => trivial
-  | query_bind t k ih =>
-    rw [WithinDuplexCost, isQueryBound_query_bind_iff] at hN
-    obtain ⟨hle, hk⟩ := hN
-    rw [simulateQ_query_bind]
-    rcases t with t | x
-    · exact (isQueryBound_query_bind_iff _ _ _ _ _).2 ⟨hle, fun u => ih u (hk u)⟩
-    · exact (isQueryBound_query_bind_iff _ _ _ _ _).2 ⟨hle, fun u => ih u (hk u)⟩
 
 /-! ## The ideal worlds, folded -/
 
