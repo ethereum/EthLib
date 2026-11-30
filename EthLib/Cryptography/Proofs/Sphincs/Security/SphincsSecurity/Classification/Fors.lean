@@ -198,6 +198,40 @@ theorem eval_forsRecover (leaves : FTree → FLeaf) (opening : FTree → TreeOpe
   simp only [forsRecover, treeRecover, evalWithAnswerFn_bind, Completeness.eval_sequenceFin]
   rfl
 
+/-- The node exception of recovered roots: a node match at a hashed level, a first-order hit.
+
+A roots match is the other first-order hit.
+
+A leaf match stays in the refined classification, since it touches a hidden secret. -/
+def NodeException (leaves : FTree → FLeaf) (opening : FTree → TreeOpening) : Prop :=
+  ∃ κ level, level < forsHeight ∧
+    NodeMatch f parameter index κ seed (leaves κ) (opening κ).secret (opening κ).path level
+
+/-- **Tree-by-tree classification of recovered roots with the canonical FORS public key.** -/
+theorem recovered_classification (leaves : FTree → FLeaf) (opening : FTree → TreeOpening)
+    (hrecover : evalWithAnswerFn f (forsPublicKey parameter index
+        (evalWithAnswerFn f
+          (forsRecover parameter index leaves opening : OracleComp HashSpec ForsKey))
+        : OracleComp HashSpec Digest) =
+      evalWithAnswerFn f (Seeded.forsKey parameter index seed : OracleComp HashSpec Digest)) :
+    NodeException f parameter index seed leaves opening ∨
+    RootsMatch f parameter index seed (roots f parameter index leaves opening) ∨
+    ∀ κ, (opening κ).path = canonicalPath f parameter index κ seed (leaves κ) ∧
+      ((opening κ).secret = Completeness.forsSecretValue f parameter index κ seed (leaves κ) ∨
+        LeafMatch f parameter index κ seed (leaves κ) (opening κ).secret) := by
+  classical
+  by_cases hroots : roots f parameter index leaves opening =
+      fun κ => Completeness.rootValue f parameter index seed κ
+  · by_cases hN : NodeException f parameter index seed leaves opening
+    · exact Or.inl hN
+    refine Or.inr (Or.inr fun κ => ?_)
+    rcases tree_refined f parameter index κ seed (leaves κ) (opening κ).secret (opening κ).path
+      (congrFun hroots κ) with h | ⟨level, hlevel, hnode⟩
+    · exact h
+    · exact absurd ⟨κ, level, hlevel, hnode⟩ hN
+  · refine Or.inr (Or.inl ⟨hroots, ?_⟩)
+    rw [← eval_forsRecover, hrecover, Completeness.forsKey_eq]
+
 /--
 Take an opening whose FORS public key is the canonical one.
 
@@ -212,20 +246,15 @@ theorem recover_classification (leaves : FTree → FLeaf) (opening : FTree → T
     Opening f parameter index seed leaves opening ∨
       Exception f parameter index seed leaves opening := by
   classical
-  by_cases hroots : roots f parameter index leaves opening =
-      fun κ => Completeness.rootValue f parameter index seed κ
-  · by_cases hopening : Opening f parameter index seed leaves opening
-    · exact Or.inl hopening
-    · unfold Opening at hopening
-      push Not at hopening
-      obtain ⟨κ, hκ⟩ := hopening
-      rcases tree_classification f parameter index κ seed (leaves κ) (opening κ).secret
-          (opening κ).path (congrFun hroots κ) with hopen | hleaf | ⟨level, hlevel, hnode⟩
-      · exact False.elim (hκ hopen.1 hopen.2)
-      · exact Or.inr (Or.inl ⟨κ, hleaf⟩)
-      · exact Or.inr (Or.inr (Or.inl ⟨κ, level, hlevel, hnode⟩))
-  · refine Or.inr (Or.inr (Or.inr ⟨hroots, ?_⟩))
-    rw [← eval_forsRecover, hrecover, Completeness.forsKey_eq]
+  rcases recovered_classification f parameter index seed leaves opening hrecover with
+    hnode | hroots | htrees
+  · exact Or.inr (Or.inr (Or.inl hnode))
+  · exact Or.inr (Or.inr (Or.inr hroots))
+  · by_cases hall : ∀ κ, (opening κ).secret =
+        Completeness.forsSecretValue f parameter index κ seed (leaves κ)
+    · exact Or.inl fun κ => ⟨hall κ, (htrees κ).1⟩
+    · obtain ⟨κ, hsecret⟩ := Classical.not_forall.mp hall
+      exact Or.inr (Or.inl ⟨κ, (htrees κ).2.resolve_left hsecret⟩)
 
 /-- Recovery hashes every selected secret. -/
 theorem leafInput_mem (leaves : FTree → FLeaf) (opening : FTree → TreeOpening) (κ : FTree) :

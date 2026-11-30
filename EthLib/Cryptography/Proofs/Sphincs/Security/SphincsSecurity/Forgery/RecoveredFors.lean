@@ -20,55 +20,6 @@ The classification of one FORS tree gives this, with the canonical path kept in 
 
 open OracleComp OracleSpec
 
-namespace SphincsSecurity.Security.Fors
-
-variable [Params]
-open Concrete
-
-section Key
-
-variable (f : QueryImpl HashSpec Id) (parameter : PublicParameter) (index : Index)
-    (seed : MasterSeed)
-
-/-- The node exception of recovered roots: a node match at a hashed level, a first-order hit.
-
-A roots match is the other first-order hit.
-
-A leaf match stays in the refined classification, since it touches a hidden secret. -/
-def NodeException (leaves : FTree → FLeaf) (opening : FTree → TreeOpening) : Prop :=
-  ∃ κ level, level < forsHeight ∧
-    NodeMatch f parameter index κ seed (leaves κ) (opening κ).secret (opening κ).path level
-
-/-- **Tree-by-tree classification of recovered roots with the canonical FORS public key.** -/
-theorem recovered_classification (leaves : FTree → FLeaf) (opening : FTree → TreeOpening)
-    (hrecover : evalWithAnswerFn f (forsPublicKey parameter index
-        (evalWithAnswerFn f
-          (forsRecover parameter index leaves opening : OracleComp HashSpec ForsKey))
-        : OracleComp HashSpec Digest) =
-      evalWithAnswerFn f (Seeded.forsKey parameter index seed : OracleComp HashSpec Digest)) :
-    NodeException f parameter index seed leaves opening ∨
-    RootsMatch f parameter index seed (roots f parameter index leaves opening) ∨
-    ∀ κ, (opening κ).path = canonicalPath f parameter index κ seed (leaves κ) ∧
-      ((opening κ).secret = Completeness.forsSecretValue f parameter index κ seed (leaves κ) ∨
-        LeafMatch f parameter index κ seed (leaves κ) (opening κ).secret) := by
-  classical
-  by_cases hroots : roots f parameter index leaves opening =
-      fun κ => Completeness.rootValue f parameter index seed κ
-  · by_cases hN : NodeException f parameter index seed leaves opening
-    · exact Or.inl hN
-    refine Or.inr (Or.inr fun κ => ?_)
-    rcases tree_refined f parameter index κ seed (leaves κ) (opening κ).secret (opening κ).path
-      (congrFun hroots κ) with h | ⟨level, hlevel, hnode⟩
-    · exact h
-    · exact absurd ⟨κ, level, hlevel, hnode⟩ hN
-  · refine Or.inr (Or.inl ⟨hroots, ?_⟩)
-    rw [← eval_forsRecover, hrecover, Completeness.forsKey_eq]
-
-end Key
-
-end SphincsSecurity.Security.Fors
-
-
 namespace SphincsSecurity.Security.SignatureWitness
 
 variable [Params]
