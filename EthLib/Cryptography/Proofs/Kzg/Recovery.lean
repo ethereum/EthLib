@@ -74,9 +74,10 @@ def constructVanishingPolynomialModel
 /-- Writing the first `k` coefficients does not change the size of the extended polynomial. -/
 private theorem size_vanishing_extend (p : PolynomialCoeff) (k : Nat) :
     ((List.range k).foldl (fun acc i => acc.set! (i * FIELD_ELEMENTS_PER_CELL) p[i]!)
-      (Array.replicate FIELD_ELEMENTS_PER_EXT_BLOB Fr.zero)).size = FIELD_ELEMENTS_PER_EXT_BLOB :=
-  List.foldlRecOn (motive := fun a : PolynomialCoeff => a.size = FIELD_ELEMENTS_PER_EXT_BLOB)
-    (List.range k) _ Array.size_replicate (fun acc h _ _ => (size_set! acc _ _).trans h)
+      (Array.replicate FIELD_ELEMENTS_PER_EXT_BLOB Fr.zero)).size =
+        FIELD_ELEMENTS_PER_EXT_BLOB := by
+  rw [← Array.toList_range, Array.foldl_toList,
+    size_foldl_of_size_step _ _ _ (fun _ _ => size_set! _ _ _), Array.size_replicate]
 
 /-- After the writes of the first `k` coefficients, entry `j` is coefficient `j / 64` or zero.
 
