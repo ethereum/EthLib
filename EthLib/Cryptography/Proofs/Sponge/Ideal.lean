@@ -41,14 +41,15 @@ theorem rootedAnswer_run_some {β : List (Dg × E)} {m : Msg} (hm : P.unpad β =
     (simulateQ (Msg →ₒ Dg).romImpl (rootedAnswer (C := C) P β)).run c =
       (((Msg →ₒ Dg).randomOracle m).run c >>= fun w =>
         ($ᵗ (E × C)) >>= fun ec => pure (((w.1, ec.1), ec.2), w.2)) := by
-  simp [rootedAnswer, hm, simulateQ_romImpl_liftM_run]
+  rw [rootedAnswer, rootedAnswerWith_run_some P _ _ hm]
+  simp
 
 /-- The simulator's answer at a path that pads no message. -/
 theorem rootedAnswer_run_none {β : List (Dg × E)} (hm : P.unpad β = none)
     (c : (Msg →ₒ Dg).QueryCache) :
     (simulateQ (Msg →ₒ Dg).romImpl (rootedAnswer (C := C) P β)).run c =
       (fun y => (y, c)) <$> ($ᵗ (SpongeState Dg E C)) := by
-  simp only [rootedAnswer, hm]
+  rw [rootedAnswer, rootedAnswerWith_of_none P _ _ hm]
   exact simulateQ_romImpl_liftM_run _ _
 
 variable [XorOp Dg] [XorOp E] [DecidableEq Dg] [DecidableEq E] [DecidableEq C]
@@ -98,18 +99,18 @@ theorem idealT_step_evalDistEq (t : (GameSpec (SpongeState Dg E C) Msg Dg).Domai
   · rw [idealT_fwd_run]
     change _ =ᵈ (fun y => (y.1.1, y.1.2, y.2)) <$> (simulateQ (Msg →ₒ Dg).romImpl
       ((simulator P (.inl x)).run σ)).run c.fst
-    simp only [simulator, StateT.run_mk]
+    simp only [simulator, simulatorWith, StateT.run_mk]
     rcases hy : σ.edges.lookup x with _ | y
     · rcases hch : chainOf σ.chains x with _ | ⟨s, β⟩
       · -- A new state that is not rooted.
-        simp only [visFwd, hy, hch]
+        simp only [visFwd, hy, hch, SimState.recordFwd]
         simp [simulateQ_romImpl_liftM_run, Functor.map_map, projT]
       · -- A new rooted state: the oracle on paths has not answered at its path.
         have hfresh : c (.inr (β ++ [blockTo s x])) = none := by
           by_contra h
           exact rootedPath_notMem hV hy hch (hV.tFresh _ h)
-        simp only [visFwd, hy, hch, simulateQ_bind, StateT.run_bind, simulateQ_pure,
-          StateT.run_pure]
+        simp only [visFwd, hy, hch, SimState.recordFwd, simulateQ_bind, StateT.run_bind,
+          simulateQ_pure, StateT.run_pure]
         rcases hm : P.unpad (β ++ [blockTo s x]) with _ | m
         · rw [pathValue_run_fresh_none P hm c hfresh, rootedAnswer_run_none P hm]
           simp only [bind_assoc, pure_bind, map_bind, map_pure, bind_map_left]
@@ -131,7 +132,7 @@ theorem idealT_step_evalDistEq (t : (GameSpec (SpongeState Dg E C) Msg Dg).Domai
   · rw [idealT_inv_run]
     change _ =ᵈ (fun y => (y.1.1, y.1.2, y.2)) <$> (simulateQ (Msg →ₒ Dg).romImpl
       ((simulator P (.inr y)).run σ)).run c.fst
-    simp only [simulator, StateT.run_mk, visInv]
+    simp only [simulator, simulatorWith, StateT.run_mk, visInv]
     rcases hx : (σ.edges.map Prod.swap).lookup y with _ | x
     · simp [simulateQ_romImpl_liftM_run, Functor.map_map, projT]
     · simp only [simulateQ_pure, StateT.run_pure, Functor.map_map]

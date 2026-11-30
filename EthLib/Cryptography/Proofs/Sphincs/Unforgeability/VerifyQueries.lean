@@ -8,6 +8,7 @@ public import EthLib.Cryptography.Sphincs
 public import EthLib.Cryptography.Proofs.HashSig.Bytes
 public import EthLib.Cryptography.Proofs.Wots
 public import EthLib.Cryptography.Proofs.HashSig.Calls
+public import EthLib.Cryptography.Proofs.Sphincs.QueryBound
 
 /-!
 # Proofs: the hash calls of leanSPHINCS verification
@@ -171,121 +172,6 @@ section Count
 
 variable {ι : Type} {spec : OracleSpec ι}
 
-/-- Computing a vector in order makes the calls of its entries, added. -/
-theorem ofFnInOrder_isTotalQueryBound {α : Type} :
-    ∀ (k : Nat) (f : Fin k → OracleComp spec α) (b : Fin k → Nat),
-      (∀ i, IsTotalQueryBound (f i) (b i)) →
-        IsTotalQueryBound (HashSig.ofFnInOrder k f) (∑ i, b i)
-  | 0, _, _, _ => isQueryBound_pure _ _ _ _
-  | k + 1, f, b, h => by
-    rw [HashSig.ofFnInOrder_succ, Fin.sum_univ_succ]
-    refine isTotalQueryBound_bind (h 0) fun _ => ?_
-    rw [← Nat.add_zero (∑ i : Fin k, b i.succ)]
-    exact isTotalQueryBound_bind (ofFnInOrder_isTotalQueryBound k _ _ fun i => h i.succ)
-      fun _ => isQueryBound_pure _ _ _ _
-
-/-- A hash chain makes one call per step, when each step makes at most one. -/
-theorem chain_isTotalQueryBound {α : Type} {k : Nat} (step : Fin k → α → OracleComp spec α)
-    (hstep : ∀ i v, IsTotalQueryBound (step i v) 1) (start : Nat) :
-    ∀ (steps : Nat) (h : start + steps ≤ k) (value : α),
-      IsTotalQueryBound (Wots.chain step start steps h value) steps
-  | 0, _, _ => isQueryBound_pure _ _ _ _
-  | s + 1, h, value => by
-    rw [Wots.chain_succ]
-    exact isTotalQueryBound_bind (chain_isTotalQueryBound step hstep start s _ value)
-      fun _ => hstep _ _
-
-/-- The chains of a codeword have `3 * 64 - 128 = 64` steps left above the revealed positions. -/
-theorem sum_steps_of_codeword {d : Digest} {x : Codeword} (h : codeword? d = some x) :
-    ∑ i : Fin V, (CHAIN_LENGTH - 1 - (x[i] : Nat)) = CHAIN_HASHES := by
-  have hle : ∀ i : Fin V, (x[i] : Nat) ≤ CHAIN_LENGTH - 1 := fun i => by
-    have := x[i].isLt
-    omega
-  have hsum : ∑ i : Fin V, (CHAIN_LENGTH - 1 - (x[i] : Nat)) + ∑ i : Fin V, (x[i] : Nat)
-      = V * (CHAIN_LENGTH - 1) := by
-    rw [← Finset.sum_add_distrib, Finset.sum_congr rfl fun i _ => Nat.sub_add_cancel (hle i),
-      Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-  rw [sum_of_codeword h] at hsum
-  rw [← chain_hashes_eq]
-  omega
-
-variable (H : ByteArray → OracleComp spec (Vector UInt8 32))
-  (hH : ∀ x, IsTotalQueryBound (H x) 1)
-
-include hH
-
-/-- A tweakable hash call makes one call. -/
-theorem th_isTotalQueryBound (pkSeed : PkSeed) (adrs : Adrs) (payload : ByteArray) :
-    IsTotalQueryBound (th H pkSeed adrs payload) 1 :=
-  isTotalQueryBound_bind (n₂ := 0) (hH _) fun _ => isQueryBound_pure _ _ _ _
-
-/-- The message digest makes one call per block of output. -/
-theorem hMsg_isTotalQueryBound (rho : Randomizer) (pkSeed : PkSeed) (pkRoot : Digest)
-    (msg : Message) : IsTotalQueryBound (hMsg H rho pkSeed pkRoot msg) DIGEST_CALLS := by
-  rw [hMsg, hMsgCalls]
-  refine (isTotalQueryBound_bind (n₂ := 0) ?_ fun _ => isQueryBound_pure _ _ _ _).mono le_rfl
-  have := ofFnInOrder_isTotalQueryBound DIGEST_CALLS
-    (fun i => H (hMsgInput rho pkSeed pkRoot msg i.val)) (fun _ => 1) fun _ => hH _
-  rwa [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one] at this
-
-/-- Recovering one FORS tree's root makes a call for the leaf and one per height. -/
-theorem treeRecover_isTotalQueryBound (pkSeed : PkSeed) (idx : Nat) (kappa : Fin FORS_TREES)
-    (s : Fin (2 ^ FORS_HEIGHT)) (opening : TreeOpening) :
-    IsTotalQueryBound (treeRecover H pkSeed idx kappa s opening) (1 + FORS_HEIGHT) := by
-  rw [treeRecover]
-  refine isTotalQueryBound_bind (th_isTotalQueryBound H hH _ _ _) fun leaf => ?_
-  have := Merkle.isTotalQueryBound_climb (hash := forsNodeHash H pkSeed idx kappa)
-    (fun _ _ _ => th_isTotalQueryBound H hH _ _ _) opening.path.toList ⟨0, s.val⟩ leaf
-  rwa [Vector.length_toList] at this
-
-/-- Recovering the FORS public key makes `24 * 11 + 1 = 265` calls: the trees, then `T_k`. -/
-theorem forsRecover_isTotalQueryBound (pkSeed : PkSeed) (idx : Nat)
-    (leaves : Vector (Fin (2 ^ FORS_HEIGHT)) FORS_TREES)
-    (openings : Vector TreeOpening FORS_TREES) :
-    IsTotalQueryBound (forsRecover H pkSeed idx leaves openings)
-      (FORS_TREES * (1 + FORS_HEIGHT) + 1) := by
-  rw [forsRecover]
-  refine isTotalQueryBound_bind ?_ fun _ => th_isTotalQueryBound H hH _ _ _
-  simpa using ofFnInOrder_isTotalQueryBound FORS_TREES _ (fun _ => 1 + FORS_HEIGHT)
-    fun _ => treeRecover_isTotalQueryBound H hH _ _ _ _ _
-
-/-- Recovering a one-time leaf makes an encoding call, 64 chain steps and a leaf call. -/
-theorem otsLeaf_isTotalQueryBound (pkSeed : PkSeed) (key : OtsKey) (msg : Digest)
-    (counter : UInt32) (y : Vector Digest V) :
-    IsTotalQueryBound (otsLeaf H pkSeed key msg counter y) (1 + (CHAIN_HASHES + 1)) := by
-  rw [otsLeaf]
-  refine isTotalQueryBound_bind_of_mem_support
-    ((isQueryBound_map_iff _ _ _ _ _).2 (th_isTotalQueryBound H hH _ _ _)) fun x hx => ?_
-  obtain ⟨d, -, hxd⟩ := mem_support_map_peel _ _ hx
-  rcases x with _ | x
-  · exact isQueryBound_pure _ _ _ _
-  · have hd : codeword? d = some x := hxd.symm
-    refine (isTotalQueryBound_bind
-      (ofFnInOrder_isTotalQueryBound V _ (fun i => CHAIN_LENGTH - 1 - (x[i] : Nat)) fun i =>
-        chain_isTotalQueryBound _ (fun _ _ => th_isTotalQueryBound H hH _ _ _) _ _ _ _)
-      fun _ => isTotalQueryBound_bind (n₂ := 0) (th_isTotalQueryBound H hH _ _ _)
-        fun _ => isQueryBound_pure _ _ _ _).mono ?_
-    rw [sum_steps_of_codeword hd]
-
-/-- A layer's root makes the calls of its one-time leaf, then one per height of its path. -/
-theorem layerRoot_isTotalQueryBound (pkSeed : PkSeed) (layer : Layer) (idx : Nat)
-    (msg : Digest) (sig : LayerSignature layer) :
-    IsTotalQueryBound (layerRoot H pkSeed layer idx msg sig)
-      (1 + (CHAIN_HASHES + 1) + layer.height) := by
-  rw [layerRoot]
-  refine isTotalQueryBound_bind (otsLeaf_isTotalQueryBound H hH _ _ _ _ _) fun leaf => ?_
-  cases leaf with
-  | none => exact isQueryBound_pure _ _ _ _
-  | some leaf =>
-    rw [← Nat.add_zero layer.height]
-    refine isTotalQueryBound_bind ?_ fun _ => isQueryBound_pure _ _ _ _
-    rw [fold]
-    have := Merkle.isTotalQueryBound_climb
-      (hash := nodeHash H pkSeed layer (OtsKey.ofIndex layer idx).tree)
-      (fun _ _ _ => th_isTotalQueryBound H hH _ _ _) sig.path.toList
-      ⟨0, (OtsKey.ofIndex layer idx).leaf⟩ leaf
-    rwa [Vector.length_toList] at this
-
 /-- The most hash calls verification makes: the digest, FORS, three layers and their paths.
 
 - The digest: 2 calls.
@@ -297,32 +183,22 @@ That is `2 + 265 + 3 * 66 + 26 = 491`. -/
 def verifyCalls : Nat :=
   DIGEST_CALLS + (FORS_TREES * (1 + FORS_HEIGHT) + 1) + LAYERS * (CHAIN_HASHES + 2) + HEIGHT
 
-/-- Verification makes at most that many hash calls, on every path. -/
+variable (H : ByteArray → OracleComp spec (Vector UInt8 32))
+  (hH : ∀ x, IsTotalQueryBound (H x) 1)
+
+include hH
+
+/-- Verification makes at most 491 hash calls, on every path.
+
+The bound is the charge of verification with each call charged 1. -/
 theorem verifyWith_isTotalQueryBound (pk : PublicKey) (msg : Message) (sig : Signature) :
     IsTotalQueryBound (verifyWith H pk msg sig) verifyCalls := by
-  rw [verifyWith]
-  refine (isTotalQueryBound_bind (n₂ := (FORS_TREES * (1 + FORS_HEIGHT) + 1) +
-      ((1 + (CHAIN_HASHES + 1) + Layer.bottom.height) +
-        ((1 + (CHAIN_HASHES + 1) + Layer.middle.height) +
-          (1 + (CHAIN_HASHES + 1) + Layer.top.height + 0))))
-    (hMsg_isTotalQueryBound H hH _ _ _ _) fun _ =>
-    isTotalQueryBound_bind (forsRecover_isTotalQueryBound H hH _ _ _ _) fun _ =>
-    isTotalQueryBound_bind (layerRoot_isTotalQueryBound H hH _ _ _ _ _) fun r₀ => ?_).mono ?_
-  -- Verification stops at the first layer whose encoding is not a codeword.
-  --
-  -- So it can make fewer calls.
-  · cases r₀ with
-    | none => exact isQueryBound_pure _ _ _ _
-    | some r₀ =>
-      refine isTotalQueryBound_bind (layerRoot_isTotalQueryBound H hH _ _ _ _ _) fun r₁ => ?_
-      cases r₁ with
-      | none => exact isQueryBound_pure _ _ _ _
-      | some r₁ =>
-        refine isTotalQueryBound_bind (layerRoot_isTotalQueryBound H hH _ _ _ _ _) fun r₂ => ?_
-        cases r₂ with
-        | none => exact isQueryBound_pure _ _ _ _
-        | some r₂ => exact isQueryBound_pure _ _ _ _
-  · decide
+  rw [← isQueryBoundP_true_iff, isQueryBoundP_iff_isChargeBound]
+  refine (isChargeBound_verifyWith (w := fun _ => 1) (fun x => ?_) pk msg sig).mono ?_
+  · rw [← isQueryBoundP_iff_isChargeBound, isQueryBoundP_true_iff]
+    exact hH x
+  · rw [verifyCalls, digest_calls_eq.1]
+    decide
 
 end Count
 
@@ -391,8 +267,8 @@ theorem length_queriesWith_otsLeaf (pkSeed : PkSeed) (key : OtsKey) (msg : Diges
     have hc : ∀ i : Fin V, (queriesWith F (chain H pkSeed key i x[i] (CHAIN_LENGTH - 1 - x[i])
         (by have := x[i].isLt; omega) y[i])).length = CHAIN_LENGTH - 1 - x[i] := fun i =>
       length_queriesWith_chain F _ (fun _ _ => length_queriesWith_th F H hH _ _ _) _ _ _ _
-    rw [Finset.sum_congr rfl fun i _ => hc i, sum_steps_of_codeword hx, queriesWith_pure,
-      List.length_nil]
+    rw [Finset.sum_congr rfl fun i _ => hc i, sum_steps_of_sum (sum_of_codeword hx),
+      queriesWith_pure, List.length_nil]
 
 /-- A layer's root queries its one-time leaf's inputs, then one per height of its path.
 

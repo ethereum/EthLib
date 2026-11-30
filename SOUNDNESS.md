@@ -699,6 +699,19 @@ The model proves this bound against a signer whose hash reads are free, at the a
 The model's verifier makes at most 491 calls because EthLib's verifier with the model's oracle is the model's verifier, call for call (`verify_isQueryBoundP`).
 The translated adversary makes the adversary's own hash calls and no others (`isQueryBoundP_translate`).
 
+A fifth theorem, `Unforgeability.Bridge.stronglyUnforgeable_randomPermutationModel` (`Proofs/Sphincs/Unforgeability/Permutation.lean`), states the fourth in the random-permutation model.
+There `H` is Keccak-256 over a uniform permutation of the `2^1600` Keccak states (`schemeRpm`), and the adversary may also call the inverse of the permutation (`SufCma.randomPermutationModel`).
+With Keccak-f[1600] as the permutation, the algorithms of `schemeRpm` are EthLib's `keyGen`, `sign` and `verify` (`keyGen_eq_keyGenWith_keccakF`, `sign_eq_signWith_keccakF`, `verify_eq_verifyWith_keccakF`).
+Take an adversary that makes at most `q` calls of the permutation or its inverse, and at most `2^30` signing requests.
+Both are counted on every path of its run.
+It forges with probability at most `(q + 264685) / 2^127`, and `stronglyUnforgeable_randomPermutationModel_two_pow_nineteen` rounds the slack up to `2^19`.
+The generic transfer `HashSig.stronglyUnforgeable_randomPermutationModel_of_randomOracleModel` adds the one unit `2^-127`.
+It covers the sponge's distance from a random oracle, `Sponge.spongeIndiffBound`, EthLib's version of Theorem 2 of [Bertoni, Daemen, Peeters and Van Assche](https://keccak.team/files/SpongeIndifferentiability.pdf), §4.3.
+That distance is at most `2^-128` up to `2^129` permutation calls (`spongeIndiffBound_le`, `Proofs/Hash/Keccak/Sponge.lean`).
+The transfer needs a bound on the scheme's own permutation calls on every path, from `Proofs/Sphincs/QueryBound.lean`.
+These are 271361 for key generation, `481350 + 3 * 2^32` for a request and 515 for verification.
+Carrying the bound over to Keccak-f[1600] is an idealisation of A4, not a theorem.
+
 ### VRF tree
 
 A VRF tree commits to secret outputs under one root, and later opens them one index at a time.
@@ -1822,6 +1835,13 @@ It is the Keccak-256 instance of `indifferentiable_spongeHash` (`Proofs/Sponge/I
 Its proof is for pad10*1 itself.
 The distinguisher here asks only for 256-bit outputs of byte strings.
 The definition bounds no running time, so only random-oracle bounds that count queries alone carry over.
+
+`prEvent_duplexRealRun_le` and `prEvent_duplexIdealRun_le` (`Proofs/Sponge/Duplex/Indifferentiability.lean`) add direct calls of the permutation, in a duplex.
+In the ideal world, the hash and those calls are two independent random oracles, with the bound `spongeIndiffBound` plus `N^2 / |C|`.
+They assume that the game obeys a discipline.
+Each call absorbs a block that no padding ends with, into the initial state or an earlier answer.
+No permutation query follows a call, since a call returns the whole state.
+The duplex of [Bertoni, Daemen, Peeters and Van Assche, SAC 2011](https://keccak.team/files/SpongeDuplex.pdf) pads with the hash's padding, so it is outside this result.
 
 ### KZG
 
@@ -9249,6 +9269,10 @@ The codeword searches of each scheme share the bullet of that scheme:
   The unforgeability theorem says nothing about an attack that uses the structure of Keccak.
   It counts classical queries only, so it says nothing about a quantum adversary.
   The failure bounds of the codeword searches of leanSPHINCS rest on the same oracle.
+- leanSPHINCS over a permutation: Keccak-f[1600] is a uniform permutation of the `2^1600` states, drawn once.
+  The adversary evaluates it in both directions, and every Keccak-256 call of key generation, signing and verification uses it.
+  The theorem counts classical queries only, so it says nothing about a quantum adversary.
+  It says nothing about an attack that uses the structure of Keccak-f[1600].
 - Merkle search bounds: each new `(level, position, left, right)` input receives an independent uniform answer from a finite nonempty range.
   Repeated inputs receive the same answer, and the initial cache is empty.
   The second-preimage game fixes the leaves independently of the oracle and covers one tree, with no tree address.
@@ -9667,6 +9691,7 @@ The files named `Proofs.lean` are roots that gather the proofs of a domain, so t
 - `EthLib/Cryptography/Proofs/QueryAvoidance.lean`
 - `EthLib/Cryptography/Proofs/RandomOracleDisjoint.lean`
 - `EthLib/Cryptography/Proofs/RandomOracleFromCache.lean`
+- `EthLib/Cryptography/Proofs/RandomOracleRelabel.lean`
 - `EthLib/Cryptography/Proofs/RandomOracleTable.lean`
 - `EthLib/Cryptography/Proofs/RandomOracleWithCoins.lean`
 - `EthLib/Cryptography/Proofs/Secp256k1/`

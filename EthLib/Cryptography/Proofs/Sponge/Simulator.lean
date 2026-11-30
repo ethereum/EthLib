@@ -73,6 +73,22 @@ theorem cap_ne_of_chainOf_eq_none [DecidableEq C]
 
 variable [SampleableType Dg] [SampleableType E] [SampleableType C]
 
+/-- The answer at a new rooted state whose path is `β`, for any random oracles `hs` beside coins.
+
+When `β` pads a message `m`, the digest part is `hash m`, and the rest of the state is uniform.
+
+Otherwise it is `other`. -/
+noncomputable def rootedAnswerWith {ι : Type} {hs : OracleSpec ι} (P : Padding Msg (Dg × E))
+    (hash : Msg → OracleComp (unifSpec + hs) Dg)
+    (other : OracleComp (unifSpec + hs) (SpongeState Dg E C)) (β : List (Dg × E)) :
+    OracleComp (unifSpec + hs) (SpongeState Dg E C) :=
+  match P.unpad β with
+  | some m => do
+    let d ← hash m
+    let ec ← (liftM ($ᵗ (E × C)) : OracleComp (unifSpec + hs) (E × C))
+    pure ((d, ec.1), ec.2)
+  | none => other
+
 /-- The answer to a fresh query from a rooted state, where `β` is the path of the answer.
 
 When `β` pads a message `m`, the digest part is the random oracle at `m`.
@@ -80,24 +96,81 @@ When `β` pads a message `m`, the digest part is the random oracle at `m`.
 The rest of the state is uniform, and so is the whole state when `β` pads no message. -/
 noncomputable def rootedAnswer (P : Padding Msg (Dg × E)) (β : List (Dg × E)) :
     OracleComp (RomSpec Msg Dg) (SpongeState Dg E C) :=
-  match P.unpad β with
-  | some m => do
-    let d ← ((RomSpec Msg Dg).query (.inr m) : OracleComp (RomSpec Msg Dg) Dg)
-    let ec ← (liftM ($ᵗ (E × C)) : OracleComp (RomSpec Msg Dg) (E × C))
-    pure ((d, ec.1), ec.2)
-  | none => liftM ($ᵗ (SpongeState Dg E C))
+  rootedAnswerWith P (fun m => ((RomSpec Msg Dg).query (.inr m) : OracleComp (RomSpec Msg Dg) Dg))
+    (liftM ($ᵗ (SpongeState Dg E C))) β
 
 /-- A rooted answer asks the random oracle at most once. -/
 theorem isQueryBoundP_rootedAnswer (P : Padding Msg (Dg × E)) (β : List (Dg × E)) :
     IsQueryBoundP (rootedAnswer (C := C) P β) (·.isRight = true) 1 := by
-  unfold rootedAnswer
+  unfold rootedAnswer rootedAnswerWith
   split
   · exact isQueryBoundP_bind ((isQueryBoundP_query_iff _ _ _).2 fun _ => Nat.one_pos)
       fun _ _ => isQueryBoundP_bind (isQueryBoundP_liftM_isRight _) fun _ _ =>
         isQueryBoundP_pure _ _ 0
   · exact (isQueryBoundP_liftM_isRight _).mono (Nat.zero_le 1)
 
+omit [SampleableType Dg] in
+/-- A rooted answer at a path that pads a message, under the random oracles. -/
+theorem rootedAnswerWith_run_some {ι : Type} [DecidableEq ι] {hs : OracleSpec ι}
+    [∀ t, SampleableType (hs.Range t)] (P : Padding Msg (Dg × E))
+    (hash : Msg → OracleComp (unifSpec + hs) Dg)
+    (other : OracleComp (unifSpec + hs) (SpongeState Dg E C)) {β : List (Dg × E)} {m : Msg}
+    (hm : P.unpad β = some m) (c : hs.QueryCache) :
+    (simulateQ hs.romImpl (rootedAnswerWith P hash other β)).run c =
+      ((simulateQ hs.romImpl (hash m)).run c >>= fun w =>
+        ($ᵗ (E × C)) >>= fun ec => pure (((w.1, ec.1), ec.2), w.2)) := by
+  simp [rootedAnswerWith, hm, simulateQ_romImpl_liftM_run]
+
+omit [SampleableType Dg] in
+/-- A rooted answer at a path that pads no message is the other answer. -/
+theorem rootedAnswerWith_of_none {ι : Type} {hs : OracleSpec ι} (P : Padding Msg (Dg × E))
+    (hash : Msg → OracleComp (unifSpec + hs) Dg)
+    (other : OracleComp (unifSpec + hs) (SpongeState Dg E C)) {β : List (Dg × E)}
+    (hm : P.unpad β = none) : rootedAnswerWith P hash other β = other := by
+  simp [rootedAnswerWith, hm]
+
 variable [XorOp Dg] [XorOp E] [DecidableEq Dg] [DecidableEq E] [DecidableEq C]
+
+/-- The state after the answer `y` to a forward query at `x`, as the simulator records it.
+
+A new pair at the capacity of a rooted state is rooted with the path one block longer. -/
+def SimState.recordFwd (σ : SimState Dg E C) (x y : SpongeState Dg E C) : SimState Dg E C :=
+  match σ.edges.lookup x with
+  | some _ => σ
+  | none =>
+    match chainOf σ.chains x with
+    | some (s, β) => σ.recordRooted x y (β ++ [blockTo s x])
+    | none => σ.record x y
+
+/-- **The simulator of the sponge, for any random oracles beside coins.**
+
+A query recorded in its direction gets the recorded answer again.
+
+A fresh forward query at the capacity of a rooted state gets `rooted` at the longer path.
+
+Every other fresh forward query gets `fresh`, and every fresh inverse query a uniform state. -/
+noncomputable def simulatorWith {ι : Type} {hs : OracleSpec ι}
+    (rooted : List (Dg × E) → SpongeState Dg E C → OracleComp (unifSpec + hs) (SpongeState Dg E C))
+    (fresh : SpongeState Dg E C → OracleComp (unifSpec + hs) (SpongeState Dg E C)) :
+    QueryImpl (PermSpec (SpongeState Dg E C))
+      (StateT (SimState Dg E C) (OracleComp (unifSpec + hs)))
+  | .inl x => StateT.mk fun σ =>
+    match σ.edges.lookup x with
+    | some y => pure (y, σ)
+    | none =>
+      match chainOf σ.chains x with
+      | some (s, β) => do
+        let y ← rooted (β ++ [blockTo s x]) x
+        pure (y, σ.recordFwd x y)
+      | none => do
+        let y ← fresh x
+        pure (y, σ.recordFwd x y)
+  | .inr y => StateT.mk fun σ =>
+    match (σ.edges.map Prod.swap).lookup y with
+    | some x => pure (x, σ)
+    | none => do
+      let x ← (liftM ($ᵗ (SpongeState Dg E C)) : OracleComp (unifSpec + hs) _)
+      pure (x, σ.record x y)
 
 /-- **The simulator of the sponge.**
 
@@ -108,24 +181,8 @@ A fresh forward query at the capacity of a rooted state extends its path by one 
 Its answer is rooted with the longer path, and every other fresh answer is uniform. -/
 noncomputable def simulator (P : Padding Msg (Dg × E)) :
     QueryImpl (PermSpec (SpongeState Dg E C))
-      (StateT (SimState Dg E C) (OracleComp (RomSpec Msg Dg)))
-  | .inl x => StateT.mk fun σ =>
-    match σ.edges.lookup x with
-    | some y => pure (y, σ)
-    | none =>
-      match chainOf σ.chains x with
-      | some (s, β) => do
-        let y ← rootedAnswer P (β ++ [blockTo s x])
-        pure (y, σ.recordRooted x y (β ++ [blockTo s x]))
-      | none => do
-        let y ← (liftM ($ᵗ (SpongeState Dg E C)) : OracleComp (RomSpec Msg Dg) _)
-        pure (y, σ.record x y)
-  | .inr y => StateT.mk fun σ =>
-    match (σ.edges.map Prod.swap).lookup y with
-    | some x => pure (x, σ)
-    | none => do
-      let x ← (liftM ($ᵗ (SpongeState Dg E C)) : OracleComp (RomSpec Msg Dg) _)
-      pure (x, σ.record x y)
+      (StateT (SimState Dg E C) (OracleComp (RomSpec Msg Dg))) :=
+  simulatorWith (fun β _ => rootedAnswer P β) fun _ => liftM ($ᵗ (SpongeState Dg E C))
 
 /-- The simulator asks the random oracle at most once per call, from every state. -/
 theorem asksOnce_simulator (P : Padding Msg (Dg × E)) :

@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Cryptography.Hash.Keccak
+public import EthLib.Cryptography.Hash.Keccak.State
 public import PolyFun.Control.Monad.Hom
 import EthLib.Base.Proofs.Bytes
 import Mathlib.Tactic.IntervalCases
@@ -48,15 +49,11 @@ The coordinates are in `Fin 5`, where addition and subtraction wrap mod 5, as in
 
 /-- Lane `(x, y)` of a state, the field with the number `x + 5y`. -/
 def State.lane (A : State) (x y : Fin 5) : UInt64 :=
-  [A.a0, A.a1, A.a2, A.a3, A.a4, A.a5, A.a6, A.a7, A.a8, A.a9, A.a10, A.a11, A.a12, A.a13,
-    A.a14, A.a15, A.a16, A.a17, A.a18, A.a19, A.a20, A.a21, A.a22, A.a23,
-    A.a24][x.val + 5 * y.val]!
+  A.get (laneIndex x y)
 
-/-- The state whose lane `(x, y)` is `f x y`. -/
+/-- The state whose lane `(x, y)` is `f x y`: lane `i` is lane `(i mod 5, i / 5)`. -/
 def State.ofLanes (f : Fin 5 → Fin 5 → UInt64) : State :=
-  ⟨f 0 0, f 1 0, f 2 0, f 3 0, f 4 0, f 0 1, f 1 1, f 2 1, f 3 1, f 4 1,
-    f 0 2, f 1 2, f 2 2, f 3 2, f 4 2, f 0 3, f 1 3, f 2 3, f 3 3, f 4 3,
-    f 0 4, f 1 4, f 2 4, f 3 4, f 4 4⟩
+  State.ofFn fun i => f ⟨i.val % 5, by omega⟩ ⟨i.val / 5, by omega⟩
 
 /-- The parity `C[x]` of column `x`: the XOR of its five lanes. -/
 def State.column (A : State) (x : Fin 5) : UInt64 :=

@@ -129,6 +129,10 @@ theorem unpad_eq_some_iff (β : List Blk) (m : Msg) : P.unpad β = some m ↔ P.
 @[simp] theorem unpad_pad (m : Msg) : P.unpad (P.pad m) = some m :=
   (P.unpad_eq_some_iff _ m).2 rfl
 
+/-- No padded message ends with a block of `blocks`. -/
+def LastBlockNotIn (blocks : Blk → Prop) : Prop :=
+  ∀ m β B, P.pad m = β ++ [B] → ¬ blocks B
+
 end Padding
 
 variable [XorOp Dg] [XorOp E]

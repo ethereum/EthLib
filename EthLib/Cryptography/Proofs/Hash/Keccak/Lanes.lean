@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Hash.Keccak.Basic
+public import EthLib.Cryptography.Hash.Keccak.Lanes
 public import EthLib.Base.Proofs.Bytes
 public import EthLib.Base.Proofs.ByteOrder
 public import Mathlib.Data.FinEnum
@@ -204,6 +205,83 @@ noncomputable def lanesBytesEquiv : Array UInt64 ≃ {l : List UInt8 // 8 ∣ l.
 /-- The bytes of one lane are the bytes of the array of that lane. -/
 @[simp] theorem lanesBytes_singleton (x : UInt64) : lanesBytes #[x] = bytesOfLane x := by
   simp [lanesBytes]
+
+/-! ## A lane as its 8 bytes -/
+
+/-- The bytes of a lane, as a list, are its 8 bytes, least significant first. -/
+@[simp] theorem toList_toLEBytes (v : UInt64) : (toLEBytes v).toList = bytesOfLane v :=
+  rfl
+
+/-- The bytes of a lane are the 8 little-endian bytes of its integer. -/
+theorem toLEBytes_eq_toLE (v : UInt64) : toLEBytes v = Base.ByteOrder.toLE 8 v.toNat :=
+  Vector.toArray_inj.mp rfl
+
+/-- Byte `k` of a lane, for `k < 8`, is the lane shifted down by `8k`. -/
+theorem getElem_toLEBytes (v : UInt64) (k : Nat) (hk : k < 8) :
+    (toLEBytes v)[k] = (v >>> (8 * k).toUInt64).toUInt8 := by
+  rw [← getD_bytesOfLane _ _ hk, ← toList_toLEBytes, List.getD_eq_getElem?_getD,
+    List.getElem?_eq_getElem (by simpa), Option.getD_some, Vector.getElem_toList]
+
+/-- The lane of 8 bytes is the lane read at offset 0 of those bytes. -/
+theorem ofLEBytes_eq_laneAt (b : Base.Bytes8) : ofLEBytes b = laneAt (Base.packBytes b) 0 :=
+  rfl
+
+/-- The lane read at byte `s` of a buffer is the lane of the buffer's bytes `s` to `s + 7`.
+
+Bytes past the end of the buffer read as zero. -/
+theorem laneAt_eq_ofLEBytes (bytes : ByteArray) (s : Nat) :
+    laneAt bytes s =
+      ofLEBytes (Vector.ofFn fun k : Fin 8 => EthLib.Base.byteAtOrZero bytes (s + k)) := by
+  apply UInt64.toBitVec_inj.mp
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  rw [ofLEBytes_eq_laneAt, laneAt_testBit _ _ _ hi, laneAt_testBit _ _ _ hi, Nat.zero_add,
+    Base.byteAtOrZero_packBytes _ (by omega), Vector.getElem_ofFn]
+
+/-- The lane of the bytes of a lane is that lane. -/
+@[simp] theorem ofLEBytes_toLEBytes (v : UInt64) : ofLEBytes (toLEBytes v) = v := by
+  show laneAt ⟨(bytesOfLane v).toArray⟩ 0 = v
+  have h := laneAt_lanesBytes #[v] 0
+  simp only [lanesBytes, laneOfArray] at h
+  simpa using h
+
+/-- The bytes of the lane of 8 bytes are those bytes. -/
+@[simp] theorem toLEBytes_ofLEBytes (b : Base.Bytes8) : toLEBytes (ofLEBytes b) = b := by
+  apply Vector.ext
+  intro k hk
+  rw [getElem_toLEBytes _ _ hk, ← getD_bytesOfLane _ _ hk, ofLEBytes_eq_laneAt,
+    getD_bytesOfLane_laneAt _ _ _ hk, Nat.zero_add, Base.byteAtOrZero_packBytes _ hk]
+
+/-- The lane of 8 bytes is the integer they encode, least significant byte first. -/
+theorem toNat_ofLEBytes (b : Base.Bytes8) : (ofLEBytes b).toNat = Base.ByteOrder.ofLE b := by
+  have hlt : Base.ByteOrder.ofLE b < 2 ^ 64 := Base.ByteOrder.ofLE_lt b
+  -- The bytes are those of the lane of their integer.
+  have hb : b = toLEBytes (UInt64.ofNat (Base.ByteOrder.ofLE b)) := by
+    rw [toLEBytes_eq_toLE, UInt64.toNat_ofNat_of_lt' hlt, Base.ByteOrder.toLE_ofLE]
+  conv_lhs => rw [hb]
+  rw [ofLEBytes_toLEBytes, UInt64.toNat_ofNat_of_lt' hlt]
+
+/-- A lane is its 8 bytes, least significant first, by FIPS 202 §3.1.2 and Appendix B.1. -/
+def leBytesEquiv : UInt64 ≃ Base.Bytes8 where
+  toFun := toLEBytes
+  invFun := ofLEBytes
+  left_inv := ofLEBytes_toLEBytes
+  right_inv := toLEBytes_ofLEBytes
+
+/-- The 16 bytes of two lanes are the bytes of the low lane, then those of the high lane. -/
+theorem Lanes2.bytes_eq_toLEBytes (w : Lanes2) : w.bytes = toLEBytes w.lo ++ toLEBytes w.hi := by
+  apply Vector.toArray_inj.mp
+  rfl
+
+/-- The 32 bytes of four lanes are the bytes of each lane, in order. -/
+theorem Lanes4.bytes_eq_toLEBytes (w : Lanes4) :
+    w.bytes = toLEBytes w.w0 ++ toLEBytes w.w1 ++ toLEBytes w.w2 ++ toLEBytes w.w3 := by
+  apply Vector.toList_inj.mp
+  -- The 32 bytes are the 16 bytes of the first two lanes, then those of the last two.
+  have split : w.bytes.toList =
+      (⟨w.w0, w.w1⟩ : Lanes2).bytes.toList ++ (⟨w.w2, w.w3⟩ : Lanes2).bytes.toList := rfl
+  rw [split, Lanes2.bytes_eq_toLEBytes, Lanes2.bytes_eq_toLEBytes]
+  simp only [Vector.toList_append, List.append_assoc]
 
 /-! ## The integer of two lanes -/
 

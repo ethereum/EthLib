@@ -443,25 +443,6 @@ theorem ne_adrsEnc {type : AdrsType} (htype : type ≠ .wotsEnc) (layer : Layer)
   rw [adrsEnc, keyAdrs]
   exact adrs_ne_of_type_ne _ _ _ _ _ _ _ _ _ _ htype
 
-/-! ## The inputs without an address -/
-
-/-- The 93 bytes `PRF_msg` hashes: `SK.prf | opt_rand | M'`. -/
-def randomizerInput (skPrf : HashOutput) (optRand : PkSeed) (msg : Message) : ByteArray :=
-  packBytes skPrf ++ packBytes optRand ++ framedMessage msg
-
-/-- The key expansion's input has 44 bytes: 11 for the name, 32 for `SK.seed`, 1 for the domain. -/
-theorem size_expandInput (seed : Seed) (domain : UInt8) : (expandInput seed domain).size = 44 := by
-  rw [expandInput, ByteArray.size_append, ByteArray.size_append, Base.size_packBytes, seed_tag_eq]
-  rfl
-
-/-- `PRF_msg`'s input has `32 + 16 + 45 = 93` bytes. -/
-theorem size_randomizerInput (skPrf : HashOutput) (optRand : PkSeed) (msg : Message) :
-    (randomizerInput skPrf optRand msg).size = 93 := by
-  rw [randomizerInput, framedMessage, ByteArray.size_append, ByteArray.size_append,
-    ByteArray.size_append, ByteArray.size_append, Base.size_packBytes, Base.size_packBytes,
-    Base.size_packBytes, seed_tag_eq]
-  rfl
-
 /-! ## Inputs the honest algorithms never hash
 
 A predicate `p` on queries that no allowed call satisfies is never queried.
