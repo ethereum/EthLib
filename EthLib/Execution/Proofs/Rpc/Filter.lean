@@ -181,17 +181,9 @@ private theorem receiptInfo_blockHash {r : BlockRecord} {config : ChainConfig}
   unfold BlockRecord.receiptInfo BlockRecord.logInfos at h
   obtain ⟨ti, hti, h⟩ := bind_ok_iff.mp h
   obtain ⟨sender, hash, -, -, rfl⟩ := BlockRecord.transactionInfo_eq_ok.mp hti
-  rcases hto : tx.to with _ | a
-  · rcases hc : (Evm.createAddress sender tx.nonce.toNat) with e | ca
-    · simp [hto, hc, bind, Except.bind, Functor.map, Except.map, Except.mapError] at h
-    · simp [hto, hc, bind, Except.bind, pure, Except.pure, Functor.map, Except.map,
-        Except.mapError] at h
-      subst h
-      simp only [List.mem_map, Prod.exists]
-      rintro l ⟨x, i, -, rfl⟩
-      rfl
-  · simp [hto, bind, Except.bind, pure, Except.pure] at h
-    subst h
+  cases hto : tx.to <;> simp only [hto] at h <;>
+    obtain ⟨address, -, h⟩ := bind_ok_iff.mp h <;> cases Except.ok.inj h
+  all_goals
     simp only [List.mem_map, Prod.exists]
     rintro l ⟨x, i, -, rfl⟩
     rfl
