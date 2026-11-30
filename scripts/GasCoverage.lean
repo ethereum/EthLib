@@ -53,27 +53,25 @@ def transactionGasInventory (fork : Fork) : Array String := Id.run do
 /-- Record the intrinsic gas terms and the outcomes that settlement exposes. -/
 def transactionGasRules (fork : Fork) (included : Included) (tx : Transaction)
     (output : TransactionOutput) : Array String := Id.run do
-  let mut rules := if fork < .glamsterdam then #["transaction.base.fixed"]
-    else #[match tx.to with
-      | none => "transaction.base.creation"
-      | some to => if to = included.sender then "transaction.base.self"
-        else if tx.value = 0 then "transaction.base.other-no-value"
-        else "transaction.base.other-value"]
-  let zeros := zeroBytes tx.data
-  if zeros > 0 then rules := rules.push "transaction.data.zero-byte"
-  if zeros < tx.data.size then rules := rules.push "transaction.data.nonzero-byte"
-  if tx.to.isNone then
-    if .homestead ≤ fork ∧ fork < .glamsterdam then
-      rules := rules.push "transaction.creation.base"
-    if .shapella ≤ fork ∧ tx.data.size > 0 then
-      rules := rules.push "transaction.creation.initcode"
-  if fork ≥ .berlin && !tx.accesses.isEmpty then
+  let charges := intrinsicGasBreakdown fork included.sender tx
+  let mut rules := #[match charges.baseCase with
+    | .fixed => "transaction.base.fixed"
+    | .creation => "transaction.base.creation"
+    | .self => "transaction.base.self"
+    | .otherNoValue => "transaction.base.other-no-value"
+    | .otherValue => "transaction.base.other-value"]
+  if charges.zeroByteGas > 0 then rules := rules.push "transaction.data.zero-byte"
+  if charges.nonzeroByteGas > 0 then rules := rules.push "transaction.data.nonzero-byte"
+  if charges.creationGas > 0 then rules := rules.push "transaction.creation.base"
+  if charges.initCodeGas > 0 then rules := rules.push "transaction.creation.initcode"
+  -- The replay decodes each transaction type only from its activation fork.
+  --
+  -- So an access list appears only from Berlin, and authorizations only from Pectra.
+  if charges.accessListAddressGas > 0 then
     rules := rules.push "transaction.access-list.address"
-    if tx.accesses.any (fun access => !access.slots.isEmpty) then
-      rules := rules.push "transaction.access-list.storage-key"
-    if fork ≥ .glamsterdam then rules := rules.push "transaction.access-list.data"
-  if fork ≥ .pectra && !tx.authorizations.isEmpty then
-    rules := rules.push "transaction.authorizations"
+  if charges.accessListKeyGas > 0 then rules := rules.push "transaction.access-list.storage-key"
+  if charges.accessListDataGas > 0 then rules := rules.push "transaction.access-list.data"
+  if charges.authorizationGas > 0 then rules := rules.push "transaction.authorizations"
   if fork ≥ .pectra then
     -- At the floor of EIP-7623, the settled gas can hide a refund.
     if output.gasUsed = calldataFloor fork included.sender tx then
