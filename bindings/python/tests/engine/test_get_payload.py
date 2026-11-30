@@ -8,9 +8,9 @@
 
 import functools
 import hashlib
-import json
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 from ruamel.yaml import YAML
@@ -19,10 +19,11 @@ from ethlib import engine
 from ethlib.cryptography.keccak import keccak256
 from ethlib.execution import blocks
 from ethlib.serialization import rlp
+from json_values import as_object, as_str
 from raising import raises
 from rlp_items import as_bytes, as_int, as_list
 
-from .cases import FORK_OF_NETWORK, config
+from .cases import FORK_OF_NETWORK, config, new_payload_cases
 from .test_build_payload import (
     COINBASE,
     EXTRA_DATA,
@@ -36,7 +37,6 @@ from .test_build_payload import (
 
 _TESTS = Path(__file__).resolve().parents[4] / "tests"
 _KZG = _TESTS / "cryptography" / "kzg" / "verify_blob_kzg_proof"
-_PAYLOADS = json.loads((_TESTS / "engine" / "new_payload.json").read_text())
 
 ID = b"\x01" * 8
 UNKNOWN = b"\x02" * 8
@@ -57,9 +57,9 @@ VERSIONS = [
 # The pinned block access list of an Amsterdam payload, which the stored header hashes.
 ACCESS_LIST = bytes.fromhex(
     next(
-        case["params"][0]["blockAccessList"]
-        for case in _PAYLOADS
-        if case["network"] == "Amsterdam" and "blockAccessList" in case["params"][0]
+        as_str(case.params[0], "blockAccessList")
+        for case in new_payload_cases()
+        if case.network == "Amsterdam" and "blockAccessList" in as_object(case.params[0])
     ).removeprefix("0x")
 )
 
@@ -97,7 +97,9 @@ def _data(raw: bytes) -> str:
 @functools.cache
 def _built(network: str) -> tuple[bytes, bytes, tuple[bytes, ...], int]:
     """The block, accounts, requests and value that the build of the fixture's first block gives."""
-    items = as_list(rlp.decode(bytes.fromhex(_first_block(network)["rlp"].removeprefix("0x"))))
+    items = as_list(
+        rlp.decode(bytes.fromhex(as_str(_first_block(network), "rlp").removeprefix("0x")))
+    )
     header, transactions = as_list(items[0]), as_list(items[1])
     withdrawals = as_list(items[3]) if len(items) > 3 else None
     chain_config, state, recent = _chain(network)
@@ -156,6 +158,8 @@ def _entry(
     built, built_accounts, built_requests, built_value = _built(network)
     if access_list is None and network == "Amsterdam" and not no_access_list:
         access_list = ACCESS_LIST
+    if sidecars is None:
+        sidecars = []
     return (
         identifier,
         FORK_OF_NETWORK[network] if fork is None else fork,
@@ -163,7 +167,7 @@ def _entry(
         built_accounts if accounts is None else accounts,
         list(built_requests) if requests is None else requests,
         built_value if value is None else value,
-        sidecars or [],
+        sidecars,
         override,
         access_list,
     )
@@ -171,7 +175,7 @@ def _entry(
 
 def _call(
     network: str, version: int, entries: list[engine.PayloadEntry], identifier: bytes = ID
-) -> dict:
+) -> dict[str, Any]:
     """The answer to a call of a version, on the configuration of a network."""
     return engine.get_payload(
         config(network), entries, f"engine_getPayloadV{version}", ["0x" + identifier.hex()]
@@ -241,7 +245,7 @@ def test_version(version: int, network: str) -> None:
 def test_block_hash_of_the_fixture(version: int, network: str) -> None:
     """The returned block hash is the hash of the fixture's block, which the build reproduces."""
     payload = _call(network, version, [_entry(network)])["executionPayload"]
-    assert payload["blockHash"] == "0x" + _first_block(network)["hash"].removeprefix("0x")
+    assert payload["blockHash"] == "0x" + as_str(_first_block(network), "hash").removeprefix("0x")
 
 
 @pytest.mark.parametrize(("version", "network"), VERSIONS)
@@ -275,7 +279,7 @@ def test_unsupported_fork(version: int, network: str) -> None:
     assert e.value.code == 38005
 
 
-def _blob_transaction(hashes: list[bytes], nonce: int = 0) -> list:
+def _blob_transaction(hashes: list[bytes], nonce: int = 0) -> list[bytes | list[bytes]]:
     """The RLP fields of an unsigned type-3 transaction body with these versioned hashes."""
     return [
         b"\x01",
@@ -296,7 +300,11 @@ def _blob_transaction(hashes: list[bytes], nonce: int = 0) -> list:
 
 
 def _network_form(
-    network: str, body: list, blobs: list[bytes], commitments: list[bytes], proofs: list[bytes]
+    network: str,
+    body: list[bytes | list[bytes]],
+    blobs: list[bytes],
+    commitments: list[bytes],
+    proofs: list[bytes],
 ) -> bytes:
     """The network form of a blob transaction, with the wrapper version from Osaka."""
     version = [b"\x01"] if network in CELL_NETWORKS else []
@@ -534,7 +542,7 @@ def test_duplicate_id() -> None:
         ),
     ],
 )
-def test_bad_params(params: list, message: str) -> None:
+def test_bad_params(params: engine.Params, message: str) -> None:
     """The request has exactly one parameter, an 8-byte payload ID; else -32602."""
     with raises(engine.EngineError, message) as e:
         engine.get_payload(config("Paris"), [], "engine_getPayloadV1", params)

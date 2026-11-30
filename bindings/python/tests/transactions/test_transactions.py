@@ -1,12 +1,14 @@
 """Transactions against the transaction tests of execution-specs."""
 
-import json
 import re
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
 
+from ethlib import JsonValue
 from ethlib.execution import transactions
+from json_values import as_object, as_str, load
 from raising import raises, raises_shape
 
 from .expected_errors import expected_template
@@ -55,13 +57,13 @@ LEGACY_FIELD = {
 AUTHS = 9
 
 
-def _field_count(message: str, compare) -> bool:
+def _field_count(message: str, compare: Callable[[int], bool]) -> bool:
     """Whether the message is a legacy field count that passes `compare`."""
     match = re.search(r"decoding: wrongFieldCount 9 (\d+)", message)
     return match is not None and compare(int(match.group(1)))
 
 
-def _address_length(message: str, compare) -> bool:
+def _address_length(message: str, compare: Callable[[int], bool]) -> bool:
     """Whether the recipient has a wrong length that passes `compare`."""
     match = re.search(r"decoding: field 3: wrongLength 20 (\d+)", message)
     return match is not None and compare(int(match.group(1)))
@@ -106,14 +108,14 @@ def names(exception: str, message: str) -> bool:
     raise KeyError(f"no rule for the exception {exception}")
 
 
-def _vectors():
+def _vectors() -> Iterator[pytest.ParameterSet]:
     """Every vector of the fixtures."""
     for path in sorted(_FIXTURES.rglob("*.json")):
-        for name, fixture in json.loads(path.read_text()).items():
-            for network, outcome in fixture["result"].items():
+        for name, fixture in as_object(load(path)).items():
+            for network, outcome in as_object(fixture, "result").items():
                 case_id = f"{network}-{path.stem}-{name.split('[')[-1][:70]}"
-                tx = bytes.fromhex(fixture["txbytes"].removeprefix("0x"))
-                yield pytest.param(network, tx, outcome, id=case_id)
+                tx = bytes.fromhex(as_str(fixture, "txbytes").removeprefix("0x"))
+                yield pytest.param(network, tx, as_object(outcome), id=case_id)
 
 
 VECTORS = list(_vectors())
@@ -125,19 +127,21 @@ def test_every_fork_is_covered():
 
 
 @pytest.mark.parametrize("network, tx, outcome", VECTORS)
-def test_vector(network: str, tx: bytes, outcome: dict):
+def test_vector(network: str, tx: bytes, outcome: dict[str, JsonValue]) -> None:
     """The checks reach the outcome of the fixture at its fork."""
     fork = FORK_OF_NETWORK[network]
     if "exception" in outcome:
-        intrinsic = int(outcome.get("intrinsicGas", "0x0"), 16) or None
-        template = expected_template(outcome["exception"], fork, tx, CHAIN_ID, intrinsic)
+        gas = as_str(outcome, "intrinsicGas") if "intrinsicGas" in outcome else "0x0"
+        intrinsic = int(gas, 16) or None
+        template = expected_template(as_str(outcome, "exception"), fork, tx, CHAIN_ID, intrinsic)
         with raises_shape(ValueError, template):
             transactions.check(fork, CHAIN_ID, tx)
     else:
         checked = transactions.check(fork, CHAIN_ID, tx)
-        assert checked.sender == bytes.fromhex(outcome["sender"].removeprefix("0x"))
-        assert checked.intrinsic_gas == int(outcome["intrinsicGas"], 16)
-        assert transactions.tx_hash(fork, tx) == bytes.fromhex(outcome["hash"].removeprefix("0x"))
+        assert checked.sender == bytes.fromhex(as_str(outcome, "sender").removeprefix("0x"))
+        assert checked.intrinsic_gas == int(as_str(outcome, "intrinsicGas"), 16)
+        tx_hash = bytes.fromhex(as_str(outcome, "hash").removeprefix("0x"))
+        assert transactions.tx_hash(fork, tx) == tx_hash
         assert transactions.recover_sender(fork, tx) == checked.sender
         assert transactions.intrinsic_gas(fork, tx) == checked.intrinsic_gas
 
@@ -148,11 +152,11 @@ def test_unknown_fork():
         transactions.tx_type("notAFork", b"\xc0")
 
 
-def test_type_of_typed_transaction():
+def test_type_of_typed_transaction() -> None:
     """The type 4 exists from Pectra on."""
     path = _FIXTURES / "for_osaka" / "prague" / "eip7702_set_code_tx" / "invalid_tx"
-    fixture = json.loads((path / "empty_authorization_list.json").read_text())
-    tx = bytes.fromhex(next(iter(fixture.values()))["txbytes"].removeprefix("0x"))
+    fixture = as_object(load(path / "empty_authorization_list.json"))
+    tx = bytes.fromhex(as_str(next(iter(fixture.values())), "txbytes").removeprefix("0x"))
     assert transactions.tx_type("fusaka", tx) == 4
     # Before Pectra, no fork has the type 4.
     with raises(ValueError, "unsupportedType (type := 4)"):

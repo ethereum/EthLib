@@ -13,9 +13,8 @@ from ethlib.execution.network import (
 )
 from ethlib.serialization import rlp
 from raising import raises
-from rlp_items import as_list
 
-from .test_snap import BALS
+from .test_snap import BALS, _bal
 
 # The forms come from caps/eth.md of ethereum/devp2p at the pin.
 # The access lists and their hashes come from tests/execution/blocks/block_access_lists.json.
@@ -69,10 +68,6 @@ def test_cell_mask_of_15_bytes() -> None:
     assert info.value.code == 2
 
 
-def _bal(case) -> list[rlp.Item]:
-    return as_list(rlp.decode(bytes.fromhex(case["bal"])))
-
-
 @pytest.mark.parametrize(
     "lists, request_id, accepted",
     [
@@ -90,7 +85,7 @@ def _bal(case) -> list[rlp.Item]:
         ([_bal(c) for c in BALS], 4, False),
     ],
 )
-def test_access_lists_answer(lists: list, request_id: int, accepted: bool) -> None:
+def test_access_lists_answer(lists: list[rlp.Item], request_id: int, accepted: bool) -> None:
     hashes = [bytes.fromhex(c["hash"]) for c in BALS]
     request = rlp.encode([_p(3), H])
     response = rlp.encode([_p(request_id), lists])

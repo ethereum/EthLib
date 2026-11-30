@@ -2,13 +2,15 @@
 
 import pytest
 
+from ethlib import JsonValue
+
 from . import runners
 from .catalogue import EXCLUDED_FORMATS, in_scope
 from .harness import unplaced_formats
 from .runners import FORMAT_RUNNERS
 
 
-def _index(*formats: str) -> list[dict]:
+def _index(*formats: str) -> list[dict[str, JsonValue]]:
     """A release index with one entry of each format."""
     return [{"format": name} for name in formats]
 

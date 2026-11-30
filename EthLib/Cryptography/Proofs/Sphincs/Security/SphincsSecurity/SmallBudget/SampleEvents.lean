@@ -117,22 +117,21 @@ variable (parameterOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : Coo
   (known : Knowledge Coordinate)
   (hk : known ∈ support (exposeR (aboveList (truncateHash parameterOutput) prepared.1)
     (knownOf (truncateHash parameterOutput) fixed)))
-  (ρ : ℝ) (adversary : Adversary) (q : ℕ)
+  (ρ : ℝ) (q : ℕ)
 
 include hprepared hk in
 /-- A correct guess or the refined bad event of a valid finished run splits into three events.
 
 They are a payoff of the linear potential, the contact event, or a cover.
 
-The hit of that cover is not realized. -/
-theorem small_pointwiseF (steps : Message → Randomness)
+The hit of that cover is not realized.
+
+The program is arbitrary, and the run starts from the prepared cache. -/
+theorem small_pointwiseF (steps : Message → Randomness) {H : Type} [HonestReads H HashInput]
+    (comp : OracleComp (CostSpec H) HiddenBridge.Outcome)
     (out : Run HashInput Coordinate HiddenBridge.Outcome × State)
     (hout : out ∈ support (interp (targetingA parameterOutput fixed highs remaining prepared.1)
-        prepared.2
-      (sampleModel parameterOutput highs)
-      (costGameX (truncateHash parameterOutput)
-          (sampleData parameterOutput fixed highs remaining steps)
-        (internalize adversary)) q (DebtState.start prepared.2 known)))
+        prepared.2 (sampleModel parameterOutput highs) comp q (DebtState.start prepared.2 known)))
     (T : Coordinate → Digest) (hTe : tableExtending out.2.known T = T)
     (h : CorrectGuess T out.2 ∨ badAV parameterOutput fixed highs remaining prepared.1 T
       (((out.1.1, out.1.2.1), out.1.2.2.1), out.2.cache)) :
@@ -150,9 +149,7 @@ theorem small_pointwiseF (steps : Message → Randomness)
       (highs := highs)
     (prepared := prepared) (known := known) hk
         (tg := targetingA parameterOutput fixed highs remaining prepared.1)
-    (comp := costGameX (truncateHash parameterOutput)
-        (sampleData parameterOutput fixed highs remaining steps)
-      (internalize adversary)) (total := q) out hout T hTe
+    (comp := comp) (total := q) out hout T hTe
   have hpay : Hit K.tg prepared.2 T out.2 →
       payoffA parameterOutput fixed highs remaining prepared known ρ T out.2 = 1 := by
     intro hh

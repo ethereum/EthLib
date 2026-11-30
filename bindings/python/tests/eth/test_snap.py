@@ -1,10 +1,12 @@
 """The snap capability, against hand-built messages and the block access lists of the fixtures."""
 
-import json
 from pathlib import Path
+from typing import TypedDict
 
 import pytest
 
+import json_values
+from ethlib import JsonValue
 from ethlib.cryptography import keccak
 from ethlib.execution.network.snap import (
     ACCOUNT_RANGE,
@@ -25,6 +27,7 @@ from ethlib.execution.network.snap import (
     trie_nodes_answer,
 )
 from ethlib.serialization import rlp
+from json_values import as_object, as_str, load
 from raising import raises
 from rlp_items import as_list
 
@@ -36,17 +39,25 @@ from rlp_items import as_list
 _BALS = Path(__file__).resolve().parents[4] / "tests/execution/blocks/block_access_lists.json"
 
 
-def _distinct_valid(cases: list) -> list:
+class AccessList(TypedDict):
+    """A valid access list of the fixtures, and its hash, both in hexadecimal."""
+
+    bal: str
+    hash: str
+
+
+def _distinct_valid(cases: list[JsonValue]) -> list[AccessList]:
     """The first three valid access lists with distinct hashes."""
-    seen, kept = set(), []
+    seen: set[str] = set()
+    kept: list[AccessList] = []
     for case in cases:
-        if case["error"] is None and case["hash"] not in seen:
-            seen.add(case["hash"])
-            kept.append(case)
+        if as_object(case)["error"] is None and as_str(case, "hash") not in seen:
+            seen.add(as_str(case, "hash"))
+            kept.append(AccessList(bal=as_str(case, "bal"), hash=as_str(case, "hash")))
     return kept[:3]
 
 
-BALS = _distinct_valid(json.loads(_BALS.read_text()))
+BALS = _distinct_valid(json_values.as_list(load(_BALS)))
 
 EMPTY_ROOT = keccak.keccak256(b"\x80")
 EMPTY_CODE = keccak.keccak256(b"")
@@ -146,7 +157,7 @@ def test_codes_answer(codes: list[bytes], request_id: int, accepted: bool) -> No
     assert codes_answer(2, request, response) is accepted
 
 
-def _bal(case) -> list[rlp.Item]:
+def _bal(case: AccessList) -> list[rlp.Item]:
     return as_list(rlp.decode(bytes.fromhex(case["bal"])))
 
 
@@ -170,7 +181,7 @@ def test_fixture_hashes() -> None:
         ([_bal(c) for c in BALS] + [b""], False),
     ],
 )
-def test_access_lists_answer(lists: list, accepted: bool) -> None:
+def test_access_lists_answer(lists: list[rlp.Item], accepted: bool) -> None:
     hashes = [bytes.fromhex(c["hash"]) for c in BALS]
     request = rlp.encode([_p(7), H, _p(2_000_000)])
     response = rlp.encode([_p(7), lists])

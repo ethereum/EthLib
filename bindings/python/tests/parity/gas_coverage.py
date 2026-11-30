@@ -17,6 +17,8 @@ from time import monotonic
 import pytest
 
 import archives
+from ethlib import JsonValue
+from json_values import as_object, as_optional_str, as_str, parse
 
 from . import catalogue, harness, legacy, runners
 from .catalogue import Case
@@ -54,7 +56,7 @@ EXECUTION_NETWORK_RANK = {
     name: rank for rank, name in enumerate(catalogue.EXECUTION_FORKS + catalogue.BOGOTA_NETWORKS)
 }
 LEGACY_NETWORK_RANK = {name: rank for rank, name in enumerate(catalogue.LEGACY_FORKS)}
-Request = Callable[[dict], dict]
+Request = Callable[[Mapping[str, object]], Mapping[str, JsonValue]]
 Outcome = tuple[str, str, str, str, str]
 
 
@@ -70,9 +72,10 @@ class Bridge:
     stdout: int
     timeout: float
 
-    def request(self, payload: dict) -> dict:
+    def request(self, payload: Mapping[str, object]) -> dict[str, JsonValue]:
         """Exchange one line within a single deadline for writing and reading."""
-        request = f"{payload['kind']} request for {payload['fork']}"
+        kind = payload["kind"]
+        request = f"{kind} request for {payload['fork']}"
         data = memoryview((json.dumps(payload, separators=(",", ":")) + "\n").encode())
         deadline = monotonic() + self.timeout
         with selectors.DefaultSelector() as ready:
@@ -105,7 +108,7 @@ class Bridge:
                     if tail:
                         raise RuntimeError(f"gas-coverage sent extra data after the {request}")
                     break
-        return decode_reply(line, payload["kind"], request)
+        return decode_reply(line, kind, request)
 
 
 def wait_for_pipe(selector: selectors.BaseSelector, deadline: float, action: str) -> None:
@@ -115,11 +118,11 @@ def wait_for_pipe(selector: selectors.BaseSelector, deadline: float, action: str
         raise RuntimeError(f"gas-coverage timed out while {action}")
 
 
-def decode_reply(line: bytes | bytearray, kind: str, request: str) -> dict:
+def decode_reply(line: bytes | bytearray, kind: object, request: str) -> dict[str, JsonValue]:
     """Read the reply envelope and distinguish protocol errors from fixture rejections."""
     try:
-        result = json.loads(line)
-    except (ValueError, RecursionError) as error:
+        result = parse(line.decode())
+    except (TypeError, ValueError, RecursionError) as error:
         raise RuntimeError(f"gas-coverage returned invalid JSON for the {request}") from error
     if not isinstance(result, dict):
         raise RuntimeError(f"gas-coverage returned a non-object reply to the {request}")
@@ -273,17 +276,22 @@ def source_cases(suite: str, archive: str, heze_supplement: bool = False) -> Ite
         ):
             continue
         yield Case(
-            suite, "", entry["fork"], entry["format"], entry["id"], "fixtures/" + entry["json_path"]
+            suite,
+            "",
+            as_str(entry, "fork"),
+            as_str(entry, "format"),
+            as_str(entry, "id"),
+            "fixtures/" + as_str(entry, "json_path"),
         )
 
 
-def skip_reason(case: Case, disagreements: Mapping[tuple[str, str | None], dict]) -> str:
+def skip_reason(case: Case, disagreements: dict[tuple[str, str | None], dict[str, str]]) -> str:
     """Explain why the report skips a fixture, or return an empty string for replay."""
     if harness.disagreement(case, disagreements) is not None:
         return "listed parity disagreement"
     if case.suite != LEGACY and case.fork not in EXECUTION_NETWORK_RANK:
         return "fixture network is outside the implemented execution forks"
-    if reason := catalogue.EXCLUDED_FORMATS.get(case.group):
+    if (reason := catalogue.EXCLUDED_FORMATS.get(case.group)) is not None:
         return reason
     # Parity has no plan for these networks, and must keep failing loudly on them.
     unplanned_bogota = (
@@ -305,7 +313,7 @@ def skip_reason(case: Case, disagreements: Mapping[tuple[str, str | None], dict]
 def replay_state(root: Path, case: Case, request: Request) -> dict[str, Counts]:
     """Credit a state test after its observed output agrees with its fixture."""
     (fork, chain_id, tx, pre, env), post = runners.state_test_input(root, case)
-    expected = post.get("expectException")
+    expected = as_optional_str(post.get("expectException"))
     try:
         response = parse_state_reply(
             request(
@@ -329,24 +337,26 @@ def replay_state(root: Path, case: Case, request: Request) -> dict[str, Counts]:
         return {fork: Counts()}
     if expected is not None:
         raise AssertionError(f"transaction accepted despite expected exception {expected}")
-    assert response.root == bytes.fromhex(post["hash"][2:]), "state root differs"
+    assert response.root == bytes.fromhex(as_str(post, "hash")[2:]), "state root differs"
     runners.check_state_test_receipt(
         post, response.logs_hash, response.gas_used, response.succeeded
     )
-    if pinned := post.get("receipt", {}).get("rlp"):
+    if pinned := as_str(as_object(post.get("receipt", {})).get("rlp", "")):
         assert response.receipt == bytes.fromhex(pinned[2:]), "receipt bytes differ"
     return {fork: Counts(gas_rules=response.gas_rules, state_transactions=1)}
 
 
-def gas_events(response: dict) -> Counter[str]:
+def gas_events(response: Mapping[str, JsonValue]) -> Counter[str]:
     """Validate the positive count of each observed rule."""
     counts = response.get("gasRules")
-    if not isinstance(counts, dict) or any(
-        not isinstance(rule, str) or not rule or type(count) is not int or count <= 0
-        for rule, count in counts.items()
-    ):
+    if not isinstance(counts, dict):
         raise RuntimeError("gas-coverage returned invalid gas event counts")
-    return Counter(counts)
+    events: Counter[str] = Counter()
+    for rule, count in counts.items():
+        if not rule or type(count) is not int or count <= 0:
+            raise RuntimeError("gas-coverage returned invalid gas event counts")
+        events[rule] = count
+    return events
 
 
 @dataclass(frozen=True)
@@ -357,18 +367,21 @@ class InventoryReply:
     rules: frozenset[str]
 
 
-def parse_inventory_reply(response: dict, fork: str) -> InventoryReply:
+def parse_inventory_reply(response: Mapping[str, JsonValue], fork: str) -> InventoryReply:
     """Validate the fork index and the distinct rule names in its inventory."""
     rank = response.get("forkIndex")
     if type(rank) is not int or rank < 0:
         raise RuntimeError(f"invalid fork index in the {fork} inventory")
     rules = response.get("gasRules")
-    if not isinstance(rules, list) or not all(isinstance(rule, str) and rule for rule in rules):
+    if not isinstance(rules, list):
         raise RuntimeError(f"invalid gas rule inventory for {fork}")
-    names = frozenset(rules)
+    names = [rule for rule in rules if isinstance(rule, str) and rule]
     if len(names) != len(rules):
+        raise RuntimeError(f"invalid gas rule inventory for {fork}")
+    distinct = frozenset(names)
+    if len(distinct) != len(names):
         raise RuntimeError(f"duplicate gas rules in the {fork} inventory")
-    return InventoryReply(rank, names)
+    return InventoryReply(rank, distinct)
 
 
 @dataclass(frozen=True)
@@ -397,7 +410,7 @@ def reply_hex(value: object, field: str, size: int | None = None) -> bytes:
     return decoded
 
 
-def parse_state_reply(response: dict) -> StateReply:
+def parse_state_reply(response: Mapping[str, JsonValue]) -> StateReply:
     """Validate every field of a state-test reply before it reaches fixture checks."""
     gas_used = response.get("gasUsed")
     if type(gas_used) is not int or gas_used < 0:
@@ -424,7 +437,7 @@ class BlockReply:
     receipts: list[bytes]
 
 
-def parse_block_reply(response: dict) -> BlockReply:
+def parse_block_reply(response: Mapping[str, JsonValue]) -> BlockReply:
     """Validate and decode the state and receipts returned for a block."""
     receipts = response.get("receipts")
     if not isinstance(receipts, list):
@@ -441,13 +454,13 @@ def replay_blockchain(root: Path, case: Case, request: Request) -> dict[str, Cou
     by_fork: dict[str, Counts] = {}
 
     def transition(
-        config: dict,
+        config: dict[str, object],
         state: bytes,
         recent: legacy.RecentBlocks,
         fork: str,
         raw: bytes,
         seal: bool,
-        receipts: list[dict] | None = None,
+        receipts: list[dict[str, JsonValue]] | None = None,
     ) -> bytes:
         if isinstance(address := config.get("depositContractAddress"), bytes):
             config = {**config, "depositContractAddress": "0x" + address.hex()}
@@ -473,7 +486,7 @@ def replay_blockchain(root: Path, case: Case, request: Request) -> dict[str, Cou
                 zip(receipts, response.receipts, strict=True)
             ):
                 if "rlp" in receipt:
-                    assert encoded == bytes.fromhex(receipt["rlp"][2:]), (
+                    assert encoded == bytes.fromhex(as_str(receipt, "rlp")[2:]), (
                         f"block receipt {index} bytes differ"
                     )
         counts = by_fork.setdefault(fork, Counts())

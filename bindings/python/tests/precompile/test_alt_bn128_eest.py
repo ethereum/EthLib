@@ -1,12 +1,14 @@
 """The alt_bn128 precompiles of EIP-196 and EIP-197 against the cases of execution-specs."""
 
-import json
+from collections.abc import Callable
 from pathlib import Path
+from typing import TypedDict
 
 import pytest
 
-from ethlib import precompiles
+from ethlib import JsonValue, precompiles
 from ethlib.precompiles import run
+from json_values import as_int, as_list, as_object, as_str, load
 from raising import raises
 
 from .forks import since
@@ -35,7 +37,33 @@ EIP_1108_FORKS = since("istanbul")
 # The `test_gas.py` files give no price; the price below is that of EIP-196, EIP-197 and EIP-1108.
 # The ported state test `stZeroKnowledge/test_pairing_test.py` calls the precompile from EVM code.
 # So it is not read.
-CASES = json.loads((Path(__file__).parent / "execution_specs" / "alt_bn128_cases.json").read_text())
+
+
+class AltBn128Case(TypedDict):
+    """A case of the file: an output of None must succeed, and an empty output must fail."""
+
+    id: str
+    address: int
+    input: str
+    output: str | None
+    gas_modifier: int
+
+
+def _case(value: JsonValue) -> AltBn128Case:
+    """One case of the file; a missing output raises KeyError, a wrong shape TypeError."""
+    return AltBn128Case(
+        id=as_str(value, "id"),
+        address=as_int(value, "address"),
+        input=as_str(value, "input"),
+        output=None if as_object(value)["output"] is None else as_str(value, "output"),
+        gas_modifier=as_int(value, "gas_modifier"),
+    )
+
+
+CASES = [
+    _case(value)
+    for value in as_list(load(Path(__file__).parent / "execution_specs" / "alt_bn128_cases.json"))
+]
 
 
 def price(fork: str, address: int, data: bytes) -> int:
@@ -54,11 +82,11 @@ def price(fork: str, address: int, data: bytes) -> int:
     return 45000 + 34000 * (len(data) // 192)
 
 
-def _group(test) -> list:
+def _group(test: Callable[[AltBn128Case], bool]) -> list[pytest.ParameterSet]:
     return [pytest.param(c, id=c["id"]) for c in CASES if test(c)]
 
 
-VALID = _group(lambda c: c["output"] and c["gas_modifier"] == 0)
+VALID = _group(lambda c: c["output"] not in (None, "") and c["gas_modifier"] == 0)
 SUCCEEDS = _group(lambda c: c["output"] is None)
 INVALID = _group(lambda c: c["output"] == "" and c["gas_modifier"] >= 0)
 SHORT = _group(lambda c: c["gas_modifier"] < 0)
@@ -142,7 +170,7 @@ def invalid_variant(address: int, data: bytes) -> str:
     if address in (0x06, 0x07):
         padded = data.ljust(128, b"\0")
         for offset in (0, 64) if address == 0x06 else (0,):
-            if variant := g1_variant(padded[offset : offset + 64]):
+            if (variant := g1_variant(padded[offset : offset + 64])) is not None:
                 return variant
         raise AssertionError("an invalid case with a valid ECADD or ECMUL input")
     # A pairing input is a list of 192-byte pairs of a G1 point and a G2 point.
@@ -155,7 +183,7 @@ def invalid_variant(address: int, data: bytes) -> str:
         words = [
             int.from_bytes(data[offset + i : offset + i + 32], "big") for i in range(0, 192, 32)
         ]
-        if variant := g1_variant(data[offset : offset + 64]):
+        if (variant := g1_variant(data[offset : offset + 64])) is not None:
             return variant
         for word in words[2:]:
             if word >= P:
@@ -191,7 +219,7 @@ def test_case_count() -> None:
 
 @pytest.mark.parametrize("case", VALID)
 @pytest.mark.parametrize("fork", FORKS)
-def test_valid(fork: str, case: dict) -> None:
+def test_valid(fork: str, case: AltBn128Case) -> None:
     data = bytes.fromhex(case["input"])
     assert (
         run(fork, case["address"], data, price(fork, case["address"], data)).hex() == case["output"]
@@ -200,7 +228,7 @@ def test_valid(fork: str, case: dict) -> None:
 
 @pytest.mark.parametrize("case", VALID)
 @pytest.mark.parametrize("fork", FORKS)
-def test_valid_one_gas_short(fork: str, case: dict) -> None:
+def test_valid_one_gas_short(fork: str, case: AltBn128Case) -> None:
     data = bytes.fromhex(case["input"])
     cost = price(fork, case["address"], data)
     with raises(ValueError, error(f"outOfGas (cost := {cost}) (gas := {cost - 1})")):
@@ -209,7 +237,7 @@ def test_valid_one_gas_short(fork: str, case: dict) -> None:
 
 @pytest.mark.parametrize("case", INVALID)
 @pytest.mark.parametrize("fork", FORKS)
-def test_invalid(fork: str, case: dict) -> None:
+def test_invalid(fork: str, case: AltBn128Case) -> None:
     # The call fails at its price or above, so it fails for its input and not for lack of gas.
     data = bytes.fromhex(case["input"])
     with raises(ValueError, error(invalid_variant(case["address"], data))):
@@ -218,7 +246,7 @@ def test_invalid(fork: str, case: dict) -> None:
 
 @pytest.mark.parametrize("case", SUCCEEDS)
 @pytest.mark.parametrize("fork", FORKS)
-def test_succeeds_at_price(fork: str, case: dict) -> None:
+def test_succeeds_at_price(fork: str, case: AltBn128Case) -> None:
     # The file checks only that the call succeeds; the length is that of the precompile's output.
     data = bytes.fromhex(case["input"])
     out = run(fork, case["address"], data, price(fork, case["address"], data))
@@ -227,7 +255,7 @@ def test_succeeds_at_price(fork: str, case: dict) -> None:
 
 @pytest.mark.parametrize("case", SHORT)
 @pytest.mark.parametrize("fork", FORKS)
-def test_short_of_gas(fork: str, case: dict) -> None:
+def test_short_of_gas(fork: str, case: AltBn128Case) -> None:
     data = bytes.fromhex(case["input"])
     cost = price(fork, case["address"], data)
     with raises(

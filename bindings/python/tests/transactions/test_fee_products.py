@@ -45,7 +45,7 @@ BLOB_HASH = b"\x01" + bytes(31)
 MAX_FEES = [2**236, 2**236 + 1]
 
 
-def _common(max_fee: int) -> list[bytes | list]:
+def _common(max_fee: int) -> list[rlp.Item]:
     """Chain 1, nonce 0, no priority fee, the gas, a call of no value and no data to another."""
     return [_int(1), b"", b"", _int(max_fee), _int(GAS), OTHER, b"", b"", []]
 

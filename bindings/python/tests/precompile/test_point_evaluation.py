@@ -4,9 +4,10 @@ import hashlib
 from pathlib import Path
 
 import pytest
-from ruamel.yaml import YAML
 
+import yaml_values
 from ethlib.precompiles import run
+from json_values import as_object, as_str
 from raising import raises
 
 from .forks import ends
@@ -39,12 +40,18 @@ def versioned_hash(commitment: bytes) -> bytes:
 
 def call_data(name: str) -> tuple[bytes, bool | None]:
     """The call data built from the vector, and whether its proof verifies."""
-    data = YAML(typ="safe").load((VECTORS / name / "data.yaml").read_text())
-    fields = {key: bytes.fromhex(value[2:]) for key, value in data["input"].items()}
+    data = yaml_values.load(VECTORS / name / "data.yaml")
+    fields = {
+        key: bytes.fromhex(as_str(value)[2:]) for key, value in as_object(data, "input").items()
+    }
     commitment = fields["commitment"]
+    # The output is true or false for a proof that decodes, and null for an input that does not.
+    verifies = as_object(data)["output"]
+    if verifies is not None and not isinstance(verifies, bool):
+        raise TypeError(f"expected a boolean or null output, got {verifies!r}")
     return (
         versioned_hash(commitment) + fields["z"] + fields["y"] + commitment + fields["proof"],
-        data["output"],
+        verifies,
     )
 
 
@@ -90,7 +97,7 @@ def expected_error(name: str, data: bytes) -> str:
 @pytest.mark.parametrize("fork", FORKS)
 def test_vector(fork: str, name: str) -> None:
     data, verifies = call_data(name)
-    if verifies:
+    if verifies is True:
         assert run(fork, 0x0A, data, 50000) == SUCCESS
     else:
         with raises(ValueError, error(expected_error(name, data))):

@@ -10,6 +10,8 @@
 #
 # No official vector has a block of proof of work: the engine fixtures all start at Paris.
 
+from typing import Any
+
 import pytest
 
 from ethlib import engine
@@ -39,7 +41,7 @@ def _is_terminal(terminal_total_difficulty: int, total: int, parent_total: int) 
     return total >= terminal_total_difficulty and parent_total < terminal_total_difficulty
 
 
-def _pow(block: int, parent: int, total: int, parent_total: int) -> dict:
+def _pow(block: int, parent: int, total: int, parent_total: int) -> dict[str, str | bool]:
     """A valid block of proof of work at number 0 and time 10, with its two totals."""
     # The check reads only the totals, so every block of proof of work shares one number.
     return {
@@ -53,7 +55,7 @@ def _pow(block: int, parent: int, total: int, parent_total: int) -> dict:
     }
 
 
-def _payload(block: int, parent: int, *, valid: bool = True) -> dict:
+def _payload(block: int, parent: int, *, valid: bool = True) -> dict[str, str | bool]:
     """A payload at number 1 and time 20."""
     return {
         "blockHash": _hash(block),
@@ -65,15 +67,15 @@ def _payload(block: int, parent: int, *, valid: bool = True) -> dict:
 
 
 def _update(
-    tree: list,
+    tree: list[dict[str, str | bool]],
     head: int,
     *,
     terminal_total_difficulty: int,
     safe: str = ZERO,
     finalized: str = ZERO,
     known_finalized: str | None = None,
-    attributes: dict | None = None,
-) -> dict:
+    attributes: dict[str, str] | None = None,
+) -> dict[str, Any]:
     """The response of version 1 of the method, with a forkchoice state on a head."""
     state = {"headBlockHash": _hash(head), "safeBlockHash": safe, "finalizedBlockHash": finalized}
     return engine.forkchoice_updated(
@@ -86,7 +88,7 @@ def _update(
     )
 
 
-def _status(status: str, latest_valid_hash: str | None) -> dict:
+def _status(status: str, latest_valid_hash: str | None) -> dict[str, object]:
     """A response with a status, a latest valid hash and no build."""
     return {
         "payloadStatus": {
@@ -200,7 +202,7 @@ def test_versions(version: int) -> None:
     tree = [_pow(1, 0, 95, 90), _pow(2, 0, 105, 90), _payload(3, 2), _payload(4, 3)]
     method = f"engine_forkchoiceUpdatedV{version}"
 
-    def update(head: int, known_finalized: str | None) -> dict:
+    def update(head: int, known_finalized: str | None) -> dict[str, Any]:
         state = {"headBlockHash": _hash(head), "safeBlockHash": ZERO, "finalizedBlockHash": ZERO}
         return engine.forkchoice_updated(
             CONFIG, tree, method, [state, None], known_finalized, terminal_total_difficulty=100

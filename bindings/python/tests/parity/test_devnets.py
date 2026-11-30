@@ -3,8 +3,11 @@
 import pytest
 
 import archives
+from json_values import as_str
 
 from . import catalogue, harness
+from .catalogue import Case
+from .harness import RecordProperty
 
 CASES = (
     {suite: catalogue.devnet_cases(suite) for suite in catalogue.DEVNETS} if archives.CACHE else {}
@@ -22,35 +25,37 @@ pytestmark = pytest.mark.archive
     [case for cases in CASES.values() for case in harness.in_shard(cases)],
     ids=lambda case: harness.case_id(case.suite, case.id, case.group),
 )
-def test_case(case, request, record_property) -> None:
+def test_case(case: Case, request: pytest.FixtureRequest, record_property: RecordProperty) -> None:
     harness.run(ROOTS[case.suite], case, DISAGREEMENTS[case.suite], request, record_property)
 
 
 @pytest.mark.parametrize("suite", catalogue.DEVNETS)
-def test_catalogue(suite, record_property) -> None:
+def test_catalogue(suite: str, record_property: RecordProperty) -> None:
     record_property("parity catalogue", harness.catalogue(CASES[suite]))
 
 
 @pytest.mark.parametrize("suite", catalogue.DEVNETS)
-def test_every_group_has_a_runner_or_a_plan(suite) -> None:
+def test_every_group_has_a_runner_or_a_plan(suite: str) -> None:
     harness.check_groups(CASES[suite])
 
 
 @pytest.mark.parametrize("suite", catalogue.DEVNETS)
-def test_every_network_is_placed(suite) -> None:
+def test_every_network_is_placed(suite: str) -> None:
     # A network that is not on the timeline is new upstream.
     timeline = catalogue.EXECUTION_FORKS + catalogue.BOGOTA_NETWORKS
-    networks = {entry["fork"] for entry in catalogue.execution_index(catalogue.DEVNETS[suite])}
+    networks = {
+        as_str(entry, "fork") for entry in catalogue.execution_index(catalogue.DEVNETS[suite])
+    }
     assert sorted(networks - set(timeline)) == []
 
 
 @pytest.mark.parametrize("suite", catalogue.DEVNETS)
-def test_every_format_is_placed(suite) -> None:
+def test_every_format_is_placed(suite: str) -> None:
     # A format that is neither run, planned nor left out is new upstream.
     index = catalogue.execution_index(catalogue.DEVNETS[suite])
     assert harness.unplaced_formats(index) == []
 
 
 @pytest.mark.parametrize("suite", catalogue.DEVNETS)
-def test_disagreements(suite) -> None:
+def test_disagreements(suite: str) -> None:
     harness.check_disagreements(CASES[suite], DISAGREEMENTS[suite])

@@ -9,6 +9,8 @@ from py_ecc.bls import G2ProofOfPossession
 from ethlib import consensus
 from raising import raises
 
+from .ssz_bytes import container, uint
+
 # Each state has every field zero except the slot and its validators, active from epoch 0.
 # Every validator has the public key of the secret key 1.
 GWEI = 10**9
@@ -52,19 +54,6 @@ _ALTAIR_FIELDS = [
 ]
 
 
-def _container(fields: list, values: dict) -> bytes:
-    """The SSZ bytes of a container: its fixed part with an offset for each variable field."""
-    fixed_size = sum(4 if size is None else size for _, size in fields)
-    fixed, variable = b"", b""
-    for name, size in fields:
-        if size is None:
-            fixed += struct.pack("<I", fixed_size + len(variable))
-            variable += values.get(name, b"")
-        else:
-            fixed += values.get(name, bytes(size))
-    return fixed + variable
-
-
 def _validator() -> bytes:
     """A validator of 32 ether, active from epoch 0, that never exits: 121 bytes."""
     return (
@@ -78,7 +67,7 @@ def _validator() -> bytes:
 
 def phase0_state(count: int, slot: int = 0) -> bytes:
     """A mainnet Phase 0 state of `count` validators at a slot."""
-    return _container(
+    return container(
         _PHASE0_FIELDS,
         {
             "slot": struct.pack("<Q", slot),
@@ -95,7 +84,7 @@ def altair_state(
     next_committee: bytes = PUBKEY * 513,
 ) -> bytes:
     """A mainnet Altair state of `count` validators, by default the key in every seat."""
-    return _container(
+    return container(
         _ALTAIR_FIELDS,
         {
             "slot": struct.pack("<Q", slot),
@@ -205,7 +194,7 @@ def test_unknown_duty():
 
 
 # The expected committees come from the shuffle export, which tests/consensus/shuffling pins.
-def _expected_committee(count: int, epoch: int, slot: int) -> list:
+def _expected_committee(count: int, epoch: int, slot: int) -> list[int]:
     """The one committee of a slot, when an epoch of `count` validators has one per slot."""
     # The seed hashes the attester domain type, the epoch and a RANDAO mix, which is zero here.
     seed = _sha256(DOMAIN_BEACON_ATTESTER + struct.pack("<Q", epoch) + bytes(32))
@@ -389,7 +378,8 @@ def gloas_state(count: int, slot: int) -> bytes:
 
 def _fixed_end(state: bytes) -> int:
     """Where the fixed part of a state ends: the first offset, that of the historical roots."""
-    return struct.unpack_from("<I", state, 8 + 32 + 8 + 16 + 112 + 2 * 8192 * 32)[0]
+    at = 8 + 32 + 8 + 16 + 112 + 2 * 8192 * 32
+    return uint(state[at : at + 4])
 
 
 # The window of payload committees is the last field of a Gloas state, of a fixed size.
@@ -404,7 +394,7 @@ BETWEEN = 4 + 8 + 8192 // 8 + 2 * SLOTS_PER_EPOCH * 52 + 3 * 4
 LOOKAHEAD_SIZE = (MIN_SEED_LOOKAHEAD + 1) * SLOTS_PER_EPOCH * 8
 
 
-def ptc_window(state: bytes) -> list:
+def ptc_window(state: bytes) -> list[list[int]]:
     """The payload committees of a Gloas state, for the previous, current and next epochs."""
     start = _fixed_end(state) - WINDOW_SIZE
     return [
@@ -413,7 +403,7 @@ def ptc_window(state: bytes) -> list:
     ]
 
 
-def proposer_lookahead(state: bytes) -> list:
+def proposer_lookahead(state: bytes) -> list[int]:
     """The proposers of a Gloas state, from the start of its current epoch."""
     start = _fixed_end(state) - WINDOW_SIZE - BETWEEN - LOOKAHEAD_SIZE
     return list(struct.unpack_from(f"<{LOOKAHEAD_SIZE // 8}Q", state, start))

@@ -19,7 +19,7 @@ def _int(n: int) -> bytes:
     return n.to_bytes((n.bit_length() + 7) // 8, "big")
 
 
-def _signed(type_: int, fields: list) -> bytes:
+def _signed(type_: int, fields: list[rlp.Item]) -> bytes:
     """A typed transaction with its fields, signed by the key."""
     signature = sign(KEY, keccak256(bytes([type_]) + rlp.encode(fields)))
     r, s, v = signature[:32], signature[32:64], signature[64]

@@ -1,11 +1,12 @@
 """P256VERIFY against every vector of EIP-7951."""
 
-import json
 from pathlib import Path
 
 import pytest
 
+from ethlib import JsonValue
 from ethlib.precompiles import run
+from json_values import as_list, as_str, load
 from raising import raises
 
 from .forks import ends
@@ -28,14 +29,15 @@ from .forks import ends
 # The fork that adds the precompile, fusaka, and the latest fork: no fork in between changes it.
 FORKS = ends("fusaka")
 
-CASES = json.loads((Path(__file__).parent / "eips" / "eip7951_cases.json").read_text())
+CASES = as_list(load(Path(__file__).parent / "eips" / "eip7951_cases.json"))
 
 
-@pytest.mark.parametrize("case", CASES, ids=[case["Name"] for case in CASES])
+@pytest.mark.parametrize("case", CASES, ids=[as_str(case, "Name") for case in CASES])
 @pytest.mark.parametrize("fork", FORKS)
-def test_vector(fork: str, case: dict) -> None:
+def test_vector(fork: str, case: JsonValue) -> None:
     # A valid signature gives the word 1, and every invalid input gives empty output.
-    assert run(fork, 0x100, bytes.fromhex(case["Input"]), 6900).hex() == case["Expected"]
+    data = bytes.fromhex(as_str(case, "Input"))
+    assert run(fork, 0x100, data, 6900).hex() == as_str(case, "Expected")
 
 
 @pytest.mark.parametrize("fork", FORKS)
@@ -48,4 +50,4 @@ def test_out_of_gas(fork: str) -> None:
             "(cost := 6900) (gas := 6899))"
         ),
     ):
-        run(fork, 0x100, bytes.fromhex(CASES[0]["Input"]), 6899)
+        run(fork, 0x100, bytes.fromhex(as_str(CASES[0], "Input")), 6899)

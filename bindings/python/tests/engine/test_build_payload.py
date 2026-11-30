@@ -1,17 +1,16 @@
 """The payload build, against the first block of a blockchain test at each fork from Paris."""
 
-import json
-
 import pytest
 
 import archives
-from ethlib import engine
+from ethlib import JsonValue, engine
 from ethlib.cryptography.keccak import keccak256
 from ethlib.errors import EngineError
 from ethlib.execution import blocks
 from ethlib.execution.blocks import RecentBlock
 from ethlib.serialization import rlp
 from ethlib.serialization.rlp import Item
+from json_values import as_list as as_list_json, as_object, as_str, load
 from parity.runners import genesis_of, pre_state
 from raising import raises
 from rlp_items import as_bytes, as_int, as_list
@@ -19,8 +18,11 @@ from rlp_items import as_bytes, as_int, as_list
 from .cases import FORK_OF_NETWORK, config
 
 _BLOCKS = archives.REPO / "tests" / "execution" / "blocks"
-GENESES = {case["network"]: case for case in json.loads((_BLOCKS / "genesis.json").read_text())}
-VECTORS = json.loads((_BLOCKS / "blockchain_tests.json").read_text())
+GENESES = {
+    as_str(case, "network"): as_object(case)
+    for case in as_list_json(load(_BLOCKS / "genesis.json"))
+}
+VECTORS = [as_object(vector) for vector in as_list_json(load(_BLOCKS / "blockchain_tests.json"))]
 
 # The version of engine_forkchoiceUpdated that takes the attributes of each network.
 METHODS = {
@@ -47,19 +49,19 @@ def _data(raw: bytes) -> str:
     return "0x" + raw.hex()
 
 
-def _first_block(network: str) -> dict:
+def _first_block(network: str) -> dict[str, JsonValue]:
     """The first block after the genesis of the test that gives the genesis of the network."""
     test = GENESES[network]["test"]
     return next(v for v in VECTORS if v["test"] == test and v["block"] == 0)
 
 
-def _chain(network: str) -> tuple[dict, bytes, list[RecentBlock]]:
+def _chain(network: str) -> tuple[dict[str, object], bytes, list[RecentBlock]]:
     """The configuration, the state and the recent blocks of the genesis of a network."""
     genesis = GENESES[network]
     fork = FORK_OF_NETWORK[network]
-    block = genesis_of(fork, genesis["genesisBlockHeader"], genesis["pre"])
+    block = genesis_of(fork, as_object(genesis, "genesisBlockHeader"), as_object(genesis, "pre"))
     header = rlp.encode(as_list(rlp.decode(block))[0])
-    return config(network), pre_state(genesis["pre"]), [(fork, header, [])]
+    return config(network), pre_state(as_object(genesis, "pre")), [(fork, header, [])]
 
 
 def _attributes(header: list[Item], withdrawals: list[Item] | None) -> dict[str, object]:
@@ -103,7 +105,7 @@ def _balances(accounts: bytes) -> dict[bytes, int]:
 def test_builds_the_block_of_the_fixture(network: str) -> None:
     """The inputs of the first block of a fixture build that block, with the same header hash."""
     vector = _first_block(network)
-    items = as_list(rlp.decode(bytes.fromhex(vector["rlp"].removeprefix("0x"))))
+    items = as_list(rlp.decode(bytes.fromhex(as_str(vector, "rlp").removeprefix("0x"))))
     header, transactions = as_list(items[0]), as_list(items[1])
     withdrawals = as_list(items[3]) if len(items) > 3 else None
     chain_config, state, recent = _chain(network)
@@ -312,7 +314,7 @@ def test_attributes_not_above_the_parent() -> None:
     assert error.value.code == 38003
 
 
-def _request(method: str, params: list) -> dict:
+def _request(method: str, params: engine.Params) -> dict[str, object]:
     """A JSON-RPC request of the Engine API."""
     return {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
 
@@ -320,7 +322,7 @@ def _request(method: str, params: list) -> dict:
 def test_node_build_is_valid_from_amsterdam() -> None:
     """At Amsterdam, the node stores its build, returns it with its access list, and imports it."""
     vector = _first_block("Amsterdam")
-    header = as_list(rlp.decode(bytes.fromhex(vector["rlp"].removeprefix("0x"))), 0)
+    header = as_list(rlp.decode(bytes.fromhex(as_str(vector, "rlp").removeprefix("0x"))), 0)
     chain_config, state, recent = _chain("Amsterdam")
     attributes = _attributes(header, [])
     zero = _data(bytes(32))

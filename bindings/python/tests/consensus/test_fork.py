@@ -48,7 +48,7 @@ def run_case(preset: str, fork: str, case) -> None:
     assert got == snappy.decompress((case / "post.ssz_snappy").read_bytes())
 
 
-def _cases() -> list:
+def _cases() -> list[pytest.ParameterSet]:
     """Every vendored case, as its preset, fork and directory."""
     cases = []
     for pre in sorted(FILES.rglob("pre.ssz_snappy")):
@@ -58,7 +58,7 @@ def _cases() -> list:
     return cases
 
 
-def _archive_cases() -> list:
+def _archive_cases() -> list[pytest.ParameterSet]:
     """Every upgrade case of the archives that EthLib runs, when the cache is set."""
     if archives.CACHE is None:
         return []

@@ -13,7 +13,10 @@ from py_ecc.bls import G2ProofOfPossession
 from ethlib import consensus
 from ethlib.errors import SszError, TransitionError
 from ethlib.networking import snappy
+from json_values import as_str
 from raising import raises
+
+from .ssz_bytes import uint
 
 ERROR = SszError
 # The examples of the builder specification, pinned in tests/sources.toml.
@@ -405,10 +408,11 @@ def _payload(source: str) -> bytes:
 
 def _header_at(signed: bytes) -> int:
     """Where the header of the payload starts in a signed blinded block."""
-    (message_at,) = struct.unpack_from("<I", signed, 0)
-    (body_at,) = struct.unpack_from("<I", signed, message_at + 80)
+    message_at = uint(signed[:4])
+    body_at = uint(signed[message_at + 80 : message_at + 84])
     # Before the header: the reveal, the eth1 vote, the graffiti, five offsets, the sync aggregate.
-    (header_at,) = struct.unpack_from("<I", signed, message_at + body_at + 96 + 72 + 32 + 20 + 160)
+    offset_at = message_at + body_at + 96 + 72 + 32 + 20 + 160
+    header_at = uint(signed[offset_at : offset_at + 4])
     return message_at + body_at + header_at
 
 
@@ -813,7 +817,7 @@ def _gloas_lookahead() -> tuple[bytes, int, list[int], list[str]]:
     slots_per_epoch = int(consensus.preset("minimal")["SLOTS_PER_EPOCH"])
     start = int(document["slot"]) // slots_per_epoch * slots_per_epoch
     lookahead = [int(index) for index in document["proposer_lookahead"]]
-    keys = [validator["pubkey"] for validator in document["validators"]]
+    keys = [as_str(validator, "pubkey") for validator in document["validators"]]
     return state, start, lookahead, keys
 
 
@@ -1060,8 +1064,7 @@ def _fork_state(source: str) -> bytes:
 
 def _block_hash_at(state: bytes) -> int:
     """The position of the block hash of the latest payload header of a minimal state."""
-    (header,) = struct.unpack_from("<I", state, HEADER_OFFSET_AT)
-    return header + BLOCK_HASH_IN_HEADER
+    return uint(state[HEADER_OFFSET_AT : HEADER_OFFSET_AT + 4]) + BLOCK_HASH_IN_HEADER
 
 
 def _with_block_hash(state: bytes, block_hash: bytes) -> bytes:

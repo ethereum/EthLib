@@ -1,13 +1,14 @@
 """BLS verification and the hash to G2 against the Wycheproof sets."""
 
-import json
 from pathlib import Path
 
 import pytest
 from py_ecc.bls.point_compression import compress_G2
 from py_ecc.fields import optimized_bls12_381_FQ2 as FQ2
 
+from ethlib import JsonValue
 from ethlib.cryptography import bls
+from json_values import as_int, as_list, as_object, as_str, load
 
 # The BLS vectors of Wycheproof.
 #
@@ -21,9 +22,10 @@ DIR = Path(__file__).resolve().parent / "wycheproof"
 POP = "BLS_SIG_BLS12381G2_XMD:SHA-256_SSWU_RO_POP_"
 
 
-def _load(name: str) -> dict:
-    data = json.loads((DIR / name).read_text())
-    assert sum(len(g["tests"]) for g in data["testGroups"]) == data["numberOfTests"]
+def _load(name: str) -> dict[str, JsonValue]:
+    data = as_object(load(DIR / name))
+    tests = sum(len(as_list(g, "tests")) for g in as_list(data, "testGroups"))
+    assert tests == as_int(data, "numberOfTests")
     return data
 
 
@@ -31,21 +33,22 @@ VERIFY = _load("bls_sig_g2_pop_verify_test.json")
 HASH = _load("bls_hash_to_g2_test.json")
 
 
-def _verify_cases() -> list:
-    cases = []
-    for group in VERIFY["testGroups"]:
-        assert group["ciphersuite"] == POP
-        pk = bytes.fromhex(group["publicKey"]["pk"])
-        cases += [pytest.param(pk, t, id=str(t["tcId"])) for t in group["tests"]]
+def _verify_cases() -> list[pytest.ParameterSet]:
+    cases: list[pytest.ParameterSet] = []
+    for group in as_list(VERIFY, "testGroups"):
+        assert as_str(group, "ciphersuite") == POP
+        pk = bytes.fromhex(as_str(group, "publicKey", "pk"))
+        cases += [pytest.param(pk, t, id=str(as_int(t, "tcId"))) for t in as_list(group, "tests")]
     return cases
 
 
 @pytest.mark.parametrize("pk, test", _verify_cases())
-def test_pop_verify(pk: bytes, test: dict) -> None:
+def test_pop_verify(pk: bytes, test: JsonValue) -> None:
     # Every invalid case, whatever its fault, must not verify.
-    assert test["result"] in ("valid", "invalid")
-    msg, sig = bytes.fromhex(test["msg"]), bytes.fromhex(test["sig"])
-    assert bls.verify(pk, msg, sig) == (test["result"] == "valid")
+    result = as_str(test, "result")
+    assert result in ("valid", "invalid")
+    msg, sig = bytes.fromhex(as_str(test, "msg")), bytes.fromhex(as_str(test, "sig"))
+    assert bls.verify(pk, msg, sig) == (result == "valid")
 
 
 def _compress(affine: bytes) -> bytes:
@@ -55,20 +58,20 @@ def _compress(affine: bytes) -> bytes:
     return z1.to_bytes(48, "big") + z2.to_bytes(48, "big")
 
 
-def _hash_cases() -> list:
-    cases = []
-    for group in HASH["testGroups"]:
-        dst = group["dst"].encode()
-        cases += [pytest.param(dst, t, id=str(t["tcId"])) for t in group["tests"]]
+def _hash_cases() -> list[pytest.ParameterSet]:
+    cases: list[pytest.ParameterSet] = []
+    for group in as_list(HASH, "testGroups"):
+        dst = as_str(group, "dst").encode()
+        cases += [pytest.param(dst, t, id=str(as_int(t, "tcId"))) for t in as_list(group, "tests")]
     return cases
 
 
 @pytest.mark.parametrize("dst, test", _hash_cases())
-def test_hash_to_g2(dst: bytes, test: dict) -> None:
+def test_hash_to_g2(dst: bytes, test: JsonValue) -> None:
     # The set gives the compressed point, and the binding the affine one; py_ecc compresses it.
-    assert test["result"] == "valid"
-    expected = bytes.fromhex(test["expected"])
-    assert _compress(bls.hash_to_g2(bytes.fromhex(test["msg"]), dst)) == expected
+    assert as_str(test, "result") == "valid"
+    expected = bytes.fromhex(as_str(test, "expected"))
+    assert _compress(bls.hash_to_g2(bytes.fromhex(as_str(test, "msg")), dst)) == expected
     # EthLib decodes the expected point and encodes it back unchanged.
     assert bls.decode_g2(expected) == expected
     # Its negative has the same x coordinate and the other compressed sign bit.

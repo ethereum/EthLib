@@ -1,10 +1,10 @@
 """Every RFC 8439 algorithm test vector and the AEAD boundaries through the bindings."""
 
-import json
 from pathlib import Path
 
 import pytest
 
+from ethlib import JsonValue
 from ethlib.cryptography.chacha20_poly1305 import (
     ChaCha20Poly1305Error,
     chacha20_block,
@@ -16,44 +16,46 @@ from ethlib.cryptography.chacha20_poly1305 import (
     poly1305,
     poly1305_key,
 )
+from json_values import as_int, as_list, as_str, load
 from raising import raises
 
-RFC = json.loads(Path(__file__).with_name("rfc8439.json").read_text())
+RFC = load(Path(__file__).with_name("rfc8439.json"))
 
 
-@pytest.mark.parametrize("case", RFC["blocks"], ids=lambda case: case["section"])
-def test_block(case: dict) -> None:
-    assert chacha20_block(
-        bytes.fromhex(case["key"]), case["counter"], bytes.fromhex(case["nonce"])
-    ) == bytes.fromhex(case["output"])
+def _hex(case: JsonValue, field: str) -> bytes:
+    return bytes.fromhex(as_str(case, field))
 
 
-@pytest.mark.parametrize("case", RFC["streams"], ids=lambda case: case["section"])
-def test_stream(case: dict) -> None:
-    key, nonce = bytes.fromhex(case["key"]), bytes.fromhex(case["nonce"])
-    plain, cipher = bytes.fromhex(case["input"]), bytes.fromhex(case["output"])
-    assert chacha20_crypt(key, case["counter"], nonce, plain) == cipher
-    assert chacha20_crypt(key, case["counter"], nonce, cipher) == plain
-
-
-@pytest.mark.parametrize("case", RFC["macs"], ids=lambda case: case["section"])
-def test_mac(case: dict) -> None:
-    assert poly1305(bytes.fromhex(case["key"]), bytes.fromhex(case["input"])) == bytes.fromhex(
-        case["output"]
+@pytest.mark.parametrize("case", as_list(RFC, "blocks"), ids=lambda case: case["section"])
+def test_block(case: JsonValue) -> None:
+    assert chacha20_block(_hex(case, "key"), as_int(case, "counter"), _hex(case, "nonce")) == _hex(
+        case, "output"
     )
 
 
-@pytest.mark.parametrize("case", RFC["keygen"], ids=lambda case: case["section"])
-def test_poly1305_key(case: dict) -> None:
-    assert poly1305_key(bytes.fromhex(case["key"]), bytes.fromhex(case["nonce"])) == bytes.fromhex(
-        case["output"]
-    )
+@pytest.mark.parametrize("case", as_list(RFC, "streams"), ids=lambda case: case["section"])
+def test_stream(case: JsonValue) -> None:
+    key, nonce = _hex(case, "key"), _hex(case, "nonce")
+    plain, cipher = _hex(case, "input"), _hex(case, "output")
+    counter = as_int(case, "counter")
+    assert chacha20_crypt(key, counter, nonce, plain) == cipher
+    assert chacha20_crypt(key, counter, nonce, cipher) == plain
 
 
-@pytest.mark.parametrize("case", RFC["aead"], ids=lambda case: case["section"])
-def test_aead(case: dict) -> None:
-    key, nonce, aad = (bytes.fromhex(case[k]) for k in ("key", "nonce", "aad"))
-    plain, cipher, tag = (bytes.fromhex(case[k]) for k in ("plaintext", "ciphertext", "tag"))
+@pytest.mark.parametrize("case", as_list(RFC, "macs"), ids=lambda case: case["section"])
+def test_mac(case: JsonValue) -> None:
+    assert poly1305(_hex(case, "key"), _hex(case, "input")) == _hex(case, "output")
+
+
+@pytest.mark.parametrize("case", as_list(RFC, "keygen"), ids=lambda case: case["section"])
+def test_poly1305_key(case: JsonValue) -> None:
+    assert poly1305_key(_hex(case, "key"), _hex(case, "nonce")) == _hex(case, "output")
+
+
+@pytest.mark.parametrize("case", as_list(RFC, "aead"), ids=lambda case: case["section"])
+def test_aead(case: JsonValue) -> None:
+    key, nonce, aad = (_hex(case, k) for k in ("key", "nonce", "aad"))
+    plain, cipher, tag = (_hex(case, k) for k in ("plaintext", "ciphertext", "tag"))
     assert chacha20_poly1305_encrypt(key, nonce, aad, plain) == (cipher, tag)
     assert chacha20_poly1305_decrypt(key, nonce, aad, cipher, tag) == plain
 
@@ -136,8 +138,8 @@ def test_counter_exhaustion() -> None:
 
 @pytest.mark.parametrize("field", ["key", "nonce", "aad", "ciphertext"])
 def test_authentication_binds_inputs(field: str) -> None:
-    case = RFC["aead"][0]
-    args = {name: bytes.fromhex(case[name]) for name in ("key", "nonce", "aad", "ciphertext")}
+    case = as_list(RFC, "aead")[0]
+    args = {name: _hex(case, name) for name in ("key", "nonce", "aad", "ciphertext")}
     value = args[field]
     args[field] = bytes([value[0] ^ 1]) + value[1:]
     with raises(
@@ -145,7 +147,7 @@ def test_authentication_binds_inputs(field: str) -> None:
         "EthLib.Cryptography.ChaCha20Poly1305.ChaCha20Poly1305Error.authenticationFailed",
     ) as error:
         chacha20_poly1305_decrypt(
-            args["key"], args["nonce"], args["aad"], args["ciphertext"], bytes.fromhex(case["tag"])
+            args["key"], args["nonce"], args["aad"], args["ciphertext"], _hex(case, "tag")
         )
     assert error.value.code == 3
 

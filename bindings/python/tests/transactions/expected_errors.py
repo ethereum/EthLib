@@ -1,6 +1,8 @@
 """The message of the transaction error that each exception name of a fixture maps to."""
 
+from ethlib.serialization.rlp import Item
 from raising import NUMBER
+from rlp_items import as_bytes, as_list
 
 # A message is a template: text, with {n} where the number comes from EthLib's decoder.
 N = NUMBER
@@ -76,7 +78,7 @@ def _field(kind: int, name: str) -> int:
     return names.index(name)
 
 
-def _read(data: bytes) -> tuple[bytes | list | None, int, bool]:
+def _read(data: bytes) -> tuple[Item | None, int, bool]:
     """The first RLP item of the data, the bytes it spans, and whether it is a list.
 
     The item is None when the data holds fewer bytes than its prefix announces.
@@ -98,7 +100,7 @@ def _read(data: bytes) -> tuple[bytes | list | None, int, bool]:
     body = data[start : start + length]
     if not is_list:
         return body, start + length, False
-    items = []
+    items: list[Item] = []
     while body:
         item, span, _ = _read(body)
         if item is None:
@@ -129,7 +131,7 @@ def _framing(payload: bytes) -> str | None:
     return None
 
 
-def _scalar_fault(prefix: str, value: bytes | list, bits: int = 256) -> str | None:
+def _scalar_fault(prefix: str, value: Item, bits: int = 256) -> str | None:
     """The template of a fault of a scalar field of `bits` bits, or None for a valid scalar."""
     if isinstance(value, list):
         return f"{prefix}listAsScalar"
@@ -143,13 +145,13 @@ def _scalar_fault(prefix: str, value: bytes | list, bits: int = 256) -> str | No
     return None
 
 
-def _scalar(value: bytes | list) -> int:
+def _scalar(value: Item) -> int:
     """The integer of a scalar field."""
     assert isinstance(value, bytes), value
     return int.from_bytes(value, "big")
 
 
-def _fields(tx: bytes, kind: int) -> list:
+def _fields(tx: bytes, kind: int) -> list[Item]:
     item, _, _ = _read(_payload(tx, kind))
     assert isinstance(item, list), tx.hex()
     return item
@@ -176,12 +178,13 @@ def _single_byte_with_prefix(data: bytes) -> int:
     raise ValueError(f"no single byte with a prefix in {data.hex()}")
 
 
-def _access_list_fault(entries: list) -> tuple[int, int, int]:
+def _access_list_fault(entries: Item) -> tuple[int, int, int]:
     """The field, the expected length and the length of the first wrong item of an access list."""
-    for address, keys in entries:
+    for entry in as_list(entries):
+        address, keys = as_list(entry)
         if len(address) != 20:
             return 0, 20, len(address)
-        for key in keys:
+        for key in as_list(keys):
             if len(key) != 32:
                 return 1, 32, len(key)
     raise ValueError("no access list entry with a wrong length")
@@ -193,7 +196,7 @@ def _floor_gas(data: bytes) -> int:
     return 21000 + 10 * tokens
 
 
-def _authorization_fault(authorizations: bytes | list) -> str | None:
+def _authorization_fault(authorizations: Item) -> str | None:
     """The template of a fault of the authorization list of EIP-7702, or None."""
     field = f"decoding: field {FIELDS[4].index('AUTHORIZATIONS')}: "
     if not isinstance(authorizations, list):
@@ -211,34 +214,34 @@ def _authorization_fault(authorizations: bytes | list) -> str | None:
                     return inner + "listAsBytes"
                 if len(value) != 20:
                     return f"{inner}wrongLength 20 {len(value)}"
-            elif fault := _scalar_fault(inner, value, bits):
+            elif (fault := _scalar_fault(inner, value, bits)) is not None:
                 return fault
     return None
 
 
-def _signature_fault(fields: list, kind: int) -> str:
+def _signature_fault(fields: list[Item], kind: int) -> str:
     """invalidSignature, unless r or s is no scalar of 256 bits."""
     for name in ("R", "S"):
         index = _field(kind, name)
-        if fault := _scalar_fault(f"decoding: field {index}: ", fields[index]):
+        if (fault := _scalar_fault(f"decoding: field {index}: ", fields[index])) is not None:
             return fault
     return "invalidSignature"
 
 
-def _chain_fault(fields: list, kind: int, fork: str, chain_id: int) -> str:
+def _chain_fault(fields: list[Item], kind: int, fork: str, chain_id: int) -> str:
     """wrongChainId when the transaction signs another chain, and else invalidSignature.
 
     From Spurious Dragon, EIP-155 lets a legacy v of 35 or more sign the chain (v - 35) // 2.
     EthLib, like execution-specs, takes a chain of 2^64 or more for an invalid signature.
     """
     if kind != 0:
-        signed = int.from_bytes(fields[_field(kind, "CHAINID")], "big")
+        signed = int.from_bytes(as_bytes(fields[_field(kind, "CHAINID")]), "big")
         return (
             f"wrongChainId (expected := {chain_id}) (actual := {signed})"
             if signed != chain_id
             else "invalidSignature"
         )
-    v = int.from_bytes(fields[_field(kind, "V")], "big")
+    v = int.from_bytes(as_bytes(fields[_field(kind, "V")]), "big")
     eip155 = FORKS.index(fork) >= FORKS.index("spuriousDragon")
     signed = (v - 35) // 2
     if eip155 and v >= 35 and signed < 2**64 and signed != chain_id:
@@ -259,7 +262,7 @@ def _one(
         return "decoding: leadingZeroInLength"
     if name == "RLP_LEADING_ZEROS_NONCE_SIZE":
         return f"decoding: singleByteWithPrefix {_single_byte_with_prefix(payload)}"
-    if fault := _framing(payload):
+    if (fault := _framing(payload)) is not None:
         return fault
     fields = _fields(tx, kind)
     if name in ("RLP_TOO_FEW_ELEMENTS", "RLP_TOO_MANY_ELEMENTS", "RLP_WrongAuthEncoding"):
@@ -300,11 +303,11 @@ def _one(
     if name.startswith("TYPE_4_INVALID_AUTHORI"):
         return _authorization_fault(fields[FIELDS[4].index("AUTHORIZATIONS")])
     if name in ("INTRINSIC_GAS_TOO_LOW", "INTRINSIC_NO_FLOOR_GAS"):
-        limit = int.from_bytes(fields[_field(kind, "GASLIMIT")], "big")
+        limit = int.from_bytes(as_bytes(fields[_field(kind, "GASLIMIT")]), "big")
         if intrinsic is None:
             return f"insufficientGas (needed := {N}) (gas := {limit})"
         if FORKS.index(fork) >= FORKS.index("pectra"):
-            intrinsic = max(intrinsic, _floor_gas(fields[_field(kind, "DATA")]))
+            intrinsic = max(intrinsic, _floor_gas(as_bytes(fields[_field(kind, "DATA")])))
         return f"insufficientGas (needed := {intrinsic}) (gas := {limit})"
     if name == "INITCODE_SIZE_EXCEEDED":
         return f"initCodeTooLarge (size := {len(fields[_field(kind, 'DATA')])})"

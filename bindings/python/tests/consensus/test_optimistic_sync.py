@@ -114,7 +114,7 @@ def test_optimistic_candidate_rejected(candidate: bytes, code: int, message: str
     ],
     ids=["two optimistic", "verified", "head verified", "genesis"],
 )
-def test_latest_verified_ancestor(optimistic: list, start: bytes, expected: bytes):
+def test_latest_verified_ancestor(optimistic: list[bytes], start: bytes, expected: bytes):
     # Before Gloas the walk keeps the status of the node, pending by default.
     got = consensus.latest_verified_ancestor("mainnet", FORK, BLOCKS, optimistic, start)
     assert got == (expected, 2)
@@ -133,7 +133,7 @@ def test_latest_verified_ancestor_rejected():
 @pytest.mark.parametrize(
     ("valid", "expected"), [(RB, [RC]), (RA, [RB, RC]), (RC, [RA, RB])], ids=["b", "a", "c"]
 )
-def test_valid_payload(valid: bytes, expected: list):
+def test_valid_payload(valid: bytes, expected: list[bytes]):
     # The block and its ancestors leave the set.
     assert consensus.on_valid_payload("mainnet", FORK, BLOCKS, [RA, RB, RC], valid) == expected
 
@@ -143,7 +143,7 @@ def test_valid_payload(valid: bytes, expected: list):
     [(RA, [RC]), (RB, [RA, RC]), (bytes([9]) * 32, [RA, RB, RC])],
     ids=["a", "b", "unknown"],
 )
-def test_invalidated_payload(first: bytes, expected: list):
+def test_invalidated_payload(first: bytes, expected: list[bytes]):
     # The first invalid block and its descendants leave the set.
     assert (
         consensus.on_invalidated_payload("mainnet", FORK, BLOCKS, [RA, RB, RC], first) == expected

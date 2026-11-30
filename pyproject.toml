@@ -57,6 +57,7 @@ pythonpath = ["bindings/python/tests", "scripts"]
 addopts = "--import-mode=importlib"
 markers = [
   "archive(name, *paths): reads the paths of a release archive of tests/sources.toml; skipped unless ETHLIB_ARCHIVES names a cache directory",
+  "archive_cases(argnames, cases): parametrizes the test with the cases that cases() builds from a release archive, when pytest collects it",
 ]
 
 [tool.ruff]
@@ -143,6 +144,14 @@ allowed-unresolved-imports = ["setuptools", "setuptools.**"]
 [tool.ty.rules]
 # Flag any suppression comment that no longer matches a real diagnostic.
 unused-ignore-comment = "error"
+
+# Every rule of ty is an error in the package, its tests, the scripts under tests/ and setup.py.
+# The scripts of scripts/ keep the default rules until they are typed as strictly.
+[[tool.ty.overrides]]
+include = ["bindings/**", "tests/**", "setup.py"]
+
+[tool.ty.overrides.rules]
+all = "error"
 
 [tool.ty.terminal]
 error-on-warning = true

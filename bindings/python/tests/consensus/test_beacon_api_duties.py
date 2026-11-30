@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from ethlib import consensus
+from json_values import as_str
 from raising import raises
 
 from .containers import FORKS
@@ -57,12 +58,12 @@ def _duties(
 
 
 def _pubkey(fork: str, index: int) -> str:
-    return _json(fork)["validators"][index]["pubkey"]
+    return as_str(_json(fork), "validators", index, "pubkey")
 
 
 def _root_at(fork: str, slot: int) -> str:
     """The block root at a slot, read from the buffer of the state."""
-    return _rooted(fork)["block_roots"][slot % SLOTS_PER_HISTORICAL_ROOT]
+    return as_str(_rooted(fork), "block_roots", slot % SLOTS_PER_HISTORICAL_ROOT)
 
 
 @pytest.mark.parametrize("fork", ["phase0", "electra", "gloas"])

@@ -1,11 +1,10 @@
 """What an honest proposer computes, against values worked out in the test from the guide."""
 
 import struct
+from collections.abc import Sequence
 from pathlib import Path
-from typing import cast
 
 import pytest
-from eth_typing import BLSSignature
 from py_ecc.bls import G2ProofOfPossession
 
 from ethlib import consensus
@@ -14,6 +13,7 @@ from ethlib.networking import snappy
 from raising import raises
 
 from .containers import FORKS
+from .ssz_bytes import aggregate_signatures, bitlist, container
 
 GWEI = 10**9
 FAR_FUTURE_EPOCH = 2**64 - 1
@@ -60,19 +60,6 @@ PUBKEY = G2ProofOfPossession.SkToPk(1)
 ONE_COMMITTEE = [32 * GWEI] * 64
 
 
-def _container(fields: list, values: dict) -> bytes:
-    """The SSZ bytes of a container: its fixed part with an offset for each variable field."""
-    fixed_size = sum(4 if size is None else size for _, size in fields)
-    fixed, variable = b"", b""
-    for name, size in fields:
-        if size is None:
-            fixed += struct.pack("<I", fixed_size + len(variable))
-            variable += values.get(name, b"")
-        else:
-            fixed += values.get(name, bytes(size))
-    return fixed + variable
-
-
 def _validator(effective_balance: int) -> bytes:
     """A validator active from epoch 0 that never exits: 121 bytes."""
     return (
@@ -89,7 +76,7 @@ def eth1_data(deposit_count: int, tag: int) -> bytes:
     return bytes([tag]) * 32 + struct.pack("<Q", deposit_count) + bytes([tag]) * 32
 
 
-def state_at(fork: str, balances: list, **values) -> bytes:
+def state_at(fork: str, balances: Sequence[int], **values) -> bytes:
     """A mainnet state at a fork, upgraded from Phase 0, with validators of these balances."""
     fields = {
         "validators": b"".join(_validator(b) for b in balances),
@@ -102,7 +89,7 @@ def state_at(fork: str, balances: list, **values) -> bytes:
         fields["eth1_data"] = values["eth1_data"]
     if "votes" in values:
         fields["eth1_data_votes"] = b"".join(values["votes"])
-    state = _container(_PHASE0_FIELDS, fields)
+    state = container(_PHASE0_FIELDS, fields)
     # The upgrades keep the Eth1 data, the votes, the deposit index and the registry.
     for later in _LATER_FORKS[: _LATER_FORKS.index(fork) + 1] if fork != "phase0" else []:
         state = consensus.upgrade_state("mainnet", later, state, verify=False)
@@ -112,7 +99,9 @@ def state_at(fork: str, balances: list, **values) -> bytes:
 # ---- The Eth1 vote --------------------------------------------------------------------------
 
 
-def expected_vote(state_eth1: bytes, votes: list, chain: list, period_start: int) -> bytes:
+def expected_vote(
+    state_eth1: bytes, votes: list[bytes], chain: Sequence[tuple[int, bytes]], period_start: int
+) -> bytes:
     """The vote of the guide, worked out here: the most voted candidate, or the default."""
 
     def count(data: bytes) -> int:
@@ -136,7 +125,7 @@ SLOT = 2 * SLOTS_PER_ETH1_VOTING_PERIOD + 5
 PERIOD_START = GENESIS_TIME + 2 * SLOTS_PER_ETH1_VOTING_PERIOD * SECONDS_PER_SLOT
 
 
-def _chain(offsets: list) -> list:
+def _chain(offsets: Sequence[int]) -> list[tuple[int, bytes]]:
     """Eth1 blocks at some times before the start of the period, with distinct data."""
     return [(PERIOD_START - offset, eth1_data(10 + i, 1 + i)) for i, offset in enumerate(offsets)]
 
@@ -156,7 +145,7 @@ CHAIN = _chain([3 * FOLLOW_TIME, 2 * FOLLOW_TIME, FOLLOW_TIME + 7, FOLLOW_TIME, 
         [CHAIN[0][1], CHAIN[4][1]],
     ],
 )
-def test_eth1_vote(fork: str, votes: list):
+def test_eth1_vote(fork: str, votes: list[bytes]):
     state_eth1 = eth1_data(5, 0xEE)
     state = state_at(
         fork, ONE_COMMITTEE, genesis_time=GENESIS_TIME, slot=SLOT, eth1_data=state_eth1, votes=votes
@@ -276,7 +265,7 @@ def test_no_pending_deposit_count_outside_electra(fork: str):
         ([2048 * GWEI, 32 * GWEI], [0, 0, 1]),
     ],
 )
-def test_validators_custody_requirement(balances: list, indices: list):
+def test_validators_custody_requirement(balances: list[int], indices: list[int]):
     state = state_at("fusaka", balances)
     # The guide: one group per 32 ether of effective balance, at least 8 and at most 128.
     total = sum(balances[index] for index in indices)
@@ -319,10 +308,10 @@ WITHDRAWAL = bytes(20) + bytes([1]) * 48 + struct.pack("<Q", 0)
 CONSOLIDATION = bytes(20) + bytes([2]) * 48 + bytes([3]) * 48
 
 
-def requests_bytes(lists: list) -> bytes:
+def requests_bytes(lists: Sequence[bytes]) -> bytes:
     """The SSZ bytes of execution requests: one offset per list, then the lists in turn."""
     fields = [(str(index), None) for index in range(len(lists))]
-    return _container(fields, {str(index): data for index, data in enumerate(lists)})
+    return container(fields, {str(index): data for index, data in enumerate(lists)})
 
 
 @pytest.mark.parametrize(
@@ -338,7 +327,7 @@ def requests_bytes(lists: list) -> bytes:
         ([b"\x00" + DEPOSIT, b"\x02" + CONSOLIDATION], [DEPOSIT, b"", CONSOLIDATION]),
     ],
 )
-def test_execution_requests(entries: list, lists: list):
+def test_execution_requests(entries: list[bytes], lists: list[bytes]):
     got = consensus.get_execution_requests("mainnet", "pectra", entries)
     assert got == requests_bytes(lists)
 
@@ -367,7 +356,7 @@ def test_execution_requests(entries: list, lists: list):
         ),
     ],
 )
-def test_execution_requests_rejected(entries: list, message: str):
+def test_execution_requests_rejected(entries: list[bytes], message: str):
     with raises(ProposerError, message):
         consensus.get_execution_requests("mainnet", "pectra", entries)
 
@@ -380,28 +369,17 @@ DATA = struct.pack("<QQ", 9, 0) + bytes([7]) * 32 + struct.pack("<Q", 0) + bytes
 DATA += struct.pack("<Q", 1) + bytes([8]) * 32
 
 
-def bitlist(bits: list) -> bytes:
-    """The SSZ bytes of a bitlist: the bits from the lowest, then a closing bit."""
-    value = sum(1 << i for i, bit in enumerate(bits) if bit) | (1 << len(bits))
-    return value.to_bytes(len(bits) // 8 + 1, "little")
-
-
-def committee_bits(committees: list) -> bytes:
+def committee_bits(committees: Sequence[int]) -> bytes:
     return sum(1 << c for c in committees).to_bytes(8, "little")
 
 
-def attestation(bits: list, signature: bytes, committees: list) -> bytes:
+def attestation(bits: Sequence[bool], signature: bytes, committees: Sequence[int]) -> bytes:
     fixed = 4 + len(DATA) + 96 + 8
     return struct.pack("<I", fixed) + DATA + signature + committee_bits(committees) + bitlist(bits)
 
 
 def signature(key: int) -> bytes:
     return G2ProofOfPossession.Sign(key, b"vote")
-
-
-def aggregate_signatures(signatures: list) -> bytes:
-    """The aggregate of py_ecc, which types its signatures as BLSSignature."""
-    return G2ProofOfPossession.Aggregate(cast(list[BLSSignature], signatures))
 
 
 @pytest.mark.parametrize("fork", ["pectra", "fusaka", "glamsterdam"])
@@ -443,7 +421,7 @@ def test_on_chain_aggregate_reads_the_first_committee():
         ([attestation([True], bytes(96), [1])], "BLS: invalid G2 point"),
     ],
 )
-def test_on_chain_aggregate_rejected(aggregates: list, message: str):
+def test_on_chain_aggregate_rejected(aggregates: list[bytes], message: str):
     with raises(ProposerError, message):
         consensus.compute_on_chain_aggregate("mainnet", "pectra", aggregates)
 
@@ -458,7 +436,7 @@ def test_no_on_chain_aggregate_before_electra():
 SYNC_SUBCOMMITTEE_SIZE = 512 // 4
 
 
-def contribution(subcommittee: int, seats: list, signature: bytes) -> bytes:
+def contribution(subcommittee: int, seats: Sequence[int], signature: bytes) -> bytes:
     """A contribution of slot 70 and a zero root, with the bits of some seats."""
     bits = sum(1 << seat for seat in seats).to_bytes(SYNC_SUBCOMMITTEE_SIZE // 8, "little")
     return struct.pack("<Q", 70) + bytes(32) + struct.pack("<Q", subcommittee) + bits + signature
@@ -494,7 +472,7 @@ def test_sync_aggregate():
     ],
     ids=["subcommittee", "repeated", "none", "bad signature"],
 )
-def test_sync_aggregate_rejected(contributions: list, message: str, code: int):
+def test_sync_aggregate_rejected(contributions: list[bytes], message: str, code: int):
     with raises(ProposerError, message) as info:
         consensus.process_sync_committee_contributions("mainnet", "altair", contributions)
     assert info.value.code == code

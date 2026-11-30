@@ -3,7 +3,7 @@
 import pytest
 
 from blocks.test_blocks import FORK_OF_NETWORK
-from blocks.test_receipts import CASES, _case_id
+from blocks.test_receipts import CASES, ReceiptCase, _case_id
 from ethlib.execution import trie
 from ethlib.execution.network import (
     GET_RECEIPTS,
@@ -27,35 +27,35 @@ def _p(n: int) -> bytes:
     return n.to_bytes((n.bit_length() + 7) // 8, "big")
 
 
-def _consensus(case) -> bytes:
+def _consensus(case: ReceiptCase) -> bytes:
     return bytes.fromhex(case["rlp"])
 
 
-def _fields(case) -> list[rlp.Item]:
+def _fields(case: ReceiptCase) -> list[rlp.Item]:
     """The four fields of the consensus receipt: outcome, gas, bloom and logs."""
     receipt = _consensus(case)
     return as_list(rlp.decode(receipt if receipt[0] >= 0xC0 else receipt[1:]))
 
 
-def _eth68(case):
+def _eth68(case: ReceiptCase) -> rlp.Item:
     """The receipt as eth/68 sends it: a legacy one as its list, a typed one as bytes."""
     receipt = _consensus(case)
     return rlp.decode(receipt) if receipt[0] >= 0xC0 else receipt
 
 
-def _eth69(case) -> list:
+def _eth69(case: ReceiptCase) -> list[rlp.Item]:
     """The receipt as eth/69 sends it: the type first, and no Bloom filter."""
     outcome, gas, _bloom, logs = _fields(case)
     return [_p(int(case["type"], 16)), outcome, gas, logs]
 
 
-def _root(case) -> bytes:
+def _root(case: ReceiptCase) -> bytes:
     # The receipts root of a block whose one receipt is this one: the key is RLP of index 0.
     return trie.root([(rlp.encode(b""), _consensus(case))])
 
 
 @pytest.mark.parametrize("case", CASES, ids=[_case_id(c) for c in CASES])
-def test_receipts_match(case) -> None:
+def test_receipts_match(case: ReceiptCase) -> None:
     fork = FORK_OF_NETWORK[case["network"]]
     root = _root(case)
     assert receipts_match(68, fork, root, rlp.encode([_eth68(case)]))
@@ -155,11 +155,14 @@ GAS_LIMITS = rlp.encode([_p(21000), _p(40), _p(21000)])
         ),
     ],
 )
-def test_partial_receipts(receipts: list, block_gas_limit: int, code, message) -> None:
+def test_partial_receipts(
+    receipts: list[rlp.Item], block_gas_limit: int, code: int | None, message: str | None
+) -> None:
     data = rlp.encode(receipts)
     if code is None:
         check_partial_receipts(GAS_LIMITS, block_gas_limit, data)
     else:
+        assert message is not None
         with raises(EthWireError, message) as info:
             check_partial_receipts(GAS_LIMITS, block_gas_limit, data)
         assert info.value.code == code
