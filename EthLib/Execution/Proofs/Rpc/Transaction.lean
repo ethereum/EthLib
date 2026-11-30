@@ -390,19 +390,7 @@ theorem parityIsByte_of_recoverSender {fork : Fork} {tx : Transaction} {sender :
   obtain ⟨a, ha⟩ := signingInput_of_recoverSender h
   cases tx with
   | legacy t => trivial
-  | accessList t =>
-    obtain ⟨_, -, ha⟩ := bind_ok_iff.mp ha
-    obtain ⟨i, hi, -⟩ := bind_ok_iff.mp ha
-    exact parityRecovery_lt hi
-  | feeMarket t =>
-    obtain ⟨_, -, ha⟩ := bind_ok_iff.mp ha
-    obtain ⟨i, hi, -⟩ := bind_ok_iff.mp ha
-    exact parityRecovery_lt hi
-  | blob t =>
-    obtain ⟨_, -, ha⟩ := bind_ok_iff.mp ha
-    obtain ⟨i, hi, -⟩ := bind_ok_iff.mp ha
-    exact parityRecovery_lt hi
-  | setCode t =>
+  | _ =>
     obtain ⟨_, -, ha⟩ := bind_ok_iff.mp ha
     obtain ⟨i, hi, -⟩ := bind_ok_iff.mp ha
     exact parityRecovery_lt hi
