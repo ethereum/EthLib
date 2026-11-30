@@ -189,6 +189,16 @@ abbrev duplexHashQuery {A : Type} (m : Msg) : OracleComp (DuplexRomSpec Msg Dg A
 abbrev duplexCallQuery {A : Type} (x : A) : OracleComp (DuplexRomSpec Msg Dg A) A :=
   liftM ((DuplexRomSpec Msg Dg A).query (.inr (.inr x)))
 
+/-- Whether a query of the ideal world is a duplexing call. -/
+def isDuplexCallQuery {A : Type} : (DuplexRomSpec Msg Dg A).Domain → Bool
+  | .inr (.inr _) => true
+  | _ => false
+
+/-- Whether a query of the ideal world is a hash. -/
+def isDuplexHashQuery {A : Type} : (DuplexRomSpec Msg Dg A).Domain → Bool
+  | .inr (.inl _) => true
+  | _ => false
+
 /-! ## The simulator -/
 
 variable [SampleableType Dg] [SampleableType E] [SampleableType C]
