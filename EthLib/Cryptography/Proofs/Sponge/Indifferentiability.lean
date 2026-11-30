@@ -10,7 +10,7 @@ A game of cost `N` has advantage at most `N (N - 1) / (2 |S|) + (N^2 + N) / |C|`
 
 Here `S` is the set of sponge states and `C` the set of capacities.
 
-It is a version of Theorem 2 of [Bertoni et al., Eurocrypt 2008][sponge], §4.3, with one squeeze.
+It is a weaker version of Theorem 2 of [Bertoni et al., Eurocrypt 2008][sponge], §4.3, with one squeeze.
 
 Its simulator is simpler.
 
