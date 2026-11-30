@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.LazyRun.HonestRead
 public import
   EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.ScanSigner.InterpreterFacts
 
@@ -180,7 +181,9 @@ theorem interp_weight_mul_leW {α : Type} (computation : OracleComp (SourceCostS
 
 /-! ### Weighted payments -/
 
-/-- A digest query pays the current survival weight. -/
+/-- A digest query pays the current survival weight.
+
+An honest read pays nothing. -/
 noncomputable def wpays (state : DebtState D R ι) : (SourceCostSpec D R ι H).Domain → ℝ≥0∞
   | .inl (.inr (.inl bytes)) => if tg.digest bytes then weight tg initial state else 0
   | _ => 0
@@ -244,11 +247,19 @@ include hcompat htrunc
 
 /-- One step of the weighted saturation.
 
-A digest query frees the budget decrement times the current weight, and that pays the payment. -/
+A digest query frees the budget decrement times the current weight, and that pays the payment.
+
+A harmless honest read keeps the invariant and the mean weight, and pays nothing. -/
 theorem step_goodW (total : ℕ) (htotal : (total : ℝ) + 1 < spaceReal) (payment : ℝ≥0∞)
     (hpayment : ∀ probes remaining, probes + remaining + 1 ≤ total →
       payment ≤ budget probes remaining - budget probes (remaining + 1))
-    (input : (SourceCostSpec D R ι Empty).Domain) (state : DebtState D R ι) (probes remaining : ℕ)
+    (Free : D → Prop)
+    -- The class read for free is untargeted.
+    (hfree : ∀ bytes, Free bytes → tg.kind bytes = .none)
+    (input : (SourceCostSpec D R ι H).Domain)
+    -- If the query is an honest read, its raw input is harmless.
+    (hgood : HonestQueryGood Free initial model input)
+    (state : DebtState D R ι) (probes remaining : ℕ)
     (hinv : Inv tg initial state probes) (hcost : sourceCost input ≤ remaining)
     (hsum : probes + remaining ≤ total) :
     ∃ probes', probes' + (remaining - sourceCost input) ≤ total ∧
@@ -273,7 +284,14 @@ theorem step_goodW (total : ℕ) (htotal : (total : ℝ) + 1 < spaceReal) (payme
           rw [meanWeight, OracleComp.tsum_prEvent_pure_mul, mul_zero, add_zero]
           gcongr
           exact budget_le_of_le probes _ _ (Nat.sub_le _ _) (by linarith)
-      · exact honest.elim
+      -- a harmless honest read costs nothing, keeps the invariant and keeps the mean weight
+      · refine ⟨probes, by simp only [sourceCost]; omega, fun result hresult =>
+          inv_honest tg Free initial model honest state probes hinv hfree (hgood honest rfl)
+            result hresult, ?_⟩
+        change _ + payment * 0 ≤ _
+        rw [meanWeight_honest tg Free initial model honest state hinv.prepared hfree
+            (hgood honest rfl), mul_zero, add_zero]
+        simp only [sourceCost, Nat.sub_zero, le_refl]
   | inl input =>
       cases input with
       | inl draw =>
@@ -302,12 +320,12 @@ theorem step_goodW (total : ℕ) (htotal : (total : ℝ) + 1 < spaceReal) (payme
                   mul_zero, add_zero]
                 simp only [sourceCost, Nat.sub_zero, le_refl]
           | inl bytes =>
-              have hone : sourceCost (H := Empty) (D := D) (R := R) (ι := ι)
+              have hone : sourceCost (H := H) (D := D) (R := R) (ι := ι)
                   (.inl (.inr (.inl bytes))) = 1 := rfl
               rw [hone] at hcost ⊢
               obtain ⟨rest, rfl⟩ : ∃ rest, remaining = rest + 1 := ⟨remaining - 1, by omega⟩
               simp only [Nat.add_sub_cancel]
-              have hpays : wpays (H := Empty) tg initial state (.inl (.inr (.inl bytes))) =
+              have hpays : wpays (H := H) tg initial state (.inl (.inr (.inl bytes))) =
                   if tg.digest bytes then weight tg initial state else 0 := rfl
               rw [hpays]
               have hbudget : (probes + rest + 1 : ℝ) < spaceReal := by push_cast at hreal; linarith
@@ -403,11 +421,18 @@ The payment must fit in every budget decrement, and the total budget plus one mu
 
 Add the budget times the survival weight and the weighted payments.
 
-That sum is at most the expected final survival weight. -/
+That sum is at most the expected final survival weight.
+
+Each honest read must be harmless: unparsed, and prepared or in an untargeted free class. -/
 theorem saturationW (total : ℕ) (htotal : (total : ℝ) + 1 < spaceReal) (payment : ℝ≥0∞)
     (hpayment : ∀ probes remaining, probes + remaining + 1 ≤ total →
       payment ≤ budget probes remaining - budget probes (remaining + 1))
-    {α : Type} (computation : OracleComp (SourceCostSpec D R ι Empty) α) :
+    (Free : D → Prop)
+    -- The class read for free is untargeted.
+    (hfree : ∀ bytes, Free bytes → tg.kind bytes = .none)
+    {α : Type} (computation : OracleComp (SourceCostSpec D R ι H) α)
+    -- Every honest read of a run from a prepared state is harmless.
+    (hreads : HonestOkFrom Free initial model computation) :
     ∀ (remaining : ℕ) (state : DebtState D R ι) (probes : ℕ),
       Inv tg initial state probes → probes + remaining ≤ total →
       budget probes remaining * weight tg initial state +
@@ -424,11 +449,14 @@ theorem saturationW (total : ℕ) (htotal : (total : ℝ) + 1 < spaceReal) (paym
       linarith
   | query_bind input next ih =>
       intro remaining state probes hinv hsum
+      -- from a prepared state, the query is harmless and every continuation reads honestly
+      obtain ⟨hgood, hrest⟩ :=
+        honestOkFrom_step Free initial model input next state hinv.prepared hreads
       rw [wflag_query_bind, interp_query_bind]
       split_ifs with hcost
       · obtain ⟨probes', hsum', hsupport, hstep⟩ :=
           step_goodW tg initial model hcompat htrunc total htotal
-          payment hpayment input state probes remaining hinv hcost hsum
+          payment hpayment Free hfree input hgood state probes remaining hinv hcost hsum
         rw [OracleComp.tsum_prEvent_bind_mul]
         simp only [OracleComp.tsum_prEvent_map_mul]
         exact combine (costStep model input state) (fun result => weight tg initial result.2)
@@ -437,7 +465,8 @@ theorem saturationW (total : ℕ) (htotal : (total : ℝ) + 1 < spaceReal) (paym
           (fun result => ∑' out, Pr{let x ← (interp tg initial model (next result.1)
             (remaining - sourceCost input) result.2)}[x = out] *
                 weight tg initial out.2) _ payment _ _ hstep
-          fun result hresult => ih result.1 _ result.2 probes' (hsupport result hresult) hsum'
+          fun result hresult => ih result.1 (hrest result hresult) _ result.2 probes'
+            (hsupport result hresult) hsum'
       · rw [OracleComp.tsum_prEvent_pure_mul, mul_zero, add_zero]
         refine mul_le_of_le_one_left' (budget_le_one probes remaining ?_)
         have h : ((probes + remaining : ℕ) : ℝ) ≤ total := by exact_mod_cast hsum
@@ -448,14 +477,19 @@ theorem saturationW (total : ℕ) (htotal : (total : ℝ) + 1 < spaceReal) (paym
 theorem saturationW_start (total : ℕ) (htotal : (total : ℝ) + 1 < spaceReal) (payment : ℝ≥0∞)
     (hpayment : ∀ probes remaining, probes + remaining + 1 ≤ total →
       payment ≤ budget probes remaining - budget probes (remaining + 1))
-    {α : Type} (computation : OracleComp (SourceCostSpec D R ι Empty) α) (known : Knowledge ι) :
+    (Free : D → Prop)
+    -- The class read for free is untargeted.
+    (hfree : ∀ bytes, Free bytes → tg.kind bytes = .none)
+    {α : Type} (computation : OracleComp (SourceCostSpec D R ι H) α)
+    -- Every honest read of a run from a prepared state is harmless.
+    (hreads : HonestOkFrom Free initial model computation) (known : Knowledge ι) :
     budget 0 total + payment * wflag tg initial model computation total
         (DebtState.start initial known) ≤
       ∑' out, Pr{let x ← interp tg initial model computation total
                    (DebtState.start initial known)}[x = out] *
         weight tg initial out.2 := by
-  have h := saturationW tg initial model hcompat htrunc total htotal payment hpayment computation
-      total
+  have h := saturationW tg initial model hcompat htrunc total htotal payment hpayment Free hfree
+      computation hreads total
     (DebtState.start initial known) 0 (inv_start tg initial known) (by omega)
   rwa [weight_start, mul_one] at h
 

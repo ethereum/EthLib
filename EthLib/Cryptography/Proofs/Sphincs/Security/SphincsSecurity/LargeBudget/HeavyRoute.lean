@@ -154,7 +154,8 @@ theorem rest_boundH (hcompat : Compatible tg model)
           out] *
         weight tg initial out.2 :=
     saturationW_start tg initial model hcompat htrunc total htotal1 b0
-      (baselineW_payment total htotal2) (advProg parameter data M []) known
+      (baselineW_payment total htotal2) (fun _ => False) (fun _ h => h.elim)
+      (advProg parameter data M []) (honestOkFrom_of_isEmpty _ _ _) known
   set W := wflag tg initial model (advProg parameter data M []) total start with hW
   set E := ∑' out, Pr{let x ← interp tg initial model (advProg parameter data M []) total start}[x =
       out] *
