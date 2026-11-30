@@ -273,11 +273,9 @@ theorem foldlM_processDeposit_kept {before : fork < .hegota} {deposits : List De
     {first after : BeaconState preset fork}
     (computed : deposits.foldlM (processDeposit config checks before) first = .ok after) :
     BlockFrame first after ∧ ParticipationKeptBelow first after :=
-  foldlM_ok_invariant
-    (fun now : BeaconState preset fork => BlockFrame first now ∧ ParticipationKeptBelow first now)
-    (fun _ _ _ ⟨frame, below⟩ ok =>
-      ⟨frame.trans (frame_processDeposit ok), below.trans (flagsBelow_deposit ok)
-        frame.registryGrows⟩)
-    ⟨BlockFrame.refl first, ParticipationKeptBelow.refl first⟩ computed
+  foldlM_ok_rel (fun a b : BeaconState preset fork => BlockFrame a b ∧ ParticipationKeptBelow a b)
+    (fun a => ⟨BlockFrame.refl a, ParticipationKeptBelow.refl a⟩)
+    (fun one two => ⟨one.1.trans two.1, one.2.trans two.2 one.1.registryGrows⟩)
+    (fun _ _ _ ok => ⟨frame_processDeposit ok, flagsBelow_deposit ok⟩) computed
 
 end EthLib.Consensus

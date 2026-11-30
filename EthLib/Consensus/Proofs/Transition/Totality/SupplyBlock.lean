@@ -1052,14 +1052,13 @@ theorem foldlM_processDeposit_getTotalActiveBalance {before : fork < .hegota}
     {deposits : List Deposit} {a b : BeaconState preset fork}
     (computed : deposits.foldlM (processDeposit config checks before) a = .ok b) :
     getTotalActiveBalance b = getTotalActiveBalance a := by
-  obtain ⟨step, kept, grows⟩ := foldlM_ok_invariant
-    (fun now : BeaconState preset fork => ActiveStep a now ∧ EffectiveKept a now ∧
-      a.validators.data.size ≤ now.validators.data.size)
-    (fun _ _ _ ⟨step, kept, grows⟩ ok =>
-      ⟨step.trans (activeStep_processDeposit ok),
-        effectiveKept_trans kept (effectiveKept_processDeposit ok) grows,
-        Nat.le_trans grows (stepKeeps_processDeposit ok).1⟩)
-    ⟨ActiveStep.refl a, effectiveKept_refl a, Nat.le_refl _⟩ computed
+  obtain ⟨step, kept, grows⟩ := foldlM_ok_rel (fun a b : BeaconState preset fork =>
+      ActiveStep a b ∧ EffectiveKept a b ∧ a.validators.data.size ≤ b.validators.data.size)
+    (fun a => ⟨ActiveStep.refl a, effectiveKept_refl a, Nat.le_refl _⟩)
+    (fun one two => ⟨one.1.trans two.1, effectiveKept_trans one.2.1 two.2.1 one.2.2,
+      Nat.le_trans one.2.2 two.2.2⟩)
+    (fun _ _ _ ok => ⟨activeStep_processDeposit ok, effectiveKept_processDeposit ok,
+      (stepKeeps_processDeposit ok).1⟩) computed
   exact total_congr step kept
 
 end Totals

@@ -1231,13 +1231,11 @@ private theorem QueueAppend.foldlM {fork : Fork} {α ε : Type}
     (slots : ∀ s a t, step s a = .ok t → t.slot = s.slot)
     {items : List α} {s t : BeaconState preset fork}
     (ok : items.foldlM step s = .ok t) : QueueAppend s t := by
-  have both := foldlM_ok_invariant
-    (fun t => QueueAppend s t ∧ t.slot = s.slot)
-    (fun a item b prior ok =>
-      ⟨prior.1.trans (appends a item b ok) (by
-          simp only [getCurrentEpoch, prior.2]; exact UInt64.le_refl _),
-        (slots a item b ok).trans prior.2⟩)
-    ⟨.of_same (PartialsSame.refl s), rfl⟩ ok
+  have both := foldlM_ok_rel (fun a b => QueueAppend a b ∧ b.slot = a.slot)
+    (fun _ => ⟨.of_same (PartialsSame.refl _), rfl⟩)
+    (fun one two => ⟨one.1.trans two.1 (by
+        simp only [getCurrentEpoch, one.2]; exact UInt64.le_refl _), two.2.trans one.2⟩)
+    (fun a item b ok => ⟨appends a item b ok, slots a item b ok⟩) ok
   exact both.1
 
 private theorem partialWithdrawal_queueAppend {fork : Fork} {s t : BeaconState preset fork}

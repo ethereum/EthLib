@@ -247,10 +247,9 @@ private theorem ages_slashings {config : Config} {checks : SignatureChecks} {for
     Ages input turn := by
   rw [← Array.foldlM_toList] at proposersOk
   have proposedAges : Ages input proposed :=
-    foldlM_ok_invariant (Ages input) (fun _ _ _ before ok => before.trans
+    foldlM_ok_rel Ages (fun _ => Ages.of_validators rfl) Ages.trans (fun _ _ _ ok =>
       ⟨lives_processProposerSlashing ok, registryLifecycle_processProposerSlashing ok,
-        .of_frame (frame_processProposerSlashing ok).toFrame⟩)
-      (Ages.of_validators rfl) proposersOk
+        .of_frame (frame_processProposerSlashing ok).toFrame⟩) proposersOk
   exact foldlM_ok_invariant (Ages input) (fun _ _ _ before ok => before.trans
       ⟨lives_processAttesterSlashing ok, registryLifecycle_processAttesterSlashing ok,
         .of_frame (frame_processAttesterSlashing ok).toFrame⟩)
