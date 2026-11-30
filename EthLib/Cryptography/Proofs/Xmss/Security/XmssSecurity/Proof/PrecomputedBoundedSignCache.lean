@@ -147,21 +147,7 @@ theorem Concrete.precomputedSignBoundedAttempts_preserves_later_valid_other_enco
       rw [simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hmem
       obtain ⟨⟨attemptResult, attemptCache⟩, hattempt, hcontinue⟩ := hmem
       set randomness := base + BitVec.ofNat randomnessBits trial
-      have hroute :
-          simulateQ romImpl
-              (liftM (Concrete.precomputedSignAttempt secretKey leafIndex message randomness :
-                OracleComp HashSpec (Option Signature))) =
-            simulateQ randomOracle
-              (Concrete.precomputedSignAttempt secretKey leafIndex message randomness :
-                OracleComp HashSpec (Option Signature)) := by
-        change simulateQ (unifFwdImpl HashSpec + randomOracle)
-            (liftM (Concrete.precomputedSignAttempt secretKey leafIndex message randomness :
-              OracleComp HashSpec (Option Signature))) = _
-        exact QueryImpl.simulateQ_add_liftM_right (unifFwdImpl HashSpec)
-          (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp))
-          (Concrete.precomputedSignAttempt secretKey leafIndex message randomness :
-            OracleComp HashSpec (Option Signature))
-      rw [hroute] at hattempt
+      rw [lift_hash_romImpl] at hattempt
       cases attemptResult with
       | none =>
           have hattemptLeResult : attemptCache ≤ resultCache :=
@@ -250,21 +236,7 @@ theorem Concrete.precomputedSignBoundedAttempts_preserves_other_leafIndex_encodi
       rw [simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hmem
       obtain ⟨⟨attemptResult, attemptCache⟩, hattempt, hcontinue⟩ := hmem
       set randomness := base + BitVec.ofNat randomnessBits trial
-      have hroute :
-          simulateQ romImpl
-              (liftM (Concrete.precomputedSignAttempt secretKey leafIndex message randomness :
-                OracleComp HashSpec (Option Signature))) =
-            simulateQ randomOracle
-              (Concrete.precomputedSignAttempt secretKey leafIndex message randomness :
-                OracleComp HashSpec (Option Signature)) := by
-        change simulateQ (unifFwdImpl HashSpec + randomOracle)
-            (liftM (Concrete.precomputedSignAttempt secretKey leafIndex message randomness :
-              OracleComp HashSpec (Option Signature))) = _
-        exact QueryImpl.simulateQ_add_liftM_right (unifFwdImpl HashSpec)
-          (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp))
-          (Concrete.precomputedSignAttempt secretKey leafIndex message randomness :
-            OracleComp HashSpec (Option Signature))
-      rw [hroute] at hattempt
+      rw [lift_hash_romImpl] at hattempt
       have hattemptNone : attemptCache
           (Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput) =
             none := by

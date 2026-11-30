@@ -42,25 +42,7 @@ theorem Concrete.precomputedSignBoundedAttempts_run_succ_eq
           Concrete.precomputedSignBoundedAttemptsContinuation attempts (trial + 1) secretKey
             leafIndex message base) := by
   rw [Concrete.precomputedSignBoundedAttempts, simulateQ_bind, StateT.run_bind]
-  have hroute :
-      simulateQ romImpl
-          (liftM (Concrete.precomputedSignAttempt secretKey leafIndex message
-            (base + BitVec.ofNat randomnessBits trial) :
-            OracleComp HashSpec (Option Signature))) =
-        simulateQ randomOracle
-          (Concrete.precomputedSignAttempt secretKey leafIndex message
-            (base + BitVec.ofNat randomnessBits trial) :
-            OracleComp HashSpec (Option Signature)) := by
-    change simulateQ (unifFwdImpl HashSpec + randomOracle)
-        (liftM (Concrete.precomputedSignAttempt secretKey leafIndex message
-          (base + BitVec.ofNat randomnessBits trial) :
-          OracleComp HashSpec (Option Signature))) = _
-    exact QueryImpl.simulateQ_add_liftM_right (unifFwdImpl HashSpec)
-      (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp))
-      (Concrete.precomputedSignAttempt secretKey leafIndex message
-        (base + BitVec.ofNat randomnessBits trial) :
-        OracleComp HashSpec (Option Signature))
-  rw [hroute]
+  rw [lift_hash_romImpl]
   apply bind_congr
   intro result
   rcases result with ⟨result, resultCache⟩
