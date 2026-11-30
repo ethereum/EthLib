@@ -208,7 +208,7 @@ private theorem Moves.foldlM {α ε : Type} {step : BeaconState preset fork → 
     (each : ∀ a x b, step a x = .ok b → Moves config start ceiling 0 a b) {items : List α}
     {a b : BeaconState preset fork} (computed : items.foldlM step a = .ok b) :
     Moves config start ceiling 0 a b :=
-  (foldlM_ok_steps (Moves config start ceiling 0) Moves.refl Moves.trans₀ each computed).1
+  foldlM_ok_rel (Moves config start ceiling 0) Moves.refl Moves.trans₀ each computed
 
 /-- A step that keeps the slot and the queues, and keeps each validator or appends new ones.
 

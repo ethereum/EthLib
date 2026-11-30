@@ -541,8 +541,7 @@ private theorem Keeps.trans {first second third : BeaconState preset fork}
 private theorem Keeps.foldlM {α ε : Type} {step : BeaconState preset fork → α → Except ε _}
     (keeps : ∀ s x s', step s x = .ok s' → Keeps s s') {items : List α}
     (computed : items.foldlM step state = .ok after) : Keeps state after :=
-  foldlM_ok_invariant (Keeps state) (fun _ _ _ before ok => before.trans (keeps _ _ _ ok))
-    (Keeps.refl state) computed
+  foldlM_ok_rel Keeps Keeps.refl Keeps.trans keeps computed
 
 /-- A step that keeps the registry, the mixes, the attestations and the slot keeps them all. -/
 private theorem Keeps.of_eq (validators : after.validators = state.validators)

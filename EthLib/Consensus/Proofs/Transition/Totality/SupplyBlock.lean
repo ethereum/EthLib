@@ -940,7 +940,7 @@ private theorem Tail.trans {a b c : BeaconState preset fork} (one : Tail a b) (t
 private theorem Tail.foldlM {α ε : Type} {step : BeaconState preset fork → α → Except ε _}
     (each : ∀ a x b, step a x = .ok b → Tail a b) {items : List α}
     {a b : BeaconState preset fork} (computed : items.foldlM step a = .ok b) : Tail a b :=
-  (foldlM_ok_steps Tail Tail.refl Tail.trans each computed).1
+  foldlM_ok_rel Tail Tail.refl Tail.trans each computed
 
 private theorem Tail.of_flags {a b : BeaconState preset fork}
     (grows : a.validators.data.size ≤ b.validators.data.size) (kept : EffectiveKept a b)
@@ -1783,12 +1783,12 @@ private theorem attestationsStart_same {engine : ExecutionEngine preset fork}
     (fun _ voted => by
       obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
       exact Steady.of_validators (by rw [← rest]) (by rw [← rest]))
-  have proposed := (foldlM_ok_steps Steady Steady.refl Steady.trans (fun _ _ _ ok =>
+  have proposed := foldlM_ok_rel Steady Steady.refl Steady.trans (fun _ _ _ ok =>
     ⟨activeStep_processProposerSlashing ok, effectiveKept_proposerSlashing ok,
-      (sameSizes_processProposerSlashing ok).1⟩) proposers).1
-  have slashed := (foldlM_ok_steps Steady Steady.refl Steady.trans (fun _ _ _ ok =>
+      (sameSizes_processProposerSlashing ok).1⟩) proposers
+  have slashed := foldlM_ok_rel Steady Steady.refl Steady.trans (fun _ _ _ ok =>
     ⟨activeStep_processAttesterSlashing ok, effectiveKept_attesterSlashing ok,
-      (sameSizes_processAttesterSlashing ok).1⟩) slashings).1
+      (sameSizes_processAttesterSlashing ok).1⟩) slashings
   refine ⟨head.trans (proposed.trans slashed), ?_⟩
   exact (flags_operationsInput started).trans <|
     (ParticipationKept.foldlM (fun _ _ _ ok => flags_proposerSlashing ok) proposers).trans

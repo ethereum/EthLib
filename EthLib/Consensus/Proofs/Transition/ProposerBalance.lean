@@ -52,8 +52,7 @@ private theorem BalanceRises.foldlM {index : Nat} {α ε : Type}
     {step : BeaconState preset fork → α → Except ε (BeaconState preset fork)}
     (each : ∀ s x t, step s x = .ok t → BalanceRises index s t) {items : List α}
     (computed : items.foldlM step state = .ok after) : BalanceRises index state after :=
-  (foldlM_ok_steps (BalanceRises index) (BalanceRises.refl index) BalanceRises.trans each
-    computed).1
+  foldlM_ok_rel (BalanceRises index) (BalanceRises.refl index) BalanceRises.trans each computed
 
 /-- A state keeps each of its balances. -/
 private theorem BalanceStays.refl (index : Nat) (state : BeaconState preset fork) :
@@ -256,12 +255,12 @@ theorem processOperations_balance {body : BeaconBlockBody preset fork} {parentSl
           (unslashedByAttesters slashing (Array.mem_toList_iff.mp member))))
         (BalanceRises.refl index slashed) attestersOk,
       BalanceRises.foldlM (fun _ _ _ ok => balanceRises_processAttestation ok index) attestedOk, ?_⟩
-    have frame := (foldlM_ok_steps Frame Frame.refl Frame.trans
-      (fun _ _ _ ok => (frame_processProposerSlashing ok).toFrame) proposersOk).1.trans <|
-      (foldlM_ok_steps Frame Frame.refl Frame.trans
-        (fun _ _ _ ok => (frame_processAttesterSlashing ok).toFrame) attestersOk).1.trans
-      (foldlM_ok_steps Frame Frame.refl Frame.trans
-        (fun _ _ _ ok => frame_processAttestation ok) attestedOk).1
+    have frame := (foldlM_ok_rel Frame Frame.refl Frame.trans
+      (fun _ _ _ ok => (frame_processProposerSlashing ok).toFrame) proposersOk).trans <|
+      (foldlM_ok_rel Frame Frame.refl Frame.trans
+        (fun _ _ _ ok => (frame_processAttesterSlashing ok).toFrame) attestersOk).trans
+      (foldlM_ok_rel Frame Frame.refl Frame.trans
+        (fun _ _ _ ok => frame_processAttestation ok) attestedOk)
     exact frame.pubkeysPrefix
   unfold processOperations at computed
   split at computed

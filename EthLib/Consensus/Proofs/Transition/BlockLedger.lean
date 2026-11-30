@@ -1302,10 +1302,8 @@ private theorem Ledger.foldlM {α ε : Type}
     {step : BeaconState preset fork → α → Except ε (BeaconState preset fork)} {items : List α}
     (kept : ∀ u x u', step u x = .ok u' → Ledger u u' ∅ ∅ 0 0 0)
     (computed : items.foldlM step s = .ok t) : Ledger s t ∅ ∅ 0 0 0 :=
-  foldlM_ok_invariant (fun u => Ledger s u ∅ ∅ 0 0 0)
-    (fun _ _ _ before ok => by
-      simpa only [Finset.empty_union, add_zero] using before.trans (kept _ _ _ ok))
-    (Ledger.refl s) computed
+  foldlM_ok_rel (fun u v => Ledger u v ∅ ∅ 0 0 0) Ledger.refl
+    (fun one two => by simpa only [Finset.empty_union, add_zero] using one.trans two) kept computed
 
 theorem ledger_processBlsToExecutionChanges {body : BeaconBlockBody preset fork}
     (computed : processBlsToExecutionChanges config checks s body = .ok t) :

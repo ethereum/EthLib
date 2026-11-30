@@ -343,10 +343,10 @@ private theorem block_backed {fork : Fork} {state after : BeaconState preset for
     proposersOk).trans (BlockFrame.foldlM (fun _ _ _ ok => frame_processAttesterSlashing ok)
       attestersOk)).pubkeysPrefix
   have size : slashed.validators.data.size = state.validators.data.size := by
-    rw [(foldlM_ok_steps SameSizes SameSizes.refl SameSizes.trans
-        (fun _ _ _ ok => sameSizes_processAttesterSlashing ok) attestersOk).1.1,
-      (foldlM_ok_steps SameSizes SameSizes.refl SameSizes.trans
-        (fun _ _ _ ok => sameSizes_processProposerSlashing ok) proposersOk).1.1, sizeInput]
+    rw [(foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
+        (fun _ _ _ ok => sameSizes_processAttesterSlashing ok) attestersOk).1,
+      (foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
+        (fun _ _ _ ok => sameSizes_processProposerSlashing ok) proposersOk).1, sizeInput]
   -- The evidence of the block names validators before it, whose keys the block keeps.
   have slashedBacked : SlashedBacked evidence slashed :=
     .of_flags (origin := state) Named kept
