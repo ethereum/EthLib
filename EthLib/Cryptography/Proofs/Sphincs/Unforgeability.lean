@@ -2,6 +2,7 @@ module
 
 public import EthLib.Cryptography.Proofs.Sphincs.Unforgeability.Bridge.AdversaryCalls
 public import EthLib.Cryptography.Proofs.Sphincs.Unforgeability.Bridge.SearchGame
+public import EthLib.Cryptography.Proofs.Sphincs.Unforgeability.Bridge.VerifyCalls
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.Main
 
 /-!

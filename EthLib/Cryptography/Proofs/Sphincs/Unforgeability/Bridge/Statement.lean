@@ -30,6 +30,11 @@ open HashSig (HashSpec OracleWorld)
 /-- `H` in the game: a query to the random oracle. -/
 abbrev H : ByteArray → OracleComp HashSpec (Vector UInt8 32) := queryH
 
+/-- The game's hash makes one oracle call, on every path. -/
+theorem isTotalQueryBound_H (x : ByteArray) : OracleComp.IsTotalQueryBound (H x) 1 :=
+  (OracleComp.isQueryBound_map_iff _ _ _ _ _).2
+    ((OracleComp.isQueryBound_query_iff _ _ _ _).2 Nat.one_pos)
+
 /-- The signing oracle answers a message with a signature, or nothing when signing fails.
 
 The signer is stateless and deterministic, so a request is the message alone. -/
