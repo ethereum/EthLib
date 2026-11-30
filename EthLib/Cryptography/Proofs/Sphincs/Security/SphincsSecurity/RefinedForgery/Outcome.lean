@@ -238,33 +238,4 @@ theorem stopped_le_interp_exposeVWith {H : Type} [HonestReads H HashInput]
 
 end Signer
 
-set_option maxRecDepth 100000 in
-/-- The same bound holds against the counted signer, for knowledge drawn by above-word exposure.
-
-It assumes a positive kept height of the top layer and a budget below `2^256`. -/
-theorem stopped_le_interp_exposeV (hb : 0 < keptHeight topLayer) (adversary : Adversary) (q : ℕ)
-    (hq : q < 2 ^ 256)
-    (parameterOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
-    (remaining : RemainingOutputs) (steps : Message → Randomness)
-    (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
-    (hprepared : prepared ∈ support (preparation parameterOutput fixed highs remaining))
-    (tg : Targeting HashInput HashOutput Coordinate) (known : Knowledge Coordinate)
-    (hk : known ∈ support (exposeR (aboveList (truncateHash parameterOutput) prepared.1)
-      (knownOf (truncateHash parameterOutput) fixed))) :
-    Pr{let x ← (HiddenOutside.stoppedExperiment (sampleModel parameterOutput highs)
-        (erase (trace (richProgram (internalize adversary) q (truncateHash parameterOutput)
-          (sampleData parameterOutput fixed highs remaining steps))))
-        known prepared.2)}[(HiddenReveal.StopOr RichWin) x] ≤
-      Pr{let x ← (interp tg prepared.2 (sampleModel parameterOutput highs)
-          (costGameX (truncateHash parameterOutput)
-              (sampleData parameterOutput fixed highs remaining steps)
-            (internalize adversary)) q (DebtState.start prepared.2 known) >>=
-          fun result => (fun table => (table, result)) <$>
-                          completion result.2.known)}[CorrectGuess x.1 x.2.2 ∨
-          badAV parameterOutput fixed highs remaining prepared.1 x.1
-            (((x.2.1.1, x.2.1.2.1), x.2.1.2.2.1), x.2.2.cache)] :=
-  stopped_le_interp_exposeVWith signCostSource adversary q
-    (win_implies_badA hb adversary q hq) parameterOutput fixed highs remaining steps prepared
-    hprepared tg known hk
-
 end SphincsSecurity.Security.ForsPotential

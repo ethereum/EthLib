@@ -10,7 +10,7 @@ The honest signer runs the counted signer with free hash reads.
 
 Each honest run projects onto a counted run, so the counted signing bounds hold for it.
 
-The one-coin potential therefore holds against the honest signer.
+So an honest signing call on a fresh message pays the one-coin potential.
 -/
 
 @[expose] public section
@@ -60,35 +60,5 @@ theorem goodO_honestSign (Lmax : ℕ)
   · exact le_of_eq (hsum budget s (fun p => G (p.1.1, p.2)))
 
 end HonestSign
-
-section HonestInduction
-
-variable (parameter : PublicParameter) (data : PublicData) (wbar b0 : ℝ≥0∞)
-    (Fail : Finset (Fin (2 ^ subtreeHeight)))
-  (Qtot Lmax : ℕ) {A : Type} (tg : Targeting HashInput HashOutput Coordinate)
-  (initial : HiddenOutside.Cache HashInput HashOutput)
-      (model : HiddenRows.Model HashInput HashOutput A Coordinate)
-
-/-- The one-coin potential holds against the honest signer.
-
-The adversary never repeats a message. -/
-theorem goodO_advProgWith_honestSignCostSource
-    (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
-    (hdigest : ∀ p call, tg.digest (pblk parameter data p call))
-    (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
-    (hfail : ∀ m ρ digest budget (s1 : State), Prepared initial s1 →
-      ∀ out ∈ support (interp tg initial model (finishRest parameter data m ρ digest) budget s1),
-        out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fail)
-    {Cmax : ℕ} (hfair : FairS wbar Cmax Lmax) (hQ : Qtot ≤ Cmax) :
-    ∀ (M : OracleComp (OracleWorld + SigningSpec) Forgery) (L : QueryLog SigningSpec),
-      NoRepeat M (L.map Sigma.fst) →
-        GoodO parameter data wbar b0 Fail Qtot Lmax tg initial model L
-            (advProgWith parameter data (honestSignCostSource parameter data) M L) :=
-  goodO_advProgWith parameter data wbar b0 Fail Qtot Lmax tg initial model _
-    (fun L m hm _ h => goodO_honestSign tg initial model parameter data wbar b0 Fail Qtot m Lmax
-      hparse hkind hfail hfair.le_one L hm _ h)
-    hparse hdigest hkind hfair hQ
-
-end HonestInduction
 
 end SphincsSecurity.Security.ForsPotential

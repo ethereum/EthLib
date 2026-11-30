@@ -183,23 +183,4 @@ theorem seedFree_le_prep (adversary : Adversary) (q : Nat) (steps : Message → 
               prepared.2)}[(HiddenReveal.StopOr RichWin) x] :=
   seedFree_le_prepWith signCostSource adversary q steps (onlyShort_richProgram adversary q)
 
-/-- The seed-free win is at most the win in the stopped prepared world.
-
-In that world, the chain values above the words are exposed. -/
-theorem seedFree_le_exposeP (adversary : Adversary) (q : Nat) (steps : Message → Randomness) :
-    Pr{let x ← seedFreeExperiment (internalize adversary) q steps}[Win x] ≤
-      Pr{let x ← (do
-        let parameterOutput ← $ᵗ HashOutput
-        let fixed ← $ᵗ HiddenGraph.Table
-        let highs ← $ᵗ CoordinateHighs
-        let remaining ← $ᵗ RemainingOutputs
-        let prepared ← preparation parameterOutput fixed highs remaining
-        let known ← exposeR (aboveList (truncateHash parameterOutput) prepared.1)
-          (knownOf (truncateHash parameterOutput) fixed)
-        HiddenOutside.stoppedExperiment (sampleModel parameterOutput highs)
-          (erase (trace (richProgram (internalize adversary) q (truncateHash parameterOutput)
-            (sampleData parameterOutput fixed highs remaining steps))))
-          known prepared.2)}[(HiddenReveal.StopOr RichWin) x] :=
-  seedFree_le_exposePWith signCostSource adversary q steps (onlyShort_richProgram adversary q)
-
 end SphincsSecurity.Security.HiddenBridge
