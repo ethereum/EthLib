@@ -12,15 +12,25 @@ The definition is inspired by Definition 8 of [Hofheinz et al.](https://eprint.i
 
 namespace EthLib.Cryptography.Aggregation
 
-/-- Signing correctness: an honest signature verifies for its claim, for every kind of key. -/
-def SigningCorrect (S : Scheme) : Prop :=
-  ∀ (kind : S.KeyKind) (input : S.KeyGenInput kind) (ctx : S.SignContext) (m : S.Message),
+/-- Stateless signing correctness: an honest stateless signature verifies for its claim. -/
+def StatelessSigningCorrect (S : Scheme) : Prop :=
+  ∀ (seed : S.StatelessSeed) (m : S.Message),
     -- Read the public parameters once, and pass the same value to every algorithm.
     let par := S.setup
-    -- Generate a key pair of any kind from any input.
-    let (pk, sk) := S.gen par kind input
-    -- Sign the message in the context, then check the signature against its one claim.
-    S.verify par [(pk, ctx, m)] (S.sign par sk ctx m) = true
+    -- Generate a stateless key pair from any seed.
+    let (pk, sk) := S.genStateless par seed
+    -- Sign the message, then check the signature against its one claim.
+    S.verify par [.stateless pk m] (S.signStateless par sk m) = true
+
+/-- Epoch-based signing correctness: an honest signature for an epoch verifies for its claim. -/
+def EpochSigningCorrect (S : Scheme) : Prop :=
+  ∀ (seed : S.EpochSeed) (epoch : S.Epoch) (m : S.Message),
+    -- Read the public parameters once, and pass the same value to every algorithm.
+    let par := S.setup
+    -- Generate an epoch-based key pair from any seed.
+    let (pk, sk) := S.genEpochBased par seed
+    -- Sign the message for any epoch, then check the signature against its one claim.
+    S.verify par [.epochBased pk epoch m] (S.signForEpoch par sk epoch m) = true
 
 /-- Aggregation correctness: valid inputs give a signature that verifies for their union.
 
@@ -31,7 +41,8 @@ def AggregationCorrect (S : Scheme) : Prop :=
     let par := S.setup
     -- Every input verifies for its claims:
     -- - a fresh signature comes with its one claim;
-    -- - an earlier aggregate comes with all its claims, whoever built it.
+    -- - an earlier aggregate comes with all its claims, whoever built it;
+    -- - stateless and epoch-based claims may mix.
     (∀ cs σ, (cs, σ) ∈ inputs → S.verify par cs σ = true) →
     -- The list to verify holds each claim once, for example:
     -- - a signature on claim 1, and earlier aggregates over 1, 2 and over 2, 3;
@@ -45,8 +56,8 @@ def AggregationCorrect (S : Scheme) : Prop :=
     -- Aggregation always returns a signature, and that signature verifies for the union.
     S.verify par claims (S.aggregate par inputs) = true
 
-/-- Correctness of an aggregation scheme: signing and aggregation are both correct. -/
+/-- Correctness of an aggregation scheme: both kinds of signing and aggregation are correct. -/
 def Correct (S : Scheme) : Prop :=
-  SigningCorrect S ∧ AggregationCorrect S
+  StatelessSigningCorrect S ∧ EpochSigningCorrect S ∧ AggregationCorrect S
 
 end EthLib.Cryptography.Aggregation
