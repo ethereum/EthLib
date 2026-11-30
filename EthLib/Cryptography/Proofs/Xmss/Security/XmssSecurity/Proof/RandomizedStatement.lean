@@ -34,7 +34,7 @@ theorem lift_hash_romImpl {α : Type} (c : OracleComp HashSpec α) :
     simulateQ romImpl (liftM c : OracleComp OracleWorld α) = simulateQ randomOracle c :=
   QueryImpl.simulateQ_add_liftM_right _ _ c
 
-/-- Running a lifted sampling computation in the random-oracle world returns its sample.
+/-- The random oracle runs a lifted sampling computation as that computation runs.
 
 The hash cache is unchanged. -/
 theorem lift_sample_romImpl {α : Type} (c : ProbComp α) (cache : QueryCache HashSpec) :
