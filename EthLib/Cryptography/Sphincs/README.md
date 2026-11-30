@@ -15,7 +15,7 @@ The bottom one-time key signs the FORS public key, the middle key signs the bott
 The top tree's root is `PK.root`.
 
 A public key is `PK.seed | PK.root`, 32 bytes, and a signature is 7740 bytes.
-Verification costs a constant 515 Keccak-f[1600] permutations.
+Verification costs at most 515 Keccak-f[1600] permutations.
 
 ## Source
 
@@ -84,7 +84,7 @@ The secret key is the 32-byte `SK.seed`, and everything else derives from it.
 So the exports of `keyGen` and `sign` take the seed and rebuild what they need on each call.
 `keyGen` builds the top tree, which means `2^10` one-time keys and 271,361 Keccak-f[1600] permutations.
 `sign` builds the top tree, the FORS instance and both lower trees once each, and searches three counters.
-`verify` makes 515 Keccak-f[1600] permutations.
+`verify` makes at most 515 Keccak-f[1600] permutations.
 
 Never sign more than `2^30` messages with one key.
 The digest picks a FORS instance at random, so instances are reused, and each signature from an instance weakens it.
@@ -165,11 +165,17 @@ Definitions that derive a secret take the derivation function as an argument too
   A signature that verifies is checked with exactly 491 calls (`length_verifyQueries_of_verify`).
   When a fixed function answers the oracle, verification computes EthLib's verification with that function as its hash (`evalWithAnswerFn_verifyWith`).
   Two answer functions that agree on the inputs verification hashes give the same verdict (`verifyWith_congr`).
+- The permutations of key generation, signing and verification (`QueryBound.lean`).
+  With each call of `H` charged the Keccak-f[1600] permutations of its input, key generation is charged 271,361 (`isChargeBound_keyGenWith_permutations`).
+  Signing is charged `481350 + 3 * 2^32`, which counts every counter of the three searches (`isChargeBound_signWith_permutations`).
+  Verification is charged at most 515 (`isChargeBound_verifyWith_permutations`).
+  The bounds hold on every path.
+  The inputs have fixed lengths, for example 44 bytes for the key expansion and 93 for `PRF_msg` (`size_expandInput`, `size_randomizerInput`).
 - The hash calls of key generation and signing (`Unforgeability/HonestQueries.lean`).
   Key generation, signing and verification commute with every map of monads that keeps `pure` and `bind` (`keyGenWith_map_monad`, `signWith_map_monad`).
   Outside the derivations from the seed and the two calls of `H_msg`, every call hashes at an address of another type, with a payload of at least 16 bytes (`signDerived_isQueryBoundP_zero`, `publicKeyOf_isQueryBoundP_zero`, `verifyWith_isQueryBoundP_zero`).
   The lemmas for one layer take each key's encodings as a separate hypothesis, since a key's search queries its own (`EncodingAvoids`).
-  So in the game, key generation and each signing request make at most two 44-byte queries, those of the key expansion of `SK.seed` (`keyGenWith_H_isQueryBoundP_seedLength`, `signWith_H_isQueryBoundP_seedLength`, `size_expandInput`).
+  So in the game, key generation and each signing request make at most two 44-byte queries, those of the key expansion of `SK.seed` (`keyGenWith_H_isQueryBoundP_seedLength`, `signWith_H_isQueryBoundP_seedLength`).
 - Unforgeability in the random oracle model (`Unforgeability.lean`).
   Take an adversary that makes at most `2^30` signing requests and whose experiment makes at most `q >= 1` hash calls.
   The count `q` includes the calls of key generation, of every signing request and of the final verification.

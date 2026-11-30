@@ -77,7 +77,7 @@ def layerRoot (pkSeed : PkSeed) (layer : Layer) (idx : Nat) (msg : Digest)
 
 A layer that fails ends verification, before any later hash call.
 
-It costs a constant 515 permutations of Keccak-f[1600], whatever the message.
+It costs at most 515 permutations of Keccak-f[1600], whatever the message.
 
 Nothing here needs to be constant time: every value it reads is public.
 

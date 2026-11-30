@@ -345,6 +345,7 @@ Not yet released.
 - In Lean, `DirectSafety.twoRunsForgeAdvantage_le_coCdhAdvantage` (`Consensus/Proofs/DirectSafety/SignedForgery.lean`) bounds a forged header call of two runs against `n` honest keys by `n * q` times a co-CDH solver ([#3433](https://github.com/ethereum/EthLib/issues/3433)).
   `Security.multiByteForgeAdvantage_le_coCdhAdvantage` (`Cryptography/Proofs/Bls/Security/MultiKeyBytes.lean`) carries the BLS bound against `n` keys to EthLib's bytes.
   `DirectSafety.exists_wins_of_not_bls_verifySoundOn` shows that a failure of the assumption on the header calls of signed direct safety is a winning call.
+- In Lean, `Sphincs.isChargeBound_keyGenWith_permutations`, `isChargeBound_signWith_permutations` and `isChargeBound_verifyWith_permutations` (`Cryptography/Proofs/Sphincs/QueryBound.lean`) bound the Keccak-f[1600] permutation calls of leanSPHINCS key generation, signing and verification by 271361, `481350 + 3 * 2^32` and 515, on every path.
 - In Lean, `Sphincs.Unforgeability.Bridge.stronglyUnforgeable` (`Cryptography/Proofs/Sphincs/Unforgeability.lean`) bounds a leanSPHINCS forgery by `(q + 264684) / 2^127`, where `q` counts only the adversary's own hash calls.
 - In Lean, `Xmss.Unforgeability.stronglyUnforgeable` (`Cryptography/Proofs/Xmss/Unforgeability/AdversaryBudget.lean`) bounds an XMSS forgery by `(qH + 318) / 2^127` ([#3373](https://github.com/ethereum/EthLib/issues/3373)).
   The forger makes at most `qH` calls of `H` and at most `2^32` signing requests, and the requests cost nothing in the bound.
