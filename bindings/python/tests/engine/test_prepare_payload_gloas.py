@@ -1,11 +1,13 @@
 """The forkchoice update of an honest proposer from Gloas, on the store of a fork choice case."""
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 from ruamel.yaml import YAML
 
 from ethlib import consensus, engine
+from ethlib.consensus import ForkChoiceStep
 from ethlib.networking import snappy
 from raising import raises
 
@@ -63,9 +65,11 @@ def payload_hashes(fork: str) -> tuple[bytes, bytes]:
     return signed[payload : payload + 32], signed[block_hash : block_hash + 32]
 
 
-def steps(fork: str, envelope: bool = True, tick: int = 2 * SECONDS_PER_SLOT) -> list:
+def steps(
+    fork: str, envelope: bool = True, tick: int = 2 * SECONDS_PER_SLOT
+) -> list[ForkChoiceStep]:
     """The block of slot 1, its payload if asked, then a tick to a later slot."""
-    taken = [
+    taken: list[ForkChoiceStep] = [
         ("tick", SECONDS_PER_SLOT),
         ("block", _read(fork, _file(fork, "block"))),
     ]
@@ -87,10 +91,10 @@ def prepare(
     fork: str,
     status: int,
     state: bytes | None = None,
-    taken: list | None = None,
+    taken: list[ForkChoiceStep] | None = None,
     root: bytes | None = None,
     custody_columns: bytes | None = None,
-) -> dict:
+) -> dict[str, Any]:
     """The update of a proposer on the store of the case, with the defaults of the case."""
     return engine.prepare_execution_payload_gloas(
         "minimal",
@@ -112,7 +116,7 @@ def _hex(data: bytes) -> str:
     return "0x" + data.hex()
 
 
-def check_update(fork: str, update: dict, head: bytes) -> None:
+def check_update(fork: str, update: dict[str, Any], head: bytes) -> None:
     """Compare an update with the values worked out from the guide, and the length of the mix."""
     genesis_time = int.from_bytes(_read(fork, "anchor_state")[:8], "little")
     # The store finalizes only its anchor, so the export of a store gives the hash of that block.

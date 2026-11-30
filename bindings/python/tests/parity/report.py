@@ -3,26 +3,108 @@
 import json
 import os
 from collections import Counter, defaultdict
+from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING, TypedDict
+
+# The report module also loads by path, from scripts/merge_parity.py, where pytest may be absent.
+if TYPE_CHECKING:
+    import pytest
 
 # The environment variable that names the Markdown file of the report.
 ENVIRONMENT = "ETHLIB_PARITY_REPORT"
 # The environment variable that names the JSON file of the counts, which shards merge.
 DATA = "ETHLIB_PARITY_DATA"
 
+
+class Row(TypedDict):
+    """The catalogue of a row: its rank, its cases, how many run, and the plans for the others."""
+
+    rank: int
+    cases: int
+    runnable: int
+    plan: str
+
+
+class Counts(TypedDict):
+    """The counts of one shard: the catalogue of each row, and the outcomes of its run cases."""
+
+    catalogue: Mapping[str, Row]
+    outcomes: Mapping[str, Mapping[str, int]]
+
+
 # The outcome of each run case, and the catalogue of each suite, as the tests record them.
-_outcomes: dict[str, Counter] = defaultdict(Counter)
-_catalogue: dict[str, dict] = {}
+_outcomes: dict[str, Counter[str]] = defaultdict(Counter)
+_catalogue: dict[str, Row] = {}
 
 
-def record(report) -> None:
+def _count(row: Mapping[object, object], name: str) -> int:
+    """A count of a catalogue row or of the outcomes of a row; another value raises TypeError."""
+    value = row.get(name)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"expected an integer {name}, got {value!r}")
+    return value
+
+
+def _row(value: object) -> Row:
+    """A row of the catalogue that a parity test records; any other shape raises TypeError."""
+    if not isinstance(value, dict):
+        raise TypeError(f"expected a catalogue row, got {value!r}")
+    plan = value.get("plan")
+    if not isinstance(plan, str):
+        raise TypeError(f"expected a plan in a catalogue row, got {plan!r}")
+    rank, cases, runnable = (_count(value, name) for name in ("rank", "cases", "runnable"))
+    return {"rank": rank, "cases": cases, "runnable": runnable, "plan": plan}
+
+
+def _rows(rows: object) -> dict[str, Row]:
+    """The rows of a catalogue, each by its name; any other shape raises TypeError."""
+    if not isinstance(rows, dict):
+        raise TypeError(f"expected the catalogue as a JSON object, got {rows!r}")
+    catalogue: dict[str, Row] = {}
+    for row, value in rows.items():
+        if not isinstance(row, str):
+            raise TypeError(f"expected the name of a catalogue row, got {row!r}")
+        catalogue[row] = _row(value)
+    return catalogue
+
+
+def _catalogue_of(text: object) -> dict[str, Row]:
+    """The catalogue that a parity test records as JSON; any other shape raises TypeError."""
+    if not isinstance(text, str):
+        raise TypeError(f"expected the catalogue as JSON text, got {text!r}")
+    return _rows(json.loads(text))
+
+
+def _counts(value: object) -> Counts:
+    """The counts of one shard, as its JSON file holds them; any other shape raises TypeError."""
+    if not isinstance(value, dict):
+        raise TypeError(f"expected the counts of a shard, got {value!r}")
+    outcomes = value.get("outcomes")
+    if not isinstance(outcomes, dict):
+        raise TypeError(f"expected the outcomes of a shard, got {outcomes!r}")
+    done: dict[str, dict[str, int]] = {}
+    for row, counts in outcomes.items():
+        if not isinstance(row, str) or not isinstance(counts, dict):
+            raise TypeError(f"expected the outcomes of a row by its name, got {row!r}: {counts!r}")
+        done[row] = {}
+        for outcome in counts:
+            if not isinstance(outcome, str):
+                raise TypeError(f"expected the name of an outcome, got {outcome!r}")
+            done[row][outcome] = _count(counts, outcome)
+    return {"catalogue": _rows(value.get("catalogue")), "outcomes": done}
+
+
+def record(report: "pytest.TestReport") -> None:
     """Count the outcome of one test report of a parity test."""
     properties = dict(report.user_properties)
     if "parity catalogue" in properties and report.when == "call":
-        _catalogue.update(json.loads(properties["parity catalogue"]))
+        _catalogue.update(_catalogue_of(properties["parity catalogue"]))
     row = properties.get("parity row")
     if row is None:
         return
+    if not isinstance(row, str):
+        raise TypeError(f"expected the parity row as text, got {row!r}")
     if report.when == "call" and report.passed:
         _outcomes[row]["passed"] += 1
     elif report.when == "call" and report.skipped and hasattr(report, "wasxfail"):
@@ -40,7 +122,7 @@ def markdown() -> str:
     lines = ["# Parity with the official test suites", ""]
     lines.append("A case passes, disagrees for a listed reason, fails, or waits for a runner.")
     lines.append("")
-    by_suite = defaultdict(list)
+    by_suite: defaultdict[str, list[str]] = defaultdict(list)
     order = sorted(_catalogue, key=lambda row: (row.split(" ")[:2], _catalogue[row]["rank"], row))
     for row in order:
         by_suite[row.split(" ")[0]].append(row)
@@ -61,7 +143,7 @@ def markdown() -> str:
                 f"{done['disagreed']} | {done['failed']} | {waiting} | "
                 f"{_percent(done['passed'], entry['cases'])} | {entry['plan'] or ''} |"
             )
-        total = Counter()
+        total: Counter[str] = Counter()
         for row in rows:
             total.update({"cases": _catalogue[row]["cases"], **_outcomes[row]})
         lines += [
@@ -74,19 +156,19 @@ def markdown() -> str:
     return "\n".join(lines)
 
 
-def merge(shards: list[dict]) -> list[str]:
+def merge(shards: Sequence[object]) -> list[str]:
     """Add the counts of the shards of one run, and list each row whose outcomes miss its count."""
     _catalogue.clear()
     _outcomes.clear()
     problems = []
-    for counts in shards:
+    for counts in map(_counts, shards):
         if _catalogue and counts["catalogue"] != _catalogue:
             problems.append("the shards hold different catalogues")
         _catalogue.update(counts["catalogue"])
         for row, done in counts["outcomes"].items():
             _outcomes[row].update(done)
     for row in sorted(set(_catalogue) | set(_outcomes)):
-        runnable = _catalogue.get(row, {}).get("runnable", 0)
+        runnable = _catalogue[row]["runnable"] if row in _catalogue else 0
         ran = sum(_outcomes[row].values())
         if ran != runnable:
             problems.append(f"{row}: {ran} outcomes for {runnable} runnable cases")
@@ -97,11 +179,11 @@ def write() -> None:
     """Write the report to the file that `ETHLIB_PARITY_REPORT` names, and to the job summary."""
     if not _catalogue:
         return
-    if path := os.environ.get(DATA):
+    if path := os.environ.get(DATA, ""):
         counts = {"catalogue": _catalogue, "outcomes": _outcomes}
         Path(path).write_text(json.dumps(counts, sort_keys=True), encoding="utf-8")
     text = markdown()
     for variable in (ENVIRONMENT, "GITHUB_STEP_SUMMARY"):
-        if path := os.environ.get(variable):
+        if path := os.environ.get(variable, ""):
             with Path(path).open("a", encoding="utf-8") as out:
                 out.write(text + "\n")

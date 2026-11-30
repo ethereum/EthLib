@@ -8,7 +8,6 @@
 
 import json
 import re
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -16,12 +15,9 @@ import pytest
 from ethlib import engine
 from raising import raises
 
-_DIR = Path(__file__).resolve().parents[4] / "tests" / "engine"
-[EXAMPLE] = [
-    case
-    for case in json.loads((_DIR / "openrpc.json").read_text())
-    if case["method"] == "engine_exchangeCapabilities"
-]
+from .cases import openrpc_examples
+
+[EXAMPLE] = [case for case in openrpc_examples() if case.method == "engine_exchangeCapabilities"]
 CAPABILITIES = "engine_exchangeCapabilities"
 CLIENT_VERSION = "engine_getClientVersionV1"
 
@@ -66,7 +62,7 @@ def _client_version(params: list[Any]) -> list[dict[str, Any]]:
 def test_example_shape() -> None:
     """The request of the example gets a list of versioned names without the method itself."""
     # The example result lists another program's methods, so only its shape is checked.
-    result = engine.exchange_capabilities(CAPABILITIES, EXAMPLE["params"])
+    result = engine.exchange_capabilities(CAPABILITIES, EXAMPLE.params)
     assert all(_VERSIONED.fullmatch(name) for name in result)
     assert len(set(result)) == len(result)
     assert CAPABILITIES not in result
@@ -79,7 +75,7 @@ def test_answer() -> None:
         for method, last in _DEFINED.items()
         for version in range(1, last + 1)
     ]
-    assert engine.exchange_capabilities(CAPABILITIES, EXAMPLE["params"]) == expected
+    assert engine.exchange_capabilities(CAPABILITIES, EXAMPLE.params) == expected
     assert engine.exchange_capabilities(CAPABILITIES, [[]]) == expected
     assert engine.exchange_capabilities(CAPABILITIES, [["engine_unknown"]]) == expected
 

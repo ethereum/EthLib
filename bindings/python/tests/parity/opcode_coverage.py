@@ -16,6 +16,7 @@ from ethlib.cryptography.keccak import keccak256
 from ethlib.cryptography.secp256k1 import address, sign
 from ethlib.execution import transactions
 from ethlib.serialization import rlp
+from json_values import as_int, as_object, as_str, parse
 from transactions.test_check_order import KEY, OTHER, _int
 from transactions.test_transactions import CHAIN_ID, FORK_OF_NETWORK
 from transactions.test_typed import ENV
@@ -97,11 +98,25 @@ class FrameStep(NamedTuple):
     memory_size: int
 
 
+def _trace_step(line: str) -> TraceStep:
+    """The step on one line of a trace; a field of another type raises TypeError."""
+    fields = as_object(parse(line))
+    step: TraceStep = {
+        "op": as_int(fields, "op"),
+        "depth": as_int(fields, "depth"),
+        "memSize": as_int(fields, "memSize"),
+        "gasCost": as_str(fields, "gasCost"),
+    }
+    if "error" in fields:
+        step["error"] = as_str(fields, "error")
+    return step
+
+
 def record_trace(stats: defaultdict[int, OpcodeStats], trace: Sequence[str]) -> None:
     """Record the steps before the summary of one EIP-3155 transaction trace."""
     open_frames: list[FrameStep] = []
     for line in trace[:-1]:
-        step: TraceStep = json.loads(line)
+        step = _trace_step(line)
         depth = step["depth"]
         size = step["memSize"]
         # Discard finished child frames before a later call can reuse their depth.
@@ -187,6 +202,13 @@ def render_fork(
     return "\n".join(lines)
 
 
+def _group(value: object) -> PurePosixPath | None:
+    """The archive directory that the command line names, or None for the whole archive."""
+    if value is None or isinstance(value, PurePosixPath):
+        return value
+    raise TypeError(f"expected a directory of the archive, got {value!r}")
+
+
 def main() -> None:
     """Trace the pinned state tests and print one coverage section for each selected fork."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -195,7 +217,7 @@ def main() -> None:
     if archives.CACHE is None:
         parser.error("set ETHLIB_ARCHIVES to the fixture archive cache directory")
 
-    group: PurePosixPath | None = args.group
+    group = _group(args.group)
     by_fork = select_cases(catalogue.execution_cases(), group)
     if not by_fork:
         parser.error(f"no state tests under {group}" if group is not None else "no state tests")

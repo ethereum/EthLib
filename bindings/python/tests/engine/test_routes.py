@@ -6,20 +6,24 @@
 # The vectors hold no parent state, so both routes stop before the state transition.
 # The method then answers SYNCING, and the model takes the transition as passed.
 
-import json
 import re
-from pathlib import Path
 from typing import Any
 
 import pytest
 
-from ethlib import engine
+from ethlib import JsonValue, engine
+from json_values import as_list, as_object, as_str
 from raising import raises, shape_pattern
 
-from .cases import FORK_OF_NETWORK, TRANSITION_TIME, check, config
-
-_FILE = Path(__file__).resolve().parents[4] / "tests" / "engine" / "new_payload.json"
-CASES = json.loads(_FILE.read_text())
+from .cases import (
+    FORK_OF_NETWORK,
+    TRANSITION_TIME,
+    Case,
+    bogota_config,
+    check,
+    config,
+    new_payload_cases,
+)
 
 # The forks of the beacon chain from Bellatrix, in order, as the export names them.
 FORKS = [
@@ -41,7 +45,7 @@ REQUEST_TYPES = {0: "pectra", 1: "pectra", 2: "pectra", 3: "glamsterdam", 4: "gl
 UNDIVIDED = "input rejected: EthLib.Serialization.Ssz.Err.scopeUndivided {n} 192"
 
 # A vector that expects invalid parameters is not one that the beacon chain can form.
-FORMED = [c for c in CASES if c["errorCode"] is None]
+FORMED = [c for c in new_payload_cases() if c.error_code is None]
 
 
 def _since(fork: str, first: str) -> bool:
@@ -57,12 +61,12 @@ def _beacon_fork(network: str, timestamp: int) -> str:
     return "bellatrix" if fork == "paris" else fork
 
 
-def _hex(value: str) -> bytes:
-    return bytes.fromhex(value.removeprefix("0x"))
+def _hex(value: JsonValue) -> bytes:
+    return bytes.fromhex(as_str(value).removeprefix("0x"))
 
 
-def _uint(value: str, size: int) -> bytes:
-    return int(value, 16).to_bytes(size, "little")
+def _uint(value: JsonValue, size: int) -> bytes:
+    return int(as_str(value), 16).to_bytes(size, "little")
 
 
 def _container(parts: list[tuple[bool, bytes]]) -> bytes:
@@ -83,7 +87,7 @@ def _byte_lists(items: list[bytes]) -> bytes:
     return _container([(True, item) for item in items])
 
 
-def _withdrawal(withdrawal: dict[str, str]) -> bytes:
+def _withdrawal(withdrawal: dict[str, JsonValue]) -> bytes:
     return (
         _uint(withdrawal["index"], 8)
         + _uint(withdrawal["validatorIndex"], 8)
@@ -92,7 +96,7 @@ def _withdrawal(withdrawal: dict[str, str]) -> bytes:
     )
 
 
-def _payload(fork: str, payload: dict[str, Any]) -> bytes:
+def _payload(fork: str, payload: dict[str, JsonValue]) -> bytes:
     """The SSZ bytes of the beacon execution payload of a JSON payload."""
     parts = [
         (False, _hex(payload["parentHash"])),
@@ -108,10 +112,11 @@ def _payload(fork: str, payload: dict[str, Any]) -> bytes:
         (True, _hex(payload["extraData"])),
         (False, _uint(payload["baseFeePerGas"], 32)),
         (False, _hex(payload["blockHash"])),
-        (True, _byte_lists([_hex(tx) for tx in payload["transactions"]])),
+        (True, _byte_lists([_hex(tx) for tx in as_list(payload, "transactions")])),
     ]
     if _since(fork, "shapella"):
-        parts.append((True, b"".join(_withdrawal(w) for w in payload["withdrawals"])))
+        withdrawals = as_list(payload, "withdrawals")
+        parts.append((True, b"".join(_withdrawal(as_object(w)) for w in withdrawals)))
     if _since(fork, "dencun"):
         parts.append((False, _uint(payload["blobGasUsed"], 8)))
         parts.append((False, _uint(payload["excessBlobGas"], 8)))
@@ -121,7 +126,7 @@ def _payload(fork: str, payload: dict[str, Any]) -> bytes:
     return _container(parts)
 
 
-def _requests(fork: str, encoded: list[str]) -> bytes | None:
+def _requests(fork: str, encoded: list[JsonValue]) -> bytes | None:
     """The SSZ bytes of the beacon execution requests, or None when the lists fit no such value."""
     lists = {t: b"" for t, first in REQUEST_TYPES.items() if _since(fork, first)}
     previous = -1
@@ -135,44 +140,40 @@ def _requests(fork: str, encoded: list[str]) -> bytes | None:
     return _container([(True, data) for data in lists.values()])
 
 
-def _request_ssz(fork: str, params: list[Any]) -> bytes | None:
+def _request_ssz(fork: str, params: list[JsonValue]) -> bytes | None:
     """The SSZ bytes of the beacon payload request of JSON parameters, or None when none fits."""
-    parts = [(True, _payload(fork, params[0]))]
+    parts = [(True, _payload(fork, as_object(params[0])))]
     if _since(fork, "dencun"):
-        parts.append((True, b"".join(map(_hex, params[1]))))
+        parts.append((True, b"".join(map(_hex, as_list(params[1])))))
         parts.append((False, _hex(params[2])))
     if _since(fork, "pectra"):
-        requests = _requests(fork, params[3])
+        requests = _requests(fork, as_list(params[3]))
         if requests is None:
             return None
         parts.append((True, requests))
     return _container(parts)
 
 
-def _id(case: dict[str, Any]) -> str:
-    return f"{case['network']}-{Path(case['file']).stem}-{case['test'][-50:]}-{case['payload']}"
+def _fork(case: Case) -> str:
+    return _beacon_fork(case.network, int(as_str(case.params[0], "timestamp"), 16))
 
 
-def _fork(case: dict[str, Any]) -> str:
-    return _beacon_fork(case["network"], int(case["params"][0]["timestamp"], 16))
-
-
-def _routes(case: dict[str, Any]) -> tuple[list[Any] | None, str | None, int | None, bool]:
+def _routes(case: Case) -> tuple[list[Any] | None, str | None, int | None, bool]:
     """Both routes for a vector that converts to a beacon request in SSZ."""
     fork = _fork(case)
-    request = _request_ssz(fork, case["params"])
+    request = _request_ssz(fork, case.params)
     assert request is not None
-    return engine.new_payload_routes(config(case["network"]), "mainnet", fork, request)
+    return engine.new_payload_routes(config(case.network), "mainnet", fork, request)
 
 
-def _kind(case: dict[str, Any]) -> str:
+def _kind(case: Case) -> str:
     """Whether the encoder refuses a vector, the decoder rejects its bytes, or both routes run."""
     fork = _fork(case)
-    request = _request_ssz(fork, case["params"])
+    request = _request_ssz(fork, case.params)
     if request is None:
         return "encoder"
     try:
-        engine.new_payload_routes(config(case["network"]), "mainnet", fork, request)
+        engine.new_payload_routes(config(case.network), "mainnet", fork, request)
     except engine.EngineError as error:
         # The bytes fit no request of the beacon chain: a list whose length is no whole number.
         assert error.code == 0
@@ -181,23 +182,23 @@ def _kind(case: dict[str, Any]) -> str:
     return "routes"
 
 
-@pytest.mark.parametrize("case", FORMED, ids=_id)
-def test_routes_agree(case: dict[str, Any]) -> None:
+@pytest.mark.parametrize("case", FORMED, ids=[case.label for case in FORMED])
+def test_routes_agree(case: Case) -> None:
     """The method passes the request before execution exactly when the beacon engine accepts it."""
     if _kind(case) != "routes":
         # Only request lists that the beacon chain never sends make a vector unformable.
-        assert "BlockException.INVALID_REQUESTS" in (case["validationError"] or "").split("|")
+        assert "BlockException.INVALID_REQUESTS" in (case.validation_error or "").split("|")
         return
     params, status, code, accepted = _routes(case)
     # The JSON that EthLib writes is the vector itself.
-    assert params == case["params"]
+    assert params == case.params
     assert code is None
     # The JSON route answers as the method of the vector does, at the version of the vector.
-    direct = engine.new_payload(config(case["network"]), case["method"], case["params"])
+    direct = engine.new_payload(config(case.network), case.method, case.params)
     assert status == direct["status"]
     assert accepted == (status == "SYNCING")
     # The fixture is the oracle: only a payload that fails a check before execution is refused.
-    kind = check(case["network"], case["method"], case["params"], case["validationError"], None)
+    kind = check(case.network, case.method, case.params, case.validation_error, None)
     assert accepted == (kind != "invalid")
 
 
@@ -230,21 +231,18 @@ def test_rejected_inputs(preset: str, fork: str, message: str) -> None:
 
 def test_unsupported_fork() -> None:
     """A Bellatrix request on a chain at Shanghai is unsupported by the method and refused."""
-    case = next(c for c in FORMED if c["network"] == "Paris" and c["validationError"] is None)
-    request = _request_ssz("bellatrix", case["params"])
+    case = next(c for c in FORMED if c.network == "Paris" and c.validation_error is None)
+    request = _request_ssz("bellatrix", case.params)
     assert request is not None
     result = engine.new_payload_routes(config("Shanghai"), "mainnet", "bellatrix", request)
-    assert result == (case["params"], None, 38005, False)
+    assert result == (case.params, None, 38005, False)
 
 
 def test_heze_request() -> None:
     """A Heze request goes to version 6, with an empty inclusion list, and both routes agree."""
-    case = next(c for c in FORMED if c["network"] == "Amsterdam" and c["validationError"] is None)
-    request = _request_ssz("hegota", case["params"])
+    case = next(c for c in FORMED if c.network == "Amsterdam" and c.validation_error is None)
+    request = _request_ssz("hegota", case.params)
     assert request is not None
-    bogota = config("Amsterdam") | {
-        "activations": [*config("Amsterdam")["activations"], ["hegota", "time", 0]]
-    }
-    result = engine.new_payload_routes(bogota, "mainnet", "hegota", request)
+    result = engine.new_payload_routes(bogota_config(), "mainnet", "hegota", request)
     # Without the parent's state the payload is syncing, and the layer accepts its block.
-    assert result == ([*case["params"], []], "SYNCING", None, True)
+    assert result == ([*case.params, []], "SYNCING", None, True)

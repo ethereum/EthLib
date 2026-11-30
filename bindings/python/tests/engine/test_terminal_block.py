@@ -9,6 +9,8 @@
 #
 # No official vector has a parent before Paris: the engine fixtures all start at Paris.
 
+from typing import Any
+
 import pytest
 
 from ethlib import engine
@@ -87,7 +89,7 @@ GENESIS = _header(bytes(32), DIFFICULTY, 0, PARENT_BASE_FEE)
 PARIS_GENESIS = _header(bytes(32), 0, 0, PARENT_BASE_FEE)
 
 
-def _payload(parent_hash: bytes) -> dict:
+def _payload(parent_hash: bytes) -> dict[str, object]:
     """Block 1 on a parent, with no transaction, as a payload whose hash is that of its header."""
     return {
         "parentHash": "0x" + parent_hash.hex(),
@@ -108,8 +110,12 @@ def _payload(parent_hash: bytes) -> dict:
 
 
 def _new_payload(
-    payload: dict, *, terminal_total_difficulty: int, total_difficulty: int, paris: bool = False
-) -> dict:
+    payload: dict[str, object],
+    *,
+    terminal_total_difficulty: int,
+    total_difficulty: int,
+    paris: bool = False,
+) -> dict[str, Any]:
     """The status of a payload on the genesis block, whose total difficulty is given."""
     status, _, _ = engine.new_payload_on_chain(
         PARIS_CONFIG if paris else CONFIG,
@@ -123,7 +129,7 @@ def _new_payload(
     return status
 
 
-def _valid(payload: dict) -> dict:
+def _valid(payload: dict[str, object]) -> dict[str, object]:
     """The status of a valid payload."""
     return {"status": "VALID", "latestValidHash": payload["blockHash"], "validationError": None}
 
