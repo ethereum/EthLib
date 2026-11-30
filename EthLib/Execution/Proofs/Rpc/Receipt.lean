@@ -60,22 +60,12 @@ theorem receiptInfo_eq_ok {r : BlockRecord} {config : ChainConfig}
   unfold receiptInfo logInfos at h
   obtain ⟨ti, hti, h⟩ := bind_ok_iff.mp h
   obtain ⟨sender, hash, -, -, rfl⟩ := transactionInfo_eq_ok.mp hti
-  rcases hto : tx.to with _ | a
-  · rcases hc : (Evm.createAddress sender tx.nonce.toNat) with e | ca
-    · simp [hto, hc, bind, Except.bind, Functor.map, Except.map, Except.mapError] at h
-    · simp [hto, hc, bind, Except.bind, pure, Except.pure, Functor.map, Except.map,
-        Except.mapError] at h
-      subst h
-      refine ⟨rfl, rfl, rfl, rfl, rfl, ?_, ?_, rfl, rfl⟩
-      · simp [List.map_map, Function.comp_def]
-      · clear h hti
-        simpa [List.map_map, Function.comp_def] using map_zipIdx_snd receipt.logs (firstLog + ·)
-  · simp [hto, bind, Except.bind, pure, Except.pure] at h
-    subst h
+  cases hto : tx.to <;> simp only [hto] at h <;>
+    obtain ⟨address, -, h⟩ := bind_ok_iff.mp h <;> cases Except.ok.inj h
+  all_goals
     refine ⟨rfl, rfl, rfl, rfl, rfl, ?_, ?_, rfl, rfl⟩
     · simp [List.map_map, Function.comp_def]
-    · clear h hti
-      simpa [List.map_map, Function.comp_def] using map_zipIdx_snd receipt.logs (firstLog + ·)
+    · simpa [List.map_map, Function.comp_def] using map_zipIdx_snd receipt.logs (firstLog + ·)
 
 /-- The objects of some receipts are one for each, built with the gas and logs of those before. -/
 private theorem receiptInfosFrom_eq_ok {r : BlockRecord} {config : ChainConfig} :
@@ -148,19 +138,11 @@ private theorem receiptInfo_transactionInfo {r : BlockRecord} {config : ChainCon
     {index before firstLog : Nat} {tx : Transaction} {receipt : Receipt r.fork}
     {info : ReceiptInfo} (h : r.receiptInfo config index before firstLog tx receipt = .ok info) :
     ∃ ti, r.transactionInfo index tx = .ok ti ∧ info.sender = ti.sender := by
-  unfold receiptInfo logInfos at h
+  unfold receiptInfo at h
   obtain ⟨ti, hti, h⟩ := bind_ok_iff.mp h
-  refine ⟨ti, hti, ?_⟩
-  rcases hto : tx.to with _ | a
-  · rcases hc : (Evm.createAddress ti.sender tx.nonce.toNat) with e | ca
-    · simp [hto, hc, bind, Except.bind, Functor.map, Except.map, Except.mapError] at h
-    · simp [hto, hc, bind, Except.bind, pure, Except.pure, Functor.map, Except.map,
-        Except.mapError] at h
-      subst h
-      rfl
-  · simp [hto, bind, Except.bind, pure, Except.pure] at h
-    subst h
-    rfl
+  cases hto : tx.to <;> simp only [hto] at h <;>
+    obtain ⟨address, -, h⟩ := bind_ok_iff.mp h <;> cases Except.ok.inj h
+  all_goals exact ⟨ti, hti, rfl⟩
 
 /-- The object of a receipt has blob fields exactly for a blob transaction. -/
 theorem receiptInfo_blob {r : BlockRecord} {config : ChainConfig}
@@ -179,18 +161,11 @@ theorem receiptInfo_blob {r : BlockRecord} {config : ChainConfig}
           -- Before Dencun, the definition sets the price to 0.
           else 0)
       | _ => none := by
-  unfold receiptInfo logInfos at h
+  unfold receiptInfo at h
   obtain ⟨ti, -, h⟩ := bind_ok_iff.mp h
-  rcases hto : tx.to with _ | a
-  · rcases hc : (Evm.createAddress ti.sender tx.nonce.toNat) with e | ca
-    · simp [hto, hc, bind, Except.bind, Functor.map, Except.map, Except.mapError] at h
-    · simp [hto, hc, bind, Except.bind, pure, Except.pure, Functor.map, Except.map,
-        Except.mapError] at h
-      subst h
-      rcases tx <;> rfl
-  · simp [hto, bind, Except.bind, pure, Except.pure] at h
-    subst h
-    rcases tx <;> rfl
+  cases hto : tx.to <;> simp only [hto] at h <;>
+    obtain ⟨address, -, h⟩ := bind_ok_iff.mp h <;> cases Except.ok.inj h
+  all_goals rcases tx <;> rfl
 
 /-- The receipt objects of a block are one for each receipt, in order.
 
