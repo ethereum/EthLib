@@ -388,7 +388,7 @@ private theorem processOperations {body : BeaconBlockBody preset fork} {parentSl
   have fold {α : Type} {step : BeaconState preset fork → α → Except TransitionError _}
       (each : ∀ a x b, step a x = .ok b → R a b)
       {a b : BeaconState preset fork} {items : List α} (ok : items.foldlM step a = .ok b) :
-      R a b := foldlM_ok_rel R refl (fun one two => trans one two) each ok
+      R a b := (foldlM_ok_steps R refl (fun one two => trans one two) each ok).1
   obtain ⟨_, _, _, proposersOk, slashingsOk, attestedOk, rest⟩ :=
     processOperations_folds_of R refl (fun one two => trans one two)
       (fun ok => ⟨processDeposit ok, registryLifecycle_processDeposit ok⟩)

@@ -1291,10 +1291,10 @@ private theorem beforeVotes_attestationsStart {engine : ExecutionEngine preset f
     (fun _ ok => BeforeVotes.of_mixes (frame_processBlockExecution ok)
       (stepKeeps_processBlockExecution ok) (randaoMixes_processBlockExecution ok))
     beforeVotes_processRandao (fun _ ok => beforeVotes_processEth1Data ok)).trans <|
-    (foldlM_ok_rel BeforeVotes BeforeVotes.refl BeforeVotes.trans
-      (fun _ _ _ ok => beforeVotes_processProposerSlashing ok) proposers).trans <|
-    foldlM_ok_rel BeforeVotes BeforeVotes.refl BeforeVotes.trans
-      (fun _ _ _ ok => beforeVotes_processAttesterSlashing ok) slashings
+    (foldlM_ok_steps BeforeVotes BeforeVotes.refl BeforeVotes.trans
+      (fun _ _ _ ok => beforeVotes_processProposerSlashing ok) proposers).1.trans <|
+    (foldlM_ok_steps BeforeVotes BeforeVotes.refl BeforeVotes.trans
+      (fun _ _ _ ok => beforeVotes_processAttesterSlashing ok) slashings).1
 
 /-- Where the attestations of a block start, each has the attesters of the state before it.
 

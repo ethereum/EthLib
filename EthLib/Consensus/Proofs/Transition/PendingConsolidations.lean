@@ -335,7 +335,7 @@ private theorem parentPayload_of (step : BeaconState preset fork → BeaconState
   have folds {α : Type} {f : BeaconState preset fork → α → Except TransitionError _}
       (each : ∀ a x b, f a x = .ok b → step a b) {items : List α} {a b : BeaconState preset fork}
       (ok : items.foldlM f a = .ok b) : step a b :=
-    foldlM_ok_rel step refl trans each ok
+    (foldlM_ok_steps step refl trans each ok).1
   have settled := settleParentPayment_eq settledOk
   refine trans (keep (by rw [settled]; rfl) (frame_settleParentPayment settledOk)
       (by rw [settled])) <|
