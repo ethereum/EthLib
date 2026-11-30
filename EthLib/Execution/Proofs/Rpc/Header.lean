@@ -63,8 +63,8 @@ private theorem present {fork : Fork} (hash : Hash32) (h : Header fork) :
     or_false] at hp
   rcases hp with (((((((((hp | hp) | hp) | hp) | hp) | hp) | hp) | hp) | hp)) <;>
     first
-    | (rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-        rfl | rfl | rfl | rfl <;> exact Base.Toolchain.Json.isNull_str _)
+    | (repeat' rcases hp with rfl | hp
+       all_goals exact Base.Toolchain.Json.isNull_str _)
     | (split at hp <;> simp only [List.mem_cons, List.not_mem_nil, or_false] at hp <;>
         first | (subst hp; exact Base.Toolchain.Json.isNull_str _) | cases hp)
 

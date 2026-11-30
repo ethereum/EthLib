@@ -190,8 +190,7 @@ theorem authorization_authorizationJson (a : Authorization) :
   obtain ⟨fs, hfs, hp⟩ := fields_mkObj "authorization" hd (by
     intro p hp
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-    repeat' rcases hp with rfl | hp
-    all_goals exact Base.Toolchain.Json.isNull_str _)
+    rcases hp with rfl | rfl | rfl | rfl | rfl | rfl <;> exact Base.Toolchain.Json.isNull_str _)
   have r1 := field_of_perm (what := "authorization") hp hd
     (k := "chainId") (v := quantityJson a.chainId.toNat) (by simp)
   have r2 := field_of_perm (what := "authorization") hp hd
