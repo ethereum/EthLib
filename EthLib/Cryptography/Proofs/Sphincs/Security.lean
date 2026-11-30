@@ -1,6 +1,8 @@
 module
 
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.Configurations
+public import
+    EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.LargeBudget.WeightedHonestSign
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.Main
 public import
     EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.SmallBudget.HonestClosing

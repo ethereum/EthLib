@@ -515,7 +515,7 @@ The signer must pay the potential and keep the invariants. -/
 theorem goodXF_signWith (sign : Message → OracleComp (CostSpec H) (Option Signature))
     (hG0 : ∀ R s, G none R s = 0) (hsign : SignPaysF K data Qtot model sign Φ)
     (hsinv : SignInvF K data Qtot model sign)
-    (L : QueryLog SigningSpec) (m : Message) (hm : ∀ entry ∈ L, entry.1 ≠ m)
+    (L : QueryLog SigningSpec) (m : Message) (hm : MsgLive L m)
     (next : Option Signature → OracleComp (CostSpec H) HiddenBridge.Outcome)
     (h : ∀ r, GoodXF K data Qtot model IsF pay Φ G (L ++ [⟨m, r⟩]) (next r)) :
     GoodXF K data Qtot model IsF pay Φ G L (sign m >>= next) := by
@@ -599,34 +599,16 @@ theorem goodXF_advProgWith (sign : Message → OracleComp (CostSpec H) (Option S
     (hfin : FinalPaysF K data Qtot model Φ G) :
     ∀ (M : OracleComp (OracleWorld + SigningSpec) Forgery) (L : QueryLog SigningSpec),
       NoRepeat M (L.map Sigma.fst) →
-        GoodXF K data Qtot model IsF pay Φ G L (advProgWith K.p data sign M L) := by
-  intro M
-  induction M using OracleComp.inductionOn with
-  | pure forgery =>
-      intro L _
-      rw [advProgWith_pure]
+        GoodXF K data Qtot model IsF pay Φ G L (advProgWith K.p data sign M L) :=
+  advProgWith_good K.p data
+    (fun L m hm next h =>
+      goodXF_signWith K data Qtot model IsF pay sign hG0 hsign hsinv L m hm next h)
+    (fun L forgery => by
       unfold finishGame
       exact goodXF_liftHash K data Qtot model IsF pay hMp hMi hparse hFp hmsg hG0 hG1 hGstore hnewp
-          hord
-        L _ _ fun v => goodXF_pure K data Qtot model IsF pay hfin L forgery v
-  | query_bind input next ih =>
-      intro L hnr
-      rcases input with (draw | bytes) | message
-      · rw [advProgWith_draw]
-        exact goodXF_draw K data Qtot model IsF pay L draw _ fun v => ih v L (hnr v)
-      · rw [advProgWith_hash]
-        exact goodXF_ordinary K data Qtot model IsF pay hMp hMi hparse hFp hmsg hG0 hG1 hGstore
-            hnewp hord
-          L bytes _ fun v => ih v L (hnr v)
-      · rw [advProgWith_sign]
-        obtain ⟨hnot, hrest⟩ := (noRepeat_sign message next _).1 hnr
-        have hm : ∀ entry ∈ L, entry.1 ≠ message := by
-          intro entry he heq
-          exact hnot (heq ▸ List.mem_map_of_mem he)
-        refine goodXF_signWith K data Qtot model IsF pay sign hG0 hsign hsinv L message hm _
-            fun r => ih r _ ?_
-        rw [List.map_append]
-        exact hrest r
+          hord L _ _ fun v => goodXF_pure K data Qtot model IsF pay hfin L forgery v)
+    (goodXF_draw K data Qtot model IsF pay)
+    (goodXF_ordinary K data Qtot model IsF pay hMp hMi hparse hFp hmsg hG0 hG1 hGstore hnewp hord)
 
 /-- The expected final value of the whole run is at most the start potential plus a payment.
 
