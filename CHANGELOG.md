@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `EthLib.Execution.Evm.haltWithOutput_eq_ok` (`Execution/Proofs/Evm/Instructions/Return.lean`) identifies the two stack pops, memory charge and frame returned by a successful halt with output.
+- In Lean, `EthLib.Execution.Evm.haltWithOutput_eq_ok` (`Execution/Proofs/Evm/Instructions/Return.lean`) identifies the two stack pops, the memory charge and the frame returned by a successful halt with output.
   `EthLib.Execution.Evm.revertStep_eq_ok` in the same module identifies the successful RETURN frame on which REVERT sets the revert error.
 
 - In Lean, `Base.foldlM_ok_rel` (`Base/Proofs/MapM.lean`) relates the start and end of a successful fold when each successful step respects a reflexive, transitive relation.

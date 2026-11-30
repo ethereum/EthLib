@@ -49,7 +49,7 @@ theorem revertStep_eq (evm : Evm fork Meter) :
   simp only [revertStep, returnStep]
   rcases haltWithOutput evm with _ | _ <;> rfl
 
-/-- A successful halt pops the range, pays for memory growth and returns the range. -/
+/-- A successful halt pops a range, pays for memory growth and stops with its bytes as output. -/
 theorem haltWithOutput_eq_ok {evm after : Evm fork Meter}
     (h : haltWithOutput evm = .ok after) :
     ∃ start size e1 e2 charged, popWord evm = .ok (start, e1) ∧ popWord e1 = .ok (size, e2) ∧
