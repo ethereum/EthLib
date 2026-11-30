@@ -258,10 +258,8 @@ private theorem callStep_paysSlots (hfork : .glamsterdam ≤ fork) {kind : CallK
   split at h
   · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
     cases h
-  rcases hacc : accessAddress e1 call.address with ⟨cold, e2⟩
-  simp only [hacc] at h
+  let e2 := (accessAddress e1 call.address).2
   have ha := surplusKept_accessAddress e1 call.address
-  rw [hacc] at ha
   -- The pops, the access and the read of the address keep the surplus.
   have s3 : SurplusKept evm (recordAccountRead e2 call.address) :=
     ((surplusKept_popCallOperands h1).trans ha).trans (surplusKept_recordAccountRead _ _)

@@ -170,12 +170,8 @@ private theorem shortCaller_callStep {kind : CallKind} {evm : Evm fork Meter}
   split at h
   · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
     cases h
-  rcases hacc : accessAddress e1 call.address with ⟨cold, e2⟩
-  simp only [hacc] at h
-  have s2 : e2.stack = e1.stack := by
-    have := stack_accessAddress e1 call.address
-    rw [hacc] at this
-    exact this
+  let e2 := (accessAddress e1 call.address).2
+  have s2 : e2.stack = e1.stack := stack_accessAddress e1 call.address
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
   · obtain ⟨⟨callee, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
