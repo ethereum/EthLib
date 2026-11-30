@@ -101,3 +101,15 @@ if TYPE_CHECKING:
         rpc.serve({}, b"", [], (b"", b"", b""), 1, "{}")  # ty: ignore[invalid-argument-type]
         # A range is neither a list nor a tuple, which is all that the converter reads.
         _native.trie_hex_prefix(range(2), False)  # ty: ignore[invalid-argument-type]
+
+    def check_package_types(hashes: list[str], items: list[dict[str, str]]) -> None:
+        # A status name is one of the names of the Engine API, and a forkchoice response has three.
+        assert_type(engine.read_payload_status({})[0], engine.PayloadStatusName)
+        assert_type(engine.read_forkchoice_response({})[0], engine.ForkchoiceStatusName)
+        # The parameters of a request may be built from narrower JSON values.
+        engine.new_payload({}, "engine_newPayloadV1", hashes)
+        engine.new_payload({}, "engine_newPayloadV1", items)
+
+        # This fails at run time, so it must stay a type error.
+        # A bare str is not the list of the parameters of a request.
+        engine.new_payload({}, "engine_newPayloadV1", "[]")  # ty: ignore[invalid-argument-type]

@@ -7,8 +7,17 @@ from typing import Any, TypeAlias
 # That module lives in the `cryptography` package.
 from ethlib.consensus import ForkChoiceStep
 from ethlib.cryptography import _native
+from ethlib.engine._types import (
+    ForkchoiceStatusName as ForkchoiceStatusName,
+    PayloadStatusName as PayloadStatusName,
+)
 from ethlib.errors import EngineError, JwtError, ProposerError
 from ethlib.execution.blocks import RecentBlock
+
+# The parameters of a request: a JSON array, as `json.loads` gives it, or a tuple.
+# Its items are `Any`, as for `json.dumps`, since `list` is invariant in its items.
+# So a list of `JsonValue` would reject a caller's `list[str]`.
+Params: TypeAlias = list[Any] | tuple[Any, ...]
 
 
 def jwt_build(secret: bytes, issued_at: int) -> str:
@@ -21,18 +30,18 @@ def jwt_check(secret: bytes, token: str, clock: int) -> bool:
     return _native.engine_jwt_check(secret, token, clock)
 
 
-def new_payload(config: dict, method: str, params: list) -> dict:
+def new_payload(config: dict[str, Any], method: str, params: Params) -> dict[str, Any]:
     """The payload status of an `engine_newPayload` call, without the state of the parent."""
     request = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
     return _native.engine_new_payload(config, request)
 
 
 def new_payload_on_chain(
-    config: dict,
+    config: dict[str, Any],
     state: bytes,
     recent: Sequence[RecentBlock],
     method: str,
-    params: list,
+    params: Params,
     *,
     terminal_total_difficulty: int,
     total_difficulty: int,
@@ -60,11 +69,11 @@ def new_payload_routes(
 
 
 def build_payload(
-    config: dict,
+    config: dict[str, Any],
     state: bytes,
     recent: Sequence[RecentBlock],
     method: str,
-    attributes: dict,
+    attributes: dict[str, Any],
     *,
     fee_recipient: bytes,
     extra_data: bytes,
@@ -88,14 +97,14 @@ def build_payload(
 
 
 def forkchoice_updated(
-    config: dict,
-    tree: list,
+    config: dict[str, Any],
+    tree: Sequence[dict[str, Any]],
     method: str,
-    params: list,
+    params: Params,
     finalized: str | None = None,
     *,
     terminal_total_difficulty: int,
-) -> dict:
+) -> dict[str, Any]:
     """The response to an `engine_forkchoiceUpdated` call, against a tree of known blocks."""
     # Each block of the tree has a block hash, a parent hash, a validity, a number and a time.
     # A block of proof of work also has `totalDifficulty` and `parentTotalDifficulty`.
@@ -103,7 +112,7 @@ def forkchoice_updated(
     # The execution layer may know a finalized block, the latest one an earlier update named.
     request = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
     return _native.engine_forkchoice_updated(
-        config, tree, finalized, terminal_total_difficulty, request
+        config, list(tree), finalized, terminal_total_difficulty, request
     )
 
 
@@ -120,7 +129,7 @@ def get_blobs(
     pool: Sequence[PoolEntry],
     fork: str,
     method: str,
-    params: list,
+    params: Params,
     *,
     serving: bool = True,
     max_request: int = 128,
@@ -147,7 +156,12 @@ BodyEntry: TypeAlias = tuple[
 
 
 def get_payload_bodies(
-    store: Sequence[BodyEntry], latest: int, method: str, params: list, *, max_request: int = 32
+    store: Sequence[BodyEntry],
+    latest: int,
+    method: str,
+    params: Params,
+    *,
+    max_request: int = 32,
 ) -> list[dict[str, Any] | None]:
     """The answer to an `engine_getPayloadBodiesByHash` or `ByRange` call, from a store."""
     request = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
@@ -177,7 +191,7 @@ PayloadEntry: TypeAlias = tuple[
 
 
 def get_payload(
-    config: dict, store: Sequence[PayloadEntry], method: str, params: list
+    config: dict[str, Any], store: Sequence[PayloadEntry], method: str, params: Params
 ) -> dict[str, Any]:
     """The answer to an `engine_getPayload` call, from a snapshot of completed builds."""
     request = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
@@ -200,14 +214,16 @@ def get_payload(
     return _native.engine_get_payload(config, entries, request)
 
 
-def read_payload_status(status: dict[str, Any]) -> tuple[str, bytes | None, str | None]:
+def read_payload_status(
+    status: dict[str, Any],
+) -> tuple[PayloadStatusName, bytes | None, str | None]:
     """The status name, latest valid hash and validation error of a PayloadStatusV1 object."""
     return _native.engine_read_payload_status(status)
 
 
 def read_forkchoice_response(
     response: dict[str, Any],
-) -> tuple[str, bytes | None, str | None, bytes | None]:
+) -> tuple[ForkchoiceStatusName, bytes | None, str | None, bytes | None]:
     """The status, latest valid hash, validation error and payload ID of a forkchoice response."""
     return _native.engine_read_forkchoice_response(response)
 
@@ -232,7 +248,7 @@ def exchange_transition_configuration(
     terminal_block_hash: bytes,
     terminal_block_number: int,
     method: str,
-    params: list,
+    params: Params,
 ) -> dict[str, Any]:
     """The answer to an `engine_exchangeTransitionConfigurationV1` call at a configured node."""
     request = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
@@ -241,28 +257,28 @@ def exchange_transition_configuration(
     )
 
 
-def exchange_capabilities(method: str, params: list[Any]) -> list[str]:
+def exchange_capabilities(method: str, params: Params) -> list[str]:
     """The answer to an `engine_exchangeCapabilities` call: the methods that EthLib defines."""
     request = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
     return _native.engine_exchange_capabilities(request)
 
 
 def get_client_version(
-    code: str, name: str, version: str, commit: bytes, method: str, params: list[Any]
+    code: str, name: str, version: str, commit: bytes, method: str, params: Params
 ) -> list[dict[str, str]]:
     """The answer to an `engine_getClientVersionV1` call at a node with a 4-byte commit."""
     request = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
     return _native.engine_get_client_version(code, name, version, commit, request)
 
 
-def get_inclusion_list(candidates: Sequence[bytes], method: str, params: list[Any]) -> list[str]:
+def get_inclusion_list(candidates: Sequence[bytes], method: str, params: Params) -> list[str]:
     """The answer to an `engine_getInclusionListV1` call, from candidates in the node's order."""
     request = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
     return _native.engine_get_inclusion_list(list(candidates), request)
 
 
 def run_node(
-    config: dict,
+    config: dict[str, Any],
     state: bytes,
     anchor: RecentBlock,
     requests: Sequence[dict[str, Any]],
@@ -289,7 +305,7 @@ def error_object(code: int) -> str:
     return _native.engine_error_object(code)
 
 
-def rewrite_params(method: str, params: list[Any] | tuple[Any, ...]) -> list[Any]:
+def rewrite_params(method: str, params: Params) -> list[Any]:
     """The parameters of an Engine API request, read by the decoder and written by the writer."""
     # The writer writes lowercase hex and quantities without leading zeros.
     # From version 4 of engine_forkchoiceUpdated it writes the custody columns, as `null` if absent.
@@ -303,9 +319,10 @@ def prepare_execution_payload(
     safe_block_hash: bytes,
     finalized_block_hash: bytes,
     suggested_fee_recipient: bytes,
-    pow_chain: list | None = None,
-    config: dict | None = None,
-) -> dict | None:
+    pow_chain: Sequence[bytes] | None = None,
+    # `Any`, because `dict` is invariant in its values.
+    config: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
     """The forkchoice update and payload attributes of a proposer, or None when it asks nothing."""
     return _native.engine_prepare_execution_payload(
         name,
@@ -315,7 +332,7 @@ def prepare_execution_payload(
         safe_block_hash,
         finalized_block_hash,
         suggested_fee_recipient,
-        pow_chain or [],
+        [] if pow_chain is None else list(pow_chain),
     )
 
 
@@ -366,7 +383,7 @@ def payload_attributes_event(
     safe_block_hash: bytes,
     finalized_block_hash: bytes,
     suggested_fee_recipient: bytes,
-    pow_chain: list[bytes] | None = None,
+    pow_chain: Sequence[bytes] | None = None,
     # `Any`, because `dict` is invariant in its values.
     config: dict[str, Any] | None = None,
     *,
@@ -384,7 +401,7 @@ def payload_attributes_event(
         safe_block_hash,
         finalized_block_hash,
         suggested_fee_recipient,
-        pow_chain or [],
+        [] if pow_chain is None else list(pow_chain),
         terminal_number,
     )
 
@@ -443,11 +460,15 @@ def finalized_execution_block_hash(
 
 
 __all__ = [
+    "ForkchoiceStatusName",
+    "Params",
+    "PayloadStatusName",
     "jwt_build",
     "jwt_check",
     "new_payload",
     "new_payload_on_chain",
     "new_payload_routes",
+    "build_payload",
     "forkchoice_updated",
     "get_blobs",
     "PoolEntry",

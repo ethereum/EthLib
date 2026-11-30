@@ -9,6 +9,8 @@ from ethlib.consensus._types import ApiAnswer, ApiQuery, ApiRead, CheckpointRead
 from ethlib.networking.discv5._types import Challenge, FindnodeMessage, HandshakePacket, LocalNode, Message, MessagePacket, NodeState, NodesMessage, OpenedHandshake, Packet, PendingRequest, PingMessage, PongMessage, Randoms, RegconfirmationMessage, RegtopicMessage, SentChallenge, Session, TalkreqMessage, TalkrespMessage, TopicnodesMessage, TopicqueryMessage, WhoareyouPacket
 from ethlib.execution.rpc._types import BlockParam, BlockTag, SignedCode
 from ethlib.serialization.rlp._types import Item
+from ethlib._types import JsonValue
+from ethlib.engine._types import ForkchoiceStatusName, PayloadStatusName
 from ethlib.networking.quic._codec_types import Header as QuicHeader
 from ethlib.networking.quic._codec_types import Frame as QuicFrame
 from ethlib.networking.quic._codec_types import PacketType as QuicPacketType
@@ -2247,11 +2249,11 @@ def engine_new_payload_routes(config: dict[str, Any], preset: str, fork: str, re
     """The payload request of the beacon chain through the method and through its execution layer."""
     ...
 
-def engine_read_payload_status(status: dict[str, Any], /) -> tuple[str, bytes | None, str | None]:
+def engine_read_payload_status(status: dict[str, Any], /) -> tuple[PayloadStatusName, bytes | None, str | None]:
     """A payload status read from its JSON, as `json.loads` gives it."""
     ...
 
-def engine_read_forkchoice_response(response: dict[str, Any], /) -> tuple[str, bytes | None, str | None, bytes | None]:
+def engine_read_forkchoice_response(response: dict[str, Any], /) -> tuple[ForkchoiceStatusName, bytes | None, str | None, bytes | None]:
     """A forkchoice response read from its JSON, as `json.loads` gives it."""
     ...
 

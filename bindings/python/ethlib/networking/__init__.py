@@ -9,6 +9,7 @@ __all__ = [
     "forkid",
     "gossip",
     "libp2p",
+    "noise",
     "quic",
     "reqresp",
     "rlpx",

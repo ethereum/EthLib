@@ -1,6 +1,7 @@
 """Block headers, blocks and receipts of the execution layer, at each fork."""
 
 from collections.abc import Sequence
+from typing import Any, Final, TypeAlias
 
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
@@ -69,7 +70,7 @@ def validate_size(fork: str, block: bytes) -> None:
 
 
 # A blob schedule that a chain sets itself: activation time, target, maximum, update fraction.
-BlobSchedule = tuple[int, int, int, int]
+BlobSchedule: TypeAlias = tuple[int, int, int, int]
 
 
 def validate_header(
@@ -100,11 +101,11 @@ def dao_extra_data_valid(dao_block: int, fork: str, header: bytes) -> bool:
 
 
 # A recent block of a chain: its fork, its header and the headers of its ommers.
-RecentBlock = tuple[str, bytes, Sequence[bytes]]
+RecentBlock: TypeAlias = tuple[str, bytes, Sequence[bytes]]
 
 
 def state_transition(
-    config: dict,
+    config: dict[str, Any],
     state: bytes,
     recent: Sequence[RecentBlock],
     fork: str,
@@ -118,7 +119,7 @@ def state_transition(
 
 
 # The base fee of the first block of London, by EIP-1559.
-INITIAL_BASE_FEE = 1_000_000_000
+INITIAL_BASE_FEE: Final = 1_000_000_000
 
 
 def genesis_block(

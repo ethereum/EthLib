@@ -3656,6 +3656,15 @@ touched pectra EthLib.Consensus.History.EraError.code
 touched fusaka EthLib.Consensus.History.EraError.code
 touched glamsterdam EthLib.Consensus.History.EraError.code
 touched hegota EthLib.Consensus.History.EraError.code
+touched phase0 EthLib.Consensus.History.IsEmptyOffset
+touched altair EthLib.Consensus.History.IsEmptyOffset
+touched bellatrix EthLib.Consensus.History.IsEmptyOffset
+touched shapella EthLib.Consensus.History.IsEmptyOffset
+touched dencun EthLib.Consensus.History.IsEmptyOffset
+touched pectra EthLib.Consensus.History.IsEmptyOffset
+touched fusaka EthLib.Consensus.History.IsEmptyOffset
+touched glamsterdam EthLib.Consensus.History.IsEmptyOffset
+touched hegota EthLib.Consensus.History.IsEmptyOffset
 touched phase0 EthLib.Consensus.History.Located
 touched altair EthLib.Consensus.History.Located
 touched bellatrix EthLib.Consensus.History.Located
