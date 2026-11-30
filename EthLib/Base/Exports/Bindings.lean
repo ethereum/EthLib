@@ -445,6 +445,12 @@ def pythonTypeImports : List PythonTypeImport := [
 def pythonTypeImportsData : List (String × String × String) :=
   pythonTypeImports.map fun value => (value.pyModule, value.name, value.stubName)
 
+/-- The methods whose C wrappers read a list argument only as a Python `list`.
+
+A `Sequence` argument of a signature is one that its C wrapper copies with `sequence_snapshot`.
+Every other list argument goes through the generic converter, which also reads a tuple. -/
+def listOnlyMethods : List String := ["rlp_encode"]
+
 /-- The integer constants of the extension module, in the order that it adds them. -/
 def pythonConstants : List String := [
   "BYTES_PER_PUBKEY", "BYTES_PER_SIGNATURE", "BYTES_PER_BLOB", "BYTES_PER_FIELD_ELEMENT",
@@ -473,10 +479,10 @@ def noiseLibp2pType : String := noiseLibp2pAlias.name
 /-- Every method of the Python extension, in the order of its method table. -/
 def bindings : List Binding := [
   ⟨"eth_aggregate_pubkeys", `EthLib.Cryptography.Bls.Signatures.ethAggregatePubkeys,
-    "(pubkeys: list[bytes]) -> bytes",
+    "(pubkeys: Sequence[bytes]) -> bytes",
     [`EthLib.Cryptography.Bls.BlsError], some "BlsError"⟩,
   ⟨"eth_fast_aggregate_verify", `EthLib.Cryptography.Bls.Signatures.ethFastAggregateVerify,
-    "(pubkeys: list[bytes], message: bytes, signature: bytes) -> bool",
+    "(pubkeys: Sequence[bytes], message: bytes, signature: bytes) -> bool",
     [`EthLib.Cryptography.Bls.BlsError], some "BlsError"⟩,
   ⟨"bls_key_gen", `EthLib.Cryptography.Bls.Signatures.keyGen,
     "(ikm: bytes, key_info: bytes) -> bytes",
@@ -502,13 +508,13 @@ def bindings : List Binding := [
     "(pubkey: bytes, message: bytes, signature: bytes) -> bool",
     [`EthLib.Cryptography.Bls.BlsError], some "BlsError"⟩,
   ⟨"bls_aggregate", `EthLib.Cryptography.Bls.Signatures.aggregate,
-    "(signatures: list[bytes]) -> bytes",
+    "(signatures: Sequence[bytes]) -> bytes",
     [`EthLib.Cryptography.Bls.BlsError], some "BlsError"⟩,
   ⟨"bls_aggregate_verify", `EthLib.Cryptography.Bls.Signatures.aggregateVerify,
-    "(pubkeys: list[bytes], messages: list[bytes], signature: bytes) -> bool",
+    "(pubkeys: Sequence[bytes], messages: Sequence[bytes], signature: bytes) -> bool",
     [`EthLib.Cryptography.Bls.BlsError], some "BlsError"⟩,
   ⟨"bls_fast_aggregate_verify", `EthLib.Cryptography.Bls.Signatures.fastAggregateVerify,
-    "(pubkeys: list[bytes], message: bytes, signature: bytes) -> bool",
+    "(pubkeys: Sequence[bytes], message: bytes, signature: bytes) -> bool",
     [`EthLib.Cryptography.Bls.BlsError], some "BlsError"⟩,
   ⟨"bls_pop_prove", `EthLib.Cryptography.Bls.Signatures.popProve,
     "(secret_key: bytes) -> bytes",
@@ -565,7 +571,7 @@ def bindings : List Binding := [
     "(blob: bytes, commitment: bytes, proof: bytes) -> bool",
     [`EthLib.Cryptography.Kzg.KzgError], some "KzgError"⟩,
   ⟨"verify_blob_kzg_proof_batch", `EthLib.Cryptography.Kzg.verifyBlobKzgProofBatch,
-    "(blobs: list[bytes], commitments: list[bytes], proofs: list[bytes]) -> bool",
+    "(blobs: Sequence[bytes], commitments: Sequence[bytes], proofs: Sequence[bytes]) -> bool",
     [`EthLib.Cryptography.Kzg.KzgError], some "KzgError"⟩,
   ⟨"compute_cells", `EthLib.Cryptography.Kzg.computeCells,
     "(blob: bytes) -> list[bytes]",
@@ -575,16 +581,16 @@ def bindings : List Binding := [
     [`EthLib.Cryptography.Kzg.KzgError], some "KzgError"⟩,
   ⟨"compute_verify_cell_kzg_proof_batch_challenge",
     `EthLib.Cryptography.Kzg.computeVerifyCellKzgProofBatchChallenge,
-    "(commitments: list[bytes], commitment_indices: list[int], " ++
-      "cell_indices: list[int], cosets_evals: list[list[bytes]], " ++
-      "proofs: list[bytes]) -> bytes",
+    "(commitments: Sequence[bytes], commitment_indices: Sequence[int], " ++
+      "cell_indices: Sequence[int], cosets_evals: Sequence[Sequence[bytes]], " ++
+      "proofs: Sequence[bytes]) -> bytes",
     [`EthLib.Cryptography.Kzg.KzgError], some "KzgError"⟩,
   ⟨"verify_cell_kzg_proof_batch", `EthLib.Cryptography.Kzg.verifyCellKzgProofBatch,
-    "(commitments: list[bytes], cell_indices: list[int], cells: list[bytes], " ++
-      "proofs: list[bytes]) -> bool",
+    "(commitments: Sequence[bytes], cell_indices: Sequence[int], cells: Sequence[bytes], " ++
+      "proofs: Sequence[bytes]) -> bool",
     [`EthLib.Cryptography.Kzg.KzgError], some "KzgError"⟩,
   ⟨"recover_cells_and_kzg_proofs", `EthLib.Cryptography.Kzg.recoverCellsAndKzgProofs,
-    "(cell_indices: list[int], cells: list[bytes]) -> tuple[list[bytes], list[bytes]]",
+    "(cell_indices: Sequence[int], cells: Sequence[bytes]) -> tuple[list[bytes], list[bytes]]",
     [`EthLib.Cryptography.Kzg.KzgError], some "KzgError"⟩,
   ⟨"xmss_key_gen", `EthLib.Cryptography.Xmss.Exports.keyGenExport,
     "(seed: bytes) -> bytes",
@@ -1385,7 +1391,7 @@ def bindings : List Binding := [
     [`EthLib.Consensus.ValidatorDutyError], some "ValidatorDutyError"⟩,
   ⟨"consensus_get_aggregate_signature",
     `EthLib.Consensus.Exports.getAggregateSignatureExport,
-    "(name: str, fork: str, attestations: list[bytes]) -> bytes",
+    "(name: str, fork: str, attestations: Sequence[bytes]) -> bytes",
     [`EthLib.Consensus.ValidatorDutyError], some "ValidatorDutyError"⟩,
   ⟨"consensus_construct_attestation", `EthLib.Consensus.Exports.constructAttestationExport,
     "(name: str, fork: str, state: bytes, config: dict[str, Any] | None, data: bytes, " ++
@@ -1397,17 +1403,17 @@ def bindings : List Binding := [
       "committee_index: int, validator_index: int, secret_key: bytes) -> bytes",
     [`EthLib.Consensus.ValidatorDutyError], some "ValidatorDutyError"⟩,
   ⟨"consensus_construct_aggregate", `EthLib.Consensus.Exports.constructAggregateExport,
-    "(name: str, fork: str, state: bytes, data: bytes, attestations: list[bytes]) -> bytes",
+    "(name: str, fork: str, state: bytes, data: bytes, attestations: Sequence[bytes]) -> bytes",
     [`EthLib.Consensus.ValidatorDutyError], some "ValidatorDutyError"⟩,
   ⟨"consensus_construct_aggregate_of_single_attestations",
     `EthLib.Consensus.Exports.constructAggregateOfSingleAttestationsExport,
     "(name: str, fork: str, state: bytes, data: bytes, committee_index: int, " ++
-      "singles: list[bytes]) -> bytes",
+      "singles: Sequence[bytes]) -> bytes",
     [`EthLib.Consensus.ValidatorDutyError], some "ValidatorDutyError"⟩,
   ⟨"consensus_construct_sync_committee_contribution",
     `EthLib.Consensus.Exports.constructSyncCommitteeContributionExport,
     "(name: str, fork: str, state: bytes, committee: bytes, block_root: bytes, " ++
-      "subcommittee_index: int, messages: list[bytes]) -> bytes",
+      "subcommittee_index: int, messages: Sequence[bytes]) -> bytes",
     [`EthLib.Consensus.ValidatorDutyError], some "ValidatorDutyError"⟩,
   ⟨"consensus_read_slashing_interchange",
     `EthLib.Consensus.Exports.readSlashingInterchangeExport, "(text: bytes) -> bytes",
@@ -1458,7 +1464,7 @@ def bindings : List Binding := [
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_is_optimistic_candidate_block",
     `EthLib.Consensus.Exports.isOptimisticCandidateBlockExport,
-    "(name: str, fork: str, blocks: list[bytes], current_slot: int, safe_slots: int, " ++
+    "(name: str, fork: str, blocks: Sequence[bytes], current_slot: int, safe_slots: int, " ++
       "block: bytes) -> bool",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_latest_verified_ancestor",
@@ -1503,14 +1509,14 @@ def bindings : List Binding := [
     [`EthLib.Consensus.ProposerError], some "ProposerError"⟩,
   ⟨"consensus_compute_on_chain_aggregate",
     `EthLib.Consensus.Exports.computeOnChainAggregateExport,
-    "(name: str, fork: str, aggregates: list[bytes]) -> bytes",
+    "(name: str, fork: str, aggregates: Sequence[bytes]) -> bytes",
     [`EthLib.Consensus.ProposerError], some "ProposerError"⟩,
   ⟨"consensus_process_sync_committee_contributions",
     `EthLib.Consensus.Exports.processSyncCommitteeContributionsExport,
-    "(name: str, fork: str, contributions: list[bytes]) -> bytes",
+    "(name: str, fork: str, contributions: Sequence[bytes]) -> bytes",
     [`EthLib.Consensus.ProposerError], some "ProposerError"⟩,
   ⟨"consensus_get_execution_requests", `EthLib.Consensus.Exports.getExecutionRequestsExport,
-    "(name: str, fork: str, requests: list[bytes]) -> bytes",
+    "(name: str, fork: str, requests: Sequence[bytes]) -> bytes",
     [`EthLib.Consensus.ProposerError], some "ProposerError"⟩,
   ⟨"consensus_get_execution_payload_bid", `EthLib.Consensus.Exports.getExecutionPayloadBidExport,
     "(name: str, fork: str, state: bytes, payload: bytes, requests: bytes, " ++
@@ -1958,7 +1964,7 @@ def bindings : List Binding := [
     "(fork: str, header: bytes, body: bytes) -> bool",
     [`EthLib.Execution.Network.BodyError], some "EthWireError"⟩,
   ⟨"eth_access_lists_answer", `EthLib.Execution.Network.Exports.accessListsAnswerExport,
-    "(version: int, request: bytes, response: bytes, expected: list[bytes]) -> bool",
+    "(version: int, request: bytes, response: bytes, expected: Sequence[bytes]) -> bool",
     [`EthLib.Execution.Network.EthError], some "EthWireError"⟩,
   ⟨"eth_check_partial_receipts", `EthLib.Execution.Network.checkPartialReceipts,
     "(gas_limits: bytes, block_gas_limit: int, receipts: bytes) -> bool",
@@ -1970,7 +1976,7 @@ def bindings : List Binding := [
     "(version: int, request: bytes, response: bytes) -> bool",
     [`EthLib.Execution.Network.SnapError], some "SnapError"⟩,
   ⟨"snap_access_lists_answer", `EthLib.Execution.Network.Snap.Exports.accessListsAnswerExport,
-    "(request: bytes, response: bytes, expected: list[bytes]) -> bool",
+    "(request: bytes, response: bytes, expected: Sequence[bytes]) -> bool",
     [`EthLib.Execution.Network.SnapError], some "SnapError"⟩,
   ⟨"snap_trie_nodes_answer", `EthLib.Execution.Network.Snap.Exports.trieNodesAnswerExport,
     "(request: bytes, response: bytes) -> bool",

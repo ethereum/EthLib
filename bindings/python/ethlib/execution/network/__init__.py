@@ -75,7 +75,7 @@ def receipts_match(version: int, fork: str, receipts_root: bytes, receipts: byte
 
 
 def access_lists_answer(
-    version: int, request: bytes, response: bytes, expected: list[bytes]
+    version: int, request: bytes, response: bytes, expected: Sequence[bytes]
 ) -> bool:
     """Whether the BlockAccessLists `response` answers the request, with these header hashes."""
     return _native.eth_access_lists_answer(version, request, response, expected)
