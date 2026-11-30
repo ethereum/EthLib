@@ -494,7 +494,7 @@ def test_expected_admission_error_supplies_no_coverage(monkeypatch: pytest.Monke
         ),
     ],
 )
-def test_admission_expectation_mismatch_supplies_no_counts(
+def test_admission_expectation_mismatch_supplies_no_coverage(
     monkeypatch: pytest.MonkeyPatch, expected: str | None, rejection: str | None, diagnostic: str
 ) -> None:
     case = Case("execution-spec-tests", "", "Amsterdam", "state_test", "case", "case.json")
@@ -505,6 +505,8 @@ def test_admission_expectation_mismatch_supplies_no_counts(
         runners, "state_test_input", lambda *_: (("glamsterdam", 1, b"tx", b"pre", b"env"), post)
     )
 
+    # The accepted reply matches the fixture's state root and logs hash and carries a gas event.
+    # Counting it despite the expected exception would add a transaction and an event.
     def request(_payload: Mapping[str, object]) -> dict[str, JsonValue]:
         if rejection is not None:
             raise gas_coverage.FixtureError(rejection)
@@ -606,6 +608,7 @@ def test_pinned_calldata_floor_rejection_records_zero_counts(
 ) -> None:
     # The gas limit of 21,009 covers the intrinsic cost of 21,004.
     # EIP-7623 sets a floor of 21,010 for one zero calldata byte.
+    # The limit is one gas below that floor, so the fixture expects a floor rejection.
     case = Case(
         "execution-spec-tests",
         "",
