@@ -80,6 +80,7 @@ public import EthLib.Cryptography.Proofs.Sponge.Duplex.Indifferentiability
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Transfer
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Paths
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Relabel
+public import EthLib.Cryptography.Proofs.Sponge.Duplex.RelabelPaths
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.RelabelGame
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Seeded.Basic
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Seeded.Lazy

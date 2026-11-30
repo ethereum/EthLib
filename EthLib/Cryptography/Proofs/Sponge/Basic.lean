@@ -72,6 +72,31 @@ theorem absorbAll_pure {m : Type → Type} [Monad m] [LawfulMonad m]
   | nil => rfl
   | cons B bs ih => simp only [absorbAll_cons, pure_bind, ih]
 
+/-- Absorbing one more block permutes once more after the absorption of the others. -/
+theorem absorbAll_append_singleton {m : Type → Type} [Monad m] [LawfulMonad m]
+    (π : SpongeState Dg E C → m (SpongeState Dg E C)) (s : SpongeState Dg E C)
+    (β : List (Dg × E)) (B : Dg × E) :
+    absorbAll π s (β ++ [B]) = (absorbAll π s β >>= fun t => π (absorb t B)) := by
+  induction β generalizing s with
+  | nil => simp [absorbAll_cons]
+  | cons B' bs ih => simp only [List.cons_append, absorbAll_cons, ih, bind_assoc]
+
+/-- An answer function that extends another keeps each absorption that the other completes. -/
+theorem absorbAll_eq_some_of_forall_eq_some
+    {f g : SpongeState Dg E C → Option (SpongeState Dg E C)}
+    (hfg : ∀ x y, f x = some y → g x = some y) (s t : SpongeState Dg E C) (β : List (Dg × E))
+    (h : absorbAll f s β = some t) : absorbAll g s β = some t := by
+  induction β generalizing s with
+  | nil => exact h
+  | cons B bs ih =>
+    rw [absorbAll_cons] at h ⊢
+    cases hf : f (absorb s B) with
+    | none => simp [hf] at h
+    | some y =>
+      rw [hf] at h
+      rw [hfg _ _ hf]
+      exact ih y h
+
 /-- Absorbing keeps the capacity. -/
 @[simp] theorem absorb_snd (s : SpongeState Dg E C) (B : Dg × E) : (absorb s B).2 = s.2 := rfl
 

@@ -483,9 +483,9 @@ private theorem withinCost_mapLens {hashCost : Msg → ℕ} {hashCost' : Msg' �
     (hN : WithinCost hashCost' game N) : WithinCost hashCost (game.mapLens l) N :=
   isQueryBound_mapLens_of_cost l hl hN
 
-/-- The calls of a game over the states `A'`, asked over the states `A` through the bijection. -/
-private def stateLens (e : A ≃ A') :
-    PFunctor.Lens (GameSpec A' Msg Dg).toPFunctor (GameSpec A Msg Dg).toPFunctor where
+/-- The calls of a game over `A'` and `Dg'`, asked over `A` and `Dg` through the bijections. -/
+def gameRelabelLens (e : A ≃ A') (g : Dg ≃ Dg') :
+    PFunctor.Lens (GameSpec A' Msg Dg').toPFunctor (GameSpec A Msg Dg).toPFunctor where
   toFunA
     | .inl (.inl n) => .inl (.inl n)
     | .inl (.inr (.inl x)) => .inl (.inr (.inl (e.symm x)))
@@ -495,7 +495,23 @@ private def stateLens (e : A ≃ A') :
     | .inl (.inl _) => id
     | .inl (.inr (.inl _)) => e
     | .inl (.inr (.inr _)) => e
-    | .inr _ => id
+    | .inr _ => g
+
+/-- Relabelling the states and digests of a game keeps its bound on hash queries. -/
+theorem isQueryBoundP_mapLens_gameRelabelLens_isRight (e : A ≃ A') (g : Dg ≃ Dg') {γ : Type}
+    {oa : OracleComp (GameSpec A' Msg Dg') γ} {n : ℕ} (h : IsQueryBoundP oa (·.isRight = true) n) :
+    IsQueryBoundP (oa.mapLens (gameRelabelLens e g)) (·.isRight = true) n :=
+  IsQueryBoundP.mapLens _ (by
+    convert h using 2 with t
+    rcases t with (k | x | y) | m <;> rfl)
+
+/-- An adversary of the coins and the permutation, as a game, asks no hash. -/
+theorem isQueryBoundP_mapLens_inl_isRight {γ : Type} (oa : OracleComp (unifSpec + PermSpec A) γ) :
+    IsQueryBoundP (oa.mapLens (PFunctor.Lens.inl (Q := (Msg →ₒ Dg).toPFunctor)) :
+      OracleComp (GameSpec A Msg Dg) γ) (·.isRight = true) 0 :=
+  IsQueryBoundP.mapLens _ (by
+    convert isQueryBoundP_false oa 0 using 2 with t
+    rcases t with n | x <;> simp [PFunctor.Lens.inl])
 
 /-- A simulator over the states `A`, run over the states `A'` through the bijection `e`. -/
 private def stateSim {M : Type → Type} [Functor M] (e : A ≃ A') (S : QueryImpl (PermSpec A) M) :
@@ -515,20 +531,21 @@ private theorem asksOnce_stateSim {σ : Type} (e : A ≃ A')
 private theorem romGame_stateSim {σ : Type} (e : A ≃ A')
     (S : QueryImpl (PermSpec A) (StateT σ (OracleComp (RomSpec Msg Dg)))) (s₀ : σ)
     (game : OracleComp (GameSpec A' Msg Dg) Bool) :
-    romGame (stateSim e S) s₀ game = romGame S s₀ (game.mapLens (stateLens e)) := by
+    romGame (stateSim e S) s₀ game =
+      romGame S s₀ (game.mapLens (gameRelabelLens e (Equiv.refl _))) := by
   rw [romGame, romGame, OracleComp.simulateQ_mapLens]
   congr 2
   funext t
-  rcases t with ((n | x | y) | m) <;> simp [stateLens, idealImpl, stateSim]
+  rcases t with ((n | x | y) | m) <;> simp [gameRelabelLens, idealImpl, stateSim]
 
 /-- The real world of the relabelled hash is the real world of the relabelled game. -/
-private theorem realProb_stateLens [FinEnum A] [FinEnum A'] (e : A ≃ A') (H : (A → A) → Msg → Dg)
-    (game : OracleComp (GameSpec A' Msg Dg) Bool) :
+private theorem realProb_gameRelabelLens [FinEnum A] [FinEnum A'] (e : A ≃ A')
+    (H : (A → A) → Msg → Dg) (game : OracleComp (GameSpec A' Msg Dg) Bool) :
     realProb (fun π msg => H (fun a => e.symm (π (e a))) msg) game =
-      realProb H (game.mapLens (stateLens e)) := by
+      realProb H (game.mapLens (gameRelabelLens e (Equiv.refl _))) := by
   have hrun : ∀ π : Equiv.Perm A,
       simulateQ (realImpl (fun π msg => H (fun a => e.symm (π (e a))) msg) (e.permCongr π)) game =
-        simulateQ (realImpl H π) (game.mapLens (stateLens e)) := by
+        simulateQ (realImpl H π) (game.mapLens (gameRelabelLens e (Equiv.refl _))) := by
     intro π
     have hH : (fun a => e.symm (e.permCongr π (e a))) = π := by
       funext a
@@ -643,7 +660,7 @@ theorem Indifferentiable.relabel_state [FinEnum A] [FinEnum A'] [DecidableEq Msg
     Indifferentiable (fun π msg => H (fun a => e.symm (π (e a))) msg) hashCost ε := by
   obtain ⟨σ, s₀, S, hS, hgame⟩ := h
   refine ⟨σ, s₀, stateSim e S, asksOnce_stateSim e hS, fun game N hN => ?_⟩
-  rw [realProb_stateLens, romGame_stateSim]
+  rw [realProb_gameRelabelLens, romGame_stateSim]
   refine hgame _ N (withinCost_mapLens _ (fun t => ?_) hN)
   rcases t with ((n | x | y) | m) <;> rfl
 
