@@ -82,9 +82,13 @@ theorem sampleCoordinates_eq (material : Material) (seed : MasterSeed)
     ← GraphCorrectness.materialFts_eq _ seed material
       (sample_agreement material seed answers table)]
 
+section Signer
+
+variable {H : Type} [HonestReads H HashInput]
+
 /-- Every trace in the support of a capped run respects the budget. -/
 theorem costRun_cap_cost_le {α : Type} (f : HashInput → HashOutput) (table : HiddenGraph.Table)
-    (computation : OracleComp CostSpec α) (budget : Nat)
+    (computation : OracleComp (CostSpec H) α) (budget : Nat)
     (result : Option α × List (Entry HashInput))
     (hresult : result ∈ support (costRun f table (cap computation budget))) :
     traceCost result.2 ≤ budget := by
@@ -108,20 +112,40 @@ theorem costRun_cap_cost_le {α : Type} (f : HashInput → HashOutput) (table : 
         subst hresult
         simp [traceCost]
 
-/-- One seed-free capped graph-view run, with the randomizer walks of the step table `steps`. -/
-noncomputable def seedFreeRun (adversary : Adversary) (q : Nat) (steps : Message → Randomness)
-    (material : Material) (answers : CanonicalGraphLabels) (table : Eager.Table) :
+/-- One seed-free capped graph-view run against a signer.
+
+The randomizer walks follow the step table `steps`. -/
+noncomputable def seedFreeRunWith
+    (sign : PublicParameter → PublicData → Message → OracleComp (CostSpec H) (Option Signature))
+    (adversary : Adversary) (q : Nat) (steps : Message → Randomness) (material : Material)
+    (answers : CanonicalGraphLabels) (table : Eager.Table) :
     ProbComp (Option Bool × List (Entry HashInput)) :=
   costRun (graphFn material answers table) (graphCoordinates material answers)
-    (cap (costGame (parameter material) (publicData (labelsOf material answers) steps) adversary) q)
+    (cap (costGameWith (sign (parameter material) (publicData (labelsOf material answers) steps))
+      (parameter material) (publicData (labelsOf material answers) steps) adversary) q)
 
-/-- The seed-free experiment for a fixed table of walk steps. -/
-noncomputable def seedFreeExperiment (adversary : Adversary) (q : Nat)
-    (steps : Message → Randomness) : ProbComp (Option Bool × List (Entry HashInput)) := do
+/-- The seed-free experiment against a signer, for a fixed table of walk steps. -/
+noncomputable def seedFreeExperimentWith
+    (sign : PublicParameter → PublicData → Message → OracleComp (CostSpec H) (Option Signature))
+    (adversary : Adversary) (q : Nat) (steps : Message → Randomness) :
+    ProbComp (Option Bool × List (Entry HashInput)) := do
   let material ← sampleMaterial
   let answers ← $ᵗ CanonicalGraphLabels
   let table ← $ᵗ Eager.Table
-  seedFreeRun adversary q steps material answers table
+  seedFreeRunWith sign adversary q steps material answers table
+
+end Signer
+
+/-- One seed-free capped graph-view run against the counted signer, with the walk steps `steps`. -/
+noncomputable abbrev seedFreeRun (adversary : Adversary) (q : Nat) (steps : Message → Randomness)
+    (material : Material) (answers : CanonicalGraphLabels) (table : Eager.Table) :
+    ProbComp (Option Bool × List (Entry HashInput)) :=
+  seedFreeRunWith signCostSource adversary q steps material answers table
+
+/-- The seed-free experiment against the counted signer, for a fixed table of walk steps. -/
+noncomputable abbrev seedFreeExperiment (adversary : Adversary) (q : Nat)
+    (steps : Message → Randomness) : ProbComp (Option Bool × List (Entry HashInput)) :=
+  seedFreeExperimentWith signCostSource adversary q steps
 
 def Win (result : Option Bool × List (Entry HashInput)) : Prop :=
   ∃ value, result.1 = some value ∧ value = true

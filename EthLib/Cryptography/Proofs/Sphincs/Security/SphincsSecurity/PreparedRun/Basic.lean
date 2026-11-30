@@ -314,8 +314,8 @@ theorem noQ_search_counter {bad : HashInput → Prop} [DecidablePred bad]
       OracleComp HashSpec (Option (Counter × Encoding))).IsQueryBoundP bad 0 := by
   intro attempts start
   have h := (isQueryBoundP_zero_iff _ (fun input => ¬bad input)).2
-    (GraphView.allQueriesSatisfy_search parameter lay tree leaf message (fun input => ¬bad input)
-      (fun _ => hbad _) attempts start)
+    (ReferenceChoice.allQueriesSatisfy_search parameter lay tree leaf message
+      (fun input => ¬bad input) (fun _ => hbad _) attempts start)
   simpa only [not_not] using h
 
 /-- The encoding search queries only encoding inputs. -/

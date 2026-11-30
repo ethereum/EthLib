@@ -101,35 +101,28 @@ theorem joinTable_update (lows highs : LTable) (message : Message) (low : Random
     simp [joinTable]
   · simp [joinTable, Function.update_of_ne h]
 
+/-- The deterministic signer in the graph view, with a lift of hash computations and a charge.
+
+It charges one unit for the derivation, reads the start and the step from the table, then scans. -/
+noncomputable def signCostDetWith {H : Type}
+    (lift : ∀ {α : Type}, OracleComp HashSpec α → OracleComp (CostSpec H) α)
+    (charge : ℕ → OracleComp (CostSpec H) Unit) (parameter : PublicParameter) (data : PublicData)
+    (rnd : RTable) (message : Message) : OracleComp (CostSpec H) (Option Signature) := do
+  charge 1
+  signCostSourceLoopWith lift charge parameter data message (walkStep (upperHash (rnd message)))
+    digestAttemptLimit (truncateHash (rnd message))
+
 /-- The deterministic signer in the graph view.
 
 It charges one derivation call, reads the start and the step from the table, then scans. -/
 noncomputable def signCostDet (parameter : PublicParameter) (data : PublicData) (rnd : RTable)
-    (message : Message) : OracleComp CostSpec (Option Signature) := do
-  HiddenCost.tick 1
-  signCostSourceLoop parameter data message (walkStep (upperHash (rnd message))) digestAttemptLimit
-    (truncateHash (rnd message))
+    (message : Message) : OracleComp CostSpec (Option Signature) :=
+  signCostDetWith (fun c => liftM c) HiddenCost.tick parameter data rnd message
 
-noncomputable def costInteractionDet (parameter : PublicParameter) (data : PublicData)
-    (rnd : RTable) :
-    QueryImpl (OracleWorld + SigningSpec) (WriterT (QueryLog SigningSpec) (OracleComp CostSpec)) :=
-  (ordinaryCostSource (H := Empty)).liftTarget
-      (WriterT (QueryLog SigningSpec) (OracleComp CostSpec)) +
-    QueryImpl.withLogging (spec := SigningSpec) (m := OracleComp CostSpec)
-      (fun message => signCostDet parameter data rnd message)
-
-noncomputable def costRestDet (parameter : PublicParameter) (data : PublicData) (rnd : RTable)
-    (adversary : Adversary) : OracleComp CostSpec Bool := do
-  let pk : PublicKey := ⟨data.root, parameter⟩
-  let (forgery, log) ← (simulateQ (costInteractionDet parameter data rnd) (adversary.main pk)).run
-  let verified ← liftM (Concrete.verify pk forgery.message forgery.signature :
-    OracleComp HashSpec Bool)
-  return decide (SigningTranscript.Valid log ∧ ¬SigningTranscript.Contains log forgery) && verified
-
+/-- The deterministic game: key generation's tick, then the adversary against the counted signer. -/
 noncomputable def costGameDet (parameter : PublicParameter) (data : PublicData) (rnd : RTable)
-    (adversary : Adversary) : OracleComp CostSpec Bool := do
-  HiddenCost.tick Prefix.keygenHashCost
-  costRestDet parameter data rnd adversary
+    (adversary : Adversary) : OracleComp CostSpec Bool :=
+  costGameWith (signCostDet parameter data rnd) parameter data adversary
 
 /-- The deterministic signer from a scan of `attempts` trials starting at `start`. -/
 def seededFrom (sk : Seeded.SecretKey) (message : Message) (step : Randomness) (attempts : Nat)
@@ -168,21 +161,29 @@ theorem eval_signAttempt (f : QueryImpl HashSpec Id) (sk : Seeded.SecretKey) (me
   simp only [Seeded.signAttempt, evalWithAnswerFn_bind]
   split <;> rfl
 
-/-- From any start, the graph-view scan returns the same output and cost as the seeded scan. -/
-theorem fixed_signCostDetLoop (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
-    (seed : MasterSeed) (data : PublicData) (table : HiddenGraph.Table)
+/-- From any start, the graph-view scan returns the seeded scan's signature.
+
+It costs the seeded scan's hash calls times a scale, when the lift and charge cost that scale. -/
+theorem fixed_signCostSourceLoopWith {H : Type} [HiddenCost.HonestReads H HashInput]
+    (lift : ∀ {α : Type}, OracleComp HashSpec α → OracleComp (CostSpec H) α)
+    (charge : ℕ → OracleComp (CostSpec H) Unit) (f : QueryImpl HashSpec Id)
+    (table : HiddenGraph.Table) (scale : ℕ)
+    (h : CostsAtScale f table lift charge scale)
+    (parameter : PublicParameter) (seed : MasterSeed) (data : PublicData)
     (hdata : DataCorrect f parameter seed data) (htable : CoordinatesCorrect f parameter seed table)
     (prf : HashOutput) (message : Message) (step : Randomness) (attempts : Nat)
     (start : Randomness) :
     simulateQ (fixedCostSource f table)
-        (signCostSourceLoop parameter data message step attempts start) =
-      simulateQ (fixedWorldCost f)
-        (liftM (seededFrom ⟨seed, prf, parameter, data.root⟩ message step attempts start) :
-          OracleComp OracleWorld (Option Signature)) := by
+        (signCostSourceLoopWith lift charge parameter data message step attempts start) =
+      WriterT.mk (pure (evalWithAnswerFn f
+          (seededFrom ⟨seed, prf, parameter, data.root⟩ message step attempts start),
+        Multiplicative.ofAdd (scale * hashCalls f
+          (seededFrom ⟨seed, prf, parameter, data.root⟩ message step attempts start)))) := by
   induction attempts generalizing start with
   | zero =>
-      simp only [signCostSourceLoop, signCostSourceLoopWith, seededFrom, Seeded.signDigestLoop,
-        pure_bind, simulateQ_pure, liftM_pure]
+      simp only [signCostSourceLoopWith, seededFrom, Seeded.signDigestLoop, pure_bind,
+        simulateQ_pure, evalWithAnswerFn_pure, hashCalls_pure, Nat.mul_zero]
+      rfl
   | succ attempts ih =>
       have hX : seededFrom ⟨seed, prf, parameter, data.root⟩ message step (attempts + 1) start =
           (Seeded.signAttempt ⟨seed, prf, parameter, data.root⟩ message start :
@@ -195,9 +196,8 @@ theorem fixed_signCostDetLoop (f : QueryImpl HashSpec Id) (parameter : PublicPar
         simp only [seededFrom, Seeded.signDigestLoop, bind_assoc]
         refine bind_congr fun result => ?_
         cases result <;> simp
-      rw [fixedWorldCost_lift_hash, hX]
-      rw [signCostSourceLoop, signCostSourceLoopWith, ← signCostSourceLoop, ← finishCostSource]
-      simp only [simulateQ_bind, fixedCostSource_lift_hash, fixedWorldCost_lift_hash]
+      rw [hX, signCostSourceLoopWith]
+      simp only [simulateQ_bind, h.lift_eq]
       simp only [evalWithAnswerFn_bind, hashCalls_bind, hashCalls_signAttempt, eval_signAttempt,
         hashCalls_messageDigestCall]
       by_cases hland : Landed parameter (blockIndex (evalWithAnswerFn f
@@ -210,13 +210,51 @@ theorem fixed_signCostDetLoop (f : QueryImpl HashSpec Id) (parameter : PublicPar
         apply WriterT.ext
         simp only [WriterT.run_bind, WriterT.run_mk, pure_bind]
         simp only [hland, ↓reduceIte,
-          finishCostSource_correct f parameter seed data table hdata htable prf message start
+          fixed_finishCostSourceWith lift charge f table scale h parameter data message
+            start,
+          eval_finishSign_assembled f parameter seed data table hdata htable prf message start
             hland',
-          fixedWorldCost_lift_hash, WriterT.run_mk, map_pure, ← ofAdd_add]
+          hashCalls_finishSign_exact f parameter seed prf data hdata message start hland',
+          WriterT.run_mk, map_pure, ← ofAdd_add, Nat.mul_add, Nat.mul_one]
       · apply WriterT.ext
         simp only [WriterT.run_bind, WriterT.run_mk, pure_bind]
-        simp only [hland, ↓reduceIte, ih, fixedWorldCost_lift_hash, WriterT.run_mk,
-          map_pure, ← ofAdd_add]
+        simp only [hland, ↓reduceIte, ih, WriterT.run_mk, map_pure, ← ofAdd_add, Nat.mul_add,
+          Nat.mul_one]
+
+/-- The graph-view signer with a lift and a charge returns the deterministic signer's signature.
+
+It costs the signer's hash calls times a scale, when the lift and the charge cost that scale.
+
+The table must hold the answers at the randomizer-derivation inputs. -/
+theorem fixed_signCostDetWith {H : Type} [HiddenCost.HonestReads H HashInput]
+    (lift : ∀ {α : Type}, OracleComp HashSpec α → OracleComp (CostSpec H) α)
+    (charge : ℕ → OracleComp (CostSpec H) Unit) (f : QueryImpl HashSpec Id)
+    (table : HiddenGraph.Table) (scale : ℕ)
+    (h : CostsAtScale f table lift charge scale)
+    (parameter : PublicParameter) (seed : MasterSeed) (data : PublicData)
+    (hdata : DataCorrect f parameter seed data) (htable : CoordinatesCorrect f parameter seed table)
+    (prf : HashOutput) (rnd : RTable)
+    (hrnd : ∀ message, f (randomizerHashInput prf parameter message) = rnd message)
+    (message : Message) :
+    simulateQ (fixedCostSource f table) (signCostDetWith lift charge parameter data rnd message) =
+      WriterT.mk (pure (evalWithAnswerFn f (Seeded.sign ⟨seed, prf, parameter, data.root⟩ message :
+          OracleComp HashSpec (Option Signature)),
+        Multiplicative.ofAdd (scale * hashCalls f (Seeded.sign ⟨seed, prf, parameter, data.root⟩
+          message : OracleComp HashSpec (Option Signature))))) := by
+  have hX : (Seeded.sign ⟨seed, prf, parameter, data.root⟩ message :
+      OracleComp HashSpec (Option Signature)) =
+      (deriveRandomizer prf parameter message :
+        OracleComp HashSpec (Randomness × Randomness)) >>= fun walk =>
+        seededFrom ⟨seed, prf, parameter, data.root⟩ message walk.2 digestAttemptLimit walk.1 := by
+    rw [seededSign_eq]
+    rfl
+  rw [hX, signCostDetWith]
+  simp only [simulateQ_bind, h.charge_eq,
+    fixed_signCostSourceLoopWith lift charge f table scale h parameter seed data hdata htable prf,
+    evalWithAnswerFn_bind, hashCalls_bind, eval_deriveRandomizer, hashCalls_deriveRandomizer, hrnd]
+  apply WriterT.ext
+  simp only [WriterT.run_bind, WriterT.run_mk, AddWriterT.run_addTell,
+    pure_bind, map_pure, ← ofAdd_add, Nat.mul_add, Nat.mul_one]
 
 /-- The graph-view signer returns the same output and cost as the deterministic signer. -/
 theorem signCostDet_correct (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
@@ -228,27 +266,16 @@ theorem signCostDet_correct (f : QueryImpl HashSpec Id) (parameter : PublicParam
     simulateQ (fixedCostSource f table) (signCostDet parameter data rnd message) =
       simulateQ (fixedWorldCost f) (liftM (Seeded.sign ⟨seed, prf, parameter, data.root⟩ message :
         OracleComp HashSpec (Option Signature)) : OracleComp OracleWorld (Option Signature)) := by
-  have hX : (Seeded.sign ⟨seed, prf, parameter, data.root⟩ message :
-      OracleComp HashSpec (Option Signature)) =
-      (deriveRandomizer prf parameter message :
-        OracleComp HashSpec (Randomness × Randomness)) >>= fun walk =>
-        seededFrom ⟨seed, prf, parameter, data.root⟩ message walk.2 digestAttemptLimit walk.1 := by
-    rw [seededSign_eq]
-    rfl
-  rw [hX, fixedWorldCost_lift_hash]
-  simp only [signCostDet, simulateQ_bind, fixedCostSource_tick,
-    fixed_signCostDetLoop f parameter seed data table hdata htable prf, fixedWorldCost_lift_hash,
-    evalWithAnswerFn_bind, hashCalls_bind, eval_deriveRandomizer, hashCalls_deriveRandomizer, hrnd]
-  apply WriterT.ext
-  simp only [WriterT.run_bind, WriterT.run_mk, AddWriterT.run_addTell,
-    pure_bind, map_pure, ← ofAdd_add]
+  rw [signCostDet, fixed_signCostDetWith _ _ f table 1 (costsAtScale_counted f table) parameter seed
+    data hdata htable prf rnd hrnd, fixedWorldCost_lift_hash, Nat.one_mul]
 
 theorem fixedCostSource_interactionDet (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
     (seed : MasterSeed) (data : PublicData) (table : HiddenGraph.Table)
     (hdata : DataCorrect f parameter seed data) (htable : CoordinatesCorrect f parameter seed table)
     (prf : HashOutput) (rnd : RTable)
     (hrnd : ∀ message, f (randomizerHashInput prf parameter message) = rnd message) :
-    (fixedCostSource f table).writerTMapBase (costInteractionDet parameter data rnd) =
+    (fixedCostSource f table).writerTMapBase
+        (costInteractionWith (signCostDet parameter data rnd)) =
       (fixedWorldCost f).writerTMapBase
         (QueryImpl.ofLift OracleWorld
           (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) +
@@ -290,7 +317,8 @@ theorem fixedCostSource_restDet (f : QueryImpl HashSpec Id) (parameter : PublicP
     (prf : HashOutput) (rnd : RTable)
     (hrnd : ∀ message, f (randomizerHashInput prf parameter message) = rnd message)
     (adversary : Adversary) :
-    simulateQ (fixedCostSource f table) (costRestDet parameter data rnd adversary) =
+    simulateQ (fixedCostSource f table)
+        (costRestWith (signCostDet parameter data rnd) parameter data adversary) =
       simulateQ (fixedWorldCost f) (do
         let pk : PublicKey := ⟨data.root, parameter⟩
         let (forgery, log) ← (simulateQ (QueryImpl.ofLift OracleWorld
@@ -300,7 +328,7 @@ theorem fixedCostSource_restDet (f : QueryImpl HashSpec Id) (parameter : PublicP
           OracleComp HashSpec Bool)
         return decide (SigningTranscript.Valid log ∧ ¬SigningTranscript.Contains log forgery) &&
           verified) := by
-  simp only [costRestDet, simulateQ_bind, simulateQ_pure, QueryImpl.simulateQ_writerTMapBase_run,
+  simp only [costRestWith, simulateQ_bind, simulateQ_pure, QueryImpl.simulateQ_writerTMapBase_run,
     fixedCostSource_interactionDet f parameter seed data table hdata htable prf rnd hrnd,
     fixedCostSource_lift_hash]
 
@@ -316,7 +344,7 @@ theorem costGameDet_correct (f : QueryImpl HashSpec Id) (parameter : PublicParam
     (adversary : Adversary) :
     simulateQ (fixedCostSource f table) (costGameDet parameter data rnd adversary) =
       simulateQ (fixedWorldCost f) (gameAfterSeedDet adversary seed) := by
-  simp only [costGameDet, gameAfterSeedDet, simulateQ_bind, fixedCostSource_tick]
+  simp only [costGameDet, costGameWith, gameAfterSeedDet, simulateQ_bind, fixedCostSource_tick]
   rw [fixedWorldCost_keygen_graph f parameter seed data hdata prf hparameter hprf]
   apply WriterT.ext
   simp only [WriterT.run_bind, WriterT.run_mk, AddWriterT.run_addTell,
