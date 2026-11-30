@@ -60,15 +60,18 @@ def transactionGasRules (fork : Fork) (included : Included) (tx : Transaction)
     | .self => "transaction.base.self"
     | .otherNoValue => "transaction.base.other-no-value"
     | .otherValue => "transaction.base.other-value"]
-  if charges.zeroBytes > 0 then rules := rules.push "transaction.data.zero-byte"
-  if charges.nonzeroBytes > 0 then rules := rules.push "transaction.data.nonzero-byte"
-  if charges.creation > 0 then rules := rules.push "transaction.creation.base"
-  if charges.initcode > 0 then rules := rules.push "transaction.creation.initcode"
-  if charges.accessListAddresses > 0 then
+  if charges.zeroByteGas > 0 then rules := rules.push "transaction.data.zero-byte"
+  if charges.nonzeroByteGas > 0 then rules := rules.push "transaction.data.nonzero-byte"
+  if charges.creationGas > 0 then rules := rules.push "transaction.creation.base"
+  if charges.initCodeGas > 0 then rules := rules.push "transaction.creation.initcode"
+  -- The replay decodes each transaction type only from its activation fork.
+  --
+  -- So an access list appears only from Berlin, and authorizations only from Pectra.
+  if charges.accessListAddressGas > 0 then
     rules := rules.push "transaction.access-list.address"
-  if charges.accessListKeys > 0 then rules := rules.push "transaction.access-list.storage-key"
-  if charges.accessListData > 0 then rules := rules.push "transaction.access-list.data"
-  if charges.authorizations > 0 then rules := rules.push "transaction.authorizations"
+  if charges.accessListKeyGas > 0 then rules := rules.push "transaction.access-list.storage-key"
+  if charges.accessListDataGas > 0 then rules := rules.push "transaction.access-list.data"
+  if charges.authorizationGas > 0 then rules := rules.push "transaction.authorizations"
   if fork ≥ .pectra then
     -- At the floor of EIP-7623, the settled gas can hide a refund.
     if output.gasUsed = calldataFloor fork included.sender tx then

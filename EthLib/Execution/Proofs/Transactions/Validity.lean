@@ -21,7 +21,7 @@ open EthLib.Execution.Evm.GasCosts
 
 /-! ## The intrinsic gas -/
 
-/-- From Glamsterdam, the base cost depends on the recipient and the value. -/
+/-- The base is 21000 before Glamsterdam, and then it depends on the recipient and the value. -/
 theorem baseCost_eq (fork : Fork) (sender : Address) (tx : Transaction) :
     baseCost fork sender tx =
       if fork ≥ .glamsterdam then
