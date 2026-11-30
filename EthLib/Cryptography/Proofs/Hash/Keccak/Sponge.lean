@@ -287,25 +287,58 @@ theorem squeeze256_eq_digestEquiv_out (S : State) :
 
 /-! ## The deployed sponge is the abstract sponge -/
 
-/-- Absorbing `n` blocks of Keccak-256 is absorbing their rates into the sponge state. -/
-theorem spongeEquiv_absorbBlocks (π : State → State) (read : Nat → UInt64) (n start : Nat)
-    (S : State) :
-    spongeEquiv (Id.run (Internal.absorbBlocks (fun T => pure (π T)) RATE_256 read n start S)) =
-      Id.run (absorbAll (fun x => pure (spongeEquiv (π (spongeEquiv.symm x)))) (spongeEquiv S)
-        (List.ofFn fun j : Fin n => spongeBlock read (start + RATE_256 * j))) := by
+/-- Absorbing `n` blocks of Keccak-256 is absorbing their rates into the sponge state.
+
+The permutation is a computation in a lawful monad, read on sponge states. -/
+theorem spongeEquiv_absorbBlocks {m : Type → Type} [Monad m] [LawfulMonad m]
+    (f : State → m State) (read : Nat → UInt64) (n start : Nat) (S : State) :
+    spongeEquiv <$> Internal.absorbBlocks f RATE_256 read n start S =
+      absorbAll (fun x => spongeEquiv <$> f (spongeEquiv.symm x)) (spongeEquiv S)
+        (List.ofFn fun j : Fin n => spongeBlock read (start + RATE_256 * j)) := by
   induction n generalizing start S with
-  | zero => rfl
+  | zero => simp only [Internal.absorbBlocks, map_pure, List.ofFn_zero, absorbAll_nil]
   | succ n ih =>
     rw [List.ofFn_succ, absorbAll_cons]
     simp only [Fin.val_zero, Nat.mul_zero, Nat.add_zero, Fin.val_succ]
-    rw [← spongeEquiv_absorbBlock, Equiv.symm_apply_apply]
-    refine (ih (start + RATE_256) _).trans ?_
+    rw [← spongeEquiv_absorbBlock, Equiv.symm_apply_apply, Internal.absorbBlocks, map_bind,
+      bind_map_left]
+    refine congrArg _ (funext fun T => ?_)
+    rw [ih (start + RATE_256) T]
+    -- Block `j + 1` from `start` is block `j` from the next block.
     have hl : (List.ofFn fun i : Fin n => spongeBlock read (start + RATE_256 * (i + 1))) =
         List.ofFn fun j : Fin n => spongeBlock read (start + RATE_256 + RATE_256 * j) :=
       congrArg List.ofFn (funext fun j => by rw [Nat.mul_succ, Nat.add_comm _ RATE_256,
         Nat.add_assoc])
-    rw [pure_bind, hl]
-    rfl
+    rw [hl]
+
+/-- **Keccak-256 over any map of states in a lawful monad is the sponge over it.**
+
+The sponge runs from the zero state, with pad10*1, and the map read on sponge states.
+
+The bytes of the sponge's digest are the Keccak-256 digest. -/
+theorem keccak256With_eq_sponge {m : Type → Type} [Monad m] [LawfulMonad m]
+    (f : State → m State) (msg : ByteArray) :
+    keccak256With f msg =
+      digestEquiv <$> sponge keccakPadding ((0, 0), 0)
+        (fun x => spongeEquiv <$> f (spongeEquiv.symm x)) msg := by
+  rw [keccak256With_eq_squeeze256, spongeAbsorb_eq]
+  -- The squeezed bytes are the digest part of the sponge state.
+  have squeeze : Internal.squeeze256 = digestEquiv ∘ SpongeState.out ∘ spongeEquiv :=
+    funext squeeze256_eq_digestEquiv_out
+  rw [squeeze, ← Function.comp_assoc, comp_map, spongeEquiv_absorbBlocks, spongeEquiv_zero,
+    sponge, Functor.map_map]
+  simp only [Nat.zero_add]
+  rfl
+
+/-- Keccak-256 of a string of lanes over any map of states in a lawful monad is the sponge over it.
+
+The sponge reads the bytes of the lanes, and the digest lanes are compared as bytes. -/
+theorem keccak256LanesWith_eq_sponge {m : Type → Type} [Monad m] [LawfulMonad m]
+    (f : State → m State) (lanes : Array UInt64) :
+    Lanes4.bytes <$> keccak256LanesWith f lanes =
+      digestEquiv <$> sponge keccakPadding ((0, 0), 0)
+        (fun x => spongeEquiv <$> f (spongeEquiv.symm x)) ⟨(lanesBytes lanes).toArray⟩ := by
+  rw [keccak256LanesWith_lanesBytes, keccak256With_eq_sponge]
 
 /-- **The deployed Keccak-256 over any permutation is the abstract sponge.**
 
@@ -314,12 +347,8 @@ theorem keccak256With_eq_spongeHash (π : State → State) (msg : ByteArray) :
     Id.run (keccak256With (fun S => pure (π S)) msg) =
       -- The sponge runs from the zero state, with Keccak's padding and `π` read on sponge states.
       digestEquiv (spongeHash keccakPadding ((0, 0), 0)
-        (fun x => spongeEquiv (π (spongeEquiv.symm x))) msg) := by
-  rw [keccak256With_eq_squeeze256, spongeAbsorb_eq]
-  change Internal.squeeze256 (Id.run (Internal.absorbBlocks _ _ _ _ _ _)) = _
-  rw [squeeze256_eq_digestEquiv_out, spongeEquiv_absorbBlocks, spongeEquiv_zero]
-  simp only [Nat.zero_add]
-  rfl
+        (fun x => spongeEquiv (π (spongeEquiv.symm x))) msg) :=
+  congrArg Id.run (keccak256With_eq_sponge (m := Id) (fun S => pure (π S)) msg)
 
 /-! ## Indifferentiability -/
 
