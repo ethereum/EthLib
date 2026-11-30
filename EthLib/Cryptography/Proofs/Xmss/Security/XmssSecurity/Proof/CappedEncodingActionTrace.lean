@@ -160,15 +160,7 @@ theorem cappedUnloggedMappedAdversaryImpl_uniform_cache_eq
       ((cappedUnloggedMappedAdversaryImpl publicKey secretKey
         (.inl (.inl uniformInput))).run initialCache)) :
     result.2 = initialCache := by
-  have hrun :
-      (unifFwdImpl HashSpec uniformInput).run initialCache =
-        (fun sample => (sample, initialCache)) <$>
-          (liftM (unifSpec.query uniformInput) : ProbComp _) := by
-    exact lift_sample_romImpl (liftM (unifSpec.query uniformInput) : ProbComp _) initialCache
-  change result ∈ support ((unifFwdImpl HashSpec uniformInput).run initialCache) at hmem
-  rw [hrun, support_map] at hmem
-  obtain ⟨sample, _hsample, heq⟩ := hmem
-  exact (congrArg Prod.snd heq).symm
+  exact unifFwdImpl.snd_eq_of_mem_support_run uniformInput initialCache hmem
 
 theorem cappedEncodingTracedMappedAdversaryImpl_query_signLeafIndices_sublist
     (publicKey : PublicKey) (secretKey : SecretKey)

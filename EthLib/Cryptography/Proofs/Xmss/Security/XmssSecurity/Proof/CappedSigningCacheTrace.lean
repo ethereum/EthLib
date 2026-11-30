@@ -108,17 +108,7 @@ theorem cappedUnloggedMappedAdversaryImpl_cache_le
   | inl worldInput =>
       cases worldInput with
       | inl uniformInput =>
-          have hrun :
-              (unifFwdImpl HashSpec uniformInput).run initialCache =
-                (fun sample => (sample, initialCache)) <$>
-                  (liftM (unifSpec.query uniformInput) : ProbComp _) := by
-            exact lift_sample_romImpl
-              (liftM (unifSpec.query uniformInput) : ProbComp _) initialCache
-          change result ∈ support
-            ((unifFwdImpl HashSpec uniformInput).run initialCache) at hmem
-          rw [hrun, support_map] at hmem
-          obtain ⟨sample, _hsample, heq⟩ := hmem
-          exact le_of_eq (congrArg Prod.snd heq)
+          exact (unifFwdImpl.snd_eq_of_mem_support_run uniformInput initialCache hmem).ge
       | inr hashInput =>
           change result ∈ support
             ((randomOracle (spec := HashSpec) hashInput).run initialCache) at hmem
