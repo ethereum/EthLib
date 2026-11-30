@@ -8,6 +8,8 @@
 # Commit: b055feec322fbc37e9d77a393a50b3ff56b31c92
 # Licence: CC0-1.0
 
+from typing import TypeAlias
+
 
 def _hex(text: str) -> bytes:
     return bytes.fromhex("".join(text.split()))
@@ -124,7 +126,11 @@ G = (
 )
 
 
-def _add(p, q):
+# An affine point of the curve, or None for the point at infinity.
+Point: TypeAlias = tuple[int, int] | None
+
+
+def _add(p: Point, q: Point) -> Point:
     if p is None:
         return q
     if q is None:
@@ -139,8 +145,8 @@ def _add(p, q):
     return (x, (slope * (p[0] - x) - p[1]) % P)
 
 
-def _mul(k: int, p):
-    result = None
+def _mul(k: int, p: Point) -> Point:
+    result: Point = None
     while k:
         if k & 1:
             result = _add(result, p)
@@ -151,7 +157,10 @@ def _mul(k: int, p):
 
 def public_key(private_key: bytes) -> bytes:
     """The 64 bytes x || y of the public key of a private key."""
-    x, y = _mul(int.from_bytes(private_key, "big"), G)
+    point = _mul(int.from_bytes(private_key, "big"), G)
+    if point is None:
+        raise ValueError("the private key is a multiple of the order of the curve")
+    x, y = point
     return x.to_bytes(32, "big") + y.to_bytes(32, "big")
 
 

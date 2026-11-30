@@ -1,6 +1,7 @@
 """The genesis of EthLib against the genesis vectors."""
 
 import hashlib
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -58,7 +59,7 @@ def run_case(preset: str, fork: str, handler: str, case: Path) -> None:
     assert state == snappy.decompress((case / "state.ssz_snappy").read_bytes())
 
 
-def _cases(base: Path, marks=()) -> list:
+def _cases(base: Path, marks: Sequence[pytest.MarkDecorator] = ()) -> list[pytest.ParameterSet]:
     """Every case under a directory of presets, as its preset, fork, handler and directory."""
     cases = []
     for manifest in sorted(
@@ -79,7 +80,7 @@ def _cases(base: Path, marks=()) -> list:
     return cases
 
 
-def _archive_cases() -> list:
+def _archive_cases() -> list[pytest.ParameterSet]:
     """Every genesis case of the archive at a fork that EthLib runs, when the cache is set."""
     if archives.CACHE is None:
         return []
@@ -89,7 +90,7 @@ def _archive_cases() -> list:
         for fork in forks
     ]
     base = archives.unpack(ARCHIVE, *paths) / "tests"
-    cases = _cases(base, marks=pytest.mark.archive(ARCHIVE))
+    cases = _cases(base, marks=[pytest.mark.archive(ARCHIVE)])
     # An empty list would skip the test in silence, so a wrong path in an archive fails here.
     if not cases:
         raise LookupError("the archive holds no genesis case")

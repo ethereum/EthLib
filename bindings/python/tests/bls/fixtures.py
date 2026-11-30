@@ -1,7 +1,5 @@
 """Reference operations come from `py_ecc.bls.G2ProofOfPossession`."""
 
-from typing import cast
-
 from eth_typing import BLSSignature
 from py_ecc.bls import G2ProofOfPossession as RefBls
 
@@ -44,5 +42,5 @@ def sign(sk: int, msg: bytes) -> bytes:
 
 
 def aggregate(sigs: list[bytes]) -> bytes:
-    # The reference types its signatures as BLSSignature, and a list is invariant.
-    return RefBls.Aggregate(cast(list[BLSSignature], sigs))
+    # The reference types its signatures as BLSSignature.
+    return RefBls.Aggregate([BLSSignature(sig) for sig in sigs])

@@ -7,7 +7,6 @@
 
 import copy
 import json
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -15,11 +14,10 @@ import pytest
 from ethlib import engine
 from raising import raises
 
-_DIR = Path(__file__).resolve().parents[4] / "tests" / "engine"
+from .cases import openrpc_examples
+
 [EXAMPLE] = [
-    case
-    for case in json.loads((_DIR / "openrpc.json").read_text())
-    if case["method"] == "engine_exchangeTransitionConfigurationV1"
+    case for case in openrpc_examples() if case.method == "engine_exchangeTransitionConfigurationV1"
 ]
 METHOD = "engine_exchangeTransitionConfigurationV1"
 
@@ -37,21 +35,19 @@ def _invalid(reason: str) -> str:
 
 
 def _params() -> list[Any]:
-    return copy.deepcopy(EXAMPLE["params"])
+    return copy.deepcopy(EXAMPLE.params)
 
 
 def test_example() -> None:
     """The node of the example, configured with its values, answers the example result."""
-    result = engine.exchange_transition_configuration(0, ZERO_HASH, 1, METHOD, EXAMPLE["params"])
-    assert result == EXAMPLE["result"]
+    result = engine.exchange_transition_configuration(0, ZERO_HASH, 1, METHOD, EXAMPLE.params)
+    assert result == EXAMPLE.result
 
 
 def test_answer_ignores_request() -> None:
     """The node answers its own configuration, whatever configuration the request holds."""
     hash_ = bytes(range(32))
-    result = engine.exchange_transition_configuration(
-        MAINNET_TTD, hash_, 0, METHOD, EXAMPLE["params"]
-    )
+    result = engine.exchange_transition_configuration(MAINNET_TTD, hash_, 0, METHOD, EXAMPLE.params)
     assert result == {
         "terminalTotalDifficulty": "0xc70d808a128d7380000",
         "terminalBlockHash": "0x" + hash_.hex(),
@@ -76,7 +72,7 @@ def test_block_number_zero() -> None:
     params = _params()
     params[0]["terminalBlockNumber"] = "0x0"
     result = engine.exchange_transition_configuration(0, ZERO_HASH, 1, METHOD, params)
-    assert result == EXAMPLE["result"]
+    assert result == EXAMPLE.result
 
 
 @pytest.mark.parametrize(

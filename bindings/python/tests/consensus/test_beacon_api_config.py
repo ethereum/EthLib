@@ -5,6 +5,7 @@ from collections.abc import Callable
 import pytest
 
 from ethlib import consensus
+from json_values import as_str
 from raising import raises
 
 from .test_parameters import FORKS, NOT_IN_CONFIG, PRESETS, _load
@@ -54,13 +55,13 @@ def test_spec_map_follows_replacements() -> None:
 @pytest.mark.parametrize("name", PRESETS)
 def test_fork_schedule_is_the_configuration(name: str) -> None:
     config = _load(f"configs/{name}.yaml")
-    genesis = config["GENESIS_FORK_VERSION"].lower()
+    genesis = as_str(config, "GENESIS_FORK_VERSION").lower()
     expected = [{"previous_version": genesis, "current_version": genesis, "epoch": "0"}]
     for fork in SCHEDULED:
         expected.append(
             {
                 "previous_version": expected[-1]["current_version"],
-                "current_version": config[f"{fork}_FORK_VERSION"].lower(),
+                "current_version": as_str(config, f"{fork}_FORK_VERSION").lower(),
                 "epoch": config[f"{fork}_FORK_EPOCH"],
             }
         )
@@ -86,7 +87,7 @@ def test_deposit_contract(name: str) -> None:
     config = _load(f"configs/{name}.yaml")
     assert consensus.api_deposit_contract(name) == {
         "chain_id": config["DEPOSIT_CHAIN_ID"],
-        "address": config["DEPOSIT_CONTRACT_ADDRESS"].lower(),
+        "address": as_str(config, "DEPOSIT_CONTRACT_ADDRESS").lower(),
     }
 
 
@@ -114,7 +115,9 @@ def test_genesis_reads_the_state(name: str) -> None:
     assert consensus.api_genesis(name, "phase0", edited) == {
         "genesis_time": "1234567",
         "genesis_validators_root": "0x" + "ab" * 32,
-        "genesis_fork_version": _load(f"configs/{name}.yaml")["GENESIS_FORK_VERSION"].lower(),
+        "genesis_fork_version": as_str(
+            _load(f"configs/{name}.yaml"), "GENESIS_FORK_VERSION"
+        ).lower(),
     }
     replaced = consensus.api_genesis(name, "phase0", edited, {"GENESIS_FORK_VERSION": "0x0000abcd"})
     assert replaced["genesis_fork_version"] == "0x0000abcd"

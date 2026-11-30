@@ -82,16 +82,18 @@ attribute [local instance] sampleCellFintypeInst sampleCellDecEq hiddenTableSamp
   remainingSampleable
 
 set_option maxRecDepth 100000 in
-/-- The seed-free experiment is bounded by the stopped experiment with exposure.
+/-- The seed-free experiment against a signer is bounded by the stopped experiment with exposure.
 
 The stopped experiment may start from the known coordinates and any list of table coordinates.
 
 The public, structural and outside samples may choose that list. -/
-theorem seedFree_le_expose (adversary : Adversary) (q : Nat) (steps : Message → Randomness)
+theorem seedFree_le_exposeWith {H : Type} [HonestReads H HashInput]
+    (sign : PublicParameter → PublicData → Message → OracleComp (CostSpec H) (Option Signature))
+    (adversary : Adversary) (q : Nat) (steps : Message → Randomness)
     (event : Option Bool × List (HiddenCost.Entry HashInput) → Prop)
     (cs : HashOutput → HiddenGraph.Table → CoordinateHighs → RemainingOutputs → Eager.Table →
         List Coordinate) :
-    Pr{let x ← seedFreeExperiment adversary q steps}[event x] ≤
+    Pr{let x ← seedFreeExperimentWith sign adversary q steps}[event x] ≤
       Pr{let x ← (do
         let parameterOutput ← $ᵗ HashOutput
         let fixed ← $ᵗ HiddenGraph.Table
@@ -104,9 +106,9 @@ theorem seedFree_le_expose (adversary : Adversary) (q : Nat) (steps : Message �
           (outsideFn (splitMaterial parameterOutput highs remaining fixed)
             (splitAnswers highs remaining fixed) outsideTable)
           (HiddenCost.erase (HiddenCost.trace
-            (sampleProgram adversary q steps parameterOutput fixed highs remaining)))
+            (sampleProgramWith sign adversary q steps parameterOutput fixed highs remaining)))
           known)}[(HiddenReveal.StopOr event) x] := by
-  rw [(evalDist_seedFree_completion adversary q steps).prEvent_eq]
+  rw [(evalDist_seedFree_completionWith sign adversary q steps).prEvent_eq]
   refine probEvent_bind_mono_support _ _ _ _ _ fun parameterOutput _ => ?_
   refine probEvent_bind_mono_support _ _ _ _ _ fun fixed _ => ?_
   refine probEvent_bind_mono_support _ _ _ _ _ fun highs _ => ?_
@@ -118,7 +120,7 @@ theorem seedFree_le_expose (adversary : Adversary) (q : Nat) (steps : Message �
       (outsideFn (splitMaterial parameterOutput highs remaining fixed)
         (splitAnswers highs remaining fixed) outsideTable)
       (HiddenCost.erase (HiddenCost.trace
-          (sampleProgram adversary q steps parameterOutput fixed highs remaining)))
+          (sampleProgramWith sign adversary q steps parameterOutput fixed highs remaining)))
       known)
     (cs parameterOutput fixed highs remaining outsideTable)
         (knownOf (truncateHash parameterOutput) fixed)).symm.prEvent_eq]
@@ -128,11 +130,11 @@ theorem seedFree_le_expose (adversary : Adversary) (q : Nat) (steps : Message �
     rw [support_map] at htable
     obtain ⟨t, _, rfl⟩ := htable
     exact HiddenRows.knownAgrees_completion _ t
-  rw [hiddenRun_eq]
+  rw [hiddenRunWith_eq]
   exact costRun_le_stopped (sampleModel parameterOutput highs) table
     (outsideFn (splitMaterial parameterOutput highs remaining fixed)
         (splitAnswers highs remaining fixed) outsideTable)
-    (sampleProgram adversary q steps parameterOutput fixed highs remaining) _
+    (sampleProgramWith sign adversary q steps parameterOutput fixed highs remaining) _
     (knownAgrees_exposeT table _ _ hagree) event
 
 /-- The preparation's search results read off an answer function. -/

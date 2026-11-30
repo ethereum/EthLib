@@ -414,6 +414,152 @@ def engineForkchoiceStatusNameAlias : PythonAlias := ⟨engineTypesModule, "Fork
   "The status of a payload in the response to a forkchoice update.",
   "Literal['VALID', 'INVALID', 'SYNCING']"⟩
 
+/-- The module of the gossip records. -/
+def gossipTypesModule : String := "ethlib.networking.gossip._types"
+
+/-- The Python type of the verdict of the application on a message. -/
+def gossipValidationAlias : PythonAlias := ⟨gossipTypesModule, "ValidationResult",
+  "A validation result: accepted, or ignored or rejected with a reason.",
+  "Literal['accept'] | tuple[Literal['ignore', 'reject'], str]"⟩
+
+/-- The Python type of the gossipsub parameters at the gossip exports. -/
+def gossipParametersRecord : PythonRecord := ⟨gossipTypesModule, "GossipsubParametersValue",
+  "The gossipsub parameters, under the snake-case names of their Lean fields.",
+  [("_d", "int"), ("_d_low", "int"), ("_d_high", "int"), ("_d_lazy", "int"),
+    ("heartbeat_interval_ms", "int"), ("fanout_ttl", "int"), ("mcache_len", "int"),
+    ("mcache_gossip", "int"), ("seen_ttl", "int")],
+  some `EthLib.Networking.Gossip.GossipsubParameters⟩
+
+/-- The Python type of the choices of a gossipsub client at the gossip exports. -/
+def gossipChoicesRecord : PythonRecord := ⟨gossipTypesModule, "ClientChoicesValue",
+  "The values that gossipsub v1.1 leaves to the client.",
+  [("d_score", "int"), ("d_out", "int"), ("gossip_factor", "tuple[int, int]"),
+    ("gossip_round_up", "bool"), ("flood_publish", "bool"), ("prune_backoff_s", "int"),
+    ("unsubscribe_backoff_s", "int"), ("max_i_have_messages", "int"), ("max_i_have_length", "int"),
+    ("gossip_retransmission", "int")],
+  some `EthLib.Networking.Gossip.ClientChoices⟩
+
+/-- The Python type of the standing of a peer at the gossip exports. -/
+def gossipStandingRecord : PythonRecord := ⟨gossipTypesModule, "StandingValue",
+  "What the router reads of the score of a peer.",
+  [("negative", "bool"), ("below_gossip", "bool"), ("below_publish", "bool"),
+    ("below_graylist", "bool")],
+  some `EthLib.Networking.Gossip.Standing⟩
+
+/-- The Python type of a subscription change at the gossip exports. -/
+def gossipSubOptsRecord : PythonRecord := ⟨gossipTypesModule, "SubOptsValue",
+  "A subscription change of an RPC.",
+  [("subscribe", "bool"), ("topic_id", "str"), ("requests_partial", "bool"),
+    ("supports_sending_partial", "bool")],
+  some `EthLib.Networking.Gossip.SubOpts⟩
+
+/-- The Python type of a published message at the gossip exports. -/
+def gossipMessageRecord : PythonRecord := ⟨gossipTypesModule, "MessageValue",
+  "A published message: its data and its topic.",
+  [("data", "bytes"), ("topic", "str")],
+  some `EthLib.Networking.Gossip.Message⟩
+
+/-- The Python type of an IHAVE message at the gossip exports. -/
+def gossipIHaveRecord : PythonRecord := ⟨gossipTypesModule, "IHaveValue",
+  "IHAVE: the IDs of messages that the sender has seen on a topic.",
+  [("topic_id", "str"), ("message_ids", "list[bytes]")],
+  some `EthLib.Networking.Gossip.IHave⟩
+
+/-- The Python type of an IWANT message at the gossip exports. -/
+def gossipIWantRecord : PythonRecord := ⟨gossipTypesModule, "IWantValue",
+  "IWANT: the IDs of messages that the sender asks for.",
+  [("message_ids", "list[bytes]")],
+  some `EthLib.Networking.Gossip.IWant⟩
+
+/-- The Python type of a GRAFT message at the gossip exports. -/
+def gossipGraftRecord : PythonRecord := ⟨gossipTypesModule, "GraftValue",
+  "GRAFT: the sender added the receiver to its mesh of a topic.",
+  [("topic_id", "str")],
+  some `EthLib.Networking.Gossip.Graft⟩
+
+/-- The Python type of a peer that a PRUNE offers at the gossip exports. -/
+def gossipPeerInfoRecord : PythonRecord := ⟨gossipTypesModule, "PeerInfoValue",
+  "A peer that a PRUNE offers, with its signed peer record or empty bytes.",
+  [("peer_id", "bytes"), ("signed_peer_record", "bytes")],
+  some `EthLib.Networking.Gossip.PeerInfo⟩
+
+/-- The Python type of a PRUNE message at the gossip exports. -/
+def gossipPruneRecord : PythonRecord := ⟨gossipTypesModule, "PruneValue",
+  "PRUNE: the sender removed the receiver from its mesh of a topic, with peers and a backoff.",
+  [("topic_id", "str"), ("peers", "list[PeerInfoValue]"), ("backoff", "int")],
+  some `EthLib.Networking.Gossip.Prune⟩
+
+/-- The Python type of an IDONTWANT message at the gossip exports. -/
+def gossipIDontWantRecord : PythonRecord := ⟨gossipTypesModule, "IDontWantValue",
+  "IDONTWANT: the IDs of messages that the sender does not want.",
+  [("message_ids", "list[bytes]")],
+  some `EthLib.Networking.Gossip.IDontWant⟩
+
+/-- The Python type of the extensions of a control message at the gossip exports. -/
+def gossipControlExtensionsRecord : PythonRecord := ⟨gossipTypesModule, "ControlExtensionsValue",
+  "The extensions that the sender supports, from gossipsub v1.3.",
+  [("partial_messages", "bool")],
+  some `EthLib.Networking.Gossip.ControlExtensions⟩
+
+/-- The Python type of the control messages of an RPC at the gossip exports. -/
+def gossipControlRecord : PythonRecord := ⟨gossipTypesModule, "ControlValue",
+  "The control messages of one RPC.",
+  [("ihave", "list[IHaveValue]"), ("iwant", "list[IWantValue]"), ("graft", "list[GraftValue]"),
+    ("prune", "list[PruneValue]"), ("idontwant", "list[IDontWantValue]"),
+    ("extensions", "ControlExtensionsValue | None")],
+  some `EthLib.Networking.Gossip.Control⟩
+
+/-- The Python type of a partial message at the gossip exports. -/
+def gossipPartialRecord : PythonRecord := ⟨gossipTypesModule, "PartialMessagesExtensionValue",
+  "A partial message: a part of a full message, or the parts the sender has and wants.",
+  [("topic_id", "bytes"), ("group_id", "bytes"), ("partial_message", "bytes | None"),
+    ("parts_metadata", "bytes | None")],
+  some `EthLib.Networking.Gossip.PartialMessagesExtension⟩
+
+/-- The Python type of a gossipsub RPC at the gossip exports. -/
+def gossipRpcRecord : PythonRecord := ⟨gossipTypesModule, "RpcValue",
+  "One RPC: subscription changes, published, control and partial messages.",
+  [("subscriptions", "list[SubOptsValue]"), ("publish", "list[MessageValue]"),
+    ("control", "ControlValue"), ("partial_message", "PartialMessagesExtensionValue | None")],
+  some `EthLib.Networking.Gossip.Rpc⟩
+
+/-- The Python type of the message cache of a router at the gossip exports. -/
+def gossipMessageCacheRecord : PythonRecord := ⟨gossipTypesModule, "MessageCacheValue",
+  "The message cache: the windows of IDs and topics, the shifts, and each message by ID.",
+  [("windows", "list[list[tuple[bytes, str]]]"), ("shifts", "int"),
+    ("messages", "list[tuple[bytes, MessageValue, int]]")],
+  some `EthLib.Networking.Gossip.MessageCache⟩
+
+/-- The Python type of the seen cache of a router at the gossip exports. -/
+def gossipSeenCacheRecord : PythonRecord := ⟨gossipTypesModule, "SeenCacheValue",
+  "The seen cache: the latest time of each message ID, in the order of the IDs.",
+  [("times", "list[tuple[bytes, int]]")],
+  some `EthLib.Networking.Gossip.SeenCache⟩
+
+/-- The Python type of the counts of a router since its heartbeat at the gossip exports. -/
+def gossipCountsRecord : PythonRecord := ⟨gossipTypesModule, "GossipCountsValue",
+  "Per peer, the IHAVEs and the IDs asked since the heartbeat, and the answers per ID.",
+  [("ihaves", "list[tuple[bytes, int]]"), ("requested", "list[tuple[bytes, int]]"),
+    ("answered", "list[tuple[tuple[bytes, bytes], int]]")],
+  some `EthLib.Networking.Gossip.GossipCounts⟩
+
+/-- The Python type of the state of a gossipsub router at the gossip exports. -/
+def gossipRouterStateRecord : PythonRecord := ⟨gossipTypesModule, "RouterStateValue",
+  "The state of a router, with message IDs of 20 bytes and times in milliseconds.",
+  [("topics", "list[str]"), ("peer_topics", "list[tuple[bytes, list[str]]]"),
+    ("mesh", "list[tuple[str, list[bytes]]]"), ("fanout", "list[tuple[str, list[bytes]]]"),
+    ("last_publish", "list[tuple[str, int]]"), ("backoff", "list[tuple[tuple[str, bytes], int]]"),
+    ("outbound", "list[bytes]"), ("explicit", "list[bytes]"), ("mcache", "MessageCacheValue"),
+    ("seen", "SeenCacheValue"), ("counts", "GossipCountsValue")],
+  some `EthLib.Networking.Gossip.RouterState⟩
+
+/-- The Python type of what a router step sends and delivers at the gossip exports. -/
+def gossipOutRecord : PythonRecord := ⟨gossipTypesModule, "OutValue",
+  "What the router sends and delivers on one step, in the order it was produced.",
+  [("forward", "list[tuple[bytes, MessageValue]]"), ("answers", "list[tuple[bytes, MessageValue]]"),
+    ("control", "list[tuple[bytes, ControlValue]]"), ("delivered", "list[MessageValue]")],
+  some `EthLib.Networking.Gossip.Out⟩
+
 /-- Every Python type that the generator writes, in the order of definition. -/
 def pythonTypes : List PythonType := [.alias noiseCipherAlias, .alias noiseStateAlias,
   .alias noiseRemoteAlias, .alias noiseLibp2pAlias, .alias noiseIdentityAlias,
@@ -433,7 +579,14 @@ def pythonTypes : List PythonType := [.alias noiseCipherAlias, .alias noiseState
   .record discv5TopicnodesRecord, .alias discv5MessageAlias, .record discv5ChallengeRecord,
   .record discv5OpenedHandshakeRecord, .alias rpcSignedCodeAlias, .alias rpcBlockTagAlias,
   .alias rpcBlockParamAlias, .alias rlpItemAlias, .alias jsonValueAlias,
-  .alias enginePayloadStatusNameAlias, .alias engineForkchoiceStatusNameAlias]
+  .alias enginePayloadStatusNameAlias, .alias engineForkchoiceStatusNameAlias,
+  .alias gossipValidationAlias, .record gossipParametersRecord, .record gossipChoicesRecord,
+  .record gossipStandingRecord, .record gossipSubOptsRecord, .record gossipMessageRecord,
+  .record gossipIHaveRecord, .record gossipIWantRecord, .record gossipGraftRecord,
+  .record gossipPeerInfoRecord, .record gossipPruneRecord, .record gossipIDontWantRecord,
+  .record gossipControlExtensionsRecord, .record gossipControlRecord, .record gossipPartialRecord,
+  .record gossipRpcRecord, .record gossipMessageCacheRecord, .record gossipSeenCacheRecord,
+  .record gossipCountsRecord, .record gossipRouterStateRecord, .record gossipOutRecord]
 
 /-- The types as plain data: module, name, comment, then the alias type or the record. -/
 def pythonTypesData :
@@ -2213,40 +2366,39 @@ def bindings : List Binding := [
     "(max_payload_size: int, type_bound: int, data: bytes) -> bytes",
     [`EthLib.Networking.Gossip.PayloadError], some "GossipError"⟩,
   ⟨"gossip_rpc_decode", `EthLib.Networking.Gossip.Exports.rpcDecodeExport,
-    "(max_payload_size: int, data: bytes) -> dict[str, Any]",
+    "(max_payload_size: int, data: bytes) -> RpcValue",
     [`EthLib.Networking.Gossip.RpcError], some "GossipError"⟩,
   ⟨"gossip_rpc_encode", `EthLib.Networking.Gossip.Rpc.encode,
-    "(rpc: dict[str, Any]) -> bytes",
+    "(rpc: RpcValue) -> bytes",
     [], some "GossipError"⟩,
   ⟨"gossip_parameters", `EthLib.Networking.Gossip.gossipsubParameters,
-    "(slot_duration_ms: int, slots_per_epoch: int) -> dict[str, Any]",
+    "(slot_duration_ms: int, slots_per_epoch: int) -> GossipsubParametersValue",
     [], some "GossipError"⟩,
   ⟨"gossip_receive_rpc", `EthLib.Networking.Gossip.Exports.receiveRpcOf,
-    "(fork: str, max_payload_size: int, params: dict[str, Any], choices: dict[str, Any], " ++
-      "backoff_ms: int, " ++
-      "prune_backoff_ms: int, " ++
-      "standing: list[tuple[bytes, dict[str, Any]]], " ++
-      "validation: list[tuple[bytes, str | tuple[str, str]]], now: int, src: bytes, " ++
-      "rpc: dict[str, Any], state: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]",
+    "(fork: str, max_payload_size: int, params: GossipsubParametersValue, " ++
+      "choices: ClientChoicesValue, " ++
+      "backoff_ms: int, prune_backoff_ms: int, standing: list[tuple[bytes, StandingValue]], " ++
+      "validation: list[tuple[bytes, ValidationResult]], now: int, src: bytes, " ++
+      "rpc: RpcValue, state: RouterStateValue) -> tuple[RouterStateValue, OutValue]",
     [], some "GossipError"⟩,
   ⟨"gossip_join", `EthLib.Networking.Gossip.Exports.joinOf,
-    "(params: dict[str, Any], standing: list[tuple[bytes, dict[str, Any]]], now: int, " ++
-      "topic: str, state: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]",
+    "(params: GossipsubParametersValue, standing: list[tuple[bytes, StandingValue]], now: int, " ++
+      "topic: str, state: RouterStateValue) -> tuple[RouterStateValue, OutValue]",
     [], some "GossipError"⟩,
   ⟨"gossip_leave", `EthLib.Networking.Gossip.Exports.leaveOf,
-    "(params: dict[str, Any], choices: dict[str, Any], now: int, topic: str, " ++
-      "state: dict[str, Any]) -> " ++
-      "tuple[dict[str, Any], dict[str, Any]]",
+    "(params: GossipsubParametersValue, choices: ClientChoicesValue, now: int, topic: str, " ++
+      "state: RouterStateValue) -> tuple[RouterStateValue, OutValue]",
     [], some "GossipError"⟩,
   ⟨"gossip_publish", `EthLib.Networking.Gossip.Exports.publishOf,
-    "(fork: str, max_payload_size: int, params: dict[str, Any], choices: dict[str, Any], " ++
-      "standing: list[tuple[bytes, dict[str, Any]]], now: int, message: dict[str, Any], " ++
-      "state: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]",
+    "(fork: str, max_payload_size: int, params: GossipsubParametersValue, " ++
+      "choices: ClientChoicesValue, " ++
+      "standing: list[tuple[bytes, StandingValue]], now: int, message: MessageValue, " ++
+      "state: RouterStateValue) -> tuple[RouterStateValue, OutValue]",
     [], some "GossipError"⟩,
   ⟨"gossip_heartbeat", `EthLib.Networking.Gossip.Exports.heartbeatOf,
-    "(params: dict[str, Any], choices: dict[str, Any], ranking: list[bytes], " ++
-      "standing: list[tuple[bytes, dict[str, Any]]], now: int, state: dict[str, Any]) -> " ++
-      "tuple[dict[str, Any], dict[str, Any]]",
+    "(params: GossipsubParametersValue, choices: ClientChoicesValue, ranking: list[bytes], " ++
+      "standing: list[tuple[bytes, StandingValue]], now: int, state: RouterStateValue) -> " ++
+      "tuple[RouterStateValue, OutValue]",
     [], some "GossipError"⟩,
   ⟨"receipt_reencode", `EthLib.Execution.Blocks.Exports.receiptReencodeExport,
     "(fork: str, receipt: bytes) -> bytes",

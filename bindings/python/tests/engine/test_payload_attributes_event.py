@@ -122,7 +122,9 @@ def test_before_the_merge_the_parent_is_the_terminal_block() -> None:
     state = state_at("bellatrix")
     chain = [pow_block(_hash(2), _hash(1), TTD), pow_block(_hash(1), _hash(0), TTD - 1)]
     got = event("bellatrix", state, chain)
-    assert got == expected("bellatrix", state, prepare("bellatrix", state, chain), TERMINAL_NUMBER)
+    update = prepare("bellatrix", state, chain)
+    assert update is not None
+    assert got == expected("bellatrix", state, update, TERMINAL_NUMBER)
     assert got["data"]["data"]["parent_block_hash"] == "0x" + _hash(2).hex()
 
 
@@ -138,6 +140,7 @@ def test_after_the_merge_the_number_is_that_of_the_latest_payload() -> None:
     state[start : start + 8] = PARENT_NUMBER.to_bytes(8, "little")
     got = event("bellatrix", bytes(state), [])
     update = prepare("bellatrix", bytes(state), [])
+    assert update is not None
     assert got == expected("bellatrix", bytes(state), update, PARENT_NUMBER)
 
 
@@ -146,7 +149,9 @@ def test_withdrawals_and_parent_root(fork: str) -> None:
     state = state_at(fork)
     chain = [pow_block(_hash(1), bytes(32), TTD)]
     got = event(fork, state, chain)
-    assert got == expected(fork, state, prepare(fork, state, chain), 0)
+    update = prepare(fork, state, chain)
+    assert update is not None
+    assert got == expected(fork, state, update, 0)
     # The withdrawal of validator 0 is written with decimal integers.
     (withdrawal,) = got["data"]["data"]["payload_attributes"]["withdrawals"]
     assert withdrawal["validator_index"] == "0"

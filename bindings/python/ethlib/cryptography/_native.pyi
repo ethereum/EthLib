@@ -11,6 +11,7 @@ from ethlib.execution.rpc._types import BlockParam, BlockTag, SignedCode
 from ethlib.serialization.rlp._types import Item
 from ethlib._types import JsonValue
 from ethlib.engine._types import ForkchoiceStatusName, PayloadStatusName
+from ethlib.networking.gossip._types import ClientChoicesValue, ControlExtensionsValue, ControlValue, GossipCountsValue, GossipsubParametersValue, GraftValue, IDontWantValue, IHaveValue, IWantValue, MessageCacheValue, MessageValue, OutValue, PartialMessagesExtensionValue, PeerInfoValue, PruneValue, RouterStateValue, RpcValue, SeenCacheValue, StandingValue, SubOptsValue, ValidationResult
 from ethlib.networking.quic._codec_types import Header as QuicHeader
 from ethlib.networking.quic._codec_types import Frame as QuicFrame
 from ethlib.networking.quic._codec_types import PacketType as QuicPacketType
@@ -2025,35 +2026,35 @@ def gossip_decode_payload(max_payload_size: int, type_bound: int, data: bytes, /
     """The SSZ bytes of the data of a gossip message, given the payload cap and the size bound of its type."""
     ...
 
-def gossip_rpc_decode(max_payload_size: int, data: bytes, /) -> dict[str, Any]:
+def gossip_rpc_decode(max_payload_size: int, data: bytes, /) -> RpcValue:
     """The RPC that the bytes encode, under the `StrictNoSign` policy and the size limit of the cap."""
     ...
 
-def gossip_rpc_encode(rpc: dict[str, Any], /) -> bytes:
+def gossip_rpc_encode(rpc: RpcValue, /) -> bytes:
     """The bytes of an RPC."""
     ...
 
-def gossip_parameters(slot_duration_ms: int, slots_per_epoch: int, /) -> dict[str, Any]:
+def gossip_parameters(slot_duration_ms: int, slots_per_epoch: int, /) -> GossipsubParametersValue:
     """The gossipsub parameters, given the slot duration in milliseconds and the slots per epoch."""
     ...
 
-def gossip_receive_rpc(fork: str, max_payload_size: int, params: dict[str, Any], choices: dict[str, Any], backoff_ms: int, prune_backoff_ms: int, standing: list[tuple[bytes, dict[str, Any]]] | tuple[tuple[bytes, dict[str, Any]], ...], validation: list[tuple[bytes, str | tuple[str, str]]] | tuple[tuple[bytes, str | tuple[str, str]], ...], now: int, src: bytes, rpc: dict[str, Any], state: dict[str, Any], /) -> tuple[dict[str, Any], dict[str, Any]]:
+def gossip_receive_rpc(fork: str, max_payload_size: int, params: GossipsubParametersValue, choices: ClientChoicesValue, backoff_ms: int, prune_backoff_ms: int, standing: list[tuple[bytes, StandingValue]] | tuple[tuple[bytes, StandingValue], ...], validation: list[tuple[bytes, ValidationResult]] | tuple[tuple[bytes, ValidationResult], ...], now: int, src: bytes, rpc: RpcValue, state: RouterStateValue, /) -> tuple[RouterStateValue, OutValue]:
     """What the router does with one RPC, with its client choices given as tables."""
     ...
 
-def gossip_join(params: dict[str, Any], standing: list[tuple[bytes, dict[str, Any]]] | tuple[tuple[bytes, dict[str, Any]], ...], now: int, topic: str, state: dict[str, Any], /) -> tuple[dict[str, Any], dict[str, Any]]:
+def gossip_join(params: GossipsubParametersValue, standing: list[tuple[bytes, StandingValue]] | tuple[tuple[bytes, StandingValue], ...], now: int, topic: str, state: RouterStateValue, /) -> tuple[RouterStateValue, OutValue]:
     """The router after this node joins a topic, and the GRAFTs it sends."""
     ...
 
-def gossip_leave(params: dict[str, Any], choices: dict[str, Any], now: int, topic: str, state: dict[str, Any], /) -> tuple[dict[str, Any], dict[str, Any]]:
+def gossip_leave(params: GossipsubParametersValue, choices: ClientChoicesValue, now: int, topic: str, state: RouterStateValue, /) -> tuple[RouterStateValue, OutValue]:
     """The router after this node leaves a topic, and the PRUNEs it sends."""
     ...
 
-def gossip_publish(fork: str, max_payload_size: int, params: dict[str, Any], choices: dict[str, Any], standing: list[tuple[bytes, dict[str, Any]]] | tuple[tuple[bytes, dict[str, Any]], ...], now: int, message: dict[str, Any], state: dict[str, Any], /) -> tuple[dict[str, Any], dict[str, Any]]:
+def gossip_publish(fork: str, max_payload_size: int, params: GossipsubParametersValue, choices: ClientChoicesValue, standing: list[tuple[bytes, StandingValue]] | tuple[tuple[bytes, StandingValue], ...], now: int, message: MessageValue, state: RouterStateValue, /) -> tuple[RouterStateValue, OutValue]:
     """The router after this node publishes a message, and where the message goes."""
     ...
 
-def gossip_heartbeat(params: dict[str, Any], choices: dict[str, Any], ranking: list[bytes] | tuple[bytes, ...], standing: list[tuple[bytes, dict[str, Any]]] | tuple[tuple[bytes, dict[str, Any]], ...], now: int, state: dict[str, Any], /) -> tuple[dict[str, Any], dict[str, Any]]:
+def gossip_heartbeat(params: GossipsubParametersValue, choices: ClientChoicesValue, ranking: list[bytes] | tuple[bytes, ...], standing: list[tuple[bytes, StandingValue]] | tuple[tuple[bytes, StandingValue], ...], now: int, state: RouterStateValue, /) -> tuple[RouterStateValue, OutValue]:
     """The router after one heartbeat, and the control messages it sends."""
     ...
 

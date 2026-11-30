@@ -25,7 +25,7 @@ def constructors(error_type: str, path: str) -> list[str]:
     text = (ROOT / path).read_text()
     body = re.search(rf"^inductive {error_type} where\n(.*?)^  deriving", text, re.M | re.S)
     assert body is not None, error_type
-    return re.findall(r"^  \| (\w+)", body.group(1), re.M)
+    return [match.group(1) for match in re.finditer(r"^  \| (\w+)", body.group(1), re.M)]
 
 
 @pytest.mark.parametrize("error_type", list(SOURCES))

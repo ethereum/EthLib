@@ -1,19 +1,20 @@
 """RLP against the RLP tests of ethereum/tests, and the typed decoders against hand-built cases."""
 
-import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
+from ethlib import JsonValue
 from ethlib.serialization import rlp
+from json_values import as_object, as_str, load
 from raising import raises
 
 # `vectors/README.md` gives the origin of the JSON files and their licence.
 
 _VECTORS = Path(__file__).resolve().parent / "vectors"
-_VALID = json.loads((_VECTORS / "rlptest.json").read_text())
-_INVALID = json.loads((_VECTORS / "invalidRLPTest.json").read_text())
+_VALID = as_object(load(_VECTORS / "rlptest.json"))
+_INVALID = as_object(load(_VECTORS / "invalidRLPTest.json"))
 
 
 def _scalar(n: int) -> bytes:
@@ -21,7 +22,7 @@ def _scalar(n: int) -> bytes:
     return n.to_bytes((n.bit_length() + 7) // 8, "big")
 
 
-def _item(value) -> rlp.Item:
+def _item(value: JsonValue) -> rlp.Item:
     """The item of an input, read as `docs/test_types/rlp_tests.rst` of ethereum/tests says.
 
     A list is a list, a number is a scalar, and a string is its bytes.
@@ -31,11 +32,12 @@ def _item(value) -> rlp.Item:
         return [_item(x) for x in value]
     if isinstance(value, int):
         return _scalar(value)
-    if value.startswith("#"):
-        return _scalar(int(value[1:]))
+    text = as_str(value)
+    if text.startswith("#"):
+        return _scalar(int(text[1:]))
     # No input of the file starts with `0x`, the other form that the document allows.
-    assert not value.startswith("0x")
-    return value.encode("ascii")
+    assert not text.startswith("0x")
+    return text.encode("ascii")
 
 
 def _bytes(hex_string: str) -> bytes:
@@ -44,14 +46,14 @@ def _bytes(hex_string: str) -> bytes:
 
 @pytest.mark.parametrize("name", list(_VALID))
 def test_valid_case(name: str) -> None:
-    case = _VALID[name]
+    case = as_object(_VALID, name)
     item = _item(case["in"])
-    out = _bytes(case["out"])
+    out = _bytes(as_str(case, "out"))
     assert rlp.encode(item) == out
     assert rlp.decode(out) == item
 
 
-_RANDOM = json.loads((_VECTORS / "example.json").read_text())
+_RANDOM = as_object(load(_VECTORS / "example.json"))
 
 # The item of each case of `RandomRLPTests`, read by hand from its bytes.
 # c7 opens a list of 7 bytes: c0 is [], c1 c0 is [[]], and c3 c0 c1 c0 is [[], [[]]].
@@ -65,9 +67,9 @@ def test_every_random_case_has_an_item() -> None:
 @pytest.mark.parametrize("name", list(_RANDOM))
 def test_random_case(name: str) -> None:
     # A random case gives only bytes that must decode, and so must encode back to themselves.
-    case = _RANDOM[name]
+    case = as_object(_RANDOM, name)
     assert case["in"] == "VALID"
-    out = _bytes(case["out"])
+    out = _bytes(as_str(case, "out"))
     assert rlp.decode(out) == _RANDOM_ITEMS[name]
     assert rlp.encode(_RANDOM_ITEMS[name]) == out
 
@@ -119,10 +121,10 @@ def test_every_invalid_case_has_a_fault() -> None:
 
 @pytest.mark.parametrize("name", list(_INVALID))
 def test_invalid_case(name: str) -> None:
-    case = _INVALID[name]
+    case = as_object(_INVALID, name)
     assert case["in"] == "INVALID"
     with raises(ValueError, _REJECTED + _FAULTS[name]):
-        rlp.decode(_bytes(case["out"]))
+        rlp.decode(_bytes(as_str(case, "out")))
 
 
 # Hand-built cases of the typed decoders, worked out from the rules of each type.

@@ -81,14 +81,53 @@ theorem erase_trace_query_bind {H : Type} [HonestReads H HashInput] {α : Type}
   simp only [simulateQ_map]
   rfl
 
+/-- One hash query, answered in the fixed-function run and stopped in the hidden-row run.
+
+If each continuation of the run is bounded by its stopped continuation, so is the whole step. -/
+private theorem costRun_le_stopped_hash {α : Type}
+    (model : HiddenRows.Model HashInput HashOutput A Coordinate)
+    (table : HiddenGraph.Table) (outside : HashInput → HashOutput)
+    (known : HiddenReveal.Knowledge Coordinate) (hknown : HiddenRows.KnownAgrees table known)
+    (bytes : HashInput) (entries : List (Entry HashInput))
+    (run : HashOutput → ProbComp (α × List (Entry HashInput)))
+    (rest : HashOutput → OracleComp (HiddenRows.SourceSpec HashInput HashOutput Coordinate)
+      (α × List (Entry HashInput)))
+    (event : α × List (Entry HashInput) → Prop)
+    (ih : ∀ value known, HiddenRows.KnownAgrees table known →
+      ∀ event : α × List (Entry HashInput) → Prop, Pr{let x ← run value}[event x] ≤
+        Pr{let x ← HiddenRows.stopped model table outside (rest value) known}[
+          (HiddenReveal.StopOr event) x]) :
+    Pr{let x ← (pure (HiddenRows.answer model table outside bytes) >>= fun answer =>
+        (fun result => (result.1, entries ++ result.2)) <$> run answer)}[event x] ≤
+      Pr{let x ← HiddenRows.stopped model table outside
+          (liftM ((HiddenRows.SourceSpec HashInput HashOutput Coordinate).query
+            (.inr (.inl bytes))) >>= fun value =>
+              (fun result => (result.1, entries ++ result.2)) <$> rest value)
+          known}[(HiddenReveal.StopOr event) x] := by
+  rw [HiddenRows.stopped_hash, pure_bind]
+  cases hp : model.parse bytes with
+  | none =>
+      dsimp only
+      rw [stopped_map, probEvent_stopOr_map, prEvent_map]
+      exact ih _ known hknown _
+  | some query =>
+      dsimp only
+      split_ifs with hstop hcanonical
+      · simp [HiddenReveal.StopOr]
+      · rw [stopped_map, probEvent_stopOr_map, prEvent_map]
+        exact ih _ _ (hknown.reveal _) _
+      · rw [stopped_map, probEvent_stopOr_map, prEvent_map]
+        exact ih _ known hknown _
+
 /-- The two runs are identical until a hidden guess, for knowledge that agrees with the table.
 
 The chance of an event in the fixed-function run is at most a chance in the stopped execution.
 
 That is the chance that the execution stops or that the event holds. -/
-theorem costRun_le_stopped {α : Type} (model : HiddenRows.Model HashInput HashOutput A Coordinate)
+theorem costRun_le_stopped {H : Type} [HonestReads H HashInput] {α : Type}
+    (model : HiddenRows.Model HashInput HashOutput A Coordinate)
     (table : HiddenGraph.Table) (outside : HashInput → HashOutput)
-    (computation : OracleComp CostSpec α) (known : HiddenReveal.Knowledge Coordinate)
+    (computation : OracleComp (CostSpec H) α) (known : HiddenReveal.Knowledge Coordinate)
     (hknown : HiddenRows.KnownAgrees table known) (event : α × List (Entry HashInput) → Prop) :
     Pr{let x ← costRun (HiddenRows.answer model table outside) table computation}[event x] ≤
       Pr{let x ← HiddenRows.stopped model table outside
@@ -109,25 +148,7 @@ theorem costRun_le_stopped {α : Type} (model : HiddenRows.Model HashInput HashO
         refine tsum_le_tsum fun value => mul_le_mul' le_rfl ?_
         rw [stopped_map, probEvent_stopOr_map, prEvent_map]
         exact ih value known hknown _
-      · change _ ≤ Pr{let x ← (HiddenRows.stopped model table outside
-          (liftM ((HiddenRows.SourceSpec HashInput HashOutput Coordinate).query
-              (.inr (.inl bytes))) >>= _) known)}[(HiddenReveal.StopOr event) x]
-        rw [HiddenRows.stopped_hash]
-        change Pr{let x ← pure (HiddenRows.answer model table outside bytes) >>= _}[event x] ≤ _
-        rw [pure_bind]
-        cases hp : model.parse bytes with
-        | none =>
-            dsimp only
-            rw [stopped_map, probEvent_stopOr_map, prEvent_map]
-            exact ih _ known hknown _
-        | some query =>
-            dsimp only
-            split_ifs with hstop hcanonical
-            · simp [HiddenReveal.StopOr]
-            · rw [stopped_map, probEvent_stopOr_map, prEvent_map]
-              exact ih _ _ (hknown.reveal _) _
-            · rw [stopped_map, probEvent_stopOr_map, prEvent_map]
-              exact ih _ known hknown _
+      · exact costRun_le_stopped_hash model table outside known hknown bytes _ _ _ event ih
       · change _ ≤ Pr{let x ← (HiddenRows.stopped model table outside
           (liftM ((HiddenRows.SourceSpec HashInput HashOutput Coordinate).query
               (.inr (.inr coordinate))) >>= _) known)}[(HiddenReveal.StopOr event) x]
@@ -140,6 +161,8 @@ theorem costRun_le_stopped {α : Type} (model : HiddenRows.Model HashInput HashO
                (pure () >>= _) known}[(HiddenReveal.StopOr event) x]
         rw [pure_bind, pure_bind, stopped_map, probEvent_stopOr_map, prEvent_map]
         exact ih () known hknown _
-      · exact honest.elim
+      -- An honest read is answered and stopped as the hash query of its raw input.
+      · exact costRun_le_stopped_hash model table outside known hknown (HonestReads.toInput honest)
+          _ _ _ event ih
 
 end SphincsSecurity.Security.HiddenBridge

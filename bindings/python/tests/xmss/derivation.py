@@ -55,7 +55,7 @@ def public_param(s: bytes) -> bytes:
 
 def chain_starts(pp: bytes, s: bytes, layer: int, e: int) -> list[bytes]:
     """`chainStarts`: chains `2j` and `2j + 1` of key `e` start at the halves of derivation `j`."""
-    starts = []
+    starts: list[bytes] = []
     for j in range(xmss.CHAINS // 2):
         pair = keccak.keccak256(pp + encode_address(PRF, 0, layer_hi(layer, j), e) + s)
         starts += [pair[: xmss.DIGEST_LEN], pair[xmss.DIGEST_LEN :]]

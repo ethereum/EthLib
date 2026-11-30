@@ -96,8 +96,28 @@ theorem evalDist_completion_bind {β : Type} (known : HiddenReveal.Knowledge Coo
   exact (EvalDistEq.of_forall_prEvent_eq (SampleableType.prEvent_uniformSample_inst_irrel
     HiddenReveal.tableSampleable hiddenTableSampleable)).bind_left _
 
-/-- The hidden-row run of one public and structural sample, at a given coordinate table. -/
-noncomputable def hiddenRun (adversary : Adversary) (q : Nat) (steps : Message → Randomness)
+section Signer
+
+variable {H : Type} [HiddenCost.HonestReads H HashInput]
+
+/-- The capped graph-view program of one sample against a signer. -/
+noncomputable def sampleProgramWith
+    (sign : PublicParameter → GraphView.PublicData → Message →
+      OracleComp (GraphView.CostSpec H) (Option Signature))
+    (adversary : Adversary) (q : Nat) (steps : Message → Randomness)
+    (parameterOutput : HashOutput)
+    (fixed : HiddenGraph.Table) (highs : CoordinateHighs) (remaining : RemainingOutputs) :
+    OracleComp (GraphView.CostSpec H) (Option Bool) :=
+  let data := GraphView.publicData (labelsOf (splitMaterial parameterOutput highs remaining fixed)
+    (splitAnswers highs remaining fixed)) steps
+  HiddenCost.cap (GraphView.costGameWith (sign (truncateHash parameterOutput) data)
+    (truncateHash parameterOutput) data adversary) q
+
+/-- The hidden-row run of one sample against a signer, at a given coordinate table. -/
+noncomputable def hiddenRunWith
+    (sign : PublicParameter → GraphView.PublicData → Message →
+      OracleComp (GraphView.CostSpec H) (Option Signature))
+    (adversary : Adversary) (q : Nat) (steps : Message → Randomness)
     (parameterOutput : HashOutput)
     (fixed : HiddenGraph.Table) (highs : CoordinateHighs) (remaining : RemainingOutputs)
     (outsideTable : Eager.Table) (table : HiddenGraph.Table) :
@@ -108,17 +128,16 @@ noncomputable def hiddenRun (adversary : Adversary) (q : Nat) (steps : Message �
       table (fun address => highs address.outputCoordinate)
       (outsideFn (splitMaterial parameterOutput highs remaining fixed)
         (splitAnswers highs remaining fixed) outsideTable))
-    table
-    (HiddenCost.cap (GraphView.costGame (truncateHash parameterOutput)
-      (GraphView.publicData (labelsOf (splitMaterial parameterOutput highs remaining fixed)
-        (splitAnswers highs remaining fixed)) steps) adversary) q)
+    table (sampleProgramWith sign adversary q steps parameterOutput fixed highs remaining)
 
-/-- The seed-free experiment first samples every public and structural value.
+/-- The seed-free experiment against a signer first samples every public and structural value.
 
 It then samples the coordinate table as an exact completion of the known coordinates. -/
-theorem evalDist_seedFree_completion (adversary : Adversary) (q : Nat)
-    (steps : Message → Randomness) :
-    seedFreeExperiment adversary q steps =ᵈ
+theorem evalDist_seedFree_completionWith
+    (sign : PublicParameter → GraphView.PublicData → Message →
+      OracleComp (GraphView.CostSpec H) (Option Signature))
+    (adversary : Adversary) (q : Nat) (steps : Message → Randomness) :
+    seedFreeExperimentWith sign adversary q steps =ᵈ
       (do
         let parameterOutput ← $ᵗ HashOutput
         let fixed ← $ᵗ HiddenGraph.Table
@@ -126,16 +145,18 @@ theorem evalDist_seedFree_completion (adversary : Adversary) (q : Nat)
         let remaining ← $ᵗ RemainingOutputs
         let outsideTable ← $ᵗ Eager.Table
         let table ← HiddenReveal.completion (knownOf (truncateHash parameterOutput) fixed)
-        hiddenRun adversary q steps parameterOutput fixed highs remaining outsideTable table) := by
-  unfold seedFreeExperiment
+        hiddenRunWith sign adversary q steps parameterOutput fixed highs remaining outsideTable
+          table) := by
+  unfold seedFreeExperimentWith
   refine (evalDist_material_graph_continuation _).trans ?_
   refine EvalDistEq.bind_right _ fun parameterOutput => ?_
   -- The seed-free run does not read the PRF key, so the draw of that key can be dropped.
   rw [show (fun prf : HashOutput => sampleSplitPair >>= fun pair =>
-      ($ᵗ Eager.Table) >>= seedFreeRun adversary q steps ((parameterOutput, prf), pair.1)
+      ($ᵗ Eager.Table) >>= seedFreeRunWith sign adversary q steps ((parameterOutput, prf), pair.1)
         pair.2) =
       fun _ => sampleSplitPair >>= fun pair =>
-        ($ᵗ Eager.Table) >>= seedFreeRun adversary q steps ((parameterOutput, 0), pair.1) pair.2
+        ($ᵗ Eager.Table) >>= seedFreeRunWith sign adversary q steps ((parameterOutput, 0), pair.1)
+          pair.2
       from rfl]
   refine (OracleComp.EvalDistEq.bind_const _ _).trans ?_
   simp only [sampleSplitPair, bind_assoc, bind_map_left]
@@ -144,7 +165,7 @@ theorem evalDist_seedFree_completion (adversary : Adversary) (q : Nat)
   simp only [joinedPair]
   change (($ᵗ HiddenGraph.Table) >>= fun fresh => ($ᵗ CoordinateHighs) >>= fun highs =>
       ($ᵗ RemainingOutputs) >>= fun remaining => ($ᵗ Eager.Table) >>= fun outsideTable =>
-        seedFreeRun adversary q steps
+        seedFreeRunWith sign adversary q steps
           (splitMaterial parameterOutput highs remaining
               (mix (truncateHash parameterOutput) fixed fresh))
           (splitAnswers highs remaining (mix (truncateHash parameterOutput) fixed fresh))
@@ -177,37 +198,34 @@ noncomputable def sampleModel (parameterOutput : HashOutput) (highs : Coordinate
   rowModel (truncateHash parameterOutput) (candidateActive (truncateHash parameterOutput))
     (fun address => highs address.outputCoordinate)
 
-/-- The capped graph-view program of one sample. -/
-noncomputable def sampleProgram (adversary : Adversary) (q : Nat) (steps : Message → Randomness)
-    (parameterOutput : HashOutput)
-    (fixed : HiddenGraph.Table) (highs : CoordinateHighs) (remaining : RemainingOutputs) :
-    OracleComp GraphView.CostSpec (Option Bool) :=
-  HiddenCost.cap (GraphView.costGame (truncateHash parameterOutput)
-    (GraphView.publicData (labelsOf (splitMaterial parameterOutput highs remaining fixed)
-      (splitAnswers highs remaining fixed)) steps) adversary) q
-
-theorem hiddenRun_eq (adversary : Adversary) (q : Nat) (steps : Message → Randomness)
+theorem hiddenRunWith_eq
+    (sign : PublicParameter → GraphView.PublicData → Message →
+      OracleComp (GraphView.CostSpec H) (Option Signature))
+    (adversary : Adversary) (q : Nat) (steps : Message → Randomness)
     (parameterOutput : HashOutput)
     (fixed : HiddenGraph.Table) (highs : CoordinateHighs) (remaining : RemainingOutputs)
     (outsideTable : Eager.Table) (table : HiddenGraph.Table) :
-    hiddenRun adversary q steps parameterOutput fixed highs remaining outsideTable table =
+    hiddenRunWith sign adversary q steps parameterOutput fixed highs remaining outsideTable table =
       Stop.costRun (HiddenRows.answer (sampleModel parameterOutput highs) table
         (outsideFn (splitMaterial parameterOutput highs remaining fixed)
           (splitAnswers highs remaining fixed) outsideTable)) table
-        (sampleProgram adversary q steps parameterOutput fixed highs remaining) := by
-  unfold hiddenRun sampleModel sampleProgram
+        (sampleProgramWith sign adversary q steps parameterOutput fixed highs remaining) := by
+  unfold hiddenRunWith sampleModel
   rw [rowModel_answer]
 
-/-- From the seed-free experiment to the stopped one.
+/-- From the seed-free experiment against a signer to the stopped one.
 
 The chance of an event in the seed-free experiment is at most an average over the samples.
 
 The samples are the public and the structural ones.
 
 Each term is the chance of the event or a hidden stop in the stopped hidden-row experiment. -/
-theorem seedFree_le_stopped (adversary : Adversary) (q : Nat) (steps : Message → Randomness)
+theorem seedFree_le_stoppedWith
+    (sign : PublicParameter → GraphView.PublicData → Message →
+      OracleComp (GraphView.CostSpec H) (Option Signature))
+    (adversary : Adversary) (q : Nat) (steps : Message → Randomness)
     (event : Option Bool × List (HiddenCost.Entry HashInput) → Prop) :
-    Pr{let x ← seedFreeExperiment adversary q steps}[event x] ≤
+    Pr{let x ← seedFreeExperimentWith sign adversary q steps}[event x] ≤
       Pr{let x ← (do
         let parameterOutput ← $ᵗ HashOutput
         let fixed ← $ᵗ HiddenGraph.Table
@@ -218,9 +236,9 @@ theorem seedFree_le_stopped (adversary : Adversary) (q : Nat) (steps : Message �
           (outsideFn (splitMaterial parameterOutput highs remaining fixed)
             (splitAnswers highs remaining fixed) outsideTable)
           (HiddenCost.erase (HiddenCost.trace
-            (sampleProgram adversary q steps parameterOutput fixed highs remaining)))
+            (sampleProgramWith sign adversary q steps parameterOutput fixed highs remaining)))
           (knownOf (truncateHash parameterOutput) fixed))}[(HiddenReveal.StopOr event) x] := by
-  rw [(evalDist_seedFree_completion adversary q steps).prEvent_eq]
+  rw [(evalDist_seedFree_completionWith sign adversary q steps).prEvent_eq]
   refine probEvent_bind_mono_support _ _ _ _ _ fun parameterOutput _ => ?_
   refine probEvent_bind_mono_support _ _ _ _ _ fun fixed _ => ?_
   refine probEvent_bind_mono_support _ _ _ _ _ fun highs _ => ?_
@@ -229,15 +247,15 @@ theorem seedFree_le_stopped (adversary : Adversary) (q : Nat) (steps : Message �
   unfold HiddenRows.stoppedExperiment
   rw [(evalDist_completion_bind _ _).prEvent_eq, (evalDist_completion_bind _ _).prEvent_eq]
   refine probEvent_bind_mono_support _ _ _ _ _ fun fresh _ => ?_
-  have hagree := HiddenRows.knownAgrees_completion
-      (knownOf (truncateHash parameterOutput) fixed) fresh
-  have h := costRun_le_stopped (sampleModel parameterOutput highs)
+  rw [hiddenRunWith_eq]
+  exact costRun_le_stopped (sampleModel parameterOutput highs)
     (tableExtending (knownOf (truncateHash parameterOutput) fixed) fresh)
     (outsideFn (splitMaterial parameterOutput highs remaining fixed)
       (splitAnswers highs remaining fixed) outsideTable)
-    (sampleProgram adversary q steps parameterOutput fixed highs remaining)
-    (knownOf (truncateHash parameterOutput) fixed) hagree event
-  rw [hiddenRun_eq]
-  exact h
+    (sampleProgramWith sign adversary q steps parameterOutput fixed highs remaining)
+    (knownOf (truncateHash parameterOutput) fixed)
+    (HiddenRows.knownAgrees_completion (knownOf (truncateHash parameterOutput) fixed) fresh) event
+
+end Signer
 
 end SphincsSecurity.Security.HiddenBridge

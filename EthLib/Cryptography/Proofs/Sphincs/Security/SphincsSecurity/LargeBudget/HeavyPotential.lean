@@ -1,8 +1,10 @@
 module
 
+public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.CoverPotential.OneCoinGame
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.LargeBudget.HeavyTerm
 public import
   EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.LargeBudget.WeightedPotential
+public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.LargeBudget.WeightedSign
 
 /-!
 # Proofs: the weighted one-coin FORS potential with one heavy message
@@ -1240,6 +1242,7 @@ theorem goodHW_sign (hparse : ∀ p call, model.parse (pblk parameter data p cal
               Ms L hm d hM hT)
           (interp_weight_constW tg initial model (s := s) sign budget _)) (mul_le_mul_right hflag _)
 
+/-- The verification of the forgery is paid, weighted, with one heavy message. -/
 theorem goodHW_finish (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     (hdigest : ∀ p call, tg.digest (pblk parameter data p call))
@@ -1268,35 +1271,15 @@ theorem goodHW_advProg (hparse : ∀ p call, model.parse (pblk parameter data p 
     ∀ (M : OracleComp (OracleWorld + SigningSpec) Forgery) (L : QueryLog SigningSpec),
       NoRepeat M (L.map Sigma.fst) →
         GoodHW parameter data Qtot w b0 Fail Lmax tg initial model L
-            (advProg parameter data M L) := by
-  intro M
-  induction M using OracleComp.inductionOn with
-  | pure forgery =>
-      intro L _
-      rw [advProg_pure]
-      exact goodHW_finish parameter data Qtot w b0 Fail Lmax tg initial model hparse hkind hdigest
-          hfair hQ L
-        forgery
-  | query_bind input next ih =>
-      intro L hnr
-      rcases input with (draw | bytes) | message
-      · rw [advProg_draw]
-        exact goodHW_draw parameter data Qtot w b0 Fail Lmax tg initial model L draw _ fun v
-            => ih v L (hnr v)
-      · rw [advProg_hash]
-        exact goodHW_ordinary parameter data Qtot w b0 Fail Lmax tg initial model hparse hkind
-            hdigest hfair hQ
-          L bytes _ fun v => ih v L (hnr v)
-      · rw [advProg_sign]
-        obtain ⟨hnot, hrest⟩ := (noRepeat_sign message next _).1 hnr
-        have hm : MsgLive L message := by
-          intro entry he heq
-          exact hnot (heq ▸ List.mem_map_of_mem he)
-        refine goodHW_sign parameter data Qtot w b0 Fail Lmax tg initial model hparse hkind hfail
-            hfair.le_one
-          message L hm _ fun r => ih r _ ?_
-        rw [List.map_append]
-        exact hrest r
+            (advProg parameter data M L) :=
+  advProgWith_good parameter data
+    (fun L m hm next h => goodHW_sign parameter data Qtot w b0 Fail Lmax tg initial model hparse
+      hkind hfail hfair.le_one m L hm next h)
+    (goodHW_finish parameter data Qtot w b0 Fail Lmax tg initial model hparse hkind hdigest hfair
+      hQ)
+    (goodHW_draw parameter data Qtot w b0 Fail Lmax tg initial model)
+    (goodHW_ordinary parameter data Qtot w b0 Fail Lmax tg initial model hparse hkind hdigest
+      hfair hQ)
 
 end GoodHW
 

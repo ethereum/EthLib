@@ -35,14 +35,14 @@ BAD = [
 
 
 @pytest.mark.parametrize("recent, message", BAD)
-def test_state_transition(recent: list, message: str) -> None:
+def test_state_transition(recent: list[blocks.RecentBlock], message: str) -> None:
     with raises(BlockError, message) as error:
         blocks.state_transition(CONFIG, STATE, recent, "frontier", b"")
     assert error.value.code == 0
 
 
 @pytest.mark.parametrize("recent, message", BAD)
-def test_new_payload_on_chain(recent: list, message: str) -> None:
+def test_new_payload_on_chain(recent: list[blocks.RecentBlock], message: str) -> None:
     with raises(EngineError, message) as error:
         engine.new_payload_on_chain(
             CONFIG,

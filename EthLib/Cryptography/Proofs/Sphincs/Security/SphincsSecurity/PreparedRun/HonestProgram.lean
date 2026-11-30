@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.CoverPotential.Game
-public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.PreparedRun.PreparedSearch
+public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.PreparedRun.HonestSigner
 
 /-!
 # The honest reads of the game
@@ -72,35 +72,5 @@ theorem honestOkFrom_costGameXWith (sign : Message → OracleComp (CostSpec H) (
       sign hsign _ _⟩
 
 end Generic
-
-section Sample
-
-open Completeness SeedModel Assembly Reduce Internalize HiddenBridge
-
-attribute [local instance] sampleCellFintypeInst sampleCellDecEq hiddenTableSampleable
-  highsSampleable remainingSampleable
-
-/-- From a prepared cache, the game against the sampled honest signer reads honestly.
-
-Honest reads may be fresh at the inputs of a class that holds every message-digest input. -/
-theorem honestOkFrom_costGameXWith_honestSignCostSource
-    (Free : HashInput → Prop)
-    (hmsg : ∀ x, ForsSigner.IsMsgInput x → Free x) (parameterOutput : HashOutput)
-    (fixed : HiddenGraph.Table) (highs : CoordinateHighs) (remaining : RemainingOutputs)
-    (steps : Message → Randomness)
-    (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
-    (hprepared : prepared ∈ support (preparation parameterOutput fixed highs remaining))
-    (adversary : Adversary) :
-    HonestOkFrom Free prepared.2 (sampleModel parameterOutput highs)
-      (costGameXWith (honestSignCostSource (truncateHash parameterOutput)
-          (sampleData parameterOutput fixed highs remaining steps))
-        (truncateHash parameterOutput) (sampleData parameterOutput fixed highs remaining steps)
-        adversary) :=
-  honestOkFrom_costGameXWith _ _ Free prepared.2 _ _
-    (honestOkFrom_honestSignCostSource Free prepared.2 _ _ _
-      (signerReadsGood_preparation Free hmsg parameterOutput fixed highs remaining
-      steps prepared hprepared)) adversary
-
-end Sample
 
 end SphincsSecurity.Security.ForsPotential

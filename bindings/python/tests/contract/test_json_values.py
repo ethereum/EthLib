@@ -1,10 +1,23 @@
 """The helpers that read a JSON value keep the value of their shape and reject the other."""
 
 import json
+import math
 from pathlib import Path
 
+import pytest
+
 from ethlib import JsonValue
-from json_values import _typed, as_bool, as_int, as_list, as_object, as_str, load, parse
+from json_values import (
+    as_bool,
+    as_int,
+    as_list,
+    as_object,
+    as_optional_str,
+    as_str,
+    load,
+    parse,
+    typed,
+)
 from raising import raises
 
 DOCUMENT: JsonValue = {"cases": [{"name": "a", "count": 2, "valid": True}], "note": None}
@@ -22,20 +35,27 @@ def test_parse_reads_every_kind_of_value() -> None:
 
 
 def test_a_value_outside_json_is_rejected() -> None:
-    # json.loads gives only JSON values, so only another source can hold a tuple.
+    # json.loads gives only JSON values, but another loader, such as one of YAML, may not.
     with raises(TypeError, "expected a JSON value, got (1,)"):
-        _typed({"a": (1,)})
+        typed({"a": (1,)})
 
 
 def test_a_value_outside_json_in_an_array_is_rejected() -> None:
     with raises(TypeError, "expected a JSON value, got (1,)"):
-        _typed([(1,)])
+        typed([(1,)])
 
 
 def test_a_constant_outside_json_is_rejected() -> None:
     # json.loads reads NaN, Infinity and -Infinity by default, though JSON has none of them.
     with raises(TypeError, "expected a JSON value, got the constant NaN"):
         parse('{"a": NaN}')
+
+
+@pytest.mark.parametrize("number", [math.nan, math.inf, -math.inf], ids=["nan", "inf", "-inf"])
+def test_a_number_that_is_not_finite_is_rejected(number: float) -> None:
+    # JSON has no such number, but another loader, such as one of YAML, may give one.
+    with raises(TypeError, f"expected a finite JSON number, got {number!r}"):
+        typed({"a": number})
 
 
 def test_a_repeated_key_is_rejected() -> None:
@@ -46,7 +66,7 @@ def test_a_repeated_key_is_rejected() -> None:
 
 def test_a_key_outside_json_is_rejected() -> None:
     with raises(TypeError, "expected a JSON key, got 1"):
-        _typed({1: None})
+        typed({1: None})
 
 
 def test_as_object_keeps_the_object() -> None:
@@ -137,3 +157,22 @@ def test_as_bool_reads_a_boolean() -> None:
 def test_as_bool_rejects_an_integer() -> None:
     with raises(TypeError, "expected a JSON boolean, got 1"):
         as_bool(1)
+
+
+def test_as_optional_str_reads_a_string() -> None:
+    assert as_optional_str(DOCUMENT, "cases", 0, "name") == "a"
+
+
+def test_as_optional_str_reads_null_as_none() -> None:
+    assert as_optional_str(DOCUMENT, "note") is None
+
+
+def test_as_optional_str_rejects_a_number() -> None:
+    with raises(TypeError, "expected a JSON string or null, got 2"):
+        as_optional_str(DOCUMENT, "cases", 0, "count")
+
+
+def test_as_optional_str_rejects_a_missing_key() -> None:
+    # A missing member is no null: the path must name a member that is there.
+    with raises(TypeError, "expected a JSON object with the key 'other', got ['cases', 'note']"):
+        as_optional_str(DOCUMENT, "other")

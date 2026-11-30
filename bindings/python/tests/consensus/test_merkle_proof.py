@@ -4,11 +4,12 @@ import hashlib
 from pathlib import Path
 
 import pytest
-from ruamel.yaml import YAML
 
+import yaml_values
 from ethlib import consensus
 from ethlib.errors import SszError
 from ethlib.networking import snappy
+from json_values import as_int, as_list, as_object, as_str
 from raising import raises
 
 from .containers import FORKS
@@ -19,7 +20,7 @@ FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "merkle_pr
 BYTES_PER_BLOB = 4096 * 32
 
 
-def _cases() -> list:
+def _cases() -> list[pytest.ParameterSet]:
     """Every vendored case, as its preset, fork and directory."""
     cases = []
     for proof in sorted(FILES.rglob("proof.yaml")):
@@ -29,12 +30,12 @@ def _cases() -> list:
     return cases
 
 
-def _read(case: Path) -> tuple:
-    proof = YAML(typ="safe").load((case / "proof.yaml").read_text())
+def _read(case: Path) -> tuple[bytes, int, bytes, list[bytes]]:
+    proof = as_object(yaml_values.load(case / "proof.yaml"))
     body = snappy.decompress((case / "object.ssz_snappy").read_bytes())
-    leaf = bytes.fromhex(proof["leaf"][2:])
-    branch = [bytes.fromhex(node[2:]) for node in proof["branch"]]
-    return body, proof["leaf_index"], leaf, branch
+    leaf = bytes.fromhex(as_str(proof, "leaf")[2:])
+    branch = [bytes.fromhex(as_str(node)[2:]) for node in as_list(proof, "branch")]
+    return body, as_int(proof, "leaf_index"), leaf, branch
 
 
 def test_digests():
@@ -60,7 +61,7 @@ def test_case(preset, fork, case):
     run_case(preset, fork, case)
 
 
-def _sidecar(preset: str, fork: str, case: Path) -> tuple:
+def _sidecar(preset: str, fork: str, case: Path) -> tuple[bytes, bytes]:
     """A blob sidecar for the commitment that a case proves, and its branch."""
     body, gindex, _, branch = _read(case)
     lean = FORKS[fork]

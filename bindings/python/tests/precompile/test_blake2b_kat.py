@@ -1,13 +1,13 @@
 """BLAKE2b-512 of the BLAKE2 known answers, with the BLAKE2F precompile as compression function."""
 
 import hashlib
-import json
 import struct
 from pathlib import Path
 
 import pytest
 
 from ethlib.precompiles import run
+from json_values import as_object, as_str, parse
 
 from .test_blake2f import compress
 
@@ -24,7 +24,11 @@ FORK = "bpo2"
 # Licence: CC0 1.0 (blake2/COPYING)
 KAT = Path(__file__).resolve().parent / "blake2" / "blake2b-kat.jsonl"
 
-CASES = [json.loads(line) for line in KAT.read_text().splitlines()]
+# Each line is an object whose every field is a hex or text string.
+CASES = [
+    {field: as_str(value) for field, value in as_object(parse(line)).items()}
+    for line in KAT.read_text().splitlines()
+]
 
 IV = [
     0x6A09E667F3BCC908,
@@ -88,6 +92,6 @@ def test_driver_with_oracle() -> None:
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda c: f"{len(c['key']) // 2}-{len(c['in']) // 2}")
-def test_kat(case: dict) -> None:
+def test_kat(case: dict[str, str]) -> None:
     data, key = bytes.fromhex(case["in"]), bytes.fromhex(case["key"])
     assert blake2b(data, key, precompile) == bytes.fromhex(case["out"])

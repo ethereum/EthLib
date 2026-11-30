@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -60,7 +61,7 @@ def _state_root(block: object) -> bytes:
     return as_bytes(header[3])
 
 
-def _answer(path: Path) -> dict:
+def _answer(path: Path) -> dict[str, Any]:
     """The answer of the one exchange of a file."""
     (exchange,) = read_fixture(path).exchanges
     return exchange.response["result"]
@@ -158,7 +159,7 @@ def test_wrong_slot_value() -> None:
         trie.verify_account_proof(STATE_ROOT, answer)
 
 
-def _with_unset_slot(value: str) -> dict:
+def _with_unset_slot(value: str) -> dict[str, Any]:
     # The path of slot 6 leaves the storage trie at the root node, an empty child of its branch.
     root_node = _WITH_STORAGE["storageProof"][0]["proof"][0]
     slot = {"key": "0x6", "value": value, "proof": [root_node]}
@@ -327,7 +328,7 @@ _SLOT = {"key": "0x0", "value": "0x0", "proof": []}
         ({"storageProof": [dict(_SLOT, key="00")]}, "key: no 0x marker"),
     ],
 )
-def test_field_out_of_its_pattern(change: dict, message: str) -> None:
+def test_field_out_of_its_pattern(change: dict[str, Any], message: str) -> None:
     """Lean reads each field of the answer in the pattern of its base type, before any check."""
     with raises(TrieError, message) as error:
         trie.verify_account_proof(STATE_ROOT, {**_WITH_STORAGE, **change})

@@ -10,6 +10,7 @@
 import dataclasses
 import hashlib
 from collections.abc import Sequence
+from typing import TypeAlias
 
 import pytest
 
@@ -35,7 +36,11 @@ ARCHIVE = "era1/mainnet-00000-5ec1ffb8"
 MAINNET_GENESIS_HASH = "d4e56740f876aef8c010b86a40d5f56745a118d0906a34e69aec8c0db1cb8fa3"
 
 
-def _rlp(item: bytes | list) -> bytes:
+# What _rlp encodes: a byte string, or a sequence of such items.
+RlpInput: TypeAlias = "bytes | Sequence[RlpInput]"
+
+
+def _rlp(item: RlpInput) -> bytes:
     """The RLP of a byte string or a list, from Appendix B of the Yellow Paper."""
     if isinstance(item, bytes):
         if len(item) == 1 and item[0] < 0x80:

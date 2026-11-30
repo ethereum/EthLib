@@ -77,7 +77,8 @@ class Served:
 
 def _chunks(body: bytes) -> list[tuple[bytes, bytes]]:
     """The digest and the payload of each chunk of an SSZ updates body, read independently."""
-    chunks, at = [], 0
+    chunks: list[tuple[bytes, bytes]] = []
+    at = 0
     while at < len(body):
         length = int.from_bytes(body[at : at + 8], "little")
         chunks.append((body[at + 8 : at + 12], body[at + 12 : at + 8 + length]))

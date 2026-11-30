@@ -1,17 +1,20 @@
 """The light client data collection vectors of consensus-specs."""
 
+from collections.abc import Sequence
 from pathlib import Path
+from typing import TypedDict
 
 import pytest
-from ruamel.yaml import YAML
 
-from ethlib import consensus
+import yaml_values
+from ethlib import JsonValue, consensus
 from ethlib.networking import snappy
+from json_values import as_int, as_list, as_object, as_str
+from raising import raises
 
 from .containers import FORKS
+from .ssz_bytes import uint
 from .test_light_client_sync import FILES, SPECIFIED, case_config, fork_digests
-
-_YAML = YAML(typ="safe")
 
 # The size of a beacon block header, the first field of a light client header.
 BEACON = 112
@@ -27,7 +30,7 @@ def runs_data_collection(fork: str, name: str) -> bool:
     return fork in SPECIFIED
 
 
-def _case_forks(fork: str, name: str) -> list:
+def _case_forks(fork: str, name: str) -> list[str]:
     """The forks of a case: its own, and those that a reorg case names, such as `capella_deneb`."""
     return [fork] + (name.split("_reorg_")[0].split("_") if "_reorg_" in name else [])
 
@@ -41,8 +44,103 @@ def _read(case: Path, name: str) -> bytes:
     return snappy.decompress((case / f"{name}.ssz_snappy").read_bytes())
 
 
-def _uint(data: bytes) -> int:
-    return int.from_bytes(data, "little")
+class Served(TypedDict):
+    """Data that a node serves: the digest of its fork and the file of its SSZ bytes."""
+
+    fork_digest: str
+    data: str
+
+
+class Checkpoint(TypedDict):
+    """A checkpoint as a check names it: its epoch and its root in hex."""
+
+    epoch: int
+    root: str
+
+
+class _BootstrapFields(TypedDict):
+    """The field of every bootstrap check: the root of its block in hex."""
+
+    block_root: str
+
+
+class Bootstrap(_BootstrapFields, total=False):
+    """A bootstrap check: the bootstrap that the node serves for a block, if any."""
+
+    bootstrap: Served
+
+
+class _BestUpdateFields(TypedDict):
+    """The field of every best update check: its sync committee period."""
+
+    period: int
+
+
+# The key `update` sits in a record with no other base than TypedDict.
+# Under another record, ty reads it as an override of the method of dict.
+class _ServedUpdate(TypedDict, total=False):
+    """The update that the node serves for a period, if any."""
+
+    update: Served
+
+
+class BestUpdate(_BestUpdateFields, _ServedUpdate):
+    """A best update check: the best update that the node serves for a period, if any."""
+
+
+class _HeadCheckFields(TypedDict):
+    """The checks of every new head."""
+
+    latest_finalized_checkpoint: Checkpoint
+    bootstraps: list[Bootstrap]
+    best_updates: list[BestUpdate]
+
+
+class HeadChecks(_HeadCheckFields, total=False):
+    """The checks of a new head: the latest updates that the node serves, if any."""
+
+    latest_finality_update: Served
+    latest_optimistic_update: Served
+
+
+def _served(value: JsonValue) -> Served:
+    """Served data of a check; a field of another type raises TypeError."""
+    return {"fork_digest": as_str(value, "fork_digest"), "data": as_str(value, "data")}
+
+
+def _bootstrap(value: JsonValue) -> Bootstrap:
+    """A bootstrap check; a field of another type raises TypeError."""
+    fields = as_object(value)
+    bootstrap: Bootstrap = {"block_root": as_str(fields, "block_root")}
+    if "bootstrap" in fields:
+        bootstrap["bootstrap"] = _served(fields["bootstrap"])
+    return bootstrap
+
+
+def _best_update(value: JsonValue) -> BestUpdate:
+    """A best update check; a field of another type raises TypeError."""
+    fields = as_object(value)
+    best: BestUpdate = {"period": as_int(fields, "period")}
+    if "update" in fields:
+        best["update"] = _served(fields["update"])
+    return best
+
+
+def head_checks(value: JsonValue) -> HeadChecks:
+    """The checks of a new head, field by field; a field of another type raises TypeError."""
+    fields = as_object(value)
+    checks: HeadChecks = {
+        "latest_finalized_checkpoint": {
+            "epoch": as_int(fields, "latest_finalized_checkpoint", "epoch"),
+            "root": as_str(fields, "latest_finalized_checkpoint", "root"),
+        },
+        "bootstraps": [_bootstrap(each) for each in as_list(fields, "bootstraps")],
+        "best_updates": [_best_update(each) for each in as_list(fields, "best_updates")],
+    }
+    for key in ("latest_finality_update", "latest_optimistic_update"):
+        if key in fields:
+            checks[key] = _served(fields[key])
+    return checks
 
 
 class Shapes:
@@ -63,25 +161,30 @@ class Shapes:
         self.finality_branch = 32 * (9 if gloas else 7 if electra else 6)
         self.slot = 8
 
-    def split(self, data: bytes, fields: list) -> list:
+    def split(self, data: bytes, fields: Sequence[str]) -> list[bytes]:
         """The bytes of each field of a container; a field named `header` is a header."""
-        sizes = [None if field == "header" else getattr(self, field) for field in fields]
+        sizes: list[int | None] = [
+            None if field == "header" else getattr(self, field) for field in fields
+        ]
         if not self.variable:
             sizes = [self.header if size is None else size for size in sizes]
-        parts, offsets, at = [], [], 0
+        # Each variable field gives its place among the parts and its offset in the data.
+        parts: list[bytes] = []
+        offsets: list[tuple[int, int]] = []
+        at = 0
         for size in sizes:
             if size is None:
-                offsets.append(len(parts))
-                parts.append(_uint(data[at : at + 4]))
+                offsets.append((len(parts), uint(data[at : at + 4])))
+                parts.append(b"")
                 at += 4
             else:
                 parts.append(data[at : at + size])
                 at += size
         # Each variable field runs from its offset to the next offset, or to the end.
-        ends = [parts[i] for i in offsets[1:]] + [len(data)]
+        ends = [start for _, start in offsets[1:]] + [len(data)]
         # With no variable field, `ends` holds only the end of the data, and nothing is cut.
-        for i, end in zip(offsets, ends, strict=False):
-            parts[i] = data[parts[i] : end]
+        for (i, start), end in zip(offsets, ends, strict=False):
+            parts[i] = data[start:end]
         return parts
 
 
@@ -96,7 +199,7 @@ class Chain:
         self.digests = fork_digests(self.values, preset, root, self.config)
         self.genesis_validators_root = root
         # The block of the initial state is not in the case, so its header comes from the state.
-        epoch = _uint(state[40:48]) // consensus.preset(preset)["SLOTS_PER_EPOCH"]
+        epoch = uint(state[40:48]) // consensus.preset(preset)["SLOTS_PER_EPOCH"]
         self.state_fork = [
             fork for fork in SPECIFIED if self.values[f"{fork.upper()}_FORK_EPOCH"] <= epoch
         ][-1]
@@ -120,7 +223,7 @@ class Chain:
         )
         assert self.beacon_root(header[:BEACON]) == root
         self.headers[root] = (header, header[:BEACON])
-        self.slots.setdefault(_uint(header[:8]), []).append(header[:BEACON])
+        self.slots.setdefault(uint(header[:8]), []).append(header[:BEACON])
 
     def check_header(self, header: bytes, empty_allowed: bool = False) -> bytes:
         """Check a served header against the block it names, and return that block's root."""
@@ -145,9 +248,9 @@ class Block:
     def __init__(self, fork: str, signed: bytes, post: bytes):
         self.fork, self.signed, self.post = fork, signed, post
         message = signed[100:]
-        self.slot, self.parent = _uint(message[:8]), message[16:48]
-        self.body = message[_uint(message[80:84]) :]
-        self.bootstrap = None
+        self.slot, self.parent = uint(message[:8]), message[16:48]
+        self.body = message[uint(message[80:84]) :]
+        self.bootstrap: bytes | None = None
 
 
 class FullNode:
@@ -192,12 +295,12 @@ class FullNode:
         self.tail = self.blocks[root].slot
         epoch, finalized = self.finalized(state)
         self.latest = (epoch, finalized, epoch * self.slots_per_epoch)
-        self.updates = {}
+        self.updates: dict[tuple[str, bytes], bytes] = {}
 
     def finalized(self, state: bytes) -> tuple[int, bytes]:
         """The epoch and the root of the finalized checkpoint of a state."""
         checkpoint = state[self.finalized_at : self.finalized_at + 40]
-        return _uint(checkpoint[:8]), checkpoint[8:]
+        return uint(checkpoint[:8]), checkpoint[8:]
 
     def participants(self, block: Block) -> int:
         """The number of members of the sync committee that signed a block."""
@@ -224,9 +327,9 @@ class FullNode:
         root = consensus.ssz_static(self.chain.preset, FORKS[fork], "BeaconBlock", signed[100:])[0]
         self.blocks[root] = Block(fork, signed, post)
 
-    def ancestry(self, root: bytes) -> list:
+    def ancestry(self, root: bytes) -> list[Block]:
         """The blocks from a block back to the genesis block, newest first."""
-        chain = []
+        chain: list[Block] = []
         while root in self.blocks:
             chain.append(self.blocks[root])
             root = self.blocks[root].parent
@@ -258,7 +361,7 @@ class FullNode:
             )
         return self.updates[key]
 
-    def candidates(self, head: list, period: int) -> list:
+    def candidates(self, head: Sequence[Block], period: int) -> list[Block]:
         """The blocks of the head's chain whose update can be the best of a period."""
         return [
             block
@@ -270,7 +373,7 @@ class FullNode:
             and self.participants(block) >= self.min_participants
         ]
 
-    def check_head(self, head_root: str, checks: dict) -> None:
+    def check_head(self, head_root: str, checks: HeadChecks) -> None:
         """Check the data served after a new head against what the post states give."""
         preset, head = self.chain.preset, self.ancestry(bytes.fromhex(head_root[2:]))
         old_slot = self.latest[2]
@@ -328,7 +431,7 @@ class FullNode:
                 assert _read(self.chain.case, checks[key]["data"]) == self.update(kind, latest)
 
 
-def _check_new_head(chain: Chain, checks: dict) -> None:
+def _check_new_head(chain: Chain, checks: HeadChecks) -> None:
     preset, config = chain.preset, chain.config
     for entry in checks["bootstraps"]:
         if "bootstrap" not in entry:
@@ -355,10 +458,10 @@ def _check_new_head(chain: Chain, checks: dict) -> None:
         )
         root = chain.check_header(attested)
         chain.check_header(finalized, empty_allowed=True)
-        chain.check_signature_slot(root, _uint(slot))
+        chain.check_signature_slot(root, uint(slot))
         # An update counts for the period of its attested header, signed in that period.
         period = _period(preset)
-        assert _uint(attested[:8]) // period == entry["period"] == _uint(slot) // period
+        assert uint(attested[:8]) // period == entry["period"] == uint(slot) // period
     if "latest_finality_update" in checks:
         fork = chain.digests[checks["latest_finality_update"]["fork_digest"]]
         data = _read(chain.case, checks["latest_finality_update"]["data"])
@@ -368,13 +471,13 @@ def _check_new_head(chain: Chain, checks: dict) -> None:
         attested, finalized, _, _, slot = Shapes(preset, fork).split(
             data, ["header", "header", "finality_branch", "aggregate", "slot"]
         )
-        chain.check_signature_slot(chain.check_header(attested), _uint(slot))
+        chain.check_signature_slot(chain.check_header(attested), uint(slot))
         chain.check_header(finalized, empty_allowed=True)
     if "latest_optimistic_update" in checks:
         fork = chain.digests[checks["latest_optimistic_update"]["fork_digest"]]
         data = _read(chain.case, checks["latest_optimistic_update"]["data"])
         attested, _, slot = Shapes(preset, fork).split(data, ["header", "aggregate", "slot"])
-        chain.check_signature_slot(chain.check_header(attested), _uint(slot))
+        chain.check_signature_slot(chain.check_header(attested), uint(slot))
 
 
 def _period(preset: str) -> int:
@@ -391,20 +494,22 @@ def run_data_collection_case(case: Path, preset: str) -> None:
     # The chosen best update must rank above the others.
     chain = Chain(case, preset)
     node = FullNode(chain) if _transition_runs(case.parts[-5], case.name) else None
-    for step in _YAML.load((case / "steps.yaml").read_text()):
-        ((kind, body),) = step.items()
+    for step in as_list(yaml_values.load(case / "steps.yaml")):
+        ((kind, body),) = as_object(step).items()
         if kind == "new_block":
-            chain.add_block(chain.digests[body["fork_digest"]], body["data"])
+            fork, name = chain.digests[as_str(body, "fork_digest")], as_str(body, "data")
+            chain.add_block(fork, name)
             if node is not None:
-                node.add_block(chain.digests[body["fork_digest"]], body["data"])
+                node.add_block(fork, name)
         else:
             assert kind == "new_head"
-            _check_new_head(chain, body["checks"])
+            checks = head_checks(as_object(body)["checks"])
+            _check_new_head(chain, checks)
             if node is not None:
-                node.check_head(body["head_block_root"], body["checks"])
+                node.check_head(as_str(body, "head_block_root"), checks)
 
 
-def _cases() -> list:
+def _cases() -> list[pytest.ParameterSet]:
     cases = []
     for steps in sorted(FILES.rglob("light_client/data_collection/pyspec_tests/*/steps.yaml")):
         case = steps.parent
@@ -417,3 +522,9 @@ def _cases() -> list:
 @pytest.mark.parametrize("preset, case", _cases())
 def test_data_collection_case(preset, case):
     run_data_collection_case(case, preset)
+
+
+def test_head_checks_with_a_field_of_another_type_are_rejected() -> None:
+    checks: JsonValue = {"latest_finalized_checkpoint": {"epoch": "0", "root": "0x00"}}
+    with raises(TypeError, "expected a JSON integer, got '0'"):
+        head_checks(checks)

@@ -1,36 +1,27 @@
 """The checks of engine_newPayload against the engine blockchain tests of execution-specs."""
 
-import json
 from collections import Counter
-from pathlib import Path
 
 import pytest
 
-from ethlib import engine
+from ethlib import JsonValue, engine
+from json_values import as_list, as_object, as_str
 from raising import raises
 
-from .cases import FORK_OF_NETWORK, check, config
+from .cases import FORK_OF_NETWORK, Case, bogota_config, check, config, new_payload_cases
 
-_FILE = Path(__file__).resolve().parents[4] / "tests" / "engine" / "new_payload.json"
-CASES = json.loads(_FILE.read_text())
-
-
-def _id(case: dict) -> str:
-    return f"{case['network']}-{Path(case['file']).stem}-{case['test'][-50:]}-{case['payload']}"
+CASES = new_payload_cases()
 
 
-@pytest.mark.parametrize("case", CASES, ids=_id)
-def test_case(case: dict) -> None:
-    check(
-        case["network"], case["method"], case["params"], case["validationError"], case["errorCode"]
-    )
+@pytest.mark.parametrize("case", CASES, ids=[case.label for case in CASES])
+def test_case(case: Case) -> None:
+    check(case.network, case.method, case.params, case.validation_error, case.error_code)
 
 
 def test_counts() -> None:
     """The file holds 93 valid payloads, 75 JSON-RPC errors and 82 invalid payloads."""
     kinds = Counter(
-        check(c["network"], c["method"], c["params"], c["validationError"], c["errorCode"])
-        for c in CASES
+        check(c.network, c.method, c.params, c.validation_error, c.error_code) for c in CASES
     )
     # A check before execution rejects 80 of the invalid payloads.
     # The 2 others are Amsterdam block access lists with accounts out of order, or one twice.
@@ -46,9 +37,9 @@ def _unsupported(network: str) -> str:
 
 def test_wrong_version() -> None:
     """A version of the method rejects a payload of a fork that it does not take."""
-    case = next(c for c in CASES if c["network"] == "Prague" and c["validationError"] is None)
+    case = next(c for c in CASES if c.network == "Prague" and c.validation_error is None)
     with raises(engine.EngineError, _unsupported("Prague")) as error:
-        engine.new_payload(config("Prague"), "engine_newPayloadV3", case["params"][:3])
+        engine.new_payload(config("Prague"), "engine_newPayloadV3", case.params[:3])
     assert error.value.code == 38005
 
 
@@ -61,8 +52,8 @@ def test_unknown_method() -> None:
 
 def test_extra_data_above_32_bytes() -> None:
     """Extra data of 33 bytes does not have the type of the field, so it is an invalid parameter."""
-    case = next(c for c in CASES if c["network"] == "Paris" and c["validationError"] is None)
-    payload = dict(case["params"][0], extraData="0x" + "00" * 33)
+    case = next(c for c in CASES if c.network == "Paris" and c.validation_error is None)
+    payload = dict(as_object(case.params[0]), extraData="0x" + "00" * 33)
     with raises(
         engine.EngineError,
         'engine error: EthLib.Engine.EngineError.invalidParams "extraData: 33 bytes, more than 32"',
@@ -71,10 +62,10 @@ def test_extra_data_above_32_bytes() -> None:
     assert error.value.code == 32602
 
 
-def _prague_v4() -> list:
+def _prague_v4() -> list[JsonValue]:
     """The parameters of a valid payload of the network Prague, for engine_newPayloadV4."""
-    case = next(c for c in CASES if c["network"] == "Prague" and c["validationError"] is None)
-    return case["params"]
+    case = next(c for c in CASES if c.network == "Prague" and c.validation_error is None)
+    return case.params
 
 
 def test_v5_without_block_access_list() -> None:
@@ -91,7 +82,7 @@ def test_v5_without_block_access_list() -> None:
 def test_v5_before_amsterdam() -> None:
     """Version 5 rejects a payload of a fork before Amsterdam as an unsupported fork."""
     params = _prague_v4()
-    payload = dict(params[0], blockAccessList="0xc0", slotNumber="0x0")
+    payload = dict(as_object(params[0]), blockAccessList="0xc0", slotNumber="0x0")
     with raises(engine.EngineError, _unsupported("Prague")) as error:
         engine.new_payload(config("Prague"), "engine_newPayloadV5", [payload, *params[1:]])
     assert error.value.code == 38005
@@ -109,7 +100,7 @@ def test_v5_block_access_list_not_rlp(access_list: str) -> None:
     """A block access list that is not the RLP form of one makes the payload invalid."""
     # 0x01 is a byte string, 0xc000 an empty list with a trailing byte, and 0x no item at all.
     params = _prague_v4()
-    payload = dict(params[0], blockAccessList=access_list, slotNumber="0x0")
+    payload = dict(as_object(params[0]), blockAccessList=access_list, slotNumber="0x0")
     status = engine.new_payload(config("Amsterdam"), "engine_newPayloadV5", [payload, *params[1:]])
     assert status["status"] == "INVALID"
     assert status["latestValidHash"] is None
@@ -119,7 +110,7 @@ def test_v5_block_access_list_not_rlp(access_list: str) -> None:
 def test_v5_without_slot_number() -> None:
     """Version 5 rejects a payload without its slot number as an invalid parameter."""
     params = _prague_v4()
-    payload = dict(params[0], blockAccessList="0xc0")
+    payload = dict(as_object(params[0]), blockAccessList="0xc0")
     with raises(
         engine.EngineError,
         "engine error: EthLib.Engine.EngineError.invalidParams "
@@ -155,21 +146,21 @@ def test_typed_transaction_wrapped_in_rlp_string(method: str) -> None:
     case = next(
         c
         for c in CASES
-        if c["method"] == method
-        and c["validationError"] is None
-        and c["errorCode"] is None
-        and any(_is_typed(tx) for tx in c["params"][0]["transactions"])
+        if c.method == method
+        and c.validation_error is None
+        and c.error_code is None
+        and any(_is_typed(as_str(tx)) for tx in as_list(c.params[0], "transactions"))
     )
-    network, payload = case["network"], case["params"][0]
-    index = next(i for i, tx in enumerate(payload["transactions"]) if _is_typed(tx))
+    network, payload = case.network, as_object(case.params[0])
+    transactions = [as_str(tx) for tx in as_list(payload, "transactions")]
+    index = next(i for i, tx in enumerate(transactions) if _is_typed(tx))
     # The payload as the fixture gives it passes, so the wrapped form alone makes it invalid.
-    assert engine.new_payload(config(network), method, case["params"])["status"] == "SYNCING"
-    transactions = list(payload["transactions"])
+    assert engine.new_payload(config(network), method, case.params)["status"] == "SYNCING"
     wrapped = _wrapped(transactions[index])
     transactions[index] = wrapped
     # The block hash stays that of the fixture, so the transactions root of the header is wrong too.
     # The transactions decode before the block hash is checked, so the error names the transaction.
-    params = [dict(payload, transactions=transactions), *case["params"][1:]]
+    params = [dict(payload, transactions=transactions), *case.params[1:]]
     status = engine.new_payload(config(network), method, params)
     first = int(wrapped[2:4], 16)
     assert first in (0xB8, 0xB9)
@@ -181,16 +172,13 @@ def test_typed_transaction_wrapped_in_rlp_string(method: str) -> None:
     }
 
 
-def _amsterdam_v5() -> list:
+def _amsterdam_v5() -> list[JsonValue]:
     """The parameters of a valid payload of the network Amsterdam, for engine_newPayloadV5."""
-    case = next(c for c in CASES if c["network"] == "Amsterdam" and c["validationError"] is None)
-    return case["params"]
+    case = next(c for c in CASES if c.network == "Amsterdam" and c.validation_error is None)
+    return case.params
 
 
-# Bogota, the execution side of Hegota, from time 0 on top of the forks of Amsterdam.
-BOGOTA = config("Amsterdam") | {
-    "activations": [*config("Amsterdam")["activations"], ["hegota", "time", 0]]
-}
+BOGOTA = bogota_config()
 # A typed transaction and the byte 0x00, which decodes as no transaction and is still taken.
 INCLUSION_LIST = ["0x02f8", "0x00"]
 

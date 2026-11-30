@@ -14,10 +14,11 @@ import hashlib
 from pathlib import Path
 
 import pytest
-from ruamel.yaml import YAML
 
+import yaml_values
 from ethlib.consensus.history import EraError, EraFile, decode_era
 from ethlib.networking import snappy
+from json_values import as_str
 from raising import raises
 
 VECTORS = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "ssz_static" / "minimal"
@@ -78,7 +79,7 @@ def _vector(fork: str, container: str) -> tuple[bytes, bytes]:
     """The bytes and the root of the ssz_one case, in which each list holds one element."""
     case = VECTORS / fork / "ssz_static" / container / "ssz_one" / "case_0"
     data = snappy.decompress((case / "serialized.ssz_snappy").read_bytes())
-    root = YAML(typ="safe").load((case / "roots.yaml").read_text())["root"]
+    root = as_str(yaml_values.load(case / "roots.yaml"), "root")
     return data, bytes.fromhex(root.removeprefix("0x"))
 
 
@@ -159,7 +160,8 @@ def _roots(first: int, blocks: list[Block]) -> list[bytes]:
     """The block roots of the era from the slot `first`, by slot modulo the era length."""
     by_slot = {block.slot: block.root for block in blocks}
     # The root before the first block of the era is that of a block of the era before.
-    root, roots = bytes([0xAA]) * 32, []
+    root = bytes([0xAA]) * 32
+    roots: list[bytes] = []
     for slot in range(first, first + SLOTS_PER_ERA):
         root = by_slot.get(slot, root)
         roots.append(root)
@@ -235,7 +237,8 @@ def _group(group: Group, at: int) -> tuple[bytes, bytes]:
 
 def _file(*groups: Group) -> tuple[bytes, list[bytes]]:
     """The bytes of a file of the groups, and the bytes of the state of each."""
-    out, states = b"", []
+    out = b""
+    states: list[bytes] = []
     for group in groups:
         data, state = _group(group, len(out))
         out += data
@@ -535,7 +538,8 @@ def test_mainnet_pattern_of_empty_slots_is_read() -> None:
     full = [s for s in range(first, slot) if s not in empty]
     blocks = [_signed_block(s, "phase0", body, body_root) for s in full]
     by_slot = {block.slot: block.root for block in blocks}
-    root, roots = bytes([0xAA]) * 32, []
+    root = bytes([0xAA]) * 32
+    roots: list[bytes] = []
     for s in range(first, slot):
         root = by_slot.get(s, root)
         roots.append(root)

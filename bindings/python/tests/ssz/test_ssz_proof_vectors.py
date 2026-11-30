@@ -1,28 +1,35 @@
 """Generalized indices, Merkle proofs and chunk roots, against ssz-specs v0.1.0."""
 
 import hashlib
-import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from ethlib import JsonValue
 from ethlib.errors import SszError
 from ethlib.serialization import ssz
+from json_values import as_int, as_list, as_object, as_str, load
 from raising import raises
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "serialization" / "ssz_proofs"
-CASES = json.loads((FILES / "cases.json").read_text())
-TYPES = CASES["types"]
-VALUES = {value["name"]: value for value in CASES["values"]}
+CASES = as_object(load(FILES / "cases.json"))
+TYPES = as_object(CASES, "types")
+VALUES = {as_str(value, "name"): as_object(value) for value in as_list(CASES, "values")}
 
-INDICES = [c for c in CASES["generalized_indices"] if c["gindex"] is not None]
-REFUSED_PATHS = [c for c in CASES["generalized_indices"] if c["gindex"] is None]
-PROOFS = [(v["name"], p) for v in CASES["values"] for p in v["proofs"] if p["branch"] is not None]
-REFUSED_PROOFS = [
-    (v["name"], p) for v in CASES["values"] for p in v["proofs"] if p["branch"] is None
+PATHS = [as_object(c) for c in as_list(CASES, "generalized_indices")]
+INDICES = [c for c in PATHS if c["gindex"] is not None]
+REFUSED_PATHS = [c for c in PATHS if c["gindex"] is None]
+ALL_PROOFS = [
+    (as_str(v, "name"), as_object(p))
+    for v in as_list(CASES, "values")
+    for p in as_list(v, "proofs")
 ]
-ROOTS = [c for c in CASES["chunk_roots"] if c["root"] is not None]
-REFUSED_CHUNKS = [c for c in CASES["chunk_roots"] if c["root"] is None]
+PROOFS = [(name, p) for name, p in ALL_PROOFS if p["branch"] is not None]
+REFUSED_PROOFS = [(name, p) for name, p in ALL_PROOFS if p["branch"] is None]
+CHUNKS = [as_object(c) for c in as_list(CASES, "chunk_roots")]
+ROOTS = [c for c in CHUNKS if c["root"] is not None]
+REFUSED_CHUNKS = [c for c in CHUNKS if c["root"] is None]
 
 ERR = "EthLib.Serialization.Ssz.Err."
 
@@ -58,12 +65,13 @@ def _bytes(text: str) -> bytes:
 NAME_ON_A_BASIC_VALUE = {("nested/slot/x", "NO_PARTS"): ("path: no field x", 0)}
 
 
-def _expected(case: dict) -> tuple[str, int]:
+def _expected(case: dict[str, JsonValue]) -> tuple[str, int]:
     """The whole message and the code of EthLib for the fault of a case."""
-    key = (_path_id(case), case["fault"]) if "path" in case else None
+    fault = as_str(case, "fault")
+    key = (_path_id(case), fault) if "path" in case else None
     if key in NAME_ON_A_BASIC_VALUE:
         return NAME_ON_A_BASIC_VALUE[key]
-    template, code = FAULTS[case["fault"]]
+    template, code = FAULTS[fault]
     return template.format_map(case), code
 
 
@@ -76,23 +84,40 @@ def _climb(node: bytes, gindex: int, branch: list[bytes]) -> bytes:
     return node
 
 
-def _value(name: str) -> tuple[dict, dict]:
+def _type(name: str) -> str | dict[str, JsonValue]:
+    """The type of the file with this name, in the tagged form of the bindings."""
+    ssz_type = TYPES[name]
+    return ssz_type if isinstance(ssz_type, str) else as_object(ssz_type)
+
+
+# The stub types a value of the bindings as `dict[str, Any]`.
+def _value(name: str) -> tuple[str | dict[str, JsonValue], dict[str, Any]]:
     """The type of a value, and the value that EthLib reads from its bytes in the file."""
     value = VALUES[name]
-    ssz_type = TYPES[value["type"]]
-    return ssz_type, ssz.deserialize(ssz_type, _bytes(value["serialized"]))
+    ssz_type = _type(as_str(value, "type"))
+    return ssz_type, ssz.deserialize(ssz_type, _bytes(as_str(value, "serialized")))
 
 
-def _path_id(case: dict) -> str:
-    return "/".join([case["type"], *map(str, case["path"])])
+def _path(case: dict[str, JsonValue]) -> list[str | int]:
+    """The steps of the path of a case: field names, positions and words such as `__len__`."""
+    return [step if isinstance(step, str) else as_int(step) for step in as_list(case, "path")]
 
 
-def _proof_id(pair: tuple[str, dict]) -> str:
+def _limit(case: dict[str, JsonValue]) -> int | None:
+    """The limit of a chunk case, or None for none; a case without the key raises KeyError."""
+    return None if case["limit"] is None else as_int(case, "limit")
+
+
+def _path_id(case: dict[str, JsonValue]) -> str:
+    return "/".join([as_str(case, "type"), *map(str, as_list(case, "path"))])
+
+
+def _proof_id(pair: tuple[str, dict[str, JsonValue]]) -> str:
     return f"{pair[0]}/{pair[1]['gindex']}"
 
 
-def _chunks_id(case: dict) -> str:
-    return f"{len(case['chunks'])}/{case['limit']}"
+def _chunks_id(case: dict[str, JsonValue]) -> str:
+    return f"{len(as_list(case, 'chunks'))}/{case['limit']}"
 
 
 def test_digests() -> None:
@@ -117,55 +142,58 @@ def test_counts() -> None:
 def test_value_has_the_root_of_the_package(name: str) -> None:
     # The types and values of the file mean in EthLib what they mean in the package.
     ssz_type, value = _value(name)
-    assert ssz.serialize(ssz_type, value) == _bytes(VALUES[name]["serialized"])
-    assert ssz.hash_tree_root(ssz_type, value) == _bytes(VALUES[name]["root"])
+    assert ssz.serialize(ssz_type, value) == _bytes(as_str(VALUES[name], "serialized"))
+    assert ssz.hash_tree_root(ssz_type, value) == _bytes(as_str(VALUES[name], "root"))
 
 
 @pytest.mark.parametrize(("name", "case"), PROOFS, ids=map(_proof_id, PROOFS))
-def test_branch_of_the_package_reaches_its_root(name: str, case: dict) -> None:
+def test_branch_of_the_package_reaches_its_root(name: str, case: dict[str, JsonValue]) -> None:
     # The package's leaf and branch hash up to the root it gives, so its proofs are sound.
-    branch = [_bytes(node) for node in case["branch"]]
-    assert _climb(_bytes(case["leaf"]), case["gindex"], branch) == _bytes(VALUES[name]["root"])
+    branch = [_bytes(as_str(node)) for node in as_list(case, "branch")]
+    root = _bytes(as_str(VALUES[name], "root"))
+    assert _climb(_bytes(as_str(case, "leaf")), as_int(case, "gindex"), branch) == root
 
 
 @pytest.mark.parametrize("case", INDICES, ids=map(_path_id, INDICES))
-def test_generalized_index(case: dict) -> None:
-    assert ssz.get_generalized_index(TYPES[case["type"]], *case["path"]) == case["gindex"]
+def test_generalized_index(case: dict[str, JsonValue]) -> None:
+    gindex = ssz.get_generalized_index(_type(as_str(case, "type")), *_path(case))
+    assert gindex == as_int(case, "gindex")
 
 
 @pytest.mark.parametrize("case", REFUSED_PATHS, ids=map(_path_id, REFUSED_PATHS))
-def test_generalized_index_refuses(case: dict) -> None:
+def test_generalized_index_refuses(case: dict[str, JsonValue]) -> None:
     message, code = _expected(case)
     with raises(SszError, message) as caught:
-        ssz.get_generalized_index(TYPES[case["type"]], *case["path"])
+        ssz.get_generalized_index(_type(as_str(case, "type")), *_path(case))
     assert caught.value.code == code
 
 
 @pytest.mark.parametrize(("name", "case"), PROOFS, ids=map(_proof_id, PROOFS))
-def test_merkle_proof(name: str, case: dict) -> None:
+def test_merkle_proof(name: str, case: dict[str, JsonValue]) -> None:
     ssz_type, value = _value(name)
-    branch = [_bytes(node) for node in case["branch"]]
-    assert ssz.compute_merkle_proof(ssz_type, value, case["gindex"]) == branch
+    branch = [_bytes(as_str(node)) for node in as_list(case, "branch")]
+    assert ssz.compute_merkle_proof(ssz_type, value, as_int(case, "gindex")) == branch
 
 
 @pytest.mark.parametrize(("name", "case"), REFUSED_PROOFS, ids=map(_proof_id, REFUSED_PROOFS))
-def test_merkle_proof_refuses(name: str, case: dict) -> None:
+def test_merkle_proof_refuses(name: str, case: dict[str, JsonValue]) -> None:
     ssz_type, value = _value(name)
     message, code = _expected(case)
     with raises(SszError, message) as caught:
-        ssz.compute_merkle_proof(ssz_type, value, case["gindex"])
+        ssz.compute_merkle_proof(ssz_type, value, as_int(case, "gindex"))
     assert caught.value.code == code
 
 
 @pytest.mark.parametrize("case", ROOTS, ids=map(_chunks_id, ROOTS))
-def test_merkleize_chunks(case: dict) -> None:
-    chunks = [_bytes(chunk) for chunk in case["chunks"]]
-    assert ssz.merkleize_chunks(chunks, case["limit"]) == _bytes(case["root"])
+def test_merkleize_chunks(case: dict[str, JsonValue]) -> None:
+    chunks = [_bytes(as_str(chunk)) for chunk in as_list(case, "chunks")]
+    assert ssz.merkleize_chunks(chunks, _limit(case)) == _bytes(as_str(case, "root"))
 
 
 @pytest.mark.parametrize("case", REFUSED_CHUNKS, ids=map(_chunks_id, REFUSED_CHUNKS))
-def test_merkleize_chunks_refuses(case: dict) -> None:
+def test_merkleize_chunks_refuses(case: dict[str, JsonValue]) -> None:
     message, code = _expected(case)
+    chunks = [_bytes(as_str(chunk)) for chunk in as_list(case, "chunks")]
     with raises(SszError, message) as caught:
-        ssz.merkleize_chunks([_bytes(chunk) for chunk in case["chunks"]], case["limit"])
+        ssz.merkleize_chunks(chunks, _limit(case))
     assert caught.value.code == code

@@ -20,7 +20,8 @@ HELLO = bytes.fromhex(
 def _raw_items(data: bytes) -> list[bytes]:
     """The encodings of the items of the RLP list `data`, which is under 256 bytes long."""
     assert data[0] == 0xF8 and data[1] == len(data) - 2
-    payload, items = data[2:], []
+    payload = data[2:]
+    items: list[bytes] = []
     while payload:
         first = payload[0]
         if first < 0x80:

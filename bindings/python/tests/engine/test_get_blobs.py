@@ -55,11 +55,11 @@ REQUEST = [_hex(_hash(A)), _hex(_hash(B)), _hex(_hash(C))]
 POOL = [_full(A), _full(C)]
 
 
-def _v1(n: int) -> dict:
+def _v1(n: int) -> dict[str, str]:
     return {"blob": _hex(_blob(n)), "proof": _hex(_proof(n, 255))}
 
 
-def _v2(n: int) -> dict:
+def _v2(n: int) -> dict[str, str | list[str]]:
     return {"blob": _hex(_blob(n)), "proofs": [_hex(_proof(n, i)) for i in range(CELLS)]}
 
 
@@ -114,7 +114,7 @@ def test_v3_missing_cell() -> None:
 @pytest.mark.parametrize("version", [2, 3, 4])
 def test_not_serving(version: int) -> None:
     """From version 2, a pool that does not serve answers null alone."""
-    params: list = [REQUEST] if version < 4 else [REQUEST, _bitarray(0)]
+    params: engine.Params = [REQUEST] if version < 4 else [REQUEST, _bitarray(0)]
     method = f"engine_getBlobsV{version}"
     assert engine.get_blobs(POOL, "glamsterdam", method, params, serving=False) is None
 
@@ -180,7 +180,7 @@ def test_v4_bitarray_size() -> None:
 ANSWER_A = {1: _v1(A), 2: _v2(A), 3: _v2(A), 4: {"blob_cells": [], "proofs": []}}
 
 
-def _params(version: int, hashes: list[str]) -> list:
+def _params(version: int, hashes: list[str]) -> engine.Params:
     return [hashes] if version < 4 else [hashes, _bitarray()]
 
 
@@ -218,7 +218,7 @@ def test_fork_before_size() -> None:
         (3, [REQUEST[0]], "hashes: not an array"),
     ],
 )
-def test_invalid_params(version: int, params: list, message: str) -> None:
+def test_invalid_params(version: int, params: engine.Params, message: str) -> None:
     """The parameters are an array of 32-byte hashes, and from version 4 a bitarray."""
     with raises(
         engine.EngineError,

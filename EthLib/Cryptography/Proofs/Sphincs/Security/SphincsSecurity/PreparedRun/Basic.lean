@@ -31,7 +31,6 @@ variable [Params]
 open Concrete HiddenGraph HiddenCost HiddenDebt GraphView Domination ForsPrice ForsSigner
     HiddenReveal SphincsSecurity.Base.Domination
 
-set_option maxRecDepth 10000
 set_option linter.constructorNameAsVariable false
 attribute [local instance] Classical.propDecidable
 
@@ -156,132 +155,126 @@ def badFor (parameterOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : C
       ForsCover (truncateHash parameterOutput)
           (sampleData parameterOutput fixed highs remaining).root outcome v.1.1.2 v.2
 
-/-- One table: the stopped run against the comparison run. -/
-theorem stopped_table_le (hb : 0 < keptHeight topLayer) (adversary : Adversary) (q : ℕ)
-    (hq : q < 2 ^ 256)
-    (parameterOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
-    (remaining : RemainingOutputs) (steps : Message → Randomness)
-    (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
-    (hprepared : prepared ∈ support (preparation parameterOutput fixed highs remaining))
-    (table : Coordinate → Digest)
-    (hagree : Agrees (knownOf (truncateHash parameterOutput) fixed) table) :
-    Pr{let x ← (HiddenOutside.stopped (sampleModel parameterOutput highs) table
-        (erase (trace (richProgram (internalize adversary) q (truncateHash parameterOutput)
-          (sampleData parameterOutput fixed highs remaining steps))))
-        (knownOf (truncateHash parameterOutput) fixed)
-            prepared.2)}[(HiddenReveal.StopOr RichWin) x] ≤
-      Pr{let r ← (fixedRun (sampleModel parameterOutput highs) table
-          (erase (trace (richProgram (internalize adversary) q (truncateHash parameterOutput)
-            (sampleData parameterOutput fixed highs remaining steps))))
-          (DebtState.start prepared.2 (knownOf (truncateHash parameterOutput) fixed)))}[CorrectGuess
-              table r.2 ∨
-          badFor parameterOutput fixed highs remaining prepared.1 table (r.1, r.2.cache)] := by
-  have htable := (agrees_iff_extending _ table).1 hagree
-  refine le_trans (prEvent_mono_of_support _ _ _ fun r hr hwin => ?_)
-    (stopped_le_fixedRun (sampleModel parameterOutput highs) table _ _
-      (DebtState.start prepared.2 (knownOf (truncateHash parameterOutput) fixed)) hagree)
-  rcases r with _ | ⟨⟨⟨res, reveals⟩, entries⟩, cacheF⟩
-  · trivial
-  · obtain ⟨outcome, hres, hw⟩ := hwin
-    simp only at hres
-    subst hres
-    rcases win_implies_bad hb adversary q hq parameterOutput fixed highs remaining steps prepared
-        hprepared table htable
-      outcome reveals entries cacheF hr hw with h | h
-    · exact Or.inl h
-    · exact Or.inr ⟨outcome, rfl, h⟩
+/-- The stopped experiment against a signer is bounded by its interpreted run.
 
-set_option maxRecDepth 100000 in
-/-- The stopped experiment is bounded by the interpreted run from the prepared start state. -/
-theorem stopped_le_interp (hb : 0 < keptHeight topLayer) (adversary : Adversary) (q : ℕ)
-    (hq : q < 2 ^ 256)
-    (parameterOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
-    (remaining : RemainingOutputs) (steps : Message → Randomness)
-    (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
-    (hprepared : prepared ∈ support (preparation parameterOutput fixed highs remaining))
-    (tg : Targeting HashInput HashOutput Coordinate) :
-    Pr{let x ← (HiddenOutside.stoppedExperiment (sampleModel parameterOutput highs)
-        (erase (trace (richProgram (internalize adversary) q (truncateHash parameterOutput)
-          (sampleData parameterOutput fixed highs remaining steps))))
-        (knownOf (truncateHash parameterOutput) fixed)
-            prepared.2)}[(HiddenReveal.StopOr RichWin) x] ≤
-      Pr{let x ← (interp tg prepared.2 (sampleModel parameterOutput highs)
-          (costGameX (truncateHash parameterOutput)
-              (sampleData parameterOutput fixed highs remaining steps)
-            (internalize adversary)) q (DebtState.start prepared.2
-                (knownOf (truncateHash parameterOutput) fixed)) >>=
+A stop or a win is at most as likely as a correct guess or a bad event of the completed table.
+
+The bound assumes that each win of a stopped run yields the bad event of its table. -/
+theorem stopped_le_interp_of_win {H : Type} [HonestReads H HashInput] {A : Type}
+    (sign : PublicParameter → PublicData → Message → OracleComp (CostSpec H) (Option Signature))
+    (adversary : Adversary) (q : ℕ) (model : HiddenRows.Model HashInput HashOutput A Coordinate)
+    (parameter : PublicParameter) (data : PublicData)
+    (tg : Targeting HashInput HashOutput Coordinate) (known : Knowledge Coordinate)
+    (initial : HiddenOutside.Cache HashInput HashOutput)
+    (Bad : (Coordinate → Digest) →
+      ((Option Outcome × List Coordinate) × List (Entry HashInput)) × QueryCache HashSpec → Prop)
+    (hwin : ∀ table, Agrees known table → ∀ outcome reveals entries cacheF,
+      some (((some outcome, reveals), entries), cacheF) ∈ support (HiddenOutside.stopped model table
+        (erase (trace (richProgramWith sign adversary q parameter data))) known initial) →
+      outcomeWins outcome = true → Bad table (((some outcome, reveals), entries), cacheF)) :
+    Pr{let x ← HiddenOutside.stoppedExperiment model
+        (erase (trace (richProgramWith sign adversary q parameter data))) known
+        initial}[(HiddenReveal.StopOr RichWin) x] ≤
+      Pr{let x ← (interp tg initial model
+          (costGameXWith (sign parameter data) parameter data adversary) q
+          (DebtState.start initial known) >>=
           fun result => (fun table => (table, result)) <$>
-              completion result.2.known)}[CorrectGuess x.1 x.2.2 ∨
-          badFor parameterOutput fixed highs remaining prepared.1 x.1
-              (((x.2.1.1, x.2.1.2.1), x.2.1.2.2.1), x.2.2.cache)] := by
+            completion result.2.known)}[CorrectGuess x.1 x.2.2 ∨
+          Bad x.1 (((x.2.1.1, x.2.1.2.1), x.2.1.2.2.1), x.2.2.cache)] := by
+  set program := erase (trace (richProgramWith sign adversary q parameter data)) with hprogram
   unfold HiddenOutside.stoppedExperiment
   rw [OracleComp.prEvent_bind_eq_tsum]
-  calc _ ≤ ∑' table, Pr{let x ← completion (knownOf (truncateHash parameterOutput) fixed)}[x =
-         table] *
-        Pr{let r ← (fixedRun (sampleModel parameterOutput highs) table
-            (erase (trace (richProgram (internalize adversary) q (truncateHash parameterOutput)
-              (sampleData parameterOutput fixed highs remaining steps))))
-            (DebtState.start prepared.2 (knownOf
-                (truncateHash parameterOutput) fixed)))}[CorrectGuess table r.2 ∨
-            badFor parameterOutput fixed highs remaining prepared.1 table (r.1, r.2.cache)] := by
+  calc _ ≤ ∑' table, Pr{let x ← completion known}[x = table] *
+        Pr{let r ← fixedRun model table program (DebtState.start initial known)}[CorrectGuess
+            table r.2 ∨ Bad table (r.1, r.2.cache)] := by
         refine tsum_le_tsum fun table => ?_
-        by_cases htab : table ∈ support (completion (knownOf (truncateHash parameterOutput) fixed))
-        · have hag : Agrees (knownOf (truncateHash parameterOutput) fixed) table := by
+        by_cases htab : table ∈ support (completion known)
+        · have hag : Agrees known table := by
             unfold completion at htab
             rw [support_map] at htab
             obtain ⟨t, _, rfl⟩ := htab
             exact fun c v hc => completion_known _ c v hc t
-          have := stopped_table_le hb adversary q hq parameterOutput fixed highs remaining steps
-              prepared
-            hprepared table hag
-          exact mul_le_mul_right this _
+          refine mul_le_mul_right (le_trans (prEvent_mono_of_support _ _ _ fun r hr hrich => ?_)
+            (stopped_le_fixedRun model table program _ (DebtState.start initial known) hag)) _
+          rcases r with _ | ⟨⟨⟨res, reveals⟩, entries⟩, cacheF⟩
+          · trivial
+          · obtain ⟨outcome, hres, hw⟩ := hrich
+            simp only at hres
+            subst hres
+            exact hwin table hag outcome reveals entries cacheF hr hw
         · rw [(prEvent_eq_zero_of_not_mem_support _) htab, zero_mul, zero_mul]
-    _ = Pr{let x ← (withTable (fun table => fixedRun (sampleModel parameterOutput highs) table
-            (erase (trace (richProgram (internalize adversary) q (truncateHash parameterOutput)
-              (sampleData parameterOutput fixed highs remaining steps))))
-            (DebtState.start prepared.2 (knownOf (truncateHash parameterOutput) fixed)))
-            (knownOf (truncateHash parameterOutput) fixed))}[CorrectGuess x.1 x.2.2 ∨
-            badFor parameterOutput fixed highs remaining prepared.1 x.1 (x.2.1, x.2.2.cache)] := by
+    _ = Pr{let x ← (withTable (fun table => fixedRun model table program
+            (DebtState.start initial known)) known)}[CorrectGuess x.1 x.2.2 ∨
+            Bad x.1 (x.2.1, x.2.2.cache)] := by
         unfold withTable
         rw [OracleComp.prEvent_bind_eq_tsum]
         refine tsum_congr fun table => ?_
         rw [prEvent_map]
-    _ = Pr{let x ← (lazyRun (sampleModel parameterOutput highs)
-            (erase (trace (richProgram (internalize adversary) q (truncateHash parameterOutput)
-              (sampleData parameterOutput fixed highs remaining steps))))
-            (DebtState.start prepared.2 (knownOf (truncateHash parameterOutput) fixed)) >>=
-                fun result =>
-              (fun table => (table, result)) <$>
-                  completion result.2.known)}[CorrectGuess x.1 x.2.2 ∨
-            badFor parameterOutput fixed highs remaining prepared.1 x.1 (x.2.1, x.2.2.cache)] :=
+    _ = Pr{let x ← (lazyRun model program (DebtState.start initial known) >>= fun result =>
+              (fun table => (table, result)) <$> completion result.2.known)}[
+            CorrectGuess x.1 x.2.2 ∨ Bad x.1 (x.2.1, x.2.2.cache)] :=
         (withTable_fixedRun _ _ _).prEvent_eq _
     _ = _ := by
-        unfold richProgram richProgramWith
-        rw [lazyRun_wrapped tg prepared.2]
-        have hcomp : ((fun out : Run HashInput Coordinate HiddenBridge.Outcome × State =>
+        rw [hprogram]
+        unfold richProgramWith
+        rw [lazyRun_wrapped tg initial]
+        have hcomp : ((fun out : Run HashInput Coordinate Outcome × State =>
               (((out.1.1, out.1.2.1), out.1.2.2.1), out.2)) <$>
-            interp tg prepared.2 (sampleModel parameterOutput highs)
-              (costGameX (truncateHash parameterOutput)
-                  (sampleData parameterOutput fixed highs remaining steps)
-                (internalize adversary)) q
-                    (DebtState.start prepared.2 (knownOf (truncateHash parameterOutput) fixed))) >>=
+            interp tg initial model (costGameXWith (sign parameter data) parameter data adversary)
+              q (DebtState.start initial known)) >>=
               (fun result => (fun table => (table, result)) <$> completion result.2.known) =
-            (fun x : (Coordinate → Digest) ×
-                (Run HashInput Coordinate HiddenBridge.Outcome × State) =>
+            (fun x : (Coordinate → Digest) × (Run HashInput Coordinate Outcome × State) =>
               (x.1, (((x.2.1.1, x.2.1.2.1), x.2.1.2.2.1), x.2.2))) <$>
-            (interp tg prepared.2 (sampleModel parameterOutput highs)
-              (costGameX (truncateHash parameterOutput)
-                  (sampleData parameterOutput fixed highs remaining steps)
-                (internalize adversary)) q
-                    (DebtState.start prepared.2 (knownOf (truncateHash parameterOutput) fixed)) >>=
+            (interp tg initial model (costGameXWith (sign parameter data) parameter data adversary)
+              q (DebtState.start initial known) >>=
               fun result => (fun table => (table, result)) <$> completion result.2.known) := by
           rw [bind_map_left, map_bind]
           refine bind_congr fun out => ?_
           rw [Functor.map_map]
         rw [hcomp, prEvent_map]
 
+/-- The stopped experiment against a signer is bounded by its run from the prepared start state.
+
+The signer's wins are assumed to yield a hit or a FORS cover. -/
+theorem stopped_le_interpWith {H : Type} [HonestReads H HashInput]
+    (sign : PublicParameter → PublicData → Message → OracleComp (CostSpec H) (Option Signature))
+    (adversary : Adversary) (q : ℕ) (hwin : WinImpliesBad sign adversary q)
+    (parameterOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
+    (remaining : RemainingOutputs) (steps : Message → Randomness)
+    (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
+    (hprepared : prepared ∈ support (preparation parameterOutput fixed highs remaining))
+    (tg : Targeting HashInput HashOutput Coordinate) :
+    Pr{let x ← (HiddenOutside.stoppedExperiment (sampleModel parameterOutput highs)
+        (erase (trace (richProgramWith sign (internalize adversary) q
+          (truncateHash parameterOutput)
+          (sampleData parameterOutput fixed highs remaining steps))))
+        (knownOf (truncateHash parameterOutput) fixed)
+            prepared.2)}[(HiddenReveal.StopOr RichWin) x] ≤
+      Pr{let x ← (interp tg prepared.2 (sampleModel parameterOutput highs)
+          (costGameXWith (sign (truncateHash parameterOutput)
+              (sampleData parameterOutput fixed highs remaining steps))
+            (truncateHash parameterOutput)
+            (sampleData parameterOutput fixed highs remaining steps) (internalize adversary)) q
+          (DebtState.start prepared.2 (knownOf (truncateHash parameterOutput) fixed)) >>=
+          fun result => (fun table => (table, result)) <$>
+              completion result.2.known)}[CorrectGuess x.1 x.2.2 ∨
+          badFor parameterOutput fixed highs remaining prepared.1 x.1
+              (((x.2.1.1, x.2.1.2.1), x.2.1.2.2.1), x.2.2.cache)] :=
+  stopped_le_interp_of_win sign (internalize adversary) q _ _ _ tg _ prepared.2
+    (badFor parameterOutput fixed highs remaining prepared.1)
+    fun table hag outcome reveals entries cacheF hr hw =>
+      (hwin parameterOutput fixed highs remaining steps prepared hprepared table
+        ((agrees_iff_extending _ table).1 hag) outcome reveals entries cacheF hr hw).imp id
+          fun h => ⟨outcome, rfl, h⟩
+
 /-- The key generation cost, credited before the adversary runs. -/
 abbrev keygenCost : ℕ := Prefix.keygenHashCost
+
+/-- Key generation costs at least one hash call. -/
+theorem one_le_keygenCost : 1 ≤ keygenCost := by
+  unfold keygenCost Prefix.keygenHashCost
+  have : 1 ≤ 2 ^ keptHeight topLayer := Nat.one_le_two_pow
+  omega
 
 end Chain
 
@@ -564,6 +557,27 @@ noncomputable def expectedFail : ℝ≥0∞ :=
   ∑' remaining, Pr{let x ← ($ᵗ RemainingOutputs : ProbComp RemainingOutputs)}[x = remaining] *
   ∑' prepared, Pr{let x ← preparation parameterOutput fixed highs remaining}[x = prepared] *
     failMass (failSet prepared.1)
+
+/-- A bound by a constant plus a multiple of the failing share at each sample holds on average.
+
+The average replaces the failing share by its expectation. -/
+theorem prepAverage_le (g : HashOutput → HiddenGraph.Table → CoordinateHighs → RemainingOutputs →
+      (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec → ℝ≥0∞) (A C : ℝ≥0∞)
+    (h : ∀ parameterOutput fixed highs remaining prepared,
+      prepared ∈ support (preparation parameterOutput fixed highs remaining) →
+      g parameterOutput fixed highs remaining prepared ≤ A + C * failMass (failSet prepared.1)) :
+    ∑' parameterOutput, Pr{let x ← ($ᵗ HashOutput : ProbComp HashOutput)}[x = parameterOutput] *
+    ∑' fixed, Pr{let x ← ($ᵗ HiddenGraph.Table : ProbComp HiddenGraph.Table)}[x = fixed] *
+    ∑' highs, Pr{let x ← ($ᵗ CoordinateHighs : ProbComp CoordinateHighs)}[x = highs] *
+    ∑' remaining, Pr{let x ← ($ᵗ RemainingOutputs : ProbComp RemainingOutputs)}[x = remaining] *
+    ∑' prepared, Pr{let x ← preparation parameterOutput fixed highs remaining}[x = prepared] *
+      g parameterOutput fixed highs remaining prepared ≤ A + C * expectedFail := by
+  refine tsum_bound_le _ _ A C _ fun parameterOutput _ => ?_
+  refine tsum_bound_le _ _ A C _ fun fixed _ => ?_
+  refine tsum_bound_le _ _ A C _ fun highs _ => ?_
+  refine tsum_bound_le _ _ A C _ fun remaining _ => ?_
+  exact tsum_bound_le _ _ A C _ fun prepared hprepared =>
+    h parameterOutput fixed highs remaining prepared hprepared
 
 end Total
 

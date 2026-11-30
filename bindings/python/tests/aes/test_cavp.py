@@ -18,7 +18,9 @@ FILES = [
 
 def _cases(name: str) -> list[tuple[str, bytes, bytes, bytes]]:
     """The (direction, key, plaintext, ciphertext) of each case of one `.rsp` file."""
-    cases, direction, case = [], None, {}
+    cases: list[tuple[str, bytes, bytes, bytes]] = []
+    direction = ""
+    case: dict[str, str] = {}
     for line in (CAVP / name).read_text().splitlines():
         line = line.strip()
         if line in ("[ENCRYPT]", "[DECRYPT]"):

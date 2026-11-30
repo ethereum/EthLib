@@ -6,8 +6,10 @@ from pathlib import Path
 
 import pytest
 
+from ethlib import JsonValue
 from ethlib.cryptography import keystore
 from ethlib.errors import KeystoreError
+from json_values import as_object, as_str
 from raising import raises
 
 ROOT = Path(__file__).resolve().parents[4] / "tests/cryptography/keystore"
@@ -145,8 +147,8 @@ def test_metadata_refused(field: str, value: str, message: str) -> None:
     ],
 )
 def test_write_refused(iv: bytes, dklen: int, message: str, code: int) -> None:
-    kdf = empty_store()["crypto"]["kdf"]
-    kdf["params"]["dklen"] = dklen
+    kdf = as_object(empty_store(), "crypto", "kdf")
+    as_object(kdf, "params")["dklen"] = dklen
     metadata = json.dumps({"path": "", "uuid": "64625def-3331-4eea-ab6f-782f3ed16a83"})
     with raises(KeystoreError, "EthLib.Cryptography.Keystore.KeystoreError." + message) as exc:
         keystore.encrypt(json.dumps(kdf), metadata, iv, "password", b"")
@@ -154,7 +156,7 @@ def test_write_refused(iv: bytes, dklen: int, message: str, code: int) -> None:
 
 
 def test_write_without_optional_metadata() -> None:
-    kdf = json.dumps(empty_store()["crypto"]["kdf"])
+    kdf = json.dumps(as_object(empty_store(), "crypto", "kdf"))
     metadata = {"path": "", "uuid": "64625def-3331-4eea-ab6f-782f3ed16a83"}
     written = json.loads(keystore.encrypt(kdf, json.dumps(metadata), bytes(16), "password", b""))
     assert written == empty_store()
@@ -164,11 +166,11 @@ def test_write_without_optional_metadata() -> None:
 def test_uppercase_uuid_and_empty_path() -> None:
     # RFC 4122 reads hex digits in either case, and ERC-2335 allows an unknown path as "".
     store = empty_store()
-    store["uuid"] = store["uuid"].upper()
+    store["uuid"] = as_str(store, "uuid").upper()
     assert keystore.decrypt(json.dumps(store), "password") == b""
 
 
-def empty_store() -> dict:
+def empty_store() -> dict[str, JsonValue]:
     """A small authenticated empty secret, with an independent hashlib checksum."""
     key = hashlib.pbkdf2_hmac("sha256", b"password", b"salt", 1, 32)
     return {
@@ -194,7 +196,7 @@ def empty_store() -> dict:
 def test_empty_secret_and_long_key() -> None:
     store = empty_store()
     assert keystore.decrypt(json.dumps(store), "password") == b""
-    store["crypto"]["kdf"]["params"]["dklen"] = 64
+    as_object(store, "crypto", "kdf", "params")["dklen"] = 64
     assert keystore.decrypt(json.dumps(store), "password") == b""
 
 
@@ -205,9 +207,9 @@ def test_checksum_rejection(change: str) -> None:
     if change == "password":
         password = "wrong"
     elif change == "checksum":
-        store["crypto"]["checksum"]["message"] = "00" * 32
+        as_object(store, "crypto", "checksum")["message"] = "00" * 32
     else:
-        store["crypto"]["cipher"]["message"] = "00"
+        as_object(store, "crypto", "cipher")["message"] = "00"
     with raises(
         KeystoreError, "EthLib.Cryptography.Keystore.KeystoreError.checksumMismatch"
     ) as exc:
@@ -272,11 +274,11 @@ def test_checksum_rejection(change: str) -> None:
         (["path"], None, 'invalidField "path" "String expected"', 2),
     ],
 )
-def test_invalid_fields(path: list[str], value: object, message: str, code: int) -> None:
+def test_invalid_fields(path: list[str], value: JsonValue, message: str, code: int) -> None:
     store = empty_store()
     parent = store
     for name in path[:-1]:
-        parent = parent[name]
+        parent = as_object(parent, name)
     parent[path[-1]] = value
     with raises(KeystoreError, "EthLib.Cryptography.Keystore.KeystoreError." + message) as exc:
         keystore.decrypt(json.dumps(store), "password")
@@ -285,7 +287,7 @@ def test_invalid_fields(path: list[str], value: object, message: str, code: int)
 
 def test_scrypt_parameter_error() -> None:
     store = empty_store()
-    store["crypto"]["kdf"] = {
+    as_object(store, "crypto")["kdf"] = {
         "function": "scrypt",
         "params": {"dklen": 32, "n": 3, "r": 1, "p": 1, "salt": ""},
         "message": "",
@@ -301,7 +303,7 @@ def test_scrypt_parameter_error() -> None:
 
 def test_required_module_field() -> None:
     store = empty_store()
-    del store["crypto"]["kdf"]["message"]
+    del as_object(store, "crypto", "kdf")["message"]
     with raises(
         KeystoreError,
         'EthLib.Cryptography.Keystore.KeystoreError.invalidField "kdf.message" '
@@ -312,8 +314,9 @@ def test_required_module_field() -> None:
 
 def test_unsupported_kdf_before_parameters() -> None:
     store = empty_store()
-    store["crypto"]["kdf"]["function"] = "argon2id"
-    store["crypto"]["kdf"]["params"] = {}
+    kdf = as_object(store, "crypto", "kdf")
+    kdf["function"] = "argon2id"
+    kdf["params"] = {}
     with raises(
         KeystoreError,
         'EthLib.Cryptography.Keystore.KeystoreError.unsupportedFunction "kdf" "argon2id"',
@@ -324,7 +327,8 @@ def test_unsupported_kdf_before_parameters() -> None:
 
 def test_uppercase_hex() -> None:
     store = empty_store()
-    store["crypto"]["checksum"]["message"] = store["crypto"]["checksum"]["message"].upper()
+    checksum = as_object(store, "crypto", "checksum")
+    checksum["message"] = as_str(checksum, "message").upper()
     assert keystore.decrypt(json.dumps(store), "password") == b""
 
 
@@ -385,7 +389,7 @@ def test_erc2335_limits(name: str, memory: int, work: int) -> None:
 def scrypt_store(n: int, r: int, p: int, dklen: int) -> str:
     """An empty-secret store whose KDF is scrypt with the given parameters and an empty salt."""
     store = empty_store()
-    store["crypto"]["kdf"] = {
+    as_object(store, "crypto")["kdf"] = {
         "function": "scrypt",
         "params": {"dklen": dklen, "n": n, "r": r, "p": p, "salt": ""},
         "message": "",

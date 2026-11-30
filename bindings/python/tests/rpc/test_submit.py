@@ -2,14 +2,16 @@
 
 import json
 from pathlib import Path
-from typing import Any, Final
+from typing import Final
 
 import pytest
 
+from ethlib import JsonValue
 from ethlib.cryptography.keccak import keccak256
 from ethlib.cryptography.kzg import BYTES_PER_BLOB, blob_to_kzg_commitment
 from ethlib.serialization import rlp
 from ethlib.serialization.rlp import Item
+from json_values import as_int, as_object, parse
 from rlp_items import as_bytes, as_list
 
 from .chain import FIXTURES, read_fixture, replay_chain
@@ -25,22 +27,22 @@ def _raw(path: Path) -> bytes:
     return bytes.fromhex(param.removeprefix("0x"))
 
 
-def _send(raw: bytes) -> dict[str, Any]:
+def _send(raw: bytes) -> dict[str, JsonValue]:
     request = {"jsonrpc": "2.0", "id": 1, "method": "eth_sendRawTransaction"}
     request["params"] = ["0x" + raw.hex()]
     (response,) = replay_chain().serve([json.dumps(request)])
     assert response is not None
-    return json.loads(response)
+    return as_object(parse(response))
 
 
-def _error(raw: bytes) -> dict[str, Any]:
+def _error(raw: bytes) -> dict[str, JsonValue]:
     answer = _send(raw)
     assert set(answer) == {"jsonrpc", "id", "error"}
-    return answer["error"]
+    return as_object(answer, "error")
 
 
 def _code(raw: bytes) -> int:
-    return _error(raw)["code"]
+    return as_int(_error(raw), "code")
 
 
 def _fixture_fields(name: str) -> list[Item]:

@@ -1,34 +1,37 @@
 """The decoders of payload statuses and forkchoice responses, against `tests/engine`."""
 
-import json
-from pathlib import Path
 from typing import get_args
 
 import pytest
 
-from ethlib import engine
+from ethlib import JsonValue, engine
+from json_values import as_object, as_optional_str, as_str
 from raising import raises
 
-from .cases import config
+from .cases import Case, Example, config, new_payload_cases, openrpc_examples
 
-_DIR = Path(__file__).resolve().parents[4] / "tests" / "engine"
-PAYLOADS = json.loads((_DIR / "new_payload.json").read_text())
-EXAMPLES = json.loads((_DIR / "openrpc.json").read_text())
+PAYLOADS = new_payload_cases()
+EXAMPLES = openrpc_examples()
 
-STATUS_EXAMPLES = [c for c in EXAMPLES if c["method"].startswith("engine_newPayload")]
-RESPONSE_EXAMPLES = [c for c in EXAMPLES if c["method"].startswith("engine_forkchoiceUpdated")]
+STATUS_EXAMPLES = [c for c in EXAMPLES if c.method.startswith("engine_newPayload")]
+RESPONSE_EXAMPLES = [c for c in EXAMPLES if c.method.startswith("engine_forkchoiceUpdated")]
 
 _INVALID = "engine error: EthLib.Engine.EngineError.invalidParams "
 _HASH = "0x" + "ab" * 32
 
 
-def _data(value: str | None) -> bytes | None:
-    return None if value is None else bytes.fromhex(value.removeprefix("0x"))
+def _data(value: JsonValue) -> bytes | None:
+    text = as_optional_str(value)
+    return None if text is None else bytes.fromhex(text.removeprefix("0x"))
 
 
-def _fields(status: dict) -> tuple[str, bytes | None, str | None]:
+def _fields(status: dict[str, JsonValue]) -> tuple[str, bytes | None, str | None]:
     # The fields of a status as the decoder returns them: a name, bytes or None, text or None.
-    return (status["status"], _data(status["latestValidHash"]), status["validationError"])
+    return (
+        as_str(status["status"]),
+        _data(status["latestValidHash"]),
+        as_optional_str(status, "validationError"),
+    )
 
 
 def test_example_counts() -> None:
@@ -36,30 +39,30 @@ def test_example_counts() -> None:
     assert (len(STATUS_EXAMPLES), len(RESPONSE_EXAMPLES)) == (6, 3)
 
 
-@pytest.mark.parametrize("case", STATUS_EXAMPLES, ids=lambda c: c["example"].replace(" ", "-"))
-def test_status_example(case: dict) -> None:
+@pytest.mark.parametrize("case", STATUS_EXAMPLES, ids=[case.label for case in STATUS_EXAMPLES])
+def test_status_example(case: Example) -> None:
     """Each payload status of an OpenRPC example decodes to its three fields."""
-    assert engine.read_payload_status(case["result"]) == _fields(case["result"])
+    status = as_object(case.result)
+    assert engine.read_payload_status(status) == _fields(status)
 
 
-@pytest.mark.parametrize("case", RESPONSE_EXAMPLES, ids=lambda c: c["example"].replace(" ", "-"))
-def test_response_example(case: dict) -> None:
+@pytest.mark.parametrize("case", RESPONSE_EXAMPLES, ids=[case.label for case in RESPONSE_EXAMPLES])
+def test_response_example(case: Example) -> None:
     """Each forkchoice response of an OpenRPC example decodes to its status and its payload ID."""
-    response = case["result"]
+    response = as_object(case.result)
     assert engine.read_forkchoice_response(response) == (
-        *_fields(response["payloadStatus"]),
+        *_fields(as_object(response["payloadStatus"])),
         _data(response["payloadId"]),
     )
 
 
-def _status_id(case: dict) -> str:
-    return f"{case['network']}-{Path(case['file']).stem}-{case['test'][-50:]}-{case['payload']}"
+STATUS_CASES = [case for case in PAYLOADS if case.error_code is None]
 
 
-@pytest.mark.parametrize("case", [c for c in PAYLOADS if c["errorCode"] is None], ids=_status_id)
-def test_new_payload_status(case: dict) -> None:
+@pytest.mark.parametrize("case", STATUS_CASES, ids=[case.label for case in STATUS_CASES])
+def test_new_payload_status(case: Case) -> None:
     """The status of each fixture request of engine_newPayload without an error reads back."""
-    status = engine.new_payload(config(case["network"]), case["method"], case["params"])
+    status = engine.new_payload(config(case.network), case.method, case.params)
     assert engine.read_payload_status(status) == _fields(status)
 
 
@@ -87,7 +90,7 @@ def test_restricted_statuses() -> None:
         ),
     ],
 )
-def test_malformed_response(response: dict, message: str) -> None:
+def test_malformed_response(response: dict[str, object], message: str) -> None:
     """A response with an unknown field, no status, or an ID of the wrong length is invalid."""
     with raises(engine.EngineError, message) as error:
         engine.read_forkchoice_response(response)
@@ -120,7 +123,7 @@ def test_absent_fields() -> None:
         ({"status": "VALID", "validationError": 7}, _INVALID + '"validationError: not a string"'),
     ],
 )
-def test_malformed_status(status: dict, message: str) -> None:
+def test_malformed_status(status: dict[str, object], message: str) -> None:
     """An unknown name or field, no status, a short hash or a non-string error is invalid."""
     with raises(engine.EngineError, message) as error:
         engine.read_payload_status(status)

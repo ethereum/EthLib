@@ -1,9 +1,8 @@
 """The head that engine_forkchoiceUpdated selects, on chains of the engine blockchain tests."""
 
-import json
 import time
 from collections.abc import Mapping
-from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -16,11 +15,12 @@ from .cases import (
     DEPOSIT_CONTRACT_ADDRESS,
     MAINNET_TERMINAL_TOTAL_DIFFICULTY,
     TIME_FORKS,
+    Chain,
     config,
+    forkchoice_chains,
 )
 
-_FILE = Path(__file__).resolve().parents[4] / "tests" / "engine" / "forkchoice.json"
-CHAINS = json.loads(_FILE.read_text())
+CHAINS = forkchoice_chains()
 
 ZERO = "0x" + "00" * 32
 
@@ -32,7 +32,9 @@ def _hash(n: int) -> str:
     return "0x" + n.to_bytes(32, "big").hex()
 
 
-def _known(block: str, parent: str, number: str, timestamp: str, *, valid: bool = True) -> dict:
+def _known(
+    block: str, parent: str, number: str, timestamp: str, *, valid: bool = True
+) -> dict[str, str | bool]:
     # The genesis headers of the fixtures write 0 as `0x00`, which is no Engine API quantity.
     return {
         "blockHash": block,
@@ -45,22 +47,24 @@ def _known(block: str, parent: str, number: str, timestamp: str, *, valid: bool 
 
 # Every fork by block activates at block 0, then each fork by time 100 seconds after the last.
 # So Shapella starts at 100, Dencun at 200, BPO2 at 600 and Glamsterdam at 700.
-CONFIG = {
+ACTIVATIONS: list[list[str | int]] = [[fork, "block", 0] for fork in BLOCK_FORKS] + [
+    [fork, "time", 100 * (i + 1)] for i, fork in enumerate(TIME_FORKS)
+]
+CONFIG: dict[str, object] = {
     "chainId": 1,
     "depositContractAddress": DEPOSIT_CONTRACT_ADDRESS,
-    "activations": [[fork, "block", 0] for fork in BLOCK_FORKS]
-    + [[fork, "time", 100 * (i + 1)] for i, fork in enumerate(TIME_FORKS)],
+    "activations": ACTIVATIONS,
 }
 
 
 def _update(
-    chain_config: dict,
-    tree: list,
+    chain_config: dict[str, object],
+    tree: list[dict[str, str | bool]],
     head: str,
     safe: str = ZERO,
     finalized: str = ZERO,
     method: str = "engine_forkchoiceUpdatedV3",
-) -> dict:
+) -> dict[str, Any]:
     state = {"headBlockHash": head, "safeBlockHash": safe, "finalizedBlockHash": finalized}
     return engine.forkchoice_updated(
         chain_config,
@@ -71,43 +75,41 @@ def _update(
     )
 
 
-@pytest.mark.parametrize("chain", CHAINS, ids=lambda c: f"{c['network']}-{c['test'][-60:]}")
-def test_chain(chain: dict) -> None:
+@pytest.mark.parametrize("chain", CHAINS, ids=[chain.label for chain in CHAINS])
+def test_chain(chain: Chain) -> None:
     """Each valid payload becomes the head, and the last head is the fixture's last block.
 
     Each response also reads back as its status and no payload ID.
     """
-    genesis = chain["genesisHash"]
-    chain_config = config(chain["network"])
-    tree = [_known(genesis, ZERO, chain["genesisNumber"], chain["genesisTimestamp"])]
+    genesis = chain.genesis_hash
+    chain_config = config(chain.network)
+    tree = [_known(genesis, ZERO, chain.genesis_number, chain.genesis_timestamp)]
     head = genesis
-    for payload in chain["payloads"]:
-        method = f"engine_forkchoiceUpdatedV{payload['forkchoiceUpdatedVersion']}"
-        if not payload["valid"]:
+    for payload in chain.payloads:
+        method = f"engine_forkchoiceUpdatedV{payload.forkchoice_updated_version}"
+        if not payload.valid:
             # An invalid payload never joins the tree, so a head on it is unknown.
-            response = _update(chain_config, tree, payload["blockHash"], method=method)
+            response = _update(chain_config, tree, payload.block_hash, method=method)
             assert response["payloadStatus"]["status"] == "SYNCING"
             assert engine.read_forkchoice_response(response) == ("SYNCING", None, None, None)
             continue
         tree.append(
-            _known(
-                payload["blockHash"], payload["parentHash"], payload["number"], payload["timestamp"]
-            )
+            _known(payload.block_hash, payload.parent_hash, payload.number, payload.timestamp)
         )
         # The genesis block is final, so it is both the safe and the finalized block.
-        response = _update(chain_config, tree, payload["blockHash"], genesis, genesis, method)
+        response = _update(chain_config, tree, payload.block_hash, genesis, genesis, method)
         assert response == {
             "payloadStatus": {
                 "status": "VALID",
-                "latestValidHash": payload["blockHash"],
+                "latestValidHash": payload.block_hash,
                 "validationError": None,
             },
             "payloadId": None,
         }
-        block_hash = bytes.fromhex(payload["blockHash"].removeprefix("0x"))
+        block_hash = bytes.fromhex(payload.block_hash.removeprefix("0x"))
         assert engine.read_forkchoice_response(response) == ("VALID", block_hash, None, None)
-        head = payload["blockHash"]
-    assert head == chain["lastblockhash"]
+        head = payload.block_hash
+    assert head == chain.lastblockhash
 
 
 # A tree of five blocks: 1 <- 2 <- 3 is valid, 4 is an invalid child of 3, and 5 a child of 4.
@@ -712,7 +714,7 @@ def test_attributes_rejected_at_head(version: int, attributes: dict[str, object]
     assert error.value.code == 38003
 
 
-def _paris_at(block: int) -> dict:
+def _paris_at(block: int) -> dict[str, object]:
     """A chain whose forks before Paris start at block 0, and Paris at a later block."""
     activations = [[fork, "block", 0] for fork in BLOCK_FORKS[:-1]]
     return CONFIG | {"activations": [*activations, ["paris", "block", block]]}
@@ -755,7 +757,7 @@ def test_attributes_of_no_fork() -> None:
 
 
 # Bogota, the execution side of Hegota, starts 100 seconds after Glamsterdam, at 800 seconds.
-CONFIG_BOGOTA = CONFIG | {"activations": [*CONFIG["activations"], ["hegota", "time", 800]]}
+CONFIG_BOGOTA = CONFIG | {"activations": [*ACTIVATIONS, ["hegota", "time", 800]]}
 # Version 5 of the attributes: version 4 and an inclusion list, here a typed transaction and `0x00`.
 # The entry `0x00` decodes as no transaction, and the Engine API still takes it.
 ATTRIBUTES_V5 = ATTRIBUTES_V4 | {
@@ -769,7 +771,9 @@ TREE_BOGOTA = [
 ]
 
 
-def _update_v5(params: list[object], tree: list[dict] = TREE_BOGOTA) -> dict:
+def _update_v5(
+    params: list[object], tree: list[dict[str, str | bool]] = TREE_BOGOTA
+) -> dict[str, Any]:
     return engine.forkchoice_updated(
         CONFIG_BOGOTA,
         tree,

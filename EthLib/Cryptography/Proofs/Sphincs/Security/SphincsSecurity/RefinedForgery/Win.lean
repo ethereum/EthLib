@@ -862,7 +862,7 @@ theorem win_implies_badA_of_seedMarks (hb : 0 < keptHeight topLayer) (adversary 
   have hOnly : OnlyC (richProgram (Internalize.internalize adversary) q
       (truncateHash parameterOutput)
       (sampleData parameterOutput fixed highs remaining steps)) :=
-    OnlyC.withReveals (OnlyC.cap (OnlyC.costGameX _ _ adversary) q)
+    onlyC_richProgram adversary q _ _
   have hshortE := costRun_entries_short _ table _ hOnly _ hrun
   -- Only the inputs of a seed-naming length can name it, and fewer than `2^256` are recorded.
   obtain ⟨seed, hseed⟩ := exists_seed_avoiding _ hmarks
@@ -954,35 +954,48 @@ theorem win_implies_badA_of_seedMarks (hb : 0 < keptHeight topLayer) (adversary 
     f' seed hcons hbound hdata hcoord hfull hword hagree hcached known hknown hguess forgery log
     htrace hgood hsigned hverified.symm hvalid hnotContains
 
-/-- A winning run that does not stop yields the refined bad event of the table.
+/-- A signer has this property when its rich program's wins yield the refined bad event.
 
-The budget is below `2^256`.
+Those wins are the winning runs that do not stop.
+
+The preparation is a possible result of the search.
 
 The knowledge holds the fixed values, and otherwise only chain values above the word.
 
 The table extends the knowledge. -/
-theorem win_implies_badA (hb : 0 < keptHeight topLayer) (adversary : Adversary) (q : Nat)
-    (hq : q < 2 ^ 256)
-    (parameterOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
+def WinImpliesBadA {H : Type} [HiddenCost.HonestReads H HashInput]
+    (sign : PublicParameter → GraphView.PublicData → Message →
+      OracleComp (GraphView.CostSpec H) (Option Signature))
+    (adversary : Adversary) (q : Nat) : Prop :=
+  ∀ (parameterOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
     (remaining : RemainingOutputs) (steps : Message → Randomness)
-    (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
-    (hprepared : prepared ∈ support (preparation parameterOutput fixed highs remaining))
-    (known : HiddenReveal.Knowledge Coordinate)
-    (hknownOf : ∀ c v, knownOf (truncateHash parameterOutput) fixed c = some v → known c = some v)
-    (hknown : ∀ c v, known c = some v →
+    (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec),
+    prepared ∈ support (preparation parameterOutput fixed highs remaining) →
+    ∀ (known : HiddenReveal.Knowledge Coordinate),
+    (∀ c v, knownOf (truncateHash parameterOutput) fixed c = some v → known c = some v) →
+    (∀ c v, known c = some v →
       knownOf (truncateHash parameterOutput) fixed c = some v ∨ AboveWord
-          (truncateHash parameterOutput) prepared.1 c)
-    (table : HiddenGraph.Table) (htable : tableExtending known table = table)
-    (outcome : Outcome) (reveals : List Coordinate) (entries : List (HiddenCost.Entry HashInput))
-    (cacheF : QueryCache HashSpec)
-    (hstop : some (((some outcome, reveals), entries), cacheF) ∈ support
+          (truncateHash parameterOutput) prepared.1 c) →
+    ∀ (table : HiddenGraph.Table), tableExtending known table = table →
+    ∀ (outcome : Outcome) (reveals : List Coordinate) (entries : List (HiddenCost.Entry HashInput))
+      (cacheF : QueryCache HashSpec),
+    some (((some outcome, reveals), entries), cacheF) ∈ support
       (HiddenOutside.stopped (sampleModel parameterOutput highs) table
-        (HiddenCost.erase (HiddenCost.trace (richProgram (Internalize.internalize adversary) q
-          (truncateHash parameterOutput) (sampleData parameterOutput fixed highs remaining steps))))
-        known prepared.2))
-    (hwin : outcomeWins outcome = true) :
+        (HiddenCost.erase (HiddenCost.trace (richProgramWith sign
+          (Internalize.internalize adversary) q (truncateHash parameterOutput)
+          (sampleData parameterOutput fixed highs remaining steps))))
+        known prepared.2) →
+    outcomeWins outcome = true →
     badA parameterOutput fixed highs remaining prepared.1 table
-        (((some outcome, reveals), entries), cacheF) := by
+        (((some outcome, reveals), entries), cacheF)
+
+/-- The counted signer's wins yield the refined bad event.
+
+It assumes a positive kept height of the top layer and a budget below `2^256`. -/
+theorem win_implies_badA (hb : 0 < keptHeight topLayer) (adversary : Adversary) (q : Nat)
+    (hq : q < 2 ^ 256) : WinImpliesBadA GraphView.signCostSource adversary q := by
+  intro parameterOutput fixed highs remaining steps prepared hprepared known hknownOf hknown
+    table htable outcome reveals entries cacheF hstop hwin
   obtain ⟨-, hrun, -⟩ := lazy_support (sampleModel parameterOutput highs) table _
     known prepared.2 cacheF _ entries hstop
   -- Seed marks are at most the recorded raw inputs.

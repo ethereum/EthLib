@@ -730,6 +730,13 @@ omit [Params] in
 theorem spaceReal_pos : 0 < spaceReal := by unfold spaceReal; positivity
 
 omit [Params] in
+/-- A budget `n` with `2 n + 2 ≤ 2^128` meets the real bound of the saturation. -/
+theorem two_mul_add_two_le_spaceReal {n : ℕ} (h : 2 * n + 2 ≤ 2 ^ 128) :
+    2 * (n : ℝ) + 2 ≤ spaceReal := by
+  unfold spaceReal
+  exact_mod_cast h
+
+omit [Params] in
 theorem space_eq_ofReal : space = ENNReal.ofReal spaceReal := by
   rw [space, spaceReal, ENNReal.ofReal_pow (by norm_num)]
   simp

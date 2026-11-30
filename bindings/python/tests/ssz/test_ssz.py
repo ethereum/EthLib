@@ -233,13 +233,13 @@ def test_data_of_another_form() -> None:
 def test_nesting_bound_of_the_converter() -> None:
     # The converter reads at most 64 levels below an argument.
     # A vector type takes two levels for each of its own, and a value one more than its type.
-    def vector(depth: int) -> str | dict:
+    def vector(depth: int) -> str | dict[str, object]:
         return "bool" if depth == 0 else {"vector": [vector(depth - 1), 1]}
 
-    def value(depth: int) -> dict:
+    def value(depth: int) -> dict[str, object]:
         return {"bool": True} if depth == 0 else {"seq": [value(depth - 1)]}
 
-    def container(depth: int) -> str | dict:
+    def container(depth: int) -> str | dict[str, object]:
         return "bool" if depth == 0 else {"container": [["a", container(depth - 1)]]}
 
     message = "cannot pass a value nested deeper than 64 to Lean"

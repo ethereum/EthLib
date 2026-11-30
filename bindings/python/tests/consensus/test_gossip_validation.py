@@ -6,11 +6,12 @@ from pathlib import Path
 from typing import Any, TypedDict
 
 import pytest
-from ruamel.yaml import YAML
 
 import archives
-from ethlib import consensus
+import yaml_values
+from ethlib import JsonValue, consensus
 from ethlib.networking import snappy
+from json_values import as_bool, as_int, as_list, as_object, as_str
 from raising import raises
 
 from .containers import FORKS
@@ -59,7 +60,6 @@ ARCHIVES = {
     "mainnet": "consensus-specs/v1.7.0-beta.5/mainnet",
 }
 
-_YAML = YAML(typ="safe")
 
 # The topics of the messages that a case of another topic sends, by the prefix of their file.
 # A bid case sends the preferences and the envelopes.
@@ -95,7 +95,140 @@ def read(case: Path, name: str) -> bytes:
     return snappy.decompress((case / f"{name}.ssz_snappy").read_bytes())
 
 
-def _partial_messages(case: Path, meta: dict) -> list:
+class _GossipMessageFields(TypedDict):
+    """The fields of every message of a gossip case: the file of its bytes and its outcome."""
+
+    message: str
+    expected: str
+
+
+class GossipMessage(_GossipMessageFields, total=False):
+    """A message of a gossip case, as its meta file gives it."""
+
+    current_time_ms: int
+    subnet_id: int
+    reason: str
+    # A partial sidecar names its column and the file of its group.
+    column_index: int
+    group_id: str
+
+
+class _GossipBlockFields(TypedDict):
+    """The field of every block of a gossip case: the file of its bytes."""
+
+    block: str
+
+
+class GossipBlock(_GossipBlockFields, total=False):
+    """A block of the store of a gossip case, as its meta file gives it."""
+
+    failed: bool
+    pending: bool
+    payload: str
+    payload_status: str
+    late: bool
+
+
+class _FinalizedCheckpointFields(TypedDict):
+    """The field of every finalized checkpoint of a gossip case."""
+
+    epoch: int
+
+
+class FinalizedCheckpoint(_FinalizedCheckpointFields, total=False):
+    """The finalized checkpoint of a gossip case: its root, or the file of the block with it."""
+
+    root: str
+    block: str
+
+
+class PartialHeader(TypedDict):
+    """A header of a partial sidecar that the node validated before the case."""
+
+    block_root: str
+    header: str
+
+
+class _GossipMetaFields(TypedDict):
+    """The fields of every meta file of a gossip case."""
+
+    topic: str
+    messages: list[GossipMessage]
+    # The first block is the anchor.
+    blocks: list[GossipBlock]
+
+
+class GossipMeta(_GossipMetaFields, total=False):
+    """The meta file of a gossip case."""
+
+    bls_setting: int
+    finalized_checkpoint: FinalizedCheckpoint
+    seen_partial_data_column_headers: list[PartialHeader]
+
+
+def _gossip_message(value: JsonValue) -> GossipMessage:
+    """A message of a meta file, read field by field; a field of another type raises TypeError."""
+    fields = as_object(value)
+    message: GossipMessage = {
+        "message": as_str(fields, "message"),
+        "expected": as_str(fields, "expected"),
+    }
+    for key in ("current_time_ms", "subnet_id", "column_index"):
+        if key in fields:
+            message[key] = as_int(fields, key)
+    for key in ("reason", "group_id"):
+        if key in fields:
+            message[key] = as_str(fields, key)
+    return message
+
+
+def _gossip_block(value: JsonValue) -> GossipBlock:
+    """A block of a meta file, read field by field; a field of another type raises TypeError."""
+    fields = as_object(value)
+    block: GossipBlock = {"block": as_str(fields, "block")}
+    for key in ("failed", "pending", "late"):
+        if key in fields:
+            block[key] = as_bool(fields, key)
+    for key in ("payload", "payload_status"):
+        if key in fields:
+            block[key] = as_str(fields, key)
+    return block
+
+
+def _finalized_checkpoint(value: JsonValue) -> FinalizedCheckpoint:
+    """The finalized checkpoint of a meta file; a field of another type raises TypeError."""
+    fields = as_object(value)
+    checkpoint: FinalizedCheckpoint = {"epoch": as_int(fields, "epoch")}
+    for key in ("root", "block"):
+        if key in fields:
+            checkpoint[key] = as_str(fields, key)
+    return checkpoint
+
+
+def _partial_header(value: JsonValue) -> PartialHeader:
+    """A header that a meta file names; a field of another type raises TypeError."""
+    return {"block_root": as_str(value, "block_root"), "header": as_str(value, "header")}
+
+
+def gossip_meta(case: Path) -> GossipMeta:
+    """The meta file of a gossip case, field by field; a field of another type raises TypeError."""
+    fields = as_object(yaml_values.load(case / "meta.yaml"))
+    meta: GossipMeta = {
+        "topic": as_str(fields, "topic"),
+        "messages": [_gossip_message(message) for message in as_list(fields, "messages")],
+        "blocks": [_gossip_block(block) for block in as_list(fields, "blocks")],
+    }
+    if "bls_setting" in fields:
+        meta["bls_setting"] = as_int(fields, "bls_setting")
+    if "finalized_checkpoint" in fields:
+        meta["finalized_checkpoint"] = _finalized_checkpoint(fields["finalized_checkpoint"])
+    if "seen_partial_data_column_headers" in fields:
+        headers = as_list(fields, "seen_partial_data_column_headers")
+        meta["seen_partial_data_column_headers"] = [_partial_header(each) for each in headers]
+    return meta
+
+
+def _partial_messages(case: Path, meta: GossipMeta) -> list[tuple[int, int, bytes]]:
     """
     The partial messages of a case, after the headers that the node validated before it.
 
@@ -131,11 +264,11 @@ class CaseStore(TypedDict):
     finalized: tuple[int, bytes] | None
 
 
-def case_store(preset: str, fork: str, case: Path, meta: dict) -> CaseStore:
+def case_store(preset: str, fork: str, case: Path, meta: GossipMeta) -> CaseStore:
     """The arguments of a case that build its store, its configuration and its signature checks."""
     blocks = [
         (
-            1 if entry.get("failed") else 2 if entry.get("pending") else 0,
+            1 if entry.get("failed", False) else 2 if entry.get("pending", False) else 0,
             _STATUSES.get(entry.get("payload_status")),
             read(case, entry["block"]),
             read(case, entry["payload"]) if "payload" in entry else b"",
@@ -149,18 +282,19 @@ def case_store(preset: str, fork: str, case: Path, meta: dict) -> CaseStore:
         blocks.insert(
             0, (3, None, read(case, anchor["block"]), read(case, anchor["payload"]), False)
         )
-    finalized = meta.get("finalized_checkpoint")
-    if finalized is not None:
+    checkpoint = meta.get("finalized_checkpoint")
+    finalized = None
+    if checkpoint is not None:
         # A checkpoint names its root, or the signed block whose message has the root.
         # The message of a signed block starts after its 4-byte offset and its signature.
         root = (
-            bytes.fromhex(finalized["root"][2:])
-            if "root" in finalized
+            bytes.fromhex(checkpoint["root"][2:])
+            if "root" in checkpoint
             else consensus.ssz_static(
-                preset, FORKS[fork], "BeaconBlock", read(case, finalized["block"])[100:]
+                preset, FORKS[fork], "BeaconBlock", read(case, checkpoint["block"])[100:]
             )[0]
         )
-        finalized = (finalized["epoch"], root)
+        finalized = (checkpoint["epoch"], root)
     config_file = case / "config.yaml"
     return {
         "anchor_state": read(case, "state"),
@@ -168,7 +302,7 @@ def case_store(preset: str, fork: str, case: Path, meta: dict) -> CaseStore:
         # Setting 2 marks placeholder signatures, which the case must not check.
         "verify": meta.get("bls_setting", 0) != 2,
         "config": (
-            replacements(_YAML.load(config_file.read_text()), preset)
+            replacements(as_object(yaml_values.load(config_file)), preset)
             if config_file.exists()
             else None
         ),
@@ -179,7 +313,7 @@ def case_store(preset: str, fork: str, case: Path, meta: dict) -> CaseStore:
 
 def run_case(preset: str, fork: str, case: Path) -> None:
     """Validate the messages of a case in turn, and compare each outcome and reason."""
-    meta = _YAML.load((case / "meta.yaml").read_text())
+    meta = gossip_meta(case)
     if meta["topic"] == "partial_data_column_sidecar":
         messages = _partial_messages(case, meta)
     else:
@@ -204,12 +338,12 @@ def run_case(preset: str, fork: str, case: Path) -> None:
 
 
 @cache
-def _disagreements() -> dict:
+def _disagreements() -> dict[tuple[str, str | None], dict[str, str]]:
     """The cases of consensus-spec-tests on which EthLib knowingly disagrees."""
     return archives.disagreements("consensus-spec-tests")
 
 
-def disagreement(path: str) -> list:
+def disagreement(path: str) -> list[pytest.MarkDecorator]:
     """The mark of a case on which EthLib knowingly disagrees, which must then fail."""
     listed = _disagreements().get((f"tests/{path}", None))
     if listed is None:
@@ -217,7 +351,7 @@ def disagreement(path: str) -> list:
     return [pytest.mark.xfail(strict=True, raises=AssertionError, reason=listed["reason"])]
 
 
-def _cases() -> list:
+def _cases() -> list[pytest.ParameterSet]:
     """Every vendored case, as its preset, fork and directory."""
     cases = []
     for meta in sorted(FILES.rglob("meta.yaml")):
@@ -228,7 +362,7 @@ def _cases() -> list:
     return cases
 
 
-def _archive_cases() -> list:
+def _archive_cases() -> list[pytest.ParameterSet]:
     """Every case of the archives for a topic that EthLib validates, when the cache is set."""
     if archives.CACHE is None:
         return []
@@ -318,7 +452,7 @@ def test_change_of_credentials_before_capella():
 def test_seen_keys_follow_valid_messages():
     # A valid exit records its validator, so the same exit is then ignored.
     case = valid_case("gossip_voluntary_exit")
-    meta = _YAML.load((case / "meta.yaml").read_text())
+    meta = gossip_meta(case)
     message = meta["messages"][0]
     data = read(case, message["message"])
     outcomes = consensus.gossip_validation(
@@ -348,7 +482,7 @@ def test_message_of_another_shape():
 @pytest.mark.parametrize(
     "block", [(0, None), (0, None, b"", None, False, 0)], ids=["too short", "too long"]
 )
-def test_block_of_another_shape(block: tuple):
+def test_block_of_another_shape(block: tuple[object, ...]):
     with raises(
         consensus.ForkChoiceError,
         "a block is (kind, status, bytes), (kind, status, bytes, envelope) or "
@@ -361,7 +495,8 @@ def test_block_of_another_shape(block: tuple):
             b"",
             "voluntary_exit",
             [],
-            blocks=[block],
+            # A wrong type on purpose: the test asserts the runtime rejection.
+            blocks=[block],  # ty: ignore[invalid-argument-type]
         )
     assert info.value.code == 0
 
@@ -411,3 +546,12 @@ def _envelope_error(envelope: bytes | None) -> tuple[int, str]:
 def test_none_is_no_envelope():
     # None reads as empty bytes, so both stop at the same point with the same error.
     assert _envelope_error(None) == _envelope_error(b"")
+
+
+def test_meta_with_a_field_of_another_type_is_rejected(tmp_path: Path) -> None:
+    # The string false is no bool, though a truth test would read it as true.
+    (tmp_path / "meta.yaml").write_text(
+        'topic: beacon_block\nmessages: []\nblocks:\n  - block: block_0\n    failed: "false"\n'
+    )
+    with raises(TypeError, "expected a JSON boolean, got 'false'"):
+        gossip_meta(tmp_path)

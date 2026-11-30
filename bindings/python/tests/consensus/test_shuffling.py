@@ -4,16 +4,17 @@ import hashlib
 from pathlib import Path
 
 import pytest
-from ruamel.yaml import YAML
 
-from ethlib import consensus
+import yaml_values
+from ethlib import JsonValue, consensus
+from json_values import as_int, as_list, as_object, as_str
 from raising import raises
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "shuffling"
 PRESETS = ("minimal", "mainnet")
 
 
-def _cases() -> list:
+def _cases() -> list[tuple[str, Path]]:
     return [
         (preset, case)
         for preset in PRESETS
@@ -21,8 +22,8 @@ def _cases() -> list:
     ]
 
 
-def _mapping(case: Path) -> dict:
-    return YAML(typ="safe").load((case / "mapping.yaml").read_text())
+def _mapping(case: Path) -> dict[str, JsonValue]:
+    return as_object(yaml_values.load(case / "mapping.yaml"))
 
 
 def test_digests():
@@ -36,8 +37,8 @@ def test_digests():
 @pytest.mark.parametrize("preset, case", _cases(), ids=lambda value: getattr(value, "name", value))
 def test_shuffle(preset, case):
     vector = _mapping(case)
-    seed = bytes.fromhex(vector["seed"][2:])
-    shuffled = consensus.compute_shuffled_permutation(vector["count"], seed, preset)
+    seed = bytes.fromhex(as_str(vector, "seed")[2:])
+    shuffled = consensus.compute_shuffled_permutation(as_int(vector, "count"), seed, preset)
     assert shuffled == vector["mapping"]
 
 
@@ -46,9 +47,10 @@ def test_shuffled_index(preset):
     # Each index of a small case maps on its own to its entry of the shuffled list.
     case = next(case for name, case in _cases() if name == preset and case.name.endswith("_33"))
     vector = _mapping(case)
-    seed = bytes.fromhex(vector["seed"][2:])
-    for index, position in enumerate(vector["mapping"]):
-        assert consensus.compute_shuffled_index(index, vector["count"], seed, preset) == position
+    seed = bytes.fromhex(as_str(vector, "seed")[2:])
+    count = as_int(vector, "count")
+    for index, position in enumerate(as_list(vector, "mapping")):
+        assert consensus.compute_shuffled_index(index, count, seed, preset) == position
 
 
 def test_index_out_of_range():

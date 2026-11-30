@@ -4,9 +4,10 @@ import hashlib
 from pathlib import Path
 
 import pytest
-from ruamel.yaml import YAML
 
-from ethlib import consensus
+import yaml_values
+from ethlib import JsonValue, consensus
+from json_values import as_int, as_object
 from raising import raises
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "networking"
@@ -15,9 +16,9 @@ FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "networkin
 PRESETS = ("mainnet", "minimal")
 
 
-def _cases(handler: str) -> list:
+def _cases(handler: str) -> list[pytest.ParameterSet]:
     """Each case of a handler, with the preset it runs on."""
-    params = []
+    params: list[pytest.ParameterSet] = []
     for preset in PRESETS:
         suite = FILES / preset / "fulu" / "networking" / handler / "pyspec_tests"
         params += [
@@ -27,8 +28,8 @@ def _cases(handler: str) -> list:
     return params
 
 
-def _meta(case: Path) -> dict:
-    return YAML(typ="safe").load((case / "meta.yaml").read_text())
+def _meta(case: Path) -> dict[str, JsonValue]:
+    return as_object(yaml_values.load(case / "meta.yaml"))
 
 
 def test_digests():
@@ -49,15 +50,15 @@ def test_counts():
 @pytest.mark.parametrize(("preset", "case"), _cases("get_custody_groups"))
 def test_get_custody_groups(preset, case):
     meta = _meta(case)
-    node_id = int(meta["node_id"])
-    groups = consensus.get_custody_groups(node_id, meta["custody_group_count"], preset)
+    node_id = as_int(meta, "node_id")
+    groups = consensus.get_custody_groups(node_id, as_int(meta, "custody_group_count"), preset)
     assert groups == meta["result"]
 
 
 @pytest.mark.parametrize(("preset", "case"), _cases("compute_columns_for_custody_group"))
 def test_compute_columns_for_custody_group(preset, case):
     meta = _meta(case)
-    columns = consensus.compute_columns_for_custody_group(meta["custody_group"], preset)
+    columns = consensus.compute_columns_for_custody_group(as_int(meta, "custody_group"), preset)
     assert columns == meta["result"]
 
 
@@ -127,7 +128,7 @@ def test_non_integer(value):
 def test_get_custody_column_bits(preset, case):
     # Column `i` is bit `i % 8` of byte `i // 8`, as in an SSZ bitvector.
     meta = _meta(case)
-    node_id, count = int(meta["node_id"]), meta["custody_group_count"]
+    node_id, count = as_int(meta, "node_id"), as_int(meta, "custody_group_count")
     bits = consensus.get_custody_column_bits(node_id, count, preset)
     columns = {
         column

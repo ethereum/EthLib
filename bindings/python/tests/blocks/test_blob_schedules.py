@@ -1,12 +1,14 @@
 """Header checks on the test networks that set a blob schedule of their own."""
 
-import json
 from pathlib import Path
 
 import pytest
 
+import json_values
+from ethlib import JsonValue
 from ethlib.execution import blocks
 from ethlib.serialization import rlp
+from json_values import as_object, as_str, load
 from raising import raises
 from rlp_items import as_int
 
@@ -41,30 +43,33 @@ SOURCES = [f"fixtures/blockchain_tests/{d}" for d in DIRECTORIES]
 FORK = "glamsterdam"
 WRONG_EXCESS_BLOB_GAS = 202
 
-_CASES = json.loads(
-    (
-        Path(__file__).resolve().parents[4]
-        / "tests"
-        / "execution"
-        / "blocks"
-        / "blob_schedules.json"
-    ).read_text()
-)
+_CASES = [
+    as_object(case)
+    for case in json_values.as_list(
+        load(
+            Path(__file__).resolve().parents[4]
+            / "tests"
+            / "execution"
+            / "blocks"
+            / "blob_schedules.json"
+        )
+    )
+]
 
 
 def _hex(value: str) -> bytes:
     return bytes.fromhex(value.removeprefix("0x"))
 
 
-def schedules(network: str, config: dict) -> list[blocks.BlobSchedule]:
+def schedules(network: str, config: dict[str, JsonValue]) -> list[blocks.BlobSchedule]:
     """The blob schedule that a network sets itself, from the schedule of its fixture config."""
-    entry = config[SCHEDULE_NAME[network]]
+    entry = as_object(config, SCHEDULE_NAME[network])
     return [
         (
             ACTIVATION[network],
-            int(entry["target"], 16),
-            int(entry["max"], 16),
-            int(entry["baseFeeUpdateFraction"], 16),
+            int(as_str(entry, "target"), 16),
+            int(as_str(entry, "max"), 16),
+            int(as_str(entry, "baseFeeUpdateFraction"), 16),
         )
     ]
 
@@ -72,21 +77,21 @@ def schedules(network: str, config: dict) -> list[blocks.BlobSchedule]:
 @pytest.mark.parametrize(
     "case",
     _CASES,
-    ids=[f"{c['network']}-{c['test'].split('::')[-1][:60]}-{c['block']}" for c in _CASES],
+    ids=[f"{c['network']}-{as_str(c, 'test').split('::')[-1][:60]}-{c['block']}" for c in _CASES],
 )
-def test_fixture_header(case) -> None:
-    parent, header = bytes.fromhex(case["parent"]), bytes.fromhex(case["header"])
-    own = schedules(case["network"], case["blobSchedule"])
+def test_fixture_header(case: dict[str, JsonValue]) -> None:
+    parent, header = bytes.fromhex(as_str(case, "parent")), bytes.fromhex(as_str(case, "header"))
+    own = schedules(as_str(case, "network"), as_object(case, "blobSchedule"))
     if case["exception"] is None:
         blocks.validate_header(FORK, FORK, parent, header, own)
         return
-    message = _expected(case["exception"], parent, header, own)
+    message = _expected(as_str(case, "exception"), parent, header, own)
     with raises(blocks.BlockError, message) as error:
         blocks.validate_header(FORK, FORK, parent, header, own)
     assert error.value.code == WRONG_EXCESS_BLOB_GAS
 
 
-def _expected(exception: str, parent: bytes, header: bytes, own: list) -> str:
+def _expected(exception: str, parent: bytes, header: bytes, own: list[blocks.BlobSchedule]) -> str:
     """The message of the header error, under the last schedule of the network that applies."""
     timestamp = as_int(rlp.decode(header), 11)
     reached = [schedule[1:] for schedule in own if schedule[0] <= timestamp]
@@ -101,7 +106,10 @@ def test_schedule_decides_some_header() -> None:
         if case["exception"] is None:
             try:
                 blocks.validate_header(
-                    FORK, FORK, bytes.fromhex(case["parent"]), bytes.fromhex(case["header"])
+                    FORK,
+                    FORK,
+                    bytes.fromhex(as_str(case, "parent")),
+                    bytes.fromhex(as_str(case, "header")),
                 )
             except blocks.BlockError as error:
                 assert error.code == WRONG_EXCESS_BLOB_GAS
@@ -110,14 +118,14 @@ def test_schedule_decides_some_header() -> None:
 
 
 def test_cases_cover_each_network() -> None:
-    assert {c["network"] for c in _CASES} == set(ACTIVATION)
+    assert {as_str(c, "network") for c in _CASES} == set(ACTIVATION)
     assert {c["exception"] for c in _CASES} == {None, "BlockException.INCORRECT_EXCESS_BLOB_GAS"}
 
 
 @pytest.mark.parametrize(
     "schedule", [(0, 7, 6, 3338477), (0, 0, 0, 3338477), (0, 1, 2, 0), (0, 1, 2**47, 3338477)]
 )
-def test_schedule_out_of_bounds_rejected(schedule) -> None:
+def test_schedule_out_of_bounds_rejected(schedule: tuple[int, int, int, int]) -> None:
     case = _CASES[0]
     with raises(
         blocks.BlockError,
@@ -125,7 +133,11 @@ def test_schedule_out_of_bounds_rejected(schedule) -> None:
         "0 < update fraction and a blob gas of max below 2^64",
     ) as error:
         blocks.validate_header(
-            FORK, FORK, bytes.fromhex(case["parent"]), bytes.fromhex(case["header"]), [schedule]
+            FORK,
+            FORK,
+            bytes.fromhex(as_str(case, "parent")),
+            bytes.fromhex(as_str(case, "header")),
+            [schedule],
         )
     assert error.value.code == 0
 
@@ -133,10 +145,12 @@ def test_schedule_out_of_bounds_rejected(schedule) -> None:
 def test_later_schedule_wins() -> None:
     # Of two schedules that a header has reached, the one listed last holds.
     case = next(
-        c for c in _CASES if c["exception"] is None and c["network"] == "AmsterdamBPOIncrease"
+        c
+        for c in _CASES
+        if c["exception"] is None and as_str(c, "network") == "AmsterdamBPOIncrease"
     )
-    parent, header = bytes.fromhex(case["parent"]), bytes.fromhex(case["header"])
-    own = schedules(case["network"], case["blobSchedule"])
+    parent, header = bytes.fromhex(as_str(case, "parent")), bytes.fromhex(as_str(case, "header"))
+    own = schedules(as_str(case, "network"), as_object(case, "blobSchedule"))
     blocks.validate_header(FORK, FORK, parent, header, [(0, 1, 2, 3338477)] + own)
     with raises(
         blocks.BlockError,
@@ -151,26 +165,27 @@ def test_later_schedule_wins() -> None:
 def test_headers_of_every_fixture(archive: Path, directory: str) -> None:
     checked = 0
     for path in sorted((archive / "fixtures" / "blockchain_tests" / directory).rglob("*.json")):
-        for name, fixture in json.loads(path.read_text()).items():
-            own = schedules(fixture["network"], fixture["config"]["blobSchedule"])
-            headers = {
-                fixture["genesisBlockHeader"]["hash"]: _first_item(_hex(fixture["genesisRLP"]))
-            }
-            for block in fixture["blocks"]:
-                header = _first_item(_hex(block["rlp"]))
-                exception = block.get("expectException")
-                if not exception:
-                    blocks.check_header(
-                        FORK, FORK, headers[block["blockHeader"]["parentHash"]], header, own
-                    )
-                    headers[block["blockHeader"]["hash"]] = header
+        for name, fixture in as_object(load(path)).items():
+            own = schedules(
+                as_str(fixture, "network"), as_object(fixture, "config", "blobSchedule")
+            )
+            genesis_hash = as_str(fixture, "genesisBlockHeader", "hash")
+            headers = {genesis_hash: _first_item(_hex(as_str(fixture, "genesisRLP")))}
+            for block in json_values.as_list(fixture, "blocks"):
+                header = _first_item(_hex(as_str(block, "rlp")))
+                exception = as_object(block).get("expectException")
+                if exception is None or exception == "":
+                    parent_hash = as_str(block, "blockHeader", "parentHash")
+                    blocks.check_header(FORK, FORK, headers[parent_hash], header, own)
+                    headers[as_str(block, "blockHeader", "hash")] = header
                     checked += 1
                     continue
                 if exception != "BlockException.INCORRECT_EXCESS_BLOB_GAS":
                     # A transaction check of the block, which a header check does not see.
                     continue
                 parent = headers["0x" + header[4:36].hex()]
-                with raises(blocks.BlockError, _expected(exception, parent, header, own)) as error:
+                message = _expected(as_str(exception), parent, header, own)
+                with raises(blocks.BlockError, message) as error:
                     blocks.check_header(FORK, FORK, parent, header, own)
                 assert error.value.code == WRONG_EXCESS_BLOB_GAS, f"{path.name}::{name}"
     assert checked > 0

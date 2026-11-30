@@ -16,12 +16,17 @@ PROPOSER_WEIGHT = 8
 WEIGHT_DENOMINATOR = 64
 
 
-def _cases() -> list:
+def _vendored_cases() -> list[tuple[str, Path]]:
     """Every vendored sync aggregate case that the block accepts, as its fork and directory."""
     return [
-        pytest.param(post.parent.relative_to(FILES).parts[1], post.parent, id=str(post.parent))
+        (post.parent.relative_to(FILES).parts[1], post.parent)
         for post in sorted(FILES.glob("minimal/*/operations/sync_aggregate/pyspec_tests/*/post*"))
     ]
+
+
+def _cases() -> list[pytest.ParameterSet]:
+    """Every vendored sync aggregate case that the block accepts, as a parameter of a test."""
+    return [pytest.param(fork, case, id=str(case)) for fork, case in _vendored_cases()]
 
 
 def _read(path: Path) -> bytes:
@@ -91,7 +96,7 @@ def test_rewards_match_balances(fork, case):
 
 
 def test_named_members():
-    fork, case = _cases()[0].values
+    fork, case = _vendored_cases()[0]
     pre = _read(case / "pre.ssz_snappy")
     aggregate = _read(case / "sync_aggregate.ssz_snappy")
     everyone = consensus.api_sync_committee_rewards("minimal", FORKS[fork], pre, aggregate)["data"]
@@ -113,7 +118,7 @@ def test_named_members():
 
 
 def test_invalid_identifier():
-    fork, case = _cases()[0].values
+    fork, case = _vendored_cases()[0]
     pre = _read(case / "pre.ssz_snappy")
     aggregate = _read(case / "sync_aggregate.ssz_snappy")
     with raises(consensus.ConsensusError, "Invalid validator ID: nobody") as info:
@@ -122,7 +127,7 @@ def test_invalid_identifier():
 
 
 def test_no_sync_aggregate_before_altair():
-    _, case = _cases()[0].values
+    _, case = _vendored_cases()[0]
     aggregate = _read(case / "sync_aggregate.ssz_snappy")
     pre = _read(next(FILES.glob("minimal/phase0/operations/attestation/pyspec_tests/*/pre*")))
     message = "Invalid request to retrieve sync committee rewards info"

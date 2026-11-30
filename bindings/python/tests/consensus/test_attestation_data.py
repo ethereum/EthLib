@@ -7,12 +7,12 @@ import pytest
 from ethlib import consensus
 from raising import raises
 
+from .ssz_bytes import container
 from .test_honest_validator import (
     _ALTAIR_FIELDS,
     _PHASE0_FIELDS,
     GLOAS,
     GWEI,
-    _container,
     _validator,
 )
 
@@ -37,7 +37,7 @@ def _block_roots() -> bytes:
     return b"".join(bytes([i % 256]) * 32 for i in range(SLOTS_PER_HISTORICAL_ROOT))
 
 
-def _values(slot: int) -> dict:
+def _values(slot: int) -> dict[str, bytes]:
     """The fields of a state at a slot, with block roots and a current justified checkpoint."""
     return {
         "slot": struct.pack("<Q", slot),
@@ -49,7 +49,7 @@ def _values(slot: int) -> dict:
 
 
 def phase0_state(slot: int) -> bytes:
-    return _container(_PHASE0_FIELDS, _values(slot))
+    return container(_PHASE0_FIELDS, _values(slot))
 
 
 def altair_state(slot: int) -> bytes:
@@ -57,7 +57,7 @@ def altair_state(slot: int) -> bytes:
     values["previous_epoch_participation"] = bytes(COUNT)
     values["current_epoch_participation"] = bytes(COUNT)
     values["inactivity_scores"] = bytes(8 * COUNT)
-    return _container(_ALTAIR_FIELDS, values)
+    return container(_ALTAIR_FIELDS, values)
 
 
 def upgraded_state(slot: int, last: str) -> bytes:

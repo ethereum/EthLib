@@ -10,7 +10,8 @@ MONTE = Path(__file__).resolve().parent / "cavp" / "SHA256Monte.rsp"
 
 def _read() -> tuple[bytes, list[bytes]]:
     """The seed and the 100 checkpoint digests of the file, in order."""
-    seed, checkpoints = None, []
+    seed: bytes | None = None
+    checkpoints: list[bytes] = []
     for line in MONTE.read_text().splitlines():
         key, sep, value = line.partition(" = ")
         if key.strip() == "Seed":

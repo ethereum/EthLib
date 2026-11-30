@@ -6,8 +6,9 @@ from pathlib import Path
 import pytest
 from ruamel.yaml import YAML
 
-from ethlib import consensus
+from ethlib import JsonValue, consensus
 from ethlib.errors import SszError
+from json_values import as_object, typed
 from raising import raises
 
 # The files are the mainnet and minimal presets from Phase 0 to Heze, and the two configurations.
@@ -74,9 +75,9 @@ NOT_IN_CONFIG = {
 }
 
 
-def _load(relative: str) -> dict:
+def _load(relative: str) -> dict[str, JsonValue]:
     # The base loader reads every scalar as text, so hex keeps its length and its leading zeros.
-    return YAML(typ="base").load((FILES / relative).read_text(encoding="utf-8"))
+    return as_object(typed(YAML(typ="base").load((FILES / relative).read_text(encoding="utf-8"))))
 
 
 def _canonical(value):
@@ -92,7 +93,7 @@ def _canonical(value):
     return value
 
 
-def _preset_files(name: str) -> dict:
+def _preset_files(name: str) -> dict[str, dict[str, JsonValue]]:
     return {fork: _load(f"presets/{name}/{fork}.yaml") for fork in FORKS}
 
 

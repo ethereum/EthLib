@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.Forgery.Accepted
+public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.Seed.Marks
 
 /-!
 # A winning run hits a target or covers a digest
@@ -515,6 +516,12 @@ theorem OnlyC.costGameX (parameter : PublicParameter) (data : GraphView.PublicDa
   refine OnlyC.bind ?_ (fun output => ?_)
   · exact OnlyC.costInteraction _ _ _ (Internalize.OnlyAdv.map _ (Internalize.OnlyAdv.internal _ _))
   · exact OnlyC.bind (OnlyC.liftHash (Short.Only.verify _ _ _)) (fun _ => OnlyC.pure' _)
+
+/-- The counted rich program of an internalized adversary asks only short counted queries. -/
+theorem onlyC_richProgram (adversary : Adversary) (q : Nat) (parameter : PublicParameter)
+    (data : GraphView.PublicData) :
+    OnlyC (richProgram (Internalize.internalize adversary) q parameter data) :=
+  OnlyC.withReveals (OnlyC.cap (OnlyC.costGameX _ _ adversary) q)
 
 theorem sampleModel_parse (parameterOutput : HashOutput) (highs : CoordinateHighs) :
     (sampleModel parameterOutput highs).parse =
@@ -1173,13 +1180,15 @@ theorem sampleFn_final (parameterOutput : HashOutput) (fixed : HiddenGraph.Table
   unfold outsideFn
   exact answer_extend_final _ table _ cacheF hstruct input hshort
 
-/-- Take a lazy run of the rich program, with a budget below 2^256, that does not stop.
+/-- Take a lazy run of the rich program that does not stop.
+
+The run records fewer than `2^256` raw inputs of a seed-naming length.
 
 If its outcome wins the original game, a cached answer hits a fixed target of the sample.
 
 Otherwise the reveals cover the FORS openings of a cached, landed and unsigned forgery digest. -/
-theorem win_implies_bad (hb : 0 < keptHeight topLayer) (adversary : Adversary) (q : Nat)
-    (hq : q < 2 ^ 256)
+theorem win_implies_bad_of_seedMarks (hb : 0 < keptHeight topLayer) (adversary : Adversary)
+    (q : Nat)
     (parameterOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
     (remaining : RemainingOutputs) (steps : Message → Randomness)
     (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
@@ -1193,7 +1202,7 @@ theorem win_implies_bad (hb : 0 < keptHeight topLayer) (adversary : Adversary) (
         (HiddenCost.erase (HiddenCost.trace (richProgram (Internalize.internalize adversary) q
           (truncateHash parameterOutput) (sampleData parameterOutput fixed highs remaining steps))))
         (knownOf (truncateHash parameterOutput) fixed) prepared.2))
-    (hwin : outcomeWins outcome = true) :
+    (hwin : outcomeWins outcome = true) (hmarks : seedMarks entries < 2 ^ 256) :
     CacheMatch.Bad
         (digestFreeTargets parameterOutput fixed highs remaining table prepared.1) cacheF ∨
       ForsCover (truncateHash parameterOutput)
@@ -1206,14 +1215,13 @@ theorem win_implies_bad (hb : 0 < keptHeight topLayer) (adversary : Adversary) (
   have hOnly : OnlyC (richProgram (Internalize.internalize adversary) q
       (truncateHash parameterOutput)
       (sampleData parameterOutput fixed highs remaining steps)) :=
-    OnlyC.withReveals (OnlyC.cap (OnlyC.costGameX _ _ adversary) q)
+    onlyC_richProgram adversary q _ _
   have hshortE := costRun_entries_short _ table _ hOnly _ hrun
-  have hcost := costRun_withReveals_cap_cost _ table _ q _ hrun
-  obtain ⟨seed, hseed⟩ := exists_seed_avoiding
-    (entries.filterMap fun entry => match entry with | .inl input => some input | .inr _ => none)
-    (lt_of_le_of_lt ((ordinary_length_le_cost entries).trans hcost) hq)
+  -- Only an input of a seed-naming length can name a seed, and fewer than `2^256` are recorded.
+  obtain ⟨seed, hseed⟩ := exists_seed_avoiding _ hmarks
   have hseed' : ∀ input, Sum.inl input ∈ entries → ¬SeedGuess.SeedHit input seed :=
-    fun input hinput => hseed input (List.mem_filterMap.mpr ⟨_, hinput, rfl⟩)
+    fun input hinput hhit => hseed input (List.mem_filter.2
+      ⟨List.mem_filterMap.mpr ⟨_, hinput, rfl⟩, decide_eq_true (seedHit_length hhit)⟩) hhit
   have hstructPrep := (preparation_support _ _ _ prepared hprepared
     (preferCache prepared.2 (sampleFn (materialT parameterOutput fixed highs remaining table) seed
       (answersT parameterOutput fixed highs remaining table)
@@ -1284,5 +1292,57 @@ theorem win_implies_bad (hb : 0 < keptHeight topLayer) (adversary : Adversary) (
       cacheF reveals entries
     f' seed hcons hbound hdata hcoord hfull hagree hcached hguess forgery log htrace hgood
     hverified.symm hvalid hnotContains
+
+/-- A signer has this property when its rich program's wins yield a hit or a FORS cover.
+
+Those wins are the winning runs that do not stop, from the fixed knowledge.
+
+The preparation is a possible result of the search, and the table extends the fixed knowledge.
+
+The hit is a cached answer on a fixed target of the sample.
+
+The cover reveals the FORS openings of a cached, landed and unsigned forgery digest. -/
+def WinImpliesBad {H : Type} [HiddenCost.HonestReads H HashInput]
+    (sign : PublicParameter → GraphView.PublicData → Message →
+      OracleComp (GraphView.CostSpec H) (Option Signature))
+    (adversary : Adversary) (q : Nat) : Prop :=
+  ∀ (parameterOutput : HashOutput) (fixed : HiddenGraph.Table) (highs : CoordinateHighs)
+    (remaining : RemainingOutputs) (steps : Message → Randomness)
+    (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec),
+    prepared ∈ support (preparation parameterOutput fixed highs remaining) →
+    ∀ (table : HiddenGraph.Table),
+    tableExtending (knownOf (truncateHash parameterOutput) fixed) table = table →
+    ∀ (outcome : Outcome) (reveals : List Coordinate) (entries : List (HiddenCost.Entry HashInput))
+      (cacheF : QueryCache HashSpec),
+    some (((some outcome, reveals), entries), cacheF) ∈ support
+      (HiddenOutside.stopped (sampleModel parameterOutput highs) table
+        (HiddenCost.erase (HiddenCost.trace (richProgramWith sign
+          (Internalize.internalize adversary) q (truncateHash parameterOutput)
+          (sampleData parameterOutput fixed highs remaining steps))))
+        (knownOf (truncateHash parameterOutput) fixed) prepared.2) →
+    outcomeWins outcome = true →
+    CacheMatch.Bad
+        (digestFreeTargets parameterOutput fixed highs remaining table prepared.1) cacheF ∨
+      ForsCover (truncateHash parameterOutput)
+          (sampleData parameterOutput fixed highs remaining).root
+        outcome reveals cacheF
+
+/-- The counted signer's wins yield a hit or a FORS cover.
+
+It assumes a positive kept height of the top layer and a budget below `2^256`. -/
+theorem win_implies_bad (hb : 0 < keptHeight topLayer) (adversary : Adversary) (q : Nat)
+    (hq : q < 2 ^ 256) : WinImpliesBad GraphView.signCostSource adversary q := by
+  intro parameterOutput fixed highs remaining steps prepared hprepared table htable outcome reveals
+    entries cacheF hstop hwin
+  obtain ⟨-, hrun, -⟩ := lazy_support (sampleModel parameterOutput highs) table _
+    (knownOf (truncateHash parameterOutput) fixed) prepared.2 cacheF _ entries hstop
+  -- Seed marks are at most the recorded raw inputs.
+  --
+  -- Each raw input costs one, so they fit in the budget.
+  have hcost := costRun_withReveals_cap_cost _ table _ q _ hrun
+  exact win_implies_bad_of_seedMarks hb adversary q parameterOutput fixed highs remaining steps
+    prepared hprepared table htable outcome reveals entries cacheF hstop hwin
+    (lt_of_le_of_lt ((seedMarks_le entries).trans ((ordinary_length_le_cost entries).trans hcost))
+      hq)
 
 end SphincsSecurity.Security.HiddenBridge

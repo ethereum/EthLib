@@ -511,7 +511,7 @@ theorem det_bitsFH (hb0 : 0 < keptHeight topLayer) (H b k a K N : ℕ) (hH : tot
     · have hcovb := H0.h0W_bound_of_cover H b k a K N qs cover hcv hH hb hk ha hK hN
         (q - keygenCost) hqs hqt
       have hfairq := H0.fair_of_cover H b k a K N qs cover hcv hH hb (q - keygenCost) hqt
-      have h := det_largeW hb0 hN70' adversary q hbound hq127 hKq hfairq (by
+      have h := det_largeW hb0 adversary q hbound hq127 hKq hfairq (by
         rw [e1] at hcovb
         exact hcovb)
       refine le_trans h (le_of_eq ?_)
@@ -521,7 +521,7 @@ theorem det_bitsFH (hb0 : 0 < keptHeight topLayer) (H b k a K N : ℕ) (hH : tot
       have hfairq := H0.fair_of_coverH H b k a K N qs cover hcv hH hb (q - keygenCost) hqt
       have h := det_largeH hb0 adversary q hbound hq127 hKq (H0.wbarH (q - keygenCost))
         (H0.LmaxOf (q - keygenCost)) (H0.fair_ofH (q - keygenCost) hfairq)
-            (lam_start_leF (q - keygenCost)) (by
+            (H0.lam_start_le (q - keygenCost)) (by
         rw [e1] at hcovb
         exact hcovb)
       refine le_trans h (le_of_eq ?_)

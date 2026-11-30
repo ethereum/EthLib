@@ -774,6 +774,7 @@ uv sync --frozen --extra test --group lint
 uv run --no-sync ruff format
 uv run --no-sync ruff check
 uv run --no-sync ty check
+uv run --no-sync ty check --python-version 3.10 bindings/python/ethlib
 git ls-files -z '*.py' | xargs -0 uv run --no-sync codespell
 uv run --no-sync python scripts/check_raises.py
 uv run --no-sync python scripts/check_docstrings.py
@@ -794,6 +795,11 @@ Two other kinds of line carry an ignore, each with a comment above it that says 
 A type test checks that the checker rejects a misuse, and its ignore is the assertion.
 A line may read an attribute of the standard library that the stubs of the checked Python version lack.
 `unused-ignore-comment` fails on an ignore that no longer matches a diagnostic.
+
+`pyproject.toml` turns every rule of ty into an error for the package, its tests, the scripts under `tests/` and `setup.py`.
+So a weak type fails too: a bare `dict` or `list`, a value of `json.loads` returned as a typed value, or an override without `@override`.
+A new or changed test reads a JSON or YAML document through `json_values.py` or `yaml_values.py` of `bindings/python/tests`, which give a `JsonValue` and narrow it at each read.
+ty cannot catch the `Any` of a bare `json.loads` passed on as an argument, so a reviewer checks it.
 
 A Python module docstring is one line that says what the module is.
 A fact that the code needs goes in a comment next to that code, or in the `--help` text of a script.
