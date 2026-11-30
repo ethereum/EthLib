@@ -240,7 +240,7 @@ theorem binvF_ordinary (hMp : model.parse = HiddenGraph.parse K.p (candidateActi
     BInvF K data Qtot model r.2 P Ms d R (budget - 1) := by
   have hext := ordinaryStep_extends model x s r hr
   obtain ⟨hP', _⟩ := same_items K.p data hext (ordinaryStep_cache_ne model x s r hr) hnew hB.pinv
-  refine ⟨K.inv_step model hMp hMi (.inl (.inr (.inl x))) s hB.inv r
+  refine ⟨K.inv_step (H := Empty) model hMp hMi (.inl (.inr (.inl x))) s hB.inv r
             (by rw [costStep_ordinary]; exact hr),
     hP', minv_blocks (same_blocks hext (ordinaryStep_cache_ne model x s r hr) hnew) hB.minv,
         hB.dinv,

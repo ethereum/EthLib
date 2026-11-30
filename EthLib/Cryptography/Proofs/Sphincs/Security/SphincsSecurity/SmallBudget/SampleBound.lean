@@ -167,7 +167,8 @@ theorem sample_boundF (hb : 0 < keptHeight topLayer) (adversary : Adversary)
     · rw [hrunK hK, OracleComp.tsum_prEvent_map_mul]
       refine le_trans (le_of_eq ?_) (smallRoute_potentialF parameterOutput fixed highs remaining
           prepared known ρ hk
-        tgA rfl q' hN (advProg param data ((internalize adversary).main ⟨data.root, param⟩) []))
+        tgA rfl q' hN (advProg param data ((internalize adversary).main ⟨data.root, param⟩) [])
+        (honestOkFrom_of_isEmpty _ _ _))
       refine tsum_congr fun out => ?_
       simp only [digestCount_cons_inrF, fleafCount_cons_inr]
       rfl
@@ -182,7 +183,7 @@ theorem sample_boundF (hb : 0 < keptHeight topLayer) (adversary : Adversary)
       exact smallRoute_potentialF parameterOutput fixed highs remaining prepared known ρ hk tgA rfl
           0
         (numeric_monoF hN (by rw [hq0]) (by norm_num))
-            (costGameX param data (internalize adversary))
+            (costGameX param data (internalize adversary)) (honestOkFrom_of_isEmpty _ _ _)
   -- the cover potential
   have hcover : ∑' out, Pr{let x ← run}[x = out] * finalValue param data tgA prepared.2 [] out ≤
       (((q' : ℕ) : ℝ≥0∞) * (ENNReal.ofReal (o.B : ℝ) + φ) + signatureLimit * φ) +

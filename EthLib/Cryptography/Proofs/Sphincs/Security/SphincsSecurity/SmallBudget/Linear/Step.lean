@@ -131,6 +131,33 @@ theorem fresh_zero {s : St} (hinv : K.Inv s) {x : HashInput} (hx : s.cache x = n
     (by rw [zero_add]; exact (K.kindUnit_le_one x).trans (one_le_ofReal (by linarith [hN.low])))
   simpa using h
 
+/-- A message-digest input is no chain, encoding or FORS leaf input of the potential. -/
+theorem avoids_of_isMsgInput {x : HashInput} (hd : ForsSigner.IsMsgInput x) :
+    (∀ l, Retained K.p l → (∀ i, ¬K.IsA l i x) ∧ ∀ i v, ¬K.IsB l i v x) ∧
+      (∀ l msg ctr, Retained K.p l → msg.length = 16 →
+        x ≠ Wots.encodingInput K.p l.1 l.2.1 l.2.2 msg ctr) ∧
+      ∀ f : FIn, x ≠ f.input K.p := by
+  refine ⟨fun l _ => ⟨fun i h => ?_, fun i v h => ?_⟩,
+    fun l msg ctr _ hlen h => msg_ne_enc hd (by omega) h, fun f h => msg_ne_fleaf hd h⟩
+  · obtain ⟨st, pay, -, h⟩ := h
+    exact msg_ne_chain hd h
+  · obtain ⟨st, -, h⟩ := h
+    exact msg_ne_chain hd h
+
+/-- A read of a prepared or message-digest input keeps the potential at the same budget. -/
+theorem tsum_readOutside_pot_le (hmsg : ∀ x, ForsSigner.IsMsgInput x → K.tg.kind x = .none)
+    {s : St} (hinv : K.Inv s) {x : HashInput} (hx : K.initial x ≠ none ∨ ForsSigner.IsMsgInput x)
+    (y : ℕ) :
+    ∑' r, Pr{let z ← readOutside x s}[z = r] * K.pot y r.2 ≤ K.pot y s := by
+  cases hc : s.cache x with
+  | some u => rw [readOutside_cached x s u hc, OracleComp.tsum_prEvent_pure_mul]
+  | none =>
+      have hi := initial_none_of_fresh K.initial s hinv.prepared x hc
+      have hd := hx.resolve_left fun h => h hi
+      obtain ⟨hAB, hE, hF⟩ := K.avoids_of_isMsgInput hd
+      have h := K.step_other y hc hi hAB hE hF
+      rwa [K.kindUnit_none (hmsg x hd), mul_zero, add_zero] at h
+
 include hN in
 /-- A fresh message-digest query pays the baseline from the rate. -/
 theorem fresh_digest (hmsg : ∀ x, ForsSigner.IsMsgInput x → K.tg.kind x = .none) {s : St}
@@ -138,13 +165,8 @@ theorem fresh_digest (hmsg : ∀ x, ForsSigner.IsMsgInput x → K.tg.kind x = .n
     {x : HashInput} (hx : s.cache x = none) (hd : ForsSigner.IsMsgInput x) :
     ∑' r, Pr{let y ← readOutside x s}[y = r] * K.pot y' r.2 + ν * ENNReal.ofReal K.ρ ≤ K.pot
         (y' + 1) s := by
-  refine K.fresh_other hN hinv hx (fun l _ => ⟨fun i h => ?_, fun i v h => ?_⟩)
-    (fun l msg ctr _ hlen h => msg_ne_enc hd (by omega) h) (fun f h => msg_ne_fleaf hd h)
-    (by rw [K.kindUnit_none (hmsg x hd), add_zero])
-  · obtain ⟨st, pay, -, h⟩ := h
-    exact msg_ne_chain hd h
-  · obtain ⟨st, -, h⟩ := h
-    exact msg_ne_chain hd h
+  obtain ⟨hAB, hE, hF⟩ := K.avoids_of_isMsgInput hd
+  exact K.fresh_other hN hinv hx hAB hE hF (by rw [K.kindUnit_none (hmsg x hd), add_zero])
 
 include hN hxr hY hsec in
 /-- At a fresh parsed input, the guess pays one unit and the answer pays its class. -/
