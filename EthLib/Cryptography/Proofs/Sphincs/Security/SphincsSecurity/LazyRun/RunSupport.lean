@@ -80,6 +80,7 @@ theorem withReveals_query_bind' {α : Type} (input : CostSpec.Domain)
   withReveals_query_bind input next
 
 omit [Params] in
+/-- A lazy read caches its answer and keeps every earlier entry of the cache. -/
 theorem outsideRead_support (bytes : HashInput) (cache : QueryCache HashSpec)
     (result : HashOutput × QueryCache HashSpec)
     (hresult : result ∈ support (HiddenOutside.outsideRead bytes cache)) :
