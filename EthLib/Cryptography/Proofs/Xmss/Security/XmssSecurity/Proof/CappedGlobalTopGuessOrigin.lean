@@ -3,6 +3,7 @@ module
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.CappedGlobalChainHighCoverage
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.CappedChain.ChainEventDecomposition
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.TopStructural
+import EthLib.Cryptography.Proofs.RandomOracleWithCoins
 
 /-!
 # The origin of a top guess
@@ -20,6 +21,7 @@ namespace XmssSecurity.CappedChain
 
 set_option maxRecDepth 100000 in
 set_option linter.constructorNameAsVariable false in
+/-- A winning top guess forges the hidden honest top value at a coordinate no signature revealed. -/
 theorem topGuess_afterKeygen_has_origin
     (adversary : Adversary)
     (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec)
@@ -46,9 +48,8 @@ theorem topGuess_afterKeygen_has_origin
   subst forgedTopEncoding'
   have hkeys := CappedLeaf.detailedGameAfterKeygen_keys_eq adversary keyResult.1.1 keyResult.1.2
     keyResult.2 execution hafter
-  have hcacheLe := xmssRom_cache_le
-    (detailedGameAfterKeygen Concrete.scheme adversary keyResult.1.1 keyResult.1.2)
-    keyResult.2 execution hafter
+  have hcacheLe := EthLib.Cryptography.le_snd_of_mem_support_run_romImpl
+    (detailedGameAfterKeygen Concrete.scheme adversary keyResult.1.1 keyResult.1.2) hafter
   -- Rewrite by the key generation equation: the kernel would run key generation to unfold it.
   have hkeygen' := hkeygen
   rw [Concrete.scheme_keygen] at hkeygen'

@@ -5,6 +5,7 @@ public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.Adapti
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.TopKeygenCache
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.TopVerificationQueryPresence
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.CappedSuffixEventProbability
+import EthLib.Cryptography.Proofs.RandomOracleWithCoins
 
 /-!
 # The top layer's bad events
@@ -726,9 +727,8 @@ theorem winningTopBadEvent_afterKeygen_orientation
   -- Rewrite key generation by its equation: the kernel would run it to match two forms.
   have hkeygen' := hkeygen
   rw [Concrete.scheme_keygen] at hkeygen'
-  have hle := xmssRom_cache_le
-    (detailedGameAfterKeygen Concrete.scheme adversary keyResult.1.1 keyResult.1.2)
-    keyResult.2 execution hafter
+  have hle := le_snd_of_mem_support_run_romImpl
+    (detailedGameAfterKeygen Concrete.scheme adversary keyResult.1.1 keyResult.1.2) hafter
   have hgame := CappedLeaf.afterKeygen_execution_mem_detailedGame adversary keyResult hkeygen
     execution hafter
   have hcached := CappedTop.detailed_execution_topQueriesCached adversary execution hgame

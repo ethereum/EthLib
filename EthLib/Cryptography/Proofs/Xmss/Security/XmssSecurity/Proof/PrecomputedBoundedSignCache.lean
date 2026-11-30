@@ -2,6 +2,7 @@ module
 
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.PrecomputedBoundedSign
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.PrecomputedSignQueryBound
+import EthLib.Cryptography.Proofs.RandomOracleWithCoins
 
 @[expose] public section
 
@@ -114,6 +115,9 @@ theorem Concrete.precomputedSignAttempt_some_preserves_other_encodingInput
   · exact hnone
   · exact hmem
 
+/-- Bounded signing attempts leave a fresh encoding input other than the signature's uncached.
+
+This holds when a cache that extends the final one decodes that input. -/
 theorem Concrete.precomputedSignBoundedAttempts_preserves_later_valid_other_encodingInput
     (attempts trial : Nat) (secretKey : SecretKey) (leafIndex targetLeafIndex : LeafIndex)
     (message : Message) (base : Randomness) (targetInput : Message × Randomness)
@@ -151,10 +155,9 @@ theorem Concrete.precomputedSignBoundedAttempts_preserves_later_valid_other_enco
       cases attemptResult with
       | none =>
           have hattemptLeResult : attemptCache ≤ resultCache :=
-            xmssRom_cache_le
+            EthLib.Cryptography.le_snd_of_mem_support_run_romImpl
               (Concrete.precomputedSignBoundedAttempts secretKey leafIndex message base attempts
-                (trial + 1))
-              attemptCache (result, resultCache) hcontinue
+                (trial + 1)) hcontinue
           have hattemptNone :=
             Concrete.precomputedSignAttempt_none_preserves_later_valid_encodingInput
               secretKey leafIndex targetLeafIndex message randomness targetInput initialCache

@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Sphincs.Unforgeability.Bridge.SearchGame
+import EthLib.Cryptography.Proofs.RandomOracleWithCoins
 
 /-!
 # Proofs: signing inside the game rarely fails, in the random-oracle model
@@ -82,7 +83,7 @@ theorem failedSearch_of_mem_support_keys_run
     exact hbelow
   -- The verification only adds entries to the cache, so the search stays failed.
   exact (failedSearch_of_mem_support_run MAX_COUNTER_TRIALS le_rfl w.1.1 _ w.2 v hv hlong).mono
-    _ _ _ (HashSig.le_snd_of_mem_support_run_romImpl (z := x) _ hx)
+    _ _ _ (le_snd_of_mem_support_run_romImpl (z := x) _ hx)
 
 /-- A run of the game in which some request gets no signature ends with a failed search.
 

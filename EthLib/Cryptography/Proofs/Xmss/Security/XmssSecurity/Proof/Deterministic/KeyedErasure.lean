@@ -2,6 +2,7 @@ module
 
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.Seeded.Erasure
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.Deterministic.CostState
+import EthLib.Cryptography.Proofs.RandomOracleWithCoins
 
 /-!
 # Erasing the queries of a signer that keeps a state
@@ -218,7 +219,7 @@ theorem evalDist_simulateQ_state {α : Type} (oa : OracleComp spec α) :
         bind_map_left, Functor.map_map]
       refine OracleComp.EvalDistEq.bind_congr_of_support _ fun z hz => ?_
       have h := (ih z.1.1.1 z.1.1.2 z.2 (hinv q s cache hs hcache z hz)
-        (hcache.trans (xmssRom_cache_le _ _ _ hz))).map
+        (hcache.trans (EthLib.Cryptography.le_snd_of_mem_support_run_romImpl _ hz))).map
         (fun p => ((p.1.1, z.1.2 ++ p.1.2), p.2))
       simp only [Functor.map_map, forgetState, translateLog] at h ⊢
       exact h
@@ -274,7 +275,8 @@ theorem costWorld_le_simulateQ_state {α : Type} (oa : OracleComp spec α) :
     obtain ⟨p, hp, rfl⟩ := hx0
     have hrom := mem_support_run_of_mem_support_costWorld _ _ _ hp
     have hs' : Inv p.1.1.2 := hinv q s cache hs hcache (p.1, p.2.1) hrom
-    have hcache' : known ≤ p.2.1 := hcache.trans (xmssRom_cache_le _ _ _ hrom)
+    have hcache' : known ≤ p.2.1 :=
+      hcache.trans (EthLib.Cryptography.le_snd_of_mem_support_run_romImpl _ hrom)
     -- The rest: the run of the second from the first's cache, then shifted to its counter.
     simp only [forgetState, translateLog, Prod.mk.injEq] at h01
     obtain ⟨hu, hl⟩ := h01

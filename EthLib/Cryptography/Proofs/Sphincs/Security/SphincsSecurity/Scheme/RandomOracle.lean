@@ -2,6 +2,7 @@ module
 
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.Scheme.Lemmas
 import EthLib.Cryptography.Proofs.RandomOracleWithCoins
+import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial
 
 /-!
 # The lazy random oracle
@@ -52,32 +53,17 @@ theorem replay_hash_support {α : Type} (oa : OracleComp HashSpec α)
     (cache : QueryCache HashSpec) (a : α) (cache' : QueryCache HashSpec)
     (hmem : (a, cache') ∈ support ((simulateQ randomOracle oa).run cache))
     (f : QueryImpl HashSpec Id) (hf : cache'.AgreesWithFn f) :
-    cache ≤ cache' ∧ evalWithAnswerFn f oa = a := by
-  induction oa using OracleComp.inductionOn generalizing cache a cache' with
-  | pure x =>
-      simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff,
-        Prod.mk.injEq] at hmem
-      obtain ⟨rfl, rfl⟩ := hmem
-      exact ⟨le_rfl, rfl⟩
-  | query_bind input next ih =>
-      simp only [simulateQ_query_bind, StateT.run_bind, mem_support_bind_iff] at hmem
-      obtain ⟨⟨answer, cacheMid⟩, hquery, hrest⟩ := hmem
-      obtain ⟨hqueryLe, hcached⟩ := query_support_cached input cache answer cacheMid hquery
-      obtain ⟨hrestLe, heval⟩ := ih answer cacheMid a cache' hrest hf
-      have hfinput : f input = answer := hf (hrestLe hcached)
-      refine ⟨hqueryLe.trans hrestLe, ?_⟩
-      rw [evalWithAnswerFn_bind,
-        show evalWithAnswerFn f (liftM (HashSpec.query input)) = f input from
-          simulateQ_spec_query f input, hfinput]
-      exact heval
+    cache ≤ cache' ∧ evalWithAnswerFn f oa = a :=
+  ⟨QueryImpl.le_snd_of_mem_support_run_simulateQ_withCaching _ oa hmem,
+    QueryCache.evalWithAnswerFn_eq_of_agreesWithFn hf oa <|
+      QueryImpl.simulateQ_toPartialImpl_snd_of_mem_support_run_simulateQ_withCaching _ oa hmem⟩
 
 omit [Params] in
 /-- A run that only queries the hash never deletes or changes an earlier answer. -/
 theorem hash_support_cache_le {α : Type} (oa : OracleComp HashSpec α)
     (cache : QueryCache HashSpec) (a : α) (cache' : QueryCache HashSpec)
     (hmem : (a, cache') ∈ support ((simulateQ randomOracle oa).run cache)) :
-    cache ≤ cache' := by
-  obtain ⟨f, hf⟩ := QueryCache.exists_agreesWithFn cache'
-  exact (replay_hash_support oa cache a cache' hmem f hf).1
+    cache ≤ cache' :=
+  QueryImpl.le_snd_of_mem_support_run_simulateQ_withCaching _ oa hmem
 
 end SphincsSecurity.Completeness

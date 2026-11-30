@@ -3,6 +3,7 @@ module
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.AdaptiveFreshTarget
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.StatementLemmas
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.ExpectedQueryCount
+import EthLib.Cryptography.Proofs.RandomOracleWithCoins
 
 @[expose] public section
 
@@ -183,8 +184,8 @@ theorem mixed_adaptive_truncated_output_fresh_relevant_hit_from_cache_le_expecte
                       hinputRelevant, htarget⟩
                     by_cases heq : input = hashInput
                     · subst input
-                      have hle := xmssRom_cache_le (next output)
-                        (cache.cacheQuery hashInput output) result hresult
+                      have hle := EthLib.Cryptography.le_snd_of_mem_support_run_romImpl
+                        (next output) hresult
                       have hcurrent := hle
                         (QueryCache.cacheQuery_self cache hashInput output)
                       rw [hcurrent] at hfinal
@@ -333,7 +334,7 @@ theorem mixed_adaptiveFreshDigestCollisionWith_le_expected_moved
       intro result hresult hresultWin
       obtain ⟨input, output, targetOutput, houtput, hfresh, htarget, hcollision⟩ :=
         hwin result hresult hresultWin
-      have hcacheLe := xmssRom_cache_le computation cache result hresult
+      have hcacheLe := EthLib.Cryptography.le_snd_of_mem_support_run_romImpl computation hresult
       have htargetFinal := hcacheLe htarget
       have hmoved : targetInput input ≠ input := by
         intro heq
