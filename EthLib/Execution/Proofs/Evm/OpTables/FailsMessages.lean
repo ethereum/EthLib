@@ -75,16 +75,11 @@ theorem callStep_fails {kind : CallKind} {evm : Evm fork Meter} {e : EvmError}
   split at h
   · cases h
     exact .writeInStaticContext
-  rcases hacc : accessAddress e1 call.address with ⟨cold, e2⟩
-  have m2 : Moves 0 0 0 e1 e2 := by
-    have := accessAddress_moves e1 call.address
-    rwa [hacc] at this
-  rw [hacc] at h
-  dsimp only at h
+  have m2 := accessAddress_moves e1 call.address
   rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
   · rw [checkGas_error h]
     exact .outOfGas
-  exact .of_aborts ((m1.trans m2).trans (recordAccountRead_moves e2 call.address)) (by omega)
+  exact .of_aborts ((m1.trans m2).trans (recordAccountRead_moves _ call.address)) (by omega)
     (keepReads_eq_error.mp h).2
 
 /-! ## The creations -/

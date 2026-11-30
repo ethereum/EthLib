@@ -514,13 +514,7 @@ theorem callStep_of_static_value {evm after : Evm fork Meter} {call : CallOperan
   dsimp only at h
   split at h
   · cases h
-  rcases hacc : accessAddress after call.address with ⟨cold, e2⟩
-  have m2 : e2.message = evm.message := by
-    have := accessAddress_message after call.address
-    rw [hacc] at this
-    exact this.trans m1
-  rw [hacc] at h
-  dsimp only at h
+  have m2 := (accessAddress_message after call.address).trans m1
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
   · obtain ⟨⟨callee, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
@@ -742,13 +736,8 @@ theorem memoryAligned_callStep {kind : CallKind} {evm : Evm fork Meter}
   dsimp only at h
   split at h
   · cases h
-  rcases hacc : accessAddress e1 call.address with ⟨cold, e2⟩
-  have m2 : e2.memory = evm.memory := by
-    have := memory_accessAddress e1 call.address
-    rw [hacc] at this
-    exact this.trans m1
-  rw [hacc] at h
-  dsimp only at h
+  let e2 := (accessAddress e1 call.address).2
+  have m2 : e2.memory = evm.memory := (memory_accessAddress e1 call.address).trans m1
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   refine memoryAligned_keepReads (evm := recordAccountRead e2 call.address)
     (show e2.memory.size % 32 = 0 by rw [m2]; exact hmod) (fun r hr => ?_) h
