@@ -400,10 +400,8 @@ theorem FlagsActive.of_advanceSlot (holds : FlagsActive state)
   obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
   intro altair j flags validator present nonzero
   have inside : j < epoched.validators.data.size := (Array.getElem?_eq_some_iff.mp present).1
-  unfold epochIfLast at epochOk
-  split at epochOk
-  · rename_i boundary
-    -- The new previous epoch is the epoch that ends.
+  obtain ⟨boundary, epochOk⟩ | ⟨notBoundary, rfl⟩ := epochIfLast_cases epochOk
+  · -- The new previous epoch is the epoch that ends.
     have previous : getPreviousEpoch { epoched with slot := next } = getCurrentEpoch state := by
       apply UInt64.toNat_inj.mp
       rw [getPreviousEpoch_toNat, getCurrentEpoch_toNat, getCurrentEpoch_toNat]
@@ -415,10 +413,7 @@ theorem FlagsActive.of_advanceSlot (holds : FlagsActive state)
     rw [previous]
     exact isActiveValidator_of_activeKept kept (UInt64.le_refl _)
       (holds.current_at old nonzero inside') present
-  · rename_i notBoundary
-    simp only [pure, Except.pure, Except.ok.injEq] at epochOk
-    subst epochOk
-    have epoch : computeEpochAtSlot preset next = computeEpochAtSlot preset state.slot := by
+  · have epoch : computeEpochAtSlot preset next = computeEpochAtSlot preset state.slot := by
       unfold computeEpochAtSlot
       rw [← UInt64.toNat_inj, UInt64.toNat_div, UInt64.toNat_div]
       exact nextSlot_epoch_of_inside sum notBoundary

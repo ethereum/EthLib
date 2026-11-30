@@ -4265,10 +4265,8 @@ private theorem CapStepR.slot {f : Fork} {s t : BeaconState preset f}
   obtain ⟨next, cached, advanced, sum, cache, advance, rfl⟩ := advanceSlot_ok ok
   have cachedInvariant := (frame_processSlot cache).invariant
   obtain ⟨_, rfl⟩ := processSlot_ok cache
-  unfold epochIfLast at advance
-  split at advance
-  · rename_i boundary
-    obtain ⟨step, partials, funded, scheduled⟩ := CapStepR.epoch advance
+  obtain ⟨boundary, advance⟩ | ⟨_, rfl⟩ := epochIfLast_cases advance
+  · obtain ⟨step, partials, funded, scheduled⟩ := CapStepR.epoch advance
     have same : advanced.slot = s.slot := by
       obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame advance
       rw [frame.slot, processJustificationAndFinalization_slot justifiedOk]
@@ -4302,8 +4300,7 @@ private theorem CapStepR.slot {f : Fork} {s t : BeaconState preset f}
       have epochs := nextSlot_epoch_of_boundary sum boundary
       exact reserve.reframe (by simpa only [getCurrentEpoch_toNat] using Nat.le_of_eq epochs.symm)
         (by simp only [getCurrentEpoch_toNat, same]; omega) rfl rfl
-  · cases advance
-    exact ⟨{
+  · exact ⟨{
       capped := id
       monotone := fun _ v found => ⟨v, found, UInt64.le_refl _⟩
       forward := later
@@ -5176,10 +5173,8 @@ private theorem preKeyCharge_slot {f : Fork} {s t : BeaconState preset f}
       cached.depositBalanceToConsume = s.depositBalanceToConsume := by
     obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
     exact ⟨rfl, rfl, rfl⟩
-  unfold epochIfLast at epochedOk
-  split at epochedOk
-  · rename_i boundary
-    have epoch := nextSlot_epoch_of_boundary sum boundary
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochedOk
+  · have epoch := nextSlot_epoch_of_boundary sum boundary
     have finite : getCurrentEpoch s < FAR_FUTURE_EPOCH := by
       have limit := next.toNat_lt
       have lower := getCurrentEpoch_toNat_le_slot s
@@ -5191,10 +5186,7 @@ private theorem preKeyCharge_slot {f : Fork} {s t : BeaconState preset f}
     have difference : next.toNat / preset.SLOTS_PER_EPOCH.toNat -
         s.slot.toNat / preset.SLOTS_PER_EPOCH.toNat = 1 := by omega
     simpa only [preKeyCharge, getCurrentEpoch_toNat, difference, Nat.mul_one] using paid
-  · rename_i inside
-    simp only [pure, Except.pure, Except.ok.injEq] at epochedOk
-    subst epochedOk
-    have epoch := nextSlot_epoch_of_inside sum inside
+  · have epoch := nextSlot_epoch_of_inside sum inside
     have difference : next.toNat / preset.SLOTS_PER_EPOCH.toNat -
         s.slot.toNat / preset.SLOTS_PER_EPOCH.toNat = 0 := by omega
     simp only [preKeyCharge, getCurrentEpoch_toNat, difference, Nat.mul_zero,

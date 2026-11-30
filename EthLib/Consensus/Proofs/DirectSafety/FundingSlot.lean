@@ -233,17 +233,10 @@ theorem funding_slot_of {x y : ForkedBeaconState preset}
     rw [cachedEq]; rfl
   have cachedSlot : cached.slot = x.state.slot := by rw [cachedEq]
   have epochedSlot : epoched.slot = cached.slot := by
-    by_cases last : next % preset.SLOTS_PER_EPOCH = 0
-    · simp only [epochIfLast, last, ↓reduceIte] at epochOk
-      obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochOk
-      apply frame.slot.trans
-      obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok justifiedOk
-      · rfl
-      · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
-        rw [← rest]
-    · simp only [epochIfLast, last, ↓reduceIte, pure, Except.pure,
-        Except.ok.injEq] at epochOk
-      rw [← epochOk]
+    obtain ⟨_, epochOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochOk
+    · obtain ⟨_, justifiedOk, frame⟩ := processEpoch_frame epochOk
+      exact frame.slot.trans (processJustificationAndFinalization_slot justifiedOk)
+    · rfl
   have increment := incrementBound epoched next (by
     rw [epochedSlot, cachedSlot]; omega)
   have finalBound : potential ⟨x.fork, advanced⟩ + fundingCarry ⟨x.fork, advanced⟩ ≤
@@ -252,9 +245,8 @@ theorem funding_slot_of {x y : ForkedBeaconState preset}
     exact Nat.add_le_add_right increment _
   apply finalBound.trans
   -- Only a boundary slot spends one epoch's churn allowance.
-  by_cases last : next % preset.SLOTS_PER_EPOCH = 0
-  · simp only [epochIfLast, last, ↓reduceIte] at epochOk
-    obtain ⟨middle, updated, added, replay, _⟩ :=
+  obtain ⟨last, epochOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochOk
+  · obtain ⟨middle, updated, added, replay, _⟩ :=
       epochBalanceReplay_result cached epoched before epochOk
     have epochNext : (getCurrentEpoch y.state).toNat = (getCurrentEpoch cached).toNat + 1 := by
       have epochs := nextSlot_epoch_of_boundary sum last
@@ -277,9 +269,7 @@ theorem funding_slot_of {x y : ForkedBeaconState preset}
     rw [cachedFund, cachedCarry] at bound
     -- Crossing credits are nonnegative, so the exact replay can retain them.
     omega
-  · simp only [epochIfLast, last, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at epochOk
-    subst epoched
-    rw [cachedFund, cachedCarry]
+  · rw [cachedFund, cachedCarry]
     omega
 
 /-- One slot before Gloas conserves funding up to epoch churn and recorded source credits. -/

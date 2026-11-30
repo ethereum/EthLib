@@ -371,11 +371,9 @@ private theorem crossing_fall {z z' : ForkedBeaconState preset} (altair : .altai
   have slotAfter : z'.state.slot = nextSlot := by
     rw [processUpgrades_slot upgraded, advancedEq]
   obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
-  unfold epochIfLast at epochedOk
-  split at epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨inside, _⟩ := epochIfLast_cases epochedOk
   swap
-  · rename_i inside
-    have same := nextSlot_epoch_of_inside sum inside
+  · have same := nextSlot_epoch_of_inside sum inside
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, slotAfter] at next
     omega
   -- The slot runs the epoch transition from the cached state, which keeps the registry.
@@ -1081,12 +1079,9 @@ private theorem partialsSame_advanceSlot (altair : .altair ≤ fork)
   intro electra
   obtain ⟨next, cached, epoched, -, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
   obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-  unfold epochIfLast at epochedOk
-  split at epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
   · exact partialsSame_processEpoch altair epochedOk electra
-  · simp only [pure, Except.pure, Except.ok.injEq] at epochedOk
-    subst epochedOk
-    rfl
+  · rfl
 
 /-- From Altair, advancing to a later slot keeps the queue of pending partial withdrawals. -/
 theorem processSlots_pendingPartialWithdrawals (altair : .altair ≤ fork) {slot : Slot}
