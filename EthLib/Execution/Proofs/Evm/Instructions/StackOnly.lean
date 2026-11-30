@@ -168,6 +168,29 @@ theorem keccak256Step_cons {evm : Evm fork Meter} {start size : U256} {rest : Li
       (extendMemory evm.memory.size [(start, size)]).cost) with _ | _ <;>
     simp [hc, bind, Except.bind, pure, Except.pure, Except.map, room]
 
+/-- After DUP succeeds, the state has updated gas and stack, and its PC advances by one. -/
+private theorem dupN_eq_ok {n : Fin 16} {evm after : Evm fork Meter}
+    (h : dupN n evm = .ok after) :
+    ∃ stack gas, after = advance { evm with gas, stack } := by
+  obtain ⟨_, hc, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨gas, -, rfl⟩ := chargeGas_eq_ok_iff_charge.mp hc
+  split at h <;> try contradiction
+  obtain ⟨_, hp, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨stack, -, hp⟩ := Base.bind_ok_iff.mp hp
+  cases hp
+  cases h
+  exact ⟨stack, gas, rfl⟩
+
+/-- After SWAP succeeds, the state has updated gas and stack, and its PC advances by one. -/
+private theorem swapN_eq_ok {n : Fin 16} {evm after : Evm fork Meter}
+    (h : swapN n evm = .ok after) :
+    ∃ stack gas, after = advance { evm with gas, stack } := by
+  obtain ⟨_, hc, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨gas, -, rfl⟩ := chargeGas_eq_ok_iff_charge.mp hc
+  split at h <;> try contradiction
+  split at h <;> cases h
+  exact ⟨_, gas, rfl⟩
+
 /-- Each stack instruction, and KECCAK256, keeps the message, state, substate and code. -/
 theorem stackOnlyStep_sameContext {op : Op}
     {step : Evm fork Meter → Except EvmError (Evm fork Meter)}
@@ -208,21 +231,11 @@ theorem stackOnlyStep_sameContext {op : Op}
     cases h
     exact ((chargeGas_sameContext h1).trans (pushWord_sameContext h2)).advance _
   case dup =>
-    obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · cases h
-    · obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact ((chargeGas_sameContext h1).trans (pushWord_sameContext h2)).advance
+    obtain ⟨_, _, rfl⟩ := dupN_eq_ok h
+    exact ⟨rfl, rfl, rfl, rfl⟩
   case swap =>
-    obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · split at h
-      · cases h
-      · cases h
-        have := chargeGas_sameContext h1
-        exact ⟨this.message, this.state, this.substate, this.code⟩
-    · cases h
+    obtain ⟨_, _, rfl⟩ := swapN_eq_ok h
+    exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- Each stack instruction, and KECCAK256, keeps the size of memory a multiple of 32. -/
 theorem size_stackOnlyStep_mod {op : Op}
@@ -279,19 +292,10 @@ theorem size_stackOnlyStep_mod {op : Op}
     cases h
     simp only [advance, memory_pushWord h2, memory_chargeGas h1]
   case dup =>
-    obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · cases h
-    · obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      simp only [advance, memory_pushWord h2, memory_chargeGas h1]
+    obtain ⟨_, _, rfl⟩ := dupN_eq_ok h
+    rfl
   case swap =>
-    obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-    split at h
-    · split at h
-      · cases h
-      · cases h
-        simp only [advance, memory_chargeGas h1]
-    · cases h
+    obtain ⟨_, _, rfl⟩ := swapN_eq_ok h
+    rfl
 
 end EthLib.Execution.Evm

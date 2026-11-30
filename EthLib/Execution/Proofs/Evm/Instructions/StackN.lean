@@ -132,7 +132,8 @@ theorem exchangeItems_isSome {stack : Stack} {i j : Nat} :
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
-private theorem swapnStep_update {evm after : Evm fork Meter} (h : swapnStep evm = .ok after) :
+/-- Successful SWAPN exchanges stack items, updates gas and advances the PC by two. -/
+private theorem swapnStep_eq_ok {evm after : Evm fork Meter} (h : swapnStep evm = .ok after) :
     ∃ n stack gas, exchangeItems evm.stack 0 n = some stack ∧
       after = advance { evm with gas, stack } 2 := by
   obtain ⟨_, hc, h⟩ := Base.bind_ok_iff.mp h
@@ -141,7 +142,8 @@ private theorem swapnStep_update {evm after : Evm fork Meter} (h : swapnStep evm
   split at h <;> cases h
   exact ⟨_, _, gas, ‹_›, rfl⟩
 
-private theorem exchangeStep_update {evm after : Evm fork Meter}
+/-- Successful EXCHANGE exchanges stack items, updates gas and advances the PC by two. -/
+private theorem exchangeStep_eq_ok {evm after : Evm fork Meter}
     (h : exchangeStep evm = .ok after) :
     ∃ n m stack gas, exchangeItems evm.stack n m = some stack ∧
       after = advance { evm with gas, stack } 2 := by
@@ -154,13 +156,13 @@ private theorem exchangeStep_update {evm after : Evm fork Meter}
 /-- SWAPN keeps the items of the stack, in another order. -/
 theorem swapnStep_perm {evm after : Evm fork Meter} (h : swapnStep evm = .ok after) :
     after.stack.val.Perm evm.stack.val := by
-  obtain ⟨_, _, _, hx, rfl⟩ := swapnStep_update h
+  obtain ⟨_, _, _, hx, rfl⟩ := swapnStep_eq_ok h
   exact exchangeItems_perm hx
 
 /-- EXCHANGE keeps the items of the stack, in another order. -/
 theorem exchangeStep_perm {evm after : Evm fork Meter} (h : exchangeStep evm = .ok after) :
     after.stack.val.Perm evm.stack.val := by
-  obtain ⟨_, _, _, _, hx, rfl⟩ := exchangeStep_update h
+  obtain ⟨_, _, _, _, hx, rfl⟩ := exchangeStep_eq_ok h
   exact exchangeItems_perm hx
 
 /-- SWAPN and EXCHANGE keep the number of items of the stack. -/
@@ -173,7 +175,8 @@ theorem exchangeStep_length {evm after : Evm fork Meter} (h : exchangeStep evm =
     after.stack.val.length = evm.stack.val.length :=
   (exchangeStep_perm h).length_eq
 
-private theorem dupnStep_update {evm after : Evm fork Meter} (h : dupnStep evm = .ok after) :
+/-- Successful DUPN pushes the selected item, updates gas and advances the PC by two. -/
+private theorem dupnStep_eq_ok {evm after : Evm fork Meter} (h : dupnStep evm = .ok after) :
     ∃ n x stack gas, decodeSingle (immediateByte evm.code evm.pc) = some n ∧
       evm.stack.val[n - 1]? = some x ∧ stack.val = x :: evm.stack.val ∧
       after = advance { evm with gas, stack } 2 := by
@@ -192,44 +195,44 @@ theorem dupnStep_stack {evm after : Evm fork Meter} {n : Nat}
     (hn : decodeSingle (immediateByte evm.code evm.pc) = some n)
     (h : dupnStep evm = .ok after) :
     ∃ x, evm.stack.val[n - 1]? = some x ∧ after.stack.val = x :: evm.stack.val := by
-  obtain ⟨_, x, _, _, hd, hx, hs, rfl⟩ := dupnStep_update h
+  obtain ⟨_, x, _, _, hd, hx, hs, rfl⟩ := dupnStep_eq_ok h
   cases Option.some.inj (hd.symm.trans hn)
   exact ⟨x, hx, hs⟩
 
 /-- DUPN keeps the message, the state, the substate and the code. -/
 theorem dupnStep_sameContext {evm after : Evm fork Meter} (h : dupnStep evm = .ok after) :
     SameContext evm after := by
-  obtain ⟨_, _, _, _, -, -, -, rfl⟩ := dupnStep_update h
+  obtain ⟨_, _, _, _, -, -, -, rfl⟩ := dupnStep_eq_ok h
   exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- SWAPN keeps the message, the state, the substate and the code. -/
 theorem swapnStep_sameContext {evm after : Evm fork Meter} (h : swapnStep evm = .ok after) :
     SameContext evm after := by
-  obtain ⟨_, _, _, -, rfl⟩ := swapnStep_update h
+  obtain ⟨_, _, _, -, rfl⟩ := swapnStep_eq_ok h
   exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- EXCHANGE keeps the message, the state, the substate and the code. -/
 theorem exchangeStep_sameContext {evm after : Evm fork Meter} (h : exchangeStep evm = .ok after) :
     SameContext evm after := by
-  obtain ⟨_, _, _, _, -, rfl⟩ := exchangeStep_update h
+  obtain ⟨_, _, _, _, -, rfl⟩ := exchangeStep_eq_ok h
   exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- DUPN keeps memory. -/
 theorem memory_dupnStep {evm after : Evm fork Meter} (h : dupnStep evm = .ok after) :
     after.memory = evm.memory := by
-  obtain ⟨_, _, _, _, -, -, -, rfl⟩ := dupnStep_update h
+  obtain ⟨_, _, _, _, -, -, -, rfl⟩ := dupnStep_eq_ok h
   rfl
 
 /-- SWAPN keeps memory. -/
 theorem memory_swapnStep {evm after : Evm fork Meter} (h : swapnStep evm = .ok after) :
     after.memory = evm.memory := by
-  obtain ⟨_, _, _, -, rfl⟩ := swapnStep_update h
+  obtain ⟨_, _, _, -, rfl⟩ := swapnStep_eq_ok h
   rfl
 
 /-- EXCHANGE keeps memory. -/
 theorem memory_exchangeStep {evm after : Evm fork Meter} (h : exchangeStep evm = .ok after) :
     after.memory = evm.memory := by
-  obtain ⟨_, _, _, _, -, rfl⟩ := exchangeStep_update h
+  obtain ⟨_, _, _, _, -, rfl⟩ := exchangeStep_eq_ok h
   rfl
 
 /-! ## The order of the failures -/
