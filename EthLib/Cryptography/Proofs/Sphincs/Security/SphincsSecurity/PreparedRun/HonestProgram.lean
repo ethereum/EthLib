@@ -6,9 +6,9 @@ public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.Prepar
 /-!
 # The honest reads of the game
 
-The adversary's draws and hash queries are raw queries, and so is the verification.
+From a prepared cache, the game reads honestly whenever its signer does.
 
-So the game reads only harmless inputs whenever its signer does.
+Key generation's tick, the adversary's draws and hash queries, and the verification are raw queries.
 -/
 
 @[expose] public section
@@ -28,18 +28,15 @@ variable (parameter : PublicParameter) (data : PublicData) {H : Type} [HonestRea
   (initial : HiddenOutside.Cache HashInput HashOutput) {A : Type}
   (model : HiddenRows.Model HashInput HashOutput A Coordinate)
 
-/-- A lifted hash computation makes no honest read. -/
-theorem honestOkFrom_liftM_hash {α : Type} (computation : OracleComp HashSpec α) :
-    HonestOkFrom tg initial model (liftM computation : OracleComp (CostSpec H) α) :=
-  honestOkFrom_of_allQueriesSatisfy tg initial model
-    (allQueriesSatisfy_liftM_hash _ (fun _ h => h) computation)
-
+/-- The verification of the forgery makes no honest read. -/
 theorem honestOkFrom_finishGame (L : QueryLog SigningSpec) (forgery : Forgery) :
     HonestOkFrom tg initial model (finishGame (H := H) parameter data L forgery) :=
   (honestOkFrom_liftM_hash tg initial model _).bind tg initial model fun _ =>
     honestOkFrom_pure tg initial model _
 
-/-- The rest of the game reads honestly when its signer does, on every message. -/
+/-- The rest of the game reads honestly when its signer does, on every message.
+
+The condition on the signer holds mid-run too, since every state of the run extends the cache. -/
 theorem honestOkFrom_advProgWith (sign : Message → OracleComp (CostSpec H) (Option Signature))
     (hsign : ∀ message, HonestOkFrom tg initial model (sign message)) :
     ∀ (M : OracleComp (OracleWorld + SigningSpec) Forgery) (L : QueryLog SigningSpec),
@@ -80,10 +77,11 @@ open Completeness SeedModel Assembly Reduce Internalize HiddenBridge
 attribute [local instance] sampleCellFintypeInst sampleCellDecEq hiddenTableSampleable
   highsSampleable remainingSampleable
 
-/-- From a prepared cache, the game against the sampled honest signer reads only harmless inputs.
+/-- From a prepared cache, the game against the sampled honest signer reads honestly.
 
 The targeting must leave every message-digest input untargeted. -/
-theorem honestOkFrom_honestCostGameX (tg : Targeting HashInput HashOutput Coordinate)
+theorem honestOkFrom_costGameXWith_honestSignCostSource
+    (tg : Targeting HashInput HashOutput Coordinate)
     (hmsg : ∀ x, ForsSigner.IsMsgInput x → tg.kind x = .none) (parameterOutput : HashOutput)
     (fixed : HiddenGraph.Table) (highs : CoordinateHighs) (remaining : RemainingOutputs)
     (steps : Message → Randomness)

@@ -52,6 +52,7 @@ noncomputable abbrev advProg (M : OracleComp (OracleWorld + SigningSpec) Forgery
     OracleComp CostSpec HiddenBridge.Outcome :=
   advProgWith parameter data (signCostSource parameter data) M L
 
+/-- The rest of the game runs the adversary's main computation from the empty log. -/
 theorem costRestXWith_eq (sign : Message → OracleComp (CostSpec H) (Option Signature))
     (adversary : Adversary) :
     HiddenBridge.costRestXWith sign parameter data adversary =

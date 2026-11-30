@@ -173,16 +173,19 @@ noncomputable def costGameXWith {H : Type}
   HiddenCost.tick Prefix.keygenHashCost
   costRestXWith sign parameter data adversary
 
+/-- The rest of the game against the counted signer, with its whole outcome. -/
 noncomputable abbrev costRestX (parameter : PublicParameter) (data : PublicData)
     (adversary : Adversary) :
     OracleComp CostSpec Outcome :=
   costRestXWith (signCostSource parameter data) parameter data adversary
 
+/-- The game against the counted signer, with its whole outcome. -/
 noncomputable abbrev costGameX (parameter : PublicParameter) (data : PublicData)
     (adversary : Adversary) :
     OracleComp CostSpec Outcome :=
   costGameXWith (signCostSource parameter data) parameter data adversary
 
+/-- The game is its whole outcome mapped to the win. -/
 theorem costGameWith_eq_map {H : Type}
     (sign : Message → OracleComp (GraphView.CostSpec H) (Option Signature))
     (parameter : PublicParameter) (data : PublicData) (adversary : Adversary) :
@@ -208,6 +211,7 @@ noncomputable abbrev richProgram (adversary : Adversary) (q : Nat) (parameter : 
     (data : PublicData) : OracleComp CostSpec (Option Outcome × List HiddenGraph.Coordinate) :=
   richProgramWith signCostSource adversary q parameter data
 
+/-- The capped game is the rich program mapped to the win. -/
 theorem cap_costGameWith_eq {H : Type}
     (sign : PublicParameter → PublicData → Message →
       OracleComp (GraphView.CostSpec H) (Option Signature))
