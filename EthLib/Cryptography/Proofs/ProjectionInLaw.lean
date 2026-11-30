@@ -2,6 +2,7 @@ module
 
 public import EthLib.Cryptography.Proofs.EvalDistEq
 public import VCVio.OracleComp.SimSemantics.StateT.Basic
+public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 
 /-!
 # Proofs: runs that project onto other runs in law
@@ -68,5 +69,13 @@ theorem bind_fst_evalDistEq {β γ : Type} {X : ProbComp (α × β)} {Y : ProbCo
 theorem prEvent_bind_assoc {β γ : Type} (mx : ProbComp β) (f : β → ProbComp γ) (q : γ → Prop) :
     Pr{let b ← mx; let c ← f b}[q c] = Pr{let c ← mx >>= f}[q c] := by
   simp [map_bind]
+
+/-- An event of the output has one chance with an auxiliary state beside the state, or without. -/
+theorem prEvent_extendState_run {Q : Type} (impl : QueryImpl spec (StateT σ₁ ProbComp))
+    (aux : (t : spec.Domain) → σ₁ → spec.Range t → σ₁ → Q → Q) (oa : OracleComp spec α) (s : σ₁)
+    (q : Q) (p : α → Prop) :
+    Pr{let z ← (simulateQ (impl.extendState aux) oa).run (s, q)}[p z.1] =
+      Pr{let a ← (simulateQ impl oa).run' s}[p a] := by
+  rw [← extendState_run'_eq impl aux oa s q, StateT.run'_eq, prEvent_map]
 
 end EthLib.Cryptography
