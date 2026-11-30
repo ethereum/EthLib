@@ -57,6 +57,11 @@ theorem rateLastBit_of_pad {msg : ByteArray} {β : List (BitVec 256 × BitVec 83
   simp only [RATE_256, Bool.or_eq_true, decide_eq_true_eq]
   exact Or.inr ⟨by omega, trivial⟩
 
+/-- No padded message ends with a block whose last rate bit is 0. -/
+theorem keccakPadding_lastBlockNotIn :
+    keccakPadding.LastBlockNotIn fun B => rateLastBit B = false :=
+  fun _ _ _ h hB => Bool.false_ne_true (hB.symm.trans (rateLastBit_of_pad h))
+
 /-! ## Overwriting is absorbing -/
 
 /-- Lane `i` after overwriting is lane `i` of `M` below `k`, and lane `i` of the state above. -/
