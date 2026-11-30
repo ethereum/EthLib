@@ -428,27 +428,40 @@ theorem checkCoversH_sound (H b k a K N : ℕ) (heavy : List H0.CoverW) :
 
 /-! ### Both routes -/
 
-set_option maxRecDepth 100000 in
-/-- The deterministic signer has 127 bits of classical security, from two checks.
+/-- The checks close a budget `Q ≥ 1` at `Q / 2^127`, given a bound of each route at `Q`.
 
-The small-route check holds at the end `qh` of the small budgets.
-
-The rate of its table is checked at `qh`.
-
-A checked chain of light covers, then heavy covers, starts at `qh + 1`.
-
-It reaches every budget `q` with `q + K < 2^127`.
-
-Here `K` is the key generation cost. -/
-theorem det_bitsFH (hb0 : 0 < keptHeight topLayer) (H b k a K N : ℕ) (hH : totalHeight = H)
+The bounded value `x` is at most 1, as a forgery chance is. -/
+theorem le_of_routes (H b k a K N : ℕ) (hH : totalHeight = H)
     (hb : subtreeHeight = b) (hk : forsTrees = k) (ha : forsHeight = a)
     (hK : Prefix.keygenHashCost = K) (hN : signatureLimit = N)
-    (qh : ℕ) (ρ : ℚ) (t : H0.PoisT) (o : H0.Opt) (on : H0.OptN) (hpt : H0.checkPT t = true)
-    (hrt : H0.checkRate H b N qh t = true) (ho : H0.checkOpt H b k a t o = true)
-    (hon : H0.checkOptN H k a t on = true)
+    (qh : ℕ) (ρ : ℚ) (o : H0.Opt) (on : H0.OptN)
     (hsmall : checkSmallF H b a N qh ρ o.cthr o.B ((2 ^ b * on.En : ℚ) / 2) = true)
-    (covers heavy : List H0.CoverW) (hcov : checkCoversH H b k a K N (qh + 1) covers heavy = true) :
-    HasClassicalSecurityBits 127 := by
+    (covers heavy : List H0.CoverW) (hcov : checkCoversH H b k a K N (qh + 1) covers heavy = true)
+    (Q : ℕ) (hQ1 : 1 ≤ Q) (x : ℝ≥0∞) (hx : x ≤ 1)
+    -- The small route bounds `x` at `Q`, for the numeric constants of its check.
+    (hsmallR : Q < 2 ^ 127 → Q - keygenCost ≤ qh → ∀ (ρ' : ℝ) (κ : ℚ),
+      Numeric ρ' (((Q - keygenCost : ℕ) : ℝ) / 2 ^ 128) → 0 ≤ κ → κ ≤ 1 →
+      2 - ρ' + ((Q - keygenCost : ℕ) : ℝ) / 2 ^ 128 +
+        (signatureLimit : ℝ) * (((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) ≤ (κ : ℝ) →
+      (o.cthr : ℝ) ≤ ρ' / 2 ^ 128 →
+      x ≤ smallMainFF ρ' Q o.B (κ * ((2 ^ b * on.En : ℚ) / 2)) +
+          smallFailF Q * (2 : ℝ≥0∞)⁻¹ ^ 201 +
+        2 * lam (H0.LmaxOf (Q - keygenCost)) 0 (Q - keygenCost) + 3 * ((Q : ℝ≥0∞) / 2 ^ 256))
+    -- The large route with a light cover bounds `x` at `Q`.
+    (hlightR : Q < 2 ^ 127 → keygenCost ≤ Q →
+      Q - keygenCost + 2 ^ 32 + (H0.scanM - 1) * H0.LmaxOf (Q - keygenCost) +
+        (2 * H0.scanM - 1) ≤ 2 ^ 128 →
+      (1 - budget 0 (Q - keygenCost)) + ((Q - keygenCost : ℕ) : ℝ≥0∞) *
+          startExcessO (H0.wbarOf (Q - keygenCost)) (baselineW (Q - keygenCost))
+            (Q - keygenCost) +
+          ((Q - keygenCost + keygenCost + signatureLimit : ℕ) : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 200 ≤
+        ((Q - keygenCost + keygenCost : ℕ) : ℝ≥0∞) / 2 ^ 127 →
+      x ≤ Q / 2 ^ 127)
+    -- Each checked heavy cover that contains `Q - K` bounds `x` at `Q`.
+    (hheavyR : Q < 2 ^ 127 → keygenCost ≤ Q → ∀ cover ∈ heavy, ∀ qs,
+      H0.checkCoverH H b k a K N qs cover = true → qs ≤ Q - keygenCost →
+      Q - keygenCost ≤ cover.qtop → x ≤ Q / 2 ^ 127) :
+    x ≤ Q / ((2 ^ 127 : ℕ) : ℝ≥0∞) := by
   obtain ⟨hnum, hqh, hN70, hcthr, hB, hc, hpayR, hcheck⟩ := checkSmallF_sound hsmall
   have hN70' : signatureLimit ≤ 2 ^ 70 := hN ▸ hN70
   set c : ℚ := (2 ^ b * on.En : ℚ) / 2 with hcdef
@@ -478,19 +491,19 @@ theorem det_bitsFH (hb0 : 0 < keptHeight topLayer) (H b k a K N : ℕ) (hH : tot
     refine le_of_eq_of_le ?_ hcheck
     ring
   have hkg : keygenCost = K := hK
-  intro q hq1 adversary hbound
-  by_cases hbig : 2 ^ 127 ≤ q
-  · refine le_trans (prEvent_le_one _) ?_
+  by_cases hbig : 2 ^ 127 ≤ Q
+  · refine le_trans hx ?_
     rw [ENNReal.le_div_iff_mul_le (Or.inl (by positivity)) (Or.inl (ENNReal.natCast_ne_top _)),
         one_mul]
     exact_mod_cast hbig
-  have hq127 : q < 2 ^ 127 := Nat.lt_of_not_le hbig
-  by_cases hs : q - keygenCost ≤ qh
-  · have hx : ((q - keygenCost : ℕ) : ℝ) / 2 ^ 128 ≤ (qh : ℝ) / 2 ^ 128 :=
+  have hQ127 : Q < 2 ^ 127 := Nat.lt_of_not_le hbig
+  have h127 : ((2 ^ 127 : ℕ) : ℝ≥0∞) = 2 ^ 127 := by rw [Nat.cast_pow, Nat.cast_ofNat]
+  by_cases hs : Q - keygenCost ≤ qh
+  · have hx' : ((Q - keygenCost : ℕ) : ℝ) / 2 ^ 128 ≤ (qh : ℝ) / 2 ^ 128 :=
       div_le_div_of_nonneg_right (Nat.cast_le.mpr hs) (by positivity)
-    have hnum' : Numeric (ρ : ℝ) (((q - keygenCost : ℕ) : ℝ) / 2 ^ 128) :=
-      numeric_monoF hnum hx (by positivity)
-    have hκq : 2 - (ρ : ℝ) + ((q - keygenCost : ℕ) : ℝ) / 2 ^ 128 +
+    have hnum' : Numeric (ρ : ℝ) (((Q - keygenCost : ℕ) : ℝ) / 2 ^ 128) :=
+      numeric_monoF hnum hx' (by positivity)
+    have hκq : 2 - (ρ : ℝ) + ((Q - keygenCost : ℕ) : ℝ) / 2 ^ 128 +
         (signatureLimit : ℝ) * (((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) ≤ (κ : ℝ) := by
       have he : (signatureLimit : ℝ) * (((2 : ℝ) ^ subtreeHeight * 2 ^ forsHeight)⁻¹) =
           (N : ℝ) / (2 ^ b * 2 ^ a) := by
@@ -498,33 +511,50 @@ theorem det_bitsFH (hb0 : 0 < keptHeight topLayer) (H b k a K N : ℕ) (hH : tot
         field_simp
       rw [hκR, he]
       linarith
-    refine le_trans (det_smallF hb0 adversary q hbound (by omega) (ρ : ℝ) hnum' κ hκ0 hκ1 hκq
-      H b k a N hH hb hk ha hN t o on hpt qh hrt hs ho hon hcthr) ?_
-    exact small_closeFF q qh hq1 hs hqh hN70' (ρ : ℝ) (by linarith [hnum.low]) o.B
+    refine le_trans (hsmallR hQ127 hs (ρ : ℝ) κ hnum' hκ0 hκ1 hκq hcthr) ?_
+    exact small_closeFF Q qh hQ1 hs hqh hN70' (ρ : ℝ) (by linarith [hnum.low]) o.B
         (κ * c) hB hc2 hcheck'
-  · have hKq : keygenCost ≤ q := by omega
-    have e1 : (q - keygenCost) + Prefix.keygenHashCost = q - keygenCost + keygenCost :=
-      rfl
-    rcases checkCoversH_sound H b k a K N heavy covers (qh + 1) hcov (q - keygenCost)
+  · have hKQ : keygenCost ≤ Q := by omega
+    rw [h127]
+    rcases checkCoversH_sound H b k a K N heavy covers (qh + 1) hcov (Q - keygenCost)
       (by omega) (by rw [← hkg]; omega) with ⟨cover, -, qs, hcv, hqs, hqt⟩ |
-          ⟨cover, -, qs, hcv, hqs, hqt⟩
-    · have hcovb := H0.h0W_bound_of_cover H b k a K N qs cover hcv hH hb hk ha hK hN
-        (q - keygenCost) hqs hqt
-      have hfairq := H0.fair_of_cover H b k a K N qs cover hcv hH hb (q - keygenCost) hqt
-      have h := det_largeW hb0 adversary q hbound hq127 hKq hfairq (by
-        rw [e1] at hcovb
-        exact hcovb)
-      refine le_trans h (le_of_eq ?_)
-      rw [Nat.cast_pow, Nat.cast_ofNat]
-    · have hcovb := H0.h0H_bound_of_cover H b k a K N qs cover hcv hH hb hk ha hK hN
-        (q - keygenCost) hqs hqt
-      have hfairq := H0.fair_of_coverH H b k a K N qs cover hcv hH hb (q - keygenCost) hqt
-      have h := det_largeH hb0 adversary q hbound hq127 hKq (H0.wbarH (q - keygenCost))
-        (H0.LmaxOf (q - keygenCost)) (H0.fair_ofH (q - keygenCost) hfairq)
-            (H0.lam_start_le (q - keygenCost)) (by
-        rw [e1] at hcovb
-        exact hcovb)
-      refine le_trans h (le_of_eq ?_)
-      rw [Nat.cast_pow, Nat.cast_ofNat]
+          ⟨cover, hcover, qs, hcv, hqs, hqt⟩
+    · exact hlightR hQ127 hKQ (H0.fair_of_cover H b k a K N qs cover hcv hH hb (Q - keygenCost) hqt)
+        (H0.h0W_bound_of_cover H b k a K N qs cover hcv hH hb hk ha hK hN (Q - keygenCost) hqs
+          hqt)
+    · exact hheavyR hQ127 hKQ cover hcover qs hcv hqs hqt
+
+/-- The deterministic signer has 127 bits of classical security, from two checks.
+
+The small-route check holds at the end `qh` of the small budgets.
+
+The rate of its table is checked at `qh`.
+
+A checked chain of light covers, then heavy covers, starts at `qh + 1`.
+
+It reaches every budget `q` with `q + K < 2^127`.
+
+Here `K` is the key generation cost. -/
+theorem det_bitsFH (hb0 : 0 < keptHeight topLayer) (H b k a K N : ℕ) (hH : totalHeight = H)
+    (hb : subtreeHeight = b) (hk : forsTrees = k) (ha : forsHeight = a)
+    (hK : Prefix.keygenHashCost = K) (hN : signatureLimit = N)
+    (qh : ℕ) (ρ : ℚ) (t : H0.PoisT) (o : H0.Opt) (on : H0.OptN) (hpt : H0.checkPT t = true)
+    (hrt : H0.checkRate H b N qh t = true) (ho : H0.checkOpt H b k a t o = true)
+    (hon : H0.checkOptN H k a t on = true)
+    (hsmall : checkSmallF H b a N qh ρ o.cthr o.B ((2 ^ b * on.En : ℚ) / 2) = true)
+    (covers heavy : List H0.CoverW) (hcov : checkCoversH H b k a K N (qh + 1) covers heavy = true) :
+    HasClassicalSecurityBits 127 := fun q hq1 adversary hbound =>
+  le_of_routes H b k a K N hH hb hk ha hK hN qh ρ o on hsmall covers heavy hcov q hq1 _
+    (prEvent_le_one _)
+    (fun hq hs ρ' κ hnum hκ0 hκ1 hκq hcthr => det_smallF hb0 adversary q hbound (by omega) ρ' hnum
+      κ hκ0 hκ1 hκq H b k a N hH hb hk ha hN t o on hpt qh hrt hs ho hon hcthr)
+    (fun hq hKq hfairq hH0 => det_largeW hb0 adversary q hbound hq hKq hfairq hH0)
+    fun hq hKq cover _ qs hcv hqs hqt =>
+      det_largeH hb0 adversary q hbound hq hKq (H0.wbarH (q - keygenCost))
+        (H0.LmaxOf (q - keygenCost))
+        (H0.fair_ofH (q - keygenCost) (H0.fair_of_coverH H b k a K N qs cover hcv hH hb
+          (q - keygenCost) hqt))
+        (H0.lam_start_le (q - keygenCost))
+        (H0.h0H_bound_of_cover H b k a K N qs cover hcv hH hb hk ha hK hN (q - keygenCost) hqs hqt)
 
 end SphincsSecurity.Security.ForsPotential
