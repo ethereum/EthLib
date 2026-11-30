@@ -28,15 +28,6 @@ variable {Dg E C Msg : Type}
 
 /-! ## The honest parts and the adversary -/
 
-/-- The duplex discipline of an honest part with duplexing calls, as in a game.
-
-The list `hist` holds the answers of the duplexing calls so far, the most recent first. -/
-def DuplexCallsRom {A : Type} (ok : List A → A → Prop) {α : Type} :
-    OracleComp (DuplexRomSpec Msg Dg A) α → List A → Prop
-  | .pure _, _ => True
-  | .liftBind (.inr (.inr x)) k, hist => ok hist x ∧ ∀ y, DuplexCallsRom ok (k y) (y :: hist)
-  | .liftBind _ k, hist => ∀ u, DuplexCallsRom ok (k u) hist
-
 /-- The calls of a computation with coins and the hash, as calls of a game. -/
 def romToGame {S : Type} : QueryImpl (RomSpec Msg Dg) (OracleComp (DuplexGameSpec S Msg Dg))
   | .inl n => liftM ((DuplexGameSpec S Msg Dg).query (.inl (.inl (.inl n))))

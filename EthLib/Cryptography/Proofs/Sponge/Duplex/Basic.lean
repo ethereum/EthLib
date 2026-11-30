@@ -130,6 +130,34 @@ def IsDuplexCall [XorOp Dg] [XorOp E] (iv : SpongeState Dg E C) (blocks : Dg × 
     (hist : List (SpongeState Dg E C)) (x : SpongeState Dg E C) : Prop :=
   ∃ y ∈ iv :: hist, ∃ B, blocks B ∧ x = absorb y B
 
+/-- A duplexing call allowed by some answers stays allowed when more answers come. -/
+theorem IsDuplexCall.of_subset [XorOp Dg] [XorOp E] {iv : SpongeState Dg E C}
+    {blocks : Dg × E → Prop} {hist hist' : List (SpongeState Dg E C)} {x : SpongeState Dg E C}
+    (hx : IsDuplexCall iv blocks hist x) (hs : hist ⊆ hist') : IsDuplexCall iv blocks hist' x := by
+  obtain ⟨y, hy, B, hB, rfl⟩ := hx
+  exact ⟨y, List.cons_subset_cons iv hs hy, B, hB, rfl⟩
+
+/-- **The duplex discipline with a postcondition**, for an honest part over the random oracles.
+
+The list `hist` holds the answers of the duplexing calls so far, the most recent first.
+
+On every run, each duplexing call `x` satisfies `ok hist x`.
+
+Each outcome `a` satisfies `Q a h`, where `h` holds the answers at the end of its run. -/
+def DuplexCallsRomP {A : Type} (ok : List A → A → Prop) {α : Type} :
+    OracleComp (DuplexRomSpec Msg Dg A) α → List A → (α → List A → Prop) → Prop
+  | .pure a, hist, Q => Q a hist
+  | .liftBind (.inr (.inr x)) k, hist, Q =>
+    ok hist x ∧ ∀ y, DuplexCallsRomP ok (k y) (y :: hist) Q
+  | .liftBind _ k, hist, Q => ∀ u, DuplexCallsRomP ok (k u) hist Q
+
+/-- The duplex discipline of an honest part over the random oracles, with no postcondition.
+
+The list `hist` holds the answers of the duplexing calls so far, the most recent first. -/
+abbrev DuplexCallsRom {A : Type} (ok : List A → A → Prop) {α : Type}
+    (X : OracleComp (DuplexRomSpec Msg Dg A) α) (hist : List A) : Prop :=
+  DuplexCallsRomP ok X hist fun _ _ => True
+
 /-! ## The two worlds -/
 
 /-- The real world of a game with duplexing calls, over a uniform permutation. -/
