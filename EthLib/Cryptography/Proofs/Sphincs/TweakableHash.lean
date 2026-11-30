@@ -12,7 +12,7 @@ So two calls hash the same bytes only when they are the same call.
 
 With the address proofs, distinct call sites of one key never hash the same input.
 
-`Trunc_n` keeps the first `n` bytes of the hash, in order.
+With a hash `f`, a call is the first `n` bytes of `f` on the bytes of `PK.seed | ADRS | M`.
 -/
 
 @[expose] public section
@@ -52,5 +52,46 @@ theorem toList_trunc {k r : Nat} (x : Vector UInt8 k) (h : r ≤ k) :
   · simp [Nat.min_eq_left h]
   · intro i hi _
     simp
+
+/-! ## The hash of a call -/
+
+/-- The scheme's `H` is Keccak-256 over Keccak-f[1600], in the identity monad.
+
+With another permutation in place of Keccak-f[1600], the same sponge gives the hash of a model. -/
+theorem hashId_eq_keccak256With :
+    hashId = Hash.Keccak.keccak256With (fun S => pure (Hash.Keccak.keccakF S)) :=
+  rfl
+
+/-- A hash input is `PK.seed`, then the address, then the payload. -/
+theorem thInput_eq_append (pkSeed : PkSeed) (adrs : Adrs) (payload : ByteArray) :
+    thInput pkSeed adrs payload = packBytes pkSeed ++ packBytes adrs ++ payload :=
+  rfl
+
+/-- The bytes of `PK.seed | ADRS | M`: the 16 of `PK.seed`, the 32 of `ADRS`, then those of `M`. -/
+theorem toList_data_thInput (pkSeed : PkSeed) (adrs : Adrs) (payload : ByteArray) :
+    (thInput pkSeed adrs payload).data.toList
+      = pkSeed.toList ++ adrs.toList ++ payload.data.toList := by
+  simp only [thInput, ByteArray.data_append, Array.toList_append]
+  rfl
+
+/-- The bytes of `n` digests, joined in order. -/
+theorem toList_data_packDigests {n : Nat} (ds : Vector Digest n) :
+    (packDigests ds).data.toList = ds.toList.flatMap Vector.toList := by
+  rcases ds with ⟨arr, h⟩
+  simp only [packDigests, packBytes, Vector.flatten, Vector.toList, Array.toList_flatten,
+    Array.toList_map, List.flatMap, List.map_map, Function.comp_def]
+  rfl
+
+/-- `Th(PK.seed, ADRS, M)` with a hash `f` is the first 16 bytes of `f` on `PK.seed | ADRS | M`. -/
+theorem th_run (f : ByteArray → Vector UInt8 32) (pkSeed : PkSeed) (adrs : Adrs)
+    (payload : ByteArray) :
+    (th (pureHash f) pkSeed adrs payload).run = trunc N (f (thInput pkSeed adrs payload)) :=
+  rfl
+
+/-- `PRF(PK.seed, SK.seed, ADRS)` is the tweakable hash of `SK.seed` at `ADRS`. -/
+theorem prf_eq_th {m : Type → Type} [Monad m] (H : ByteArray → m (Vector UInt8 32))
+    (pkSeed : PkSeed) (skSeed : Seed) (adrs : Adrs) :
+    prf H pkSeed skSeed adrs = th H pkSeed adrs (packBytes skSeed) :=
+  rfl
 
 end EthLib.Cryptography.Sphincs

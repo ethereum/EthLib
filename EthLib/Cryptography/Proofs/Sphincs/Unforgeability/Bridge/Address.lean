@@ -48,7 +48,7 @@ theorem toList_encodeAdrs_fieldBytes (layer : UInt32) (tree : UInt64)
     List.append_assoc]
 
 /-- The address of a call of a key, for any type and words, is the model's. -/
-theorem toList_adrs (type : AdrsType) (layer : Layer) (tree keyPair word2 word3 : Nat) :
+theorem toList_adrs_fieldBytes (type : AdrsType) (layer : Layer) (tree keyPair word2 word3 : Nat) :
     (adrs type layer tree keyPair word2 word3).toList
       = fieldBytes (tweakFields type.code.toNat layer.toNat (tree % 2 ^ 64) keyPair word2
           word3) := by
@@ -97,7 +97,7 @@ theorem toList_keyAdrs (type : AdrsType) (lay : SphincsSecurity.Layer)
   -- A tree of the model is below `2^26`, so its 64-bit word holds it.
   have htree : tree.val % 2 ^ 64 = tree.val :=
     Nat.mod_eq_of_lt (tree.isLt.trans_le (Nat.pow_le_pow_right (by decide) (by decide)))
-  rw [keyAdrs, toList_adrs, SphincsSecurity.treeFields, ← toNat_layerOf]
+  rw [keyAdrs, toList_adrs_fieldBytes, SphincsSecurity.treeFields, ← toNat_layerOf]
   simp only [keyOf, htree]
 
 theorem toList_adrsPrf (lay : SphincsSecurity.Layer) (tree : SphincsSecurity.TreeIndex)
@@ -151,7 +151,7 @@ theorem toList_forsAdrs (type : AdrsType) (index : SphincsSecurity.Index) (z j :
     rw [Nat.shiftRight_eq_div_pow]
     exact Nat.mod_eq_of_lt ((Nat.div_le_self _ _).trans_lt
       (index.isLt.trans_le (Nat.pow_le_pow_right (by decide) (by decide))))
-  rw [keyAdrs, toList_adrs]
+  rw [keyAdrs, toList_adrs_fieldBytes]
   simp only [OtsKey.ofIndex, Layer.below, Layer.height, Nat.zero_add, LOWER_HEIGHT,
     Nat.shiftRight_zero]
   rw [htree]

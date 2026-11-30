@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, each leanSPHINCS hash call unfolds to one hash of an explicit byte list, as the leanXMSS calls do.
+  `Sphincs.th_run` (`Cryptography/Proofs/Sphincs/TweakableHash.lean`) gives a tweakable hash as the first 16 bytes of the hash of `PK.seed | ADRS | M`, and `Sphincs.toList_data_thInput` lists those bytes.
+  `Sphincs.toList_adrs` (`Cryptography/Proofs/Sphincs/Address.lean`) lists an address as its six big-endian words.
+  `Sphincs.hMsg_run` and `Sphincs.toList_data_hMsgInput` (`Cryptography/Proofs/Sphincs/Digest.lean`) give the message digest as the first 34 bytes of two hashes of 84 listed bytes.
+
 - In Lean, `EthLib.Consensus.reads_of_getForkchoiceStore` (`Consensus/Proofs/ForkChoice/Store.lean`) states the three steps that a successful `getForkchoiceStore` passes.
   The anchor state hashes to the state root of the anchor block, and the anchor block hashes to some root.
   The time of the anchor slot also computes without error.
@@ -1440,6 +1445,8 @@ Not yet released.
   No statement changes.
 
 ### Changes that break callers
+
+- In Lean, `Sphincs.Unforgeability.Bridge.toList_adrs` is `Sphincs.Unforgeability.Bridge.toList_adrs_fieldBytes` (`Cryptography/Proofs/Sphincs/Unforgeability/Bridge/Address.lean`), since `Sphincs.toList_adrs` now lists the plain bytes of an address.
 
 - In Lean, the two Keccak-256 calls of the leanSPHINCS message digest are definitions of the specification (`Cryptography/Sphincs/Digest.lean`).
   `Sphincs.hMsgInput` is the 84 bytes that call `i` hashes, and `Sphincs.hMsgCalls` returns both 32-byte outputs, call 0 first.
