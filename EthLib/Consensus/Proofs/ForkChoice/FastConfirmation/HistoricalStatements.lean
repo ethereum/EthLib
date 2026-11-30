@@ -97,7 +97,7 @@ def AssignmentWindowAgreement (last : Nat) : Prop :=
     ∀ v ∈ J, v ∈ participants ↔ ∃ slot committeeIndex, first ≤ slot ∧ slot ≤ finish ∧
       assignment.committee v slot = some committeeIndex
 
-/-- Each later successful window read also succeeds with the source state's weights and boost.
+/-- Each later successful window weight read also succeeds with the source state's weights.
 
 With positive `SLOTS_PER_EPOCH`, only a member missing from the source, or overflow, breaks it. -/
 def SourceWindowReads (call last : Nat) (source : BeaconState preset fork) : Prop :=
@@ -108,9 +108,9 @@ def SourceWindowReads (call last : Nat) (source : BeaconState preset fork) : Pro
     ((e.world k).state w).checkpointState ((e.world k).state w).justifiedCheckpoint = .ok state →
     ((e.world k).state w).computeCommitteeWeightBetweenSlots head.root state first finish =
       .ok maximum →
-    ∃ sourceMaximum sourceScore,
+    ∃ sourceMaximum,
       ((e.world k).state w).computeCommitteeWeightBetweenSlots head.root source first finish =
-        .ok sourceMaximum ∧ computeProposerScore config source = .ok sourceScore
+        .ok sourceMaximum
 
 /-- Honest stores have current epochs within the approved horizon. -/
 def HonestStoreEpochsBounded (horizon : Epoch) (last : Nat) : Prop :=

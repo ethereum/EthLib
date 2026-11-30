@@ -4365,13 +4365,12 @@ Each such occurrence leaves out at most that voter's balance.
 Let the maximum seed lookahead be at least two epochs, as on mainnet.
 Then the parent's state already sets that activation epoch, so the head's branch activates the voter too.
 
-`SourceWindowReads` assumes two reads in the caller's source state.
-Each later window weight that a receiver computes with its own balances must also compute with the source state's.
-The source state's proposer score must also compute.
+`SourceWindowReads` assumes that each later window weight a receiver computes with its own balances also computes with the caller's source balances.
+The confirming call's successful safety threshold supplies the source state's proposer score.
 A window that holds no whole epoch reads the validator record of each member in the source state.
 It sums the balances of the members active there.
 One way the premise fails is such a member that the source state does not hold, such as a validator deposited after it.
-The reads also fail on Gwei overflow, in the window's total or in the proposer score.
+The weight read also fails on Gwei overflow in the window's total.
 With positive `SLOTS_PER_EPOCH`, it holds, barring overflow, when every member of each such window is in the source state.
 
 `ReceiverWindowExitsNear` asks the exit bound only of receivers within two epochs of the parent, where every step reads it.

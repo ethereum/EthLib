@@ -2547,12 +2547,10 @@ public theorem Execution.source_surplus_or_historical_evidence_with [DecidablePr
   obtain ⟨-, firstNat⟩ := addChecked_ok_iff.mp firstOk
   simp only [UInt64.toNat_one] at receiverLastLe receiverLastNat lastLe lastNat firstNat
   have finishLt : receiverLast < current := UInt64.lt_iff_toNat_lt.mpr (by omega)
-  obtain ⟨sourceMaximum, sourceScore, sourceMaximumOk, sourceScoreOk⟩ :=
+  obtain ⟨sourceMaximum, sourceMaximumOk⟩ :=
     sourceReads w receiver k receiverHead state current first receiverLast receiverMaximum
       (by rw [atTime]; exact callerTime) receiverTime receiverHeadOk currentOk finishLt stateOk
       receiverMaximumOk
-  have scoreEq : sourceScore = boost := Except.ok.inj (sourceScoreOk.symm.trans boostOk)
-  subst scoreEq
   -- Each remaining alternative is a disjunct of the conclusion.
   by_cases alternative : receiverStore.isAncestor
       ⟨receiverStore.justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
@@ -2561,8 +2559,8 @@ public theorem Execution.source_surplus_or_historical_evidence_with [DecidablePr
     · exact .inl justified
     · exact .inr (.inr (.inl collision))
   obtain ⟨notJustified, notCollision⟩ := not_or.mp alternative
-  refine .inr (.inl ⟨receiverMaximum, sourceMaximum, sourceScore, receiverMaximumOk,
-    sourceMaximumOk, sourceScoreOk, ?_⟩)
+  refine .inr (.inl ⟨receiverMaximum, sourceMaximum, boost, receiverMaximumOk,
+    sourceMaximumOk, boostOk, ?_⟩)
   -- Results with an alternative reduce to their main part.
   have main : ∀ {X : Prop}, (X ∨ receiverStore.isAncestor
       ⟨receiverStore.justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true) ∨

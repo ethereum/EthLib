@@ -1462,6 +1462,18 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `SourceWindowReads` requires only the committee weight in the caller's source state.
+  For each later window, return `⟨weight, weightOk⟩` instead of `⟨weight, score, weightOk, scoreOk⟩`.
+  The confirming call supplies the proposer score. The surplus conclusion still includes its value and read.
+  This weakens the source-read premise of `Execution.source_surplus_or_historical_evidence_with`,
+  `Execution.source_surplus_or_historical_evidence`, `Execution.isAncestor_getHead_of_historical_anchor_with`,
+  `Execution.isAncestor_getHead_of_historical_anchor`, `Execution.honestHeadsCover_of_viableAt`,
+  `Execution.honestHeadsCover_of_historical_anchor`, `Execution.honestHeadsCover_of_signed_justification`,
+  `Execution.honestHeadsCover_of_byzantine_bound`, `Execution.honestHeadsCover_of_checked_call` and `Execution.rootViable_of_checked_call`.
+  The same change to the first conjunct of `CallObligations` weakens the premise of `ConfirmedCalls.walk_inputs`,
+  `ConfirmedCalls.walk_holds`, `ConfirmedCalls.walkMembers_cover`, `Execution.callInvariant_of_run`,
+  `Execution.confirmedRoot_covers` and `Execution.confirmedWalk_end_on_honest_heads`.
+
 - In Lean, `XmssSecurity.Bridge.lift_hash_romImpl` is `XmssSecurity.lift_hash_romImpl`, next to the random-oracle semantics in `Cryptography/Proofs/Xmss/Security/XmssSecurity/Proof/RandomizedStatement.lean`.
   The proofs of the bounded signing loops now rewrite a lifted sign attempt with it.
   A caller inside `XmssSecurity.Bridge` still finds it by its short name.
