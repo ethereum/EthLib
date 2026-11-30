@@ -46,6 +46,11 @@ def State.equivFn : State ≃ (Fin 25 → UInt64) where
 @[simp] theorem laneIndex_val (x y : Fin 5) : (laneIndex x y).val = x.val + 5 * y.val :=
   rfl
 
+/-- Lane `i` of the state built from `f` is `f (i mod 5) (i / 5)`. -/
+@[simp] theorem State.get_ofLanes (f : Fin 5 → Fin 5 → UInt64) (i : Fin 25) :
+    (State.ofLanes f).get i = f ⟨i.val % 5, by omega⟩ ⟨i.val / 5, by omega⟩ :=
+  State.get_ofFn _ i
+
 /-- Lane `(x, y)` is lane `x + 5y`. -/
 theorem State.lane_eq_get (A : State) (x y : Fin 5) : A.lane x y = A.get (laneIndex x y) :=
   rfl
