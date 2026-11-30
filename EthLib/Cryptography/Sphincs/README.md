@@ -22,7 +22,7 @@ Verification costs at most 515 Keccak-f[1600] permutations.
 ## Source
 
 The hash layout is that of [FIPS 205](https://doi.org/10.6028/NIST.FIPS.205).
-It takes the 32-byte address of §4.2, the hash inputs of §11.1, the digest split of Algorithm 19 and the signature of §9.
+It takes the 32-byte address of §4.2, the hash inputs of §11.1, the digest split of Algorithm 19 and the order of the signature of §9.
 The parameters are those of the layered key of `2^30` in §1 of the note [`leanSPHINCS.tex`](https://github.com/TomWambsgans/sphincs.art/blob/1538d0a97845c3b771088f09561ddf7607b560a1/leanSPHINCS.tex), at commit `1538d0a97845c3b771088f09561ddf7607b560a1` of `TomWambsgans/sphincs.art`.
 That section also fixes WOTS+C, the hash truncated to 16 bytes, and the signature size of 7740 bytes.
 
@@ -34,7 +34,7 @@ For example:
 - One more address type, for the WOTS+C encoding (`Address.lean`).
 - The hash is Keccak-256 truncated to 16 bytes, and `H_msg` is MGF1 of [RFC 8017](https://www.rfc-editor.org/rfc/rfc8017) on it (`TweakableHash.lean`, `Digest.lean`).
 - `PK.seed` and `SK.prf` derive from `SK.seed` (`KeyGen.lean`).
-- Each layer's counter comes before its chain values in a signature (`Serialization.lean`).
+- Each layer of a signature starts with its WOTS+C counter, four bytes that FIPS 205's format does not have, before its chain values (`Serialization.lean`).
 
 The known answer of an independent implementation is a test vector here, as [Test vectors](#test-vectors) describes, and not a source of rules.
 
@@ -49,10 +49,10 @@ Each file cites the parts of FIPS 205 and of the note that it follows:
 - `Tree.lean`: the trees of FIPS 205 §6, built on the shared [Merkle trees](../Merkle/).
 - `Fors.lean`: FORS of FIPS 205 §8, on the same Merkle trees.
 - `Digest.lean`: `PRF_msg` of FIPS 205 Algorithm 22, `H_msg` as MGF1 of RFC 8017, and the digest split of Algorithm 19.
-- `KeyGen.lean`: key generation, FIPS 205 Algorithm 18.
-- `Sign.lean`: signing, FIPS 205 Algorithm 19.
-- `Verify.lean`: verification, FIPS 205 Algorithm 20.
-- `Serialization.lean`: the public key and signature of FIPS 205 §9.1 and §9.2.
+- `KeyGen.lean`: key generation, after FIPS 205 Algorithm 18, with `PK.seed` and `SK.prf` derived from `SK.seed`.
+- `Sign.lean`: signing, after FIPS 205 Algorithm 19, with a WOTS+C counter search on each layer.
+- `Verify.lean`: verification, after FIPS 205 Algorithm 20, with WOTS+C on each layer.
+- `Serialization.lean`: the public key of FIPS 205 §9.1, and the order of the signature of §9.2, with each layer's four-byte counter added.
 
 Keccak-256 is [FIPS 202](https://csrc.nist.gov/pubs/fips/202/final) with Keccak's original padding (`EthLib/Cryptography/Hash/Keccak.lean`).
 Every integer on the wire is big-endian, as in FIPS 205: the address words, the counters of `H_msg` and of the encoding, and the digest fields.
