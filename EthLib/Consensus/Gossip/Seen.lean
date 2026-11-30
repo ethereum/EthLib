@@ -92,12 +92,22 @@ namespace Store
 
 variable {preset : Preset} {fork : Fork} (config : Config) (store : Store preset fork)
 
+/-- Whether a slot starts after the clock plus the maximum gossip disparity.
+
+Before genesis, every slot is in the future of that adjusted clock. -/
+def isFutureSlot (slot : Slot) (currentTimeMs : UInt64) : Except ForkChoiceError Bool := do
+  let latest ← (addChecked currentTimeMs config.MAXIMUM_GOSSIP_CLOCK_DISPARITY).mapError .arith
+  if latest < store.genesisTimeMs then return true
+  let current ← (computeSlotAtTimeMs config store.genesisTimeMs latest).mapError .arith
+  return current < slot
+
 /-- Whether an epoch starts after the current one, by the clock.
 
-A time before genesis, or one that leaves the 64-bit range, is an error. -/
+Before genesis, every epoch is in the future of the clock plus the maximum gossip disparity. -/
 def isFutureEpoch (epoch : Epoch) (currentTimeMs : UInt64) : Except ForkChoiceError Bool := do
   -- Let `t` be the clock plus `MAXIMUM_GOSSIP_CLOCK_DISPARITY`, since the clock may run ahead.
   let latest ← (addChecked currentTimeMs config.MAXIMUM_GOSSIP_CLOCK_DISPARITY).mapError .arith
+  if latest < store.genesisTimeMs then return true
   -- The epoch is after the epoch of the slot at the time `t`.
   let slot ← (computeSlotAtTimeMs config store.genesisTimeMs latest).mapError .arith
   return computeEpochAtSlot preset slot < epoch
@@ -112,10 +122,8 @@ def isWithinSlotRange (slot : Slot) (slotRange currentTimeMs : UInt64) :
   -- The range runs from the start of slot `s` to the start of slot `s + r + 1`.
   --
   -- So it ends with the end of slot `s + r`, and the clock may be off by `d` at both ends.
-  let start ← (computeTimeAtSlotMs config store.genesisTimeMs slot).mapError .arith
-  let latest ← (addChecked currentTimeMs config.MAXIMUM_GOSSIP_CLOCK_DISPARITY).mapError .arith
   -- False when `t + d` is before the start of slot `s`.
-  if latest < start then return false
+  if ← store.isFutureSlot config slot currentTimeMs then return false
   let after ← (addChecked slot slotRange >>= (addChecked · 1)).mapError .arith
   let stop ← (computeTimeAtSlotMs config store.genesisTimeMs after).mapError .arith
   let earliest ← (addChecked stop config.MAXIMUM_GOSSIP_CLOCK_DISPARITY).mapError .arith
@@ -127,19 +135,11 @@ def isCurrentSlot (slot : Slot) (currentTimeMs : UInt64) : Except ForkChoiceErro
   -- The range of the slot alone, a count of 0.
   store.isWithinSlotRange config slot 0 currentTimeMs
 
-/-- Whether a slot starts after the clock, which may run ahead by the maximum gossip disparity.
-
-A time or a slot that leaves the 64-bit range is an error. -/
-def isFutureSlot (slot : Slot) (currentTimeMs : UInt64) : Except ForkChoiceError Bool := do
-  -- The clock plus `MAXIMUM_GOSSIP_CLOCK_DISPARITY` is before the start of the slot.
-  let start ← (computeTimeAtSlotMs config store.genesisTimeMs slot).mapError .arith
-  let latest ← (addChecked currentTimeMs config.MAXIMUM_GOSSIP_CLOCK_DISPARITY).mapError .arith
-  return latest < start
-
 /-- Whether a slot started more than the maximum gossip clock disparity before the clock.
 
 A time or a slot that leaves the 64-bit range is an error. -/
 def isPastSlot (slot : Slot) (currentTimeMs : UInt64) : Except ForkChoiceError Bool := do
+  if ← store.isFutureSlot config slot currentTimeMs then return false
   -- The start of the slot plus `MAXIMUM_GOSSIP_CLOCK_DISPARITY` is before the clock.
   let start ← (computeTimeAtSlotMs config store.genesisTimeMs slot).mapError .arith
   let latest ← (addChecked start config.MAXIMUM_GOSSIP_CLOCK_DISPARITY).mapError .arith

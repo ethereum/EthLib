@@ -1467,6 +1467,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- The gossip clock checks no longer convert a future message slot to milliseconds.
+  For example, block gossip can now return `IGNORE` instead of an overflow when the start time of the block's slot does not fit in 64 bits.
+  `Store.isFutureEpoch` returns true instead of an underflow when the clock plus the maximum gossip disparity is before genesis.
+
 - In Lean, `EthLib.Cryptography.HashSig.le_snd_of_mem_support_run_romImpl` moves to `Cryptography/Proofs/RandomOracleWithCoins.lean` from `Cryptography/Proofs/HashSig/Interchange.lean`, as `EthLib.Cryptography.le_snd_of_mem_support_run_romImpl`, with its statement.
   A caller imports that module, and inside `EthLib.Cryptography` it finds the theorem by its short name.
 
