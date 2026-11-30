@@ -49,6 +49,21 @@ variable (parameter : PublicParameter) (data : PublicData)
 /-- No signing request so far was for the message. -/
 def MsgLive (L : QueryLog SigningSpec) (m : Message) : Prop := ∀ entry ∈ L, entry.1 ≠ m
 
+/-- For every unsigned message, the cached index blocks plus the budget are at most the total. -/
+def CountInvL (Qtot : ℕ) (L : QueryLog SigningSpec) (s : State) (budget : ℕ) : Prop :=
+  ∀ m, MsgLive L m → cachedCount parameter data m s + budget ≤ Qtot
+
+theorem countInvL_of_countInv {Qtot : ℕ} {L : QueryLog SigningSpec} {s : State} {budget : ℕ}
+    (h : CountInv parameter data Qtot s budget) : CountInvL parameter data Qtot L s budget :=
+  fun m _ => h m
+
+/-- The count invariant holds for a total of the number of randomizers plus the budget. -/
+theorem countInv_card (s : State) (budget : ℕ) :
+    CountInv parameter data (Fintype.card Randomness + budget) s budget := fun m => by
+  have h : cachedCount parameter data m s ≤ Fintype.card Randomness :=
+    (Finset.card_filter_le _ _).trans Finset.card_univ.le
+  omega
+
 /-- The listed messages that were not signed: their groups are in the future. -/
 noncomputable def live (L : QueryLog SigningSpec) (Ms : List Message) : List Message :=
   Ms.filter fun m => decide (MsgLive L m)
@@ -784,20 +799,21 @@ variable (parameter : PublicParameter) (data : PublicData) (w b0 : ℝ≥0∞)
   (Qtot Lmax : ℕ) {A : Type} (tg : Targeting HashInput HashOutput Coordinate)
   (initial : HiddenOutside.Cache HashInput HashOutput)
       (model : HiddenRows.Model HashInput HashOutput A Coordinate)
+  {H : Type} [HonestReads H HashInput]
 
 /-- A program whose final value is paid by the potential and the baseline payments. -/
-def GoodO (L : QueryLog SigningSpec) (prog : OracleComp CostSpec HiddenBridge.Outcome) : Prop :=
+def GoodO (L : QueryLog SigningSpec) (prog : OracleComp (CostSpec H) HiddenBridge.Outcome) : Prop :=
   ∀ budget (s : State) (P : List Pair) (Ms : List Message) (d : Multiset View)
       (R : List Coordinate),
     Prepared initial s → PInv parameter data s P → MInv parameter data s Ms → DInv R d →
-      CountInv parameter data Qtot s budget →
+      CountInvL parameter data Qtot L s budget →
       ∑' out, Pr{let x ← interp tg initial model prog budget s}[x = out] *
           finalValue parameter data tg initial R out ≤
         potO parameter data w b0 Fail tg initial Lmax s P Ms L d budget +
           b0 * expectedFlagged tg initial model prog budget s
 
 /-- The final value is at most one in the mean. -/
-theorem final_le_one (prog : OracleComp CostSpec HiddenBridge.Outcome) (budget : ℕ) (s : State)
+theorem final_le_one (prog : OracleComp (CostSpec H) HiddenBridge.Outcome) (budget : ℕ) (s : State)
     (R : List Coordinate) :
     ∑' out, Pr{let x ← interp tg initial model prog budget s}[x = out] *
         finalValue parameter data tg initial R out ≤ 1 := by
@@ -814,10 +830,10 @@ theorem final_le_one (prog : OracleComp CostSpec HiddenBridge.Outcome) (budget :
     _ ≤ 1 := by simp only [mul_one]; exact (OracleComp.tsum_prEvent_le_one _)
 
 theorem goodO_draw (L : QueryLog SigningSpec) (draw : ℕ)
-    (next : Fin (draw + 1) → OracleComp CostSpec HiddenBridge.Outcome)
+    (next : Fin (draw + 1) → OracleComp (CostSpec H) HiddenBridge.Outcome)
     (h : ∀ v, GoodO parameter data w b0 Fail Qtot Lmax tg initial model L (next v)) :
     GoodO parameter data w b0 Fail Qtot Lmax tg initial model L
-      (liftM (CostSpec.query (.inl (.inl draw))) >>= next) := by
+      (liftM ((CostSpec H).query (.inl (.inl draw))) >>= next) := by
   intro budget s P Ms d R hprep hP hM hD hC
   unfold expectedFlagged
   rw [interp_draw, OracleComp.tsum_prEvent_bind_mul, OracleComp.tsum_prEvent_bind_mul]
@@ -853,13 +869,13 @@ theorem forsCover_mono (parameter : PublicParameter) (root : Digest)
 /-- A new pair: one of its blocks is read fresh, and the others are presampled. -/
 theorem new_pair_boundO {Cmax : ℕ} (hfair : FairS w Cmax Lmax) (hQ : Qtot ≤ Cmax)
     (L : QueryLog SigningSpec)
-    (next : HashOutput → OracleComp CostSpec HiddenBridge.Outcome)
+    (next : HashOutput → OracleComp (CostSpec H) HiddenBridge.Outcome)
     (h : ∀ v, GoodO parameter data w b0 Fail Qtot Lmax tg initial model L (next v))
     (budget : ℕ) (hb : 1 ≤ budget) (s : State) (P : List Pair) (Ms : List Message)
     (d : Multiset View)
     (R : List Coordinate) (hprep : Prepared initial s) (hP : PInv parameter data s P)
     (hM : MInv parameter data s Ms) (hD : DInv R d)
-    (hC : CountInv parameter data Qtot s budget) (p : Pair) (c : DigestCall)
+    (hC : CountInvL parameter data Qtot L s budget) (p : Pair) (c : DigestCall)
     (hkind : ∀ call, tg.kind (pblk parameter data p call) = .none)
     (hp0 : s.cache (pblk parameter data p firstCall) = none) :
     ∑' v, Pr{let x ← ($ᵗ HashOutput : ProbComp HashOutput)}[x = v] *
@@ -930,11 +946,13 @@ theorem new_pair_boundO {Cmax : ℕ} (hfair : FairS w Cmax Lmax) (hQ : Qtot ≤ 
     by_contra hlt
     exact hcap (one_le_lam (by omega) budget)
   have hrate : MsgLive L p.1 → Rate parameter data w s p.1 := fun hlive =>
-    rate_of_fair hfair s p.1 (by have := hC p.1; omega) (le_trans (landedCount_le hP L hlive) hlen)
-  have hC2 : ∀ a, CountInv parameter data Qtot (withPair parameter data s p a) (budget - 1) := by
-    intro a m
+    rate_of_fair hfair s p.1 (by have := hC p.1 hlive; omega)
+      (le_trans (landedCount_le hP L hlive) hlen)
+  have hC2 : ∀ a, CountInvL parameter data Qtot L (withPair parameter data s p a)
+      (budget - 1) := by
+    intro a m hm
     have h1 := count_withPair (parameter := parameter) (data := data) m s p a
-    have h2 := hC m
+    have h2 := hC m hm
     omega
   have hone : ∀ u, ∑' out, Pr{let x ← (interp tg initial model (next (u c)) (budget - 1)
         (withPair parameter data s p u))}[x = out] * finalValue parameter data tg initial R out ≤
@@ -1006,10 +1024,10 @@ theorem goodO_ordinary (hparse : ∀ p call, model.parse (pblk parameter data p 
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     {Cmax : ℕ} (hfair : FairS w Cmax Lmax) (hQ : Qtot ≤ Cmax) (L : QueryLog SigningSpec)
     (x : HashInput)
-    (next : HashOutput → OracleComp CostSpec HiddenBridge.Outcome)
+    (next : HashOutput → OracleComp (CostSpec H) HiddenBridge.Outcome)
     (h : ∀ v, GoodO parameter data w b0 Fail Qtot Lmax tg initial model L (next v)) :
     GoodO parameter data w b0 Fail Qtot Lmax tg initial model L
-      (liftM (CostSpec.query (.inl (.inr (.inl x)))) >>= next) := by
+      (liftM ((CostSpec H).query (.inl (.inr (.inl x)))) >>= next) := by
   intro budget s P Ms d R hprep hP hM hD hC
   by_cases hb : 1 ≤ budget
   swap
@@ -1026,7 +1044,7 @@ theorem goodO_ordinary (hparse : ∀ p call, model.parse (pblk parameter data p 
     rw [readOutside_fresh _ s (hfresh c), OracleComp.tsum_prEvent_map_mul,
         OracleComp.tsum_prEvent_map_mul]
     have hpay :
-        (pays (H := Empty) tg initial s (.inl (.inr (.inl (pblk parameter data p c)))) : ℝ≥0∞) =
+        (pays (H := H) tg initial s (.inl (.inr (.inl (pblk parameter data p c)))) : ℝ≥0∞) =
         if Realized tg initial s then 0 else 1 := by
       by_cases hr : Realized tg initial s <;> simp [pays, hdigest p c, hr]
     rw [hpay]
@@ -1047,13 +1065,13 @@ theorem goodO_ordinary (hparse : ∀ p call, model.parse (pblk parameter data p 
             have hland : ∀ q, LandedIn parameter data s q → ∀ call,
                 r.2.cache (pblk parameter data q call) = s.cache (pblk parameter data q call) :=
               fun q hq call => landed_blocks hext hP hq call
-            have hcnt : CountInv parameter data Qtot r.2 (budget - 1) := by
-              intro m
+            have hcnt : CountInvL parameter data Qtot L r.2 (budget - 1) := by
+              intro m hm
               have h1 : cachedCount parameter data m r.2 ≤ cachedCount parameter data m s + 1 := by
                 rw [cachedCount_eq, cachedCount_eq]
                 exact costStep_card_le model _ (.inl (.inr (.inl x))) s r
                     (by rw [costStep_ordinary]; exact hr)
-              have h2 := hC m
+              have h2 := hC m hm
               omega
             refine le_trans (h r.1 (budget - 1) r.2 P Ms d R
               (fun i o hi => hext.1 i o (hprep i o hi)) hP' (minv_blocks hblocks hM) hD hcnt)
@@ -1071,7 +1089,8 @@ theorem goodO_ordinary (hparse : ∀ p call, model.parse (pblk parameter data p 
 
 A FORS cover with no decided hit is paid by the potential. -/
 theorem goodO_pure (hw : w ≤ 1) (L : QueryLog SigningSpec) (forgery : Forgery) (verified : Bool) :
-    GoodO parameter data w b0 Fail Qtot Lmax tg initial model L (pure (forgery, L, verified)) := by
+    GoodO parameter data w b0 Fail Qtot Lmax tg initial model L
+      (pure (forgery, L, verified) : OracleComp (CostSpec H) _) := by
   intro budget s P Ms d R hprep hP hM hD hC
   rw [interp_pure, OracleComp.tsum_prEvent_pure_mul]
   refine le_trans ?_ le_self_add
@@ -1128,10 +1147,10 @@ theorem goodO_liftHash (hparse : ∀ p call, model.parse (pblk parameter data p 
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     {Cmax : ℕ} (hfair : FairS w Cmax Lmax) (hQ : Qtot ≤ Cmax) (L : QueryLog SigningSpec) {α : Type}
     (computation : OracleComp HashSpec α)
-    (next : α → OracleComp CostSpec HiddenBridge.Outcome)
+    (next : α → OracleComp (CostSpec H) HiddenBridge.Outcome)
     (h : ∀ a, GoodO parameter data w b0 Fail Qtot Lmax tg initial model L (next a)) :
     GoodO parameter data w b0 Fail Qtot Lmax tg initial model L
-      ((liftM computation : OracleComp CostSpec α) >>= next) := by
+      ((liftM computation : OracleComp (CostSpec H) α) >>= next) := by
   induction computation using OracleComp.inductionOn with
   | pure value => simpa only [liftM_pure, pure_bind] using h value
   | query_bind query rest ih =>
@@ -1167,6 +1186,23 @@ theorem other_message_keptS (budget : ℕ) (s : State)
     exact hq (congrArg Prod.fst
       (pblk_injective parameter data
         (show pblk parameter data q call = pblk parameter data (m, ρ) call' from h)).1)
+
+/-- A counted signing run on a message keeps the count invariant of the other unsigned messages. -/
+theorem countInvL_sign {L : QueryLog SigningSpec} {s : State} {budget bi : ℕ}
+    (r : Option Signature) (hC : CountInvL parameter data Qtot L s budget)
+    (out : Run HashInput Coordinate (Option Signature) × State)
+    (hout : out ∈ support (interp tg initial model (signCostSource parameter data m) bi s)) :
+    CountInvL parameter data Qtot (L ++ [⟨m, r⟩]) out.2 budget := by
+  intro m' hm'
+  have hne : m' ≠ m := fun he =>
+    hm' ⟨m, r⟩ (List.mem_append_right _ (List.mem_singleton_self _)) he.symm
+  have hkeep : cachedCount parameter data m' out.2 = cachedCount parameter data m' s := by
+    unfold cachedCount
+    refine congrArg Finset.card (Finset.filter_congr fun ρ _ => ?_)
+    exact Iff.of_eq (congrArg (· ≠ none)
+      (other_message_keptS tg initial model bi s out hout (m', ρ) hne firstCall))
+  have := hC m' fun e he => hm' e (List.mem_append_left _ he)
+  omega
 
 /-- The invariants of the state still hold after a signing call. -/
 theorem sign_paramsS (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
@@ -1507,6 +1543,17 @@ noncomputable def canonO (n k : ℕ) (out : Run HashInput Coordinate (Option Sig
 
 variable {parameter data w b0 Fail m s P Ms L d}
 
+/-- The bound for one outcome depends only on its result and its state. -/
+theorem canonO_congr {out out' : Run HashInput Coordinate (Option Signature) × State}
+    (h1 : out.1.1 = out'.1.1) (h2 : out.2 = out'.2) {n k : ℕ} :
+    canonO parameter data w b0 Fail m s P Ms L d n k out =
+      canonO parameter data w b0 Fail m s P Ms L d n k out' := by
+  obtain ⟨⟨a, b, c, e⟩, st⟩ := out
+  obtain ⟨⟨a', b', c', e'⟩, st'⟩ := out'
+  simp only at h1 h2
+  subst h1 h2
+  rfl
+
 theorem freshNewWeight_ge {out : Run HashInput Coordinate (Option Signature) × State}
     {r : Option Signature}
     (hres : out.1.1 = some r) {ρ : Randomness} {u : DigestCall → HashOutput}
@@ -1576,13 +1623,13 @@ theorem sign_pointO (hparse : ∀ p call, model.parse (pblk parameter data p cal
     (hfail : ∀ ρ digest budget (s1 : State), Prepared initial s1 →
       ∀ out ∈ support (interp tg initial model (finishRest parameter data m ρ digest) budget s1),
         out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fail)
-    (hw : w ≤ 1) (budget : ℕ) (s : State) (P : List Pair) (Ms : List Message)
+    (hw : w ≤ 1) (bi budget : ℕ) (s : State) (P : List Pair) (Ms : List Message)
     (L : QueryLog SigningSpec)
     (d : Multiset View) (R : List Coordinate) (hprep : Prepared initial s)
     (hP : PInv parameter data s P)
-    (hM : MInv parameter data s Ms) (hD : DInv R d) (hC : CountInv parameter data Qtot s budget)
+    (hM : MInv parameter data s Ms) (hD : DInv R d) (hC : CountInv parameter data Qtot s bi)
     (out : Run HashInput Coordinate (Option Signature) × State)
-    (hout : out ∈ support (interp tg initial model (signCostSource parameter data m) budget s))
+    (hout : out ∈ support (interp tg initial model (signCostSource parameter data m) bi s))
     (r : Option Signature) (hr : out.1.1 = some r) {k' : ℕ} (hk : k' ≤ budget) :
     (if Realized tg initial out.2 ∨ signatureLimit <
         (L ++ [⟨m, r⟩] : QueryLog SigningSpec).length then 0
@@ -1593,12 +1640,12 @@ theorem sign_pointO (hparse : ∀ p call, model.parse (pblk parameter data p cal
       if Realized tg initial s ∨ signatureLimit ≤ L.length then 0
       else canonO parameter data w b0 Fail m s P Ms L d
           (signatureLimit - (L.length + 1)) budget out := by
-  obtain ⟨_, hP', _, _, _, hview⟩ := sign_paramsS tg initial model Fail Qtot hparse hfail budget
+  obtain ⟨_, hP', _, _, _, hview⟩ := sign_paramsS tg initial model Fail Qtot hparse hfail bi
     s P Ms d R hprep hP hM hD hC out hout r hr
-  have hext := interp_extends tg initial model _ budget s out hout
+  have hext := interp_extends tg initial model _ bi s out hout
   have hpost := source_post tg initial model parameter data m
       (fun ρ call => hparse (m, ρ) call) Fail hfail
-    budget s hprep out hout r hr
+    bi s hprep out hout r hr
   have hshape := sign_shape parameter data Fail m hpost out rfl hr
   by_cases hcase : Realized tg initial out.2 ∨ signatureLimit <
       (L ++ [⟨m, r⟩] : QueryLog SigningSpec).length
@@ -1649,7 +1696,7 @@ theorem sign_pointO (hparse : ∀ p call, model.parse (pblk parameter data p cal
       · unfold candValueO
         rw [hview q hq]
         refine post_term_leO tg initial model parameter data w Fail m hw
-            (witness_props _) hparse hfail budget s Ms L d
+            (witness_props _) hparse hfail bi s Ms L d
           hprep out hout r hr (· = q) (fun sig hsig _ heq => ?_) n hk
         subst hsig
         exact not_unsigned_signed (m := m) (L := L) (by rw [heq]; exact hU')
@@ -1659,17 +1706,17 @@ theorem sign_pointO (hparse : ∀ p call, model.parse (pblk parameter data p cal
     refine mul_le_mul' (by exact_mod_cast hk) (add_le_add ?_ le_rfl)
     unfold hValueO
     exact post_term_leO tg initial model parameter data w Fail m hw
-        (excess_props b0) hparse hfail budget s Ms L d
+        (excess_props b0) hparse hfail bi s Ms L d
       hprep out hout r hr (fun _ => False) (fun _ _ _ h => h) n hk
 
 /-- The signing step in expectation, for a message signed for the first time. -/
 theorem sign_expectO (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
-    (budget : ℕ) (s : State) (P : List Pair) (Ms : List Message)
+    (bi budget : ℕ) (s : State) (P : List Pair) (Ms : List Message)
     (L : QueryLog SigningSpec) (hm : MsgLive L m) (d : Multiset View)
     (hM : MInv parameter data s Ms)
     (hinv : PairInv parameter data m s) :
-    ∑' out, Pr{let x ← interp tg initial model (signCostSource parameter data m) budget s}[x =
+    ∑' out, Pr{let x ← interp tg initial model (signCostSource parameter data m) bi s}[x =
         out] *
         (if Realized tg initial s ∨ signatureLimit ≤ L.length then 0
           else canonO parameter data w b0 Fail m s P Ms L d
@@ -1692,15 +1739,15 @@ theorem sign_expectO (hparse : ∀ p call, model.parse (pblk parameter data p ca
   have hkind' : ∀ ρ call, tg.kind (GraphView.pblk parameter data m ρ call) = .none :=
     fun ρ call => hkind (m, ρ) call
   have hmass : ∑' out, Pr{let x ← interp tg initial model
-                            (signCostSource parameter data m) budget s}[x = out] ≤ 1 :=
+                            (signCostSource parameter data m) bi s}[x = out] ≤ 1 :=
     (OracleComp.tsum_prEvent_le_one _)
   have hFN : ∑' out, Pr{let x ← interp tg initial model
-                          (signCostSource parameter data m) budget s}[x = out] *
+                          (signCostSource parameter data m) bi s}[x = out] *
       freshNewWeight parameter data m s (fun v => if v.1 ∈ Fail then 1 else 0) out ≤
           failMass Fail :=
-    fresh_expectO tg initial model hparse' hkind' hinv _ budget
+    fresh_expectO tg initial model hparse' hkind' hinv _ bi
   have hT : ∀ q ∈ P, ∑' out, Pr{let x ← interp tg initial model
-                                  (signCostSource parameter data m) budget s}[x = out] *
+                                  (signCostSource parameter data m) bi s}[x = out] *
       (if Unsigned L q then (if (pview parameter data s q).1 ∈ Fail then 1 else
         creations Finset.univ landing (fun J => upperO parameter data w m s n d
             (witnessFn (pview parameter data s q))
@@ -1712,16 +1759,16 @@ theorem sign_expectO (hparse : ∀ p call, model.parse (pblk parameter data p ca
     · rw [ENNReal.tsum_mul_right, mul_one]; exact hmass
     · unfold candValueO
       rw [termO_eq_cons hm hM]
-      exact term_expectO tg initial model hparse' hkind' hinv (witness_props _) _ _ budget budget
+      exact term_expectO tg initial model hparse' hkind' hinv (witness_props _) _ _ bi budget
     · simp
   have hH : ∑' out, Pr{let x ← interp tg initial model
-                         (signCostSource parameter data m) budget s}[x = out] *
+                         (signCostSource parameter data m) bi s}[x = out] *
       creations Finset.univ landing (fun J => upperO parameter data w m s n d (excess b0)
         (restMsgs m L Ms) (fun _ => False) out J) budget [] ≤ hValueO parameter data w b0 s Ms L d
             (n + 1) budget := by
     unfold hValueO
     rw [termO_eq_cons hm hM]
-    exact term_expectO tg initial model hparse' hkind' hinv (excess_props b0) _ _ budget budget
+    exact term_expectO tg initial model hparse' hkind' hinv (excess_props b0) _ _ bi budget
   unfold canonO coreO
   simp only [mul_add, tsum_add]
   rw [tsum_list_sum]
@@ -1747,6 +1794,7 @@ theorem goodO_sign (Lmax : ℕ) (hparse : ∀ p call, model.parse (pblk paramete
     GoodO parameter data w b0 Fail Qtot Lmax tg initial model L
         (signCostSource parameter data m >>= next) := by
   intro budget s P Ms d R hprep hP hM hD hC
+  have hC0 := countInv_card parameter data s budget
   set sign := signCostSource parameter data m with hsign
   set ℓ := (livePairs L P).length with hℓ
   set cont : Run HashInput Coordinate (Option Signature) × State → ℝ≥0∞ := fun o1 =>
@@ -1767,13 +1815,17 @@ theorem goodO_sign (Lmax : ℕ) (hparse : ∀ p call, model.parse (pblk paramete
         exact bot_le
     | some r =>
         rw [interpThen_some tg initial model next budget o1 r hres, OracleComp.tsum_prEvent_map_mul]
-        obtain ⟨hprep', hP', hM', hD', hC', _⟩ :=
-            sign_paramsS tg initial model Fail Qtot hparse (hfail m)
-          budget s P Ms d R hprep hP hM hD hC o1 ho1 r hres
+        obtain ⟨hprep', hP', hM', hD', -, -⟩ :=
+            sign_paramsS tg initial model Fail _ hparse (hfail m)
+          budget s P Ms d R hprep hP hM hD hC0 o1 ho1 r hres
+        have hC' : CountInvL parameter data Qtot (L ++ [⟨m, r⟩]) o1.2
+            (budget - traceCost o1.1.2.2.1) := fun m' hm' =>
+          le_trans (Nat.add_le_add_left (Nat.sub_le _ _) _)
+            (countInvL_sign tg initial model Qtot r hC o1 ho1 m' hm')
         have hIH := h r (budget - traceCost o1.1.2.2.1) o1.2 _ _ _ _ hprep' hP' hM' hD' hC'
-        have hpot := sign_pointO tg initial model parameter data w b0 Fail Qtot m hparse
+        have hpot := sign_pointO tg initial model parameter data w b0 Fail _ m hparse
             (hfail m) hw
-          budget s P Ms L d R hprep hP hM hD hC o1 ho1 r hres
+          budget budget s P Ms L d R hprep hP hM hD hC0 o1 ho1 r hres
           (Nat.sub_le budget (traceCost o1.1.2.2.1))
         have hlam : lam Lmax (livePairs (L ++ [⟨m, r⟩])
             (newPairs parameter data m s o1.2 ++ P)).length
@@ -1835,8 +1887,8 @@ theorem goodO_sign (Lmax : ℕ) (hparse : ∀ p call, model.parse (pblk paramete
         unfold potO
         refine add_le_add (add_le_add ?_
             (mul_le_of_le_one_left' (OracleComp.tsum_prEvent_le_one _))) (mul_le_mul_right hflag _)
-        exact sign_expectO tg initial model parameter data w b0 Fail m hparse hkind budget s P Ms L
-            hm d hM
+        exact sign_expectO tg initial model parameter data w b0 Fail m hparse hkind budget budget s
+            P Ms L hm d hM
           (pairInv_of_pinv hP m)
 
 end SignPointMainO

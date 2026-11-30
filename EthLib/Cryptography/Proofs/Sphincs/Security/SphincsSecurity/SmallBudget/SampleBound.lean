@@ -195,7 +195,8 @@ theorem sample_boundF (hb : 0 < keptHeight topLayer) (adversary : Adversary)
         hfail hfair hQ ((internalize adversary).main ⟨data.root, param⟩) [] hnr' q' start [] [] 0 []
         (start_prepared prepared.2 known) (start_pinv param data prepared.2 hclean known)
         (start_minv param data prepared.2 hclean known)
-        (fun _ _ _ _ h => by cases h) (start_count param data prepared.2 hclean known q')
+        (fun _ _ _ _ h => by cases h)
+        (countInvL_of_countInv param data (start_count param data prepared.2 hclean known q'))
       have hval : startExcessO wbar b0 q' ≤ ENNReal.ofReal (o.B : ℝ) :=
         H0.startExcessO_le_opt H b k a N qtop t o hrt hpt ho hHH hbb hkk haa hNN q' hqtop b0
             (ENNReal.ofReal_le_ofReal hcthr)

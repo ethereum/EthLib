@@ -783,9 +783,9 @@ theorem goodW_ordinary (hparse : ∀ p call, model.parse (pblk parameter data p 
 theorem goodW_pure (hw : w ≤ 1) (L : QueryLog SigningSpec) (forgery : Forgery) (verified : Bool) :
     GoodW parameter data w b0 Fail Qtot Lmax tg initial model L (pure (forgery, L, verified)) := by
   intro budget s P Ms d R hprep hP hM hD hC
-  have h := goodO_pure parameter data w b0 Fail Qtot Lmax tg initial model hw L forgery verified
-      budget s P Ms d R
-    hprep hP hM hD hC
+  have h := goodO_pure (H := Empty) parameter data w b0 Fail Qtot Lmax tg initial model hw L
+      forgery verified budget s P Ms d R
+    hprep hP hM hD (countInvL_of_countInv parameter data hC)
   have hflag : expectedFlagged tg initial model
       (pure (forgery, L, verified) : OracleComp CostSpec _) budget s = 0 := by
     unfold expectedFlagged
@@ -854,7 +854,7 @@ theorem goodW_sign (hparse : ∀ p call, model.parse (pblk parameter data p call
         have hIH := h r (budget - traceCost o1.1.2.2.1) o1.2 _ _ _ _ hprep' hP' hM' hD' hC'
         have hpot := sign_pointO tg initial model parameter data w b0 Fail Qtot m hparse
             (hfail m) hw
-          budget s P Ms L d R hprep hP hM hD hC o1 ho1 r hres
+          budget budget s P Ms L d R hprep hP hM hD hC o1 ho1 r hres
               (Nat.sub_le budget (traceCost o1.1.2.2.1))
         have hlam : lam Lmax (livePairs (L ++ [⟨m, r⟩])
             (newPairs parameter data m s o1.2 ++ P)).length
