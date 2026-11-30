@@ -1,11 +1,13 @@
 """The EVM precompiled contracts of every fork, by address."""
 
+from typing import Final
+
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
 from ethlib.errors import PrecompileError
 
-ADDRESSES = (
+ADDRESSES: Final = (
     0x01,
     0x02,
     0x03,

@@ -1,6 +1,7 @@
 """The messages of the eth capability of devp2p."""
 
 from collections.abc import Sequence
+from typing import Final
 
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
@@ -8,24 +9,24 @@ from ethlib.cryptography import _native
 from ethlib.errors import EthWireError
 
 # The message IDs within the capability.
-STATUS = 0x00
-NEW_BLOCK_HASHES = 0x01
-GET_BLOCK_HEADERS = 0x03
-BLOCK_HEADERS = 0x04
-GET_BLOCK_BODIES = 0x05
-BLOCK_BODIES = 0x06
-NEW_BLOCK = 0x07
-TRANSACTIONS = 0x02
-NEW_POOLED_TRANSACTION_HASHES = 0x08
-GET_POOLED_TRANSACTIONS = 0x09
-POOLED_TRANSACTIONS = 0x0A
-GET_RECEIPTS = 0x0F
-RECEIPTS = 0x10
-GET_BLOCK_ACCESS_LISTS = 0x12
-BLOCK_ACCESS_LISTS = 0x13
-GET_CELLS = 0x14
-CELLS = 0x15
-BLOCK_RANGE_UPDATE = 0x11
+STATUS: Final = 0x00
+NEW_BLOCK_HASHES: Final = 0x01
+GET_BLOCK_HEADERS: Final = 0x03
+BLOCK_HEADERS: Final = 0x04
+GET_BLOCK_BODIES: Final = 0x05
+BLOCK_BODIES: Final = 0x06
+NEW_BLOCK: Final = 0x07
+TRANSACTIONS: Final = 0x02
+NEW_POOLED_TRANSACTION_HASHES: Final = 0x08
+GET_POOLED_TRANSACTIONS: Final = 0x09
+POOLED_TRANSACTIONS: Final = 0x0A
+GET_RECEIPTS: Final = 0x0F
+RECEIPTS: Final = 0x10
+GET_BLOCK_ACCESS_LISTS: Final = 0x12
+BLOCK_ACCESS_LISTS: Final = 0x13
+GET_CELLS: Final = 0x14
+CELLS: Final = 0x15
+BLOCK_RANGE_UPDATE: Final = 0x11
 
 
 def decode_message(version: int, message_id: int, data: bytes) -> bytes:
@@ -115,5 +116,6 @@ __all__ = [
     "decode_message",
     "receipts_match",
     "session",
+    "snap",
     "wire_hash",
 ]

@@ -14,3 +14,10 @@ def encode(value: int) -> bytes:
 def decode(data: bytes) -> int:
     """The value that the bytes encode; anything but one minimal varint raises VarintError."""
     return _native.varint_decode(data)
+
+
+__all__ = [
+    "VarintError",
+    "decode",
+    "encode",
+]

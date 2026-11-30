@@ -393,6 +393,27 @@ def rlpItemAlias : PythonAlias := ⟨rlpTypesModule, "Item",
   "An RLP item: a byte string, or a list of items.",
   "bytes | list['Item']"⟩
 
+/-- The module of the aliases that the whole package shares. -/
+def packageTypesModule : String := "ethlib._types"
+
+/-- The Python type of a JSON value. -/
+def jsonValueAlias : PythonAlias := ⟨packageTypesModule, "JsonValue",
+  "A JSON value, as `json.loads` gives it.",
+  "bool | int | float | str | list['JsonValue'] | dict[str, 'JsonValue'] | None"⟩
+
+/-- The module of the Engine API aliases. -/
+def engineTypesModule : String := "ethlib.engine._types"
+
+/-- The Python type of the name of a payload status. -/
+def enginePayloadStatusNameAlias : PythonAlias := ⟨engineTypesModule, "PayloadStatusName",
+  "The status of a payload, as the Engine API writes it.",
+  "Literal['VALID', 'INVALID', 'SYNCING', 'ACCEPTED', 'INVALID_BLOCK_HASH']"⟩
+
+/-- The Python type of the name of a payload status that a forkchoice update answers. -/
+def engineForkchoiceStatusNameAlias : PythonAlias := ⟨engineTypesModule, "ForkchoiceStatusName",
+  "The status of a payload in the response to a forkchoice update.",
+  "Literal['VALID', 'INVALID', 'SYNCING']"⟩
+
 /-- Every Python type that the generator writes, in the order of definition. -/
 def pythonTypes : List PythonType := [.alias noiseCipherAlias, .alias noiseStateAlias,
   .alias noiseRemoteAlias, .alias noiseLibp2pAlias, .alias noiseIdentityAlias,
@@ -411,7 +432,8 @@ def pythonTypes : List PythonType := [.alias noiseCipherAlias, .alias noiseState
   .record discv5RegconfirmationRecord, .record discv5TopicqueryRecord,
   .record discv5TopicnodesRecord, .alias discv5MessageAlias, .record discv5ChallengeRecord,
   .record discv5OpenedHandshakeRecord, .alias rpcSignedCodeAlias, .alias rpcBlockTagAlias,
-  .alias rpcBlockParamAlias, .alias rlpItemAlias]
+  .alias rpcBlockParamAlias, .alias rlpItemAlias, .alias jsonValueAlias,
+  .alias enginePayloadStatusNameAlias, .alias engineForkchoiceStatusNameAlias]
 
 /-- The types as plain data: module, name, comment, then the alias type or the record. -/
 def pythonTypesData :
@@ -2405,10 +2427,11 @@ def bindings : List Binding := [
       "tuple[list[Any] | None, str | None, int | None, bool]",
     [], some "EngineError"⟩,
   ⟨"engine_read_payload_status", `EthLib.Engine.Exports.readPayloadStatusExport,
-    "(status: dict[str, Any]) -> tuple[str, bytes | None, str | None]",
+    "(status: dict[str, Any]) -> tuple[PayloadStatusName, bytes | None, str | None]",
     [`EthLib.Engine.EngineError], some "EngineError"⟩,
   ⟨"engine_read_forkchoice_response", `EthLib.Engine.Exports.readForkchoiceResponseExport,
-    "(response: dict[str, Any]) -> tuple[str, bytes | None, str | None, bytes | None]",
+    "(response: dict[str, Any]) -> " ++
+      "tuple[ForkchoiceStatusName, bytes | None, str | None, bytes | None]",
     [`EthLib.Engine.EngineError], some "EngineError"⟩,
   ⟨"engine_read_get_payload_result", `EthLib.Engine.Exports.readGetPayloadResultExport,
     "(method: str, fork: str, result: dict[str, Any]) -> dict[str, Any]",

@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from typing import get_args
 
 import pytest
 
@@ -132,3 +133,22 @@ def test_unrestricted_status(name: str) -> None:
     assert engine.read_payload_status({"status": name}) == (name, None, None)
     with raises(engine.EngineError, _INVALID + '"payloadStatus: not a status of the method"'):
         engine.read_forkchoice_response({"payloadStatus": {"status": name}, "payloadId": None})
+
+
+def test_status_names_are_those_of_the_engine_api() -> None:
+    """The status types hold the names of the Engine API, and the forkchoice type three of them."""
+    # The enums of PayloadStatusV1 and RestrictedPayloadStatusV1 of the Engine API.
+    #
+    # Repository: ethereum/execution-apis
+    # Commit: 166e334c73d96ffce916ea84e97addbcd8b3727a
+    # File: src/engine/openrpc/schemas/payload.yaml
+    payload = {"VALID", "INVALID", "SYNCING", "ACCEPTED", "INVALID_BLOCK_HASH"}
+    forkchoice = {"VALID", "INVALID", "SYNCING"}
+    assert set(get_args(engine.PayloadStatusName)) == payload
+    assert set(get_args(engine.ForkchoiceStatusName)) == forkchoice
+
+
+@pytest.mark.parametrize("name", get_args(engine.PayloadStatusName))
+def test_status_name_type(name: str) -> None:
+    """Each name that the status type admits decodes to itself."""
+    assert engine.read_payload_status({"status": name}) == (name, None, None)

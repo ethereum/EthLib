@@ -2005,7 +2005,7 @@ def get_validator_signature(
     )
 
 
-def get_aggregate_signature(name: str, fork: str, attestations: list) -> bytes:
+def get_aggregate_signature(name: str, fork: str, attestations: Sequence[bytes]) -> bytes:
     """The 96-byte aggregate of the signatures of attestations given as SSZ bytes."""
     return _native.consensus_get_aggregate_signature(name, fork, attestations)
 
@@ -2057,14 +2057,14 @@ def construct_single_attestation(
 
 
 def construct_aggregate(
-    name: str, fork: str, state: bytes, data: bytes, attestations: list
+    name: str, fork: str, state: bytes, data: bytes, attestations: Sequence[bytes]
 ) -> bytes:
     """Before Electra, the aggregate of the attestations that vote for some data, as SSZ bytes."""
     return _native.consensus_construct_aggregate(name, fork, state, data, attestations)
 
 
 def construct_aggregate_of_single_attestations(
-    name: str, fork: str, state: bytes, data: bytes, committee_index: int, singles: list
+    name: str, fork: str, state: bytes, data: bytes, committee_index: int, singles: Sequence[bytes]
 ) -> bytes:
     """From Electra, the aggregate of the single attestations of a committee, as SSZ bytes."""
     return _native.consensus_construct_aggregate_of_single_attestations(
@@ -2079,7 +2079,7 @@ def construct_sync_committee_contribution(
     committee: bytes,
     block_root: bytes,
     subcommittee_index: int,
-    messages: list,
+    messages: Sequence[bytes],
 ) -> bytes:
     """From Altair, the contribution of a subcommittee from its messages, as SSZ bytes."""
     return _native.consensus_construct_sync_committee_contribution(
@@ -2162,7 +2162,12 @@ def is_execution_block(name: str, fork: str, block: bytes) -> bool:
 
 
 def is_optimistic_candidate_block(
-    name: str, fork: str, blocks: list, current_slot: int, block: bytes, safe_slots: int = 128
+    name: str,
+    fork: str,
+    blocks: Sequence[bytes],
+    current_slot: int,
+    block: bytes,
+    safe_slots: int = 128,
 ) -> bool:
     """From Bellatrix, whether a block may be imported optimistically, given the known blocks."""
     return _native.consensus_is_optimistic_candidate_block(
@@ -2302,17 +2307,19 @@ def compute_new_state_root(
     return _native.consensus_compute_new_state_root(name, fork, state, block, config, verify)
 
 
-def compute_on_chain_aggregate(name: str, fork: str, aggregates: list) -> bytes:
+def compute_on_chain_aggregate(name: str, fork: str, aggregates: Sequence[bytes]) -> bytes:
     """The attestation on chain from network aggregates of the same data, as SSZ bytes."""
     return _native.consensus_compute_on_chain_aggregate(name, fork, aggregates)
 
 
-def process_sync_committee_contributions(name: str, fork: str, contributions: list) -> bytes:
+def process_sync_committee_contributions(
+    name: str, fork: str, contributions: Sequence[bytes]
+) -> bytes:
     """From Altair, the sync aggregate of a block from contributions, as SSZ bytes."""
     return _native.consensus_process_sync_committee_contributions(name, fork, contributions)
 
 
-def get_execution_requests(name: str, fork: str, requests: list) -> bytes:
+def get_execution_requests(name: str, fork: str, requests: Sequence[bytes]) -> bytes:
     """The requests of an execution block from the typed lists of the execution layer."""
     return _native.consensus_get_execution_requests(name, fork, requests)
 
@@ -2568,6 +2575,8 @@ __all__ = [
     "api_resolve",
     "api_post",
     "api_gossip_event",
+    "initialize_genesis",
+    "is_valid_genesis_state",
     "PostRequest",
     "gossip_validation",
     "light_client_sync",
@@ -2649,4 +2658,5 @@ __all__ = [
     "state_transition_across",
     "state_transitions",
     "state_transitions_across",
+    "history",
 ]

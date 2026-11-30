@@ -1,6 +1,7 @@
 """The fork identifier of EIP-2124 and EIP-6122."""
 
 from collections.abc import Sequence
+from typing import Final
 
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
@@ -8,8 +9,8 @@ from ethlib.cryptography import _native
 from ethlib.errors import ForkIdError
 
 # A fork activates at a block number or at a timestamp.
-BLOCK = 0
-TIME = 1
+BLOCK: Final = 0
+TIME: Final = 1
 
 
 def schedule(

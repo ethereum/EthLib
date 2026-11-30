@@ -34,3 +34,14 @@ def encode_frames(data: bytes) -> bytes:
 def masked_crc(data: bytes) -> int:
     """The masked CRC-32C that a data chunk stores for the data."""
     return _native.snappy_masked_crc(data)
+
+
+__all__ = [
+    "SnappyError",
+    "compress",
+    "decode_frames",
+    "decompress",
+    "encode_frames",
+    "encode_frames_literal",
+    "masked_crc",
+]

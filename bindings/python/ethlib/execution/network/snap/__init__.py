@@ -1,6 +1,7 @@
 """The messages of the snap capability of devp2p, snap/1 and snap/2."""
 
 from collections.abc import Sequence
+from typing import Final
 
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
@@ -8,16 +9,16 @@ from ethlib.cryptography import _native
 from ethlib.errors import SnapError
 
 # The message IDs within the capability.
-GET_ACCOUNT_RANGE = 0x00
-ACCOUNT_RANGE = 0x01
-GET_STORAGE_RANGES = 0x02
-STORAGE_RANGES = 0x03
-GET_BYTE_CODES = 0x04
-BYTE_CODES = 0x05
-GET_TRIE_NODES = 0x06
-TRIE_NODES = 0x07
-GET_BLOCK_ACCESS_LISTS = 0x08
-BLOCK_ACCESS_LISTS = 0x09
+GET_ACCOUNT_RANGE: Final = 0x00
+ACCOUNT_RANGE: Final = 0x01
+GET_STORAGE_RANGES: Final = 0x02
+STORAGE_RANGES: Final = 0x03
+GET_BYTE_CODES: Final = 0x04
+BYTE_CODES: Final = 0x05
+GET_TRIE_NODES: Final = 0x06
+TRIE_NODES: Final = 0x07
+GET_BLOCK_ACCESS_LISTS: Final = 0x08
+BLOCK_ACCESS_LISTS: Final = 0x09
 
 
 def decode_message(version: int, message_id: int, data: bytes) -> bytes:
