@@ -633,7 +633,7 @@ theorem keccak256With_eq_squeeze256 {m : Type → Type} [Monad m] [LawfulMonad m
     (f : State → m State) (msg : ByteArray) :
     keccak256With f msg =
       Internal.squeeze256 <$> Internal.spongeAbsorb f RATE_256 msg.size (Internal.laneAt msg) := by
-  rw [keccak256With, Internal.keccak256Read]
+  rw [keccak256With, keccak256ToLanesWith, Internal.keccak256Read]
   exact Functor.map_map _ _ _
 
 /-! ## Monad morphisms

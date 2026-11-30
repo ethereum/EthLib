@@ -445,7 +445,7 @@ It holds over every permutation, in every monad. -/
 theorem keccak256Read_eq_keccak256With {m : Type → Type} [Monad m] (f : State → m State)
     (msg : ByteArray) (read : Nat → UInt64) (h : ∀ q, 8 ∣ q → read q = laneAt msg q) :
     Lanes4.bytes <$> keccak256Read f msg.size read = keccak256With f msg := by
-  rw [keccak256With, keccak256Read, keccak256Read]
+  rw [keccak256With, keccak256ToLanesWith, keccak256Read, keccak256Read]
   unfold spongeAbsorb
   rw [stateBeforeLastPermutation_congr f lanes_rate msg.size h]
   rfl
@@ -460,6 +460,13 @@ theorem keccak256LanesWith_lanesBytes {m : Type → Type} [Monad m] (f : State �
   refine keccak256Read_eq_keccak256With f _ _ fun q hq => ?_
   obtain ⟨j, rfl⟩ := hq
   exact (laneAt_lanesBytes a j).symm
+
+/-- Keccak-256 of a byte string as four lanes, written as bytes, is its Keccak-256.
+
+It holds over every permutation, in every monad. -/
+theorem map_bytes_keccak256ToLanesWith {m : Type → Type} [Monad m] (f : State → m State)
+    (msg : ByteArray) : Lanes4.bytes <$> keccak256ToLanesWith f msg = keccak256With f msg :=
+  rfl
 
 /-- Keccak-256 of a string of lanes is Keccak-256 of its bytes. -/
 theorem keccak256Lanes_lanesBytes (a : Array UInt64) :
