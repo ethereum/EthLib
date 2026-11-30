@@ -129,7 +129,8 @@ The theorems also differ in what a caller must prove about the adversary to appl
   `unforgeable_adversary` and `unforgeable_capped` of leanSPHINCS take, on each run, at most `q` hash calls of the adversary and at most `r` requests (`Bridge.HasAdversaryQueryBound`).
 - Caps on the adversary's program.
   The other theorems take two separate caps, at every public key, and at every vector of `N` public keys for `multiAdvantage_le`.
-  On every path of its program, the adversary makes at most `q` of the calls in its column of the table, and at most `r` requests, or the cap of its row (`IsQueryBoundP`).
+  On every path of its program, the adversary makes at most `q` of the calls in its column of the table (`IsQueryBoundP`).
+  On every path, it also makes at most `r` requests, or the cap of its row.
   A path may follow any answer of the oracle, not only the answers that some run gives.
 
 A cap on every path bounds every run.
@@ -156,7 +157,7 @@ A run that breaks the rule loses, so it adds nothing to the probability of a for
 In the theorem for `N` keys, the rule applies to the requests to the key of the forgery.
 
 In the slack theorems of leanXMSS, the limit of `2^32` requests is instead a hypothesis on the adversary.
-It holds on every run and for every public key.
+It holds on every path of the adversary's program and at every public key.
 That cap keeps the scheme's calls at most `2^128`.
 The two guesses of the seed need that in the random oracle model, and the indifferentiability term needs it over the permutation.
 
@@ -195,11 +196,13 @@ Its charges for key generation, requests and verification do not depend on the r
 
 A sufficient budget is one value of `q` with which an all-calls theorem applies, not the least one.
 It charges each request its calls on every path, as `isGameQueryBound_of_budget` and `isGameQueryBound_of_adversary` do.
-On some path, every codeword search of a request tries all its `2^32` trials, so that budget exceeds `2^64` for `2^32` leanXMSS requests and `2^30 * 3 * 2^32` for `2^30` leanSPHINCS requests.
+On some path, every codeword search of a request tries all its `2^32` trials.
+So that budget exceeds `2^64` for `2^32` leanXMSS requests, and `2^30 * 3 * 2^32` for `2^30` leanSPHINCS requests.
 It bounds every run, so the theorem holds with it.
 No theorem shows that one run of the game reaches the longest path of every request at once, against one cache and an adaptive adversary.
 If none does, a smaller `q` also bounds every run, and the theorem gives a smaller bound.
-Key generation still gives these two theorems a floor: it makes `13,434,881` calls in leanXMSS and `264193` in leanSPHINCS on every run, so their bounds are never below about `2^-103.3` and `2^-109.0`.
+Key generation still gives these two theorems a floor.
+It makes `13,434,881` calls in leanXMSS and `264193` in leanSPHINCS on every run, so their bounds are never below about `2^-103.3` and `2^-109.0`.
 
 The per-request charges are upper estimates of the signer's calls, not costs of an attack.
 A search stops at its first codeword, after about `2^20` trials on average for leanXMSS and `2^13.84` counters for leanSPHINCS.
@@ -320,7 +323,8 @@ It bounds every run, including the unlucky ones, so the bound is weaker than `2^
 
 - Key generation alone makes `K = 13,434,881` calls, about `2^23.7`, so the bound is never below about `2^-103.3`.
 - A signing request can try up to `2^32` randomizers on each layer before one gives a codeword.
-  So a budget that charges each request its calls on every path adds more than `2^32` for each request, and more than `2^33` for one that builds a bottom tree.
+  Take a budget that charges each request its calls on every path.
+  It adds more than `2^32` for each request, and more than `2^33` for one that builds a bottom tree.
   With such a budget, `n >= 1` requests give a bound above `n * 2^-95`.
 - With such a budget, signatures at all `2^32` leaf indices give `q > 2^64`, so over the key's lifetime the bound is above `2^-63`, about 63 bits, not 127.
 - Such a budget bounds every run, so the theorem holds with it, but it is not shown to be the least one.
@@ -796,7 +800,8 @@ Its game runs EthLib's `keyGenWith`, `signWith` and `verifyWith`, with the hash 
 
 The budget `q` bounds every run, so key generation alone, with its `264193` calls, keeps the bound above about `2^-109.0`.
 On some path, each of the three counter searches of a request finds its codeword only at its last counter.
-So a budget that charges each request its calls on every path exceeds `2^30 * 3 * 2^32` at `2^30` requests, and gives a bound of about `2^-63.4`, as for the second theorem below.
+Take a budget that charges each request its calls on every path.
+At `2^30` requests it exceeds `2^30 * 3 * 2^32`, and the bound is about `2^-63.4`, as for the second theorem below.
 That budget bounds every run, so the theorem holds with it, but no theorem shows that one run reaches the last counter of every search at once.
 An adversary can instead stop requesting after an answer with a search past `2^22` counters.
 With at most `2^30` requests and no hash call of its own, its worst run then makes at most about `2^53.6` calls.
