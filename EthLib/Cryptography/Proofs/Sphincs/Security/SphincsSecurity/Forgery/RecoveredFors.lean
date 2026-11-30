@@ -25,44 +25,6 @@ namespace SphincsSecurity.Security.Fors
 variable [Params]
 open Concrete
 
-section Refined
-
-variable (f : QueryImpl HashSpec Id) (parameter : PublicParameter) (index : Index) (κ : FTree)
-  (seed : MasterSeed)
-
-/-- An opening of one tree that reaches the canonical root is classified with its path kept.
-
-Its path is canonical and its secret is canonical or a leaf match.
-
-Otherwise a node query hits a canonical value. -/
-theorem tree_refined (leaf : FLeaf) (secret : Digest) (path : Fin forsHeight → Digest)
-    (hroot : recoveredRoot f parameter index κ leaf secret path =
-      Completeness.rootValue f parameter index seed κ) :
-    (path = canonicalPath f parameter index κ seed leaf ∧
-      (secret = Completeness.forsSecretValue f parameter index κ seed leaf ∨
-        LeafMatch f parameter index κ seed leaf secret)) ∨
-    ∃ level, level < forsHeight ∧ NodeMatch f parameter index κ seed leaf secret path level := by
-  have hfold : merkleValue f parameter (forsDomain index κ) leaf.val (extendPath path)
-      (leafValue f parameter index κ leaf secret) forsHeight =
-    merkleValue f parameter (forsDomain index κ) leaf.val
-      (extendPath (canonicalPath f parameter index κ seed leaf))
-      (leafValue f parameter index κ leaf
-        (Completeness.forsSecretValue f parameter index κ seed leaf))
-      forsHeight := by
-    simp only [merkleValue, climb_forsFold _ _ _ _ _ _ le_rfl]
-    exact hroot.trans (canonical_root f parameter index κ seed leaf).symm
-  rcases merkleValue_same_index f parameter _ leaf.val _ _ _ _ forsHeight hfold with
-    ⟨hleaf, hpath⟩ | hmatch
-  · refine Or.inl ⟨?_, ?_⟩
-    · funext level
-      simpa only [extendPath, dite_eq_left level.isLt] using hpath level.val level.isLt
-    · by_cases hsecret : secret = Completeness.forsSecretValue f parameter index κ seed leaf
-      · exact Or.inl hsecret
-      · exact Or.inr ⟨hsecret, hleaf⟩
-  · exact Or.inr hmatch
-
-end Refined
-
 section Key
 
 variable (f : QueryImpl HashSpec Id) (parameter : PublicParameter) (index : Index)

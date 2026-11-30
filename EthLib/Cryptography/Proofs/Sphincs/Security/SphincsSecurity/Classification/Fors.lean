@@ -107,17 +107,17 @@ def NodeMatch (leaf : FLeaf) (secret : Digest) (path : Fin forsHeight → Digest
     (leafValue f parameter index κ leaf
       (Completeness.forsSecretValue f parameter index κ seed leaf)) level
 
-/--
-Take a tree whose opening reaches the canonical root.
+/-- An opening of one tree that reaches the canonical root is classified with its path kept.
 
-Then the opening is canonical, or it has a leaf match or a node match at a hashed level.
--/
-theorem tree_classification (leaf : FLeaf) (secret : Digest) (path : Fin forsHeight → Digest)
+Its path is canonical and its secret is canonical or a leaf match.
+
+Otherwise a node query hits a canonical value. -/
+theorem tree_refined (leaf : FLeaf) (secret : Digest) (path : Fin forsHeight → Digest)
     (hroot : recoveredRoot f parameter index κ leaf secret path =
       Completeness.rootValue f parameter index seed κ) :
-    (secret = Completeness.forsSecretValue f parameter index κ seed leaf ∧
-      path = canonicalPath f parameter index κ seed leaf) ∨
-    LeafMatch f parameter index κ seed leaf secret ∨
+    (path = canonicalPath f parameter index κ seed leaf ∧
+      (secret = Completeness.forsSecretValue f parameter index κ seed leaf ∨
+        LeafMatch f parameter index κ seed leaf secret)) ∨
     ∃ level, level < forsHeight ∧ NodeMatch f parameter index κ seed leaf secret path level := by
   have hfold : merkleValue f parameter (forsDomain index κ) leaf.val (extendPath path)
       (leafValue f parameter index κ leaf secret) forsHeight =
@@ -130,12 +130,31 @@ theorem tree_classification (leaf : FLeaf) (secret : Digest) (path : Fin forsHei
     exact hroot.trans (canonical_root f parameter index κ seed leaf).symm
   rcases merkleValue_same_index f parameter _ leaf.val _ _ _ _ forsHeight hfold with
     ⟨hleaf, hpath⟩ | hmatch
-  · by_cases hsecret : secret = Completeness.forsSecretValue f parameter index κ seed leaf
-    · refine Or.inl ⟨hsecret, ?_⟩
-      funext level
+  · refine Or.inl ⟨?_, ?_⟩
+    · funext level
       simpa only [extendPath, dite_eq_left level.isLt] using hpath level.val level.isLt
-    · exact Or.inr (Or.inl ⟨hsecret, hleaf⟩)
-  · exact Or.inr (Or.inr hmatch)
+    · by_cases hsecret : secret = Completeness.forsSecretValue f parameter index κ seed leaf
+      · exact Or.inl hsecret
+      · exact Or.inr ⟨hsecret, hleaf⟩
+  · exact Or.inr hmatch
+
+/--
+Take a tree whose opening reaches the canonical root.
+
+Then the opening is canonical, or it has a leaf match or a node match at a hashed level.
+-/
+theorem tree_classification (leaf : FLeaf) (secret : Digest) (path : Fin forsHeight → Digest)
+    (hroot : recoveredRoot f parameter index κ leaf secret path =
+      Completeness.rootValue f parameter index seed κ) :
+    (secret = Completeness.forsSecretValue f parameter index κ seed leaf ∧
+      path = canonicalPath f parameter index κ seed leaf) ∨
+    LeafMatch f parameter index κ seed leaf secret ∨
+    ∃ level, level < forsHeight ∧ NodeMatch f parameter index κ seed leaf secret path level := by
+  rcases tree_refined f parameter index κ seed leaf secret path hroot with
+    ⟨hpath, hsecret | hleaf⟩ | hnode
+  · exact Or.inl ⟨hsecret, hpath⟩
+  · exact Or.inr (Or.inl hleaf)
+  · exact Or.inr (Or.inr hnode)
 
 end Tree
 
