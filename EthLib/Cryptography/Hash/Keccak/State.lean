@@ -5,7 +5,7 @@ public import EthLib.Cryptography.Hash.Keccak
 /-!
 # `Hash.Keccak.State`
 
-The Keccak-f[1600] state read and built by lane index, and read by bit index.
+The Keccak-f[1600] state read and built by lane index, read by bit index, and added lane by lane.
 
 The indices are those of FIPS 202 §3.1.2 and §3.1.3.
 
@@ -76,5 +76,13 @@ For `k` up to 17 at the rate of Keccak-256, only lanes of the rate change.
 -/
 def State.overwrite (A : State) (k : Nat) (M : Fin k → UInt64) : State :=
   State.ofFn fun i => if h : i.val < k then M ⟨i.val, h⟩ else A.get i
+
+/-- The index `64(x + 5y) + z` of bit `A[x, y, z]` in the state string, FIPS 202 §3.1.2. -/
+def bitIndex (x y : Fin 5) (z : Fin 64) : Fin 1600 :=
+  ⟨64 * (laneIndex x y).val + z.val, by have := (laneIndex x y).isLt; omega⟩
+
+/-- The lanewise XOR of two states: the sum of the two in `GF(2)^1600`. -/
+instance : XorOp State :=
+  ⟨fun A B => State.ofFn fun i => A.get i ^^^ B.get i⟩
 
 end EthLib.Cryptography.Hash.Keccak

@@ -118,4 +118,64 @@ theorem State.ext_bit {A B : State} (h : ∀ j, A.bit j = B.bit j) : A = B := by
 theorem State.ext_bit_iff {A B : State} : A = B ↔ ∀ j, A.bit j = B.bit j :=
   ⟨fun h _ => h ▸ rfl, State.ext_bit⟩
 
+/-! ## The XOR of states -/
+
+/-- Lane `i` of the XOR of two states is the XOR of their lanes `i`. -/
+@[simp] theorem State.get_xor (A B : State) (i : Fin 25) : (A ^^^ B).get i = A.get i ^^^ B.get i :=
+  State.get_ofFn _ i
+
+/-- Bit `j` of the XOR of two states is the XOR of their bits `j`. -/
+@[simp] theorem State.bit_xor (A B : State) (j : Fin 1600) :
+    (A ^^^ B).bit j = (A.bit j ^^ B.bit j) := by
+  simp only [State.bit, State.get_xor, UInt64.toBitVec_xor, BitVec.getLsbD_xor]
+
+/-- Bit `A[x, y, z]` sits at its index in the state string. -/
+theorem State.bit_bitIndex (A : State) (x y : Fin 5) (z : Fin 64) :
+    A.bit (bitIndex x y z) = (A.lane x y).toBitVec.getLsbD z.val :=
+  A.bit_lane x y z
+
+/-- Two bit indices are equal only for the same coordinates. -/
+theorem bitIndex_injective :
+    Function.Injective fun p : Fin 5 × Fin 5 × Fin 64 => bitIndex p.1 p.2.1 p.2.2 := by
+  rintro ⟨x, y, z⟩ ⟨x', y', z'⟩ h
+  have h' := congrArg Fin.val h
+  simp only [bitIndex, laneIndex_val] at h'
+  simp only [Prod.mk.injEq]
+  refine ⟨Fin.ext ?_, Fin.ext ?_, Fin.ext ?_⟩ <;> omega
+
+/-- The parity of a column of the XOR of states is the XOR of their parities. -/
+theorem State.column_xor (A B : State) (x : Fin 5) :
+    (A ^^^ B).column x = A.column x ^^^ B.column x := by
+  simp only [State.column, State.lane_eq_get, State.get_xor]
+  ac_rfl
+
+/-- The XOR of a state with itself is the zero state. -/
+@[simp] theorem State.xor_self (A : State) : A ^^^ A = State.zero := by
+  ext i
+  simp
+
+/-- The zero state is a left identity of the XOR of states. -/
+@[simp] theorem State.zero_xor (A : State) : State.zero ^^^ A = A := by
+  ext i
+  simp
+
+/-- The zero state is a right identity of the XOR of states. -/
+@[simp] theorem State.xor_zero (A : State) : A ^^^ State.zero = A := by
+  ext i
+  simp
+
+/-- The XOR of states is commutative. -/
+theorem State.xor_comm (A B : State) : A ^^^ B = B ^^^ A := by
+  ext i
+  simp [UInt64.xor_comm]
+
+/-- The XOR of states is associative. -/
+theorem State.xor_assoc (A B C : State) : A ^^^ B ^^^ C = A ^^^ (B ^^^ C) := by
+  ext i
+  simp [UInt64.xor_assoc]
+
+instance : Std.Commutative (α := State) (· ^^^ ·) := ⟨State.xor_comm⟩
+
+instance : Std.Associative (α := State) (· ^^^ ·) := ⟨State.xor_assoc⟩
+
 end EthLib.Cryptography.Hash.Keccak
