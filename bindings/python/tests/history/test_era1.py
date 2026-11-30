@@ -360,6 +360,7 @@ def test_wrong_accumulator_is_rejected() -> None:
 
 def test_argument_of_wrong_type_is_rejected() -> None:
     with raises(Era1Error, "expected bytes"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
         decode_era1("era1")  # ty: ignore[invalid-argument-type]
 
 

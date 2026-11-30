@@ -71,6 +71,7 @@ def test_chain_id_must_fit(chain_id: int, message: str) -> None:
 
 def test_fork_is_a_str() -> None:
     with raises(transactions.TransactionError, "expected a str") as info:
+        # A wrong type on purpose: the test asserts the runtime rejection.
         transactions.check(b"pectra", 1, TX)  # ty: ignore[invalid-argument-type]
     assert info.value.code == 0
 

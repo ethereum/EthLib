@@ -678,6 +678,7 @@ def test_roots_of_another_length():
 
 def test_roots_must_be_bytes():
     with raises(TypeError, "cannot pass a value of type bytearray to Lean"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
         consensus.on_valid_payload("mainnet", FORK, BLOCKS, [bytearray(RA)], RA)  # ty: ignore[invalid-argument-type]
 
 

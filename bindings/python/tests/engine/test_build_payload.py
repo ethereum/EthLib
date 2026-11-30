@@ -11,8 +11,10 @@ from ethlib.errors import EngineError
 from ethlib.execution import blocks
 from ethlib.execution.blocks import RecentBlock
 from ethlib.serialization import rlp
+from ethlib.serialization.rlp import Item
 from parity.runners import genesis_of, pre_state
 from raising import raises
+from rlp_items import as_bytes, as_int, as_list
 
 from .cases import FORK_OF_NETWORK, config
 
@@ -56,36 +58,36 @@ def _chain(network: str) -> tuple[dict, bytes, list[RecentBlock]]:
     genesis = GENESES[network]
     fork = FORK_OF_NETWORK[network]
     block = genesis_of(fork, genesis["genesisBlockHeader"], genesis["pre"])
-    header = rlp.encode(rlp.decode(block)[0])
+    header = rlp.encode(as_list(rlp.decode(block))[0])
     return config(network), pre_state(genesis["pre"]), [(fork, header, [])]
 
 
-def _attributes(header: list, withdrawals: list | None) -> dict[str, object]:
+def _attributes(header: list[Item], withdrawals: list[Item] | None) -> dict[str, object]:
     """The payload attributes that a header and its withdrawals give, at the fork of the header."""
     attributes: dict[str, object] = {
-        "timestamp": _quantity(header[TIMESTAMP]),
-        "prevRandao": _data(header[MIX_HASH]),
-        "suggestedFeeRecipient": _data(header[COINBASE]),
+        "timestamp": _quantity(as_bytes(header[TIMESTAMP])),
+        "prevRandao": _data(as_bytes(header[MIX_HASH])),
+        "suggestedFeeRecipient": _data(as_bytes(header[COINBASE])),
     }
     if withdrawals is not None:
         attributes["withdrawals"] = [
             {
-                "index": _quantity(index),
-                "validatorIndex": _quantity(validator),
-                "address": _data(address),
-                "amount": _quantity(amount),
+                "index": _quantity(as_bytes(index)),
+                "validatorIndex": _quantity(as_bytes(validator)),
+                "address": _data(as_bytes(address)),
+                "amount": _quantity(as_bytes(amount)),
             }
-            for index, validator, address, amount in withdrawals
+            for index, validator, address, amount in map(as_list, withdrawals)
         ]
     if len(header) > BEACON_ROOT:
-        attributes["parentBeaconBlockRoot"] = _data(header[BEACON_ROOT])
+        attributes["parentBeaconBlockRoot"] = _data(as_bytes(header[BEACON_ROOT]))
     if len(header) > SLOT_NUMBER:
-        attributes["slotNumber"] = _quantity(header[SLOT_NUMBER])
-        attributes["targetGasLimit"] = _quantity(header[GAS_LIMIT])
+        attributes["slotNumber"] = _quantity(as_bytes(header[SLOT_NUMBER]))
+        attributes["targetGasLimit"] = _quantity(as_bytes(header[GAS_LIMIT]))
     return attributes
 
 
-def _payload_transaction(item: bytes | list) -> bytes:
+def _payload_transaction(item: Item) -> bytes:
     """A transaction of a block body in the form of an execution payload."""
     # A legacy transaction is its RLP list, and a typed one is already its own bytes.
     return rlp.encode(item) if isinstance(item, list) else item
@@ -93,16 +95,17 @@ def _payload_transaction(item: bytes | list) -> bytes:
 
 def _balances(accounts: bytes) -> dict[bytes, int]:
     """The balance of each account of a state in the form of the state root export."""
-    return {entry[0]: int.from_bytes(entry[2], "big") for entry in rlp.decode(accounts)}
+    entries = map(as_list, as_list(rlp.decode(accounts)))
+    return {as_bytes(entry[0]): as_int(entry[2]) for entry in entries}
 
 
 @pytest.mark.parametrize("network", list(METHODS))
 def test_builds_the_block_of_the_fixture(network: str) -> None:
     """The inputs of the first block of a fixture build that block, with the same header hash."""
     vector = _first_block(network)
-    items = rlp.decode(bytes.fromhex(vector["rlp"].removeprefix("0x")))
-    header, transactions = items[0], items[1]
-    withdrawals = items[3] if len(items) > 3 else None
+    items = as_list(rlp.decode(bytes.fromhex(vector["rlp"].removeprefix("0x"))))
+    header, transactions = as_list(items[0]), as_list(items[1])
+    withdrawals = as_list(items[3]) if len(items) > 3 else None
     chain_config, state, recent = _chain(network)
     built, accounts, requests, value = engine.build_payload(
         chain_config,
@@ -110,14 +113,15 @@ def test_builds_the_block_of_the_fixture(network: str) -> None:
         recent,
         METHODS[network],
         _attributes(header, withdrawals),
-        fee_recipient=header[COINBASE],
-        extra_data=header[EXTRA_DATA],
-        target_gas_limit=int.from_bytes(header[GAS_LIMIT], "big"),
+        fee_recipient=as_bytes(header[COINBASE]),
+        extra_data=as_bytes(header[EXTRA_DATA]),
+        target_gas_limit=as_int(header[GAS_LIMIT]),
         transactions=[_payload_transaction(tx) for tx in transactions],
     )
-    built_header = rlp.decode(built)[0]
+    built_block = as_list(rlp.decode(built))
+    built_header = as_list(built_block[0])
     assert keccak256(rlp.encode(built_header)).hex() == vector["hash"]
-    assert rlp.decode(built)[1] == transactions
+    assert built_block[1] == transactions
     # The block passes the state transition, which gives the accounts of the build.
     root, after = blocks.state_transition(
         chain_config, state, recent, recent[0][0], built, check_seal=False
@@ -125,7 +129,7 @@ def test_builds_the_block_of_the_fixture(network: str) -> None:
     assert root == built_header[3]
     assert after == accounts
     # The value is what the fee recipient gained: the block pays it only the priority fees.
-    coinbase = header[COINBASE]
+    coinbase = as_bytes(header[COINBASE])
     gained = _balances(accounts).get(coinbase, 0) - _balances(state).get(coinbase, 0)
     assert value == gained
     # Each of these blocks has a transaction that pays a priority fee, so the value is not 0.
@@ -158,7 +162,7 @@ def _build(
     target: int = GENESIS_GAS_LIMIT,
     transactions: list[bytes] | None = None,
     recent: list[RecentBlock] | None = None,
-) -> list:
+) -> list[Item]:
     """The header that a build gives on the genesis of a network, with no transaction by default."""
     chain_config, state, genesis = _chain(network)
     built, _, _, _ = engine.build_payload(
@@ -172,7 +176,7 @@ def _build(
         target_gas_limit=target,
         transactions=transactions or [],
     )
-    return rlp.decode(built)[0]
+    return as_list(rlp.decode(built), 0)
 
 
 @pytest.mark.parametrize(
@@ -186,14 +190,14 @@ def _build(
 def test_gas_limit_moves_toward_the_target(target: int, gas_limit: int) -> None:
     """Before Amsterdam the gas limit moves toward the builder's target, by one step at most."""
     header = _build("Paris", PARIS, target=target)
-    assert int.from_bytes(header[GAS_LIMIT], "big") == gas_limit
+    assert as_int(header[GAS_LIMIT]) == gas_limit
 
 
 def test_target_of_the_attributes_from_amsterdam() -> None:
     """From Amsterdam the target of the attributes counts, and the builder's does not."""
     attributes = AMSTERDAM | {"targetGasLimit": hex(GENESIS_GAS_LIMIT * 2)}
     header = _build("Amsterdam", attributes, target=GENESIS_GAS_LIMIT // 2)
-    assert int.from_bytes(header[GAS_LIMIT], "big") == GENESIS_GAS_LIMIT + STEP
+    assert as_int(header[GAS_LIMIT]) == GENESIS_GAS_LIMIT + STEP
 
 
 def test_builder_chooses_the_fee_recipient() -> None:
@@ -243,17 +247,17 @@ def test_parent_past_64_bits() -> None:
     """A header number is unbounded, so a parent numbered 2^64 is a head like any other."""
     _, _, recent = _chain("Paris")
     fork, header, ommers = recent[0]
-    fields = rlp.decode(header)
+    fields = as_list(rlp.decode(header))
     fields[NUMBER] = (2**64).to_bytes(9, "big")
     built = _build("Paris", PARIS, recent=[(fork, rlp.encode(fields), ommers)])
-    assert int.from_bytes(built[NUMBER], "big") == 2**64 + 1
+    assert as_int(built[NUMBER]) == 2**64 + 1
 
 
 def test_parent_time_past_64_bits() -> None:
     """No 64-bit time of the attributes comes after a parent timed 2^64, so the attributes fail."""
     _, _, recent = _chain("Paris")
     fork, header, ommers = recent[0]
-    fields = rlp.decode(header)
+    fields = as_list(rlp.decode(header))
     fields[TIMESTAMP] = (2**64).to_bytes(9, "big")
     with raises(
         EngineError, "engine error: EthLib.Engine.EngineError.invalidPayloadAttributes"
@@ -270,7 +274,7 @@ def _cancun_parent(excess: int, used: int) -> list[RecentBlock]:
     """The genesis of Cancun as a parent with the given excess blob gas and blob gas used."""
     _, _, recent = _chain("Cancun")
     fork, header, ommers = recent[0]
-    fields = rlp.decode(header)
+    fields = as_list(rlp.decode(header))
     fields[BLOB_GAS_USED] = used.to_bytes((used.bit_length() + 7) // 8, "big")
     fields[EXCESS_BLOB_GAS] = excess.to_bytes((excess.bit_length() + 7) // 8, "big")
     return [(fork, rlp.encode(fields), ommers)]
@@ -316,7 +320,7 @@ def _request(method: str, params: list) -> dict:
 def test_node_build_is_valid_from_amsterdam() -> None:
     """At Amsterdam, the node stores its build, returns it with its access list, and imports it."""
     vector = _first_block("Amsterdam")
-    header = rlp.decode(bytes.fromhex(vector["rlp"].removeprefix("0x")))[0]
+    header = as_list(rlp.decode(bytes.fromhex(vector["rlp"].removeprefix("0x"))), 0)
     chain_config, state, recent = _chain("Amsterdam")
     attributes = _attributes(header, [])
     zero = _data(bytes(32))

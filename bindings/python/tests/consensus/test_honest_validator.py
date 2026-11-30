@@ -589,6 +589,7 @@ def test_duty_must_be_text():
             "mainnet",
             "phase0",
             phase0_state(64),
+            # A wrong type on purpose: the test asserts the runtime rejection.
             b"randao",  # ty: ignore[invalid-argument-type]
             b"",
             bytes(32),
@@ -598,5 +599,6 @@ def test_duty_must_be_text():
 
 def test_configuration_must_be_a_dict():
     with raises(consensus.ValidatorDutyError, "configuration: expected a dict") as info:
+        # A wrong type on purpose: the test asserts the runtime rejection.
         consensus.is_proposer("mainnet", "phase0", phase0_state(64), 0, [])  # ty: ignore[invalid-argument-type]
     assert info.value.code == 0

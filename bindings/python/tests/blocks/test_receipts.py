@@ -102,3 +102,11 @@ def test_make_receipts_rejects(results: bytes, message: str, code: int) -> None:
     with raises(blocks.BlockError, message) as error:
         blocks.make_receipts("frontier", results)
     assert error.value.code == code
+
+
+def test_make_receipts_rejects_results_of_another_type() -> None:
+    # The results are read in Lean, so text in place of bytes fails there with code 0.
+    with raises(blocks.BlockError, "expected bytes") as error:
+        # A wrong type on purpose: the test asserts the runtime rejection.
+        blocks.make_receipts("frontier", "c0")  # ty: ignore[invalid-argument-type]
+    assert error.value.code == 0

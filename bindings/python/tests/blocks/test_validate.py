@@ -13,6 +13,7 @@ from ethlib.execution import blocks
 from ethlib.execution.pow import seal_hash
 from ethlib.serialization import rlp
 from raising import raises
+from rlp_items import as_bytes, as_int, as_list
 
 from .expected_errors import BLOB_FORKS, expected_message, fork_schedule, has_reserve_price
 from .test_blocks import CASES, FORK_OF_NETWORK, _first_item
@@ -58,13 +59,9 @@ _INVALID_HEADER = "block invalid: "
 
 
 def _mutated(header: bytes, index: int, value: bytes) -> bytes:
-    fields = rlp.decode(header)
+    fields = as_list(rlp.decode(header))
     fields[index] = value
     return rlp.encode(fields)
-
-
-def _scalar(field: bytes) -> int:
-    return int.from_bytes(field, "big")
 
 
 # Field positions in the header list: gas limit 9, gas used 10, timestamp 11, extra data 12.
@@ -103,11 +100,11 @@ def _scalar(field: bytes) -> int:
 )
 def test_mutated_header_is_invalid(index: int, value: bytes, code: int, fault: str) -> None:
     parent, header, fork = _headers(PAIRS[0])
-    old, new = rlp.decode(parent), rlp.decode(header)
+    old, new = as_list(rlp.decode(parent)), as_list(rlp.decode(header))
     fault = fault.format(
-        stamp=_scalar(old[11]),
-        limit=_scalar(new[9]),
-        parent_limit=_scalar(old[9]),
+        stamp=as_int(old[11]),
+        limit=as_int(new[9]),
+        parent_limit=as_int(old[9]),
         parent_hash=keccak256(parent).hex(),
         zero=bytes(32).hex(),
     )
@@ -161,7 +158,7 @@ MAX_RLP_BLOCK_SIZE = 10_485_760 - 2_097_152
 def _block_of_size(size: int) -> bytes:
     """A Fusaka fixture block whose one transaction is a byte string sized to give `size` bytes."""
     case = next(c for c in CASES if c["network"] == "Osaka")
-    fields = rlp.decode(bytes.fromhex(case["rlp"]))
+    fields = as_list(rlp.decode(bytes.fromhex(case["rlp"])))
     filler = size
     while True:
         fields[1] = [b"\x02" + b"\x00" * filler]
@@ -188,8 +185,8 @@ def test_size_limit_starts_at_fusaka() -> None:
     # The same oversized block passes at Pectra, which has no size limit.
     block = _block_of_size(MAX_RLP_BLOCK_SIZE + 1)
     case = next(c for c in CASES if c["network"] == "Prague")
-    fields = rlp.decode(bytes.fromhex(case["rlp"]))
-    fields[1] = rlp.decode(block)[1]
+    fields = as_list(rlp.decode(bytes.fromhex(case["rlp"])))
+    fields[1] = as_list(rlp.decode(block))[1]
     blocks.validate_size("pectra", rlp.encode(fields))
 
 
@@ -241,7 +238,7 @@ def test_wrong_difficulty_before_paris_is_rejected() -> None:
     # A Frontier block with its difficulty raised by one fails the difficulty rule.
     pair = next(p for p in CHAIN_PAIRS if p[0]["network"] == "Frontier")
     parent, header, fork = _headers(pair)
-    difficulty = int.from_bytes(rlp.decode(header)[7], "big") + 1
+    difficulty = as_int(rlp.decode(header), 7) + 1
     with raises(
         blocks.BlockError,
         "block invalid: wrongDifficulty (expected := 131136) (actual := 131137)",
@@ -260,16 +257,19 @@ def test_unsealed_header_fails_the_proof_of_work() -> None:
     pair = next(p for p in CHAIN_PAIRS if p[0]["network"] == "Frontier")
     parent, header, fork = _headers(pair)
     # Ethash gives a mix digest that the header does not hold.
-    fields = rlp.decode(header)
-    number = int.from_bytes(fields[8], "big")
+    fields = as_list(rlp.decode(header))
+    number = as_int(fields[8])
     mix, _ = ethash.hashimoto_light(
-        ethash.dataset_size(number), ethash.cache(number), seal_hash(fork, header), fields[14]
+        ethash.dataset_size(number),
+        ethash.cache(number),
+        seal_hash(fork, header),
+        as_bytes(fields[14]),
     )
     with raises(
         blocks.BlockError,
         "block invalid: proofOfWork "
         "(EthLib.Execution.Blocks.PowError.wrongMixDigest "
-        f"(expected := 0x{mix.hex()}) (actual := 0x{fields[13].hex()}))",
+        f"(expected := 0x{mix.hex()}) (actual := 0x{as_bytes(fields[13]).hex()}))",
     ) as error:
         blocks.validate_header(fork, fork, parent, header)
     assert error.value.code == 216

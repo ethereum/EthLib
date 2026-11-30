@@ -253,6 +253,7 @@ def test_scrypt_romix_rejects_cost(n: int) -> None:
 
 def test_rejects_non_bytes() -> None:
     with raises(TypeError, "password must be bytes"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
         pbkdf2("password", b"salt", 1, 32)  # ty: ignore[invalid-argument-type]
     with raises(TypeError, "salt must be bytes"):
         scrypt(b"password", "salt", 16, 1, 1, 32)  # ty: ignore[invalid-argument-type]

@@ -7,6 +7,7 @@ from ethlib.networking.noise._types import CipherState, Completion, HandshakeSta
 from ethlib.consensus._types import ApiAnswer, ApiQuery, ApiRead, CheckpointRead, DepositSubtree, DepositTree, DepositTreeSnapshot, Eth1Data, FastConfirmationRead, ForkChoiceStep, GossipOutcome, HeadRead, KnownUpdate, LeafRead, StepRead, StoreRead, SyncHeader, UpdateType
 from ethlib.networking.discv5._types import Challenge, FindnodeMessage, HandshakePacket, LocalNode, Message, MessagePacket, NodeState, NodesMessage, OpenedHandshake, Packet, PendingRequest, PingMessage, PongMessage, Randoms, RegconfirmationMessage, RegtopicMessage, SentChallenge, Session, TalkreqMessage, TalkrespMessage, TopicnodesMessage, TopicqueryMessage, WhoareyouPacket
 from ethlib.execution.rpc._types import BlockParam, BlockTag, SignedCode
+from ethlib.serialization.rlp._types import Item
 from ethlib.networking.quic._codec_types import Header as QuicHeader
 from ethlib.networking.quic._codec_types import Frame as QuicFrame
 from ethlib.networking.quic._codec_types import PacketType as QuicPacketType
@@ -1593,15 +1594,15 @@ def evm_create2_address(sender: bytes, salt: bytes, init_code: bytes, /) -> byte
     """The address of the contract that a sender makes with CREATE2, from a salt and init code."""
     ...
 
-def rlp_encode(item: Any, /) -> bytes:
+def rlp_encode(item: bytes | list[Any], /) -> bytes:
     """`RLP` of the Yellow Paper: the encoding of an item."""
     ...
 
-def rlp_decode(data: bytes, /) -> Any:
+def rlp_decode(data: bytes, /) -> Item:
     """The item that `input` encodes."""
     ...
 
-def rlp_decode_as(kind: str, data: bytes, /) -> Any:
+def rlp_decode_as(kind: str, data: bytes, /) -> int | bool | bytes | list[int] | None:
     """The value of the named type that the bytes encode, as a Python value."""
     ...
 

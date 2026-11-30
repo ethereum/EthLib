@@ -52,7 +52,8 @@ from raising import raises
             RlpError,
             0,
             "unknown RLP type",
-            lambda: rlp.decode_as("no such type", b""),
+            # A wrong type on purpose: the test asserts the runtime rejection.
+            lambda: rlp.decode_as("no such type", b""),  # ty: ignore[no-matching-overload]
             id="rlp-unknown-type",
         ),
         # The name of the type must be a str, not bytes.
@@ -60,7 +61,8 @@ from raising import raises
             RlpError,
             0,
             "expected a str",
-            lambda: rlp.decode_as(b"nat", b"\x80"),  # ty: ignore[invalid-argument-type]
+            # A wrong type on purpose: the test asserts the runtime rejection.
+            lambda: rlp.decode_as(b"nat", b"\x80"),  # ty: ignore[no-matching-overload]
             id="rlp-argument",
         ),
         # A bool is the byte 0 or 1.

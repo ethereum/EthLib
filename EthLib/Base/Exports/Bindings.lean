@@ -37,7 +37,7 @@ structure PythonAlias where
   name : String
   /-- What a value of the type holds, written as the comment above the alias. -/
   doc : String
-  /-- The Python type, which may name the types defined before it in its module. -/
+  /-- The Python type: it may name the earlier types of its module, and itself in quotes. -/
   type : String
 
 /-- A Python `TypedDict`, which the generator writes into a module of the package.
@@ -385,6 +385,14 @@ def rpcBlockParamAlias : PythonAlias := ⟨rpcTypesModule, "BlockParam",
   "tuple[Literal['number'], int] | tuple[Literal['tag'], BlockTag] | " ++
     "tuple[Literal['hash'], bytes, bool]"⟩
 
+/-- The module of the RLP aliases. -/
+def rlpTypesModule : String := "ethlib.serialization.rlp._types"
+
+/-- The Python type of an RLP item. -/
+def rlpItemAlias : PythonAlias := ⟨rlpTypesModule, "Item",
+  "An RLP item: a byte string, or a list of items.",
+  "bytes | list['Item']"⟩
+
 /-- Every Python type that the generator writes, in the order of definition. -/
 def pythonTypes : List PythonType := [.alias noiseCipherAlias, .alias noiseStateAlias,
   .alias noiseRemoteAlias, .alias noiseLibp2pAlias, .alias noiseIdentityAlias,
@@ -403,7 +411,7 @@ def pythonTypes : List PythonType := [.alias noiseCipherAlias, .alias noiseState
   .record discv5RegconfirmationRecord, .record discv5TopicqueryRecord,
   .record discv5TopicnodesRecord, .alias discv5MessageAlias, .record discv5ChallengeRecord,
   .record discv5OpenedHandshakeRecord, .alias rpcSignedCodeAlias, .alias rpcBlockTagAlias,
-  .alias rpcBlockParamAlias]
+  .alias rpcBlockParamAlias, .alias rlpItemAlias]
 
 /-- The types as plain data: module, name, comment, then the alias type or the record. -/
 def pythonTypesData :
@@ -1820,13 +1828,13 @@ def bindings : List Binding := [
     "(sender: bytes, salt: bytes, init_code: bytes) -> bytes",
     [`EthLib.Execution.Evm.Exports.ArgumentError], some "EvmError"⟩,
   ⟨"rlp_encode", `EthLib.Serialization.Rlp.encode,
-    "(item: Any) -> bytes",
+    "(item: bytes | list[Any]) -> bytes",
     [`EthLib.Serialization.Rlp.RlpError], some "RlpError"⟩,
   ⟨"rlp_decode", `EthLib.Serialization.Rlp.decode,
-    "(data: bytes) -> Any",
+    "(data: bytes) -> Item",
     [`EthLib.Serialization.Rlp.RlpError], some "RlpError"⟩,
   ⟨"rlp_decode_as", `EthLib.Serialization.Rlp.Exports.decodeAsExport,
-    "(kind: str, data: bytes) -> Any",
+    "(kind: str, data: bytes) -> int | bool | bytes | list[int] | None",
     [`EthLib.Serialization.Rlp.RlpError], some "RlpError"⟩,
   ⟨"ssz_serialize", `EthLib.Serialization.Ssz.Exports.serializeExport,
     "(type: str | dict[str, Any], value: dict[str, Any]) -> bytes",

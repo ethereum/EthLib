@@ -376,7 +376,11 @@
    "name": "BlockParam",
    "module": "ethlib.execution.rpc._types",
    "doc":
-   "A block parameter: a number, a tag, or a hash with the flag that the block be canonical."}],
+   "A block parameter: a number, a tag, or a hash with the flag that the block be canonical."},
+  {"type": "bytes | list['Item']",
+   "name": "Item",
+   "module": "ethlib.serialization.rlp._types",
+   "doc": "An RLP item: a byte string, or a list of items."}],
  "type_imports":
  [{"name": "Header",
    "module": "ethlib.networking.quic._codec_types",
@@ -12655,7 +12659,7 @@
    "docstring":
    "The address of the contract that a sender makes with CREATE2, from a salt and init code.\n\nThe sender is an address of 20 bytes, and the salt is a word of 32 bytes."},
   {"summary": "`RLP` of the Yellow Paper: the encoding of an item.",
-   "signature": "(item: Any) -> bytes",
+   "signature": "(item: bytes | list[Any]) -> bytes",
    "operation": "EthLib.Serialization.Rlp.encode",
    "method": "rlp_encode",
    "errors":
@@ -12680,7 +12684,7 @@
    "docstring":
    "`RLP` of the Yellow Paper: the encoding of an item.\n\nIt fails only when a payload has `2^64` bytes or more."},
   {"summary": "The item that `input` encodes.",
-   "signature": "(data: bytes) -> Any",
+   "signature": "(data: bytes) -> Item",
    "operation": "EthLib.Serialization.Rlp.decode",
    "method": "rlp_decode",
    "errors":
@@ -12706,7 +12710,8 @@
    "The item that `input` encodes.\n\nIt fails unless `input` is exactly the encoding of one item."},
   {"summary":
    "The value of the named type that the bytes encode, as a Python value.",
-   "signature": "(kind: str, data: bytes) -> Any",
+   "signature":
+   "(kind: str, data: bytes) -> int | bool | bytes | list[int] | None",
    "operation": "EthLib.Serialization.Rlp.Exports.decodeAsExport",
    "method": "rlp_decode_as",
    "errors":

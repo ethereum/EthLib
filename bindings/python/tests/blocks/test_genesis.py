@@ -11,6 +11,7 @@ from ethlib.execution import blocks
 from ethlib.serialization import rlp
 from parity.runners import genesis_of
 from raising import raises
+from rlp_items import as_bytes, as_list
 from transactions.test_transactions import FORK_OF_NETWORK
 
 CASES = json.loads((archives.REPO / "tests" / "execution" / "blocks" / "genesis.json").read_text())
@@ -31,7 +32,7 @@ def test_genesis_of_each_fork(case) -> None:
     block = genesis_of(fork, case["genesisBlockHeader"], case["pre"])
     assert block.hex() == case["genesisRLP"]
     assert (
-        "0x" + keccak256(rlp.encode(rlp.decode(block)[0])).hex()
+        "0x" + keccak256(rlp.encode(as_list(rlp.decode(block))[0])).hex()
         == case["genesisBlockHeader"]["hash"]
     )
 
@@ -63,8 +64,8 @@ def test_mainnet() -> None:
         nonce=int(genesis["nonce"], 16).to_bytes(8, "big"),
     )
     assert block.hex() == expected["genesis_rlp_hex"]
-    assert rlp.decode(block)[0][3].hex() == expected["genesis_state_root"]
-    assert keccak256(rlp.encode(rlp.decode(block)[0])).hex() == expected["genesis_hash"]
+    assert as_bytes(rlp.decode(block), 0, 3).hex() == expected["genesis_state_root"]
+    assert keccak256(rlp.encode(as_list(rlp.decode(block))[0])).hex() == expected["genesis_hash"]
 
 
 def test_fields_that_do_not_decode() -> None:

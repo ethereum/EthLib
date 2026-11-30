@@ -12,6 +12,7 @@ from ethlib.cryptography.keccak import keccak256
 from ethlib.execution import rpc
 from ethlib.serialization import rlp
 from raising import raises
+from rlp_items import as_bytes, as_list
 
 from .chain import FIXTURES, block_hash, replay_chain
 
@@ -201,10 +202,11 @@ def test_forged_access_list_commitment() -> None:
     # EIP-7928, State Transition Function: reject a list whose hash differs from the header.
     chain = replay_chain()
     fork, raw = chain.blocks[60]
-    block = rlp.decode(raw)
+    block = as_list(rlp.decode(raw))
+    header = as_list(block[0])
     pinned = json.loads((FIXTURES / "bal" / "block-00060.json").read_text())
-    assert "0x" + block[0][-2].hex() == pinned["blockAccessListHash"]
-    block[0][-2] = bytes(32)
+    assert "0x" + as_bytes(header[-2]).hex() == pinned["blockAccessListHash"]
+    header[-2] = bytes(32)
     forged = (fork, rlp.encode(block))
     zero = bytes(32)
     chain = replace(
