@@ -87,7 +87,7 @@ variable [DecidableEq Msg] [SampleableType Dg] [SampleableType E] [SampleableTyp
 /-- A query of the hash, in the folded ideal world. -/
 theorem duplexHashQuery_run (m : Msg) (c : HCache Msg Dg (SpongeState Dg E C)) :
     (simulateQ (DuplexOracleSpec Msg Dg (SpongeState Dg E C)).romImpl
-      (duplexHashQuery (E := E) (C := C) m)).run c =
+      (duplexHashQuery (A := SpongeState Dg E C) m)).run c =
       ((DuplexOracleSpec Msg Dg (SpongeState Dg E C)).randomOracle (.inl m)).run c := by
   simp [duplexHashQuery]
 

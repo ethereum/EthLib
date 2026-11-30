@@ -181,18 +181,17 @@ noncomputable def duplexIdealRun {A σ : Type} [DecidableEq Msg] [DecidableEq A]
     {α : Type} (game : OracleComp (DuplexGameSpec A Msg Dg) α) : ProbComp α :=
   duplexRomRun ((simulateQ (duplexIdealImpl S) game).run' s₀)
 
+/-- A query of the hash, in the ideal world. -/
+abbrev duplexHashQuery {A : Type} (m : Msg) : OracleComp (DuplexRomSpec Msg Dg A) Dg :=
+  liftM ((DuplexRomSpec Msg Dg A).query (.inr (.inl m)))
+
+/-- A duplexing call, in the ideal world. -/
+abbrev duplexCallQuery {A : Type} (x : A) : OracleComp (DuplexRomSpec Msg Dg A) A :=
+  liftM ((DuplexRomSpec Msg Dg A).query (.inr (.inr x)))
+
 /-! ## The simulator -/
 
 variable [SampleableType Dg] [SampleableType E] [SampleableType C]
-
-/-- A query of the hash, in the ideal world. -/
-abbrev duplexHashQuery (m : Msg) : OracleComp (DuplexRomSpec Msg Dg (SpongeState Dg E C)) Dg :=
-  liftM ((DuplexRomSpec Msg Dg (SpongeState Dg E C)).query (.inr (.inl m)))
-
-/-- A duplexing call, in the ideal world. -/
-abbrev duplexCallQuery (x : SpongeState Dg E C) :
-    OracleComp (DuplexRomSpec Msg Dg (SpongeState Dg E C)) (SpongeState Dg E C) :=
-  liftM ((DuplexRomSpec Msg Dg (SpongeState Dg E C)).query (.inr (.inr x)))
 
 /-- The answer at a new rooted state `x`, where `β` is the path of the answer.
 
@@ -202,7 +201,7 @@ Otherwise it is the duplexing call at `x`. -/
 noncomputable abbrev duplexRootedAnswer (P : Padding Msg (Dg × E)) (β : List (Dg × E))
     (x : SpongeState Dg E C) : OracleComp (DuplexRomSpec Msg Dg (SpongeState Dg E C))
       (SpongeState Dg E C) :=
-  rootedAnswerWith P (duplexHashQuery (E := E) (C := C)) (duplexCallQuery (Msg := Msg) x) β
+  rootedAnswerWith P (duplexHashQuery (A := SpongeState Dg E C)) (duplexCallQuery (Msg := Msg) x) β
 
 variable [XorOp Dg] [XorOp E] [DecidableEq Dg] [DecidableEq E] [DecidableEq C]
 
@@ -216,6 +215,6 @@ Under the discipline, it agrees with each duplexing call until two states share 
 noncomputable def duplexSimulator (P : Padding Msg (Dg × E)) :
     QueryImpl (PermSpec (SpongeState Dg E C))
       (StateT (SimState Dg E C) (OracleComp (DuplexRomSpec Msg Dg (SpongeState Dg E C)))) :=
-  simulatorWith (duplexRootedAnswer P) (duplexCallQuery (Msg := Msg))
+  simulatorWith (duplexRootedAnswer P) (duplexCallQuery (Msg := Msg) (Dg := Dg))
 
 end EthLib.Cryptography.Sponge

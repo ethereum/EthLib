@@ -79,6 +79,11 @@ public import EthLib.Cryptography.Proofs.Sponge.Duplex.Transfer
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Paths
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Relabel
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.RelabelGame
+public import EthLib.Cryptography.Proofs.Sponge.Duplex.Seeded.Basic
+public import EthLib.Cryptography.Proofs.Sponge.Duplex.Seeded.Lazy
+public import EthLib.Cryptography.Proofs.Sponge.Duplex.Seeded.Table
+public import EthLib.Cryptography.Proofs.Sponge.Duplex.Seeded.Inv
+public import EthLib.Cryptography.Proofs.Sponge.Duplex.Seeded.Good
 public import EthLib.Cryptography.Proofs.TaggedLazyPermutation
 public import EthLib.Cryptography.Proofs.ProgrammedPermutation
 public import EthLib.Cryptography.Proofs.DerivationTable
