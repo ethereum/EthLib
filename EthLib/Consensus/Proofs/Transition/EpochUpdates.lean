@@ -296,9 +296,8 @@ theorem sameSizes_updateEffectiveBalance {index : Nat}
 theorem sameSizes_processEffectiveBalanceUpdates
     (computed : processEffectiveBalanceUpdates state = .ok after) : SameSizes state after := by
   unfold processEffectiveBalanceUpdates at computed
-  exact foldlM_ok_invariant (SameSizes state)
-    (fun _ _ _ sizes step => sizes.trans (sameSizes_updateEffectiveBalance step))
-    (SameSizes.refl state) computed
+  exact foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
+    (fun _ _ _ step => sameSizes_updateEffectiveBalance step) computed
 
 /-- A property holds after the pass when it holds before and each update of one balance keeps it.
 
@@ -713,9 +712,8 @@ theorem sameSizes_processRegistryUpdates {config : Config}
       (SameSizes.refl state) computed
   obtain ⟨updated, _, updatedOk, _, activated⟩ :=
     processRegistryUpdates_ok_of_lt_electra (Nat.lt_of_not_le electra) computed
-  have first := foldlM_ok_invariant (SameSizes state)
-    (fun _ _ _ sizes step => sizes.trans (sameSizes_updateRegistryEntry step))
-    (SameSizes.refl state) updatedOk
+  have first := foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
+    (fun _ _ _ step => sameSizes_updateRegistryEntry step) updatedOk
   exact foldlM_ok_invariant (SameSizes state)
     (fun _ _ _ sizes step => sizes.trans (sameSizes_activateValidator step)) first activated
 
@@ -762,12 +760,10 @@ theorem sameSizes_processSlashings (computed : processSlashings state = .ok afte
   split at computed
   · simp only [bind_ok_iff] at computed
     obtain ⟨_, _, applied⟩ := computed
-    exact foldlM_ok_invariant (SameSizes state)
-      (fun _ _ _ sizes step => sizes.trans (sameSizes_applySlashingPenaltyElectra step))
-      (SameSizes.refl state) applied
-  · exact foldlM_ok_invariant (SameSizes state)
-      (fun _ _ _ sizes step => sizes.trans (sameSizes_applySlashingPenalty step))
-      (SameSizes.refl state) computed
+    exact foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
+      (fun _ _ _ step => sameSizes_applySlashingPenaltyElectra step) applied
+  · exact foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
+      (fun _ _ _ step => sameSizes_applySlashingPenalty step) computed
 
 /-! ## Balances after the slashings -/
 

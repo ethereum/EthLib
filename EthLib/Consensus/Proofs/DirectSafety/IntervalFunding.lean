@@ -2027,8 +2027,8 @@ private theorem coverage_fold_keeps {fork : Fork} {α ε : Type}
     (keeps : ∀ s a t, action s a = .ok t → t.balances = s.balances)
     {s t : BeaconState preset fork} {xs : List α} (ok : xs.foldlM action s = .ok t) :
     t.balances = s.balances :=
-  foldlM_ok_invariant (fun t => t.balances = s.balances)
-    (fun a b c previous step => (keeps a b c step).trans previous) rfl ok
+  foldlM_ok_rel (fun a b : BeaconState preset fork => b.balances = a.balances)
+    (fun _ => rfl) (fun one two => two.trans one) keeps ok
 
 /-- The events of an epoch replay cover every balance change from its start.
 

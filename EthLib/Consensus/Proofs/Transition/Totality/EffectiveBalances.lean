@@ -169,9 +169,9 @@ theorem processEffectiveBalanceUpdates_balances
     (computed : processEffectiveBalanceUpdates state = .ok after) :
     after.balances = state.balances := by
   unfold processEffectiveBalanceUpdates at computed
-  exact foldlM_ok_invariant (fun current : BeaconState preset fork =>
-      current.balances = state.balances)
-    (fun _ _ _ kept step => (updateEffectiveBalance_ok step).1.trans kept) rfl computed
+  exact foldlM_ok_rel (fun a b : BeaconState preset fork => b.balances = a.balances)
+    (fun _ => rfl) (fun one two => two.trans one)
+    (fun _ _ _ step => (updateEffectiveBalance_ok step).1) computed
 
 /-- A successful pass finds a balance at each position of the registry. -/
 theorem processEffectiveBalanceUpdates_owned
@@ -185,9 +185,9 @@ theorem processEffectiveBalanceUpdates_owned
       (fun _ _ _ _ => trivial) computed).2 index (by simpa using inside)
   simp only [List.getElem_range] at atIndex
   have balances : middle.balances = state.balances :=
-    foldlM_ok_invariant (fun current : BeaconState preset fork =>
-      current.balances = state.balances)
-      (fun _ _ _ kept step => (updateEffectiveBalance_ok step).1.trans kept) rfl prefixOk
+    foldlM_ok_rel (fun a b : BeaconState preset fork => b.balances = a.balances)
+      (fun _ => rfl) (fun one two => two.trans one)
+      (fun _ _ _ step => (updateEffectiveBalance_ok step).1) prefixOk
   obtain ⟨-, -, amount, -, -, amountAt, -, -⟩ := updateEffectiveBalance_ok atIndex
   rw [balances] at amountAt
   exact ⟨amount, amountAt⟩
@@ -211,9 +211,9 @@ theorem processEffectiveBalanceUpdates_effectiveBalance_eq
       (fun _ _ _ _ => trivial) computed).2 index (by simpa using inside)
   simp only [List.getElem_range] at atIndex
   have balances : middle.balances = state.balances :=
-    foldlM_ok_invariant (fun current : BeaconState preset fork =>
-      current.balances = state.balances)
-      (fun _ _ _ kept step => (updateEffectiveBalance_ok step).1.trans kept) rfl prefixOk
+    foldlM_ok_rel (fun a b : BeaconState preset fork => b.balances = a.balances)
+      (fun _ => rfl) (fun one two => two.trans one)
+      (fun _ _ _ step => (updateEffectiveBalance_ok step).1) prefixOk
   have notEarlier : ∀ j ∈ (List.range state.validators.data.size).take index, j ≠ index := by
     intro j member
     simp only [List.take_range, List.mem_range] at member

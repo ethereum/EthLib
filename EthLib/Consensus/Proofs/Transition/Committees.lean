@@ -851,15 +851,13 @@ theorem processBlock_pendingSplit (before : fork < .altair) {block : BeaconBlock
   simp only [processBlsToExecutionChanges, notCapella, ↓reduceDIte, pure, Except.pure,
     Except.ok.injEq] at changesOk requestsOk
   subst changesOk requestsOk
-  have proposers := foldlM_ok_invariant (PendingFrame voted)
-    (fun _ _ _ holds ok => holds.trans (pendingFrame_processProposerSlashing ok))
-    (PendingFrame.refl voted) proposersOk
+  have proposers := foldlM_ok_rel PendingFrame PendingFrame.refl PendingFrame.trans
+    (fun _ _ _ ok => pendingFrame_processProposerSlashing ok) proposersOk
   have attesters := foldlM_ok_invariant (PendingFrame voted)
     (fun _ _ _ holds ok => holds.trans (pendingFrame_processAttesterSlashing ok)) proposers
     attestersOk
-  have deposits := foldlM_ok_invariant (PendingFrame attested)
-    (fun _ _ _ holds ok => holds.trans (pendingFrame_processDeposit before ok))
-    (PendingFrame.refl attested) depositedOk
+  have deposits := foldlM_ok_rel PendingFrame PendingFrame.refl PendingFrame.trans
+    (fun _ _ _ ok => pendingFrame_processDeposit before ok) depositedOk
   have exits := foldlM_ok_invariant (PendingFrame attested)
     (fun _ _ _ holds ok => holds.trans (pendingFrame_processVoluntaryExit ok)) deposits exitsOk
   exact ⟨_, attested, (pendingFrame_processBlockHeader headerOk).trans <|

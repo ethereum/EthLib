@@ -634,9 +634,9 @@ theorem meter_applyAuthorization_of_lt_glamsterdam (hfork : fork < .glamsterdam)
 theorem meter_foldlM_applyAuthorization_of_lt_glamsterdam (hfork : fork < .glamsterdam) :
     ∀ {auths : List Authorization} {start done : Delegations Meter},
       auths.foldlM (applyAuthorization fork chainId) start = .ok done → done.meter = start.meter :=
-  fun {_ start _} => foldlM_ok_invariant (fun next => next.meter = start.meter)
-    (fun _ _ _ hheld hstep => (meter_applyAuthorization_of_lt_glamsterdam hfork hstep).trans hheld)
-    rfl
+  fun {_ _ _} => foldlM_ok_rel (fun a b : Delegations Meter => b.meter = a.meter)
+    (fun _ => rfl) (fun one two => two.trans one)
+    (fun _ _ _ hstep => meter_applyAuthorization_of_lt_glamsterdam hfork hstep)
 
 /-! ## The meter of the authorizations
 
@@ -706,9 +706,9 @@ theorem meter_applyAuthorizations {chainId : Nat} {state : TransactionState}
     {done : Delegations Meter}
     (h : applyAuthorizations fork chainId state accessed meter paid auths = .ok done) :
     Q meter done.meter :=
-  foldlM_ok_invariant (fun d : Delegations Meter => Q meter d.meter)
-    (fun _ _ _ hd hstep => trans hd (meter_applyAuthorization refl trans charge chargeState hstep))
-    (refl meter) h
+  foldlM_ok_rel (fun a b : Delegations Meter => Q a.meter b.meter)
+    (fun d => refl d.meter) (fun one two => trans one two)
+    (fun _ _ _ hstep => meter_applyAuthorization refl trans charge chargeState hstep) h
 
 end Meter
 

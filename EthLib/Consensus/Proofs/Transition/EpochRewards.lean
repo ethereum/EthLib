@@ -658,8 +658,8 @@ theorem sameSizes_applyDeltas {rewards penalties : Array Gwei} {index : Nat}
 /-- Applying some deltas to every validator keeps the sizes. -/
 theorem sameSizes_applyAllDeltas {deltas : Array Gwei × Array Gwei}
     (computed : applyAllDeltas state deltas = .ok after) : SameSizes state after :=
-  foldlM_ok_invariant (SameSizes state) (fun _ _ _ sizes step =>
-    sizes.trans (sameSizes_applyDeltas step)) (SameSizes.refl state) computed
+  foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans (fun _ _ _ ok => sameSizes_applyDeltas ok)
+    computed
 
 /-- Rewards and penalties keep the sizes, at every fork. -/
 theorem processRewardsAndPenalties_sameSizes {config : Config}

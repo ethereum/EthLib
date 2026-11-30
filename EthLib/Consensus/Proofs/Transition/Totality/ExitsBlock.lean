@@ -694,8 +694,9 @@ private theorem depositRequests_balanceSum {electra : .pectra ≤ fork}
     {requests : List DepositRequest} {a b : BeaconState preset fork}
     (computed : requests.foldlM (processDepositRequest · electra ·) a = .ok b) :
     balanceSum b = balanceSum a := by
-  have kept := foldlM_ok_invariant (fun s : BeaconState preset fork => s.balances = a.balances)
-    (fun _ _ _ before ok => (processDepositRequest_ok ok).2.2.1.trans before) rfl computed
+  have kept := foldlM_ok_rel (fun a b : BeaconState preset fork => b.balances = a.balances)
+    (fun _ => rfl) (fun one two => two.trans one)
+    (fun _ _ _ ok => (processDepositRequest_ok ok).2.2.1) computed
   simp only [balanceSum, kept]
 
 /-- A consolidation churn above the activation balance places its source within its cost. -/
@@ -963,14 +964,12 @@ private theorem moves_parentPayload (rates : Rates preset config)
   have settledCapped : balanceSum settled ≤ cap := by
     rw [settleParentPayment_eq settledOk]
     exact capped
-  have builders := foldlM_ok_invariant (Plain _)
-    (fun _ _ _ before ok => before.trans (by
+  have builders := foldlM_ok_rel Plain Plain.refl Plain.trans (fun _ _ _ ok => by
       obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
-      exact Plain.of_validators)) (Plain.refl _) buildersOk
-  have exits := foldlM_ok_invariant (Plain _)
-    (fun _ _ _ before ok => before.trans (by
+      exact Plain.of_validators) buildersOk
+  have exits := foldlM_ok_rel Plain Plain.refl Plain.trans (fun _ _ _ ok => by
       obtain ⟨_, rfl⟩ := processBuilderExitRequest_eq ok
-      exact Plain.of_validators)) (Plain.refl _) exitsOk
+      exact Plain.of_validators) exitsOk
   have last : Plain exited b := by
     rw [recorded]
     exact Plain.of_validators
