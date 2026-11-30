@@ -18,11 +18,7 @@ theorem run'_lift_sample_bind {α β : Type} (computation : ProbComp α)
     (next : α → OracleComp OracleWorld β) (cache : QueryCache HashSpec) :
     (simulateQ romImpl ((liftM computation : OracleComp OracleWorld α) >>= next)).run' cache =
       (computation >>= fun result => (simulateQ romImpl (next result)).run' cache) := by
-  rw [simulateQ_bind, StateT.run'_eq, StateT.run_bind]
-  have h : simulateQ romImpl (liftM computation : OracleComp OracleWorld α) =
-      simulateQ (unifFwdImpl HashSpec) computation :=
-    QueryImpl.simulateQ_add_liftM_left _ _ computation
-  rw [h, unifFwdImpl.simulateQ_run]
+  rw [simulateQ_bind, StateT.run'_eq, StateT.run_bind, lift_sample_romImpl]
   simp only [bind_map_left, map_bind]
   rfl
 

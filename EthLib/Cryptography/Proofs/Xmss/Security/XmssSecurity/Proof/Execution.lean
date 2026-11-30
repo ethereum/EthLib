@@ -15,13 +15,7 @@ theorem xmssRom_lift_probComp_cache_eq {α : Type} (computation : ProbComp α)
     (hmem : result ∈ support
       ((simulateQ romImpl (liftM computation)).run initialCache)) :
     result.2 = initialCache := by
-  have hsupport := roSim.run_liftM_support
-    (hashSpec := HashSpec)
-    (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp))
-    computation initialCache
-  rw [show support ((simulateQ romImpl (liftM computation)).run initialCache) =
-      (fun output => (output, initialCache)) '' support computation by
-    simpa [romImpl] using hsupport] at hmem
+  rw [lift_sample_romImpl, support_map] at hmem
   obtain ⟨output, _houtput, heq⟩ := hmem
   exact (congrArg Prod.snd heq).symm
 
@@ -32,22 +26,7 @@ theorem romImpl_query_cache_le
     initialCache ≤ result.2 := by
   cases input with
   | inl uniformInput =>
-      obtain ⟨output, finalCache⟩ := result
-      change unifSpec.Range uniformInput at output
-      have hrun :
-          (unifFwdImpl HashSpec uniformInput).run initialCache =
-            (fun sample => (sample, initialCache)) <$>
-              (liftM (unifSpec.query uniformInput) : ProbComp _) := by
-        simpa [simulateQ_query] using
-          (unifFwdImpl.simulateQ_run
-            (hashSpec := HashSpec)
-            (liftM (unifSpec.query uniformInput) : ProbComp _) initialCache)
-      simp only [romImpl, QueryImpl.add_apply] at hmem
-      have hmem' : (output, finalCache) ∈ support
-          ((unifFwdImpl HashSpec uniformInput).run initialCache) := hmem
-      rw [hrun, support_map] at hmem'
-      obtain ⟨sample, _hsample, heq⟩ := hmem'
-      exact le_of_eq (congrArg Prod.snd heq)
+      exact (unifFwdImpl.snd_eq_of_mem_support_run uniformInput initialCache hmem).ge
   | inr hashInput =>
       exact QueryImpl.withCaching_cache_le uniformSampleImpl hashInput initialCache
         result hmem
