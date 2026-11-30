@@ -103,6 +103,16 @@ def fixDerivations (f : X → R) :
   | .inl t => (unifSpec + pub).query t
   | .inr x => pure (f x)
 
+omit [DecidableEq ι] [∀ t, SampleableType (pub.Range t)] [DecidableEq X] [Finite X]
+  [SampleableType R] [SampleableType (X → R)] in
+/-- Answering derivations from a table leaves a computation on coins unchanged. -/
+theorem simulateQ_fixDerivations_liftM (f : X → R) {α : Type} (oa : ProbComp α) :
+    simulateQ (fixDerivations (pub := pub) f)
+      (liftM oa : OracleComp (pub.withDerivations X R) α) = liftM oa := by
+  induction oa using OracleComp.inductionOn with
+  | pure x => simp
+  | query_bind t k ih => simp only [liftM_bind, simulateQ_bind, ih]; rfl
+
 /-- **Lazy to eager, for a table of derivations, from any partial table.**
 
 The ideal game holds a partial table of derivations.
