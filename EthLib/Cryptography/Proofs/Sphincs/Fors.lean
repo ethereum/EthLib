@@ -26,6 +26,24 @@ section Monad
 variable {m : Type → Type} [Monad m] (H : ByteArray → m (Vector UInt8 32))
   {pkSeed : PkSeed} {prf : Prf m} {idx : Nat} {kappa : Fin FORS_TREES}
 
+/-- Leaf `s` of tree `kappa` hashes its secret at `ADRS_fors(idx, 0, kappa 2^a + s)`. -/
+theorem forsLeafHash_eq_th (s : Nat) (secret : Digest) :
+    forsLeafHash H pkSeed idx kappa s secret
+      = th H pkSeed (adrsFors idx 0 (forsTreeIndex kappa 0 s)) (packBytes secret) :=
+  rfl
+
+/-- A FORS node hashes its two children, left first, at `ADRS_fors(idx, z, kappa 2^(a-z) + j)`. -/
+theorem forsNodeHash_eq_th (p : Merkle.Position) (left right : Digest) :
+    forsNodeHash H pkSeed idx kappa p left right
+      = th H pkSeed (adrsFors idx p.level (forsTreeIndex kappa p.level p.index))
+          (packBytes left ++ packBytes right) :=
+  rfl
+
+/-- The FORS public key hashes the 24 roots, tree 0 first, at `ADRS_roots(idx)`. -/
+theorem forsPkFromRoots_eq_th (roots : Vector Digest FORS_TREES) :
+    forsPkFromRoots H pkSeed idx roots = th H pkSeed (adrsRoots idx) (packDigests roots) :=
+  rfl
+
 /-- Every FORS node above height 0 hashes its two children, the left subtree first. -/
 theorem forsNode_succ (z j : Nat) :
     forsNode H pkSeed prf idx kappa (z + 1) j = (do
@@ -105,6 +123,23 @@ theorem forsKey_run :
           (Vector.ofFn fun kappa => (forsRoot (pureHash f) pkSeed prf idx kappa).run)).run := by
   rw [forsKey, Id.run_bind, HashSig.ofFnInOrder_run]
 
+/-- What recovering one tree computes: the leaf of the revealed secret, climbed up the path. -/
+theorem treeRecover_run (s : Fin (2 ^ FORS_HEIGHT)) (opening : TreeOpening) :
+    (treeRecover (pureHash f) pkSeed idx kappa s opening).run
+      = (Merkle.climb (forsNodeHash (pureHash f) pkSeed idx kappa) ⟨0, s.val⟩
+          (forsLeafHash (pureHash f) pkSeed idx kappa s.val opening.secret).run
+          opening.path.toList).run :=
+  rfl
+
+/-- Recovering a tree with its path given entry by entry climbs the list of those entries. -/
+theorem treeRecover_ofFn (s : Fin (2 ^ FORS_HEIGHT)) (secret : Digest) (path : Nat → Digest) :
+    (treeRecover (pureHash f) pkSeed idx kappa s
+        ⟨secret, Vector.ofFn fun k : Fin FORS_HEIGHT => path k.val⟩).run
+      = (Merkle.climb (forsNodeHash (pureHash f) pkSeed idx kappa) ⟨0, s.val⟩
+          (forsLeafHash (pureHash f) pkSeed idx kappa s.val secret).run
+          (List.ofFn fun k : Fin FORS_HEIGHT => path k.val)).run := by
+  rw [treeRecover_run, Vector.toList_ofFn]
+
 /-- What recovering the FORS public key computes: `T_k` over the 24 recovered roots. -/
 theorem forsRecover_run (leaves : Vector (Fin (2 ^ FORS_HEIGHT)) FORS_TREES)
     (openings : Vector TreeOpening FORS_TREES) :
@@ -112,6 +147,20 @@ theorem forsRecover_run (leaves : Vector (Fin (2 ^ FORS_HEIGHT)) FORS_TREES)
       = (forsPkFromRoots (pureHash f) pkSeed idx (Vector.ofFn fun kappa =>
           (treeRecover (pureHash f) pkSeed idx kappa leaves[kappa] openings[kappa]).run)).run := by
   rw [forsRecover, Id.run_bind, HashSig.ofFnInOrder_run]
+
+/-- The FORS public key, from the root each opening leads to, each named. -/
+theorem forsRecover_eq {leaves : Vector (Fin (2 ^ FORS_HEIGHT)) FORS_TREES}
+    {openings : Vector TreeOpening FORS_TREES} {roots : Vector Digest FORS_TREES}
+    (hroots : ∀ kappa : Fin FORS_TREES,
+      (treeRecover (pureHash f) pkSeed idx kappa leaves[kappa] openings[kappa]).run
+        = roots[kappa]) :
+    (forsRecover (pureHash f) pkSeed idx leaves openings).run
+      = (forsPkFromRoots (pureHash f) pkSeed idx roots).run := by
+  -- The recovered roots are the stated ones, tree by tree.
+  have hv : (Vector.ofFn fun kappa =>
+      (treeRecover (pureHash f) pkSeed idx kappa leaves[kappa] openings[kappa]).run) = roots :=
+    Vector.ext fun i hi => by simpa using hroots ⟨i, hi⟩
+  rw [forsRecover_run, hv]
 
 /-- What the FORS signer computes: the opening of each tree, then the FORS public key. -/
 theorem forsSign_run (leaves : Vector (Fin (2 ^ FORS_HEIGHT)) FORS_TREES) :
