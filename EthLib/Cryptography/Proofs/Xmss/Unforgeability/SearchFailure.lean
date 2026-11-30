@@ -3,7 +3,7 @@ module
 public import EthLib.Cryptography.Proofs.Xmss.Unforgeability.IdealSearch
 public import EthLib.Cryptography.Proofs.Xmss.Unforgeability.AdversaryBudget
 public import EthLib.Cryptography.Proofs.HashSig.FailedSearch
-import EthLib.Cryptography.Proofs.HashSig.Interchange
+import EthLib.Cryptography.Proofs.RandomOracleWithCoins
 
 /-!
 # Proofs: signing inside the game rarely fails, over the key's lifetime
@@ -142,7 +142,7 @@ theorem cached_of_mem_support_findFirst_none {ι R κ β : Type} [DecidableEq ι
     | none =>
       rw [hf] at hz
       rcases Nat.eq_or_lt_of_le h₁ with rfl | h
-      · exact ⟨w.1, HashSig.le_snd_of_mem_support_run_romImpl _ hz hcached, hf⟩
+      · exact ⟨w.1, le_snd_of_mem_support_run_romImpl _ hz hcached, hf⟩
       · exact ih (c + 1) w.2 z hz hnone j (by omega) (by omega)
 
 /-- A codeword search that finds nothing caches every trial of its window, with a missed answer. -/
@@ -321,7 +321,7 @@ theorem failedSearch_of_signWithTrials (sk : SecretKey) (hsk : KeptOk sk) (idx :
       · next err htt =>
         rw [htt] at htop
         cases htop
-    · exact Or.inr (hfs.mono _ _ _ (HashSig.le_snd_of_mem_support_run_romImpl _ hz))
+    · exact Or.inr (hfs.mono _ _ _ (le_snd_of_mem_support_run_romImpl _ hz))
 
 end Signing
 
@@ -394,7 +394,7 @@ theorem failedSearch_of_mem_support_run {α : Type}
         · have hn : w.1.1.toOption = none := hnone
           simp [hn] at hok
         · exact ih w.1.1 w.1.2 w.2 x' hkept hx' ⟨entry, hmem', hnone⟩
-      · exact hfs.mono _ _ _ (HashSig.le_snd_of_mem_support_run_romImpl _ hx' : w.2 ≤ x'.2)
+      · exact hfs.mono _ _ _ (le_snd_of_mem_support_run_romImpl _ hx' : w.2 ≤ x'.2)
 
 /-- Key generation keeps no bottom tree. -/
 theorem cache_eq_nil_of_mem_support_keyGenFrom (H : Array UInt64 → OracleComp OracleWorld Lanes4)
@@ -439,7 +439,7 @@ theorem failedSearch_of_mem_support_failGameOf (seedSrc : OracleComp OracleWorld
     cases ht
   -- The verification only adds entries to the cache, so the block stays failed.
   exact (failedSearch_of_mem_support_run (prfOf s.1) (adversary.main keys.1.1) keys.1.2 keys.2
-    _ hkept hv h).mono _ _ _ (HashSig.le_snd_of_mem_support_run_romImpl _ hx : C' ≤ x.2)
+    _ hkept hv h).mono _ _ _ (le_snd_of_mem_support_run_romImpl _ hx : C' ≤ x.2)
 
 /-- **A game after any draw of the master seed leaves a failed block when some request fails.**
 

@@ -1467,6 +1467,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `EthLib.Cryptography.HashSig.le_snd_of_mem_support_run_romImpl` moves to `Cryptography/Proofs/RandomOracleWithCoins.lean` from `Cryptography/Proofs/HashSig/Interchange.lean`, as `EthLib.Cryptography.le_snd_of_mem_support_run_romImpl`, with its statement.
+  A caller imports that module, and inside `EthLib.Cryptography` it finds the theorem by its short name.
+
+- In Lean, `XmssSecurity.xmssRom_cache_le` (`Cryptography/Proofs/Xmss/Security/XmssSecurity/Proof/Execution.lean`) is removed.
+  It stated the same fact as `EthLib.Cryptography.le_snd_of_mem_support_run_romImpl` (`Cryptography/Proofs/RandomOracleWithCoins.lean`) at `HashSpec`, which takes only the computation and the membership; call that theorem instead.
+
+- In Lean, `XmssSecurity.romImpl_query_cache_le` (`Cryptography/Proofs/Xmss/Security/XmssSecurity/Proof/Execution.lean`) is removed.
+  The same fact follows from `EthLib.Cryptography.le_snd_of_mem_support_run_romImpl` at the computation `liftM (OracleWorld.query input)`, once `simulateQ_spec_query` rewrites the membership.
+
 - In Lean, `XmssSecurity.Bridge.lift_hash_romImpl` is `XmssSecurity.lift_hash_romImpl`, next to the random-oracle semantics in `Cryptography/Proofs/Xmss/Security/XmssSecurity/Proof/RandomizedStatement.lean`.
   The proofs of the bounded signing loops now rewrite a lifted sign attempt with it.
   A caller inside `XmssSecurity.Bridge` still finds it by its short name.

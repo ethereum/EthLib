@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.RandomizedStatement
+import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial
 
 @[expose] public section
 
@@ -30,18 +31,11 @@ theorem Resolves.mono {α : Type} {left right : QueryCache (D →ₒ R)}
 
 variable [SampleableType R]
 
+/-- A run of a lazy random oracle only adds entries to the cache. -/
 theorem cache_le_of_run {α : Type} (computation : OracleComp (D →ₒ R) α)
     (before : QueryCache (D →ₒ R)) (result : α × QueryCache (D →ₒ R))
-    (h : result ∈ support ((simulateQ randomOracle computation).run before)) : before ≤ result.2 := by
-  induction computation using OracleComp.inductionOn generalizing before result with
-  | pure value =>
-      simp only [simulateQ_pure, StateT.run_pure, mem_support_pure_iff] at h
-      subst result
-      exact le_rfl
-  | query_bind input next ih =>
-      simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff] at h
-      obtain ⟨step, hstep, htail⟩ := h
-      exact (QueryImpl.withCaching_cache_le _ input before step hstep).trans (ih step.1 step.2 result htail)
+    (h : result ∈ support ((simulateQ randomOracle computation).run before)) : before ≤ result.2 :=
+  QueryImpl.le_snd_of_mem_support_run_simulateQ_withCaching _ computation h
 
 theorem query_caches (input : D) (before : QueryCache (D →ₒ R))
     (result : R × QueryCache (D →ₒ R))

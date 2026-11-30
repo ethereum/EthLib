@@ -4,6 +4,7 @@ public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.Capped
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.PrecomputedBoundedSignCache
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.SigningCacheTrace
 public import VCVio.OracleComp.SimSemantics.StateT.PreservesInv
+import EthLib.Cryptography.Proofs.RandomOracleWithCoins
 
 @[expose] public section
 
@@ -96,6 +97,7 @@ noncomputable def cappedCacheTracedMappedAdversaryImpl
   QueryImpl.extendState (cappedUnloggedMappedAdversaryImpl publicKey secretKey)
     signingCacheTraceUpdate
 
+/-- A query of the adversary, answered without logging, only adds entries to the cache. -/
 theorem cappedUnloggedMappedAdversaryImpl_cache_le
     (publicKey : PublicKey) (secretKey : SecretKey)
     (input : (OracleWorld + SigningSpec).Domain)
@@ -118,9 +120,9 @@ theorem cappedUnloggedMappedAdversaryImpl_cache_le
       -- Rewrite the query to the signer: the kernel would run it to match the impl's branch.
       obtain ⟨output, finalCache⟩ := result
       rw [cappedUnloggedMappedAdversaryImpl_inr] at hmem
-      exact xmssRom_cache_le
+      exact EthLib.Cryptography.le_snd_of_mem_support_run_romImpl
+        (z := @Prod.mk (Option Signature) _ output finalCache)
         (Concrete.scheme.sign secretKey request.leafIndex request.message)
-        initialCache (@Prod.mk (Option Signature) _ output finalCache)
         (mem_support_range_inr request _ output finalCache hmem)
 
 theorem cappedCacheTracedMappedAdversaryImpl_query_cachesLe
@@ -497,6 +499,9 @@ theorem cappedDetailedGameWithSigningTrace_cache_projection
   exact cappedDetailedGameAfterKeygenWithSigningTrace_cache_projection adversary
     keyResult.1.1 keyResult.1.2 keyResult.2
 
+/-- A traced run keeps the key, and its trace gives the signing log.
+
+Each traced cache lies below the final one, and each success cached its encoding. -/
 theorem cappedDetailedGameAfterKeygenWithSigningTrace_invariants
     (adversary : Adversary)
     (publicKey : PublicKey) (secretKey : SecretKey)
@@ -521,9 +526,9 @@ theorem cappedDetailedGameAfterKeygenWithSigningTrace_invariants
       (adversary.main publicKey) initialCache []
       (forgery, (adversaryCache, trace)) (by simp [SigningCacheTrace.CachesLe])
       hadversary
-    exact htrace.mono (xmssRom_cache_le
+    exact htrace.mono (EthLib.Cryptography.le_snd_of_mem_support_run_romImpl
       (Concrete.scheme.verify publicKey forgery.leafIndex forgery.message
-        forgery.signature) adversaryCache (verified, finalCache) hverify)
+        forgery.signature) hverify)
   · exact cappedCacheTracedMappedAdversaryImpl_successfulEncodingsCached
       publicKey secretKey (adversary.main publicKey) initialCache []
       (forgery, (adversaryCache, trace))

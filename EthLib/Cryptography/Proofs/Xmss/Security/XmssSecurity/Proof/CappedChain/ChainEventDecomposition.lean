@@ -3,6 +3,7 @@ module
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.CappedLeafEventProbability
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.CappedSuffixEventProbability
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.ChainTargetInput
+import EthLib.Cryptography.Proofs.RandomOracleWithCoins
 
 @[expose] public section
 
@@ -49,6 +50,7 @@ noncomputable def OutcomeChainValueHasKeygenOrigin (keygenCache finalCache : Que
                 (secretKey.chainStart outcome.forgery.leafIndex chain))) = some output ∧
           truncateHash output = outcome.forgery.signature.chainValue chain)
 
+/-- A forged chain value equal to the honest one is its start or a step key generation cached. -/
 theorem chainValueRevealed_afterKeygen_has_origin
     (adversary : Adversary)
     (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec)
@@ -66,9 +68,8 @@ theorem chainValueRevealed_afterKeygen_has_origin
   have hkeys := CappedLeaf.detailedGameAfterKeygen_keys_eq adversary keyResult.1.1 keyResult.1.2
     keyResult.2 execution hafter
   rw [hkeys.2] at hdecode hvalue
-  have hcacheLe := xmssRom_cache_le
-    (detailedGameAfterKeygen Concrete.scheme adversary keyResult.1.1 keyResult.1.2)
-    keyResult.2 execution hafter
+  have hcacheLe := EthLib.Cryptography.le_snd_of_mem_support_run_romImpl
+    (detailedGameAfterKeygen Concrete.scheme adversary keyResult.1.1 keyResult.1.2) hafter
   -- Rewrite by the key generation equation: the kernel would run key generation to unfold it.
   have hkeygen' := hkeygen
   rw [Concrete.scheme_keygen] at hkeygen'
