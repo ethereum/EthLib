@@ -68,6 +68,7 @@ public import EthLib.Cryptography.Proofs.Sponge.Bound
 public import EthLib.Cryptography.Proofs.Sponge.Agree
 public import EthLib.Cryptography.Proofs.Sponge.Indifferentiability
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Basic
+public import EthLib.Cryptography.Proofs.Sponge.Duplex.Rules
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Bridge
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Shadow
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Collision

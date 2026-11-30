@@ -32,6 +32,12 @@ It is the zero state or an earlier answer, with at most its first 16 lanes overw
 def IsDuplexCall256 (hist : List State) (x : State) : Prop :=
   ∃ y ∈ State.zero :: hist, ∃ k ≤ 16, ∃ M : Fin k → UInt64, x = y.overwrite k M
 
+/-- A duplexing call of Keccak-256 allowed by some answers stays allowed when more answers come. -/
+theorem IsDuplexCall256.of_subset {hist hist' : List State} {x : State}
+    (hx : IsDuplexCall256 hist x) (hs : hist ⊆ hist') : IsDuplexCall256 hist' x := by
+  obtain ⟨y, hy, k, hk, M, rfl⟩ := hx
+  exact ⟨y, List.cons_subset_cons _ hs hy, k, hk, M, rfl⟩
+
 /-- A duplexing call of Keccak-256 is a duplexing call of the sponge, on sponge states. -/
 theorem isDuplexCall_of_isDuplexCall256 {hist : List State} {x : State}
     (h : IsDuplexCall256 hist x) :
