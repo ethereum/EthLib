@@ -132,6 +132,16 @@ abbrev hashQuery (m : Msg) : OracleComp (ChallengeSpec Msg Dg Root Z n) Dg :=
 abbrev challengeQuery (r : Root) (j : Fin n) : OracleComp (ChallengeSpec Msg Dg Root Z n) Z :=
   liftM ((ChallengeSpec Msg Dg Root Z n).query (.inr (r, j)))
 
+/-- The challenges of root `r` in the simulated world, read from the random oracle in order. -/
+noncomputable def oracleChallenges (r : Root) :
+    OracleComp (ChallengeSpec Msg Dg Root Z n) (List Z) :=
+  (List.finRange n).mapM (challengeQuery r)
+
+/-- Whether a query of the simulated world is a hash. -/
+def isDerivHashQuery : (ChallengeSpec Msg Dg Root Z n).Domain → Bool
+  | .inl (.inr _) => true
+  | _ => false
+
 /-- The state of the simulator: its records, the hash of the label, and the flag. -/
 structure SimState (Dg St Root : Type) (n : ℕ) where
   /-- The answered states, with their answers and programmed challenges, newest first. -/
