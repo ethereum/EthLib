@@ -27,42 +27,42 @@ variable {Msg Dg St Root Z W Cp : Type} {n : ℕ}
   (D : SeededDuplex Msg Dg St Root Z W Cp n)
 
 /-- The cache of the duplexing calls that a simulator state shows: its recorded answers. -/
-def SimState.callCache (s : SimState Dg St Root n) : (St →ₒ St).QueryCache :=
+def SeedState.callCache (s : SeedState Dg St Root n) : (St →ₒ St).QueryCache :=
   QueryCache.ofFn s.answer
 
 /-- The cache of both random oracles that the lazy world shows. -/
-def lazyView (z : SimState Dg St Root n × SecretEncoding.SplitCache (Msg →ₒ Dg) (Root × Fin n) Z) :
+def lazyView (z : SeedState Dg St Root n × SecretEncoding.SplitCache (Msg →ₒ Dg) (Root × Fin n) Z) :
     (DuplexOracleSpec Msg Dg St).QueryCache :=
   QueryCache.addEquiv _ _ (z.2.1, z.1.callCache)
 
 /-- The lazy world: the simulator, with the hash and the challenges both drawn lazily. -/
 noncomputable def lazyImpl :
     QueryImpl (DuplexRomSpec Msg Dg St)
-      (StateT (SimState Dg St Root n × SecretEncoding.SplitCache (Msg →ₒ Dg) (Root × Fin n) Z)
+      (StateT (SeedState Dg St Root n × SecretEncoding.SplitCache (Msg →ₒ Dg) (Root × Fin n) Z)
         ProbComp) :=
-  ((SecretEncoding.idealImpl (Msg →ₒ Dg) (Root × Fin n) Z).mapStateTBase D.simulator).flattenStateT
+  ((SecretEncoding.idealImpl (Msg →ₒ Dg) (Root × Fin n) Z).mapStateTBase D.seedSim).flattenStateT
 
 /-- Every challenge drawn so far is programmed into an answer. -/
-def DrawnUsed (z : SimState Dg St Root n × SecretEncoding.SplitCache (Msg →ₒ Dg) (Root × Fin n) Z) :
-    Prop :=
+def DrawnUsed
+    (z : SeedState Dg St Root n × SecretEncoding.SplitCache (Msg →ₒ Dg) (Root × Fin n) Z) : Prop :=
   ∀ rj, z.2.2 rj ≠ none → rj ∈ z.1.used
 
 /-- The recorded answers after a fresh answer: the old ones and the new one. -/
-theorem callCache_record (s : SimState Dg St Root n) (x y : St) (lbl : Option (Root × Fin n)) :
+theorem callCache_record (s : SeedState Dg St Root n) (x y : St) (lbl : Option (Root × Fin n)) :
     (s.record D x y lbl).callCache = s.callCache.cacheQuery x y := by
   refine QueryCache.ext fun x' => ?_
   by_cases h : x' = x
   · subst h
-    simp [SimState.callCache, SimState.answer, SimState.record]
+    simp [SeedState.callCache, SeedState.answer, SeedState.record]
   · rw [QueryCache.cacheQuery_of_ne _ _ h]
-    simp only [SimState.callCache, SimState.answer, SimState.record, QueryCache.ofFn_apply]
+    simp only [SeedState.callCache, SeedState.answer, SeedState.record, QueryCache.ofFn_apply]
     rw [List.find?_cons_of_neg (by simpa [eq_comm] using h)]
 
 /-- The challenges programmed after a fresh answer: the new one, then the old ones. -/
 @[simp]
-theorem used_record (s : SimState Dg St Root n) (x y : St) (lbl : Option (Root × Fin n)) :
+theorem used_record (s : SeedState Dg St Root n) (x y : St) (lbl : Option (Root × Fin n)) :
     (s.record D x y lbl).used = lbl.toList ++ s.used := by
-  cases lbl <;> simp [SimState.used, SimState.record]
+  cases lbl <;> simp [SeedState.used, SeedState.record]
 
 /-- A uniform challenge and a uniform rest make a uniform state. -/
 theorem uniform_build :
@@ -72,7 +72,7 @@ theorem uniform_build :
     (by simpa [Function.uncurry_def] using D.build.bijective)
 
 /-- When every drawn challenge is programmed, a fresh answer is uniform and keeps the hash cache. -/
-theorem freshAnswer_run (s : SimState Dg St Root n) (x : St)
+theorem freshAnswer_run (s : SeedState Dg St Root n) (x : St)
     (C : (Msg →ₒ Dg).QueryCache) (T : (Root × Fin n →ₒ Z).QueryCache)
     (hT : ∀ rj, T rj ≠ none → rj ∈ s.used) :
     (fun z => (z.1.1, z.2.1)) <$>
@@ -96,7 +96,7 @@ theorem freshAnswer_run (s : SimState Dg St Root n) (x : St)
   · simp [simulateQ_map, SecretEncoding.run_simulateQ_idealImpl_liftM, Functor.map_map]
 
 /-- A fresh answer in the lazy world draws at most the challenge it programs. -/
-theorem freshAnswer_drawn (s : SimState Dg St Root n) (x : St)
+theorem freshAnswer_drawn (s : SeedState Dg St Root n) (x : St)
     (C : (Msg →ₒ Dg).QueryCache) (T : (Root × Fin n →ₒ Z).QueryCache) {z}
     (hz : z ∈ support ((simulateQ (SecretEncoding.idealImpl (Msg →ₒ Dg) (Root × Fin n) Z)
       (D.freshAnswer s x)).run (C, T))) (rj : Root × Fin n) (h : z.2.2 rj ≠ none) :
@@ -131,46 +131,46 @@ theorem freshAnswer_drawn (s : SimState Dg St Root n) (x : St)
 
 /-- A step of the lazy world keeps every drawn challenge programmed. -/
 theorem drawnUsed_step (t : (DuplexRomSpec Msg Dg St).Domain)
-    (z : SimState Dg St Root n × SecretEncoding.SplitCache (Msg →ₒ Dg) (Root × Fin n) Z)
+    (z : SeedState Dg St Root n × SecretEncoding.SplitCache (Msg →ₒ Dg) (Root × Fin n) Z)
     (h : DrawnUsed z) : ∀ w ∈ support ((D.lazyImpl t).run z), DrawnUsed w.2 := by
   obtain ⟨s, C, T⟩ := z
   intro w hw rj hrj
   rw [lazyImpl, QueryImpl.flattenStateT_mapStateTBase_apply_run, support_map] at hw
   obtain ⟨v, hv, rfl⟩ := hw
   rcases t with k | m | x
-  · simp [simulator, SecretEncoding.run_simulateQ_idealImpl_liftM] at hv
+  · simp [seedSim, SecretEncoding.run_simulateQ_idealImpl_liftM] at hv
     obtain ⟨y, rfl⟩ := hv
     exact h rj hrj
-  · simp only [simulator, StateT.run_mk, simulateQ_bind, simulateQ_pure, hashQuery,
+  · simp only [seedSim, StateT.run_mk, simulateQ_bind, simulateQ_pure, hashQuery,
       simulateQ_spec_query, StateT.run_bind, StateT.run_pure, SecretEncoding.idealImpl,
       support_bind, support_map, Set.mem_iUnion, Set.mem_image, support_pure,
       Set.mem_singleton_iff] at hv
     obtain ⟨_, ⟨a, -, rfl⟩, rfl⟩ := hv
     split_ifs <;> exact h rj hrj
   · rcases ha : s.answer x with _ | y
-    · simp only [simulator, StateT.run_mk, ha, simulateQ_bind, simulateQ_pure, StateT.run_bind,
+    · simp only [seedSim, StateT.run_mk, ha, simulateQ_bind, simulateQ_pure, StateT.run_bind,
         StateT.run_pure, mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hv
       obtain ⟨a, ha', rfl⟩ := hv
       simp only [used_record]
       rcases D.freshAnswer_drawn s x C T ha' rj hrj with h1 | h1
       · exact List.mem_append_right _ (h rj h1)
       · simp [h1]
-    · simp only [simulator, StateT.run_mk, ha, simulateQ_pure, StateT.run_pure, support_pure,
+    · simp only [seedSim, StateT.run_mk, ha, simulateQ_pure, StateT.run_pure, support_pure,
         Set.mem_singleton_iff] at hv
       subst hv
       exact h rj hrj
 
 /-- With every drawn challenge programmed, a lazy step has the law of both random oracles. -/
 theorem lazyView_step (t : (DuplexRomSpec Msg Dg St).Domain)
-    (z : SimState Dg St Root n × SecretEncoding.SplitCache (Msg →ₒ Dg) (Root × Fin n) Z)
+    (z : SeedState Dg St Root n × SecretEncoding.SplitCache (Msg →ₒ Dg) (Root × Fin n) Z)
     (h : DrawnUsed z) :
     Prod.map id lazyView <$> (D.lazyImpl t).run z =ᵈ
       ((DuplexOracleSpec Msg Dg St).romImpl t).run (lazyView z) := by
   obtain ⟨s, C, T⟩ := z
   rw [lazyImpl, QueryImpl.flattenStateT_mapStateTBase_apply_run, Functor.map_map]
   rcases t with k | m | x
-  · simp [simulator, SecretEncoding.run_simulateQ_idealImpl_liftM, unifFwdImpl, Functor.map_map]
-  · simp only [simulator, StateT.run_mk, simulateQ_bind, simulateQ_pure, hashQuery,
+  · simp [seedSim, SecretEncoding.run_simulateQ_idealImpl_liftM, unifFwdImpl, Functor.map_map]
+  · simp only [seedSim, StateT.run_mk, simulateQ_bind, simulateQ_pure, hashQuery,
       simulateQ_spec_query, StateT.run_bind, StateT.run_pure, SecretEncoding.idealImpl,
       romImpl_apply_inr, randomOracle.run_eq]
     rcases hC : C m with _ | d
@@ -183,7 +183,7 @@ theorem lazyView_step (t : (DuplexRomSpec Msg Dg St).Domain)
       split_ifs <;> rfl
   · have hx : (QueryCache.addEquiv _ _ (C, s.callCache) : (DuplexOracleSpec Msg Dg St).QueryCache)
         (.inr x) = s.answer x := rfl
-    simp only [simulator, StateT.run_mk, romImpl_apply_inr, randomOracle.run_eq]
+    simp only [seedSim, StateT.run_mk, romImpl_apply_inr, randomOracle.run_eq]
     rcases ha : s.answer x with _ | y
     · simp only [lazyView, hx, ha, simulateQ_bind, simulateQ_pure, StateT.run_bind,
         StateT.run_pure, map_bind, map_pure, Prod.map_apply, id_eq, callCache_record,
@@ -201,10 +201,10 @@ theorem lazyView_step (t : (DuplexRomSpec Msg Dg St).Domain)
 Answer the duplexing calls by the simulator, and draw the challenges lazily.
 
 The run then has the law of the run with both random oracles. -/
-theorem run'_simulator_evalDistEq {α : Type} (X : OracleComp (DuplexRomSpec Msg Dg St) α) :
+theorem run'_seedSim_evalDistEq {α : Type} (X : OracleComp (DuplexRomSpec Msg Dg St) α) :
     (simulateQ (SecretEncoding.idealImpl (Msg →ₒ Dg) (Root × Fin n) Z)
-        ((simulateQ D.simulator X).run' SimState.init)).run' (∅, ∅) =ᵈ duplexRomRun X := by
-  have h0 : lazyView ((SimState.init : SimState Dg St Root n),
+        ((simulateQ D.seedSim X).run' SeedState.init)).run' (∅, ∅) =ᵈ duplexRomRun X := by
+  have h0 : lazyView ((SeedState.init : SeedState Dg St Root n),
       ((∅, ∅) : SecretEncoding.SplitCache (Msg →ₒ Dg) (Root × Fin n) Z)) = ∅ := by
     refine QueryCache.ext fun t => ?_
     rcases t with m | x <;> rfl

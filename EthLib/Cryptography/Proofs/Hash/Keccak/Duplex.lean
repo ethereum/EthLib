@@ -38,6 +38,32 @@ theorem IsDuplexCall256.of_subset {hist hist' : List State} {x : State}
   obtain ⟨y, hy, k, hk, M, rfl⟩ := hx
   exact ⟨y, List.cons_subset_cons _ hs hy, k, hk, M, rfl⟩
 
+/-- **A duplexing call of Keccak-256 keeps lanes 16 to 24 of the zero state or an earlier answer.**
+
+Lanes are numbered from 0, so a call may change only lanes 0 to 15.
+
+Keeping lane 16 keeps the last bit of the rate, so no call absorbs the last block of a padding. -/
+theorem isDuplexCall256_iff {hist : List State} {x : State} :
+    IsDuplexCall256 hist x ↔
+      ∃ y ∈ State.zero :: hist, ∀ i : Fin 25, 16 ≤ i.val → x.get i = y.get i := by
+  constructor
+  -- Overwriting at most 16 lanes keeps the others.
+  · rintro ⟨y, hy, k, hk, M, rfl⟩
+    refine ⟨y, hy, fun i hi => ?_⟩
+    simp only [State.overwrite, State.get_ofFn, dite_eq_right_iff]
+    omega
+  -- Overwriting the first 16 lanes reaches every state that keeps lanes 16 to 24.
+  · rintro ⟨y, hy, h⟩
+    refine ⟨y, hy, 16, le_rfl, fun j => x.get ⟨j.val, by omega⟩, State.ext_get fun i => ?_⟩
+    simp only [State.overwrite, State.get_ofFn]
+    split
+    · rfl
+    · exact h i (by omega)
+
+/-- Whether a state is a duplexing call of Keccak-256 after some answers can be decided. -/
+instance (hist : List State) (x : State) : Decidable (IsDuplexCall256 hist x) :=
+  decidable_of_iff _ isDuplexCall256_iff.symm
+
 /-- A duplexing call of Keccak-256 is a duplexing call of the sponge, on sponge states. -/
 theorem isDuplexCall_of_isDuplexCall256 {hist : List State} {x : State}
     (h : IsDuplexCall256 hist x) :

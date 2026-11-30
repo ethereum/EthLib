@@ -27,7 +27,7 @@ variable {Msg Dg St Root Z W Cp : Type} {n : ℕ}
 
 /-- **A good state** of the table world: the invariant holds, and the label hashes to `iv`. -/
 structure Good (g : Root × Fin n → Z) (iv : Dg)
-    (s : SimState Dg St Root n × (Msg →ₒ Dg).QueryCache) : Prop where
+    (s : SeedState Dg St Root n × (Msg →ₒ Dg).QueryCache) : Prop where
   /-- The simulator keeps its invariant. -/
   inv : D.Inv g iv s.1
   /-- The label hashes to `iv`. -/
@@ -37,7 +37,7 @@ variable {D}
 
 /-- A step of the table world that leaves the flag down keeps a good state good. -/
 theorem good_step {g : Root × Fin n → Z} {iv : Dg} (t : (DuplexRomSpec Msg Dg St).Domain)
-    {s : SimState Dg St Root n × (Msg →ₒ Dg).QueryCache} (hG : D.Good g iv s) {z}
+    {s : SeedState Dg St Root n × (Msg →ₒ Dg).QueryCache} (hG : D.Good g iv s) {z}
     (hz : z ∈ support ((D.tableImpl g t).run s)) (hb : z.2.1.bad = false) :
     D.Good g iv z.2 := by
   obtain ⟨s, c⟩ := s
@@ -82,25 +82,25 @@ theorem good_step {g : Root × Fin n → Z} {iv : Dg} (t : (DuplexRomSpec Msg Dg
 /-- Along a run of the table world, a raised flag stays up. -/
 theorem bad_of_mem_support_run (g : Root × Fin n → Z) {α : Type}
     (X : OracleComp (DuplexRomSpec Msg Dg St) α)
-    (s : SimState Dg St Root n × (Msg →ₒ Dg).QueryCache) (hb : s.1.bad = true) {z}
+    (s : SeedState Dg St Root n × (Msg →ₒ Dg).QueryCache) (hb : s.1.bad = true) {z}
     (hz : z ∈ support ((simulateQ (D.tableImpl g) X).run s)) : z.2.1.bad = true :=
   simulateQ_run_preserves_inv_of_query (D.tableImpl g) (fun s => s.1.bad = true)
     (fun t s h _ hz => D.tableImpl_bad_mono g t s.1 s.2 h hz) X s hb z hz
 
 /-- The state after the label is hashed first, with the hash `iv`, is good. -/
 theorem good_init (g : Root × Fin n → Z) (iv : Dg) :
-    D.Good g iv ({ (SimState.init : SimState Dg St Root n) with iv := some iv },
+    D.Good g iv ({ (SeedState.init : SeedState Dg St Root n) with iv := some iv },
       (∅ : (Msg →ₒ Dg).QueryCache).cacheQuery D.label iv) := by
-  refine ⟨⟨by simp [SimState.init], rfl, by simp [SimState.init], by simp [SimState.init],
-    by simp [SimState.init], by simp [SimState.init], fun r => ⟨fun _ => ?_, by
-      simp [SimState.init]⟩, by simp [SimState.init]⟩, by simp⟩
+  refine ⟨⟨by simp [SeedState.init], rfl, by simp [SeedState.init], by simp [SeedState.init],
+    by simp [SeedState.init], by simp [SeedState.init], fun r => ⟨fun _ => ?_, by
+      simp [SeedState.init]⟩, by simp [SeedState.init]⟩, by simp⟩
   simp [efflab, (D.dec_iff iv _ r).mpr rfl]
 
 /-- **A run that hashes the label first ends with the flag up or in a good state.** -/
 theorem bad_or_good_of_mem_support (g : Root × Fin n → Z) {β : Type}
     (B : OracleComp (DuplexRomSpec Msg Dg St) β) {w}
     (hw : w ∈ support ((simulateQ (D.tableImpl g)
-      (duplexHashQuery D.label >>= fun _ => B)).run (SimState.init, ∅))) :
+      (duplexHashQuery D.label >>= fun _ => B)).run (SeedState.init, ∅))) :
     w.2.1.bad = true ∨ ∃ iv, Good D g iv w.2 := by
   rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff] at hw
   obtain ⟨w₀, hw₀, hw⟩ := hw
@@ -121,7 +121,7 @@ theorem bad_or_good_of_mem_support (g : Root × Fin n → Z) {β : Type}
 
 /-- A duplexing call at a described state answers with an entry that carries its challenge. -/
 theorem call_label {g : Root × Fin n → Z} {iv : Dg} (x : St) (L : Root × Fin n)
-    {s : SimState Dg St Root n} {c : (Msg →ₒ Dg).QueryCache} (hG : D.Good g iv (s, c))
+    {s : SeedState Dg St Root n} {c : (Msg →ₒ Dg).QueryCache} (hG : D.Good g iv (s, c))
     (hok : D.NextOK s x L) (hfp : s.answer x = none → D.progLbl s x = some L) {z}
     (hz : z ∈ support ((D.tableImpl g (.inr (.inr x))).run (s, c))) (hb : z.2.1.bad = false) :
     D.Good g iv z.2 ∧ z.2.2 = c ∧ ∃ e ∈ z.2.1.log, e.2.1 = z.1 ∧ e.2.2 = some L := by
@@ -134,7 +134,7 @@ theorem call_label {g : Root × Fin n → Z} {iv : Dg} (x : St) (L : Root × Fin
     exact ⟨rfl, (x, z.1, D.progLbl s x), List.mem_cons_self, rfl, hfp ha⟩
 
 /-- A duplexing call of the table world keeps the entries of the log. -/
-theorem log_mono_call (g : Root × Fin n → Z) (x : St) (s : SimState Dg St Root n)
+theorem log_mono_call (g : Root × Fin n → Z) (x : St) (s : SeedState Dg St Root n)
     (c : (Msg →ₒ Dg).QueryCache) {z} (hz : z ∈ support ((D.tableImpl g (.inr (.inr x))).run (s, c)))
     {e} (he : e ∈ s.log) : e ∈ z.2.1.log := by
   rcases D.tableImpl_call g x s c hz with ⟨-, h⟩ | ⟨-, h, -⟩
@@ -144,7 +144,7 @@ theorem log_mono_call (g : Root × Fin n → Z) (x : St) (s : SimState Dg St Roo
     exact List.mem_cons_of_mem _ he
 
 /-- A run of the table world that ends with the flag down starts with it down. -/
-theorem bad_eq_false_of_bind {g : Root × Fin n → Z} {α : Type}
+theorem bad_eq_false_of_mem_support_run {g : Root × Fin n → Z} {α : Type}
     (X : OracleComp (DuplexRomSpec Msg Dg St) α) {w z}
     (hz : z ∈ support ((simulateQ (D.tableImpl g) X).run w)) (hb : z.2.1.bad = false) :
     w.1.bad = false := by
@@ -155,7 +155,7 @@ theorem bad_eq_false_of_bind {g : Root × Fin n → Z} {α : Type}
 /-- **The branches of a root**, until the flag rises, derive the table's challenges. -/
 theorem branches_eq_map {g : Root × Fin n → Z} {iv : Dg} (r : Root)
     (e₀ : St × St × Option (Root × Fin n)) (hl : e₀.2.2 = some (r, ⟨0, D.n_pos⟩)) :
-    ∀ (js : List (Fin n)), (∀ j ∈ js, j.val ≠ 0) → ∀ (s : SimState Dg St Root n)
+    ∀ (js : List (Fin n)), (∀ j ∈ js, j.val ≠ 0) → ∀ (s : SeedState Dg St Root n)
       (c : (Msg →ₒ Dg).QueryCache), D.Good g iv (s, c) → e₀ ∈ s.log →
       ∀ z ∈ support ((simulateQ (D.tableImpl g) (js.mapM fun j =>
           D.out <$> duplexCallQuery (Msg := Msg) (Dg := Dg) (D.next j e₀.2.1))).run (s, c)),
@@ -175,7 +175,7 @@ theorem branches_eq_map {g : Root × Fin n → Z} {iv : Dg} (r : Root)
       simulateQ_pure, StateT.run_bind, StateT.run_map, StateT.run_pure, support_bind,
       support_map, Set.mem_iUnion, Set.mem_image, support_pure, Set.mem_singleton_iff] at hz
     obtain ⟨_, ⟨w₁, hw₁, rfl⟩, w₂, hw₂, rfl⟩ := hz
-    have hb₁ := bad_eq_false_of_bind _ hw₂ hb
+    have hb₁ := bad_eq_false_of_mem_support_run _ hw₂ hb
     have hok := hG.inv.nxt e₀ he₀ r hl j hj
     obtain ⟨hG₁, hc₁, e₁, he₁, he₁y, he₁l⟩ := call_label _ _ hG hok
       (fun ha => progLbl_of (hok.1 ha) fun hu => hG.inv.used_branch he₀ hl hj hu ha) hw₁ hb₁
@@ -200,7 +200,7 @@ theorem cons_map_branchIdx (f : Fin n → Z) (h : 0 < n) :
 
 The hash cache stays. -/
 theorem challenges_eq_ofFn_of_good {g : Root × Fin n → Z} {iv : Dg}
-    {s : SimState Dg St Root n × (Msg →ₒ Dg).QueryCache} (hG : Good D g iv s) {r : Root} {z}
+    {s : SeedState Dg St Root n × (Msg →ₒ Dg).QueryCache} (hG : Good D g iv s) {r : Root} {z}
     (hz : z ∈ support ((simulateQ (D.tableImpl g) (D.challenges r)).run s))
     (hb : z.2.1.bad = false) :
     z.1 = List.ofFn (fun j => g (r, j)) ∧ z.2.2 = s.2 := by
@@ -212,14 +212,14 @@ theorem challenges_eq_ofFn_of_good {g : Root × Fin n → Z} {iv : Dg}
   have hl : c D.label = some iv := hG.label
   rw [D.tableImpl_hash_run, randomOracle.run_eq, hl] at hw₀
   simp only [map_pure, support_pure, Set.mem_singleton_iff, ↓reduceIte] at hw₀
-  have hs : ({ s with iv := some iv } : SimState Dg St Root n) = s := by
+  have hs : ({ s with iv := some iv } : SeedState Dg St Root n) = s := by
     have hiv : s.iv = some iv := hG.inv.ivEq
     cases s
     cases hiv
     rfl
   subst hw₀
   simp only [hs] at hw₂
-  have hb₂ := bad_eq_false_of_bind _ hw₃ hb
+  have hb₂ := bad_eq_false_of_mem_support_run _ hw₃ hb
   have hok := hG.inv.fst r
   obtain ⟨hG₂, hc₂, e₂, he₂, he₂y, he₂l⟩ := call_label _ _ hG hok
     (fun ha => progLbl_of (hok.1 ha) fun hu => hG.inv.used_zero r hu ha) hw₂ hb₂

@@ -143,7 +143,7 @@ def isDerivHashQuery : (ChallengeSpec Msg Dg Root Z n).Domain → Bool
   | _ => false
 
 /-- The state of the simulator: its records, the hash of the label, and the flag. -/
-structure SimState (Dg St Root : Type) (n : ℕ) where
+structure SeedState (Dg St Root : Type) (n : ℕ) where
   /-- The answered states, with their answers and programmed challenges, newest first. -/
   log : List (St × St × Option (Root × Fin n))
   /-- The announced branch states, with their challenges. -/
@@ -154,27 +154,27 @@ structure SimState (Dg St Root : Type) (n : ℕ) where
   bad : Bool
 
 /-- The simulator starts with nothing recorded. -/
-def SimState.init : SimState Dg St Root n := ⟨[], [], none, false⟩
+def SeedState.init : SeedState Dg St Root n := ⟨[], [], none, false⟩
 
-section Sim
+section Seed
 
 variable [DecidableEq St] [DecidableEq Root]
 
 /-- The recorded answer at a state. -/
-def SimState.answer (s : SimState Dg St Root n) (x : St) : Option St :=
+def SeedState.answer (s : SeedState Dg St Root n) (x : St) : Option St :=
   (s.log.find? (·.1 = x)).map (·.2.1)
 
 /-- The challenges already programmed into an answer. -/
-def SimState.used (s : SimState Dg St Root n) : List (Root × Fin n) := s.log.filterMap (·.2.2)
+def SeedState.used (s : SeedState Dg St Root n) : List (Root × Fin n) := s.log.filterMap (·.2.2)
 
 /-- The challenge announced for a branch state. -/
-def SimState.labOf (s : SimState Dg St Root n) (x : St) : Option (Root × Fin n) :=
+def SeedState.labOf (s : SeedState Dg St Root n) (x : St) : Option (Root × Fin n) :=
   (s.lab.find? (·.1 = x)).map (·.2)
 
 /-- **The challenge that a fresh state would carry**.
 
 A root's first state carries its first challenge, and an announced branch state its own. -/
-noncomputable def efflab (s : SimState Dg St Root n) (x : St) : Option (Root × Fin n) :=
+noncomputable def efflab (s : SeedState Dg St Root n) (x : St) : Option (Root × Fin n) :=
   match s.iv with
   | some d => match D.dec d x with
     | some r => some (r, ⟨0, D.n_pos⟩)
@@ -186,7 +186,7 @@ variable [DecidableEq Cp]
 /-- The capacities seen: of the answered states and their answers, and of the first states.
 
 The first states count once the label is hashed. -/
-def forb (s : SimState Dg St Root n) : Finset Cp :=
+def forb (s : SeedState Dg St Root n) : Finset Cp :=
   (s.log.map (D.cap ·.1) ++ s.log.map (D.cap ·.2.1) ++
     s.iv.toList.map D.capInit).toFinset
 
@@ -195,8 +195,8 @@ def forb (s : SimState Dg St Root n) : Finset Cp :=
 The first answer of a root announces the branch states of that root.
 
 The flag rises when the capacity of `y` is that of `x` or one seen before. -/
-def SimState.record (s : SimState Dg St Root n) (x y : St) (lbl : Option (Root × Fin n)) :
-    SimState Dg St Root n where
+def SeedState.record (s : SeedState Dg St Root n) (x y : St) (lbl : Option (Root × Fin n)) :
+    SeedState Dg St Root n where
   log := (x, y, lbl) :: s.log
   lab := match lbl with
     | some (r, j) => if j.val = 0 then D.children r y ++ s.lab else s.lab
@@ -211,7 +211,7 @@ variable [SampleableType St] [SampleableType W]
 A state that carries an unused challenge gets that challenge and a uniform rest.
 
 Every other fresh state gets a uniform answer. -/
-noncomputable def freshAnswer (s : SimState Dg St Root n) (x : St) :
+noncomputable def freshAnswer (s : SeedState Dg St Root n) (x : St) :
     OracleComp (ChallengeSpec Msg Dg Root Z n) (St × Option (Root × Fin n)) :=
   match D.efflab s x with
   | some (r, j) =>
@@ -229,9 +229,9 @@ variable [DecidableEq Msg]
 It notes the hash of the label when the label is hashed.
 
 It answers a recorded state as before, and records a fresh answer at a fresh state. -/
-noncomputable def simulator :
+noncomputable def seedSim :
     QueryImpl (DuplexRomSpec Msg Dg St)
-      (StateT (SimState Dg St Root n) (OracleComp (ChallengeSpec Msg Dg Root Z n)))
+      (StateT (SeedState Dg St Root n) (OracleComp (ChallengeSpec Msg Dg Root Z n)))
   | .inl k => liftM (liftM (unifSpec.query k : ProbComp (Fin (k + 1))) :
       OracleComp (ChallengeSpec Msg Dg Root Z n) (Fin (k + 1)))
   | .inr (.inl m) => StateT.mk fun s => do
@@ -244,7 +244,7 @@ noncomputable def simulator :
         let a ← D.freshAnswer s x
         pure (a.1, s.record D x a.1 a.2)
 
-end Sim
+end Seed
 
 end SeededDuplex
 

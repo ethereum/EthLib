@@ -29,47 +29,47 @@ variable {Msg Dg St Root Z W Cp : Type} {n : ℕ}
 /-! ## The records after a step -/
 
 /-- The recorded answers after a fresh answer: the new one, and the old ones elsewhere. -/
-theorem answer_record (s : SimState Dg St Root n) (x y : St) (lbl : Option (Root × Fin n))
+theorem answer_record (s : SeedState Dg St Root n) (x y : St) (lbl : Option (Root × Fin n))
     (x' : St) : (s.record D x y lbl).answer x' = if x' = x then some y else s.answer x' := by
   by_cases h : x' = x
   · subst h
-    simp [SimState.answer, SimState.record]
-  · simp only [SimState.answer, SimState.record, h, ↓reduceIte]
+    simp [SeedState.answer, SeedState.record]
+  · simp only [SeedState.answer, SeedState.record, h, ↓reduceIte]
     rw [List.find?_cons_of_neg (by simpa [eq_comm] using h)]
 
 /-- A fresh answer adds one entry in front of the log. -/
 @[simp]
-theorem log_record (s : SimState Dg St Root n) (x y : St) (lbl : Option (Root × Fin n)) :
+theorem log_record (s : SeedState Dg St Root n) (x y : St) (lbl : Option (Root × Fin n)) :
     (s.record D x y lbl).log = (x, y, lbl) :: s.log := rfl
 
 /-- A fresh answer keeps the hash of the label. -/
 @[simp]
-theorem iv_record (s : SimState Dg St Root n) (x y : St) (lbl : Option (Root × Fin n)) :
+theorem iv_record (s : SeedState Dg St Root n) (x y : St) (lbl : Option (Root × Fin n)) :
     (s.record D x y lbl).iv = s.iv := rfl
 
 /-- After a fresh answer, the flag is up if it was, or if the answer repeats a capacity. -/
 @[simp]
-theorem bad_record (s : SimState Dg St Root n) (x y : St) (lbl : Option (Root × Fin n)) :
+theorem bad_record (s : SeedState Dg St Root n) (x y : St) (lbl : Option (Root × Fin n)) :
     (s.record D x y lbl).bad = (s.bad || decide (D.cap y ∈ insert (D.cap x) (D.forb s))) := rfl
 
 /-- A fresh answer announces new branch states only when it is a programmed first answer. -/
-theorem lab_record (s : SimState Dg St Root n) (x y : St) (lbl : Option (Root × Fin n)) :
+theorem lab_record (s : SeedState Dg St Root n) (x y : St) (lbl : Option (Root × Fin n)) :
     (s.record D x y lbl).lab = s.lab ∨ ∃ r j, lbl = some (r, j) ∧ j.val = 0 ∧
       (s.record D x y lbl).lab = D.children r y ++ s.lab := by
   rcases lbl with _ | ⟨r, j⟩
   · exact Or.inl rfl
   · by_cases hj : j.val = 0
-    · exact Or.inr ⟨r, j, rfl, hj, by simp [SimState.record, hj]⟩
-    · exact Or.inl (by simp [SimState.record, hj])
+    · exact Or.inr ⟨r, j, rfl, hj, by simp [SeedState.record, hj]⟩
+    · exact Or.inl (by simp [SeedState.record, hj])
 
 /-- A branch state of a programmed first answer is announced with its challenge. -/
-theorem labOf_record_branch (s : SimState Dg St Root n) (x y : St) (r : Root) (j k : Fin n)
+theorem labOf_record_branch (s : SeedState Dg St Root n) (x y : St) (r : Root) (j k : Fin n)
     (hj : j.val = 0) (hk : k.val ≠ 0) :
     (s.record D x y (some (r, j))).labOf (D.next k y) = some (r, k) := by
   have e : (s.record D x y (some (r, j))).lab = D.children r y ++ s.lab := by
-    simp [SimState.record, hj]
+    simp [SeedState.record, hj]
   have hmem : (D.next k y, (r, k)) ∈ D.children r y := (D.mem_children).mpr ⟨k, hk, rfl⟩
-  simp only [SimState.labOf, e, List.find?_append]
+  simp only [SeedState.labOf, e, List.find?_append]
   obtain ⟨p, hp⟩ : ∃ p, (D.children r y).find? (fun p => decide (p.1 = D.next k y)) = some p :=
     Option.isSome_iff_exists.mp (List.find?_isSome.mpr ⟨_, hmem, by simp⟩)
   obtain ⟨k', hk', rfl⟩ := (D.mem_children).mp (List.mem_of_find?_eq_some hp)
@@ -80,12 +80,12 @@ theorem labOf_record_branch (s : SimState Dg St Root n) (x y : St) (r : Root) (j
   rfl
 
 /-- Away from the branch states of the answer `y`, a step keeps the announced challenges. -/
-theorem labOf_record_ne (s : SimState Dg St Root n) (x y : St) (P : Option (Root × Fin n))
+theorem labOf_record_ne (s : SeedState Dg St Root n) (x y : St) (P : Option (Root × Fin n))
     {x' : St} (hne : ∀ k : Fin n, x' ≠ D.next k y) :
     (s.record D x y P).labOf x' = s.labOf x' := by
   rcases D.lab_record s x y P with h | ⟨r, j, -, -, h⟩
-  · simp only [SimState.labOf, h]
-  · simp only [SimState.labOf, h, List.find?_append]
+  · simp only [SeedState.labOf, h]
+  · simp only [SeedState.labOf, h, List.find?_append]
     have hnone : (D.children r y).find? (fun p => decide (p.1 = x')) = none := by
       rw [List.find?_eq_none]
       intro p hp hpx
@@ -95,35 +95,35 @@ theorem labOf_record_ne (s : SimState Dg St Root n) (x y : St) (P : Option (Root
     rfl
 
 /-- The capacity of an answered state was seen. -/
-theorem mem_forb_of_key {s : SimState Dg St Root n} {e} (he : e ∈ s.log) :
+theorem mem_forb_of_key {s : SeedState Dg St Root n} {e} (he : e ∈ s.log) :
     D.cap e.1 ∈ D.forb s := by
   simp only [forb, List.mem_toFinset, List.mem_append, List.mem_map]
   exact Or.inl (Or.inl ⟨e, he, rfl⟩)
 
 /-- The capacity of a recorded answer was seen. -/
-theorem mem_forb_of_val {s : SimState Dg St Root n} {e} (he : e ∈ s.log) :
+theorem mem_forb_of_val {s : SeedState Dg St Root n} {e} (he : e ∈ s.log) :
     D.cap e.2.1 ∈ D.forb s := by
   simp only [forb, List.mem_toFinset, List.mem_append, List.mem_map]
   exact Or.inl (Or.inr ⟨e, he, rfl⟩)
 
 /-- Once the label is hashed, the capacity of the first states was seen. -/
-theorem mem_forb_of_iv {s : SimState Dg St Root n} {d : Dg} (h : s.iv = some d) :
+theorem mem_forb_of_iv {s : SeedState Dg St Root n} {d : Dg} (h : s.iv = some d) :
     D.capInit d ∈ D.forb s := by
   simp [forb, h]
 
 omit [DecidableEq Cp] in
 /-- A recorded answer comes from an entry of the log. -/
-theorem answer_eq_some {s : SimState Dg St Root n} {x y : St} (h : s.answer x = some y) :
+theorem answer_eq_some {s : SeedState Dg St Root n} {x y : St} (h : s.answer x = some y) :
     ∃ e ∈ s.log, e.1 = x ∧ e.2.1 = y := by
-  simp only [SimState.answer, Option.map_eq_some_iff] at h
+  simp only [SeedState.answer, Option.map_eq_some_iff] at h
   obtain ⟨e, he, rfl⟩ := h
   exact ⟨e, List.mem_of_find?_eq_some he, by simpa using List.find?_some he, rfl⟩
 
 omit [DecidableEq Cp] in
 /-- A state without an answer is in no entry of the log. -/
-theorem answer_eq_none {s : SimState Dg St Root n} {x : St} (h : s.answer x = none) :
+theorem answer_eq_none {s : SeedState Dg St Root n} {x : St} (h : s.answer x = none) :
     ∀ e ∈ s.log, e.1 ≠ x := by
-  simp only [SimState.answer, Option.map_eq_none_iff, List.find?_eq_none] at h
+  simp only [SeedState.answer, Option.map_eq_none_iff, List.find?_eq_none] at h
   exact fun e he hx => h e he (by simpa using hx)
 
 /-- A challenge and a rest make a state that carries that challenge. -/
@@ -134,11 +134,11 @@ theorem out_build (z : Z) (w : W) : D.out (D.build (z, w)) = z := by
 /-! ## The invariant -/
 
 /-- A state is answered with challenge `L`, or would carry `L` while it is fresh. -/
-def NextOK (s : SimState Dg St Root n) (x : St) (L : Root × Fin n) : Prop :=
+def NextOK (s : SeedState Dg St Root n) (x : St) (L : Root × Fin n) : Prop :=
   (s.answer x = none → D.efflab s x = some L) ∧ ∀ e ∈ s.log, e.1 = x → e.2.2 = some L
 
 /-- **The invariant of the simulator** for the hash `iv` of the label and the table `g`. -/
-structure Inv (g : Root × Fin n → Z) (iv : Dg) (s : SimState Dg St Root n) : Prop where
+structure Inv (g : Root × Fin n → Z) (iv : Dg) (s : SeedState Dg St Root n) : Prop where
   /-- The answered states are distinct. -/
   nodup : (s.log.map (·.1)).Nodup
   /-- The hash of the label is `iv`. -/
@@ -164,17 +164,17 @@ variable {D}
 
 omit [DecidableEq Cp] in
 /-- An answered state has an answer. -/
-theorem answer_ne_none_of_mem {s : SimState Dg St Root n} {e} (he : e ∈ s.log) :
+theorem answer_ne_none_of_mem {s : SeedState Dg St Root n} {e} (he : e ∈ s.log) :
     s.answer e.1 ≠ none := fun h => answer_eq_none h e he rfl
 
 omit [DecidableEq St] [DecidableEq Root] [DecidableEq Cp] in
 /-- A challenge is used when an entry of the log carries it. -/
-theorem mem_used_iff {s : SimState Dg St Root n} {L : Root × Fin n} :
+theorem mem_used_iff {s : SeedState Dg St Root n} {L : Root × Fin n} :
     L ∈ s.used ↔ ∃ e ∈ s.log, e.2.2 = some L := by
-  simp [SimState.used, List.mem_filterMap]
+  simp [SeedState.used, List.mem_filterMap]
 
 /-- A used first challenge: its first state is answered. -/
-theorem Inv.used_zero {g : Root × Fin n → Z} {iv : Dg} {s : SimState Dg St Root n}
+theorem Inv.used_zero {g : Root × Fin n → Z} {iv : Dg} {s : SeedState Dg St Root n}
     (hI : D.Inv g iv s) (r : Root) (hu : (r, ⟨0, D.n_pos⟩) ∈ s.used) :
     s.answer (D.first r iv) ≠ none := by
   obtain ⟨e, he, hl⟩ := mem_used_iff.mp hu
@@ -182,7 +182,7 @@ theorem Inv.used_zero {g : Root × Fin n → Z} {iv : Dg} {s : SimState Dg St Ro
   exact answer_ne_none_of_mem he
 
 /-- A used branch challenge: its branch state is answered. -/
-theorem Inv.used_branch {g : Root × Fin n → Z} {iv : Dg} {s : SimState Dg St Root n}
+theorem Inv.used_branch {g : Root × Fin n → Z} {iv : Dg} {s : SeedState Dg St Root n}
     (hI : D.Inv g iv s) {e} (he : e ∈ s.log) {r : Root} (hl : e.2.2 = some (r, ⟨0, D.n_pos⟩))
     {j : Fin n} (hj : j.val ≠ 0) (hu : (r, j) ∈ s.used) : s.answer (D.next j e.2.1) ≠ none := by
   obtain ⟨e'', he'', hl''⟩ := mem_used_iff.mp hu
@@ -192,12 +192,12 @@ theorem Inv.used_branch {g : Root × Fin n → Z} {iv : Dg} {s : SimState Dg St 
   exact answer_ne_none_of_mem he''
 
 /-- A fresh state with an unused challenge is programmed with it. -/
-theorem progLbl_of {s : SimState Dg St Root n} {x : St} {L : Root × Fin n}
+theorem progLbl_of {s : SeedState Dg St Root n} {x : St} {L : Root × Fin n}
     (h : D.efflab s x = some L) (hu : L ∉ s.used) : D.progLbl s x = some L := by
   simp [progLbl, h, hu]
 
 /-- A programmed challenge is unused. -/
-theorem progLbl_not_used {s : SimState Dg St Root n} {x : St} {L : Root × Fin n}
+theorem progLbl_not_used {s : SeedState Dg St Root n} {x : St} {L : Root × Fin n}
     (h : D.progLbl s x = some L) : L ∉ s.used := by
   unfold progLbl at h
   split at h
@@ -207,7 +207,7 @@ theorem progLbl_not_used {s : SimState Dg St Root n} {x : St} {L : Root × Fin n
   · cases h
 
 /-- A programmed challenge is the challenge that the state would carry. -/
-theorem progLbl_efflab {s : SimState Dg St Root n} {x : St} {L : Root × Fin n}
+theorem progLbl_efflab {s : SeedState Dg St Root n} {x : St} {L : Root × Fin n}
     (h : D.progLbl s x = some L) : D.efflab s x = some L := by
   unfold progLbl at h
   split at h
@@ -219,13 +219,13 @@ theorem progLbl_efflab {s : SimState Dg St Root n} {x : St} {L : Root × Fin n}
 
 omit [DecidableEq Cp] in
 /-- The challenge that a fresh state would carry is its root's first, or an announced one. -/
-theorem efflab_spec {s : SimState Dg St Root n} {x : St} {r : Root} {j : Fin n}
+theorem efflab_spec {s : SeedState Dg St Root n} {x : St} {r : Root} {j : Fin n}
     (h : D.efflab s x = some (r, j)) :
     (∃ d, s.iv = some d ∧ D.first r d = x ∧ j.val = 0) ∨
       (∃ p ∈ s.lab, p.1 = x ∧ p.2 = (r, j)) := by
   unfold efflab at h
   have hlab : s.labOf x = some (r, j) → ∃ p ∈ s.lab, p.1 = x ∧ p.2 = (r, j) := fun hl => by
-    simp only [SimState.labOf, Option.map_eq_some_iff] at hl
+    simp only [SeedState.labOf, Option.map_eq_some_iff] at hl
     obtain ⟨p, hp, hpe⟩ := hl
     exact ⟨p, List.mem_of_find?_eq_some hp, by simpa using List.find?_some hp, hpe⟩
   rcases hiv : s.iv with _ | d
@@ -243,7 +243,7 @@ theorem efflab_spec {s : SimState Dg St Root n} {x : St} {r : Root} {j : Fin n}
 
 section Step
 
-variable {g : Root × Fin n → Z} {iv : Dg} {s : SimState Dg St Root n} {x y : St}
+variable {g : Root × Fin n → Z} {iv : Dg} {s : SeedState Dg St Root n} {x y : St}
 
 /-- A capacity outside the seen ones differs from each of them. -/
 theorem not_mem_insert_forb (hcol : D.cap y ∉ insert (D.cap x) (D.forb s)) :
@@ -259,7 +259,7 @@ omit [DecidableEq Cp] in
 /-- A state with the capacity of the fresh answer is not answered. -/
 theorem answer_of_cap (hk : ∀ e ∈ s.log, D.cap y ≠ D.cap e.1) {x' : St}
     (hx' : D.cap x' = D.cap y) : s.answer x' = none := by
-  simp only [SimState.answer, Option.map_eq_none_iff, List.find?_eq_none, decide_eq_true_eq]
+  simp only [SeedState.answer, Option.map_eq_none_iff, List.find?_eq_none, decide_eq_true_eq]
   intro e he hex
   exact hk e he (hex ▸ hx').symm
 
