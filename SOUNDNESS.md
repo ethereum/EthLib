@@ -823,7 +823,7 @@ Take an adversary that makes at most `q` calls of the permutation or its inverse
 Both are counted on every path of its run.
 It forges with probability at most `(q + 264685) / 2^127`, and `stronglyUnforgeable_randomPermutationModel_two_pow_nineteen` rounds the slack up to `2^19`.
 The generic transfer `HashSig.stronglyUnforgeable_randomPermutationModel_of_randomOracleModel` adds the one unit `2^-127`.
-It covers the sponge's distance from a random oracle, `Sponge.spongeIndiffBound`, EthLib's version of Theorem 2 of [Bertoni, Daemen, Peeters and Van Assche](https://keccak.team/files/SpongeIndifferentiability.pdf), §4.3.
+It covers the sponge's distance from a random oracle, `Sponge.spongeIndiffBound`, EthLib's weaker version of Theorem 2 of [Bertoni, Daemen, Peeters and Van Assche](https://keccak.team/files/SpongeIndifferentiability.pdf), §4.3.
 That distance is at most `2^-128` up to `2^129` permutation calls (`spongeIndiffBound_le`, `Proofs/Hash/Keccak/Sponge.lean`).
 The transfer needs a bound on the scheme's own permutation calls on every path, from `Proofs/Sphincs/QueryBound.lean`.
 These are 271361 for key generation, `481350 + 3 * 2^32` for a request and 515 for verification.
@@ -9406,8 +9406,8 @@ The codeword searches of each scheme share the bullet of that scheme:
   `stronglyUnforgeable_randomPermutationModel` and `stronglyUnforgeable_randomPermutationModel_stateless` rest on this model.
   They count classical queries only, and they say nothing about an attack that uses the structure of Keccak-f[1600].
 - leanSPHINCS: the hash `H`, Keccak-256, is a random oracle on byte strings, as for leanXMSS.
-  The unforgeability theorem says nothing about an attack that uses the structure of Keccak.
-  It counts classical queries only, so it says nothing about a quantum adversary.
+  The unforgeability theorems in the random oracle model say nothing about an attack that uses the structure of Keccak.
+  They count classical queries only, so they say nothing about a quantum adversary.
   The failure bounds of the codeword searches of leanSPHINCS rest on the same oracle.
 - leanSPHINCS over a permutation: Keccak-f[1600] is a uniform permutation of the `2^1600` states, drawn once.
   The adversary evaluates it in both directions, and every Keccak-256 call of key generation, signing and verification uses it.
