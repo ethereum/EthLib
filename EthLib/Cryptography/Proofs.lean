@@ -90,6 +90,7 @@ public import EthLib.Cryptography.Proofs.Sponge.Duplex.Seeded.Collision
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Seeded.Bound
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Verifier
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Unfold
+public import EthLib.Cryptography.Proofs.Sponge.Duplex.HashCollision
 public import EthLib.Cryptography.Proofs.TaggedLazyPermutation
 public import EthLib.Cryptography.Proofs.ProgrammedPermutation
 public import EthLib.Cryptography.Proofs.DerivationTable
