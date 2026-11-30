@@ -56,16 +56,16 @@ private theorem digit_of_mod (X b r : Nat) (hb : X % 256 = b) (hr : r < 4) :
 
 /-- Digit `i` of a digest is two bits of byte `floor(i / 4)`, the top two for `i mod 4 = 0`. -/
 @[simp] theorem digits_getElem_val (d : Digest) (i : Nat) (hi : i < V) :
-    ((Internal.digits d)[i]'hi).val
+    ((digits d)[i]'hi).val
       = ((d[i / 4]'(by simp only [V, N] at *; omega)).toNat >>> (6 - 2 * (i % 4))) % 4 := by
-  unfold Internal.digits
+  unfold digits
   rw [Vector.getElem_ofFn]
 
 /-- Digit `i` of a digest is digit `63 - i` of its big-endian number in base 4.
 
 So the digits are the number's, most significant first, as FIPS 205's `base_2b` writes them. -/
 theorem digits_getElem_val_toInt (d : Digest) (i : Nat) (hi : i < V) :
-    ((Internal.digits d)[i]'hi).val = toInt d / 4 ^ (V - 1 - i) % 4 := by
+    ((digits d)[i]'hi).val = toInt d / 4 ^ (V - 1 - i) % 4 := by
   have hj : i / 4 < N := by simp only [V, N] at *; omega
   -- Digit `63 - i` in base 4 is two bits of digit `15 - floor(i / 4)` in base 256.
   have hpow : (4 : Nat) ^ (V - 1 - i) = 256 ^ (N - 1 - i / 4) * 2 ^ (6 - 2 * (i % 4)) := by
@@ -81,7 +81,7 @@ theorem digits_getElem_val_toInt (d : Digest) (i : Nat) (hi : i < V) :
 
 They are bit `8 floor(i / 4) + 6 - 2 (i mod 4)` and the bit above it. -/
 theorem digits_getElem_val_ofLE (d : Digest) (i : Nat) (hi : i < V) :
-    ((Internal.digits d)[i]'hi).val
+    ((digits d)[i]'hi).val
       = Base.ByteOrder.ofLE d / 2 ^ (8 * (i / 4) + 6 - 2 * (i % 4)) % 4 := by
   have hj : i / 4 < N := by simp only [V, N] at *; omega
   -- Byte `j` of a little-endian number is its digit `j` in base 256.
@@ -106,7 +106,7 @@ theorem digits_getElem_val_ofLE (d : Digest) (i : Nat) (hi : i < V) :
 ```
 -/
 theorem toInt_eq_sum_digits (d : Digest) :
-    toInt d = ∑ i : Fin V, ((Internal.digits d)[i] : Nat) * 4 ^ (V - 1 - i.val) := by
+    toInt d = ∑ i : Fin V, ((digits d)[i] : Nat) * 4 ^ (V - 1 - i.val) := by
   -- A 16-byte number is below `256^16 = 4^64`, so its 64 digits spell it.
   have hlt : toInt d < 4 ^ V := by
     have h := Base.ByteOrder.ofBE_lt d.toList
@@ -122,7 +122,7 @@ theorem toInt_eq_sum_digits (d : Digest) :
   exact Finset.sum_congr rfl fun i _ => by rw [Fin.getElem_fin, digits_getElem_val_toInt]
 
 /-- Distinct digests have distinct digits. -/
-theorem digits_injective : Function.Injective Internal.digits := by
+theorem digits_injective : Function.Injective digits := by
   intro d d' h
   -- Both digests write the same number on 16 bytes.
   have hval : toInt d = toInt d' := by rw [toInt_eq_sum_digits d, toInt_eq_sum_digits d', h]
@@ -130,7 +130,7 @@ theorem digits_injective : Function.Injective Internal.digits := by
     (Base.ByteOrder.ofBE_inj (by simp only [Vector.length_toList]) hval)
 
 /-- Every string of 64 digits from 0 to 3 is the digits of exactly one digest. -/
-theorem digits_bijective : Function.Bijective Internal.digits := by
+theorem digits_bijective : Function.Bijective digits := by
   refine (Fintype.bijective_iff_injective_and_card _).mpr ⟨digits_injective, ?_⟩
   -- Both sides have `2^128 = 4^64` elements.
   rw [show Fintype.card Digest = 2 ^ 128 from Wots.card_bytes16,
@@ -142,7 +142,7 @@ theorem digits_bijective : Function.Bijective Internal.digits := by
 
 /-- A digest is the codeword `x` exactly when `x` is its digits and they sum to `T`. -/
 theorem codeword?_eq_some_iff :
-    codeword? d = some x ↔ Internal.digits d = x ∧ Internal.digitSum x = TARGET_SUM := by
+    codeword? d = some x ↔ digits d = x ∧ Internal.digitSum x = TARGET_SUM := by
   simp only [codeword?]
   constructor
   · intro h
@@ -162,7 +162,7 @@ theorem codeword?_eq_some (h : codeword? d = some x) :
 
 /-- A digest is a codeword exactly when its digits sum to `T`. -/
 theorem codeword?_isSome_iff :
-    (codeword? d).isSome ↔ Internal.digitSum (Internal.digits d) = TARGET_SUM := by
+    (codeword? d).isSome ↔ Internal.digitSum (digits d) = TARGET_SUM := by
   simp only [codeword?]
   split <;> simp_all
 

@@ -7,6 +7,7 @@ import pytest
 
 from ethlib.serialization import rlp
 from ethlib.state import rewards_root, state_root
+from rlp_items import as_list
 
 from .test_blocks import FORK_OF_NETWORK
 from .test_withdrawals import _state
@@ -47,4 +48,4 @@ def test_reward_depends_on_the_fork() -> None:
     state = _state(case["pre"])
     block = bytes.fromhex(case["rlp"])
     assert rewards_root("frontier", state, block) != rewards_root("byzantium", state, block)
-    assert len(rlp.decode(block)[2]) == 0
+    assert len(as_list(rlp.decode(block), 2)) == 0

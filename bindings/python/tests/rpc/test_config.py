@@ -12,6 +12,7 @@ import pytest
 from ethlib.execution import blocks, rpc
 from ethlib.serialization import rlp
 from raising import raises
+from rlp_items import as_list
 
 from .chain import FIXTURES, ReplayChain, block_hash, replay_chain
 
@@ -213,9 +214,9 @@ def test_genesis_activation() -> None:
 def pruned_chain() -> ReplayChain:
     """A retained empty block at number 100, with its state supplied as an input."""
     chain = genesis_chain()
-    item = rlp.decode(chain.blocks[0][1])
+    item = as_list(rlp.decode(chain.blocks[0][1]))
     # The number is the ninth field of the header.
-    item[0][8] = (100).to_bytes(1, "big")
+    as_list(item[0])[8] = (100).to_bytes(1, "big")
     first = ("dencun", rlp.encode(item))
     return replace(chain, blocks=(first,), forkchoice=(block_hash(first), ZERO, ZERO))
 
@@ -295,9 +296,9 @@ def test_only_unsupported_future_fork() -> None:
 def time_chain(*activations: list[object]) -> ReplayChain:
     """A Prague head at number 100 and time 100, with a genesis context and these forks."""
     chain = genesis_chain()
-    header = rlp.decode(synthetic_genesis("pectra", rlp.encode([])))
+    header = as_list(rlp.decode(synthetic_genesis("pectra", rlp.encode([]))))
     # Number 100 puts the head after the fork blocks of the activations below.
-    header[0][8] = (100).to_bytes(1, "big")
+    as_list(header[0])[8] = (100).to_bytes(1, "big")
     first = ("pectra", rlp.encode(header))
     chain = replace(chain, blocks=(first,), forkchoice=(block_hash(first), ZERO, ZERO))
     genesis_hash = block_hash(genesis_chain().blocks[0])

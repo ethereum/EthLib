@@ -53,6 +53,45 @@ abbrev OtsKey := Layer × TreeIndex × LeafIndex
 def keyAt (index : Index) (lay : Layer) : OtsKey :=
   (lay, treeIndexAt index lay, leafIndexAt index lay)
 
+omit [Params] in
+/-- Computations run from the last index down, stopping at a failure, make what each makes. -/
+theorem allQueriesSatisfy_sequenceDep {τ : Type}
+    {spec : OracleSpec τ} (P : τ → Prop) :
+    ∀ {n : ℕ} {α : Fin n → Type} (computation : (i : Fin n) → OracleComp spec (Option (α i))),
+      (∀ i, (computation i).AllQueriesSatisfy P) →
+        (sequenceDep computation).AllQueriesSatisfy P
+  | 0, _, _, _ => by simp [sequenceDep]
+  | n + 1, α, computation, h => by
+      rw [sequenceDep]
+      refine OracleComp.allQueriesSatisfy_bind (h (Fin.last n)) fun last => ?_
+      cases last with
+      | none => exact OracleComp.allQueriesSatisfy_pure _ _
+      | some last =>
+          refine OracleComp.allQueriesSatisfy_bind (allQueriesSatisfy_sequenceDep P
+            (α := fun i => α i.castSucc) (fun i => computation i.castSucc)
+            fun i => h i.castSucc) fun init => ?_
+          cases init <;> exact OracleComp.allQueriesSatisfy_pure _ _
+
+omit [Params] in
+/-- A simulation of computations run from the last index down simulates each in the same order. -/
+theorem simulateQ_sequenceDep {τ τ' : Type} {spec : OracleSpec τ} {spec' : OracleSpec τ'}
+    (impl : QueryImpl spec (OracleComp spec')) :
+    ∀ {n : ℕ} {α : Fin n → Type} (computation : (i : Fin n) → OracleComp spec (Option (α i))),
+      simulateQ impl (sequenceDep computation) =
+        sequenceDep fun i => simulateQ impl (computation i)
+  | 0, _, _ => by simp only [sequenceDep, simulateQ_pure]
+  | n + 1, α, computation => by
+      simp only [sequenceDep, simulateQ_bind]
+      refine bind_congr fun last => ?_
+      cases last with
+      | none => simp only [simulateQ_pure]
+      | some last =>
+          simp only [simulateQ_bind]
+          rw [simulateQ_sequenceDep impl (α := fun i => α i.castSucc)
+            fun i => computation i.castSucc]
+          refine bind_congr fun init => ?_
+          cases init <;> simp only [simulateQ_pure]
+
 end Concrete
 
 namespace Seeded

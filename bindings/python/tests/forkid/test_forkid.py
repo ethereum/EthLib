@@ -413,6 +413,7 @@ def test_typed_arguments() -> None:
         forkid.mainnet_fork_id(2**64, 0)
     assert info.value.code == 0
     with raises(ForkIdError, "expected a str") as info:
+        # A wrong type on purpose: the test asserts the runtime rejection.
         forkid.schedule(b"", 0, [(b"a", BLOCK, 1)])  # ty: ignore[invalid-argument-type]
     assert info.value.code == 0
     # A negative number never reaches Lean.

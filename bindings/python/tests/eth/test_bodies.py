@@ -11,6 +11,7 @@ from ethlib.execution.history import decode_era1
 from ethlib.execution.network import EthWireError, check_body
 from ethlib.serialization import rlp
 from raising import raises
+from rlp_items import as_bytes, as_int, as_list
 from trie_reference import Trie
 
 # The rules come from "Block Encoding and Validity" in caps/eth.md of ethereum/devp2p at the pin.
@@ -64,7 +65,7 @@ def _header(
 
 def _split(block: bytes) -> tuple[bytes, bytes]:
     """The header and the body of a block: its first item, and the list of the others."""
-    items = rlp.decode(block)
+    items = as_list(rlp.decode(block))
     return rlp.encode(items[0]), rlp.encode(items[1:])
 
 
@@ -268,6 +269,7 @@ def test_body_that_is_not_rlp_is_refused() -> None:
 
 def test_fork_that_is_not_a_string_is_refused() -> None:
     with raises(TypeError, "fork must be str"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
         check_body(b"frontier", _header(), rlp.encode([[], []]))  # ty: ignore[invalid-argument-type]
 
 
@@ -290,13 +292,19 @@ def _root(entries: list[bytes]) -> bytes:
     return Trie({rlp.encode(_p(i)): entry for i, entry in enumerate(entries)}).root
 
 
+def _body_lists(body: bytes) -> tuple[list[rlp.Item], list[rlp.Item], list[rlp.Item]]:
+    """The transactions, the ommers and the withdrawals of a body."""
+    transactions, ommers, withdrawals = as_list(rlp.decode(body))
+    return as_list(transactions), as_list(ommers), as_list(withdrawals)
+
+
 def test_mainnet_cancun_body_accepted() -> None:
     header, body = _mainnet_block()
-    fields = rlp.decode(header)
+    fields = as_list(rlp.decode(header))
     # The header is that of block 19426587, at the first timestamp of Cancun.
-    assert int.from_bytes(fields[8], "big") == 19426587
-    assert int.from_bytes(fields[11], "big") == CANCUN_MAINNET_TIMESTAMP
-    transactions, ommers, withdrawals = rlp.decode(body)
+    assert as_int(fields[8]) == 19426587
+    assert as_int(fields[11]) == CANCUN_MAINNET_TIMESTAMP
+    transactions, ommers, withdrawals = _body_lists(body)
     # The block has transactions and withdrawals, and no ommers, as every block after the Merge.
     assert (len(transactions), len(ommers), len(withdrawals)) == (37, 0, 16)
     # The reference trie gives the roots of the header, so the test does not trust the check alone.
@@ -309,12 +317,12 @@ def test_mainnet_cancun_body_accepted() -> None:
 
 def test_mainnet_cancun_body_without_its_last_transaction_is_refused() -> None:
     header, body = _mainnet_block()
-    transactions, ommers, withdrawals = rlp.decode(body)
+    transactions, ommers, withdrawals = _body_lists(body)
     kept = transactions[:-1]
     entries = [rlp.encode(item) if isinstance(item, list) else item for item in kept]
     message = (
         f"transactions have the root 0x{_root(entries).hex()}, "
-        f"not the transactions root 0x{rlp.decode(header)[4].hex()}"
+        f"not the transactions root 0x{as_bytes(rlp.decode(header), 4).hex()}"
     )
     with raises(EthWireError, message) as info:
         check_body("dencun", header, rlp.encode([kept, ommers, withdrawals]))
@@ -323,11 +331,11 @@ def test_mainnet_cancun_body_without_its_last_transaction_is_refused() -> None:
 
 def test_mainnet_cancun_body_without_its_last_withdrawal_is_refused() -> None:
     header, body = _mainnet_block()
-    transactions, ommers, withdrawals = rlp.decode(body)
+    transactions, ommers, withdrawals = _body_lists(body)
     kept = withdrawals[:-1]
     message = (
         f"withdrawals have the root 0x{_root([rlp.encode(w) for w in kept]).hex()}, "
-        f"not the withdrawals root 0x{rlp.decode(header)[16].hex()}"
+        f"not the withdrawals root 0x{as_bytes(rlp.decode(header), 16).hex()}"
     )
     with raises(EthWireError, message) as info:
         check_body("dencun", header, rlp.encode([transactions, ommers, kept]))

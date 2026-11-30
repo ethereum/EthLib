@@ -26,6 +26,7 @@ from ethlib.execution.network.snap import (
 )
 from ethlib.serialization import rlp
 from raising import raises
+from rlp_items import as_list
 
 # The snap/2 forms come from caps/snap.md of ethereum/devp2p at its pin.
 # The trie node messages are those of snap/1, whose text EthLib/Execution/Network/Snap.lean cites.
@@ -145,8 +146,8 @@ def test_codes_answer(codes: list[bytes], request_id: int, accepted: bool) -> No
     assert codes_answer(2, request, response) is accepted
 
 
-def _bal(case) -> list:
-    return rlp.decode(bytes.fromhex(case["bal"]))
+def _bal(case) -> list[rlp.Item]:
+    return as_list(rlp.decode(bytes.fromhex(case["bal"])))
 
 
 def test_fixture_hashes() -> None:

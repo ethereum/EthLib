@@ -9,7 +9,7 @@ It also reads the code of each constructor of the error types that the method ca
 
 It writes the C docstrings, the contract as JSON, and the type stub of the extension module.
 
-It also writes the modules of the Python type aliases, which the stub imports.
+It also writes the modules of the Python type aliases and records, which the stub imports.
 
 With `--check`, it writes nothing, and fails when a file differs from what it would write.
 -/
@@ -35,26 +35,68 @@ unsafe def readBindings (env : Environment) : IO (List Binding) := do
     { method := m, operation := op.toName, signature := sig, errors := errs.map (·.toName),
       errorClass := cls }
 
-/-- One Python type alias, as the table in `EthLib.Base.Exports.Bindings` gives it. -/
-structure Alias where
+/-- What a generated Python type stands for: a type, or the fields of a `TypedDict`.
+
+A record may name the Lean structure whose fields, in snake case, are its keys. -/
+inductive Body where
+  | alias (type : String)
+  | record (fields : List (String × String)) (source : Option Name)
+
+/-- One Python type that the generator writes, as the Lean table of bindings gives it. -/
+structure PyType where
   pyModule : String
   name : String
   doc : String
-  type : String
+  body : Body
 
-/-- The type aliases, read from the compiled Lean table; two aliases never share a name.
+/-- The Python types that a generated type names: its aliased type, or the types of its fields. -/
+def PyType.types (t : PyType) : List String :=
+  match t.body with
+  | .alias type => [type]
+  | .record fields _ => fields.map (·.2)
 
-Every module of aliases is named `_types`, so the linter can leave each generated module out. -/
-unsafe def readAliases (env : Environment) : IO (List Alias) := do
-  let data ← IO.ofExcept <| env.evalConst (List (String × String × String × String)) {}
-    `EthLib.Exports.pythonAliasesData
-  let aliases := data.map fun (m, n, d, t) => { pyModule := m, name := n, doc := d, type := t }
-  for a in aliases do
-    if (aliases.filter (·.name == a.name)).length > 1 then
-      throw (IO.userError s!"alias {a.name} is defined twice")
-    unless a.pyModule.endsWith "._types" do
-      throw (IO.userError s!"alias {a.name}: module {a.pyModule} is not named _types")
-  return aliases
+/-- Whether a string is a Python identifier made of ASCII letters, digits and underscores. -/
+def isIdentifier (s : String) : Bool :=
+  match s.toList with
+  | c :: rest => (c.isAlpha ∨ c == '_') ∧ rest.all fun c => c.isAlphanum ∨ c == '_'
+  | [] => false
+
+/-- The generated types, read from the compiled Lean table; two types never share a name.
+
+Every module of types is named `_types`, so the check can find a generated module left over. -/
+unsafe def readTypes (env : Environment) : IO (List PyType) := do
+  let data ← IO.ofExcept <| env.evalConst
+    (List (String × String × String × (String ⊕ (List (String × String) × Option Name)))) {}
+    `EthLib.Exports.pythonTypesData
+  let types := data.map fun (m, n, d, b) =>
+    { pyModule := m, name := n, doc := d,
+      body := match b with
+        | .inl type => .alias type
+        | .inr (fields, source) => .record fields source }
+  -- The snake case of a field name, as `derive_py` writes the keys of a structure.
+  let snakeCase ← IO.ofExcept <| env.evalConst (String → String) {} `EthLib.Exports.snakeCase
+  for t in types do
+    if (types.filter (·.name == t.name)).length > 1 then
+      throw (IO.userError s!"type {t.name} is defined twice")
+    unless t.pyModule.endsWith "._types" do
+      throw (IO.userError s!"type {t.name}: module {t.pyModule} is not named _types")
+    let .record fields source := t.body | continue
+    -- The doc of a record is its docstring, one line that needs no escape.
+    if t.doc.any fun c => c == '\n' ∨ c == '"' ∨ c == '\\' then
+      throw (IO.userError s!"record {t.name}: its doc is not one line of plain text")
+    let keys := fields.map (·.1)
+    for key in keys do
+      unless isIdentifier key ∧ (keys.filter (· == key)).length == 1 do
+        throw (IO.userError s!"record {t.name}: key {key} is not a distinct identifier")
+    let some structName := source | continue
+    -- `derive_py` defines `toPyValue`, which writes the structure as a dict of its fields.
+    unless isStructure env structName ∧ env.contains (structName ++ `toPyValue) do
+      throw (IO.userError s!"record {t.name}: {structName} is not a structure with derive_py")
+    let expected := (getStructureFieldsFlattened env structName
+      (includeSubobjectFields := false)).toList.map (snakeCase ·.toString)
+    unless keys == expected do
+      throw (IO.userError s!"record {t.name}: keys {keys} are not the fields {expected}")
+  return types
 
 /-- The module constants of the extension, read from the compiled Lean table. -/
 unsafe def readConstants (env : Environment) : IO (List String) :=
@@ -67,13 +109,13 @@ structure TypeImport where
   stubName : String
 
 /-- Read shared types and reject names which would shadow another stub import. -/
-unsafe def readTypeImports (env : Environment) (aliases : List Alias) : IO (List TypeImport) := do
+unsafe def readTypeImports (env : Environment) (types : List PyType) : IO (List TypeImport) := do
   let data ← IO.ofExcept <| env.evalConst (List (String × String × String)) {}
     `EthLib.Exports.pythonTypeImportsData
   let imports := data.map fun (m, n, s) => { pyModule := m, name := n, stubName := s }
   for entry in imports do
     if (imports.filter (·.stubName == entry.stubName)).length > 1 ∨
-        aliases.any (·.name == entry.stubName) then
+        types.any (·.name == entry.stubName) then
       throw (IO.userError s!"stub type {entry.stubName} is imported twice")
   return imports
 
@@ -81,7 +123,9 @@ unsafe def readTypeImports (env : Environment) (aliases : List Alias) : IO (List
 def modulePath (pyModule : String) : System.FilePath :=
   "bindings/python" / (("/".intercalate (pyModule.splitOn ".")) ++ ".py")
 
-/-- The identifiers of a Python type, in order, outside the quotes of a `Literal` value. -/
+/-- The identifiers of a Python type, in order, outside the quotes of a `Literal` value.
+
+A word that starts with a digit is an integer `Literal` value, not an identifier. -/
 def identifiers (type : String) : List String :=
   let (words, last, _) := type.foldl (init := (([] : List String), "", false))
     fun (words, word, quoted) c =>
@@ -89,9 +133,10 @@ def identifiers (type : String) : List String :=
       else if quoted then (words, word, quoted)
       else if c.isAlphanum ∨ c == '_' then (words, word.push c, quoted)
       else if word.isEmpty then (words, word, quoted) else (word :: words, "", quoted)
-  (if last.isEmpty then words else last :: words).reverse
+  (if last.isEmpty then words else last :: words).reverse.filter fun word =>
+    !(word.front.isDigit)
 
-/-- The names that a Python type may use besides the aliases and the imports in its scope. -/
+/-- The names that a Python type may use besides the types and the imports in its scope. -/
 def builtinNames : List String :=
   ["None", "bool", "bytes", "dict", "int", "list", "object", "str", "tuple", "Any", "Literal"]
 
@@ -126,33 +171,86 @@ def splitTop (separator : Char) (text : String) : List String :=
 /-- The members of a union, split at each `|` outside brackets. -/
 def unionMembers (type : String) : List String := splitTop '|' type
 
-/-- One alias as Python code; a line over 100 columns breaks the union, one member per line. -/
-def aliasText (a : Alias) : String :=
-  let comments := "".intercalate ((a.doc.splitOn "\n").map fun line => s!"# {line}\n")
-  let type := pythonType a.type
-  let line := s!"{a.name}: TypeAlias = {type}"
-  let members := (unionMembers a.type).map pythonType
-  if line.length ≤ 100 ∨ members.length < 2 then s!"\n{comments}{line}\n"
-  else
-    let body := members.head! :: members.tail!.map ("| " ++ ·)
-    s!"\n{comments}{a.name}: TypeAlias = (\n" ++
-      "".intercalate (body.map fun m => s!"    {m}\n") ++ ")\n"
+/-- The columns of a line of the package, as its formatter and its linter count them. -/
+def lineWidth : Nat := 100
 
-/-- The text of one module of type aliases. -/
-def aliasModuleText (aliases : List Alias) : String := Id.run do
-  let mut out := "# Generated by `lake exe gen-bindings` from Lean.\n# Do not edit.\n"
-  let doc := "The Python types of the values that the extension takes and returns."
-  out := out ++ s!"\"\"\"{doc}\"\"\"\n\n"
-  let names := typingNames (aliases.map (·.type)) ++ ["TypeAlias"]
-  out := out ++ s!"from typing import {", ".intercalate names}\n"
-  for a in aliases do
-    out := out ++ aliasText a
-  out ++ "\n__all__ = [\n" ++ "".intercalate
-    ((aliases.map (·.name)).mergeSort (· ≤ ·) |>.map fun n => s!"    \"{n}\",\n") ++ "]\n"
+/-- The head and the contents of a subscript `X[...]`, when a type is one. -/
+def subscript? (type : String) : Option (String × String) :=
+  if (unionMembers type).length == 1 ∧ type.endsWith "]" then
+    match type.splitOn "[" with
+    | head :: _ :: _ =>
+      some (head, ((type.drop (head.length + 1)).dropEnd 1).toString)
+    | _ => none
+  else none
 
-/-- The modules of type aliases, in the order of their first alias. -/
-def aliasModules (aliases : List Alias) : List String :=
-  aliases.foldl (fun acc a => if acc.contains a.pyModule then acc else acc ++ [a.pyModule]) []
+/-- The lines of a type between a prefix and a suffix, wrapped as the formatter wraps them. -/
+partial def typeLines (indent : Nat) (pre type post : String) (inBrackets : Bool) : List String :=
+  let pad := "".pushn ' ' indent
+  let line := pad ++ pre ++ pythonType type ++ post
+  if line.length ≤ lineWidth then [line] else
+  let members := unionMembers type
+  -- A union breaks one member per line, in parentheses unless it is already inside brackets.
+  if members.length ≥ 2 then
+    let memberLines (indent : Nat) (pre post : String) :=
+      members.zipIdx.flatMap fun (m, i) =>
+        typeLines indent (if i == 0 then pre else "| ") m
+          (if i + 1 == members.length then post else "") true
+    if inBrackets then memberLines indent pre post
+    else
+      let inner := "".pushn ' ' (indent + 4) ++ pythonType type
+      let body := if inner.length ≤ lineWidth then [inner] else memberLines (indent + 4) "" ""
+      [pad ++ pre ++ "("] ++ body ++ [pad ++ ")" ++ post]
+  else match subscript? type with
+    -- A subscript breaks after its `[`, its contents on one line if they fit, else one per line.
+    | some (head, contents) =>
+      let inner := "".pushn ' ' (indent + 4) ++ pythonType contents
+      let body := if inner.length ≤ lineWidth then [inner]
+        else (splitTop ',' contents).flatMap fun item => typeLines (indent + 4) "" item "," true
+      [pad ++ pre ++ head ++ "["] ++ body ++ [pad ++ "]" ++ post]
+    | none => [line]
+
+/-- The comment lines above a generated type, one line of its doc each. -/
+def commentLines (doc : String) : List String :=
+  (doc.splitOn "\n").map fun line => s!"# {line}"
+
+/-- One generated type as Python code, the lines of its definition after a blank line.
+
+A record is a `TypedDict` whose docstring is its doc; an alias has its doc as comments. -/
+def typeText (t : PyType) : List String :=
+  match t.body with
+  | .alias type =>
+    [""] ++ commentLines t.doc ++ typeLines 0 s!"{t.name}: TypeAlias = " type "" false
+  | .record fields _ =>
+    ["", "", s!"class {t.name}(TypedDict):", s!"    \"\"\"{t.doc}\"\"\"", ""] ++
+      fields.flatMap fun (key, type) => typeLines 4 s!"{key}: " type "" false
+
+/-- The text of one module of generated types; it fails on a line wider than the package allows. -/
+def typesModuleText (types : List PyType) : Except String String := do
+  let typing := typingNames (types.flatMap (·.types)) ++
+    (if types.any (·.body matches .alias _) then ["TypeAlias"] else []) ++
+    (if types.any (·.body matches .record ..) then ["TypedDict"] else [])
+  let mut lines := ["# Generated by `lake exe gen-bindings` from Lean.", "# Do not edit.",
+    "\"\"\"The Python types of the values that the extension takes and returns.\"\"\"", "",
+    s!"from typing import {", ".intercalate typing}"]
+  let mut previous : Option PyType := none
+  for t in types do
+    -- The formatter puts two blank lines around a class, and one between two aliases.
+    let text := typeText t
+    let text := if previous.any (·.body matches .record ..) ∧ t.body matches .alias _ then
+      "" :: text else text
+    lines := lines ++ text
+    previous := some t
+  let names := (types.map (·.name)).mergeSort (· ≤ ·)
+  let tail := if types.getLast?.any (·.body matches .record ..) then ["", ""] else [""]
+  lines := lines ++ tail ++ ["__all__ = ["] ++ names.map (s!"    \"{·}\",") ++ ["]"]
+  for line in lines do
+    if line.length > lineWidth then
+      throw s!"a generated line is wider than {lineWidth} columns: {line}"
+  return "\n".intercalate lines ++ "\n"
+
+/-- The modules of generated types, in the order of their first type. -/
+def typeModules (types : List PyType) : List String :=
+  types.foldl (fun acc t => if acc.contains t.pyModule then acc else acc ++ [t.pyModule]) []
 
 /-- The files that the generator writes, relative to the repository root. -/
 def docstringsPath : System.FilePath := "bindings/python/docstrings.h"
@@ -225,13 +323,13 @@ def positionalOnly (signature : String) : String :=
   | _ => signature
 
 /-- The text of the type stub of the extension module. -/
-def stubText (docs : List (Binding × String)) (aliases : List Alias)
+def stubText (docs : List (Binding × String)) (types : List PyType)
     (imports : List TypeImport) (constants : List String) : String := Id.run do
   let mut out := "# Generated by `lake exe gen-bindings` from Lean.\n# Do not edit.\n\n"
   let names := typingNames (docs.map (·.1.signature)) |>.insert "Final" |>.mergeSort (· ≤ ·)
   out := out ++ s!"from typing import {", ".intercalate names}\n"
-  for m in aliasModules aliases do
-    let names := (aliases.filter (·.pyModule == m)).map (·.name) |>.mergeSort (· ≤ ·)
+  for m in typeModules types do
+    let names := (types.filter (·.pyModule == m)).map (·.name) |>.mergeSort (· ≤ ·)
     out := out ++ s!"\nfrom {m} import {", ".intercalate names}"
   -- In a stub, `import X as X` re-exports `X`, which the extension does not have.
   for entry in imports do
@@ -264,14 +362,15 @@ def methodJson (b : Binding) (doc : String) (codes : List (Name × List (Name ×
 /-- Every file that the generator writes, with its text. -/
 unsafe def outputs (env : Environment) : IO (List (System.FilePath × String)) := do
   let ctx : Core.Context := { fileName := "<gen-bindings>", fileMap := default }
-  let aliases ← readAliases env
-  let imports ← readTypeImports env aliases
+  let types ← readTypes env
+  let imports ← readTypeImports env types
   let constants ← readConstants env
-  -- An alias names only the aliases that its module defines before it.
-  for (a, i) in aliases.zipIdx do
-    let earlier := (aliases.take i).filter (·.pyModule == a.pyModule) |>.map (·.name)
-    checkNames s!"alias {a.name}" earlier a.type
-  let stubScope := aliases.map (·.name) ++ imports.map (·.stubName)
+  -- A type names only the types that its module defines before it.
+  for (t, i) in types.zipIdx do
+    let earlier := (types.take i).filter (·.pyModule == t.pyModule) |>.map (·.name)
+    for type in t.types do
+      checkNames s!"type {t.name}" earlier type
+  let stubScope := types.map (·.name) ++ imports.map (·.stubName)
   let mut docs := []
   let mut methods := #[]
   for b in ← readBindings env do
@@ -302,16 +401,23 @@ unsafe def outputs (env : Environment) : IO (List (System.FilePath × String)) :
     methods := methods.push (methodJson b doc codes)
   let importJson := imports.toArray.map fun entry => Json.mkObj [
     ("module", entry.pyModule), ("name", entry.name), ("alias", entry.stubName)]
-  let aliasJson := aliases.toArray.map fun a => Json.mkObj [
-    ("module", a.pyModule), ("name", a.name), ("doc", a.doc), ("type", a.type)]
+  let typeJson := types.toArray.map fun t => Json.mkObj <| [
+    ("module", toJson t.pyModule), ("name", toJson t.name), ("doc", toJson t.doc)] ++
+    match t.body with
+    | .alias type => [("type", toJson type)]
+    | .record fields source => [
+      ("fields", Json.arr (fields.toArray.map fun (k, v) => Json.mkObj [("key", k), ("type", v)])),
+      ("source", match source with | some n => toJson n.toString | none => Json.null)]
   let contract :=
-    (Json.mkObj [("aliases", Json.arr aliasJson), ("type_imports", Json.arr importJson),
+    (Json.mkObj [("types", Json.arr typeJson), ("type_imports", Json.arr importJson),
       ("constants", Json.arr (constants.toArray.map toJson)),
       ("methods", Json.arr methods)]).pretty ++ "\n"
-  let modules := (aliasModules aliases).map fun m =>
-    (modulePath m, aliasModuleText (aliases.filter (·.pyModule == m)))
+  let modules ← (typeModules types).mapM fun m => do
+    let text ← IO.ofExcept ((typesModuleText (types.filter (·.pyModule == m))).mapError
+      fun e => IO.userError s!"{m}: {e}")
+    return (modulePath m, text)
   return [(docstringsPath, docstringsText docs), (contractPath, contract),
-    (stubPath, stubText docs aliases imports constants)] ++ modules
+    (stubPath, stubText docs types imports constants)] ++ modules
 
 unsafe def run (args : List String) : IO UInt32 := do
   let check := args.contains "--check"
@@ -320,10 +426,10 @@ unsafe def run (args : List String) : IO UInt32 := do
   let env ← importModules #[{ module := `EthLib.Exports }] {} (loadExts := true)
   let files ← outputs env
   let mut stale := false
-  -- The linter leaves out every `_types.py` of the package, so each must be one that it writes.
+  -- Every `_types.py` of the package is generated, so each must be one that it writes.
   for path in ← System.FilePath.walkDir "bindings/python/ethlib" do
     if path.fileName == some "_types.py" ∧ !files.any (·.1 == path) then
-      IO.eprintln s!"gen-bindings: {path} is not a module of aliases of the table"
+      IO.eprintln s!"gen-bindings: {path} is not a module of types of the table"
       stale := true
   for (path, text) in files do
     let old ← if ← path.pathExists then IO.FS.readFile path else pure ""

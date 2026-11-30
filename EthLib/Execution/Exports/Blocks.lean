@@ -309,20 +309,25 @@ def resultOfItem (fork : Fork) (item : Item) : Result (UInt8 × Outcome fork × 
       ← toResult "gas rejected" (Codec.ofItem gas), ← toResult "logs rejected" (Codec.ofItem logs))
   | _ => rejectArgument none "a result is not a list of four items"
 
-/-- The receipts of the transactions of a block, and their receipts root.
+/-- The receipts root of a block and the bytes of each receipt, from its transaction results.
 
-The input is the RLP list of the results of the transactions, in order.
-
-It returns the RLP list of the root and of the list of the bytes of each receipt. -/
-@[export eth_block_make_receipts]
-def makeReceiptsExport (fork results : ByteArray) : Result ByteArray := do
-  let fork ← forkUpTo .bpo5 fork
+The input is the RLP list of the results of the transactions, in order. -/
+def makeReceiptsOf (args : String × ByteArray) : Result (ByteArray × List ByteArray) := do
+  let (fork, results) := args
+  let fork ← forkUpTo .bpo5 fork.toUTF8
   let items ← toResult "results rejected" ((← toResult "results rejected" (decode results)).toItems)
   let results ← items.mapM (resultOfItem fork)
   let receipts := makeReceipts (results.map fun (_, rest) => rest)
   let typed := (results.map (·.1)).zip receipts
   let root ← runTrie (receiptsRoot typed)
   let bytes ← typed.mapM fun (type, r) => toResult "receipt has no encoding" (encodeReceipt type r)
-  toResult "output has no encoding" (encode (.list [.bytes root, .list (bytes.map .bytes)]))
+  return (root, bytes)
+
+/-- The receipts root of a block and the bytes of each receipt, from its transaction results.
+
+The arguments are the name of the fork and the RLP list of the results of the transactions. -/
+@[export eth_block_make_receipts]
+def makeReceiptsExport (args : PyValue) : Result PyValue :=
+  pyExport makeReceiptsOf args
 
 end EthLib.Execution.Blocks.Exports

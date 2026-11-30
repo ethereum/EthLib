@@ -8,6 +8,8 @@ public import EthLib.Cryptography.Proofs.HashSig
 # Proofs: WOTS+C one-time signatures
 
 Correctness of the one-time signature.
+
+Each hash call of a one-time key is one tweakable hash, and a chain unfolds one step at a time.
 -/
 
 @[expose] public section
@@ -29,6 +31,59 @@ variable {f : ByteArray → Vector UInt8 32} {pkSeed : PkSeed} {key : OtsKey} {i
 /-- Walking no steps leaves the value alone. -/
 @[simp] theorem chain_zero (h : start + 0 < CHAIN_LENGTH) :
     (chain (pureHash f) pkSeed key i start 0 h value).run = value := rfl
+
+/-- A walk of `s + 1` steps is a walk of `s` steps, then the step from position `start + s`. -/
+theorem chain_succ {m : Type → Type} [Monad m] (H : ByteArray → m (Vector UInt8 32)) {s : Nat}
+    (h : start + (s + 1) < CHAIN_LENGTH) :
+    chain H pkSeed key i start (s + 1) h value = (do
+      let previous ← chain H pkSeed key i start s (by omega) value
+      chainStep H pkSeed key i ⟨start + s, by simp only [CHAIN_LENGTH] at *; omega⟩ previous) :=
+  rfl
+
+/-- With a pure hash, a walk of `s + 1` steps is the step from `start`, then a walk of `s` steps. -/
+theorem chain_succ_run {s : Nat} (h : start + (s + 1) < CHAIN_LENGTH) :
+    (chain (pureHash f) pkSeed key i start (s + 1) h value).run
+      = (chain (pureHash f) pkSeed key i (start + 1) s (by omega)
+          (chainStep (pureHash f) pkSeed key i
+            ⟨start, by simp only [CHAIN_LENGTH] at *; omega⟩ value).run).run :=
+  Wots.chain_succ_run _ start s _ value
+
+/-! ## Each call is one tweakable hash
+
+Each hash call of a one-time key is `Th(PK.seed, ADRS, M)` at its address, with its payload. -/
+
+section Calls
+
+variable {m : Type → Type} [Monad m] (H : ByteArray → m (Vector UInt8 32))
+
+/-- A step of chain `i` from position `mu` hashes the value at `ADRS_chain(K, i, mu)`. -/
+theorem chainStep_eq_th (pkSeed : PkSeed) (key : OtsKey) (i : Fin V)
+    (mu : Fin (CHAIN_LENGTH - 1)) (value : Digest) :
+    chainStep H pkSeed key i mu value = th H pkSeed (adrsChain key i mu) (packBytes value) :=
+  rfl
+
+/-- A key's leaf hashes the 64 chain ends, in chain order, at `ADRS_pk(K)`. -/
+theorem otsLeafHash_eq_th (pkSeed : PkSeed) (key : OtsKey) (ends : Vector Digest V) :
+    otsLeafHash H pkSeed key ends = th H pkSeed (adrsPk key) (packDigests ends) :=
+  rfl
+
+/-- The encoding hashes the message, then the counter on four big-endian bytes, at `ADRS_enc(K)`.
+
+The result is the codeword the digest names, or nothing when its digits do not sum to 128. -/
+theorem encode_eq_th (pkSeed : PkSeed) (key : OtsKey) (msg : Digest) (counter : UInt32) :
+    encode H pkSeed key msg counter
+      = codeword? <$> th H pkSeed (adrsEnc key)
+          (packBytes msg ++ packBytes (toByte COUNTER_LEN counter.toNat)) :=
+  rfl
+
+end Calls
+
+/-- With a pure hash, the encoding is the codeword of one tweakable hash. -/
+theorem encode_run (msg : Digest) (counter : UInt32) :
+    (encode (pureHash f) pkSeed key msg counter).run
+      = codeword? (th (pureHash f) pkSeed (adrsEnc key)
+          (packBytes msg ++ packBytes (toByte COUNTER_LEN counter.toNat))).run := by
+  rw [encode, Id.run_map]
 
 /-! ## The signer as a value -/
 

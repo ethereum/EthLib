@@ -3,7 +3,9 @@ module
 public import EthLib.Cryptography.Proofs.Sphincs.Constants
 public import EthLib.Cryptography.Sphincs.Digest
 public import EthLib.Base.Proofs.ByteOrder
+import EthLib.Base.Proofs.Bytes
 import EthLib.Base.Proofs.List
+import EthLib.Cryptography.Proofs.HashSig
 
 /-!
 # Proofs: the leanSPHINCS message digest
@@ -19,6 +21,8 @@ Read big-endian, `D` is a 272-bit integer, and the fields read disjoint runs of 
 So a uniform digest gives a uniform index and 24 independent uniform leaves.
 
 The tree and leaf fields are FIPS 205's `idx_tree` and `idx_leaf`: the bottom key's tree and leaf.
+
+With a hash `f`, `D` is the first 34 bytes of `f` on two inputs of 84 bytes.
 -/
 
 @[expose] public section
@@ -229,5 +233,38 @@ theorem digest_fields_inj {d d' : MessageDigest} (hidx : digestIndex d = digestI
   rw [(digest_fields d).1, (digest_fields d).2, (digest_fields d').1, (digest_fields d').2, hidx,
     hleaves]
   exact ⟨rfl, rfl⟩
+
+/-! ## The calls -/
+
+/-- Each call of `H_msg` hashes `16 + 16 + 16 + 32 + 4 = 84` bytes. -/
+theorem size_hMsgInput (rho : Randomizer) (pkSeed : PkSeed) (pkRoot : Digest) (msg : Message)
+    (i : Nat) : (hMsgInput rho pkSeed pkRoot msg i).size = 84 := by
+  simp only [hMsgInput, ByteArray.size_append, Base.size_packBytes]
+  rfl
+
+/-- The bytes that call `i` of `H_msg` hashes: `R | PK.seed | PK.root | M | BE_32(i)`. -/
+theorem toList_data_hMsgInput (rho : Randomizer) (pkSeed : PkSeed) (pkRoot : Digest)
+    (msg : Message) (i : Nat) :
+    (hMsgInput rho pkSeed pkRoot msg i).data.toList
+      = rho.toList ++ pkSeed.toList ++ pkRoot.toList ++ msg.toList
+        ++ (Base.ByteOrder.toBE 4 i).toList := by
+  simp only [hMsgInput, ByteArray.data_append, Array.toList_append]
+  rfl
+
+/-- With a hash `f`, call `i` of `H_msg` is `f` of its input. -/
+theorem hMsgCalls_run (f : ByteArray → Vector UInt8 32) (rho : Randomizer) (pkSeed : PkSeed)
+    (pkRoot : Digest) (msg : Message) :
+    (hMsgCalls (pureHash f) rho pkSeed pkRoot msg).run
+      = Vector.ofFn fun i => f (hMsgInput rho pkSeed pkRoot msg i.val) :=
+  HashSig.ofFnInOrder_run _ _
+
+/-- With a hash `f`, `H_msg` is the first 34 bytes of `f` on its two inputs, call 0 first. -/
+theorem hMsg_run (f : ByteArray → Vector UInt8 32) (rho : Randomizer) (pkSeed : PkSeed)
+    (pkRoot : Digest) (msg : Message) :
+    (hMsg (pureHash f) rho pkSeed pkRoot msg).run
+      = trunc DIGEST_BYTES (Vector.ofFn fun i : Fin DIGEST_CALLS =>
+          f (hMsgInput rho pkSeed pkRoot msg i.val)).flatten := by
+  rw [← hMsgCalls_run]
+  rfl
 
 end EthLib.Cryptography.Sphincs

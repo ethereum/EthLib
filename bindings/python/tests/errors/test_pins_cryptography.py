@@ -261,6 +261,7 @@ from raising import raises
             BindingError,
             0,
             "expected bytes",
+            # A wrong type on purpose: the test asserts the runtime rejection.
             lambda: crc32.digest("abc"),  # ty: ignore[invalid-argument-type]
             id="crc32",
         ),

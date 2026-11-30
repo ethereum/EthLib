@@ -2,6 +2,8 @@ module
 
 public import EthLib.Cryptography.Proofs.AllPathsSatisfy
 public import EthLib.Cryptography.Proofs.HashSig
+public import VCVio.OracleComp.QueryTracking.QueryBound.FinMOfFn
+public import EthLib.Cryptography.Proofs.HashSig.Oracle
 
 /-!
 # Proofs: reached queries and resolved computations of a vector computed in order
@@ -36,6 +38,19 @@ theorem allPathsSatisfy_sequenceFin {α : Type} :
           fun _ => by simp
 
 end Paths
+
+/-- A mapped computation makes the queries of the computation. -/
+theorem allQueriesSatisfy_map {α β : Type} {P : ι → Prop} {computation : OracleComp spec α}
+    (f : α → β) :
+    (f <$> computation).AllQueriesSatisfy P ↔ computation.AllQueriesSatisfy P := by
+  rw [allQueriesSatisfy_def, allQueriesSatisfy_def, isQueryBound_map_iff]
+
+/-- A vector computed in order makes only the queries that its entries make. -/
+theorem allQueriesSatisfy_sequenceFin {α : Type} (P : ι → Prop) {n : ℕ}
+    (computation : Fin n → OracleComp spec α) (h : ∀ i, (computation i).AllQueriesSatisfy P) :
+    (HashSig.sequenceFin computation).AllQueriesSatisfy P := by
+  rw [sequenceFin_eq_mOfFn n computation]
+  exact allQueriesSatisfy_fin_mOfFn _ P h
 
 variable {cache : QueryCache spec}
 

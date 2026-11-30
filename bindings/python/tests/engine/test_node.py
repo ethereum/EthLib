@@ -11,6 +11,7 @@ from ethlib import engine
 from ethlib.cryptography.keccak import keccak256
 from ethlib.serialization import rlp
 from raising import raises
+from rlp_items import as_list
 
 from .cases import BLOCK_FORKS, DEPOSIT_CONTRACT_ADDRESS
 from .test_terminal_block import CONFIG as POW_CONFIG, GENESIS as POW_GENESIS
@@ -342,7 +343,7 @@ def test_invalid_forkchoice_state() -> None:
 @pytest.mark.parametrize("field", [1, 4])
 def test_anchor_that_commits_to_a_body(field: int) -> None:
     """A first block whose header commits to other ommers or to a transaction gives no node."""
-    header = rlp.decode(GENESIS)
+    header = as_list(rlp.decode(GENESIS))
     header[field] = keccak256(b"not empty")
     anchor = ("paris", rlp.encode(header), [])
     message = "anchor: no hash, a body that is not empty, or a total below the difficulty"

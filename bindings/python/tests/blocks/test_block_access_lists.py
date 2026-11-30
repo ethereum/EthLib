@@ -8,6 +8,7 @@ import pytest
 from ethlib.execution import blocks
 from ethlib.serialization import rlp
 from raising import raises
+from rlp_items import as_list
 
 _FILE = Path(__file__).resolve().parents[4] / "tests" / "execution" / "blocks"
 CASES = json.loads((_FILE / "block_access_lists.json").read_text())
@@ -296,8 +297,8 @@ def test_encoding_rejected(case) -> None:
 
 def _items(bal: bytes) -> int:
     """The items of a list: each account, and each storage key that it writes or reads."""
-    accounts = rlp.decode(bal)
-    return len(accounts) + sum(len(account[1]) + len(account[2]) for account in accounts)
+    accounts = [as_list(account) for account in as_list(rlp.decode(bal))]
+    return len(accounts) + sum(len(as_list(a[1])) + len(as_list(a[2])) for a in accounts)
 
 
 @pytest.mark.parametrize("case", [c for c in INVALID if c["error"] == GAS_LIMIT_EXCEEDED], ids=_id)

@@ -329,6 +329,7 @@ ACCOUNT_ANSWER = {
             TrieError,
             0,
             "answer: not an object",
+            # A wrong type on purpose: the test asserts the runtime rejection.
             lambda: trie.verify_account_proof(bytes(32), []),  # ty: ignore[invalid-argument-type]
             id="trie-account-proof",
         ),
@@ -550,6 +551,7 @@ ACCOUNT_ANSWER = {
             ChainError,
             1,
             "execution config: EthLib.Base.ExecutionConfig.ConfigError.notObject",
+            # A wrong type on purpose: the test asserts the runtime rejection.
             lambda: chain.execution_blob_schedule(CONFIG, 5, 0, 0),  # ty: ignore[invalid-argument-type]
             id="chain-execution-config",
         ),
@@ -946,6 +948,7 @@ ACCOUNT_ANSWER = {
             RpcError,
             0,
             "unknown schema: nope",
+            # A wrong type on purpose: the test asserts the runtime rejection.
             lambda: rpc.read_param("nope", 0),  # ty: ignore[no-matching-overload]
             id="rpc-unknown-schema",
         ),

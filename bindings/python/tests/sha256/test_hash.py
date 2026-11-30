@@ -28,4 +28,5 @@ def test_hash(i: int) -> None:
 def test_rejects_non_bytes() -> None:
     # The binding takes only `bytes`.
     with raises(TypeError, "data must be bytes"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
         sha256.sha256("abc")  # ty: ignore[invalid-argument-type]

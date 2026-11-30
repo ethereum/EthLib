@@ -35,4 +35,5 @@ def test_rejects_wrong_size(size: int) -> None:
 def test_rejects_non_bytes() -> None:
     # The binding takes only `bytes`.
     with raises(TypeError, "state: expected bytes"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
         keccak.keccak_f1600(bytearray(200))  # ty: ignore[invalid-argument-type]

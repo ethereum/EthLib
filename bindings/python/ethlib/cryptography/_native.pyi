@@ -4,9 +4,10 @@
 from typing import Any, Final
 
 from ethlib.networking.noise._types import CipherState, Completion, HandshakeState, Identity, Libp2pState, Remote
-from ethlib.consensus._types import ApiAnswer, ApiQuery, DepositSubtree, DepositTree, DepositTreeSnapshot, Eth1Data, ForkChoiceStep, GossipOutcome, KnownUpdate, SyncHeader, UpdateType
-from ethlib.networking.discv5._types import LocalNode, NodeState, PendingRequest, Randoms, SentChallenge, Session
+from ethlib.consensus._types import ApiAnswer, ApiQuery, ApiRead, CheckpointRead, DepositSubtree, DepositTree, DepositTreeSnapshot, Eth1Data, FastConfirmationRead, ForkChoiceStep, GossipOutcome, HeadRead, KnownUpdate, LeafRead, StepRead, StoreRead, SyncHeader, UpdateType
+from ethlib.networking.discv5._types import Challenge, FindnodeMessage, HandshakePacket, LocalNode, Message, MessagePacket, NodeState, NodesMessage, OpenedHandshake, Packet, PendingRequest, PingMessage, PongMessage, Randoms, RegconfirmationMessage, RegtopicMessage, SentChallenge, Session, TalkreqMessage, TalkrespMessage, TopicnodesMessage, TopicqueryMessage, WhoareyouPacket
 from ethlib.execution.rpc._types import BlockParam, BlockTag, SignedCode
+from ethlib.serialization.rlp._types import Item
 from ethlib.networking.quic._codec_types import Header as QuicHeader
 from ethlib.networking.quic._codec_types import Frame as QuicFrame
 from ethlib.networking.quic._codec_types import PacketType as QuicPacketType
@@ -589,7 +590,7 @@ def discv5_id_verify(public_key: bytes, challenge_data: bytes, ephemeral_pubkey:
     """Whether an ID signature of 64 bytes `r || s` verifies under the public key of node A."""
     ...
 
-def discv5_decode_packet(dest_id: bytes, packet: bytes, /) -> dict[str, Any]:
+def discv5_decode_packet(dest_id: bytes, packet: bytes, /) -> Packet:
     """The packet that a destination node reads, as a `dict`."""
     ...
 
@@ -605,7 +606,7 @@ def discv5_decrypt_message(key: bytes, nonce: bytes, message: bytes, ad: bytes, 
     """The plaintext of an encrypted message, or an error if it does not authenticate."""
     ...
 
-def discv5_decode_message(plaintext: bytes, /) -> dict[str, Any]:
+def discv5_decode_message(plaintext: bytes, /) -> Message:
     """The message of a plaintext, as a `dict` of its type and its fields."""
     ...
 
@@ -637,7 +638,7 @@ def discv5_make_whoareyou(dest_id: bytes, masking_iv: bytes, nonce: bytes, id_no
     """Node B's WHOAREYOU packet for node A, and its challenge data."""
     ...
 
-def discv5_read_whoareyou(dest_id: bytes, packet: bytes, /) -> dict[str, Any]:
+def discv5_read_whoareyou(dest_id: bytes, packet: bytes, /) -> Challenge:
     """Node A's reading of a WHOAREYOU packet, as a `dict`."""
     ...
 
@@ -653,7 +654,7 @@ def discv5_seal_handshake(ephemeral_key: bytes, static_key: bytes, challenge_dat
     """Node A's handshake message packet for node B, and its two session keys."""
     ...
 
-def discv5_open_handshake(static_key: bytes, challenge_data: bytes, dest_id: bytes, src_pubkey: bytes, packet: bytes, /) -> dict[str, Any]:
+def discv5_open_handshake(static_key: bytes, challenge_data: bytes, dest_id: bytes, src_pubkey: bytes, packet: bytes, /) -> OpenedHandshake:
     """Node B's reading of a handshake message packet, as a `dict`."""
     ...
 
@@ -689,7 +690,7 @@ def consensus_api_json(name: str, fork: str, type: str, data: bytes, /) -> Any:
     """The JSON of the API for the value that SSZ bytes encode."""
     ...
 
-def consensus_api_ssz(name: str, fork: str, type: str, document: Any, /) -> bytes:
+def consensus_api_ssz(name: str, fork: str, type: str, document: object, /) -> bytes:
     """The SSZ bytes of the value that a JSON document of the API holds."""
     ...
 
@@ -901,7 +902,7 @@ def consensus_builder_api_json(name: str, fork: str, type: str, data: bytes, /) 
     """The JSON body of a response of the Builder API: the version of the fork and the data."""
     ...
 
-def consensus_builder_api_ssz(name: str, fork: str, type: str, document: Any, /) -> bytes:
+def consensus_builder_api_ssz(name: str, fork: str, type: str, document: object, /) -> bytes:
     """The SSZ bytes of the value that a JSON body of the Builder API holds."""
     ...
 
@@ -1165,19 +1166,19 @@ def consensus_import_slashing_interchange(held: bytes, file: bytes, /) -> bytes:
     """The record after importing a file of its chain with the minimal strategy, as JSON text."""
     ...
 
-def consensus_read_signing_request(name: str, document: Any, /) -> Any:
+def consensus_read_signing_request(name: str, document: object, /) -> Any:
     """A request of the Remote-signing API, read and written again as the signer reads it."""
     ...
 
-def consensus_signing_request_root(name: str, config: str, document: Any, /) -> bytes:
+def consensus_signing_request_root(name: str, config: str, document: object, /) -> bytes:
     """The root that a remote signer signs for a request of the Remote-signing API."""
     ...
 
-def consensus_remote_signer_sign(name: str, config: str, keys: list[bytes], protection: bytes, identifier: str, document: Any, /) -> tuple[int, bytes | None, bytes]:
+def consensus_remote_signer_sign(name: str, config: str, keys: list[bytes], protection: bytes, identifier: str, document: object, /) -> tuple[int, bytes | None, bytes]:
     """The answer of the sign endpoint of a remote signer, with the rule of EIP-3076."""
     ...
 
-def consensus_remote_signer_public_keys(keys: list[bytes], /) -> Any:
+def consensus_remote_signer_public_keys(keys: list[bytes], /) -> list[str]:
     """The answer of the public keys endpoint of a remote signer: its public keys as hex."""
     ...
 
@@ -1197,7 +1198,7 @@ def consensus_record_attestation_signing(interchange: bytes, pubkey: bytes, sour
     """The record after a key signs a vote, as JSON text."""
     ...
 
-def consensus_keymanager_json(schema: str, document: Any, /) -> Any:
+def consensus_keymanager_json(schema: str, document: object, /) -> Any:
     """A value of a schema of the Keymanager API, read from its JSON and written back."""
     ...
 
@@ -1281,7 +1282,7 @@ def consensus_upgrade_state(name: str, fork: str, pre: bytes, config: dict[str, 
     """The state that the upgrade to a fork makes of a state of the fork before, as SSZ bytes."""
     ...
 
-def consensus_fork_choice(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep], verify: bool, config: dict[str, Any] | None, /) -> list[list[dict[str, Any] | ForkChoiceError | None]]:
+def consensus_fork_choice(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep], verify: bool, config: dict[str, Any] | None, /) -> list[list[StepRead | ForkChoiceError | None]]:
     """The handler outcomes of each step of a fork choice case, from an anchor state and block."""
     ...
 
@@ -1593,15 +1594,15 @@ def evm_create2_address(sender: bytes, salt: bytes, init_code: bytes, /) -> byte
     """The address of the contract that a sender makes with CREATE2, from a salt and init code."""
     ...
 
-def rlp_encode(item: Any, /) -> bytes:
+def rlp_encode(item: bytes | list[Any], /) -> bytes:
     """`RLP` of the Yellow Paper: the encoding of an item."""
     ...
 
-def rlp_decode(data: bytes, /) -> Any:
+def rlp_decode(data: bytes, /) -> Item:
     """The item that `input` encodes."""
     ...
 
-def rlp_decode_as(kind: str, data: bytes, /) -> Any:
+def rlp_decode_as(kind: str, data: bytes, /) -> int | bool | bytes | list[int] | None:
     """The value of the named type that the bytes encode, as a Python value."""
     ...
 
@@ -2057,8 +2058,8 @@ def receipt_reencode(fork: str, receipt: bytes, /) -> bytes:
     """The bytes of a receipt, decoded at the fork and encoded again with its transaction type."""
     ...
 
-def block_make_receipts(fork: str, results: bytes, /) -> bytes:
-    """The receipts of the transactions of a block, and their receipts root."""
+def block_make_receipts(fork: str, results: bytes, /) -> tuple[bytes, list[bytes]]:
+    """The receipts root of a block and the bytes of each receipt, from its transaction results."""
     ...
 
 def receipt_logs_bloom(fork: str, receipt: bytes, /) -> bytes:
@@ -2145,7 +2146,7 @@ def block_dao_extra_data_valid(dao_block: int, fork: str, header: bytes, /) -> b
     """Whether a header has the extra data that the DAO Fork asks of its first ten blocks."""
     ...
 
-def state_transition(config: dict[str, Any], state: bytes, recent: list[tuple[str, bytes, list[bytes]]], fork: str, block: bytes, check_seal: bool, /) -> bytes:
+def state_transition(config: dict[str, Any], state: bytes, recent: list[tuple[str, bytes, list[bytes]]], fork: str, block: bytes, check_seal: bool, /) -> tuple[bytes, bytes]:
     """Run the state transition of a block on a chain, and give the state after it."""
     ...
 

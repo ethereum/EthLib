@@ -261,24 +261,25 @@ theorem forsPkFromRoots_queryH (P : SphincsSecurity.PublicParameter)
 /-! ## The message digest -/
 
 /-- The 84 bytes of digest call `i`: `R`, `PK.seed`, `PK.root`, the message, then `BE_32(i)`. -/
-theorem toList_digestInput (P : SphincsSecurity.PublicParameter) (root : SphincsSecurity.Digest)
+theorem toList_hMsgInput (P : SphincsSecurity.PublicParameter) (root : SphincsSecurity.Digest)
     (msg : SphincsSecurity.Message) (rho : SphincsSecurity.Randomness)
     (call : SphincsSecurity.DigestCall) :
-    (packBytes (ofRandomizer rho) ++ packBytes (ofParam P) ++ packBytes (ofDigest root)
-        ++ packBytes (ofMessage msg) ++ packBytes (toByte 4 call.val)).data.toList
+    (hMsgInput (ofRandomizer rho) (ofParam P) (ofDigest root) (ofMessage msg)
+        call.val).data.toList
       = SphincsSecurity.messageDigestInput P root msg rho call := by
-  simp only [toList_data_append, toList_data_packBytes, toList_ofRandomizer, toList_ofParam,
-    toList_ofDigest, toList_ofMessage, toList_toByte_toBE, SphincsSecurity.messageDigestInput]
+  simp only [hMsgInput, toList_data_append, toList_data_packBytes, toList_ofRandomizer,
+    toList_ofParam, toList_ofDigest, toList_ofMessage, toList_toByte_toBE,
+    SphincsSecurity.messageDigestInput]
 
 omit [LawfulMonad m] in
 /-- A digest call of `H_msg` is the model's digest call. -/
 theorem digestCall_queryH (P : SphincsSecurity.PublicParameter) (root : SphincsSecurity.Digest)
     (msg : SphincsSecurity.Message) (rho : SphincsSecurity.Randomness)
     (call : SphincsSecurity.DigestCall) :
-    queryH (m := m) (packBytes (ofRandomizer rho) ++ packBytes (ofParam P)
-        ++ packBytes (ofDigest root) ++ packBytes (ofMessage msg) ++ packBytes (toByte 4 call.val))
+    queryH (m := m) (hMsgInput (ofRandomizer rho) (ofParam P) (ofDigest root) (ofMessage msg)
+        call.val)
       = ofOutput <$> SphincsSecurity.Concrete.messageDigestCall (m := m) P root msg rho call := by
-  rw [queryH, toList_digestInput]
+  rw [queryH, toList_hMsgInput]
   rfl
 
 end EthLib.Cryptography.Sphincs.Unforgeability.Bridge

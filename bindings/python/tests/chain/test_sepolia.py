@@ -21,6 +21,7 @@ from ethlib.networking import forkid
 from ethlib.networking.forkid import BLOCK, TIME
 from ethlib.serialization import rlp
 from raising import raises
+from rlp_items import as_int, as_list
 
 # The configuration files of Sepolia and the header of its last proof-of-work block.
 #
@@ -120,7 +121,7 @@ def genesis_hash() -> bytes:
         mix_hash=bytes.fromhex(GENESIS["mixhash"][2:]),
         nonce=int(GENESIS["nonce"], 16).to_bytes(8, "big"),
     )
-    return keccak256(rlp.encode(rlp.decode(block)[0]))
+    return keccak256(rlp.encode(as_list(rlp.decode(block))[0]))
 
 
 def test_genesis_file_agrees_with_the_eips() -> None:
@@ -133,7 +134,7 @@ def test_genesis_file_agrees_with_the_eips() -> None:
 def test_configuration_is_the_genesis_file() -> None:
     """Every value of the configuration comes from the genesis file, but Paris from the header."""
     config = GENESIS["config"]
-    number = int.from_bytes(rlp.decode(TERMINAL_HEADER)[8], "big")
+    number = as_int(rlp.decode(TERMINAL_HEADER), 8)
     blocks_by_fork = {fork: config[key] for key, fork in GENESIS_BLOCKS}
     expected = (
         [["frontier", "block", 0]]
@@ -195,14 +196,14 @@ def test_genesis_is_london() -> None:
 def test_terminal_header_is_the_published_one() -> None:
     """The header hashes to the published terminal block hash, so its number is authentic."""
     assert keccak256(TERMINAL_HEADER) == terminal_block_hash()
-    fields = rlp.decode(TERMINAL_HEADER)
-    assert int.from_bytes(fields[8], "big") + 1 == PARIS_BLOCK
+    fields = as_list(rlp.decode(TERMINAL_HEADER))
+    assert as_int(fields[8]) + 1 == PARIS_BLOCK
 
 
 def test_paris_boundary() -> None:
-    fields = rlp.decode(TERMINAL_HEADER)
-    number = int.from_bytes(fields[8], "big")
-    timestamp = int.from_bytes(fields[11], "big")
+    fields = as_list(rlp.decode(TERMINAL_HEADER))
+    number = as_int(fields[8])
+    timestamp = as_int(fields[11])
     # The last proof-of-work block is at London, and its child at Paris.
     assert sepolia_active_fork(number, timestamp) == "london"
     assert sepolia_active_fork(number + 1, timestamp + 1) == "paris"

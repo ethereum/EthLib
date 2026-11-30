@@ -465,7 +465,7 @@ def test_short_validation_key_is_rejected() -> None:
 
 
 def test_unknown_validation_result_is_rejected() -> None:
-    # A verdict that no constructor names, on purpose.
+    # A verdict that no constructor names, on purpose: the test asserts the runtime rejection.
     bad: ValidationResult = ("maybe", "?")  # ty: ignore[invalid-assignment]
     with raises(GossipError, "no constructor is named maybe"):
         _receive(A, Rpc(), JOINED, validation={M_ID: bad})

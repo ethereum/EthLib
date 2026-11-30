@@ -201,6 +201,20 @@ noncomputable def finishCostSource (parameter : PublicParameter) (data : PublicD
     (message : Message) (randomness : Randomness) : OracleComp CostSpec (Option Signature) :=
   finishCostSourceWith (fun c => liftM c) HiddenCost.tick parameter data message randomness
 
+/-- On a fixed answer function, the lift and the charge cost their work times a scale.
+
+The lift returns the computation's value and costs its hash calls times the scale. -/
+structure CostsAtScale {H : Type} [HonestReads H HashInput] (f : QueryImpl HashSpec Id)
+    (table : HiddenGraph.Table)
+    (lift : ∀ {α : Type}, OracleComp HashSpec α → OracleComp (CostSpec H) α)
+    (charge : ℕ → OracleComp (CostSpec H) Unit) (scale : ℕ) : Prop where
+  lift_eq : ∀ {α : Type} (computation : OracleComp HashSpec α),
+    simulateQ (fixedCostSource f table) (lift computation) =
+      WriterT.mk (pure (evalWithAnswerFn f computation,
+        Multiplicative.ofAdd (scale * hashCalls f computation)))
+  charge_eq : ∀ amount, simulateQ (fixedCostSource f table) (charge amount) =
+    AddWriterT.addTell (scale * amount)
+
 /-- On a fixed answer function, one layer's search costs its hash cost times a scale.
 
 The lift costs each hash call and the charge each unit of work that scale. -/
@@ -208,12 +222,7 @@ theorem fixed_layerCostSearchWith {H : Type} [HonestReads H HashInput]
     (lift : ∀ {α : Type}, OracleComp HashSpec α → OracleComp (CostSpec H) α)
     (charge : ℕ → OracleComp (CostSpec H) Unit) (f : QueryImpl HashSpec Id)
     (table : HiddenGraph.Table) (scale : ℕ)
-    (hlift : ∀ {α : Type} (computation : OracleComp HashSpec α),
-      simulateQ (fixedCostSource f table) (lift computation) =
-        WriterT.mk (pure (evalWithAnswerFn f computation,
-          Multiplicative.ofAdd (scale * hashCalls f computation))))
-    (hcharge : ∀ amount, simulateQ (fixedCostSource f table) (charge amount) =
-      AddWriterT.addTell (scale * amount))
+    (h : CostsAtScale f table lift charge scale)
     (parameter : PublicParameter) (data : PublicData) (index : Index) (lay : Layer) :
     simulateQ (fixedCostSource f table) (layerCostSearchWith lift charge parameter data index lay) =
       WriterT.mk (pure
@@ -221,7 +230,7 @@ theorem fixed_layerCostSearchWith {H : Type} [HonestReads H HashInput]
           (data.keyMessage lay (treeIndexAt index lay) (leafIndexAt index lay))
           encodingAttemptLimit 0,
         Multiplicative.ofAdd (scale * layerHashCost f parameter data index lay))) := by
-  simp only [layerCostSearchWith, simulateQ_bind, hlift]
+  simp only [layerCostSearchWith, simulateQ_bind, h.lift_eq]
   apply WriterT.ext
   simp only [WriterT.run_bind, WriterT.run_mk, pure_bind, layerSearch,
     ReferenceChoice.eval_search, layerHashCost]
@@ -232,7 +241,7 @@ theorem fixed_layerCostSearchWith {H : Type} [HonestReads H HashInput]
       simp only [simulateQ_pure, WriterT.run_pure, Option.isSome_none, Bool.false_eq_true,
         ↓reduceIte, Nat.add_zero, map_pure, mul_one]
   | some pair =>
-      simp only [simulateQ_bind, hcharge, simulateQ_pure, WriterT.run_bind,
+      simp only [simulateQ_bind, h.charge_eq, simulateQ_pure, WriterT.run_bind,
         WriterT.run_pure, AddWriterT.run_addTell, pure_bind, Option.isSome_some, ↓reduceIte,
         map_pure, mul_one]
       simp only [← ofAdd_add, Nat.mul_add, ← Nat.add_assoc]
@@ -319,12 +328,7 @@ theorem fixed_finishCostSourceWith {H : Type} [HonestReads H HashInput]
     (lift : ∀ {α : Type}, OracleComp HashSpec α → OracleComp (CostSpec H) α)
     (charge : ℕ → OracleComp (CostSpec H) Unit) (f : QueryImpl HashSpec Id)
     (table : HiddenGraph.Table) (scale : ℕ)
-    (hlift : ∀ {α : Type} (computation : OracleComp HashSpec α),
-      simulateQ (fixedCostSource f table) (lift computation) =
-        WriterT.mk (pure (evalWithAnswerFn f computation,
-          Multiplicative.ofAdd (scale * hashCalls f computation))))
-    (hcharge : ∀ amount, simulateQ (fixedCostSource f table) (charge amount) =
-      AddWriterT.addTell (scale * amount))
+    (h : CostsAtScale f table lift charge scale)
     (parameter : PublicParameter) (data : PublicData) (message : Message)
     (randomness : Randomness) :
     simulateQ (fixedCostSource f table)
@@ -339,9 +343,9 @@ theorem fixed_finishCostSourceWith {H : Type} [HonestReads H HashInput]
           (layerHashCost f parameter data index)))) := fun index => by
     rw [← seqCost_mul]
     exact fixed_sequenceDep f table _ _ _
-      (fun lay => fixed_layerCostSearchWith lift charge f table scale hlift hcharge
+      (fun lay => fixed_layerCostSearchWith lift charge f table scale h
         parameter data index lay)
-  simp only [finishCostSourceWith, simulateQ_bind, hlift, hcharge, hlayers]
+  simp only [finishCostSourceWith, simulateQ_bind, h.lift_eq, h.charge_eq, hlayers]
   apply WriterT.ext
   simp only [WriterT.run_bind, WriterT.run_mk, AddWriterT.run_addTell,
     pure_bind, assembled, finishHashCost, hashCalls_messageDigest,
@@ -379,29 +383,19 @@ theorem fixed_finishCostSourceWith {H : Type} [HonestReads H HashInput]
         Option.map_some, map_pure, mul_one]
       simp only [← ofAdd_add, Nat.mul_add, ← Nat.add_assoc]
 
+/-- The counted lift and the ticks cost one per hash call and one per unit of work. -/
+theorem costsAtScale_counted (f : QueryImpl HashSpec Id) (table : HiddenGraph.Table) :
+    CostsAtScale (H := Empty) f table (fun c => liftM c) HiddenCost.tick 1 :=
+  ⟨fun c => by rw [fixedCostSource_lift_hash, fixedWorldCost_lift_hash, Nat.one_mul],
+    fun amount => by rw [fixedCostSource_tick, Nat.one_mul]⟩
+
 theorem fixed_finishCostSource (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
     (data : PublicData) (table : HiddenGraph.Table) (message : Message) (randomness : Randomness) :
     simulateQ (fixedCostSource f table) (finishCostSource parameter data message randomness) =
       WriterT.mk (pure (assembled f parameter data table message randomness,
         Multiplicative.ofAdd (finishHashCost f parameter data message randomness))) := by
-  rw [finishCostSource, fixed_finishCostSourceWith _ _ f table 1
-    (fun c => by rw [fixedCostSource_lift_hash, fixedWorldCost_lift_hash, Nat.one_mul])
-    (fun amount => by rw [fixedCostSource_tick, Nat.one_mul]), Nat.one_mul]
-
-theorem finishCostSource_correct (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
-    (seed : MasterSeed) (data : PublicData) (table : HiddenGraph.Table)
-    (hdata : DataCorrect f parameter seed data) (htable : CoordinatesCorrect f parameter seed table)
-    (prf : HashOutput) (message : Message) (randomness : Randomness)
-    (hland : Landed parameter (digestIndex (evalWithAnswerFn f
-      (messageDigest parameter data.root message randomness :
-        OracleComp HashSpec MessageDigest)))) :
-    simulateQ (fixedCostSource f table) (finishCostSource parameter data message randomness) =
-      simulateQ (fixedWorldCost f)
-        (liftM (Seeded.finishSign ⟨seed, prf, parameter, data.root⟩ message randomness) :
-          OracleComp OracleWorld (Option Signature)) := by
-  rw [fixed_finishCostSource, fixedWorldCost_lift_hash,
-    eval_finishSign_assembled f parameter seed data table hdata htable prf message randomness hland,
-    hashCalls_finishSign_exact f parameter seed prf data hdata message randomness hland]
+  rw [finishCostSource, fixed_finishCostSourceWith _ _ f table 1 (costsAtScale_counted f table),
+    Nat.one_mul]
 
 /-- The scan of randomizers from a start by a fixed step, with a lift and a charge. -/
 noncomputable def signCostSourceLoopWith {H : Type}

@@ -153,4 +153,5 @@ def test_rejects_malformed_state(state: bytes, error: str) -> None:
 
 def test_rejects_non_bytes() -> None:
     with raises(TypeError, "state must be bytes"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
         state_root("abc")  # ty: ignore[invalid-argument-type]

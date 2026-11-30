@@ -96,15 +96,28 @@ theorem evalDist_fixedCostSource {α : Type} (f : QueryImpl HashSpec Id) (table 
   rw [show fixedCostSource f table = (fixedCostBase f table).withAddCost sourceCost from rfl,
     run_withAddCost_trace, fixedCostBase_eq, costRun]
 
-end Honest
-
 /-! ### Identical until a marked ordinary input -/
 
 /-- Some ordinary input of the trace satisfies the marker. -/
 def Hits (marked : HashInput → Prop) (entries : List (Entry HashInput)) : Prop :=
   ∃ input, Sum.inl input ∈ entries ∧ marked input
 
-theorem hits_append_recorded (marked : HashInput → Prop) (input : CostSpec.Domain)
+/-- The query is not an honest read of a marked input. -/
+def HonestAvoids (marked : HashInput → Prop) : (CostSpec H).Domain → Prop
+  | .inr (.inr honest) => ¬marked (HonestReads.toInput honest)
+  | _ => True
+
+omit [HonestReads H HashInput] in
+/-- Without honest reads, every query avoids every marked input. -/
+theorem honestAvoids_empty (marked : HashInput → Prop) (input : CostSpec.Domain) :
+    HonestAvoids marked input := by
+  rcases input with _ | (_ | honest)
+  · trivial
+  · trivial
+  · exact honest.elim
+
+omit [HonestReads H HashInput] in
+theorem hits_append_recorded (marked : HashInput → Prop) (input : (CostSpec H).Domain)
     (entries : List (Entry HashInput))
     (hinput : ∀ bytes, input = .inl (.inr (.inl bytes)) → ¬marked bytes) :
     Hits marked (recorded input ++ entries) ↔ Hits marked entries := by
@@ -122,21 +135,26 @@ theorem hits_append_recorded (marked : HashInput → Prop) (input : CostSpec.Dom
 
 /-- Let two answer functions agree off the marked inputs.
 
+Let the computation read no marked input honestly.
+
 An event under the first has at most its probability under the second plus the hit probability.
 
 The hit probability is measured on the run with the second function. -/
 theorem probEvent_costRun_le {α : Type} (f f₀ : HashInput → HashOutput) (table : HiddenGraph.Table)
     (marked : HashInput → Prop) (hagree : ∀ input, ¬marked input → f input = f₀ input)
-    (computation : OracleComp CostSpec α) (event : α × List (Entry HashInput) → Prop) :
+    (computation : OracleComp (CostSpec H) α)
+    (hhonest : computation.AllQueriesSatisfy (HonestAvoids marked))
+    (event : α × List (Entry HashInput) → Prop) :
     Pr{let x ← costRun f table computation}[event x] ≤
       Pr{let x ← costRun f₀ table computation}[event x] +
         Pr{let result ← costRun f₀ table computation}[Hits marked result.2] := by
   induction computation using OracleComp.inductionOn generalizing event with
   | pure value => simp [costRun_pure]
   | query_bind input next ih =>
+      obtain ⟨hinput, hnext⟩ := (allQueriesSatisfy_query_bind_iff input next _).1 hhonest
       by_cases hmarked : ∃ bytes, input = .inl (.inr (.inl bytes)) ∧ marked bytes
       · obtain ⟨bytes, rfl, hbytes⟩ := hmarked
-        have hone : Pr{let result ← costRun f₀ table (liftM (CostSpec.query
+        have hone : Pr{let result ← costRun f₀ table (liftM ((CostSpec H).query
             (.inl (.inr (.inl bytes)))) >>= next)}[Hits marked result.2] = 1 := by
           rw [OracleComp.prEvent_eq_one_iff]
           intro result hresult
@@ -154,7 +172,8 @@ theorem probEvent_costRun_le {α : Type} (f f₀ : HashInput → HashOutput) (ta
             rw [hagree bytes (fun h => hmarked ⟨bytes, rfl, h⟩)]
           · rfl
           · rfl
-          · exact honest.elim
+          · simp only [fixedCostP]
+            rw [hagree _ hinput]
         have hnot : ∀ bytes, input = .inl (.inr (.inl bytes)) → ¬marked bytes :=
           fun bytes heq h => hmarked ⟨bytes, heq, h⟩
         rw [costRun_query_bind, costRun_query_bind, hsame]
@@ -163,26 +182,44 @@ theorem probEvent_costRun_le {α : Type} (f f₀ : HashInput → HashOutput) (ta
         refine tsum_le_tsum (fun answer => ?_)
         rw [← mul_add]
         refine mul_le_mul' le_rfl ?_
-        have h := ih answer (event ∘ fun result : α × List (Entry HashInput) =>
+        have h := ih answer (hnext answer) (event ∘ fun result : α × List (Entry HashInput) =>
           (result.1, recorded input ++ result.2))
         simp only [hits_append_recorded marked input _ hnot]
         exact h
 
 /-! ### Capping the original budget -/
 
+omit [HonestReads H HashInput] in
 theorem cap_pure' {α : Type} (value : α) (budget : Nat) :
-    cap (pure value : OracleComp CostSpec α) budget = pure (some value) := rfl
+    cap (pure value : OracleComp (CostSpec H) α) budget = pure (some value) := rfl
 
-theorem cap_query_bind' {α : Type} (input : CostSpec.Domain)
-    (next : CostSpec.Range input → OracleComp CostSpec α) (budget : Nat) :
-    cap (liftM (CostSpec.query input) >>= next) budget =
+omit [HonestReads H HashInput] in
+theorem cap_query_bind' {α : Type} (input : (CostSpec H).Domain)
+    (next : (CostSpec H).Range input → OracleComp (CostSpec H) α) (budget : Nat) :
+    cap (liftM ((CostSpec H).query input) >>= next) budget =
       if sourceCost input ≤ budget then
-        liftM (CostSpec.query input) >>= fun value => cap (next value) (budget - sourceCost input)
+        liftM ((CostSpec H).query input) >>= fun value =>
+          cap (next value) (budget - sourceCost input)
       else pure none := rfl
+
+omit [HonestReads H HashInput] in
+/-- The capped program makes only queries of the program. -/
+theorem allQueriesSatisfy_cap {α : Type} {P : (CostSpec H).Domain → Prop}
+    (computation : OracleComp (CostSpec H) α) (h : computation.AllQueriesSatisfy P)
+    (budget : Nat) : (cap computation budget).AllQueriesSatisfy P := by
+  induction computation using OracleComp.inductionOn generalizing budget with
+  | pure value => exact allQueriesSatisfy_pure _ _
+  | query_bind input next ih =>
+      obtain ⟨hinput, hnext⟩ := (allQueriesSatisfy_query_bind_iff input next P).1 h
+      rw [cap_query_bind']
+      split
+      · exact (allQueriesSatisfy_query_bind_iff _ _ _).2
+          ⟨hinput, fun value => ih value (hnext value) _⟩
+      · exact allQueriesSatisfy_pure _ _
 
 /-- Runs within the budget are runs of the capped program. -/
 theorem probEvent_costRun_le_cap {α : Type} (f : HashInput → HashOutput) (table : HiddenGraph.Table)
-    (computation : OracleComp CostSpec α) (budget : Nat) (event : α → Prop) :
+    (computation : OracleComp (CostSpec H) α) (budget : Nat) (event : α → Prop) :
     Pr{let result ← costRun f table computation}[event result.1 ∧ traceCost result.2 ≤ budget] ≤
       Pr{let result ← costRun f table (cap computation budget)}[∃ value,
         result.1 = some value ∧ event value] := by
@@ -215,5 +252,7 @@ theorem probEvent_costRun_le_cap {α : Type} (f : HashInput → HashOutput) (tab
         have h : traceCost (recorded input ++ result.2) ≤ budget := hresult.2
         rw [traceCost_append, recorded_cost] at h
         omega
+
+end Honest
 
 end SphincsSecurity.Security.Stop

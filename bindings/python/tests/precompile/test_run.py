@@ -63,6 +63,7 @@ def test_unknown_address(fork: str, address: int) -> None:
 
 def test_rejects_bad_arguments() -> None:
     with raises(TypeError, "data must be bytes"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
         run("fusaka", 0x04, "abc", 100)  # ty: ignore[invalid-argument-type]
     with raises(TypeError, "fork must be str"):
         run(b"fusaka", 0x04, b"", 100)  # ty: ignore[invalid-argument-type]

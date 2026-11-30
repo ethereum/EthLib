@@ -99,4 +99,5 @@ def test_one_secret_at_every_leaf() -> None:
 
 def test_rejects_non_bytes() -> None:
     with raises(TypeError, "root and opening must be bytes"):
+        # A wrong type on purpose: the test asserts the runtime rejection.
         vrf.verify(bytearray(fixtures.ROOT_ZERO), 0, fixtures.OPENING_ZERO)  # ty: ignore[invalid-argument-type]

@@ -9,6 +9,20 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, leanSPHINCS verification is stated in pieces, as leanXMSS verification is (`Cryptography/Proofs/Sphincs/Verify.lean`).
+  `Sphincs.layerRoot_eq_some_iff` says that a layer reaches a root exactly when its counter encodes the message as a codeword and the path leads the leaf of the codeword's chain ends there.
+  `Sphincs.layerRoot_eq_none_iff` says that a layer fails exactly when its counter does not encode the message.
+  `Sphincs.verify_iff_layerRoot` states acceptance through the roots of the three layers, from the digest of the message, and `Sphincs.verify_of_layerRoot`, `Sphincs.verify_of_layerRoot_ne`, `Sphincs.verify_of_layerRoot_none`, `Sphincs.verify_of_layerRoot_middle_none` and `Sphincs.verify_of_layerRoot_top_none` accept or reject from those roots.
+  `Sphincs.verifyWith_run` gives the answer of the verifier, and `Sphincs.verify_eq_verifyWith` applies it to the deployed verifier.
+  `Sphincs.forsRecover_eq` (`Cryptography/Proofs/Sphincs/Fors.lean`) gives the FORS public key from the root that each opening leads to.
+  Every hash call of a one-time key, a tree and FORS is a tweakable hash at its address (`Sphincs.chainStep_eq_th` and the other `_eq_th` lemmas).
+  `Sphincs.chain_succ`, `Sphincs.fold_eq_climb` and `Sphincs.treeRecover_run` unfold a chain and a path one step at a time.
+
+- In Lean, each leanSPHINCS hash call unfolds to one hash of an explicit byte list, as the leanXMSS calls do.
+  `Sphincs.th_run` (`Cryptography/Proofs/Sphincs/TweakableHash.lean`) gives a tweakable hash as the first 16 bytes of the hash of `PK.seed | ADRS | M`, and `Sphincs.toList_data_thInput` lists those bytes.
+  `Sphincs.toList_adrs` (`Cryptography/Proofs/Sphincs/Address.lean`) lists an address as its six big-endian words.
+  `Sphincs.hMsg_run` and `Sphincs.toList_data_hMsgInput` (`Cryptography/Proofs/Sphincs/Digest.lean`) give the message digest as the first 34 bytes of two hashes of 84 listed bytes.
+
 - In Lean, `EthLib.Consensus.reads_of_getForkchoiceStore` (`Consensus/Proofs/ForkChoice/Store.lean`) states the three steps that a successful `getForkchoiceStore` passes.
   The anchor state hashes to the state root of the anchor block, and the anchor block hashes to some root.
   The time of the anchor slot also computes without error.
@@ -1440,6 +1454,37 @@ Not yet released.
   No statement changes.
 
 ### Changes that break callers
+
+- In Lean, `Sphincs.Unforgeability.Bridge.toList_adrs` is `Sphincs.Unforgeability.Bridge.toList_adrs_fieldBytes` (`Cryptography/Proofs/Sphincs/Unforgeability/Bridge/Address.lean`), since `Sphincs.toList_adrs` now lists the plain bytes of an address.
+
+- In Lean, the two Keccak-256 calls of the leanSPHINCS message digest are definitions of the specification (`Cryptography/Sphincs/Digest.lean`).
+  `Sphincs.hMsgInput` is the 84 bytes that call `i` hashes, and `Sphincs.hMsgCalls` returns both 32-byte outputs, call 0 first.
+  `Sphincs.hMsg` keeps the first 34 bytes of those outputs, with the same value as before.
+  A statement about a circuit that checks the other 30 bytes can now name them.
+  `Sphincs.Unforgeability.digestInput` is removed; use `Sphincs.hMsgInput`, which has the same bytes.
+  `Sphincs.Unforgeability.size_digestInput` is `Sphincs.size_hMsgInput` (`Cryptography/Proofs/Sphincs/Digest.lean`).
+  `Unforgeability.H_digestInput_isQueryBoundP_trial` and `Unforgeability.H_digestInput_isQueryBoundP_seedLength` are `Unforgeability.H_hMsgInput_isQueryBoundP_trial` and `Unforgeability.H_hMsgInput_isQueryBoundP_seedLength`, and `Unforgeability.Bridge.toList_digestInput` is `Unforgeability.Bridge.toList_hMsgInput`.
+  A proof that unfolds `hMsg` now also unfolds `hMsgCalls`.
+  `Sphincs.Internal.digits` is `Sphincs.digits`, since statements about the target-sum code read the digits of a digest.
+
+- In Python, `serialization.rlp.decode` returns an `rlp.Item`, a byte string or a list of items, where it returned `Any`.
+  `rlp.decode_as` returns the type of its kind: `int` for `nat`, `u256` and `uint64`, `bool` for `bool`, `bytes` for `address`, `bytes | None` for `recipient` and `list[int]` for `list_nat`.
+  The kind must be one of these seven literals: any other kind, or a kind typed only as `str`, is now a type error.
+  Only type checkers see the change: a caller narrows a decoded item to a list or to bytes, with `isinstance` or `match`, before it indexes it.
+
+- In Python, `execution.blocks.state_transition` returns the state root and the state after the block as bytes.
+  That state is the RLP list of its accounts, which the `state` argument of the next block takes.
+  It returned the decoded accounts, which a caller encoded again to run the next block.
+  `execution.blocks.make_receipts` now raises `BlockError` with code 0 for an argument of the wrong type, as `state_transition` does, where it raised `TypeError`.
+
+- In Python, the results with a fixed set of keys are `TypedDict` records, where they were `dict` or `dict[str, Any]`.
+  `lake exe gen-bindings` writes them from the Lean table of bindings.
+  `discv5.decode_packet` returns a `discv5.Packet`, told apart by its `flag`, `discv5.decode_message` a `discv5.Message`, told apart by its `type`, `discv5.read_whoareyou` a `discv5.Challenge` and `discv5.open_handshake` a `discv5.Handshake`.
+  `consensus.fork_choice` gives each read as a `consensus.StepRead`: a `StoreRead` or a `FastConfirmationRead`, which `consensus.is_store_read` tells apart.
+  An `ApiAnswer` holds an `ApiRead`.
+  `consensus.remote_signer_public_keys` returns `list[str]`, and the arguments that take any JSON value are typed `object`.
+  Only type checkers see these changes: a key read without narrowing the union to the kind that has it is now a type error.
+  In `bindings/contract/contract.json`, the key `aliases` becomes `types`, and a record lists its `fields` and its `source` structure.
 
 - In Python, the type stub of the extension marks the parameters of every method positional-only, as the extension reads them, and types each integer constant as `Final[int]`.
   A name that the extension lacks is now a type error, where the stub typed it `int`.

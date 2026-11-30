@@ -340,6 +340,7 @@ def test_message_of_another_shape():
         consensus.ForkChoiceError,
         "a message is (time, subnet, bytes) or (time, subnet, bytes, topic)",
     ) as info:
+        # A wrong type on purpose: the test asserts the runtime rejection.
         consensus.gossip_validation("minimal", "shapella", b"", b"", "voluntary_exit", [(1, 0)])  # ty: ignore[invalid-argument-type]
     assert info.value.code == 0
 

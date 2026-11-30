@@ -5,6 +5,12 @@ public import EthLib.Cryptography.Bls.Fp12
 public import EthLib.Cryptography.Hash.Keccak
 public import EthLib.Cryptography.Proofs.Xmss.Bytes
 public import EthLib.Cryptography.Proofs.Xmss.Constants
+public import EthLib.Cryptography.Proofs.Sphincs.Digest
+public import EthLib.Cryptography.Proofs.Sphincs.Fors
+public import EthLib.Cryptography.Proofs.Sphincs.Ots
+public import EthLib.Cryptography.Proofs.Sphincs.Tree
+public import EthLib.Cryptography.Proofs.Sphincs.TweakableHash
+public import EthLib.Cryptography.Proofs.Sphincs.Verify
 public import EthLib.Execution.Proofs.Transactions.Envelope
 public import EthLib.Networking.Proofs.Quic.Frame
 public import EthLib.Networking.Proofs.Quic.Packet
@@ -366,3 +372,119 @@ example (pk : Cryptography.Xmss.PublicKey) (m : Cryptography.Xmss.Message)
 -- A leaf index is a 32-bit word, so a leanXMSS circuit uses it as the bottom key unchanged.
 example (idx : Cryptography.Xmss.LeafIndex) : UInt32.ofNat idx.toNat = idx :=
   UInt32.ofNat_toNat
+
+-- A leanSPHINCS circuit hashes every call as the first 16 bytes of the hash of its input.
+example (f : ByteArray → Vector UInt8 32) (pkSeed : Cryptography.Sphincs.PkSeed)
+    (adrs : Cryptography.Sphincs.Adrs) (payload : ByteArray) :
+    (Cryptography.Sphincs.th (Cryptography.Sphincs.pureHash f) pkSeed adrs payload).run
+      = Cryptography.Sphincs.trunc Cryptography.Sphincs.Constants.N
+          (f (Cryptography.Sphincs.thInput pkSeed adrs payload)) :=
+  Cryptography.Sphincs.th_run f pkSeed adrs payload
+
+-- A leanSPHINCS circuit lays out `PK.seed | ADRS | M` as 16 bytes, 32 bytes, then `M`.
+example (pkSeed : Cryptography.Sphincs.PkSeed) (adrs : Cryptography.Sphincs.Adrs)
+    (payload : ByteArray) :
+    (Cryptography.Sphincs.thInput pkSeed adrs payload).data.toList
+      = pkSeed.toList ++ adrs.toList ++ payload.data.toList :=
+  Cryptography.Sphincs.toList_data_thInput pkSeed adrs payload
+
+-- A leanSPHINCS circuit reads the digest as the first 34 bytes of two hashes of 84 bytes.
+example (f : ByteArray → Vector UInt8 32) (rho : Cryptography.Sphincs.Randomizer)
+    (pkSeed : Cryptography.Sphincs.PkSeed) (pkRoot : Cryptography.Sphincs.Digest)
+    (msg : Cryptography.Sphincs.Message) :
+    (Cryptography.Sphincs.hMsg (Cryptography.Sphincs.pureHash f) rho pkSeed pkRoot msg).run
+      = Cryptography.Sphincs.trunc Cryptography.Sphincs.Constants.DIGEST_BYTES
+          (Vector.ofFn fun i : Fin Cryptography.Sphincs.Constants.DIGEST_CALLS =>
+            f (Cryptography.Sphincs.hMsgInput rho pkSeed pkRoot msg i.val)).flatten :=
+  Cryptography.Sphincs.hMsg_run f rho pkSeed pkRoot msg
+
+-- A leanSPHINCS circuit hashes a chain step's value at the step's address.
+example {m : Type → Type} [Monad m] (H : ByteArray → m (Vector UInt8 32))
+    (pkSeed : Cryptography.Sphincs.PkSeed) (key : Cryptography.Sphincs.OtsKey)
+    (i : Fin Cryptography.Sphincs.Constants.V)
+    (mu : Fin (Cryptography.Sphincs.Constants.CHAIN_LENGTH - 1))
+    (value : Cryptography.Sphincs.Digest) :
+    Cryptography.Sphincs.chainStep H pkSeed key i mu value
+      = Cryptography.Sphincs.th H pkSeed (Cryptography.Sphincs.adrsChain key i mu)
+          (EthLib.Base.packBytes value) :=
+  Cryptography.Sphincs.chainStep_eq_th H pkSeed key i mu value
+
+-- A leanSPHINCS circuit folds a path as the Merkle climb over the path's entries.
+example {m : Type → Type} [Monad m] (H : ByteArray → m (Vector UInt8 32))
+    (pkSeed : Cryptography.Sphincs.PkSeed) (layer : Cryptography.Sphincs.Layer) (tree e : Nat)
+    (leaf : Cryptography.Sphincs.Digest)
+    (pi : Vector Cryptography.Sphincs.Digest layer.height) :
+    Cryptography.Sphincs.fold H pkSeed layer tree e leaf pi
+      = Cryptography.Merkle.climb (Cryptography.Sphincs.nodeHash H pkSeed layer tree) ⟨0, e⟩ leaf
+          pi.toList :=
+  Cryptography.Sphincs.fold_eq_climb H e leaf pi
+
+-- A leanSPHINCS circuit that reaches a layer's root has encoded a codeword and climbed to the root.
+example (f : ByteArray → Vector UInt8 32) (pkSeed : Cryptography.Sphincs.PkSeed)
+    (layer : Cryptography.Sphincs.Layer) (idx : Nat) (msg : Cryptography.Sphincs.Digest)
+    (sig : Cryptography.Sphincs.LayerSignature layer) (root : Cryptography.Sphincs.Digest) :
+    (Cryptography.Sphincs.layerRoot (Cryptography.Sphincs.pureHash f) pkSeed layer idx msg
+        sig).run = some root ↔
+      ∃ x, (Cryptography.Sphincs.encode (Cryptography.Sphincs.pureHash f) pkSeed
+          (Cryptography.Sphincs.OtsKey.ofIndex layer idx) msg sig.counter).run = some x ∧
+        (Cryptography.Sphincs.fold (Cryptography.Sphincs.pureHash f) pkSeed layer
+          (Cryptography.Sphincs.OtsKey.ofIndex layer idx).tree
+          (Cryptography.Sphincs.OtsKey.ofIndex layer idx).leaf
+          (Cryptography.Sphincs.otsLeafHash (Cryptography.Sphincs.pureHash f) pkSeed
+            (Cryptography.Sphincs.OtsKey.ofIndex layer idx)
+            (Vector.ofFn (Cryptography.Sphincs.chainEnd f pkSeed
+              (Cryptography.Sphincs.OtsKey.ofIndex layer idx) x sig.chainValues))).run
+          sig.path).run = root :=
+  Cryptography.Sphincs.layerRoot_eq_some_iff
+
+-- A leanSPHINCS circuit proves the deployed verifier through the one over a hash, at Keccak-256.
+example (pk : Cryptography.Sphincs.PublicKey) (m : Cryptography.Sphincs.Message)
+    (sig : Cryptography.Sphincs.Signature) :
+    Cryptography.Sphincs.verify pk m sig
+      = (Cryptography.Sphincs.verifyWith Cryptography.Sphincs.hashId pk m sig).run :=
+  Cryptography.Sphincs.verify_eq_verifyWith pk m sig
+
+-- A leanSPHINCS circuit rejects a layer exactly when its counter does not encode the message.
+example (f : ByteArray → Vector UInt8 32) (pkSeed : Cryptography.Sphincs.PkSeed)
+    (layer : Cryptography.Sphincs.Layer) (idx : Nat) (msg : Cryptography.Sphincs.Digest)
+    (sig : Cryptography.Sphincs.LayerSignature layer) :
+    (Cryptography.Sphincs.layerRoot (Cryptography.Sphincs.pureHash f) pkSeed layer idx msg
+        sig).run = none ↔
+      (Cryptography.Sphincs.encode (Cryptography.Sphincs.pureHash f) pkSeed
+        (Cryptography.Sphincs.OtsKey.ofIndex layer idx) msg sig.counter).run = none :=
+  Cryptography.Sphincs.layerRoot_eq_none_iff
+
+-- A leanSPHINCS circuit takes the FORS key from the root it recovered for each tree.
+example (f : ByteArray → Vector UInt8 32) (pkSeed : Cryptography.Sphincs.PkSeed) (idx : Nat)
+    (leaves : Vector (Fin (2 ^ Cryptography.Sphincs.Constants.FORS_HEIGHT))
+      Cryptography.Sphincs.Constants.FORS_TREES)
+    (openings : Vector Cryptography.Sphincs.TreeOpening Cryptography.Sphincs.Constants.FORS_TREES)
+    (roots : Vector Cryptography.Sphincs.Digest Cryptography.Sphincs.Constants.FORS_TREES)
+    (hroots : ∀ kappa : Fin Cryptography.Sphincs.Constants.FORS_TREES,
+      (Cryptography.Sphincs.treeRecover (Cryptography.Sphincs.pureHash f) pkSeed idx kappa
+        leaves[kappa] openings[kappa]).run = roots[kappa]) :
+    (Cryptography.Sphincs.forsRecover (Cryptography.Sphincs.pureHash f) pkSeed idx leaves
+        openings).run
+      = (Cryptography.Sphincs.forsPkFromRoots (Cryptography.Sphincs.pureHash f) pkSeed idx
+          roots).run :=
+  Cryptography.Sphincs.forsRecover_eq hroots
+
+-- A leanSPHINCS circuit accepts when the three layers, from the FORS key, reach the key's root.
+example (f : ByteArray → Vector UInt8 32) (pk : Cryptography.Sphincs.PublicKey)
+    (m : Cryptography.Sphincs.Message) (sig : Cryptography.Sphincs.Signature)
+    (d : Cryptography.Sphincs.MessageDigest)
+    (hd : (Cryptography.Sphincs.hMsg (Cryptography.Sphincs.pureHash f) sig.randomizer pk.pkSeed
+      pk.root m).run = d) :
+    (Cryptography.Sphincs.verifyWith (Cryptography.Sphincs.pureHash f) pk m sig).run = true ↔
+      ∃ bottomRoot middleRoot,
+        (Cryptography.Sphincs.layerRoot (Cryptography.Sphincs.pureHash f) pk.pkSeed .bottom
+          (Cryptography.Sphincs.digestIndex d)
+          (Cryptography.Sphincs.forsRecover (Cryptography.Sphincs.pureHash f) pk.pkSeed
+            (Cryptography.Sphincs.digestIndex d) (Cryptography.Sphincs.digestLeaves d)
+            sig.fors).run
+          sig.bottom).run = some bottomRoot ∧
+        (Cryptography.Sphincs.layerRoot (Cryptography.Sphincs.pureHash f) pk.pkSeed .middle
+          (Cryptography.Sphincs.digestIndex d) bottomRoot sig.middle).run = some middleRoot ∧
+        (Cryptography.Sphincs.layerRoot (Cryptography.Sphincs.pureHash f) pk.pkSeed .top
+          (Cryptography.Sphincs.digestIndex d) middleRoot sig.top).run = some pk.root :=
+  Cryptography.Sphincs.verify_iff_layerRoot hd

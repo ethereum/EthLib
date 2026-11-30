@@ -6,7 +6,6 @@ from collections.abc import Sequence
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
 from ethlib.errors import BlockError
-from ethlib.serialization import rlp
 
 
 def header_hash(fork: str, header: bytes) -> bytes:
@@ -56,8 +55,7 @@ def receipt_reencode(fork: str, receipt: bytes) -> bytes:
 
 def make_receipts(fork: str, results: bytes) -> tuple[bytes, list[bytes]]:
     """The receipts root and the receipts of a block, from the RLP list of its results."""
-    root, receipts = rlp.decode(_native.block_make_receipts(fork, results))
-    return root, receipts
+    return _native.block_make_receipts(fork, results)
 
 
 def receipt_logs_bloom(fork: str, receipt: bytes) -> bytes:
@@ -112,13 +110,11 @@ def state_transition(
     fork: str,
     block: bytes,
     check_seal: bool = True,
-) -> tuple[bytes, list]:
-    """Run a block on a chain, and return the state root and the accounts after it."""
+) -> tuple[bytes, bytes]:
+    """Run a block on a chain, and return the state root and the state after it."""
+    # The state after the block is the RLP list of its accounts, the form that `state` takes.
     items = [(name, header, list(ommers)) for name, header, ommers in recent]
-    root, accounts = rlp.decode(
-        _native.state_transition(config, state, items, fork, block, check_seal)
-    )
-    return root, accounts
+    return _native.state_transition(config, state, items, fork, block, check_seal)
 
 
 # The base fee of the first block of London, by EIP-1559.
