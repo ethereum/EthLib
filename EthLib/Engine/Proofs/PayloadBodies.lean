@@ -104,15 +104,8 @@ theorem getPayloadBodiesByHashV1_eq_ok_iff (store : BodyStore) (hashes : List Ha
     getPayloadBodiesByHashV1 store hashes = .ok answer ↔
       hashes.length ≤ store.maxRequest ∧
         answer = hashes.map fun h => (store.byHash h).map StoredBody.toV1 := by
-  unfold getPayloadBodiesByHashV1
-  cases hb : bodiesByHash store hashes with
-  | error e =>
-    simp only [Functor.map, Except.map, reduceCtorEq, false_iff, not_and]
-    intro hle
-    exact absurd ((bodiesByHash_eq_error_iff store hashes e).1 hb).1 (Nat.not_lt.2 hle)
-  | ok bodies =>
-    obtain ⟨hle, rfl⟩ := (bodiesByHash_eq_ok_iff store hashes bodies).1 hb
-    simp [Functor.map, Except.map, hle, eq_comm, Function.comp_def]
+  simp [getPayloadBodiesByHashV1, map_ok_iff, bodiesByHash_eq_ok_iff, and_assoc,
+    exists_and_left, Function.comp_def, eq_comm (a := answer)]
 
 /-- Version 2 by hash answers the body of each hash, in order, or `null` where none is held. -/
 theorem getPayloadBodiesByHashV2_eq_ok_iff (store : BodyStore) (hashes : List Hash32)
@@ -120,15 +113,8 @@ theorem getPayloadBodiesByHashV2_eq_ok_iff (store : BodyStore) (hashes : List Ha
     getPayloadBodiesByHashV2 store hashes = .ok answer ↔
       hashes.length ≤ store.maxRequest ∧
         answer = hashes.map fun h => (store.byHash h).map StoredBody.toV2 := by
-  unfold getPayloadBodiesByHashV2
-  cases hb : bodiesByHash store hashes with
-  | error e =>
-    simp only [Functor.map, Except.map, reduceCtorEq, false_iff, not_and]
-    intro hle
-    exact absurd ((bodiesByHash_eq_error_iff store hashes e).1 hb).1 (Nat.not_lt.2 hle)
-  | ok bodies =>
-    obtain ⟨hle, rfl⟩ := (bodiesByHash_eq_ok_iff store hashes bodies).1 hb
-    simp [Functor.map, Except.map, hle, eq_comm, Function.comp_def]
+  simp [getPayloadBodiesByHashV2, map_ok_iff, bodiesByHash_eq_ok_iff, and_assoc,
+    exists_and_left, Function.comp_def, eq_comm (a := answer)]
 
 /-- An answer by hash has one entry per requested hash. -/
 theorem length_of_bodiesByHash_eq_ok {store : BodyStore} {hashes : List Hash32}
@@ -255,18 +241,8 @@ theorem getPayloadBodiesByRangeV1_eq_ok_iff (store : BodyStore) (start count : U
       start ≠ 0 ∧ count ≠ 0 ∧ count.toNat ≤ store.maxRequest ∧
         answer = (List.range (rangeLength store start.toNat count.toNat)).map fun i =>
           (store.canonical (start.toNat + i)).map StoredBody.toV1 := by
-  unfold getPayloadBodiesByRangeV1
-  cases hb : bodiesByRange store start count with
-  | error e =>
-    simp only [Functor.map, Except.map, reduceCtorEq, false_iff, not_and]
-    intro hs hc hle
-    rcases (bodiesByRange_eq_error_iff store start count e).1 hb with h | h | h
-    · exact (hs h.1).elim
-    · exact (hc h.2.1).elim
-    · exact absurd h.2.2.1 (Nat.not_lt.2 hle)
-  | ok bodies =>
-    obtain ⟨hs, hc, hle, rfl⟩ := (bodiesByRange_eq_ok_iff store start count bodies).1 hb
-    simp [Functor.map, Except.map, hs, hc, hle, eq_comm, Function.comp_def]
+  simp [getPayloadBodiesByRangeV1, map_ok_iff, bodiesByRange_eq_ok_iff, and_assoc,
+    exists_and_left, Function.comp_def, eq_comm (a := answer)]
 
 /-- Version 2 by range answers the body of each canonical block from `start`, or `null`. -/
 theorem getPayloadBodiesByRangeV2_eq_ok_iff (store : BodyStore) (start count : UInt64)
@@ -275,18 +251,8 @@ theorem getPayloadBodiesByRangeV2_eq_ok_iff (store : BodyStore) (start count : U
       start ≠ 0 ∧ count ≠ 0 ∧ count.toNat ≤ store.maxRequest ∧
         answer = (List.range (rangeLength store start.toNat count.toNat)).map fun i =>
           (store.canonical (start.toNat + i)).map StoredBody.toV2 := by
-  unfold getPayloadBodiesByRangeV2
-  cases hb : bodiesByRange store start count with
-  | error e =>
-    simp only [Functor.map, Except.map, reduceCtorEq, false_iff, not_and]
-    intro hs hc hle
-    rcases (bodiesByRange_eq_error_iff store start count e).1 hb with h | h | h
-    · exact (hs h.1).elim
-    · exact (hc h.2.1).elim
-    · exact absurd h.2.2.1 (Nat.not_lt.2 hle)
-  | ok bodies =>
-    obtain ⟨hs, hc, hle, rfl⟩ := (bodiesByRange_eq_ok_iff store start count bodies).1 hb
-    simp [Functor.map, Except.map, hs, hc, hle, eq_comm, Function.comp_def]
+  simp [getPayloadBodiesByRangeV2, map_ok_iff, bodiesByRange_eq_ok_iff, and_assoc,
+    exists_and_left, Function.comp_def, eq_comm (a := answer)]
 
 /-- A JSON value reads as a request by hash exactly when it is an array of one array of hashes.
 
