@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Cryptography.Proofs.Sponge.Duplex.Cost
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Paths
 public import EthLib.Cryptography.Proofs.Derandomization
 
@@ -42,23 +43,15 @@ The simulator asks them at most once per call, and the adversary makes at most `
 A coin of the adversary leads to no query of them. -/
 theorem isQueryBoundP_duplexAdversary
     {S : QueryImpl (PermSpec A) (StateT σ (OracleComp (DuplexRomSpec Msg Dg A)))}
-    (hS : ∀ t s, IsQueryBoundP ((S t).run s) (·.isRight = true) 1)
+    (hS : AsksOnce S)
     {adv : OracleComp (GameSpec A Msg Dg) γ} {Q : ℕ} (hQ : WithinCost (fun _ => 1) adv Q)
     (s : σ) : IsQueryBoundP (duplexAdversary S s adv) (·.isRight = true) Q := by
-  -- A call costs one, except a coin.
-  have hadv : IsQueryBoundP adv (queryCost (fun _ => 1) · = 1) Q :=
-    (isQueryBound_congr (fun t n => by rcases t with (_ | _) | _ <;> simp [queryCost] <;> omega)
-      fun t n => by rcases t with (_ | _) | _ <;> simp [queryCost]).1 hQ
-  rw [duplexAdversary, StateT.run'_eq, isQueryBoundP_map_iff]
-  refine IsQueryBoundP.simulateQ_run_StateT_of_step hadv (fun t s => ?_) s
-  rcases t with (n | q) | m
-  · simp only [duplexAdvImpl, duplexIdealImpl, queryCost, OracleComp.liftM_run_StateT]
-    exact isQueryBoundP_bind (m := 0) ((isQueryBoundP_query_iff _ _ _).2 fun h => by simp at h)
-      fun _ _ => isQueryBoundP_pure _ _ _
-  · exact hS q s
-  · simp only [duplexAdvImpl, duplexIdealImpl, queryCost, OracleComp.liftM_run_StateT]
-    exact isQueryBoundP_bind (m := 0) ((isQueryBoundP_query_iff _ _ _).2 fun _ => Nat.one_pos)
-      fun _ _ => isQueryBoundP_pure _ _ 0
+  -- The adversary is the ideal world of itself as a game, whose calls each cost one or nothing.
+  rw [duplexAdversary_eq_run'_duplexIdealImpl]
+  exact isQueryBoundP_run'_simulateQ_duplexIdealImpl hS (fun _ => le_rfl)
+    (isQueryBound_mapLens_of_cost (cost := duplexQueryCost (A := A) (fun _ => 1))
+      (cost' := queryCost (fun _ => 1)) (PFunctor.Lens.inl (Q := (A →ₒ A).toPFunctor))
+      (fun _ => rfl) hQ) s
 
 /-- **The game of a verifier**: the adversary with its transcript, then the verifier on both. -/
 def duplexVerifierGame (adv : OracleComp (GameSpec A Msg Dg) γ)
@@ -100,7 +93,7 @@ Each outcome of its run is an outcome of the adversary with the simulator.
 It is chosen by maximizing, so it need not be efficient. -/
 theorem exists_prEvent_duplexRomRun_le
     {S : QueryImpl (PermSpec A) (StateT σ (OracleComp (DuplexRomSpec Msg Dg A)))}
-    (hS : ∀ t s, IsQueryBoundP ((S t).run s) (·.isRight = true) 1) (s₀ : σ)
+    (hS : AsksOnce S) (s₀ : σ)
     (adv : OracleComp (GameSpec A Msg Dg) γ) {Q : ℕ} (hQ : WithinCost (fun _ => 1) adv Q)
     (V : γ × List (PermEntry A) → OracleComp (DuplexOracleSpec Msg Dg A) β) (p : β → Prop) :
     ∃ adv' : OracleComp (DuplexOracleSpec Msg Dg A) (γ × List (PermEntry A)),
@@ -133,9 +126,7 @@ variable [SampleableType E] [SampleableType C] (P : Padding Msg (Dg × E))
 variable [SampleableType Dg] [XorOp Dg] [XorOp E] [DecidableEq Dg] [DecidableEq E] [DecidableEq C]
 
 /-- The simulator with duplexing calls asks the random oracles at most once per call. -/
-theorem isQueryBoundP_duplexSimulator (t : (PermSpec (SpongeState Dg E C)).Domain)
-    (σ : SimState Dg E C) :
-    IsQueryBoundP ((duplexSimulator (C := C) P t).run σ) (·.isRight = true) 1 :=
+theorem asksOnce_duplexSimulator : AsksOnce (duplexSimulator (C := C) P) := fun t σ =>
   isQueryBoundP_simulatorWith
     (fun β _ => isQueryBoundP_rootedAnswerWith P (fun _ => (isQueryBoundP_query_iff _ _ _).2
       fun _ => Nat.one_pos) ((isQueryBoundP_query_iff _ _ _).2 fun _ => Nat.one_pos) β)
@@ -177,7 +168,7 @@ theorem exists_prEvent_duplexVerifierGame_le {blocks : Dg × E → Prop}
       RunsWithSimulator (duplexSimulator P) (SimState.init iv) adv adv' := by
   -- The new adversary comes from the generic bound, which picks it by maximizing.
   obtain ⟨adv', hadv', hle, hsupp⟩ := exists_prEvent_duplexRomRun_le
-    (isQueryBoundP_duplexSimulator P) (SimState.init iv) adv hQ V p
+    (asksOnce_duplexSimulator P) (SimState.init iv) adv hQ V p
   -- The indifferentiability bound moves the game from the permutation to the random oracles.
   have h := (prEvent_duplexGame_le P iv hblocks (pure ()) (fun _ => duplexLoggedAdversary adv) _
     (fun _ z => hV z) hN p).1

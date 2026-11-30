@@ -62,6 +62,31 @@ def romToDuplexRom {S : Type} : QueryImpl (RomSpec Msg Dg) (OracleComp (DuplexRo
   | .inl n => liftM ((DuplexRomSpec Msg Dg S).query (.inl n))
   | .inr m => liftM ((DuplexRomSpec Msg Dg S).query (.inr (.inl m)))
 
+/-- A handler that answers each query by a query with every answer possible keeps the outcomes. -/
+private theorem support_simulateQ_of_support_eq_univ {ι ι' : Type} {spec : OracleSpec ι}
+    {spec' : OracleSpec ι'} (impl : QueryImpl spec (OracleComp spec'))
+    (himpl : ∀ t, support (impl t) = Set.univ) {β : Type} (oa : OracleComp spec β) :
+    support (simulateQ impl oa) = support oa := by
+  induction oa using OracleComp.inductionOn with
+  | pure x => simp
+  | query_bind t k ih => simp [himpl, ih]
+
+/-- A first honest part, asked as calls of a game, keeps its outcomes. -/
+theorem support_simulateQ_romToGame {A β : Type} (pre : OracleComp (RomSpec Msg Dg) β) :
+    support (simulateQ (romToGame (S := A)) pre) = support pre :=
+  support_simulateQ_of_support_eq_univ _ (fun t => by rcases t with n | m <;> simp [romToGame]) pre
+
+/-- A first honest part, asked of the random oracles with duplexing calls, keeps its outcomes. -/
+theorem support_simulateQ_romToDuplexRom {A β : Type} (pre : OracleComp (RomSpec Msg Dg) β) :
+    support (simulateQ (romToDuplexRom (S := A)) pre) = support pre :=
+  support_simulateQ_of_support_eq_univ _
+    (fun t => by rcases t with n | m <;> simp [romToDuplexRom]) pre
+
+/-- An adversary, asked as calls of a game, keeps its outcomes. -/
+theorem support_simulateQ_advToGame {A γ : Type} (adv : OracleComp (GameSpec A Msg Dg) γ) :
+    support (simulateQ (advToGame (Msg := Msg) (Dg := Dg) (S := A)) adv) = support adv :=
+  support_simulateQ_of_support_eq_univ _ (fun t => by simp [advToGame]) adv
+
 /-- The oracles of the adversary in the ideal world: the simulator `S` answers the permutation. -/
 def duplexAdvImpl {A σ : Type}
     (S : QueryImpl (PermSpec A) (StateT σ (OracleComp (DuplexRomSpec Msg Dg A)))) :
@@ -95,18 +120,18 @@ theorem duplexAdversary_eq_run'_duplexIdealImpl {A σ γ : Type}
   funext t
   exact (id_map _).symm
 
-/-- The ideal world of a game in three parts runs the adversary in the random-oracle model. -/
-theorem duplexIdealRun_duplexGame {A σ : Type} [DecidableEq Msg] [DecidableEq A]
-    [SampleableType Dg] [SampleableType A]
+/-- The ideal oracles run a game in three parts as its parts in the random-oracle model.
+
+The adversary asks the simulator, and the random oracles stay unsampled. -/
+theorem run'_simulateQ_duplexIdealImpl_duplexGame {A σ : Type}
     (S : QueryImpl (PermSpec A) (StateT σ (OracleComp (DuplexRomSpec Msg Dg A)))) (s₀ : σ)
     {β γ δ : Type} (pre : OracleComp (RomSpec Msg Dg) β)
     (adv : β → OracleComp (GameSpec A Msg Dg) γ)
     (post : β → γ → OracleComp (DuplexRomSpec Msg Dg A) δ) :
-    duplexIdealRun S s₀ (duplexGame pre adv post) =
-      duplexRomRun (do
-        let x ← simulateQ romToDuplexRom pre
-        let a ← duplexAdversary S s₀ (adv x)
-        post x a) := by
+    (simulateQ (duplexIdealImpl S) (duplexGame pre adv post)).run' s₀ = (do
+      let x ← simulateQ romToDuplexRom pre
+      let a ← duplexAdversary S s₀ (adv x)
+      post x a) := by
   -- The first part keeps the state of the simulator.
   have hpre : ∀ {β' : Type} (X : OracleComp (RomSpec Msg Dg) β') (s : σ),
       (simulateQ (duplexIdealImpl S) (simulateQ romToGame X)).run s =
@@ -134,13 +159,26 @@ theorem duplexIdealRun_duplexGame {A σ : Type} [DecidableEq Msg] [DecidableEq A
       simp only [map_eq_bind_pure_comp] at ih'
       rcases t with n | m | y <;>
         simp [duplexRomToGame, duplexIdealImpl, StateT.run'_eq, map_eq_bind_pure_comp, ih']
-  unfold duplexIdealRun duplexRomRun duplexGame duplexAdversary
-  congr 2
+  unfold duplexGame duplexAdversary
   simp only [simulateQ_bind, StateT.run'_eq, StateT.run_bind, hpre, bind_map_left, map_bind]
   refine bind_congr fun x => ?_
   rw [← QueryImpl.simulateQ_compose, hadv]
   refine bind_congr fun z => ?_
   rw [← StateT.run'_eq, hpost]
+
+/-- The ideal world of a game in three parts runs the adversary in the random-oracle model. -/
+theorem duplexIdealRun_duplexGame {A σ : Type} [DecidableEq Msg] [DecidableEq A]
+    [SampleableType Dg] [SampleableType A]
+    (S : QueryImpl (PermSpec A) (StateT σ (OracleComp (DuplexRomSpec Msg Dg A)))) (s₀ : σ)
+    {β γ δ : Type} (pre : OracleComp (RomSpec Msg Dg) β)
+    (adv : β → OracleComp (GameSpec A Msg Dg) γ)
+    (post : β → γ → OracleComp (DuplexRomSpec Msg Dg A) δ) :
+    duplexIdealRun S s₀ (duplexGame pre adv post) =
+      duplexRomRun (do
+        let x ← simulateQ romToDuplexRom pre
+        let a ← duplexAdversary S s₀ (adv x)
+        post x a) := by
+  rw [duplexIdealRun, run'_simulateQ_duplexIdealImpl_duplexGame]
 
 /-- A game in three parts keeps the duplex discipline when its last honest part does. -/
 theorem duplexCalls_duplexGame {A : Type} {ok : List A → A → Prop} {β γ δ : Type}

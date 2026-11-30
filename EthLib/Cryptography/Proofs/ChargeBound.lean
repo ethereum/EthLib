@@ -3,13 +3,18 @@ module
 public import VCVio.OracleComp.SimSemantics.Append.Core
 public import ToMathlib.Control.WriterT
 public import PolyFun.PFunctor.Free.Cost
+public import VCVio.OracleComp.QueryTracking.QueryBound.Weighted
 
 /-!
-# Proofs: charge bounds through a sum of bounds, a nested sum of oracles and a simulation
+# Proofs: charge bounds through sums, binds and simulations
 
 Two charge bounds combine into one bound for a weighted sum of the charges.
 
+A charge bound of a bind bounds its first part, and its rest after every reachable outcome.
+
 A run with a state and a log is charged as the computation it runs.
+
+A simulation asks at most as many queries as the computation it runs costs.
 -/
 
 @[expose] public section
@@ -30,6 +35,34 @@ theorem IsChargeBound.add_mul {x : FreeM P α} {c₁ c₂ : P.A → ℕ} {B₁ B
       monotone' := fun _ _ h =>
         add_le_add (Prod.le_def.1 h).1 (Nat.mul_le_mul_right S (Prod.le_def.1 h).2) }
   exact (isChargeBound_prod_iff.2 ⟨h₁, h₂⟩).map weigh
+
+section Bind
+
+open MonadAttach (support)
+
+variable {β : Type*} {ω : Type*} [AddMonoid ω] [Preorder ω] [CanonicallyOrderedAdd ω]
+  {x : FreeM P α} {f : α → FreeM P β} {c : P.A → ω} {B s : ω}
+
+/-- A charge bound of a bind bounds its first part. -/
+theorem IsChargeBound.of_bind_left (h : IsChargeBound (x.bind f) c B s) :
+    IsChargeBound x c B s := by
+  induction x using FreeM.rec generalizing s with
+  | pure a => exact ((isChargeBound_iff_isRollBound _ _ _ _).1 h).1
+  | liftBind a r ih => exact ⟨h.1, fun b => ih b (h.2 b)⟩
+
+/-- A charge bound of a bind bounds its rest after every reachable outcome. -/
+theorem IsChargeBound.of_bind_right_of_mem_support [AddRightMono ω]
+    (h : IsChargeBound (x.bind f) c B s) {a : α} (ha : a ∈ support x) :
+    IsChargeBound (f a) c B s := by
+  induction x using FreeM.rec generalizing s with
+  | pure y =>
+    obtain rfl := canReturn_pure_iff.1 ha
+    exact h
+  | liftBind o r ih =>
+    obtain ⟨b, hb⟩ := mem_support_liftBind.1 ha
+    exact (ih b (h.2 b) hb).mono_spent le_self_add
+
+end Bind
 
 end PFunctor.FreeM
 
@@ -91,5 +124,28 @@ theorem isChargeBound_run_run_simulateQ {ω : Type} [AddMonoid ω] [Preorder ω]
       (isChargeBound_map_iff' _ _).2 ((ih p.1.1 (h.2 p.1.1) p.1.2).mono_spent hs')
 
 end RunCharge
+
+/-! ## A count of queries through a simulation -/
+
+section RunCount
+
+variable {ι₀ ι₁ : Type} {spec : OracleSpec ι₀} {spec' : OracleSpec ι₁} {σ : Type}
+
+/-- **A simulation asks at most as many queries as the computation it runs costs.**
+
+Each call `t` of the handler, from every state, asks at most `cost t` queries that satisfy `p`. -/
+theorem isQueryBoundP_run_simulateQ_of_cost_step
+    (impl : QueryImpl spec (StateT σ (OracleComp spec')))
+    {p : ι₁ → Prop} [DecidablePred p] {cost : ι₀ → ℕ}
+    (hstep : ∀ t s, IsQueryBoundP ((impl t).run s) p (cost t)) {α : Type}
+    {oa : OracleComp spec α} {N : ℕ}
+    (hN : IsQueryBound oa N (fun t n => cost t ≤ n) fun t n => n - cost t) (s : σ) :
+    IsQueryBoundP ((simulateQ impl oa).run s) p N := by
+  rw [IsQueryBound, ← PFunctor.FreeM.isChargeBound_iff_isRollBound_nat] at hN
+  rw [isQueryBoundP_iff_isChargeBound]
+  exact isChargeBound_run_simulateQ
+    (fun t s => (isQueryBoundP_iff_isChargeBound _ _ _).1 (hstep t s)) hN s
+
+end RunCount
 
 end OracleComp

@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Cryptography.Proofs.ChargeBound
 public import EthLib.Cryptography.Proofs.LazyPermutation
 public import EthLib.Cryptography.Proofs.RandomOracleRelabel
 
@@ -93,18 +94,30 @@ def WithinCost (hashCost : Msg → ℕ) {α : Type} (game : OracleComp (GameSpec
     (N : ℕ) : Prop :=
   IsQueryBound game N (fun t n => queryCost hashCost t ≤ n) fun t n => n - queryCost hashCost t
 
+/-- A game within a cost stays within it when no hash costs more. -/
+theorem WithinCost.mono {hashCost hashCost' : Msg → ℕ} (hle : ∀ m, hashCost' m ≤ hashCost m)
+    {α : Type} {game : OracleComp (GameSpec A Msg Dg) α} {N : ℕ} (h : WithinCost hashCost game N) :
+    WithinCost hashCost' game N := by
+  unfold WithinCost at h ⊢
+  rw [IsQueryBound, ← PFunctor.FreeM.isChargeBound_iff_isRollBound_nat] at h ⊢
+  -- A coin and a permutation query cost the same, and a hash costs no more.
+  exact h.mono_charge fun t => by rcases t with (_ | _) | _ <;> simp [queryCost, hle]
+
 /-! ## Indifferentiability -/
 
-/-- A simulator that asks the random oracle at most once for each call to it, from every state.
+/-- A simulator that asks its random oracles at most once in all for each call, from every state.
 
 Its coins are free.
 
+Beside the coins, its random oracles can be any oracle specification.
+
 The simulator of Bertoni et al., §4.3, Algorithm 3, asks its oracle at most once per call.
 
-Their oracle returns outputs of any length, and this one returns outputs of one fixed type `Dg`.
+Their oracle returns outputs of any length; here each query has a fixed output type.
 
 A version of their simulator that draws the other output bits itself is such a simulator. -/
-def AsksOnce (S : QueryImpl (PermSpec A) (StateT σ (OracleComp (RomSpec Msg Dg)))) : Prop :=
+def AsksOnce {ι : Type} {ro : OracleSpec ι}
+    (S : QueryImpl (PermSpec A) (StateT σ (OracleComp (unifSpec + ro)))) : Prop :=
   ∀ t s, IsQueryBoundP ((S t).run s) (·.isRight = true) 1
 
 /-- **Indifferentiability from a random oracle, with bound `ε` on the cost.**
@@ -296,21 +309,12 @@ theorem isQueryBoundP_romGame_run {S : QueryImpl (PermSpec A)
     (hcost : ∀ m, 1 ≤ hashCost m) {α : Type} {game : OracleComp (GameSpec A Msg Dg) α} {N : ℕ}
     (hN : WithinCost hashCost game N) (s : σ) :
     IsQueryBoundP ((simulateQ (idealImpl S) game).run s) (·.isRight = true) N := by
-  induction game using OracleComp.inductionOn generalizing N s with
-  | pure x => simp
-  | query_bind t k ih =>
-    rw [WithinCost, isQueryBound_query_bind_iff] at hN
-    obtain ⟨hle, hk⟩ := hN
-    rw [simulateQ_query_bind, StateT.run_bind]
-    have hstep : IsQueryBoundP ((idealImpl S t).run s) (·.isRight = true)
-        (queryCost hashCost t) := by
-      rcases t with (n | q) | m
-      · exact isQueryBoundP_liftM_run _ s ((isQueryBoundP_query_iff _ _ _).2 (by simp))
-      · exact hS q s
-      · exact isQueryBoundP_liftM_run _ s ((isQueryBoundP_query_iff _ _ _).2 fun _ => hcost m)
-    have := isQueryBoundP_bind (by simpa [OracleComp.liftM_run_StateT, MonadLift.monadLift]
-      using hstep) fun (p : (GameSpec A Msg Dg).Range t × σ) _ => ih p.1 (hk p.1) p.2
-    rwa [Nat.add_sub_cancel' hle] at this
+  refine OracleComp.isQueryBoundP_run_simulateQ_of_cost_step _ (fun t s => ?_) hN s
+  -- A coin asks nothing, a permutation call at most once, and a hash once at cost at least 1.
+  rcases t with (n | q) | m
+  · exact isQueryBoundP_liftM_run _ s ((isQueryBoundP_query_iff _ _ _).2 (by simp))
+  · exact hS q s
+  · exact isQueryBoundP_liftM_run _ s ((isQueryBoundP_query_iff _ _ _).2 fun _ => hcost m)
 
 /-- The image of a game that costs at most `N` asks the random oracle at most `N` times. -/
 theorem isQueryBoundP_romGame {S : QueryImpl (PermSpec A)

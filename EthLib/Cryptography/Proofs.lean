@@ -89,6 +89,7 @@ public import EthLib.Cryptography.Proofs.Sponge.Duplex.Seeded.Inv
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Seeded.Good
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Seeded.Collision
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Seeded.Bound
+public import EthLib.Cryptography.Proofs.Sponge.Duplex.Cost
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Verifier
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.Unfold
 public import EthLib.Cryptography.Proofs.Sponge.Duplex.HashCollision
