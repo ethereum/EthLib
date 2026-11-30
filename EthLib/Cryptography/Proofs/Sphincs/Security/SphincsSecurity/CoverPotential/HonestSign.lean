@@ -49,15 +49,10 @@ theorem goodO_honestSign (Lmax : ℕ)
     (next : Option Signature → OracleComp HonestCostSpec HiddenBridge.Outcome)
     (h : ∀ r, GoodO parameter data w b0 Fail Qtot Lmax tg initial model (L ++ [⟨m, r⟩]) (next r)) :
     GoodO parameter data w b0 Fail Qtot Lmax tg initial model L
-        (honestSignCostSource parameter data m >>= next) := by
-  -- the honest run agrees with a counted run at a budget that the counted signer cannot exhaust
-  obtain ⟨B, hsum, hsupp⟩ := honestSignCostSource_coupled tg initial model parameter data m
-  refine goodO_signWith tg initial model parameter data w b0 Fail Qtot m Lmax _
-    (fun budget s o1 ho1 => ?_) (fun budget s G => ⟨B, ?_⟩) hparse hkind hfail hw L hm next h
-  · obtain ⟨o1', ho1', hpr⟩ := (hsupp budget s o1 ho1).2
-    exact ⟨B, o1', ho1', congrArg (fun p => p.1.1) hpr, congrArg (fun p => p.1.2) hpr,
-      congrArg (fun p => p.2) hpr⟩
-  · exact le_of_eq (hsum budget s (fun p => G (p.1.1, p.2)))
+        (honestSignCostSource parameter data m >>= next) :=
+  goodO_signWith tg initial model parameter data w b0 Fail Qtot m Lmax _
+    (matchesCounted_honestSignCostSource tg initial model parameter data m) hparse hkind hfail hw L
+    hm next h
 
 end HonestSign
 

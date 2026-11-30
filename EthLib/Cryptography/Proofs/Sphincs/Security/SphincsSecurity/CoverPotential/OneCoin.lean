@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.CoverPotential.Coupling
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.CoverPotential.Groups
 
 /-!
@@ -1813,24 +1814,12 @@ theorem sign_expectO (hparse : ∀ p call, model.parse (pblk parameter data p ca
         · rw [ENNReal.tsum_mul_right]; exact mul_le_of_le_one_left' hmass
     _ = _ := by push_cast; ring
 
-/-- A signing call, followed by paid continuations, is paid.
+/-- A signing call on a fresh message, followed by paid continuations, is paid.
 
-The message has no signing request yet.
-
-Each run of the signer must agree with a counted run on its result, reveals and state.
-
-The mean of a bound that reads only the result and the state must be at most a counted mean. -/
+Its runs must match counted runs. -/
 theorem goodO_signWith {H : Type} [HonestReads H HashInput] (Lmax : ℕ)
     (sign : OracleComp (CostSpec H) (Option Signature))
-    (hpt : ∀ budget (s : State), ∀ o1 ∈ support (interp tg initial model sign budget s),
-      ∃ signBudget, ∃ o1' ∈ support (interp tg initial model (signCostSource parameter data m)
-          signBudget s),
-        o1'.1.1 = o1.1.1 ∧ o1'.1.2.1 = o1.1.2.1 ∧ o1'.2 = o1.2)
-    (hmean : ∀ budget (s : State) (G : Option (Option Signature) × State → ℝ≥0∞),
-      ∃ signBudget,
-        ∑' o, Pr{let x ← interp tg initial model sign budget s}[x = o] * G (o.1.1, o.2) ≤
-        ∑' o, Pr{let x ← interp tg initial model (signCostSource parameter data m) signBudget s}[x =
-          o] * G (o.1.1, o.2))
+    (hsign : MatchesCounted tg initial model parameter data m sign)
     (hparse : ∀ p call, model.parse (pblk parameter data p call) = none)
     (hkind : ∀ p call, tg.kind (pblk parameter data p call) = .none)
     (hfail : ∀ m ρ digest budget (s1 : State), Prepared initial s1 →
@@ -1866,7 +1855,7 @@ theorem goodO_signWith {H : Type} [HonestReads H HashInput] (Lmax : ℕ)
     | some r =>
         rw [interpThen_some tg initial model next budget o1 r hres, OracleComp.tsum_prEvent_map_mul]
         -- the outcome agrees with an outcome of a counted run
-        obtain ⟨signBudget, o1', ho1', h11, h121, h2⟩ := hpt budget s o1 ho1
+        obtain ⟨signBudget, o1', ho1', h11, h121, h2⟩ := hsign.point budget s o1 ho1
         have hres' : o1'.1.1 = some r := h11.trans hres
         obtain ⟨hprep', hP', hM', hD', -⟩ := sign_paramsS tg initial model Fail hparse (hfail m)
           signBudget s P Ms d R hprep hP hM hD o1' ho1' r hres'
@@ -1904,7 +1893,7 @@ theorem goodO_signWith {H : Type} [HonestReads H HashInput] (Lmax : ℕ)
   have hcanon : ∑' o1, Pr{let x ← run}[x = o1] * canonR o1 ≤
       if Realized tg initial s ∨ signatureLimit < L.length then 0
       else coreO parameter data w b0 Fail s P Ms L d (signatureLimit - L.length) budget := by
-    obtain ⟨signBudget, hsb⟩ := hmean budget s fun x => canonR ((x.1, [], [], []), x.2)
+    obtain ⟨signBudget, hsb⟩ := hsign.mean budget s fun x => canonR ((x.1, [], [], []), x.2)
     set crun := interp tg initial model (signCostSource parameter data m) signBudget s with hcrun
     calc _ = ∑' o1, Pr{let x ← run}[x = o1] * canonR ((o1.1.1, [], [], []), o1.2) :=
           tsum_congr fun o1 => by rw [hproj o1]
@@ -1943,8 +1932,8 @@ theorem goodO_sign (Lmax : ℕ) (hparse : ∀ p call, model.parse (pblk paramete
     GoodO parameter data w b0 Fail Qtot Lmax tg initial model L
         (signCostSource parameter data m >>= next) :=
   goodO_signWith tg initial model parameter data w b0 Fail Qtot m Lmax _
-    (fun budget _ o1 ho1 => ⟨budget, o1, ho1, rfl, rfl, rfl⟩) (fun budget _ _ => ⟨budget, le_rfl⟩)
-    hparse hkind hfail hw L hm next h
+    (matchesCounted_signCostSource tg initial model parameter data m) hparse hkind hfail hw L hm
+    next h
 
 end SignPointMainO
 

@@ -1,7 +1,7 @@
 module
 
 public import
-  EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.LargeBudget.WeightedPotential
+  EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.LargeBudget.WeightedGame
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.PreparedRun.RouteStart
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.PreparedRun.StartValue
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.Reduction.SeedElimination
@@ -150,12 +150,14 @@ theorem rest_boundW (hcompat : Compatible tg model)
     have : (0 : ℝ) ≤ total := Nat.cast_nonneg _
     linarith
   -- the weighted FORS potential
-  have hgood := goodW_advProg parameter data wbar b0 Fail total Lmax tg initial model hparse hkind
-      hdigest hfail hfair
+  have hgood := goodW_advProgWith parameter data wbar b0 Fail total Lmax tg initial model _
+      (fun L m hm next h => goodW_sign parameter data wbar b0 Fail total Lmax tg initial model
+        hparse hkind hfail hfair.le_one m L hm next h)
+      hparse hdigest hkind hfair
     (Nat.le_add_right _ _) M [] hnr total start [] [] 0 [] (start_prepared initial known)
     (start_pinv parameter data initial hclean known)
         (start_minv parameter data initial hclean known)
-    (fun _ _ _ _ h => by cases h) (start_count parameter data initial hclean known total)
+    (fun _ _ _ _ h => by cases h) (start_count parameter data initial hclean known total).countInvL
   have hw1 : weight tg initial start = 1 := weight_start tg initial known
   rw [hw1, one_mul] at hgood
   -- the weighted saturation
