@@ -272,7 +272,7 @@ theorem absorbAll_eq {rate : Nat} (hr : 0 < rate) (hlanes : 8 ∣ rate) (msg : B
       absorbAll (rateBits := 8 * rate) (Nat.mul_pos (by decide) hr) msg := by
   have zero : ofLanes Keccak.State.zero = (fun _ _ _ => false) := by
     funext x y z
-    fin_cases x <;> fin_cases y <;> simp [ofLanes, Keccak.State.zero, Keccak.State.lane]
+    simp [ofLanes, Keccak.State.lane]
   have values : (List.finRange ((padded (8 * rate) msg).length / (8 * rate))).map Fin.val =
       List.range (Keccak.blockCount rate msg.size) := by
     rw [← padded_blockCount_eq hr]

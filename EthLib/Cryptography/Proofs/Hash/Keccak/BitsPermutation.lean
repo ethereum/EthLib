@@ -2,6 +2,7 @@ module
 
 public import EthLib.Cryptography.Proofs.Models.KeccakBits
 public import EthLib.Cryptography.Proofs.Hash.Keccak.Permutation
+public import EthLib.Cryptography.Proofs.Hash.Keccak.State
 
 /-!
 # Proofs: Keccak-f[1600] on lanes and on bits
@@ -42,6 +43,20 @@ theorem stateBit_index (a : State) (x y : Fin 5) (z : Fin 64) :
   have hz := z.isLt
   unfold stateBit index xy zcoord
   congr 1 <;> apply Fin.ext <;> simp only <;> omega
+
+/-- Bit `j` of the bit view, read at its flat index, is bit `j` of the state string. -/
+theorem stateBit_ofLanes (a : Keccak.State) (j : Fin 1600) :
+    stateBit (ofLanes a) j = a.bit j := by
+  have hj := j.isLt
+  unfold stateBit ofLanes Keccak.State.bit zcoord
+  rw [Keccak.State.lane_eq_get]
+  -- The wrapped coordinates of lane `j / 64` give back the index `j / 64`.
+  have lane : Keccak.laneIndex (xy (j.val / 64 % 5)) (xy (j.val / 64 / 5)) =
+      ⟨j.val / 64, by omega⟩ := by
+    apply Fin.ext
+    simp only [Keccak.laneIndex, xy]
+    omega
+  rw [lane]
 
 /-- The `Fin 5` sums of the lane formulas are the wrapped sums of the bit model. -/
 private theorem coordinates :
