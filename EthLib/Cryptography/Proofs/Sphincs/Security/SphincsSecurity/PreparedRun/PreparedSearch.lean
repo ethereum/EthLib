@@ -62,16 +62,17 @@ theorem resolves_preparation (parameterOutput : HashOutput) (fixed : HiddenGraph
 
 /-- From a prepared cache, the sampled signer reads only harmless inputs.
 
-The targeting must leave every message-digest input untargeted.
+Honest reads may be fresh at the inputs of a class that holds every message-digest input.
 
 Any walk steps work, since the conditions cover every message and randomizer. -/
-theorem signerReadsGood_preparation (tg : HiddenDebt.Targeting HashInput HashOutput Coordinate)
-    (hmsg : ∀ x, ForsSigner.IsMsgInput x → tg.kind x = .none) (parameterOutput : HashOutput)
+theorem signerReadsGood_preparation (Free : HashInput → Prop)
+    (hmsg : ∀ x, ForsSigner.IsMsgInput x → Free x) (parameterOutput : HashOutput)
     (fixed : HiddenGraph.Table) (highs : CoordinateHighs) (remaining : RemainingOutputs)
     (steps : Message → Randomness)
     (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
     (hprepared : prepared ∈ support (preparation parameterOutput fixed highs remaining)) :
-    SignerReadsGood tg prepared.2 (sampleModel parameterOutput highs) (truncateHash parameterOutput)
+    SignerReadsGood Free prepared.2 (sampleModel parameterOutput highs)
+      (truncateHash parameterOutput)
       (sampleData parameterOutput fixed highs remaining steps) where
   digest message randomness call := by
     have hin : ForsSigner.IsMsgInput (messageDigestInput (truncateHash parameterOutput)
