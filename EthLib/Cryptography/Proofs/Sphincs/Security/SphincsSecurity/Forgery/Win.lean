@@ -516,6 +516,12 @@ theorem OnlyC.costGameX (parameter : PublicParameter) (data : GraphView.PublicDa
   · exact OnlyC.costInteraction _ _ _ (Internalize.OnlyAdv.map _ (Internalize.OnlyAdv.internal _ _))
   · exact OnlyC.bind (OnlyC.liftHash (Short.Only.verify _ _ _)) (fun _ => OnlyC.pure' _)
 
+/-- The counted rich program of an internalized adversary asks only short counted queries. -/
+theorem onlyC_richProgram (adversary : Adversary) (q : Nat) (parameter : PublicParameter)
+    (data : GraphView.PublicData) :
+    OnlyC (richProgram (Internalize.internalize adversary) q parameter data) :=
+  OnlyC.withReveals (OnlyC.cap (OnlyC.costGameX _ _ adversary) q)
+
 theorem sampleModel_parse (parameterOutput : HashOutput) (highs : CoordinateHighs) :
     (sampleModel parameterOutput highs).parse =
       HiddenGraph.parse (truncateHash parameterOutput)
@@ -1206,7 +1212,7 @@ theorem win_implies_bad (hb : 0 < keptHeight topLayer) (adversary : Adversary) (
   have hOnly : OnlyC (richProgram (Internalize.internalize adversary) q
       (truncateHash parameterOutput)
       (sampleData parameterOutput fixed highs remaining steps)) :=
-    OnlyC.withReveals (OnlyC.cap (OnlyC.costGameX _ _ adversary) q)
+    onlyC_richProgram adversary q _ _
   have hshortE := costRun_entries_short _ table _ hOnly _ hrun
   have hcost := costRun_withReveals_cap_cost _ table _ q _ hrun
   obtain ⟨seed, hseed⟩ := exists_seed_avoiding
