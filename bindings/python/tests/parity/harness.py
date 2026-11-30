@@ -88,7 +88,7 @@ def unpack(name: str, cases: list[Case], depth: int) -> Path:
     """The archive `name`, with the first `depth` directories of each runnable case unpacked."""
     paths = sorted({"/".join(case.path.split("/")[:depth]) for case in runnable(cases)})
     if not paths:
-        return archives.CACHE
+        return archives.cache()
     return archives.unpack(name, *paths)
 
 
@@ -96,7 +96,7 @@ def unpack_read(name: str, cases: list[Case]) -> Path:
     """The archive `name`, with every path that its runnable cases read unpacked."""
     paths = sorted({path for case in runnable(cases) for path in reads(case)})
     if not paths:
-        return archives.CACHE
+        return archives.cache()
     return archives.unpack(name, *paths)
 
 

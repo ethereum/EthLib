@@ -309,7 +309,7 @@ def test_eip_145(op: str, shift: int, value: int, result: int) -> None:
         ("BYTE", (32, MAX), 0),
     ],
 )
-def test_edge_cases(op: str, operands: tuple, result: int) -> None:
+def test_edge_cases(op: str, operands: tuple[int, ...], result: int) -> None:
     assert word_op(OPCODES[op], *operands) == result
 
 
@@ -418,7 +418,9 @@ def test_memory_gas_cost(size: int, cost: int) -> None:
         (32, [(32, 1)], (3, 32)),
     ],
 )
-def test_extend_memory(current: int, ranges: list, result: tuple) -> None:
+def test_extend_memory(
+    current: int, ranges: list[tuple[int, int]], result: tuple[int, int]
+) -> None:
     assert extend_memory(current, ranges) == result
 
 

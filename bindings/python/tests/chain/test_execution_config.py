@@ -1,7 +1,7 @@
 """The fork times and blob schedules of a client configuration file, per EIP-7840 and EIP-7892."""
 
 import copy
-from typing import Any, cast
+from typing import Any
 
 import pytest
 
@@ -168,7 +168,7 @@ def test_no_time_refused() -> None:
         "max-blob-gas-2^64",
     ],
 )
-def test_bad_entry_refused(entry: dict, code: int, fault: str) -> None:
+def test_bad_entry_refused(entry: dict[str, object], code: int, fault: str) -> None:
     """An entry without three natural numbers, or out of the bounds of a schedule, is refused."""
     config = copy.deepcopy(EXAMPLE)
     config["blobSchedule"]["cancun"] = entry
@@ -195,7 +195,8 @@ def test_schedules_not_object_refused() -> None:
 def test_file_not_object_refused() -> None:
     """A file that is not an object is refused."""
     with raises(chain.ChainError, f"{PREFIX}notObject") as error:
-        chain.execution_blob_schedule(BASE, cast(dict[str, Any], []), 0, 0)
+        # A wrong type on purpose: the test asserts the runtime rejection.
+        chain.execution_blob_schedule(BASE, [], 0, 0)  # ty: ignore[invalid-argument-type]
     assert error.value.code == NOT_OBJECT
 
 

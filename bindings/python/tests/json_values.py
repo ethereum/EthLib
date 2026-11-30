@@ -1,24 +1,27 @@
 """Read a JSON value in the shape that a test expects, or raise TypeError."""
 
 import json
+import math
 from pathlib import Path
 from typing import NoReturn
 
 from ethlib import JsonValue
 
 
-def _typed(value: object) -> JsonValue:
-    """The value that `json.loads` gave, rebuilt so that the checker knows its type."""
+def typed(value: object) -> JsonValue:
+    """A value that a loader gave, rebuilt so that the checker knows its JSON type."""
+    if isinstance(value, float) and not math.isfinite(value):
+        raise TypeError(f"expected a finite JSON number, got {value!r}")
     if value is None or isinstance(value, (bool, int, float, str)):
         return value
     if isinstance(value, list):
-        return [_typed(item) for item in value]
+        return [typed(item) for item in value]
     if isinstance(value, dict):
         members: dict[str, JsonValue] = {}
         for key, member in value.items():
             if not isinstance(key, str):
                 raise TypeError(f"expected a JSON key, got {key!r}")
-            members[key] = _typed(member)
+            members[key] = typed(member)
         return members
     raise TypeError(f"expected a JSON value, got {value!r}")
 
@@ -40,12 +43,12 @@ def _members(pairs: list[tuple[str, object]]) -> dict[str, object]:
 
 def parse(text: str) -> JsonValue:
     """The JSON value that a text holds."""
-    return _typed(json.loads(text, parse_constant=_constant, object_pairs_hook=_members))
+    return typed(json.loads(text, parse_constant=_constant, object_pairs_hook=_members))
 
 
 def load(path: Path) -> JsonValue:
     """The JSON value that a file holds."""
-    return parse(path.read_text())
+    return parse(path.read_text(encoding="utf-8"))
 
 
 def _step(value: JsonValue, step: str | int) -> JsonValue:

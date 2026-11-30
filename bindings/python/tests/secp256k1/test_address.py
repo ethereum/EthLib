@@ -1,14 +1,15 @@
 """The address of a private key, against the definition of the Yellow Paper."""
 
-import json
 import random
 from pathlib import Path
 
 import pytest
 from py_ecc.secp256k1 import secp256k1 as reference
 
+from ethlib import JsonValue
 from ethlib.cryptography import secp256k1
 from ethlib.cryptography.keccak import keccak256
+from json_values import as_list, as_str, load
 from raising import raises
 
 N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
@@ -59,13 +60,13 @@ def test_address_rejects_n() -> None:
 # Repository: ethereum/tests
 # Commit: c67e485ff8b5be9abc8ad15345ec21aa22e290d9
 # Licence: MIT (keyaddr/README.md)
-KEYADDR = json.loads((Path(__file__).resolve().parent / "keyaddr" / "keyaddrtest.json").read_text())
+KEYADDR = as_list(load(Path(__file__).resolve().parent / "keyaddr" / "keyaddrtest.json"))
 
 
 @pytest.mark.parametrize("case", KEYADDR, ids=lambda c: c["seed"])
-def test_keyaddr(case: dict) -> None:
+def test_keyaddr(case: JsonValue) -> None:
     # The field `sig_of_emptystring` is not read.
     # The file does not name the hash it signs, and no candidate hash recovers the address.
     # See keyaddr/README.md.
     assert len(KEYADDR) == 2
-    assert secp256k1.address(bytes.fromhex(case["key"])).hex() == case["addr"]
+    assert secp256k1.address(bytes.fromhex(as_str(case, "key"))).hex() == as_str(case, "addr")

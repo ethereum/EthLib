@@ -1,12 +1,13 @@
 """HMAC-SHA-256 and HKDF-SHA-256 against the Wycheproof sets."""
 
-import json
 from pathlib import Path
 
 import pytest
 
+from ethlib import JsonValue
 from ethlib.cryptography.hmac import hmac_sha256
 from ethlib.cryptography.kdf import HkdfError, hkdf
+from json_values import as_int, as_list, as_object, as_str, load
 from raising import raises
 
 # The HMAC-SHA-256 and HKDF-SHA-256 vectors of Wycheproof.
@@ -18,15 +19,15 @@ from raising import raises
 DIR = Path(__file__).resolve().parent / "wycheproof"
 
 
-def _tests(name: str) -> list[dict]:
+def _tests(name: str) -> list[dict[str, JsonValue]]:
     """Each test of a set, with the tag size of its group when it has one."""
-    data = json.loads((DIR / name).read_text())
+    data = load(DIR / name)
     tests = [
-        dict(test, tagSize=group.get("tagSize"))
-        for group in data["testGroups"]
-        for test in group["tests"]
+        {**as_object(test), "tagSize": as_object(group).get("tagSize")}
+        for group in as_list(data, "testGroups")
+        for test in as_list(group, "tests")
     ]
-    assert len(tests) == data["numberOfTests"]
+    assert len(tests) == as_int(data, "numberOfTests")
     return tests
 
 
@@ -35,33 +36,35 @@ HKDF = _tests("hkdf_sha256_test.json")
 
 
 @pytest.mark.parametrize("test", HMAC, ids=lambda t: t["tcId"])
-def test_hmac(test: dict) -> None:
+def test_hmac(test: dict[str, JsonValue]) -> None:
     # The binding returns the full 32-byte tag.
     # A set with 128-bit tags keeps its first 16 bytes, as RFC 2104 §5 truncates.
     # A modified tag must differ from the tag EthLib computes.
-    tag = hmac_sha256(bytes.fromhex(test["key"]), bytes.fromhex(test["msg"]))
+    tag = hmac_sha256(bytes.fromhex(as_str(test, "key")), bytes.fromhex(as_str(test, "msg")))
     assert len(tag) == 32
-    truncated = tag[: test["tagSize"] // 8]
-    expected = bytes.fromhex(test["tag"])
-    assert test["result"] in ("valid", "invalid")
-    assert (truncated == expected) == (test["result"] == "valid")
+    truncated = tag[: as_int(test, "tagSize") // 8]
+    expected = bytes.fromhex(as_str(test, "tag"))
+    result = as_str(test, "result")
+    assert result in ("valid", "invalid")
+    assert (truncated == expected) == (result == "valid")
 
 
 def test_hmac_invalid_cases_are_modified_tags() -> None:
     # The only invalid kind in the pinned set; a new kind in a later pin needs its own test.
-    assert {tuple(t["flags"]) for t in HMAC if t["result"] == "invalid"} == {("ModifiedTag",)}
+    flags = {tuple(as_list(t, "flags")) for t in HMAC if t["result"] == "invalid"}
+    assert flags == {("ModifiedTag",)}
 
 
 @pytest.mark.parametrize("test", HKDF, ids=lambda t: t["tcId"])
-def test_hkdf(test: dict) -> None:
-    salt, ikm, info = (bytes.fromhex(test[f]) for f in ("salt", "ikm", "info"))
+def test_hkdf(test: dict[str, JsonValue]) -> None:
+    salt, ikm, info = (bytes.fromhex(as_str(test, f)) for f in ("salt", "ikm", "info"))
     if test["result"] == "valid":
-        assert hkdf(salt, ikm, info, test["size"]) == bytes.fromhex(test["okm"])
+        assert hkdf(salt, ikm, info, as_int(test, "size")) == bytes.fromhex(as_str(test, "okm"))
     else:
         # RFC 5869 §2.3 caps the output at 255 hash lengths, 8160 bytes for SHA-256.
         assert test["flags"] == ["SizeTooLarge"] and test["size"] == 255 * 32 + 1
         with raises(
             HkdfError, "EthLib.Cryptography.Hash.Hkdf.HkdfError.outputTooLong 8161"
         ) as error:
-            hkdf(salt, ikm, info, test["size"])
+            hkdf(salt, ikm, info, as_int(test, "size"))
         assert error.value.code == 2

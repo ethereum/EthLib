@@ -57,6 +57,7 @@ pythonpath = ["bindings/python/tests", "scripts"]
 addopts = "--import-mode=importlib"
 markers = [
   "archive(name, *paths): reads the paths of a release archive of tests/sources.toml; skipped unless ETHLIB_ARCHIVES names a cache directory",
+  "archive_cases(argnames, cases): parametrizes the test with the cases that cases() builds from a release archive, when pytest collects it",
 ]
 
 [tool.ruff]

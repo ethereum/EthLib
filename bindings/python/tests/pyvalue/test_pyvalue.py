@@ -1,9 +1,10 @@
 """The generic converter between Python values and Lean values, through an export that echoes."""
 
 import string
+import sys
 from collections.abc import Callable
 from enum import IntEnum
-from typing import NoReturn
+from typing import NoReturn, TypeVar
 
 import pytest
 from hypothesis import given, settings, strategies as st
@@ -11,6 +12,17 @@ from hypothesis import given, settings, strategies as st
 from ethlib.cryptography import _native
 from ethlib.errors import BindingError
 from raising import raises
+
+# `typing.override` is in the standard library from Python 3.12, and the wheels test 3.10 too.
+if sys.version_info >= (3, 12):
+    from typing import override
+else:
+    _Method = TypeVar("_Method", bound=Callable[..., object])
+
+    def override(method: _Method, /) -> _Method:
+        """Return the method unchanged, as `typing.override` does apart from its marker."""
+        return method
+
 
 # The deepest nesting that the converter accepts, as the C layer bounds it.
 MAX_DEPTH = 64
@@ -234,12 +246,14 @@ def test_one_bytes_passed_twice_counts_twice() -> None:
         _native.pyvalue_echo([bytes(MAX_BYTES // 2 + 1)] * 2)
 
 
-class Keys(dict):
+class Keys(dict[str, int]):
     """A dict whose methods lie about its keys."""
 
+    @override
     def __iter__(self) -> NoReturn:
         raise RuntimeError("never read through iteration")
 
+    @override
     def keys(self) -> NoReturn:
         raise RuntimeError("never read through keys")
 

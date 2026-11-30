@@ -1,14 +1,17 @@
 """SSZ against the test vectors of the ssz-specs release v0.1.0."""
 
 import hashlib
-import json
 import re
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
+from typing import NamedTuple, TypeAlias
 
 import pytest
 
+from ethlib import JsonValue
 from ethlib.errors import SszError
 from ethlib.serialization import ssz
+from json_values import as_int, as_list, as_object, as_str, parse
 from raising import raises
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "serialization" / "ssz"
@@ -28,13 +31,19 @@ UINT8, UINT16, UINT32, UINT64 = ({"uint": n} for n in (1, 2, 4, 8))
 BYTES32 = {"byte_vector": 32}
 
 
-def _progressive_container(active, fields):
+# A type in the tagged form of the bindings: a name such as `bool`, or one kind and its parameters.
+SszType: TypeAlias = str | Mapping[str, object]
+
+
+def _progressive_container(
+    active: Iterable[int], fields: Iterable[Sequence[object]]
+) -> dict[str, object]:
     """A progressive container: its layout bits, then its fields in order."""
     layout = [bool(bit) for bit in active]
     return {"progressive_container": [layout, [list(field) for field in fields]]}
 
 
-def _progressive_list(element):
+def _progressive_list(element: SszType) -> dict[str, object]:
     """A progressive list, with no limit."""
     return {"progressive_list": [element, None]}
 
@@ -156,7 +165,7 @@ TYPES = {
 }
 
 
-def _scope(compare):
+def _scope(compare: Callable[[int, int], bool]) -> Callable[[str], bool]:
     """Whether a Lean error is a byte budget, other than the width, that passes `compare`."""
 
     def check(fault: str) -> bool:
@@ -183,45 +192,114 @@ REJECTION = {
 }
 
 
-def _tagged(ssz_type, value):
+def _ssz_type(value: object) -> SszType:
+    """A type of the tables above; any other value raises TypeError."""
+    if isinstance(value, str):
+        return value
+    if not isinstance(value, dict):
+        raise TypeError(f"expected a type, got {value!r}")
+    members: dict[str, object] = {}
+    for kind, body in value.items():
+        if not isinstance(kind, str):
+            raise TypeError(f"expected the name of a kind of type, got {kind!r}")
+        members[kind] = body
+    return members
+
+
+def _part(body: object, index: int) -> object:
+    """A parameter of a type, which the tables write as a list; any other body raises TypeError."""
+    if not isinstance(body, list):
+        raise TypeError(f"expected the parameters of a type, got {body!r}")
+    return body[index]
+
+
+def _fields(body: object) -> list[tuple[str, SszType]]:
+    """The fields of a container, each a name and a type; any other body raises TypeError."""
+    if not isinstance(body, list):
+        raise TypeError(f"expected the fields of a container, got {body!r}")
+    fields: list[tuple[str, SszType]] = []
+    for name, field in body:
+        if not isinstance(name, str):
+            raise TypeError(f"expected the name of a field, got {name!r}")
+        fields.append((name, _ssz_type(field)))
+    return fields
+
+
+def _options(body: object) -> dict[int, SszType]:
+    """The options of a union, each a type by its selector; any other body raises TypeError."""
+    if not isinstance(body, list):
+        raise TypeError(f"expected the options of a union, got {body!r}")
+    options: dict[int, SszType] = {}
+    for selector, option in body:
+        if not isinstance(selector, int):
+            raise TypeError(f"expected a selector, got {selector!r}")
+        options[selector] = _ssz_type(option)
+    return options
+
+
+def _uint(value: JsonValue) -> int:
+    """An unsigned integer that a fixture writes as a number or a decimal string."""
+    if isinstance(value, (int, str)):
+        return int(value)
+    raise TypeError(f"expected an integer, got {value!r}")
+
+
+def _tagged(ssz_type: SszType, value: JsonValue) -> dict[str, object]:
     """The tagged form that the binding takes of a value that a fixture writes."""
     if ssz_type == BOOL:
         return {"bool": value}
+    if isinstance(ssz_type, str):
+        raise AssertionError(f"no reader for the type {ssz_type}")
     ((kind, body),) = ssz_type.items()
     if kind == "uint":
-        return {"uint": int(value)}
+        return {"uint": _uint(value)}
     if kind == "byte_vector":
         return {"bytes": value}
     if kind == "byte_list":
-        return {"bytes": value["data"]}
+        return {"bytes": as_object(value)["data"]}
     if kind in ("bitvector", "bitlist", "progressive_bitlist"):
-        return {"bits": value["data"]}
+        return {"bits": as_object(value)["data"]}
     if kind in ("vector", "list", "progressive_list"):
-        return {"seq": [_tagged(body[0], element) for element in value["data"]]}
+        element = _ssz_type(_part(body, 0))
+        return {"seq": [_tagged(element, item) for item in as_list(value, "data")]}
     if kind == "container":
-        return {"seq": [_tagged(field, value[name]) for name, field in body]}
+        return {"seq": [_tagged(field, as_object(value)[name]) for name, field in _fields(body)]}
     if kind == "progressive_container":
-        return {"seq": [_tagged(field, value[name]) for name, field in body[1]]}
+        fields = _fields(_part(body, 1))
+        return {"seq": [_tagged(field, as_object(value)[name]) for name, field in fields]}
     if kind == "compatible_union":
-        option = dict(body)[value["selector"]]
-        return {"union": [value["selector"], _tagged(option, value["data"])]}
+        selector = as_int(value, "selector")
+        option = _options(body)[selector]
+        return {"union": [selector, _tagged(option, as_object(value)["data"])]}
     raise AssertionError(f"no reader for the type {kind}")
 
 
-def _cases():
-    """Each case of the release: its directory, file name and fixture."""
-    cases = []
+class SpecCase(NamedTuple):
+    """A case of the release: its directory, its file name and its fixture."""
+
+    directory: str
+    name: str
+    fixture: dict[str, JsonValue]
+
+
+def _cases() -> list[SpecCase]:
+    """Each case of the release, in the order of its files."""
+    cases: list[SpecCase] = []
     for path in sorted(FILES.glob("*/*.json")):
-        (fixture,) = json.loads(path.read_text(encoding="utf-8")).values()
-        cases.append(pytest.param(path.parent.name, fixture, id=path.stem))
+        (fixture,) = as_object(parse(path.read_text(encoding="utf-8"))).values()
+        cases.append(SpecCase(path.parent.name, path.stem, as_object(fixture)))
     return cases
 
 
 CASES = _cases()
 
 
-def _accepted():
-    return [case for case in CASES if "rejectionReason" not in case.values[1]]
+def _accepted() -> list[pytest.ParameterSet]:
+    return [
+        pytest.param(case.directory, case.fixture, id=case.name)
+        for case in CASES
+        if "rejectionReason" not in case.fixture
+    ]
 
 
 # The Lean error that each rejected case of the release meets, by its file name.
@@ -237,11 +315,11 @@ FAULTS = {
 }
 
 
-def _rejected():
+def _rejected() -> list[pytest.ParameterSet]:
     return [
-        pytest.param(*case.values, FAULTS[case.id], id=case.id)
+        pytest.param(case.directory, case.fixture, FAULTS[case.name], id=case.name)
         for case in CASES
-        if "rejectionReason" in case.values[1]
+        if "rejectionReason" in case.fixture
     ]
 
 
@@ -253,27 +331,27 @@ def test_digests():
         assert hashlib.sha256((FILES / name).read_bytes()).hexdigest() == digest, name
 
 
-def test_counts():
-    found = {}
+def test_counts() -> None:
+    found: dict[str, int] = {}
     for case in CASES:
-        found[case.values[0]] = found.get(case.values[0], 0) + 1
+        found[case.directory] = found.get(case.directory, 0) + 1
     assert found == COUNTS
 
 
 @pytest.mark.parametrize(("directory", "fixture"), _accepted())
-def test_accepted(directory: str, fixture: dict) -> None:
-    ssz_type = TYPES[directory][fixture["typeName"]]
+def test_accepted(directory: str, fixture: dict[str, JsonValue]) -> None:
+    ssz_type = TYPES[directory][as_str(fixture, "typeName")]
     value = _tagged(ssz_type, fixture["value"])
-    encoded = bytes.fromhex(fixture["serialized"].removeprefix("0x"))
+    encoded = bytes.fromhex(as_str(fixture, "serialized").removeprefix("0x"))
     assert ssz.serialize(ssz_type, value) == encoded
     assert ssz.deserialize(ssz_type, encoded) == value
-    assert ssz.hash_tree_root(ssz_type, value).hex() == fixture["root"].removeprefix("0x")
+    assert ssz.hash_tree_root(ssz_type, value).hex() == as_str(fixture, "root").removeprefix("0x")
 
 
 @pytest.mark.parametrize(("directory", "fixture", "fault"), _rejected())
-def test_rejected(directory: str, fixture: dict, fault: str) -> None:
-    ssz_type = TYPES[directory][fixture["typeName"]]
-    data = bytes.fromhex(fixture["rawBytes"].removeprefix("0x"))
+def test_rejected(directory: str, fixture: dict[str, JsonValue], fault: str) -> None:
+    ssz_type = TYPES[directory][as_str(fixture, "typeName")]
+    data = bytes.fromhex(as_str(fixture, "rawBytes").removeprefix("0x"))
     with raises(SszError, "input rejected: EthLib.Serialization.Ssz.Err." + fault):
         ssz.deserialize(ssz_type, data)
-    assert REJECTION[fixture["rejectionReason"]](fault), fault
+    assert REJECTION[as_str(fixture, "rejectionReason")](fault), fault

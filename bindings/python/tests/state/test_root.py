@@ -1,20 +1,21 @@
 """The state root against the genesis tests of ethereum/tests."""
 
-import json
+from collections.abc import Sequence
 from pathlib import Path
+from typing import TypeAlias
 
 import pytest
 
+from ethlib import JsonValue
 from ethlib.state import state_root
+from json_values import as_object, as_str, load
 from raising import raises
 
 # Each case of `genesis/basic_genesis_tests.json` gives an allocation and the RLP of its genesis.
 # The state root of the allocation must be the fourth field of the block header.
 # `genesis/README.md` gives the origin of the file and its licence.
 
-_CASES = json.loads(
-    (Path(__file__).resolve().parent / "genesis" / "basic_genesis_tests.json").read_text()
-)
+_CASES = as_object(load(Path(__file__).resolve().parent / "genesis" / "basic_genesis_tests.json"))
 
 # The root of the empty trie: the Keccak-256 hash of `0x80`.
 EMPTY_TRIE_ROOT = bytes.fromhex("56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421")
@@ -27,7 +28,11 @@ def _length_prefix(offset: int, length: int) -> bytes:
     return bytes([offset + 55 + len(size)]) + size
 
 
-def rlp_encode(item: bytes | int | list) -> bytes:
+# What rlp_encode encodes: a byte string, a scalar, or a sequence of such values.
+RlpValue: TypeAlias = "bytes | int | Sequence[RlpValue]"
+
+
+def rlp_encode(item: RlpValue) -> bytes:
     """The RLP encoding of a byte string, a scalar or a list of items."""
     if isinstance(item, int):
         item = item.to_bytes((item.bit_length() + 7) // 8, "big")
@@ -56,7 +61,7 @@ def _rlp_split(data: bytes) -> tuple[bool, bytes, bytes]:
 
 def _rlp_list(payload: bytes) -> list[bytes]:
     """The encodings of the items of a list payload."""
-    items = []
+    items: list[bytes] = []
     while payload:
         _, _, rest = _rlp_split(payload)
         items.append(payload[: len(payload) - len(rest)])
@@ -76,20 +81,26 @@ def _int(value: str) -> int:
     return int(value, 16) if value.startswith("0x") else int(value)
 
 
-def encode_alloc(alloc: dict) -> bytes:
+def _text(account: dict[str, JsonValue], field: str, default: str) -> str:
+    """The text of a field of an account, or the default when the account lacks the field."""
+    return as_str(account, field) if field in account else default
+
+
+def encode_alloc(alloc: dict[str, JsonValue]) -> bytes:
     """The RLP form of an allocation that the binding reads."""
-    accounts = []
-    for address, account in alloc.items():
+    accounts: list[RlpValue] = []
+    for address, value in alloc.items():
+        account = as_object(value)
+        slots = as_object(account, "storage") if "storage" in account else {}
         storage = [
-            [_int(key).to_bytes(32, "big"), _int(value)]
-            for key, value in account.get("storage", {}).items()
+            [_int(key).to_bytes(32, "big"), _int(as_str(slot))] for key, slot in slots.items()
         ]
         accounts.append(
             [
                 bytes.fromhex(address.removeprefix("0x")),
-                _int(account.get("nonce", "0")),
-                _int(account.get("balance", account.get("wei", "0"))),
-                bytes.fromhex(account.get("code", "0x").removeprefix("0x")),
+                _int(_text(account, "nonce", "0")),
+                _int(_text(account, "balance", _text(account, "wei", "0"))),
+                bytes.fromhex(_text(account, "code", "0x").removeprefix("0x")),
                 storage,
             ]
         )
@@ -98,9 +109,9 @@ def encode_alloc(alloc: dict) -> bytes:
 
 @pytest.mark.parametrize("name", sorted(_CASES))
 def test_genesis_state_root(name: str) -> None:
-    case = _CASES[name]
-    expected = header_state_root(bytes.fromhex(case["result"]))
-    assert state_root(encode_alloc(case["alloc"])) == expected
+    case = as_object(_CASES, name)
+    expected = header_state_root(bytes.fromhex(as_str(case, "result")))
+    assert state_root(encode_alloc(as_object(case, "alloc"))) == expected
 
 
 def test_empty_state() -> None:

@@ -825,6 +825,7 @@ generator = "kzg-ceremony-verifier"
 
 [runtime.tools]
 eth_typing = "names the types of py_ecc's arguments, for the type checker"
+fetch_archives = "the fetcher of the release archives in scripts/, which the type checker reads to type archives.py"
 hypothesis = "draws random inputs, and the expected value is the input itself or comes from code in the test"
 pytest = "runs the tests"
 ruamel = "parses the YAML files of the vectors"

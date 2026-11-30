@@ -3,9 +3,11 @@
 import importlib.util
 import sys
 from collections.abc import Callable, Sequence
-from importlib.machinery import ModuleSpec, SourceFileLoader
 from pathlib import Path
-from typing import cast
+from types import ModuleType
+from typing import TYPE_CHECKING
+
+import pytest
 
 # The test of each wheel runs the suites on Python 3.10 too.
 if sys.version_info >= (3, 11):
@@ -15,30 +17,64 @@ else:
 
 REPO = Path(__file__).resolve().parents[3]
 
-# The fetcher, loaded by path: `scripts` is not a package.
-# A path that ends in .py always gets a spec, with the source file loader.
-_spec = cast(
-    ModuleSpec,
-    importlib.util.spec_from_file_location(
-        "fetch_archives", REPO / "scripts" / "fetch_archives.py"
-    ),
-)
-fetch_archives = importlib.util.module_from_spec(_spec)
-cast(SourceFileLoader, _spec.loader).exec_module(fetch_archives)
+
+def _load_fetcher() -> ModuleType:
+    """The fetcher, loaded by path, since `scripts` is not a package."""
+    path = REPO / "scripts" / "fetch_archives.py"
+    spec = importlib.util.spec_from_file_location("fetch_archives", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"no loader for {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+# The checker reads the fetcher by name, as `scripts` is one of its roots.
+if TYPE_CHECKING:
+    import fetch_archives
+else:
+    fetch_archives = _load_fetcher()
 
 # The cache, or `None` when the archives are not to be read.
 CACHE = fetch_archives.cache_from_environment()
+
+# Why no archive is read when the cache is not set.
+NO_CACHE = f"set {fetch_archives.ENVIRONMENT} to a cache directory to read the release archives"
+
+
+def cache() -> Path:
+    """The cache; without one, raise ArchiveError, as no archive can be read."""
+    if CACHE is None:
+        raise fetch_archives.ArchiveError(NO_CACHE)
+    return CACHE
+
 
 # The cases of the official suites on which EthLib knowingly disagrees.
 DISAGREEMENTS_FILE = REPO / "tests" / "parity" / "disagreements.toml"
 
 
-def disagreement_entries() -> list[dict]:
+# An entry is a dict of strings: a TypedDict would need the functional form for the `class` key.
+def _entry(table: object) -> dict[str, str]:
+    """A disagreement of the file, each of its fields a string; any other value raises TypeError."""
+    if not isinstance(table, dict):
+        raise TypeError(f"expected a disagreement table, got {table!r}")
+    entry: dict[str, str] = {}
+    for field, value in table.items():
+        if not isinstance(field, str) or not isinstance(value, str):
+            raise TypeError(f"expected a string field of a disagreement, got {field!r} = {value!r}")
+        entry[field] = value
+    return entry
+
+
+def disagreement_entries() -> list[dict[str, str]]:
     """Every listed disagreement, of every suite, in the order of the file."""
-    return tomllib.loads(DISAGREEMENTS_FILE.read_text()).get("disagreement", [])
+    tables = tomllib.loads(DISAGREEMENTS_FILE.read_text()).get("disagreement", [])
+    if not isinstance(tables, list):
+        raise TypeError(f"expected an array of disagreement tables, got {tables!r}")
+    return [_entry(table) for table in tables]
 
 
-def disagreements(suite: str) -> dict[tuple[str, str | None], dict]:
+def disagreements(suite: str) -> dict[tuple[str, str | None], dict[str, str]]:
     """The listed disagreements of a suite, by case and group.
 
     An entry without a group holds for every group of its case.
@@ -52,20 +88,18 @@ def disagreements(suite: str) -> dict[tuple[str, str | None], dict]:
 
 def unpack(name: str, *paths: str) -> Path:
     """The directory of the archive `name`, with every member under `paths` unpacked."""
-    return fetch_archives.unpack(fetch_archives.load(REPO)[name], CACHE, list(paths))
+    return fetch_archives.unpack(fetch_archives.load(REPO)[name], cache(), list(paths))
 
 
 def download(name: str) -> Path:
     """The file of the archive `name`, for a pinned file that is used as it is, not unpacked."""
-    return fetch_archives.download(fetch_archives.load(REPO)[name], CACHE)
+    return fetch_archives.download(fetch_archives.load(REPO)[name], cache())
 
 
-def parametrize(argnames: str | Sequence[str], cases: Callable[[], list]):
+def parametrize(
+    argnames: str | Sequence[str], cases: Callable[[], Sequence[object]]
+) -> pytest.MarkDecorator:
     """Parametrize a test with the cases of an archive, built when pytest collects the test."""
     # A module that imports this test module for its tables then reads no archive.
-
-    def mark(test):
-        test.archive_parameters = (argnames, cases)
-        return test
-
-    return mark
+    # The hook pytest_generate_tests of conftest.py builds the cases that the marker names.
+    return pytest.mark.archive_cases(argnames, cases)

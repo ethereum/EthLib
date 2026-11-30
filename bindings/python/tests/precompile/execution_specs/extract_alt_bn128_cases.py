@@ -13,8 +13,9 @@ import json
 import operator
 import sys
 from collections import defaultdict
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Literal, TypeGuard, cast
+from typing import Literal, TypeGuard
 
 
 def fp(x: int) -> bytes:
@@ -52,7 +53,7 @@ class PointG1(Raw):
 class PointG2(Raw):
     """A G2 point: the two components of `x`, then those of `y`, in the order given."""
 
-    def __init__(self, x: tuple = (0, 0), y: tuple = (0, 0)):
+    def __init__(self, x: tuple[int, int] = (0, 0), y: tuple[int, int] = (0, 0)) -> None:
         self.x, self.y = x, y
         super().__init__(fp(x[0]) + fp(x[1]) + fp(y[0]) + fp(y[1]))
 
@@ -93,7 +94,7 @@ PYTEST = Namespace()
 class Evaluate:
     """The value of an expression node, over a table of names."""
 
-    def __init__(self, names: dict):
+    def __init__(self, names: dict[str, object]) -> None:
         self.names = names
 
     def __call__(self, node: ast.expr):
@@ -143,7 +144,7 @@ class Evaluate:
         )
 
 
-def load_spec(path: Path, names: dict) -> Namespace:
+def load_spec(path: Path, names: dict[str, object]) -> Namespace:
     """The class `Spec` of a `spec.py`, its constants evaluated in order."""
     spec = Namespace()
     evaluate = Evaluate(
@@ -165,10 +166,26 @@ def load_spec(path: Path, names: dict) -> Namespace:
                     value = evaluate(statement.value)
                     for target in statement.targets:
                         # Each constant of `Spec` is assigned to a plain name.
-                        name = cast(ast.Name, target).id
+                        if not isinstance(target, ast.Name):
+                            raise ValueError(f"unsupported target: {ast.dump(target)[:120]}")
+                        name = target.id
                         setattr(spec, name, value)
                         evaluate.names[name] = value
     return spec
+
+
+def _int(value: object) -> int:
+    """An evaluated integer, a bool read as 0 or 1; any other value raises TypeError."""
+    if not isinstance(value, int):
+        raise TypeError(f"expected an integer, got {value!r}")
+    return int(value)
+
+
+def _hex(value: object) -> str:
+    """The hex of an evaluated byte string or encoding; any other value raises TypeError."""
+    if not isinstance(value, (bytes, Raw)):
+        raise TypeError(f"expected bytes, got {value!r}")
+    return bytes(value).hex()
 
 
 def is_parametrize(node) -> TypeGuard[ast.Call]:
@@ -179,13 +196,31 @@ def is_parametrize(node) -> TypeGuard[ast.Call]:
     )
 
 
-def rows(node: ast.Call, evaluate: Evaluate) -> tuple[list, list]:
+def _target(node: ast.Assign) -> ast.Name:
+    """The name that a module assignment binds; any other target raises ValueError."""
+    if not isinstance(target := node.targets[0], ast.Name):
+        raise ValueError(f"unsupported target: {ast.dump(node)[:120]}")
+    return target
+
+
+def _elements(node: ast.expr) -> list[ast.expr]:
+    """The elements of a list or a tuple; any other expression raises ValueError."""
+    if not isinstance(node, (ast.List, ast.Tuple)):
+        raise ValueError(f"unsupported pytestmark: {ast.dump(node)[:120]}")
+    return node.elts
+
+
+def rows(node: ast.Call, evaluate: Evaluate) -> tuple[list[str], list[tuple[list[object], object]]]:
     """The argument names of one `parametrize`, and its rows as (values, id)."""
     # The names come as one string, and the rows as a list or a tuple.
-    text = cast(str, cast(ast.Constant, node.args[0]).value)
-    names = [s.strip() for s in text.split(",")]
-    result = []
-    for element in cast(ast.List | ast.Tuple, node.args[1]).elts:
+    first, table = node.args[0], node.args[1]
+    if not isinstance(first, ast.Constant) or not isinstance(first.value, str):
+        raise ValueError(f"unsupported argument names: {ast.dump(first)[:120]}")
+    if not isinstance(table, (ast.List, ast.Tuple)):
+        raise ValueError(f"unsupported rows: {ast.dump(table)[:120]}")
+    names = [s.strip() for s in first.value.split(",")]
+    result: list[tuple[list[object], object]] = []
+    for element in table.elts:
         if isinstance(element, ast.Call) and getattr(element.func, "attr", "") == "param":
             values = [evaluate(a) for a in element.args]
             case_id = next((evaluate(k.value) for k in element.keywords if k.arg == "id"), None)
@@ -196,7 +231,7 @@ def rows(node: ast.Call, evaluate: Evaluate) -> tuple[list, list]:
     return names, result
 
 
-def cases(path: Path, spec: Namespace):
+def cases(path: Path, spec: Namespace) -> Iterator[dict[str, object]]:
     """Each case of the test functions of one file that take `input_data`."""
     evaluate = Evaluate(
         {
@@ -215,8 +250,8 @@ def cases(path: Path, spec: Namespace):
     module = [
         d
         for node in tree.body
-        if isinstance(node, ast.Assign) and cast(ast.Name, node.targets[0]).id == "pytestmark"
-        for d in cast(ast.List | ast.Tuple, node.value).elts
+        if isinstance(node, ast.Assign) and _target(node).id == "pytestmark"
+        for d in _elements(node.value)
         if is_parametrize(d)
     ]
     count = defaultdict(int)
@@ -228,25 +263,28 @@ def cases(path: Path, spec: Namespace):
         if "input_data" not in [n for names, _ in sets for n in names]:
             continue
         for combination in itertools.product(*[r for _, r in sets]):
-            row, ids = {}, []
+            row: dict[str, object] = {}
+            ids: list[str] = []
             for (names, _), (values, case_id) in zip(sets, combination, strict=True):
                 row.update(zip(names, values, strict=True))
-                if case_id is not None:
+                if isinstance(case_id, str):
                     ids.append(case_id)
+                elif case_id is not None:
+                    raise TypeError(f"expected a string id, got {case_id!r}")
             # A case with no id gets the one pytest gives it, by its place in the test.
             index = count[node.name]
             count[node.name] += 1
             case_id = "-".join(ids) or f"input_data{index}"
             yield {
                 "id": f"{path.stem}::{node.name}[{case_id}]",
-                "address": int(row["precompile_address"]),
-                "input": bytes(row["input_data"]).hex(),
-                "output": bytes(row["expected_output"]).hex(),
+                "address": _int(row["precompile_address"]),
+                "input": _hex(row["input_data"]),
+                "output": _hex(row["expected_output"]),
                 "gas_modifier": row.get("precompile_gas_modifier", 0),
             }
 
 
-def gas_cases(path: Path, spec: Namespace, address: int):
+def gas_cases(path: Path, spec: Namespace, address: int) -> Iterator[dict[str, object]]:
     """Each case of a `test_gas.py`, which gives a gas modifier but no output."""
     evaluate = Evaluate(
         {
@@ -266,7 +304,8 @@ def gas_cases(path: Path, spec: Namespace, address: int):
         sets = [rows(d, evaluate) for d in node.decorator_list if is_parametrize(d)]
         for combination in itertools.product(*[r for _, r in sets]):
             # The input defaults to the empty call data of the test's STATICCALL.
-            row, ids = {"input_data": b"", "precompile_address": address}, []
+            row: dict[str, object] = {"input_data": b"", "precompile_address": address}
+            ids: list[str] = []
             for (names, _), (values, case_id) in zip(sets, combination, strict=True):
                 row.update(zip(names, values, strict=True))
                 ids.append(str(case_id if case_id is not None else values[0]))
@@ -281,8 +320,8 @@ def gas_cases(path: Path, spec: Namespace, address: int):
                 modifier, output = row["extra_gas"], ""
             yield {
                 "id": f"{path.parent.name}/{path.stem}::{node.name}[{'-'.join(ids)}]",
-                "address": int(row["precompile_address"]),
-                "input": bytes(row["input_data"]).hex(),
+                "address": _int(row["precompile_address"]),
+                "input": _hex(row["input_data"]),
                 "output": output,
                 "gas_modifier": modifier,
             }

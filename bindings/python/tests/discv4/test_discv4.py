@@ -94,7 +94,8 @@ def _split(data: bytes) -> tuple[int, int]:
 def _raw_items(data: bytes) -> list[bytes]:
     """The encodings of the items of the RLP list at the start of `data`."""
     prefix, length = _split(data)
-    payload, items = data[prefix : prefix + length], []
+    payload = data[prefix : prefix + length]
+    items: list[bytes] = []
     while payload:
         size = sum(_split(payload))
         items.append(payload[:size])

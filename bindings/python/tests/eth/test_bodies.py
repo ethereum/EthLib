@@ -1,5 +1,6 @@
 """The check of a BlockBodies answer against its header."""
 
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -360,12 +361,12 @@ def test_mainnet_cancun_body_with_an_ommer_is_refused() -> None:
 BLOCK_GAS_LIMIT = 30_000_000
 
 
-def _legacy(gas: int) -> list:
+def _legacy(gas: int) -> list[rlp.Item]:
     """A legacy transaction with the gas limit `gas`, a call to the zero address."""
     return [b"", _p(1), _p(gas), bytes(20), b"", b"", _p(27), _p(1), _p(1)]
 
 
-def _gas_header(transactions: list) -> bytes:
+def _gas_header(transactions: Sequence[rlp.Item]) -> bytes:
     """A header of gas limit 30,000,000 that commits to the legacy transactions `transactions`."""
     root = _root([rlp.encode(tx) for tx in transactions])
     return _header(transactions_root=root, gas_limit=BLOCK_GAS_LIMIT)

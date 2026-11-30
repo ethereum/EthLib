@@ -192,7 +192,8 @@ def test_encode_frames_python_snappy() -> None:
 def _chunks(stream: bytes) -> list[tuple[int, bytes]]:
     # The type and body of each chunk after the stream identifier (framing_format.txt §1).
     assert stream.startswith(STREAM_IDENTIFIER)
-    chunks, at = [], len(STREAM_IDENTIFIER)
+    chunks: list[tuple[int, bytes]] = []
+    at = len(STREAM_IDENTIFIER)
     while at < len(stream):
         length = int.from_bytes(stream[at + 1 : at + 4], "little")
         chunks.append((stream[at], stream[at + 4 : at + 4 + length]))

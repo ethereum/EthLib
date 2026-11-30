@@ -12,14 +12,14 @@ from raising import raises
 KEY = bytes(31) + b"\x01"
 OTHER = b"\x11" * 20
 # One authorization; the check of a transaction does not recover its signer.
-AUTHORIZATION = [b"", OTHER, b"", b"", b"\x01", b"\x01"]
+AUTHORIZATION: list[rlp.Item] = [b"", OTHER, b"", b"", b"\x01", b"\x01"]
 
 
 def _int(n: int) -> bytes:
     return n.to_bytes((n.bit_length() + 7) // 8, "big")
 
 
-def _signed(kind: int, fields: list) -> bytes:
+def _signed(kind: int, fields: list[rlp.Item]) -> bytes:
     """The typed transaction of type `kind` with these fields, signed by the key."""
     signature = sign(KEY, keccak256(bytes([kind]) + rlp.encode(fields)))
     r, s, v = signature[:32], signature[32:64], signature[64]

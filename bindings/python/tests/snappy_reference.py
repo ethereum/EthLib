@@ -9,9 +9,11 @@
 # The header of `snappy/test_consensus_spec_tests.py` says where those values come from.
 
 import hashlib
-import json
 from pathlib import Path
 from typing import TypedDict
+
+from ethlib import JsonValue
+from json_values import as_int, as_list, as_str, load
 
 
 class SpecCase(TypedDict):
@@ -22,10 +24,22 @@ class SpecCase(TypedDict):
     sha256: str
 
 
+def _spec_case(value: JsonValue) -> SpecCase:
+    """The case of one entry of consensus_spec_tests.json; any other shape raises TypeError."""
+    return SpecCase(
+        file=as_str(value, "file"),
+        size=as_int(value, "size"),
+        sha256=as_str(value, "sha256"),
+    )
+
+
 FILES = Path(__file__).resolve().parents[3] / "tests" / "consensus" / "snappy"
-CASES: list[SpecCase] = json.loads(
-    (Path(__file__).resolve().parent / "snappy" / "consensus_spec_tests.json").read_text()
-)
+CASES: list[SpecCase] = [
+    _spec_case(value)
+    for value in as_list(
+        load(Path(__file__).resolve().parent / "snappy" / "consensus_spec_tests.json")
+    )
+]
 
 
 def _uint(data: bytes, at: int, n: int) -> int:

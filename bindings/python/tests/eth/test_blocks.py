@@ -27,7 +27,7 @@ def _p(n: int) -> bytes:
     return n.to_bytes((n.bit_length() + 7) // 8, "big")
 
 
-def _header(parent: bytes, number: int) -> list:
+def _header(parent: bytes, number: int) -> list[rlp.Item]:
     # The fifteen fields of a Frontier header, with the parent hash first and the number ninth.
     return [
         parent,
@@ -48,11 +48,11 @@ def _header(parent: bytes, number: int) -> list:
     ]
 
 
-def _hash(header: list) -> bytes:
+def _hash(header: rlp.Item) -> bytes:
     return keccak.keccak256(rlp.encode(header))
 
 
-def _chain(first: int, count: int) -> list[list]:
+def _chain(first: int, count: int) -> list[rlp.Item]:
     headers = [_header(b"\x11" * 32, first)]
     for number in range(first + 1, first + count):
         headers.append(_header(_hash(headers[-1]), number))
@@ -68,7 +68,7 @@ def _get_headers(start, limit: int, skip: int, reverse: int, request_id: int = R
     return rlp.encode([_p(request_id), [start_item, _p(limit), _p(skip), _p(reverse)]])
 
 
-def _headers(headers: list[list], request_id: int = REQUEST_ID) -> bytes:
+def _headers(headers: list[rlp.Item], request_id: int = REQUEST_ID) -> bytes:
     return rlp.encode([_p(request_id), headers])
 
 

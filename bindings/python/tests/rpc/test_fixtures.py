@@ -1,13 +1,14 @@
 """The requests of ethereum/execution-apis through the readers of the parameters."""
 
 import hashlib
-import json
 from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 
+from ethlib import JsonValue
 from ethlib.execution import rpc
+from json_values import as_int, as_list, as_object, parse
 from raising import raises
 
 # `fixtures/README.md` gives the origin of the files and their licence.
@@ -20,12 +21,12 @@ BLOCK_HASH = bytes.fromhex("6146b2fa7dd4d923ed43e2f25c8a2895369d15463ba974f83937
 HEAD_HASH = bytes.fromhex("52bccfc9c4d4874b1898c0fbd0ae3b598a0edc7b94d9b796857dbbe1093c32e0")
 
 
-def exchange(path: Path) -> tuple[list[object], dict[str, object]]:
+def exchange(path: Path) -> tuple[list[JsonValue], dict[str, JsonValue]]:
     """The parameters of the request of a fixture, and its response."""
     lines = path.read_text().splitlines()
-    request = next(json.loads(line[3:]) for line in lines if line.startswith(">> "))
-    response = next(json.loads(line[3:]) for line in lines if line.startswith("<< "))
-    return request["params"], response
+    request = next(parse(line[3:]) for line in lines if line.startswith(">> "))
+    response = next(parse(line[3:]) for line in lines if line.startswith("<< "))
+    return as_list(request, "params"), as_object(response)
 
 
 def test_digests() -> None:
@@ -114,7 +115,7 @@ def test_rejected_parameter(
     fault = response["error"]
     assert isinstance(fault, dict)
     # The bindings carry a JSON-RPC code without its sign, as the Engine API exports do.
-    assert error.value.code == -fault["code"]
+    assert error.value.code == -as_int(fault, "code")
 
 
 # Each request whose block parameter is a tag, a hash, or an object of EIP-1898.

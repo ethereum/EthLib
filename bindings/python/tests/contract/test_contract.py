@@ -2,17 +2,17 @@
 
 import ast
 import inspect
-import json
 import re
 from pathlib import Path
 
 import pytest
 
-from ethlib import errors
+from ethlib import JsonValue, errors
 from ethlib.cryptography import _native
+from json_values import as_list, as_object, as_str, load
 
-DOCUMENT = json.loads((Path(__file__).parents[3] / "contract" / "contract.json").read_text())
-CONTRACT = DOCUMENT["methods"]
+DOCUMENT = as_object(load(Path(__file__).parents[3] / "contract" / "contract.json"))
+CONTRACT = as_list(DOCUMENT, "methods")
 
 
 # The C body of each wrapper, from its name to the closing brace at the start of a line.
@@ -70,21 +70,23 @@ def parameter_count(params: str) -> int:
     return commas + 1
 
 
-@pytest.mark.parametrize("entry", CONTRACT, ids=[m["method"] for m in CONTRACT])
-def test_method_matches_contract(entry: dict) -> None:
-    method = getattr(_native, entry["method"])
+@pytest.mark.parametrize("entry", CONTRACT, ids=[as_str(m, "method") for m in CONTRACT])
+def test_method_matches_contract(entry: JsonValue) -> None:
+    name, signature = as_str(entry, "method"), as_str(entry, "signature")
+    method = getattr(_native, name)
     # The method table carries the one-line docstring that the generator wrote.
-    assert method.__doc__ == entry["summary"]
+    assert method.__doc__ == as_str(entry, "summary")
     assert "\n" not in method.__doc__
     # The class that the method raises exists in ethlib.errors.
-    if entry["error_class"] is not None:
-        assert inspect.isclass(getattr(errors, entry["error_class"]))
+    error_class = as_object(entry)["error_class"]
+    if error_class is not None:
+        assert inspect.isclass(getattr(errors, as_str(error_class)))
     # The wrapper states how many arguments it takes when it gets too few.
-    params = entry["signature"].split(") ->")[0].lstrip("(")
+    params = signature.split(") ->")[0].lstrip("(")
     assert arity(method) == parameter_count(params)
     # The C wrapper builds the result type that the signature declares.
-    returns = entry["signature"].split(") -> ")[1]
-    body = WRAPPERS["py_" + entry["method"]]
+    returns = signature.split(") -> ")[1]
+    body = WRAPPERS["py_" + name]
     # The generic converter of typed values builds a result of any type.
     # Only that converter builds a result of a type that the markers do not name.
     uses_converter = "call_pyvalue_export" in body
@@ -97,12 +99,12 @@ def test_method_matches_contract(entry: dict) -> None:
 
 def test_contract_covers_every_method() -> None:
     methods = {name for name in dir(_native) if callable(getattr(_native, name))}
-    assert methods == {m["method"] for m in CONTRACT}
+    assert methods == {as_str(m, "method") for m in CONTRACT}
 
 
 def test_contract_covers_every_constant() -> None:
     constants = {name for name in dir(_native) if type(getattr(_native, name)) is int}
-    assert constants == set(DOCUMENT["constants"])
+    assert constants == {as_str(constant) for constant in as_list(DOCUMENT, "constants")}
 
 
 def test_stub_declares_exactly_the_module_names() -> None:

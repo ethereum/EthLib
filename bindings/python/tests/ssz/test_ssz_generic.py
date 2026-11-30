@@ -222,7 +222,7 @@ def _serialized(case: Path) -> bytes:
     return snappy.decompress((case / "serialized.ssz_snappy").read_bytes())
 
 
-def _cases(suite: str) -> list:
+def _cases(suite: str) -> list[pytest.ParameterSet]:
     return [
         pytest.param(handler, case, id=f"{handler}/{case.name}")
         for handler in COUNTS
@@ -274,7 +274,7 @@ def _archive_root() -> Path:
     return archives.unpack(ARCHIVE, *paths) / "tests" / "general" / "phase0" / "ssz_generic"
 
 
-def _archive_cases(suite: str) -> list:
+def _archive_cases(suite: str) -> list[pytest.ParameterSet]:
     """Every case of the two handlers in a suite, when the archive cache is set."""
     if archives.CACHE is None:
         return []

@@ -1,26 +1,53 @@
 """Receipts and the logs Bloom filter against the blockchain tests of execution-specs."""
 
-import json
 from pathlib import Path
+from typing import TypedDict
 
 import pytest
 
+from ethlib import JsonValue
 from ethlib.execution import blocks
+from json_values import as_int, as_list, as_str, load
 from raising import raises
 
 from .test_blocks import FORK_OF_NETWORK
 
 _REPO = Path(__file__).resolve().parents[4]
 _CASES_FILE = _REPO / "tests" / "execution" / "blocks" / "receipts.json"
-CASES = json.loads(_CASES_FILE.read_text())
 
 
-def _case_id(case) -> str:
+class ReceiptCase(TypedDict):
+    """The fields of a receipt of the file that the tests read."""
+
+    test: str
+    network: str
+    type: str
+    logs: int
+    rlp: str
+    bloom: str
+
+
+def _receipt_case(value: JsonValue) -> ReceiptCase:
+    """The fields of one receipt of the file; any other shape raises TypeError."""
+    return ReceiptCase(
+        test=as_str(value, "test"),
+        network=as_str(value, "network"),
+        type=as_str(value, "type"),
+        logs=as_int(value, "logs"),
+        rlp=as_str(value, "rlp"),
+        bloom=as_str(value, "bloom"),
+    )
+
+
+CASES = [_receipt_case(value) for value in as_list(load(_CASES_FILE))]
+
+
+def _case_id(case: ReceiptCase) -> str:
     return f"{case['network']}-type{case['type']}-logs{case['logs']}-{case['test'][-40:]}"
 
 
 @pytest.mark.parametrize("case", CASES, ids=[_case_id(c) for c in CASES])
-def test_fixture_receipt(case) -> None:
+def test_fixture_receipt(case: ReceiptCase) -> None:
     fork = FORK_OF_NETWORK[case["network"]]
     receipt = bytes.fromhex(case["rlp"])
     # The decoder accepts the receipt, and its encoding gives back the same bytes.

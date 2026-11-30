@@ -30,7 +30,7 @@ FORKS = (
 
 def since(first: str, before: str | None = None) -> tuple[str, ...]:
     """The forks from `first`, up to the fork before `before` when it is given."""
-    end = FORKS.index(before) if before else len(FORKS)
+    end = FORKS.index(before) if before is not None else len(FORKS)
     return FORKS[FORKS.index(first) : end]
 
 

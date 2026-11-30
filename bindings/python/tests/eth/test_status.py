@@ -38,20 +38,20 @@ SCHEDULE = forkid.schedule(
 )
 HEAD = 7_987_396
 # The identifier of that chain at HEAD, from EIP-2124 "Test Cases".
-FORK_ID = [bytes.fromhex("668db0af"), b""]
+FORK_ID: list[rlp.Item] = [bytes.fromhex("668db0af"), b""]
 
 
 def _p(n: int) -> bytes:
     return n.to_bytes((n.bit_length() + 7) // 8, "big")
 
 
-def _status68(version: int = 68, fork_id: list = FORK_ID) -> bytes:
+def _status68(version: int = 68, fork_id: list[rlp.Item] = FORK_ID) -> bytes:
     td = 17_179_869_184
     return rlp.encode([_p(version), _p(1), _p(td), LATEST_HASH, GENESIS, fork_id])
 
 
 def _status69(
-    version: int = 69, fork_id: list = FORK_ID, earliest: int = 0, latest: int = HEAD
+    version: int = 69, fork_id: list[rlp.Item] = FORK_ID, earliest: int = 0, latest: int = HEAD
 ) -> bytes:
     return rlp.encode(
         [

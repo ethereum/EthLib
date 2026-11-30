@@ -1,18 +1,19 @@
 """Deposit requests and the requests hash against the Prague blockchain tests of execution-specs."""
 
 import hashlib
-import json
 from pathlib import Path
 
 import pytest
 
+from ethlib import JsonValue
 from ethlib.execution import blocks
 from ethlib.serialization import rlp
+from json_values import as_list, as_object, as_str, load
 from raising import raises
 
 _REPO = Path(__file__).resolve().parents[4]
 _CASES_FILE = _REPO / "tests" / "execution" / "blocks" / "deposits.json"
-CASES = json.loads(_CASES_FILE.read_text())
+CASES = [as_object(case) for case in as_list(load(_CASES_FILE))]
 
 # The fixtures run with the deposit contract of mainnet, at the address of EIP-6110.
 DEPOSIT_CONTRACT = bytes.fromhex("00000000219ab540356cbb839cbe05303d7705fa")
@@ -23,51 +24,52 @@ TRANSFER_TOPIC = bytes.fromhex("ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a116
 DEPOSIT_TOPIC = bytes.fromhex("649bbc62d0e31342afea4e5cd82d4049e7e1ee912fc0889aa790803be39038c5")
 
 
-def _logs(logs: list) -> bytes:
+def _logs(logs: list[JsonValue]) -> bytes:
     """The RLP list of logs, each as address, topics and data."""
-    return rlp.encode(
+    encoded: list[rlp.Item] = [
         [
-            [
-                bytes.fromhex(log["address"][2:]),
-                [bytes.fromhex(t[2:]) for t in log["topics"]],
-                bytes.fromhex(log["data"][2:]),
-            ]
-            for log in logs
+            bytes.fromhex(as_str(log, "address")[2:]),
+            [bytes.fromhex(as_str(t)[2:]) for t in as_list(log, "topics")],
+            bytes.fromhex(as_str(log, "data")[2:]),
         ]
-    )
+        for log in logs
+    ]
+    return rlp.encode(encoded)
 
 
-def _case_id(case) -> str:
-    return f"{case['test'].split('::')[-1][:90]}-{case['block']}"
+def _case_id(case: dict[str, JsonValue]) -> str:
+    return f"{as_str(case, 'test').split('::')[-1][:90]}-{case['block']}"
 
 
 @pytest.mark.parametrize("case", CASES, ids=[_case_id(c) for c in CASES])
-def test_requests_hash_of_block(case) -> None:
-    deposits = blocks.deposit_requests(DEPOSIT_CONTRACT, _logs(case["logs"]))
+def test_requests_hash_of_block(case: dict[str, JsonValue]) -> None:
+    deposits = blocks.deposit_requests(DEPOSIT_CONTRACT, _logs(as_list(case, "logs")))
     # The withdrawal and consolidation queues of these tests are empty.
     # So their lists hold only a type.
     requests = [b"\x00" + deposits, b"\x01", b"\x02"]
-    assert blocks.requests_hash(rlp.encode(requests)) == bytes.fromhex(case["requestsHash"])
+    assert blocks.requests_hash(rlp.encode(requests)) == bytes.fromhex(as_str(case, "requestsHash"))
 
 
 def test_cases_cover_deposits_and_other_logs() -> None:
-    logs = [log for c in CASES for log in c["logs"]]
+    logs = [log for c in CASES for log in as_list(c, "logs")]
     deposits = [
         log
         for log in logs
-        if bytes.fromhex(log["address"][2:]) == DEPOSIT_CONTRACT
-        and log["topics"][:1] == ["0x" + DEPOSIT_TOPIC.hex()]
+        if bytes.fromhex(as_str(log, "address")[2:]) == DEPOSIT_CONTRACT
+        and as_list(log, "topics")[:1] == ["0x" + DEPOSIT_TOPIC.hex()]
     ]
     assert deposits and len(deposits) < len(logs)
-    assert any(not c["logs"] for c in CASES)
+    assert any(not as_list(c, "logs") for c in CASES)
 
 
 def _deposit_log_data() -> bytes:
     """The data of the first deposit log of the fixtures."""
     for case in CASES:
-        for log in case["logs"]:
-            if bytes.fromhex(log["address"][2:]) == DEPOSIT_CONTRACT and log["topics"]:
-                return bytes.fromhex(log["data"][2:])
+        for log in as_list(case, "logs"):
+            if bytes.fromhex(as_str(log, "address")[2:]) == DEPOSIT_CONTRACT and as_list(
+                log, "topics"
+            ):
+                return bytes.fromhex(as_str(log, "data")[2:])
     raise AssertionError("no deposit log")
 
 
@@ -169,7 +171,7 @@ def test_deposit_contract_not_bytes() -> None:
 
 
 def test_requests_hash_skips_lists_without_data() -> None:
-    def expected(requests: list) -> bytes:
+    def expected(requests: list[bytes]) -> bytes:
         inner = b"".join(hashlib.sha256(r).digest() for r in requests if len(r) > 1)
         return hashlib.sha256(inner).digest()
 

@@ -25,7 +25,7 @@ def _int(n: int) -> bytes:
     return n.to_bytes((n.bit_length() + 7) // 8, "big")
 
 
-def _body(hashes: list[bytes]) -> list:
+def _body(hashes: list[rlp.Item]) -> list[rlp.Item]:
     """The fourteen fields of a blob transaction, with a dummy signature."""
     return [
         _int(1),
@@ -63,12 +63,18 @@ def _cell_proofs() -> list[bytes]:
     return [p for b in blobs for p in kzg.compute_cells_and_kzg_proofs(b)[1]]
 
 
-def _dencun(body: list, blobs: list[bytes], commitments: list[bytes], proofs: list[bytes]) -> bytes:
+def _dencun(
+    body: list[rlp.Item], blobs: list[bytes], commitments: list[bytes], proofs: list[bytes]
+) -> bytes:
     return b"\x03" + rlp.encode([body, blobs, commitments, proofs])
 
 
 def _fusaka(
-    body: list, blobs: list[bytes], commitments: list[bytes], proofs: list[bytes], version: int = 1
+    body: list[rlp.Item],
+    blobs: list[bytes],
+    commitments: list[bytes],
+    proofs: list[bytes],
+    version: int = 1,
 ) -> bytes:
     return b"\x03" + rlp.encode([body, _int(version), blobs, commitments, proofs])
 

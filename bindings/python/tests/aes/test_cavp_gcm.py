@@ -1,7 +1,8 @@
 """AES-GCM against the test vectors of NIST CAVP, `gcmtestvectors.zip`."""
 
+from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
+from typing import TypeAlias
 
 import pytest
 
@@ -29,16 +30,29 @@ SECTION = ("Keylen", "IVlen", "PTlen", "AADlen", "Taglen")
 # Each IV length of the files is there, with a text and data that end in a partial block.
 EXCERPT = {"IVlen": {8, 96, 1024}, "PTlen": {104}, "AADlen": {160}}
 
+# A section: its parameters in bits, and its text.
+Section: TypeAlias = tuple[dict[str, int], str]
 
-def _sections(text: str) -> tuple[str, list[tuple[dict, str]]]:
+
+@dataclass(slots=True)
+class GcmCase:
+    """A case: its count, the parameters of its section, its byte fields, and its FAIL mark."""
+
+    count: int
+    params: dict[str, int]
+    fields: dict[str, bytes]
+    fail: bool = False
+
+
+def _sections(text: str) -> tuple[str, list[Section]]:
     """The header of a file, and each section with its parameters and its text."""
     lines = text.splitlines(keepends=True)
     starts = [i for i, line in enumerate(lines) if line.startswith("[Keylen")]
     header = "".join(lines[: starts[0]])
-    sections = []
+    sections: list[Section] = []
     for start, end in zip(starts, starts[1:] + [len(lines)], strict=True):
         body = "".join(lines[start:end])
-        params = {}
+        params: dict[str, int] = {}
         for line in lines[start:end]:
             line = line.strip()
             if line.startswith("[") and " = " in line:
@@ -59,22 +73,25 @@ def excerpt(text: str) -> str:
     return header + "".join(kept)
 
 
-def _cases(params: dict, body: str) -> list[dict]:
+def _cases(params: dict[str, int], body: str) -> list[GcmCase]:
     """Each case of a section, with the parameters of the section in bits."""
-    cases, case = [], None
+    cases: list[GcmCase] = []
+    case: GcmCase | None = None
     for line in body.splitlines():
         line = line.strip()
         if line.startswith("Count = "):
-            case = dict(params, Count=int(line.split(" = ")[1]))
+            case = GcmCase(count=int(line.split(" = ")[1]), params=params, fields={})
             cases.append(case)
         elif line == "FAIL":
             # A FAIL line follows the Count line of its case.
-            cast(dict, case)["FAIL"] = True
+            if case is None:
+                raise ValueError("a FAIL line before the first case")
+            case.fail = True
         elif " = " in line and case is not None:
             key, value = line.split(" = ")
-            case[key] = bytes.fromhex(value)
+            case.fields[key] = bytes.fromhex(value)
         elif line.endswith(" =") and case is not None:
-            case[line[:-2]] = b""
+            case.fields[line[:-2]] = b""
     return cases
 
 
@@ -82,46 +99,53 @@ def _excerpt_name(name: str) -> str:
     return name.replace(".rsp", ".excerpt.rsp")
 
 
-def _params(names: list[str]) -> list:
+def _named_sections(names: list[str]) -> list[tuple[str, Section]]:
+    """Each section of each vendored excerpt, with the name of its file."""
+    return [
+        (name, section)
+        for name in names
+        for section in _sections((CAVP / _excerpt_name(name)).read_text())[1]
+    ]
+
+
+def _params(sections: list[tuple[str, Section]]) -> list[pytest.ParameterSet]:
     """One test per section of each vendored excerpt."""
-    params = []
-    for name in names:
-        _, sections = _sections((CAVP / _excerpt_name(name)).read_text())
-        for section in sections:
-            label = "-".join(str(section[0][key]) for key in SECTION)
-            params.append(pytest.param(name, section, id=f"{name[:-4]}-{label}"))
+    params: list[pytest.ParameterSet] = []
+    for name, section in sections:
+        label = "-".join(str(section[0][key]) for key in SECTION)
+        params.append(pytest.param(name, section, id=f"{name[:-4]}-{label}"))
     return params
 
 
-ENCRYPT_SECTIONS = _params(ENCRYPT)
-DECRYPT_SECTIONS = _params(DECRYPT)
+ENCRYPT_SECTIONS = _named_sections(ENCRYPT)
+DECRYPT_SECTIONS = _named_sections(DECRYPT)
 
 
 def test_excerpt_covers_every_tag_length() -> None:
     for sections in (ENCRYPT_SECTIONS, DECRYPT_SECTIONS):
         # 3 IV lengths and 7 tag lengths for each of the 2 files, 15 cases a section.
         assert len(sections) == 2 * 3 * 7
-        assert {p.values[1][0]["Taglen"] for p in sections} == TAGS
-        for p in sections:
-            cases = _cases(*p.values[1])
+        assert {section[0]["Taglen"] for _, section in sections} == TAGS
+        for _, section in sections:
+            cases = _cases(*section)
             assert len(cases) == 15
             for case in cases:
-                assert len(case["Key"]) * 8 == case["Keylen"]
-                assert len(case["IV"]) * 8 == case["IVlen"]
-                assert len(case["Tag"]) * 8 == case["Taglen"]
-                assert len(case["AAD"]) * 8 == case["AADlen"]
+                assert len(case.fields["Key"]) * 8 == case.params["Keylen"]
+                assert len(case.fields["IV"]) * 8 == case.params["IVlen"]
+                assert len(case.fields["Tag"]) * 8 == case.params["Taglen"]
+                assert len(case.fields["AAD"]) * 8 == case.params["AADlen"]
     # The decryption excerpts hold tags that do not authenticate their input.
-    assert any(c.get("FAIL") for p in DECRYPT_SECTIONS for c in _cases(*p.values[1]))
+    assert any(c.fail for _, section in DECRYPT_SECTIONS for c in _cases(*section))
 
 
-@pytest.mark.parametrize("name, section", ENCRYPT_SECTIONS)
-def test_encrypt(name: str, section: tuple) -> None:
+@pytest.mark.parametrize("name, section", _params(ENCRYPT_SECTIONS))
+def test_encrypt(name: str, section: Section) -> None:
     for case in _cases(*section):
         _encrypt(case)
 
 
-@pytest.mark.parametrize("name, section", DECRYPT_SECTIONS)
-def test_decrypt(name: str, section: tuple) -> None:
+@pytest.mark.parametrize("name, section", _params(DECRYPT_SECTIONS))
+def test_decrypt(name: str, section: Section) -> None:
     for case in _cases(*section):
         _decrypt(case)
 
@@ -149,29 +173,31 @@ def test_whole_file(archive: Path, name: str) -> None:
             check(case)
 
 
-def _encrypt(case: dict) -> None:
-    tag_length = case["Taglen"] // 8
-    if case["Taglen"] in SHORT_TAGS:
+def _encrypt(case: GcmCase) -> None:
+    fields = case.fields
+    tag_length = case.params["Taglen"] // 8
+    if case.params["Taglen"] in SHORT_TAGS:
         with raises(AesError, f"EthLib.Cryptography.Aes.Gcm.Error.shortTag {tag_length}") as error:
-            aes.gcm_encrypt(case["Key"], case["IV"], case["PT"], case["AAD"], tag_length)
+            aes.gcm_encrypt(fields["Key"], fields["IV"], fields["PT"], fields["AAD"], tag_length)
         assert error.value.code == 2
         return
-    out = aes.gcm_encrypt(case["Key"], case["IV"], case["PT"], case["AAD"], tag_length)
-    assert out == case["CT"] + case["Tag"], case["Count"]
+    out = aes.gcm_encrypt(fields["Key"], fields["IV"], fields["PT"], fields["AAD"], tag_length)
+    assert out == fields["CT"] + fields["Tag"], case.count
 
 
-def _decrypt(case: dict) -> None:
-    tag_length = case["Taglen"] // 8
-    args = (case["Key"], case["IV"], case["CT"], case["AAD"], case["Tag"], tag_length)
-    if case["Taglen"] in SHORT_TAGS:
+def _decrypt(case: GcmCase) -> None:
+    fields = case.fields
+    tag_length = case.params["Taglen"] // 8
+    args = (fields["Key"], fields["IV"], fields["CT"], fields["AAD"], fields["Tag"], tag_length)
+    if case.params["Taglen"] in SHORT_TAGS:
         with raises(AesError, f"EthLib.Cryptography.Aes.Gcm.Error.shortTag {tag_length}") as error:
             aes.gcm_decrypt(*args)
         assert error.value.code == 2
-    elif case.get("FAIL"):
+    elif case.fail:
         # The file marks a case FAIL when the tag does not authenticate the input.
-        assert "PT" not in case
+        assert "PT" not in case.fields
         with raises(AesError, "EthLib.Cryptography.Aes.Gcm.Error.authentication") as error:
             aes.gcm_decrypt(*args)
         assert error.value.code == 6
     else:
-        assert aes.gcm_decrypt(*args) == case["PT"], case["Count"]
+        assert aes.gcm_decrypt(*args) == fields["PT"], case.count

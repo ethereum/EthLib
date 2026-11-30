@@ -28,7 +28,8 @@ SIZE = {"g1": 128, "g2": 256, "fp": 64, "fp2": 128, "scalar": 32}
 def _items(address: int, data: bytes) -> list[tuple[str, bytes]]:
     """The items of the call data, in order; a call repeats its group of items."""
     group, _ = ITEMS[address]
-    out, at = [], 0
+    out: list[tuple[str, bytes]] = []
+    at = 0
     while at < len(data):
         for kind in group:
             out.append((kind, data[at : at + SIZE[kind]]))
