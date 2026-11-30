@@ -58,24 +58,6 @@ theorem honestOkFrom_liftCoins {α : Type} (computation : ProbComp α) :
 
 /-! ### The signer's reads -/
 
-/-- Every query of a key's counter search is one of its trials. -/
-theorem allQueriesSatisfy_search (parameter : PublicParameter) (lay : Layer) (tree : TreeIndex)
-    (leaf : LeafIndex) (message : HashInput) (good : HashInput → Prop)
-    (hgood : ∀ start, good (encodeInput parameter lay tree leaf message start)) :
-    ∀ attempts start,
-      (ReferenceChoice.search parameter lay tree leaf message attempts start).AllQueriesSatisfy good
-  | 0, _ => by
-      rw [ReferenceChoice.search]
-      exact allQueriesSatisfy_pure _ _
-  | attempts + 1, start => by
-      rw [ReferenceChoice.search, encode, tweakableHash, bind_assoc, bind_assoc]
-      refine (allQueriesSatisfy_query_bind_iff _ _ _).2 ⟨hgood start, fun output => ?_⟩
-      rw [pure_bind, pure_bind]
-      cases TargetSum.decodeDigest (truncateHash output) with
-      | none =>
-          exact allQueriesSatisfy_search parameter lay tree leaf message good hgood attempts _
-      | some encoding => exact allQueriesSatisfy_pure _ _
-
 variable {tg initial model} in
 /-- A message-digest call reads one message-digest input. -/
 theorem allPathsSatisfy_messageDigestCall (good : HashInput → Prop)
@@ -113,8 +95,8 @@ theorem allPathsSatisfy_search (parameter : PublicParameter) (lay : Layer) (tree
     allPathsSatisfy (HonestGood tg initial model) (fun _ => True) (CachedAnswer initial)
       (ReferenceChoice.search parameter lay tree leaf message attempts start) := by
   refine allPathsSatisfy_mono _ _ (fun input hin => ⟨hin.1, Or.inl hin.2⟩)
-    (hresolves.allPathsSatisfy (allQueriesSatisfy_search parameter lay tree leaf message
-      (fun input => model.parse input = none) hparse attempts start))
+    (hresolves.allPathsSatisfy (ReferenceChoice.allQueriesSatisfy_search parameter lay tree leaf
+      message (fun input => model.parse input = none) hparse attempts start))
 
 /-! ### The honest signer -/
 

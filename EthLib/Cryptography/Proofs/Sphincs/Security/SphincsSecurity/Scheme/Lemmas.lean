@@ -53,6 +53,25 @@ abbrev OtsKey := Layer × TreeIndex × LeafIndex
 def keyAt (index : Index) (lay : Layer) : OtsKey :=
   (lay, treeIndexAt index lay, leafIndexAt index lay)
 
+omit [Params] in
+/-- Computations run from the last index down, stopping at a failure, make what each makes. -/
+theorem allQueriesSatisfy_sequenceDep {τ : Type}
+    {spec : OracleSpec τ} (P : τ → Prop) :
+    ∀ {n : ℕ} {α : Fin n → Type} (computation : (i : Fin n) → OracleComp spec (Option (α i))),
+      (∀ i, (computation i).AllQueriesSatisfy P) →
+        (sequenceDep computation).AllQueriesSatisfy P
+  | 0, _, _, _ => by simp [sequenceDep]
+  | n + 1, α, computation, h => by
+      rw [sequenceDep]
+      refine OracleComp.allQueriesSatisfy_bind (h (Fin.last n)) fun last => ?_
+      cases last with
+      | none => exact OracleComp.allQueriesSatisfy_pure _ _
+      | some last =>
+          refine OracleComp.allQueriesSatisfy_bind (allQueriesSatisfy_sequenceDep P
+            (α := fun i => α i.castSucc) (fun i => computation i.castSucc)
+            fun i => h i.castSucc) fun init => ?_
+          cases init <;> exact OracleComp.allQueriesSatisfy_pure _ _
+
 end Concrete
 
 namespace Seeded
