@@ -439,7 +439,8 @@ def test_unknown_topic():
 
 
 # The v1.7.0-beta.5 minimal fixtures supply the anchor states, blocks and valid gossip messages.
-# The slots and expected outcomes follow the untagged rule and tests in consensus-specs#5895.
+# The expected outcomes follow the untagged rule and tests in consensus-specs#5895.
+# The two slots are its far-future slots, whose start times do not fit in 64 bits.
 @pytest.mark.parametrize(
     "fork,topic,kind,reason",
     [
@@ -539,6 +540,8 @@ def test_genesis_clock_disparity(topic: str) -> None:
             ("ignore", "voluntary exit epoch is in the future"),
             ("reject", "validator index out of range"),
         ]
+    # Genesis is at 1,000,000 ms and the maximum gossip clock disparity is 500 ms.
+    # The first clock plus the disparity is 1 ms before genesis, and the second is at genesis.
     assert (
         consensus.gossip_validation(
             "minimal",
