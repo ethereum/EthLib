@@ -140,19 +140,13 @@ variable {config : Config} {a : Store preset fork}
 
 private theorem updateCheckpoints_keeps (justified finalized : Checkpoint) :
     Fixes a (a.updateCheckpoints justified finalized) := by
-  unfold updateCheckpoints
-  by_cases j : a.justifiedCheckpoint.epoch < justified.epoch <;>
-    by_cases f : a.finalizedCheckpoint.epoch < finalized.epoch <;>
-    simp only [j, f, ↓reduceIte] <;>
-    exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+  rw [updateCheckpoints_eq]
+  exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
 
 private theorem updateUnrealizedCheckpoints_keeps (justified finalized : Checkpoint) :
     Fixes a (a.updateUnrealizedCheckpoints justified finalized) := by
-  unfold updateUnrealizedCheckpoints
-  by_cases j : a.unrealizedJustifiedCheckpoint.epoch < justified.epoch <;>
-    by_cases f : a.unrealizedFinalizedCheckpoint.epoch < finalized.epoch <;>
-    simp only [j, f, ↓reduceIte] <;>
-    exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+  rw [updateUnrealizedCheckpoints_eq]
+  exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
 
 private theorem onTickPerSlot_keeps {timeMs : UInt64} {after : Store preset fork}
     (ticked : a.onTickPerSlot config timeMs = .ok after) : Fixes a after := by

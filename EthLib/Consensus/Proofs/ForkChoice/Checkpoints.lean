@@ -177,9 +177,11 @@ theorem updateUnrealizedCheckpoints_ordered {justified finalized : Checkpoint}
 /-- Replacing the checkpoints leaves a justified epoch at least that of the given one. -/
 private theorem justified_le_updateCheckpoints (justified finalized : Checkpoint) :
     justified.epoch ≤ (store.updateCheckpoints justified finalized).justifiedCheckpoint.epoch := by
-  unfold updateCheckpoints
-  split <;> dsimp only <;> split
-  all_goals first | exact UInt64.le_refl _ | exact UInt64.not_lt.mp ‹_›
+  rw [updateCheckpoints_eq]
+  dsimp only
+  split
+  · exact UInt64.le_refl _
+  · exact UInt64.not_lt.mp ‹_›
 
 /-- A store with the checkpoints of an ordered store is ordered. -/
 private theorem EpochsOrdered.of_checkpoints (ordered : store.EpochsOrdered)
@@ -354,9 +356,11 @@ theorem onBlock_ordered_finalized {checks : SignatureChecks}
       apply UInt64.le_trans (b :=
         (boosted.updateCheckpoints state.currentJustifiedCheckpoint
           state.finalizedCheckpoint).finalizedCheckpoint.epoch) ?_ later.2.epoch_le
-      unfold updateCheckpoints
-      split <;> dsimp only <;> split
-      all_goals first | exact UInt64.le_refl _ | exact UInt64.not_lt.mp ‹_›
+      rw [updateCheckpoints_eq]
+      dsimp only
+      split
+      · exact UInt64.le_refl _
+      · exact UInt64.not_lt.mp ‹_›
     · exact UInt64.le_trans (bounded keptFound) forward.epoch_le
 
 /-- A block keeps the checkpoints ordered, when each state of the store keeps the invariant. -/
@@ -371,9 +375,8 @@ private theorem updateCheckpoints_checkpointStates_latestMessages
     (justified finalized : Checkpoint) :
     (store.updateCheckpoints justified finalized).checkpointStates = store.checkpointStates ∧
       (store.updateCheckpoints justified finalized).latestMessages = store.latestMessages := by
-  unfold updateCheckpoints
-  by_cases j : store.justifiedCheckpoint.epoch < justified.epoch <;>
-    by_cases f : store.finalizedCheckpoint.epoch < finalized.epoch <;> simp [j, f]
+  rw [updateCheckpoints_eq]
+  exact ⟨rfl, rfl⟩
 
 /-- The tip pulled up to the end of its epoch keeps the checkpoint states and the latest votes. -/
 private theorem computePulledUpTip_checkpointStates_latestMessages {root : Root}
@@ -384,10 +387,8 @@ private theorem computePulledUpTip_checkpointStates_latestMessages {root : Root}
   simp only [bind_ok_iff] at pulled
   obtain ⟨state, -, pulledState, -, block, -, epoch, -, pulled⟩ := pulled
   split at pulled <;> simp only [pure, Except.pure, Except.ok.injEq] at pulled <;> subst pulled
-  · simp [updateCheckpoints_checkpointStates_latestMessages, updateUnrealizedCheckpoints]
-    split <;> split <;> simp
-  · simp [updateUnrealizedCheckpoints]
-    split <;> split <;> simp
+  · simp [updateCheckpoints_checkpointStates_latestMessages, updateUnrealizedCheckpoints_eq]
+  · simp [updateUnrealizedCheckpoints_eq]
 
 /-- A tick within a slot keeps the states of the checkpoints and the latest votes. -/
 private theorem onTickPerSlot_checkpointStates_latestMessages {timeMs : UInt64}
@@ -578,20 +579,7 @@ private theorem CheckpointStatesFromBlocks.of_maps {allowed : SignatureChecks �
 theorem updateCheckpoints_unrealizedJustifiedCheckpoint (justified finalized : Checkpoint) :
     (store.updateCheckpoints justified finalized).unrealizedJustifiedCheckpoint =
       store.unrealizedJustifiedCheckpoint := by
-  unfold updateCheckpoints
-  split <;> dsimp only <;> split <;> rfl
-
-/-- Replacing the checkpoints is the store with each one taken when its epoch is greater.
-
-Every other field of the store stays. -/
-theorem updateCheckpoints_eq (s : Store preset fork) (j f : Checkpoint) :
-    s.updateCheckpoints j f = { s with
-      justifiedCheckpoint :=
-        if s.justifiedCheckpoint.epoch < j.epoch then j else s.justifiedCheckpoint
-      finalizedCheckpoint :=
-        if s.finalizedCheckpoint.epoch < f.epoch then f else s.finalizedCheckpoint } := by
-  unfold Store.updateCheckpoints
-  split <;> dsimp only <;> split <;> simp_all
+  rw [updateCheckpoints_eq]
 
 /-- The justified checkpoint after the update: the new one for a greater epoch, else the old one. -/
 theorem updateCheckpoints_justifiedCheckpoint_eq (s : Store preset fork) (j f : Checkpoint) :
@@ -847,12 +835,11 @@ private theorem unrealized_bounds (s : Store preset fork) (j f : Checkpoint) :
     s.unrealizedJustifiedCheckpoint.epoch ≤
         (s.updateUnrealizedCheckpoints j f).unrealizedJustifiedCheckpoint.epoch ∧
       j.epoch ≤ (s.updateUnrealizedCheckpoints j f).unrealizedJustifiedCheckpoint.epoch := by
-  unfold Store.updateUnrealizedCheckpoints
-  split <;> dsimp only <;> split
-  all_goals constructor <;> first
-    | exact UInt64.le_refl _
-    | exact UInt64.le_of_lt ‹_›
-    | exact UInt64.not_lt.mp ‹_›
+  rw [Store.updateUnrealizedCheckpoints_eq]
+  dsimp only
+  split
+  · exact ⟨UInt64.le_of_lt ‹_›, UInt64.le_refl _⟩
+  · exact ⟨UInt64.le_refl _, UInt64.not_lt.mp ‹_›⟩
 
 /-- A block that the store adds runs the pull-up of its state, on a store with its checkpoints.
 

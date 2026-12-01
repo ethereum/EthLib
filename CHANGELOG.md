@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Store.updateUnrealizedCheckpoints_eq` (`Consensus/Proofs/ForkChoice/Handlers.lean`) states the store after an update of the unrealized checkpoints as one record update.
+  Each unrealized checkpoint is the given one when its epoch is greater than the store's, else the store's; every other field stays.
+  `Store.updateCheckpoints_eq` moves unchanged from `Consensus/Proofs/ForkChoice/Checkpoints.lean` to the same module, beside it.
+  In `Handlers.lean` the field lemmas of both updates read them, with `computePulledUpTip_frame` and `onTickPerSlot_frame`.
+  So do the boost, equivocator and `Fixes` lemmas of `HeadTotality.lean`, `HonestEquivocators.lean` and `StoreEntries.lean`.
+  The checkpoint bounds of `Checkpoints.lean` and `CheckpointBlocks.lean` also read them, each splitting only the comparison it needs.
+
 - In Lean, `EthLib.Execution.Evm.haltWithOutput_eq_ok` (`Execution/Proofs/Evm/Instructions/Return.lean`) identifies the two stack pops, the memory charge and the frame returned by a successful halt with output.
   `EthLib.Execution.Evm.revertStep_eq_ok` in the same module identifies the successful RETURN frame on which REVERT sets the revert error.
 
