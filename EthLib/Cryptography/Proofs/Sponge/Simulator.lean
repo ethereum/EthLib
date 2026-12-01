@@ -153,15 +153,9 @@ def SimState.graph :
   hasIn σ x := (σ.edges.lookup x).isSome
   hasOut σ y := ((σ.edges.map Prod.swap).lookup y).isSome
   newestAt σ c := σ.chains.find? fun p => decide (p.1.2 = c)
-  stateOf _ v := v.1
   addPair σ x y := σ.record x y
   addRooted σ x y v := σ.recordRooted x y (v.2 ++ [blockTo v.1 x])
   observe σ _ _ := σ
-
-omit [SampleableType Dg] [SampleableType E] [SampleableType C] in
-/-- The newest node of the simulator's lists at the capacity of `x` is the one the search finds. -/
-theorem SimState.graph_newestAt (σ : SimState Dg E C) (x : SpongeState Dg E C) :
-    SimState.graph.newestAt σ x.2 = chainOf σ.chains x := rfl
 
 /-- The state after the answer `y` to a forward query at `x`, as the simulator records it.
 

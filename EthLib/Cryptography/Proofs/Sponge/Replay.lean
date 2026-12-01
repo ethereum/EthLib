@@ -8,6 +8,8 @@ public import EthLib.Cryptography.Proofs.Sponge.Simulator
 A transcript lists the queries of the permutation with their answers, the oldest first.
 
 Replaying it step by step gives a state of the simulator, and the paths that this state roots.
+
+Another representation of the graph that refines the simulator's lists replays to a related state.
 -/
 
 @[expose] public section
@@ -183,42 +185,50 @@ theorem absorbAll_firstForward_of_mem_replay [Zero Dg] [Zero E] [LawfulXor Dg] [
 
 Each operation, on states that `R` relates, agrees with the lists or keeps the relation.
 
-`pathOf` reads the path of a node. -/
-structure SpongeGraph.Refines {σ Node : Type} (G : SpongeGraph σ Node Dg E C)
-    (R : σ → SimState Dg E C → Prop) (pathOf : σ → Node → List (Dg × E)) : Prop where
+`nodeOf` reads the state and the path of a node. -/
+structure SpongeGraph.Refines {Store Node : Type} (G : SpongeGraph Store Node Dg E C)
+    (R : Store → SimState Dg E C → Prop)
+    (nodeOf : Store → Node → SpongeState Dg E C × List (Dg × E)) : Prop where
   /-- The graphs replayed from no transcript are related. -/
   init (iv : SpongeState Dg E C) : R (G.init iv) (SimState.init iv)
   /-- A pair starts at a state in one graph exactly when it does in the other. -/
-  hasIn {g : σ} {s : SimState Dg E C} (x : SpongeState Dg E C) :
+  hasIn {g : Store} {s : SimState Dg E C} (x : SpongeState Dg E C) :
     R g s → G.hasIn g x = (s.edges.lookup x).isSome
   /-- A pair ends at a state in one graph exactly when it does in the other. -/
-  hasOut {g : σ} {s : SimState Dg E C} (y : SpongeState Dg E C) :
+  hasOut {g : Store} {s : SimState Dg E C} (y : SpongeState Dg E C) :
     R g s → G.hasOut g y = ((s.edges.map Prod.swap).lookup y).isSome
-  /-- Observing a forward query keeps the relation. -/
-  observe {g : σ} {s : SimState Dg E C} (x y : SpongeState Dg E C) :
-    R g s → R (G.observe g x y) s
-  /-- The newest node at a capacity has the state and the path of the rooted state found. -/
-  newestAt {g : σ} {s : SimState Dg E C} (x : SpongeState Dg E C) :
-    R g s → (G.newestAt g x.2).map (fun v => (G.stateOf g v, pathOf g v)) = chainOf s.chains x
-  /-- A pair added unrooted keeps the relation. -/
-  addPair {g : σ} {s : SimState Dg E C} (x y : SpongeState Dg E C) :
-    R g s → R (G.addPair g x y) (s.record x y)
-  /-- A pair added rooted under the newest node at its capacity keeps the relation. -/
-  addRooted {g : σ} {s : SimState Dg E C} (x y : SpongeState Dg E C) (v : Node) :
-    R g s → G.newestAt g x.2 = some v →
-      R (G.addRooted g x y v) (s.recordRooted x y (pathOf g v ++ [blockTo (G.stateOf g v) x]))
+  /-- Observing a forward query after its step, which has recorded its input, keeps the relation.
+  -/
+  observe {g : Store} {s : SimState Dg E C} (x y : SpongeState Dg E C) :
+    R g s → (s.edges.lookup x).isSome → R (G.observe g x y) s
+  /-- The newest node at the capacity of `x` matches the rooted state that the search finds.
+
+  Both are missing together, and otherwise they have the same state and path. -/
+  newestAt {g : Store} {s : SimState Dg E C} (x : SpongeState Dg E C) :
+    R g s → (G.newestAt g x.2).map (nodeOf g) = chainOf s.chains x
+  /-- A new pair, at an input or an output with no pair, added unrooted keeps the relation. -/
+  addPair {g : Store} {s : SimState Dg E C} (x y : SpongeState Dg E C) :
+    R g s → (s.edges.lookup x = none ∨ (s.edges.map Prod.swap).lookup y = none) →
+      R (G.addPair g x y) (s.record x y)
+  /-- A new pair rooted under the newest node, its path one block longer, keeps the relation. -/
+  addRooted {g : Store} {s : SimState Dg E C} (x y : SpongeState Dg E C) (v : Node) :
+    R g s → s.edges.lookup x = none → G.newestAt g x.2 = some v →
+      R (G.addRooted g x y v)
+        (s.recordRooted x y ((nodeOf g v).2 ++ [blockTo (nodeOf g v).1 x]))
 
 /-- A step of a refining representation keeps the relation to the simulator's lists. -/
-theorem SpongeGraph.Refines.step {σ Node : Type} {G : SpongeGraph σ Node Dg E C}
-    {R : σ → SimState Dg E C → Prop} {pathOf : σ → Node → List (Dg × E)}
-    (hG : G.Refines R pathOf) {g : σ} {s : SimState Dg E C} (h : R g s)
+theorem SpongeGraph.Refines.step {Store Node : Type} {G : SpongeGraph Store Node Dg E C}
+    {R : Store → SimState Dg E C → Prop}
+    {nodeOf : Store → Node → SpongeState Dg E C × List (Dg × E)}
+    (hG : G.Refines R nodeOf) {g : Store} {s : SimState Dg E C} (h : R g s)
     (e : PermEntry (SpongeState Dg E C)) : R (G.step g e) (s.step e) := by
   rcases e with ⟨x | y, z⟩
-  · rw [SimState.step_inl, SimState.recordFwd_eq]
-    -- The graph first observes the query, which keeps the relation.
+  · rw [SimState.step_inl]
     simp only [SpongeGraph.step]
-    have h := hG.observe x z h
-    generalize G.observe g x z = g at h ⊢
+    -- The graph observes the query after the step, which has recorded its input.
+    refine hG.observe x z ?_
+      (Option.isSome_iff_ne_none.2 fun h' => (lookup_recordFwd_eq_none h').2 rfl)
+    rw [SimState.recordFwd_eq]
     simp only [hG.hasIn x h]
     by_cases hx : (s.edges.lookup x).isSome
     · obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp hx
@@ -228,20 +238,22 @@ theorem SpongeGraph.Refines.step {σ Node : Type} {G : SpongeGraph σ Node Dg E 
       -- The search of the lists finds the state and the path of the newest node.
       have hn := hG.newestAt x h
       rcases hv : G.newestAt g x.2 with _ | v <;> rw [hv] at hn <;> simp only [← hn]
-      · exact hG.addPair x z h
-      · exact hG.addRooted x z v h hv
+      · exact hG.addPair x z h (.inl hx)
+      · exact hG.addRooted x z v h hx hv
   · rw [SimState.step_inr, SimState.recordInv_eq]
     simp only [SpongeGraph.step, hG.hasOut y h]
     by_cases hy : ((s.edges.map Prod.swap).lookup y).isSome
     · obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp hy
       simpa only [hv, Option.isSome_some, ite_true] using h
     · simp only [Option.not_isSome_iff_eq_none] at hy
-      simpa only [hy, Option.isSome_none, Bool.false_eq_true, ite_false] using hG.addPair z y h
+      simpa only [hy, Option.isSome_none, Bool.false_eq_true, ite_false] using
+        hG.addPair z y h (.inr hy)
 
 /-- **The replay of a refining representation is related to the replay of the simulator.** -/
-theorem SpongeGraph.Refines.replay {σ Node : Type} {G : SpongeGraph σ Node Dg E C}
-    {R : σ → SimState Dg E C → Prop} {pathOf : σ → Node → List (Dg × E)}
-    (hG : G.Refines R pathOf) (iv : SpongeState Dg E C)
+theorem SpongeGraph.Refines.replay {Store Node : Type} {G : SpongeGraph Store Node Dg E C}
+    {R : Store → SimState Dg E C → Prop}
+    {nodeOf : Store → Node → SpongeState Dg E C × List (Dg × E)}
+    (hG : G.Refines R nodeOf) (iv : SpongeState Dg E C)
     (log : List (PermEntry (SpongeState Dg E C))) :
     R (G.replay iv log) (SimState.replay iv log) := by
   induction log using List.reverseRecOn with
@@ -250,16 +262,16 @@ theorem SpongeGraph.Refines.replay {σ Node : Type} {G : SpongeGraph σ Node Dg 
     rw [SpongeGraph.replay_append, Sponge.replay_append]
     exact hG.step ih e
 
-/-- The simulator's lists refine themselves, under equality. -/
+/-- The simulator's lists refine themselves, under equality, so a refinement can exist. -/
 theorem SimState.refines_graph :
-    (SimState.graph (Dg := Dg) (E := E) (C := C)).Refines Eq (fun _ v => v.2) where
+    (SimState.graph (Dg := Dg) (E := E) (C := C)).Refines Eq (fun _ v => v) where
   init _ := rfl
   hasIn _ h := h ▸ rfl
   hasOut _ h := h ▸ rfl
-  observe _ _ h := h
+  observe _ _ h _ := h
   newestAt x h := by subst h; simp [SimState.graph, chainOf]
-  addPair _ _ h := h ▸ rfl
-  addRooted _ _ _ h _ := h ▸ rfl
+  addPair _ _ h _ := h ▸ rfl
+  addRooted _ _ _ h _ _ := h ▸ rfl
 
 variable [SampleableType Dg] [SampleableType E] [SampleableType C]
 
