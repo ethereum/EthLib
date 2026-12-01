@@ -88,15 +88,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1335 | 11 |
-| altair | 1352 | 11 |
-| bellatrix | 1353 | 11 |
-| shapella | 1364 | 11 |
-| dencun | 1373 | 11 |
-| pectra | 1394 | 11 |
-| fusaka | 1400 | 11 |
-| glamsterdam | 1524 | 13 |
-| hegota | 1513 | 13 |
+| phase0 | 1336 | 11 |
+| altair | 1353 | 11 |
+| bellatrix | 1354 | 11 |
+| shapella | 1365 | 11 |
+| dencun | 1374 | 11 |
+| pectra | 1395 | 11 |
+| fusaka | 1401 | 11 |
+| glamsterdam | 1525 | 13 |
+| hegota | 1514 | 13 |
 <!-- end generated -->
 
 ### XMSS
@@ -8432,6 +8432,8 @@ For a zone identifier in brackets, `urlsplit` gives the host, but the source doe
 In the other direction, recent versions of `urlsplit` raise an error on brackets in the userinfo, or on userinfo whose NFKC form holds `/`, `?`, `#`, `@` or `:`, while EthLib drops that userinfo and signs the host.
 The default data has no bound of its own, but a request carries at most 4096 bytes of data, so a longer host can never authenticate.
 `parseIpv6_compressIpv6` (`Consensus/Proofs/BuilderApi/AuthData.lean`) shows that the compressed text of an address reads back as that address.
+`parseDecOctet_eq_some_iff` shows that each number of the IPv4 tail of an IPv6 address reads exactly when it is the decimal form of a number up to 255 (RFC 3986 §3.2.2).
+So a letter, a sign, a space or a leading zero is refused, and each number has one spelling.
 `defaultAuthData_eq_iff_of_ipv6` shows that two URLs whose hosts are IPv6 literals give the same data exactly when they name the same address, so every spelling that EthLib reads as an address signs the same bytes.
 `urlHost_eq_of_defaultAuthData_eq` shows that two URLs that give the same data have the same host.
 `defaultAuthData_nonempty` and `defaultAuthData_ascii` show that the default data is never empty, so it never fails the rule against empty data, and that each of its bytes is ASCII.
