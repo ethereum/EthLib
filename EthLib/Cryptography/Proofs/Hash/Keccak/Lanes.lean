@@ -127,6 +127,14 @@ theorem getD_flatMap_bytesOfLane (l : List UInt64) (j k : Nat) (hk : k < 8) :
       rw [List.getElem?_append_right (by simp)]
       simpa using ih j
 
+/-- Bit `t` of byte `i` of a string of lanes is bit `8 (i mod 8) + t` of lane `i / 8`. -/
+theorem testBit_getD_flatMap_bytesOfLane (l : List UInt64) (i t : Nat) (ht : t < 8) :
+    ((l.flatMap bytesOfLane).getD i 0).toNat.testBit t =
+      (l.getD (i / 8) 0).toNat.testBit (8 * (i % 8) + t) := by
+  have h := getD_flatMap_bytesOfLane l (i / 8) (i % 8) (Nat.mod_lt _ (by decide))
+  rw [Nat.div_add_mod] at h
+  rw [h, testBit_getD_bytesOfLane _ _ _ (Nat.mod_lt _ (by decide)) ht]
+
 /-- The lane at byte `8 j` of the bytes of a string of lanes is lane `j` of the string. -/
 theorem laneAt_lanesBytes (a : Array UInt64) (j : Nat) :
     laneAt ⟨(lanesBytes a).toArray⟩ (8 * j) = laneOfArray a (8 * j) := by
