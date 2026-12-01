@@ -247,7 +247,9 @@ private theorem cohorts_updateEntry {i : Nat}
 private theorem cohorts_credentials {signed : SignedBLSToExecutionChange}
     (ok : processBlsToExecutionChange config checks state signed = .ok after) :
     CohortsKept state after := by
-  obtain ⟨_, found, _, _, _, set⟩ := processBlsToExecutionChange_ok ok
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
+  have found := run.validatorOk
+  have set := run.nextOk
   exact .setValidator found set rfl
 
 /-- A pre-Electra block keeps the cohorts, through each step of the block.

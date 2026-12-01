@@ -856,9 +856,11 @@ theorem processVoluntaryExit {signed : SignedVoluntaryExit}
 theorem processBlsToExecutionChange {signed : SignedBLSToExecutionChange}
     (computed : Consensus.processBlsToExecutionChange config checks state signed = .ok after) :
     R state after := by
-  obtain ⟨validator, found, _, _, _, set⟩ := processBlsToExecutionChange_ok computed
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok computed
+  have found := run.validatorOk
+  have set := run.nextOk
   exact laws.setValidator_of_sameBalance set found rfl rfl fun ordered =>
-    ordered validator (mem_of_getValidator found)
+    ordered run.validator (mem_of_getValidator found)
 
 theorem applySyncReward {reward proposerReward : Gwei}
     {proposer : Except AccessorError ValidatorIndex} {member : ValidatorIndex × Bool}

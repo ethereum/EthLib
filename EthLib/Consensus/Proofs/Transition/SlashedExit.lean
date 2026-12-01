@@ -106,8 +106,11 @@ theorem processBlsToExecutionChange_slashed_exit_assigned {f : Fork}
     {s t : BeaconState preset f} {signed : SignedBLSToExecutionChange}
     (ok : processBlsToExecutionChange config checks s signed = .ok t)
     (held : SlashedExitAssigned s) : SlashedExitAssigned t := by
-  obtain ⟨v, found, _, _, _, set⟩ := processBlsToExecutionChange_ok ok
-  exact held.of_setValidator set rfl (fun flag => held _ v (getValidator_eq_ok_iff.mp found) flag)
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
+  have found := run.validatorOk
+  have set := run.nextOk
+  exact held.of_setValidator set rfl
+    (fun flag => held _ run.validator (getValidator_eq_ok_iff.mp found) flag)
 
 private theorem switchToCompoundingValidator_slashed_exit_assigned {f : Fork}
     {s t : BeaconState preset f} {electra : .pectra ≤ f} {i : ValidatorIndex}

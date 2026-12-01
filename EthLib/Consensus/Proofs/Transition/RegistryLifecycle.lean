@@ -768,7 +768,9 @@ theorem OperationsInput.validators_eq {block : BeaconBlock preset fork}
 theorem registryLifecycle_processBlsToExecutionChange {signed : SignedBLSToExecutionChange}
     (computed : processBlsToExecutionChange config checks state signed = .ok after) :
     RegistryLifecycle state after := by
-  obtain ⟨validator, found, _, _, _, set⟩ := processBlsToExecutionChange_ok computed
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok computed
+  have found := run.validatorOk
+  have set := run.nextOk
   exact .setValidator found set ⟨fun _ => rfl, fun _ => rfl⟩
 
 /-! ## Blocks -/
@@ -1315,7 +1317,9 @@ private theorem processVoluntaryExit {signed : SignedVoluntaryExit}
 private theorem processBlsToExecutionChange {signed : SignedBLSToExecutionChange}
     (ok : Consensus.processBlsToExecutionChange config checks state signed = .ok after) :
     UnassignedKept state after := by
-  obtain ⟨_, found, _, _, _, set⟩ := processBlsToExecutionChange_ok ok
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
+  have found := run.validatorOk
+  have set := run.nextOk
   apply setValidator found set
   rintro ⟨activation, exit⟩
   exact ⟨activation, exit⟩

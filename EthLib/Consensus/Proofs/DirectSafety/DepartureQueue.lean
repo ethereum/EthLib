@@ -876,7 +876,9 @@ private theorem credentials_coverage {fork : Fork} {s t : BeaconState preset for
     {signed : SignedBLSToExecutionChange}
     (ok : processBlsToExecutionChange config checks s signed = .ok t) :
     DepartureCoverage (config := config) s t [] := by
-  obtain ⟨_, found, _, _, _, set⟩ := processBlsToExecutionChange_ok ok
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
+  have found := run.validatorOk
+  have set := run.nextOk
   rw [getValidator_eq_getValidatorAt] at found
   rw [setValidator_eq_setValidatorAt] at set
   exact DepartureCoverage.setValidatorAt found set rfl
@@ -3952,7 +3954,9 @@ private theorem CountCohortStep.blsChange {f : Fork} {s t : BeaconState preset f
     (bound : Nat) {signed : SignedBLSToExecutionChange}
     (ok : processBlsToExecutionChange config checks s signed = .ok t) :
     CountCohortStep config bound s t := by
-  obtain ⟨_, found, _, _, _, set⟩ := processBlsToExecutionChange_ok ok
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
+  have found := run.validatorOk
+  have set := run.nextOk
   rw [getValidator_eq_getValidatorAt] at found
   rw [setValidator_eq_setValidatorAt] at set
   exact .setExitUnchanged bound found set rfl

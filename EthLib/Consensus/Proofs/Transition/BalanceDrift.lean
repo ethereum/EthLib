@@ -625,7 +625,9 @@ theorem effectiveKept_voluntaryExit {f : Fork} {s t : BeaconState preset f}
 theorem effectiveKept_blsChange {f : Fork} {s t : BeaconState preset f}
     {signed : SignedBLSToExecutionChange}
     (ok : processBlsToExecutionChange config checks s signed = .ok t) : EffectiveKept s t := by
-  obtain ⟨_, found, _, _, _, set⟩ := processBlsToExecutionChange_ok ok
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
+  have found := run.validatorOk
+  have set := run.nextOk
   exact effectiveKept_setValidator found set rfl
 
 /-- A block keeps the effective balance of every existing validator, at every fork.
@@ -1667,11 +1669,15 @@ private theorem admissionFunded_blsChange {f : Fork} {s t : BeaconState preset f
     {n : Nat} {signed : SignedBLSToExecutionChange} (holds : AdmissionFunded n s)
     (ok : processBlsToExecutionChange config checks s signed = .ok t) : AdmissionFunded n t := by
   have balances : t.balances = s.balances := by
-    obtain ⟨_, _, _, _, _, set⟩ := processBlsToExecutionChange_ok ok
-    obtain ⟨_, rfl⟩ := setValidator_ok set
+    obtain ⟨run, written⟩ := processBlsToExecutionChange_ok ok
+    -- The result of the run is the state with the new record of the validator.
+    obtain ⟨_, set⟩ := setValidator_ok run.nextOk
+    obtain rfl := written.trans set
     rfl
   apply admissionFunded_kept holds ?_ (sameSizes_processBlsToExecutionChange ok).1 balances
-  obtain ⟨_, found, _, _, _, set⟩ := processBlsToExecutionChange_ok ok
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
+  have found := run.validatorOk
+  have set := run.nextOk
   exact effectiveKept_setValidator found set rfl
 
 private theorem admissionFunded_partial {f : Fork} {s t : BeaconState preset f}

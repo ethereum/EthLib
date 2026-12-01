@@ -2749,22 +2749,27 @@ private theorem CapStepR.blsChange {f : Fork} {s t : BeaconState preset f}
       (∀ c, PartialsAt c s → PartialsAt c t) ∧
       (∀ candidate i, preKeyCharge candidate t i ≤ preKeyCharge candidate s i) ∧
       (ScheduledFree s → ScheduledFree t) := by
-  obtain ⟨v, found, bls, _, _, set⟩ := processBlsToExecutionChange_ok ok
-  have before : hasCompoundingWithdrawalCredential v = false := by
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
+  have found := run.validatorOk
+  have bls := run.blsPrefix
+  have set := run.nextOk
+  have before : hasCompoundingWithdrawalCredential run.validator = false := by
     simp [hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential, bls,
       BLS_WITHDRAWAL_PREFIX, COMPOUNDING_WITHDRAWAL_PREFIX]
   have after : hasCompoundingWithdrawalCredential
-      { v with withdrawalCredentials := executionCredentials signed.message.toExecutionAddress } =
+      { run.validator with
+        withdrawalCredentials := executionCredentials signed.message.toExecutionAddress } =
       false := by
     simp [hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential,
       executionCredentials_prefix, ETH1_ADDRESS_WITHDRAWAL_PREFIX, COMPOUNDING_WITHDRAWAL_PREFIX]
   have cap : withdrawalMaxEffectiveBalance preset f
-      { v with withdrawalCredentials := executionCredentials signed.message.toExecutionAddress } =
-      withdrawalMaxEffectiveBalance preset f v := by
+      { run.validator with
+        withdrawalCredentials := executionCredentials signed.message.toExecutionAddress } =
+      withdrawalMaxEffectiveBalance preset f run.validator := by
     simp only [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance, before, after]
   refine ⟨?_, ?_, (fun _ held => held.setValidator found set (fun _ => rfl)), ?_,
     fun held => held.setValidatorAt_kept
-      (v := v) (w := { v with
+      (v := run.validator) (w := { run.validator with
         withdrawalCredentials := executionCredentials signed.message.toExecutionAddress })
       (by simpa only [getValidator_eq_getValidatorAt] using found)
       (by simpa only [setValidator_eq_setValidatorAt] using set) rfl rfl rfl⟩
@@ -2776,20 +2781,20 @@ private theorem CapStepR.blsChange {f : Fork} {s t : BeaconState preset f}
     rw [setValidator_eq_setValidatorAt] at setAt
     apply held.setValidatorAt foundAt setAt
     intro pending
-    obtain ⟨_, eligible, unslashed⟩ := held _ v
+    obtain ⟨_, eligible, unslashed⟩ := held _ run.validator
       (getValidator_eq_ok_iff.mp found) pending
     exact ⟨pending, UInt64.le_refl _, eligible, unslashed⟩
   · intro candidate i
     exact preKeyCharge_setValidatorAt candidate
-      (v := v) (w := { v with
+      (v := run.validator) (w := { run.validator with
         withdrawalCredentials := executionCredentials signed.message.toExecutionAddress })
       (by simpa only [getValidator_eq_getValidatorAt] using found)
       (by simpa only [setValidator_eq_setValidatorAt] using set) rfl cap id
       (fun far assigned => (assigned far).elim) i
   · apply CapStep.setValidator found (UInt64.le_of_eq cap.symm) ?_ set
       (frozen := fun _ => ⟨rfl, fun compound => Bool.noConfusion (after.symm.trans compound)⟩)
-    simpa only [cap] using (id : v.effectiveBalance ≤
-      withdrawalMaxEffectiveBalance preset f v → _)
+    simpa only [cap] using (id : run.validator.effectiveBalance ≤
+      withdrawalMaxEffectiveBalance preset f run.validator → _)
 
 private theorem CapStep.consolidate {f : Fork} {s t : BeaconState preset f}
     {electra : .pectra ≤ f} {sourceIndex targetIndex : ValidatorIndex} {source : Validator}

@@ -53,37 +53,57 @@ theorem hasEth1WithdrawalCredential_executionCredentials (validator : Validator)
 
 /-! ## Changes of BLS credentials -/
 
-/-- What a change of BLS credentials checks, and the state it gives.
+/-- The four values of a successful change of BLS credentials, each with the fact that gives it.
 
-The validator had BLS credentials that commit to the key of the change.
+It also holds the three checks of the change. -/
+structure BlsToExecutionChangeRun (config : Config) (checks : SignatureChecks)
+    (state : BeaconState preset fork) (signed : SignedBLSToExecutionChange) where
+  /-- The record of the validator of the change. -/
+  validator : Validator
+  /-- The domain of a change of BLS credentials. -/
+  domain : Domain
+  /-- The signing root of the change in that domain. -/
+  signingRoot : Root
+  /-- The state after the validator gets the credentials that name the address of the change. -/
+  next : BeaconState preset fork
+  /-- The record of the validator is read. -/
+  validatorOk : getValidator state signed.message.validatorIndex = .ok validator
+  /-- The validator has BLS credentials, with the prefix `0x00`. -/
+  blsPrefix : validator.withdrawalCredentials[0] = BLS_WITHDRAWAL_PREFIX[0]
+  /-- Bytes 1 to 31 of the credentials are those of the SHA-256 hash of the key of the change. -/
+  keyCommitted : ∀ i : Fin 31, validator.withdrawalCredentials[i.val + 1] =
+    (Cryptography.Hash.Sha256.hash32 ⟨signed.message.fromBlsPubkey.bytes.toArray⟩)[i.val + 1]
+  /-- The domain is computed, under the genesis fork version and the genesis validators root. -/
+  domainOk : computeDomain config DOMAIN_BLS_TO_EXECUTION_CHANGE
+    (genesisValidatorsRoot := state.genesisValidatorsRoot) = .ok domain
+  /-- The signing root is computed. -/
+  signingRootOk : computeSigningRoot signed.message domain = .ok signingRoot
+  /-- The key of the change signed that root. -/
+  verified : checks.verify signed.message.fromBlsPubkey (packBytes signingRoot)
+    signed.signature = true
+  /-- The validator gets the credentials that name the address of the change. -/
+  nextOk : state.setValidator signed.message.validatorIndex
+    { validator with
+      withdrawalCredentials := executionCredentials signed.message.toExecutionAddress } =
+    .ok next
 
-The key signed the change.
+/-- The result of a successful change of BLS credentials: the state with the new credentials. -/
+abbrev BlsToExecutionChangeRun.result {config : Config} {checks : SignatureChecks}
+    {state : BeaconState preset fork} {signed : SignedBLSToExecutionChange}
+    (run : BlsToExecutionChangeRun config checks state signed) : BeaconState preset fork :=
+  run.next
 
-The validator now has the credentials that name the address of the change. -/
+/-- The steps of a successful change of BLS credentials, in order. -/
 theorem processBlsToExecutionChange_ok {state after : BeaconState preset fork}
     {signed : SignedBLSToExecutionChange}
     (computed : processBlsToExecutionChange config checks state signed = .ok after) :
-    ∃ validator : Validator, getValidator state signed.message.validatorIndex = .ok validator ∧
-      validator.withdrawalCredentials[0] = BLS_WITHDRAWAL_PREFIX[0] ∧
-      (∀ i : Fin 31, validator.withdrawalCredentials[i.val + 1] =
-        (Cryptography.Hash.Sha256.hash32
-          ⟨signed.message.fromBlsPubkey.bytes.toArray⟩)[i.val + 1]) ∧
-      (∃ (domain : Domain) (signingRoot : Root),
-        computeDomain config DOMAIN_BLS_TO_EXECUTION_CHANGE
-          (genesisValidatorsRoot := state.genesisValidatorsRoot) = .ok domain ∧
-        computeSigningRoot signed.message domain = .ok signingRoot ∧
-        checks.verify signed.message.fromBlsPubkey (packBytes signingRoot)
-          signed.signature = true) ∧
-      state.setValidator signed.message.validatorIndex
-        { validator with
-          withdrawalCredentials := executionCredentials signed.message.toExecutionAddress } =
-        .ok after := by
+    ∃ run : BlsToExecutionChangeRun config checks state signed, after = run.result := by
   unfold processBlsToExecutionChange at computed
   simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftSsz_ok] at computed
   obtain ⟨validator, found, _, blsPrefix, _, keyHash, domain, domainOk, signingRoot, rootOk, _,
     signature, set⟩ := computed
-  exact ⟨validator, found, blsPrefix, keyHash, ⟨domain, signingRoot, domainOk, rootOk, signature⟩,
-    set⟩
+  exact ⟨⟨validator, domain, signingRoot, after, found, blsPrefix, keyHash, domainOk, rootOk,
+    signature, set⟩, rfl⟩
 
 /-- After a change of BLS credentials, the validator has an execution address. -/
 theorem processBlsToExecutionChange_credentials {state after : BeaconState preset fork}
@@ -92,8 +112,8 @@ theorem processBlsToExecutionChange_credentials {state after : BeaconState prese
     ∃ validator : Validator, getValidator after signed.message.validatorIndex = .ok validator ∧
       hasEth1WithdrawalCredential validator = true ∧
       credentialAddress validator.withdrawalCredentials = signed.message.toExecutionAddress := by
-  obtain ⟨validator, found, _, _, _, set⟩ := processBlsToExecutionChange_ok computed
-  exact ⟨_, getValidator_setValidator_self set,
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok computed
+  exact ⟨_, getValidator_setValidator_self run.nextOk,
     hasEth1WithdrawalCredential_executionCredentials _ _,
     credentialAddress_executionCredentials _⟩
 
@@ -102,8 +122,8 @@ theorem sameSizes_processBlsToExecutionChange {state after : BeaconState preset 
     {signed : SignedBLSToExecutionChange}
     (computed : processBlsToExecutionChange config checks state signed = .ok after) :
     SameSizes state after := by
-  obtain ⟨_, _, _, _, _, set⟩ := processBlsToExecutionChange_ok computed
-  exact sameSizes_setValidator set
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok computed
+  exact sameSizes_setValidator run.nextOk
 
 /-! ## The withdrawals that a state expects -/
 

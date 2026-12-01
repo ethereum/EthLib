@@ -581,7 +581,8 @@ private theorem fixed_processVoluntaryExit {signed : SignedVoluntaryExit}
 private theorem fixed_processBlsToExecutionChange {signed : SignedBLSToExecutionChange}
     (computed : processBlsToExecutionChange config checks state signed = .ok after) :
     FixedZ state after := by
-  obtain ⟨_, _, _, _, _, set⟩ := processBlsToExecutionChange_ok computed
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok computed
+  have set := run.nextOk
   exact fixed_setValidator set
 
 /-- A step keeps what the proposer of the slot reads, and the current sync committee. -/
@@ -876,7 +877,8 @@ private theorem kept_processVoluntaryExit {signed : SignedVoluntaryExit} {index 
 private theorem kept_processBlsToExecutionChange {signed : SignedBLSToExecutionChange}
     {index : Nat} (computed : processBlsToExecutionChange config checks state signed = .ok after) :
     Kept index state after := by
-  obtain ⟨_, _, _, _, _, set⟩ := processBlsToExecutionChange_ok computed
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok computed
+  have set := run.nextOk
   exact ⟨down_setValidator set index,
     Steady.of_parts (fixed_processBlsToExecutionChange computed).1
       (activeStep_processBlsToExecutionChange computed) (effectiveKept_blsChange computed)

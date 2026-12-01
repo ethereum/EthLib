@@ -5254,6 +5254,16 @@ Not yet released.
   A caller that needs them states the subgroup membership of the embedded setup, or `TrustedSetup.LagrangeOfMonomial` of it, as a hypothesis, as the theorems on any setup do.
   `lake exe known-answers` checks both on compiled code, and CI runs it.
 
+- In Lean, `processBlsToExecutionChange_ok` (`Consensus/Proofs/Transition/Withdrawals.lean`) now states the result of a change of BLS credentials as `run.result`, for some `run : BlsToExecutionChangeRun config checks state signed`.
+  `BlsToExecutionChangeRun` holds four values, each with the fact that gives it, and the three checks of the change.
+  The values are the record of the validator, the domain, the signing root and the state after the change.
+  `run.result` is the state with the new credentials of the validator.
+  A fork that adds a check with a fact to the change adds the fact to `BlsToExecutionChangeRun`, so the proofs that use `processBlsToExecutionChange_ok` keep working ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  In an experiment, such a check breaks no proof outside that file, against 32 before.
+  A step at the end that writes a field still breaks the same 32 proofs.
+  Each of them reads `run.nextOk` as a fact about the state after.
+  Migration: destructure the contract as `obtain ⟨run, h⟩ := processBlsToExecutionChange_ok computed`, where it had three witnesses and seven facts, and read each fact by name, as `run.nextOk`.
+
 ## 0.3.0
 
 Released on 2026-11-06.

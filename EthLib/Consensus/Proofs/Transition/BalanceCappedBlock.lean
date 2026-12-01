@@ -354,7 +354,10 @@ Neither BLS credentials nor credentials with an address are compounding. -/
 private theorem rise_processBlsToExecutionChange {signed : SignedBLSToExecutionChange}
     (computed : processBlsToExecutionChange config checks state signed = .ok after)
     (index : Nat) : Rise index state after := by
-  obtain ⟨validator, found, bls, _, _, set⟩ := processBlsToExecutionChange_ok computed
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok computed
+  have found := run.validatorOk
+  have bls := run.blsPrefix
+  have set := run.nextOk
   refine rise_setValidator set fun here current atCurrent => ?_
   have read := getValidator_eq_ok_iff.mp found
   rw [here, atCurrent, Option.some.injEq] at read

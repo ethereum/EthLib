@@ -2081,8 +2081,10 @@ theorem coverage_bls {fork : Fork} {s t : BeaconState preset fork}
     {signed : SignedBLSToExecutionChange}
     (ok : processBlsToExecutionChange config checks s signed = .ok t) :
     t.balances = s.balances := by
-  obtain ⟨_, _, _, _, _, set⟩ := processBlsToExecutionChange_ok ok
-  obtain ⟨_, rfl⟩ := setValidator_ok set
+  obtain ⟨run, written⟩ := processBlsToExecutionChange_ok ok
+  -- The result of the run is the state with the new record of the validator.
+  obtain ⟨_, set⟩ := setValidator_ok run.nextOk
+  obtain rfl := written.trans set
   rfl
 
 /-- A withdrawal request keeps the balances. -/

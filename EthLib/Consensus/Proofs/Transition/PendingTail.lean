@@ -362,9 +362,12 @@ private theorem pendingTail_processBlsToExecutionChange {config : Config}
     {signed : SignedBLSToExecutionChange} {count : Nat} {epoch : Epoch}
     (run : processBlsToExecutionChange config checks state signed = .ok after)
     (tail : PendingTail count epoch state) : PendingTail count epoch after := by
-  obtain ⟨old, found, _, _, _, set⟩ := processBlsToExecutionChange_ok run
+  obtain ⟨changeRun, rfl⟩ := processBlsToExecutionChange_ok run
+  have found := changeRun.validatorOk
+  have set := changeRun.nextOk
   rw [setValidator_eq_setValidatorAt] at set
-  have read : getValidatorAt state signed.message.validatorIndex.toNat = .ok old := by
+  have read :
+      getValidatorAt state signed.message.validatorIndex.toNat = .ok changeRun.validator := by
     rwa [← getValidator_eq_getValidatorAt]
   exact pendingTail_setValidatorAt read set rfl rfl tail
 
