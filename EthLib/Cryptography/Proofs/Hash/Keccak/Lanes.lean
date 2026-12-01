@@ -462,6 +462,10 @@ theorem map_bytes_keccak256ToLanesWith {m : Type → Type} [Monad m] (f : State 
     (msg : ByteArray) : Lanes4.bytes <$> keccak256ToLanesWith f msg = keccak256With f msg :=
   rfl
 
+/-- The bytes of the four lanes of Keccak-256 are its digest. -/
+theorem bytes_keccak256ToLanes (msg : ByteArray) : (keccak256ToLanes msg).bytes = keccak256 msg :=
+  rfl
+
 /-- Keccak-256 of a string of lanes is Keccak-256 of its bytes. -/
 theorem keccak256Lanes_lanesBytes (a : Array UInt64) :
     (keccak256Lanes a).bytes = keccak256 ⟨(lanesBytes a).toArray⟩ :=
