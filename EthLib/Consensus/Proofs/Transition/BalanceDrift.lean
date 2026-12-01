@@ -947,14 +947,7 @@ private theorem effective_origin_slot {f : Fork} {s t : BeaconState preset f}
   have life := (registryLifecycle_advanceSlot ok).size_le
   obtain ⟨next, cached, epoched, sum, cache, edge, rfl⟩ := advanceSlot_ok ok
   obtain ⟨_, rfl⟩ := processSlot_ok cache
-  have cases : ∀ c : BeaconState preset f, epochIfLast config checks next c = .ok epoched →
-      processEpoch config checks c = .ok epoched ∨ epoched = c := by
-    intro c edge
-    unfold epochIfLast at edge
-    split at edge
-    · exact .inl edge
-    · exact .inr (Except.ok.inj edge).symm
-  rcases cases _ edge with epoch | rfl
+  obtain ⟨_, epoch⟩ | ⟨_, rfl⟩ := epochIfLast_cases edge
   · obtain ⟨before, after, kept, updated, validators, balances⟩ := balanceDrift_epoch epoch
     have sizes := (sameSizes_processEffectiveBalanceUpdates updated).1
     have insideTail : i < epoched.validators.data.size := by
@@ -1267,11 +1260,9 @@ private theorem balanceDrift_reference_slot {f : Fork} {s t : BeaconState preset
   simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
   obtain ⟨next, _, cached, cache, advanced, advance, rfl⟩ := ok
   obtain ⟨_, rfl⟩ := processSlot_ok cache
-  unfold epochIfLast at advance
-  split at advance
+  obtain ⟨_, advance⟩ | ⟨_, rfl⟩ := epochIfLast_cases advance
   · exact balanceDrift_reference_epoch advance i v found reference aligned funded previous cap
-  · cases advance
-    exact previous
+  · exact previous
 
 private theorem balanceDrift_preActivation_excludes {f : Fork} {s : BeaconState preset f}
     (early : f < .glamsterdam) (i : Nat) (v : Validator)
@@ -2043,13 +2034,11 @@ private theorem admissionFunded_slot {f : Fork} {s t : BeaconState preset f}
   simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
   obtain ⟨next, _, cached, cache, advanced, advance, rfl⟩ := ok
   obtain ⟨_, rfl⟩ := processSlot_ok cache
-  unfold epochIfLast at advance
-  split at advance
+  obtain ⟨_, advance⟩ | ⟨_, rfl⟩ := epochIfLast_cases advance
   · have funded := admissionFunded_epoch (s := _) (t := advanced) (by exact matched)
       (by exact sources) advance
     exact funded
-  · cases advance
-    exact admissionFunded_empty s
+  · exact admissionFunded_empty s
 
 private theorem balanceDrift_join_of_admission {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)

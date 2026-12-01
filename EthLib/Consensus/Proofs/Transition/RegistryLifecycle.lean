@@ -1101,11 +1101,9 @@ theorem registryLifecycle_advanceSlot
     obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
     exact .of_data rfl
   have epochedKept : RegistryLifecycle cached epoched := by
-    unfold epochIfLast at epochedOk
-    split at epochedOk
+    obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
     · exact registryLifecycle_processEpoch epochedOk
-    · simp only [pure, Except.pure, Except.ok.injEq] at epochedOk
-      exact epochedOk ▸ .refl _
+    · exact .refl _
   exact cachedKept.trans (epochedKept.trans (.of_data rfl))
 
 /-- Queueing a validator that is not yet active changes its eligibility and effective balance. -/
@@ -1532,12 +1530,9 @@ private theorem newUnassigned_advanceSlot
     obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
     rfl
   have epochedFrom : UnassignedFrom state.validators.data.size epoched := by
-    unfold epochIfLast at epochedOk
-    split at epochedOk
+    obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
     · exact cachedSize ▸ newUnassigned_processEpoch epochedOk
-    · simp only [pure, Except.pure, Except.ok.injEq] at epochedOk
-      subst epochedOk
-      exact cachedSize ▸ unassignedFrom_size _
+    · exact cachedSize ▸ unassignedFrom_size _
   exact UnassignedKept.of_data (same := rfl) _ epochedFrom
 
 /-- Block operations leave newly admitted validators with both epochs unassigned. -/

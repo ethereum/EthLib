@@ -1832,14 +1832,12 @@ private theorem slot_indexedTrace {fork : Fork} {s t : BeaconState preset fork}
   simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
   obtain ⟨_, _, cached, cache, advanced, advance, rfl⟩ := ok
   obtain ⟨_, rfl⟩ := processSlot_ok cache
-  unfold epochIfLast at advance
-  split at advance
+  obtain ⟨_, advance⟩ | ⟨_, rfl⟩ := epochIfLast_cases advance
   · obtain ⟨calls, firsts, trace, covered, rates, appended⟩ :=
       epoch_indexedTrace electra early exitCap
         (ExitRateBelow.of_validators early (by rfl) (by rfl) below) advance
     exact ⟨calls, firsts, trace, covered, rates, appended⟩
-  · cases advance
-    exact ⟨[], by simp [DepartureCallsFrom], .nil _ _, .of_data rfl, by simp, .of_kept rfl⟩
+  · exact ⟨[], by simp [DepartureCallsFrom], .nil _ _, .of_data rfl, by simp, .of_kept rfl⟩
 
 /-- After Electra and before Gloas, upgrades carry both departure queues and the registry.
 
@@ -3002,10 +3000,9 @@ private theorem slot_consolidationFrame {fork : Fork} {s t : BeaconState preset 
     obtain ⟨_, rfl⟩ := processSlot_ok cache
     rfl
   change (departureQueues electra stepped).2.2 = (departureQueues electra s).2.2
-  unfold epochIfLast at advance
-  split at advance
+  obtain ⟨_, advance⟩ | ⟨_, rfl⟩ := epochIfLast_cases advance
   · exact (epoch_consolidationFrame electra early advance).trans cachedFrame
-  · cases advance; exact cachedFrame
+  · exact cachedFrame
 
 /-- A request that grows the pending consolidations records its input state as a site. -/
 private theorem consolidationRequestsSites_mem {fork : Fork} (electra : .pectra ≤ fork)
@@ -4037,15 +4034,14 @@ private theorem CountCohortStep.slot {f : Fork} {s t : BeaconState preset f}
     .data bound (congrArg (·.data) cachedSame)
       (by simp only [getCurrentEpoch, cachedSlot]; exact Nat.le_refl _)
   have middle : CountCohortStep config bound cached epoched ∧ epoched.slot = cached.slot := by
-    unfold epochIfLast at advanced
-    split at advanced
+    obtain ⟨_, advanced⟩ | ⟨_, rfl⟩ := epochIfLast_cases advanced
     · obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame advanced
       -- The epoch pass runs at the cached state, which has the registry and slot of `s`.
       have cachedCount : activeCount cached = activeCount s := activeCount_eq_of_activeStep
         (ActiveStep.of_validators (congrArg (·.data) cachedSame) cachedSlot)
       exact ⟨(CountedStep.epoch early bound advanced).2 (cachedCount ▸ counted),
         frame.slot.trans (activeStep_processJustificationAndFinalization justifiedOk).1⟩
-    · cases advanced; exact ⟨.refl _ bound, rfl⟩
+    · exact ⟨.refl _ bound, rfl⟩
   apply (head.trans middle.1).trans
   refine CountCohortStep.data bound (s := epoched) (t := { epoched with slot := next }) rfl ?_
   rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
@@ -6575,13 +6571,11 @@ private theorem slot_exit_rates
   simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
   obtain ⟨_, _, cached, cache, advanced, advance, rfl⟩ := ok
   obtain ⟨_, rfl⟩ := processSlot_ok cache
-  unfold epochIfLast at advance
-  split at advance
+  obtain ⟨_, advance⟩ | ⟨_, rfl⟩ := epochIfLast_cases advance
   · obtain ⟨calls, trace, covered, appended, firsts, rates⟩ :=
       epoch_exit_rates (callRate := callRate)  electra early advance ceiling
     exact ⟨calls, trace, covered, appended, firsts, rates⟩
-  · cases advance
-    exact ⟨[], .nil _ _, .of_data rfl, .of_kept rfl, by simp [DepartureCallsFrom], by simp⟩
+  · exact ⟨[], .nil _ _, .of_data rfl, .of_kept rfl, by simp [DepartureCallsFrom], by simp⟩
 include callRate consRate in
 private theorem step_exit_rates
     {u v : ForkedBeaconState preset}
