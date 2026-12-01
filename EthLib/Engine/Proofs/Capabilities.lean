@@ -2,6 +2,7 @@ module
 
 public import EthLib.Engine.Capabilities
 public import EthLib.Engine.Proofs.Json
+import EthLib.Base.Proofs.Digits
 import EthLib.Base.Proofs.Toolchain.JsonBasic
 
 /-!
@@ -59,20 +60,6 @@ private theorem span_loop_append {α : Type} {p : α → Bool} {c : α} {r : Lis
     rw [span_loop_append hc l (a :: acc) fun b hb => h b (List.mem_cons_of_mem _ hb)]
     simp
 
-/-- The first decimal digit of a positive number is not zero. -/
-private theorem head?_toDigits (n : Nat) (h : 0 < n) :
-    (Nat.toDigits 10 n).head?.any (· ≠ '0') = true := by
-  induction n using Nat.strongRecOn with
-  | _ n ih =>
-    rw [Nat.toDigits_eq_ite (by decide)]
-    split
-    · simp
-      omega
-    · have ih' := ih (n / 10) (by omega) (by omega)
-      cases hd : Nat.toDigits 10 (n / 10) with
-      | nil => exact absurd hd Nat.toDigits_ne_nil
-      | cons x l => simpa [hd] using ih'
-
 /-- Two full method names are equal exactly when their methods and their versions are. -/
 theorem versionedMethod_inj {method method' : String} {version version' : Nat} :
     versionedMethod method version = versionedMethod method' version' ↔
@@ -109,7 +96,10 @@ theorem isVersionedMethod_versionedMethod {method : String} {version : Nat}
   unfold IsVersionedMethod isVersionedMethod
   rw [hl]
   have hm : method.toList ≠ [] := by simpa [String.toList_eq_nil_iff] using hne
-  simp only [hs, List.getLast?_reverse, List.all_reverse, letters, head?_toDigits version pos]
+  have hhead : (Nat.toDigits 10 version).head?.any (· ≠ '0') = true := by
+    obtain ⟨first, rest, eq, ne⟩ := Base.toDigits_head_ne_zero version pos
+    simp [eq, ne]
+  simp only [hs, List.getLast?_reverse, List.all_reverse, letters, hhead]
   simp [hm]
 
 /-- Every name that EthLib lists has a version, and no name appears twice. -/
