@@ -101,10 +101,14 @@ The report itself also prints the number of rules at each fork.
 
 ### Budgets of the hash-based signature theorems
 
-The unforgeability theorems of leanXMSS and leanSPHINCS bound the probability of a strong forgery by a count of hash calls over `2^127`.
-They differ in which calls that count includes.
-Some count every hash call of the game: key generation, each signing request, the adversary's queries and the final verification.
-Others count only the adversary's own calls, and charge the scheme's calls either a fixed slack or the worst case of each algorithm.
+The eleven theorems in the table below bound the probability of a strong forgery against leanXMSS or leanSPHINCS by a number over `2^127`.
+That number is a budget `q` of oracle calls plus a charge for the rest, and the theorem for `N` keys multiplies that sum by `N`.
+The theorems differ in which calls `q` counts.
+In two of them, `q` counts every hash call of the game: key generation, each signing request, the adversary's queries and the final verification.
+In the other nine, `q` counts only the adversary's own calls.
+Four of those charge each algorithm of the scheme a bound on its calls, except that `unforgeable_capped` charges the counter searches past `2^22` apart.
+The other five charge a fixed slack.
+Five of the charges also hold terms that are not hash calls: the guesses of the seed in leanXMSS, the step to a uniform permutation, and the counter searches past `2^22`.
 The table lists what the main unforgeability theorems charge, and the sections [XMSS](#xmss) and [leanSPHINCS](#leansphincs) give the proofs.
 It leaves out the corollaries `advantage_le_lifetime` and `stronglyUnforgeable_randomPermutationModel_two_pow_ten` of leanXMSS, and `stronglyUnforgeable_randomPermutationModel_two_pow_nineteen` of leanSPHINCS.
 It also leaves out `advantage_le_capped`, the general form for every cap `T`.
