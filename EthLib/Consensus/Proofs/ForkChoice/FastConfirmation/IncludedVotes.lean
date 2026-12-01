@@ -106,19 +106,11 @@ private theorem includedVotes_carry {config : Config} {checks : SignatureChecks}
   subst post
   obtain ⟨parentState, blockChecks, engine, signed, -, message, parentHeld, transition⟩ :=
     notAnchor other
-  rw [Store.getAncestor] at walk
-  split at walk
-  · simp_all
-  rename_i b same
+  obtain ⟨b, same, stepped⟩ := Store.getAncestor_ok_cases walk
   rw [found, Option.some.injEq] at same
   subst b
-  simp only [low, ↓reduceIte] at walk
-  split at walk
-  · simp [throw, throwThe, MonadExceptOf.throw] at walk
-  rename_i parent parentFound
-  split at walk
-  swap
-  · simp [throw, throwThe, MonadExceptOf.throw] at walk
+  obtain ⟨parent, parentFound, lower⟩ := stepped.resolve_left low
+  rw [Store.getAncestor_step found low parentFound lower] at walk
   have parentInv := (reachable.ordered sound).2 parentHeld
   obtain ⟨advanced, slotsOk, -, -, blockOk, -⟩ := stateTransition_ok transition
   have slotBounds := stateTransition_slot transition

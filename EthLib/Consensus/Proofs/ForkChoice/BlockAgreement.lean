@@ -77,13 +77,8 @@ theorem Execution.exists_signed_of_blocks
       unfold Store.getCheckpointBlock at checked
       simp only [bind_ok_iff] at checked
       obtain ⟨slot, _, ancestor, walked, _⟩ := checked
-      cases known : s.blocks[sb.message.parentRoot]? with
-      | none =>
-        rw [Store.getAncestor] at walked
-        dsimp only at walked
-        rw [known] at walked
-        simp [throw, throwThe, MonadExceptOf.throw] at walked
-      | some parent => exact ⟨parent, rfl⟩
+      obtain ⟨parent, parentFound, -⟩ := Store.getAncestor_ok_cases walked
+      exact ⟨parent, parentFound⟩
     obtain ⟨parent, parentFound⟩ := parentKnown
     have different : r ≠ sb.message.parentRoot := by
       intro same

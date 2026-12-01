@@ -81,22 +81,14 @@ private theorem Store.Reachable.relation_of_getAncestor_with {allowed : Signatur
   induction node using Store.getAncestor.induct (store := store) (slot := slot)
     generalizing state with
   | case1 node notFound =>
-    rw [Store.getAncestor] at walk
-    split at walk <;> simp_all [throw, throwThe, MonadExceptOf.throw]
+    simpa [notFound] using Store.getAncestor_ok_cases walk
   | case2 node block blockFound le =>
     rw [Store.getAncestor_of_le blockFound le, Except.ok.injEq] at walk
     subst walk
     rw [stateFound, Option.some.injEq] at ancestorFound
     exact ancestorFound ▸ refl _
   | case3 node block blockFound above parentNotFound =>
-    rw [Store.getAncestor] at walk
-    split at walk
-    · simp_all
-    · rename_i b same
-      rw [blockFound, Option.some.injEq] at same
-      subst same
-      simp only [above, ↓reduceIte] at walk
-      split at walk <;> simp_all [throw, throwThe, MonadExceptOf.throw]
+    simpa [blockFound, above, parentNotFound] using Store.getAncestor_ok_cases walk
   | case4 node block blockFound above parent parentFound lower ih =>
     rw [Store.getAncestor_step blockFound above parentFound lower] at walk
     obtain ⟨kept, keptFound, -, notAnchor⟩ := imported blockFound
@@ -109,19 +101,7 @@ private theorem Store.Reachable.relation_of_getAncestor_with {allowed : Signatur
       notAnchor notAnchorBlock
     exact trans (ih walk parentStateFound) (edge ok transition)
   | case5 node block blockFound above parent parentFound notLower =>
-    rw [Store.getAncestor] at walk
-    split at walk
-    · simp_all
-    · rename_i b same
-      rw [blockFound, Option.some.injEq] at same
-      subst same
-      simp only [above, ↓reduceIte] at walk
-      split at walk
-      · simp_all
-      · rename_i p same
-        rw [parentFound, Option.some.injEq] at same
-        subst same
-        simp [notLower, throw, throwThe, MonadExceptOf.throw] at walk
+    simpa [blockFound, above, parentFound, notLower] using Store.getAncestor_ok_cases walk
 
 /-- The existing ancestor traversal composes a relation along actual block transitions. -/
 theorem Store.Reachable.relation_of_getAncestor
@@ -179,14 +159,7 @@ private theorem Store.getAncestor_last {node ancestor : ForkChoiceNode} {slot : 
     rw [Store.getAncestor_of_le found le, Except.ok.injEq] at walk
     exact .inl ⟨le, walk.symm⟩
   | case3 node block' blockFound above parentNotFound =>
-    rw [Store.getAncestor] at walk
-    split at walk
-    · simp_all
-    · rename_i b same
-      rw [blockFound, Option.some.injEq] at same
-      subst same
-      simp only [above, ↓reduceIte] at walk
-      split at walk <;> simp_all [throw, throwThe, MonadExceptOf.throw]
+    simpa [blockFound, above, parentNotFound] using Store.getAncestor_ok_cases walk
   | case4 node block' blockFound above parent parentFound lower ih =>
     rw [found, Option.some.injEq] at blockFound
     subst blockFound
@@ -201,19 +174,7 @@ private theorem Store.getAncestor_last {node ancestor : ForkChoiceNode} {slot : 
       rw [Store.getAncestor_step found (UInt64.not_le.mpr childLower) parentFound lower]
       exact childWalk
   | case5 node block' blockFound above parent parentFound notLower =>
-    rw [Store.getAncestor] at walk
-    split at walk
-    · simp_all
-    · rename_i b same
-      rw [blockFound, Option.some.injEq] at same
-      subst same
-      simp only [above, ↓reduceIte] at walk
-      split at walk
-      · simp_all
-      · rename_i p same
-        rw [parentFound, Option.some.injEq] at same
-        subst same
-        simp [notLower, throw, throwThe, MonadExceptOf.throw] at walk
+    simpa [blockFound, above, parentFound, notLower] using Store.getAncestor_ok_cases walk
 
 /-- Construct the actual checkpoint prefix and compose a relation through its descendants.
 

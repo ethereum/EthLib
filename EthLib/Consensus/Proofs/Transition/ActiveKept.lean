@@ -1097,12 +1097,9 @@ private theorem advanceSlot_kept (computed : advanceSlot config checks state = .
       ActiveKept (activityFixedEpoch cached) cached epoched by
     refine ⟨validators ▸ kept.1, first.trans ?_⟩
     exact (epoch ▸ kept.2).trans (ActiveKept.of_validators rfl _)
-  unfold epochIfLast at epochedOk
-  split at epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
   · exact ⟨processEpoch_registryGrows epochedOk, activeKept_processEpoch epochedOk⟩
-  · simp only [pure, Except.pure, Except.ok.injEq] at epochedOk
-    subst epochedOk
-    exact ⟨Nat.le_refl _, ActiveKept.refl _ _⟩
+  · exact ⟨Nat.le_refl _, ActiveKept.refl _ _⟩
 
 /-- One slot never shrinks the registry. -/
 theorem advanceSlot_registryGrows (computed : advanceSlot config checks state = .ok after) :
@@ -1488,15 +1485,12 @@ private theorem exitsStart_advanceSlot (electra : .pectra ≤ fork)
   obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
   have first : BlockKeeps state cached :=
     BlockKeeps.of_validators (by rw [cachedEq]) (by rw [cachedEq])
-  unfold epochIfLast at epochedOk
-  split at epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
   · have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
     rw [processEpoch_of_altair altair] at epochedOk
     exact ExitsStart.of_data_right
       ((first.trans (blockKeeps_processEpochAltair epochedOk)).2 electra)
-  · simp only [pure, Except.pure, Except.ok.injEq] at epochedOk
-    subst epochedOk
-    exact ExitsStart.of_data_right (first.2 electra)
+  · exact ExitsStart.of_data_right (first.2 electra)
 
 /-- From Electra, an upgrade keeps the validators as the same sequence. -/
 theorem upgradeNext_validators_of_electra {pre : ForkedBeaconState preset}

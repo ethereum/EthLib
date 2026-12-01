@@ -108,10 +108,8 @@ theorem mixesKeptBut_advanceSlot (computed : advanceSlot config checks state = .
   -- The slot step writes neither the mixes nor the slot.
   have cachedMixes : cached.randaoMixes = state.randaoMixes := by rw [cachedEq]
   have cachedSlot : cached.slot = state.slot := by rw [cachedEq]
-  unfold epochIfLast at epochedOk
-  split at epochedOk
-  · rename_i boundary
-    have epochs := nextSlot_epoch_of_boundary sum boundary
+  obtain ⟨boundary, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  · have epochs := nextSlot_epoch_of_boundary sum boundary
     have mixes := mixesKeptBut_processEpoch epochedOk
     -- At the end of an epoch, the epoch that the slot reaches is the next one.
     have written : getCurrentEpoch { epoched with slot := next } = getCurrentEpoch cached + 1 := by
@@ -121,10 +119,8 @@ theorem mixesKeptBut_advanceSlot (computed : advanceSlot config checks state = .
     rw [written]
     intro other apart
     exact (mixes other apart).trans (by rw [cachedMixes])
-  · simp only [pure, Except.pure, Except.ok.injEq] at epochedOk
-    subst epochedOk
-    intro other _
-    show readCircular cached.randaoMixes.elements other = _
+  · intro other _
+    show readCircular epoched.randaoMixes.elements other = _
     rw [cachedMixes]
 
 /-! ## The steps of a block -/

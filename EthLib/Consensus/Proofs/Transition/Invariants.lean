@@ -2706,10 +2706,8 @@ theorem advanceSlot_invariant (holds : Invariant state)
   have cachedFrame := frame_processSlot cachedOk
   have cachedHolds := cachedFrame.invariant holds
   have stateEpoch := getCurrentEpoch_toNat state
-  unfold epochIfLast at epochedOk
-  split at epochedOk
-  · rename_i boundary
-    obtain ⟨_, balancesMatch, exitsOrdered, ordered, finalized, current⟩ :=
+  obtain ⟨boundary, epochedOk⟩ | ⟨notBoundary, rfl⟩ := epochIfLast_cases epochedOk
+  · obtain ⟨_, balancesMatch, exitsOrdered, ordered, finalized, current⟩ :=
       processEpoch_invariant cachedHolds epochedOk
     have step := nextSlot_epoch_of_boundary sum boundary
     have whole := fun maxAligned => processEpoch_aligned cachedHolds epochedOk maxAligned
@@ -2722,10 +2720,7 @@ theorem advanceSlot_invariant (holds : Invariant state)
       omega
     · rw [← cachedFrame.finalized]
       exact finalized
-  · rename_i notBoundary
-    simp only [pure, Except.pure, Except.ok.injEq] at epochedOk
-    subst epochedOk
-    have step := nextSlot_epoch_of_inside sum notBoundary
+  · have step := nextSlot_epoch_of_inside sum notBoundary
     refine ⟨⟨cachedHolds.balancesMatch, cachedHolds.exitsOrdered, cachedHolds.ordered, ?_,
       cachedHolds.aligned⟩, ?_⟩
     · have settled := UInt64.le_iff_toNat_le.mp holds.settled
