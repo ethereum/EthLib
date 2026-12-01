@@ -1017,7 +1017,7 @@ private theorem blockKeeps_processEpochAltair {altair : .altair ≤ fork}
     · exact edge ▸ BlockKeeps.refl _
   · split at edge
     · obtain ⟨run, rfl⟩ := processPendingDeposits_applied edge
-      -- Each deposit applied keeps the slot and activity, and so do the writes after them.
+      -- Each deposit applied keeps the slot and the activity, and so do the writes after them.
       exact (foldlM_ok_invariant (BlockKeeps a)
         (fun _ _ _ prior applied => prior.trans (blockKeeps_applyPendingDeposit applied))
         (BlockKeeps.refl _) run.applies).trans BlockKeeps.of_validators

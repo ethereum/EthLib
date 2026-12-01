@@ -627,7 +627,7 @@ private theorem processPendingDeposits {electra : .pectra ≤ fork}
     (ok : Consensus.processPendingDeposits config checks state electra = .ok after) :
     SameSyncCommittees state after := by
   obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
-  -- Each deposit applied keeps the sync committees, and the writes after them touch none.
+  -- Each deposit applied keeps the sync committees, and the writes after them touch neither.
   exact (foldlM_ok_invariant (SameSyncCommittees state)
     (fun _ _ _ prior step => prior.trans (applyPendingDeposit step)) (.refl _) run.applies :)
 
