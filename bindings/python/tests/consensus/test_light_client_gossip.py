@@ -138,6 +138,25 @@ def test_full_node_waits_for_the_sync_message_deadline(case):
 
 
 @pytest.mark.parametrize(
+    "offset,expected",
+    [
+        pytest.param(1, EARLY, id="next-slot-start-overflows"),
+        pytest.param(1 - DUE_MS, EARLY, id="current-slot-deadline-overflows"),
+        pytest.param(-DUE_MS, VALID, id="current-slot-deadline-fits"),
+    ],
+)
+def test_full_node_signature_slot_at_clock_limit(case, offset, expected):
+    first = case.updates[0]
+    limit = 2**64 - 1
+    # Shift genesis so the signature slot starts at the given offset from the clock limit.
+    genesis = limit + offset - case.slots[0] * SLOT_MS
+    messages = [(FINALITY, limit - DISPARITY_MS, finality(first), first)]
+    assert consensus.light_client_gossip_full_node(
+        "minimal", "altair", genesis, messages, case.config
+    ) == [expected]
+
+
+@pytest.mark.parametrize(
     "topic,project,expected",
     [
         (FINALITY, finality, EARLY),
