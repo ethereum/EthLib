@@ -17,7 +17,8 @@ Not yet released.
 - In Lean, `EthLib.Execution.Evm.callStepWithCharges` gives the step of a CALL-family instruction with its charges as an `EthLib.Execution.Evm.CallCharge`, and `EthLib.Execution.Evm.stepWithCharges` gives the step of a frame with them.
   `callStepWithCharges_ok` (`Execution/Proofs/Evm/Call/Charges.lean`) ties each field to the accesses, payment and finish of the step, and a halting call gives no charges.
   `stepWithCharges_charge` (`Execution/Proofs/Evm/Interpreter.lean`) shows that charges come only from a CALL-family opcode, through its charged call step.
-  `stepWithCharges_result` shows that dropping the charges gives the plain step, and `callStep_eq` and `payCall_eq` state the plain call step and its payment directly.
+  `stepWithCharges_result` in the same module as the charges shows that dropping them gives the plain step.
+  `callStep_eq` and `payCall_eq` state the plain call step and its payment directly.
 
 - In Lean, `EthLib.Consensus.Store.getAncestor_ok_induction` (`Consensus/Proofs/ForkChoice/Store.lean`) is an eliminator over successful ancestor walks, with only the two successful steps as cases.
   The eight inductions over a successful walk in `Store.lean`, `Ghost.lean`, `SharedAncestry.lean` and `BlockRuns.lean` now use it.
@@ -1553,6 +1554,8 @@ Not yet released.
 - In Lean, the step of a frame and the step of a call now run through shared cores that also give the charges of a call.
   A proof that unfolds `EthLib.Execution.Evm.step` also unfolds `EthLib.Execution.Evm.stepWith`.
   A proof that unfolds `callStep`, `payCall` or `finishCall` rewrites with `callStep_eq` or `payCall_eq`, or also unfolds `finishCallUsing`.
+  A proof that unfolds `messageCallGas`, `callInstruction` or `accessDelegation` also unfolds `messageCallGasUsing`, `callInstructionFor` or `bindDelegation`.
+  `callExtraGas` now names `callNewAccountExecutionGas`.
 
 - In Lean, `Transactions.TransactionOutput` records how the refund counter compares with its cap, before the call data floor, as a `Transactions.Refund`.
   Supply the new `refund` field when constructing it.

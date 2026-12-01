@@ -135,17 +135,6 @@ private theorem bindDelegation_eq {α : Type} (next : Callee → Evm fork Meter 
   intro code
   split <;> simp only [bind_assoc, pure_bind]
 
-private theorem map_bindDelegation {α β : Type} (f : α → β)
-    (next : Callee → Evm fork Meter → Bool → Except EvmError α)
-    (evm : Evm fork Meter) (address : Address) (known : Nat) :
-    f <$> bindDelegation next evm address known =
-      bindDelegation (fun callee frame cold => f <$> next callee frame cold)
-        evm address known := by
-  simp only [bindDelegation, map_bind]
-  apply bind_congr
-  intro code
-  split <;> simp only [map_bind]
-
 /-- The frame after a call that runs no message: it gets back `gas` and `reservoir`, and pushes 0.
 
 The return data is empty. -/
@@ -346,19 +335,6 @@ def finishCall (kind : CallKind) (call : CallOperands) (callee : Callee)
     Except EvmError (StepResult fork Meter) :=
   finishCallUsing (fun _ result => result) kind call callee subCall newAccount expandBy evm
 
-private theorem map_finishCallUsing {α β : Type} (f : α → β)
-    (next : Nat → Except EvmError (StepResult fork Meter) → Except EvmError α)
-    (kind : CallKind) (call : CallOperands) (callee : Callee)
-    (subCall newAccount expandBy : Nat) (evm : Evm fork Meter) :
-    f <$> finishCallUsing next kind call callee subCall newAccount expandBy evm =
-      finishCallUsing (fun reservoir outcome => f <$> next reservoir outcome) kind call callee
-        subCall newAccount expandBy evm := by
-  unfold finishCallUsing
-  split
-  · rfl
-  dsimp only
-  split <;> rfl
-
 /-- Pay the call charges and pass the execution grant, stipend, and paying frame to `next`. -/
 @[inline] def payCallUsing {α : Type}
     (next : Nat → Nat → Evm fork Meter → Except EvmError α)
@@ -429,16 +405,6 @@ private theorem payCallUsing_eq {α : Type} (next : Nat → Evm fork Meter → E
   unfold payCall payCallUsing
   split <;> simp only [messageCallGasUsing, bind_assoc, pure_bind]
 
-private theorem map_payCallUsing {α β : Type} (f : α → β)
-    (next : Nat → Nat → Evm fork Meter → Except EvmError α)
-    (kind : CallKind) (call : CallOperands) (memoryCost extraGas newAccount : Nat)
-    (evm : Evm fork Meter) :
-    f <$> payCallUsing next kind call memoryCost extraGas newAccount evm =
-      payCallUsing (fun grant stipend frame => f <$> next grant stipend frame)
-        kind call memoryCost extraGas newAccount evm := by
-  unfold payCallUsing
-  split <;> simp only [messageCallGasUsing, map_bind]
-
 /-- The charges of a CALL-family step that starts a child or returns the grant. -/
 structure CallCharge where
   /-- The charge for access to the target address. -/
@@ -461,7 +427,7 @@ structure CallCharge where
   stipend : Nat
   /-- The reservoir returned with the grant, when the balance or the depth stops the child.
 
-  It is none when a child runs, and 0 before Glamsterdam. -/
+  It is none when a child runs. -/
   returnedReservoir : Option Nat
 
 /-- Step a call, with a handler for the halt and one for the outcome of a paid call. -/
@@ -536,14 +502,6 @@ def callStep (kind : CallKind) (evm : Evm fork Meter) :
     Except EvmError (StepResult fork Meter) :=
   callStepUsing .next (fun outcome _ => outcome) kind evm
 
-private theorem map_keepReads {α β : Type} (f : α → β) (evm : Evm fork Meter)
-    (halted : Evm fork Meter → α) (rest : Except EvmError α) :
-    f <$> keepReads evm halted rest = keepReads evm (f ∘ halted) (f <$> rest) := by
-  cases rest with
-  | ok result => rfl
-  | error e =>
-    cases h : e.aborts <;> simp [keepReads, h, Functor.map, Except.map]
-
 /-- A call pops its operands, accesses the address and a delegate, pays, then finishes. -/
 theorem callStep_eq (kind : CallKind) (evm : Evm fork Meter) : callStep kind evm = (do
     let (call, evm) ← popCallOperands kind evm
@@ -583,32 +541,6 @@ theorem callStep_eq (kind : CallKind) (evm : Evm fork Meter) : callStep kind evm
         [(call.inputStart, call.inputSize), (call.outputStart, call.outputSize)]).expandBy)
     _ _ _ _ _ _
 
-private theorem callStepWithCharges_fst (kind : CallKind) (evm : Evm fork Meter) :
-    Prod.fst <$> callStepWithCharges kind evm = callStep kind evm := by
-  unfold callStepWithCharges callStep callStepUsing
-  rw [map_bind]
-  apply bind_congr
-  rintro ⟨call, frame⟩
-  dsimp only
-  simp only [apply_ite]
-  split
-  · rfl
-  rw [map_bind]
-  apply bind_congr
-  intro _
-  rw [map_keepReads, map_bindDelegation]
-  congr 1
-  apply congrArg (fun next => bindDelegation next _ _ _)
-  funext callee frame delegateCold
-  rw [map_keepReads, map_payCallUsing]
-  congr 1
-  apply congrArg (fun next => payCallUsing next _ _ _ _ _ _)
-  funext grant stipend frame
-  rw [map_finishCallUsing]
-  apply congrArg (fun next => finishCallUsing next _ _ _ _ _ _ _)
-  funext reservoir outcome
-  simp only [← comp_map, Function.comp_def, id_map']
-
 /-- Dispatch the CALL family at the forks that define each instruction. -/
 @[inline] def callInstructionFor {α : Type} (run : CallKind → α) (fork : Fork) : Op → Option α
   -- `0xf1` CALL, `0xf2` CALLCODE, `0xf4` DELEGATECALL of EIP-7 and `0xfa` STATICCALL of EIP-214.
@@ -629,18 +561,6 @@ def callInstruction (fork : Fork) :
 def callInstructionWithCharges (fork : Fork) :
     Op → Option (Evm fork Meter → Except EvmError (StepResult fork Meter × Option CallCharge)) :=
   callInstructionFor callStepWithCharges fork
-
-/-- Erasing a CALL-family instruction's evidence gives the same instruction. -/
-theorem callInstructionWithCharges_eq (fork : Fork) (op : Op) :
-    (callInstructionWithCharges (Meter := Meter) fork op).map
-      (fun run evm => (run evm).map Prod.fst) = callInstruction fork op := by
-  have equivalent (kind : CallKind) :
-      (fun evm => (callStepWithCharges kind evm).map Prod.fst) =
-        callStep (Meter := Meter) (fork := fork) kind :=
-    funext (callStepWithCharges_fst kind)
-  cases op <;> simp only [callInstructionWithCharges, callInstruction, callInstructionFor,
-    Option.map_some, equivalent]
-  all_goals first | rfl | (split <;> simp only [Option.map_some, Option.map_none, equivalent])
 
 /-! ## Each call lowers the measure of the frame
 

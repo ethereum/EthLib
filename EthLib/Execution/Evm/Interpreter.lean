@@ -87,33 +87,6 @@ where
       | .error e => (.error e, none))
     <|> (createInstruction fork op).map (fun run frame => (run frame, none))
 
-/-- Dropping charge evidence gives the ordinary step result. -/
-theorem stepWithCharges_result (fork : Fork) (evm : Evm fork Meter) :
-    (stepWithCharges fork evm).1 = step fork evm := by
-  unfold stepWithCharges step stepWith
-  split
-  · dsimp only
-    split
-    · rfl
-    · rename_i op _
-      split
-      · rfl
-      · unfold stepWithCharges.message messageInstruction
-        have hc := callInstructionWithCharges_eq (Meter := Meter) fork op
-        cases h : callInstructionWithCharges (Meter := Meter) fork op with
-        | none =>
-          simp only [h, Option.map_none] at hc
-          rw [← hc]
-          cases createInstruction (Meter := Meter) fork op <;> rfl
-        | some run =>
-          simp only [h, Option.map_some] at hc
-          rw [← hc]
-          show ((match run evm with
-            | .ok (result, charge) => (.ok result, charge)
-            | .error e => (.error e, none)) : StepOutcome fork Meter).1 = (run evm).map Prod.fst
-          cases run evm <;> rfl
-  · rfl
-
 /-- A choice among two instructions gives one of them. -/
 theorem orElse_eq_some {α : Type} {a b : Option α} {x : α}
     (h : (a <|> b) = some x) : a = some x ∨ b = some x := by
