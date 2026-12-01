@@ -94,7 +94,7 @@ private theorem BalanceDown.foldlM {index : Nat} {α ε : Type}
     {step : BeaconState preset fork → α → Except ε (BeaconState preset fork)}
     (each : ∀ s x t, step s x = .ok t → BalanceDown index s t) {items : List α}
     (computed : items.foldlM step state = .ok after) : BalanceDown index state after :=
-  (foldlM_ok_steps (BalanceDown index) (BalanceDown.refl index) BalanceDown.trans each computed).1
+  foldlM_ok_rel (BalanceDown index) (BalanceDown.refl index) BalanceDown.trans each computed
 
 /-- Lowering a balance keeps every balance from rising. -/
 private theorem down_decreaseBalance {position : ValidatorIndex} {delta : Gwei}
@@ -308,7 +308,7 @@ private theorem BlockFixed.foldlM {α ε : Type}
     {step : BeaconState preset fork → α → Except ε (BeaconState preset fork)}
     (each : ∀ s x t, step s x = .ok t → BlockFixed s t) {items : List α}
     (computed : items.foldlM step state = .ok after) : BlockFixed state after :=
-  (foldlM_ok_steps BlockFixed BlockFixed.refl BlockFixed.trans each computed).1
+  foldlM_ok_rel BlockFixed BlockFixed.refl BlockFixed.trans each computed
 
 /-- A step writes a score only as a zero: each score after it was there before, or is zero. -/
 private def ScoreZero (state after : BeaconState preset fork) : Prop :=
@@ -360,7 +360,7 @@ private theorem FixedZ.foldlM {α ε : Type}
     {step : BeaconState preset fork → α → Except ε (BeaconState preset fork)}
     (each : ∀ s x t, step s x = .ok t → FixedZ s t) {items : List α}
     (computed : items.foldlM step state = .ok after) : FixedZ state after :=
-  (foldlM_ok_steps FixedZ FixedZ.refl FixedZ.trans each computed).1
+  foldlM_ok_rel FixedZ FixedZ.refl FixedZ.trans each computed
 
 /-- A write to a validator keeps the fields. -/
 private theorem fixed_setValidator {index : ValidatorIndex} {validator : Validator}
@@ -933,7 +933,7 @@ private theorem kept_foldlM {index : Nat} {α ε : Type}
     {step : BeaconState preset fork → α → Except ε (BeaconState preset fork)}
     (each : ∀ s x t, step s x = .ok t → Kept index s t) {items : List α}
     (computed : items.foldlM step state = .ok after) : Kept index state after :=
-  (foldlM_ok_steps (Kept index) (Kept.refl index) Kept.trans each computed).1
+  foldlM_ok_rel (Kept index) (Kept.refl index) Kept.trans each computed
 
 /-- The requests of the execution layer keep a balance from rising. -/
 private theorem kept_processExecutionRequests {body : BeaconBlockBody preset fork}
@@ -1630,12 +1630,12 @@ theorem processOperations_proposer
         rw [processPayloadAttestation_eq ok]
         exact Steady.refl _) computed
   have steady : Steady state after :=
-    (foldlM_ok_steps Steady Steady.refl Steady.trans
-      (fun _ _ _ ok => steady_processProposerSlashing ok) proposersOk).1.trans <|
-    (foldlM_ok_steps Steady Steady.refl Steady.trans
-      (fun _ _ _ ok => steady_processAttesterSlashing ok) attestersOk).1.trans <|
-    (foldlM_ok_steps Steady Steady.refl Steady.trans
-      (fun _ _ _ ok => steady_processAttestation ok) attestedOk).1.trans rest
+    (foldlM_ok_rel Steady Steady.refl Steady.trans
+      (fun _ _ _ ok => steady_processProposerSlashing ok) proposersOk).trans <|
+    (foldlM_ok_rel Steady Steady.refl Steady.trans
+      (fun _ _ _ ok => steady_processAttesterSlashing ok) attestersOk).trans <|
+    (foldlM_ok_rel Steady Steady.refl Steady.trans
+      (fun _ _ _ ok => steady_processAttestation ok) attestedOk).trans rest
   exact ⟨Steady.proposer apart steady, steady.1.2.2⟩
 
 /-- The steps of a block before its operations end at a state whose proposer is that of the block.

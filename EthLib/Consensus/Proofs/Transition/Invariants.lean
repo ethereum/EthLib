@@ -1474,17 +1474,17 @@ theorem processParentExecutionPayload_step_of
   · exact refl _
   · exact trans (keep (frame_settleParentPayment settledOk)
         (by rw [settleParentPayment_eq settledOk])) <|
-      trans (foldlM_ok_steps step refl trans (fun _ _ _ ok => keep
-        (frame_processDepositRequest ok) (processDepositRequest_ok ok).2.1) depositsOk).1 <|
-      trans (foldlM_ok_steps step refl trans (fun _ _ _ ok => withdrawal ok) withdrawalsOk).1 <|
-      trans (foldlM_ok_steps step refl trans (fun _ _ _ ok => consolidation ok)
-        consolidationsOk).1 <|
-      trans (foldlM_ok_steps step refl trans (fun _ _ _ ok => keep
+      trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => keep
+        (frame_processDepositRequest ok) (processDepositRequest_ok ok).2.1) depositsOk) <|
+      trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => withdrawal ok) withdrawalsOk) <|
+      trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => consolidation ok)
+        consolidationsOk) <|
+      trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => keep
         (frame_processBuilderDepositRequest ok)
-        (by obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok; rfl)) buildersOk).1 <|
-      trans (foldlM_ok_steps step refl trans (fun _ _ _ ok => keep
+        (by obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok; rfl)) buildersOk) <|
+      trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => keep
         (frame_processBuilderExitRequest ok)
-        (by obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders ok; rfl)) exitsOk).1
+        (by obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders ok; rfl)) exitsOk)
         (keep (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl)
 
 theorem frame_processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
@@ -1626,7 +1626,7 @@ theorem processOperations_folds_of
   have folds {α : Type} {f : BeaconState preset fork → α → Except TransitionError _}
       (each : ∀ s x t, f s x = .ok t → step s t) {items : List α} {s t : BeaconState preset fork}
       (ok : items.foldlM f s = .ok t) : step s t :=
-    (foldlM_ok_steps step refl trans each ok).1
+    foldlM_ok_rel step refl trans each ok
   unfold processOperations at computed
   split at computed
   · rename_i gloas
@@ -1702,8 +1702,8 @@ theorem processOperations_split_of
   obtain ⟨_, first, last, proposersOk, attestersOk, attestedOk, tail⟩ :=
     processOperations_folds computed
   exact ⟨first, last,
-    trans (foldlM_ok_steps step refl trans (fun _ _ _ ok => proposer ok) proposersOk).1
-      (foldlM_ok_steps step refl trans (fun _ _ _ ok => attester ok) attestersOk).1,
+    trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => proposer ok) proposersOk)
+      (foldlM_ok_rel step refl trans (fun _ _ _ ok => attester ok) attestersOk),
     attestedOk, tail⟩
 
 /-- The operations of a block are a block frame, its attestations in order, then a block frame. -/

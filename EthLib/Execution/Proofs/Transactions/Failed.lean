@@ -110,26 +110,19 @@ theorem createdAccounts_applyAuthorization {chainId : Nat} {done done' : Delegat
 theorem nonceLe_foldlM_applyAuthorization {chainId : Nat} :
     ∀ {auths : List Authorization} {start done : Delegations Meter},
       auths.foldlM (applyAuthorization fork chainId) start = .ok done →
-      NonceLe start.state done.state
-  | [], _, _, h => by
-    cases h
-    exact NonceLe.refl _
-  | _ :: _, _, _, h => by
-    obtain ⟨next, hnext, h⟩ := bind_ok_iff.mp h
-    exact (nonceLe_applyAuthorization hnext).trans (nonceLe_foldlM_applyAuthorization h)
+      NonceLe start.state done.state :=
+  fun {_ _ _} => foldlM_ok_rel (fun a b : Delegations Meter => NonceLe a.state b.state)
+    (fun _ => NonceLe.refl _) NonceLe.trans (fun _ _ _ h => nonceLe_applyAuthorization h)
 
 /-- Authorizations that succeed keep the created accounts. -/
 theorem createdAccounts_foldlM_applyAuthorization {chainId : Nat} :
     ∀ {auths : List Authorization} {start done : Delegations Meter},
       auths.foldlM (applyAuthorization fork chainId) start = .ok done →
-      done.state.createdAccounts = start.state.createdAccounts
-  | [], _, _, h => by
-    cases h
-    rfl
-  | _ :: _, _, _, h => by
-    obtain ⟨next, hnext, h⟩ := bind_ok_iff.mp h
-    exact (createdAccounts_foldlM_applyAuthorization h).trans
-      (createdAccounts_applyAuthorization hnext)
+      done.state.createdAccounts = start.state.createdAccounts :=
+  fun {_ _ _} => foldlM_ok_rel (fun a b : Delegations Meter =>
+      b.state.createdAccounts = a.state.createdAccounts)
+    (fun _ => rfl) (fun one two => two.trans one)
+    (fun _ _ _ h => createdAccounts_applyAuthorization h)
 
 /-! ## The frame -/
 
