@@ -163,7 +163,7 @@ theorem keptOrWiped_settleGas {env : BlockEnvironment fork} {state settled : Sta
     split at hc
     · exact keptOrWiped_createEther hc
     · cases hc
-  unfold settleGas at h
+  unfold settleGas settleGasWith at h
   obtain ⟨mid, h1, h⟩ := bind_ok_iff.mp h
   obtain ⟨paid, h2, h⟩ := bind_ok_iff.mp h
   cases h
@@ -260,7 +260,7 @@ theorem keptOrWipedEmpty_settleGas {env : BlockEnvironment fork}
     split at hc
     · exact keptOrWipedEmpty_createEther hc
     · cases hc
-  unfold settleGas at h
+  unfold settleGas settleGasWith at h
   obtain ⟨mid, h1, h⟩ := bind_ok_iff.mp h
   obtain ⟨paid, h2, h⟩ := bind_ok_iff.mp h
   cases h
@@ -313,7 +313,7 @@ theorem readsLe_settleGas {env : BlockEnvironment fork} {state settled : State.T
     {lifted : LiftedRules}
     (h : settleGas env state sender tx gasLeft refundCounter lifted = .ok (settled, gasUsed)) :
     state.ReadsLe settled := by
-  unfold settleGas at h
+  unfold settleGas settleGasWith at h
   obtain ⟨mid, h1, h⟩ := bind_ok_iff.mp h
   obtain ⟨paid, h2, h⟩ := bind_ok_iff.mp h
   cases h

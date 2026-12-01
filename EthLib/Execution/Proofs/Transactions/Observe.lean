@@ -86,7 +86,7 @@ theorem runTransactionWith_modify [LawfulGasMeter Meter] {fork : Fork}
   refine congrArg _ (funext fun message => ?_)
   refine fst_bind_of (fun s => processMessageCallWith_modify record _ _ _ _ _ _ s) ?_ s
   intro output s
-  simp only [fst_liftExcept_bind]
+  simp only [fst_liftExcept_bind, bind_settleGasWith_id]
   refine congrArg _ (funext fun ⟨state, gasUsed⟩ => ?_)
   rfl
 
