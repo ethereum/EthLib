@@ -102,16 +102,10 @@ The report itself also prints the number of rules at each fork.
 ### Budgets of the hash-based signature theorems
 
 The eleven theorems in the table below bound the probability of a strong forgery against leanXMSS or leanSPHINCS by a number over `2^127`.
-That number is a budget `q` of oracle calls plus a charge for the rest.
-The theorem for `N` keys multiplies that sum by `N`.
-The theorems differ in which calls `q` counts.
-In two of them, `q` counts every hash call of the game: key generation, each signing request, the adversary's queries and the final verification.
-In the other nine, `q` counts only the adversary's own calls.
-Four of those charge each algorithm of the scheme a bound on its calls, except that `unforgeable_capped` charges the counter searches past `2^22` apart.
-The other five charge a fixed slack.
-Four of the slacks and the charge of `unforgeable_capped` also hold terms that are not hash calls.
-They are the guesses of the seed in leanXMSS, the step to a uniform permutation, and the counter searches past `2^22`.
-The table lists what the main unforgeability theorems charge, and the sections [XMSS](#xmss) and [leanSPHINCS](#leansphincs) give the proofs.
+They differ in which calls their budget `q` counts, and in what the bound adds for the rest.
+Two of them count every hash call of the game in `q`: key generation, each signing request, the adversary's queries and the final verification.
+The other nine count in `q` only the adversary's own calls.
+The table gives both for each theorem, and the sections [XMSS](#xmss) and [leanSPHINCS](#leansphincs) give the proofs.
 It leaves out the corollaries `advantage_le_lifetime` and `stronglyUnforgeable_randomPermutationModel_two_pow_ten` of leanXMSS, and `stronglyUnforgeable_randomPermutationModel_two_pow_nineteen` of leanSPHINCS.
 It also leaves out `advantage_le_capped`, the general form for every cap `T`.
 `unforgeable_capped` is its case `T = 2^22`, with the term of the long searches bounded by `2^-127` (`longSearches_le`).
