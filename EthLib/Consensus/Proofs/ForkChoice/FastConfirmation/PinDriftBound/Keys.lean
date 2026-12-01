@@ -376,8 +376,7 @@ private theorem effective_floor_slot {f : Fork} {s t : BeaconState preset f}
   simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
   obtain ⟨next, _, cached, cache, advanced, advance, rfl⟩ := ok
   obtain ⟨_, rfl⟩ := processSlot_ok cache
-  unfold epochIfLast at advance
-  split at advance
+  obtain ⟨_, advance⟩ | ⟨_, rfl⟩ := epochIfLast_cases advance
   · obtain ⟨before, after, kept, updated, validators, balances⟩ := balanceDrift_epoch advance
     have insideTail : i < advanced.validators.data.size := Nat.lt_of_lt_of_le inside life
     have insideBefore : i < before.validators.data.size := by
@@ -395,8 +394,7 @@ private theorem effective_floor_slot {f : Fork} {s t : BeaconState preset f}
         exact reach') prior
       (fun v read => cap v (by rw [validators]; exact read))
     simpa only [effectiveAt, validators] using bound
-  · cases advance
-    exact previous
+  · exact previous
 
 /-- The update of the effective balances keeps an upper bound on the effective balance of a key. -/
 private theorem effective_ceiling_update {f : Fork} {s t : BeaconState preset f}
@@ -467,15 +465,7 @@ private theorem effective_ceiling_slot {f : Fork} {s t : BeaconState preset f}
   obtain ⟨next, cached, epoched, sum, cache, edge, rfl⟩ := advanceSlot_ok ok
   obtain ⟨_, rfl⟩ := processSlot_ok cache
   rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
-  have cases : ∀ c : BeaconState preset f, epochIfLast config checks next c = .ok epoched →
-      next % preset.SLOTS_PER_EPOCH = 0 ∧ processEpoch config checks c = .ok epoched ∨
-      next % preset.SLOTS_PER_EPOCH ≠ 0 ∧ epoched = c := by
-    intro c edge
-    unfold epochIfLast at edge
-    split at edge
-    · exact .inl ⟨‹_›, edge⟩
-    · exact .inr ⟨‹_›, (Except.ok.inj edge).symm⟩
-  rcases cases _ edge with ⟨boundary, epoch⟩ | ⟨inner, rfl⟩
+  obtain ⟨boundary, epoch⟩ | ⟨inner, rfl⟩ := epochIfLast_cases edge
   · obtain ⟨before, after, kept, updated, validators, balances⟩ := balanceDrift_epoch epoch
     have insideTail : i < epoched.validators.data.size := by
       have := (registryLifecycle_advanceSlot ok).size_le
@@ -2291,9 +2281,8 @@ private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
   obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
   have shapeCached : Shape (queueX x electra) (getCurrentEpoch x.state) n cached := by
     rw [cachedEq]; exact shape
-  by_cases boundary : next % preset.SLOTS_PER_EPOCH = 0
-  · simp only [epochIfLast, boundary, ↓reduceIte] at epochOk
-    obtain ⟨middle, updated, recorded, recordOk, updatedOk, -, balances, cutOk⟩ :=
+  obtain ⟨boundary, epochOk⟩ | ⟨boundary, rfl⟩ := epochIfLast_cases epochOk
+  · obtain ⟨middle, updated, recorded, recordOk, updatedOk, -, balances, cutOk⟩ :=
       epochBalanceReplay_result_before cached epoched beforeFork epochOk
     obtain ⟨reset, deposited, ⟨stages, rewardEvents, limit, rewardReplay, _⟩, depositedOk,
       consolidatedOk, recordedEq⟩ := funding_epoch_site cutOk recordOk
@@ -2384,9 +2373,7 @@ private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
       simp only [List.append_assoc, List.filter_append, f1, f2]
       simpa [List.filter_cons, creditedAt, PinDrift.Internal.keyCredit, actualBalanceAt] using
         credits T
-  · simp only [epochIfLast, boundary, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at epochOk
-    subst epochOk
-    refine ⟨0, ?_, fun {events} replayed T => ?_⟩
+  · refine ⟨0, ?_, fun {events} replayed T => ?_⟩
     · have shapeAdvanced : Shape (queueX x electra) (getCurrentEpoch x.state) (n + 0)
           advanced := by
         rw [← afterEq]
@@ -2867,11 +2854,9 @@ private theorem ExitFarFrom.of_chainStep {a b : ForkedBeaconState preset}
     obtain ⟨next, cached, epoched, _, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok slotOk
     obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
     have atEpoched : ExitFarFrom a.state.validators.data.size epoched := by
-      unfold epochIfLast at epochedOk
-      split at epochedOk
+      obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
       · exact ExitFarFrom.of_epoch electra epochedOk (by rw [cachedEq])
-      · cases epochedOk
-        exact .of_size (by rw [cachedEq])
+      · exact .of_size (by rw [cachedEq])
     have atAdvanced : ExitFarFrom a.state.validators.data.size { epoched with slot := next } :=
       atEpoched.of_data rfl
     exact (processUpgrades_induction (config := config) (checks := checks)

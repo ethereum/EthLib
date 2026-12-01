@@ -1872,9 +1872,8 @@ private theorem intervalLoss_step_deposit_epoch {x y : ForkedBeaconState preset}
     have advanceCopy := advanceOk
     simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at advanceCopy
     obtain ⟨next, nextOk, cached, cachedOk, epoched, epochOk, afterEq⟩ := advanceCopy
-    by_cases boundary : next % preset.SLOTS_PER_EPOCH = 0
-    · simp only [epochIfLast, boundary, ↓reduceIte] at epochOk
-      obtain ⟨middle, updated, recorded, recordOk, _⟩ :=
+    obtain ⟨boundary, epochOk⟩ | ⟨boundary, _⟩ := epochIfLast_cases epochOk
+    · obtain ⟨middle, updated, recorded, recordOk, _⟩ :=
         epochBalanceReplay_result cached epoched before epochOk
       have eventEq := Except.ok.inj (replayed.symm.trans
         (Step.balanceEvents_epoch_slot ok cachedOk nextOk boundary recordOk advanceOk crossingOk))

@@ -1043,10 +1043,8 @@ private theorem finalized_advance_bound {state after : BeaconState preset fork} 
       after.finalizedCheckpoint.epoch.toNat + 2 ≤ (getCurrentEpoch after).toNat := by
   obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok advanced
   have frame := frame_processSlot cachedOk
-  unfold epochIfLast at epochedOk
-  split at epochedOk
-  · rename_i boundary
-    -- Crossing the boundary adds the second epoch of age to the pull-up bound.
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochedOk
+  · -- Crossing the boundary adds the second epoch of age to the pull-up bound.
     obtain ⟨justified, pulled, rest⟩ := processEpoch_frame epochedOk
     have cachedBound : cached.finalizedCheckpoint.epoch.toNat ≤ base ∨
         cached.finalizedCheckpoint.epoch.toNat + 2 ≤ (getCurrentEpoch cached).toNat := by
@@ -1056,9 +1054,7 @@ private theorem finalized_advance_bound {state after : BeaconState preset fork} 
     rw [rest.toFrame.finalized]
     simp only [getCurrentEpoch_toNat, frame.slot] at bound' ⊢
     omega
-  · rename_i inside
-    cases Except.ok.inj epochedOk
-    have step := nextSlot_epoch_of_inside sum inside
+  · have step := nextSlot_epoch_of_inside sum inside
     simp only [getCurrentEpoch_toNat] at bound ⊢
     rw [frame.finalized, step]
     exact bound

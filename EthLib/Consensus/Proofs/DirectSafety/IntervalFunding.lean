@@ -1783,9 +1783,8 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_slot {x y : ForkedBeaconState
   simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at advanceCopy
   obtain ⟨next, nextOk, cached, cachedOk, epoched, epochOk, afterEq⟩ := advanceCopy
   refine ⟨advanced, cached, crossings, advanceOk, upgrades, cachedOk, crossingOk, ?_⟩
-  by_cases last : next % preset.SLOTS_PER_EPOCH = 0
-  · simp only [epochIfLast, last, ↓reduceIte] at epochOk
-    obtain ⟨middle, updated, recorded, recordOk, updatedOk, validators, balances, cutOk⟩ :=
+  obtain ⟨last, epochOk⟩ | ⟨last, rfl⟩ := epochIfLast_cases epochOk
+  · obtain ⟨middle, updated, recorded, recordOk, updatedOk, validators, balances, cutOk⟩ :=
       epochBalanceReplay_result_before cached epoched before epochOk
     refine .inr ⟨middle, updated, recorded, recordOk, updatedOk, ?_, ?_, Except.ok.inj
       (replayed.symm.trans (Step.balanceEvents_epoch_slot ok cachedOk nextOk last recordOk
@@ -1797,8 +1796,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_slot {x y : ForkedBeaconState
     · exact (Uint64.addChecked_ok_iff.mp (mapError_ok_iff.mp
         (liftAccessor_ok.mp nextOk))).2
     · rw [← afterEq]
-  · simp only [epochIfLast, last, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at epochOk
-    refine .inl ⟨by rw [← afterEq, ← epochOk], ?_⟩
+  · refine .inl ⟨by rw [← afterEq], ?_⟩
     simpa [Step.balanceEvents, cachedOk, nextOk, last, advanceOk, crossingOk,
       pure, Except.pure, bind, Except.bind] using replayed.symm
 
@@ -1820,9 +1818,8 @@ private theorem stepBalanceEvents_bounded {x y : ForkedBeaconState preset}
     simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at advanceCopy
     obtain ⟨next, nextOk, cached, cachedOk, epoched, epochOk, _⟩ := advanceCopy
     have cachedMatch := (frame_processSlot cachedOk).balancesMatch matched
-    by_cases last : next % preset.SLOTS_PER_EPOCH = 0
-    · simp only [epochIfLast, last, ↓reduceIte] at epochOk
-      obtain ⟨middle, updated, events, replay, _⟩ :=
+    obtain ⟨last, epochOk⟩ | ⟨last, _⟩ := epochIfLast_cases epochOk
+    · obtain ⟨middle, updated, events, replay, _⟩ :=
         epochBalanceReplay_result cached epoched before epochOk
       refine ⟨events ++ crossings, ?_,
         eventsBounded_append (epochBalanceReplay_bounded cachedMatch before replay) crossingBound⟩
@@ -1870,9 +1867,8 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_ok {x y : ForkedBeaconState p
     have advanceCopy := advanceOk
     simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at advanceCopy
     obtain ⟨next, nextOk, cached, cachedOk, epoched, epochOk, _⟩ := advanceCopy
-    by_cases last : next % preset.SLOTS_PER_EPOCH = 0
-    · simp only [epochIfLast, last, ↓reduceIte] at epochOk
-      obtain ⟨_, _, added, replay, _⟩ := epochBalanceReplay_result cached epoched before epochOk
+    obtain ⟨last, epochOk⟩ | ⟨last, _⟩ := epochIfLast_cases epochOk
+    · obtain ⟨_, _, added, replay, _⟩ := epochBalanceReplay_result cached epoched before epochOk
       exact ⟨added ++ crossings, by simp only [Step.balanceEvents, cachedOk, nextOk, last,
         ↓reduceIte, replay, advanceOk, crossingOk, bind, Except.bind, pure, Except.pure]⟩
     · exact ⟨[] ++ crossings, by simp only [Step.balanceEvents, cachedOk, nextOk, last,
@@ -4179,9 +4175,8 @@ private theorem funding_step_capacity_rate {x y : ForkedBeaconState preset}
       rw [carryUpgrade]
       subst advanced
       rfl
-    by_cases last : next % preset.SLOTS_PER_EPOCH = 0
-    · simp only [epochIfLast, last, ↓reduceIte] at epochOk
-      obtain ⟨middle, updated, added, replay, _⟩ :=
+    obtain ⟨last, epochOk⟩ | ⟨last, rfl⟩ := epochIfLast_cases epochOk
+    · obtain ⟨middle, updated, added, replay, _⟩ :=
         epochBalanceReplay_result cached epoched before epochOk
       simp only [Step.balanceEvents, cachedOk, nextOk, last, ↓reduceIte,
         replay, advanceOk, crossingOk, bind, Except.bind, pure, Except.pure,
@@ -4211,9 +4206,7 @@ private theorem funding_step_capacity_rate {x y : ForkedBeaconState preset}
       · have zero := funding_epoch_early (Nat.lt_of_not_le electra) cachedMatch replay
         simp only [fundingCarry, electra, ↓reduceDIte, zero, Nat.zero_add]
         exact Nat.zero_le _
-    · simp only [epochIfLast, last, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at epochOk
-      subst epoched
-      simp only [Step.balanceEvents, cachedOk, nextOk, last, ↓reduceIte,
+    · simp only [Step.balanceEvents, cachedOk, nextOk, last, ↓reduceIte,
         advanceOk, crossingOk, bind, Except.bind, pure, Except.pure,
         List.nil_append, Except.ok.injEq] at replayed
       subst events

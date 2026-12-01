@@ -56,12 +56,9 @@ private theorem advanceSlot_currentJustified_mono (holds : Invariant state)
   have frame := frame_processSlot cachedOk
   change state.currentJustifiedCheckpoint.epoch ≤ epoched.currentJustifiedCheckpoint.epoch
   rw [← frame.currentJustified]
-  unfold epochIfLast at epochedOk
-  split at epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
   · exact processEpoch_currentJustified_mono (frame.invariant holds) epochedOk
-  · simp only [pure, Except.pure, Except.ok.injEq] at epochedOk
-    rw [← epochedOk]
-    exact UInt64.le_refl _
+  · exact UInt64.le_refl _
 
 /-- Any number of slot steps cannot lower the current justified epoch of an invariant state. -/
 theorem advanceSlots_currentJustified_mono {count : Nat} (holds : Invariant state)
@@ -188,10 +185,8 @@ private theorem advanceSlot_keeps (holds : Invariant state) (below : FinalBelow 
       (getCurrentEpoch { s with slot := next }).toNat =
         next.toNat / preset.SLOTS_PER_EPOCH.toNat := by
     rw [getCurrentEpoch_toNat]
-  unfold epochIfLast at epochedOk
-  split at epochedOk
-  · rename_i boundary
-    obtain ⟨justified, justifiedOk, rest⟩ := processEpoch_frame epochedOk
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochedOk
+  · obtain ⟨justified, justifiedOk, rest⟩ := processEpoch_frame epochedOk
     obtain ⟨justifiedBelow, link⟩ :=
       justification_step (frame.invariant holds) cachedBelow cachedLinked justifiedOk
     have step := nextSlot_epoch_of_boundary sum boundary
@@ -214,14 +209,13 @@ private theorem advanceSlot_keeps (holds : Invariant state) (below : FinalBelow 
         intro set
         have := link set
         omega
-  · cases Except.ok.inj epochedOk
-    have step := nextSlot_epoch_of_inside sum ‹_›
+  · have step := nextSlot_epoch_of_inside sum inside
     have stateNat := getCurrentEpoch_toNat state
     refine ⟨cachedBelow, ?_⟩
     unfold BitLinked at cachedLinked ⊢
     rw [epochNat]
-    change _ ∨ (cached.justificationBits.bits[0] = true →
-      cached.currentJustifiedCheckpoint.epoch.toNat + 1 = _)
+    change _ ∨ (epoched.justificationBits.bits[0] = true →
+      epoched.currentJustifiedCheckpoint.epoch.toNat + 1 = _)
     rw [cachedEpoch] at cachedLinked
     rcases cachedLinked with early | link
     · left

@@ -117,11 +117,9 @@ private theorem assignedProposers_advanceSlot {fork : Fork} {s t : BeaconState p
     obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
     exact held.transfer (.of_data rfl) (fun late => ⟨late, rfl⟩)
   have epochedHeld : AssignedProposers epoched := by
-    unfold epochIfLast at epochedOk
-    split at epochedOk
+    obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
     · exact assignedProposers_processEpoch cachedHeld epochedOk
-    · simp only [pure, Except.pure, Except.ok.injEq] at epochedOk
-      exact epochedOk ▸ cachedHeld
+    · exact cachedHeld
   exact epochedHeld.transfer (.of_data rfl) (fun late => ⟨late, rfl⟩)
 
 private theorem assignedProposers_upgradeNext {pre : ForkedBeaconState preset}
