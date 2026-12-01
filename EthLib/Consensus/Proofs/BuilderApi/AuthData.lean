@@ -2,7 +2,7 @@ module
 
 public import EthLib.Consensus.BuilderApi.AuthData
 public import EthLib.Base.Proofs.Bytes
-import EthLib.Base.Proofs.Json.Number
+import EthLib.Base.Proofs.Digits
 
 /-!
 # Proofs: the default data of a builder from its URL
@@ -103,23 +103,6 @@ theorem parseHexGroup_hexGroup (g : UInt16) : parseHexGroup (hexGroup g) = some 
 
 /-! ## Decimal octets -/
 
-/-- The fold of the decimal octet reader is the core reader of decimal digits. -/
-private theorem foldl_decimal (l : List Char) (init : Nat) :
-    l.foldl (fun acc c => acc * 10 + (c.toNat - '0'.toNat)) init = Nat.ofDigitChars 10 l init := by
-  induction l generalizing init with
-  | nil => simp [Nat.ofDigitChars_nil]
-  | cons c l ih => rw [List.foldl_cons, Nat.ofDigitChars_cons, ih, Nat.mul_comm]
-
-/-- A decimal digit is the character of its value, which is below ten. -/
-private theorem exists_digitChar {c : Char} (digit : c.isDigit = true) :
-    ∃ d, d < 10 ∧ c = d.digitChar := by
-  have bounds := Char.isDigit_iff_toNat.mp digit
-  have zero : '0'.toNat = 48 := rfl
-  have nine : '9'.toNat = 57 := rfl
-  refine ⟨c.toNat - 48, by omega, Char.toNat_inj.mp ?_⟩
-  rw [Nat.toNat_digitChar_of_lt_ten (by omega)]
-  omega
-
 /-- The reader of a decimal octet accepts exactly the decimal form of a number up to 255. -/
 theorem parseDecOctet_eq_some_iff (cs : List Char) (n : Nat) :
     parseDecOctet cs = some n ↔ n ≤ 255 ∧ Nat.toDigits 10 n = cs := by
@@ -139,34 +122,9 @@ theorem parseDecOctet_eq_some_iff (cs : List Char) (n : Nat) :
     cases h
     refine ⟨hv, ?_⟩
     simp only [List.all_eq_true] at hall
-    obtain _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, rest⟩⟩⟩⟩ := cs
-    · simp at hlen
-    · obtain ⟨x, hx, rfl⟩ := exists_digitChar (hall a (by simp))
-      simp [Nat.toNat_digitChar_sub_48_of_lt_ten hx, Nat.toDigits_of_lt_base hx]
-    · obtain ⟨x, hx, rfl⟩ := exists_digitChar (hall a (by simp))
-      obtain ⟨y, hy, rfl⟩ := exists_digitChar (hall b (by simp))
-      simp at hlen
-      simp only [List.foldl_cons, List.foldl_nil, Char.reduceToNat,
-        Nat.toNat_digitChar_sub_48_of_lt_ten hx, Nat.toNat_digitChar_sub_48_of_lt_ten hy]
-      rw [Nat.toDigits_of_base_le (by decide) (by omega), Nat.toDigits_of_lt_base (by omega)]
-      rw [show (0 * 10 + x) * 10 + y = x * 10 + y by omega,
-        show (x * 10 + y) / 10 = x by omega, show (x * 10 + y) % 10 = y by omega]
-      rfl
-    · obtain ⟨x, hx, rfl⟩ := exists_digitChar (hall a (by simp))
-      obtain ⟨y, hy, rfl⟩ := exists_digitChar (hall b (by simp))
-      obtain ⟨z, hz, rfl⟩ := exists_digitChar (hall c (by simp))
-      simp at hlen
-      simp only [List.foldl_cons, List.foldl_nil, Char.reduceToNat,
-        Nat.toNat_digitChar_sub_48_of_lt_ten hx, Nat.toNat_digitChar_sub_48_of_lt_ten hy,
-        Nat.toNat_digitChar_sub_48_of_lt_ten hz] at hv ⊢
-      rw [Nat.toDigits_of_base_le (by decide) (by omega),
-        Nat.toDigits_of_base_le (by decide) (by omega), Nat.toDigits_of_lt_base (by omega)]
-      rw [show ((0 * 10 + x) * 10 + y) * 10 + z = (x * 10 + y) * 10 + z by omega,
-        show ((x * 10 + y) * 10 + z) / 10 / 10 = x by omega,
-        show ((x * 10 + y) * 10 + z) / 10 % 10 = y by omega,
-        show ((x * 10 + y) * 10 + z) % 10 = z by omega]
-      rfl
-    · simp at hlen
+    rw [Base.foldl_decimal_eq_ofDigitChars]
+    exact Base.toDigits_ofDigitChars_of_no_leading_zero (fun h => hlen (.inl h)) hall
+      fun h => hlen (.inr (.inr h))
   · rintro ⟨hn, rfl⟩
     have hall : (Nat.toDigits 10 n).all Char.isDigit = true :=
       List.all_eq_true.2 fun c hc => Nat.isDigit_of_mem_toDigits (by decide) (by decide) hc
@@ -176,10 +134,10 @@ theorem parseDecOctet_eq_some_iff (cs : List Char) (n : Nat) :
       rintro ⟨hl, hz⟩
       rcases Nat.eq_zero_or_pos n with rfl | hpos
       · simp at hl
-      · exact Base.Json.head_toDigits_ne_zero n hpos hz
+      · exact Base.head?_toDigits_ne_zero n hpos hz
     have hval :
         (Nat.toDigits 10 n).foldl (fun acc c => acc * 10 + (c.toNat - '0'.toNat)) 0 = n := by
-      rw [foldl_decimal, Nat.ofDigitChars_ten_toDigits]
+      rw [Base.foldl_decimal_eq_ofDigitChars, Nat.ofDigitChars_ten_toDigits]
     have hrej : ¬(Nat.toDigits 10 n = [] ∨ 3 < (Nat.toDigits 10 n).length ∨
         (1 < (Nat.toDigits 10 n).length ∧ (Nat.toDigits 10 n).head? = some '0')) := by
       simp only [Nat.toDigits_ne_nil, false_or, not_or]

@@ -4,6 +4,7 @@ public import EthLib.Base.Proofs.Hex
 public import EthLib.Base.Proofs.List
 public import EthLib.Networking.Gossip.Topic
 import EthLib.Base.Proofs.Bytes
+import EthLib.Base.Proofs.Digits
 
 /-!
 # `Networking.Proofs.Gossip.Topic`
@@ -163,14 +164,8 @@ theorem slash_not_mem_of_parseTopic {topic name : String} {digest : Vector UInt8
 /-- Reading the decimal digits of a number gives the number. -/
 theorem foldl_toDigits (n : Nat) :
     (Nat.toDigits 10 n).foldl (fun acc c => 10 * acc + (c.toNat - 48)) 0 = n := by
-  induction n using Nat.strongRecOn with
-  | _ n ih =>
-    rw [Nat.toDigits_eq_ite (by decide)]
-    split
-    · simp [Nat.toNat_digitChar_sub_48_of_lt_ten ‹_›]
-    · rw [List.foldl_append, ih (n / 10) (by omega)]
-      simp [Nat.toNat_digitChar_sub_48_of_lt_ten (Nat.mod_lt n (by decide))]
-      omega
+  rw [show (48 : Nat) = '0'.toNat from rfl, Base.foldl_ten_mul_decimal_eq_ofDigitChars,
+    Nat.ofDigitChars_ten_toDigits]
 
 /-- The decimal digits of a subnet ID read back as that ID. -/
 theorem parseSubnetId_toDigits (subnetId : SubnetID) :
