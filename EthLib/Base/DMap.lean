@@ -5,7 +5,7 @@ module
 
 A map from keys to values, where the type of a value may depend on its key.
 
-The interface is three operations and three laws, and its proofs use only the laws.
+The interface is three operations and three laws, and theorems about a map use only the laws.
 
 The laws speak of reads only, so two maps with the same reads need not be equal.
 -/
@@ -47,6 +47,20 @@ abbrev contains (m : M) (k : K) : Bool :=
 abbrev insertIfNew (m : M) (k : K) (v : V k) : M :=
   if contains m k then m else insert m k v
 
+/-- The empty map has no key. -/
+@[simp] theorem contains_empty (k : K) : contains (empty : M) k = false := by
+  simp [contains]
+
+/-- A written key is in the map. -/
+@[simp] theorem contains_insert_self (m : M) (k : K) (v : V k) :
+    contains (insert m k v) k = true := by
+  simp [contains]
+
+/-- A write leaves the other keys in or out of the map as they were. -/
+@[simp] theorem contains_insert_of_ne (m : M) {k k' : K} (v : V k) (h : k ≠ k') :
+    contains (insert m k v) k' = contains m k' := by
+  simp [contains, h]
+
 /-- At its key, a write-if-new gives the old value if there is one, else the written value. -/
 @[simp] theorem get?_insertIfNew_self (m : M) (k : K) (v : V k) :
     get? (insertIfNew m k v) k = some ((get? m k).getD v) := by
@@ -60,6 +74,11 @@ abbrev insertIfNew (m : M) (k : K) (v : V k) : M :=
   split
   · rfl
   · exact get?_insert_of_ne m v h
+
+/-- After a write-if-new, its key is in the map. -/
+@[simp] theorem contains_insertIfNew_self (m : M) (k : K) (v : V k) :
+    contains (insertIfNew m k v) k = true := by
+  simp [contains]
 
 end DMap
 

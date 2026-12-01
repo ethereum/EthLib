@@ -7,7 +7,7 @@ public import EthLib.Base.DMap
 
 Reads of a lawful map after any sequence of writes.
 
-Two lawful maps that receive the same writes read the same, so a proof about one holds for all.
+Two lawful maps read the same after the same writes, so a fact about reads holds for all of them.
 -/
 
 @[expose] public section
