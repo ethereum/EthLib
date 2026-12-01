@@ -357,7 +357,7 @@ theorem Execution.targetState_fixedChecks {anchor : Store preset fork}
     obtain ⟨computed, computedOk, rfl⟩ := stored
     have eq : computed = state := by simpa using Store.checkpointState_ok_iff.mp read
     subst computed
-    unfold Store.computeCheckpointState at computedOk
+    unfold Store.computeCheckpointState Store.blockStateAtEpoch at computedOk
     simp only [bind_ok_iff] at computedOk
     obtain ⟨base, held, slot, boundary, computedOk⟩ := computedOk
     exact ⟨base, slot, Store.blockState_ok_iff.mp held, mapError_ok_iff.mp boundary,

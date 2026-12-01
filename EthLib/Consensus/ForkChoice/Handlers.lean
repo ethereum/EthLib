@@ -371,16 +371,22 @@ def validateOnAttestation (attestation : Attestation preset fork) (isFromBlock :
   let currentSlot ← store.getCurrentSlot config
   if currentSlot < due then throw (.attestationNotYetDue attestation.data.slot currentSlot)
 
-/-- The state of a checkpoint: the state of its block, advanced to the start of its epoch. -/
-def computeCheckpointState (checks : SignatureChecks) (target : Checkpoint) :
+/-- The state of a block, advanced to the start of an epoch when the block is earlier. -/
+def blockStateAtEpoch (checks : SignatureChecks) (root : Root) (epoch : Epoch) :
     Except ForkChoiceError (BeaconState preset fork) := do
-  -- Let `t` be the target epoch.
+  -- Let `e` be the epoch.
   --
-  -- The state after the target block, advanced to slot `t * SLOTS_PER_EPOCH` when earlier.
-  let base ← store.blockState target.root
-  let start ← (computeStartSlotAtEpoch preset target.epoch).mapError .arith
+  -- The state after the block, advanced to slot `e * SLOTS_PER_EPOCH` when it is earlier.
+  let base ← store.blockState root
+  let start ← (computeStartSlotAtEpoch preset epoch).mapError .arith
   if base.slot < start then (processSlots config checks base start).mapError .transition
   else pure base
+
+/-- The state of a checkpoint: the state of its block, advanced to the start of its epoch. -/
+def computeCheckpointState (checks : SignatureChecks) (target : Checkpoint) :
+    Except ForkChoiceError (BeaconState preset fork) :=
+  -- The state of the checkpoint's block, advanced to the start of the checkpoint's epoch.
+  store.blockStateAtEpoch config checks target.root target.epoch
 
 /-- The store with the state of a checkpoint, unless it holds one already. -/
 def storeTargetCheckpointState (checks : SignatureChecks) (target : Checkpoint) :
