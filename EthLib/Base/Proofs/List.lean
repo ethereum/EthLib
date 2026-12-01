@@ -409,6 +409,16 @@ theorem _root_.List.dropWhile_eq_drop {α : Type} (p : α → Bool) :
         List.drop_succ_cons]
       exact List.dropWhile_eq_drop p l
 
+/-- A key is found in a list with one more pair when it is the new key or it was found before. -/
+theorem _root_.List.isSome_lookup_cons {α β : Type} [DecidableEq α] (a : α) (b : β)
+    (l : List (α × β)) (k : α) :
+    (((a, b) :: l).lookup k).isSome = (decide (k = a) || (l.lookup k).isSome) := by
+  by_cases h : k = a
+  · subst h
+    simp [List.lookup]
+  · simp only [List.lookup, h, decide_false, Bool.false_or]
+    split <;> simp_all
+
 /-- In a list without repeats, the first index of the element at `j` is `j`. -/
 theorem _root_.List.findIdx?_eq_of_nodup {α : Type} [DecidableEq α] {l : List α}
     (hl : l.Nodup) {j : Nat} (hj : j < l.length) : l.findIdx? (· = l[j]) = some j := by
@@ -741,5 +751,26 @@ theorem nodup_of_map {α β : Type} (f : α → β) {l : List α} (h : (l.map f)
 theorem nodup_map_of_injective {α β : Type} {f : α → β} (hinjective : Function.Injective f)
     {l : List α} (h : l.Nodup) : (l.map f).Nodup :=
   List.Pairwise.map f (fun _ _ hne heq => hne (hinjective heq)) h
+
+/-- When the values of `f` along a list have no repeats, two entries with one value are equal. -/
+theorem _root_.List.inj_on_of_nodup_filterMap {α β : Type} {f : α → Option β} :
+    {l : List α} → (l.filterMap f).Nodup → ∀ {a b : α}, a ∈ l → b ∈ l → ∀ {c : β},
+      f a = some c → f b = some c → a = b
+  | [], _, _, _, ha, _, _, _, _ => absurd ha List.not_mem_nil
+  | x :: l, d, a, b, ha, hb, c, hfa, hfb => by
+    -- An entry of the tail with the value of the head would repeat it.
+    have hhead : ∀ {y}, f x = some c → y ∈ l → f y = some c → False := fun hx hy hfy => by
+      rw [List.filterMap_cons, hx] at d
+      exact (List.nodup_cons.1 d).1 (List.mem_filterMap.2 ⟨_, hy, hfy⟩)
+    rcases List.mem_cons.1 ha with rfl | ha' <;> rcases List.mem_cons.1 hb with rfl | hb'
+    · rfl
+    · exact (hhead hfa hb' hfb).elim
+    · exact (hhead hfb ha' hfa).elim
+    · have d' : (l.filterMap f).Nodup := by
+        rw [List.filterMap_cons] at d
+        split at d
+        · exact d
+        · exact (List.nodup_cons.1 d).2
+      exact List.inj_on_of_nodup_filterMap d' ha' hb' hfa hfb
 
 end EthLib.Base

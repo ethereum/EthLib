@@ -865,12 +865,19 @@ So a message held as lanes is hashed with no byte moved. -/
     (lanes : Array UInt64) : m Lanes4 :=
   Internal.keccak256Read f (8 * lanes.size) (Internal.laneOfArray lanes)
 
+/-- Keccak-256 of a byte string over a permutation `f` in a monad, with the digest as four lanes.
+
+The bytes are read a lane at a time, and the digest stays as the lanes the sponge squeezes. -/
+@[inline] def keccak256ToLanesWith {m : Type → Type} [Monad m] (f : State → m State)
+    (msg : ByteArray) : m Lanes4 :=
+  Internal.keccak256Read f msg.size (Internal.laneAt msg)
+
 /-- Keccak-256 of a byte string over a permutation `f` in a monad.
 
 The bytes are read a lane at a time, and the digest's lanes are written back as bytes. -/
 @[inline] def keccak256With {m : Type → Type} [Monad m] (f : State → m State)
     (msg : ByteArray) : m (Vector UInt8 DIGEST_LEN_256) :=
-  Lanes4.bytes <$> Internal.keccak256Read f msg.size (Internal.laneAt msg)
+  Lanes4.bytes <$> keccak256ToLanesWith f msg
 
 /-- Keccak-256 of a string of lanes, with Keccak-f[1600], in the identity monad. -/
 @[inline] def keccak256Lanes (lanes : Array UInt64) : Lanes4 :=

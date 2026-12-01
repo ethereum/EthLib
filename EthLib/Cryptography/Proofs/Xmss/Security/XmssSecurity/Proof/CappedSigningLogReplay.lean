@@ -4,6 +4,7 @@ public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.Capped
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.PrecomputedBoundedSign
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.SigningLogConsistency
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.WinningEventReduction
+import EthLib.Cryptography.Proofs.RandomOracleWithCoins
 
 @[expose] public section
 
@@ -19,6 +20,7 @@ noncomputable def cappedMappedAdversaryImpl
   romImpl.writerTMapBase
     (forwardOracles + signingOracle Concrete.scheme secretKey)
 
+/-- A run of the adversary with its logged signing oracle only adds entries to the cache. -/
 theorem cappedMappedAdversary_cache_le
     (publicKey : PublicKey) (secretKey : SecretKey)
     (computation : OracleComp (OracleWorld + SigningSpec) α)
@@ -28,9 +30,9 @@ theorem cappedMappedAdversary_cache_le
       (((simulateQ (cappedMappedAdversaryImpl publicKey secretKey) computation).run).run
         initialCache)) :
     initialCache ≤ result.2 := by
-  apply xmssRom_cache_le
+  apply EthLib.Cryptography.le_snd_of_mem_support_run_romImpl
     ((simulateQ (forwardOracles + signingOracle Concrete.scheme secretKey)
-      computation).run) initialCache result
+      computation).run)
   rw [QueryImpl.simulateQ_writerTMapBase_run]
   exact hmem
 
@@ -146,6 +148,7 @@ theorem cappedMappedAdversary_signingLog_consistent
       · apply ih output middleCache ((value, restLog), finalCache) hrest hle
         exact ⟨entry, hlater, hrequest, hsignature⟩
 
+/-- In a run of the detailed game, each returned signature is the one that the final cache gives. -/
 theorem capped_detailed_execution_signingLog_consistent
     (adversary : Adversary)
     (execution : GameOutcome × QueryCache HashSpec)
@@ -163,7 +166,7 @@ theorem capped_detailed_execution_signingLog_consistent
   have hadversary' :=
     mem_support_cappedMappedAdversaryImpl_run publicKey secretKey _ keyCache hadversary
   have hcacheLe : adversaryCache ≤ finalCache :=
-    xmssRom_cache_le _ adversaryCache (verified, finalCache) hverify
+    EthLib.Cryptography.le_snd_of_mem_support_run_romImpl _ hverify
   have hkeygen' := hkeygen
   rw [Concrete.scheme_keygen] at hkeygen'
   have hconsistent :=

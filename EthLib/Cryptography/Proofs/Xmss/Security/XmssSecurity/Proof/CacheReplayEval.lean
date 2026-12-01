@@ -7,6 +7,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.OracleComp.SimSemantics.StateT.PreservesInv
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.StatementLemmas
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Translate
+import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial
 
 @[expose] public section
 
@@ -469,18 +470,12 @@ theorem randomOracle_query_caches (input : HashInput)
       cases hmem
       exact hcache
 
+/-- A run of the hash oracle alone only adds entries to the cache. -/
 theorem randomOracle_cache_le {α : Type} (computation : OracleComp HashSpec α)
     (initialCache : QueryCache HashSpec) (result : α × QueryCache HashSpec)
     (hmem : result ∈ support ((simulateQ randomOracle computation).run initialCache)) :
-    initialCache ≤ result.2 := by
-  exact OracleComp.simulateQ_run_preservesInv randomOracle
-    (fun cache => initialCache ≤ cache)
-    (by
-      intro input cache hcache queryResult hquery
-      exact hcache.trans
-        (QueryImpl.withCaching_cache_le uniformSampleImpl input cache
-          queryResult hquery))
-    computation initialCache le_rfl result hmem
+    initialCache ≤ result.2 :=
+  QueryImpl.le_snd_of_mem_support_run_simulateQ_withCaching _ computation hmem
 
 /-- Take a cache produced by a successful first run of a lazy random-oracle computation.
 

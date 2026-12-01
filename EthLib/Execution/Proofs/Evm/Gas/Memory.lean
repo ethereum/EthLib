@@ -94,28 +94,6 @@ theorem extendMemory_cost (currentSize : Nat) (extensions : List (U256 × U256))
         rw [show ceil32 currentSize + (after - ceil32 currentSize + rest) = after + rest by omega]
         omega
 
-/-- The rounded size and the growth for a list of ranges cover every range that is not empty. -/
-theorem le_ceil32_add_expandBy (currentSize : Nat) (ranges : List (U256 × U256)) :
-    ∀ r ∈ ranges, r.2 ≠ 0 →
-      r.1.toNat + r.2.toNat ≤ ceil32 currentSize + (extendMemory currentSize ranges).expandBy := by
-  induction ranges generalizing currentSize with
-  | nil => simp
-  | cons p ranges ih =>
-    obtain ⟨start, size⟩ := p
-    intro r hr hnz
-    have hle := le_ceil32 (start.toNat + size.toNat)
-    have hfix := ceil32_of_mod (ceil32_mod (start.toNat + size.toNat))
-    unfold extendMemory
-    rcases List.mem_cons.mp hr with rfl | hr
-    · simp only [hnz, ↓reduceIte]
-      split <;> (try dsimp only) <;> omega
-    · have h1 := ih currentSize r hr hnz
-      have h2 := ih (ceil32 (start.toNat + size.toNat)) r hr hnz
-      split
-      · exact h1
-      · dsimp only
-        split <;> (try dsimp only) <;> omega
-
 /-- A gas budget bounds the words of memory: `w * w ≤ 512 * g`. -/
 theorem wordCount_mul_self_le {sizeInBytes gas : Nat} (h : memoryGasCost sizeInBytes ≤ gas) :
     wordCount sizeInBytes * wordCount sizeInBytes ≤ 512 * gas := by
@@ -184,6 +162,13 @@ private theorem le_grownSize (size : Nat) (ranges : List (U256 × U256)) :
     rcases List.mem_cons.mp hr with rfl | hr
     · exact Nat.le_trans (hp hne) h1
     · exact h2 r hr hne
+
+/-- The rounded size and the growth for a list of ranges cover every range that is not empty. -/
+theorem le_ceil32_add_expandBy (currentSize : Nat) (ranges : List (U256 × U256)) :
+    ∀ r ∈ ranges, r.2 ≠ 0 →
+      r.1.toNat + r.2.toNat ≤ ceil32 currentSize + (extendMemory currentSize ranges).expandBy := by
+  rw [ceil32_add_expandBy]
+  exact fun r hr hnz => Nat.le_trans (le_ceil32 _) ((le_grownSize _ ranges).2 r hr hnz)
 
 /-- The grown size is at most a bound on the size and on the rounded ends of the ranges. -/
 private theorem grownSize_le {size bound : Nat} {ranges : List (U256 × U256)} (hsize : size ≤ bound)

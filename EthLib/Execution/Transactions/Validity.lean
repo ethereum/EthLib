@@ -112,17 +112,27 @@ end Transaction
 def zeroBytes (data : ByteArray) : Nat :=
   data.data.toList.countP (· = 0)
 
+/-- The gas for the zero bytes and the nonzero bytes of call data, in that order. -/
+def dataCharges (fork : Fork) (data : ByteArray) : Nat × Nat :=
+  let zeros := zeroBytes data
+  -- Group `sum_{i in T_i, T_d} (G_txdatazero if i = 0, G_txdatanonzero otherwise)` by byte kind.
+  (TX_DATA_PER_ZERO * zeros, (gasSchedule fork).TX_DATA_PER_NON_ZERO * (data.size - zeros))
+
 /-- The price of call data at `fork`: 4 gas per zero byte, and a price per nonzero byte.
 
 The price per nonzero byte is 68, and 16 from Istanbul.
 
 [EIP-2028](https://eips.ethereum.org/EIPS/eip-2028#specification) lowers it. -/
 def dataCost (fork : Fork) (data : ByteArray) : Nat :=
-  -- `sum_{i in T_i, T_d} (G_txdatazero if i = 0, G_txdatanonzero otherwise)`, a term of `g_0`.
-  --
-  -- The sum is grouped: the zero bytes, then the other bytes.
-  TX_DATA_PER_ZERO * zeroBytes data +
-    (gasSchedule fork).TX_DATA_PER_NON_ZERO * (data.size - zeroBytes data)
+  let (zeros, nonzeros) := dataCharges fork data
+  zeros + nonzeros
+
+/-- The gas for the addresses and the storage keys of an access list, in that order. -/
+def accessListCharges (fork : Fork) (accessList : List Access) : Nat × Nat :=
+  let schedule := gasSchedule fork
+  -- Group `sum_j (G_accesslistaddress + ||T_A[j]_s|| G_accessliststorage)` by kind of entry.
+  (schedule.TX_ACCESS_LIST_ADDRESS * accessList.length,
+    schedule.TX_ACCESS_LIST_STORAGE_KEY * (accessList.map fun a => a.slots.length).sum)
 
 /-- The price of an access list at `fork`, per address and per storage key.
 
@@ -133,9 +143,8 @@ def dataCost (fork : Fork) (data : ByteArray) : Nat :=
 [eip-2930]: https://eips.ethereum.org/EIPS/eip-2930#specification
 [eip-8038]: https://eips.ethereum.org/EIPS/eip-8038#parameters -/
 def accessListCost (fork : Fork) (accessList : List Access) : Nat :=
-  -- `sum_{j = 0}^{||T_A|| - 1} (G_accesslistaddress + ||T_A[j]_s|| G_accessliststorage)`.
-  (accessList.map fun a => (gasSchedule fork).TX_ACCESS_LIST_ADDRESS +
-    (gasSchedule fork).TX_ACCESS_LIST_STORAGE_KEY * a.slots.length).sum
+  let (addresses, keys) := accessListCharges fork accessList
+  addresses + keys
 
 /-- The bytes of an access list: 20 per address and 32 per storage key. -/
 def accessListBytes (accessList : List Access) : Nat :=
@@ -157,38 +166,56 @@ def accessListDataCost (fork : Fork) (accessList : List Access) : Nat :=
     TX_DATA_TOKEN_STANDARD * (gasSchedule fork).TX_DATA_TOKEN_FLOOR * accessListBytes accessList
   else 0
 
-/-- The base of the intrinsic gas of a transaction from `sender`, at `fork`.
+/-- The rule that sets the base of the intrinsic gas. -/
+inductive BaseCostCase where
+  /-- The fixed charge before Glamsterdam. -/
+  | fixed
+  /-- A contract creation. -/
+  | creation
+  /-- A call to the sender. -/
+  | self
+  /-- A call to another address with zero value. -/
+  | otherNoValue
+  /-- A call to another address with nonzero value. -/
+  | otherValue
+  deriving DecidableEq, Repr
 
-Before Glamsterdam it is 21000.
-
-From Glamsterdam it adds three parts, as [EIP-2780][eip-2780] sets them:
-
-- the sender pays 12000;
-- a contract creation pays 12000 to deploy, a call to another account pays 3000 to touch it;
-- a call that sends value to another account pays 6000 more.
-
-A transaction that calls its own sender pays neither of the last two.
+/-- The rule that sets the base, by fork, recipient and value, under [EIP-2780][eip-2780].
 
 [eip-2780]: https://eips.ethereum.org/EIPS/eip-2780#intrinsic-gas-costs -/
-def baseCost (fork : Fork) (sender : Address) (tx : Transaction) : Nat :=
+def baseCostCase (fork : Fork) (sender : Address) (tx : Transaction) : BaseCostCase :=
   if fork ≥ .glamsterdam then
-    -- EIP-2780: the sender pays `TX_BASE_COST`, 12000 gas.
-    TX_BASE_COST +
-      -- The charge for the recipient depends on its kind.
-      match tx.to with
-      -- A contract creation costs `CREATE_ACCESS`, 12000 gas.
-      --
-      -- A creation pays no value charge, which `CREATE_ACCESS` covers.
-      | none => CREATE_ACCESS
-      | some to =>
-        -- A transfer to the sender itself costs nothing, for its value too.
-        if to = sender then 0
-        -- Any other recipient costs `COLD_ACCOUNT_ACCESS`, 3000 gas to touch it.
-        --
-        -- A nonzero value then costs `TX_VALUE_COST`, 6000 gas more, and a zero value nothing.
-        else (gasSchedule fork).COLD_ACCOUNT_ACCESS + if tx.value = 0 then 0 else TX_VALUE_COST
+    match tx.to with
+    | none => .creation
+    | some to =>
+      if to = sender then .self
+      else if tx.value = 0 then .otherNoValue
+      else .otherValue
+  else .fixed
+
+/-- The gas for each base case under [EIP-2780][eip-2780].
+
+[eip-2780]: https://eips.ethereum.org/EIPS/eip-2780#intrinsic-gas-costs -/
+def BaseCostCase.cost (baseCase : BaseCostCase) (fork : Fork) : Nat :=
+  match baseCase with
   -- `G_transaction`, a term of `g_0`: 21000.
-  else TX_BASE
+  | .fixed => TX_BASE
+  -- The sender pays `TX_BASE_COST`, 12000 gas, in each case from Glamsterdam.
+  --
+  -- A creation pays `CREATE_ACCESS`, 12000 gas, which also covers the write of its value.
+  | .creation => TX_BASE_COST + CREATE_ACCESS
+  -- A call to the sender pays only for the sender, even if it sends value.
+  | .self => TX_BASE_COST
+  -- A call to another account pays `COLD_ACCOUNT_ACCESS`, 3000 gas.
+  | .otherNoValue => TX_BASE_COST + (gasSchedule fork).COLD_ACCOUNT_ACCESS
+  -- For a call to another account with nonzero value, add `TX_VALUE_COST`, 6000 gas.
+  | .otherValue => TX_BASE_COST + ((gasSchedule fork).COLD_ACCOUNT_ACCESS + TX_VALUE_COST)
+
+/-- The base of the intrinsic gas of a transaction from `sender`, at `fork`.
+
+It is 21000 before Glamsterdam, and from Glamsterdam the cases of EIP-2780 set it. -/
+def baseCost (fork : Fork) (sender : Address) (tx : Transaction) : Nat :=
+  (baseCostCase fork sender tx).cost fork
 
 /-- The price of an authorization at `fork`.
 
@@ -200,6 +227,15 @@ def baseCost (fork : Fork) (sender : Address) (tx : Transaction) : Nat :=
 def authorizationCost (fork : Fork) : Nat :=
   (gasSchedule fork).TX_AUTHORIZATION
 
+/-- The creation charge and the init code charge of a contract creation, in that order. -/
+def creationCharges (fork : Fork) (size : Nat) : Nat × Nat :=
+  -- `G_txcreate` is dropped from Glamsterdam, where the base holds `CREATE_ACCESS`.
+  (if fork ≥ .glamsterdam then 0 else (gasSchedule fork).TX_CREATE,
+    -- `R(x) = G_initcodeword * ceil(x / 32)`, which EIP-3860 adds at Shapella.
+    --
+    -- That is 2 gas per 32-byte word of init code.
+    if fork ≥ .shapella then initCodeCost size else 0)
+
 /-- The price of a contract creation at `fork` beyond the base, for `size` bytes of init code.
 
 It is 32000 from Homestead, by [EIP-2](https://eips.ethereum.org/EIPS/eip-2#specification).
@@ -208,16 +244,63 @@ From Shapella, [EIP-3860][eip-3860] adds the price of init code.
 
 From Glamsterdam, the base holds the price of the deployment, so only the init code remains.
 
-[eip-3860]: https://eips.ethereum.org/EIPS/eip-3860#specification -/
+[eip-3860]: https://eips.ethereum.org/EIPS/eip-3860#rules -/
 def createCost (fork : Fork) (size : Nat) : Nat :=
   -- `G_txcreate + R(||T_i||)` if `T_t = {}`, a term of `g_0`; the caller checks `T_t = {}`.
+  let (creation, initcode) := creationCharges fork size
+  creation + initcode
+
+/-- The rule that sets the base, and the gas of each term of the intrinsic gas. -/
+structure IntrinsicGasBreakdown where
+  /-- The rule that sets the base. -/
+  baseCase : BaseCostCase
+  /-- The gas of the base. -/
+  baseGas : Nat
+  /-- The gas for the zero bytes of the call data. -/
+  zeroByteGas : Nat
+  /-- The gas for the nonzero bytes of the call data. -/
+  nonzeroByteGas : Nat
+  /-- The gas of a contract creation beyond the base. -/
+  creationGas : Nat
+  /-- The gas for the init code of a contract creation. -/
+  initCodeGas : Nat
+  /-- The gas for the addresses of the access list. -/
+  accessListAddressGas : Nat
+  /-- The gas for the storage keys of the access list. -/
+  accessListKeyGas : Nat
+  /-- The gas for the bytes of the access list. -/
+  accessListDataGas : Nat
+  /-- The gas for the authorizations. -/
+  authorizationGas : Nat
+
+/-- The intrinsic gas `g_0`, the sum of its terms. -/
+def IntrinsicGasBreakdown.total (charges : IntrinsicGasBreakdown) : Nat :=
+  charges.baseGas + (charges.zeroByteGas + charges.nonzeroByteGas) +
+    (charges.creationGas + charges.initCodeGas) +
+    (charges.accessListAddressGas + charges.accessListKeyGas) +
+    charges.accessListDataGas + charges.authorizationGas
+
+/-- The base case and each term of the intrinsic gas. -/
+def intrinsicGasBreakdown (fork : Fork) (sender : Address) (tx : Transaction) :
+    IntrinsicGasBreakdown :=
+  -- `g_0`, with `G_transaction` moved first, since the sum commutes.
   --
-  -- `G_txcreate` is dropped from Glamsterdam, where the base holds `CREATE_ACCESS`.
-  (if fork ≥ .glamsterdam then 0 else (gasSchedule fork).TX_CREATE) +
-    -- `R(x) = G_initcodeword * ceil(x / 32)`, which EIP-3860 adds at Shapella.
-    --
-    -- That is 2 gas per 32-byte word of init code.
-    if fork ≥ .shapella then initCodeCost size else 0
+  -- EIP-2780 splits it by case from Glamsterdam.
+  let baseCase := baseCostCase fork sender tx
+  -- Price the bytes of `T_i` or `T_d`.
+  let (zeros, nonzeros) := dataCharges fork tx.data
+  -- Add `G_txcreate` and `R(||T_i||)` only if `T_t = {}`.
+  let (creation, initCode) := if tx.to.isNone then creationCharges fork tx.data.size else (0, 0)
+  -- The access list term of EIP-2930.
+  let (addresses, keys) := accessListCharges fork tx.accesses
+  { baseCase, baseGas := baseCase.cost fork
+    zeroByteGas := zeros, nonzeroByteGas := nonzeros
+    creationGas := creation, initCodeGas := initCode
+    accessListAddressGas := addresses, accessListKeyGas := keys
+    -- EIP-7981 adds a charge for the bytes of the access list.
+    accessListDataGas := accessListDataCost fork tx.accesses
+    -- EIP-7702 and EIP-8037 set the gas for each authorization in the list.
+    authorizationGas := authorizationCost fork * tx.authorizations.length }
 
 /-- The intrinsic gas of a transaction from `sender`, at `fork`: what it pays before it runs.
 
@@ -225,16 +308,7 @@ It prices the call data, a contract creation, the access list and the authorizat
 
 Only the base reads the sender, and only from Glamsterdam. -/
 def intrinsicGas (fork : Fork) (sender : Address) (tx : Transaction) : Nat :=
-  -- `g_0`, with `G_transaction` moved first, since the sum commutes.
-  --
-  -- Then the data of `T_i` or `T_d`.
-  baseCost fork sender tx + dataCost fork tx.data +
-    -- The creation term if `T_t = {}`, 0 otherwise.
-    (if tx.to.isNone then createCost fork tx.data.size else 0) +
-    -- The access list term, then the access list data of EIP-7981.
-    accessListCost fork tx.accesses + accessListDataCost fork tx.accesses +
-    -- The authorizations, which EIP-7702 adds.
-    authorizationCost fork * tx.authorizations.length
+  (intrinsicGasBreakdown fork sender tx).total
 
 /-- The tokens of call data: 1 per zero byte and 4 per nonzero byte. -/
 def tokens (data : ByteArray) : Nat :=

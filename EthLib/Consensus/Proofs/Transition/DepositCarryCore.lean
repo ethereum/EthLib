@@ -28,7 +28,7 @@ private abbrev Kept (s t : BeaconState preset fork) : Prop :=
 private theorem kept_fold {α ε : Type} {step : BeaconState preset fork → α → Except ε _}
     (kept : ∀ s x t, step s x = .ok t → Kept s t) {items : List α}
     (ok : items.foldlM step s = .ok t) : Kept s t :=
-  foldlM_ok_invariant (Kept s) (fun _ _ _ before ok => (kept _ _ _ ok).trans before) rfl ok
+  foldlM_ok_rel Kept (fun _ => rfl) (fun one two => two.trans one) kept ok
 
 private theorem kept_setValidatorAt {index : Nat} {v : Validator}
     (ok : s.setValidatorAt index v = .ok t) : Kept s t := by

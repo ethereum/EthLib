@@ -19,29 +19,6 @@ theorem xmssRom_lift_probComp_cache_eq {α : Type} (computation : ProbComp α)
   obtain ⟨output, _houtput, heq⟩ := hmem
   exact (congrArg Prod.snd heq).symm
 
-theorem romImpl_query_cache_le
-    (input : OracleWorld.Domain) (initialCache : QueryCache HashSpec)
-    (result : OracleWorld.Range input × QueryCache HashSpec)
-    (hmem : result ∈ support ((romImpl input).run initialCache)) :
-    initialCache ≤ result.2 := by
-  cases input with
-  | inl uniformInput =>
-      exact (unifFwdImpl.snd_eq_of_mem_support_run uniformInput initialCache hmem).ge
-  | inr hashInput =>
-      exact QueryImpl.withCaching_cache_le uniformSampleImpl hashInput initialCache
-        result hmem
-
-theorem xmssRom_cache_le {α : Type} (computation : OracleComp OracleWorld α)
-    (initialCache : QueryCache HashSpec) (result : α × QueryCache HashSpec)
-    (hmem : result ∈ support ((simulateQ romImpl computation).run initialCache)) :
-    initialCache ≤ result.2 := by
-  exact OracleComp.simulateQ_run_preservesInv romImpl
-    (fun cache => initialCache ≤ cache)
-    (by
-      intro input cache hcache queryResult hquery
-      exact hcache.trans (romImpl_query_cache_le input cache queryResult hquery))
-    computation initialCache le_rfl result hmem
-
 /-- The full security game with the final lazy random-oracle cache kept in its output. -/
 noncomputable def gameWithCache (scheme : Scheme SecretKey) (adversary : Adversary) :
     ProbComp (Bool × QueryCache HashSpec) :=

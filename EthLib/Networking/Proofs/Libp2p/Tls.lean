@@ -591,6 +591,42 @@ theorem readExtension_eq_ok_iff {value : Der.Value} {ext : Extension} :
       rw [hv, ← hf]
       rfl
 
+/-- A Name reads exactly when it is a SEQUENCE of nonempty SETs, each in ascending DER order.
+
+Each member of a SET is a SEQUENCE of an OBJECT IDENTIFIER and one valid DER value. -/
+theorem readName_eq_ok_iff {value : Der.Value} :
+    readName value = .ok () ↔ ∃ rdns, fields 0x30 value = .ok rdns ∧ ∀ rdn ∈ rdns,
+      ∃ attributes, fields 0x31 rdn = .ok attributes ∧ attributes ≠ [] ∧
+        (attributes.map (·.encoded.data.toList)).Pairwise (· ≤ ·) ∧
+        ∀ item ∈ attributes, ∃ oid v, fields 0x30 item = .ok [oid, v] ∧
+          (∃ o, Der.oid oid = .ok o) ∧ Der.validate v = .ok () := by
+  unfold readName
+  simp only [bind_ok_iff, forM_ok_iff, ensure_ok_iff, exists_const]
+  refine exists_congr fun rdns => and_congr_right fun _ => forall₂_congr fun rdn _ => ?_
+  simp only [fields, Der.children, bind_ok_iff, ensure_ok_iff, der_ok_iff, pure, Except.pure,
+    Except.ok.injEq, exists_const]
+  constructor
+  · rintro ⟨tag, found, hh, hne, hasc, hall⟩
+    refine ⟨_, ⟨tag, found, hh, rfl⟩, by simpa using hne,
+      (Proofs.Der.ascending_eq_true_iff hh).mp hasc, ?_⟩
+    rw [List.forall_mem_map]
+    intro header hm
+    obtain ⟨children, hc, h⟩ := hall header hm
+    rcases children with _ | ⟨oid, _ | ⟨v, _ | ⟨other, rest⟩⟩⟩
+    · simp [throw, throwThe, MonadExceptOf.throw] at h
+    · simp [throw, throwThe, MonadExceptOf.throw] at h
+    · simp only [bind_ok_iff, der_ok_iff] at h
+      obtain ⟨o, ho, w, hw, -⟩ := h
+      exact ⟨oid, v, hc, ⟨o, ho⟩, hw⟩
+    · simp [throw, throwThe, MonadExceptOf.throw] at h
+  · rintro ⟨_, ⟨tag, found, hh, rfl⟩, hne, hpw, hall⟩
+    refine ⟨tag, found, hh, by simpa using hne, (Proofs.Der.ascending_eq_true_iff hh).mpr hpw, ?_⟩
+    rw [List.forall_mem_map] at hall
+    intro header hm
+    obtain ⟨oid, v, hc, ⟨o, ho⟩, hw⟩ := hall header hm
+    refine ⟨[oid, v], hc, ?_⟩
+    simp [ho, hw, der, Except.mapError, bind, Except.bind]
+
 /-- The validity endpoints of a parsed certificate are what its own validity field reads as.
 
 The signed part is the first field of the certificate that the input bytes encode.
@@ -629,6 +665,94 @@ theorem readCertificate_validity {bytes : ByteArray} {certificate : Certificate}
         · simp [throw, throwThe, MonadExceptOf.throw] at h
     · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
   · simp [throw, throwThe, MonadExceptOf.throw] at h
+
+/-- A certificate reads exactly when each of its fields reads, in their order in RFC 5280 §4.1.
+
+The version is present only as v2 or v3, since DER omits a value equal to its default v1.
+
+The algorithm in the signed part has the encoding of the algorithm outside it.
+
+The result keeps the encodings of the signed part, the public key info and the names. -/
+theorem readCertificate_eq_ok_iff {input : ByteArray} {certificate : Certificate} :
+    readCertificate input = .ok certificate ↔
+      ∃ outer tbs algorithm signature values version rest serial innerAlgorithm issuer validity
+        subject spki tail keyAlgorithm key,
+        Der.exact 0x30 input = .ok outer ∧ fields 0x30 outer = .ok [tbs, algorithm, signature] ∧
+        readAlgorithm algorithm =
+          .ok (certificate.signatureAlgorithm, certificate.signatureParameters) ∧
+        Der.bitString signature = .ok certificate.signature ∧ fields 0x30 tbs = .ok values ∧
+        (∃ first others, values = first :: others ∧
+          (first.tag = 0xa0 ∧ (∃ integer, Der.exact 2 first.content = .ok integer ∧
+            Der.natural integer = .ok version) ∧ (version = 1 ∨ version = 2) ∧ rest = others ∨
+          first.tag ≠ 0xa0 ∧ version = 0 ∧ rest = values)) ∧
+        rest = serial :: innerAlgorithm :: issuer :: validity :: subject :: spki :: tail ∧
+        (∃ n, Der.integer serial = .ok n) ∧ (∃ a, readAlgorithm innerAlgorithm = .ok a) ∧
+        innerAlgorithm.encoded = algorithm.encoded ∧
+        readName issuer = .ok () ∧ readName subject = .ok () ∧
+        readValidity validity = .ok (certificate.notBefore, certificate.notAfter) ∧
+        fields 0x30 spki = .ok [keyAlgorithm, key] ∧ (∃ a, readAlgorithm keyAlgorithm = .ok a) ∧
+        (∃ bits, Der.bitString key = .ok bits) ∧
+        readTail version tail =
+          .ok (certificate.issuerUniqueId, certificate.subjectUniqueId, certificate.extensions) ∧
+        certificate.tbs = tbs.encoded ∧ certificate.spki = spki.encoded ∧
+        certificate.issuer = issuer.encoded ∧ certificate.subject = subject.encoded := by
+  constructor
+  · intro parsed
+    unfold readCertificate at parsed
+    simp only [bind_ok_iff, der_ok_iff] at parsed
+    obtain ⟨outer, hOuter, children, hChildren, h⟩ := parsed
+    rcases children with _ | ⟨tbs, _ | ⟨algorithm, _ | ⟨signature, _ | ⟨x, more⟩⟩⟩⟩ <;>
+      simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at h
+    simp only [bind_ok_iff, der_ok_iff] at h
+    obtain ⟨⟨oid, params⟩, hAlg, sig, hSig, values, hValues, h⟩ := h
+    rcases values with _ | ⟨first, others⟩
+    · simp [bind, Except.bind] at h
+    -- Both version branches end in the same match on the fields after the version.
+    by_cases hv : first.tag = 0xa0
+    · simp only [hv, ite_true, bind_ok_iff, der_ok_iff, ensure_ok_iff, pure, Except.pure,
+        Except.ok.injEq, exists_eq_left'] at h
+      obtain ⟨integer, hInt, version, hNat, -, hRange, h⟩ := h
+      split at h
+      · simp only [bind_ok_iff, der_ok_iff, ensure_ok_iff] at h
+        obtain ⟨n, hn, a, ha, -, henc, ⟨⟩, hIss, ⟨⟩, hSub, times, hTimes, kf, hkf, h⟩ := h
+        split at h
+        · simp only [bind_ok_iff, der_ok_iff, Except.ok.injEq] at h
+          obtain ⟨b, hb, bits, hbits, read, hRead, rfl⟩ := h
+          exact ⟨outer, tbs, algorithm, signature, _, _, _, _, _, _, _, _, _, _, _, _, hOuter,
+            hChildren, hAlg, hSig, hValues, ⟨first, _, rfl, .inl ⟨hv, ⟨integer, hInt, hNat⟩, hRange,
+            rfl⟩⟩, rfl, ⟨n, hn⟩, ⟨a, ha⟩, henc, hIss, hSub, hTimes, hkf, ⟨b, hb⟩, ⟨bits, hbits⟩,
+            hRead, rfl, rfl, rfl, rfl⟩
+        · simp [bind, Except.bind] at h
+      · simp at h
+    · simp only [hv, ite_false, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
+        exists_eq_left'] at h
+      split at h
+      · simp only [bind_ok_iff, der_ok_iff, ensure_ok_iff] at h
+        obtain ⟨n, hn, a, ha, -, henc, ⟨⟩, hIss, ⟨⟩, hSub, times, hTimes, kf, hkf, h⟩ := h
+        split at h
+        · simp only [bind_ok_iff, der_ok_iff, Except.ok.injEq] at h
+          obtain ⟨b, hb, bits, hbits, read, hRead, rfl⟩ := h
+          exact ⟨outer, tbs, algorithm, signature, _, _, _, _, _, _, _, _, _, _, _, _, hOuter,
+            hChildren, hAlg, hSig, hValues, ⟨first, _, rfl, .inr ⟨hv, rfl, rfl⟩⟩, ‹_›, ⟨n, hn⟩,
+            ⟨a, ha⟩, henc, hIss, hSub, hTimes, hkf, ⟨b, hb⟩, ⟨bits, hbits⟩, hRead, rfl, rfl, rfl,
+            rfl⟩
+        · simp [bind, Except.bind] at h
+      · simp at h
+  · rintro ⟨outer, tbs, algorithm, signature, values, version, rest, serial, innerAlgorithm, issuer,
+      validity, subject, spki, tail, keyAlgorithm, key, hOuter, hChildren, hAlg, hSig, hValues,
+      ⟨first, others, rfl, hVersion⟩, rfl, ⟨n, hn⟩, ⟨a, ha⟩, henc, hIss, hSub, hTimes, hkf, ⟨b, hb⟩,
+      ⟨bits, hbits⟩, hRead, htbs, hspki, hissuer, hsubject⟩
+    cases certificate
+    simp only at htbs hspki hissuer hsubject hAlg hSig hTimes hRead
+    subst htbs hspki hissuer hsubject
+    rcases hVersion with ⟨hv, ⟨integer, hInt, hNat⟩, hRange, rfl⟩ | ⟨hv, rfl, hrest⟩
+    · simp [readCertificate, hOuter, hChildren, hAlg, hSig, hValues, hv, hInt, hNat, hRange, hn,
+        ha, henc, hIss, hSub, hTimes, hkf, hb, hbits, hRead, der, Except.mapError, ensure, bind,
+        Except.bind, pure, Except.pure]
+    · obtain ⟨rfl, rfl⟩ := List.cons.inj hrest
+      simp [readCertificate, hOuter, hChildren, hAlg, hSig, hValues, hv, hn,
+        ha, henc, hIss, hSub, hTimes, hkf, hb, hbits, hRead, der, Except.mapError, ensure, bind,
+        Except.bind, pure, Except.pure]
 
 /-- Bytes read as a SignedKey exactly when they are the DER of a SEQUENCE of two OCTET STRINGs.
 
@@ -672,6 +796,118 @@ theorem nodup_iff_nodup_bytes (l : List ByteArray) :
   intro a b h
   cases a; cases b; simp_all
 
+/-- Extensions have no repeated OID bytes exactly when their OIDs never repeat. -/
+private theorem firstRepeated_oids_eq_none_iff {extensions : List Extension} :
+    firstRepeated (extensions.map fun x => x.oid.data.toList) = none ↔
+      (extensions.map (·.oid)).Nodup := by
+  rw [firstRepeated_eq_none_iff, nodup_iff_nodup_bytes, List.map_map]
+  rfl
+
+/-- A step of unit type succeeds with some value exactly when it succeeds with the unit. -/
+private theorem exists_eq_ok_unit {ε : Type} {x : Except ε Unit} :
+    (∃ u, x = .ok u) ↔ x = .ok () :=
+  ⟨fun ⟨_, h⟩ => h, fun h => ⟨(), h⟩⟩
+
+/-- The fields after the public key read exactly when in order and under their version rules.
+
+Each unique identifier is optional, a valid BIT STRING under its own tag, and needs v2 or later.
+
+The extensions are optional, a nonempty SEQUENCE in the explicit tag 3, and need v3.
+
+Their OIDs never repeat. -/
+theorem readTail_eq_ok_iff {version : Nat} {tail : List Der.Value} {issuer subject : Bool}
+    {extensions : List Extension} :
+    readTail version tail = .ok (issuer, subject, extensions) ↔
+      ∃ first second last, tail = first ++ second ++ last ∧
+        (first = [] ∧ issuer = false ∨ ∃ id, first = [id] ∧ issuer = true ∧ id.tag = 0x81 ∧
+          1 ≤ version ∧ Der.validBits id.content = .ok ()) ∧
+        (second = [] ∧ subject = false ∨ ∃ id, second = [id] ∧ subject = true ∧ id.tag = 0x82 ∧
+          1 ≤ version ∧ Der.validBits id.content = .ok ()) ∧
+        (last = [] ∧ extensions = [] ∨ ∃ wrapper sequence values, last = [wrapper] ∧
+          version = 2 ∧ wrapper.tag = 0xa3 ∧ Der.exact 0x30 wrapper.content = .ok sequence ∧
+          fields 0x30 sequence = .ok values ∧ values ≠ [] ∧
+          values.mapM readExtension = .ok extensions ∧ (extensions.map (·.oid)).Nodup) := by
+  constructor
+  · intro h
+    -- At most three fields follow the key, so the shorter tails are the cases to read.
+    rcases tail with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, rest⟩⟩⟩⟩
+    · simp [readTail, bind, Except.bind, pure, Except.pure] at h
+      exact ⟨[], [], [], rfl, by simp_all⟩
+    · by_cases ha : a.tag = 0x81
+      · exact ⟨[a], [], [], rfl, by
+          simp_all [readTail, bind_ok_iff, ensure_ok_iff, der_ok_iff, pure, Except.pure,
+            exists_eq_ok_unit]⟩
+      by_cases hb : a.tag = 0x82
+      · exact ⟨[], [a], [], rfl, by
+          simp_all [readTail, bind_ok_iff, ensure_ok_iff, der_ok_iff, pure, Except.pure,
+            exists_eq_ok_unit]⟩
+      simp [readTail, ha, hb, ok_bind, bind_ok_iff, ensure_ok_iff, der_ok_iff, pure,
+        Except.pure] at h
+      obtain ⟨⟨hv, hw⟩, sq, hsq, vs, hvs, hne, exts, hm, hfin⟩ := h
+      -- The check of repeated OIDs passes, or the read fails.
+      split at hfin
+      · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at hfin
+      rename_i hr
+      simp only [Except.ok.injEq, Prod.mk.injEq] at hfin
+      obtain ⟨rfl, rfl, rfl⟩ := hfin
+      refine ⟨[], [], [a], rfl, .inl ⟨rfl, rfl⟩, .inl ⟨rfl, rfl⟩,
+        .inr ⟨_, sq, vs, rfl, hv, hw, hsq, hvs, hne, hm, firstRepeated_oids_eq_none_iff.mp hr⟩⟩
+    · by_cases ha : a.tag = 0x81
+      · by_cases hb : b.tag = 0x82
+        · exact ⟨[a], [b], [], rfl, by
+            simp_all [readTail, bind_ok_iff, ensure_ok_iff, der_ok_iff, pure, Except.pure,
+              exists_eq_ok_unit]⟩
+        simp [readTail, ha, hb, ok_bind, bind_ok_iff, ensure_ok_iff, der_ok_iff, pure,
+          Except.pure, exists_eq_ok_unit] at h
+        obtain ⟨hva, ba, ⟨hv, hw⟩, sq, hsq, vs, hvs, hne, exts, hm, hfin⟩ := h
+        -- The check of repeated OIDs passes, or the read fails.
+        split at hfin
+        · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at hfin
+        rename_i hr
+        simp only [Except.ok.injEq, Prod.mk.injEq] at hfin
+        obtain ⟨rfl, rfl, rfl⟩ := hfin
+        refine ⟨[a], [], [b], rfl, .inr ⟨a, rfl, rfl, ha, hva, ba⟩, .inl ⟨rfl, rfl⟩,
+          .inr ⟨_, sq, vs, rfl, hv, hw, hsq, hvs, hne, hm, firstRepeated_oids_eq_none_iff.mp hr⟩⟩
+      by_cases hb : a.tag = 0x82
+      · simp [readTail, hb, ok_bind, bind_ok_iff, ensure_ok_iff, der_ok_iff, pure,
+          Except.pure, exists_eq_ok_unit] at h
+        obtain ⟨hva, ba, ⟨hv, hw⟩, sq, hsq, vs, hvs, hne, exts, hm, hfin⟩ := h
+        -- The check of repeated OIDs passes, or the read fails.
+        split at hfin
+        · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at hfin
+        rename_i hr
+        simp only [Except.ok.injEq, Prod.mk.injEq] at hfin
+        obtain ⟨rfl, rfl, rfl⟩ := hfin
+        refine ⟨[], [a], [b], rfl, .inl ⟨rfl, rfl⟩, .inr ⟨a, rfl, rfl, hb, hva, ba⟩,
+          .inr ⟨_, sq, vs, rfl, hv, hw, hsq, hvs, hne, hm, firstRepeated_oids_eq_none_iff.mp hr⟩⟩
+      · simp_all [readTail, bind_ok_iff, pure, Except.pure]
+    · by_cases ha : a.tag = 0x81
+      · by_cases hb : b.tag = 0x82
+        · simp [readTail, ha, hb, ok_bind, bind_ok_iff, ensure_ok_iff, der_ok_iff, pure,
+            Except.pure, exists_eq_ok_unit] at h
+          obtain ⟨hva, ba, hvb, bb, ⟨hv, hw⟩, sq, hsq, vs, hvs, hne, exts, hm, hfin⟩ := h
+          -- The check of repeated OIDs passes, or the read fails.
+          split at hfin
+          · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at hfin
+          rename_i hr
+          simp only [Except.ok.injEq, Prod.mk.injEq] at hfin
+          obtain ⟨rfl, rfl, rfl⟩ := hfin
+          refine ⟨[a], [b], [c], rfl, .inr ⟨a, rfl, rfl, ha, hva, ba⟩,
+            .inr ⟨b, rfl, rfl, hb, hvb, bb⟩,
+            .inr ⟨_, sq, vs, rfl, hv, hw, hsq, hvs, hne, hm, firstRepeated_oids_eq_none_iff.mp hr⟩⟩
+        · simp_all [readTail, bind_ok_iff, pure, Except.pure]
+      by_cases hb : a.tag = 0x82 <;> simp_all [readTail, bind_ok_iff, pure, Except.pure]
+    · by_cases ha : a.tag = 0x81
+      · by_cases hb : b.tag = 0x82 <;> simp_all [readTail, bind_ok_iff, pure, Except.pure]
+      by_cases hb : a.tag = 0x82 <;> simp_all [readTail, bind_ok_iff, pure, Except.pure]
+  · rintro ⟨first, second, last, rfl, hf, hs, hl⟩
+    rcases hf with ⟨rfl, rfl⟩ | ⟨i, rfl, rfl, hi, hvi, bi⟩ <;>
+    rcases hs with ⟨rfl, rfl⟩ | ⟨j, rfl, rfl, hj, hvj, bj⟩ <;>
+    rcases hl with ⟨rfl, rfl⟩ | ⟨w, sq, vs, rfl, hv, hw, hsq, hvs, hne, hm, hnd⟩
+    all_goals try have hr := firstRepeated_oids_eq_none_iff.mpr hnd
+    all_goals simp_all [readTail, bind, Except.bind, pure, Except.pure, ensure, der,
+      Except.mapError]
+
 /-- When a critical extension other than the libp2p one is present, the error names its OID. -/
 theorem criticalOid_spec (es : List Extension)
     (h : es.all (fun ext => !ext.critical || ext.oid == libp2pOid) = false) :
@@ -698,6 +934,55 @@ private theorem fields_ok_iff {tag : UInt8} {value : Der.Value} {values : List D
   · cases Der.children value.content <;>
       simp [ensure, ht, der, Except.mapError, bind, Except.bind]
   · simp only [ensure, ht, ite_false, bind, Except.bind, reduceCtorEq, false_and]
+
+/-- An AlgorithmIdentifier reads exactly when it is a SEQUENCE of an OID and at most one value.
+
+It reads as the OID content and the encoding of the value, which is valid DER.
+
+Without a value, the parameters read as no octets. -/
+theorem readAlgorithm_eq_ok_iff {value : Der.Value} {oid : Oid} {parameters : ByteArray} :
+    readAlgorithm value = .ok (oid, parameters) ↔ ∃ algorithm, Der.oid algorithm = .ok oid ∧
+      ((fields 0x30 value = .ok [algorithm] ∧ parameters = .empty) ∨
+        ∃ parameter, fields 0x30 value = .ok [algorithm, parameter] ∧
+          Der.validate parameter = .ok () ∧ parameters = parameter.encoded) := by
+  unfold readAlgorithm
+  rw [bind_ok_iff]
+  constructor
+  · rintro ⟨children, hc, h⟩
+    rcases children with _ | ⟨a, _ | ⟨p, _ | ⟨_, _⟩⟩⟩
+    · simp [throw, throwThe, MonadExceptOf.throw] at h
+    · obtain ⟨o, ho, h⟩ := bind_ok_iff.mp h
+      simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact ⟨a, der_ok_iff.mp ho, .inl ⟨hc, rfl⟩⟩
+    · obtain ⟨u, hv, h⟩ := bind_ok_iff.mp h
+      obtain ⟨o, ho, h⟩ := bind_ok_iff.mp h
+      simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact ⟨a, der_ok_iff.mp ho, .inr ⟨p, hc, der_ok_iff.mp hv, rfl⟩⟩
+    · simp [throw, throwThe, MonadExceptOf.throw] at h
+  · rintro ⟨a, ho, (⟨hc, rfl⟩ | ⟨p, hc, hv, rfl⟩)⟩
+    · exact ⟨[a], hc, bind_ok_iff.mpr ⟨_, der_ok_iff.mpr ho, rfl⟩⟩
+    · refine ⟨[a, p], hc, bind_ok_iff.mpr ⟨(), der_ok_iff.mpr hv, ?_⟩⟩
+      exact bind_ok_iff.mpr ⟨_, der_ok_iff.mpr ho, rfl⟩
+
+/-- Read parameters are empty exactly when the AlgorithmIdentifier omits them.
+
+So the empty parameters that authentication requires of the signature algorithm are absent ones. -/
+theorem readAlgorithm_isEmpty_iff {value : Der.Value} {oid : Oid} {parameters : ByteArray}
+    (h : readAlgorithm value = .ok (oid, parameters)) :
+    parameters.isEmpty = true ↔ ∃ algorithm, fields 0x30 value = .ok [algorithm] := by
+  obtain ⟨a, -, (⟨hc, rfl⟩ | ⟨p, hc, -, rfl⟩)⟩ := readAlgorithm_eq_ok_iff.mp h
+  · exact ⟨fun _ => ⟨a, hc⟩, fun _ => rfl⟩
+  · -- A value read from the children has a header, so its encoding is never empty.
+    have hp := (Proofs.Der.children_sizes (fields_ok_iff.mp hc).2 p (by simp)).1
+    constructor
+    · intro he
+      have h0 : p.encoded.size = 0 := by simpa [ByteArray.isEmpty] using he
+      omega
+    · rintro ⟨b, hb⟩
+      rw [hc] at hb
+      simp at hb
 
 /-- An input that the uncompressed decoder accepts is 65 octets. -/
 private theorem length_of_decodeUncompressed {key : ByteArray}

@@ -4,6 +4,7 @@ public import EthLib.Cryptography.Proofs.SupportBind
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.OutcomeClassification
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.PrecomputedKeygenCache
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Translate
+import EthLib.Cryptography.Proofs.RandomOracleWithCoins
 
 @[expose] public section
 
@@ -148,7 +149,7 @@ theorem capped_detailed_execution_keygen_eval
   obtain ⟨publicKey, secretKey, keyCache, hkeygen, hrest⟩ :=
     exists_of_mem_support_detailedGameWithCache _ _ hmem
   have hkeyCacheLe : keyCache ≤ finalCache :=
-    xmssRom_cache_le _ keyCache (outcome, finalCache) hrest
+    EthLib.Cryptography.le_snd_of_mem_support_run_romImpl _ hrest
   rw [Concrete.scheme_keygen, Concrete.precomputedKeygen.eq_1] at hkeygen
   obtain ⟨parameter, parameterCache, -, hkeygen⟩ :=
     exists_eq_of_mem_support_simulateQ_bind _ _ _ _ hkeygen

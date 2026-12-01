@@ -127,19 +127,13 @@ theorem getD_flatMap_bytesOfLane (l : List UInt64) (j k : Nat) (hk : k < 8) :
       rw [List.getElem?_append_right (by simp)]
       simpa using ih j
 
-/-- A byte that a list holds, read by index, is the byte of the byte array. -/
-private theorem byteAtOrZero_mk (l : List UInt8) (i : Nat) :
-    EthLib.Base.byteAtOrZero ⟨l.toArray⟩ i = l.getD i 0 := by
-  have hsize : (ByteArray.mk l.toArray).size = l.length := by simp [ByteArray.size]
-  unfold EthLib.Base.byteAtOrZero
-  split
-  · next h =>
-    rw [hsize] at h
-    simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h, Option.getD_some]
-    rfl
-  · next h =>
-    rw [hsize] at h
-    simp [List.getD_eq_getElem?_getD, Nat.not_lt.mp h]
+/-- Bit `t` of byte `i` of a string of lanes is bit `8 (i mod 8) + t` of lane `i / 8`. -/
+theorem testBit_getD_flatMap_bytesOfLane (l : List UInt64) (i t : Nat) (ht : t < 8) :
+    ((l.flatMap bytesOfLane).getD i 0).toNat.testBit t =
+      (l.getD (i / 8) 0).toNat.testBit (8 * (i % 8) + t) := by
+  have h := getD_flatMap_bytesOfLane l (i / 8) (i % 8) (Nat.mod_lt _ (by decide))
+  rw [Nat.div_add_mod] at h
+  rw [h, testBit_getD_bytesOfLane _ _ _ (Nat.mod_lt _ (by decide)) ht]
 
 /-- The lane at byte `8 j` of the bytes of a string of lanes is lane `j` of the string. -/
 theorem laneAt_lanesBytes (a : Array UInt64) (j : Nat) :
@@ -147,7 +141,7 @@ theorem laneAt_lanesBytes (a : Array UInt64) (j : Nat) :
   apply UInt64.toBitVec_inj.mp
   apply BitVec.eq_of_getLsbD_eq
   intro i hi
-  rw [laneAt_testBit _ _ _ hi, byteAtOrZero_mk, laneOfArray, lanesBytes,
+  rw [laneAt_testBit _ _ _ hi, EthLib.Base.byteAtOrZero_mk, laneOfArray, lanesBytes,
     getD_flatMap_bytesOfLane _ _ _ (by omega),
     testBit_getD_bytesOfLane _ _ _ (by omega) (by omega), Nat.mul_div_cancel_left _ (by omega),
     ← testBit_toNat_lane, Array.getD_eq_getD_getElem?, ← Array.getElem?_toList]
@@ -181,7 +175,7 @@ theorem exists_lanesBytes_eq {l : List UInt8} (h : 8 ∣ l.length) : ∃ a, lane
   simp only [Array.toList_map, List.getD_eq_getElem?_getD,
     List.getElem?_map, List.getElem?_range hj, Option.map_some, Option.getD_some]
   have := getD_bytesOfLane_laneAt ⟨l.toArray⟩ (8 * (i / 8)) (i % 8) (by omega)
-  rw [byteAtOrZero_mk] at this
+  rw [EthLib.Base.byteAtOrZero_mk] at this
   simpa [List.getD_eq_getElem?_getD] using this
 
 /-- The strings of lanes are in bijection with the byte strings whose length is a multiple of 8.
@@ -445,7 +439,7 @@ It holds over every permutation, in every monad. -/
 theorem keccak256Read_eq_keccak256With {m : Type → Type} [Monad m] (f : State → m State)
     (msg : ByteArray) (read : Nat → UInt64) (h : ∀ q, 8 ∣ q → read q = laneAt msg q) :
     Lanes4.bytes <$> keccak256Read f msg.size read = keccak256With f msg := by
-  rw [keccak256With, keccak256Read, keccak256Read]
+  rw [keccak256With, keccak256ToLanesWith, keccak256Read, keccak256Read]
   unfold spongeAbsorb
   rw [stateBeforeLastPermutation_congr f lanes_rate msg.size h]
   rfl
@@ -460,6 +454,13 @@ theorem keccak256LanesWith_lanesBytes {m : Type → Type} [Monad m] (f : State �
   refine keccak256Read_eq_keccak256With f _ _ fun q hq => ?_
   obtain ⟨j, rfl⟩ := hq
   exact (laneAt_lanesBytes a j).symm
+
+/-- Keccak-256 of a byte string as four lanes, written as bytes, is its Keccak-256.
+
+It holds over every permutation, in every monad. -/
+theorem map_bytes_keccak256ToLanesWith {m : Type → Type} [Monad m] (f : State → m State)
+    (msg : ByteArray) : Lanes4.bytes <$> keccak256ToLanesWith f msg = keccak256With f msg :=
+  rfl
 
 /-- Keccak-256 of a string of lanes is Keccak-256 of its bytes. -/
 theorem keccak256Lanes_lanesBytes (a : Array UInt64) :
@@ -491,6 +492,18 @@ def lanes4Equiv : Lanes4 ≃ UInt64 × UInt64 × UInt64 × UInt64 where
   invFun p := ⟨p.1, p.2.1, p.2.2.1, p.2.2.2⟩
   left_inv _ := rfl
   right_inv _ := rfl
+
+/-- The values of four lanes are finitely many, listed through their four words. -/
+-- Noncomputable: compiled, it would list all `2^256` values when a program starts.
+noncomputable instance : FinEnum Lanes4 := FinEnum.ofEquiv _ lanes4Equiv
+
+/-- There are `2^256` values of four lanes. -/
+theorem card_lanes4 : Fintype.card Lanes4 = 2 ^ 256 := by
+  have h : Fintype.card UInt64 = 2 ^ 64 := by
+    rw [← FinEnum.card_eq_fintypeCard, FinEnum.card_UInt64]
+  rw [Fintype.card_congr lanes4Equiv]
+  simp only [Fintype.card_prod, h]
+  norm_num
 
 /-- Four lanes are their 32 bytes. -/
 def lanes4BytesEquiv : Lanes4 ≃ Vector UInt8 32 where

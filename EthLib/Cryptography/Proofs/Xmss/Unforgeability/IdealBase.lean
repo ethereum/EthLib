@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.DerivationTable
+import VCVio.OracleComp.QueryTracking.RandomOracle.HiddenSeed.CacheExtension
 
 /-!
 # Proofs: a run of the ideal game of a derivation table
@@ -26,42 +27,15 @@ theorem le_of_mem_support_idealImpl {t : (pub.withDerivations X R).Domain}
     {st : SecretEncoding.SplitCache pub X R}
     {w : (pub.withDerivations X R).Range t × SecretEncoding.SplitCache pub X R}
     (hw : w ∈ support ((SecretEncoding.idealImpl pub X R t).run st)) :
-    st.1 ≤ w.2.1 ∧ st.2 ≤ w.2.2 := by
-  rcases t with (n | t) | x
-  · simp only [SecretEncoding.idealImpl, StateT.run_mk, support_map, Set.mem_image] at hw
-    obtain ⟨u, -, rfl⟩ := hw
-    exact ⟨le_rfl, le_rfl⟩
-  · cases h : st.1 t with
-    | some v =>
-      rw [SecretEncoding.idealImpl_run_pub_some h] at hw
-      simp only [support_pure, Set.mem_singleton_iff] at hw
-      subst hw
-      exact ⟨le_rfl, le_rfl⟩
-    | none =>
-      rw [SecretEncoding.idealImpl_run_pub_none h] at hw
-      simp only [support_map, Set.mem_image] at hw
-      obtain ⟨u, -, rfl⟩ := hw
-      exact ⟨QueryCache.le_cacheQuery _ h, le_rfl⟩
-  · cases h : st.2 x with
-    | some v =>
-      rw [SecretEncoding.idealImpl_run_derive_some h] at hw
-      simp only [support_pure, Set.mem_singleton_iff] at hw
-      subst hw
-      exact ⟨le_rfl, le_rfl⟩
-    | none =>
-      rw [SecretEncoding.idealImpl_run_derive_none h] at hw
-      simp only [support_map, Set.mem_image] at hw
-      obtain ⟨u, -, rfl⟩ := hw
-      exact ⟨le_rfl, QueryCache.le_cacheQuery _ h⟩
+    st.1 ≤ w.2.1 ∧ st.2 ≤ w.2.2 :=
+  SecretEncoding.idealImpl_cache_le t st w hw
 
 /-- A run of the ideal game only adds entries to its cache and to its table. -/
 theorem le_of_mem_support_run_idealImpl {α : Type} (oa : OracleComp (pub.withDerivations X R) α)
     {st : SecretEncoding.SplitCache pub X R} {z : α × SecretEncoding.SplitCache pub X R}
     (hz : z ∈ support ((simulateQ (SecretEncoding.idealImpl pub X R) oa).run st)) :
     st.1 ≤ z.2.1 ∧ st.2 ≤ z.2.2 :=
-  simulateQ_run_preservesInv _ (fun s => st.1 ≤ s.1 ∧ st.2 ≤ s.2)
-    (fun _ _ hs _ hw => ⟨hs.1.trans (le_of_mem_support_idealImpl hw).1,
-      hs.2.trans (le_of_mem_support_idealImpl hw).2⟩) oa st ⟨le_rfl, le_rfl⟩ z hz
+  SecretEncoding.simulateQ_idealImpl_cache_le oa st z hz
 
 /-- A program with public queries only runs in the ideal game as in the random oracle.
 

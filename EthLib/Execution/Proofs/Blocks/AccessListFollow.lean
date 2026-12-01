@@ -535,11 +535,11 @@ theorem Tracks.recordTransaction {b b' : AccessListBuilder} {base block : BlockS
         else (b.slotChanges a k)[j]?
       | none => (b.slotChanges a k)[j]? := by
     intro a k j
-    have h3 := foldlM_ok_invariant
-      (fun c : AccessListBuilder => (c.accounts[a]?.bind fun r =>
-        (r.storageChanges.getD k ∅)[j]?) = b₂.accounts[a]?.bind fun r =>
-          (r.storageChanges.getD k ∅)[j]?)
-      (fun _ _ _ hc h => (recordAccountWrite_slot h a k j).trans hc) rfl h₃
+    have h3 := foldlM_ok_rel (fun x y : AccessListBuilder =>
+        (y.accounts[a]?.bind fun r => (r.storageChanges.getD k ∅)[j]?) =
+          x.accounts[a]?.bind fun r => (r.storageChanges.getD k ∅)[j]?)
+      (fun _ => rfl) (fun one two => two.trans one) (fun _ _ _ h => recordAccountWrite_slot h a k j)
+      h₃
     have h2 := hkeep
       (fun c => c.accounts[a]?.bind fun r => (r.storageChanges.getD k ∅)[j]?)
       (fun c a' => record_id_at c a' a (fun r => r.storageChanges.getD k ∅) (by simp) j)

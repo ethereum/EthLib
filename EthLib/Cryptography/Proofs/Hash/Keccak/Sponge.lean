@@ -241,6 +241,43 @@ def spongeBlocksBytes (β : List (BitVec 256 × BitVec 832)) : ByteArray :=
 @[simp] theorem length_blockBytes (b : BitVec 256 × BitVec 832) : (blockBytes b).length = 136 := by
   simp [blockBytes, blockLanes, lanesBytes]
 
+/-- The value of a block of Keccak-256, its first byte least significant.
+
+Its 832-bit part lies above its 256-bit part. -/
+def blockNat (B : BitVec 256 × BitVec 832) : Nat :=
+  (B.2 ++ B.1).toNat
+
+-- Matching `2 ^ 1088` with `2 ^ (832 + 256)` evaluates both powers.
+set_option exponentiation.threshold 1088 in
+/-- A block has 1088 bits. -/
+theorem blockNat_lt (B : BitVec 256 × BitVec 832) : blockNat B < 2 ^ 1088 :=
+  (B.2 ++ B.1).isLt
+
+/-- Bit `z` of lane `q` of a block is bit `64 q + z` of its value. -/
+theorem testBit_getD_blockLanes (B : BitVec 256 × BitVec 832) (q z : Nat) (hz : z < 64) :
+    ((blockLanes B).getD q 0).toNat.testBit z = (blockNat B).testBit (64 * q + z) := by
+  by_cases hq : q < 17
+  · rw [blockNat, BitVec.testBit_toNat, testBit_toNat_lane, BitVec.getLsbD_append]
+    -- Lanes 0 to 3 hold the 256-bit part, and lanes 4 to 16 the 832-bit part.
+    interval_cases q <;>
+      simp only [blockLanes, ofSpongeState, laneOfBits, UInt64.toBitVec_ofBitVec,
+        BitVec.getLsbD_extractLsb', List.getD_cons_succ, List.getD_cons_zero, hz, decide_true,
+        Bool.true_and] <;>
+      split_ifs <;> first | omega | exact congrArg _ (by omega)
+  · -- Past lane 16, both sides are past the block.
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by simp [blockLanes]; omega),
+      Option.getD_none, UInt64.toNat_zero, Nat.zero_testBit, blockNat, BitVec.testBit_toNat,
+      BitVec.getLsbD_of_ge _ _ (by omega)]
+
+/-- Bit `t` of byte `i` of a block is bit `8 i + t` of its value. -/
+theorem testBit_blockNat (B : BitVec 256 × BitVec 832) (i t : Nat) (ht : t < 8) :
+    (blockNat B).testBit (8 * i + t) = ((blockBytes B).getD i 0).toNat.testBit t := by
+  rw [blockBytes, lanesBytes, List.toList_toArray, testBit_getD_flatMap_bytesOfLane _ _ _ ht,
+    testBit_getD_blockLanes _ _ _ (by omega)]
+  -- Byte `i` is byte `i mod 8` of lane `i / 8`, and `64 (i / 8) + 8 (i mod 8) + t = 8 i + t`.
+  congr 1
+  omega
+
 /-- A list of blocks has 136 bytes for each block. -/
 @[simp] theorem size_spongeBlocksBytes (β : List (BitVec 256 × BitVec 832)) :
     (spongeBlocksBytes β).size = RATE_256 * β.length := by
@@ -252,9 +289,16 @@ def spongeBlocksBytes (β : List (BitVec 256 × BitVec 832)) : ByteArray :=
     omega
 
 /-- A first block puts its bytes first. -/
-private theorem spongeBlocksBytes_cons (b : BitVec 256 × BitVec 832)
+theorem spongeBlocksBytes_cons (b : BitVec 256 × BitVec 832)
     (β : List (BitVec 256 × BitVec 832)) :
     spongeBlocksBytes (b :: β) = ⟨(blockBytes b).toArray⟩ ++ spongeBlocksBytes β := by
+  apply ByteArray.ext
+  simp [spongeBlocksBytes]
+
+/-- The bytes of a path that ends with a block are the bytes before it, then that block. -/
+theorem spongeBlocksBytes_append_singleton (γ : List (BitVec 256 × BitVec 832))
+    (B : BitVec 256 × BitVec 832) :
+    spongeBlocksBytes (γ ++ [B]) = spongeBlocksBytes γ ++ ⟨(blockBytes B).toArray⟩ := by
   apply ByteArray.ext
   simp [spongeBlocksBytes]
 

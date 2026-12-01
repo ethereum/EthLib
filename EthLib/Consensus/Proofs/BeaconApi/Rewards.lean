@@ -1886,9 +1886,9 @@ theorem blockRewards_of_lt_altair {config : Config} {checks : SignatureChecks}
   -- Before Altair an attestation only records itself, so no balance moves.
   have same : attested.balances = caught.balances := by
     rw [← Array.foldlM_toList] at attestedOk
-    refine (foldlM_ok_steps (fun u v : BeaconState preset fork => v.balances = u.balances)
+    refine foldlM_ok_rel (fun u v : BeaconState preset fork => v.balances = u.balances)
       (fun _ => rfl) (fun one two => two.trans one) (fun u attestation v ok => ?_)
-      attestedOk).1
+      attestedOk
     obtain ⟨_, _, _, _, _, recorded, _⟩ := processAttestation_records before ok
     have kept := recordPendingAttestation_ok recorded
     split at kept <;>

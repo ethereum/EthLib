@@ -201,11 +201,11 @@ theorem slashingTurn_kept {config : Config} {checks : SignatureChecks}
     ⟨one.1.trans two.1, one.2.1.trans two.2.1, one.2.2.1.trans two.2.2.1,
       effectiveKept_trans one.2.2.2 two.2.2.2 one.2.2.1.1⟩
   have proposedKeeps : Keeps input proposed :=
-    foldlM_ok_invariant (Keeps input) (fun _ _ _ before ok => trans before
+    foldlM_ok_rel Keeps
+      (fun s => ⟨Frame.refl s, PayloadInputs.refl s, StepKeeps.refl s, effectiveKept_refl s⟩)
+      trans (fun _ _ _ ok =>
       ⟨(frame_processProposerSlashing ok).toFrame, payloadInputs_processProposerSlashing ok,
-        stepKeeps_processProposerSlashing ok, effectiveKept_proposerSlashing ok⟩)
-      ⟨Frame.refl input, PayloadInputs.refl input, StepKeeps.refl input, effectiveKept_refl input⟩
-      proposersOk
+        stepKeeps_processProposerSlashing ok, effectiveKept_proposerSlashing ok⟩) proposersOk
   have turnKeeps : Keeps input turn :=
     foldlM_ok_invariant (Keeps input) (fun _ _ _ before ok => trans before
       ⟨(frame_processAttesterSlashing ok).toFrame, payloadInputs_processAttesterSlashing ok,

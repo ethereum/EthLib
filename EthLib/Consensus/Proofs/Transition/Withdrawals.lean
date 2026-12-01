@@ -432,9 +432,8 @@ theorem sameSizes_applyWithdrawals {state after : BeaconState preset fork}
     SameSizes state after := by
   unfold applyWithdrawals at computed
   rw [← Array.foldlM_toList] at computed
-  exact foldlM_ok_invariant (SameSizes state)
-    (fun _ _ _ holds ok => holds.trans (sameSizes_applyWithdrawal ok)) (SameSizes.refl state)
-    computed
+  exact foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
+    (fun _ _ _ ok => sameSizes_applyWithdrawal ok) computed
 
 /-- Moving the next withdrawal index keeps the sizes and the recorded withdrawals. -/
 theorem updateNextWithdrawalIndex_frame {state after : BeaconState preset fork}

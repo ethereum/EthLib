@@ -101,8 +101,7 @@ private theorem CohortsKept.foldlM {α ε : Type}
     {step : BeaconState preset fork → α → Except ε (BeaconState preset fork)}
     {xs : List α} (keeps : ∀ s a t, step s a = .ok t → CohortsKept s t)
     (ok : xs.foldlM step state = .ok after) : CohortsKept state after :=
-  foldlM_ok_invariant (CohortsKept state)
-    (fun _ _ _ h ok => h.trans (keeps _ _ _ ok)) (.refl state) ok
+  foldlM_ok_rel CohortsKept CohortsKept.refl CohortsKept.trans keeps ok
 
 private theorem CohortsKept.setValidatorAt {i : Nat} {old v : Validator}
     (found : getValidatorAt state i = .ok old) (ok : state.setValidatorAt i v = .ok after)
@@ -376,8 +375,9 @@ private theorem activationCohort_processRegistryUpdates_le (early : fork < .pect
     processRegistryUpdates_ok_of_lt_electra early ok
   have kept := CohortsKept.foldlM
     (fun _ _ _ ok => (cohorts_updateEntry ok).1) pass
-  have slot := foldlM_ok_invariant (fun next : BeaconState preset fork => next.slot = state.slot)
-    (fun _ _ _ h step => (updateRegistryEntry_activationEpochs step).1.trans h) rfl pass
+  have slot := foldlM_ok_rel (fun a b : BeaconState preset fork => b.slot = a.slot)
+    (fun _ => rfl) (fun one two => two.trans one)
+    (fun _ _ _ ok => (updateRegistryEntry_activationEpochs ok).1) pass
   have same : scheduledActivationEpoch updated = scheduledActivationEpoch state := by
     simp only [scheduledActivationEpoch, getCurrentEpoch, slot]
   have bound := cohorts_activate_many activated e
@@ -401,9 +401,8 @@ private theorem activationCohort_processRegistryUpdates (early : fork < .pectra)
           cohortCap config state.validators.data.size else 0 := by
   refine activationCohort_processRegistryUpdates_le early ok _
     (fun updated _ pass limitOk => ?_) e finite
-  have sizes := foldlM_ok_invariant (SameSizes state)
-    (fun _ _ _ sizes step => sizes.trans (sameSizes_updateRegistryEntry step))
-    (SameSizes.refl state) pass
+  have sizes := foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
+    (fun _ _ _ step => sameSizes_updateRegistryEntry step) pass
   exact validatorChurnLimit_le_cohortCap (config := config) updated limitOk _
     (Nat.le_of_eq sizes.1)
 
@@ -816,8 +815,8 @@ private theorem churn_updateEntries {updated : BeaconState preset fork}
     (pass : (List.range state.validators.data.size).foldlM (updateRegistryEntry config) state =
       .ok updated) :
     getValidatorChurnLimit config updated = getValidatorChurnLimit config state := by
-  have step := foldlM_ok_invariant (ActiveStep state)
-    (fun _ _ _ prior ok => prior.trans (cohorts_updateEntry ok).2) (ActiveStep.refl state) pass
+  have step := foldlM_ok_rel ActiveStep ActiveStep.refl ActiveStep.trans
+    (fun _ _ _ ok => (cohorts_updateEntry ok).2) pass
   have epoch : getCurrentEpoch updated = getCurrentEpoch state := by
     simp only [getCurrentEpoch, step.1]
   simp only [getValidatorChurnLimit, epoch,

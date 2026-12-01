@@ -4,6 +4,7 @@ public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.Expect
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.CappedDetailedQueryPresence
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.CappedSigningLogReplay
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.LeafTargetInput
+import EthLib.Cryptography.Proofs.RandomOracleWithCoins
 
 @[expose] public section
 
@@ -118,9 +119,8 @@ theorem leafCollision_afterKeygen_orientation
     Rom.AdaptiveFreshDigestCollisionWith keyResult.2 execution.2
       (keygenLeafTargetInput keyResult.1.2 keyResult.2) := by
   subst secretKey
-  have hafterCacheLe := xmssRom_cache_le
-    (detailedGameAfterKeygen Concrete.scheme adversary keyResult.1.1 keyResult.1.2)
-    keyResult.2 execution hafter
+  have hafterCacheLe := EthLib.Cryptography.le_snd_of_mem_support_run_romImpl
+    (detailedGameAfterKeygen Concrete.scheme adversary keyResult.1.1 keyResult.1.2) hafter
   -- Rewrite key generation by its equation: the kernel would run it to match two forms.
   have hkeygen' := hkeygen
   rw [Concrete.scheme_keygen] at hkeygen'

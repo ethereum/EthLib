@@ -1,5 +1,6 @@
 module
 
+import EthLib.Execution.Proofs.Evm.Instructions.Return
 public import EthLib.Execution.Proofs.Evm.Call.SlotSurplus
 
 /-!
@@ -452,21 +453,14 @@ theorem surplusKept_memoryDataStep {op : Op}
 /-- A halt with output keeps the surplus. -/
 theorem surplusKept_haltWithOutput {evm after : Evm fork StateGasMeter}
     (h : haltWithOutput evm = .ok after) : SurplusKept evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-  cases h
+  obtain ⟨_, _, _, _, _, h1, h2, h3, rfl⟩ := haltWithOutput_eq_ok h
   exact (SurplusKept.trans (surplusKept_popWord h1)
     (SurplusKept.trans (surplusKept_popWord h2) (surplusKept_chargeGasAndMemory h3)) :)
 
 /-- A halt with output stops the frame. -/
 theorem running_haltWithOutput {evm after : Evm fork StateGasMeter}
-    (h : haltWithOutput evm = .ok after) : after.running = false := by
-  obtain ⟨⟨_, _⟩, -, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, -, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  rfl
+    (h : haltWithOutput evm = .ok after) : after.running = false :=
+  (haltWithOutput_stops h).2
 
 /-- RETURN keeps the surplus, and REVERT stops its frame with its own error, so it fails. -/
 theorem surplusKept_returnOpStep {op : Op}
@@ -479,11 +473,9 @@ theorem surplusKept_returnOpStep {op : Op}
   · split at hf
     · simp only [Option.some.injEq] at hf
       subst hf
-      obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-      have stops := running_haltWithOutput h1
-      cases h
+      obtain ⟨mid, h1, rfl⟩ := revertStep_eq_ok h
       -- REVERT stops the frame with the revert error.
-      exact .inr ⟨stops, by simp, .inl rfl⟩
+      exact .inr ⟨running_haltWithOutput (after := mid) h1, by simp, .inl rfl⟩
     · cases hf
 
 /-! ## The instructions that read the environment -/

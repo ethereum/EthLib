@@ -1382,17 +1382,13 @@ theorem depositRequests_kept {fork : Fork} {electra : .pectra ≤ fork}
     intro u request v first
     obtain ⟨-, -, -, start, pending, rfl⟩ := processDepositRequest_ok first
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨registry, balances, slot, pending, earliest, consume⟩ := foldlM_ok_invariant
-    (fun u : BeaconState preset fork => u.validators = s.validators ∧ u.balances = s.balances ∧
-      u.slot = s.slot ∧ u.pendingConsolidations = s.pendingConsolidations ∧
-      u.earliestConsolidationEpoch = s.earliestConsolidationEpoch ∧
-      u.consolidationBalanceToConsume = s.consolidationBalanceToConsume)
-    (fun u request v ⟨registry, balances, slot, pending, earliest, consume⟩ computed => by
-      obtain ⟨registry', balances', slot', pending', earliest', consume'⟩ :=
-        step u request v computed
-      exact ⟨registry'.trans registry, balances'.trans balances, slot'.trans slot,
-        pending'.trans pending, earliest'.trans earliest, consume'.trans consume⟩)
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ ok
+  obtain ⟨registry, balances, slot, pending, earliest, consume⟩ := foldlM_ok_rel
+    (fun a b : BeaconState preset fork => b.validators = a.validators ∧ b.balances = a.balances ∧
+      b.slot = a.slot ∧ b.pendingConsolidations = a.pendingConsolidations ∧
+      b.earliestConsolidationEpoch = a.earliestConsolidationEpoch ∧
+      b.consolidationBalanceToConsume = a.consolidationBalanceToConsume)
+    (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩) (fun ⟨r, b, s, p, e, c⟩ ⟨r', b', s', p', e', c'⟩ =>
+      ⟨r'.trans r, b'.trans b, s'.trans s, p'.trans p, e'.trans e, c'.trans c⟩) step ok
   exact ⟨registry, balances, slot, pending, earliest, consume,
     foldlM_framePath _ requests ok fun _ _ _ _ eq => .depositRequest electra eq⟩
 

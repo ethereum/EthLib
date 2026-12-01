@@ -264,108 +264,85 @@ theorem prEvent_run_roots_le {α : Type} (n : Nat) (client : OracleComp Spec α)
   rw [heq]
   simpa [run, State.rootPotential, State.blobQueries, State.batchQueries, State.empty] using h
 
-/-- Individual verification makes at most one blob query per submitted entry. -/
-theorem challengeOpenings_blobQueries (out : List BlobOpening) :
-    IsQueryBoundP (challengeOpenings out) (fun q => isBlobQuery q = true) out.length := by
+/-- Individual verification makes at most one blob query per entry and no batch query. -/
+private theorem challengeOpenings_queryBounds (out : List BlobOpening) :
+    IsQueryBoundP (challengeOpenings out) (fun q => isBlobQuery q = true) out.length ∧
+    IsQueryBoundP (challengeOpenings out) (fun q => isBatchQuery q = true) 0 := by
   induction out with
-  | nil =>
-    change IsQueryBoundP (pure (some ([] : List Opening)) : OracleComp Spec _) _ _
-    trivial
+  | nil => simp
   | cons o out ih =>
     rw [challengeOpenings_cons]
-    cases h : blobToPolynomial o.blob with
-    | error e =>
-      rw [challengeDecoded_error]
-      trivial
+    cases blobToPolynomial o.blob with
+    | error e => simp
     | ok values =>
-      rw [challengeDecoded_ok, isQueryBoundP_query_bind_iff]
-      constructor
-      · exact Or.inr (Nat.succ_pos _)
-      · intro z
-        simp only [isBlobQuery, Request.isBlob, ite_true, List.length_cons,
-          Nat.add_sub_cancel]
-        exact isQueryBoundP_bind (m := 0) ih (fun _ _ => by trivial)
+      -- The head spends one blob query and leaves the tail's batch budget untouched.
+      let q : Spec.Domain := .inr (.blob o.blob o.commitment)
+      simp [challengeDecoded_ok, isQueryBoundP_query_bind_iff, show isBlobQuery q = true from rfl,
+        show isBatchQuery q = false from rfl, ih.1, ih.2, q]
+
+/-- Individual verification makes at most one blob query per submitted entry. -/
+theorem challengeOpenings_blobQueries (out : List BlobOpening) :
+    IsQueryBoundP (challengeOpenings out) (fun q => isBlobQuery q = true) out.length :=
+  (challengeOpenings_queryBounds out).1
 
 /-- Individual verification makes no batch challenge query. -/
 theorem challengeOpenings_batchQueries (out : List BlobOpening) :
-    IsQueryBoundP (challengeOpenings out) (fun q => isBatchQuery q = true) 0 := by
-  induction out with
-  | nil =>
-    change IsQueryBoundP (pure (some ([] : List Opening)) : OracleComp Spec _) _ _
-    trivial
-  | cons o out ih =>
-    rw [challengeOpenings_cons]
-    cases h : blobToPolynomial o.blob with
-    | error e =>
-      rw [challengeDecoded_error]
-      trivial
-    | ok values =>
-      rw [challengeDecoded_ok, isQueryBoundP_query_bind_iff]
-      constructor
-      · exact Or.inl (by simp [isBatchQuery, Request.isBlob])
-      · intro z
-        simp only [isBatchQuery, Request.isBlob, Bool.not_true, Bool.false_eq_true, ite_false]
-        exact isQueryBoundP_bind (m := 0) ih (fun _ _ => by trivial)
+    IsQueryBoundP (challengeOpenings out) (fun q => isBatchQuery q = true) 0 :=
+  (challengeOpenings_queryBounds out).2
+
+/-- The verifier adds the cost of its final batch query to the bound of the opening walk. -/
+private theorem verifierQueries_queryBound (out : List BlobOpening) {p : Spec.Domain → Prop}
+    [DecidablePred p] {walk batch : Nat} (hw : IsQueryBoundP (challengeOpenings out) p walk)
+    (hb : ∀ openings, ¬ p (.inr (.batch openings)) ∨ 0 < batch) :
+    IsQueryBoundP (verifierQueries out) p (walk + batch) := by
+  unfold verifierQueries
+  refine isQueryBoundP_bind hw (fun result _ => ?_)
+  cases result with
+  | none => trivial
+  | some openings => exact (isQueryBoundP_query_bind_iff ..).2 ⟨hb openings, fun _ => by trivial⟩
 
 /-- The verifier makes at most one blob challenge query for each output entry. -/
 theorem verifierQueries_blobQueries (out : List BlobOpening) :
-    IsQueryBoundP (verifierQueries out) (fun q => isBlobQuery q = true) out.length := by
-  unfold verifierQueries
-  refine isQueryBoundP_bind (m := 0) (challengeOpenings_blobQueries out) ?_
-  intro result _
-  cases result with
-  | none => trivial
-  | some openings =>
-    rw [isQueryBoundP_query_bind_iff]
-    constructor
-    · exact Or.inl (by simp [isBlobQuery, Request.isBlob])
-    · intro r
-      trivial
+    IsQueryBoundP (verifierQueries out) (fun q => isBlobQuery q = true) out.length :=
+  verifierQueries_queryBound (batch := 0) out (challengeOpenings_blobQueries out)
+    (fun _ => Or.inl (by simp [isBlobQuery, Request.isBlob]))
 
 /-- The verifier makes at most one batch challenge query. -/
 theorem verifierQueries_batchQueries (out : List BlobOpening) :
-    IsQueryBoundP (verifierQueries out) (fun q => isBatchQuery q = true) 1 := by
-  unfold verifierQueries
-  refine isQueryBoundP_bind (m := 1) (challengeOpenings_batchQueries out) ?_
-  intro result _
-  cases result with
-  | none => trivial
-  | some openings =>
-    rw [isQueryBoundP_query_bind_iff]
-    constructor
-    · exact Or.inr (by decide)
-    · intro r
-      trivial
+    IsQueryBoundP (verifierQueries out) (fun q => isBatchQuery q = true) 1 :=
+  verifierQueries_queryBound (batch := 1) out (challengeOpenings_batchQueries out)
+    (fun _ => Or.inr Nat.one_pos)
+
+/-- The capped experiment adds the verifier's bound to the adversary's.
+
+This holds for any counted predicate. -/
+private theorem boundedExperiment_queryBound (n : Nat) {p : Spec.Domain → Prop}
+    [DecidablePred p] {adversary : OracleComp Spec (List BlobOpening)} {q extra : Nat}
+    (hq : IsQueryBoundP adversary p q)
+    (hv : ∀ out : List BlobOpening, out.length ≤ n → IsQueryBoundP (verifierQueries out) p extra) :
+    IsQueryBoundP (boundedExperiment n adversary) p (q + extra) := by
+  unfold boundedExperiment
+  refine isQueryBoundP_bind hq (fun out _ => ?_)
+  by_cases h : out.length ≤ n
+  · simp only [h, ite_true]
+    exact isQueryBoundP_bind (m := 0) (hv out h) (fun _ _ => by trivial)
+  · simp only [h, ite_false, pure_bind, isQueryBoundP_pure]
 
 /-- The capped verifier adds at most `n` blob calls to the adversary's budget. -/
 theorem boundedExperiment_blobQueries (n : Nat)
     {adversary : OracleComp Spec (List BlobOpening)} {qBlob : Nat}
     (hqBlob : IsQueryBoundP adversary (fun q => isBlobQuery q = true) qBlob) :
     IsQueryBoundP (boundedExperiment n adversary) (fun q => isBlobQuery q = true)
-      (qBlob + n) := by
-  unfold boundedExperiment
-  refine isQueryBoundP_bind hqBlob ?_
-  intro out _
-  by_cases h : out.length ≤ n
-  · simp only [h, ite_true]
-    exact isQueryBoundP_bind (m := 0) ((verifierQueries_blobQueries out).mono h)
-      (fun _ _ => by trivial)
-  · simp only [h, ite_false, pure_bind, isQueryBoundP_pure]
+      (qBlob + n) :=
+  boundedExperiment_queryBound n hqBlob fun out h => (verifierQueries_blobQueries out).mono h
 
 /-- The capped verifier adds at most one batch call to the adversary's budget. -/
 theorem boundedExperiment_batchQueries (n : Nat)
     {adversary : OracleComp Spec (List BlobOpening)} {qBatch : Nat}
     (hqBatch : IsQueryBoundP adversary (fun q => isBatchQuery q = true) qBatch) :
     IsQueryBoundP (boundedExperiment n adversary) (fun q => isBatchQuery q = true)
-      (qBatch + 1) := by
-  unfold boundedExperiment
-  refine isQueryBoundP_bind hqBatch ?_
-  intro out _
-  by_cases h : out.length ≤ n
-  · simp only [h, ite_true]
-    exact isQueryBoundP_bind (m := 0) (verifierQueries_batchQueries out)
-      (fun _ _ => by trivial)
-  · simp only [h, ite_false, pure_bind, isQueryBoundP_pure]
+      (qBatch + 1) :=
+  boundedExperiment_queryBound n hqBatch (fun out _ => verifierQueries_batchQueries out)
 
 end BlobBinding
 

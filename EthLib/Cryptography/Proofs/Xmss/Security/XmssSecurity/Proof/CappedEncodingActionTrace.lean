@@ -2,6 +2,7 @@ module
 
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.CappedEncodingGameTrace
 public import VCVio.OracleComp.SimSemantics.StateT.PreservesInv
+import EthLib.Cryptography.Proofs.RandomOracleWithCoins
 
 @[expose] public section
 
@@ -895,6 +896,7 @@ theorem cappedDetailedGameWithEncodingTrace_freshSigningCollision_monitorHit
     entry.request.leafIndex oldOutput signedOutput before middle after holdValid
       hsignedValid hdigest.symm (by simpa [hactions] using hactionNodup)
 
+/-- A winning encoding forgery that collides with an earlier signing is a hit of the monitor. -/
 theorem cappedDetailedGameWithEncodingTrace_postSigningFreshForgedCollision_monitorHit
     (adversary : Adversary)
     (result : GameOutcome ×
@@ -957,7 +959,7 @@ theorem cappedDetailedGameWithEncodingTrace_postSigningFreshForgedCollision_moni
   cases hadversaryForged : adversaryState.1 forgedInput with
   | some adversaryOutput =>
       have hcacheLe : adversaryState.1 ≤ finalCache :=
-        xmssRom_cache_le _ adversaryState.1 (verified, finalCache) hverify
+        EthLib.Cryptography.le_snd_of_mem_support_run_romImpl _ hverify
       have hadversaryOutputEq : adversaryOutput = forgedOutput := by
         have hcached := hcacheLe hadversaryForged
         change finalCache forgedInput = some forgedOutput at hforgedFinal

@@ -211,10 +211,10 @@ theorem processBlock_blockRoots {beaconBlock : BeaconBlock preset fork}
     after.blockRoots = state.blockRoots := by
   obtain ⟨_, _, head, operated, tail⟩ := processBlock_split computed
   obtain ⟨_, _, first, attested, last⟩ := processOperations_split operated
-  have middle := (foldlM_ok_steps
+  have middle := foldlM_ok_rel
     (fun state after : BeaconState preset fork => after.blockRoots = state.blockRoots)
     (fun _ => rfl) (fun one two => two.trans one)
-    (fun _ _ _ ok => (voteFrame_processAttestation ok).blockRoots) attested).1
+    (fun _ _ _ ok => (voteFrame_processAttestation ok).blockRoots) attested
   rw [tail.blockRoots, last.blockRoots, middle, first.blockRoots, head.blockRoots]
 
 /-- An attestation casts the same votes in two states with the same registry and mixes. -/

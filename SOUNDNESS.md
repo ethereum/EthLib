@@ -88,15 +88,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1335 | 11 |
-| altair | 1352 | 11 |
-| bellatrix | 1353 | 11 |
-| shapella | 1364 | 11 |
-| dencun | 1373 | 11 |
-| pectra | 1394 | 11 |
-| fusaka | 1400 | 11 |
-| glamsterdam | 1524 | 13 |
-| hegota | 1513 | 13 |
+| phase0 | 1336 | 11 |
+| altair | 1353 | 11 |
+| bellatrix | 1354 | 11 |
+| shapella | 1365 | 11 |
+| dencun | 1374 | 11 |
+| pectra | 1395 | 11 |
+| fusaka | 1401 | 11 |
+| glamsterdam | 1525 | 13 |
+| hegota | 1514 | 13 |
 <!-- end generated -->
 
 ### XMSS
@@ -1383,6 +1383,9 @@ A read takes one identifier octet with a low tag number, other than 0, the lengt
 `integer_ok_iff` states that an INTEGER reads as `i` exactly when its content is `i` in two's complement on the fewest octets (X.690 §8.3).
 `natural_ok_iff` states the nonnegative case.
 `content_eq_of_integer_ok` derives that an integer has a single content.
+`readAlgorithm_eq_ok_iff` states exactly which AlgorithmIdentifiers read (RFC 5280 §4.1.1.2): a SEQUENCE of an OID and at most one parameter, which is valid DER and reads as its encoding.
+`readAlgorithm_isEmpty_iff` derives that read parameters are empty exactly when they are absent.
+So the check of authentication that ecdsa-with-SHA256 has empty parameters is the rule of RFC 5758 §3.2 that they are omitted.
 `readTime_eq_ok_iff` states exactly which certificate times read, and their value (RFC 5280 §4.1.2.5).
 A UTCTime is accepted for a year from 1950 to 2049, and a GeneralizedTime for a year from 1 to 9999.
 Both must hold a valid proleptic Gregorian date, a time of day without a leap second, and `Z`.
@@ -1391,11 +1394,17 @@ The days are counted in a calendar model of year and month lengths, not in the r
 `readValidity_eq_ok_iff` says that a validity reads as two such times in order.
 `readCertificate_validity` says that the endpoints of a parsed certificate are what its own validity field reads as.
 That field is located in the signed part that the input bytes encode.
+`readCertificate_eq_ok_iff` states exactly which certificates read (RFC 5280 §4.1): a SEQUENCE of the signed part, an algorithm and a BIT STRING, then the fields of the signed part in their order, each read by its own reader.
+A present version is v2 or v3, because DER omits a value equal to its default v1 (X.690 §11.5).
+The algorithm in the signed part must have the same DER encoding as the outer one, parameters included (RFC 5280 §4.1.2.3).
 `readP256_eq_ok_iff` states exactly which SubjectPublicKeyInfo reads as a P-256 key, octet by octet (RFC 5480 §§2.1.1, 2.1.1.1, 2.2).
 It is 26 fixed octets, then the octets that the uncompressed P-256 point decoder accepts.
 The fixed octets are a SEQUENCE header, the DER of id-ecPublicKey with the parameter secp256r1, then the header of a BIT STRING without unused bits.
 So another key type such as id-ecDH (RFC 5480 §2.1.2), another curve, another parameter form, a long length form, an unused bit and a trailing octet are each rejected.
 `size_of_readP256_eq_ok` derives that such a SubjectPublicKeyInfo has 91 octets, the length that the host key check of authentication requires of an ECDSA key.
+`readTail_eq_ok_iff` states exactly which fields after the public key read (RFC 5280 §4.1): an optional issuer and an optional subject unique identifier, then optional extensions, in that order.
+A unique identifier is a valid BIT STRING under its own tag and needs v2 or later (§4.1.2.8).
+The extensions are a nonempty SEQUENCE in the explicit tag 3, need v3 (§4.1.2.9) and never repeat an OID (§4.2).
 `readExtension_eq_ok_iff` states exactly which extensions read (RFC 5280 §4.1): a SEQUENCE of an OID, then a TRUE BOOLEAN when critical, then an OCTET STRING.
 The result is the OID content, whether the TRUE is present, and the octets of the OCTET STRING.
 An explicit FALSE is rejected, because DER omits a value equal to its default (X.690 §11.5).
@@ -1403,6 +1412,10 @@ The octets of the OCTET STRING are not read here; the reader of each extension r
 `readSignedKey_eq_ok_iff` states that the value of the libp2p extension reads exactly when it is the DER of a SEQUENCE of two OCTET STRINGs, the SignedKey of libp2p TLS.
 The key is the content of the first string, and the signature the content of the second.
 Another outer or field tag, another number of fields and a trailing octet are each rejected.
+`readName_eq_ok_iff` states exactly which issuer and subject names read (RFC 5280 §§4.1.2.4, 4.1.2.6): a SEQUENCE of nonempty SETs.
+Each member of a SET is a SEQUENCE of an OID and one valid DER value.
+The members of a SET are in the ascending order of their encodings that DER requires (X.690 §11.6), so a SET out of order is rejected.
+An empty issuer name reads, though RFC 5280 §4.1.2.4 requires a nonempty one, because the same reader checks subjects.
 `boolean_ok_iff` states that a BOOLEAN is one octet, FF for TRUE and 00 for FALSE (X.690 §§8.2, 11.1).
 `bitString_ok_iff` states that the BIT STRING reader accepts exactly the octet 0, then the octets it returns.
 `validBits_ok_iff` states that BIT STRING contents count at most 7 unused bits, all zero (X.690 §§8.6.2, 11.2.1).
@@ -8418,6 +8431,8 @@ For a zone identifier in brackets, `urlsplit` gives the host, but the source doe
 In the other direction, recent versions of `urlsplit` raise an error on brackets in the userinfo, or on userinfo whose NFKC form holds `/`, `?`, `#`, `@` or `:`, while EthLib drops that userinfo and signs the host.
 The default data has no bound of its own, but a request carries at most 4096 bytes of data, so a longer host can never authenticate.
 `parseIpv6_compressIpv6` (`Consensus/Proofs/BuilderApi/AuthData.lean`) shows that the compressed text of an address reads back as that address.
+`parseDecOctet_eq_some_iff` shows that each number of the IPv4 tail of an IPv6 address reads exactly when it is the decimal form of a number up to 255 (RFC 3986 §3.2.2).
+So a letter, a sign, a space or a leading zero is refused, and each number has one spelling.
 `defaultAuthData_eq_iff_of_ipv6` shows that two URLs whose hosts are IPv6 literals give the same data exactly when they name the same address, so every spelling that EthLib reads as an address signs the same bytes.
 `urlHost_eq_of_defaultAuthData_eq` shows that two URLs that give the same data have the same host.
 `defaultAuthData_nonempty` and `defaultAuthData_ascii` show that the default data is never empty, so it never fails the rule against empty data, and that each of its bytes is ASCII.
