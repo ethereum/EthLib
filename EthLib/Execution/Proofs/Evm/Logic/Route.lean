@@ -239,7 +239,7 @@ theorem callStep_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
       ⟨routeAddr (toAddressMasked a) route, routeCode calleeCode route, route.isSome, dc⟩ =
       cb + dc := by
     intro st
-    simp [callExtraGas, callExtraGasFromCosts, callNewAccountExecutionGas, callNewAccountCost,
+    simp [callExtraGas, callNewAccountExecutionGas, callNewAccountCost,
       callValueCost, hsd, ← hcb]
   have hnew : ∀ st : State.TransactionState,
       callNewAccountStateGas fork kind st ⟨g, toAddressMasked a, 0, i, isz, o, osz⟩ = 0 := by

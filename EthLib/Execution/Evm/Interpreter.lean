@@ -97,9 +97,9 @@ def StepOutcomeView.callCharge {α : Type} [view : StepOutcomeView fork Meter α
   | .plain, _ => none
   | .charged, result => result.2
 
-/-- The step of a frame, with charge evidence when a CALL-family instruction succeeds.
+/-- The step of a frame, with the charges of a call that starts a child or returns the grant.
 
-Such a step can advance the frame or start a child. -/
+Every other step, and a call that halts, gives no charges. -/
 def stepWithCharges (fork : Fork) (evm : Evm fork Meter) : StepOutcome fork Meter :=
   stepWith fork (fun result => (result, none)) message evm
 where
@@ -228,7 +228,7 @@ abbrev MessageRunnerIn (M : Type → Type) (fork : Fork) (Meter : Type) [GasMete
 abbrev MessageRunner (fork : Fork) (Meter : Type) [GasMeter Meter] (bound : Nat) : Type :=
   MessageRunnerIn (Except EvmError) fork Meter bound
 
-/-- An observer of the steps in the monad `M`.
+/-- An observer of the steps in the monad `M`: it sees each frame that runs, and its step.
 
 It gives nothing back to the run.
 
@@ -236,7 +236,9 @@ An observer that fails stops the run. -/
 abbrev StepObserver (M : Type → Type) (fork : Fork) (Meter : Type) : Type :=
   Evm fork Meter → Except EvmError (StepResult fork Meter) → M Unit
 
-/-- A step observer that also receives any charge evidence from a CALL-family instruction. -/
+/-- A step observer that also receives the charges of a CALL-family step.
+
+The charges are none on an error and on every step that is not such a call. -/
 abbrev ChargeStepObserver (M : Type → Type) (fork : Fork) (Meter : Type) : Type :=
   Evm fork Meter → Except EvmError (StepResult fork Meter) → Option CallCharge → M Unit
 
@@ -244,7 +246,7 @@ abbrev ChargeStepObserver (M : Type → Type) (fork : Fork) (Meter : Type) : Typ
 inductive StepObservation (M : Type → Type) (fork : Fork) (Meter : Type) where
   /-- Observe the opcode result. -/
   | plain (record : StepObserver M fork Meter)
-  /-- Observe the opcode result and any CALL charge evidence. -/
+  /-- Observe the opcode result and the charges of a CALL-family step. -/
   | charges (record : ChargeStepObserver M fork Meter)
 
 /-- The observer that stops a run when BLOCKHASH reads a hash that the block of its frame lacks.

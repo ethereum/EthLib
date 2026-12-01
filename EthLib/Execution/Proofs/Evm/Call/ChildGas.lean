@@ -209,8 +209,7 @@ private theorem callExtraGas_ge (hfork : .berlin ≤ fork) {kind : CallKind}
     unfold callValueCost
     simp only [hv, ite_false]
     split <;> decide
-  unfold callExtraGas callExtraGasFromCosts
-  dsimp only
+  unfold callExtraGas
   exact ⟨by omega, fun hv => by have := value hv; omega⟩
 
 /-- From Berlin, a call that sends a message holds at least 100 gas.

@@ -1316,7 +1316,8 @@ def test_berlin_call_pays_new_account_execution_gas(
 def test_amsterdam_skipped_call_returns_reservoir(
     archive: Path, observer: gas_coverage.Request
 ) -> None:
-    # The unfunded transfer requests zero gas. The next call requests 12106 and writes a slot.
+    # The unfunded transfer requests zero gas.
+    # The next call requests 12106 and writes a slot.
     (name,) = as_object(load(archive / AMSTERDAM_CALL))
     case = Case("execution-spec-tests", "", "Amsterdam", "state_test", name, AMSTERDAM_CALL)
     rules = gas_coverage.replay_state(archive, case, observer)["glamsterdam"].gas_rules
@@ -1364,7 +1365,8 @@ def test_calls_report_delegate_access(
             "::test_set_code_address_and_authority_warm_state_call_types"
             f"[fork_{network}-call_opcode_{opcode}-state_test-"
         )
-        # Authorization warms the authority. The first call or delegate access warms the delegate.
+        # Authorization warms the authority.
+        # The first call or delegate access warms the delegate.
         for order, access in (
             (
                 "call_authority_first_then_set_code_address",

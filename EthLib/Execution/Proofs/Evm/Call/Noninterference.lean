@@ -344,7 +344,7 @@ private theorem callPay_rel {g1 g2 : Evm fork Meter}
   obtain ⟨s, rfl⟩ : ∃ s, g2 = { g1 with state := s } := ⟨_, hrel.rest⟩
   have hextra : callExtraGas fork kind s call cold callee =
       callExtraGas fork kind g1.state call cold callee := by
-    simp only [callExtraGas, callExtraGasFromCosts, callNewAccountExecutionGas, callNewAccountCost,
+    simp only [callExtraGas, callNewAccountExecutionGas, callNewAccountCost,
       hrel.state.isAccountAlive_eq (.inr haddress), hrel.state.accountExists_eq (.inr haddress)]
   have hnew : callNewAccountStateGas fork kind s call =
       callNewAccountStateGas fork kind g1.state call := by

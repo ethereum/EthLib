@@ -217,6 +217,7 @@ def BodyObserver.ofSteps {fork : Fork} {M N : Type → Type} [Monad M] [MonadExc
     (observe : TransactionObserver M fork) (abort : {α : Type} → M α → N α)
     (onTransaction : Nat → Included → Transaction → TransactionOutput → N Unit) :
     BodyObserver M N fork where
+  -- The runs of this specification, which give each step to the optional observer.
   systemCall := systemCallWith observe
   runTransaction := fun env block included tx precompiles lifted =>
     processTransactionWith observe env block included tx precompiles lifted

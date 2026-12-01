@@ -353,7 +353,9 @@ def processMessageWith [LawfulGasMeter Meter] {M : Type → Type} [Monad M]
         match child.target with
         | some _ => processMessageWith fork observe child caller.state caller.substate.child
         | none => processCreateMessageWith fork observe child caller.state caller.substate.child
-      -- Choose the step once per frame. Only a charge observer needs charge evidence.
+      -- Choose the step once per frame.
+      --
+      -- Only a charge observer needs the charges, so the other runs take the plain step.
       match observe with
       | none =>
         runFrameWith none (step fork) (step_decreases fork) message.gas runChild evm held

@@ -41,6 +41,13 @@ example {fork : Base.Fork} (env : BlockEnvironment fork) (block : Execution.Stat
     (included : Included) (tx : Transaction) : Except EvmError TransactionOutput :=
   processTransactionWith (some (.plain fun _ _ => pure ())) env block included tx
 
+-- A downstream caller can also observe the charges of each CALL-family step.
+open Execution.Evm Execution.Transactions in
+example {fork : Base.Fork} (env : BlockEnvironment fork) (block : Execution.State.BlockState)
+    (included : Included) (tx : Transaction) : Except EvmError TransactionOutput :=
+  processTransactionWith (some (.charges fun _ _ (_ : Option CallCharge) => pure ()))
+    env block included tx
+
 -- A proof that a Keccak-256 circuit or program is right compares its output with this function.
 example : (Cryptography.Hash.Keccak.keccak256 : ByteArray → Vector UInt8 32) =
     Cryptography.Hash.Keccak.keccak256 := rfl

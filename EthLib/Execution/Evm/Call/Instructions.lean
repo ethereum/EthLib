@@ -65,9 +65,13 @@ def CallKind.sendsValue : CallKind → Bool
 structure CallAccessCharge where
   /-- The gas charged for the access.
 
-  Before Berlin, the target access costs 40 or 700 gas according to the fork. -/
+  From Berlin, it is the warm or cold price of an account access, by EIP-2929.
+
+  Before Berlin, the target access costs 40, and 700 from Tangerine Whistle. -/
   cost : Nat
-  /-- Whether the access was cold under the rules from Berlin onward. -/
+  /-- Whether the access was cold, by EIP-2929.
+
+  Before Berlin it is false, and the cost does not depend on it. -/
   cold : Bool
 
 /-- The code that a call runs, once it follows a delegation. -/
@@ -98,7 +102,9 @@ structure Callee where
     --
     -- Only then does it read the delegate, which EIP-7928 records.
     --
-    -- Before Glamsterdam, this check passes and the later charge covers both prices.
+    -- Before Glamsterdam the source has no such check, and this one passes.
+    --
+    -- The later charge is at least as large as both prices.
     --
     -- The delegate joins the accessed set before the check; a halt discards the set either way.
     checkGas evm (known + cost)
@@ -249,11 +255,6 @@ def callNewAccountExecutionGas (fork : Fork) (kind : CallKind) (state : State.Tr
   -- The paper's CALLCODE inherits `C_NEW`; only CALL pays it here, as CALLCODE creates no account.
   if kind = .call then callNewAccountCost fork state call.address call.value else 0
 
-/-- The extra execution gas of a call from its access, new-account and value charges. -/
-@[inline] def callExtraGasFromCosts (targetAccess delegateAccess newAccount value : Nat) : Nat :=
-  -- `C_EXTRA = C_aaccess(t, A) + C_XFER(mu) + C_NEW(sigma, mu)`, plus the access to a delegate.
-  targetAccess + delegateAccess + newAccount + value
-
 /-- The extra price of a call at fork `fork`, on top of the gas it passes on.
 
 It adds the access to the address, the access to a delegate, and the price of the value.
@@ -261,9 +262,9 @@ It adds the access to the address, the access to a delegate, and the price of th
 CALL to an account that the value would create pays for that account too. -/
 def callExtraGas (fork : Fork) (kind : CallKind) (state : State.TransactionState)
     (call : CallOperands) (cold : Bool) (callee : Callee) : Nat :=
-  let newAccountCost := callNewAccountExecutionGas fork kind state call
-  callExtraGasFromCosts (callBaseCost fork cold) callee.accessCost newAccountCost
-    (callValueCost fork call.value)
+  -- `C_EXTRA = C_aaccess(t, A) + C_XFER(mu) + C_NEW(sigma, mu)`, plus the access to a delegate.
+  callBaseCost fork cold + callee.accessCost + callNewAccountExecutionGas fork kind state call +
+    callValueCost fork call.value
 
 /-- The state gas that a call of kind `kind` pays for the account it creates, at fork `fork`.
 
@@ -402,7 +403,7 @@ def payCall (kind : CallKind) (call : CallOperands) (memoryCost extraGas newAcco
   payCallUsing (fun grant stipend frame => pure (grant + stipend, frame))
     kind call memoryCost extraGas newAccount evm
 
-/-- The execution and state charges, with the grant passed on to the callee. -/
+/-- A call pays its extra price, memory and state gas, then the gas that it passes on. -/
 theorem payCall_eq (kind : CallKind) (call : CallOperands) (memoryCost extraGas newAccount : Nat)
     (evm : Evm fork Meter) : payCall kind call memoryCost extraGas newAccount evm = (do
       if fork ≥ .glamsterdam ∧ kind = .call then
@@ -448,7 +449,9 @@ structure CallCharge where
   valueCost : Nat
   /-- The execution gas charged for a new target account. -/
   newAccountExecutionGas : Nat
-  /-- The state gas charged for a new target account. -/
+  /-- The state gas charged for a new target account.
+
+  A call that starts no child gets it back. -/
   newAccountStateGas : Nat
   /-- The execution gas requested by the stack operand. -/
   requestedGas : Nat
@@ -456,7 +459,9 @@ structure CallCharge where
   grantedGas : Nat
   /-- The gas added to the grant when the value operand is nonzero. -/
   stipend : Nat
-  /-- The reservoir returned with the grant and stipend when no child runs. -/
+  /-- The reservoir returned with the grant, when the balance or the depth stops the child.
+
+  It is none when a child runs. -/
   returnedReservoir : Option Nat
 
 /-- Step a call, with a handler for the halt and one for the outcome of a paid call. -/
@@ -485,7 +490,9 @@ structure CallCharge where
   let targetCost := callBaseCost fork cold
   let valueCost := callValueCost fork call.value
   let known := targetCost + valueCost + growth.cost
-  -- Before Glamsterdam, this check passes and the later charge covers the known price.
+  -- Before Glamsterdam the source has no such check, and this one passes.
+  --
+  -- The later charge is at least as large as the known price.
   checkGas evm known
   -- The read of `t`, which EIP-7928 records.
   let evm := recordAccountRead evm call.address
@@ -493,8 +500,7 @@ structure CallCharge where
   keepReads evm halted <|
     bindDelegation (fun callee evm delegateCold => keepReads evm halted do
       let newAccountExecution := callNewAccountExecutionGas fork kind evm.state call
-      let extraGas :=
-        callExtraGasFromCosts targetCost callee.accessCost newAccountExecution valueCost
+      let extraGas := callExtraGas fork kind evm.state call cold callee
       let newAccount := callNewAccountStateGas fork kind evm.state call
       payCallUsing (fun grant stipend evm =>
         finishCallUsing (fun reservoir outcome =>
@@ -538,7 +544,7 @@ private theorem map_keepReads {α β : Type} (f : α → β) (evm : Evm fork Met
   | error e =>
     cases h : e.aborts <;> simp [keepReads, h, Functor.map, Except.map]
 
-/-- The CALL-family step in terms of its accesses, payment and finish. -/
+/-- A call pops its operands, accesses the address and a delegate, pays, then finishes. -/
 theorem callStep_eq (kind : CallKind) (evm : Evm fork Meter) : callStep kind evm = (do
     let (call, evm) ← popCallOperands kind evm
     if fork ≥ .glamsterdam ∧ kind = .call ∧ evm.message.isStatic ∧ call.value ≠ 0 then
@@ -775,10 +781,9 @@ theorem callExtraGas_bounds {kind : CallKind} {state : State.TransactionState}
     0 < callExtraGas fork kind state call cold callee ∧
       (call.value ≠ 0 → GasCosts.CALL_STIPEND < callExtraGas fork kind state call cold callee) := by
   have := one_le_callBaseCost fork cold
-  refine ⟨by unfold callExtraGas callExtraGasFromCosts; dsimp only; omega, fun hv => ?_⟩
+  refine ⟨by unfold callExtraGas; omega, fun hv => ?_⟩
   have := stipend_lt_callValueCost (fork := fork) hv
-  unfold callExtraGas callExtraGasFromCosts
-  dsimp only
+  unfold callExtraGas
   omega
 
 /-- A call pays more than the gas it passes on, at every fork and for every kind of call.

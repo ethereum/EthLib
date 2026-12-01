@@ -158,8 +158,7 @@ private theorem keeps_callStep [LawfulGasMeter Meter] {kind : CallKind} {evm : E
     · obtain ⟨⟨subCall, e5⟩, h5, h⟩ := Base.bind_ok_iff.mp h
       have above : callValueCost fork call.value ≤
           callExtraGas fork kind e4.state call cold callee := by
-        unfold callExtraGas callExtraGasFromCosts
-        dsimp only
+        unfold callExtraGas
         omega
       obtain ⟨l5, g5⟩ := payCall_gasHeld above h5
       refine keeps_finishCall (l5.trans (l4.trans (l2.trans l1))) ?_ h

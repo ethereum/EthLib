@@ -184,8 +184,7 @@ theorem callBaseCost_le_callExtraGas {kind : CallKind} {state : State.Transactio
     callBaseCost fork false + (if call.value = 0 then 0 else CALL_STIPEND) ≤
       callExtraGas fork kind state call cold callee := by
   have := callBaseCost_le fork cold
-  unfold callExtraGas callExtraGasFromCosts
-  dsimp only
+  unfold callExtraGas
   split
   · omega
   · have := stipend_lt_callValueCost (fork := fork) ‹_›

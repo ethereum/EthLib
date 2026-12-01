@@ -36,7 +36,7 @@ theorem systemCall_unfold {fork : Fork} (env : BlockEnvironment fork) (block : B
       return ⟨out.state, out.output, out.error⟩) :=
   rfl
 
-/-- The body observer with no step observer or transaction callback. -/
+/-- The observer that observes nothing is the body observer with no step observer. -/
 theorem BodyObserver.none_eq_ofSteps {fork : Fork} :
     (BodyObserver.none : BodyObserver (Except EvmError) (Except BlockError) fork) =
       .ofSteps Option.none (fun run => run.mapError .aborted) (fun _ _ _ _ => pure ()) :=
