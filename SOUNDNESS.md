@@ -1383,6 +1383,9 @@ A read takes one identifier octet with a low tag number, other than 0, the lengt
 `integer_ok_iff` states that an INTEGER reads as `i` exactly when its content is `i` in two's complement on the fewest octets (X.690 §8.3).
 `natural_ok_iff` states the nonnegative case.
 `content_eq_of_integer_ok` derives that an integer has a single content.
+`readAlgorithm_eq_ok_iff` states exactly which AlgorithmIdentifiers read (RFC 5280 §4.1.1.2): a SEQUENCE of an OID and at most one parameter, which is valid DER and reads as its encoding.
+`readAlgorithm_isEmpty_iff` derives that read parameters are empty exactly when they are absent.
+So the check of authentication that ecdsa-with-SHA256 has empty parameters is the rule of RFC 5758 §3.2 that they are omitted.
 `readTime_eq_ok_iff` states exactly which certificate times read, and their value (RFC 5280 §4.1.2.5).
 A UTCTime is accepted for a year from 1950 to 2049, and a GeneralizedTime for a year from 1 to 9999.
 Both must hold a valid proleptic Gregorian date, a time of day without a leap second, and `Z`.
