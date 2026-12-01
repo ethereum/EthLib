@@ -189,75 +189,56 @@ instance : LawfulCodec Nat where
   ofItem_toItem := toScalar_scalar
   toItem_of_ofItem h := (eq_scalar_of_toScalar _ _ h).symm
 
+/-- A value decoded from a scalar below a bound comes from a scalar item below that bound. -/
+private theorem eq_scalar_of_ofScalarBelow {β : Type} {bits : Nat} {f : Nat → β} {item : Item}
+    {x : β} (h : (do return f (← item.toScalarBelow bits) : Except RlpError β) = .ok x) :
+    ∃ n, item = .scalar n ∧ n < 2 ^ bits ∧ f n = x := by
+  cases hs : item.toScalarBelow bits with
+  | error e => simp [hs, bind, Except.bind] at h
+  | ok n =>
+    simp only [hs, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
+    obtain ⟨rfl, hn⟩ := Item.eq_scalar_of_toScalarBelow hs
+    exact ⟨n, rfl, hn, h⟩
+
 instance : LawfulCodec U256 where
   ofItem_toItem w := by
     simp [Codec.ofItem, Codec.toItem, Item.toScalarBelow_scalar w.isLt, bind, Except.bind,
       pure, Except.pure]
   toItem_of_ofItem {item w} h := by
-    simp only [Codec.ofItem, bind, Except.bind] at h
-    cases hs : item.toScalarBelow 256 with
-    | error e => simp [hs] at h
-    | ok n =>
-      simp only [hs, pure, Except.pure, Except.ok.injEq] at h
-      obtain ⟨rfl, hn⟩ := Item.eq_scalar_of_toScalarBelow hs
-      subst h
-      simp [Codec.toItem, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hn]
+    obtain ⟨n, rfl, hn, rfl⟩ := eq_scalar_of_ofScalarBelow h
+    simp [Codec.toItem, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hn]
 
 instance : LawfulCodec UInt64 where
   ofItem_toItem x := by
     simp [Codec.ofItem, Codec.toItem, Item.toScalarBelow_scalar x.toNat_lt, bind, Except.bind,
       pure, Except.pure]
   toItem_of_ofItem {item x} h := by
-    simp only [Codec.ofItem, bind, Except.bind] at h
-    cases hs : item.toScalarBelow 64 with
-    | error e => simp [hs] at h
-    | ok n =>
-      simp only [hs, pure, Except.pure, Except.ok.injEq] at h
-      obtain ⟨rfl, hn⟩ := Item.eq_scalar_of_toScalarBelow hs
-      subst h
-      simp [Codec.toItem, UInt64.toNat_ofNat_of_lt' hn]
+    obtain ⟨n, rfl, hn, rfl⟩ := eq_scalar_of_ofScalarBelow h
+    simp [Codec.toItem, UInt64.toNat_ofNat_of_lt' hn]
 
 instance : LawfulCodec UInt32 where
   ofItem_toItem x := by
     simp [Codec.ofItem, Codec.toItem, Item.toScalarBelow_scalar x.toNat_lt, bind, Except.bind,
       pure, Except.pure]
   toItem_of_ofItem {item x} h := by
-    simp only [Codec.ofItem, bind, Except.bind] at h
-    cases hs : item.toScalarBelow 32 with
-    | error e => simp [hs] at h
-    | ok n =>
-      simp only [hs, pure, Except.pure, Except.ok.injEq] at h
-      obtain ⟨rfl, hn⟩ := Item.eq_scalar_of_toScalarBelow hs
-      subst h
-      simp [Codec.toItem, UInt32.toNat_ofNat_of_lt' hn]
+    obtain ⟨n, rfl, hn, rfl⟩ := eq_scalar_of_ofScalarBelow h
+    simp [Codec.toItem, UInt32.toNat_ofNat_of_lt' hn]
 
 instance : LawfulCodec UInt16 where
   ofItem_toItem x := by
     simp [Codec.ofItem, Codec.toItem, Item.toScalarBelow_scalar x.toNat_lt, bind, Except.bind,
       pure, Except.pure]
   toItem_of_ofItem {item x} h := by
-    simp only [Codec.ofItem, bind, Except.bind] at h
-    cases hs : item.toScalarBelow 16 with
-    | error e => simp [hs] at h
-    | ok n =>
-      simp only [hs, pure, Except.pure, Except.ok.injEq] at h
-      obtain ⟨rfl, hn⟩ := Item.eq_scalar_of_toScalarBelow hs
-      subst h
-      simp [Codec.toItem, UInt16.toNat_ofNat_of_lt' hn]
+    obtain ⟨n, rfl, hn, rfl⟩ := eq_scalar_of_ofScalarBelow h
+    simp [Codec.toItem, UInt16.toNat_ofNat_of_lt' hn]
 
 instance : LawfulCodec UInt8 where
   ofItem_toItem x := by
     simp [Codec.ofItem, Codec.toItem, Item.toScalarBelow_scalar x.toNat_lt, bind, Except.bind,
       pure, Except.pure]
   toItem_of_ofItem {item x} h := by
-    simp only [Codec.ofItem, bind, Except.bind] at h
-    cases hs : item.toScalarBelow 8 with
-    | error e => simp [hs] at h
-    | ok n =>
-      simp only [hs, pure, Except.pure, Except.ok.injEq] at h
-      obtain ⟨rfl, hn⟩ := Item.eq_scalar_of_toScalarBelow hs
-      subst h
-      simp [Codec.toItem, UInt8.toNat_ofNat_of_lt' hn]
+    obtain ⟨n, rfl, hn, rfl⟩ := eq_scalar_of_ofScalarBelow h
+    simp [Codec.toItem, UInt8.toNat_ofNat_of_lt' hn]
 
 instance : LawfulCodec Bool where
   ofItem_toItem b := by
@@ -265,16 +246,10 @@ instance : LawfulCodec Bool where
       simp [Codec.ofItem, Codec.toItem, Item.toScalarBelow_scalar, bind, Except.bind, pure,
         Except.pure]
   toItem_of_ofItem {item b} h := by
-    simp only [Codec.ofItem, bind, Except.bind] at h
-    cases hs : item.toScalarBelow 1 with
-    | error e => simp [hs] at h
-    | ok n =>
-      simp only [hs, pure, Except.pure, Except.ok.injEq] at h
-      obtain ⟨rfl, hn⟩ := Item.eq_scalar_of_toScalarBelow hs
-      subst h
-      -- The scalar is 0 or 1, and each is the item of its boolean.
-      have : n = 0 ∨ n = 1 := by omega
-      rcases this with rfl | rfl <;> rfl
+    obtain ⟨n, rfl, hn, rfl⟩ := eq_scalar_of_ofScalarBelow h
+    -- The scalar is 0 or 1, and each is the item of its boolean.
+    have : n = 0 ∨ n = 1 := by omega
+    rcases this with rfl | rfl <;> rfl
 
 instance : LawfulCodec ByteArray where
   ofItem_toItem _ := rfl
