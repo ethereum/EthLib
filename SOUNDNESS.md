@@ -108,7 +108,7 @@ The other nine count in `q` only the adversary's own calls.
 The table gives both for each theorem, and the sections [XMSS](#xmss) and [leanSPHINCS](#leansphincs) give the proofs.
 It leaves out the corollaries `advantage_le_lifetime` and `stronglyUnforgeable_randomPermutationModel_two_pow_ten` of leanXMSS, and `stronglyUnforgeable_randomPermutationModel_two_pow_nineteen` of leanSPHINCS.
 It also leaves out `advantage_le_capped`, the general form for every cap `T`.
-`unforgeable_capped` is its case `T = 2^22`, with the term of the long searches bounded by `2^-127` (`longSearches_le`).
+`unforgeable_capped` is its case `T = 2^22`, and the end of this section says when its final `1` pays for the searches longer than `2^22`.
 It also leaves out `reasonForgeAdvantage_le_exp`, the bound for the leanXMSS game whose signer replies with its error.
 
 In each row, `q` is the budget of the theorem and `r` bounds the number of signing requests.
@@ -207,11 +207,18 @@ It makes `13,434,881` calls in leanXMSS and `264193` in leanSPHINCS on every run
 
 The per-request charges are upper estimates of the signer's calls, not costs of an attack.
 A search stops at its first codeword, after about `2^20` trials on average for leanXMSS and `2^13.84` counters for leanSPHINCS.
+These averages assume fresh trial inputs, whose answers the oracle draws uniformly.
+If the oracle's cache already holds an answer for the first trial input, and that answer gives a codeword, the search stops after one trial.
 At the full lifetime of a key, the estimate charges about `2^65` calls for leanXMSS and `2^63.6` for leanSPHINCS.
 No theorem bounds the probability of a forgery from below.
+
 `unforgeable_capped` charges each request its searches up to `2^22` counters, and one request all `2^32`.
-Its final `1` pays for the event that some search runs past `2^22` counters.
-So its floor, about `2^-73.4`, is lower.
+So its floor, about `2^-73.4`, is lower than that of `unforgeable_adversary`.
+With `T = 2^22`, `advantage_le_capped` bounds the probability that some search runs past `2^22` counters by `(q + schemeCalls r) * (1 - p)^(2^22)`.
+There `p` is the chance that one counter gives a codeword, and `schemeCalls r` is the `K + r S + V` of `unforgeable_adversary`.
+If `q + schemeCalls r <= 2^200`, that term is at most `2^-127` (`longSearches_le`), and the final `1` of `unforgeable_capped` pays for it.
+If `q + schemeCalls r > 2^200`, the bound of `unforgeable_capped` is at least 1, so it holds without that estimate.
+
 The slack theorems of both schemes add no term for each request.
 So their floors, about `2^-118.7` for leanXMSS and `2^-109.0` for leanSPHINCS, do not grow with the number of requests.
 
