@@ -85,6 +85,12 @@ theorem run_eq_foldl (G : SpongeGraph Store Node Dg E C) (g : Store)
   | nil => rfl
   | cons e log ih => exact ih _
 
+/-- The graph run along a longer transcript is one more step. -/
+theorem run_append (G : SpongeGraph Store Node Dg E C) (g : Store)
+    (log : List (PermEntry (SpongeState Dg E C))) (e : PermEntry (SpongeState Dg E C)) :
+    G.run g (log ++ [e]) = G.step (G.run g log) e := by
+  simp [run_eq_foldl]
+
 /-- The graph replayed from `iv` along a transcript, the oldest entry first. -/
 def replay (G : SpongeGraph Store Node Dg E C) (iv : SpongeState Dg E C)
     (log : List (PermEntry (SpongeState Dg E C))) : Store :=
@@ -94,7 +100,7 @@ def replay (G : SpongeGraph Store Node Dg E C) (iv : SpongeState Dg E C)
 theorem replay_append (G : SpongeGraph Store Node Dg E C) (iv : SpongeState Dg E C)
     (log : List (PermEntry (SpongeState Dg E C))) (e : PermEntry (SpongeState Dg E C)) :
     G.replay iv (log ++ [e]) = G.step (G.replay iv log) e := by
-  simp [replay, run_eq_foldl]
+  exact run_append G _ log e
 
 end SpongeGraph
 
