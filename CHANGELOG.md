@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `EthLib.Consensus.Store.getAncestor_ok_cases` (`Consensus/Proofs/ForkChoice/Store.lean`) shows that a successful ancestor walk starts at a known block.
+  That block is at or below the slot, or has a known parent at a lower slot.
+
 - In Lean, `EthLib.Execution.Evm.haltWithOutput_eq_ok` (`Execution/Proofs/Evm/Instructions/Return.lean`) identifies the two stack pops, the memory charge and the frame returned by a successful halt with output.
   `EthLib.Execution.Evm.revertStep_eq_ok` in the same module identifies the successful RETURN frame on which REVERT sets the revert error.
 
