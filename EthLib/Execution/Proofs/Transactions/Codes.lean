@@ -219,7 +219,7 @@ private theorem allCodes_settleGas {env : BlockEnvironment fork}
     {gasLeft refundCounter used : Nat} (available : AllCodes state)
     (h : settleGas env state sender tx gasLeft refundCounter = .ok (state', used)) :
     AllCodes state' := by
-  unfold settleGas settleGasWith at h
+  unfold settleGas at h
   rw [paidBaseFee_empty] at h
   obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨paid, h2, h⟩ := Base.bind_ok_iff.mp h

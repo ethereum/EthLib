@@ -209,7 +209,7 @@ theorem codeWrites_settleGas {env : BlockEnvironment fork}
     {gasLeft refundCounter used : Nat} {lifted : LiftedRules}
     (h : settleGas env state sender tx gasLeft refundCounter lifted = .ok (state', used)) :
     state'.codeWrites = state.codeWrites := by
-  unfold settleGas settleGasWith at h
+  unfold settleGas at h
   obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨paid, h2, h⟩ := Base.bind_ok_iff.mp h
   cases h

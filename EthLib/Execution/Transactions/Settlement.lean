@@ -145,22 +145,26 @@ def allocateGas (fork : Fork) (tx : Transaction) (intrinsic : Nat) (lifted : Lif
 def maxRefundQuotient (fork : Fork) : Nat :=
   (Evm.gasSchedule fork).MAX_REFUND_QUOTIENT
 
-/-- The outcome of capping the refund counter, with the amount when the counter is positive. -/
+/-- How the refund counter compares with its cap, with the gas that comes back. -/
 inductive Refund where
+  /-- The counter is 0. -/
   | none
+  /-- The counter, below the cap. -/
   | belowCap (amount : Nat)
+  /-- The counter, equal to the cap. -/
   | atCap (amount : Nat)
+  /-- The cap, below the counter. -/
   | capped (amount : Nat)
   deriving DecidableEq, Repr
 
-/-- The refund in gas, before the call data floor applies. -/
+/-- The gas that comes back, before the call data floor applies. -/
 def Refund.amount : Refund → Nat
   | .none => 0
   | .belowCap amount | .atCap amount | .capped amount => amount
 
-/-- Compare the refund counter with the cap on `used` gas, before the call data floor. -/
+/-- Compare the refund counter with its cap, for `used` gas used before the refund. -/
 def refundOf (fork : Fork) (used refundCounter : Nat) : Refund :=
-  -- The cap is `floor((T_g - g') / 5)`, with divisor 2 before London.
+  -- The cap is `floor((T_g - g') / 5)`; before London the divisor is 2.
   let cap := used / maxRefundQuotient fork
   if refundCounter = 0 then .none
   else if refundCounter < cap then .belowCap refundCounter
@@ -171,16 +175,8 @@ def refundOf (fork : Fork) (used refundCounter : Nat) : Refund :=
 
 It is the counter, at most the gas used divided by the quotient of the fork. -/
 def gasRefund (fork : Fork) (used refundCounter : Nat) : Nat :=
-  -- `min(floor((T_g - g') / 5), A_r)`; before London the divisor is 2 and the counter `A'_r`.
+  -- It is `min(floor((T_g - g') / 5), A_r)`; before London, divisor 2 and counter `A'_r`.
   (refundOf fork used refundCounter).amount
-
-/-- Subtract the refund, then apply the call data floor from Pectra. -/
-def gasUsedAfterRefund (fork : Fork) (sender : Address) (tx : Transaction) (used refund : Nat) :
-    Nat :=
-  -- The gas used after the refund, `T_g - g*`.
-  let afterRefund := used - refund
-  -- From Pectra, the floor of EIP-7623 applies.
-  if fork ≥ .pectra then max afterRefund (calldataFloor fork sender tx) else afterRefund
 
 /-- The gas that a transaction uses at `fork`, from the gas left and the refund counter.
 
@@ -195,11 +191,16 @@ def gasUsed (fork : Fork) (sender : Address) (tx : Transaction) (gasLeft refundC
   --
   -- From Glamsterdam the gas left also holds the state gas left in the reservoir.
   let used := tx.gas.toNat - gasLeft
-  gasUsedAfterRefund fork sender tx used (gasRefund fork used refundCounter)
+  -- The gas used after the refund, `T_g - g*`.
+  let afterRefund := used - gasRefund fork used refundCounter
+  -- From Pectra, the floor of EIP-7623 applies.
+  --
+  -- The gas used is then at least the call data floor.
+  if fork ≥ .pectra then max afterRefund (calldataFloor fork sender tx) else afterRefund
 
 /-! ## The payments -/
 
-/-- Where the wei of a transaction's gas limit go, with its gas refund outcome. -/
+/-- Where the wei of the gas limit of a transaction go, once it has run. -/
 structure Settlement where
   /-- The gas that the transaction used. -/
   gasUsed : Nat
@@ -209,8 +210,6 @@ structure Settlement where
   priorityFee : Nat
   /-- The wei that are burned, for the base fee. -/
   burned : Nat
-  /-- The refund outcome before the call data floor. -/
-  refund : Refund
   deriving DecidableEq, Repr
 
 /-- The priority fee of a transaction that used `used` gas, at the base fee `baseFee`, in wei.
@@ -227,17 +226,14 @@ def priorityFeeOf (baseFee used : Nat) (tx : Transaction) : Nat :=
 /-- Where the wei of a transaction from `sender` go at `fork` and at a base fee of `baseFee`. -/
 def settlement (fork : Fork) (baseFee : Nat) (sender : Address) (tx : Transaction)
     (gasLeft refundCounter : Nat) : Settlement :=
-  let beforeRefund := tx.gas.toNat - gasLeft
-  let refund := refundOf fork beforeRefund refundCounter
-  let used := gasUsedAfterRefund fork sender tx beforeRefund refund.amount
+  let used := gasUsed fork sender tx gasLeft refundCounter
   let price := effectiveGasPrice baseFee tx
   { gasUsed := used
     -- The gas left after the refund, times the price per gas: the Shanghai paper's `g* p`.
     senderRefund := (tx.gas.toNat - used) * price
     priorityFee := priorityFeeOf baseFee used tx
     -- The base fee of the gas used, which the paper credits to no account.
-    burned := used * baseFee
-    refund }
+    burned := used * baseFee }
 
 /-! ## The gas of the block -/
 
@@ -370,11 +366,12 @@ def payBeneficiary (fork : Fork) (state : TransactionState) (coinbase : Address)
     .ok (if state.accountExistsAndIsEmpty coinbase then state.destroyAccount coinbase else state)
   else creditEther fork state coinbase fee
 
-/-- Settle the gas of a transaction and return the state and the requested settlement data. -/
-def settleGasWith {fork : Fork} {α : Type} (project : Settlement → α)
-    (env : BlockEnvironment fork) (state : TransactionState)
+/-- Settle the gas of a transaction at `fork`, once it has run.
+
+It returns the state and the gas used. -/
+def settleGas {fork : Fork} (env : BlockEnvironment fork) (state : TransactionState)
     (sender : Address) (tx : Transaction) (gasLeft refundCounter : Nat)
-    (lifted : LiftedRules := {}) : Except StateError (TransactionState × α) := do
+    (lifted : LiftedRules := {}) : Except StateError (TransactionState × Nat) := do
   -- A simulation can charge a maximum fee per gas of 0 at a base fee of 0.
   let s := settlement fork (paidBaseFee env tx lifted) sender tx gasLeft refundCounter
   -- First, the sender gets back the wei of its refund.
@@ -385,12 +382,7 @@ def settleGasWith {fork : Fork} {α : Type} (project : Settlement → α)
   let state ← creditEther fork state sender s.senderRefund
   -- Then the beneficiary gets the priority fee.
   let state ← payBeneficiary fork state env.coinbase s.priorityFee
-  return (state, project s)
-
-/-- Settle the gas of a transaction and return the state and the gas used. -/
-def settleGas {fork : Fork} (env : BlockEnvironment fork) (state : TransactionState)
-    (sender : Address) (tx : Transaction) (gasLeft refundCounter : Nat)
-    (lifted : LiftedRules := {}) : Except StateError (TransactionState × Nat) :=
-  settleGasWith Settlement.gasUsed env state sender tx gasLeft refundCounter lifted
+  -- The result is the gas used after the refund, which the sender pays and the receipts count.
+  return (state, s.gasUsed)
 
 end EthLib.Execution.Transactions

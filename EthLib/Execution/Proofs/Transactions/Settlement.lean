@@ -44,13 +44,6 @@ theorem gasRefund_eq_min (fork : Fork) (used refundCounter : Nat) :
         exact (Nat.min_eq_right (Nat.le_of_eq hAt)).symm
       · exact (Nat.min_eq_left (Nat.le_of_not_gt hNotBelow)).symm
 
-/-- Settlement records the capped gas refund before the call data floor. -/
-theorem settlement_refund_amount (fork : Fork) (baseFee : Nat) (sender : Address)
-    (tx : Transaction) (gasLeft refundCounter : Nat) :
-    (settlement fork baseFee sender tx gasLeft refundCounter).refund.amount =
-      min ((tx.gas.toNat - gasLeft) / maxRefundQuotient fork) refundCounter :=
-  gasRefund_eq_min fork (tx.gas.toNat - gasLeft) refundCounter
-
 /-- The refund is at most half of the gas used before it. -/
 theorem gasRefund_le_half (fork : Fork) (used refundCounter : Nat) :
     gasRefund fork used refundCounter ≤ used / 2 := by
@@ -79,14 +72,14 @@ theorem gasRefund_le_counter (fork : Fork) (used refundCounter : Nat) :
 theorem calldataFloor_le_gasUsed {fork : Fork} (hFork : fork ≥ .pectra) (sender : Address)
     (tx : Transaction) (gasLeft refundCounter : Nat) :
     calldataFloor fork sender tx ≤ gasUsed fork sender tx gasLeft refundCounter := by
-  simp only [gasUsed, gasUsedAfterRefund, hFork, ↓reduceIte]
+  simp only [gasUsed, hFork, ↓reduceIte]
   exact Nat.le_max_right _ _
 
 /-- A transaction whose gas limit covers its least gas limit uses at most its gas limit. -/
 theorem gasUsed_le_gas {fork : Fork} {sender : Address} {tx : Transaction}
     (hGas : minimumGas fork sender tx ≤ tx.gas.toNat) (gasLeft refundCounter : Nat) :
     gasUsed fork sender tx gasLeft refundCounter ≤ tx.gas.toNat := by
-  simp only [gasUsed, gasUsedAfterRefund]
+  simp only [gasUsed]
   split
   · rename_i hFork
     have := calldataFloor_le_minimumGas hFork sender tx
@@ -140,10 +133,10 @@ theorem settlement_conserves {fork : Fork} {sender : Address} {tx : Transaction}
     (hPrice : baseFee ≤ effectiveGasPrice baseFee tx) (gasLeft refundCounter : Nat) :
     let s := settlement fork baseFee sender tx gasLeft refundCounter
     s.senderRefund + s.priorityFee + s.burned = tx.gas.toNat * effectiveGasPrice baseFee tx := by
-  let used := (settlement fork baseFee sender tx gasLeft refundCounter).gasUsed
-  let price := effectiveGasPrice baseFee tx
-  have hUsed : used ≤ tx.gas.toNat := gasUsed_le_gas hGas gasLeft refundCounter
-  change (tx.gas.toNat - used) * price + used * (price - baseFee) + used * baseFee = _
+  have hUsed := gasUsed_le_gas hGas gasLeft refundCounter
+  simp only [settlement, priorityFeeOf]
+  generalize gasUsed fork sender tx gasLeft refundCounter = used at hUsed
+  generalize effectiveGasPrice baseFee tx = price at hPrice
   rw [Nat.add_assoc, ← Nat.mul_add, Nat.sub_add_cancel hPrice,
     ← Nat.add_mul, Nat.sub_add_cancel hUsed]
 
@@ -191,7 +184,7 @@ theorem error_settleGas {fork : Fork} {env : BlockEnvironment fork} {state : Tra
     {sender : Address} {tx : Transaction} {gasLeft refund : Nat} {lifted : LiftedRules}
     {e : State.StateError} (h : settleGas env state sender tx gasLeft refund lifted = .error e) :
     ∃ address, e = .balanceOverflow address := by
-  unfold settleGas settleGasWith at h
+  unfold settleGas at h
   rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
   · exact ⟨_, error_creditEther h⟩
   rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
@@ -303,7 +296,7 @@ theorem gasUsed_sub_le_transactionBlockGas {fork : Fork} (hFork : fork ≥ .glam
     gasUsed fork sender tx gasLeft refundCounter - stateGasUsed.toNat ≤
       (transactionBlockGas fork sender tx gasLeft refundCounter stateGasUsed).execution := by
   have hPectra : fork ≥ .pectra := Nat.le_trans (by decide) hFork
-  simp only [transactionBlockGas, gasUsed, gasUsedAfterRefund, hFork, hPectra, ↓reduceIte]
+  simp only [transactionBlockGas, gasUsed, hFork, hPectra, ↓reduceIte]
   omega
 
 /-- With no state gas, as before Glamsterdam, the gas used in the header is the execution gas. -/
@@ -371,7 +364,7 @@ theorem settleGas_gasUsed {fork : Fork} {env : Evm.BlockEnvironment fork}
     {gasLeft refundCounter used : Nat}
     (h : settleGas env state sender tx gasLeft refundCounter = .ok (state', used)) :
     used = gasUsed fork sender tx gasLeft refundCounter := by
-  unfold settleGas settleGasWith at h
+  unfold settleGas at h
   rw [paidBaseFee_empty] at h
   cases h₁ : creditEther fork state sender
       (settlement fork (baseFeeOf env) sender tx gasLeft refundCounter).senderRefund with

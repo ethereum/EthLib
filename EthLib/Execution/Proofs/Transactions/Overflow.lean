@@ -52,7 +52,7 @@ private theorem settleGas_ne_balanceOverflow {env : BlockEnvironment fork}
     (other : Address) :
     settleGas env state sender tx gasLeft refund ≠ .error (.balanceOverflow other) := by
   intro he
-  unfold settleGas settleGasWith at he
+  unfold settleGas at he
   rw [paidBaseFee_empty] at he
   rcases Base.bind_eq_error he with he | ⟨mid, hmid, he⟩
   · exact creditEther_ne_balanceOverflow (by omega) _ he

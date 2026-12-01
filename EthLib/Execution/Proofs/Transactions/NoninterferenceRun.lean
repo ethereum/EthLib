@@ -79,7 +79,7 @@ private theorem reads_settleGas (hfork : .paris ≤ fork) {env : BlockEnvironmen
     {tx tx' : TransactionState} {sender : Address} {t : Transaction} {gasLeft refund used : Nat}
     (h : settleGas env tx sender t gasLeft refund = .ok (tx', used)) :
     tx.ReadsLe tx' ∧ sender ∈ tx'.accountReads ∧ env.coinbase ∈ tx'.accountReads := by
-  unfold settleGas settleGasWith at h
+  unfold settleGas at h
   rw [paidBaseFee_empty] at h
   obtain ⟨refunded, hrefund, h⟩ := bind_ok_iff.mp h
   obtain ⟨paid, hpay, h⟩ := bind_ok_iff.mp h
@@ -191,7 +191,7 @@ private theorem settleGas_agrees (hfork : .paris ≤ fork) {env : BlockEnvironme
     (h : settleGas env tx sender t gasLeft refund = .ok (tx', used)) :
     ∃ other', settleGas env other sender t gasLeft refund = .ok (other', used) ∧
       AgreesOn account slot code tx' other' := by
-  unfold settleGas settleGasWith at h ⊢
+  unfold settleGas at h ⊢
   rw [paidBaseFee_empty] at h ⊢
   obtain ⟨refunded, hrefund, h⟩ := bind_ok_iff.mp h
   obtain ⟨paid, hpay, h⟩ := bind_ok_iff.mp h

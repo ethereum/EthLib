@@ -615,7 +615,7 @@ theorem processTransaction_gasUsed_of_lt_london {env : BlockEnvironment fork}
   have hUsed : out.gasUsed = gasUsed fork included.sender tx output.gasLeft output.refund :=
     settleGas_gasUsed hSettle
   refine ⟨target, bought, message, output, hTarget, hBought, hMessage, hOutput, ?_, ?_⟩
-  · simpa only [gasUsed, gasUsedAfterRefund, gasRefund_eq_min, maxRefundQuotient, gasSchedule,
+  · simpa only [gasUsed, gasRefund_eq_min, maxRefundQuotient, gasSchedule,
       hLondon, hPectra, ↓reduceIte] using hUsed
   · rw [hBlock, transactionBlockGas_of_lt hGlam, hUsed]
 
@@ -656,7 +656,7 @@ theorem processTransaction_gasUsed_of_london_of_lt_pectra {env : BlockEnvironmen
   have hUsed : out.gasUsed = gasUsed fork included.sender tx output.gasLeft output.refund :=
     settleGas_gasUsed hSettle
   refine ⟨target, bought, message, output, hTarget, hBought, hMessage, hOutput, ?_, ?_⟩
-  · simpa only [gasUsed, gasUsedAfterRefund, gasRefund_eq_min, maxRefundQuotient, gasSchedule,
+  · simpa only [gasUsed, gasRefund_eq_min, maxRefundQuotient, gasSchedule,
       hLondon, hPectra, ↓reduceIte, GE.ge] using hUsed
   · rw [hBlock, transactionBlockGas_of_lt hGlam, hUsed]
 
@@ -701,7 +701,7 @@ theorem processTransaction_gasUsed {env : BlockEnvironment fork} {block : State.
   have hUsed : out.gasUsed = gasUsed fork included.sender tx output.gasLeft output.refund :=
     settleGas_gasUsed hSettle
   refine ⟨target, bought, message, output, hTarget, hBought, hMessage, hOutput, ?_, ?_⟩
-  · simpa only [gasUsed, gasUsedAfterRefund, gasRefund_eq_min, maxRefundQuotient, gasSchedule,
+  · simpa only [gasUsed, gasRefund_eq_min, maxRefundQuotient, gasSchedule,
       hLondon, hPectra, ↓reduceIte] using hUsed
   · rw [hBlock, transactionBlockGas_of_lt hlt, hUsed]
 
@@ -763,7 +763,7 @@ theorem processTransaction_gasUsed_of_glamsterdam {env : BlockEnvironment fork}
   have hLondon : fork ≥ .london := Nat.le_trans (by decide) hGlam
   have hPectra : fork ≥ .pectra := Nat.le_trans (by decide) hGlam
   refine ⟨target, bought, message, output, hTarget, hBought, hMessage, hOutput, ?_, ?_⟩
-  · simp only [settleGas_gasUsed hSettle, gasUsed, gasUsedAfterRefund, gasRefund_eq_min,
+  · simp only [settleGas_gasUsed hSettle, gasUsed, gasRefund_eq_min,
       maxRefundQuotient, gasSchedule, hLondon, hPectra, ↓reduceIte, GE.ge]
   · simp only [hBlock, transactionBlockGas, hGlam, ↓reduceIte, GE.ge]
 
@@ -841,7 +841,7 @@ theorem processTransaction_gasUsed_le_add {env : BlockEnvironment fork}
 theorem gasUsed_le_gasUsed_zero (fork : Fork) (sender : Address) (tx : Transaction)
     (gasLeft refundCounter : Nat) :
     gasUsed fork sender tx gasLeft refundCounter ≤ gasUsed fork sender tx gasLeft 0 := by
-  simp only [gasUsed, gasUsedAfterRefund, gasRefund_eq_min, Nat.min_zero, Nat.sub_zero]
+  simp only [gasUsed, gasRefund_eq_min, Nat.min_zero, Nat.sub_zero]
   split
   · exact Nat.max_le.mpr ⟨Nat.le_trans (Nat.sub_le _ _) (Nat.le_max_left _ _), Nat.le_max_right _ _⟩
   · exact Nat.sub_le _ _
@@ -865,7 +865,7 @@ theorem runTransaction_gasUsed_le {env : BlockEnvironment fork} {block : State.B
   have hUsed : used = gasUsed fork included.sender tx (output.gasLeft + output.reservoir)
       output.refund := by
     have hs := Base.mapError_ok_iff.mp hSettle
-    unfold settleGas settleGasWith at hs
+    unfold settleGas at hs
     obtain ⟨_, -, hs⟩ := Base.bind_ok_iff.mp hs
     obtain ⟨_, -, hs⟩ := Base.bind_ok_iff.mp hs
     cases hs

@@ -68,7 +68,7 @@ theorem settleGas_rebuildState (paris : .paris ≤ fork) {block : BlockState}
     (valid : RebuildState block state)
     (h : settleGas env state sender tx gasLeft refundCounter = .ok (state', used)) :
     RebuildState block state' ∧ KeepsNonceOrCode state state' := by
-  unfold settleGas settleGasWith at h
+  unfold settleGas at h
   rw [paidBaseFee_empty] at h
   obtain ⟨refunded, refund, h⟩ := bind_ok_iff.mp h
   obtain ⟨paid, pay, h⟩ := bind_ok_iff.mp h

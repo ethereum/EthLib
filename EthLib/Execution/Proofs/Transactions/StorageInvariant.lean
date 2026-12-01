@@ -210,7 +210,7 @@ theorem keepsAt_settleGas (hyp : CodeHyp code) {env : BlockEnvironment fork}
     split at hc
     · exact keepsAt_createEther hyp hc
     · cases hc
-  unfold settleGas settleGasWith at h
+  unfold settleGas at h
   obtain ⟨mid, h1, h⟩ := bind_ok_iff.mp h
   obtain ⟨paid, h2, h⟩ := bind_ok_iff.mp h
   cases h

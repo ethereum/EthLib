@@ -221,7 +221,7 @@ theorem supply_settleGas {env : BlockEnvironment fork} {state state' : State.Tra
     (h : settleGas env state sender tx gasLeft refund = .ok (state', used)) :
     let s := settlement fork (baseFeeOf env) sender tx gasLeft refund
     state'.supply = state.supply + s.senderRefund + s.priorityFee := by
-  unfold settleGas settleGasWith at h
+  unfold settleGas at h
   rw [paidBaseFee_empty] at h
   obtain ⟨refunded, hrefund, h⟩ := bind_ok_iff.mp h
   obtain ⟨paid, hpay, h⟩ := bind_ok_iff.mp h
@@ -371,11 +371,11 @@ theorem supply_buyGas_settleGas {env : BlockEnvironment fork}
   have hset := supply_settleGas hs
   have hused := settleGas_gasUsed hs
   have conserve := settlement_conserves hMin hPrice gasLeft refund
-  have hBurned : (settlement fork (baseFeeOf env) sender tx gasLeft refund).burned =
-      gasUsed fork sender tx gasLeft refund * baseFeeOf env := rfl
   dsimp only at hset conserve
-  rw [hBurned] at conserve
-  simp only [burnedFees, hused]
+  simp only [settlement, priorityFeeOf] at hset conserve
+  simp only [burnedFees]
+  rw [hused]
+  generalize gasUsed fork sender tx gasLeft refund = g at hset conserve ⊢
   omega
 
 /-- A transaction that runs with any gas meter lowers the supply by at least its burned fees.

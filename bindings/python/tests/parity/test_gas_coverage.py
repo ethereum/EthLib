@@ -963,7 +963,8 @@ def test_pinned_refund_equals_cap(archive: Path, observer: gas_coverage.Request)
     )
     rules = gas_coverage.replay_state(archive, case, observer)["glamsterdam"].gas_rules
     # The refund counter and the cap are both 11,616 gas.
-    # The pinned receipt uses 46,464 gas, above the 15,000 gas calldata floor of EIP-2780.
+    # The pinned receipt uses 46,464 gas, above the calldata floor of 15,000 gas.
+    # With no data, the floor is the EIP-2780 base cost of a call to another account.
     assert {
         rule: count
         for rule, count in rules.items()

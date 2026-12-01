@@ -166,7 +166,7 @@ private theorem keepsCodeOrigin_settleGas {env : BlockEnvironment fork}
     (h : Transactions.settleGas env state sender tx gasLeft refundCounter lifted =
       .ok (state', used)) :
     KeepsCodeOrigin state state' := by
-  unfold Transactions.settleGas Transactions.settleGasWith at h
+  unfold Transactions.settleGas at h
   obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨paid, h2, h⟩ := Base.bind_ok_iff.mp h
   cases h

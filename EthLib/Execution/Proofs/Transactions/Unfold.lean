@@ -58,26 +58,6 @@ theorem processMessageCall_unfold {fork : Fork} [LawfulGasMeter Meter] (chainId 
   · rfl
   · cases message.target <;> rfl
 
-omit [GasMeter Meter] in
-/-- Passing the settlement to the continuation gives the same state and gas as `settleGas`. -/
-theorem bind_settleGasWith_id {α : Type} {fork : Fork} (env : BlockEnvironment fork)
-    (state : TransactionState) (sender : Address) (tx : Transaction) (gasLeft refundCounter : Nat)
-    (lifted : LiftedRules)
-    (next : TransactionState × Settlement → Except EvmError α) :
-    ((settleGasWith id env state sender tx gasLeft refundCounter lifted).mapError .state >>= next) =
-    ((settleGas env state sender tx gasLeft refundCounter lifted).mapError .state >>=
-      fun ⟨state, used⟩ =>
-        let s := settlement fork (paidBaseFee env tx lifted) sender tx gasLeft refundCounter
-        next (state, { s with gasUsed := used })) := by
-  let s := settlement fork (paidBaseFee env tx lifted) sender tx gasLeft refundCounter
-  unfold settleGas settleGasWith
-  simp only [bind, Except.bind]
-  cases hCredit : creditEther fork state sender s.senderRefund with
-  | error e => rfl
-  | ok credited =>
-      cases hPay : payBeneficiary fork credited env.coinbase s.priorityFee <;>
-        simp only [s, hPay, pure, Except.pure, Except.mapError] <;> rfl
-
 /-- A transaction with no observer unfolds to its run in the monad of errors.
 
 It buys the gas, runs its message, settles the gas and deletes the accounts. -/
@@ -108,7 +88,7 @@ theorem runTransaction_unfold {fork : Fork} [LawfulGasMeter Meter]
         output.output, gasBeforeRefund,
         refundOf fork (tx.gas.toNat - gasLeft) output.refund⟩) := by
   rw [runTransaction, runTransactionWith]
-  simp only [liftExcept_except, bind_settleGasWith_id]
+  simp only [liftExcept_except]
   rfl
 
 /-- A transaction with no observer unfolds to its run at the meter of its fork.
