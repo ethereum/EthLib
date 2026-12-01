@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
-from ethlib.errors import GossipError as GossipError
+from ethlib.errors import GossipError
 from ethlib.networking.gossip._types import (
     ControlExtensionsValue,
     ControlValue,

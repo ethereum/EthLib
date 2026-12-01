@@ -5,7 +5,7 @@ from collections.abc import Sequence
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
-from ethlib.errors import MultistreamError as MultistreamError
+from ethlib.errors import MultistreamError
 
 
 def encode(message: bytes) -> bytes:
