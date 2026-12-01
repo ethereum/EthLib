@@ -147,7 +147,7 @@ theorem recordFwd_cases (σ : SimState Dg E C) (x y : SpongeState Dg E C) :
     σ.recordFwd x y = σ ∨ (σ.edges.lookup x = none ∧
       (σ.recordFwd x y).edges = (x, y) :: σ.edges ∧
       ∀ p ∈ (σ.recordFwd x y).chains, p ∈ σ.chains ∨ p.1 = y) := by
-  unfold SimState.recordFwd
+  rw [SimState.recordFwd_eq]
   split
   · exact Or.inl rfl
   · next hy =>
