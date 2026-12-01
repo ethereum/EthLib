@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Sponge.Simulator
+import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: the state of the simulator, replayed from a transcript of the permutation
@@ -181,6 +182,73 @@ theorem absorbAll_firstForward_of_mem_replay [Zero Dg] [Zero E] [LawfulXor Dg] [
       simp only [SimState.step_inr, SimState.recordInv_eq] at h
       split at h <;> exact hold h
 
+/-- Rooted states of a replay have distinct paths, and each nonempty path has a parent. -/
+private theorem nodup_paths_and_parent_replay [Zero Dg] [Zero E] [LawfulXor Dg] [LawfulXor E]
+    (iv : SpongeState Dg E C) (log : List (PermEntry (SpongeState Dg E C))) :
+    ((SimState.replay iv log).chains.map Prod.snd).Nodup ∧
+      ∀ y γ B, (y, γ ++ [B]) ∈ (SimState.replay iv log).chains →
+        ∃ t, (t, γ) ∈ (SimState.replay iv log).chains ∧
+          ((SimState.replay iv log).edges.lookup (absorb t B)).isSome := by
+  -- The parent is rooted at the path without its last block.
+  --
+  -- Absorbing that block into the parent's state gives an input with a pair.
+  induction log using List.reverseRecOn with
+  | nil =>
+    simp [SimState.replay, SpongeGraph.replay, SpongeGraph.run, SimState.graph, SimState.init]
+  | append_singleton log e ih =>
+    obtain ⟨hnd, hpar⟩ := ih
+    rw [replay_append]
+    generalize SimState.replay iv log = σ at hnd hpar ⊢
+    -- A pair recorded without a root keeps both facts.
+    have hrec : ∀ a b : SpongeState Dg E C, ((σ.record a b).chains.map Prod.snd).Nodup ∧
+        ∀ y γ B, (y, γ ++ [B]) ∈ (σ.record a b).chains →
+          ∃ t, (t, γ) ∈ (σ.record a b).chains ∧ ((σ.record a b).edges.lookup (absorb t B)).isSome :=
+      fun a b => ⟨hnd, fun y γ B h =>
+        let ⟨t, ht, hl⟩ := hpar y γ B h
+        ⟨t, ht, (by rw [List.isSome_lookup_cons]; simp [hl])⟩⟩
+    rcases e with ⟨x | y, z⟩
+    · simp only [SimState.step_inl, SimState.recordFwd_eq]
+      split
+      · exact ⟨hnd, hpar⟩
+      · next hx =>
+        split
+        · next s β hc =>
+          have hs := mem_of_chainOf_eq_some hc
+          have hcap := cap_eq_of_chainOf_eq_some hc
+          refine ⟨?_, ?_⟩
+          · refine List.nodup_cons.2 ⟨fun hmem => ?_, hnd⟩
+            obtain ⟨⟨y', γ'⟩, hy', heq⟩ := List.mem_map.1 hmem
+            simp only at heq
+            subst heq
+            -- The rooted state with the same path has a parent at `β`, which is `s`.
+            obtain ⟨t, ht, hl⟩ := hpar y' β (blockTo s x) hy'
+            have hts : t = s := (Prod.mk.inj (List.inj_on_of_nodup_map hnd ht hs rfl)).1
+            subst hts
+            -- Then the input `x` already had a pair.
+            rw [absorb_blockTo hcap, hx] at hl
+            exact absurd hl (by simp)
+          · intro y' γ B h
+            rcases List.mem_cons.1 h with h | h
+            · obtain ⟨-, h⟩ := Prod.mk.inj h
+              obtain ⟨rfl, hB⟩ := List.append_inj' h rfl
+              obtain rfl : B = blockTo s x := by simpa using hB
+              refine ⟨s, List.mem_cons_of_mem _ hs, ?_⟩
+              rw [absorb_blockTo hcap]
+              simp [List.lookup]
+            · obtain ⟨t, ht, hl⟩ := hpar y' γ B h
+              exact ⟨t, List.mem_cons_of_mem _ ht, (by rw [List.isSome_lookup_cons]; simp [hl])⟩
+        · exact hrec x z
+    · simp only [SimState.step_inr, SimState.recordInv_eq]
+      split
+      · exact ⟨hnd, hpar⟩
+      · exact hrec z y
+
+/-- **Distinct rooted states of every transcript have distinct paths.** -/
+theorem nodup_map_snd_chains_replay [Zero Dg] [Zero E] [LawfulXor Dg] [LawfulXor E]
+    (iv : SpongeState Dg E C) (log : List (PermEntry (SpongeState Dg E C))) :
+    ((SimState.replay iv log).chains.map Prod.snd).Nodup :=
+  (nodup_paths_and_parent_replay iv log).1
+
 /-- **A representation of the sponge graph refines the simulator's lists under a relation `R`.**
 
 Each operation, on states that `R` relates, agrees with the lists or keeps the relation.
@@ -249,18 +317,27 @@ theorem SpongeGraph.Refines.step {Store Node : Type} {G : SpongeGraph Store Node
       simpa only [hy, Option.isSome_none, Bool.false_eq_true, ite_false] using
         hG.addPair z y h (.inr hy)
 
+/-- **A run of a refining representation is related to the simulator's lists run alike.** -/
+theorem SpongeGraph.Refines.run {Store Node : Type} {G : SpongeGraph Store Node Dg E C}
+    {R : Store → SimState Dg E C → Prop}
+    {nodeOf : Store → Node → SpongeState Dg E C × List (Dg × E)}
+    (hG : G.Refines R nodeOf) {g : Store} {s : SimState Dg E C} (h : R g s)
+    (log : List (PermEntry (SpongeState Dg E C))) :
+    R (G.run g log) (SimState.graph.run s log) := by
+  induction log using List.reverseRecOn with
+  | nil => exact h
+  | append_singleton log e ih =>
+    rw [SpongeGraph.run_append, SpongeGraph.run_append]
+    exact hG.step ih e
+
 /-- **The replay of a refining representation is related to the replay of the simulator.** -/
 theorem SpongeGraph.Refines.replay {Store Node : Type} {G : SpongeGraph Store Node Dg E C}
     {R : Store → SimState Dg E C → Prop}
     {nodeOf : Store → Node → SpongeState Dg E C × List (Dg × E)}
     (hG : G.Refines R nodeOf) (iv : SpongeState Dg E C)
     (log : List (PermEntry (SpongeState Dg E C))) :
-    R (G.replay iv log) (SimState.replay iv log) := by
-  induction log using List.reverseRecOn with
-  | nil => exact hG.init iv
-  | append_singleton log e ih =>
-    rw [SpongeGraph.replay_append, Sponge.replay_append]
-    exact hG.step ih e
+    R (G.replay iv log) (SimState.replay iv log) :=
+  hG.run (hG.init iv) log
 
 /-- The simulator's lists refine themselves, under equality, so a refinement can exist. -/
 theorem SimState.refines_graph :

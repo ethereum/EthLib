@@ -53,6 +53,8 @@ public import EthLib.Cryptography.Proofs.Indifferentiability
 public import EthLib.Cryptography.Proofs.Sponge.Graph
 public import EthLib.Cryptography.Proofs.Sponge.Simulator
 public import EthLib.Cryptography.Proofs.Sponge.Replay
+public import EthLib.Cryptography.Proofs.Sponge.MapGraph
+public import EthLib.Cryptography.Proofs.Sponge.MapGraphReplay
 public import EthLib.Cryptography.Proofs.Sponge.Absorb
 public import EthLib.Cryptography.Proofs.Sponge.Games
 public import EthLib.Cryptography.Proofs.Sponge.Support
