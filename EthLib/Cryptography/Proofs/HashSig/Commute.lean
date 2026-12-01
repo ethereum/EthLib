@@ -24,9 +24,11 @@ open OracleComp OracleSpec MeasureTheory
 variable {ι₀ : Type} [DecidableEq ι₀] {spec₀ : OracleSpec.{0, 0} ι₀}
   [∀ t : spec₀.Domain, SampleableType (spec₀.Range t)]
 
-/-- A computation whose output and cache are discarded changes nothing that follows.
+/-- A first computation whose output is discarded leaves the law of a later one unchanged.
 
-The later computation's output has the same distribution with or without it. -/
+The later computation starts from the cache that the first one leaves.
+
+Then `f` of its output has the same distribution as when it runs alone from `cache`. -/
 theorem evalDist_simulateQ_run_bind_discard {α β γ : Type} [MeasurableSpace γ]
     (oa : OracleComp spec₀ α) (ob : OracleComp spec₀ β) (cache : spec₀.QueryCache)
     (f : β → ProbComp γ) :
