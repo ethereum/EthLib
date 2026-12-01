@@ -1403,6 +1403,10 @@ The octets of the OCTET STRING are not read here; the reader of each extension r
 `readSignedKey_eq_ok_iff` states that the value of the libp2p extension reads exactly when it is the DER of a SEQUENCE of two OCTET STRINGs, the SignedKey of libp2p TLS.
 The key is the content of the first string, and the signature the content of the second.
 Another outer or field tag, another number of fields and a trailing octet are each rejected.
+`readName_eq_ok_iff` states exactly which issuer and subject names read (RFC 5280 §§4.1.2.4, 4.1.2.6): a SEQUENCE of nonempty SETs.
+Each member of a SET is a SEQUENCE of an OID and one valid DER value.
+The members of a SET are in the ascending order of their encodings that DER requires (X.690 §11.6), so a SET out of order is rejected.
+An empty issuer name reads, though RFC 5280 §4.1.2.4 requires a nonempty one, because the same reader checks subjects.
 `boolean_ok_iff` states that a BOOLEAN is one octet, FF for TRUE and 00 for FALSE (X.690 §§8.2, 11.1).
 `bitString_ok_iff` states that the BIT STRING reader accepts exactly the octet 0, then the octets it returns.
 `validBits_ok_iff` states that BIT STRING contents count at most 7 unused bits, all zero (X.690 §§8.6.2, 11.2.1).
