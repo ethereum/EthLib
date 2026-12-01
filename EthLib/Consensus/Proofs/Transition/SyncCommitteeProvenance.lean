@@ -1114,36 +1114,19 @@ private theorem advanceSlotStep (ok : Consensus.advanceSlot config checks state 
   have cachedKeeps : KeepsCommittees state cached := by
     rw [cachedEq]
     exact ⟨rfl, rfl⟩
-  refine ⟨fun holds => ?_, ?_⟩
-  · have cachedKeys : SyncCommitteeKeys cached := by rw [cachedEq]; exact holds
-    have epochKeys : SyncCommitteeKeys epoched := by
-      unfold epochIfLast at epochedOk
-      split at epochedOk
-      · exact processEpoch cachedKeys epochedOk
-      · cases epochedOk; exact cachedKeys
-    apply epochKeys.transfer (after := { epoched with slot := next })
-      ⟨rfl, rfl⟩ (List.prefix_refl _) (.of_data rfl) ?_
-    have epochedSlot : epoched.slot = state.slot := by
-      unfold epochIfLast at epochedOk
-      split at epochedOk
-      · obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
-        rw [frame.slot, processJustificationAndFinalization_slot justifiedOk, cachedEq]
-      · cases epochedOk; rw [cachedEq]
-    simpa only [getCurrentEpoch, epochedSlot, UInt64.le_iff_toNat_le] using later
-  · have stateEpoch := getCurrentEpoch_toNat state
-    unfold epochIfLast at epochedOk
-    split at epochedOk
-    · rename_i last
-      have divides := Nat.dvd_of_mod_eq_zero ((epoch_mod_iff _ _).mp last)
-      have nextEpoch : (getCurrentEpoch
-          ({ epoched with slot := next } : BeaconState preset fork)).toNat =
-            (getCurrentEpoch state).toNat + 1 := by
-        rw [getCurrentEpoch_toNat, stateEpoch]
-        show next.toNat / _ = _
-        rw [nextVal]
-        rw [nextVal] at divides
-        exact Nat.succ_div_of_dvd divides
-      have bound := (getCurrentEpoch
+  have cachedKeys : SyncCommitteeKeys state → SyncCommitteeKeys cached := by rw [cachedEq]; exact id
+  obtain ⟨last, epochOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochedOk
+  · have step := processEpochStep epochOk
+    have nextEpoch : (getCurrentEpoch
+        ({ epoched with slot := next } : BeaconState preset fork)).toNat =
+          (getCurrentEpoch state).toNat + 1 := by
+      rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
+      exact nextSlot_epoch_of_boundary nextVal last
+    refine ⟨fun holds => ?_, ?_⟩
+    · apply (processEpoch (cachedKeys holds) epochOk).transfer
+        (after := { epoched with slot := next }) ⟨rfl, rfl⟩ (List.prefix_refl _) (.of_data rfl) ?_
+      simpa only [getCurrentEpoch, step.2.1, cachedEq, UInt64.le_iff_toNat_le] using later
+    · have bound := (getCurrentEpoch
         ({ epoched with slot := next } : BeaconState preset fork)).toNat_lt
       have plus : getCurrentEpoch cached + 1 =
           getCurrentEpoch ({ epoched with slot := next } : BeaconState preset fork) := by
@@ -1154,20 +1137,20 @@ private theorem advanceSlotStep (ok : Consensus.advanceSlot config checks state 
       refine .inr ⟨nextEpoch, fun inside => ?_, fun boundary altair => ?_⟩
       · rw [← plus] at inside
         exact cachedKeeps.trans
-          ((processEpochStep epochedOk).2.2 fun zero => inside ((epoch_mod_iff _ _).mp zero))
+          (step.2.2 fun zero => inside ((epoch_mod_iff _ _).mp zero))
       · rw [← plus] at boundary
-        exact (processEpoch_boundary altair ((epoch_mod_iff _ _).mpr boundary) epochedOk).trans
+        exact (processEpoch_boundary altair ((epoch_mod_iff _ _).mpr boundary) epochOk).trans
           (congrFun cachedKeeps.2 altair)
-    · rename_i notLast
-      cases epochedOk
-      refine .inl ⟨?_, cachedKeeps⟩
-      have indivisible : ¬ preset.SLOTS_PER_EPOCH.toNat ∣ next.toNat := fun divides =>
-        notLast ((epoch_mod_iff _ _).mpr (Nat.mod_eq_zero_of_dvd divides))
-      rw [getCurrentEpoch_toNat, stateEpoch]
-      show next.toNat / _ = _
-      rw [nextVal]
-      rw [nextVal] at indivisible
-      exact Nat.succ_div_of_not_dvd indivisible
+  · have sameEpoch : (getCurrentEpoch
+        ({ epoched with slot := next } : BeaconState preset fork)).toNat =
+          (getCurrentEpoch state).toNat := by
+      rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
+      exact nextSlot_epoch_of_inside nextVal inside
+    refine ⟨fun holds => ?_, .inl ⟨sameEpoch, cachedKeeps⟩⟩
+    apply (cachedKeys holds).transfer (after := { epoched with slot := next })
+      ⟨rfl, rfl⟩ (List.prefix_refl _) (.of_data rfl) ?_
+    rw [sameEpoch, cachedEpoch]
+    exact Nat.le_refl _
 
 /-- A slot updates committees only through the epoch transition. -/
 private theorem advanceSlot (holds : SyncCommitteeKeys state)

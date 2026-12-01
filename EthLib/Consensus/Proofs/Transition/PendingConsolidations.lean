@@ -1707,33 +1707,16 @@ private theorem advance
   have second : ∃ bound, PendingConsolidationsOrdered config bound epoched ∧
       epoched.slot = state.slot ∧
       (getCurrentEpoch { epoched with slot := next }).toNat ≤ bound ∧ PendingApart epoched := by
-    unfold epochIfLast at epochedOk
-    split at epochedOk
-    · rename_i last
-      refine ⟨_, (epoch first epochedOk).1, ?_, ?_, (epoch first epochedOk).2⟩
+    obtain ⟨last, epochedOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochedOk
+    · refine ⟨_, (epoch first epochedOk).1, ?_, ?_, (epoch first epochedOk).2⟩
       · obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
-        have same : justified.slot = cached.slot := by
-          obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok justifiedOk
-          · rfl
-          · obtain ⟨_, _, _, rest⟩ := weighJustificationAndFinalization_checkpoints weighed
-            rw [← rest]
-        exact frame.slot.trans (same.trans (by rw [cachedEq]))
-      · have divides : preset.SLOTS_PER_EPOCH.toNat ∣ state.slot.toNat + 1 := by
-          rw [← sum]
-          exact Nat.dvd_of_mod_eq_zero (by simpa using congrArg UInt64.toNat last)
-        rw [nextEpoch, sum, Nat.succ_div_of_dvd divides, cachedEpoch, UInt64.toNat_add,
+        rw [frame.slot, processJustificationAndFinalization_slot justifiedOk, cachedEq]
+      · rw [nextEpoch, nextSlot_epoch_of_boundary sum last, cachedEpoch, UInt64.toNat_add,
           slotEpoch]
         simp only [UInt64.toNat_one]
         omega
-    · rename_i last
-      cases epochedOk
-      refine ⟨_, first.1, by rw [cachedEq], ?_, first.2⟩
-      have apart : ¬ preset.SLOTS_PER_EPOCH.toNat ∣ state.slot.toNat + 1 := fun divides =>
-        last (by
-          apply UInt64.toNat_inj.mp
-          rw [UInt64.toNat_mod, sum]
-          simpa using Nat.mod_eq_zero_of_dvd divides)
-      rw [nextEpoch, sum, Nat.succ_div_of_not_dvd apart, cachedEpoch, slotEpoch]
+    · refine ⟨_, first.1, by rw [cachedEq], ?_, first.2⟩
+      rw [nextEpoch, nextSlot_epoch_of_inside sum inside, cachedEpoch, slotEpoch]
       exact Nat.le_refl _
   obtain ⟨bound, held, slot, le, apart⟩ := second
   refine ⟨(held.kept (t := { epoched with slot := next }) rfl (.of_data rfl)
