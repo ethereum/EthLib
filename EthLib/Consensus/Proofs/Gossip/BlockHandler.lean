@@ -59,11 +59,14 @@ theorem checkBlockBodyLimits_of_onBlock (gloas : .glamsterdam ≤ fork) {after :
     checkBlockBodyLimits gloas signed.message.body = .accept := by
   obtain ⟨_, _, _, -, -, -, computed⟩ := processBlock_of_onBlock root new added
   obtain ⟨_, _, operatedOk⟩ := processBlock_operations gloas computed
-  have noDeposit := processOperations_no_deposit (Nat.le_trans (by decide) gloas) operatedOk
-  -- From Gloas the operations step is the Gloas form, which checks each count.
-  simp only [processOperations, gloas, ↓reduceDIte] at operatedOk
-  obtain ⟨proposers, attesters, attestations, exits, changes, payloads⟩ :=
-    processOperationsGloas_counts operatedOk
+  -- From Gloas the operations step checks each count, and before Heze the absence of deposits.
+  obtain ⟨run, -⟩ := processOperations_steps_of_gloas gloas operatedOk
+  have proposers := run.proposerSlashingsBounded
+  have attesters := run.attesterSlashingsBounded
+  have attestations := run.attestationsBounded
+  have exits := run.voluntaryExitsBounded
+  have changes := run.blsToExecutionChangesBounded
+  have payloads := run.payloadAttestationsBounded
   unfold checkBlockBodyLimits
   simp only [andThen_eq_accept, rejectUnless_eq_accept, decide_eq_true_eq]
   -- Each limit of the topic is the limit of the handler, so `omega` closes each count.
@@ -71,7 +74,7 @@ theorem checkBlockBodyLimits_of_onBlock (gloas : .glamsterdam ≤ fork) {after :
   -- From Heze the deposit check accepts, and before Heze the block holds no deposit.
   split
   · rfl
-  · simp [noDeposit]
+  · simp [run.noDeposit]
 
 /-- From Gloas, a new block that the block handler accepts passes the request checks of the topic.
 

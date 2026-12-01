@@ -266,19 +266,18 @@ theorem processOperations_balance {body : BeaconBlockBody preset fork} {parentSl
     exact frame.pubkeysPrefix
   unfold processOperations at computed
   split at computed
-  · rename_i gloas
-    unfold processOperationsGloas at computed
-    simp only [bind_ok_iff] at computed
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed, proposersOk, caught, attestersOk,
-      attested, attestedOk, _, exitsOk, _, changesOk, paid⟩ := computed
-    refine ⟨slashed, caught, attested, proposersOk, attestersOk, attestedOk, ?_⟩
-    rw [← Array.foldlM_toList] at proposersOk attestersOk attestedOk exitsOk changesOk paid
-    obtain ⟨one, two, three, -⟩ := folds proposersOk attestersOk attestedOk
+  · obtain ⟨run, rfl⟩ := processOperationsGloas_steps computed
+    rw [run.result_eq_changed]
+    have proposersOk := run.proposerSlashedOk
+    have attestersOk := run.attesterSlashedOk
+    have attestedOk := run.attestedOk
+    -- The statement reads the folds over arrays, and the run states them over lists.
+    rw [Array.foldlM_toList] at proposersOk attestersOk attestedOk
+    refine ⟨_, _, _, proposersOk, attestersOk, attestedOk, ?_⟩
+    obtain ⟨one, two, three, -⟩ :=
+      folds run.proposerSlashedOk run.attesterSlashedOk run.attestedOk
     refine ⟨one, two, three, ?_⟩
-    refine ((changes (exits (Stay.refl index attested) exitsOk) changesOk).trans ?_).1
-    refine Stay.foldlM (fun _ _ _ _ _ ok => ?_) (Stay.refl index _) paid
-    rw [processPayloadAttestation_eq ok]
-    exact Stay.refl _ _
+    exact (changes (exits (Stay.refl index run.attested) run.exitedOk) run.changedOk).1
   simp only [bind_ok_iff, ensure_ok_iff] at computed
   obtain ⟨_, _, _, _, slashed, proposersOk, caught, attestersOk, attested, attestedOk, _,
     depositedOk, exited, exitsOk, changed, changesOk, requestsOk⟩ := computed

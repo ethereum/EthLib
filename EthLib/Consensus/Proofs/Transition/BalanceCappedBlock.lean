@@ -680,15 +680,10 @@ private theorem rise_processOperations {body : BeaconBlockBody preset fork} {par
     Rise.foldlM (fun _ _ _ _ _ ok => rise_processBlsToExecutionChange ok index) held ok
   unfold processOperations at computed
   split at computed
-  · unfold processOperationsGloas at computed
-    simp only [bind_ok_iff, ← Array.foldlM_toList] at computed
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, proposersOk, _, attestersOk, _,
-      attestedOk, _, exitsOk, _, changesOk, paid⟩ := computed
-    refine Rise.foldlM (fun _ _ _ _ _ ok => ?_) (changes (exits (attestations (attesters
-      (proposers (Rise.refl index state) proposersOk) attestersOk) attestedOk) exitsOk) changesOk)
-      paid
-    rw [processPayloadAttestation_eq ok]
-    exact Rise.refl _ _
+  · obtain ⟨run, rfl⟩ := processOperationsGloas_steps computed
+    rw [run.result_eq_changed]
+    exact changes (exits (attestations (attesters (proposers (Rise.refl index state)
+      run.proposerSlashedOk) run.attesterSlashedOk) run.attestedOk) run.exitedOk) run.changedOk
   rename_i notGloas
   simp only [bind_ok_iff, ensure_ok_iff, ← Array.foldlM_toList] at computed
   obtain ⟨_, _, _, _, _, proposersOk, _, attestersOk, _, attestedOk, _, depositedOk, exited,

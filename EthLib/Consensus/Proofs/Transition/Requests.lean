@@ -704,22 +704,19 @@ theorem sameSizes_processOperationsGloas {body : BeaconBlockBody preset fork}
     {gloas : .glamsterdam ≤ fork} {parentSlot : Slot}
     (computed : processOperationsGloas config checks state body gloas parentSlot = .ok after) :
     SameSizes state after := by
-  unfold processOperationsGloas at computed
-  simp only [bind_ok_iff, ← Array.foldlM_toList] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, proposers, proposersOk, attesters,
-    attestersOk, attested, attestedOk, exited, exitsOk, changed, changesOk, paid⟩ := computed
+  obtain ⟨run, rfl⟩ := processOperationsGloas_steps computed
+  rw [run.result_eq_changed]
   have keep {α : Type} {step : BeaconState preset fork → α → Except TransitionError _}
       (sizes : ∀ s x s', step s x = .ok s' → SameSizes s s') {items : List α}
       {start finish : BeaconState preset fork} (folded : items.foldlM step start = .ok finish) :
       SameSizes start finish :=
     foldlM_ok_invariant (SameSizes start) (fun _ _ _ same ok => same.trans (sizes _ _ _ ok))
       (SameSizes.refl _) folded
-  exact (keep (fun _ _ _ ok => sameSizes_processProposerSlashing ok) proposersOk).trans <|
-    (keep (fun _ _ _ ok => sameSizes_processAttesterSlashing ok) attestersOk).trans <|
-    (keep (fun _ _ _ ok => sameSizes_processAttestation ok) attestedOk).trans <|
-    (keep (fun _ _ _ ok => sameSizes_processVoluntaryExit ok) exitsOk).trans <|
-    (keep (fun _ _ _ ok => sameSizes_processBlsToExecutionChange ok) changesOk).trans <|
-    keep (fun _ _ _ ok => processPayloadAttestation_eq ok ▸ SameSizes.refl _) paid
+  exact (keep (fun _ _ _ ok => sameSizes_processProposerSlashing ok) run.proposerSlashedOk).trans <|
+    (keep (fun _ _ _ ok => sameSizes_processAttesterSlashing ok) run.attesterSlashedOk).trans <|
+    (keep (fun _ _ _ ok => sameSizes_processAttestation ok) run.attestedOk).trans <|
+    (keep (fun _ _ _ ok => sameSizes_processVoluntaryExit ok) run.exitedOk).trans <|
+    keep (fun _ _ _ ok => sameSizes_processBlsToExecutionChange ok) run.changedOk
 
 /-- The operations of a block keep one balance for each validator.
 
