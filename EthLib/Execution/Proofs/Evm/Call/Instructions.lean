@@ -99,7 +99,7 @@ theorem finishCall_of_balance_lt [GasMeter Meter] {kind : CallKind} {call : Call
     ∃ after, result = .next after ∧
       after.gas = GasMeter.credit (GasMeter.refill (GasMeter.drain evm.gas) newAccount) subCall
         (GasMeter.reservoir evm.gas) := by
-  unfold finishCall at h
+  unfold finishCall finishCallUsing at h
   split at h
   · cases h
   · dsimp only at h
@@ -395,7 +395,7 @@ theorem payCall_message {kind : CallKind} {call : CallOperands}
     {memoryCost extraGas newAccount subCall : Nat} {evm after : Evm fork Meter}
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
     after.message = evm.message := by
-  unfold payCall at h
+  rw [payCall_eq] at h
   split at h
   · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
@@ -435,7 +435,7 @@ theorem callStep_eq_error_iff {kind : CallKind} {evm : Evm fork Meter} {e : EvmE
             e = .outOfGas)) := by
   rcases hp : popCallOperands kind evm with e' | ⟨call, after⟩
   · have under := popCallOperands_eq_error_iff.mp hp
-    unfold callStep
+    simp only [callStep_eq]
     simp only [hp, bind, Except.bind, Except.error.injEq, reduceCtorEq, false_and, exists_false,
       or_false]
     constructor
@@ -457,7 +457,7 @@ theorem callStep_eq_error_iff {kind : CallKind} {evm : Evm fork Meter} {e : EvmE
       · exact fun hc => ⟨_, _, rfl, hc⟩
     rw [key, or_iff_right (fun h => long h.1)]
     obtain ⟨s, rfl⟩ : ∃ s, after = { evm with stack := s } := ⟨_, popCallOperands_eq_ok hp⟩
-    unfold callStep
+    simp only [callStep_eq]
     simp only [hp, bind, Except.bind]
     obtain ⟨cold, gas⟩ := accessAddress_of_stack evm s call.address
     rw [cold]
@@ -507,6 +507,7 @@ theorem callStep_of_static_value {evm after : Evm fork Meter} {call : CallOperan
     (static : evm.message.isStatic = true) (hv : call.value ≠ 0)
     (h : callStep .call evm = .ok result) :
     ∃ halted e, result = .next (exceptionalHalt halted e) := by
+  rw [callStep_eq] at h
   obtain ⟨⟨call', e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   rw [hp] at h1
   cases h1
@@ -522,7 +523,7 @@ theorem callStep_of_static_value {evm after : Evm fork Meter} {call : CallOperan
     · obtain ⟨⟨subCall, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
       have m4 : e4.message = evm.message :=
         (payCall_message h4).trans ((accessDelegation_message h3).trans m2)
-      unfold finishCall at h
+      unfold finishCall finishCallUsing at h
       rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨rfl, m4 ▸ static, hv⟩)] at h
       cases h
     · exact ⟨_, _, rfl⟩
@@ -576,7 +577,7 @@ theorem finishCall_of_skip {kind : CallKind} {call : CallOperands}
         state := evm.state.recordAccountRead evm.message.currentTarget
         returnData := .empty
         stack } := by
-  unfold finishCall at h
+  unfold finishCall finishCallUsing at h
   split at h
   · cases h
   dsimp only at h
@@ -712,7 +713,7 @@ theorem memory_payCall {kind : CallKind} {call : CallOperands}
     {memoryCost extraGas newAccount subCall : Nat} {evm after : Evm fork Meter}
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
     after.memory = evm.memory := by
-  unfold payCall at h
+  rw [payCall_eq] at h
   split at h
   · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
@@ -731,6 +732,7 @@ So the output that the caller copies back fits in memory, whatever frame ends th
 theorem memoryAligned_callStep {kind : CallKind} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (hmod : evm.memory.size % 32 = 0)
     (h : callStep kind evm = .ok result) : result.MemoryAligned := by
+  rw [callStep_eq] at h
   obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   have m1 : e1.memory = evm.memory := by rw [popCallOperands_eq_ok h1]
   dsimp only at h
@@ -764,7 +766,7 @@ theorem memoryAligned_callStep {kind : CallKind} {evm : Evm fork Meter}
       subst hs
       obtain ⟨stack, -, rfl⟩ := skipCall_eq_ok hc
       exact hx
-  unfold finishCall at hr
+  unfold finishCall finishCallUsing at hr
   split at hr
   · cases hr
   dsimp only at hr
@@ -790,7 +792,8 @@ theorem memoryAligned_callInstruction {op : Op}
     (hstep : callInstruction fork op = some step) {evm : Evm fork Meter}
     {result : StepResult fork Meter} (hmod : evm.memory.size % 32 = 0)
     (h : step evm = .ok result) : result.MemoryAligned := by
-  cases op <;> simp only [callInstruction, Option.some.injEq, reduceCtorEq] at hstep
+  cases op <;> simp only [callInstruction, callInstructionFor,
+    Option.some.injEq, reduceCtorEq] at hstep
   all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep)
   all_goals first
     | exact memoryAligned_callStep hmod h

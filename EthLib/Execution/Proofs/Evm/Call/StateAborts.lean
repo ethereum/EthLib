@@ -290,8 +290,8 @@ private theorem fine_instruction [LawfulGasMeter Meter] {op : Op}
 /-- A step of a call instruction is fine. -/
 private theorem fine_callStep [LawfulGasMeter Meter] {kind : CallKind} (evm : Evm fork Meter) :
     Fine (callStep kind evm) := by
-  simp only [callStep, popCallOperands, popCallValue, accessDelegation, accountCode, payCall,
-    finishCall, genericCall, skipCall]
+  simp only [callStep_eq, popCallOperands, popCallValue, accessDelegation,
+    bindDelegation, accountCode, payCall_eq, finishCall, finishCallUsing, genericCall, skipCall]
   fine
 
 /-- The launch of a creation from a frame whose nonces fit is fine.
@@ -358,7 +358,8 @@ private theorem fine_messageInstruction [LawfulGasMeter Meter] {op : Op}
     (hfit : evm.state.NoncesFit) : Fine (run evm) := by
   unfold Evm.messageInstruction at hrun
   rcases orElse_eq_some hrun with hc | hc
-  · cases op <;> simp only [callInstruction, Option.some.injEq, reduceCtorEq] at hc
+  · cases op <;> simp only [callInstruction, callInstructionFor,
+    Option.some.injEq, reduceCtorEq] at hc
     all_goals (try split at hc) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hc) <;>
       (try subst hc)
     all_goals first
@@ -375,7 +376,8 @@ private theorem fine_messageInstruction [LawfulGasMeter Meter] {op : Op}
 private theorem fine_step [LawfulGasMeter Meter] {evm : Evm fork Meter}
     (hfit : evm.state.NoncesFit) (hwords : WordsFit evm.message.blockEnv evm.message.txEnv) :
     Fine (step fork evm) := by
-  unfold step
+  unfold step stepWith
+  dsimp (config := { zeta := false }) only [id]
   split
   · dsimp only
     split

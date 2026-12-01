@@ -87,7 +87,8 @@ theorem step_padCode {evm : Evm fork Meter} (k : Nat)
     simp only [Evm.padCode, h]
   have hsizes : (evm.code ++ ByteArray.mk (Array.replicate k 0)).size = evm.code.size + k := by
     simp
-  unfold step
+  unfold step stepWith
+  dsimp (config := { zeta := false }) only [id]
   simp only [Evm.padCode]
   by_cases hlt : evm.pc < evm.code.size
   · have hlt' : evm.pc < (evm.code ++ ByteArray.mk (Array.replicate k 0)).size := by omega

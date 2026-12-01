@@ -37,7 +37,8 @@ That holds of the frame that sends a message, and of the frame that resumes from
 theorem step (rules : MeterRules Q) {C : Evm fork Meter → Message fork → Evm fork Meter → Prop}
     {evm : Evm fork Meter} {result : StepResult fork Meter} (h : step fork evm = .ok result) :
     StepResult.Keeps (fun a b => Q a.gas b.gas) C evm result := by
-  unfold Evm.step at h
+  unfold Evm.step Evm.stepWith at h
+  dsimp (config := { zeta := false }) only [id] at h
   split at h
   · dsimp only at h
     split at h

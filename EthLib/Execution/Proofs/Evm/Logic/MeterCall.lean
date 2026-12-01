@@ -79,7 +79,7 @@ theorem messageCallGas_mono {value : U256} {asked asked' low high memoryCost ext
         high - ((messageCallGas fork value asked' high memoryCost extraGas).cost + memoryCost) ∧
       (messageCallGas fork value asked low memoryCost extraGas).subCall ≤
         (messageCallGas fork value asked' high memoryCost extraGas).subCall := by
-  simp only [messageCallGas, maxMessageCallGas] at paid ⊢
+  simp only [messageCallGas, messageCallGasUsing, maxMessageCallGas] at paid ⊢
   by_cases tw : fork ≥ .tangerineWhistle <;>
     simp only [tw, true_and, false_and, ↓reduceIte] at paid ⊢
   · by_cases fits : extraGas + memoryCost ≤ low
@@ -96,7 +96,7 @@ private theorem messageCallGas_parts (value : U256) (gas gasLeft memoryCost extr
     (messageCallGas fork value gas gasLeft memoryCost extraGas).cost +
         (if value = 0 then 0 else CALL_STIPEND) =
       (messageCallGas fork value gas gasLeft memoryCost extraGas).subCall + extraGas := by
-  simp only [messageCallGas]
+  simp only [messageCallGas, messageCallGasUsing]
   omega
 
 /-! ## Runs of the parts of a step -/
@@ -450,7 +450,7 @@ theorem payCall (t : Tracks start meter low high) (kind : CallKind) (call : Call
           start.gas + q.2.gas.gasLeft + q.1 + q.2.gas.reservoir)
       (Evm.payCall kind call memoryCost extraGas newAccount low)
       (Evm.payCall kind { call with gas := asked } memoryCost extraGas newAccount high) := by
-  unfold Evm.payCall
+  simp only [Evm.payCall_eq]
   split
   · refine (t.chargeGas_ahead ahead _).bind fun _ _ ⟨t, ahead⟩ => ?_
     refine (t.chargeStateGas_ahead ahead _).bind fun _ _ ⟨t, ahead⟩ => ?_
@@ -601,7 +601,7 @@ private theorem finishCall_kept {start low : Evm fork Nat} {meter : StateGasMete
       (finishCall kind call callee subCall' newAccount expandBy high) := by
   obtain ⟨⟨m, below, rfl⟩, -, hc, hf, hp, he⟩ := t
   simp only [gas_withStateGas] at kept
-  unfold finishCall
+  unfold finishCall finishCallUsing
   simp only [message_withStateGas]
   by_cases static : kind = .call ∧ low.message.isStatic = true ∧ call.value ≠ 0
   · simp only [static, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
@@ -732,7 +732,7 @@ A carried frame keeps the bound on the execution gas and the reservoir. -/
 private theorem callStep_kept (kind : CallKind) {low : Evm fork Nat}
     {high : Evm fork StateGasMeter} (h : AsksMore low high) :
     StepKept low high.gas (low.pc + 1) (callStep kind low) (callStep kind high) := by
-  unfold callStep
+  simp only [callStep_eq]
   refine (h.popCallOperands kind).bindStepKept ?_
   rintro ⟨call, l⟩ ⟨_, h⟩ ⟨asked, rfl, asks, t, ahead⟩
   obtain ⟨⟨meter, below, rfl⟩, keeps, hc, hf, hp, he⟩ := t

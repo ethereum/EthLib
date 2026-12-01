@@ -72,27 +72,25 @@ def callNewAccountCost (fork : Fork) (state : TransactionState) (to : Address) (
   -- Before, 25000 gas when the destination does not exist, whatever the value, by EIP-161 (b).
   else if state.accountExists to then 0 else NEW_ACCOUNT
 
-/-- The gas of a call that asks for `gas`, with value `value` and an extra price `extraGas`.
-
-The frame has `gasLeft`, and the call grows memory for `memoryCost`.
-
-The extra price adds the access to the callee, the price of the value and that of a new account.
-
-The price to send value is 9000 up to BPO5.
-
-[EIP-150][eip150] adds the cap on the gas that the call passes on.
-
-[eip150]: https://eips.ethereum.org/EIPS/eip-150#specification
--/
-def messageCallGas (fork : Fork) (value : U256) (gas gasLeft memoryCost extraGas : Nat)
-    (stipend : Nat := CALL_STIPEND) : MessageCallGas :=
-  -- A call with value gives the callee the stipend, 2300 more gas, which the caller does not pay.
+/-- Pass the call cost, execution grant, and stipend to `result`. -/
+@[inline]
+def messageCallGasUsing {α : Type} (fork : Fork) (value : U256)
+    (gas gasLeft memoryCost extraGas stipend : Nat) (result : Nat → Nat → Nat → α) : α :=
+  -- A call with value adds the stipend `G_callstipend`, 2300 by default, to the gas passed on.
+  --
+  -- This calculation adds no separate stipend to the cost.
+  --
+  -- From Glamsterdam, the value charge includes it.
   --
   -- `G_callstipend` if `mu_s[2] > 0`, else 0.
   let stipend := if value = 0 then 0 else stipend
   -- `C_GASCAP = min(L(mu_g - C_EXTRA), mu_s[0])` if `mu_g >= C_EXTRA`, else `mu_s[0]`.
   --
   -- Here `mu_g` is the gas left after the growth of memory, by EIP-150.
+  --
+  -- `C_EXTRA` adds the access charge, the value charge, and the charge for a new account.
+  --
+  -- From Pectra it also adds the access to a delegate.
   --
   -- `L(n) = n - floor(n / 64)`.
   --
@@ -109,12 +107,30 @@ def messageCallGas (fork : Fork) (value : U256) (gas gasLeft memoryCost extraGas
   -- This follows the Yellow Paper.
   --
   -- When the frame cannot even pay the extra price, the call asks for its whole gas, and fails.
-  let gas :=
+  let grant :=
     if fork ≥ .tangerineWhistle ∧ extraGas + memoryCost ≤ gasLeft then
       min gas (maxMessageCallGas (gasLeft - memoryCost - extraGas))
     else gas
   -- `C_CALL = C_GASCAP + C_EXTRA`, and `C_CALLGAS = C_GASCAP + G_callstipend`.
-  ⟨gas + extraGas, gas + stipend⟩
+  result (grant + extraGas) grant stipend
+
+/-- The gas of a call that asks for `gas`, with value `value` and an extra price `extraGas`.
+
+The frame has `gasLeft`, and the call grows memory for `memoryCost`.
+
+The extra price adds the access to the callee, the price of the value and that of a new account.
+
+The price to send value is 9000 up to BPO5.
+
+[EIP-150][eip150] adds the cap on the gas that the call passes on.
+
+[eip150]: https://eips.ethereum.org/EIPS/eip-150#specification
+-/
+@[inline]
+def messageCallGas (fork : Fork) (value : U256) (gas gasLeft memoryCost extraGas : Nat)
+    (stipend : Nat := CALL_STIPEND) : MessageCallGas :=
+  messageCallGasUsing fork value gas gasLeft memoryCost extraGas stipend fun cost grant stipend =>
+    ⟨cost, grant + stipend⟩
 
 /-- The price to send value exceeds the stipend.
 
@@ -132,7 +148,7 @@ theorem subCall_lt_cost {fork : Fork} {value : U256} {gas gasLeft memoryCost ext
     {stipend : Nat} (pos : 0 < extraGas) (above : value ≠ 0 → stipend < extraGas) :
     (messageCallGas fork value gas gasLeft memoryCost extraGas stipend).subCall <
       (messageCallGas fork value gas gasLeft memoryCost extraGas stipend).cost := by
-  unfold messageCallGas
+  unfold messageCallGas messageCallGasUsing
   by_cases hv : value = 0
   · simp only [hv, ite_true]
     omega
@@ -145,7 +161,7 @@ theorem subCall_eq_cost_add_stipend {fork : Fork} {value : U256} {gas gasLeft st
     (messageCallGas fork value gas gasLeft 0 0 stipend).subCall =
       (messageCallGas fork value gas gasLeft 0 0 stipend).cost +
         if value = 0 then 0 else stipend := by
-  unfold messageCallGas
+  unfold messageCallGas messageCallGasUsing
   dsimp only
   omega
 

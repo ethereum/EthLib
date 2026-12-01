@@ -70,7 +70,8 @@ theorem size_instruction_mod {op : Op}
 A step that sends a message keeps it in the frame that the resume gives. -/
 theorem memoryAligned_step {evm : Evm fork Meter} {result : StepResult fork Meter}
     (hmod : evm.memory.size % 32 = 0) (h : step fork evm = .ok result) : result.MemoryAligned := by
-  unfold step at h
+  unfold step stepWith at h
+  dsimp (config := { zeta := false }) only [id] at h
   split at h
   · dsimp only at h
     split at h

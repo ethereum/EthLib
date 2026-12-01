@@ -154,7 +154,7 @@ theorem callStep_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
     subst hst
     cases kind <;> exact ⟨_, rfl, rfl⟩
   refine ⟨stack, hstack, ?_⟩
-  simp only [callStep, hpop, bind, Except.bind, ne_eq, not_true_eq_false, and_false, ite_false,
+  simp only [callStep_eq, hpop, bind, Except.bind, ne_eq, not_true_eq_false, and_false, ite_false,
     accessAddress, ge_iff_le, hfork, ite_true, hcb, hgrowth, callValueCost, checkGas,
     recordAccountRead, GasMeter.gasLeft, Nat.add_zero]
   have htw : Fork.tangerineWhistle ≤ fork := Nat.le_trans (by decide) hfork
@@ -182,7 +182,8 @@ theorem callStep_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
       simp only [routeCost] at hdc
       subst hdc
       simp only [Nat.add_zero, hk1, ↓reduceIte]
-      simp [accessDelegation, accountCode, hcode', hdel, Except.mapError, bind, Except.bind,
+      simp [accessDelegation, bindDelegation, accountCode, hcode', hdel,
+        Except.mapError, bind, Except.bind,
         pure, Except.pure, routeAddr, routeCode, routeState, routeSub]
     · obtain ⟨hpec, hdel, hdcode⟩ := hroute
       have hdel' : (if Fork.pectra ≤ fork then delegatedAddress calleeCode else none) = some d := by
@@ -193,7 +194,8 @@ theorem callStep_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
       have hdcode' : e.state.getCode (e.state.getAccount d).codeHash = .ok dCode := by
         rw [hs]
         simpa using hdcode
-      simp [accessDelegation, accountCode, hcode', hdel', Except.mapError, bind, Except.bind,
+      simp [accessDelegation, bindDelegation, accountCode, hcode', hdel',
+        Except.mapError, bind, Except.bind,
         pure, Except.pure, routeAddr, routeCode, routeState, routeSub, accessAddress, hfork,
         checkGas, hdc', hg, recordAccountRead, hdcode', GasMeter.gasLeft]
       by_cases hc : Fork.glamsterdam ≤ fork ∧ evm.gas < cb + growth.cost + dc <;>
@@ -207,7 +209,7 @@ theorem callStep_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
           { e with gas := evm.gas - ((messageCallGas fork 0 g.toNat evm.gas growth.cost
             (cb + dc)).cost + growth.cost) }) := by
     intro e hg hk2
-    unfold payCall
+    simp only [payCall_eq]
     by_cases hc : fork ≥ .glamsterdam ∧ kind = .call
     · have h0 : cb + dc + growth.cost ≤ evm.gas :=
         Nat.le_of_not_lt fun h => hk2 ⟨hc.1, by omega⟩
@@ -222,8 +224,9 @@ theorem callStep_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
           min g.toNat (maxMessageCallGas (evm.gas - (cb + dc + growth.cost))) = evm.gas -
           (min g.toNat (maxMessageCallGas (evm.gas - (cb + dc + growth.cost))) + (cb + dc) +
             growth.cost) := by omega
-      simp [hc, chargeGas, GasMeter.charge, chargeStateGas, GasMeter.chargeState, messageCallGas,
-        GasMeter.gasLeft, hg, bind, Except.bind, pure, Except.pure, htw, hx, Nat.not_lt.mpr h0,
+      simp [hc, chargeGas, GasMeter.charge, chargeStateGas, GasMeter.chargeState,
+        messageCallGas, messageCallGasUsing, GasMeter.gasLeft, hg, bind, Except.bind,
+        pure, Except.pure, htw, hx, Nat.not_lt.mpr h0,
         h0, h1, h2, h3]
     · simp only [hc, ↓reduceIte, chargeGas, GasMeter.charge, GasMeter.gasLeft, hg, bind,
         Except.bind, pure, Except.pure]
@@ -236,7 +239,8 @@ theorem callStep_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
       ⟨routeAddr (toAddressMasked a) route, routeCode calleeCode route, route.isSome, dc⟩ =
       cb + dc := by
     intro st
-    simp [callExtraGas, callNewAccountCost, callValueCost, hsd, ← hcb]
+    simp [callExtraGas, callNewAccountExecutionGas, callNewAccountCost,
+      callValueCost, hsd, ← hcb]
   have hnew : ∀ st : State.TransactionState,
       callNewAccountStateGas fork kind st ⟨g, toAddressMasked a, 0, i, isz, o, osz⟩ = 0 := by
     intro st
@@ -371,12 +375,13 @@ theorem callStep_child_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
       evm.gas - growth.cost - (cb + dc) := Nat.sub_le _ _
   have hcost : (messageCallGas fork 0 g.toNat evm.gas growth.cost (cb + dc)).cost =
       min g.toNat (maxMessageCallGas (evm.gas - growth.cost - (cb + dc))) + (cb + dc) := by
-    simp [messageCallGas, htw, show cb + dc + growth.cost ≤ evm.gas by omega]
+    simp [messageCallGas, messageCallGasUsing, htw, show cb + dc + growth.cost ≤ evm.gas by omega]
   have c1 : ¬ (fork ≥ .glamsterdam ∧ evm.gas < cb + growth.cost) := by omega
   have c2 : ¬ (fork ≥ .glamsterdam ∧ evm.gas < cb + growth.cost + dc) := by omega
   have c3 : ¬ evm.gas <
       (messageCallGas fork 0 g.toNat evm.gas growth.cost (cb + dc)).cost + growth.cost := by omega
-  simp only [h, c1, c2, c3, ↓reduceIte, finishCall, genericCall, keepReads, message_callerFrame,
+  simp only [h, c1, c2, c3, ↓reduceIte, finishCall, finishCallUsing, genericCall, keepReads,
+    message_callerFrame,
     ne_eq, not_true_eq_false, and_false, Nat.not_lt.mpr hdepth]
   rfl
 

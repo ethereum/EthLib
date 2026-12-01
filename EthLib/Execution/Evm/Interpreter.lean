@@ -34,34 +34,58 @@ def instruction (fork : Fork) (op : Op) :
     environmentStep fork op <|> accountStep fork op <|> storageStep op <|>
     transientStorageStep fork op <|> logOpStep op <|> selfdestructOpStep fork op
 
+/-- Run the opcode at the program counter, with the given result and message handlers. -/
+@[inline]
+def stepWith {α : Type} (fork : Fork)
+    (ordinary : Except EvmError (StepResult fork Meter) → α)
+    (message : Op → Option (Evm fork Meter → α)) (evm : Evm fork Meter) : α :=
+  -- Yellow Paper §9.4.1: `w = I_b[mu_{pc}]` if `mu_{pc} < ||I_b||`.
+  if h : evm.pc < evm.code.size then
+    let byte := evm.code[evm.pc]
+    match Op.ofByte fork byte with
+    -- §9.4.2: `delta_w = ∅` for a byte that is no instruction at the fork, so `Z` holds.
+    | none => ordinary (throw (.invalidOpcode byte))
+    | some op =>
+      -- Yellow Paper §9.5: `O` applies the instruction `w`, as Appendix H defines it.
+      match instruction fork op with
+      | some run => ordinary (.next <$> run evm)
+      | none =>
+        -- A call or a creation runs a message first, so its step gives that message.
+        --
+        -- Such a step also says how the frame goes on from the frame that ends the message.
+        match message op with
+        | some run => run evm
+        -- An opcode with no instruction yet aborts the whole run.
+        --
+        -- Nothing here gives its result, and the source has no such case.
+        | none => ordinary (throw (.unspecifiedOpcode byte))
+  -- `w = STOP` otherwise.
+  else ordinary (.next <$> stopStep evm)
+
 /-- The step of a frame at fork `fork`: run the opcode at the program counter.
 
 An opcode with no instruction yet fails with an error that aborts the run.
 
 The frame must run. -/
 def step (fork : Fork) (evm : Evm fork Meter) : Except EvmError (StepResult fork Meter) :=
-  -- Yellow Paper §9.4.1: `w = I_b[mu_{pc}]` if `mu_{pc} < ||I_b||`.
-  if h : evm.pc < evm.code.size then
-    let byte := evm.code[evm.pc]
-    match Op.ofByte fork byte with
-    -- §9.4.2: `delta_w = ∅` for a byte that is no instruction at the fork, so `Z` holds.
-    | none => throw (.invalidOpcode byte)
-    | some op =>
-      -- Yellow Paper §9.5: `O` applies the instruction `w`, as Appendix H defines it.
-      match instruction fork op with
-      | some run => .next <$> run evm
-      | none =>
-        -- A call or a creation runs a message first, so its step gives that message.
-        --
-        -- Such a step also says how the frame goes on from the frame that ends the message.
-        match messageInstruction fork op with
-        | some run => run evm
-        -- An opcode with no instruction yet aborts the whole run.
-        --
-        -- Nothing here gives its result, and the source has no such case.
-        | none => throw (.unspecifiedOpcode byte)
-  -- `w = STOP` otherwise.
-  else .next <$> stopStep evm
+  stepWith fork id (messageInstruction fork) evm
+
+/-- The result of an opcode step and any charge evidence from a CALL-family instruction. -/
+abbrev StepOutcome (fork : Fork) (Meter : Type) : Type :=
+  Except EvmError (StepResult fork Meter) × Option CallCharge
+
+/-- The step of a frame, with the charges of a call that starts a child or returns the grant.
+
+Every other step, and a call that halts, gives no charges. -/
+def stepWithCharges (fork : Fork) (evm : Evm fork Meter) : StepOutcome fork Meter :=
+  stepWith fork (fun result => (result, none)) message evm
+where
+  message (op : Op) : Option (Evm fork Meter → StepOutcome fork Meter) :=
+    (callInstructionWithCharges fork op).map (fun run frame =>
+      match run frame with
+      | .ok (result, charge) => (.ok result, charge)
+      | .error e => (.error e, none))
+    <|> (createInstruction fork op).map (fun run frame => (run frame, none))
 
 /-- A choice among two instructions gives one of them. -/
 theorem orElse_eq_some {α : Type} {a b : Option α} {x : α}
@@ -98,7 +122,8 @@ theorem instruction_measure_lt [LawfulGasMeter Meter] {op : Op}
 theorem step_decreases [LawfulGasMeter Meter] (fork : Fork) {evm : Evm fork Meter}
     {result : StepResult fork Meter} (running : evm.running = true)
     (h : step fork evm = .ok result) : result.Decreases evm := by
-  unfold step at h
+  unfold step stepWith at h
+  dsimp (config := { zeta := false }) only [id] at h
   split at h
   · dsimp only at h
     split at h

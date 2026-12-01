@@ -84,7 +84,7 @@ private theorem keeps_finishCall [LawfulGasMeter Meter] {kind : CallKind} {call 
         (if call.value = 0 then 0 else transferAllowance fork) ≤ GasMeter.gasHeld evm.gas)
     (h : finishCall kind call callee subCall newAccount expandBy e = .ok result) :
     StepResult.Keeps LogsRel ChildPaid evm result := by
-  unfold finishCall at h
+  unfold finishCall finishCallUsing at h
   split at h
   · cases h
   dsimp only at h
@@ -134,7 +134,7 @@ That holds when its child has at most its gas, plus its allowance. -/
 private theorem keeps_callStep [LawfulGasMeter Meter] {kind : CallKind} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : callStep kind evm = .ok result) :
     StepResult.Keeps LogsRel ChildPaid evm result := by
-  unfold callStep at h
+  rw [callStep_eq] at h
   obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   have l1 : e1.substate.logs = evm.substate.logs := by rw [popCallOperands_eq_ok h1]
   have g1 := (popCallOperands_pays h1).gasHeld
@@ -159,7 +159,6 @@ private theorem keeps_callStep [LawfulGasMeter Meter] {kind : CallKind} {evm : E
       have above : callValueCost fork call.value ≤
           callExtraGas fork kind e4.state call cold callee := by
         unfold callExtraGas
-        dsimp only
         omega
       obtain ⟨l5, g5⟩ := payCall_gasHeld above h5
       refine keeps_finishCall (l5.trans (l4.trans (l2.trans l1))) ?_ h
@@ -258,7 +257,8 @@ private theorem keeps_messageInstruction [LawfulGasMeter Meter] {op : Op}
   | some call =>
     simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at hrun
     subst hrun
-    cases op <;> simp only [callInstruction, Option.some.injEq, reduceCtorEq] at hc
+    cases op <;> simp only [callInstruction, callInstructionFor,
+      Option.some.injEq, reduceCtorEq] at hc
     all_goals first
       | (subst hc; exact keeps_callStep h)
       | (split at hc
@@ -283,7 +283,8 @@ That holds when each child has at most its gas, plus its allowance. -/
 private theorem keeps_step [LawfulGasMeter Meter] {evm : Evm fork Meter}
     {result : StepResult fork Meter} (running : evm.running = true)
     (h : step fork evm = .ok result) : StepResult.Keeps LogsRel ChildPaid evm result := by
-  unfold Evm.step at h
+  unfold Evm.step Evm.stepWith at h
+  dsimp (config := { zeta := false }) only [id] at h
   split at h
   · dsimp only at h
     split at h

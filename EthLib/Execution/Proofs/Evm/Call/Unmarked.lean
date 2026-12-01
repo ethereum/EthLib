@@ -134,7 +134,8 @@ theorem unmarked_processMessage_induction [LawfulGasMeter Meter] (address : Addr
     -- A call to the account runs its code, which is empty, so that frame stops at once.
     by_cases hstop : evm.message.currentTarget = address ∧ evm.code.size = 0
     · have h' := h
-      unfold step at h'
+      unfold step stepWith at h'
+      dsimp (config := { zeta := false }) only [id] at h'
       simp only [hstop.2, Nat.not_lt_zero, ↓reduceDIte, stopStep, Functor.map, Except.map,
         Except.ok.injEq] at h'
       subst h'

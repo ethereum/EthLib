@@ -61,6 +61,19 @@ def CallKind.sendsValue : CallKind → Bool
   | .call | .callcode => true
   | .delegatecall | .staticcall => false
 
+/-- The charge for access to a call's target or delegate. -/
+structure CallAccessCharge where
+  /-- The gas charged for the access.
+
+  From Berlin, it is the warm or cold price of an account access, by EIP-2929.
+
+  Before Tangerine Whistle, the target access costs 40, and 700 from it until Berlin. -/
+  cost : Nat
+  /-- Whether the access was cold, by EIP-2929.
+
+  Before Berlin it is false, and the cost does not depend on it. -/
+  cold : Bool
+
 /-- The code that a call runs, once it follows a delegation. -/
 structure Callee where
   /-- The account whose code runs. -/
@@ -72,15 +85,10 @@ structure Callee where
   /-- The price of the access to the delegate, or 0 with no delegation. -/
   accessCost : Nat
 
-/-- The code that a call to `address` runs, and the frame after the access to a delegate.
-
-From Pectra, the code of a delegated account is a delegation indicator.
-
-The call then runs the code of the delegate.
-
-`known` is the price that the call knows before it reads the state. -/
-def accessDelegation (evm : Evm fork Meter) (address : Address) (known : Nat) :
-    Except EvmError (Callee × Evm fork Meter) := do
+/-- Resolve and pass the callee, frame, and coldness of any delegate access to `next`. -/
+@[inline] def bindDelegation {α : Type}
+    (next : Callee → Evm fork Meter → Bool → Except EvmError α)
+    (evm : Evm fork Meter) (address : Address) (known : Nat) : Except EvmError α := do
   -- The code of the account at the address.
   let code ← accountCode evm address
   -- From Pectra, a code that is a delegation indicator names a delegate; else none, at no cost.
@@ -94,16 +102,38 @@ def accessDelegation (evm : Evm fork Meter) (address : Address) (known : Nat) :
     --
     -- Only then does it read the delegate, which EIP-7928 records.
     --
-    -- Before Glamsterdam the check is new here; the later charge is at least as large.
+    -- Before Glamsterdam the source has no such check.
+    --
+    -- The later charge is at least as large, so this check fails only where that charge fails.
     --
     -- The delegate joins the accessed set before the check; a halt discards the set either way.
     checkGas evm (known + cost)
     let evm := recordAccountRead evm delegate
     -- The code of the delegate, one delegation deep only, even when that code is an indicator too.
     let code ← accountCode evm delegate
-    return (⟨delegate, code, true, cost⟩, evm)
+    next ⟨delegate, code, true, cost⟩ evm cold
   -- With no delegation, and before Pectra, the call runs the code of the account at the address.
-  | none => return (⟨address, code, false, 0⟩, evm)
+  | none => next ⟨address, code, false, 0⟩ evm false
+
+/-- The code that a call to `address` runs, and the frame after the access to a delegate.
+
+From Pectra, the code of a delegated account is a delegation indicator.
+
+The call then runs the code of the delegate.
+
+`known` is the price that the call knows before it reads the state. -/
+def accessDelegation (evm : Evm fork Meter) (address : Address) (known : Nat) :
+    Except EvmError (Callee × Evm fork Meter) :=
+  bindDelegation (fun callee frame _ => pure (callee, frame)) evm address known
+
+private theorem bindDelegation_eq {α : Type} (next : Callee → Evm fork Meter → Except EvmError α)
+    (evm : Evm fork Meter) (address : Address) (known : Nat) :
+    bindDelegation (fun callee frame _ => next callee frame) evm address known =
+      (accessDelegation evm address known >>= fun (callee, frame) => next callee frame) := by
+  simp only [bindDelegation, accessDelegation, bind_assoc]
+  apply bind_congr
+  intro code
+  split <;> simp only [bind_assoc, pure_bind]
 
 /-- The frame after a call that runs no message: it gets back `gas` and `reservoir`, and pushes 0.
 
@@ -206,6 +236,14 @@ def popCallOperands (kind : CallKind) (evm : Evm fork Meter) :
   return (⟨gas, toAddressMasked address, value, inputStart, inputSize, outputStart, outputSize⟩,
     evm)
 
+/-- The execution gas of the account that a CALL creates. -/
+def callNewAccountExecutionGas (fork : Fork) (kind : CallKind) (state : State.TransactionState)
+    (call : CallOperands) : Nat :=
+  -- `C_NEW` is `G_newaccount` if `DEAD(sigma, t)` and `mu_s[2] > 0`, for CALL only.
+  --
+  -- The paper's CALLCODE inherits `C_NEW`; only CALL pays it here, as CALLCODE creates no account.
+  if kind = .call then callNewAccountCost fork state call.address call.value else 0
+
 /-- The extra price of a call at fork `fork`, on top of the gas it passes on.
 
 It adds the access to the address, the access to a delegate, and the price of the value.
@@ -214,13 +252,8 @@ CALL to an account that the value would create pays for that account too. -/
 def callExtraGas (fork : Fork) (kind : CallKind) (state : State.TransactionState)
     (call : CallOperands) (cold : Bool) (callee : Callee) : Nat :=
   -- `C_EXTRA = C_aaccess(t, A) + C_XFER(mu) + C_NEW(sigma, mu)`, plus the access to a delegate.
-  --
-  -- `C_NEW` is `G_newaccount` if `DEAD(sigma, t)` and `mu_s[2] > 0`, for CALL only.
-  --
-  -- The paper's CALLCODE inherits `C_NEW`; only CALL pays it here, as CALLCODE creates no account.
-  let newAccountCost :=
-    if kind = .call then callNewAccountCost fork state call.address call.value else 0
-  callBaseCost fork cold + callee.accessCost + newAccountCost + callValueCost fork call.value
+  callBaseCost fork cold + callee.accessCost + callNewAccountExecutionGas fork kind state call +
+    callValueCost fork call.value
 
 /-- The state gas that a call of kind `kind` pays for the account it creates, at fork `fork`.
 
@@ -271,12 +304,11 @@ def callMessage (kind : CallKind) (call : CallOperands) (callee : Callee) (subCa
     -- The message runs no precompile when its code is that of a delegate.
     disablePrecompiles := callee.delegated }
 
-/-- The step of a call once it has paid `evm`, which passes on `subCall` gas.
-
-CALL with a value fails in a frame that must not change the state. -/
-def finishCall (kind : CallKind) (call : CallOperands) (callee : Callee)
-    (subCall newAccount expandBy : Nat) (evm : Evm fork Meter) :
-    Except EvmError (StepResult fork Meter) :=
+/-- Finish a call that has paid and pass the reservoir and outcome to `result`. -/
+@[inline] def finishCallUsing {α : Type}
+    (result : Nat → Except EvmError (StepResult fork Meter) → Except EvmError α)
+    (kind : CallKind) (call : CallOperands) (callee : Callee)
+    (subCall newAccount expandBy : Nat) (evm : Evm fork Meter) : Except EvmError α :=
   -- The paper halts when the frame is static, `w` is CALL and `mu_s[2] > 0`, here after the charge.
   if kind = .call ∧ evm.message.isStatic ∧ call.value ≠ 0 then .error .writeInStaticContext
   else
@@ -290,20 +322,24 @@ def finishCall (kind : CallKind) (call : CallOperands) (callee : Callee)
     --
     -- It gets back the gas, the reservoir, and the state gas of a new account that it paid.
     if (evm.state.getAccount evm.message.currentTarget).balance < call.value then
-      .next <$> skipCall (refillStateGas evm newAccount) subCall reservoir
+      result reservoir (.next <$> skipCall (refillStateGas evm newAccount) subCall reservoir)
     else
-      genericCall evm (callMessage kind call callee subCall reservoir evm) newAccount
-        call.outputStart call.outputSize
+      result reservoir (genericCall evm (callMessage kind call callee subCall reservoir evm)
+        newAccount call.outputStart call.outputSize)
 
-/-- The frame after a call of kind `kind` pays, and the gas that the call passes on.
+/-- The step of a call that has paid and grants `subCall` gas including any stipend.
 
-The call pays its extra price `extraGas`, the growth of memory, and the gas it passes on.
+CALL with a value fails in a frame that must not change the state. -/
+def finishCall (kind : CallKind) (call : CallOperands) (callee : Callee)
+    (subCall newAccount expandBy : Nat) (evm : Evm fork Meter) :
+    Except EvmError (StepResult fork Meter) :=
+  finishCallUsing (fun _ result => result) kind call callee subCall newAccount expandBy evm
 
-From Glamsterdam, CALL pays its extra price and memory first, then `newAccount` state gas.
-
-The gas it passes on is then a part of the execution gas left after both. -/
-def payCall (kind : CallKind) (call : CallOperands) (memoryCost extraGas newAccount : Nat)
-    (evm : Evm fork Meter) : Except EvmError (Nat × Evm fork Meter) := do
+/-- Pay the call charges and pass the execution grant, stipend, and paying frame to `next`. -/
+@[inline] def payCallUsing {α : Type}
+    (next : Nat → Nat → Evm fork Meter → Except EvmError α)
+    (kind : CallKind) (call : CallOperands) (memoryCost extraGas newAccount : Nat)
+    (evm : Evm fork Meter) : Except EvmError α := do
   if fork ≥ .glamsterdam ∧ kind = .call then
     -- First the extra price and the growth of memory.
     let evm ← chargeGas evm (extraGas + memoryCost)
@@ -318,25 +354,88 @@ def payCall (kind : CallKind) (call : CallOperands) (memoryCost extraGas newAcco
     -- Its memory cost and extra gas are 0, since both are paid already.
     --
     -- So state gas that spills into execution gas lowers the gas passed on.
-    let callGas := messageCallGas fork call.value call.gas.toNat (GasMeter.gasLeft evm.gas) 0 0
-    -- The frame pays that gas.
-    let evm ← chargeGas evm callGas.cost
-    return (callGas.subCall, evm)
+    messageCallGasUsing fork call.value call.gas.toNat (GasMeter.gasLeft evm.gas) 0 0
+        GasCosts.CALL_STIPEND fun cost grant stipend => do
+      -- The frame pays that gas.
+      let evm ← chargeGas evm cost
+      next grant stipend evm
   else
     -- `C_CALL = C_GASCAP + C_EXTRA`, with the memory cost of `M(M(mu_i, ...), ...)`.
-    let callGas :=
-      messageCallGas fork call.value call.gas.toNat (GasMeter.gasLeft evm.gas) memoryCost extraGas
-    -- The frame pays `C_CALL` and the growth of memory in one charge.
-    let evm ← chargeGas evm (callGas.cost + memoryCost)
-    return (callGas.subCall, evm)
+    messageCallGasUsing fork call.value call.gas.toNat (GasMeter.gasLeft evm.gas)
+        memoryCost extraGas GasCosts.CALL_STIPEND fun cost grant stipend => do
+      -- The frame pays `C_CALL` and the growth of memory in one charge.
+      let evm ← chargeGas evm (cost + memoryCost)
+      next grant stipend evm
 
-/-- The step of a call of kind `kind`.
+/-- The gas that the callee gets and the frame after a call of kind `kind` pays.
 
-It pops its operands, accesses the address and a delegate, and pays.
+The call pays its extra price `extraGas`, the growth of memory, and the gas it passes on.
 
-It pays its extra price, the gas it passes on, and the growth of memory for both ranges. -/
-def callStep (kind : CallKind) (evm : Evm fork Meter) :
-    Except EvmError (StepResult fork Meter) := do
+From Glamsterdam, CALL pays its extra price and memory first, then `newAccount` state gas.
+
+The gas it passes on is then a part of the execution gas left after both. -/
+def payCall (kind : CallKind) (call : CallOperands) (memoryCost extraGas newAccount : Nat)
+    (evm : Evm fork Meter) : Except EvmError (Nat × Evm fork Meter) :=
+  payCallUsing (fun grant stipend frame => pure (grant + stipend, frame))
+    kind call memoryCost extraGas newAccount evm
+
+/-- A call pays its extra price, memory and state gas, then the gas that it passes on. -/
+theorem payCall_eq (kind : CallKind) (call : CallOperands) (memoryCost extraGas newAccount : Nat)
+    (evm : Evm fork Meter) : payCall kind call memoryCost extraGas newAccount evm = (do
+      if fork ≥ .glamsterdam ∧ kind = .call then
+        let evm ← chargeGas evm (extraGas + memoryCost)
+        let evm ← chargeStateGas evm newAccount
+        let gas := messageCallGas fork call.value call.gas.toNat (GasMeter.gasLeft evm.gas) 0 0
+        let evm ← chargeGas evm gas.cost
+        return (gas.subCall, evm)
+      else
+        let gas := messageCallGas fork call.value call.gas.toNat (GasMeter.gasLeft evm.gas)
+          memoryCost extraGas
+        let evm ← chargeGas evm (gas.cost + memoryCost)
+        return (gas.subCall, evm)) := by
+  rfl
+
+private theorem payCallUsing_eq {α : Type} (next : Nat → Evm fork Meter → Except EvmError α)
+    (kind : CallKind) (call : CallOperands) (memoryCost extraGas newAccount : Nat)
+    (evm : Evm fork Meter) :
+    payCallUsing (fun grant stipend frame => next (grant + stipend) frame)
+        kind call memoryCost extraGas newAccount evm =
+      (payCall kind call memoryCost extraGas newAccount evm >>= fun (subCall, frame) =>
+        next subCall frame) := by
+  unfold payCall payCallUsing
+  split <;> simp only [messageCallGasUsing, bind_assoc, pure_bind]
+
+/-- The charges of a CALL-family step that starts a child or returns the grant. -/
+structure CallCharge where
+  /-- The charge for access to the target address. -/
+  targetAccess : CallAccessCharge
+  /-- The charge for access to the delegate, when the target designates one. -/
+  delegateAccess : Option CallAccessCharge
+  /-- The execution gas charged for sending value. -/
+  valueCost : Nat
+  /-- The execution gas charged for a new target account. -/
+  newAccountExecutionGas : Nat
+  /-- The state gas charged for a new target account.
+
+  A call that starts no child, or whose child fails, gets it back. -/
+  newAccountStateGas : Nat
+  /-- The execution gas requested by the stack operand. -/
+  requestedGas : Nat
+  /-- The execution grant after the EIP-150 cap where it applies, before the stipend. -/
+  grantedGas : Nat
+  /-- The gas added to the grant when the value operand is nonzero. -/
+  stipend : Nat
+  /-- The reservoir returned with the grant, when the balance or the depth stops the child.
+
+  It is none when a child runs. -/
+  returnedReservoir : Option Nat
+
+/-- Step a call, with a handler for the halt and one for the outcome of a paid call. -/
+@[inline] def callStepUsing {α : Type}
+    (halted : Evm fork Meter → α)
+    (finished : Except EvmError (StepResult fork Meter) → (StepResult fork Meter → CallCharge) →
+      Except EvmError α)
+    (kind : CallKind) (evm : Evm fork Meter) : Except EvmError α := do
   -- The operands, from the stack.
   let (call, evm) ← popCallOperands kind evm
   -- From Glamsterdam, first, CALL with a nonzero value in a static frame fails.
@@ -354,32 +453,114 @@ def callStep (kind : CallKind) (evm : Evm fork Meter) :
   -- From Glamsterdam, the frame must hold the price it knows before it reads the address.
   --
   -- That price is the access, the price of the value and the growth of memory, by EIP-7928.
+  let targetCost := callBaseCost fork cold
+  let valueCost := callValueCost fork call.value
+  let known := targetCost + valueCost + growth.cost
+  -- Before Glamsterdam the source has no such check.
   --
-  -- Before Glamsterdam the check is new here; the later charge is at least as large.
-  let known := callBaseCost fork cold + callValueCost fork call.value + growth.cost
+  -- The later charge is at least as large, so this check fails only where that charge fails.
   checkGas evm known
   -- The read of `t`, which EIP-7928 records.
   let evm := recordAccountRead evm call.address
   -- The reads of the address and of a delegate stay even when the call then halts.
-  keepReads evm .next do
-    let (callee, evm) ← accessDelegation evm call.address known
-    keepReads evm .next do
+  keepReads evm halted <|
+    bindDelegation (fun callee evm delegateCold => keepReads evm halted do
+      let newAccountExecution := callNewAccountExecutionGas fork kind evm.state call
       let extraGas := callExtraGas fork kind evm.state call cold callee
       let newAccount := callNewAccountStateGas fork kind evm.state call
-      let (subCall, evm) ← payCall kind call growth.cost extraGas newAccount evm
-      finishCall kind call callee subCall newAccount growth.expandBy evm
+      payCallUsing (fun grant stipend evm =>
+        finishCallUsing (fun reservoir outcome =>
+          finished outcome fun result => {
+            targetAccess := ⟨targetCost, cold⟩
+            delegateAccess := if callee.delegated then some ⟨callee.accessCost, delegateCold⟩
+              else none
+            valueCost
+            newAccountExecutionGas := newAccountExecution
+            newAccountStateGas := newAccount
+            requestedGas := call.gas.toNat
+            grantedGas := grant
+            stipend
+            -- A successful finish without a child returned the grant, stipend and reservoir.
+            returnedReservoir := match result with
+              | .next _ => some reservoir
+              | .child .. => none })
+          kind call callee (grant + stipend) newAccount growth.expandBy evm)
+        kind call growth.cost extraGas newAccount evm) evm call.address known
+
+/-- Step a call and give its charges when it starts a child or returns the grant. -/
+def callStepWithCharges (kind : CallKind) (evm : Evm fork Meter) :
+    Except EvmError (StepResult fork Meter × Option CallCharge) :=
+  callStepUsing (fun frame => (.next frame, none))
+    (fun outcome charge => (fun result => (result, some (charge result))) <$> outcome) kind evm
+
+/-- The step of a call of kind `kind`.
+
+It pops its operands, accesses the address and a delegate, and pays.
+
+It pays its extra price, the gas it passes on, and the growth of memory for both ranges. -/
+def callStep (kind : CallKind) (evm : Evm fork Meter) :
+    Except EvmError (StepResult fork Meter) :=
+  callStepUsing .next (fun outcome _ => outcome) kind evm
+
+/-- A call pops its operands, accesses the address and a delegate, pays, then finishes. -/
+theorem callStep_eq (kind : CallKind) (evm : Evm fork Meter) : callStep kind evm = (do
+    let (call, evm) ← popCallOperands kind evm
+    if fork ≥ .glamsterdam ∧ kind = .call ∧ evm.message.isStatic ∧ call.value ≠ 0 then
+      throw .writeInStaticContext
+    let ranges := [(call.inputStart, call.inputSize), (call.outputStart, call.outputSize)]
+    let growth := extendMemory evm.memory.size ranges
+    let (cold, evm) := accessAddress evm call.address
+    let known := callBaseCost fork cold + callValueCost fork call.value + growth.cost
+    checkGas evm known
+    let evm := recordAccountRead evm call.address
+    keepReads evm .next do
+      let (callee, evm) ← accessDelegation evm call.address known
+      keepReads evm .next do
+        let extraGas := callExtraGas fork kind evm.state call cold callee
+        let newAccount := callNewAccountStateGas fork kind evm.state call
+        let (subCall, evm) ← payCall kind call growth.cost extraGas newAccount evm
+        finishCall kind call callee subCall newAccount growth.expandBy evm) := by
+  unfold callStep callStepUsing
+  apply bind_congr
+  rintro ⟨call, before⟩
+  dsimp only
+  split
+  · rfl
+  apply bind_congr
+  intro _
+  rw [bindDelegation_eq]
+  congr 1
+  apply bind_congr
+  rintro ⟨callee, frame⟩
+  dsimp only [callExtraGas, finishCall]
+  congr 1
+  exact payCallUsing_eq
+    (fun subCall => finishCall kind call callee subCall
+      (callNewAccountStateGas fork kind frame.state call)
+      (extendMemory before.memory.size
+        [(call.inputStart, call.inputSize), (call.outputStart, call.outputSize)]).expandBy)
+    _ _ _ _ _ _
+
+/-- Dispatch the CALL family at the forks that define each instruction. -/
+@[inline] def callInstructionFor {α : Type} (run : CallKind → α) (fork : Fork) : Op → Option α
+  -- `0xf1` CALL, `0xf2` CALLCODE, `0xf4` DELEGATECALL of EIP-7 and `0xfa` STATICCALL of EIP-214.
+  | .call => some (run .call)
+  | .callcode => some (run .callcode)
+  | .delegatecall => if .homestead ≤ fork then some (run .delegatecall) else none
+  | .staticcall => if .byzantium ≤ fork then some (run .staticcall) else none
+  | _ => none
 
 /-- The instruction of a call opcode at fork `fork`.
 
 Other opcodes give none, and so do DELEGATECALL before Homestead and STATICCALL before Byzantium. -/
 def callInstruction (fork : Fork) :
-    Op → Option (Evm fork Meter → Except EvmError (StepResult fork Meter))
-  -- `0xf1` CALL, `0xf2` CALLCODE, `0xf4` DELEGATECALL of EIP-7 and `0xfa` STATICCALL of EIP-214.
-  | .call => some (callStep .call)
-  | .callcode => some (callStep .callcode)
-  | .delegatecall => if .homestead ≤ fork then some (callStep .delegatecall) else none
-  | .staticcall => if .byzantium ≤ fork then some (callStep .staticcall) else none
-  | _ => none
+    Op → Option (Evm fork Meter → Except EvmError (StepResult fork Meter)) :=
+  callInstructionFor callStep fork
+
+/-- The instruction of a call opcode, with its charge evidence. -/
+def callInstructionWithCharges (fork : Fork) :
+    Op → Option (Evm fork Meter → Except EvmError (StepResult fork Meter × Option CallCharge)) :=
+  callInstructionFor callStepWithCharges fork
 
 /-! ## Each call lowers the measure of the frame
 
@@ -491,7 +672,7 @@ theorem finishCall_decreases [LawfulGasMeter Meter] {kind : CallKind} {call : Ca
     (running : before.running = true)
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
     result.Decreases before := by
-  unfold finishCall at h
+  unfold finishCall finishCallUsing at h
   split at h
   · cases h
   · dsimp only at h
@@ -520,10 +701,9 @@ theorem callExtraGas_bounds {kind : CallKind} {state : State.TransactionState}
     0 < callExtraGas fork kind state call cold callee ∧
       (call.value ≠ 0 → GasCosts.CALL_STIPEND < callExtraGas fork kind state call cold callee) := by
   have := one_le_callBaseCost fork cold
-  refine ⟨by unfold callExtraGas; dsimp only; omega, fun hv => ?_⟩
+  refine ⟨by unfold callExtraGas; omega, fun hv => ?_⟩
   have := stipend_lt_callValueCost (fork := fork) hv
   unfold callExtraGas
-  dsimp only
   omega
 
 /-- A call pays more than the gas it passes on, at every fork and for every kind of call.
@@ -534,7 +714,7 @@ theorem payCall_pays [LawfulGasMeter Meter] {kind : CallKind} {call : CallOperan
     (pos : 0 < extraGas) (above : call.value ≠ 0 → GasCosts.CALL_STIPEND < extraGas)
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
     ∃ cost, subCall < cost ∧ Pays cost evm after := by
-  unfold payCall at h
+  rw [payCall_eq] at h
   split at h
   · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
@@ -558,6 +738,7 @@ theorem payCall_pays [LawfulGasMeter Meter] {kind : CallKind} {call : CallOperan
 theorem callStep_decreases [LawfulGasMeter Meter] {kind : CallKind} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (running : evm.running = true)
     (h : callStep kind evm = .ok result) : result.Decreases evm := by
+  rw [callStep_eq] at h
   obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
   split at h
@@ -592,7 +773,8 @@ theorem callInstruction_decreases [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (StepResult fork Meter)} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (hrun : callInstruction fork op = some run)
     (h : run evm = .ok result) (running : evm.running = true) : result.Decreases evm := by
-  cases op <;> simp only [callInstruction, Option.some.injEq, reduceCtorEq] at hrun
+  cases op <;> simp only [callInstruction, callInstructionFor, Option.some.injEq,
+    reduceCtorEq] at hrun
   all_goals first
     | (subst hrun; exact callStep_decreases running h)
     | (split at hrun

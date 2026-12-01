@@ -248,12 +248,16 @@ theorem callStep_value (hfork : .berlin ≤ fork)
         gas - (B + (ACCOUNT_WRITE + CALL_STIPEND) + M) - N - min g.toNat
           (maxMessageCallGas (gas - (B + (ACCOUNT_WRITE + CALL_STIPEND) + M) - N)) := by
       omega
-    simp [callStep, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop, bind,
+    simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop, bind,
       Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hng, accessDelegation,
+      bindDelegation,
       accountCode, recordAccountRead, hcode, hdel', htw, Except.mapError,
-      callExtraGas, callNewAccountGas, callNewAccountCost, callNewAccountStateGas, hC, hv',
-      payCall, messageCallGas, chargeGas, chargeStateGas, GasMeter.charge, GasMeter.chargeState,
-      finishCall, genericCall, keepReads, GasMeter.gasLeft, GasMeter.reservoir,
+      callExtraGas, callNewAccountExecutionGas, callNewAccountGas,
+      callNewAccountCost,
+      callNewAccountStateGas, hC, hv',
+      payCall_eq, messageCallGas, messageCallGasUsing, chargeGas, chargeStateGas,
+      GasMeter.charge, GasMeter.chargeState,
+      finishCall, finishCallUsing, genericCall, keepReads, GasMeter.gasLeft, GasMeter.reservoir,
       Nat.not_lt.mpr hdepth, hstatic, hbal', hB, hN, hM, h1, h2, h3, hgas', hL, hG,
       resumeCall_newAccount]
     simp at hl
@@ -271,11 +275,16 @@ theorem callStep_value (hfork : .berlin ≤ fork)
       have : maxMessageCallGas (gas - (extendMemory memory.size [(i, isz), (o, osz)]).cost - E) ≤
           gas - (extendMemory memory.size [(i, isz), (o, osz)]).cost - E := Nat.sub_le _ _
       omega
-    simp [callStep, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop, bind,
+    simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop, bind,
       Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hng, accessDelegation,
+      bindDelegation,
       accountCode, recordAccountRead, hcode, hdel', htw, hsd, Except.mapError,
-      callExtraGas, callNewAccountCost, callNewAccountStateGas, callValueCost, hv',
-      payCall, messageCallGas, chargeGas, GasMeter.charge, finishCall, genericCall, keepReads,
+      callExtraGas, callNewAccountExecutionGas,
+      callNewAccountCost, callNewAccountStateGas,
+      callValueCost, hv',
+      payCall_eq, messageCallGas, messageCallGasUsing, chargeGas, GasMeter.charge,
+      finishCall, finishCallUsing,
+      genericCall, keepReads,
       GasMeter.gasLeft, GasMeter.reservoir, Nat.not_lt.mpr hdepth, hstatic, hE,
       hgas', Nat.not_lt.mpr hmin, hbal']
     simp at hl
@@ -358,12 +367,17 @@ theorem callStep_value_low (hfork : .berlin ≤ fork)
         gas - (B + (ACCOUNT_WRITE + CALL_STIPEND) + M) - N - min g.toNat
           (maxMessageCallGas (gas - (B + (ACCOUNT_WRITE + CALL_STIPEND) + M) - N)) := by
       omega
-    simp [callStep, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop, bind,
+    simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop, bind,
       Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hng, accessDelegation,
+      bindDelegation,
       accountCode, recordAccountRead, hcode, hdel', htw, Except.mapError,
-      callExtraGas, callNewAccountGas, callNewAccountCost, callNewAccountStateGas, hC, hv',
-      payCall, messageCallGas, chargeGas, chargeStateGas, GasMeter.charge, GasMeter.chargeState,
-      finishCall, keepReads, GasMeter.gasLeft, GasMeter.drain, hstatic, hbal, hB, hN, hM, h1, h2,
+      callExtraGas, callNewAccountExecutionGas, callNewAccountGas,
+      callNewAccountCost,
+      callNewAccountStateGas, hC, hv',
+      payCall_eq, messageCallGas, messageCallGasUsing, chargeGas, chargeStateGas,
+      GasMeter.charge, GasMeter.chargeState,
+      finishCall, finishCallUsing, keepReads, GasMeter.gasLeft, GasMeter.drain, hstatic, hbal,
+      hB, hN, hM, h1, h2,
       h3, hgas', hL, hG, skipCall, refillStateGas, GasMeter.refill, GasMeter.credit, pushWord,
       Stack.push, hlen, advance, Functor.map, Except.map]
   · simp only [callNewAccountGas_of_lt (Nat.lt_of_not_le hng)] at hgas ⊢
@@ -378,11 +392,15 @@ theorem callStep_value_low (hfork : .berlin ≤ fork)
       have : maxMessageCallGas (gas - (extendMemory memory.size [(i, isz), (o, osz)]).cost - E) ≤
           gas - (extendMemory memory.size [(i, isz), (o, osz)]).cost - E := Nat.sub_le _ _
       omega
-    simp [callStep, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop, bind,
+    simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop, bind,
       Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hng, accessDelegation,
+      bindDelegation,
       accountCode, recordAccountRead, hcode, hdel', htw, hsd, Except.mapError,
-      callExtraGas, callNewAccountCost, callValueCost, hv',
-      payCall, messageCallGas, chargeGas, GasMeter.charge, finishCall, keepReads,
+      callExtraGas, callNewAccountExecutionGas,
+      callNewAccountCost, callValueCost, hv',
+      payCall_eq, messageCallGas, messageCallGasUsing, chargeGas, GasMeter.charge,
+      finishCall, finishCallUsing,
+      keepReads,
       GasMeter.gasLeft, GasMeter.drain, hstatic, hE,
       hgas', Nat.not_lt.mpr hmin, hbal, skipCall, refillStateGas, GasMeter.refill, GasMeter.credit,
       pushWord, Stack.push, hlen, advance, Functor.map, Except.map]
@@ -402,7 +420,8 @@ theorem instruction_call : instruction (Meter := Nat) fork .call = none := by
 /-- CALL runs the step of a call. -/
 theorem messageInstruction_call :
     messageInstruction (Meter := Nat) fork .call = some (callStep .call) := by
-  simp [messageInstruction, callInstruction, HOrElse.hOrElse, OrElse.orElse, Option.orElse]
+  simp [messageInstruction, callInstruction, callInstructionFor,
+    HOrElse.hOrElse, OrElse.orElse, Option.orElse]
 
 variable {code : ByteArray} {message : Message fork} {pc : Nat} {memory : ByteArray} {gas : Nat}
   {state : State.TransactionState} {substate : Substate}
@@ -697,7 +716,8 @@ theorem instruction_staticcall : instruction (Meter := Nat) fork .staticcall = n
 /-- From Byzantium, STATICCALL runs the step of a static call. -/
 theorem messageInstruction_staticcall (hfork : .byzantium ≤ fork) :
     messageInstruction (Meter := Nat) fork .staticcall = some (callStep .staticcall) := by
-  simp [messageInstruction, callInstruction, HOrElse.hOrElse, OrElse.orElse, Option.orElse, hfork]
+  simp [messageInstruction, callInstruction, callInstructionFor,
+    HOrElse.hOrElse, OrElse.orElse, Option.orElse, hfork]
 
 /-- From Berlin, STATICCALL to `to`, with ranges of input and output. -/
 theorem staticcallWith (hfork : .berlin ≤ fork)
@@ -827,7 +847,8 @@ theorem instruction_delegatecall : instruction (Meter := Nat) fork .delegatecall
 /-- From Homestead, DELEGATECALL runs the step of a delegate call. -/
 theorem messageInstruction_delegatecall (hfork : .homestead ≤ fork) :
     messageInstruction (Meter := Nat) fork .delegatecall = some (callStep .delegatecall) := by
-  simp [messageInstruction, callInstruction, HOrElse.hOrElse, OrElse.orElse, Option.orElse, hfork]
+  simp [messageInstruction, callInstruction, callInstructionFor,
+    HOrElse.hOrElse, OrElse.orElse, Option.orElse, hfork]
 
 /-- From Berlin, DELEGATECALL to `to`, with ranges of input and output. -/
 theorem delegatecallWith (hfork : .berlin ≤ fork)
@@ -908,7 +929,8 @@ theorem instruction_callcode : instruction (Meter := Nat) fork .callcode = none 
 /-- CALLCODE runs the step of a call of code. -/
 theorem messageInstruction_callcode :
     messageInstruction (Meter := Nat) fork .callcode = some (callStep .callcode) := by
-  simp [messageInstruction, callInstruction, HOrElse.hOrElse, OrElse.orElse, Option.orElse]
+  simp [messageInstruction, callInstruction, callInstructionFor,
+    HOrElse.hOrElse, OrElse.orElse, Option.orElse]
 
 /-- From Berlin, CALLCODE with no value to `to`, with two ranges. -/
 theorem callcodeWith (hfork : .berlin ≤ fork)
@@ -1142,7 +1164,8 @@ theorem runFrame_of_code_le {Meter : Type} [GasMeter Meter] [LawfulGasMeter Mete
     (h : runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok after) :
     after.error = evm.error ∧ after.output = evm.output := by
   have hs : step fork evm = .ok (.next (advance { evm with running := false })) := by
-    unfold step
+    unfold step stepWith
+    dsimp (config := { zeta := false }) only [id]
     simp only [Nat.not_lt.mpr hsize, dite_false]
     rfl
   rw [runFrame_of_step_eq_next running hs, runFrame_of_running_eq_false rfl] at h

@@ -68,7 +68,7 @@ theorem finishCall_child_lt {kind : CallKind} {call : CallOperands} {callee : Ca
     GasMeter.gasHeld caller.gas + message.gas < GasMeter.gasHeld before.gas ∧
       ∃ newAccount outputStart outputSize,
         resume = resumeCall fork caller newAccount outputStart outputSize := by
-  unfold finishCall at h
+  unfold finishCall finishCallUsing at h
   split at h
   · cases h
   · dsimp only at h
@@ -92,6 +92,7 @@ theorem callStep_child_lt {kind : CallKind} {evm caller : Evm fork Meter} {messa
     GasMeter.gasHeld caller.gas + message.gas < GasMeter.gasHeld evm.gas ∧
       ∃ newAccount outputStart outputSize,
         resume = resumeCall fork caller newAccount outputStart outputSize := by
+  rw [callStep_eq] at h
   obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
   split at h

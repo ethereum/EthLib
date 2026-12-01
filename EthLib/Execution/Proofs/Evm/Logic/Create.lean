@@ -180,14 +180,14 @@ theorem instruction_create2 : instruction (Meter := Nat) fork .create2 = none :=
 /-- CREATE runs the step of a creation. -/
 theorem messageInstruction_create :
     messageInstruction (Meter := Nat) fork .create = some (createStep false) := by
-  simp [messageInstruction, callInstruction, createInstruction, HOrElse.hOrElse, OrElse.orElse,
-    Option.orElse]
+  simp [messageInstruction, callInstruction, callInstructionFor, createInstruction,
+    HOrElse.hOrElse, OrElse.orElse, Option.orElse]
 
 /-- From Constantinople, CREATE2 runs the step of a creation with a salt. -/
 theorem messageInstruction_create2 (hfork : .constantinople ≤ fork) :
     messageInstruction (Meter := Nat) fork .create2 = some (createStep true) := by
-  simp [messageInstruction, callInstruction, createInstruction, HOrElse.hOrElse, OrElse.orElse,
-    Option.orElse, hfork]
+  simp [messageInstruction, callInstruction, callInstructionFor, createInstruction,
+    HOrElse.hOrElse, OrElse.orElse, Option.orElse, hfork]
 
 variable {code : ByteArray} {message : Message fork} {pc : Nat} {memory : ByteArray} {gas : Nat}
   {state : State.TransactionState} {substate : Substate}

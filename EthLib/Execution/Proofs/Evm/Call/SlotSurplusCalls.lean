@@ -175,7 +175,7 @@ private theorem payCall_slotSurplus (hfork : .glamsterdam ≤ fork) {kind : Call
     {evm after : Evm fork StateGasMeter} (hnew : kind ≠ .call → newAccount = 0)
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
     after.error = evm.error ∧ slotSurplus evm + newAccount ≤ slotSurplus after := by
-  unfold payCall at h
+  rw [payCall_eq] at h
   split at h
   · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
@@ -218,7 +218,7 @@ private theorem finishCall_paysSlots {kind : CallKind} {call : CallOperands} {ca
     (herr : evm.error = start.error) (hle : slotSurplus start + newAccount ≤ slotSurplus evm)
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
     StepResult.Keeps PaysSlots (ChildRel MessagePays) start result := by
-  unfold finishCall at h
+  unfold finishCall finishCallUsing at h
   split at h
   · cases h
   dsimp only at h
@@ -252,7 +252,7 @@ private theorem callStep_paysSlots (hfork : .glamsterdam ≤ fork) {kind : CallK
     {evm : Evm fork StateGasMeter} {result : StepResult fork StateGasMeter}
     (running : evm.running = true) (h : callStep kind evm = .ok result) :
     StepResult.Keeps PaysSlots (ChildRel MessagePays) evm result := by
-  unfold callStep at h
+  rw [callStep_eq] at h
   obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
   split at h
@@ -422,7 +422,8 @@ theorem paysSlots_messageInstruction (hfork : .glamsterdam ≤ fork) {op : Op}
   | some call =>
     simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at hrun
     subst hrun
-    cases op <;> simp only [callInstruction, Option.some.injEq, reduceCtorEq] at hc
+    cases op <;> simp only [callInstruction, callInstructionFor,
+      Option.some.injEq, reduceCtorEq] at hc
     all_goals first
       | (subst hc; exact callStep_paysSlots hfork running h)
       | (split at hc
@@ -449,7 +450,8 @@ theorem paysSlots_step (hfork : .glamsterdam ≤ fork) {evm : Evm fork StateGasM
     (hcode : evm.code.size ≠ 0 → HasNonceOrCode evm.state evm.message.currentTarget)
     (h : step fork evm = .ok result) :
     StepResult.Keeps PaysSlots (ChildRel MessagePays) evm result := by
-  unfold Evm.step at h
+  unfold Evm.step Evm.stepWith at h
+  dsimp (config := { zeta := false }) only [id] at h
   split at h
   · rename_i within
     dsimp only at h

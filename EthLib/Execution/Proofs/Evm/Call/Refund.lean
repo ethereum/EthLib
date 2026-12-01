@@ -266,7 +266,8 @@ theorem refundFrame_step {evm : Evm fork Meter} {result : StepResult fork Meter}
   by_cases hcode : evm.code.size = 0
   · -- A frame with no code stops at once.
     have hstop : result = .next (advance { evm with running := false }) := by
-      unfold Evm.step at h
+      unfold Evm.step Evm.stepWith at h
+      dsimp (config := { zeta := false }) only [id] at h
       split at h
       · omega
       · simp only [stopStep, Functor.map, Except.map, Except.ok.injEq] at h

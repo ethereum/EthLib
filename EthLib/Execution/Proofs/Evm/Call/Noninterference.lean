@@ -259,7 +259,7 @@ private theorem finishCall_rel {g1 g2 : Evm fork Meter}
       (finishCall kind call callee subCall newAccount expandBy g1)
       (finishCall kind call callee subCall newAccount expandBy g2) := by
   obtain ⟨s, rfl⟩ : ∃ s, g2 = { g1 with state := s } := ⟨_, hrel.rest⟩
-  unfold finishCall
+  unfold finishCall finishCallUsing
   dsimp only
   by_cases static : kind = .call ∧ g1.message.isStatic = true ∧ call.value ≠ 0
   · simp only [ite_eq_left_of_eq_true _ _ (eq_true static)]
@@ -283,7 +283,7 @@ private theorem payCall_rel {g1 g2 : Evm fork Meter}
       (payCall kind call memoryCost extraGas newAccount g1)
       (payCall kind call memoryCost extraGas newAccount g2) := by
   obtain ⟨s, rfl⟩ : ∃ s, g2 = { g1 with state := s } := ⟨_, hrel.rest⟩
-  unfold payCall
+  simp only [payCall_eq]
   split
   · simp only [chargeGas, chargeStateGas, bind, Except.bind, pure, Except.pure]
     cases GasMeter.charge g1.gas (extraGas + memoryCost) with
@@ -319,7 +319,8 @@ private def callResolve (kind : CallKind) (call : CallOperands) (cold : Bool)
   keepReads evm .next (callPay kind call cold memoryCost expandBy callee evm)
 
 /-- A call pops, checks, reads its address, then resolves its callee. -/
-private theorem callStep_eq (kind : CallKind) (evm : Evm fork Meter) : callStep kind evm = (do
+private theorem callStep_eq_resolve (kind : CallKind) (evm : Evm fork Meter) :
+    callStep kind evm = (do
     let (call, evm) ← popCallOperands kind evm
     if fork ≥ .glamsterdam ∧ kind = .call ∧ evm.message.isStatic ∧ call.value ≠ 0 then
       throw .writeInStaticContext
@@ -330,7 +331,7 @@ private theorem callStep_eq (kind : CallKind) (evm : Evm fork Meter) : callStep 
     checkGas evm known
     let evm := recordAccountRead evm call.address
     keepReads evm .next (callResolve kind call cold known growth.cost growth.expandBy evm)) :=
-  rfl
+  Evm.callStep_eq kind evm
 
 /-- A call that has resolved its callee gives agreeing results from agreeing frames. -/
 private theorem callPay_rel {g1 g2 : Evm fork Meter}
@@ -343,8 +344,8 @@ private theorem callPay_rel {g1 g2 : Evm fork Meter}
   obtain ⟨s, rfl⟩ : ∃ s, g2 = { g1 with state := s } := ⟨_, hrel.rest⟩
   have hextra : callExtraGas fork kind s call cold callee =
       callExtraGas fork kind g1.state call cold callee := by
-    simp only [callExtraGas, callNewAccountCost, hrel.state.isAccountAlive_eq (.inr haddress),
-      hrel.state.accountExists_eq (.inr haddress)]
+    simp only [callExtraGas, callNewAccountExecutionGas, callNewAccountCost,
+      hrel.state.isAccountAlive_eq (.inr haddress), hrel.state.accountExists_eq (.inr haddress)]
   have hnew : callNewAccountStateGas fork kind s call =
       callNewAccountStateGas fork kind g1.state call := by
     simp only [callNewAccountStateGas, hrel.state.isAccountAlive_eq (.inr haddress)]
@@ -402,7 +403,7 @@ private theorem accessDelegation_rel {g1 g2 : Evm fork Meter}
           FrameAgrees account slot code g1' g2' := by
   have hcode := accountCode_eq hrel ha hcodes
   obtain ⟨s, rfl⟩ : ∃ s, g2 = { g1 with state := s } := ⟨_, hrel.rest⟩
-  unfold accessDelegation
+  unfold accessDelegation bindDelegation
   rw [hcode]
   cases accountCode g1 address with
   | error e =>
@@ -608,10 +609,10 @@ private theorem callStep_sim {e1 e2 : Evm fork Meter}
   obtain ⟨s, rfl⟩ : ∃ s, e2 = { e1 with state := s } := ⟨_, hrel.rest⟩
   rcases hp : popCallOperands kind e1 with e | ⟨call, p1⟩
   · have h1 : callStep kind e1 = .error e := by
-      rw [callStep_eq, hp]
+      rw [callStep_eq_resolve, hp]
       rfl
     have h2 : callStep kind { e1 with state := s } = .error e := by
-      rw [callStep_eq, popCallOperands_withState, hp]
+      rw [callStep_eq_resolve, popCallOperands_withState, hp]
       rfl
     rw [h1, h2]
     exact ⟨fun _ h _ => h, fun _ h => by cases h⟩
@@ -619,8 +620,8 @@ private theorem callStep_sim {e1 e2 : Evm fork Meter}
     rw [popCallOperands_withState, hp]
     rfl
   have hpe := popCallOperands_eq_ok hp
-  have k1 := callStep_eq kind e1
-  have k2 := callStep_eq kind { e1 with state := s }
+  have k1 := callStep_eq_resolve kind e1
+  have k2 := callStep_eq_resolve kind { e1 with state := s }
   rw [hp, Base.ok_bind] at k1
   rw [hp2, Base.ok_bind] at k2
   dsimp only at k1 k2
@@ -979,7 +980,8 @@ theorem messageInstruction_agrees {account : Address → Prop}
   | some call =>
     simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at hrun
     subst hrun
-    cases op <;> simp only [callInstruction, Option.some.injEq, reduceCtorEq] at hc
+    cases op <;> simp only [callInstruction, callInstructionFor,
+      Option.some.injEq, reduceCtorEq] at hc
     all_goals first
       | (subst hc; exact callStep_sim hrel hcodes hcurrent _)
       | (split at hc
@@ -1010,7 +1012,8 @@ theorem step_agrees {account : Address → Prop}
       ∀ r1, step fork e1 = .ok r1 → ReadsIn account slot r1.state →
         ∃ r2, step fork e2 = .ok r2 ∧ StepAgrees account slot code r1 r2 := by
   obtain ⟨s, rfl⟩ : ∃ s, e2 = { e1 with state := s } := ⟨_, hrel.rest⟩
-  unfold step
+  unfold step stepWith
+  dsimp (config := { zeta := false }) only [id]
   dsimp only
   by_cases hpc : e1.pc < e1.code.size
   · simp only [hpc, dite_true]

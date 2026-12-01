@@ -395,7 +395,7 @@ private theorem noMiss_instruction [LawfulGasMeter Meter] {op : Op}
 /-- A step of a call instruction from a state that holds every code has no missing code. -/
 private theorem noMiss_callStep [LawfulGasMeter Meter] {kind : CallKind} {evm : Evm fork Meter}
     (available : HasCodes evm.state) : NoMiss (callStep kind evm) := by
-  unfold callStep
+  simp only [callStep_eq]
   refine ErrorsMeet.bind (by simp only [popCallOperands, popCallValue]; no_miss)
     fun ⟨call, e1⟩ h1 => ?_
   dsimp only
@@ -406,7 +406,7 @@ private theorem noMiss_callStep [LawfulGasMeter Meter] {kind : CallKind} {evm : 
     (noMiss_accessDelegation (hasCodes_static ?_ available) _ _) fun _ _ => ?_)
   · exact (((staticStep_popCallOperands h1).1.trans (staticStep_accessAddress e1 _)).trans
       (staticStep_recordAccountRead _ _))
-  · simp only [payCall, finishCall, genericCall, skipCall]
+  · simp only [payCall_eq, finishCall, finishCallUsing, genericCall, skipCall]
     no_miss
 
 /-- A step of CREATE or CREATE2 has no missing code. -/
@@ -422,7 +422,8 @@ private theorem noMiss_messageInstruction [LawfulGasMeter Meter] {op : Op}
     (available : HasCodes evm.state) : NoMiss (run evm) := by
   unfold Evm.messageInstruction at hrun
   rcases orElse_eq_some hrun with hc | hc
-  · cases op <;> simp only [callInstruction, Option.some.injEq, reduceCtorEq] at hc
+  · cases op <;> simp only [callInstruction, callInstructionFor,
+    Option.some.injEq, reduceCtorEq] at hc
     all_goals (try split at hc) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hc) <;>
       (try subst hc)
     all_goals first
@@ -439,7 +440,8 @@ private theorem noMiss_messageInstruction [LawfulGasMeter Meter] {op : Op}
 theorem step_ne_missingCode [LawfulGasMeter Meter] {evm : Evm fork Meter}
     (available : HasCodes evm.state) (codeHash : Hash32) :
     step fork evm ≠ .error (.state (.missingCode codeHash)) := by
-  unfold step
+  unfold step stepWith
+  dsimp (config := { zeta := false }) only [id]
   split
   · dsimp only
     split

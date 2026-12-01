@@ -722,7 +722,7 @@ private theorem accessDelegation_prepend (logs : Array Blocks.Log) (evm : Evm fo
     (address : Address) (known : Nat) :
     accessDelegation (evm.prependSimulatedLogs logs) address known =
       (fun p => (p.1, p.2.prependSimulatedLogs logs)) <$> accessDelegation evm address known := by
-  simp only [accessDelegation]
+  simp only [accessDelegation, bindDelegation]
   prepend_free
 
 /-- The payment of a call keeps the logs in front. -/
@@ -731,7 +731,7 @@ private theorem payCall_prepend (logs : Array Blocks.Log) (kind : CallKind) (cal
     payCall kind call memoryCost extraGas newAccount (evm.prependSimulatedLogs logs) =
       (fun p => (p.1, p.2.prependSimulatedLogs logs)) <$>
         payCall kind call memoryCost extraGas newAccount evm := by
-  simp only [payCall]
+  simp only [payCall_eq]
   prepend_free
 
 /-- The end of a call keeps the logs in front. -/
@@ -741,7 +741,7 @@ private theorem finishCall_prepend (logs : Array Blocks.Log) (kind : CallKind)
     finishCall kind call callee subCall newAccount expandBy (evm.prependSimulatedLogs logs) =
       StepResult.prependSimulatedLogs logs <$>
         finishCall kind call callee subCall newAccount expandBy evm := by
-  simp only [finishCall, genericCall, callerFrame, callMessage]
+  simp only [finishCall, finishCallUsing, genericCall, callerFrame, callMessage]
   prepend_free [skipCall_prepend, resumeCall_prepend', Base.map_ok,
     StepResult.prependSimulatedLogs]
 
@@ -749,7 +749,7 @@ private theorem finishCall_prepend (logs : Array Blocks.Log) (kind : CallKind)
 private theorem callStep_keeps (kind : CallKind) :
     StepKeeps (callStep (fork := fork) (Meter := Meter) kind) := by
   intro logs evm
-  simp only [callStep]
+  simp only [callStep_eq]
   prepend_free [popCallOperands_prepend, accessDelegation_prepend, payCall_prepend,
     finishCall_prepend]
 
@@ -784,7 +784,8 @@ private theorem messageInstruction_keeps {op : Op}
     (hrun : messageInstruction fork op = some run) : StepKeeps run := by
   unfold messageInstruction at hrun
   rcases orElse_eq_some hrun with hrun | hrun
-  · cases op <;> simp only [callInstruction, Option.some.injEq, reduceCtorEq] at hrun
+  · cases op <;> simp only [callInstruction, callInstructionFor,
+    Option.some.injEq, reduceCtorEq] at hrun
     all_goals (try split at hrun) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hrun)
     all_goals first
       | exact callStep_keeps _
@@ -805,7 +806,8 @@ It holds of every frame, so no step reads the simulated logs. -/
 theorem step_prependSimulatedLogs (logs : Array Blocks.Log) (evm : Evm fork Meter) :
     step fork (evm.prependSimulatedLogs logs) =
       StepResult.prependSimulatedLogs logs <$> step fork evm := by
-  unfold step
+  unfold step stepWith
+  dsimp (config := { zeta := false }) only [id]
   by_cases h : evm.pc < evm.code.size
   · simp only [prepend_proj, h, dite_true]
     rcases Op.ofByte fork evm.code[evm.pc] with _ | op

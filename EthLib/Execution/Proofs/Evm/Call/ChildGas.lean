@@ -30,7 +30,7 @@ theorem callStep_child_depth {kind : CallKind} {evm caller : Evm fork Meter}
     {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : callStep kind evm = .ok (.child caller message resume)) :
     message.depth = caller.message.depth + 1 := by
-  unfold Evm.callStep at h
+  rw [Evm.callStep_eq] at h
   obtain ⟨⟨call, e1⟩, -, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
   split at h
@@ -41,7 +41,7 @@ theorem callStep_child_depth {kind : CallKind} {evm caller : Evm fork Meter}
     dsimp only at h
     rcases keepReads_eq_ok h with h | ⟨_, hc⟩
     · obtain ⟨⟨subCall, e5⟩, -, h⟩ := Base.bind_ok_iff.mp h
-      unfold Evm.finishCall at h
+      unfold Evm.finishCall finishCallUsing at h
       split at h
       · cases h
       dsimp only at h
@@ -82,7 +82,8 @@ private theorem step_eq_child_cases {evm caller : Evm fork Meter} {message : Mes
     (h : step fork evm = .ok (.child caller message resume)) :
     (∃ kind, callStep kind evm = .ok (.child caller message resume)) ∨
       ∃ create2, createStep create2 evm = .ok (.child caller message resume) := by
-  unfold Evm.step at h
+  unfold Evm.step Evm.stepWith at h
+  dsimp (config := { zeta := false }) only [id] at h
   split at h
   · dsimp only at h
     split at h
@@ -93,7 +94,8 @@ private theorem step_eq_child_cases {evm caller : Evm fork Meter} {message : Mes
         · rename_i hrun
           unfold Evm.messageInstruction at hrun
           rcases orElse_eq_some hrun with hc | hc
-          · cases ‹Op› <;> simp only [callInstruction, Option.some.injEq, reduceCtorEq] at hc
+          · cases ‹Op› <;> simp only [callInstruction, callInstructionFor,
+            Option.some.injEq, reduceCtorEq] at hc
             all_goals (try split at hc) <;>
               (try simp only [Option.some.injEq, reduceCtorEq] at hc) <;> (try subst hc)
             all_goals first
@@ -138,7 +140,7 @@ private theorem payCall_subCall_le (hfork : fork ≥ .tangerineWhistle)
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
     ∃ x, x + extraGas ≤ GasMeter.gasHeld evm.gas ∧
       subCall ≤ maxMessageCallGas x + if call.value = 0 then 0 else CALL_STIPEND := by
-  unfold payCall at h
+  rw [payCall_eq] at h
   split at h
   · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
@@ -160,7 +162,7 @@ private theorem payCall_subCall_le (hfork : fork ≥ .tangerineWhistle)
     have enough : extraGas + memoryCost ≤ GasMeter.gasLeft evm.gas := by
       have : extraGas ≤ (messageCallGas fork call.value call.gas.toNat (GasMeter.gasLeft evm.gas)
           memoryCost extraGas).cost := by
-        unfold messageCallGas
+        unfold messageCallGas messageCallGasUsing
         dsimp only
         omega
       omega
@@ -178,7 +180,7 @@ private theorem finishCall_child_gas {kind : CallKind} {call : CallOperands} {ca
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : finishCall kind call callee subCall newAccount expandBy evm =
       .ok (.child caller message resume)) : message.gas = subCall := by
-  unfold Evm.finishCall at h
+  unfold Evm.finishCall finishCallUsing at h
   split at h
   · cases h
   dsimp only at h
@@ -208,7 +210,6 @@ private theorem callExtraGas_ge (hfork : .berlin ≤ fork) {kind : CallKind}
     simp only [hv, ite_false]
     split <;> decide
   unfold callExtraGas
-  dsimp only
   exact ⟨by omega, fun hv => by have := value hv; omega⟩
 
 /-- From Berlin, a call that sends a message holds at least 100 gas.
@@ -222,6 +223,7 @@ private theorem callStep_child_gas (hfork : .berlin ≤ fork)
     (h : callStep kind evm = .ok (.child caller message resume)) :
     100 ≤ GasMeter.gasHeld evm.gas ∧
       message.gas ≤ maxMessageCallGas (GasMeter.gasHeld evm.gas - 100) := by
+  rw [callStep_eq] at h
   obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
   split at h

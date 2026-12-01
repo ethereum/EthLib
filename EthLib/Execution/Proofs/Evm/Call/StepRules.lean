@@ -288,7 +288,7 @@ theorem finishCall (rules : FrameStepRules fork R)
     {result : StepResult fork Meter}
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
     result.Keeps R C evm := by
-  unfold Evm.finishCall at h
+  unfold Evm.finishCall finishCallUsing at h
   split at h
   · cases h
   dsimp only at h
@@ -307,7 +307,7 @@ theorem callStep (rules : FrameStepRules fork R)
       R caller (incorporateChild fork caller child)) {kind : CallKind} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : callStep kind evm = .ok result) :
     result.Keeps R C evm := by
-  unfold Evm.callStep at h
+  rw [Evm.callStep_eq] at h
   obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   have c1 := (staticStep_popCallOperands h1).1
   dsimp only at h
@@ -399,7 +399,8 @@ theorem messageInstruction (rules : FrameStepRules fork R)
   | some call =>
     simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at hrun
     subst hrun
-    cases op <;> simp only [callInstruction, Option.some.injEq, reduceCtorEq] at hc
+    cases op <;> simp only [callInstruction, callInstructionFor,
+      Option.some.injEq, reduceCtorEq] at hc
     all_goals first
       | (subst hc; exact rules.callStep inc h)
       | (split at hc
@@ -434,7 +435,8 @@ theorem step (rules : FrameStepRules fork R)
     {result : StepResult fork Meter} (h : step fork evm = .ok result) :
     (RunsSelfdestruct evm ∧ ∃ after, result = .next after ∧ selfdestructStep fork evm = .ok after) ∨
       (¬RunsSelfdestruct evm ∧ result.Keeps R C evm) := by
-  unfold Evm.step at h
+  unfold Evm.step Evm.stepWith at h
+  dsimp (config := { zeta := false }) only [id] at h
   split at h
   · rename_i within
     dsimp only at h
@@ -700,7 +702,7 @@ private theorem sends_finishCall {kind : CallKind} {call : CallOperands}
       (if fork ≥ .pectra then delegatedAddress code else none) = none → callee.code = code)
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
     Sends evm result := by
-  unfold Evm.finishCall at h
+  unfold Evm.finishCall finishCallUsing at h
   split at h
   · cases h
   dsimp only at h
@@ -754,7 +756,7 @@ private theorem sends_finishCall {kind : CallKind} {call : CallOperands}
 private theorem sends_callStep {kind : CallKind} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : callStep kind evm = .ok result) :
     Sends evm result := by
-  unfold Evm.callStep at h
+  rw [Evm.callStep_eq] at h
   obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   have c1 := (staticStep_popCallOperands h1).1
   dsimp only at h
@@ -851,7 +853,8 @@ private theorem sends_messageInstruction {op : Op}
   | some call =>
     simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at hrun
     subst hrun
-    cases op <;> simp only [callInstruction, Option.some.injEq, reduceCtorEq] at hc
+    cases op <;> simp only [callInstruction, callInstructionFor,
+      Option.some.injEq, reduceCtorEq] at hc
     all_goals first
       | (subst hc; exact sends_callStep h)
       | (split at hc
@@ -873,7 +876,8 @@ private theorem sends_messageInstruction {op : Op}
 /-- Every successful step says what it sends. -/
 private theorem sends_step {evm : Evm fork Meter} {result : StepResult fork Meter}
     (h : step fork evm = .ok result) : Sends evm result := by
-  unfold Evm.step at h
+  unfold Evm.step Evm.stepWith at h
+  dsimp (config := { zeta := false }) only [id] at h
   split at h
   · dsimp only at h
     split at h
@@ -940,7 +944,7 @@ theorem step_eq_child_caller {evm caller : Evm fork Meter} {message : Message fo
 theorem callStep_target_ne {kind : CallKind} {evm caller : Evm fork Meter}
     {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : callStep kind evm = .ok (.child caller message resume)) : message.target ≠ none := by
-  unfold Evm.callStep at h
+  rw [Evm.callStep_eq] at h
   obtain ⟨⟨call, e1⟩, -, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
   split at h
@@ -951,7 +955,7 @@ theorem callStep_target_ne {kind : CallKind} {evm caller : Evm fork Meter}
     dsimp only at h
     rcases keepReads_eq_ok h with h | ⟨_, hc⟩
     · obtain ⟨⟨subCall, e5⟩, -, h⟩ := Base.bind_ok_iff.mp h
-      unfold Evm.finishCall at h
+      unfold Evm.finishCall finishCallUsing at h
       split at h
       · cases h
       dsimp only at h

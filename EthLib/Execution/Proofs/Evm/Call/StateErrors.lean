@@ -450,8 +450,8 @@ private theorem cls_instruction [LawfulGasMeter Meter] {op : Op}
 /-- A step of a call instruction is allowed. -/
 private theorem cls_callStep [LawfulGasMeter Meter] {kind : CallKind} (evm : Evm fork Meter) :
     Cls t o v (callStep kind evm) := by
-  simp only [callStep, popCallOperands, popCallValue, accessDelegation, payCall, finishCall,
-    genericCall, skipCall]
+  simp only [callStep_eq, popCallOperands, popCallValue, accessDelegation,
+    bindDelegation, payCall_eq, finishCall, finishCallUsing, genericCall, skipCall]
   cls
 
 /-- A step of CREATE or CREATE2 is allowed. -/
@@ -467,7 +467,8 @@ private theorem cls_messageInstruction [LawfulGasMeter Meter] {op : Op}
     Cls t o v (run evm) := by
   unfold Evm.messageInstruction at hrun
   rcases orElse_eq_some hrun with hc | hc
-  · cases op <;> simp only [callInstruction, Option.some.injEq, reduceCtorEq] at hc
+  · cases op <;> simp only [callInstruction, callInstructionFor,
+    Option.some.injEq, reduceCtorEq] at hc
     all_goals (try split at hc) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hc) <;>
       (try subst hc)
     all_goals first
@@ -486,7 +487,8 @@ private theorem cls_messageInstruction [LawfulGasMeter Meter] {op : Op}
 private theorem cls_step [LawfulGasMeter Meter] (evm : Evm fork Meter) :
     Cls evm.message.currentTarget (evm.state.getAccountOptional evm.message.currentTarget)
       (Overflows evm) (step fork evm) := by
-  unfold step
+  unfold step stepWith
+  dsimp (config := { zeta := false }) only [id]
   split
   · dsimp only
     split

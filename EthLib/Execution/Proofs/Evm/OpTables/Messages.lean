@@ -153,7 +153,7 @@ theorem payCall_moves {kind : CallKind} {call : CallOperands}
     (above : call.value ≠ 0 → CALL_STIPEND < extraGas)
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
     Moves 0 0 (subCall + (extraGas - (if call.value = 0 then 0 else CALL_STIPEND))) evm after := by
-  unfold payCall at h
+  rw [payCall_eq] at h
   split at h
   · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
@@ -169,7 +169,7 @@ theorem payCall_moves {kind : CallKind} {call : CallOperands}
   · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
     cases h
     refine (chargeGas_moves h1).weaken (hp := ?_)
-    unfold messageCallGas
+    unfold messageCallGas messageCallGasUsing
     dsimp only
     by_cases hv : call.value = 0
     · simp only [hv, ↓reduceIte]
@@ -185,7 +185,6 @@ theorem callBaseCost_le_callExtraGas {kind : CallKind} {state : State.Transactio
       callExtraGas fork kind state call cold callee := by
   have := callBaseCost_le fork cold
   unfold callExtraGas
-  dsimp only
   split
   · omega
   · have := stipend_lt_callValueCost (fork := fork) ‹_›
@@ -204,7 +203,7 @@ theorem finishCall_follows {kind : CallKind} {call : CallOperands} {callee : Cal
       before evm) (pos : 1 ≤ takes)
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
     result.FollowsTables takes 1 (callBaseCost fork false) before := by
-  unfold finishCall at h
+  unfold finishCall finishCallUsing at h
   split at h
   · cases h
   dsimp only at h
@@ -228,6 +227,7 @@ theorem finishCall_follows {kind : CallKind} {call : CallOperands} {callee : Cal
 theorem callStep_follows {kind : CallKind} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : callStep kind evm = .ok result) :
     result.FollowsTables (if kind.sendsValue then 7 else 6) 1 (callBaseCost fork false) evm := by
+  rw [callStep_eq] at h
   obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   have m1 := popCallOperands_moves h1
   have pos : 1 ≤ if kind.sendsValue then 7 else 6 := by split <;> omega
@@ -346,7 +346,8 @@ theorem messageInstruction_follows {op : Op}
   | some call =>
     simp only [hc, HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at hrun
     subst hrun
-    cases op <;> simp only [callInstruction, Option.some.injEq, reduceCtorEq] at hc <;>
+    cases op <;> simp only [callInstruction, callInstructionFor,
+      Option.some.injEq, reduceCtorEq] at hc <;>
       simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw <;>
       obtain ⟨rfl, rfl⟩ := hw
     all_goals first

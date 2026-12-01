@@ -23,13 +23,13 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 /-- A step past the end of the code stops the frame, as STOP does, and moves past the end. -/
 theorem step_of_size_le {evm : Evm fork Meter} (h : evm.code.size ≤ evm.pc) :
     step fork evm = .ok (.next (advance { evm with running := false })) := by
-  simp [step, Nat.not_lt.mpr h, stopStep, Functor.map, Except.map]
+  simp [step, stepWith, Nat.not_lt.mpr h, stopStep, Functor.map, Except.map]
 
 /-- A step on a byte that is no opcode at the fork fails with that byte. -/
 theorem step_of_ofByte_eq_none {evm : Evm fork Meter} (h : evm.pc < evm.code.size)
     (none : Op.ofByte fork evm.code[evm.pc] = none) :
     step fork evm = .error (.invalidOpcode evm.code[evm.pc]) := by
-  simp [step, h, none, throw, throwThe, MonadExceptOf.throw]
+  simp [step, stepWith, h, none, throw, throwThe, MonadExceptOf.throw]
 
 /-- A step on a call or a creation runs it.
 
@@ -39,14 +39,14 @@ theorem step_of_instruction_eq_none {evm : Evm fork Meter} {op : Op}
     (noInstruction : instruction (Meter := Meter) fork op = none)
     (noMessage : messageInstruction (Meter := Meter) fork op = none) :
     step fork evm = .error (.unspecifiedOpcode evm.code[evm.pc]) := by
-  simp [step, h, decoded, noInstruction, noMessage, throw, throwThe, MonadExceptOf.throw]
+  simp [step, stepWith, h, decoded, noInstruction, noMessage, throw, throwThe, MonadExceptOf.throw]
 
 /-- A step on an opcode with an instruction runs that instruction. -/
 theorem step_of_instruction {evm : Evm fork Meter} {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} (h : evm.pc < evm.code.size)
     (decoded : Op.ofByte fork evm.code[evm.pc] = some op) (hrun : instruction fork op = some run) :
     step fork evm = .next <$> run evm := by
-  simp [step, h, decoded, hrun]
+  simp [step, stepWith, h, decoded, hrun]
 
 /-- A step on a call or a creation runs it, and it may give a message to run first. -/
 theorem step_of_messageInstruction {evm : Evm fork Meter} {op : Op}
@@ -55,7 +55,7 @@ theorem step_of_messageInstruction {evm : Evm fork Meter} {op : Op}
     (noInstruction : instruction (Meter := Meter) fork op = none)
     (hrun : messageInstruction fork op = some run) :
     step fork evm = run evm := by
-  simp [step, h, decoded, noInstruction, hrun]
+  simp [step, stepWith, h, decoded, noInstruction, hrun]
 
 /-- Every opcode has an instruction at each fork from the fork that adds it.
 
@@ -66,8 +66,8 @@ theorem instruction_or_messageInstruction_isSome {op : Op} (h : op.since ≤ for
   cases op <;> simp only [Op.since] at h <;>
     simp [instruction, messageInstruction, stackOnlyStep, controlFlowStep, memoryDataStep,
       returnOpStep, environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
-      selfdestructOpStep, callInstruction, createInstruction, h, HOrElse.hOrElse,
-      OrElse.orElse, Option.orElse] <;>
+      selfdestructOpStep, callInstruction, callInstructionFor, createInstruction, h,
+      HOrElse.hOrElse, OrElse.orElse, Option.orElse] <;>
     by_cases hp : Fork.paris ≤ fork <;> simp [hp]
 
 /-- A byte decodes at a fork only to an opcode that the fork has. -/
@@ -93,6 +93,47 @@ theorem step_of_ofByte_eq_some {evm : Evm fork Meter} {op : Op} (h : evm.pc < ev
     | none =>
       obtain ⟨run, hrun⟩ := Option.isSome_iff_exists.mp hm
       exact .inr ⟨run, rfl, hrun, step_of_messageInstruction h decoded hi hrun⟩
+
+/-- A step that gives charges ran a CALL-family opcode, and its call step gave them. -/
+theorem stepWithCharges_charge {evm : Evm fork Meter} {charge : CallCharge}
+    (h : (stepWithCharges fork evm).2 = some charge) :
+    ∃ (inCode : evm.pc < evm.code.size) (op : Op) (kind : CallKind)
+      (result : StepResult fork Meter),
+      Op.ofByte fork evm.code[evm.pc] = some op ∧
+        callInstructionWithCharges (Meter := Meter) fork op = some (callStepWithCharges kind) ∧
+        callStepWithCharges kind evm = .ok (result, some charge) ∧
+        (stepWithCharges fork evm).1 = .ok result := by
+  unfold stepWithCharges stepWith at h ⊢
+  by_cases inCode : evm.pc < evm.code.size
+  · refine ⟨inCode, ?_⟩
+    simp only [inCode, dite_true] at h ⊢
+    cases decoded : Op.ofByte fork evm.code[evm.pc] with
+    | none => simp [decoded, throw, throwThe, MonadExceptOf.throw] at h
+    | some op =>
+      cases hi : instruction (Meter := Meter) fork op with
+      | some run => simp [decoded, hi] at h
+      | none =>
+        simp only [decoded, hi] at h ⊢
+        unfold stepWithCharges.message at h ⊢
+        cases hc : callInstructionWithCharges (Meter := Meter) fork op with
+        | none =>
+          cases hcr : createInstruction (Meter := Meter) fork op <;>
+            simp [hc, hcr, throw, throwThe, MonadExceptOf.throw, HOrElse.hOrElse, OrElse.orElse,
+              Option.orElse] at h
+        | some run =>
+          obtain ⟨kind, rfl⟩ : ∃ kind, run = callStepWithCharges kind := by
+            cases op <;> simp [callInstructionWithCharges, callInstructionFor] at hc <;>
+              first | exact ⟨_, hc.symm⟩ | exact ⟨_, hc.2.symm⟩
+          refine ⟨op, kind, ?_⟩
+          simp only [hc, Option.map_some, HOrElse.hOrElse, OrElse.orElse, Option.orElse] at h ⊢
+          cases hr : callStepWithCharges kind evm with
+          | error e => simp [hr] at h
+          | ok p =>
+            obtain ⟨result, c⟩ := p
+            simp only [hr] at h
+            subst h
+            exact ⟨result, trivial, trivial, rfl, by simp⟩
+  · simp [inCode] at h
 
 section Loop
 

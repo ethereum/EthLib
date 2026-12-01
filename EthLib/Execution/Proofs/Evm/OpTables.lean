@@ -41,7 +41,8 @@ theorem step_followsTables {evm : Evm fork Meter} {op : Op} {takes leaves : Nat}
     (hwords : op.stackWords (immediateByte evm.code evm.pc) = some (takes, leaves))
     (h : step fork evm = .ok result) :
     result.FollowsTables takes leaves (op.constantGas fork) evm := by
-  unfold step at h
+  unfold step stepWith at h
+  dsimp (config := { zeta := false }) only [id] at h
   rw [dite_eq_left_of_eq_true (eq_true hlt)] at h
   simp only [hop] at h
   split at h
@@ -64,7 +65,8 @@ theorem step_eq_error_of_stackWords_eq_none {evm : Evm fork Meter} {op : Op}
     ∃ e, e.aborts = false ∧ step fork evm = .error e := by
   -- Only DUPN, SWAPN and EXCHANGE read words from their immediate byte, from Glamsterdam.
   have since := (Op.ofByte_eq_some_iff.mp hop).2
-  unfold step
+  unfold step stepWith
+  dsimp (config := { zeta := false }) only [id]
   rw [dite_eq_left_of_eq_true (eq_true hlt)]
   simp only [hop]
   cases op <;> simp only [Op.stackWords, reduceCtorEq, Option.map_eq_none_iff] at hwords
@@ -91,7 +93,8 @@ theorem step_failsByTables {evm : Evm fork Meter} {op : Op} {takes leaves : Nat}
     (hlt : evm.pc < evm.code.size) (hop : Op.ofByte fork evm.code[evm.pc] = some op)
     (hwords : op.stackWords (immediateByte evm.code evm.pc) = some (takes, leaves))
     (h : step fork evm = .error e) : FailsByTables takes leaves evm e := by
-  unfold step at h
+  unfold step stepWith at h
+  dsimp (config := { zeta := false }) only [id] at h
   rw [dite_eq_left_of_eq_true (eq_true hlt)] at h
   simp only [hop] at h
   split at h
@@ -214,7 +217,8 @@ theorem step_halts_of_gasLeft_lt {evm : Evm fork StateGasMeter} {op : Op}
   | error e => exact .inl ⟨e, rfl⟩
   | ok result =>
     right
-    unfold step at h
+    unfold step stepWith at h
+    dsimp (config := { zeta := false }) only [id] at h
     rw [dite_eq_left_of_eq_true (eq_true hlt)] at h
     simp only [hop] at h
     split at h

@@ -278,7 +278,8 @@ private theorem error_popCallOperands {kind : CallKind} {evm : Evm fork Meter}
 private theorem error_accessDelegation {evm : Evm fork Meter} {address : Base.Address}
     {known : Nat} {r : Callee × Evm fork Meter} (h : accessDelegation evm address known = .ok r) :
     r.2.error = evm.error := by
-  simp only [accessDelegation, accessAddress, accountCode, checkGas, recordAccountRead] at h
+  simp only [accessDelegation, bindDelegation, accessAddress, accountCode,
+    checkGas, recordAccountRead] at h
   repeat' (first | (obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h) | split at h)
   all_goals first | (cases h; done) | (cases h; rfl)
 
@@ -286,7 +287,7 @@ private theorem error_accessDelegation {evm : Evm fork Meter} {address : Base.Ad
 private theorem error_payCall {kind : CallKind} {call : CallOperands} {m x n : Nat}
     {evm : Evm fork Meter} {r : Nat × Evm fork Meter}
     (h : payCall kind call m x n evm = .ok r) : r.2.error = evm.error := by
-  simp only [payCall, chargeGas, chargeStateGas, bind_assoc, pure_bind] at h
+  simp only [payCall_eq, chargeGas, chargeStateGas, bind_assoc, pure_bind] at h
   repeat' (first | (obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h) | split at h)
   all_goals first | (cases h; done) | (cases h; rfl)
 
@@ -294,14 +295,14 @@ private theorem error_payCall {kind : CallKind} {call : CallOperands} {m x n : N
 private theorem resultKept_finishCall {kind : CallKind} {call : CallOperands} {callee : Callee}
     {s n e : Nat} {evm : Evm fork Meter} {result : StepResult fork Meter}
     (h : finishCall kind call callee s n e evm = .ok result) : ResultKept evm result := by
-  simp only [finishCall] at h
+  simp only [finishCall, finishCallUsing] at h
   errkept_msg_tac
 
 /-- A call instruction keeps the error, or halts without abort. -/
 private theorem resultKept_callStep {kind : CallKind} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : callStep kind evm = .ok result) :
     ResultKept evm result := by
-  unfold callStep at h
+  rw [callStep_eq] at h
   obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   have err1 : e1.error = evm.error := error_popCallOperands h1
   dsimp only at h
@@ -381,7 +382,8 @@ private theorem resultKept_messageInstruction {op : Op}
     {result : StepResult fork Meter} (h : f evm = .ok result) : ResultKept evm result := by
   unfold messageInstruction at hf
   rcases orElse_eq_some hf with hf | hf
-  · pick_tac callInstruction
+  · simp only [callInstruction] at hf
+    pick_tac callInstructionFor
     all_goals exact resultKept_callStep h
   · pick_tac createInstruction
     all_goals exact resultKept_createStep h
@@ -389,7 +391,8 @@ private theorem resultKept_messageInstruction {op : Op}
 /-- Each step keeps the error, or halts without abort, and so does the frame that resumes. -/
 private theorem resultKept_step {evm : Evm fork Meter} {result : StepResult fork Meter}
     (h : step fork evm = .ok result) : ResultKept evm result := by
-  unfold step at h
+  unfold step stepWith at h
+  dsimp (config := { zeta := false }) only [id] at h
   split at h
   · dsimp only at h
     split at h

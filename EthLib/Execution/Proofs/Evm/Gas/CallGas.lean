@@ -38,7 +38,7 @@ theorem subCall_le_maxMessageCallGas {fork : Fork} (h : fork ≥ .tangerineWhist
     (enough : extraGas + memoryCost ≤ gasLeft) :
     (messageCallGas fork value gas gasLeft memoryCost extraGas stipend).subCall ≤
       maxMessageCallGas (gasLeft - memoryCost - extraGas) + stipend := by
-  unfold messageCallGas
+  unfold messageCallGas messageCallGasUsing
   simp only [h, enough, and_self, ite_true]
   split <;> omega
 
@@ -49,7 +49,7 @@ theorem cost_add_memoryCost_le {fork : Fork} (h : fork ≥ .tangerineWhistle)
     (messageCallGas fork value gas gasLeft memoryCost extraGas stipend).cost + memoryCost ≤
       gasLeft := by
   have := maxMessageCallGas_le (gasLeft - memoryCost - extraGas)
-  unfold messageCallGas
+  unfold messageCallGas messageCallGasUsing
   simp only [h, enough, and_self, ite_true]
   omega
 
@@ -65,7 +65,6 @@ theorem messageCallGas_of_le {fork : Fork} (h : fork ≥ .tangerineWhistle)
       ⟨min gas (maxMessageCallGas (gasLeft - memoryCost - extraGas)) + extraGas,
         min gas (maxMessageCallGas (gasLeft - memoryCost - extraGas)) +
           if value = 0 then 0 else stipend⟩ := by
-  unfold messageCallGas
-  simp only [h, enough, and_self, ite_true]
+  simp only [messageCallGas, messageCallGasUsing, h, enough, and_self, ite_true]
 
 end EthLib.Execution.Evm

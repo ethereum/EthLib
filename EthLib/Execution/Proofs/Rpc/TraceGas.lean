@@ -36,7 +36,8 @@ private theorem step_child {evm caller : Evm fork Meter} {message : Message fork
     message.depth = caller.message.depth + 1 ∧ evm.code.size ≠ 0 ∧
       mnemonicOf fork (stepOp evm) ∈
         ["CALL", "CALLCODE", "DELEGATECALL", "STATICCALL", "CREATE", "CREATE2"] := by
-  unfold Evm.step at h
+  unfold Evm.step Evm.stepWith at h
+  dsimp (config := { zeta := false }) only [id] at h
   split at h
   · rename_i hpc
     dsimp only at h
@@ -50,16 +51,17 @@ private theorem step_child {evm caller : Evm fork Meter} {message : Message fork
           have hstep : stepOp evm = some op := by simp [stepOp, hpc, hop]
           rw [hstep]
           refine ⟨?_, by omega, ?_⟩
-          · cases op <;> simp [messageInstruction, callInstruction, createInstruction,
-              HOrElse.hOrElse, OrElse.orElse, Option.orElse] at hrun
+          · cases op <;> simp [messageInstruction, callInstruction, callInstructionFor,
+              createInstruction, HOrElse.hOrElse, OrElse.orElse, Option.orElse] at hrun
             all_goals first
               | (subst hrun; first | exact callStep_child_depth h | exact createStep_child_depth h)
               | (obtain ⟨-, rfl⟩ := hrun; exact createStep_child_depth h)
               | (split at hrun <;> rename_i heq <;> split at heq <;> simp at heq hrun
                  subst heq hrun
                  exact callStep_child_depth h)
-          · cases op <;> simp [messageInstruction, callInstruction, createInstruction,
-              HOrElse.hOrElse, OrElse.orElse, Option.orElse, mnemonicOf, opMnemonic] at hrun ⊢
+          · cases op <;> simp [messageInstruction, callInstruction, callInstructionFor,
+              createInstruction, HOrElse.hOrElse, OrElse.orElse, Option.orElse, mnemonicOf,
+              opMnemonic] at hrun ⊢
         · cases h
   · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h; cases hc
 

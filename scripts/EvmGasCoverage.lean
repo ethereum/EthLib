@@ -6,7 +6,7 @@ public import EthLib.Execution.Evm.OpTables
 /-!
 # Opcode gas coverage
 
-The observer identifies gas rules from the interpreter's operands and frame changes.
+The observer identifies gas rules from CALL-family charge evidence, operands and frame changes.
 
 It records completed charges, including the memory charge of a normal REVERT.
 -/
@@ -181,13 +181,6 @@ public def gasRuleInventory (fork : Fork) : Array String := Id.run do
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
-private def callKind : Op → Option CallKind
-  | .call => some .call
-  | .callcode => some .callcode
-  | .delegatecall => some .delegatecall
-  | .staticcall => some .staticcall
-  | _ => none
-
 private def storageWriteRules (original current new : U256) : Array GasRule :=
   let branch := sstoreCase fork original current new
   let write : GasRule := match branch.write with
@@ -216,32 +209,16 @@ private def storageRules (evm : Evm fork Meter) (write : Bool) : Array GasRule :
   let current := evm.state.getStorage address key
   return access ++ storageWriteRules (fork := fork) original current new
 
-private def callRules (evm : Evm fork Meter) (kind : CallKind) (child : Option (Message fork)) :
-    Array GasRule := Id.run do
-  let .ok (call, evm) := popCallOperands kind evm | return #[]
-  let (cold, evm) := accessAddress evm call.address
-  let .ok (callee, evm) := accessDelegation evm call.address 0 | return #[]
-  let mut rules := whenRule (fork ≥ .berlin) (.callAccess cold)
-  if callee.delegated then
-    rules := rules.push (.callDelegateAccess (callee.accessCost == accountAccessCost fork true))
-  rules := rules ++ whenRule (callValueCost fork call.value > 0) .callValue
-  rules := rules ++ whenRule (kind == .call &&
-    callNewAccountCost fork evm.state call.address call.value > 0) .callNewAccount
-  let newAccount := callNewAccountStateGas fork kind evm.state call
-  rules := rules ++ whenRule (newAccount > 0) .callNewAccountState
-  -- The call grant includes the stipend, even when a skipped call gives the grant back.
-  let stipend := if call.value = 0 then 0 else GasCosts.CALL_STIPEND
-  rules := rules ++ whenRule (stipend > 0) .callStipend
-  let requested := call.gas.toNat + stipend
-  if let some message := child then
-    return rules.push (.callGrant (message.gas < requested))
-  -- A skipped call has already returned its grant. Recover it with the same charge it paid.
-  rules := rules.push .callSkipped
-  let growth := extendMemory evm.memory.size
-    [(call.inputStart, call.inputSize), (call.outputStart, call.outputSize)]
-  let extra := callExtraGas fork kind evm.state call cold callee
-  let .ok (grant, _) := payCall kind call growth.cost extra newAccount evm | return rules
-  return rules.push (.callGrant (grant < requested))
+private def callRules (fork : Fork) (charge : CallCharge) : Array GasRule := Id.run do
+  let mut rules := whenRule (fork ≥ .berlin) (.callAccess charge.targetAccess.cold)
+  if let some access := charge.delegateAccess then
+    rules := rules.push (.callDelegateAccess access.cold)
+  rules := rules ++ whenRule (charge.valueCost > 0) .callValue
+  rules := rules ++ whenRule (charge.newAccountExecutionGas > 0) .callNewAccount
+  rules := rules ++ whenRule (charge.newAccountStateGas > 0) .callNewAccountState
+  rules := rules ++ whenRule (charge.stipend > 0) .callStipend
+  rules := rules ++ whenRule charge.returnedReservoir.isSome .callSkipped
+  return rules.push (.callGrant (charge.grantedGas < charge.requestedGas))
 
 private def creationRules (evm after : Evm fork Meter) (create2 : Bool)
     (child : Option (Message fork)) : Array GasRule := Id.run do
@@ -292,7 +269,7 @@ private def variableRules (op : Op) (evm after : Evm fork Meter)
   | .create => creationRules evm after false child
   | .create2 => creationRules evm after true child
   | .selfdestruct => selfdestructRules evm after
-  | op => (callKind op).elim #[] (callRules evm · child)
+  | _ => #[]
 where
   accountRules := match evm.stack.val[0]? with
     | some word =>
@@ -313,7 +290,13 @@ public def stepGasRules (evm : Evm fork Meter) (step : StepResult fork Meter) :
   let op := if h : evm.pc < evm.code.size then Op.ofByte fork evm.code[evm.pc] else some .stop
   let some op := op | return #[]
   let memory := whenRule (usesMemory op) (.memory (after.memory.size > evm.memory.size))
-  let rules := memory ++ variableRules op evm after child
+  -- A CALL-family step takes its charges from the charged step of this frame.
+  --
+  -- Its result is that of the step, so a call that halts gives no charges and no rules.
+  let dynamic := if (callInstructionWithCharges (Meter := Meter) fork op).isSome then
+      ((stepWithCharges fork evm).2.map (callRules fork)).getD #[]
+    else variableRules op evm after child
+  let rules := memory ++ dynamic
   let rules : Array GasRule := match fixedCharge fork op with
     | some .whole =>
       let price := GasMeter.gasHeld evm.gas - GasMeter.gasHeld after.gas
