@@ -607,6 +607,52 @@ theorem absorbBlocks_congr_read {m : Type → Type} [Monad m] (f : State → m S
     rw [Nat.add_assoc, Nat.add_assoc]
     exact h _ (by rw [Nat.mul_succ]; omega) (Nat.dvd_add lanes h8)
 
+open Internal in
+/-- Absorbing a message after a prefix of whole blocks absorbs the prefix, then the message. -/
+theorem absorbBlocks_append {m : Type → Type} [Monad m] [LawfulMonad m] (f : State → m State)
+    {rate : Nat} (lanes : 8 ∣ rate) (pre msg : ByteArray) (n k : Nat)
+    (hpre : pre.size = rate * n) (S : State) :
+    absorbBlocks f rate (laneAt (pre ++ msg)) (n + k) 0 S =
+      absorbBlocks f rate (laneAt pre) n 0 S >>= absorbBlocks f rate (laneAt msg) k 0 := by
+  rw [absorbBlocks_add, absorbBlocks_congr_read f lanes n S (read' := laneAt pre) (t := 0)
+    (fun q hq hq8 => laneAt_congr fun i hi => by
+      have := Dvd.dvd.mul_right lanes n
+      simp only [Nat.zero_add]
+      rw [EthLib.Base.byteAtOrZero_append, ite_eq_left (by omega)])]
+  refine congrArg _ (funext fun T => absorbBlocks_congr_read f lanes k T fun q _ _ =>
+    laneAt_congr fun i _ => ?_)
+  rw [Nat.zero_add, Nat.zero_add, Nat.add_assoc, EthLib.Base.byteAtOrZero_append,
+    ite_eq_right (by omega)]
+  congr 1
+  omega
+
+open Internal in
+/-- Absorbing a padded message after whole blocks absorbs them, then the rest padded alone. -/
+theorem absorbBlocks_pad_append {m : Type → Type} [Monad m] [LawfulMonad m]
+    (f : State → m State) {rate : Nat} (lanes : 8 ∣ rate) (pre msg : ByteArray) (n k : Nat)
+    (hpre : pre.size = rate * n) (S : State) :
+    absorbBlocks f rate (laneAt (pad rate (pre ++ msg))) (n + k) 0 S =
+      absorbBlocks f rate (laneAt pre) n 0 S >>=
+        absorbBlocks f rate (laneAt (pad rate msg)) k 0 := by
+  have hsize : (pre ++ msg).size = rate * n + msg.size := by rw [ByteArray.size_append, hpre]
+  rw [absorbBlocks_add, absorbBlocks_congr_read f lanes n S (read' := laneAt pre) (t := 0)
+    (fun q hq hq8 => laneAt_congr fun i hi => by
+      have := Dvd.dvd.mul_right lanes n
+      simp only [Nat.zero_add]
+      rw [byteAtOrZero_pad_of_lt _ (by omega), EthLib.Base.byteAtOrZero_append,
+        ite_eq_left (by omega)])]
+  refine congrArg _ (funext fun T => absorbBlocks_congr_read f lanes k T fun q _ _ =>
+    laneAt_congr fun i _ => ?_)
+  rw [Nat.zero_add, Nat.zero_add, Nat.add_assoc]
+  by_cases hj : q + i < msg.size
+  · rw [byteAtOrZero_pad_of_lt _ (by omega), byteAtOrZero_pad_of_lt _ hj,
+      EthLib.Base.byteAtOrZero_append, ite_eq_right (by omega)]
+    congr 1
+    omega
+  · rw [byteAtOrZero_pad_of_le _ (by omega), byteAtOrZero_pad_of_le _ (by omega), hsize,
+      Nat.mul_add_mod, show rate * n + (q + i) - (rate * n + msg.size) = q + i - msg.size by omega]
+    simp only [paddingByte, Nat.mul_add_mod]
+
 /-- The state before the last permutation reads the message only at multiples of 8.
 
 So two lane readers that agree there give the same state. -/

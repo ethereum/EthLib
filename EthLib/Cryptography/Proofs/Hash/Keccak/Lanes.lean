@@ -127,27 +127,13 @@ theorem getD_flatMap_bytesOfLane (l : List UInt64) (j k : Nat) (hk : k < 8) :
       rw [List.getElem?_append_right (by simp)]
       simpa using ih j
 
-/-- A byte that a list holds, read by index, is the byte of the byte array. -/
-private theorem byteAtOrZero_mk (l : List UInt8) (i : Nat) :
-    EthLib.Base.byteAtOrZero ⟨l.toArray⟩ i = l.getD i 0 := by
-  have hsize : (ByteArray.mk l.toArray).size = l.length := by simp [ByteArray.size]
-  unfold EthLib.Base.byteAtOrZero
-  split
-  · next h =>
-    rw [hsize] at h
-    simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h, Option.getD_some]
-    rfl
-  · next h =>
-    rw [hsize] at h
-    simp [List.getD_eq_getElem?_getD, Nat.not_lt.mp h]
-
 /-- The lane at byte `8 j` of the bytes of a string of lanes is lane `j` of the string. -/
 theorem laneAt_lanesBytes (a : Array UInt64) (j : Nat) :
     laneAt ⟨(lanesBytes a).toArray⟩ (8 * j) = laneOfArray a (8 * j) := by
   apply UInt64.toBitVec_inj.mp
   apply BitVec.eq_of_getLsbD_eq
   intro i hi
-  rw [laneAt_testBit _ _ _ hi, byteAtOrZero_mk, laneOfArray, lanesBytes,
+  rw [laneAt_testBit _ _ _ hi, EthLib.Base.byteAtOrZero_mk, laneOfArray, lanesBytes,
     getD_flatMap_bytesOfLane _ _ _ (by omega),
     testBit_getD_bytesOfLane _ _ _ (by omega) (by omega), Nat.mul_div_cancel_left _ (by omega),
     ← testBit_toNat_lane, Array.getD_eq_getD_getElem?, ← Array.getElem?_toList]
@@ -181,7 +167,7 @@ theorem exists_lanesBytes_eq {l : List UInt8} (h : 8 ∣ l.length) : ∃ a, lane
   simp only [Array.toList_map, List.getD_eq_getElem?_getD,
     List.getElem?_map, List.getElem?_range hj, Option.map_some, Option.getD_some]
   have := getD_bytesOfLane_laneAt ⟨l.toArray⟩ (8 * (i / 8)) (i % 8) (by omega)
-  rw [byteAtOrZero_mk] at this
+  rw [EthLib.Base.byteAtOrZero_mk] at this
   simpa [List.getD_eq_getElem?_getD] using this
 
 /-- The strings of lanes are in bijection with the byte strings whose length is a multiple of 8.

@@ -329,6 +329,10 @@ theorem byteAtOrZero_eq_getD (data : ByteArray) (i : Nat) : byteAtOrZero data i 
     simp [Array.getD_eq_getD_getElem?, Array.getElem?_eq_none
       (by simpa [← ByteArray.size_data] using Nat.le_of_not_lt h)]
 
+/-- Byte `i` of the byte array built from a list is entry `i` of the list, or zero past its end. -/
+theorem byteAtOrZero_mk (l : List UInt8) (i : Nat) : byteAtOrZero ⟨l.toArray⟩ i = l.getD i 0 := by
+  simp [byteAtOrZero_eq_getD, Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD]
+
 /-- Byte `i < n` of the buffer that holds `n` bytes is byte `i` of them. -/
 theorem byteAtOrZero_packBytes {n : Nat} (v : Vector UInt8 n) {i : Nat} (h : i < n) :
     byteAtOrZero (packBytes v) i = v[i] := by
