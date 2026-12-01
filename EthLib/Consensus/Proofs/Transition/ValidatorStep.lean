@@ -3733,27 +3733,19 @@ private theorem CapStep.pending {f : Fork} {s t : BeaconState preset f}
     obtain ⟨first, paid⟩ := one.2.2.2.2.1 matched candidate j
     obtain ⟨second, paid'⟩ := two.2.2.2.2.1 (one.2.1 matched) candidate j
     exact ⟨first.trans second, by omega⟩
-  have pass {stop : PendingDeposit → Bool} {nextEpoch : Epoch} {available : Gwei} :
-      ∀ {deposits : List PendingDeposit} {state : BeaconState preset f} {processed : Gwei}
-        {count : Nat} {postponed : Array PendingDeposit} {result},
-        passPendingDeposits config checks stop nextEpoch available state processed count
-          postponed deposits = .ok result → R state result.1.state :=
-    fun ok => passPendingDeposits_of R refl (fun one two => trans one two)
-      (fun credited => ⟨(CapStep.deposit credited).1,
-        (applyPendingDeposit_kept credited).1, (CapStep.deposit credited).2.1,
-        (CapStep.deposit (config := config) credited).2.2.1,
-        fun matched candidate => preKeyCharge_deposit_growth candidate matched credited,
-        (CapStep.deposit (config := config) credited).2.2.2⟩) ok
-  unfold processPendingDeposits at ok
-  simp only [bind, Except.bind, pure, Except.pure] at ok
-  repeat' (split at ok <;> try cases ok)
-  all_goals
-    have passed := pass ‹_›
-    exact ⟨passed.1.trans (CapStepR.data rfl), (fun matched held =>
-      (passed.2.2.1 matched held).transfer rfl (fun _ _ b _ _ read low => ⟨b, read, low⟩)),
-      passed.2.2.2.1, fun matched candidate j => (passed.2.2.2.2.1 matched candidate j).2,
-      fun matched held => (passed.2.2.2.2.2 matched held).transfer (UInt64.le_refl _) rfl
-        (fun _ _ b _ _ _ read low => ⟨b, read, low⟩)⟩
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
+  -- The relation holds across each deposit applied, from the state before.
+  have passed : R s run.next := foldlM_ok_invariant (R s)
+    (fun _ _ _ prior credited => trans prior ⟨(CapStep.deposit credited).1,
+      (applyPendingDeposit_kept credited).1, (CapStep.deposit credited).2.1,
+      (CapStep.deposit (config := config) credited).2.2.1,
+      fun matched candidate => preKeyCharge_deposit_growth candidate matched credited,
+      (CapStep.deposit (config := config) credited).2.2.2⟩) (refl s) run.applies
+  exact ⟨passed.1.trans (CapStepR.data rfl), (fun matched held =>
+    (passed.2.2.1 matched held).transfer rfl (fun _ _ b _ _ read low => ⟨b, read, low⟩)),
+    passed.2.2.2.1, fun matched candidate j => (passed.2.2.2.2.1 matched candidate j).2,
+    fun matched held => (passed.2.2.2.2.2 matched held).transfer (UInt64.le_refl _) rfl
+      (fun _ _ b _ _ _ read low => ⟨b, read, low⟩)⟩
 
 /-- Rounding an effective balance cannot raise the capped Pre potential. -/
 private theorem pre_effective_le {largest balance effective result : Gwei}

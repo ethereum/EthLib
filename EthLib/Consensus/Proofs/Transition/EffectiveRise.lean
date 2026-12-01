@@ -100,22 +100,14 @@ private theorem pendingDeposits_pass {f : Fork} {s t : BeaconState preset f}
       PassPendingDepositsFacts config checks stop (getCurrentEpoch s + 1) available s 0 0 #[]
         (s.pendingDeposits electra).data.toList pass read applied moved ∧
       pass.processed ≤ available ∧ t.balances = pass.state.balances := by
-  unfold processPendingDeposits at ok
-  simp only [bind, Except.bind, pure, Except.pure] at ok
-  repeat' (split at ok <;> try cases ok)
-  all_goals
-    have added := liftAccessor_ok.mp
-      ‹liftAccessor (liftArith (addChecked (getCurrentEpoch s) 1)) = .ok _›
-    rw [liftArith, mapError_ok_iff, addChecked_ok_iff] at added
-    obtain rfl := UInt64.toNat_inj.mp (added.2.trans (toNat_add_of_lt added.1).symm)
-    have avail := liftAccessor_ok.mp
-      ‹liftAccessor (liftArith (addChecked (s.depositBalanceToConsume electra) _)) = .ok _›
-    rw [liftArith, mapError_ok_iff, addChecked_ok_iff] at avail
-    have churned := liftAccessor_ok.mp ‹liftAccessor (depositChurnLimit config s) = .ok _›
-    have passed := ‹passPendingDeposits config checks _ _ _ s 0 0 #[] _ = .ok _›
-    obtain ⟨read, applied, moved, facts⟩ := passPendingDeposits_applied passed
-    exact ⟨_, _, _, _, read, applied, moved, churned, avail.2, facts,
-      passPendingDeposits_processed_le passed UInt64.zero_le, rfl⟩
+  obtain ⟨_, _, _, _, _, added, churned, avail, -, passed, -, balances, -⟩ :=
+    processPendingDeposits_pass ok
+  rw [liftArith, mapError_ok_iff, addChecked_ok_iff] at added avail
+  -- The next epoch that the pass reads is the current epoch plus one, with no overflow.
+  obtain rfl := UInt64.toNat_inj.mp (added.2.trans (toNat_add_of_lt added.1).symm)
+  obtain ⟨read, applied, moved, facts⟩ := passPendingDeposits_applied passed
+  exact ⟨_, _, _, _, read, applied, moved, churned, avail.2, facts,
+    passPendingDeposits_processed_le passed UInt64.zero_le, balances⟩
 
 /-- The status that the pending deposits read of a key is that of its first validator. -/
 private theorem depositTargetStatus_of_found {f : Fork} {s : BeaconState preset f} {next : Epoch}

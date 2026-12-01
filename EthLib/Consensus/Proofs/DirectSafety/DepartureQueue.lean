@@ -911,23 +911,15 @@ private theorem pendingDeposits_coverage {fork : Fork} {s t : BeaconState preset
     {electra : .pectra ≤ fork}
     (ok : processPendingDeposits config checks s electra = .ok t) :
     DepartureCoverage (config := config) s t [] := by
-  have pass {stop : PendingDeposit → Bool} {nextEpoch : Epoch} {available : Gwei} :
-      ∀ {deposits : List PendingDeposit} {state : BeaconState preset fork} {processed : Gwei}
-        {count : Nat} {postponed : Array PendingDeposit} {result},
-        passPendingDeposits config checks stop nextEpoch available state processed count
-          postponed deposits = .ok result →
-            DepartureCoverage (config := config) state result.1.state [] := fun ok =>
-    -- The lifecycle of the registry carries the empty coverage across each deposit.
-    (passPendingDeposits_of
-      (fun s t => DepartureCoverage (config := config) s t [] ∧ RegistryLifecycle s t)
-      (fun _ => ⟨.of_data rfl, .refl _⟩)
-      (fun one two => ⟨one.1.suffix_of_empty two.1 one.2 two.2, one.2.trans two.2⟩)
-      (fun credited => ⟨pendingDeposit_coverage credited,
-        registryLifecycle_applyPendingDeposit credited⟩) ok).1
-  unfold processPendingDeposits at ok
-  simp only [bind, Except.bind, pure, Except.pure] at ok
-  repeat' (split at ok <;> try cases ok)
-  all_goals exact (pass ‹_› :)
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
+  -- The lifecycle of the registry carries the empty coverage across each deposit applied.
+  exact ((foldlM_ok_invariant
+    (fun t => DepartureCoverage (config := config) s t [] ∧ RegistryLifecycle s t)
+    (fun _ _ _ one credited =>
+      ⟨one.1.suffix_of_empty (pendingDeposit_coverage credited) one.2
+        (registryLifecycle_applyPendingDeposit credited),
+        one.2.trans (registryLifecycle_applyPendingDeposit credited)⟩)
+    ⟨.of_data rfl, .refl _⟩ run.applies).1 :)
 
 private theorem preActivation_departureQueues {fork : Fork} {s t : BeaconState preset fork}
     (electra : .pectra ≤ fork) {index : ValidatorIndex}

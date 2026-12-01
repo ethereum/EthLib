@@ -139,6 +139,26 @@ theorem applyPendingDeposit_balanceNotLowered {deposit : PendingDeposit} (altair
     exact ⟨kept, fun earlier found => ⟨earlier, by rw [balance]; exact found, UInt64.le_refl _⟩,
       consolidations⟩
 
+/-- Deposits applied in order keep each validator and the consolidations.
+
+They lower no balance at a position that holds a validator. -/
+private theorem foldlM_applyPendingDeposit_balanceNotLowered (altair : .altair ≤ fork)
+    {index : Nat} {deposits : List PendingDeposit} {state next : BeaconState preset fork}
+    (applied : deposits.foldlM (applyPendingDeposit config checks) state = .ok next)
+    (inside : index < state.validators.data.size) :
+    ValidatorsKept state next ∧ BalanceNotLowered index state next ∧
+      next.pendingConsolidations = state.pendingConsolidations := by
+  -- Each deposit keeps the three facts from the state before the first deposit.
+  refine foldlM_ok_invariant (fun now => ValidatorsKept state now ∧
+      BalanceNotLowered index state now ∧ now.pendingConsolidations = state.pendingConsolidations)
+    (fun _ _ _ prior credited => ?_)
+    ⟨ValidatorsKept.refl _, BalanceNotLowered.refl index _, rfl⟩ applied
+  -- The position still holds a validator before each deposit.
+  obtain ⟨_, atMiddle, -⟩ := prior.1 index _ (Array.getElem?_eq_getElem inside)
+  obtain ⟨kept, raised, consolidations⟩ :=
+    applyPendingDeposit_balanceNotLowered altair credited (Array.getElem?_eq_some_iff.mp atMiddle).1
+  exact ⟨prior.1.trans kept, prior.2.1.trans raised, consolidations.trans prior.2.2⟩
+
 /-- A pass over pending deposits keeps each validator and the consolidations.
 
 It lowers no balance at a position that holds a validator. -/
@@ -150,61 +170,10 @@ theorem passPendingDeposits_balanceNotLowered {stop : PendingDeposit → Bool} {
         deposits = .ok pass →
       index < state.validators.data.size →
       ValidatorsKept state pass.1.state ∧ BalanceNotLowered index state pass.1.state ∧
-        pass.1.state.pendingConsolidations = state.pendingConsolidations
-  | [], _, _, _, _, _, computed, _ => by
-    simp only [passPendingDeposits, pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    exact ⟨ValidatorsKept.refl _, BalanceNotLowered.refl index _, rfl⟩
-  | deposit :: rest, state, processed, count, postponed, pass, computed, inside => by
-    -- An applied deposit keeps the validator at the position, for the rest of the pass.
-    have next {middle : BeaconState preset fork}
-        (credited : applyPendingDeposit config checks state deposit = .ok middle)
-        {pass : PendingDepositsPass preset fork}
-        (rested : index < middle.validators.data.size →
-          ValidatorsKept middle pass.state ∧ BalanceNotLowered index middle pass.state ∧
-            pass.state.pendingConsolidations = middle.pendingConsolidations) :
-        ValidatorsKept state pass.state ∧ BalanceNotLowered index state pass.state ∧
-          pass.state.pendingConsolidations = state.pendingConsolidations := by
-      obtain ⟨kept, raised, consolidations⟩ :=
-        applyPendingDeposit_balanceNotLowered altair credited inside
-      obtain ⟨_, atMiddle, -⟩ := kept index _ (Array.getElem?_eq_getElem inside)
-      obtain ⟨kept', raised', consolidations'⟩ :=
-        rested (Array.getElem?_eq_some_iff.mp atMiddle).1
-      exact ⟨kept.trans kept', raised.trans raised', consolidations'.trans consolidations⟩
-    unfold passPendingDeposits at computed
-    simp only [bind, Except.bind, pure, Except.pure] at computed
-    split at computed
-    · cases computed
-      exact ⟨ValidatorsKept.refl _, BalanceNotLowered.refl index _, rfl⟩
-    split at computed
-    · cases computed
-    split at computed
-    · split at computed
-      · cases computed
-      rename_i credited
-      split at computed
-      · cases computed
-      cases computed
-      exact next credited fun inside' =>
-        passPendingDeposits_balanceNotLowered altair (deposits := rest) ‹_› inside'
-    split at computed
-    · split at computed
-      · cases computed
-      cases computed
-      exact passPendingDeposits_balanceNotLowered altair (deposits := rest) ‹_› inside
-    split at computed
-    · cases computed
-    split at computed
-    · cases computed
-      exact ⟨ValidatorsKept.refl _, BalanceNotLowered.refl index _, rfl⟩
-    split at computed
-    · cases computed
-    rename_i credited
-    split at computed
-    · cases computed
-    cases computed
-    exact next credited fun inside' =>
-      passPendingDeposits_balanceNotLowered altair (deposits := rest) ‹_› inside'
+        pass.1.state.pendingConsolidations = state.pendingConsolidations := fun computed inside =>
+  -- The state of the pass is that of the deposits it applies, in order.
+  have ⟨_, _, _, facts⟩ := passPendingDeposits_applied computed
+  foldlM_applyPendingDeposit_balanceNotLowered altair facts.applies inside
 
 /-- From Electra, the pending deposits keep each validator and the consolidations.
 
@@ -215,10 +184,9 @@ theorem processPendingDeposits_balanceNotLowered {electra : .pectra ≤ fork}
     ValidatorsKept state after ∧ BalanceNotLowered index state after ∧
       after.pendingConsolidations = state.pendingConsolidations := by
   have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
-  unfold processPendingDeposits at computed
-  simp only [bind, Except.bind, pure, Except.pure] at computed
-  repeat' (split at computed <;> try cases computed)
-  all_goals exact passPendingDeposits_balanceNotLowered altair ‹_› inside
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied computed
+  -- The deposits applied keep the three facts, and the writes after them touch none of them.
+  exact (foldlM_applyPendingDeposit_balanceNotLowered altair run.applies inside :)
 
 /-- A pass over pending consolidations lowers no balance of a validator that cannot yet leave.
 

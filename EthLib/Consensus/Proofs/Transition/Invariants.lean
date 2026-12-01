@@ -2302,12 +2302,12 @@ theorem passPendingDeposits {stop : PendingDeposit → Bool} {nextEpoch : Epoch}
 theorem processPendingDeposits {electra : .pectra ≤ fork}
     (computed : Consensus.processPendingDeposits config checks state electra = .ok after) :
     R state after := by
-  unfold Consensus.processPendingDeposits at computed
-  simp only [bind, Except.bind, pure, Except.pure] at computed
-  repeat' (split at computed <;> try cases computed)
-  all_goals
-    exact laws.trans (laws.passPendingDeposits ‹_›)
-      (laws.pendingDeposits _ _ _)
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied computed
+  -- The relation holds across each deposit applied, then across the two writes after them.
+  exact laws.trans (foldlM_ok_invariant (R state)
+      (fun _ _ _ prior ok => laws.trans prior (laws.applyPendingDeposit ok)) (laws.refl _)
+      run.applies)
+    (laws.pendingDeposits _ _ _)
 
 end EpochFrameBaseLaws
 

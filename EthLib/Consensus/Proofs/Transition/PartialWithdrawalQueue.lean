@@ -258,10 +258,11 @@ theorem pendingDeposits_departureQueues {fork : Fork} {s t : BeaconState preset 
     (electra : .pectra ≤ fork)
     (ok : processPendingDeposits config checks s electra = .ok t) :
     departureQueues electra t = departureQueues electra s := by
-  unfold processPendingDeposits at ok
-  simp only [bind, Except.bind, pure, Except.pure] at ok
-  repeat' (split at ok <;> try cases ok)
-  all_goals exact passPendingDeposits_departureQueues electra ‹_›
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
+  -- Each deposit applied keeps both queues, and the writes after them touch neither.
+  exact (foldlM_ok_invariant (fun t => departureQueues electra t = departureQueues electra s)
+    (fun _ _ _ prior credited => (pendingDeposit_departureQueues electra credited).trans prior)
+    rfl run.applies :)
 
 /-- Debiting withdrawals keeps both departure queues. -/
 theorem applyWithdrawals_departureQueues {fork : Fork} {s t : BeaconState preset fork}
