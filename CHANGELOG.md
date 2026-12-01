@@ -9,12 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `Store.updateUnrealizedCheckpoints_eq` (`Consensus/Proofs/ForkChoice/Handlers.lean`) states the store after an update of the unrealized checkpoints as one record update.
+- In Lean, `EthLib.Consensus.Store.updateUnrealizedCheckpoints_eq` (`Consensus/Proofs/ForkChoice/Handlers.lean`) states the store after an update of the unrealized checkpoints as one record update.
   Each unrealized checkpoint is the given one when its epoch is greater than the store's, else the store's; every other field stays.
-  `Store.updateCheckpoints_eq` moves unchanged from `Consensus/Proofs/ForkChoice/Checkpoints.lean` to the same module, beside it.
-  In `Handlers.lean` the field lemmas of both updates read them, with `computePulledUpTip_frame` and `onTickPerSlot_frame`.
-  So do the boost, equivocator and `Fixes` lemmas of `HeadTotality.lean`, `HonestEquivocators.lean` and `StoreEntries.lean`.
-  Other lemmas of `Checkpoints.lean` and `CheckpointBlocks.lean` also read them; each checkpoint bound splits only the comparison it needs.
+  `EthLib.Consensus.Store.updateCheckpoints_eq` moves unchanged from `Consensus/Proofs/ForkChoice/Checkpoints.lean` to the same module, beside it.
 
 - In Lean, `EthLib.Consensus.Store.getAncestor_ok_cases` (`Consensus/Proofs/ForkChoice/Store.lean`) shows that a successful ancestor walk starts at a known block.
   That block is at or below the slot, or has a known parent at a lower slot.
