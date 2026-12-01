@@ -1467,9 +1467,10 @@ Not yet released.
 
 ### Changes that break callers
 
-- Light client finality and optimistic update gossip use `isSyncMessageDue` to check the signature slot.
-  When the adjusted clock is representable and the slot has not started by that clock, `isSyncMessageDue` returns `.ok false` without computing the slot start or deadline.
-  Both topics then return their existing too-early IGNORE outcome where they could return an arithmetic error.
+- In Lean, `isSyncMessageDue` returns `.ok false` when the slot starts after the clock plus the maximum gossip disparity, where it could return an arithmetic error.
+  For example, light client finality and optimistic update gossip of an update whose signature slot is `2^64 - 1` now return the too-early IGNORE instead of an overflow.
+  It compares the slots with `isFutureSlotAt` (`Consensus/Gossip/Clock.lean`), the check that `Store.isFutureSlot` now runs from the genesis time of the store, and `isSyncMessageDue_of_isFutureSlotAt` states the result.
+  Its deadline compares as natural numbers, so it no longer overflows, and a zero slot duration is a division error, as for `Store.isFutureSlot`.
 
 - In Lean, proofs that unfold `intrinsicGas`, `baseCost`, `dataCost`, `createCost` or `accessListCost` to their old formulas, by `rfl`, `unfold` or `simp`, now rewrite with `intrinsicGas_eq`, `baseCost_eq`, `dataCost_eq`, `createCost_eq` or `accessListCost_eq_sum` from `EthLib.Execution.Proofs.Transactions.Validity`.
 

@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Containers.ProposerPreferences
 public import EthLib.Consensus.ForkChoice.Handlers
+public import EthLib.Consensus.Gossip.Clock
 public import Std.Data.TreeSet
 
 /-!
@@ -97,14 +98,9 @@ variable {preset : Preset} {fork : Fork} (config : Config) (store : Store preset
 If the clock plus the maximum gossip disparity is before genesis, every slot is future.
 
 A time that leaves the 64-bit range is an error. -/
-def isFutureSlot (slot : Slot) (currentTimeMs : UInt64) : Except ForkChoiceError Bool := do
-  -- Let `t` be the clock plus `MAXIMUM_GOSSIP_CLOCK_DISPARITY`, since the clock may run ahead.
-  let latest ← (addChecked currentTimeMs config.MAXIMUM_GOSSIP_CLOCK_DISPARITY).mapError .arith
-  -- Every slot starts after a time `t` before genesis.
-  if latest < store.genesisTimeMs then return true
-  -- The slot is after the slot at the time `t`, compared as slots and never as times.
-  let current ← (computeSlotAtTimeMs config store.genesisTimeMs latest).mapError .arith
-  return current < slot
+def isFutureSlot (slot : Slot) (currentTimeMs : UInt64) : Except ForkChoiceError Bool :=
+  -- The check from the genesis time of the store.
+  (isFutureSlotAt config store.genesisTimeMs slot currentTimeMs).mapError .arith
 
 /-- Whether an epoch starts after the current one, by the clock.
 
