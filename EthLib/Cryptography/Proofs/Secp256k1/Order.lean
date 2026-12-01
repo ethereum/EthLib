@@ -55,20 +55,17 @@ Over the field `ZMod p`, a point is fixed by its `x` and the parity of its `y`.
 The equation leaves two roots `y` and `-y`, and they have opposite parities, since `p` is odd. -/
 
 /-- `y` and `-y` have opposite parities, unless `y = 0`. -/
-theorem val_neg_mod_two {y : ZMod Fp.modulus} (hy : y ≠ 0) : (-y).val % 2 ≠ y.val % 2 := by
-  rw [ZMod.neg_val, ite_eq_right hy]
-  have hlt := ZMod.val_lt y
-  have hodd : Fp.modulus % 2 = 1 := by decide
-  omega
+theorem val_neg_mod_two {y : ZMod Fp.modulus} (hy : y ≠ 0) : (-y).val % 2 ≠ y.val % 2 :=
+  ShortWeierstrass.val_neg_mod_two (by decide) hy
 
 /-- Two points of the curve with the same `x` and the same parity of `y` are equal. -/
 theorem y_eq_of_parity {x y1 y2 : ZMod Fp.modulus} (h1 : y1 * y1 = x * x * x + 7)
     (h2 : y2 * y2 = x * x * x + 7) (hpar : y1.val % 2 = y2.val % 2) : y1 = y2 := by
-  rcases Fp.eq_or_eq_neg_of_mul_self (h2.trans h1.symm) with h | h
-  · exact h.symm
-  · by_cases hy : y1 = 0
-    · rw [h, hy, neg_zero]
-    · exact absurd (h ▸ hpar.symm) (val_neg_mod_two hy)
+  -- The two affine points have the same code, so their second coordinates agree.
+  have h := ShortWeierstrass.pointCode_injective (a := 0) (b := 7) (by decide : Fp.modulus % 2 = 1)
+    (a₁ := .some x y1 (nonsingular_of h1)) (a₂ := .some x y2 (nonsingular_of h2))
+    (by simp only [ShortWeierstrass.pointCode, hpar])
+  exact (WeierstrassCurve.Affine.Point.some.inj h).2
 
 /-- A group element as its `x` and the parity of its `y`, or `none` for `0`. -/
 def pointCode : curve.Point → Option (ZMod Fp.modulus × Bool)
@@ -76,29 +73,15 @@ def pointCode : curve.Point → Option (ZMod Fp.modulus × Bool)
   | .some x y _ => some (x, decide (y.val % 2 = 1))
 
 theorem pointCode_injective : Function.Injective pointCode := by
-  intro P Q h
-  cases P with
-  | zero => cases Q with
-    | zero => rfl
-    | some => cases h
-  | some x1 y1 h1 => cases Q with
-    | zero => cases h
-    | some x2 y2 h2 =>
-      simp only [pointCode, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, hb⟩ := h
-      have hpar : y1.val % 2 = y2.val % 2 := by
-        have := decide_eq_decide.mp hb
-        omega
-      have := y_eq_of_parity ((equation_iff _ _).mp h1.1) ((equation_iff _ _).mp h2.1) hpar
-      subst this
-      rfl
+  rw [show pointCode = ShortWeierstrass.pointCode (a := 0) (b := 7) by
+    funext p; cases p <;> rfl]
+  exact ShortWeierstrass.pointCode_injective (by decide)
 
-instance : Finite curve.Point := Finite.of_injective _ pointCode_injective
+instance : Finite curve.Point :=
+  inferInstanceAs (Finite (ShortWeierstrass.curve (0 : ZMod Fp.modulus) 7).Point)
 
-theorem card_point_le : Nat.card curve.Point ≤ 2 * Fp.modulus + 1 := by
-  have := Nat.card_le_card_of_injective _ pointCode_injective
-  rwa [Finite.card_option, Nat.card_prod, Nat.card_zmod, Nat.card_eq_fintype_card (α := Bool), Fintype.card_bool,
-    mul_comm] at this
+theorem card_point_le : Nat.card curve.Point ≤ 2 * Fp.modulus + 1 :=
+  ShortWeierstrass.card_point_le (a := 0) (b := 7) (by decide)
 
 /-! ## No point of order 2 -/
 
