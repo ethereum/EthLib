@@ -7194,6 +7194,10 @@ A root is its hex behind `0x`, with digits in either case (`readRoot_eq_some_iff
 There the `version` key holds that name, and `data` reads as the value.
 In both, every other key may hold any value.
 The root rests on `ofHex_eq_ok_iff` (`Serialization/Proofs/Ssz/Codec/JsonHexCase.lean`): a string reads as bytes exactly when it is their hex, with any digits after `0x` in uppercase.
+`readNat_eq_ok_iff` (`Serialization/Proofs/Ssz/Codec/JsonLaws.lean`) shows which documents read as an integer.
+One is its decimal digits in a string, with no sign, separator or leading zero.
+The other, a leniency of EthLib beyond the JSON mapping of SSZ, is a bare JSON number that is not negative, whose Lean form has no power of ten below one.
+So `1e2` reads as 100, while `1.0` and `10e-1` are refused.
 `valueOf_sameUpToCase` (`Serialization/Proofs/Ssz/Codec/JsonHexCase.lean`) shows that a document reads the same with any hex digits of its strings in uppercase, at every shape.
 The patterns of the source allow either case.
 `valueOf_sameUpToCase` holds for every spelling that writes no text, since the case of a URL is part of the URL.
