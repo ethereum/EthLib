@@ -591,7 +591,7 @@ theorem readExtension_eq_ok_iff {value : Der.Value} {ext : Extension} :
       rw [hv, ← hf]
       rfl
 
-/-- A Name is valid exactly when it is a SEQUENCE of SETs, each nonempty and in DER order.
+/-- A Name reads exactly when it is a SEQUENCE of nonempty SETs, each in ascending DER order.
 
 Each member of a SET is a SEQUENCE of an OBJECT IDENTIFIER and one valid DER value. -/
 theorem readName_eq_ok_iff {value : Der.Value} :
