@@ -127,7 +127,7 @@ def validate (config : Config) (checks : SignatureChecks) (setup : TrustedSetup)
   | .inclusionList _ signed => validateInclusionList config checks seen store signed currentTimeMs
 
 /-- The messages seen after a valid message, which hold its keys too. -/
-def record (config : Config) (store : Store preset fork) (seen : Seen) :
+def record (config : Config) (checks : SignatureChecks) (store : Store preset fork) (seen : Seen) :
     GossipMessage preset fork → Except ForkChoiceError Seen
   | .attesterSlashing slashing => return seen.recordAttesterSlashing slashing
   | .proposerSlashing slashing => return seen.recordProposerSlashing slashing
@@ -138,7 +138,7 @@ def record (config : Config) (store : Store preset fork) (seen : Seen) :
     -- Before Electra the key names the attester, the member of the committee whose bit is set.
     --
     -- A valid attestation sets one bit, so it has an attester, and this error never occurs.
-    let some attester ← beaconAttestationAttester config store attestation
+    let some attester ← beaconAttestationAttester config checks store attestation
       | throw (.accessor (.bitOutOfRange attestation.aggregationBits.bits.size))
     return seen.recordAttestation attestation.data.target.epoch attester
   | .singleAttestation _ attestation _ =>
@@ -178,7 +178,7 @@ def validateGossipMessage {preset : Preset} {fork : Fork} (config : Config)
   -- The outcome by the rules of the topic of the message.
   let outcome ← message.validate config checks setup blockHashOf seen store statuses currentTimeMs
   -- An accepted message adds its keys, and an ignored or rejected one leaves the keys as they are.
-  if outcome.isAccept then return (outcome, ← message.record config store seen)
+  if outcome.isAccept then return (outcome, ← message.record config checks store seen)
   else return (outcome, seen)
 
 end EthLib.Consensus
