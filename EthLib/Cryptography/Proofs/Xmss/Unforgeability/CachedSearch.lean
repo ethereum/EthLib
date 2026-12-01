@@ -138,6 +138,8 @@ theorem prEvent_findCodeword (publicParam : PublicParam) (layer : Layer) (e : UI
 
 /-- **The chance that the search selects the randomizer `target`, from any cache.**
 
+It assumes the window bound `c + fuel <= 2^32`.
+
 A cached codeword answer at trial `j` selects `rho_j`, and a cached other answer passes on.
 
 A fresh trial selects `rho_j` with probability `|C| / 2^128`, and passes on otherwise. -/
@@ -190,9 +192,9 @@ theorem prEvent_findCodeword_randomizer (publicParam : PublicParam) (layer : Lay
 
 /-- **The chance that the search selects the codeword `x`, from any cache.**
 
-A cached codeword answer at trial `j` decides it: it counts when its codeword is `x`.
+It assumes the window bound `c + fuel <= 2^32` and `codeword? d = some x` for a digest `d`.
 
-A cached other answer passes on.
+A cached codeword answer at trial `j` decides: it counts when its codeword is `x`; others pass on.
 
 A fresh trial gives `x` with probability `1 / 2^128`, and passes on with `1 - |C| / 2^128`. -/
 theorem prEvent_findCodeword_codeword (publicParam : PublicParam) (layer : Layer) (e : UInt32)
