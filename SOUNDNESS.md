@@ -8432,6 +8432,7 @@ For a zone identifier in brackets, `urlsplit` gives the host, but the source doe
 In the other direction, recent versions of `urlsplit` raise an error on brackets in the userinfo, or on userinfo whose NFKC form holds `/`, `?`, `#`, `@` or `:`, while EthLib drops that userinfo and signs the host.
 The default data has no bound of its own, but a request carries at most 4096 bytes of data, so a longer host can never authenticate.
 `parseIpv6_compressIpv6` (`Consensus/Proofs/BuilderApi/AuthData.lean`) shows that the compressed text of an address reads back as that address.
+`parseDecOctet_eq_some_iff` shows that a number of the IPv4 tail of an IPv6 address reads exactly when it is the decimal form of a number up to 255, so a letter, a sign or a space among its digits is refused, and each address has one such tail.
 `defaultAuthData_eq_iff_of_ipv6` shows that two URLs whose hosts are IPv6 literals give the same data exactly when they name the same address, so every spelling that EthLib reads as an address signs the same bytes.
 `urlHost_eq_of_defaultAuthData_eq` shows that two URLs that give the same data have the same host.
 `defaultAuthData_nonempty` and `defaultAuthData_ascii` show that the default data is never empty, so it never fails the rule against empty data, and that each of its bytes is ASCII.
