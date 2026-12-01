@@ -387,26 +387,6 @@ theorem processProposerSlashing_steps {config : Config} {checks : SignatureCheck
     slashed⟩ := computed
   exact ⟨⟨proposer, after, slot, index, distinct, found, slashable, first, second, slashed⟩, rfl⟩
 
-/-- A valid proposer slashing holds two different headers of one slot and one proposer.
-
-The proposer is slashable in the current epoch, and signed both headers. -/
-theorem processProposerSlashing_checks {config : Config} {checks : SignatureChecks}
-    {state after : BeaconState preset fork} {slashing : ProposerSlashing}
-    (computed : processProposerSlashing config checks state slashing = .ok after) :
-    slashing.signedHeader1.message.slot = slashing.signedHeader2.message.slot ∧
-      slashing.signedHeader1.message.proposerIndex =
-        slashing.signedHeader2.message.proposerIndex ∧
-      slashing.signedHeader1.message ≠ slashing.signedHeader2.message ∧
-      ∃ proposer, getValidator state slashing.signedHeader1.message.proposerIndex = .ok proposer ∧
-        isSlashableValidator proposer (getCurrentEpoch state) = true ∧
-        checkHeaderSignature config checks state proposer.pubkey slashing.signedHeader1 =
-          .ok () ∧
-        checkHeaderSignature config checks state proposer.pubkey slashing.signedHeader2 =
-          .ok () := by
-  obtain ⟨run, -⟩ := processProposerSlashing_steps computed
-  exact ⟨run.sameSlot, run.sameProposer, run.distinct, run.proposer, run.proposerOk,
-    run.slashable, run.firstSigned, run.secondSigned⟩
-
 /-- A valid proposer slashing gives the state that slashing its proposer gives. -/
 theorem slashValidator_of_processProposerSlashing {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork} {slashing : ProposerSlashing}

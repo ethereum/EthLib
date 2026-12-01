@@ -240,19 +240,6 @@ theorem pendingDeposit_departureQueues {fork : Fork} {s t : BeaconState preset f
   · exact departureQueues_increase electra raised
   · exact addValidator_departureQueues electra added
 
-/-- A pass over pending deposits keeps both departure queues. -/
-theorem passPendingDeposits_departureQueues {fork : Fork}
-    (electra : .pectra ≤ fork) {stop : PendingDeposit → Bool} {nextEpoch : Epoch}
-    {available : Gwei} :
-    ∀ {deposits : List PendingDeposit} {s : BeaconState preset fork} {processed : Gwei}
-      {count : Nat} {postponed : Array PendingDeposit} {pass},
-      passPendingDeposits config checks stop nextEpoch available s processed count postponed
-        deposits = .ok pass → departureQueues electra pass.1.state = departureQueues electra s :=
-  fun ok =>
-    passPendingDeposits_of (fun s t => departureQueues electra t = departureQueues electra s)
-      (fun _ => rfl) (fun one two => two.trans one)
-      (fun credited => pendingDeposit_departureQueues electra credited) ok
-
 /-- Crediting pending deposits preserves both departure queues. -/
 theorem pendingDeposits_departureQueues {fork : Fork} {s t : BeaconState preset fork}
     (electra : .pectra ≤ fork)

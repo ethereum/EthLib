@@ -1532,7 +1532,7 @@ Not yet released.
   `foldlM_slashIfSlashable_of_processAttesterSlashing` says that a valid attester slashing gives the result of its steps over the indices in both attestations.
   84 of the 85 proofs outside the proof files of the proposer slashing, the attester slashing and its step that read their bodies now cite these theorems ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
   `processAttesterSlashing_eq_slashValidator_of_single` in `Transition/AttesterSlashingAccepted.lean` still reads them, since it states the error case too.
-  The proofs outside that took `processProposerSlashing_checks` apart by position now read the run by name.
+  The proofs outside that took the checks apart by position now read the run by name.
   Two proofs that read the body of `slashValidator` now read its named run.
   In an experiment, a fork adds to the proposer slashing a check that always passes.
   It then breaks no proof outside the proof files of the rules, against 35 before.
@@ -1589,6 +1589,14 @@ Not yet released.
   Supply the new `refund` field when constructing it.
   `Transactions.gasRefund` is now the amount of `Transactions.refundOf`, so unfolding it no longer gives the minimum of the cap and the counter.
   Proofs that need that minimum rewrite with `Transactions.gasRefund_eq_min` from `EthLib.Execution.Proofs.Transactions.Settlement`.
+
+- In Lean, three theorems that no proof calls are removed ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  `registryLifecycle_passPendingDeposits` (`Consensus/Proofs/Transition/RegistryLifecycle.lean`) and `passPendingDeposits_departureQueues` (`Transition/PartialWithdrawalQueue.lean`) each stated a fact of one pass over the pending deposits.
+  That pass runs only inside `processPendingDeposits`, and `registryLifecycle_processPendingDeposits` and `pendingDeposits_departureQueues` state the same facts for the whole step.
+  `processProposerSlashing_checks` (`Transition/Block.lean`) listed the checks of a valid proposer slashing, which are fields of the run that `processProposerSlashing_steps` gives.
+  Migration: for the pending deposits of an epoch, cite `registryLifecycle_processPendingDeposits` or `pendingDeposits_departureQueues`.
+  For one pass, apply `passPendingDeposits_of`, with the relation, its `refl` and `trans`, to `registryLifecycle_applyPendingDeposit` or to `pendingDeposit_departureQueues`.
+  For a proposer slashing, take the run from `processProposerSlashing_steps` and read its fields `sameSlot`, `sameProposer`, `distinct`, `proposer`, `proposerOk`, `slashable`, `firstSigned` and `secondSigned`.
 
 - In Lean, `SourceWindowReads` (`Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalStatements.lean`) requires only the committee weight in the caller's source state.
   A proof of the premise now returns `⟨weight, weightOk⟩` for each later window, instead of `⟨weight, score, weightOk, scoreOk⟩`.
