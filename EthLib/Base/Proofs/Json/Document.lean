@@ -508,7 +508,7 @@ private theorem number_digits {s : String} (neg : Bool) (a : Nat) (hpos : neg = 
     · rw [expect_eq_none]
       · simp
       · rw [hp₁, hd]
-        have := head_toDigits_ne_zero a ha
+        have := head?_toDigits_ne_zero a ha
         rw [hd] at this
         simpa using this
   have hdot : expect p₂ '.' = none := expect_eq_none (by
