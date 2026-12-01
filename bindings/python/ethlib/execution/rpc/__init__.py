@@ -9,8 +9,8 @@ from typing import Any, Literal, TypeAlias, overload
 from ethlib.cryptography import _native
 from ethlib.errors import RpcError
 from ethlib.execution.rpc._types import (
-    BlockParam as BlockParam,
-    BlockTag as BlockTag,
+    BlockParam,
+    BlockTag,
     SignedCode as _SignedCode,
 )
 

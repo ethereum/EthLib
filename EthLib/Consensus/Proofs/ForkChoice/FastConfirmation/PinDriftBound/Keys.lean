@@ -2353,11 +2353,9 @@ private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
       shapeCached.carry queueCD lifeCD
     obtain ⟨r, shapeMiddle, lifePM, credits⟩ := pass_step_targets facts shapeD consolidatedOk
     refine ⟨r, ?_, fun {events} replayed T => ?_⟩
-    · have trace := processEpoch_trace epochOk
-      change EpochTrace _ (EpochStage.prefixStages ++ [.payments, .effectiveBalances,
-        .slashingsReset, .randaoReset, .history, .participation, .syncCommittees,
-        .proposerLookahead, .ptcWindow]) _ _ at trace
-      obtain ⟨middle', head, tailTrace⟩ := EpochTrace.append_iff.mp trace
+    · obtain ⟨middle', paid, head, paidOk, rest⟩ := processEpoch_cut .payments epochOk
+      rw [stagesBefore_payments] at head
+      have tailTrace := EpochTrace.cons paidOk rest
       have midEq : middle' = middle := by
         have h1 : epochBeforePayments config checks cached = .ok middle' :=
           (epochBeforePayments_eq_run config checks cached).trans
@@ -2365,11 +2363,8 @@ private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
         rw [h1] at cutOk
         exact Except.ok.inj cutOk
       subst midEq
-      obtain ⟨lifeTail, -, queueTail, -⟩ := prefix_rel mFork (by
-        intro k member
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-        rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-          exact fun h => by cases h) tailTrace
+      obtain ⟨lifeTail, -, queueTail, -⟩ := prefix_rel mFork
+        (fun _ member => ne_of_mem_of_not_mem member (by decide)) tailTrace
       have shapeEpoched := shapeMiddle.carry queueTail lifeTail
       have shapeAdvanced : Shape (queueX x electra) (getCurrentEpoch x.state) (n + r)
           advanced := by
@@ -2817,10 +2812,12 @@ So a validator that the epoch creates has no exit epoch. -/
 private theorem ExitFarFrom.of_epoch {n : ℕ} {f : Fork} {s t : BeaconState preset f}
     (electra : .pectra ≤ f) (ok : Consensus.processEpoch config checks s = .ok t)
     (small : s.validators.data.size ≤ n) : ExitFarFrom n t := by
-  obtain ⟨justified, scored, rewarded, registered, slashed, reset, deposited, consolidated,
-    settled, updated, justifiedOk, scoredOk, rewardedOk, registeredOk, slashedOk, resetOk,
-    depositedOk, consolidatedOk, settledOk, updatedOk, rest⟩ :=
-    EpochTrace.through_effectiveBalances (processEpoch_trace ok)
+  obtain ⟨run⟩ := EpochTrace.through_payments (processEpoch_trace ok)
+  match run with
+  | { justified, justifiedOk, scored, scoredOk, rewarded, rewardedOk, registered,
+      registeredOk, slashed, slashedOk, reset, resetOk, deposited, depositedOk, consolidated,
+      consolidatedOk, paid, paidOk, settled, settledOk := between, updated, updatedOk,
+      laterOk := rest, .. } => ?_
   have keeps {k : EpochStage} {a b : BeaconState preset f}
       (other : k ≠ .rewards ∧ k ≠ .registry ∧ k ≠ .slashings ∧ k ≠ .pendingDeposits ∧
         k ≠ .pendingConsolidations ∧ k ≠ .effectiveBalances)
@@ -2852,18 +2849,12 @@ private theorem ExitFarFrom.of_epoch {n : ℕ} {f : Fork} {s t : BeaconState pre
     atDeposited.of_data (congrArg (·.data)
       ((EpochStage.action_cases.mp consolidatedOk).validators_eq ⟨nofun, nofun, nofun⟩))
   have atSettled : ExitFarFrom n settled :=
-    atConsolidated.of_data (congrArg (·.data) ((EpochStage.action_cases.mp settledOk).validators_eq
-      ⟨nofun, nofun, nofun⟩))
+    atConsolidated.of_data (congrArg (·.data) ((EpochTrace.records (by decide) between).1.trans
+      ((EpochStage.action_cases.mp paidOk).validators_eq ⟨nofun, nofun, nofun⟩)))
   have atUpdated : ExitFarFrom n updated :=
     atSettled.of_updates (EpochStage.action_cases.mp updatedOk)
-  -- The seven later stages keep the validators.
-  have same : t.validators = updated.validators :=
-    EpochTrace.transport (fun a b : BeaconState preset f => b.validators = a.validators)
-      (fun _ => rfl) (fun one two => two.trans one)
-      (fun k member a b computed => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-        exact keeps (by rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-          exact ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩) computed) rest
+  -- The stages after the update keep the validators.
+  have same : t.validators = updated.validators := (EpochTrace.records (by decide) rest).1
   exact atUpdated.of_data (congrArg (·.data) same)
 
 /-- From Electra, a step before Gloas leaves every validator that it creates with no exit epoch. -/

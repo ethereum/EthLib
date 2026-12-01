@@ -6,7 +6,7 @@ from dataclasses import dataclass
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
-from ethlib.errors import GossipError as GossipError
+from ethlib.errors import GossipError
 from ethlib.networking.gossip._types import (
     ClientChoicesValue,
     GossipsubParametersValue,
@@ -15,7 +15,7 @@ from ethlib.networking.gossip._types import (
     RouterStateValue,
     SeenCacheValue,
     StandingValue,
-    ValidationResult as ValidationResult,
+    ValidationResult,
 )
 
 # The converters of the RPC module are private to the package, which this module is part of.

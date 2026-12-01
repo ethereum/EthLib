@@ -96,13 +96,10 @@ private theorem freshSlots_foldlM_applyAuthorization {Meter : Type} [GasMeter Me
     {chainId : Nat} :
     ∀ {auths : List Authorization} {start done : Delegations Meter},
       auths.foldlM (applyAuthorization fork chainId) start = .ok done →
-      done.state.freshSlots ⊆ start.state.freshSlots
-  | [], _, _, h => by
-    cases h
-    exact subset_rfl
-  | _ :: _, _, _, h => by
-    obtain ⟨next, hnext, h⟩ := bind_ok_iff.mp h
-    exact (freshSlots_foldlM_applyAuthorization h).trans (freshSlots_applyAuthorization hnext)
+      done.state.freshSlots ⊆ start.state.freshSlots :=
+  fun {_ _ _} => foldlM_ok_rel (fun a b : Delegations Meter =>
+      b.state.freshSlots ⊆ a.state.freshSlots) (fun _ => subset_rfl) (fun one two => two.trans one)
+    (fun _ _ _ h => freshSlots_applyAuthorization h)
 
 /-- The first frame of a message has no new fresh slot, and runs at the address of the message.
 

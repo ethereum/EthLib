@@ -176,33 +176,30 @@ private theorem slash {i : ValidatorIndex} {whistleblower : Option ValidatorInde
     (show QueueKept run.marked { run.marked with slashings := run.slashings } from rfl).trans
       ((decrease run.loweredOk).trans ((increase run.raisedOk).trans (increase run.lastOk)))
   apply (first.trans second).trans
-  unfold SlashValidatorRun.result
-  split <;> rfl
+  obtain ⟨writes, written⟩ := run.result_writes
+  rw [written]
+  rfl
 
 private theorem proposer {slashing : ProposerSlashing}
     (ok : processProposerSlashing config checks state slashing = .ok after) :
     QueueKept state after := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := ok
+  have slashed := slashValidator_of_processProposerSlashing ok
   exact slash slashed
 
 private theorem slashIf {step next : BeaconState preset fork × Bool} {index : ValidatorIndex}
     (ok : slashIfSlashable config step index = .ok next) : QueueKept step.1 next.1 := by
   obtain ⟨state, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, slashed, rfl⟩ := ok
-    exact slash slashed
-  · cases ok; rfl
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    exact slash (run.nextOk slashable)
+  · rfl
 
 private theorem attester {slashing : AttesterSlashing preset fork}
     (ok : processAttesterSlashing config checks state slashing = .ok after) :
     QueueKept state after := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := ok
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
   exact foldlM_ok_invariant (fun step : BeaconState preset fork × Bool =>
     QueueKept state step.1)
     (fun _ _ _ prior ok => prior.trans (slashIf ok))
@@ -658,8 +655,9 @@ private theorem slash {i : ValidatorIndex} {whistleblower : Option ValidatorInde
     (ok : slashValidator config state i whistleblower = .ok after) :
     WithdrawalKept state after := by
   obtain ⟨run, done⟩ := slashValidator_ok ok
-  have same := (slashValidator_last (last := run.last) (after := after) (index := i)
-    (by subst done; rfl)).1.trans ((increaseBalance_validators run.lastOk).trans
+  obtain ⟨writes, written⟩ := run.result_writes
+  have kept : after.validators = run.last.validators := by rw [done, written]
+  have same := kept.trans ((increaseBalance_validators run.lastOk).trans
     ((increaseBalance_validators run.raisedOk).trans (decreaseBalance_validators run.loweredOk)))
   exact (exit run.exitedOk).trans
     ((set run.validatorOk run.markedOk (fun _ => ⟨by
@@ -871,8 +869,7 @@ private theorem pendingDeposits {electra : .pectra ≤ fork}
 private theorem proposer {slashing : ProposerSlashing}
     (ok : processProposerSlashing config checks state slashing = .ok after) :
     WithdrawalKept state after := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := ok
+  have slashed := slashValidator_of_processProposerSlashing ok
   exact slash slashed
 
 /-- An attester slashing moves the withdrawable epochs only of the validators it slashes. -/
@@ -882,16 +879,14 @@ private theorem attester {slashing : AttesterSlashing preset fork}
   have one {a b : BeaconState preset fork × Bool} {i : ValidatorIndex}
       (ok : slashIfSlashable config a i = .ok b) : WithdrawalKept a.1 b.1 := by
     obtain ⟨s, flag⟩ := a
-    simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨_, _, ok⟩ := ok
-    split at ok
-    · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-      obtain ⟨_, slashed, rfl⟩ := ok
+    obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
+    unfold SlashIfSlashableRun.result
+    split
+    · rename_i slashable
+      have slashed := run.nextOk slashable
       exact slash slashed
-    · cases ok; exact of_data
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := ok
+    · exact of_data
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
   have both := foldlM_ok_invariant
     (fun s : BeaconState preset fork × Bool =>
       WithdrawalKept state s.1 ∧ RegistryLifecycle state s.1)

@@ -374,7 +374,7 @@ theorem TargetFlagsVoted.of_advanceSlot {votes : Set (ValidatorIndex × Attestat
   unfold recentParticipation at found
   dsimp only at found
   rcases split with ⟨epochedOk, previousEq, previousJustified⟩ | ⟨rfl, currentEq, previousEq⟩
-  · simp only [processEpoch, altair, ↓reduceDIte] at epochedOk
+  · rw [processEpoch_of_altair altair] at epochedOk
     obtain ⟨justified, rooted, justifiedOk, head, tail⟩ := processEpochAltair_split epochedOk
     obtain ⟨-, -, -, -, -, -, -, -, -, justifiedCurrent⟩ :=
       processJustificationAndFinalization_keeps justifiedOk

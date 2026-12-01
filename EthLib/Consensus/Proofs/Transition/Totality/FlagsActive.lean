@@ -325,7 +325,7 @@ private theorem processEpoch_flags (altair : .altair ≤ fork)
       (state.currentEpochParticipation altair).data[j]? = some flags ∧
         j < state.validators.data.size) ∧
     (after.currentEpochParticipation altair).data[j]? ≠ some flags := by
-  simp only [processEpoch, altair, ↓reduceDIte] at computed
+  rw [processEpoch_of_altair altair] at computed
   obtain ⟨justified, rooted, justifiedOk, head, tail⟩ :=
     flagsFrameLaws.processEpochAltair_rotationSplit (fun _ ok => by
       rw [processBuilderPendingPayments_eq ok]

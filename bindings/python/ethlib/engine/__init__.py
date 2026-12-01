@@ -8,8 +8,8 @@ from typing import Any, TypeAlias
 from ethlib.consensus import ForkChoiceStep
 from ethlib.cryptography import _native
 from ethlib.engine._types import (
-    ForkchoiceStatusName as ForkchoiceStatusName,
-    PayloadStatusName as PayloadStatusName,
+    ForkchoiceStatusName,
+    PayloadStatusName,
 )
 from ethlib.errors import EngineError, JwtError, ProposerError
 from ethlib.execution.blocks import RecentBlock

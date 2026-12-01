@@ -2398,8 +2398,7 @@ private theorem slashValidator_balance_le {fork : Fork} {s t : BeaconState prese
     simp [lowered, actualBalanceAt, BeaconState.putBalance, different, first]
   have one := intervalLoss_increase run.raisedOk i
   have two := intervalLoss_increase run.lastOk i
-  have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
-  simp only [SlashValidatorRun.result, notGloas, ↓reduceDIte] at final
+  rw [run.result_eq_last_of_lt_gloas early] at final
   subst t
   omega
 
@@ -2423,13 +2422,13 @@ private theorem slashIfSlashable_balance_le {fork : Fork} {s t : BeaconState pre
     obtain ⟨⟨middle, nextFlag⟩, first, tail⟩ := bind_ok_iff.mp ok
     have later := ih nextFlag tail
     have persists := (foldlM_slashIfSlashable rest tail).2.1 i
-    simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at first
-    obtain ⟨v, found, first⟩ := first
-    split at first
+    obtain ⟨run, done⟩ := slashIfSlashable_steps first
+    have found := run.validatorOk
+    unfold SlashIfSlashableRun.result at done
+    split at done
     · rename_i slashable
-      simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq,
-        Prod.mk.injEq] at first
-      obtain ⟨next, slashed, rfl, rfl⟩ := first
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj done
+      have slashed := run.nextOk slashable
       have step := slashValidator_balance_le early slashed i.toNat
       by_cases same : index = i
       · subst same
@@ -2441,10 +2440,11 @@ private theorem slashIfSlashable_balance_le {fork : Fork} {s t : BeaconState pre
           false_and, and_self, ↓reduceIte] at later step ⊢
         omega
       · have different : index.toNat ≠ i.toNat := fun equal => same (UInt64.toNat_inj.mp equal)
-        have flagged : slashedFlag next i = slashedFlag s i := by
+        have flagged : slashedFlag run.next i = slashedFlag s i := by
           exact slashedFlag_eq_of_slashed
             ((slashValidator_slashedFlag slashed).2 i.toNat (Ne.symm different))
-        have effective : effectiveAt ⟨fork, next⟩ i.toNat = effectiveAt ⟨fork, s⟩ i.toNat := by
+        have effective :
+            effectiveAt ⟨fork, run.next⟩ i.toNat = effectiveAt ⟨fork, s⟩ i.toNat := by
           by_cases inside : i.toNat < s.validators.data.size
           · exact effectiveKept_slash slashed i.toNat inside
           · have sizes := (sameSizes_slashValidator slashed).1
@@ -2452,7 +2452,7 @@ private theorem slashIfSlashable_balance_le {fork : Fork} {s t : BeaconState pre
         rw [flagged, effective] at later
         simp only [different, ↓reduceIte, Nat.add_zero] at step
         omega
-    · cases first
+    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj done
       exact later
 
 /-- Initial slashings charge only keys that they newly slash. -/
@@ -2467,8 +2467,11 @@ private theorem intervalLoss_initial_slashing_balance {fork : Fork}
         (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
       else 0 := by
   rcases site with ⟨_, ok⟩ | ⟨_, ok⟩
-  · simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨_, _, _, _, _, _, named, read, _, slashable, _, _, _, _, slashed⟩ := ok
+  · obtain ⟨run, -⟩ := processProposerSlashing_steps ok
+    have slashed := slashValidator_of_processProposerSlashing ok
+    have read := run.proposerOk
+    have slashable := run.slashable
+    generalize run.proposer = named at read slashable
     have bound := slashValidator_balance_le early slashed i.toNat
     split at bound
     · rename_i same
@@ -2479,12 +2482,10 @@ private theorem intervalLoss_initial_slashing_balance {fork : Fork}
       · simpa [flag, (slashValidator_slashedFlag slashed).1] using bound
       · simp [isSlashableValidator, flag] at slashable
     · omega
-  · simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, ⟨u, flag⟩, folded, _, _, rfl⟩ := ok
+  · have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
     have read : slashedFlag s i = .ok v.slashed := by
       simp [slashedFlag, getValidator, found, Except.map]
-    have bound := slashIfSlashable_balance_le early i _ false flag folded
+    have bound := slashIfSlashable_balance_le early i _ false true folded
     rw [read] at bound
     cases slashedV : v.slashed <;> simpa [slashedV] using bound
 

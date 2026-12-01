@@ -2384,6 +2384,15 @@ touched glamsterdam EthLib.Consensus.BuilderApi.joinGroups
 touched hegota EthLib.Consensus.BuilderApi.joinGroups
 touched glamsterdam EthLib.Consensus.BuilderApi.lookaheadProposerKey
 touched hegota EthLib.Consensus.BuilderApi.lookaheadProposerKey
+touched phase0 EthLib.Consensus.BuilderApi.parseDecOctet
+touched altair EthLib.Consensus.BuilderApi.parseDecOctet
+touched bellatrix EthLib.Consensus.BuilderApi.parseDecOctet
+touched shapella EthLib.Consensus.BuilderApi.parseDecOctet
+touched dencun EthLib.Consensus.BuilderApi.parseDecOctet
+touched pectra EthLib.Consensus.BuilderApi.parseDecOctet
+touched fusaka EthLib.Consensus.BuilderApi.parseDecOctet
+touched glamsterdam EthLib.Consensus.BuilderApi.parseDecOctet
+touched hegota EthLib.Consensus.BuilderApi.parseDecOctet
 touched phase0 EthLib.Consensus.BuilderApi.parseField
 touched altair EthLib.Consensus.BuilderApi.parseField
 touched bellatrix EthLib.Consensus.BuilderApi.parseField

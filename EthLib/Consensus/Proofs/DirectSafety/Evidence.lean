@@ -231,7 +231,7 @@ private theorem processJustificationAndFinalization
 private theorem processEpoch (ok : Consensus.processEpoch config checks state = .ok after) :
     SlashedKept state after := by
   by_cases altair : Fork.altair ≤ fork
-  · simp only [Consensus.processEpoch, altair, ↓reduceDIte] at ok
+  · rw [processEpoch_of_altair altair] at ok
     obtain ⟨justified, rooted, justifiedOk, head, tail⟩ :=
       slashedKeptLaws.processEpochAltair_rotationSplit
         (fun _ paid => by rw [processBuilderPendingPayments_eq paid]; exact of_validators) ok
@@ -487,15 +487,16 @@ theorem _root_.EthLib.Consensus.Run.headerCheck_of_proposerSlashing
       (BlockFrame.foldlM (fun _ _ _ ok => frame_processProposerSlashing ok) earlier).toFrame
   obtain ⟨current, foundCurrent, currentKey⟩ :=
     validators_getElem?_of_validatorKeys_prefix frame.pubkeysPrefix found
-  obtain ⟨slotEq, indexEq, differ, proposer, proposerOk, -, oneOk, twoOk⟩ :=
-    processProposerSlashing_checks processedP
+  obtain ⟨steps, -⟩ := processProposerSlashing_steps processedP
+  have oneOk := steps.firstSigned
+  have twoOk := steps.secondSigned
   -- The validator that the check reads is the one that the key reaches.
-  have same : proposer = current := Option.some.inj
-    ((getValidator_eq_ok_iff.mp proposerOk).symm.trans foundCurrent)
-  have key : proposer.pubkey = v.pubkey := same ▸ currentKey
+  have same : steps.proposer = current := Option.some.inj
+    ((getValidator_eq_ok_iff.mp steps.proposerOk).symm.trans foundCurrent)
+  have key : steps.proposer.pubkey = v.pubkey := same ▸ currentKey
   rw [key] at oneOk twoOk
   exact ⟨⟨⟨fork, before, after, engine, signed, due, applied, member, input, started⟩, pre, post,
     slashing, checked, next, split, earlier, processedP, ⟨current, foundCurrent, currentKey⟩,
-    oneOk, twoOk⟩, rfl, slotEq, indexEq, differ⟩
+    oneOk, twoOk⟩, rfl, steps.sameSlot, steps.sameProposer, steps.distinct⟩
 
 end EthLib.Consensus.DirectSafety

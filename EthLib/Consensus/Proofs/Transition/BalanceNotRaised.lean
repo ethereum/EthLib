@@ -546,72 +546,6 @@ private theorem credited_applyPendingDeposit {config : Config} {checks : Signatu
     obtain ⟨_, _, rfl⟩ := increaseBalance_eq_ok_iff.mp raised
     exact ⟨rfl, ScoreKept.refl index _⟩
 
-/-- From Altair, a pass over deposits keeps each validator and the score at its position.
-
-A pass over deposits to other keys raises no balance at that position. -/
-private theorem credited_passPendingDeposits {config : Config} {checks : SignatureChecks}
-    {stop : PendingDeposit → Bool} {nextEpoch : Epoch} {available : Gwei} {index : Nat}
-    (altair : .altair ≤ fork) :
-    ∀ {deposits : List PendingDeposit} {state : BeaconState preset fork} {processed : Gwei}
-      {count : Nat} {postponed : Array PendingDeposit} {pass} {validator : Validator},
-      passPendingDeposits config checks stop nextEpoch available state processed count postponed
-        deposits = .ok pass →
-      state.validators.data[index]? = some validator →
-      Credited (∀ deposit ∈ deposits, deposit.pubkey ≠ validator.pubkey) index state pass.1.state
-  | [], _, _, _, _, _, _, computed, _ => by
-    simp only [passPendingDeposits, pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    exact Credited.refl index _
-  | deposit :: rest, state, processed, count, postponed, pass, validator, computed, found => by
-    -- A credited deposit keeps the validator at the position, for the rest of the pass.
-    have next {middle : BeaconState preset fork}
-        (credited : applyPendingDeposit config checks state deposit = .ok middle)
-        {final : BeaconState preset fork} :
-        (∀ {now : Validator}, middle.validators.data[index]? = some now →
-          Credited (∀ deposit ∈ rest, deposit.pubkey ≠ now.pubkey) index middle final) →
-        Credited (∀ d ∈ deposit :: rest, d.pubkey ≠ validator.pubkey) index state final := by
-      intro later
-      have step := credited_applyPendingDeposit altair credited found
-      obtain ⟨now, atNow, same, -, -, -⟩ := step.1 index validator found
-      refine (step.trans (later atNow)).mono fun unnamed => ⟨unnamed deposit List.mem_cons_self,
-        fun d member => ?_⟩
-      rw [same]
-      exact unnamed d (List.mem_cons_of_mem _ member)
-    unfold passPendingDeposits at computed
-    simp only [bind, Except.bind, pure, Except.pure] at computed
-    split at computed
-    · cases computed
-      exact Credited.refl index _
-    split at computed
-    · cases computed
-    split at computed
-    · split at computed
-      · cases computed
-      rename_i credited
-      split at computed
-      · cases computed
-      cases computed
-      exact next credited fun kept =>
-        credited_passPendingDeposits altair (deposits := rest) ‹_› kept
-    split at computed
-    · split at computed
-      · cases computed
-      cases computed
-      exact (credited_passPendingDeposits altair (deposits := rest) ‹_› found).mono
-        fun unnamed d member => unnamed d (List.mem_cons_of_mem _ member)
-    split at computed
-    · cases computed
-    split at computed
-    · cases computed
-      exact Credited.refl index _
-    split at computed
-    · cases computed
-    rename_i credited
-    split at computed
-    · cases computed
-    cases computed
-    exact next credited fun kept => credited_passPendingDeposits altair (deposits := rest) ‹_› kept
-
 /-- From Electra, deposits keep each validator, the consolidations and the score at a position.
 
 Deposits to other keys than that of the validator there raise no balance at that position. -/
@@ -621,12 +555,22 @@ private theorem credited_processPendingDeposits {electra : .pectra ≤ fork}
     Credited (∀ deposit ∈ (state.pendingDeposits electra).data,
       deposit.pubkey ≠ validator.pubkey) index state after := by
   have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
-  unfold processPendingDeposits at computed
-  simp only [bind, Except.bind, pure, Except.pure] at computed
-  repeat' (split at computed <;> try cases computed)
-  all_goals
-    exact (credited_passPendingDeposits altair ‹_› found).mono
-      fun unnamed deposit member => unnamed deposit (by simpa using member)
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied computed
+  -- Each deposit applied comes from the queue, so its key is not that of the validator.
+  refine (foldlM_ok_invariant_of_mem (fun now => Credited
+      (∀ deposit ∈ (state.pendingDeposits electra).data, deposit.pubkey ≠ validator.pubkey)
+      index state now)
+    (fun _ deposit _ member prior credited => ?_) (Credited.refl index _) run.applies :)
+  -- The validator at the position keeps its key up to this deposit.
+  obtain ⟨now, atNow, same, -⟩ := prior.1 index validator found
+  refine (prior.trans (credited_applyPendingDeposit altair credited atNow)).mono
+    fun unnamed => ⟨unnamed, ?_⟩
+  rw [same]
+  -- The deposit is in the prefix that the epoch reads, at the front of the queue.
+  have queued : deposit ∈ (state.pendingDeposits electra).data.toList := by
+    rw [run.split]
+    exact List.mem_append_left _ (run.appliedSublist.subset member)
+  exact unnamed deposit (by simpa using queued)
 
 /-- From Electra, the pending deposits raise no balance of a validator whose key none carries.
 
@@ -724,14 +668,13 @@ def SameBalancesRegistryScores (state after : BeaconState preset fork) : Prop :=
 They also keep the scores. -/
 theorem sameBalancesRegistryScores_tail (altair : .altair ≤ fork)
     (trace : EpochTrace (EpochStage.action config checks)
-      [.slashingsReset, .randaoReset, .history, .participation, .syncCommittees,
-        .proposerLookahead, .ptcWindow] state after) :
+      (EpochStage.stagesAfter .effectiveBalances) state after) :
     SameBalancesRegistryScores state after := by
   refine trace.transport SameBalancesRegistryScores (fun _ => ⟨rfl, rfl, rfl⟩)
     (fun one two => ⟨two.1.trans one.1, two.2.1.trans one.2.1, two.2.2.trans one.2.2⟩)
     fun k member a b ok => ?_
   have edge := EpochStage.action_cases.mp ok
-  cases k <;> simp only [EpochStage.Edge] at edge <;> try (simp at member; done)
+  cases k <;> simp only [EpochStage.Edge] at edge <;> try exact absurd member (by decide)
   case slashingsReset =>
     obtain ⟨_, _, _, _, rfl⟩ := processSlashingsReset_eq edge
     exact ⟨rfl, rfl, rfl⟩
@@ -773,6 +716,19 @@ theorem sameBalancesRegistryScores_tail (altair : .altair ≤ fork)
       exact ⟨rfl, rfl, rfl⟩
     · subst edge
       exact ⟨rfl, rfl, rfl⟩
+
+/-- The stages between the builder payments and the effective balances keep the balances.
+
+They also keep the registry and the scores.
+
+No stage runs between those two today. -/
+theorem sameBalancesRegistryScores_between
+    (trace : EpochTrace (EpochStage.action config checks)
+      (EpochStage.stagesBetween .payments .effectiveBalances) state after) :
+    SameBalancesRegistryScores state after :=
+  trace.transport SameBalancesRegistryScores (fun _ => ⟨rfl, rfl, rfl⟩)
+    (fun one two => ⟨two.1.trans one.1, two.2.1.trans one.2.1, two.2.2.trans one.2.2⟩)
+    fun k member _ _ _ => by cases k <;> exact absurd member (by decide)
 
 /-- The update of the effective balances keeps the scores. -/
 private theorem processEffectiveBalanceUpdates_scores
@@ -854,10 +810,12 @@ private theorem processEpochAltair_walk {altair : .altair ≤ fork}
           -- Every step after the rewards keeps the inactivity score at the position.
           ScoreKept index rewarded after := by
   rw [processEpochAltair_eq_run] at computed
-  obtain ⟨justified, scored, rewarded, registered, slashed, reset, deposited, consolidated, settled,
-    updated, justifiedOk, scoredOk, rewardedOk, registeredOk, slashedOk, resetOk, depositedOk,
-    consolidatedOk, settledOk, updatedOk, trace⟩ :=
-    (EpochTrace.run_ok_iff.mp computed).through_effectiveBalances
+  obtain ⟨run⟩ := (EpochTrace.run_ok_iff.mp computed).through_payments
+  match run with
+  | { justified, justifiedOk, scored, scoredOk, rewarded, rewardedOk, registered,
+      registeredOk, slashed, slashedOk, reset, resetOk, deposited, depositedOk, consolidated,
+      consolidatedOk, paid, paidOk, settled, settledOk := between, updated, updatedOk,
+      laterOk := trace, .. } => ?_
   have justifiedEq : processJustificationAndFinalization state = .ok justified :=
     EpochStage.action_cases.mp justifiedOk
   have scoredEq := EpochStage.action_cases.mp scoredOk
@@ -941,16 +899,19 @@ private theorem processEpochAltair_walk {altair : .altair ≤ fork}
     · subst edge
       exact ⟨rfl, fun _ => BalanceNotRaised.refl index _, rfl⟩
   -- The builder payments keep the balances, the registry and the scores.
+  --
+  -- So do the stages after them and before the update.
   have settledSame : settled.validators = consolidated.validators ∧
       settled.balances = consolidated.balances ∧
       settled.inactivityScores = consolidated.inactivityScores := by
-    have edge := EpochStage.action_cases.mp settledOk
+    have edge := EpochStage.action_cases.mp paidOk
+    have later := sameBalancesRegistryScores_between between
     simp only [EpochStage.Edge] at edge
     split at edge
     · have frame := processBuilderPendingPayments_eq edge
-      exact ⟨by rw [frame], by rw [frame], by rw [frame]⟩
+      exact ⟨by rw [later.2.1, frame], by rw [later.1, frame], by rw [later.2.2, frame]⟩
     · subst edge
-      exact ⟨rfl, rfl, rfl⟩
+      exact ⟨later.2.1, later.1, later.2.2⟩
   -- The update of the effective balances reads the balance reached at that point.
   have tail := sameBalancesRegistryScores_tail altair trace
   refine ⟨justified, scored, rewarded, settled, updated, justifiedEq, justifiedSame.1,

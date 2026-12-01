@@ -5,8 +5,8 @@ from typing import Any, Literal, overload
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
-from ethlib.errors import RlpError as RlpError
-from ethlib.serialization.rlp._types import Item as Item
+from ethlib.errors import RlpError
+from ethlib.serialization.rlp._types import Item
 
 
 def encode(item: bytes | list[Any]) -> bytes:

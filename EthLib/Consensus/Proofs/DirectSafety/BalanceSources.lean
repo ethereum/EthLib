@@ -209,8 +209,8 @@ theorem initial_slashing_bounds {fork : Fork} (s t : BeaconState preset fork)
     dsimp only at firstCredits firstDebits secondCredits secondDebits ⊢
     omega
   have finalBalance : t.balances = run.last.balances := by
-    rw [final, SlashValidatorRun.result]
-    split <;> rfl
+    obtain ⟨writes, written⟩ := run.result_writes
+    rw [final, written]
   simpa only [balanceDebits, balanceCredits, actualBalanceAt, finalBalance, markedBalance,
     UInt64.toNat_div, exitFacts.2] using bound
 

@@ -3,7 +3,7 @@
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
-from ethlib.errors import SnappyError as SnappyError
+from ethlib.errors import SnappyError
 
 
 def decompress(block: bytes) -> bytes:

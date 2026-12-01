@@ -94,7 +94,7 @@ private theorem BalanceDown.foldlM {index : Nat} {α ε : Type}
     {step : BeaconState preset fork → α → Except ε (BeaconState preset fork)}
     (each : ∀ s x t, step s x = .ok t → BalanceDown index s t) {items : List α}
     (computed : items.foldlM step state = .ok after) : BalanceDown index state after :=
-  (foldlM_ok_steps (BalanceDown index) (BalanceDown.refl index) BalanceDown.trans each computed).1
+  foldlM_ok_rel (BalanceDown index) (BalanceDown.refl index) BalanceDown.trans each computed
 
 /-- Lowering a balance keeps every balance from rising. -/
 private theorem down_decreaseBalance {position : ValidatorIndex} {delta : Gwei}
@@ -308,7 +308,7 @@ private theorem BlockFixed.foldlM {α ε : Type}
     {step : BeaconState preset fork → α → Except ε (BeaconState preset fork)}
     (each : ∀ s x t, step s x = .ok t → BlockFixed s t) {items : List α}
     (computed : items.foldlM step state = .ok after) : BlockFixed state after :=
-  (foldlM_ok_steps BlockFixed BlockFixed.refl BlockFixed.trans each computed).1
+  foldlM_ok_rel BlockFixed BlockFixed.refl BlockFixed.trans each computed
 
 /-- A step writes a score only as a zero: each score after it was there before, or is zero. -/
 private def ScoreZero (state after : BeaconState preset fork) : Prop :=
@@ -360,7 +360,7 @@ private theorem FixedZ.foldlM {α ε : Type}
     {step : BeaconState preset fork → α → Except ε (BeaconState preset fork)}
     (each : ∀ s x t, step s x = .ok t → FixedZ s t) {items : List α}
     (computed : items.foldlM step state = .ok after) : FixedZ state after :=
-  (foldlM_ok_steps FixedZ FixedZ.refl FixedZ.trans each computed).1
+  foldlM_ok_rel FixedZ FixedZ.refl FixedZ.trans each computed
 
 /-- A write to a validator keeps the fields. -/
 private theorem fixed_setValidator {index : ValidatorIndex} {validator : Validator}
@@ -402,11 +402,9 @@ private theorem fixed_slashValidator {slashedIndex : ValidatorIndex}
     FixedZ state after := by
   obtain ⟨run, done⟩ := slashValidator_ok computed
   have cancelled : FixedZ run.last after := by
-    subst done
-    unfold SlashValidatorRun.result
-    split
-    · exact FixedZ.of_eq
-    · exact FixedZ.refl _
+    obtain ⟨writes, written⟩ := run.result_writes
+    rw [done, written]
+    exact FixedZ.of_eq
   refine (fixed_initiateValidatorExit run.exitedOk).trans <|
     ((fixed_setValidator run.markedOk).trans ?_).trans <|
     (fixed_decreaseBalance run.loweredOk).trans <|
@@ -492,14 +490,13 @@ private theorem fixed_slashIfSlashable {step next : BeaconState preset fork × B
     {index : ValidatorIndex} (computed : slashIfSlashable config step index = .ok next) :
     FixedZ step.1 next.1 := by
   obtain ⟨state, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, slashed, rfl⟩ := computed
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps computed
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    have slashed := run.nextOk slashable
     exact fixed_slashValidator slashed
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ FixedZ.refl _
+  · exact FixedZ.refl _
 
 /-- An attestation keeps the fields. -/
 private theorem fixed_processAttestation {attestation : Attestation preset fork}
@@ -694,13 +691,11 @@ private theorem down_slashValidator {slashedIndex proposer : ValidatorIndex}
     (read : getBeaconProposerIndex after = .ok proposer) {index : Nat}
     (other : proposer.toNat ≠ index) : BalanceDown index state after := by
   obtain ⟨run, done⟩ := slashValidator_ok computed
+  obtain ⟨writes, written⟩ := run.result_writes
   -- The proposer read in the slashing is the one after it, since the rest keeps it.
   have cancelled : Steady run.last after := by
-    subst done
-    unfold SlashValidatorRun.result
-    split
-    · exact Steady.of_validators BlockFixed.of_eq rfl
-    · exact Steady.refl _
+    rw [done, written]
+    exact Steady.of_validators BlockFixed.of_eq rfl
   have same : run.proposer = proposer := by
     rw [Steady.proposer apart cancelled, getBeaconProposerIndex_increaseBalance run.lastOk,
       getBeaconProposerIndex_increaseBalance run.raisedOk, run.proposerOk] at read
@@ -712,9 +707,8 @@ private theorem down_slashValidator {slashedIndex proposer : ValidatorIndex}
     ((down_setValidator run.markedOk index).trans (BalanceDown.of_balances rfl)).trans <|
     (down_decreaseBalance run.loweredOk index).trans <|
     (down_increaseBalance run.raisedOk other).trans <| (down_increaseBalance lastOk other).trans ?_
-  subst done
-  unfold SlashValidatorRun.result
-  split <;> exact BalanceDown.of_balances rfl
+  rw [done, written]
+  exact BalanceDown.of_balances rfl
 
 /-- A slashing with no whistleblower keeps a balance other than the proposer's from rising. -/
 private theorem kept_slashValidator {slashedIndex proposer : ValidatorIndex}
@@ -733,8 +727,7 @@ private theorem kept_processProposerSlashing {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks state slashing = .ok after)
     (read : getBeaconProposerIndex state = .ok proposer) {index : Nat}
     (other : proposer.toNat ≠ index) : Kept index state after := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := computed
+  have slashed := slashValidator_of_processProposerSlashing computed
   exact kept_slashValidator apart slashed read other
 
 /-- An attester slashing raises no balance other than the proposer's. -/
@@ -744,21 +737,18 @@ private theorem kept_processAttesterSlashing {slashing : AttesterSlashing preset
     (computed : processAttesterSlashing config checks state slashing = .ok after)
     (read : getBeaconProposerIndex state = .ok proposer) {index : Nat}
     (other : proposer.toNat ≠ index) : Kept index state after := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := computed
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing computed
   refine foldlM_ok_invariant (fun step => Kept index state step.1) (fun step _ next held ok => ?_)
     (show Kept index state (state, false).1 from Kept.refl index state) folded
   obtain ⟨middle, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, slashed, rfl⟩ := ok
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    have slashed := run.nextOk slashable
     exact held.trans (kept_slashValidator apart slashed
       ((Steady.proposer apart held.2.1).trans read) other)
-  · simp only [pure, Except.pure, Except.ok.injEq] at ok
-    exact ok ▸ held
+  · exact held
 
 /-- An attestation raises no balance other than the proposer's. -/
 private theorem kept_processAttestation {attestation : Attestation preset fork}
@@ -933,7 +923,7 @@ private theorem kept_foldlM {index : Nat} {α ε : Type}
     {step : BeaconState preset fork → α → Except ε (BeaconState preset fork)}
     (each : ∀ s x t, step s x = .ok t → Kept index s t) {items : List α}
     (computed : items.foldlM step state = .ok after) : Kept index state after :=
-  (foldlM_ok_steps (Kept index) (Kept.refl index) Kept.trans each computed).1
+  foldlM_ok_rel (Kept index) (Kept.refl index) Kept.trans each computed
 
 /-- The requests of the execution layer keep a balance from rising. -/
 private theorem kept_processExecutionRequests {body : BeaconBlockBody preset fork}
@@ -1458,17 +1448,14 @@ theorem balance_lt_size_processBlock
 private theorem fixed_processProposerSlashing {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     FixedZ state after := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := computed
+  have slashed := slashValidator_of_processProposerSlashing computed
   exact fixed_slashValidator slashed
 
 /-- An attester slashing keeps the fields. -/
 private theorem fixed_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks state slashing = .ok after) :
     FixedZ state after := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := computed
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing computed
   exact foldlM_ok_invariant (fun step => FixedZ state step.1)
     (fun _ _ _ held ok => held.trans (fixed_slashIfSlashable ok))
     (show FixedZ state (state, false).1 from FixedZ.refl state) folded
@@ -1574,28 +1561,24 @@ theorem scoreKept_processBlock {block : BeaconBlock preset fork}
 private theorem steady_processProposerSlashing {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     Steady state after := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := computed
+  have slashed := slashValidator_of_processProposerSlashing computed
   exact steady_slashValidator slashed
 
 /-- An attester slashing keeps what the proposer of the slot reads. -/
 private theorem steady_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks state slashing = .ok after) :
     Steady state after := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := computed
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing computed
   refine foldlM_ok_invariant (fun step => Steady state step.1) (fun step _ next held ok => ?_)
     (show Steady state (state, false).1 from Steady.refl state) folded
   obtain ⟨middle, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, slashed, rfl⟩ := ok
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    have slashed := run.nextOk slashable
     exact held.trans (steady_slashValidator slashed)
-  · simp only [pure, Except.pure, Except.ok.injEq] at ok
-    exact ok ▸ held
+  · exact held
 
 /-- An attestation keeps what the proposer of the slot reads. -/
 private theorem steady_processAttestation {attestation : Attestation preset fork}
@@ -1630,12 +1613,12 @@ theorem processOperations_proposer
         rw [processPayloadAttestation_eq ok]
         exact Steady.refl _) computed
   have steady : Steady state after :=
-    (foldlM_ok_steps Steady Steady.refl Steady.trans
-      (fun _ _ _ ok => steady_processProposerSlashing ok) proposersOk).1.trans <|
-    (foldlM_ok_steps Steady Steady.refl Steady.trans
-      (fun _ _ _ ok => steady_processAttesterSlashing ok) attestersOk).1.trans <|
-    (foldlM_ok_steps Steady Steady.refl Steady.trans
-      (fun _ _ _ ok => steady_processAttestation ok) attestedOk).1.trans rest
+    (foldlM_ok_rel Steady Steady.refl Steady.trans
+      (fun _ _ _ ok => steady_processProposerSlashing ok) proposersOk).trans <|
+    (foldlM_ok_rel Steady Steady.refl Steady.trans
+      (fun _ _ _ ok => steady_processAttesterSlashing ok) attestersOk).trans <|
+    (foldlM_ok_rel Steady Steady.refl Steady.trans
+      (fun _ _ _ ok => steady_processAttestation ok) attestedOk).trans rest
   exact ⟨Steady.proposer apart steady, steady.1.2.2⟩
 
 /-- The steps of a block before its operations end at a state whose proposer is that of the block.
