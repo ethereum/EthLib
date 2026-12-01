@@ -2270,6 +2270,15 @@ touched pectra EthLib.Consensus.BuilderApi.Registry.insert
 touched fusaka EthLib.Consensus.BuilderApi.Registry.insert
 touched glamsterdam EthLib.Consensus.BuilderApi.Registry.insert
 touched hegota EthLib.Consensus.BuilderApi.Registry.insert
+touched phase0 EthLib.Consensus.BuilderApi.afterScheme
+touched altair EthLib.Consensus.BuilderApi.afterScheme
+touched bellatrix EthLib.Consensus.BuilderApi.afterScheme
+touched shapella EthLib.Consensus.BuilderApi.afterScheme
+touched dencun EthLib.Consensus.BuilderApi.afterScheme
+touched pectra EthLib.Consensus.BuilderApi.afterScheme
+touched fusaka EthLib.Consensus.BuilderApi.afterScheme
+touched glamsterdam EthLib.Consensus.BuilderApi.afterScheme
+touched hegota EthLib.Consensus.BuilderApi.afterScheme
 touched phase0 EthLib.Consensus.BuilderApi.agreedData
 touched altair EthLib.Consensus.BuilderApi.agreedData
 touched bellatrix EthLib.Consensus.BuilderApi.agreedData
