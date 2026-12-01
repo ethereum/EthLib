@@ -164,19 +164,12 @@ theorem getAncestor_of_agree {node ancestor : ForkChoiceNode} {slot : Slot}
       second.blocks[visited.root]? = first.blocks[visited.root]?)
     (walk : first.getAncestor node slot = .ok ancestor) :
     second.getAncestor node slot = .ok ancestor := by
-  induction node using getAncestor.induct (store := first) (slot := slot) with
-  | case1 node found =>
-    simpa [found] using getAncestor_ok_cases walk
-  | case2 node block found le =>
-    rw [getAncestor_of_le found le] at walk
-    cases walk
+  induction walk using getAncestor_ok_induction with
+  | stop node block found le =>
     have h := agree slot _ (UInt64.le_refl _) (getAncestor_of_le found le)
     rw [found] at h
     exact getAncestor_of_le h le
-  | case3 node block found above parentFound =>
-    simpa [found, above, parentFound] using getAncestor_ok_cases walk
-  | case4 node block found above parent parentFound lower ih =>
-    rw [getAncestor_step found above parentFound lower] at walk
+  | step node ancestor block parent found above parentFound lower walk ih =>
     have nodeAgree := agree _ node (UInt64.le_of_lt (UInt64.not_le.mp above))
       (getAncestor_of_le found (UInt64.le_refl _))
     have parentAgree : second.blocks[block.parentRoot]? = first.blocks[block.parentRoot]? := by
@@ -191,7 +184,7 @@ theorem getAncestor_of_agree {node ancestor : ForkChoiceNode} {slot : Slot}
     rw [found] at nodeAgree
     rw [parentFound] at parentAgree'
     rw [getAncestor_step nodeAgree above parentAgree' lower]
-    apply ih _ walk
+    apply ih _
     intro later visited hle hw
     by_cases hb : block.slot ≤ later
     · rw [getAncestor_of_le parentFound (UInt64.le_trans (UInt64.le_of_lt lower) hb)] at hw
@@ -199,8 +192,6 @@ theorem getAncestor_of_agree {node ancestor : ForkChoiceNode} {slot : Slot}
       exact parentAgree
     · rw [← getAncestor_step found hb parentFound lower] at hw
       exact agree later visited hle hw
-  | case5 node block found above parent parentFound notLower =>
-    simpa [found, above, parentFound, notLower] using getAncestor_ok_cases walk
 
 /-- A walk to an ancestor carries over to a store that holds a block at each root it visits.
 

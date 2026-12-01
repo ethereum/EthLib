@@ -14,12 +14,16 @@ Not yet released.
   Public readers, which rewrite with them instead of unfolding `epochIfLast` or splitting on `epochIfLast_cases`:
   `hysteresis_of_advanceSlot`, `advanceSlotAcross_of_same_epoch`, `voterEpoch_advanceSlot`, `leakEpoch_advanceSlot`, `advanceSlot_quiet`, `advanceSlot_justifies`, `advanceSlot_total_of_last`, `advanceSlot_flagsKept`, `advanceSlot_exists_ok` and `Store.ForwardReachableWith.countedRun_enoughStake`.
 
+- In Lean, `EthLib.Consensus.Store.getAncestor_ok_induction` (`Consensus/Proofs/ForkChoice/Store.lean`) is an eliminator over successful ancestor walks, with only the two successful steps as cases.
+  The eight inductions over a successful walk in `Store.lean`, `Ghost.lean`, `SharedAncestry.lean` and `BlockRuns.lean` now use it.
+
 - In Lean, `EthLib.Consensus.Store.updateUnrealizedCheckpoints_eq` (`Consensus/Proofs/ForkChoice/Handlers.lean`) states the store after an update of the unrealized checkpoints as one record update.
   Each unrealized checkpoint is the given one when its epoch is greater than the store's, else the store's; every other field stays.
   `EthLib.Consensus.Store.updateCheckpoints_eq` moves unchanged from `Consensus/Proofs/ForkChoice/Checkpoints.lean` to the same module, beside it.
 
 - In Lean, `EthLib.Consensus.Store.getAncestor_ok_cases` (`Consensus/Proofs/ForkChoice/Store.lean`) shows that a successful ancestor walk starts at a known block.
-  That block is at or below the slot, or has a known parent at a lower slot.
+  That block is at or below the slot, or it is above the slot with a known parent at a lower slot.
+  In that second case, the walk from the parent's node reaches the same ancestor.
 
 - In Lean, `EthLib.Execution.Evm.haltWithOutput_eq_ok` (`Execution/Proofs/Evm/Instructions/Return.lean`) identifies the two stack pops, the memory charge and the frame returned by a successful halt with output.
   `EthLib.Execution.Evm.revertStep_eq_ok` in the same module identifies the successful RETURN frame on which REVERT sets the revert error.
