@@ -175,20 +175,15 @@ private theorem Kept.attesterSlashing {slashing : AttesterSlashing preset fork}
 private theorem Kept.exitChurn {electra : .pectra ≤ fork} {balance : Gwei} {epoch : Epoch}
     (ok : computeExitEpochAndUpdateChurn config s electra balance = .ok (t, epoch)) :
     Kept s t := by
-  simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, ok⟩ := ok
-  cases ok
+  -- The result is a pair, so the equation is taken apart by its components.
+  obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps ok
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem Kept.consolidationChurn {electra : .pectra ≤ fork} {balance : Gwei}
     {epoch : Epoch}
     (ok : computeConsolidationEpochAndUpdateChurn config s electra balance = .ok (t, epoch)) :
     Kept s t := by
-  simp only [computeConsolidationEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, ok⟩ := ok
-  cases ok
+  obtain ⟨_, ⟨⟩⟩ := computeConsolidationEpochAndUpdateChurn_steps ok
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem Kept.partialWithdrawal {electra : .pectra ≤ fork} {index : ValidatorIndex}

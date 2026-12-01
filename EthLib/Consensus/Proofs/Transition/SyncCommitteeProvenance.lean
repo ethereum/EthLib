@@ -204,10 +204,8 @@ private theorem requestPartialWithdrawal {electra : .pectra ≤ fork} {index : V
   split at ok
   · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at ok
     obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := ok
-    simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at churned
-    obtain ⟨_, _, _, _, _, _, churned⟩ := churned
-    cases churned
+    -- The result is a pair, so the equation is taken apart by its components.
+    obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
     exact ⟨rfl, rfl, rfl⟩
   · cases ok; exact .refl _
 

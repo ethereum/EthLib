@@ -256,8 +256,9 @@ private theorem computeExitEpochAndUpdateChurn_kept {config : Config} {electra :
       else state.exitBalanceToConsume electra) = available at spent availableLe
   have placed := UInt64.le_iff_toNat_le.mp placed
   refine ⟨epoch, left, ?_, ?_, ?_⟩
-  · simp only [computeExitEpochAndUpdateChurn, firstOk, churnOk, queueOk, liftArith,
-      Except.mapError, bind, Except.bind, pure, Except.pure]
+  · exact computeExitEpochAndUpdateChurn_eq_result
+      { firstEpoch, firstEpochOk := firstOk, perEpochChurn := churn, perEpochChurnOk := churnOk,
+        epoch, left, placed := queueOk }
   · rcases last with same | below
     · rw [same]
       have := Nat.zero_le (amount.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat)

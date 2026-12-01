@@ -1012,9 +1012,8 @@ private theorem partialsSame_initiateValidatorExit {index : ValidatorIndex}
   refine PartialsSame.trans ?_ (.of_frame fun e => departureQueues_setValidator e set)
   unfold exitQueue at queue
   split at queue
-  · simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq, Prod.mk.injEq] at queue
-    obtain ⟨_, _, _, _, _, _, rfl, _⟩ := queue
+  · -- The result is a pair, so the equation is taken apart by its components.
+    obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps queue
     exact fun _ => rfl
   · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at queue
     obtain ⟨_, _, rfl, _⟩ := queue
@@ -1239,20 +1238,13 @@ private theorem partialWithdrawal_queueAppend {fork : Fork} {s t : BeaconState p
     obtain ⟨⟨queued, epoch⟩, called, withdrawable, delayed, pending, appended, rfl⟩ := ok
     have queue : queued.pendingPartialWithdrawals electra =
         s.pendingPartialWithdrawals electra := by
-      unfold computeExitEpochAndUpdateChurn at called
-      simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at called
-      obtain ⟨_, _, _, _, _, _, rfl, _⟩ := called
+      obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps called
       rfl
     have late : getCurrentEpoch s < withdrawable := by
-      obtain ⟨first, firstOk⟩ : ∃ first,
-          computeActivationExitEpoch preset (getCurrentEpoch s) = .ok first := by
-        unfold computeExitEpochAndUpdateChurn at called
-        simp only [bind_ok_iff] at called
-        obtain ⟨first, firstOk, _⟩ := called
-        exact ⟨first, by simpa only [liftArith, mapError_ok_iff] using firstOk⟩
+      obtain ⟨run, -⟩ := computeExitEpochAndUpdateChurn_steps called
       have placed := UInt64.le_iff_toNat_le.mp
-        (computeExitEpochAndUpdateChurn_first firstOk called).1
-      have starts := (computeActivationExitEpoch_ok_iff.mp firstOk).2
+        (computeExitEpochAndUpdateChurn_first run.firstEpochOk called).1
+      have starts := (computeActivationExitEpoch_ok_iff.mp run.firstEpochOk).2
       have sum := (Uint64.addChecked_ok_iff.mp (mapError_ok_iff.mp delayed)).2
       dsimp only at sum
       simp only [UInt64.lt_iff_toNat_lt]

@@ -65,9 +65,8 @@ theorem builderFrame_initiateValidatorExit {index : ValidatorIndex}
   refine BuilderFrame.trans ?_ (builderFrame_setValidator set)
   unfold exitQueue at queue
   split at queue
-  · simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq, Prod.mk.injEq] at queue
-    obtain ⟨_, _, _, _, _, _, rfl, _⟩ := queue
+  · -- The result is a pair, so the equation is taken apart by its components.
+    obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps queue
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at queue
     obtain ⟨_, _, rfl, _⟩ := queue

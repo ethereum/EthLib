@@ -70,9 +70,8 @@ private theorem consolidationKept_exitQueue {config : Config} {s t : BeaconState
     ConsolidationKept s t := by
   unfold exitQueue at ok
   split at ok
-  · simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq, Prod.mk.injEq] at ok
-    obtain ⟨_, _, _, _, _, _, rfl, _⟩ := ok
+  · -- The result is a pair, so the equation is taken apart by its components.
+    obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps ok
     rfl
   · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at ok
     obtain ⟨_, _, rfl, _⟩ := ok

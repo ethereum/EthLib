@@ -431,9 +431,8 @@ theorem frame_exitQueue {exitBalance : Gwei} {exitEpoch : Epoch}
   unfold exitQueue at computed
   have sizes : SameSizes state after := ⟨by rw [validators], by rw [balances]⟩
   split at computed
-  · simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq, Prod.mk.injEq] at computed
-    obtain ⟨_, _, _, _, _, _, rfl, _⟩ := computed
+  · -- The result is a pair, so the equation is taken apart by its components.
+    obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps computed
     exact ⟨EpochFrame.of_validators sizes validators, .of_eq rfl rfl⟩
   · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at computed
     obtain ⟨_, _, rfl, _⟩ := computed
@@ -977,10 +976,7 @@ theorem frame_computeExitEpochAndUpdateChurn {electra : .pectra ≤ fork} {exitB
     (computed :
       computeExitEpochAndUpdateChurn config state electra exitBalance = .ok (after, epoch)) :
     BlockFrame state after := by
-  simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, computed⟩ := computed
-  cases computed
+  obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps computed
   exact BlockFrame.of_validators ⟨rfl, rfl⟩
 
 theorem frame_computeConsolidationEpochAndUpdateChurn {electra : .pectra ≤ fork} {balance : Gwei}
@@ -988,10 +984,7 @@ theorem frame_computeConsolidationEpochAndUpdateChurn {electra : .pectra ≤ for
     (computed :
       computeConsolidationEpochAndUpdateChurn config state electra balance = .ok (after, epoch)) :
     BlockFrame state after := by
-  simp only [computeConsolidationEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, computed⟩ := computed
-  cases computed
+  obtain ⟨_, ⟨⟩⟩ := computeConsolidationEpochAndUpdateChurn_steps computed
   exact BlockFrame.of_validators ⟨rfl, rfl⟩
 
 /-! ### Relations through the steps of a block

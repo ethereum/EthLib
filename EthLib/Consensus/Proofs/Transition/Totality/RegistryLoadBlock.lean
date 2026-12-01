@@ -155,10 +155,8 @@ private theorem loadKept_computeExitEpochAndUpdateChurn {electra : .pectra ≤ f
     (computed :
       computeExitEpochAndUpdateChurn config state electra exitBalance = .ok (after, epoch)) :
     LoadKept state after := by
-  simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, computed⟩ := computed
-  cases computed
+  -- The result is a pair, so the equation is taken apart by its components.
+  obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps computed
   exact LoadKept.of_validators
 
 /-- The churn of consolidations keeps the count. -/
@@ -167,10 +165,7 @@ private theorem loadKept_computeConsolidationEpochAndUpdateChurn {electra : .pec
     (computed :
       computeConsolidationEpochAndUpdateChurn config state electra balance = .ok (after, epoch)) :
     LoadKept state after := by
-  simp only [computeConsolidationEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, computed⟩ := computed
-  cases computed
+  obtain ⟨_, ⟨⟩⟩ := computeConsolidationEpochAndUpdateChurn_steps computed
   exact LoadKept.of_validators
 
 /-- A partial withdrawal that a request queues keeps the count. -/

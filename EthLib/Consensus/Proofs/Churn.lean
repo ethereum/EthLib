@@ -436,6 +436,99 @@ theorem churnQuotient_ne_zero_of_depositChurnLimit {config : Config}
     obtain ⟨_, -, quotient, -⟩ := getBalanceChurnLimit_ok_iff.mp wholeOk
     exact quotient
 
+/-- From Electra: the values of an exit placed in the queue of exits. -/
+structure ExitChurnRun (config : Config) (state : BeaconState preset fork)
+    (electra : .pectra ≤ fork) (exitBalance : Gwei) where
+  /-- The first epoch at which an exit may leave. -/
+  firstEpoch : Epoch
+  /-- The first epoch is the current epoch plus one plus the seed lookahead. -/
+  firstEpochOk : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok firstEpoch
+  /-- The churn of exits of one epoch. -/
+  perEpochChurn : Gwei
+  /-- The churn of exits is the exit churn limit of the state. -/
+  perEpochChurnOk : exitChurnLimit config state = .ok perEpochChurn
+  /-- The epoch at which the exit leaves. -/
+  epoch : Epoch
+  /-- The churn left in that epoch. -/
+  left : Gwei
+  /-- The queue of exits places the balance at the epoch, with the churn left. -/
+  placed : churnQueue (state.earliestExitEpoch electra) firstEpoch perEpochChurn
+    (state.exitBalanceToConsume electra) exitBalance = .ok (epoch, left)
+
+/-- From Electra: the state with the churn of an exit spent, and the epoch of the exit. -/
+abbrev ExitChurnRun.result {config : Config} {state : BeaconState preset fork}
+    {electra : .pectra ≤ fork} {exitBalance : Gwei}
+    (run : ExitChurnRun config state electra exitBalance) : BeaconState preset fork × Epoch :=
+  ({ state with
+    exitBalanceToConsume := fun _ => run.left
+    earliestExitEpoch := fun _ => run.epoch }, run.epoch)
+
+/-- From Electra: an exit that succeeds returns the result of a run through the queue of exits.
+
+The run takes the first epoch and the churn of exits, and the queue places the exit. -/
+theorem computeExitEpochAndUpdateChurn_steps {config : Config}
+    {state : BeaconState preset fork} {electra : .pectra ≤ fork} {exitBalance : Gwei}
+    {out : BeaconState preset fork × Epoch}
+    (computed : computeExitEpochAndUpdateChurn config state electra exitBalance = .ok out) :
+    ∃ run : ExitChurnRun config state electra exitBalance, out = run.result := by
+  simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, liftArith, mapError_ok_iff, pure,
+    Except.pure, Except.ok.injEq] at computed
+  obtain ⟨firstEpoch, firstEpochOk, perEpochChurn, perEpochChurnOk, ⟨epoch, left⟩, placed,
+    rfl⟩ := computed
+  exact ⟨⟨firstEpoch, firstEpochOk, perEpochChurn, perEpochChurnOk, epoch, left, placed⟩, rfl⟩
+
+/-- From Electra: an exit succeeds, and returns the result of any run through the queue. -/
+theorem computeExitEpochAndUpdateChurn_eq_result {config : Config}
+    {state : BeaconState preset fork} {electra : .pectra ≤ fork} {exitBalance : Gwei}
+    (run : ExitChurnRun config state electra exitBalance) :
+    computeExitEpochAndUpdateChurn config state electra exitBalance = .ok run.result := by
+  simp only [computeExitEpochAndUpdateChurn, liftArith, Except.mapError, run.firstEpochOk,
+    run.perEpochChurnOk, run.placed, bind, Except.bind, pure, Except.pure]
+
+/-- From Electra: the values of a consolidation placed in the queue of consolidations. -/
+structure ConsolidationChurnRun (config : Config) (state : BeaconState preset fork)
+    (electra : .pectra ≤ fork) (consolidationBalance : Gwei) where
+  /-- The first epoch at which a consolidation may take effect. -/
+  firstEpoch : Epoch
+  /-- The first epoch is the current epoch plus one plus the seed lookahead. -/
+  firstEpochOk : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok firstEpoch
+  /-- The churn of consolidations of one epoch. -/
+  perEpochChurn : Gwei
+  /-- The churn of consolidations is the consolidation churn limit of the state. -/
+  perEpochChurnOk : getConsolidationChurnLimit config state = .ok perEpochChurn
+  /-- The epoch at which the consolidation takes effect. -/
+  epoch : Epoch
+  /-- The churn left in that epoch. -/
+  left : Gwei
+  /-- The queue of consolidations places the balance at the epoch, with the churn left. -/
+  placed : churnQueue (state.earliestConsolidationEpoch electra) firstEpoch perEpochChurn
+    (state.consolidationBalanceToConsume electra) consolidationBalance = .ok (epoch, left)
+
+/-- From Electra: the state with the churn of a consolidation spent, and its epoch. -/
+abbrev ConsolidationChurnRun.result {config : Config} {state : BeaconState preset fork}
+    {electra : .pectra ≤ fork} {consolidationBalance : Gwei}
+    (run : ConsolidationChurnRun config state electra consolidationBalance) :
+    BeaconState preset fork × Epoch :=
+  ({ state with
+    consolidationBalanceToConsume := fun _ => run.left
+    earliestConsolidationEpoch := fun _ => run.epoch }, run.epoch)
+
+/-- From Electra: a consolidation that succeeds returns the result of a run through its queue.
+
+The run takes the first epoch and the churn of consolidations, and the queue places the balance. -/
+theorem computeConsolidationEpochAndUpdateChurn_steps {config : Config}
+    {state : BeaconState preset fork} {electra : .pectra ≤ fork} {consolidationBalance : Gwei}
+    {out : BeaconState preset fork × Epoch}
+    (computed : computeConsolidationEpochAndUpdateChurn config state electra
+      consolidationBalance = .ok out) :
+    ∃ run : ConsolidationChurnRun config state electra consolidationBalance,
+      out = run.result := by
+  simp only [computeConsolidationEpochAndUpdateChurn, bind_ok_iff, liftArith, mapError_ok_iff,
+    pure, Except.pure, Except.ok.injEq] at computed
+  obtain ⟨firstEpoch, firstEpochOk, perEpochChurn, perEpochChurnOk, ⟨epoch, left⟩, placed,
+    rfl⟩ := computed
+  exact ⟨⟨firstEpoch, firstEpochOk, perEpochChurn, perEpochChurnOk, epoch, left, placed⟩, rfl⟩
+
 /-- The churn update of an exit records its epoch as the earliest open one. -/
 theorem computeExitEpochAndUpdateChurn_earliest {config : Config}
     {state after : BeaconState preset fork} {electra : .pectra ≤ fork} {exitBalance : Gwei}
@@ -444,11 +537,8 @@ theorem computeExitEpochAndUpdateChurn_earliest {config : Config}
       computeExitEpochAndUpdateChurn config state electra exitBalance = .ok (after, epoch)) :
     after.earliestExitEpoch electra = epoch ∧ after.validators = state.validators ∧
       after.balances = state.balances := by
-  simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, liftArith, mapError_ok_iff, pure,
-    Except.pure, Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, ⟨queued, left⟩, _, final⟩ := computed
-  simp only [Prod.mk.injEq] at final
-  obtain ⟨rfl, rfl⟩ := final
+  -- The result is a pair, so the equation is taken apart by its components.
+  obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps computed
   exact ⟨rfl, rfl, rfl⟩
 
 /-- The churn update of a consolidation records its epoch as the earliest open one. -/
@@ -459,11 +549,7 @@ theorem computeConsolidationEpochAndUpdateChurn_earliest {config : Config}
       computeConsolidationEpochAndUpdateChurn config state electra balance = .ok (after, epoch)) :
     after.earliestConsolidationEpoch electra = epoch ∧ after.validators = state.validators ∧
       after.balances = state.balances := by
-  simp only [computeConsolidationEpochAndUpdateChurn, bind_ok_iff, liftArith, mapError_ok_iff,
-    pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, ⟨queued, left⟩, _, final⟩ := computed
-  simp only [Prod.mk.injEq] at final
-  obtain ⟨rfl, rfl⟩ := final
+  obtain ⟨_, ⟨⟩⟩ := computeConsolidationEpochAndUpdateChurn_steps computed
   exact ⟨rfl, rfl, rfl⟩
 
 /-- An exit from Electra leaves no earlier than the first epoch an exit may take. -/
@@ -474,12 +560,10 @@ theorem computeExitEpochAndUpdateChurn_first {config : Config}
     (computed :
       computeExitEpochAndUpdateChurn config state electra exitBalance = .ok (after, epoch)) :
     firstEpoch ≤ epoch ∧ state.earliestExitEpoch electra ≤ epoch := by
-  simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, liftArith, mapError_ok_iff, first,
-    pure, Except.pure, Except.ok.injEq, exists_eq_left'] at computed
-  obtain ⟨_, _, ⟨queued, left⟩, queue, final⟩ := computed
-  simp only [Prod.mk.injEq] at final
-  obtain ⟨_, rfl⟩ := final
-  have placed := UInt64.le_iff_toNat_le.mp (churnQueue_spend queue).1
+  obtain ⟨run, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps computed
+  -- The first epoch of the run is the one given.
+  cases first.symm.trans run.firstEpochOk
+  have placed := UInt64.le_iff_toNat_le.mp (churnQueue_spend run.placed).1
   rw [UInt64.max_def] at placed
   split at placed <;> rename_i order <;> simp only [UInt64.le_iff_toNat_le] at order ⊢ <;>
     omega
@@ -494,12 +578,10 @@ theorem computeConsolidationEpochAndUpdateChurn_first {config : Config}
     (computed :
       computeConsolidationEpochAndUpdateChurn config state electra balance = .ok (after, epoch)) :
     firstEpoch ≤ epoch ∧ state.earliestConsolidationEpoch electra ≤ epoch := by
-  simp only [computeConsolidationEpochAndUpdateChurn, bind_ok_iff, liftArith, mapError_ok_iff,
-    first, pure, Except.pure, Except.ok.injEq, exists_eq_left'] at computed
-  obtain ⟨_, _, ⟨queued, left⟩, queue, final⟩ := computed
-  simp only [Prod.mk.injEq] at final
-  obtain ⟨_, rfl⟩ := final
-  have placed := UInt64.le_iff_toNat_le.mp (churnQueue_spend queue).1
+  obtain ⟨run, ⟨⟩⟩ := computeConsolidationEpochAndUpdateChurn_steps computed
+  -- The first epoch of the run is the one given.
+  cases first.symm.trans run.firstEpochOk
+  have placed := UInt64.le_iff_toNat_le.mp (churnQueue_spend run.placed).1
   rw [UInt64.max_def] at placed
   split at placed <;> rename_i order <;> simp only [UInt64.le_iff_toNat_le] at order ⊢ <;>
     omega

@@ -492,15 +492,11 @@ theorem exitQueue_lt {exitBalance : Gwei} {queued : BeaconState preset fork} {ex
   unfold exitQueue at computed
   split at computed
   · rename_i electra
-    cases first : computeActivationExitEpoch preset (getCurrentEpoch state) with
-    | error =>
-      simp [computeExitEpochAndUpdateChurn, first, liftArith, Except.mapError, bind,
-        Except.bind] at computed
-    | ok firstEpoch =>
-      have early :=
-        UInt64.le_iff_toNat_le.mp (computeExitEpochAndUpdateChurn_first first computed).1
-      have firstEq := (computeActivationExitEpoch_ok_iff.mp first).2
-      omega
+    obtain ⟨run, -⟩ := computeExitEpochAndUpdateChurn_steps computed
+    have early := UInt64.le_iff_toNat_le.mp
+      (computeExitEpochAndUpdateChurn_first run.firstEpochOk computed).1
+    have firstEq := (computeActivationExitEpoch_ok_iff.mp run.firstEpochOk).2
+    omega
   · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at computed
     obtain ⟨epoch, epochOk, -, rfl⟩ := computed
     simp only [exitQueueEpoch, bind_ok_iff, liftArith, mapError_ok_iff] at epochOk

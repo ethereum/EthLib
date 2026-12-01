@@ -244,10 +244,8 @@ private theorem partialWithdrawal {electra : .pectra ≤ fork} {index : Validato
   split at ok
   · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at ok
     obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := ok
-    simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at churned
-    obtain ⟨_, _, _, _, _, _, final⟩ := churned
-    cases final
+    -- The result is a pair, so the equation is taken apart by its components.
+    obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
     rfl
   · cases ok
     rfl
@@ -964,15 +962,11 @@ theorem queueConsolidation_queued {electra : .pectra ≤ fork}
   -- The churn places the exit no earlier than the first epoch an exit may take.
   have later : getCurrentEpoch state < run.epoch := by
     apply UInt64.lt_iff_toNat_lt.mpr
-    cases first : computeActivationExitEpoch preset (getCurrentEpoch state) with
-    | error =>
-      simp [computeConsolidationEpochAndUpdateChurn, first, liftArith, Except.mapError, bind,
-        Except.bind] at churnOk
-    | ok firstEpoch =>
-      have early := UInt64.le_iff_toNat_le.mp
-        (computeConsolidationEpochAndUpdateChurn_first first churnOk).1
-      have firstEq := (computeActivationExitEpoch_ok_iff.mp first).2
-      omega
+    obtain ⟨churnRun, -⟩ := computeConsolidationEpochAndUpdateChurn_steps churnOk
+    have early := UInt64.le_iff_toNat_le.mp
+      (computeConsolidationEpochAndUpdateChurn_first churnRun.firstEpochOk churnOk).1
+    have firstEq := (computeActivationExitEpoch_ok_iff.mp churnRun.firstEpochOk).2
+    omega
   refine ⟨_, run.written, run.epoch, run.withdrawal, churnOk, fun eq => ?_, later, sum,
     run.writtenOk, rfl, ?_⟩
   · have bound := run.withdrawal.toNat_lt
@@ -1369,14 +1363,10 @@ private theorem queue {electra : .pectra ≤ fork} {sourceIndex targetIndex : Va
   obtain ⟨churnEarliest, churnRegistry, -⟩ :=
     computeConsolidationEpochAndUpdateChurn_earliest churnOk
   -- The churn call opens no earlier than the queue, and no earlier than the first exit epoch.
-  obtain ⟨first, firstOk⟩ : ∃ first,
-      computeActivationExitEpoch preset (getCurrentEpoch state) = .ok first := by
-    simp only [computeConsolidationEpochAndUpdateChurn, bind_ok_iff, liftArith,
-      mapError_ok_iff] at churnOk
-    obtain ⟨first, firstOk, -⟩ := churnOk
-    exact ⟨first, firstOk⟩
-  obtain ⟨firstLe, earliestLe⟩ := computeConsolidationEpochAndUpdateChurn_first firstOk churnOk
-  have firstNat := (computeActivationExitEpoch_ok_iff.mp firstOk).2
+  obtain ⟨churnRun, -⟩ := computeConsolidationEpochAndUpdateChurn_steps churnOk
+  obtain ⟨firstLe, earliestLe⟩ :=
+    computeConsolidationEpochAndUpdateChurn_first churnRun.firstEpochOk churnOk
+  have firstNat := (computeActivationExitEpoch_ok_iff.mp churnRun.firstEpochOk).2
   have firstLeNat := UInt64.le_iff_toNat_le.mp firstLe
   have writtenKept := QueueKept.setValidator run.writtenOk
   have queueEq := writtenKept.queue
