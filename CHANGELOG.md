@@ -1471,10 +1471,10 @@ Not yet released.
   `EpochStage` derives `DecidableEq`, so `decide` checks which stages each part holds.
   `EpochTrace.cut_after` cuts the stages after a stage at a later stage, and `processEpoch_of_cut` joins the three parts into a successful epoch.
   `EpochTrace.through_payments` gives an `EpochPaymentsRun`, a named run with the state after each stage up to the builder payments.
-  `EpochStage.startsAt` gives the first fork that runs a stage, before which the stage keeps the state, and `EpochTrace.eq_of_lt_startsAt` and `EpochTrace.of_lt_startsAt` apply it to a trace.
+  `EpochStage.startsAt` gives the lower fork bound of a stage, before which the stage keeps the state, and `EpochTrace.eq_of_lt_startsAt` and `EpochTrace.of_lt_startsAt` apply it to a trace.
   `processEpoch_of_altair` says that from Altair the epoch transition is the one of Altair and later forks.
   The same file also adds `EpochStage.epochStages_eq_cut`, `EpochStage.stagesAfter_eq_cut`, `EpochStage.action_of_lt_startsAt`, `EpochTrace.cut`, `EpochTrace.snoc`, `EpochTrace.eq_of_forall_ok_self`, `EpochTrace.of_forall_ok_self` and `stagesBefore_payments`.
-  `EpochTrace.records` (`Transition/RegistryLifecycle.lean`) says that a trace of stages other than the six that write the records keeps them.
+  `EpochTrace.records` (`Transition/RegistryLifecycle.lean`) says that a trace of stages other than the six that write the records keeps the validators, the balances, the pending consolidations, the deposit carry and the slot.
   `EpochStage.records_other_of_mem` says that a stage of a list that holds none of those six is none of them.
   `EpochStage.Edge.payloadInputs` (`Transition/PayloadInputs.lean`) says which stages keep the inputs of a payload.
   `sameBalancesRegistryScores_between` (`Transition/BalanceNotRaised.lean`) says that the stages between the payments and the effective balance updates keep the balances, the registry and the scores.

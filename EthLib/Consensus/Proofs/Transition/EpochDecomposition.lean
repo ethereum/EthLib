@@ -143,9 +143,11 @@ def Edge (config : Config) (checks : SignatureChecks) (stage : EpochStage)
   | .ptcWindow =>
     if h : .glamsterdam ≤ fork then processPtcWindow s h = .ok t else s = t
 
-/-- The first fork that runs a stage, before which the stage keeps the state.
+/-- The lower fork bound of a stage, before which the stage keeps the state.
 
-A stage with no lower fork bound starts at the first fork. -/
+A stage with no lower fork bound starts at the first fork.
+
+A stage can stop at a later fork, as the reset of the deposit votes stops at Heze. -/
 def startsAt : EpochStage → Fork
   | .justification | .rewards | .registry | .slashings | .eth1Reset | .effectiveBalances
   | .slashingsReset | .randaoReset | .history | .participation => .frontier
@@ -346,8 +348,7 @@ theorem EpochTrace.eq_of_lt_startsAt {config : Config} {checks : SignatureChecks
   trace.eq_of_forall_ok_self fun stage member =>
     action_of_lt_startsAt (Nat.lt_of_lt_of_le early (late stage member))
 
-/-- Before a fork, stages that all start at that fork or later have a trace that keeps the state.
--/
+/-- Before a fork, stages that start at that fork or later have a trace that keeps the state. -/
 theorem EpochTrace.of_lt_startsAt {config : Config} {checks : SignatureChecks}
     {stages : List EpochStage} {state : BeaconState preset fork} {first : Fork}
     (early : fork < first) (late : ∀ stage ∈ stages, first ≤ stage.startsAt) :
@@ -355,8 +356,7 @@ theorem EpochTrace.of_lt_startsAt {config : Config} {checks : SignatureChecks}
   EpochTrace.of_forall_ok_self fun stage member =>
     action_of_lt_startsAt (Nat.lt_of_lt_of_le early (late stage member))
 
-/-- A successful epoch runs the stages before a stage, then that stage, then the stages after it.
--/
+/-- A successful epoch runs the stages before a stage, that stage, then the stages after it. -/
 theorem processEpoch_cut {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork} (stage : EpochStage)
     (computed : processEpoch config checks state = .ok after) :

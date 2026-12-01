@@ -339,7 +339,7 @@ theorem funding_epoch_of {fork : Fork} {s t middle : BeaconState preset fork}
     rest.cut_after (last := .effectiveBalances) (by decide)
   have paidEdge := EpochStage.action_cases.mp paidOk
   simp only [EpochStage.Edge, gloas, ↓reduceDIte] at paidEdge
-  -- Before Gloas, the stages after the payments and before the update keep the state.
+  -- Before Gloas, the payments and the stages between them and the update keep the state.
   have readyEq : ready = before := (between.eq_of_lt_startsAt early (by decide)).trans paidEdge.symm
   rw [readyEq] at updatedOk
   have updatedEdge := EpochStage.action_cases.mp updatedOk

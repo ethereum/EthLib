@@ -144,7 +144,7 @@ private theorem epochSuffix_effective {fork : Fork} {consolidated z : BeaconStat
   split at payEdge
   · rename_i late
     exact absurd (Nat.lt_of_le_of_lt late early) (Nat.lt_irrefl _)
-  -- Before Gloas, the stages after the payments and before the update keep the state.
+  -- Before Gloas, the payments and the stages between them and the update keep the state.
   have readyEq : ready = consolidated :=
     (between.eq_of_lt_startsAt early (by decide)).trans payEdge.symm
   rw [readyEq] at updated

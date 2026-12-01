@@ -775,7 +775,9 @@ theorem sameBalancesRegistryScores_tail (altair : .altair ≤ fork)
 
 /-- The stages between the builder payments and the effective balances keep the balances.
 
-They also keep the registry and the scores, since no stage runs between those two. -/
+They also keep the registry and the scores.
+
+No stage runs between those two today. -/
 theorem sameBalancesRegistryScores_between
     (trace : EpochTrace (EpochStage.action config checks)
       (EpochStage.stagesBetween .payments .effectiveBalances) state after) :
