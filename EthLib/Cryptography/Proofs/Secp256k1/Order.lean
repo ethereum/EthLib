@@ -122,51 +122,16 @@ theorem cube_ne_neg_seven (x : ZMod Fp.modulus) : x * x * x ≠ -7 := by
 
 /-- No point has order 2. -/
 theorem addOrderOf_ne_two (X : curve.Point) : addOrderOf X ≠ 2 := by
-  intro h
-  have h2 : (2 : Nat) • X = 0 := h ▸ addOrderOf_nsmul_eq_zero X
-  cases X with
-  | zero => rw [← Affine.Point.zero_def, addOrderOf_zero] at h; omega
-  | some x y hn =>
-    -- A point of order 2 is `(x, 0)` with `x^3 = -7`.
-    --
-    -- `2 X = 0` makes `X = -X`, so `y = -y`, so `y = 0`, and then `x^3 = -7`.
-    have hneg : Affine.Point.some x y hn = -Affine.Point.some x y hn := by
-      rw [two_nsmul] at h2
-      exact eq_neg_of_add_eq_zero_left h2
-    rw [Affine.Point.neg_some, Affine.Point.some.injEq, negY_eq] at hneg
-    have hy : y = 0 := by
-      have : 2 * y = 0 := by linear_combination hneg.2
-      exact (mul_eq_zero.mp this).resolve_left (by decide)
-    have he := (equation_iff x y).mp hn.1
-    rw [hy] at he
-    exact cube_ne_neg_seven x (by linear_combination -he)
+  refine ShortWeierstrass.addOrderOf_ne_two (a := 0) (b := 7) (by decide) ?_ X
+  simpa only [zero_mul, add_zero, ne_eq, add_eq_zero_iff_eq_neg] using cube_ne_neg_seven
 
 /-! ## Exactly `n` points -/
 
 /-- The group of secp256k1 has `n` points: the cofactor is 1. -/
 theorem card_point : Nat.card curve.Point = Fn.modulus := by
-  -- The kernel runs `n G` and gets `O`, so `G` has order `n`, a prime.
-  --
-  -- So `n` divides the number of points.
-  obtain ⟨m, hm⟩ : Fn.modulus ∣ Nat.card curve.Point :=
-    Point.addOrderOf_generator ▸ addOrderOf_dvd_natCard _
-  have hle := card_point_le
-  have hpos : 0 < Nat.card curve.Point := Nat.card_pos
-  -- At most `2 p + 1` points exist, and `2 p + 1 < 3 n`, so `m` is 1 or 2.
-  have hlt : 2 * Fp.modulus + 1 < 3 * Fn.modulus := by decide
-  have hm2 : m ≤ 2 := by
-    by_contra hc
-    have : Fn.modulus * 3 ≤ Fn.modulus * m := Nat.mul_le_mul_left _ (by omega)
-    omega
-  have hm0 : m ≠ 0 := by
-    rintro rfl
-    omega
-  rcases (show m = 1 ∨ m = 2 by omega) with rfl | rfl
-  · simpa using hm
-  · -- `m = 2` would give a point of order 2.
-    have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-    obtain ⟨X, hX⟩ := exists_prime_addOrderOf_dvd_card' 2 (hm ▸ dvd_mul_left 2 _)
-    exact absurd hX (addOrderOf_ne_two X)
+  refine ShortWeierstrass.card_point_eq (a := 0) (b := 7) (by decide) ?_
+    Point.addOrderOf_generator (by decide)
+  simpa only [zero_mul, add_zero, ne_eq, add_eq_zero_iff_eq_neg] using cube_ne_neg_seven
 
 /-- `n X = 0` for every point `X`. -/
 theorem nsmul_order (X : curve.Point) : Fn.modulus • X = 0 :=
