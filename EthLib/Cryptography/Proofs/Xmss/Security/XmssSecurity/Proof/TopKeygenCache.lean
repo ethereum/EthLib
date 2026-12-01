@@ -5,6 +5,7 @@ public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.Concre
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.TopKeygenQueryBound
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.TopVerificationQueryPresence
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Translate
+import EthLib.Cryptography.Proofs.RandomOracleWithCoins
 
 /-!
 # Key generation's cache: the bottom forest's nodes and the top layer
@@ -431,18 +432,9 @@ theorem Concrete.CacheReplay.cache_eq_of_zero_query_bound {α : Type}
       rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind,
         mem_support_bind_iff] at hmem
       obtain ⟨⟨output, middleCache⟩, hquery, hrest⟩ := hmem
-      have hmiddle : middleCache input = initialCache input := by
-        cases hqueried : initialCache queried with
-        | none =>
-            rw [QueryImpl.withCaching_run_none _ hqueried, support_map] at hquery
-            obtain ⟨sampled, _hsampled, heq⟩ := hquery
-            cases heq
-            exact QueryCache.cacheQuery_of_ne initialCache output hne.symm
-        | some cached =>
-            rw [QueryImpl.withCaching_run_some _ hqueried, support_pure,
-              Set.mem_singleton_iff] at hquery
-            cases hquery
-            rfl
+      have hmiddle : middleCache input = initialCache input :=
+        (EthLib.Cryptography.caches_of_mem_support_randomOracle_run queried initialCache
+          hquery).2.2 input (Ne.symm hne)
       rw [← hmiddle]
       exact ih output middleCache finalCache result (by simpa [hnot] using hbound.2 output) hrest
 
