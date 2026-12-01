@@ -775,7 +775,7 @@ private theorem reservedFrame_advanceSlot_nonlast {fork : Fork} {s t : BeaconSta
     pure, Except.pure, Except.ok.injEq] at ok
   obtain ⟨next, nextOk, cached, cacheOk, epoched, epochOk, rfl⟩ := ok
   have notLast := nonlast next nextOk
-  simp only [epochIfLast, notLast, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at epochOk
+  rw [epochIfLast_of_inside notLast, Except.ok.injEq] at epochOk
   subst epoched
   have checked : addChecked cached.slot 1 = .ok next := by
     rw [processSlot_slot cacheOk]
@@ -802,7 +802,7 @@ theorem reservedFrame_advanceSlot_inside {fork : Fork} {s t : BeaconState preset
         have small := next.toNat_lt
         omega, sum⟩
     have notLast := nonlast next checked
-    simp only [epochIfLast, notLast, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at epochedOk
+    rw [epochIfLast_of_inside notLast, Except.ok.injEq] at epochedOk
     subst epoched
     apply UInt64.toNat_inj.mp
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]

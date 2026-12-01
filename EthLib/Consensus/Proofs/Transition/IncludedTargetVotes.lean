@@ -202,7 +202,7 @@ theorem advanceSlot_justifies {config : Config} {checks : SignatureChecks}
   have boundary : next % preset.SLOTS_PER_EPOCH = 0 := by
     apply UInt64.toNat_inj.mp
     simpa [UInt64.toNat_mod, sum] using lastSlot
-  simp only [epochIfLast, boundary, ↓reduceIte] at epochedOk
+  rw [epochIfLast_of_boundary boundary] at epochedOk
   obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
   change _ ≤ epoched.currentJustifiedCheckpoint.epoch
   rw [frame.currentJustified]
@@ -258,7 +258,7 @@ theorem advanceSlot_total_of_last {config : Config} {checks : SignatureChecks}
   have boundary : next % preset.SLOTS_PER_EPOCH = 0 := by
     apply UInt64.toNat_inj.mp
     simpa [UInt64.toNat_mod, sum] using lastSlot
-  simp only [epochIfLast, boundary, ↓reduceIte] at epochedOk
+  rw [epochIfLast_of_boundary boundary] at epochedOk
   obtain ⟨justified, justifiedOk, -⟩ := processEpoch_frame epochedOk
   obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
   have current : getCurrentEpoch cached = getCurrentEpoch state := by rw [cachedEq]; rfl
@@ -312,14 +312,14 @@ private theorem advanceSlot_inside_keeps {config : Config} {checks : SignatureCh
   obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
   have notBoundary : ¬next % preset.SLOTS_PER_EPOCH = 0 := fun boundary =>
     inside (by simpa [UInt64.toNat_mod, sum] using congrArg UInt64.toNat boundary)
-  have epochedEq : cached = epoched := by
-    simpa [epochIfLast, notBoundary, pure, Except.pure] using epochedOk
+  have epochedEq : cached = epoched :=
+    Except.ok.inj ((epochIfLast_of_inside notBoundary).symm.trans epochedOk)
   subst epochedEq
   obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
   refine ⟨fun other => ?_, fun _ _ => by rw [cachedEq]; rfl,
     fun _ _ => by rw [cachedEq]; rfl⟩
-  have epochOther : epochIfLast config other next cached = .ok cached := by
-    simp [epochIfLast, notBoundary, pure, Except.pure]
+  have epochOther : epochIfLast config other next cached = .ok cached :=
+    epochIfLast_of_inside notBoundary
   simp only [advanceSlot, bind_ok_iff] at computed' ⊢
   obtain ⟨next', nextOk, cached', cachedOk', epoched', -, done⟩ := computed'
   have same : cached' = cached := Except.ok.inj (cachedOk'.symm.trans cachedOk)

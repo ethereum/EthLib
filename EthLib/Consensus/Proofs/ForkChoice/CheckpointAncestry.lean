@@ -488,7 +488,7 @@ theorem Store.ForwardReachableWith.countedRun_enoughStake {config : Config}
   -- That transition runs justification on `counted`.
   have starts : next % preset.SLOTS_PER_EPOCH = 0 :=
     UInt64.toNat_inj.mp (by rw [UInt64.toNat_mod, nextSlot]; simpa using boundary)
-  simp only [epochIfLast, starts, ↓reduceIte] at epochOk
+  rw [epochIfLast_of_boundary starts] at epochOk
   obtain ⟨weighed, weighedOk, -⟩ := processEpoch_frame epochOk
   -- So the step is an epoch call of the extended run.
   --

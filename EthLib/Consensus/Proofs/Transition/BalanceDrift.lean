@@ -734,8 +734,7 @@ theorem hysteresis_of_advanceSlot (bands : preset.IncrementWithinUpwardBand)
     (computed : advanceSlot config checks state = .ok after)
     (boundary : after.slot % preset.SLOTS_PER_EPOCH = 0) : Hysteresis after := by
   obtain ⟨next, cached, epoched, -, -, epochOk, rfl⟩ := advanceSlot_ok computed
-  simp only [epochIfLast, show next % preset.SLOTS_PER_EPOCH = 0 from boundary, ↓reduceIte]
-    at epochOk
+  rw [epochIfLast_of_boundary (show next % preset.SLOTS_PER_EPOCH = 0 from boundary)] at epochOk
   exact (hysteresis_of_epochTransition bands epochOk).of_data rfl rfl fun _ => rfl
 
 /-- A slot step of a run from genesis to an epoch's first slot ends within the bands of hysteresis.
@@ -1080,7 +1079,7 @@ theorem advanceSlotAcross_of_same_epoch {middle last : ForkedBeaconState preset}
     omega
   rw [processUpgrades_of_not_due (upgradeDue_of_not_first notFirst)] at upgraded
   cases upgraded
-  simp only [epochIfLast, ite_eq_right notFirst, pure, Except.pure, Except.ok.injEq] at epochOk
+  rw [epochIfLast_of_inside notFirst, Except.ok.injEq] at epochOk
   subst epoched
   exact ⟨cached, slot, cachedOk, rfl⟩
 

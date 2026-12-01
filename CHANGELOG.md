@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `EthLib.Consensus.epochIfLast_of_boundary` and `EthLib.Consensus.epochIfLast_of_inside` (`Consensus/Proofs/Transition/StateTransition.lean`) rewrite the two known branches of `epochIfLast`.
+  At an epoch boundary it is `processEpoch`; inside an epoch it returns the state.
+  Proofs in the a priori, fork choice, duties and transition modules rewrite with them instead of unfolding `epochIfLast`.
+
 - In Lean, `EthLib.Consensus.Store.updateUnrealizedCheckpoints_eq` (`Consensus/Proofs/ForkChoice/Handlers.lean`) states the store after an update of the unrealized checkpoints as one record update.
   Each unrealized checkpoint is the given one when its epoch is greater than the store's, else the store's; every other field stays.
   `EthLib.Consensus.Store.updateCheckpoints_eq` moves unchanged from `Consensus/Proofs/ForkChoice/Checkpoints.lean` to the same module, beside it.

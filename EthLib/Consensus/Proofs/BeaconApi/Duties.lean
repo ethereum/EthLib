@@ -296,7 +296,7 @@ private theorem advanceSlots_kept {config : Config} {checks : SignatureChecks} :
       have natural := congrArg UInt64.toNat zero
       rw [UInt64.toNat_mod, sum] at natural
       exact inside 1 le_rfl (by omega) natural
-    simp only [epochIfLast, noEpoch, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at epochedOk
+    rw [epochIfLast_of_inside noEpoch, Except.ok.injEq] at epochedOk
     subst epochedOk
     obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
     have middleSlot : middle.slot.toNat = state.slot.toNat + 1 := by

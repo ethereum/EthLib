@@ -364,7 +364,7 @@ private theorem epoch_issuance_actual {r s w : ForkedBeaconState preset}
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, wSlot] at later
     exact nextSlot_boundary_of_crossing sum later
   have epochs := nextSlot_epoch_of_boundary sum last
-  simp only [epochIfLast, last, ↓reduceIte] at epochOk
+  rw [epochIfLast_of_boundary last] at epochOk
   obtain ⟨middle, -, epochEvents, epochReplay, -⟩ :=
     epochBalanceReplay_result cached epoched sEarly epochOk
   obtain ⟨crossings, crossingOk, _⟩ := upgradeBalanceReplay_bounded upgrades

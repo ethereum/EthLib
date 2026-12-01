@@ -271,8 +271,7 @@ theorem leakEpoch_advanceSlot (altair : .altair ≤ fork)
     rw [sum, UInt64.toNat_add, UInt64.toNat_one]
     simp only [UInt64.size] at bound
     omega
-  unfold epochIfLast at epochedOk
-  simp only [same, ends, ↓reduceIte] at epochedOk
+  rw [same, epochIfLast_of_boundary ends] at epochedOk
   -- The other steps of the slot keep these facts.
   obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
   exact leakEpoch_processEpoch altair epochedOk within leak stalled found unnamed untargeted

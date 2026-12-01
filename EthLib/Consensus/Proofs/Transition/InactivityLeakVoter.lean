@@ -587,8 +587,7 @@ theorem voterEpoch_advanceSlot (altair : .altair ≤ fork)
     rw [sum, UInt64.toNat_add, UInt64.toNat_one]
     simp only [UInt64.size] at bound
     omega
-  unfold epochIfLast at epochedOk
-  simp only [same, ends, ↓reduceIte] at epochedOk
+  rw [same, epochIfLast_of_boundary ends] at epochedOk
   obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
   exact voterEpoch_processEpoch altair epochedOk within leak stalled found unslashed voted unsourced
 
