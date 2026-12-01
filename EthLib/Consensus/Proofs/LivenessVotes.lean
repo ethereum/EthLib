@@ -391,8 +391,7 @@ private theorem ChainStep.insideKept
       apply inside
       rw [← sum]
       simpa only [UInt64.toNat_mod, UInt64.toNat_zero] using congrArg UInt64.toNat zero
-    rcases epochIfLast_cases epochedOk with ⟨first, -⟩ | ⟨-, kept⟩
-    · exact absurd first notFirst
+    have kept := Except.ok.inj ((epochIfLast_of_inside notFirst).symm.trans epochedOk)
     have due : upgradeDue config ⟨m.fork, advanced⟩ = false := by
       apply upgradeDue_of_not_first
       rw [advancedEq]

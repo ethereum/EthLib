@@ -85,8 +85,8 @@ theorem advanceSlot_quiet (ok : advanceSlot config checks state = .ok after)
     rw [sum, UInt64.toNat_add, UInt64.toNat_one]
     simp only [UInt64.size] at bound
     omega
-  obtain ⟨boundary, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
-  · exact absurd (same ▸ boundary) inside
+  rw [same, epochIfLast_of_inside inside, Except.ok.injEq] at epochedOk
+  subst epochedOk
   obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
   exact ⟨rfl, rfl, rfl⟩
 
