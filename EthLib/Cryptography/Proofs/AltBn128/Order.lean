@@ -57,7 +57,7 @@ theorem val_neg_mod_two {y : ZMod Fp.modulus} (hy : y ≠ 0) : (-y).val % 2 ≠ 
 /-- Two points of the curve with the same `x` and the same parity of `y` are equal. -/
 theorem y_eq_of_parity {x y1 y2 : ZMod Fp.modulus} (h1 : y1 * y1 = x * x * x + 3)
     (h2 : y2 * y2 = x * x * x + 3) (hpar : y1.val % 2 = y2.val % 2) : y1 = y2 := by
-  -- The two affine points have the same code, so their second coordinates agree.
+  -- The two points share `x` and the parity of `y`, so they are equal, and so are their `y`.
   have h := ShortWeierstrass.pointCode_injective (a := 0) (b := 3) (by decide : Fp.modulus % 2 = 1)
     (a₁ := .some x y1 (nonsingular_of h1)) (a₂ := .some x y2 (nonsingular_of h2))
     (by simp only [ShortWeierstrass.pointCode, hpar])
@@ -100,6 +100,7 @@ theorem cube_ne_neg_three (x : ZMod Fp.modulus) : x * x * x ≠ -3 := by
 
 /-- No point has order 2. -/
 theorem addOrderOf_ne_two (X : curve.Point) : addOrderOf X ≠ 2 := by
+  -- A point of order 2 is `(x, 0)` with `x^3 = -3`, and `-3` is not a cube.
   refine ShortWeierstrass.addOrderOf_ne_two (a := 0) (b := 3) (by decide) ?_ X
   simpa only [zero_mul, add_zero, ne_eq, add_eq_zero_iff_eq_neg] using cube_ne_neg_three
 
@@ -107,6 +108,7 @@ theorem addOrderOf_ne_two (X : curve.Point) : addOrderOf X ≠ 2 := by
 
 /-- The group of alt_bn128 over `Fp` has `q` points: the cofactor is 1. -/
 theorem card_point : Nat.card curve.Point = Fr.modulus := by
+  -- `P1` has order `q`, `2 p + 1 < 3 q`, and `x^3 + 3` has no root, so there are `q` points.
   refine ShortWeierstrass.card_point_eq (a := 0) (b := 3) (by decide) ?_
     Point.addOrderOf_generator (by decide)
   simpa only [zero_mul, add_zero, ne_eq, add_eq_zero_iff_eq_neg] using cube_ne_neg_three
