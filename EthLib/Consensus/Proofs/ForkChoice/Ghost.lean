@@ -286,21 +286,13 @@ theorem getAncestor_climbs {node ancestor : ForkChoiceNode} {slot : Slot}
         ∃ root block, a = some root ∧ store.blocks[root]? = some block ∧ slot < block.slot := by
   induction node using getAncestor.induct (store := store) (slot := slot) with
   | case1 node found =>
-    rw [getAncestor] at walk
-    split at walk <;> simp_all [throw, throwThe, MonadExceptOf.throw]
+    simpa [found] using getAncestor_ok_cases walk
   | case2 node block found le =>
     rw [getAncestor_of_le found le] at walk
     cases walk
     refine ⟨.refl _, .inl rfl, fun a below above ne => absurd (below.antisymm above).symm ne⟩
   | case3 node block found above parentFound =>
-    rw [getAncestor] at walk
-    split at walk
-    · simp_all
-    · rename_i b same
-      rw [found, Option.some.injEq] at same
-      subst same
-      simp only [above, ↓reduceIte] at walk
-      split at walk <;> simp_all [throw, throwThe, MonadExceptOf.throw]
+    simpa [found, above, parentFound] using getAncestor_ok_cases walk
   | case4 node block found above parent parentFound parentLower ih =>
     rw [getAncestor_step found above parentFound parentLower] at walk
     obtain ⟨chain, origin, between⟩ := ih walk

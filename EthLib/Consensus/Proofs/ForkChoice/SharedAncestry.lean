@@ -166,8 +166,7 @@ theorem getAncestor_of_agree {node ancestor : ForkChoiceNode} {slot : Slot}
     second.getAncestor node slot = .ok ancestor := by
   induction node using getAncestor.induct (store := first) (slot := slot) with
   | case1 node found =>
-    rw [getAncestor] at walk
-    split at walk <;> simp_all [throw, throwThe, MonadExceptOf.throw]
+    simpa [found] using getAncestor_ok_cases walk
   | case2 node block found le =>
     rw [getAncestor_of_le found le] at walk
     cases walk
@@ -175,14 +174,7 @@ theorem getAncestor_of_agree {node ancestor : ForkChoiceNode} {slot : Slot}
     rw [found] at h
     exact getAncestor_of_le h le
   | case3 node block found above parentFound =>
-    rw [getAncestor] at walk
-    split at walk
-    · simp_all
-    · rename_i b same
-      rw [found, Option.some.injEq] at same
-      subst same
-      simp only [above, ↓reduceIte] at walk
-      split at walk <;> simp_all [throw, throwThe, MonadExceptOf.throw]
+    simpa [found, above, parentFound] using getAncestor_ok_cases walk
   | case4 node block found above parent parentFound lower ih =>
     rw [getAncestor_step found above parentFound lower] at walk
     have nodeAgree := agree _ node (UInt64.le_of_lt (UInt64.not_le.mp above))
@@ -208,19 +200,7 @@ theorem getAncestor_of_agree {node ancestor : ForkChoiceNode} {slot : Slot}
     · rw [← getAncestor_step found hb parentFound lower] at hw
       exact agree later visited hle hw
   | case5 node block found above parent parentFound notLower =>
-    rw [getAncestor] at walk
-    split at walk
-    · simp_all
-    · rename_i b same
-      rw [found, Option.some.injEq] at same
-      subst same
-      simp only [above, ↓reduceIte] at walk
-      split at walk
-      · simp_all
-      · rename_i p same
-        rw [parentFound, Option.some.injEq] at same
-        subst same
-        simp [notLower, throw, throwThe, MonadExceptOf.throw] at walk
+    simpa [found, above, parentFound, notLower] using getAncestor_ok_cases walk
 
 /-- A walk to an ancestor carries over to a store that holds a block at each root it visits.
 

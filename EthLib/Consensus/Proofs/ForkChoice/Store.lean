@@ -128,6 +128,26 @@ theorem getAncestor_step {node : ForkChoiceNode} {slot : Slot}
       subst same
       simp [parentLower]
 
+/-- A successful walk starts at a known block.
+
+That block is at or below the slot, or has a known parent at a lower slot. -/
+theorem getAncestor_ok_cases {node ancestor : ForkChoiceNode} {slot : Slot}
+    (walk : store.getAncestor node slot = .ok ancestor) :
+    ∃ block, store.blocks[node.root]? = some block ∧ (block.slot ≤ slot ∨
+      ∃ parent, store.blocks[block.parentRoot]? = some parent ∧ parent.slot < block.slot) := by
+  rw [getAncestor] at walk
+  split at walk
+  · simp [throw, throwThe, MonadExceptOf.throw] at walk
+  · rename_i block found
+    refine ⟨block, found, ?_⟩
+    split at walk
+    · exact .inl ‹_›
+    · split at walk
+      · simp [throw, throwThe, MonadExceptOf.throw] at walk
+      · split at walk
+        · exact .inr ⟨_, ‹_›, ‹_›⟩
+        · simp [throw, throwThe, MonadExceptOf.throw] at walk
+
 /-- The ancestor of a block at the slot of its parent is the node that the block builds on.
 
 This identifies the parent node counted by arXiv 2405.00549v4, Definition 5. -/
@@ -175,38 +195,18 @@ theorem getAncestor_le {node ancestor : ForkChoiceNode} {slot : Slot}
     ∃ block, store.blocks[ancestor.root]? = some block ∧ block.slot ≤ slot := by
   induction node using getAncestor.induct (store := store) (slot := slot) with
   | case1 node found =>
-    rw [getAncestor] at walk
-    split at walk <;> simp_all [throw, throwThe, MonadExceptOf.throw]
+    simpa [found] using getAncestor_ok_cases walk
   | case2 node block found le =>
     rw [getAncestor_of_le found le] at walk
     cases walk
     exact ⟨block, found, le⟩
   | case3 node block found above parentFound =>
-    rw [getAncestor] at walk
-    split at walk
-    · simp_all
-    · rename_i b same
-      rw [found, Option.some.injEq] at same
-      subst same
-      simp only [above, ↓reduceIte] at walk
-      split at walk <;> simp_all [throw, throwThe, MonadExceptOf.throw]
+    simpa [found, above, parentFound] using getAncestor_ok_cases walk
   | case4 node block found above parent parentFound lower ih =>
     rw [getAncestor_step found above parentFound lower] at walk
     exact ih walk
   | case5 node block found above parent parentFound notLower =>
-    rw [getAncestor] at walk
-    split at walk
-    · simp_all
-    · rename_i b same
-      rw [found, Option.some.injEq] at same
-      subst same
-      simp only [above, ↓reduceIte] at walk
-      split at walk
-      · simp_all
-      · rename_i p same
-        rw [parentFound, Option.some.injEq] at same
-        subst same
-        simp [notLower, throw, throwThe, MonadExceptOf.throw] at walk
+    simpa [found, above, parentFound, notLower] using getAncestor_ok_cases walk
 
 /-- The ancestor at a lower slot is the ancestor at that slot of the ancestor at a higher slot.
 
@@ -216,21 +216,13 @@ theorem getAncestor_trans {node ancestor : ForkChoiceNode} {higher lower : Slot}
     store.getAncestor node lower = store.getAncestor ancestor lower := by
   induction node using getAncestor.induct (store := store) (slot := higher) with
   | case1 node found =>
-    rw [getAncestor] at walk
-    split at walk <;> simp_all [throw, throwThe, MonadExceptOf.throw]
+    simpa [found] using getAncestor_ok_cases walk
   | case2 node block found atMost =>
     rw [getAncestor_of_le found atMost] at walk
     cases walk
     rfl
   | case3 node block found above parentFound =>
-    rw [getAncestor] at walk
-    split at walk
-    · simp_all
-    · rename_i b same
-      rw [found, Option.some.injEq] at same
-      subst same
-      simp only [above, ↓reduceIte] at walk
-      split at walk <;> simp_all [throw, throwThe, MonadExceptOf.throw]
+    simpa [found, above, parentFound] using getAncestor_ok_cases walk
   | case4 node block found above parent parentFound parentLower ih =>
     rw [getAncestor_step found above parentFound parentLower] at walk
     -- The block is above the higher slot, so it is above the lower one, and both walks step up.
@@ -238,19 +230,7 @@ theorem getAncestor_trans {node ancestor : ForkChoiceNode} {higher lower : Slot}
     rw [getAncestor_step found aboveLower parentFound parentLower]
     exact ih walk
   | case5 node block found above parent parentFound notLower =>
-    rw [getAncestor] at walk
-    split at walk
-    · simp_all
-    · rename_i b same
-      rw [found, Option.some.injEq] at same
-      subst same
-      simp only [above, ↓reduceIte] at walk
-      split at walk
-      · simp_all
-      · rename_i p same
-        rw [parentFound, Option.some.injEq] at same
-        subst same
-        simp [notLower, throw, throwThe, MonadExceptOf.throw] at walk
+    simpa [found, above, parentFound, notLower] using getAncestor_ok_cases walk
 
 private theorem getAncestor_transfer {receiver : Store preset fork}
     {node ancestor : ForkChoiceNode} {slot : Slot}
@@ -272,8 +252,7 @@ private theorem getAncestor_transfer {receiver : Store preset fork}
         receiver.getAncestor node target = store.getAncestor node target := by
   induction node using getAncestor.induct (store := store) (slot := slot) with
   | case1 node found =>
-    rw [getAncestor] at walk
-    split at walk <;> simp_all [throw, throwThe, MonadExceptOf.throw]
+    simpa [found] using getAncestor_ok_cases walk
   | case2 node block found le =>
     rw [getAncestor_of_le found le] at walk
     cases walk
@@ -285,14 +264,7 @@ private theorem getAncestor_transfer {receiver : Store preset fork}
     rw [getAncestor_of_le found (UInt64.le_trans le higher),
       getAncestor_of_le known (UInt64.le_trans le higher)]
   | case3 node block found above parentFound =>
-    rw [getAncestor] at walk
-    split at walk
-    · simp_all
-    · rename_i b eq
-      rw [found, Option.some.injEq] at eq
-      subst eq
-      simp only [above, ↓reduceIte] at walk
-      split at walk <;> simp_all [throw, throwThe, MonadExceptOf.throw]
+    simpa [found, above, parentFound] using getAncestor_ok_cases walk
   | case4 node block found above parent parentFound lower ih =>
     rw [getAncestor_step found above parentFound lower] at walk
     have held : fromTip → receiver.blocks[node.root]? = some block := by
@@ -316,19 +288,7 @@ private theorem getAncestor_transfer {receiver : Store preset fork}
     · rw [getAncestor_step found le parentFound lower,
         getAncestor_step known le pk lower, agree target higher]
   | case5 node block found above parent parentFound notLower =>
-    rw [getAncestor] at walk
-    split at walk
-    · simp_all
-    · rename_i b eq
-      rw [found, Option.some.injEq] at eq
-      subst eq
-      simp only [above, ↓reduceIte] at walk
-      split at walk
-      · simp_all
-      · rename_i p eq
-        rw [parentFound, Option.some.injEq] at eq
-        subst eq
-        simp [notLower, throw, throwThe, MonadExceptOf.throw] at walk
+    simpa [found, above, parentFound, notLower] using getAncestor_ok_cases walk
 
 /-- Admission above a held ancestor reproduces its walk and every higher walk. -/
 theorem getAncestor_of_admission {receiver : Store preset fork}
@@ -589,38 +549,18 @@ theorem getAncestor_pending_of_lt {boundary : Slot} (before : fork < .glamsterda
       reached.payloadStatus = .pending := by
     induction node using getAncestor.induct (store := store) (slot := boundary) with
     | case1 node found =>
-      rw [getAncestor] at walk
-      split at walk <;> simp_all [throw, throwThe, MonadExceptOf.throw]
+      simpa [found] using getAncestor_ok_cases walk
     | case2 node block found below =>
       rw [getAncestor_of_le found below] at walk
       cases walk
       exact status
     | case3 node block found above missing =>
-      rw [getAncestor] at walk
-      split at walk
-      · simp_all
-      · rename_i b eq
-        rw [found, Option.some.injEq] at eq
-        subst eq
-        simp only [above, ↓reduceIte] at walk
-        split at walk <;> simp_all [throw, throwThe, MonadExceptOf.throw]
+      simpa [found, above, missing] using getAncestor_ok_cases walk
     | case4 node block found above parent parentFound lower ih =>
       rw [getAncestor_step found above parentFound lower] at walk
       exact ih (parentPayloadStatus_of_lt before) walk
     | case5 node block found above parent parentFound bad =>
-      rw [getAncestor] at walk
-      split at walk
-      · simp_all
-      · rename_i b eq
-        rw [found, Option.some.injEq] at eq
-        subst eq
-        simp only [above, ↓reduceIte] at walk
-        split at walk
-        · simp_all
-        · rename_i p eq
-          rw [parentFound, Option.some.injEq] at eq
-          subst eq
-          simp [bad, throw, throwThe, MonadExceptOf.throw] at walk
+      simpa [found, above, parentFound, bad] using getAncestor_ok_cases walk
 /-- Before Gloas, a checkpoint read walks from the root to the checkpoint at the epoch's start. -/
 theorem getCheckpointBlock_walk {root checkpoint : Root} {epoch : Epoch}
     (before : fork < .glamsterdam)
