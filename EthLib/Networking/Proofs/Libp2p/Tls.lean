@@ -937,9 +937,9 @@ private theorem fields_ok_iff {tag : UInt8} {value : Der.Value} {values : List D
 
 /-- An AlgorithmIdentifier reads exactly when it is a SEQUENCE of an OID and at most one value.
 
-It reads as the OID content, and as the encoding of the value when one is present.
+It reads as the OID content and the encoding of the value, which is valid DER.
 
-That value is valid DER; absent, the parameters read as no octets. -/
+Without a value, the parameters read as no octets. -/
 theorem readAlgorithm_eq_ok_iff {value : Der.Value} {oid : Oid} {parameters : ByteArray} :
     readAlgorithm value = .ok (oid, parameters) ↔ ∃ algorithm, Der.oid algorithm = .ok oid ∧
       ((fields 0x30 value = .ok [algorithm] ∧ parameters = .empty) ∨
@@ -968,7 +968,7 @@ theorem readAlgorithm_eq_ok_iff {value : Der.Value} {oid : Oid} {parameters : By
 
 /-- Read parameters are empty exactly when the AlgorithmIdentifier omits them.
 
-So the empty parameters that authentication asks of the signature algorithm are absent ones. -/
+So the empty parameters that authentication requires of the signature algorithm are absent ones. -/
 theorem readAlgorithm_isEmpty_iff {value : Der.Value} {oid : Oid} {parameters : ByteArray}
     (h : readAlgorithm value = .ok (oid, parameters)) :
     parameters.isEmpty = true ↔ ∃ algorithm, fields 0x30 value = .ok [algorithm] := by
