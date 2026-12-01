@@ -67,7 +67,7 @@ structure CallAccessCharge where
 
   From Berlin, it is the warm or cold price of an account access, by EIP-2929.
 
-  Before Berlin, the target access costs 40, and 700 from Tangerine Whistle. -/
+  Before Tangerine Whistle, the target access costs 40, and 700 from it until Berlin. -/
   cost : Nat
   /-- Whether the access was cold, by EIP-2929.
 
@@ -102,9 +102,9 @@ structure Callee where
     --
     -- Only then does it read the delegate, which EIP-7928 records.
     --
-    -- Before Glamsterdam the source has no such check, and this one passes.
+    -- Before Glamsterdam the source has no such check.
     --
-    -- The later charge is at least as large as both prices.
+    -- The later charge is at least as large, so this check fails only where that charge fails.
     --
     -- The delegate joins the accessed set before the check; a halt discards the set either way.
     checkGas evm (known + cost)
@@ -451,7 +451,7 @@ structure CallCharge where
   newAccountExecutionGas : Nat
   /-- The state gas charged for a new target account.
 
-  A call that starts no child gets it back. -/
+  A call that starts no child, or whose child fails, gets it back. -/
   newAccountStateGas : Nat
   /-- The execution gas requested by the stack operand. -/
   requestedGas : Nat
@@ -461,7 +461,7 @@ structure CallCharge where
   stipend : Nat
   /-- The reservoir returned with the grant, when the balance or the depth stops the child.
 
-  It is none when a child runs. -/
+  It is none when a child runs, and 0 before Glamsterdam. -/
   returnedReservoir : Option Nat
 
 /-- Step a call, with a handler for the halt and one for the outcome of a paid call. -/
@@ -490,9 +490,9 @@ structure CallCharge where
   let targetCost := callBaseCost fork cold
   let valueCost := callValueCost fork call.value
   let known := targetCost + valueCost + growth.cost
-  -- Before Glamsterdam the source has no such check, and this one passes.
+  -- Before Glamsterdam the source has no such check.
   --
-  -- The later charge is at least as large as the known price.
+  -- The later charge is at least as large, so this check fails only where that charge fails.
   checkGas evm known
   -- The read of `t`, which EIP-7928 records.
   let evm := recordAccountRead evm call.address

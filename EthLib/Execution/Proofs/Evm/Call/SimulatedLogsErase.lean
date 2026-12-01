@@ -840,27 +840,19 @@ private theorem runFrameWith_prepend [LawfulGasMeter Meter] (logs : Array Blocks
       runChild (caller.prependSimulatedLogs logs) message lt = runChild caller message lt)
     (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.gas ≤ bound)
     (within' : GasMeter.gasHeld (evm.prependSimulatedLogs logs).gas ≤ bound) :
-    runFrameWith (M := Except EvmError) none
-      (step fork) (step_decreases fork) bound runChild
+    runFrameWith (fun _ _ => pure ()) (step fork) (step_decreases fork) bound runChild
         (evm.prependSimulatedLogs logs) within' =
       prependEnded logs <$>
-        runFrameWith (M := Except EvmError) none
-          (step fork) (step_decreases fork) bound runChild evm
+        runFrameWith (fun _ _ => pure ()) (step fork) (step_decreases fork) bound runChild evm
           within := by
   induction h : measure evm using Nat.strongRecOn generalizing evm with
   | _ n ih =>
   subst h
-  generalize hl : runFrameWith (M := Except EvmError) none
-    (step fork) (step_decreases fork) bound
+  generalize hl : runFrameWith (fun _ _ => pure ()) (step fork) (step_decreases fork) bound
     runChild (evm.prependSimulatedLogs logs) within' = l
-  generalize hr : runFrameWith (M := Except EvmError) none
-    (step fork) (step_decreases fork) bound
+  generalize hr : runFrameWith (fun _ _ => pure ()) (step fork) (step_decreases fork) bound
     runChild evm within = r
-  rw [runFrameWith.eq_def (M := Except EvmError) none (step fork) (step_decreases fork) bound
-    runChild (evm.prependSimulatedLogs logs) within'] at hl
-  rw [runFrameWith.eq_def (M := Except EvmError) none (step fork) (step_decreases fork) bound
-    runChild evm within] at hr
-  dsimp only [StepOutcomeView.result, StepOutcomeView.callCharge] at hl hr
+  rw [runFrameWith] at hl hr
   by_cases running : evm.running
   · have running' : (evm.prependSimulatedLogs logs).running = true := running
     simp only [running, running', dite_true] at hl hr
@@ -870,21 +862,20 @@ private theorem runFrameWith_prepend [LawfulGasMeter Meter] (logs : Array Blocks
       simp only [Functor.map, Except.map, StepResult.prependSimulatedLogs, Except.error.injEq,
         Except.ok.injEq, reduceCtorEq, StepResult.next.injEq, StepResult.child.injEq] at hstep
     · subst hstep hr
-      simp only [pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
+      simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
       split <;> rfl
     · subst hstep hr
+      simp only [bind, Except.bind, pure, Except.pure]
       exact ih _ (step_decreases fork running hs') _ _ _ rfl
     · obtain ⟨rfl, rfl, rfl⟩ := hstep
       subst hr
       rename_i message caller resume
       rw [children]
       simp only [bind, Except.bind, pure, Except.pure]
-      cases hc : runChild caller message
-        (Nat.lt_of_lt_of_le (step_decreases fork running hs').1 within) with
-      | error _ => rfl
-      | ok result =>
-        obtain ⟨child, used⟩ := result
-        dsimp only
+      rcases hc : runChild caller message
+        (Nat.lt_of_lt_of_le (step_decreases fork running hs').1 within) with e | ⟨child, used⟩
+      · rfl
+      · dsimp only
         obtain ⟨e, hres⟩ | ⟨after, hres⟩ :
             (∃ e, resume child = .error e) ∨ ∃ after, resume child = .ok after := by
           cases resume child <;> simp
@@ -1022,9 +1013,10 @@ theorem processCreateMessage_prependSimulatedLogs [LawfulGasMeter Meter]
     processCreateMessageWith]
   rcases prepareCreation fork state message.currentTarget with err | prepared
   · rfl
+  simp only [pure, Except.pure] at call
   simp only [liftExcept, bind, Except.bind, pure, Except.pure]
   rw [call]
-  rcases processMessageWith (M := Except EvmError) fork none message
+  rcases processMessageWith fork (fun _ _ => (Except.ok () : Except EvmError Unit)) message
     prepared substate meter held with err | ⟨evm, used⟩
   · rfl
   dsimp only [Functor.map, Except.map]

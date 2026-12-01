@@ -74,29 +74,6 @@ def step (fork : Fork) (evm : Evm fork Meter) : Except EvmError (StepResult fork
 abbrev StepOutcome (fork : Fork) (Meter : Type) : Type :=
   Except EvmError (StepResult fork Meter) × Option CallCharge
 
-/-- The two forms of step result that the frame runner accepts. -/
-class inductive StepOutcomeView (fork : outParam Fork) (Meter : outParam Type) : Type → Type where
-  | plain : StepOutcomeView fork Meter (Except EvmError (StepResult fork Meter))
-  | charged : StepOutcomeView fork Meter (StepOutcome fork Meter)
-
-attribute [instance] StepOutcomeView.plain StepOutcomeView.charged
-
-/-- The result of the step, independent of whether it supplies charges. -/
-@[inline]
-def StepOutcomeView.result {α : Type} [view : StepOutcomeView fork Meter α] (outcome : α) :
-    Except EvmError (StepResult fork Meter) :=
-  match view, outcome with
-  | .plain, result => result
-  | .charged, result => result.1
-
-/-- The charge evidence supplied by the step, if present. -/
-@[inline]
-def StepOutcomeView.callCharge {α : Type} [view : StepOutcomeView fork Meter α] (outcome : α) :
-    Option CallCharge :=
-  match view, outcome with
-  | .plain, _ => none
-  | .charged, result => result.2
-
 /-- The step of a frame, with the charges of a call that starts a child or returns the grant.
 
 Every other step, and a call that halts, gives no charges. -/
@@ -194,12 +171,6 @@ theorem step_decreases [LawfulGasMeter Meter] (fork : Fork) {evm : Evm fork Mete
     subst h
     exact measure_lt_of_stop (Nat.le_refl _) rfl running
 
-/-- Each step of a running frame with charge evidence lowers its measure. -/
-theorem stepWithCharges_decreases [LawfulGasMeter Meter] (fork : Fork)
-    {evm : Evm fork Meter} {result : StepResult fork Meter} (running : evm.running = true)
-    (h : (stepWithCharges fork evm).1 = .ok result) : result.Decreases evm :=
-  step_decreases fork running (stepWithCharges_result fork evm ▸ h)
-
 /-- A frame whose measure drops has no more gas. -/
 theorem gasHeld_le_of_measure_lt {a b : Evm fork Meter} (h : measure b < measure a) :
     GasMeter.gasHeld b.gas ≤ GasMeter.gasHeld a.gas := by
@@ -236,19 +207,6 @@ An observer that fails stops the run. -/
 abbrev StepObserver (M : Type → Type) (fork : Fork) (Meter : Type) : Type :=
   Evm fork Meter → Except EvmError (StepResult fork Meter) → M Unit
 
-/-- A step observer that also receives the charges of a CALL-family step.
-
-The charges are none on an error and on every step that is not such a call. -/
-abbrev ChargeStepObserver (M : Type → Type) (fork : Fork) (Meter : Type) : Type :=
-  Evm fork Meter → Except EvmError (StepResult fork Meter) → Option CallCharge → M Unit
-
-/-- What an observer sees at each step of a frame. -/
-inductive StepObservation (M : Type → Type) (fork : Fork) (Meter : Type) where
-  /-- Observe the opcode result. -/
-  | plain (record : StepObserver M fork Meter)
-  /-- Observe the opcode result and the charges of a CALL-family step. -/
-  | charges (record : ChargeStepObserver M fork Meter)
-
 /-- The observer that stops a run when BLOCKHASH reads a hash that the block of its frame lacks.
 
 The run of a block reads 0 for such a hash.
@@ -272,33 +230,31 @@ def hashGuard {M : Type → Type} [Monad M] [MonadExceptOf EvmError M] :
 
 Each step lowers the measure of the frame.
 
-An observer, if supplied, sees each step before the loop acts on it.
+The observer sees each step, before the loop acts on it.
 
 A message gets the gas below `bound`, which is at least the gas of the frame.
 
 The frame that ends the run has at most the gas `bound`. -/
 @[specialize]
 def runFrameWith [LawfulGasMeter Meter] {M : Type → Type} [Monad M] [MonadExceptOf EvmError M]
-    {α : Type} [StepOutcomeView fork Meter α]
-    (observe : Option (ChargeStepObserver M fork Meter))
-    (step : Evm fork Meter → α)
-    (decreases : ∀ {evm result}, evm.running = true →
-      StepOutcomeView.result (step evm) = .ok result → result.Decreases evm)
+    (observe : StepObserver M fork Meter)
+    (step : Evm fork Meter → Except EvmError (StepResult fork Meter))
+    (decreases : ∀ {evm result}, evm.running = true → step evm = .ok result →
+      result.Decreases evm)
     (bound : Nat)
     (runChild : MessageRunnerIn M fork Meter bound)
     (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.gas ≤ bound) :
     M { after : Evm fork Meter // GasMeter.gasHeld after.gas ≤ bound } :=
   -- Yellow Paper §9.4: `X` cycles until `Z` holds or `H` gives an output.
   if running : evm.running then
-    let observed := step evm
-    match result : StepOutcomeView.result observed with
+    match result : step evm with
     -- `Z` holds, or a check that a later EIP adds fails: no output, and §8 gives `g' = 0`.
     --
     -- A step that fails halts the frame exceptionally.
     --
     -- An exceptional halt consumes all the gas of the frame and drops its output.
     | .error e => do
-      if let some record := observe then record evm (.error e) none
+      observe evm (.error e)
       -- An error that aborts the whole run is no halt of the frame.
       --
       -- The source has no such case.
@@ -312,16 +268,14 @@ def runFrameWith [LawfulGasMeter Meter] {M : Type → Type} [Monad M] [MonadExce
       else pure ⟨exceptionalHalt evm e, by rw [gasHeld_exceptionalHalt]; exact Nat.zero_le _⟩
     -- `X(O(sigma, mu, A, I))`: the next cycle, from the frame after the step.
     | .ok (.next after) => do
-      if let some record := observe then
-        record evm (.ok (.next after)) (StepOutcomeView.callCharge observed)
+      observe evm (.ok (.next after))
       -- Each step lowers the measure of the frame.
       have lower : measure after < measure evm := decreases running result
       runFrameWith observe step decreases bound runChild after
         (Nat.le_trans (gasHeld_le_of_measure_lt lower) within)
     -- A call or a creation: the message runs, then the step goes on from its result.
     | .ok (.child caller message resume) => do
-      if let some record := observe then
-        record evm (.ok (.child caller message resume)) (StepOutcomeView.callCharge observed)
+      observe evm (.ok (.child caller message resume))
       have lower := decreases running result
       -- The runner of messages, a parameter, runs the message that the step asks for.
       --
@@ -362,6 +316,6 @@ def runFrame [LawfulGasMeter Meter]
     (runChild : MessageRunner fork Meter bound)
     (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.gas ≤ bound) :
     Except EvmError (Evm fork Meter) :=
-  Subtype.val <$> runFrameWith none step decreases bound runChild evm within
+  Subtype.val <$> runFrameWith (fun _ _ => pure ()) step decreases bound runChild evm within
 
 end EthLib.Execution.Evm

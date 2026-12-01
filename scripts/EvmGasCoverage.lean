@@ -6,7 +6,7 @@ public import EthLib.Execution.Evm.OpTables
 /-!
 # Opcode gas coverage
 
-The observer identifies gas rules from CALL charge evidence, operands and frame changes.
+The observer identifies gas rules from CALL-family charge evidence, operands and frame changes.
 
 It records completed charges, including the memory charge of a normal REVERT.
 -/
@@ -278,8 +278,7 @@ where
   externalCodeRules := accountRules ++ whenRule (fork ≥ .glamsterdam) .externalCodeRead
 
 /-- The gas-rule evidence from a charged opcode step, including a step that reverts normally. -/
-public def stepGasRules (evm : Evm fork Meter) (step : StepResult fork Meter)
-    (callCharge : Option CallCharge) :
+public def stepGasRules (evm : Evm fork Meter) (step : StepResult fork Meter) :
     Array String := Id.run do
   let (after, child) := match step with
     | .next after => (after, none)
@@ -291,9 +290,12 @@ public def stepGasRules (evm : Evm fork Meter) (step : StepResult fork Meter)
   let op := if h : evm.pc < evm.code.size then Op.ofByte fork evm.code[evm.pc] else some .stop
   let some op := op | return #[]
   let memory := whenRule (usesMemory op) (.memory (after.memory.size > evm.memory.size))
-  let dynamic := match callCharge with
-    | some charge => callRules fork charge
-    | none => variableRules op evm after child
+  -- A CALL-family step takes its charges from the charged step of this frame.
+  --
+  -- Its result is that of the step, so a call that halts gives no charges and no rules.
+  let dynamic := if (callInstructionWithCharges (Meter := Meter) fork op).isSome then
+      ((stepWithCharges fork evm).2.map (callRules fork)).getD #[]
+    else variableRules op evm after child
   let rules := memory ++ dynamic
   let rules : Array GasRule := match fixedCharge fork op with
     | some .whole =>

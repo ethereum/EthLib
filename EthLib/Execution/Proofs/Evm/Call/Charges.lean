@@ -108,7 +108,7 @@ private theorem finishCallUsing_ok {α : Type} {record : Nat → StepResult fork
       cases finished
       exact ⟨_, rfl, rfl, rfl⟩
 
-/-- A successful observed CALL either halts or gives its actual charges and grant.
+/-- A successful observed call of any kind either halts or gives its actual charges and grant.
 
 These come from the pop, access, payment and finish stages of the step. -/
 theorem callStepWithCharges_ok {kind : CallKind} {evm : Evm fork Meter}

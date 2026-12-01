@@ -14,6 +14,11 @@ Not yet released.
   Public readers, which rewrite with them instead of unfolding `epochIfLast` or splitting on `epochIfLast_cases`:
   `hysteresis_of_advanceSlot`, `advanceSlotAcross_of_same_epoch`, `voterEpoch_advanceSlot`, `leakEpoch_advanceSlot`, `advanceSlot_quiet`, `advanceSlot_justifies`, `advanceSlot_total_of_last`, `advanceSlot_flagsKept`, `advanceSlot_exists_ok`, `previousStake_le_ceiling`, `reservedFrame_advanceSlot_inside` and `Store.ForwardReachableWith.countedRun_enoughStake`.
 
+- In Lean, `EthLib.Execution.Evm.callStepWithCharges` gives the step of a CALL-family instruction with its charges as an `EthLib.Execution.Evm.CallCharge`, and `EthLib.Execution.Evm.stepWithCharges` gives the step of a frame with them.
+  `callStepWithCharges_ok` (`Execution/Proofs/Evm/Call/Charges.lean`) ties each field to the accesses, payment and finish of the step, and a halting call gives no charges.
+  `stepWithCharges_charge` (`Execution/Proofs/Evm/Interpreter.lean`) shows that charges come only from a CALL-family opcode, through its charged call step.
+  `stepWithCharges_result` shows that dropping the charges gives the plain step, and `callStep_eq` and `payCall_eq` state the plain call step and its payment directly.
+
 - In Lean, `EthLib.Consensus.Store.getAncestor_ok_induction` (`Consensus/Proofs/ForkChoice/Store.lean`) is an eliminator over successful ancestor walks, with only the two successful steps as cases.
   The eight inductions over a successful walk in `Store.lean`, `Ghost.lean`, `SharedAncestry.lean` and `BlockRuns.lean` now use it.
 
@@ -1544,6 +1549,10 @@ Not yet released.
   `Networking.Proofs.Discv5.Message.portOfItem_portItem` and `Networking.Proofs.Discv5.Message.portOfItem_eq_ok_iff` (`Networking/Proofs/Discv5/Message.lean`) are removed with them.
   Migration: write `Codec.toItem port` for `portItem port` and `Codec.ofItem item` for `portOfItem item`.
   Cite `LawfulCodec.ofItem_toItem port` for `portOfItem_portItem port`, and `Codec.ofItem_eq_ok_iff` at `UInt16` for `portOfItem_eq_ok_iff` (`Serialization/Proofs/Rlp/Codec.lean`).
+
+- In Lean, the step of a frame and the step of a call now run through shared cores that also give the charges of a call.
+  A proof that unfolds `EthLib.Execution.Evm.step` also unfolds `EthLib.Execution.Evm.stepWith`.
+  A proof that unfolds `callStep`, `payCall` or `finishCall` rewrites with `callStep_eq` or `payCall_eq`, or also unfolds `finishCallUsing`.
 
 - In Lean, `Transactions.TransactionOutput` records how the refund counter compares with its cap, before the call data floor, as a `Transactions.Refund`.
   Supply the new `refund` field when constructing it.

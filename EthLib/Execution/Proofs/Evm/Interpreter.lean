@@ -137,45 +137,6 @@ theorem stepWithCharges_charge {evm : Evm fork Meter} {charge : CallCharge}
 
 section Loop
 
-/-- With no observer, steps with equal results give equal runs. -/
-theorem runFrameWith_eq_of_results [LawfulGasMeter Meter]
-    {α β : Type} [StepOutcomeView fork Meter α] [StepOutcomeView fork Meter β]
-    {step₁ : Evm fork Meter → α} {step₂ : Evm fork Meter → β}
-    (results : ∀ frame, StepOutcomeView.result (step₁ frame) = StepOutcomeView.result (step₂ frame))
-    (decreases₁ : ∀ {frame result}, frame.running = true →
-      StepOutcomeView.result (step₁ frame) = .ok result → result.Decreases frame)
-    (decreases₂ : ∀ {frame result}, frame.running = true →
-      StepOutcomeView.result (step₂ frame) = .ok result → result.Decreases frame)
-    {bound : Nat} (runChild : MessageRunner fork Meter bound) (evm : Evm fork Meter)
-    (within : GasMeter.gasHeld evm.gas ≤ bound) :
-    runFrameWith none step₁ decreases₁ bound runChild evm within =
-      runFrameWith none step₂ decreases₂ bound runChild evm within := by
-  induction h : measure evm using Nat.strongRecOn generalizing evm with
-  | _ n ih =>
-  subst h
-  generalize hl : runFrameWith none step₁ decreases₁ bound runChild evm within = l
-  generalize hr : runFrameWith none step₂ decreases₂ bound runChild evm within = r
-  rw [runFrameWith] at hl hr
-  by_cases running : evm.running
-  · simp only [running, dite_true] at hl hr
-    split at hl <;> rename_i hs <;> subst hl <;> split at hr <;> rename_i hs' <;>
-      have same := results evm <;> rw [hs, hs'] at same <;> cases same <;> subst hr
-    · rfl
-    · exact ih _ (decreases₁ running hs) _ _ rfl
-    · rename_i caller message resume
-      simp only [bind, Except.bind, pure, Except.pure]
-      generalize runChild caller message
-        (Nat.lt_of_lt_of_le (decreases₁ running hs).1 within) = result
-      rcases result with e | ⟨child, used⟩
-      · rfl
-      · dsimp only
-        split <;> rename_i hres
-        · rfl
-        · exact ih _ ((decreases₁ running hs).2 child _ used hres) _ _ rfl
-  · simp only [running] at hl hr
-    subst hl hr
-    rfl
-
 variable {step : Evm fork Meter → Except EvmError (StepResult fork Meter)}
   {decreases : ∀ {evm result}, evm.running = true → step evm = .ok result →
     result.Decreases evm}
@@ -212,16 +173,16 @@ theorem runFrame_unfold (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.ga
                 (Nat.le_trans (gasHeld_le_of_measure_lt lower) within)
       else .ok evm := by
   unfold runFrame
-  rw [runFrameWith.eq_def none step decreases bound runChild evm within]
+  rw [runFrameWith]
   by_cases running : evm.running
   · simp only [running, dite_true]
     symm
     split <;> rename_i hs <;> symm <;> split <;> rename_i h <;> rw [hs] at h <;> cases h
-    · simp only [pure, Except.pure]
+    · simp only [bind, Except.bind, pure, Except.pure]
       rename_i e
       by_cases aborts : e.aborts <;>
         simp [aborts, throw, throwThe, MonadExceptOf.throw, Functor.map, Except.map]
-    · simp only [Functor.map, Except.map]
+    · simp only [bind, Except.bind, pure, Except.pure, Functor.map, Except.map]
     · generalize runChild _ _ _ = c
       rcases c with e | ⟨child, used⟩
       · rfl

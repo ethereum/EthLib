@@ -363,11 +363,11 @@ def CallSetup.run (s : CallSetup) : Except EvmError CallOutput :=
   let paid := paidWrites s.sender s.message.currentTarget s.transaction
   -- From Glamsterdam, the meter of EIP-8037; before, one counter of gas.
   if s.fork ≥ .glamsterdam then
-    processMessageCallWith (Meter := StateGasMeter) (some (.plain hashGuard)) s.env.chainId.toNat
+    processMessageCallWith (Meter := StateGasMeter) hashGuard s.env.chainId.toNat
       s.message s.state s.substate s.transaction.authorizations paid
   else
-    processMessageCallWith (Meter := Nat) (some (.plain hashGuard)) s.env.chainId.toNat
-      s.message s.state s.substate s.transaction.authorizations paid
+    processMessageCallWith (Meter := Nat) hashGuard s.env.chainId.toNat s.message s.state
+      s.substate s.transaction.authorizations paid
 
 /-- The error of a call that reverts, code 3, with the output of the revert as its data. -/
 def revertError (output : ByteArray) : RpcError :=

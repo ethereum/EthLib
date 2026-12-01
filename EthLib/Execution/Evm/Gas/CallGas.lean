@@ -76,7 +76,7 @@ def callNewAccountCost (fork : Fork) (state : TransactionState) (to : Address) (
 @[inline]
 def messageCallGasUsing {α : Type} (fork : Fork) (value : U256)
     (gas gasLeft memoryCost extraGas stipend : Nat) (result : Nat → Nat → Nat → α) : α :=
-  -- A call with value adds the stipend `G_callstipend`, 2300 gas by default, to the grant.
+  -- A call with value adds the stipend `G_callstipend`, 2300 by default, to the gas passed on.
   --
   -- This calculation adds no separate stipend to the cost.
   --
@@ -89,6 +89,8 @@ def messageCallGasUsing {α : Type} (fork : Fork) (value : U256)
   -- Here `mu_g` is the gas left after the growth of memory, by EIP-150.
   --
   -- `C_EXTRA` adds the access charge, the value charge, and the charge for a new account.
+  --
+  -- From Pectra it also adds the access to a delegate.
   --
   -- `L(n) = n - floor(n / 64)`.
   --

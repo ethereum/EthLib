@@ -257,18 +257,16 @@ private theorem runFrameWith_after
         After config tracer' message.depth)
     (evm : Evm fork Nat) (within : GasMeter.gasHeld evm.gas ≤ bound) (tracer : Tracer)
     {r : { after : Evm fork Nat // GasMeter.gasHeld after.gas ≤ bound }} {tracer' : Tracer}
-    (h : runFrameWith (some fun evm result _ => modify (Tracer.record config evm result))
-      (step fork)
+    (h : runFrameWith (fun evm result => modify (Tracer.record config evm result)) (step fork)
       decreases bound runChild evm within tracer = .ok (r, tracer'))
     (pre : Before config tracer evm.message.depth evm.gas (evm.code.size ≠ 0)) :
     After config tracer' evm.message.depth := by
   induction hm : measure evm using Nat.strongRecOn generalizing evm tracer with
   | _ n ih =>
   subst hm
-  generalize hrun : runFrameWith (some fun evm result _ => modify (Tracer.record config evm result))
+  generalize hrun : runFrameWith (fun evm result => modify (Tracer.record config evm result))
     (step fork) decreases bound runChild evm within = run at h
-  rw [runFrameWith.eq_def (some fun evm result _ => modify (Tracer.record config evm result))
-    (step fork) decreases bound runChild evm within] at hrun
+  rw [runFrameWith] at hrun
   by_cases running : evm.running
   · simp only [running, dite_true] at hrun
     split at hrun <;> rename_i hs <;> subst hrun
@@ -382,21 +380,21 @@ private theorem process_after (n : Nat) :
     ∀ message : Message fork, message.gas = n →
       (∀ state substate (meter : Nat) held tracer r tracer',
         processMessageWith (M := StateT Tracer (Except EvmError)) fork
-          (some (.plain fun evm result => modify (Tracer.record config evm result))) message state
-          substate meter held tracer = .ok (r, tracer') →
+          (fun evm result => modify (Tracer.record config evm result)) message state substate
+          meter held tracer = .ok (r, tracer') →
         Fresh config tracer → After config tracer' message.depth) ∧
       (∀ state substate (meter : Nat) held tracer r tracer',
         processCreateMessageWith (M := StateT Tracer (Except EvmError)) fork
-          (some (.plain fun evm result => modify (Tracer.record config evm result))) message state
-          substate meter held tracer = .ok (r, tracer') →
+          (fun evm result => modify (Tracer.record config evm result)) message state substate
+          meter held tracer = .ok (r, tracer') →
         Fresh config tracer → After config tracer' message.depth) := by
   induction n using Nat.strongRecOn with
   | _ n ih =>
   intro message gas
   have call : ∀ state substate (meter : Nat) held tracer r tracer',
       processMessageWith (M := StateT Tracer (Except EvmError)) fork
-        (some (.plain fun evm result => modify (Tracer.record config evm result))) message state
-        substate meter held tracer = .ok (r, tracer') →
+        (fun evm result => modify (Tracer.record config evm result)) message state substate
+        meter held tracer = .ok (r, tracer') →
       Fresh config tracer → After config tracer' message.depth := by
     intro state substate meter held tracer r tracer' h fresh
     rw [processMessageWith] at h
@@ -441,8 +439,8 @@ private theorem processMessageCallWith_chained (chainId : Nat) (message : Messag
     (state : State.TransactionState) (substate : Substate) (auths : List Authorization)
     (paid : Std.ExtTreeSet Address) {tracer tracer' : Tracer} {output : CallOutput}
     (h : processMessageCallWith (Meter := Nat) (M := StateT Tracer (Except EvmError))
-      (some (.plain fun evm result => modify (Tracer.record config evm result)))
-      chainId message state substate auths paid tracer = .ok (output, tracer'))
+      (fun evm result => modify (Tracer.record config evm result)) chainId message state
+      substate auths paid tracer = .ok (output, tracer'))
     (fresh : Fresh config tracer) : Chained tracer'.logs := by
   rw [processMessageCallWith] at h
   revert h

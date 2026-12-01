@@ -356,7 +356,7 @@ def traceRun {fork : Fork} (config : TraceConfig) (env : BlockEnvironment fork)
     (precompiles : Address → Option Address := some) (lifted : LiftedRules := {}) :
     Except EvmError (TransactionOutput × Tracer) :=
   (processTransactionWith (M := StateT Tracer (Except EvmError))
-    (some (.plain fun evm result => modify (Tracer.record config evm result))) env block included tx
+    (fun evm result => modify (Tracer.record config evm result)) env block included tx
     precompiles lifted).run {}
 
 /-- The opcode trace of `tx`, the `index`-th transaction of its block, after the body so far.
