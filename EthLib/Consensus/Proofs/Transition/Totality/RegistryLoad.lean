@@ -196,7 +196,7 @@ private theorem epochBeforePayments_registryLoad_le
 theorem processEpoch_registryLoad_le (computed : processEpoch config checks state = .ok after) :
     registryLoad after ≤ registryLoad state := by
   by_cases altair : Fork.altair ≤ fork
-  · simp only [processEpoch, altair, ↓reduceDIte] at computed
+  · rw [processEpoch_of_altair altair] at computed
     obtain ⟨pending, paid, rooted, pendingOk, paidOk, middle, tail⟩ :=
       loadKeptLaws.processEpochAltair_paymentSplit computed
     have paidKept : LoadKept pending paid := by

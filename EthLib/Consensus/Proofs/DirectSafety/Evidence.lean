@@ -231,7 +231,7 @@ private theorem processJustificationAndFinalization
 private theorem processEpoch (ok : Consensus.processEpoch config checks state = .ok after) :
     SlashedKept state after := by
   by_cases altair : Fork.altair ≤ fork
-  · simp only [Consensus.processEpoch, altair, ↓reduceDIte] at ok
+  · rw [processEpoch_of_altair altair] at ok
     obtain ⟨justified, rooted, justifiedOk, head, tail⟩ :=
       slashedKeptLaws.processEpochAltair_rotationSplit
         (fun _ paid => by rw [processBuilderPendingPayments_eq paid]; exact of_validators) ok

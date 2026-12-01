@@ -106,8 +106,7 @@ theorem leakEpoch_processEpoch (altair : .altair ≤ fork)
             (config.INACTIVITY_SCORE_BIAS.toNat *
               (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat)) := by
   have altairRun : processEpochAltair config checks state altair = .ok after := by
-    unfold processEpoch at computed
-    simpa only [altair, ↓reduceDIte] using computed
+    rwa [← processEpoch_of_altair altair]
   obtain ⟨justified, scored, rewarded, settledState, updated, kept, justifiedOk, sameBalances,
     sameValidators, scoredOk, rewardedOk, raised, atKept, keptEffective, keptCredentials,
     updatedOk, afterBalances, afterValidators, scoreKept⟩ :=

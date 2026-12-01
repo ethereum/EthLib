@@ -279,6 +279,40 @@ theorem EpochStage.Edge.records {stage : EpochStage} {s t : BeaconState preset f
     · exact edge ▸ ⟨rfl, rfl, rfl, rfl, rfl⟩
   all_goals simp at other
 
+/-- A stage of a list that holds none of six stages is none of them.
+
+They are rewards, registry updates, slashings, the two pending stages and effective balances. -/
+theorem EpochStage.records_other_of_mem {stage : EpochStage} {stages : List EpochStage}
+    (outside : ∀ k ∈ stages, k ∉ [.rewards, .registry, .slashings, .pendingDeposits,
+      .pendingConsolidations, .effectiveBalances])
+    (member : stage ∈ stages) :
+    stage ≠ .rewards ∧ stage ≠ .registry ∧ stage ≠ .slashings ∧ stage ≠ .pendingDeposits ∧
+      stage ≠ .pendingConsolidations ∧ stage ≠ .effectiveBalances := by
+  have away := outside stage member
+  simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at away
+  exact away
+
+/-- A trace of stages other than six keeps five fields.
+
+The six are rewards, registry updates, slashings, the two pending stages and effective balances.
+
+The fields are the validators, balances, pending consolidations, deposit carry and slot. -/
+theorem EpochTrace.records {stages : List EpochStage} {s t : BeaconState preset fork}
+    (outside : ∀ k ∈ stages, k ∉ [.rewards, .registry, .slashings, .pendingDeposits,
+      .pendingConsolidations, .effectiveBalances])
+    (trace : EpochTrace (EpochStage.action config checks) stages s t) :
+    t.validators = s.validators ∧ t.balances = s.balances ∧
+      t.pendingConsolidations = s.pendingConsolidations ∧
+      t.depositBalanceToConsume = s.depositBalanceToConsume ∧ t.slot = s.slot :=
+  trace.transport (fun (a b : BeaconState preset fork) => b.validators = a.validators ∧
+      b.balances = a.balances ∧ b.pendingConsolidations = a.pendingConsolidations ∧
+      b.depositBalanceToConsume = a.depositBalanceToConsume ∧ b.slot = a.slot)
+    (fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩)
+    (fun one two => ⟨two.1.trans one.1, two.2.1.trans one.2.1, two.2.2.1.trans one.2.2.1,
+      two.2.2.2.1.trans one.2.2.2.1, two.2.2.2.2.trans one.2.2.2.2⟩)
+    fun _ member _ _ computed =>
+      (EpochStage.action_cases.mp computed).records (EpochStage.records_other_of_mem outside member)
+
 /-- An epoch stage keeps the validators, unless it is one of three stages.
 
 Those are registry updates, pending deposits and effective-balance updates. -/
@@ -1472,10 +1506,7 @@ The pending deposits append unassigned validators, and the later stages keep the
 private theorem newUnassigned_processEpoch
     (computed : processEpoch config checks state = .ok after) :
     UnassignedFrom state.validators.data.size after := by
-  obtain ⟨justified, scored, rewarded, registered, slashed, reset, deposited, consolidated,
-    settled, updated, justifiedOk, scoredOk, rewardedOk, registeredOk, slashedOk, resetOk,
-    depositedOk, consolidatedOk, settledOk, updatedOk, rest⟩ :=
-    (processEpoch_trace computed).through_effectiveBalances
+  obtain ⟨reset, deposited, head, depositedOk, rest⟩ := processEpoch_cut .pendingDeposits computed
   have keeps {k : EpochStage} {a b : BeaconState preset fork}
       (ok : EpochStage.action config checks k a = .ok b) (other : k ≠ .registry) :
       UnassignedKept a b :=
@@ -1485,21 +1516,22 @@ private theorem newUnassigned_processEpoch
       (other : k ≠ .registry ∧ k ≠ .pendingDeposits ∧ k ≠ .effectiveBalances) :
       b.validators.data.size = a.validators.data.size := by
     rw [(EpochStage.action_cases.mp ok).validators_eq other]
-  have registrySize := (sameSizes_processRegistryUpdates
-    (EpochStage.action_cases.mp registeredOk)).1
-  have sizes : reset.validators.data.size = state.validators.data.size := by
-    have one := same justifiedOk ⟨nofun, nofun, nofun⟩
-    have two := same scoredOk ⟨nofun, nofun, nofun⟩
-    have three := same rewardedOk ⟨nofun, nofun, nofun⟩
-    have five := same slashedOk ⟨nofun, nofun, nofun⟩
-    have six := same resetOk ⟨nofun, nofun, nofun⟩
-    omega
+  -- The stages before the pending deposits keep the size of the registry.
+  have sizes : reset.validators.data.size = state.validators.data.size :=
+    head.transport (fun a b : BeaconState preset fork =>
+        b.validators.data.size = a.validators.data.size)
+      (fun _ => rfl) (fun one two => two.trans one) fun k member _ _ ok => by
+        by_cases registry : k = .registry
+        · subst registry
+          have := (sameSizes_processRegistryUpdates (EpochStage.action_cases.mp ok)).1
+          omega
+        · exact same ok ⟨registry, ne_of_mem_of_not_mem member (by decide),
+            ne_of_mem_of_not_mem member (by decide)⟩
   have start : UnassignedFrom state.validators.data.size reset :=
     sizes ▸ unassignedFrom_size reset
   have tail := rest.transport UnassignedKept UnassignedKept.refl (fun one two => one.trans two)
-    (fun k member _ _ ok => keeps ok (by rintro rfl; simp at member))
-  exact tail _ (keeps updatedOk nofun _ (keeps settledOk nofun _ (keeps consolidatedOk nofun _
-    (keeps depositedOk nofun _ start))))
+    (fun k member _ _ ok => keeps ok (ne_of_mem_of_not_mem member (by decide)))
+  exact tail _ (keeps depositedOk nofun _ start)
 
 /-- A slot appends validators with no assigned epoch, through its epoch step if it has one. -/
 private theorem newUnassigned_advanceSlot

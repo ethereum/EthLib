@@ -1476,7 +1476,7 @@ private theorem slot_compounding_kept {m n : ForkedBeaconState preset}
   obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
   rcases epochIfLast_cases epochedOk with ⟨_, epochOk⟩ | ⟨_, rfl⟩
   · have altair : .altair ≤ m.fork := Nat.le_trans (by decide) electra
-    simp only [processEpoch, altair, ↓reduceDIte] at epochOk
+    rw [processEpoch_of_altair altair] at epochOk
     obtain ⟨later, laterFound, same⟩ := processEpochAltair_credentials epochOk found
     exact ⟨later, laterFound, by unfold hasCompoundingWithdrawalCredential; rw [same]⟩
   · exact ⟨v, found, rfl⟩

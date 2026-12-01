@@ -126,10 +126,12 @@ private theorem epoch_fall {f : Fork} {c t : BeaconState preset f} (altair : .al
       old.effectiveBalance.toNat ≤ effectiveAt ⟨f, t⟩ i +
         fallGap preset.EFFECTIVE_BALANCE_INCREMENT.toNat preset.downwardBand
           old.effectiveBalance.toNat (actualBalanceAt ⟨f, rewarded⟩ i) := by
-  obtain ⟨justified, scored, rewarded, registered, slashed, reset, deposited, consolidated, settled,
-    updated, justifiedOk, scoredOk, rewardedOk, registeredOk, slashedOk, resetOk, depositedOk,
-    consolidatedOk, settledOk, updatedOk, trace⟩ :=
-    (processEpoch_trace ok).through_effectiveBalances
+  obtain ⟨run⟩ := (processEpoch_trace ok).through_payments
+  match run with
+  | { justified, justifiedOk, scored, scoredOk, rewarded, rewardedOk, registered,
+      registeredOk, slashed, slashedOk, reset, resetOk, deposited, depositedOk, consolidated,
+      consolidatedOk, paid, paidOk, settled, settledOk := between, updated, updatedOk,
+      laterOk := trace, .. } => ?_
   have justifiedEdge := EpochStage.action_cases.mp justifiedOk
   have scoredEdge := EpochStage.action_cases.mp scoredOk
   have rewardedEq : processRewardsAndPenalties config scored = .ok rewarded :=
@@ -218,9 +220,10 @@ private theorem epoch_fall {f : Fork} {c t : BeaconState preset f} (altair : .al
     · subst edge; rfl
   have settledSame : settled.validators = consolidated.validators ∧
       settled.balances = consolidated.balances := by
-    have edge := EpochStage.action_cases.mp settledOk
-    exact ⟨edge.validators_eq ⟨nofun, nofun, nofun⟩,
-      edge.balances_eq ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩⟩
+    have edge := EpochStage.action_cases.mp paidOk
+    have later := sameBalancesRegistryScores_between between
+    exact ⟨later.2.1.trans (edge.validators_eq ⟨nofun, nofun, nofun⟩),
+      later.1.trans (edge.balances_eq ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩)⟩
   have keptAll : ValidatorsKept rewarded deposited :=
     registryKept.trans <|
       (ValidatorsKept.of_eq (congrArg BeaconState.validators slashedFrame)).trans <|
@@ -1065,8 +1068,7 @@ private theorem partialsEpochFrameLaws : EpochFrameLaws (@PartialsSame preset fo
 /-- From Altair, the epoch transition keeps the queue. -/
 private theorem partialsSame_processEpoch (altair : .altair ≤ fork)
     (computed : processEpoch config checks state = .ok after) : PartialsSame state after := by
-  unfold processEpoch at computed
-  simp only [altair, ↓reduceDIte] at computed
+  rw [processEpoch_of_altair altair] at computed
   obtain ⟨justified, rooted, justifiedOk, head, tail⟩ :=
     partialsEpochFrameLaws.processEpochAltair_rotationSplit
       (fun _ ok => by rw [processBuilderPendingPayments_eq ok]; exact fun _ => rfl) computed
