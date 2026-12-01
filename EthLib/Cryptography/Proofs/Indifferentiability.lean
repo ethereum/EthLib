@@ -3,6 +3,7 @@ module
 public import EthLib.Cryptography.Proofs.ChargeBound
 public import EthLib.Cryptography.Proofs.LazyPermutation
 public import EthLib.Cryptography.Proofs.RandomOracleRelabel
+import PolyFun.PFunctor.Free.Cost.Loops
 
 /-!
 # Proofs: indifferentiability from a random oracle
@@ -398,15 +399,10 @@ theorem isQueryBound_listMapM {hashCost : Msg → ℕ} {α β : Type} (l : List 
       fun m n => n - hashCost m) :
     IsQueryBound (l.mapM f) (l.map bound).sum (fun m n => hashCost m ≤ n)
       fun m n => n - hashCost m := by
-  induction l with
-  | nil => simp
-  | cons a rest ih =>
-    rw [List.mapM_cons, List.map_cons, List.sum_cons]
-    -- Adding a budget keeps each query allowed, and paying before or after the addition agrees.
-    refine isQueryBound_bind (fun m n : ℕ => m + n) (fun _ _ _ _ _ => ⟨by omega, by omega⟩)
-      (fun _ _ _ _ _ => ⟨by omega, by omega⟩) (each a List.mem_cons_self) fun _ => ?_
-    simpa only [bind_pure_comp, isQueryBound_map_iff] using
-      ih fun b mem => each b (List.mem_cons_of_mem a mem)
+  rw [isQueryBound_iff_isRollBound, ← PFunctor.FreeM.isChargeBound_iff_isRollBound_nat]
+  exact PFunctor.FreeM.isChargeBound_mapM fun a ha =>
+    (PFunctor.FreeM.isChargeBound_iff_isRollBound_nat _ _ _).2
+      ((isQueryBound_iff_isRollBound _ _ _ _).1 (each a ha))
 
 /-- A computation of the hash alone, as a game, costs what the computation costs. -/
 private theorem withinCost_liftComp {hashCost : Msg → ℕ} {α : Type}

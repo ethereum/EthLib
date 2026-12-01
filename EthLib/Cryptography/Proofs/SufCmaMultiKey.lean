@@ -6,6 +6,7 @@ public import EthLib.Cryptography.Proofs.QueryAvoidance
 public import EthLib.Cryptography.Proofs.EvalDistEq
 public import ToCslib.Data.Fin.MOfFn
 public import ToMathlib.Control.Monad.Fold
+import VCVio.EvalDist.IndepProduct
 
 /-!
 # Proofs: strong unforgeability with many keys, by a hybrid over the keys
@@ -177,26 +178,11 @@ end Order
 
 /-! ## The keys the reduction makes -/
 
-/-- Each output of a family run in order is an output of its own computation. -/
-theorem mem_support_mOfFn {ι' : Type} {spec : OracleSpec ι'} {α : Type} :
-    ∀ {n : ℕ} {f : Fin n → OracleComp spec α} {g : Fin n → α},
-      g ∈ support (Fin.mOfFn n f) → ∀ k, g k ∈ support (f k)
-  | 0, _, _, _, k => k.elim0
-  | n + 1, f, g, hg, k => by
-    rw [Fin.mOfFn_succ] at hg
-    obtain ⟨a, ha, hg⟩ := (mem_support_bind_iff _ _ _).1 hg
-    obtain ⟨rest, hrest, hg⟩ := (mem_support_bind_iff _ _ _).1 hg
-    rw [mem_support_pure_iff] at hg
-    subst hg
-    induction k using Fin.cases with
-    | zero => simpa using ha
-    | succ k => simpa using mem_support_mOfFn hrest k
-
 /-- The keys the reduction makes leave exactly the slot of `j` empty. -/
 theorem eq_none_iff_of_mem_support_otherKeys {j : Fin N}
     {others : Fin N → Option (PublicKey × SecretKey)}
     (h : others ∈ support (otherKeys scheme j)) (k : Fin N) : others k = none ↔ k = j := by
-  have hk := mem_support_mOfFn h k
+  have hk := _root_.mem_support_mOfFn _ _ _ h k
   by_cases hkj : k = j
   · subst hkj
     simp only [↓reduceIte, mem_support_pure_iff] at hk
