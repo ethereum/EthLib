@@ -593,16 +593,13 @@ theorem effectiveKept_requests {f : Fork} {s t : BeaconState preset f}
 theorem effectiveKept_proposerSlashing {f : Fork} {s t : BeaconState preset f}
     {slashing : ProposerSlashing}
     (ok : processProposerSlashing config checks s slashing = .ok t) : EffectiveKept s t := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := ok
+  have slashed := slashValidator_of_processProposerSlashing ok
   exact effectiveKept_slash slashed
 
 theorem effectiveKept_attesterSlashing {f : Fork} {s t : BeaconState preset f}
     {slashing : AttesterSlashing preset f}
     (ok : processAttesterSlashing config checks s slashing = .ok t) : EffectiveKept s t := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := ok
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
   have result := foldlM_ok_invariant
     (fun step => EffectiveKept s step.1 ∧ s.validators.data.size ≤ step.1.validators.data.size)
     (fun step _ next before ok => ?_)
@@ -610,14 +607,14 @@ theorem effectiveKept_attesterSlashing {f : Fork} {s t : BeaconState preset f}
       from ⟨effectiveKept_refl _, Nat.le_refl _⟩) folded
   · exact result.1
   · obtain ⟨middle, slashedAny⟩ := step
-    simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨_, _, ok⟩ := ok
-    split at ok
-    · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-      obtain ⟨_, slashed, rfl⟩ := ok
+    obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
+    unfold SlashIfSlashableRun.result
+    split
+    · rename_i slashable
+      have slashed := run.nextOk slashable
       exact ⟨effectiveKept_trans before.1 (effectiveKept_slash slashed) before.2,
         Nat.le_trans before.2 (frame_slashValidator slashed).registryGrows⟩
-    · cases ok; exact before
+    · exact before
 
 theorem effectiveKept_voluntaryExit {f : Fork} {s t : BeaconState preset f}
     {signed : SignedVoluntaryExit}

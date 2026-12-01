@@ -1500,8 +1500,7 @@ private theorem proposer_exit_site {fork : Fork} {s t : BeaconState preset fork}
       DepartureCoverage s t calls ∧ PartialsAppended electra s t calls ∧
       ∀ called ∈ calls, exitChurnLimit config s = .ok called.call.rate ∧
         computeActivationExitEpoch preset (getCurrentEpoch s) = .ok called.call.first := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := ok
+  have slashed := slashValidator_of_processProposerSlashing ok
   exact slashing_exit_site electra early slashed
 private theorem voluntary_exit_site {fork : Fork} {s t : BeaconState preset fork}
     (electra : .pectra ≤ fork) (early : fork < .glamsterdam) {signed : SignedVoluntaryExit}
@@ -1576,12 +1575,12 @@ private theorem slashable_fold_exit_sites {fork : Fork}
       exact foldlM_ok_invariant (fun pair => RegistryLifecycle middle pair.1)
         (fun _ _ _ before step => before.trans (registryLifecycle_slashIfSlashable step))
         (.refl middle) remaining
-    simp only [slashIfSlashable, bind_ok_iff] at stepped
-    obtain ⟨_, _, stepped⟩ := stepped
-    split at stepped
-    · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-        Except.ok.injEq, Prod.mk.injEq] at stepped
-      obtain ⟨_, slashed, rfl, _⟩ := stepped
+    obtain ⟨run, done⟩ := slashIfSlashable_steps stepped
+    unfold SlashIfSlashableRun.result at done
+    split at done
+    · rename_i slashable
+      obtain ⟨rfl, -⟩ := Prod.mk.inj done
+      have slashed := run.nextOk slashable
       obtain ⟨first, head, firstCoverage, firstAppended, firstSites⟩ :=
         slashing_exit_site electra early slashed
       have framed := frame_slashValidator slashed
@@ -1596,7 +1595,7 @@ private theorem slashable_fold_exit_sites {fork : Fork}
         · exact ⟨s, .refl _, rfl, firstSites called member⟩
         · obtain ⟨site, beforeSite, slot, rate, first⟩ := laterSites called member
           exact ⟨site, kept.trans beforeSite, slot.trans framed.slot, rate, first⟩
-    · cases stepped
+    · obtain ⟨rfl, -⟩ := Prod.mk.inj done
       exact ⟨later, tail, laterCoverage, laterAppended, laterSites⟩
 private theorem attester_exit_sites {fork : Fork} {s t : BeaconState preset fork}
     (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
@@ -1610,10 +1609,7 @@ private theorem attester_exit_sites {fork : Fork} {s t : BeaconState preset fork
         SitePrefix s site ∧ site.slot = s.slot ∧
         exitChurnLimit config site = .ok called.call.rate ∧
         computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, ⟨folded, flag⟩, foldedOk, ok⟩ := ok
-  simp only [pure, Except.pure, Except.ok.injEq] at ok
-  obtain ⟨_, _, rfl⟩ := ok
+  have foldedOk := foldlM_slashIfSlashable_of_processAttesterSlashing ok
   exact slashable_fold_exit_sites electra early foldedOk
 private theorem withdrawal_request_exit_site {fork : Fork} {s t : BeaconState preset fork}
     (electra : .pectra ≤ fork) (early : fork < .glamsterdam) {request : WithdrawalRequest}
@@ -2641,8 +2637,7 @@ private theorem proposerSlashing_consolidationFrame {fork : Fork}
     {slashing : ProposerSlashing}
     (ok : processProposerSlashing config checks s slashing = .ok t) :
     (departureQueues electra t).2.2 = (departureQueues electra s).2.2 := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := ok
+  have slashed := slashValidator_of_processProposerSlashing ok
   exact slashing_consolidationFrame electra slashed
 
 private theorem attesterSlashing_consolidationFrame {fork : Fork}
@@ -2650,22 +2645,19 @@ private theorem attesterSlashing_consolidationFrame {fork : Fork}
     {slashing : AttesterSlashing preset fork}
     (ok : processAttesterSlashing config checks s slashing = .ok t) :
     (departureQueues electra t).2.2 = (departureQueues electra s).2.2 := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, ⟨folded, flag⟩, foldedOk, ok⟩ := ok
-  simp only [pure, Except.pure, Except.ok.injEq] at ok
-  obtain ⟨_, _, rfl⟩ := ok
+  have foldedOk := foldlM_slashIfSlashable_of_processAttesterSlashing ok
   refine foldlM_ok_invariant
     (fun pair => (departureQueues electra pair.1).2.2 = (departureQueues electra s).2.2)
     ?_ rfl foldedOk
   intro ⟨a, firstFlag⟩ index ⟨b, lastFlag⟩ kept stepped
-  simp only [slashIfSlashable, bind_ok_iff] at stepped
-  obtain ⟨_, _, stepped⟩ := stepped
-  split at stepped
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-      Except.ok.injEq, Prod.mk.injEq] at stepped
-    obtain ⟨_, slashed, rfl, _⟩ := stepped
-    exact (slashing_consolidationFrame electra slashed).trans kept
-  · cases stepped; exact kept
+  obtain ⟨run, done⟩ := slashIfSlashable_steps stepped
+  unfold SlashIfSlashableRun.result at done
+  split at done
+  · rename_i slashable
+    obtain ⟨rfl, -⟩ := Prod.mk.inj done
+    exact (slashing_consolidationFrame electra (run.nextOk slashable)).trans kept
+  · obtain ⟨rfl, -⟩ := Prod.mk.inj done
+    exact kept
 
 /-- A withdrawal request keeps the consolidation queue, and may add a partial withdrawal. -/
 private theorem withdrawalRequest_consolidationFrame {fork : Fork}
@@ -3941,28 +3933,25 @@ private theorem CountCohortStep.proposerSlashing {f : Fork} {s t : BeaconState p
     (early : f < .pectra) (bound : Nat) {slashing : ProposerSlashing}
     (ok : processProposerSlashing config checks s slashing = .ok t)
     (counted : activeCount s ≤ bound) : CountCohortStep config bound s t := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := ok
+  have slashed := slashValidator_of_processProposerSlashing ok
   exact .slash early bound slashed counted
 
 private theorem CountCohortStep.attesterSlashing {f : Fork} {s t : BeaconState preset f}
     (early : f < .pectra) (bound : Nat) {slashing : AttesterSlashing preset f}
     (ok : processAttesterSlashing config checks s slashing = .ok t)
     (counted : activeCount s ≤ bound) : CountCohortStep config bound s t := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := ok
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
   refine (foldlM_ok_invariant (fun step => CountedStep config bound s step.1)
     ?_ (.refl _ bound) folded).2 counted
   intro step i next previous computed
   obtain ⟨middle, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, slashed, rfl⟩ := computed
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps computed
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    have slashed := run.nextOk slashable
     exact previous.trans ⟨activeStep_slashValidator slashed, .slash early bound slashed⟩
-  · cases computed; exact previous
+  · exact previous
 
 private theorem CountCohortStep.blsChange {f : Fork} {s t : BeaconState preset f}
     (bound : Nat) {signed : SignedBLSToExecutionChange}

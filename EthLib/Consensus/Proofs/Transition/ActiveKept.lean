@@ -702,11 +702,11 @@ theorem stepKeeps_processEth1Data {before : fork < .hegota}
 private theorem blockKeeps_processProposerSlashing {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     BlockKeeps state after := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, _, _, _, _, v, found, _, slashable, _, _, _, _, slashed⟩ := computed
+  obtain ⟨run, -⟩ := processProposerSlashing_steps computed
+  have slashed := slashValidator_of_processProposerSlashing computed
   exact blockKeeps_slashValidator (fun _ read _ => by
-    obtain rfl := Except.ok.inj (found.symm.trans read)
-    exact activationLe_of_slashable slashable) slashed
+    obtain rfl := Except.ok.inj (run.proposerOk.symm.trans read)
+    exact activationLe_of_slashable run.slashable) slashed
 
 theorem stepKeeps_processProposerSlashing {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
@@ -716,24 +716,19 @@ theorem stepKeeps_processProposerSlashing {slashing : ProposerSlashing}
 private theorem blockKeeps_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks state slashing = .ok after) :
     BlockKeeps state after := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := computed
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing computed
   refine foldlM_ok_invariant (fun step => BlockKeeps state step.1)
     (fun step _ next before ok => before.trans ?_)
     (show BlockKeeps state (state, false).1 from BlockKeeps.refl state) folded
   obtain ⟨middle, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨v, found, ok⟩ := ok
-  split at ok
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
+  unfold SlashIfSlashableRun.result
+  split
   · rename_i slashable
-    simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, slashed, rfl⟩ := ok
     exact blockKeeps_slashValidator (fun _ read _ => by
-      obtain rfl := Except.ok.inj (found.symm.trans read)
-      exact activationLe_of_slashable slashable) slashed
-  · simp only [pure, Except.pure, Except.ok.injEq] at ok
-    exact ok ▸ BlockKeeps.refl _
+      obtain rfl := Except.ok.inj (run.validatorOk.symm.trans read)
+      exact activationLe_of_slashable slashable) (run.nextOk slashable)
+  · exact BlockKeeps.refl _
 
 theorem stepKeeps_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks state slashing = .ok after) :

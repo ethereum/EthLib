@@ -2277,10 +2277,11 @@ theorem reservedReplay_proposerSlashing :
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj (limits'.symm.trans limits))
   have held := fun prior : SlashedExitAssigned s =>
     processSlashing_slashed_exit_assigned (.inl ⟨slashing, ok⟩) delay prior
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, _, _, _, _, v, found, _, slashable, _, _, _, _, slashed⟩ := ok
+  obtain ⟨run, -⟩ := processProposerSlashing_steps ok
+  have slashed := slashValidator_of_processProposerSlashing ok
   exact operationReplay_slashing
-    (fun ordered finite => .slashValidator early slashed found slashable ordered finite)
+    (fun ordered finite =>
+      .slashValidator early slashed run.proposerOk run.slashable ordered finite)
     credits held
 
 /-- Take the slashings of an attester slashing's indices.
@@ -2298,18 +2299,16 @@ private theorem SlashStep.foldlM_slashIfSlashable {fork : Fork} {electra : .pect
     (fun pair : BeaconState preset fork × Bool =>
       SlashStep electra s pair.1 ∧ getCurrentEpoch pair.1 < FAR_FUTURE_EPOCH)
     (fun ⟨u, _⟩ _ ⟨v, _⟩ ⟨held, bounded⟩ one => by
-      simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at one
-      obtain ⟨w, read, one⟩ := one
+      obtain ⟨run, done⟩ := slashIfSlashable_steps one
       have ordered := held.1.2.2.2.2.2.2
       have step : SlashStep electra u v := by
-        split at one
+        unfold SlashIfSlashableRun.result at done
+        split at done
         · rename_i slashable
-          simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-            Except.ok.injEq, Prod.mk.injEq] at one
-          obtain ⟨u', slashed, rfl, rfl⟩ := one
-          exact .slashValidator early slashed read slashable ordered bounded
-        · simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at one
-          obtain ⟨rfl, rfl⟩ := one
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj done
+          exact .slashValidator early (run.nextOk slashable) run.validatorOk slashable ordered
+            bounded
+        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj done
           exact .refl ordered
       have epoch : getCurrentEpoch v = getCurrentEpoch u := by
         simp only [getCurrentEpoch, step.1.2.2.2.1]
@@ -2324,9 +2323,7 @@ theorem reservedReplay_attesterSlashing :
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj (limits'.symm.trans limits))
   have held := fun prior : SlashedExitAssigned s =>
     processSlashing_slashed_exit_assigned (.inr ⟨slashing, ok⟩) delay prior
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, ⟨u, flag⟩, folded, _, _, rfl⟩ := ok
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
   exact operationReplay_slashing
     (fun ordered finite => .foldlM_slashIfSlashable early _ folded ordered finite) credits held
 

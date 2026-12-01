@@ -894,29 +894,25 @@ private theorem moves_proposerSlashing (rates : Rates preset config)
     {a b : BeaconState preset fork} {slashing : ProposerSlashing}
     (ok : processProposerSlashing config checks a slashing = .ok b) :
     Moves config start ceiling 0 a b := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := ok
+  have slashed := slashValidator_of_processProposerSlashing ok
   exact moves_slash rates slashed
 
 private theorem moves_attesterSlashing (rates : Rates preset config)
     {a b : BeaconState preset fork} {slashing : AttesterSlashing preset fork}
     (ok : processAttesterSlashing config checks a slashing = .ok b) :
     Moves config start ceiling 0 a b := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := ok
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
   refine foldlM_ok_invariant
     (fun step : BeaconState preset fork × Bool => Moves config start ceiling 0 a step.1)
     (fun step _ _ before ok => ?_) (Moves.refl a) folded
   obtain ⟨middle, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, slashed, rfl⟩ := ok
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    have slashed := run.nextOk slashable
     exact before.trans₀ (moves_slash rates slashed)
-  · cases ok
-    exact before
+  · exact before
 
 /-- The requests of a block before Gloas spend the cost of its withdrawal requests.
 

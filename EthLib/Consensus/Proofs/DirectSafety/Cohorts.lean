@@ -145,44 +145,39 @@ private theorem cohorts_slash {i : ValidatorIndex}
     {whistleblower : Option ValidatorIndex}
     (ok : slashValidator config state i whistleblower = .ok after) :
     CohortsKept state after := by
-  simp only [slashValidator, bind_ok_iff, liftArith, mapError_ok_iff] at ok
-  obtain ⟨exited, exitedOk, v, found, delay, _, marked, markedOk, _, _, _, _, _, _,
-    lowered, loweredOk, proposer, _, _, _, raised, raisedOk, last, lastOk, done⟩ := ok
-  have tail := (CohortsKept.decreaseBalance loweredOk).trans <|
-    (CohortsKept.increaseBalance raisedOk).trans <|
-    (CohortsKept.increaseBalance lastOk).trans
-      (CohortsKept.of_data (t := after) (by rw [(slashValidator_last done).1]))
-  refine (cohorts_exit exitedOk).trans <|
-    (CohortsKept.setValidator found markedOk rfl).trans (CohortsKept.trans ?_ tail)
+  obtain ⟨run, done⟩ := slashValidator_ok ok
+  have cancelled := slashValidator_last (last := run.last) (after := after) (index := i)
+    (by subst done; rfl)
+  have tail := (CohortsKept.decreaseBalance run.loweredOk).trans <|
+    (CohortsKept.increaseBalance run.raisedOk).trans <|
+    (CohortsKept.increaseBalance run.lastOk).trans
+      (CohortsKept.of_data (t := after) (by rw [cancelled.1]))
+  refine (cohorts_exit run.exitedOk).trans <|
+    (CohortsKept.setValidator run.validatorOk run.markedOk rfl).trans (CohortsKept.trans ?_ tail)
   exact .of_data rfl
 
 private theorem cohorts_proposerSlashing {slashing : ProposerSlashing}
     (ok : processProposerSlashing config checks state slashing = .ok after) :
     CohortsKept state after := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := ok
+  have slashed := slashValidator_of_processProposerSlashing ok
   exact cohorts_slash slashed
 
 private theorem cohorts_slashIf
     {s t : BeaconState preset fork × Bool} {i : ValidatorIndex}
     (ok : slashIfSlashable config s i = .ok t) : CohortsKept s.1 t.1 := by
   rcases s with ⟨s, changed⟩
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, slashed, rfl⟩ := ok
-    exact cohorts_slash slashed
-  · cases ok
-    exact .refl _
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    exact cohorts_slash (run.nextOk slashable)
+  · exact .refl _
 
 private theorem cohorts_attesterSlashing
     {slashing : AttesterSlashing preset fork}
     (ok : processAttesterSlashing config checks state slashing = .ok after) :
     CohortsKept state after := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := ok
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
   exact foldlM_ok_invariant (fun s => CohortsKept state s.1)
     (fun _ _ _ h ok => h.trans (cohorts_slashIf ok)) (.refl state) folded
 

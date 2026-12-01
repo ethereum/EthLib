@@ -492,14 +492,13 @@ private theorem fixed_slashIfSlashable {step next : BeaconState preset fork × B
     {index : ValidatorIndex} (computed : slashIfSlashable config step index = .ok next) :
     FixedZ step.1 next.1 := by
   obtain ⟨state, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, slashed, rfl⟩ := computed
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps computed
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    have slashed := run.nextOk slashable
     exact fixed_slashValidator slashed
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ FixedZ.refl _
+  · exact FixedZ.refl _
 
 /-- An attestation keeps the fields. -/
 private theorem fixed_processAttestation {attestation : Attestation preset fork}
@@ -733,8 +732,7 @@ private theorem kept_processProposerSlashing {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks state slashing = .ok after)
     (read : getBeaconProposerIndex state = .ok proposer) {index : Nat}
     (other : proposer.toNat ≠ index) : Kept index state after := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := computed
+  have slashed := slashValidator_of_processProposerSlashing computed
   exact kept_slashValidator apart slashed read other
 
 /-- An attester slashing raises no balance other than the proposer's. -/
@@ -744,21 +742,18 @@ private theorem kept_processAttesterSlashing {slashing : AttesterSlashing preset
     (computed : processAttesterSlashing config checks state slashing = .ok after)
     (read : getBeaconProposerIndex state = .ok proposer) {index : Nat}
     (other : proposer.toNat ≠ index) : Kept index state after := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := computed
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing computed
   refine foldlM_ok_invariant (fun step => Kept index state step.1) (fun step _ next held ok => ?_)
     (show Kept index state (state, false).1 from Kept.refl index state) folded
   obtain ⟨middle, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, slashed, rfl⟩ := ok
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    have slashed := run.nextOk slashable
     exact held.trans (kept_slashValidator apart slashed
       ((Steady.proposer apart held.2.1).trans read) other)
-  · simp only [pure, Except.pure, Except.ok.injEq] at ok
-    exact ok ▸ held
+  · exact held
 
 /-- An attestation raises no balance other than the proposer's. -/
 private theorem kept_processAttestation {attestation : Attestation preset fork}
@@ -1458,17 +1453,14 @@ theorem balance_lt_size_processBlock
 private theorem fixed_processProposerSlashing {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     FixedZ state after := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := computed
+  have slashed := slashValidator_of_processProposerSlashing computed
   exact fixed_slashValidator slashed
 
 /-- An attester slashing keeps the fields. -/
 private theorem fixed_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks state slashing = .ok after) :
     FixedZ state after := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := computed
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing computed
   exact foldlM_ok_invariant (fun step => FixedZ state step.1)
     (fun _ _ _ held ok => held.trans (fixed_slashIfSlashable ok))
     (show FixedZ state (state, false).1 from FixedZ.refl state) folded
@@ -1574,28 +1566,24 @@ theorem scoreKept_processBlock {block : BeaconBlock preset fork}
 private theorem steady_processProposerSlashing {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     Steady state after := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := computed
+  have slashed := slashValidator_of_processProposerSlashing computed
   exact steady_slashValidator slashed
 
 /-- An attester slashing keeps what the proposer of the slot reads. -/
 private theorem steady_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks state slashing = .ok after) :
     Steady state after := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := computed
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing computed
   refine foldlM_ok_invariant (fun step => Steady state step.1) (fun step _ next held ok => ?_)
     (show Steady state (state, false).1 from Steady.refl state) folded
   obtain ⟨middle, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, slashed, rfl⟩ := ok
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    have slashed := run.nextOk slashable
     exact held.trans (steady_slashValidator slashed)
-  · simp only [pure, Except.pure, Except.ok.injEq] at ok
-    exact ok ▸ held
+  · exact held
 
 /-- An attestation keeps what the proposer of the slot reads. -/
 private theorem steady_processAttestation {attestation : Attestation preset fork}

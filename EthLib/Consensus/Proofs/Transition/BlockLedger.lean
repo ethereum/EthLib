@@ -446,28 +446,24 @@ private theorem lives_slashValidator {slashedIndex : ValidatorIndex}
 
 theorem lives_processProposerSlashing {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks s slashing = .ok t) : Lives s t := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := computed
+  have slashed := slashValidator_of_processProposerSlashing computed
   exact lives_slashValidator slashed
 
 private theorem lives_slashIfSlashable {step next : BeaconState preset fork × Bool}
     {index : ValidatorIndex} (computed : slashIfSlashable config step index = .ok next) :
     Lives step.1 next.1 := by
   obtain ⟨state, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, slashed, rfl⟩ := computed
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps computed
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    have slashed := run.nextOk slashable
     exact lives_slashValidator slashed
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ Lives.refl _
+  · exact Lives.refl _
 
 theorem lives_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks s slashing = .ok t) : Lives s t := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := computed
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing computed
   exact (foldlM_ok_invariant (fun step => Lives s step.1 ∧ RegistryLifecycle s step.1)
     (fun _ _ _ before ok => ⟨before.1.trans (lives_slashIfSlashable ok) before.2
         (.of_frame (frame_slashIfSlashable ok).toFrame),
@@ -1034,12 +1030,13 @@ theorem ledger_processProposerSlashing {slashing : ProposerSlashing}
         (fun v => if v = slashed then validator.effectiveBalance.toNat /
           (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat else 0) ∧
       Eligible (getCurrentEpoch s) validator := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, _, _, _, _, validator, found, _, slashable, _, _, _, _, slashed⟩ := computed
-  have read := getValidator_eq_ok_iff.mp found
+  obtain ⟨run, -⟩ := processProposerSlashing_steps computed
+  have slashed := slashValidator_of_processProposerSlashing computed
+  have read := getValidator_eq_ok_iff.mp run.proposerOk
+  have slashable := run.slashable
   obtain ⟨proposer, proposerRead, ledger⟩ := ledger_slashValidator (StepKeeps.refl s)
     (PayloadInputs.refl s) (effectiveKept_refl s) read slashed
-  refine ⟨proposer, _, validator, proposerRead, read, ?_, ?_, ledger,
+  refine ⟨proposer, _, run.proposer, proposerRead, read, ?_, ?_, ledger,
     eligible_of_slashable slashable⟩
   · simp only [isSlashableValidator, Bool.and_eq_true, Bool.not_eq_true'] at slashable
     exact slashable.1.1
@@ -1083,13 +1080,14 @@ private theorem ledger_foldSlashIfSlashable {r : BeaconState preset fork}
       (fun _ => Nat.zero_le _)
   | index :: rest, u, w, flag, flag', keeps, inputs, effective, size, ok => by
     obtain ⟨⟨middle, nextFlag⟩, first, tail⟩ := bind_ok_iff.mp ok
-    simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at first
-    obtain ⟨validator, found, first⟩ := first
-    split at first
+    obtain ⟨run, done⟩ := slashIfSlashable_steps first
+    unfold SlashIfSlashableRun.result at done
+    split at done
     · rename_i slashable
-      simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq,
-        Prod.mk.injEq] at first
-      obtain ⟨next, slashed, rfl, rfl⟩ := first
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj done
+      have slashed := run.nextOk slashable
+      have found := run.validatorOk
+      generalize run.validator = validator at found slashable
       have read := getValidator_eq_ok_iff.mp found
       obtain ⟨proposer, proposerRead, one⟩ :=
         ledger_slashValidator keeps inputs effective read slashed
@@ -1151,7 +1149,7 @@ private theorem ledger_foldSlashIfSlashable {r : BeaconState preset fork}
           · subst equal
             simp [fresh, effectiveIndex]
           · simp [equal]
-    · cases first
+    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj done
       exact ledger_foldSlashIfSlashable chosen choice rest keeps inputs effective size tail
 
 /-- An attester slashing slashes some validators, each not slashed before.
@@ -1171,9 +1169,7 @@ theorem ledger_processAttesterSlashing {slashing : AttesterSlashing preset fork}
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat else 0)
         (fun v => if v ∈ slashed then effectiveAt ⟨fork, s⟩ v.toNat /
           (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat else 0) := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, ⟨u, flag⟩, folded, _, _, rfl⟩ := computed
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing computed
   obtain ⟨chosen, choice⟩ : ∃ chosen : ValidatorIndex,
       ∀ p, getBeaconProposerIndex s = .ok p → p = chosen := by
     cases read : getBeaconProposerIndex s with
