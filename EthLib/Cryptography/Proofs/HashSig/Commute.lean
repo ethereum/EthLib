@@ -24,7 +24,7 @@ open OracleComp OracleSpec MeasureTheory
 variable {ι₀ : Type} [DecidableEq ι₀] {spec₀ : OracleSpec.{0, 0} ι₀}
   [∀ t : spec₀.Domain, SampleableType (spec₀.Range t)]
 
-/-- A first computation whose output is discarded leaves the law of a later one unchanged.
+/-- Discarding a first computation's output leaves the output distribution of a later one unchanged.
 
 The later computation starts from the cache that the first one leaves.
 
