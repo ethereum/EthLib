@@ -1042,7 +1042,7 @@ def test_pinned_legacy_gas_branches(archive: Path, observer: gas_coverage.Reques
             {
                 "opcode.selfdestruct.warm-beneficiary": 1,
                 "opcode.selfdestruct.refund-credit": 1,
-                "transaction.refund.at-cap": 1,
+                "transaction.refund.capped": 1,
             },
             id="berlin-warm",
         ),
