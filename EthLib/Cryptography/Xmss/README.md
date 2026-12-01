@@ -153,9 +153,11 @@ In the random oracle model, all `2^32` trials of one search miss the code with p
 The theorem assumes that the oracle's cache holds none of the trial inputs when the search starts, as an empty cache does.
 
 From any cache, the chance that a search selects a given randomizer, or a given codeword, is a fold over its trials (`prEvent_findCodeword_randomizer`, `prEvent_findCodeword_codeword`, `Unforgeability/CachedSearch.lean`).
+Each law is exact for one search, from whatever cache the oracle holds when that search starts.
 The theorems take the window of trials `[c, c + fuel)` with `c + fuel <= 2^32`, which keeps its trial inputs distinct (`nodup_trialInput`).
 A cached answer whose digest is a codeword stops the search, and any other cached answer passes to the next trial.
-A fresh trial gives a given codeword with probability `1 / 2^128`, since exactly one digest decodes to it, and passes on with probability `1 - |C| / 2^128`.
+The codeword theorem takes a target `x` that some digest decodes to (`codeword? d = some x`).
+A fresh trial gives that `x` with probability `1 / 2^128`, since exactly one digest decodes to it, and passes on with probability `1 - |C| / 2^128`.
 
 A whole signature fails with probability at most `2 exp(-4000)` (`prEvent_signWith_error_le`, `SignatureFailure.lean`).
 A trial input of a key is at the key's message call site, with a payload of one length.
