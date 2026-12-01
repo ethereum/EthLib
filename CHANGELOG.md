@@ -1523,6 +1523,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `SourceWindowReads` (`Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalStatements.lean`) requires only the committee weight in the caller's source state.
+  A proof of the premise now returns `⟨weight, weightOk⟩` for each later window, instead of `⟨weight, score, weightOk, scoreOk⟩`.
+  The safety threshold of the confirming call already reads the source proposer score.
+  The surplus case of the conclusion still gives that score and its successful read.
+  This weakens the source-read premise of `Execution.source_surplus_or_historical_evidence_with`, `Execution.source_surplus_or_historical_evidence`, `Execution.isAncestor_getHead_of_historical_anchor_with`, `Execution.isAncestor_getHead_of_historical_anchor`, `Execution.honestHeadsCover_of_viableAt`, `Execution.honestHeadsCover_of_historical_anchor`, `Execution.honestHeadsCover_of_signed_justification`, `Execution.honestHeadsCover_of_byzantine_bound`, `Execution.honestHeadsCover_of_checked_call` and `Execution.rootViable_of_checked_call`.
+  The same change to the first conjunct of `CallObligations` weakens the premise of `ConfirmedCalls.walk_inputs`, `ConfirmedCalls.walk_holds`, `ConfirmedCalls.walkMembers_cover`, `Execution.callInvariant_of_run`, `Execution.confirmedRoot_covers` and `Execution.confirmedWalk_end_on_honest_heads`.
+
 - In Lean, `isSyncMessageDue` returns `.ok false` when the slot starts after the clock plus the maximum gossip disparity, where it could return an arithmetic error.
   For example, light client finality and optimistic update gossip of an update whose signature slot is `2^64 - 1` now return the too-early IGNORE instead of an overflow.
   It compares the slots with `isFutureSlotAt` (`Consensus/Gossip/Clock.lean`), the check that `Store.isFutureSlot` now runs from the genesis time of the store, and `isSyncMessageDue_of_isFutureSlotAt` states the result.
