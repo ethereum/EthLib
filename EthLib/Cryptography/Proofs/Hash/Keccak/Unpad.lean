@@ -3,6 +3,7 @@ module
 public import EthLib.Cryptography.Hash.Keccak.Unpad
 public import EthLib.Cryptography.Proofs.Hash.Keccak.Basic
 import EthLib.Base.Proofs.ByteList
+import EthLib.Base.Proofs.Bytes
 
 /-!
 # Proofs: unpadding inverts the padding of Keccak
@@ -160,5 +161,61 @@ theorem unpad_append_block {rate : Nat} {bs B : ByteArray}
       rfl
     rw [(unpad_eq_some_iff hr _ _).2 hpad] at hB'
     cases hB'
+
+open EthLib.Base in
+/-- A block is a `j`-byte message and its padding exactly when its bits from `8 j` on are pad10*1.
+
+Bit `8 i + t` of `n` is bit `t` of byte `i` of the block. -/
+theorem exists_pad_eq_iff_testBit {rate : Nat} (hr : 0 < rate) {A : ByteArray}
+    (hA : A.size = rate) {n j : Nat}
+    (hn : ∀ i < rate, ∀ t < 8, n.testBit (8 * i + t) = (byteAtOrZero A i).toNat.testBit t) :
+    (∃ m, pad rate m = A ∧ m.size = j) ↔
+      j < rate ∧ ∀ k, 8 * j ≤ k → k ≤ 8 * rate - 1 →
+        (n.testBit k ↔ k = 8 * j ∨ k = 8 * rate - 1) := by
+  -- Past a `j`-byte message, a padded block sets only bit `8 j` and its last bit `8 rate - 1`.
+  have hbit : ∀ m : ByteArray, m.size < rate → ∀ i, m.size ≤ i → i < rate → ∀ t < 8,
+      ((byteAtOrZero (pad rate m) i).toNat.testBit t ↔
+        8 * i + t = 8 * m.size ∨ 8 * i + t = 8 * rate - 1) := by
+    intro m hm i hji hir t ht
+    rw [byteAtOrZero_pad_of_le _ hji, Nat.mod_eq_of_lt hm, ite_eq_left (by omega),
+      paddingByte_testBit _ _ _ _ ht, Nat.mod_eq_of_lt hm]
+    simp only [Bool.or_eq_true, decide_eq_true_eq]
+    omega
+  constructor
+  · rintro ⟨m, hpad, rfl⟩
+    -- The padding adds a byte or more, so a message padded to one block is shorter than the rate.
+    have hm : m.size < rate := by
+      have h1 := lt_size_pad hr m
+      rw [hpad, hA] at h1
+      exact h1
+    refine ⟨hm, fun k hjk hkr => ?_⟩
+    have := hn (k / 8) (by omega) (k % 8) (Nat.mod_lt _ (by decide))
+    rw [Nat.div_add_mod] at this
+    rw [this, ← hpad, hbit m hm _ (by omega) (by omega) _ (Nat.mod_lt _ (by decide)),
+      Nat.div_add_mod]
+  · rintro ⟨hj, hk⟩
+    -- The message is the first `j` bytes of the block.
+    have hsize : (A.extract 0 j).size = j := by simp [ByteArray.size_extract, hA, Nat.le_of_lt hj]
+    have hp : (pad rate (A.extract 0 j)).size = rate := by
+      rw [size_pad hr, hsize, blockCount, Nat.div_eq_of_lt hj, Nat.zero_add, Nat.mul_one]
+    refine ⟨A.extract 0 j, eq_of_byteAtOrZero (by rw [hp, hA]) fun i => ?_, hsize⟩
+    rcases Nat.lt_or_ge i j with hij | hji
+    -- Below byte `j`, the padded message and the block have the same bytes.
+    · rw [byteAtOrZero_pad_of_lt _ (by omega), byteAtOrZero_extract, ite_eq_left (by omega),
+        Nat.zero_add]
+    rcases Nat.lt_or_ge i rate with hir | hir
+    -- From byte `j` to the end of the block, both hold the bits of pad10*1.
+    · apply UInt8.toNat_inj.mp
+      apply Nat.eq_of_testBit_eq
+      intro t
+      rcases Nat.lt_or_ge t 8 with ht | ht
+      · rw [Bool.eq_iff_iff, hbit _ (by omega) i (by omega) hir t ht, ← hn i hir t ht, hsize,
+          hk _ (by omega) (by omega)]
+      · rw [Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le (UInt8.toNat_lt _)
+            (Nat.pow_le_pow_right (by decide) ht)),
+          Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le (UInt8.toNat_lt _)
+            (Nat.pow_le_pow_right (by decide) ht))]
+    -- Past the block, both are 0.
+    · rw [byteAtOrZero_of_size_le (by omega), byteAtOrZero_of_size_le (by omega)]
 
 end EthLib.Cryptography.Hash.Keccak

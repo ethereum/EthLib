@@ -2,6 +2,7 @@ module
 
 public import EthLib.Cryptography.Proofs.Hash.Keccak.Transcript
 public import EthLib.Cryptography.Proofs.Sponge.MapGraph
+import EthLib.Base.Proofs.Nat
 import EthLib.Cryptography.Proofs.Sponge.MapGraphReplay
 
 /-!
@@ -26,17 +27,76 @@ namespace EthLib.Cryptography.Hash.Keccak
 
 open EthLib.Base EthLib.Cryptography.Sponge
 
+-- Matching `2 ^ (1087 + 1)` with `2 ^ 1088` evaluates both powers.
+set_option exponentiation.threshold 1088 in
+/-- A block unpads to `j` bytes exactly when bit 1087 and bit `8 j` are its two highest set bits. -/
+theorem exists_unpad_blockBytes_iff_testBit (B : BitVec 256 × BitVec 832) (j : Nat) :
+    (∃ m, unpad RATE_256 ⟨(blockBytes B).toArray⟩ = some m ∧ m.size = j) ↔
+      (blockNat B).testBit 1087 ∧ blockNat B - 2 ^ 1087 ≠ 0 ∧
+        (blockNat B - 2 ^ 1087).log2 = 8 * j := by
+  -- Byte `i` of the block holds bits `8 i` to `8 i + 7` of its value.
+  have hlink : ∀ i < RATE_256, ∀ t < 8, (blockNat B).testBit (8 * i + t) =
+      (byteAtOrZero ⟨(blockBytes B).toArray⟩ i).toNat.testBit t := by
+    intro i _ t ht
+    rw [byteAtOrZero_mk, testBit_blockNat B i t ht]
+  -- The block unpads to `j` bytes when its bits from `8 j` on are those of pad10*1.
+  have hpad := exists_pad_eq_iff_testBit (rate := RATE_256) (by decide)
+    (A := ⟨(blockBytes B).toArray⟩) (by simp [ByteArray.size, RATE_256]) (j := j) hlink
+  -- Those are the same bits: bit `8 j`, bit 1087, and no other from `8 j` on.
+  rw [testBit_and_log2_sub_two_pow_eq_iff (top := 1087) (blockNat_lt B)]
+  simp only [unpad_eq_some_iff (by decide : 0 < RATE_256)]
+  rw [hpad]
+  -- At the rate of 136 bytes, the last bit of the block is bit `8 * 136 - 1 = 1087`.
+  exact and_congr (by simp only [RATE_256]; omega) Iff.rfl
+
 /--
 The key of a Keccak-256 node: its digest and its message length in bytes, if its last block unpads.
 
 The node is at depth `depth`, has the state `y`, and its last block is `B`.
 
-The depth is at least one; at depth zero the length is not meaningful. -/
+The depth is at least one; at depth zero the length is not meaningful.
+
+It reads the padding pad10*1 of [FIPS 202][fips202] §5.1 from the bits of the block.
+
+Bit `8 i + t` of the block is bit `t` of byte `i`, as in [FIPS 202][fips202], Appendix B.1.
+
+[fips202]: https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.202.pdf -/
 def key256 (depth : Nat) (y : SpongeState256) (B : BitVec 256 × BitVec 832) :
     Option (Vector UInt8 DIGEST_LEN_256 × Nat) :=
-  match unpad RATE_256 ⟨(blockBytes B).toArray⟩ with
-  | some m => some (digestEquiv y.1.1, RATE_256 * (depth - 1) + m.size)
-  | none => none
+  let n := blockNat B
+  -- The top bit 1087 = 8 * 136 - 1 is the last 1 bit of the padding.
+  if n.testBit 1087 then
+    -- Below it, the highest set bit, at the start of a byte, is the first 1 bit of the padding.
+    let r := n - 2 ^ 1087
+    if r ≠ 0 ∧ r.log2 % 8 = 0 then
+      some (digestEquiv y.1.1, RATE_256 * (depth - 1) + r.log2 / 8)
+    else none
+  else none
+
+/-- The key of a node is its digest and the length its last block unpads to, read from its bits. -/
+theorem key256_eq_map_unpad (depth : Nat) (y : SpongeState256) (B : BitVec 256 × BitVec 832) :
+    key256 depth y B = (unpad RATE_256 ⟨(blockBytes B).toArray⟩).map
+      fun m => (digestEquiv y.1.1, RATE_256 * (depth - 1) + m.size) := by
+  have hbits := exists_unpad_blockBytes_iff_testBit B
+  unfold key256
+  dsimp only
+  by_cases h1 : (blockNat B).testBit 1087 = true
+  · rw [ite_eq_left h1]
+    by_cases h2 : blockNat B - 2 ^ 1087 ≠ 0 ∧ (blockNat B - 2 ^ 1087).log2 % 8 = 0
+    · rw [ite_eq_left h2]
+      obtain ⟨m, hm, hsize⟩ := (hbits ((blockNat B - 2 ^ 1087).log2 / 8)).2
+        ⟨h1, h2.1, by omega⟩
+      rw [hm, Option.map_some, hsize]
+    · rw [ite_eq_right h2]
+      cases hu : unpad RATE_256 ⟨(blockBytes B).toArray⟩ with
+      | none => rfl
+      | some m =>
+        obtain ⟨-, hr, hlog⟩ := (hbits m.size).1 ⟨m, hu, rfl⟩
+        exact absurd ⟨hr, by omega⟩ h2
+  · rw [ite_eq_right h1]
+    cases hu : unpad RATE_256 ⟨(blockBytes B).toArray⟩ with
+    | none => rfl
+    | some m => exact absurd ((hbits m.size).1 ⟨m, hu, rfl⟩).1 h1
 
 /-- The keys of a store of the sponge graph of Keccak-256. -/
 abbrev GraphKey256 : Type :=
@@ -85,7 +145,7 @@ theorem keyOf_key256 (p : SpongeState256 × List (BitVec 256 × BitVec 832)) :
     have hB : (ByteArray.mk (blockBytes B).toArray).size = RATE_256 := by
       simp [ByteArray.size, RATE_256]
     simp only [MapGraph.keyOf, List.getLast?_append, List.getLast?_singleton, Option.some_or,
-      key256, List.length_append, List.length_singleton, Nat.add_sub_cancel,
+      key256_eq_map_unpad, List.length_append, List.length_singleton, Nat.add_sub_cancel,
       spongeBlocksBytes_append_singleton, unpad_append_block hγ hB]
     cases unpad RATE_256 ⟨(blockBytes B).toArray⟩ with
     | none => rfl
