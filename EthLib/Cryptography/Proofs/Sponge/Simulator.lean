@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Indifferentiability
-public import EthLib.Cryptography.Proofs.Sponge.Basic
+public import EthLib.Cryptography.Proofs.Sponge.Graph
 
 /-!
 # Proofs: the simulator of the sponge
@@ -45,21 +45,6 @@ abbrev SimState.record (σ : SimState Dg E C) (x y : SpongeState Dg E C) : SimSt
 abbrev SimState.recordRooted (σ : SimState Dg E C) (x y : SpongeState Dg E C)
     (β : List (Dg × E)) : SimState Dg E C :=
   ⟨(x, y) :: σ.edges, (y, β) :: σ.chains⟩
-
-/-- The state after the answer `x` to an inverse query at `y`.
-
-The pair is recorded only when no recorded pair ends at `y`. -/
-def SimState.recordInv [DecidableEq Dg] [DecidableEq E] [DecidableEq C] (σ : SimState Dg E C)
-    (x y : SpongeState Dg E C) : SimState Dg E C :=
-  match (σ.edges.map Prod.swap).lookup y with
-  | some _ => σ
-  | none => σ.record x y
-
-/-- At an inverse query with no recorded pair, the simulator records the new pair. -/
-theorem SimState.recordInv_of_lookup_eq_none [DecidableEq Dg] [DecidableEq E] [DecidableEq C]
-    {σ : SimState Dg E C} {x y : SpongeState Dg E C}
-    (h : (σ.edges.map Prod.swap).lookup y = none) : σ.recordInv x y = σ.record x y := by
-  simp [SimState.recordInv, h]
 
 /-- The first rooted state whose capacity is that of `x`, with its path. -/
 def chainOf [DecidableEq C] (chains : List (SpongeState Dg E C × List (Dg × E)))
@@ -156,16 +141,73 @@ theorem rootedAnswerWith_of_none {ι : Type} {hs : OracleSpec ι} (P : Padding M
 
 variable [XorOp Dg] [XorOp E] [DecidableEq Dg] [DecidableEq E] [DecidableEq C]
 
+/-- **The simulator's lists as a sponge graph.**
+
+A node is a rooted state with its path, and the newest node of a capacity is the first one listed.
+
+A rooted answer extends the path of its parent by the block from the parent's state to the input.
+-/
+def SimState.graph :
+    SpongeGraph (SimState Dg E C) (SpongeState Dg E C × List (Dg × E)) Dg E C where
+  init := SimState.init
+  hasIn σ x := (σ.edges.lookup x).isSome
+  hasOut σ y := ((σ.edges.map Prod.swap).lookup y).isSome
+  newestAt σ c := σ.chains.find? fun p => decide (p.1.2 = c)
+  addPair σ x y := σ.record x y
+  addRooted σ x y v := σ.recordRooted x y (v.2 ++ [blockTo v.1 x])
+  observe σ _ _ := σ
+
 /-- The state after the answer `y` to a forward query at `x`, as the simulator records it.
 
 A new pair at the capacity of a rooted state is rooted with the path one block longer. -/
 def SimState.recordFwd (σ : SimState Dg E C) (x y : SpongeState Dg E C) : SimState Dg E C :=
-  match σ.edges.lookup x with
-  | some _ => σ
-  | none =>
-    match chainOf σ.chains x with
-    | some (s, β) => σ.recordRooted x y (β ++ [blockTo s x])
-    | none => σ.record x y
+  SimState.graph.step σ (.inl x, y)
+
+omit [SampleableType Dg] [SampleableType E] [SampleableType C] in
+/-- The state after a forward query: unchanged if a pair starts at `x`, else the pair recorded.
+
+The answer is rooted when the search finds a rooted state at the capacity of `x`. -/
+theorem SimState.recordFwd_eq (σ : SimState Dg E C) (x y : SpongeState Dg E C) :
+    σ.recordFwd x y =
+      match σ.edges.lookup x with
+      | some _ => σ
+      | none =>
+        match chainOf σ.chains x with
+        | some (s, β) => σ.recordRooted x y (β ++ [blockTo s x])
+        | none => σ.record x y := by
+  simp only [SimState.recordFwd, SpongeGraph.step, SimState.graph, chainOf]
+  by_cases h : (σ.edges.lookup x).isSome
+  · obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp h
+    simp only [hv, Option.isSome_some, ite_true]
+  · simp only [Option.not_isSome_iff_eq_none] at h
+    simp only [h, Option.isSome_none, Bool.false_eq_true, ite_false]
+    split <;> rename_i hc <;> simp only [hc]
+
+/-- The state after the answer `x` to an inverse query at `y`.
+
+The pair is recorded only when no recorded pair ends at `y`. -/
+def SimState.recordInv (σ : SimState Dg E C) (x y : SpongeState Dg E C) : SimState Dg E C :=
+  SimState.graph.step σ (.inr y, x)
+
+omit [SampleableType Dg] [SampleableType E] [SampleableType C] in
+/-- The state after an inverse query: unchanged if a pair ends at `y`, else the pair recorded. -/
+theorem SimState.recordInv_eq (σ : SimState Dg E C) (x y : SpongeState Dg E C) :
+    σ.recordInv x y =
+      match (σ.edges.map Prod.swap).lookup y with
+      | some _ => σ
+      | none => σ.record x y := by
+  simp only [SimState.recordInv, SpongeGraph.step, SimState.graph]
+  by_cases h : ((σ.edges.map Prod.swap).lookup y).isSome
+  · obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp h
+    simp only [hv, Option.isSome_some, ite_true]
+  · simp only [Option.not_isSome_iff_eq_none] at h
+    simp only [h, Option.isSome_none, Bool.false_eq_true, ite_false]
+
+omit [SampleableType Dg] [SampleableType E] [SampleableType C] in
+/-- At an inverse query with no recorded pair, the simulator records the new pair. -/
+theorem SimState.recordInv_of_lookup_eq_none {σ : SimState Dg E C} {x y : SpongeState Dg E C}
+    (h : (σ.edges.map Prod.swap).lookup y = none) : σ.recordInv x y = σ.record x y := by
+  rw [SimState.recordInv_eq, h]
 
 /-- The messages that `dec` reads from the rooted paths, each with the digest part of its state. -/
 def SimState.pathsWith (dec : List (Dg × E) → Option Msg) (σ : SimState Dg E C) :
@@ -181,7 +223,7 @@ omit [SampleableType Dg] [SampleableType E] [SampleableType C] in
 /-- An input with no pair after a forward query at `x` had none before, and is not `x`. -/
 theorem lookup_recordFwd_eq_none {σ : SimState Dg E C} {x y x' : SpongeState Dg E C}
     (h : (σ.recordFwd x y).edges.lookup x' = none) : σ.edges.lookup x' = none ∧ x' ≠ x := by
-  unfold SimState.recordFwd at h
+  rw [SimState.recordFwd_eq] at h
   split at h
   · next hx =>
     refine ⟨h, fun hx' => ?_⟩
@@ -194,11 +236,11 @@ theorem lookup_recordFwd_eq_none {σ : SimState Dg E C} {x y x' : SpongeState Dg
       · simp only [List.lookup, beq_false_of_ne hx'] at h
         exact ⟨h, hx'⟩
 
-omit [SampleableType Dg] [SampleableType E] [SampleableType C] [XorOp Dg] [XorOp E] in
+omit [SampleableType Dg] [SampleableType E] [SampleableType C] in
 /-- An input with no pair after an inverse query had none before. -/
 theorem lookup_recordInv_eq_none {σ : SimState Dg E C} {x y x' : SpongeState Dg E C}
     (h : (σ.recordInv x y).edges.lookup x' = none) : σ.edges.lookup x' = none := by
-  unfold SimState.recordInv at h
+  rw [SimState.recordInv_eq] at h
   split at h
   · exact h
   · by_cases hx' : x' = x
