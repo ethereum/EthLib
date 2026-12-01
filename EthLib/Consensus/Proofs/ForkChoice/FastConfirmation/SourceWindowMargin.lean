@@ -2533,7 +2533,7 @@ public theorem Execution.source_surplus_or_historical_evidence_with [DecidablePr
   -- The caller's window is nonempty.
   have nonempty := first_le_last_of_margin (UInt64.le_of_eq anchorSlot) (forward u caller n)
     callerAbsent slotOk blockOk parentOk firstOk lastOk supportOk discountOk margin
-  -- The receiver reads its full maximum, then the source maximum and score.
+  -- The receiver reads its full maximum, then the source maximum; the call gives the score.
   rcases receiver_fullMaximum_of_head_window anchored start sound anchorSlot anchorBoundary
       positive ceiling registries absent caller receiver
       callerTime receiverTime

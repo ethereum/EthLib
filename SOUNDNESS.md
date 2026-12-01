@@ -4379,7 +4379,7 @@ Let the maximum seed lookahead be at least two epochs, as on mainnet.
 Then the parent's state already sets that activation epoch, so the head's branch activates the voter too.
 
 `SourceWindowReads` assumes that each later window weight a receiver computes with its own balances also computes with the caller's source balances.
-The confirming call's successful safety threshold supplies the source state's proposer score.
+The source state's proposer score is not assumed: the confirming call computes its safety threshold, and that computation reads it on the same source state.
 A window that holds no whole epoch reads the validator record of each member in the source state.
 It sums the balances of the members active there.
 One way the premise fails is such a member that the source state does not hold, such as a validator deposited after it.
