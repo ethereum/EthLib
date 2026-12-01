@@ -77,11 +77,11 @@ class Case:
         return on_time(self.slots[index])
 
     def full_node(
-        self, messages: list[tuple[str, int, bytes, bytes | None]]
+        self, messages: list[tuple[str, int, bytes, bytes | None]], *, genesis: int = 0
     ) -> list[consensus.GossipOutcome]:
         """The outcomes of messages at a full node."""
         return consensus.light_client_gossip_full_node(
-            "minimal", "altair", 0, messages, self.config
+            "minimal", "altair", genesis, messages, self.config
         )
 
     def light_client(self, messages: list[tuple[str, int, bytes]]) -> list[consensus.GossipOutcome]:
@@ -140,20 +140,19 @@ def test_full_node_waits_for_the_sync_message_deadline(case):
 @pytest.mark.parametrize(
     "offset,expected",
     [
-        pytest.param(1, EARLY, id="next-slot-start-overflows"),
-        pytest.param(1 - DUE_MS, EARLY, id="current-slot-deadline-overflows"),
-        pytest.param(-DUE_MS, VALID, id="current-slot-deadline-fits"),
+        pytest.param(1, EARLY, id="slot-start-past-64-bits"),
+        pytest.param(1 - DUE_MS, EARLY, id="deadline-past-64-bits"),
+        pytest.param(-DUE_MS, VALID, id="deadline-at-64-bit-limit"),
     ],
 )
 def test_full_node_signature_slot_at_clock_limit(case, offset, expected):
     first = case.updates[0]
     limit = 2**64 - 1
-    # Shift genesis so the signature slot starts at the given offset from the clock limit.
+    # Shift genesis so the signature slot starts at the given offset from the largest 64-bit time.
     genesis = limit + offset - case.slots[0] * SLOT_MS
+    # The clock plus the disparity is that largest time, so the checked addition still succeeds.
     messages = [(FINALITY, limit - DISPARITY_MS, finality(first), first)]
-    assert consensus.light_client_gossip_full_node(
-        "minimal", "altair", genesis, messages, case.config
-    ) == [expected]
+    assert case.full_node(messages, genesis=genesis) == [expected]
 
 
 @pytest.mark.parametrize(
