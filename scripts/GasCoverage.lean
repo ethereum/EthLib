@@ -34,7 +34,8 @@ def addRules (counts : Counts) (rules : Array String) : Counts :=
 /-- The transaction gas rules that a run can distinguish at `fork`. -/
 def transactionGasInventory (fork : Fork) : Array String := Id.run do
   let mut rules := #["transaction.data.zero-byte", "transaction.data.nonzero-byte",
-    "transaction.refund.none", "transaction.refund.below-cap", "transaction.refund.at-cap"]
+    "transaction.refund.none", "transaction.refund.below-cap", "transaction.refund.at-cap",
+    "transaction.refund.capped"]
   if fork ≥ .glamsterdam then
     rules := rules ++ #["transaction.base.creation", "transaction.base.self",
       "transaction.base.other-no-value", "transaction.base.other-value",
@@ -77,11 +78,11 @@ def transactionGasRules (fork : Fork) (included : Included) (tx : Transaction)
     if output.gasUsed = calldataFloor fork included.sender tx then
       return rules.push "transaction.calldata-floor.at-floor"
     rules := rules.push "transaction.calldata-floor.above-floor"
-  let refund := output.gasBeforeRefund - output.gasUsed
-  return rules.push <| if refund = 0 then "transaction.refund.none"
-    else if refund = output.gasBeforeRefund / maxRefundQuotient fork then
-      "transaction.refund.at-cap"
-    else "transaction.refund.below-cap"
+  return rules.push <| match output.refund with
+    | .none => "transaction.refund.none"
+    | .belowCap _ => "transaction.refund.below-cap"
+    | .atCap _ => "transaction.refund.at-cap"
+    | .capped _ => "transaction.refund.capped"
 
 /-- Record the gas rules of a completed opcode step. -/
 def observeStep {fork : Fork} {Meter : Type} [GasMeter Meter] :

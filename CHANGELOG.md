@@ -1530,6 +1530,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `Transactions.TransactionOutput` records how the refund counter compares with its cap, before the call data floor, as a `Transactions.Refund`.
+  Supply the new `refund` field when constructing it.
+  `Transactions.gasRefund` is now the amount of `Transactions.refundOf`, so unfolding it no longer gives the minimum of the cap and the counter.
+  Proofs that need that minimum rewrite with `Transactions.gasRefund_eq_min` from `EthLib.Execution.Proofs.Transactions.Settlement`.
+
 - In Lean, `SourceWindowReads` (`Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalStatements.lean`) requires only the committee weight in the caller's source state.
   A proof of the premise now returns `⟨weight, weightOk⟩` for each later window, instead of `⟨weight, score, weightOk, scoreOk⟩`.
   The safety threshold of the confirming call already reads the source proposer score.

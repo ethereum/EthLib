@@ -27,10 +27,28 @@ open EthLib.Execution.Fees.BlobBaseFee (calculateTotalBlobGas)
 
 /-! ## The refund -/
 
+/-- At every fork, the refund amount is the lesser of the cap and the refund counter. -/
+theorem gasRefund_eq_min (fork : Fork) (used refundCounter : Nat) :
+    gasRefund fork used refundCounter = min (used / maxRefundQuotient fork) refundCounter := by
+  unfold gasRefund refundOf
+  dsimp only
+  split
+  · rename_i hZero
+    simp [hZero, Refund.amount]
+  · split
+    · rename_i hBelow
+      exact (Nat.min_eq_right (Nat.le_of_lt hBelow)).symm
+    · rename_i hNotBelow
+      split
+      · rename_i hAt
+        exact (Nat.min_eq_right (Nat.le_of_eq hAt)).symm
+      · exact (Nat.min_eq_left (Nat.le_of_not_gt hNotBelow)).symm
+
 /-- The refund is at most half of the gas used before it. -/
 theorem gasRefund_le_half (fork : Fork) (used refundCounter : Nat) :
     gasRefund fork used refundCounter ≤ used / 2 := by
-  unfold gasRefund maxRefundQuotient
+  rw [gasRefund_eq_min]
+  unfold maxRefundQuotient
   dsimp only [Evm.gasSchedule]
   split
   · exact Nat.le_trans (Nat.min_le_left _ _) (Nat.div_le_div_left (by omega) (by omega))
@@ -39,13 +57,14 @@ theorem gasRefund_le_half (fork : Fork) (used refundCounter : Nat) :
 /-- From London, the refund is at most a fifth of the gas used before it. -/
 theorem gasRefund_le_fifth {fork : Fork} (hFork : fork ≥ .london) (used refundCounter : Nat) :
     gasRefund fork used refundCounter ≤ used / 5 := by
-  simp only [gasRefund, maxRefundQuotient, Evm.gasSchedule, hFork, ↓reduceIte]
+  simp only [gasRefund_eq_min, maxRefundQuotient, Evm.gasSchedule, hFork, ↓reduceIte]
   exact Nat.min_le_left _ _
 
 /-- The refund is at most the refund counter. -/
 theorem gasRefund_le_counter (fork : Fork) (used refundCounter : Nat) :
-    gasRefund fork used refundCounter ≤ refundCounter :=
-  Nat.min_le_right _ _
+    gasRefund fork used refundCounter ≤ refundCounter := by
+  rw [gasRefund_eq_min]
+  exact Nat.min_le_right _ _
 
 /-! ## The gas used -/
 
