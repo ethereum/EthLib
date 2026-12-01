@@ -1004,9 +1004,10 @@ def test_pinned_legacy_gas_branches(archive: Path, observer: gas_coverage.Reques
     AMSTERDAM_SELFDESTRUCT_EXISTING,
 )
 @pytest.mark.parametrize(
-    ("network", "fork", "name", "path", "expected"),
+    ("network", "fork", "name", "path", "expected_selfdestruct", "expected_refund"),
     [
         # The child sends its balance to its caller, the warm transaction destination.
+        # The refund counter of 144,000 exceeds the cap of 67,581.
         pytest.param(
             "Berlin",
             "berlin",
@@ -1018,6 +1019,7 @@ def test_pinned_legacy_gas_branches(archive: Path, observer: gas_coverage.Reques
                 "opcode.selfdestruct.warm-beneficiary": 1,
                 "opcode.selfdestruct.refund-credit": 1,
             },
+            "transaction.refund.at-cap",
             id="berlin-warm",
         ),
         # The beneficiary is absent from the pre-state and has not been accessed.
@@ -1032,6 +1034,7 @@ def test_pinned_legacy_gas_branches(archive: Path, observer: gas_coverage.Reques
                 "opcode.selfdestruct.new-account-execution-charge": 1,
                 "opcode.selfdestruct.refund-credit": 1,
             },
+            None,
             id="berlin-cold-new-account",
         ),
         # Sending 1 wei to the absent beneficiary pays for both the write and the new state.
@@ -1047,9 +1050,11 @@ def test_pinned_legacy_gas_branches(archive: Path, observer: gas_coverage.Reques
                 "opcode.selfdestruct.new-account-execution-charge": 1,
                 "opcode.selfdestruct.new-account-state-charge": 1,
             },
+            None,
             id="amsterdam-cold-new-account",
         ),
         # The beneficiary already has 1 wei and starts cold.
+        # The transaction settles above the calldata floor with zero refund.
         pytest.param(
             "Amsterdam",
             "glamsterdam",
@@ -1058,6 +1063,7 @@ def test_pinned_legacy_gas_branches(archive: Path, observer: gas_coverage.Reques
             "[fork_Amsterdam-blockchain_test_from_state_test]",
             AMSTERDAM_SELFDESTRUCT_EXISTING,
             {"opcode.selfdestruct.cold-beneficiary-surcharge": 1},
+            "transaction.refund.none",
             id="amsterdam-cold-existing-account",
         ),
     ],
@@ -1069,7 +1075,8 @@ def test_pinned_selfdestruct_branches(
     fork: str,
     name: str,
     path: str,
-    expected: dict[str, int],
+    expected_selfdestruct: dict[str, int],
+    expected_refund: str | None,
 ) -> None:
     case = Case("execution-spec-tests", "", network, "blockchain_test", name, path)
     counts = gas_coverage.replay_blockchain(archive, case, observer)[fork]
@@ -1078,7 +1085,13 @@ def test_pinned_selfdestruct_branches(
         rule: count
         for rule, count in counts.gas_rules.items()
         if rule.startswith("opcode.selfdestruct.")
-    } == expected
+    } == expected_selfdestruct
+    if expected_refund is not None:
+        assert {
+            rule: count
+            for rule, count in counts.gas_rules.items()
+            if rule.startswith("transaction.refund.")
+        } == {expected_refund: 1}
 
 
 @pytest.mark.archive(catalogue.EXECUTION, TRANSITION)
