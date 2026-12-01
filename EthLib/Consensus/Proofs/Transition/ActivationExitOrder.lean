@@ -860,6 +860,7 @@ private theorem advanceSlot (valid : Invariant state)
   obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
   have frame := frame_processSlot cachedOk
   have first : Kept config state cached := of_data (by rw [cachedEq]) frame.finalized frame.slot
+  -- The epoch step keeps the invariant and the slot; the last step moves the slot on by one.
   obtain ⟨second, kept⟩ : Kept config cached epoched ∧ epoched.slot = state.slot := by
     obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
     · obtain ⟨_, justifiedOk, later⟩ := processEpoch_frame epochedOk
