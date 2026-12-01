@@ -2,7 +2,7 @@ module
 
 public import EthLib.Consensus.BuilderApi.AuthData
 public import EthLib.Base.Proofs.Bytes
-public import EthLib.Base.Proofs.Json.Number
+import EthLib.Base.Proofs.Json.Number
 
 /-!
 # Proofs: the default data of a builder from its URL
@@ -103,7 +103,7 @@ theorem parseHexGroup_hexGroup (g : UInt16) : parseHexGroup (hexGroup g) = some 
 
 /-! ## Decimal octets -/
 
-/-- Decimal digits are read most significant first. -/
+/-- The fold of the decimal octet reader is the core reader of decimal digits. -/
 private theorem foldl_decimal (l : List Char) (init : Nat) :
     l.foldl (fun acc c => acc * 10 + (c.toNat - '0'.toNat)) init = Nat.ofDigitChars 10 l init := by
   induction l generalizing init with
@@ -120,9 +120,7 @@ private theorem exists_digitChar {c : Char} (digit : c.isDigit = true) :
   rw [Nat.toNat_digitChar_of_lt_ten (by omega)]
   omega
 
-/-- A decimal octet of RFC 3986 is the decimal form of a number up to 255, without a leading zero.
-
-So each such number has one spelling, and no other text reads. -/
+/-- The reader of a decimal octet accepts exactly the decimal form of a number up to 255. -/
 theorem parseDecOctet_eq_some_iff (cs : List Char) (n : Nat) :
     parseDecOctet cs = some n ↔ n ≤ 255 ∧ Nat.toDigits 10 n = cs := by
   constructor
