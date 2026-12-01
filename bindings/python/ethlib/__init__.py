@@ -1,6 +1,6 @@
 """The Python bindings of the EthLib specification."""
 
-from ethlib._types import JsonValue as JsonValue
+from ethlib._types import JsonValue
 
 __all__ = [
     "JsonValue",

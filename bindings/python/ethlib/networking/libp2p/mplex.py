@@ -7,7 +7,7 @@ from enum import Enum
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
-from ethlib.errors import MplexError as MplexError
+from ethlib.errors import MplexError
 
 
 class Flag(Enum):

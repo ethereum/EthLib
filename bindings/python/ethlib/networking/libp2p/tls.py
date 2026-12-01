@@ -6,11 +6,11 @@ from typing import NamedTuple, TypedDict
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
-from ethlib.errors import TlsCertificateError as TlsCertificateError
+from ethlib.errors import TlsCertificateError
 from ethlib.networking.libp2p._tls_types import (
-    CertificateAlgorithm as CertificateAlgorithm,
-    HostAlgorithm as HostAlgorithm,
-    Policy as Policy,
+    CertificateAlgorithm,
+    HostAlgorithm,
+    Policy,
 )
 
 
