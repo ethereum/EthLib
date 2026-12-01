@@ -627,45 +627,6 @@ theorem readName_eq_ok_iff {value : Der.Value} :
     refine ⟨[oid, v], hc, ?_⟩
     simp [ho, hw, der, Except.mapError, bind, Except.bind]
 
-/-- The validity endpoints of a parsed certificate are what its own validity field reads as.
-
-The signed part is the first field of the certificate that the input bytes encode.
-
-The validity is the fourth field of the signed part, after the version when there is one. -/
-theorem readCertificate_validity {bytes : ByteArray} {certificate : Certificate}
-    (parsed : readCertificate bytes = .ok certificate) :
-    ∃ outer tbs rest values validity, der (Der.exact 0x30 bytes) = .ok outer ∧
-      fields 0x30 outer = .ok (tbs :: rest) ∧ tbs.encoded = certificate.tbs ∧
-      fields 0x30 tbs = .ok values ∧
-      values[if values.head?.map (·.tag) = some 0xa0 then 4 else 3]? = some validity ∧
-      readValidity validity = .ok (certificate.notBefore, certificate.notAfter) := by
-  unfold readCertificate at parsed
-  simp only [bind_ok_iff] at parsed
-  obtain ⟨_, hOuter, children, hChildren, h⟩ := parsed
-  split at h
-  · simp only [bind_ok_iff] at h
-    obtain ⟨_, _, _, _, values, hValues, h⟩ := h
-    split at h
-    · split at h
-      case' isTrue =>
-        simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, exists_eq_left'] at h
-        obtain ⟨_, _, _, _, _, _, h⟩ := h
-      case' isFalse =>
-        simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, exists_eq_left'] at h
-      -- Both version branches end in the same match on the remaining fields.
-      all_goals
-        split at h
-        · simp only [bind_ok_iff] at h
-          obtain ⟨_, _, _, _, _, _, _, _, _, _, x, hx, _, _, h⟩ := h
-          split at h
-          · simp only [bind_ok_iff, Except.ok.injEq] at h
-            obtain ⟨_, _, _, _, _, _, rfl⟩ := h
-            exact ⟨_, _, _, _, _, hOuter, hChildren, rfl, hValues, by simp_all, hx⟩
-          · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
-        · simp [throw, throwThe, MonadExceptOf.throw] at h
-    · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
-  · simp [throw, throwThe, MonadExceptOf.throw] at h
-
 /-- A certificate reads exactly when each of its fields reads, in their order in RFC 5280 §4.1.
 
 The version is present only as v2 or v3, since DER omits a value equal to its default v1.
@@ -753,6 +714,28 @@ theorem readCertificate_eq_ok_iff {input : ByteArray} {certificate : Certificate
       simp [readCertificate, hOuter, hChildren, hAlg, hSig, hValues, hv, hn,
         ha, henc, hIss, hSub, hTimes, hkf, hb, hbits, hRead, der, Except.mapError, ensure, bind,
         Except.bind, pure, Except.pure]
+
+/-- The validity endpoints of a parsed certificate are what its own validity field reads as.
+
+The signed part is the first field of the certificate that the input bytes encode.
+
+The validity is the fourth field of the signed part, after the version when there is one. -/
+theorem readCertificate_validity {bytes : ByteArray} {certificate : Certificate}
+    (parsed : readCertificate bytes = .ok certificate) :
+    ∃ outer tbs rest values validity, der (Der.exact 0x30 bytes) = .ok outer ∧
+      fields 0x30 outer = .ok (tbs :: rest) ∧ tbs.encoded = certificate.tbs ∧
+      fields 0x30 tbs = .ok values ∧
+      values[if values.head?.map (·.tag) = some 0xa0 then 4 else 3]? = some validity ∧
+      readValidity validity = .ok (certificate.notBefore, certificate.notAfter) := by
+  obtain ⟨outer, tbs, algorithm, signature, values, _, rest, _, _, _, validity, _, _, _, _, _,
+    hOuter, hChildren, -, -, hValues, ⟨first, others, rfl, hVersion⟩,
+    hRest, -, -, -, -, -, hTimes, -, -, -, -, htbs, -, -, -⟩ := readCertificate_eq_ok_iff.mp parsed
+  refine ⟨outer, tbs, [algorithm, signature], first :: others, validity, der_ok_iff.mpr hOuter,
+    hChildren, htbs.symm, hValues, ?_, hTimes⟩
+  rcases hVersion with ⟨hv, -, -, rfl⟩ | ⟨hv, -, rfl⟩
+  · simp [hv, hRest]
+  · cases hRest
+    simp [hv]
 
 /-- Bytes read as a SignedKey exactly when they are the DER of a SEQUENCE of two OCTET STRINGs.
 
