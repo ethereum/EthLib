@@ -323,13 +323,13 @@ private theorem fwdStep_facts (P : Padding Msg (Dg × E)) (σ : SimState Dg E C)
       · next hm =>
         -- A rooted path that pads no message: a duplexing call.
         exact fStep_facts P σ q x hx (fun y => by
-          simp [SimState.recordFwd, hx, hc, SimState.paths, SimState.pathsWith, hm]) hz
+          simp [SimState.recordFwd_eq, hx, hc, SimState.paths, SimState.pathsWith, hm]) hz
     · next hc =>
       -- An unrooted input: a duplexing call.
       exact fStep_facts P σ q x hx (fun y => by
-        simp [SimState.recordFwd, hx, hc, SimState.paths, SimState.pathsWith]) hz
+        simp [SimState.recordFwd_eq, hx, hc, SimState.paths, SimState.pathsWith]) hz
 
-omit [XorOp Dg] [XorOp E] [DecidableEq Msg] in
+omit [DecidableEq Msg] in
 /-- At an inverse query under the random oracles, the cache and the rooted states stay. -/
 private theorem invStep_facts (σ : SimState Dg E C) (q : HCache Msg Dg (SpongeState Dg E C))
     (y : SpongeState Dg E C) {z} (hz : z ∈ support (invStep y (σ, q))) :

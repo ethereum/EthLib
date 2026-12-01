@@ -103,13 +103,13 @@ theorem idealT_step_evalDistEq (t : (GameSpec (SpongeState Dg E C) Msg Dg).Domai
     rcases hy : σ.edges.lookup x with _ | y
     · rcases hch : chainOf σ.chains x with _ | ⟨s, β⟩
       · -- A new state that is not rooted.
-        simp only [visFwd, hy, hch, SimState.recordFwd]
+        simp only [visFwd, hy, hch, SimState.recordFwd_eq]
         simp [simulateQ_romImpl_liftM_run, Functor.map_map, projT]
       · -- A new rooted state: the oracle on paths has not answered at its path.
         have hfresh : c (.inr (β ++ [blockTo s x])) = none := by
           by_contra h
           exact rootedPath_notMem hV hy hch (hV.tFresh _ h)
-        simp only [visFwd, hy, hch, SimState.recordFwd, simulateQ_bind, StateT.run_bind,
+        simp only [visFwd, hy, hch, SimState.recordFwd_eq, simulateQ_bind, StateT.run_bind,
           simulateQ_pure, StateT.run_pure]
         rcases hm : P.unpad (β ++ [blockTo s x]) with _ | m
         · rw [pathValue_run_fresh_none P hm c hfresh, rootedAnswer_run_none P hm]
