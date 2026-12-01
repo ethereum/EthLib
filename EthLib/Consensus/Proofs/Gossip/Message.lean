@@ -40,7 +40,7 @@ theorem validateGossipMessage_outcome {outcome : ValidationResult} {after : Seen
   | ok o =>
     simp only [h, bind, Except.bind] at dispatched
     split at dispatched
-    · cases r : message.record config store seen <;>
+    · cases r : message.record config checks store seen <;>
         simp_all [pure, Except.pure]
     · simp_all [pure, Except.pure]
 
@@ -60,7 +60,7 @@ theorem validateGossipMessage_of_accept {after : Seen}
     (validated : message.validate config checks setup blockHashOf seen store statuses currentTimeMs
         =
       .ok .accept)
-    (recorded : message.record config store seen = .ok after) :
+    (recorded : message.record config checks store seen = .ok after) :
     validateGossipMessage config checks setup blockHashOf seen store statuses currentTimeMs message
         =
       .ok (.accept, after) := by
@@ -82,7 +82,7 @@ theorem GossipMessage.record_of_accept
     (validated : message.validate config checks setup blockHashOf seen store statuses currentTimeMs
         =
       .ok .accept) :
-    ∃ after, message.record config store seen = .ok after := by
+    ∃ after, message.record config checks store seen = .ok after := by
   cases message with
   | beaconAttestation early attestation subnetId =>
     simp only [GossipMessage.validate, validateBeaconAttestation] at validated

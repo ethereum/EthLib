@@ -27,7 +27,9 @@ An aggregate then names its committee by its committee bits.
 
 The checks run in a fixed order, and the first check that fails gives the outcome.
 
-The checks that read the chain read the state after the head.
+The checks that read the committee read the state of the vote's target checkpoint.
+
+So the committee is the committee of the vote's epoch, not the head's after empty epochs.
 
 From Gloas the index in the data says whether the vote sees the payload of its block, 0 or 1.
 
@@ -176,8 +178,10 @@ def validateBeaconAttestation (config : Config) (checks : SignatureChecks) (seen
   let bits := attestation.aggregationBits.bits
   -- IGNORE unless the block voted for is known, and REJECT unless it passed validation.
   (votedBlockOutcome store data.beaconBlockRoot).andThenM fun _ => do
-  -- The checks that follow read the state after the head.
-  let state ← store.headState config
+  -- The checks that follow read the state of the target checkpoint of the vote.
+  --
+  -- So the committee is the committee of the vote's epoch, not the head's.
+  let state ← store.computeCheckpointState config checks data.target
   -- REJECT unless the committee index is below the committee count per slot of the target epoch.
   let committees := getCommitteeCountPerSlot state data.target.epoch
   (rejectUnless (data.index < committees) "committee index out of range").andThenM fun _ => do
@@ -213,10 +217,11 @@ def validateBeaconAttestation (config : Config) (checks : SignatureChecks) (seen
   voteAncestryOutcome store data.beaconBlockRoot data.target
 
 /-- Before Electra: the attester of an attestation, whose key a valid attestation records. -/
-def beaconAttestationAttester (config : Config) (store : Store preset fork)
-    (attestation : Attestation preset fork) : Except ForkChoiceError (Option ValidatorIndex) := do
-  -- The member of the committee whose bit is set, in the state after the head.
-  let state ← store.headState config
+def beaconAttestationAttester (config : Config) (checks : SignatureChecks)
+    (store : Store preset fork) (attestation : Attestation preset fork) :
+    Except ForkChoiceError (Option ValidatorIndex) := do
+  -- The member of the committee whose bit is set, in the state of the vote's target checkpoint.
+  let state ← store.computeCheckpointState config checks attestation.data.target
   let committee ← (getBeaconCommittee state attestation.data.slot attestation.data.index).mapError
     .accessor
   return firstAttester committee attestation.aggregationBits.bits
@@ -248,8 +253,10 @@ def validateSingleAttestation (config : Config) (checks : SignatureChecks) (seen
     "attestation data index must be 0 or 1").andThenM fun _ =>
   -- IGNORE unless the block voted for is known, and REJECT unless it passed validation.
   (votedBlockOutcome store data.beaconBlockRoot).andThenM fun _ => do
-  -- The checks that follow read the state after the head.
-  let state ← store.headState config
+  -- The checks that follow read the state of the target checkpoint of the vote.
+  --
+  -- So the committee is the committee of the vote's epoch, not the head's.
+  let state ← store.computeCheckpointState config checks data.target
   -- REJECT unless the committee index is below the committee count per slot of the target epoch.
   let committees := getCommitteeCountPerSlot state data.target.epoch
   (rejectUnless (index < committees) "committee index out of range").andThenM fun _ => do
@@ -315,8 +322,10 @@ def validateAggregateInCommittee (config : Config) (checks : SignatureChecks) (s
     "already seen aggregate for this epoch and aggregator").andThenM fun _ =>
   -- IGNORE unless the block voted for is known, and REJECT unless it passed validation.
   (votedBlockOutcome store data.beaconBlockRoot).andThenM fun _ => do
-  -- The checks that follow read the state after the head.
-  let state ← store.headState config
+  -- The checks that follow read the state of the target checkpoint of the vote.
+  --
+  -- So the committee is the committee of the vote's epoch, not the head's.
+  let state ← store.computeCheckpointState config checks data.target
   -- REJECT unless the committee index is below the committee count per slot of the target epoch.
   (rejectUnless (index < getCommitteeCountPerSlot state data.target.epoch)
     "committee index out of range").andThenM fun _ => do
