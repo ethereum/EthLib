@@ -1004,7 +1004,7 @@ def test_pinned_legacy_gas_branches(archive: Path, observer: gas_coverage.Reques
     AMSTERDAM_SELFDESTRUCT_EXISTING,
 )
 @pytest.mark.parametrize(
-    ("network", "fork", "name", "path", "expected_selfdestruct", "expected_refund"),
+    ("network", "fork", "name", "path", "expected"),
     [
         # The child sends its balance to its caller, the warm transaction destination.
         # The refund counter of 144,000 exceeds the cap of 67,581.
@@ -1018,11 +1018,12 @@ def test_pinned_legacy_gas_branches(archive: Path, observer: gas_coverage.Reques
             {
                 "opcode.selfdestruct.warm-beneficiary": 1,
                 "opcode.selfdestruct.refund-credit": 1,
+                "transaction.refund.at-cap": 1,
             },
-            "transaction.refund.at-cap",
             id="berlin-warm",
         ),
         # The beneficiary is absent from the pre-state and has not been accessed.
+        # The refund of 24,000 stays below the cap of 26,801.
         pytest.param(
             "Berlin",
             "berlin",
@@ -1033,8 +1034,8 @@ def test_pinned_legacy_gas_branches(archive: Path, observer: gas_coverage.Reques
                 "opcode.selfdestruct.cold-beneficiary-surcharge": 1,
                 "opcode.selfdestruct.new-account-execution-charge": 1,
                 "opcode.selfdestruct.refund-credit": 1,
+                "transaction.refund.below-cap": 1,
             },
-            None,
             id="berlin-cold-new-account",
         ),
         # Sending 1 wei to the absent beneficiary pays for both the write and the new state.
@@ -1049,12 +1050,12 @@ def test_pinned_legacy_gas_branches(archive: Path, observer: gas_coverage.Reques
                 "opcode.selfdestruct.cold-beneficiary-surcharge": 1,
                 "opcode.selfdestruct.new-account-execution-charge": 1,
                 "opcode.selfdestruct.new-account-state-charge": 1,
+                "transaction.calldata-floor.above-floor": 1,
+                "transaction.refund.none": 1,
             },
-            None,
             id="amsterdam-cold-new-account",
         ),
         # The beneficiary already has 1 wei and starts cold.
-        # The transaction settles above the calldata floor with zero refund.
         pytest.param(
             "Amsterdam",
             "glamsterdam",
@@ -1062,8 +1063,11 @@ def test_pinned_legacy_gas_branches(archive: Path, observer: gas_coverage.Reques
             "test_state_gas_selfdestruct.py::test_selfdestruct_existing_beneficiary_no_state_gas"
             "[fork_Amsterdam-blockchain_test_from_state_test]",
             AMSTERDAM_SELFDESTRUCT_EXISTING,
-            {"opcode.selfdestruct.cold-beneficiary-surcharge": 1},
-            "transaction.refund.none",
+            {
+                "opcode.selfdestruct.cold-beneficiary-surcharge": 1,
+                "transaction.calldata-floor.above-floor": 1,
+                "transaction.refund.none": 1,
+            },
             id="amsterdam-cold-existing-account",
         ),
     ],
@@ -1075,23 +1079,16 @@ def test_pinned_selfdestruct_branches(
     fork: str,
     name: str,
     path: str,
-    expected_selfdestruct: dict[str, int],
-    expected_refund: str | None,
+    expected: dict[str, int],
 ) -> None:
     case = Case("execution-spec-tests", "", network, "blockchain_test", name, path)
     counts = gas_coverage.replay_blockchain(archive, case, observer)[fork]
     assert counts.blocks == 1
+    # The refund label is recorded only above the calldata floor, so the floor label is pinned too.
+    prefixes = ("opcode.selfdestruct.", "transaction.calldata-floor.", "transaction.refund.")
     assert {
-        rule: count
-        for rule, count in counts.gas_rules.items()
-        if rule.startswith("opcode.selfdestruct.")
-    } == expected_selfdestruct
-    if expected_refund is not None:
-        assert {
-            rule: count
-            for rule, count in counts.gas_rules.items()
-            if rule.startswith("transaction.refund.")
-        } == {expected_refund: 1}
+        rule: count for rule, count in counts.gas_rules.items() if rule.startswith(prefixes)
+    } == expected
 
 
 @pytest.mark.archive(catalogue.EXECUTION, TRANSITION)
