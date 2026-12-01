@@ -130,11 +130,16 @@ theorem getAncestor_step {node : ForkChoiceNode} {slot : Slot}
 
 /-- A successful walk starts at a known block.
 
-That block is at or below the slot, or has a known parent at a lower slot. -/
+That block is at or below the slot, or it is above the slot with a known parent at a lower slot.
+
+In the second case the walk from the parent's node reaches the same ancestor. -/
 theorem getAncestor_ok_cases {node ancestor : ForkChoiceNode} {slot : Slot}
     (walk : store.getAncestor node slot = .ok ancestor) :
     ∃ block, store.blocks[node.root]? = some block ∧ (block.slot ≤ slot ∨
-      ∃ parent, store.blocks[block.parentRoot]? = some parent ∧ parent.slot < block.slot) := by
+      ¬ block.slot ≤ slot ∧ ∃ parent, store.blocks[block.parentRoot]? = some parent ∧
+        parent.slot < block.slot ∧
+        store.getAncestor ⟨block.parentRoot, parentPayloadStatus block parent⟩ slot =
+          .ok ancestor) := by
   rw [getAncestor] at walk
   split at walk
   · simp [throw, throwThe, MonadExceptOf.throw] at walk
@@ -142,11 +147,50 @@ theorem getAncestor_ok_cases {node ancestor : ForkChoiceNode} {slot : Slot}
     refine ⟨block, found, ?_⟩
     split at walk
     · exact .inl ‹_›
-    · split at walk
+    · rename_i above
+      split at walk
       · simp [throw, throwThe, MonadExceptOf.throw] at walk
-      · split at walk
-        · exact .inr ⟨_, ‹_›, ‹_›⟩
+      · rename_i parent parentFound
+        split at walk
+        · exact .inr ⟨above, parent, parentFound, ‹_›, walk⟩
         · simp [throw, throwThe, MonadExceptOf.throw] at walk
+
+/-- Induction along a successful walk, over its two successful steps only.
+
+A known block at or below the slot ends the walk at its own node.
+
+A known block above the slot steps to its known parent at a lower slot.
+
+The walk then goes on from the parent's node. -/
+theorem getAncestor_ok_induction {slot : Slot}
+    {motive : (node ancestor : ForkChoiceNode) → store.getAncestor node slot = .ok ancestor → Prop}
+    (stop : ∀ (node : ForkChoiceNode) (block : BeaconBlock preset fork)
+      (found : store.blocks[node.root]? = some block) (le : block.slot ≤ slot),
+      motive node node (getAncestor_of_le found le))
+    (step : ∀ (node ancestor : ForkChoiceNode) (block parent : BeaconBlock preset fork)
+      (found : store.blocks[node.root]? = some block) (above : ¬ block.slot ≤ slot)
+      (parentFound : store.blocks[block.parentRoot]? = some parent)
+      (lower : parent.slot < block.slot)
+      (walk : store.getAncestor ⟨block.parentRoot, parentPayloadStatus block parent⟩ slot =
+        .ok ancestor),
+      motive ⟨block.parentRoot, parentPayloadStatus block parent⟩ ancestor walk →
+      motive node ancestor ((getAncestor_step found above parentFound lower).trans walk))
+    {node ancestor : ForkChoiceNode} (walk : store.getAncestor node slot = .ok ancestor) :
+    motive node ancestor walk := by
+  induction node using getAncestor.induct (store := store) (slot := slot)
+    generalizing ancestor with
+  | case1 node found => exact absurd (getAncestor_ok_cases walk) (by simp [found])
+  | case2 node block found le =>
+    obtain rfl : node = ancestor :=
+      Except.ok.inj ((getAncestor_of_le found le).symm.trans walk)
+    exact stop node block found le
+  | case3 node block found above parentFound =>
+    exact absurd (getAncestor_ok_cases walk) (by simp [found, above, parentFound])
+  | case4 node block found above parent parentFound lower ih =>
+    exact step node ancestor block parent found above parentFound lower
+      ((getAncestor_step found above parentFound lower).symm.trans walk) (ih _)
+  | case5 node block found above parent parentFound notLower =>
+    exact absurd (getAncestor_ok_cases walk) (by simp [found, above, parentFound, notLower])
 
 /-- The ancestor of a block at the slot of its parent is the node that the block builds on.
 
@@ -193,20 +237,9 @@ private theorem getAncestor_status_of_gt {root : Root} {slot : Slot}
 theorem getAncestor_le {node ancestor : ForkChoiceNode} {slot : Slot}
     (walk : store.getAncestor node slot = .ok ancestor) :
     ∃ block, store.blocks[ancestor.root]? = some block ∧ block.slot ≤ slot := by
-  induction node using getAncestor.induct (store := store) (slot := slot) with
-  | case1 node found =>
-    simpa [found] using getAncestor_ok_cases walk
-  | case2 node block found le =>
-    rw [getAncestor_of_le found le] at walk
-    cases walk
-    exact ⟨block, found, le⟩
-  | case3 node block found above parentFound =>
-    simpa [found, above, parentFound] using getAncestor_ok_cases walk
-  | case4 node block found above parent parentFound lower ih =>
-    rw [getAncestor_step found above parentFound lower] at walk
-    exact ih walk
-  | case5 node block found above parent parentFound notLower =>
-    simpa [found, above, parentFound, notLower] using getAncestor_ok_cases walk
+  induction walk using getAncestor_ok_induction with
+  | stop node block found le => exact ⟨block, found, le⟩
+  | step node ancestor block parent found above parentFound lower walk ih => exact ih
 
 /-- The ancestor at a lower slot is the ancestor at that slot of the ancestor at a higher slot.
 
@@ -214,23 +247,14 @@ So the walk to a slot can stop at any higher slot on the way. -/
 theorem getAncestor_trans {node ancestor : ForkChoiceNode} {higher lower : Slot}
     (le : lower ≤ higher) (walk : store.getAncestor node higher = .ok ancestor) :
     store.getAncestor node lower = store.getAncestor ancestor lower := by
-  induction node using getAncestor.induct (store := store) (slot := higher) with
-  | case1 node found =>
-    simpa [found] using getAncestor_ok_cases walk
-  | case2 node block found atMost =>
-    rw [getAncestor_of_le found atMost] at walk
-    cases walk
+  induction walk using getAncestor_ok_induction with
+  | stop node block found atMost =>
     rfl
-  | case3 node block found above parentFound =>
-    simpa [found, above, parentFound] using getAncestor_ok_cases walk
-  | case4 node block found above parent parentFound parentLower ih =>
-    rw [getAncestor_step found above parentFound parentLower] at walk
+  | step node ancestor block parent found above parentFound parentLower walk ih =>
     -- The block is above the higher slot, so it is above the lower one, and both walks step up.
     have aboveLower : ¬ block.slot ≤ lower := fun atMost => above (UInt64.le_trans atMost le)
     rw [getAncestor_step found aboveLower parentFound parentLower]
-    exact ih walk
-  | case5 node block found above parent parentFound notLower =>
-    simpa [found, above, parentFound, notLower] using getAncestor_ok_cases walk
+    exact ih
 
 private theorem getAncestor_transfer {receiver : Store preset fork}
     {node ancestor : ForkChoiceNode} {slot : Slot}
@@ -250,12 +274,8 @@ private theorem getAncestor_transfer {receiver : Store preset fork}
     (∃ b, store.blocks[node.root]? = some b ∧ receiver.blocks[node.root]? = some b) ∧
       ∀ target, slot ≤ target →
         receiver.getAncestor node target = store.getAncestor node target := by
-  induction node using getAncestor.induct (store := store) (slot := slot) with
-  | case1 node found =>
-    simpa [found] using getAncestor_ok_cases walk
-  | case2 node block found le =>
-    rw [getAncestor_of_le found le] at walk
-    cases walk
+  induction walk using getAncestor_ok_induction with
+  | stop node block found le =>
     obtain ⟨other, known⟩ := if h : fromTip then tip h else base h
     have eq := same _ block other found known
     subst other
@@ -263,15 +283,12 @@ private theorem getAncestor_transfer {receiver : Store preset fork}
     intro target higher
     rw [getAncestor_of_le found (UInt64.le_trans le higher),
       getAncestor_of_le known (UInt64.le_trans le higher)]
-  | case3 node block found above parentFound =>
-    simpa [found, above, parentFound] using getAncestor_ok_cases walk
-  | case4 node block found above parent parentFound lower ih =>
-    rw [getAncestor_step found above parentFound lower] at walk
+  | step node ancestor block parent found above parentFound lower walk ih =>
     have held : fromTip → receiver.blocks[node.root]? = some block := by
       intro h
       obtain ⟨b, known⟩ := tip h
       exact (same _ block b found known).symm ▸ known
-    obtain ⟨⟨p, pf, pk⟩, agree⟩ := ih walk (fun h =>
+    obtain ⟨⟨p, pf, pk⟩, agree⟩ := ih base admission (fun h =>
       ⟨parent, parents h _ _ _ found parentFound (UInt64.not_le.mp above) (held h)⟩)
     have eq := Option.some.inj (parentFound.symm.trans pf)
     subst p
@@ -287,8 +304,6 @@ private theorem getAncestor_transfer {receiver : Store preset fork}
     · rw [getAncestor_of_le found le, getAncestor_of_le known le]
     · rw [getAncestor_step found le parentFound lower,
         getAncestor_step known le pk lower, agree target higher]
-  | case5 node block found above parent parentFound notLower =>
-    simpa [found, above, parentFound, notLower] using getAncestor_ok_cases walk
 
 /-- Admission above a held ancestor reproduces its walk and every higher walk. -/
 theorem getAncestor_of_admission {receiver : Store preset fork}
@@ -542,20 +557,11 @@ theorem getAncestor_pending_of_lt {boundary : Slot} (before : fork < .glamsterda
     {node reached : ForkChoiceNode} (status : node.payloadStatus = .pending)
       (walk : store.getAncestor node boundary = .ok reached) :
       reached.payloadStatus = .pending := by
-    induction node using getAncestor.induct (store := store) (slot := boundary) with
-    | case1 node found =>
-      simpa [found] using getAncestor_ok_cases walk
-    | case2 node block found below =>
-      rw [getAncestor_of_le found below] at walk
-      cases walk
+    induction walk using getAncestor_ok_induction with
+    | stop node block found below =>
       exact status
-    | case3 node block found above missing =>
-      simpa [found, above, missing] using getAncestor_ok_cases walk
-    | case4 node block found above parent parentFound lower ih =>
-      rw [getAncestor_step found above parentFound lower] at walk
-      exact ih (parentPayloadStatus_of_lt before) walk
-    | case5 node block found above parent parentFound bad =>
-      simpa [found, above, parentFound, bad] using getAncestor_ok_cases walk
+    | step node reached block parent found above parentFound lower walk ih =>
+      exact ih (parentPayloadStatus_of_lt before)
 /-- Before Gloas, a checkpoint read walks from the root to the checkpoint at the epoch's start. -/
 theorem getCheckpointBlock_walk {root checkpoint : Root} {epoch : Epoch}
     (before : fork < .glamsterdam)

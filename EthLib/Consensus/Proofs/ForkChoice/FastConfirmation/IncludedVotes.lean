@@ -109,8 +109,7 @@ private theorem includedVotes_carry {config : Config} {checks : SignatureChecks}
   obtain ⟨b, same, stepped⟩ := Store.getAncestor_ok_cases walk
   rw [found, Option.some.injEq] at same
   subst b
-  obtain ⟨parent, parentFound, lower⟩ := stepped.resolve_left low
-  rw [Store.getAncestor_step found low parentFound lower] at walk
+  obtain ⟨-, parent, parentFound, lower, walk⟩ := stepped.resolve_left low
   have parentInv := (reachable.ordered sound).2 parentHeld
   obtain ⟨advanced, slotsOk, -, -, blockOk, -⟩ := stateTransition_ok transition
   have slotBounds := stateTransition_slot transition
