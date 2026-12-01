@@ -1539,6 +1539,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `Networking.Discv5.portItem` and `Networking.Discv5.portOfItem` (`Networking/Discv5/Message.lean`) are removed: they repeated the RLP codec of `UInt16`.
+  The PONG encoder and the message decoder call `Codec.toItem` and `Codec.ofItem` at `UInt16` instead, with the same bytes and the same accepted and refused ports.
+  `Networking.Proofs.Discv5.Message.portOfItem_portItem` and `Networking.Proofs.Discv5.Message.portOfItem_eq_ok_iff` (`Networking/Proofs/Discv5/Message.lean`) are removed with them.
+  Migration: write `Codec.toItem port` for `portItem port` and `Codec.ofItem item` for `portOfItem item`.
+  Cite `LawfulCodec.ofItem_toItem port` for `portOfItem_portItem port`, and `Codec.ofItem_eq_ok_iff` at `UInt16` for `portOfItem_eq_ok_iff` (`Serialization/Proofs/Rlp/Codec.lean`).
+
 - In Lean, `Transactions.TransactionOutput` records how the refund counter compares with its cap, before the call data floor, as a `Transactions.Refund`.
   Supply the new `refund` field when constructing it.
   `Transactions.gasRefund` is now the amount of `Transactions.refundOf`, so unfolding it no longer gives the minimum of the cap and the counter.

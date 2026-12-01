@@ -80,13 +80,6 @@ def MessageError.code : MessageError → UInt32
   | .fields .. => 104
   | .invalid _ => 105
 
-/-- A port, a scalar below 2^16. -/
-def portItem (port : UInt16) : Item := .scalar port.toNat
-
-/-- The port that a scalar below 2^16 writes. -/
-def portOfItem (item : Item) : Except RlpError UInt16 := do
-  return UInt16.ofNat (← item.toScalarBelow 16)
-
 namespace Message
 
 /-- The message type byte. -/
@@ -107,7 +100,7 @@ def fields : Message → List Item
   -- PING (0x01): `message-data = [request-id, enr-seq]`.
   | .ping id seq => [Codec.toItem id, Codec.toItem seq]
   -- PONG (0x02): `message-data = [request-id, enr-seq, recipient-ip, recipient-port]`.
-  | .pong id seq ip port => [Codec.toItem id, Codec.toItem seq, Codec.toItem ip, portItem port]
+  | .pong id seq ip port => [Codec.toItem id, Codec.toItem seq, Codec.toItem ip, Codec.toItem port]
   -- FINDNODE (0x03): `message-data = [request-id, [distance₁, distance₂, ..., distanceₙ]]`.
   | .findnode id ds => [Codec.toItem id, Codec.toItem ds]
   -- NODES (0x04): `message-data = [request-id, total, [ENR, ...]]`.
@@ -146,7 +139,7 @@ def ofFields (type : UInt8) (items : List Item) : Except RlpError (Option Messag
   -- PONG (0x02): `[request-id, enr-seq, recipient-ip, recipient-port]`, the port a 16-bit integer.
   | 2, [id, seq, ip, port] => do
     return some (.pong (← Codec.ofItem id) (← Codec.ofItem seq) (← Codec.ofItem ip)
-      (← portOfItem port))
+      (← Codec.ofItem port))
   -- FINDNODE (0x03): `[request-id, [distance₁, ..., distanceₙ]]`.
   | 3, [id, ds] => do return some (.findnode (← Codec.ofItem id) (← Codec.ofItem ds))
   -- NODES (0x04): `[request-id, total, [ENR, ...]]`, each ENR kept as an RLP item.

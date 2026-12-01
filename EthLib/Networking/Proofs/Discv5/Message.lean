@@ -23,15 +23,11 @@ namespace EthLib.Networking.Proofs.Discv5.Message
 open EthLib.Networking.Discv5
 open EthLib.Serialization.Rlp
 
-/-- A port reads back from its item. -/
-theorem portOfItem_portItem (port : UInt16) : portOfItem (portItem port) = .ok port :=
-  LawfulCodec.ofItem_toItem port
-
 /-- The fields of each message read back as the message, under its type. -/
 theorem ofFields_fields (m : Message) : Message.ofFields m.type m.fields = .ok (some m) := by
   cases m <;>
-    simp [Message.ofFields, Message.fields, Message.type, LawfulCodec.ofItem_toItem,
-      portOfItem_portItem, bind, Except.bind, pure, Except.pure]
+    simp [Message.ofFields, Message.fields, Message.type, LawfulCodec.ofItem_toItem, bind,
+      Except.bind, pure, Except.pure]
 
 /-- The type of every message is 1 to 10. -/
 theorem type_range (m : Message) : 1 ≤ m.type.toNat ∧ m.type.toNat ≤ 10 := by
@@ -67,19 +63,14 @@ theorem valid_of_decode {bytes : ByteArray} {m : Message} (h : Message.decode by
 
 /-! ## Canonical plaintexts -/
 
-/-- An item reads as a port exactly when it is the item of that port. -/
-theorem portOfItem_eq_ok_iff {item : Item} {port : UInt16} :
-    portOfItem item = .ok port ↔ portItem port = item :=
-  Codec.ofItem_eq_ok_iff (α := UInt16)
-
 /-- Fields that read as a message are the fields of that message, under its type. -/
 theorem fields_of_ofFields {type : UInt8} {items : List Item} {m : Message}
     (h : Message.ofFields type items = .ok (some m)) : m.type = type ∧ m.fields = items := by
   unfold Message.ofFields at h
   split at h
   all_goals
-    simp only [Base.bind_ok_iff, Codec.ofItem_eq_ok_iff, portOfItem_eq_ok_iff, pure, Except.pure,
-      Except.ok.injEq, Option.some.injEq, reduceCtorEq] at h
+    simp only [Base.bind_ok_iff, Codec.ofItem_eq_ok_iff, pure, Except.pure, Except.ok.injEq,
+      Option.some.injEq, reduceCtorEq] at h
   -- Each field read is the item of what it read, and the last step substitutes the message.
   all_goals
     repeat obtain ⟨_, rfl, h⟩ := h
