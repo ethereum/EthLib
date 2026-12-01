@@ -9,6 +9,8 @@ Take an opening whose FORS public key is the canonical one.
 
 Then every tree opens at its canonical secret and path, or a verifier query hits a canonical value.
 
+A finer form keeps the canonical path when only the secret differs.
+
 No collision resistance or other assumption on the hash function is used.
 -/
 
@@ -198,9 +200,9 @@ theorem eval_forsRecover (leaves : FTree → FLeaf) (opening : FTree → TreeOpe
   simp only [forsRecover, treeRecover, evalWithAnswerFn_bind, Completeness.eval_sequenceFin]
   rfl
 
-/-- The node exception of recovered roots: a node match at a hashed level, a first-order hit.
+/-- The node exception of recovered roots: a node match at a hashed level.
 
-A roots match is the other first-order hit.
+There, a hash input other than the canonical one reaches a canonical node, as in a roots match.
 
 A leaf match stays in the refined classification, since it touches a hidden secret. -/
 def NodeException (leaves : FTree → FLeaf) (opening : FTree → TreeOpening) : Prop :=

@@ -3,17 +3,13 @@ module
 public import EthLib.Cryptography.Proofs.Sphincs.Security.SphincsSecurity.Forgery.Accepted
 
 /-!
-# Classifying recovered FORS roots tree by tree
+# The FORS part of a recovered signature opening
 
-Take an opening whose recovered roots have the canonical FORS public key as their `T_k` hash.
+A recovered opening whose FORS part is canonical is a canonical opening.
 
-Roots other than the canonical roots are a roots match, a first-order hit at the `T_k` input.
+Otherwise its FORS part has a node exception or a roots match, both first-order hits.
 
-Canonical roots can have a node match at a hashed level, also a first-order hit.
-
-Otherwise every tree has the canonical path, and a secret that is canonical or a leaf match.
-
-The classification of one FORS tree gives this, with the canonical path kept in the leaf branch.
+Failing both, every tree has the canonical path, and a secret that is canonical or a leaf match.
 -/
 
 @[expose] public section
@@ -27,7 +23,6 @@ open Concrete
 
 attribute [local irreducible] messageDigest forsRecover otsLeaf treeFold
   Seeded.forsKey Seeded.treeRoot Seeded.treePath chainWalk encode
-
 
 /-- A recovered opening whose FORS part is the canonical opening is a canonical opening. -/
 theorem RecoveredOpening.canonical {f : QueryImpl HashSpec Id} {pk : PublicKey} {seed : MasterSeed}
