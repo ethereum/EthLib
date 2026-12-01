@@ -715,17 +715,12 @@ private theorem firstRepeated_oids_eq_none_iff {extensions : List Extension} :
   rw [firstRepeated_eq_none_iff, nodup_iff_nodup_bytes, List.map_map]
   rfl
 
-/-- A step that returns the unit value returns some value exactly when it returns the unit. -/
+/-- A step of unit type succeeds with some value exactly when it succeeds with the unit. -/
 private theorem exists_eq_ok_unit {ε : Type} {x : Except ε Unit} :
     (∃ u, x = .ok u) ↔ x = .ok () :=
   ⟨fun ⟨_, h⟩ => h, fun h => ⟨(), h⟩⟩
 
-/-- A bind after a step that returns runs on its value. -/
-private theorem ok_bind {ε α β : Type} {a : α} {f : α → Except ε β} :
-    (Except.ok a >>= f) = f a :=
-  rfl
-
-/-- The fields after the public key read exactly in their order and under their version rules.
+/-- The fields after the public key read exactly when in order and under their version rules.
 
 Each unique identifier is optional, a valid BIT STRING under its own tag, and needs v2 or later.
 

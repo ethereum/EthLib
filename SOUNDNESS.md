@@ -1397,7 +1397,8 @@ The fixed octets are a SEQUENCE header, the DER of id-ecPublicKey with the param
 So another key type such as id-ecDH (RFC 5480 §2.1.2), another curve, another parameter form, a long length form, an unused bit and a trailing octet are each rejected.
 `size_of_readP256_eq_ok` derives that such a SubjectPublicKeyInfo has 91 octets, the length that the host key check of authentication requires of an ECDSA key.
 `readTail_eq_ok_iff` states exactly which fields after the public key read (RFC 5280 §4.1): an optional issuer and an optional subject unique identifier, then optional extensions, in that order.
-A unique identifier is a valid BIT STRING under its own tag and needs v2 or later (§4.1.2.8); the extensions are a nonempty SEQUENCE in the explicit tag 3, need v3 (§4.1.2.9) and never repeat an OID (§4.2).
+A unique identifier is a valid BIT STRING under its own tag and needs v2 or later (§4.1.2.8).
+The extensions are a nonempty SEQUENCE in the explicit tag 3, need v3 (§4.1.2.9) and never repeat an OID (§4.2).
 `readExtension_eq_ok_iff` states exactly which extensions read (RFC 5280 §4.1): a SEQUENCE of an OID, then a TRUE BOOLEAN when critical, then an OCTET STRING.
 The result is the OID content, whether the TRUE is present, and the octets of the OCTET STRING.
 An explicit FALSE is rejected, because DER omits a value equal to its default (X.690 §11.5).
