@@ -6454,6 +6454,15 @@ touched pectra EthLib.Consensus.Store.blockState
 touched fusaka EthLib.Consensus.Store.blockState
 touched glamsterdam EthLib.Consensus.Store.blockState
 touched hegota EthLib.Consensus.Store.blockState
+touched phase0 EthLib.Consensus.Store.blockStateAtEpoch
+touched altair EthLib.Consensus.Store.blockStateAtEpoch
+touched bellatrix EthLib.Consensus.Store.blockStateAtEpoch
+touched shapella EthLib.Consensus.Store.blockStateAtEpoch
+touched dencun EthLib.Consensus.Store.blockStateAtEpoch
+touched pectra EthLib.Consensus.Store.blockStateAtEpoch
+touched fusaka EthLib.Consensus.Store.blockStateAtEpoch
+touched glamsterdam EthLib.Consensus.Store.blockStateAtEpoch
+touched hegota EthLib.Consensus.Store.blockStateAtEpoch
 touched phase0 EthLib.Consensus.Store.catchUp
 touched altair EthLib.Consensus.Store.catchUp
 touched bellatrix EthLib.Consensus.Store.catchUp
