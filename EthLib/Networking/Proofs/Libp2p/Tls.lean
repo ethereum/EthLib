@@ -672,9 +672,7 @@ The version is present only as v2 or v3, since DER omits a value equal to its de
 
 The algorithm in the signed part has the encoding of the algorithm outside it.
 
-The result keeps the encodings of the signed part, the key and the names.
-
-The other fields are what their readers return. -/
+The result keeps the encodings of the signed part, the public key info and the names. -/
 theorem readCertificate_eq_ok_iff {input : ByteArray} {certificate : Certificate} :
     readCertificate input = .ok certificate ↔
       ∃ outer tbs algorithm signature values version rest serial innerAlgorithm issuer validity
