@@ -284,18 +284,11 @@ theorem getAncestor_climbs {node ancestor : ForkChoiceNode} {slot : Slot}
       ∀ a, (blockTree lower).Ancestor (some ancestor.root) a →
         (blockTree lower).Ancestor a (some node.root) → a ≠ some ancestor.root →
         ∃ root block, a = some root ∧ store.blocks[root]? = some block ∧ slot < block.slot := by
-  induction node using getAncestor.induct (store := store) (slot := slot) with
-  | case1 node found =>
-    simpa [found] using getAncestor_ok_cases walk
-  | case2 node block found le =>
-    rw [getAncestor_of_le found le] at walk
-    cases walk
+  induction walk using getAncestor_ok_induction with
+  | stop node block found le =>
     refine ⟨.refl _, .inl rfl, fun a below above ne => absurd (below.antisymm above).symm ne⟩
-  | case3 node block found above parentFound =>
-    simpa [found, above, parentFound] using getAncestor_ok_cases walk
-  | case4 node block found above parent parentFound parentLower ih =>
-    rw [getAncestor_step found above parentFound parentLower] at walk
-    obtain ⟨chain, origin, between⟩ := ih walk
+  | step node ancestor block parent found above parentFound parentLower walk ih =>
+    obtain ⟨chain, origin, between⟩ := ih
     have step : (blockTree lower).parent (some node.root) = some block.parentRoot :=
       blockTree_parent_of found
     refine ⟨chain.trans ⟨1, step⟩, .inr ?_, ?_⟩
@@ -309,8 +302,6 @@ theorem getAncestor_climbs {node ancestor : ForkChoiceNode} {slot : Slot}
     · exact ⟨node.root, block, same, found, Nat.lt_of_not_le above⟩
     · rw [step] at aboveParent
       exact between a below aboveParent ne
-  | case5 node block found above parent parentFound notLower =>
-    exact absurd (lower _ block parent found parentFound) notLower
 
 /-- The walk to the slot of a known block reaches that block when the block is in its chain. -/
 theorem getAncestor_root_eq {start node ancestor : ForkChoiceNode}
@@ -693,8 +684,7 @@ private theorem isAncestor_parentRoot_of_ne {root ancestor : Root}
   -- The walk steps to the parent, which the store holds at an earlier slot.
   obtain ⟨same, sameFound, stepped⟩ := getAncestor_ok_cases walk
   obtain rfl : block = same := Option.some.inj (found.symm.trans sameFound)
-  obtain ⟨parent, parentFound, lower⟩ := stepped.resolve_left le
-  rw [getAncestor_step found le parentFound lower] at walk
+  obtain ⟨-, parent, parentFound, lower, walk⟩ := stepped.resolve_left le
   refine ⟨parent, parentFound, lower, ?_⟩
   by_cases gloas : .glamsterdam ≤ fork
   · -- From Gloas the parent's pending node walks to the root that the stepped walk reaches.

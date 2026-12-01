@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `EthLib.Consensus.Store.getAncestor_ok_induction` (`Consensus/Proofs/ForkChoice/Store.lean`) is an eliminator over successful ancestor walks, with only the two successful steps as cases.
+  The eight inductions over a successful walk in `Store.lean`, `Ghost.lean`, `SharedAncestry.lean` and `BlockRuns.lean` read it.
+
+- In Lean, `EthLib.Consensus.Store.getAncestor_ok_cases` now says more in its second case.
+  The block is above the slot, and the walk from the parent's node reaches the same ancestor.
+  This only strengthens the conclusion, so no caller has to change.
+  `isAncestor_parentRoot_of_ne` (`Ghost.lean`) and `includedVotes_carry` (`FastConfirmation/IncludedVotes.lean`) read the walk from it.
+
 - In Lean, `EthLib.Consensus.Store.getAncestor_ok_cases` (`Consensus/Proofs/ForkChoice/Store.lean`) shows that a successful ancestor walk starts at a known block.
   That block is at or below the slot, or has a known parent at a lower slot.
 

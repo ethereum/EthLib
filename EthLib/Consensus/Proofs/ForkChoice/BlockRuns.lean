@@ -78,19 +78,11 @@ private theorem Store.Reachable.relation_of_getAncestor_with {allowed : Signatur
     (stateFound : store.blockStates[node.root]? = some state)
     (ancestorFound : store.blockStates[ancestor.root]? = some ancestorState) :
     R ancestorState state := by
-  induction node using Store.getAncestor.induct (store := store) (slot := slot)
-    generalizing state with
-  | case1 node notFound =>
-    simpa [notFound] using Store.getAncestor_ok_cases walk
-  | case2 node block blockFound le =>
-    rw [Store.getAncestor_of_le blockFound le, Except.ok.injEq] at walk
-    subst walk
+  induction walk using Store.getAncestor_ok_induction generalizing state with
+  | stop node block blockFound le =>
     rw [stateFound, Option.some.injEq] at ancestorFound
     exact ancestorFound ▸ refl _
-  | case3 node block blockFound above parentNotFound =>
-    simpa [blockFound, above, parentNotFound] using Store.getAncestor_ok_cases walk
-  | case4 node block blockFound above parent parentFound lower ih =>
-    rw [Store.getAncestor_step blockFound above parentFound lower] at walk
+  | step node ancestor block parent blockFound above parentFound lower walk ih =>
     obtain ⟨kept, keptFound, -, notAnchor⟩ := imported blockFound
     rw [stateFound, Option.some.injEq] at keptFound
     subst keptFound
@@ -99,9 +91,7 @@ private theorem Store.Reachable.relation_of_getAncestor_with {allowed : Signatur
       exact absurd (reachable.anchorSlot_le anchorSlot parentFound) (UInt64.not_le.mpr lower)
     obtain ⟨parentState, checks, engine, signed, ok, -, parentStateFound, transition⟩ :=
       notAnchor notAnchorBlock
-    exact trans (ih walk parentStateFound) (edge ok transition)
-  | case5 node block blockFound above parent parentFound notLower =>
-    simpa [blockFound, above, parentFound, notLower] using Store.getAncestor_ok_cases walk
+    exact trans (ih parentStateFound ancestorFound) (edge ok transition)
 
 /-- The existing ancestor traversal composes a relation along actual block transitions. -/
 theorem Store.Reachable.relation_of_getAncestor
@@ -150,22 +140,16 @@ private theorem Store.getAncestor_last {node ancestor : ForkChoiceNode} {slot : 
         childBlock.slot ≤ block.slot ∧ slot < childBlock.slot ∧
         childBlock.parentRoot = ancestor.root ∧
         store.getAncestor node childBlock.slot = .ok child := by
-  induction node using Store.getAncestor.induct (store := store) (slot := slot)
-    generalizing block with
-  | case1 node notFound => simp_all
-  | case2 node block' blockFound le =>
+  induction walk using Store.getAncestor_ok_induction generalizing block with
+  | stop node block' blockFound le =>
     rw [found, Option.some.injEq] at blockFound
     subst blockFound
-    rw [Store.getAncestor_of_le found le, Except.ok.injEq] at walk
-    exact .inl ⟨le, walk.symm⟩
-  | case3 node block' blockFound above parentNotFound =>
-    simpa [blockFound, above, parentNotFound] using Store.getAncestor_ok_cases walk
-  | case4 node block' blockFound above parent parentFound lower ih =>
+    exact .inl ⟨le, rfl⟩
+  | step node ancestor block' parent blockFound above parentFound lower walk ih =>
     rw [found, Option.some.injEq] at blockFound
     subst blockFound
-    rw [Store.getAncestor_step found above parentFound lower] at walk
     right
-    rcases ih parentFound walk with ⟨-, rfl⟩ | ⟨child, childBlock, childFound, atMost, below,
+    rcases ih parentFound with ⟨-, rfl⟩ | ⟨child, childBlock, childFound, atMost, below,
         parentRoot, childWalk⟩
     · exact ⟨node, block, found, UInt64.le_refl _, UInt64.not_le.mp above, rfl,
         Store.getAncestor_of_le found (UInt64.le_refl _)⟩
@@ -173,8 +157,6 @@ private theorem Store.getAncestor_last {node ancestor : ForkChoiceNode} {slot : 
       refine ⟨child, childBlock, childFound, UInt64.le_of_lt childLower, below, parentRoot, ?_⟩
       rw [Store.getAncestor_step found (UInt64.not_le.mpr childLower) parentFound lower]
       exact childWalk
-  | case5 node block' blockFound above parent parentFound notLower =>
-    simpa [blockFound, above, parentFound, notLower] using Store.getAncestor_ok_cases walk
 
 /-- Construct the actual checkpoint prefix and compose a relation through its descendants.
 
