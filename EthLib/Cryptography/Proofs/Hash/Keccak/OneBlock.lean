@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Hash.Keccak.BitsSponge
+public import EthLib.Cryptography.Proofs.Hash.Keccak.StateSpace
 public import EthLib.Cryptography.Proofs.OneCallPermutation
 
 /-!
@@ -47,27 +48,7 @@ theorem keccak256_of_size_lt {msg : ByteArray} (h : msg.size < RATE_256) :
     keccak256 msg = Internal.squeeze256 (keccakF (oneBlockState msg)) := by
   rw [keccak256_eq_squeeze256, spongeAbsorb_of_size_lt (fun S => pure (keccakF S)) h, Id.run_pure]
 
-/-! ## The state space -/
-
-/-- A state is its 25 lanes. -/
-def laneEquiv : State ≃ (Fin 5 → Fin 5 → UInt64) where
-  toFun := State.lane
-  invFun := State.ofLanes
-  left_inv := ofLanes_lane
-  right_inv f := funext fun x => funext fun y => lane_ofLanes f x y
-
-/-- The states are finitely many, listed through their lanes. -/
--- Noncomputable: compiled, it would list all `2^1600` states when a program starts.
-noncomputable instance : FinEnum State := FinEnum.ofEquiv _ laneEquiv
-
-/-- A state exists, so a uniform state can be drawn. -/
-instance : Nonempty State := ⟨State.zero⟩
-
-/-- There are `2^1600` states. -/
-theorem card_state : FinEnum.card State = 2 ^ 1600 := by
-  rw [FinEnum.card_eq_fintypeCard, Fintype.card_congr laneEquiv, Fintype.card_fun,
-    Fintype.card_fun, Fintype.card_fin, ← FinEnum.card_eq_fintypeCard, FinEnum.card_UInt64,
-    ← pow_mul, ← pow_mul]
+/-! ## Counting states -/
 
 /-- At most `2^(64 k)` states have given lanes outside `k` free positions. -/
 theorem card_filter_lanes_le (P : Fin 5 → Fin 5 → Prop) [∀ x y, Decidable (P x y)]

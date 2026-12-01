@@ -398,7 +398,8 @@ theorem runTransaction_agrees {Meter : Type} [GasMeter Meter] [LawfulGasMeter Me
   obtain ⟨final', hfinal', hagreeF⟩ := deleteAccounts_agrees hagreeS hdel htouched hfinal
   refine ⟨⟨final', used, transactionBlockGas fork included.sender tx (out.gasLeft + out.reservoir)
     out.refund out.stateGasUsed, out.logs, out.simulatedLogs, out.error, out.output,
-    gasUsed fork included.sender tx (out.gasLeft + out.reservoir) 0⟩, ?_, rfl, hagreeF⟩
+    gasUsed fork included.sender tx (out.gasLeft + out.reservoir) 0,
+    refundOf fork (tx.gas.toNat - (out.gasLeft + out.reservoir)) out.refund⟩, ?_, rfl, hagreeF⟩
   rw [runTransaction_unfold]
   dsimp only
   rw [htarget']

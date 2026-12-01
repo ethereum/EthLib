@@ -12,6 +12,10 @@ Not yet released.
 - In Lean, `EthLib.Consensus.Store.getAncestor_ok_induction` (`Consensus/Proofs/ForkChoice/Store.lean`) is an eliminator over successful ancestor walks, with only the two successful steps as cases.
   The eight inductions over a successful walk in `Store.lean`, `Ghost.lean`, `SharedAncestry.lean` and `BlockRuns.lean` read it.
 
+- In Lean, `EthLib.Consensus.Store.updateUnrealizedCheckpoints_eq` (`Consensus/Proofs/ForkChoice/Handlers.lean`) states the store after an update of the unrealized checkpoints as one record update.
+  Each unrealized checkpoint is the given one when its epoch is greater than the store's, else the store's; every other field stays.
+  `EthLib.Consensus.Store.updateCheckpoints_eq` moves unchanged from `Consensus/Proofs/ForkChoice/Checkpoints.lean` to the same module, beside it.
+
 - In Lean, `EthLib.Consensus.Store.getAncestor_ok_cases` (`Consensus/Proofs/ForkChoice/Store.lean`) shows that a successful ancestor walk starts at a known block.
   That block is at or below the slot, or it is above the slot with a known parent at a lower slot, and the walk from the parent's node reaches the same ancestor.
   `isAncestor_parentRoot_of_ne` (`Ghost.lean`) and `includedVotes_carry` (`FastConfirmation/IncludedVotes.lean`) read that walk.
@@ -1529,6 +1533,11 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, `Transactions.TransactionOutput` records how the refund counter compares with its cap, before the call data floor, as a `Transactions.Refund`.
+  Supply the new `refund` field when constructing it.
+  `Transactions.gasRefund` is now the amount of `Transactions.refundOf`, so unfolding it no longer gives the minimum of the cap and the counter.
+  Proofs that need that minimum rewrite with `Transactions.gasRefund_eq_min` from `EthLib.Execution.Proofs.Transactions.Settlement`.
 
 - In Lean, `SourceWindowReads` (`Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalStatements.lean`) requires only the committee weight in the caller's source state.
   A proof of the premise now returns `⟨weight, weightOk⟩` for each later window, instead of `⟨weight, score, weightOk, scoreOk⟩`.

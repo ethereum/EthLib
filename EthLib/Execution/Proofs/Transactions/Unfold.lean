@@ -85,7 +85,8 @@ theorem runTransaction_unfold {fork : Fork} [LawfulGasMeter Meter]
         (settleGas env output.state sender tx gasLeft output.refund lifted).mapError .state
       let state ← (deleteAccounts fork state output).mapError .state
       return ⟨state, gasUsed, blockGas, output.logs, output.simulatedLogs, output.error,
-        output.output, gasBeforeRefund⟩) := by
+        output.output, gasBeforeRefund,
+        refundOf fork (tx.gas.toNat - gasLeft) output.refund⟩) := by
   rw [runTransaction, runTransactionWith]
   simp only [liftExcept_except]
   rfl

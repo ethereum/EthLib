@@ -35,18 +35,14 @@ variable {store after : Store preset fork} {checks : SignatureChecks}
 private theorem updateCheckpoints_equivocatingIndices (justified finalized : Checkpoint) :
     (store.updateCheckpoints justified finalized).equivocatingIndices =
       store.equivocatingIndices := by
-  unfold updateCheckpoints
-  by_cases j : store.justifiedCheckpoint.epoch < justified.epoch <;>
-    by_cases f : store.finalizedCheckpoint.epoch < finalized.epoch <;> simp [j, f]
+  rw [updateCheckpoints_eq]
 
 /-- Moving the unrealized checkpoints keeps the equivocators. -/
 private theorem updateUnrealizedCheckpoints_equivocatingIndices {s : Store preset fork}
     (justified finalized : Checkpoint) :
     (s.updateUnrealizedCheckpoints justified finalized).equivocatingIndices =
       s.equivocatingIndices := by
-  unfold updateUnrealizedCheckpoints
-  by_cases j : s.unrealizedJustifiedCheckpoint.epoch < justified.epoch <;>
-    by_cases f : s.unrealizedFinalizedCheckpoint.epoch < finalized.epoch <;> simp [j, f]
+  rw [updateUnrealizedCheckpoints_eq]
 
 /-- Pulling up the tip keeps the equivocators. -/
 private theorem computePulledUpTip_equivocatingIndices {root : Root}

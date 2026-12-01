@@ -484,7 +484,8 @@ theorem runTransaction_eq_transactionStart {fork : Fork} (Meter : Type) [GasMete
         (settleGas env output.state sender tx gasLeft output.refund).mapError .state
       let state ← (deleteAccounts fork state output).mapError .state
       return ⟨state, gasUsed, blockGas, output.logs, output.simulatedLogs, output.error,
-        output.output, gasBeforeRefund⟩) := by
+        output.output, gasBeforeRefund,
+        refundOf fork (tx.gas.toNat - gasLeft) output.refund⟩) := by
   rw [runTransaction_unfold]
   unfold transactionStart
   simp only [bind_assoc, pure_bind]

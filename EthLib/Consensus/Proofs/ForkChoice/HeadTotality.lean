@@ -181,15 +181,11 @@ private theorem computeProposerScore_le {config : Config} {state : BeaconState p
 /-- Updating the checkpoints keeps the boost. -/
 theorem updateCheckpoints_boost (j f : Checkpoint) :
     (store.updateCheckpoints j f).proposerBoostRoot = store.proposerBoostRoot := by
-  unfold updateCheckpoints
-  by_cases a : store.justifiedCheckpoint.epoch < j.epoch <;>
-    by_cases b : store.finalizedCheckpoint.epoch < f.epoch <;> simp [a, b]
+  rw [updateCheckpoints_eq]
 
 private theorem updateUnrealizedCheckpoints_boost (j f : Checkpoint) :
     (store.updateUnrealizedCheckpoints j f).proposerBoostRoot = store.proposerBoostRoot := by
-  unfold updateUnrealizedCheckpoints
-  by_cases a : store.unrealizedJustifiedCheckpoint.epoch < j.epoch <;>
-    by_cases b : store.unrealizedFinalizedCheckpoint.epoch < f.epoch <;> simp [a, b]
+  rw [updateUnrealizedCheckpoints_eq]
 
 private theorem onTickPerSlot_boost {timeMs : UInt64} {after : Store preset fork}
     (ticked : store.onTickPerSlot config timeMs = .ok after) :

@@ -423,6 +423,12 @@ structure TransactionOutput where
 
   No rule reads it. -/
   gasBeforeRefund : Nat
+  /-- How its refund counter compares with the cap, before the call data floor.
+
+  The cap reads the gas used before both the refund and the floor.
+
+  No rule reads it. -/
+  refund : Refund
 
 /-- The block state, with the writes of the transaction. -/
 def TransactionOutput.block (output : TransactionOutput) : BlockState :=
@@ -510,6 +516,7 @@ def runTransactionWith {fork : Fork} (Meter : Type) [GasMeter Meter] [LawfulGasM
   -- The gas that the transaction adds to its block, and its state gas from Glamsterdam.
   let blockGas := transactionBlockGas fork sender tx gasLeft output.refund output.stateGasUsed
   let gasBeforeRefund := gasUsed fork sender tx gasLeft 0
+  let refund := refundOf fork (tx.gas.toNat - gasLeft) output.refund
   -- The sender gets back the gas left, with the reservoir left, and its refund.
   --
   -- Then the beneficiary gets its fee: the paper's `g*` and `sigma*`.
@@ -518,7 +525,7 @@ def runTransactionWith {fork : Fork} (Meter : Type) [GasMeter Meter] [LawfulGasM
   -- Then the deletions, the paper's `sigma'`.
   let state ← liftExcept ((deleteAccounts fork state output).mapError EvmError.state)
   return ⟨state, gasUsed, blockGas, output.logs, output.simulatedLogs, output.error, output.output,
-    gasBeforeRefund⟩
+    gasBeforeRefund, refund⟩
 
 /-- Run a transaction with a gas meter of type `Meter`, on the block state `block` at `fork`.
 

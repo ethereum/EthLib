@@ -145,12 +145,38 @@ def allocateGas (fork : Fork) (tx : Transaction) (intrinsic : Nat) (lifted : Lif
 def maxRefundQuotient (fork : Fork) : Nat :=
   (Evm.gasSchedule fork).MAX_REFUND_QUOTIENT
 
+/-- How the refund counter compares with its cap, with the gas that comes back. -/
+inductive Refund where
+  /-- The counter is 0. -/
+  | none
+  /-- The counter, below the cap. -/
+  | belowCap (amount : Nat)
+  /-- The counter, equal to the cap. -/
+  | atCap (amount : Nat)
+  /-- The cap, below the counter. -/
+  | capped (amount : Nat)
+  deriving DecidableEq, Repr
+
+/-- The gas that comes back, before the call data floor applies. -/
+def Refund.amount : Refund → Nat
+  | .none => 0
+  | .belowCap amount | .atCap amount | .capped amount => amount
+
+/-- Compare the refund counter with its cap, for `used` gas used before the refund. -/
+def refundOf (fork : Fork) (used refundCounter : Nat) : Refund :=
+  -- The cap is `floor((T_g - g') / 5)`; before London the divisor is 2.
+  let cap := used / maxRefundQuotient fork
+  if refundCounter = 0 then .none
+  else if refundCounter < cap then .belowCap refundCounter
+  else if refundCounter = cap then .atCap refundCounter
+  else .capped cap
+
 /-- The gas that comes back from the refund counter, for `used` gas used before the refund.
 
 It is the counter, at most the gas used divided by the quotient of the fork. -/
 def gasRefund (fork : Fork) (used refundCounter : Nat) : Nat :=
-  -- `min(floor((T_g - g') / 5), A_r)`; before London the divisor is 2 and the counter `A'_r`.
-  min (used / maxRefundQuotient fork) refundCounter
+  -- It is `min(floor((T_g - g') / 5), A_r)`; before London, divisor 2 and counter `A'_r`.
+  (refundOf fork used refundCounter).amount
 
 /-- The gas that a transaction uses at `fork`, from the gas left and the refund counter.
 

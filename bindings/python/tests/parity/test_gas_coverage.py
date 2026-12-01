@@ -38,6 +38,10 @@ SSTORE_RESTORATION = (
     "fixtures/state_tests/for_amsterdam/amsterdam/eip8037_state_creation_gas_cost_increase/"
     "state_gas_sstore/sstore_restoration_refund.json"
 )
+SSTORE_REFUND_CAP_EQUALITY = (
+    "fixtures/state_tests/for_amsterdam/amsterdam/eip8038_state_access_gas_cost_increase/"
+    "sstore_refunds/sstore_refund_cap_exact_equality.json"
+)
 CALLDATA_FLOOR_REFUNDS = (
     "fixtures/state_tests/for_prague/prague/eip7623_increase_calldata_cost/"
     "refunds/gas_refunds_from_data_floor.json"
@@ -948,6 +952,26 @@ def test_pinned_calldata_floor_refunds(
     } == expected
 
 
+@pytest.mark.archive(catalogue.EXECUTION, SSTORE_REFUND_CAP_EQUALITY)
+def test_pinned_refund_equals_cap(archive: Path, observer: gas_coverage.Request) -> None:
+    name = (
+        "tests/amsterdam/eip8038_state_access_gas_cost_increase/test_sstore_refunds.py::"
+        "test_sstore_refund_cap_exact_equality[fork_Amsterdam-state_test]"
+    )
+    case = Case(
+        "execution-spec-tests", "", "Amsterdam", "state_test", name, SSTORE_REFUND_CAP_EQUALITY
+    )
+    rules = gas_coverage.replay_state(archive, case, observer)["glamsterdam"].gas_rules
+    # The refund counter and the cap are both 11,616 gas.
+    # The pinned receipt uses 46,464 gas, above the calldata floor of 15,000 gas.
+    # With no data, the floor is the EIP-2780 base cost of a call to another account.
+    assert {
+        rule: count
+        for rule, count in rules.items()
+        if rule.startswith(("transaction.calldata-floor.", "transaction.refund."))
+    } == {"transaction.calldata-floor.above-floor": 1, "transaction.refund.at-cap": 1}
+
+
 @pytest.mark.archive(catalogue.EXECUTION, SSTORE_RESTORATION)
 def test_pinned_sstore_restores_a_new_slot(archive: Path, observer: gas_coverage.Request) -> None:
     (name,) = json.loads((archive / SSTORE_RESTORATION).read_text())
@@ -1007,6 +1031,7 @@ def test_pinned_legacy_gas_branches(archive: Path, observer: gas_coverage.Reques
     ("network", "fork", "name", "path", "expected"),
     [
         # The child sends its balance to its caller, the warm transaction destination.
+        # The refund counter of 144,000 exceeds the cap of 67,581.
         pytest.param(
             "Berlin",
             "berlin",
@@ -1017,10 +1042,12 @@ def test_pinned_legacy_gas_branches(archive: Path, observer: gas_coverage.Reques
             {
                 "opcode.selfdestruct.warm-beneficiary": 1,
                 "opcode.selfdestruct.refund-credit": 1,
+                "transaction.refund.capped": 1,
             },
             id="berlin-warm",
         ),
         # The beneficiary is absent from the pre-state and has not been accessed.
+        # The refund of 24,000 stays below the cap of 26,801.
         pytest.param(
             "Berlin",
             "berlin",
@@ -1031,6 +1058,7 @@ def test_pinned_legacy_gas_branches(archive: Path, observer: gas_coverage.Reques
                 "opcode.selfdestruct.cold-beneficiary-surcharge": 1,
                 "opcode.selfdestruct.new-account-execution-charge": 1,
                 "opcode.selfdestruct.refund-credit": 1,
+                "transaction.refund.below-cap": 1,
             },
             id="berlin-cold-new-account",
         ),
@@ -1046,6 +1074,8 @@ def test_pinned_legacy_gas_branches(archive: Path, observer: gas_coverage.Reques
                 "opcode.selfdestruct.cold-beneficiary-surcharge": 1,
                 "opcode.selfdestruct.new-account-execution-charge": 1,
                 "opcode.selfdestruct.new-account-state-charge": 1,
+                "transaction.calldata-floor.above-floor": 1,
+                "transaction.refund.none": 1,
             },
             id="amsterdam-cold-new-account",
         ),
@@ -1057,7 +1087,11 @@ def test_pinned_legacy_gas_branches(archive: Path, observer: gas_coverage.Reques
             "test_state_gas_selfdestruct.py::test_selfdestruct_existing_beneficiary_no_state_gas"
             "[fork_Amsterdam-blockchain_test_from_state_test]",
             AMSTERDAM_SELFDESTRUCT_EXISTING,
-            {"opcode.selfdestruct.cold-beneficiary-surcharge": 1},
+            {
+                "opcode.selfdestruct.cold-beneficiary-surcharge": 1,
+                "transaction.calldata-floor.above-floor": 1,
+                "transaction.refund.none": 1,
+            },
             id="amsterdam-cold-existing-account",
         ),
     ],
@@ -1074,10 +1108,10 @@ def test_pinned_selfdestruct_branches(
     case = Case("execution-spec-tests", "", network, "blockchain_test", name, path)
     counts = gas_coverage.replay_blockchain(archive, case, observer)[fork]
     assert counts.blocks == 1
+    # The refund label is recorded only above the calldata floor, so the floor label is pinned too.
+    prefixes = ("opcode.selfdestruct.", "transaction.calldata-floor.", "transaction.refund.")
     assert {
-        rule: count
-        for rule, count in counts.gas_rules.items()
-        if rule.startswith("opcode.selfdestruct.")
+        rule: count for rule, count in counts.gas_rules.items() if rule.startswith(prefixes)
     } == expected
 
 
@@ -1129,6 +1163,7 @@ def test_complete_inventory_at_each_execution_fork(observer: gas_coverage.Reques
         opcode.create.skipped-before-grant opcode.selfdestruct.refund-credit
         transaction.base.fixed transaction.data.zero-byte transaction.data.nonzero-byte
         transaction.refund.none transaction.refund.below-cap transaction.refund.at-cap
+        transaction.refund.capped
     """.split()
     )
     phases = [

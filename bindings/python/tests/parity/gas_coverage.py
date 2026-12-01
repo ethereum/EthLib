@@ -671,6 +671,9 @@ def render_report(
         "The observer counts the implicit `STOP` at the end of nonempty code.",
         "The inventory omits partial charges on exceptional halts, gas returned by child frames, "
         "precompile pricing and code-deposit gas.",
+        "Refund labels compare the counter with its cap before the calldata floor applies.",
+        "The `at-cap` label marks a positive counter equal to the cap.",
+        "The `capped` label marks a counter greater than the cap.",
         "From Pectra, refund events come from receipts whose gas used exceeds the calldata floor.",
         "The `at-floor` label includes cases where the gas after the refund equals the floor.",
         "",
