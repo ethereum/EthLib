@@ -708,6 +708,118 @@ theorem nodup_iff_nodup_bytes (l : List ByteArray) :
   intro a b h
   cases a; cases b; simp_all
 
+/-- Extensions have no repeated OID bytes exactly when their OIDs never repeat. -/
+private theorem firstRepeated_oids_eq_none_iff {extensions : List Extension} :
+    firstRepeated (extensions.map fun x => x.oid.data.toList) = none ↔
+      (extensions.map (·.oid)).Nodup := by
+  rw [firstRepeated_eq_none_iff, nodup_iff_nodup_bytes, List.map_map]
+  rfl
+
+/-- A step of unit type succeeds with some value exactly when it succeeds with the unit. -/
+private theorem exists_eq_ok_unit {ε : Type} {x : Except ε Unit} :
+    (∃ u, x = .ok u) ↔ x = .ok () :=
+  ⟨fun ⟨_, h⟩ => h, fun h => ⟨(), h⟩⟩
+
+/-- The fields after the public key read exactly when in order and under their version rules.
+
+Each unique identifier is optional, a valid BIT STRING under its own tag, and needs v2 or later.
+
+The extensions are optional, a nonempty SEQUENCE in the explicit tag 3, and need v3.
+
+Their OIDs never repeat. -/
+theorem readTail_eq_ok_iff {version : Nat} {tail : List Der.Value} {issuer subject : Bool}
+    {extensions : List Extension} :
+    readTail version tail = .ok (issuer, subject, extensions) ↔
+      ∃ first second last, tail = first ++ second ++ last ∧
+        (first = [] ∧ issuer = false ∨ ∃ id, first = [id] ∧ issuer = true ∧ id.tag = 0x81 ∧
+          1 ≤ version ∧ Der.validBits id.content = .ok ()) ∧
+        (second = [] ∧ subject = false ∨ ∃ id, second = [id] ∧ subject = true ∧ id.tag = 0x82 ∧
+          1 ≤ version ∧ Der.validBits id.content = .ok ()) ∧
+        (last = [] ∧ extensions = [] ∨ ∃ wrapper sequence values, last = [wrapper] ∧
+          version = 2 ∧ wrapper.tag = 0xa3 ∧ Der.exact 0x30 wrapper.content = .ok sequence ∧
+          fields 0x30 sequence = .ok values ∧ values ≠ [] ∧
+          values.mapM readExtension = .ok extensions ∧ (extensions.map (·.oid)).Nodup) := by
+  constructor
+  · intro h
+    -- At most three fields follow the key, so the shorter tails are the cases to read.
+    rcases tail with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, rest⟩⟩⟩⟩
+    · simp [readTail, bind, Except.bind, pure, Except.pure] at h
+      exact ⟨[], [], [], rfl, by simp_all⟩
+    · by_cases ha : a.tag = 0x81
+      · exact ⟨[a], [], [], rfl, by
+          simp_all [readTail, bind_ok_iff, ensure_ok_iff, der_ok_iff, pure, Except.pure,
+            exists_eq_ok_unit]⟩
+      by_cases hb : a.tag = 0x82
+      · exact ⟨[], [a], [], rfl, by
+          simp_all [readTail, bind_ok_iff, ensure_ok_iff, der_ok_iff, pure, Except.pure,
+            exists_eq_ok_unit]⟩
+      simp [readTail, ha, hb, ok_bind, bind_ok_iff, ensure_ok_iff, der_ok_iff, pure,
+        Except.pure] at h
+      obtain ⟨⟨hv, hw⟩, sq, hsq, vs, hvs, hne, exts, hm, hfin⟩ := h
+      -- The check of repeated OIDs passes, or the read fails.
+      split at hfin
+      · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at hfin
+      rename_i hr
+      simp only [Except.ok.injEq, Prod.mk.injEq] at hfin
+      obtain ⟨rfl, rfl, rfl⟩ := hfin
+      refine ⟨[], [], [a], rfl, .inl ⟨rfl, rfl⟩, .inl ⟨rfl, rfl⟩,
+        .inr ⟨_, sq, vs, rfl, hv, hw, hsq, hvs, hne, hm, firstRepeated_oids_eq_none_iff.mp hr⟩⟩
+    · by_cases ha : a.tag = 0x81
+      · by_cases hb : b.tag = 0x82
+        · exact ⟨[a], [b], [], rfl, by
+            simp_all [readTail, bind_ok_iff, ensure_ok_iff, der_ok_iff, pure, Except.pure,
+              exists_eq_ok_unit]⟩
+        simp [readTail, ha, hb, ok_bind, bind_ok_iff, ensure_ok_iff, der_ok_iff, pure,
+          Except.pure, exists_eq_ok_unit] at h
+        obtain ⟨hva, ba, ⟨hv, hw⟩, sq, hsq, vs, hvs, hne, exts, hm, hfin⟩ := h
+        -- The check of repeated OIDs passes, or the read fails.
+        split at hfin
+        · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at hfin
+        rename_i hr
+        simp only [Except.ok.injEq, Prod.mk.injEq] at hfin
+        obtain ⟨rfl, rfl, rfl⟩ := hfin
+        refine ⟨[a], [], [b], rfl, .inr ⟨a, rfl, rfl, ha, hva, ba⟩, .inl ⟨rfl, rfl⟩,
+          .inr ⟨_, sq, vs, rfl, hv, hw, hsq, hvs, hne, hm, firstRepeated_oids_eq_none_iff.mp hr⟩⟩
+      by_cases hb : a.tag = 0x82
+      · simp [readTail, hb, ok_bind, bind_ok_iff, ensure_ok_iff, der_ok_iff, pure,
+          Except.pure, exists_eq_ok_unit] at h
+        obtain ⟨hva, ba, ⟨hv, hw⟩, sq, hsq, vs, hvs, hne, exts, hm, hfin⟩ := h
+        -- The check of repeated OIDs passes, or the read fails.
+        split at hfin
+        · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at hfin
+        rename_i hr
+        simp only [Except.ok.injEq, Prod.mk.injEq] at hfin
+        obtain ⟨rfl, rfl, rfl⟩ := hfin
+        refine ⟨[], [a], [b], rfl, .inl ⟨rfl, rfl⟩, .inr ⟨a, rfl, rfl, hb, hva, ba⟩,
+          .inr ⟨_, sq, vs, rfl, hv, hw, hsq, hvs, hne, hm, firstRepeated_oids_eq_none_iff.mp hr⟩⟩
+      · simp_all [readTail, bind_ok_iff, pure, Except.pure]
+    · by_cases ha : a.tag = 0x81
+      · by_cases hb : b.tag = 0x82
+        · simp [readTail, ha, hb, ok_bind, bind_ok_iff, ensure_ok_iff, der_ok_iff, pure,
+            Except.pure, exists_eq_ok_unit] at h
+          obtain ⟨hva, ba, hvb, bb, ⟨hv, hw⟩, sq, hsq, vs, hvs, hne, exts, hm, hfin⟩ := h
+          -- The check of repeated OIDs passes, or the read fails.
+          split at hfin
+          · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at hfin
+          rename_i hr
+          simp only [Except.ok.injEq, Prod.mk.injEq] at hfin
+          obtain ⟨rfl, rfl, rfl⟩ := hfin
+          refine ⟨[a], [b], [c], rfl, .inr ⟨a, rfl, rfl, ha, hva, ba⟩,
+            .inr ⟨b, rfl, rfl, hb, hvb, bb⟩,
+            .inr ⟨_, sq, vs, rfl, hv, hw, hsq, hvs, hne, hm, firstRepeated_oids_eq_none_iff.mp hr⟩⟩
+        · simp_all [readTail, bind_ok_iff, pure, Except.pure]
+      by_cases hb : a.tag = 0x82 <;> simp_all [readTail, bind_ok_iff, pure, Except.pure]
+    · by_cases ha : a.tag = 0x81
+      · by_cases hb : b.tag = 0x82 <;> simp_all [readTail, bind_ok_iff, pure, Except.pure]
+      by_cases hb : a.tag = 0x82 <;> simp_all [readTail, bind_ok_iff, pure, Except.pure]
+  · rintro ⟨first, second, last, rfl, hf, hs, hl⟩
+    rcases hf with ⟨rfl, rfl⟩ | ⟨i, rfl, rfl, hi, hvi, bi⟩ <;>
+    rcases hs with ⟨rfl, rfl⟩ | ⟨j, rfl, rfl, hj, hvj, bj⟩ <;>
+    rcases hl with ⟨rfl, rfl⟩ | ⟨w, sq, vs, rfl, hv, hw, hsq, hvs, hne, hm, hnd⟩
+    all_goals try have hr := firstRepeated_oids_eq_none_iff.mpr hnd
+    all_goals simp_all [readTail, bind, Except.bind, pure, Except.pure, ensure, der,
+      Except.mapError]
+
 /-- When a critical extension other than the libp2p one is present, the error names its OID. -/
 theorem criticalOid_spec (es : List Extension)
     (h : es.all (fun ext => !ext.critical || ext.oid == libp2pOid) = false) :
