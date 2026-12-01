@@ -1523,6 +1523,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `isSyncMessageDue` returns `.ok false` when the slot starts after the clock plus the maximum gossip disparity, where it could return an arithmetic error.
+  For example, light client finality and optimistic update gossip of an update whose signature slot is `2^64 - 1` now return the too-early IGNORE instead of an overflow.
+  It compares the slots with `isFutureSlotAt` (`Consensus/Gossip/Clock.lean`), the check that `Store.isFutureSlot` now runs from the genesis time of the store, and `isSyncMessageDue_of_isFutureSlotAt` states the result.
+  Its deadline compares as natural numbers, so it no longer overflows, and a zero slot duration is a division error, as for `Store.isFutureSlot`.
+
 - In Lean, `frame_slashValidatorLast` (`Consensus/Proofs/Transition/Invariants.lean`) is removed, since it had no caller left.
   A proof of the frame of the last step of a slashing cites `SlashValidatorRun.result_writes` instead.
 

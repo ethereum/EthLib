@@ -137,6 +137,24 @@ def test_full_node_waits_for_the_sync_message_deadline(case):
     ) == [EARLY, VALID]
 
 
+@pytest.mark.parametrize(
+    "topic,project,expected",
+    [
+        (FINALITY, finality, EARLY),
+        (
+            OPTIMISTIC,
+            optimistic,
+            ("ignore", "optimistic update arrived before the sync messages were due"),
+        ),
+    ],
+)
+def test_far_future_signature_slot(case, topic, project, expected):
+    # In both Altair updates the last eight bytes encode the signature slot.
+    update = project(case.updates[0])[:-8] + (2**64 - 1).to_bytes(8, "little")
+    assert case.full_node([(topic, case.time(0), update, None)]) == [expected]
+    assert case.light_client([(topic, case.time(0), update)]) == [expected]
+
+
 def test_full_node_supermajority_at_the_same_finalized_slot(case):
     # 21 of 32 members is not more than two thirds, and 22 is.
     time = case.time(0)
