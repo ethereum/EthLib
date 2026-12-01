@@ -602,7 +602,7 @@ private theorem slot_same_epoch_data {m l : ForkedBeaconState preset}
     have equal := congrArg UInt64.toNat same
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, lSlot] at equal
     omega
-  simp only [epochIfLast, notLast, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at epochOk
+  rw [epochIfLast_of_inside notLast, Except.ok.injEq] at epochOk
   subst epochOk
   have due : upgradeDue config ⟨m.fork, advanced⟩ = false := by
     apply upgradeDue_of_not_first

@@ -353,7 +353,7 @@ private theorem reservedReplay_slot_inside {x u v : ForkedBeaconState preset} {h
       have small := next.toNat_lt
       omega, sum⟩
   have notLast := nonlast next checked
-  simp only [epochIfLast, notLast, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at epochedOk
+  rw [epochIfLast_of_inside notLast, Except.ok.injEq] at epochedOk
   subst epoched
   -- No upgrade is due off the first slot of an epoch.
   have notDue : upgradeDue config (⟨fork, advanced⟩ : ForkedBeaconState preset) = false := by

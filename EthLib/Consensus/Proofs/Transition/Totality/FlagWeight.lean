@@ -219,8 +219,7 @@ theorem advanceSlot_flagsKept {state after : BeaconState preset fork}
     have := congrArg UInt64.toNat zero
     rw [UInt64.toNat_mod, nextEq] at this
     exact inside this
-  unfold epochIfLast at epochOk
-  simp only [notZero, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at epochOk
+  rw [epochIfLast_of_inside notZero, Except.ok.injEq] at epochOk
   subst epochOk
   have epoch : computeEpochAtSlot preset next = computeEpochAtSlot preset state.slot := by
     unfold computeEpochAtSlot

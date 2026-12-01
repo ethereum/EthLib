@@ -289,8 +289,7 @@ private theorem slotStep_inside {fork : Fork} {w : BeaconState preset fork}
     apply inside
     rw [← sum]
     simpa only [UInt64.toNat_mod, UInt64.toNat_zero] using congrArg UInt64.toNat zero
-  rcases epochIfLast_cases epochedOk with ⟨first, -⟩ | ⟨-, kept⟩
-  · exact absurd first notFirst
+  have kept := Except.ok.inj ((epochIfLast_of_inside notFirst).symm.trans epochedOk)
   have due : upgradeDue config ⟨fork, advanced⟩ = false := by
     apply upgradeDue_of_not_first
     rw [advancedEq]

@@ -4,6 +4,7 @@ public import EthLib.Consensus.Proofs.Accessors
 public import EthLib.Consensus.Proofs.Containers.Misc
 public import EthLib.Consensus.Transition.ForkBoundary
 public import EthLib.Consensus.Transition.StateTransition
+import EthLib.Consensus.Proofs.Transition.StateTransition
 
 /-!
 # Proofs: the steps of a slot, one slot and a run of slots succeed
@@ -200,9 +201,9 @@ theorem advanceSlot_exists_ok {config : Config} {checks : SignatureChecks}
       have := congrArg UInt64.toNat boundary
       rwa [UInt64.toNat_mod, sum] at this
     obtain ⟨epoched, epochedOk⟩ := epoch boundaryNat cached cachedOk
-    simp only [epochIfLast, boundary, ↓reduceIte, epochedOk]
+    rw [epochIfLast_of_boundary boundary, epochedOk]
     exact ⟨_, rfl⟩
-  · simp only [epochIfLast, boundary, ↓reduceIte, pure, Except.pure]
+  · rw [epochIfLast_of_inside boundary]
     exact ⟨_, rfl⟩
 
 /-- A run of slots within one fork succeeds when each state it reaches allows one more slot.

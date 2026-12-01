@@ -304,7 +304,6 @@ private theorem advanceSlots_outcome
       apply UInt64.toNat_inj.mp
       rw [getCurrentEpoch_toNat cached, cachedSlot]
       exact Nat.div_eq_of_lt_le (by omega) (by rw [Nat.add_mul, Nat.one_mul]; omega)
-    unfold epochIfLast at epochedOk
     cases count with
     | zero =>
       simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at rest
@@ -315,7 +314,7 @@ private theorem advanceSlots_outcome
           ((getCurrentEpoch state).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat by
             rw [Nat.add_mul, Nat.one_mul]; omega]
         exact Nat.mul_mod_left _ _
-      simp only [boundary, ↓reduceIte] at epochedOk
+      rw [epochIfLast_of_boundary boundary] at epochedOk
       obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
       obtain ⟨current, previous, finalized, justificationBits⟩ :=
         justification_eq cachedSame epoch (sameRoots_of cachedKeeps) pulled justifiedOk
@@ -330,7 +329,7 @@ private theorem advanceSlots_outcome
         rw [zero, Nat.add_zero, Nat.div_eq_of_lt_le (k := (getCurrentEpoch state).toNat)
           (by omega) (by rw [Nat.add_mul, Nat.one_mul]; omega), Nat.mul_comm] at split
         omega
-      simp only [notBoundary, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at epochedOk
+      rw [epochIfLast_of_inside notBoundary, Except.ok.injEq] at epochedOk
       subst epochedOk
       exact advanceSlots_outcome window pulled (cachedSame.slot nextSlot) cachedKeeps
         (by simp only; omega) (by simp only; rw [Nat.add_mul, Nat.one_mul]; omega) rest

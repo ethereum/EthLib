@@ -149,6 +149,16 @@ theorem epochIfLast_cases {next : Slot}
   · exact .inl ⟨‹_›, computed⟩
   · exact .inr ⟨‹_›, (Except.ok.inj computed).symm⟩
 
+/-- When the next slot starts an epoch, the epoch step is the epoch transition. -/
+theorem epochIfLast_of_boundary {next : Slot} (boundary : next % preset.SLOTS_PER_EPOCH = 0) :
+    epochIfLast config checks next state = processEpoch config checks state := by
+  simp only [epochIfLast, boundary, ↓reduceIte]
+
+/-- When the next slot does not start an epoch, the epoch step keeps the state. -/
+theorem epochIfLast_of_inside {next : Slot} (inside : next % preset.SLOTS_PER_EPOCH ≠ 0) :
+    epochIfLast config checks next state = .ok state := by
+  simp only [epochIfLast, inside, ↓reduceIte, pure, Except.pure]
+
 /-- One slot step moves the slot on by exactly one. -/
 theorem advanceSlot_slot (computed : advanceSlot config checks state = .ok after) :
     after.slot.toNat = state.slot.toNat + 1 := by

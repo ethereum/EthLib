@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `EthLib.Consensus.epochIfLast_of_boundary` and `EthLib.Consensus.epochIfLast_of_inside` (`Consensus/Proofs/Transition/StateTransition.lean`) rewrite the two known branches of `epochIfLast`.
+  `epochIfLast` is `processEpoch` when the next slot is a multiple of `SLOTS_PER_EPOCH`, and returns the state unchanged otherwise.
+  Public readers, which rewrite with them instead of unfolding `epochIfLast` or splitting on `epochIfLast_cases`:
+  `hysteresis_of_advanceSlot`, `advanceSlotAcross_of_same_epoch`, `voterEpoch_advanceSlot`, `leakEpoch_advanceSlot`, `advanceSlot_quiet`, `advanceSlot_justifies`, `advanceSlot_total_of_last`, `advanceSlot_flagsKept`, `advanceSlot_exists_ok`, `previousStake_le_ceiling`, `reservedFrame_advanceSlot_inside` and `Store.ForwardReachableWith.countedRun_enoughStake`.
+
 - In Lean, `EthLib.Consensus.Store.getAncestor_ok_induction` (`Consensus/Proofs/ForkChoice/Store.lean`) is an eliminator over successful ancestor walks, with only the two successful steps as cases.
   The eight inductions over a successful walk in `Store.lean`, `Ghost.lean`, `SharedAncestry.lean` and `BlockRuns.lean` now use it.
 

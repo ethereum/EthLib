@@ -1323,7 +1323,7 @@ theorem previousStake_le_ceiling {g z w : ForkedBeaconState preset}
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, wSlot] at later
     exact nextSlot_boundary_of_crossing sum later
   have epochs := nextSlot_epoch_of_boundary sum last
-  simp only [epochIfLast, last, ↓reduceIte] at epochOk
+  rw [epochIfLast_of_boundary last] at epochOk
   obtain ⟨_, justifiedZ, frame⟩ := processEpoch_frame epochOk
   have eSlot : e.slot = z.state.slot := by
     rw [frame.slot, (EpochStage.Edge.records (config := config) (checks := checks)
