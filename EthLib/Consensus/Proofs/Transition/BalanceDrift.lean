@@ -414,7 +414,7 @@ theorem effectiveKept_slash {f : Fork} {s t : BeaconState preset f}
   have total := effectiveKept_trans first middle
     (Nat.le_trans (frame_initiateValidatorExit run.exitedOk).registryGrows
       (Nat.le_of_eq (sameSizes_setValidator run.markedOk).1.symm))
-  obtain ⟨writes, written⟩ := run.result_writes
+  have written := run.result_writes
   rw [written]
   exact total
 

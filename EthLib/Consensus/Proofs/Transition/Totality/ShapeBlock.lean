@@ -149,7 +149,7 @@ private theorem Kept.slash {i : ValidatorIndex} {whistleblower : Option Validato
       ((Kept.decrease run.loweredOk).trans
         ((Kept.increase run.raisedOk).trans (Kept.increase run.lastOk)))
   refine (first.trans second).trans ?_
-  obtain ⟨writes, written⟩ := run.result_writes
+  have written := run.result_writes
   rw [written]
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 

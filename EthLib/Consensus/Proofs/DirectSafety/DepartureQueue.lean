@@ -3832,7 +3832,7 @@ private theorem CountCohortStep.slash {f : Fork} {s t : BeaconState preset f}
       (CountCohortStep.increase bound run.lastOk))
   have total := first.trans ((CountCohortStep.data bound (s := run.marked)
     (t := { run.marked with slashings := run.slashings })).trans second)
-  obtain ⟨writes, written⟩ := run.result_writes
+  have written := run.result_writes
   rw [written]
   exact total.trans (.data bound rfl)
 

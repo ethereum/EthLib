@@ -184,7 +184,7 @@ private theorem slashValidator {index : ValidatorIndex} {whistleblower : Option 
       (increaseBalance run.lastOk))
     exact kept
   have kept := first.trans second
-  obtain ⟨writes, written⟩ := run.result_writes
+  have written := run.result_writes
   rw [written]
   exact kept
 

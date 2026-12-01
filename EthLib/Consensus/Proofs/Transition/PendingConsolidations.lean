@@ -176,7 +176,7 @@ private theorem slash {i : ValidatorIndex} {whistleblower : Option ValidatorInde
     (show QueueKept run.marked { run.marked with slashings := run.slashings } from rfl).trans
       ((decrease run.loweredOk).trans ((increase run.raisedOk).trans (increase run.lastOk)))
   apply (first.trans second).trans
-  obtain ⟨writes, written⟩ := run.result_writes
+  have written := run.result_writes
   rw [written]
   rfl
 
@@ -634,7 +634,7 @@ private theorem slash {i : ValidatorIndex} {whistleblower : Option ValidatorInde
     (ok : slashValidator config state i whistleblower = .ok after) :
     WithdrawalKept state after := by
   obtain ⟨run, done⟩ := slashValidator_ok ok
-  obtain ⟨writes, written⟩ := run.result_writes
+  have written := run.result_writes
   have kept : after.validators = run.last.validators := by rw [done, written]
   have same := kept.trans ((increaseBalance_validators run.lastOk).trans
     ((increaseBalance_validators run.raisedOk).trans (decreaseBalance_validators run.loweredOk)))

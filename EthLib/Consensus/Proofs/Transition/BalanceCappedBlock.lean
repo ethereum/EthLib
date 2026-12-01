@@ -243,7 +243,7 @@ private theorem rise_slashValidator {slashedIndex : ValidatorIndex}
     {index : Nat} (other : slashedIndex.toNat ≠ index) : Rise index state after := by
   obtain ⟨run, done⟩ := slashValidator_ok computed
   have cancelled : Rise index run.last after := by
-    obtain ⟨writes, written⟩ := run.result_writes
+    have written := run.result_writes
     rw [done, written]
     exact Rise.of_eq rfl rfl index
   exact (rise_initiateValidatorExit run.exitedOk index).trans <|

@@ -341,7 +341,7 @@ private theorem slashValidator {i : ValidatorIndex} {v : Validator}
     ((decreaseBalance run.loweredOk).trans
       ((increaseBalance run.raisedOk).trans (increaseBalance run.lastOk)))
   apply (first.trans second).trans
-  obtain ⟨writes, written⟩ := run.result_writes
+  have written := run.result_writes
   rw [written]
   exact of_data
 

@@ -1691,6 +1691,14 @@ Not yet released.
 - In Lean, `frame_slashValidatorLast` (`Consensus/Proofs/Transition/Invariants.lean`) is removed, since it had no caller left.
   A proof of the frame of the last step of a slashing cites `SlashValidatorRun.result_writes` instead.
 
+- In Lean, `slashValidator_last` (`Consensus/Proofs/Mutators.lean`) is removed, since its hypothesis restated the last step of a slashing.
+  The five proofs that cited it, in `Mutators.lean`, `DirectSafety/Cohorts.lean` and `Transition/RegistryLifecycle.lean` under `Consensus/Proofs`, now cite `SlashValidatorRun.result_writes` ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  Migration: take the run with `slashValidator_ok`, rewrite `after` with its equation and `SlashValidatorRun.result_writes`, then read the registry and the balances by `rfl`.
+
+- In Lean, `SlashValidatorRun.result_writes` (`Consensus/Proofs/Mutators.lean`, added earlier in 0.4.0) names its write-set, `SlashValidatorRun.writes`, in place of an existential.
+  It now states `run.result = run.writes.apply run.last`, where each field of the write-set takes its value in the result.
+  Migration: replace `obtain ⟨writes, written⟩ := run.result_writes` by `have written := run.result_writes`, and write `run.writes` for `writes`.
+
 - In Lean, proofs that unfold `intrinsicGas`, `baseCost`, `dataCost`, `createCost` or `accessListCost` to their old formulas, by `rfl`, `unfold` or `simp`, now rewrite with `intrinsicGas_eq`, `baseCost_eq`, `dataCost_eq`, `createCost_eq` or `accessListCost_eq_sum` from `EthLib.Execution.Proofs.Transactions.Validity`.
 
 - In Lean, `Store.isFutureSlot`, `Store.isWithinSlotRange` and `Store.isPastSlot` now compare the message slot with the slot of the adjusted clock before converting any slot to milliseconds.
