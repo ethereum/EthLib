@@ -71,7 +71,7 @@ def constructVanishingPolynomialModel
     fun zeroPoly i =>
       zeroPoly.set! (i * FIELD_ELEMENTS_PER_CELL) shortZeroPoly[i]!
 
-/-- Writing the first `k` coefficients does not change the size of the extended polynomial. -/
+/-- Writing the first `k` coefficients keeps the 8192 entries of the extension. -/
 private theorem size_vanishing_extend (p : PolynomialCoeff) (k : Nat) :
     ((List.range k).foldl (fun acc i => acc.set! (i * FIELD_ELEMENTS_PER_CELL) p[i]!)
       (Array.replicate FIELD_ELEMENTS_PER_EXT_BLOB Fr.zero)).size =
@@ -245,6 +245,7 @@ theorem constructVanishingPolynomial_ok_iff
   ⟨fun ⟨_, hp⟩ => (leadingCoeff_constructVanishingPolynomial hp).1,
    fun h => let ⟨p, hp, _, _⟩ := constructVanishingPolynomial_ok_of_lt h; ⟨p, hp⟩⟩
 
+/-- Entry `m` of the extension, in bounds or not, is coefficient `m / 64` or zero. -/
 private theorem foldl_vanishing_extend_getElem!_all
     (shortZeroPoly : PolynomialCoeff)
     (k : Nat) (hk : k ≤ CELLS_PER_EXT_BLOB) (m : Nat) :
