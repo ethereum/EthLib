@@ -1502,7 +1502,7 @@ Not yet released.
   `slashValidator_of_processProposerSlashing` says that a valid proposer slashing gives the state that slashing its proposer gives.
   `slashIfSlashable_steps` states a successful step of an attester slashing over a named run, `SlashIfSlashableRun`.
   `foldlM_slashIfSlashable_of_processAttesterSlashing` says that a valid attester slashing gives the result of its steps over the indices in both attestations.
-  84 of the 85 proofs outside the proof files of the three rules that read their bodies now cite these theorems ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  84 of the 85 proofs outside the proof files of the proposer slashing, the attester slashing and its step that read their bodies now cite these theorems ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
   `processAttesterSlashing_eq_slashValidator_of_single` in `Transition/AttesterSlashingAccepted.lean` still reads them, since it states the error case too.
   The proofs outside that took `processProposerSlashing_checks` apart by position now read the run by name.
   Two proofs that read the body of `slashValidator` now read its named run.

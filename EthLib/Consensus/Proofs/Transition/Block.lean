@@ -458,7 +458,9 @@ structure SlashIfSlashableRun (config : Config) (state : BeaconState preset fork
 
 /-- The result of a successful step of an attester slashing, given the flag before the step.
 
-A validator slashable in the current epoch is slashed and sets the flag, or both are kept. -/
+A validator slashable in the current epoch is slashed and sets the flag.
+
+Otherwise the state and the flag are kept. -/
 abbrev SlashIfSlashableRun.result {config : Config} {state : BeaconState preset fork}
     {index : ValidatorIndex} (run : SlashIfSlashableRun config state index) (slashedAny : Bool) :
     BeaconState preset fork × Bool :=
@@ -467,7 +469,9 @@ abbrev SlashIfSlashableRun.result {config : Config} {state : BeaconState preset 
 
 /-- A successful step of an attester slashing reads the record of its validator.
 
-It slashes the validator if it is slashable in the current epoch. -/
+It slashes a validator slashable in the current epoch and sets the flag.
+
+Otherwise it keeps the state and the flag. -/
 theorem slashIfSlashable_steps {config : Config} {state : BeaconState preset fork}
     {slashedAny : Bool} {after : BeaconState preset fork × Bool} {index : ValidatorIndex}
     (computed : slashIfSlashable config (state, slashedAny) index = .ok after) :
@@ -481,7 +485,7 @@ theorem slashIfSlashable_steps {config : Config} {state : BeaconState preset for
     exact ⟨⟨validator, next, found, fun _ => nextOk⟩, by simp [slashable]⟩
   · rename_i unslashable
     simp only [pure, Except.pure, Except.ok.injEq] at computed
-    -- The state of an unslashable validator stands for the slashed state, which is never read.
+    -- A validator that is not slashable keeps the state, so any state stands for the slashed one.
     exact ⟨⟨validator, state, found, fun slashable => absurd slashable unslashable⟩,
       by simp [SlashIfSlashableRun.result, unslashable, computed]⟩
 
