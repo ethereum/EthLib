@@ -252,9 +252,16 @@ def spongeBlocksBytes (β : List (BitVec 256 × BitVec 832)) : ByteArray :=
     omega
 
 /-- A first block puts its bytes first. -/
-private theorem spongeBlocksBytes_cons (b : BitVec 256 × BitVec 832)
+theorem spongeBlocksBytes_cons (b : BitVec 256 × BitVec 832)
     (β : List (BitVec 256 × BitVec 832)) :
     spongeBlocksBytes (b :: β) = ⟨(blockBytes b).toArray⟩ ++ spongeBlocksBytes β := by
+  apply ByteArray.ext
+  simp [spongeBlocksBytes]
+
+/-- The bytes of a path that ends with a block are the bytes before it, then that block. -/
+theorem spongeBlocksBytes_append_singleton (γ : List (BitVec 256 × BitVec 832))
+    (B : BitVec 256 × BitVec 832) :
+    spongeBlocksBytes (γ ++ [B]) = spongeBlocksBytes γ ++ ⟨(blockBytes B).toArray⟩ := by
   apply ByteArray.ext
   simp [spongeBlocksBytes]
 

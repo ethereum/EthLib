@@ -71,6 +71,22 @@ theorem mem_transcriptPaths256_iff {log : List (PermEntry State)} {msg : ByteArr
   · intro h
     exact ⟨_, h, by simp⟩
 
+/-- A message with a digest is listed exactly when a rooted state has that digest.
+
+The path of that state also unpads to the message. -/
+theorem mem_transcriptPaths256_iff_exists_mem_chains {log : List (PermEntry State)}
+    {m : ByteArray} {d : Vector UInt8 DIGEST_LEN_256} :
+    (m, d) ∈ transcriptPaths256 log ↔
+      ∃ p ∈ (SimState.replay ((0, 0), 0) (log.map (PermEntry.map spongeEquiv))).chains,
+        unpad RATE_256 (spongeBlocksBytes p.2) = some m ∧ digestEquiv p.1.1.1 = d := by
+  simp only [transcriptPaths256, transcriptPathsWith, SimState.pathsWith, List.mem_map,
+    List.mem_filterMap, Option.map_eq_some_iff, Prod.mk.injEq]
+  constructor
+  · rintro ⟨_, ⟨p, hp, m', hu, rfl⟩, rfl, rfl⟩
+    exact ⟨p, hp, hu, rfl⟩
+  · rintro ⟨p, hp, hu, rfl⟩
+    exact ⟨_, ⟨p, hp, m, hu, rfl⟩, rfl, rfl⟩
+
 /-- Reading a transcript on sponge states reads its first forward answers on them. -/
 private theorem firstForward_map_spongeEquiv (log : List (PermEntry State)) :
     (fun x => spongeEquiv <$> firstForward log (spongeEquiv.symm x)) =
