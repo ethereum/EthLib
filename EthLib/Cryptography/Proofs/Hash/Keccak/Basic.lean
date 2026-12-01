@@ -128,6 +128,15 @@ theorem size_padding_le (rate len : Nat) : (padding rate len).size ≤ rate := b
   rw [size_padding]
   exact Nat.sub_le rate (len % rate)
 
+/-- Two lengths with the same remainder modulo the rate have the same padding. -/
+theorem padding_congr {rate a b : Nat} (h : a % rate = b % rate) :
+    padding rate a = padding rate b := by
+  simp only [padding, paddingByte, h]
+
+/-- The padding reads its length only mod the rate. -/
+theorem padding_mod (rate len : Nat) : padding rate (len % rate) = padding rate len :=
+  padding_congr (Nat.mod_mod len rate)
+
 /-- The padded length is the block count times the rate. -/
 theorem size_pad {rate : Nat} (hr : 0 < rate) (msg : ByteArray) :
     (pad rate msg).size = rate * blockCount rate msg.size := by

@@ -51,11 +51,6 @@ theorem absorbBlocks_congr {m : Type → Type} [Monad m] (f : State → m State)
     rw [Nat.add_assoc, Nat.add_assoc, Nat.add_comm rate j]
     exact h _ (by rw [Nat.mul_succ]; omega)
 
-/-- The padding reads its length only mod the rate. -/
-theorem padding_mod (rate len : Nat) : padding rate (len % rate) = padding rate len := by
-  unfold padding paddingByte
-  rw [Nat.mod_mod]
-
 /-! ## The hasher -/
 
 /-- After an absorb, the pending bytes number the bytes not yet absorbed, mod the rate. -/

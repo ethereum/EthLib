@@ -95,4 +95,70 @@ theorem unpad_eq_some_iff {rate : Nat} (hr : 0 < rate) (padded msg : ByteArray) 
     unpad rate padded = some msg ↔ pad rate msg = padded :=
   ⟨pad_eq_of_unpad_eq_some, fun h => h ▸ unpad_pad hr msg⟩
 
+/--
+At a positive rate, the empty string unpads to no message, as a padding has at least one byte.
+-/
+theorem unpad_empty {rate : Nat} (hr : 0 < rate) : unpad rate ByteArray.empty = none := by
+  cases h : unpad rate ByteArray.empty with
+  | none => rfl
+  | some m =>
+    have := lt_size_pad hr m
+    rw [(unpad_eq_some_iff hr _ _).1 h] at this
+    simp at this
+
+/-- **Whole blocks then one block unpad as that block alone, with the whole blocks in front.**
+
+The last block has exactly the rate in bytes.
+
+When the last block does not unpad, neither does the whole string. -/
+theorem unpad_append_block {rate : Nat} {bs B : ByteArray}
+    (hbs : bs.size % rate = 0) (hB : B.size = rate) :
+    unpad rate (bs ++ B) = (unpad rate B).map (bs ++ ·) := by
+  -- At rate zero both strings are empty.
+  rcases Nat.eq_zero_or_pos rate with rfl | hr
+  · have hbs0 : bs = ByteArray.empty :=
+      ByteArray.ext (Array.eq_empty_of_size_eq_zero ((Nat.mod_zero _).symm.trans hbs))
+    subst hbs0
+    rw [ByteArray.empty_append]
+    cases unpad 0 B <;> simp
+  -- Whole blocks in front leave the padding of a message unchanged.
+  have shift : ∀ m' : ByteArray, padding rate (bs.size + m'.size) = padding rate m'.size :=
+    fun m' => padding_congr (by rw [Nat.add_mod, hbs, Nat.zero_add, Nat.mod_mod])
+  cases hB' : unpad rate B with
+  | some m' =>
+    rw [Option.map_some, unpad_eq_some_iff hr, ← (unpad_eq_some_iff hr _ _).1 hB']
+    simp only [pad, ByteArray.size_append, shift, ByteArray.append_assoc]
+  | none =>
+    rw [Option.map_none]
+    rcases h : unpad rate (bs ++ B) with _ | m
+    · rfl
+    exfalso
+    rw [unpad_eq_some_iff hr] at h
+    have hl := congrArg (fun a : ByteArray => a.data.toList) h
+    simp only [pad, ByteArray.data_append, Array.toList_append] at hl
+    have hlen : (padding rate m.size).data.toList.length ≤ rate := by simp
+    -- The message runs past the whole blocks, since the padding fits in the last block.
+    obtain ⟨c, hm, hc⟩ : ∃ c, m.data.toList = bs.data.toList ++ c ∧
+        B.data.toList = c ++ (padding rate m.size).data.toList := by
+      rcases List.append_eq_append_iff.1 hl with ⟨a, hbs', hP⟩ | ⟨c, hm, hc⟩
+      · have ha : a = [] := by
+          have := congrArg List.length hP
+          have hB'' : B.data.size = rate := hB
+          simp only [List.length_append, Array.length_toList, hB''] at this hlen
+          exact List.eq_nil_of_length_eq_zero (by omega)
+        subst ha
+        exact ⟨[], by simpa using hbs'.symm, by simpa using hP.symm⟩
+      · exact ⟨c, hm, hc⟩
+    -- The rest of the message pads to the last block, so the last block unpads after all.
+    have hsize : m.size = bs.size + c.length := by
+      simpa using congrArg List.length hm
+    have hpad : pad rate ⟨c.toArray⟩ = B := by
+      apply ByteArray.ext
+      apply Array.toList_inj.1
+      simp only [pad, ByteArray.data_append, Array.toList_append, hc]
+      rw [hsize, ← shift ⟨c.toArray⟩]
+      rfl
+    rw [(unpad_eq_some_iff hr _ _).2 hpad] at hB'
+    cases hB'
+
 end EthLib.Cryptography.Hash.Keccak
