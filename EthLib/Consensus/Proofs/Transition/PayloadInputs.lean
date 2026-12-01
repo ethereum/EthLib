@@ -448,12 +448,8 @@ theorem payloadInputs_slashIfSlashable {step next : BeaconState preset fork × B
     PayloadInputs step.1 next.1 := by
   obtain ⟨state, slashedAny⟩ := step
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps computed
-  unfold SlashIfSlashableRun.result
-  split
-  · rename_i slashable
-    have slashed := run.nextOk slashable
-    exact payloadInputs_slashValidator slashed
-  · exact PayloadInputs.refl _
+  exact run.result_of slashedAny (PayloadInputs.refl _) fun _ _ slashed =>
+    payloadInputs_slashValidator slashed
 
 theorem payloadInputs_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks state slashing = .ok after) :

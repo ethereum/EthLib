@@ -1570,11 +1570,8 @@ private theorem slashable_fold_exit_sites {fork : Fork}
         (fun _ _ _ before step => before.trans (registryLifecycle_slashIfSlashable step))
         (.refl middle) remaining
     obtain ⟨run, done⟩ := slashIfSlashable_steps stepped
-    unfold SlashIfSlashableRun.result at done
-    split at done
-    · rename_i slashable
-      obtain ⟨rfl, -⟩ := Prod.mk.inj done
-      have slashed := run.nextOk slashable
+    rcases run.result_cases flag with ⟨-, slashed, -⟩ | ⟨-, unchanged⟩
+    · rw [← show middle = (run.result flag).1 from congrArg Prod.fst done] at slashed
       obtain ⟨first, head, firstCoverage, firstAppended, firstSites⟩ :=
         slashing_exit_site electra early slashed
       have framed := frame_slashValidator slashed
@@ -1589,7 +1586,8 @@ private theorem slashable_fold_exit_sites {fork : Fork}
         · exact ⟨s, .refl _, rfl, firstSites called member⟩
         · obtain ⟨site, beforeSite, slot, rate, first⟩ := laterSites called member
           exact ⟨site, kept.trans beforeSite, slot.trans framed.slot, rate, first⟩
-    · obtain ⟨rfl, -⟩ := Prod.mk.inj done
+    · rw [unchanged] at done
+      obtain ⟨rfl, -⟩ := Prod.mk.inj done
       exact ⟨later, tail, laterCoverage, laterAppended, laterSites⟩
 private theorem attester_exit_sites {fork : Fork} {s t : BeaconState preset fork}
     (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
@@ -2641,15 +2639,10 @@ private theorem attesterSlashing_consolidationFrame {fork : Fork}
   refine foldlM_ok_invariant
     (fun pair => (departureQueues electra pair.1).2.2 = (departureQueues electra s).2.2)
     ?_ rfl foldedOk
-  intro ⟨a, firstFlag⟩ index ⟨b, lastFlag⟩ kept stepped
-  obtain ⟨run, done⟩ := slashIfSlashable_steps stepped
-  unfold SlashIfSlashableRun.result at done
-  split at done
-  · rename_i slashable
-    obtain ⟨rfl, -⟩ := Prod.mk.inj done
-    exact (slashing_consolidationFrame electra (run.nextOk slashable)).trans kept
-  · obtain ⟨rfl, -⟩ := Prod.mk.inj done
-    exact kept
+  intro ⟨a, firstFlag⟩ index next kept stepped
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps stepped
+  exact run.result_of firstFlag kept fun _ _ slashed =>
+    (slashing_consolidationFrame electra slashed).trans kept
 
 /-- A withdrawal request keeps the consolidation queue, and may add a partial withdrawal. -/
 private theorem withdrawalRequest_consolidationFrame {fork : Fork}
@@ -3936,12 +3929,8 @@ private theorem CountCohortStep.attesterSlashing {f : Fork} {s t : BeaconState p
   intro step i next previous computed
   obtain ⟨middle, slashedAny⟩ := step
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps computed
-  unfold SlashIfSlashableRun.result
-  split
-  · rename_i slashable
-    have slashed := run.nextOk slashable
-    exact previous.trans ⟨activeStep_slashValidator slashed, .slash early bound slashed⟩
-  · exact previous
+  exact run.result_of slashedAny previous fun _ _ slashed =>
+    previous.trans ⟨activeStep_slashValidator slashed, .slash early bound slashed⟩
 
 private theorem CountCohortStep.blsChange {f : Fork} {s t : BeaconState preset f}
     (bound : Nat) {signed : SignedBLSToExecutionChange}

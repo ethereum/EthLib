@@ -1357,11 +1357,8 @@ theorem attester_slashing_bounds {fork : Fork} {s t : BeaconState preset fork}
           getCurrentEpoch u = getCurrentEpoch s ∧
           (isSlashableValidator run.validator (getCurrentEpoch s) = true →
             slashedFlag u i = .ok true) := by
-        unfold SlashIfSlashableRun.result at done
-        split at done
-        · rename_i slashable
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj done
-          have slashed := run.nextOk slashable
+        rcases run.result_cases flag with ⟨slashable, slashed, -⟩ | ⟨unslashable, unchanged⟩
+        · rw [← show u = (run.result flag).1 from congrArg Prod.fst done] at slashed
           have bounds := initial_slashing_bounds s _ i none _ read slashed
           simp only [slashable, ↓reduceIte]
           refine ⟨bounds.2, bounds.1, (sameSizes_slashValidator slashed).2,
@@ -1370,9 +1367,10 @@ theorem attester_slashing_bounds {fork : Fork} {s t : BeaconState preset fork}
                 (slashValidator_slashedFlag slashed).1⟩
           unfold getCurrentEpoch
           rw [(frame_slashValidator slashed).slot]
-        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj done
+        · rw [unchanged] at done
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj done
           exact ⟨by simp [balanceCredits], by simp [balanceDebits], rfl, fun _ _ => rfl,
-            rfl, by simp_all⟩
+            rfl, by simp [unslashable]⟩
       obtain ⟨credits₁, debits₁, sizes₁, same, epoch, marked⟩ := oneFacts
       obtain ⟨credit, debit, limits, credits, debits, sizes, support⟩ := ih distinct u flag' rest
       rw [slashingLimits_congr same epoch] at limits

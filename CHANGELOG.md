@@ -1594,6 +1594,22 @@ Not yet released.
   Each of the 5 states that the exit keeps that churn, or states the full result of the exit.
   No public statement changes.
 
+- In Lean, `SlashIfSlashableRun.result_of` and `SlashIfSlashableRun.result_cases` (`Consensus/Proofs/Transition/Block.lean`) read the result of a successful step of an attester slashing.
+  `SlashIfSlashableRun.result_of` carries a property of the state through the step.
+  The property must hold of the state before the step.
+  It must also hold of the state that slashing the validator of the step gives, when that validator is slashable in the current epoch.
+  `SlashIfSlashableRun.result_cases` states the two cases of the step.
+  If the validator is slashable, the step slashes it and sets the flag.
+  Otherwise the step keeps the state and the flag.
+  The 35 proofs outside that file that split on the `if` of `SlashIfSlashableRun.result` now cite one of these theorems instead ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  31 of them cite `SlashIfSlashableRun.result_of`.
+  The other 4 take `SlashIfSlashableRun.result_cases` apart.
+  Three of those are inductions over the indices of the steps.
+  Each of them passes the state after one step to the steps that follow.
+  The fourth states bounds that depend on whether the validator is slashable.
+  Now only the proofs of the two theorems unfold the result.
+  No existing statement changes.
+
 ### Changes that break callers
 
 - In Lean, `processBlsToExecutionChange_ok` (`Consensus/Proofs/Transition/Withdrawals.lean`) now states the result of a change of BLS credentials as `run.result`, for some `run : BlsToExecutionChangeRun config checks state signed`.

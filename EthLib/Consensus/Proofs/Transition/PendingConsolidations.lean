@@ -190,11 +190,7 @@ private theorem slashIf {step next : BeaconState preset fork × Bool} {index : V
     (ok : slashIfSlashable config step index = .ok next) : QueueKept step.1 next.1 := by
   obtain ⟨state, slashedAny⟩ := step
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-  unfold SlashIfSlashableRun.result
-  split
-  · rename_i slashable
-    exact slash (run.nextOk slashable)
-  · rfl
+  exact run.result_of slashedAny rfl fun _ _ slashed => slash slashed
 
 private theorem attester {slashing : AttesterSlashing preset fork}
     (ok : processAttesterSlashing config checks state slashing = .ok after) :
@@ -863,12 +859,7 @@ private theorem attester {slashing : AttesterSlashing preset fork}
       (ok : slashIfSlashable config a i = .ok b) : WithdrawalKept a.1 b.1 := by
     obtain ⟨s, flag⟩ := a
     obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-    unfold SlashIfSlashableRun.result
-    split
-    · rename_i slashable
-      have slashed := run.nextOk slashable
-      exact slash slashed
-    · exact of_data
+    exact run.result_of flag of_data fun _ _ slashed => slash slashed
   have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
   have both := foldlM_ok_invariant
     (fun s : BeaconState preset fork × Bool =>

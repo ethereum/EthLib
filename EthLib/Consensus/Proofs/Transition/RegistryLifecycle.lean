@@ -478,12 +478,8 @@ theorem registryLifecycle_slashIfSlashable {step next : BeaconState preset fork 
     RegistryLifecycle step.1 next.1 := by
   obtain ⟨state, slashedAny⟩ := step
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps computed
-  unfold SlashIfSlashableRun.result
-  split
-  · rename_i slashable
-    have slashed := run.nextOk slashable
-    exact registryLifecycle_slashValidator slashed
-  · exact .refl _
+  exact run.result_of slashedAny (.refl _) fun _ _ slashed =>
+    registryLifecycle_slashValidator slashed
 
 theorem registryLifecycle_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks state slashing = .ok after) :

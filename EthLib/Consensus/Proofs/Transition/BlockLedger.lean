@@ -455,12 +455,7 @@ private theorem lives_slashIfSlashable {step next : BeaconState preset fork × B
     Lives step.1 next.1 := by
   obtain ⟨state, slashedAny⟩ := step
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps computed
-  unfold SlashIfSlashableRun.result
-  split
-  · rename_i slashable
-    have slashed := run.nextOk slashable
-    exact lives_slashValidator slashed
-  · exact Lives.refl _
+  exact run.result_of slashedAny (Lives.refl _) fun _ _ slashed => lives_slashValidator slashed
 
 theorem lives_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks s slashing = .ok t) : Lives s t := by
@@ -1058,11 +1053,8 @@ private theorem ledger_foldSlashIfSlashable {r : BeaconState preset fork}
   | index :: rest, u, w, flag, flag', keeps, inputs, effective, size, ok => by
     obtain ⟨⟨middle, nextFlag⟩, first, tail⟩ := bind_ok_iff.mp ok
     obtain ⟨run, done⟩ := slashIfSlashable_steps first
-    unfold SlashIfSlashableRun.result at done
-    split at done
-    · rename_i slashable
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj done
-      have slashed := run.nextOk slashable
+    rcases run.result_cases flag with ⟨slashable, slashed, -⟩ | ⟨-, unchanged⟩
+    · rw [← show middle = (run.result flag).1 from congrArg Prod.fst done] at slashed
       have found := run.validatorOk
       generalize run.validator = validator at found slashable
       have read := getValidator_eq_ok_iff.mp found
@@ -1126,7 +1118,8 @@ private theorem ledger_foldSlashIfSlashable {r : BeaconState preset fork}
           · subst equal
             simp [fresh, effectiveIndex]
           · simp [equal]
-    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj done
+    · rw [unchanged] at done
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj done
       exact ledger_foldSlashIfSlashable chosen choice rest keeps inputs effective size tail
 
 /-- An attester slashing slashes some validators, each not slashed before.

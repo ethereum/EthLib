@@ -487,12 +487,7 @@ private theorem fixed_slashIfSlashable {step next : BeaconState preset fork × B
     FixedZ step.1 next.1 := by
   obtain ⟨state, slashedAny⟩ := step
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps computed
-  unfold SlashIfSlashableRun.result
-  split
-  · rename_i slashable
-    have slashed := run.nextOk slashable
-    exact fixed_slashValidator slashed
-  · exact FixedZ.refl _
+  exact run.result_of slashedAny (FixedZ.refl _) fun _ _ slashed => fixed_slashValidator slashed
 
 /-- An attestation keeps the fields. -/
 private theorem fixed_processAttestation {attestation : Attestation preset fork}
@@ -739,13 +734,9 @@ private theorem kept_processAttesterSlashing {slashing : AttesterSlashing preset
     (show Kept index state (state, false).1 from Kept.refl index state) folded
   obtain ⟨middle, slashedAny⟩ := step
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-  unfold SlashIfSlashableRun.result
-  split
-  · rename_i slashable
-    have slashed := run.nextOk slashable
-    exact held.trans (kept_slashValidator apart slashed
+  exact run.result_of slashedAny held fun _ _ slashed =>
+    held.trans (kept_slashValidator apart slashed
       ((Steady.proposer apart held.2.1).trans read) other)
-  · exact held
 
 /-- An attestation raises no balance other than the proposer's. -/
 private theorem kept_processAttestation {attestation : Attestation preset fork}
@@ -1553,12 +1544,7 @@ private theorem steady_processAttesterSlashing {slashing : AttesterSlashing pres
     (show Steady state (state, false).1 from Steady.refl state) folded
   obtain ⟨middle, slashedAny⟩ := step
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-  unfold SlashIfSlashableRun.result
-  split
-  · rename_i slashable
-    have slashed := run.nextOk slashable
-    exact held.trans (steady_slashValidator slashed)
-  · exact held
+  exact run.result_of slashedAny held fun _ _ slashed => held.trans (steady_slashValidator slashed)
 
 /-- An attestation keeps what the proposer of the slot reads. -/
 private theorem steady_processAttestation {attestation : Attestation preset fork}

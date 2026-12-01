@@ -1290,11 +1290,7 @@ private theorem attesterSlashing_partialsSame {fork : Fork} {s t : BeaconState p
     (PartialsSame.refl s) foldedOk
   intro ⟨state, _⟩ index next kept stepped
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps stepped
-  unfold SlashIfSlashableRun.result
-  split
-  · rename_i slashable
-    exact kept.trans (slashValidator_partialsSame (run.nextOk slashable))
-  · exact kept
+  exact run.result_of _ kept fun _ _ slashed => kept.trans (slashValidator_partialsSame slashed)
 
 private theorem consolidationRequest_partialsSame {fork : Fork} {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} {request : ConsolidationRequest}

@@ -2291,19 +2291,13 @@ private theorem SlashStep.foldlM_slashIfSlashable {fork : Fork} {electra : .pect
   (foldlM_ok_invariant
     (fun pair : BeaconState preset fork × Bool =>
       SlashStep electra s pair.1 ∧ getCurrentEpoch pair.1 < FAR_FUTURE_EPOCH)
-    (fun ⟨u, _⟩ _ ⟨v, _⟩ ⟨held, bounded⟩ one => by
-      obtain ⟨run, done⟩ := slashIfSlashable_steps one
+    (fun ⟨u, uFlag⟩ _ next ⟨held, bounded⟩ one => by
+      obtain ⟨run, rfl⟩ := slashIfSlashable_steps one
       have ordered := held.1.2.2.2.2.2.2
-      have step : SlashStep electra u v := by
-        unfold SlashIfSlashableRun.result at done
-        split at done
-        · rename_i slashable
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj done
-          exact .slashValidator early (run.nextOk slashable) run.validatorOk slashable ordered
-            bounded
-        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj done
-          exact .refl ordered
-      have epoch : getCurrentEpoch v = getCurrentEpoch u := by
+      have step : SlashStep electra u (run.result uFlag).1 :=
+        run.result_of uFlag (.refl ordered) fun _ slashable slashed =>
+          .slashValidator early slashed run.validatorOk slashable ordered bounded
+      have epoch : getCurrentEpoch (run.result uFlag).1 = getCurrentEpoch u := by
         simp only [getCurrentEpoch, step.1.2.2.2.1]
       exact ⟨held.trans step, epoch ▸ bounded⟩)
     (b := (s, flag)) ⟨.refl ordered, finite⟩ ok).1

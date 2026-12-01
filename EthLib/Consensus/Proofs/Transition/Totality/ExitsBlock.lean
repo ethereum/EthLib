@@ -891,12 +891,8 @@ private theorem moves_attesterSlashing (rates : Rates preset config)
     (fun step _ _ before ok => ?_) (Moves.refl a) folded
   obtain ⟨middle, slashedAny⟩ := step
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-  unfold SlashIfSlashableRun.result
-  split
-  · rename_i slashable
-    have slashed := run.nextOk slashable
-    exact before.trans₀ (moves_slash rates slashed)
-  · exact before
+  exact run.result_of slashedAny before fun _ _ slashed =>
+    before.trans₀ (moves_slash rates slashed)
 
 /-- The requests of a block before Gloas spend the cost of its withdrawal requests.
 

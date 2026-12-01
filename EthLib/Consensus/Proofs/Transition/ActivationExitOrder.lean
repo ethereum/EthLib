@@ -357,13 +357,10 @@ private theorem slashIfSlashable {step next : BeaconState preset fork × Bool}
     Kept config step.1 next.1 := by
   obtain ⟨state, slashedAny⟩ := step
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-  unfold SlashIfSlashableRun.result
-  split
-  · rename_i slashable
-    apply slashValidator run.validatorOk ?_ (run.nextOk slashable)
-    simp only [isSlashableValidator, Bool.and_eq_true, decide_eq_true_eq] at slashable
-    exact slashable.1.2
-  · exact refl _
+  refine run.result_of slashedAny (refl _) fun _ slashable slashed => ?_
+  apply slashValidator run.validatorOk ?_ slashed
+  simp only [isSlashableValidator, Bool.and_eq_true, decide_eq_true_eq] at slashable
+  exact slashable.1.2
 
 private theorem processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (ok : Consensus.processAttesterSlashing config checks state slashing = .ok after) :

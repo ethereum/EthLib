@@ -705,16 +705,10 @@ private theorem pendingFrame_processProposerSlashing {slashing : ProposerSlashin
 private theorem pendingFrame_slashIfSlashable {step next : BeaconState preset fork × Bool}
     {index : ValidatorIndex} (computed : slashIfSlashable config step index = .ok next) :
     PendingFrame step.1 next.1 := by
-  have frame := frame_slashIfSlashable computed
   obtain ⟨state, slashedAny⟩ := step
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps computed
-  unfold SlashIfSlashableRun.result at frame ⊢
-  split
-  · rename_i slashable
-    -- The step slashed the validator, so its frame is the frame of the slashing.
-    simp only [slashable, ↓reduceIte] at frame
-    exact PendingFrame.of_keeps frame (keeps_slashValidator (run.nextOk slashable))
-  · exact PendingFrame.refl _
+  exact run.result_of slashedAny (PendingFrame.refl _) fun _ _ slashed =>
+    PendingFrame.of_keeps (frame_slashValidator slashed).toBlockFrame (keeps_slashValidator slashed)
 
 private theorem pendingFrame_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks state slashing = .ok after) :
