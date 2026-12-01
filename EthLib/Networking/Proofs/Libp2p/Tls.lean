@@ -935,6 +935,55 @@ private theorem fields_ok_iff {tag : UInt8} {value : Der.Value} {values : List D
       simp [ensure, ht, der, Except.mapError, bind, Except.bind]
   · simp only [ensure, ht, ite_false, bind, Except.bind, reduceCtorEq, false_and]
 
+/-- An AlgorithmIdentifier reads exactly when it is a SEQUENCE of an OID and at most one value.
+
+It reads as the OID content, and as the encoding of the value when one is present.
+
+That value is valid DER; absent, the parameters read as no octets. -/
+theorem readAlgorithm_eq_ok_iff {value : Der.Value} {oid : Oid} {parameters : ByteArray} :
+    readAlgorithm value = .ok (oid, parameters) ↔ ∃ algorithm, Der.oid algorithm = .ok oid ∧
+      ((fields 0x30 value = .ok [algorithm] ∧ parameters = .empty) ∨
+        ∃ parameter, fields 0x30 value = .ok [algorithm, parameter] ∧
+          Der.validate parameter = .ok () ∧ parameters = parameter.encoded) := by
+  unfold readAlgorithm
+  rw [bind_ok_iff]
+  constructor
+  · rintro ⟨children, hc, h⟩
+    rcases children with _ | ⟨a, _ | ⟨p, _ | ⟨_, _⟩⟩⟩
+    · simp [throw, throwThe, MonadExceptOf.throw] at h
+    · obtain ⟨o, ho, h⟩ := bind_ok_iff.mp h
+      simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact ⟨a, der_ok_iff.mp ho, .inl ⟨hc, rfl⟩⟩
+    · obtain ⟨u, hv, h⟩ := bind_ok_iff.mp h
+      obtain ⟨o, ho, h⟩ := bind_ok_iff.mp h
+      simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact ⟨a, der_ok_iff.mp ho, .inr ⟨p, hc, der_ok_iff.mp hv, rfl⟩⟩
+    · simp [throw, throwThe, MonadExceptOf.throw] at h
+  · rintro ⟨a, ho, (⟨hc, rfl⟩ | ⟨p, hc, hv, rfl⟩)⟩
+    · exact ⟨[a], hc, bind_ok_iff.mpr ⟨_, der_ok_iff.mpr ho, rfl⟩⟩
+    · refine ⟨[a, p], hc, bind_ok_iff.mpr ⟨(), der_ok_iff.mpr hv, ?_⟩⟩
+      exact bind_ok_iff.mpr ⟨_, der_ok_iff.mpr ho, rfl⟩
+
+/-- Read parameters are empty exactly when the AlgorithmIdentifier omits them.
+
+So the empty parameters that authentication asks of the signature algorithm are absent ones. -/
+theorem readAlgorithm_isEmpty_iff {value : Der.Value} {oid : Oid} {parameters : ByteArray}
+    (h : readAlgorithm value = .ok (oid, parameters)) :
+    parameters.isEmpty = true ↔ ∃ algorithm, fields 0x30 value = .ok [algorithm] := by
+  obtain ⟨a, -, (⟨hc, rfl⟩ | ⟨p, hc, -, rfl⟩)⟩ := readAlgorithm_eq_ok_iff.mp h
+  · exact ⟨fun _ => ⟨a, hc⟩, fun _ => rfl⟩
+  · -- A value read from the children has a header, so its encoding is never empty.
+    have hp := (Proofs.Der.children_sizes (fields_ok_iff.mp hc).2 p (by simp)).1
+    constructor
+    · intro he
+      have h0 : p.encoded.size = 0 := by simpa [ByteArray.isEmpty] using he
+      omega
+    · rintro ⟨b, hb⟩
+      rw [hc] at hb
+      simp at hb
+
 /-- An input that the uncompressed decoder accepts is 65 octets. -/
 private theorem length_of_decodeUncompressed {key : ByteArray}
     {point : Cryptography.Secp256r1.Point}
