@@ -87,11 +87,11 @@ theorem GossipMessage.record_of_accept
   | beaconAttestation early attestation subnetId =>
     simp only [GossipMessage.validate, validateBeaconAttestation] at validated
     have h1 := next_of_andThenM validated
-    obtain ⟨state, head, h2⟩ := bind_ok_iff.mp h1
-    obtain ⟨_, -, h3⟩ := bind_ok_iff.mp (next_of_andThenM h2)
-    obtain ⟨_, -, h4⟩ := bind_ok_iff.mp (next_of_andThenM h3)
-    obtain ⟨committee, committeeOf, h5⟩ := bind_ok_iff.mp (next_of_andThenM
-      (next_of_andThenM (next_of_andThenM h4)))
+    obtain ⟨time, -, hA⟩ := bind_ok_iff.mp h1
+    obtain ⟨state, head, h2⟩ := bind_ok_iff.mp (next_of_andThenM (next_of_andThenM hA))
+    obtain ⟨subnet, -, h3⟩ := bind_ok_iff.mp (next_of_andThenM h2)
+    obtain ⟨committee, committeeOf, h5⟩ :=
+      bind_ok_iff.mp (next_of_andThenM (next_of_andThenM h3))
     have h6 := next_of_andThenM h5
     cases attesterOf : firstAttester committee attestation.aggregationBits.bits with
     | none => rw [attesterOf] at h6; cases h6

@@ -491,7 +491,7 @@ private theorem computeCheckpointState_invariant {checks : SignatureChecks} {tar
     {state : BeaconState preset fork} (holds : store.StatesHold)
     (computed : store.computeCheckpointState config checks target = .ok state) :
     Invariant state := by
-  unfold computeCheckpointState at computed
+  unfold computeCheckpointState Store.blockStateAtEpoch at computed
   simp only [bind_ok_iff] at computed
   obtain ⟨base, found, start, -, computed⟩ := computed
   have invariant : Invariant base := holds (blockState_ok_iff.mp found)
@@ -555,7 +555,7 @@ private theorem computeCheckpointState_fromBlock {allowed : SignatureChecks → 
       ((start ≤ base.slot ∧ state = base) ∨
         (base.slot < start ∧
           ∃ checks, allowed checks ∧ processSlots config checks base start = .ok state)) := by
-  unfold computeCheckpointState at computed
+  unfold computeCheckpointState Store.blockStateAtEpoch at computed
   simp only [bind_ok_iff] at computed
   obtain ⟨base, found, start, startOk, computed⟩ := computed
   refine ⟨base, start, blockState_ok_iff.mp found, Base.mapError_ok_iff.mp startOk, ?_⟩

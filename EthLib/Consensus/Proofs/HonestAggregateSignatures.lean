@@ -301,8 +301,7 @@ This holds before Electra.
 
 The honest construction passes the aggregate signature check, so that check is not a condition.
 
-The target checkpoint state must be the state of the construction, and the other computations
-must succeed. -/
+The state must be the state of the construction, and the other computations succeed. -/
 theorem validateAggregateInCommittee_constructAggregate_eq_accept {config : Config}
     {state : BeaconState preset fork} {before : fork < .pectra} {data : AttestationData}
     {signers : List ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
@@ -322,8 +321,8 @@ theorem validateAggregateInCommittee_constructAggregate_eq_accept {config : Conf
     (sum : ((signers.map key).map (·.val)).sum ≠ 0)
     (built : constructAggregate state before data attestations = .ok signed.message.aggregate)
     (rootOf : SszType.hashTreeRoot signed.message.aggregate.data = .ok root)
-    (head : store.computeCheckpointState config .bls
-      signed.message.aggregate.data.target = .ok state)
+    (head : store.blockStateAtEpoch config .bls signed.message.aggregate.data.beaconBlockRoot
+      signed.message.aggregate.data.target.epoch = .ok state)
     (clock : voteTimeOutcome config store signed.message.aggregate.data.slot currentTimeMs
       "aggregate slot is from a future slot"
       "aggregate epoch is not current or previous epoch" = .ok time)
@@ -365,8 +364,7 @@ This holds from Electra.
 
 The honest construction passes the aggregate signature check, so that check is not a condition.
 
-The target checkpoint state must be the state of the construction, and the other computations
-must succeed. -/
+The state must be the state of the construction, and the other computations succeed. -/
 theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_accept
     {config : Config} {state : BeaconState preset fork} (electra : .pectra ≤ fork)
     {data : AttestationData} {committeeIndex : CommitteeIndex} {signers : List ValidatorIndex}
@@ -389,8 +387,8 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
     (built : constructAggregateOfSingleAttestations state data committeeIndex singles =
       .ok signed.message.aggregate)
     (rootOf : SszType.hashTreeRoot signed.message.aggregate.data = .ok root)
-    (head : store.computeCheckpointState config .bls
-      signed.message.aggregate.data.target = .ok state)
+    (head : store.blockStateAtEpoch config .bls signed.message.aggregate.data.beaconBlockRoot
+      signed.message.aggregate.data.target.epoch = .ok state)
     (clock : voteTimeOutcome config store signed.message.aggregate.data.slot currentTimeMs
       "aggregate slot is from a future slot"
       "aggregate epoch is not current or previous epoch" = .ok time)

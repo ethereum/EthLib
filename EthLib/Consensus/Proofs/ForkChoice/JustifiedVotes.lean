@@ -701,7 +701,7 @@ theorem Execution.exists_sent_of_votesBelow {anchor : Store preset fork}
   -- The store reads the attestation in that state, with a valid signature.
   have computed : ((e.world k).state w).computeCheckpointState config checks
       attestation.data.target = .ok boundary := by
-    unfold Store.computeCheckpointState
+    unfold Store.computeCheckpointState Store.blockStateAtEpoch
     rw [Store.blockState_ok_iff.mpr baseFound]
     simp only [firstOk, Except.mapError, bind, Except.bind]
     exact boundaryOk
