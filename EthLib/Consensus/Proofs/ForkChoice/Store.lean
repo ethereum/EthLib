@@ -383,12 +383,7 @@ theorem slot_le_of_isAncestor {node ancestor : ForkChoiceNode} {block : BeaconBl
   | error e => simp [walk] at descends
   | ok r =>
     rw [walk] at descends
-    obtain ⟨nodeBlock, nodeFound⟩ : ∃ nodeBlock, store.blocks[node.root]? = some nodeBlock := by
-      rw [getAncestor] at walk
-      split at walk
-      · simp [throw, throwThe, MonadExceptOf.throw] at walk
-      · rename_i b same
-        exact ⟨b, same⟩
+    obtain ⟨nodeBlock, nodeFound, -⟩ := getAncestor_ok_cases walk
     refine ⟨nodeBlock, nodeFound, ?_⟩
     by_cases le : nodeBlock.slot ≤ block.slot
     · rw [getAncestor_of_le nodeFound le] at walk

@@ -691,39 +691,31 @@ private theorem isAncestor_parentRoot_of_ne {root ancestor : Root}
     cases walk
     exact absurd reachedRoot ne
   -- The walk steps to the parent, which the store holds at an earlier slot.
-  rw [getAncestor] at walk
-  split at walk
-  · simp_all
-  rename_i same sameFound
+  obtain ⟨same, sameFound, stepped⟩ := getAncestor_ok_cases walk
   obtain rfl : block = same := Option.some.inj (found.symm.trans sameFound)
-  simp only [le, ↓reduceIte] at walk
-  split at walk
-  · simp [throw, throwThe, MonadExceptOf.throw] at walk
-  rename_i parent parentFound
-  split at walk
-  · rename_i lower
-    refine ⟨parent, parentFound, lower, ?_⟩
-    by_cases gloas : .glamsterdam ≤ fork
-    · -- From Gloas the parent's pending node walks to the root that the stepped walk reaches.
-      have same := getAncestor_root (store := store)
-        ⟨block.parentRoot, parentPayloadStatus block parent⟩ .pending ancestorBlock.slot
-      rw [walk] at same
-      cases pendingWalk : store.getAncestor ⟨block.parentRoot, .pending⟩ ancestorBlock.slot with
-      | error e => simp [pendingWalk, Functor.map, Except.map] at same
-      | ok r =>
-        simp only [pendingWalk, Functor.map, Except.map, Except.ok.injEq] at same
-        simp [isAncestor, gloas, block_ok_iff.mpr ancestorFound, pendingWalk, ← same, reachedRoot,
-          bind, Except.bind, pure, Except.pure]
-    · -- Before Gloas the walk stays pending, so it reaches the ancestor's pending node.
-      have before := Nat.lt_of_not_le gloas
-      rw [parentPayloadStatus_of_lt before] at walk
-      have status := getAncestor_pending_of_lt before rfl walk
-      obtain ⟨reachedRoot', reachedStatus⟩ := reached
-      simp only at status reachedRoot
-      subst status reachedRoot
-      simp [isAncestor, gloas, block_ok_iff.mpr ancestorFound, walk, bind, Except.bind, pure,
-        Except.pure]
-  · simp [throw, throwThe, MonadExceptOf.throw] at walk
+  obtain ⟨parent, parentFound, lower⟩ := stepped.resolve_left le
+  rw [getAncestor_step found le parentFound lower] at walk
+  refine ⟨parent, parentFound, lower, ?_⟩
+  by_cases gloas : .glamsterdam ≤ fork
+  · -- From Gloas the parent's pending node walks to the root that the stepped walk reaches.
+    have same := getAncestor_root (store := store)
+      ⟨block.parentRoot, parentPayloadStatus block parent⟩ .pending ancestorBlock.slot
+    rw [walk] at same
+    cases pendingWalk : store.getAncestor ⟨block.parentRoot, .pending⟩ ancestorBlock.slot with
+    | error e => simp [pendingWalk, Functor.map, Except.map] at same
+    | ok r =>
+      simp only [pendingWalk, Functor.map, Except.map, Except.ok.injEq] at same
+      simp [isAncestor, gloas, block_ok_iff.mpr ancestorFound, pendingWalk, ← same, reachedRoot,
+        bind, Except.bind, pure, Except.pure]
+  · -- Before Gloas the walk stays pending, so it reaches the ancestor's pending node.
+    have before := Nat.lt_of_not_le gloas
+    rw [parentPayloadStatus_of_lt before] at walk
+    have status := getAncestor_pending_of_lt before rfl walk
+    obtain ⟨reachedRoot', reachedStatus⟩ := reached
+    simp only at status reachedRoot
+    subst status reachedRoot
+    simp [isAncestor, gloas, block_ok_iff.mpr ancestorFound, walk, bind, Except.bind, pure,
+      Except.pure]
 
 /-- Viability passes from a root to each of its ancestors, at every fork.
 
