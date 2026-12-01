@@ -2,6 +2,7 @@ module
 
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Commute
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
+import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial
 
 /-!
 # Proofs: random oracles beside uniform coins
@@ -31,6 +32,13 @@ theorem fst_mem_support_of_mem_support_run_romImpl [DecidableEq ι]
   support_simulateQ_run'_subset hs.romImpl X c (by
     rw [StateT.run'_eq, support_map]
     exact ⟨z, hz, rfl⟩)
+
+/-- A run in the random-oracle model only adds entries to the cache. -/
+theorem le_snd_of_mem_support_run_romImpl [DecidableEq ι]
+    [∀ t : hs.Domain, SampleableType (hs.Range t)] {α : Type}
+    (oa : OracleComp (unifSpec + hs) α) {cache : hs.QueryCache} {z : α × hs.QueryCache}
+    (hz : z ∈ support ((simulateQ hs.romImpl oa).run cache)) : cache ≤ z.2 :=
+  le_snd_of_mem_support_run_unifFwdImpl_add_withCaching uniformSampleImpl oa hz
 
 /-! ## The part of a cache for the left oracle -/
 

@@ -118,8 +118,9 @@ private theorem pendingTail_slashValidator {config : Config}
     (run : slashValidator config state index whistleblower = .ok after)
     (tail : PendingTail count epoch state) : PendingTail count epoch after := by
   obtain ⟨run, done⟩ := slashValidator_ok run
-  have same := (slashValidator_last (last := run.last) (after := after) (index := index)
-    (by subst done; rfl)).1.trans ((increaseBalance_validators run.lastOk).trans
+  obtain ⟨writes, written⟩ := run.result_writes
+  have kept : after.validators = run.last.validators := by rw [done, written]
+  have same := kept.trans ((increaseBalance_validators run.lastOk).trans
       ((increaseBalance_validators run.raisedOk).trans (decreaseBalance_validators run.loweredOk)))
   have set := run.markedOk
   have found := run.validatorOk
@@ -135,8 +136,7 @@ private theorem pendingTail_processProposerSlashing {config : Config} {checks : 
     {count : Nat} {epoch : Epoch}
     (run : processProposerSlashing config checks state slashing = .ok after)
     (tail : PendingTail count epoch state) : PendingTail count epoch after := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at run
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := run
+  have slashed := slashValidator_of_processProposerSlashing run
   exact pendingTail_slashValidator slashed tail
 
 /-- An attester-slashing step either keeps the state or slashes its selected validator. -/
@@ -146,14 +146,13 @@ private theorem pendingTail_slashIfSlashable {config : Config}
     (run : slashIfSlashable config step index = .ok next)
     (tail : PendingTail count epoch step.1) : PendingTail count epoch next.1 := by
   obtain ⟨state, flag⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at run
-  obtain ⟨_, _, run⟩ := run
-  split at run
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at run
-    obtain ⟨_, slashed, rfl⟩ := run
+  obtain ⟨steps, rfl⟩ := slashIfSlashable_steps run
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    have slashed := steps.nextOk slashable
     exact pendingTail_slashValidator slashed tail
-  · simp only [pure, Except.pure, Except.ok.injEq] at run
-    exact run ▸ tail
+  · exact tail
 
 /-- The existing attester-slashing fold preserves the pending activation suffix. -/
 private theorem pendingTail_processAttesterSlashing {config : Config} {checks : SignatureChecks}
@@ -161,9 +160,7 @@ private theorem pendingTail_processAttesterSlashing {config : Config} {checks : 
     {count : Nat} {epoch : Epoch}
     (run : processAttesterSlashing config checks state slashing = .ok after)
     (tail : PendingTail count epoch state) : PendingTail count epoch after := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at run
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := run
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing run
   exact foldlM_ok_invariant (fun step => PendingTail count epoch step.1)
     (fun _ _ _ before ok => pendingTail_slashIfSlashable ok before) tail folded
 
@@ -425,19 +422,6 @@ private theorem pendingTail_processConsolidationRequest {config : Config}
   · exact pendingTail_switchToCompoundingValidator switched tail
   · exact pendingTail_queueConsolidation accepted.sourceAt queued tail
 
-/-- The existing pending-deposit pass transports the suffix through all applied deposits. -/
-private theorem pendingTail_passPendingDeposits {config : Config} {checks : SignatureChecks}
-    {stop : PendingDeposit → Bool} {nextEpoch : Epoch} {available : Gwei}
-    {deposits : List PendingDeposit} {state : BeaconState preset fork}
-    {processed : Gwei} {count : Nat} {postponed : Array PendingDeposit} {pass}
-    {boundary : Nat} {epoch : Epoch}
-    (run : passPendingDeposits config checks stop nextEpoch available state processed count
-      postponed deposits = .ok pass) (finite : epoch < FAR_FUTURE_EPOCH)
-    (tail : PendingTail boundary epoch state) : PendingTail boundary epoch pass.1.state :=
-  passPendingDeposits_of (fun s t => PendingTail boundary epoch s → PendingTail boundary epoch t)
-    (fun _ holds => holds) (fun one two holds => two (one holds))
-    (fun ok holds => pendingTail_applyPendingDeposit ok finite holds) run tail
-
 /-- Processing an epoch's pending deposits preserves the pending suffix. -/
 private theorem pendingTail_processPendingDeposits {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork} {electra : .pectra ≤ fork}
@@ -445,11 +429,10 @@ private theorem pendingTail_processPendingDeposits {config : Config} {checks : S
     (run : processPendingDeposits config checks state electra = .ok after)
     (finite : epoch < FAR_FUTURE_EPOCH) (tail : PendingTail count epoch state) :
     PendingTail count epoch after := by
-  unfold processPendingDeposits at run
-  simp only [bind, Except.bind, pure, Except.pure] at run
-  repeat' (split at run <;> try cases run)
-  all_goals
-    exact pendingTail_of_validators rfl (pendingTail_passPendingDeposits ‹_› finite tail)
+  obtain ⟨record, rfl⟩ := processPendingDeposits_applied run
+  -- Each deposit applied keeps the suffix, and the writes after them keep the registry.
+  exact pendingTail_of_validators rfl (foldlM_ok_invariant (PendingTail count epoch)
+    (fun _ _ _ holds ok => pendingTail_applyPendingDeposit ok finite holds) tail record.applies :)
 
 /-- An active entry cannot belong to the unassigned suffix, even for a future query epoch. -/
 private theorem active_before_pendingTail {state : BeaconState preset fork}

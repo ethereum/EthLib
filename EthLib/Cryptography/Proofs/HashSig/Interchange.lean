@@ -75,12 +75,6 @@ theorem evalDist_simulateQ_run_bind_romImpl_discard {α β γ : Type} [Measurabl
   exact evalDist_bind_congr_of_support _ _ _ fun v _ ↦
     (OracleComp.EvalDistEq.bind_const _ _).evalDist_eq
 
-/-- A run in the random oracle model only adds entries to the cache. -/
-theorem le_snd_of_mem_support_run_romImpl {α : Type} (oa : OracleComp (unifSpec + spec₀) α)
-    {cache : spec₀.QueryCache} {z : α × spec₀.QueryCache}
-    (hz : z ∈ support ((simulateQ (OracleSpec.romImpl spec₀) oa).run cache)) : cache ≤ z.2 :=
-  le_snd_of_mem_support_run_unifFwdImpl_add_withCaching uniformSampleImpl oa hz
-
 omit [DecidableEq ι₀] [∀ t : spec₀.Domain, SampleableType (spec₀.Range t)] in
 /-- An answer function that agrees with a cache agrees with every smaller cache. -/
 theorem agreesWithFn_of_le {known cache : spec₀.QueryCache} {f : QueryImpl spec₀ Id}

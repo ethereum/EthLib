@@ -27,12 +27,35 @@ from .catalogue import Case
 BridgeChild: TypeAlias = Callable[[str], tuple[Path, list[subprocess.Popen[bytes]]]]
 
 # The fixtures come from the execution release pinned in tests/sources.toml.
+VALUE_MOVING_TRANSACTIONS = (
+    "fixtures/state_tests/for_amsterdam/amsterdam/eip2780_reduce_intrinsic_tx_gas/"
+    "value_moving_transactions"
+)
 SLOAD = (
     "fixtures/state_tests/for_amsterdam/amsterdam/eip8038_state_access_gas_cost_increase/sload_gas"
 )
 SSTORE_RESTORATION = (
     "fixtures/state_tests/for_amsterdam/amsterdam/eip8037_state_creation_gas_cost_increase/"
     "state_gas_sstore/sstore_restoration_refund.json"
+)
+CALLDATA_FLOOR_REFUNDS = (
+    "fixtures/state_tests/for_prague/prague/eip7623_increase_calldata_cost/"
+    "refunds/gas_refunds_from_data_floor.json"
+)
+BERLIN_REFUNDS = "fixtures/blockchain_tests/for_berlin/ported_static/stRefundTest"
+BERLIN_SELFDESTRUCT_WARM = (
+    f"{BERLIN_REFUNDS}/refund_suicide50procent_cap/refund_suicide50procent_cap.json"
+)
+BERLIN_SELFDESTRUCT_COLD = f"{BERLIN_REFUNDS}/refund_tx_to_suicide/refund_tx_to_suicide.json"
+AMSTERDAM_SELFDESTRUCT = (
+    "fixtures/blockchain_tests/for_amsterdam/amsterdam/eip8037_state_creation_gas_cost_increase/"
+    "state_gas_selfdestruct"
+)
+AMSTERDAM_SELFDESTRUCT_NEW = (
+    f"{AMSTERDAM_SELFDESTRUCT}/selfdestruct_new_beneficiary_account_write_cost.json"
+)
+AMSTERDAM_SELFDESTRUCT_EXISTING = (
+    f"{AMSTERDAM_SELFDESTRUCT}/selfdestruct_existing_beneficiary_no_state_gas.json"
 )
 TRANSITION = (
     "fixtures/blockchain_tests/for_bpo2toamsterdamattime15k/amsterdam/"
@@ -62,6 +85,10 @@ AMSTERDAM_JUMPDEST = (
 DENCUN_TLOAD = (
     "fixtures/state_tests/for_cancun/cancun/eip1153_tstore/basic_tload/basic_tload_gasprice.json"
 )
+PRAGUE_TRANSACTION_VALIDITY = (
+    "fixtures/state_tests/for_prague/prague/eip7623_increase_calldata_cost/"
+    "transaction_validity/transaction_validity_type_0.json"
+)
 EXTCODECOPY_BOUNDS = "frontier/opcodes/extcodecopy/extcodecopy_bounds.json"
 EXTCODECOPY_CASES = [
     (f"fixtures/state_tests/for_frontier/{EXTCODECOPY_BOUNDS}", "Frontier", "frontier", 20),
@@ -72,6 +99,11 @@ EXTCODECOPY_CASES = [
         700,
     ),
 ]
+FRONTIER_CALL_MEMORY = (
+    "fixtures/state_tests/for_frontier/frontier/opcodes/call/"
+    "call_memory_expands_on_early_revert.json"
+)
+BERLIN_LOG_GAS = "fixtures/state_tests/for_berlin/frontier/opcodes/log/gas.json"
 
 
 def test_cli_requires_assertions(tmp_path: Path) -> None:
@@ -465,6 +497,64 @@ def test_expected_admission_error_supplies_no_coverage(monkeypatch: pytest.Monke
     ]
 
 
+@pytest.mark.parametrize(
+    ("expected", "rejection", "diagnostic"),
+    [
+        pytest.param(
+            "TransactionException.NONCE_MISMATCH_TOO_HIGH",
+            "nonceTooLow (expected := 5) (nonce := 4)",
+            "('TransactionException.NONCE_MISMATCH_TOO_HIGH', "
+            "'nonceTooLow (expected := 5) (nonce := 4)')",
+            id="wrong-rejection-reason",
+        ),
+        pytest.param(
+            None,
+            "nonceTooHigh (expected := 0) (nonce := 1)",
+            "nonceTooHigh (expected := 0) (nonce := 1)",
+            id="unexpected-rejection",
+        ),
+        pytest.param(
+            "TransactionException.NONCE_MISMATCH_TOO_HIGH",
+            None,
+            "transaction accepted despite expected exception "
+            "TransactionException.NONCE_MISMATCH_TOO_HIGH",
+            id="unexpected-acceptance",
+        ),
+    ],
+)
+def test_admission_expectation_mismatch_supplies_no_coverage(
+    monkeypatch: pytest.MonkeyPatch, expected: str | None, rejection: str | None, diagnostic: str
+) -> None:
+    case = Case("execution-spec-tests", "", "Amsterdam", "state_test", "case", "case.json")
+    post: dict[str, JsonValue] = {"hash": "0x" + "01" * 32, "logs": "0x" + "02" * 32}
+    if expected is not None:
+        post["expectException"] = expected
+    monkeypatch.setattr(
+        runners, "state_test_input", lambda *_: (("glamsterdam", 1, b"tx", b"pre", b"env"), post)
+    )
+
+    # The accepted reply matches the fixture's state root and logs hash and carries a gas event.
+    # Counting it despite the expected exception would add a transaction and an event.
+    def request(_payload: Mapping[str, object]) -> dict[str, JsonValue]:
+        if rejection is not None:
+            raise gas_coverage.FixtureError(rejection)
+        return {
+            "stateRoot": "01" * 32,
+            "logsHash": "02" * 32,
+            "gasUsed": 21_000,
+            "succeeded": True,
+            "receipt": "03",
+            "gasRules": {"transaction.base.other-no-value": 1},
+        }
+
+    report = gas_coverage.replay_cases(Path(), [case], request)
+    assert report.outcomes == {
+        (case.suite, case.fork, case.group, "failed", "parity check failed"): 1
+    }
+    assert report.failures == [(case, diagnostic)]
+    assert report.counts == {}
+
+
 def test_later_block_failure_discards_earlier_events(monkeypatch: pytest.MonkeyPatch) -> None:
     case = Case(
         "execution-spec-tests",
@@ -540,6 +630,31 @@ def observer(coverage_executable: Path) -> Iterator[gas_coverage.Request]:
         yield request
 
 
+@pytest.mark.archive(catalogue.EXECUTION, PRAGUE_TRANSACTION_VALIDITY)
+def test_pinned_calldata_floor_rejection_records_zero_counts(
+    archive: Path, observer: gas_coverage.Request
+) -> None:
+    # The gas limit of 21,009 covers the intrinsic cost of 21,004.
+    # EIP-7623 sets a floor of 21,010 for one zero calldata byte.
+    # The limit is one gas below that floor, so the fixture expects a floor rejection.
+    case = Case(
+        "execution-spec-tests",
+        "",
+        "Prague",
+        "state_test",
+        "tests/prague/eip7623_increase_calldata_cost/test_transaction_validity.py"
+        "::test_transaction_validity_type_0[fork_Prague-state_test-to_eoa-type_0-protected-"
+        "insufficient_gas-floor_gas_greater_than_intrinsic_gas]",
+        PRAGUE_TRANSACTION_VALIDITY,
+    )
+    report = gas_coverage.replay_cases(archive, [case], observer)
+    assert report.outcomes == {
+        (case.suite, case.fork, case.group, "checked without observed events", ""): 1
+    }
+    assert report.failures == []
+    assert report.counts == {"pectra": gas_coverage.Counts()}
+
+
 def test_vendored_dao_transition(observer: gas_coverage.Request) -> None:
     cases = [
         case
@@ -603,6 +718,48 @@ def test_cli_reports_legacy_receipt_mismatch(
         "block receipt 0 bytes differ |"
     )
     assert failure in capsys.readouterr().out.splitlines()
+
+
+@pytest.mark.archive(
+    catalogue.EXECUTION,
+    f"{VALUE_MOVING_TRANSACTIONS}/value_contract_creation_tx.json",
+    f"{VALUE_MOVING_TRANSACTIONS}/value_moving_transactions.json",
+)
+@pytest.mark.parametrize(
+    ("test_name", "variant", "base"),
+    [
+        # The first two fixtures send value in a creation and in a self-call.
+        ("value_contract_creation_tx", "success-non-zero_value", "creation"),
+        ("value_moving_transactions", "non-zero_value-recipient_type_RecipientType.SELF", "self"),
+        (
+            "value_moving_transactions",
+            "zero_value-recipient_type_RecipientType.EOA",
+            "other-no-value",
+        ),
+        (
+            "value_moving_transactions",
+            "non-zero_value-recipient_type_RecipientType.EOA",
+            "other-value",
+        ),
+    ],
+)
+def test_pinned_intrinsic_base_cases(
+    archive: Path, observer: gas_coverage.Request, test_name: str, variant: str, base: str
+) -> None:
+    case = Case(
+        "execution-spec-tests",
+        "",
+        "Amsterdam",
+        "state_test",
+        "tests/amsterdam/eip2780_reduce_intrinsic_tx_gas/test_value_moving_transactions.py"
+        f"::test_{test_name}[fork_Amsterdam-state_test-{variant}]",
+        f"{VALUE_MOVING_TRANSACTIONS}/{test_name}.json",
+    )
+    counts = gas_coverage.replay_state(archive, case, observer)["glamsterdam"]
+    assert counts.state_transactions == 1
+    assert {
+        rule: n for rule, n in counts.gas_rules.items() if rule.startswith("transaction.base.")
+    } == {f"transaction.base.{base}": 1}
 
 
 @pytest.mark.archive(catalogue.EXECUTION, SLOAD)
@@ -716,6 +873,79 @@ def test_pinned_request_contract_calls(
     counts = gas_coverage.replay_blockchain(archive, submission, observer)["glamsterdam"]
     assert counts.blocks == 1
     assert counts.gas_rules["opcode.log.per-data-byte"] == 1
+    assert counts.gas_rules["opcode.log.zero-data"] == 0
+
+
+@pytest.mark.archive(catalogue.EXECUTION, BERLIN_LOG_GAS)
+# The topic label counts each LOG with topics once, whatever its number of topics.
+@pytest.mark.parametrize(
+    ("topics", "logs_with_topics"),
+    [
+        pytest.param(0, 0, id="LOG0"),
+        pytest.param(1, 3, id="LOG1"),
+        pytest.param(4, 3, id="LOG4"),
+    ],
+)
+def test_pinned_log_topics_and_zero_data(
+    archive: Path, observer: gas_coverage.Request, topics: int, logs_with_topics: int
+) -> None:
+    name = (
+        "tests/frontier/opcodes/test_log.py::test_gas"
+        f"[fork_Berlin-state_test-data_size_0-opcode_LOG{topics}-topics_{topics}]"
+    )
+    case = Case("execution-spec-tests", "", "Berlin", "state_test", name, BERLIN_LOG_GAS)
+    counts = gas_coverage.replay_state(archive, case, observer)["berlin"]
+    assert counts.state_transactions == 1
+    # Three calls pay for a LOG with empty data.
+    # The call with one gas too little runs out of gas at the LOG.
+    assert counts.gas_rules["opcode.log.zero-data"] == 3
+    assert counts.gas_rules["opcode.log.per-topic"] == logs_with_topics
+    assert counts.gas_rules["opcode.log.per-data-byte"] == 0
+
+
+@pytest.mark.archive(catalogue.EXECUTION, FRONTIER_CALL_MEMORY)
+def test_pinned_call_memory(archive: Path, observer: gas_coverage.Request) -> None:
+    # CALL grows memory to 128 bytes before it returns early for insufficient balance.
+    # The following MSTORE writes bytes 64 through 95 within that memory.
+    (name,) = json.loads((archive / FRONTIER_CALL_MEMORY).read_text())
+    case = Case("execution-spec-tests", "", "Frontier", "state_test", name, FRONTIER_CALL_MEMORY)
+    counts = gas_coverage.replay_state(archive, case, observer)["frontier"]
+    assert counts.state_transactions == 1
+    assert counts.gas_rules["opcode.call.grant-returned-without-child"] == 1
+    assert counts.gas_rules["opcode.memory.expand"] == 1
+    assert counts.gas_rules["opcode.memory.within-size"] == 1
+
+
+@pytest.mark.archive(catalogue.EXECUTION, CALLDATA_FLOOR_REFUNDS)
+@pytest.mark.parametrize(
+    ("relation", "expected"),
+    [
+        ("LESS_THAN", {"transaction.calldata-floor.at-floor": 1}),
+        ("EQUAL_TO", {"transaction.calldata-floor.at-floor": 1}),
+        (
+            "GREATER_THAN",
+            {"transaction.calldata-floor.above-floor": 1, "transaction.refund.below-cap": 1},
+        ),
+    ],
+)
+def test_pinned_calldata_floor_refunds(
+    archive: Path, observer: gas_coverage.Request, relation: str, expected: dict[str, int]
+) -> None:
+    name = (
+        "tests/prague/eip7623_increase_calldata_cost/test_refunds.py::"
+        "test_gas_refunds_from_data_floor"
+        "[fork_Prague-state_test-refund_type_RefundType.STORAGE_CLEAR-"
+        f"refund_test_type_RefundTestType.EXECUTION_GAS_MINUS_REFUND_{relation}_DATA_FLOOR]"
+    )
+    case = Case("execution-spec-tests", "", "Prague", "state_test", name, CALLDATA_FLOOR_REFUNDS)
+    rules = gas_coverage.replay_state(archive, case, observer)["pectra"].gas_rules
+    # The 4,800 gas refund leaves 21,419, 21,420 or 21,421 gas before the EIP-7623 floor.
+    # At the floor of 21,420 the settled gas can hide the refund.
+    assert {
+        rule: count
+        for rule, count in rules.items()
+        if rule.startswith(("transaction.calldata-floor.", "transaction.refund."))
+    } == expected
 
 
 @pytest.mark.archive(catalogue.EXECUTION, SSTORE_RESTORATION)
@@ -764,6 +994,91 @@ def test_pinned_legacy_gas_branches(archive: Path, observer: gas_coverage.Reques
     for fork, label in labels.items():
         assert report.counts[fork].blocks == 1
         assert report.counts[fork].gas_rules[label] == 1
+
+
+@pytest.mark.archive(
+    catalogue.EXECUTION,
+    BERLIN_SELFDESTRUCT_WARM,
+    BERLIN_SELFDESTRUCT_COLD,
+    AMSTERDAM_SELFDESTRUCT_NEW,
+    AMSTERDAM_SELFDESTRUCT_EXISTING,
+)
+@pytest.mark.parametrize(
+    ("network", "fork", "name", "path", "expected"),
+    [
+        # The child sends its balance to its caller, the warm transaction destination.
+        pytest.param(
+            "Berlin",
+            "berlin",
+            "tests/ported_static/stRefundTest/test_refund_suicide50procent_cap.py"
+            "::test_refund_suicide50procent_cap"
+            "[fork_Berlin-blockchain_test_from_state_test-full_grant]",
+            BERLIN_SELFDESTRUCT_WARM,
+            {
+                "opcode.selfdestruct.warm-beneficiary": 1,
+                "opcode.selfdestruct.refund-credit": 1,
+            },
+            id="berlin-warm",
+        ),
+        # The beneficiary is absent from the pre-state and has not been accessed.
+        pytest.param(
+            "Berlin",
+            "berlin",
+            "tests/ported_static/stRefundTest/test_refund_tx_to_suicide.py"
+            "::test_refund_tx_to_suicide[fork_Berlin-blockchain_test_from_state_test]",
+            BERLIN_SELFDESTRUCT_COLD,
+            {
+                "opcode.selfdestruct.cold-beneficiary-surcharge": 1,
+                "opcode.selfdestruct.new-account-execution-charge": 1,
+                "opcode.selfdestruct.refund-credit": 1,
+            },
+            id="berlin-cold-new-account",
+        ),
+        # Sending 1 wei to the absent beneficiary pays for both the write and the new state.
+        pytest.param(
+            "Amsterdam",
+            "glamsterdam",
+            "tests/amsterdam/eip8037_state_creation_gas_cost_increase/"
+            "test_state_gas_selfdestruct.py::test_selfdestruct_new_beneficiary_account_write_cost"
+            "[fork_Amsterdam-blockchain_test_from_state_test]",
+            AMSTERDAM_SELFDESTRUCT_NEW,
+            {
+                "opcode.selfdestruct.cold-beneficiary-surcharge": 1,
+                "opcode.selfdestruct.new-account-execution-charge": 1,
+                "opcode.selfdestruct.new-account-state-charge": 1,
+            },
+            id="amsterdam-cold-new-account",
+        ),
+        # The beneficiary already has 1 wei and starts cold.
+        pytest.param(
+            "Amsterdam",
+            "glamsterdam",
+            "tests/amsterdam/eip8037_state_creation_gas_cost_increase/"
+            "test_state_gas_selfdestruct.py::test_selfdestruct_existing_beneficiary_no_state_gas"
+            "[fork_Amsterdam-blockchain_test_from_state_test]",
+            AMSTERDAM_SELFDESTRUCT_EXISTING,
+            {"opcode.selfdestruct.cold-beneficiary-surcharge": 1},
+            id="amsterdam-cold-existing-account",
+        ),
+    ],
+)
+def test_pinned_selfdestruct_branches(
+    archive: Path,
+    observer: gas_coverage.Request,
+    network: str,
+    fork: str,
+    name: str,
+    path: str,
+    expected: dict[str, int],
+) -> None:
+    case = Case("execution-spec-tests", "", network, "blockchain_test", name, path)
+    counts = gas_coverage.replay_blockchain(archive, case, observer)[fork]
+    assert counts.blocks == 1
+    assert {
+        rule: count
+        for rule, count in counts.gas_rules.items()
+        if rule.startswith("opcode.selfdestruct.")
+    } == expected
 
 
 @pytest.mark.archive(catalogue.EXECUTION, TRANSITION)
@@ -901,9 +1216,11 @@ def test_complete_inventory_at_each_execution_fork(observer: gas_coverage.Reques
 @pytest.mark.archive(catalogue.EXECUTION, BERLIN_CALL, AMSTERDAM_CALL)
 def test_skipped_calls_report_the_paid_grant(archive: Path, observer: gas_coverage.Request) -> None:
     # The Berlin caller requests GAS. The Amsterdam caller first requests zero, then 12106.
-    for network, fork, path, requested, capped in (
-        ("Berlin", "berlin", BERLIN_CALL, 0, 1),
-        ("Amsterdam", "glamsterdam", AMSTERDAM_CALL, 2, 0),
+    # Each CALL has empty input and output ranges, so it grows no memory.
+    # The Amsterdam caller makes two CALLs, so it counts two accesses within the size.
+    for network, fork, path, requested, capped, within_size in (
+        ("Berlin", "berlin", BERLIN_CALL, 0, 1, 1),
+        ("Amsterdam", "glamsterdam", AMSTERDAM_CALL, 2, 0, 2),
     ):
         (name,) = json.loads((archive / path).read_text())
         case = Case("execution-spec-tests", "", network, "state_test", name, path)
@@ -911,6 +1228,8 @@ def test_skipped_calls_report_the_paid_grant(archive: Path, observer: gas_covera
         assert rules["opcode.call.grant-returned-without-child"] == 1
         assert rules["opcode.call.requested-gas-grant"] == requested
         assert rules["opcode.call.capped-gas-grant"] == capped
+        assert rules["opcode.memory.expand"] == 0
+        assert rules["opcode.memory.within-size"] == within_size
 
 
 @pytest.mark.archive(catalogue.EXECUTION, AMSTERDAM_JUMPDEST, DENCUN_TLOAD)

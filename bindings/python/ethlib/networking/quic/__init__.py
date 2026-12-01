@@ -6,16 +6,16 @@ from typing import Literal, NamedTuple, TypeAlias
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
 from ethlib.errors import (
-    QuicError as QuicError,
-    QuicProtectionError as QuicProtectionError,
-    QuicVarintError as QuicVarintError,
-    Tls13Error as Tls13Error,
+    QuicError,
+    QuicProtectionError,
+    QuicVarintError,
+    Tls13Error,
 )
 from ethlib.networking.quic._codec_types import (
-    Ack as Ack,
-    Frame as Frame,
-    Header as Header,
-    PacketType as PacketType,
+    Ack,
+    Frame,
+    Header,
+    PacketType,
 )
 
 # The two SHA-256 cipher suites whose packet keys EthLib derives.

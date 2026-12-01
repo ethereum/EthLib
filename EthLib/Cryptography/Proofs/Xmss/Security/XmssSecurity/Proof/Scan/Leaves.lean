@@ -2,6 +2,7 @@ module
 
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.Scan.Ghost
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.Scan.Step
+import EthLib.Cryptography.Proofs.RandomOracleWithCoins
 
 /-!
 # Per-leaf bookkeeping of the adversary phase
@@ -185,7 +186,7 @@ theorem sign_other_leaf {leafIndex other : LeafIndex} {message : Message} {cache
   | none =>
       exact Concrete.precomputedCappedSign_preserves_other_leafIndex_encodingInput secretKey leafIndex
         other message y cache final result hr hne hc
-  | some o => exact xmssRom_cache_le _ cache _ hr hc
+  | some o => exact EthLib.Cryptography.le_snd_of_mem_support_run_romImpl _ hr hc
 
 /-- A signature selects an input whose cached digest is valid. -/
 theorem sign_selected_valid {leafIndex : LeafIndex} {message : Message} {cache : QueryCache HashSpec}
@@ -206,7 +207,7 @@ theorem sign_selected_valid {leafIndex : LeafIndex} {message : Message} {cache :
     cache final signature hr
   have hfinal : final (input secretKey.parameter request.leafIndex
       (request.message, signature.randomness)) = some o :=
-    xmssRom_cache_le _ cache _ hr ho
+    EthLib.Cryptography.le_snd_of_mem_support_run_romImpl _ hr ho
   have hfinal' : final (Concrete.CacheView.encodingInput secretKey.parameter request.leafIndex
       (request.message, signature.randomness)) = some o := hfinal
   unfold Concrete.CacheView.encodingHash Concrete.CacheView.digestAt at hdecode

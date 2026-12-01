@@ -124,7 +124,7 @@ theorem fwdStep_eq_fStep (x : SpongeState Dg E C) (s : FState Msg Dg E C)
         Bool.not_eq_true] at h1
       simp only [h1]
   · simp only [hy, not_not] at h
-    simp [fStep, h, SimState.recordFwd, hy]
+    simp [fStep, h, SimState.recordFwd_eq, hy]
 
 omit [DecidableEq Msg] [SampleableType Dg] [SampleableType E] [SampleableType C] in
 /-- A flag stays raised. -/

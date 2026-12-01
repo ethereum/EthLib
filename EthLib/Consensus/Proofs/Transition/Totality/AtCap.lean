@@ -651,24 +651,18 @@ theorem processEpoch_atCap (altair : .altair ≤ fork) (before : fork < .pectra)
       ∃ left, after.balances.data[index]? = some left ∧
         balance.toNat ≤
           left.toNat + preset.capPenalty config (bound + config.INACTIVITY_SCORE_BIAS.toNat) := by
-  have whole : epochStages = readyStages ++ [.syncCommittees, .proposerLookahead, .ptcWindow] :=
-    rfl
-  rw [processEpoch_eq_run, whole] at computed
-  obtain ⟨ready, head, tail⟩ := append_iff.mp (run_ok_iff.mp computed)
+  obtain ⟨ready, synced, head, e1, tail⟩ := processEpoch_cut .syncCommittees computed
   obtain ⟨kept, left, held, lost⟩ := run_readyStages_atCap altair before aligned ejection
     quotients (run_ok_iff.mpr head) found atCap held scored funded
-  -- The committee stages keep the registry and the balances.
-  cases tail; rename_i synced e1 tail
-  cases tail; rename_i moved e2 tail
-  cases tail; rename_i e3 tail
-  cases tail
+  -- The update of the sync committees keeps the registry and the balances.
   have same1 := same_action altair before (by simp) e1
-  have same2 := same_action altair before (by simp) e2
-  have same3 := same_action altair before (by simp) e3
+  -- Before Electra, the stages after that update keep the state.
+  have last := tail.eq_of_lt_startsAt (Nat.lt_trans before (by decide : Fork.pectra < .fusaka))
+    (by decide)
   refine ⟨?_, left, ?_, lost⟩
-  · rw [same3.1, same2.1, same1.1]
+  · rw [last, same1.1]
     exact kept
-  · rw [same3.2.1, same2.2.1, same1.2.1]
+  · rw [last, same1.2.1]
     exact held
 
 end EthLib.Consensus

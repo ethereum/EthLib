@@ -296,8 +296,7 @@ private theorem funding_late_of {fork : Fork} {s t : BeaconState preset fork}
       k ≠ .rewards ∧ k ≠ .registry ∧ k ≠ .slashings ∧ k ≠ .pendingDeposits ∧
         k ≠ .pendingConsolidations ∧ k ≠ .effectiveBalances → potential b = potential a)
     (trace : EpochTrace (EpochStage.action config checks)
-      [.slashingsReset, .randaoReset, .history, .participation, .syncCommittees,
-        .proposerLookahead, .ptcWindow] s t) :
+      (EpochStage.stagesAfter .effectiveBalances) s t) :
     potential t + fundingCarry ⟨fork, t⟩ =
       potential s + fundingCarry ⟨fork, s⟩ := by
   let Same (a b : BeaconState preset fork) : Prop :=
@@ -308,11 +307,7 @@ private theorem funding_late_of {fork : Fork} {s t : BeaconState preset fork}
       (fun one two => ⟨two.1.trans one.1, two.2.trans one.2⟩) ?_
     intro k member a b computed
     have edge := EpochStage.action_cases.mp computed
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-    have other : k ≠ .rewards ∧ k ≠ .registry ∧ k ≠ .slashings ∧ k ≠ .pendingDeposits ∧
-        k ≠ .pendingConsolidations ∧ k ≠ .effectiveBalances := by
-      rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-        exact ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩
+    have other := EpochStage.records_other_of_mem (by decide) member
     exact ⟨ordinary edge other, (edge.records other).2.2.2.1⟩
   simp only [fundingCarry, same.1, same.2]
 
@@ -338,20 +333,15 @@ theorem funding_epoch_of {fork : Fork} {s t middle : BeaconState preset fork}
         config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
         (events.map fundingCredit).sum := by
   have gloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
-  have trace := processEpoch_trace ok
-  change EpochTrace _ ((EpochStage.prefixStages ++ [.payments, .effectiveBalances]) ++
-    [.slashingsReset, .randaoReset, .history, .participation, .syncCommittees,
-      .proposerLookahead, .ptcWindow]) _ _ at trace
-  obtain ⟨updated, head, tail⟩ := EpochTrace.append_iff.mp trace
-  obtain ⟨before, prefixTrace, rest⟩ := EpochTrace.append_iff.mp head
-  cases rest
-  rename_i paid paidOk rest
-  cases rest
-  rename_i updatedOk rest
-  cases rest
+  obtain ⟨before, paid, prefixTrace, paidOk, rest⟩ := processEpoch_cut .payments ok
+  rw [stagesBefore_payments] at prefixTrace
+  obtain ⟨ready, updated, between, updatedOk, tail⟩ :=
+    rest.cut_after (last := .effectiveBalances) (by decide)
   have paidEdge := EpochStage.action_cases.mp paidOk
   simp only [EpochStage.Edge, gloas, ↓reduceDIte] at paidEdge
-  subst paidEdge
+  -- Before Gloas, the payments and the stages between them and the update keep the state.
+  have readyEq : ready = before := (between.eq_of_lt_startsAt early (by decide)).trans paidEdge.symm
+  rw [readyEq] at updatedOk
   have updatedEdge := EpochStage.action_cases.mp updatedOk
   have beforeOk : epochBeforePayments config checks s = .ok before :=
     (epochBeforePayments_eq_run config checks s).trans (EpochTrace.run_ok_iff.mpr prefixTrace)

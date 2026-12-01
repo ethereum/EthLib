@@ -7,7 +7,7 @@ from enum import Enum
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
-from ethlib.errors import YamuxError as YamuxError
+from ethlib.errors import YamuxError
 
 
 class Kind(Enum):

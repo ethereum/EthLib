@@ -128,11 +128,9 @@ theorem payloadInputs_slashValidator {slashedIndex : ValidatorIndex}
   obtain ⟨run, done⟩ := slashValidator_ok computed
   -- The last step changes at most the builder payments, which are not an input of a payload.
   have cancelled : PayloadInputs run.last after := by
-    subst done
-    unfold SlashValidatorRun.result
-    split
-    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · exact PayloadInputs.refl _
+    obtain ⟨writes, written⟩ := run.result_writes
+    rw [done, written]
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   refine (payloadInputs_initiateValidatorExit run.exitedOk).trans <|
     ((payloadInputs_setValidator run.markedOk).trans ?_).trans <|
     (payloadInputs_decreaseBalance run.loweredOk).trans <|
@@ -171,6 +169,48 @@ theorem PayloadInputs.foldlM {α ε : Type}
     (computed : items.foldlM step state = .ok after) : PayloadInputs state after :=
   payloadInputsLaws.foldlM kept computed
 
+/-- An epoch stage keeps the inputs of a payload.
+
+The exceptions are the reset of a RANDAO mix and the move of the lookahead. -/
+theorem EpochStage.Edge.payloadInputs {config : Config} {checks : SignatureChecks}
+    {stage : EpochStage} {s t : BeaconState preset fork}
+    (edge : EpochStage.Edge config checks stage s t)
+    (other : stage ≠ .randaoReset ∧ stage ≠ .proposerLookahead) : PayloadInputs s t := by
+  cases stage <;> simp only [EpochStage.Edge] at edge
+  case randaoReset | proposerLookahead => simp at other
+  case justification =>
+    rw [processJustificationAndFinalization_eq edge]
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  case rewards => exact payloadInputsLaws.processRewardsAndPenalties edge
+  case registry => exact payloadInputsLaws.processRegistryUpdates edge
+  case slashings => exact payloadInputsLaws.processSlashings edge
+  case effectiveBalances => exact payloadInputsLaws.processEffectiveBalanceUpdates edge
+  case slashingsReset => exact payloadInputsLaws.processSlashingsReset edge
+  case payments =>
+    split at edge
+    · rw [processBuilderPendingPayments_eq edge]
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · exact edge ▸ PayloadInputs.refl _
+  case history =>
+    split at edge
+    · exact payloadInputsLaws.processHistoricalSummariesUpdate edge
+    · exact payloadInputsLaws.processHistoricalRootsUpdate edge
+  case participation =>
+    split at edge
+    · subst edge
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · exact payloadInputsLaws.processParticipationRecordUpdates edge
+  all_goals
+    split at edge
+    · first
+        | exact payloadInputsLaws.processInactivityUpdates edge
+        | exact payloadInputsLaws.processEth1DataReset edge
+        | exact payloadInputsLaws.processPendingDeposits edge
+        | exact payloadInputsLaws.processPendingConsolidations edge
+        | exact payloadInputsLaws.processSyncCommitteeUpdates edge
+        | exact payloadInputsLaws.processPtcWindow edge
+    · exact edge ▸ PayloadInputs.refl _
+
 /-- The stages of an epoch before the RANDAO reset keep the inputs of a payload. -/
 theorem payloadInputs_epochPrefix {config : Config} {checks : SignatureChecks}
     {state cleared : BeaconState preset fork}
@@ -179,32 +219,8 @@ theorem payloadInputs_epochPrefix {config : Config} {checks : SignatureChecks}
     PayloadInputs state cleared := by
   apply trace.transport PayloadInputs PayloadInputs.refl (fun one two => one.trans two)
   intro k member a b ok
-  have edge := EpochStage.action_cases.mp ok
-  cases k <;> simp only [EpochStage.Edge] at edge
-  · rw [processJustificationAndFinalization_eq edge]
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · split at edge
-    · exact payloadInputsLaws.processInactivityUpdates edge
-    · exact edge ▸ PayloadInputs.refl _
-  · exact payloadInputsLaws.processRewardsAndPenalties edge
-  · exact payloadInputsLaws.processRegistryUpdates edge
-  · exact payloadInputsLaws.processSlashings edge
-  · split at edge
-    · exact payloadInputsLaws.processEth1DataReset edge
-    · exact edge ▸ PayloadInputs.refl _
-  · split at edge
-    · exact payloadInputsLaws.processPendingDeposits edge
-    · exact edge ▸ PayloadInputs.refl _
-  · split at edge
-    · exact payloadInputsLaws.processPendingConsolidations edge
-    · exact edge ▸ PayloadInputs.refl _
-  · split at edge
-    · rw [processBuilderPendingPayments_eq edge]
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · exact edge ▸ PayloadInputs.refl _
-  · exact payloadInputsLaws.processEffectiveBalanceUpdates edge
-  · exact payloadInputsLaws.processSlashingsReset edge
-  all_goals simp [EpochStage.prefixStages] at member
+  exact (EpochStage.action_cases.mp ok).payloadInputs
+    ⟨ne_of_mem_of_not_mem member (by decide), ne_of_mem_of_not_mem member (by decide)⟩
 
 /-! ## The requests of a parent payload -/
 
@@ -428,29 +444,25 @@ theorem payloadInputs_processWithdrawals {capella : .shapella ≤ fork}
 theorem payloadInputs_processProposerSlashing {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     PayloadInputs state after := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := computed
+  have slashed := slashValidator_of_processProposerSlashing computed
   exact payloadInputs_slashValidator slashed
 
 theorem payloadInputs_slashIfSlashable {step next : BeaconState preset fork × Bool}
     {index : ValidatorIndex} (computed : slashIfSlashable config step index = .ok next) :
     PayloadInputs step.1 next.1 := by
   obtain ⟨state, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, slashed, rfl⟩ := computed
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps computed
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    have slashed := run.nextOk slashable
     exact payloadInputs_slashValidator slashed
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ PayloadInputs.refl _
+  · exact PayloadInputs.refl _
 
 theorem payloadInputs_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks state slashing = .ok after) :
     PayloadInputs state after := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := computed
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing computed
   exact foldlM_ok_invariant (fun step => PayloadInputs state step.1)
     (fun _ _ _ before ok => before.trans (payloadInputs_slashIfSlashable ok))
     (show PayloadInputs state (state, false).1 from PayloadInputs.refl state) folded

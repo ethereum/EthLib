@@ -565,11 +565,9 @@ private theorem rise_slashValidator {a b : BeaconState preset fork} {i : Validat
   have second := increase_facts run.lastOk
   -- Cancelling the payments of builders keeps the supply and the slashed balances.
   have cancelled : b.slashings = run.last.slashings ∧ supply b = supply run.last := by
-    subst done
-    unfold SlashValidatorRun.result
-    split
-    · exact ⟨rfl, rfl⟩
-    · exact ⟨rfl, rfl⟩
+    obtain ⟨writes, written⟩ := run.result_writes
+    rw [done, written]
+    exact ⟨rfl, rfl⟩
   have share := proposerShare_le run.rewardOk
   -- The slashed balances rise by the effective balance of the validator.
   have readOk := run.slashedOk
@@ -716,27 +714,23 @@ private theorem rise_deposit {s t : BeaconState preset fork} {before : fork < .h
 private theorem rise_proposerSlashing {a b : BeaconState preset fork}
     {slashing : ProposerSlashing}
     (ok : processProposerSlashing config checks a slashing = .ok b) : Rise 0 a b := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := ok
+  have slashed := slashValidator_of_processProposerSlashing ok
   exact rise_slashValidator slashed
 
 private theorem rise_attesterSlashing {a b : BeaconState preset fork}
     {slashing : AttesterSlashing preset fork}
     (ok : processAttesterSlashing config checks a slashing = .ok b) : Rise 0 a b := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := ok
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
   refine foldlM_ok_invariant (fun step : BeaconState preset fork × Bool => Rise 0 a step.1)
     (fun step _ _ before ok => ?_) (Rise.refl a) folded
   obtain ⟨middle, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, found, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, slashed, rfl⟩ := ok
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    have slashed := run.nextOk slashable
     exact before.trans (rise_slashValidator slashed)
-  · cases ok
-    exact before
+  · exact before
 
 end Moves
 
@@ -881,39 +875,33 @@ private theorem flags_slashValidator {a b : BeaconState preset fork} {i : Valida
   have earlier := (fixed_exit run.exitedOk).trans (fixed_setValidator run.markedOk)
   refine earlier.flags.trans <| (flags_decrease run.loweredOk).trans <|
     (flags_increase run.raisedOk).trans <| (flags_increase run.lastOk).trans ?_
-  subst done
-  unfold SlashValidatorRun.result
-  split
-  · exact ⟨rfl, rfl⟩
-  · exact ParticipationKept.refl _
+  obtain ⟨writes, written⟩ := run.result_writes
+  rw [done, written]
+  exact ⟨rfl, rfl⟩
 
 /-- A proposer slashing keeps both lists of flags. -/
 theorem flags_proposerSlashing {a b : BeaconState preset fork}
     {slashing : ProposerSlashing}
     (ok : processProposerSlashing config checks a slashing = .ok b) : ParticipationKept a b := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := ok
+  have slashed := slashValidator_of_processProposerSlashing ok
   exact flags_slashValidator slashed
 
 /-- An attester slashing keeps both lists of flags. -/
 theorem flags_attesterSlashing {a b : BeaconState preset fork}
     {slashing : AttesterSlashing preset fork}
     (ok : processAttesterSlashing config checks a slashing = .ok b) : ParticipationKept a b := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := ok
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
   refine foldlM_ok_invariant
     (fun step : BeaconState preset fork × Bool => ParticipationKept a step.1)
     (fun step _ _ before ok => ?_) (ParticipationKept.refl a) folded
   obtain ⟨middle, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, found, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, slashed, rfl⟩ := ok
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    have slashed := run.nextOk slashable
     exact before.trans (flags_slashValidator slashed)
-  · cases ok
-    exact before
+  · exact before
 
 /-- The steps before the operations keep the participation flags. -/
 theorem flags_operationsInput {engine : ExecutionEngine preset fork}

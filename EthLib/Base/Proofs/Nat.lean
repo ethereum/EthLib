@@ -7,6 +7,8 @@ Facts about natural numbers that Lean core does not prove and that several layer
 
 They cover remainders, repeated steps, hex digits, rounded quotients and the shares of a total.
 
+They also cover the bits and `log2` of a number.
+
 Lean writes a digit `0` to `9` or `a` to `f` for a number below sixteen, and `*` from sixteen on.
 
 Lean states each case as a public lemma, and this module gathers them into one equation.
@@ -142,5 +144,59 @@ theorem two_pow_mul_and_mask (x k m : Nat) :
   by_cases hj : k ≤ j
   · by_cases hm : j - k < m <;> simp [hj, hm]
   · simp [hj]
+
+/-- Let `n` be below `2 ^ (top + 1)`.
+
+It states when bit `top` is set and `n - 2 ^ top` has highest bit `p`.
+
+That is when `p` is below `top` and, from `p` to `top`, the only set bits are `p` and `top`. -/
+theorem testBit_and_log2_sub_two_pow_eq_iff {n top p : Nat} (hn : n < 2 ^ (top + 1)) :
+    (n.testBit top ∧ n - 2 ^ top ≠ 0 ∧ (n - 2 ^ top).log2 = p) ↔
+      p < top ∧ ∀ k, p ≤ k → k ≤ top → (n.testBit k ↔ k = p ∨ k = top) := by
+  -- Below a set bit `top`, the rest `n - 2 ^ top` holds the bits of `n` under `top`.
+  have hbits : n.testBit top →
+      ∀ k, (n - 2 ^ top).testBit k = (decide (k < top) && n.testBit k) := by
+    intro htop k
+    have hge := Nat.ge_two_pow_of_testBit htop
+    have hlt : n - 2 ^ top < 2 ^ top := by rw [Nat.pow_succ] at hn; omega
+    rw [← Nat.testBit_mod_two_pow, Nat.mod_eq_sub_mod hge, Nat.mod_eq_of_lt hlt]
+  constructor
+  · rintro ⟨htop, hr, rfl⟩
+    have hlt : n - 2 ^ top < 2 ^ top := by
+      have := Nat.ge_two_pow_of_testBit htop; rw [Nat.pow_succ] at hn; omega
+    refine ⟨(Nat.log2_lt hr).2 hlt, fun k hpk hktop => ?_⟩
+    rcases Nat.lt_or_ge k top with hk | hk
+    · have hb := hbits htop k
+      simp only [hk, decide_true, Bool.true_and] at hb
+      rw [← hb]
+      rcases Nat.lt_or_ge (n - 2 ^ top).log2 k with hpk' | hpk'
+      · rw [Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le Nat.lt_log2_self
+          (Nat.pow_le_pow_right (by decide) hpk'))]
+        simp only [Bool.false_eq_true, false_iff]
+        omega
+      · have : k = (n - 2 ^ top).log2 := by omega
+        subst this
+        simp [Nat.testBit_log2 hr]
+    · have : k = top := by omega
+      subst this
+      simp [htop]
+  · rintro ⟨hptop, hk⟩
+    have htop : n.testBit top := (hk top (by omega) (Nat.le_refl _)).2 (Or.inr rfl)
+    have hp : (n - 2 ^ top).testBit p := by
+      rw [hbits htop]; simp [hptop, (hk p (Nat.le_refl _) (Nat.le_of_lt hptop)).2 (Or.inl rfl)]
+    have hr : n - 2 ^ top ≠ 0 := fun h => by
+      rw [h, Nat.zero_testBit] at hp
+      exact absurd hp (by decide)
+    refine ⟨htop, hr, Nat.le_antisymm ?_ ((Nat.le_log2 hr).2 (Nat.ge_two_pow_of_testBit hp))⟩
+    rw [← Nat.lt_succ_iff, Nat.log2_lt hr]
+    refine Nat.lt_pow_two_of_testBit _ fun i hi => ?_
+    rw [hbits htop]
+    rcases Nat.lt_or_ge i top with hitop | hitop
+    · have := hk i (by omega) (Nat.le_of_lt hitop)
+      simp only [hitop, decide_true, Bool.true_and]
+      apply Bool.eq_false_iff.2
+      intro h
+      rcases this.1 h with h | h <;> omega
+    · simp [Nat.not_lt.2 hitop]
 
 end EthLib.Base

@@ -438,6 +438,123 @@ def test_unknown_topic():
     assert info.value.code == 0
 
 
+# The v1.7.0-beta.5 minimal fixtures supply the anchor states, blocks and valid gossip messages.
+# The expected outcomes follow the untagged rule and tests in consensus-specs#5895.
+# The two slots are its far-future slots, whose start times do not fit in 64 bits.
+@pytest.mark.parametrize(
+    "fork,topic,kind,reason",
+    [
+        ("phase0", "beacon_block", "SignedBeaconBlock", "block is from a future slot"),
+        (
+            "altair",
+            "sync_committee_message",
+            "SyncCommitteeMessage",
+            "message is not for the current slot",
+        ),
+        (
+            "capella",
+            "beacon_aggregate_and_proof",
+            "SignedAggregateAndProof",
+            "attestation slot not within propagation range",
+        ),
+        (
+            "deneb",
+            "beacon_aggregate_and_proof",
+            "SignedAggregateAndProof",
+            "aggregate slot is from a future slot",
+        ),
+        (
+            "gloas",
+            "proposer_preferences",
+            "SignedProposerPreferences",
+            "proposer for the proposal slot is not yet known",
+        ),
+    ],
+)
+def test_far_future_slot(fork: str, topic: str, kind: str, reason: str) -> None:
+    handler = f"gossip_{topic}"
+    suffix = "valid_block" if topic == "beacon_block" else "valid"
+    case = (
+        FILES / "minimal" / fork / "networking" / handler / "pyspec_tests" / f"{handler}__{suffix}"
+    )
+    meta = gossip_meta(case)
+    first = meta["messages"][0]
+    message = consensus.api_json("minimal", FORKS[fork], kind, read(case, first["message"]))
+    messages = []
+    for slot in (2**63, 2**64 - 1):
+        if topic == "beacon_aggregate_and_proof":
+            data = message["message"]["aggregate"]["data"]
+            data["target"]["epoch"] = str(slot // 8)  # SLOTS_PER_EPOCH on minimal.
+            data["slot"] = str(slot)
+        elif topic == "sync_committee_message":
+            message["slot"] = str(slot)
+        elif topic == "proposer_preferences":
+            message["message"]["proposal_slot"] = str(slot)
+        else:
+            message["message"]["slot"] = str(slot)
+        encoded = consensus.api_ssz("minimal", FORKS[fork], kind, message)
+        messages.append((first["current_time_ms"], first.get("subnet_id", 0), encoded))
+    assert consensus.gossip_validation(
+        name="minimal",
+        fork=FORKS[fork],
+        topic=meta["topic"],
+        messages=messages,
+        **case_store("minimal", fork, case, meta),
+    ) == [("ignore", reason)] * len(messages)
+
+
+@pytest.mark.parametrize("topic", ["beacon_block", "voluntary_exit"])
+def test_genesis_clock_disparity(topic: str) -> None:
+    handler = "gossip_beacon_block"
+    case = (
+        FILES / "minimal/phase0/networking" / handler / "pyspec_tests" / f"{handler}__valid_block"
+    )
+    meta = gossip_meta(case)
+    state = consensus.api_json("minimal", "phase0", "BeaconState", read(case, "state"))
+    state["genesis_time"] = "1000"
+    anchor_state = consensus.api_ssz("minimal", "phase0", "BeaconState", state)
+    root, _ = consensus.ssz_static("minimal", "phase0", "BeaconState", anchor_state)
+    block = consensus.api_json(
+        "minimal", "phase0", "SignedBeaconBlock", read(case, meta["blocks"][0]["block"])
+    )
+    block["message"]["state_root"] = "0x" + root.hex()
+    anchor = consensus.api_ssz("minimal", "phase0", "SignedBeaconBlock", block)
+    if topic == "beacon_block":
+        message = anchor
+        expected = [
+            ("ignore", "block is from a future slot"),
+            ("ignore", "block is not from a slot greater than the latest finalized slot"),
+        ]
+    else:
+        # An exit at epoch zero with an absent validator reaches the index check at genesis.
+        message = consensus.api_ssz(
+            "minimal",
+            "phase0",
+            "SignedVoluntaryExit",
+            {
+                "message": {"epoch": "0", "validator_index": str(2**64 - 1)},
+                "signature": "0x" + "00" * 96,
+            },
+        )
+        expected = [
+            ("ignore", "voluntary exit epoch is in the future"),
+            ("reject", "validator index out of range"),
+        ]
+    # Genesis is at 1,000,000 ms and the maximum gossip clock disparity is 500 ms.
+    # The first clock plus the disparity is 1 ms before genesis, and the second is at genesis.
+    assert (
+        consensus.gossip_validation(
+            "minimal",
+            "phase0",
+            anchor_state,
+            anchor,
+            topic,
+            [(1_000_000 - 501, 0, message), (1_000_000 - 500, 0, message)],
+        )
+        == expected
+    )
+
+
 def test_change_of_credentials_before_capella():
     case = valid_case("gossip_voluntary_exit")
     with raises(

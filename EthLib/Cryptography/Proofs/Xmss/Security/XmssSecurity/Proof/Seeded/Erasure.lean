@@ -2,6 +2,7 @@ module
 
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.Seeded.BudgetTransfer
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.Execution
+import EthLib.Cryptography.Proofs.RandomOracleWithCoins
 
 @[expose] public section
 
@@ -90,10 +91,13 @@ theorem Erases.lift_hash {α : Type} {known : QueryCache HashSpec}
       exact Erases.cached (known := worldKnown known) (Sum.inr input) answer hknown _ _ ih
   | trans _ _ first second => exact .trans first second
 
+/-- A query in the random-oracle model keeps every known answer that its starting cache holds. -/
 theorem romImpl_preserves_known (known cache : QueryCache HashSpec) (h : known ≤ cache)
     (input : OracleWorld.Domain) (result : OracleWorld.Range input × QueryCache HashSpec)
     (hresult : result ∈ support ((romImpl input).run cache)) : known ≤ result.2 := by
-  exact h.trans (romImpl_query_cache_le input cache result hresult)
+  -- It is the case of a computation that asks one query.
+  exact h.trans (EthLib.Cryptography.le_snd_of_mem_support_run_romImpl
+    (liftM (OracleWorld.query input)) (by rwa [simulateQ_spec_query]))
 
 theorem Erases.evalDist_run {α : Type} {known : QueryCache HashSpec}
     {left right : OracleComp OracleWorld α} (h : Erases (worldKnown known) left right)

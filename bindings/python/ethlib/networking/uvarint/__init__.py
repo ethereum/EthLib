@@ -3,7 +3,7 @@
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
-from ethlib.errors import UvarintError as UvarintError
+from ethlib.errors import UvarintError
 
 
 def encode(value: int) -> bytes:

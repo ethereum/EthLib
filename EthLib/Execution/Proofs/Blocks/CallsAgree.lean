@@ -178,14 +178,9 @@ theorem checkedSystemCall_agrees {env : BlockEnvironment fork} {block other : Bl
 private theorem readsLe_foldlM_createEther (amount : Withdrawal → U256) :
     ∀ (withdrawals : List Withdrawal) {tx tx' : TransactionState},
       withdrawals.foldlM (fun tx w => tx.createEther fork w.address (amount w)) tx = .ok tx' →
-      tx.ReadsLe tx'
-  | [], _, _, h => by
-    cases h
-    exact .refl _
-  | w :: rest, _, _, h => by
-    rw [List.foldlM_cons] at h
-    obtain ⟨mid, hmid, h⟩ := bind_ok_iff.mp h
-    exact (readsLe_modifyState hmid).trans (readsLe_foldlM_createEther amount rest h)
+      tx.ReadsLe tx' :=
+  fun _ {_ _} => foldlM_ok_rel TransactionState.ReadsLe TransactionState.ReadsLe.refl
+    TransactionState.ReadsLe.trans (fun _ _ _ h => readsLe_modifyState h)
 
 /-- Credits with their reads in the sets give an agreeing state on an agreeing state. -/
 private theorem foldlM_createEther_agrees (amount : Withdrawal → U256) :

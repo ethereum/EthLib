@@ -3,18 +3,18 @@
 from collections.abc import Sequence
 
 from ethlib.cryptography import _native
-from ethlib.errors import TlsHandshakeError as TlsHandshakeError
+from ethlib.errors import TlsHandshakeError
 from ethlib.networking.quic._tls_types import (
-    Certificate as Certificate,
-    CertificateEntry as CertificateEntry,
-    CertificateRequest as CertificateRequest,
-    ClientHello as ClientHello,
-    Extension as Extension,
-    KeyShareEntry as KeyShareEntry,
-    Message as Message,
-    Payload as Payload,
-    PayloadForm as PayloadForm,
-    ServerHello as ServerHello,
+    Certificate,
+    CertificateEntry,
+    CertificateRequest,
+    ClientHello,
+    Extension,
+    KeyShareEntry,
+    Message,
+    Payload,
+    PayloadForm,
+    ServerHello,
 )
 
 

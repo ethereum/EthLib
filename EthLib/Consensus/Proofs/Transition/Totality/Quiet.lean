@@ -63,7 +63,7 @@ private theorem processEpoch_unset (altair : .altair ≤ fork)
     (∀ flags ∈ (after.currentEpochParticipation altair).data, flags = 0) ∧
       ((∀ flags ∈ (state.currentEpochParticipation altair).data, flags = 0) →
         ∀ flags ∈ (after.previousEpochParticipation altair).data, flags = 0) := by
-  simp only [processEpoch, altair, ↓reduceDIte] at computed
+  rw [processEpoch_of_altair altair] at computed
   obtain ⟨justified, rooted, justifiedOk, head, tail⟩ := processEpochAltair_split computed
   have current := (processJustificationAndFinalization_keeps justifiedOk).2.2.2.2.2.2.2.2.2
   refine ⟨unset_of_keptOrZero (fun i flags found =>

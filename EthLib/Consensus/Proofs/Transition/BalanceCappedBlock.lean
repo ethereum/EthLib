@@ -245,11 +245,9 @@ private theorem rise_slashValidator {slashedIndex : ValidatorIndex}
     {index : Nat} (other : slashedIndex.toNat ≠ index) : Rise index state after := by
   obtain ⟨run, done⟩ := slashValidator_ok computed
   have cancelled : Rise index run.last after := by
-    subst done
-    unfold SlashValidatorRun.result
-    split
-    · exact Rise.of_eq rfl rfl index
-    · exact Rise.refl _ _
+    obtain ⟨writes, written⟩ := run.result_writes
+    rw [done, written]
+    exact Rise.of_eq rfl rfl index
   exact (rise_initiateValidatorExit run.exitedOk index).trans <|
     ((rise_setValidator_of_get run.validatorOk run.markedOk rfl rfl index).trans
       (Rise.of_eq rfl rfl index)).trans <|
@@ -262,8 +260,7 @@ private theorem rise_processProposerSlashing {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks state slashing = .ok after) {index : Nat}
     (other : slashing.signedHeader1.message.proposerIndex.toNat ≠ index) :
     Rise index state after := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := computed
+  have slashed := slashValidator_of_processProposerSlashing computed
   exact rise_slashValidator slashed other
 
 /-- An attester slashing of other validators keeps the balance of this one from falling. -/
@@ -271,21 +268,18 @@ private theorem rise_processAttesterSlashing {slashing : AttesterSlashing preset
     (computed : processAttesterSlashing config checks state slashing = .ok after) {index : Nat}
     (other : ∀ slashed ∈ slashingIndices slashing, slashed.toNat ≠ index) :
     Rise index state after := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := computed
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing computed
   refine foldlM_ok_invariant_of_mem (fun step => Rise index state step.1)
     (fun step slashed next member held ok => ?_)
     (show Rise index state (state, false).1 from Rise.refl index state) folded
   obtain ⟨middle, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, slashedOk, rfl⟩ := ok
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    have slashedOk := run.nextOk slashable
     exact held.trans (rise_slashValidator slashedOk (other slashed member))
-  · simp only [pure, Except.pure, Except.ok.injEq] at ok
-    exact ok ▸ held
+  · exact held
 
 /-- An attestation keeps every balance from falling, and the registry. -/
 private theorem rise_processAttestation {attestation : Attestation preset fork}

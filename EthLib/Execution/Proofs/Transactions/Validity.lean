@@ -21,19 +21,41 @@ open EthLib.Execution.Evm.GasCosts
 
 /-! ## The intrinsic gas -/
 
+/-- The base is 21000 before Glamsterdam, and then it depends on the recipient and the value. -/
+theorem baseCost_eq (fork : Fork) (sender : Address) (tx : Transaction) :
+    baseCost fork sender tx =
+      if fork ≥ .glamsterdam then
+        TX_BASE_COST + match tx.to with
+        | none => CREATE_ACCESS
+        | some to => if to = sender then 0 else
+            (gasSchedule fork).COLD_ACCOUNT_ACCESS + if tx.value = 0 then 0 else TX_VALUE_COST
+      else TX_BASE := by
+  by_cases hf : fork ≥ .glamsterdam
+  · cases ht : tx.to with
+    | none => simp [baseCost, baseCostCase, BaseCostCase.cost, hf, ht]
+    | some to =>
+      by_cases hs : to = sender
+      · simp [baseCost, baseCostCase, BaseCostCase.cost, hf, ht, hs]
+      · by_cases hv : tx.value = 0 <;>
+          simp only [baseCost, baseCostCase, BaseCostCase.cost, hf, ht, hs, hv, ↓reduceIte,
+            Nat.add_zero]
+  · simp [baseCost, baseCostCase, BaseCostCase.cost, hf]
+
 /-- The intrinsic gas is the sum of its six terms. -/
 theorem intrinsicGas_eq (fork : Fork) (sender : Address) (tx : Transaction) :
     intrinsicGas fork sender tx = baseCost fork sender tx + dataCost fork tx.data +
       (if tx.to.isNone then createCost fork tx.data.size else 0) +
       accessListCost fork tx.accesses + accessListDataCost fork tx.accesses +
-      authorizationCost fork * tx.authorizations.length :=
-  rfl
+      authorizationCost fork * tx.authorizations.length := by
+  by_cases h : tx.to.isNone <;>
+    simp [intrinsicGas, intrinsicGasBreakdown, IntrinsicGasBreakdown.total, baseCost, dataCost,
+      createCost, accessListCost, h]
 
 /-- Before Glamsterdam, the base is 21000 whoever the sender is. -/
 theorem baseCost_of_lt_glamsterdam {fork : Fork} (h : fork < .glamsterdam) (sender : Address)
     (tx : Transaction) : baseCost fork sender tx = TX_BASE := by
   have hn : ¬ fork ≥ Fork.glamsterdam := Nat.not_le.mpr h
-  simp [baseCost, hn]
+  simp [baseCost_eq, hn]
 
 /-- Before Glamsterdam, the intrinsic gas does not depend on the sender. -/
 theorem intrinsicGas_sender_of_lt_glamsterdam {fork : Fork} (h : fork < .glamsterdam)
@@ -50,7 +72,7 @@ theorem minimumGas_sender_of_lt_glamsterdam {fork : Fork} (h : fork < .glamsterd
 /-- The base is at least 12000, the price of the sender, at every fork. -/
 theorem TX_BASE_COST_le_baseCost (fork : Fork) (sender : Address) (tx : Transaction) :
     TX_BASE_COST ≤ baseCost fork sender tx := by
-  unfold baseCost
+  rw [baseCost_eq]
   split
   · omega
   · simp [TX_BASE_COST, TX_BASE]
@@ -78,12 +100,18 @@ theorem zeroBytes_le_size (data : ByteArray) : zeroBytes data ≤ data.size := b
 theorem zeroBytes_append (a b : ByteArray) : zeroBytes (a ++ b) = zeroBytes a + zeroBytes b := by
   simp only [zeroBytes, ByteArray.data_append, Array.toList_append, List.countP_append]
 
+/-- The price of call data is the sum of the prices of zero and nonzero bytes. -/
+theorem dataCost_eq (fork : Fork) (data : ByteArray) :
+    dataCost fork data = TX_DATA_PER_ZERO * zeroBytes data +
+      (gasSchedule fork).TX_DATA_PER_NON_ZERO * (data.size - zeroBytes data) :=
+  rfl
+
 /-- The price of call data adds up over concatenation. -/
 theorem dataCost_append (fork : Fork) (a b : ByteArray) :
     dataCost fork (a ++ b) = dataCost fork a + dataCost fork b := by
   have ha := zeroBytes_le_size a
   have hb := zeroBytes_le_size b
-  simp only [dataCost, zeroBytes_append, ByteArray.size_append]
+  simp only [dataCost_eq, zeroBytes_append, ByteArray.size_append]
   rw [show a.size + b.size - (zeroBytes a + zeroBytes b) =
     (a.size - zeroBytes a) + (b.size - zeroBytes b) by omega]
   simp only [Nat.mul_add]
@@ -101,7 +129,8 @@ theorem dataCost_le_append (fork : Fork) (a b : ByteArray) :
 theorem dataCost_eq_tokens {fork : Fork} (h : fork ≥ .istanbul) (data : ByteArray) :
     dataCost fork data = TX_DATA_TOKEN_STANDARD * tokens data := by
   -- From Istanbul a zero byte costs 4 and a nonzero byte 16, one and four tokens of 4 gas.
-  simp only [dataCost, tokens, gasSchedule, h, ite_true, TX_DATA_PER_ZERO, TX_DATA_TOKEN_STANDARD]
+  simp only [dataCost_eq, tokens, gasSchedule, h, ite_true, TX_DATA_PER_ZERO,
+    TX_DATA_TOKEN_STANDARD]
   omega
 
 /-- The tokens of call data add up over concatenation. -/
@@ -129,10 +158,28 @@ theorem floorTokens_append (fork : Fork) (a b : ByteArray) :
   unfold floorTokens
   split <;> simp [tokens_append, ByteArray.size_append, Nat.mul_add]
 
+/-- The creation term beyond the base combines deployment and init code prices. -/
+theorem createCost_eq (fork : Fork) (size : Nat) :
+    createCost fork size = (if fork ≥ .glamsterdam then 0 else (gasSchedule fork).TX_CREATE) +
+      (if fork ≥ .shapella then initCodeCost size else 0) :=
+  rfl
+
+/-- The price of an access list sums the price of each entry and its keys. -/
+theorem accessListCost_eq_sum (fork : Fork) (accessList : List Access) :
+    accessListCost fork accessList =
+      (accessList.map fun a => (gasSchedule fork).TX_ACCESS_LIST_ADDRESS +
+        (gasSchedule fork).TX_ACCESS_LIST_STORAGE_KEY * a.slots.length).sum := by
+  induction accessList with
+  | nil => simp [accessListCost, accessListCharges]
+  | cons a rest ih =>
+    simp only [accessListCost, accessListCharges, List.length_cons, List.map_cons,
+      List.sum_cons, Nat.mul_succ, Nat.mul_add] at ih ⊢
+    omega
+
 /-- The price of access lists adds up over concatenation. -/
 theorem accessListCost_append (fork : Fork) (a b : List Access) :
     accessListCost fork (a ++ b) = accessListCost fork a + accessListCost fork b := by
-  simp [accessListCost, List.map_append, List.sum_append]
+  simp [accessListCost_eq_sum, List.map_append, List.sum_append]
 
 /-- A longer access list never costs less. -/
 theorem accessListCost_le_append (fork : Fork) (a b : List Access) :

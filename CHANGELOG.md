@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `EthLib.Execution.Evm.haltWithOutput_eq_ok` (`Execution/Proofs/Evm/Instructions/Return.lean`) identifies the two stack pops, the memory charge and the frame returned by a successful halt with output.
+  `EthLib.Execution.Evm.revertStep_eq_ok` in the same module identifies the successful RETURN frame on which REVERT sets the revert error.
+
 - In Lean, `Base.foldlM_ok_rel` (`Base/Proofs/MapM.lean`) relates the start and end of a successful fold when each successful step respects a reflexive, transitive relation.
 
 - In Lean, `XmssSecurity.lift_sample_romImpl` (`Cryptography/Proofs/Xmss/Security/XmssSecurity/Proof/RandomizedStatement.lean`) shows that the random oracle runs a lifted sampling computation as that computation runs, and leaves the hash cache unchanged.
@@ -1462,7 +1465,86 @@ Not yet released.
   It no longer adds a branch to them ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
   No statement changes.
 
+- In Lean, `processEpoch_cut` (`Consensus/Proofs/Transition/EpochDecomposition.lean`) cuts a successful epoch at any of its stages.
+  It gives a trace of the stages before that stage, the result of that stage and a trace of the stages after it.
+  `EpochStage.stagesBefore`, `EpochStage.stagesAfter` and `EpochStage.stagesBetween` name these parts of the schedule, so a proof does not list the stages.
+  `EpochStage` derives `DecidableEq`, so `decide` checks which stages each part holds.
+  `EpochTrace.cut_after` cuts the stages after a stage at a later stage, and `processEpoch_of_cut` joins the three parts into a successful epoch.
+  `EpochTrace.through_payments` gives an `EpochPaymentsRun`, a named run with the state after each stage up to the builder payments.
+  `EpochStage.startsAt` gives the lower fork bound of a stage, before which the stage keeps the state, and `EpochTrace.eq_of_lt_startsAt` and `EpochTrace.of_lt_startsAt` apply it to a trace.
+  `processEpoch_of_altair` says that from Altair the epoch transition is the one of Altair and later forks.
+  The same file also adds `EpochStage.epochStages_eq_cut`, `EpochStage.stagesAfter_eq_cut`, `EpochStage.action_of_lt_startsAt`, `EpochTrace.cut`, `EpochTrace.snoc`, `EpochTrace.eq_of_forall_ok_self`, `EpochTrace.of_forall_ok_self` and `stagesBefore_payments`.
+  `EpochTrace.records` (`Transition/RegistryLifecycle.lean`) says that a trace of stages other than the six that write the records keeps the validators, the balances, the pending consolidations, the deposit carry and the slot.
+  `EpochStage.records_other_of_mem` says that a stage of a list that holds none of those six is none of them.
+  `EpochStage.Edge.payloadInputs` (`Transition/PayloadInputs.lean`) says which stages keep the inputs of a payload.
+  `sameBalancesRegistryScores_between` (`Transition/BalanceNotRaised.lean`) says that the stages between the payments and the effective balance updates keep the balances, the registry and the scores.
+  `supply_le_of_mem_stagesBetween` (`Transition/Totality/Supply.lean`) says that a stage between the rewards and the effective balance updates raises no supply.
+  `balanceDrift_late` and `sameBalancesRegistryScores_tail` take the stages after the effective balance updates by name, as a list equal by definition to the one that they took.
+  51 proofs outside the proof file of the epoch transition now cite these theorems instead of reading its body or listing its stages ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  In an experiment, a Heze step at the end of the epoch that writes one more field broke 15 proofs outside that file, against 38 before.
+  Each of them proves a property or the success of the epoch stage by stage, so the new step must have that property.
+  The same step just after the builder payments broke 20 proofs outside that file, against 36 before.
+
+- In Lean, 15 proofs outside `Consensus/Proofs/Transition/EpochPending.lean` and `Transition/Totality/PendingDeposits.lean` unfolded `processPendingDeposits` ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  They now cite theorems about it instead.
+  Thirteen carry their property across the deposits that the step applies, in order, as `processPendingDeposits_applied` states, then to its result.
+  The other two read the churn and the pass from `processPendingDeposits_pass`.
+  `passPendingDeposits_balanceNotLowered` keeps its statement, and now folds over the deposits that the pass applies.
+  Five private lemmas on the pass go, since only those proofs used them.
+  In an experiment, a Heze step was added at the end of the pending deposits, as its own function.
+  It could fail, and it wrote the churn of exits left over.
+  Before this change it broke 16 proofs outside those two files, and after it 4.
+  Those 4 read that field, or take apart `processPendingDeposits_postponed_epochs`, which states the full result as a tuple.
+
+- In Lean, `Consensus/Proofs/Transition/Block.lean` states the slashing rules of a block over two named runs and two equations.
+  `processProposerSlashing_steps` states a successful proposer slashing over a named run, `ProposerSlashingRun`.
+  The run holds the checks of the slashing, the record of the proposer and the state after the slashing, each with its fact.
+  `slashValidator_of_processProposerSlashing` says that a valid proposer slashing gives the state that slashing its proposer gives.
+  `slashIfSlashable_steps` states a successful step of an attester slashing over a named run, `SlashIfSlashableRun`.
+  `foldlM_slashIfSlashable_of_processAttesterSlashing` says that a valid attester slashing gives the result of its steps over the indices in both attestations.
+  84 of the 85 proofs outside the proof files of the proposer slashing, the attester slashing and its step that read their bodies now cite these theorems ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  `processAttesterSlashing_eq_slashValidator_of_single` in `Transition/AttesterSlashingAccepted.lean` still reads them, since it states the error case too.
+  The proofs outside that took `processProposerSlashing_checks` apart by position now read the run by name.
+  Two proofs that read the body of `slashValidator` now read its named run.
+  In an experiment, a fork adds to the proposer slashing a check that always passes.
+  It then breaks no proof outside the proof files of the rules, against 35 before.
+  A check that also adds a fact to the run and to `processProposerSlashing_checks` breaks none, against 36 before.
+  A check in the attester slashing breaks 1, the proof that still reads its body, against 36 before.
+
+- In Lean, `SlashValidatorRun.result_writes` (`Consensus/Proofs/Mutators.lean`) states what the result of a successful slashing keeps of the last state of its run.
+  The result is `SlashValidatorWrites.apply` of a write-set, `SlashValidatorWrites`, to that state: the fields of the write-set take its values.
+  From Gloas the write-set holds the pending builder payments, which EIP-7732 cancels for the blocks of the slashed validator.
+  `SlashValidatorRun.result_eq_last_of_lt_gloas` states that before Gloas the result is that last state.
+  32 proofs outside the proof files of `slashValidator`, `Mutators.lean`, `Transition/Block.lean` and `Transition/Totality/SlashValidator.lean` under `Consensus/Proofs`, that read `SlashValidatorRun.result` through its definition now cite these theorems ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  Among them, `slashValidator_eq_cancelProposerPayments` keeps its statement and is now proved from `SlashValidatorRun.result_writes` and `slashValidator_payments`.
+  In an experiment, a fork adds at the end of `slashValidator` a step that writes the historical roots, and the write-set gains that field.
+  It then breaks 3 proofs outside those files, against 34 before.
+  No existing statement changes.
+
 ### Changes that break callers
+
+- In Lean, `isSyncMessageDue` returns `.ok false` when the slot starts after the clock plus the maximum gossip disparity, where it could return an arithmetic error.
+  For example, light client finality and optimistic update gossip of an update whose signature slot is `2^64 - 1` now return the too-early IGNORE instead of an overflow.
+  It compares the slots with `isFutureSlotAt` (`Consensus/Gossip/Clock.lean`), the check that `Store.isFutureSlot` now runs from the genesis time of the store, and `isSyncMessageDue_of_isFutureSlotAt` states the result.
+  Its deadline compares as natural numbers, so it no longer overflows, and a zero slot duration is a division error, as for `Store.isFutureSlot`.
+
+- In Lean, `frame_slashValidatorLast` (`Consensus/Proofs/Transition/Invariants.lean`) is removed, since it had no caller left.
+  A proof of the frame of the last step of a slashing cites `SlashValidatorRun.result_writes` instead.
+
+- In Lean, proofs that unfold `intrinsicGas`, `baseCost`, `dataCost`, `createCost` or `accessListCost` to their old formulas, by `rfl`, `unfold` or `simp`, now rewrite with `intrinsicGas_eq`, `baseCost_eq`, `dataCost_eq`, `createCost_eq` or `accessListCost_eq_sum` from `EthLib.Execution.Proofs.Transactions.Validity`.
+
+- In Lean, `Store.isFutureSlot`, `Store.isWithinSlotRange` and `Store.isPastSlot` now compare the message slot with the slot of the adjusted clock before converting any slot to milliseconds.
+  For example, block gossip can now return `IGNORE` instead of an overflow when the start time of the block's slot does not fit in 64 bits.
+  `Store.isFutureEpoch` returns true instead of an underflow when the clock plus the maximum gossip disparity is before genesis.
+
+- In Lean, `EthLib.Cryptography.HashSig.le_snd_of_mem_support_run_romImpl` moves to `Cryptography/Proofs/RandomOracleWithCoins.lean` from `Cryptography/Proofs/HashSig/Interchange.lean`, as `EthLib.Cryptography.le_snd_of_mem_support_run_romImpl`, with its statement.
+  A caller imports that module, and inside `EthLib.Cryptography` it finds the theorem by its short name.
+
+- In Lean, `XmssSecurity.xmssRom_cache_le` (`Cryptography/Proofs/Xmss/Security/XmssSecurity/Proof/Execution.lean`) is removed.
+  It stated the same fact as `EthLib.Cryptography.le_snd_of_mem_support_run_romImpl` (`Cryptography/Proofs/RandomOracleWithCoins.lean`) at `HashSpec`, which takes only the computation and the membership; call that theorem instead.
+
+- In Lean, `XmssSecurity.romImpl_query_cache_le` (`Cryptography/Proofs/Xmss/Security/XmssSecurity/Proof/Execution.lean`) is removed.
+  The same fact follows from `EthLib.Cryptography.le_snd_of_mem_support_run_romImpl` at the computation `liftM (OracleWorld.query input)`, once `simulateQ_spec_query` rewrites the membership.
 
 - In Lean, `XmssSecurity.Bridge.lift_hash_romImpl` is `XmssSecurity.lift_hash_romImpl`, next to the random-oracle semantics in `Cryptography/Proofs/Xmss/Security/XmssSecurity/Proof/RandomizedStatement.lean`.
   The proofs of the bounded signing loops now rewrite a lifted sign attempt with it.

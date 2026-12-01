@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Sphincs.Unforgeability.Bridge.SearchBudget
+import EthLib.Cryptography.Proofs.RandomOracleWithCoins
 
 /-!
 # Proofs: the adversary's run and the wrapped run agree until a long search
@@ -141,7 +142,7 @@ theorem failedSearch_of_mem_support_run (hT : T ≤ MAX_COUNTER_TRIALS) (sk : Se
       simp only [List.forall_mem_cons, not_and_or] at hbad
       rcases hbad with hb | hb
       · exact (failedSearch_of_signerOf T hT sk msg cache w hw hb).mono _ _ _
-          (HashSig.le_snd_of_mem_support_run_romImpl (z := z') _ hz')
+          (le_snd_of_mem_support_run_romImpl (z := z') _ hz')
       · exact ih w.1 w.2 z' hz' hb
 
 /-- The game is key generation, then the adversary's run with its oracles, then the verdict. -/
@@ -237,6 +238,6 @@ theorem wp_run_le_wp_capSearches (hT : T ≤ MAX_COUNTER_TRIALS) (adversary : Ad
           (ExpectationWP.Lower.wp_const_of_oracle _ _).symm
       _ ≤ _ := ExpectationWP.Lower.wp_mono_of_support _ fun x hx =>
           (propInd_eq_one_iff.2 (hfs.mono _ _ _
-            (HashSig.le_snd_of_mem_support_run_romImpl _ hx))).ge
+            (le_snd_of_mem_support_run_romImpl _ hx))).ge
 
 end EthLib.Cryptography.Sphincs.Unforgeability.Bridge

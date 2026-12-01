@@ -56,27 +56,25 @@ theorem processEpoch_proposerLookahead (fulu : .fusaka ≤ fork)
       (preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat) :
     (after.proposerLookahead fulu)[position]? =
       (state.proposerLookahead fulu)[position + preset.SLOTS_PER_EPOCH.toNat]? := by
-  have altair : Fork.altair ≤ fork := Nat.le_trans (by decide) fulu
-  have capella : Fork.shapella ≤ fork := Nat.le_trans (by decide) fulu
-  obtain ⟨cleared, mixed, rooted, rotated, synced, looked, initial, mixedOk, rootedOk, rotation,
-    syncedOk, lookedOk, windowed⟩ := processEpoch_randaoCut computed
-  have head : Kept state cleared := Kept.of_payloadInputs (payloadInputs_epochPrefix initial)
-  simp only [EpochStage.Edge, altair, capella, ↓reduceDIte] at rootedOk rotation syncedOk
-  simp only [EpochStage.Edge, fulu, ↓reduceDIte] at lookedOk windowed
-  have middle : Kept cleared synced := by
-    obtain ⟨_, _, _, _, _, _, rfl⟩ := processRandaoMixesReset_eq mixedOk
-    subst rotation
-    exact (Kept.of_payloadInputs
-      (payloadInputsLaws.processHistoricalSummariesUpdate rootedOk)).trans
-      ((show Kept rooted (processParticipationFlagUpdates rooted altair) from rfl).trans
-        (Kept.of_payloadInputs (payloadInputsLaws.processSyncCommitteeUpdates syncedOk)))
-  have tail : Kept looked after := by
-    split at windowed
-    · exact Kept.of_payloadInputs (payloadInputsLaws.processPtcWindow windowed)
-    · exact windowed ▸ Kept.refl _
+  obtain ⟨synced, looked, head, lookedOk, tail⟩ := processEpoch_cut .proposerLookahead computed
+  -- Each other stage keeps the lookahead.
+  have keeps {stage : EpochStage} {a b : BeaconState preset fork}
+      (other : stage ≠ .proposerLookahead)
+      (ok : EpochStage.action config checks stage a = .ok b) : Kept a b := by
+    have edge := EpochStage.action_cases.mp ok
+    by_cases reset : stage = .randaoReset
+    · subst reset
+      obtain ⟨_, _, _, _, _, _, rfl⟩ := processRandaoMixesReset_eq edge
+      rfl
+    · exact Kept.of_payloadInputs (edge.payloadInputs ⟨reset, other⟩)
+  have before : Kept state synced := head.transport Kept Kept.refl (fun one two => one.trans two)
+    fun _ member _ _ ok => keeps (ne_of_mem_of_not_mem member (by decide)) ok
+  have tailKept : Kept looked after := tail.transport Kept Kept.refl (fun one two => one.trans two)
+    fun _ member _ _ ok => keeps (ne_of_mem_of_not_mem member (by decide)) ok
+  have lookedOk := EpochStage.action_cases.mp lookedOk
+  simp only [EpochStage.Edge, fulu, ↓reduceDIte] at lookedOk
   obtain ⟨_, _, _, _, shifted⟩ := processProposerLookahead_spec lookedOk
-  have before : synced.proposerLookahead = state.proposerLookahead := head.trans middle
-  rw [show after.proposerLookahead = looked.proposerLookahead from tail, ← before,
+  rw [show after.proposerLookahead = looked.proposerLookahead from tailKept, ← before,
     Vector.getElem?_eq_getElem (by omega), Vector.getElem?_eq_getElem inside,
     shifted _ (by omega)]
   simp only [Vector.size, inside, ↓reduceDIte]

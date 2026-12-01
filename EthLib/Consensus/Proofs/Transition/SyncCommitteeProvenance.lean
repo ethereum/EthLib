@@ -184,8 +184,9 @@ private theorem slashValidator {index : ValidatorIndex} {whistleblower : Option 
       (increaseBalance run.lastOk))
     exact kept
   have kept := first.trans second
-  unfold SlashValidatorRun.result
-  split <;> exact kept
+  obtain ⟨writes, written⟩ := run.result_writes
+  rw [written]
+  exact kept
 
 private theorem processDepositRequest {electra : .pectra ≤ fork} {request : DepositRequest}
     (ok : Consensus.processDepositRequest state electra request = .ok after) :
@@ -322,28 +323,25 @@ private theorem processWithdrawals {capella : .shapella ≤ fork}
 private theorem processProposerSlashing {slashing : ProposerSlashing}
     (ok : Consensus.processProposerSlashing config checks state slashing = .ok after) :
     SameSyncCommittees state after := by
-  simp only [Consensus.processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := ok
+  have slashed := slashValidator_of_processProposerSlashing ok
   exact slashValidator slashed
 
 private theorem slashIfSlashable {step next : BeaconState preset fork × Bool}
     {index : ValidatorIndex} (ok : Consensus.slashIfSlashable config step index = .ok next) :
     SameSyncCommittees step.1 next.1 := by
   obtain ⟨state, slashedAny⟩ := step
-  simp only [Consensus.slashIfSlashable, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, slashed, rfl⟩ := ok
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    have slashed := run.nextOk slashable
     exact slashValidator slashed
-  · cases ok; exact .refl _
+  · exact .refl _
 
 private theorem processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (ok : Consensus.processAttesterSlashing config checks state slashing = .ok after) :
     SameSyncCommittees state after := by
-  simp only [Consensus.processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := ok
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
   exact foldlM_ok_invariant (fun step => SameSyncCommittees state step.1)
     (fun _ _ _ before ok => before.trans (slashIfSlashable ok))
     (show SameSyncCommittees state (state, false).1 from .refl state) folded
@@ -601,15 +599,6 @@ private theorem processEffectiveBalanceUpdates
   obtain ⟨_, _, _, _, _, _, set⟩ := ok
   exact setValidatorAt set
 
-private theorem passPendingDeposits {stop : PendingDeposit → Bool} {nextEpoch : Epoch}
-    {available : Gwei} :
-    ∀ {deposits : List PendingDeposit} {state : BeaconState preset fork} {processed : Gwei}
-      {count : Nat} {postponed : Array PendingDeposit} {pass},
-      Consensus.passPendingDeposits config checks stop nextEpoch available state processed count
-        postponed deposits = .ok pass → SameSyncCommittees state pass.1.state
-  := fun ok => passPendingDeposits_of SameSyncCommittees .refl (fun one two => one.trans two)
-    (fun step => applyPendingDeposit step) ok
-
 private theorem passPendingConsolidations {nextEpoch : Epoch} :
     ∀ {consolidations : List PendingConsolidation} {state : BeaconState preset fork}
       {result : BeaconState preset fork × Nat},
@@ -635,10 +624,10 @@ private theorem passPendingConsolidations {nextEpoch : Epoch} :
 private theorem processPendingDeposits {electra : .pectra ≤ fork}
     (ok : Consensus.processPendingDeposits config checks state electra = .ok after) :
     SameSyncCommittees state after := by
-  unfold Consensus.processPendingDeposits at ok
-  simp only [bind, Except.bind, pure, Except.pure] at ok
-  repeat' (split at ok <;> try cases ok)
-  all_goals exact passPendingDeposits ‹_›
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
+  -- Each deposit applied keeps the sync committees, and the writes after them touch neither.
+  exact (foldlM_ok_invariant (SameSyncCommittees state)
+    (fun _ _ _ prior step => prior.trans (applyPendingDeposit step)) (.refl _) run.applies :)
 
 private theorem processPendingConsolidations {electra : .pectra ≤ fork}
     (ok : Consensus.processPendingConsolidations state electra = .ok after) :
@@ -1089,23 +1078,16 @@ private theorem processEpoch_boundary (altair : .altair ≤ fork)
     (boundary : (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0)
     (ok : Consensus.processEpoch config checks state = .ok after) :
     after.currentSyncCommittee altair = state.nextSyncCommittee altair := by
-  have trace := processEpoch_trace ok
-  have shape : EpochStage.epochStages = (EpochStage.prefixStages ++ EpochStage.middleStages ++
-      [.participation]) ++ (.syncCommittees :: [.proposerLookahead, .ptcWindow]) := rfl
-  rw [shape] at trace
-  obtain ⟨mid, early, rest⟩ := EpochTrace.append_iff.mp trace
-  cases rest with
-  | cons update later =>
-    have first := stages_keep altair (by simp [EpochStage.prefixStages, EpochStage.middleStages])
-      early
-    have last := stages_keep altair (by simp) later
-    have edge := EpochStage.action_cases.mp update
-    simp only [EpochStage.Edge, altair, ↓reduceDIte] at edge
-    have epoch : getCurrentEpoch mid = getCurrentEpoch state := by
-      simp only [getCurrentEpoch, first.1]
-    have rotated := processSyncCommitteeUpdates_current (processSyncCommitteeUpdates_epoch edge)
-      (by rw [epoch]; exact boundary) edge
-    exact (congrFun last.2.1 altair).trans (rotated.trans (congrFun first.2.2 altair))
+  obtain ⟨mid, _, early, update, later⟩ := processEpoch_cut .syncCommittees ok
+  have first := stages_keep altair (by decide) early
+  have last := stages_keep altair (by decide) later
+  have edge := EpochStage.action_cases.mp update
+  simp only [EpochStage.Edge, altair, ↓reduceDIte] at edge
+  have epoch : getCurrentEpoch mid = getCurrentEpoch state := by
+    simp only [getCurrentEpoch, first.1]
+  have rotated := processSyncCommitteeUpdates_current (processSyncCommitteeUpdates_epoch edge)
+    (by rw [epoch]; exact boundary) edge
+  exact (congrFun last.2.1 altair).trans (rotated.trans (congrFun first.2.2 altair))
 
 /-- A slot updates committees only through the epoch transition.
 
@@ -1392,31 +1374,19 @@ theorem processEpoch_lookahead_cut (fulu : .fusaka ≤ fork)
       after.validators.data = m.validators.data ∧
       after.proposerLookahead = looked.proposerLookahead ∧ after.slot = state.slot := by
   have altair : .altair ≤ fork := Nat.le_trans (by decide) fulu
-  have trace := processEpoch_trace ok
-  have shape : EpochStage.epochStages = (EpochStage.prefixStages ++ EpochStage.middleStages ++
-      [.participation, .syncCommittees]) ++ [.proposerLookahead, .ptcWindow] := rfl
-  rw [shape] at trace
-  obtain ⟨m, early, rest⟩ := EpochTrace.append_iff.mp trace
-  have kept := stages_lookahead altair
-    (by simp [EpochStage.prefixStages, EpochStage.middleStages]) early
-  obtain _ | ⟨draw, rest⟩ := rest
-  obtain _ | ⟨window, done⟩ := rest
-  cases done
+  obtain ⟨m, _, early, draw, rest⟩ := processEpoch_cut .proposerLookahead ok
+  have kept := stages_lookahead altair (by decide) early
+  have last := stages_lookahead altair (by decide) rest
+  -- The stages after the lookahead keep the registry.
+  have registry := (EpochTrace.records (by decide) rest).1
   have drawEdge := EpochStage.action_cases.mp draw
-  have windowEdge := EpochStage.action_cases.mp window
-  have slot := windowEdge.slot_eq.trans (drawEdge.slot_eq.trans kept.1)
+  have slot := last.1.trans (drawEdge.slot_eq.trans kept.1)
   simp only [EpochStage.Edge, fulu, ↓reduceDIte] at drawEdge
   refine ⟨m, _, kept.1, kept.2, drawEdge, ?_⟩
   have shape := drawEdge
   simp only [processProposerLookahead, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at shape
   obtain ⟨_, _, _, _, rfl⟩ := shape
-  simp only [EpochStage.Edge] at windowEdge
-  split at windowEdge
-  · simp only [processPtcWindow, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at windowEdge
-    obtain ⟨_, _, _, _, rfl⟩ := windowEdge
-    exact ⟨rfl, rfl, slot⟩
-  · subst windowEdge
-    exact ⟨rfl, rfl, slot⟩
+  exact ⟨by rw [registry], last.2, slot⟩
 
 /-- Block execution leaves the proposer lookahead unchanged. -/
 theorem processBlockExecution_proposerLookahead {body : BeaconBlockBody preset fork}

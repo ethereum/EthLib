@@ -105,10 +105,10 @@ theorem duplexSimulator_fwd_run (x : SpongeState Dg E C) (s : FState Msg Dg E C)
   simp only [duplexSimulator, simulatorWith, StateT.run_mk, fwdStep, fStep]
   rcases hy : σ.edges.lookup x with _ | y
   · rcases hch : chainOf σ.chains x with _ | ⟨r, β⟩
-    · simp [SimState.recordFwd, hy, hch]
+    · simp [SimState.recordFwd_eq, hy, hch]
     · rcases hm : P.unpad (β ++ [blockTo r x]) with _ | m
-      · simp [rootedAnswerWith_of_none P _ _ hm, SimState.recordFwd, hy, hch, hm]
-      · simp [rootedAnswerWith_run_some P _ _ hm, SimState.recordFwd, hy, hch, hm]
+      · simp [rootedAnswerWith_of_none P _ _ hm, SimState.recordFwd_eq, hy, hch, hm]
+      · simp [rootedAnswerWith_run_some P _ _ hm, SimState.recordFwd_eq, hy, hch, hm]
   · simp
 
 /-- An inverse query of the simulator under the random oracles. -/
@@ -181,7 +181,7 @@ omit [SampleableType Dg] [SampleableType E] [SampleableType C] in
 theorem mem_recordFwd_edges {σ : SimState Dg E C} {x y : SpongeState Dg E C}
     {e : SpongeState Dg E C × SpongeState Dg E C} (he : e ∈ σ.edges) :
     e ∈ (σ.recordFwd x y).edges := by
-  unfold SimState.recordFwd
+  rw [SimState.recordFwd_eq]
   split
   · exact he
   · split <;> exact List.mem_cons_of_mem _ he
@@ -190,7 +190,7 @@ omit [SampleableType Dg] [SampleableType E] [SampleableType C] in
 /-- A forward query is recorded. -/
 theorem fst_mem_recordFwd (σ : SimState Dg E C) (x y : SpongeState Dg E C) :
     x ∈ (σ.recordFwd x y).edges.map Prod.fst := by
-  unfold SimState.recordFwd
+  rw [SimState.recordFwd_eq]
   split
   · next y' hy => exact List.mem_map.mpr ⟨_, mem_of_lookup_eq_some hy, rfl⟩
   · split <;> simp
@@ -229,7 +229,7 @@ theorem fDom_fwdStep {x : SpongeState Dg E C} {s : FState Msg Dg E C} (hF : FDom
       · exact fDom_fStep hF hz
     · exact fDom_fStep hF hz
 
-omit [DecidableEq Msg] [XorOp Dg] [XorOp E] in
+omit [DecidableEq Msg] in
 /-- An inverse query keeps the oracle of duplexing calls at recorded states. -/
 theorem fDom_invStep {y : SpongeState Dg E C} {s : FState Msg Dg E C} (hF : FDom s) {z}
     (hz : z ∈ support (invStep y s)) : FDom z.2 := by
@@ -324,14 +324,14 @@ theorem fwdStep_evalDistEq (x : SpongeState Dg E C) (s : FState Msg Dg E C) (hF 
       by_contra h
       exact notMem_map_fst_of_lookup_eq_none hy (hF x h)
     rcases hch : chainOf σ.chains x with _ | ⟨r, β⟩
-    · simp [fStep, hfresh, SimState.recordFwd, hy, hch, simulateQ_romImpl_liftM_run,
+    · simp [fStep, hfresh, SimState.recordFwd_eq, hy, hch, simulateQ_romImpl_liftM_run,
         Functor.map_map, projF, QueryCache.fst_cacheQuery_inr]
     · rcases hm : P.unpad (β ++ [blockTo r x]) with _ | m
-      · simp [fStep, hfresh, SimState.recordFwd, hy, hch, hm,
+      · simp [fStep, hfresh, SimState.recordFwd_eq, hy, hch, hm,
           rootedAnswer_run_none P hm, Functor.map_map, projF, QueryCache.fst_cacheQuery_inr]
       · simp only [hm, simulateQ_bind, StateT.run_bind, simulateQ_pure, StateT.run_pure]
         rw [rootedAnswer_run_some P hm, ← fst_randomOracle_inl]
-        simp [Functor.map_map, map_bind, projF, SimState.recordFwd, hy, hch]
+        simp [Functor.map_map, map_bind, projF, SimState.recordFwd_eq, hy, hch]
   · simp [projF]
 
 /-- **One step of the two worlds has one law**, with the duplexing oracle forgotten. -/

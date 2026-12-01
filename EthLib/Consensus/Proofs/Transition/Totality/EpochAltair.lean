@@ -379,17 +379,9 @@ theorem processEpoch_total_of_altair_of_lt_electra {config : Config} {checks : S
       (by rw [size]; exact syncRoom boundary)
   obtain ⟨synced, syncedOk⟩ := processSyncCommitteeUpdates_ok altair
     (by rw [currentEpochFlagged]; exact epochRoom) lookahead members drawable
-  refine ⟨synced, ?_⟩
-  have whole : epochStages = (prefixStages ++ middleStages ++ [.participation]) ++
-      [.syncCommittees, .proposerLookahead, .ptcWindow] := rfl
-  simp only [processEpoch, altair, ↓reduceDIte]
-  rw [processEpochAltair_eq_run, whole]
-  have lookaheadOk : action config checks .proposerLookahead synced = .ok synced :=
-    action_cases.mpr (by simp only [Edge, notFulu, ↓reduceDIte])
-  have windowOk : action config checks .ptcWindow synced = .ok synced :=
-    action_cases.mpr (by simp only [Edge, notGloas, ↓reduceDIte])
-  exact run_ok_iff.mpr (append_iff.mpr ⟨flagged, readyTrace,
-    .cons (action_cases.mpr (by simp only [Edge, altair, ↓reduceDIte]; exact syncedOk))
-      (.cons lookaheadOk (.cons windowOk .nil))⟩)
+  -- Before Fulu, the stages after the update of the sync committees keep the state.
+  exact ⟨synced, processEpoch_of_cut (stage := .syncCommittees) readyTrace
+    (action_cases.mpr (by simp only [Edge, altair, ↓reduceDIte]; exact syncedOk))
+    (EpochTrace.of_lt_startsAt (Nat.lt_of_not_le notFulu) (by decide))⟩
 
 end EthLib.Consensus

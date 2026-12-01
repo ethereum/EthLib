@@ -27,6 +27,7 @@ inductive EpochStage where
   | pendingDeposits | pendingConsolidations | payments | effectiveBalances
   | slashingsReset | randaoReset | history | participation | syncCommittees
   | proposerLookahead | ptcWindow
+  deriving DecidableEq
 
 namespace EpochStage
 
@@ -45,6 +46,30 @@ def tailStages : List EpochStage :=
 
 /-- The complete fixed epoch schedule. -/
 def epochStages : List EpochStage := prefixStages ++ middleStages ++ tailStages
+
+/-- The stages of the schedule before a stage, in order. -/
+def stagesBefore (stage : EpochStage) : List EpochStage :=
+  epochStages.takeWhile (· != stage)
+
+/-- The stages of the schedule after a stage, in order. -/
+def stagesAfter (stage : EpochStage) : List EpochStage :=
+  (epochStages.dropWhile (· != stage)).drop 1
+
+/-- The stages of the schedule after a first stage and before a last stage, in order.
+
+They are every later stage when the last stage does not follow the first. -/
+def stagesBetween (first last : EpochStage) : List EpochStage :=
+  (stagesAfter first).takeWhile (· != last)
+
+/-- The schedule is the stages before a stage, then that stage, then the stages after it. -/
+theorem epochStages_eq_cut (stage : EpochStage) :
+    epochStages = stagesBefore stage ++ stage :: stagesAfter stage := by
+  cases stage <;> rfl
+
+/-- The stages after a stage are the stages up to a later stage, that stage, and the rest. -/
+theorem stagesAfter_eq_cut {first last : EpochStage} (later : last ∈ stagesAfter first) :
+    stagesAfter first = stagesBetween first last ++ last :: stagesAfter last := by
+  cases first <;> cases last <;> first | rfl | exact absurd later (by decide)
 
 /-- One epoch operation, with an identity at forks where it is absent. -/
 def action (config : Config) (checks : SignatureChecks) (stage : EpochStage)
@@ -118,6 +143,29 @@ def Edge (config : Config) (checks : SignatureChecks) (stage : EpochStage)
   | .ptcWindow =>
     if h : .glamsterdam ≤ fork then processPtcWindow s h = .ok t else s = t
 
+/-- The lower fork bound of a stage, before which the stage keeps the state.
+
+A stage with no lower fork bound starts at the first fork.
+
+A stage can stop at a later fork, as the reset of the deposit votes stops at Heze. -/
+def startsAt : EpochStage → Fork
+  | .justification | .rewards | .registry | .slashings | .eth1Reset | .effectiveBalances
+  | .slashingsReset | .randaoReset | .history | .participation => .frontier
+  | .inactivity | .syncCommittees => .altair
+  | .pendingDeposits | .pendingConsolidations => .pectra
+  | .proposerLookahead => .fusaka
+  | .payments | .ptcWindow => .glamsterdam
+
+/-- Before the fork at which it starts, a stage keeps the state. -/
+theorem action_of_lt_startsAt {config : Config} {checks : SignatureChecks} {stage : EpochStage}
+    (early : fork < stage.startsAt) (state : BeaconState preset fork) :
+    action config checks stage state = .ok state := by
+  have off : ¬ stage.startsAt ≤ fork := Nat.not_le_of_lt early
+  cases stage <;> simp only [startsAt] at early off
+  all_goals first
+    | exact absurd early (Nat.not_lt_zero _)
+    | simp only [action, off, ↓reduceDIte, pure, Except.pure]
+
 /-- Remove accessor lifting and resolve each stage's fork guard. -/
 theorem action_cases {config : Config} {checks : SignatureChecks} {stage : EpochStage}
     {s t : BeaconState preset fork} :
@@ -185,6 +233,40 @@ theorem transport (R : σ → σ → Prop) (refl : ∀ a, R a a)
       ⟨fun j h => held.1 j (List.mem_cons_of_mem k h),
         trans held.2 (step k (held.1 k List.mem_cons_self) a b eq)⟩) |>.2
 
+/-- A trace whose stages all keep the state ends where it starts. -/
+theorem eq_of_forall_ok_self (keeps : ∀ k ∈ ks, ∀ a, action k a = .ok a)
+    (trace : EpochTrace action ks s t) : t = s :=
+  trace.transport (fun a b => b = a) (fun _ => rfl) (fun one two => two.trans one)
+    fun k member a _ step => (Except.ok.inj ((keeps k member a).symm.trans step)).symm
+
+/-- A schedule whose stages all keep the state has a trace from each state to itself. -/
+theorem of_forall_ok_self (keeps : ∀ k ∈ ks, ∀ a, action k a = .ok a) :
+    EpochTrace action ks s s := by
+  induction ks with
+  | nil => exact .nil
+  | cons k ks ih =>
+    exact .cons (keeps k List.mem_cons_self s)
+      (ih fun j member => keeps j (List.mem_cons_of_mem _ member))
+
+/-- A trace of some stages, then one more stage, is a trace of all of them. -/
+theorem snoc {k : EpochStage} {u : σ} (head : EpochTrace action ks s t)
+    (step : action k t = .ok u) : EpochTrace action (ks ++ [k]) s u := by
+  induction head with
+  | nil => exact .cons step .nil
+  | cons first _ ih => exact .cons first (ih step)
+
+/-- A trace of a schedule with one stage in it names the states before and after that stage. -/
+theorem cut {k : EpochStage} :
+    EpochTrace action (xs ++ k :: ys) s t ↔
+      ∃ a b, EpochTrace action xs s a ∧ action k a = .ok b ∧ EpochTrace action ys b t := by
+  rw [append_iff]
+  constructor
+  · rintro ⟨a, head, rest⟩
+    cases rest with
+    | cons step tail => exact ⟨a, _, head, step, tail⟩
+  · rintro ⟨a, b, head, step, tail⟩
+    exact ⟨a, head, .cons step tail⟩
+
 end EpochTrace
 
 open EpochStage EpochTrace
@@ -223,13 +305,19 @@ theorem processEpochAltair_eq_run (config : Config) (checks : SignatureChecks)
     simp [processEpochAltair, processPendingBalances, run, epochStages, prefixStages,
       middleStages, tailStages, List.foldlM_cons, action, altair, electra, capella, bind_assoc]
 
+/-- From Altair, the epoch transition is the one of Altair and later forks. -/
+theorem processEpoch_of_altair {config : Config} {checks : SignatureChecks}
+    {state : BeaconState preset fork} (altair : .altair ≤ fork) :
+    processEpoch config checks state = processEpochAltair config checks state altair := by
+  simp only [processEpoch, altair, ↓reduceDIte]
+
 /-- The schedule computes the epoch transition at every fork, with the same error results. -/
 theorem processEpoch_eq_run (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) :
     processEpoch config checks state = run (action config checks) epochStages state := by
   by_cases altair : Fork.altair ≤ fork
-  · simpa only [processEpoch, altair, ↓reduceDIte] using
-      processEpochAltair_eq_run config checks state altair
+  · rw [processEpoch_of_altair altair]
+    exact processEpochAltair_eq_run config checks state altair
   · have electra : ¬ Fork.pectra ≤ fork :=
       fun h => altair (Nat.le_trans (by decide) h)
     have gloas : ¬ Fork.glamsterdam ≤ fork :=
@@ -248,6 +336,57 @@ theorem processEpoch_trace {config : Config} {checks : SignatureChecks}
     (computed : processEpoch config checks state = .ok after) :
     EpochTrace (action config checks) epochStages state after :=
   run_ok_iff.mp ((processEpoch_eq_run config checks state).symm.trans computed)
+
+/-- The stages before the builder payments are the first eight stages of the schedule. -/
+theorem stagesBefore_payments : stagesBefore .payments = prefixStages := rfl
+
+/-- Before a fork, a trace of stages that all start at that fork or later ends where it starts. -/
+theorem EpochTrace.eq_of_lt_startsAt {config : Config} {checks : SignatureChecks}
+    {stages : List EpochStage} {state after : BeaconState preset fork} {first : Fork}
+    (early : fork < first) (late : ∀ stage ∈ stages, first ≤ stage.startsAt)
+    (trace : EpochTrace (action config checks) stages state after) : after = state :=
+  trace.eq_of_forall_ok_self fun stage member =>
+    action_of_lt_startsAt (Nat.lt_of_lt_of_le early (late stage member))
+
+/-- Before a fork, stages that start at that fork or later have a trace that keeps the state. -/
+theorem EpochTrace.of_lt_startsAt {config : Config} {checks : SignatureChecks}
+    {stages : List EpochStage} {state : BeaconState preset fork} {first : Fork}
+    (early : fork < first) (late : ∀ stage ∈ stages, first ≤ stage.startsAt) :
+    EpochTrace (action config checks) stages state state :=
+  EpochTrace.of_forall_ok_self fun stage member =>
+    action_of_lt_startsAt (Nat.lt_of_lt_of_le early (late stage member))
+
+/-- A successful epoch runs the stages before a stage, that stage, then the stages after it. -/
+theorem processEpoch_cut {config : Config} {checks : SignatureChecks}
+    {state after : BeaconState preset fork} (stage : EpochStage)
+    (computed : processEpoch config checks state = .ok after) :
+    ∃ before next, EpochTrace (action config checks) (stagesBefore stage) state before ∧
+      action config checks stage before = .ok next ∧
+      EpochTrace (action config checks) (stagesAfter stage) next after := by
+  have trace := processEpoch_trace computed
+  rw [epochStages_eq_cut stage] at trace
+  exact EpochTrace.cut.mp trace
+
+/-- A trace of the stages after a stage cuts at a later stage. -/
+theorem EpochTrace.cut_after {config : Config} {checks : SignatureChecks}
+    {first last : EpochStage} {state after : BeaconState preset fork}
+    (later : last ∈ stagesAfter first)
+    (trace : EpochTrace (action config checks) (stagesAfter first) state after) :
+    ∃ before next, EpochTrace (action config checks) (stagesBetween first last) state before ∧
+      action config checks last before = .ok next ∧
+      EpochTrace (action config checks) (stagesAfter last) next after := by
+  rw [stagesAfter_eq_cut later] at trace
+  exact EpochTrace.cut.mp trace
+
+/-- The stages before a stage, that stage and the stages after it make a successful epoch. -/
+theorem processEpoch_of_cut {config : Config} {checks : SignatureChecks}
+    {state before next after : BeaconState preset fork} {stage : EpochStage}
+    (head : EpochTrace (action config checks) (stagesBefore stage) state before)
+    (step : action config checks stage before = .ok next)
+    (tail : EpochTrace (action config checks) (stagesAfter stage) next after) :
+    processEpoch config checks state = .ok after := by
+  rw [processEpoch_eq_run, run_ok_iff, epochStages_eq_cut stage]
+  exact EpochTrace.cut.mpr ⟨before, next, head, step, tail⟩
 
 /-- The six stages of an epoch before the pending deposits, with the state after each one.
 
@@ -360,6 +499,87 @@ theorem EpochTrace.through_effectiveBalances {config : Config} {checks : Signatu
   obtain _ | ⟨updatedOk, trace⟩ := trace
   exact ⟨_, _, _, _, _, _, _, _, _, _, justifiedOk, scoredOk, rewardedOk, registeredOk,
     slashedOk, resetOk, depositedOk, consolidatedOk, settledOk, updatedOk, trace⟩
+
+/-- The stages of an epoch from one state to another, cut after the builder payments.
+
+It names the state after each of the first nine stages, with the equation of each stage.
+
+Then come the stages between the payments and the effective balance updates, as a trace.
+
+That update and a trace of the stages after it follow. -/
+structure EpochPaymentsRun (config : Config) (checks : SignatureChecks)
+    (state after : BeaconState preset fork) where
+  /-- The state after justification and finalization. -/
+  justified : BeaconState preset fork
+  /-- Justification and finalization lead from the first state to the state after them. -/
+  justifiedOk : action config checks .justification state = .ok justified
+  /-- The state after the inactivity score updates. -/
+  scored : BeaconState preset fork
+  /-- The inactivity score updates lead from the state after justification. -/
+  scoredOk : action config checks .inactivity justified = .ok scored
+  /-- The state after the rewards and penalties. -/
+  rewarded : BeaconState preset fork
+  /-- The rewards and penalties lead from the state after the scores. -/
+  rewardedOk : action config checks .rewards scored = .ok rewarded
+  /-- The state after the registry updates. -/
+  registered : BeaconState preset fork
+  /-- The registry updates lead from the state after the rewards. -/
+  registeredOk : action config checks .registry rewarded = .ok registered
+  /-- The state after the slashings. -/
+  slashed : BeaconState preset fork
+  /-- The slashings lead from the state after the registry updates. -/
+  slashedOk : action config checks .slashings registered = .ok slashed
+  /-- The state after the reset of the votes on the deposit contract. -/
+  reset : BeaconState preset fork
+  /-- The reset of the votes leads from the state after the slashings. -/
+  resetOk : action config checks .eth1Reset slashed = .ok reset
+  /-- The state after the pending deposits. -/
+  deposited : BeaconState preset fork
+  /-- The pending deposits lead from the state after the reset. -/
+  depositedOk : action config checks .pendingDeposits reset = .ok deposited
+  /-- The state after the pending consolidations. -/
+  consolidated : BeaconState preset fork
+  /-- The pending consolidations lead from the state after the deposits. -/
+  consolidatedOk : action config checks .pendingConsolidations deposited = .ok consolidated
+  /-- The state after the builder payments. -/
+  paid : BeaconState preset fork
+  /-- The builder payments lead from the state after the consolidations. -/
+  paidOk : action config checks .payments consolidated = .ok paid
+  /-- The state before the effective balance updates. -/
+  settled : BeaconState preset fork
+  /-- A trace of the stages between the payments and the effective balance updates. -/
+  settledOk : EpochTrace (action config checks) (stagesBetween .payments .effectiveBalances) paid
+    settled
+  /-- The state after the effective balance updates. -/
+  updated : BeaconState preset fork
+  /-- The effective balance updates lead from the state before them. -/
+  updatedOk : action config checks .effectiveBalances settled = .ok updated
+  /-- A trace of the stages after the effective balance updates, to the last state. -/
+  laterOk : EpochTrace (action config checks) (stagesAfter .effectiveBalances) updated after
+
+/-- A trace of the whole schedule cuts after the builder payments. -/
+theorem EpochTrace.through_payments {config : Config} {checks : SignatureChecks}
+    {state after : BeaconState preset fork}
+    (trace : EpochTrace (action config checks) epochStages state after) :
+    Nonempty (EpochPaymentsRun config checks state after) := by
+  rw [epochStages_eq_cut .payments] at trace
+  obtain ⟨consolidated, paid, head, paidOk, tail⟩ := EpochTrace.cut.mp trace
+  obtain ⟨settled, updated, between, updatedOk, tail⟩ :=
+    tail.cut_after (last := .effectiveBalances) (by decide)
+  -- The stages before the payments are the first eight stages of the schedule.
+  change EpochTrace _ [.justification, .inactivity, .rewards, .registry, .slashings, .eth1Reset,
+    .pendingDeposits, .pendingConsolidations] _ _ at head
+  obtain _ | ⟨justifiedOk, head⟩ := head
+  obtain _ | ⟨scoredOk, head⟩ := head
+  obtain _ | ⟨rewardedOk, head⟩ := head
+  obtain _ | ⟨registeredOk, head⟩ := head
+  obtain _ | ⟨slashedOk, head⟩ := head
+  obtain _ | ⟨resetOk, head⟩ := head
+  obtain _ | ⟨depositedOk, head⟩ := head
+  obtain _ | ⟨consolidatedOk, head⟩ := head
+  cases head
+  exact ⟨⟨_, justifiedOk, _, scoredOk, _, rewardedOk, _, registeredOk, _, slashedOk, _, resetOk,
+    _, depositedOk, _, consolidatedOk, paid, paidOk, settled, between, updated, updatedOk, tail⟩⟩
 
 /-- An epoch splits at its registry updates.
 

@@ -71,13 +71,9 @@ theorem goodAt_onBlock {block block' : BlockState}
 theorem keepsAt_foldlM_createEther (hyp : CodeHyp code) {β : Type} (f : β → Address)
     (g : β → U256) : ∀ {l : List β} {tx tx' : TransactionState},
       l.foldlM (fun tx b => tx.createEther fork (f b) (g b)) tx = .ok tx' →
-      KeepsAt address code tx tx'
-  | [], _, _, h => by
-    cases h
-    exact .refl _
-  | _ :: _, _, _, h => by
-    obtain ⟨mid, hmid, h⟩ := bind_ok_iff.mp h
-    exact (keepsAt_createEther hyp hmid).trans (keepsAt_foldlM_createEther hyp f g h)
+      KeepsAt address code tx tx' :=
+  fun {_ _ _} => foldlM_ok_rel (KeepsAt address code) KeepsAt.refl KeepsAt.trans
+    (fun _ _ _ h => keepsAt_createEther hyp h)
 
 /-- The rewards of a block keep the account that holds `code`. -/
 theorem keepsAt_payRewards (hyp : CodeHyp code) {tx tx' : TransactionState} {coinbase : Address}
