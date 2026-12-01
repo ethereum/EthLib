@@ -883,6 +883,10 @@ The bytes are read a lane at a time, and the digest's lanes are written back as 
 @[inline] def keccak256Lanes (lanes : Array UInt64) : Lanes4 :=
   Id.run (keccak256LanesWith (fun S => pure (keccakF S)) lanes)
 
+/-- Keccak-256 of a byte string, `KECCAK[512](N, 256)` of FIPS 202 §5.2, as four lanes. -/
+@[inline] def keccak256ToLanes (msg : ByteArray) : Lanes4 :=
+  Id.run (keccak256ToLanesWith (fun S => pure (keccakF S)) msg)
+
 /-- Keccak-256 of a byte string, `KECCAK[512](N, 256)` of FIPS 202 §5.2.
 
 The bytes are read a lane at a time, and the digest's lanes are written back as bytes. -/
