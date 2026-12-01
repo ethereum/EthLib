@@ -401,6 +401,6 @@ theorem Store.computePulledUpTip_unrealizedJustification {store pulledStore : St
   rw [(processSlots_checkpoints_eq_of_justification window (Base.mapError_ok_iff.mp weighed)
     start advanced).1]
   split at pulled <;> simp only [pure, Except.pure, Except.ok.injEq] at pulled <;> subst pulled <;>
-    simp only [updateCheckpoints, updateUnrealizedCheckpoints] <;> split_ifs <;> simp
+    simp
 
 end EthLib.Consensus

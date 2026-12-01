@@ -142,13 +142,38 @@ theorem blockState_ok_iff {root : Root} {state : BeaconState preset fork} :
   cases store.blockStates[root]? <;>
     simp [throw, throwThe, MonadExceptOf.throw, pure, Except.pure]
 
+/-- Replacing the checkpoints is the store with each one taken when its epoch is greater.
+
+Every other field of the store stays. -/
+theorem updateCheckpoints_eq (s : Store preset fork) (j f : Checkpoint) :
+    s.updateCheckpoints j f = { s with
+      justifiedCheckpoint :=
+        if s.justifiedCheckpoint.epoch < j.epoch then j else s.justifiedCheckpoint
+      finalizedCheckpoint :=
+        if s.finalizedCheckpoint.epoch < f.epoch then f else s.finalizedCheckpoint } := by
+  unfold Store.updateCheckpoints
+  split <;> dsimp only <;> split <;> simp_all
+
+/-- Replacing the unrealized checkpoints is the store with each one taken when its epoch is greater.
+
+Every other field of the store stays. -/
+theorem updateUnrealizedCheckpoints_eq (s : Store preset fork) (j f : Checkpoint) :
+    s.updateUnrealizedCheckpoints j f = { s with
+      unrealizedJustifiedCheckpoint :=
+        if s.unrealizedJustifiedCheckpoint.epoch < j.epoch then j
+        else s.unrealizedJustifiedCheckpoint
+      unrealizedFinalizedCheckpoint :=
+        if s.unrealizedFinalizedCheckpoint.epoch < f.epoch then f
+        else s.unrealizedFinalizedCheckpoint } := by
+  unfold Store.updateUnrealizedCheckpoints
+  split <;> dsimp only <;> split <;> simp_all
+
 /-- Replacing the checkpoints keeps each, or moves it to one at a greater epoch. -/
 theorem updateCheckpoints_checkpointsAdvance (justified finalized : Checkpoint) :
     store.CheckpointsAdvance (store.updateCheckpoints justified finalized) := by
-  unfold updateCheckpoints CheckpointsAdvance CheckpointAdvances
-  by_cases j : store.justifiedCheckpoint.epoch < justified.epoch <;>
-    by_cases f : store.finalizedCheckpoint.epoch < finalized.epoch <;>
-    simp [j, f]
+  rw [updateCheckpoints_eq]
+  -- Each checkpoint advances by its own comparison.
+  refine ⟨?_, ?_⟩ <;> dsimp only [CheckpointAdvances] <;> split <;> simp_all
 
 /-- Two stores with the same checkpoints advance from one to the other. -/
 theorem CheckpointsAdvance.of_eq {a b : Store preset fork}
@@ -158,85 +183,61 @@ theorem CheckpointsAdvance.of_eq {a b : Store preset fork}
 
 @[simp] theorem updateCheckpoints_blocks (justified finalized : Checkpoint) :
     (store.updateCheckpoints justified finalized).blocks = store.blocks := by
-  unfold updateCheckpoints
-  by_cases j : store.justifiedCheckpoint.epoch < justified.epoch <;>
-    by_cases f : store.finalizedCheckpoint.epoch < finalized.epoch <;> simp [j, f]
+  rw [updateCheckpoints_eq]
 
 @[simp] theorem updateCheckpoints_blockStates (justified finalized : Checkpoint) :
     (store.updateCheckpoints justified finalized).blockStates = store.blockStates := by
-  unfold updateCheckpoints
-  by_cases j : store.justifiedCheckpoint.epoch < justified.epoch <;>
-    by_cases f : store.finalizedCheckpoint.epoch < finalized.epoch <;> simp [j, f]
+  rw [updateCheckpoints_eq]
 
 /-- Moving the checkpoints keeps the unrealized justifications. -/
 @[simp] theorem updateCheckpoints_unrealizedJustifications (justified finalized : Checkpoint) :
     (store.updateCheckpoints justified finalized).unrealizedJustifications =
       store.unrealizedJustifications := by
-  unfold Store.updateCheckpoints
-  by_cases j : store.justifiedCheckpoint.epoch < justified.epoch <;>
-    by_cases f : store.finalizedCheckpoint.epoch < finalized.epoch <;> simp [j, f]
+  rw [updateCheckpoints_eq]
 
 /-- Moving the unrealized checkpoints keeps the unrealized justifications. -/
 @[simp] theorem updateUnrealizedCheckpoints_unrealizedJustifications
     (justified finalized : Checkpoint) :
     (store.updateUnrealizedCheckpoints justified finalized).unrealizedJustifications =
       store.unrealizedJustifications := by
-  unfold Store.updateUnrealizedCheckpoints
-  by_cases j : store.unrealizedJustifiedCheckpoint.epoch < justified.epoch <;>
-    by_cases f : store.unrealizedFinalizedCheckpoint.epoch < finalized.epoch <;> simp [j, f]
+  rw [updateUnrealizedCheckpoints_eq]
 
 @[simp] theorem updateUnrealizedCheckpoints_justifiedCheckpoint (justified finalized : Checkpoint) :
     (store.updateUnrealizedCheckpoints justified finalized).justifiedCheckpoint =
       store.justifiedCheckpoint := by
-  unfold updateUnrealizedCheckpoints
-  by_cases j : store.unrealizedJustifiedCheckpoint.epoch < justified.epoch <;>
-    by_cases f : store.unrealizedFinalizedCheckpoint.epoch < finalized.epoch <;> simp [j, f]
+  rw [updateUnrealizedCheckpoints_eq]
 
 @[simp] theorem updateUnrealizedCheckpoints_finalizedCheckpoint (justified finalized : Checkpoint) :
     (store.updateUnrealizedCheckpoints justified finalized).finalizedCheckpoint =
       store.finalizedCheckpoint := by
-  unfold updateUnrealizedCheckpoints
-  by_cases j : store.unrealizedJustifiedCheckpoint.epoch < justified.epoch <;>
-    by_cases f : store.unrealizedFinalizedCheckpoint.epoch < finalized.epoch <;> simp [j, f]
+  rw [updateUnrealizedCheckpoints_eq]
 
 @[simp] theorem updateUnrealizedCheckpoints_blocks (justified finalized : Checkpoint) :
     (store.updateUnrealizedCheckpoints justified finalized).blocks = store.blocks := by
-  unfold updateUnrealizedCheckpoints
-  by_cases j : store.unrealizedJustifiedCheckpoint.epoch < justified.epoch <;>
-    by_cases f : store.unrealizedFinalizedCheckpoint.epoch < finalized.epoch <;> simp [j, f]
+  rw [updateUnrealizedCheckpoints_eq]
 
 @[simp] theorem updateUnrealizedCheckpoints_blockStates (justified finalized : Checkpoint) :
     (store.updateUnrealizedCheckpoints justified finalized).blockStates = store.blockStates := by
-  unfold updateUnrealizedCheckpoints
-  by_cases j : store.unrealizedJustifiedCheckpoint.epoch < justified.epoch <;>
-    by_cases f : store.unrealizedFinalizedCheckpoint.epoch < finalized.epoch <;> simp [j, f]
+  rw [updateUnrealizedCheckpoints_eq]
 
 /-- Updating the unrealized checkpoints keeps the time. -/
 @[simp] theorem updateUnrealizedCheckpoints_timeMs (justified finalized : Checkpoint) :
     (store.updateUnrealizedCheckpoints justified finalized).timeMs = store.timeMs := by
-  unfold updateUnrealizedCheckpoints
-  by_cases j : store.unrealizedJustifiedCheckpoint.epoch < justified.epoch <;>
-    by_cases f : store.unrealizedFinalizedCheckpoint.epoch < finalized.epoch <;> simp [j, f]
+  rw [updateUnrealizedCheckpoints_eq]
 
 /-- Updating the unrealized checkpoints keeps the time of genesis. -/
 @[simp] theorem updateUnrealizedCheckpoints_genesisTimeMs (justified finalized : Checkpoint) :
     (store.updateUnrealizedCheckpoints justified finalized).genesisTimeMs =
       store.genesisTimeMs := by
-  unfold updateUnrealizedCheckpoints
-  by_cases j : store.unrealizedJustifiedCheckpoint.epoch < justified.epoch <;>
-    by_cases f : store.unrealizedFinalizedCheckpoint.epoch < finalized.epoch <;> simp [j, f]
+  rw [updateUnrealizedCheckpoints_eq]
 
 @[simp] theorem updateCheckpoints_timeMs (justified finalized : Checkpoint) :
     (store.updateCheckpoints justified finalized).timeMs = store.timeMs := by
-  unfold updateCheckpoints
-  by_cases j : store.justifiedCheckpoint.epoch < justified.epoch <;>
-    by_cases f : store.finalizedCheckpoint.epoch < finalized.epoch <;> simp [j, f]
+  rw [updateCheckpoints_eq]
 
 @[simp] theorem updateCheckpoints_genesisTimeMs (justified finalized : Checkpoint) :
     (store.updateCheckpoints justified finalized).genesisTimeMs = store.genesisTimeMs := by
-  unfold updateCheckpoints
-  by_cases j : store.justifiedCheckpoint.epoch < justified.epoch <;>
-    by_cases f : store.finalizedCheckpoint.epoch < finalized.epoch <;> simp [j, f]
+  rw [updateCheckpoints_eq]
 
 /-- Two stores with one clock: the same time and the same time of genesis. -/
 def SameClock (store after : Store preset fork) : Prop :=
@@ -316,18 +317,10 @@ theorem computePulledUpTip_frame {root : Root} {after : Store preset fork}
   · refine ⟨(CheckpointsAdvance.of_eq (by simp) (by simp)).trans
         (updateCheckpoints_checkpointsAdvance _ _), by simp, by simp, ⟨by simp, by simp⟩, state,
       counted, origin.1, origin.2, _, .inr rfl, ?_⟩
-    by_cases a :
-        store.unrealizedJustifiedCheckpoint.epoch < counted.currentJustifiedCheckpoint.epoch <;>
-      by_cases b : store.unrealizedFinalizedCheckpoint.epoch < counted.finalizedCheckpoint.epoch <;>
-      by_cases c : store.justifiedCheckpoint.epoch < counted.currentJustifiedCheckpoint.epoch <;>
-      by_cases d : store.finalizedCheckpoint.epoch < counted.finalizedCheckpoint.epoch <;>
-      simp [SameCheckpoints, updateCheckpoints, updateUnrealizedCheckpoints, a, b, c, d]
+    simp [SameCheckpoints, updateCheckpoints_eq, updateUnrealizedCheckpoints_eq]
   · refine ⟨CheckpointsAdvance.of_eq (by simp) (by simp), by simp, by simp,
       ⟨by simp, by simp⟩, state, counted, origin.1, origin.2, _, .inl rfl, ?_⟩
-    by_cases a :
-        store.unrealizedJustifiedCheckpoint.epoch < counted.currentJustifiedCheckpoint.epoch <;>
-      by_cases b : store.unrealizedFinalizedCheckpoint.epoch < counted.finalizedCheckpoint.epoch <;>
-      simp [SameCheckpoints, updateUnrealizedCheckpoints, a, b]
+    simp [SameCheckpoints, updateUnrealizedCheckpoints_eq]
 
 /-- A tick within a slot sets the clock to its time, keeps the blocks and lowers no epoch.
 
@@ -354,11 +347,7 @@ theorem onTickPerSlot_frame {timeMs : UInt64} {after : Store preset fork}
         refine ⟨by simp, by simp, ?_, by simp, by simp, _, .inr rfl, ?_⟩
         · exact (CheckpointsAdvance.of_eq (by rfl) (by rfl)).trans
             (updateCheckpoints_checkpointsAdvance _ _)
-        · by_cases a :
-              store.justifiedCheckpoint.epoch < store.unrealizedJustifiedCheckpoint.epoch <;>
-            by_cases b :
-              store.finalizedCheckpoint.epoch < store.unrealizedFinalizedCheckpoint.epoch <;>
-            simp [SameCheckpoints, updateCheckpoints, a, b]
+        · simp [SameCheckpoints, updateCheckpoints_eq]
       · simp only [pure, Except.pure, Except.ok.injEq] at ticked
         subst ticked
         exact ⟨rfl, rfl, CheckpointsAdvance.of_eq (by rfl) (by rfl), rfl, rfl, _, .inl rfl,
