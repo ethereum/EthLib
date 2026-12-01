@@ -456,17 +456,6 @@ theorem frame_slashings (state : BeaconState preset fork) (slashings : RootedVec
     MutatorFrame state { state with slashings } :=
   ⟨EpochFrame.of_validators ⟨rfl, rfl⟩, .of_eq rfl rfl⟩
 
-/-- The last step of a slashing, which from Gloas cancels builder payments, keeps the frame. -/
-theorem frame_slashValidatorLast {last : BeaconState preset fork} {index : ValidatorIndex}
-    (done : (pure (if gloas : .glamsterdam ≤ fork then cancelProposerPayments last gloas index
-      else last) : Except AccessorError (BeaconState preset fork)) = .ok after) :
-    MutatorFrame last after := by
-  simp only [pure, Except.pure, Except.ok.injEq] at done
-  subst done
-  split
-  · exact ⟨EpochFrame.of_validators ⟨rfl, rfl⟩, .of_eq rfl rfl⟩
-  · exact MutatorFrame.refl _
-
 /-- Slashing a validator only delays its withdrawal. -/
 theorem frame_slashValidator {slashedIndex : ValidatorIndex}
     {whistleblowerIndex : Option ValidatorIndex}

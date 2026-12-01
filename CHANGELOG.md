@@ -1512,16 +1512,19 @@ Not yet released.
   A check in the attester slashing breaks 1, the proof that still reads its body, against 36 before.
 
 - In Lean, `SlashValidatorRun.result_writes` (`Consensus/Proofs/Mutators.lean`) states what the result of a successful slashing keeps of the last state of its run.
-  The result is that state with the fields of a write-set, `SlashValidatorWrites`, replaced by `SlashValidatorWrites.apply`.
+  The result is `SlashValidatorWrites.apply` of a write-set, `SlashValidatorWrites`, to that state: the fields of the write-set take its values.
   From Gloas the write-set holds the pending builder payments, which EIP-7732 cancels for the blocks of the slashed validator.
   `SlashValidatorRun.result_eq_last_of_lt_gloas` states that before Gloas the result is that last state.
-  32 proofs outside the proof files of `slashValidator` that read `SlashValidatorRun.result` through its definition now cite these theorems ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  32 proofs outside the proof files of `slashValidator`, `Mutators.lean`, `Transition/Block.lean` and `Transition/Totality/SlashValidator.lean` under `Consensus/Proofs`, that read `SlashValidatorRun.result` through its definition now cite these theorems ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
   Among them, `slashValidator_eq_cancelProposerPayments` keeps its statement and is now proved from `SlashValidatorRun.result_writes` and `slashValidator_payments`.
   In an experiment, a fork adds at the end of `slashValidator` a step that writes the historical roots, and the write-set gains that field.
-  It then breaks 3 proofs outside the proof files of `slashValidator`, against 34 before.
+  It then breaks 3 proofs outside those files, against 34 before.
   No existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, `frame_slashValidatorLast` (`Consensus/Proofs/Transition/Invariants.lean`) is removed, since it had no caller left.
+  A proof of the frame of the last step of a slashing cites `SlashValidatorRun.result_writes` instead.
 
 - In Lean, proofs that unfold `intrinsicGas`, `baseCost`, `dataCost`, `createCost` or `accessListCost` to their old formulas, by `rfl`, `unfold` or `simp`, now rewrite with `intrinsicGas_eq`, `baseCost_eq`, `dataCost_eq`, `createCost_eq` or `accessListCost_eq_sum` from `EthLib.Execution.Proofs.Transactions.Validity`.
 
