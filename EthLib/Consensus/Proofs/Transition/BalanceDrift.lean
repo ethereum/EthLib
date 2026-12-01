@@ -414,8 +414,9 @@ theorem effectiveKept_slash {f : Fork} {s t : BeaconState preset f}
   have total := effectiveKept_trans first middle
     (Nat.le_trans (frame_initiateValidatorExit run.exitedOk).registryGrows
       (Nat.le_of_eq (sameSizes_setValidator run.markedOk).1.symm))
-  unfold SlashValidatorRun.result
-  split <;> exact total
+  obtain ⟨writes, written⟩ := run.result_writes
+  rw [written]
+  exact total
 
 theorem effectiveKept_fold {f : Fork} {s t : BeaconState preset f}
     {α ε : Type} {step : BeaconState preset f → α → Except ε _} {xs : List α}

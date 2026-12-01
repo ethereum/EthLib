@@ -329,9 +329,9 @@ private theorem slashedBalanceSum_slash {a b : BeaconState preset fork} {i : Val
         ((increaseBalance_validators run.raisedOk).trans lowerValidators)
     have written : run.last.slashings = run.slashings :=
       (same_increase run.lastOk).trans ((same_increase run.raisedOk).trans lowerSlashings)
-    subst done
-    unfold SlashValidatorRun.result
-    split <;> exact ⟨validators, written⟩
+    obtain ⟨writes, rewritten⟩ := run.result_writes
+    rw [done, rewritten]
+    exact ⟨validators, written⟩
   have earlier : run.marked.slashings = a.slashings :=
     (same_setValidator run.markedOk).trans (slashings_initiateValidatorExit run.exitedOk)
   -- The slashed balances rise by the effective balance of the validator.

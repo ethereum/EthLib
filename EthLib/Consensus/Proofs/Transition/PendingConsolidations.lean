@@ -176,8 +176,9 @@ private theorem slash {i : ValidatorIndex} {whistleblower : Option ValidatorInde
     (show QueueKept run.marked { run.marked with slashings := run.slashings } from rfl).trans
       ((decrease run.loweredOk).trans ((increase run.raisedOk).trans (increase run.lastOk)))
   apply (first.trans second).trans
-  unfold SlashValidatorRun.result
-  split <;> rfl
+  obtain ⟨writes, written⟩ := run.result_writes
+  rw [written]
+  rfl
 
 private theorem proposer {slashing : ProposerSlashing}
     (ok : processProposerSlashing config checks state slashing = .ok after) :
@@ -654,8 +655,9 @@ private theorem slash {i : ValidatorIndex} {whistleblower : Option ValidatorInde
     (ok : slashValidator config state i whistleblower = .ok after) :
     WithdrawalKept state after := by
   obtain ⟨run, done⟩ := slashValidator_ok ok
-  have same := (slashValidator_last (last := run.last) (after := after) (index := i)
-    (by subst done; rfl)).1.trans ((increaseBalance_validators run.lastOk).trans
+  obtain ⟨writes, written⟩ := run.result_writes
+  have kept : after.validators = run.last.validators := by rw [done, written]
+  have same := kept.trans ((increaseBalance_validators run.lastOk).trans
     ((increaseBalance_validators run.raisedOk).trans (decreaseBalance_validators run.loweredOk)))
   exact (exit run.exitedOk).trans
     ((set run.validatorOk run.markedOk (fun _ => ⟨by

@@ -407,6 +407,39 @@ theorem slashValidator_ok {config : Config} {state after : BeaconState preset fo
     reward, raised, last, exitedOk, found, delay, markedOk, slashedOk, totalOk, slashingsOk,
     loweredOk, proposerOk, rewardOk, raisedOk, lastOk⟩, done.symm⟩
 
+/-- The fields that a slashing writes after the whistleblower is paid. -/
+structure SlashValidatorWrites (preset : Preset) (fork : Base.Fork) where
+  /-- From Gloas, the pending builder payments. -/
+  builderPendingPayments : Since .glamsterdam fork (BuilderPendingPayments preset)
+
+/-- The state with each field of the write-set replaced by its value in the writes. -/
+abbrev SlashValidatorWrites.apply (writes : SlashValidatorWrites preset fork)
+    (state : BeaconState preset fork) : BeaconState preset fork :=
+  { state with builderPendingPayments := writes.builderPendingPayments }
+
+/-- After the whistleblower is paid, a slashing changes only the fields of its write-set.
+
+The result is the last state of the run with those fields replaced. -/
+theorem SlashValidatorRun.result_writes {config : Config} {state : BeaconState preset fork}
+    {slashedIndex : ValidatorIndex} {whistleblowerIndex : Option ValidatorIndex}
+    (run : SlashValidatorRun config state slashedIndex whistleblowerIndex) :
+    ∃ writes : SlashValidatorWrites preset fork, run.result = writes.apply run.last := by
+  unfold SlashValidatorRun.result
+  split
+  -- From Gloas the writes are the cancelled payments.
+  · exact ⟨⟨_⟩, rfl⟩
+  -- Before Gloas the writes are the payments of the last state.
+  · exact ⟨⟨run.last.builderPendingPayments⟩, rfl⟩
+
+/-- Before Gloas, the result of a successful slashing is the last state of its run. -/
+theorem SlashValidatorRun.result_eq_last_of_lt_gloas {config : Config}
+    {state : BeaconState preset fork} {slashedIndex : ValidatorIndex}
+    {whistleblowerIndex : Option ValidatorIndex}
+    (run : SlashValidatorRun config state slashedIndex whistleblowerIndex)
+    (early : fork < .glamsterdam) : run.result = run.last := by
+  unfold SlashValidatorRun.result
+  exact dite_eq_right (Nat.not_le_of_lt early)
+
 /-- Slashing a validator keeps the sizes. -/
 theorem sameSizes_slashValidator {config : Config} {state after : BeaconState preset fork}
     {slashedIndex : ValidatorIndex} {whistleblowerIndex : Option ValidatorIndex}

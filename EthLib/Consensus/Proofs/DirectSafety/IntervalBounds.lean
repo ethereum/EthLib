@@ -2398,8 +2398,7 @@ private theorem slashValidator_balance_le {fork : Fork} {s t : BeaconState prese
     simp [lowered, actualBalanceAt, BeaconState.putBalance, different, first]
   have one := intervalLoss_increase run.raisedOk i
   have two := intervalLoss_increase run.lastOk i
-  have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
-  simp only [SlashValidatorRun.result, notGloas, ↓reduceDIte] at final
+  rw [run.result_eq_last_of_lt_gloas early] at final
   subst t
   omega
 

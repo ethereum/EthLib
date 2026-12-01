@@ -1953,9 +1953,13 @@ private theorem CapStep.slash {f : Fork} {s t : BeaconState preset f}
           w.activationEpoch ≠ FAR_FUTURE_EPOCH) → UnassignedEligibleBalance t) ∧
       (∀ c, PartialsAt c s → PartialsAt c t) ∧
       (ScheduledFree s → ScheduledFree t) := by
-  obtain ⟨⟨exitedState, v, withdrawal, marked, _, _, slashings, _, _, _, _, last,
+  obtain ⟨run, rfl⟩ := slashValidator_ok ok
+  -- The writes after the whistleblower is paid keep every field that these facts read.
+  obtain ⟨writes, applied⟩ := run.result_writes
+  rw [applied]
+  obtain ⟨exitedState, v, withdrawal, marked, _, _, slashings, _, _, _, _, last,
     exited, found, summed, set,
-    _, _, _, lowered, _, _, raised, paid⟩, rfl⟩ := slashValidator_ok ok
+    _, _, _, lowered, _, _, raised, paid⟩ := run
   have assigned (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
       v.exitEpoch ≠ FAR_FUTURE_EPOCH := by
     obtain ⟨old, read, unchanged | ⟨_, queued, epoch, withdrawable, _, add, written⟩⟩ :=
@@ -2090,14 +2094,10 @@ private theorem CapStep.slash {f : Fork} {s t : BeaconState preset f}
       subst w
       exact active
     exact ((slashingHeld.decrease markedActive lowered).increase raised).increase paid
-  by_cases gloas : Fork.glamsterdam ≤ f
-  · rw [SlashValidatorRun.result, dite_eq_left_of_eq_true (eq_true gloas)]
-    exact ⟨total.trans (CapStepR.data rfl), (fun held active =>
-      (funding held active).transfer rfl (fun _ _ b _ _ read low => ⟨b, read, low⟩)), partials,
-      fun held => (scheduled held).transfer (UInt64.le_refl _) rfl
-        (fun _ _ b _ _ _ read low => ⟨b, read, low⟩)⟩
-  · rw [SlashValidatorRun.result, dite_eq_right_of_eq_false (eq_false gloas)]
-    exact ⟨total, funding, partials, scheduled⟩
+  exact ⟨total.trans (CapStepR.data rfl), (fun held active =>
+    (funding held active).transfer rfl (fun _ _ b _ _ read low => ⟨b, read, low⟩)), partials,
+    fun held => (scheduled held).transfer (UInt64.le_refl _) rfl
+      (fun _ _ b _ _ _ read low => ⟨b, read, low⟩)⟩
 
 private theorem preKeyCharge_add {f : Fork} {s t : BeaconState preset f}
     (candidate : Nat → Bool) {key : Cryptography.Bls.BLSPubkey}
@@ -3118,8 +3118,7 @@ private theorem preKeyCharge_slash {f : Fork} {s t : BeaconState preset f}
     intro v read
     apply assigned v
     simpa only [increaseBalance_validators run.raisedOk, Option.getD_none] using read) run.lastOk
-  rw [result, SlashValidatorRun.result]
-  simp only [show ¬ .glamsterdam ≤ f from Nat.not_le_of_lt early, ↓reduceDIte]
+  rw [result, run.result_eq_last_of_lt_gloas early]
   intro i
   have down := preKeyCharge_decrease candidate run.loweredOk i
   have markedCharge := markCharge i

@@ -1281,8 +1281,7 @@ private theorem slashing_exit_site {fork : Fork} {s t : BeaconState preset fork}
         computeActivationExitEpoch preset (getCurrentEpoch s) = .ok called.call.first := by
   obtain ⟨run, done⟩ := slashValidator_ok ok
   obtain ⟨calls, trace, appended, sites, covered⟩ := initiate_exit_site electra run.exitedOk
-  have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
-  simp only [SlashValidatorRun.result, notGloas, ↓reduceDIte] at done
+  rw [run.result_eq_last_of_lt_gloas early] at done
   subst t
   have registry := (increaseBalance_validators run.lastOk).trans
     ((increaseBalance_validators run.raisedOk).trans (decreaseBalance_validators run.loweredOk))
@@ -3848,10 +3847,9 @@ private theorem CountCohortStep.slash {f : Fork} {s t : BeaconState preset f}
       (CountCohortStep.increase bound run.lastOk))
   have total := first.trans ((CountCohortStep.data bound (s := run.marked)
     (t := { run.marked with slashings := run.slashings })).trans second)
-  unfold SlashValidatorRun.result
-  split
-  · exact total.trans (.data bound rfl)
-  · exact total
+  obtain ⟨writes, written⟩ := run.result_writes
+  rw [written]
+  exact total.trans (.data bound rfl)
 
 private theorem CountCohortStep.add {f : Fork} {s t : BeaconState preset f}
     (bound : Nat) {key : Cryptography.Bls.BLSPubkey} {credentials : Bytes32} {amount : Gwei}

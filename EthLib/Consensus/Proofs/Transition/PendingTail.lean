@@ -118,8 +118,9 @@ private theorem pendingTail_slashValidator {config : Config}
     (run : slashValidator config state index whistleblower = .ok after)
     (tail : PendingTail count epoch state) : PendingTail count epoch after := by
   obtain ⟨run, done⟩ := slashValidator_ok run
-  have same := (slashValidator_last (last := run.last) (after := after) (index := index)
-    (by subst done; rfl)).1.trans ((increaseBalance_validators run.lastOk).trans
+  obtain ⟨writes, written⟩ := run.result_writes
+  have kept : after.validators = run.last.validators := by rw [done, written]
+  have same := kept.trans ((increaseBalance_validators run.lastOk).trans
       ((increaseBalance_validators run.raisedOk).trans (decreaseBalance_validators run.loweredOk)))
   have set := run.markedOk
   have found := run.validatorOk
