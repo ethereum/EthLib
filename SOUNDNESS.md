@@ -108,7 +108,7 @@ The other nine count in `q` only the adversary's own calls.
 The table gives both for each theorem, and the sections [XMSS](#xmss) and [leanSPHINCS](#leansphincs) give the proofs.
 It leaves out the corollaries `advantage_le_lifetime` and `stronglyUnforgeable_randomPermutationModel_two_pow_ten` of leanXMSS, and `stronglyUnforgeable_randomPermutationModel_two_pow_nineteen` of leanSPHINCS.
 It also leaves out `advantage_le_capped`, the general form for every cap `T`.
-`unforgeable_capped` is its case `T = 2^22`, and the end of this section says when its final `1` pays for the searches longer than `2^22`.
+`unforgeable_capped` is its case `T = 2^22`, and the paragraph on `unforgeable_capped` below says when its final `1` pays for the searches longer than `2^22`.
 It also leaves out `reasonForgeAdvantage_le_exp`, the bound for the leanXMSS game whose signer replies with its error.
 
 In each row, `q` is the budget of the theorem and `r` bounds the number of signing requests.
@@ -214,7 +214,8 @@ No theorem bounds the probability of a forgery from below.
 
 `unforgeable_capped` charges each request its searches up to `2^22` counters, and one request all `2^32`.
 So its floor, about `2^-73.4`, is lower than that of `unforgeable_adversary`.
-With `T = 2^22`, `advantage_le_capped` bounds the probability that some search runs past `2^22` counters by `(q + schemeCalls r) * (1 - p)^(2^22)`.
+With `T = 2^22`, the second term of `advantage_le_capped` is `(q + schemeCalls r) * (1 - p)^(2^22)`, for the searches that run past `2^22` counters.
+`wp_failedSearch_game_le` bounds the probability that some search runs past `2^22` counters by that term.
 There `p` is the chance that one counter gives a codeword, and `schemeCalls r` is the `K + r S + V` of `unforgeable_adversary`.
 If `q + schemeCalls r <= 2^200`, that term is at most `2^-127` (`longSearches_le`), and the final `1` of `unforgeable_capped` pays for it.
 If `q + schemeCalls r > 2^200`, the bound of `unforgeable_capped` is at least 1, so it holds without that estimate.
