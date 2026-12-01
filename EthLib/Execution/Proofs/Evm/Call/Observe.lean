@@ -175,17 +175,22 @@ theorem runFrame_modify
 
 The message has gas `n`, the measure of the induction. -/
 private theorem process_modify
-    (record : Evm fork Meter → Except EvmError (StepResult fork Meter) → σ → σ)
+    (observe : StepObservation (StateT σ (Except EvmError)) fork Meter)
+    (modifies : (∃ record : Evm fork Meter → Except EvmError (StepResult fork Meter) → σ → σ,
+        observe = .plain fun evm result => modify (record evm result)) ∨
+      ∃ record : Evm fork Meter → Except EvmError (StepResult fork Meter) →
+          Option CallCharge → σ → σ,
+        observe = .charges fun evm result charge => modify (record evm result charge))
     (n : Nat) :
     ∀ message : Message fork, message.gas = n →
       (∀ state substate (meter : Meter) held s,
         Prod.fst <$> processMessageWith (M := StateT σ (Except EvmError)) fork
-          (some (.plain fun evm result => modify (record evm result)))
+          (some observe)
             message state substate meter held s =
         processMessage fork message state substate meter held) ∧
       (∀ state substate (meter : Meter) held s,
         Prod.fst <$> processCreateMessageWith (M := StateT σ (Except EvmError)) fork
-          (some (.plain fun evm result => modify (record evm result)))
+          (some observe)
             message state substate meter held s =
         processCreateMessage fork message state substate meter held) := by
   induction n using Nat.strongRecOn with
@@ -193,7 +198,7 @@ private theorem process_modify
   intro message gas
   have call : ∀ state substate (meter : Meter) held s,
       Prod.fst <$> processMessageWith (M := StateT σ (Except EvmError)) fork
-        (some (.plain fun evm result => modify (record evm result)))
+        (some observe)
           message state substate meter held s =
       processMessage fork message state substate meter held := by
     intro state substate meter held s
@@ -223,13 +228,18 @@ private theorem process_modify
             rfl
           · rw [precompile_match_none hr]
             rfl
-      · dsimp only
-        refine runFrameWith_modify (fun evm result _ => record evm result)
-          (fun caller child lt s' => ?_) _ _ _
-        have lt' : child.gas < n := gas ▸ lt
-        cases child.target <;> dsimp only
-        · exact (ih _ lt' child rfl).2 _ _ _ _ _
-        · exact (ih _ lt' child rfl).1 _ _ _ _ _
+      · rcases modifies with ⟨record, rfl⟩ | ⟨record, rfl⟩ <;> dsimp only
+        -- The charged step has the results of the plain step.
+        rotate_left
+        refine (runFrameWith_modify record (fun caller child lt s' => ?_) _ _ _).trans
+          (runFrameWith_eq_of_results (stepWithCharges_result fork) _ _ _ _ _)
+        rotate_left
+        refine runFrameWith_modify _ (fun caller child lt s' => ?_) _ _ _
+        all_goals
+          have lt' : child.gas < n := gas ▸ lt
+          cases child.target <;> dsimp only
+          · exact (ih _ lt' child rfl).2 _ _ _ _ _
+          · exact (ih _ lt' child rfl).1 _ _ _ _ _
   refine ⟨call, ?_⟩
   intro state substate meter held s
   rw [processCreateMessageWith, processCreateMessage, processCreateMessageWith]
@@ -241,7 +251,7 @@ private theorem process_modify
   have run := call prepared substate meter held s
   simp only [liftExcept, pure, bind, StateT.bind, StateT.pure, Except.bind, Except.pure]
   cases hpm : processMessageWith (M := StateT σ (Except EvmError)) fork
-    (some (.plain fun evm result => modify (record evm result)))
+    (some observe)
       message prepared substate meter held s
   all_goals
     rw [hpm] at run
@@ -268,7 +278,7 @@ theorem processMessageWith_modify
         (some (.plain fun evm result => modify (record evm result)))
           message state substate meter held s =
       processMessage fork message state substate meter held :=
-  (process_modify record _ message rfl).1 state substate meter held s
+  (process_modify _ (.inl ⟨record, rfl⟩) _ message rfl).1 state substate meter held s
 
 /-- An observed run of a creation, with its state dropped, is the run with no observer.
 
@@ -281,6 +291,34 @@ theorem processCreateMessageWith_modify
         (some (.plain fun evm result => modify (record evm result)))
           message state substate meter held s =
       processCreateMessage fork message state substate meter held :=
-  (process_modify record _ message rfl).2 state substate meter held s
+  (process_modify _ (.inl ⟨record, rfl⟩) _ message rfl).2 state substate meter held s
+
+/-- An observed run of a message, with the charges of each call, state dropped, is the plain run.
+
+The observer only changes a state at each step. -/
+theorem processMessageWith_modify_charges
+    (record : Evm fork Meter → Except EvmError (StepResult fork Meter) → Option CallCharge →
+      σ → σ)
+    (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+    (held : GasMeter.gasHeld meter ≤ message.gas) (s : σ) :
+    Prod.fst <$> processMessageWith (M := StateT σ (Except EvmError)) fork
+        (some (.charges fun evm result charge => modify (record evm result charge)))
+          message state substate meter held s =
+      processMessage fork message state substate meter held :=
+  (process_modify _ (.inr ⟨record, rfl⟩) _ message rfl).1 state substate meter held s
+
+/-- An observed run of a creation, with the charges of each call, state dropped, is the plain run.
+
+The observer only changes a state at each step. -/
+theorem processCreateMessageWith_modify_charges
+    (record : Evm fork Meter → Except EvmError (StepResult fork Meter) → Option CallCharge →
+      σ → σ)
+    (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+    (held : GasMeter.gasHeld meter ≤ message.gas) (s : σ) :
+    Prod.fst <$> processCreateMessageWith (M := StateT σ (Except EvmError)) fork
+        (some (.charges fun evm result charge => modify (record evm result charge)))
+          message state substate meter held s =
+      processCreateMessage fork message state substate meter held :=
+  (process_modify _ (.inr ⟨record, rfl⟩) _ message rfl).2 state substate meter held s
 
 end EthLib.Execution.Evm

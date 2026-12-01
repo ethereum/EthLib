@@ -109,6 +109,74 @@ theorem processTransactionWith_modify {fork : Fork}
   · exact runTransactionWith_modify record env block included tx precompiles lifted s
   · exact runTransactionWith_modify record env block included tx precompiles lifted s
 
+/-- An observed message of a transaction, with the charges of each call, is the plain run.
+
+The observer only changes a state at each step, which is dropped. -/
+theorem processMessageCallWith_modify_charges [LawfulGasMeter Meter] {fork : Fork}
+    (record : Evm fork Meter → Except EvmError (StepResult fork Meter) → Option CallCharge →
+      σ → σ) (chainId : Nat)
+    (message : Message fork) (state : TransactionState) (substate : Substate)
+    (auths : List Authorization) (paidWrites : Std.ExtTreeSet Address) (s : σ) :
+    Prod.fst <$> processMessageCallWith (Meter := Meter) (M := StateT σ (Except EvmError))
+        (some (.charges fun evm result charge => modify (record evm result charge))) chainId
+        message state substate auths paidWrites s =
+      processMessageCall (Meter := Meter) chainId message state substate auths paidWrites := by
+  rw [processMessageCallWith, processMessageCall_unfold]
+  rcases prepareFirstFrame (Meter := Meter) chainId message state substate auths paidWrites
+    with ⟨e, read⟩ | first
+  · by_cases aborts : e.aborts <;> simp [aborts] <;> rfl
+  · cases message.target with
+    | none =>
+      refine fst_bind_of (fun s => processCreateMessageWith_modify_charges record _ _ _ _ _ s) ?_ s
+      rintro ⟨evm, used⟩ s
+      rfl
+    | some target =>
+      refine fst_bind_of (fun s => processMessageWith_modify_charges record _ _ _ _ _ s) ?_ s
+      rintro ⟨evm, used⟩ s
+      rfl
+
+/-- An observed run of a transaction, with the charges of each call, is the plain run.
+
+The observer only changes a state at each step, which is dropped. -/
+theorem runTransactionWith_modify_charges [LawfulGasMeter Meter] {fork : Fork}
+    (record : Evm fork Meter → Except EvmError (StepResult fork Meter) → Option CallCharge →
+      σ → σ)
+    (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
+    (precompiles : Address → Option Address) (lifted : LiftedRules) (s : σ) :
+    Prod.fst <$> runTransactionWith Meter (M := StateT σ (Except EvmError))
+        (some (.charges fun evm result charge => modify (record evm result charge)))
+        env block included tx precompiles lifted s =
+      runTransaction Meter env block included tx precompiles lifted := by
+  rw [runTransactionWith, runTransaction_unfold]
+  simp only [fst_liftExcept_bind]
+  refine congrArg _ (funext fun target => ?_)
+  refine congrArg _ (funext fun state => ?_)
+  refine congrArg _ (funext fun message => ?_)
+  refine fst_bind_of (fun s => processMessageCallWith_modify_charges record _ _ _ _ _ _ s) ?_ s
+  intro output s
+  simp only [fst_liftExcept_bind]
+  refine congrArg _ (funext fun ⟨state, gasUsed⟩ => ?_)
+  rfl
+
+/-- An observed run at the fork of a transaction, with the charges of each call, is the plain run.
+
+The observer only changes a state at each step, for each gas meter, which is dropped. -/
+theorem processTransactionWith_modify_charges {fork : Fork}
+    (record : {Meter : Type} → [GasMeter Meter] → Evm fork Meter →
+      Except EvmError (StepResult fork Meter) → Option CallCharge → σ → σ)
+    (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
+    (precompiles : Address → Option Address) (lifted : LiftedRules) (s : σ) :
+    Prod.fst <$> processTransactionWith (M := StateT σ (Except EvmError))
+        (some (.charges fun evm result charge => modify (record evm result charge)))
+        env block included tx precompiles lifted s =
+      processTransaction env block included tx precompiles lifted := by
+  rw [processTransactionWith, processTransaction_unfold]
+  split
+  · rfl
+  split
+  · exact runTransactionWith_modify_charges record env block included tx precompiles lifted s
+  · exact runTransactionWith_modify_charges record env block included tx precompiles lifted s
+
 omit [GasMeter Meter] in
 /-- Mapping the state of a bind, when both parts map to the second runs, gives the second bind. -/
 private theorem map_bind_of {τ α β : Type} (h : σ → τ) {m : StateT σ (Except EvmError) α}

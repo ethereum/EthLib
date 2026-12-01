@@ -94,6 +94,47 @@ theorem step_of_ofByte_eq_some {evm : Evm fork Meter} {op : Op} (h : evm.pc < ev
       obtain ⟨run, hrun⟩ := Option.isSome_iff_exists.mp hm
       exact .inr ⟨run, rfl, hrun, step_of_messageInstruction h decoded hi hrun⟩
 
+/-- A step that gives charges ran a CALL-family opcode, and its call step gave them. -/
+theorem stepWithCharges_charge {evm : Evm fork Meter} {charge : CallCharge}
+    (h : (stepWithCharges fork evm).2 = some charge) :
+    ∃ (inCode : evm.pc < evm.code.size) (op : Op) (kind : CallKind)
+      (result : StepResult fork Meter),
+      Op.ofByte fork evm.code[evm.pc] = some op ∧
+        callInstructionWithCharges (Meter := Meter) fork op = some (callStepWithCharges kind) ∧
+        callStepWithCharges kind evm = .ok (result, some charge) ∧
+        (stepWithCharges fork evm).1 = .ok result := by
+  unfold stepWithCharges stepWith at h ⊢
+  by_cases inCode : evm.pc < evm.code.size
+  · refine ⟨inCode, ?_⟩
+    simp only [inCode, dite_true] at h ⊢
+    cases decoded : Op.ofByte fork evm.code[evm.pc] with
+    | none => simp [decoded, throw, throwThe, MonadExceptOf.throw] at h
+    | some op =>
+      cases hi : instruction (Meter := Meter) fork op with
+      | some run => simp [decoded, hi] at h
+      | none =>
+        simp only [decoded, hi] at h ⊢
+        unfold stepWithCharges.message at h ⊢
+        cases hc : callInstructionWithCharges (Meter := Meter) fork op with
+        | none =>
+          cases hcr : createInstruction (Meter := Meter) fork op <;>
+            simp [hc, hcr, throw, throwThe, MonadExceptOf.throw, HOrElse.hOrElse, OrElse.orElse,
+              Option.orElse] at h
+        | some run =>
+          obtain ⟨kind, rfl⟩ : ∃ kind, run = callStepWithCharges kind := by
+            cases op <;> simp [callInstructionWithCharges, callInstructionFor] at hc <;>
+              first | exact ⟨_, hc.symm⟩ | exact ⟨_, hc.2.symm⟩
+          refine ⟨op, kind, ?_⟩
+          simp only [hc, Option.map_some, HOrElse.hOrElse, OrElse.orElse, Option.orElse] at h ⊢
+          cases hr : callStepWithCharges kind evm with
+          | error e => simp [hr] at h
+          | ok p =>
+            obtain ⟨result, c⟩ := p
+            simp only [hr] at h
+            subst h
+            exact ⟨result, trivial, trivial, rfl, by simp⟩
+  · simp [inCode] at h
+
 section Loop
 
 /-- With no observer, steps with equal results give equal runs. -/
