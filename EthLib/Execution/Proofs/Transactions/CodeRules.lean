@@ -81,12 +81,13 @@ private theorem keepsCodeRules_foldlM_applyAuthorization {chainId : Nat} :
       auths.foldlM (applyAuthorization fork chainId) start = .ok done →
       KeepsCodeRules (TxCodeRules fork) start.state done.state := by
   intro auths start done allowed computed
+  -- An empty list leaves the state; any other list needs Pectra.
   rcases allowed with rfl | hp
   · cases computed
     exact .refl _
   · exact Base.foldlM_ok_rel (fun a b : Delegations Meter =>
       KeepsCodeRules (TxCodeRules fork) a.state b.state)
-      (fun _ => .refl _) (fun one two => one.trans two)
+      (fun _ => .refl _) KeepsCodeRules.trans
       (fun _ _ _ ok => keepsCodeRules_applyAuthorization hp ok) computed
 
 /-! ## The message -/
