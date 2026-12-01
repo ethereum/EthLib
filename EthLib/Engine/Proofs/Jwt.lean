@@ -105,7 +105,7 @@ private theorem number_toDigits {text : String} {p : text.Pos} (n : Nat) (tail :
   have lead : (Json.expect p '0').isSome = true → (Nat.toDigits 10 n).length ≤ 1 := by
     rcases Nat.eq_zero_or_pos n with rfl | pos
     · simp [Nat.toDigits_zero]
-    · rw [expect_eq_none (by rw [h, hd]; simpa [hd] using Json.head_toDigits_ne_zero n pos)]
+    · rw [expect_eq_none (by rw [h, hd]; simpa [hd] using head?_toDigits_ne_zero n pos)]
       simp
   have length : (Nat.toDigits 10 n).length ≠ 0 := by simp [hd]
   -- No fraction and no exponent follow.

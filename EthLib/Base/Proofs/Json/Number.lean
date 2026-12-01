@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.Proofs.Json.Text
+public import EthLib.Base.Proofs.Digits
 
 /-!
 # Proofs: the decimal digits of a JSON number
@@ -38,20 +39,6 @@ theorem foldl_digitStep_toDigits (n : Nat) : (Nat.toDigits 10 n).foldl digitStep
       rw [List.foldl_cons, Nat.ofDigitChars_cons, digitStep, Nat.add_sub_assoc this]
       exact ih (fun d hd => h d (by simp [hd])) _
   rw [key _ (fun c h => digit_of_mem_toDigits h), Nat.ofDigitChars_ten_toDigits]
-
-/-- A positive natural number has no leading zero among its decimal digits. -/
-theorem head_toDigits_ne_zero (n : Nat) (hn : 0 < n) :
-    (Nat.toDigits 10 n).head? ≠ some '0' := by
-  induction n using Nat.strongRecOn with
-  | ind n ih =>
-    rw [Nat.toDigits_eq_ite (by decide)]
-    split
-    · simp; omega
-    · have h := ih (n / 10) (by omega) (by omega)
-      rw [List.head?_append]
-      cases hd : Nat.toDigits 10 (n / 10) with
-      | nil => exact absurd hd Nat.toDigits_ne_nil
-      | cons d ds => simpa [hd] using h
 
 /-- The decimal digits of a natural number are the run of digits that a non-digit ends. -/
 theorem takeWhile_toDigits (n : Nat) (X : List Char) (hX : ∀ c ∈ X.head?, digit c = false) :
