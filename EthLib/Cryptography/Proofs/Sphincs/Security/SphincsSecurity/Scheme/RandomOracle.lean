@@ -22,10 +22,13 @@ namespace SphincsSecurity.Completeness
 
 variable [Params]
 
-/-- Uniform sampling and the lazy random oracle, with no query cost. -/
-noncomputable def romImpl : QueryImpl OracleWorld (StateT (QueryCache HashSpec) ProbComp) :=
-  unifFwdImpl HashSpec +
-    (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp))
+/-- Uniform sampling and the lazy random oracle, with no query cost.
+
+It is the shared random-oracle-model handler for the hash oracle beside the uniform coins. -/
+-- The ascription pins the universe of `ProbComp`; the shared handler otherwise leaves it free.
+noncomputable def romImpl :
+    QueryImpl OracleWorld (StateT (QueryCache HashSpec) (ProbComp : Type → Type)) :=
+  OracleSpec.romImpl HashSpec
 
 omit [Params] in
 theorem simulate_lift_hash {α : Type} (oa : OracleComp HashSpec α) :

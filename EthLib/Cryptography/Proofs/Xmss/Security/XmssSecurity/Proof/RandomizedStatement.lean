@@ -20,14 +20,15 @@ abbrev randomnessBytes (randomness : Randomness) : HashInput := bytesLE 16 rando
 
 end Concrete
 
-/-- The random-oracle semantics.
+/-- The random-oracle semantics: the shared random-oracle-model handler for the hash oracle.
 
 Hash queries are answered lazily and consistently by uniform sampling, and cached.
 
 Uniform-sampling queries are forwarded unchanged. -/
-noncomputable def romImpl : QueryImpl OracleWorld (StateT (QueryCache HashSpec) ProbComp) :=
-  unifFwdImpl HashSpec +
-    (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp))
+-- The ascription pins the universe of `ProbComp`; the shared handler otherwise leaves it free.
+noncomputable def romImpl :
+    QueryImpl OracleWorld (StateT (QueryCache HashSpec) (ProbComp : Type → Type)) :=
+  OracleSpec.romImpl HashSpec
 
 /-- The random oracle runs a lifted hash computation as the hash oracle runs it. -/
 theorem lift_hash_romImpl {α : Type} (c : OracleComp HashSpec α) :

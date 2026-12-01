@@ -2,6 +2,7 @@ module
 
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.CacheReplayEval
 public import VCVio.OracleComp.QueryTracking.QueryBound
+import EthLib.Cryptography.Proofs.RandomOracleWithCoins
 
 @[expose] public section
 
@@ -34,17 +35,9 @@ theorem cache_none_of_zero_query_bound {α : Type}
         mem_support_bind_iff] at hmem
       obtain ⟨⟨output, middleCache⟩, hquery, hrest⟩ := hmem
       have hmiddle : middleCache target = none := by
-        cases hqueried : initialCache queried with
-        | none =>
-            rw [QueryImpl.withCaching_run_none _ hqueried, support_map] at hquery
-            obtain ⟨sampled, _hsampled, heq⟩ := hquery
-            cases heq
-            simpa only [QueryCache.cacheQuery_of_ne initialCache output hne.symm] using hnone
-        | some cached =>
-            rw [QueryImpl.withCaching_run_some _ hqueried, support_pure,
-              Set.mem_singleton_iff] at hquery
-            cases hquery
-            exact hnone
+        rw [(EthLib.Cryptography.caches_of_mem_support_randomOracle_run queried initialCache
+          hquery).2.2 target (Ne.symm hne)]
+        exact hnone
       exact ih output middleCache finalCache result
         (by simpa [hne] using hbound.2 output) hmiddle hrest
 
@@ -83,18 +76,9 @@ theorem cache_unique_of_query_bound_one {α : Type}
             input = queried := by
           by_contra hne
           have hmiddle : middleCache input = none := by
-            cases hqueried : initialCache queried with
-            | none =>
-                rw [QueryImpl.withCaching_run_none _ hqueried, support_map] at hquery
-                obtain ⟨sampled, _hsampled, heq⟩ := hquery
-                cases heq
-                simpa only [QueryCache.cacheQuery_of_ne initialCache output hne] using
-                  hinitial input hinputP
-            | some cached =>
-                rw [QueryImpl.withCaching_run_some _ hqueried, support_pure,
-                  Set.mem_singleton_iff] at hquery
-                cases hquery
-                exact hinitial input hinputP
+            rw [(EthLib.Cryptography.caches_of_mem_support_randomOracle_run queried initialCache
+              hquery).2.2 input hne]
+            exact hinitial input hinputP
           have hexact : (next output).IsQueryBoundP (· = input) 0 :=
             OracleComp.IsQueryBoundP.of_imp
               (fun candidate heq => heq ▸ hinputP) hcontinuation
@@ -107,18 +91,9 @@ theorem cache_unique_of_query_bound_one {α : Type}
       · have hmiddle : ∀ input, p input → middleCache input = none := by
           intro input hinputP
           have hne : input ≠ queried := fun heq => hqueriedP (heq ▸ hinputP)
-          cases hqueried : initialCache queried with
-          | none =>
-              rw [QueryImpl.withCaching_run_none _ hqueried, support_map] at hquery
-              obtain ⟨sampled, _hsampled, heq⟩ := hquery
-              cases heq
-              simpa only [QueryCache.cacheQuery_of_ne initialCache output hne] using
-                hinitial input hinputP
-          | some cached =>
-              rw [QueryImpl.withCaching_run_some _ hqueried, support_pure,
-                Set.mem_singleton_iff] at hquery
-              cases hquery
-              exact hinitial input hinputP
+          rw [(EthLib.Cryptography.caches_of_mem_support_randomOracle_run queried initialCache
+            hquery).2.2 input hne]
+          exact hinitial input hinputP
         exact ih output middleCache finalCache result
           (by simpa [hqueriedP] using hbound.2 output) hmiddle hrest hleft hright
 

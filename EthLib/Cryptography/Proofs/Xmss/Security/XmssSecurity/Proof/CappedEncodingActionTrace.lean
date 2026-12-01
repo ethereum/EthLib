@@ -130,27 +130,13 @@ theorem cappedUnloggedMappedAdversaryImpl_directHash_fresh_cache_eq
     queriedInput = targetInput ∧ output = targetOutput := by
   change (output, finalCache) ∈ support
     ((randomOracle (spec := HashSpec) queriedInput).run initialCache) at hmem
-  cases hqueried : initialCache queriedInput with
-  | none =>
-      rw [QueryImpl.withCaching_run_none _ hqueried, support_map] at hmem
-      obtain ⟨sampled, _hsampled, heq⟩ := hmem
-      cases heq
-      by_cases hinput : queriedInput = targetInput
-      · subst targetInput
-        have hself := QueryCache.cacheQuery_self initialCache queriedInput output
-        rw [hfinal] at hself
-        exact ⟨rfl, Option.some.inj hself.symm⟩
-      · have hnone : (initialCache.cacheQuery queriedInput output) targetInput = none := by
-          rw [QueryCache.cacheQuery_of_ne _ _ (Ne.symm hinput)]
-          exact hfresh
-        rw [hfinal] at hnone
-        contradiction
-  | some cached =>
-      rw [QueryImpl.withCaching_run_some _ hqueried, support_pure,
-        Set.mem_singleton_iff] at hmem
-      cases hmem
-      rw [hfresh] at hfinal
-      contradiction
+  obtain ⟨_, hans, hother⟩ :=
+    EthLib.Cryptography.caches_of_mem_support_randomOracle_run queriedInput initialCache hmem
+  by_cases hinput : queriedInput = targetInput
+  · subst targetInput
+    exact ⟨rfl, Option.some.inj (hans.symm.trans hfinal)⟩
+  · rw [hother targetInput (Ne.symm hinput), hfresh] at hfinal
+    simp at hfinal
 
 theorem cappedUnloggedMappedAdversaryImpl_uniform_cache_eq
     (publicKey : PublicKey) (secretKey : SecretKey)
