@@ -81,15 +81,16 @@ private theorem ScoresAtMost.of_applyPendingDeposit {altair : .altair ≤ fork} 
     exact scored
   · exact scored.of_addValidator added
 
-/-- From Altair, a step after the update of the scores keeps their bound. -/
+/-- From Altair, the stages between two updates keep the bound on the scores.
+
+The updates are those of the scores and of the effective balances. -/
 private theorem ScoresAtMost.of_action {altair : .altair ≤ fork} {bound : Nat}
     {config : Config} {checks : SignatureChecks} {stage : EpochStage}
-    (member : stage ∈ [.rewards, .registry, .slashings, .eth1Reset, .pendingDeposits,
-      .pendingConsolidations, .payments, .effectiveBalances])
+    (member : stage ∈ stagesBetween .inactivity .effectiveBalances)
     (computed : action config checks stage state = .ok after)
     (scored : ScoresAtMost altair bound state) : ScoresAtMost altair bound after := by
   have edge := action_cases.mp computed
-  cases stage <;> simp only [Edge] at edge <;> try (simp at member; done)
+  cases stage <;> simp only [Edge] at edge <;> try exact absurd member (by decide)
   case rewards => exact scored.of_eq (by rw [processRewardsAndPenalties_frame edge])
   case registry => exact scored.of_eq (processRegistryUpdates_fields edge).2.2.2.1
   case slashings => exact scored.of_eq (by rw [processSlashings_frame edge])
@@ -117,7 +118,6 @@ private theorem ScoresAtMost.of_action {altair : .altair ≤ fork} {bound : Nat}
     · exact scored.of_eq (by rw [processBuilderPendingPayments_eq edge])
     · subst edge
       exact scored
-  case effectiveBalances => exact scored.of_eq (by rw [processEffectiveBalanceUpdates_frame edge])
 
 /-- From Altair, one epoch keeps every inactivity score within a bound plus the score bias.
 
@@ -130,18 +130,16 @@ theorem processEpoch_scoreBound {config : Config} {checks : SignatureChecks}
     (computed : processEpoch config checks state = .ok after) :
     ∀ score ∈ (after.inactivityScores altair).data,
       score.toNat ≤ bound + config.INACTIVITY_SCORE_BIAS.toNat := by
-  have trace := processEpoch_trace computed
-  change EpochTrace _ ([.justification, .inactivity] ++ ([.rewards, .registry, .slashings,
-    .eth1Reset, .pendingDeposits, .pendingConsolidations, .payments, .effectiveBalances] ++
-    [.slashingsReset, .randaoReset, .history, .participation, .syncCommittees,
-    .proposerLookahead, .ptcWindow])) _ _ at trace
-  obtain ⟨middle, head, rest⟩ := append_iff.mp trace
-  obtain ⟨settled, middleTrace, last⟩ := append_iff.mp rest
-  rcases head with _ | ⟨justified, _ | ⟨updated, _ | _⟩⟩
+  obtain ⟨justified, middle, head, updated, rest⟩ := processEpoch_cut .inactivity computed
+  -- Justification is the one stage before the update of the scores.
+  change EpochTrace _ [.justification] _ _ at head
+  rcases head with _ | ⟨justifiedOk, _ | _⟩
+  obtain ⟨ready, settled, middleTrace, readyOk, last⟩ :=
+    rest.cut_after (last := .effectiveBalances) (by decide)
   have edge := action_cases.mp updated
   simp only [Edge, altair, ↓reduceDIte] at edge
   have justifiedScores := processJustificationAndFinalization_inactivityScores
-    (action_cases.mp justified)
+    (action_cases.mp justifiedOk)
   -- The update of the scores adds at most the bias.
   have bounded : ScoresAtMost altair (bound + config.INACTIVITY_SCORE_BIAS.toNat) middle :=
     processInactivityUpdates_scoreBound edge fun score member => by
@@ -153,7 +151,10 @@ theorem processEpoch_scoreBound {config : Config} {checks : SignatureChecks}
       ScoresAtMost altair (bound + config.INACTIVITY_SCORE_BIAS.toNat) second)
     (fun _ => id) (fun one two held => two (one held))
     (fun _ member _ _ ok held => held.of_action member ok) bounded
-  exact ScoresAtMost.of_eq (sameBalancesRegistryScores_tail altair last).2.2 carried
+  -- The update of the effective balances keeps the scores.
+  have settledScores : ScoresAtMost altair (bound + config.INACTIVITY_SCORE_BIAS.toNat) settled :=
+    carried.of_eq (by rw [processEffectiveBalanceUpdates_frame (action_cases.mp readyOk)])
+  exact ScoresAtMost.of_eq (sameBalancesRegistryScores_tail altair last).2.2 settledScores
 
 /-- Writing a zero into a list never raises the sum of its entries. -/
 private theorem sum_set_zero_le (values : List Nat) (position : Nat) :
@@ -227,39 +228,33 @@ private theorem history_cut {config : Config} {checks : SignatureChecks}
       before.historicalSummaries = state.historicalSummaries ∧
       after.slashings = mid.slashings ∧ after.historicalRoots = mid.historicalRoots ∧
       after.historicalSummaries = mid.historicalSummaries := by
-  have trace := processEpoch_trace computed
-  change EpochTrace _ ([.justification, .inactivity, .rewards, .registry, .slashings, .eth1Reset,
-    .pendingDeposits, .pendingConsolidations, .payments, .effectiveBalances, .slashingsReset,
-    .randaoReset] ++ (.history :: [.participation, .syncCommittees, .proposerLookahead,
-    .ptcWindow])) _ _ at trace
-  obtain ⟨before, head, rest⟩ := append_iff.mp trace
-  cases rest with
-  | cons historyOk tail =>
-    obtain ⟨summed, roots, summaries⟩ := head.transport
-      (fun (first second : BeaconState preset fork) =>
-        slashedBalanceSum second ≤ slashedBalanceSum first ∧
-          second.historicalRoots = first.historicalRoots ∧
-          second.historicalSummaries = first.historicalSummaries)
-      (fun _ => ⟨Nat.le_refl _, rfl, rfl⟩)
-      (fun one two => ⟨Nat.le_trans two.1 one.1, two.2.1.trans one.2.1, two.2.2.trans one.2.2⟩)
-      fun stage member _ _ ok => by
-        by_cases reset : stage = .slashingsReset
-        · subst reset
-          exact slashingsReset_facts ok
-        · obtain ⟨slashings, roots, summaries⟩ := (action_cases.mp ok).slashingsHistory
-            ⟨reset, by rintro rfl; simp at member⟩
-          refine ⟨?_, roots, summaries⟩
-          unfold slashedBalanceSum
-          rw [slashings]
-    obtain ⟨slashings, roots', summaries'⟩ := tail.transport
-      (fun (first second : BeaconState preset fork) => second.slashings = first.slashings ∧
+  obtain ⟨before, mid, head, historyOk, tail⟩ := processEpoch_cut .history computed
+  obtain ⟨summed, roots, summaries⟩ := head.transport
+    (fun (first second : BeaconState preset fork) =>
+      slashedBalanceSum second ≤ slashedBalanceSum first ∧
         second.historicalRoots = first.historicalRoots ∧
         second.historicalSummaries = first.historicalSummaries)
-      (fun _ => ⟨rfl, rfl, rfl⟩)
-      (fun one two => ⟨two.1.trans one.1, two.2.1.trans one.2.1, two.2.2.trans one.2.2⟩)
-      fun stage member _ _ ok => (action_cases.mp ok).slashingsHistory
-        ⟨by rintro rfl; simp at member, by rintro rfl; simp at member⟩
-    exact ⟨before, _, historyOk, summed, roots, summaries, slashings, roots', summaries'⟩
+    (fun _ => ⟨Nat.le_refl _, rfl, rfl⟩)
+    (fun one two => ⟨Nat.le_trans two.1 one.1, two.2.1.trans one.2.1, two.2.2.trans one.2.2⟩)
+    fun stage member _ _ ok => by
+      by_cases reset : stage = .slashingsReset
+      · subst reset
+        exact slashingsReset_facts ok
+      · obtain ⟨slashings, roots, summaries⟩ := (action_cases.mp ok).slashingsHistory
+          ⟨reset, ne_of_mem_of_not_mem member (by decide)⟩
+        refine ⟨?_, roots, summaries⟩
+        unfold slashedBalanceSum
+        rw [slashings]
+  obtain ⟨slashings, roots', summaries'⟩ := tail.transport
+    (fun (first second : BeaconState preset fork) => second.slashings = first.slashings ∧
+      second.historicalRoots = first.historicalRoots ∧
+      second.historicalSummaries = first.historicalSummaries)
+    (fun _ => ⟨rfl, rfl, rfl⟩)
+    (fun one two => ⟨two.1.trans one.1, two.2.1.trans one.2.1, two.2.2.trans one.2.2⟩)
+    fun stage member _ _ ok => (action_cases.mp ok).slashingsHistory
+      ⟨ne_of_mem_of_not_mem member (by decide),
+        ne_of_mem_of_not_mem member (by decide)⟩
+  exact ⟨before, mid, historyOk, summed, roots, summaries, slashings, roots', summaries'⟩
 
 /-- One epoch never raises the sum of the slashed balances.
 
@@ -299,28 +294,21 @@ theorem processEpoch_depositBalanceToConsume_le {config : Config} {checks : Sign
     (electra : .pectra ≤ fork) (computed : processEpoch config checks state = .ok after) :
     (after.depositBalanceToConsume electra).toNat ≤
       (state.depositBalanceToConsume electra).toNat + depositChurnCap config fork := by
-  have trace := processEpoch_trace computed
-  change EpochTrace _ ([.justification, .inactivity, .rewards, .registry, .slashings,
-    .eth1Reset] ++ (.pendingDeposits :: [.pendingConsolidations, .payments, .effectiveBalances,
-    .slashingsReset, .randaoReset, .history, .participation, .syncCommittees,
-    .proposerLookahead, .ptcWindow])) _ _ at trace
-  obtain ⟨before, head, rest⟩ := append_iff.mp trace
-  cases rest with
-  | cons depositsOk tail =>
-    have first := head.transport (fun (first second : BeaconState preset fork) =>
-        second.depositBalanceToConsume = first.depositBalanceToConsume)
-      (fun _ => rfl) (fun one two => Eq.trans two one) fun stage member _ _ ok =>
-      (action_cases.mp ok).depositCarry (by rintro rfl; simp at member)
-    have third := tail.transport (fun (first second : BeaconState preset fork) =>
-        second.depositBalanceToConsume = first.depositBalanceToConsume)
-      (fun _ => rfl) (fun one two => Eq.trans two one) fun stage member _ _ ok =>
-      (action_cases.mp ok).depositCarry (by rintro rfl; simp at member)
-    have edge := action_cases.mp depositsOk
-    simp only [Edge, electra, ↓reduceDIte] at edge
-    have bound := processPendingDeposits_depositBalanceToConsume_le edge
-    rw [third]
-    rw [first] at bound
-    exact bound
+  obtain ⟨before, next, head, depositsOk, tail⟩ := processEpoch_cut .pendingDeposits computed
+  have first := head.transport (fun (first second : BeaconState preset fork) =>
+      second.depositBalanceToConsume = first.depositBalanceToConsume)
+    (fun _ => rfl) (fun one two => Eq.trans two one) fun stage member _ _ ok =>
+    (action_cases.mp ok).depositCarry (ne_of_mem_of_not_mem member (by decide))
+  have third := tail.transport (fun (first second : BeaconState preset fork) =>
+      second.depositBalanceToConsume = first.depositBalanceToConsume)
+    (fun _ => rfl) (fun one two => Eq.trans two one) fun stage member _ _ ok =>
+    (action_cases.mp ok).depositCarry (ne_of_mem_of_not_mem member (by decide))
+  have edge := action_cases.mp depositsOk
+  simp only [Edge, electra, ↓reduceDIte] at edge
+  have bound := processPendingDeposits_depositBalanceToConsume_le edge
+  rw [third]
+  rw [first] at bound
+  exact bound
 
 /-- A step that keeps the balances matching the registry and the effective balances whole. -/
 private def BalancesAligned (state after : BeaconState preset fork) : Prop :=
@@ -344,13 +332,12 @@ private theorem BalancesAligned.of_frame (frame : Frame state after) :
     BalancesAligned state after :=
   ⟨frame.balancesMatch, frame.aligned⟩
 
-/-- The steps of an epoch before the update of the effective balances keep two facts.
+/-- Every epoch stage other than the rotation of the participation flags keeps two facts.
 
 The balances match the registry, and the effective balances stay whole. -/
 private theorem BalancesAligned.of_action {config : Config} {checks : SignatureChecks}
     {stage : EpochStage}
-    (member : stage ∈ [.justification, .inactivity, .rewards, .registry, .slashings, .eth1Reset,
-      .pendingDeposits, .pendingConsolidations, .payments])
+    (rotation : stage ≠ .participation)
     (computed : action config checks stage state = .ok after) : BalancesAligned state after := by
   have edge := action_cases.mp computed
   by_cases justification : stage = .justification
@@ -373,7 +360,7 @@ private theorem BalancesAligned.of_action {config : Config} {checks : SignatureC
     · subst edge
       exact .refl _
   exact .of_frame (mutatorEpochFrameLaws.toEpochStepLaws.epochEdge
-    ⟨justification, payments, by rintro rfl; simp at member, deposits⟩ computed
+    ⟨justification, payments, rotation, deposits⟩ computed
     ).toEpochFrame.toFrame
 
 /-- After one epoch, the effective balances sum to at most a fixed factor of the balances.
@@ -392,31 +379,17 @@ theorem processEpoch_effectiveBalanceSum_le {config : Config} {checks : Signatur
     effectiveBalanceSum after *
         (preset.HYSTERESIS_QUOTIENT.toNat - preset.HYSTERESIS_DOWNWARD_MULTIPLIER.toNat) ≤
       balanceSum after * preset.HYSTERESIS_QUOTIENT.toNat := by
-  have trace := processEpoch_trace computed
-  change EpochTrace _ ([.justification, .inactivity, .rewards, .registry, .slashings, .eth1Reset,
-    .pendingDeposits, .pendingConsolidations, .payments] ++ (.effectiveBalances ::
-    [.slashingsReset, .randaoReset, .history, .participation, .syncCommittees,
-    .proposerLookahead, .ptcWindow])) _ _ at trace
-  obtain ⟨before, head, rest⟩ := append_iff.mp trace
-  cases rest with
-  | cons updatedOk tail =>
-    have prior := head.transport BalancesAligned (fun _ => BalancesAligned.refl _)
-      (fun one two => one.trans two) fun _ member _ _ ok => .of_action member ok
-    have kept := tail.transport (fun (first second : BeaconState preset fork) =>
-        second.validators = first.validators ∧ second.balances = first.balances)
-      (fun _ => ⟨rfl, rfl⟩)
-      (fun one two => ⟨Eq.trans two.1 one.1, Eq.trans two.2 one.2⟩) fun stage member _ _ ok => by
-      obtain ⟨validators, balances, -⟩ := (action_cases.mp ok).records
-        ⟨by rintro rfl; simp at member, by rintro rfl; simp at member,
-          by rintro rfl; simp at member, by rintro rfl; simp at member,
-          by rintro rfl; simp at member, by rintro rfl; simp at member⟩
-      exact ⟨validators, balances⟩
-    have bound := processEffectiveBalanceUpdates_effectiveBalanceSum_le
-      (prior.1 holds.balancesMatch) (prior.2 maxAligned (holds.aligned maxAligned))
-      (action_cases.mp updatedOk)
-    unfold effectiveBalanceSum balanceSum at bound ⊢
-    rw [kept.1, kept.2]
-    exact bound
+  obtain ⟨before, updated, head, updatedOk, tail⟩ := processEpoch_cut .effectiveBalances computed
+  have prior := head.transport BalancesAligned (fun _ => BalancesAligned.refl _)
+    (fun one two => one.trans two) fun _ member _ _ ok =>
+      .of_action (ne_of_mem_of_not_mem member (by decide)) ok
+  have kept := EpochTrace.records (by decide) tail
+  have bound := processEffectiveBalanceUpdates_effectiveBalanceSum_le
+    (prior.1 holds.balancesMatch) (prior.2 maxAligned (holds.aligned maxAligned))
+    (action_cases.mp updatedOk)
+  unfold effectiveBalanceSum balanceSum at bound ⊢
+  rw [kept.1, kept.2.1]
+  exact bound
 
 /-! ## The registry grows only by pending deposits at epoch starts -/
 
@@ -445,13 +418,7 @@ private theorem processEpoch_validators_size_le {fork : Base.Fork} {s t : Beacon
     (ok : processEpoch config checks s = .ok t) :
     t.validators.data.size ≤ s.validators.data.size +
       preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by
-  have trace := processEpoch_trace ok
-  change EpochTrace _ ([.justification, .inactivity, .rewards, .registry, .slashings,
-    .eth1Reset] ++ (.pendingDeposits :: .pendingConsolidations :: EpochStage.middleStages ++
-      EpochStage.tailStages)) _ _ at trace
-  obtain ⟨reset, head, rest⟩ := EpochTrace.append_iff.mp trace
-  cases rest
-  rename_i deposited depositedOk rest
+  obtain ⟨reset, deposited, head, depositedOk, rest⟩ := processEpoch_cut .pendingDeposits ok
   -- Every stage other than the pending deposits keeps the size of the registry.
   have same {ks : List EpochStage} {a b : BeaconState preset fork}
       (trace : EpochTrace (EpochStage.action config checks) ks a b)
@@ -467,8 +434,8 @@ private theorem processEpoch_validators_size_le {fork : Base.Fork} {s t : Beacon
     case effectiveBalances => exact (sameSizes_processEffectiveBalanceUpdates edge).1
     case pendingDeposits => exact absurd member without
     all_goals exact congrArg (·.data.size) (edge.validators_eq ⟨nofun, nofun, nofun⟩)
-  have before := same head (by simp)
-  have after := same rest (by simp [EpochStage.middleStages, EpochStage.tailStages])
+  have before := same head (by decide)
+  have after := same rest (by decide)
   have edge := EpochStage.action_cases.mp depositedOk
   have middle : deposited.validators.data.size ≤ reset.validators.data.size +
       preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by
@@ -489,10 +456,8 @@ theorem advanceSlot_validators_size_le {fork : Base.Fork} {s t : BeaconState pre
   obtain ⟨_, cacheEq⟩ := processSlot_ok cachedOk
   have cacheSize : cached.validators.data.size = s.validators.data.size := by rw [cacheEq]
   have cacheSlot := processSlot_slot cachedOk
-  unfold epochIfLast at epochedOk
-  split at epochedOk
-  · rename_i boundary
-    -- Charge the pending-deposit cap only when this slot crosses an epoch boundary.
+  obtain ⟨boundary, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  · -- Charge the pending-deposit cap only when this slot crosses an epoch boundary.
     have epochs := nextSlot_epoch_of_boundary nextOk boundary
     have growth := processEpoch_validators_size_le epochedOk
     have diff : (getCurrentEpoch { epoched with slot := next }).toNat -
@@ -503,8 +468,7 @@ theorem advanceSlot_validators_size_le {fork : Base.Fork} {s t : BeaconState pre
     rw [diff, one_mul]
     dsimp only
     omega
-  · cases epochedOk
-    dsimp only
+  · dsimp only
     omega
 
 /-- Slots add at most one epoch of pending deposits to the registry for each epoch they cross. -/

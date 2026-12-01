@@ -5,7 +5,7 @@ from dataclasses import dataclass
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
-from ethlib.errors import Era1Error as Era1Error
+from ethlib.errors import Era1Error
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

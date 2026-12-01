@@ -303,23 +303,26 @@ theorem supply_le_of_action {config : Config} {checks : SignatureChecks}
   case effectiveBalances => exact Nat.le_of_eq (balanceSum_eq_of_balances
     (processEffectiveBalanceUpdates_balances edge))
 
+/-- A stage between the rewards and the effective balance updates raises no supply. -/
+theorem supply_le_of_mem_stagesBetween {config : Config} {checks : SignatureChecks}
+    {stage : EpochStage} (member : stage ∈ stagesBetween .rewards .effectiveBalances)
+    (computed : action config checks stage state = .ok after) :
+    balanceSum after + pendingDepositSum after ≤ balanceSum state + pendingDepositSum state :=
+  supply_le_of_action (by revert member; cases stage <;> decide) computed
+
 /-- From Altair, the steps after the rewards raise no supply. -/
 private theorem supply_le_of_tail {config : Config} {checks : SignatureChecks}
     (altair : .altair ≤ fork)
-    (trace : EpochTrace (action config checks) [.registry, .slashings, .eth1Reset,
-      .pendingDeposits, .pendingConsolidations, .payments, .effectiveBalances, .slashingsReset,
-      .randaoReset, .history, .participation, .syncCommittees, .proposerLookahead,
-      .ptcWindow] state after) :
+    (trace : EpochTrace (action config checks) (stagesAfter .rewards) state after) :
     balanceSum after + pendingDepositSum after ≤ balanceSum state + pendingDepositSum state := by
-  change EpochTrace _ ([.registry, .slashings, .eth1Reset, .pendingDeposits,
-    .pendingConsolidations, .payments, .effectiveBalances] ++ [.slashingsReset, .randaoReset,
-    .history, .participation, .syncCommittees, .proposerLookahead, .ptcWindow]) _ _ at trace
-  obtain ⟨middle, head, last⟩ := append_iff.mp trace
-  have raised := head.transport
+  obtain ⟨ready, middle, head, updatedOk, last⟩ :=
+    trace.cut_after (last := .effectiveBalances) (by decide)
+  have before := head.transport
     (fun first second =>
       balanceSum second + pendingDepositSum second ≤ balanceSum first + pendingDepositSum first)
     (fun _ => Nat.le_refl _) (fun one two => Nat.le_trans two one)
-    (fun _ member _ _ ok => supply_le_of_action member ok)
+    (fun _ member _ _ ok => supply_le_of_mem_stagesBetween member ok)
+  have raised := Nat.le_trans (supply_le_of_action (by simp) updatedOk) before
   -- The last steps keep the balances and the queue of pending deposits.
   have balances := balanceSum_eq_of_balances (sameBalancesRegistryScores_tail altair last).1
   have queue := last.transport LoadKept LoadKept.refl LoadKept.trans fun stage member _ _ ok => by
@@ -329,7 +332,8 @@ private theorem supply_le_of_tail {config : Config} {checks : SignatureChecks}
       simp only [Edge, altair, ↓reduceDIte] at edge
       subst edge
       exact ⟨rfl, rfl⟩
-    · refine loadKeptLaws.epochEdge ⟨?_, ?_, rotation, ?_⟩ ok <;> rintro rfl <;> simp at member
+    · refine loadKeptLaws.epochEdge ⟨?_, ?_, rotation, ?_⟩ ok <;>
+        exact ne_of_mem_of_not_mem member (by decide)
   rw [balances, pendingDepositSum_eq_of_pendingDeposits queue.2]
   exact raised
 
@@ -497,14 +501,10 @@ theorem processEpoch_supply_le {config : Config} {checks : SignatureChecks}
     (computed : processEpoch config checks state = .ok after) :
     balanceSum after + pendingDepositSum after ≤
       balanceSum state + pendingDepositSum state + preset.epochIssuance total.toNat := by
-  have trace := processEpoch_trace computed
-  change EpochTrace _ ([.justification, .inactivity, .rewards] ++ [.registry, .slashings,
-    .eth1Reset, .pendingDeposits, .pendingConsolidations, .payments, .effectiveBalances,
-    .slashingsReset, .randaoReset, .history, .participation, .syncCommittees,
-    .proposerLookahead, .ptcWindow]) _ _ at trace
-  obtain ⟨middle, head, tail⟩ := append_iff.mp trace
+  obtain ⟨scored, middle, head, rewardedOk, tail⟩ := processEpoch_cut .rewards computed
   -- From Altair, only the rewards of the three flags raise the supply in the epoch transition.
-  have raised := supply_le_of_head altair within increment perIncrement active weighed kept head
+  have raised := supply_le_of_head altair within increment perIncrement active weighed kept
+    (head.snoc rewardedOk)
   -- The pending deposits move amounts from the queue to the balances, or drop them.
   --
   -- The other steps keep or lower the balances.

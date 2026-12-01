@@ -687,9 +687,8 @@ private theorem reservedReplay_slotStep :
   have checked : addChecked s.slot 1 = .ok nextSlot := by
     have small := nextSlot.toNat_lt
     refine addChecked_ok_iff.mpr ⟨?_, ?_⟩ <;> simp only [UInt64.toNat_one] <;> omega
-  by_cases last : nextSlot % preset.SLOTS_PER_EPOCH = 0
-  · simp only [epochIfLast, last, ↓reduceIte] at epochedOk
-    obtain ⟨middle, headTrace, _⟩ := processEpoch_suffix_framePath epochedOk
+  obtain ⟨last, epochedOk⟩ | ⟨last, _⟩ := epochIfLast_cases epochedOk
+  · obtain ⟨middle, headTrace, _⟩ := processEpoch_suffix_framePath epochedOk
     have middleOk : epochBeforePayments config checks cached = .ok middle :=
       (epochBeforePayments_eq_run config checks cached).trans
         (EpochTrace.run_ok_iff.mpr headTrace)

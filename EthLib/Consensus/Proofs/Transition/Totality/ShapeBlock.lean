@@ -150,31 +150,28 @@ private theorem Kept.slash {i : ValidatorIndex} {whistleblower : Option Validato
       ((Kept.decrease run.loweredOk).trans
         ((Kept.increase run.raisedOk).trans (Kept.increase run.lastOk)))
   refine (first.trans second).trans ?_
-  unfold SlashValidatorRun.result
-  split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨writes, written⟩ := run.result_writes
+  rw [written]
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem Kept.proposerSlashing {slashing : ProposerSlashing}
     (ok : processProposerSlashing config checks s slashing = .ok t) : Kept s t := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := ok
+  have slashed := slashValidator_of_processProposerSlashing ok
   exact Kept.slash slashed
 
 private theorem Kept.attesterSlashing {slashing : AttesterSlashing preset fork}
     (ok : processAttesterSlashing config checks s slashing = .ok t) : Kept s t := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := ok
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
   refine foldlM_ok_invariant (fun step : BeaconState preset fork × Bool => Kept s step.1)
     (fun step _ _ before ok => ?_) (Kept.refl s) folded
   obtain ⟨middle, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, slashed, rfl⟩ := ok
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    have slashed := run.nextOk slashable
     exact before.trans (Kept.slash slashed)
-  · cases ok
-    exact before
+  · exact before
 
 private theorem Kept.exitChurn {electra : .pectra ≤ fork} {balance : Gwei} {epoch : Epoch}
     (ok : computeExitEpochAndUpdateChurn config s electra balance = .ok (t, epoch)) :

@@ -100,22 +100,14 @@ private theorem pendingDeposits_pass {f : Fork} {s t : BeaconState preset f}
       PassPendingDepositsFacts config checks stop (getCurrentEpoch s + 1) available s 0 0 #[]
         (s.pendingDeposits electra).data.toList pass read applied moved ∧
       pass.processed ≤ available ∧ t.balances = pass.state.balances := by
-  unfold processPendingDeposits at ok
-  simp only [bind, Except.bind, pure, Except.pure] at ok
-  repeat' (split at ok <;> try cases ok)
-  all_goals
-    have added := liftAccessor_ok.mp
-      ‹liftAccessor (liftArith (addChecked (getCurrentEpoch s) 1)) = .ok _›
-    rw [liftArith, mapError_ok_iff, addChecked_ok_iff] at added
-    obtain rfl := UInt64.toNat_inj.mp (added.2.trans (toNat_add_of_lt added.1).symm)
-    have avail := liftAccessor_ok.mp
-      ‹liftAccessor (liftArith (addChecked (s.depositBalanceToConsume electra) _)) = .ok _›
-    rw [liftArith, mapError_ok_iff, addChecked_ok_iff] at avail
-    have churned := liftAccessor_ok.mp ‹liftAccessor (depositChurnLimit config s) = .ok _›
-    have passed := ‹passPendingDeposits config checks _ _ _ s 0 0 #[] _ = .ok _›
-    obtain ⟨read, applied, moved, facts⟩ := passPendingDeposits_applied passed
-    exact ⟨_, _, _, _, read, applied, moved, churned, avail.2, facts,
-      passPendingDeposits_processed_le passed UInt64.zero_le, rfl⟩
+  obtain ⟨_, _, _, _, _, added, churned, avail, -, passed, -, balances, -⟩ :=
+    processPendingDeposits_pass ok
+  rw [liftArith, mapError_ok_iff, addChecked_ok_iff] at added avail
+  -- The next epoch that the pass reads is the current epoch plus one, with no overflow.
+  obtain rfl := UInt64.toNat_inj.mp (added.2.trans (toNat_add_of_lt added.1).symm)
+  obtain ⟨read, applied, moved, facts⟩ := passPendingDeposits_applied passed
+  exact ⟨_, _, _, _, read, applied, moved, churned, avail.2, facts,
+    passPendingDeposits_processed_le passed UInt64.zero_le, balances⟩
 
 /-- The status that the pending deposits read of a key is that of its first validator. -/
 private theorem depositTargetStatus_of_found {f : Fork} {s : BeaconState preset f} {next : Epoch}
@@ -505,19 +497,6 @@ private theorem pendingBalances_validators {f : Fork} {s t : BeaconState preset 
     exact pendingDeposits_validators depositedOk i inside
   · cases ok; rfl
 
-/-- A trace that starts with a stage runs that stage, then the rest. -/
-private theorem trace_cons {σ ε : Type} {action : EpochStage → σ → Except ε σ} {k : EpochStage}
-    {ks : List EpochStage} {s t : σ} (trace : EpochTrace action (k :: ks) s t) :
-    ∃ u, action k s = .ok u ∧ EpochTrace action ks u t := by
-  cases trace with
-  | cons first rest => exact ⟨_, first, rest⟩
-
-/-- An empty trace ends where it starts. -/
-private theorem trace_nil {σ ε : Type} {action : EpochStage → σ → Except ε σ} {s t : σ}
-    (trace : EpochTrace action [] s t) : s = t := by
-  cases trace
-  rfl
-
 /-- Two registries that agree on a position, up to its effective balance, agree on its activity. -/
 private theorem isActiveAt_eq_of_others {f g : Fork} {a : BeaconState preset f}
     {b : BeaconState preset g} {i : ℕ} (epoch : Epoch)
@@ -568,27 +547,16 @@ private theorem rise_epoch {f : Fork} {c t : BeaconState preset f} (altair : .al
       (PendingConsolidationInvariant config c → PendingConsolidationInvariant config reset) ∧
       reset.pendingConsolidations = c.pendingConsolidations ∧
       reset.depositBalanceToConsume = c.depositBalanceToConsume := by
-  have trace := processEpoch_trace ok
-  change EpochTrace _ ([.justification, .inactivity, .rewards, .registry, .slashings,
-    .eth1Reset] ++ ([.pendingDeposits, .pendingConsolidations] ++ ([.payments,
-      .effectiveBalances] ++ [.slashingsReset, .randaoReset, .history, .participation,
-        .syncCommittees, .proposerLookahead, .ptcWindow]))) _ _ at trace
-  obtain ⟨reset, head, rest⟩ := EpochTrace.append_iff.mp trace
-  obtain ⟨before, pending, rest⟩ := EpochTrace.append_iff.mp rest
-  obtain ⟨after, updates, rest⟩ := EpochTrace.append_iff.mp rest
-  obtain ⟨justified, jA, head⟩ := trace_cons head
-  obtain ⟨scored, sA, head⟩ := trace_cons head
-  obtain ⟨rewarded, rA, head⟩ := trace_cons head
-  obtain ⟨registered, gA, head⟩ := trace_cons head
-  obtain ⟨slashed, lA, head⟩ := trace_cons head
-  obtain ⟨reset', eA, head⟩ := trace_cons head
-  cases trace_nil head
-  obtain ⟨deposited, dA, pending⟩ := trace_cons pending
-  obtain ⟨before', cA, pending⟩ := trace_cons pending
-  cases trace_nil pending
-  obtain ⟨paid, pA, updates⟩ := trace_cons updates
-  obtain ⟨after', uA, updates⟩ := trace_cons updates
-  cases trace_nil updates
+  obtain ⟨run⟩ := (processEpoch_trace ok).through_payments
+  match run with
+  | { justified, justifiedOk := jA, scored, scoredOk := sA, rewarded, rewardedOk := rA,
+      registered, registeredOk := gA, slashed, slashedOk := lA, reset, resetOk := eA, deposited,
+      depositedOk := dA, consolidated := before, consolidatedOk := cA, paid, paidOk := pA,
+      settled := ready, settledOk := between, updated := after, updatedOk := uA,
+      laterOk := rest, .. } => ?_
+  -- The update of the effective balances follows the payments, as the statement says.
+  change EpochTrace _ [] _ _ at between
+  cases between
   have jE := EpochStage.action_cases.mp jA
   have sE := EpochStage.action_cases.mp sA
   have rE := EpochStage.action_cases.mp rA
@@ -608,13 +576,7 @@ private theorem rise_epoch {f : Fork} {c t : BeaconState preset f} (altair : .al
   have uOk : processEffectiveBalanceUpdates paid = .ok after := uE
   have paidV : paid.validators = before.validators := pE.validators_eq ⟨nofun, nofun, nofun⟩
   -- The steps after the update keep the registry.
-  have last : t.validators = after.validators :=
-    EpochTrace.transport (fun a b : BeaconState preset f => b.validators = a.validators)
-      (fun _ => rfl) (fun {_ _ _} one two => two.trans one) (fun k member a b computed =>
-        (EpochStage.action_cases.mp computed).validators_eq (by
-          simp only [List.mem_cons, List.mem_nil_iff, or_false] at member
-          rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-            exact ⟨nofun, nofun, nofun⟩)) rest
+  have last : t.validators = after.validators := (EpochTrace.records (by decide) rest).1
   -- The pending balances.
   have pendingOk : processPendingBalances config checks reset = .ok before := by
     unfold processPendingBalances
@@ -767,11 +729,9 @@ private theorem rise_edge {z z' : ForkedBeaconState preset}
   have slotAfter : z'.state.slot = nextSlot := processUpgrades_slot upgraded
   have cachedOk' := cachedOk
   obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
-  unfold epochIfLast at epochedOk
-  split at epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨inside, _⟩ := epochIfLast_cases epochedOk
   swap
-  · rename_i inside
-    have same := nextSlot_epoch_of_inside sum inside
+  · have same := nextSlot_epoch_of_inside sum inside
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, slotAfter] at next
     omega
   obtain ⟨justified, scored, rewarded, reset, before, after, justifiedOk, scoredOk, rewardedOk,

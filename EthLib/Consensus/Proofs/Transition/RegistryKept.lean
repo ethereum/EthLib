@@ -136,11 +136,9 @@ private theorem kept_slot {u w : ForkedBeaconState preset} (electra : .pectra �
     obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
     exact RegistryKept.of_data rfl
   have epochKept : RegistryKept cached epoched := by
-    unfold epochIfLast at epochedOk
-    split at epochedOk
+    obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
     · exact kept_processEpoch electra epochedOk
-    · simp only [pure, Except.pure, Except.ok.injEq] at epochedOk
-      exact epochedOk ▸ RegistryKept.of_data rfl
+    · exact RegistryKept.of_data rfl
   have advancedKept : RegistryKept u.state advanced := by
     rw [afterEq]
     exact cachedKept.trans (epochKept.trans (RegistryKept.of_data rfl))

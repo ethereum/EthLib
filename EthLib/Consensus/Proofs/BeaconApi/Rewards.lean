@@ -1197,16 +1197,22 @@ theorem processEpoch_stateBeforeRewards {config : Config} {checks : SignatureChe
     {after : BeaconState preset fork} (applied : processEpoch config checks state = .ok after) :
     ∃ rewarded middle, stateBeforeRewards config state = .ok rewarded ∧
       processRewardsAndPenalties config rewarded = .ok middle := by
-  unfold processEpoch at applied
+  obtain ⟨inactive, middle, head, middleOk, -⟩ := processEpoch_cut .rewards applied
+  -- Justification and the update of the scores are the stages before the rewards.
+  change EpochTrace _ [.justification, .inactivity] _ _ at head
+  obtain _ | ⟨justifiedOk, head⟩ := head
+  obtain _ | ⟨inactiveOk, head⟩ := head
+  cases head
+  refine ⟨inactive, middle, ?_, EpochStage.action_cases.mp middleOk⟩
+  have justifiedOk : processJustificationAndFinalization state = .ok _ :=
+    EpochStage.action_cases.mp justifiedOk
+  have inactiveOk := EpochStage.action_cases.mp inactiveOk
   by_cases altair : .altair ≤ fork
-  · simp only [altair, ↓reduceDIte, processEpochAltair, bind_ok_iff] at applied
-    obtain ⟨justified, justifiedOk, inactive, inactiveOk, middle, middleOk, -⟩ := applied
-    refine ⟨inactive, middle, ?_, middleOk⟩
+  · simp only [EpochStage.Edge, altair, ↓reduceDIte] at inactiveOk
     simp only [stateBeforeRewards, altair, ↓reduceDIte, justifiedOk, inactiveOk, bind,
       Except.bind]
-  · simp only [altair, ↓reduceDIte, bind_ok_iff] at applied
-    obtain ⟨justified, justifiedOk, middle, middleOk, -⟩ := applied
-    refine ⟨justified, middle, ?_, middleOk⟩
+  · simp only [EpochStage.Edge, altair, ↓reduceDIte] at inactiveOk
+    subst inactiveOk
     simp only [stateBeforeRewards, altair, ↓reduceDIte, justifiedOk, bind, Except.bind, pure,
       Except.pure]
 

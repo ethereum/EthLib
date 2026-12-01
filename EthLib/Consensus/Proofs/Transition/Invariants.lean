@@ -456,30 +456,23 @@ theorem frame_slashings (state : BeaconState preset fork) (slashings : RootedVec
     MutatorFrame state { state with slashings } :=
   ⟨EpochFrame.of_validators ⟨rfl, rfl⟩, .of_eq rfl rfl⟩
 
-/-- The last step of a slashing, which from Gloas cancels builder payments, keeps the frame. -/
-theorem frame_slashValidatorLast {last : BeaconState preset fork} {index : ValidatorIndex}
-    (done : (pure (if gloas : .glamsterdam ≤ fork then cancelProposerPayments last gloas index
-      else last) : Except AccessorError (BeaconState preset fork)) = .ok after) :
-    MutatorFrame last after := by
-  simp only [pure, Except.pure, Except.ok.injEq] at done
-  subst done
-  split
-  · exact ⟨EpochFrame.of_validators ⟨rfl, rfl⟩, .of_eq rfl rfl⟩
-  · exact MutatorFrame.refl _
-
 /-- Slashing a validator only delays its withdrawal. -/
 theorem frame_slashValidator {slashedIndex : ValidatorIndex}
     {whistleblowerIndex : Option ValidatorIndex}
     (computed : slashValidator config state slashedIndex whistleblowerIndex = .ok after) :
     MutatorFrame state after := by
   obtain ⟨run, done⟩ := slashValidator_ok computed
+  obtain ⟨writes, written⟩ := run.result_writes
+  -- The writes after the whistleblower is paid keep every field of a mutator frame.
+  have tail : MutatorFrame run.last after := by
+    rw [done, written]
+    exact ⟨EpochFrame.of_validators ⟨rfl, rfl⟩, .of_eq rfl rfl⟩
   refine (frame_initiateValidatorExit run.exitedOk).trans <|
     ((frame_setValidator run.markedOk run.validatorOk rfl (fun _ => rfl)
       fun ordered => ?_).trans
       (frame_slashings _ _)).trans <|
     (frame_decreaseBalance run.loweredOk).trans <| (frame_increaseBalance run.raisedOk).trans <|
-    (frame_increaseBalance run.lastOk).trans (frame_slashValidatorLast
-      (last := run.last) (after := after) (index := slashedIndex) (by subst done; rfl))
+    (frame_increaseBalance run.lastOk).trans tail
   refine UInt64.le_trans (ordered run.validator (mem_of_getValidator run.validatorOk)) ?_
   rw [UInt64.max_def]
   split
@@ -507,29 +500,25 @@ theorem frame_processEth1Data {before : fork < .hegota} {body : BeaconBlockBody 
 theorem frame_processProposerSlashing {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     BlockFrame state after := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := computed
+  have slashed := slashValidator_of_processProposerSlashing computed
   exact (frame_slashValidator slashed).toBlockFrame
 
 theorem frame_slashIfSlashable {step next : BeaconState preset fork × Bool}
     {index : ValidatorIndex} (computed : slashIfSlashable config step index = .ok next) :
     BlockFrame step.1 next.1 := by
   obtain ⟨state, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, slashed, rfl⟩ := computed
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps computed
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    have slashed := run.nextOk slashable
     exact (frame_slashValidator slashed).toBlockFrame
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ BlockFrame.refl _
+  · exact BlockFrame.refl _
 
 theorem frame_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks state slashing = .ok after) :
     BlockFrame state after := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := computed
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing computed
   exact foldlM_ok_invariant (fun step => BlockFrame state step.1)
     (fun _ _ _ before ok => before.trans (frame_slashIfSlashable ok))
     (show BlockFrame state (state, false).1 from BlockFrame.refl state) folded
@@ -1474,17 +1463,17 @@ theorem processParentExecutionPayload_step_of
   · exact refl _
   · exact trans (keep (frame_settleParentPayment settledOk)
         (by rw [settleParentPayment_eq settledOk])) <|
-      trans (foldlM_ok_steps step refl trans (fun _ _ _ ok => keep
-        (frame_processDepositRequest ok) (processDepositRequest_ok ok).2.1) depositsOk).1 <|
-      trans (foldlM_ok_steps step refl trans (fun _ _ _ ok => withdrawal ok) withdrawalsOk).1 <|
-      trans (foldlM_ok_steps step refl trans (fun _ _ _ ok => consolidation ok)
-        consolidationsOk).1 <|
-      trans (foldlM_ok_steps step refl trans (fun _ _ _ ok => keep
+      trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => keep
+        (frame_processDepositRequest ok) (processDepositRequest_ok ok).2.1) depositsOk) <|
+      trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => withdrawal ok) withdrawalsOk) <|
+      trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => consolidation ok)
+        consolidationsOk) <|
+      trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => keep
         (frame_processBuilderDepositRequest ok)
-        (by obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok; rfl)) buildersOk).1 <|
-      trans (foldlM_ok_steps step refl trans (fun _ _ _ ok => keep
+        (by obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok; rfl)) buildersOk) <|
+      trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => keep
         (frame_processBuilderExitRequest ok)
-        (by obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders ok; rfl)) exitsOk).1
+        (by obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders ok; rfl)) exitsOk)
         (keep (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl)
 
 theorem frame_processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
@@ -1626,7 +1615,7 @@ theorem processOperations_folds_of
   have folds {α : Type} {f : BeaconState preset fork → α → Except TransitionError _}
       (each : ∀ s x t, f s x = .ok t → step s t) {items : List α} {s t : BeaconState preset fork}
       (ok : items.foldlM f s = .ok t) : step s t :=
-    (foldlM_ok_steps step refl trans each ok).1
+    foldlM_ok_rel step refl trans each ok
   unfold processOperations at computed
   split at computed
   · rename_i gloas
@@ -1702,8 +1691,8 @@ theorem processOperations_split_of
   obtain ⟨_, first, last, proposersOk, attestersOk, attestedOk, tail⟩ :=
     processOperations_folds computed
   exact ⟨first, last,
-    trans (foldlM_ok_steps step refl trans (fun _ _ _ ok => proposer ok) proposersOk).1
-      (foldlM_ok_steps step refl trans (fun _ _ _ ok => attester ok) attestersOk).1,
+    trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => proposer ok) proposersOk)
+      (foldlM_ok_rel step refl trans (fun _ _ _ ok => attester ok) attestersOk),
     attestedOk, tail⟩
 
 /-- The operations of a block are a block frame, its attestations in order, then a block frame. -/
@@ -2302,12 +2291,12 @@ theorem passPendingDeposits {stop : PendingDeposit → Bool} {nextEpoch : Epoch}
 theorem processPendingDeposits {electra : .pectra ≤ fork}
     (computed : Consensus.processPendingDeposits config checks state electra = .ok after) :
     R state after := by
-  unfold Consensus.processPendingDeposits at computed
-  simp only [bind, Except.bind, pure, Except.pure] at computed
-  repeat' (split at computed <;> try cases computed)
-  all_goals
-    exact laws.trans (laws.passPendingDeposits ‹_›)
-      (laws.pendingDeposits _ _ _)
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied computed
+  -- The relation holds across each deposit applied, then across the two writes after them.
+  exact laws.trans (foldlM_ok_invariant (R state)
+      (fun _ _ _ prior ok => laws.trans prior (laws.applyPendingDeposit ok)) (laws.refl _)
+      run.applies)
+    (laws.pendingDeposits _ _ _)
 
 end EpochFrameBaseLaws
 
@@ -2543,8 +2532,7 @@ theorem processEpoch_frame (computed : processEpoch config checks state = .ok af
     ∃ justified, processJustificationAndFinalization state = .ok justified ∧
       EpochFrame justified after := by
   by_cases altair : .altair ≤ fork
-  · unfold processEpoch at computed
-    simp only [altair, ↓reduceDIte] at computed
+  · rw [processEpoch_of_altair altair] at computed
     exact processEpochAltair_frame computed
   obtain ⟨justified, justifiedOk, frame⟩ :=
     mutatorEpochFrameLaws.processEpoch_split_of_lt_altair (Nat.lt_of_not_le altair) computed

@@ -126,10 +126,12 @@ private theorem epoch_fall {f : Fork} {c t : BeaconState preset f} (altair : .al
       old.effectiveBalance.toNat ≤ effectiveAt ⟨f, t⟩ i +
         fallGap preset.EFFECTIVE_BALANCE_INCREMENT.toNat preset.downwardBand
           old.effectiveBalance.toNat (actualBalanceAt ⟨f, rewarded⟩ i) := by
-  obtain ⟨justified, scored, rewarded, registered, slashed, reset, deposited, consolidated, settled,
-    updated, justifiedOk, scoredOk, rewardedOk, registeredOk, slashedOk, resetOk, depositedOk,
-    consolidatedOk, settledOk, updatedOk, trace⟩ :=
-    (processEpoch_trace ok).through_effectiveBalances
+  obtain ⟨run⟩ := (processEpoch_trace ok).through_payments
+  match run with
+  | { justified, justifiedOk, scored, scoredOk, rewarded, rewardedOk, registered,
+      registeredOk, slashed, slashedOk, reset, resetOk, deposited, depositedOk, consolidated,
+      consolidatedOk, paid, paidOk, settled, settledOk := between, updated, updatedOk,
+      laterOk := trace, .. } => ?_
   have justifiedEdge := EpochStage.action_cases.mp justifiedOk
   have scoredEdge := EpochStage.action_cases.mp scoredOk
   have rewardedEq : processRewardsAndPenalties config scored = .ok rewarded :=
@@ -218,9 +220,10 @@ private theorem epoch_fall {f : Fork} {c t : BeaconState preset f} (altair : .al
     · subst edge; rfl
   have settledSame : settled.validators = consolidated.validators ∧
       settled.balances = consolidated.balances := by
-    have edge := EpochStage.action_cases.mp settledOk
-    exact ⟨edge.validators_eq ⟨nofun, nofun, nofun⟩,
-      edge.balances_eq ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩⟩
+    have edge := EpochStage.action_cases.mp paidOk
+    have later := sameBalancesRegistryScores_between between
+    exact ⟨later.2.1.trans (edge.validators_eq ⟨nofun, nofun, nofun⟩),
+      later.1.trans (edge.balances_eq ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩)⟩
   have keptAll : ValidatorsKept rewarded deposited :=
     registryKept.trans <|
       (ValidatorsKept.of_eq (congrArg BeaconState.validators slashedFrame)).trans <|
@@ -371,11 +374,9 @@ private theorem crossing_fall {z z' : ForkedBeaconState preset} (altair : .altai
   have slotAfter : z'.state.slot = nextSlot := by
     rw [processUpgrades_slot upgraded, advancedEq]
   obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
-  unfold epochIfLast at epochedOk
-  split at epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨inside, _⟩ := epochIfLast_cases epochedOk
   swap
-  · rename_i inside
-    have same := nextSlot_epoch_of_inside sum inside
+  · have same := nextSlot_epoch_of_inside sum inside
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, slotAfter] at next
     omega
   -- The slot runs the epoch transition from the cached state, which keeps the registry.
@@ -1065,8 +1066,7 @@ private theorem partialsEpochFrameLaws : EpochFrameLaws (@PartialsSame preset fo
 /-- From Altair, the epoch transition keeps the queue. -/
 private theorem partialsSame_processEpoch (altair : .altair ≤ fork)
     (computed : processEpoch config checks state = .ok after) : PartialsSame state after := by
-  unfold processEpoch at computed
-  simp only [altair, ↓reduceDIte] at computed
+  rw [processEpoch_of_altair altair] at computed
   obtain ⟨justified, rooted, justifiedOk, head, tail⟩ :=
     partialsEpochFrameLaws.processEpochAltair_rotationSplit
       (fun _ ok => by rw [processBuilderPendingPayments_eq ok]; exact fun _ => rfl) computed
@@ -1081,12 +1081,9 @@ private theorem partialsSame_advanceSlot (altair : .altair ≤ fork)
   intro electra
   obtain ⟨next, cached, epoched, -, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
   obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-  unfold epochIfLast at epochedOk
-  split at epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
   · exact partialsSame_processEpoch altair epochedOk electra
-  · simp only [pure, Except.pure, Except.ok.injEq] at epochedOk
-    subst epochedOk
-    rfl
+  · rfl
 
 /-- From Altair, advancing to a later slot keeps the queue of pending partial withdrawals. -/
 theorem processSlots_pendingPartialWithdrawals (altair : .altair ≤ fork) {slot : Slot}
@@ -1297,27 +1294,22 @@ private theorem slashValidator_partialsSame {fork : Fork} {s t : BeaconState pre
 private theorem proposerSlashing_partialsSame {fork : Fork} {s t : BeaconState preset fork}
     {slashing : ProposerSlashing}
     (ok : processProposerSlashing config checks s slashing = .ok t) : PartialsSame s t := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := ok
+  have slashed := slashValidator_of_processProposerSlashing ok
   exact slashValidator_partialsSame slashed
 
 private theorem attesterSlashing_partialsSame {fork : Fork} {s t : BeaconState preset fork}
     {slashing : AttesterSlashing preset fork}
     (ok : processAttesterSlashing config checks s slashing = .ok t) : PartialsSame s t := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, ⟨folded, flag⟩, foldedOk, ok⟩ := ok
-  simp only [pure, Except.pure, Except.ok.injEq] at ok
-  obtain ⟨_, _, rfl⟩ := ok
+  have foldedOk := foldlM_slashIfSlashable_of_processAttesterSlashing ok
   refine foldlM_ok_invariant (fun step => PartialsSame s step.1) ?_
     (PartialsSame.refl s) foldedOk
   intro ⟨state, _⟩ index next kept stepped
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at stepped
-  obtain ⟨_, _, stepped⟩ := stepped
-  split at stepped
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at stepped
-    obtain ⟨_, slashed, rfl⟩ := stepped
-    exact kept.trans (slashValidator_partialsSame slashed)
-  · cases stepped; exact kept
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps stepped
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    exact kept.trans (slashValidator_partialsSame (run.nextOk slashable))
+  · exact kept
 
 private theorem consolidationRequest_partialsSame {fork : Fork} {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} {request : ConsolidationRequest}

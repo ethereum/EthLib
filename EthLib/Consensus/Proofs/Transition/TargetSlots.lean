@@ -71,16 +71,13 @@ theorem advanceSlot_kept (computed : advanceSlot config checks state = .ok after
     exact ⟨forkVersions.trans cachedFrame.forkVersions,
       root.trans cachedFrame.genesisValidatorsRoot,
       Nat.le_trans cachedFrame.registryGrows grows⟩
-  unfold epochIfLast at epochedOk
-  split at epochedOk
+  obtain ⟨_, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
   · obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
     obtain ⟨-, -, -, -, -, validators, forkVersions, root, -, -⟩ :=
       processJustificationAndFinalization_keeps justifiedOk
     exact ⟨frame.forkVersions.trans forkVersions, frame.genesisValidatorsRoot.trans root,
       validators ▸ frame.registryGrows⟩
-  · simp only [pure, Except.pure, Except.ok.injEq] at epochedOk
-    subst epochedOk
-    exact ⟨rfl, rfl, Nat.le_refl _⟩
+  · exact ⟨rfl, rfl, Nat.le_refl _⟩
 
 /-- The epoch after the genesis epoch is epoch 1. -/
 theorem toNat_genesisEpoch_add_one : (GENESIS_EPOCH + 1 : Epoch).toNat = 1 := by
@@ -108,20 +105,15 @@ theorem JustifiedEarly.of_advanceSlot (early : JustifiedEarly state)
   have afterEarly' := UInt64.le_iff_toNat_le.mp afterEarly
   rw [getCurrentEpoch_toNat, one] at afterEarly'
   dsimp only at afterEarly' ⊢
-  unfold epochIfLast at epochedOk
-  split at epochedOk
-  · rename_i boundary
-    have epochs := nextSlot_epoch_of_boundary sum boundary
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochedOk
+  · have epochs := nextSlot_epoch_of_boundary sum boundary
     have cachedFirst : getCurrentEpoch cached ≤ GENESIS_EPOCH + 1 :=
       UInt64.le_iff_toNat_le.mpr (by rw [one, cachedEpoch]; omega)
     obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
     obtain rfl := processJustificationAndFinalization_early_eq cachedFirst justifiedOk
     exact frame.previousJustified.trans
       ((cachedEarly cachedFirst).trans frame.currentJustified.symm)
-  · rename_i inside
-    simp only [pure, Except.pure, Except.ok.injEq] at epochedOk
-    subst epochedOk
-    exact cachedEarly (UInt64.le_iff_toNat_le.mpr (by
+  · exact cachedEarly (UInt64.le_iff_toNat_le.mpr (by
       rw [one, cachedEpoch, ← nextSlot_epoch_of_inside sum inside]
       exact afterEarly'))
 
@@ -146,10 +138,8 @@ theorem advanceSlot_epochs (computed : advanceSlot config checks state = .ok aft
   have afterEpoch := getCurrentEpoch_toNat { epoched with slot := next }
   dsimp only at afterEpoch
   refine ⟨next, cached, epoched, cachedOk, rfl, ?_⟩
-  unfold epochIfLast at epochedOk
-  split at epochedOk
-  · rename_i boundary
-    have epochs := nextSlot_epoch_of_boundary sum boundary
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochedOk
+  · have epochs := nextSlot_epoch_of_boundary sum boundary
     obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
     refine .inl ⟨epochedOk, ?_, fun early => ?_⟩
     · apply UInt64.toNat_inj.mp
@@ -159,10 +149,7 @@ theorem advanceSlot_epochs (computed : advanceSlot config checks state = .ok aft
       rw [frame.previousJustified,
         (early.of_frame cachedFrame).previousJustified_of_justification justifiedOk,
         cachedFrame.currentJustified]
-  · rename_i inside
-    simp only [pure, Except.pure, Except.ok.injEq] at epochedOk
-    subst epochedOk
-    have currentEq : getCurrentEpoch { cached with slot := next } = getCurrentEpoch state := by
+  · have currentEq : getCurrentEpoch { epoched with slot := next } = getCurrentEpoch state := by
       apply UInt64.toNat_inj.mp
       rw [afterEpoch, stateEpoch]
       exact nextSlot_epoch_of_inside sum inside
@@ -226,10 +213,8 @@ theorem JustifiedSeparated.of_advanceSlot (early : JustifiedEarly state)
   rw [getCurrentEpoch_toNat, one] at late'
   dsimp only at late'
   apply UInt64.lt_iff_toNat_lt.mpr
-  unfold epochIfLast at epochedOk
-  split at epochedOk
-  · rename_i boundary
-    have epochs := nextSlot_epoch_of_boundary sum boundary
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochedOk
+  · have epochs := nextSlot_epoch_of_boundary sum boundary
     obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
     have settled' := UInt64.le_iff_toNat_le.mp settled
     rw [getPreviousEpoch_toNat, getCurrentEpoch_toNat] at settled'
@@ -237,10 +222,7 @@ theorem JustifiedSeparated.of_advanceSlot (early : JustifiedEarly state)
       (early.of_frame cachedFrame).previousJustified_of_justification justifiedOk,
       cachedFrame.currentJustified]
     omega
-  · rename_i inside
-    simp only [pure, Except.pure, Except.ok.injEq] at epochedOk
-    subst epochedOk
-    have epochs := nextSlot_epoch_of_inside sum inside
+  · have epochs := nextSlot_epoch_of_inside sum inside
     have below := UInt64.lt_iff_toNat_lt.mp
       (separated (UInt64.lt_iff_toNat_lt.mpr (by rw [one, getCurrentEpoch_toNat]; omega)))
     rw [getPreviousEpoch_toNat, getCurrentEpoch_toNat] at below
@@ -256,10 +238,8 @@ theorem advanceSlot_previousJustified (computed : advanceSlot config checks stat
         (getPreviousEpoch after).toNat = (getCurrentEpoch state).toNat) := by
   obtain ⟨next, cached, epoched, sum, cachedOk, epochedOk, rfl⟩ := advanceSlot_ok computed
   have cachedFrame := frame_processSlot cachedOk
-  unfold epochIfLast at epochedOk
-  split at epochedOk
-  · rename_i boundary
-    have epochs := nextSlot_epoch_of_boundary sum boundary
+  obtain ⟨boundary, epochedOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochedOk
+  · have epochs := nextSlot_epoch_of_boundary sum boundary
     obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
     dsimp only
     rw [frame.previousJustified]
@@ -273,9 +253,7 @@ theorem advanceSlot_previousJustified (computed : advanceSlot config checks stat
       dsimp only
       rw [epochs]
       exact Nat.add_sub_cancel _ _
-  · simp only [pure, Except.pure, Except.ok.injEq] at epochedOk
-    subst epochedOk
-    exact .inl cachedFrame.previousJustified
+  · exact .inl cachedFrame.previousJustified
 
 /-- The first slot of a recent epoch stays in the buffer of roots at the next slot.
 
@@ -374,7 +352,7 @@ theorem TargetFlagsVoted.of_advanceSlot {votes : Set (ValidatorIndex × Attestat
   unfold recentParticipation at found
   dsimp only at found
   rcases split with ⟨epochedOk, previousEq, previousJustified⟩ | ⟨rfl, currentEq, previousEq⟩
-  · simp only [processEpoch, altair, ↓reduceDIte] at epochedOk
+  · rw [processEpoch_of_altair altair] at epochedOk
     obtain ⟨justified, rooted, justifiedOk, head, tail⟩ := processEpochAltair_split epochedOk
     obtain ⟨-, -, -, -, -, -, -, -, -, justifiedCurrent⟩ :=
       processJustificationAndFinalization_keeps justifiedOk

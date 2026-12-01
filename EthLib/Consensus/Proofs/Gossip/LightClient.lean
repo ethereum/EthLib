@@ -16,6 +16,13 @@ namespace EthLib.Consensus
 
 open Base Networking.Gossip
 
+/-- The sync committee messages of a slot after the clock plus the disparity are not due. -/
+theorem isSyncMessageDue_of_isFutureSlotAt {config : Config} {preset : Preset}
+    {genesisTimeMs currentTimeMs : UInt64} {slot : Slot}
+    (future : isFutureSlotAt config genesisTimeMs slot currentTimeMs = .ok true) :
+    isSyncMessageDue config preset genesisTimeMs slot currentTimeMs = .ok false := by
+  simp only [isSyncMessageDue, future, bind, Except.bind, ↓reduceIte, pure, Except.pure]
+
 namespace LightClientForwarded
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}

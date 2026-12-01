@@ -97,17 +97,15 @@ private theorem loadKept_slashValidator {slashedIndex : ValidatorIndex}
     (loadKeptLaws.decreaseBalance run.loweredOk).trans <|
     (loadKeptLaws.increaseBalance run.raisedOk).trans <|
     (loadKeptLaws.increaseBalance run.lastOk).trans ?_
-  unfold SlashValidatorRun.result
-  split
-  · exact LoadKept.of_validators
-  · exact LoadKept.refl _
+  obtain ⟨writes, written⟩ := run.result_writes
+  rw [written]
+  exact LoadKept.of_validators
 
 /-- A proposer slashing keeps the count. -/
 private theorem loadKept_processProposerSlashing {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     LoadKept state after := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := computed
+  have slashed := slashValidator_of_processProposerSlashing computed
   exact loadKept_slashValidator slashed
 
 /-- An attester slashing keeps the count. -/
@@ -115,22 +113,19 @@ private theorem loadKept_processAttesterSlashing {slashing : AttesterSlashing pr
     (computed : processAttesterSlashing config checks state slashing = .ok after) :
     LoadKept state after := by
   have sizes := sameSizes_processAttesterSlashing computed
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := computed
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing computed
   refine ⟨sizes.1, ?_⟩
   refine foldlM_ok_invariant (fun step => step.1.pendingDeposits = state.pendingDeposits)
     (fun step _ next before ok => ?_)
     (show (state, false).1.pendingDeposits = state.pendingDeposits from rfl) folded
   obtain ⟨middle, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, slashed, rfl⟩ := ok
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    have slashed := run.nextOk slashable
     exact (loadKept_slashValidator slashed).2.trans before
-  · simp only [pure, Except.pure, Except.ok.injEq] at ok
-    exact ok ▸ before
+  · exact before
 
 /-- An attestation keeps the count. -/
 private theorem loadKept_processAttestation {attestation : Attestation preset fork}

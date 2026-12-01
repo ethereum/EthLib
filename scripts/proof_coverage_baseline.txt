@@ -10338,6 +10338,15 @@ touched pectra EthLib.Consensus.isFullyWithdrawableValidator
 touched fusaka EthLib.Consensus.isFullyWithdrawableValidator
 touched glamsterdam EthLib.Consensus.isFullyWithdrawableValidator
 touched hegota EthLib.Consensus.isFullyWithdrawableValidator
+touched phase0 EthLib.Consensus.isFutureSlotAt
+touched altair EthLib.Consensus.isFutureSlotAt
+touched bellatrix EthLib.Consensus.isFutureSlotAt
+touched shapella EthLib.Consensus.isFutureSlotAt
+touched dencun EthLib.Consensus.isFutureSlotAt
+touched pectra EthLib.Consensus.isFutureSlotAt
+touched fusaka EthLib.Consensus.isFutureSlotAt
+touched glamsterdam EthLib.Consensus.isFutureSlotAt
+touched hegota EthLib.Consensus.isFutureSlotAt
 touched phase0 EthLib.Consensus.isGasLimitTargetCompatible
 touched altair EthLib.Consensus.isGasLimitTargetCompatible
 touched bellatrix EthLib.Consensus.isGasLimitTargetCompatible

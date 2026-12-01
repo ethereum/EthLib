@@ -1283,8 +1283,8 @@ theorem signingRoot_eq_of_importAndSignBlocks_of_processProposerSlashing
     slashing.signedHeader1.message ≠ slashing.signedHeader2.message ∧
       signingRootOf slashing.signedHeader1.message =
         signingRootOf slashing.signedHeader2.message := by
-  obtain ⟨sameSlot, -, distinct, -⟩ := processProposerSlashing_checks valid
-  exact ⟨distinct, signingRoot_eq_of_importAndSignBlocks signed member1 member2 sameSlot⟩
+  obtain ⟨run, -⟩ := processProposerSlashing_steps valid
+  exact ⟨run.distinct, signingRoot_eq_of_importAndSignBlocks signed member1 member2 run.sameSlot⟩
 
 /-- If each block of the starting file is after a slot, so is each block that the signer signs.
 
@@ -1339,7 +1339,8 @@ theorem processProposerSlashing_ne_ok_of_importAndSignBlocks
     processProposerSlashing config checks state slashing ≠ .ok after := by
   intro valid
   -- The two headers of a valid proposer slashing have one slot.
-  have sameSlot := (processProposerSlashing_checks valid).1
+  obtain ⟨run, -⟩ := processProposerSlashing_steps valid
+  have sameSlot := run.sameSlot
   have before := UInt64.ne_of_lt (lt_slot_of_importAndSignBlocks signed nonempty older member)
   rcases pair with ⟨first, second⟩ | ⟨first, second⟩
   · exact before (by rw [← first, ← second, sameSlot])

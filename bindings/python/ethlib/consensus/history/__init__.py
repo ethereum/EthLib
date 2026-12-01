@@ -6,7 +6,7 @@ from typing import Any
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
-from ethlib.errors import EraError as EraError
+from ethlib.errors import EraError
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

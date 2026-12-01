@@ -622,9 +622,9 @@ private theorem keeps_slashValidator {slashedIndex : ValidatorIndex}
       Keeps run.marked { run.marked with slashings := run.slashings }).trans <|
     (keeps_decreaseBalance run.loweredOk).trans <| (keeps_increaseBalance run.raisedOk).trans <|
     (keeps_increaseBalance run.lastOk).trans ?_
-  subst done
-  unfold SlashValidatorRun.result
-  split <;> exact Keeps.refl _
+  obtain ⟨writes, written⟩ := run.result_writes
+  rw [done, written]
+  exact Keeps.refl _
 
 /-! ## Blocks and epochs before Altair -/
 
@@ -703,8 +703,7 @@ private theorem pendingFrame_processProposerSlashing {slashing : ProposerSlashin
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     PendingFrame state after := by
   have frame := frame_processProposerSlashing computed
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, slashed⟩ := computed
+  have slashed := slashValidator_of_processProposerSlashing computed
   exact PendingFrame.of_keeps frame (keeps_slashValidator slashed)
 
 private theorem pendingFrame_slashIfSlashable {step next : BeaconState preset fork × Bool}
@@ -712,22 +711,19 @@ private theorem pendingFrame_slashIfSlashable {step next : BeaconState preset fo
     PendingFrame step.1 next.1 := by
   have frame := frame_slashIfSlashable computed
   obtain ⟨state, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, slashed, rfl⟩ := computed
-    exact PendingFrame.of_keeps frame (keeps_slashValidator slashed)
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    exact PendingFrame.refl _
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps computed
+  unfold SlashIfSlashableRun.result at frame ⊢
+  split
+  · rename_i slashable
+    -- The step slashed the validator, so its frame is the frame of the slashing.
+    simp only [slashable, ↓reduceIte] at frame
+    exact PendingFrame.of_keeps frame (keeps_slashValidator (run.nextOk slashable))
+  · exact PendingFrame.refl _
 
 private theorem pendingFrame_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks state slashing = .ok after) :
     PendingFrame state after := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := computed
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing computed
   exact foldlM_ok_invariant (fun step => PendingFrame state step.1)
     (fun _ _ _ before ok => before.trans (pendingFrame_slashIfSlashable ok))
     (show PendingFrame state (state, false).1 from PendingFrame.refl state) folded
@@ -1148,15 +1144,24 @@ private theorem processEpoch_kept (before : fork < .altair)
         MixesKeptBut next state after) ∧
       after.previousEpochAttestations before = state.currentEpochAttestations before ∧
       (after.currentEpochAttestations before).data = #[] := by
-  obtain ⟨cleared, mixed, rooted, rotatedState, synced, looked, initial, mixedOk, rootedOk,
-    rotated, syncedOk, lookedOk, windowed⟩ := processEpoch_randaoCut computed
+  obtain ⟨cleared, mixed, initial, mixedOk, rest⟩ := processEpoch_cut .randaoReset computed
+  obtain ⟨rooted, rotatedState, history, rotated, last⟩ :=
+    rest.cut_after (last := .participation) (by decide)
+  -- The update of the history is the one stage between the RANDAO reset and the rotation.
+  change EpochTrace _ [.history] _ _ at history
+  obtain _ | ⟨rootedOk, history⟩ := history
+  cases history
+  -- Before Altair, the stages after the rotation keep the state.
+  have lastEq := (last.eq_of_lt_startsAt before (by decide)).symm
+  subst lastEq
+  have mixedOk : processRandaoMixesReset cleared = .ok mixed := EpochStage.action_cases.mp mixedOk
+  have rootedOk := EpochStage.action_cases.mp rootedOk
+  have rotated := EpochStage.action_cases.mp rotated
   -- Every fork guard from Altair on is false, and the eth1 reset runs.
   have later {g : Fork} (h : Fork.altair ≤ g) : ¬g ≤ fork :=
     fun h' => Nat.not_le_of_lt before (Nat.le_trans h h')
   have preHeze : fork < .hegota := Nat.lt_trans before (by decide)
-  simp (disch := decide) only [EpochStage.Edge, later, ↓reduceDIte]
-    at rootedOk rotated syncedOk lookedOk windowed
-  subst syncedOk lookedOk windowed
+  simp (disch := decide) only [EpochStage.Edge, later, ↓reduceDIte] at rootedOk rotated
   have head : Keeps state cleared := by
     apply initial.transport Keeps Keeps.refl (fun a b => a.trans b)
     intro k member a b ok
@@ -1171,7 +1176,7 @@ private theorem processEpoch_kept (before : fork < .altair)
       | exact keeps_processEffectiveBalanceUpdates edge
       | exact keeps_processSlashingsReset edge
       | exact edge ▸ Keeps.refl _
-      | simp [EpochStage.prefixStages] at member
+      | exact absurd member (by decide)
   have epoch : getCurrentEpoch cleared = getCurrentEpoch state := by
     simp only [getCurrentEpoch, head.2.2]
   obtain ⟨next, mix, randaoMixes, nextEq, -, written, rfl⟩ := processRandaoMixesReset_eq mixedOk

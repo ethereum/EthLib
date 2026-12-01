@@ -332,9 +332,9 @@ private theorem blockKeeps_slashValidator {slashedIndex : ValidatorIndex}
     (blockKeeps_decreaseBalance run.loweredOk).trans <|
     (blockKeeps_increaseBalance run.raisedOk).trans <|
     (blockKeeps_increaseBalance run.lastOk).trans ?_
-  subst done
-  unfold SlashValidatorRun.result
-  split <;> exact BlockKeeps.refl _
+  obtain ⟨writes, written⟩ := run.result_writes
+  rw [done, written]
+  exact BlockKeeps.refl _
 
 /-! ## Deposits -/
 
@@ -702,11 +702,11 @@ theorem stepKeeps_processEth1Data {before : fork < .hegota}
 private theorem blockKeeps_processProposerSlashing {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     BlockKeeps state after := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, _, _, _, _, v, found, _, slashable, _, _, _, _, slashed⟩ := computed
+  obtain ⟨run, -⟩ := processProposerSlashing_steps computed
+  have slashed := slashValidator_of_processProposerSlashing computed
   exact blockKeeps_slashValidator (fun _ read _ => by
-    obtain rfl := Except.ok.inj (found.symm.trans read)
-    exact activationLe_of_slashable slashable) slashed
+    obtain rfl := Except.ok.inj (run.proposerOk.symm.trans read)
+    exact activationLe_of_slashable run.slashable) slashed
 
 theorem stepKeeps_processProposerSlashing {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
@@ -716,24 +716,19 @@ theorem stepKeeps_processProposerSlashing {slashing : ProposerSlashing}
 private theorem blockKeeps_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks state slashing = .ok after) :
     BlockKeeps state after := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := computed
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing computed
   refine foldlM_ok_invariant (fun step => BlockKeeps state step.1)
     (fun step _ next before ok => before.trans ?_)
     (show BlockKeeps state (state, false).1 from BlockKeeps.refl state) folded
   obtain ⟨middle, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨v, found, ok⟩ := ok
-  split at ok
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
+  unfold SlashIfSlashableRun.result
+  split
   · rename_i slashable
-    simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, slashed, rfl⟩ := ok
     exact blockKeeps_slashValidator (fun _ read _ => by
-      obtain rfl := Except.ok.inj (found.symm.trans read)
-      exact activationLe_of_slashable slashable) slashed
-  · simp only [pure, Except.pure, Except.ok.injEq] at ok
-    exact ok ▸ BlockKeeps.refl _
+      obtain rfl := Except.ok.inj (run.validatorOk.symm.trans read)
+      exact activationLe_of_slashable slashable) (run.nextOk slashable)
+  · exact BlockKeeps.refl _
 
 theorem stepKeeps_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks state slashing = .ok after) :
@@ -992,16 +987,6 @@ private theorem blockKeeps_processEffectiveBalanceUpdates
     (activeStep_processEffectiveBalanceUpdates computed),
     fun _ => ExitsStart.of_same (exitsSame_processEffectiveBalanceUpdates computed)⟩
 
-private theorem blockKeeps_passPendingDeposits {stop : PendingDeposit → Bool} {nextEpoch : Epoch}
-    {available : Gwei} :
-    ∀ {deposits : List PendingDeposit} {state : BeaconState preset fork} {processed : Gwei}
-      {count : Nat} {postponed : Array PendingDeposit} {pass},
-      passPendingDeposits config checks stop nextEpoch available state processed count postponed
-        deposits = .ok pass →
-      BlockKeeps state pass.1.state
-  := fun computed => passPendingDeposits_of BlockKeeps BlockKeeps.refl
-    (fun one two => one.trans two) (fun ok => blockKeeps_applyPendingDeposit ok) computed
-
 private theorem blockKeeps_processEpochAltair {altair : .altair ≤ fork}
     (computed : processEpochAltair config checks state altair = .ok after) :
     BlockKeeps state after := by
@@ -1026,10 +1011,11 @@ private theorem blockKeeps_processEpochAltair {altair : .altair ≤ fork}
         (congrArg (·.validators.data) (processEth1DataReset_frame edge))
     · exact edge ▸ BlockKeeps.refl _
   · split at edge
-    · unfold processPendingDeposits at edge
-      simp only [bind, Except.bind, pure, Except.pure] at edge
-      repeat' (split at edge <;> try cases edge)
-      all_goals exact (blockKeeps_passPendingDeposits ‹_›).trans BlockKeeps.of_validators
+    · obtain ⟨run, rfl⟩ := processPendingDeposits_applied edge
+      -- Each deposit applied keeps the slot and the activity, and so do the writes after them.
+      exact (foldlM_ok_invariant (BlockKeeps a)
+        (fun _ _ _ prior applied => prior.trans (blockKeeps_applyPendingDeposit applied))
+        (BlockKeeps.refl _) run.applies).trans BlockKeeps.of_validators
     · exact edge ▸ BlockKeeps.refl _
   · split at edge
     · exact BlockKeeps.of_validators
@@ -1079,7 +1065,7 @@ theorem activeKept_processEpoch
     (computed : processEpoch config checks state = .ok after) :
     ActiveKept (activityFixedEpoch state) state after := by
   by_cases altair : Fork.altair ≤ fork
-  · simp only [processEpoch, altair, ↓reduceDIte] at computed
+  · rw [processEpoch_of_altair altair] at computed
     exact (blockKeeps_processEpochAltair computed).1.2.2
   · exact activeKept_processEpoch_of_lt_altair (Nat.lt_of_not_le altair) computed
 
@@ -1505,7 +1491,7 @@ private theorem exitsStart_advanceSlot (electra : .pectra ≤ fork)
   unfold epochIfLast at epochedOk
   split at epochedOk
   · have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
-    simp only [processEpoch, altair, ↓reduceDIte] at epochedOk
+    rw [processEpoch_of_altair altair] at epochedOk
     exact ExitsStart.of_data_right
       ((first.trans (blockKeeps_processEpochAltair epochedOk)).2 electra)
   · simp only [pure, Except.pure, Except.ok.injEq] at epochedOk

@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.Transition.Totality.Supply
 import EthLib.Base.Proofs.FilterM
 import EthLib.Consensus.Proofs.Transition.Committees
+import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
 import Batteries.Data.UInt
 
 /-!
@@ -507,60 +508,28 @@ theorem processRewardsAndPenalties_balanceSum_le_of_lt_altair {config : Config}
 There are no pending deposits before Electra, and the rotation of the votes keeps the balances. -/
 private theorem balanceSum_le_of_tail {config : Config} {checks : SignatureChecks}
     (before : fork < .altair)
-    (trace : EpochTrace (action config checks) [.registry, .slashings, .eth1Reset,
-      .pendingDeposits, .pendingConsolidations, .payments, .effectiveBalances, .slashingsReset,
-      .randaoReset, .history, .participation, .syncCommittees, .proposerLookahead,
-      .ptcWindow] state after) :
+    (trace : EpochTrace (action config checks) (stagesAfter .rewards) state after) :
     balanceSum after ≤ balanceSum state := by
   have notAltair : ¬ .altair ≤ fork := Nat.not_le_of_lt before
   have notElectra : ¬ .pectra ≤ fork := fun h => notAltair (Nat.le_trans (by decide) h)
-  have notFulu : ¬ .fusaka ≤ fork := fun h => notAltair (Nat.le_trans (by decide) h)
-  have notGloas : ¬ .glamsterdam ≤ fork := fun h => notAltair (Nat.le_trans (by decide) h)
   have noDeposits : ∀ other : BeaconState preset fork, pendingDepositSum other = 0 := fun _ => by
     simp [pendingDepositSum, notElectra]
-  refine trace.transport (fun first second => balanceSum second ≤ balanceSum first)
+  -- Without pending deposits, a step that raises no supply raises no sum of the balances.
+  have lowered {a b : BeaconState preset fork}
+      (raised : balanceSum b + pendingDepositSum b ≤ balanceSum a + pendingDepositSum a) :
+      balanceSum b ≤ balanceSum a := by
+    rw [noDeposits, noDeposits] at raised
+    exact raised
+  obtain ⟨ready, updated, head, updatedOk, last⟩ :=
+    trace.cut_after (last := .effectiveBalances) (by decide)
+  have first := head.transport (fun first second => balanceSum second ≤ balanceSum first)
     (fun _ => Nat.le_refl _) (fun one two => Nat.le_trans two one)
-    fun stage member first second ok => ?_
-  by_cases early : stage ∈ [.registry, .slashings, .eth1Reset, .pendingDeposits,
-      .pendingConsolidations, .payments, .effectiveBalances]
-  · have lowered := supply_le_of_action early ok
-    rw [noDeposits, noDeposits] at lowered
-    exact lowered
-  have edge := action_cases.mp ok
-  refine Nat.le_of_eq (balanceSum_eq_of_balances ?_)
-  cases stage <;> simp only [Edge] at edge <;> try (simp at member early; done)
-  case slashingsReset =>
-    obtain ⟨_, _, _, _, rfl⟩ := processSlashingsReset_eq edge
-    rfl
-  case randaoReset =>
-    obtain ⟨_, _, _, _, _, _, rfl⟩ := processRandaoMixesReset_eq edge
-    rfl
-  case history =>
-    split at edge
-    · unfold processHistoricalSummariesUpdate at edge
-      simp only [bind, Except.bind, pure, Except.pure] at edge
-      repeat' (split at edge <;> try cases edge)
-      all_goals rfl
-    · unfold processHistoricalRootsUpdate at edge
-      simp only [bind, Except.bind, pure, Except.pure] at edge
-      repeat' (split at edge <;> try cases edge)
-      all_goals rfl
-  case participation =>
-    simp only [notAltair, ↓reduceDIte] at edge
-    cases edge
-    rfl
-  case syncCommittees =>
-    simp only [notAltair, ↓reduceDIte] at edge
-    subst edge
-    rfl
-  case proposerLookahead =>
-    simp only [notFulu, ↓reduceDIte] at edge
-    subst edge
-    rfl
-  case ptcWindow =>
-    simp only [notGloas, ↓reduceDIte] at edge
-    subst edge
-    rfl
+    fun _ member _ _ ok => lowered (supply_le_of_mem_stagesBetween member ok)
+  have update := lowered (supply_le_of_action (by simp) updatedOk)
+  -- The stages after the effective balance updates keep the balances.
+  have rest : balanceSum after ≤ balanceSum updated :=
+    Nat.le_of_eq (balanceSum_eq_of_balances (EpochTrace.records (by decide) last).2.1)
+  exact Nat.le_trans rest (Nat.le_trans update first)
 
 /-- Justification and finalization keep every field that the rewards read before Altair.
 
@@ -613,21 +582,17 @@ theorem processEpoch_supply_le_of_lt_altair {config : Config} {checks : Signatur
     (computed : processEpoch config checks state = .ok after) :
     balanceSum after ≤ balanceSum state + preset.epochIssuanceBeforeAltair total.toNat := by
   have notAltair : ¬ .altair ≤ fork := Nat.not_le_of_lt before
-  have trace := processEpoch_trace computed
-  change EpochTrace _ ([.justification, .inactivity, .rewards] ++ [.registry, .slashings,
-    .eth1Reset, .pendingDeposits, .pendingConsolidations, .payments, .effectiveBalances,
-    .slashingsReset, .randaoReset, .history, .participation, .syncCommittees,
-    .proposerLookahead, .ptcWindow]) _ _ at trace
-  obtain ⟨rewarded, head, tail⟩ := EpochTrace.append_iff.mp trace
+  obtain ⟨scored, rewarded, head, rewardedOk, tail⟩ := processEpoch_cut .rewards computed
   -- The other steps keep or lower the balances.
   --
   -- There are no pending deposits before Electra, so the sum of the balances is the supply.
   have lowered := balanceSum_le_of_tail before tail
+  -- Justification and the update of the scores are the stages before the rewards.
+  change EpochTrace _ [.justification, .inactivity] _ _ at head
   obtain _ | ⟨justifiedOk, head⟩ := head
   obtain _ | ⟨scoredOk, head⟩ := head
-  obtain _ | ⟨rewardedOk, head⟩ := head
   cases head
-  rename_i justified scored
+  rename_i justified
   have justifiedEq : processJustificationAndFinalization state = .ok justified :=
     action_cases.mp justifiedOk
   have scoredEq := action_cases.mp scoredOk

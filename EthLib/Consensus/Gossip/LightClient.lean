@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.Gossip.Clock
 public import EthLib.Consensus.LightClient.FullNode
 public import EthLib.Networking.Gossip.Validation
 
@@ -63,9 +64,15 @@ def LightClientFinalityUpdate.toOptimisticUpdate (update : LightClientFinalityUp
 
 /-- Whether the sync committee messages of a slot are due, by the clock.
 
-A time that leaves the 64-bit range is an error. -/
+A slot that starts after the clock plus the maximum gossip disparity has no message due.
+
+Otherwise, a time that leaves the 64-bit range is an error. -/
 def isSyncMessageDue (config : Config) (preset : Preset) (genesisTimeMs : UInt64) (slot : Slot)
     (currentTimeMs : UInt64) : Except ArithError Bool := do
+  -- False when the slot starts after the clock plus `MAXIMUM_GOSSIP_CLOCK_DISPARITY`.
+  --
+  -- The slots compare first, since the start of a later slot can leave the 64-bit range.
+  if ← isFutureSlotAt config genesisTimeMs slot currentTimeMs then return false
   -- Let `t_0` be the start of the slot, in milliseconds.
   let start ← computeTimeAtSlotMs config genesisTimeMs slot
   -- Let `d` be the time into a slot at which sync committee messages are due.
@@ -76,10 +83,9 @@ def isSyncMessageDue (config : Config) (preset : Preset) (genesisTimeMs : UInt64
   let due ← getSyncMessageDueMs config (config.forkAtEpoch (computeEpochAtSlot preset slot))
   -- Let `t` be the time of the clock.
   --
-  -- The messages are due when `t_0 + d ≤ t + MAXIMUM_GOSSIP_CLOCK_DISPARITY`.
-  let deadline ← addChecked start due
+  -- The messages are due when `t_0 + d ≤ t + MAXIMUM_GOSSIP_CLOCK_DISPARITY`, without overflow.
   let latest ← addChecked currentTimeMs config.MAXIMUM_GOSSIP_CLOCK_DISPARITY
-  return deadline ≤ latest
+  return start.toNat + due.toNat ≤ latest.toNat
 
 namespace LightClientForwarded
 

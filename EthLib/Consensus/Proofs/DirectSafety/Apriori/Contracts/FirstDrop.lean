@@ -1660,14 +1660,10 @@ theorem advanceSlot_decrease_last
       change s.slot.toNat + 1 < 2 ^ 64
       have small := next.toNat_lt
       omega, sum⟩
-  have last : next % preset.SLOTS_PER_EPOCH = 0 := by
-    by_contra nonlast
-    simp only [epochIfLast, nonlast, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at epochOk
-    subst epoched
-    obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+  obtain ⟨last, epochOk⟩ | ⟨_, rfl⟩ := epochIfLast_cases epochOk
+  · exact ⟨next, cached, epoched, checked, last, cachedOk, epochOk, rfl⟩
+  · obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
     simp only [effectiveAt, Nat.lt_irrefl] at decreases
-  simp only [epochIfLast, last, ↓reduceIte] at epochOk
-  exact ⟨next, cached, epoched, checked, last, cachedOk, epochOk, rfl⟩
 theorem slot_epoch_events_eq
     {m y : ForkedBeaconState preset}
     (ok : advanceSlotAcross config checks m = .ok y)

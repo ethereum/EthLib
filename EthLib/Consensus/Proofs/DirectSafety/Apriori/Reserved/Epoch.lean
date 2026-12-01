@@ -1002,18 +1002,14 @@ private theorem reservedFrame_epochSuffix_lifecycle {x : ForkedBeaconState prese
   -- The third is the endpoint cover at the input of that update.
   --
   -- The payments stage keeps that endpoint cover from the start.
-  simp only [EpochStage.middleStages, EpochStage.tailStages, List.cons_append,
-    List.nil_append] at trace
-  cases trace with | cons paid trace =>
-  cases trace with | cons updated trace =>
-  cases trace with | cons slashings trace =>
-  cases trace with | cons randao trace =>
-  cases trace with | cons history trace =>
-  cases trace with | cons participation trace =>
-  cases trace with | cons sync trace =>
-  cases trace with | cons lookahead trace =>
-  cases trace with | cons ptc trace =>
-  cases trace
+  change EpochTrace _ (EpochStage.stagesAfter .pendingConsolidations) _ _ at trace
+  -- The payments come right after the consolidations, and the update right after the payments.
+  obtain ⟨_, _, empty, paid, trace⟩ := trace.cut_after (last := .payments) (by decide)
+  change EpochTrace _ [] _ _ at empty
+  cases empty
+  obtain ⟨_, _, empty, updated, rest⟩ := trace.cut_after (last := .effectiveBalances) (by decide)
+  change EpochTrace _ [] _ _ at empty
+  cases empty
   have one := reservedFrame_records_stage (config := config) (checks := checks) .payments paid
     ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩ reserve assignment erasure
   -- The payments stage keeps the validators and the balances, so the cover still holds.
@@ -1022,42 +1018,31 @@ private theorem reservedFrame_epochSuffix_lifecycle {x : ForkedBeaconState prese
   have two := reservedFrame_effective (config := config) (checks := checks) updated
     (endpointCover_records validators balances endpointBalance)
     one.2.2.2.2.2.2.2.2 one.2.2.2.2.1 one.2.2.2.2.2.2.1
-  have next := fun {stage : EpochStage} {u v : BeaconState preset fork}
-      (silent : SilentStage stage) (step : EpochStage.action config checks stage u = .ok v)
-      (frame : ReservedFrame (config := config) (checks := checks) x high rounding
-        ⟨fork, s⟩ ⟨fork, u⟩ epoch epoch queue owned owned)
-      (other : stage ≠ .rewards ∧ stage ≠ .registry ∧ stage ≠ .slashings ∧
-        stage ≠ .pendingDeposits ∧ stage ≠ .pendingConsolidations ∧
-        stage ≠ .effectiveBalances) =>
-    frame.trans (reservedFrame_records_stage (config := config) (checks := checks) silent step
-      other frame.2.2.2.2.2.2.2.2 frame.2.2.2.2.1 frame.2.2.2.2.2.2.1)
-  have upTo := one.trans two
-  have all := next .ptcWindow ptc (next .proposerLookahead lookahead (next .syncCommittees sync
-    (next .participation participation (next .history history (next .randaoReset randao
-      (next .slashingsReset slashings upTo ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩)
-      ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩) ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩)
-      ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩) ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩)
-      ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩) ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩
-  -- The same stages carry both covers.
-  --
-  -- The payments stage and the stages after the update keep the records.
+  -- Each stage after the update keeps the frame from the start, both covers and the lifecycle.
+  have later := rest.transport (fun (u v : BeaconState preset fork) =>
+      (ReservedFrame (config := config) (checks := checks) x high rounding
+          ⟨fork, s⟩ ⟨fork, u⟩ epoch epoch queue owned owned →
+        ReservedFrame (config := config) (checks := checks) x high rounding
+          ⟨fork, s⟩ ⟨fork, v⟩ epoch epoch queue owned owned) ∧
+      (EndpointCoverAll x ⟨fork, u⟩ owned → EndpointCoverAll x ⟨fork, v⟩ owned) ∧
+      (FutureEffectiveCover x ⟨fork, u⟩ owned → FutureEffectiveCover x ⟨fork, v⟩ owned) ∧
+      RegistryLifecycle u v)
+    (fun _ => ⟨id, id, id, RegistryLifecycle.refl _⟩)
+    (fun one two => ⟨two.1 ∘ one.1, two.2.1 ∘ one.2.1, two.2.2.1 ∘ one.2.2.1,
+      one.2.2.2.trans two.2.2.2⟩)
+    fun stage member u v step => by
+      have other := EpochStage.records_other_of_mem (by decide) member
+      have silent : SilentStage stage := by
+        cases stage <;> first | exact absurd member (by decide) | constructor
+      have covers := covers_records_stage (x := x) (owned := owned) step other
+      exact ⟨fun frame => frame.trans (reservedFrame_records_stage (config := config)
+          (checks := checks) silent step other frame.2.2.2.2.2.2.2.2 frame.2.2.2.2.1
+          frame.2.2.2.2.2.2.1),
+        covers.1, covers.2, (EpochStage.action_cases.mp step).registryLifecycle⟩
+  -- The payments stage keeps the records.
   --
   -- The update keeps both covers from the endpoint cover at its input.
   have c0 := covers_records_stage (x := x) (owned := owned) paid
-    ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩
-  have c1 := covers_records_stage (x := x) (owned := owned) slashings
-    ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩
-  have c2 := covers_records_stage (x := x) (owned := owned) randao
-    ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩
-  have c3 := covers_records_stage (x := x) (owned := owned) history
-    ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩
-  have c4 := covers_records_stage (x := x) (owned := owned) participation
-    ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩
-  have c5 := covers_records_stage (x := x) (owned := owned) sync
-    ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩
-  have c6 := covers_records_stage (x := x) (owned := owned) lookahead
-    ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩
-  have c7 := covers_records_stage (x := x) (owned := owned) ptc
     ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩
   have updatedOk := (show processEffectiveBalanceUpdates _ = .ok _ from
     EpochStage.action_cases.mp updated)
@@ -1068,22 +1053,14 @@ private theorem reservedFrame_epochSuffix_lifecycle {x : ForkedBeaconState prese
     exact matched
   -- Every suffix stage keeps the registry lifecycle.
   have life : RegistryLifecycle s t :=
-    ((((((((EpochStage.action_cases.mp paid).registryLifecycle.trans
-      (EpochStage.action_cases.mp updated).registryLifecycle).trans
-      (EpochStage.action_cases.mp slashings).registryLifecycle).trans
-      (EpochStage.action_cases.mp randao).registryLifecycle).trans
-      (EpochStage.action_cases.mp history).registryLifecycle).trans
-      (EpochStage.action_cases.mp participation).registryLifecycle).trans
-      (EpochStage.action_cases.mp sync).registryLifecycle).trans
-      (EpochStage.action_cases.mp lookahead).registryLifecycle).trans
-      (EpochStage.action_cases.mp ptc).registryLifecycle
-  refine ⟨all, fun matched endpoint => ?_, fun matched activation endpoint future => ?_, life⟩
-  · exact c7.1 (c6.1 (c5.1 (c4.1 (c3.1 (c2.1 (c1.1
-      (endpointCover_effective updatedOk (matchedPaid matched) (c0.1 endpoint))))))))
-  · exact c7.2 (c6.2 (c5.2 (c4.2 (c3.2 (c2.2 (c1.2
-      (futureCover_effective updatedOk (matchedPaid matched)
-        (fun v member => activation v (by rw [← validators]; exact member)) (c0.1 endpoint)
-        (c0.2 future))))))))
+    ((EpochStage.action_cases.mp paid).registryLifecycle.trans
+      (EpochStage.action_cases.mp updated).registryLifecycle).trans later.2.2.2
+  refine ⟨later.1 (one.trans two), fun matched endpoint => ?_,
+    fun matched activation endpoint future => ?_, life⟩
+  · exact later.2.1 (endpointCover_effective updatedOk (matchedPaid matched) (c0.1 endpoint))
+  · exact later.2.2.1 (futureCover_effective updatedOk (matchedPaid matched)
+      (fun v member => activation v (by rw [← validators]; exact member)) (c0.1 endpoint)
+      (c0.2 future))
 
 /-- Support at the epoch after `c` puts the exit after `c`.
 

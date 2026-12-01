@@ -132,16 +132,22 @@ private theorem epochSuffix_effective {fork : Fork} {consolidated z : BeaconStat
       (EpochStage.middleStages ++ EpochStage.tailStages) consolidated z) :
     ∃ after, processEffectiveBalanceUpdates consolidated = .ok after ∧
       z.validators = after.validators ∧ z.balances = consolidated.balances := by
-  simp only [EpochStage.middleStages, EpochStage.tailStages, List.cons_append,
-    List.nil_append] at trace
-  cases trace with | cons paid trace =>
-  cases trace with | cons updated rest =>
-  have payEdge := EpochStage.action_cases.mp paid
+  change EpochTrace _ (EpochStage.stagesAfter .pendingConsolidations) _ _ at trace
+  -- The payments come right after the consolidations.
+  obtain ⟨_, paid, empty, payOk, trace⟩ := trace.cut_after (last := .payments) (by decide)
+  change EpochTrace _ [] _ _ at empty
+  cases empty
+  obtain ⟨ready, _, between, updated, rest⟩ :=
+    trace.cut_after (last := .effectiveBalances) (by decide)
+  have payEdge := EpochStage.action_cases.mp payOk
   simp only [EpochStage.Edge] at payEdge
   split at payEdge
   · rename_i late
     exact absurd (Nat.lt_of_le_of_lt late early) (Nat.lt_irrefl _)
-  subst payEdge
+  -- Before Gloas, the payments and the stages between them and the update keep the state.
+  have readyEq : ready = consolidated :=
+    (between.eq_of_lt_startsAt early (by decide)).trans payEdge.symm
+  rw [readyEq] at updated
   have updatedOk : processEffectiveBalanceUpdates _ = .ok _ :=
     EpochStage.action_cases.mp updated
   have late := balanceDrift_late rest

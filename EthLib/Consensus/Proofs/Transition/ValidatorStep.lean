@@ -1953,9 +1953,13 @@ private theorem CapStep.slash {f : Fork} {s t : BeaconState preset f}
           w.activationEpoch ≠ FAR_FUTURE_EPOCH) → UnassignedEligibleBalance t) ∧
       (∀ c, PartialsAt c s → PartialsAt c t) ∧
       (ScheduledFree s → ScheduledFree t) := by
-  obtain ⟨⟨exitedState, v, withdrawal, marked, _, _, slashings, _, _, _, _, last,
+  obtain ⟨run, rfl⟩ := slashValidator_ok ok
+  -- The writes after the whistleblower is paid keep every field that these facts read.
+  obtain ⟨writes, applied⟩ := run.result_writes
+  rw [applied]
+  obtain ⟨exitedState, v, withdrawal, marked, _, _, slashings, _, _, _, _, last,
     exited, found, summed, set,
-    _, _, _, lowered, _, _, raised, paid⟩, rfl⟩ := slashValidator_ok ok
+    _, _, _, lowered, _, _, raised, paid⟩ := run
   have assigned (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
       v.exitEpoch ≠ FAR_FUTURE_EPOCH := by
     obtain ⟨old, read, unchanged | ⟨_, queued, epoch, withdrawable, _, add, written⟩⟩ :=
@@ -2090,14 +2094,10 @@ private theorem CapStep.slash {f : Fork} {s t : BeaconState preset f}
       subst w
       exact active
     exact ((slashingHeld.decrease markedActive lowered).increase raised).increase paid
-  by_cases gloas : Fork.glamsterdam ≤ f
-  · rw [SlashValidatorRun.result, dite_eq_left_of_eq_true (eq_true gloas)]
-    exact ⟨total.trans (CapStepR.data rfl), (fun held active =>
-      (funding held active).transfer rfl (fun _ _ b _ _ read low => ⟨b, read, low⟩)), partials,
-      fun held => (scheduled held).transfer (UInt64.le_refl _) rfl
-        (fun _ _ b _ _ _ read low => ⟨b, read, low⟩)⟩
-  · rw [SlashValidatorRun.result, dite_eq_right_of_eq_false (eq_false gloas)]
-    exact ⟨total, funding, partials, scheduled⟩
+  exact ⟨total.trans (CapStepR.data rfl), (fun held active =>
+    (funding held active).transfer rfl (fun _ _ b _ _ read low => ⟨b, read, low⟩)), partials,
+    fun held => (scheduled held).transfer (UInt64.le_refl _) rfl
+      (fun _ _ b _ _ _ read low => ⟨b, read, low⟩)⟩
 
 private theorem preKeyCharge_add {f : Fork} {s t : BeaconState preset f}
     (candidate : Nat → Bool) {key : Cryptography.Bls.BLSPubkey}
@@ -3118,8 +3118,7 @@ private theorem preKeyCharge_slash {f : Fork} {s t : BeaconState preset f}
     intro v read
     apply assigned v
     simpa only [increaseBalance_validators run.raisedOk, Option.getD_none] using read) run.lastOk
-  rw [result, SlashValidatorRun.result]
-  simp only [show ¬ .glamsterdam ≤ f from Nat.not_le_of_lt early, ↓reduceDIte]
+  rw [result, run.result_eq_last_of_lt_gloas early]
   intro i
   have down := preKeyCharge_decrease candidate run.loweredOk i
   have markedCharge := markCharge i
@@ -3135,13 +3134,13 @@ private theorem CapStepR.proposerSlashing {f : Fork} {s t : BeaconState preset f
       (f < .glamsterdam → AssignedProposers s → ∀ candidate i,
         preKeyCharge candidate t i ≤ preKeyCharge candidate s i) ∧
       (ScheduledFree s → ScheduledFree t) := by
-  simp only [processProposerSlashing, bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, _, _, _, _, v, found, _, slashable, _, _, _, _, slashed⟩ := ok
+  obtain ⟨run, -⟩ := processProposerSlashing_steps ok
+  have slashed := slashValidator_of_processProposerSlashing ok
   obtain ⟨step, retained, partials, scheduled⟩ := CapStep.slash (fun w read => by
-    obtain rfl := Except.ok.inj (found.symm.trans read)
-    exact slashable) slashed
+    obtain rfl := Except.ok.inj (run.proposerOk.symm.trans read)
+    exact run.slashable) slashed
   exact ⟨step, (fun held => retained held
-    ⟨v, getValidator_eq_ok_iff.mp found, assigned_of_slashable slashable⟩), partials,
+    ⟨_, getValidator_eq_ok_iff.mp run.proposerOk, assigned_of_slashable run.slashable⟩), partials,
     (fun early proposers candidate => preKeyCharge_slash candidate proposers early slashed),
     scheduled⟩
 
@@ -3157,9 +3156,7 @@ private theorem CapStep.attesterSlashing_of {f : Fork} {s t : BeaconState preset
     (ok : processAttesterSlashing config checks s slashing = .ok t) :
     CapStepR config s t ∧ (UnassignedEligibleBalance s → UnassignedEligibleBalance t) ∧
       (∀ c, PartialsAt c s → PartialsAt c t) ∧ R s t := by
-  simp only [processAttesterSlashing, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, folded, _, _, rfl⟩ := ok
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
   refine foldlM_ok_invariant (fun (step : BeaconState preset f × Bool) =>
     CapStepR config s step.1 ∧
     (UnassignedEligibleBalance s → UnassignedEligibleBalance step.1) ∧
@@ -3167,21 +3164,22 @@ private theorem CapStep.attesterSlashing_of {f : Fork} {s t : BeaconState preset
     ⟨CapStepR.refl s, id, fun _ => id, refl s⟩ folded
   intro step i next previous ok
   obtain ⟨middle, slashedAny⟩ := step
-  simp only [slashIfSlashable, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨v, found, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, slashed, rfl⟩ := ok
-    have slashable : ∀ w, getValidator middle i = .ok w →
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
+  have found := run.validatorOk
+  unfold SlashIfSlashableRun.result
+  split
+  · rename_i slashable
+    have slashed := run.nextOk slashable
+    have readSlashable : ∀ w, getValidator middle i = .ok w →
         isSlashableValidator w (getCurrentEpoch middle) = true := by
       intro w read
       obtain rfl := Except.ok.inj (found.symm.trans read)
-      assumption
-    obtain ⟨step, retained, partials, _⟩ := CapStep.slash slashable slashed
+      exact slashable
+    obtain ⟨step, retained, partials, _⟩ := CapStep.slash readSlashable slashed
     exact ⟨previous.1.trans step, (fun held => retained (previous.2.1 held)
-      ⟨v, getValidator_eq_ok_iff.mp found, assigned_of_slashable (by assumption)⟩),
-      fun c => partials c ∘ previous.2.2.1 c, trans previous.2.2.2 (each slashable slashed)⟩
-  · cases ok; exact previous
+      ⟨_, getValidator_eq_ok_iff.mp found, assigned_of_slashable slashable⟩),
+      fun c => partials c ∘ previous.2.2.1 c, trans previous.2.2.2 (each readSlashable slashed)⟩
+  · exact previous
 
 private theorem CapStepR.attesterSlashing {f : Fork} {s t : BeaconState preset f}
     {slashing : AttesterSlashing preset f}
@@ -3733,27 +3731,19 @@ private theorem CapStep.pending {f : Fork} {s t : BeaconState preset f}
     obtain ⟨first, paid⟩ := one.2.2.2.2.1 matched candidate j
     obtain ⟨second, paid'⟩ := two.2.2.2.2.1 (one.2.1 matched) candidate j
     exact ⟨first.trans second, by omega⟩
-  have pass {stop : PendingDeposit → Bool} {nextEpoch : Epoch} {available : Gwei} :
-      ∀ {deposits : List PendingDeposit} {state : BeaconState preset f} {processed : Gwei}
-        {count : Nat} {postponed : Array PendingDeposit} {result},
-        passPendingDeposits config checks stop nextEpoch available state processed count
-          postponed deposits = .ok result → R state result.1.state :=
-    fun ok => passPendingDeposits_of R refl (fun one two => trans one two)
-      (fun credited => ⟨(CapStep.deposit credited).1,
-        (applyPendingDeposit_kept credited).1, (CapStep.deposit credited).2.1,
-        (CapStep.deposit (config := config) credited).2.2.1,
-        fun matched candidate => preKeyCharge_deposit_growth candidate matched credited,
-        (CapStep.deposit (config := config) credited).2.2.2⟩) ok
-  unfold processPendingDeposits at ok
-  simp only [bind, Except.bind, pure, Except.pure] at ok
-  repeat' (split at ok <;> try cases ok)
-  all_goals
-    have passed := pass ‹_›
-    exact ⟨passed.1.trans (CapStepR.data rfl), (fun matched held =>
-      (passed.2.2.1 matched held).transfer rfl (fun _ _ b _ _ read low => ⟨b, read, low⟩)),
-      passed.2.2.2.1, fun matched candidate j => (passed.2.2.2.2.1 matched candidate j).2,
-      fun matched held => (passed.2.2.2.2.2 matched held).transfer (UInt64.le_refl _) rfl
-        (fun _ _ b _ _ _ read low => ⟨b, read, low⟩)⟩
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
+  -- The relation holds across each deposit applied, from the state before.
+  have passed : R s run.next := foldlM_ok_invariant (R s)
+    (fun _ _ _ prior credited => trans prior ⟨(CapStep.deposit credited).1,
+      (applyPendingDeposit_kept credited).1, (CapStep.deposit credited).2.1,
+      (CapStep.deposit (config := config) credited).2.2.1,
+      fun matched candidate => preKeyCharge_deposit_growth candidate matched credited,
+      (CapStep.deposit (config := config) credited).2.2.2⟩) (refl s) run.applies
+  exact ⟨passed.1.trans (CapStepR.data rfl), (fun matched held =>
+    (passed.2.2.1 matched held).transfer rfl (fun _ _ b _ _ read low => ⟨b, read, low⟩)),
+    passed.2.2.2.1, fun matched candidate j => (passed.2.2.2.2.1 matched candidate j).2,
+    fun matched held => (passed.2.2.2.2.2 matched held).transfer (UInt64.le_refl _) rfl
+      (fun _ _ b _ _ _ read low => ⟨b, read, low⟩)⟩
 
 /-- Rounding an effective balance cannot raise the capped Pre potential. -/
 private theorem pre_effective_le {largest balance effective result : Gwei}
@@ -4265,10 +4255,8 @@ private theorem CapStepR.slot {f : Fork} {s t : BeaconState preset f}
   obtain ⟨next, cached, advanced, sum, cache, advance, rfl⟩ := advanceSlot_ok ok
   have cachedInvariant := (frame_processSlot cache).invariant
   obtain ⟨_, rfl⟩ := processSlot_ok cache
-  unfold epochIfLast at advance
-  split at advance
-  · rename_i boundary
-    obtain ⟨step, partials, funded, scheduled⟩ := CapStepR.epoch advance
+  obtain ⟨boundary, advance⟩ | ⟨_, rfl⟩ := epochIfLast_cases advance
+  · obtain ⟨step, partials, funded, scheduled⟩ := CapStepR.epoch advance
     have same : advanced.slot = s.slot := by
       obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame advance
       rw [frame.slot, processJustificationAndFinalization_slot justifiedOk]
@@ -4302,8 +4290,7 @@ private theorem CapStepR.slot {f : Fork} {s t : BeaconState preset f}
       have epochs := nextSlot_epoch_of_boundary sum boundary
       exact reserve.reframe (by simpa only [getCurrentEpoch_toNat] using Nat.le_of_eq epochs.symm)
         (by simp only [getCurrentEpoch_toNat, same]; omega) rfl rfl
-  · cases advance
-    exact ⟨{
+  · exact ⟨{
       capped := id
       monotone := fun _ v found => ⟨v, found, UInt64.le_refl _⟩
       forward := later
@@ -5176,10 +5163,8 @@ private theorem preKeyCharge_slot {f : Fork} {s t : BeaconState preset f}
       cached.depositBalanceToConsume = s.depositBalanceToConsume := by
     obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
     exact ⟨rfl, rfl, rfl⟩
-  unfold epochIfLast at epochedOk
-  split at epochedOk
-  · rename_i boundary
-    have epoch := nextSlot_epoch_of_boundary sum boundary
+  obtain ⟨boundary, epochedOk⟩ | ⟨inside, rfl⟩ := epochIfLast_cases epochedOk
+  · have epoch := nextSlot_epoch_of_boundary sum boundary
     have finite : getCurrentEpoch s < FAR_FUTURE_EPOCH := by
       have limit := next.toNat_lt
       have lower := getCurrentEpoch_toNat_le_slot s
@@ -5191,10 +5176,7 @@ private theorem preKeyCharge_slot {f : Fork} {s t : BeaconState preset f}
     have difference : next.toNat / preset.SLOTS_PER_EPOCH.toNat -
         s.slot.toNat / preset.SLOTS_PER_EPOCH.toNat = 1 := by omega
     simpa only [preKeyCharge, getCurrentEpoch_toNat, difference, Nat.mul_one] using paid
-  · rename_i inside
-    simp only [pure, Except.pure, Except.ok.injEq] at epochedOk
-    subst epochedOk
-    have epoch := nextSlot_epoch_of_inside sum inside
+  · have epoch := nextSlot_epoch_of_inside sum inside
     have difference : next.toNat / preset.SLOTS_PER_EPOCH.toNat -
         s.slot.toNat / preset.SLOTS_PER_EPOCH.toNat = 0 := by omega
     simp only [preKeyCharge, getCurrentEpoch_toNat, difference, Nat.mul_zero,

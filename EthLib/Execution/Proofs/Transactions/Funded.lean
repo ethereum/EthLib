@@ -84,14 +84,11 @@ private theorem balance_applyAuthorization {chainId : Nat} {done done' : Delegat
 private theorem balance_foldlM_applyAuthorization {chainId : Nat} (address : Address) :
     ∀ {auths : List Authorization} {start done : Delegations Meter},
       auths.foldlM (applyAuthorization fork chainId) start = .ok done →
-      (done.state.getAccount address).balance = (start.state.getAccount address).balance
-  | [], _, _, h => by
-    cases h
-    rfl
-  | _ :: _, _, _, h => by
-    obtain ⟨next, hnext, h⟩ := Base.bind_ok_iff.mp h
-    exact (balance_foldlM_applyAuthorization address h).trans
-      (balance_applyAuthorization hnext address)
+      (done.state.getAccount address).balance = (start.state.getAccount address).balance :=
+  fun {_ _ _} => Base.foldlM_ok_rel (fun a b : Delegations Meter =>
+      (b.state.getAccount address).balance = (a.state.getAccount address).balance)
+    (fun _ => rfl) (fun one two => two.trans one)
+    (fun _ _ _ h => balance_applyAuthorization h address)
 
 /-- A message that keeps the caller, the value and the move stays funded on equal balances. -/
 private theorem Funded.of_balance {message message' : Message fork}

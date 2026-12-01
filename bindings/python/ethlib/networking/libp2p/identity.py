@@ -3,7 +3,7 @@
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
-from ethlib.errors import Libp2pIdentityError as Libp2pIdentityError
+from ethlib.errors import Libp2pIdentityError
 
 
 def public_key(secret: bytes) -> bytes:
