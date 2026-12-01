@@ -836,30 +836,17 @@ They decide first, whatever the store holds.
 theorem partialCountsOutcome_eq_empty :
     partialCountsOutcome sidecar = .reject "partial message is semantically empty" ↔
       sidecar.headers.size ≠ 1 ∧ sidecar.cellsPresentBitmap.bits.count true = 0 := by
-  unfold partialCountsOutcome
-  simp only [rejectUnless_andThen]
-  by_cases first :
-      sidecar.headers.size = 1 ∨ sidecar.cellsPresentBitmap.bits.count true ≠ 0 <;>
-    by_cases cells :
-      sidecar.partialColumn.data.size = sidecar.cellsPresentBitmap.bits.count true <;>
-    by_cases proofs :
-      sidecar.kzgProofs.data.size = sidecar.cellsPresentBitmap.bits.count true <;>
-    simp_all [rejectUnless] <;> omega
+  simp only [partialCountsOutcome, rejectUnless_andThen]
+  simp +decide [rejectUnless, apply_ite (· = reject "partial message is semantically empty")]
 
 /-- The counts reject the cells exactly when the sidecar is not empty and its cells miscount. -/
 theorem partialCountsOutcome_eq_cells :
     partialCountsOutcome sidecar = .reject "number of cells does not match number of set bits" ↔
       (sidecar.headers.size = 1 ∨ sidecar.cellsPresentBitmap.bits.count true ≠ 0) ∧
         sidecar.partialColumn.data.size ≠ sidecar.cellsPresentBitmap.bits.count true := by
-  unfold partialCountsOutcome
-  simp only [rejectUnless_andThen]
-  by_cases first :
-      sidecar.headers.size = 1 ∨ sidecar.cellsPresentBitmap.bits.count true ≠ 0 <;>
-    by_cases cells :
-      sidecar.partialColumn.data.size = sidecar.cellsPresentBitmap.bits.count true <;>
-    by_cases proofs :
-      sidecar.kzgProofs.data.size = sidecar.cellsPresentBitmap.bits.count true <;>
-    simp_all [rejectUnless] <;> omega
+  simp only [partialCountsOutcome, rejectUnless_andThen]
+  simp +decide [rejectUnless,
+    apply_ite (· = reject "number of cells does not match number of set bits")]
 
 /-- The counts reject the proofs exactly when the earlier counts pass and the proofs miscount. -/
 theorem partialCountsOutcome_eq_proofs :
@@ -867,15 +854,9 @@ theorem partialCountsOutcome_eq_proofs :
       (sidecar.headers.size = 1 ∨ sidecar.cellsPresentBitmap.bits.count true ≠ 0) ∧
         sidecar.partialColumn.data.size = sidecar.cellsPresentBitmap.bits.count true ∧
         sidecar.kzgProofs.data.size ≠ sidecar.cellsPresentBitmap.bits.count true := by
-  unfold partialCountsOutcome
-  simp only [rejectUnless_andThen]
-  by_cases first :
-      sidecar.headers.size = 1 ∨ sidecar.cellsPresentBitmap.bits.count true ≠ 0 <;>
-    by_cases cells :
-      sidecar.partialColumn.data.size = sidecar.cellsPresentBitmap.bits.count true <;>
-    by_cases proofs :
-      sidecar.kzgProofs.data.size = sidecar.cellsPresentBitmap.bits.count true <;>
-    simp_all [rejectUnless] <;> omega
+  simp only [partialCountsOutcome, rejectUnless_andThen]
+  simp +decide [rejectUnless,
+    apply_ite (· = reject "number of proofs does not match number of set bits")]
 
 /-- The counts pass exactly when the sidecar is not empty and its cells and proofs count. -/
 theorem partialCountsOutcome_eq_accept :
@@ -883,28 +864,14 @@ theorem partialCountsOutcome_eq_accept :
       (sidecar.headers.size = 1 ∨ sidecar.cellsPresentBitmap.bits.count true ≠ 0) ∧
         sidecar.partialColumn.data.size = sidecar.cellsPresentBitmap.bits.count true ∧
         sidecar.kzgProofs.data.size = sidecar.cellsPresentBitmap.bits.count true := by
-  unfold partialCountsOutcome
-  simp only [rejectUnless_andThen]
-  by_cases first :
-      sidecar.headers.size = 1 ∨ sidecar.cellsPresentBitmap.bits.count true ≠ 0 <;>
-    by_cases cells :
-      sidecar.partialColumn.data.size = sidecar.cellsPresentBitmap.bits.count true <;>
-    by_cases proofs :
-      sidecar.kzgProofs.data.size = sidecar.cellsPresentBitmap.bits.count true <;>
-    simp_all [rejectUnless] <;> omega
+  simp only [partialCountsOutcome, andThen_eq_accept, rejectUnless_eq_accept]
+  simp
 
 /-- The counts never ignore a sidecar. -/
 theorem partialCountsOutcome_ne_ignore {reason : String} :
     partialCountsOutcome sidecar ≠ .ignore reason := by
-  unfold partialCountsOutcome
-  simp only [rejectUnless_andThen]
-  by_cases first :
-      sidecar.headers.size = 1 ∨ sidecar.cellsPresentBitmap.bits.count true ≠ 0 <;>
-    by_cases cells :
-      sidecar.partialColumn.data.size = sidecar.cellsPresentBitmap.bits.count true <;>
-    by_cases proofs :
-      sidecar.kzgProofs.data.size = sidecar.cellsPresentBitmap.bits.count true <;>
-    simp_all [rejectUnless] <;> omega
+  simp only [partialCountsOutcome, ne_eq, andThen_eq_ignore, rejectUnless_ne_ignore, false_or,
+    and_false, not_false_eq_true]
 
 /-- An empty partial sidecar: no bit, no cell, no proof and no header. -/
 def emptyPartialSidecar : PartialDataColumnSidecar preset fork :=
