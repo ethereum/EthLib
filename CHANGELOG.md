@@ -15,6 +15,15 @@ Not yet released.
   `bestUpdatesByPeriod_not_better` shows that no counted candidate of the period ranks above it, and `bestUpdatesByPeriod_mem` that it is a candidate.
   `bestUpdatesByPeriod_isSome` shows that each period of a counted candidate has a best update.
 
+- In Lean, `EthLib.Consensus.PartialWithdrawalsInside` (`Consensus/Proofs/Transition/Invariants.lean`) says that from Electra each queued partial withdrawal names a validator of the registry.
+  `Invariant` holds it as the field `partialWithdrawalsInside`, at every fork.
+  So each slot, each valid block and each upgrade keep it, and each state of a run from genesis has it.
+  `reachable_partialWithdrawal_lt` (`Consensus/Proofs/Transition/ChainRoots.lean`) states the bound for a state of a run from genesis.
+  `PartialWithdrawalsInside.of_kept` carries it through a step that keeps the queue and does not shrink the registry, and `processEpoch_partialWithdrawalsInside` through an epoch transition.
+  `frame_setPendingPartialWithdrawals` and `frame_updatePendingPartialWithdrawals` give the block frames of the writes of the queue that keep it.
+  `WithdrawalAccepted.lt_size` (`Consensus/Proofs/Transition/Requests.lean`) states that an accepted withdrawal request names a validator of the registry.
+  `Frame.of_validators`, `EpochFrame.of_validators` and `BlockFrame.of_validators` take a last argument, that the step keeps `pendingPartialWithdrawals`, with `rfl` as its default.
+
 - In Lean, `DirectSafety.twoRunsAggregateForgeAdvantage_le_coCdhAdvantage` (`Consensus/Proofs/DirectSafety/SignedAggregateForgery.lean`) bounds aggregate forgeries on two runs from a Phase 0 deposit genesis (closes [#3433](https://github.com/ethereum/EthLib/issues/3433)).
   It extracts each participating key's accepted deposit from the genesis or blocks via `DirectSafety.aggregateCalls_deposited`.
   Reducing to `Deposit.multiByteForgeAdvantage_le_coCdhAdvantage` gives `n * (q * coCdh + (q + 4 * qD + 1) / r)`, for `q >= 1`, `2 * qD + 1 <= r`, and the tagged deposit-pair oracle.
@@ -1760,6 +1769,15 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, `Frame`, `Invariant` (`Consensus/Proofs/Transition/Invariants.lean`) and `UpgradeFrame` (`Consensus/Proofs/Transition/Upgrade.lean`) gain the field `partialWithdrawalsInside`.
+  A caller that builds one with the anonymous constructor adds it as the last field.
+  A write of an arbitrary queue of partial withdrawals no longer forms a frame.
+  `Frame.of_registry` takes the fact that the step keeps `PartialWithdrawalsInside` after the two facts on the sweeps.
+  `UpgradeFrame.of_carried` takes a last argument for the queue from Electra.
+  That argument says the upgrade carries the entries of the queue, or leaves it empty when the fork before is earlier.
+  `EpochFrameLaws.requestPartialWithdrawal` and `frame_requestPartialWithdrawal` take the fact that the index of the request is below the size of the registry, just before the computation.
+  Migration: a caller that holds the `WithdrawalAccepted` of the request passes `accepted.lt_size`.
 
 - `SubmitBlockRequest.servable` (`Consensus/RelayApi.lean`) now takes a proof that the fork is in Bellatrix to Fulu, as `SubmitBlockRequest.bid` does.
   So it no longer answers at forks where the relay rules do not apply.

@@ -164,7 +164,7 @@ theorem runHolds_altairWitnessState :
       quietCurrent := fun _ => ?_
       quiet := fun _ => ?_ }
   · refine ⟨?_, ?_, ?_, ?_, ?_, fun capella => (notCapella capella).elim,
-      fun gloas => absurd gloas (by decide)⟩
+      fun gloas => absurd gloas (by decide), fun electra => (notElectra electra).elim⟩
     · unfold BalancesMatch
       rw [witness_balances, witness_validators]
       rfl

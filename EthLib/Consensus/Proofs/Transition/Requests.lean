@@ -792,6 +792,12 @@ structure WithdrawalAccepted (config : Config) (state : BeaconState preset fork)
   address : credentialAddress validator.withdrawalCredentials = request.sourceAddress
   allowed : canRequest config state validator = .ok true
 
+/-- An accepted request names a validator of the registry. -/
+theorem WithdrawalAccepted.lt_size {request : WithdrawalRequest} {index : ValidatorIndex}
+    {validator : Validator} (accepted : WithdrawalAccepted config state request index validator) :
+    index.toNat < state.validators.data.size :=
+  (Array.getElem?_eq_some_iff.mp accepted.found).1
+
 /-- A validator that may make a request is active. -/
 theorem isActiveValidator_of_canRequest {validator : Validator}
     (allowed : canRequest config state validator = .ok true) :

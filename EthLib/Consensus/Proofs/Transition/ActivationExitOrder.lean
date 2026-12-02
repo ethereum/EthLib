@@ -437,13 +437,14 @@ private theorem processWithdrawalRequest {electra : .pectra ≤ fork} {request :
     (ok : Consensus.processWithdrawalRequest config state electra request = .ok after) :
     Kept config state after := by
   rcases withdrawalRequest_cases ok with rfl | ⟨_, _, accepted, exited⟩ |
-    ⟨_, _, _, _, withdrawn⟩
+    ⟨_, _, _, requested, withdrawn⟩
   · exact refl _
   · exact initiateValidatorExit (config := config) (getValidator_eq_ok_iff.mpr accepted.found)
       (activationLe_of_active (isActiveValidator_of_canRequest accepted.allowed)) exited
-  · exact of_data (congrArg (·.data) (requestPartialWithdrawal_kept withdrawn).1)
-      (frame_requestPartialWithdrawal withdrawn).finalized
-      (frame_requestPartialWithdrawal withdrawn).slot
+  · have inside := requested.lt_size
+    exact of_data (congrArg (·.data) (requestPartialWithdrawal_kept withdrawn).1)
+      (frame_requestPartialWithdrawal inside withdrawn).finalized
+      (frame_requestPartialWithdrawal inside withdrawn).slot
 
 private theorem queueConsolidation {electra : .pectra ≤ fork}
     {sourceIndex targetIndex : ValidatorIndex} {source : Validator}

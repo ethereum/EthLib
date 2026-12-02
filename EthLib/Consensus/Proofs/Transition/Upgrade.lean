@@ -84,14 +84,15 @@ structure UpgradeFrame (config : Config) {fork post : Fork} (pre : BeaconState p
   sweepStartInside : SweepStartInside pre → SweepStartInside after
   -- So does the next sweep of builders, inside the registry of builders.
   builderSweepStartInside : BuilderSweepStartInside pre → BuilderSweepStartInside after
+  -- When each queued partial withdrawal names a validator before it, each does after it.
+  partialWithdrawalsInside : PartialWithdrawalsInside pre → PartialWithdrawalsInside after
 
 /-- An upgrade that carries the registry and both lists of flags as the same sequences.
 
 It also keeps the number of balances.
 
-From Capella it carries the start of the sweep of withdrawals, or sets zero after an earlier fork.
-
-From Gloas the sweep of builders starts at zero, or it keeps its start in a registry no shorter. -/
+The starts of both sweeps and the queue of partial withdrawals must stay inside their registries.
+-/
 theorem UpgradeFrame.of_carried {fork post : Fork} {pre : BeaconState preset fork}
     {after : BeaconState preset post} (forward : fork ≤ post) (slot : after.slot = pre.slot)
     (finalized : after.finalizedCheckpoint = pre.finalizedCheckpoint)
@@ -107,12 +108,18 @@ theorem UpgradeFrame.of_carried {fork post : Fork} {pre : BeaconState preset for
     (participation : ∀ (altair : .altair ≤ fork) (current : Bool),
       (recentParticipation after (Nat.le_trans altair forward) current).data =
         (recentParticipation pre altair current).data)
+    -- From Capella it carries the start of the sweep, or sets zero when the fork before is earlier.
     (sweepStart : ∀ capella : .shapella ≤ post, after.nextWithdrawalValidatorIndex capella =
       if early : .shapella ≤ fork then pre.nextWithdrawalValidatorIndex early else 0)
+    -- From Gloas the sweep of builders starts at zero, or keeps its start in a registry no shorter.
     (builderSweepStart : ∀ gloas : .glamsterdam ≤ post,
       after.nextWithdrawalBuilderIndex gloas = 0 ∨ ∃ early : .glamsterdam ≤ fork,
         after.nextWithdrawalBuilderIndex gloas = pre.nextWithdrawalBuilderIndex early ∧
-          (pre.builders early).data.size ≤ (after.builders gloas).data.size) :
+          (pre.builders early).data.size ≤ (after.builders gloas).data.size)
+    -- From Electra it carries the queue, or sets an empty one when the fork before is earlier.
+    (partialWithdrawals : ∀ electra : .pectra ≤ post,
+      (after.pendingPartialWithdrawals electra).data =
+        if early : .pectra ≤ fork then (pre.pendingPartialWithdrawals early).data else #[]) :
     UpgradeFrame config pre after where
   forward := forward
   slot := slot
@@ -153,6 +160,12 @@ theorem UpgradeFrame.of_carried {fork post : Fork} {pre : BeaconState preset for
     · exact .inr zero
     · rw [start]
       exact (holds early).imp (fun inside => Nat.lt_of_lt_of_le inside grows) id
+  partialWithdrawalsInside holds electra entry member := by
+    rw [partialWithdrawals electra] at member
+    rw [validators]
+    split at member
+    · exact holds _ entry member
+    · simp at member
 
 /-- An upgrade frame followed by a block frame of the new fork is an upgrade frame.
 
@@ -183,6 +196,7 @@ theorem UpgradeFrame.trans_blockFrame {fork post : Fork} {pre : BeaconState pres
   slashed position := (slashed position).trans (one.slashed position)
   sweepStartInside := two.sweepStartInside ∘ one.sweepStartInside
   builderSweepStartInside := two.builderSweepStartInside ∘ one.builderSweepStartInside
+  partialWithdrawalsInside := two.partialWithdrawalsInside ∘ one.partialWithdrawalsInside
 
 /-- An upgrade frame carries the invariant from the state before to the state after. -/
 theorem UpgradeFrame.invariant {fork post : Fork} {pre : BeaconState preset fork}
@@ -203,6 +217,7 @@ theorem UpgradeFrame.invariant {fork post : Fork} {pre : BeaconState preset fork
   aligned maxAligned := frame.aligned maxAligned (holds.aligned maxAligned)
   sweepStartInside := frame.sweepStartInside holds.sweepStartInside
   builderSweepStartInside := frame.builderSweepStartInside holds.builderSweepStartInside
+  partialWithdrawalsInside := frame.partialWithdrawalsInside holds.partialWithdrawalsInside
 
 /-! ## The upgrades -/
 
@@ -306,7 +321,7 @@ private theorem upgradeToAltair_frame_spec {pre : BeaconState preset .phase0}
   refine ⟨?_, rfl, rfl, ?_, ?_, ?_, rfl, rfl⟩
   · exact UpgradeFrame.of_carried (by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       (fun altair => absurd altair (by decide)) (fun capella => absurd capella (by decide))
-      fun gloas => absurd gloas (by decide)
+      (fun gloas => absurd gloas (by decide)) fun electra => absurd electra (by decide)
   · show participation.data.size = _
     rw [same, previous, Array.size_replicate]
   · show (_ : EpochParticipation preset .altair).data.size = _
@@ -464,7 +479,7 @@ private theorem upgradeToElectra_frame_spec {pre : BeaconState preset .dencun}
     exact UpgradeFrame.of_carried (by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       (fun _ current => by cases current <;>
         simp [recentParticipation, carryFields, carryList, altair]) (fun _ => rfl)
-      fun gloas => absurd gloas (by decide)
+      (fun gloas => absurd gloas (by decide)) fun _ => rfl
   exact ⟨frame, validators, balances, congrFun start _, versions⟩
 
 /-- The upgrade to Electra keeps the number of validators and of balances.
@@ -492,7 +507,7 @@ private theorem upgradeToFulu_frame_spec {pre : BeaconState preset .pectra}
   exact UpgradeFrame.of_carried (by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     (fun _ current => by
       cases current <;> simp [recentParticipation, carryFields, carryList, altair]) (fun _ => rfl)
-    fun gloas => absurd gloas (by decide)
+    (fun gloas => absurd gloas (by decide)) fun _ => rfl
 
 /-- The upgrade to Fulu keeps the registry and the balances.
 
@@ -678,7 +693,7 @@ private theorem upgradeToGloas_frame_spec {pre : BeaconState preset .fusaka}
   obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
   refine ⟨?_, rfl, rfl, rfl, rfl, rfl⟩
   exact UpgradeFrame.of_carried (by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    (fun _ current => by cases current <;> rfl) (fun _ => rfl) fun _ => .inl rfl
+    (fun _ current => by cases current <;> rfl) (fun _ => rfl) (fun _ => .inl rfl) fun _ => rfl
 
 /-- The upgrade of a Fulu state keeps its registry and balances, and the hash of its payload.
 
@@ -838,7 +853,9 @@ theorem upgradeFrame_carryFields {fork post : Fork} (pre : BeaconState preset fo
   UpgradeFrame.of_carried (Nat.le_of_lt upgrade) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     (fun altair current => by
       cases current <;> simp [recentParticipation, carryFields, altair, carryList]) (fun _ => rfl)
-    fun gloas => absurd gloas (Nat.not_le_of_lt before)
+    (fun gloas => absurd gloas (Nat.not_le_of_lt before)) fun _ => by
+      simp only [carryFields]
+      split <;> rfl
 
 /-- The upgrade to Altair is an upgrade frame, with no flags before it to keep. -/
 theorem upgradeFrame_upgradeToAltair {pre : BeaconState preset .phase0}
@@ -871,7 +888,7 @@ theorem upgradeFrame_upgradeToHeze {pre : BeaconState preset .glamsterdam}
   obtain rfl := upgradeToHeze_ok_iff.mp computed
   exact UpgradeFrame.of_carried (by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     (fun _ current => by cases current <;> rfl) (fun _ => rfl)
-    fun _ => .inr ⟨by decide, rfl, Nat.le_refl _⟩
+    (fun _ => .inr ⟨by decide, rfl, Nat.le_refl _⟩) fun _ => rfl
 
 /-! ## The invariant across an upgrade -/
 
