@@ -13,7 +13,7 @@ A transaction of a block that the node holds, as the methods that look one up re
 Sources:
 
 - [`transaction.yaml`][tx], at commit `32fae20` of execution-apis: the fields of `TransactionInfo`
-- [`eth_getTransactionByHash`][canonical], at the same commit: the lookup reads the canonical blocks
+- [`eth_getTransactionByHash`][canonical], at the same commit: canonical blocks, then the pool
 
 [tx]: https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/schemas/transaction.yaml
 [canonical]: https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/eth/transaction.yaml#L1-L21
@@ -100,7 +100,7 @@ def findTransaction (v : ChainView) (hash : Hash32) : Option (BlockRecord × Tra
 
 /-- The object of the transaction with a hash, or none when no canonical block holds one.
 
-The view holds no transaction pool, so the lookup gives no pending transaction. -/
+The view holds no pool, so where the method gives a pending transaction, this gives none. -/
 def transactionByHash (v : ChainView) (hash : Hash32) :
     Except RpcError (Option TransactionInfo) :=
   match v.findTransaction hash with

@@ -6846,7 +6846,10 @@ A lookup by hash returns only that object for a transaction of that hash, at its
 It finds nothing only when no canonical block has one (`transactionByHash_none`).
 The search under it reads the canonical blocks alone (`findTransaction_some`, `findTransaction_eq_none`, `findTransaction_side`).
 So a transaction that only a block off the canonical chain holds has no object and no receipt.
-The method text of execution-apis does not say which blocks the lookup reads; [ethereum/execution-apis#1008](https://github.com/ethereum/execution-apis/pull/1008) proposes this rule.
+The [method text](https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/eth/transaction.yaml#L1-L8) at the pinned commit states the canonical part of this rule.
+When a canonical block includes the transaction, the result names that block, and it never names a block off the canonical chain.
+When no canonical block includes it, the method answers the pending transaction from the transaction pool, if the pool holds one, and `null` otherwise.
+The view holds no transaction pool, and EthLib defines no `PendingTransactionInfo` object, so the lookup answers `null` in that case.
 A lookup by block and index returns the object of the transaction at that index of the block that the parameter names (`transactionByBlockAndIndex_some`), and finds nothing exactly when that block is unknown or too short (`transactionByBlockAndIndex_none`).
 In a valid view, take a canonical block after the lowest.
 Its run started from the state of the block before, reached each of its transactions after those before it, and the inclusion check passed there.
