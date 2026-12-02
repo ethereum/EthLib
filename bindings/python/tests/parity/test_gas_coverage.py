@@ -872,7 +872,7 @@ def test_pinned_transaction_reads_beacon_root(
 
 
 @pytest.mark.archive(catalogue.EXECUTION, IMPLICIT_REQUESTS)
-@pytest.mark.parametrize("kind", REQUEST_KINDS, ids=[f"implicit-{kind}" for kind in REQUEST_KINDS])
+@pytest.mark.parametrize("kind", REQUEST_KINDS)
 def test_pinned_implicit_request_contract_calls(
     archive: Path, observer: gas_coverage.Request, kind: str
 ) -> None:
@@ -892,9 +892,7 @@ def test_pinned_implicit_request_contract_calls(
 
 
 @pytest.mark.archive(catalogue.EXECUTION, REQUEST_SUBMISSIONS)
-@pytest.mark.parametrize(
-    "kind", REQUEST_KINDS, ids=[f"submission-{kind}" for kind in REQUEST_KINDS]
-)
+@pytest.mark.parametrize("kind", REQUEST_KINDS)
 def test_pinned_request_contract_submissions(
     archive: Path, observer: gas_coverage.Request, kind: str
 ) -> None:
