@@ -12,11 +12,11 @@ A transaction of a block that the node holds, as the methods that look one up re
 
 Sources:
 
-- [`transaction.yaml`][tx], at commit `1ca0818` of execution-apis: the fields of `TransactionInfo`
-- the upstream report [execution-apis#1008][canonical]: the canonical blocks for a lookup by hash
+- [`transaction.yaml`][tx], at commit `32fae20` of execution-apis: the fields of `TransactionInfo`
+- [`eth_getTransactionByHash`][canonical], at the same commit: the lookup reads the canonical blocks
 
-[tx]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/transaction.yaml
-[canonical]: https://github.com/ethereum/execution-apis/pull/1008
+[tx]: https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/schemas/transaction.yaml
+[canonical]: https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/eth/transaction.yaml#L1-L21
 -/
 
 @[expose] public section
@@ -100,17 +100,13 @@ def findTransaction (v : ChainView) (hash : Hash32) : Option (BlockRecord × Tra
 
 /-- The object of the transaction with a hash, or none when no canonical block holds one.
 
-The lookup does not read the transactions that wait in the pool.
-
-The result schema requires a block hash, which such a transaction lacks. -/
+The view holds no transaction pool, so the lookup gives no pending transaction. -/
 def transactionByHash (v : ChainView) (hash : Hash32) :
     Except RpcError (Option TransactionInfo) :=
   match v.findTransaction hash with
   -- A transaction that only a block off the canonical chain holds, as after a reorg, is not found.
   --
-  -- The method text does not say which blocks to read.
-  --
-  -- The upstream report execution-apis#1008 proposes to state this rule there.
+  -- The method text never names a block that is not canonical.
   | none => .ok none
   | some (r, tx, index) => some <$> r.transactionInfo index tx
 

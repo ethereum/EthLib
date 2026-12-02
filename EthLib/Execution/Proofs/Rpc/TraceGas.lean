@@ -34,7 +34,7 @@ private theorem step_child {evm caller : Evm fork Meter} {message : Message fork
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : step fork evm = .ok (.child caller message resume)) :
     message.depth = caller.message.depth + 1 ∧ evm.code.size ≠ 0 ∧
-      mnemonicOf fork (stepOp evm) ∈
+      ∀ byte, mnemonicOf fork byte (stepOp evm) ∈
         ["CALL", "CALLCODE", "DELEGATECALL", "STATICCALL", "CREATE", "CREATE2"] := by
   unfold Evm.step Evm.stepWith at h
   dsimp (config := { zeta := false }) only [id] at h
@@ -59,7 +59,8 @@ private theorem step_child {evm caller : Evm fork Meter} {message : Message fork
               | (split at hrun <;> rename_i heq <;> split at heq <;> simp at heq hrun
                  subst heq hrun
                  exact callStep_child_depth h)
-          · cases op <;> simp [messageInstruction, callInstruction, callInstructionFor,
+          · intro byte
+            cases op <;> simp [messageInstruction, callInstruction, callInstructionFor,
               createInstruction, HOrElse.hOrElse, OrElse.orElse, Option.orElse, mnemonicOf,
               opMnemonic] at hrun ⊢
         · cases h
@@ -73,6 +74,22 @@ private abbrev messageOps : List String :=
 
 /-- An entry that is no call or creation, and does not fail. -/
 private def Plain (entry : StructLog) : Prop := entry.op ∉ messageOps ∧ entry.error = none
+
+section Cost
+
+variable {fork : Fork}
+
+/-- A step that is no call and does not halt costs the gas that it removes from the frame. -/
+private theorem stepCost_plain {evm after : Evm fork Nat} {byte : UInt8}
+    (op : mnemonicOf fork byte (stepOp evm) ∉ messageOps)
+    (err : stepError (.ok (.next after) : Except EvmError (StepResult fork Nat)) = none) :
+    stepCost evm (.ok (.next after)) = evm.gas - after.gas := by
+  have returned : returnedGas evm = 0 := by
+    unfold returnedGas
+    split <;> simp_all [mnemonicOf, opMnemonic]
+  simp [stepCost, err, returned, GasMeter.gasLeft]
+
+end Cost
 
 /-- Between two consecutive entries at one depth, the first plain, the gas falls by its cost. -/
 private def Chained (logs : Array StructLog) : Prop :=
@@ -136,7 +153,7 @@ private theorem record_cases (evm : Evm fork Nat) (result : Except EvmError (Ste
       (Tracer.record config evm result tracer).logs = tracer.logs.push entry ∧
       entry.gas = evm.gas ∧ entry.gasCost = stepCost evm result ∧
       entry.depth = evm.message.depth + 1 ∧ entry.error = stepError result ∧
-      entry.op = mnemonicOf fork (stepOp evm)) := by
+      entry.op = mnemonicOf fork (stepByte evm) (stepOp evm)) := by
   unfold Tracer.record
   split
   · exact .inl ⟨rfl, by assumption⟩
@@ -162,18 +179,18 @@ private theorem before_next {evm after : Evm fork Nat} {tracer : Tracer}
       after.gas (after.code.size ≠ 0) := by
   rw [message, code]
   rcases record_cases config evm (.ok (.next after)) tracer with
-    ⟨same, empty | full⟩ | ⟨nonempty, full, entry, logs, egas, cost, depth, -, -⟩
+    ⟨same, empty | full⟩ | ⟨nonempty, full, entry, logs, egas, cost, depth, err, eop⟩
   · rw [same]
     refine ⟨pre.1, pre.2.imp id fun p prev hb hp => ?_⟩
     obtain ⟨le, eq⟩ := p prev hb hp
     exact ⟨le, fun hd => absurd empty (eq hd).2⟩
   · rw [same]
     exact ⟨pre.1, .inl full⟩
-  · refine ⟨logs ▸ before_push config pre full depth egas, .inr fun prev hb _ => ?_⟩
+  · refine ⟨logs ▸ before_push config pre full depth egas, .inr fun prev hb hp => ?_⟩
     rw [logs, Array.back?_push] at hb
     cases hb
     refine ⟨Nat.le_of_eq depth.symm, fun _ => ⟨?_, nonempty⟩⟩
-    simp only [cost, stepCost, GasMeter.gasLeft] at egas ⊢
+    rw [cost, stepCost_plain (eop ▸ hp.1) (err ▸ hp.2)]
     omega
 
 /-- A step that fails leaves the logger as after the end of the frame. -/
@@ -204,7 +221,7 @@ private theorem fresh_child {evm caller : Evm fork Nat} {message : Message fork}
   · refine ⟨logs ▸ before_push config pre full depth (egas.trans hg), .inr fun prev hb hp => ?_⟩
     rw [logs, Array.back?_push] at hb
     cases hb
-    exact hp.1 (eop ▸ op)
+    exact hp.1 (eop ▸ op _)
 
 omit config in
 /-- A fresh logger is ready for the first step of any frame. -/

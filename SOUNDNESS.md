@@ -6753,7 +6753,7 @@ The reader takes a reading where its sources leave a choice:
 ### Execution JSON-RPC API
 
 The execution JSON-RPC API is the interface through which wallets, indexers and test suites read an execution node.
-EthLib follows commit [`166e334`](https://github.com/ethereum/execution-apis/tree/166e334c73d96ffce916ea84e97addbcd8b3727a) of `ethereum/execution-apis`, which is ahead of release `v1.0.0-beta.7`.
+EthLib follows commit [`32fae20`](https://github.com/ethereum/execution-apis/tree/32fae20be73cdecc8881559682f533ec371e17d3) of `ethereum/execution-apis`, which is ahead of release `v1.0.0-beta.7`.
 The definitions are in `Execution/Rpc/`, and the theorems in `Execution/Proofs/Rpc/`.
 
 Each reader of a base type reads back what its writer writes.
@@ -7283,7 +7283,7 @@ The code 802 names a minimum that the node configures.
 The codes 805, 807 and 808 name values that the decoder already rejects.
 The code 1000 names a transaction that the node already knows, and the codes `-32000` to `-32006` name no single condition.
 
-`debug_traceTransaction`, `debug_traceBlockByNumber` and `debug_traceBlockByHash` of [`trace.yaml`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/debug/trace.yaml) return the trace of the opcode logger, whose shape [`opcode-tracer.yaml`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/opcode-tracer.yaml) fixes (`Execution/Rpc/Trace.lean`, `Execution/Rpc/TraceView.lean`).
+`debug_traceTransaction`, `debug_traceBlockByNumber` and `debug_traceBlockByHash` of [`trace.yaml`](https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/debug/trace.yaml) return the trace of the opcode logger, whose shape [`opcode-tracer.yaml`](https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/schemas/opcode-tracer.yaml) fixes (`Execution/Rpc/Trace.lean`, `Execution/Rpc/TraceView.lean`).
 The trace is an observer of the one interpreter: the frame loop, the message runs and the transaction runs take an observer of the steps, and the runs of the rest of EthLib are the instances with no observer (`processMessageCall_unfold`, `runTransaction_unfold`, `processTransaction_unfold`, `Proofs/Transactions/Unfold.lean`).
 An observer that only records in a state leaves the run unchanged once the state is dropped (`processTransactionWith_modify`, `Proofs/Transactions/Observe.lean`), so the traced run gives what the run gives, for every configuration and bound (`traceRun_output`, `Proofs/Rpc/Trace.lean`).
 Two recording observers related by a map of their states give related runs (`runFrameWith_map`, `processTransactionWith_map`).
@@ -7296,19 +7296,25 @@ A block whose transactions run after the start of its body has a trace (`traceBl
 So a block that passes its transition has a trace with one entry per receipt, and from Byzantium each entry failed exactly when its receipt says so (`stateTransition_traceBlock`).
 Before it traces, a method runs the transactions once more with the observer `hashGuard`.
 When BLOCKHASH there reads a hash of its window that the view lacks, the method answers `4444`, as `eth_call` does.
-The Python suite runs the 13 vendored fixtures under `bindings/python/tests/rpc/fixtures/debug_trace*`; each success fixture is `speconly`, and EthLib matches it field for field.
-The [schema of an entry](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/opcode-tracer.yaml#L144-L199) gives `refund` only when it is not zero, and `storage` only at an SLOAD or SSTORE step that does not halt with an error.
+The Python suite runs the 15 vendored fixtures under `bindings/python/tests/rpc/fixtures/debug_trace*`, and EthLib matches each success fixture field for field, `speconly` or not, apart from the text of an error.
+The [schema of an entry](https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/schemas/opcode-tracer.yaml#L112-L259) gives `refund` only when it is not zero, and `storage` only at an SLOAD or SSTORE step that does not halt with an error.
 `record_storage` (`Proofs/Rpc/Trace.lean`) shows that an entry holds storage only at a step that read or wrote a slot, and `record_slots_of_stepError` that a step that fails changes the slots of no account.
+The schema fixes `gasCost` as the execution gas that the step charges.
+A call counts the gas that it passes on, without the stipend, also when it starts no message.
+A creation leaves out the gas that it passes on to its initcode, and a step that halts its frame exceptionally counts 0.
+A byte that is no opcode at the fork is named `opcode 0x<byte> not defined`, in lowercase hex without leading zeros, and `0xfe` is `INVALID`, as EIP-141 names it.
+`0x44` is `DIFFICULTY` before Paris and `PREVRANDAO` from it, by EIP-4399.
 
 The source leaves these points open, and EthLib picks:
 - `failed` counts every exceptional halt, while the schema names a revert and a lack of gas.
-- `gasCost` is the gas that the step removes from its frame; a step that starts a message counts the gas that it passes, and a call that starts none counts only its price.
-- A step that fails counts all the gas left, which its halt burns: the schema asks for the price on success, which a failed step does not give.
 - From Glamsterdam, `gas` and `gasCost` count execution gas only, without the reservoir of EIP-8037.
+  State gas that spills into the gas left counts in `gasCost` when the step keeps it, and not when the step refills it, as a call that starts no message does.
+- A CREATE or CREATE2 whose address collides burns the gas that it took for the message, and its `gasCost` counts that gas.
+  The source leaves it out, since EIP-684 treats a collision as an initcode that fails at once; the step does not expose that gas yet ([#5340](https://github.com/ethereum/EthLib/issues/5340)).
 - `refund` adds the counters of the frame and of its callers; it leaves out the refund of EIP-7702 authorizations, which no step shows, and a negative total counts as 0.
+  The source now asks for the counter of the transaction, which holds that refund ([#5341](https://github.com/ethereum/EthLib/issues/5341)).
 - `stack`, `memory` and `returnData` are those before the step; empty memory and empty return data are left out, as the fixtures do.
 - `storage` holds every slot of the current account that the trace has seen, with its value after the last step that read or wrote it.
-- A byte that is no opcode at the fork is `INVALID`, the name that EIP-141 gives to `0xfe`, and `0x44` is `DIFFICULTY` before Paris, by EIP-4399.
 - The text of `error` is EthLib's own; the source fixes none.
 - `gas` of the trace is the gas used after the refund.
 - Block 0 fails with `-32000`, the code of the fixture `trace-genesis.io`; a block whose parent is not a canonical block of the view, and a number below its lowest block, fail with `4444`; an unknown block or transaction fails with `-32000`.

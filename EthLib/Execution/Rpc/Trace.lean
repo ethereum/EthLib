@@ -9,11 +9,11 @@ The opcode trace of a transaction, as the opcode logger of the debug methods ret
 
 Where the source leaves a choice open, the docs of each field say what this specification picks.
 
-Source: [`opcode-tracer.yaml`][schema], at commit `1ca0818` of execution-apis.
+Source: [`opcode-tracer.yaml`][schema], at commit `32fae20` of execution-apis.
 
 That schema gives the entries, the configuration and the trace.
 
-[schema]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/opcode-tracer.yaml
+[schema]: https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/schemas/opcode-tracer.yaml
 -/
 
 @[expose] public section
@@ -118,12 +118,18 @@ def opMnemonic (fork : Fork) : Op → String
   | .revert => "REVERT"
   | .selfdestruct => "SELFDESTRUCT"
 
-/-- The mnemonic of an opcode at `fork`, or INVALID for a byte that is no opcode.
+/-- The name of the opcode `op` read from the byte `byte` at `fork`.
 
-The name INVALID is the one that EIP-141 gives to `0xfe`; the source names no other byte. -/
-def mnemonicOf (fork : Fork) : Option Op → String
+A byte that is no opcode at `fork` has a name of its own.
+
+It is INVALID for `0xfe`, the name that EIP-141 gives it.
+
+It is `opcode 0x<byte> not defined` for any other byte, in lowercase hex without leading zeros. -/
+def mnemonicOf (fork : Fork) (byte : UInt8) : Option Op → String
   | some op => opMnemonic fork op
-  | none => "INVALID"
+  | none =>
+    if byte = 0xfe then "INVALID"
+    else s!"opcode 0x{String.ofList (Nat.toDigits 16 byte.toNat)} not defined"
 
 /-- What the opcode logger records of one step of a frame. -/
 structure StructLog where
@@ -139,13 +145,17 @@ structure StructLog where
 
   From Glamsterdam, it is the execution gas, without the reservoir of state gas. -/
   gas : Nat
-  /-- The gas that the step removes from the frame.
+  /-- The execution gas that the step charges.
 
-  A step that starts a message counts the gas that it passes to it.
+  A call counts the gas that it passes on, without the stipend, even when it starts no message.
 
-  A call that starts no message gets that gas back in the same step, so it counts only its price.
+  A creation that starts a message leaves out the gas that it passes on.
 
-  A step that fails counts all the gas left, which its halt burns. -/
+  A creation whose address collides sends no message, and counts that gas, which it burns.
+
+  A step that halts its frame exceptionally counts 0, though it burns all the execution gas left.
+
+  From Glamsterdam, state gas that spills into the gas left counts when the step keeps it. -/
   gasCost : Nat
   /-- The depth of the frame, 1 for the frame of the transaction. -/
   depth : Nat
@@ -206,26 +216,6 @@ def setSlot (slots : List (Bytes32 × U256)) (key : Bytes32) (value : U256) :
   if slots.any (·.1 == key) then slots.map fun (k, v) => (k, if k == key then value else v)
   else slots ++ [(key, value)]
 
-/-- The gas that a step removes from the frame `evm`, or all its gas when the step fails. -/
-def stepCost {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) :
-    Except EvmError (StepResult fork Meter) → Nat
-  -- The gas that the step charges, memory growth and cold access included.
-  --
-  -- A call that starts no message gets its passed gas back in the same step.
-  --
-  -- So it counts only its price.
-  | .ok (.next after) => GasMeter.gasLeft evm.gas - GasMeter.gasLeft after.gas
-  -- A call or a creation: the gas taken before its message runs, the gas it passes included.
-  --
-  -- The source does not say whether the passed gas counts; EthLib counts it.
-  | .ok (.child caller _ _) => GasMeter.gasLeft evm.gas - GasMeter.gasLeft caller.gas
-  -- A failed step: all the gas that the frame holds, which its halt burns.
-  --
-  -- The source asks for the price that the step would charge if it succeeded.
-  --
-  -- A step that fails does not give that price.
-  | .error _ => GasMeter.gasLeft evm.gas
-
 /-- The slot that an SLOAD or SSTORE step reads or writes, with its value after the step.
 
 It is none for another opcode, or for a step that fails. -/
@@ -261,6 +251,45 @@ def stepOp {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) 
   -- Yellow Paper §9.4.1: `w = I_b[mu_{pc}]`, and STOP past the end of the code.
   if h : evm.pc < evm.code.size then Op.ofByte fork evm.code[evm.pc] else some .stop
 
+/-- The byte of the step of the frame `evm`: 0, the byte of STOP, past the end of the code. -/
+def stepByte {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) : UInt8 :=
+  if h : evm.pc < evm.code.size then evm.code[evm.pc] else 0
+
+/-- The gas that a call of the frame `evm` gets back in its own step, as it starts no message.
+
+It is the gas that the message would have had, its stipend included, and 0 for any other step. -/
+def returnedGas {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) : Nat :=
+  match stepOp evm with
+  | some .call | some .callcode | some .delegatecall | some .staticcall =>
+    -- A call that starts no message, for its value or its depth, returns its grant and stipend.
+    match (stepWithCharges fork evm).2 with
+    | some charge =>
+      if charge.returnedReservoir.isSome then charge.grantedGas + charge.stipend else 0
+    | none => 0
+  | _ => 0
+
+/-- The execution gas that the step `result` of the frame `evm` charges, or 0 when it halts. -/
+def stepCost {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter)
+    (result : Except EvmError (StepResult fork Meter)) : Nat :=
+  -- A step that halts its frame exceptionally counts 0, as the source asks.
+  if (stepError result).isSome then 0 else
+  match result with
+  -- The gas that the step charges, memory growth and cold access included.
+  --
+  -- A call that starts no message counts the gas it passes on, which comes back in the step.
+  --
+  -- The stipend that comes back with it is not counted.
+  --
+  -- A creation whose address collides counts the gas it took for the message, which it burns.
+  | .ok (.next after) => GasMeter.gasLeft evm.gas + returnedGas evm - GasMeter.gasLeft after.gas
+  -- A call counts the gas it passes on, without the stipend that the callee gets on top.
+  --
+  -- A creation leaves out the gas that it passes on to its initcode.
+  | .ok (.child caller message _) =>
+    let paid := GasMeter.gasLeft evm.gas - GasMeter.gasLeft caller.gas
+    if message.target.isNone then paid - message.gas else paid
+  | .error _ => 0
+
 /-- The logger after it sees the step `result` of the frame `evm`, at `fork`.
 
 A frame with no code adds no entry, so a plain transfer has none.
@@ -293,7 +322,7 @@ def Tracer.record (config : TraceConfig) {fork : Fork} {Meter : Type} [GasMeter 
     let entry : StructLog :=
       -- The program counter, the name and the byte of the opcode, and the memory size in bytes.
       { pc := evm.pc
-        op := mnemonicOf fork op
+        op := mnemonicOf fork (stepByte evm) op
         opcode := if h : evm.pc < evm.code.size then evm.code[evm.pc].toNat else 0
         memSize := evm.memory.size
         -- The gas remaining before the opcode, and the gas that the step removes.

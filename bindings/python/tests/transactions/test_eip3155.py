@@ -2,10 +2,12 @@
 
 import json
 
+from ethlib import JsonValue
 from ethlib.cryptography.keccak import keccak256
 from ethlib.cryptography.secp256k1 import address, sign
 from ethlib.execution import transactions
 from ethlib.serialization import rlp
+from json_values import as_object, as_str, parse
 from raising import raises
 
 from .test_check_order import KEY, OTHER, _fee_market, _int
@@ -71,3 +73,51 @@ def test_transfer_has_only_summary() -> None:
     lines = transactions.trace_eip3155("pectra", 1, tx, plain, ENV)
     assert len(lines) == 1
     assert json.loads(lines[0])["gasUsed"] == hex(21_000)
+
+
+def _steps(code: str) -> list[dict[str, JsonValue]]:
+    """The steps of the trace of the transfer to OTHER, whose code is `code` in hex."""
+    state = rlp.encode(
+        [[address(KEY), b"", _int(10**18), b"", []], [OTHER, b"", b"", bytes.fromhex(code), []]]
+    )
+    lines = transactions.trace_eip3155("pectra", 1, TX, state, ENV)
+    return [as_object(parse(line)) for line in lines[:-1]]
+
+
+def _gas(step: dict[str, JsonValue]) -> int:
+    return int(as_str(step, "gas"), 16)
+
+
+def test_undefined_byte() -> None:
+    """A byte that is no opcode is named by its value, halts, and costs 0."""
+    (step,) = _steps("0c")
+    assert (step["opName"], step["error"], step["gasCost"]) == (
+        "opcode 0xc not defined",
+        "invalid opcode",
+        "0x0",
+    )
+
+
+def test_designated_invalid() -> None:
+    """The byte 0xfe is named INVALID, as EIP-141 names it, and halts at a cost of 0."""
+    (step,) = _steps("fe")
+    assert (step["opName"], step["error"], step["gasCost"]) == ("INVALID", "invalid opcode", "0x0")
+
+
+def test_call_without_message() -> None:
+    """A CALL of 2 wei from an account of 1 wei starts no message, but counts the gas it passes."""
+    # CALL of the account itself, with 0x1000 gas and 2 wei, and empty input and output.
+    *_, call, stop = _steps("60006000600060006002306110" + "00f1")
+    # The price is 100 for a warm account and 9000 for a value, then the 4096 gas it passes.
+    assert (call["opName"], call["gasCost"]) == ("CALL", hex(100 + 9000 + 4096))
+    # The frame gets back the 4096 gas and the stipend of 2300, which it never paid.
+    assert _gas(stop) == _gas(call) - 9100 + 2300
+    assert stop["stack"] == ["0x0"]
+
+
+def test_create_leaves_out_its_gas() -> None:
+    """A CREATE counts its price, without the gas that it passes on to its initcode."""
+    *_, create, stop = _steps("600060006000f0")
+    assert (create["opName"], create["gasCost"]) == ("CREATE", hex(32_000))
+    # The empty initcode returns all the gas it got, so the frame lost only the price.
+    assert _gas(stop) == _gas(create) - 32_000

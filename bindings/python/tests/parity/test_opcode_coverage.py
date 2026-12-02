@@ -71,7 +71,8 @@ def _stub_tracer(edit: Edit) -> SimpleNamespace:
 
     def trace(fork: str, chain_id: int, tx: bytes, state: bytes, env: bytes) -> list[str]:
         (byte,) = as_bytes(rlp.decode(state), 1, 3)
-        name, error = STUB.get(byte, ("INVALID", "invalid opcode"))
+        undefined = "INVALID" if byte == 0xFE else f"opcode {byte:#x} not defined"
+        name, error = STUB.get(byte, (undefined, "invalid opcode"))
         steps: list[Step] = [{"pc": 0, "op": byte, "depth": 1, "opName": name}]
         if error is not None:
             steps[0]["error"] = error
@@ -325,7 +326,7 @@ def test_opcode_inventory_matches_trace_across_forks(fork: str, name: str, slotn
         expected.extend(((0x4B, "SLOTNUM"), (0xFE, "INVALID")))
     else:
         assert 0x4B not in inventory
-        expected.append((0x4B, "INVALID"))
+        expected.append((0x4B, "opcode 0x4b not defined"))
 
     steps = [json.loads(line) for line in trace[:-1]]
     assert [(step["op"], step["opName"]) for step in steps] == expected
@@ -375,7 +376,10 @@ def test_inventory_keeps_faulting_bytes_and_drops_invalid_ones(
         (_first(op=0x01), "london opcode probe 0x00 has an unexpected first step"),
         (_without("opName"), "london opcode probe 0x00 has an inconsistent mnemonic"),
         (_first(opName=""), "london opcode probe 0x00 has an inconsistent mnemonic"),
-        (_first(opName="INVALID"), "london opcode probe 0x00 has an inconsistent mnemonic"),
+        (
+            _first(opName="opcode 0x0 not defined"),
+            "london opcode probe 0x00 has an inconsistent mnemonic",
+        ),
         (_first(error="invalid opcode"), "london opcode probe 0x00 has an inconsistent mnemonic"),
     ],
 )
