@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Trie.HexPrefix
+import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: `HexPrefix`
@@ -25,13 +26,8 @@ theorem bytesToNibbleList_cons (byte : UInt8) (rest : List UInt8) :
 
 /-- A byte string has two nibbles per byte. -/
 theorem length_bytesToNibbleList (bytes : ByteArray) : (bytesToNibbleList bytes).length = 2 * bytes.size := by
-  obtain ⟨⟨bytes⟩⟩ := bytes
-  show (bytesToNibbleList ⟨⟨bytes⟩⟩).length = 2 * bytes.length
-  induction bytes with
-  | nil => rfl
-  | cons byte rest ih =>
-    rw [bytesToNibbleList_cons, List.length_cons, List.length_cons, ih, List.length_cons]
-    omega
+  exact EthLib.Base.length_flatMap_eq_mul (f := fun byte => [highNibble byte, lowNibble byte])
+    (fun _ => rfl) bytes.data.toList
 
 /-- The high nibble of a packed byte is the first nibble packed into it. -/
 theorem highNibble_pack (high low : Nibble) : highNibble (UInt8.ofNat (16 * high.val + low.val)) = high := by

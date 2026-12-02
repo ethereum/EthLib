@@ -4,6 +4,7 @@ public import EthLib.Execution.Proofs.Evm.Precompiles.AltBn128.Encoding
 public import EthLib.Execution.Proofs.Evm.Precompiles.AltBn128.Pairing
 public import EthLib.Cryptography.Proofs.AltBn128.PairingLaws
 import EthLib.Cryptography.Proofs.AltBn128.PairingAte
+import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: ECPAIRING checks a product of pairings
@@ -310,11 +311,8 @@ private theorem length_encodePair (pair : Point × Point2) :
 /-- The encodings of `k` pairs have `192 * k` bytes. -/
 private theorem length_encodePairs (pairs : List (Point × Point2)) :
     (pairs.map encodePair).flatten.length = 192 * pairs.length := by
-  induction pairs with
-  | nil => rfl
-  | cons pair pairs ih =>
-    rw [List.map_cons, List.flatten_cons, List.length_append, ih, length_encodePair,
-      List.length_cons, Nat.mul_succ, Nat.add_comm]
+  rw [← List.flatMap_def]
+  exact EthLib.Base.length_flatMap_eq_mul length_encodePair pairs
 
 /-- Dropping `size * i` bytes from blocks of `size` bytes leaves the blocks from `i` on. -/
 private theorem drop_flatten_of_length {size : Nat} :

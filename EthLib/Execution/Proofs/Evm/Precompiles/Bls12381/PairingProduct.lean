@@ -6,6 +6,7 @@ public import EthLib.Cryptography.Proofs.Bls.KeyValidate
 import EthLib.Cryptography.Proofs.Bls.PairingAte
 import EthLib.Execution.Proofs.Evm.Precompiles.Bls12381.G1
 import EthLib.Execution.Proofs.Evm.Precompiles.Bls12381.G2
+import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: the pairing check of EIP-2537 tests a product of pairings
@@ -131,11 +132,8 @@ private theorem length_encodePair (pair : G1 × G2) :
 private theorem length_encodePairs (pairs : List (G1 × G2)) :
     (pairs.map fun pair => padG1 (g1ToBytes pair.1) ++ padG2 (g2ToBytes pair.2)).flatten.length =
       LENGTH_PER_PAIRING_PAIR * pairs.length := by
-  induction pairs with
-  | nil => rfl
-  | cons pair pairs ih =>
-    rw [List.map_cons, List.flatten_cons, List.length_append, ih, length_encodePair,
-      List.length_cons, Nat.mul_succ, Nat.add_comm]
+  rw [← List.flatMap_def]
+  exact EthLib.Base.length_flatMap_eq_mul length_encodePair pairs
 
 /-- Cutting blocks of one size, put end to end, gives the blocks back. -/
 private theorem chunks_flatten {size : Nat} :

@@ -5,6 +5,7 @@ public import EthLib.Cryptography.Proofs.Hash.Keccak.Lanes
 import Mathlib.Data.Fintype.Basic
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.IntervalCases
+import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: the Keccak sponge on bytes and on bits
@@ -36,12 +37,8 @@ theorem byteBits_length (byte : UInt8) : (byteBits byte).length = 8 := by
 
 /-- A list of bytes gives eight bits for each byte. -/
 theorem byteListBits_length (bs : List UInt8) :
-    (bs.flatMap byteBits).length = 8 * bs.length := by
-  induction bs with
-  | nil => simp
-  | cons b bs ih =>
-    simp [byteBits_length, ih]
-    omega
+    (bs.flatMap byteBits).length = 8 * bs.length :=
+  EthLib.Base.length_flatMap_eq_mul byteBits_length bs
 
 /-- A byte string gives eight bits for each byte. -/
 theorem messageBits_length (msg : ByteArray) : (messageBits msg).length = 8 * msg.size := by

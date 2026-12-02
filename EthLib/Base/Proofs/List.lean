@@ -247,6 +247,30 @@ theorem sum_map_le {α : Type} {f : α → Nat} {high : Nat} :
     simp only [List.length_cons, List.map_cons, List.sum_cons, Nat.succ_mul]
     omega
 
+/-- Pieces of `k` items each, joined, have `k` items per piece. -/
+theorem length_flatMap_eq_mul {α β : Type} {f : α → List β} {k : Nat}
+    (each : ∀ a, (f a).length = k) : ∀ xs : List α, (xs.flatMap f).length = k * xs.length
+  | [] => rfl
+  | x :: xs => by
+    rw [List.flatMap_cons, List.length_append, each, length_flatMap_eq_mul each xs,
+      List.length_cons, Nat.mul_succ, Nat.add_comm]
+
+/-- Item `j` of piece `i`, for pieces of `k` items each, is item `k * i + j` of the joined list. -/
+theorem getElem?_flatMap_mul_add {α β : Type} {f : α → List β} {k j : Nat}
+    (each : ∀ a, (f a).length = k) (inside : j < k) :
+    ∀ (xs : List α) (i : Nat), (xs.flatMap f)[k * i + j]? = xs[i]?.bind fun a => (f a)[j]?
+  | [], _ => by simp
+  | x :: xs, 0 => by
+    rw [List.flatMap_cons, Nat.mul_zero, Nat.zero_add,
+      List.getElem?_append_left (by rw [each]; exact inside)]
+    rfl
+  | x :: xs, i + 1 => by
+    rw [List.flatMap_cons, show k * (i + 1) + j = (f x).length + (k * i + j) by
+        rw [each, Nat.mul_succ]; omega,
+      List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left,
+      getElem?_flatMap_mul_add each inside xs i]
+    rfl
+
 /-- Bounds on each term of a sum bound it by the sum of those bounds. -/
 theorem sum_map_le_sum_map {α : Type} {f g : α → Nat} :
     ∀ {xs : List α}, (∀ x ∈ xs, f x ≤ g x) → (xs.map f).sum ≤ (xs.map g).sum

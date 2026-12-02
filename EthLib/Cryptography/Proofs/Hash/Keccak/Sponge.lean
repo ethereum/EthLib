@@ -3,6 +3,7 @@ module
 public import EthLib.Cryptography.Proofs.Hash.Keccak.Indifferentiability
 public import EthLib.Cryptography.Proofs.Sponge.Indifferentiability
 import EthLib.Base.Proofs.BitVec
+import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: Keccak-256 is indifferentiable from a random oracle
@@ -282,11 +283,7 @@ theorem testBit_blockNat (B : BitVec 256 × BitVec 832) (i t : Nat) (ht : t < 8)
 @[simp] theorem size_spongeBlocksBytes (β : List (BitVec 256 × BitVec 832)) :
     (spongeBlocksBytes β).size = RATE_256 * β.length := by
   simp only [spongeBlocksBytes, ByteArray.size, List.size_toArray]
-  induction β with
-  | nil => rfl
-  | cons b β ih =>
-    rw [List.flatMap_cons, List.length_append, ih, length_blockBytes, List.length_cons, RATE_256]
-    omega
+  exact EthLib.Base.length_flatMap_eq_mul length_blockBytes β
 
 /-- A first block puts its bytes first. -/
 theorem spongeBlocksBytes_cons (b : BitVec 256 × BitVec 832)

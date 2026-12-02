@@ -4,6 +4,7 @@ public import EthLib.Cryptography.Exports.Keccak
 public import EthLib.Cryptography.Proofs.Hash.Keccak.BitsSponge
 import all EthLib.Cryptography.Exports.Keccak
 import Mathlib.Tactic.IntervalCases
+import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: `Cryptography.Exports.Keccak`
@@ -29,39 +30,20 @@ open EthLib.Cryptography.Models.KeccakBits (ofLanes ofLanes_ofLanes ofString mes
 
 /-- Joining groups of 8 bytes gives 8 bytes per group. -/
 private theorem length_flatMap_eight {α : Type} (g : α → List UInt8) (hg : ∀ a, (g a).length = 8)
-    (l : List α) : (l.flatMap g).length = 8 * l.length := by
-  induction l with
-  | nil => simp
-  | cons b bs ih =>
-    simp [hg, ih]
-    omega
+    (l : List α) : (l.flatMap g).length = 8 * l.length :=
+  EthLib.Base.length_flatMap_eq_mul hg l
 
 /-- Byte `i` of joined groups of 8 bytes is byte `i % 8` of group `i / 8`. -/
 private theorem getElem_flatMap_eight {α : Type} (g : α → List UInt8) (hg : ∀ a, (g a).length = 8)
     (l : List α) (i : Nat) (h : i < 8 * l.length) :
     (l.flatMap g)[i]'(by rw [length_flatMap_eight g hg]; exact h) =
       (g (l[i / 8]'(by omega)))[i % 8]'(by rw [hg]; omega) := by
-  induction l generalizing i with
-  | nil => simp at h
-  | cons b bs ih =>
-    have hlen : (g b).length = 8 := hg b
-    simp only [List.flatMap_cons]
-    by_cases hi : i < 8
-    -- The first eight bytes come from the first group.
-    · rw [List.getElem_append_left (by simpa [hlen] using hi)]
-      have div : i / 8 = 0 := Nat.div_eq_of_lt hi
-      have rem : i % 8 = i := Nat.mod_eq_of_lt hi
-      simp [div, rem]
-    -- The later bytes come from the remaining groups, eight positions earlier.
-    · rw [List.getElem_append_right (by omega : (g b).length ≤ i)]
-      have k : i - 8 < 8 * bs.length := by
-        simp only [List.length_cons] at h
-        omega
-      have j : (i - 8) / 8 + 1 = i / 8 := by omega
-      have r : (i - 8) % 8 = i % 8 := by omega
-      simp only [hlen]
-      rw [ih (i - 8) k]
-      simp only [← j, List.getElem_cons_succ, r]
+  have byte : i % 8 < 8 := Nat.mod_lt i (by decide)
+  have read := EthLib.Base.getElem?_flatMap_mul_add hg byte l (i / 8)
+  rw [Nat.div_add_mod, List.getElem?_eq_getElem (by rw [length_flatMap_eight g hg]; exact h),
+    List.getElem?_eq_getElem (by omega), Option.bind_some,
+    List.getElem?_eq_getElem (by rw [hg]; exact byte), Option.some.injEq] at read
+  exact read
 
 /-- The lanes read from a 200-byte string are its bits at the coordinates of FIPS 202 §3.1.2. -/
 private theorem ofLanes_laneAt {state : ByteArray} (h : state.size = 200) :

@@ -11,6 +11,7 @@ public import Std.Data.TreeMap.Raw.WF
 public import Std.Data.TreeMap.Raw.Lemmas
 import EthLib.Base.Proofs.Toolchain.JsonBasic
 import EthLib.Base.Proofs.Nat
+import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: the JSON form of the base types
@@ -108,17 +109,13 @@ theorem ascii_utf8Encode (l : List Char) (h : ∀ c ∈ l, c.val ≤ 0x7F) :
 private theorem flatMap_pair_getElem? {α β : Type} (x y : α → β) (l : List α) (i : Nat) :
     (l.flatMap fun a => [x a, y a])[2 * i]? = l[i]?.map x ∧
     (l.flatMap fun a => [x a, y a])[2 * i + 1]? = l[i]?.map y := by
-  induction l generalizing i with
-  | nil => simp
-  | cons a l ih =>
-    cases i with
-    | zero => simp
-    | succ i =>
-      have := ih i
-      simp only [List.flatMap_cons, List.cons_append]
-      constructor
-      · rw [show 2 * (i + 1) = 2 * i + 1 + 1 by omega]; simpa using this.1
-      · rw [show 2 * (i + 1) + 1 = 2 * i + 1 + 1 + 1 by omega]; simpa using this.2
+  have first := EthLib.Base.getElem?_flatMap_mul_add (f := fun a => [x a, y a]) (k := 2) (j := 0)
+    (fun _ => rfl) (by decide) l i
+  have second := EthLib.Base.getElem?_flatMap_mul_add (f := fun a => [x a, y a]) (k := 2) (j := 1)
+    (fun _ => rfl) (by decide) l i
+  rw [Nat.add_zero] at first
+  rw [first, second]
+  cases l[i]? <;> exact ⟨rfl, rfl⟩
 
 /-- The hex digits are ASCII. -/
 private theorem hexDigitChar_ascii (n : Fin 16) : (hexDigitChar n).val ≤ 0x7F := by
