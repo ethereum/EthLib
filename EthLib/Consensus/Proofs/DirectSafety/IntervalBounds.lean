@@ -2595,31 +2595,29 @@ private theorem intervalLoss_execution_balance {fork : Fork} {s t : BeaconState 
         getExpectedWithdrawals s capella = .ok expected ∧
         ∀ i : ValidatorIndex, actualBalanceAt ⟨fork, t⟩ i.toNat =
           actualBalanceAt ⟨fork, s⟩ i.toNat - withdrawnFrom expected.withdrawals i := by
-  have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
-  simp only [processBlockExecution, notGloas, ↓reduceDIte] at ok
-  split at ok
-  · rename_i capella
-    obtain ⟨middle, withdrawn, payload⟩ := bind_ok_iff.mp ok
-    obtain ⟨_, _, _, rfl⟩ := processExecutionPayload_ok payload
-    obtain ⟨expected, found, carried, _⟩ := processWithdrawals_expected early withdrawn
+  obtain ⟨run, rfl⟩ := processBlockExecution_ok ok
+  by_cases capella : .shapella ≤ fork
+  · have withdrawnOk := run.withdrawnOk capella
+    obtain ⟨expected, found, carried, _⟩ := processWithdrawals_expected early withdrawnOk
     refine .inr ⟨capella, expected, found, fun i => ?_⟩
+    -- The fields written after the withdrawals keep the balances.
+    change ((run.withdrawn.balances.data[i.toNat]?).map UInt64.toNat).getD 0 = _
     cases read : s.balances.data[i.toNat]? with
     | none =>
-      have sizes := (sameSizes_processWithdrawals withdrawn).2
+      have sizes := (sameSizes_processWithdrawals withdrawnOk).2
       have outside := Array.getElem?_eq_none_iff.mp read
-      have gone : middle.balances.data[i.toNat]? = none :=
+      have gone : run.withdrawn.balances.data[i.toNat]? = none :=
         Array.getElem?_eq_none_iff.mpr (by omega)
       simp [actualBalanceAt, read, gone]
     | some balance =>
-      have paid := processWithdrawals_balance early withdrawn read
+      have paid := processWithdrawals_balance early withdrawnOk read
       rw [carried] at paid
-      change ((middle.balances.data[i.toNat]?).map UInt64.toNat).getD 0 = _
       simp [paid, actualBalanceAt, read]
-  · split at ok
-    · obtain ⟨_, _, _, rfl⟩ := processExecutionPayload_ok ok
-      exact .inl fun _ => rfl
-    · cases ok
-      exact .inl fun _ => rfl
+  · -- Before Capella no withdrawals run, and the fields written after them keep the balances.
+    have same := run.withdrawnBefore (Nat.lt_of_not_le capella)
+    refine .inl fun i => ?_
+    have kept := congrArg (fun x => actualBalanceAt ⟨fork, x⟩ i) same
+    exact kept
 
 /-- A consolidation request leaves each balance, or caps one at the activation balance.
 

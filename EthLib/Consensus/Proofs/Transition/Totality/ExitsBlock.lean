@@ -840,12 +840,8 @@ private theorem Plain.blockExecution {a b : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {body : BeaconBlockBody preset fork}
     {bellatrix : .bellatrix ≤ fork}
     (ok : processBlockExecution config checks engine a body bellatrix = .ok b) : Plain a b :=
-  processBlockExecution_of Plain Plain.refl Plain.trans
-    (fun paid => by
-      obtain ⟨_, _, _, rfl⟩ := processExecutionPayload_ok paid
-      exact Plain.of_validators)
-    (fun bid => by obtain ⟨_, rfl⟩ := processExecutionPayloadBid_eq bid; exact Plain.of_validators)
-    Plain.withdrawals ok
+  processBlockExecution_of_writes Plain (Plain.refl _) Plain.trans Plain.withdrawals
+    (fun _ _ => Plain.of_validators) ok
 
 private theorem Plain.attestation {a b : BeaconState preset fork}
     {attestation : Attestation preset fork} {parentSlot : Slot}

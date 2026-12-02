@@ -127,14 +127,9 @@ private theorem keptOf_processBlockExecution {checks : SignatureChecks}
     {body : BeaconBlockBody preset fork} {bellatrix : .bellatrix ≤ fork}
     (computed : processBlockExecution config checks engine state body bellatrix = .ok after) :
     keptOf after = keptOf state := by
-  refine processBlockExecution_of (fun s t => keptOf t = keptOf s) (fun _ => rfl)
-    (fun one two => two.trans one) (fun ok => ?_) (fun ok => ?_) (fun ok => ?_) computed
-  -- The payload writes only the header of the latest payload.
-  · obtain ⟨_, _, _, rfl⟩ := processExecutionPayload_ok ok
-    rfl
-  -- The bid writes only the payments of builders and the latest bid.
-  · obtain ⟨_, rfl⟩ := processExecutionPayloadBid_eq ok
-    rfl
+  -- The fields written after the withdrawals are none of the kept fields.
+  refine processBlockExecution_of_writes (fun s t => keptOf t = keptOf s) rfl
+    (fun one two => two.trans one) (fun ok => ?_) (fun _ _ => rfl) computed
   -- The withdrawals write only balances, builders and the bookkeeping of withdrawals.
   · refine processWithdrawals_of (fun s t => keptOf t = keptOf s) rfl (fun _ applied => ?_) ok
     refine applyExpectedWithdrawals_of_setters (fun s t => keptOf t = keptOf s) (fun _ => rfl)

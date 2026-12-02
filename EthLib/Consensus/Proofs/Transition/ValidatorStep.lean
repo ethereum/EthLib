@@ -3351,20 +3351,16 @@ private theorem CapStep.execution {f : Fork} {s t : BeaconState preset f}
       · exact one.1.capped capped
       · exact one.2.2.2.2.2.2 activation exits partials capped held
   have whole : R s t := by
-    apply processBlockExecution_of R refl (fun one two => trans one two)
-      (fun paid => by
-        obtain ⟨_, _, _, rfl⟩ := processExecutionPayload_ok paid
-        exact ⟨CapStepR.data rfl, fun _ => id, rfl, rfl, (fun _ _ _ _ _ held =>
-          held.transfer rfl (fun _ _ b _ _ read low => ⟨b, read, low⟩)),
-          (fun _ _ => Nat.le_refl _),
-          fun _ _ _ _ held => held.reframe (Nat.le_refl _)
-            (Nat.le_refl _) rfl rfl⟩)
-      (fun _ => (Nat.not_le_of_lt early ‹.glamsterdam ≤ f›).elim)
+    apply processBlockExecution_of_writes R (refl _) (fun one two => trans one two)
       (fun withdrawn => by
         obtain ⟨step, partials, funded, same, charge, scheduled⟩ :=
           CapStep.withdrawals early withdrawn
         exact ⟨step, partials, same, (frame_processWithdrawals withdrawn).slot, funded,
-          charge, scheduled⟩) ok
+          charge, scheduled⟩)
+      (fun _ _ => ⟨CapStepR.data rfl, fun _ => id, rfl, rfl, (fun _ _ _ _ _ held =>
+        held.transfer rfl (fun _ _ b _ _ read low => ⟨b, read, low⟩)),
+        (fun _ _ => Nat.le_refl _),
+        fun _ _ _ _ held => held.reframe (Nat.le_refl _) (Nat.le_refl _) rfl rfl⟩) ok
   exact ⟨whole.1, whole.2.1, whole.2.2.2.2.1, whole.2.2.1, whole.2.2.2.1,
     whole.2.2.2.2.2⟩
 

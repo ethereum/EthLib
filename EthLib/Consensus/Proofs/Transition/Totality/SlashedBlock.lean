@@ -11,11 +11,9 @@ import EthLib.Consensus.Proofs.Transition.Block
 import EthLib.Consensus.Proofs.Transition.BuilderRequests
 import EthLib.Consensus.Proofs.Transition.Committees
 import EthLib.Consensus.Proofs.Transition.EpochPending
-import EthLib.Consensus.Proofs.Transition.Execution
 import EthLib.Consensus.Proofs.Transition.Invariants
 import EthLib.Consensus.Proofs.Transition.Operations
 import EthLib.Consensus.Proofs.Transition.ParentPayload
-import EthLib.Consensus.Proofs.Transition.Payload
 import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
 import EthLib.Consensus.Proofs.Transition.Requests
 import EthLib.Consensus.Proofs.Transition.Withdrawals
@@ -174,10 +172,8 @@ private theorem same_blockExecution {s t : BeaconState preset fork}
     {bellatrix : .bellatrix ≤ fork}
     (ok : processBlockExecution config checks engine s body bellatrix = .ok t) :
     t.slashings = s.slashings :=
-  processBlockExecution_of (fun a b => b.slashings = a.slashings) (fun _ => rfl)
-    (fun one two => two.trans one)
-    (fun paid => by obtain ⟨_, _, _, rfl⟩ := processExecutionPayload_ok paid; rfl)
-    (fun bid => by obtain ⟨_, rfl⟩ := processExecutionPayloadBid_eq bid; rfl) same_withdrawals ok
+  processBlockExecution_of_writes (fun a b => b.slashings = a.slashings) rfl
+    (fun one two => two.trans one) same_withdrawals (fun _ _ => rfl) ok
 
 /-- A fold whose every step keeps the slashed balances keeps them. -/
 private theorem same_foldlM {α ε : Type} {step : BeaconState preset fork → α → Except ε _}

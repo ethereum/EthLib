@@ -6,8 +6,6 @@ import EthLib.Consensus.Proofs.PayloadTimeliness
 import EthLib.Consensus.Proofs.Transition.BalanceCappedWithdrawals
 import EthLib.Consensus.Proofs.Transition.BalanceDrift
 import EthLib.Consensus.Proofs.Transition.BuilderRequests
-import EthLib.Consensus.Proofs.Transition.Execution
-import EthLib.Consensus.Proofs.Transition.Payload
 import EthLib.Consensus.Proofs.Transition.ValidatorKeys
 import EthLib.Consensus.Proofs.Transition.Withdrawals
 import Batteries.Data.UInt
@@ -639,27 +637,10 @@ private theorem capped_processBlockExecution {body : BeaconBlockBody preset fork
       CappedNotLowered index (withdrawalMaxEffectiveBalance preset fork validator) state t :=
     -- The sweep takes only the part of a balance above the largest effective balance.
     processWithdrawals_capped ok found unwithdrawable unqueued
-  have payload {s t : BeaconState preset fork}
-      {execution : .bellatrix ≤ fork ∧ fork < .glamsterdam}
-      (ok : processExecutionPayload config engine s body execution = .ok t) :
-      CappedNotLowered index (withdrawalMaxEffectiveBalance preset fork validator) s t := by
-    obtain ⟨_, _, _, rfl⟩ := processExecutionPayload_ok ok
-    exact CappedNotLowered.of_balances rfl _ _
-  unfold processBlockExecution at computed
-  split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨_, withdrawnOk, bid⟩ := computed
-    obtain ⟨_, rfl⟩ := processExecutionPayloadBid_eq bid
-    exact (withdrawals withdrawnOk).trans (CappedNotLowered.of_balances rfl _ _)
-  split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨_, withdrawnOk, paid⟩ := computed
-    exact (withdrawals withdrawnOk).trans (payload paid)
-  · dsimp only at computed
-    split at computed
-    · exact payload computed
-    · cases computed
-      exact CappedNotLowered.refl _ _ _
+  exact processBlockExecution_of_writes
+    (CappedNotLowered index (withdrawalMaxEffectiveBalance preset fork validator))
+    (CappedNotLowered.refl _ _ _) (fun one two => one.trans two) withdrawals
+    (fun _ _ => CappedNotLowered.of_balances rfl _ _) computed
 
 /-- The operations keep the balance of a validator from falling, and its key and cap.
 

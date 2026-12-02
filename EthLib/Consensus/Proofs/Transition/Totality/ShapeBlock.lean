@@ -6,7 +6,6 @@ import EthLib.Consensus.Proofs.PayloadTimeliness
 import EthLib.Consensus.Proofs.Transition.Block
 import EthLib.Consensus.Proofs.Transition.BuilderRequests
 import EthLib.Consensus.Proofs.Transition.EpochPending
-import EthLib.Consensus.Proofs.Transition.Execution
 import EthLib.Consensus.Proofs.Transition.ForkBoundary
 import EthLib.Consensus.Proofs.Transition.Invariants
 import EthLib.Consensus.Proofs.Transition.Operations
@@ -249,27 +248,9 @@ private theorem Kept.withdrawals {capella : .shapella ≤ fork}
 
 private theorem Kept.blockExecution {body : BeaconBlockBody preset fork}
     {bellatrix : .bellatrix ≤ fork}
-    (ok : processBlockExecution config checks engine s body bellatrix = .ok t) : Kept s t := by
-  have payload {a b : BeaconState preset fork}
-      {execution : .bellatrix ≤ fork ∧ fork < .glamsterdam}
-      (paid : processExecutionPayload config engine a body execution = .ok b) : Kept a b := by
-    obtain ⟨_, _, _, rfl⟩ := processExecutionPayload_ok paid
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  unfold processBlockExecution at ok
-  split at ok
-  · simp only [bind_ok_iff] at ok
-    obtain ⟨_, withdrawn, bid⟩ := ok
-    obtain ⟨_, rfl⟩ := processExecutionPayloadBid_eq bid
-    exact (Kept.withdrawals withdrawn).trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  split at ok
-  · simp only [bind_ok_iff] at ok
-    obtain ⟨_, withdrawn, paid⟩ := ok
-    exact (Kept.withdrawals withdrawn).trans (payload paid)
-  · dsimp only at ok
-    split at ok
-    · exact payload ok
-    · cases ok
-      exact Kept.refl _
+    (ok : processBlockExecution config checks engine s body bellatrix = .ok t) : Kept s t :=
+  processBlockExecution_of_writes Kept (Kept.refl _) (fun one two => one.trans two)
+    Kept.withdrawals (fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) ok
 
 /-! ### Steps that grow the registry, set flags or queue a consolidation -/
 

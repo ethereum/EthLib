@@ -384,25 +384,14 @@ theorem blockExecution_departureQueues {fork : Fork}
       ∃ gloas : .glamsterdam ≤ fork, isParentBlockFull s gloas = false ∧
         departureQueues electra t = departureQueues electra s := by
   have capella : .shapella ≤ fork := Nat.le_trans (by decide) electra
-  unfold processBlockExecution at ok
-  split at ok
-  · simp only [bind_ok_iff] at ok
-    obtain ⟨middle, withdrawn, bid⟩ := ok
-    have offered : departureQueues electra t = departureQueues electra middle := by
-      obtain ⟨_, rfl⟩ := processExecutionPayloadBid_eq bid
-      rfl
-    rcases withdrawals_departureQueues electra withdrawn with ⟨full, expected, expectedOk, frame⟩ |
-      ⟨gloas, empty, rfl⟩
-    · exact .inl ⟨full, expected, expectedOk, offered.trans frame⟩
-    · exact .inr ⟨gloas, empty, offered⟩
-  · rename_i notGloas
-    simp only [bind_ok_iff] at ok
-    obtain ⟨middle, withdrawn, payload⟩ := ok
-    obtain ⟨_, _, _, rfl⟩ := processExecutionPayload_ok payload
-    rcases withdrawals_departureQueues electra withdrawn with
-      ⟨full, expected, expectedOk, frame⟩ | ⟨gloas, _, _⟩
-    · exact .inl ⟨full, expected, expectedOk, frame⟩
-    · exact absurd gloas notGloas
+  obtain ⟨run, rfl⟩ := processBlockExecution_ok ok
+  have withdrawnOk := run.withdrawnOk capella
+  -- The fields written after the withdrawals keep the departure queues.
+  have written : departureQueues electra run.result = departureQueues electra run.withdrawn := rfl
+  rcases withdrawals_departureQueues electra withdrawnOk with ⟨full, expected, expectedOk, frame⟩ |
+    ⟨gloas, empty, same⟩
+  · exact .inl ⟨full, expected, expectedOk, written.trans frame⟩
+  · exact .inr ⟨gloas, empty, written.trans (congrArg (departureQueues electra) same)⟩
 
 /-- The head of a block moves only the partial withdrawals among the departure queues. -/
 theorem blockHead_departureQueues {fork : Fork} (electra : .pectra ≤ fork)

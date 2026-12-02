@@ -129,19 +129,18 @@ theorem payloadTimeMatches_of_stateTransition {full : SignedBeaconBlock preset f
   -- The payload runs on a state with the slot and the time of genesis of the advanced state.
   obtain ⟨paid, paidFrame, paidOk⟩ : ∃ paid : BeaconState preset fork, Frame headed paid ∧
       ∃ after, processExecutionPayload config engine paid full.message.body range = .ok after := by
-    simp only [processBlockExecution, gloas, ↓reduceDIte] at executedOk
-    split at executedOk
-    · simp only [bind_ok_iff] at executedOk
-      obtain ⟨withdrawn, withdrawnOk, paidOk⟩ := executedOk
-      exact ⟨withdrawn, (frame_processWithdrawals withdrawnOk).toFrame, _, paidOk⟩
-    · rename_i before
-      have enabled : isExecutionEnabled headed full.message.body ⟨range.1, Nat.lt_of_not_le gloas⟩
-          = true := by
-        have before' : fork < .shapella := Nat.lt_of_not_le before
-        simp only [before', decide_true, Bool.true_and] at skip
+    obtain ⟨run, -⟩ := processBlockExecution_ok executedOk
+    by_cases capella : .shapella ≤ fork
+    · -- From Capella the payload runs on the state after the withdrawals.
+      exact ⟨run.withdrawn, (frame_processWithdrawals (run.withdrawnOk capella)).toFrame, _,
+        run.payloadOk range (.inl capella)⟩
+    · -- Before Capella no withdrawals run, and the payload runs since execution is enabled.
+      have before : fork < .shapella := Nat.lt_of_not_le capella
+      have enabled : isExecutionEnabled headed full.message.body range = true := by
+        simp only [before, decide_true, Bool.true_and] at skip
         simp [isExecutionEnabled, isMergeTransitionBlock, bne, skip]
-      simp only [enabled, ↓reduceIte] at executedOk
-      exact ⟨headed, Frame.refl _, _, executedOk⟩
+      exact ⟨run.withdrawn, by rw [run.withdrawnBefore before]; exact Frame.refl _, _,
+        run.payloadOk range (.inr enabled)⟩
   obtain ⟨_, paidOk⟩ := paidOk
   have time := processExecutionPayload_time paidOk
   rw [paidFrame.genesisTime, headedFrame.genesisTime, genesis, paidFrame.slot, headedFrame.slot,

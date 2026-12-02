@@ -687,26 +687,24 @@ private theorem execution_bounds {fork : Fork} {s t : BeaconState preset fork}
           fun w => w.amount.toNat).sum)
       else pure (0, 0)) = Except.ok (0, debit) ∧
       balanceCredits s t ≤ 0 ∧ balanceDebits s t ≤ debit := by
-  have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le.mpr early
-  simp only [processBlockExecution, notGloas, ↓reduceDIte] at ok
-  split at ok
-  · rename_i capella
-    obtain ⟨u, withdrawals, payload⟩ := bind_ok_iff.mp ok
-    obtain ⟨_, header, _, rfl⟩ := processExecutionPayload_ok payload
-    obtain ⟨expected, expectedOk, _, applied⟩ := processWithdrawals_expected early withdrawals
+  obtain ⟨run, rfl⟩ := processBlockExecution_ok ok
+  -- The fields written after the withdrawals keep the balances.
+  have credits : balanceCredits s run.result = balanceCredits s run.withdrawn := rfl
+  have debits : balanceDebits s run.result = balanceDebits s run.withdrawn := rfl
+  rw [credits, debits]
+  by_cases capella : .shapella ≤ fork
+  · obtain ⟨expected, expectedOk, _, applied⟩ :=
+      processWithdrawals_expected early (run.withdrawnOk capella)
     obtain ⟨v, applied, balances, _⟩ := applyExpectedWithdrawals_balances applied
     have bounds := withdrawal_debit_bound s v expected.withdrawals applied
     refine ⟨(expected.withdrawals.toList.map fun w => w.amount.toNat).sum, ?_, ?_, ?_⟩
     · simp [capella, expectedOk, bind, Except.bind, pure, Except.pure]
     · simpa only [balanceCredits, actualBalanceAt, balances] using bounds.1.le
     · simpa only [balanceDebits, actualBalanceAt, balances] using bounds.2
-  · rename_i notCapella
-    refine ⟨0, by simp [notCapella, pure, Except.pure], ?_⟩
-    split at ok
-    · obtain ⟨_, header, _, rfl⟩ := processExecutionPayload_ok ok
-      simp [balanceCredits, balanceDebits, actualBalanceAt]
-    · cases ok
-      simp [balanceCredits, balanceDebits]
+  · refine ⟨0, by simp [capella, pure, Except.pure], ?_⟩
+    -- Before Capella no withdrawals run.
+    rw [run.withdrawnBefore (Nat.lt_of_not_le capella)]
+    simp [balanceCredits, balanceDebits]
 
 /-- Every real pre-Gloas block has the exact endpoint of the instrumented passes. -/
 theorem blockBalanceReplay_result {fork : Fork} (s t : BeaconState preset fork)
