@@ -39,17 +39,6 @@ private theorem codeHash_ne_of_getCode {state : TransactionState} {codeHash : Ha
   subst h
   exact size rfl
 
-/-- A delegation indicator is not empty. -/
-private theorem size_ne_zero_of_delegatedAddress {code : ByteArray} {delegate : Address}
-    (h : delegatedAddress code = some delegate) : code.size ≠ 0 := by
-  unfold delegatedAddress at h
-  split at h
-  · rename_i hv
-    simp only [isValidDelegation, Bool.and_eq_true, decide_eq_true_eq] at hv
-    rw [hv.1, DELEGATION_SIZE]
-    omega
-  · cases h
-
 /-- A call that runs at the address it calls starts any code at a settled address. -/
 private theorem hosts_prepareFirstFrame {chainId : Nat} {message : Message fork}
     {state : TransactionState} {substate : Substate} {auths : List Authorization}
