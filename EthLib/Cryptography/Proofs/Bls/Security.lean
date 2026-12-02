@@ -2,6 +2,7 @@ module
 
 public import EthLib.Cryptography.Proofs.Bls.Security.DepositBound
 public import EthLib.Cryptography.Proofs.Bls.Security.DepositGame
+public import EthLib.Cryptography.Proofs.Bls.Security.DepositReduction
 public import EthLib.Cryptography.Proofs.Bls.Security.MultiDeposit
 public import EthLib.Cryptography.Proofs.Bls.Security.MultiDepositBytes
 public import EthLib.Cryptography.Proofs.Bls.Security.MultiKey
