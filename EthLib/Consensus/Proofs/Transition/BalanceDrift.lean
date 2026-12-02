@@ -1662,11 +1662,7 @@ private theorem admissionFunded_blsChange {f : Fork} {s t : BeaconState preset f
     {n : Nat} {signed : SignedBLSToExecutionChange} (holds : AdmissionFunded n s)
     (ok : processBlsToExecutionChange config checks s signed = .ok t) : AdmissionFunded n t := by
   have balances : t.balances = s.balances := by
-    obtain ⟨run, written⟩ := processBlsToExecutionChange_ok ok
-    -- The result of the run is the state with the new record of the validator.
-    obtain ⟨_, set⟩ := setValidator_ok run.nextOk
-    obtain rfl := written.trans set
-    rfl
+    rw [processBlsToExecutionChange_frame ok]
   apply admissionFunded_kept holds ?_ (sameSizes_processBlsToExecutionChange ok).1 balances
   obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
   have found := run.validatorOk

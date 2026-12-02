@@ -226,10 +226,7 @@ theorem credentials_departureQueues {fork : Fork} {s t : BeaconState preset fork
     (electra : .pectra ≤ fork) {signed : SignedBLSToExecutionChange}
     (ok : processBlsToExecutionChange config checks s signed = .ok t) :
     departureQueues electra t = departureQueues electra s := by
-  obtain ⟨run, written⟩ := processBlsToExecutionChange_ok ok
-  -- The result of the run is the state with the new record of the validator.
-  obtain ⟨_, set⟩ := setValidator_ok run.nextOk
-  obtain rfl := written.trans set
+  rw [processBlsToExecutionChange_frame ok]
   rfl
 
 /-- Applying a pending deposit keeps both departure queues. -/

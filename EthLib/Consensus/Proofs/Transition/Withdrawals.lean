@@ -136,6 +136,16 @@ theorem sameSizes_processBlsToExecutionChange {state after : BeaconState preset 
   obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok computed
   exact sameSizes_setValidator run.nextOk
 
+/-- A change of BLS credentials changes only the registry. -/
+theorem processBlsToExecutionChange_frame {state after : BeaconState preset fork}
+    {signed : SignedBLSToExecutionChange}
+    (computed : processBlsToExecutionChange config checks state signed = .ok after) :
+    after = { state with validators := after.validators } := by
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok computed
+  obtain ⟨_, set⟩ := setValidator_ok run.nextOk
+  rw [BlsToExecutionChangeRun.result, set]
+  rfl
+
 /-! ## The withdrawals that a state expects -/
 
 /-- Withdrawals whose indices count up by one from a start. -/
