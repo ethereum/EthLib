@@ -609,13 +609,9 @@ theorem effectiveKept_attesterSlashing {f : Fork} {s t : BeaconState preset f}
   · exact result.1
   · obtain ⟨middle, slashedAny⟩ := step
     obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-    unfold SlashIfSlashableRun.result
-    split
-    · rename_i slashable
-      have slashed := run.nextOk slashable
-      exact ⟨effectiveKept_trans before.1 (effectiveKept_slash slashed) before.2,
+    exact run.result_of slashedAny before fun _ _ slashed =>
+      ⟨effectiveKept_trans before.1 (effectiveKept_slash slashed) before.2,
         Nat.le_trans before.2 (frame_slashValidator slashed).registryGrows⟩
-    · exact before
 
 theorem effectiveKept_voluntaryExit {f : Fork} {s t : BeaconState preset f}
     {signed : SignedVoluntaryExit}

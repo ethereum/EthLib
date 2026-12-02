@@ -165,12 +165,7 @@ private theorem Kept.attesterSlashing {slashing : AttesterSlashing preset fork}
     (fun step _ _ before ok => ?_) (Kept.refl s) folded
   obtain ⟨middle, slashedAny⟩ := step
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-  unfold SlashIfSlashableRun.result
-  split
-  · rename_i slashable
-    have slashed := run.nextOk slashable
-    exact before.trans (Kept.slash slashed)
-  · exact before
+  exact run.result_of slashedAny before fun _ _ slashed => before.trans (Kept.slash slashed)
 
 private theorem Kept.exitChurn {electra : .pectra ≤ fork} {balance : Gwei} {epoch : Epoch}
     (ok : computeExitEpochAndUpdateChurn config s electra balance = .ok (t, epoch)) :

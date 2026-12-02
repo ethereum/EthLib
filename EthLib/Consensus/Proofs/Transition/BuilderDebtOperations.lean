@@ -479,12 +479,7 @@ private theorem BuilderDebtCovered.slashIfSlashable {gloas : .glamsterdam ≤ fo
     BuilderDebtCovered next.1 gloas := by
   obtain ⟨state, slashedAny⟩ := step
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps computed
-  unfold SlashIfSlashableRun.result
-  split
-  · rename_i slashable
-    have slashed := run.nextOk slashable
-    exact holds.slashValidator slashed
-  · exact holds
+  exact run.result_of slashedAny holds fun _ _ slashed => holds.slashValidator slashed
 
 /-- From Gloas, a relation that each step of the operations keeps holds across them.
 
@@ -522,12 +517,7 @@ theorem processOperations_of_steps {gloas : .glamsterdam ≤ fork}
         (fun step _ index before ok => by
           obtain ⟨current, slashedAny⟩ := step
           obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-          unfold SlashIfSlashableRun.result
-          split
-          · rename_i slashable
-            have slashed := run.nextOk slashable
-            exact trans before (slash slashed)
-          · exact before)
+          exact run.result_of slashedAny before fun _ _ slashed => trans before (slash slashed))
         (show keeps s (s, false).1 from frame (BuilderFrame.refl s)) folded))
       proposers attestersOk
   have attested := foldlM_ok_invariant (fun s => keeps state s)

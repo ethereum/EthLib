@@ -120,12 +120,8 @@ private theorem loadKept_processAttesterSlashing {slashing : AttesterSlashing pr
     (show (state, false).1.pendingDeposits = state.pendingDeposits from rfl) folded
   obtain ⟨middle, slashedAny⟩ := step
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-  unfold SlashIfSlashableRun.result
-  split
-  · rename_i slashable
-    have slashed := run.nextOk slashable
-    exact (loadKept_slashValidator slashed).2.trans before
-  · exact before
+  exact run.result_of slashedAny before fun _ _ slashed =>
+    (loadKept_slashValidator slashed).2.trans before
 
 /-- An attestation keeps the count. -/
 private theorem loadKept_processAttestation {attestation : Attestation preset fork}

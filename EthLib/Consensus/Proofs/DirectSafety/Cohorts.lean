@@ -167,11 +167,7 @@ private theorem cohorts_slashIf
     (ok : slashIfSlashable config s i = .ok t) : CohortsKept s.1 t.1 := by
   rcases s with ⟨s, changed⟩
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-  unfold SlashIfSlashableRun.result
-  split
-  · rename_i slashable
-    exact cohorts_slash (run.nextOk slashable)
-  · exact .refl _
+  exact run.result_of changed (.refl _) fun _ _ slashed => cohorts_slash slashed
 
 private theorem cohorts_attesterSlashing
     {slashing : AttesterSlashing preset fork}

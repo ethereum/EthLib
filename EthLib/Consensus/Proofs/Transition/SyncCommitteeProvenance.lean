@@ -329,12 +329,7 @@ private theorem slashIfSlashable {step next : BeaconState preset fork × Bool}
     SameSyncCommittees step.1 next.1 := by
   obtain ⟨state, slashedAny⟩ := step
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-  unfold SlashIfSlashableRun.result
-  split
-  · rename_i slashable
-    have slashed := run.nextOk slashable
-    exact slashValidator slashed
-  · exact .refl _
+  exact run.result_of slashedAny (.refl _) fun _ _ slashed => slashValidator slashed
 
 private theorem processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (ok : Consensus.processAttesterSlashing config checks state slashing = .ok after) :

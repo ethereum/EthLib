@@ -272,12 +272,8 @@ private theorem rise_processAttesterSlashing {slashing : AttesterSlashing preset
     (show Rise index state (state, false).1 from Rise.refl index state) folded
   obtain ⟨middle, slashedAny⟩ := step
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-  unfold SlashIfSlashableRun.result
-  split
-  · rename_i slashable
-    have slashedOk := run.nextOk slashable
-    exact held.trans (rise_slashValidator slashedOk (other slashed member))
-  · exact held
+  exact run.result_of slashedAny held fun _ _ slashedOk =>
+    held.trans (rise_slashValidator slashedOk (other slashed member))
 
 /-- An attestation keeps every balance from falling, and the registry. -/
 private theorem rise_processAttestation {attestation : Attestation preset fork}

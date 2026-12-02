@@ -487,11 +487,8 @@ private theorem Lowers.attesterSlashing {count : Nat} {a b : BeaconState preset 
     (fun step _ _ before ok => ?_) (Lowers.refl count a) folded
   obtain ⟨middle, slashedAny⟩ := step
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-  unfold SlashIfSlashableRun.result
-  split
-  · rename_i slashable
-    exact before.trans (Lowers.slash run.validatorOk slashable (run.nextOk slashable))
-  · exact before
+  exact run.result_of slashedAny before fun _ slashable slashed =>
+    before.trans (Lowers.slash run.validatorOk slashable slashed)
 
 /-- The proposer slashings of a body, then attester slashings, keep the size of the registry.
 
@@ -682,12 +679,9 @@ private theorem Bounded.attesterSlashing {a b : BeaconState preset fork}
     (fun step _ _ ok before => by
       obtain ⟨middle, slashedAny⟩ := step
       obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-      unfold SlashIfSlashableRun.result
-      split
-      · rename_i slashable
-        have slashed := run.nextOk slashable
-        exact Bounded.slash slashed before
-      · exact ⟨before, Nat.le_add_right _ _⟩) folded bounded
+      exact run.result_of slashedAny ⟨before, Nat.le_add_right _ _⟩ fun _ _ slashed =>
+        Bounded.slash slashed before)
+      folded bounded
   refine ⟨counted.1, counted.2.trans (Nat.add_le_add_left ?_ _)⟩
   simp only [List.map_const', List.sum_replicate, Nat.nsmul_eq_mul, Nat.mul_one]
   refine Nat.mul_le_mul_right _ ((length_sortedSet_le _).trans ?_)

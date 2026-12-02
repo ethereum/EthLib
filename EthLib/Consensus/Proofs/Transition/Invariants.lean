@@ -508,12 +508,8 @@ theorem frame_slashIfSlashable {step next : BeaconState preset fork × Bool}
     BlockFrame step.1 next.1 := by
   obtain ⟨state, slashedAny⟩ := step
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps computed
-  unfold SlashIfSlashableRun.result
-  split
-  · rename_i slashable
-    have slashed := run.nextOk slashable
-    exact (frame_slashValidator slashed).toBlockFrame
-  · exact BlockFrame.refl _
+  exact run.result_of slashedAny (BlockFrame.refl _) fun _ _ slashed =>
+    (frame_slashValidator slashed).toBlockFrame
 
 theorem frame_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks state slashing = .ok after) :

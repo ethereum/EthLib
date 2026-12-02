@@ -147,12 +147,7 @@ private theorem pendingTail_slashIfSlashable {config : Config}
     (tail : PendingTail count epoch step.1) : PendingTail count epoch next.1 := by
   obtain ⟨state, flag⟩ := step
   obtain ⟨steps, rfl⟩ := slashIfSlashable_steps run
-  unfold SlashIfSlashableRun.result
-  split
-  · rename_i slashable
-    have slashed := steps.nextOk slashable
-    exact pendingTail_slashValidator slashed tail
-  · exact tail
+  exact steps.result_of flag tail fun _ _ slashed => pendingTail_slashValidator slashed tail
 
 /-- The existing attester-slashing fold preserves the pending activation suffix. -/
 private theorem pendingTail_processAttesterSlashing {config : Config} {checks : SignatureChecks}

@@ -3147,20 +3147,16 @@ private theorem CapStep.attesterSlashing_of {f : Fork} {s t : BeaconState preset
   obtain ⟨middle, slashedAny⟩ := step
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
   have found := run.validatorOk
-  unfold SlashIfSlashableRun.result
-  split
-  · rename_i slashable
-    have slashed := run.nextOk slashable
-    have readSlashable : ∀ w, getValidator middle i = .ok w →
-        isSlashableValidator w (getCurrentEpoch middle) = true := by
-      intro w read
-      obtain rfl := Except.ok.inj (found.symm.trans read)
-      exact slashable
-    obtain ⟨step, retained, partials, _⟩ := CapStep.slash readSlashable slashed
-    exact ⟨previous.1.trans step, (fun held => retained (previous.2.1 held)
-      ⟨_, getValidator_eq_ok_iff.mp found, assigned_of_slashable slashable⟩),
-      fun c => partials c ∘ previous.2.2.1 c, trans previous.2.2.2 (each readSlashable slashed)⟩
-  · exact previous
+  refine run.result_of slashedAny previous fun _ slashable slashed => ?_
+  have readSlashable : ∀ w, getValidator middle i = .ok w →
+      isSlashableValidator w (getCurrentEpoch middle) = true := by
+    intro w read
+    obtain rfl := Except.ok.inj (found.symm.trans read)
+    exact slashable
+  obtain ⟨step, retained, partials, _⟩ := CapStep.slash readSlashable slashed
+  exact ⟨previous.1.trans step, (fun held => retained (previous.2.1 held)
+    ⟨_, getValidator_eq_ok_iff.mp found, assigned_of_slashable slashable⟩),
+    fun c => partials c ∘ previous.2.2.1 c, trans previous.2.2.2 (each readSlashable slashed)⟩
 
 private theorem CapStepR.attesterSlashing {f : Fork} {s t : BeaconState preset f}
     {slashing : AttesterSlashing preset f}

@@ -701,12 +701,8 @@ private theorem rise_attesterSlashing {a b : BeaconState preset fork}
     (fun step _ _ before ok => ?_) (Rise.refl a) folded
   obtain ⟨middle, slashedAny⟩ := step
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-  unfold SlashIfSlashableRun.result
-  split
-  · rename_i slashable
-    have slashed := run.nextOk slashable
-    exact before.trans (rise_slashValidator slashed)
-  · exact before
+  exact run.result_of slashedAny before fun _ _ slashed =>
+    before.trans (rise_slashValidator slashed)
 
 end Moves
 
@@ -853,12 +849,8 @@ theorem flags_attesterSlashing {a b : BeaconState preset fork}
     (fun step _ _ before ok => ?_) (ParticipationKept.refl a) folded
   obtain ⟨middle, slashedAny⟩ := step
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-  unfold SlashIfSlashableRun.result
-  split
-  · rename_i slashable
-    have slashed := run.nextOk slashable
-    exact before.trans (flags_slashValidator slashed)
-  · exact before
+  exact run.result_of slashedAny before fun _ _ slashed =>
+    before.trans (flags_slashValidator slashed)
 
 /-- The steps before the operations keep the participation flags. -/
 theorem flags_operationsInput {engine : ExecutionEngine preset fork}
