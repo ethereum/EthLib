@@ -235,7 +235,7 @@ theorem byte_eq_ok_iff {what : String} {j : Lean.Json} {b : UInt8} :
 private theorem digitChar_dec : ∀ d, d < 10 →
     (Nat.digitChar d).val ≤ 0x7F ∧ 48 ≤ (Nat.digitChar d).val.toUInt8 ∧
       (Nat.digitChar d).val.toUInt8 ≤ 57 ∧
-      ((Nat.digitChar d).val.toUInt8 - 48).toNat = d ∧ (0 < d → Nat.digitChar d ≠ '0') := by
+      ((Nat.digitChar d).val.toUInt8 - 48).toNat = d := by
   simp only [Base.digitChar_eq]
   decide
 
@@ -258,7 +258,7 @@ private theorem toDigits_dec (n : Nat) :
     | cons c cs ih =>
       intro init h
       obtain ⟨d, hd, rfl⟩ := h c (by simp)
-      simp only [List.map_cons, List.foldl_cons, (digitChar_dec d hd).2.2.2.1,
+      simp only [List.map_cons, List.foldl_cons, (digitChar_dec d hd).2.2.2,
         Nat.toNat_digitChar_sub_48_of_lt_ten hd]
       exact ih _ fun c' hc' => h c' (by simp [hc'])
   exact ⟨hall, by rw [hfold _ 0 hall, Base.foldl_toDigits], Base.head?_toDigits_ne_zero n⟩
@@ -314,7 +314,7 @@ theorem uintDecimal_uintDecimalJson (what : String) (n : Nat) :
     · intro c hc s
       obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hc
       obtain ⟨d, hd, rfl⟩ := hall c' hc'
-      obtain ⟨-, h1, h2, -, -⟩ := digitChar_dec d hd
+      obtain ⟨-, h1, h2, -⟩ := digitChar_dec d hd
       have h12 : 48 ≤ d.digitChar.toUInt8 ∧ d.digitChar.toUInt8 ≤ 57 := ⟨h1, h2⟩
       simp [h12]
       rfl
