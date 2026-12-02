@@ -418,8 +418,9 @@ private theorem kept_processBlsToExecutionChanges {body : BeaconBlockBody preset
     exact Kept.foldlM (fun _ _ _ ok => ⟨(frame_processBlsToExecutionChange ok).toFrame,
       payloadInputsLaws.processBlsToExecutionChange ok, stepKeeps_processBlsToExecutionChange ok,
       effectiveKept_blsChange ok, registryLifecycle_processBlsToExecutionChange ok,
-      (by obtain ⟨validator, found, _, _, _, set⟩ := processBlsToExecutionChange_ok ok
-          exact Lives.setValidator found set ⟨rfl, fun _ => ⟨UInt64.le_refl _, .inr rfl⟩⟩)⟩)
+      (by obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
+          exact Lives.setValidator run.validatorOk run.nextOk
+            ⟨rfl, fun _ => ⟨UInt64.le_refl _, .inr rfl⟩⟩)⟩)
       computed
   · cases computed; exact Kept.refl _
 

@@ -411,7 +411,9 @@ private theorem processDeposit {before : fork < .hegota} {deposit : Deposit}
 private theorem processBlsToExecutionChange {signed : SignedBLSToExecutionChange}
     (ok : Consensus.processBlsToExecutionChange config checks state signed = .ok after) :
     Kept config state after := by
-  obtain ⟨_, found, _, _, _, set⟩ := processBlsToExecutionChange_ok ok
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
+  have found := run.validatorOk
+  have set := run.nextOk
   exact setValidator (config := config) found set id (by unfold Delayed; exact id)
     (by unfold Gap; exact id) (fun held => held)
 

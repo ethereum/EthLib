@@ -553,7 +553,9 @@ private theorem blockKeeps_processWithdrawals {capella : .shapella ≤ fork}
 private theorem blockKeeps_processBlsToExecutionChange {signed : SignedBLSToExecutionChange}
     (computed : processBlsToExecutionChange config checks state signed = .ok after) :
     BlockKeeps state after := by
-  obtain ⟨_, found, _, _, _, set⟩ := processBlsToExecutionChange_ok computed
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok computed
+  have found := run.validatorOk
+  have set := run.nextOk
   exact blockKeeps_setValidator found set (fun _ _ => by simp only [isActiveValidator])
     (fun far assigned => absurd far assigned)
 

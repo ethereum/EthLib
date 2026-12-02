@@ -371,7 +371,8 @@ private theorem processAttestation {attestation : Attestation preset fork} {pare
 private theorem processBlsToExecutionChange {signed : SignedBLSToExecutionChange}
     (ok : Consensus.processBlsToExecutionChange config checks state signed = .ok after) :
     SameSyncCommittees state after := by
-  obtain ⟨_, _, _, _, _, set⟩ := processBlsToExecutionChange_ok ok
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
+  have set := run.nextOk
   exact setValidator set
 
 /-- Block operations keep both committees, one fold of the operations at a time. -/

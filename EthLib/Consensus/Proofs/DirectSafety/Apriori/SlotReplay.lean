@@ -33,10 +33,16 @@ private theorem QuietStep.blsChange {fork : Fork} {electra : .pectra ≤ fork}
     (ok : processBlsToExecutionChange config checks s signed = .ok t)
     (ordered : ExitsOrdered s) : QuietStep electra s t := by
   have held := processBlsToExecutionChange_slashed_exit_assigned ok
-  obtain ⟨v, found, bls, _, _, set⟩ := processBlsToExecutionChange_ok ok
-  have read : s.validators.data[signed.message.validatorIndex.toNat]? = some v :=
+  obtain ⟨run, written⟩ := processBlsToExecutionChange_ok ok
+  have found := run.validatorOk
+  have bls := run.blsPrefix
+  have set := run.nextOk
+  -- The last line substitutes the state after again, so rewrite onto it instead of substituting.
+  rw [show run.next = t from written.symm] at set
+  have read : s.validators.data[signed.message.validatorIndex.toNat]? = some run.validator :=
     getValidator_eq_ok_iff.mp found
-  have old : (v.withdrawalCredentials[0] == COMPOUNDING_WITHDRAWAL_PREFIX[0]) = false := by
+  have old :
+      (run.validator.withdrawalCredentials[0] == COMPOUNDING_WITHDRAWAL_PREFIX[0]) = false := by
     rw [bls]
     decide
   have first : (executionCredentials signed.message.toExecutionAddress)[0] =
@@ -49,12 +55,12 @@ private theorem QuietStep.blsChange {fork : Fork} {electra : .pectra ≤ fork}
   -- An opaque name for the new credentials keeps unification from computing them.
   generalize executionCredentials signed.message.toExecutionAddress = credentials at set new
   have cap : withdrawalMaxEffectiveBalance preset fork
-        { v with withdrawalCredentials := credentials } =
-      withdrawalMaxEffectiveBalance preset fork v := by
+        { run.validator with withdrawalCredentials := credentials } =
+      withdrawalMaxEffectiveBalance preset fork run.validator := by
     simp only [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance,
       hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential, old, new]
   have registry := RegistryStep.set read set rfl rfl cap id ⟨fun _ => rfl, fun _ => rfl⟩
-    (.inl rfl) (fun _ _ => rfl) (ordered v (Array.mem_of_getElem? read)) ordered
+    (.inl rfl) (fun _ _ => rfl) (ordered run.validator (Array.mem_of_getElem? read)) ordered
   obtain ⟨_, rfl⟩ := setValidator_ok set
   exact ⟨registry, rfl, rfl, rfl, rfl, held⟩
 

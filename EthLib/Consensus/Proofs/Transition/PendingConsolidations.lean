@@ -213,7 +213,8 @@ private theorem voluntary {signed : SignedVoluntaryExit}
 private theorem bls {signed : SignedBLSToExecutionChange}
     (ok : processBlsToExecutionChange config checks state signed = .ok after) :
     QueueKept state after := by
-  obtain ⟨_, _, _, _, _, set⟩ := processBlsToExecutionChange_ok ok
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
+  have set := run.nextOk
   exact setValidator set
 
 private theorem deposit {before : fork < .hegota} {deposit : Deposit}
@@ -884,7 +885,9 @@ private theorem attester {slashing : AttesterSlashing preset fork}
 private theorem bls {signed : SignedBLSToExecutionChange}
     (ok : processBlsToExecutionChange config checks state signed = .ok after) :
     WithdrawalKept state after := by
-  obtain ⟨_, found, _, _, _, written⟩ := processBlsToExecutionChange_ok ok
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
+  have found := run.validatorOk
+  have written := run.nextOk
   exact set found written (kept_of_same rfl rfl)
 
 /-- An attestation keeps the validators. -/

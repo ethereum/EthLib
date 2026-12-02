@@ -326,7 +326,8 @@ private theorem fixed_voluntaryExit {s t : BeaconState preset fork}
 private theorem fixed_blsChange {s t : BeaconState preset fork}
     {signed : SignedBLSToExecutionChange}
     (ok : processBlsToExecutionChange config checks s signed = .ok t) : Fixed s t := by
-  obtain ⟨_, _, _, _, _, set⟩ := processBlsToExecutionChange_ok ok
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
+  have set := run.nextOk
   exact fixed_setValidator set
 
 private theorem fixed_header {s t : BeaconState preset fork} {block : BeaconBlock preset fork}

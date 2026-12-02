@@ -410,7 +410,8 @@ private theorem processBlock_listed {block : BeaconBlock preset fork}
       (fun one two => two ∘ one) (fun deposited => listed_deposit deposited)
       (fun exited => (Kept.exit (processVoluntaryExit_initiates exited)).listed)
       (fun changed => by
-        obtain ⟨_, _, _, _, _, set⟩ := processBlsToExecutionChange_ok changed
+        obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok changed
+        have set := run.nextOk
         exact (Kept.setValidator set).listed)
       (fun requested => listed_executionRequests requested)
       (fun attested => by rw [processPayloadAttestation_eq attested]; exact id) operated
@@ -586,7 +587,8 @@ theorem processBlock_blockKept {block : BeaconBlock preset fork}
       (fun deposited => kept_deposit deposited)
       (fun exited => (Kept.exit (processVoluntaryExit_initiates exited)).kept)
       (fun changed => by
-        obtain ⟨_, _, _, _, _, set⟩ := processBlsToExecutionChange_ok changed
+        obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok changed
+        have set := run.nextOk
         exact (Kept.setValidator set).kept)
       (fun requested => kept_executionRequests requested)
       (fun attested => by

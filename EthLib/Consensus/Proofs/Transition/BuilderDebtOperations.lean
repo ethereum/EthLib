@@ -543,7 +543,8 @@ theorem processOperations_of_steps {gloas : .glamsterdam ≤ fork}
       exact trans kept (frame (builderFrame_initiateValidatorExit exited))) attested exitsOk
   have changed := foldlM_ok_invariant (fun s => keeps state s)
     (fun _ _ _ kept ok => by
-      obtain ⟨_, _, _, _, _, set⟩ := processBlsToExecutionChange_ok ok
+      obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
+      have set := run.nextOk
       exact trans kept (frame (builderFrame_setValidator set))) exited changesOk
   exact foldlM_ok_invariant (fun s => keeps state s)
     (fun _ _ _ kept ok => by
@@ -607,7 +608,8 @@ theorem BuilderDebtCovered.processOperations (positive : preset.PaymentQuorumPos
       exact kept.of_frame (builderFrame_initiateValidatorExit exited)) attested.1 exitsOk
   have changed := foldlM_ok_invariant (fun s => BuilderDebtCovered s gloas)
     (fun _ _ _ kept ok => by
-      obtain ⟨_, _, _, _, _, set⟩ := processBlsToExecutionChange_ok ok
+      obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
+      have set := run.nextOk
       exact kept.of_frame (builderFrame_setValidator set)) exited changesOk
   exact foldlM_ok_invariant (fun s => BuilderDebtCovered s gloas)
     (fun _ _ _ kept ok => by

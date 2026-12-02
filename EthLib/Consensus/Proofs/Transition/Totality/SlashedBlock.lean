@@ -539,7 +539,8 @@ private theorem processBlock_slashings {engine : ExecutionEngine preset fork}
       (fun exited => ⟨slashings_initiateValidatorExit (processVoluntaryExit_initiates exited),
         effectiveKept_voluntaryExit exited, (frame_processVoluntaryExit exited).toFrame⟩)
       (fun changed => by
-        obtain ⟨_, _, _, _, _, set⟩ := processBlsToExecutionChange_ok changed
+        obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok changed
+        have set := run.nextOk
         exact ⟨same_setValidator set, effectiveKept_blsChange changed,
           (frame_processBlsToExecutionChange changed).toFrame⟩)
       (fun requested => Kept.executionRequests requested)

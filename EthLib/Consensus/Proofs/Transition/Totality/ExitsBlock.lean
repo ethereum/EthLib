@@ -1003,7 +1003,9 @@ private theorem moves_operations (rates : Rates preset config)
   have change {a b : BeaconState preset fork} {signed : SignedBLSToExecutionChange}
       (ok : processBlsToExecutionChange config checks a signed = .ok b) :
       Moves config start ceiling 0 a b := by
-    obtain ⟨_, found, _, _, _, set⟩ := processBlsToExecutionChange_ok ok
+    obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
+    have found := run.validatorOk
+    have set := run.nextOk
     exact (Plain.of_setValidator found set rfl rfl).moves
   unfold processOperations at ok
   split at ok

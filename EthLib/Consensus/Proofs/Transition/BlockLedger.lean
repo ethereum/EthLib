@@ -1285,7 +1285,10 @@ theorem ledger_processBlsToExecutionChanges {body : BeaconBlockBody preset fork}
   split at computed
   · rw [← Array.foldlM_toList] at computed
     refine Ledger.foldlM (fun u signed u' ok => ?_) computed
-    obtain ⟨validator, found, bls, _, _, set⟩ := processBlsToExecutionChange_ok ok
+    obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
+    have found := run.validatorOk
+    have bls := run.blsPrefix
+    have set := run.nextOk
     -- Credentials of either prefix do not compound.
     refine Ledger.setValidator found ?_ set
     simp [hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential, bls,

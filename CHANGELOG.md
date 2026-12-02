@@ -1580,6 +1580,17 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `processBlsToExecutionChange_ok` (`Consensus/Proofs/Transition/Withdrawals.lean`) now states the result of a change of BLS credentials as `run.result`, for some `run : BlsToExecutionChangeRun config checks state signed`.
+  `BlsToExecutionChangeRun` holds four values, each with the fact that gives it, and the three checks of the change.
+  The values are the record of the validator, the domain, the signing root and the state after the change.
+  `run.result` is the state with the new credentials of the validator.
+  A fork that adds a check with a fact to the change adds that fact to `BlsToExecutionChangeRun`.
+  A proof outside `Withdrawals.lean` that reads the contract by field name then keeps working ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  In an experiment, such a check breaks no proof outside `Withdrawals.lean`, against 32 before.
+  A step at the end that writes a field still breaks the same 32 proofs.
+  Each of them reads `run.nextOk` as a fact about the state after.
+  Migration: destructure the contract as `obtain ⟨run, h⟩ := processBlsToExecutionChange_ok computed`, where it had three witnesses and seven facts, and read each fact by name, as `run.nextOk`.
+
 - In Lean, `DirectSafety.Apriori.roundingBudget` (`Consensus/Proofs/DirectSafety/Apriori/Bound.lean`) adds a fourth bound in its minimum, using the new `DirectSafety.Apriori.partialSweepBudget` (part of [#2707](https://github.com/ethereum/EthLib/issues/2707)).
   That bound divides the slack and penalties by `downwardBand` and adds the validators that pending partial withdrawals can pay.
   From Electra, that count adds the entries already queued at `x` that are due by `horizonEnd x high` and before new requests can mature.
