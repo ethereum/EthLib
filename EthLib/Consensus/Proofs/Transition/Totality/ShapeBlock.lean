@@ -161,11 +161,8 @@ private theorem Kept.proposerSlashing {slashing : ProposerSlashing}
 private theorem Kept.attesterSlashing {slashing : AttesterSlashing preset fork}
     (ok : processAttesterSlashing config checks s slashing = .ok t) : Kept s t := by
   have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
-  refine foldlM_ok_invariant (fun step : BeaconState preset fork × Bool => Kept s step.1)
-    (fun step _ _ before ok => ?_) (Kept.refl s) folded
-  obtain ⟨middle, slashedAny⟩ := step
-  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-  exact run.result_of slashedAny before fun _ _ slashed => before.trans (Kept.slash slashed)
+  exact foldlM_slashIfSlashable_rel Kept Kept.refl .trans
+    (fun _ _ slashed => Kept.slash slashed) folded
 
 private theorem Kept.exitChurn {electra : .pectra ≤ fork} {balance : Gwei} {epoch : Epoch}
     (ok : computeExitEpochAndUpdateChurn config s electra balance = .ok (t, epoch)) :

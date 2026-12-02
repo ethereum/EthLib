@@ -512,12 +512,8 @@ theorem processOperations_of_steps {gloas : .glamsterdam ≤ fork}
   have attesters := foldlM_ok_invariant (fun s => keeps state s)
     (fun s _ _ kept ok => by
       have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
-      exact trans kept (foldlM_ok_invariant (fun step => keeps s step.1)
-        (fun step _ index before ok => by
-          obtain ⟨current, slashedAny⟩ := step
-          obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-          exact run.result_of slashedAny before fun _ _ slashed => trans before (slash slashed))
-        (show keeps s (s, false).1 from frame (BuilderFrame.refl s)) folded))
+      exact trans kept (foldlM_slashIfSlashable_rel keeps (fun _ => frame (BuilderFrame.refl _))
+        trans (fun _ _ slashed => slash slashed) folded))
       proposers opsRun.attesterSlashedOk
   have attested := foldlM_ok_invariant (fun s => keeps state s)
     (fun _ _ _ kept ok => by

@@ -1534,11 +1534,8 @@ private theorem steady_processAttesterSlashing {slashing : AttesterSlashing pres
     (computed : processAttesterSlashing config checks state slashing = .ok after) :
     Steady state after := by
   have folded := foldlM_slashIfSlashable_of_processAttesterSlashing computed
-  refine foldlM_ok_invariant (fun step => Steady state step.1) (fun step _ next held ok => ?_)
-    (show Steady state (state, false).1 from Steady.refl state) folded
-  obtain ⟨middle, slashedAny⟩ := step
-  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-  exact run.result_of slashedAny held fun _ _ slashed => held.trans (steady_slashValidator slashed)
+  exact foldlM_slashIfSlashable_rel Steady Steady.refl .trans
+    (fun _ _ slashed => steady_slashValidator slashed) folded
 
 /-- An attestation keeps what the proposer of the slot reads. -/
 private theorem steady_processAttestation {attestation : Attestation preset fork}

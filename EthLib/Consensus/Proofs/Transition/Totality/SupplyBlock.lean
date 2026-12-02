@@ -690,12 +690,8 @@ private theorem rise_attesterSlashing {a b : BeaconState preset fork}
     {slashing : AttesterSlashing preset fork}
     (ok : processAttesterSlashing config checks a slashing = .ok b) : Rise 0 a b := by
   have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
-  refine foldlM_ok_invariant (fun step : BeaconState preset fork × Bool => Rise 0 a step.1)
-    (fun step _ _ before ok => ?_) (Rise.refl a) folded
-  obtain ⟨middle, slashedAny⟩ := step
-  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-  exact run.result_of slashedAny before fun _ _ slashed =>
-    before.trans (rise_slashValidator slashed)
+  exact foldlM_slashIfSlashable_rel (Rise 0) Rise.refl .trans
+    (fun _ _ slashed => rise_slashValidator slashed) folded
 
 end Moves
 
@@ -837,13 +833,8 @@ theorem flags_attesterSlashing {a b : BeaconState preset fork}
     {slashing : AttesterSlashing preset fork}
     (ok : processAttesterSlashing config checks a slashing = .ok b) : ParticipationKept a b := by
   have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
-  refine foldlM_ok_invariant
-    (fun step : BeaconState preset fork × Bool => ParticipationKept a step.1)
-    (fun step _ _ before ok => ?_) (ParticipationKept.refl a) folded
-  obtain ⟨middle, slashedAny⟩ := step
-  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-  exact run.result_of slashedAny before fun _ _ slashed =>
-    before.trans (flags_slashValidator slashed)
+  exact foldlM_slashIfSlashable_rel ParticipationKept ParticipationKept.refl .trans
+    (fun _ _ slashed => flags_slashValidator slashed) folded
 
 /-- The steps before the operations keep the participation flags. -/
 theorem flags_operationsInput {engine : ExecutionEngine preset fork}

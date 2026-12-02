@@ -1286,11 +1286,8 @@ private theorem attesterSlashing_partialsSame {fork : Fork} {s t : BeaconState p
     {slashing : AttesterSlashing preset fork}
     (ok : processAttesterSlashing config checks s slashing = .ok t) : PartialsSame s t := by
   have foldedOk := foldlM_slashIfSlashable_of_processAttesterSlashing ok
-  refine foldlM_ok_invariant (fun step => PartialsSame s step.1) ?_
-    (PartialsSame.refl s) foldedOk
-  intro ⟨state, _⟩ index next kept stepped
-  obtain ⟨run, rfl⟩ := slashIfSlashable_steps stepped
-  exact run.result_of _ kept fun _ _ slashed => kept.trans (slashValidator_partialsSame slashed)
+  exact foldlM_slashIfSlashable_rel PartialsSame PartialsSame.refl .trans
+    (fun _ _ slashed => slashValidator_partialsSame slashed) foldedOk
 
 private theorem consolidationRequest_partialsSame {fork : Fork} {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} {request : ConsolidationRequest}

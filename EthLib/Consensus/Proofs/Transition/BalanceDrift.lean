@@ -601,17 +601,14 @@ theorem effectiveKept_attesterSlashing {f : Fork} {s t : BeaconState preset f}
     {slashing : AttesterSlashing preset f}
     (ok : processAttesterSlashing config checks s slashing = .ok t) : EffectiveKept s t := by
   have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
-  have result := foldlM_ok_invariant
-    (fun step => EffectiveKept s step.1 ∧ s.validators.data.size ≤ step.1.validators.data.size)
-    (fun step _ next before ok => ?_)
-    (show EffectiveKept s (s, false).1 ∧ s.validators.data.size ≤ (s, false).1.validators.data.size
-      from ⟨effectiveKept_refl _, Nat.le_refl _⟩) folded
-  · exact result.1
-  · obtain ⟨middle, slashedAny⟩ := step
-    obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-    exact run.result_of slashedAny before fun _ _ slashed =>
-      ⟨effectiveKept_trans before.1 (effectiveKept_slash slashed) before.2,
-        Nat.le_trans before.2 (frame_slashValidator slashed).registryGrows⟩
+  -- The registry only grows, which the transitivity of the kept balances needs.
+  exact (foldlM_slashIfSlashable_rel
+    (fun a b => EffectiveKept a b ∧ a.validators.data.size ≤ b.validators.data.size)
+    (fun _ => ⟨effectiveKept_refl _, Nat.le_refl _⟩)
+    (fun one two => ⟨effectiveKept_trans one.1 two.1 one.2, Nat.le_trans one.2 two.2⟩)
+    (fun _ _ slashed =>
+      ⟨effectiveKept_slash slashed, (frame_slashValidator slashed).registryGrows⟩)
+    folded).1
 
 theorem effectiveKept_voluntaryExit {f : Fork} {s t : BeaconState preset f}
     {signed : SignedVoluntaryExit}

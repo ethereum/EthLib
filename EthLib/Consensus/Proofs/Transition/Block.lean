@@ -596,6 +596,25 @@ theorem foldlM_slashIfSlashable {config : Config} (indices : List ValidatorIndex
       · exact .inr ⟨first, List.mem_cons_self, restKept first flag⟩
     · exact .inr ⟨index, List.mem_cons_of_mem first member, flag⟩
 
+/-- A reflexive and transitive relation holds across the steps of an attester slashing.
+
+Each slashing of a validator slashable in the current epoch must keep the relation. -/
+theorem foldlM_slashIfSlashable_rel {config : Config}
+    (R : BeaconState preset fork → BeaconState preset fork → Prop) (refl : ∀ state, R state state)
+    (trans : ∀ {first second third}, R first second → R second third → R first third)
+    (slash : ∀ {state next : BeaconState preset fork} {index : ValidatorIndex}
+      {validator : Validator}, getValidator state index = .ok validator →
+      isSlashableValidator validator (getCurrentEpoch state) = true →
+      slashValidator config state index = .ok next → R state next)
+    {indices : List ValidatorIndex} {step after : BeaconState preset fork × Bool}
+    (computed : indices.foldlM (slashIfSlashable config) step = .ok after) :
+    R step.1 after.1 :=
+  foldlM_ok_rel (fun first last => R first.1 last.1) (fun _ => refl _) trans
+    (fun ⟨state, slashedAny⟩ _ _ stepped => by
+      obtain ⟨run, rfl⟩ := slashIfSlashable_steps stepped
+      exact run.result_of slashedAny (refl state) fun _ slashable slashed =>
+        slash run.validatorOk slashable slashed) computed
+
 /-- A valid attester slashing gives the result of its steps over the indices in both attestations.
 
 The steps start from the state and an unset flag, and they end with the flag set. -/

@@ -115,13 +115,9 @@ theorem loadKept_processAttesterSlashing {slashing : AttesterSlashing preset for
   have sizes := sameSizes_processAttesterSlashing computed
   have folded := foldlM_slashIfSlashable_of_processAttesterSlashing computed
   refine ⟨sizes.1, ?_⟩
-  refine foldlM_ok_invariant (fun step => step.1.pendingDeposits = state.pendingDeposits)
-    (fun step _ next before ok => ?_)
-    (show (state, false).1.pendingDeposits = state.pendingDeposits from rfl) folded
-  obtain ⟨middle, slashedAny⟩ := step
-  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-  exact run.result_of slashedAny before fun _ _ slashed =>
-    (loadKept_slashValidator slashed).2.trans before
+  exact foldlM_slashIfSlashable_rel (fun a b => b.pendingDeposits = a.pendingDeposits)
+    (fun _ => rfl) (fun one two => two.trans one)
+    (fun _ _ slashed => (loadKept_slashValidator slashed).2) folded
 
 /-- An attestation keeps the count. -/
 theorem loadKept_processAttestation {attestation : Attestation preset fork}
