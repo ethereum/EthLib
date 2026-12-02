@@ -7321,8 +7321,11 @@ The source leaves these points open, and EthLib picks:
 - The text of `error` is EthLib's own; the source fixes none.
 - `gas` of the trace is the gas used after the refund.
 - Block 0 fails with `-32000`, the code of the fixture `trace-genesis.io`; a block whose parent is not a canonical block of the view, and a number below its lowest block, fail with `4444`; an unknown block or transaction fails with `-32000`.
-- A named tracer fails as an invalid parameter, since the source puts named tracers out of its scope; `timeout`, `debug` and `tracerConfig` change no answer.
+- A named tracer other than `callTracer` fails as an invalid parameter, since the source puts its output out of its scope; `timeout`, `debug` and `tracerConfig` change no answer.
 - The traced block replays the start of the body, then each transaction twice, once traced and once plain.
+
+The source also specifies the call tracer and `debug_traceCall` ([`call-tracer.yaml`](https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/schemas/call-tracer.yaml)), which EthLib does not serve yet ([#5347](https://github.com/ethereum/EthLib/issues/5347)).
+A request for `callTracer` fails as an invalid parameter, and `debug_traceCall` is an unknown method.
 
 The same entries also give the lines of [EIP-3155](https://github.com/ethereum/EIPs/blob/b055feec322fbc37e9d77a393a50b3ff56b31c92/EIPS/eip-3155.md#specification) (`Execution/Rpc/Eip3155.lean`).
 The line of a step has the required fields in the order of the EIP, then the optional ones that the logger recorded (`eip3155Fields_keys`, `Proofs/Rpc/Eip3155.lean`).
