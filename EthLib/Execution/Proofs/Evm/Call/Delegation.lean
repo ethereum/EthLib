@@ -44,6 +44,17 @@ theorem delegatedAddress_delegationIndicator (address : Address) :
   simp only [DELEGATION_MARKER, ByteArray.size, Array.size, List.length, Nat.add_sub_cancel_left]
   rfl
 
+/-- Code that delegates is not empty. -/
+theorem size_ne_zero_of_delegatedAddress {code : ByteArray} {delegate : Address}
+    (h : delegatedAddress code = some delegate) : code.size ≠ 0 := by
+  unfold delegatedAddress at h
+  split at h
+  · rename_i hv
+    simp only [isValidDelegation, Bool.and_eq_true, decide_eq_true_eq] at hv
+    rw [hv.1, DELEGATION_SIZE]
+    omega
+  · cases h
+
 /-- Empty code is not a delegation indicator. -/
 theorem isValidDelegation_empty : isValidDelegation .empty = false := by
   decide
