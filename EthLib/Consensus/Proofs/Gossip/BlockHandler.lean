@@ -10,6 +10,7 @@ public import EthLib.Consensus.Proofs.Transition.Operations
 public import EthLib.Consensus.Proofs.Transition.PayloadInputs
 public import EthLib.Consensus.Proofs.Transition.StateTransition
 public import EthLib.Networking.Proofs.Gossip.Validation
+import EthLib.Consensus.Proofs.Transition.Execution
 
 /-!
 # Proofs: the block topic against the block handler
