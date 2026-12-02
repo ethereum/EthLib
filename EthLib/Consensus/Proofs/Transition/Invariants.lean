@@ -141,7 +141,7 @@ theorem Frame.trans {first second third : BeaconState preset fork} (one : Frame 
   exact two.slashed position _ validator (Array.getElem?_eq_getElem middle) after
     (one.slashed position old _ before (Array.getElem?_eq_getElem middle) slashed)
 
-/-- A step that keeps the registry and the fields of a frame, with any start of the sweep.
+/-- A step that keeps the registry and the fields of a frame forms a frame.
 
 The start of the next sweep of withdrawals must stay inside the registry. -/
 theorem Frame.of_registry (sizes : SameSizes state after)
@@ -1245,7 +1245,7 @@ end EpochFrameLaws
 It must hold across each of these steps.
 
 - Each single withdrawal.
-- Each write of a withdrawal index, and each start of the sweep inside the registry.
+- Each write of a withdrawal index, and each write of a start of the sweep inside the registry.
 - Each write of a builder withdrawal queue.
 - Each write of the expected withdrawals of the payload. -/
 theorem applyExpectedWithdrawals_of_updates
@@ -2593,7 +2593,7 @@ def JustifiedSettled (state : BeaconState preset fork) : Prop :=
 
 /-- The properties that each valid block keeps.
 
-One says that each effective balance is a whole number of increments.
+The fifth one says that each effective balance is a whole number of increments.
 
 It holds when the largest effective balances of the preset are whole numbers of increments. -/
 structure Invariant (state : BeaconState preset fork) : Prop where
