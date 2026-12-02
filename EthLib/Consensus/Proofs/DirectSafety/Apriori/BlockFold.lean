@@ -206,7 +206,7 @@ private theorem processBlockExecution_consolidations {fork : Fork}
   intro b capella payload withdrawnOk
   obtain ⟨expected, _, _, applied⟩ := processWithdrawals_expected early withdrawnOk
   refine applyExpectedWithdrawals_of_updates R refl trans ?_ (fun _ _ => refl _)
-    (fun _ _ => refl _) (fun _ _ => refl _) (fun _ _ => refl _) (fun _ _ => refl _)
+    (fun _ _ _ => refl _) (fun _ _ => refl _) (fun _ _ => refl _) (fun _ _ => refl _)
     (fun _ _ _ => refl _) applied
   intro c d w one
   unfold applyWithdrawal at one
