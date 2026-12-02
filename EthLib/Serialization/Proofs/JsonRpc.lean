@@ -166,15 +166,6 @@ theorem hexDigits_hexString (what : String) (data : List UInt8) :
   simp only [List.mem_flatMap, byteHexDigits, List.mem_cons, List.not_mem_nil, or_false] at hc
   rcases hc with ⟨b, -, rfl | rfl⟩ <;> exact hexDigitChar_ascii _
 
-/-- A byte is sixteen times its high digit plus its low digit. -/
-private theorem byte_split (b : UInt8) :
-    16 * (b.toNat / 16).toUInt8 + (b.toNat % 16).toUInt8 = b := by
-  have h := b.toNat_lt
-  apply UInt8.toNat_inj.mp
-  simp only [UInt8.toNat_add, UInt8.toNat_mul, Nat.toUInt8_eq, UInt8.toNat_ofNat,
-    UInt8.toNat_ofNat']
-  omega
-
 /-- The high digit of a byte. -/
 private def highDigit (b : UInt8) : Fin 16 := ⟨b.toNat / 16, by have := b.toNat_lt; omega⟩
 
@@ -273,7 +264,7 @@ private theorem bytesOf_of_hexDigits {what : String} {upper : Bool} {j : Lean.Js
     · obtain ⟨h0, h1⟩ := hidx i hi
       obtain ⟨c, hc, hv1⟩ := Option.bind_eq_some_iff.mp h0
       obtain ⟨d, hd, hv2⟩ := Option.bind_eq_some_iff.mp h1
-      refine ⟨_, _, ?_, ?_, (byte_split data[i]).symm⟩
+      refine ⟨_, _, ?_, ?_, (Base.toUInt8_div_add_mod data[i]).symm⟩
       · rw [List.getElem?_map, hc]
         exact hexValue_true_of_hexValue hv1
       · rw [List.getElem?_map, hd]

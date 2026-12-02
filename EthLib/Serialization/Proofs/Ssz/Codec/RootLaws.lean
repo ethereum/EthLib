@@ -15,16 +15,8 @@ private theorem mapM_window {α β ε : Type} (f : α → Except ε β)
     (start count : Nat) :
     ((xs.drop start).take count).mapM f = .ok ((ys.drop start).take count) := by
   -- A successful traversal supplies a successful root for each retained position.
-  induction xs generalizing ys start count with
-  | nil => simp_all [Pure.pure, Except.pure]
-  | cons x xs ih =>
-    cases hx : f x <;> cases ht : xs.mapM f <;>
-      simp_all [List.mapM_cons, Bind.bind, Except.bind, Pure.pure, Except.pure, eq_comm (b := ys)]
-    -- Skipping removes a matched pair, while taking retains the same root.
-    rcases start with _ | start <;> rcases count with _ | count <;>
-      simp_all [List.mapM_cons, Bind.bind, Except.bind, Pure.pure, Except.pure]
-    have := ih 0 count
-    simp_all
+  exact Base.mapM_eq_ok_iff.mpr ⟨by simp [Base.mapM_ok_length success], fun i hi => by
+    simpa using Base.mapM_ok_getElem success (start + i) (by simp at hi; omega)⟩
 
 /-- Type depth bounds all recursion, so larger budgets give exactly the same root or error. -/
 theorem hashTreeRootAt_budget_eq (shape : Desc) (value : Value) (left right : Nat)
