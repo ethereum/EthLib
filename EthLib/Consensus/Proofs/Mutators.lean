@@ -425,9 +425,9 @@ theorem SlashValidatorRun.result_writes {config : Config} {state : BeaconState p
     run.result = run.writes.apply run.last := by
   unfold SlashValidatorRun.writes SlashValidatorRun.result
   split
-  -- From Gloas the result is the last state with its payments cancelled.
+  -- From Gloas the result is the last state with the payments of the slashed validator cancelled.
   · rfl
-  -- Before Gloas the result is the last state, with its own payments.
+  -- Before Gloas the result is the last state itself.
   · rfl
 
 /-- Before Gloas, the result of a successful slashing is the last state of its run. -/
