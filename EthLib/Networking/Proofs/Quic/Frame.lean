@@ -272,30 +272,15 @@ theorem decodeList_encodeList (frame : Frame) (packet : Packet.PacketType)
 /-- Encoding to packed bytes preserves the list encoder's result. -/
 theorem encode_ok_iff (frame : Frame) (encoded : ByteArray) :
     encode frame = .ok encoded ↔ encodeList frame = .ok encoded.data.toList := by
-  cases written : encodeList frame with
-  | error error => simp [encode, written, Except.map]
-  | ok data =>
-    simp only [encode, written, Except.map, Except.ok.injEq]
-    constructor
-    · intro same
-      simpa using congrArg (fun bytes : ByteArray => bytes.data.toList) same
-    · intro same
-      rw [same, Base.toByteArray_data_toList]
+  cases written : encodeList frame <;>
+    simp [encode, written, Except.map, Base.toByteArray_eq_iff]
 
 /-- Decoding packed bytes preserves the list reader's result and trailing bytes. -/
 theorem decode_ok_iff (packet : Packet.PacketType) (input rest : ByteArray) (frame : Frame) :
     decode packet input = .ok (frame, rest) ↔
       decodeList packet input.data.toList = .ok (frame, rest.data.toList) := by
-  cases read : decodeList packet input.data.toList with
-  | error error => simp [decode, read, Except.map]
-  | ok result =>
-    rcases result with ⟨value, trailing⟩
-    simp only [decode, read, Except.map, Except.ok.injEq, Prod.mk.injEq]
-    constructor
-    · rintro ⟨rfl, same⟩
-      exact ⟨rfl, by simpa using congrArg (fun bytes : ByteArray => bytes.data.toList) same⟩
-    · rintro ⟨rfl, same⟩
-      exact ⟨rfl, by rw [same, Base.toByteArray_data_toList]⟩
+  cases read : decodeList packet input.data.toList <;>
+    simp [decode, read, Except.map, Base.toByteArray_eq_iff, Prod.ext_iff]
 
 /-- A decoded frame is permitted in the containing packet type. -/
 theorem allowed_of_decode {packet : Packet.PacketType} {input rest : ByteArray}

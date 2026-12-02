@@ -410,30 +410,15 @@ theorem size_encodePacketNumber (width : PacketNumberLength) (number : Varint) :
 /-- Encoding to a byte array preserves the list encoder's result. -/
 theorem encode_ok_iff (header : Header) (encoded : ByteArray) :
     encode header = .ok encoded ↔ encodeList header = .ok encoded.data.toList := by
-  cases written : encodeList header with
-  | error error => simp [encode, written, Except.map]
-  | ok data =>
-    simp only [encode, written, Except.map, Except.ok.injEq]
-    constructor
-    · intro same
-      simpa using congrArg (fun bytes : ByteArray => bytes.data.toList) same
-    · intro same
-      rw [same, Base.toByteArray_data_toList]
+  cases written : encodeList header <;>
+    simp [encode, written, Except.map, Base.toByteArray_eq_iff]
 
 /-- Decoding a byte array preserves the list reader's result and suffix. -/
 theorem decode_ok_iff (shortLength : Nat) (input rest : ByteArray) (header : Header) :
     decode shortLength input = .ok (header, rest) ↔
       decodeList shortLength input.data.toList = .ok (header, rest.data.toList) := by
-  cases read : decodeList shortLength input.data.toList with
-  | error error => simp [decode, read, Except.map]
-  | ok result =>
-    rcases result with ⟨value, trailing⟩
-    simp only [decode, read, Except.map, Except.ok.injEq, Prod.mk.injEq]
-    constructor
-    · rintro ⟨rfl, same⟩
-      exact ⟨rfl, by simpa using congrArg (fun bytes : ByteArray => bytes.data.toList) same⟩
-    · rintro ⟨rfl, same⟩
-      exact ⟨rfl, by rw [same, Base.toByteArray_data_toList]⟩
+  cases read : decodeList shortLength input.data.toList <;>
+    simp [decode, read, Except.map, Base.toByteArray_eq_iff, Prod.ext_iff]
 
 /-- Retry and Version Negotiation exhaust their containing datagram. -/
 def permitsFollowing (header : Header) (rest : ByteArray) : Prop :=
