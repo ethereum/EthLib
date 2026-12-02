@@ -1678,6 +1678,13 @@ Not yet released.
   It reads the execution part of the block from the run that `processBlockExecution_ok` (`Transition/StateTransition.lean`) gives.
   The withdrawals and the bid step that it names are the fields `withdrawnOk` and `bidOk` of that run.
   It reads the steps before the operations, the operations and the sync aggregate from `processBlock_operationsInput` (`Transition/Invariants.lean`).
+
+- In Lean, three named runs gain the converse of the theorem that gives them ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  Each converse takes a given run and states that the step succeeds and returns `run.result`.
+  `applySyncReward_eq_result_of_signed` (`Consensus/Proofs/Transition/SyncAggregate.lean`) does this for the sync reward step of a member that signed and `SignedSyncRewardRun`.
+  `processBlsToExecutionChange_eq_result` (`Consensus/Proofs/Transition/Withdrawals.lean`) does this for a change of BLS credentials and `BlsToExecutionChangeRun`.
+  `computeConsolidationEpochAndUpdateChurn_eq_result` (`Consensus/Proofs/Churn.lean`) does this for a consolidation and `ConsolidationChurnRun`.
+  With the forward theorems, the results of these runs are exactly the results of the successful steps.
   No existing statement changes.
 
 ### Changes that break callers
