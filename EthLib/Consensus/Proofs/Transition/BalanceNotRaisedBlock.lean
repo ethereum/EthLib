@@ -400,7 +400,7 @@ private theorem fixed_slashValidator {slashedIndex : ValidatorIndex}
     FixedZ state after := by
   obtain ⟨run, done⟩ := slashValidator_ok computed
   have cancelled : FixedZ run.last after := by
-    obtain ⟨writes, written⟩ := run.result_writes
+    have written := run.result_writes
     rw [done, written]
     exact FixedZ.of_eq
   refine (fixed_initiateValidatorExit run.exitedOk).trans <|
@@ -683,7 +683,7 @@ private theorem down_slashValidator {slashedIndex proposer : ValidatorIndex}
     (read : getBeaconProposerIndex after = .ok proposer) {index : Nat}
     (other : proposer.toNat ≠ index) : BalanceDown index state after := by
   obtain ⟨run, done⟩ := slashValidator_ok computed
-  obtain ⟨writes, written⟩ := run.result_writes
+  have written := run.result_writes
   -- The proposer read in the slashing is the one after it, since the rest keeps it.
   have cancelled : Steady run.last after := by
     rw [done, written]

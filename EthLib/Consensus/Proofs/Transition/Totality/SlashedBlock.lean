@@ -320,7 +320,7 @@ private theorem slashedBalanceSum_slash {a b : BeaconState preset fork} {i : Val
         ((increaseBalance_validators run.raisedOk).trans lowerValidators)
     have written : run.last.slashings = run.slashings :=
       (same_increase run.lastOk).trans ((same_increase run.raisedOk).trans lowerSlashings)
-    obtain ⟨writes, rewritten⟩ := run.result_writes
+    have rewritten := run.result_writes
     rw [done, rewritten]
     exact ⟨validators, written⟩
   have earlier : run.marked.slashings = a.slashings :=

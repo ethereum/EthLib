@@ -1540,7 +1540,7 @@ Not yet released.
   A check in the attester slashing breaks 1, the proof that still reads its body, against 36 before.
 
 - In Lean, `SlashValidatorRun.result_writes` (`Consensus/Proofs/Mutators.lean`) states what the result of a successful slashing keeps of the last state of its run.
-  The result is `SlashValidatorWrites.apply` of a write-set, `SlashValidatorWrites`, to that state: the fields of the write-set take its values.
+  The result is `SlashValidatorWrites.apply` of the write-set `SlashValidatorRun.writes` to that state, whose fields take their values in the result.
   From Gloas the write-set holds the pending builder payments, which EIP-7732 cancels for the blocks of the slashed validator.
   `SlashValidatorRun.result_eq_last_of_lt_gloas` states that before Gloas the result is that last state.
   32 proofs outside the proof files of `slashValidator`, `Mutators.lean`, `Transition/Block.lean` and `Transition/Totality/SlashValidator.lean` under `Consensus/Proofs`, that read `SlashValidatorRun.result` through its definition now cite these theorems ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
@@ -1690,6 +1690,15 @@ Not yet released.
 
 - In Lean, `frame_slashValidatorLast` (`Consensus/Proofs/Transition/Invariants.lean`) is removed, since it had no caller left.
   A proof of the frame of the last step of a slashing cites `SlashValidatorRun.result_writes` instead.
+
+- In Lean, `slashValidator_last` (`Consensus/Proofs/Mutators.lean`) is removed, since its hypothesis restated the last step of a slashing.
+  The five proofs that cited it, in `Mutators.lean`, `DirectSafety/Cohorts.lean` and `Transition/RegistryLifecycle.lean` under `Consensus/Proofs`, now cite `SlashValidatorRun.result_writes` ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  Migration: from a successful slashing, take the run and the equation of `after` with `slashValidator_ok`, rewrite `after` with that equation and `SlashValidatorRun.result_writes`, then read the registry and the balances by `rfl`.
+  From the hypothesis of the old theorem alone, simplify `pure` away, substitute `after`, split on the fork and close each case by `rfl`.
+
+- In Lean, `SlashValidatorRun.result_writes` (`Consensus/Proofs/Mutators.lean`, added earlier in 0.4.0) names its write-set, `SlashValidatorRun.writes`, in place of an existential.
+  It now states `run.result = run.writes.apply run.last`, where each field of the write-set takes its value in the result.
+  Migration: replace `obtain ⟨writes, written⟩ := run.result_writes` by `have written := run.result_writes`, and write `run.writes` for `writes`.
 
 - In Lean, proofs that unfold `intrinsicGas`, `baseCost`, `dataCost`, `createCost` or `accessListCost` to their old formulas, by `rfl`, `unfold` or `simp`, now rewrite with `intrinsicGas_eq`, `baseCost_eq`, `dataCost_eq`, `createCost_eq` or `accessListCost_eq_sum` from `EthLib.Execution.Proofs.Transactions.Validity`.
 

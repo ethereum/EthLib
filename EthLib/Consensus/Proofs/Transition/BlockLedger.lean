@@ -420,7 +420,7 @@ private theorem lives_slashValidator {slashedIndex : ValidatorIndex}
     {whistleblowerIndex : Option ValidatorIndex}
     (computed : slashValidator config s slashedIndex whistleblowerIndex = .ok t) : Lives s t := by
   obtain ⟨run, done⟩ := slashValidator_ok computed
-  obtain ⟨writes, written⟩ := run.result_writes
+  have written := run.result_writes
   have kept : t.validators = run.last.validators := by rw [done, written]
   have same := kept.trans ((increaseBalance_validators run.lastOk).trans
     ((increaseBalance_validators run.raisedOk).trans (decreaseBalance_validators run.loweredOk)))
@@ -882,7 +882,7 @@ private theorem credentials_slashValidator {u w : BeaconState preset fork}
   obtain ⟨later, laterRead, laterSame⟩ :=
     credentials_setValidator run.validatorOk run.markedOk rfl j middle middleRead
   have registry : w.validators = run.marked.validators := by
-    obtain ⟨writes, written⟩ := run.result_writes
+    have written := run.result_writes
     rw [done, written, increaseBalance_validators run.lastOk,
       increaseBalance_validators run.raisedOk, decreaseBalance_validators run.loweredOk]
   refine ⟨later, ?_, laterSame.trans middleSame⟩
@@ -937,7 +937,7 @@ private theorem ledger_slashValidator {r u w : BeaconState preset fork} {index :
         (run.validator.effectiveBalance /
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT).toNat - run.reward.toNat :=
     UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr shareLe)
-  obtain ⟨writes, written⟩ := run.result_writes
+  have written := run.result_writes
   have cancelled : w.balances = run.last.balances := by rw [final, written]
   have point (v : ValidatorIndex) :
       actualBalanceAt ⟨fork, w⟩ v.toNat =
