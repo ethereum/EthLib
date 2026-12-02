@@ -1749,6 +1749,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- `SubmitBlockRequest.servable` (`Consensus/RelayApi.lean`) now takes a proof that the fork is in Bellatrix to Fulu, as `SubmitBlockRequest.bid` does.
+  So it no longer answers at forks where the relay rules do not apply.
+  `servable_of_lt_deneb`, `servable_iff`, `servable_proposerFeeRecipient` and `servable_payloadFeeRecipient` (`Consensus/Proofs/RelayApi.lean`) take that proof too.
+
 - `SubmitBlockRequest.servable` (`Consensus/RelayApi.lean`) now takes the proposer's registration, and checks the bid value against the payment to its fee recipient, as [ethereum/builder-specs#197](https://github.com/ethereum/builder-specs/pull/197) says.
   It read the proposer's fee recipient of the bid trace, which the builder writes.
   `SubmitBlockRequest.servable_iff` and `servable_of_lt_deneb` (`Consensus/Proofs/RelayApi.lean`) take the registration, and `servable_proposerFeeRecipient` and `servable_payloadFeeRecipient` show that neither address of the submission changes the answer.

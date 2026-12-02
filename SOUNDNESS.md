@@ -88,15 +88,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1341 | 11 |
-| altair | 1358 | 11 |
-| bellatrix | 1359 | 11 |
-| shapella | 1370 | 11 |
-| dencun | 1379 | 11 |
-| pectra | 1400 | 11 |
-| fusaka | 1406 | 11 |
-| glamsterdam | 1532 | 13 |
-| hegota | 1520 | 13 |
+| phase0 | 1340 | 11 |
+| altair | 1357 | 11 |
+| bellatrix | 1358 | 11 |
+| shapella | 1369 | 11 |
+| dencun | 1378 | 11 |
+| pectra | 1399 | 11 |
+| fusaka | 1405 | 11 |
+| glamsterdam | 1531 | 13 |
+| hegota | 1519 | 13 |
 <!-- end generated -->
 
 ### Budgets of the hash-based signature theorems
@@ -8738,17 +8738,20 @@ It subtracts the amounts of the withdrawals to the fee recipient, each converted
 `verifyBidValue_iff` (`Consensus/Proofs/RelayApi.lean`) shows that it passes exactly when the change is the value of the bid plus those withdrawals.
 `verifyBidValue_of_excluded_eq_zero` shows that, when no Wei is withdrawn to the fee recipient, it passes exactly when the change is the value.
 The change is an input: computing it runs the payload on a state that the source does not fix.
-`SubmitBlockRequest.servable` (`Consensus/RelayApi.lean`) says whether the block scoring rule lets a relay serve a submission: from Deneb, only when its bid value passes the check, and before Deneb the rule sets no condition.
+`SubmitBlockRequest.servable` (`Consensus/RelayApi.lean`) says whether the block scoring rule lets a relay serve a submission: from Deneb to Fulu, only when its bid value passes the check, and from Bellatrix to Capella the rule sets no condition.
+It takes a proof that the fork is in Bellatrix to Fulu, as the served bid does, so it gives no answer at other forks.
+The [submission endpoint](https://github.com/flashbots/relay-specs/blob/a4e0a50d9d46bfe881fd74cc7e0db366371f4eed/apis/relay/builder/blocks.yaml) takes submissions of Bellatrix to Fulu only.
+Before Bellatrix a block holds no payload, and from Gloas the [Builder API](https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/gloas/builder.md#proposer-preferences-deprecation-of-validator-registrations) replaces the registrations that the check reads.
 The other conditions on serving stay open, as listed below.
 A submission holds two addresses: the proposer's fee recipient in its bid trace and the fee recipient of its payload.
 The builder writes both, and the block scoring rule reads neither.
 It reads the fee recipient of the proposer's registration, since that of the payload may be the builder's own address ([ethereum/builder-specs#197](https://github.com/ethereum/builder-specs/pull/197)).
 So `servable` takes a registration as an input, which the relay picks as that of the proposer of the slot, and checks the payment to its fee recipient.
 EthLib does not check that the key of the registration is the proposer key of the trace, since the source sets no such rule here.
-`SubmitBlockRequest.servable_iff` (`Consensus/Proofs/RelayApi.lean`) shows that from Deneb a submission is servable exactly when the change of that recipient's balance is the value of its bid trace plus the withdrawals to it.
+`SubmitBlockRequest.servable_iff` (`Consensus/Proofs/RelayApi.lean`) shows that from Deneb to Fulu a submission is servable exactly when the change of that recipient's balance is the value of its bid trace plus the withdrawals to it.
 `SubmitBlockRequest.servable_proposerFeeRecipient` and `servable_payloadFeeRecipient` show that neither address of the submission changes the answer.
 A balance that falls fails the check, as the source's `uint256` subtraction raises, so the caller passes no wrapped difference.
-`SubmitBlockRequest.servable_of_lt_deneb` shows that before Deneb the rule sets no condition.
+`SubmitBlockRequest.servable_of_lt_deneb` shows that from Bellatrix to Capella the rule sets no condition.
 
 The source leaves three more points about a submission open, and EthLib specifies none of them:
 

@@ -7424,15 +7424,6 @@ touched pectra EthLib.Consensus.SubmitBlockRequest.names
 touched fusaka EthLib.Consensus.SubmitBlockRequest.names
 touched glamsterdam EthLib.Consensus.SubmitBlockRequest.names
 touched hegota EthLib.Consensus.SubmitBlockRequest.names
-touched phase0 EthLib.Consensus.SubmitBlockRequest.servable
-touched altair EthLib.Consensus.SubmitBlockRequest.servable
-touched bellatrix EthLib.Consensus.SubmitBlockRequest.servable
-touched shapella EthLib.Consensus.SubmitBlockRequest.servable
-touched dencun EthLib.Consensus.SubmitBlockRequest.servable
-touched pectra EthLib.Consensus.SubmitBlockRequest.servable
-touched fusaka EthLib.Consensus.SubmitBlockRequest.servable
-touched glamsterdam EthLib.Consensus.SubmitBlockRequest.servable
-touched hegota EthLib.Consensus.SubmitBlockRequest.servable
 touched phase0 EthLib.Consensus.SyncAggregate.hasSupermajority
 touched altair EthLib.Consensus.SyncAggregate.hasSupermajority
 touched bellatrix EthLib.Consensus.SyncAggregate.hasSupermajority
