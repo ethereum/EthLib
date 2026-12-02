@@ -559,20 +559,21 @@ example (q : ℕ) (hq : 1 ≤ q) (a : ReasonAdversary)
       (gameQueries qH r : ℝ≥0∞) * ENNReal.ofReal (Real.exp (-2000)) :=
   reasonForgeAdvantage_le_exp q hq a h hh hr
 
--- The compact and piecewise bounds use the same all-calls budget.
+-- A consumer that charges every hash call deducts key generation from its budget.
 example (q : Nat) (a : Adversary)
     (cap : SufCma.IsGameQueryBound scheme (SufCma.randomOracleModel HashSpec) a q) :
     SufCma.advantage scheme (SufCma.randomOracleModel HashSpec) a ≤
-      ((q - 13_434_881 + 146 : Nat) : ENNReal) / ((2 ^ 127 : Nat) : ENNReal) :=
-  advantage_postKeygen_146 q a cap
+      ((q - keyGenQueries + 146 : Nat) : ENNReal) / ((2 ^ 127 : Nat) : ENNReal) :=
+  advantage_le_afterKeygen q a cap
 
 example (q : Nat) (a : Adversary)
     (cap : SufCma.IsGameQueryBound scheme (SufCma.randomOracleModel HashSpec) a q) :
     SufCma.advantage scheme (SufCma.randomOracleModel HashSpec) a ≤
-      (if q - 13_434_881 < 172 then 0 else
-        ((2 * (q - 13_434_881) + 290 : Nat) : ENNReal) / ((2 ^ 128 : Nat) : ENNReal)) +
-      ((q - 13_434_881 : Nat) : ENNReal) / ((2 ^ 256 : Nat) : ENNReal) +
+      ((2 * (q - keyGenQueries) + 290 : Nat) : ENNReal) / ((2 ^ 128 : Nat) : ENNReal) +
+      ((q - keyGenQueries : Nat) : ENNReal) / ((2 ^ 256 : Nat) : ENNReal) +
       ((q - 1 : Nat) : ENNReal) / ((2 ^ 256 : Nat) : ENNReal) :=
-  advantage_postKeygen_piecewise q a cap
+  advantage_le_afterKeygen_terms q a cap
+
+example : keyGenQueries = 13_434_881 := rfl
 
 end XmssForgery

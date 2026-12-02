@@ -128,7 +128,7 @@ The theorems also differ in what a caller must prove about the adversary to appl
 - Bounds over the runs of the game.
   They hold on every run that the game can produce against the random oracle from its empty cache, so a count may depend on the oracle's answers.
   `Xmss.Unforgeability.unforgeable` and `Sphincs.Unforgeability.Bridge.unforgeable` take one bound `q` on all the hash calls of each run, the scheme's included (`SufCma.IsGameQueryBound`).
-  The [post-key-generation bounds](#xmss) `advantage_postKeygen_146` and `advantage_postKeygen_piecewise` use the same all-calls cap as `Xmss.Unforgeability.unforgeable`.
+  `Xmss.Unforgeability.advantage_le_afterKeygen` and `Xmss.Unforgeability.advantage_le_afterKeygen_terms` take the same bound `q` and deduct the calls of key generation from it.
   `unforgeable_adversary` and `unforgeable_capped` of leanSPHINCS take, on each run, at most `q` hash calls of the adversary and at most `r` requests (`Bridge.HasAdversaryQueryBound`).
 - Caps on the adversary's program.
   The other theorems take two separate caps, at every public key, and at every vector of `N` public keys for `multiAdvantage_le`.
@@ -143,6 +143,7 @@ A cap on every path bounds every run.
 | Theorem | Scheme and oracle | Keys and requests | Adversary's calls | Key generation `K` | Each request `S` | Verification `V` | Forgery probability at most |
 |----|----|----|----|----|----|----|----|
 | [`Xmss.Unforgeability.unforgeable`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/Game.lean) | leanXMSS, random oracle | One key, any number of requests | In `q` | In `q` | In `q` | In `q` | `q / 2^127`, for `q >= 1` |
+| [`Xmss.Unforgeability.advantage_le_afterKeygen`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/AfterKeygen.lean) | leanXMSS, random oracle | One key, any number of requests | In `q` | `205 * 2^16 + 1`, deducted from `q` | In `q` | In `q` | `(q - K + 146) / 2^127` |
 | [`Xmss.Unforgeability.advantage_le_adversaryBudget`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/AdversaryBudget.lean) | leanXMSS, random oracle | One key, `r` requests | `q` calls of `H` | `205 * 2^16 + 1` | `2^33 + 205 * 2^16 + 407` | `172` | `(q + K + r S + V) / 2^127` |
 | [`Xmss.Unforgeability.stronglyUnforgeable`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/AdversaryBudget.lean) | leanXMSS, random oracle | One key, at most `2^32` requests | `q` calls of `H` | In the slack, under the cap | In the slack, under the cap | In the slack | `(q + 318) / 2^127` |
 | [`Xmss.Unforgeability.stronglyUnforgeable_randomPermutationModel`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/Permutation.lean) | leanXMSS, Keccak-256 over a uniform permutation | One key, at most `2^32` requests | `q` calls of the permutation or its inverse | In the slack, under the cap | In the slack, under the cap | In the slack | `(q + 319) / 2^127` |
@@ -204,8 +205,9 @@ A search whose trial inputs are fresh tries all its trials with positive probabi
 Take an adversary that makes all its requests.
 Some run of its game then makes calls of the order of that budget, so no budget of a smaller order applies.
 Only an adversary that may stop early, as the wrapper of `unforgeable_capped` does, has a smaller worst run.
-Key generation sets a floor for the two expressions of the form `q / 2^127` in the table.
+Key generation sets a floor for the bound `q / 2^127` of `Xmss.Unforgeability.unforgeable` and `Sphincs.Unforgeability.Bridge.unforgeable`.
 It makes `13434881` calls in leanXMSS and `264193` in leanSPHINCS on every run, so their bounds are never below about `2^-103.3` and `2^-109.0`.
+`Xmss.Unforgeability.advantage_le_afterKeygen` deducts those calls and removes that floor, but at a budget of about `2^65` it still gives about `2^-62.0`.
 
 The per-request charges are upper estimates of the signer's calls, not costs of an attack.
 A search stops at its first codeword, after about `2^20` trials on average for leanXMSS and `2^13.84` counters for leanSPHINCS.
@@ -327,17 +329,8 @@ The adversary gets the public key, queries `H` and requests signatures.
 The game counts a run as a loss if two signing requests use the same leaf index, even when the first request failed.
 It wins when its forgery verifies and no request for the forged message returned the forged signature.
 
-Two bounds use the same all-calls cap and deduct the fixed cost of key generation.
-Write `b = q - 13,434,881` for the remaining budget, with natural-number subtraction.
-The compact bound is `(b + 146) / 2^127`.
-
-The piecewise bound keeps the seed-guess terms `b / 2^256 + (q - 1) / 2^256` at every budget.
-For `b >= 172` it also adds `(2b + 290) / 2^128`.
-For `b < 172` the model contributes zero because an accepting verification uses exactly 172 hash calls.
-[Both public bounds](EthLib/Cryptography/Proofs/Xmss/Unforgeability/PaidWork.lean)
-
 The budget `q` counts every hash call of the game, including those of key generation, signing and the final verification.
-The original bound `q / 2^127` includes the calls made on unlucky runs.
+It bounds every run, including the unlucky ones, so the bound is weaker than `2^-127` per adversary call:
 
 - Key generation alone makes `K = 13,434,881` calls, about `2^23.7`, so `q / 2^127` is never below about `2^-103.3`.
 - A signing request can try up to `2^32` randomizers on each layer before one gives a codeword.
@@ -347,6 +340,14 @@ The original bound `q / 2^127` includes the calls made on unlucky runs.
 - With such a budget, signatures at all `2^32` leaf indices give `q > 2^64`, so over the key's lifetime the bound is above `2^-63`, about 63 bits, not 127.
 - Such a budget bounds every run, so the theorem holds with it.
   A run of positive probability makes every search try all its trials, so an adversary that makes all its requests needs a budget of that order, as [Budgets](#budgets-of-the-hash-based-signature-theorems) explains.
+
+Two more theorems in [`AfterKeygen.lean`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/AfterKeygen.lean) take the same budget `q` and deduct the fixed cost of key generation.
+Write `b = q - 13,434,881` for the calls left, with natural-number subtraction; every budget that holds has `q >= 13,434,881`.
+`advantage_le_afterKeygen_terms` bounds the probability of a forgery by `(2b + 290) / 2^128 + b / 2^256 + (q - 1) / 2^256`.
+The first term is the model's, with the `290` probes of the forgery.
+The other two pay for replacing the two seeds of the key with uniform values, one guess per call.
+`advantage_le_afterKeygen` bounds each guess term by `2^-128` and gives `(b + 146) / 2^127`.
+The caveats above apply to `b` as they do to `q`, except the floor of key generation.
 
 The bound is classical: the adversary queries the oracle as a classical algorithm.
 The statement is written with VCVio's oracle computations and probabilities, so their definitions are part of what it says.
