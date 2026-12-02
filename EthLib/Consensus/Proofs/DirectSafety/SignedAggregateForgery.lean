@@ -7,9 +7,9 @@ public import EthLib.Cryptography.Proofs.Bls.Security.MultiDepositBytes
 /-!
 # Proofs: a forged aggregate call of two runs reduces to co-CDH
 
-A forger against `n` honest keys picks two runs from a deposit genesis and one aggregate call.
+A forger against `n` honest keys picks a Phase 0 deposit genesis, two runs from it, and one call.
 
-It wins when the call includes an unsigned honest key and the aggregate and deposits verify.
+It wins when the call names an honest key that never signed, and the aggregate and deposits verify.
 
 Each key's deposit comes from the genesis or blocks, verified on the tagged deposit-pair oracle.
 
@@ -33,37 +33,19 @@ abbrev DepositPayload := Version × Bytes32 × Gwei
 
 /-- The output of an aggregate forger: a genesis from deposits, two runs from one split, and a call.
 -/
-structure TwoRunsAggregateForgery (preset : Preset) where
-  /-- The configuration of the chain. -/
-  config : Config
-  /-- The signature checks used by the runs. -/
-  checks : SignatureChecks
+structure TwoRunsAggregateForgery (preset : Preset) extends TwoRuns preset where
   /-- The Eth1 block hash of the genesis. -/
   eth1BlockHash : Hash32
   /-- The Eth1 timestamp of the genesis. -/
   eth1Timestamp : UInt64
   /-- The deposits that built the genesis. -/
   deposits : Array Deposit
-  /-- The genesis state of the shared run. -/
-  genesis : ForkedBeaconState preset
   /-- The genesis state is in Phase 0. -/
   phase0 : genesis.fork = .phase0
   /-- The genesis state was built from `deposits`. -/
   initialized :
     initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
       .ok genesis.state
-  /-- The state where the runs split. -/
-  split : ForkedBeaconState preset
-  /-- The end of the left run. -/
-  leftEnd : ForkedBeaconState preset
-  /-- The end of the right run. -/
-  rightEnd : ForkedBeaconState preset
-  /-- The shared run, from the genesis state to the split. -/
-  shared : Run config checks genesis split
-  /-- The left run, from the split. -/
-  left : Run config checks split leftEnd
-  /-- The right run, from the split. -/
-  right : Run config checks split rightEnd
   /-- The claimed aggregate call: keys, signing root bytes and aggregate signature. -/
   call : Array BLSPubkey × ByteArray × BLSSignature
 
@@ -97,17 +79,17 @@ theorem TwoRunsAggregateForgery.exists_hasDeposit (f : TwoRunsAggregateForgery p
   · obtain ⟨data, hin, hpk, hval⟩ := aggregateCalls_deposited f.initialized hright hkey
     exact ⟨data, hin.imp_right Or.inr, hpk, hval⟩
 
-/-- Extract a deposit triple `(pubkey, payload, signature)` for `key` from the genesis or runs.
-
-When no accepted deposit exists for `key`, a fallback triple is returned with empty signature. -/
+/-- The deposit triple `(key, payload, signature)` of `key`, read off the genesis or runs. -/
 noncomputable def TwoRunsAggregateForgery.depositOf (f : TwoRunsAggregateForgery preset)
     (key : BLSPubkey) : ByteArray × DepositPayload × ByteArray :=
   if h : ∃ data, f.HasDeposit key data then
+    -- Among several accepted deposits, a fixed choice counts; this only narrows the win.
     let data := Classical.choose h
     (packBytes key.bytes,
       (f.config.GENESIS_FORK_VERSION, data.withdrawalCredentials, data.amount),
       packBytes data.signature)
   else
+    -- Without an accepted deposit, the triple has zero credentials and amount, and no signature.
     (packBytes key.bytes,
       (f.config.GENESIS_FORK_VERSION, Vector.replicate 32 0, 0),
       .empty)
@@ -161,7 +143,7 @@ noncomputable def twoRunsAggregateForgeAdvantage
     (adversary : TwoRunsAggregateAdversary preset n) : ℝ≥0∞ :=
   Pr{let z ← twoRunsAggregateExperiment adversary}[z.1 = true]
 
-/-- Every run makes at most `q` non-deposit hashes and `qD` deposit hashes. -/
+/-- Every execution of the game makes at most `q` message hashes and `qD` deposit hashes. -/
 def TwoRunsAggregateHashCallBound (adversary : TwoRunsAggregateAdversary preset n)
     (q qD : ℕ) : Prop :=
   ∀ z ∈ support (twoRunsAggregateExperiment adversary), z.2.msg.calls ≤ q ∧ z.2.depCalls ≤ qD
@@ -177,11 +159,19 @@ noncomputable def TwoRunsAggregateAdversary.toMultiDeposit
 /-- The hash to `G2` of a deposit message's signing root under `DOMAIN_DEPOSIT`, or 0 on error. -/
 noncomputable def depositHashPoint (config : Config) (key : BLSPubkey) (wc : Bytes32)
     (amount : Gwei) : G2Sub :=
+  -- The 0 is junk: no accepted deposit signature reaches the error branch.
   match do
       let domain ← computeDomain config DOMAIN_DEPOSIT
       computeSigningRoot (⟨key, wc, amount⟩ : DepositMessage) domain with
   | .ok root => hashPoint (packBytes root)
   | .error _ => 0
+
+/-- The concrete deposit hash point of each key of the call, from its extracted deposit. -/
+noncomputable def TwoRunsAggregateForgery.depositHashPoints (f : TwoRunsAggregateForgery preset) :
+    List G2Sub :=
+  f.call.1.toList.map fun k =>
+    let t := f.depositOf k
+    depositHashPoint f.config k t.2.1.2.1 t.2.1.2.2
 
 /-- An accepted BLS deposit signature passes the byte check on its deposit hash point. -/
 private theorem byteVerify_depositHashPoint_of_isValid {config : Config} {key : BLSPubkey}
@@ -203,18 +193,18 @@ private theorem byteVerify_depositHashPoint_of_isValid {config : Config} {key : 
       rw [horacle, Except.ok.injEq] at hval'
       simpa only [depositHashPoint, hd, hr, bind, Except.bind] using hval'
 
-/-- When EthLib's aggregate check accepts a forgery on two runs from genesis, some call wins.
+/-- When EthLib's aggregate check accepts a forgery on two runs, some call wins at concrete hashes.
 
-Each key's deposit comes from the genesis or blocks, verified on its deposit hash point. -/
+The message hash is the hash to `G2`; each key's deposit hash is its deposit hash point. -/
 theorem exists_wins_of_not_bls_aggregateSoundOn (f : TwoRunsAggregateForgery preset)
     (hbls : f.checks = SignatureChecks.bls) (pks : Fin n → ByteArray)
     (signed : List (Fin n × ByteArray))
     (hfail : ¬SignatureChecks.bls.AggregateSoundOn
       (· ∈ aggregateCalls (f.shared.append f.left) ∪ aggregateCalls (f.shared.append f.right))
       (HonestSigned pks signed)) :
-    ∃ call, ∃ hs : List G2Sub,
-      ({ f with call := call } : TwoRunsAggregateForgery preset).Wins pks signed
-        (hashPoint call.2.1) hs := by
+    ∃ call, ({ f with call := call } : TwoRunsAggregateForgery preset).Wins pks signed
+      (hashPoint call.2.1)
+      ({ f with call := call } : TwoRunsAggregateForgery preset).depositHashPoints := by
   -- Unpack the failing aggregate call and the unsigned honest key inside it.
   simp only [SignatureChecks.AggregateSoundOn, not_forall] at hfail
   obtain ⟨keys, message, signature, hcall, haccept, key, hkey, hunsigned⟩ := hfail
@@ -223,12 +213,8 @@ theorem exists_wins_of_not_bls_aggregateSoundOn (f : TwoRunsAggregateForgery pre
   let f' : TwoRunsAggregateForgery preset := { f with call := (keys, message, signature) }
   have hcall' : f'.call ∈ aggregateCalls (f'.shared.append f'.left) ∪
       aggregateCalls (f'.shared.append f'.right) := hcall
-  -- Compute each key's concrete deposit hash point from its extracted deposit payload.
-  let hs : List G2Sub := keys.toList.map fun k =>
-    let t := f'.depositOf k
-    depositHashPoint f.config k t.2.1.2.1 t.2.1.2.2
-  refine ⟨(keys, message, signature), hs, hcall', ⟨key, hkey, ⟨j, hj⟩, hfresh⟩,
-    by simp [hs], ?_, ?_⟩
+  refine ⟨(keys, message, signature), hcall', ⟨key, hkey, ⟨j, hj⟩, hfresh⟩,
+    by simp [TwoRunsAggregateForgery.depositHashPoints], ?_, ?_⟩
   · -- Verify every extracted deposit signature against its concrete deposit hash point.
     have hall : ∀ l : List BLSPubkey, (∀ k ∈ l, k ∈ keys) →
         ((l.map f'.depositOf).zip (l.map fun k =>
@@ -308,14 +294,17 @@ theorem snd_map_twoRunsAggregateExperiment (adversary : TwoRunsAggregateAdversar
   Deposit.snd_map_multiRunAt adversary.main TwoRunsAggregateForgery.toDepositAggregate
     (fun pks signed f h hs => decide (f.Wins (fun j => G1Sub.encode (pks j)) signed h hs))
 
-/-- **An accepted aggregate call of two runs rarely forges one of `n` honest keys.**
+/-- **A forged aggregate call of two runs reduces to co-CDH, losing a factor `n * q`.**
 
-Within `q >= 1` message hashes and `qD` deposit hashes, with `2 * qD + 1 <= r`, it is linear.
-
-Honest scalars are uniform including 0, and each honest key signs deposits only for itself.
-
-The deposit oracle hashes tagged pairs of key bytes and extra data, not deposit signing roots. -/
+The bound is `n * (q * coCdh + (q + 4 * qD + 1) / r)`, where `r` is the scalar field order. -/
 theorem twoRunsAggregateForgeAdvantage_le_coCdhAdvantage [NeZero n]
+    -- The game draws honest scalars uniformly, zero included.
+    --
+    -- Its honest signer signs deposit pairs only for its own key.
+    --
+    -- Its deposit oracle hashes tagged pairs of key bytes and extra data, not signing roots.
+    --
+    -- The runs' checks are not tied to the oracle, so the run conditions only restrict the win.
     (adversary : TwoRunsAggregateAdversary preset n) {q qD : ℕ} (hq0 : 0 < q)
     (hchar : 2 * qD + 1 ≤ Fr.modulus) (hq : TwoRunsAggregateHashCallBound adversary q qD) :
     twoRunsAggregateForgeAdvantage adversary ≤

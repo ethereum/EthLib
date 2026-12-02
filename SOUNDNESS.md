@@ -9636,8 +9636,7 @@ The codeword searches of each scheme share the bullet of that scheme:
   A forger that finds the failing call hashes the message of each header call of the runs, so `q` grows by their number, and no theorem states that step.
   The bound loses `log2 n + log2 q` bits against the co-Diffie-Hellman solver.
   The bound gives a probability, and reading it as the absence of forgery in one pair of runs is left informal.
-  `DirectSafety.twoRunsAggregateForgeAdvantage_le_coCdhAdvantage` (`Consensus/Proofs/DirectSafety/SignedAggregateForgery.lean`) bounds the aggregate calls of two runs from a deposit genesis, in the tagged deposit-pair model below.
-  `DirectSafety.exists_wins_of_not_bls_aggregateSoundOn` (same file) shows that a failure of `SignatureChecks.bls.AggregateSoundOn` yields a winning call, with each key's deposit read via `DirectSafety.aggregateCalls_deposited`.
+  The bound on the aggregate calls of two runs from a Phase 0 deposit genesis is stated below, in the tagged deposit-pair model.
   Without proofs of possession the aggregate assumption can fail for an honest key that never signed (`fastAggregateVerify_rogue`, `Cryptography/Proofs/Bls/SignaturesUnique.lean`).
   For one signature, the notion is existential unforgeability under chosen messages of the scheme of [Boneh, Lynn, Shacham](https://hovav.net/ucsd/dist/sigs.pdf), §3, as the game of `Cryptography/Proofs/Bls/Security/Game.lean` states it, extended to `n` honest keys at once.
   A reduction guesses which honest key is forged and samples the other secret keys itself, so it loses a factor `n` on top of the bound above.
@@ -9669,8 +9668,11 @@ The codeword searches of each scheme share the bullet of that scheme:
   `Deposit.multiByteForgeAdvantage_le_coCdhAdvantage` (`Cryptography/Proofs/Bls/Security/MultiDepositBytes.lean`) carries it to EthLib's byte checks of keys, deposit signatures and fast aggregates.
   Its deposit oracle still takes the pair of key bytes and extra data, and its honest scalars include zero, which EthLib's secret keys exclude.
   `DirectSafety.twoRunsAggregateForgeAdvantage_le_coCdhAdvantage` (`Consensus/Proofs/DirectSafety/SignedAggregateForgery.lean`) maps the aggregate calls of two runs from a Phase 0 deposit genesis to that byte game.
-  It reads each participating key's accepted deposit off the genesis or blocks via `DirectSafety.aggregateCalls_deposited`, giving the same linear bound `n * (q * coCdh + (q + 4 * qD + 1) / r)` for `q >= 1` and `2 * qD + 1 <= r`.
-  `DirectSafety.exists_wins_of_not_bls_aggregateSoundOn` (same file) shows that any failure of `SignatureChecks.bls.AggregateSoundOn` on those calls yields a winning call verified at the concrete hash to `G2` and `depositHashPoint`.
+  It reads each participating key's accepted deposit off the genesis or blocks via `DirectSafety.aggregateCalls_deposited`, giving the bound `n * (q * coCdh + (q + 4 * qD + 1) / r)` for `q >= 1` and `2 * qD + 1 <= r`.
+  `DirectSafety.exists_wins_of_not_bls_aggregateSoundOn` (same file) shows that any failure of `SignatureChecks.bls.AggregateSoundOn` on those calls yields a winning call, with the message at its hash to `G2` and each deposit at the hash to `G2` of its signing root.
+  The bound reads the hashes of the tagged oracle, and that winning call reads the concrete hashes, so the two meet only through the idealisation below.
+  A forger that finds the failing call hashes the message of each aggregate call and the deposit of each of its keys, so `q` and `qD` grow by their numbers, and no theorem states that step.
+  The bound loses `log2 n + log2 q` bits against the co-Diffie-Hellman solver.
   Applying that game to Ethereum still relies on two things outside the theorem.
   First, it assumes an honest key signs a deposit message only for its own key, and signs nothing but signing roots of Ethereum domain types.
   That assumption covers both deposit domains: the deposit messages of validators, and of the builders that the Gloas upgrade takes from the queue, are signed under `DOMAIN_DEPOSIT`, while a builder deposit request after the upgrade is signed under `DOMAIN_BUILDER_DEPOSIT`.

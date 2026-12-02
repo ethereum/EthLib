@@ -12,7 +12,8 @@ Not yet released.
 - In Lean, `DirectSafety.twoRunsAggregateForgeAdvantage_le_coCdhAdvantage` (`Consensus/Proofs/DirectSafety/SignedAggregateForgery.lean`) bounds aggregate forgeries on two runs from a Phase 0 deposit genesis (closes [#3433](https://github.com/ethereum/EthLib/issues/3433)).
   It extracts each participating key's accepted deposit from the genesis or blocks via `DirectSafety.aggregateCalls_deposited`.
   Reducing to `Deposit.multiByteForgeAdvantage_le_coCdhAdvantage` gives `n * (q * coCdh + (q + 4 * qD + 1) / r)`, for `q >= 1`, `2 * qD + 1 <= r`, and the tagged deposit-pair oracle.
-  `DirectSafety.exists_wins_of_not_bls_aggregateSoundOn` shows that any failure of `SignatureChecks.bls.AggregateSoundOn` on those calls yields a winning call verified at the concrete hash to `G2` and `depositHashPoint`.
+  `DirectSafety.exists_wins_of_not_bls_aggregateSoundOn` shows that any failure of `SignatureChecks.bls.AggregateSoundOn` on those calls yields a winning call, with the message at its hash to `G2` and each deposit at the hash to `G2` of its signing root.
+  The bound and that winning call meet only by treating the concrete hashes as the oracle: the message hash as the random oracle, and the hash to `G2` of a deposit signing root as the tagged oracle, an idealisation that no theorem justifies.
 
 - In Lean, `EthLib.Cryptography.Bls.Security.Deposit.forgeAdvantage_le` (`Cryptography/Proofs/Bls/Security/DepositBound.lean`) bounds BLS aggregate forgeries when keys are registered by deposit signatures on `(key, extra)` pairs, under one random oracle whose input is tagged as a message or a deposit pair (part of [#3433](https://github.com/ethereum/EthLib/issues/3433)).
   The tag stands for the deposit domain and lets the reduction read the key, a stronger idealisation than Ethereum's hash of a deposit signing root.

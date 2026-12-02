@@ -26,11 +26,11 @@ open EthLib.Cryptography.Bls EthLib.Cryptography.Bls.Security
 
 variable {preset : Preset} {n : ℕ}
 
-/-- The output of a forger: a configuration, the checks, two runs from one state, and one call. -/
-structure TwoRunsForgery (preset : Preset) where
+/-- A configuration, the signature checks, and two runs that split from one shared run. -/
+structure TwoRuns (preset : Preset) where
   /-- The configuration of the chain. -/
   config : Config
-  /-- Any signature checks, which the forger chooses and the win does not read. -/
+  /-- The signature checks of the runs. -/
   checks : SignatureChecks
   /-- The genesis state of the shared run. -/
   genesis : ForkedBeaconState preset
@@ -46,6 +46,10 @@ structure TwoRunsForgery (preset : Preset) where
   left : Run config checks split leftEnd
   /-- The right run, from the split. -/
   right : Run config checks split rightEnd
+
+/-- The output of a forger: two runs from one state, under checks the win does not read, and a call.
+-/
+structure TwoRunsForgery (preset : Preset) extends TwoRuns preset where
   /-- The call that the forger claims: a key, a message and a signature. -/
   call : BLSPubkey × ByteArray × BLSSignature
 
