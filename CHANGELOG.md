@@ -1749,6 +1749,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- `SubmitBlockRequest.servable` (`Consensus/RelayApi.lean`) now takes the proposer's registration, and checks the bid value against the payment to its fee recipient, as [ethereum/builder-specs#197](https://github.com/ethereum/builder-specs/pull/197) says.
+  It read the proposer's fee recipient of the bid trace, which the builder writes.
+  `SubmitBlockRequest.servable_iff` and `servable_of_lt_deneb` (`Consensus/Proofs/RelayApi.lean`) take the registration, and `servable_proposerFeeRecipient` and `servable_payloadFeeRecipient` show that neither address of the submission changes the answer.
+
 - From Gloas, a proposer validates a fetched bid as the Builder API now asks ([ethereum/builder-specs#198](https://github.com/ethereum/builder-specs/pull/198), [#199](https://github.com/ethereum/builder-specs/pull/199), [#200](https://github.com/ethereum/builder-specs/pull/200), [#201](https://github.com/ethereum/builder-specs/pull/201)).
   `BuilderApi.validateBid` now takes the proposer's fork choice store, the parent hash that the proposer requested, its preferences by proposal slot and dependent root, and the execution requests of the parent payload, and no longer takes a fee recipient.
   It reads the preferences under the dependent root of the epoch of the bid, on the chain of the parent root of the bid, and checks the fee recipient and the gas limit target against them.
