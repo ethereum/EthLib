@@ -668,6 +668,59 @@ theorem VoteAt.accepted_of_target_known {anchor : Store preset fork}
   simp [EthLib.Consensus.Store.onAttestation, valid, stored, read, committees, indexedOk, signed,
     bind, Except.bind, Except.mapError, pure, Except.pure]
 
+/-- At every fork, a held duty vote is accepted at a receiver whose slot is in its recency window.
+
+The receiver's current slot is past the vote's slot.
+
+The vote's target epoch is the receiver's current epoch or the one before it.
+
+So the attestation handler takes the vote.
+
+The receiver holds the voted block, at the duty slot or earlier, with the target in its chain.
+
+From Gloas the receiver must also accept the payload status that the vote names.
+
+The vote's event and the receiver's event are bounded by the same time. -/
+theorem VoteAt.accepted_at_slot_of_payloadVote {anchor : Store preset fork}
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    (start : ∀ u ∈ J, e.start u = anchor) {last : ℕ}
+    {v w : ValidatorIndex} (honest : v ∈ J) (receiver : w ∈ J)
+    {slot current : Slot} {committeeIndex : CommitteeIndex} {deadline n arrival : ℕ}
+    {attestation : Attestation preset fork} {indexed : IndexedAttestation preset fork}
+    (vote : VoteAt e v slot committeeIndex deadline n attestation indexed)
+    (committees : ∀ withTarget targetState,
+      ((e.world n).state v).storeTargetCheckpointState config checks attestation.data.target =
+        .ok withTarget →
+      withTarget.checkpointState attestation.data.target = .ok targetState →
+      checkAttestationCommittees targetState attestation = .ok ())
+    (currentOk : ((e.world arrival).state w).getCurrentSlot config = .ok current)
+    (recent : attestation.data.target.epoch = computeEpochAtSlot preset current ∨
+      attestation.data.target.epoch = saturatingSub (computeEpochAtSlot preset current) 1)
+    (past : attestation.data.slot < current)
+    (arrivalBound : (e.world arrival).time ≤ last) (nBound : (e.world n).time ≤ last)
+    {voted : BeaconBlock preset fork}
+    (votedKnown : ((e.world arrival).state w).blocks[attestation.data.beaconBlockRoot]? =
+      some voted)
+    (notFuture : voted.slot ≤ attestation.data.slot)
+    (payload : ∀ gloas : .glamsterdam ≤ fork,
+      ((e.world arrival).state w).validatePayloadVote gloas attestation voted = .ok ())
+    (checkpoint : ((e.world arrival).state w).getCheckpointBlock attestation.data.beaconBlockRoot
+      attestation.data.target.epoch = .ok attestation.data.target.root) :
+    ((∃ after, ((e.world arrival).state w).onAttestation config checks attestation false =
+        .ok after) ∧
+      ReadsAttestation config checks ((e.world arrival).state w) attestation indexed) ∨
+    HonestCollision (e := e) last := by
+  obtain ⟨_, target, _, targetKnown, _, _⟩ :=
+    EthLib.Consensus.Store.isAncestor_of_getCheckpointBlock checkpoint
+  -- The honest vote's data puts its target at the epoch of its slot.
+  have epoch : attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot := by
+    obtain ⟨_, _, _, _, _, _, _, _, made⟩ := vote.honestData
+    exact target_epoch_eq_of_getAttestationData made
+  have valid := validateOnAttestation_of_facts currentOk recent epoch targetKnown votedKnown
+    notFuture payload checkpoint past
+  exact vote.accepted_of_target_known anchored start honest receiver committees
+    nBound arrivalBound targetKnown valid
+
 /-- At every fork, a held duty vote is accepted at the next slot, or honest stores collide.
 
 The receiver holds the voted block, at the duty slot or earlier, with the target in its chain.
@@ -703,8 +756,6 @@ theorem VoteAt.accepted_at_next_slot_of_payloadVote {anchor : Store preset fork}
         .ok after) ∧
       ReadsAttestation config checks ((e.world arrival).state w) attestation indexed) ∨
     HonestCollision (e := e) last := by
-  obtain ⟨_, target, _, targetKnown, _, _⟩ :=
-    EthLib.Consensus.Store.isAncestor_of_getCheckpointBlock checkpoint
   -- The honest vote's data puts its target at the epoch of its slot.
   have epoch : attestation.data.target.epoch = computeEpochAtSlot preset slot := by
     obtain ⟨_, _, _, _, _, _, _, _, made⟩ := vote.honestData
@@ -713,14 +764,10 @@ theorem VoteAt.accepted_at_next_slot_of_payloadVote {anchor : Store preset fork}
     have sum := (addChecked_ok_iff.mp (dataSlot ▸ nextOk)).2
     simp only [UInt64.toNat_one] at sum
     omega)
-  have valid := validateOnAttestation_of_facts currentOk
+  exact vote.accepted_at_slot_of_payloadVote anchored start honest receiver committees currentOk
     ((epoch.trans (congrArg (computeEpochAtSlot preset) dataSlot).symm) ▸
       epoch_recent_at_next_slot (dataSlot ▸ nextOk))
-    (epoch.trans (congrArg (computeEpochAtSlot preset) dataSlot).symm)
-    targetKnown votedKnown (dataSlot ▸ notFuture)
-    payload checkpoint past
-  exact vote.accepted_of_target_known anchored start honest receiver committees
-    nBound arrivalBound targetKnown valid
+    past arrivalBound nBound votedKnown (dataSlot ▸ notFuture) payload checkpoint
 
 /-- From Gloas, a receiver passes the payload check of an honest duty vote for a block it holds.
 
@@ -819,6 +866,72 @@ theorem VoteAt.accepted_at_next_slot (preGloas : fork < .glamsterdam) {anchor : 
     dataSlot nextOk currentOk arrivalBound nBound votedKnown notFuture
     (fun gloas => False.elim (Nat.not_le_of_lt preGloas gloas)) checkpoint
 
+/-- A delivered duty is recorded and retained at a receiver whose slot is in the recency window.
+
+The recorded vote ranks at least as high as the duty vote, or bounded honest stores collide.
+
+The receiver's current slot is past the vote's slot.
+
+The vote's target epoch is the receiver's current epoch or the one before it.
+
+From Gloas, the anchor block must be at or before the slot of the anchor state. -/
+theorem VoteAt.recorded_at_slot {Δ : ℕ} (sync : e.Synchronous Δ)
+    (anchorSlot : .glamsterdam ≤ fork → anchorBlock.slot ≤ anchorState.slot)
+    {anchor : Store preset fork}
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    (start : ∀ u ∈ J, e.start u = anchor) {last : ℕ}
+    {v w : ValidatorIndex} (honest : v ∈ J) (receiver : w ∈ J)
+    {slot current : Slot} {committeeIndex : CommitteeIndex} {deadline n arrival endpoint : ℕ}
+    {attestation : Attestation preset fork} {indexed : IndexedAttestation preset fork}
+    (vote : VoteAt e v slot committeeIndex deadline n attestation indexed)
+    (committees : ∀ withTarget targetState,
+      ((e.world n).state v).storeTargetCheckpointState config checks attestation.data.target =
+        .ok withTarget →
+      withTarget.checkpointState attestation.data.target = .ok targetState →
+      checkAttestationCommittees targetState attestation = .ok ())
+    (currentOk : ((e.world arrival).state w).getCurrentSlot config = .ok current)
+    (recent : attestation.data.target.epoch = computeEpochAtSlot preset current ∨
+      attestation.data.target.epoch = saturatingSub (computeEpochAtSlot preset current) 1)
+    (past : attestation.data.slot < current)
+    (late : deadline + Δ ≤ (e.world arrival).time)
+    (upToDate : UpToDate config checks sources (e.world arrival).time
+      ((e.world arrival).view w) ((e.world arrival).state w))
+    (counted : v ∉ ((e.world arrival).state w).equivocatingIndices)
+    (later : arrival ≤ endpoint) (arrivalBound : (e.world arrival).time ≤ last)
+    {voted : BeaconBlock preset fork}
+    (votedKnown : ((e.world arrival).state w).blocks[attestation.data.beaconBlockRoot]? =
+      some voted)
+    (notFuture : voted.slot ≤ attestation.data.slot)
+    (checkpoint : ((e.world arrival).state w).getCheckpointBlock attestation.data.beaconBlockRoot
+      attestation.data.target.epoch = .ok attestation.data.target.root) :
+    (∃ message, ((e.world endpoint).state w).latestMessages[v]? = some message ∧
+      (LatestMessage.ofAttestation attestation).rank ≤ message.rank) ∨
+    ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ last ∧ (e.world m).time ≤ last ∧
+      ∃ root collision, EthLib.Consensus.Store.findBlockCollision ((e.world n).state u)
+        ((e.world m).state v) [root] = some collision := by
+  have nBound : (e.world n).time ≤ last := by have := vote.atTime; omega
+  -- From Gloas the payload check of the vote passes, as the receiver is a fixed point.
+  have accepted : ((∃ after, ((e.world arrival).state w).onAttestation config checks attestation
+        false = .ok after) ∧
+      ReadsAttestation config checks ((e.world arrival).state w) attestation indexed) ∨
+      HonestCollision (e := e) last := by
+    by_cases gloas : .glamsterdam ≤ fork
+    · rcases vote.validatePayloadVote_or_collision sync gloas (anchorSlot gloas) anchored honest
+          receiver (start v honest) (start w receiver) late arrivalBound
+          (fun _ _ mem accepted => upToDate.2 _ (.envelope mem accepted) ▸
+            Store.onExecutionPayloadEnvelope_verified accepted) votedKnown with checked | collision
+      · exact vote.accepted_at_slot_of_payloadVote anchored start honest receiver committees
+          currentOk recent past arrivalBound nBound votedKnown notFuture (fun _ => checked)
+          checkpoint
+      · exact .inr collision
+    · exact vote.accepted_at_slot_of_payloadVote anchored start honest receiver committees
+        currentOk recent past arrivalBound nBound votedKnown notFuture (fun g => absurd g gloas)
+        checkpoint
+  rcases accepted with ⟨⟨after, accepted⟩, reads⟩ | collision
+  swap
+  · exact .inr collision
+  exact .inl (vote.recorded_of_le sync honest receiver late upToDate accepted reads counted later)
+
 /-- A delivered duty is recorded and retained, or bounded honest stores name a collision.
 
 The recorded vote ranks at least as high as the duty vote.
@@ -857,27 +970,17 @@ theorem VoteAt.recorded_at_next_slot {Δ : ℕ} (sync : e.Synchronous Δ)
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ last ∧ (e.world m).time ≤ last ∧
       ∃ root collision, EthLib.Consensus.Store.findBlockCollision ((e.world n).state u)
         ((e.world m).state v) [root] = some collision := by
-  have nBound : (e.world n).time ≤ last := by have := vote.atTime; omega
-  -- From Gloas the payload check of the vote passes, as the receiver is a fixed point.
-  have accepted : ((∃ after, ((e.world arrival).state w).onAttestation config checks attestation
-        false = .ok after) ∧
-      ReadsAttestation config checks ((e.world arrival).state w) attestation indexed) ∨
-      HonestCollision (e := e) last := by
-    by_cases gloas : .glamsterdam ≤ fork
-    · rcases vote.validatePayloadVote_or_collision sync gloas (anchorSlot gloas) anchored honest
-          receiver (start v honest) (start w receiver) late arrivalBound
-          (fun _ _ mem accepted => upToDate.2 _ (.envelope mem accepted) ▸
-            Store.onExecutionPayloadEnvelope_verified accepted) votedKnown with checked | collision
-      · exact vote.accepted_at_next_slot_of_payloadVote anchored start honest receiver committees
-          dataSlot nextOk currentOk arrivalBound nBound votedKnown notFuture (fun _ => checked)
-          checkpoint
-      · exact .inr collision
-    · exact vote.accepted_at_next_slot (Nat.lt_of_not_le gloas) anchored start honest receiver
-        committees dataSlot nextOk currentOk arrivalBound nBound votedKnown notFuture checkpoint
-  rcases accepted with ⟨⟨after, accepted⟩, reads⟩ | collision
-  swap
-  · exact .inr collision
-  exact .inl (vote.recorded_of_le sync honest receiver late upToDate accepted reads counted later)
+  have epoch : attestation.data.target.epoch = computeEpochAtSlot preset slot := by
+    obtain ⟨_, _, _, _, _, _, _, _, made⟩ := vote.honestData
+    exact dataSlot ▸ target_epoch_eq_of_getAttestationData made
+  have past : attestation.data.slot < next := UInt64.lt_iff_toNat_lt.mpr (by
+    have sum := (addChecked_ok_iff.mp (dataSlot ▸ nextOk)).2
+    simp only [UInt64.toNat_one] at sum
+    omega)
+  exact vote.recorded_at_slot sync anchorSlot anchored start honest receiver committees currentOk
+    ((epoch.trans (congrArg (computeEpochAtSlot preset) dataSlot).symm) ▸
+      epoch_recent_at_next_slot (dataSlot ▸ nextOk))
+    past late upToDate counted later arrivalBound votedKnown (dataSlot ▸ notFuture) checkpoint
 
 /-- Honest signatures for one target epoch carry the same attestation data. -/
 theorem Execution.data_eq_of_signed_of_target_epoch (slots : 0 < config.SLOT_DURATION_MS)
@@ -1027,22 +1130,29 @@ variable {Δ k : ℕ} (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATIO
   (deadline : IsAttestationDeadline fork config genesisTimeMs s d)
 include sync slots admitted anchored anchorSlot anchorBoundary start hv hw nextOk deadline
 
+omit nextOk in
 /-- Later, a receiver's latest message for a duty's validator is a vote from the duty slot or later.
 
-The receiver is up to date at the next slot, at least a delay after the deadline.
+The receiver is up to date at a slot past the duty slot, at least a delay after the deadline.
+
+The epoch of that slot is the duty's epoch or the one after it.
 
 At each later event `k` this floor holds, or honest stores up to time `T k` collide.
 
 The vote is signed by the validator, and need not be the duty vote.
 
 It assumes delayed block admission, and no block with a zero state root in the voter's store. -/
-theorem VoteAt.latest_signed_at_next_slot {n j : ℕ} {a : Attestation preset fork}
-    {i : IndexedAttestation preset fork}
+theorem VoteAt.latest_signed_at_slot {n j : ℕ} {a : Attestation preset fork}
+    {i : IndexedAttestation preset fork} {curr : Slot}
     (vote : VoteAt e v s c d n a i)
     (committees : VoteCommittees (config := config) (checks := checks) (S n v) a)
     {due : UInt64} (dueOk : getAttestationDueMs config fork = .ok due)
     (inSlot : due < config.SLOT_DURATION_MS)
-    (nonzero : Nonzero n v) (fixed : Ready j w) (current : (S j w).getCurrentSlot config = .ok next)
+    (nonzero : Nonzero n v) (fixed : Ready j w) (current : (S j w).getCurrentSlot config = .ok curr)
+    -- The receiver's slot is past the duty slot, with the target epoch current or previous.
+    (past : s < curr)
+    (recent : computeEpochAtSlot preset s = computeEpochAtSlot preset curr ∨
+      computeEpochAtSlot preset s = saturatingSub (computeEpochAtSlot preset curr) 1)
     -- The voter's store reads the receiver's held finalized checkpoint at the vote's block root.
     --
     -- That is, the root's ancestor at the first slot of that epoch is the finalized root.
@@ -1077,9 +1187,11 @@ theorem VoteAt.latest_signed_at_next_slot {n j : ℕ} {a : Attestation preset fo
   have anchorEmpty := Store.getForkchoiceStore_equivocatingIndices anchored
   have counted := e.equivocatingIndices_honest slots
     (fun u hu v hv => by simp [start u hu, anchorEmpty] at hv) j hw v
-  rcases vote.recorded_at_next_slot (last := T k) sync (fun _ => UInt64.le_of_eq anchorSlot)
-      anchored start hv hw committees dataSlot nextOk current late fixed
-      (fun member => counted member hv) later jBound votedKnown notFuture receiverRead with
+  rcases vote.recorded_at_slot (last := T k) sync (fun _ => UInt64.le_of_eq anchorSlot)
+      anchored start hv hw committees current (by rw [dataEpoch]; exact recent)
+      (by rw [dataSlot]; exact past) late fixed
+      (fun member => counted member hv) later jBound votedKnown
+      (by rw [dataSlot]; exact notFuture) receiverRead with
     ⟨latest, latestOk, rank⟩ | collision
   swap
   · exact .inr collision
@@ -1089,6 +1201,32 @@ theorem VoteAt.latest_signed_at_next_slot {n j : ℕ} {a : Attestation preset fo
   subst originEq
   exact .inl ⟨origin, m, seen, originSigned, latestOk, vote.slot_le_of_latest_rank slots anchored
     start hv hw dataSlot dataEpoch latestOk rank seen originSigned rfl⟩
+
+/-- Later, a receiver's latest message for a duty's validator is a vote from the duty slot or later.
+
+The receiver is up to date at the next slot, at least a delay after the deadline.
+
+At each later event `k` this floor holds, or honest stores up to time `T k` collide.
+
+The vote is signed by the validator, and need not be the duty vote.
+
+It assumes delayed block admission, and no block with a zero state root in the voter's store. -/
+theorem VoteAt.latest_signed_at_next_slot {n j : ℕ} {a : Attestation preset fork}
+    {i : IndexedAttestation preset fork}
+    (vote : VoteAt e v s c d n a i)
+    (committees : VoteCommittees (config := config) (checks := checks) (S n v) a)
+    {due : UInt64} (dueOk : getAttestationDueMs config fork = .ok due)
+    (inSlot : due < config.SLOT_DURATION_MS)
+    (nonzero : Nonzero n v) (fixed : Ready j w) (current : (S j w).getCurrentSlot config = .ok next)
+    (late : d + Δ ≤ T j) (later : j ≤ k) (known : KnownFinal j w) (compat : FitsFinal n v a j w) :
+    Held k w v s ∨ HonestCollision (e := e) (T k) :=
+  vote.latest_signed_at_slot sync slots admitted anchored anchorSlot anchorBoundary start hv hw
+    deadline committees dueOk inSlot nonzero fixed current
+    (UInt64.lt_iff_toNat_lt.mpr (by
+      have sum := (addChecked_ok_iff.mp nextOk).2
+      simp only [UInt64.toNat_one] at sum
+      omega))
+    (epoch_recent_at_next_slot nextOk) late later known compat
 
 /-- From the next slot boundary, a receiver's latest message is a vote from the duty slot or later.
 
@@ -1125,6 +1263,47 @@ theorem Execution.latest_signed_of_duty
   exact vote.latest_signed_at_next_slot sync slots admitted anchored anchorSlot anchorBoundary start
     hv hw nextOk deadline committees dueOk inSlot (nonzero n a i vote) fixed current (by omega)
     later known (compat n a i vote)
+
+/-- From any up-to-date event in the two-epoch window, a receiver's latest message holds the vote.
+
+The latest message for the duty's validator is a signed vote from the duty slot or later.
+
+Otherwise honest stores collide by `T k`.
+
+The receiver is up to date at an event `j` no later than `k`, at least a delay after the deadline.
+
+Its current slot there is past the duty slot, in the duty's epoch or the one after it.
+
+So the attestation handler still takes the vote, unlike one first processed later.
+
+The receiver need not be up to date at the next slot boundary, which closes the window case. -/
+theorem Execution.latest_signed_in_window
+    (votes : VotesInSlots e s next) (duty : assignment.committee v s = some c)
+    (started : e.startTime ≤ d)
+    {following : UInt64}
+    (followingOk : computeTimeAtSlotMs config genesisTimeMs next = .ok following)
+    (fits : DelayFits fork config genesisTimeMs Δ)
+    {curr : Slot} {j : ℕ} (later : j ≤ k)
+    (atSlot : (S j w).getCurrentSlot config = .ok curr)
+    (past : s < curr)
+    (recent : computeEpochAtSlot preset s = computeEpochAtSlot preset curr ∨
+      computeEpochAtSlot preset s = saturatingSub (computeEpochAtSlot preset curr) 1)
+    (late : d + Δ ≤ T j) (fixed : Ready j w) (known : KnownFinal j w)
+    -- Each duty vote's voter reads the receiver's held finalized checkpoint at the event `j`.
+    (compat : ∀ n a i, VoteAt e v s c d n a i → FitsFinal n v a j w)
+    (nonzero : ∀ n a i, VoteAt e v s c d n a i → Nonzero n v) :
+    Held k w v s ∨ HonestCollision (e := e) (T k) := by
+  have below : s < next := UInt64.lt_iff_toNat_lt.mpr (by
+    have sum := (addChecked_ok_iff.mp nextOk).2
+    simp only [UInt64.toNat_one] at sum
+    omega)
+  obtain ⟨n, a, i, vote, committees⟩ :=
+    votes v hv s c d (UInt64.le_refl s) below duty deadline started
+  have ⟨startTime, due, startOk, dueOk, _⟩ := deadline
+  have inSlot := fits.due_lt_slot nextOk startOk followingOk dueOk
+  exact vote.latest_signed_at_slot sync slots admitted anchored anchorSlot anchorBoundary start
+    hv hw deadline committees dueOk inSlot (nonzero n a i vote) fixed atSlot past recent late later
+    known (compat n a i vote)
 
 end LatestSigned
 
