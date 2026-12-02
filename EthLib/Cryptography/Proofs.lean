@@ -26,7 +26,6 @@ public import EthLib.Cryptography.Proofs.HashSig
 public import EthLib.Cryptography.Proofs.HashSig.Oracle
 public import EthLib.Cryptography.Proofs.HashSig.Bytes
 public import EthLib.Cryptography.Proofs.HashSig.Lanes
-public import EthLib.Cryptography.Proofs.HashSig.Commute
 public import EthLib.Cryptography.Proofs.HashSig.Interchange
 public import EthLib.Cryptography.Proofs.HashSig.Calls
 public import EthLib.Cryptography.Proofs.HashSig.FailedSearch

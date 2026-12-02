@@ -3,6 +3,7 @@ module
 public import EthLib.Base.Proofs.Hex
 public import EthLib.Cryptography.Bls.Fp12
 public import EthLib.Cryptography.Hash.Keccak
+public import EthLib.Cryptography.Proofs.HashSig.Interchange
 public import EthLib.Cryptography.Proofs.Xmss.Bytes
 public import EthLib.Cryptography.Proofs.Xmss.Constants
 public import EthLib.Cryptography.Proofs.Sphincs.Digest
@@ -488,3 +489,13 @@ example (f : ByteArray → Vector UInt8 32) (pk : Cryptography.Sphincs.PublicKey
         (Cryptography.Sphincs.layerRoot (Cryptography.Sphincs.pureHash f) pk.pkSeed .top
           (Cryptography.Sphincs.digestIndex d) middleRoot sig.top).run = some pk.root :=
   Cryptography.Sphincs.verify_iff_layerRoot hd
+
+-- A random-oracle game proof drops an earlier run whose output it never reads.
+example {ι : Type} [DecidableEq ι] {spec : OracleSpec ι}
+    [∀ t : spec.Domain, SampleableType (spec.Range t)] {α β γ : Type} [MeasurableSpace γ]
+    (oa : OracleComp spec α) (ob : OracleComp spec β) (cache : spec.QueryCache)
+    (f : β → ProbComp γ) :
+    𝒟[(simulateQ spec.randomOracle oa).run cache >>= fun w ↦
+        (simulateQ spec.randomOracle ob).run w.2 >>= fun v ↦ f v.1] =
+      𝒟[(simulateQ spec.randomOracle ob).run cache >>= fun v ↦ f v.1] :=
+  Cryptography.HashSig.evalDist_simulateQ_run_bind_discard oa ob cache f
