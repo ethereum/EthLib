@@ -1590,6 +1590,14 @@ Not yet released.
   `Transactions.gasRefund` is now the amount of `Transactions.refundOf`, so unfolding it no longer gives the minimum of the cap and the counter.
   Proofs that need that minimum rewrite with `Transactions.gasRefund_eq_min` from `EthLib.Execution.Proofs.Transactions.Settlement`.
 
+- In Lean, three theorems that no proof calls are removed ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  `registryLifecycle_passPendingDeposits` (`Consensus/Proofs/Transition/RegistryLifecycle.lean`) and `passPendingDeposits_departureQueues` (`Transition/PartialWithdrawalQueue.lean`) each stated a fact of one pass over the pending deposits.
+  That pass runs only inside `processPendingDeposits`, and `registryLifecycle_processPendingDeposits` and `pendingDeposits_departureQueues` state the same facts for the whole step.
+  `processProposerSlashing_checks` (`Transition/Block.lean`) listed the checks of a valid proposer slashing, which are fields of the run that `processProposerSlashing_steps` gives.
+  Migration: for the pending deposits of an epoch, cite `registryLifecycle_processPendingDeposits` or `pendingDeposits_departureQueues`.
+  For one pass, apply `passPendingDeposits_of` (`Transition/EpochPending.lean`), with the relation, its `refl` and `trans`, to `registryLifecycle_applyPendingDeposit` or to `pendingDeposit_departureQueues`.
+  For a proposer slashing, take the run from `processProposerSlashing_steps` and read its fields `sameSlot`, `sameProposer`, `distinct`, `proposer`, `proposerOk`, `slashable`, `firstSigned` and `secondSigned`.
+
 - In Lean, `SourceWindowReads` (`Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalStatements.lean`) requires only the committee weight in the caller's source state.
   A proof of the premise now returns `⟨weight, weightOk⟩` for each later window, instead of `⟨weight, score, weightOk, scoreOk⟩`.
   The safety threshold of the confirming call already reads the source proposer score.

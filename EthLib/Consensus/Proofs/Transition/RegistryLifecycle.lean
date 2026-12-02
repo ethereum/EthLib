@@ -1052,14 +1052,6 @@ theorem registryLifecycle_processEffectiveBalanceUpdates
 
 /-! ## The steps of an epoch from Altair -/
 
-theorem registryLifecycle_passPendingDeposits {stop : PendingDeposit → Bool} {nextEpoch : Epoch}
-    {available : Gwei} {deposits : List PendingDeposit} {state : BeaconState preset fork}
-    {processed : Gwei} {count : Nat} {postponed : Array PendingDeposit} {pass}
-    (computed : passPendingDeposits config checks stop nextEpoch available state processed count
-      postponed deposits = .ok pass) : RegistryLifecycle state pass.1.state :=
-  passPendingDeposits_of RegistryLifecycle .refl (fun one two => one.trans two)
-    (fun ok => registryLifecycle_applyPendingDeposit ok) computed
-
 theorem registryLifecycle_processPendingDeposits {electra : .pectra ≤ fork}
     (computed : processPendingDeposits config checks state electra = .ok after) :
     RegistryLifecycle state after := by
