@@ -3,11 +3,14 @@ module
 /-!
 # WHIR parameters and level geometry
 
-Constants, tabulated query counts and level-geometry derivation for multi-round WHIR openings.
+Constants, tabulated query counts, level geometry and affine MCA error bounds for WHIR openings.
 
 The construction follows Arnon, Chiesa, Fenzi and Yogev, EUROCRYPT 2025, [ePrint 2024/1586][acfy25].
 
+The affine MCA bound follows Chiesa et al., Theorem 4.10, [ePrint 2026/2863][cwyz26].
+
 [acfy25]: https://eprint.iacr.org/2024/1586
+[cwyz26]: https://eprint.iacr.org/2026/2863
 -/
 
 @[expose] public section
@@ -175,5 +178,57 @@ def levelsOf (logN logInvRate : Nat) : List LevelShape :=
 /-- The 60 admitted pairs `(logN, logInvRate)` for `logN` in `16..30` and `logInvRate` in `1..4`. -/
 def admittedShapes : List (Nat × Nat) :=
   (List.range 15).flatMap fun i => (List.range 4).map fun j => (16 + i, 1 + j)
+
+/-! ## Affine mutual correlated agreement bound -/
+
+/-- A witness for the affine mutual correlated agreement bound of [CWYZ26][cwyz26] Theorem 4.10.
+
+[cwyz26]: https://eprint.iacr.org/2026/2863 -/
+structure McaWitness where
+  /-- The interpolation multiplicity. -/
+  m : Nat
+  /-- The `(Y, Z)`-degree budget. -/
+  dyz : Nat
+  /-- The `Z`-degree budget. -/
+  dz : Nat
+  /-- The persistence threshold separating Johnson-counted and interpolated challenges. -/
+  theta : Nat
+  deriving DecidableEq, Repr
+
+/-- Admissibility at domain size `n`, degree bound `d` and agreement threshold `A`.
+
+The left sum counts constraints over all `s < m`, the full count of [CWYZ26][cwyz26] Theorem 4.10.
+
+[cwyz26]: https://eprint.iacr.org/2026/2863 -/
+def McaWitness.Admissible (w : McaWitness) (n d A : Nat) : Prop :=
+  1 ≤ d ∧ d + 1 < w.theta ∧ w.theta < A ∧ A ≤ n ∧ n * (d + 1) < w.theta ^ 2 ∧
+  n * ((List.range w.m).map fun s => (w.m - s) * (w.dyz + 1 - s)).sum
+    < ((List.range (w.dz + 1)).map fun j => (w.m * A - w.dyz - d * j) * (w.dyz + 1 - j)).sum
+
+/-- Admissibility of an affine MCA witness is decidable. -/
+instance {w : McaWitness} {n d A : Nat} : Decidable (McaWitness.Admissible w n d A) :=
+  inferInstanceAs (Decidable (_ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _))
+
+/-- The affine MCA error bound of a witness over a field of `q` elements, per Theorem 4.10.
+
+Uses the unfloored rational Johnson factor `n * (theta - d - 1) / (theta^2 - n * (d + 1))`. -/
+def McaWitness.errorOver (w : McaWitness) (q n d A : Nat) : Rat :=
+  -- Unfloored Johnson factor: `J = n * (theta - d - 1) / (theta^2 - n * (d + 1))`.
+  let nR : Rat := n
+  let dR : Rat := d
+  let thetaR : Rat := w.theta
+  let j : Rat := nR * (thetaR - dR - 1) / (thetaR ^ 2 - nR * (dR + 1))
+  -- Johnson term multiplies `J` by `max(q, n * (n - 1) / 2)`.
+  let mFactor : Rat := max q (n * (n - 1) / 2)
+  -- Interpolation term: `D_yz^2 + 4 * d^2 * D_z^2 * D_yz^3 * (n / (A - theta))^2`.
+  let dyzR : Rat := w.dyz
+  let dzR : Rat := w.dz
+  let ratio : Rat := nR / ((A : Rat) - thetaR)
+  let kTerm : Rat := dyzR ^ 2 + 4 * dR ^ 2 * dzR ^ 2 * dyzR ^ 3 * ratio ^ 2
+  (j * mFactor + kTerm) / (q : Rat) ^ 2
+
+/-- The affine MCA error bound of a witness over the field of `2^128` elements. -/
+def McaWitness.error (w : McaWitness) (n d A : Nat) : Rat :=
+  w.errorOver (2 ^ 128) n d A
 
 end EthLib.Cryptography.Whir
