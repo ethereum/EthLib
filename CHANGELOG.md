@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `verifyCellKzgProofBatch_empty` (`Cryptography/Proofs/Kzg/CellVerifier.lean`) states that the batch check of cells returns true on the empty batch, for every setup.
+  It is the analogue of `verifyBlobKzgProofBatch_empty` for blobs.
+
 - In Lean, `EthLib.Consensus.Run.depositsWitnessed` (`Consensus/Proofs/Transition/RegisteredDeposits.lean`) states for a run from a Phase 0 genesis built from deposits, through each later fork up to Hegotá, that each key of the registry is the key of a deposit that the run took in.
   Those deposits are the ones of the genesis, and those that `Run.Deposit` names: the deposits of a block, its deposit requests from Electra before Gloas, and the deposit requests of its parent payload from Gloas (`BlockDeposit`).
   `isValidDepositSignature` accepts the deposit of each key, with the signature that the deposit carries.
