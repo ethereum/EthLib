@@ -171,14 +171,6 @@ theorem decodeList_error_iff (head : UInt8) (rest : List UInt8) (error : VarintE
   · obtain ⟨_, hv⟩ := decodeList_ok_of_length head rest (by omega)
     simp [hv, h]
 
-private theorem pack_eq_iff (bytes : List UInt8) (other : ByteArray) :
-    bytes.toByteArray = other ↔ bytes = other.data.toList := by
-  constructor
-  · intro same
-    simpa using congrArg (fun value : ByteArray => value.data.toList) same
-  · intro same
-    rw [same, Base.toByteArray_data_toList]
-
 /-- A byte-array read accepts exactly the same prefix as the shared list reader. -/
 theorem decode_ok_iff (input rest : ByteArray) (value : Varint) :
     decode input = .ok (value, rest) ↔
@@ -187,7 +179,7 @@ theorem decode_ok_iff (input rest : ByteArray) (value : Varint) :
   | error error => simp [decode, read, bind, Except.bind]
   | ok result =>
     rcases result with ⟨decoded, trailing⟩
-    simp [decode, read, bind, Except.bind, pure, Except.pure, pack_eq_iff]
+    simp [decode, read, bind, Except.bind, pure, Except.pure, Base.toByteArray_eq_iff]
 
 /-- A chosen width writes exactly the byte count selected by its two-bit prefix. -/
 theorem size_encodeWith (w : Width) (v : Varint) (h : v.val < capacity w) :

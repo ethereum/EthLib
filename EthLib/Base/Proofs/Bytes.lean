@@ -498,6 +498,15 @@ namespace EthLib.Base
   apply ByteArray.ext
   simp
 
+/-- A list packs into a byte array exactly when it is the list of that array's bytes. -/
+theorem toByteArray_eq_iff {bytes : List UInt8} {packed : ByteArray} :
+    bytes.toByteArray = packed ↔ bytes = packed.data.toList := by
+  constructor
+  · rintro rfl
+    simp
+  · rintro rfl
+    exact toByteArray_data_toList packed
+
 /-- A byte array rebuilt from the list of its bytes is itself. -/
 theorem byteArray_mk_toArray_toList (bytes : ByteArray) :
     (⟨bytes.data.toList.toArray⟩ : ByteArray) = bytes := by

@@ -525,30 +525,15 @@ theorem encode_injective {hashLength : Nat} {first second : Message} {encoded : 
 theorem encode_ok_iff (hashLength : Nat) (message : Message) (encoded : ByteArray) :
     encode hashLength message = .ok encoded ↔
       encodeList hashLength message = .ok encoded.data.toList := by
-  cases written : encodeList hashLength message with
-  | error error => simp [encode, written, Except.map]
-  | ok data =>
-    simp only [encode, written, Except.map, Except.ok.injEq]
-    constructor
-    · intro same
-      simpa using congrArg (fun bytes : ByteArray => bytes.data.toList) same
-    · intro same
-      rw [same, Base.toByteArray_data_toList]
+  cases written : encodeList hashLength message <;>
+    simp [encode, written, Except.map, Base.toByteArray_eq_iff]
 
 /-- Packing a decoded message preserves its fields and every trailing byte. -/
 theorem decode_ok_iff (hashLength : Nat) (input rest : ByteArray) (message : Message) :
     decode hashLength input = .ok (message, rest) ↔
       decodeList hashLength input.data.toList = .ok (message, rest.data.toList) := by
-  cases read : decodeList hashLength input.data.toList with
-  | error error => simp [decode, read, Except.map]
-  | ok result =>
-    rcases result with ⟨value, trailing⟩
-    simp only [decode, read, Except.map, Except.ok.injEq, Prod.mk.injEq]
-    constructor
-    · rintro ⟨rfl, same⟩
-      exact ⟨rfl, by simpa using congrArg (fun bytes : ByteArray => bytes.data.toList) same⟩
-    · rintro ⟨rfl, same⟩
-      exact ⟨rfl, by rw [same, Base.toByteArray_data_toList]⟩
+  cases read : decodeList hashLength input.data.toList <;>
+    simp [decode, read, Except.map, Base.toByteArray_eq_iff, Prod.ext_iff]
 
 /-- Every accepted packed message is its encoding followed by the exact returned suffix. -/
 theorem encode_of_decode {hashLength : Nat} {input rest : ByteArray} {message : Message}
