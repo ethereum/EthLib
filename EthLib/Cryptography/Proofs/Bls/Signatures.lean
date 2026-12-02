@@ -10,7 +10,7 @@ import EthLib.Base.Proofs.MapM
 
 Source: draft-irtf-cfrg-bls-signature-04, §2.6 to §2.9 and §3.3.
 
-Signing never fails, because the hash to curve never fails.
+Signing never fails, because the hash to curve never fails on a nonempty tag.
 
 Each other theorem names an input that an operation rejects.
 
@@ -23,10 +23,18 @@ namespace EthLib.Cryptography.Bls.Signatures
 
 open EthLib.Base EthLib.Cryptography.Bls
 
-/-- The core signature never fails. -/
-theorem coreSign_ok (sk : SecretKey) (msg dst : ByteArray) :
+/-- The message tag is not empty. -/
+theorem DST_size_ne_zero : DST.size ≠ 0 := by
+  decide
+
+/-- The proof-of-possession tag is not empty. -/
+theorem POP_DST_size_ne_zero : POP_DST.size ≠ 0 := by
+  decide
+
+/-- The core signature never fails under a nonempty tag. -/
+theorem coreSign_ok (sk : SecretKey) (msg dst : ByteArray) (hdst : dst.size ≠ 0) :
     ∃ sig, coreSign sk msg dst = .ok sig := by
-  obtain ⟨q, hq, -⟩ := HashToCurve.hashToG2_total msg dst
+  obtain ⟨q, hq, -⟩ := HashToCurve.hashToG2_total msg dst hdst
   refine ⟨pointToSignature (G2.mul q sk.val), ?_⟩
   -- Rewrite the hash first, so the kernel never evaluates it on a variable message.
   unfold coreSign
@@ -35,11 +43,11 @@ theorem coreSign_ok (sk : SecretKey) (msg dst : ByteArray) :
 
 /-- Signing never fails. -/
 theorem sign_ok (sk : SecretKey) (msg : ByteArray) : ∃ sig, sign sk msg = .ok sig :=
-  coreSign_ok sk msg DST
+  coreSign_ok sk msg DST DST_size_ne_zero
 
 /-- The proof of possession never fails. -/
 theorem popProve_ok (sk : SecretKey) : ∃ proof, popProve sk = .ok proof :=
-  coreSign_ok sk _ POP_DST
+  coreSign_ok sk _ POP_DST POP_DST_size_ne_zero
 
 /-- Aggregation rejects an empty list (§2.8). -/
 theorem aggregate_empty : aggregate #[] = .error .emptySignatureList := rfl

@@ -108,13 +108,20 @@ private theorem keyValidatePoint_of_coreVerify {pk msg sig dst : ByteArray}
 theorem coreVerify_unique {pk msg sig sig' dst : ByteArray}
     (h : coreVerify pk msg sig dst = true) (h' : coreVerify pk msg sig' dst = true) :
     sig = sig' := by
+  -- The hash rejects an empty tag, and the verification then returns `false`.
+  have hdst : dst.size ≠ 0 := by
+    intro h0
+    unfold coreVerify at h
+    rw [HashToCurve.hashToG2_of_size_eq_zero msg dst h0] at h
+    repeat' split at h
+    all_goals simp_all
   obtain ⟨v, rfl, P, hP⟩ := keyValidatePoint_of_coreVerify h
   obtain ⟨w, rfl⟩ := signature_of_coreVerify h
   obtain ⟨w', rfl⟩ := signature_of_coreVerify h'
   obtain ⟨-, hPv, -, hPr⟩ := G1.keyValidatePoint_eq_ok_iff.mp hP
   obtain ⟨a, ha⟩ := (G1.inSubgroup_iff_exists_represents hPv).mp
     ((G1.inSubgroup_iff_modulus_smul_eq_zero hPv).mpr hPr)
-  obtain ⟨Q, hQ, hQv, hQs⟩ := HashToCurve.hashToG2_total_inSubgroup msg dst
+  obtain ⟨Q, hQ, hQv, hQs⟩ := HashToCurve.hashToG2_total_inSubgroup msg dst hdst
   obtain ⟨b, hb⟩ := (G2.inSubgroup_iff_exists_represents hQv).mp hQs
   obtain ⟨R, hR, hRrep⟩ := (coreVerify_iff hP ha hQ hb).mp h
   obtain ⟨R', hR', hR'rep⟩ := (coreVerify_iff hP ha hQ hb).mp h'
@@ -150,7 +157,7 @@ theorem fastAggregateVerify_rogue (sk : SecretKey) {c : Fr} (hc0 : c ≠ 0)
         #[skToPk sk, pointToPubkey (G1.add (G1.mul G1.generator c) (G1.neg P))] msg
         (pointToSignature (G2.mul Q c)) = true := by
   obtain ⟨P, hP, hPrep⟩ := G1.keyValidatePoint_compress_mul sk.property
-  obtain ⟨Q, hQ, hQv, hQs⟩ := HashToCurve.hashToG2_total_inSubgroup msg DST
+  obtain ⟨Q, hQ, hQv, hQs⟩ := HashToCurve.hashToG2_total_inSubgroup msg DST DST_size_ne_zero
   obtain ⟨b, hb⟩ := (G2.inSubgroup_iff_exists_represents hQv).mp hQs
   refine ⟨P, Q, hP, hQ, ?_⟩
   -- The rogue key is the public key of the scalar `c - sk`, which the attacker does not know.

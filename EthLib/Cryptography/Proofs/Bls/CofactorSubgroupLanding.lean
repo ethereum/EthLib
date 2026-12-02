@@ -93,10 +93,10 @@ theorem hashToG2_inSubgroup {msg dst : ByteArray} {P : G2}
   rw [hP]
   exact clearCofactor_inSubgroup hQ
 
-/-- Hash to curve succeeds on every input and returns a valid point of order `r`. -/
-theorem hashToG2_total_inSubgroup (msg dst : ByteArray) :
+/-- Hash to curve succeeds on every nonempty tag and returns a valid point of order `r`. -/
+theorem hashToG2_total_inSubgroup (msg dst : ByteArray) (hdst : dst.size ≠ 0) :
     ∃ P : G2, hashToG2 msg dst = .ok P ∧ G2.Valid P ∧ G2.inSubgroup P = true := by
-  obtain ⟨P, hok, hval⟩ := hashToG2_total msg dst
+  obtain ⟨P, hok, hval⟩ := hashToG2_total msg dst hdst
   exact ⟨P, hok, hval, hashToG2_inSubgroup hok⟩
 
 end EthLib.Cryptography.Bls.HashToCurve

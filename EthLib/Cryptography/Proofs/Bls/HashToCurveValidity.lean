@@ -11,7 +11,9 @@ Source: RFC 9380 §8.8.2 and Appendix G.3.
 
 The endomorphisms and the cofactor clearing keep a point on the twist.
 
-So the hash to G2 succeeds on every input and returns a nonsingular point.
+So the hash to G2 succeeds on every nonempty tag and returns a nonsingular point.
+
+It rejects an empty tag, as RFC 9380 §3.1 requires.
 
 Subgroup membership is proved elsewhere.
 -/
@@ -176,31 +178,47 @@ theorem hashToG2_valid {msg dst : ByteArray} {P : G2}
   rw [hP]
   exact clearCofactor_valid hQ
 
-private theorem expandMessageXmd_256_ok (msg dst : ByteArray) :
+/-- The message expansion rejects an empty tag, which RFC 9380 §3.1 forbids. -/
+theorem expandMessageXmd_of_size_eq_zero (msg dst : ByteArray) (lenInBytes : Nat)
+    (hdst : dst.size = 0) :
+    expandMessageXmd msg dst lenInBytes = .error .expandMessageEmptyDst := by
+  unfold expandMessageXmd
+  simp only [hdst, ↓reduceIte]
+  rfl
+
+private theorem expandMessageXmd_256_ok (msg dst : ByteArray) (hdst : dst.size ≠ 0) :
     ∃ uniform, expandMessageXmd msg dst 256 = .ok uniform := by
   unfold expandMessageXmd
   dsimp only [bind, Except.bind, pure, Except.pure]
-  rw [ite_eq_right (by decide), ite_eq_right (by decide),
+  rw [ite_eq_right hdst, ite_eq_right (by decide), ite_eq_right (by decide),
     Std.Legacy.Range.forIn_eq_forIn_range']
   exact ⟨_, rfl⟩
 
-/-- The hash to the field succeeds on every message and tag, for two elements. -/
-theorem hashToFieldFp2_two_ok (msg dst : ByteArray) :
+/-- The hash to the field succeeds on every message and nonempty tag, for two elements. -/
+theorem hashToFieldFp2_two_ok (msg dst : ByteArray) (hdst : dst.size ≠ 0) :
     ∃ us : Vector Fp2 2, hashToFieldFp2 msg dst 2 = .ok us := by
-  obtain ⟨uniform, hunif⟩ := expandMessageXmd_256_ok msg dst
+  obtain ⟨uniform, hunif⟩ := expandMessageXmd_256_ok msg dst hdst
   unfold hashToFieldFp2
   dsimp only
   rw [hunif]
   dsimp only [bind, Except.bind, pure, Except.pure]
   exact ⟨_, rfl⟩
 
-/-- `hashToG2 msg dst` succeeds for all `msg` and `dst` and returns a `G2.Valid` point. -/
-theorem hashToG2_total (msg dst : ByteArray) :
+/-- The hash to `G2` succeeds on every message and nonempty tag, with a valid point. -/
+theorem hashToG2_total (msg dst : ByteArray) (hdst : dst.size ≠ 0) :
     ∃ P : G2, hashToG2 msg dst = .ok P ∧ G2.Valid P := by
-  obtain ⟨us, hus⟩ := hashToFieldFp2_two_ok msg dst
+  obtain ⟨us, hus⟩ := hashToFieldFp2_two_ok msg dst hdst
   refine ⟨_, ?_, clearCofactor_valid (G2.valid_add (simpleSwu_isoMapG2_valid us[0])
     (simpleSwu_isoMapG2_valid us[1]))⟩
   rw [hashToG2, hus, Base.ok_bind]
+  rfl
+
+/-- The hash to `G2` rejects an empty tag, which RFC 9380 §3.1 forbids. -/
+theorem hashToG2_of_size_eq_zero (msg dst : ByteArray) (hdst : dst.size = 0) :
+    (hashToG2 msg dst : Except BlsError G2) = .error .expandMessageEmptyDst := by
+  unfold hashToG2 hashToFieldFp2
+  dsimp only
+  rw [expandMessageXmd_of_size_eq_zero msg dst _ hdst]
   rfl
 
 end EthLib.Cryptography.Bls.HashToCurve

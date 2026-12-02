@@ -74,10 +74,10 @@ SHA-256 has `b_in_bytes = 32` and `s_in_bytes = 64`.
 
 A DST longer than 255 bytes is first shortened as §5.3.3 requires.
 
-The result is none where step 2 aborts. -/
+The result is none where step 2 aborts, and on an empty DST, which §3.1 forbids. -/
 def expandMessageXmd (msg dst : List UInt8) (lenInBytes : Nat) : Option (List UInt8) :=
   let ell := ⌈(lenInBytes : ℚ) / 32⌉₊
-  if 255 < ell ∨ 65535 < lenInBytes then none else
+  if dst = [] ∨ 255 < ell ∨ 65535 < lenInBytes then none else
     let dst := shortDst dst
     let dstPrime := dst ++ i2osp dst.length 1
     let msgPrime := i2osp 0 64 ++ msg ++ i2osp lenInBytes 2 ++ i2osp 0 1 ++ dstPrime
@@ -225,7 +225,7 @@ It holds for every message shorter than 2^61 - 323 bytes and every DST shorter t
 
 A DST longer than 255 bytes is shortened as §5.3.3 requires.
 
-The expansion fails exactly where step 2 aborts.
+The expansion fails exactly where step 2 aborts, and on an empty DST.
 -/
 theorem expandMessageXmd_eq_spec (msg dst : ByteArray) (lenInBytes : Nat)
     (hmsg : msg.size + 323 < 2 ^ 61) (hdst : dst.size + 17 < 2 ^ 61) :
@@ -235,13 +235,20 @@ theorem expandMessageXmd_eq_spec (msg dst : ByteArray) (lenInBytes : Nat)
     exact_mod_cast ceil_div_eq lenInBytes 32 (by decide)
   rw [Spec.expandMessageXmd, hceil]
   unfold expandMessageXmd
+  by_cases hempty : dst.size = 0
+  · have hnil : dst.data.toList = [] := List.eq_nil_of_length_eq_zero hempty
+    simp only [hempty, hnil, ↓reduceIte, true_or]
+    rfl
+  have hnil : dst.data.toList ≠ [] := fun h => hempty (by simpa using congrArg List.length h)
   by_cases hlen : 65535 < lenInBytes
-  · simp only [gt_iff_lt, hlen, ↓reduceIte, or_true]
+  · simp only [hempty, hnil, gt_iff_lt, hlen, ↓reduceIte, or_true]
     rfl
   by_cases hell : 255 < (lenInBytes + 32 - 1) / 32
-  · simp only [gt_iff_lt, hlen, hell, ↓reduceIte, true_or, Hash.Sha256.DIGEST_SIZE_BYTES]
+  · simp only [hempty, hnil, gt_iff_lt, hlen, hell, ↓reduceIte, true_or, or_true,
+      Hash.Sha256.DIGEST_SIZE_BYTES]
     rfl
-  simp only [gt_iff_lt, hlen, hell, ↓reduceIte, or_self, Hash.Sha256.DIGEST_SIZE_BYTES]
+  simp only [hempty, hnil, gt_iff_lt, hlen, hell, ↓reduceIte, or_self,
+    Hash.Sha256.DIGEST_SIZE_BYTES]
   obtain ⟨hD, hDsize⟩ := shortDst_toList dst hdst
   generalize (if 255 < dst.size then Hash.Sha256.hash (oversizeDstPrefix ++ dst) else dst) = D
     at hD hDsize ⊢

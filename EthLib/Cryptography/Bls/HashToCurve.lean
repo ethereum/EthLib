@@ -100,12 +100,18 @@ This function instead replaces such a tag by its hash, as [§5.3.3][long] specif
 
 It rejects the two other cases of step 2 with a typed error.
 
+It also rejects an empty tag, since [§3.1][tags] requires a tag of nonzero length.
+
 [xmd]: https://www.rfc-editor.org/rfc/rfc9380#section-5.3.1
 [long]: https://www.rfc-editor.org/rfc/rfc9380#section-5.3.3
+[tags]: https://www.rfc-editor.org/rfc/rfc9380#section-3.1
 -/
 def expandMessageXmd
     (msg : ByteArray) (dst : ByteArray) (lenInBytes : Nat)
     : Except BlsError ByteArray := do
+  -- §3.1, requirement 2: a tag has nonzero length.
+  if dst.size = 0 then
+    throw .expandMessageEmptyDst
   -- Step 1: `ell = ceil(len_in_bytes / b_in_bytes)`, with `b_in_bytes = 32` for SHA-256.
   let ell := (lenInBytes + Hash.Sha256.DIGEST_SIZE_BYTES - 1) / Hash.Sha256.DIGEST_SIZE_BYTES
   -- Step 2: abort if `len_in_bytes > 65535`, since step 5 writes it in two bytes.
@@ -180,8 +186,11 @@ Each element reads `m * L = 128` bytes of the expansion.
 
 Each step of the RFC is marked in the body by its number.
 
+It fails on an empty tag, which [§3.1][tags] forbids.
+
 [h2f]: https://www.rfc-editor.org/rfc/rfc9380#section-5.2
 [suite]: https://www.rfc-editor.org/rfc/rfc9380#section-8.8.2
+[tags]: https://www.rfc-editor.org/rfc/rfc9380#section-3.1
 -/
 def hashToFieldFp2
     (msg : ByteArray) (dst : ByteArray) (count : Nat)
@@ -525,8 +534,11 @@ The map to the curve is the simplified SWU map to `E'`, then the 3-isogeny to `E
 
 Each step of the RFC is marked in the body by its number.
 
+It fails on an empty tag, which [§3.1][tags] forbids.
+
 [h2c]: https://www.rfc-editor.org/rfc/rfc9380#section-3
 [ab0]: https://www.rfc-editor.org/rfc/rfc9380#section-6.6.3
+[tags]: https://www.rfc-editor.org/rfc/rfc9380#section-3.1
 -/
 def hashToG2 (msg : ByteArray) (dst : ByteArray) : Except BlsError (G2 F) := do
   -- Step 1: `u` is the pair of elements of `Fp2` that the hash to the field gives for `msg`.

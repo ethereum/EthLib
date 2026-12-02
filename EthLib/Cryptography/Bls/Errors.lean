@@ -52,6 +52,8 @@ inductive BlsError where
   | keyGenNoKey
   /-- HKDF rejected its input during key generation. -/
   | keyGenHkdf
+  /-- The message expansion got an empty domain separation tag. -/
+  | expandMessageEmptyDst
 
 /-- Human-readable description, used at the C-ABI boundary. -/
 def BlsError.message : BlsError → String
@@ -74,6 +76,7 @@ def BlsError.message : BlsError → String
   | .keyGenIkmTooShort size     => s!"input keying material too short: {size} bytes"
   | .keyGenNoKey                => "key generation found no key"
   | .keyGenHkdf                 => "HKDF failed in key generation"
+  | .expandMessageEmptyDst      => "expand_message_xmd empty DST"
 
 /-- The stable code of an error, one per constructor, for the C exports.
 
@@ -97,5 +100,6 @@ def BlsError.code : BlsError → UInt32
   | .keyGenIkmTooShort _          => 14
   | .keyGenNoKey                  => 15
   | .keyGenHkdf                   => 16
+  | .expandMessageEmptyDst        => 17
 
 end EthLib.Cryptography.Bls

@@ -1102,11 +1102,13 @@ This evidence tests the compiled code against the published value.
 `keyValidatePoint_eq_ok_iff` (`Proofs/Bls/KeyValidate.lean`) proves that key validation accepts exactly the encodings of the nonzero points of order `r` in G1.
 The G1 and G2 subgroup checks accept exactly the valid points that represent a multiple of the generator.
 Every output of the maps to G1 and G2 is a valid point of that subgroup (`Proofs/Bls/MapToCurve.lean`).
-`hashToG2_total_inSubgroup` (`Proofs/Bls/CofactorSubgroupLanding.lean`) proves that the hash to G2 succeeds on every input and returns a valid point of that subgroup.
+`hashToG2_total_inSubgroup` (`Proofs/Bls/CofactorSubgroupLanding.lean`) proves that the hash to G2 succeeds on every message and nonempty tag, and returns a valid point of that subgroup.
+`hashToG2_of_size_eq_zero` (`Proofs/Bls/HashToCurveValidity.lean`) proves that it rejects an empty tag, as RFC 9380 §3.1 requires.
 `toPoint_clearCofactor_eq_hEff` (`Proofs/Bls/CofactorEffective.lean`) proves that the cofactor clearing of RFC 9380 Appendix G.3 is the multiplication by the `h_eff` of §8.8.2, on every valid point of the twist.
 `hashToG2_eq_hEff_smul` proves that each output of the hash to G2 is `h_eff` times a valid point of the twist.
 `expandMessageXmd_eq_spec` (`Proofs/Bls/ExpandMessage.lean`) proves that the message expansion is `expand_message_xmd` of RFC 9380 §5.3.1 with the FIPS 180-4 model of SHA-256.
 It covers the shortened DST of §5.3.3.
+Like the code, the model rejects an empty DST, which §3.1 forbids.
 It assumes a message shorter than 2^61 - 323 bytes and a DST shorter than 2^61 - 17 bytes.
 `hashToFieldFp2_eq_spec` proves that the hash to `Fp2` is `hash_to_field` of §5.2 under the same bounds, with each coordinate read in `ZMod p`.
 `hashToG2_eq_affine` and `mapToG2_eq_affine` (`Proofs/Bls/HashToCurveAffine.lean`) prove that the maps to the curve in Jacobian coordinates give the points of the SSWU map of §6.6.2 and the isogeny of Appendix E.3 as written.

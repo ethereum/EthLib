@@ -217,35 +217,36 @@ theorem blsScheme_sound : blsScheme.Sound Scalar := by
 
 /-! ## EthLib's signing and verification -/
 
-/-- The point that the hash to `G2` gives a message under the tag `dst`. -/
-noncomputable def hashRepWith (dst msg : ByteArray) : G2 :=
-  (HashToCurve.hashToG2_total_inSubgroup msg dst).choose
+/-- The point that the hash to `G2` gives a message under the nonempty tag `dst`. -/
+noncomputable def hashRepWith (dst : ByteArray) (hdst : dst.size ≠ 0) (msg : ByteArray) : G2 :=
+  (HashToCurve.hashToG2_total_inSubgroup msg dst hdst).choose
 
-/-- The hash to `G2` never fails, and its point is valid and in the subgroup. -/
-theorem hashRepWith_spec (dst msg : ByteArray) :
-    HashToCurve.hashToG2 msg dst = .ok (hashRepWith dst msg) ∧ G2.Valid (hashRepWith dst msg) ∧
-      G2.inSubgroup (hashRepWith dst msg) = true :=
-  (HashToCurve.hashToG2_total_inSubgroup msg dst).choose_spec
+/-- Under a nonempty tag, the hash to `G2` never fails, with a valid point of the subgroup. -/
+theorem hashRepWith_spec (dst : ByteArray) (hdst : dst.size ≠ 0) (msg : ByteArray) :
+    HashToCurve.hashToG2 msg dst = .ok (hashRepWith dst hdst msg) ∧
+      G2.Valid (hashRepWith dst hdst msg) ∧ G2.inSubgroup (hashRepWith dst hdst msg) = true :=
+  (HashToCurve.hashToG2_total_inSubgroup msg dst hdst).choose_spec
 
-/-- The hash to `G2` of a message under the tag `dst`, as a multiple of `g2`. -/
-noncomputable def hashPointWith (dst msg : ByteArray) : G2Sub :=
-  ⟨G2.toPoint (hashRepWith dst msg),
-    G2Sub.toPoint_mem_of_inSubgroup (hashRepWith_spec dst msg).2.1
-      (hashRepWith_spec dst msg).2.2⟩
+/-- The hash to `G2` of a message under the nonempty tag `dst`, as a multiple of `g2`. -/
+noncomputable def hashPointWith (dst : ByteArray) (hdst : dst.size ≠ 0) (msg : ByteArray) :
+    G2Sub :=
+  ⟨G2.toPoint (hashRepWith dst hdst msg),
+    G2Sub.toPoint_mem_of_inSubgroup (hashRepWith_spec dst hdst msg).2.1
+      (hashRepWith_spec dst hdst msg).2.2⟩
 
 /-- The point that the hash to `G2` gives a message under the message tag. -/
-noncomputable def hashRep (msg : ByteArray) : G2 := hashRepWith DST msg
+noncomputable def hashRep (msg : ByteArray) : G2 := hashRepWith DST DST_size_ne_zero msg
 
 /-- The hash to `G2` never fails, and its point is valid and in the subgroup. -/
 theorem hashRep_spec (msg : ByteArray) :
     HashToCurve.hashToG2 msg DST = .ok (hashRep msg) ∧ G2.Valid (hashRep msg) ∧
       G2.inSubgroup (hashRep msg) = true :=
-  hashRepWith_spec DST msg
+  hashRepWith_spec DST DST_size_ne_zero msg
 
 /-- The hash to `G2` of a message under the message tag, as a multiple of `g2`.
 
 It is the hash `H` of the scheme. -/
-noncomputable def hashPoint (msg : ByteArray) : G2Sub := hashPointWith DST msg
+noncomputable def hashPoint (msg : ByteArray) : G2Sub := hashPointWith DST DST_size_ne_zero msg
 
 /-- EthLib's public key of `sk` compresses a point of the group element `sk • g1`. -/
 theorem toPoint_skToPk (sk : SecretKey) :
@@ -564,9 +565,9 @@ theorem two_pairs_congr {P P' : G1} {R R' Q Q' : G2}
 
 No pairing law is needed: the pairing check depends only on valid group elements.
 -/
-theorem byteVerify_hashPointWith (dst pk msg sig : ByteArray) :
-    byteVerify pk sig (hashPointWith dst msg) = coreVerify pk msg sig dst := by
-  obtain ⟨hQ, hv, -⟩ := hashRepWith_spec dst msg
+theorem byteVerify_hashPointWith (dst : ByteArray) (hdst : dst.size ≠ 0) (pk msg sig : ByteArray) :
+    byteVerify pk sig (hashPointWith dst hdst msg) = coreVerify pk msg sig dst := by
+  obtain ⟨hQ, hv, -⟩ := hashRepWith_spec dst hdst msg
   unfold byteVerify coreVerify
   rw [hQ]
   cases hw : exactBytes? 96 sig with
@@ -587,13 +588,13 @@ theorem byteVerify_hashPointWith (dst pk msg sig : ByteArray) :
       have hPv := (G1.keyValidatePoint_eq_ok_iff.mp hp).2.1
       have hRv := G2.valid_of_uncompress hu
       exact two_pairs_congr hPv hPv rfl hRv hRv rfl
-        (G2Sub.represents_rep (hashPointWith dst msg)).1 hv
-        (G2Sub.toPoint_rep (hashPointWith dst msg))
+        (G2Sub.represents_rep (hashPointWith dst hdst msg)).1 hv
+        (G2Sub.toPoint_rep (hashPointWith dst hdst msg))
 
 /-- Replacing the random oracle with EthLib's hash gives EthLib's verification. -/
 theorem byteVerify_hashPoint (pk : BLSPubkey) (msg : ByteArray) (sig : BLSSignature) :
     byteVerify (packBytes pk.bytes) (packBytes sig) (hashPoint msg) = verify pk msg sig :=
-  byteVerify_hashPointWith DST (packBytes pk.bytes) msg (packBytes sig)
+  byteVerify_hashPointWith DST DST_size_ne_zero (packBytes pk.bytes) msg (packBytes sig)
 
 /-- The byte game for the secret scalar `a`.
 
