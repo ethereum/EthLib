@@ -796,15 +796,9 @@ private theorem queueConsolidation_facts {fork : Fork} {s t : BeaconState preset
   obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
   have called := run.churned
   -- The churn call opens no earlier than the first exit epoch, after the current one.
-  obtain ⟨first, firstOk⟩ : ∃ first,
-      computeActivationExitEpoch preset (getCurrentEpoch s) = .ok first := by
-    have opened := called
-    simp only [computeConsolidationEpochAndUpdateChurn, bind_ok_iff, liftArith,
-      mapError_ok_iff] at opened
-    obtain ⟨first, firstOk, -⟩ := opened
-    exact ⟨first, firstOk⟩
-  have firstLe := (computeConsolidationEpochAndUpdateChurn_first firstOk called).1
-  have firstNat := (computeActivationExitEpoch_ok_iff.mp firstOk).2
+  obtain ⟨churnRun, -⟩ := computeConsolidationEpochAndUpdateChurn_steps called
+  have firstLe := (computeConsolidationEpochAndUpdateChurn_first churnRun.firstEpochOk called).1
+  have firstNat := (computeActivationExitEpoch_ok_iff.mp churnRun.firstEpochOk).2
   have withdrawableNat := (Uint64.addChecked_ok_iff.mp run.withdrawalOk).2
   obtain ⟨_, validators, _⟩ := computeConsolidationEpochAndUpdateChurn_earliest called
   obtain ⟨inside, written⟩ := setValidator_ok run.writtenOk

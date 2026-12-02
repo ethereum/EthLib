@@ -266,9 +266,8 @@ theorem exitQueue_eq {config : Config} {state after : BeaconState preset fork}
       after = { state with exitBalanceToConsume := left, earliestExitEpoch := earliest } := by
   unfold exitQueue at computed
   split at computed
-  · simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq, Prod.mk.injEq] at computed
-    obtain ⟨_, _, _, _, _, _, rfl, _⟩ := computed
+  · -- The result is a pair, so the equation is taken apart by its components.
+    obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps computed
     exact ⟨_, _, rfl⟩
   · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at computed
     obtain ⟨_, _, rfl, _⟩ := computed
@@ -767,9 +766,7 @@ theorem exitQueue_payments {config : Config} {state after : BeaconState preset f
     after.builderPendingPayments = state.builderPendingPayments := by
   unfold exitQueue at computed
   split at computed
-  · simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, liftArith, mapError_ok_iff, pure,
-      Except.pure, Except.ok.injEq, Prod.mk.injEq] at computed
-    obtain ⟨_, _, _, _, _, _, rfl, _⟩ := computed
+  · obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps computed
     rfl
   · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at computed
     obtain ⟨_, _, rfl, _⟩ := computed

@@ -475,10 +475,8 @@ private theorem still_requestPartialWithdrawal {electra : .pectra ≤ fork}
     rcases inside with old | rfl
     · -- The churn keeps the queue of partial withdrawals.
       have queue : churnedState.pendingPartialWithdrawals = state.pendingPartialWithdrawals := by
-        simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-          Except.ok.injEq] at churned
-        obtain ⟨_, _, _, _, _, _, churned⟩ := churned
-        cases churned
+        -- The result is a pair, so the equation is taken apart by its components.
+        obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
         rfl
       rw [queue] at old
       exact quiet electra member old

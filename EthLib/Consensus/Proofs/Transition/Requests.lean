@@ -483,11 +483,9 @@ theorem queueConsolidation_steps {electra : .pectra ≤ fork} {sourceIndex : Val
   obtain ⟨⟨_, epoch⟩, churned, withdrawal, added, written, set, pending, appended, rfl⟩ :=
     computed
   have call := churned
-  simp only [computeConsolidationEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at churned
-  obtain ⟨_, _, _, _, ⟨_, rest⟩, _, churned⟩ := churned
-  cases churned
-  exact ⟨⟨_, withdrawal, rest, written, pending, call, added, set, appended⟩, rfl⟩
+  -- The result is a pair, so the equation is taken apart by its components.
+  obtain ⟨churnRun, ⟨⟩⟩ := computeConsolidationEpochAndUpdateChurn_steps churned
+  exact ⟨⟨_, withdrawal, churnRun.left, written, pending, call, added, set, appended⟩, rfl⟩
 
 /-- Queueing a consolidation keeps the size of the registry and every balance. -/
 private theorem queueConsolidation_kept {electra : .pectra ≤ fork} {sourceIndex : ValidatorIndex}
@@ -775,10 +773,7 @@ theorem requestPartialWithdrawal_kept {fork : Fork} {s t : BeaconState preset fo
   split at ok
   · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at ok
     obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := ok
-    simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at churned
-    obtain ⟨_, _, _, _, _, _, final⟩ := churned
-    cases final
+    obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
     exact ⟨rfl, rfl, rfl, rfl⟩
   · cases ok
     exact ⟨rfl, rfl, rfl, rfl⟩

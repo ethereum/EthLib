@@ -273,20 +273,15 @@ private theorem fixed_exitChurn {s t : BeaconState preset fork} {electra : .pect
     {balance : Gwei} {epoch : Epoch}
     (ok : computeExitEpochAndUpdateChurn config s electra balance = .ok (t, epoch)) :
     Fixed s t := by
-  simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, ok⟩ := ok
-  cases ok
+  -- The result is a pair, so the equation is taken apart by its components.
+  obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps ok
   exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem fixed_consolidationChurn {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} {balance : Gwei} {epoch : Epoch}
     (ok : computeConsolidationEpochAndUpdateChurn config s electra balance = .ok (t, epoch)) :
     Fixed s t := by
-  simp only [computeConsolidationEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, ok⟩ := ok
-  cases ok
+  obtain ⟨_, ⟨⟩⟩ := computeConsolidationEpochAndUpdateChurn_steps ok
   exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem fixed_partialWithdrawal {s t : BeaconState preset fork}

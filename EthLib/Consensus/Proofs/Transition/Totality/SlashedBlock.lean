@@ -73,20 +73,15 @@ private theorem same_exitChurn {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} {balance : Gwei} {epoch : Epoch}
     (ok : computeExitEpochAndUpdateChurn config s electra balance = .ok (t, epoch)) :
     t.slashings = s.slashings := by
-  simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, ok⟩ := ok
-  cases ok
+  -- The result is a pair, so the equation is taken apart by its components.
+  obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps ok
   rfl
 
 private theorem same_consolidationChurn {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} {balance : Gwei} {epoch : Epoch}
     (ok : computeConsolidationEpochAndUpdateChurn config s electra balance = .ok (t, epoch)) :
     t.slashings = s.slashings := by
-  simp only [computeConsolidationEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, ok⟩ := ok
-  cases ok
+  obtain ⟨_, ⟨⟩⟩ := computeConsolidationEpochAndUpdateChurn_steps ok
   rfl
 
 private theorem same_partialWithdrawal {s t : BeaconState preset fork}

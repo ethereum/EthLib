@@ -620,11 +620,10 @@ private theorem exitQueueCall_of_computed {fork : Fork} {s t : BeaconState prese
       call.left = t.exitBalanceToConsume electra ∧
       exitChurnLimit config s = .ok call.rate ∧
       computeActivationExitEpoch preset (getCurrentEpoch s) = .ok call.first := by
-  simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, liftArith,
-    mapError_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at ok
-  obtain ⟨first, firstOk, rate, rateOk, ⟨placed, left⟩, queued, rfl, rfl⟩ := ok
-  exact ⟨⟨_, _, first, rate, amount, placed, left, queued⟩,
-    rfl, rfl, rfl, rfl, rfl, rateOk, firstOk⟩
+  -- The result is a pair, so the equation is taken apart by its components.
+  obtain ⟨run, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps ok
+  exact ⟨⟨_, _, run.firstEpoch, run.perEpochChurn, amount, run.epoch, run.left, run.placed⟩,
+    rfl, rfl, rfl, rfl, rfl, run.perEpochChurnOk, run.firstEpochOk⟩
 
 /-- A consolidation scheduling operation supplies its exact balance-queue call. -/
 private theorem consolidationQueueCall_of_computed {fork : Fork} {s t : BeaconState preset fork}
@@ -637,11 +636,9 @@ private theorem consolidationQueueCall_of_computed {fork : Fork} {s t : BeaconSt
       call.left = t.consolidationBalanceToConsume electra ∧
       getConsolidationChurnLimit config s = .ok call.rate ∧
       computeActivationExitEpoch preset (getCurrentEpoch s) = .ok call.first := by
-  simp only [computeConsolidationEpochAndUpdateChurn, bind_ok_iff, liftArith,
-    mapError_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at ok
-  obtain ⟨first, firstOk, rate, rateOk, ⟨placed, left⟩, queued, rfl, rfl⟩ := ok
-  exact ⟨⟨_, _, first, rate, amount, placed, left, queued⟩,
-    rfl, rfl, rfl, rfl, rfl, rateOk, firstOk⟩
+  obtain ⟨run, ⟨⟩⟩ := computeConsolidationEpochAndUpdateChurn_steps ok
+  exact ⟨⟨_, _, run.firstEpoch, run.perEpochChurn, amount, run.epoch, run.left, run.placed⟩,
+    rfl, rfl, rfl, rfl, rfl, run.perEpochChurnOk, run.firstEpochOk⟩
 
 /-- An initiated exit spends its old effective balance and retains the assigned queue epoch. -/
 private theorem initiateExit_call {fork : Fork} {s t : BeaconState preset fork}
@@ -744,9 +741,7 @@ private theorem partialWithdrawal_call {fork : Fork} {s t : BeaconState preset f
     obtain ⟨queuedEpoch, registry, _⟩ := computeExitEpochAndUpdateChurn_earliest called
     -- The churn call changes only the exit queue, so the request appends to the old queue.
     have queue : queued.pendingPartialWithdrawals = s.pendingPartialWithdrawals := by
-      simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, liftArith, mapError_ok_iff, pure,
-        Except.pure, Except.ok.injEq, Prod.mk.injEq] at called
-      obtain ⟨_, _, _, _, _, _, rfl, -⟩ := called
+      obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps called
       rfl
     have sum := (Uint64.addChecked_ok_iff.mp (mapError_ok_iff.mp delayed)).2
     refine ⟨registry, .inr ⟨call, earliest, available, placed.trans queuedEpoch.symm,
@@ -1147,9 +1142,7 @@ private theorem exitUpdate_consolidationFrame {fork : Fork} {s t : BeaconState p
     (electra : .pectra ≤ fork) {amount : Gwei} {epoch : Epoch}
     (ok : computeExitEpochAndUpdateChurn config s electra amount = .ok (t, epoch)) :
     (departureQueues electra t).2.2 = (departureQueues electra s).2.2 := by
-  simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq, Prod.mk.injEq] at ok
-  obtain ⟨_, _, _, _, ⟨_, _⟩, _, rfl, _⟩ := ok
+  obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps ok
   rfl
 
 private theorem initiateExit_consolidationFrame {fork : Fork} {s t : BeaconState preset fork}

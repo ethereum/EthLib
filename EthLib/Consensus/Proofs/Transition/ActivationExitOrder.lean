@@ -463,18 +463,14 @@ private theorem queueConsolidation {electra : .pectra ≤ fork}
       earliestConsolidationEpoch := fun _ => run.epoch }) rfl).trans <|
     (setValidator (config := config) (old := source)
       (getValidator_eq_ok_iff.mpr (by simpa using found)) run.writtenOk (fun _ => by
-      cases first : computeActivationExitEpoch preset (getCurrentEpoch state) with
-      | error =>
-        simp [computeConsolidationEpochAndUpdateChurn, first, liftArith, Except.mapError,
-          bind, Except.bind] at churn
-      | ok firstEpoch =>
-        have early := UInt64.le_iff_toNat_le.mp
-          (computeConsolidationEpochAndUpdateChurn_first first churn).1
-        have eq := (computeActivationExitEpoch_ok_iff.mp first).2
-        have bound := UInt64.le_iff_toNat_le.mp assigned
-        change source.activationEpoch.toNat ≤ UInt64.toNat _
-        dsimp only at *
-        omega)
+      obtain ⟨churnRun, -⟩ := computeConsolidationEpochAndUpdateChurn_steps churn
+      have early := UInt64.le_iff_toNat_le.mp
+        (computeConsolidationEpochAndUpdateChurn_first churnRun.firstEpochOk churn).1
+      have eq := (computeActivationExitEpoch_ok_iff.mp churnRun.firstEpochOk).2
+      have bound := UInt64.le_iff_toNat_le.mp assigned
+      change source.activationEpoch.toNat ≤ UInt64.toNat _
+      dsimp only at *
+      omega)
       -- The source's new exit waits exactly the withdrawal delay.
       (fun _ _ => by
         have sum := (Uint64.addChecked_ok_iff.mp run.withdrawalOk).2
@@ -482,19 +478,15 @@ private theorem queueConsolidation {electra : .pectra ≤ fork}
         omega)
       -- The source's new exit is beyond the seed lookahead of the current epoch.
       (fun _ _ => by
-        cases first : computeActivationExitEpoch preset (getCurrentEpoch state) with
-        | error =>
-          simp [computeConsolidationEpochAndUpdateChurn, first, liftArith, Except.mapError,
-            bind, Except.bind] at churn
-        | ok firstEpoch =>
-          have early := UInt64.le_iff_toNat_le.mp
-            (computeConsolidationEpochAndUpdateChurn_first first churn).1
-          have eq := (computeActivationExitEpoch_ok_iff.mp first).2
-          have bound := UInt64.le_iff_toNat_le.mp assigned
-          change source.activationEpoch.toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤
-            UInt64.toNat _
-          dsimp only at *
-          omega)
+        obtain ⟨churnRun, -⟩ := computeConsolidationEpochAndUpdateChurn_steps churn
+        have early := UInt64.le_iff_toNat_le.mp
+          (computeConsolidationEpochAndUpdateChurn_first churnRun.firstEpochOk churn).1
+        have eq := (computeActivationExitEpoch_ok_iff.mp churnRun.firstEpochOk).2
+        have bound := UInt64.le_iff_toNat_le.mp assigned
+        change source.activationEpoch.toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤
+          UInt64.toNat _
+        dsimp only at *
+        omega)
       (fun held => held)
       -- The source's new exit leaves the withdrawable epoch exactly the delay after it.
       (fun _ => by

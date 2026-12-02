@@ -448,21 +448,18 @@ private theorem exitChurn_bound (rates : Rates preset config) {a b : BeaconState
         exitBalanceToConsume := fun _ => left, earliestExitEpoch := fun _ => epoch } ∧
       epoch.toNat ≤ r + (amount.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + 1) ∧
       left.toNat ≤ max (start.exitBalanceToConsume electra).toNat (exitChurnCeiling config a) := by
-  simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, liftArith, mapError_ok_iff, pure,
-    Except.pure, Except.ok.injEq] at computed
-  obtain ⟨first, firstOk, churn, churnOk, ⟨queued, left⟩, queueOk, final⟩ := computed
-  simp only [Prod.mk.injEq] at final
-  obtain ⟨rfl, rfl⟩ := final
-  have firstLe := (computeActivationExitEpoch_ok_iff.mp firstOk).2
+  -- The result is a pair, so the equation is taken apart by its components.
+  obtain ⟨run, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps computed
+  have firstLe := (computeActivationExitEpoch_ok_iff.mp run.firstEpochOk).2
   have opens := holds.opens
   obtain ⟨lower, upper⟩ :=
-    exitChurnLimit_bounds rates.increment rates.minimum rates.maximum churnOk
+    exitChurnLimit_bounds rates.increment rates.minimum rates.maximum run.perEpochChurnOk
   have positive : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat :=
     UInt64.lt_iff_toNat_lt.mp rates.increment
-  obtain ⟨epochLe, leftLe⟩ := churnQueue_bound queueOk positive lower (holds.exitQueue electra)
-    (by omega)
+  obtain ⟨epochLe, leftLe⟩ := churnQueue_bound run.placed positive lower
+    (holds.exitQueue electra) (by omega)
   have carried := holds.churn electra
-  exact ⟨left, rfl, epochLe, by omega⟩
+  exact ⟨run.left, rfl, epochLe, by omega⟩
 
 /-- The latest exit epoch that is set stays within a bound that covers its start and each one. -/
 private theorem foldl_latest_le {r : Nat} :
@@ -710,26 +707,19 @@ private theorem consolidationChurn_bound (increment : 0 < preset.EFFECTIVE_BALAN
     (above : preset.MIN_ACTIVATION_BALANCE < churn)
     (computed :
       computeConsolidationEpochAndUpdateChurn config a electra amount = .ok (b, epoch)) :
-    ∃ left, b = { a with
-        consolidationBalanceToConsume := fun _ => left,
-        earliestConsolidationEpoch := fun _ => epoch } ∧
-      epoch.toNat ≤ r + (amount.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + 1) := by
-  simp only [computeConsolidationEpochAndUpdateChurn, bind_ok_iff, liftArith, mapError_ok_iff,
-    pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨first, firstOk, used, usedOk, ⟨queued, left⟩, queueOk, final⟩ := computed
-  simp only [Prod.mk.injEq] at final
-  obtain ⟨rfl, rfl⟩ := final
-  obtain rfl : used = churn := Except.ok.inj (usedOk.symm.trans churnOk)
-  have firstLe := (computeActivationExitEpoch_ok_iff.mp firstOk).2
+    epoch.toNat ≤ r + (amount.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + 1) := by
+  obtain ⟨run, ⟨⟩⟩ := computeConsolidationEpochAndUpdateChurn_steps computed
+  -- The churn of the run is the one given.
+  have used : run.perEpochChurn = churn := Except.ok.inj (run.perEpochChurnOk.symm.trans churnOk)
+  have firstLe := (computeActivationExitEpoch_ok_iff.mp run.firstEpochOk).2
   have positive : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat :=
     UInt64.lt_iff_toNat_lt.mp increment
-  have lower : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ used.toNat := by
+  have lower : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ run.perEpochChurn.toNat := by
     have := UInt64.le_iff_toNat_le.mp activation
     have := UInt64.lt_iff_toNat_lt.mp above
+    rw [used]
     omega
-  obtain ⟨epochLe, -⟩ := churnQueue_bound queueOk positive lower
-    queue (by omega)
-  exact ⟨left, rfl, epochLe⟩
+  exact (churnQueue_bound run.placed positive lower queue (by omega)).1
 
 /-- A consolidation that is accepted exits its source, which pays for the move of the queue. -/
 private theorem moves_queueConsolidation (rates : Rates preset config)
@@ -744,7 +734,7 @@ private theorem moves_queueConsolidation (rates : Rates preset config)
   obtain ⟨run, rfl⟩ := queueConsolidation_steps computed
   have fits := (Uint64.addChecked_ok_iff.mp run.withdrawalOk).1
   intro r u holds
-  obtain ⟨-, -, epochLe⟩ := consolidationChurn_bound rates.increment rates.activation
+  have epochLe := consolidationChurn_bound rates.increment rates.activation
     holds.opens (holds.consolidationQueue _) churnOk above run.churned
   have set := run.writtenOk
   rw [setValidator_eq_setValidatorAt] at set

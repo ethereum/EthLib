@@ -1985,10 +1985,8 @@ private theorem QuietStep.withdrawalRequest {fork : Fork} {electra : .pectra ≤
     split at paid
     · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at paid
       obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := paid
-      simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at churned
-      obtain ⟨_, _, _, _, _, _, final⟩ := churned
-      cases final
+      -- The result is a pair, so the equation is taken apart by its components.
+      obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
       exact ⟨.of_validators rfl rfl ordered, rfl, rfl, rfl, rfl, id⟩
     · cases paid
       exact .refl ordered

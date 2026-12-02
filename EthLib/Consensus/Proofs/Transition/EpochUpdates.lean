@@ -397,9 +397,8 @@ theorem initiateValidatorExit_activationEpochs {config : Config} {index : Valida
   have same : queued.validators = state.validators ∧ queued.slot = state.slot := by
     unfold exitQueue at queue
     split at queue
-    · simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-        Except.ok.injEq, Prod.mk.injEq] at queue
-      obtain ⟨_, _, _, _, _, _, rfl, _⟩ := queue
+    · -- The result is a pair, so the equation is taken apart by its components.
+      obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps queue
       exact ⟨rfl, rfl⟩
     · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at queue
       obtain ⟨_, _, rfl, _⟩ := queue

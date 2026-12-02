@@ -57,15 +57,15 @@ private theorem exitReservations_queue {config : Config} {electra : .pectra ≤ 
       exitChurnLimit config s = .ok churn) ?_ ⟨firstOk, churnOk⟩ computed
   intro before amount later ready stepped
   obtain ⟨⟨reserved, epoch⟩, reserveOk, rfl⟩ := map_ok_iff.mp stepped
-  simp only [computeExitEpochAndUpdateChurn, ready.1, ready.2, bind_ok_iff, liftArith,
-    mapError_ok_iff, pure, Except.pure, Except.ok.injEq, exists_eq_left'] at reserveOk
-  obtain ⟨⟨queued, left⟩, queueOk, final⟩ := reserveOk
-  simp only [Prod.mk.injEq] at final
-  obtain ⟨rfl, rfl⟩ := final
+  -- The result is a pair, so the equation is taken apart by its components.
+  obtain ⟨run, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps reserveOk
+  -- The run reads the first epoch and the churn of the state before, which are the ones given.
+  have firstSame := Except.ok.inj (ready.1.symm.trans run.firstEpochOk)
+  have churnSame := Except.ok.inj (ready.2.symm.trans run.perEpochChurnOk)
   -- The update keeps the slot and the validators of the state.
   --
   -- So the first permitted epoch and the churn stay fixed.
-  exact ⟨ready, queueOk⟩
+  exact ⟨ready, by rw [firstSame, churnSame]; exact run.placed⟩
 
 /-- Exit reservations spend their sum, with one full churn for each later epoch of the queue.
 
@@ -122,15 +122,14 @@ private theorem consolidationReservations_queue {config : Config} {electra : .pe
       getConsolidationChurnLimit config s = .ok churn) ?_ ⟨firstOk, churnOk⟩ computed
   intro before amount later ready stepped
   obtain ⟨⟨reserved, epoch⟩, reserveOk, rfl⟩ := map_ok_iff.mp stepped
-  simp only [computeConsolidationEpochAndUpdateChurn, ready.1, ready.2, bind_ok_iff,
-    liftArith, mapError_ok_iff, pure, Except.pure, Except.ok.injEq, exists_eq_left'] at reserveOk
-  obtain ⟨⟨queued, left⟩, queueOk, final⟩ := reserveOk
-  simp only [Prod.mk.injEq] at final
-  obtain ⟨rfl, rfl⟩ := final
+  obtain ⟨run, ⟨⟩⟩ := computeConsolidationEpochAndUpdateChurn_steps reserveOk
+  -- The run reads the first epoch and the churn of the state before, which are the ones given.
+  have firstSame := Except.ok.inj (ready.1.symm.trans run.firstEpochOk)
+  have churnSame := Except.ok.inj (ready.2.symm.trans run.perEpochChurnOk)
   -- The update keeps the slot and the validators of the state.
   --
   -- So the first permitted epoch and the churn stay fixed.
-  exact ⟨ready, queueOk⟩
+  exact ⟨ready, by rw [firstSame, churnSame]; exact run.placed⟩
 
 /-- Consolidation reservations spend their sum, with one full churn per later queue epoch.
 

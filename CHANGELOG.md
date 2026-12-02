@@ -1578,6 +1578,22 @@ Not yet released.
   These counts leave out `processBlockExecution_of`, which broke in each experiment and is now removed.
   No other existing statement changes.
 
+- In Lean, `Consensus/Proofs/Churn.lean` states the churn rules of exits and of consolidations over two named runs ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  `computeExitEpochAndUpdateChurn_steps` states that a successful exit returns `run.result` for a run `ExitChurnRun`.
+  The run holds the first epoch of the exit and the churn of exits of one epoch, each with its fact.
+  It also holds the epoch and the churn left that the queue gives, with the fact of the queue.
+  `ExitChurnRun.result` is the state with the churn left and the earliest exit epoch written, and the epoch of the exit.
+  `computeExitEpochAndUpdateChurn_eq_result` states the converse, that each such run is the result of a successful exit.
+  `ConsolidationChurnRun` and `ConsolidationChurnRun.result` do the same for a consolidation, and `computeConsolidationEpochAndUpdateChurn_steps` states only the forward direction.
+  The 52 proofs that read the bodies of the two rules now cite these theorems.
+  Of these, 46 sit outside `Consensus/Proofs/Churn.lean` and `Consensus/Proofs/ChurnReservations.lean`.
+  In an experiment, a fork adds at the start of the exit rule a Heze step, as its own function, that returns the state.
+  The build failed in 31 proofs outside those files, and now fails in none.
+  In a second experiment, the step sets the churn of consolidations left over to zero, and can fail.
+  With it, the build failed in 31 proofs and now fails in 5.
+  Each of the 5 states that the exit keeps that churn, or states the full result of the exit.
+  No public statement changes.
+
 ### Changes that break callers
 
 - In Lean, `processBlsToExecutionChange_ok` (`Consensus/Proofs/Transition/Withdrawals.lean`) now states the result of a change of BLS credentials as `run.result`, for some `run : BlsToExecutionChangeRun config checks state signed`.

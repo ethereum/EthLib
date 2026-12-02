@@ -2818,19 +2818,16 @@ private theorem CapStep.consolidate {f : Fork} {s t : BeaconState preset f}
   have read : getValidator churned sourceIndex = .ok source := by
     rw [getValidator, validators, found]
   have partials : churned.pendingPartialWithdrawals = s.pendingPartialWithdrawals := by
-    simp only [computeConsolidationEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at churn
-    obtain ⟨_, _, _, _, _, _, rest⟩ := churn
-    cases rest; rfl
+    -- The result is a pair, so the equation is taken apart by its components.
+    obtain ⟨_, ⟨⟩⟩ := computeConsolidationEpochAndUpdateChurn_steps churn
+    rfl
   have charge : ∀ candidate i, preKeyCharge candidate
       { marked with pendingConsolidations := fun _ => pending } i ≤ preKeyCharge candidate s i := by
     intro candidate i
     have step := preKeyCharge_setAssigned candidate read set sourceAssigned sourceAssigned i
     have balances : churned.balances = s.balances := by
-      simp only [computeConsolidationEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at churn
-      obtain ⟨_, _, _, _, _, _, rest⟩ := churn
-      cases rest; rfl
+      obtain ⟨_, ⟨⟩⟩ := computeConsolidationEpochAndUpdateChurn_steps churn
+      rfl
     simpa only [preKeyCharge, validators, balances] using Nat.le_of_eq step
   have forward : getCurrentEpoch s ≤ getCurrentEpoch churned := by
     rw [getCurrentEpoch, getCurrentEpoch,
@@ -2846,10 +2843,8 @@ private theorem CapStep.consolidate {f : Fork} {s t : BeaconState preset f}
   case scheduled =>
     intro held
     have balances : churned.balances = s.balances := by
-      simp only [computeConsolidationEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at churn
-      obtain ⟨_, _, _, _, _, _, rest⟩ := churn
-      cases rest; rfl
+      obtain ⟨_, ⟨⟩⟩ := computeConsolidationEpochAndUpdateChurn_steps churn
+      rfl
     have middle := held.transfer forward (congrArg (·.data) validators)
       (fun _ _ b _ _ _ located low => ⟨b, by rw [balances]; exact located, low⟩)
     have setAt := set
@@ -2861,10 +2856,8 @@ private theorem CapStep.consolidate {f : Fork} {s t : BeaconState preset f}
   case funded =>
     intro held
     have balances : churned.balances = s.balances := by
-      simp only [computeConsolidationEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at churn
-      obtain ⟨_, _, _, _, _, _, rest⟩ := churn
-      cases rest; rfl
+      obtain ⟨_, ⟨⟩⟩ := computeConsolidationEpochAndUpdateChurn_steps churn
+      rfl
     have middle := held.transfer (congrArg (·.data) validators)
       (fun _ _ b _ _ located low => ⟨b, by rw [balances]; exact located, low⟩)
     have setAt := set
@@ -2876,15 +2869,11 @@ private theorem CapStep.consolidate {f : Fork} {s t : BeaconState preset f}
     exact retained.transfer rfl (fun _ _ b _ _ located low => ⟨b, located, low⟩)
   case cap =>
     have cache : churned.proposerLookahead = s.proposerLookahead := by
-      simp only [computeConsolidationEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at churn
-      obtain ⟨_, _, _, _, _, _, rest⟩ := churn
-      cases rest; rfl
+      obtain ⟨_, ⟨⟩⟩ := computeConsolidationEpochAndUpdateChurn_steps churn
+      rfl
     have queue : churned.pendingConsolidations = s.pendingConsolidations := by
-      simp only [computeConsolidationEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at churn
-      obtain ⟨_, _, _, _, _, _, rest⟩ := churn
-      cases rest; rfl
+      obtain ⟨_, ⟨⟩⟩ := computeConsolidationEpochAndUpdateChurn_steps churn
+      rfl
     have first := (CapStepR.data (config := config) (by rw [validators])
       (frame_computeConsolidationEpochAndUpdateChurn churn).slot cache
       (fun fwd _ held => held.transfer (.of_data (congrArg (·.data) validators)) fwd
@@ -2898,12 +2887,9 @@ private theorem CapStep.consolidate {f : Fork} {s t : BeaconState preset f}
               (frame_computeConsolidationEpochAndUpdateChurn churn).slot]
           have bound := UInt64.le_iff_toNat_le.mp assigned
           rw [sourceEpoch, far] at bound
-          have first := churn
-          simp only [computeConsolidationEpochAndUpdateChurn, bind_ok_iff] at first
-          obtain ⟨firstEpoch, first, _⟩ := first
-          have checked := computeActivationExitEpoch_ok_iff.mp (by
-            simpa only [liftArith, mapError_ok_iff] using first)
-          have limit := firstEpoch.toNat_lt
+          obtain ⟨run, -⟩ := computeConsolidationEpochAndUpdateChurn_steps churn
+          have checked := computeActivationExitEpoch_ok_iff.mp run.firstEpochOk
+          have limit := run.firstEpoch.toNat_lt
           change 18446744073709551615 ≤ _ at bound
           omega)
         (frozen := fun assigned => False.elim (assigned far)))
@@ -2982,15 +2968,11 @@ private theorem CapStep.partialWithdrawal {f : Fork} {s t : BeaconState preset f
     obtain ⟨⟨middle, _⟩, churned, _, _, pending, appended, rfl⟩ := ok
     have validators := (computeExitEpochAndUpdateChurn_earliest churned).2.1
     have queue : middle.pendingPartialWithdrawals = s.pendingPartialWithdrawals := by
-      simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at churned
-      obtain ⟨_, _, _, _, _, _, rest⟩ := churned
-      cases rest; rfl
+      obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
+      rfl
     have balances : middle.balances = s.balances := by
-      simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at churned
-      obtain ⟨_, _, _, _, _, _, rest⟩ := churned
-      cases rest; rfl
+      obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
+      rfl
     have forward : getCurrentEpoch s ≤ getCurrentEpoch middle := by
       rw [getCurrentEpoch, getCurrentEpoch, (frame_computeExitEpochAndUpdateChurn churned).slot]
       exact UInt64.le_refl _
@@ -2999,23 +2981,17 @@ private theorem CapStep.partialWithdrawal {f : Fork} {s t : BeaconState preset f
     · exact CapStepR.data (by rw [validators])
         (frame_computeExitEpochAndUpdateChurn churned).slot
         (by
-          simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-            Except.ok.injEq] at churned
-          obtain ⟨_, _, _, _, _, _, rest⟩ := churned
-          cases rest; rfl)
+          obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
+          rfl)
         (by
-          simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-            Except.ok.injEq] at churned
-          obtain ⟨_, _, _, _, _, _, rest⟩ := churned
-          cases rest; exact fun _ _ => id)
+          obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
+          exact fun _ _ => id)
     · intro held
       apply held.transfer (congrArg (·.data) validators)
       intro j w b found far read low
       have balances : middle.balances = s.balances := by
-        simp only [computeExitEpochAndUpdateChurn, bind_ok_iff, pure, Except.pure,
-          Except.ok.injEq] at churned
-        obtain ⟨_, _, _, _, _, _, rest⟩ := churned
-        cases rest; rfl
+        obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
+        rfl
       exact ⟨b, by simpa [balances] using read, low⟩
     · intro c held assigned witness entry member
       change entry ∈ pending.data.toList at member
