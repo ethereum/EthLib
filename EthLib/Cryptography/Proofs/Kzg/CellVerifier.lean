@@ -16,6 +16,7 @@ So an accepted outer check is an accepted core check.
 The theorems of the core check then hold for the outer check, each cell with its own commitment.
 
 - On well-formed input, the outer check returns a verdict, with no error.
+- The empty batch verifies, for every setup.
 - The verdict is true exactly when the challenge is a root of the error polynomial of the batch.
 - An accepted batch has every cell valid, or its challenge is a root of a nonzero polynomial.
 - Two cells at one index, with commitments of one scalar, are equal.
@@ -576,6 +577,61 @@ theorem verifyCellKzgProofBatch_exists_ok {s : TrustedSetup} {bs : Array Bytes48
       exact size_bytesToBlsFields this)
   rw [hb] at hO
   cases hO
+
+/-- With every scalar zero, the linear combination is the point at infinity, whatever the points. -/
+private theorem g1LincombPoints_replicate_zero (points : Array G1) :
+    g1LincombPoints points (Array.replicate points.size 0) = .ok G1.zero := by
+  rw [g1LincombPoints_eq_msm (by simp)]
+  -- Every scalar is zero, so the multiplication finds no bit and returns the point at infinity.
+  have hbits : ∀ {n : Nat} (vals : Vector Nat n), (∀ j : Fin n, vals[j.val] = 0) →
+      Bls.G1.msmMaxBits vals = 0 := by
+    intro n vals hv
+    unfold Bls.G1.msmMaxBits
+    generalize List.finRange n = l
+    induction l with
+    | nil => rfl
+    | cons j l ih => simpa [hv j] using ih
+  unfold Bls.G1.msm
+  by_cases h0 : min points.size (Array.replicate points.size (0 : Fr)).size = 0
+  · simp only [h0, ↓reduceIte]
+    rfl
+  · rw [ite_eq_right h0, ite_eq_left (hbits _ fun j => by simp)]
+    rfl
+
+/-- **The empty batch verifies.**
+
+With no commitment, no cell index, no cell and no proof, the batch check of cells returns true.
+
+It holds for every setup, with no assumption on the pairing. -/
+theorem verifyCellKzgProofBatch_empty (s : TrustedSetup) :
+    verifyCellKzgProofBatch s #[] #[] #[] #[] = .ok true := by
+  -- With no commitment, the removal of repeats keeps nothing, and finds no repeat.
+  have hd : Base.distinctPlaces ([] : List KZGCommitment) = (#[], #[]) := rfl
+  have hr : Base.firstRepeatIndex ([] : List KZGCommitment) = none := rfl
+  -- The sum of the interpolants starts at zero, so the interpolation term is at infinity.
+  have hli : g1LincombPoints (s.g1Monomial.toArray.extract 0 FIELD_ELEMENTS_PER_CELL)
+      (Array.replicate FIELD_ELEMENTS_PER_CELL 0) = .ok G1.zero := by
+    have hsz : (s.g1Monomial.toArray.extract 0 FIELD_ELEMENTS_PER_CELL).size =
+        FIELD_ELEMENTS_PER_CELL := by
+      simp [FIELD_ELEMENTS_PER_CELL, FIELD_ELEMENTS_PER_BLOB]
+    simpa only [hsz] using g1LincombPoints_replicate_zero
+      (s.g1Monomial.toArray.extract 0 FIELD_ELEMENTS_PER_CELL)
+  have hpowers : computePowers
+      (computeVerifyCellKzgProofBatchChallenge #[] #[] #[] #[] #[]) 0 = #[] :=
+    Array.eq_empty_of_size_eq_zero (size_computePowers _ 0)
+  -- With no cell, every other array is empty, and every sum over them is the identity.
+  simp [verifyCellKzgProofBatch, verifyCellKzgProofBatchImpl, hd, hr, hpowers, hli,
+    g1LincombPoints_empty]
+  -- Both pairs hold the point at infinity, so the pairing check sees an empty product.
+  have hinf : ∀ pq ∈ #[((G1.zero : G1), s.g2Monomial[FIELD_ELEMENTS_PER_CELL]'(by decide)),
+      (((G1.zero : G1).add G1.zero.neg).add G1.zero, Bls.G1.neg (s.g2Monomial[0]'(by decide)))],
+      (pq.1.isInfinity || pq.2.isInfinity) = true := by
+    simp [Bls.G1.add, Bls.G1.neg, Bls.G1.isInfinity, Bls.G1.zero, Bls.Fp.isZero]
+  rw [← Array.empty_append (xs := #[_, _]), Bls.pairingCheck_append_infinity _ _ hinf,
+    Bls.pairingCheck_eq_finalExp_prod]
+  simp only [List.filterMap_nil, List.foldl_nil, Bls.finalExponentiation_eq_pow,
+    Bls.Fp12.one_eq_one, one_pow]
+  exact Bls.Fp12.isOne_iff.mpr rfl
 
 /-! ## Validity and binding of the outer check -/
 
