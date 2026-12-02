@@ -1340,7 +1340,7 @@ theorem attester_slashing_bounds {fork : Fork} {s t : BeaconState preset fork}
     | cons i indices ih =>
       obtain ⟨absent, distinct⟩ := List.nodup_cons.mp distinct
       obtain ⟨⟨u, flag'⟩, one, rest⟩ := bind_ok_iff.mp ok
-      obtain ⟨run, done⟩ := slashIfSlashable_steps one
+      obtain ⟨run, cases⟩ := slashIfSlashable_cases one
       have read := run.validatorOk
       -- One step pays at most the limits of its index, and keeps the other records.
       have oneFacts :
@@ -1357,9 +1357,8 @@ theorem attester_slashing_bounds {fork : Fork} {s t : BeaconState preset fork}
           getCurrentEpoch u = getCurrentEpoch s ∧
           (isSlashableValidator run.validator (getCurrentEpoch s) = true →
             slashedFlag u i = .ok true) := by
-        rcases run.result_cases flag with ⟨slashable, slashed, -⟩ | ⟨unslashable, unchanged⟩
-        · rw [← show u = (run.result flag).1 from congrArg Prod.fst done] at slashed
-          have bounds := initial_slashing_bounds s _ i none _ read slashed
+        rcases cases with ⟨slashable, slashed⟩ | ⟨unslashable, rfl, -⟩
+        · have bounds := initial_slashing_bounds s _ i none _ read slashed
           simp only [slashable, ↓reduceIte]
           refine ⟨bounds.2, bounds.1, (sameSizes_slashValidator slashed).2,
             fun j member => getValidator_slashValidator_of_ne slashed
@@ -1367,9 +1366,7 @@ theorem attester_slashing_bounds {fork : Fork} {s t : BeaconState preset fork}
                 (slashValidator_slashedFlag slashed).1⟩
           unfold getCurrentEpoch
           rw [(frame_slashValidator slashed).slot]
-        · rw [unchanged] at done
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj done
-          exact ⟨by simp [balanceCredits], by simp [balanceDebits], rfl, fun _ _ => rfl,
+        · exact ⟨by simp [balanceCredits], by simp [balanceDebits], rfl, fun _ _ => rfl,
             rfl, by simp [unslashable]⟩
       obtain ⟨credits₁, debits₁, sizes₁, same, epoch, marked⟩ := oneFacts
       obtain ⟨credit, debit, limits, credits, debits, sizes, support⟩ := ih distinct u flag' rest

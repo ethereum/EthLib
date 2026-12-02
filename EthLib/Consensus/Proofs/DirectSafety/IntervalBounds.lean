@@ -2398,10 +2398,8 @@ private theorem slashIfSlashable_balance_le {fork : Fork} {s t : BeaconState pre
     obtain ⟨⟨middle, nextFlag⟩, first, tail⟩ := bind_ok_iff.mp ok
     have later := ih nextFlag tail
     have persists := (foldlM_slashIfSlashable rest tail).2.1 i
-    obtain ⟨run, done⟩ := slashIfSlashable_steps first
-    have found := run.validatorOk
-    rcases run.result_cases flag with ⟨slashable, slashed, -⟩ | ⟨-, unchanged⟩
-    · rw [← show middle = (run.result flag).1 from congrArg Prod.fst done] at slashed
+    obtain ⟨run, ⟨slashable, slashed⟩ | ⟨-, rfl, -⟩⟩ := slashIfSlashable_cases first
+    · have found := run.validatorOk
       have step := slashValidator_balance_le early slashed i.toNat
       by_cases same : index = i
       · subst same
@@ -2425,9 +2423,7 @@ private theorem slashIfSlashable_balance_le {fork : Fork} {s t : BeaconState pre
         rw [flagged, effective] at later
         simp only [different, ↓reduceIte, Nat.add_zero] at step
         omega
-    · rw [unchanged] at done
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj done
-      exact later
+    · exact later
 
 /-- Initial slashings charge only keys that they newly slash. -/
 private theorem intervalLoss_initial_slashing_balance {fork : Fork}
