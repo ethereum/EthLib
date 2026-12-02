@@ -145,26 +145,6 @@ theorem nonceOrCodeSlots_modifyState_of_iff (hs : SlotsOf slots P) {tx tx' : Tra
     ⟨getStorage_modifyState_of_hasNonceOrCode h ((hcode other).mpr hc) key,
       by rw [TransactionState.getStorageOriginal_modifyState h]⟩
 
-/-- A debit keeps the nonce and the code. -/
-private theorem keeps_debit (address : Address) (amount : U256) (account account' : Account)
-    (h : Account.debit address amount account = .ok account') :
-    account'.nonce = account.nonce ∧ account'.codeHash = account.codeHash := by
-  unfold Account.debit at h
-  split at h
-  · cases h
-  · cases h
-    exact ⟨rfl, rfl⟩
-
-/-- A credit keeps the nonce and the code. -/
-private theorem keeps_credit (address : Address) (amount : U256) (account account' : Account)
-    (h : Account.credit address amount account = .ok account') :
-    account'.nonce = account.nonce ∧ account'.codeHash = account.codeHash := by
-  unfold Account.credit at h
-  split at h
-  · cases h
-    exact ⟨rfl, rfl⟩
-  · cases h
-
 /-- A change of an account that keeps its nonce and its code counts the same slots.
 
 From Paris, such a change may delete an empty account, whose slots are not counted. -/
@@ -195,8 +175,12 @@ theorem nonceOrCodeSlots_moveEther (hs : SlotsOf slots P) {tx tx' : TransactionS
   | ok mid =>
     -- The debit and the credit each keep every nonce and every code.
     simp only [h1, bind, Except.bind] at h
-    rw [nonceOrCodeSlots_modifyState hs h fun _ => keeps_credit _ _ _ _,
-      nonceOrCodeSlots_modifyState hs h1 fun _ => keeps_debit _ _ _ _]
+    rw [nonceOrCodeSlots_modifyState hs h fun _ hf => by
+        rw [Account.credit_frame hf]
+        exact ⟨rfl, rfl⟩,
+      nonceOrCodeSlots_modifyState hs h1 fun _ hf => by
+        rw [Account.debit_frame hf]
+        exact ⟨rfl, rfl⟩]
 
 /-- The move of the balance of an account that SELFDESTRUCT destroys counts the same slots. -/
 theorem nonceOrCodeSlots_selfdestructTransfer (hs : SlotsOf slots P) {tx tx' : TransactionState}
@@ -228,7 +212,9 @@ theorem nonceOrCodeSlots_selfdestructTransfer (hs : SlotsOf slots P) {tx tx' : T
     | ok mid =>
       simp only [h1, bind, Except.bind] at h
       rw [hbal _ _ _ _ h]
-      exact nonceOrCodeSlots_modifyState hs h1 fun _ => keeps_credit _ _ _ _
+      exact nonceOrCodeSlots_modifyState hs h1 fun _ hf => by
+        rw [Account.credit_frame hf]
+        exact ⟨rfl, rfl⟩
 
 /-- The rise of the nonce of an account with a nonce or code counts the same slots. -/
 theorem nonceOrCodeSlots_incrementNonce (hs : SlotsOf slots P) {tx tx' : TransactionState}

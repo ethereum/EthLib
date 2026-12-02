@@ -525,11 +525,8 @@ theorem RebuildState.moveEther {block : BlockState} {tx tx' : TransactionState}
       account.nonce = (tx.getAccount sender).nonce ∧
         account.codeHash = (tx.getAccount sender).codeHash := by
     intro account hf
-    unfold Account.debit at hf
-    split at hf
-    · cases hf
-    · cases hf
-      exact ⟨rfl, rfl⟩
+    rw [Account.debit_frame hf]
+    exact ⟨rfl, rfl⟩
   have v1 := valid.modifyState_of_hasNonceOrCode hdeb
     (fun account hf => by rw [(hdebit account hf).1]; exact Nat.le_refl _)
     (fun account hf => by

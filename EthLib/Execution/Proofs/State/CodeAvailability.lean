@@ -155,20 +155,6 @@ theorem hasPreCodes_modifyState {fork : Fork} {state state' : TransactionState}
   rw [account, getCode_modifyState h]
   exact available other
 
-/-- A debit of an account keeps its code hash. -/
-private theorem codeHash_debit {address : Address} {amount : U256} {account account' : Account}
-    (h : account.debit address amount = .ok account') : account'.codeHash = account.codeHash := by
-  unfold Account.debit at h
-  split at h <;> cases h
-  rfl
-
-/-- A credit of an account keeps its code hash. -/
-private theorem codeHash_credit {address : Address} {amount : U256} {account account' : Account}
-    (h : account.credit address amount = .ok account') : account'.codeHash = account.codeHash := by
-  unfold Account.credit at h
-  split at h <;> cases h
-  rfl
-
 /-- A move of ether keeps the code of every current account available. -/
 theorem hasCodes_moveEther {fork : Fork} {state state' : TransactionState}
     {sender recipient : Address} {amount : U256}
@@ -181,8 +167,8 @@ theorem hasCodes_moveEther {fork : Fork} {state state' : TransactionState}
   simp only [debited, bind, Except.bind] at h
   -- The debit and the credit keep every code hash.
   exact hasCodes_modifyState h
-    (hasCodes_modifyState debited available fun _ hf => .inl (codeHash_debit hf))
-    fun _ hf => .inl (codeHash_credit hf)
+    (hasCodes_modifyState debited available fun _ hf => .inl (by rw [Account.debit_frame hf]))
+    fun _ hf => .inl (by rw [Account.credit_frame hf])
 
 /-- A move of ether keeps the code of every pre-transaction account available. -/
 theorem hasPreCodes_moveEther {fork : Fork} {state state' : TransactionState}
@@ -200,7 +186,7 @@ theorem hasPreCodes_moveEther {fork : Fork} {state state' : TransactionState}
 theorem hasCodes_createEther {fork : Fork} {state state' : TransactionState} {address : Address}
     {amount : U256} (h : state.createEther fork address amount = .ok state')
     (available : HasCodes state) : HasCodes state' :=
-  hasCodes_modifyState h available fun _ hf => .inl (codeHash_credit hf)
+  hasCodes_modifyState h available fun _ hf => .inl (by rw [Account.credit_frame hf])
 
 /-- A new balance keeps the code of every current account available. -/
 theorem hasCodes_setAccountBalance {fork : Fork} {state state' : TransactionState}

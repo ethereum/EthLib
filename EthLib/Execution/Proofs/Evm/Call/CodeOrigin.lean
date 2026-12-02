@@ -145,21 +145,11 @@ theorem KeepsCodeOrigin.modifyState_of_keeps {tx tx' : TransactionState}
     (h : tx.modifyState fork address f = .ok tx') : KeepsCodeOrigin tx tx' :=
   .modifyState (fun _ hupd => .inr (.inr (hf _ _ hupd))) h
 
-/-- A debit keeps the code hash of an account. -/
-private theorem codeHash_debit {address : Address} {amount : U256} {account updated : Account}
-    (h : Account.debit address amount account = .ok updated) :
-    updated.codeHash = account.codeHash := by
-  unfold Account.debit at h
-  split at h <;> cases h
-  rfl
-
 /-- A credit keeps the code hash of an account. -/
 theorem codeHash_credit {address : Address} {amount : U256} {account updated : Account}
     (h : Account.credit address amount account = .ok updated) :
     updated.codeHash = account.codeHash := by
-  unfold Account.credit at h
-  split at h <;> cases h
-  rfl
+  rw [Account.credit_frame h]
 
 /-- A move of ether keeps the origin of the code hashes. -/
 theorem KeepsCodeOrigin.moveEther {tx tx' : TransactionState}
@@ -167,7 +157,8 @@ theorem KeepsCodeOrigin.moveEther {tx tx' : TransactionState}
     (h : tx.moveEther fork sender recipient amount = .ok tx') : KeepsCodeOrigin tx tx' := by
   unfold TransactionState.moveEther at h
   obtain ⟨mid, h1, h2⟩ := Base.bind_ok_iff.mp h
-  exact (KeepsCodeOrigin.modifyState_of_keeps (fun _ _ hf => codeHash_debit hf) h1).trans
+  exact (KeepsCodeOrigin.modifyState_of_keeps (fun _ _ hf => by
+    rw [Account.debit_frame hf]) h1).trans
     (KeepsCodeOrigin.modifyState_of_keeps (fun _ _ hf => codeHash_credit hf) h2)
 
 /-- A write of a balance keeps the origin of the code hashes. -/

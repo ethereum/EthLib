@@ -288,11 +288,8 @@ theorem keptOrWipedEmpty_moveEther {sender recipient : Address} {amount : U256}
   refine KeptOrWipedEmpty.trans (keptOrWipedEmpty_modifyState h1 fun hs account hf hn _ _ => ?_)
     (keptOrWipedEmpty_createEther (other := recipient) h2)
   -- A debit keeps the nonce.
-  unfold Account.debit at hf
-  split at hf
-  · cases hf
-  · cases hf
-    exact absurd hn (funded hs)
+  rw [Account.debit_frame hf] at hn
+  exact absurd hn (funded hs)
 
 /-- A rise of a nonce keeps the storage of `address`, or wipes it from an empty account. -/
 theorem keptOrWipedEmpty_incrementNonce {other : Address}
