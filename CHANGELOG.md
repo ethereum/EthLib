@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `bestUpdatesByPeriod` (`Consensus/LightClient/FullNode.lean`) gives the best light client update of each sync committee period among the updates of a full node.
+  It ranks them by `isBetterUpdate`, and counts only those that `LightClientUpdate.isConsidered` accepts; `recordBestUpdate` is its step.
+  `bestUpdatesByPeriod_period` (`Consensus/Proofs/LightClient/FullNode.lean`) shows that both slots of the chosen update are in its period.
+  `bestUpdatesByPeriod_not_better` shows that no counted candidate of the period ranks above it, and `bestUpdatesByPeriod_mem` that it is a candidate.
+  `bestUpdatesByPeriod_isSome` shows that each period of a counted candidate has a best update.
+
 - In Lean, `DirectSafety.twoRunsAggregateForgeAdvantage_le_coCdhAdvantage` (`Consensus/Proofs/DirectSafety/SignedAggregateForgery.lean`) bounds aggregate forgeries on two runs from a Phase 0 deposit genesis (closes [#3433](https://github.com/ethereum/EthLib/issues/3433)).
   It extracts each participating key's accepted deposit from the genesis or blocks via `DirectSafety.aggregateCalls_deposited`.
   Reducing to `Deposit.multiByteForgeAdvantage_le_coCdhAdvantage` gives `n * (q * coCdh + (q + 4 * qD + 1) / r)`, for `q >= 1`, `2 * qD + 1 <= r`, and the tagged deposit-pair oracle.

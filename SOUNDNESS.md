@@ -88,15 +88,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1340 | 11 |
-| altair | 1357 | 11 |
-| bellatrix | 1358 | 11 |
-| shapella | 1369 | 11 |
-| dencun | 1378 | 11 |
-| pectra | 1399 | 11 |
-| fusaka | 1405 | 11 |
-| glamsterdam | 1531 | 13 |
-| hegota | 1519 | 13 |
+| phase0 | 1342 | 11 |
+| altair | 1359 | 11 |
+| bellatrix | 1360 | 11 |
+| shapella | 1371 | 11 |
+| dencun | 1380 | 11 |
+| pectra | 1401 | 11 |
+| fusaka | 1407 | 11 |
+| glamsterdam | 1533 | 13 |
+| hegota | 1521 | 13 |
 <!-- end generated -->
 
 ### Budgets of the hash-based signature theorems
@@ -7957,6 +7957,25 @@ That answer runs from the earliest known period of the range to the first period
 `isUpdatesAnswer_iff` shows that the accepted answers are exactly its starts.
 The empty answer is accepted only when the range has no known update.
 `IsUpdatesAnswer.length_le` shows that no accepted answer holds more updates, and `IsUpdatesAnswer.length_le_limit` gives the limit itself.
+`bestUpdatesByPeriod` (`Consensus/LightClient/FullNode.lean`) gives the best update of each sync committee period, which a full node serves, among the updates it is given.
+It follows the notes on deriving updates in the [Altair full node text](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/altair/light-client/full-node.md#create_light_client_update).
+An update belongs to the period of its attested header, and it counts only when its signature slot is in the same period.
+The ranking is `isBetterUpdate`.
+`bestUpdatesByPeriod_period` (`Consensus/Proofs/LightClient/FullNode.lean`) shows that the best update of a period has its attested and signature slots in that period.
+`bestUpdatesByPeriod_not_better` shows that no counted candidate of that period ranks above it, and `bestUpdatesByPeriod_mem` that it is one of the candidates.
+`bestUpdatesByPeriod_isSome` shows that each period of a counted candidate has a best update, so the statements before it are not vacuous.
+The candidates are updates that `createLightClientUpdate` derives, so each has at least `MIN_SYNC_COMMITTEE_PARTICIPANTS` signers; the definition does not check it.
+The source keeps only updates whose aggregate comes from a block of the canonical chain.
+The caller gives only those, since the fork choice selects that chain.
+Of two updates that rank alike, the source does not say which one to serve.
+The definition keeps the one given first, which no theorem states.
+On one chain, updates that rank alike share their signature slot, so their signature block, and are the same update.
+The source asks for the best update at least for the periods of the epochs that a node keeps blocks for; the caller gives candidates that cover them.
+The candidates are of one fork, as `isBetterUpdate` compares two updates of one fork.
+So a period that spans a fork is not covered.
+The source ranks such updates by upgrading the older one only for the comparison, and serves the winner in its own fork.
+An update upgraded to the later fork would fail `checkUpdateFork`, so the caller cannot upgrade the candidates first.
+The map that it returns can be the known updates that `updatesInRange` reads, and each update is paired with its fork for the JSON and SSZ answers.
 `decodeUpdateChunks_encode` shows that the SSZ chunks of updates decode back to the updates, each with its fork, on a chain that passes the check of fork digests.
 It assumes a preset with a nonempty logs bloom and sync committee, as the round trip of SSZ for these containers does.
 It also assumes that the epoch of each update's attested header is not the far future epoch.
@@ -8344,7 +8363,8 @@ Points that remain open:
   The period of an update is that of its attested header, which is at most its signature period.
   So a light client that applies the answer in order cannot use an update after a gap.
 - The source bounds the range of the updates answer by the period of the head; the answer leaves that bound to the updates that the caller gives.
-- Which update is the best of a period, and which update is the latest, depend on what the node has seen; the answers take them as input.
+- Which update is the latest depends on what the node has seen; the answers take it as input.
+  The updates that compete for the best of a period also depend on it, and `bestUpdatesByPeriod` chooses among them.
 - The source names no consensus version for Heze, so the answers on a Heze state carry no version, although the schemas list it as required.
 - A value that the node cannot encode or compute has no error of its own in the source.
   EthLib gives code 500, the code of the source for an internal error.
