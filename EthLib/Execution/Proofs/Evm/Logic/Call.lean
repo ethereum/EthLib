@@ -1215,6 +1215,42 @@ theorem error_processMessage_of_empty {Meter : Type} [GasMeter Meter] [LawfulGas
     (h : processMessage fork message state substate = .ok ended) : ended.val.error = none :=
   (processMessage_of_empty hcode hpre h).1
 
+/-- A message to a precompile with precompiles off ends with no error, no output and its gas. -/
+theorem processMessage_of_disablePrecompiles {Meter : Type} [GasMeter Meter]
+    [LawfulGasMeter Meter] {message : Message fork} {state : State.TransactionState}
+    {substate : Substate} {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas}
+    {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }} {address : Nat}
+    (hpre : precompileAddress fork message = some address)
+    (hoff : message.disablePrecompiles = true)
+    (h : processMessage fork message state substate meter held = .ok ended) :
+    ended.val.error = none ∧ ended.val.output = .empty ∧ ended.val.gas = meter := by
+  rw [processMessage_unfold] at h
+  unfold startState at h
+  obtain ⟨ended0, hdo, rfl⟩ := Base.map_ok_iff.mp h
+  split at hdo <;> (dsimp only at hdo; split at hdo)
+  all_goals
+    obtain ⟨state1, -, hdo⟩ := Base.bind_ok_iff.mp hdo
+    simp only [hpre] at hdo
+    cases hdo
+    simp [rollbackOnError, startFrame]
+
+/-- A call delegated to a precompile address ends with no error, no output and its gas. -/
+theorem processMessage_callMessage_of_delegated {Meter : Type} [GasMeter Meter]
+    [LawfulGasMeter Meter] {kind : CallKind} {call : CallOperands} {callee : Callee}
+    {subCall reservoir : Nat} {evm : Evm fork Meter} {state : State.TransactionState}
+    {substate : Substate} {meter : Meter}
+    {held : GasMeter.gasHeld meter ≤ (callMessage kind call callee subCall reservoir evm).gas}
+    {ended : { after : Evm fork Meter //
+      GasMeter.gasHeld after.gas ≤ (callMessage kind call callee subCall reservoir evm).gas }}
+    {precompile : Base.Address} (hdel : callee.delegated = true)
+    (hmap : evm.message.txEnv.precompiles callee.codeAddress = some precompile)
+    (hpre : Precompiles.isPrecompile fork precompile.toU256.toNat = true)
+    (h : processMessage fork (callMessage kind call callee subCall reservoir evm) state substate
+      meter held = .ok ended) :
+    ended.val.error = none ∧ ended.val.output = .empty ∧ ended.val.gas = meter :=
+  processMessage_of_disablePrecompiles (address := precompile.toU256.toNat)
+    (by simp only [precompileAddress, callMessage, Option.bind_some, hmap, hpre, ↓reduceIte]) hdel h
+
 /-- The interpreter meets the assumption that a call to no code ends with no error and no output.
 
 It runs a call or a creation, as the code of a message runs them, for every bound on their gas. -/

@@ -1,6 +1,7 @@
 """The simulated blocks of eth_simulateV1, its checks, and the overrides of its accounts."""
 
 import dataclasses
+import hashlib
 import json
 from collections.abc import Mapping
 from pathlib import Path
@@ -129,6 +130,55 @@ PRECOMPILE_CODE = [
 def test_precompile_code(overrides: Mapping[str, Any], data: list[str]) -> None:
     """Calls to the identity address and to its destination run the code or the precompile."""
     assert _return_data(overrides, [IDENTITY, MOVED]) == data
+
+
+# An account that delegates to the SHA-256 precompile, and an account whose code calls it.
+# That code returns the data of its call.
+SHA256: Final = f"0x{2:040x}"
+DELEGATOR: Final = f"0x{0xC3:040x}"
+PROXY: Final = f"0x{0xC4:040x}"
+DELEGATION: Final = f"0xef0100{SHA256[2:]}"
+CALL_DELEGATOR: Final = f"0x6000600060006000600073{DELEGATOR[2:]}5af1503d600060003e3d6000f3"
+SHA256_1234: Final = f"0x{hashlib.sha256(bytes.fromhex('1234')).hexdigest()}"
+
+
+def _delegation_data(overrides: list[Mapping[str, Any]]) -> list[list[str]]:
+    """The data of calls to the delegator, to the proxy and to SHA-256 in each block.
+
+    The first block also sets the delegation of the delegator and the code of the proxy.
+    """
+    accounts = {DELEGATOR: {"code": DELEGATION}, PROXY: {"code": CALL_DELEGATOR}}
+    calls = [{"from": CALLER, "to": to, "input": "0x1234"} for to in (DELEGATOR, PROXY, SHA256)]
+    blocks = [
+        {"stateOverrides": {**(accounts if number == 0 else {}), **override}, "calls": calls}
+        for number, override in enumerate(overrides)
+    ]
+    (text,) = replay_chain().serve([_request({"blockStateCalls": blocks})])
+    assert text is not None
+    return [[call["returnData"] for call in block["calls"]] for block in json.loads(text)["result"]]
+
+
+# Code replaces a precompile only in its block, and the code stays in the state after it.
+DELEGATION_TO_PRECOMPILE = [
+    pytest.param([{}], [["0x", "0x", SHA256_1234]], id="no-override"),
+    pytest.param([{SHA256: {"code": RETURN_42}}], [[WORD_42, WORD_42, WORD_42]], id="code"),
+    pytest.param(
+        [{SHA256: {"code": RETURN_42}}, {}],
+        [[WORD_42, WORD_42, WORD_42], ["0x", "0x", SHA256_1234]],
+        id="code-in-earlier-block",
+    ),
+]
+
+
+@pytest.mark.parametrize(("overrides", "data"), DELEGATION_TO_PRECOMPILE)
+def test_delegation_to_precompile(
+    overrides: list[Mapping[str, Any]], data: list[list[str]]
+) -> None:
+    """A delegation to a precompile address runs its code, or empty code when no code replaces it.
+
+    This holds for the first frame and for an inner CALL, also when an earlier block set the code.
+    """
+    assert _delegation_data(overrides) == data
 
 
 # Requests that pass every check before the execution, and requests that fail one.
