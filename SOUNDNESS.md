@@ -6495,7 +6495,8 @@ A blob with its cell proofs holds exactly `CELLS_PER_EXT_BLOB` proofs, by its ty
 The selected cells decode only from two arrays of one length, with `null` at the same positions (`blobCellsOfJson_nulls`).
 Step 4 of `engine_getBlobsV4` asks only that a `null` cell have a `null` proof; the reader also rejects a cell without its proof.
 The writer keeps the rule by its type, which pairs each cell with its proof.
-The Engine API does not give the size of a cell, so EthLib takes 2048 bytes, the size of the cells of its KZG cell proofs.
+A cell has `BYTES_PER_CELL`, 2048 bytes, as [`BlobCellsAndProofsV1`](https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/engine/amsterdam.md#blobcellsandproofsv1) states: `FIELD_ELEMENTS_PER_CELL * BYTES_PER_FIELD_ELEMENT = 64 * 32`.
+The reader and the writer take that size from the type of a cell, which the KZG cell proofs share.
 The Python tests read back every result example of `engine_getPayloadBodiesByHash` and `engine_getPayloadBodiesByRange`, versions 1 and 2, and of `engine_getBlobsV1` to `V4` in the OpenRPC method files.
 
 `engine_exchangeTransitionConfigurationV1` of Paris exchanges the three settings of EIP-3675 that end proof of work (`Engine/TransitionConfiguration.lean`).
