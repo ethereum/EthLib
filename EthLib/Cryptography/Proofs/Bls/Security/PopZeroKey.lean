@@ -111,9 +111,8 @@ theorem keyTable_eq_of_mem_support_impl {g₂ : G₂} {a : F} {t : (Spec M G₁ 
     exact ⟨rfl, le_rfl⟩
   · obtain ⟨⟨k, s⟩, hl⟩ := Option.ne_none_iff_exists'.mp (ht x rfl)
     change z ∈ support (keyHash g₂ x st) at hz
-    unfold keyHash at hz
-    rw [hash_of_lookup_some hl] at hz
-    simp only [map_pure, support_pure, Set.mem_singleton_iff] at hz
+    rw [keyHash_of_lookup_some hl] at hz
+    simp only [support_pure, Set.mem_singleton_iff] at hz
     subst hz
     exact ⟨rfl, Nat.le_succ _⟩
 
@@ -126,8 +125,7 @@ theorem keyTable_grows_of_mem_support_impl {g₂ : G₂} {a : F} {t : (Spec M G�
   by_cases hnew : ∃ x, t = .inr (.inr x) ∧ lookup x st.key.table = none
   · obtain ⟨x, rfl, hl⟩ := hnew
     change z ∈ support (keyHash g₂ x st) at hz
-    unfold keyHash at hz
-    rw [hash_of_lookup_none hl, Functor.map_map] at hz
+    rw [keyHash_of_lookup_none hl] at hz
     simp only [support_map, Set.mem_image] at hz
     obtain ⟨u, -, rfl⟩ := hz
     exact Or.inr ⟨(x, u), rfl, rfl⟩
@@ -156,11 +154,10 @@ theorem badOnGrowth_impl (g₂ : G₂) (a : F) (pk : G₁) :
     · obtain ⟨x, rfl, hl⟩ := hnew
       right
       have he : (impl (M := M) g₂ a (.inr (.inr x))).run s = (fun u : F => (u • g₂,
-          { s with key := ⟨s.key.table ++ [(x, u)], s.key.signed, s.key.calls + 1⟩ })) <$>
-            ($ᵗ F) := by
-        change keyHash g₂ x s = _
-        unfold keyHash
-        rw [hash_of_lookup_none hl, Functor.map_map]
+          { s with key :=
+            { s.key with table := s.key.table ++ [(x, u)], calls := s.key.calls + 1 } })) <$>
+            ($ᵗ F) :=
+        keyHash_of_lookup_none hl
       rw [he]
       refine ⟨fun z hz => ?_, ?_⟩
       · simp only [support_map, Set.mem_image] at hz
@@ -201,8 +198,7 @@ theorem impl_preservesInv_msgLength (g₂ : G₂) (a : F) :
     obtain ⟨_, ⟨w, hw, rfl⟩, rfl⟩ := hx
     exact Security.impl_preservesInv_length g₂ a (.inr (.inl m)) st.msg hst w hw
   · change x ∈ support (keyHash g₂ y st) at hx
-    rw [(mem_support_hash_on State.key (fun s k => { s with key := k }) State.msg
-      (fun _ _ => rfl) (fun _ _ => rfl) hx).2.2.1]
+    rw [(Pop.mem_support_keyHash hx).2.2.1]
     exact hst
 
 /-- A run after the honest key hash stays within the bounds on hash calls.

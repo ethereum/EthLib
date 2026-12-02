@@ -179,6 +179,37 @@ namespace Pop
 
 variable [DecidableEq G₁] [AddCommGroup G₁] [Module F G₁]
 
+omit [DecidableEq M] [AddCommGroup G₁] [Module F G₁] in
+/-- A key already in the table hashes to its scalar times `g2`, and only counts the call. -/
+theorem keyHash_of_lookup_some {g₂ : G₂} {x : G₁} {st : State F G₁ M} {k : ℕ} {t : F}
+    (h : lookup x st.key.table = some (k, t)) :
+    keyHash g₂ x st =
+      pure (t • g₂, { st with key := { st.key with calls := st.key.calls + 1 } }) := by
+  unfold keyHash
+  rw [hash_of_lookup_some h, map_pure]
+
+omit [DecidableEq M] [AddCommGroup G₁] [Module F G₁] in
+/-- A new key draws a fresh scalar, which the key table keeps with the key. -/
+theorem keyHash_of_lookup_none {g₂ : G₂} {x : G₁} {st : State F G₁ M}
+    (h : lookup x st.key.table = none) :
+    keyHash g₂ x st = (fun t => (t • g₂, { st with key :=
+      { st.key with table := st.key.table ++ [(x, t)], calls := st.key.calls + 1 } })) <$>
+      ($ᵗ F) := by
+  unfold keyHash
+  rw [hash_of_lookup_none h, Functor.map_map]
+
+omit [DecidableEq M] [AddCommGroup G₁] [Module F G₁] in
+/-- One key hash call answers the scalar of its key times `g2`, and only appends to the key table.
+
+It keeps the message part of the state, and adds one key hash call. -/
+theorem mem_support_keyHash {g₂ : G₂} {x : G₁} {st : State F G₁ M} {w : G₂ × State F G₁ M}
+    (hw : w ∈ support (keyHash g₂ x st)) :
+    (∃ i s, lookup x w.2.key.table = some (i, s) ∧ w.1 = s • g₂) ∧
+      (∃ r, w.2.key.table = st.key.table ++ r) ∧ w.2.msg = st.msg ∧
+        w.2.key.calls = st.key.calls + 1 :=
+  mem_support_hash_on State.key (fun s k => { s with key := k }) State.msg
+    (fun _ _ => rfl) (fun _ _ => rfl) hw
+
 /-- The oracles of the aggregate game, with the message hash scalar at `j` fixed to `z`. -/
 def implAt (g₂ : G₂) (a : F) (j : ℕ) (z : F) :
     QueryImpl (Spec M G₁ G₂) (StateT (State F G₁ M) ProbComp)
@@ -220,8 +251,7 @@ theorem eagerAt_implAt (g₂ : G₂) (a : F) (j : ℕ) :
       obtain ⟨_, ⟨w, hw, rfl⟩, rfl⟩ := hx
       exact lt_of_lt_of_le hst (length_le_of_mem_support_hash hw)
     · change x ∈ support (keyHash g₂ y st) at hx
-      rw [(mem_support_hash_on State.key (fun s k => { s with key := k }) State.msg
-        (fun _ _ => rfl) (fun _ _ => rfl) hx).2.2.1]
+      rw [(Pop.mem_support_keyHash hx).2.2.1]
       exact hst
   -- Before the message at position `j`, a step either ignores `z` or uses it as its fresh sample.
   · intro t st hst

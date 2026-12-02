@@ -537,9 +537,7 @@ private theorem dominated_dummyDepHash (g₂ : G₂) (a : F) (pk : G₁) (t : F)
       have hkey : (Pop.impl g₂ a (.inr (.inr p.1))).run (projectDummy g₂ st).2 =
           pure (s • g₂, ⟨st.dep.msg, ⟨st.keyTable, [], st.keyCalls + 1⟩⟩) := by
         change Pop.keyHash g₂ p.1 (projectDummy g₂ st).2 = _
-        unfold Pop.keyHash
-        rw [hash_of_lookup_some (st := (projectDummy g₂ st).2.key) hkx, map_pure]
-        rfl
+        exact Pop.keyHash_of_lookup_some (st := (projectDummy g₂ st).2) hkx
       rw [hkey]
       simp only [pure_bind, pop_simulateQ_liftM, simulateQ_pure, StateT.run_pure,
         map_pure, bind_pure_comp, prEvent_map]
@@ -555,9 +553,7 @@ private theorem dominated_dummyDepHash (g₂ : G₂) (a : F) (pk : G₁) (t : F)
           (fun s => (s • g₂,
             ⟨st.dep.msg, ⟨st.keyTable ++ [(p.1, s)], [], st.keyCalls + 1⟩⟩)) <$> ($ᵗ F) := by
         change Pop.keyHash g₂ p.1 (projectDummy g₂ st).2 = _
-        unfold Pop.keyHash
-        rw [hash_of_lookup_none (st := (projectDummy g₂ st).2.key) hkx, Functor.map_map]
-        rfl
+        exact Pop.keyHash_of_lookup_none (st := (projectDummy g₂ st).2) hkx
       rw [hkey]
       simp only [bind_map_left, pop_simulateQ_liftM, simulateQ_pure, StateT.run_pure, map_pure]
       let : MeasurableSpace F := ⊤
@@ -650,9 +646,7 @@ private theorem dominatedUntilBad_dummy (g₂ : G₂) (a : F) (pk : G₁) (t : F
       have hkey : (Pop.impl g₂ a (.inr (.inr pk))).run (projectDummy g₂ st).2 =
           pure (t • g₂, ⟨st.dep.msg, ⟨st.keyTable, [], st.keyCalls + 1⟩⟩) := by
         change Pop.keyHash g₂ pk (projectDummy g₂ st).2 = _
-        unfold Pop.keyHash
-        rw [hash_of_lookup_some (st := (projectDummy g₂ st).2.key) hinv.1, map_pure]
-        rfl
+        exact Pop.keyHash_of_lookup_some (st := (projectDummy g₂ st).2) hinv.1
       unfold dummyKeyStep
       rw [hinv.1, hkey]
       simp only [pure_bind, pop_simulateQ_liftM, simulateQ_pure, StateT.run_pure,

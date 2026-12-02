@@ -202,8 +202,7 @@ theorem implAt_preservesInv_bad (g₂ : G₂) (a : F) (j : ℕ) (z : F) :
       obtain ⟨-, ⟨r, hr⟩, hsigned⟩ := mem_support_hashAt hw
       exact ⟨r, hr, fun _ h => by simp [hsigned, h]⟩
     · change x ∈ support (keyHash g₂ y st) at hx
-      have hmsg := (mem_support_hash_on State.key (fun s k => { s with key := k }) State.msg
-        (fun _ _ => rfl) (fun _ _ => rfl) hx).2.2.1
+      have hmsg := (Pop.mem_support_keyHash hx).2.2.1
       exact ⟨[], by simp [hmsg], fun _ h => hmsg ▸ h⟩
   exact hbad.mono hr hsub
 
@@ -330,8 +329,7 @@ theorem implAt_preservesInv_scalarAt (g₂ : G₂) (a : F) (j : ℕ) (z : F) :
     obtain ⟨_, ⟨w, hw, rfl⟩, rfl⟩ := hx
     exact scalarAt_of_mem_support_hashAt hw hst
   · change x ∈ support (keyHash g₂ y st) at hx
-    rw [(mem_support_hash_on State.key (fun s k => { s with key := k }) State.msg
-      (fun _ _ => rfl) (fun _ _ => rfl) hx).2.2.1]
+    rw [(Pop.mem_support_keyHash hx).2.2.1]
     exact hst
 
 /-- A step of the oracles never lowers the number of key hash calls. -/
@@ -352,8 +350,7 @@ theorem implAt_preservesInv_keyCalls (g₂ : G₂) (a : F) (j : ℕ) (z : F) (c 
     obtain ⟨_, ⟨w, -, rfl⟩, rfl⟩ := hx
     exact hst
   · change x ∈ support (keyHash g₂ y st) at hx
-    rw [(mem_support_hash_on State.key (fun s k => { s with key := k }) State.msg
-      (fun _ _ => rfl) (fun _ _ => rfl) hx).2.2.2]
+    rw [(Pop.mem_support_keyHash hx).2.2.2]
     omega
 
 end EthLib.Cryptography.Bls.Security.Pop

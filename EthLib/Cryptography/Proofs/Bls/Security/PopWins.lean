@@ -47,8 +47,7 @@ theorem mem_support_mapM_keyHash {g₂ : G₂} {a : F} {j : ℕ} {z : F} :
     (fun k => query (spec := Spec M G₁ G₂) (.inr (.inr k.1))) Prod.fst g₂
     State.key State.msg fun k st w hw => by
       rw [simulateQ_HasQuery_query] at hw
-      exact mem_support_hash_on State.key (fun s h => { s with key := h }) State.msg
-        (fun _ _ => rfl) (fun _ _ => rfl) hw
+      exact Pop.mem_support_keyHash hw
 
 omit [AddCommGroup G₁] [Module F G₁] in
 /-- A reachable output comes from the adversary's run, the message hash, then one key hash per key.
