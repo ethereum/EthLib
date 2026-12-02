@@ -7353,7 +7353,7 @@ That chain mines its blocks before the merge with a zero mix hash and a zero non
 
 ### Beacon API
 
-The Beacon API is the HTTP interface of a consensus client, as commit `09256e1` of `ethereum/beacon-APIs` defines it.
+The Beacon API is the HTTP interface of a consensus client, as commit `cd011c6` of `ethereum/beacon-APIs` defines it.
 EthLib specifies the consensus version that its responses carry and their JSON encodings; it leaves out the transport.
 
 A response names the fork of its data by a consensus version, one name for each fork of the consensus layer.
@@ -7565,7 +7565,7 @@ The same module gives the headers, the data column sidecars and the payload enve
 The Python suite builds the store of a Gloas fork choice case with one block and its envelope.
 It checks the header and headers answers of that block and of the anchor, with each filter, against headers that it builds from the JSON of the blocks.
 It checks the envelope answer against the pinned envelope, and code 404 for the anchor and for another message.
-The [endpoint that gives a proposer its envelope](https://github.com/ethereum/beacon-APIs/blob/09256e18f0a575e0aef546e06ec773a35fc52938/apis/validator/execution_payload_envelope.yaml) reads the envelope that the node built for the current slot.
+The [endpoint that gives a proposer its envelope](https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/validator/execution_payload_envelope.yaml) reads the envelope that the node built for the current slot.
 That cache is an input of at most one entry, since the source says the node keeps only that one.
 `cachedEnvelopeOf_ok` shows that an answer is the cached envelope, cached for the slot of the request and naming its block root.
 So a client never gets an envelope of another slot, or one committed to a block that a reorg replaced.
@@ -7594,11 +7594,11 @@ The mixes must also still hold the seed of the epoch.
 In the window a repeated index gets code 400.
 Distinct indices run the duty of each requested validator in turn, in request order, and the first index that fails ends the answer.
 The PTC of the Gloas fork epoch is computed at the fork, from balances of the epoch before, so blocks of the epoch before the fork can still change it.
-So its dependent root is the block root at the last slot before the fork epoch, and every later epoch keeps a lag of one epoch, as [`ptc.yaml`](https://github.com/ethereum/beacon-APIs/blob/09256e18f0a575e0aef546e06ec773a35fc52938/apis/validator/duties/ptc.yaml#L19-L27) requires (`dutiesResponse_ptc_root`).
+So its dependent root is the block root at the last slot before the fork epoch, and every later epoch keeps a lag of one epoch, as [`ptc.yaml`](https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/validator/duties/ptc.yaml#L19-L27) requires (`dutiesResponse_ptc_root`).
 The upgrade to Fulu computes the proposers of the Fulu fork epoch in the same way, after the epoch processing of the epoch before.
 So up to the Fulu fork epoch, the second proposer answer gives the block root at the last slot before the epoch (`dutiesResponse_proposerV2_of_le_fulu`).
 After it, the root keeps a lag of one epoch (`dutiesResponse_proposerV2_of_fulu_lt`).
-The pinned [`proposer.v2.yaml`](https://github.com/ethereum/beacon-APIs/blob/09256e18f0a575e0aef546e06ec773a35fc52938/apis/validator/duties/proposer.v2.yaml) asks for the lag of one at every epoch, which is wrong at the fork epoch; [beacon-APIs#687](https://github.com/ethereum/beacon-APIs/pull/687) proposes the fix.
+The pinned [`proposer.v2.yaml`](https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/validator/duties/proposer.v2.yaml) asks for the lag of one at every epoch, which is wrong at the fork epoch; [beacon-APIs#687](https://github.com/ethereum/beacon-APIs/pull/687) proposes the fix.
 `proposerDuties_beaconProposer` shows that in the current epoch each proposer duty names the proposer of the state advanced to its slot.
 `proposerDuties_current_slot` shows the same at the slot of the state itself.
 `syncDuties_seats` shows that each seat of a sync duty holds the key of the validator, in the committee of the period, and that a duty has a seat.
@@ -7998,8 +7998,8 @@ Both assume that the balance covers the participant reward once per seat of the 
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_sync_rewards.py`) checks each reward against the balances of the pinned sync aggregate vectors, the proposer with its share.
 It checks the selection of named members once each, by index or key, and code 400 for an invalid identifier and for a state before Altair.
 
-The [response types](https://github.com/ethereum/beacon-APIs/blob/09256e18f0a575e0aef546e06ec773a35fc52938/types/rewards.yaml) give each signed amount of the attestation and sync committee rewards the type `Int64`.
-The [schema of `Int64`](https://github.com/ethereum/beacon-APIs/blob/09256e18f0a575e0aef546e06ec773a35fc52938/types/primitive.yaml) is a decimal string with no stated range, and EthLib reads its name as the signed 64-bit range, from `-2^63` to `2^63 - 1`.
+The [response types](https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/types/rewards.yaml) give each signed amount of the attestation and sync committee rewards the type `Int64`.
+The [schema of `Int64`](https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/types/primitive.yaml) is a decimal string with no stated range, and EthLib reads its name as the signed 64-bit range, from `-2^63` to `2^63 - 1`.
 EthLib computes these amounts as unbounded integers.
 Before Altair, the reward of a matched vote can fall outside that range.
 Rather than a 64-bit signed field, which would wrap or need a check at each part, the response checks every amount once, before it writes the answer.
@@ -8170,7 +8170,6 @@ The source leaves these points open, decided here:
 - The source does not say whether an object gives two events when it arrives twice. Each acceptance by gossip gives one gossip event; the rules of a topic ignore a copy whose keys they have seen. A block that the store already holds gives no block event, since the block handler then leaves the store as it was; an envelope whose payload the store already holds gives no payload event.
 - An object that passes gossip at a publish endpoint gives its gossip event even when a later check of its level refuses it, since the source names only the rules of the topic.
 - The example of the `attestation` event has the form of Electra, with committee bits, but from Electra the attestation subnets carry single attestations. Turning one into an attestation needs its committee, which the source does not specify for the event. So the `attestation` event comes before Electra, and the `single_attestation` event from Electra.
-- The source lists only the network as the origin of the payload attestation event, unlike the other gossip events. Here a payload vote submitted through the API gives it too, since it passes the same rules.
 - The aggregate, sync committee message and inclusion list topics have no event in the source, so they give none. The release removed the blob sidecar event, so blob sidecars give none at Deneb and Electra.
 - The slot of a payload event is the slot number of its payload, which gossip and the envelope handler check to equal the slot of its block.
 - The bid, payload vote and proposer preferences events name the consensus version of the fork, as their examples do. The source names no version for Heze, so from Heze these events carry none.

@@ -43,7 +43,7 @@ directories = [
 ]
 
 [repositories."ethereum/beacon-APIs"]
-commit = "09256e18f0a575e0aef546e06ec773a35fc52938"
+commit = "cd011c6125a6c06573a49da95e0737e54b96d0e1"
 directories = ["tests/consensus/beacon_api"]
 
 [repositories."ethereum/builder-specs"]
