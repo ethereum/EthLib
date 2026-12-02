@@ -7194,15 +7194,18 @@ A root is its hex behind `0x`, with digits in either case (`readRoot_eq_some_iff
 There the `version` key holds that name, and `data` reads as the value.
 In both, every other key may hold any value.
 The root rests on `ofHex_eq_ok_iff` (`Serialization/Proofs/Ssz/Codec/JsonHexCase.lean`): a string reads as bytes exactly when it is their hex, with any digits after `0x` in uppercase.
-`readNat_eq_ok_iff` (`Serialization/Proofs/Ssz/Codec/JsonLaws.lean`) shows which documents read as an integer.
-One is its decimal digits in a string, with no sign, separator or leading zero.
-The other, a leniency of EthLib beyond the JSON mapping of SSZ, is a bare JSON number that is not negative, whose Lean form has no power of ten below one.
-So `1e2` reads as 100, while `1.0` and `10e-1` are refused.
 `valueOf_sameUpToCase` (`Serialization/Proofs/Ssz/Codec/JsonHexCase.lean`) shows that a document reads the same with any hex digits of its strings in uppercase, at every shape.
 The patterns of the source allow either case.
 `valueOf_sameUpToCase` holds for every spelling that writes no text, since the case of a URL is part of the URL.
 `ofApiJson_uppercase` lifts it to the reader of the API, and `fieldSpelling_hasText` shows that every container spelled from its field marks, with no text mark among them, meets its hypothesis.
 The error bodies read back as written (`ErrorMessage.ofJson_toJson`, `IndexedErrorMessage.ofJson_toJson`).
+
+`readNat_eq_ok_iff` (`Serialization/Proofs/Ssz/Codec/JsonLaws.lean`) shows which documents read as a natural number.
+One is its decimal digits in a string, with no sign, separator or leading zero.
+The other is a bare JSON number that is not negative and that Lean parses with exponent zero.
+That second form is a leniency of EthLib beyond the JSON mapping of SSZ.
+The exponent follows the spelling, not the value.
+So `1e2` reads as 100 and `-0` as 0, while `1.0`, `10e-1` and `1.50e1` are refused.
 
 Each container declares its spelling in `Consensus/BeaconApi/Spelling.lean`, and none falls back to a default.
 Before Gloas, participation flags have the SSZ type of a byte list, and their spelling writes them as a list of decimal strings, as the API does.

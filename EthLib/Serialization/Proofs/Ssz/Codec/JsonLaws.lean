@@ -28,7 +28,9 @@ theorem objectNames_mkObj {pairs : List (String × Json)} {name : String}
   rw [Std.TreeMap.Raw.map_fst_toList_eq_keys] at member
   simpa using Std.TreeMap.Raw.mem_ofList.mp ((Std.TreeMap.Raw.mem_keys wf).mp member)
 
-/-- A document reads as a number exactly when it is its decimal string or its bare JSON number. -/
+/-- A document reads as a number exactly when it is its decimal string or its bare JSON number.
+
+That bare number has exponent zero in its Lean form. -/
 theorem readNat_eq_ok_iff {document : Json} {n : Nat} :
     readNat document = .ok n ↔ document = .str (toString n) ∨ document = .num ⟨n, 0⟩ := by
   cases document with
@@ -42,7 +44,7 @@ theorem readNat_eq_ok_iff {document : Json} {n : Nat} :
         exact (beq_iff_eq.mp same).symm
       · cases read
     · rintro rfl
-      -- The digits `toString` writes are the ones `Nat.ofDigitChars` reads.
+      -- The decimal digits that a number writes read back as that number.
       simp [Nat.toString_eq_repr, Nat.toList_repr, Nat.ofDigitChars_ten_toDigits]
   | num value =>
     obtain ⟨mantissa, exponent⟩ := value
