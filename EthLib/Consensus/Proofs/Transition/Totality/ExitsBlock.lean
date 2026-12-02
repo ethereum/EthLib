@@ -800,7 +800,7 @@ private theorem Plain.deposit {a b : BeaconState preset fork} {before : fork < .
     Plain a b := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok ok
   refine (Plain.of_validators : Plain a { a with eth1DepositIndex := fun _ => next }).trans ?_
-  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | added, rfl⟩ | ⟨_, pending⟩
+  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨_, pending⟩
   · exact Plain.refl _
   · exact Plain.of_validators
   · exact (Plain.add added).trans Plain.of_validators

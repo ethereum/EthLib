@@ -490,7 +490,7 @@ theorem payloadInputs_processDeposit {before : fork < .hegota} {deposit : Deposi
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok computed
   refine PayloadInputs.trans (second := { state with eth1DepositIndex := fun _ => next })
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ ?_
-  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | added, rfl⟩ | ⟨_, applied⟩
+  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨_, applied⟩
   · exact PayloadInputs.refl _
   · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · exact (payloadInputs_addValidatorToRegistry added).trans

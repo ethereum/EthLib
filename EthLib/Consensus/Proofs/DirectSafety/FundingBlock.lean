@@ -139,7 +139,8 @@ private theorem funding_block_deposit {fork : Fork} {s t : BeaconState preset fo
   change fundingPotential t (fundingSources t ++ extra) ≤
     fundingPotential site (fundingSources site ++ extra) +
     if .pectra ≤ fork then 0 else balanceCredits site t
-  rcases applyDeposit_cases applied with rfl | ⟨electra, _, _, rfl | added, rfl⟩ | ⟨early, applied⟩
+  rcases applyDeposit_cases applied with rfl | ⟨electra, _, _, rfl | ⟨-, added⟩, -, rfl⟩ |
+    ⟨early, applied⟩
   · exact Nat.le_add_right _ _
   · exact Nat.le_add_right _ _
   · have queue := SamePendingQueue.deposit electra ok

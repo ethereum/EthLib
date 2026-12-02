@@ -9,8 +9,16 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `EthLib.Consensus.depositsChecked_of_genesis_chainSteps` (`Consensus/Proofs/Transition/RegisteredDeposits.lean`) proves across every fork from Phase 0 through Hegotá that every validator key in a state reached from a genesis of deposits carries an accepted deposit signature (`CheckedDeposit`, unpacked by `checkedDeposit_iff`).
-  `DirectSafety.aggregateCalls_checkedDeposit` and `DirectSafety.verifyCalls_checkedDeposit` (`Consensus/Proofs/DirectSafety/Signatures.lean`) apply this invariant to every key of every accepted aggregate call and header call of a run from genesis (part of [#3433](https://github.com/ethereum/EthLib/issues/3433)).
+- In Lean, `EthLib.Consensus.Run.depositsWitnessed` (`Consensus/Proofs/Transition/RegisteredDeposits.lean`) states for a run from a Phase 0 genesis built from deposits, through each later fork up to Hegotá, that each key of the registry is the key of a deposit that the run took in.
+  Those deposits are the ones of the genesis, and those that `Run.Deposit` names: the deposits of a block, its deposit requests through Fulu, and the deposit requests of its parent payload from Gloas (`BlockDeposit`).
+  `isValidDepositSignature` accepts the deposit of each key, with the signature that the deposit carries.
+  `DepositsWitnessed` holds that statement, and from Electra it says that each queued deposit is one of those deposits or is for a key of the registry.
+  `DirectSafety.aggregateCalls_deposited` and `DirectSafety.verifyCalls_deposited` (`Consensus/Proofs/DirectSafety/Signatures.lean`) give that deposit for each key of an accepted aggregate call of attestations and of an accepted header call (part of [#3433](https://github.com/ethereum/EthLib/issues/3433)).
+  New shared lemmas support it.
+  `validatorKeys_eq_of_prefix_size` and `addValidatorToRegistry_pendingDeposits` sit in `Consensus/Proofs/Transition/Operations.lean`.
+  `OperationsInput.validators_size_eq`, `EpochStepLaws.and` and `processOperations_cut_of` sit in `Consensus/Proofs/Transition/Invariants.lean`.
+  `upgradeNext_validators_size_eq` sits in `Consensus/Proofs/Transition/ForkBoundary.lean`, and `AttestationSite.sameSizes` in `Consensus/Proofs/Transition/FfgSlackChain.lean`.
+  The lemmas of `Consensus/Proofs/Transition/Totality/RegistryLoad.lean` and `RegistryLoadBlock.lean` that keep the registry size and the queue in a step are now public.
 
 - In Lean, `DirectSafety.isValidDepositSignature_bls_oracle` (`Consensus/Proofs/DirectSafety/DepositProofOfPossession.lean`) reads Ethereum's deposit-signature check as a proof of possession in the random oracle model.
   It models the hash to `G2` as the oracle.
@@ -1659,6 +1667,11 @@ Not yet released.
   A step that writes a field still breaks each of the 13, since each of them must cover the new step.
 
 ### Changes that break callers
+
+- In Lean, `applyPendingDeposit_cases` (`Consensus/Proofs/Transition/Operations.lean`) also gives, when the deposit adds a validator, that the deposit check accepts it.
+  That case is now `(fresh ∧ accepted) ∧ added`, so a caller that names the fresh key matches `⟨⟨fresh, -⟩, added⟩`.
+  `applyDeposit_cases` gives, from Electra, the proof of Electra as a witness, the accepted check when the deposit adds a validator, and the queue with the deposit at its end.
+  A caller that matched `⟨_, _, _, rfl | added, rfl⟩` matches `⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩`.
 
 - In Lean, `Frame`, `Invariant` (`Consensus/Proofs/Transition/Invariants.lean`) and `UpgradeFrame` (`Consensus/Proofs/Transition/Upgrade.lean`) gain the field `builderSweepStartInside`.
   A caller that builds one with the anonymous constructor adds it as the last field.

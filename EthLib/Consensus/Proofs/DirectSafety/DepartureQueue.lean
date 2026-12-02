@@ -858,7 +858,7 @@ private theorem deposit_coverage {fork : Fork} {s t : BeaconState preset fork}
   have applyCoverage {a b : BeaconState preset fork} {key credentials amount signature}
       (applied : applyDeposit config checks a key credentials amount signature = .ok b) :
       DepartureCoverage (config := config) a b [] := by
-    rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | admitted, rfl⟩ | ⟨early, _⟩
+    rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, admitted⟩, -, rfl⟩ | ⟨early, _⟩
     · exact DepartureCoverage.of_data rfl
     · exact DepartureCoverage.of_data rfl
     · apply DepartureCoverage.of_append

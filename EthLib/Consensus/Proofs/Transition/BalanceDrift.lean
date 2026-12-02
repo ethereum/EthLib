@@ -451,7 +451,7 @@ private theorem effectiveKept_applyDeposit {f : Fork} {s t : BeaconState preset 
     {signature : Cryptography.Bls.BLSSignature}
     (ok : applyDeposit config checks s key credentials amount signature = .ok t) :
     EffectiveKept s t := by
-  rcases applyDeposit_cases ok with rfl | ⟨_, _, _, rfl | added, rfl⟩ | ⟨_, ok⟩
+  rcases applyDeposit_cases ok with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨_, ok⟩
   · exact effectiveKept_refl _
   · exact effectiveKept_refl _
   · exact effectiveKept_trans (effectiveKept_add added) (effectiveKept_data rfl)
@@ -1623,7 +1623,7 @@ private theorem admissionFunded_applyDeposit {f : Fork} {s t : BeaconState prese
     (matched : BalancesMatch s)
     (ok : applyDeposit config checks s key credentials amount signature = .ok t) :
     AdmissionFunded n t := by
-  rcases applyDeposit_cases ok with rfl | ⟨_, _, _, rfl | added, rfl⟩ | ⟨_, ok⟩
+  rcases applyDeposit_cases ok with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨_, ok⟩
   · exact holds
   · exact holds
   · simpa only [AdmissionFunded, effectiveAt, actualBalanceAt] using

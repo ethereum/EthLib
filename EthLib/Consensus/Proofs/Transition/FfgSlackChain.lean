@@ -133,6 +133,33 @@ theorem AttestationSite.frame {fork : Fork} {input checked : BeaconState preset 
     · exact mid
     · exact mid.trans (frame_processAttestation processed)
 
+/-- The state where a block checks an indexed attestation has the sizes of the input state. -/
+theorem AttestationSite.sameSizes {fork : Fork} {input checked : BeaconState preset fork}
+    {body : BeaconBlockBody preset fork} {parentSlot : Slot}
+    {indexed : IndexedAttestation preset fork}
+    (site : AttestationSite config checks input body parentSlot checked indexed) :
+    SameSizes input checked := by
+  have proposersSized {s t : BeaconState preset fork}
+      (ok : body.proposerSlashings.data.toList.foldlM (processProposerSlashing config checks) s =
+        .ok t) : SameSizes s t :=
+    foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
+      (fun _ _ _ step => sameSizes_processProposerSlashing step) ok
+  have attestersSized {xs : List (AttesterSlashing preset fork)} {s t : BeaconState preset fork}
+      (ok : xs.foldlM (processAttesterSlashing config checks) s = .ok t) : SameSizes s t :=
+    foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
+      (fun _ _ _ step => sameSizes_processAttesterSlashing step) ok
+  cases site with
+  | slashing _ proposers earlier => exact (proposersSized proposers).trans (attestersSized earlier)
+  | attestation _ proposers slashings earlier processed =>
+    have mid : SameSizes input _ := (proposersSized proposers).trans <|
+      (attestersSized slashings).trans <|
+        foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
+          (fun _ _ _ step => sameSizes_processAttestation step) earlier
+    -- Before Altair the check runs after the attestation, on the state that it returns.
+    split
+    · exact mid
+    · exact mid.trans (sameSizes_processAttestation processed)
+
 /-- An attestation targets a recent epoch, the epoch of its slot, and is included late enough.
 
 Its target is the current or the previous epoch.

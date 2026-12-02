@@ -80,7 +80,7 @@ def blockLoadBound (body : BeaconBlockBody preset fork) : Nat :=
 /-! ## Steps that keep the count -/
 
 /-- A write to a validator keeps the count. -/
-private theorem loadKept_setValidator {index : ValidatorIndex} {validator : Validator}
+theorem loadKept_setValidator {index : ValidatorIndex} {validator : Validator}
     (set : state.setValidator index validator = .ok after) : LoadKept state after := by
   refine ⟨(sameSizes_setValidator set).1, ?_⟩
   obtain ⟨_, rfl⟩ := setValidator_ok set
@@ -102,14 +102,14 @@ private theorem loadKept_slashValidator {slashedIndex : ValidatorIndex}
   exact LoadKept.of_validators
 
 /-- A proposer slashing keeps the count. -/
-private theorem loadKept_processProposerSlashing {slashing : ProposerSlashing}
+theorem loadKept_processProposerSlashing {slashing : ProposerSlashing}
     (computed : processProposerSlashing config checks state slashing = .ok after) :
     LoadKept state after := by
   have slashed := slashValidator_of_processProposerSlashing computed
   exact loadKept_slashValidator slashed
 
 /-- An attester slashing keeps the count. -/
-private theorem loadKept_processAttesterSlashing {slashing : AttesterSlashing preset fork}
+theorem loadKept_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks state slashing = .ok after) :
     LoadKept state after := by
   have sizes := sameSizes_processAttesterSlashing computed
@@ -124,7 +124,7 @@ private theorem loadKept_processAttesterSlashing {slashing : AttesterSlashing pr
     (loadKept_slashValidator slashed).2.trans before
 
 /-- An attestation keeps the count. -/
-private theorem loadKept_processAttestation {attestation : Attestation preset fork}
+theorem loadKept_processAttestation {attestation : Attestation preset fork}
     {parentSlot : Slot}
     (computed : processAttestation config checks state parentSlot attestation = .ok after) :
     LoadKept state after := by
@@ -181,7 +181,7 @@ private theorem loadKept_requestPartialWithdrawal {electra : .pectra ≤ fork}
     rfl
 
 /-- A withdrawal request keeps the count. -/
-private theorem loadKept_processWithdrawalRequest {electra : .pectra ≤ fork}
+theorem loadKept_processWithdrawalRequest {electra : .pectra ≤ fork}
     {request : WithdrawalRequest}
     (computed : processWithdrawalRequest config state electra request = .ok after) :
     LoadKept state after := by
@@ -192,7 +192,7 @@ private theorem loadKept_processWithdrawalRequest {electra : .pectra ≤ fork}
   · exact (loadKept_requestPartialWithdrawal withdrawn).2
 
 /-- A consolidation of two validators keeps the count. -/
-private theorem loadKept_queueConsolidation {electra : .pectra ≤ fork}
+theorem loadKept_queueConsolidation {electra : .pectra ≤ fork}
     {sourceIndex : ValidatorIndex} {source : Validator} {targetIndex : ValidatorIndex}
     (computed :
       queueConsolidation config state electra sourceIndex source targetIndex = .ok after) :
@@ -231,7 +231,7 @@ private theorem loadKept_processWithdrawals {capella : .shapella ≤ fork}
     computed
 
 /-- The execution part of a block keeps the count. -/
-private theorem loadKept_processBlockExecution {body : BeaconBlockBody preset fork}
+theorem loadKept_processBlockExecution {body : BeaconBlockBody preset fork}
     {bellatrix : .bellatrix ≤ fork}
     (computed : processBlockExecution config checks engine state body bellatrix = .ok after) :
     LoadKept state after :=
@@ -266,19 +266,8 @@ private theorem registryLoad_addValidatorToRegistry {pubkey withdrawalCredential
     registryLoad after = registryLoad state + 1 := by
   have size : after.validators.data.size = state.validators.data.size + 1 := by
     rw [addValidatorToRegistry_validators_eq_push computed, Array.size_push]
-  have pending : after.pendingDeposits = state.pendingDeposits := by
-    unfold addValidatorToRegistry at computed
-    split at computed
-    · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at computed
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := computed
-      rfl
-    split at computed
-    · cases computed
-      rfl
-    · cases computed
   unfold registryLoad
-  rw [size, pending]
+  rw [size, addValidatorToRegistry_pendingDeposits computed]
   omega
 
 /-- From Electra a deposit raises the count by at most two. -/
@@ -441,56 +430,6 @@ private theorem processParentExecutionPayload_registryLoad_le {gloas : .glamster
   simp only [Array.length_toList, Nat.one_mul] at one three
   omega
 
-/-- The operations keep the registry size and the queue, apart from their deposits and requests.
-
-From Gloas every step keeps them.
-
-Before Gloas the deposits sit between steps that keep them, and from Electra the requests come last.
--/
-private theorem processOperations_cut {body : BeaconBlockBody preset fork} {parentSlot : Slot}
-    (computed : processOperations config checks state body parentSlot = .ok after) :
-    (.glamsterdam ≤ fork ∧ LoadKept state after) ∨
-      ∃ (gloas : ¬ .glamsterdam ≤ fork) (attested deposited changed : BeaconState preset fork),
-        LoadKept state attested ∧
-        (body.deposits (Nat.lt_trans (Nat.lt_of_not_le gloas) (by decide))).data.toList.foldlM
-          (processDeposit config checks (Nat.lt_trans (Nat.lt_of_not_le gloas) (by decide)))
-          attested = .ok deposited ∧
-        LoadKept deposited changed ∧
-        (if electra : .pectra ≤ fork then
-            processExecutionRequests config changed body ⟨electra, Nat.lt_of_not_le gloas⟩
-          else (pure changed : Except TransitionError _)) = .ok after := by
-  unfold processOperations at computed
-  split at computed
-  · rename_i gloas
-    obtain ⟨run, rfl⟩ := processOperationsGloas_steps computed
-    rw [run.result_eq_changed]
-    refine .inl ⟨gloas, ?_⟩
-    exact (LoadKept.foldlM (fun _ _ _ ok => loadKept_processProposerSlashing ok)
-      run.proposerSlashedOk).trans <|
-      (LoadKept.foldlM (fun _ _ _ ok => loadKept_processAttesterSlashing ok)
-        run.attesterSlashedOk).trans <|
-      (LoadKept.foldlM (fun _ _ _ ok => loadKept_processAttestation ok) run.attestedOk).trans <|
-      (LoadKept.foldlM (fun _ _ _ ok => loadKeptLaws.processVoluntaryExit ok)
-        run.exitedOk).trans <|
-      LoadKept.foldlM (fun _ _ _ ok => loadKeptLaws.processBlsToExecutionChange ok) run.changedOk
-  rename_i gloas
-  simp only [bind_ok_iff, ensure_ok_iff, ← Array.foldlM_toList] at computed
-  obtain ⟨_, _, _, _, _, proposersOk, _, attestersOk, _, attestedOk, _, depositedOk, exited,
-    exitsOk, changed, changesOk, requestsOk⟩ := computed
-  have before := (LoadKept.foldlM (fun _ _ _ ok => loadKept_processProposerSlashing ok)
-    proposersOk).trans <|
-    (LoadKept.foldlM (fun _ _ _ ok => loadKept_processAttesterSlashing ok) attestersOk).trans <|
-    LoadKept.foldlM (fun _ _ _ ok => loadKept_processAttestation ok) attestedOk
-  have exits := LoadKept.foldlM (fun _ _ _ ok => loadKeptLaws.processVoluntaryExit ok) exitsOk
-  have changes : LoadKept exited changed := by
-    unfold processBlsToExecutionChanges at changesOk
-    split at changesOk
-    · rw [← Array.foldlM_toList] at changesOk
-      exact LoadKept.foldlM (fun _ _ _ ok => loadKeptLaws.processBlsToExecutionChange ok) changesOk
-    · simp only [pure, Except.pure, Except.ok.injEq] at changesOk
-      exact changesOk ▸ LoadKept.refl _
-  exact .inr ⟨gloas, _, _, _, before, depositedOk, exits.trans changes, requestsOk⟩
-
 /-- The operations raise the count by at most the deposits, twice from Electra, and the requests.
 
 From Gloas they keep the count. -/
@@ -500,7 +439,10 @@ private theorem processOperations_registryLoad_le {body : BeaconBlockBody preset
     registryLoad after ≤ registryLoad state +
       (if .glamsterdam ≤ fork then 0 else
         (if .pectra ≤ fork then 2 else 1) * blockDepositCount body + blockRequestCount body) := by
-  rcases processOperations_cut computed with ⟨gloas, same⟩ |
+  rcases processOperations_cut_of LoadKept LoadKept.refl LoadKept.trans
+      loadKept_processProposerSlashing loadKept_processAttesterSlashing loadKept_processAttestation
+      loadKeptLaws.processVoluntaryExit loadKeptLaws.processBlsToExecutionChange computed with
+    ⟨gloas, same⟩ |
     ⟨gloas, _, _, changed, before, depositedOk, changes, requestsOk⟩
   · simp only [gloas, ↓reduceIte]
     exact Nat.le_of_eq same.registryLoad_eq
@@ -526,7 +468,7 @@ private theorem processOperations_registryLoad_le {body : BeaconBlockBody preset
 
 /-- After the parent payload, the steps before the operations keep the registry size and the queue.
 -/
-private theorem operationsInput_parented {block : BeaconBlock preset fork}
+theorem operationsInput_parented {block : BeaconBlock preset fork}
     {input : BeaconState preset fork}
     (started : OperationsInput config checks engine state block input) :
     ∃ parented, (if gloas : .glamsterdam ≤ fork then
@@ -617,7 +559,7 @@ private theorem processDeposit_size_le {before : fork < .hegota} {deposit : Depo
     (computed : processDeposit config checks before state deposit = .ok after) :
     after.validators.data.size ≤ state.validators.data.size + 1 := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok computed
-  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | added, rfl⟩ | ⟨_, applied⟩
+  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨_, applied⟩
   · exact Nat.le_succ _
   · exact Nat.le_succ _
   · simp [addValidatorToRegistry_validators_eq_push added]
@@ -629,7 +571,10 @@ private theorem processOperations_size_le {body : BeaconBlockBody preset fork}
     (computed : processOperations config checks state body parentSlot = .ok after) :
     after.validators.data.size ≤ state.validators.data.size +
       (if .glamsterdam ≤ fork then 0 else blockDepositCount body) := by
-  rcases processOperations_cut computed with ⟨gloas, same⟩ |
+  rcases processOperations_cut_of LoadKept LoadKept.refl LoadKept.trans
+      loadKept_processProposerSlashing loadKept_processAttesterSlashing loadKept_processAttestation
+      loadKeptLaws.processVoluntaryExit loadKeptLaws.processBlsToExecutionChange computed with
+    ⟨gloas, same⟩ |
     ⟨gloas, _, _, changed, before, depositedOk, changes, requestsOk⟩
   · simp only [gloas, ↓reduceIte]
     exact Nat.le_of_eq same.1
@@ -648,20 +593,6 @@ private theorem processOperations_size_le {body : BeaconBlockBody preset fork}
   simp only [Array.length_toList] at deposited
   omega
 
-/-- The steps before the operations keep the registry size, the parent payload included. -/
-private theorem operationsInput_size {block : BeaconBlock preset fork}
-    {input : BeaconState preset fork}
-    (started : OperationsInput config checks engine state block input) :
-    input.validators.data.size = state.validators.data.size := by
-  obtain ⟨parented, paidOk, kept⟩ := operationsInput_parented started
-  have paid : parented.validators.data.size = state.validators.data.size := by
-    split at paidOk
-    · exact (effectiveKept_parentPayload paidOk).2
-    · cases paidOk
-      rfl
-  have rest := kept.1
-  omega
-
 /-- A block adds at most one validator for each deposit of the deposit contract that it applies.
 
 From Electra its amount joins the pending deposits.
@@ -671,7 +602,7 @@ theorem processBlock_validators_size_le {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after) :
     after.validators.data.size ≤ state.validators.data.size + blockDepositCount block.body := by
   obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
-  have one := operationsInput_size started
+  have one := started.validators_size_eq
   have two := processOperations_size_le operated
   have three : LoadKept last after := by
     split at synced

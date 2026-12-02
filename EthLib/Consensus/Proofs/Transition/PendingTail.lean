@@ -326,7 +326,7 @@ private theorem pendingTail_applyDeposit {config : Config} {checks : SignatureCh
     (run : applyDeposit config checks state pubkey credentials amount signature = .ok after)
     (finite : epoch < FAR_FUTURE_EPOCH) (tail : PendingTail count epoch state) :
     PendingTail count epoch after := by
-  rcases applyDeposit_cases run with rfl | ⟨_, middle, _, rfl | added, rfl⟩ | ⟨_, applied⟩
+  rcases applyDeposit_cases run with rfl | ⟨_, middle, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨_, applied⟩
   · exact tail
   · exact pendingTail_of_validators rfl tail
   · exact pendingTail_of_validators (state := middle) rfl

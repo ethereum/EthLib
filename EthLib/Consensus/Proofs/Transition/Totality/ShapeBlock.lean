@@ -265,7 +265,7 @@ private theorem listed_deposit {before : fork < .hegota} {deposit : Deposit}
     Listed t := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok ok
   have start : Listed { s with eth1DepositIndex := fun _ => next } := listed
-  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | added, rfl⟩ | ⟨_, pending⟩
+  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨_, pending⟩
   · exact start
   · exact start
   · have grown := listed_add added start
@@ -543,7 +543,7 @@ private theorem kept_deposit {before : fork < .hegota} {deposit : Deposit}
     (ok : processDeposit config checks before s deposit = .ok t) : BlockKept s t := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok ok
   have start : BlockKept s { s with eth1DepositIndex := fun _ => next } := BlockKept.of_eq
-  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | added, rfl⟩ | ⟨_, pending⟩
+  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨_, pending⟩
   · exact start
   · exact start.trans BlockKept.of_eq
   · exact start.trans ((kept_addValidator added).trans BlockKept.of_eq)

@@ -1542,7 +1542,7 @@ private theorem processDeposit_balance_le {f : Fork} {s t : BeaconState preset f
     (ok : processDeposit config checks before s dep = .ok t) (i : ℕ) :
     actualBalanceAt ⟨f, t⟩ i ≤ actualBalanceAt ⟨f, s⟩ i := by
   obtain ⟨-, -, next, -, applied⟩ := processDeposit_ok ok
-  rcases applyDeposit_cases applied with rfl | ⟨_, middle, pending, rfl | added, rfl⟩ |
+  rcases applyDeposit_cases applied with rfl | ⟨_, middle, pending, rfl | ⟨-, added⟩, -, rfl⟩ |
       ⟨early, _⟩
   · exact Nat.le_refl _
   · exact Nat.le_refl _

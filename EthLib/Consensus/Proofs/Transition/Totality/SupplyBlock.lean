@@ -916,7 +916,7 @@ theorem flagsBelow_deposit {s t : BeaconState preset fork} {before : fork < .heg
     have below' : i < u.validators.data.size := by rw [validators]; exact below
     have step := flagsBelow_add addedOk altair i below'
     exact ⟨by rw [later.1, step.1, flags.1], by rw [later.2, step.2, flags.2]⟩
-  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | addedOk, rfl⟩ | ⟨_, applied⟩
+  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, addedOk⟩, -, rfl⟩ | ⟨_, applied⟩
   · exact kept (ParticipationKept.refl _) altair j inside
   · exact kept ⟨rfl, rfl⟩ altair j inside
   · exact added addedOk ⟨rfl, rfl⟩ altair j inside

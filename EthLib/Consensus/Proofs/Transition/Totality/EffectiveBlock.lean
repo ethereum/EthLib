@@ -101,7 +101,7 @@ private theorem joined_processDeposit {before : fork < .hegota} {deposit : Depos
     (computed : processDeposit config checks before s deposit = .ok t) :
     Joined preset.MAX_EFFECTIVE_BALANCE.toNat s t := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok computed
-  rcases applyDeposit_cases applied with rfl | ⟨_, middle, _, rfl | added, rfl⟩ |
+  rcases applyDeposit_cases applied with rfl | ⟨_, middle, _, rfl | ⟨-, added⟩, -, rfl⟩ |
     ⟨early, applied⟩
   · exact Joined.of_validators rfl
   · exact Joined.of_validators rfl

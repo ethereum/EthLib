@@ -546,7 +546,7 @@ private theorem fixed_applyDeposit {pubkey : Cryptography.Bls.BLSPubkey}
     (computed : applyDeposit config checks state pubkey withdrawalCredentials amount signature =
       .ok after) :
     FixedZ state after := by
-  rcases applyDeposit_cases computed with rfl | ⟨_, _, _, rfl | added, rfl⟩ | ⟨_, computed⟩
+  rcases applyDeposit_cases computed with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨_, computed⟩
   · exact FixedZ.refl _
   · exact FixedZ.of_eq
   · exact (fixed_addValidatorToRegistry added).trans FixedZ.of_eq
@@ -835,7 +835,7 @@ theorem down_processDeposit {before : fork < .hegota} {deposit : Deposit} {index
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok computed
   refine (BalanceDown.of_balances
     (after := { state with eth1DepositIndex := fun _ => next }) rfl).trans ?_
-  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | added, rfl⟩ | ⟨_, applied⟩
+  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨_, applied⟩
   · exact BalanceDown.refl _ _
   · exact BalanceDown.of_balances rfl
   · exact (down_addValidatorToRegistry added inside).trans (BalanceDown.of_balances rfl)

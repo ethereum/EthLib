@@ -2292,7 +2292,7 @@ private theorem CapStep.applyDeposit {f : Fork} {s t : BeaconState preset f}
       (.pectra ≤ f → BalancesMatch s → ∀ candidate i,
         preKeyCharge candidate t i ≤ preKeyCharge candidate s i) ∧
       (BalancesMatch s → ScheduledFree s → ScheduledFree t) := by
-  rcases applyDeposit_cases ok with rfl | ⟨_, _, _, rfl | added, rfl⟩ | ⟨early, ok⟩
+  rcases applyDeposit_cases ok with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨early, ok⟩
   · exact ⟨CapStepR.refl _, fun _ => id, fun _ => id, (fun _ _ _ _ => Nat.le_refl _),
       fun _ => id⟩
   · exact ⟨CapStepR.data rfl, (fun _ held => held.transfer rfl
