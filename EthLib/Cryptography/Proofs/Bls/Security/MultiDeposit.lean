@@ -39,7 +39,9 @@ structure MultiAdversary (n : ℕ) (G₁ G₂ M D : Type) where
 structure MultiState (n : ℕ) (F G₁ D M : Type) where
   /-- The non-deposit message hash table, signing log across all `n` keys, and call count. -/
   msg : Security.MultiState n F M
-  /-- The state of the deposit hash oracle. -/
+  /-- The state of the deposit hash oracle, whose signing log stays empty.
+
+  Its count includes deposit signing calls and verification calls. -/
   dep : Security.State F (G₁ × D)
 
 /-- The empty state, at the start of the game. -/
@@ -294,10 +296,8 @@ private theorem run_impl_guess (g₁ : G₁) (g₂ : G₂) (adversary : MultiAdv
           (simulateQ (multiImpl g₂ (Function.update b i a) (fun j => Function.update b i a j • g₁))
             (multiRun adversary fun j => Function.update b i a j • g₁)).run MultiState.init := by
   have hpk : ∀ i (b : Fin n → F), Function.update (fun j => b j • g₁) i (a • g₁) =
-      fun j => Function.update b i a j • g₁ := by
-    intro i b
-    funext j
-    by_cases h : j = i <;> simp [h]
+      fun j => Function.update b i a j • g₁ := fun i b =>
+    (Function.comp_update (· • g₁) b i a).symm
   rw [run_guess, simulateQ_bind, StateT.run_bind, run_simulateQ_impl_liftM, bind_map_left]
   refine bind_congr fun i => ?_
   rw [simulateQ_bind, StateT.run_bind, run_simulateQ_impl_liftM, bind_map_left]

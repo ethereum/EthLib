@@ -41,13 +41,13 @@ structure Adversary (G₁ G₂ M : Type) where
   /-- The adversary's run, with access to the oracles. -/
   main : G₁ → OracleComp (Spec M G₂) (M × G₂)
 
-/-- The state of the game. -/
+/-- The state of the game: a lazy random oracle with a signing log. -/
 structure State (F M : Type) where
-  /-- Each hashed message once, in the order of its first hash call.
+  /-- Each hashed input once, in the order of its first hash call.
 
   The entry keeps the scalar `t` of the hash `t • g2`. -/
   table : List (M × F)
-  /-- The messages of the signing requests, in order. -/
+  /-- The inputs of the signing requests, in order; empty for an oracle without signing. -/
   signed : List M
   /-- The number of hash calls so far, repeated messages included. -/
   calls : ℕ

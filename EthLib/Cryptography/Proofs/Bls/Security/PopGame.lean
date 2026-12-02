@@ -55,7 +55,9 @@ structure Adversary (G₁ G₂ M : Type) where
 structure State (F G₁ M : Type) where
   /-- The state of the message hash and of signing, as in the game for one key. -/
   msg : Security.State F M
-  /-- The state of the key hash oracle. -/
+  /-- The state of the key hash oracle, whose signing log stays empty.
+
+  Its count includes the honest proof's hash and each key's hash at verification. -/
   key : Security.State F G₁
 
 /-- The empty state, at the start of the game. -/

@@ -14,6 +14,8 @@ It takes the simple form: it guesses which hash entry the forgery uses.
 So a forger that wins with probability `ε` gives a solver that wins with at least `ε / q`.
 
 The source's theorem has the factor `e * (qS + 1)` instead, for `qS` signing requests.
+
+It also describes one hash call, or a list of them, on any part of a larger state.
 -/
 
 @[expose] public section
@@ -232,7 +234,9 @@ theorem mem_support_hash {g₂ : G₂} {m : M} {st : State F M} {z : G₂ × Sta
     exact ⟨⟨_, t, lookup_append_of_none h t, rfl⟩, Or.inr ⟨_, rfl⟩, rfl, rfl⟩
 
 omit [DecidableEq M] in
-/-- Running the hash on one half of a state records a scalar, appends, and increments calls. -/
+/-- A hash call on one part of a state answers the scalar of `x` in its table, times `g2`.
+
+The table only grows, the call count goes up by one, and the rest of the state is kept. -/
 theorem mem_support_hash_on {S α β : Type} [DecidableEq α]
     {g₂ : G₂} {x : α} {st : S}
     (get : S → State F α) (set : S → State F α → S) (other : S → β)
@@ -250,9 +254,11 @@ theorem mem_support_hash_on {S α β : Type} [DecidableEq α]
   · exact ⟨[e], by rw [hget, h]⟩
 
 omit [DecidableEq M] [SampleableType F] in
-/-- Mapping a list through hash queries returns each item's table scalar times `g2`.
+/-- Queries that each act as one hash call answer a list with each item's scalar times `g2`.
 
-Each query appends to the table, preserves the other state projection, and adds one call. -/
+The scalars are those of the final table, which holds every item.
+
+Over the list, the table only grows, the rest of the state is kept, and each item adds one call. -/
 theorem mem_support_mapM_hash {ι : Type} {spec : OracleSpec ι} {S α β γ : Type}
     [DecidableEq α]
     (impl : QueryImpl spec (StateT S ProbComp))

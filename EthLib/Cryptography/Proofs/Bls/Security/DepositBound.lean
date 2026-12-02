@@ -305,6 +305,76 @@ private theorem dummyImpl_preservesInv_zeroKeyAll (g₂ : G₂) (a : F) (pk : G�
     exact hstep (pk, d) w hw
 
 omit [AddCommGroup G₁] [Module F G₁] in
+/-- A size and a bad event that only deposit hashes move: the deposit step decides the bound. -/
+private theorem badOnGrowth_dummyImpl {size : DummyState F G₁ D M → ℕ}
+    {bad : DummyState F G₁ D M → Prop} {ε : ℝ≥0∞} (g₂ : G₂) (a : F) (pk : G₁)
+    (hmsg : ∀ (s : DummyState F G₁ D M) (msg : Security.State F M),
+      size { s with dep := { s.dep with msg := msg } } = size s ∧
+        (bad { s with dep := { s.dep with msg := msg } } ↔ bad s))
+    (hmono : ∀ p s, ∀ z ∈ support (dummyDepHash (M := M) g₂ p s), size s ≤ size z.2)
+    (hstep : ∀ p s, ¬bad s →
+      (∀ z ∈ support (dummyDepHash (M := M) g₂ p s), size z.2 = size s ∧ ¬bad z.2) ∨
+      ((∀ z ∈ support (dummyDepHash (M := M) g₂ p s), size z.2 = size s + 1) ∧
+        Pr{let z ← dummyDepHash g₂ p s}[bad z.2] ≤ ε)) :
+    BadOnGrowth (dummyImpl (M := M) (D := D) g₂ a pk) size bad ε := by
+  refine ⟨fun q s z hz => ?_, fun q s hs => ?_⟩
+  · rcases q with n | (m | p) | (m | d)
+    · change z ∈ support ((·, s) <$> _) at hz
+      simp only [support_map, Set.mem_image] at hz
+      obtain ⟨_, -, rfl⟩ := hz
+      exact le_rfl
+    · change z ∈ support ((fun w => _) <$> hash g₂ m s.dep.msg) at hz
+      simp only [support_map, Set.mem_image] at hz
+      obtain ⟨_, -, rfl⟩ := hz
+      exact (hmsg s _).1.ge
+    · exact hmono p s z hz
+    · change z ∈ support ((fun w => _) <$> sign g₂ a m s.dep.msg) at hz
+      simp only [support_map, Set.mem_image] at hz
+      obtain ⟨_, -, rfl⟩ := hz
+      exact (hmsg s _).1.ge
+    · change z ∈ support ((fun w => (a • w.1, w.2)) <$> dummyDepHash g₂ (pk, d) s) at hz
+      simp only [support_map, Set.mem_image] at hz
+      obtain ⟨w, hw, rfl⟩ := hz
+      exact hmono (pk, d) s w hw
+  · rcases q with n | (m | p) | (m | d)
+    · left
+      intro z hz
+      change z ∈ support ((·, s) <$> _) at hz
+      simp only [support_map, Set.mem_image] at hz
+      obtain ⟨_, -, rfl⟩ := hz
+      exact ⟨rfl, hs⟩
+    · left
+      intro z hz
+      change z ∈ support ((fun w => _) <$> hash g₂ m s.dep.msg) at hz
+      simp only [support_map, Set.mem_image] at hz
+      obtain ⟨_, -, rfl⟩ := hz
+      exact ⟨(hmsg s _).1, fun h => hs ((hmsg s _).2.mp h)⟩
+    · exact hstep p s hs
+    · left
+      intro z hz
+      change z ∈ support ((fun w => _) <$> sign g₂ a m s.dep.msg) at hz
+      simp only [support_map, Set.mem_image] at hz
+      obtain ⟨_, -, rfl⟩ := hz
+      exact ⟨(hmsg s _).1, fun h => hs ((hmsg s _).2.mp h)⟩
+    · rcases hstep (pk, d) s hs with hstay | ⟨hgrow, hε⟩
+      · left
+        intro z hz
+        change z ∈ support ((fun w => (a • w.1, w.2)) <$> dummyDepHash g₂ (pk, d) s) at hz
+        simp only [support_map, Set.mem_image] at hz
+        obtain ⟨w, hw, rfl⟩ := hz
+        exact hstay w hw
+      · right
+        refine ⟨fun z hz => ?_, ?_⟩
+        · change z ∈ support ((fun w => (a • w.1, w.2)) <$> dummyDepHash g₂ (pk, d) s) at hz
+          simp only [support_map, Set.mem_image] at hz
+          obtain ⟨w, hw, rfl⟩ := hz
+          exact hgrow w hw
+        · change Pr{let z ← (fun w => (a • w.1, w.2)) <$> dummyDepHash g₂ (pk, d) s}[
+              bad z.2] ≤ _
+          rw [prEvent_map]
+          exact hε
+
+omit [AddCommGroup G₁] [Module F G₁] in
 /-- Only a new deposit entry can give a zero deposit scalar, with probability `1 / |F|`. -/
 private theorem badOnGrowth_zeroDep (g₂ : G₂) (a : F) (pk : G₁) :
     BadOnGrowth (dummyImpl (M := M) (D := D) g₂ a pk) (fun st => st.dep.dep.table.length)
@@ -341,66 +411,10 @@ private theorem badOnGrowth_zeroDep (g₂ : G₂) (a : F) (pk : G₁) :
         refine prEvent_bind_le_of_forall_le_of_support _ _ _ fun kt' _ => ?_
         exact prEvent_map_append_uniform_zero_le hs (fun _ h => h) _
           (fun z : G₂ × DummyState F G₁ D M => z.2.dep.dep.table) fun _ => rfl
-  refine ⟨fun q s z hz => ?_, fun q s hs => ?_⟩
-  · rcases q with n | (m | p) | (m | d)
-    · change z ∈ support ((·, s) <$> _) at hz
-      simp only [support_map, Set.mem_image] at hz
-      obtain ⟨_, -, rfl⟩ := hz
-      exact le_rfl
-    · change z ∈ support ((fun w => _) <$> hash g₂ m s.dep.msg) at hz
-      simp only [support_map, Set.mem_image] at hz
-      obtain ⟨_, -, rfl⟩ := hz
-      exact le_rfl
-    · rcases mem_support_dummyDepHash hz with ⟨hdt, -⟩ | ⟨_, hdt, -⟩
-      · rw [hdt]
-      · simp [hdt]
-    · change z ∈ support ((fun w => _) <$> sign g₂ a m s.dep.msg) at hz
-      simp only [support_map, Set.mem_image] at hz
-      obtain ⟨_, -, rfl⟩ := hz
-      exact le_rfl
-    · change z ∈ support ((fun w => (a • w.1, w.2)) <$> dummyDepHash g₂ (pk, d) s) at hz
-      simp only [support_map, Set.mem_image] at hz
-      obtain ⟨w, hw, rfl⟩ := hz
-      rcases mem_support_dummyDepHash hw with ⟨hdt, -⟩ | ⟨_, hdt, -⟩
-      · rw [hdt]
-      · simp [hdt]
-  · rcases q with n | (m | p) | (m | d)
-    · left
-      intro z hz
-      change z ∈ support ((·, s) <$> _) at hz
-      simp only [support_map, Set.mem_image] at hz
-      obtain ⟨_, -, rfl⟩ := hz
-      exact ⟨rfl, hs⟩
-    · left
-      intro z hz
-      change z ∈ support ((fun w => _) <$> hash g₂ m s.dep.msg) at hz
-      simp only [support_map, Set.mem_image] at hz
-      obtain ⟨_, -, rfl⟩ := hz
-      exact ⟨rfl, hs⟩
-    · exact hdep_step p s hs
-    · left
-      intro z hz
-      change z ∈ support ((fun w => _) <$> sign g₂ a m s.dep.msg) at hz
-      simp only [support_map, Set.mem_image] at hz
-      obtain ⟨_, -, rfl⟩ := hz
-      exact ⟨rfl, hs⟩
-    · rcases hdep_step (pk, d) s hs with hstay | ⟨hgrow, hε⟩
-      · left
-        intro z hz
-        change z ∈ support ((fun w => (a • w.1, w.2)) <$> dummyDepHash g₂ (pk, d) s) at hz
-        simp only [support_map, Set.mem_image] at hz
-        obtain ⟨w, hw, rfl⟩ := hz
-        exact hstay w hw
-      · right
-        refine ⟨fun z hz => ?_, ?_⟩
-        · change z ∈ support ((fun w => (a • w.1, w.2)) <$> dummyDepHash g₂ (pk, d) s) at hz
-          simp only [support_map, Set.mem_image] at hz
-          obtain ⟨w, hw, rfl⟩ := hz
-          exact hgrow w hw
-        · change Pr{let z ← (fun w => (a • w.1, w.2)) <$> dummyDepHash g₂ (pk, d) s}[
-              ZeroDep z.2] ≤ _
-          rw [prEvent_map]
-          exact hε
+  refine badOnGrowth_dummyImpl g₂ a pk (fun _ _ => ⟨rfl, Iff.rfl⟩) (fun p s z hz => ?_) hdep_step
+  rcases mem_support_dummyDepHash hz with ⟨hdt, -⟩ | ⟨_, hdt, -⟩
+  · rw [hdt]
+  · simp [hdt]
 
 omit [AddCommGroup G₁] [Module F G₁] in
 /-- Only a new key entry can give a zero key scalar, with probability `1 / |F|`. -/
@@ -453,70 +467,12 @@ private theorem badOnGrowth_zeroKeyAll (g₂ : G₂) (a : F) (pk : G₁) :
               simp only [support_map, Set.mem_image] at hz
               obtain ⟨_, -, rfl⟩ := hz
               rfl
-  refine ⟨fun q s z hz => ?_, fun q s hs => ?_⟩
-  · rcases q with n | (m | p) | (m | d)
-    · change z ∈ support ((·, s) <$> _) at hz
-      simp only [support_map, Set.mem_image] at hz
-      obtain ⟨_, -, rfl⟩ := hz
-      exact le_rfl
-    · change z ∈ support ((fun w => _) <$> hash g₂ m s.dep.msg) at hz
-      simp only [support_map, Set.mem_image] at hz
-      obtain ⟨_, -, rfl⟩ := hz
-      exact le_rfl
-    · rcases mem_support_dummyDepHash hz with ⟨-, hkt, -⟩ | ⟨_, -, -, hkt⟩
-      · rw [hkt]
-      · rcases hkt with ⟨hkt, -⟩ | ⟨_, hkt, -⟩
-        · rw [hkt]
-        · simp [hkt]
-    · change z ∈ support ((fun w => _) <$> sign g₂ a m s.dep.msg) at hz
-      simp only [support_map, Set.mem_image] at hz
-      obtain ⟨_, -, rfl⟩ := hz
-      exact le_rfl
-    · change z ∈ support ((fun w => (a • w.1, w.2)) <$> dummyDepHash g₂ (pk, d) s) at hz
-      simp only [support_map, Set.mem_image] at hz
-      obtain ⟨w, hw, rfl⟩ := hz
-      rcases mem_support_dummyDepHash hw with ⟨-, hkt, -⟩ | ⟨_, -, -, hkt⟩
-      · rw [hkt]
-      · rcases hkt with ⟨hkt, -⟩ | ⟨_, hkt, -⟩
-        · rw [hkt]
-        · simp [hkt]
-  · rcases q with n | (m | p) | (m | d)
-    · left
-      intro z hz
-      change z ∈ support ((·, s) <$> _) at hz
-      simp only [support_map, Set.mem_image] at hz
-      obtain ⟨_, -, rfl⟩ := hz
-      exact ⟨rfl, hs⟩
-    · left
-      intro z hz
-      change z ∈ support ((fun w => _) <$> hash g₂ m s.dep.msg) at hz
-      simp only [support_map, Set.mem_image] at hz
-      obtain ⟨_, -, rfl⟩ := hz
-      exact ⟨rfl, hs⟩
-    · exact hdep_step p s hs
-    · left
-      intro z hz
-      change z ∈ support ((fun w => _) <$> sign g₂ a m s.dep.msg) at hz
-      simp only [support_map, Set.mem_image] at hz
-      obtain ⟨_, -, rfl⟩ := hz
-      exact ⟨rfl, hs⟩
-    · rcases hdep_step (pk, d) s hs with hstay | ⟨hgrow, hε⟩
-      · left
-        intro z hz
-        change z ∈ support ((fun w => (a • w.1, w.2)) <$> dummyDepHash g₂ (pk, d) s) at hz
-        simp only [support_map, Set.mem_image] at hz
-        obtain ⟨w, hw, rfl⟩ := hz
-        exact hstay w hw
-      · right
-        refine ⟨fun z hz => ?_, ?_⟩
-        · change z ∈ support ((fun w => (a • w.1, w.2)) <$> dummyDepHash g₂ (pk, d) s) at hz
-          simp only [support_map, Set.mem_image] at hz
-          obtain ⟨w, hw, rfl⟩ := hz
-          exact hgrow w hw
-        · change Pr{let z ← (fun w => (a • w.1, w.2)) <$> dummyDepHash g₂ (pk, d) s}[
-              ZeroKeyAll z.2] ≤ _
-          rw [prEvent_map]
-          exact hε
+  refine badOnGrowth_dummyImpl g₂ a pk (fun _ _ => ⟨rfl, Iff.rfl⟩) (fun p s z hz => ?_) hdep_step
+  rcases mem_support_dummyDepHash hz with ⟨-, hkt, -⟩ | ⟨_, -, -, hkt⟩
+  · rw [hkt]
+  · rcases hkt with ⟨hkt, -⟩ | ⟨_, hkt, -⟩
+    · rw [hkt]
+    · simp [hkt]
 
 /-! ## Projection from `DummyState` to `SimState` and coupling to `popSimImpl` -/
 

@@ -239,10 +239,8 @@ private theorem gameRun_guess (g₁ : G₁) (g₂ : G₂) (adversary : MultiAdve
           (simulateQ (multiImpl g₂ (Function.update b i a))
             (multiRun adversary fun j => Function.update b i a j • g₁)).run MultiState.init := by
   have hpk : ∀ i (b : Fin n → F), Function.update (fun j => b j • g₁) i (a • g₁) =
-      fun j => Function.update b i a j • g₁ := by
-    intro i b
-    funext j
-    by_cases h : j = i <;> simp [h]
+      fun j => Function.update b i a j • g₁ := fun i b =>
+    (Function.comp_update (· • g₁) b i a).symm
   rw [gameRun, run_guess, simulateQ_bind, StateT.run_bind, run_simulateQ_impl_liftM,
     bind_map_left]
   refine bind_congr fun i => ?_

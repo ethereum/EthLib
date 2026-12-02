@@ -43,7 +43,9 @@ structure Adversary (G₁ G₂ M D : Type) where
 structure State (F G₁ D M : Type) where
   /-- The state of non-deposit message hashes and non-deposit signing requests. -/
   msg : Security.State F M
-  /-- The state of the deposit hash oracle. -/
+  /-- The state of the deposit hash oracle, whose signing log stays empty.
+
+  Its count includes deposit signing calls and verification calls. -/
   dep : Security.State F (G₁ × D)
 
 /-- The empty state, at the start of the game. -/
