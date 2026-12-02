@@ -7,25 +7,31 @@ public import EthLib.Cryptography.Proofs.Bls.SignaturesCorrect
 /-!
 # Proofs: a deposit signature is a proof of possession at its signing root
 
-Ethereum registers a validator key with a deposit signature, not with the proof of possession of
-the BLS draft, §3.3.3.
+Ethereum registers a validator key with a deposit signature.
 
-A deposit signature signs the root of a deposit message, which holds the key, under the deposit
-domain.
+It does not use the proof of possession of the BLS draft, §3.3.3.
+
+A deposit signature signs the root of a deposit message under the deposit domain.
+
+The message holds the key.
 
 <https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04#section-3.3>
 
 This module reads that check in the random oracle model.
 
-With the hash to `G2` modeled as the oracle, the deposit check is the proof-of-possession test: a
-signature that verifies under the key on the hash of the deposit signing root.
+With the hash to `G2` modeled as the oracle, the deposit check is the proof-of-possession test.
 
-So an honest key's deposit signature plays the role of its proof of possession, and such a
-signature exists and passes the check.
+It is a signature that verifies under the key on the hash of the deposit signing root.
 
-A separate module shows that the deposit domain separates this hash from those of attestations,
-blocks and sync messages: no deposit signing root is the signing root of such a message, unless the
-node hash collides.
+So an honest key's deposit signature plays the role of its proof of possession.
+
+Such a signature exists and passes the check.
+
+A separate module shows that the deposit domain separates this hash from other message hashes.
+
+No deposit signing root is the signing root of an attestation, a block or a sync message.
+
+That holds unless the node hash collides.
 -/
 
 @[expose] public section

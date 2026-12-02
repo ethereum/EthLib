@@ -88,15 +88,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1339 | 11 |
-| altair | 1356 | 11 |
-| bellatrix | 1357 | 11 |
-| shapella | 1368 | 11 |
-| dencun | 1377 | 11 |
-| pectra | 1398 | 11 |
-| fusaka | 1404 | 11 |
-| glamsterdam | 1528 | 13 |
-| hegota | 1517 | 13 |
+| phase0 | 1341 | 11 |
+| altair | 1358 | 11 |
+| bellatrix | 1359 | 11 |
+| shapella | 1370 | 11 |
+| dencun | 1379 | 11 |
+| pectra | 1400 | 11 |
+| fusaka | 1406 | 11 |
+| glamsterdam | 1530 | 13 |
+| hegota | 1519 | 13 |
 <!-- end generated -->
 
 ### Budgets of the hash-based signature theorems
