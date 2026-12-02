@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Rpc.Base
 public import EthLib.Serialization.Proofs.JsonRpc
 import EthLib.Base.Proofs.ByteOrder
+import EthLib.Base.Proofs.Digits
 import EthLib.Base.Proofs.Nat
 
 /-!
@@ -234,7 +235,7 @@ theorem byte_eq_ok_iff {what : String} {j : Lean.Json} {b : UInt8} :
 private theorem digitChar_dec : ∀ d, d < 10 →
     (Nat.digitChar d).val ≤ 0x7F ∧ 48 ≤ (Nat.digitChar d).val.toUInt8 ∧
       (Nat.digitChar d).val.toUInt8 ≤ 57 ∧
-      ((Nat.digitChar d).val.toUInt8 - 48).toNat = d ∧ (0 < d → Nat.digitChar d ≠ '0') := by
+      ((Nat.digitChar d).val.toUInt8 - 48).toNat = d := by
   simp only [Base.digitChar_eq]
   decide
 
@@ -246,38 +247,21 @@ private theorem toDigits_dec (n : Nat) :
       ((Nat.toDigits 10 n).map fun c => c.val.toUInt8).foldl
         (fun acc c => 10 * acc + (c - 48).toNat) 0 = n ∧
       (0 < n → (Nat.toDigits 10 n).head? ≠ some '0') := by
-  induction n using Nat.strongRecOn with
-  | _ n ih =>
-    rw [Nat.toDigits_eq_ite (by decide : 1 < 10)]
-    split
-    · rename_i hn
-      refine ⟨?_, ?_, ?_⟩
-      · intro c hc
-        exact ⟨n, hn, by simpa using hc⟩
-      · simp only [List.map_cons, List.map_nil, List.foldl_cons, List.foldl_nil]
-        rw [(digitChar_dec n hn).2.2.2.1]
-        omega
-      · intro hpos
-        simp only [List.head?_cons, ne_eq, Option.some.injEq]
-        exact (digitChar_dec n hn).2.2.2.2 hpos
-    · rename_i hn
-      have hq : n / 10 < n := by omega
-      obtain ⟨hall, hval, hhead⟩ := ih (n / 10) hq
-      refine ⟨?_, ?_, ?_⟩
-      · intro c hc
-        rcases List.mem_append.mp hc with hc | hc
-        · exact hall c hc
-        · exact ⟨n % 10, by omega, by simpa using hc⟩
-      · rw [List.map_append, List.foldl_append, hval]
-        simp only [List.map_cons, List.map_nil, List.foldl_cons, List.foldl_nil]
-        rw [(digitChar_dec (n % 10) (by omega)).2.2.2.1]
-        omega
-      · intro _
-        have hne := Nat.toDigits_ne_nil (b := 10) (n := n / 10)
-        obtain ⟨x, xs, hx⟩ := List.exists_cons_of_ne_nil hne
-        have := hhead (by omega)
-        rw [hx] at this ⊢
-        simpa using this
+  have hall : ∀ c ∈ Nat.toDigits 10 n, ∃ d, d < 10 ∧ c = Nat.digitChar d := fun c hc =>
+    Base.exists_digitChar (Nat.isDigit_of_mem_toDigits (by decide) (by decide) hc)
+  have hfold : ∀ (l : List Char) (init : Nat), (∀ c ∈ l, ∃ d, d < 10 ∧ c = Nat.digitChar d) →
+      (l.map fun c => c.val.toUInt8).foldl (fun acc c => 10 * acc + (c - 48).toNat) init =
+        l.foldl (fun acc c => 10 * acc + (c.toNat - 48)) init := by
+    intro l
+    induction l with
+    | nil => intro init _; rfl
+    | cons c cs ih =>
+      intro init h
+      obtain ⟨d, hd, rfl⟩ := h c (by simp)
+      simp only [List.map_cons, List.foldl_cons, (digitChar_dec d hd).2.2.2,
+        Nat.toNat_digitChar_sub_48_of_lt_ten hd]
+      exact ih _ fun c' hc' => h c' (by simp [hc'])
+  exact ⟨hall, by rw [hfold _ 0 hall, Base.foldl_toDigits], Base.head?_toDigits_ne_zero n⟩
 
 /-- A loop whose step multiplies by ten and adds the value of a digit code computes the fold. -/
 private theorem forIn_dec {ds : List UInt8}
@@ -330,7 +314,7 @@ theorem uintDecimal_uintDecimalJson (what : String) (n : Nat) :
     · intro c hc s
       obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hc
       obtain ⟨d, hd, rfl⟩ := hall c' hc'
-      obtain ⟨-, h1, h2, -, -⟩ := digitChar_dec d hd
+      obtain ⟨-, h1, h2, -⟩ := digitChar_dec d hd
       have h12 : 48 ≤ d.digitChar.toUInt8 ∧ d.digitChar.toUInt8 ≤ 57 := ⟨h1, h2⟩
       simp [h12]
       rfl
