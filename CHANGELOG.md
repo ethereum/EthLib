@@ -1684,6 +1684,11 @@ Not yet released.
   `applySyncReward_eq_result_of_signed` (`Consensus/Proofs/Transition/SyncAggregate.lean`) does this for the sync reward step of a member that signed and `SignedSyncRewardRun`.
   `processBlsToExecutionChange_eq_result` (`Consensus/Proofs/Transition/Withdrawals.lean`) does this for a change of BLS credentials and `BlsToExecutionChangeRun`.
   `computeConsolidationEpochAndUpdateChurn_eq_result` (`Consensus/Proofs/Churn.lean`) does this for a consolidation and `ConsolidationChurnRun`.
+
+- In Lean, two named runs of a block gain the converse of the theorem that gives them ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  Each converse takes a given run and states that the step succeeds and returns `run.result`.
+  `processBlockExecution_eq_result` (`Consensus/Proofs/Transition/StateTransition.lean`) does this from Bellatrix for the execution part of a block and `BlockExecutionRun`.
+  `processOperationsGloas_eq_result` (`Consensus/Proofs/Transition/Operations.lean`) does this from Gloas for the operations of a block and `OperationsGloasRun`.
   With the forward theorems, the results of these runs are exactly the results of the successful steps.
 
 - In Lean, `foldlM_slashIfSlashable_rel` (`Consensus/Proofs/Transition/Block.lean`) carries a relation across the steps of an attester slashing.

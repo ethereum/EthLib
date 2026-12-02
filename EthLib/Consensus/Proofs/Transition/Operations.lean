@@ -1861,6 +1861,22 @@ theorem processOperationsGloas_steps {body : BeaconBlockBody preset fork}
   simp only [before, ↓reduceDIte, ensure_ok_iff] at deposits
   exact deposits
 
+/-- From Gloas: given a run, the operations of a block succeed and return its result. -/
+theorem processOperationsGloas_eq_result {body : BeaconBlockBody preset fork}
+    {gloas : .glamsterdam ≤ fork}
+    (run : OperationsGloasRun config checks state body gloas parentSlot) :
+    processOperationsGloas config checks state body gloas parentSlot = .ok run.result := by
+  unfold processOperationsGloas
+  -- Before Heze the block holds no deposit, and from Heze no check of the deposits runs.
+  split <;>
+  -- Each check of a limit passes, and each fold reads its state from the run.
+  simp only [run.noDeposit, ensure, checkCount, run.proposerSlashingsBounded,
+    run.attesterSlashingsBounded, run.attestationsBounded, run.voluntaryExitsBounded,
+    run.blsToExecutionChangesBounded, run.payloadAttestationsBounded, ← Array.foldlM_toList,
+    run.proposerSlashedOk, run.attesterSlashedOk, run.attestedOk, run.exitedOk, run.changedOk,
+    ↓reduceIte, pure, Except.pure, bind, Except.bind] <;>
+  exact run.payloadAttestedOk
+
 /-- From Gloas, a successful step of the operations of a block is a run of the operations of Gloas.
 
 It passes each check, runs each list in order, and returns the result of the run. -/
