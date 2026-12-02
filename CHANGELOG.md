@@ -1749,6 +1749,20 @@ Not yet released.
 
 ### Changes that break callers
 
+- From Gloas, a proposer validates a fetched bid as the Builder API now asks ([ethereum/builder-specs#198](https://github.com/ethereum/builder-specs/pull/198), [#199](https://github.com/ethereum/builder-specs/pull/199), [#200](https://github.com/ethereum/builder-specs/pull/200), [#201](https://github.com/ethereum/builder-specs/pull/201)).
+  `BuilderApi.validateBid` now takes the proposer's fork choice store, the parent hash that the proposer requested, its preferences by proposal slot and dependent root, and the execution requests of the parent payload, and no longer takes a fee recipient.
+  It reads the preferences under the dependent root of the epoch of the bid, on the chain of the parent root of the bid, and checks the fee recipient and the gas limit target against them.
+  The bid must build on the requested parent hash, not on either parent of the state.
+  On the parent with its payload, it is refused when the requests of that payload ask its builder to exit from the builder's own address.
+  The signature is now a rule like the others: `validateBid` returns `Except ValidateBidError Unit`, and a signature that does not verify gives `badSignature`.
+  `ValidateBidError` gains `unknownPreferences`, `parentExitsBuilder` and `badSignature`, `wrongParentHash` gives the requested hash and that of the bid, and `fault` carries a `ForkChoiceError`.
+  `BuilderApi.isEligibleForBidGloas` takes the builder's store and its preferences by slot and dependent root, on the chain of the requested parent root, and fails with a `ForkChoiceError`.
+  `ExecutionRequests.exitsBuilder` (`Consensus/Gossip/Bid.lean`) is the exit check that the gossip rule of a bid and the proposer now share.
+  `validateBid_ok_true_iff` becomes `validateBid_ok_iff` (`Consensus/Proofs/BuilderApi/GloasBid.lean`), with one conjunct per rule; `validateBid_unknownPreferences`, `validateBid_wrongParentHash`, `validateBid_parentExitsBuilder` and `validateBid_badSignature` state each new refusal.
+  `pendingPayment_of_validateBid` (`Consensus/Proofs/BuilderApi/GloasFlow.lean`) now pays the fee recipient of the preferences that the check read.
+  The Python bindings `consensus.validate_bid` and `consensus.is_eligible_for_bid_gloas` take a fork choice case that builds the store, raise `ForkChoiceError`, and name the new refusals `unknown_preferences`, `parent_exits_builder` and `bad_signature`.
+  The pinned Builder API source moves from `92855c7` to `4dc458e`.
+
 - From Gloas, a proposer refuses a fetched bid whose builder is not a payload builder, as the Builder API now requires ([ethereum/builder-specs#196](https://github.com/ethereum/builder-specs/pull/196)).
   It also refuses a bid with more commitments than the blob limit of the blob schedule at the current epoch.
   `BuilderApi.ValidateBidError` gains `notPayloadBuilder`, which gives the builder index and its version, and `tooManyBlobCommitments`, which gives the count and the limit.

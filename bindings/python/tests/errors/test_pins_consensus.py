@@ -778,10 +778,12 @@ INTERCHANGE = (
         ),
         # Bids of the execution payload start at Gloas.
         pytest.param(
-            TransitionError,
+            ForkChoiceError,
             0,
             "no Gloas bids at bellatrix",
-            lambda: consensus.validate_bid("mainnet", "bellatrix", b"", b"", 0, b"", bytes(20)),
+            lambda: consensus.validate_bid(
+                "mainnet", "bellatrix", b"", b"", [], b"", bytes(32), [], 0, b"", b""
+            ),
             id="builder-gloas-fork",
         ),
         # The Builder API serves Bellatrix to Fulu.

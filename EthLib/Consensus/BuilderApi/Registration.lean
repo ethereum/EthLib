@@ -17,8 +17,8 @@ The [builder specification] gives the rules, and [`validators.yaml`] the 200 and
 
 The rules hold at any fork, and the exports take them from Bellatrix to Fulu only.
 
-[builder specification]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/bellatrix/builder.md#process_registration
-[`validators.yaml`]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/apis/builder/validators.yaml
+[builder specification]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/bellatrix/builder.md#process_registration
+[`validators.yaml`]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/apis/builder/validators.yaml
 [Relay API]: https://github.com/flashbots/relay-specs/blob/a4e0a50d9d46bfe881fd74cc7e0db366371f4eed/types/responses.yaml
 -/
 

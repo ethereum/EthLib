@@ -13,10 +13,10 @@ The [builder specification] gives the rules for [preferences] and for [bid reque
 
 Its [validator document] gives the authentication data.
 
-[builder specification]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/gloas/builder.md
-[preferences]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/gloas/builder.md#builder-preferences
-[bid requests]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/gloas/builder.md#per-request-validator-inputs
-[validator document]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/gloas/validator.md#constructing-the-builderrequestauth
+[builder specification]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/gloas/builder.md
+[preferences]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/gloas/builder.md#builder-preferences
+[bid requests]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/gloas/builder.md#per-request-validator-inputs
+[validator document]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/gloas/validator.md#constructing-the-builderrequestauth
 -/
 
 @[expose] public section
