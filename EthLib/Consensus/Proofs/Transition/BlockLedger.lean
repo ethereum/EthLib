@@ -479,7 +479,7 @@ theorem lives_processDeposit {before : fork < .hegota} {deposit : Deposit}
         rw [Array.getElem?_eq_getElem inside] at none; cases none) read).1
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok computed
   intro index old found
-  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | added, rfl⟩ | ⟨early, _⟩
+  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨early, _⟩
   · exact found
   · exact found
   · have inside := (Array.getElem?_eq_some_iff.mp found).1
@@ -1207,7 +1207,7 @@ theorem ledger_processDeposit {before : fork < .hegota} {deposit : Deposit}
     unfold BalancesMatch at matched ⊢; rw [balances', validators']; exact matched
   have actual' (i : ℕ) : actualBalanceAt ⟨fork, s'⟩ i = actualBalanceAt ⟨fork, s⟩ i := by
     simp only [actualBalanceAt, balances']
-  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | added, queuedEq⟩ | ⟨early, _⟩
+  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, queuedEq⟩ | ⟨early, _⟩
   · exact Ledger.of_append (.inl (by rw [validators'])) fun v => by
       have := actual' v.toNat; exact ⟨by simp; omega, by omega⟩
   · subst queuedEq

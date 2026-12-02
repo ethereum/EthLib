@@ -98,7 +98,7 @@ private theorem stays_processDeposit_of_electra (electra : .pectra ≤ fork)
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok computed
   refine (BalanceStays.of_balances
     (after := { state with eth1DepositIndex := fun _ => next }) rfl).trans ?_
-  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | added, rfl⟩ | ⟨early, _⟩
+  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨early, _⟩
   · exact BalanceStays.refl _ _
   · exact BalanceStays.of_balances rfl
   · exact BalanceStays.trans (fun _ found => addValidatorToRegistry_balance added inside found)

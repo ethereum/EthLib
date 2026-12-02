@@ -1182,12 +1182,12 @@ private theorem deposit_bounds {fork : Fork} {s t : BeaconState preset fork}
   have matchedSite : BalancesMatch site := matched
   change applyDeposit config checks site _ _ _ _ = .ok t at applied
   rcases applyDeposit_cases applied with
-    unchanged | ⟨electra, u, _, added, rfl⟩ | ⟨early, applied⟩
+    unchanged | ⟨electra, u, _, added, -, rfl⟩ | ⟨early, applied⟩
   · subst unchanged
     simp [balanceCredits, balanceDebits, actualBalanceAt, site]
   · have notEarly : ¬ fork < .pectra := Nat.not_lt.mpr electra
     simp only [notEarly, ↓reduceIte]
-    rcases added with rfl | add
+    rcases added with rfl | ⟨-, add⟩
     · simp [balanceCredits, balanceDebits, actualBalanceAt, site]
     have balances := (addValidatorToRegistry_push add matchedSite).2
     have point (j : Nat) : actualBalanceAt ⟨fork, u⟩ j = actualBalanceAt ⟨fork, s⟩ j := by

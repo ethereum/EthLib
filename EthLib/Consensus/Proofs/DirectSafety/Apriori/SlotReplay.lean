@@ -1139,7 +1139,7 @@ private theorem processDeposit_electra_shape {fork : Fork} {a b : BeaconState pr
           w.slashed = false ∧ w.activationEpoch = FAR_FUTURE_EPOCH ∧
           w.exitEpoch = FAR_FUTURE_EPOCH ∧ w.withdrawableEpoch = FAR_FUTURE_EPOCH) := by
   obtain ⟨_, _, _, _, applied⟩ := processDeposit_ok ok
-  rcases applyDeposit_cases applied with rfl | ⟨_, middle, _, rfl | added, rfl⟩ | ⟨early, _⟩
+  rcases applyDeposit_cases applied with rfl | ⟨_, middle, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨early, _⟩
   -- A new key with an invalid signature: nothing but the deposit index changes.
   · exact ⟨rfl, rfl, rfl, rfl, .inl ⟨rfl, rfl⟩⟩
   -- A known key: the deposit only joins the pending deposits.

@@ -218,7 +218,7 @@ private theorem deposit {before : fork < .hegota} {deposit : Deposit}
     (ok : processDeposit config checks before state deposit = .ok after) :
     QueueKept state after := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok ok
-  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | added, rfl⟩ | ⟨early, _⟩
+  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨early, _⟩
   · rfl
   · rfl
   · exact (addValidator added :)
@@ -891,7 +891,7 @@ private theorem blockDeposit {before : fork < .hegota} {deposit : Deposit}
     (ok : processDeposit config checks before state deposit = .ok after) :
     WithdrawalKept state after := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok ok
-  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | added, rfl⟩ | ⟨early, _⟩
+  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨early, _⟩
   · exact of_data
   · exact of_data
   · have data := addValidatorToRegistry_validators_eq_push added

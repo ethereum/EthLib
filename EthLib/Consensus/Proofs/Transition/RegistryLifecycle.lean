@@ -533,7 +533,7 @@ private theorem registryLifecycle_applyDeposit {pubkey : BLSPubkey}
     (computed :
       applyDeposit config checks state pubkey withdrawalCredentials amount signature = .ok after) :
     RegistryLifecycle state after := by
-  rcases applyDeposit_cases computed with rfl | ⟨_, _, _, rfl | added, rfl⟩ | ⟨_, computed⟩
+  rcases applyDeposit_cases computed with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨_, computed⟩
   · exact .refl _
   · exact .of_data rfl
   · exact (registryLifecycle_addValidatorToRegistry added).trans (.of_data rfl)
@@ -1263,7 +1263,7 @@ private theorem applyDeposit {pubkey : BLSPubkey} {credentials : Bytes32} {amoun
     {signature : BLSSignature}
     (ok : Consensus.applyDeposit config checks state pubkey credentials amount signature =
       .ok after) : UnassignedKept state after := by
-  rcases applyDeposit_cases ok with rfl | ⟨_, middle, _, rfl | added, rfl⟩ | ⟨_, ok⟩
+  rcases applyDeposit_cases ok with rfl | ⟨_, middle, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨_, ok⟩
   · exact refl _
   · exact of_data
   · exact (append (addValidatorToRegistry_validators_eq_push added) ⟨rfl, rfl⟩).trans

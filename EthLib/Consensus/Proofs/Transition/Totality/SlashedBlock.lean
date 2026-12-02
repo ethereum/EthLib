@@ -216,7 +216,7 @@ private theorem same_deposit {s t : BeaconState preset fork} {before : fork < .h
     {deposit : Deposit} (ok : processDeposit config checks before s deposit = .ok t) :
     t.slashings = s.slashings := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok ok
-  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | added, rfl⟩ | ⟨_, pending⟩
+  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨_, pending⟩
   · rfl
   · rfl
   · have kept := same_add added
@@ -403,8 +403,8 @@ private theorem Kept.foldlM {α ε : Type} {step : BeaconState preset fork → �
 /-- A step that keeps the registry and the slashed balances, in a frame, is kept. -/
 private theorem Kept.of_validators {a b : BeaconState preset fork}
     (validators : b.validators = a.validators) (slashings : b.slashings = a.slashings)
-    (frame : Frame a b) : Kept a b ∧ b.validators.data.size = a.validators.data.size :=
-  ⟨⟨slashings, effectiveKept_data (congrArg (·.data) validators), frame⟩, by rw [validators]⟩
+    (frame : Frame a b) : Kept a b :=
+  ⟨slashings, effectiveKept_data (congrArg (·.data) validators), frame⟩
 
 private theorem Kept.executionRequests {a b : BeaconState preset fork}
     {body : BeaconBlockBody preset fork} {electra : .pectra ≤ fork ∧ fork < .glamsterdam}
@@ -426,15 +426,11 @@ private theorem Kept.operationsInput {engine : ExecutionEngine preset fork}
     {a input : BeaconState preset fork} {block : BeaconBlock preset fork}
     (started : OperationsInput config checks engine a block input) :
     Kept a input ∧ input.validators.data.size = a.validators.data.size := by
-  refine started.step_of
-    (fun a b => Kept a b ∧ b.validators.data.size = a.validators.data.size)
-    (fun a => ⟨Kept.refl a, rfl⟩) (fun one two => ⟨one.1.trans two.1, two.2.trans one.2⟩)
-    (fun _ paid => ?_) (fun headed => ?_) (fun _ executed => ?_) (fun revealed => ?_)
-    (fun _ voted => ?_)
+  refine ⟨started.step_of Kept Kept.refl Kept.trans (fun _ paid => ?_) (fun headed => ?_)
+    (fun _ executed => ?_) (fun revealed => ?_) (fun _ voted => ?_), started.validators_size_eq⟩
   · -- The payload of the parent exits and consolidates validators, but adds none.
-    have registry := effectiveKept_parentPayload paid
-    exact ⟨⟨same_parentPayload paid, registry.1,
-      (frame_processParentExecutionPayload paid).toFrame⟩, registry.2⟩
+    exact ⟨same_parentPayload paid, (effectiveKept_parentPayload paid).1,
+      (frame_processParentExecutionPayload paid).toFrame⟩
   · have frame := (frame_processBlockHeader headed).toFrame
     obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headed
     exact Kept.of_validators rfl rfl frame

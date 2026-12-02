@@ -93,7 +93,7 @@ private theorem registry_deposit_bound {fork : Fork} {s t : BeaconState preset f
     (ok : processDeposit config checks before s deposit = .ok t) :
     t.validators.data.size ≤ s.validators.data.size + 1 := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok ok
-  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | added, rfl⟩ | ⟨_, applied⟩
+  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨_, applied⟩
   · exact Nat.le_succ _
   · exact Nat.le_succ _
   · rw [show _ = _ from addValidatorToRegistry_validators_eq_push added]
@@ -157,35 +157,12 @@ private theorem registry_block_bound {fork : Fork} {s t : BeaconState preset for
   rw [head] at bound
   omega
 
-private theorem registry_upgrade_size {s : ForkedBeaconState preset}
-    {t : {t : ForkedBeaconState preset // s.fork < t.fork}}
-    (ok : upgradeNext config checks s = .ok t) :
-    t.val.state.validators.data.size = s.state.validators.data.size := by
-  obtain ⟨fork, state⟩ := s
-  cases fork <;>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
-      throwThe, MonadExceptOf.throw, reduceCtorEq] at ok
-  · obtain ⟨_, upgraded, rfl⟩ := ok
-    exact congrArg Array.size (upgradeToAltair_spec upgraded).1
-  · subst ok; rfl
-  · subst ok; rfl
-  · subst ok; rfl
-  · obtain ⟨_, upgraded, rfl⟩ := ok
-    exact (upgradeToElectra_spec upgraded).1
-  · obtain ⟨_, upgraded, rfl⟩ := ok
-    exact congrArg Array.size (upgradeToFulu_spec upgraded).1
-  · obtain ⟨_, upgraded, rfl⟩ := ok
-    exact congrArg Array.size (upgradeToGloas_spec upgraded).1
-  · obtain ⟨_, upgraded, rfl⟩ := ok
-    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
-    rfl
-
 private theorem registry_upgrades_size {s t : ForkedBeaconState preset}
     (ok : processUpgrades config checks s = .ok t) :
     t.state.validators.data.size = s.state.validators.data.size :=
   processUpgrades_induction
     (property := fun t => t.state.validators.data.size = s.state.validators.data.size)
-    (fun prior ok => (registry_upgrade_size ok).trans prior) rfl ok
+    (fun prior ok => (upgradeNext_validators_size_eq ok).trans prior) rfl ok
 
 private theorem registry_slot_bound {s t : ForkedBeaconState preset}
     (ok : advanceSlotAcross config checks s = .ok t) :

@@ -181,7 +181,7 @@ theorem applyDeposit_departureQueues {fork : Fork} {s t : BeaconState preset for
     {credentials : Bytes32} {amount : Gwei} {signature : Cryptography.Bls.BLSSignature}
     (ok : applyDeposit config checks s key credentials amount signature = .ok t) :
     departureQueues electra t = departureQueues electra s := by
-  rcases applyDeposit_cases ok with rfl | ⟨_, _, _, rfl | added, rfl⟩ | ⟨early, _⟩
+  rcases applyDeposit_cases ok with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨early, _⟩
   · rfl
   · rfl
   · exact (addValidator_departureQueues electra added :)

@@ -217,6 +217,30 @@ theorem upgradeFrame_upgradeNext {pre : ForkedBeaconState preset}
     simp only [upgradeNext] at computed
     cases computed
 
+/-- Each upgrade keeps the size of the registry. -/
+theorem upgradeNext_validators_size_eq {s : ForkedBeaconState preset}
+    {t : {t : ForkedBeaconState preset // s.fork < t.fork}}
+    (ok : upgradeNext config checks s = .ok t) :
+    t.val.state.validators.data.size = s.state.validators.data.size := by
+  obtain ⟨fork, state⟩ := s
+  cases fork <;>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
+      throwThe, MonadExceptOf.throw, reduceCtorEq] at ok
+  · obtain ⟨_, upgraded, rfl⟩ := ok
+    exact congrArg Array.size (upgradeToAltair_spec upgraded).1
+  · subst ok; rfl
+  · subst ok; rfl
+  · subst ok; rfl
+  · obtain ⟨_, upgraded, rfl⟩ := ok
+    exact (upgradeToElectra_spec upgraded).1
+  · obtain ⟨_, upgraded, rfl⟩ := ok
+    exact congrArg Array.size (upgradeToFulu_spec upgraded).1
+  · obtain ⟨_, upgraded, rfl⟩ := ok
+    exact congrArg Array.size (upgradeToGloas_spec upgraded).1
+  · obtain ⟨_, upgraded, rfl⟩ := ok
+    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
+    rfl
+
 /-- An upgrade keeps the invariant and the finalized checkpoint. -/
 theorem upgradeNext_invariant {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}

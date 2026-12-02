@@ -278,30 +278,21 @@ private theorem slashedKept_operationsInput {fork : Fork}
     {block : BeaconBlock preset fork}
     (started : OperationsInput config checks engine state block input) :
     SlashedKept state input ∧ input.validators.data.size = state.validators.data.size := by
-  let Sized (s t : BeaconState preset fork) :=
-    SlashedKept s t ∧ t.validators.data.size = s.validators.data.size
-  have refl (s : BeaconState preset fork) : Sized s s := ⟨.refl _, rfl⟩
-  have trans {s t u : BeaconState preset fork} (one : Sized s t) (two : Sized t u) : Sized s u :=
-    ⟨one.1.trans two.1, two.2.trans one.2⟩
-  have keep {s t : BeaconState preset fork} (frame : BlockFrame s t)
-      (same : t.validators = s.validators) : Sized s t :=
-    ⟨SlashedKept.keep frame same, congrArg (·.data.size) same⟩
   have laws := SlashedKept.slashedKeptLaws (preset := preset) (fork := fork)
-  refine started.step_of Sized refl trans
-    (fun _ ok => ⟨processParentExecutionPayload_step_of SlashedKept .refl (·.trans ·)
+  refine ⟨started.step_of SlashedKept .refl (·.trans ·)
+    (fun _ ok => processParentExecutionPayload_step_of SlashedKept .refl (·.trans ·)
       SlashedKept.keep (laws.processWithdrawalRequest SlashedKept.keep)
-      (laws.processConsolidationRequest SlashedKept.keep) ok, (effectiveKept_parentPayload ok).2⟩)
+      (laws.processConsolidationRequest SlashedKept.keep) ok)
     (fun ok => ?_)
-    (fun _ ok => processBlockExecution_step_of Sized refl trans keep
-      (fun ok => ⟨laws.processWithdrawals SlashedKept.keep ok, (sameSizes_processWithdrawals ok).1⟩)
-      ok)
-    (fun ok => ?_) (fun _ ok => ?_)
+    (fun _ ok => processBlockExecution_step_of SlashedKept .refl (·.trans ·) SlashedKept.keep
+      (laws.processWithdrawals SlashedKept.keep) ok)
+    (fun ok => ?_) (fun _ ok => ?_), started.validators_size_eq⟩
   · obtain ⟨_, _, rfl⟩ := processBlockHeader_eq ok
-    exact keep (frame_processBlockHeader ok) rfl
+    exact SlashedKept.keep (frame_processBlockHeader ok) rfl
   · obtain ⟨_, rfl⟩ := processRandao_eq ok
-    exact keep (frame_processRandao ok) rfl
+    exact SlashedKept.keep (frame_processRandao ok) rfl
   · obtain ⟨_, _, rest⟩ := processEth1Data_eq ok
-    exact keep (frame_processEth1Data ok) (by rw [← rest])
+    exact SlashedKept.keep (frame_processEth1Data ok) (by rw [← rest])
 
 private theorem block_backed {fork : Fork} {state after : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}

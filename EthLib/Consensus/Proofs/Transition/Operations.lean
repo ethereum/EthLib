@@ -43,6 +43,13 @@ def BalancesMatch (state : BeaconState preset fork) : Prop :=
 def validatorKeys (state : BeaconState preset fork) : List BLSPubkey :=
   state.validators.data.toList.map (·.pubkey)
 
+/-- When the old keys are a prefix of the new ones and the size stays, the keys stay the same. -/
+theorem validatorKeys_eq_of_prefix_size {post : Fork} {state : BeaconState preset fork}
+    {after : BeaconState preset post} (pref : validatorKeys state <+: validatorKeys after)
+    (size : after.validators.data.size = state.validators.data.size) :
+    validatorKeys after = validatorKeys state :=
+  (pref.eq_of_length (by simp [validatorKeys, size])).symm
+
 /-- No two validators of the registry have the same public key. -/
 def PubkeysDistinct (state : BeaconState preset fork) : Prop :=
   (validatorKeys state).Nodup
@@ -1002,6 +1009,20 @@ theorem addValidatorToRegistry_validators_eq_push {pubkey : BLSPubkey}
       rfl
     · cases computed
 
+/-- A new validator keeps the queue of pending deposits. -/
+theorem addValidatorToRegistry_pendingDeposits {pubkey : BLSPubkey}
+    {withdrawalCredentials : Bytes32} {amount : Gwei}
+    (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
+    after.pendingDeposits = state.pendingDeposits := by
+  unfold addValidatorToRegistry at computed
+  split at computed
+  · simp only [addValidatorToRegistryAltair, liftAccessor_ok, bind_ok_iff, pure, Except.pure,
+      Except.ok.injEq] at computed
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := computed
+    rfl
+  · split at computed <;> cases computed
+    rfl
+
 /-- Adding a validator keeps the slot. -/
 theorem addValidatorToRegistry_slot {pubkey : BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei}
@@ -1339,8 +1360,10 @@ theorem applyPendingDeposit_cases {deposit : PendingDeposit}
     (∃ index : ValidatorIndex, increaseBalance state index deposit.amount = .ok after) ∨
     -- The third case adds a validator at the end of the registry.
     --
-    -- No other validator has its key.
-    (deposit.pubkey ∉ validatorKeys state ∧
+    -- No other validator has its key, and the deposit check accepts the deposit.
+    ((deposit.pubkey ∉ validatorKeys state ∧
+        isValidDepositSignature config checks deposit.pubkey deposit.withdrawalCredentials
+          deposit.amount deposit.signature = .ok true) ∧
       addValidatorToRegistry state deposit.pubkey deposit.withdrawalCredentials deposit.amount =
         .ok after) := by
   unfold applyPendingDeposit at computed
@@ -1350,9 +1373,10 @@ theorem applyPendingDeposit_cases {deposit : PendingDeposit}
     · cases computed
       exact .inl rfl
     simp only [bind_ok_iff] at computed
-    obtain ⟨_, _, computed⟩ := computed
+    obtain ⟨verdict, accepted, computed⟩ := computed
     split at computed
-    · refine .inr (.inr ⟨?_, computed⟩)
+    · rename_i valid
+      refine .inr (.inr ⟨⟨?_, by rw [accepted, valid]⟩, computed⟩)
       simp only [Array.findIdx?_eq_none_iff, beq_eq_false_iff_ne] at absent
       simpa [validatorKeys, List.mem_map] using absent
     · cases computed
@@ -1367,13 +1391,19 @@ The first case covers a new key with an invalid signature.
 
 The second case is from Electra: it queues the deposit, after it adds a new key with no balance.
 
+It adds the key only when the deposit check accepts the deposit.
+
 The third case is before Electra: the deposit applies as a pending deposit. -/
 theorem applyDeposit_cases {pubkey : BLSPubkey} {credentials : Bytes32} {amount : Gwei}
     {signature : BLSSignature}
     (computed : applyDeposit config checks state pubkey credentials amount signature = .ok after) :
     after = state ∨
-    (.pectra ≤ fork ∧ ∃ middle pending,
-      (middle = state ∨ addValidatorToRegistry state pubkey credentials 0 = .ok middle) ∧
+    (∃ electra : .pectra ≤ fork, ∃ middle pending,
+      (middle = state ∨
+        isValidDepositSignature config checks pubkey credentials amount signature = .ok true ∧
+          addValidatorToRegistry state pubkey credentials 0 = .ok middle) ∧
+        pending.data = (middle.pendingDeposits electra).data.push
+          ⟨pubkey, credentials, amount, signature, GENESIS_SLOT⟩ ∧
         after = { middle with pendingDeposits := fun _ => pending }) ∨
     (fork < .pectra ∧ applyPendingDeposit config checks state
       ⟨pubkey, credentials, amount, signature, GENESIS_SLOT⟩ = .ok after) := by
@@ -1383,16 +1413,20 @@ theorem applyDeposit_cases {pubkey : BLSPubkey} {credentials : Bytes32} {amount 
     unfold applyDepositElectra at computed
     split at computed
     · simp only [bind_ok_iff] at computed
-      obtain ⟨_, _, computed⟩ := computed
+      obtain ⟨verdict, accepted, computed⟩ := computed
       split at computed
-      · simp only [bind_ok_iff, liftAccessor_ok] at computed
-        obtain ⟨middle, added, queued⟩ := computed
-        obtain ⟨pending, rfl⟩ := addPendingDeposit_eq queued
-        exact .inr (.inl ⟨electra, middle, pending, .inr added, rfl⟩)
+      · rename_i valid
+        simp only [bind_ok_iff, liftAccessor_ok, addPendingDeposit, pure, Except.pure,
+          Except.ok.injEq] at computed
+        obtain ⟨middle, added, pending, appended, rfl⟩ := computed
+        exact .inr (.inl ⟨electra, middle, pending, .inr ⟨by rw [accepted, valid], added⟩,
+          appendWithinLimit_data appended, rfl⟩)
       · cases computed
         exact .inl rfl
-    · obtain ⟨pending, rfl⟩ := addPendingDeposit_eq (liftAccessor_ok.mp computed)
-      exact .inr (.inl ⟨electra, state, pending, .inl rfl, rfl⟩)
+    · simp only [liftAccessor_ok, addPendingDeposit, bind_ok_iff, pure, Except.pure,
+        Except.ok.injEq] at computed
+      obtain ⟨pending, appended, rfl⟩ := computed
+      exact .inr (.inl ⟨electra, state, pending, .inl rfl, appendWithinLimit_data appended, rfl⟩)
   · rename_i early
     exact .inr (.inr ⟨Nat.lt_of_not_le early, computed⟩)
 
