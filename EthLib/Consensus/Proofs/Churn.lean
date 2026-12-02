@@ -445,11 +445,13 @@ structure ExitChurnRun (config : Config) (state : BeaconState preset fork)
   firstEpoch : Epoch
   /-- The first epoch is the current epoch plus one plus the seed lookahead. -/
   firstEpochOk : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok firstEpoch
-  /-- The churn of one epoch that exits take, shared with activations before Gloas. -/
+  /-- The churn of one epoch that exits take. -/
   perEpochChurn : Gwei
-  /-- From Gloas it is the churn of exits alone.
+  /-- The churn is the exit churn limit of the state.
 
-  Before Gloas it is the churn that exits share with activations. -/
+  From Gloas it is the churn of exits alone.
+
+  Before Gloas exits share it with activations. -/
   perEpochChurnOk : exitChurnLimit config state = .ok perEpochChurn
   /-- The epoch at which the exit leaves.
 

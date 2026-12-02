@@ -78,7 +78,7 @@ structure BlsToExecutionChangeRun (config : Config) (checks : SignatureChecks)
     (genesisValidatorsRoot := state.genesisValidatorsRoot) = .ok domain
   /-- The signing root is computed. -/
   signingRootOk : computeSigningRoot signed.message domain = .ok signingRoot
-  /-- The signature check accepts the signature of the change, by its key, on that root. -/
+  /-- The signature check accepts the signature of the change under its key on that root. -/
   verified : checks.verify signed.message.fromBlsPubkey (packBytes signingRoot)
     signed.signature = true
   /-- The validator gets the credentials that name the address of the change. -/
