@@ -50,7 +50,7 @@ def code (r : BlockRecord) (a : Address) : Except RpcError ByteArray :=
   --
   -- EthLib's choice: a code hash with no code in the state gets code -32603.
   (r.state.getCode (r.account a).codeHash).mapError fun _ =>
-    internalError.toRpcError (some (.str "code: missing from the state"))
+    internalError.toRpcError (some "code: missing from the state")
 
 /-- The word at a key of the storage of an address in the state after the block. -/
 def storage (r : BlockRecord) (a : Address) (key : Bytes32) : U256 :=

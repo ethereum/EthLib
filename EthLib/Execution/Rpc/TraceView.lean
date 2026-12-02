@@ -146,7 +146,7 @@ def parentChain (v : ChainView) (r : BlockRecord) : Option BlockChain :=
 
 /-- The error for block 0, with the code and the message of the official genesis fixture. -/
 def genesisNotTraceable : RpcError :=
-  invalidInput.toRpcError (some (.str "genesis is not traceable"))
+  invalidInput.toRpcError (some "genesis is not traceable")
 
 /-- The chain that a block runs on, or the error when it cannot be traced.
 
@@ -167,7 +167,7 @@ def traceChain (v : ChainView) (r : BlockRecord) : Except RpcError BlockChain :=
 
 A valid view never gives it for a canonical block. -/
 def runFailed : RpcError :=
-  internalError.toRpcError (some (.str "the block fails to run"))
+  internalError.toRpcError (some "the block fails to run")
 
 /-- The error when the first `count` transactions of a block read a block hash that the node lacks.
 
@@ -197,7 +197,7 @@ def traceBlockRecord (v : ChainView) (config : TraceConfig) (r : BlockRecord) :
 
 /-- The error for a block that the node does not hold. -/
 def blockNotFound : RpcError :=
-  invalidInput.toRpcError (some (.str "block not found"))
+  invalidInput.toRpcError (some "block not found")
 
 /-- The traces of the block that a parameter names.
 
@@ -219,7 +219,7 @@ def traceBlockByParam (v : ChainView) (config : TraceConfig) (p : BlockParam) :
 def traceTransactionByHash (v : ChainView) (config : TraceConfig) (hash : Hash32) :
     Except RpcError TransactionTrace := do
   match v.findTransaction hash with
-  | none => .error (invalidInput.toRpcError (some (.str "transaction not found")))
+  | none => .error (invalidInput.toRpcError (some "transaction not found"))
   | some (r, _, index) =>
     let chain ← v.traceChain r
     checkHashes chain r.block (index + 1)

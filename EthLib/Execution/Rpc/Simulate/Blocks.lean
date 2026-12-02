@@ -71,23 +71,23 @@ end SimulateCode
 
 /-- The error of a call that cannot enter its simulated block. -/
 def simulateInclusionError (e : InclusionError) : RpcError :=
-  let data := some (.str (inclusionErrorText e))
+  let detail := some (inclusionErrorText e)
   match e with
-  | .nonceTooLow .. => SimulateCode.nonceTooLow.toRpcError data
-  | .nonceTooHigh .. => SimulateCode.nonceTooHigh.toRpcError data
-  | .insufficientMaxFeePerGas .. => SimulateCode.baseFeeTooLow.toRpcError data
-  | .transaction (.insufficientGas ..) => SimulateCode.intrinsicGas.toRpcError data
-  | .insufficientBalance .. => SimulateCode.insufficientFunds.toRpcError data
+  | .nonceTooLow .. => SimulateCode.nonceTooLow.toRpcError detail
+  | .nonceTooHigh .. => SimulateCode.nonceTooHigh.toRpcError detail
+  | .insufficientMaxFeePerGas .. => SimulateCode.baseFeeTooLow.toRpcError detail
+  | .transaction (.insufficientGas ..) => SimulateCode.intrinsicGas.toRpcError detail
+  | .insufficientBalance .. => SimulateCode.insufficientFunds.toRpcError detail
   | .gasAllowanceExceeded .. | .blobGasLimitExceeded .. =>
-    SimulateCode.blockGasLimit.toRpcError data
-  | .transaction (.initCodeTooLarge _) => SimulateCode.initCodeTooLarge.toRpcError data
+    SimulateCode.blockGasLimit.toRpcError detail
+  | .transaction (.initCodeTooLarge _) => SimulateCode.initCodeTooLarge.toRpcError detail
   -- A nonce at the limit of EIP-2681 gives an internal error, as the fixtures show.
   --
   -- A simulation gives the sender of each call, so the rule on the code of the sender never runs.
   --
   -- That error cannot occur, and EthLib maps it to an internal error.
   | .transaction (.nonceOverflow _) | .missingCode _ | .senderNotEoa _ =>
-    internalError.toRpcError data
+    internalError.toRpcError detail
   -- The source gives no code to the other rules, so EthLib reads them as invalid parameters.
   | _ => RpcError.invalidParams (inclusionErrorText e)
 
@@ -96,7 +96,7 @@ def simulateBlockError : BlockError → RpcError
   | .invalidTransaction _ e => simulateInclusionError e
   -- A block hash that the node does not hold, which BLOCKHASH reads: code 4444, EthLib's choice.
   | .aborted (.unknownBlockHash n) => unknownHashError n
-  | _ => internalError.toRpcError (some (.str "simulated block: the block is invalid"))
+  | _ => internalError.toRpcError (some "simulated block: the block is invalid")
 
 /-! ## The defaults of a block -/
 
@@ -286,7 +286,7 @@ def fillCalls {fork : Fork} (env : BlockEnvironment fork) (validation : Bool)
     -- Validation checks the call as the request names it, so its gas is not changed.
     let named := call.gas.getD gas
     if validation then
-      ensure (named ≤ budget) (clientLimitExceeded.toRpcError (some (.str "gas budget exceeded")))
+      ensure (named ≤ budget) (clientLimitExceeded.toRpcError (some "gas budget exceeded"))
     -- Without validation: a named gas above the budget left is lowered to it, as the default is.
     let limit := min named budget
     let tx ← call.toTransaction env.chainId (call.nonce.getD nonce) limit
@@ -300,7 +300,7 @@ def fillCalls {fork : Fork} (env : BlockEnvironment fork) (validation : Bool)
     --
     -- The gas limit is at most the budget left, so this check guards the subtraction only.
     let used := after.cumulativeGasUsed - before.cumulativeGasUsed
-    ensure (used ≤ budget) (clientLimitExceeded.toRpcError (some (.str "gas budget exceeded")))
+    ensure (used ≤ budget) (clientLimitExceeded.toRpcError (some "gas budget exceeded"))
     return (after, filled ++ [(tx, sender)], budget - used)
   let (_, filled, budget) ← calls.zipIdx.foldlM step (⟨body, .zero, 0, [], [], []⟩, [], budget)
   return (filled, budget)
@@ -407,7 +407,7 @@ def ChainView.simulateBlocks (v : ChainView) (payload : SimulatePayload) (p : Bl
     (choices : SimulateChoices) : Except RpcError (List SimulatedBlock) := do
   let plan ← v.planSimulate payload p choices
   let some i := v.canonical.findFinIdx? (·.hash == plan.base.hash)
-    | throw (invalidInput.toRpcError (some (.str "base block not canonical")))
+    | throw (invalidInput.toRpcError (some "base block not canonical"))
   let start : SimulateStep :=
     { chain := v.chainAt i i.2, budget := choices.gasCap
       number := plan.base.block.header.number, time := plan.base.block.header.timestamp.toNat

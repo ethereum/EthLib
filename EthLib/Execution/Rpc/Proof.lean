@@ -132,7 +132,7 @@ def accountProof (v : ChainView) (a : Address) (keys : List StorageKey) (p : Blo
   -- EthLib's choice: a trie of the state that the node cannot encode gets code -32603.
   v.ofBlock p fun r =>
     (AccountProof.ofState Cryptography.Hash.Keccak.keccak256 r.state a keys).mapError fun _ =>
-      internalError.toRpcError (some (.str "proof: the state has no proof"))
+      internalError.toRpcError (some "proof: the state has no proof")
 
 end ChainView
 

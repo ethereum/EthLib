@@ -11,7 +11,7 @@ from ethlib.serialization import rlp
 from ethlib.serialization.rlp import Item
 from rlp_items import as_int, as_list
 
-from .chain import FIXTURES, read_fixture, replay_chain
+from .chain import FIXTURES, read_fixture, replay_chain, with_detail
 
 GENESIS: Final = json_values.as_object(json_values.load(FIXTURES / "genesis.json"), "config")
 
@@ -284,7 +284,9 @@ def test_percentile_with_a_huge_exponent() -> None:
     assert json.loads(tiny) == json.loads(str(small))
     # Equal tiny percentiles still compare, and a large mantissa is still below 100.
     (equal,) = replay_chain().serve([request % "[1e-4294967296, 1e-4294967296]"])
-    assert json.loads(str(equal))["error"]["data"] == "rewardPercentiles: not strictly increasing"
+    assert json.loads(str(equal))["error"] == with_detail(
+        INVALID_PARAMS, "rewardPercentiles: not strictly increasing"
+    )
     (large,) = replay_chain().serve([request % "[1000e-4294967296]"])
     assert "result" in json.loads(str(large))
 
@@ -295,35 +297,37 @@ INVALID_PARAMS: Final = {"code": -32602, "message": "Invalid params"}
 FAILURES = [
     pytest.param(
         ["0x1", "latest", [50, 50]],
-        {**INVALID_PARAMS, "data": "rewardPercentiles: not strictly increasing"},
+        with_detail(INVALID_PARAMS, "rewardPercentiles: not strictly increasing"),
         id="percentiles-equal",
     ),
     pytest.param(
         ["0x1", "latest", [20, 2.5]],
-        {**INVALID_PARAMS, "data": "rewardPercentiles: not strictly increasing"},
+        with_detail(INVALID_PARAMS, "rewardPercentiles: not strictly increasing"),
         id="percentiles-decreasing",
     ),
     pytest.param(
         ["0x1", "latest", [100.0000001]],
-        {**INVALID_PARAMS, "data": "rewardPercentile: above 100"},
+        with_detail(INVALID_PARAMS, "rewardPercentile: above 100"),
         id="percentile-above-100",
     ),
     pytest.param(
         ["0x1", "latest", [-1]],
-        {**INVALID_PARAMS, "data": "rewardPercentile: below 0"},
+        with_detail(INVALID_PARAMS, "rewardPercentile: below 0"),
         id="percentile-negative",
     ),
     pytest.param(
         ["0x1", "latest", ["50"]],
-        {**INVALID_PARAMS, "data": "rewardPercentile: not a number"},
+        with_detail(INVALID_PARAMS, "rewardPercentile: not a number"),
         id="percentile-string",
     ),
     pytest.param(
-        ["0x1", "latest"], {**INVALID_PARAMS, "data": "missing parameter"}, id="missing-percentiles"
+        ["0x1", "latest"],
+        with_detail(INVALID_PARAMS, "missing parameter"),
+        id="missing-percentiles",
     ),
     pytest.param(
         ["0x1", "0x3d", []],
-        {"code": -32001, "message": "Resource not found", "data": "newest block not found"},
+        {"code": -32001, "message": "Resource not found: newest block not found"},
         id="unknown-block",
     ),
 ]
@@ -337,5 +341,5 @@ def test_fee_history_failure(params: list[object], error: dict[str, object]) -> 
 
 def test_base_fee_takes_no_parameter() -> None:
     """`eth_baseFee` rejects a parameter."""
-    error = {**INVALID_PARAMS, "data": "the method takes no parameter"}
+    error = with_detail(INVALID_PARAMS, "the method takes no parameter")
     assert _serve("eth_baseFee", ["latest"]) == {"jsonrpc": "2.0", "id": 1, "error": error}

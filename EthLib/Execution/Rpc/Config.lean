@@ -153,21 +153,21 @@ def configObject (s : Schedule) (number activationTime : Nat) : Except RpcError 
   let timestamp := max s.genesisTime activationTime
   -- The fork active then, else EthLib's choice of code -32001.
   let some fork := s.config.activeFork number timestamp
-    | throw (resourceNotFound.toRpcError (some (.str "eth_config: no active fork")))
+    | throw (resourceNotFound.toRpcError (some "eth_config: no active fork"))
   if h : .dencun ≤ fork then
     -- A fork after Glamsterdam, which the report does not cover: EthLib's code -32004.
     unless fork ≤ .glamsterdam do
-      throw (methodNotSupported.toRpcError (some (.str "eth_config: unsupported fork")))
+      throw (methodNotSupported.toRpcError (some "eth_config: unsupported fork"))
     -- EIP-7910 supports no chain ID of 0, and EthLib answers code -32603.
     unless s.config.chainId ≠ 0 do
-      throw (internalError.toRpcError (some (.str "eth_config: zero chain ID")))
+      throw (internalError.toRpcError (some "eth_config: zero chain ID"))
     -- EIP-6122: each passed block or time is a 64-bit number, else no fork ID; EthLib's -32603.
     --
     -- The configuration readers of the exports refuse such a block or time.
     --
     -- So only Lean reaches this check.
     unless (s.passed number timestamp).all (fun a => activationValue a < ACTIVATION_BOUND) do
-      throw (internalError.toRpcError (some (.str "eth_config: activation is not below 2^64")))
+      throw (internalError.toRpcError (some "eth_config: activation is not below 2^64"))
     -- EIP-7910: the blob schedule of the fork, the chain ID, the fork hash of EIP-6122.
     --
     -- Then the precompiles and the system contracts of the fork.
@@ -182,7 +182,7 @@ def configObject (s : Schedule) (number activationTime : Nat) : Except RpcError 
       systemContracts := configSystemContracts s.config fork }
   else
     -- Before Cancun, EthLib gives no report: EthLib's code -32004.
-    throw (methodNotSupported.toRpcError (some (.str "eth_config: before Cancun")))
+    throw (methodNotSupported.toRpcError (some "eth_config: before Cancun"))
 
 /-- Whether the node supports the fork that is active at a fork time, at a head's block number.
 
@@ -256,22 +256,22 @@ It fails when the current fork activates at a block after genesis, since its tim
 def configReport (v : ChainView) : Except RpcError ConfigReport := do
   -- The genesis hash and timestamp, else EthLib's choice of code -32603.
   let some s := v.schedule?
-    | throw (internalError.toRpcError (some (.str "eth_config: genesis context unavailable")))
+    | throw (internalError.toRpcError (some "eth_config: genesis context unavailable"))
   -- EIP-7892: each blob schedule starts at genesis or at a fork time, else EthLib's code -32603.
   unless configBlobsAtForks s do
-    throw (internalError.toRpcError (some (.str "eth_config: blob schedule without a fork")))
+    throw (internalError.toRpcError (some "eth_config: blob schedule without a fork"))
   -- EthLib's choice: the head has passed every fork block, the Merge one included, else -32603.
   --
   -- The Merge one is the block that stands for Paris in the fork ID, by EIP-3675.
   unless s.blocks.all (· ≤ v.head.block.header.number) do
-    throw (internalError.toRpcError (some (.str "eth_config: fork block not reached")))
+    throw (internalError.toRpcError (some "eth_config: fork block not reached"))
   let number := v.head.block.header.number
   let timestamp := v.head.block.header.timestamp.toNat
   -- The current configuration, at the last fork time that the head reached, or 0 for genesis.
   let current ← configObject s number (configCurrentTime s timestamp)
   -- EIP-7910 leaves out a fork of unknown time; the current one cannot be, so EthLib's -32603.
   unless configTimeKnown s.config current.fork do
-    throw (internalError.toRpcError (some (.str "eth_config: activation time is unknown")))
+    throw (internalError.toRpcError (some "eth_config: activation time is unknown"))
   match configFutureTimes s number timestamp with
   -- EIP-7910: no supported fork after the head, so the next and the last are null.
   | [] => return ⟨current, none, none⟩

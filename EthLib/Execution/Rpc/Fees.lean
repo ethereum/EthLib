@@ -226,7 +226,7 @@ def feeHistory (v : ChainView) (count : Nat) (newest : BlockParam) (ps : List Pe
     throw (RpcError.invalidParams "rewardPercentiles: not strictly increasing")
   match ← v.resolve newest with
   -- A newest block that the node does not hold: -32001.
-  | none => throw (resourceNotFound.toRpcError (some (.str "newest block not found")))
+  | none => throw (resourceNotFound.toRpcError (some "newest block not found"))
   | some last =>
     let blocks := v.feeHistoryBlocks count last
     return {

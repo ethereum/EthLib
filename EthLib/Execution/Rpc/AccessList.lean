@@ -165,7 +165,7 @@ namespace BlockRecord
 def retainedAccessList (r : BlockRecord) : Except RpcError BlockAccessList :=
   -- Both methods: a block before Amsterdam, here Glamsterdam, gets code -32001.
   if r.fork < .glamsterdam then
-    .error (resourceNotFound.toRpcError (some (.str "block predates Amsterdam")))
+    .error (resourceNotFound.toRpcError (some "block predates Amsterdam"))
   -- Both methods: a list that the node pruned gets code 4444.
   else match r.accessList with
     | none => .error (prunedHistoryUnavailable.toRpcError none)

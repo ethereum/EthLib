@@ -12,15 +12,15 @@ The JSON form of the base types that the Engine API and the execution JSON-RPC A
 
 Sources:
 
-- [`base-types.yaml`][types], at commit `1ca0818` of execution-apis: the patterns the steps quote
+- [`base-types.yaml`][types], at commit `32fae20` of execution-apis: the patterns the steps quote
 - step 1 of [`engine_newPayloadV3`][v3], at the same commit: the rules of the object readers
 - section 4.2 of [JSON-RPC 2.0][params]: the parameters of a request
 - section 5.1 of [JSON-RPC 2.0][rpc]: the error object of a failed request
 
-[v3]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/cancun.md#specification
+[v3]: https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/engine/cancun.md#specification
 [params]: https://www.jsonrpc.org/specification#parameter_structures
 [rpc]: https://www.jsonrpc.org/specification#error_object
-[types]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/base-types.yaml
+[types]: https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/schemas/base-types.yaml
 -/
 
 @[expose] public section
@@ -55,9 +55,7 @@ def hexDigits (what : String) : Json → Read ByteArray
 /-- The bytes of a byte string, with uppercase digits only when `upper` allows them. -/
 def bytesOf (what : String) (upper : Bool) (j : Json) : Read ByteArray := do
   let digits ← hexDigits what j
-  -- bytes: `^0x[0-9a-f]*$`, with `A-F` also allowed for an address.
-  --
-  -- EthLib also refuses an odd count of digits, which the pattern admits but no byte string has.
+  -- bytes: `^0x([0-9a-f]{2})*$`, two digits per byte, with `A-F` also allowed for an address.
   if digits.size % 2 ≠ 0 then reject s!"{what}: odd number of hex digits" else
   let chars := digits.data.toList.map Char.ofUInt8
   -- Where the pattern refuses `A-F`, any uppercase letter is not a hex digit.
@@ -229,26 +227,31 @@ structure RpcError where
   code : Int
   /-- A short description of the error. -/
   message : String
-  /-- More about the error, absent when the error has nothing to add. -/
+  /-- The data that the source declares for the error, absent when it declares none. -/
   data : Option Json := none
 
-/-- The error of invalid parameters, code `-32602`, with the reason as its data.
+/-- The error of invalid parameters, code `-32602`, with the reason in its message and no data.
 
-The code and the message are those of section 5.1 of [JSON-RPC 2.0][rpc].
+The code and the message are those of section 5.1 of [JSON-RPC 2.0][rpc], then the reason.
 
-[rpc]: https://www.jsonrpc.org/specification#error_object -/
+The [error groups][groups] of the execution API allow no data that the source does not declare.
+
+[rpc]: https://www.jsonrpc.org/specification#error_object
+[groups]: https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/error-groups/README.md#error-data -/
 def RpcError.invalidParams (reason : String) : RpcError :=
-  { code := -32602, message := "Invalid params", data := some (.str reason) }
+  { code := -32602, message := s!"Invalid params: {reason}" }
 
-/-- The error of an invalid request object, code `-32600`, with the reason as its data.
+/-- The error of an invalid request object, code `-32600`, with the reason in its message.
 
-The code and the message are those of section 5.1 of [JSON-RPC 2.0][rpc].
+The code and the message are those of section 5.1 of [JSON-RPC 2.0][rpc], then the reason.
 
 The error groups of the execution API write the message with a lowercase `r`.
 
+As for invalid parameters, the error has no data.
+
 [rpc]: https://www.jsonrpc.org/specification#error_object -/
 def RpcError.invalidRequest (reason : String) : RpcError :=
-  { code := -32600, message := "Invalid Request", data := some (.str reason) }
+  { code := -32600, message := s!"Invalid Request: {reason}" }
 
 /-- The error object as JSON: the code, the message, and the data when it has some. -/
 def rpcErrorJson (e : RpcError) : Json :=

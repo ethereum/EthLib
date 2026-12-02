@@ -179,7 +179,7 @@ def filterBlocks (v : ChainView) : FilterBlocks → Except RpcError (List BlockR
     --
     -- EthLib's choice of when it applies, since the method does not say.
     if first < v.lowest.block.header.number then
-      throw (prunedHistoryUnavailable.toRpcError (some (.str s!"block {first}")))
+      throw (prunedHistoryUnavailable.toRpcError (some s!"block {first}"))
     -- The canonical blocks from the first bound to the last, both included.
     return v.canonical.filter fun r =>
       first ≤ r.block.header.number && r.block.header.number ≤ last

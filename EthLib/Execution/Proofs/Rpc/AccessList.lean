@@ -287,7 +287,7 @@ theorem blockAccessList_forms {r : BlockRecord} {j : Json} {raw : ByteArray}
 /-- A block before Glamsterdam is rejected before its retained list is read. -/
 theorem retainedAccessList_of_lt {r : BlockRecord} (h : r.fork < .glamsterdam) :
     r.retainedAccessList =
-      .error (resourceNotFound.toRpcError (some (.str "block predates Amsterdam"))) := by
+      .error (resourceNotFound.toRpcError (some "block predates Amsterdam")) := by
   simp [retainedAccessList, h]
 
 /-- From Glamsterdam, an unavailable list has the pruning error of the source. -/

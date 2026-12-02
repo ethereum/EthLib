@@ -6429,13 +6429,11 @@ The decoder of its parameters reads back the state, and the JSON of the attribut
 From version 4 this holds whatever custody columns follow, and the custody columns read back too (`custodyColumnsOfJson_json`).
 The theorems run the other way: a value that is written reads back.
 The Python tests check the converse on examples: a request that decodes is written back as the same JSON.
-They do it for the 239 requests of `tests/engine/new_payload.json` that decode, and for 22 request examples of the OpenRPC method files.
+They do it for the 239 requests of `tests/engine/new_payload.json` that decode, and for 26 request examples of the OpenRPC method files.
 They also do it for a forkchoice state with each payload of `tests/engine/forkchoice.json` as the head, and no attributes.
 The other 11 are among the 75 whose fixtures expect invalid parameters, and the decoder rejects them.
 The 64 others of those 75 decode, and a later check rejects them.
-At the commit that `tests/sources.toml` pins, one OpenRPC request example does not follow the specification, and the tests check that the decoder rejects it.
-The block access list of the example of `engine_newPayloadV5` has an odd number of hex digits ([ethereum/execution-apis#1026](https://github.com/ethereum/execution-apis/pull/1026)).
-Two other examples are of methods that EthLib does not specify, and the tests check that they fail as unknown methods.
+The two other examples are of methods that EthLib does not specify, and the tests check that they fail as unknown methods.
 
 The answers have a JSON form too, written and read back.
 The decoder of a payload status reads back what its writer writes, for every status and validation error (`payloadStatusOfJson_json`, `Proofs/Json.lean`).
@@ -6466,6 +6464,7 @@ They hash the same bytes only for the same head and the same attributes at the s
 So two distinct builds of such calls get distinct IDs, unless the Keccak-256 hashes of their inputs share their first 8 bytes.
 No theorem bounds the chance of such a collision.
 The Python tests read the status examples of `engine_newPayload` and the response examples of `engine_forkchoiceUpdated` in the OpenRPC method files.
+They leave out the examples of `engine_newPayloadV6` and `engine_forkchoiceUpdatedV5`, whose status has version 2, which the bindings do not read.
 They also read back the status that EthLib answers to each request of `new_payload.json` that expects no error, and each response to the chains of `forkchoice.json`.
 
 The result of `engine_getPayload` is read at a version of the method and the fork of its payload.
@@ -6480,8 +6479,7 @@ It holds the payload and each field of its version: the block value, the bundle,
 The method returns no payload with more than 32 bytes of extra data, the bound of the Engine API.
 So `getPayloadResultOfJson_json` needs no hypothesis other than a successful call.
 Hence what the execution layer writes is what the consensus layer reads.
-The Python tests read back the result examples of versions 1 to 5 in the OpenRPC method files, and check each length rule.
-At the commit that `tests/sources.toml` pins, the blob of the example of version 6 has 2914 bytes instead of 131072, so the decoder rejects it.
+The Python tests read back the result examples of versions 1 to 6 in the OpenRPC method files, and check each length rule.
 The tests read back a result of version 6 built from the example of version 5 with an access list and a slot.
 
 The results of `engine_getPayloadBodies` and `engine_getBlobs` are written and read in the specification (`Engine/PayloadBodies.lean`, `Engine/GetBlobs.lean`).
@@ -6755,6 +6753,11 @@ The reader takes a reading where its sources leave a choice:
 The execution JSON-RPC API is the interface through which wallets, indexers and test suites read an execution node.
 EthLib follows commit [`32fae20`](https://github.com/ethereum/execution-apis/tree/32fae20be73cdecc8881559682f533ec371e17d3) of `ethereum/execution-apis`, which is ahead of release `v1.0.0-beta.7`.
 The definitions are in `Execution/Rpc/`, and the theorems in `Execution/Proofs/Rpc/`.
+
+An error carries `data` only where the source declares a schema for it, as the [error groups](https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/error-groups/README.md#error-data) require.
+The only such error is the revert, code 3, of `eth_call`, `eth_estimateGas` and the call results of `eth_simulateV1`, whose data is the output of the revert, `0x` when empty.
+Every other error puts its detail in its message, after the message of its code, and has no data (`ErrorCode.toRpcError_data`, `invalidParams_data`, `invalidRequest_data`, `Execution/Proofs/Rpc/Errors.lean`).
+The Engine API keeps its own rule, a `null` data.
 
 Each reader of a base type reads back what its writer writes.
 A number of any size reads back from its quantity, and that quantity is the only text that reads as it (`uint_quantityJson`, `uint_eq_ok_iff`, `Serialization/Proofs/JsonRpc.lean`).
@@ -7181,7 +7184,7 @@ Where the source is silent or conflicts with itself for the blocks, EthLib follo
 - before London, a call without a type or a fee cap is legacy, or type 1 with an access list from Berlin;
 - before Paris, the fee recipient gets the block reward, as in a real block;
 - `maxUsedGas` is the gas used with no refund, so from Pectra it is at least the call data floor, as the fixtures show;
-- a failed call returns no data, and a revert puts its output in the `data` of its error, as the fixtures show, though the schema lists only a code and a message;
+- a failed call returns no data, and a revert puts its output in the `data` of its error, which the schema of a failed call now requires;
 - a failure other than a revert gets `-32015` with a message of EthLib's choice, which the source leaves to the client;
 - with `traceTransfers`, a transfer of 0 wei or from an account to itself gets no `0xeeee…eeee` log, as [EIP-7708](https://eips.ethereum.org/EIPS/eip-7708#specification) rules, which the notes leave open; this covers CALLCODE with value and SELFDESTRUCT to itself;
 - no fixture of the pin covers the `0xeeee…eeee` logs, since every simulated block of the fixtures is from Glamsterdam, so hand-built tests check them;

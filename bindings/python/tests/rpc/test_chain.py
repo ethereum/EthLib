@@ -16,7 +16,7 @@ from ethlib.serialization import rlp
 from raising import raises
 from rlp_items import as_bytes, as_list
 
-from .chain import FIXTURES, ReplayChain, block_hash, read_fixture, replay_chain
+from .chain import FIXTURES, ReplayChain, block_hash, read_fixture, replay_chain, with_detail
 
 # Each method that the view serves, with the schema of its result in `src/eth` of the source.
 # A result that is an object has no reader of its schema, so it maps to None.
@@ -221,6 +221,9 @@ def test_fixture(path: Path, answers: dict[str, dict[str, Any]]) -> None:
             assert got["error"]["code"] == expected["error"]["code"]
             if "data" in expected["error"]:
                 assert got["error"]["data"] == expected["error"]["data"]
+            else:
+                # Only an error whose data the source declares carries data.
+                assert "data" not in got["error"]
             continue
         assert set(got) == {"jsonrpc", "id", "result"}
         # Every result reads under the schema of its method, when a reader has one.
@@ -332,7 +335,7 @@ def test_trace_bad_config(config: dict[str, object], data: str) -> None:
     """A named tracer and a malformed configuration are invalid parameters."""
     request = {"jsonrpc": "2.0", "id": 1, "method": "debug_traceTransaction"}
     answer = _error(json.dumps({**request, "params": [_TRACED, config]}))
-    assert answer["error"] == {"code": -32602, "message": "Invalid params", "data": data}
+    assert answer["error"] == {"code": -32602, "message": f"Invalid params: {data}"}
 
 
 @pytest.mark.parametrize(
@@ -354,7 +357,7 @@ def test_trace_limit_with_a_huge_exponent(limit: str, error: str | None) -> None
     if error is None:
         assert answer["result"] == _call("debug_traceTransaction", [_TRACED])
     else:
-        assert answer["error"] == {"code": -32602, "message": "Invalid params", "data": error}
+        assert answer["error"] == {"code": -32602, "message": f"Invalid params: {error}"}
 
 
 def _entry(**fields: object) -> dict[str, object]:
@@ -567,7 +570,7 @@ def test_raw_unknown(method: str, params: list[object], data: str) -> None:
     """A raw getter has the code -32001 for what the view does not hold."""
     request = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
     answer = _error(json.dumps(request))
-    assert answer["error"] == {"code": -32001, "message": "Resource not found", "data": data}
+    assert answer["error"] == {"code": -32001, "message": f"Resource not found: {data}"}
 
 
 def test_raw_tags() -> None:
@@ -673,8 +676,7 @@ def test_filter_of_five_topic_positions() -> None:
     request = {"jsonrpc": "2.0", "id": 1, "method": "eth_getLogs", "params": [log_filter]}
     assert _error(json.dumps(request))["error"] == {
         "code": -32602,
-        "message": "Invalid params",
-        "data": "topics: more than 4 positions",
+        "message": "Invalid params: topics: more than 4 positions",
     }
 
 
@@ -740,12 +742,16 @@ BAD_ACCOUNT_QUERIES = [
 ]
 
 
+# The message of each code of the queries above, which the detail of the error follows.
+CODE_MESSAGES: Final = {-32001: "Resource not found", -32602: "Invalid params"}
+
+
 @pytest.mark.parametrize(("method", "params", "code", "data"), BAD_ACCOUNT_QUERIES)
 def test_bad_account_query(method: str, params: list[object], code: int, data: str) -> None:
     """The view rejects each bad account query with the expected error."""
     request = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
     error = _error(json.dumps(request))["error"]
-    assert (error["code"], error["data"]) == (code, data)
+    assert error == with_detail({"code": code, "message": CODE_MESSAGES[code]}, data)
 
 
 def test_account_queries_agree() -> None:
@@ -868,8 +874,7 @@ def test_proof_key_limit() -> None:
     }
     assert _error(json.dumps(request))["error"] == {
         "code": -32602,
-        "message": "Invalid params",
-        "data": "storage keys: more than 1024",
+        "message": "Invalid params: storage keys: more than 1024",
     }
 
 
@@ -899,8 +904,7 @@ def test_storage_values_member_twice() -> None:
     assert answer["id"] is None
     assert answer["error"] == {
         "code": -32700,
-        "message": "Parse error",
-        "data": f"the name {CONTRACT} appears twice in an object",
+        "message": f"Parse error: the name {CONTRACT} appears twice in an object",
     }
 
 
@@ -1017,8 +1021,7 @@ def test_pruned_call_unknown_hash() -> None:
     answer = _answer_of(_pruned_chain(), _call_text({"input": _blockhash_code(2)}, "latest"))
     assert answer["error"] == {
         "code": 4444,
-        "message": "Pruned history unavailable",
-        "data": "block hash of block 98",
+        "message": "Pruned history unavailable: block hash of block 98",
     }
 
 
@@ -1034,8 +1037,7 @@ def test_pruned_simulate_unknown_hash(back: int, known: bool) -> None:
     else:
         assert answer["error"] == {
             "code": 4444,
-            "message": "Pruned history unavailable",
-            "data": "block hash of block 98",
+            "message": "Pruned history unavailable: block hash of block 98",
         }
 
 
@@ -1106,7 +1108,7 @@ def test_unknown_method() -> None:
     """A method that the view does not serve has the code -32601, with its name as data."""
     answer = _error('{"jsonrpc":"2.0","id":7,"method":"eth_mining"}')
     assert answer["id"] == 7
-    assert answer["error"] == {"code": -32601, "message": "Method not found", "data": "eth_mining"}
+    assert answer["error"] == {"code": -32601, "message": "Method not found: eth_mining"}
 
 
 def test_extra_parameter() -> None:
@@ -1115,8 +1117,7 @@ def test_extra_parameter() -> None:
     assert answer["id"] == "a"
     assert answer["error"] == {
         "code": -32602,
-        "message": "Invalid params",
-        "data": "the method takes no parameter",
+        "message": "Invalid params: the method takes no parameter",
     }
 
 
@@ -1124,9 +1125,9 @@ def test_not_json() -> None:
     """A text that is not JSON has the code -32700, and the identifier null."""
     answer = _error('{"jsonrpc":"2.0",')
     assert answer["id"] is None
-    assert set(answer["error"]) == {"code", "message", "data"}
+    assert set(answer["error"]) == {"code", "message"}
     assert answer["error"]["code"] == -32700
-    assert answer["error"]["message"] == "Parse error"
+    assert answer["error"]["message"] == "Parse error: the text is not JSON"
 
 
 def test_not_a_request() -> None:
@@ -1135,8 +1136,7 @@ def test_not_a_request() -> None:
     assert answer["id"] == 1
     assert answer["error"] == {
         "code": -32600,
-        "message": "Invalid Request",
-        "data": "request: jsonrpc is not 2.0",
+        "message": "Invalid Request: request: jsonrpc is not 2.0",
     }
 
 
@@ -1170,8 +1170,7 @@ def test_empty_batch() -> None:
     assert answer["id"] is None
     assert answer["error"] == {
         "code": -32600,
-        "message": "Invalid Request",
-        "data": "batch: empty array",
+        "message": "Invalid Request: batch: empty array",
     }
 
 
@@ -1181,8 +1180,7 @@ def test_invalid_request_keeps_its_identifier() -> None:
     assert answer["id"] == 5
     assert answer["error"] == {
         "code": -32600,
-        "message": "Invalid Request",
-        "data": "request: a member other than jsonrpc, id, method and params",
+        "message": "Invalid Request: request: a member other than jsonrpc, id, method and params",
     }
 
 
@@ -1285,7 +1283,7 @@ _FEES: Final = {"maxFeePerGas": "0x77359400", "maxPriorityFeePerGas": "0x3b9aca0
 
 def _rule_error(reason: str) -> dict[str, object]:
     """The error of a request that a rule of the method rejects: code -32000, invalid input."""
-    return {"code": -32000, "message": "Invalid input", "data": f"transaction: {reason}"}
+    return {"code": -32000, "message": f"Invalid input: transaction: {reason}"}
 
 
 _INACTIVE: Final = _rule_error("a field is not active at the fork of the block")

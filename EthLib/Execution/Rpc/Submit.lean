@@ -73,7 +73,7 @@ def rpcCode : InclusionError → Option ErrorCode
   -- Any other condition, which no code of the groups names.
   | _ => none
 
-/-- What makes a transaction invalid, as the data of its error. -/
+/-- What makes a transaction invalid, as the detail of its error. -/
 def transactionErrorText : TransactionError → String
   | .emptyTransaction => "the input holds no transaction"
   | .unsupportedType type => s!"transaction type {type.toNat} does not exist at the fork"
@@ -96,7 +96,7 @@ def transactionErrorText : TransactionError → String
   | .intrinsicGasAboveLimit gas =>
     s!"intrinsic gas or floor {gas} is above the limit of a transaction"
 
-/-- Why a transaction cannot enter its block, as the data of its error. -/
+/-- Why a transaction cannot enter its block, as the detail of its error. -/
 def inclusionErrorText : InclusionError → String
   | .transaction e => transactionErrorText e
   | .gasAllowanceExceeded gas available => s!"gas {gas} is above the {available} left in the block"
@@ -116,9 +116,9 @@ def inclusionErrorText : InclusionError → String
 /-- The error object of a failed check: the code of its condition, else `-32003`. -/
 def submitError (e : InclusionError) : RpcError :=
   -- EthLib's choice: -32003, Transaction rejected, for a condition that no code names.
-  ((rpcCode e).getD transactionRejected).toRpcError (some (.str (inclusionErrorText e)))
+  ((rpcCode e).getD transactionRejected).toRpcError (some (inclusionErrorText e))
 
-/-- What makes a raw form invalid, as the data of its error. -/
+/-- What makes a raw form invalid, as the detail of its error. -/
 def networkErrorText : NetworkError → String
   | .transaction e => transactionErrorText e
   | .wrongVersion version => s!"wrapper version {version}, not 1"
@@ -197,7 +197,7 @@ def sendRawTransaction (v : ChainView) (bytes : ByteArray) : Except RpcError Has
   -- So in the last slot before a fork by time, a transaction is decoded at the fork before it.
   let fork := v.head.nextFork v.config
   let invalid := fun (e : NetworkError) =>
-    invalidInput.toRpcError (some (.str (networkErrorText e)))
+    invalidInput.toRpcError (some (networkErrorText e))
   -- The raw form decodes at that fork, else code -32000, EthLib's choice.
   --
   -- The source asks for proofs per blob by EIP-4844, and for cell proofs from Fusaka by EIP-7594.
@@ -228,12 +228,12 @@ def sendRawTransaction (v : ChainView) (bytes : ByteArray) : Except RpcError Has
   -- The header holds the excess blob gas in 64 bits, so a larger excess builds no next block.
   let some env := if h : v.nextExcessBlobGas < 2 ^ 64 then some (v.nextEnvironment h) else none
     | throw (internalError.toRpcError
-        (some (.str "next block: the excess blob gas is 2^64 or more")))
+        (some "next block: the excess blob gas is 2^64 or more"))
   -- The inclusion checks in the next block, with no gas used before, else their code.
   discard <| (checkInclusion v.config.chainId env ⟨0, 0, 0⟩ state raw.tx).mapError submitError
   -- EIP-4844: the hash of the transaction alone, without its blobs, commitments and proofs.
   (transactionHash raw.tx).mapError fun _ =>
-    internalError.toRpcError (some (.str "transaction hash: the transaction has no RLP encoding"))
+    internalError.toRpcError (some "transaction hash: the transaction has no RLP encoding")
 
 end ChainView
 

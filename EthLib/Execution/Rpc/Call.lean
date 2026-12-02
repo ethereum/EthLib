@@ -114,7 +114,7 @@ That is the code of invalid input in [EIP-1474][eip-1474], which EthLib gives th
 
 [eip-1474]: https://eips.ethereum.org/EIPS/eip-1474#error-codes -/
 def callRuleError (reason : String) : RpcError :=
-  invalidInput.toRpcError (some (.str s!"transaction: {reason}"))
+  invalidInput.toRpcError (some s!"transaction: {reason}")
 
 /-- A number of the request as a 256-bit word, or the error of a number that does not fit. -/
 def callWord (what : String) (n : Nat) : Except RpcError U256 :=
@@ -243,7 +243,7 @@ def transactionStart {fork : Fork} (env : BlockEnvironment fork) (sender target 
 
 /-- The error of a failure of the node itself, such as missing code in its state. -/
 def callInternalError (reason : String) : RpcError :=
-  internalError.toRpcError (some (.str s!"call: {reason}"))
+  internalError.toRpcError (some s!"call: {reason}")
 
 /-- The call of a request on the state after a block, ready to run, or the error that stops it.
 

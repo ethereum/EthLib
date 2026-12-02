@@ -14,7 +14,7 @@ from ethlib.serialization.rlp import Item
 from json_values import as_int, as_object, parse
 from rlp_items import as_bytes, as_list
 
-from .chain import FIXTURES, read_fixture, replay_chain
+from .chain import FIXTURES, read_fixture, replay_chain, with_detail
 
 # Every fixture of the method.
 SENT: Final = sorted((FIXTURES / "eth_sendRawTransaction").glob("*.io"))
@@ -114,7 +114,7 @@ def test_blob_transaction_without_blobs() -> None:
     ]
     error = _error(item)
     assert error["code"] == -32000
-    assert error["data"] == "the RLP of the transaction does not decode"
+    assert error["message"] == "Invalid input: the RLP of the transaction does not decode"
 
 
 def _blob_form() -> tuple[Item, Item, list[Item], list[Item], list[Item]]:
@@ -126,8 +126,10 @@ def test_blob_proof_count() -> None:
     """A network form with one cell proof too few has counts that do not match."""
     body, version, blobs, commitments, proofs = _blob_form()
     raw = b"\x03" + rlp.encode([body, version, blobs, commitments, proofs[:-1]])
-    error = {"code": -32000, "message": "Invalid input"}
-    error["data"] = "the counts of blobs, commitments and proofs do not match"
+    error = with_detail(
+        {"code": -32000, "message": "Invalid input"},
+        "the counts of blobs, commitments and proofs do not match",
+    )
     assert _error(raw) == error
 
 
@@ -137,8 +139,10 @@ def test_blob_versioned_hash() -> None:
     commitment = as_bytes(commitments[0])
     changed = bytes([commitment[0] ^ 1]) + commitment[1:]
     raw = b"\x03" + rlp.encode([body, version, blobs, [changed], proofs])
-    error = {"code": -32000, "message": "Invalid input"}
-    error["data"] = "commitment 0 does not hash to its versioned hash"
+    error = with_detail(
+        {"code": -32000, "message": "Invalid input"},
+        "commitment 0 does not hash to its versioned hash",
+    )
     assert _error(raw) == error
 
 
@@ -150,8 +154,9 @@ def test_blob_proof_rejected() -> None:
     other = blob_to_kzg_commitment(bytes(31) + b"\x01" + bytes(BYTES_PER_BLOB - 32))
     changed = [other, *proofs[1:]]
     raw = b"\x03" + rlp.encode([body, version, blobs, commitments, changed])
-    error = {"code": -32000, "message": "Invalid input"}
-    error["data"] = "the proofs do not match the blobs"
+    error = with_detail(
+        {"code": -32000, "message": "Invalid input"}, "the proofs do not match the blobs"
+    )
     assert _error(raw) == error
 
 
@@ -160,8 +165,10 @@ def test_blob_proof_not_a_point() -> None:
     body, version, blobs, commitments, proofs = _blob_form()
     changed = [bytes(48), *proofs[1:]]
     raw = b"\x03" + rlp.encode([body, version, blobs, commitments, changed])
-    error = {"code": -32000, "message": "Invalid input"}
-    error["data"] = "a blob, a commitment or a proof is not a valid KZG input"
+    error = with_detail(
+        {"code": -32000, "message": "Invalid input"},
+        "a blob, a commitment or a proof is not a valid KZG input",
+    )
     assert _error(raw) == error
 
 

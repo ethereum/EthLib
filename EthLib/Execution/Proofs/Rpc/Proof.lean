@@ -305,7 +305,7 @@ theorem accountProof_of_le {v : ChainView} {a : Address} {keys : List StorageKey
     (p : BlockParam) (h : keys.length ≤ 1024) :
     v.accountProof a keys p = v.ofBlock p fun r =>
       (AccountProof.ofState keccak256 r.state a keys).mapError fun _ =>
-        internalError.toRpcError (some (.str "proof: the state has no proof")) := by
+        internalError.toRpcError (some "proof: the state has no proof") := by
   simp [accountProof, maxProofKeys, Nat.not_lt.mpr h]
 
 /-- When the proof query answers, it agrees with the account queries of the same block. -/

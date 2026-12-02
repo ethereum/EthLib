@@ -14,7 +14,7 @@ from ethlib.serialization import rlp
 from raising import raises
 from rlp_items import as_list
 
-from .chain import FIXTURES, ReplayChain, block_hash, replay_chain
+from .chain import FIXTURES, ReplayChain, block_hash, replay_chain, with_detail
 
 # The fixture pin and licence are in fixtures/README.md.
 # Other expectations apply EIP-7910 at EIPs commit b055feec322fbc37e9d77a393a50b3ff56b31c92.
@@ -161,7 +161,7 @@ def test_chain_blob_schedule_without_fork() -> None:
         chain,
         config={**chain.config, "blobSchedules": [*chain.config["blobSchedules"], schedule]},
     )
-    assert error(chain) == {**INTERNAL_ERROR, "data": "eth_config: blob schedule without a fork"}
+    assert error(chain) == with_detail(INTERNAL_ERROR, "eth_config: blob schedule without a fork")
 
 
 def synthetic_genesis(fork: str, state: bytes) -> bytes:
@@ -225,7 +225,7 @@ def test_pruned_genesis_context() -> None:
     """A pruned view answers only with explicit genesis context, and then as from genesis."""
     original = genesis_chain()
     chain = pruned_chain()
-    assert error(chain) == {**INTERNAL_ERROR, "data": "eth_config: genesis context unavailable"}
+    assert error(chain) == with_detail(INTERNAL_ERROR, "eth_config: genesis context unavailable")
     context = {"genesisHash": "0x" + block_hash(original.blocks[0]).hex(), "genesisTime": 100}
     chain = replace(chain, config={**chain.config, **context})
     assert answer(chain)["result"] == answer(original)["result"]
@@ -254,7 +254,7 @@ def test_fork_block_not_reached() -> None:
     """A head below a fork block cannot report the fork IDs of its activations."""
     chain = genesis_chain()
     chain = replace(chain, config={**chain.config, "mergeForkBlock": 50})
-    assert error(chain) == {**INTERNAL_ERROR, "data": "eth_config: fork block not reached"}
+    assert error(chain) == with_detail(INTERNAL_ERROR, "eth_config: fork block not reached")
 
 
 def test_matching_genesis_context() -> None:
@@ -322,7 +322,7 @@ def test_fork_without_activation_time() -> None:
 def test_current_fork_without_activation_time() -> None:
     """The current configuration cannot be left out, so its unknown time fails the method."""
     chain = time_chain(["dencun", "block", 50], ["pectra", "block", 90], ["fusaka", "time", 300])
-    assert error(chain) == {**INTERNAL_ERROR, "data": "eth_config: activation time is unknown"}
+    assert error(chain) == with_detail(INTERNAL_ERROR, "eth_config: activation time is unknown")
 
 
 def test_config_extra_parameters() -> None:
@@ -330,21 +330,20 @@ def test_config_extra_parameters() -> None:
     request = '{"jsonrpc":"2.0","id":1,"method":"eth_config","params":[1]}'
     assert error(at_block(41), request) == {
         "code": -32602,
-        "message": "Invalid params",
-        "data": "the method takes no parameter",
+        "message": "Invalid params: the method takes no parameter",
     }
 
 
 def test_config_before_cancun() -> None:
     """EthLib declines the nonstandard reports that EIP-7910 permits before Cancun."""
-    assert error(at_block(41)) == {**NOT_SUPPORTED, "data": "eth_config: before Cancun"}
+    assert error(at_block(41)) == with_detail(NOT_SUPPORTED, "eth_config: before Cancun")
 
 
 def test_config_zero_chain_id() -> None:
     """EIP-7910 excludes a chain ID of zero."""
     chain = genesis_chain()
     chain = replace(chain, config={**chain.config, "chainId": 0})
-    assert error(chain) == {**INTERNAL_ERROR, "data": "eth_config: zero chain ID"}
+    assert error(chain) == with_detail(INTERNAL_ERROR, "eth_config: zero chain ID")
 
 
 @pytest.mark.parametrize(
@@ -369,7 +368,7 @@ def test_pending_fork_block() -> None:
     chain = genesis_chain()
     activations = [["dencun", "block", 0], ["pectra", "block", 10]]
     chain = replace(chain, config={**chain.config, "activations": activations})
-    assert error(chain) == {**INTERNAL_ERROR, "data": "eth_config: fork block not reached"}
+    assert error(chain) == with_detail(INTERNAL_ERROR, "eth_config: fork block not reached")
 
 
 def test_blob_schedule_by_block() -> None:
@@ -377,7 +376,7 @@ def test_blob_schedule_by_block() -> None:
     chain = genesis_chain()
     schedules = [["block", 10, 3, 6, 3338477]]
     chain = replace(chain, config={**chain.config, "blobSchedules": schedules})
-    assert error(chain) == {**INTERNAL_ERROR, "data": "eth_config: blob schedule without a fork"}
+    assert error(chain) == with_detail(INTERNAL_ERROR, "eth_config: blob schedule without a fork")
 
 
 @pytest.mark.parametrize(
