@@ -1521,15 +1521,9 @@ theorem processSyncAggregate_kept {altair : .altair ≤ fork}
     exact held
   · obtain ⟨step, rfl⟩ := applySyncReward_ok_of_signed signed ok
     -- Each of the two raises writes only the balances.
-    have kept {a b : BeaconState preset fork} {index : ValidatorIndex} {delta : Gwei}
-        (raise : increaseBalance a index delta = .ok b) :
-        b.validators = a.validators ∧ b.currentSyncCommittee = a.currentSyncCommittee := by
-      obtain ⟨_, set⟩ := increaseBalance_ok raise
-      obtain ⟨_, rfl⟩ := setBalance_ok set
-      exact ⟨rfl, rfl⟩
-    have raised := kept step.raisedOk
-    have paid := kept step.paidOk
-    exact ⟨paid.1.trans (raised.1.trans held.1), paid.2.trans (raised.2.trans held.2)⟩
+    rw [SignedSyncRewardRun.result, increaseBalance_frame step.paidOk,
+      increaseBalance_frame step.raisedOk]
+    exact held
 
 /-- Each member index found for a list of keys stands for one of those keys.
 

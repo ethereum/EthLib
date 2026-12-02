@@ -1698,6 +1698,11 @@ Not yet released.
   Two are in `Consensus/Proofs/DirectSafety/DepartureQueue.lean`.
   Six are in `ActiveKept.lean`, `BalanceDrift.lean`, `BalanceNotRaisedBlock.lean`, `BuilderDebtOperations.lean`, `EffectiveFall.lean` and `ValidatorStep.lean` of `Consensus/Proofs/Transition`.
   Six are in `ExitsBlock.lean`, `RegistryLoadBlock.lean`, `ShapeBlock.lean`, `SlashedBlock.lean` and `SupplyBlock.lean` (two) of `Consensus/Proofs/Transition/Totality`.
+
+- In Lean, `increaseBalance_frame` (`Consensus/Proofs/Mutators.lean`) states that a successful raise of a balance changes only the balances.
+  `processSyncAggregate_kept` (`Consensus/Proofs/Transition/BlockLedger.lean`) and `processSyncAggregate_eq` (`Consensus/Proofs/Transition/RegistryLifecycle.lean`) cite it for the two raises of a member that signed, in place of a local lemma each ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  `frame_increaseBalance` (`Consensus/Proofs/Transition/Invariants.lean`) is now proved from it.
+  The private `syncLimits_result` in `Consensus/Proofs/DirectSafety/IntervalFunding.lean` is removed, and its one caller reads the two rewards from the run of the sync aggregate step.
   No existing statement changes.
 
 ### Changes that break callers
