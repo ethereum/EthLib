@@ -1052,10 +1052,8 @@ private theorem ledger_foldSlashIfSlashable {r : BeaconState preset fork}
       (fun _ => Nat.zero_le _)
   | index :: rest, u, w, flag, flag', keeps, inputs, effective, size, ok => by
     obtain ⟨⟨middle, nextFlag⟩, first, tail⟩ := bind_ok_iff.mp ok
-    obtain ⟨run, done⟩ := slashIfSlashable_steps first
-    rcases run.result_cases flag with ⟨slashable, slashed, -⟩ | ⟨-, unchanged⟩
-    · rw [← show middle = (run.result flag).1 from congrArg Prod.fst done] at slashed
-      have found := run.validatorOk
+    obtain ⟨run, ⟨slashable, slashed, -⟩ | ⟨-, rfl, -⟩⟩ := slashIfSlashable_cases first
+    · have found := run.validatorOk
       generalize run.validator = validator at found slashable
       have read := getValidator_eq_ok_iff.mp found
       obtain ⟨proposer, proposerRead, one⟩ :=
@@ -1118,9 +1116,7 @@ private theorem ledger_foldSlashIfSlashable {r : BeaconState preset fork}
           · subst equal
             simp [fresh, effectiveIndex]
           · simp [equal]
-    · rw [unchanged] at done
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj done
-      exact ledger_foldSlashIfSlashable chosen choice rest keeps inputs effective size tail
+    · exact ledger_foldSlashIfSlashable chosen choice rest keeps inputs effective size tail
 
 /-- An attester slashing slashes some validators, each not slashed before.
 

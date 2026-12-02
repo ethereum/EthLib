@@ -506,6 +506,28 @@ theorem SlashIfSlashableRun.result_of {config : Config} {state : BeaconState pre
     exact slashed run.next slashable (run.nextOk slashable)
   · exact kept
 
+/-- A successful step of an attester slashing has a run, and one of its two cases holds.
+
+A validator slashable in the current epoch is slashed and sets the flag.
+
+Otherwise the step keeps the state and the flag. -/
+theorem slashIfSlashable_cases {config : Config} {state next : BeaconState preset fork}
+    {slashedAny flag : Bool} {index : ValidatorIndex}
+    (computed : slashIfSlashable config (state, slashedAny) index = .ok (next, flag)) :
+    ∃ run : SlashIfSlashableRun config state index,
+      (isSlashableValidator run.validator (getCurrentEpoch state) = true ∧
+          slashValidator config state index = .ok next ∧ flag = true) ∨
+        (isSlashableValidator run.validator (getCurrentEpoch state) = false ∧
+          next = state ∧ flag = slashedAny) := by
+  obtain ⟨run, done⟩ := slashIfSlashable_steps computed
+  refine ⟨run, ?_⟩
+  rcases run.result_cases slashedAny with ⟨slashable, slashed, set⟩ | ⟨unslashable, kept⟩
+  -- The state and the flag after the step are the two components of the result.
+  · simp only [← done] at slashed set
+    exact .inl ⟨slashable, slashed, set⟩
+  · rw [kept, Prod.mk.injEq] at done
+    exact .inr ⟨unslashable, done⟩
+
 /-- A step of an attester slashing keeps the sizes, and keeps every slashed flag that is set.
 
 The flag it returns is set only if it was set, or if the step slashed its validator.

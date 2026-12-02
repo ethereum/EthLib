@@ -1666,6 +1666,14 @@ Not yet released.
   A check whose fact the run states breaks none either.
   A step that writes a field still breaks each of the 13, since each of them must cover the new step.
 
+- In Lean, `slashIfSlashable_cases` (`Consensus/Proofs/Transition/Block.lean`) states the two cases of a successful step of an attester slashing, read from the step itself.
+  It gives a run `SlashIfSlashableRun` of the step.
+  If the validator of the run is slashable in the current epoch, slashing it gives the state after the step, and the step sets the flag.
+  Otherwise the step returns the state and the flag that it was given.
+  The 4 inductions over the indices of the steps that took `SlashIfSlashableRun.result_cases` apart now cite it ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  They are in `Consensus/Proofs/Transition/BlockLedger.lean` and in `IntervalBounds.lean`, `IntervalFunding.lean` and `DepartureQueue.lean` of `Consensus/Proofs/DirectSafety`.
+  They no longer rewrite the state after the step with `congrArg Prod.fst`, or take the pair of the kept case apart.
+
 ### Changes that break callers
 
 - In Lean, two theorems that no proof calls are removed ([#4594](https://github.com/ethereum/EthLib/issues/4594)).

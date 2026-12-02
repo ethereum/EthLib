@@ -1569,10 +1569,8 @@ private theorem slashable_fold_exit_sites {fork : Fork}
       exact foldlM_ok_invariant (fun pair => RegistryLifecycle middle pair.1)
         (fun _ _ _ before step => before.trans (registryLifecycle_slashIfSlashable step))
         (.refl middle) remaining
-    obtain ⟨run, done⟩ := slashIfSlashable_steps stepped
-    rcases run.result_cases flag with ⟨-, slashed, -⟩ | ⟨-, unchanged⟩
-    · rw [← show middle = (run.result flag).1 from congrArg Prod.fst done] at slashed
-      obtain ⟨first, head, firstCoverage, firstAppended, firstSites⟩ :=
+    obtain ⟨run, ⟨-, slashed, -⟩ | ⟨-, rfl, -⟩⟩ := slashIfSlashable_cases stepped
+    · obtain ⟨first, head, firstCoverage, firstAppended, firstSites⟩ :=
         slashing_exit_site electra early slashed
       have framed := frame_slashValidator slashed
       have kept : SitePrefix s _ := ⟨framed.registryGrows,
@@ -1586,9 +1584,7 @@ private theorem slashable_fold_exit_sites {fork : Fork}
         · exact ⟨s, .refl _, rfl, firstSites called member⟩
         · obtain ⟨site, beforeSite, slot, rate, first⟩ := laterSites called member
           exact ⟨site, kept.trans beforeSite, slot.trans framed.slot, rate, first⟩
-    · rw [unchanged] at done
-      obtain ⟨rfl, -⟩ := Prod.mk.inj done
-      exact ⟨later, tail, laterCoverage, laterAppended, laterSites⟩
+    · exact ⟨later, tail, laterCoverage, laterAppended, laterSites⟩
 private theorem attester_exit_sites {fork : Fork} {s t : BeaconState preset fork}
     (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
     {slashing : AttesterSlashing preset fork}
