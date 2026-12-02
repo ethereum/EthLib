@@ -44,6 +44,21 @@ Each links an external text at a pinned commit: EIP-4844 one commit for blobs, a
 Other Ethereum specifications that need these functions point to `ethereum/cryptography-specs`.
 GitHub redirects that name to this repository, and no link names a commit or a release.
 
+The consensus specifications stated the KZG functions themselves up to release [`v1.7.0-alpha.12`][cs-a12].
+The blob functions were in Deneb's [`polynomial-commitments.md`][cs-deneb], and the cell functions in Fulu's [`polynomial-commitments-sampling.md`][cs-fulu].
+Release [`v1.7.0-alpha.13`][cs-a13] removed both texts, in [consensus-specs#5398][cs-5398].
+From that release, the consensus specifications call these functions from a `kzg` module, and say that `ethereum/cryptography-specs` defines them.
+Their executable form no longer has KZG functions of its own, and their test archives hold no KZG cases.
+So `v1.7.0-alpha.12` holds the last consensus text of the KZG functions and the last consensus KZG test cases.
+The KZG test cases of EthLib match the cases of that release byte for byte.
+With `--upstream`, `tests/cryptography/check_vectors.py` compares them with the general archive of that release, which `tests/sources.toml` pins.
+
+[cs-a12]: https://github.com/ethereum/consensus-specs/releases/tag/v1.7.0-alpha.12
+[cs-a13]: https://github.com/ethereum/consensus-specs/releases/tag/v1.7.0-alpha.13
+[cs-deneb]: https://github.com/ethereum/consensus-specs/blob/v1.7.0-alpha.12/specs/deneb/polynomial-commitments.md
+[cs-fulu]: https://github.com/ethereum/consensus-specs/blob/v1.7.0-alpha.12/specs/fulu/polynomial-commitments-sampling.md
+[cs-5398]: https://github.com/ethereum/consensus-specs/pull/5398
+
 No one has settled which text is normative for KZG.
 Three texts could be:
 
