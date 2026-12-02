@@ -445,11 +445,17 @@ structure ExitChurnRun (config : Config) (state : BeaconState preset fork)
   firstEpoch : Epoch
   /-- The first epoch is the current epoch plus one plus the seed lookahead. -/
   firstEpochOk : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok firstEpoch
-  /-- The churn of exits of one epoch. -/
+  /-- The churn of one epoch that exits take. -/
   perEpochChurn : Gwei
-  /-- The churn of exits is the exit churn limit of the state. -/
+  /-- The churn is the exit churn limit of the state.
+
+  From Gloas it is the churn of exits alone.
+
+  Before Gloas exits share it with activations. -/
   perEpochChurnOk : exitChurnLimit config state = .ok perEpochChurn
-  /-- The epoch at which the exit leaves. -/
+  /-- The epoch at which the exit leaves.
+
+  The result also records it as the earliest exit epoch of the state. -/
   epoch : Epoch
   /-- The churn left in that epoch. -/
   left : Gwei
@@ -498,7 +504,9 @@ structure ConsolidationChurnRun (config : Config) (state : BeaconState preset fo
   perEpochChurn : Gwei
   /-- The churn of consolidations is the consolidation churn limit of the state. -/
   perEpochChurnOk : getConsolidationChurnLimit config state = .ok perEpochChurn
-  /-- The epoch at which the consolidation takes effect. -/
+  /-- The epoch at which the consolidation takes effect.
+
+  The result also records it as the earliest consolidation epoch of the state. -/
   epoch : Epoch
   /-- The churn left in that epoch. -/
   left : Gwei
