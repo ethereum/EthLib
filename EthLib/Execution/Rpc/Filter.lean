@@ -161,7 +161,11 @@ def boundNumber (v : ChainView) : Option BlockParam → Except RpcError Nat
 
 /-- The blocks that a filter reads, in order. -/
 def filterBlocks (v : ChainView) : FilterBlocks → Except RpcError (List BlockRecord)
-  -- The block of the hash, else code -32001, EthLib's choice.
+  -- The block of the hash, else code -32001, which `block.yaml` gives to a hash of no block:
+  -- https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/block.yaml#L275
+  --
+  -- The test cases of EIP-234 use code -32000 instead:
+  -- https://eips.ethereum.org/EIPS/eip-234#test-cases
   | .hash h =>
     match v.byHash h with
     | some r => .ok [r]
