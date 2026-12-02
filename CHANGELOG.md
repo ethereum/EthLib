@@ -1584,12 +1584,12 @@ Not yet released.
   It also holds the epoch and the churn left that the queue gives, with the fact of the queue.
   `ExitChurnRun.result` is the state with the churn left and the earliest exit epoch written, and the epoch of the exit.
   `computeExitEpochAndUpdateChurn_eq_result` states the converse, that each such run is the result of a successful exit.
-  `ConsolidationChurnRun`, `ConsolidationChurnRun.result` and `computeConsolidationEpochAndUpdateChurn_steps` state only the forward direction for a consolidation.
+  `ConsolidationChurnRun` and `ConsolidationChurnRun.result` do the same for a consolidation, and `computeConsolidationEpochAndUpdateChurn_steps` states only the forward direction.
   The 52 proofs that read the bodies of the two rules now cite these theorems.
-  Of these, 46 sit outside the two proof files of the churn.
+  Of these, 46 sit outside `Consensus/Proofs/Churn.lean` and `Consensus/Proofs/ChurnReservations.lean`.
   In an experiment, a fork adds at the start of the exit rule a Heze step, as its own function, that returns the state.
   The build failed in 31 proofs outside those files, and now fails in none.
-  A second step can fail, and sets the churn of consolidations left over to zero.
+  In a second experiment, the step sets the churn of consolidations left over to zero, and can fail.
   With it, the build failed in 31 proofs and now fails in 5.
   Each of the 5 states that the exit keeps that churn, or states the full result of the exit.
   No public statement changes.

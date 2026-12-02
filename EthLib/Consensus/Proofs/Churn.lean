@@ -13,6 +13,8 @@ The churn queue places an amount no earlier than its first open epoch.
 
 It spends exactly that amount.
 
+A successful exit or consolidation has a named run, which gives its result.
+
 Other theorems give the churn limits of Electra and Gloas, and the churn that pending deposits take.
 -/
 
@@ -477,7 +479,7 @@ theorem computeExitEpochAndUpdateChurn_steps {config : Config}
     rfl⟩ := computed
   exact ⟨⟨firstEpoch, firstEpochOk, perEpochChurn, perEpochChurnOk, epoch, left, placed⟩, rfl⟩
 
-/-- From Electra: an exit succeeds, and returns the result of any run through the queue. -/
+/-- From Electra: given a run through the queue, an exit succeeds and returns its result. -/
 theorem computeExitEpochAndUpdateChurn_eq_result {config : Config}
     {state : BeaconState preset fork} {electra : .pectra ≤ fork} {exitBalance : Gwei}
     (run : ExitChurnRun config state electra exitBalance) :
