@@ -646,12 +646,15 @@ theorem processBlock_gloas_ok (gloas : .glamsterdam ≤ fork) {block : BeaconBlo
         (block.body.syncAggregate (Nat.le_trans (by decide) gloas)) = .ok after := by
   have altair : .altair ≤ fork := Nat.le_trans (by decide) gloas
   have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) gloas
-  simp only [processBlock, altair, ↓reduceDIte, processBlockAltair, stateBeforeOperations,
-    gloas, bellatrix, processBlockExecution, bind_assoc, bind_ok_iff] at computed
-  obtain ⟨parented, parentOk, headed, headedOk, withdrawn, withdrawnOk, bidded, biddedOk,
-    revealed, revealedOk, voted, votedOk, operated, operatedOk, synced⟩ := computed
-  refine ⟨parented, headed, withdrawn, bidded, revealed, voted, operated, _, parentOk, headedOk,
-    withdrawnOk, biddedOk, revealedOk, fun before => ?_, fun heze => ?_, operatedOk, synced⟩
+  obtain ⟨voted, operated, ⟨parented, headed, executed, revealed, parentOk, headedOk, executedOk,
+    revealedOk, votedOk⟩, operatedOk, -, synced⟩ := processBlock_operationsInput computed
+  -- From Gloas the parent payload, the execution part and the sync aggregate run.
+  simp only [gloas, bellatrix, altair, ↓reduceDIte] at parentOk executedOk synced
+  -- The execution part runs the withdrawals, then the bid step, which gives its result.
+  obtain ⟨run, rfl⟩ := processBlockExecution_ok executedOk
+  refine ⟨parented, headed, run.withdrawn, run.result, revealed, voted, operated, _, parentOk,
+    headedOk, run.withdrawnOk _, run.bidOk gloas, revealedOk, fun before => ?_, fun heze => ?_,
+    operatedOk, synced⟩
   · simpa only [before, ↓reduceDIte] using votedOk
   · have dropped : ¬fork < .hegota := Nat.not_lt_of_le heze
     simp only [dropped, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at votedOk
