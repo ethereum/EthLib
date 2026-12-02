@@ -23,13 +23,6 @@ namespace EthLib.Serialization.Proofs.Der
 open EthLib.Serialization.Der
 open EthLib.Base
 
-/-- Cutting a byte array past its end gives the same bytes as cutting at its end. -/
-private theorem extract_min_size (a : ByteArray) (i j : Nat) :
-    a.extract i (min j a.size) = a.extract i j := by
-  ext1
-  simp [Array.extract_eq_extract_right]
-  omega
-
 /-- A header moved `a` octets later. -/
 private def shift (a : Nat) (h : Header) : Header :=
   ⟨h.tag, h.offset + a, h.start + a, h.stop + a⟩
