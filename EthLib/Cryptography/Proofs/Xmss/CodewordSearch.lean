@@ -81,6 +81,36 @@ theorem trialRandomizer_inj (base : Randomizer) {j j' : ℕ} (hj : j < 2 ^ 32) (
   have hb := Hash.Keccak.Lanes2.toNat_lt base
   omega
 
+/-- The hash input of trial `j` of a search of key `e` on `layer`, from the base `base`. -/
+def trialInput (publicParam : PublicParam) (layer : Layer) (e : UInt32) (msg : Array UInt64)
+    (base : Randomizer) (j : ℕ) : XmssSecurity.HashInput :=
+  Hash.Keccak.lanesBytes
+    (thInput publicParam (Address.msg layer e) (msg ++ (trialRandomizer base j).toArray))
+
+/-- Equal trial inputs come from equal randomizers. -/
+theorem trialRandomizer_eq_of_trialInput_eq {publicParam : PublicParam} {layer : Layer}
+    {e : UInt32} {msg : Array UInt64} {base base' : Randomizer} {j j' : ℕ}
+    (h : trialInput publicParam layer e msg base j = trialInput publicParam layer e msg base' j') :
+    trialRandomizer base j = trialRandomizer base' j' := by
+  have hin := (thInput_inj (Hash.Keccak.lanesBytes_injective h)).2.2
+  have hr := (Array.append_inj hin rfl).2
+  simp only [Hash.Keccak.Lanes2.toArray, List.toArray, Array.mk.injEq, List.cons.injEq,
+    and_true] at hr
+  exact Hash.Keccak.Lanes2.ext hr.1 hr.2
+
+/-- A trial of the search over `H` is one query, whose answer's digest is tested. -/
+theorem codeword_messageDigest_queryH (publicParam : PublicParam) (layer : Layer) (e : UInt32)
+    (msg : Array UInt64) (rho : Randomizer) :
+    (codeword? <$> messageDigest Unforgeability.queryH publicParam layer e msg rho :
+        OracleComp XmssSecurity.OracleWorld _) =
+      (fun u => codeword? (halfOf 0 (Unforgeability.ofOutput u))) <$>
+        liftM (XmssSecurity.HashSpec.query
+          (Hash.Keccak.lanesBytes (thInput publicParam (Address.msg layer e)
+            (msg ++ rho.toArray)))) := by
+  simp only [messageDigest, th, Unforgeability.queryH, HashSig.queryLanes,
+    map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_apply]
+  rfl
+
 /-- **All `2^32` trials miss the code with probability `(1 - |C| / 2^128)^(2^32)`.**
 
 The hash is a lazily sampled random oracle, and the search starts from any cache.
@@ -108,12 +138,9 @@ theorem prEvent_findCodeword_none (publicParam : PublicParam) (layer : Layer) (e
   · simp only [messageDigest, th, Unforgeability.queryH,
       map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_apply]
     rfl
-  · have hin := (thInput_inj (Hash.Keccak.lanesBytes_injective h)).2.2
-    have hrho : trialRandomizer base j = trialRandomizer base j' := by
-      have := Array.append_inj hin rfl
-      simp only [Hash.Keccak.Lanes2.toArray, List.toArray, Array.mk.injEq, List.cons.injEq,
-        and_true] at this
-      exact Hash.Keccak.Lanes2.ext this.2.1 this.2.2
+  · have hrho : trialRandomizer base j = trialRandomizer base j' :=
+      trialRandomizer_eq_of_trialInput_eq (publicParam := publicParam) (layer := layer)
+        (e := e) (msg := msg) h
     exact trialRandomizer_inj base (by simpa [MAX_RANDOMIZER_TRIALS] using hj)
       (by simpa [MAX_RANDOMIZER_TRIALS] using hj') hrho
 

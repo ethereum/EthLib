@@ -152,6 +152,13 @@ Exactly that many 16-byte digests are codewords (`card_codeword`, `CodewordSearc
 In the random oracle model, all `2^32` trials of one search miss the code with probability exactly `(1 - |C| / 2^128)^(2^32)`, which is below `exp(-4000)` (`prEvent_findCodeword_none`, `prEvent_findCodeword_none_le`).
 The theorem assumes that the oracle's cache holds none of the trial inputs when the search starts, as an empty cache does.
 
+From any cache, the chance of any event on a search's result, such as selecting a given randomizer or codeword, is a fold over its trials (`prEvent_findCodeword`, `prEvent_findCodeword_randomizer`, `prEvent_findCodeword_codeword`, `CachedSearch.lean`).
+Each law is exact for one search, from whatever cache the oracle holds when that search starts.
+The theorems take the window of trials `[c, c + fuel)` with `c + fuel <= 2^32`, which keeps its trial inputs distinct (`nodup_trialInput`).
+A cached answer whose digest is a codeword stops the search, and any other cached answer passes to the next trial.
+The codeword theorem takes a target `x` that some digest decodes to (`codeword? d = some x`).
+A fresh trial gives that `x` with probability `1 / 2^128`, since exactly one digest decodes to it, and passes on with probability `1 - |C| / 2^128`.
+
 A whole signature fails with probability at most `2 exp(-4000)` (`prEvent_signWith_error_le`, `SignatureFailure.lean`).
 A trial input of a key is at the key's message call site, with a payload of one length.
 That length is 48 bytes on the bottom layer and 32 on the top.
