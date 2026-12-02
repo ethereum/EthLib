@@ -645,3 +645,63 @@ def test_sign_records_a_vote_and_refuses_a_double_vote():
 def test_sign_status(identifier: str, document: Any, status: int):
     result = consensus.remote_signer_sign(PRESET, CONFIG, [KEY], _record(), identifier, document)
     assert result[0] == status
+
+
+# The fork version of Capella and the genesis validators root of mainnet.
+MAINNET_CAPELLA_VERSION = "0x03000000"
+MAINNET_GENESIS_VALIDATORS_ROOT = (
+    "0x4b363db94e286120d76eb905340fdd4e54bfe9f06bf33ff6cf5ad27f511bfe95"
+)
+
+
+def _exit_request(previous: str, current: str, fork_epoch: int, epoch: int) -> dict[str, Any]:
+    """A voluntary exit request of validator 1 on mainnet, under the given fork."""
+    return {
+        "type": "VOLUNTARY_EXIT",
+        "fork_info": {
+            "fork": {
+                "previous_version": previous,
+                "current_version": current,
+                "epoch": str(fork_epoch),
+            },
+            "genesis_validators_root": MAINNET_GENESIS_VALIDATORS_ROOT,
+        },
+        "voluntary_exit": {"epoch": str(epoch), "validator_index": "1"},
+    }
+
+
+def _capella_exit_root(epoch: int) -> bytes:
+    """The root that the chain checks for an exit of validator 1 from Deneb on, computed here."""
+    info = {
+        "fork": {"current_version": MAINNET_CAPELLA_VERSION},
+        "genesis_validators_root": MAINNET_GENESIS_VALIDATORS_ROOT,
+    }
+    domain = _fork_domain(bytes.fromhex("04000000"), info, before_fork=False)
+    return _sha(_merkleize([_uint(epoch), _uint(1)], 2), domain)
+
+
+def test_capella_exit_root_computed_here():
+    # The example of the Keymanager API exit call: validator 1 at epoch 400000 on mainnet.
+    assert _capella_exit_root(400000).hex() == (
+        "eb646fb1e77598b1a28a36e89cff44bb245438a8e311ed46ebaed2e1f57fe16b"
+    )
+
+
+@pytest.mark.parametrize("epoch", [400000, 420000])
+@pytest.mark.parametrize(
+    ("previous", "current", "fork_epoch"),
+    [
+        ("0x04000000", "0x05000000", 364032),
+        ("0x05000000", "0x06000000", 411392),
+        (MAINNET_CAPELLA_VERSION, MAINNET_CAPELLA_VERSION, None),
+    ],
+    ids=["electra fork", "fulu fork", "capella fork at the exit epoch"],
+)
+def test_exit_root_takes_the_capella_version(
+    previous: str, current: str, fork_epoch: int | None, epoch: int
+):
+    # EIP-7044: from Deneb, the chain checks an exit under the Capella fork version.
+    # A client may send the fork of the chain or the Capella fork; the signer signs the same root.
+    request = _exit_request(previous, current, epoch if fork_epoch is None else fork_epoch, epoch)
+    root = consensus.signing_request_root(PRESET, "mainnet", request)
+    assert root == _capella_exit_root(epoch)

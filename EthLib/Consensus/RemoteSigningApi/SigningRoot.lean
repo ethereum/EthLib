@@ -106,14 +106,18 @@ def requestDomain {preset : Preset} (config : Config) (request : SigningRequest 
   | .deposit _ body => computeDomain config domainType body.genesisForkVersion
   -- A RANDAO reveal: its epoch.
   | .randaoReveal signing body => forkInfoDomain config signing.forkInfo domainType body.epoch
-  -- A voluntary exit: its epoch, at the fork version that the fork info gives.
+  -- A voluntary exit: from Deneb, EIP-7044 signs it at the Capella fork version.
   --
-  -- From Deneb, EIP-7044 signs exits at the Capella fork version.
+  -- The fork info is from Deneb on when its fork epoch is at least the Deneb fork epoch.
   --
-  -- The source does not say whether the client or the signer applies it.
+  -- The signer applies EIP-7044 itself, as Web3Signer does, so a client may send either version.
   --
-  -- EthLib takes the version from the fork info, as for every kind with fork info.
-  | .voluntaryExit signing body => forkInfoDomain config signing.forkInfo domainType body.epoch
+  -- Before Deneb, its epoch, at the fork version that the fork info gives.
+  | .voluntaryExit signing body =>
+    if config.DENEB_FORK_EPOCH ≤ signing.forkInfo.fork.epoch then
+      computeDomain config domainType config.CAPELLA_FORK_VERSION
+        signing.forkInfo.genesisValidatorsRoot
+    else forkInfoDomain config signing.forkInfo domainType body.epoch
   -- A sync committee message, a selection proof or a contribution: the epoch of its slot.
   | .syncCommitteeMessage signing body =>
     forkInfoDomain config signing.forkInfo domainType (computeEpochAtSlot preset body.slot)

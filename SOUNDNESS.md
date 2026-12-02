@@ -9133,9 +9133,12 @@ The source leaves fourteen points about the requests open, and EthLib reads each
 - The source does not say at which epoch each kind is signed; EthLib takes the epoch of the duty.
   The epoch matters only for a message before the fork epoch of the fork info, where the previous version applies.
 - From Deneb the chain checks a voluntary exit under the fork version of Capella (EIP-7044), but the request carries only its fork info.
-  The source's example signs with the version of its fork info, so EthLib does too.
-  `voluntaryExitDomain_of_requestSigningRoot` gives the root that the check of an exit verifies, under the hypothesis that the fork info gives the version of the exit domain at the epoch of the exit.
-  Gap A lists that hypothesis.
+  The source does not say whether the client sends that version or the signer substitutes it.
+  Web3Signer substitutes it whenever the fork of the fork info is Deneb or later ([`SigningRootUtil.java`](https://github.com/Consensys-Incorporated/teku/blob/6276498c124c41e75395e5ef84beec01b2c29223/ethereum/spec/src/main/java/tech/pegasys/teku/spec/signatures/SigningRootUtil.java#L105-L114), [`BeaconStateAccessorsDeneb.java`](https://github.com/Consensys-Incorporated/teku/blob/6276498c124c41e75395e5ef84beec01b2c29223/ethereum/spec/src/main/java/tech/pegasys/teku/spec/logic/versions/deneb/helpers/BeaconStateAccessorsDeneb.java#L48-L52)).
+  Teku sends the fork of the chain and relies on it ([`VoluntaryExitDataProvider.java`](https://github.com/Consensys-Incorporated/teku/blob/6276498c124c41e75395e5ef84beec01b2c29223/validator/client/src/main/java/tech/pegasys/teku/validator/client/VoluntaryExitDataProvider.java#L69-L70)), so EthLib substitutes it too.
+  A fork info is from Deneb on when its fork epoch is at least `DENEB_FORK_EPOCH`.
+  A client that sends the Capella fork itself gets the same root.
+  `voluntaryExitDomain_of_requestSigningRoot` gives the root that the check of an exit verifies, for the fork info of the state.
 - The source says only that the signing root of a request is "for optional verification"; it does not say what a signer does when it differs from its own.
   EthLib refuses such a request with 400, since client and signer then disagree on what is signed.
 - The source does not say which kinds slashing protection covers.
@@ -9471,9 +9474,7 @@ The signers then hold at most the active balance at the end of every epoch, not 
 The theorem also assumes a positive inclusion delay, a positive withdrawal delay, and an increment at most the activation balance; mainnet meets all three.
 `processSlotsAcross_exists_ok_of_chain_altairWitnessState` instantiates the mainnet corollary at the Altair witness, so its hypotheses can hold together.
 
-The root of a voluntary exit request (`voluntaryExitDomain_of_requestSigningRoot`) holds under the hypothesis that the fork info of the request gives, at the epoch of the exit, the version of the exit domain.
-From Deneb that is the version of Capella (EIP-7044), and the Remote-signing API does not say whether the client sends it or the signer substitutes it.
-The hypothesis stays until the implementers of remote signers answer it.
+The root of a voluntary exit request (`voluntaryExitDomain_of_requestSigningRoot`) assumes that the fork info of the request is that of the state, and that its fork epoch is at least `DENEB_FORK_EPOCH` exactly when the state is from Deneb on.
 
 Three roots of the kinds that Gloas adds hold under a hypothesis, which the Remote-signing API leaves open.
 The root of an envelope (`getExecutionPayloadEnvelopeSignature_eq_of_requestSigningRoot`) assumes that the epoch of the slot of its payload and the current epoch of the state take the same fork version; the source names the domain type of an envelope, not its epoch.
