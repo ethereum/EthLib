@@ -14,6 +14,8 @@ It takes the simple form: it guesses which hash entry the forgery uses.
 So a forger that wins with probability `ε` gives a solver that wins with at least `ε / q`.
 
 The source's theorem has the factor `e * (qS + 1)` instead, for `qS` signing requests.
+
+The module also describes one hash call, or a list of them, on any part of a larger state.
 -/
 
 @[expose] public section
@@ -230,6 +232,71 @@ theorem mem_support_hash {g₂ : G₂} {m : M} {st : State F M} {z : G₂ × Sta
     simp only [support_map, Set.mem_image] at hz
     obtain ⟨t, -, rfl⟩ := hz
     exact ⟨⟨_, t, lookup_append_of_none h t, rfl⟩, Or.inr ⟨_, rfl⟩, rfl, rfl⟩
+
+omit [DecidableEq M] in
+/-- A hash call on one part of a state answers the scalar of `x` in its table, times `g2`.
+
+The table only grows, the call count goes up by one, and the rest of the state is kept. -/
+theorem mem_support_hash_on {S α β : Type} [DecidableEq α]
+    {g₂ : G₂} {x : α} {st : S}
+    (get : S → State F α) (set : S → State F α → S) (other : S → β)
+    (hget : ∀ s h, get (set s h) = h) (hother : ∀ s h, other (set s h) = other s)
+    {w : G₂ × S} (hw : w ∈ support ((fun z => (z.1, set st z.2)) <$> hash g₂ x (get st))) :
+    (∃ i s, lookup x (get w.2).table = some (i, s) ∧ w.1 = s • g₂) ∧
+      (∃ r, (get w.2).table = (get st).table ++ r) ∧
+      other w.2 = other st ∧ (get w.2).calls = (get st).calls + 1 := by
+  simp only [support_map, Set.mem_image] at hw
+  obtain ⟨z, hz, rfl⟩ := hw
+  obtain ⟨hl, htable, -, hcalls⟩ := mem_support_hash (st := get st) hz
+  refine ⟨by rwa [hget], ?_, hother _ _, by rw [hget, hcalls]⟩
+  rcases htable with h | ⟨e, h⟩
+  · exact ⟨[], by simp [hget, h]⟩
+  · exact ⟨[e], by rw [hget, h]⟩
+
+omit [DecidableEq M] [SampleableType F] in
+/-- Queries that each act as one hash call answer a list with each item's scalar times `g2`.
+
+The scalars are those of the final table, which holds every item.
+
+Over the list, the table only grows, the rest of the state is kept, and each item adds one call. -/
+theorem mem_support_mapM_hash {ι : Type} {spec : OracleSpec ι} {S α β γ : Type}
+    [DecidableEq α]
+    (impl : QueryImpl spec (StateT S ProbComp))
+    (mkQuery : γ → OracleComp spec G₂) (keyOf : γ → α) (g₂ : G₂)
+    (get : S → State F α) (other : S → β)
+    (hstep : ∀ k st w, w ∈ support ((simulateQ impl (mkQuery k)).run st) →
+      (∃ i s, lookup (keyOf k) (get w.2).table = some (i, s) ∧ w.1 = s • g₂) ∧
+        (∃ r, (get w.2).table = (get st).table ++ r) ∧
+        other w.2 = other st ∧ (get w.2).calls = (get st).calls + 1) :
+    ∀ (l : List γ) (st : S) (p : List G₂ × S),
+      p ∈ support ((simulateQ impl (l.mapM mkQuery)).run st) →
+      p.1 = l.map (fun k => scalarLookup (keyOf k) (get p.2).table • g₂) ∧
+        (∀ k ∈ l, ∃ i s, lookup (keyOf k) (get p.2).table = some (i, s)) ∧
+        (∃ r, (get p.2).table = (get st).table ++ r) ∧
+        other p.2 = other st ∧ (get p.2).calls = (get st).calls + l.length
+  | [], st, p, hp => by
+    simp at hp
+    subst hp
+    simp
+  | k :: rest, st, p, hp => by
+    rw [List.mapM_cons] at hp
+    simp only [simulateQ_bind, StateT.run_bind, support_bind, Set.mem_iUnion] at hp
+    obtain ⟨w, hw, v, hv, hp⟩ := hp
+    simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hp
+    subst hp
+    obtain ⟨⟨i, s, hl, hw1⟩, ⟨r, hr⟩, hother, hcalls⟩ := hstep k st w hw
+    obtain ⟨hv1, hvl, ⟨r', hr'⟩, hvother, hvcalls⟩ :=
+      mem_support_mapM_hash impl mkQuery keyOf g₂ get other hstep rest w.2 v hv
+    have hl' : lookup (keyOf k) (get v.2).table = some (i, s) := by
+      rw [hr']
+      exact lookup_append_of_some r' hl
+    refine ⟨?_, fun k' hk' => ?_, ⟨r ++ r', by rw [hr', hr, List.append_assoc]⟩,
+      hvother.trans hother, by rw [hvcalls, hcalls, List.length_cons]; omega⟩
+    · rw [List.map_cons, ← hv1, hw1]
+      simp [scalarLookup, hl']
+    · rcases List.mem_cons.1 hk' with rfl | hk'
+      · exact ⟨i, s, hl'⟩
+      · exact hvl k' hk'
 
 /-- A step of the game only appends to the table and to the signed messages. -/
 def Grows (st st' : State F M) : Prop :=

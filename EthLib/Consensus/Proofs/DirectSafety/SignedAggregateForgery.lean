@@ -146,7 +146,7 @@ noncomputable def twoRunsAggregateForgeAdvantage
 /-- Every execution of the game makes at most `q` message hashes and `qD` deposit hashes. -/
 def TwoRunsAggregateHashCallBound (adversary : TwoRunsAggregateAdversary preset n)
     (q qD : ℕ) : Prop :=
-  ∀ z ∈ support (twoRunsAggregateExperiment adversary), z.2.msg.calls ≤ q ∧ z.2.depCalls ≤ qD
+  ∀ z ∈ support (twoRunsAggregateExperiment adversary), z.2.msg.calls ≤ q ∧ z.2.dep.calls ≤ qD
 
 /-- The forger read as a multi-key deposit byte forger. -/
 noncomputable def TwoRunsAggregateAdversary.toMultiDeposit
@@ -315,6 +315,6 @@ theorem twoRunsAggregateForgeAdvantage_le_coCdhAdvantage [NeZero n]
   (twoRunsAggregateForgeAdvantage_le adversary).trans
     (Deposit.multiByteForgeAdvantage_le_coCdhAdvantage adversary.toMultiDeposit hq0 hchar
       ((forall_mem_support_snd_iff (snd_map_twoRunsAggregateExperiment adversary)
-        fun s => s.msg.calls ≤ q ∧ s.depCalls ≤ qD).mp hq))
+        fun s => s.msg.calls ≤ q ∧ s.dep.calls ≤ qD).mp hq))
 
 end EthLib.Consensus.DirectSafety
