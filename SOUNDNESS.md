@@ -1195,7 +1195,18 @@ A forgery under one key may be on a message that another key signed.
 A reduction that derives every key from one co-CDH challenge cannot sign that message, so this proof guesses the key and loses the factor `n`.
 This game covers single signatures only.
 `DirectSafety.twoRunsForgeAdvantage_le_coCdhAdvantage` applies it to the header calls of two runs.
-No theorem yet bounds aggregates registered by deposit signatures.
+
+Aggregates need proofs of possession, which Ethereum registers as deposit signatures, not as the key-tag proof of the BLS draft.
+`DirectSafety.isValidDepositSignature_bls_oracle` (`Consensus/Proofs/DirectSafety/DepositProofOfPossession.lean`) reads the deposit check in the random oracle model.
+It models the hash to `G2` as the oracle.
+Then the deposit check is a proof-of-possession test: the signature verifies under the key on the hash of the deposit signing root.
+That root embeds the key.
+`DirectSafety.exists_sign_isValidDepositSignature` shows the test has content: an honest key's deposit signature exists and passes it.
+The deposit domain separates this hash from those of attestations, blocks and sync messages, by `computeSigningRoot_ne_or_collision_of_domainType_ne`.
+So no deposit signing root is the signing root of such a message, unless SHA-256 collides.
+What remains is the aggregate game itself.
+Its key hash takes the deposit's extra data, with any number of proofs per key.
+The random oracle is on the signing data, not on the root that hides it, and the game's co-CDH bound is still to prove.
 
 ### SEC 1 point encoding
 

@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `DirectSafety.isValidDepositSignature_bls_oracle` (`Consensus/Proofs/DirectSafety/DepositProofOfPossession.lean`) reads Ethereum's deposit-signature check as a proof of possession in the random oracle model.
+  It models the hash to `G2` as the oracle.
+  Then the deposit check is the test that a signature verifies under the key on the hash of the deposit signing root, which embeds the key.
+  `DirectSafety.isValidDepositMessageSignature_bls_oracle` states it for any deposit domain type, and `DirectSafety.isValidDepositMessageSignature_bls_eq` for the verification before the oracle step.
+  `DirectSafety.exists_sign_isValidDepositSignature` shows an honest key's deposit signature exists and passes the check, so the test is not vacuous.
+
 - In Lean, `EthLib.Consensus.BuilderSweepStartInside` (`Consensus/Proofs/Transition/Invariants.lean`) says that from Gloas the next sweep of builders starts at a builder of the registry, or at index zero.
   `Invariant` holds it as the field `builderSweepStartInside`.
   So each slot, each valid block and each upgrade keep it, and each state of a run from genesis has it.
