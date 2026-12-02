@@ -73,10 +73,10 @@ theorem pointCode_injective : Function.Injective pointCode := by
     funext p; cases p <;> rfl]
   exact ShortWeierstrass.pointCode_injective (by decide)
 
-instance : Finite curve.Point := Finite.of_injective _ pointCode_injective
+instance : Finite curve.Point := ShortWeierstrass.finite_point (a := 0) (b := 3)
 
 theorem card_point_le : Nat.card curve.Point ≤ 2 * Fp.modulus + 1 :=
-  ShortWeierstrass.card_point_le (a := 0) (b := 3) (by decide)
+  ShortWeierstrass.card_point_le (a := 0) (b := 3)
 
 /-! ## No point of order 2 -/
 

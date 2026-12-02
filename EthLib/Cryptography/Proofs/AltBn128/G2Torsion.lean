@@ -1,7 +1,6 @@
 module
 
 public import EthLib.Cryptography.Proofs.AltBn128.G2Order
-public import Mathlib.Data.Fintype.Option
 
 /-!
 # Proofs: the points of order `q` on the twist form `G_2`
@@ -31,78 +30,15 @@ namespace Fp2
 theorem natCard_eq : Nat.card Fp2 = Fp.modulus * Fp.modulus := by
   rw [Nat.card_eq_fintype_card, card_fp2, sq]
 
-/-- A sign of an element: the parity of `c0`, or of `c1` when `c0 = 0`. -/
-def sign (y : Fp2) : Bool :=
-  if y.c0 = 0 then y.c1.val % 2 == 1 else y.c0.val % 2 == 1
-
-/-- `a` and `-a` have opposite parities in `Fp`, unless `a = 0`, since `p` is odd. -/
-private theorem val_neg_mod_two {a : Fp} (ha : a ≠ 0) : (-a).val % 2 ≠ a.val % 2 := by
-  have hpos : 0 < a.val := Nat.pos_of_ne_zero fun h => ha (Fin.ext h)
-  have hval : (-a).val = Fp.modulus - a.val := by
-    rw [Fin.val_neg', Nat.mod_eq_of_lt]
-    omega
-  have hlt := a.isLt
-  have hodd : Fp.modulus % 2 = 1 := by decide
-  omega
-
-/-- Two numbers of opposite parities give opposite tests of oddness. -/
-private theorem beq_one_ne {a b : Nat} (h : a % 2 ≠ b % 2) : (a % 2 == 1) ≠ (b % 2 == 1) := by
-  rcases Nat.mod_two_eq_zero_or_one a with ha | ha <;>
-    rcases Nat.mod_two_eq_zero_or_one b with hb | hb <;> simp_all
-
-/-- A nonzero element and its negation have opposite signs. -/
-theorem sign_neg {y : Fp2} (hy : y ≠ 0) : sign (-y) ≠ sign y := by
-  have hc0 : (-y).c0 = -y.c0 := rfl
-  have hc1 : (-y).c1 = -y.c1 := rfl
-  unfold sign
-  rw [hc0, hc1]
-  by_cases h0 : y.c0 = 0
-  · have h1 : y.c1 ≠ 0 := fun h1 => hy (ext h0 h1)
-    rw [ite_eq_left (neg_eq_zero.mpr h0), ite_eq_left h0]
-    exact beq_one_ne (val_neg_mod_two h1)
-  · rw [ite_eq_right (mt neg_eq_zero.mp h0), ite_eq_right h0]
-    exact beq_one_ne (val_neg_mod_two h0)
-
 end Fp2
 
 namespace Point2
 
-/-- A group element of the twist as its `x` and the sign of its `y`, or `none` for `0`. -/
-def pointCode : twist.Point → Option (Fp2 × Bool)
-  | 0 => none
-  | .some x y _ => some (x, Fp2.sign y)
-
-theorem pointCode_injective : Function.Injective pointCode := by
-  intro P Q h
-  cases P with
-  | zero => cases Q with
-    | zero => rfl
-    | some => cases h
-  | some x1 y1 h1 => cases Q with
-    | zero => cases h
-    | some x2 y2 h2 =>
-      simp only [pointCode, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, hs⟩ := h
-      -- Two roots of one `x^3 + b2` are equal or opposite, and opposite roots differ in sign.
-      have e1 := (twist_equation_iff _ _).mp h1.1
-      have e2 := (twist_equation_iff _ _).mp h2.1
-      have hy : y1 = y2 := by
-        rcases mul_self_eq_mul_self_iff.mp (e1.trans e2.symm) with h | h
-        · exact h
-        · by_cases hz : y2 = 0
-          · rw [h, hz, neg_zero]
-          · exact absurd (h ▸ hs) (Fp2.sign_neg hz)
-      subst hy
-      rfl
-
-instance : Finite twist.Point := Finite.of_injective _ pointCode_injective
+instance : Finite twist.Point := ShortWeierstrass.finite_point
 
 /-- The twist over `Fp2` has at most `2 p^2 + 1` points. -/
 theorem card_point_le : Nat.card twist.Point ≤ 2 * (Fp.modulus * Fp.modulus) + 1 := by
-  -- A point is fixed by its `x` and a sign of its `y`, so the twist has at most `2 p^2 + 1` points.
-  have := Nat.card_le_card_of_injective _ pointCode_injective
-  rwa [Finite.card_option, Nat.card_prod, Fp2.natCard_eq, Nat.card_eq_fintype_card (α := Bool),
-    Fintype.card_bool, mul_comm] at this
+  simpa only [Fp2.natCard_eq] using ShortWeierstrass.natCard_point_le (0 : Fp2) b2
 
 /-! ## A point of order `10069` -/
 
