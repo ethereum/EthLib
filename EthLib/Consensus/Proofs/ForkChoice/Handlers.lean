@@ -120,6 +120,16 @@ theorem CheckpointAdvances.epoch_lt {before after : Checkpoint}
     before.epoch < after.epoch :=
   advances.resolve_left (Ne.symm changed)
 
+/-- The checkpoint taken when the epoch of `new` is greater has the larger of the two epochs. -/
+theorem Checkpoint.toNat_epoch_ite (old new : Checkpoint) :
+    (if old.epoch < new.epoch then new else old).epoch.toNat =
+      max old.epoch.toNat new.epoch.toNat := by
+  split
+  · have := UInt64.lt_iff_toNat_lt.mp ‹_›
+    omega
+  · have := UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp ‹_›)
+    omega
+
 namespace Store
 
 /-- The justified and finalized checkpoints of one store each advance to those of another. -/

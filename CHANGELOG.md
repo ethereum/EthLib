@@ -155,6 +155,9 @@ Not yet released.
   `Deposit.multiByteForgeAdvantage_le_coCdhAdvantage` (`Cryptography/Proofs/Bls/Security/MultiDepositBytes.lean`) carries the multi-key bound to EthLib's byte checks of keys, deposit signatures and fast aggregates, with the deposit oracle still on the pair of key bytes and extra data.
   `Deposit.prEvent_multiRunAt_le` extends it to forgers with any output.
 
+- In Lean, `EthLib.Consensus.Checkpoint.toNat_epoch_ite` (`Consensus/Proofs/ForkChoice/Handlers.lean`) states that the checkpoint kept by a checkpoint update has the larger of the two epochs.
+  `Store.updateCheckpoints_ordered` and `Store.updateUnrealizedCheckpoints_ordered` (`Consensus/Proofs/ForkChoice/Checkpoints.lean`) read it with `updateCheckpoints_eq` and `updateUnrealizedCheckpoints_eq`, instead of splitting on both comparisons.
+
 - In Lean, `verifyCellKzgProofBatch_empty` (`Cryptography/Proofs/Kzg/CellVerifier.lean`) states that the batch check of cells returns true on the empty batch, for every setup.
   It is the analogue of `verifyBlobKzgProofBatch_empty` for blobs.
 
