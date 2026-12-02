@@ -25,6 +25,8 @@ The state of the attested block proves the next sync committee and the finalized
 
 The finality update and the optimistic update keep parts of an update.
 
+Of the updates that it derives, a full node serves the best one of each sync committee period.
+
 These rules hold from Altair, as the sync protocol does.
 -/
 
@@ -204,6 +206,36 @@ def createLightClientUpdate (config : Config) {signatureFork finalizedFork : For
     finalityBranch
     syncAggregate := aggregate
     signatureSlot := block.message.slot }
+
+/-- Whether a full node considers an update: its attested and signature slots share a period. -/
+def LightClientUpdate.isConsidered (update : LightClientUpdate preset fork) : Bool :=
+  computeSyncCommitteePeriodAtSlot preset update.attestedHeader.beacon.slot ==
+    computeSyncCommitteePeriodAtSlot preset update.signatureSlot
+
+/-- The best updates of each sync committee period, after a full node reads one more update. -/
+def recordBestUpdate (best : Std.TreeMap UInt64 (LightClientUpdate preset fork))
+    (update : LightClientUpdate preset fork) : Std.TreeMap UInt64 (LightClientUpdate preset fork) :=
+  -- An update counts only when its attested and signature slots share a period.
+  if update.isConsidered then
+    -- It belongs to the period of the slot of its attested header.
+    let period := computeSyncCommitteePeriodAtSlot preset update.attestedHeader.beacon.slot
+    -- It becomes the best of that period when the period has none, or when it ranks above it.
+    --
+    -- Of two updates that rank alike, the one read first stays.
+    if best[period]?.all (isBetterUpdate update ·) then best.insert period update else best
+  else best
+
+/-- The best update of each sync committee period, among the updates that a full node derives. -/
+def bestUpdatesByPeriod (candidates : List (LightClientUpdate preset fork)) :
+    Std.TreeMap UInt64 (LightClientUpdate preset fork) :=
+  -- The caller gives only updates that a full node derives, with the minimum of signers.
+  --
+  -- The caller gives only the updates whose aggregate is from a block of the canonical chain.
+  --
+  -- The caller gives updates of one fork, so a period that spans a fork is not covered.
+  --
+  -- The candidates are read in order, from no update for any period.
+  candidates.foldl recordBestUpdate ∅
 
 /-- The finality update that an update gives: its headers, its finality branch and signature. -/
 def createLightClientFinalityUpdate (update : LightClientUpdate preset fork) :

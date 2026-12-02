@@ -16,7 +16,7 @@ The [bootstrap] of a block comes from the block and its post state, which the st
 
 The [updates] of a range of periods are the best updates that the node knows.
 
-The node chooses which update is the best of a period, so the caller gives them.
+The caller gives them, as the full node chooses the best of each period among its updates.
 
 The source does not fix one answer for a range.
 
