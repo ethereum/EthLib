@@ -481,7 +481,7 @@ theorem queueConsolidation_steps {electra : .pectra ≤ fork} {sourceIndex : Val
   obtain ⟨churnRun, ⟨⟩⟩ := computeConsolidationEpochAndUpdateChurn_steps churned
   exact ⟨⟨churnRun, withdrawal, written, pending, added, set, appended⟩, rfl⟩
 
-/-- From Electra: the consolidation churn of a queued consolidation returns its result. -/
+/-- From Electra: the consolidation churn of a queueing returns the result of the churn run. -/
 theorem ConsolidationRun.churned {electra : .pectra ≤ fork} {sourceIndex : ValidatorIndex}
     {source : Validator} {targetIndex : ValidatorIndex}
     (run : ConsolidationRun config state electra sourceIndex source targetIndex) :

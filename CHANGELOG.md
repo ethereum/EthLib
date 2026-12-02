@@ -1766,6 +1766,7 @@ Not yet released.
   `ConsolidationRun.churned` is now a theorem: the consolidation churn of the run returns `run.churn.result`.
   Migration: read `run.churn.epoch` where a caller read `run.epoch`, and `run.churn.left` where it read `run.rest`.
   A caller that reads `run.churned` keeps working, since the theorem has the name and the meaning of the old field.
+  Its type is stated through `run.churn.result`, which unfolds to the old pair.
   A caller that builds a `ConsolidationRun` with the anonymous constructor passes the churn run first.
   The withdrawable epoch, the written state, the queue and the three facts follow.
 
