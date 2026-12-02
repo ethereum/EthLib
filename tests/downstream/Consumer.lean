@@ -6,6 +6,8 @@ public import EthLib.Cryptography.Hash.Keccak
 public import EthLib.Cryptography.Proofs.HashSig.Interchange
 public import EthLib.Cryptography.Proofs.Xmss.Bytes
 public import EthLib.Cryptography.Proofs.Xmss.Constants
+public import EthLib.Cryptography.Proofs.Xmss.Unforgeability
+public import EthLib.Cryptography.Proofs.Xmss.Unforgeability.MultiKey
 public import EthLib.Cryptography.Proofs.Sphincs.Digest
 public import EthLib.Cryptography.Proofs.Sphincs.Fors
 public import EthLib.Cryptography.Proofs.Sphincs.Ots
@@ -499,3 +501,79 @@ example {ι : Type} [DecidableEq ι] {spec : OracleSpec ι}
         (simulateQ spec.randomOracle ob).run w.2 >>= fun v ↦ f v.1] =
       𝒟[(simulateQ spec.randomOracle ob).run cache >>= fun v ↦ f v.1] :=
   Cryptography.HashSig.evalDist_simulateQ_run_bind_discard oa ob cache f
+
+section XmssForgery
+
+open OracleComp OracleSpec ENNReal
+open EthLib.Cryptography
+open EthLib.Cryptography.Xmss (Message PublicKey Signature)
+open EthLib.Cryptography.Xmss.Unforgeability
+open EthLib.Cryptography.Hash.Keccak (State)
+open EthLib.Cryptography.LazyPermutation (PermSpec)
+open XmssSecurity (HashSpec)
+
+-- Count every hash call in the stateful game.
+example : SufCma.StronglyUnforgeableAllCalls scheme
+    (SufCma.randomOracleModel HashSpec) 127 := unforgeable
+
+-- With only adversary hashes charged, the ROM and permutation bounds have different losses.
+example : SufCma.StronglyUnforgeable scheme (SufCma.randomOracleModel HashSpec)
+    (2 ^ 32) 318 127 := stronglyUnforgeable
+
+example : SufCma.StronglyUnforgeable schemeRpm (SufCma.randomPermutationModel State)
+    (2 ^ 32) 319 127 := stronglyUnforgeable_randomPermutationModel
+
+-- Forgetting signer state preserves the permutation-game success probability.
+example (adversary : SufCma.Adversary (PermSpec State) SignRequest Message PublicKey Signature) :
+    SufCma.advantage schemeRpmStateless (SufCma.randomPermutationModel State) adversary =
+      SufCma.advantage schemeRpm (SufCma.randomPermutationModel State) adversary :=
+  advantage_schemeRpmStateless adversary
+
+example : SufCma.StronglyUnforgeable schemeRpmStateless (SufCma.randomPermutationModel State)
+    (2 ^ 32) 319 127 := stronglyUnforgeable_randomPermutationModel_stateless
+
+-- Each reduction pays for every key generation and signing request.
+example {N : ℕ} (adversary : MultiAdversary N) {qH r : ℕ}
+    (hh : ∀ pks, IsQueryBoundP (adversary.main pks)
+      (SufCma.IsAdversaryHash HashSpec (Fin N × SignRequest) Signature) qH)
+    (hr : ∀ pks, IsQueryBoundP (adversary.main pks)
+      (SufCma.IsAdversaryRequest HashSpec (Fin N × SignRequest) Signature) r) :
+    SufCma.multiAdvantage scheme (SufCma.randomOracleModel HashSpec) adversary ≤
+      N * ((multiGameQueries N qH r : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 127) :=
+  multiAdvantage_le adversary hh hr
+
+example (N qH r : ℕ) :
+    multiGameQueries N qH r = N * 13_434_881 + (qH + r * 8_603_369_879) + 172 := rfl
+
+-- Observing signing errors adds the probability of a signing failure.
+example (q : ℕ) (hq : 1 ≤ q) (a : ReasonAdversary)
+    (h : SufCma.IsGameQueryBound scheme (SufCma.randomOracleModel HashSpec) (hideReasons a) q) :
+    reasonForgeAdvantage a ≤ q / ((2 ^ 127 : Nat) : ℝ≥0∞) + signingFailure a :=
+  reasonForgeAdvantage_le_add q hq a h
+
+example (q : ℕ) (hq : 1 ≤ q) (a : ReasonAdversary)
+    (h : SufCma.IsGameQueryBound scheme (SufCma.randomOracleModel HashSpec) (hideReasons a) q)
+    {qH r : ℕ} (hh : ∀ pk, IsQueryBoundP (a.main pk) IsAdversaryHash qH)
+    (hr : ∀ pk, IsQueryBoundP (a.main pk) IsAdversaryRequest r) :
+    reasonForgeAdvantage a ≤ q / ((2 ^ 127 : Nat) : ℝ≥0∞) +
+      (gameQueries qH r : ℝ≥0∞) * ENNReal.ofReal (Real.exp (-2000)) :=
+  reasonForgeAdvantage_le_exp q hq a h hh hr
+
+-- A consumer that charges every hash call deducts key generation from its budget.
+example (q : Nat) (a : Adversary)
+    (cap : SufCma.IsGameQueryBound scheme (SufCma.randomOracleModel HashSpec) a q) :
+    SufCma.advantage scheme (SufCma.randomOracleModel HashSpec) a ≤
+      ((q - keyGenQueries + 146 : Nat) : ENNReal) / ((2 ^ 127 : Nat) : ENNReal) :=
+  advantage_le_afterKeygen q a cap
+
+example (q : Nat) (a : Adversary)
+    (cap : SufCma.IsGameQueryBound scheme (SufCma.randomOracleModel HashSpec) a q) :
+    SufCma.advantage scheme (SufCma.randomOracleModel HashSpec) a ≤
+      ((2 * (q - keyGenQueries) + 290 : Nat) : ENNReal) / ((2 ^ 128 : Nat) : ENNReal) +
+      ((q - keyGenQueries : Nat) : ENNReal) / ((2 ^ 256 : Nat) : ENNReal) +
+      ((q - 1 : Nat) : ENNReal) / ((2 ^ 256 : Nat) : ENNReal) :=
+  advantage_le_afterKeygen_terms q a cap
+
+example : keyGenQueries = 13_434_881 := rfl
+
+end XmssForgery
