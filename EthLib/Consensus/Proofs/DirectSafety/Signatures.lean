@@ -2,8 +2,10 @@ module
 
 public import EthLib.Consensus.Proofs.DirectSafety.Safety
 public import EthLib.Consensus.Proofs.Transition.ForkVersions
+public import EthLib.Consensus.Proofs.Transition.RegisteredDeposits
 public import EthLib.Consensus.Proofs.SignatureChecks
 import EthLib.Consensus.Proofs.Containers.Misc
+import EthLib.Consensus.Proofs.Transition.Requests
 
 /-!
 # Signatures of the accountable keys of direct safety
@@ -612,5 +614,133 @@ theorem accountable_safety_signed_third {g x a b : ForkedBeaconState preset}
       exact .inl (by omega)
     · exact .inr (.inl hashes)
   · exact .inr (.inr collides)
+
+/-! ## Checked deposits of accepted calls -/
+
+/-- The state where a block checks an indexed attestation keeps the validator keys of its input. -/
+private theorem attestationSite_validatorKeys_eq {fork : Fork}
+    {input checked : BeaconState preset fork} {body : BeaconBlockBody preset fork}
+    {parentSlot : Slot} {indexed : IndexedAttestation preset fork}
+    (site : AttestationSite config checks input body parentSlot checked indexed) :
+    validatorKeys checked = validatorKeys input := by
+  have proposersKeys {xs : List ProposerSlashing} {s t : BeaconState preset fork}
+      (ok : xs.foldlM (processProposerSlashing config checks) s = .ok t) :
+      validatorKeys t = validatorKeys s :=
+    foldlM_ok_rel (fun a b => validatorKeys b = validatorKeys a) (fun _ => rfl)
+      (fun one two => two.trans one)
+      (fun _ _ _ step => validatorKeys_eq_of_prefix_size
+        (frame_processProposerSlashing step).pubkeysPrefix
+        (sameSizes_processProposerSlashing step).1) ok
+  have attestersKeys {xs : List (AttesterSlashing preset fork)} {s t : BeaconState preset fork}
+      (ok : xs.foldlM (processAttesterSlashing config checks) s = .ok t) :
+      validatorKeys t = validatorKeys s :=
+    foldlM_ok_rel (fun a b => validatorKeys b = validatorKeys a) (fun _ => rfl)
+      (fun one two => two.trans one)
+      (fun _ _ _ step => validatorKeys_eq_of_prefix_size
+        (frame_processAttesterSlashing step).pubkeysPrefix
+        (sameSizes_processAttesterSlashing step).1) ok
+  have attestationsKeys {xs : List (Attestation preset fork)} {s t : BeaconState preset fork}
+      (ok : xs.foldlM (processAttestation config checks · parentSlot ·) s = .ok t) :
+      validatorKeys t = validatorKeys s :=
+    foldlM_ok_rel (fun a b => validatorKeys b = validatorKeys a) (fun _ => rfl)
+      (fun one two => two.trans one)
+      (fun _ _ _ step => validatorKeys_eq_of_prefix_size
+        (frame_processAttestation step).pubkeysPrefix
+        (sameSizes_processAttestation step).1) ok
+  cases site with
+  | slashing _ proposers earlier =>
+    exact (attestersKeys earlier).trans (proposersKeys proposers)
+  | attestation _ proposers slashings earlier processed =>
+    have midEq : validatorKeys _ = validatorKeys input :=
+      (attestationsKeys earlier).trans ((attestersKeys slashings).trans (proposersKeys proposers))
+    split
+    · exact midEq
+    · exact (validatorKeys_eq_of_prefix_size (frame_processAttestation processed).pubkeysPrefix
+        (sameSizes_processAttestation processed).1).trans midEq
+
+/-- An element of a `mapM` result comes from an element of the input list. -/
+private theorem exists_mem_of_mapM_mem {α β ε : Type} {f : α → Except ε β} :
+    ∀ {xs : List α} {ys : List β}, xs.mapM f = .ok ys →
+      ∀ {y : β}, y ∈ ys → ∃ x ∈ xs, f x = .ok y
+  | [], _, ok, _, mem => by
+    simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at ok
+    subst ok
+    cases mem
+  | x :: xs, _, ok, y, mem => by
+    simp only [List.mapM_cons, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
+    obtain ⟨y₀, hy₀, rest, hrest, rfl⟩ := ok
+    rcases List.mem_cons.mp mem with rfl | tail
+    · exact ⟨x, List.mem_cons_self .., hy₀⟩
+    · obtain ⟨x', hx', fx'⟩ := exists_mem_of_mapM_mem hrest tail
+      exact ⟨x', List.mem_cons_of_mem _ hx', fx'⟩
+
+/-- Along a run from genesis, every validator in the final state carries a checked deposit. -/
+theorem _root_.EthLib.Consensus.Run.depositsChecked {g a : ForkedBeaconState preset}
+    (genesis : Genesis config checks g) (run : Run config checks g a) :
+    DepositsChecked config checks a.state := by
+  obtain ⟨_, _, _, _, initialized⟩ := genesis
+  exact depositsChecked_of_genesis_chainSteps initialized run.chainSteps
+
+/-- Every key in an accepted aggregate call of a run from genesis carries a checked deposit. -/
+theorem aggregateCalls_checkedDeposit {g a : ForkedBeaconState preset}
+    (genesis : Genesis config checks g) (run : Run config checks g a)
+    {call : Array BLSPubkey × ByteArray × BLSSignature} (hcall : call ∈ aggregateCalls run)
+    {key : BLSPubkey} (hkey : key ∈ call.1) :
+    CheckedDeposit config checks key := by
+  obtain ⟨_, c, _, _, keysOk, _, _, _⟩ := hcall
+  obtain ⟨pre, -, -⟩ := run.contains_split _ c.member
+  have checkedBefore : DepositsChecked config checks c.before := pre.depositsChecked genesis
+  have sameKeys : validatorKeys c.checked = validatorKeys c.before :=
+    (attestationSite_validatorKeys_eq c.site).trans c.started.validatorKeys_eq
+  simp only [bind_pure_comp, Array.mapM_eq_mapM_toList] at keysOk
+  cases mapped : (c.indexed.attestingIndices.data.toList.mapM fun index =>
+      Validator.pubkey <$> liftAccessor (getValidator c.checked index)) with
+  | error e =>
+    rw [mapped] at keysOk
+    cases keysOk
+  | ok ys =>
+    rw [mapped] at keysOk
+    simp only [Functor.map, Except.map, Except.ok.injEq] at keysOk
+    have keyInYs : key ∈ ys := by
+      rw [← keysOk] at hkey
+      simpa using hkey
+    obtain ⟨index, _, read⟩ := exists_mem_of_mapM_mem mapped keyInYs
+    cases found : c.checked.validators.data[index.toNat]? with
+    | none =>
+      simp [getValidator, found, liftAccessor, Except.mapError, Functor.map, Except.map] at read
+    | some v =>
+      simp [getValidator, found, liftAccessor, Except.mapError, Functor.map, Except.map] at read
+      subst read
+      obtain ⟨inside, eqV⟩ := Array.getElem?_eq_some_iff.mp found
+      have inChecked : v.pubkey ∈ validatorKeys c.checked := by
+        unfold validatorKeys
+        exact List.mem_map.mpr ⟨v, eqV ▸ Array.getElem_mem_toList inside, rfl⟩
+      rw [sameKeys] at inChecked
+      exact checkedBefore v.pubkey inChecked
+
+/-- The key of an accepted header call of a run from genesis carries a checked deposit. -/
+theorem verifyCalls_checkedDeposit {g a : ForkedBeaconState preset}
+    (genesis : Genesis config checks g) (run : Run config checks g a)
+    {call : BLSPubkey × ByteArray × BLSSignature} (hcall : call ∈ verifyCalls run) :
+    CheckedDeposit config checks call.1 := by
+  obtain ⟨key, c, _, _, _, _, _, _, rfl⟩ := hcall
+  obtain ⟨pre, -, -⟩ := run.contains_split _ c.member
+  have checkedBefore : DepositsChecked config checks c.before := pre.depositsChecked genesis
+  have sameChecked : validatorKeys c.checked = validatorKeys c.before :=
+    (foldlM_ok_rel (fun s t => validatorKeys t = validatorKeys s) (fun _ => rfl)
+      (fun one two => two.trans one)
+      (fun _ _ _ ok => validatorKeys_eq_of_prefix_size
+        (frame_processProposerSlashing ok).pubkeysPrefix
+        (sameSizes_processProposerSlashing ok).1)
+      c.earlier).trans c.started.validatorKeys_eq
+  obtain ⟨v, found, rfl⟩ := c.proposer
+  obtain ⟨inside, eqV⟩ := Array.getElem?_eq_some_iff.mp found
+  have memElem : c.checked.validators.data[c.slashing.signedHeader1.message.proposerIndex.toNat] ∈
+      c.checked.validators.data.toList := Array.getElem_mem_toList inside
+  rw [eqV] at memElem
+  have inChecked : v.pubkey ∈ validatorKeys c.checked :=
+    List.mem_map.mpr ⟨v, memElem, rfl⟩
+  rw [sameChecked] at inChecked
+  exact checkedBefore v.pubkey inChecked
 
 end EthLib.Consensus.DirectSafety

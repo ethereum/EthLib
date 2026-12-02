@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `EthLib.Consensus.depositsChecked_of_genesis_chainSteps` (`Consensus/Proofs/Transition/RegisteredDeposits.lean`) proves across every fork from Phase 0 through Hegotá that every validator key in a state reached from a genesis of deposits carries an accepted deposit signature (`CheckedDeposit`, unpacked by `checkedDeposit_iff`).
+  `DirectSafety.aggregateCalls_checkedDeposit` and `DirectSafety.verifyCalls_checkedDeposit` (`Consensus/Proofs/DirectSafety/Signatures.lean`) apply this invariant to every key of every accepted aggregate call and header call of a run from genesis (part of [#3433](https://github.com/ethereum/EthLib/issues/3433)).
+
 - In Lean, `DirectSafety.isValidDepositSignature_bls_oracle` (`Consensus/Proofs/DirectSafety/DepositProofOfPossession.lean`) reads Ethereum's deposit-signature check as a proof of possession in the random oracle model.
   It models the hash to `G2` as the oracle.
   Then the deposit check is the test that a signature verifies under the key on the hash of the deposit signing root, which embeds the key.

@@ -9596,13 +9596,14 @@ The codeword searches of each scheme share the bullet of that scheme:
   It hashes under the message tag in the deposit domain, so it shares the oracle of the other signatures.
   `computeSigningRoot_ne_or_collision_of_domainType_ne` (`Consensus/Proofs/Signing.lean`) shows the part that domains give: a signing root in one domain type is never one in another, unless the node hash collides on the signing data.
   So no honest signature on an attestation, a block or a sync message signs the signing root of a deposit, unless SHA-256 collides.
-  Three steps remain.
+  `depositsChecked_of_genesis_chainSteps` (`Consensus/Proofs/Transition/RegisteredDeposits.lean`) proves the transition invariant across every fork from Phase 0 through Hegotá: along any chain from a genesis built from deposits, every key in the registry entered after `isValidDepositSignature` accepted a deposit message for it.
+  `DirectSafety.aggregateCalls_checkedDeposit` (`Consensus/Proofs/DirectSafety/Signatures.lean`) applies it to every key of every accepted aggregate call of a run from genesis.
+  Two steps remain.
   First, a game with proofs over the key and extra data, any number per key, under the one message oracle.
   Its reduction must embed the challenge in the point of every adversarial deposit and not in any point the honest key signs.
   A signing root hides both its domain and its key, so a guess per point loses a factor exponential in the number of adversarial keys of the forgery.
   The alternative models the hash as an oracle on the deposit message and domain, so that the reduction sees the key, a stronger idealisation.
-  Second, an invariant of the transition: every key of an accepted aggregate call entered the registry after its deposit signature was checked, which needs a genesis built from checked deposits.
-  Third, the assumption that an honest key signs a deposit message only for its own key, builder keys included, since builder deposits use the deposit domain too, and signs nothing but signing roots of Ethereum domain types.
+  Second, the assumption that an honest key signs a deposit message only for its own key, builder keys included, since builder deposits use the deposit domain too, and signs nothing but signing roots of Ethereum domain types.
   Then the bound would cover the aggregate assumption, with the factor `n` of the guess; no theorem states it.
   Reading any such probability as the absence of forgery in one pair of runs also stays informal, since the runs use the concrete hash and the bound the random oracle.
 - ECDSA: the bijection in the middle of the conversion `x_R mod n` is a uniform permutation, which the adversary evaluates in both directions.
