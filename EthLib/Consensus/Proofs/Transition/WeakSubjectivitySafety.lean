@@ -149,6 +149,77 @@ theorem accountable_safety_of_weakSubjectivityPeriod {config : Config}
   rw [← totalEq] at bound ⊢
   exact safetyMargin_of_balanceChurnPeriod_eq_ok periodOk bound
 
+open scoped Classical in
+/-- From Electra: churn windows for activations and exits keep a slashable fraction of the stake.
+
+This splits the change assumption of the theorem above into its two churn sources.
+
+For each justified checkpoint between the two finalized ones, two windows bound its change.
+
+The stake that joined the trusted set is at most one churn per epoch of churn of the period.
+
+The stake that left is at most one churn per epoch of churn of the period.
+
+Deposits fund the joins and exits drain the leaves, each at most the churn of [EIP-7251].
+
+A join counts once and a leave twice, the weights of [EIP-8061].
+
+Then slashable validators of both sets hold at least `1/3 - SAFETY_DECAY/100` of the trusted stake.
+
+[EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251
+
+[EIP-8061]: https://eips.ethereum.org/EIPS/eip-8061 -/
+theorem accountable_safety_of_weakSubjectivityPeriod_of_windows {config : Config}
+    {state : BeaconState preset fork} (electra : .pectra ≤ fork) {period churn : UInt64}
+    (periodOk : computeWeakSubjectivityPeriod config state = .ok period)
+    (churnOk : if .glamsterdam ≤ fork then gloasWeightedChurn config state = .ok churn
+      else getBalanceChurnLimit config state = .ok churn)
+    (large : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤
+      stake (fun index => balanceAt state index.toNat)
+        (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)
+    {V : Models.Ffg.Checkpoint β → Finset ValidatorIndex} {genesis : β}
+    {votes : Set (Vote ValidatorIndex β)} {c₁ c₂ : Models.Ffg.Checkpoint β}
+    -- Take a finalized checkpoint.
+    (h₁ : Finalized V (fun index => balanceAt state index.toNat) genesis votes c₁)
+    -- Take a second finalized checkpoint.
+    (h₂ : Finalized V (fun index => balanceAt state index.toNat) genesis votes c₂)
+    -- The blocks of the two finalized checkpoints conflict.
+    (hc : Conflicting c₁.block c₂.block)
+    -- The stake that joined each set since the trusted set is at most one churn per epoch of churn.
+    (activations : ∀ c : Models.Ffg.Checkpoint β, min c₁.epoch c₂.epoch ≤ c.epoch →
+      c.epoch ≤ max c₁.epoch c₂.epoch →
+      Justified V (fun index => balanceAt state index.toNat) genesis votes c →
+      stake (fun index => balanceAt state index.toNat)
+          (V c \ (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset) ≤
+        (period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) * churn.toNat)
+    -- The stake that left each set since the trusted set is at most one churn per epoch of churn.
+    (exits : ∀ c : Models.Ffg.Checkpoint β, min c₁.epoch c₂.epoch ≤ c.epoch →
+      c.epoch ≤ max c₁.epoch c₂.epoch →
+      Justified V (fun index => balanceAt state index.toNat) genesis votes c →
+      stake (fun index => balanceAt state index.toNat)
+          ((getActiveValidatorIndices state (getCurrentEpoch state)).toFinset \ V c) ≤
+        (period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) * churn.toNat) :
+    ∃ l r : Models.Ffg.Checkpoint β,
+      min c₁.epoch c₂.epoch ≤ l.epoch ∧ l.epoch ≤ max c₁.epoch c₂.epoch ∧
+      min c₁.epoch c₂.epoch ≤ r.epoch ∧ r.epoch ≤ max c₁.epoch c₂.epoch ∧
+      Justified V (fun index => balanceAt state index.toNat) genesis votes l ∧
+      Justified V (fun index => balanceAt state index.toNat) genesis votes r ∧
+      (100 - 3 * SAFETY_DECAY.toNat) *
+          stake (fun index => balanceAt state index.toNat)
+            (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤
+        300 * stake (fun index => balanceAt state index.toNat)
+          {v ∈ V l ∩ V r | Slashable votes v} :=
+  -- The change is the join plus twice the leave, so three windows of churn bound it.
+  accountable_safety_of_weakSubjectivityPeriod electra periodOk churnOk large h₁ h₂ hc
+    fun c lo hi hj => by
+      have joined := activations c lo hi hj
+      have left := exits c lo hi hj
+      have fold : (period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) *
+          (3 * churn.toNat) =
+          3 * ((period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) * churn.toNat) :=
+        Nat.mul_left_comm _ 3 _
+      omega
+
 /-! ## Phase 0 to Deneb -/
 
 open scoped Classical in
