@@ -377,6 +377,17 @@ py_consensus_api_sync_committee_contribution(
 }
 
 extern lean_object*
+eth_consensus_api_liveness(lean_object* args);
+
+PyObject*
+py_consensus_api_liveness(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_consensus_api_liveness, args, 3, CONSENSUS_ERROR);
+}
+
+extern lean_object*
 eth_consensus_api_attestation_rewards(lean_object* args);
 
 PyObject*

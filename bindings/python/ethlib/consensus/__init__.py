@@ -1558,6 +1558,18 @@ def api_sync_committee_contribution(
     )
 
 
+def api_liveness(
+    epoch: int,
+    indices: Sequence[int],
+    *,
+    observed: Sequence[tuple[int, int]] = (),
+) -> dict[str, Any]:
+    """The Beacon API liveness of validators in an epoch, or ConsensusError."""
+    # The node gives the (epoch, index) pairs it observed live; liveness is best effort.
+    # An empty list of indices raises code 400.
+    return _native.consensus_api_liveness(list(observed), epoch, list(indices))
+
+
 def api_attestation_rewards(
     name: str,
     fork: str,
@@ -2460,6 +2472,7 @@ __all__ = [
     "api_chain_events",
     "api_fast_confirmation_event",
     "api_aggregate_attestation",
+    "api_liveness",
     "api_sync_committee_contribution",
     "api_attestation_rewards",
     "api_sync_committee_rewards",

@@ -575,6 +575,9 @@
 #define DOC_consensus_api_sync_committee_contribution \
   "The JSON response of the contribution endpoint, as a `dict`."
 
+#define DOC_consensus_api_liveness \
+  "The JSON response of the liveness endpoint, as a `dict`."
+
 #define DOC_consensus_api_attestation_rewards \
   "The JSON response of the attestation rewards endpoint, as a `dict`."
 

@@ -1292,6 +1292,9 @@ def bindings : List Binding := [
       "optimistic_roots: list[bytes], slot: int, subcommittee_index: int, " ++
       "root: bytes) -> dict[str, Any]",
     [], some "ConsensusError"⟩,
+  ⟨"consensus_api_liveness", `EthLib.Consensus.Exports.apiLivenessExport,
+    "(observed: list[tuple[int, int]], epoch: int, indices: list[int]) -> dict[str, Any]",
+    [], some "ConsensusError"⟩,
   ⟨"consensus_api_attestation_rewards", `EthLib.Consensus.Exports.apiAttestationRewardsExport,
     "(name: str, fork: str, state: bytes, replacements: dict[str, Any] | None, epoch: int, " ++
       "ids: list[str]) -> dict[str, Any]",

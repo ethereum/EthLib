@@ -5032,6 +5032,16 @@
    "error_class": "ConsensusError",
    "docstring":
    "The JSON response of the contribution endpoint, as a `dict`.\n\nThe arguments are the name, the fork, the SSZ bytes of the state and of the collected messages.\n\nThen come the roots not yet verified, the slot, the subcommittee index and the block root."},
+  {"summary": "The JSON response of the liveness endpoint, as a `dict`.",
+   "signature":
+   "(observed: list[tuple[int, int]] | tuple[tuple[int, int], ...], epoch: int, indices: list[int] | tuple[int, ...]) -> dict[str, Any]",
+   "sequence_reader": "list_or_tuple",
+   "operation": "EthLib.Consensus.Exports.apiLivenessExport",
+   "method": "consensus_api_liveness",
+   "errors": [],
+   "error_class": "ConsensusError",
+   "docstring":
+   "The JSON response of the liveness endpoint, as a `dict`.\n\nThe arguments are the pairs of an epoch and a validator observed live, the epoch and the indices."},
   {"summary":
    "The JSON response of the attestation rewards endpoint, as a `dict`.",
    "signature":
