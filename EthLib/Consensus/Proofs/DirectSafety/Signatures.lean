@@ -638,7 +638,9 @@ private theorem CheckSite.deposited {g a : ForkedBeaconState preset} {eth1BlockH
   rw [same, Run.deposit_append]
   exact .inl (by simp only [Run.Deposit]; exact .inl earlier)
 
-/-- Each key of an accepted aggregate call of a run from genesis is the key of a deposit of the run.
+/-- Take an accepted aggregate check of an indexed attestation in a run from genesis.
+
+Each of its keys is the key of a deposit of the run.
 
 The deposit is one of the genesis or one that a block of the run carries.
 
@@ -668,7 +670,9 @@ theorem aggregateCalls_deposited {g a : ForkedBeaconState preset} {eth1BlockHash
         c.started.validators_size_eq)
   exact c.deposited initialized (keys ▸ member)
 
-/-- The key of an accepted header call of a run from genesis is the key of a deposit of the run.
+/-- Take an accepted check of a slashed header in a run from genesis.
+
+Its key is the key of a deposit of the run.
 
 The deposit is one of the genesis or one that a block of the run carries.
 

@@ -43,7 +43,7 @@ def BalancesMatch (state : BeaconState preset fork) : Prop :=
 def validatorKeys (state : BeaconState preset fork) : List BLSPubkey :=
   state.validators.data.toList.map (·.pubkey)
 
-/-- Keys that grow by suffix in a registry of the same size stay the same keys. -/
+/-- When the old keys are a prefix of the new ones and the size stays, the keys stay the same. -/
 theorem validatorKeys_eq_of_prefix_size {post : Fork} {state : BeaconState preset fork}
     {after : BeaconState preset post} (pref : validatorKeys state <+: validatorKeys after)
     (size : after.validators.data.size = state.validators.data.size) :

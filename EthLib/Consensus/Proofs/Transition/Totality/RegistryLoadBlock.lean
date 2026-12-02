@@ -80,7 +80,7 @@ def blockLoadBound (body : BeaconBlockBody preset fork) : Nat :=
 /-! ## Steps that keep the count -/
 
 /-- A write to a validator keeps the count. -/
-theorem loadKept_setValidator {index : ValidatorIndex} {validator : Validator}
+private theorem loadKept_setValidator {index : ValidatorIndex} {validator : Validator}
     (set : state.setValidator index validator = .ok after) : LoadKept state after := by
   refine ⟨(sameSizes_setValidator set).1, ?_⟩
   obtain ⟨_, rfl⟩ := setValidator_ok set
@@ -443,7 +443,7 @@ private theorem processOperations_registryLoad_le {body : BeaconBlockBody preset
       loadKept_processProposerSlashing loadKept_processAttesterSlashing loadKept_processAttestation
       loadKeptLaws.processVoluntaryExit loadKeptLaws.processBlsToExecutionChange computed with
     ⟨gloas, same⟩ |
-    ⟨gloas, _, _, changed, before, depositedOk, changes, requestsOk⟩
+    ⟨early, _, _, changed, before, depositedOk, changes, requestsOk⟩
   · simp only [gloas, ↓reduceIte]
     exact Nat.le_of_eq same.registryLoad_eq
   have deposited := foldlM_registryLoad_le
@@ -451,7 +451,7 @@ private theorem processOperations_registryLoad_le {body : BeaconBlockBody preset
   have requested : registryLoad after ≤ registryLoad changed + blockRequestCount body := by
     split at requestsOk
     · rename_i electra
-      have range : Fork.pectra ≤ fork ∧ fork < .glamsterdam := ⟨electra, Nat.lt_of_not_le gloas⟩
+      have range : Fork.pectra ≤ fork ∧ fork < .glamsterdam := ⟨electra, Nat.lt_of_not_le early⟩
       have bound := processExecutionRequests_registryLoad_le requestsOk
       simp only [blockRequestCount, range, and_self, ↓reduceDIte]
       exact bound
@@ -460,15 +460,15 @@ private theorem processOperations_registryLoad_le {body : BeaconBlockBody preset
       omega
   have one := before.registryLoad_eq
   have two := changes.registryLoad_eq
-  have preGloas : fork < .glamsterdam := Nat.lt_of_not_le gloas
-  simp only [gloas, ↓reduceIte, blockDepositCount, preGloas, ↓reduceDIte]
+  have preGloas : fork < .glamsterdam := Nat.lt_of_not_le early
+  simp only [early, ↓reduceIte, blockDepositCount, preGloas, ↓reduceDIte]
   simp only [Array.length_toList] at deposited
   generalize (if Fork.pectra ≤ fork then 2 else 1) = perDeposit at *
   omega
 
 /-- After the parent payload, the steps before the operations keep the registry size and the queue.
 -/
-theorem operationsInput_parented {block : BeaconBlock preset fork}
+private theorem operationsInput_parented {block : BeaconBlock preset fork}
     {input : BeaconState preset fork}
     (started : OperationsInput config checks engine state block input) :
     ∃ parented, (if gloas : .glamsterdam ≤ fork then
@@ -575,7 +575,7 @@ private theorem processOperations_size_le {body : BeaconBlockBody preset fork}
       loadKept_processProposerSlashing loadKept_processAttesterSlashing loadKept_processAttestation
       loadKeptLaws.processVoluntaryExit loadKeptLaws.processBlsToExecutionChange computed with
     ⟨gloas, same⟩ |
-    ⟨gloas, _, _, changed, before, depositedOk, changes, requestsOk⟩
+    ⟨early, _, _, changed, before, depositedOk, changes, requestsOk⟩
   · simp only [gloas, ↓reduceIte]
     exact Nat.le_of_eq same.1
   have deposited :=
@@ -588,8 +588,8 @@ private theorem processOperations_size_le {body : BeaconBlockBody preset fork}
       rfl
   have one := before.1
   have two := changes.1
-  have preGloas : fork < .glamsterdam := Nat.lt_of_not_le gloas
-  simp only [gloas, ↓reduceIte, blockDepositCount, preGloas, ↓reduceDIte]
+  have preGloas : fork < .glamsterdam := Nat.lt_of_not_le early
+  simp only [early, ↓reduceIte, blockDepositCount, preGloas, ↓reduceDIte]
   simp only [Array.length_toList] at deposited
   omega
 

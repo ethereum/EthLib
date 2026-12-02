@@ -9596,20 +9596,20 @@ The codeword searches of each scheme share the bullet of that scheme:
   It hashes under the message tag in the deposit domain, so it shares the oracle of the other signatures.
   `computeSigningRoot_ne_or_collision_of_domainType_ne` (`Consensus/Proofs/Signing.lean`) shows the part that domains give: a signing root in one domain type is never one in another, unless the node hash collides on the signing data.
   So no honest signature on an attestation, a block or a sync message signs the signing root of a deposit, unless SHA-256 collides.
-  `Run.depositsWitnessed` (`Consensus/Proofs/Transition/RegisteredDeposits.lean`) proves the transition invariant for a run from a Phase 0 genesis built from deposits, through each later fork up to Hegotá.
+  `Run.depositsWitnessed` (`Consensus/Proofs/Transition/RegisteredDeposits.lean`) proves an invariant of the transition for a run from a Phase 0 genesis built from deposits, through each later fork up to Hegotá.
   Each key of the registry is the key of a deposit that the run took in: a deposit of the genesis, a deposit that a block carries, or a deposit request of a block through Fulu or of the parent payload from Gloas.
   `isValidDepositSignature` accepts that deposit, with the signature that the deposit carries.
-  From Electra each queued deposit is one of those deposits, or it is for a key already in the registry, as the upgrade to Electra and a switch to compounding credentials queue it.
-  `DirectSafety.aggregateCalls_deposited` and `DirectSafety.verifyCalls_deposited` (`Consensus/Proofs/DirectSafety/Signatures.lean`) apply it to each key of an accepted aggregate call or header call of a run from genesis.
+  From Electra each queued deposit is one of those deposits, or it is for a key of the registry, as the upgrade to Electra and a switch to compounding credentials queue it.
+  `DirectSafety.aggregateCalls_deposited` and `DirectSafety.verifyCalls_deposited` (`Consensus/Proofs/DirectSafety/Signatures.lean`) apply it to each key of an accepted aggregate check of an indexed attestation, in an attestation or an attester slashing, and of an accepted check of a slashed header, in a run from genesis.
   So a reduction can read the deposit of each adversarial key, with its signature, off the run.
-  The aggregate calls are those of the checks of attestations; the aggregates of sync committees and of payload attestations are not among them.
+  The aggregates of sync committees and of payload attestations are not among those checks, so for them this step stays open.
   Two steps remain.
   First, a game with proofs over the key and extra data, any number per key, under the one message oracle.
   Its reduction must embed the challenge in the point of every adversarial deposit and not in any point the honest key signs.
   A signing root hides both its domain and its key, so a guess per point loses a factor exponential in the number of adversarial keys of the forgery.
   The alternative models the hash as an oracle on the deposit message and domain, so that the reduction sees the key, a stronger idealisation.
   Second, the assumption that an honest key signs a deposit message only for its own key, and signs nothing but signing roots of Ethereum domain types.
-  It covers both deposit domains: validators, and the builders that the Gloas upgrade takes from the queue, sign under `DOMAIN_DEPOSIT`, while a builder deposit request after the upgrade signs under `DOMAIN_BUILDER_DEPOSIT`.
+  It covers both deposit domains: the deposit messages of validators, and of the builders that the Gloas upgrade takes from the queue, are signed under `DOMAIN_DEPOSIT`, while a builder deposit request after the upgrade is signed under `DOMAIN_BUILDER_DEPOSIT`.
   Then the bound would cover the aggregate assumption, with the factor `n` of the guess; no theorem states it.
   Reading any such probability as the absence of forgery in one pair of runs also stays informal, since the runs use the concrete hash and the bound the random oracle.
 - ECDSA: the bijection in the middle of the conversion `x_R mod n` is a uniform permutation, which the adversary evaluates in both directions.

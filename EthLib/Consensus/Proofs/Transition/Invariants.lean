@@ -429,6 +429,31 @@ theorem ExitsOrdered.putValidator {index : Nat} {validator : Validator}
   · exact ordered other old
   · exact le
 
+/-- A write of a validator that keeps the key at its position keeps the keys of the registry. -/
+theorem validatorKeys_setValidatorAt {position : Nat} {validator old : Validator}
+    (set : state.setValidatorAt position validator = .ok after)
+    (found : getValidatorAt state position = .ok old) (key : validator.pubkey = old.pubkey) :
+    validatorKeys after = validatorKeys state := by
+  obtain ⟨inside, rfl⟩ := setValidatorAt_ok set
+  have oldEq : state.validators.data[position] = old := by
+    simpa [getValidatorAt, inside] using found
+  -- The write changes the key at the position to the key it had.
+  simp only [validatorKeys, BeaconState.putValidator, RootedForkList.data_set,
+    Array.toList_set, List.map_set]
+  rw [key, ← oldEq]
+  have atKey : (state.validators.data.toList.map (·.pubkey))[position]'(by simpa using inside) =
+      state.validators.data[position].pubkey := by simp
+  rw [← atKey]
+  exact List.set_getElem_self _
+
+/-- A write of a validator that keeps the key at its index keeps the keys of the registry. -/
+theorem validatorKeys_setValidator {index : ValidatorIndex} {validator old : Validator}
+    (set : state.setValidator index validator = .ok after)
+    (found : getValidator state index = .ok old) (key : validator.pubkey = old.pubkey) :
+    validatorKeys after = validatorKeys state :=
+  validatorKeys_setValidatorAt (by rwa [← setValidator_eq_setValidatorAt])
+    (by rwa [← getValidator_eq_getValidatorAt]) key
+
 /-- Replacing a validator at a plain position forms a mutator frame, under four conditions on it. -/
 theorem frame_setValidatorAt_of_whole {position : Nat} {validator old : Validator}
     (set : state.setValidatorAt position validator = .ok after)
@@ -445,20 +470,11 @@ theorem frame_setValidatorAt_of_whole {position : Nat} {validator old : Validato
     (whole : MaxEffectiveBalancesAligned preset → EffectiveBalancesAligned state →
       validator.effectiveBalance % preset.EFFECTIVE_BALANCE_INCREMENT = 0) :
     MutatorFrame state after := by
+  have keys := validatorKeys_setValidatorAt set found key
   obtain ⟨inside, rfl⟩ := setValidatorAt_ok set
   have sizes := sameSizes_putValidator state inside validator
   have oldEq : state.validators.data[position] = old := by
     simpa [getValidatorAt, inside] using found
-  -- The write changes the key at the position to the key it had.
-  have keys : validatorKeys (state.putValidator position inside validator) =
-      validatorKeys state := by
-    simp only [validatorKeys, BeaconState.putValidator, RootedForkList.data_set,
-      Array.toList_set, List.map_set]
-    rw [key, ← oldEq]
-    have atKey : (state.validators.data.toList.map (·.pubkey))[position]'(by simpa using inside) =
-        state.validators.data[position].pubkey := by simp
-    rw [← atKey]
-    exact List.set_getElem_self _
   refine ⟨⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_of_eq sizes.1.symm,
     by rw [keys]; exact List.prefix_refl _, by unfold PubkeysDistinct; rw [keys]; exact id, ?_,
     balancesMatch_of_sameSizes sizes,
@@ -1815,11 +1831,11 @@ theorem processOperations_folds {body : BeaconBlockBody preset fork} {parentSlot
 
 /-- The operations relate their states under a relation, apart from the deposits and requests.
 
-From Gloas the relation holds across all of them.
+From Gloas the operations have none of them, so the relation holds across all of them.
 
 Before Gloas the deposits of the block sit between two parts in the relation.
 
-From Electra the requests of the block come last. -/
+From Electra, before Gloas, the requests of the block come last. -/
 theorem processOperations_cut_of
     (step : BeaconState preset fork → BeaconState preset fork → Prop)
     -- The relation must hold of each state to itself, and chain.
@@ -1840,14 +1856,14 @@ theorem processOperations_cut_of
     {body : BeaconBlockBody preset fork} {parentSlot : Slot}
     (computed : processOperations config checks state body parentSlot = .ok after) :
     (.glamsterdam ≤ fork ∧ step state after) ∨
-      ∃ (gloas : ¬ .glamsterdam ≤ fork) (attested deposited changed : BeaconState preset fork),
+      ∃ (early : ¬ .glamsterdam ≤ fork) (attested deposited changed : BeaconState preset fork),
         step state attested ∧
-        (body.deposits (Nat.lt_trans (Nat.lt_of_not_le gloas) (by decide))).data.toList.foldlM
-          (processDeposit config checks (Nat.lt_trans (Nat.lt_of_not_le gloas) (by decide)))
+        (body.deposits (Nat.lt_trans (Nat.lt_of_not_le early) (by decide))).data.toList.foldlM
+          (processDeposit config checks (Nat.lt_trans (Nat.lt_of_not_le early) (by decide)))
           attested = .ok deposited ∧
         step deposited changed ∧
         (if electra : .pectra ≤ fork then
-            processExecutionRequests config changed body ⟨electra, Nat.lt_of_not_le gloas⟩
+            processExecutionRequests config changed body ⟨electra, Nat.lt_of_not_le early⟩
           else (pure changed : Except TransitionError _)) = .ok after := by
   have folded {α : Type} {apply : BeaconState preset fork → α → Except TransitionError _}
       (each : ∀ {s t} {x : α}, apply s x = .ok t → step s t) {items : List α}

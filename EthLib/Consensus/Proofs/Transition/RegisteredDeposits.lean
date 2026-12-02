@@ -10,11 +10,13 @@ import EthLib.Consensus.Proofs.Transition.Totality.RegistryLoadBlock
 /-!
 # Proofs: every validator key comes from a deposit that the chain took in
 
-Along a run from a genesis of deposits, each key of the registry is the key of a deposit of the run.
+Take a run from a Phase 0 genesis built from deposits.
+
+Each key of its registry is the key of a deposit of the run.
 
 The deposit check accepts that deposit, with the signature that the deposit carries.
 
-From Electra each queued deposit is such a deposit, or it is for a key already in the registry.
+From Electra each queued deposit is such a deposit, or it is for a key of the registry.
 -/
 
 @[expose] public section
@@ -37,7 +39,7 @@ def PendingDeposit.depositData (deposit : PendingDeposit) : DepositData :=
 def BlockDeposit (body : BeaconBlockBody preset fork) (data : DepositData) : Prop :=
   -- Before Heze, a deposit of the deposit contract.
   (∃ (before : fork < .hegota), ∃ deposit ∈ (body.deposits before).data, deposit.data = data) ∨
-  -- From Electra through Fulu, a deposit request of the block.
+  -- From Electra, before Gloas, a deposit request of the block.
   (∃ (electra : .pectra ≤ fork ∧ fork < .glamsterdam),
     ∃ request ∈ (body.executionRequests electra).deposits.data, request.depositData = data) ∨
   -- From Gloas, a deposit request of the payload of the parent block.
@@ -65,7 +67,9 @@ theorem Run.deposit_append {first middle last : ForkedBeaconState preset}
   | snoc tail step ih =>
     simp only [Run.append, Run.Deposit, ih, or_assoc]
 
-/-- Each key of the registry, and each queued deposit, comes from a deposit among `inputs`. -/
+/-- Each key of the registry is the key of a deposit among the inputs.
+
+Each queued deposit is one of them or is for a key of the registry. -/
 structure DepositsWitnessed (config : Config) (checks : SignatureChecks)
     (inputs : DepositData → Prop) (state : BeaconState preset fork) : Prop where
   -- Each key of the registry is the key of a deposit among the inputs.
@@ -89,7 +93,7 @@ theorem DepositsWitnessed.mono {inputs larger : DepositData → Prop}
 
 /-! ## The relation that a step keeps -/
 
-/-- The keys of `state` stay in `after`, and the witnesses of `state` carry over to `after`. -/
+/-- The keys stay from one state to the next, and the witnesses of the first carry over. -/
 private def Kept (config : Config) (checks : SignatureChecks) (inputs : DepositData → Prop)
     {f g : Fork} (state : BeaconState preset f) (after : BeaconState preset g) : Prop :=
   (∀ key ∈ validatorKeys state, key ∈ validatorKeys after) ∧
@@ -261,22 +265,6 @@ private theorem Kept.queueExcessActiveBalance {electra : .pectra ≤ fork} {inde
   · cases computed
     exact .refl _
 
-/-- A write of a validator that keeps its key keeps the keys of the registry. -/
-private theorem validatorKeys_setValidator {state after : BeaconState preset fork}
-    {index : ValidatorIndex} {validator old : Validator}
-    (set : state.setValidator index validator = .ok after)
-    (found : getValidator state index = .ok old) (key : validator.pubkey = old.pubkey) :
-    validatorKeys after = validatorKeys state := by
-  obtain ⟨inside, rfl⟩ := setValidator_ok set
-  obtain ⟨_, rfl⟩ := Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp found)
-  show (state.validators.data.set index.toNat validator inside).toList.map (·.pubkey) =
-    state.validators.data.toList.map (·.pubkey)
-  rw [Array.toList_set, List.map_set, key]
-  apply List.ext_getElem (by simp)
-  intro n _ _
-  simp [List.getElem_set]
-  grind
-
 /-- A switch to compounding credentials keeps the keys and queues the excess for its key. -/
 private theorem Kept.switchToCompoundingValidator {electra : .pectra ≤ fork}
     {index : ValidatorIndex} {state after : BeaconState preset fork}
@@ -377,34 +365,21 @@ private theorem Kept.processBlock {engine : ExecutionEngine preset fork}
     Kept config checks inputs state after := by
   obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
   -- The steps before the operations: the parent payload from Gloas, then the header and the rest.
-  have head : Kept config checks inputs state input := by
-    obtain ⟨parented, headed, executed, revealed, paidOk, headerOk, executionOk, randaoOk,
-      eth1Ok⟩ := started
-    have paid : Kept config checks inputs state parented := by
-      split at paidOk
-      · exact .processParentExecutionPayload paidOk sub
-      · cases paidOk
-        exact .refl _
-    have header : Kept config checks inputs parented headed := by
-      obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headerOk
-      exact .of_validators
-    have execution : Kept config checks inputs headed executed := by
-      split at executionOk
-      · exact .of_frame ⟨(frame_processBlockExecution executionOk).toFrame,
-          loadKept_processBlockExecution executionOk⟩
-      · cases executionOk
-        exact .refl _
-    have randao : Kept config checks inputs executed revealed := by
-      obtain ⟨_, rfl⟩ := processRandao_eq randaoOk
-      exact .of_validators
-    have eth1 : Kept config checks inputs revealed input := by
-      split at eth1Ok
-      · obtain ⟨_, _, rest⟩ := processEth1Data_eq eth1Ok
+  have head : Kept config checks inputs state input :=
+    started.step_of (Kept config checks inputs) Kept.refl Kept.trans
+      (fun _ paid => .processParentExecutionPayload paid sub)
+      (fun headed => by
+        obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headed
+        exact .of_validators)
+      (fun _ executed => .of_frame ⟨(frame_processBlockExecution executed).toFrame,
+        loadKept_processBlockExecution executed⟩)
+      (fun revealed => by
+        obtain ⟨_, rfl⟩ := processRandao_eq revealed
+        exact .of_validators)
+      (fun _ voted => by
+        obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
         rw [← rest]
-        exact .of_validators
-      · cases eth1Ok
-        exact .refl _
-    exact paid.trans (header.trans (execution.trans (randao.trans eth1)))
+        exact .of_validators)
   -- The operations keep the relation, apart from the deposits and the requests.
   have operations : Kept config checks inputs input last := by
     have proposer {s t : BeaconState preset fork} {slashing : ProposerSlashing}
@@ -420,7 +395,7 @@ private theorem Kept.processBlock {engine : ExecutionEngine preset fork}
         (fun ok => ⟨(frame_processVoluntaryExit ok).toFrame, loadKeptLaws.processVoluntaryExit ok⟩)
         (fun ok => ⟨(frame_processBlsToExecutionChange ok).toFrame,
           loadKeptLaws.processBlsToExecutionChange ok⟩) operated with
-      ⟨_, same⟩ | ⟨gloas, attested, deposited, changed, before, depositedOk, changes, requestsOk⟩
+      ⟨_, same⟩ | ⟨_, attested, deposited, changed, before, depositedOk, changes, requestsOk⟩
     · exact .of_frame same
     have deposits : Kept config checks inputs attested deposited :=
       Kept.foldlM (fun _ deposit _ member ok => .processDeposit ok
@@ -578,39 +553,31 @@ private theorem Kept.upgradeToElectra {pre : BeaconState preset .dencun}
   exact .of_queue rfl fun _ deposit member => absurd member
     (by simp [carryFields, show ¬Fork.pectra ≤ .dencun by decide])
 
-/-- A deposit that the onboarding of builders keeps in the queue is the current one. -/
-private theorem onboardDeposit_kept {keys : List BLSPubkey}
-    {step after : BeaconState preset .glamsterdam × Array PendingDeposit} {deposit : PendingDeposit}
-    (computed : onboardDeposit config checks keys step deposit = .ok after) :
-    ∀ kept ∈ after.2, kept ∈ step.2 ∨ kept = deposit := by
-  obtain ⟨state, kept⟩ := step
-  unfold onboardDeposit at computed
-  simp only [bind, Except.bind, pure, Except.pure] at computed
-  repeat' split at computed
-  all_goals cases computed
-  all_goals first
-    | exact fun _ member => .inl member
-    | exact fun _ member => Array.mem_push.mp member
-
-/-- The onboarding of builders at the Gloas upgrade keeps the registry and drops queued deposits.
--/
+/-- The Gloas onboarding of builders keeps the registry and adds nothing to the queue. -/
 private theorem onboardBuildersFromPendingDeposits_kept
     {state after : BeaconState preset .glamsterdam}
     (computed : onboardBuildersFromPendingDeposits config checks state = .ok after) :
     after.validators = state.validators ∧
       ∀ deposit ∈ (after.pendingDeposits (by decide)).data,
         deposit ∈ (state.pendingDeposits (by decide)).data := by
+  refine ⟨by
+    obtain ⟨⟨_, _, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec computed
+    rfl, fun deposit member => Array.mem_toList_iff.mp ?_⟩
   unfold onboardBuildersFromPendingDeposits at computed
   obtain ⟨⟨folded, kept⟩, foldedOk, rest⟩ := bind_ok_iff.mp computed
   cases rest
   rw [← Array.foldlM_toList] at foldedOk
-  obtain ⟨⟨builders, rfl⟩, -⟩ := foldlM_onboardDeposit foldedOk
-  refine ⟨rfl, fun deposit member => Array.mem_toList_iff.mp ?_⟩
   -- Each deposit that the fold keeps is one of the queue.
   refine foldlM_ok_invariant_of_mem
     (fun pair => ∀ d ∈ pair.2, d ∈ (state.pendingDeposits (by decide)).data.toList)
-    (fun _ _ _ inside prior ok d member => (onboardDeposit_kept ok d member).elim (prior d)
-      fun same => same ▸ inside) (fun _ empty => absurd empty (by simp)) foldedOk deposit member
+    (fun _ _ _ inside prior ok d member => by
+      rcases onboardDeposit_cases ok with ⟨-, pushed⟩ | ⟨same, -⟩ | ⟨-, same, -⟩
+      · rw [pushed] at member
+        rcases Array.mem_push.mp member with old | rfl
+        · exact prior d old
+        · exact inside
+      all_goals exact prior d (same ▸ member))
+    (fun _ empty => absurd empty (by simp)) foldedOk deposit member
 
 /-- Each upgrade keeps the relation. -/
 private theorem Kept.upgradeNext {forked : ForkedBeaconState preset}
@@ -697,7 +664,8 @@ private theorem Kept.activateAtGenesis {index : Nat} {state after : BeaconState 
   obtain ⟨_, rfl⟩ := setValidatorAt_ok set
   exact .of_same keys rfl
 
-/-- A genesis state built from deposits has only keys of those deposits. -/
+/-- A genesis built from deposits has only keys of those deposits, which the deposit check accepts.
+-/
 private theorem depositsWitnessed_genesis {eth1BlockHash : Hash32} {eth1Timestamp : UInt64}
     {deposits : Array Deposit} {phase0 : fork = .phase0} {genesis : BeaconState preset fork}
     (initialized :
@@ -724,7 +692,7 @@ private theorem depositsWitnessed_genesis {eth1BlockHash : Hash32} {eth1Timestam
     (fun _ _ _ _ ok => .activateAtGenesis ok) activatedOk
   exact (one.trans (two.trans .of_validators)).2 empty
 
-/-- Each key of a run from a genesis of deposits is the key of a deposit that the run took in.
+/-- Each key of a run from a Phase 0 genesis of deposits is the key of a deposit the run took in.
 
 The deposits are those of the genesis and those that the blocks of the run carry.
 
