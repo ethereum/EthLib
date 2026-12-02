@@ -3,7 +3,7 @@ module
 public import EthLib.Consensus.BuilderApi.AuthData
 public import EthLib.Base.Proofs.Bytes
 public import EthLib.Base.Proofs.Digits
-import Mathlib.Data.List.TakeDrop
+import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: the default data of a builder from its URL
@@ -11,6 +11,8 @@ import Mathlib.Data.List.TakeDrop
 Two URLs whose hosts are IPv6 literals give the same data exactly when they name the same address.
 
 More generally, two URLs that give the same data have the same host.
+
+A URL reads past its scheme exactly when it starts with an RFC 3986 §3.1 scheme and `://`.
 -/
 
 @[expose] public section
@@ -350,19 +352,6 @@ theorem compressIpv6_injective : Function.Injective compressIpv6 := by
 
 /-! ## The scheme of a URL -/
 
-/-- Characters other than a colon, then a colon, read up to the colon. -/
-private theorem span_append_colon {l : List Char} (t : List Char) (hl : ∀ x ∈ l, x ≠ ':') :
-    (l ++ ':' :: t).span (· ≠ ':') = (l, ':' :: t) := by
-  rw [List.span_eq_takeWhile_dropWhile]
-  induction l with
-  | nil => simp
-  | cons x l ih =>
-    have hx := hl x List.mem_cons_self
-    have := ih fun y hy => hl y (List.mem_cons_of_mem _ hy)
-    simp only [Prod.mk.injEq] at this
-    simp only [ne_eq] at this
-    simpa [hx] using this
-
 /-- A scheme character is never a colon. -/
 private theorem ne_colon_of_scheme {x : Char}
     (hx : x.isAlphanum = true ∨ x = '+' ∨ x = '-' ∨ x = '.') : x ≠ ':' := by
@@ -380,10 +369,8 @@ theorem afterScheme_eq_some_iff (cs rest : List Char) :
     unfold afterScheme at h
     split at h
     · rename_i c scheme rest' hspan
-      have hcs := List.takeWhile_append_dropWhile (p := fun x => decide (x ≠ ':')) (l := cs)
-      rw [List.span_eq_takeWhile_dropWhile] at hspan
-      simp only [Prod.mk.injEq] at hspan
-      rw [hspan.1, hspan.2] at hcs
+      have hcs := List.span_fst_append_snd (fun x => decide (x ≠ ':')) cs
+      rw [hspan] at hcs
       split at h
       · rename_i hok
         cases h
@@ -401,7 +388,8 @@ theorem afterScheme_eq_some_iff (cs rest : List Char) :
       · exact ne_colon_of_scheme (hs x hx)
     unfold afterScheme
     rw [show c :: scheme ++ ':' :: '/' :: '/' :: rest =
-      (c :: scheme) ++ ':' :: ('/' :: '/' :: rest) from rfl, span_append_colon _ hne]
+      (c :: scheme) ++ ':' :: ('/' :: '/' :: rest) from rfl,
+      List.span_append_cons (by simpa using hne) (by decide)]
     have hall : scheme.all isSchemeChar = true := by
       simp only [List.all_eq_true, isSchemeChar, Bool.or_eq_true, decide_eq_true_eq]
       intro x hx

@@ -11,6 +11,8 @@ Facts about lists that Lean core does not prove and that several layers use.
 
 They cover duplicates, sums and their bounds, the front of a list, searches in arrays and maxima.
 
+They also split a list at the first element that fails a test, and join the two parts back.
+
 They also invert the readers of a prefix and of a suffix.
 
 The prefix reader is also a test of the prefix, then a drop of its length.
@@ -397,6 +399,39 @@ theorem _root_.List.takeWhile_eq_take {α : Type} (p : α → Bool) :
     · simp [h]
     · simp only [List.takeWhile_cons, h, ↓reduceIte, List.length_cons, List.take_succ_cons]
       exact congrArg _ (List.takeWhile_eq_take p l)
+
+/-- The loop of a split adds the elements that pass, then stops at the first that fails. -/
+private theorem span_loop_append_cons {α : Type} {p : α → Bool} {c : α} {r : List α}
+    (hc : p c = false) : ∀ (l acc : List α), (∀ a ∈ l, p a = true) →
+      List.span.loop p (l ++ c :: r) acc = (acc.reverse ++ l, c :: r)
+  | [], acc, _ => by simp [List.span.loop, hc]
+  | a :: l, acc, h => by
+    simp only [List.cons_append, List.span.loop, h a List.mem_cons_self]
+    rw [span_loop_append_cons hc l (a :: acc) fun b hb => h b (List.mem_cons_of_mem _ hb)]
+    simp
+
+/-- The loop of a split keeps every element, the passed ones first in their order. -/
+private theorem span_loop_append {α : Type} (p : α → Bool) :
+    ∀ (l acc : List α), (List.span.loop p l acc).1 ++ (List.span.loop p l acc).2 =
+      acc.reverse ++ l
+  | [], acc => by simp [List.span.loop]
+  | a :: l, acc => by
+    cases h : p a
+    · simp [List.span.loop, h]
+    · simp [List.span.loop, h, span_loop_append p l (a :: acc)]
+
+/-- The two parts of a split, put back together, give the list. -/
+theorem _root_.List.span_fst_append_snd {α : Type} (p : α → Bool) (l : List α) :
+    (l.span p).1 ++ (l.span p).2 = l := by
+  unfold List.span
+  simpa using span_loop_append p l []
+
+/-- A list splits at the first element that fails a predicate. -/
+theorem _root_.List.span_append_cons {α : Type} {p : α → Bool} {l r : List α} {c : α}
+    (hl : ∀ a ∈ l, p a = true) (hc : p c = false) : (l ++ c :: r).span p = (l, c :: r) := by
+  unfold List.span
+  rw [span_loop_append_cons hc l [] hl]
+  simp
 
 /-- What a predicate drops from the front is the rest after the prefix it keeps. -/
 theorem _root_.List.dropWhile_eq_drop {α : Type} (p : α → Bool) :

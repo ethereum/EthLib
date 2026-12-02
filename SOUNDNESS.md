@@ -8433,7 +8433,7 @@ The default data has no bound of its own, but a request carries at most 4096 byt
 `parseIpv6_compressIpv6` (`Consensus/Proofs/BuilderApi/AuthData.lean`) shows that the compressed text of an address reads back as that address.
 `parseDecOctet_eq_some_iff` shows that each number of the IPv4 tail of an IPv6 address reads exactly when it is the decimal form of a number up to 255 (RFC 3986 §3.2.2).
 So a letter, a sign, a space or a leading zero is refused, and each number has one spelling.
-`afterScheme_eq_some_iff` shows that a URL reads past its scheme exactly when it starts with a letter, then letters, digits, `+`, `-` or `.`, then `://` (RFC 3986 §3.1 for the scheme).
+`afterScheme_eq_some_iff` shows that a URL reads past its scheme exactly when it starts with an ASCII letter, then ASCII letters, digits, `+`, `-` or `.`, then `://` (RFC 3986 §3.1 for the scheme).
 So a URL such as `ht_tp://host/`, for which `urlsplit` gives no host, is refused.
 `defaultAuthData_eq_iff_of_ipv6` shows that two URLs whose hosts are IPv6 literals give the same data exactly when they name the same address, so every spelling that EthLib reads as an address signs the same bytes.
 `urlHost_eq_of_defaultAuthData_eq` shows that two URLs that give the same data have the same host.
