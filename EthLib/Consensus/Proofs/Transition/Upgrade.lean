@@ -80,10 +80,14 @@ structure UpgradeFrame (config : Config) {fork post : Fork} (pre : BeaconState p
       TargetFlagAt (recentParticipation pre altair current) position
   -- It keeps the slashed flag at each position of the registry.
   slashed : ∀ position, slashedFlagAt after position = slashedFlagAt pre position
+  -- When the next sweep of withdrawals starts inside the registry before it, it does after it.
+  sweepStartInside : SweepStartInside pre → SweepStartInside after
 
 /-- An upgrade that carries the registry and both lists of flags as the same sequences.
 
-It also keeps the number of balances. -/
+It also keeps the number of balances.
+
+From Capella it carries the start of the sweep, or sets zero when the fork before is earlier. -/
 theorem UpgradeFrame.of_carried {fork post : Fork} {pre : BeaconState preset fork}
     {after : BeaconState preset post} (forward : fork ≤ post) (slot : after.slot = pre.slot)
     (finalized : after.finalizedCheckpoint = pre.finalizedCheckpoint)
@@ -98,7 +102,9 @@ theorem UpgradeFrame.of_carried {fork post : Fork} {pre : BeaconState preset for
     (balances : after.balances.data.size = pre.balances.data.size)
     (participation : ∀ (altair : .altair ≤ fork) (current : Bool),
       (recentParticipation after (Nat.le_trans altair forward) current).data =
-        (recentParticipation pre altair current).data) :
+        (recentParticipation pre altair current).data)
+    (sweepStart : ∀ capella : .shapella ≤ post, after.nextWithdrawalValidatorIndex capella =
+      if early : .shapella ≤ fork then pre.nextWithdrawalValidatorIndex early else 0) :
     UpgradeFrame config pre after where
   forward := forward
   slot := slot
@@ -129,6 +135,11 @@ theorem UpgradeFrame.of_carried {fork post : Fork} {pre : BeaconState preset for
     obtain ⟨flags, found, set⟩ := flagged
     exact ⟨flags, by rw [← participation altair current]; exact found, set⟩
   slashed _ := by unfold slashedFlagAt; rw [validators]
+  sweepStartInside holds capella := by
+    rw [sweepStart capella, validators]
+    split
+    · exact holds _
+    · exact .inr rfl
 
 /-- An upgrade frame followed by a block frame of the new fork is an upgrade frame.
 
@@ -157,6 +168,7 @@ theorem UpgradeFrame.trans_blockFrame {fork post : Fork} {pre : BeaconState pres
   flags altair current position flagged :=
     one.flags altair current position (flagged.of_flagsKeptOrZero two.flags)
   slashed position := (slashed position).trans (one.slashed position)
+  sweepStartInside := two.sweepStartInside ∘ one.sweepStartInside
 
 /-- An upgrade frame carries the invariant from the state before to the state after. -/
 theorem UpgradeFrame.invariant {fork post : Fork} {pre : BeaconState preset fork}
@@ -175,6 +187,7 @@ theorem UpgradeFrame.invariant {fork post : Fork} {pre : BeaconState preset fork
     rw [frame.currentJustified, frame.slot]
     exact this
   aligned maxAligned := frame.aligned maxAligned (holds.aligned maxAligned)
+  sweepStartInside := frame.sweepStartInside holds.sweepStartInside
 
 /-! ## The upgrades -/
 
@@ -277,7 +290,7 @@ private theorem upgradeToAltair_frame_spec {pre : BeaconState preset .phase0}
     (post := .altair) pre (by decide) (by decide) (by decide) (by decide)
   refine ⟨?_, rfl, rfl, ?_, ?_, ?_, rfl, rfl⟩
   · exact UpgradeFrame.of_carried (by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      fun altair => absurd altair (by decide)
+      (fun altair => absurd altair (by decide)) fun capella => absurd capella (by decide)
   · show participation.data.size = _
     rw [same, previous, Array.size_replicate]
   · show (_ : EpochParticipation preset .altair).data.size = _
@@ -433,8 +446,8 @@ private theorem upgradeToElectra_frame_spec {pre : BeaconState preset .dencun}
         (BlockFrame.foldlM (fun _ _ _ ok => frame_queueCompoundingExcess ok) compounded)) flags
     have altair : Fork.altair ≤ Fork.dencun := by decide
     exact UpgradeFrame.of_carried (by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      fun _ current => by cases current <;>
-        simp [recentParticipation, carryFields, carryList, altair]
+      (fun _ current => by cases current <;>
+        simp [recentParticipation, carryFields, carryList, altair]) fun _ => rfl
   exact ⟨frame, validators, balances, congrFun start _, versions⟩
 
 /-- The upgrade to Electra keeps the number of validators and of balances.
@@ -460,7 +473,8 @@ private theorem upgradeToFulu_frame_spec {pre : BeaconState preset .pectra}
   have altair : Fork.altair ≤ Fork.pectra := by decide
   refine ⟨?_, rfl, rfl, rfl⟩
   exact UpgradeFrame.of_carried (by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    fun _ current => by cases current <;> simp [recentParticipation, carryFields, carryList, altair]
+    (fun _ current => by
+      cases current <;> simp [recentParticipation, carryFields, carryList, altair]) fun _ => rfl
 
 /-- The upgrade to Fulu keeps the registry and the balances.
 
@@ -646,7 +660,7 @@ private theorem upgradeToGloas_frame_spec {pre : BeaconState preset .fusaka}
   obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
   refine ⟨?_, rfl, rfl, rfl, rfl, rfl⟩
   exact UpgradeFrame.of_carried (by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    fun _ current => by cases current <;> rfl
+    (fun _ current => by cases current <;> rfl) fun _ => rfl
 
 /-- The upgrade of a Fulu state keeps its registry and balances, and the hash of its payload.
 
@@ -804,8 +818,8 @@ theorem upgradeFrame_carryFields {fork post : Fork} (pre : BeaconState preset fo
     (upgrade : fork < post) (before : post < .glamsterdam) :
     UpgradeFrame config pre (carryFields config post pre upgrade before) :=
   UpgradeFrame.of_carried (Nat.le_of_lt upgrade) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    fun altair current => by
-      cases current <;> simp [recentParticipation, carryFields, altair, carryList]
+    (fun altair current => by
+      cases current <;> simp [recentParticipation, carryFields, altair, carryList]) fun _ => rfl
 
 /-- The upgrade to Altair is an upgrade frame, with no flags before it to keep. -/
 theorem upgradeFrame_upgradeToAltair {pre : BeaconState preset .phase0}
@@ -837,7 +851,7 @@ theorem upgradeFrame_upgradeToHeze {pre : BeaconState preset .glamsterdam}
     UpgradeFrame config pre after := by
   obtain rfl := upgradeToHeze_ok_iff.mp computed
   exact UpgradeFrame.of_carried (by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    fun _ current => by cases current <;> rfl
+    (fun _ current => by cases current <;> rfl) fun _ => rfl
 
 /-! ## The invariant across an upgrade -/
 

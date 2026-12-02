@@ -514,6 +514,15 @@ theorem reachable_balancesMatch {g x : ForkedBeaconState preset}
     BalancesMatch x.state :=
   (run.invariant genesis.invariant).balancesMatch
 
+/-- From Capella, a state reached from genesis starts its next sweep of withdrawals at a validator.
+
+The registry of the state must hold a validator. -/
+theorem reachable_sweepStart_lt {g x : ForkedBeaconState preset}
+    (run : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    (capella : .shapella ≤ x.fork) (nonempty : 0 < x.state.validators.data.size) :
+    (x.state.nextWithdrawalValidatorIndex capella).toNat < x.state.validators.data.size :=
+  (run.invariant genesis.invariant).sweepStartInside.lt capella nonempty
+
 /-- The last state of a run agrees with the roots that the run records, above its first slot.
 
 The first state needs the invariant of valid blocks, and the buffer must cover two epochs. -/

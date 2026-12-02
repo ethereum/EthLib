@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `EthLib.Consensus.SweepStartInside` (`Consensus/Proofs/Transition/Invariants.lean`) says that from Capella the next sweep of withdrawals starts at a validator of the registry, or at index zero.
+  `Invariant` holds it as the field `sweepStartInside`.
+  So each slot, each valid block and each upgrade keep it, and each state of a run from genesis has it.
+  `SweepStartInside.lt` gives the bound when the registry holds a validator.
+  `reachable_sweepStart_lt` (`Consensus/Proofs/Transition/ChainRoots.lean`) states that bound for a state of a run from genesis.
+  `processEpoch_sweepStartInside` carries the property through an epoch transition.
+  `frame_setSweepStart` shows that a write of a start inside the registry forms a block frame.
+  `SweepStartInside.of_kept` carries the property through a step that keeps the start and does not shrink the registry.
+  `Frame.of_registry` gives the frame of a step that keeps the registry, given that the step keeps `SweepStartInside`.
+  `Frame.of_validators`, `EpochFrame.of_validators` and `BlockFrame.of_validators` take a last argument, that the step keeps `nextWithdrawalValidatorIndex`, with `rfl` as its default.
+
 - In Lean, `DirectSafety.run_partial_paid_card_le` (`Consensus/Proofs/DirectSafety/DepartureQueue.lean`) bounds the number of validators that pending partial withdrawals can pay over a pre-Gloas run from Electra on.
   Entries already queued at the start count if due by the end of the window and before new requests can mature.
   From that cutoff on, each slot of the window pays at most `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` validators.
@@ -1628,6 +1639,15 @@ Not yet released.
   A step that writes a field still breaks each of the 13, since each of them must cover the new step.
 
 ### Changes that break callers
+
+- In Lean, `Frame`, `Invariant` (`Consensus/Proofs/Transition/Invariants.lean`) and `UpgradeFrame` (`Consensus/Proofs/Transition/Upgrade.lean`) gain the field `sweepStartInside`.
+  A caller that builds one with the anonymous constructor adds it as the last field.
+  A write of an arbitrary `nextWithdrawalValidatorIndex` no longer forms a frame: `frame_setSweepStart` gives the frame of a write inside the registry.
+  `UpgradeFrame.of_carried` takes a last argument: from Capella the upgrade carries `nextWithdrawalValidatorIndex`, and it sets zero when the fork before is earlier.
+  `applyExpectedWithdrawals_of_updates` needs the write of the start of the sweep only for a start inside the registry.
+  Its argument `setValidatorIndex` now takes the new start as a `ValidatorIndex`, then the proof that it is below the size of the registry.
+  Migration: a caller whose relation holds for every start writes `fun s _ _ => ...` where it wrote `fun s _ => ...`.
+  `applyExpectedWithdrawals_of_setters` and `applyExpectedWithdrawals_of` keep their statements.
 
 - In Lean, `Xmss.Unforgeability.trialInput` and `Xmss.Unforgeability.codeword_messageDigest_queryH` move to `Cryptography/Proofs/Xmss/CodewordSearch.lean` and become `Xmss.trialInput` and `Xmss.codeword_messageDigest_queryH`.
   Code outside the `Xmss` namespace names them in full, or opens `Xmss`.
