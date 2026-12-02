@@ -53,35 +53,20 @@ private theorem prepareFirstFrame_nonce_code {chainId : Nat} {message : Message 
     (message.target = none → (state.getAccount message.currentTarget).nonce = 0) ∧
       (fork < .pectra → ∀ t, message.target = some t →
         first.state.getCode (first.state.getAccount t).codeHash = .ok first.message.code) := by
-  unfold prepareFirstFrame at h
-  split at h
-  · rename_i hnone
-    dsimp only at h
-    split at h
-    · rename_i hdeploy
-      refine ⟨fun _ => ?_, fun _ t ht => by simp [hnone] at ht⟩
-      have hn := State.TransactionState.nonce_eq_zero_of_accountDeployable hdeploy
-      simpa using hn
-    · obtain ⟨m, h, -⟩ := bind_ok_iff.mp h
-      cases h
-  · rename_i target hsome
-    refine ⟨fun hn => by simp [hsome] at hn, fun hp t ht => ?_⟩
-    rw [hsome] at ht
+  cases htarget : message.target with
+  | none =>
+    obtain ⟨hdeploy, -⟩ := prepareFirstFrame_create_eq_ok htarget h
+    refine ⟨fun _ => ?_, nofun⟩
+    simpa using State.TransactionState.nonce_eq_zero_of_accountDeployable hdeploy
+  | some target =>
+    refine ⟨nofun, fun hp t ht => ?_⟩
     cases ht
-    dsimp only at h
-    obtain ⟨done, -, h⟩ := bind_ok_iff.mp h
-    generalize (if message.value ≠ 0 then done.state.recordAccountRead target
-      else done.state) = read0 at h
-    split at h <;>
-    · obtain ⟨m, -, h⟩ := bind_ok_iff.mp h
-      obtain ⟨code, hcode, h⟩ := bind_ok_iff.mp h
-      have hcode := mapError_ok_iff.mp hcode
-      generalize hdel : (if fork ≥ .pectra then delegatedAddress code else none) = delegate at h
-      rcases delegate with _ | delegate
-      · cases h
-        exact hcode
-      · have hnot : ¬fork ≥ .pectra := Nat.not_le.mpr hp
-        simp only [hnot, ↓reduceIte, reduceCtorEq] at hdel
+    obtain ⟨_, -, _, _, _, -, -, hcode, ⟨-, rfl⟩ | ⟨_, _, _, hdel, -, -, rfl⟩⟩ :=
+      prepareFirstFrame_call_eq_ok htarget h
+    · exact hcode
+    · -- Before Pectra, no code names a delegate.
+      have hnot : ¬fork ≥ .pectra := Nat.not_le.mpr hp
+      simp only [hnot, ↓reduceIte, reduceCtorEq] at hdel
 
 /-- The message of a transaction keeps or raises a nonce above 0, and never marks its account.
 

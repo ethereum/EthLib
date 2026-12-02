@@ -275,36 +275,19 @@ theorem prepareFirstFrame_rebuildState {block : BlockState} {chainId : Nat}
         first.state.accountDeployable first.message.currentTarget = true) ∧
       (message.target ≠ none → first.message.code.size ≠ 0 →
         HasNonceOrCode first.state first.message.currentTarget) := by
-  unfold prepareFirstFrame at h
-  split at h
-  · rename_i hnone
-    have vrec : RebuildState block (state.recordAccountRead message.currentTarget) :=
-      valid.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl
-    dsimp only at h
-    split at h
-    · rename_i hdeploy
-      have hfin : first.state = state.recordAccountRead message.currentTarget ∧
-          first.message.caller = message.caller ∧
-          first.message.currentTarget = message.currentTarget := by
-        split at h <;>
-        · obtain ⟨m, -, h⟩ := bind_ok_iff.mp h
-          cases h
-          exact ⟨rfl, rfl, rfl⟩
-      obtain ⟨hs, hc, hct⟩ := hfin
-      rw [hs, hc, hct]
-      exact ⟨vrec, hcaller, fun _ => hdeploy, fun hne => absurd hnone hne⟩
-    · obtain ⟨m, h, -⟩ := bind_ok_iff.mp h
-      cases h
-  · rename_i target htgt
+  cases htgt : message.target with
+  | none =>
+    obtain ⟨hdeploy, _, -, rfl⟩ := prepareFirstFrame_create_eq_ok htgt h
+    exact ⟨valid.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl, hcaller,
+      fun _ => hdeploy, fun hne => absurd rfl hne⟩
+  | some target =>
     have hcur : message.currentTarget = target := htarget target htgt
-    obtain ⟨done, hdone, h⟩ := bind_ok_iff.mp h
+    obtain ⟨done, hdone, s1, _, code, hs1, -, hread, hframe⟩ :=
+      prepareFirstFrame_call_eq_ok htgt h
     obtain ⟨vdone, kdone⟩ := applyAuthorizations_rebuildState valid hdone
-    dsimp only at h
-    generalize hs1 : (if message.value ≠ 0 then done.state.recordAccountRead target
-      else done.state) = s1 at h
     have hsw1 : SameWrites s1 done.state ∧ s1.parent = done.state.parent ∧
         s1.createdAccounts = done.state.createdAccounts := by
-      rw [← hs1]
+      rw [hs1]
       split
       · exact ⟨SameWrites.recordAccountRead _ _, rfl, rfl⟩
       · exact ⟨SameWrites.refl _, rfl, rfl⟩
@@ -315,48 +298,34 @@ theorem prepareFirstFrame_rebuildState {block : BlockState} {chainId : Nat}
       v1.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl
     have k2 : KeepsNonceOrCode state (s1.recordAccountRead target) :=
       k1.trans ((SameWrites.recordAccountRead _ _).keepsNonceOrCode rfl)
-    have hsome : message.target ≠ none := by rw [htgt]; exact Option.some_ne_none _
-    split at h
-    all_goals
-      obtain ⟨m, -, h⟩ := bind_ok_iff.mp h
-      obtain ⟨code, hcode, h⟩ := bind_ok_iff.mp h
-      have hread := mapError_ok_iff.mp hcode
-      have hhash : code ≠ .empty →
-          HasNonceOrCode (s1.recordAccountRead target) target := by
-        intro hne
-        refine .inr fun hh => hne ?_
-        rw [hh] at hread
-        simp only [TransactionState.getCode, ↓reduceIte, Except.ok.injEq] at hread
-        exact hread.symm
-      generalize hdel : (if fork ≥ .pectra then delegatedAddress code else none) = delegate at h
-      rcases delegate with _ | delegate
-      · cases h
-        refine ⟨v2, k2.2 _ hcaller, fun hn => absurd hn hsome, fun _ hsize => ?_⟩
-        dsimp only [FirstFrame.ofMeter]
-        rw [hcur]
-        refine hhash fun hempty => hsize ?_
-        dsimp only [FirstFrame.ofMeter] at hsize ⊢
-        rw [hempty]
-        rfl
-      · have hcode_ne : code ≠ .empty := by
-          intro hempty
-          rw [hempty, delegatedAddress_empty, ite_self] at hdel
-          cases hdel
-        have v3 : RebuildState block ((s1.recordAccountRead target).recordAccountRead delegate) :=
-          v2.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl
-        have k3 : KeepsNonceOrCode (s1.recordAccountRead target)
-            ((s1.recordAccountRead target).recordAccountRead delegate) :=
-          (SameWrites.recordAccountRead _ _).keepsNonceOrCode rfl
-        dsimp only at h
-        split at h
-        all_goals
-          obtain ⟨m', -, h⟩ := bind_ok_iff.mp h
-          obtain ⟨code', -, h⟩ := bind_ok_iff.mp h
-          cases h
-          refine ⟨v3, k3.2 _ (k2.2 _ hcaller), fun hn => absurd hn hsome, fun _ _ => ?_⟩
-          dsimp only [FirstFrame.ofMeter]
-          rw [hcur]
-          exact k3.2 _ (hhash hcode_ne)
+    have hhash : code ≠ .empty →
+        HasNonceOrCode (s1.recordAccountRead target) target := by
+      intro hne
+      refine .inr fun hh => hne ?_
+      rw [hh] at hread
+      simp only [TransactionState.getCode, ↓reduceIte, Except.ok.injEq] at hread
+      exact hread.symm
+    rcases hframe with ⟨-, rfl⟩ | ⟨delegate, _, _, hdel, -, -, rfl⟩
+    · refine ⟨v2, k2.2 _ hcaller, nofun, fun _ hsize => ?_⟩
+      dsimp only [FirstFrame.ofMeter]
+      rw [hcur]
+      refine hhash fun hempty => hsize ?_
+      dsimp only [FirstFrame.ofMeter] at hsize ⊢
+      rw [hempty]
+      rfl
+    · have hcode_ne : code ≠ .empty := by
+        intro hempty
+        rw [hempty, delegatedAddress_empty, ite_self] at hdel
+        cases hdel
+      have v3 : RebuildState block ((s1.recordAccountRead target).recordAccountRead delegate) :=
+        v2.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl
+      have k3 : KeepsNonceOrCode (s1.recordAccountRead target)
+          ((s1.recordAccountRead target).recordAccountRead delegate) :=
+        (SameWrites.recordAccountRead _ _).keepsNonceOrCode rfl
+      refine ⟨v3, k3.2 _ (k2.2 _ hcaller), nofun, fun _ _ => ?_⟩
+      dsimp only [FirstFrame.ofMeter]
+      rw [hcur]
+      exact k3.2 _ (hhash hcode_ne)
 
 /-- From Spurious Dragon, the message of a transaction keeps the rebuild property.
 
