@@ -128,6 +128,7 @@ The theorems also differ in what a caller must prove about the adversary to appl
 - Bounds over the runs of the game.
   They hold on every run that the game can produce against the random oracle from its empty cache, so a count may depend on the oracle's answers.
   `Xmss.Unforgeability.unforgeable` and `Sphincs.Unforgeability.Bridge.unforgeable` take one bound `q` on all the hash calls of each run, the scheme's included (`SufCma.IsGameQueryBound`).
+  The [post-key-generation bounds](#xmss) `advantage_postKeygen_146` and `advantage_postKeygen_piecewise` use the same all-calls cap as `Xmss.Unforgeability.unforgeable`.
   `unforgeable_adversary` and `unforgeable_capped` of leanSPHINCS take, on each run, at most `q` hash calls of the adversary and at most `r` requests (`Bridge.HasAdversaryQueryBound`).
 - Caps on the adversary's program.
   The other theorems take two separate caps, at every public key, and at every vector of `N` public keys for `multiAdvantage_le`.
@@ -203,7 +204,7 @@ A search whose trial inputs are fresh tries all its trials with positive probabi
 Take an adversary that makes all its requests.
 Some run of its game then makes calls of the order of that budget, so no budget of a smaller order applies.
 Only an adversary that may stop early, as the wrapper of `unforgeable_capped` does, has a smaller worst run.
-Key generation alone gives these two theorems a floor.
+Key generation sets a floor for the two expressions of the form `q / 2^127` in the table.
 It makes `13434881` calls in leanXMSS and `264193` in leanSPHINCS on every run, so their bounds are never below about `2^-103.3` and `2^-109.0`.
 
 The per-request charges are upper estimates of the signer's calls, not costs of an attack.
@@ -322,13 +323,23 @@ It reasons over EthLib's algorithms.
 Its model of the scheme with precomputed keys is a step of the proof, not a second statement.
 
 The game follows the note's section "Security".
-The adversary gets the public key, queries `H`, and requests signatures, never at the same leaf index twice.
+The adversary gets the public key, queries `H` and requests signatures.
+The game counts a run as a loss if two signing requests use the same leaf index, even when the first request failed.
 It wins when its forgery verifies and no request for the forged message returned the forged signature.
 
-The budget `q` counts every hash call of the game, including those of key generation, signing and the final verification.
-It bounds every run, including the unlucky ones, so the bound is weaker than `2^-127` per adversary call:
+Two bounds use the same all-calls cap and deduct the fixed cost of key generation.
+Write `b = q - 13,434,881` for the remaining budget, with natural-number subtraction.
+The compact bound is `(b + 146) / 2^127`.
 
-- Key generation alone makes `K = 13,434,881` calls, about `2^23.7`, so the bound is never below about `2^-103.3`.
+The piecewise bound keeps the seed-guess terms `b / 2^256 + (q - 1) / 2^256` at every budget.
+For `b >= 172` it also adds `(2b + 290) / 2^128`.
+For `b < 172` the model contributes zero because an accepting verification uses exactly 172 hash calls.
+[Both public bounds](EthLib/Cryptography/Proofs/Xmss/Unforgeability/PaidWork.lean)
+
+The budget `q` counts every hash call of the game, including those of key generation, signing and the final verification.
+The original bound `q / 2^127` includes the calls made on unlucky runs.
+
+- Key generation alone makes `K = 13,434,881` calls, about `2^23.7`, so `q / 2^127` is never below about `2^-103.3`.
 - A signing request can try up to `2^32` randomizers on each layer before one gives a codeword.
   Take a budget that charges each request its calls on every path.
   It adds more than `2^32` for each request, and more than `2^33` for one that builds a bottom tree.

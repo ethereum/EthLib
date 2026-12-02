@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Xmss.Unforgeability.Game
+public import EthLib.Cryptography.Proofs.Xmss.Unforgeability.PaidWork
 public import EthLib.Cryptography.Proofs.Xmss.Unforgeability.Reasons
 public import EthLib.Cryptography.Proofs.Xmss.Unforgeability.SeedHops
 public import EthLib.Cryptography.Proofs.Xmss.Unforgeability.IdealFailure
@@ -32,7 +33,13 @@ A signing request can make more than `2^32` calls, when its randomizer trials ke
 
 It can make more than `2^33` when it builds a bottom tree, which runs a second search.
 
-So the bound is never below about `2^-103.3`.
+Key generation alone keeps the bound `q / 2^127` at about `2^-103.3` or higher.
+
+`advantage_postKeygen_146` first subtracts the 13,434,881 calls spent on key generation.
+
+`advantage_postKeygen_piecewise` keeps both seed-guess terms.
+
+Its model term is zero when fewer than 172 calls remain.
 
 A budget charging each request its calls on every path adds over `2^-95` to the bound per request.
 
