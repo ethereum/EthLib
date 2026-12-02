@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `EthLib.Cryptography.Bls.Security.Deposit.forgeAdvantage_le` (`Cryptography/Proofs/Bls/Security/DepositBound.lean`) bounds BLS aggregate forgeries when keys are registered by deposit signatures on `(key, extra)` pairs under one shared random oracle (part of [#3433](https://github.com/ethereum/EthLib/issues/3433)).
+  The game (`Cryptography/Proofs/Bls/Security/DepositGame.lean`) allows any number of distinct deposits per key, and the honest key signs regular messages and deposit pairs for its own key only.
+  The reduction scales each proof-of-possession key hash by a fresh scalar per deposit pair so one honest proof signs every deposit, avoiding exponential loss in adversarial keys and yielding `q * coCdh + (q + 4 * qD + 1) / |F|` for `2 * qD + 1 <= ringChar F`.
+  `Deposit.multiForgeAdvantage_le_coCdhAdvantage` (`Cryptography/Proofs/Bls/Security/MultiDeposit.lean`) extends the bound to `n` honest keys with a factor `n`, reusing `Security.hash_mk` and `Security.prEvent_update_uniform` (now public in `Cryptography/Proofs/Bls/Security/MultiKey.lean`).
+  `Deposit.multiByteForgeAdvantage_le_coCdhAdvantage` (`Cryptography/Proofs/Bls/Security/MultiDepositBytes.lean`) carries the multi-key bound to EthLib's byte verification and fast aggregate verification, including `Deposit.prEvent_multiRunAt_le` for adversaries with arbitrary outputs.
+
 - In Lean, `verifyCellKzgProofBatch_empty` (`Cryptography/Proofs/Kzg/CellVerifier.lean`) states that the batch check of cells returns true on the empty batch, for every setup.
   It is the analogue of `verifyBlobKzgProofBatch_empty` for blobs.
 

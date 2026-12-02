@@ -135,7 +135,7 @@ def MultiAdversary.guess (g₁ : G₁) (adversary : MultiAdversary n G₁ G₂ M
 variable {F}
 
 /-- A hash call reads and writes the table and the count, and leaves the signed messages alone. -/
-private theorem hash_mk (g₂ : G₂) (m : M) (T : List (M × F)) (S : List M) (c : ℕ) :
+theorem hash_mk (g₂ : G₂) (m : M) (T : List (M × F)) (S : List M) (c : ℕ) :
     hash g₂ m (⟨T, S, c⟩ : State F M) =
       (fun z => (z.1, { z.2 with signed := S })) <$> hash g₂ m (⟨T, [], c⟩ : State F M) := by
   cases h : lookup m T with
@@ -258,7 +258,7 @@ private theorem gameRun_guess (g₁ : G₁) (g₂ : G₂) (adversary : MultiAdve
 
 omit [DecidableEq M] [CommRing F] [NeZero n] in
 /-- Uniform keys with key `i` replaced by an independent uniform scalar are uniform keys. -/
-private theorem prEvent_update_uniform (i : Fin n) (h : (Fin n → F) → ProbComp Prop) :
+theorem prEvent_update_uniform (i : Fin n) (h : (Fin n → F) → ProbComp Prop) :
     prEvent ($ᵗ F >>= fun a => $ᵗ (Fin n → F) >>= fun b => h (Function.update b i a)) =
       prEvent ($ᵗ (Fin n → F) >>= h) := by
   -- The pair of the new keys and the old key `i` is a uniform pair.

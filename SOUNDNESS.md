@@ -9632,14 +9632,17 @@ The codeword searches of each scheme share the bullet of that scheme:
   `DirectSafety.aggregateCalls_deposited` and `DirectSafety.verifyCalls_deposited` (`Consensus/Proofs/DirectSafety/Signatures.lean`) apply it to each key of an accepted aggregate check of an indexed attestation, in an attestation or an attester slashing, and of an accepted check of a slashed header, in a run from genesis.
   So a reduction can read the deposit of each adversarial key, with its signature, off the run.
   The aggregates of sync committees and of payload attestations are not among those checks, so for them this step stays open.
-  Two steps remain.
+  Two steps were open.
   First, a game with proofs over the key and extra data, any number per key, under the one message oracle.
   Its reduction must embed the challenge in the point of every adversarial deposit and not in any point the honest key signs.
   A signing root hides both its domain and its key, so a guess per point loses a factor exponential in the number of adversarial keys of the forgery.
-  The alternative models the hash as an oracle on the deposit message and domain, so that the reduction sees the key, a stronger idealisation.
-  Second, the assumption that an honest key signs a deposit message only for its own key, and signs nothing but signing roots of Ethereum domain types.
-  It covers both deposit domains: the deposit messages of validators, and of the builders that the Gloas upgrade takes from the queue, are signed under `DOMAIN_DEPOSIT`, while a builder deposit request after the upgrade is signed under `DOMAIN_BUILDER_DEPOSIT`.
-  Then the bound would cover the aggregate assumption, with the factor `n` of the guess; no theorem states it.
+  The alternative models the hash as an oracle on the deposit pair `(key, extra)` and regular messages, so that the reduction sees the key, a stronger idealisation.
+  `Deposit.forgeAdvantage_le` (`Cryptography/Proofs/Bls/Security/DepositBound.lean`) proves that bound in that model by self-randomising the key hash of the proof-of-possession game with a fresh scalar per deposit pair, so one honest proof signs every deposit for the honest key and the bound stays linear in the query counts (`q * coCdh + (q + 4 * qD + 1) / |F|`, with `2 * qD + 1 <= ringChar F`).
+  `Deposit.multiForgeAdvantage_le_coCdhAdvantage` (`Cryptography/Proofs/Bls/Security/MultiDeposit.lean`) extends it to `n` honest keys by guessing which honest key appears unsigned in the aggregate, paying a factor `n`.
+  `Deposit.multiByteForgeAdvantage_le_coCdhAdvantage` (`Cryptography/Proofs/Bls/Security/MultiDepositBytes.lean`) carries that multi-key bound to EthLib's bytes.
+  One step remains: connecting that byte-level game to the aggregate calls of two runs of direct safety (via `DirectSafety.aggregateCalls_deposited`), under the assumption that an honest key signs a deposit message only for its own key and signs nothing but signing roots of Ethereum domain types.
+  That assumption covers both deposit domains: the deposit messages of validators, and of the builders that the Gloas upgrade takes from the queue, are signed under `DOMAIN_DEPOSIT`, while a builder deposit request after the upgrade is signed under `DOMAIN_BUILDER_DEPOSIT`.
+  No theorem yet states that two-run aggregate forgery bound.
   Reading any such probability as the absence of forgery in one pair of runs also stays informal, since the runs use the concrete hash and the bound the random oracle.
 - ECDSA: the bijection in the middle of the conversion `x_R mod n` is a uniform permutation, which the adversary evaluates in both directions.
   In ECDSA that bijection is the identity on integers below `2^256`, so the model idealises the conversion, as §4 of [Fersch, Kiltz and Poettering](https://doi.org/10.1145/2976749.2978413) does.
