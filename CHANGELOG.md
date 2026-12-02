@@ -1674,6 +1674,12 @@ Not yet released.
   They are in `Consensus/Proofs/Transition/BlockLedger.lean` and in `IntervalBounds.lean`, `IntervalFunding.lean` and `DepartureQueue.lean` of `Consensus/Proofs/DirectSafety`.
   They no longer rewrite the state after the step with `congrArg Prod.fst`, or take the pair of the kept case apart.
 
+- In Lean, `processBlock_gloas_ok` (`Consensus/Proofs/Transition/PayloadInputs.lean`) no longer unfolds `processBlockExecution` or `processBlock` ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  It reads the execution part of the block from the run that `processBlockExecution_ok` (`Transition/StateTransition.lean`) gives.
+  The withdrawals and the bid step that it names are the fields `withdrawnOk` and `bidOk` of that run.
+  It reads the steps before the operations, the operations and the sync aggregate from `processBlock_operationsInput` (`Transition/Invariants.lean`).
+  No existing statement changes.
+
 ### Changes that break callers
 
 - In Lean, two theorems that no proof calls are removed ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
