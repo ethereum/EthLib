@@ -93,6 +93,13 @@ theorem ite_lt_eq_error_iff {ε α : Type} {a bound : Nat} {e other : ε} {x : �
     exact eq_comm
   · simp [below]
 
+/-- A step that fails under a condition, and else goes on, succeeds exactly when it goes on. -/
+theorem ite_error_bind_eq_ok_iff {ε α β : Type} {c : Prop} [Decidable c] {e : ε}
+    {a : Except ε β} {y : β} :
+    (if c then (Except.error e : Except ε α) >>= (fun _ => a) else a) = .ok y ↔
+      ¬c ∧ a = .ok y := by
+  by_cases h : c <;> simp [h, bind, Except.bind]
+
 /-- A computation gives a value as an option exactly when it succeeds with that value. -/
 theorem toOption_eq_some_iff {ε α : Type} {x : Except ε α} {a : α} :
     x.toOption = some a ↔ x = .ok a := by

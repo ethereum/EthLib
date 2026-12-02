@@ -660,6 +660,9 @@ BAD_FILTERS = [
     pytest.param({"fromBlock": "0x5", "toBlock": "0x4"}, -32602, id="reversed"),
     pytest.param({"fromBlock": "safe", "toBlock": "0x3d"}, -32602, id="tag-to-above-head"),
     pytest.param({"fromBlock": "pending"}, -32602, id="pending"),
+    pytest.param({"toBlock": "pending"}, -32602, id="pending-to"),
+    pytest.param({"blockHash": "0x" + "11" * 32, "fromBlock": "0x1"}, -32602, id="hash-with-from"),
+    pytest.param({"blockHash": "0x" + "11" * 32, "toBlock": "0x1"}, -32602, id="hash-with-to"),
     pytest.param({"blockHash": "0x" + "11" * 32}, -32001, id="unknown-hash"),
 ]
 

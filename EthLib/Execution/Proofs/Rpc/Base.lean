@@ -18,6 +18,8 @@ Its two lowercase hex digits, as `0x05` for 5, are the only other text that read
 The 32-bit and 256-bit numbers read back from their quantities.
 
 A storage slot reads back from the hex digits of its 32 bytes.
+
+A hash reads exactly from the lowercase hex digits of its 32 bytes.
 -/
 
 public section
@@ -26,6 +28,11 @@ namespace EthLib.Execution.Rpc
 
 open EthLib.Base
 open EthLib.Serialization.JsonRpc
+
+/-- A hash reads exactly from `0x` and two lowercase hex digits for each of its 32 bytes. -/
+theorem hash32_eq_ok_iff {what : String} {j : Lean.Json} {h : Hash32} :
+    hash32 what j = .ok h ↔ j = .str (hexString h.toList) :=
+  fixed_false_eq_ok_iff
 
 /-- A byte has one hex digit below sixteen and two from sixteen on. -/
 private theorem toDigits_byte (n : Nat) (hn : n < 256) :

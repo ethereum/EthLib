@@ -120,6 +120,8 @@ def filterOfJson (j : Json) : Read Filter := do
   -- A block hash with a bound is invalid, as `filter-error-invalid-blockHash-and-range.io` expects.
   --
   -- The schema allows it.
+  --
+  -- That fixture sends both bounds, so refusing one bound alone is EthLib's reading.
   let blocks ← match fs.lookup "blockHash", fromBlock, toBlock with
     | some h, none, none => FilterBlocks.hash <$> hash32 "blockHash" h
     | some _, _, _ => reject "filter: a block hash with a bound"

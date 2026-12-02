@@ -4,9 +4,14 @@ public import EthLib.Execution.Rpc.Methods
 public import EthLib.Execution.Proofs.Rpc.Receipt
 public import EthLib.Execution.Proofs.Blocks.Bloom
 public import EthLib.Execution.Proofs.Blocks.Unfold
+import EthLib.Base.Proofs.Except
+import EthLib.Execution.Proofs.Rpc.Base
+import EthLib.Serialization.Proofs.JsonRpc
 
 /-!
 # Proofs: the log filters
+
+The theorems state which JSON objects read as a filter, and what each reads as.
 
 The logs that a filter returns are exactly the matching logs of the blocks that it reads.
 
@@ -28,6 +33,77 @@ namespace EthLib.Execution.Rpc
 open EthLib.Base
 open EthLib.Execution.Blocks
 open EthLib.Execution.Transactions
+open EthLib.Serialization.JsonRpc
+
+/-! ## Reading a filter -/
+
+/-- A position of the topic list reads from `null`, one topic, or an array of topics. -/
+theorem filterTopic_eq_ok_iff {j : Lean.Json} {o : Option (List Hash32)} :
+    filterTopic j = .ok o ↔
+      (j = .null ∧ o = none) ∨
+      ∃ topics, o = some topics ∧
+        (j = .arr (topics.map fun t => .str (hexString t.toList)).toArray ∨
+          ∃ t, topics = [t] ∧ j = .str (hexString t.toList)) := by
+  cases j with
+  | null => cases o <;> simp [filterTopic, pure, Except.pure]
+  | arr items =>
+    simp only [filterTopic, map_ok_iff, array_eq_ok_iff_of fun _ _ => hash32_eq_ok_iff]
+    constructor
+    · rintro ⟨l, h, rfl⟩
+      exact .inr ⟨l, rfl, .inl h⟩
+    · rintro (⟨h, -⟩ | ⟨l, rfl, h | ⟨t, -, h⟩⟩)
+      · cases h
+      · exact ⟨l, h, rfl⟩
+      · cases h
+  | _ =>
+    simp only [filterTopic, map_ok_iff, hash32_eq_ok_iff]
+    constructor
+    · rintro ⟨t, h, rfl⟩
+      exact .inr ⟨[t], rfl, .inr ⟨t, rfl, h⟩⟩
+    · rintro (⟨h, -⟩ | ⟨l, rfl, h | ⟨t, rfl, h⟩⟩)
+      · cases h
+      · cases h
+      · exact ⟨t, h, rfl⟩
+
+/-- The addresses of a filter read from `null`, an array of addresses, or one address. -/
+theorem filterAddress_eq_ok_iff {j : Lean.Json} {o : Option (List Address)} :
+    filterAddress j = .ok o ↔
+      (j = .null ∧ o = none) ∨
+      (∃ addresses, array "address" (address "address") j = .ok addresses ∧ o = some addresses) ∨
+      ∃ a, address "address" j = .ok a ∧ o = some [a] := by
+  cases j <;> cases o <;>
+    simp [filterAddress, array, address_eq_ok_iff, bytesOf, hexDigits, map_ok_iff, pure,
+      Except.pure, bind, Except.bind, reject, throw, throwThe, MonadExceptOf.throw]
+  exact exists_congr fun _ => and_congr_right fun _ => eq_comm
+
+/-- A JSON value reads as a filter exactly when its members read as below, other members ignored. -/
+theorem filterOfJson_eq_ok_iff {j : Lean.Json} {f : Filter} :
+    filterOfJson j = .ok f ↔
+      ∃ fs, fields "filter" j = .ok fs ∧
+        (match fs.lookup "address" with
+          | some a => filterAddress a = .ok f.address
+          | none => f.address = none) ∧
+        (match fs.lookup "topics" with
+          | some t => array "topics" filterTopic t = .ok f.topics
+          | none => f.topics = []) ∧
+        f.topics.length ≤ 4 ∧
+        match fs.lookup "blockHash" with
+        | some h => fs.lookup "fromBlock" = none ∧ fs.lookup "toBlock" = none ∧
+            ∃ hash, h = .str (hexString hash.toList) ∧ f.blocks = .hash hash
+        | none => ∃ fromBlock toBlock,
+            (fs.lookup "fromBlock").mapM (blockNumberOrTagForRange "fromBlock") = .ok fromBlock ∧
+            (fs.lookup "toBlock").mapM (blockNumberOrTagForRange "toBlock") = .ok toBlock ∧
+            f.blocks = .range fromBlock toBlock := by
+  unfold filterOfJson
+  simp only [bind_ok_iff]
+  refine exists_congr fun fs => and_congr_right fun _ => ?_
+  obtain ⟨blocks, address, topics⟩ := f
+  -- Each member is absent or present, and each case reads as the statement says.
+  cases fs.lookup "address" <;> cases fs.lookup "topics" <;> cases fs.lookup "blockHash" <;>
+    cases fs.lookup "fromBlock" <;> cases fs.lookup "toBlock" <;>
+    simp [pure, Except.pure, Option.mapM, map_ok_iff, bind_ok_iff, hash32_eq_ok_iff,
+      ite_error_bind_eq_ok_iff]
+  all_goals grind
 
 /-- A transaction that enters the body adds one receipt, and its logs to those of the body. -/
 private theorem applyTransaction_logs {fork : Fork} {env : Evm.BlockEnvironment fork}

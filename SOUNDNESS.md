@@ -7470,6 +7470,17 @@ A filter with more than four topic positions is rejected with `-32602`, a choice
 Such a filter would take no log of the EVM, which writes at most four topics.
 The check runs after the bounds and the block hash are read, so their errors come first.
 
+`filterOfJson_eq_ok_iff` (`Execution/Proofs/Rpc/Filter.lean`) states which JSON objects read as a filter, and the filter that each gives.
+An object reads when its addresses and its topics read, it has at most four topic positions, and its blocks read.
+With `blockHash`, neither bound is present, and the hash is `0x` and 64 lowercase hex digits (`hash32_eq_ok_iff`).
+Without it, each present bound reads as a number or a tag other than `pending`, the schema `BlockNumberOrTagForRange`.
+So `{"toBlock": "pending"}` is refused as `{"fromBlock": "pending"}` is, and `{}` reads as a range with both bounds omitted.
+A member whose value is `null` counts as absent, and a member that the schema does not name is ignored.
+A block hash with one bound alone is refused, EthLib's reading.
+The fixture `filter-error-invalid-blockHash-and-range.io` sends both bounds, and the schema allows either.
+A topic position reads from `null`, one hash or an array of hashes (`filterTopic_eq_ok_iff`).
+The addresses read from `null`, one address or an array of addresses (`filterAddress_eq_ok_iff`).
+
 The account queries of [`state.yaml`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/state.yaml) read the state after the block that their parameter names, `latest` by default (`Execution/Rpc/Account.lean`).
 `eth_getStorageValues` gives, for each key of each address of its request, the word that `eth_getStorageAt` gives for the same block (`storageValues_agree`).
 An address with no account has balance and nonce zero and empty code (`balance_of_none`, `nonce_of_none`, `code_of_none`), as the fixtures expect, though no text states it.
