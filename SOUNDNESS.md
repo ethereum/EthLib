@@ -7324,6 +7324,10 @@ When BLOCKHASH there reads a hash of its window that the view lacks, the method 
 The Python suite runs the 15 vendored fixtures under `bindings/python/tests/rpc/fixtures/debug_trace*`, and EthLib matches each success fixture field for field, `speconly` or not, apart from the text of an error.
 The [schema of an entry](https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/schemas/opcode-tracer.yaml#L112-L259) gives `refund` only when it is not zero, and `storage` only at an SLOAD or SSTORE step that does not halt with an error.
 `record_storage` (`Proofs/Rpc/Trace.lean`) shows that an entry holds storage only at a step that read or wrote a slot, and `record_slots_of_stepError` that a step that fails changes the slots of no account.
+The schema fixes `refund` as the refund counter of the transaction before the step.
+The run hands the logger the refund of the EIP-7702 authorizations before the first frame runs (the argument `authorized` of `processTransactionWith`).
+The logger keeps it at each step (`record_authorized`), so each entry adds that refund to the counters of the frame and of its callers.
+The Python suite checks that refund on a set-code transaction, through the lines of EIP-3155 below.
 The schema fixes `gasCost` as the execution gas that the step charges.
 A call counts the gas that it passes on, without the stipend, also when it starts no message.
 A creation leaves out the gas that it passes on to its initcode, and a step that halts its frame exceptionally counts 0.
@@ -7336,8 +7340,7 @@ The source leaves these points open, and EthLib picks:
   State gas that spills into the gas left counts in `gasCost` when the step keeps it, and not when the step refills it, as a call that starts no message does.
 - A CREATE or CREATE2 whose address collides burns the gas that it took for the message, and its `gasCost` counts that gas.
   The source leaves it out, since EIP-684 treats a collision as an initcode that fails at once; the step does not expose that gas yet ([#5340](https://github.com/ethereum/EthLib/issues/5340)).
-- `refund` adds the counters of the frame and of its callers; it leaves out the refund of EIP-7702 authorizations, which no step shows, and a negative total counts as 0.
-  The source now asks for the counter of the transaction, which holds that refund ([#5341](https://github.com/ethereum/EthLib/issues/5341)).
+- A `refund` whose total is below zero counts as 0.
 - `stack`, `memory` and `returnData` are those before the step; empty memory and empty return data are left out, as the fixtures do.
 - `storage` holds every slot of the current account that the trace has seen, with its value after the last step that read or wrote it.
 - The text of `error` is EthLib's own; the source fixes none.

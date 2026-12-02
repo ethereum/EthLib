@@ -163,11 +163,9 @@ structure StructLog where
   depth : Nat
   /-- The error of a step that fails, or none. -/
   error : Option EvmError
-  /-- The refund counter before the step: that of the frame and of the frames that called it.
+  /-- The refund counter of the transaction before the step.
 
-  The source asks for the counter of the transaction.
-
-  This one leaves out the refund of EIP-7702 authorizations, which the steps do not show.
+  It holds the refund of the EIP-7702 authorizations, and the counters of the frame and its callers.
 
   A total below zero counts as zero. -/
   refund : Nat
@@ -211,6 +209,8 @@ structure Tracer where
   slots : List (Address × List (Bytes32 × U256)) := []
   /-- The refund counters of the frames that called the current one, outermost first. -/
   refunds : List Int := []
+  /-- The refund that the authorizations of the transaction give before its first frame. -/
+  authorized : Nat := 0
 
 /-- The slots after one more slot is seen with its value, which replaces any earlier value. -/
 def setSlot (slots : List (Bytes32 × U256)) (key : Bytes32) (value : U256) :
@@ -334,10 +334,12 @@ def Tracer.record (config : TraceConfig) {fork : Fork} {Meter : Type} [GasMeter 
         depth := evm.message.depth + 1
         -- The error of the step, absent when there is none.
         error := stepError result
-        -- The refund counter before the step, the counters of the calling frames included.
+        -- The refund counter of the transaction before the step.
         --
-        -- A negative total counts as 0, and the refund of EIP-7702 authorizations is not in it.
-        refund := (callers.sum + evm.substate.refundCounter).toNat
+        -- It adds the refund of the authorizations and the counters of the calling frames.
+        --
+        -- A negative total counts as 0.
+        refund := (tracer.authorized + callers.sum + evm.substate.refundCounter).toNat
         -- The stack from bottom to top, unless the configuration disables it.
         stack := if config.disableStack then none else some evm.stack.val.reverse
         -- The memory and the return data, only when the configuration enables them.
@@ -350,7 +352,11 @@ def Tracer.record (config : TraceConfig) {fork : Fork} {Meter : Type} [GasMeter 
     let refunds := match result with
       | .ok (.child caller _ _) => callers ++ [caller.substate.refundCounter]
       | _ => callers
-    { logs := tracer.logs.push entry, slots, refunds }
+    { tracer with logs := tracer.logs.push entry, slots, refunds }
+
+/-- The logger once it knows the refund of the authorizations. -/
+def Tracer.authorize (refund : Nat) (tracer : Tracer) : Tracer :=
+  { tracer with authorized := refund }
 
 /-- The opcode trace of a transaction. -/
 structure TransactionTrace where
@@ -381,14 +387,16 @@ def TransactionTrace.ofRun (output : TransactionOutput) (tracer : Tracer) : Tran
 
 It gives what the run gives, and the logger at its end.
 
-The logger is an observer of the one interpreter, so it changes nothing in the run. -/
+The logger is an observer of the one interpreter, so it changes nothing in the run.
+
+It learns the refund of the authorizations before the first frame runs. -/
 def traceRun {fork : Fork} (config : TraceConfig) (env : BlockEnvironment fork)
     (block : BlockState) (included : Included) (tx : Transaction)
     (precompiles : Address → Option Address := some) (lifted : LiftedRules := {}) :
     Except EvmError (TransactionOutput × Tracer) :=
   (processTransactionWith (M := StateT Tracer (Except EvmError))
     (fun evm result => modify (Tracer.record config evm result)) env block included tx
-    precompiles lifted).run {}
+    precompiles lifted (fun refund => modify (Tracer.authorize refund))).run {}
 
 /-- The opcode trace of `tx`, the `index`-th transaction of its block, after the body so far.
 
