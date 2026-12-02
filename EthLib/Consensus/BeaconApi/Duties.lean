@@ -21,8 +21,8 @@ The flag `execution_optimistic` comes from the store, not from the state.
 
 SOUNDNESS.md records the points that the source leaves open.
 
-[duties endpoints]: https://github.com/ethereum/beacon-APIs/tree/09256e18f0a575e0aef546e06ec773a35fc52938/apis/validator/duties
-[types]: https://github.com/ethereum/beacon-APIs/blob/09256e18f0a575e0aef546e06ec773a35fc52938/types/duty.yaml
+[duties endpoints]: https://github.com/ethereum/beacon-APIs/tree/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/validator/duties
+[types]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/types/duty.yaml
 -/
 
 @[expose] public section
@@ -348,7 +348,7 @@ For the Gloas fork epoch, the PTC root follows the [PTC duties endpoint][ptc].
 
 Up to the Fulu fork epoch, the second proposer root is that of the first version.
 
-[ptc]: https://github.com/ethereum/beacon-APIs/blob/09256e18f0a575e0aef546e06ec773a35fc52938/apis/validator/duties/ptc.yaml#L19-L27
+[ptc]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/validator/duties/ptc.yaml#L19-L27
 -/
 def dutiesResponse (config : Config) (state : BeaconState preset fork) (kind : DutyKind)
     (epoch : Epoch) (indices : List ValidatorIndex) (genesisRoot : Root) :

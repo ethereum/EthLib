@@ -16,7 +16,7 @@ The [API types] name both statuses; SOUNDNESS.md records where their conditions 
 
 SOUNDNESS.md records the points that the source leaves open.
 
-[API types]: https://github.com/ethereum/beacon-APIs/blob/09256e18f0a575e0aef546e06ec773a35fc52938/types/api.yaml
+[API types]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/types/api.yaml
 -/
 
 @[expose] public section

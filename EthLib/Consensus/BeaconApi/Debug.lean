@@ -19,9 +19,9 @@ The [heads endpoint] gives the leaves of the tree.
 
 SOUNDNESS.md records how this module reads the points that the source leaves open.
 
-[fork choice endpoint]: https://github.com/ethereum/beacon-APIs/blob/09256e18f0a575e0aef546e06ec773a35fc52938/apis/debug/fork_choice.v2.yaml
-[node type]: https://github.com/ethereum/beacon-APIs/blob/09256e18f0a575e0aef546e06ec773a35fc52938/types/fork_choice.yaml
-[heads endpoint]: https://github.com/ethereum/beacon-APIs/blob/09256e18f0a575e0aef546e06ec773a35fc52938/apis/debug/heads.v2.yaml
+[fork choice endpoint]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/debug/fork_choice.v2.yaml
+[node type]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/types/fork_choice.yaml
+[heads endpoint]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/debug/heads.v2.yaml
 -/
 
 @[expose] public section

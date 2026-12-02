@@ -13,7 +13,7 @@ Each event is a message of a [server-sent event] stream: its topic, then its dat
 
 The events of objects that the node received and the events of the fork choice share these types.
 
-[event stream]: https://github.com/ethereum/beacon-APIs/blob/09256e18f0a575e0aef546e06ec773a35fc52938/apis/eventstream/index.yaml
+[event stream]: https://github.com/ethereum/beacon-APIs/blob/cd011c6125a6c06573a49da95e0737e54b96d0e1/apis/eventstream/index.yaml
 [server-sent event]: https://html.spec.whatwg.org/multipage/server-sent-events.html#event-stream-interpretation
 -/
 
