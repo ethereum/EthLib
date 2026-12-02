@@ -2085,10 +2085,8 @@ theorem blockRewards_error_of_processBlock {config : Config} {checks : Signature
   · rename_i altair
     simp only [altair, ↓reduceDIte] at synced
     -- The sync aggregate step computed the reward of a participant and the share of the proposer.
-    unfold processSyncAggregate at synced
-    simp only [bind_ok_iff] at synced
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, reward, rewardOk, share, shareOk, -⟩ := synced
-    rw [operatedOk, ok_bind, rewardOk, ok_bind, shareOk, ok_bind] at failed
+    obtain ⟨run, -⟩ := processSyncAggregate_ok synced
+    rw [operatedOk, ok_bind, run.rewardOk, ok_bind, run.proposerRewardOk, ok_bind] at failed
     rcases bind_eq_error failed with failed | ⟨_, -, failed⟩
     · exact lift_error (fun _ product => error_of_checked (.inr product)) failed
     rcases bind_eq_error failed with failed | ⟨_, -, failed⟩

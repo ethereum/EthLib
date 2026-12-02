@@ -1534,13 +1534,11 @@ private theorem admissionFunded_syncRewards {f : Fork} {s t : BeaconState preset
   | cons member rest ih =>
     obtain ⟨middle, stepped, folded⟩ := bind_ok_iff.mp ok
     apply ih (s := middle) ?_ (fun item mem => old item (List.mem_cons_of_mem _ mem)) folded
-    unfold applySyncReward at stepped
-    split at stepped
-    · simp only [bind_ok_iff, liftAccessor_ok] at stepped
-      obtain ⟨_, raised, _, _, paid⟩ := stepped
-      exact admissionFunded_increase (admissionFunded_increase holds raised) paid
+    cases signed : member.2
     · exact admissionFunded_decrease holds (old member (List.mem_cons_self))
-        (liftAccessor_ok.mp stepped)
+        ((applySyncReward_ok_iff_of_unsigned signed).mp stepped)
+    · obtain ⟨run, rfl⟩ := applySyncReward_ok_of_signed signed stepped
+      exact admissionFunded_increase (admissionFunded_increase holds run.raisedOk) run.paidOk
 
 private theorem balanceDrift_indexOfPubkey_lt {f : Fork} {s : BeaconState preset f}
     {key : Cryptography.Bls.BLSPubkey} {index : ValidatorIndex} {n : Nat}
@@ -1582,14 +1580,13 @@ private theorem admissionFunded_sync {f : Fork} {s t : BeaconState preset f}
       ∀ index, validatorIndexOfPubkey s key = .ok index → index.toNat < n)
     (ok : processSyncAggregate config checks s altair aggregate = .ok t) :
     AdmissionFunded n t := by
-  unfold processSyncAggregate at ok
-  simp only [bind_ok_iff] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, members, mapped, folded⟩ := ok
+  obtain ⟨run, rfl⟩ := processSyncAggregate_ok ok
+  have folded := run.nextOk
   rw [← Array.foldlM_toList] at folded
   apply admissionFunded_syncRewards holds ?_ folded
   intro member mem
   have memberIn := Array.mem_toList_iff.mp mem
-  obtain ⟨key, keyIn, indexed⟩ := array_mapM_ok_mem mapped member.1
+  obtain ⟨key, keyIn, indexed⟩ := array_mapM_ok_mem run.membersOk member.1
     (Array.of_mem_zip memberIn).1
   exact old key keyIn member.1 indexed
 

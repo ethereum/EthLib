@@ -1549,6 +1549,20 @@ Not yet released.
   It then breaks 3 proofs outside those files, against 34 before.
   No existing statement changes.
 
+- In Lean, `Consensus/Proofs/Transition/SyncAggregate.lean` states the sync aggregate of a block over two named runs and one equivalence.
+  `processSyncAggregate_ok` states a successful sync aggregate step over a named run, `SyncAggregateRun`.
+  The run holds the keys, the domain, the roots, the reward, the share of the proposer, the member indices and the state after the rewards.
+  Each value comes with its fact, and the run also holds the fact that the wrapper of the configured check accepted the signature.
+  `processSyncAggregate_eq_result` gives the step back from a run.
+  `applySyncReward_ok_of_signed` states the step of a member that signed over a named run, `SignedSyncRewardRun`.
+  `applySyncReward_ok_iff_of_unsigned` says that the step of a member that did not sign succeeds exactly when the lowering of its balance does, with the same state.
+  19 proofs outside that file that read the body of the sync aggregate step or of the step of a member now cite these theorems ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  In an experiment, a fork adds to the sync aggregate step a check that always passes.
+  It then breaks no proof outside that file, against 13 before.
+  In another, a fork adds to the step of a member a step that changes no field, and it breaks none outside, against 12 before.
+  A step there that can fail and writes a field still breaks 11 outside, against 12 before.
+  No existing statement changes.
+
 ### Changes that break callers
 
 - In Lean, `DirectSafety.Apriori.roundingBudget` (`Consensus/Proofs/DirectSafety/Apriori/Bound.lean`) adds a fourth bound in its minimum, using the new `DirectSafety.Apriori.partialSweepBudget` (part of [#2707](https://github.com/ethereum/EthLib/issues/2707)).

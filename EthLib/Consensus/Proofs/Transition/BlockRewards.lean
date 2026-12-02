@@ -76,26 +76,24 @@ theorem foldlM_applySyncReward_balance {reward proposerReward : Gwei}
     obtain ⟨middle, stepped, folded⟩ := computed
     obtain ⟨later, balances⟩ := foldlM_applySyncReward_balance read folded
     obtain ⟨index, signed⟩ := member
-    unfold applySyncReward at stepped
     cases signed with
     | true =>
-      simp only [↓reduceIte, bind_ok_iff, liftAccessor_ok] at stepped
-      obtain ⟨raised, raisedOk, paid, paidOk, paidBalance⟩ := stepped
-      obtain rfl := read paid paidOk
-      refine ⟨fun _ => paidOk, fun j balance found => ?_⟩
-      obtain ⟨first, firstFound, firstValue⟩ := balance_increaseBalance raisedOk found
-      obtain ⟨second, secondFound, secondValue⟩ := balance_increaseBalance paidBalance firstFound
+      obtain ⟨run, rfl⟩ := applySyncReward_ok_of_signed rfl stepped
+      obtain rfl := read run.proposerIndex run.proposerIndexOk
+      refine ⟨fun _ => run.proposerIndexOk, fun j balance found => ?_⟩
+      obtain ⟨first, firstFound, firstValue⟩ := balance_increaseBalance run.raisedOk found
+      obtain ⟨second, secondFound, secondValue⟩ := balance_increaseBalance run.paidOk firstFound
       obtain ⟨final, finalFound, finalValue⟩ := balances j second secondFound
       refine ⟨final, finalFound, ?_⟩
       rw [finalValue, secondValue, firstValue]
       rfl
     | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, liftAccessor_ok] at stepped
+      have lowered := (applySyncReward_ok_iff_of_unsigned rfl).mp stepped
       refine ⟨fun ⟨other, member, signer⟩ => ?_, fun j balance found => ?_⟩
       · rcases List.mem_cons.mp member with rfl | member
         · cases signer
         · exact later ⟨other, member, signer⟩
-      · obtain ⟨first, firstFound, firstValue⟩ := balance_decreaseBalance stepped found
+      · obtain ⟨first, firstFound, firstValue⟩ := balance_decreaseBalance lowered found
         obtain ⟨final, finalFound, finalValue⟩ := balances j first firstFound
         refine ⟨final, finalFound, ?_⟩
         rw [finalValue, firstValue]
@@ -192,12 +190,11 @@ theorem processSyncAggregate_balance {config : Config} {checks : SignatureChecks
             if member.2 then balance + (if member.1.toNat = j then reward.toNat else 0) +
               (if chosen.toNat = j then proposerReward.toNat else 0)
             else if member.1.toNat = j then balance - reward.toNat else balance) balance.toNat := by
-  unfold processSyncAggregate at computed
+  obtain ⟨run, rfl⟩ := processSyncAggregate_ok computed
+  have shareOk := run.proposerRewardOk
   simp only [syncProposerReward, bind_ok_iff, liftAccessor_ok, liftArith,
-    mapError_ok_iff] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, reward, rewardOk, proposerReward, proposerRewardOk,
-    members, membersOk, folded⟩ := computed
-  obtain ⟨scaled, scaledOk, proposerRewardOk⟩ := proposerRewardOk
+    mapError_ok_iff] at shareOk
+  obtain ⟨scaled, scaledOk, proposerRewardOk⟩ := shareOk
   rw [mulChecked_ok_iff] at scaledOk
   rw [divChecked_ok_iff] at proposerRewardOk
   -- The proposer is fixed when the state has one, and otherwise no member signed.
@@ -207,9 +204,11 @@ theorem processSyncAggregate_balance {config : Config} {checks : SignatureChecks
   have read : ∀ index, getBeaconProposerIndex state = .ok index → index = chosen := by
     intro index found
     simp [chosen, found]
+  have folded := run.nextOk
   rw [← Array.foldlM_toList] at folded
   obtain ⟨signed, balances⟩ := foldlM_applySyncReward_balance read folded
-  refine ⟨reward, proposerReward, members, chosen, rewardOk, ?_, membersOk, signed, balances⟩
+  refine ⟨run.reward, run.proposerReward, run.members, chosen, run.rewardOk, ?_, run.membersOk,
+    signed, balances⟩
   rw [proposerRewardOk.2, scaledOk.2]
   rfl
 

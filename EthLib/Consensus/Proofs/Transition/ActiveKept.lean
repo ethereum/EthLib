@@ -657,17 +657,14 @@ private theorem blockKeeps_processSyncAggregate {altair : .altair ≤ fork}
     {aggregate : SyncAggregate preset}
     (computed : processSyncAggregate config checks state altair aggregate = .ok after) :
     BlockKeeps state after := by
-  unfold processSyncAggregate at computed
-  simp only [bind_ok_iff] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, folded⟩ := computed
+  obtain ⟨run, rfl⟩ := processSyncAggregate_ok computed
+  have folded := run.nextOk
   rw [← Array.foldlM_toList] at folded
-  refine BlockKeeps.foldlM (fun _ _ _ ok => ?_) folded
-  unfold applySyncReward at ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨_, raised, _, _, paid⟩ := ok
-    exact (blockKeeps_increaseBalance raised).trans (blockKeeps_increaseBalance paid)
-  · exact blockKeeps_decreaseBalance (liftAccessor_ok.mp ok)
+  refine BlockKeeps.foldlM (fun _ member _ ok => ?_) folded
+  cases signed : member.2
+  · exact blockKeeps_decreaseBalance ((applySyncReward_ok_iff_of_unsigned signed).mp ok)
+  · obtain ⟨step, rfl⟩ := applySyncReward_ok_of_signed signed ok
+    exact (blockKeeps_increaseBalance step.raisedOk).trans (blockKeeps_increaseBalance step.paidOk)
 
 theorem stepKeeps_processSyncAggregate {altair : .altair ≤ fork}
     {aggregate : SyncAggregate preset}

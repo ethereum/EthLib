@@ -191,10 +191,8 @@ private theorem foldlM_applySyncReward_unsigned {reward proposerReward : Gwei}
     obtain ⟨absent, inside⟩ := unsigned member List.mem_cons_self
     have paid : applySyncReward reward proposerReward proposer state member =
         .ok (state.putBalance member.1.toNat inside
-          (Uint64.saturatingSub state.balances.data[member.1.toNat] reward)) := by
-      unfold applySyncReward
-      simp only [absent, Bool.false_eq_true, ↓reduceIte]
-      exact liftAccessor_ok.mpr (decreaseBalance_eq_ok_iff.mpr ⟨inside, rfl⟩)
+          (Uint64.saturatingSub state.balances.data[member.1.toNat] reward)) :=
+      (applySyncReward_ok_iff_of_unsigned absent).mpr (decreaseBalance_eq_ok_iff.mpr ⟨inside, rfl⟩)
     rw [List.foldlM_cons, paid]
     exact foldlM_applySyncReward_unsigned members _ fun other later =>
       ⟨(unsigned other (.tail _ later)).1, by
@@ -268,11 +266,13 @@ private theorem processSyncAggregate_none [NeZero preset.SYNC_COMMITTEE_SIZE.toN
   have verified : ∀ message, syncAggregateVerify .bls #[] message
       aggregate.syncCommitteeSignature = true := fun message =>
     (syncAggregateVerify_empty (bls_fastAggregateVerify_empty _ _)).mpr infinity
-  refine ⟨after, ?_⟩
-  unfold processSyncAggregate
-  simp only [syncParticipantPubkeys_none _ none, liftAccessor_ok.mpr domained,
-    liftAccessor_ok.mpr rootOk, liftSsz_ok.mpr signed, verified, rewardOk, shareOk,
-    arrayMembers, ensure, ↓reduceIte, bind, Except.bind]
+  -- The steps above are the values of a run, so the step succeeds with the state after the fold.
+  refine ⟨after, processSyncAggregate_eq_result
+    { pubkeys := #[], domain, root, signingRoot, reward, proposerReward := share,
+      members := members.toArray, next := after,
+      pubkeysOk := syncParticipantPubkeys_none _ none, domainOk := domained, rootOk,
+      signingRootOk := signed, verified := verified _, rewardOk, proposerRewardOk := shareOk,
+      membersOk := arrayMembers, nextOk := ?_ }⟩
   rw [← Array.foldlM_toList]
   exact folded
 

@@ -220,22 +220,22 @@ private theorem applySyncReward_moved_le {fork : Fork} {s t : BeaconState preset
     refine (Nat.add_le_add (Finset.sum_le_sum le₁) (Finset.sum_le_sum le₂)).trans ?_
     rw [← Finset.sum_union apartSets, Finset.sum_ite_eq]
     split <;> omega
-  unfold applySyncReward at ok
-  split at ok
-  · simp only [liftAccessor_ok, bind_ok_iff] at ok
-    obtain ⟨u, first, p, pOk, last⟩ := ok
-    have raised (i : ℕ) := actualBalanceAt_increaseBalance first i
-    have paid (i : ℕ) := actualBalanceAt_increaseBalance last i
+  cases signed : member.2
+  · have lowered (i : ℕ) :=
+      actualBalanceAt_decreaseBalance ((applySyncReward_ok_iff_of_unsigned signed).mp ok) i
+    refine single (fun i _ => ?_) fun i _ => ?_ <;> rw [lowered] <;> split <;> omega
+  · obtain ⟨run, rfl⟩ := applySyncReward_ok_of_signed signed ok
+    have raised (i : ℕ) := actualBalanceAt_increaseBalance run.raisedOk i
+    have paid (i : ℕ) := actualBalanceAt_increaseBalance run.paidOk i
     refine single (fun i _ => ?_) fun i hi => ?_
     · rw [paid, raised]
       omega
-    · have apartAt : p.toNat ≠ i := fun same => apart p pOk (same ▸ hi)
+    · have apartAt : run.proposerIndex.toNat ≠ i :=
+        fun same => apart run.proposerIndex run.proposerIndexOk (same ▸ hi)
       have paidAt := paid i
       simp only [apartAt, ↓reduceIte, Nat.add_zero] at paidAt
       rw [paidAt, raised]
       split <;> omega
-  · have lowered (i : ℕ) := actualBalanceAt_decreaseBalance (liftAccessor_ok.mp ok) i
-    refine single (fun i _ => ?_) fun i _ => ?_ <;> rw [lowered] <;> split <;> omega
 
 /-- A sync aggregate moves two apart sets at most one reward for each seat.
 
@@ -247,13 +247,13 @@ private theorem processSyncAggregate_moved_le {fork : Fork} {s t : BeaconState p
     (apart : ∀ p, getBeaconProposerIndex s = .ok p → p.toNat ∉ moving) :
     ∃ reward, syncParticipantReward s = .ok reward ∧
       moved s t debited moving ≤ preset.SYNC_COMMITTEE_SIZE.toNat * reward.toNat := by
-  simp only [processSyncAggregate, bind_ok_iff] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, reward, rewardOk, proposer, -,
-    members, -, folded⟩ := ok
-  refine ⟨reward, rewardOk, ?_⟩
+  obtain ⟨run, rfl⟩ := processSyncAggregate_ok ok
+  have folded := run.nextOk
+  refine ⟨run.reward, run.rewardOk, ?_⟩
   have fold (xs : List (ValidatorIndex × Bool)) (a b : BeaconState preset fork)
-      (ok : xs.foldlM (applySyncReward reward proposer (getBeaconProposerIndex s)) a = .ok b) :
-      moved a b debited moving ≤ xs.length * reward.toNat := by
+      (ok : xs.foldlM (applySyncReward run.reward run.proposerReward (getBeaconProposerIndex s))
+        a = .ok b) :
+      moved a b debited moving ≤ xs.length * run.reward.toNat := by
     induction xs generalizing a with
     | nil => cases ok; simp [moved]
     | cons x xs ih =>
@@ -268,8 +268,8 @@ private theorem processSyncAggregate_moved_le {fork : Fork} {s t : BeaconState p
           (Finset.sum_le_sum fun i _ => by omega)
       simp only [List.length_cons, Nat.add_mul, Nat.one_mul]
       omega
-  have bounds := fold _ s t (by simpa only [← Array.foldlM_toList] using folded)
-  have length : (members.zip aggregate.syncCommitteeBits.bits.toArray).toList.length ≤
+  have bounds := fold _ s run.next (by simpa only [← Array.foldlM_toList] using folded)
+  have length : (run.members.zip aggregate.syncCommitteeBits.bits.toArray).toList.length ≤
       preset.SYNC_COMMITTEE_SIZE.toNat := by
     simp only [Array.length_toList, Array.size_zip]
     exact (Nat.min_le_right _ _).trans (by simp)

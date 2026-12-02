@@ -1540,25 +1540,27 @@ theorem processSyncAggregate_kept {altair : .altair ≤ fork}
     {aggregate : SyncAggregate preset}
     (computed : processSyncAggregate config checks s altair aggregate = .ok t) :
     t.validators = s.validators ∧ t.currentSyncCommittee = s.currentSyncCommittee := by
-  unfold processSyncAggregate at computed
-  simp only [bind_ok_iff] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, folded⟩ := computed
+  obtain ⟨run, rfl⟩ := processSyncAggregate_ok computed
+  have folded := run.nextOk
   rw [← Array.foldlM_toList] at folded
   refine foldlM_ok_invariant (fun x : BeaconState preset fork =>
     x.validators = s.validators ∧ x.currentSyncCommittee = s.currentSyncCommittee)
-    (fun _ _ _ held ok => ?_) ⟨rfl, rfl⟩ folded
-  unfold applySyncReward at ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨_, raised, _, _, paid⟩ := ok
-    obtain ⟨_, set⟩ := increaseBalance_ok raised
-    obtain ⟨_, rfl⟩ := setBalance_ok set
-    obtain ⟨_, set'⟩ := increaseBalance_ok paid
-    obtain ⟨_, rfl⟩ := setBalance_ok set'
-    exact held
-  · obtain ⟨_, set⟩ := decreaseBalance_ok (liftAccessor_ok.mp ok)
+    (fun _ member _ held ok => ?_) ⟨rfl, rfl⟩ folded
+  cases signed : member.2
+  · obtain ⟨_, set⟩ := decreaseBalance_ok ((applySyncReward_ok_iff_of_unsigned signed).mp ok)
     obtain ⟨_, rfl⟩ := setBalance_ok set
     exact held
+  · obtain ⟨step, rfl⟩ := applySyncReward_ok_of_signed signed ok
+    -- Each of the two raises writes only the balances.
+    have kept {a b : BeaconState preset fork} {index : ValidatorIndex} {delta : Gwei}
+        (raise : increaseBalance a index delta = .ok b) :
+        b.validators = a.validators ∧ b.currentSyncCommittee = a.currentSyncCommittee := by
+      obtain ⟨_, set⟩ := increaseBalance_ok raise
+      obtain ⟨_, rfl⟩ := setBalance_ok set
+      exact ⟨rfl, rfl⟩
+    have raised := kept step.raisedOk
+    have paid := kept step.paidOk
+    exact ⟨paid.1.trans (raised.1.trans held.1), paid.2.trans (raised.2.trans held.2)⟩
 
 /-- Each member index found for a list of keys stands for one of those keys.
 
