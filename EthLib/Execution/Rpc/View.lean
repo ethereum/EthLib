@@ -84,7 +84,7 @@ def hashGuardedBody {fork : Fork} : BodyObserver (Except Evm.EvmError) (Except B
 
 It is pruned history, code 4444, EthLib's choice. -/
 def unknownHashError (n : Nat) : RpcError :=
-  prunedHistoryUnavailable.toRpcError (some (.str s!"block hash of block {n}"))
+  prunedHistoryUnavailable.toRpcError (some s!"block hash of block {n}")
 
 /-- What a node holds when it answers a query.
 
@@ -208,7 +208,7 @@ def byTag (v : ChainView) : BlockTag → Option BlockRecord
 
 /-- The error of a query by hash that requires a canonical block, when the block found is not. -/
 def notCanonical : RpcError :=
-  invalidInput.toRpcError (some (.str "block is not canonical"))
+  invalidInput.toRpcError (some "block is not canonical")
 
 /-- The block that a block parameter names, or no block when the node holds none.
 

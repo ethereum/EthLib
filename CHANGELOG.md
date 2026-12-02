@@ -1737,10 +1737,18 @@ Not yet released.
 
 ### Changes that break callers
 
+- An error of the execution JSON-RPC API carries `data` only where execution-apis declares it, as its error groups require at `32fae20` ([execution-apis#967](https://github.com/ethereum/execution-apis/pull/967)).
+  Only the revert, code 3, keeps its data, the output of the revert.
+  Every other error puts its detail in its message, after the message of its code, such as `Invalid params: missing parameter`.
+  The Engine API keeps its `null` data.
+  In Lean, `ErrorCode.toRpcError` (`Execution/Rpc/Errors.lean`) takes the detail as a string, where it took the data as JSON.
+  The errors of the Python readers keep the reason alone as their message.
+
 - In Lean, the bounds on the number of points of the curves and twists of BLS12-381, alt_bn128 and secp256k1 now come from one bound for every short Weierstrass curve over a finite field (`ShortWeierstrass.natCard_point_le`, in `Cryptography/Proofs/ShortWeierstrass.lean`).
   The bound over `ZMod p` follows from it, so `ShortWeierstrass.card_point_le` no longer takes the hypothesis that `p` is odd.
   The instance that the points over a finite field are finite replaces the one over `ZMod p`.
   The point codes that only those proofs read are removed: `chosenY`, `pointCode` and `pointCode_injective` of `Bls.G1` and of `Bls.G2`, and `Fp2.sign`, `Fp2.sign_neg`, `Point2.pointCode` and `Point2.pointCode_injective` of `AltBn128`.
+
 - The opcode trace of the debug methods and the lines of EIP-3155 follow `opcode-tracer.yaml` of execution-apis at `32fae20` ([execution-apis#986](https://github.com/ethereum/execution-apis/pull/986)).
   A step that halts its frame exceptionally has a `gasCost` of 0, where it had all the gas left.
   A CREATE or CREATE2 leaves out of its `gasCost` the gas that it passes on to its initcode.

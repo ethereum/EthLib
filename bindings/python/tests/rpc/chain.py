@@ -234,3 +234,8 @@ def read_fixture(path: Path) -> Fixture:
         for request, response in zip(requests, responses, strict=True)
     )
     return Fixture(method=path.parent.name, exchanges=exchanges, speconly=speconly)
+
+
+def with_detail(error: Mapping[str, Any], detail: str) -> dict[str, Any]:
+    """The error object of a code with a detail, which goes in its message and never in its data."""
+    return {"code": error["code"], "message": f"{error['message']}: {detail}"}

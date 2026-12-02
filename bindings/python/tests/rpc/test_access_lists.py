@@ -14,7 +14,7 @@ from ethlib.serialization import rlp
 from raising import raises
 from rlp_items import as_bytes, as_list
 
-from .chain import FIXTURES, block_hash, replay_chain
+from .chain import FIXTURES, block_hash, replay_chain, with_detail
 
 METHODS = ("eth_getBlockAccessList", "debug_getRawBlockAccessList")
 UNKNOWN = "0x" + "11" * 32
@@ -183,7 +183,7 @@ def test_distinct_forkchoice_tags(safe: int, finalized: int) -> None:
             assert response == {
                 "jsonrpc": "2.0",
                 "id": 1,
-                "error": {**NOT_FOUND, "data": "block predates Amsterdam"},
+                "error": with_detail(NOT_FOUND, "block predates Amsterdam"),
             }
             continue
         pinned = json.loads((FIXTURES / "bal" / f"block-{number:05d}.json").read_text())
@@ -264,32 +264,32 @@ def test_unknown_after_pre_amsterdam_head() -> None:
     parsed = [json.loads(text) for text in responses if text is not None]
     assert parsed == [
         {"jsonrpc": "2.0", "id": 1, "result": None},
-        {"jsonrpc": "2.0", "id": 1, "error": {**NOT_FOUND, "data": "unknown block"}},
+        {"jsonrpc": "2.0", "id": 1, "error": with_detail(NOT_FOUND, "unknown block")},
     ]
 
 
 @pytest.mark.parametrize("block", ["0x3d", UNKNOWN])
 def test_unknown(block: str, answers: dict[str, dict[str, Any]]) -> None:
     assert answers[_request(METHODS[0], [block])]["result"] is None
-    assert answers[_request(METHODS[1], [block])]["error"] == {**NOT_FOUND, "data": "unknown block"}
+    assert answers[_request(METHODS[1], [block])]["error"] == with_detail(
+        NOT_FOUND, "unknown block"
+    )
 
 
 @pytest.mark.parametrize("method", METHODS)
 @pytest.mark.parametrize("block", ["0x0", "0x1b", "0x38", "earliest"])
 def test_before_amsterdam(method: str, block: str, answers: dict[str, dict[str, Any]]) -> None:
-    assert answers[_request(method, [block])]["error"] == {
-        **NOT_FOUND,
-        "data": "block predates Amsterdam",
-    }
+    assert answers[_request(method, [block])]["error"] == with_detail(
+        NOT_FOUND, "block predates Amsterdam"
+    )
 
 
 def test_pending(answers: dict[str, dict[str, Any]]) -> None:
     assert answers[_request(METHODS[0], ["pending"])]["result"] is None
     # The source leaves the raw getter's pending policy open; this view has no pending block.
-    assert answers[_request(METHODS[1], ["pending"])]["error"] == {
-        **NOT_FOUND,
-        "data": "unknown block",
-    }
+    assert answers[_request(METHODS[1], ["pending"])]["error"] == with_detail(
+        NOT_FOUND, "unknown block"
+    )
 
 
 @pytest.mark.parametrize("method", METHODS)
@@ -297,7 +297,7 @@ def test_pending(answers: dict[str, dict[str, Any]]) -> None:
 def test_bad_parameters(
     method: str, params: list[object], reason: str, answers: dict[str, dict[str, Any]]
 ) -> None:
-    assert answers[_request(method, params)]["error"] == {**INVALID_PARAMS, "data": reason}
+    assert answers[_request(method, params)]["error"] == with_detail(INVALID_PARAMS, reason)
 
 
 def test_pruning(answers: dict[str, dict[str, Any]]) -> None:
@@ -325,8 +325,8 @@ def test_pruning(answers: dict[str, dict[str, Any]]) -> None:
     assert [answer["error"] for answer in parsed[:4]] == [
         PRUNED,
         PRUNED,
-        {**NOT_FOUND, "data": "block predates Amsterdam"},
-        {**NOT_FOUND, "data": "block predates Amsterdam"},
+        with_detail(NOT_FOUND, "block predates Amsterdam"),
+        with_detail(NOT_FOUND, "block predates Amsterdam"),
     ]
     assert parsed[4]["result"] is None
     for request, answer in zip(requests[5:], parsed[5:], strict=True):

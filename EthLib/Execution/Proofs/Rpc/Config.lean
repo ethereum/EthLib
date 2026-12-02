@@ -188,7 +188,7 @@ theorem mem_configSystemContracts_iff (config : ChainConfig) (fork : Fork) (addr
 /-- A view without the genesis hash and timestamp answers with an internal error. -/
 theorem ChainView.configReport_no_genesis (v : ChainView) (absent : v.genesis = none) :
     v.configReport = .error
-      (internalError.toRpcError (some (.str "eth_config: genesis context unavailable"))) := by
+      (internalError.toRpcError (some "eth_config: genesis context unavailable")) := by
   simp [ChainView.configReport, ChainView.schedule?, absent, throw, throwThe,
     MonadExceptOf.throw]
 

@@ -219,7 +219,7 @@ def receiptInfos (r : BlockRecord) (config : ChainConfig) : Except RpcError (Lis
   -- One receipt per transaction, else EthLib's choice of code -32603.
   if r.block.transactions.length = r.receipts.length then
     r.receiptInfosFrom config 0 0 0 (r.block.transactions.zip (r.receipts.map (·.2)))
-  else .error (internalError.toRpcError (some (.str "receipts: not one per transaction")))
+  else .error (internalError.toRpcError (some "receipts: not one per transaction"))
 
 end BlockRecord
 

@@ -362,9 +362,7 @@ def EngineError.message : EngineError → String
 def EngineError.toRpcError (e : EngineError) : Serialization.JsonRpc.RpcError :=
   -- Errors: each error returns a `null` data value, except `-32000`, which no Engine error has.
   --
-  -- So the reason of invalid parameters is dropped.
-  --
-  -- The shared JSON-RPC error keeps it as data.
+  -- So the reason of invalid parameters is dropped, and the message does not carry it either.
   { code := -(e.code.toNat : Int), message := e.message, data := some .null }
 
 end EthLib.Engine

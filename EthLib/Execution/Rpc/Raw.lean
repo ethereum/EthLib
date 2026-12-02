@@ -31,7 +31,7 @@ namespace BlockRecord
 /-- The error of a value of a block that the node cannot compute. -/
 def encodingError (what : String) : RpcError :=
   -- EthLib's choice: code -32603, for RLP fails only on a payload of `2^64` bytes or more.
-  internalError.toRpcError (some (.str s!"{what}: cannot be encoded"))
+  internalError.toRpcError (some s!"{what}: cannot be encoded")
 
 /-- The RLP form of the header of a block. -/
 def rawHeader (r : BlockRecord) : Except RpcError ByteArray :=
@@ -57,7 +57,7 @@ namespace ChainView
 
 /-- The error of a block or a transaction that the node does not hold. -/
 def unknown (what : String) : RpcError :=
-  resourceNotFound.toRpcError (some (.str s!"unknown {what}"))
+  resourceNotFound.toRpcError (some s!"unknown {what}")
 
 /-- A value of the block that a parameter names, or the error of an unknown block. -/
 def ofBlock {α : Type} (v : ChainView) (p : BlockParam) (f : BlockRecord → Except RpcError α) :

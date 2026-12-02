@@ -240,8 +240,7 @@ def test_call_gas_above_budget_left_with_validation() -> None:
     assert "result" in _gas_calls([100_000, left], validation=True)
     assert _gas_calls([100_000, left + 1], validation=True)["error"] == {
         "code": -38026,
-        "message": "Client adjustable limit exceeded",
-        "data": "gas budget exceeded",
+        "message": "Client adjustable limit exceeded: gas budget exceeded",
     }
 
 
@@ -280,8 +279,7 @@ def test_equal_times_message() -> None:
     assert text is not None
     assert json.loads(text)["error"] == {
         "code": -38021,
-        "message": "Block timestamp in sequence did not increase",
-        "data": "612 <= 612",
+        "message": "Block timestamp in sequence did not increase: 612 <= 612",
     }
 
 
@@ -292,7 +290,7 @@ LARGE_NONCES = [
     pytest.param(
         4,
         2**64,
-        {"code": -32602, "message": "Invalid params", "data": "transaction: nonce: too large"},
+        {"code": -32602, "message": "Invalid params: transaction: nonce: too large"},
         id="set-code-2^64",
     ),
     pytest.param(
@@ -300,8 +298,7 @@ LARGE_NONCES = [
         2**64 - 1,
         {
             "code": -32603,
-            "message": "Internal error",
-            "data": "the nonce 18446744073709551615 is at least 2^64 - 1",
+            "message": "Internal error: the nonce 18446744073709551615 is at least 2^64 - 1",
         },
         id="set-code-2^64-1",
     ),
@@ -310,8 +307,7 @@ LARGE_NONCES = [
         2**64,
         {
             "code": -32603,
-            "message": "Internal error",
-            "data": "the nonce 18446744073709551616 is at least 2^64 - 1",
+            "message": "Internal error: the nonce 18446744073709551616 is at least 2^64 - 1",
         },
         id="fee-market-2^64",
     ),

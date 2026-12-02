@@ -41,14 +41,16 @@ derive_py_laws BlockTag
 derive_py BlockParam
 derive_py_laws BlockParam
 
-/-- A JSON-RPC error reaches Python with its code without its sign.
-
-Its message is its data when the data is a string, and its own message otherwise. -/
+/-- A JSON-RPC error reaches Python with its code without its sign, and with its message. -/
 instance : ExportError RpcError where
   code e := e.code.natAbs.toUInt32
-  message e := match e.data with
-    | some (.str reason) => reason
-    | _ => e.message
+  message e := e.message
+
+/-- A rejection of a reader as Python sees it: the code of invalid parameters, the reason alone.
+
+These errors are no JSON-RPC answer, so their message is the reason, without the prefix. -/
+def readerRejection (reason : String) : RpcError :=
+  { RpcError.invalidParams reason with message := reason }
 
 /-- An error code crosses as whether it is negative, then its absolute value.
 
@@ -85,7 +87,7 @@ def readingOf {α : Type} [ToPy α] (schema : String) (value : PyValue)
     if containsBytes value then reject s!"{schema}: not a JSON value"
     else reader schema value.toJson
   -- A rejection has the code of invalid parameters, without its sign, and the reason as message.
-  toResult none ((reading.map toPy).mapError RpcError.invalidParams)
+  toResult none ((reading.map toPy).mapError readerRejection)
 
 /-- The value of a parameter under the schema of the given name, or why the schema rejects it. -/
 def readParamOf (args : String × PyValue) : Result PyValue :=
@@ -339,9 +341,9 @@ def serveExport (args : PyValue) : Result PyValue :=
 def encodeBlockAccessListOf (value : PyValue) : Result ByteArray := do
   let reading := if containsBytes value then reject "block access list: not a JSON value"
     else blockAccessListOfJson value.toJson
-  let bal ← toResult none (reading.mapError RpcError.invalidParams)
+  let bal ← toResult none (reading.mapError readerRejection)
   toResult none ((Serialization.Rlp.Codec.encode bal).mapError fun _ =>
-    internalError.toRpcError (some (.str "cannot encode block access list")))
+    internalError.toRpcError (some "cannot encode block access list"))
 
 /-- Encode a block access-list JSON value as its EIP-7928 RLP bytes.
 
@@ -362,7 +364,7 @@ def applyOverridesOf (args : ByteArray × PyValue) : Result ByteArray := do
   let state ← toResult none (State.Exports.ofInput input)
   let reading := if containsBytes value then reject "stateOverrides: not a JSON value"
     else stateOverrides value.toJson
-  let overrides ← toResult none (reading.mapError RpcError.invalidParams)
+  let overrides ← toResult none (reading.mapError readerRejection)
   State.Exports.rootOf (applyOverrides state overrides)
 
 /-- The state root after the account overrides of one block of `eth_simulateV1`.

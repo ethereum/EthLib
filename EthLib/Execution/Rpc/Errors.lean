@@ -158,8 +158,13 @@ Many methods that read blocks, transactions, receipts, logs or traces list it.
 No group holds it: the methods list it beside the codes of the groups. -/
 def prunedHistoryUnavailable : ErrorCode := ⟨4444, "Pruned history unavailable"⟩
 
-/-- The error object of a code, with its message and the given data. -/
-def ErrorCode.toRpcError (e : ErrorCode) (data : Option Lean.Json := none) : RpcError :=
-  { code := e.code, message := e.message, data }
+/-- The error object of a code, with no data, and its message followed by any `detail`.
+
+The data of an error is only that which the source declares, so the detail goes in the message. -/
+def ErrorCode.toRpcError (e : ErrorCode) (detail : Option String := none) : RpcError :=
+  -- The error groups: a server must not include data that the source does not declare.
+  --
+  -- Human-readable detail goes in the message.
+  { code := e.code, message := detail.elim e.message fun d => s!"{e.message}: {d}" }
 
 end EthLib.Execution.Rpc

@@ -277,7 +277,7 @@ def call (v : ChainView) (method : String) (params : List Json) : Except RpcErro
     | [] => .error (RpcError.invalidParams "missing parameter")
     | _ => .error (RpcError.invalidParams "the method takes two parameters")
   -- A method that the node does not serve has the error `-32601` of JSON-RPC 2.0.
-  | _ => .error (methodNotFound.toRpcError (some (.str method)))
+  | _ => .error (methodNotFound.toRpcError (some method))
 
 /-- The response of the view to a request. -/
 def answer (v : ChainView) (r : Request) : Response :=
@@ -325,7 +325,7 @@ def serve (v : ChainView) (request : Except String Json) : Option Json :=
   match request with
   -- A text that is not JSON has the error `-32700`.
   | .error reason => some <| responseJson
-      { id := .null, outcome := .error (parseError.toRpcError (some (.str reason))) }
+      { id := .null, outcome := .error (parseError.toRpcError (some reason)) }
   | .ok (.arr items) =>
     -- An empty batch is an invalid request.
     if items.isEmpty then

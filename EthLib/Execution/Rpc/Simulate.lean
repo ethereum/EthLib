@@ -308,10 +308,10 @@ def checkOrder (blockTime number time : Nat) : List PlannedBlock → Except RpcE
   | b :: bs => do
     -- The number increases, else code -38020.
     ensure (number < b.number)
-      (blockNumberOrder.toRpcError (some (.str s!"{b.number} <= {number}")))
+      (blockNumberOrder.toRpcError (some s!"{b.number} <= {number}"))
     -- The time is past that of the block before, the last gap block if any, else code -38021.
     let before := time + blockTime * b.gap
-    ensure (before < b.time) (blockTimeOrder.toRpcError (some (.str s!"{b.time} <= {before}")))
+    ensure (before < b.time) (blockTimeOrder.toRpcError (some s!"{b.time} <= {before}"))
     checkOrder blockTime b.number b.time bs
 
 /-! ## The overrides of the state -/
@@ -367,7 +367,7 @@ def checkMoves (fork : Fork) (overrides : List (Address × AccountOverride)) :
   (precompileMoves overrides).forM fun (a, b) => do
     -- Only a precompile of the fork moves, else code -32000, as the fixtures show.
     ensure (a ∈ precompileAddresses fork)
-      (invalidInput.toRpcError (some (.str s!"account {hexString a.toList} is not a precompile")))
+      (invalidInput.toRpcError (some s!"account {hexString a.toList} is not a precompile"))
     -- And not to its own address, else code -38022.
     ensure (a ≠ b) movePrecompileToItself.toRpcError
 
@@ -386,7 +386,7 @@ It checks the base block, the limit and the order, then the fork and the moves o
 def ChainView.planSimulate (v : ChainView) (payload : SimulatePayload) (p : BlockParam)
     (choices : SimulateChoices) : Except RpcError SimulatePlan := do
   -- The base block of the request, else code -32000, as the fixtures show.
-  let some base ← v.resolve p | throw (invalidInput.toRpcError (some (.str "header not found")))
+  let some base ← v.resolve p | throw (invalidInput.toRpcError (some "header not found"))
   let number := base.block.header.number
   let time := base.block.header.timestamp.toNat
   let blocks := planBlocks choices.blockTime number time payload.blockStateCalls
@@ -394,7 +394,7 @@ def ChainView.planSimulate (v : ChainView) (payload : SimulatePayload) (p : Bloc
   --
   -- EthLib's choice: gap blocks count, which the notes leave open.
   ensure (PlannedBlock.count blocks ≤ choices.maxBlocks)
-    (clientLimitExceeded.toRpcError (some (.str "too many blocks")))
+    (clientLimitExceeded.toRpcError (some "too many blocks"))
   -- Numbers and times that strictly increase, else code -38020 or -38021.
   checkOrder choices.blockTime number time blocks
   let blocks ← blocks.mapM fun b => do
