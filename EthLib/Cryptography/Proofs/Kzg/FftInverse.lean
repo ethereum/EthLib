@@ -131,20 +131,6 @@ theorem getElem!_fftHalve (xs : Array Fr) (start i : Nat)
   rw [getElem!_pos (fftHalve xs start) i (by rw [size_fftHalve]; exact h),
       getElem_fftHalve]
 
-/-! ## `Fr` algebra bridges
-
-These bridges restate the Mathlib rewrite lemmas on `Fr`.
-
-The DFT proof rewrites with them. -/
-
-private theorem fr_one_pow (n : Nat) : (1 : Fr) ^ n = 1 := one_pow n
-private theorem fr_mul_one (a : Fr) : a * 1 = a := mul_one a
-private theorem fr_mul_neg (a b : Fr) : a * -b = -(a * b) := mul_neg a b
-private theorem fr_mul_pow (a b : Fr) (n : Nat) : (a * b) ^ n = a ^ n * b ^ n :=
-  mul_pow a b n
-private theorem fr_mul_right_comm (a b c : Fr) : a * b * c = a * c * b :=
-  mul_right_comm a b c
-
 /-! ## The forward transform computes the DFT
 
 Take `roots[i] = ω ^ i` for a primitive `2 ^ k`-th root `ω`.
@@ -170,7 +156,7 @@ theorem getElem!_fftFieldAux_dft {k : Nat} {ω : Fr}
     rw [fftFieldAux, ite_eq_left (by omega : vals.size ≤ 1)]
     have hj0 : j = 0 := by omega
     subst hj0
-    rw [Finset.sum_range_one, Nat.zero_mul, pow_zero, fr_mul_one]
+    rw [Finset.sum_range_one, Nat.zero_mul, pow_zero, mul_one]
   | succ k ih =>
     have hpk : 0 < 2 ^ k := Nat.two_pow_pos k
     have h2 : 2 ^ (k + 1) = 2 * 2 ^ k := by rw [pow_succ]; ring
@@ -230,7 +216,7 @@ theorem getElem!_fftFieldAux_dft {k : Nat} {ω : Fr}
             = ∑ i ∈ Finset.range (2 ^ k), vals[2 * i]! * ω ^ (2 * i * q) :=
         Finset.sum_congr rfl (fun i hi => by
           rw [show 2 * i * j = 2 * i * q + 2 ^ (k + 1) * i by rw [hjq, h2]; ring,
-              pow_add, pow_mul ω (2 ^ (k + 1)) i, hpow1, fr_one_pow, fr_mul_one])
+              pow_add, pow_mul ω (2 ^ (k + 1)) i, hpow1, one_pow, mul_one])
       have hOdd :
           (∑ i ∈ Finset.range (2 ^ k), vals[2 * i + 1]! * ω ^ ((2 * i + 1) * j))
             = (∑ i ∈ Finset.range (2 ^ k), vals[2 * i + 1]! * ω ^ (2 * i * q))
@@ -240,9 +226,9 @@ theorem getElem!_fftFieldAux_dft {k : Nat} {ω : Fr}
         rw [show (2 * i + 1) * j = 2 * i * q + q + 2 ^ (k + 1) * i + 2 ^ k by
               rw [hjq, h2]; ring,
             pow_add, hneg, pow_add, pow_mul ω (2 ^ (k + 1)) i, hpow1,
-            fr_one_pow, fr_mul_one, pow_add, fr_mul_neg, fr_mul_one,
-            ← fr_mul_neg, ← Bls.Fr.mul_assoc]
-      rw [hl q hq2, hr q hq2, hroots q (by rw [h2]; omega), hEven, hOdd, fr_mul_neg]
+            one_pow, mul_one, pow_add, mul_neg, mul_one,
+            ← mul_neg, ← Bls.Fr.mul_assoc]
+      rw [hl q hq2, hr q hq2, hroots q (by rw [h2]; omega), hEven, hOdd, mul_neg]
       abel
 
 /-! ## The inverse transform inverts the forward transform
@@ -293,7 +279,7 @@ private theorem sum_pow_orthogonal_fr {k : Nat} {ω : Fr}
   rw [show (∑ j ∈ Finset.range (2 ^ k), ω ^ (a * j) * (ω⁻¹) ^ (b * j))
         = ∑ j ∈ Finset.range (2 ^ k), (ω ^ a * (ω⁻¹) ^ b) ^ j from
       Finset.sum_congr rfl (fun j _ => by
-        rw [fr_mul_pow, ← pow_mul, ← pow_mul])]
+        rw [mul_pow, ← pow_mul, ← pow_mul])]
   exact sum_pow_orthogonal hω ha hb
 
 /-- **FFT round-trip.**
@@ -374,7 +360,7 @@ theorem fftField_fftField_inv {k : Nat} {ω : Fr}
         Bls.Fr.mul_assoc,
         show ((2 ^ k : Nat) : Fr) * ((2 ^ k : Nat) : Fr)⁻¹ = 1 from
           mul_inv_cancel₀ hn0]
-    exact fr_mul_one _
+    exact mul_one _
 
 /-- **FFT round-trip, the other order.**
 
@@ -454,7 +440,7 @@ theorem fftField_inv_fftField {k : Nat} {ω : Fr}
               (∑ i ∈ Finset.range (2 ^ k), vals[i]! * (ω⁻¹) ^ (i * j)) * ω ^ (j * m))
               * (Fr.ofNat vals.size).inverse := by
       rw [Finset.sum_mul]
-      exact Finset.sum_congr rfl (fun j _ => fr_mul_right_comm _ _ _)
+      exact Finset.sum_congr rfl (fun j _ => mul_right_comm _ _ _)
     rw [hrw, hcollapse]
     -- (vals[m]! * n) * n⁻¹ = vals[m]!
     rw [show (Fr.ofNat vals.size).inverse = ((2 ^ k : Nat) : Fr)⁻¹ from by
@@ -462,6 +448,6 @@ theorem fftField_inv_fftField {k : Nat} {ω : Fr}
         Bls.Fr.mul_assoc,
         show ((2 ^ k : Nat) : Fr) * ((2 ^ k : Nat) : Fr)⁻¹ = 1 from
           mul_inv_cancel₀ hn0]
-    exact fr_mul_one _
+    exact mul_one _
 
 end EthLib.Cryptography.Kzg

@@ -32,9 +32,6 @@ open EthLib.Cryptography.Kzg.Constants
 open EthLib.Cryptography.Kzg.BitReversal
 open scoped EthLib.Cryptography.Bls.Fr
 
-private theorem fr_one_mul (a : Fr) : 1 * a = a := one_mul a
-private theorem fr_inv_mul_cancel {a : Fr} (ha : a ≠ 0) : a⁻¹ * a = 1 := inv_mul_cancel₀ ha
-
 /-- Bit `t` of `a * 2^k + b` comes from `b` below `k` and from `a` above it when `b < 2^k`. -/
 private theorem testBit_mul_two_pow_add {a b k : Nat} (hb : b < 2 ^ k) (t : Nat) :
     (a * 2 ^ k + b).testBit t = if t < k then b.testBit t else a.testBit (t - k) := by
@@ -218,7 +215,7 @@ theorem interpolateCosetEvals_spec_of_ne_zero {h : Fr} {evals : CosetEvals}
   rw [evalPolyAt_shiftVals, Bls.Fr.inverse_eq_inv]
   have hcancel : h⁻¹ * (h * domainRoot FIELD_ELEMENTS_PER_CELL ^ reverseBits j FIELD_ELEMENTS_PER_CELL) =
       domainRoot FIELD_ELEMENTS_PER_CELL ^ reverseBits j FIELD_ELEMENTS_PER_CELL := by
-    rw [← Bls.Fr.mul_assoc, fr_inv_mul_cancel hh, fr_one_mul]
+    rw [← Bls.Fr.mul_assoc, inv_mul_cancel₀ hh, one_mul]
   rw [hcancel]
   -- Evaluate coeffJ via the forward FFT, then cancel IFFT followed by FFT.
   have hrev_lt : reverseBits j FIELD_ELEMENTS_PER_CELL < FIELD_ELEMENTS_PER_CELL :=

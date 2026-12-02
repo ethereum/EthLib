@@ -21,8 +21,6 @@ open EthLib.Cryptography.Bls (Fr)
 open EthLib.Cryptography.Kzg.Constants
 open scoped EthLib.Cryptography.Bls.Fr
 
-private theorem fr_mul_pow (a b : Fr) (n : Nat) : (a * b) ^ n = a ^ n * b ^ n := mul_pow a b n
-
 /-- Coefficient evaluation is the finite sum defining the discrete Fourier transform. -/
 theorem evalCoeffPolyAux_eq_sum (p : PolynomialCoeff) (x : Fr) (n : Nat) :
     evalCoeffPolyAux p x n = ∑ i ∈ Finset.range n, p[i]! * x ^ i := by
@@ -55,7 +53,7 @@ theorem evalPolyAt_shiftVals (vals : Array Fr) (factor x : Fr) :
   intro i hi
   have hi' : i < vals.size := Finset.mem_range.mp hi
   rw [getElem!_pos (shiftVals vals factor) i (by simpa using hi'), getElem_shiftVals,
-    ← getElem!_pos vals i hi', Bls.Fr.powNat_eq_pow, fr_mul_pow, Bls.Fr.mul_assoc]
+    ← getElem!_pos vals i hi', Bls.Fr.powNat_eq_pow, mul_pow, Bls.Fr.mul_assoc]
 
 /-- Forward coset FFT entries evaluate the polynomial at the shifted roots. -/
 theorem getElem!_cosetFftField_eval {k : Nat} {ω : Fr}

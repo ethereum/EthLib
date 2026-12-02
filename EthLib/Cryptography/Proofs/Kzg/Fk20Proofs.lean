@@ -39,23 +39,6 @@ open EthLib.Cryptography.Kzg.Constants
 open EthLib.Cryptography.Kzg.BitReversal
 open scoped EthLib.Cryptography.Bls.Fr
 
-private theorem fr_mul_pow (a b : Fr) (n : Nat) : (a * b) ^ n = a ^ n * b ^ n := mul_pow a b n
-private theorem fr_one_pow (n : Nat) : (1 : Fr) ^ n = 1 := one_pow n
-private theorem fr_mul_one (a : Fr) : a * 1 = a := mul_one a
-private theorem fr_one_mul (a : Fr) : 1 * a = a := one_mul a
-private theorem fr_zero_mul (a : Fr) : (0 : Fr) * a = 0 := zero_mul a
-private theorem fr_mul_zero (a : Fr) : a * (0 : Fr) = 0 := mul_zero a
-private theorem fr_add_zero (a : Fr) : a + (0 : Fr) = a := add_zero a
-private theorem fr_zero_add (a : Fr) : (0 : Fr) + a = a := zero_add a
-private theorem fr_sub_mul (a b c : Fr) : (a - b) * c = a * c - b * c := sub_mul a b c
-private theorem fr_sub_self (a : Fr) : a - a = 0 := sub_self a
-private theorem fr_sub_zero (a : Fr) : a - 0 = a := sub_zero a
-private theorem fr_zero_sub (a : Fr) : 0 - a = -a := zero_sub a
-private theorem fr_add_sub_cancel_right (a b : Fr) : a + b - b = a := add_sub_cancel_right a b
-private theorem fr_add_sub_cancel_left (a b : Fr) : a + b - a = b := add_sub_cancel_left a b
-private theorem fr_sub_cancel_top (s₁ s₂ top : Fr) : s₁ - s₂ = (s₁ + top) - (s₂ + top) :=
-  (add_sub_add_right_eq_sub s₁ s₂ top).symm
-
 /-! ## Canonical compression of equal `G1` curve points -/
 
 /-- Valid points of `G1` with the same group element compress to the same 48 bytes.
@@ -175,9 +158,9 @@ theorem evalPolyAt_binomialVanishing {n : Nat} (hn : 0 < n) (c x : Fr) :
     rw [Finset.mem_range] at hk
     rw [getElem!_binomialVanishing (m + 1) c (k + 1) (by omega),
       ite_eq_right (by omega), ite_eq_right (by omega)]
-    exact fr_zero_mul _
-  rw [hmid, fr_zero_add, pow_zero, fr_mul_one,
-    show (Fr.one : Fr) = 1 from rfl, fr_one_mul]
+    exact zero_mul _
+  rw [hmid, zero_add, pow_zero, mul_one,
+    show (Fr.one : Fr) = 1 from rfl, one_mul]
   exact (add_comm (-c) (x ^ (m + 1))).trans (sub_eq_add_neg (x ^ (m + 1)) c).symm
 
 /-- The 64-th power of the shift of cell `k` is root `rev_7(k)` of the 128-th roots of unity. -/
@@ -234,18 +217,18 @@ private theorem monic_poly_eq_of_roots {z b xs : Array Fr} {n : Nat}
       rw [← Finset.sum_sub_distrib]
       refine Finset.sum_congr rfl fun j hj => ?_
       rw [Finset.mem_range] at hj
-      rw [hdiff_get j hj, fr_sub_mul]
+      rw [hdiff_get j hj, sub_mul]
     rw [hsub_sum]
-    exact fr_sub_cancel_top _ _ _
+    exact (add_sub_add_right_eq_sub _ _ _).symm
   let zeroN : PolynomialCoeff := Array.replicate xs.size 0
   have hzN_sz : zeroN.size = xs.size := Array.size_replicate
   have hzero_poly : diff = zeroN := by
     refine polynomialCoeff_eq_of_eval_eq_on (hdiff_sz.trans hxs.symm) hzN_sz hdistinct fun k hk => ?_
-    rw [hsplit, hz_root k hk, hb_root k hk, fr_sub_zero,
+    rw [hsplit, hz_root k hk, hb_root k hk, sub_zero,
       evalPolyAt, evalCoeffPoly, hzN_sz, evalCoeffPolyAux_eq_sum]
     refine (Finset.sum_eq_zero fun j hj => ?_).symm
     rw [Finset.mem_range] at hj
-    rw [getElem!_pos zeroN j (hzN_sz ▸ hj), Array.getElem_replicate, fr_zero_mul]
+    rw [getElem!_pos zeroN j (hzN_sz ▸ hj), Array.getElem_replicate, zero_mul]
   apply Array.ext (hz_sz.trans hb_sz.symm)
   intro i hi1 hi2
   rw [← getElem!_pos z i hi1, ← getElem!_pos b i hi2]
@@ -292,12 +275,12 @@ theorem vanishingPolynomialcoeff_cosetForCell
     exact vanishingPolynomialcoeff_eval_root hz hmem
   · have hk64 : k < FIELD_ELEMENTS_PER_CELL := hcsz ▸ hk
     rw [evalPolyAt_binomialVanishing (by decide : 0 < FIELD_ELEMENTS_PER_CELL),
-      getElem!_cosetForCell_eq_shift_mul_root hcoset k hk64, fr_mul_pow]
+      getElem!_cosetForCell_eq_shift_mul_root hcoset k hk64, mul_pow]
     have hroot : (domainRoot FIELD_ELEMENTS_PER_CELL ^ reverseBits k FIELD_ELEMENTS_PER_CELL) ^
         FIELD_ELEMENTS_PER_CELL = 1 := by
-      rw [← pow_mul, Nat.mul_comm, pow_mul, hprim64, fr_one_pow]
-    rw [hroot, fr_mul_one]
-    exact fr_sub_self _
+      rw [← pow_mul, Nat.mul_comm, pow_mul, hprim64, one_pow]
+    rw [hroot, mul_one]
+    exact sub_self _
 
 /-! ## Toeplitz quotient formula for division by `X^n - c`
 
@@ -381,14 +364,14 @@ private theorem coeff_toeplitzQuotient_mul_binomial (f : PolynomialCoeff) {n : N
         by_cases hk0 : k = 0
         · subst hk0
           rw [ite_eq_left rfl, ite_eq_right (Nat.ne_of_lt hn), ite_eq_left rfl]
-          exact (fr_zero_sub c).symm
+          exact (zero_sub c).symm
         · rw [ite_eq_right hk0, ite_eq_right hk0]
           by_cases hkn : k = n
-          · subst hkn; rw [ite_eq_left rfl, ite_eq_left rfl]; exact (fr_sub_zero 1).symm
-          · rw [ite_eq_right hkn, ite_eq_right hkn]; exact (fr_sub_zero 0).symm
+          · subst hkn; rw [ite_eq_left rfl, ite_eq_left rfl]; exact (sub_zero 1).symm
+          · rw [ite_eq_right hkn, ite_eq_right hkn]; exact (sub_zero 0).symm
       · rw [getElem!_neg _ k (by rw [size_binomialVanishing]; exact hk),
           ite_eq_right (by omega : ¬ k = n), ite_eq_right (by omega : ¬ k = 0)]
-        exact (fr_sub_zero 0).symm
+        exact (sub_zero 0).symm
     rw [hbin_poly]
     -- Check coefficient by coefficient for every degree `j`.
     apply AddMonoidAlgebra.ext
@@ -405,13 +388,13 @@ private theorem coeff_toeplitzQuotient_mul_binomial (f : PolynomialCoeff) {n : N
       have hrem : remArr[j]'(by simp [remArr, hj]) = f[j]! + c * q[j]! := Array.getElem_ofFn _
       rw [hrem, show (coefficientPolynomial q).coeff j = q[j]! from coeff_coefficientPolynomial q j]
       refine ((sub_add_eq_add_sub (0 : Fr) (c * q[j]!) (f[j]! + c * q[j]!)).trans ?_).symm
-      rw [fr_zero_add, fr_add_sub_cancel_right]
+      rw [zero_add, add_sub_cancel_right]
     · -- At or above `n`, `remArr[j]! = 0` and `q[j - n]! - c * q[j]!` telescopes to `f[j]!`.
       have hge : n ≤ j := Nat.le_of_not_gt hj
       rw [ite_eq_left hge, coeff_coefficientPolynomial q,
         getElem!_neg remArr j (by simp [remArr]; omega)]
       change f[j]! = q[j - n]! - c * q[j]! + 0
-      rw [fr_add_zero]
+      rw [add_zero]
       by_cases hjf : j < f.size
       · -- `j - n < f.size - n`, so `q[j - n]!` is in bounds.
         have hjn : j - n < f.size - n := by omega
@@ -420,7 +403,7 @@ private theorem coeff_toeplitzQuotient_mul_binomial (f : PolynomialCoeff) {n : N
           shift_lt_shifts hn (t := j - n) (e := 0) (by omega)
         obtain ⟨m, hm⟩ : ∃ m, (f.size + n - 1) / n - 1 = m + 1 :=
           ⟨(f.size + n - 1) / n - 1 - 1, by omega⟩
-        rw [hm, Finset.sum_range_succ', pow_zero, fr_one_mul,
+        rw [hm, Finset.sum_range_succ', pow_zero, one_mul,
           show j - n + n * (0 + 1) = j by omega, ite_eq_left hjf]
         by_cases hj2 : j < f.size - n
         · -- Both `q[j - n]!` and `q[j]!` are in bounds, and the `e = m` term of `q[j]!` vanishes.
@@ -430,7 +413,7 @@ private theorem coeff_toeplitzQuotient_mul_binomial (f : PolynomialCoeff) {n : N
             have hlt_s : m + 1 < (f.size + n - 1) / n - 1 :=
               shift_lt_shifts hn (t := j - n) (e := m + 1) (by rw [Nat.mul_succ]; omega)
             exact Nat.lt_irrefl (m + 1) (hm ▸ hlt_s)
-          rw [ite_eq_right htop_oob, fr_add_zero, Finset.mul_sum]
+          rw [ite_eq_right htop_oob, add_zero, Finset.mul_sum]
           have hmatch :
               (∑ k ∈ Finset.range m,
                 if j - n + n * (k + 1 + 1) < f.size then
@@ -446,13 +429,13 @@ private theorem coeff_toeplitzQuotient_mul_binomial (f : PolynomialCoeff) {n : N
             by_cases hk_in : j + n * (k + 1) < f.size
             · rw [ite_eq_left hk_in, ite_eq_left hk_in, pow_succ,
                 Bls.Fr.mul_comm (c ^ k) c, Bls.Fr.mul_assoc]
-            · rw [ite_eq_right hk_in, ite_eq_right hk_in, fr_mul_zero]
+            · rw [ite_eq_right hk_in, ite_eq_right hk_in, mul_zero]
           rw [hmatch]
-          exact (fr_add_sub_cancel_left _ (f[j]!)).symm
+          exact (add_sub_cancel_left _ (f[j]!)).symm
         · -- Here `q[j]! = 0` and every shifted term `k + 1` in `q[j - n]!` is out of range.
           rw [getElem!_neg q j (by rw [size_toeplitzQuotient]; exact hj2)]
           change f[j]! = _ - c * 0
-          rw [fr_mul_zero, fr_sub_zero]
+          rw [mul_zero, sub_zero]
           have htail :
               (∑ k ∈ Finset.range m,
                 if j - n + n * (k + 1 + 1) < f.size then
@@ -466,13 +449,13 @@ private theorem coeff_toeplitzQuotient_mul_binomial (f : PolynomialCoeff) {n : N
                   _ ≤ n * (k + 1 + 1) := Nat.mul_le_mul_left n this
               omega
             rw [ite_eq_right hidx]
-          rw [htail, fr_zero_add]
+          rw [htail, zero_add]
       · -- Above `f.size`, all three entries `f[j]!`, `q[j - n]!`, and `q[j]!` are zero.
         rw [getElem!_neg f j hjf,
           getElem!_neg q (j - n) (by rw [size_toeplitzQuotient]; omega),
           getElem!_neg q j (by rw [size_toeplitzQuotient]; omega)]
         change (0 : Fr) = 0 - c * 0
-        rw [fr_mul_zero, fr_sub_zero]
+        rw [mul_zero, sub_zero]
 
 /-- Exact size of `dividePolynomialcoeff a b` when `b` has a nonzero leading coefficient. -/
 private theorem size_dividePolynomialcoeff {a b q : PolynomialCoeff}
