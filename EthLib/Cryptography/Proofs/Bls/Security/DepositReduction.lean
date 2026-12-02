@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Bls.Security.DepositGame
-public import EthLib.Cryptography.Proofs.Bls.Security.PopBound
+public import EthLib.Cryptography.Proofs.Bls.Security.PopWins
 import VCVio.OracleComp.SimSemantics.StateT.StateSeparating
 
 /-!
@@ -88,23 +88,6 @@ section FieldReduction
 variable {F : Type} [Field F] [SampleableType F] [Module F G₁] [Module F G₂]
 
 /-! ## Basic properties of the deposit-signature game -/
-
-omit [DecidableEq M] [Field F] [SampleableType F] [AddCommGroup G₁] [Module F G₁]
-  [AddCommGroup G₂] [Module F G₂] in
-/-- Mapping table values preserves lookup indices and applies the map to the stored value. -/
-theorem lookup_map_snd {α β γ : Type} [DecidableEq α] (f : α × β → γ)
-    (x : α) (l : List (α × β)) :
-    lookup x (l.map fun e => (e.1, f e)) = (lookup x l).map fun p => (p.1, f (x, p.2)) := by
-  induction l with
-  | nil => rfl
-  | cons e rest ih =>
-    obtain ⟨y, v⟩ := e
-    simp only [List.map_cons, lookup] at ih ⊢
-    by_cases hy : y = x
-    · subst hy
-      simp
-    · simp only [hy, ↓reduceIte, ih, Option.map_map]
-      rfl
 
 /-- The scalar of a deposit pair in the deposit table, or 0 when the pair was never hashed. -/
 def depScalar (p : G₁ × D) (st : State F G₁ D M) : F :=

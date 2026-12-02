@@ -12,6 +12,8 @@ A key whose hash has the scalar 0 hashes to 0, so its proof 0 verifies for any s
 The reduction for aggregates needs every key other than the honest one to have a nonzero scalar.
 
 The module also bounds the message table, and the hash calls of a run after the honest key hash.
+
+It also bounds the chance that appending a uniform scalar creates a zero entry.
 -/
 
 @[expose] public section
@@ -51,7 +53,7 @@ theorem prEvent_bind_append_uniform_zero_le {α F β : Type} [Zero F] [Sampleabl
       exact hzero.trans (by simp)
   exact hsub.trans (SampleableType.prEvent_uniformSample_eq_singleton_natCard 0).le
 
-/-- Mapping a uniform scalar to append an entry hits a zero-only predicate at most `1 / |F|`. -/
+/-- The same bound when the appended entry is a pure function of the uniform scalar. -/
 theorem prEvent_map_append_uniform_zero_le {α F β : Type} [Zero F] [SampleableType F]
     {table : List (α × F)} {P : α × F → Prop}
     (hno : ¬∃ e ∈ table, P e) {x : α} (hP : ∀ u, P (x, u) → u = 0)

@@ -1,14 +1,16 @@
 module
 
 public import EthLib.Cryptography.Proofs.Bls.Security.DepositReduction
-import VCVio.OracleComp.SimSemantics.StateT.StateSeparating
+public import EthLib.Cryptography.Proofs.Bls.Security.PopBound
 
 /-!
 # Proofs: BLS aggregates registered by deposits are unforgeable, from co-CDH
 
-A deposit-signature forger reduces to a proof-of-possession forger by scaling each key hash.
+A deposit-signature forger wins about as often as its proof-of-possession reduction.
 
-The coupling adds an unused key table, bounds zero-scalar bad events, and yields a linear bound.
+Each new scalar is 0 with probability `1 / |F|`; the zero scalars cost at most `(2 * qD + 1) / |F|`.
+
+Combining with the proof-of-possession bound gives a linear bound in the deposit hash calls.
 -/
 
 @[expose] public section

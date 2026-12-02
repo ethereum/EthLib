@@ -62,6 +62,22 @@ theorem lookup_append_of_some {x : M} {v : ℕ × F} :
       rw [lookup_append_of_some r hw]
       rfl
 
+omit [DecidableEq M] in
+/-- Mapping table values preserves lookup indices and applies the map to the stored value. -/
+theorem lookup_map_snd {α β γ : Type} [DecidableEq α] (f : α × β → γ)
+    (x : α) (l : List (α × β)) :
+    lookup x (l.map fun e => (e.1, f e)) = (lookup x l).map fun p => (p.1, f (x, p.2)) := by
+  induction l with
+  | nil => rfl
+  | cons e rest ih =>
+    obtain ⟨y, v⟩ := e
+    simp only [List.map_cons, lookup] at ih ⊢
+    by_cases hy : y = x
+    · subst hy
+      simp
+    · simp only [hy, ↓reduceIte, ih, Option.map_map]
+      rfl
+
 variable [CommRing F]
 
 /-- The table with the scalar at position `j` lowered by `c`. -/

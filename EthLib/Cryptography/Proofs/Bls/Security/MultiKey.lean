@@ -283,7 +283,7 @@ theorem prEvent_update_uniform (i : Fin n) (h : (Fin n → F) → ProbComp Prop)
     _ = _ := e.trans (SampleableType.evalDist_uniformSample_prod_bind_fst h)
 
 omit [DecidableEq M] [CommRing F] in
-/-- A multi-key event that always witnesses some key `i` occurs at most `n` times the guess's.
+/-- An event that always witnesses some key occurs at most `n` times as often as in the guess.
 
 The guessed one-key run draws `i` and other keys `b`, then projects the `n`-key run. -/
 theorem prEvent_multi_le_mul_guess {Y Z : Type}
@@ -324,8 +324,7 @@ theorem prEvent_multi_le_mul_guess {Y Z : Type}
   simpa only [Function.update_self] using hy
 
 omit [DecidableEq M] [CommRing F] in
-/-- Any property of every projected `n`-key run also holds on every run of the guessed one-key game.
--/
+/-- A property of every projected `n`-key run holds on every run of the guessed one-key game. -/
 theorem forall_mem_support_of_guess {Y Z : Type}
     (multiRunAt : (Fin n → F) → ProbComp Y) (oneRunAt : F → ProbComp Z)
     (proj : Fin n → Y → Z)
