@@ -105,6 +105,17 @@ theorem processBlsToExecutionChange_ok {state after : BeaconState preset fork}
   exact ⟨⟨validator, domain, signingRoot, after, found, blsPrefix, keyHash, domainOk, rootOk,
     signature, set⟩, rfl⟩
 
+/-- Given a run, a change of BLS credentials succeeds and returns its result. -/
+theorem processBlsToExecutionChange_eq_result {state : BeaconState preset fork}
+    {signed : SignedBLSToExecutionChange}
+    (run : BlsToExecutionChangeRun config checks state signed) :
+    processBlsToExecutionChange config checks state signed = .ok run.result := by
+  unfold processBlsToExecutionChange
+  -- Each bind and check of the change reads its value or its fact from the run.
+  simp only [liftAccessor_ok.mpr run.validatorOk, run.blsPrefix, run.keyCommitted,
+    liftSsz_ok.mpr run.domainOk, liftSsz_ok.mpr run.signingRootOk, run.verified,
+    liftAccessor_ok.mpr run.nextOk, implies_true, ensure, ↓reduceIte, bind, Except.bind]
+
 /-- After a change of BLS credentials, the validator has an execution address. -/
 theorem processBlsToExecutionChange_credentials {state after : BeaconState preset fork}
     {signed : SignedBLSToExecutionChange}

@@ -539,6 +539,15 @@ theorem computeConsolidationEpochAndUpdateChurn_steps {config : Config}
     rfl⟩ := computed
   exact ⟨⟨firstEpoch, firstEpochOk, perEpochChurn, perEpochChurnOk, epoch, left, placed⟩, rfl⟩
 
+/-- From Electra: given a run through its queue, a consolidation succeeds and returns its result. -/
+theorem computeConsolidationEpochAndUpdateChurn_eq_result {config : Config}
+    {state : BeaconState preset fork} {electra : .pectra ≤ fork} {consolidationBalance : Gwei}
+    (run : ConsolidationChurnRun config state electra consolidationBalance) :
+    computeConsolidationEpochAndUpdateChurn config state electra consolidationBalance =
+      .ok run.result := by
+  simp only [computeConsolidationEpochAndUpdateChurn, liftArith, Except.mapError,
+    run.firstEpochOk, run.perEpochChurnOk, run.placed, bind, Except.bind, pure, Except.pure]
+
 /-- The churn update of an exit records its epoch as the earliest open one. -/
 theorem computeExitEpochAndUpdateChurn_earliest {config : Config}
     {state after : BeaconState preset fork} {electra : .pectra ≤ fork} {exitBalance : Gwei}

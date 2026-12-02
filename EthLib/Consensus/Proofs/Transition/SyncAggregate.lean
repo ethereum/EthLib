@@ -184,6 +184,17 @@ theorem applySyncReward_ok_of_signed {reward proposerReward : Gwei}
   obtain ⟨raised, raisedOk, proposerIndex, proposerIndexOk, paidOk⟩ := computed
   exact ⟨⟨raised, proposerIndex, after, raisedOk, proposerIndexOk, paidOk⟩, rfl⟩
 
+/-- Given a run, the sync reward step of a member that signed succeeds and returns its result. -/
+theorem applySyncReward_eq_result_of_signed {reward proposerReward : Gwei}
+    {proposer : Except AccessorError ValidatorIndex} {member : ValidatorIndex × Bool}
+    (signed : member.2 = true)
+    (run : SignedSyncRewardRun reward proposerReward proposer state member.1) :
+    applySyncReward reward proposerReward proposer state member = .ok run.result := by
+  unfold applySyncReward
+  -- Each bind of the signed branch reads its value from the fact of the run.
+  simp only [signed, ↓reduceIte, liftAccessor_ok.mpr run.raisedOk,
+    liftAccessor_ok.mpr run.proposerIndexOk, liftAccessor_ok.mpr run.paidOk, bind, Except.bind]
+
 /-- The sync reward step of a member that did not sign lowers its balance by the reward, down to 0.
 
 It succeeds exactly when that lowering does, with the same state. -/
