@@ -1028,25 +1028,8 @@ private theorem source_rounding_of_resources
         positive numeric gap aBound fun i member pos => by
           obtain ⟨e, eMem, ePos⟩ := positiveEvent i member pos
           exact paidCover e eMem (UInt64.ofNat i) ePos
-      have budgetEq : partialSweepBudget (config := config) x high =
-          (x.state.pendingPartialWithdrawals electra).data.toList.countP (fun w =>
-            decide (w.withdrawableEpoch.toNat ≤ horizonEnd x high) &&
-              decide (w.withdrawableEpoch.toNat <
-                max ((getCurrentEpoch x.state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat)
-                  (x.state.earliestExitEpoch electra).toNat +
-                config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)) +
-          if max ((getCurrentEpoch x.state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat)
-              (x.state.earliestExitEpoch electra).toNat +
-            config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤ horizonEnd x high then
-            (horizonEnd x high + 1 -
-              (max ((getCurrentEpoch x.state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat)
-                (x.state.earliestExitEpoch electra).toNat +
-              config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)) *
-              preset.SLOTS_PER_EPOCH.toNat *
-              preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat
-          else 0 := by
-        simp [partialSweepBudget, exitQueueStart, electra]
-      rw [budgetEq]
+      unfold partialSweepBudget
+      simp only [electra, ↓reduceDIte]
       exact countSweep.trans (Nat.add_le_add_left paidCard _)
     · have countSweep := carrier_sweep_count_le carrier a p preset.downwardBand _ ∅
         positive numeric gap aBound fun i member pos => by

@@ -6848,21 +6848,7 @@ private theorem DepartureQueueTrace.earliest_le {earliest epoch : Epoch} {availa
     · exact DepartureQueueCall.epoch_mono c
     · exact Nat.le_trans (DepartureQueueCall.epoch_mono call) (ih c later)
 
-/-- From Electra, one pending-partial pass outputs at most one sweep of withdrawals. -/
-private theorem partials_size_le_sweep {f : Fork} {s : BeaconState preset f} {electra : .pectra ≤ f}
-    {start next : WithdrawalIndex} {prior partials : Array Withdrawal} {count : Nat}
-    (computed : getPendingPartialWithdrawals s electra start prior = .ok (partials, next, count)) :
-    partials.size ≤ preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat := by
-  unfold getPendingPartialWithdrawals at computed
-  simp only [bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨room, _, _, fits, loopOk⟩ := computed
-  have run := (getPendingPartialWithdrawals_loop_run _ _ _ _ (loopRun_start fits) loopOk).1
-  have cap := Nat.min_le_left
-    (prior.size + preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat) room.toNat
-  dsimp only at run
-  omega
-
-/-- The block steps of a run whose starting epoch is at or after a cutoff. -/
+/-- The number of block steps of a run whose starting epoch is at or after a cutoff. -/
 private def blocksFrom (cutoff : Nat) {x : ForkedBeaconState preset} :
     {y : ForkedBeaconState preset} → Run config checks x y → Nat
   | _, .nil => 0
@@ -7018,7 +7004,7 @@ private theorem run_partial_paid_split
                   List.toFinset_card_le _
                 _ = partials.size := by simp
                 _ ≤ preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat :=
-                  partials_size_le_sweep partialsOk
+                  getPendingPartialWithdrawals_size_le partialsOk
             calc
               (latePrior ∪ stepPaid).card ≤ latePrior.card + stepPaid.card :=
                 Finset.card_union_le _ _
@@ -7091,10 +7077,11 @@ private theorem run_partial_paid_split
 
 /-- Validators paid a pending partial withdrawal number at most early due entries plus late sweeps.
 
-New requests mature no earlier than the queue cutoff plus the withdrawal delay.
+The cutoff is the start of the exit queue plus the withdrawal delay, before any new request matures.
 
-From that cutoff through the horizon, each slot pays at most one sweep. -/
+From the cutoff through the horizon, each slot pays at most one sweep. -/
 theorem run_partial_paid_card_le
+    -- The debit and the slot fact of the a priori bound, which is defined downstream.
     {partialDebit : ValidatorIndex → BalanceEvent preset → Nat}
     (partialDebit_eq : partialDebit = fun i event =>
       if event.source = .withdrawals then

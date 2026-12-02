@@ -964,6 +964,7 @@ theorem carrier_resource_count_le (carrier : Finset Nat) (a p : Nat → Nat)
       Finset.sum_le_sum fun i member => Nat.le_of_lt (gap i member)
     _ = (∑ i ∈ carrier, a i) + ∑ i ∈ carrier, p i := Finset.sum_add_distrib
     _ ≤ budgetA + budgetP := Nat.add_le_add aBound pBound
+/-- Carrier keys number at most the losses over the band plus the validators paid. -/
 theorem carrier_sweep_count_le (carrier : Finset Nat) (a p : Nat → Nat)
     (band budgetA : Nat) (paid : Finset ValidatorIndex) (positive : 0 < band)
     (numeric : ∀ i ∈ carrier, (UInt64.ofNat i).toNat = i)

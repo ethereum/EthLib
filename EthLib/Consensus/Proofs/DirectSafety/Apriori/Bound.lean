@@ -707,16 +707,18 @@ def withdrawalBudget (x : ForkedBeaconState preset) (high : Nat) :=
           exitFlowAt (config := config) x high (n - (getCurrentEpoch x.state).toNat)
     else 0
 
-/-- The partial-withdrawal sweeps that can pay validators in the window, and zero before Electra.
+/-- The validators that pending partial withdrawals can pay in the window, and zero before Electra.
 
-Entries already queued at `x` count if due before new requests can mature.
+Entries already queued at `x` count if due by the window's end and before new requests can mature.
 
-From that cutoff on, each slot of the window pays at most one sweep. -/
+From that cutoff on, each slot of the window pays at most one sweep.
+
+A run that the bound covers and that starts before Electra also ends before it. -/
 def partialSweepBudget (x : ForkedBeaconState preset) (high : Nat) : Nat :=
   if electra : .pectra ≤ x.fork then
     let cutoff :=
       max ((getCurrentEpoch x.state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat)
-        (exitQueueStart x) +
+        (x.state.earliestExitEpoch electra).toNat +
       config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat
     (x.state.pendingPartialWithdrawals electra).data.toList.countP (fun w =>
       decide (w.withdrawableEpoch.toNat ≤ horizonEnd x high) &&
@@ -741,7 +743,7 @@ def roundingBudget (x : ForkedBeaconState preset) (high : Nat) :=
       (min ((a + withdrawalBudget (config := config) x high) / preset.downwardBand)
         -- The second divides the losses by the downward band and adds active keys at `x`.
         (min (a / preset.downwardBand + referenceCount x)
-          -- The third divides the losses by the downward band and adds the partial sweeps.
+          -- The third divides the losses by the band and adds the validators that sweeps can pay.
           (a / preset.downwardBand + partialSweepBudget (config := config) x high)))
 
 /-- The total gain budget of a branch: activations, credits and pending source excess.

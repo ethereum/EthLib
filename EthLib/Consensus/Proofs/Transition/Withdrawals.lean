@@ -334,6 +334,22 @@ theorem getPendingPartialWithdrawals_run {state : BeaconState preset fork}
   exact (getPendingPartialWithdrawals_loop_run _ _ _ _ (loopRun_start fits) loopOk).weaken
     (by omega)
 
+/-- One read of the pending partial withdrawals pays at most the partials of one sweep. -/
+theorem getPendingPartialWithdrawals_size_le {state : BeaconState preset fork}
+    {electra : .pectra ≤ fork} {start : WithdrawalIndex} {prior withdrawals : Array Withdrawal}
+    {next : WithdrawalIndex} {processed : Nat}
+    (computed : getPendingPartialWithdrawals state electra start prior =
+      .ok (withdrawals, next, processed)) :
+    withdrawals.size ≤ preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat := by
+  unfold getPendingPartialWithdrawals at computed
+  simp only [bind_ok_iff, ensure_ok_iff] at computed
+  obtain ⟨room, _, _, fits, loopOk⟩ := computed
+  have run := (getPendingPartialWithdrawals_loop_run _ _ _ _ (loopRun_start fits) loopOk).1
+  have := Nat.min_le_left (prior.size + preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat)
+    room.toNat
+  dsimp only at run
+  omega
+
 theorem getValidatorsSweepWithdrawals_run {state : BeaconState preset fork}
     {capella : .shapella ≤ fork} {start : WithdrawalIndex} {prior withdrawals : Array Withdrawal}
     {next : WithdrawalIndex} {processed : Nat}
