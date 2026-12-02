@@ -12,7 +12,7 @@ Mathlib proves a group law for every Weierstrass curve.
 
 This file restates it for `y^2 = x^3 + a x + b`, case by case as SEC 1 v2 §2.2.1 states it.
 
-Over `ZMod p`, it also counts the points.
+Over a finite field, it bounds the number of points, and over `ZMod p` it counts them.
 
 The points of the specification map into that group, through a map of their field into a field.
 -/
@@ -131,6 +131,74 @@ theorem addOrderOf_ne_two (h2 : (2 : F) ≠ 0) (hroot : ∀ x : F, x * x * x + a
 
 end Field
 
+/-! ## At most `2 q + 1` points over a finite field of `q` elements
+
+For each `x`, the equation leaves at most two roots `y` and `-y`, and `0` adds one point.
+
+So a point is fixed by an optional pair of its `x` and a bit, with no appeal to Hasse's theorem. -/
+
+section FiniteField
+
+variable {F : Type*} [Field F] {a b : F}
+
+/-- A root `y` above `x`, if there is one, or `0` otherwise. -/
+private noncomputable def chosenY (a b x : F) : F := by
+  classical
+  exact if h : ∃ y, (curve a b).Equation x y then Classical.choose h else 0
+
+/-- Every root above `x` is the chosen root or its opposite. -/
+private theorem eq_or_eq_neg_chosenY {x y : F} (h : (curve a b).Equation x y) :
+    y = chosenY a b x ∨ y = -chosenY a b x := by
+  have he : ∃ y, (curve a b).Equation x y := ⟨y, h⟩
+  have hc : (curve a b).Equation x (chosenY a b x) := by
+    simpa only [chosenY, dite_eq_left he] using Classical.choose_spec he
+  exact y_eq_or_eq_neg ((equation_iff _ _).mp hc) ((equation_iff _ _).mp h)
+
+/-- A point as `none` for `0`, or as its `x` and whether its `y` is the chosen root. -/
+private noncomputable def chosenCode (a b : F) : (curve a b).Point → Option (F × Bool) := by
+  classical
+  exact fun
+    | 0 => none
+    | .some x y _ => some (x, decide (y = chosenY a b x))
+
+private theorem chosenCode_injective : Function.Injective (chosenCode a b) := by
+  classical
+  intro P Q h
+  cases P with
+  | zero => cases Q <;> simp_all [chosenCode]
+  | some x y hp =>
+    cases Q with
+    | zero => simp [chosenCode] at h
+    | some xx yy hq =>
+      have he : x = xx ∧ decide (y = chosenY a b x) = decide (yy = chosenY a b xx) := by
+        simpa only [chosenCode, Option.some.injEq, Prod.mk.injEq] using h
+      rcases he with ⟨rfl, he⟩
+      -- The bit tells the chosen root from its opposite, so it fixes `y`.
+      have hy : y = yy := by
+        by_cases hy : y = chosenY a b x
+        · have hyy : yy = chosenY a b x := of_decide_eq_true
+            (by simpa only [hy, decide_true] using he.symm)
+          exact hy.trans hyy.symm
+        · have hyy : yy ≠ chosenY a b x := of_decide_eq_false
+            (by simpa only [decide_eq_false hy] using he.symm)
+          exact ((eq_or_eq_neg_chosenY hp.1).resolve_left hy).trans
+            ((eq_or_eq_neg_chosenY hq.1).resolve_left hyy).symm
+      subst yy
+      rfl
+
+/-- Over a finite field, the curve has finitely many points. -/
+instance finite_point [Finite F] : Finite (curve a b).Point :=
+  Finite.of_injective _ chosenCode_injective
+
+/-- Over a finite field of `q` elements, the curve has at most `2 q + 1` points. -/
+theorem natCard_point_le [Finite F] (a b : F) :
+    Nat.card (curve a b).Point ≤ 2 * Nat.card F + 1 := by
+  have := Nat.card_le_card_of_injective _ (chosenCode_injective (a := a) (b := b))
+  rwa [Finite.card_option, Nat.card_prod, Nat.card_eq_fintype_card (α := Bool), Fintype.card_bool,
+    mul_comm] at this
+
+end FiniteField
+
 /-! ## The number of points over `ZMod p` -/
 
 section ZMod
@@ -172,19 +240,9 @@ theorem pointCode_injective (hp : p % 2 = 1) : Function.Injective (pointCode (a 
       subst hy
       rfl
 
-instance : Finite (curve a b).Point :=
-  -- A point is `0` or its two coordinates.
-  Finite.of_injective (fun P : (curve a b).Point => match P with
-    | 0 => (none : Option (ZMod p × ZMod p))
-    | .some x y _ => some (x, y)) (by
-    intro P Q h
-    cases P <;> cases Q <;> simp_all)
-
 /-- At most `2 p + 1` points: `0`, and at most two for each `x`. -/
-theorem card_point_le (hp : p % 2 = 1) : Nat.card (curve a b).Point ≤ 2 * p + 1 := by
-  have := Nat.card_le_card_of_injective _ (pointCode_injective (a := a) (b := b) hp)
-  rwa [Finite.card_option, Nat.card_prod, Nat.card_zmod, Nat.card_eq_fintype_card (α := Bool), Fintype.card_bool,
-    mul_comm] at this
+theorem card_point_le : Nat.card (curve a b).Point ≤ 2 * p + 1 := by
+  simpa only [Nat.card_zmod] using natCard_point_le a b
 
 /-- The group has `n` points, if a point has order `n`, `2 p + 1 < 3 n` and the cubic has no root.
 
@@ -195,7 +253,7 @@ theorem card_point_eq (hp : p % 2 = 1) (hroot : ∀ x : ZMod p, x * x * x + a * 
     {G : (curve a b).Point} (hG : addOrderOf G = n) (hlt : 2 * p + 1 < 3 * n) :
     Nat.card (curve a b).Point = n := by
   obtain ⟨m, hm⟩ : n ∣ Nat.card (curve a b).Point := hG ▸ addOrderOf_dvd_natCard _
-  have hle := card_point_le (a := a) (b := b) hp
+  have hle := card_point_le (a := a) (b := b)
   have hpos : 0 < Nat.card (curve a b).Point := Nat.card_pos
   have hm2 : m ≤ 2 := by
     by_contra hc

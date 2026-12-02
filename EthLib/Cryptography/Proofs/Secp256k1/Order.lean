@@ -81,7 +81,7 @@ instance : Finite curve.Point :=
   inferInstanceAs (Finite (ShortWeierstrass.curve (0 : ZMod Fp.modulus) 7).Point)
 
 theorem card_point_le : Nat.card curve.Point ≤ 2 * Fp.modulus + 1 :=
-  ShortWeierstrass.card_point_le (a := 0) (b := 7) (by decide)
+  ShortWeierstrass.card_point_le (a := 0) (b := 7)
 
 /-! ## No point of order 2 -/
 
