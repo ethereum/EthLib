@@ -24,11 +24,6 @@ namespace EthLib.Cryptography.Kzg
 open EthLib.Cryptography.Bls (Fr G1)
 open scoped EthLib.Cryptography.Bls.Fr
 
-private theorem fr_one_pow (n : Nat) : (1 : Fr) ^ n = 1 := one_pow n
-private theorem fr_mul_one (a : Fr) : a * 1 = a := mul_one a
-private theorem fr_mul_neg (a b : Fr) : a * -b = -(a * b) := mul_neg a b
-private theorem fr_neg_add_cancel (a : Fr) : -a + a = 0 := neg_add_cancel a
-
 /-! ## `Fr` scalar action on `r`-torsion points of `G1` -/
 
 /-- Multiplying an `r`-torsion curve point by `(a + b).val` splits into the sum of scalar multiples. -/
@@ -56,7 +51,7 @@ theorem nsmul_val_neg_of_torsion {P : G1.curve.toAffine.Point}
     (htor : Fr.modulus • P = 0) (a : Fr) :
     (-a).val • P = -(a.val • P) := by
   apply eq_neg_of_add_eq_zero_left
-  rw [← nsmul_val_add_of_torsion htor (-a) a, fr_neg_add_cancel, Bls.Fr.val_zero]
+  rw [← nsmul_val_add_of_torsion htor (-a) a, neg_add_cancel, Bls.Fr.val_zero]
   exact zero_nsmul P
 
 /-! ## Shape and butterfly step of `fftHalveG1` and `fftG1` -/
@@ -327,7 +322,7 @@ theorem toPoint_getElem!_fftG1 {k : Nat} {ω : Fr}
             ∑ i ∈ Finset.range (2 ^ k), (ω ^ (2 * i * j)).val • G1.toPoint vals[2 * i]! := by
         refine Finset.sum_congr rfl fun i _ => ?_
         rw [show 2 * i * j = 2 * i * q + 2 ^ (k + 1) * i by rw [hjq, h2]; ring,
-          pow_add, pow_mul ω (2 ^ (k + 1)) i, hpow1, fr_one_pow, fr_mul_one]
+          pow_add, pow_mul ω (2 ^ (k + 1)) i, hpow1, one_pow, mul_one]
       have hOdd :
           (∑ i ∈ Finset.range (2 ^ k),
               -((ω ^ q).val • ((ω ^ (2 * i * q)).val • G1.toPoint vals[2 * i + 1]!))) =
@@ -341,7 +336,7 @@ theorem toPoint_getElem!_fftG1 {k : Nat} {ω : Fr}
         have hexp : -(ω ^ q * ω ^ (2 * i * q)) = ω ^ ((2 * i + 1) * j) := by
           rw [show (2 * i + 1) * j = (q + 2 * i * q) + 2 ^ (k + 1) * i + 2 ^ k by rw [hjq, h2]; ring,
             pow_add, hneg, pow_add, pow_mul ω (2 ^ (k + 1)) i, hpow1,
-            fr_one_pow, fr_mul_one, pow_add, fr_mul_neg, fr_mul_one]
+            one_pow, mul_one, pow_add, mul_neg, mul_one]
         rw [hexp]
       rw [hEven, hOdd]
 

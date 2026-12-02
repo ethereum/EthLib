@@ -22,10 +22,6 @@ open EthLib.Cryptography.Bls (Fr)
 open EthLib.Cryptography.Kzg.Constants
 open scoped EthLib.Cryptography.Bls.Fr
 
-private theorem fr_mul_pow (a b : Fr) (n : Nat) : (a * b) ^ n = a ^ n * b ^ n := mul_pow a b n
-private theorem fr_one_pow (n : Nat) : (1 : Fr) ^ n = 1 := one_pow n
-private theorem fr_mul_one (a : Fr) : a * 1 = a := mul_one a
-
 /-- The recovery shift is a generator of the full scalar multiplicative group. -/
 theorem isPrimitiveRoot_recoveryShift :
     IsPrimitiveRoot (Fr.ofNat PRIMITIVE_ROOT_OF_UNITY) (BLS_MODULUS - 1) := by
@@ -46,8 +42,8 @@ theorem recoveryCoset_pow_ne_one (i : Nat) :
   have hg := isPrimitiveRoot_recoveryShift.pow_ne_one_of_pos_of_lt
     (by decide : FIELD_ELEMENTS_PER_EXT_BLOB ≠ 0)
     (by decide : FIELD_ELEMENTS_PER_EXT_BLOB < BLS_MODULUS - 1)
-  rw [fr_mul_pow, ← pow_mul, Nat.mul_comm i FIELD_ELEMENTS_PER_EXT_BLOB, pow_mul, hω,
-    fr_one_pow, fr_mul_one]
+  rw [mul_pow, ← pow_mul, Nat.mul_comm i FIELD_ELEMENTS_PER_EXT_BLOB, pow_mul, hω,
+    one_pow, mul_one]
   exact hg
 
 /-- Raising a recovery-coset point to the cell width never gives a reduced-domain root. -/
@@ -59,7 +55,7 @@ theorem recoveryCoset_cellPower_ne_root (i j : Nat) :
   have hω : domainRoot CELLS_PER_EXT_BLOB ^ CELLS_PER_EXT_BLOB = (1 : Fr) := (isPrimitiveRoot_domainRoot
     (Nat.dvd_of_mod_eq_zero (by decide) : CELLS_PER_EXT_BLOB ∣ BLS_MODULUS - 1)).pow_eq_one
   rw [← pow_mul, ← pow_mul, Nat.mul_comm j CELLS_PER_EXT_BLOB,
-    pow_mul (domainRoot CELLS_PER_EXT_BLOB), hω, fr_one_pow] at hp
+    pow_mul (domainRoot CELLS_PER_EXT_BLOB), hω, one_pow] at hp
   exact recoveryCoset_pow_ne_one i hp
 
 /-- The vanishing polynomial used for recovery is nonzero throughout its shifted coset. -/
