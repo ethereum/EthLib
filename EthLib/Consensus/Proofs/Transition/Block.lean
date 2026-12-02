@@ -471,6 +471,8 @@ theorem slashIfSlashable_steps {config : Config} {state : BeaconState preset for
 
 /-- A successful step of an attester slashing slashes a slashable validator and sets the flag.
 
+Slashable means slashable in the current epoch.
+
 Otherwise it keeps the state and the flag. -/
 theorem SlashIfSlashableRun.result_cases {config : Config} {state : BeaconState preset fork}
     {index : ValidatorIndex} (run : SlashIfSlashableRun config state index) (slashedAny : Bool) :
@@ -486,9 +488,9 @@ theorem SlashIfSlashableRun.result_cases {config : Config} {state : BeaconState 
   · rename_i unslashable
     exact .inr ⟨Bool.eq_false_iff.mpr unslashable, rfl⟩
 
-/-- A property of the state before a successful step of an attester slashing holds after the step.
+/-- A property holds after a successful step of an attester slashing if it holds before the step.
 
-It must hold after the slashing of the validator of the step.
+It must also hold after the slashing of the validator of the step.
 
 It needs to hold there only when that validator is slashable in the current epoch. -/
 @[elab_as_elim]
