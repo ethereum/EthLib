@@ -279,17 +279,8 @@ theorem reads_finishSelfdestruct {beneficiary : Address} {refund : Nat}
                 after.state.getAccount beneficiary = State.EMPTY_ACCOUNT)) then
           (evm.state.destroyStorage address).storageReads[address]?
         else evm.state.storageReads[address]? := by
-  unfold finishSelfdestruct at h
-  split at h
-  · cases h
-  · obtain ⟨state, htr, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    have htr' : selfdestructTransfer fork evm.state evm.message.currentTarget beneficiary =
-        .ok state := by
-      revert htr
-      cases selfdestructTransfer fork evm.state evm.message.currentTarget beneficiary <;>
-        simp [Except.mapError]
-    exact reads_selfdestructTransfer htr'
+  obtain ⟨-, state, htr, rfl⟩ := finishSelfdestruct_eq_ok h
+  exact reads_selfdestructTransfer htr
 
 omit [GasMeter Meter] in
 /-- Completing SELFDESTRUCT adds the current account and the beneficiary to the account reads. -/

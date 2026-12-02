@@ -42,12 +42,8 @@ theorem stepRules_keepsNonceOrCode :
   tstore _ _ _ _ := keepsNonceOrCode_of_getAccountOptional fun _ => rfl
   log _ hs _ _ _ := by rw [hs]; exact .refl _
   selfdestruct _ _ h := by
-    unfold finishSelfdestruct at h
-    split at h
-    · cases h
-    · obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact keepsNonceOrCode_selfdestructTransfer (Base.mapError_ok_iff.mp hst)
+    obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
+    exact keepsNonceOrCode_selfdestructTransfer hst
   incrementNonce _ _ _ h := keepsNonceOrCode_incrementNonce h
   incorporate h := by rw [state_incorporateChild]; exact h
 

@@ -65,18 +65,14 @@ theorem stepRules_unmarked (address : Address) :
   -- SELFDESTRUCT marks for deletion at most the account that runs it.
   selfdestruct _ _ h := by
     refine ⟨fun hne => message_finishSelfdestruct h ▸ hne, fun hne hx => ?_⟩
-    unfold finishSelfdestruct at h
-    split at h
-    · cases h
-    · obtain ⟨st, -, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      dsimp only
-      split
-      · rw [Std.ExtTreeSet.mem_insert]
-        rintro (heq | hin)
-        · exact hne (Std.LawfulEqCmp.eq_of_compare heq)
-        · exact hx hin
-      · exact hx
+    obtain ⟨-, st, -, rfl⟩ := finishSelfdestruct_eq_ok h
+    dsimp only
+    split
+    · rw [Std.ExtTreeSet.mem_insert]
+      rintro (heq | hin)
+      · exact hne (Std.LawfulEqCmp.eq_of_compare heq)
+      · exact hx hin
+    · exact hx
   incrementNonce _ _ _ _ := ⟨id, fun _ hx => hx⟩
   incorporate h := ⟨fun hne => by rw [message_incorporateChild]; exact hne,
     fun hne hx => unmarked_incorporateChild hx (h.2 hne hx)⟩

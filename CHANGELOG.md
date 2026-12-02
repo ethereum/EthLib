@@ -1729,6 +1729,12 @@ Not yet released.
   21 other proofs named `SlashValidatorRun.result_writes` in a `have` before a rewrite, and now rewrite with it directly.
   No existing statement changes.
 
+- In Lean, `finishSelfdestruct_eq_ok` (`Execution/Proofs/Evm/Instructions/SelfDestruct.lean`) states what a successful end of SELFDESTRUCT gives.
+  The frame is not static, the move of the balance succeeds with a state, and the frame after is the frame before with that state, halted, with the substate that the step writes.
+  36 proofs in 28 files that unfolded the end of SELFDESTRUCT now cite it.
+  20 of them no longer take the move of the balance out of its error map with `Base.mapError_ok_iff`.
+  No existing statement changes.
+
 ### Changes that break callers
 
 - In Lean, `accountCode_error` (`Execution/Proofs/Evm/OpTables/FailsState.lean`) is removed.

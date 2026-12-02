@@ -101,12 +101,8 @@ omit [GasMeter Meter] in
 private theorem nonceLe_finishSelfdestruct_rev {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     NonceLe after.state evm.state := by
-  unfold finishSelfdestruct at h
-  split at h
-  · cases h
-  · obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact nonceLe_selfdestructTransfer_rev (Base.mapError_ok_iff.mp hst)
+  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
+  exact nonceLe_selfdestructTransfer_rev hst
 
 /-- A new code raises no nonce. -/
 private theorem nonceLe_setCode_rev {tx tx' : TransactionState} {address : Address}

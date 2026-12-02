@@ -114,12 +114,8 @@ theorem stepRules_keepsCodeRules (P : ByteArray → Prop) :
   tstore _ _ _ _ := .of_codeWrites rfl
   log _ hs _ _ _ := by rw [hs]; exact .refl _
   selfdestruct _ _ h := by
-    unfold finishSelfdestruct at h
-    split at h
-    · cases h
-    · obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact .of_codeWrites (codeWrites_selfdestructTransfer (Base.mapError_ok_iff.mp hst))
+    obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
+    exact .of_codeWrites (codeWrites_selfdestructTransfer hst)
   incrementNonce _ _ _ h := .of_codeWrites (codeWrites_modifyState h)
   incorporate h := by rw [state_incorporateChild]; exact h
 

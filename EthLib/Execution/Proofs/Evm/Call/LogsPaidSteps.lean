@@ -290,24 +290,20 @@ theorem logsPotential_selfdestructStep [LawfulGasMeter Meter] {evm after : Evm f
     have g := paid.gasHeld
     have l4 : e4.substate.logs = evm.substate.logs :=
       (chargeStateGas_sameContext h4).logs.trans ((chargeGas_sameContext h3).logs.trans l2)
-    unfold finishSelfdestruct at h
-    split at h
-    · cases h
-    · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      -- From Glamsterdam, SELFDESTRUCT may add a transfer log.
-      have hw := logsWeight_pushTransferLog (fork := fork) e4.substate.logs
-        e4.message.currentTarget (toAddressMasked w)
-        (e4.state.getAccount e4.message.currentTarget).balance
-      -- Its price of at least 5000 covers that log.
-      have hc := transferAllowance_le_selfdestructCost (fork := fork) cold
-        (selfdestructCreatesAccount fork (recordAccountRead e2 (toAddressMasked w)).state
-          (recordAccountRead e2 (toAddressMasked w)).message.currentTarget (toAddressMasked w))
-      have l4' : logsWeight e4.substate.logs.toList = logsWeight evm.substate.logs.toList := by
-        rw [l4]
-      unfold logsPotential
-      dsimp only
-      split at hw <;> omega
+    obtain ⟨-, _, -, rfl⟩ := finishSelfdestruct_eq_ok h
+    -- From Glamsterdam, SELFDESTRUCT may add a transfer log.
+    have hw := logsWeight_pushTransferLog (fork := fork) e4.substate.logs
+      e4.message.currentTarget (toAddressMasked w)
+      (e4.state.getAccount e4.message.currentTarget).balance
+    -- Its price of at least 5000 covers that log.
+    have hc := transferAllowance_le_selfdestructCost (fork := fork) cold
+      (selfdestructCreatesAccount fork (recordAccountRead e2 (toAddressMasked w)).state
+        (recordAccountRead e2 (toAddressMasked w)).message.currentTarget (toAddressMasked w))
+    have l4' : logsWeight e4.substate.logs.toList = logsWeight evm.substate.logs.toList := by
+      rw [l4]
+    unfold logsPotential
+    dsimp only
+    split at hw <;> omega
   · exact logsPotential_le_of_logs l2 (by
       simp only [id, exceptionalHalt, LawfulGasMeter.gasHeld_exhaust]
       exact Nat.zero_le _)

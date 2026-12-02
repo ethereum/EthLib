@@ -138,15 +138,11 @@ theorem refundKept_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     RefundKept evm after := by
   refine .of_keepsPlain (stepRules_keepsPlain.selfdestruct beneficiary refund h) fun _ => ?_
-  unfold finishSelfdestruct at h
-  split at h
-  · cases h
-  · obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    unfold refundSurplus clearedRefund nonceOrCodeClearedSlots
-    rw [nonceOrCodeSlots_selfdestructTransfer slotsOf_clearedSlots (Base.mapError_ok_iff.mp hst)]
-    dsimp only
-    omega
+  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
+  unfold refundSurplus clearedRefund nonceOrCodeClearedSlots
+  rw [nonceOrCodeSlots_selfdestructTransfer slotsOf_clearedSlots hst]
+  dsimp only
+  omega
 
 /-! ## Messages -/
 
@@ -568,12 +564,8 @@ theorem counterLe_step (hfork : fork < .istanbul) {evm : Evm fork Meter}
     · exact Int.le_refl _
   rcases T.step inc h with ⟨-, after, rfl, hsd⟩ | ⟨-, keeps⟩
   · refine T.selfdestructStep (fun _ refund h => ?_) hsd
-    unfold finishSelfdestruct at h
-    split at h
-    · cases h
-    · obtain ⟨st, -, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact Int.le_add_of_nonneg_right (Int.natCast_nonneg refund)
+    obtain ⟨-, st, -, rfl⟩ := finishSelfdestruct_eq_ok h
+    exact Int.le_add_of_nonneg_right (Int.natCast_nonneg refund)
   · exact keeps
 
 /-- A call keeps its counter, once its frame ends with at least the counter of its start frame. -/

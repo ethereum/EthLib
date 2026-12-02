@@ -301,12 +301,8 @@ theorem stepRules_keepsAt (hyp : CodeHyp code) :
   tstore _ _ _ _ := ⟨rfl, fun _ => .of_eq rfl (fun _ => rfl) rfl⟩
   log _ hs _ hm _ := ⟨hm, fun _ => by rw [hs]; exact .refl _⟩
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, fun _ => by
-    unfold finishSelfdestruct at h
-    split at h
-    · cases h
-    · obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact keepsAt_selfdestructTransfer hyp (Base.mapError_ok_iff.mp hst)⟩
+    obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
+    exact keepsAt_selfdestructTransfer hyp hst⟩
   incrementNonce _ _ _ h := ⟨rfl, fun _ => keepsAt_incrementNonce hyp h⟩
   incorporate h := ⟨message_incorporateChild _ _, fun hne => by
     rw [state_incorporateChild]

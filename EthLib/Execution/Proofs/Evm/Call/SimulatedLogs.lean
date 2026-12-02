@@ -34,14 +34,10 @@ private theorem logsMatch_finishSelfdestruct (hfork : fork ≥ .glamsterdam) {be
     {refund : Nat} {evm after : Evm fork Meter}
     (h : finishSelfdestruct fork beneficiary refund evm = .ok after) (start : LogsMatch evm) :
     LogsMatch after := by
-  unfold finishSelfdestruct at h
-  split at h
-  · cases h
-  · obtain ⟨state, -, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    unfold LogsMatch at start ⊢
-    dsimp only
-    rw [pushSimulatedTransferLog_of_glamsterdam hfork, start]
+  obtain ⟨-, state, -, rfl⟩ := finishSelfdestruct_eq_ok h
+  unfold LogsMatch at start ⊢
+  dsimp only
+  rw [pushSimulatedTransferLog_of_glamsterdam hfork, start]
 
 /-- A caller with equal lists that takes in a child with equal lists keeps equal lists. -/
 private theorem logsMatch_incorporateChild {caller child : Evm fork Meter}
