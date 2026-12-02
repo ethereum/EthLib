@@ -1,7 +1,9 @@
 # leanSPHINCS signatures
 
 leanSPHINCS is a stateless hash-based signature scheme, proposed for post-quantum transaction signatures on Ethereum.
-It is SLH-DSA of [FIPS 205](https://doi.org/10.6028/NIST.FIPS.205) on Keccak-256, with WOTS+C as its one-time signature and a hypertree whose layers have different heights.
+It follows the hash layout of SLH-DSA in [FIPS 205](https://doi.org/10.6028/NIST.FIPS.205), with FORS few-time keys under a hypertree, but it is not an SLH-DSA parameter set.
+Its tweakable hash is Keccak-256 truncated to 16 bytes, its one-time signature is WOTS+C, and the layers of its hypertree have different heights.
+It signs a 32-byte message hash, which the caller computes.
 
 This module specifies one configuration: Keccak-256, FORS, and a layered key for `2^30` signatures.
 
@@ -20,7 +22,7 @@ Verification costs at most 515 Keccak-f[1600] permutations.
 ## Source
 
 The hash layout is that of [FIPS 205](https://doi.org/10.6028/NIST.FIPS.205).
-It takes the 32-byte address of §4.2, the hash inputs of §11.1, the digest split of Algorithm 19 and the signature of §9.
+It takes the 32-byte address of §4.2, the hash inputs of §11.1, the digest split of Algorithm 19 and the order of the signature of §9.
 The parameters are those of the layered key of `2^30` in §1 of the note [`leanSPHINCS.tex`](https://github.com/TomWambsgans/sphincs.art/blob/1538d0a97845c3b771088f09561ddf7607b560a1/leanSPHINCS.tex), at commit `1538d0a97845c3b771088f09561ddf7607b560a1` of `TomWambsgans/sphincs.art`.
 That section also fixes WOTS+C, the hash truncated to 16 bytes, and the signature size of 7740 bytes.
 
@@ -32,7 +34,7 @@ For example:
 - One more address type, for the WOTS+C encoding (`Address.lean`).
 - The hash is Keccak-256 truncated to 16 bytes, and `H_msg` is MGF1 of [RFC 8017](https://www.rfc-editor.org/rfc/rfc8017) on it (`TweakableHash.lean`, `Digest.lean`).
 - `PK.seed` and `SK.prf` derive from `SK.seed` (`KeyGen.lean`).
-- Each layer's counter comes before its chain values in a signature (`Serialization.lean`).
+- Each layer of a signature starts with its WOTS+C counter, four bytes that FIPS 205's format does not have, before its chain values (`Serialization.lean`).
 
 The known answer of an independent implementation is a test vector here, as [Test vectors](#test-vectors) describes, and not a source of rules.
 
@@ -46,11 +48,11 @@ Each file cites the parts of FIPS 205 and of the note that it follows:
 - `Ots.lean`: WOTS+C, hashed as WOTS+ of FIPS 205 §5.
 - `Tree.lean`: the trees of FIPS 205 §6, built on the shared [Merkle trees](../Merkle/).
 - `Fors.lean`: FORS of FIPS 205 §8, on the same Merkle trees.
-- `Digest.lean`: `PRF_msg` of FIPS 205 Algorithm 22, `H_msg` as MGF1 of RFC 8017, and the digest split of Algorithm 19.
-- `KeyGen.lean`: key generation, FIPS 205 Algorithm 18.
-- `Sign.lean`: signing, FIPS 205 Algorithm 19.
-- `Verify.lean`: verification, FIPS 205 Algorithm 20.
-- `Serialization.lean`: the public key and signature of FIPS 205 §9.1 and §9.2.
+- `Digest.lean`: the prefixed message `M'` of FIPS 205 Algorithm 22, `PRF_msg` as Algorithm 19 calls it, `H_msg` as MGF1 of RFC 8017, and the digest split of Algorithm 19.
+- `KeyGen.lean`: key generation, after FIPS 205 Algorithm 18, with `PK.seed` and `SK.prf` derived from `SK.seed`.
+- `Sign.lean`: signing, after FIPS 205 Algorithm 19, with a WOTS+C counter search on each layer.
+- `Verify.lean`: verification, after FIPS 205 Algorithm 20, with WOTS+C on each layer.
+- `Serialization.lean`: the public key of FIPS 205 §9.1, and the order of the signature of §9.2, with each layer's four-byte counter added.
 
 Keccak-256 is [FIPS 202](https://csrc.nist.gov/pubs/fips/202/final) with Keccak's original padding (`EthLib/Cryptography/Hash/Keccak.lean`).
 Every integer on the wire is big-endian, as in FIPS 205: the address words, the counters of `H_msg` and of the encoding, and the digest fields.
@@ -177,10 +179,17 @@ Definitions that derive a secret take the derivation function as an argument too
   The lemmas for one layer take each key's encodings as a separate hypothesis, since a key's search queries its own (`EncodingAvoids`).
   So in the game, key generation and each signing request make at most two 44-byte queries, those of the key expansion of `SK.seed` (`keyGenWith_H_isQueryBoundP_seedLength`, `signWith_H_isQueryBoundP_seedLength`).
 - Unforgeability in the random oracle model (`Unforgeability.lean`).
-  Take an adversary that makes at most `2^30` signing requests and whose experiment makes at most `q >= 1` hash calls.
+  Take an adversary whose experiment makes at most `q >= 1` hash calls in every run.
   The count `q` includes the calls of key generation, of every signing request and of the final verification.
   The adversary forges with probability at most `q / 2^127` (`unforgeable`).
+  A run with more than `2^30` signing requests loses.
+  On some path, each of the three counter searches of a request finds its codeword only at its last counter.
+  So a budget that charges each request its calls on every path exceeds `2^30 * 3 * 2^32` at `2^30` requests, and gives a bound of about `2^-63.4`.
+  A search with fresh counters reaches its last counter with positive probability, so an adversary that makes all its requests needs a budget of that order.
   The game is stated in `Unforgeability/Bridge/Statement.lean`.
+  Two of the theorems whose budget counts only the adversary's own calls add an upper estimate of the scheme's calls for each request (`unforgeable_adversary`, `unforgeable_capped`).
+  The next item gives the two theorems whose slack is a constant.
+  The [comparison in `SOUNDNESS.md`](../../../SOUNDNESS.md#budgets-of-the-hash-based-signature-theorems) lists what each theorem charges.
 - Strong unforgeability for the adversary's own calls (`Unforgeability.lean`, `Unforgeability/Permutation.lean`).
   Take an adversary that makes at most `q` hash calls of its own and at most `2^30` signing requests.
   It forges with probability at most `(q + 264684) / 2^127` (`stronglyUnforgeable`).
@@ -196,7 +205,9 @@ Definitions that derive a secret take the derivation function as an argument too
   A request with no signature leaves in the oracle's cache a search whose `2^32` counters all missed the code.
   The bound counts every hash call of the run, so it needs no assumption on the cache when a request starts.
 - The security proof (`Security/`).
-  It is a ported model of the scheme with its theorem for this configuration (`h26_layered`): 127 bits, up to 1,182,000,000 signatures.
+  It is a ported model of the scheme with its theorem for this configuration (`h26_layered`).
+  The model's game allows up to 1,182,000,000 signing requests.
+  In it, an adversary whose runs make at most `q >= 1` hash calls, the scheme's included, forges with probability at most `q / 2^127`.
   Its README gives the provenance and every change to the ported text.
   The model signs its layers from the bottom up, as EthLib does.
 - The bridge to the model (`Unforgeability/Bridge/`).

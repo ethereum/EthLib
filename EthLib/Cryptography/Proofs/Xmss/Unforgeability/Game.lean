@@ -116,7 +116,9 @@ A signing request can make more than `2^32` calls, when its randomizer trials ke
 
 It can make more than `2^33` when it also builds a bottom tree.
 
-So `2^32` requests give `q > 2^64`, and over the key's lifetime the bound exceeds `2^-63`. -/
+A budget that charges `2^32` requests their calls on every path exceeds `2^64`.
+
+With it, the bound is above `2^-63`, and a run of positive probability makes calls of that order. -/
 theorem unforgeable :
     SufCma.StronglyUnforgeableAllCalls scheme (SufCma.randomOracleModel HashSpec) 127 :=
   fun q hq adversary hbound => by

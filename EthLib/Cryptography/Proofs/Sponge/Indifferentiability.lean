@@ -10,11 +10,15 @@ A game of cost `N` has advantage at most `N (N - 1) / (2 |S|) + (N^2 + N) / |C|`
 
 Here `S` is the set of sponge states and `C` the set of capacities.
 
-It is a version of Theorem 2 of [Bertoni et al., Eurocrypt 2008][sponge], §4.3, with one squeeze.
+It is a weaker version of Theorem 2 of [Bertoni et al., 2008][sponge], §4.3, with one squeeze.
 
 Its simulator is simpler.
 
-Its capacity term is `(N^2 + N) / |C|`, about twice the term `N^2 / (2 |C|)` of their Lemma 5.
+Their Lemma 5 bounds the advantage by a finite product.
+
+Their equation (6) approximates it by about `N^2 / (2 |C|)`, for `N` well below `|C|`.
+
+The capacity term here, `(N^2 + N) / |C|`, is about twice that to leading order in `N`.
 
 [sponge]: https://keccak.team/files/SpongeIndifferentiability.pdf
 -/

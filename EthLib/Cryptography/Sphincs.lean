@@ -22,5 +22,7 @@ leanSPHINCS: FORS under a hypertree of WOTS+C keys, three layers of heights 8, 8
 
 A stateless hash-based signature for post-quantum Ethereum, for `2^30` signatures per key.
 
-It is SLH-DSA of FIPS 205 on Keccak-256, with WOTS+C as its one-time signature.
+It follows the hash layout of SLH-DSA in FIPS 205, but it is not an SLH-DSA parameter set.
+
+Its tweakable hash is Keccak-256 truncated to 16 bytes, and its one-time signature is WOTS+C.
 -/

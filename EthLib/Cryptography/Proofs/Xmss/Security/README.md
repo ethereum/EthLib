@@ -13,8 +13,11 @@ The theorem bounds the adversary's success by the number of those queries:
 Here `q` counts every hash call of the game in the worst run, not only the adversary's.
 Key generation alone makes about `2^23.7` calls, and a signing request can make more than `2^32`, one per randomizer trial.
 A request that builds a bottom tree searches twice, so it can make more than `2^33`.
-So the bound is never below about `2^-103.3`, and it grows by at least `2^-95` per signing request.
-An adversary that requests all `2^32` signatures of the key has `q > 2^64`, so over the key's lifetime the bound is above `2^-63`.
+So the bound is never below about `2^-103.3`.
+A budget that charges each signing request its calls on every path adds more than `2^-95` to the bound for each request.
+For all `2^32` signatures of the key that budget exceeds `2^64`, so the bound it gives over the key's lifetime is above `2^-63`.
+A run of positive probability makes every search try all its trials, so no budget of a smaller order applies to an adversary that makes all its requests.
+The [comparison in `SOUNDNESS.md`](../../../../../SOUNDNESS.md#budgets-of-the-hash-based-signature-theorems) lists the bounds whose budget counts only the adversary's own calls.
 
 The real game runs EthLib's own algorithms, with the hash a query to the random oracle, and its signer keeps its key across requests.
 The theorem about it is `XmssSecurity.Bridge.realGame_security` (`XmssSecurity/Proof/Bridge/Security.lean`).

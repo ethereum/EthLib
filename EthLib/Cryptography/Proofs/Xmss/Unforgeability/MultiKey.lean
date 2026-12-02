@@ -34,7 +34,7 @@ It counts `N` key generations, the adversary's calls, each request at worst, and
 def multiGameQueries (N qH r : ℕ) : ℕ :=
   N * keyGenQueries + (qH + r * requestQueries) + verifyQueries
 
-/-- The game of each reduction makes at most `N * K + qH + r * S + V` hash calls on every run.
+/-- The game of each reduction makes at most `N * K + qH + r * S + V` hash calls on every path.
 
 `K`, `S` and `V` bound key generation, one request and verification. -/
 theorem isQueryBoundP_game_reduction {N : ℕ} (adversary : MultiAdversary N) (j : Fin N)
@@ -62,7 +62,9 @@ theorem isQueryBoundP_game_reduction {N : ℕ} (adversary : MultiAdversary N) (j
 
 /-- **leanXMSS with `N` keys is strongly unforgeable in the random oracle model.**
 
-Take an adversary that makes at most `qH` calls of `H` and `r` requests in all, on every run.
+Take an adversary that makes at most `qH` calls of `H` and `r` requests in all.
+
+Both caps hold on every path of its program, at every vector of public keys.
 
 It forges under some key with probability at most `N * Q / 2^127`.
 

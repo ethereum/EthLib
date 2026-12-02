@@ -14,7 +14,9 @@ The proof that the real game of leanXMSS is won with probability at most `q / 2^
 
 Here `q` counts every hash call of the game in the worst run, the signer's included.
 
-With all `2^32` leaf indices signed, `q` exceeds `2^64`, and the bound exceeds `2^-63`.
+A budget that charges all `2^32` requests their calls on every path exceeds `2^64`.
+
+With it, the bound exceeds `2^-63`, and a run of positive probability makes calls of that order.
 
 The real game runs EthLib's own algorithms.
 

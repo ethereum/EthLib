@@ -16,7 +16,7 @@ The security proofs of the hash-based signatures model it as a random oracle on 
 
 Keccak-256 over a uniform permutation is indifferentiable from that oracle.
 
-This is Theorem 2 of [Bertoni, Daemen, Peeters, Van Assche, Eurocrypt 2008][sponge], §4.3.
+EthLib proves it with a bound weaker than Theorem 2 of [Bertoni et al.][sponge], §4.3.
 
 The adversary may then call the permutation and its inverse, and the bound loses one unit `2^-bits`.
 

@@ -14,7 +14,9 @@ public import Mathlib.Data.BitVec
 
 This file specifies the hash-based signature scheme that the security proof models.
 
-It is SLH-DSA (FIPS 205) on Keccak-256, with WOTS+C one-time keys.
+It follows the hash layout of SLH-DSA (FIPS 205), but it is not an SLH-DSA parameter set.
+
+It hashes with Keccak-256, and its one-time keys are WOTS+C.
 
 A FORS few-time key sits under every bottom leaf of a hypertree of WOTS+C one-time keys.
 

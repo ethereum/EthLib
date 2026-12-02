@@ -26,7 +26,9 @@ open OracleComp OracleSpec ENNReal LazyPermutation Indifferentiability Duplex
 
 It adds `N^2 / |C|` to the bound of the sponge, for the capacity collisions of the calls.
 
-The total is about `2 N^2 / |C|`, four times the term of [Bertoni et al.][sponge], §4.3, Lemma 5.
+The total is about `2 N^2 / |C|`, to leading order four times `N^2 / (2 |C|)`.
+
+That is how equation (6) of [Bertoni et al.][sponge], §4.3, approximates their Lemma 5.
 
 [sponge]: https://keccak.team/files/SpongeIndifferentiability.pdf -/
 noncomputable def duplexIndiffBound (cardS cardC N : ℕ) : ℝ≥0∞ :=

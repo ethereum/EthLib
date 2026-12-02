@@ -1,10 +1,15 @@
 # leanSPHINCS security proof
 
 This directory holds a proof that leanSPHINCS is strongly unforgeable in the random oracle model.
-It gives 127 bits of classical security for up to `2^30` signatures with one key.
 Strong unforgeability means that an adversary who sees signatures of messages of its choice cannot produce a new valid pair of message and signature.
 This includes a second signature of a message already signed.
 The random oracle model treats the hash as an ideal random function that everyone, the adversary included, can only query.
+
+`Unforgeability.Bridge.unforgeable` (`Proofs/Sphincs/Unforgeability.lean`) states the result for EthLib's leanSPHINCS.
+For one key, an adversary whose game makes at most `q >= 1` hash calls forges with probability at most `q / 2^127`.
+A run with more than `2^30` signing requests loses.
+The count `q` includes the calls of key generation, of the signer and of the final verification.
+The [comparison in `SOUNDNESS.md`](../../../../../SOUNDNESS.md#budgets-of-the-hash-based-signature-theorems) lists the bounds whose budget counts only the adversary's own calls.
 
 The proof is a port.
 This directory holds the whole proof about the model of the scheme.

@@ -8,7 +8,7 @@ public import EthLib.Cryptography.Proofs.HashSig.Permutation
 /-!
 # Proofs: leanSPHINCS in the random-permutation model
 
-The step from the random oracle is EthLib's version of Theorem 2 of [Bertoni et al.][sponge], §4.3.
+The random-oracle step is EthLib's weaker version of Theorem 2 of [Bertoni et al.][sponge], §4.3.
 
 `H` is Keccak-256 over a random permutation of the Keccak state, whose inverse is an oracle too.
 
