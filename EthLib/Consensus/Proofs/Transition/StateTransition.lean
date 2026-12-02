@@ -312,6 +312,48 @@ theorem processBlockExecution_ok {body : BeaconBlockBody preset fork}
           (fun enabled => absurd enabled disabled),
         fun _ _ _ => rfl⟩, rfl⟩
 
+/-- From Bellatrix: given a run, the execution part of a block succeeds and returns its result. -/
+theorem processBlockExecution_eq_result {body : BeaconBlockBody preset fork}
+    {bellatrix : .bellatrix ≤ fork}
+    (run : BlockExecutionRun config checks engine state body bellatrix) :
+    processBlockExecution config checks engine state body bellatrix = .ok run.result := by
+  unfold processBlockExecution
+  -- The result is the state after the withdrawals with the writes of the run.
+  show _ = Except.ok (run.writes.apply run.withdrawn)
+  split
+  · -- From Gloas the withdrawals run, then the bid step writes the fields.
+    rename_i gloas
+    -- No payload exists from Gloas, so the function given to the withdrawals is the body's.
+    have noPayload : (fun before => absurd gloas (Nat.not_le_of_lt before) :
+          Until .glamsterdam fork (ExecutionPayload preset fork)) =
+        fun before => body.executionPayload ⟨bellatrix, before⟩ :=
+      funext fun before => absurd gloas (Nat.not_le_of_lt before)
+    simp only [noPayload, run.withdrawnOk (Nat.le_trans (by decide) gloas), bind, Except.bind]
+    exact run.bidOk gloas
+  split
+  · -- From Capella to Fulu the withdrawals run, then the payload writes the fields.
+    rename_i notGloas capella
+    simp only [run.withdrawnOk capella, bind, Except.bind]
+    exact run.payloadOk _ (.inl capella)
+  · -- Before Capella no withdrawals run, so the state after them is the state itself.
+    rename_i notGloas notCapella
+    have unchanged := run.withdrawnBefore (Nat.lt_of_not_le notCapella)
+    dsimp only
+    rw [unchanged]
+    split
+    · -- Once execution is enabled, the payload writes the fields.
+      rename_i enabled
+      have paid := run.payloadOk _ (.inr enabled)
+      rw [unchanged] at paid
+      exact paid
+    · -- Otherwise the writes change nothing.
+      rename_i disabled
+      have skipped := run.payloadSkipped _ (Nat.lt_of_not_le notCapella)
+        (Bool.eq_false_iff.mpr disabled)
+      rw [unchanged] at skipped
+      rw [skipped]
+      rfl
+
 /-- A successful execution part of a block keeps a relation that its withdrawals keep.
 
 The relation must hold from the state to itself and be transitive.
