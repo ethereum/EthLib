@@ -134,21 +134,8 @@ theorem prepareFirstFrame_create_nonce {chainId : Nat} {message : Message fork}
       .ok first)
     (hnone : message.target = none) :
     (first.state.getAccount first.message.currentTarget).nonce = 0 := by
-  unfold prepareFirstFrame at h
-  split at h
-  · dsimp only at h
-    split at h
-    · rename_i hdeploy
-      have hn := State.TransactionState.nonce_eq_zero_of_accountDeployable hdeploy
-      split at h <;>
-      · obtain ⟨m, -, h⟩ := bind_ok_iff.mp h
-        cases h
-        exact hn
-    · obtain ⟨m, h, -⟩ := bind_ok_iff.mp h
-      cases h
-  · rename_i t hsome
-    rw [hsome] at hnone
-    cases hnone
+  obtain ⟨hdeploy, _, -, rfl⟩ := prepareFirstFrame_create_eq_ok hnone h
+  exact State.TransactionState.nonce_eq_zero_of_accountDeployable hdeploy
 
 end Meter
 

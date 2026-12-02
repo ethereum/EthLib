@@ -36,40 +36,19 @@ theorem accessesLe_prepareFirstFrame {chainId : Nat} {message : Message fork}
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
     substate.AccessesLe first.substate := by
-  unfold prepareFirstFrame at h
-  split at h
+  cases htarget : message.target with
   -- A creation keeps the substate.
-  · dsimp only at h
-    split at h
-    · split at h
-      · obtain ⟨m, -, h⟩ := bind_ok_iff.mp h
-        cases h
-        exact .refl _
-      · obtain ⟨m, -, h⟩ := bind_ok_iff.mp h
-        cases h
-        exact .refl _
-    · obtain ⟨m, h, -⟩ := bind_ok_iff.mp h
-      cases h
+  | none =>
+    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    exact .refl _
   -- A call takes the accessed addresses after the authorizations, with its delegate if any.
-  · dsimp only at h
-    obtain ⟨done, hdone, h⟩ := bind_ok_iff.mp h
+  | some _ =>
+    obtain ⟨done, hdone, _, _, _, -, -, -, hframe⟩ := prepareFirstFrame_call_eq_ok htarget h
     have grow : ∀ address, address ∈ substate.accessedAddresses → address ∈ done.accessed :=
       fun _ mem => mem_accessed_foldlM_applyAuthorization hdone mem
-    generalize (if message.value ≠ 0 then _ else done.state) = read0 at h
-    split at h <;>
-    · obtain ⟨m, -, h⟩ := bind_ok_iff.mp h
-      obtain ⟨code, -, h⟩ := bind_ok_iff.mp h
-      generalize (if fork ≥ .pectra then delegatedAddress code else none) = delegate at h
-      rcases delegate with _ | delegate
-      · cases h
-        exact ⟨grow, fun _ _ mem => mem⟩
-      · dsimp only at h
-        split at h <;>
-        · obtain ⟨m', -, h⟩ := bind_ok_iff.mp h
-          obtain ⟨code', -, h⟩ := bind_ok_iff.mp h
-          cases h
-          exact ⟨fun a mem => Std.ExtTreeSet.mem_insert.mpr (.inr (grow a mem)),
-            fun _ _ mem => mem⟩
+    rcases hframe with ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩
+    · exact ⟨grow, fun _ _ mem => mem⟩
+    · exact ⟨fun a mem => Std.ExtTreeSet.mem_insert.mpr (.inr (grow a mem)), fun _ _ mem => mem⟩
 
 /-- Every frame that the message of a transaction reaches holds every access of a substate.
 

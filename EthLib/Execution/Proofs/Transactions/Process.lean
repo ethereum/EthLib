@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Proofs.Transactions.Unfold
 public import EthLib.Base.Proofs.MapM
 public import EthLib.Execution.Proofs.Transactions.Authorization
+public import EthLib.Execution.Proofs.Transactions.FirstFrame
 public import EthLib.Execution.Proofs.Transactions.Settlement
 public import EthLib.Execution.Transactions.Process
 
@@ -322,24 +323,32 @@ theorem meter_prepareFirstFrame (commit : ∀ meter : Meter, Q meter (GasMeter.c
     {first : FirstFrame fork Meter}
     (h : prepareFirstFrame chainId message state substate auths paid = .ok first) :
     Q (GasMeter.start message.gas message.reservoir) first.meter := by
-  unfold prepareFirstFrame at h
-  dsimp only [bind, Except.bind, pure, Except.pure] at h
-  repeat' split at h
-  all_goals first | (cases h; done) | skip
-  all_goals
-    simp only [Except.ok.injEq] at h
-    subst h
-    try have hA := meter_applyAuthorizations refl trans charge chargeState
-          ‹applyAuthorizations _ _ _ _ _ _ _ = .ok _›
-    try (have hB := trans hA (commit _))
-    first
-    | exact refl _
-    | exact chargeState (mapError_ok_iff.mp (by assumption))
-    | exact hB
-    | exact trans hB (chargeState (mapError_ok_iff.mp (by assumption)))
-    | exact trans hB (charge (mapError_ok_iff.mp (by assumption)))
-    | exact trans (trans hB (chargeState (mapError_ok_iff.mp (by assumption))))
-        (charge (mapError_ok_iff.mp (by assumption)))
+  cases htarget : message.target with
+  | none =>
+    -- A creation pays at most the state gas of a new account.
+    obtain ⟨-, meter, hmeter, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    split at hmeter
+    · exact chargeState hmeter
+    · rw [hmeter]
+      exact refl _
+  | some target =>
+    obtain ⟨done, hdone, _, meter, _, -, hmeter, -, hframe⟩ :=
+      prepareFirstFrame_call_eq_ok htarget h
+    -- The authorizations charge the meter, which is then committed.
+    have hdone := trans (meter_applyAuthorizations refl trans charge chargeState hdone) (commit _)
+    -- A call that moves ether can pay the state gas of a new account.
+    have hcharged : Q (GasMeter.start message.gas message.reservoir) meter := by
+      split at hmeter
+      · exact trans hdone (chargeState hmeter)
+      · rw [hmeter]
+        exact hdone
+    rcases hframe with ⟨-, rfl⟩ | ⟨_, meter', _, -, hmeter', -, rfl⟩
+    · exact hcharged
+    -- The access to a delegate can be charged.
+    · split at hmeter'
+      · exact trans hcharged (charge hmeter')
+      · rw [hmeter']
+        exact hcharged
 
 omit [LawfulGasMeter Meter] refl trans charge chargeState in
 /-- The message of the first frame holds exactly the gas that its meter holds. -/
@@ -348,14 +357,13 @@ theorem gas_prepareFirstFrame {chainId : Nat} {message : Message fork}
     {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
     (h : prepareFirstFrame chainId message state substate auths paid = .ok first) :
     first.message.gas = GasMeter.gasHeld first.meter := by
-  unfold prepareFirstFrame at h
-  dsimp only [bind, Except.bind, pure, Except.pure] at h
-  repeat' split at h
-  all_goals first | (cases h; done) | skip
-  all_goals
-    simp only [Except.ok.injEq] at h
-    subst h
+  cases htarget : message.target with
+  | none =>
+    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
     rfl
+  | some _ =>
+    obtain ⟨_, -, _, _, _, -, -, -, ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ :=
+      prepareFirstFrame_call_eq_ok htarget h <;> rfl
 
 omit [LawfulGasMeter Meter] refl trans charge chargeState in
 /-- The state of the first frame has read the address that the message runs at.
@@ -369,24 +377,15 @@ theorem currentRead_prepareFirstFrame {chainId : Nat} {message : Message fork}
     (recipient : ∀ target, message.target = some target → target = message.currentTarget)
     (h : prepareFirstFrame chainId message state substate auths paid = .ok first) :
     message.currentTarget ∈ first.state.accountReads := by
-  unfold prepareFirstFrame at h
-  dsimp only [bind, Except.bind, pure, Except.pure] at h
-  split at h
-  · repeat' split at h
-    all_goals first | (cases h; done) | skip
-    all_goals
-      simp only [Except.ok.injEq] at h
-      subst h
-      exact Std.ExtTreeSet.mem_insert_self
-  · rename_i target htarget
+  cases htarget : message.target with
+  | none =>
+    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    exact Std.ExtTreeSet.mem_insert_self
+  | some target =>
     obtain rfl := recipient target htarget
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    all_goals
-      simp only [Except.ok.injEq] at h
-      subst h
-      simp [FirstFrame.ofMeter, State.TransactionState.recordAccountRead,
-        Std.ExtTreeSet.mem_insert]
+    obtain ⟨_, -, _, _, _, -, -, -, ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ :=
+      prepareFirstFrame_call_eq_ok htarget h <;>
+    simp [FirstFrame.ofMeter, State.TransactionState.recordAccountRead, Std.ExtTreeSet.mem_insert]
 
 end Meter
 

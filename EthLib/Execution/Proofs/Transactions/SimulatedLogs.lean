@@ -35,35 +35,14 @@ private theorem logs_prepareFirstFrame {chainId : Nat} {message : Message fork}
       .ok first) :
     first.substate.logs = substate.logs ∧
       first.substate.simulatedLogs = substate.simulatedLogs := by
-  unfold prepareFirstFrame at h
-  split at h
-  · dsimp only at h
-    split at h
-    · split at h
-      · obtain ⟨m, -, h⟩ := bind_ok_iff.mp h
-        cases h
-        exact ⟨rfl, rfl⟩
-      · obtain ⟨m, -, h⟩ := bind_ok_iff.mp h
-        cases h
-        exact ⟨rfl, rfl⟩
-    · obtain ⟨m, h, -⟩ := bind_ok_iff.mp h
-      cases h
-  · dsimp only at h
-    obtain ⟨done, -, h⟩ := bind_ok_iff.mp h
-    generalize (if message.value ≠ 0 then _ else done.state) = read0 at h
-    split at h <;>
-    · obtain ⟨m, -, h⟩ := bind_ok_iff.mp h
-      obtain ⟨code, -, h⟩ := bind_ok_iff.mp h
-      generalize (if fork ≥ .pectra then delegatedAddress code else none) = delegate at h
-      rcases delegate with _ | delegate
-      · cases h
-        exact ⟨rfl, rfl⟩
-      · dsimp only at h
-        split at h <;>
-        · obtain ⟨m', -, h⟩ := bind_ok_iff.mp h
-          obtain ⟨code', -, h⟩ := bind_ok_iff.mp h
-          cases h
-          exact ⟨rfl, rfl⟩
+  cases htarget : message.target with
+  | none =>
+    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    exact ⟨rfl, rfl⟩
+  | some _ =>
+    obtain ⟨_, -, _, _, _, -, -, -, ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ :=
+      prepareFirstFrame_call_eq_ok htarget h <;>
+    exact ⟨rfl, rfl⟩
 
 /-- The first frame of a transaction keeps the simulated logs of the substate it is given.
 

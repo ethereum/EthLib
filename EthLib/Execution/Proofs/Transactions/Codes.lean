@@ -105,46 +105,22 @@ private theorem allCodes_prepareFirstFrame {chainId : Nat} {message : Message fo
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
     AllCodes first.state := by
-  unfold prepareFirstFrame at h
-  split at h
-  · dsimp only at h
-    split at h
-    · have hfin : first.state = state.recordAccountRead message.currentTarget := by
-        split at h <;>
-        · obtain ⟨m, -, h⟩ := Base.bind_ok_iff.mp h
-          cases h
-          rfl
-      rw [hfin]
-      exact available.recordAccountRead _
-    · obtain ⟨m, h, -⟩ := Base.bind_ok_iff.mp h
-      cases h
-  · rename_i target htgt
-    obtain ⟨done, hdone, h⟩ := Base.bind_ok_iff.mp h
+  cases htarget : message.target with
+  | none =>
+    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    exact available.recordAccountRead _
+  | some target =>
+    obtain ⟨done, hdone, s1, _, _, hs1, -, -, hframe⟩ := prepareFirstFrame_call_eq_ok htarget h
     have vdone := allCodes_foldlM_applyAuthorization hdone available
-    dsimp only at h
-    generalize hs1 : (if message.value ≠ 0 then done.state.recordAccountRead target
-      else done.state) = s1 at h
     have v1 : AllCodes s1 := by
-      rw [← hs1]
+      rw [hs1]
       split
       · exact vdone.recordAccountRead _
       · exact vdone
     have v2 : AllCodes (s1.recordAccountRead target) := v1.recordAccountRead _
-    split at h
-    all_goals
-      obtain ⟨m, -, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨code, -, h⟩ := Base.bind_ok_iff.mp h
-      generalize (if fork ≥ .pectra then delegatedAddress code else none) = delegate at h
-      rcases delegate with _ | delegate
-      · cases h
-        exact v2
-      · dsimp only at h
-        split at h
-        all_goals
-          obtain ⟨m', -, h⟩ := Base.bind_ok_iff.mp h
-          obtain ⟨code', -, h⟩ := Base.bind_ok_iff.mp h
-          cases h
-          exact v2.recordAccountRead _
+    rcases hframe with ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩
+    · exact v2
+    · exact v2.recordAccountRead _
 
 /-- The message of a transaction keeps every code. -/
 private theorem allCodes_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}

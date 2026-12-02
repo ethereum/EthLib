@@ -112,16 +112,14 @@ private theorem env_prepareFirstFrame {chainId : Nat} {message : Message fork}
     {paid : Std.ExtTreeSet Base.Address} {first : FirstFrame fork Meter}
     (h : prepareFirstFrame chainId message state substate auths paid = .ok first) :
     first.message.blockEnv = message.blockEnv ∧ first.message.txEnv = message.txEnv := by
-  unfold prepareFirstFrame at h
-  dsimp only [bind, Except.bind, pure, Except.pure] at h
-  split at h
-  all_goals
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    all_goals
-      simp only [Except.ok.injEq] at h
-      subst h
-      exact ⟨rfl, rfl⟩
+  cases htarget : message.target with
+  | none =>
+    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    exact ⟨rfl, rfl⟩
+  | some _ =>
+    obtain ⟨_, -, _, _, _, -, -, -, ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ :=
+      prepareFirstFrame_call_eq_ok htarget h <;>
+    exact ⟨rfl, rfl⟩
 
 /-! ## The message and the run of a transaction -/
 
