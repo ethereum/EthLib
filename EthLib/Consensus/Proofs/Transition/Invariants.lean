@@ -17,7 +17,7 @@ public import EthLib.Consensus.Proofs.Transition.SyncAggregate
 /-!
 # Proofs: invariants of the state transition
 
-A valid block keeps six properties of a state, at every fork.
+A valid block keeps seven properties of a state, at every fork.
 
 * The registry and the balances keep one entry for each validator.
 * Each validator may withdraw no earlier than it exits.
@@ -25,6 +25,7 @@ A valid block keeps six properties of a state, at every fork.
 * The current justified epoch is at most the previous epoch.
 * Each effective balance of the registry is a whole number of increments.
 * From Capella, the next sweep of withdrawals starts inside the registry, or at zero.
+* From Gloas, the next sweep of builders starts inside the registry of builders, or at zero.
 
 The fourth one means the next epoch transition cannot lower the finalized epoch.
 
@@ -34,7 +35,7 @@ The fifth one needs the largest effective balances of the preset to be whole num
 
 Most steps form a frame.
 
-A frame keeps the slot and the checkpoints, and it never shrinks the registry.
+A frame keeps the slot and the checkpoints, and it never shrinks the registry of validators.
 -/
 
 @[expose] public section
@@ -76,6 +77,35 @@ theorem SweepStartInside.of_kept (grows : state.validators.data.size ≤ after.v
   rw [start]
   exact (holds capella).imp (fun inside => Nat.lt_of_lt_of_le inside grows) id
 
+/-- From Gloas, the next sweep of builders starts at a builder of the registry, or at zero.
+
+An empty registry of builders leaves only zero. -/
+def BuilderSweepStartInside (state : BeaconState preset fork) : Prop :=
+  ∀ gloas : .glamsterdam ≤ fork,
+    (state.nextWithdrawalBuilderIndex gloas).toNat < (state.builders gloas).data.size ∨
+      state.nextWithdrawalBuilderIndex gloas = 0
+
+/-- With a builder in the registry, the next sweep of builders starts at one of them. -/
+theorem BuilderSweepStartInside.lt (holds : BuilderSweepStartInside state)
+    (gloas : .glamsterdam ≤ fork) (nonempty : 0 < (state.builders gloas).data.size) :
+    (state.nextWithdrawalBuilderIndex gloas).toNat < (state.builders gloas).data.size := by
+  rcases holds gloas with inside | zero
+  · exact inside
+  · rw [zero]
+    exact nonempty
+
+/-- A step that keeps the start of the sweep of builders keeps it inside their registry.
+
+The step must never shrink the registry of builders. -/
+theorem BuilderSweepStartInside.of_kept
+    (grows : ∀ gloas : .glamsterdam ≤ fork,
+      (state.builders gloas).data.size ≤ (after.builders gloas).data.size)
+    (start : after.nextWithdrawalBuilderIndex = state.nextWithdrawalBuilderIndex)
+    (holds : BuilderSweepStartInside state) : BuilderSweepStartInside after := by
+  intro gloas
+  rw [start]
+  exact (holds gloas).imp (fun inside => Nat.lt_of_lt_of_le inside (grows gloas)) id
+
 /-- A step that keeps the slot, the three checkpoints and the justification bits.
 
 It also keeps the genesis time, the fork versions and the genesis validators root.
@@ -114,11 +144,13 @@ structure Frame (state after : BeaconState preset fork) : Prop where
     EffectiveBalancesAligned after
   -- When the next sweep of withdrawals starts inside the registry before it, it does after it.
   sweepStartInside : SweepStartInside state → SweepStartInside after
+  -- So does the next sweep of builders, inside the registry of builders.
+  builderSweepStartInside : BuilderSweepStartInside state → BuilderSweepStartInside after
 
 theorem Frame.refl (state : BeaconState preset fork) : Frame state state :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, List.prefix_refl _, id,
     fun _ _ _ old found => by cases old.symm.trans found; exact id, id, id,
-    fun _ => id, id⟩
+    fun _ => id, id, id⟩
 
 theorem Frame.trans {first second third : BeaconState preset fork} (one : Frame first second)
     (two : Frame second third) : Frame first third := by
@@ -132,7 +164,8 @@ theorem Frame.trans {first second third : BeaconState preset fork} (one : Frame 
     one.pubkeysPrefix.trans two.pubkeysPrefix, two.pubkeysDistinct ∘ one.pubkeysDistinct, ?_,
     two.balancesMatch ∘ one.balancesMatch, two.exitsOrdered ∘ one.exitsOrdered,
     fun maxAligned => two.aligned maxAligned ∘ one.aligned maxAligned,
-    two.sweepStartInside ∘ one.sweepStartInside⟩
+    two.sweepStartInside ∘ one.sweepStartInside,
+    two.builderSweepStartInside ∘ one.builderSweepStartInside⟩
   -- The registry never shrinks, so a position before both steps is a position between them.
   intro position old validator before after slashed
   have inside := (Array.getElem?_eq_some_iff.mp before).1
@@ -143,9 +176,12 @@ theorem Frame.trans {first second third : BeaconState preset fork} (one : Frame 
 
 /-- A step that keeps the registry and the fields of a frame forms a frame.
 
-The start of the next sweep of withdrawals must stay inside the registry. -/
+The start of the next sweep of withdrawals must stay inside the registry.
+
+The start of the next sweep of builders must stay inside the registry of builders. -/
 theorem Frame.of_registry (sizes : SameSizes state after)
     (sweepStartInside : SweepStartInside state → SweepStartInside after)
+    (builderSweepStartInside : BuilderSweepStartInside state → BuilderSweepStartInside after)
     (validators : after.validators = state.validators := by rfl)
     (slot : after.slot = state.slot := by rfl)
     (finalized : after.finalizedCheckpoint = state.finalizedCheckpoint := by rfl)
@@ -165,13 +201,16 @@ theorem Frame.of_registry (sizes : SameSizes state after)
     fun _ _ _ old found => by rw [validators, old] at found; cases found; exact id,
     balancesMatch_of_sameSizes sizes,
     fun ordered => by rw [ExitsOrdered, validators]; exact ordered,
-    fun _ holds => by rw [EffectiveBalancesAligned, validators]; exact holds, sweepStartInside⟩
+    fun _ holds => by rw [EffectiveBalancesAligned, validators]; exact holds, sweepStartInside,
+    builderSweepStartInside⟩
 
 /-- A step that keeps the slot, the checkpoints, the justification bits and the registry.
 
-It also keeps the number of balances, the genesis time and the start of the sweep.
+It also keeps the number of balances, the genesis time and the start of the sweep of withdrawals.
 
-It keeps the fork versions and the genesis validators root. -/
+It keeps the fork versions and the genesis validators root.
+
+It keeps the registry of builders and the start of their sweep. -/
 theorem Frame.of_validators (sizes : SameSizes state after)
     (validators : after.validators = state.validators := by rfl)
     (slot : after.slot = state.slot := by rfl)
@@ -185,9 +224,13 @@ theorem Frame.of_validators (sizes : SameSizes state after)
     (forkVersions : after.forkVersions = state.forkVersions := by rfl)
     (genesisValidatorsRoot : after.genesisValidatorsRoot = state.genesisValidatorsRoot := by rfl)
     (sweepStart : after.nextWithdrawalValidatorIndex = state.nextWithdrawalValidatorIndex :=
+      by rfl)
+    (builders : after.builders = state.builders := by rfl)
+    (builderSweepStart : after.nextWithdrawalBuilderIndex = state.nextWithdrawalBuilderIndex :=
       by rfl) :
     Frame state after :=
-  Frame.of_registry sizes (.of_kept (Nat.le_of_eq (by rw [validators])) sweepStart) validators
+  Frame.of_registry sizes (.of_kept (Nat.le_of_eq (by rw [validators])) sweepStart)
+    (.of_kept (fun _ => Nat.le_of_eq (by rw [builders])) builderSweepStart) validators
     slot finalized previousJustified currentJustified justificationBits genesisTime forkVersions
     genesisValidatorsRoot
 
@@ -238,11 +281,14 @@ theorem EpochFrame.of_validators (sizes : SameSizes state after)
     (latestExecutionPayloadBid :
       after.latestExecutionPayloadBid = state.latestExecutionPayloadBid := by rfl)
     (sweepStart : after.nextWithdrawalValidatorIndex = state.nextWithdrawalValidatorIndex :=
+      by rfl)
+    (builders : after.builders = state.builders := by rfl)
+    (builderSweepStart : after.nextWithdrawalBuilderIndex = state.nextWithdrawalBuilderIndex :=
       by rfl) :
     EpochFrame state after :=
   ⟨Frame.of_validators sizes validators slot finalized previousJustified currentJustified
-    justificationBits genesisTime forkVersions genesisValidatorsRoot sweepStart, blockRoots,
-    latestBlockHeader, latestBlockHash, latestExecutionPayloadBid⟩
+    justificationBits genesisTime forkVersions genesisValidatorsRoot sweepStart builders
+    builderSweepStart, blockRoots, latestBlockHeader, latestBlockHash, latestExecutionPayloadBid⟩
 
 /-- From Altair, each byte of flags after a step is the byte at its position before, or zero.
 
@@ -315,10 +361,14 @@ theorem BlockFrame.of_validators (sizes : SameSizes state after)
     (currentEpochParticipation :
       after.currentEpochParticipation = state.currentEpochParticipation := by rfl)
     (sweepStart : after.nextWithdrawalValidatorIndex = state.nextWithdrawalValidatorIndex :=
+      by rfl)
+    (builders : after.builders = state.builders := by rfl)
+    (builderSweepStart : after.nextWithdrawalBuilderIndex = state.nextWithdrawalBuilderIndex :=
       by rfl) :
     BlockFrame state after :=
   ⟨Frame.of_validators sizes validators slot finalized previousJustified currentJustified
-    justificationBits genesisTime forkVersions genesisValidatorsRoot sweepStart, blockRoots,
+    justificationBits genesisTime forkVersions genesisValidatorsRoot sweepStart builders
+    builderSweepStart, blockRoots,
     FlagsKeptOrZero.of_eq previousEpochParticipation currentEpochParticipation⟩
 
 /-- A fold whose every step is a block frame is a block frame. -/
@@ -415,7 +465,7 @@ theorem frame_setValidatorAt_of_whole {position : Nat} {validator old : Validato
     fun ordered => ordered.putValidator inside (le ordered),
     fun maxAligned holds =>
       effectiveBalancesAligned_setValidatorAt holds (whole maxAligned holds) set,
-    .of_kept (Nat.le_of_eq sizes.1.symm) rfl⟩,
+    .of_kept (Nat.le_of_eq sizes.1.symm) rfl, .of_kept (fun _ => Nat.le_refl _) rfl⟩,
     rfl, rfl, rfl, rfl⟩, .of_eq rfl rfl⟩
   -- Only the written position changes, and the new validator there is slashed if the old one was.
   intro i previous next before after marked
@@ -693,7 +743,8 @@ theorem frame_addValidatorToRegistry {pubkey : BLSPubkey}
     have fresh := (getIndexForNewValidator_ok_iff.mp indexOk).2
     -- The new validator gets a zero byte of flags at the registry size, and each other byte stays.
     refine ⟨⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, grows, kept, distinct, slashed, balances,
-      exits, aligned, .of_kept grows rfl⟩, rfl, rfl, rfl, rfl⟩,
+      exits, aligned, .of_kept grows rfl, .of_kept (fun _ => Nat.le_refl _) rfl⟩,
+      rfl, rfl, rfl, rfl⟩,
       fun _ position flags => ⟨fun found => ?_, fun found => ?_⟩⟩
     · rw [setOrAppendList_getElem? previousOk] at found
       split at found
@@ -708,7 +759,8 @@ theorem frame_addValidatorToRegistry {pubkey : BLSPubkey}
   split at computed
   · cases computed
     exact ⟨⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, grows, kept, distinct, slashed, balances,
-      exits, aligned, .of_kept grows rfl⟩, rfl, rfl, rfl, rfl⟩, .of_eq rfl rfl⟩
+      exits, aligned, .of_kept grows rfl, .of_kept (fun _ => Nat.le_refl _) rfl⟩,
+      rfl, rfl, rfl, rfl⟩, .of_eq rfl rfl⟩
   · cases computed
 
 /-- The base laws that carry a reflexive, transitive relation through most steps of an epoch.
@@ -1044,7 +1096,31 @@ theorem frame_computeConsolidationEpochAndUpdateChurn {electra : .pectra ≤ for
 theorem frame_setSweepStart (state : BeaconState preset fork) {value : ValidatorIndex}
     (inside : value.toNat < state.validators.data.size) :
     BlockFrame state { state with nextWithdrawalValidatorIndex := fun _ => value } :=
-  ⟨Frame.of_registry ⟨rfl, rfl⟩ fun _ _ => .inl inside, rfl, .of_eq rfl rfl⟩
+  ⟨Frame.of_registry ⟨rfl, rfl⟩ (fun _ _ => .inl inside)
+    (.of_kept (fun _ => Nat.le_refl _) rfl), rfl, .of_eq rfl rfl⟩
+
+/-- A write of a start of the sweep of builders inside their registry forms a block frame. -/
+theorem frame_setBuilderSweepStart (state : BeaconState preset fork)
+    {gloas : .glamsterdam ≤ fork} {value : BuilderIndex}
+    (inside : value.toNat < (state.builders gloas).data.size) :
+    BlockFrame state { state with nextWithdrawalBuilderIndex := fun _ => value } :=
+  ⟨Frame.of_registry ⟨rfl, rfl⟩ (.of_kept (Nat.le_refl _) rfl) (fun _ _ => .inl inside), rfl,
+    .of_eq rfl rfl⟩
+
+/-- A write of a registry of builders that is no shorter forms a block frame. -/
+theorem frame_setBuilders (state : BeaconState preset fork)
+    (builders : Since .glamsterdam fork Builders)
+    (grows : ∀ gloas : .glamsterdam ≤ fork,
+      (state.builders gloas).data.size ≤ (builders gloas).data.size) :
+    BlockFrame state { state with builders } :=
+  ⟨Frame.of_registry ⟨rfl, rfl⟩ (.of_kept (Nat.le_refl _) rfl) (.of_kept grows rfl), rfl,
+    .of_eq rfl rfl⟩
+
+/-- Replacing a builder of the registry forms a block frame. -/
+theorem frame_putBuilder (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
+    {index : Nat} (inside : index < (state.builders gloas).data.size) (builder : Builder) :
+    BlockFrame state (state.putBuilder gloas index inside builder) :=
+  frame_setBuilders state _ fun _ => Nat.le_of_eq (by simp)
 
 /-! ### Relations through the steps of a block
 
@@ -1161,7 +1237,7 @@ theorem applyWithdrawal {withdrawal : Withdrawal}
   · simp only [bind_ok_iff] at computed
     obtain ⟨_, _, set⟩ := computed
     obtain ⟨_, rfl⟩ := setBuilder_ok set
-    exact keep (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl
+    exact keep (frame_putBuilder _ _ _ _) rfl
   · exact laws.decreaseBalance computed
 
 omit laws keep in
@@ -1217,8 +1293,10 @@ theorem updateNextWithdrawalValidatorIndex {capella : .shapella ≤ fork}
 
 omit laws keep in
 private theorem updateNextWithdrawalBuilderIndex_of (refl : ∀ s, R s s)
-    (setIndex : ∀ (s : BeaconState preset fork) value,
-      R s { s with nextWithdrawalBuilderIndex := value })
+    -- The write need only relate its states when the new start is inside the registry of builders.
+    (setIndex : ∀ (s : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
+      (value : BuilderIndex), value.toNat < (s.builders gloas).data.size →
+      R s { s with nextWithdrawalBuilderIndex := fun _ => value })
     {gloas : .glamsterdam ≤ fork} {count : UInt64}
     (computed : Consensus.updateNextWithdrawalBuilderIndex state gloas count = .ok after) :
     R state after := by
@@ -1227,16 +1305,21 @@ private theorem updateNextWithdrawalBuilderIndex_of (refl : ∀ s, R s s)
   split at computed
   · cases computed
     exact refl _
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, _, rfl⟩ := computed
-    exact setIndex _ _
+  · rename_i nonempty
+    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨next, _, rfl⟩ := computed
+    -- The new start is a remainder by the number of builders, which is not zero.
+    refine setIndex _ gloas _ ?_
+    have below := Nat.mod_lt next.toNat (Nat.pos_of_ne_zero nonempty)
+    rw [toNat_toUInt64 (Nat.lt_of_le_of_lt (Nat.mod_le _ _) next.toNat_lt)]
+    exact below
 
 omit laws in
 theorem updateNextWithdrawalBuilderIndex {gloas : .glamsterdam ≤ fork} {count : UInt64}
     (computed : Consensus.updateNextWithdrawalBuilderIndex state gloas count = .ok after) :
     R state after :=
   updateNextWithdrawalBuilderIndex_of (fun s => keep (BlockFrame.refl s) rfl)
-    (fun _ _ => keep (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl) computed
+    (fun s _ _ inside => keep (frame_setBuilderSweepStart s inside) rfl) computed
 
 end EpochFrameLaws
 
@@ -1245,7 +1328,7 @@ end EpochFrameLaws
 It must hold across each of these steps.
 
 - Each single withdrawal.
-- Each write of a withdrawal index, and each write of a start of the sweep inside the registry.
+- Each write of a withdrawal index, and each write of a start of a sweep inside its registry.
 - Each write of a builder withdrawal queue.
 - Each write of the expected withdrawals of the payload. -/
 theorem applyExpectedWithdrawals_of_updates
@@ -1259,8 +1342,10 @@ theorem applyExpectedWithdrawals_of_updates
     (setValidatorIndex : ∀ (s : BeaconState preset fork) (value : ValidatorIndex),
       value.toNat < s.validators.data.size →
       R s { s with nextWithdrawalValidatorIndex := fun _ => value })
-    (setBuilderIndex : ∀ (s : BeaconState preset fork) value,
-      R s { s with nextWithdrawalBuilderIndex := value })
+    -- For the start of the sweep of builders, the new start is inside their registry.
+    (setBuilderIndex : ∀ (s : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
+      (value : BuilderIndex), value.toNat < (s.builders gloas).data.size →
+      R s { s with nextWithdrawalBuilderIndex := fun _ => value })
     (setPayload : ∀ (s : BeaconState preset fork) value,
       R s { s with payloadExpectedWithdrawals := value })
     (setBuilders : ∀ (s : BeaconState preset fork) value,
@@ -1334,8 +1419,8 @@ theorem applyExpectedWithdrawals_of_setters
     (computed : Consensus.applyExpectedWithdrawals state capella expected = .ok after) :
     R state after :=
   applyExpectedWithdrawals_of_updates R refl trans withdraw setIndex
-    (fun s _ _ => setValidatorIndex s _) setBuilderIndex setPayload setBuilders
-    (fun s _ _ => setPartials s _) computed
+    (fun s _ _ => setValidatorIndex s _) (fun s _ _ _ => setBuilderIndex s _) setPayload
+    setBuilders (fun s _ _ => setPartials s _) computed
 
 /-- A reflexive, transitive relation holds across the expected withdrawals.
 
@@ -1354,7 +1439,8 @@ theorem applyExpectedWithdrawals_of
     (computed : Consensus.applyExpectedWithdrawals state capella expected = .ok after) :
     R state after := by
   refine applyExpectedWithdrawals_of_updates R refl trans withdraw ?_
-    (fun s _ inside => keep (frame_setSweepStart s inside) rfl) ?_ ?_ ?_
+    (fun s _ inside => keep (frame_setSweepStart s inside) rfl)
+    (fun s _ _ inside => keep (frame_setBuilderSweepStart s inside) rfl) ?_ ?_
     (fun _ _ _ => keep (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl) computed
   all_goals exact fun _ _ => keep (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl
 
@@ -1484,15 +1570,17 @@ theorem frame_processBuilderDepositRequest {gloas : .glamsterdam ≤ fork}
     {request : BuilderDepositRequest}
     (computed : processBuilderDepositRequest config checks state gloas request = .ok after) :
     BlockFrame state after := by
+  have grows := processBuilderDepositRequest_buildersGrow computed
   obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders computed
-  exact BlockFrame.of_validators ⟨rfl, rfl⟩
+  exact frame_setBuilders state _ fun _ => grows
 
 theorem frame_processBuilderExitRequest {gloas : .glamsterdam ≤ fork}
     {request : BuilderExitRequest}
     (computed : processBuilderExitRequest config state gloas request = .ok after) :
     BlockFrame state after := by
+  have grows := processBuilderExitRequest_buildersGrow computed
   obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders computed
-  exact BlockFrame.of_validators ⟨rfl, rfl⟩
+  exact frame_setBuilders state _ fun _ => grows
 
 theorem frame_settleParentPayment {gloas : .glamsterdam ≤ fork}
     (computed : settleParentPayment state gloas = .ok after) : BlockFrame state after := by
@@ -2610,6 +2698,8 @@ structure Invariant (state : BeaconState preset fork) : Prop where
   aligned : MaxEffectiveBalancesAligned preset → EffectiveBalancesAligned state
   -- From Capella, the next sweep of withdrawals starts inside the registry, or at zero.
   sweepStartInside : SweepStartInside state
+  -- From Gloas, the next sweep of builders starts inside the registry of builders, or at zero.
+  builderSweepStartInside : BuilderSweepStartInside state
 
 theorem Frame.invariant (frame : Frame state after) (holds : Invariant state) :
     Invariant after where
@@ -2627,6 +2717,7 @@ theorem Frame.invariant (frame : Frame state after) (holds : Invariant state) :
     exact this
   aligned maxAligned := frame.aligned maxAligned (holds.aligned maxAligned)
   sweepStartInside := frame.sweepStartInside holds.sweepStartInside
+  builderSweepStartInside := frame.builderSweepStartInside holds.builderSweepStartInside
 
 /-- Justification and finalization keep the checkpoints in order, and the finalized epoch rises.
 
@@ -2708,6 +2799,16 @@ theorem processEpoch_sweepStartInside (holds : SweepStartInside state)
   rw [processJustificationAndFinalization_eq justifiedOk]
   exact holds
 
+/-- An epoch transition keeps the start of the sweep of builders inside their registry. -/
+theorem processEpoch_builderSweepStartInside (holds : BuilderSweepStartInside state)
+    (computed : processEpoch config checks state = .ok after) :
+    BuilderSweepStartInside after := by
+  obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame computed
+  refine frame.builderSweepStartInside ?_
+  -- Justification changes only the checkpoints and their bits.
+  rw [processJustificationAndFinalization_eq justifiedOk]
+  exact holds
+
 /-- The epoch transition keeps the order of the checkpoints and the slot.
 
 The finalized epoch does not decrease.
@@ -2748,7 +2849,9 @@ theorem advanceSlot_invariant (holds : Invariant state)
     have step := nextSlot_epoch_of_boundary sum boundary
     have whole := fun maxAligned => processEpoch_aligned cachedHolds epochedOk maxAligned
     have inside := processEpoch_sweepStartInside cachedHolds.sweepStartInside epochedOk
-    refine ⟨⟨balancesMatch, exitsOrdered, ordered, ?_, whole, inside⟩, ?_⟩
+    have builderInside :=
+      processEpoch_builderSweepStartInside cachedHolds.builderSweepStartInside epochedOk
+    refine ⟨⟨balancesMatch, exitsOrdered, ordered, ?_, whole, inside, builderInside⟩, ?_⟩
     · have current' := UInt64.le_iff_toNat_le.mp current
       rw [getCurrentEpoch_toNat, cachedFrame.slot] at current'
       unfold JustifiedSettled
@@ -2759,7 +2862,8 @@ theorem advanceSlot_invariant (holds : Invariant state)
       exact finalized
   · have step := nextSlot_epoch_of_inside sum notBoundary
     refine ⟨⟨cachedHolds.balancesMatch, cachedHolds.exitsOrdered, cachedHolds.ordered, ?_,
-      cachedHolds.aligned, cachedHolds.sweepStartInside⟩, ?_⟩
+      cachedHolds.aligned, cachedHolds.sweepStartInside, cachedHolds.builderSweepStartInside⟩,
+      ?_⟩
     · have settled := UInt64.le_iff_toNat_le.mp holds.settled
       rw [getPreviousEpoch_toNat, getCurrentEpoch_toNat] at settled
       unfold JustifiedSettled

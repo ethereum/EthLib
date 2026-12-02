@@ -163,7 +163,8 @@ theorem runHolds_altairWitnessState :
       bounded := ?_
       quietCurrent := fun _ => ?_
       quiet := fun _ => ?_ }
-  · refine ⟨?_, ?_, ?_, ?_, ?_, fun capella => (notCapella capella).elim⟩
+  · refine ⟨?_, ?_, ?_, ?_, ?_, fun capella => (notCapella capella).elim,
+      fun gloas => absurd gloas (by decide)⟩
     · unfold BalancesMatch
       rw [witness_balances, witness_validators]
       rfl
