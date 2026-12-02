@@ -124,7 +124,9 @@ A byte that is no opcode at `fork` has a name of its own.
 
 It is INVALID for `0xfe`, the name that EIP-141 gives it.
 
-It is `opcode 0x<byte> not defined` for any other byte, in lowercase hex without leading zeros. -/
+It is `opcode 0xNN not defined` for any other byte, with NN its lowercase hex digits.
+
+The hex digits have no leading zeros. -/
 def mnemonicOf (fork : Fork) (byte : UInt8) : Option Op → String
   | some op => opMnemonic fork op
   | none =>
