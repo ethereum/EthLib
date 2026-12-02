@@ -109,6 +109,13 @@ def WeightedPaymentsFunded (state : BeaconState preset fork) (gloas : .glamsterd
   ∀ position, 0 < (paymentAt state gloas position).weight →
     0 < (paymentAt state gloas position).withdrawal.amount
 
+/-- Each queued builder withdrawal has a positive amount.
+
+It is stated here and proved with the release of the payments. -/
+def QueuedWithdrawalsFunded (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork) :
+    Prop :=
+  ∀ pending ∈ (state.builderPendingWithdrawals gloas).data, 0 < pending.amount
+
 /-- In the genesis epoch, the first half of the window holds the payment of no bid.
 
 That epoch is also the previous one, so the first half names no slot.
@@ -519,5 +526,52 @@ theorem BuilderDebtCovered.of_frame {gloas : .glamsterdam ≤ fork}
     BuilderDebtCovered after gloas :=
   .of_position (parentPaymentPosition_congr frame.slot frame.headerSlot) frame.builders
     frame.payments frame.withdrawals frame.bid holds
+
+/-! ## The builders that the debt names -/
+
+/-- A queued withdrawal is part of what its builder owes. -/
+theorem amount_le_owedBy : ∀ {queue : List BuilderPendingWithdrawal}
+    {pending : BuilderPendingWithdrawal}, pending ∈ queue →
+    pending.amount.toNat ≤ owedBy pending.builderIndex queue
+  | [], _, member => absurd member List.not_mem_nil
+  | first :: rest, pending, member => by
+    rcases List.mem_cons.mp member with rfl | member
+    · simp [owedBy]
+    · have := amount_le_owedBy member
+      simp only [owedBy, List.map_cons, List.sum_cons] at this ⊢
+      omega
+
+/-- A builder index that owes an amount, or has a value reserved, names a builder of the registry.
+
+An index past the registry has no balance to cover a debt. -/
+theorem BuilderDebtCovered.lt_of_owed {gloas : .glamsterdam ≤ fork}
+    (holds : BuilderDebtCovered state gloas) {index : BuilderIndex}
+    (owed : 0 < pendingBuilderTotal state gloas index + lateBidValue state gloas index) :
+    index.toNat < (state.builders gloas).data.size := by
+  have covered := holds.covered index
+  refine Nat.lt_of_not_le fun outside => ?_
+  have none : builderBalance state gloas index = 0 := by
+    simp [builderBalance, Array.getElem?_eq_none outside]
+  omega
+
+/-- A queued builder withdrawal with an amount names a builder of the registry. -/
+theorem BuilderDebtCovered.withdrawal_builderIndex_lt {gloas : .glamsterdam ≤ fork}
+    (holds : BuilderDebtCovered state gloas) {pending : BuilderPendingWithdrawal}
+    (member : pending ∈ (state.builderPendingWithdrawals gloas).data)
+    (valued : 0 < pending.amount) :
+    pending.builderIndex.toNat < (state.builders gloas).data.size := by
+  refine holds.lt_of_owed ?_
+  have part := amount_le_owedBy (Array.mem_def.mp member)
+  have positive := UInt64.lt_iff_toNat_lt.mp valued
+  simp only [UInt64.toNat_zero] at positive
+  unfold pendingBuilderTotal
+  omega
+
+/-- When each queued builder withdrawal has an amount, each names a builder of the registry. -/
+theorem BuilderDebtCovered.withdrawals_builderIndex_lt {gloas : .glamsterdam ≤ fork}
+    (holds : BuilderDebtCovered state gloas) (funded : QueuedWithdrawalsFunded state gloas) :
+    ∀ pending ∈ (state.builderPendingWithdrawals gloas).data,
+      pending.builderIndex.toNat < (state.builders gloas).data.size :=
+  fun pending member => holds.withdrawal_builderIndex_lt member (funded pending member)
 
 end EthLib.Consensus

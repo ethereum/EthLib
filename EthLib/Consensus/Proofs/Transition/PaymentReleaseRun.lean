@@ -47,6 +47,8 @@ structure PaymentFacts (state : BeaconState preset fork) (gloas : .glamsterdam �
   genesis : GenesisFirstHalfEmpty state gloas
   -- A latest bid with a value is at the slot of the latest block.
   bidAt : ValuedBidAtLatestBlock state gloas
+  -- Each queued builder withdrawal has an amount.
+  queued : QueuedWithdrawalsFunded state gloas
 
 /-- The upgrade to Gloas starts with the facts on the payments. -/
 theorem paymentFacts_upgradeToGloas {pre : BeaconState preset .fusaka}
@@ -54,7 +56,11 @@ theorem paymentFacts_upgradeToGloas {pre : BeaconState preset .fusaka}
     (computed : upgradeToGloas config checks pre = .ok post) :
     PaymentFacts post (by decide) :=
   ⟨builderDebtCovered_upgradeToGloas computed, weightedPaymentsFunded_upgradeToGloas computed,
-    genesisFirstHalfEmpty_upgradeToGloas computed, valuedBidAtLatestBlock_upgradeToGloas computed⟩
+    genesisFirstHalfEmpty_upgradeToGloas computed, valuedBidAtLatestBlock_upgradeToGloas computed,
+    -- The upgrade starts with an empty queue of builder withdrawals.
+    fun pending member => by
+      rw [(upgradeToGloas_builderFields computed).2.1] at member
+      simp at member⟩
 
 /-- The upgrade to Heze keeps the facts on the payments. -/
 theorem PaymentFacts.upgradeToHeze {pre : BeaconState preset .glamsterdam}
@@ -63,7 +69,10 @@ theorem PaymentFacts.upgradeToHeze {pre : BeaconState preset .glamsterdam}
   ⟨BuilderDebtCovered.upgradeToHeze holds.covered computed,
     WeightedPaymentsFunded.upgradeToHeze holds.funded computed,
     GenesisFirstHalfEmpty.upgradeToHeze holds.genesis computed,
-    ValuedBidAtLatestBlock.upgradeToHeze holds.bidAt computed⟩
+    ValuedBidAtLatestBlock.upgradeToHeze holds.bidAt computed, by
+      -- The upgrade carries the queue of builder withdrawals.
+      obtain rfl := upgradeToHeze_ok_iff.mp computed
+      exact holds.queued⟩
 
 /-- From Gloas, with a positive quorum, one slot keeps the facts on the payments. -/
 theorem PaymentFacts.advanceSlot (positive : preset.PaymentQuorumPositive)
@@ -72,7 +81,11 @@ theorem PaymentFacts.advanceSlot (positive : preset.PaymentQuorumPositive)
   ⟨BuilderDebtCovered.advanceSlot positive holds.covered computed,
     WeightedPaymentsFunded.advanceSlot holds.funded computed,
     GenesisFirstHalfEmpty.advanceSlot holds.genesis computed,
-    ValuedBidAtLatestBlock.advanceSlot holds.bidAt computed⟩
+    ValuedBidAtLatestBlock.advanceSlot holds.bidAt computed, by
+      -- A slot queues only the withdrawals of open payments.
+      obtain ⟨_, release, -⟩ := advanceSlot_release positive holds.covered.parentFresh
+        holds.funded holds.genesis computed
+      exact release.queuedFunded holds.queued⟩
 
 /-- From Gloas, a block keeps the facts on the payments.
 
@@ -90,7 +103,20 @@ theorem PaymentFacts.processBlock (positive : preset.PaymentQuorumPositive)
       computed,
     WeightedPaymentsFunded.processBlock holds.funded computed,
     GenesisFirstHalfEmpty.processBlock holds.genesis computed,
-    ValuedBidAtLatestBlock.processBlock gloas computed⟩
+    ValuedBidAtLatestBlock.processBlock gloas computed, by
+      -- A block queues only the withdrawal of an open payment, and drops a prefix of the queue.
+      obtain ⟨_, step, -⟩ := processBlock_paymentStep positive twoSlots holds.covered holds.bidAt
+        validatorsFit buildersFit computed
+      exact step.queuedFunded holds.queued⟩
+
+/-- With the facts on the payments, each queued builder withdrawal names a builder of the registry.
+
+The amount of the withdrawal may be any amount. -/
+theorem PaymentFacts.withdrawal_builderIndex_lt {gloas : .glamsterdam ≤ fork}
+    (holds : PaymentFacts state gloas) :
+    ∀ pending ∈ (state.builderPendingWithdrawals gloas).data,
+      pending.builderIndex.toNat < (state.builders gloas).data.size :=
+  holds.covered.withdrawals_builderIndex_lt holds.queued
 
 /-! ## Runs of steps -/
 

@@ -56,6 +56,21 @@ structure PaymentStep (state after : BeaconState preset fork) (gloas : .glamster
   -- The slot of the state does not go back.
   forward : state.slot ≤ after.slot
 
+/-- A step keeps each queued builder withdrawal funded.
+
+It queues only the withdrawals of open payments, and it drops a prefix of the queue. -/
+theorem PaymentStep.queuedFunded {gloas : .glamsterdam ≤ fork} {released : List Slot}
+    (step : PaymentStep state after gloas released)
+    (funded : QueuedWithdrawalsFunded state gloas) : QueuedWithdrawalsFunded after gloas := by
+  intro pending member
+  obtain ⟨count, queue⟩ := step.queue
+  have listed := Array.mem_def.mp member
+  rw [queue] at listed
+  rcases List.mem_append.mp (List.mem_of_mem_drop listed) with old | new
+  · exact funded pending (Array.mem_def.mpr old)
+  · obtain ⟨slot, paid, rfl⟩ := List.mem_map.mp new
+    exact openWithdrawal_amount_pos (step.opened slot paid)
+
 /-- A step that releases payments and closes each of them is such a step, with nothing dropped. -/
 theorem PaymentStep.of_release {gloas : .glamsterdam ≤ fork} {released : List Slot}
     (release : PaymentRelease state after gloas released)

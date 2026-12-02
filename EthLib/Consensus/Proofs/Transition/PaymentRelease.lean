@@ -110,6 +110,36 @@ structure PaymentRelease (state after : BeaconState preset fork) (gloas : .glams
   -- The slot of the state does not go back.
   forward : state.slot ≤ after.slot
 
+/-- The withdrawal that pays an open payment has a positive amount. -/
+theorem openWithdrawal_amount_pos {gloas : .glamsterdam ≤ fork} {slot : Slot}
+    (opened : PaymentOpen state gloas slot) :
+    0 < (openWithdrawal state gloas slot).amount := by
+  unfold openWithdrawal
+  rcases opened with ⟨position, located, valued⟩ | ⟨-, -, -, valued⟩
+  · rw [located]
+    dsimp only
+    rw [ite_eq_left_of_eq_true _ _ (eq_true valued)]
+    exact valued
+  -- Off the window, or at a payment with no amount, the withdrawal is that of the latest bid.
+  · split
+    · dsimp only
+      split
+      · assumption
+      · exact valued
+    · exact valued
+
+/-- A release keeps each queued builder withdrawal funded. -/
+theorem PaymentRelease.queuedFunded {gloas : .glamsterdam ≤ fork} {released : List Slot}
+    (release : PaymentRelease state after gloas released)
+    (funded : QueuedWithdrawalsFunded state gloas) : QueuedWithdrawalsFunded after gloas := by
+  intro pending member
+  have listed := Array.mem_def.mp member
+  rw [release.queue] at listed
+  rcases List.mem_append.mp listed with old | new
+  · exact funded pending (Array.mem_def.mpr old)
+  · obtain ⟨slot, paid, rfl⟩ := List.mem_map.mp new
+    exact openWithdrawal_amount_pos (release.opened slot paid)
+
 /-- The withdrawal of the latest bid reads only the latest bid. -/
 theorem latestBidWithdrawal_congr {gloas : .glamsterdam ≤ fork}
     (bid : after.latestExecutionPayloadBid gloas = state.latestExecutionPayloadBid gloas) :

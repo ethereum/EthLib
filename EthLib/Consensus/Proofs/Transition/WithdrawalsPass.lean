@@ -17,11 +17,13 @@ Its checked arithmetic, index reads and loops all pass under conditions on the s
 
 Before a block, the invariant of the transition gives four of them and the builder debt one.
 
+A queued builder withdrawal with an amount names a builder, since the builder debt covers it.
+
 The registry is not empty, since it holds the proposer of the block.
 
 The sizes of the registries and of the queue of partial withdrawals are assumptions.
 
-So are the room of the withdrawal index and the builders that the queue names.
+So are the room of the withdrawal index and an amount for each queued builder withdrawal.
 
 The step does work only after a full parent, so the conditions are needed only then.
 
@@ -1046,7 +1048,7 @@ structure WithdrawalsReady (state : BeaconState preset fork) (gloas : .glamsterd
 theorem Invariant.withdrawalsReady {gloas : .glamsterdam ≤ fork} (holds : Invariant state)
     (validatorsFit : state.validators.data.size ≤ 2 ^ 40)
     (buildersFit : (state.builders gloas).data.size ≤ 2 ^ 40)
-    (queuedInside : BuilderWithdrawalsInside state gloas)
+    (queued : QueuedWithdrawalsFunded state gloas)
     (debtCovered : BuilderDebtCovered state gloas)
     (indexRoom : (state.nextWithdrawalIndex (Nat.le_trans (by decide) gloas)).toNat +
       preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat < 2 ^ 64)
@@ -1054,8 +1056,12 @@ theorem Invariant.withdrawalsReady {gloas : .glamsterdam ≤ fork} (holds : Inva
       (state.pendingPartialWithdrawals (Nat.le_trans (by decide) gloas)).data.size < 2 ^ 64) :
     WithdrawalsReady state gloas :=
   ⟨validatorsFit, buildersFit, holds.balancesMatch, holds.sweepStartInside,
-    holds.builderSweepStartInside, holds.partialWithdrawalsInside, queuedInside, debtCovered,
-    indexRoom, partialsFit⟩
+    holds.builderSweepStartInside, holds.partialWithdrawalsInside,
+    -- A queued withdrawal has an amount, which the balance of its builder covers.
+    -- An index past the registry has no balance, so the withdrawal names a builder.
+    fun pending member =>
+      debtCovered.withdrawals_builderIndex_lt queued pending (Array.mem_def.mpr member),
+    debtCovered, indexRoom, partialsFit⟩
 
 /-- The payment of the parent's builder queues only withdrawals of positive amounts. -/
 private theorem settleParentPayment_queue {gloas : .glamsterdam ≤ fork}

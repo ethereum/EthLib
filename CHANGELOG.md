@@ -13,6 +13,17 @@ Not yet released.
   The payload of the parent runs first, and its switches only lower balances (`consolidationRequest_balance`, new and public, formerly a private lemma of `IntervalBounds.lean`).
   `funding_block_events_gloas` (`IntervalFunding.lean`) states that the deposit events of such a block carry no credit.
 
+- In Lean, `EthLib.Consensus.PaymentFacts.withdrawal_builderIndex_lt` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) shows that each queued builder withdrawal names a builder of the registry, whatever its amount.
+  `QueuedWithdrawalsFunded` (`Consensus/Proofs/Transition/BuilderDebt.lean`) says that each queued builder withdrawal has an amount, and `PaymentFacts` holds it as the field `queued`.
+  `openWithdrawal_amount_pos`, `PaymentRelease.queuedFunded` and `PaymentStep.queuedFunded` show that each step queues only withdrawals with an amount.
+  `BuilderDebtCovered.lt_of_owed` shows that an index that owes an amount, or has a value reserved, names a builder of the registry.
+  `BuilderDebtCovered.withdrawal_builderIndex_lt` and `BuilderDebtCovered.withdrawals_builderIndex_lt` read it for a queued withdrawal.
+  In `Consensus/Proofs/Transition/PaymentFactsRun.lean`, `ForkedPaymentFacts.chainStep` carries the facts on the payments across one step of a chain, with the upgrades to Gloas and to Heze.
+  `Run.paymentFacts` gives them for each state of a run from genesis, and `reachable_builderWithdrawal_lt` states the bound on the builder index there.
+  `ChainStep.buildersGrowAcross` shows that a step of a chain never shrinks the registry of builders, across forks.
+  The run-level theorems take a positive payment quorum and at least two slots in an epoch.
+  Each registry of the last state must hold at most 2^40 entries.
+
 - In Lean, `epoch_lt_gloas_of_run` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) states that a run from before Gloas that reaches Gloas starts before the Gloas fork epoch and ends at or after it.
   `fork_lt_glamsterdam_of_not_reachesGloas` (`Consensus/Proofs/DirectSafety/Apriori/Bound.lean`) follows: a run from `x` whose end lies in the window through `high + 1` ends before Gloas when `reachesGloas config x high` is false.
   `queueCarry_le_of_tail` (`Window.lean`) bounds the capacity left in each departure queue at the end of a run from Electra, at every fork, by the larger of its capacity at the start and a cap on the churn of the run.
@@ -2189,6 +2200,14 @@ Not yet released.
   With `gloas = false` each is the previous statement; `funding_slot` and `funding_epoch` also take that the registry positions fit 64-bit indices (`RegistryIndexable`), which every reachable state meets, and every state before Gloas by its registry limit, so with `gloas = false` the previous statement still follows.
   `funding_slot_of`, `funding_epoch_of` and `funding_before_of` (`FundingSlot.lean`, `FundingEpoch.lean`) take any cap in place of the activation and exit cap and drop the hypothesis that the fork is before Gloas; the slashings bound of `funding_before_of` may also use that the registry keeps its size.
   `funding_epoch_prefix` drops the same hypothesis, and `funding_deposit_run_rate` and `funding_deposit_capacity_rate` drop it too, their churn bound taking that the step starts at a fork at most that of the end of the run.
+
+- In Lean, `PaymentFacts` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) gains the field `queued`, that each queued builder withdrawal has an amount.
+  A caller that builds one with the anonymous constructor adds it as the last field.
+  `amount_le_owedBy` moves from `Consensus/Proofs/Transition/BuilderDebtWithdrawals.lean` to `Consensus/Proofs/Transition/BuilderDebt.lean`, which that module imports.
+
+- In Lean, `Invariant.withdrawalsReady` (`Consensus/Proofs/Transition/WithdrawalsPass.lean`) takes `QueuedWithdrawalsFunded`, that each queued builder withdrawal has an amount, in place of `BuilderWithdrawalsInside`.
+  It derives from that fact and `BuilderDebtCovered` that each queued builder withdrawal names a builder of the registry.
+  Migration: a caller that holds `PaymentFacts` passes its field `queued`; a caller that holds only `BuilderWithdrawalsInside` builds `WithdrawalsReady` with the anonymous constructor.
 
 - In Lean, `departure_charges_le_window_electra_cap` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) holds at every fork from Electra: it takes, for each step of the run, that the registry positions where the step starts fit 64-bit indices (`RegistryIndexable`), in place of the hypothesis that the run ends before Gloas.
   The contracts `VoluntaryExitsReplay` and `WithdrawalRequestsReplay` (`Consensus/Proofs/DirectSafety/Apriori/Assembly.lean`) drop their unused hypothesis that the fork is before Gloas.
