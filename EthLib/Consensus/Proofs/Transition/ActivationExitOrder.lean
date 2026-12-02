@@ -459,10 +459,7 @@ private theorem queueConsolidation {electra : .pectra ≤ fork}
       earliestConsolidationEpoch := fun _ => run.epoch }) rfl).trans <|
     (setValidator (config := config) (old := source)
       (getValidator_eq_ok_iff.mpr (by simpa using found)) run.writtenOk (fun _ => by
-      obtain ⟨churnRun, -⟩ := computeConsolidationEpochAndUpdateChurn_steps churn
-      have early := UInt64.le_iff_toNat_le.mp
-        (computeConsolidationEpochAndUpdateChurn_first churnRun.firstEpochOk churn).1
-      have eq := (computeActivationExitEpoch_ok_iff.mp churnRun.firstEpochOk).2
+      have early := (computeConsolidationEpochAndUpdateChurn_first churn).1
       have bound := UInt64.le_iff_toNat_le.mp assigned
       change source.activationEpoch.toNat ≤ UInt64.toNat _
       dsimp only at *
@@ -474,10 +471,7 @@ private theorem queueConsolidation {electra : .pectra ≤ fork}
         omega)
       -- The source's new exit is beyond the seed lookahead of the current epoch.
       (fun _ _ => by
-        obtain ⟨churnRun, -⟩ := computeConsolidationEpochAndUpdateChurn_steps churn
-        have early := UInt64.le_iff_toNat_le.mp
-          (computeConsolidationEpochAndUpdateChurn_first churnRun.firstEpochOk churn).1
-        have eq := (computeActivationExitEpoch_ok_iff.mp churnRun.firstEpochOk).2
+        have early := (computeConsolidationEpochAndUpdateChurn_first churn).1
         have bound := UInt64.le_iff_toNat_le.mp assigned
         change source.activationEpoch.toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤
           UInt64.toNat _

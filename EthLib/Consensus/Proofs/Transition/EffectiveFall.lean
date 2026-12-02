@@ -1241,10 +1241,7 @@ private theorem partialWithdrawal_queueAppend {fork : Fork} {s t : BeaconState p
       obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps called
       rfl
     have late : getCurrentEpoch s < withdrawable := by
-      obtain ⟨run, -⟩ := computeExitEpochAndUpdateChurn_steps called
-      have placed := UInt64.le_iff_toNat_le.mp
-        (computeExitEpochAndUpdateChurn_first run.firstEpochOk called).1
-      have starts := (computeActivationExitEpoch_ok_iff.mp run.firstEpochOk).2
+      have placed := (computeExitEpochAndUpdateChurn_first called).1
       have sum := (Uint64.addChecked_ok_iff.mp (mapError_ok_iff.mp delayed)).2
       dsimp only at sum
       simp only [UInt64.lt_iff_toNat_lt]

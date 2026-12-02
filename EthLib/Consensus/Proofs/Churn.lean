@@ -5,6 +5,7 @@ public import EthLib.Base.Proofs.MapM
 public import EthLib.Base.Proofs.Uint64
 public import EthLib.Consensus.Churn
 import Batteries.Data.UInt
+import EthLib.Consensus.Proofs.Time
 
 /-!
 # Proofs: the balance churn
@@ -571,17 +572,21 @@ theorem computeConsolidationEpochAndUpdateChurn_earliest {config : Config}
   obtain ⟨_, ⟨⟩⟩ := computeConsolidationEpochAndUpdateChurn_steps computed
   exact ⟨rfl, rfl, rfl⟩
 
-/-- An exit from Electra leaves no earlier than the first epoch an exit may take. -/
+/-- An exit from Electra leaves no earlier than the first epoch an exit may take.
+
+That epoch is the current epoch plus one plus the seed lookahead.
+
+The exit also leaves no earlier than the earliest exit epoch of the state. -/
 theorem computeExitEpochAndUpdateChurn_first {config : Config}
     {state after : BeaconState preset fork} {electra : .pectra ≤ fork} {exitBalance : Gwei}
-    {epoch firstEpoch : Epoch}
-    (first : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok firstEpoch)
+    {epoch : Epoch}
     (computed :
       computeExitEpochAndUpdateChurn config state electra exitBalance = .ok (after, epoch)) :
-    firstEpoch ≤ epoch ∧ state.earliestExitEpoch electra ≤ epoch := by
+    (getCurrentEpoch state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ epoch.toNat ∧
+      state.earliestExitEpoch electra ≤ epoch := by
   obtain ⟨run, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps computed
-  -- The first epoch of the run is the one given.
-  cases first.symm.trans run.firstEpochOk
+  -- The first epoch of the run is the current epoch plus one plus the seed lookahead.
+  have first := (computeActivationExitEpoch_ok_iff.mp run.firstEpochOk).2
   have placed := UInt64.le_iff_toNat_le.mp (churnQueue_spend run.placed).1
   rw [UInt64.max_def] at placed
   split at placed <;> rename_i order <;> simp only [UInt64.le_iff_toNat_le] at order ⊢ <;>
@@ -589,17 +594,19 @@ theorem computeExitEpochAndUpdateChurn_first {config : Config}
 
 /-- A consolidation from Electra lands no earlier than the first epoch an exit may take.
 
+That epoch is the current epoch plus one plus the seed lookahead.
+
 It also lands no earlier than the earliest consolidation epoch of the state. -/
 theorem computeConsolidationEpochAndUpdateChurn_first {config : Config}
     {state after : BeaconState preset fork} {electra : .pectra ≤ fork} {balance : Gwei}
-    {epoch firstEpoch : Epoch}
-    (first : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok firstEpoch)
+    {epoch : Epoch}
     (computed :
       computeConsolidationEpochAndUpdateChurn config state electra balance = .ok (after, epoch)) :
-    firstEpoch ≤ epoch ∧ state.earliestConsolidationEpoch electra ≤ epoch := by
+    (getCurrentEpoch state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ epoch.toNat ∧
+      state.earliestConsolidationEpoch electra ≤ epoch := by
   obtain ⟨run, ⟨⟩⟩ := computeConsolidationEpochAndUpdateChurn_steps computed
-  -- The first epoch of the run is the one given.
-  cases first.symm.trans run.firstEpochOk
+  -- The first epoch of the run is the current epoch plus one plus the seed lookahead.
+  have first := (computeActivationExitEpoch_ok_iff.mp run.firstEpochOk).2
   have placed := UInt64.le_iff_toNat_le.mp (churnQueue_spend run.placed).1
   rw [UInt64.max_def] at placed
   split at placed <;> rename_i order <;> simp only [UInt64.le_iff_toNat_le] at order ⊢ <;>

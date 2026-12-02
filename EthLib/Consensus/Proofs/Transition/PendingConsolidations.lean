@@ -951,10 +951,7 @@ theorem queueConsolidation_queued {electra : .pectra ≤ fork}
   -- The churn places the exit no earlier than the first epoch an exit may take.
   have later : getCurrentEpoch state < run.epoch := by
     apply UInt64.lt_iff_toNat_lt.mpr
-    obtain ⟨churnRun, -⟩ := computeConsolidationEpochAndUpdateChurn_steps churnOk
-    have early := UInt64.le_iff_toNat_le.mp
-      (computeConsolidationEpochAndUpdateChurn_first churnRun.firstEpochOk churnOk).1
-    have firstEq := (computeActivationExitEpoch_ok_iff.mp churnRun.firstEpochOk).2
+    have early := (computeConsolidationEpochAndUpdateChurn_first churnOk).1
     omega
   refine ⟨_, run.written, run.epoch, run.withdrawal, churnOk, fun eq => ?_, later, sum,
     run.writtenOk, rfl, ?_⟩
@@ -1352,11 +1349,7 @@ private theorem queue {electra : .pectra ≤ fork} {sourceIndex targetIndex : Va
   obtain ⟨churnEarliest, churnRegistry, -⟩ :=
     computeConsolidationEpochAndUpdateChurn_earliest churnOk
   -- The churn call opens no earlier than the queue, and no earlier than the first exit epoch.
-  obtain ⟨churnRun, -⟩ := computeConsolidationEpochAndUpdateChurn_steps churnOk
-  obtain ⟨firstLe, earliestLe⟩ :=
-    computeConsolidationEpochAndUpdateChurn_first churnRun.firstEpochOk churnOk
-  have firstNat := (computeActivationExitEpoch_ok_iff.mp churnRun.firstEpochOk).2
-  have firstLeNat := UInt64.le_iff_toNat_le.mp firstLe
+  obtain ⟨firstLeNat, earliestLe⟩ := computeConsolidationEpochAndUpdateChurn_first churnOk
   have writtenKept := QueueKept.setValidator run.writtenOk
   have queueEq := writtenKept.queue
   change run.written.pendingConsolidations = state.pendingConsolidations at queueEq
