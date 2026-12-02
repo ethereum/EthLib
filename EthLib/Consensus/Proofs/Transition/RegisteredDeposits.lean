@@ -253,30 +253,33 @@ private theorem Kept.queueExcessActiveBalance {electra : .pectra ≤ fork} {inde
     {state after : BeaconState preset fork}
     (computed : queueExcessActiveBalance state electra index = .ok after) :
     Kept config checks inputs state after := by
-  simp only [Consensus.queueExcessActiveBalance, bind_ok_iff] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨validator, found, pending, appended, _, set, rfl⟩ := computed
-    obtain ⟨_, rfl⟩ := setBalance_ok set
-    exact .push rfl electra (appendWithinLimit_data appended)
-      (.inr (List.mem_map.mpr ⟨validator, Array.mem_toList_iff.mpr (mem_of_getValidator found),
-        rfl⟩))
-  · cases computed
-    exact .refl _
+  obtain ⟨run, rfl⟩ := queueExcessActiveBalance_steps computed
+  -- The registry stays, so the keys stay.
+  have keys : validatorKeys run.result = validatorKeys state := by
+    unfold validatorKeys
+    rw [run.result_writes]
+  by_cases above : preset.MIN_ACTIVATION_BALANCE < run.balance
+  -- With an excess, the deposit that the run appends carries the key of a registered validator.
+  · apply Kept.push keys electra
+    · rw [run.pendingDeposits_result, ite_eq_left above]
+      exact appendWithinLimit_data (run.pendingOk above)
+    · exact .inr (List.mem_map.mpr ⟨run.validator,
+        Array.mem_toList_iff.mpr (mem_of_getValidator (run.validatorOk above)), rfl⟩)
+  -- Without an excess the queue stays.
+  · exact .of_same keys (funext fun _ => by rw [run.pendingDeposits_result, ite_eq_right above])
 
 /-- A switch to compounding credentials keeps the keys and queues the excess for its key. -/
 private theorem Kept.switchToCompoundingValidator {electra : .pectra ≤ fork}
     {index : ValidatorIndex} {state after : BeaconState preset fork}
     (computed : switchToCompoundingValidator state electra index = .ok after) :
     Kept config checks inputs state after := by
-  simp only [Consensus.switchToCompoundingValidator, bind_ok_iff] at computed
-  obtain ⟨validator, found, middle, set, queued⟩ := computed
-  have queue : middle.pendingDeposits = state.pendingDeposits := by
-    obtain ⟨_, rfl⟩ := setValidator_ok set
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps computed
+  have queue : run.switched.pendingDeposits = state.pendingDeposits := by
+    obtain ⟨_, switched⟩ := setValidator_ok run.switchedOk
+    rw [switched]
     rfl
-  exact (Kept.of_same (validatorKeys_setValidator set found rfl) queue).trans
-    (.queueExcessActiveBalance queued)
+  exact (Kept.of_same (validatorKeys_setValidator run.switchedOk run.validatorOk rfl) queue).trans
+    (.queueExcessActiveBalance run.queuedOk)
 
 /-- A consolidation request keeps the keys, and may queue an excess for a key of the registry. -/
 private theorem Kept.processConsolidationRequest {electra : .pectra ≤ fork}

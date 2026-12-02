@@ -1768,6 +1768,24 @@ Not yet released.
   20 of them no longer take the move of the balance out of its error map with `Base.mapError_ok_iff`.
   No existing statement changes.
 
+- In Lean, `QueueExcessActiveBalanceRun` (`Consensus/Proofs/Mutators.lean`) names the values of a successful queueing of the excess balance of a validator, from Electra ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  `queueExcessActiveBalance_steps` gives a run.
+  `queueExcessActiveBalance_eq_result` takes a given run and states that the queueing succeeds and returns `run.result`.
+  With a balance above `MIN_ACTIVATION_BALANCE`, the result is the state with that balance lowered to `MIN_ACTIVATION_BALANCE` and the excess appended to the pending deposits.
+  Otherwise the result is the state before, as `QueueExcessActiveBalanceRun.result_of_not_lt` states.
+  `QueueExcessActiveBalanceRun.balances_result`, `QueueExcessActiveBalanceRun.pendingDeposits_result` and `QueueExcessActiveBalanceRun.getElem?_balances_result` read the result.
+  `QueueExcessActiveBalanceRun.result_writes` and `queueExcessActiveBalance_writes` state that the queueing changes only the balances and the pending deposits.
+  These are the fields of the write-set `QueueExcessActiveBalanceWrites`, with `QueueExcessActiveBalanceWrites.apply` and the values `QueueExcessActiveBalanceRun.writes`.
+  `SwitchToCompoundingValidatorRun` names the record, the state with the new credentials and the state after the queueing of a successful switch to compounding credentials.
+  `switchToCompoundingValidator_steps` gives a run, and `switchToCompoundingValidator_eq_result` takes a given run.
+  70 proofs outside `Consensus/Proofs/Mutators.lean` read the body of one of the two functions, at 84 places, and now cite these theorems.
+  The private `queueExcess_registry` in `Consensus/Proofs/DirectSafety/DepartureQueue.lean` is removed, since it restated `queueExcessActiveBalance_validators`.
+  No existing statement changes.
+  In an experiment, a fork adds at the end of the queueing a Heze step, as its own function, that returns the state.
+  It then breaks no proof outside `Consensus/Proofs/Mutators.lean`, against 43 before.
+  A Heze rule for whether a balance has an excess breaks none, against 46 before.
+  A step that writes the historical roots and can fail breaks 3, against 46 before, once the run and the write-set describe it.
+
 ### Changes that break callers
 
 - `eth_simulateV1` rejects a block whose number or time is at or above `2^64`, the bound of a 64-bit override.

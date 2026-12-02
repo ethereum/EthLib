@@ -497,19 +497,13 @@ private theorem still_switchToCompoundingValidator {electra : .pectra ≤ fork}
     {position : ValidatorIndex}
     (computed : switchToCompoundingValidator state electra position = .ok after) {index : Nat}
     (other : position.toNat ≠ index) : Still index state after := by
-  simp only [switchToCompoundingValidator, bind_ok_iff] at computed
-  obtain ⟨_, _, mid, set, queued⟩ := computed
-  refine (still_setValidator set other).trans ?_
-  simp only [queueExcessActiveBalance, bind_ok_iff] at queued
-  obtain ⟨_, _, queued⟩ := queued
-  split at queued
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at queued
-    obtain ⟨_, _, _, _, _, lowered, rfl⟩ := queued
-    obtain ⟨inside, rfl⟩ := setBalance_ok lowered
-    refine ⟨?_, rfl, id⟩
-    simp only [BeaconState.putBalance, Array.getElem?_set, other, ↓reduceIte]
-  · cases queued
-    exact Still.refl _ _
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps computed
+  refine (still_setValidator run.switchedOk other).trans ?_
+  obtain ⟨queue, queued⟩ := queueExcessActiveBalance_steps run.queuedOk
+  rw [SwitchToCompoundingValidatorRun.result, queued]
+  -- The queueing keeps every balance but the one at its index.
+  refine ⟨?_, by rw [queue.result_writes], by rw [queue.result_writes]; exact id⟩
+  simp only [queue.getElem?_balances_result, Ne.symm other, ↓reduceIte]
 
 /-- A queued consolidation from another validator keeps the balance and validator at this one. -/
 private theorem still_queueConsolidation {electra : .pectra ≤ fork}

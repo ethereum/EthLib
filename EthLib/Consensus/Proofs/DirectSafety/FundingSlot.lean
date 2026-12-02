@@ -79,26 +79,30 @@ private theorem funding_queueCompoundingExcess {s t : BeaconState preset .pectra
   unfold queueCompoundingExcess at ok
   split at ok
   · split at ok
-    · have queued := liftAccessor_ok.mp ok
-      simp only [queueExcessActiveBalance, bind_ok_iff] at queued
-      obtain ⟨balance, read, queued⟩ := queued
-      split at queued
-      · rename_i excess
-        simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at queued
-        obtain ⟨_, _, _, _, _, set, rfl⟩ := queued
-        obtain ⟨_, rfl⟩ := setBalance_ok set
-        have old := getBalance_eq_ok_iff.mp read
-        refine funding_lowered (by simp [BeaconState.putBalance]) (.of_data rfl) rfl rfl ?_
-        intro i
-        by_cases same : i = index.toUInt64.toNat
-        · rw [same]
-          simp only [effectiveAt, actualBalanceAt, BeaconState.putBalance,
-            Array.getElem?_set_self, old, Option.map_some, Option.getD_some]
-          exact max_le_max_left _ (UInt64.le_iff_toNat_le.mp (UInt64.le_of_lt excess))
-        · simp only [effectiveAt, actualBalanceAt, BeaconState.putBalance, Array.getElem?_set,
-            Ne.symm same, ↓reduceIte, Nat.le_refl]
-      · cases queued
-        exact Nat.le_refl _
+    · obtain ⟨run, rfl⟩ := queueExcessActiveBalance_steps (liftAccessor_ok.mp ok)
+      have frame := run.result_writes
+      have old := getBalance_eq_ok_iff.mp run.balanceOk
+      refine funding_lowered (by rw [frame]) (.of_data (by rw [frame])) (by rw [frame])
+        (by rw [frame]) fun i => ?_
+      have effective : effectiveAt ⟨.pectra, run.result⟩ i = effectiveAt ⟨.pectra, s⟩ i := by
+        rw [frame]
+        rfl
+      rw [effective]
+      apply max_le_max_left
+      -- The balance at the index becomes `min b MIN_ACTIVATION_BALANCE`, and every other stays.
+      simp only [actualBalanceAt, run.getElem?_balances_result]
+      split
+      · rename_i same
+        subst same
+        rw [old]
+        simp only [Option.map_some, Option.getD_some]
+        apply UInt64.le_iff_toNat_le.mp
+        rw [UInt64.min_def]
+        split
+        · exact UInt64.le_refl _
+        · rename_i notLe
+          exact UInt64.le_of_lt (UInt64.not_le.mp notLe)
+      · exact Nat.le_refl _
     · cases ok
       exact Nat.le_refl _
   · cases ok

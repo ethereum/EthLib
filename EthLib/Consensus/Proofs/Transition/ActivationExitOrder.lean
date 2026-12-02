@@ -416,22 +416,15 @@ private theorem processBlsToExecutionChange {signed : SignedBLSToExecutionChange
 private theorem queueExcessActiveBalance {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (ok : Consensus.queueExcessActiveBalance state electra index = .ok after) :
     Kept config state after := by
-  simp only [Consensus.queueExcessActiveBalance, bind_ok_iff] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, _, set, rfl⟩ := ok
-    obtain ⟨_, rfl⟩ := setBalance_ok set
-    exact of_data
-  · cases ok; exact refl _
+  obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes ok
+  exact of_data
 
 private theorem switchToCompoundingValidator {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (ok : Consensus.switchToCompoundingValidator state electra index = .ok after) :
     Kept config state after := by
-  simp only [Consensus.switchToCompoundingValidator, bind_ok_iff] at ok
-  obtain ⟨_, found, _, set, queued⟩ := ok
-  exact (setValidator (config := config) found set id id id (fun held => held)).trans
-    (queueExcessActiveBalance queued)
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps ok
+  exact (setValidator (config := config) run.validatorOk run.switchedOk id id id
+    (fun held => held)).trans (queueExcessActiveBalance run.queuedOk)
 
 private theorem processWithdrawalRequest {electra : .pectra ≤ fork} {request : WithdrawalRequest}
     (ok : Consensus.processWithdrawalRequest config state electra request = .ok after) :

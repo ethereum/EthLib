@@ -434,26 +434,18 @@ private theorem blockKeeps_queueExcessActiveBalance {electra : .pectra ≤ fork}
     {index : ValidatorIndex}
     (computed : queueExcessActiveBalance state electra index = .ok after) :
     BlockKeeps state after := by
-  simp only [queueExcessActiveBalance, bind_ok_iff] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, _, _, _, _, set, rfl⟩ := computed
-    obtain ⟨_, rfl⟩ := setBalance_ok set
-    exact BlockKeeps.of_validators
-  · cases computed
-    exact BlockKeeps.refl _
+  obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes computed
+  exact BlockKeeps.of_validators
 
 /-- Compounding credentials keep the activation and the exit epoch. -/
 private theorem blockKeeps_switchToCompoundingValidator {electra : .pectra ≤ fork}
     {index : ValidatorIndex}
     (computed : switchToCompoundingValidator state electra index = .ok after) :
     BlockKeeps state after := by
-  simp only [switchToCompoundingValidator, bind_ok_iff] at computed
-  obtain ⟨validator, found, _, set, queued⟩ := computed
-  exact (blockKeeps_setValidator found set (fun _ _ => by rfl)
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps computed
+  exact (blockKeeps_setValidator run.validatorOk run.switchedOk (fun _ _ => by rfl)
     (fun far assigned => absurd far assigned)).trans
-    (blockKeeps_queueExcessActiveBalance queued)
+    (blockKeeps_queueExcessActiveBalance run.queuedOk)
 
 /-- A consolidation from Electra takes effect after the current epoch plus `MAX_SEED_LOOKAHEAD`. -/
 private theorem consolidationEpoch_lt {electra : .pectra ≤ fork} {balance : Gwei}

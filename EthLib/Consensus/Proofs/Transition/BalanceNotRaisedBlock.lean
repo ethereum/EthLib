@@ -182,21 +182,24 @@ private theorem down_switchToCompoundingValidator {electra : .pectra ≤ fork}
     {position : ValidatorIndex}
     (computed : switchToCompoundingValidator state electra position = .ok after) (index : Nat) :
     BalanceDown index state after := by
-  simp only [switchToCompoundingValidator, bind_ok_iff] at computed
-  obtain ⟨_, _, mid, set, queued⟩ := computed
-  refine (down_setValidator set index).trans ?_
-  simp only [queueExcessActiveBalance, bind_ok_iff] at queued
-  obtain ⟨balance, found, queued⟩ := queued
-  split at queued
-  · rename_i above
-    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at queued
-    obtain ⟨_, _, _, _, _, lowered, rfl⟩ := queued
-    refine (down_setBalance lowered (fun old atOld => ?_) index).trans (BalanceDown.of_balances rfl)
-    simp only [getBalance, atOld] at found
-    cases found
-    exact UInt64.le_of_lt above
-  · cases queued
-    exact BalanceDown.refl _ _
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps computed
+  refine (down_setValidator run.switchedOk index).trans ?_
+  obtain ⟨queue, queued⟩ := queueExcessActiveBalance_steps run.queuedOk
+  rw [SwitchToCompoundingValidatorRun.result, queued]
+  -- The queueing lowers the balance at its index to at most that balance, and keeps the others.
+  intro earlier found
+  rw [queue.getElem?_balances_result]
+  split
+  · rename_i same
+    subst same
+    rw [getBalance_eq_ok_iff.mp queue.balanceOk, Option.some.injEq] at found
+    subst found
+    rw [UInt64.min_def]
+    split
+    · exact ⟨_, rfl, UInt64.le_refl _⟩
+    · rename_i above
+      exact ⟨_, rfl, UInt64.le_of_lt (UInt64.not_le.mp above)⟩
+  · exact ⟨earlier, found, UInt64.le_refl _⟩
 
 /-- A queued consolidation keeps the balances. -/
 private theorem down_queueConsolidation {electra : .pectra ≤ fork}
@@ -447,17 +450,11 @@ private theorem fixed_switchToCompoundingValidator {electra : .pectra ≤ fork}
     {index : ValidatorIndex}
     (computed : switchToCompoundingValidator state electra index = .ok after) :
     FixedZ state after := by
-  simp only [switchToCompoundingValidator, bind_ok_iff] at computed
-  obtain ⟨_, _, _, set, queued⟩ := computed
-  refine (fixed_setValidator set).trans ?_
-  simp only [queueExcessActiveBalance, bind_ok_iff] at queued
-  obtain ⟨_, _, queued⟩ := queued
-  split at queued
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at queued
-    obtain ⟨_, _, _, _, _, set, rfl⟩ := queued
-    exact (fixed_setBalance set).trans FixedZ.of_eq
-  · cases queued
-    exact FixedZ.refl _
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps computed
+  refine (fixed_setValidator run.switchedOk).trans ?_
+  obtain ⟨_, queued⟩ := queueExcessActiveBalance_writes run.queuedOk
+  rw [SwitchToCompoundingValidatorRun.result, queued]
+  exact FixedZ.of_eq
 
 /-- A queued consolidation keeps the fields. -/
 private theorem fixed_queueConsolidation {electra : .pectra ≤ fork}

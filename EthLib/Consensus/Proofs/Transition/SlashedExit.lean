@@ -116,11 +116,11 @@ private theorem switchToCompoundingValidator_slashed_exit_assigned {f : Fork}
     {s t : BeaconState preset f} {electra : .pectra ≤ f} {i : ValidatorIndex}
     (ok : switchToCompoundingValidator s electra i = .ok t)
     (held : SlashedExitAssigned s) : SlashedExitAssigned t := by
-  simp only [switchToCompoundingValidator, bind_ok_iff] at ok
-  obtain ⟨v, found, _, set, queued⟩ := ok
-  exact (held.of_setValidator set rfl
-    (fun flag => held _ v (getValidator_eq_ok_iff.mp found) flag)).of_validators_eq
-      (congrArg (·.data) (queueExcessActiveBalance_validators queued))
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps ok
+  have found := getValidator_eq_ok_iff.mp run.validatorOk
+  exact (held.of_setValidator run.switchedOk rfl
+    (fun flag => held _ run.validator found flag)).of_validators_eq
+      (congrArg (·.data) (queueExcessActiveBalance_validators run.queuedOk))
 
 private theorem queueConsolidation_slashed_exit_assigned {f : Fork}
     {s t : BeaconState preset f} {electra : .pectra ≤ f} {i target : ValidatorIndex}

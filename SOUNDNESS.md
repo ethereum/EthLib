@@ -93,10 +93,10 @@ The report itself also prints the number of rules at each fork.
 | bellatrix | 1360 | 11 |
 | shapella | 1371 | 11 |
 | dencun | 1380 | 11 |
-| pectra | 1401 | 11 |
-| fusaka | 1407 | 11 |
-| glamsterdam | 1533 | 13 |
-| hegota | 1521 | 13 |
+| pectra | 1402 | 11 |
+| fusaka | 1408 | 11 |
+| glamsterdam | 1534 | 13 |
+| hegota | 1522 | 13 |
 <!-- end generated -->
 
 ### Budgets of the hash-based signature theorems

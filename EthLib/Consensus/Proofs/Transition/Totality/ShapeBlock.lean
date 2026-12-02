@@ -203,20 +203,13 @@ private theorem Kept.depositRequest {electra : .pectra ≤ fork} {request : Depo
 
 private theorem Kept.excess {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (ok : queueExcessActiveBalance s electra index = .ok t) : Kept s t := by
-  simp only [queueExcessActiveBalance, bind_ok_iff] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, _, set, rfl⟩ := ok
-    exact (Kept.setBalance set).trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · cases ok
-    exact Kept.refl _
+  obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes ok
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem Kept.compounding {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (ok : switchToCompoundingValidator s electra index = .ok t) : Kept s t := by
-  simp only [switchToCompoundingValidator, bind_ok_iff] at ok
-  obtain ⟨_, _, _, set, queued⟩ := ok
-  exact (Kept.setValidator set).trans (Kept.excess queued)
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps ok
+  exact (Kept.setValidator run.switchedOk).trans (Kept.excess run.queuedOk)
 
 private theorem Kept.withdrawals {capella : .shapella ≤ fork}
     {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}

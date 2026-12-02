@@ -1285,23 +1285,22 @@ theorem queueExcessActiveBalance {electra : .pectra ≤ fork} {index : Validator
     (computed : Consensus.queueExcessActiveBalance state electra index = .ok after) :
     R state after := by
   have sizes := sameSizes_queueExcessActiveBalance computed
-  simp only [Consensus.queueExcessActiveBalance, bind_ok_iff] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, _, _, _, _, set, rfl⟩ := computed
-    obtain ⟨_, rfl⟩ := setBalance_ok set
+  obtain ⟨run, rfl⟩ := queueExcessActiveBalance_steps computed
+  by_cases above : preset.MIN_ACTIVATION_BALANCE < run.balance
+  -- With an excess only the balances and the pending deposits change.
+  · rw [run.result_writes] at sizes ⊢
     exact keep (BlockFrame.of_validators sizes) rfl
-  · cases computed
+  -- Without an excess the state stays.
+  · rw [run.result_of_not_lt above]
     exact laws.refl _
 
 theorem switchToCompoundingValidator {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (computed : Consensus.switchToCompoundingValidator state electra index = .ok after) :
     R state after := by
-  simp only [Consensus.switchToCompoundingValidator, bind_ok_iff] at computed
-  obtain ⟨validator, found, _, set, queued⟩ := computed
-  exact laws.trans (laws.setValidator_of_sameBalance set found rfl rfl fun ordered =>
-    ordered validator (mem_of_getValidator found)) (laws.queueExcessActiveBalance keep queued)
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps computed
+  exact laws.trans (laws.setValidator_of_sameBalance run.switchedOk run.validatorOk rfl rfl
+    fun ordered => ordered run.validator (mem_of_getValidator run.validatorOk))
+    (laws.queueExcessActiveBalance keep run.queuedOk)
 
 theorem queueConsolidation {electra : .pectra ≤ fork} {sourceIndex : ValidatorIndex}
     {source : Validator} {targetIndex : ValidatorIndex}

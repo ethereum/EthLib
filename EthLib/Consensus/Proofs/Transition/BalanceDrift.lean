@@ -493,22 +493,16 @@ theorem effectiveKept_registry {f : Fork} {s t : BeaconState preset f}
 private theorem effectiveKept_excess {f : Fork} {s t : BeaconState preset f}
     {electra : .pectra ≤ f} {index : ValidatorIndex}
     (ok : queueExcessActiveBalance s electra index = .ok t) : EffectiveKept s t := by
-  simp only [queueExcessActiveBalance, bind_ok_iff] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, _, set, rfl⟩ := ok
-    obtain ⟨_, rfl⟩ := setBalance_ok set
-    exact effectiveKept_refl _
-  · cases ok; exact effectiveKept_refl _
+  obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes ok
+  exact effectiveKept_refl _
 
 private theorem effectiveKept_compounding {f : Fork} {s t : BeaconState preset f}
     {electra : .pectra ≤ f} {index : ValidatorIndex}
     (ok : switchToCompoundingValidator s electra index = .ok t) : EffectiveKept s t := by
-  simp only [switchToCompoundingValidator, bind_ok_iff] at ok
-  obtain ⟨_, found, _, set, queued⟩ := ok
-  exact effectiveKept_trans (effectiveKept_setValidator found set rfl)
-    (effectiveKept_excess queued) (Nat.le_of_eq (sameSizes_setValidator set).1.symm)
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps ok
+  exact effectiveKept_trans (effectiveKept_setValidator run.validatorOk run.switchedOk rfl)
+    (effectiveKept_excess run.queuedOk)
+    (Nat.le_of_eq (sameSizes_setValidator run.switchedOk).1.symm)
 
 private theorem effectiveKept_consolidate {f : Fork} {s t : BeaconState preset f}
     {electra : .pectra ≤ f} {sourceIndex targetIndex : ValidatorIndex} {source : Validator}
@@ -1014,15 +1008,8 @@ private theorem balanceDrift_upgrade_upper {s : ForkedBeaconState preset}
     unfold queueCompoundingExcess at ok
     split at ok
     · split at ok
-      · have step := liftAccessor_ok.mp ok
-        simp only [queueExcessActiveBalance, bind_ok_iff] at step
-        obtain ⟨_, _, step⟩ := step
-        split at step
-        · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
-          obtain ⟨_, _, _, _, _, set, rfl⟩ := step
-          obtain ⟨_, rfl⟩ := setBalance_ok set
-          exact previous
-        · cases step; exact previous
+      · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes (liftAccessor_ok.mp ok)
+        exact previous
       · cases ok; exact previous
     · cases ok; exact previous
   · obtain ⟨_, upgraded, rfl⟩ := ok
@@ -1318,15 +1305,8 @@ private theorem balanceDrift_upgrade_active {s : ForkedBeaconState preset}
     · unfold queueCompoundingExcess at ok
       split at ok
       · split at ok
-        · have step := liftAccessor_ok.mp ok
-          simp only [queueExcessActiveBalance, bind_ok_iff] at step
-          obtain ⟨_, _, step⟩ := step
-          split at step
-          · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
-            obtain ⟨_, _, _, _, _, set, rfl⟩ := step
-            obtain ⟨_, rfl⟩ := setBalance_ok set
-            exact previous
-          · cases step; exact previous
+        · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes (liftAccessor_ok.mp ok)
+          exact previous
         · cases ok; exact previous
       · cases ok; exact previous
   · obtain ⟨_, upgraded, rfl⟩ := ok
@@ -1698,19 +1678,17 @@ private theorem admissionFunded_compounding {f : Fork} {s t : BeaconState preset
   have size := (switchToCompoundingValidator_compounding ok).1.1
   have kept := effectiveKept_compounding ok
   have balances : ∀ i, n ≤ i → t.balances.data[i]? = s.balances.data[i]? := by
-    simp only [switchToCompoundingValidator, bind_ok_iff] at ok
-    obtain ⟨_, _, _, set, queued⟩ := ok
-    obtain ⟨_, rfl⟩ := setValidator_ok set
-    simp only [queueExcessActiveBalance, bind_ok_iff] at queued
-    obtain ⟨_, _, queued⟩ := queued
-    split at queued
-    · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at queued
-      obtain ⟨_, _, _, _, _, setBalance, rfl⟩ := queued
-      obtain ⟨_, rfl⟩ := setBalance_ok setBalance
-      intro i large
-      have different : index.toNat ≠ i := by omega
-      simp [BeaconState.putBalance, BeaconState.putValidator, different]
-    · cases queued; intro i _; rfl
+    obtain ⟨run, after⟩ := switchToCompoundingValidator_steps ok
+    obtain ⟨queue, queued⟩ := queueExcessActiveBalance_steps run.queuedOk
+    obtain ⟨_, switched⟩ := setValidator_ok run.switchedOk
+    -- The new credentials keep the balances.
+    have same : run.switched.balances = s.balances := by
+      rw [switched]
+      rfl
+    intro i large
+    have different : i ≠ index.toNat := by omega
+    rw [after.trans queued, queue.getElem?_balances_result, same]
+    simp [different]
   intro i large
   by_cases inside : i < s.validators.data.size
   · rw [kept i inside]

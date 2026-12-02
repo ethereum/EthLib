@@ -116,22 +116,14 @@ private theorem same_depositRequest {s t : BeaconState preset fork}
 private theorem same_excess {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (ok : queueExcessActiveBalance s electra index = .ok t) : t.slashings = s.slashings := by
-  simp only [queueExcessActiveBalance, bind_ok_iff] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, _, set, rfl⟩ := ok
-    have kept := same_setBalance set
-    exact kept
-  · cases ok
-    rfl
+  obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes ok
+  rfl
 
 private theorem same_compounding {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (ok : switchToCompoundingValidator s electra index = .ok t) : t.slashings = s.slashings := by
-  simp only [switchToCompoundingValidator, bind_ok_iff] at ok
-  obtain ⟨_, _, _, set, queued⟩ := ok
-  exact (same_excess queued).trans (same_setValidator set)
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps ok
+  exact (same_excess run.queuedOk).trans (same_setValidator run.switchedOk)
 
 private theorem same_queueConsolidation {s t : BeaconState preset fork} {electra : .pectra ≤ fork}
     {sourceIndex targetIndex : ValidatorIndex} {source : Validator}

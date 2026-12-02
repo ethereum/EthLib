@@ -2575,6 +2575,10 @@ touched pectra EthLib.Consensus.Builders
 touched fusaka EthLib.Consensus.Builders
 touched glamsterdam EthLib.Consensus.Builders
 touched hegota EthLib.Consensus.Builders
+touched pectra EthLib.Consensus.COMPOUNDING_WITHDRAWAL_PREFIX
+touched fusaka EthLib.Consensus.COMPOUNDING_WITHDRAWAL_PREFIX
+touched glamsterdam EthLib.Consensus.COMPOUNDING_WITHDRAWAL_PREFIX
+touched hegota EthLib.Consensus.COMPOUNDING_WITHDRAWAL_PREFIX
 touched phase0 EthLib.Consensus.CONSOLIDATION_REQUEST_TYPE
 touched altair EthLib.Consensus.CONSOLIDATION_REQUEST_TYPE
 touched bellatrix EthLib.Consensus.CONSOLIDATION_REQUEST_TYPE

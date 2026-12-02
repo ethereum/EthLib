@@ -869,6 +869,197 @@ theorem addPendingDeposit_eq {state after : BeaconState preset fork} {electra : 
   obtain ⟨pending, _, rfl⟩ := computed
   exact ⟨pending, rfl⟩
 
+/-- From Electra: the values of a successful queueing of the excess balance of a validator.
+
+The excess is the balance above `MIN_ACTIVATION_BALANCE`. -/
+structure QueueExcessActiveBalanceRun (state : BeaconState preset fork)
+    (electra : .pectra ≤ fork) (index : ValidatorIndex) where
+  /-- The balance of the validator, which decides whether it has an excess. -/
+  balance : Gwei
+  /-- The balance is read. -/
+  balanceOk : getBalance state index = .ok balance
+  /-- The record of the validator.
+
+  Nothing constrains it without an excess. -/
+  validator : Validator
+  /-- With an excess, the record is read. -/
+  validatorOk :
+    preset.MIN_ACTIVATION_BALANCE < balance → getValidator state index = .ok validator
+  /-- The pending deposits that the result takes with an excess.
+
+  Nothing constrains them without an excess. -/
+  pending : PendingDeposits preset fork
+  /-- With an excess `b - MIN_ACTIVATION_BALANCE`, for the balance `b`, a deposit of it is appended.
+
+  It carries the signature of the point at infinity and the slot `GENESIS_SLOT`. -/
+  pendingOk : preset.MIN_ACTIVATION_BALANCE < balance →
+    appendWithinLimit (state.pendingDeposits electra) ⟨validator.pubkey,
+      validator.withdrawalCredentials, balance - preset.MIN_ACTIVATION_BALANCE,
+      Cryptography.Bls.Signatures.G2_POINT_AT_INFINITY, GENESIS_SLOT⟩ = .ok pending
+  /-- The state with the lowered balance, whose other fields the result takes with an excess.
+
+  Nothing constrains it without an excess. -/
+  lowered : BeaconState preset fork
+  /-- With an excess, the balance becomes `MIN_ACTIVATION_BALANCE`. -/
+  loweredOk : preset.MIN_ACTIVATION_BALANCE < balance →
+    state.setBalance index preset.MIN_ACTIVATION_BALANCE = .ok lowered
+
+/-- From Electra: the state after a successful queueing of the excess balance of a validator.
+
+With an excess it is the lowered state with the new pending deposits.
+
+Without an excess it is the state before. -/
+abbrev QueueExcessActiveBalanceRun.result {state : BeaconState preset fork}
+    {electra : .pectra ≤ fork} {index : ValidatorIndex}
+    (run : QueueExcessActiveBalanceRun state electra index) : BeaconState preset fork :=
+  if preset.MIN_ACTIVATION_BALANCE < run.balance then
+    { run.lowered with pendingDeposits := fun _ => run.pending }
+  else state
+
+/-- From Electra: a successful queueing of the excess balance of a validator has a run.
+
+With an excess it reads the record, appends the deposit and lowers the balance.
+
+Without an excess it keeps the state. -/
+theorem queueExcessActiveBalance_steps {state after : BeaconState preset fork}
+    {electra : .pectra ≤ fork} {index : ValidatorIndex}
+    (computed : queueExcessActiveBalance state electra index = .ok after) :
+    ∃ run : QueueExcessActiveBalanceRun state electra index, after = run.result := by
+  simp only [queueExcessActiveBalance, bind_ok_iff] at computed
+  obtain ⟨balance, balanceOk, computed⟩ := computed
+  split at computed
+  · rename_i above
+    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨validator, validatorOk, pending, pendingOk, lowered, loweredOk, rfl⟩ := computed
+    exact ⟨⟨balance, balanceOk, validator, fun _ => validatorOk, pending, fun _ => pendingOk,
+      lowered, fun _ => loweredOk⟩, by simp only [QueueExcessActiveBalanceRun.result, above,
+      ↓reduceIte]⟩
+  · rename_i notAbove
+    simp only [pure, Except.pure, Except.ok.injEq] at computed
+    subst computed
+    -- Without an excess nothing else is read, so any record, queue and state stand for them.
+    exact ⟨⟨balance, balanceOk, ⟨default, default, 0, false, 0, 0, 0, 0⟩,
+      fun above => absurd above notAbove, state.pendingDeposits electra,
+      fun above => absurd above notAbove, state, fun above => absurd above notAbove⟩,
+      by simp only [QueueExcessActiveBalanceRun.result, notAbove, ↓reduceIte]⟩
+
+/-- From Electra: given a run, a queueing of the excess balance succeeds and returns its result. -/
+theorem queueExcessActiveBalance_eq_result {state : BeaconState preset fork}
+    {electra : .pectra ≤ fork} {index : ValidatorIndex}
+    (run : QueueExcessActiveBalanceRun state electra index) :
+    queueExcessActiveBalance state electra index = .ok run.result := by
+  by_cases above : preset.MIN_ACTIVATION_BALANCE < run.balance
+  · simp only [queueExcessActiveBalance, QueueExcessActiveBalanceRun.result, run.balanceOk,
+      run.validatorOk above, run.pendingOk above, run.loweredOk above, above, ↓reduceIte, bind,
+      Except.bind, pure, Except.pure]
+  · simp only [queueExcessActiveBalance, QueueExcessActiveBalanceRun.result, run.balanceOk,
+      above, ↓reduceIte, bind, Except.bind, pure, Except.pure]
+
+/-- The fields that a queueing of the excess balance of a validator writes. -/
+structure QueueExcessActiveBalanceWrites (preset : Preset) (fork : Base.Fork) where
+  /-- The balances, in which the queueing may lower one. -/
+  balances : Balances preset fork
+  /-- From Electra, the pending deposits, to which the queueing may append one. -/
+  pendingDeposits : Since .pectra fork (PendingDeposits preset fork)
+
+/-- The state with each field of the write-set replaced by its value in the writes. -/
+abbrev QueueExcessActiveBalanceWrites.apply (writes : QueueExcessActiveBalanceWrites preset fork)
+    (state : BeaconState preset fork) : BeaconState preset fork :=
+  { state with balances := writes.balances, pendingDeposits := writes.pendingDeposits }
+
+/-- The values that a queueing of the excess balance of a validator writes.
+
+Each field of the write-set takes its value in the result. -/
+def QueueExcessActiveBalanceRun.writes {state : BeaconState preset fork}
+    {electra : .pectra ≤ fork} {index : ValidatorIndex}
+    (run : QueueExcessActiveBalanceRun state electra index) :
+    QueueExcessActiveBalanceWrites preset fork where
+  balances := run.result.balances
+  pendingDeposits := run.result.pendingDeposits
+
+/-- A queueing of the excess balance of a validator changes only the fields of its write-set.
+
+Every other field of the result is that of the state before. -/
+theorem QueueExcessActiveBalanceRun.result_writes {state : BeaconState preset fork}
+    {electra : .pectra ≤ fork} {index : ValidatorIndex}
+    (run : QueueExcessActiveBalanceRun state electra index) :
+    run.result = run.writes.apply state := by
+  unfold QueueExcessActiveBalanceRun.writes QueueExcessActiveBalanceRun.result
+  by_cases above : preset.MIN_ACTIVATION_BALANCE < run.balance
+  -- With an excess the lowered state differs from the state before only in its balances.
+  · obtain ⟨_, lowered⟩ := setBalance_ok (run.loweredOk above)
+    simp only [above, ↓reduceIte, lowered]
+    rfl
+  -- Without an excess the result is the state before.
+  · simp only [above, ↓reduceIte]
+
+/-- From Electra: a queueing of the excess balance of a validator changes only its write-set. -/
+theorem queueExcessActiveBalance_writes {state after : BeaconState preset fork}
+    {electra : .pectra ≤ fork} {index : ValidatorIndex}
+    (computed : queueExcessActiveBalance state electra index = .ok after) :
+    ∃ writes : QueueExcessActiveBalanceWrites preset fork, after = writes.apply state := by
+  obtain ⟨run, rfl⟩ := queueExcessActiveBalance_steps computed
+  exact ⟨run.writes, run.result_writes⟩
+
+/-- With an excess, the result has the balances of the lowered state.
+
+Without an excess it has the balances of the state before. -/
+theorem QueueExcessActiveBalanceRun.balances_result {state : BeaconState preset fork}
+    {electra : .pectra ≤ fork} {index : ValidatorIndex}
+    (run : QueueExcessActiveBalanceRun state electra index) :
+    run.result.balances = if preset.MIN_ACTIVATION_BALANCE < run.balance then
+      run.lowered.balances else state.balances := by
+  by_cases above : preset.MIN_ACTIVATION_BALANCE < run.balance <;>
+    simp only [QueueExcessActiveBalanceRun.result, above, ↓reduceIte]
+
+/-- With an excess, the result has the new pending deposits of the run.
+
+Without an excess it has the pending deposits of the state before. -/
+theorem QueueExcessActiveBalanceRun.pendingDeposits_result {state : BeaconState preset fork}
+    {electra : .pectra ≤ fork} {index : ValidatorIndex}
+    (run : QueueExcessActiveBalanceRun state electra index) :
+    run.result.pendingDeposits electra = if preset.MIN_ACTIVATION_BALANCE < run.balance then
+      run.pending else state.pendingDeposits electra := by
+  by_cases above : preset.MIN_ACTIVATION_BALANCE < run.balance <;>
+    simp only [QueueExcessActiveBalanceRun.result, above, ↓reduceIte]
+
+/-- Without a balance above the activation balance, the result is the state before. -/
+theorem QueueExcessActiveBalanceRun.result_of_not_lt {state : BeaconState preset fork}
+    {electra : .pectra ≤ fork} {index : ValidatorIndex}
+    (run : QueueExcessActiveBalanceRun state electra index)
+    (notAbove : ¬ preset.MIN_ACTIVATION_BALANCE < run.balance) :
+    run.result = state := by
+  simp only [QueueExcessActiveBalanceRun.result, notAbove, ↓reduceIte]
+
+/-- The result has the balance `min b MIN_ACTIVATION_BALANCE` at the index, for the balance `b`.
+
+Every other balance stays the same. -/
+theorem QueueExcessActiveBalanceRun.getElem?_balances_result {state : BeaconState preset fork}
+    {electra : .pectra ≤ fork} {index : ValidatorIndex}
+    (run : QueueExcessActiveBalanceRun state electra index) (position : Nat) :
+    run.result.balances.data[position]? =
+      if position = index.toNat then some (min run.balance preset.MIN_ACTIVATION_BALANCE)
+      else state.balances.data[position]? := by
+  have read := getBalance_eq_ok_iff.mp run.balanceOk
+  rw [run.balances_result]
+  by_cases above : preset.MIN_ACTIVATION_BALANCE < run.balance
+  -- With an excess the balance at the index is replaced by `MIN_ACTIVATION_BALANCE`.
+  · obtain ⟨_, lowered⟩ := setBalance_ok (run.loweredOk above)
+    have minimum : min run.balance preset.MIN_ACTIVATION_BALANCE =
+        preset.MIN_ACTIVATION_BALANCE :=
+      by rw [UInt64.min_def, ite_eq_right_iff.mpr fun le => absurd above (UInt64.not_lt.mpr le)]
+    simp only [above, ↓reduceIte, lowered, BeaconState.putBalance, Array.getElem?_set, minimum]
+    by_cases same : position = index.toNat
+    · simp [same]
+    · simp [same, Ne.symm same]
+  -- Without an excess the balance at the index is already at most `MIN_ACTIVATION_BALANCE`.
+  · have minimum : min run.balance preset.MIN_ACTIVATION_BALANCE = run.balance :=
+      by rw [UInt64.min_def, ite_eq_left_iff.mpr fun no => absurd (UInt64.not_lt.mp above) no]
+    simp only [above, ↓reduceIte, minimum]
+    by_cases same : position = index.toNat
+    · simp [same, read]
+    · simp [same]
+
 /-- The balance above the activation balance moves to the end of the pending deposits.
 
 The balance keeps at most the activation balance.
@@ -884,62 +1075,94 @@ theorem queueExcessActiveBalance_balance {state after : BeaconState preset fork}
           (state.pendingDeposits electra).data.toList ++ added ∧
         (added.map (·.amount.toNat)).sum + (min balance preset.MIN_ACTIVATION_BALANCE).toNat =
           balance.toNat := by
-  simp only [queueExcessActiveBalance, bind_ok_iff, found, Except.ok.injEq,
-    exists_eq_left'] at computed
-  split at computed
-  · rename_i above
-    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨validator, _, pending, appended, mid, setOk, rfl⟩ := computed
-    have minimum : min balance preset.MIN_ACTIVATION_BALANCE = preset.MIN_ACTIVATION_BALANCE := by
-      rw [UInt64.min_def, ite_eq_right_iff.mpr (fun le => absurd above (UInt64.not_lt.mpr le))]
-    rw [minimum]
-    have read := getBalance_setBalance_self setOk
-    refine ⟨read, [⟨validator.pubkey,
-      validator.withdrawalCredentials, balance - preset.MIN_ACTIVATION_BALANCE,
-      Cryptography.Bls.Signatures.G2_POINT_AT_INFINITY, GENESIS_SLOT⟩], ?_, ?_⟩
-    · show pending.data.toList = _
-      rw [appendWithinLimit_data appended, Array.toList_push]
-    · simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
-      have := UInt64.lt_iff_toNat_lt.mp above
-      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_of_lt above)]
-      omega
-  · rename_i notAbove
-    simp only [pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    have minimum : min balance preset.MIN_ACTIVATION_BALANCE = balance := by
-      rw [UInt64.min_def, ite_eq_left_iff.mpr (fun no => absurd (UInt64.not_lt.mp notAbove) no)]
-    rw [minimum]
-    exact ⟨found, [], by simp, by simp⟩
+  obtain ⟨run, rfl⟩ := queueExcessActiveBalance_steps computed
+  -- The balance that the run reads is the balance given.
+  obtain rfl : run.balance = balance := Except.ok.inj (run.balanceOk.symm.trans found)
+  have read : getBalance run.result index = .ok (min run.balance preset.MIN_ACTIVATION_BALANCE) :=
+    getBalance_eq_ok_iff.mpr (by simp [run.getElem?_balances_result])
+  refine ⟨read, ?_⟩
+  rw [run.pendingDeposits_result]
+  by_cases above : preset.MIN_ACTIVATION_BALANCE < run.balance
+  -- With an excess the queue gains one deposit of the excess.
+  · have minimum : min run.balance preset.MIN_ACTIVATION_BALANCE =
+        preset.MIN_ACTIVATION_BALANCE :=
+      by rw [UInt64.min_def, ite_eq_right_iff.mpr fun le => absurd above (UInt64.not_lt.mpr le)]
+    simp only [above, ↓reduceIte, appendWithinLimit_data (run.pendingOk above), Array.toList_push,
+      minimum]
+    refine ⟨_, rfl, ?_⟩
+    simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
+    have := UInt64.lt_iff_toNat_lt.mp above
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_of_lt above)]
+    omega
+  -- Without an excess the queue stays and the balance is already at most the activation balance.
+  · have minimum : min run.balance preset.MIN_ACTIVATION_BALANCE = run.balance :=
+      by rw [UInt64.min_def, ite_eq_left_iff.mpr fun no => absurd (UInt64.not_lt.mp above) no]
+    simp only [above, ↓reduceIte, minimum]
+    exact ⟨[], by simp, by simp⟩
 
 /-- Moving the balance above the activation balance to the queue keeps the sizes. -/
 theorem sameSizes_queueExcessActiveBalance {state after : BeaconState preset fork}
     {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (computed : queueExcessActiveBalance state electra index = .ok after) :
     SameSizes state after := by
-  simp only [queueExcessActiveBalance, bind_ok_iff] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, _, _, _, _, setOk, rfl⟩ := computed
-    exact (sameSizes_setBalance setOk).trans ⟨rfl, rfl⟩
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    exact SameSizes.refl _
+  obtain ⟨run, rfl⟩ := queueExcessActiveBalance_steps computed
+  refine ⟨congrArg (·.validators.data.size) run.result_writes, ?_⟩
+  rw [run.balances_result]
+  split
+  · exact (sameSizes_setBalance (run.loweredOk ‹_›)).2
+  · rfl
 
 /-- Moving excess balance to the pending queue leaves the registry unchanged. -/
 theorem queueExcessActiveBalance_validators {state after : BeaconState preset fork}
     {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (computed : queueExcessActiveBalance state electra index = .ok after) :
     after.validators = state.validators := by
-  simp only [queueExcessActiveBalance, bind_ok_iff] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, _, _, _, _, setOk, rfl⟩ := computed
-    obtain ⟨_, rfl⟩ := setBalance_ok setOk
-    rfl
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    rw [computed]
+  obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes computed
+  rfl
+
+/-- From Electra: the values of a successful switch of a validator to compounding credentials. -/
+structure SwitchToCompoundingValidatorRun (state : BeaconState preset fork)
+    (electra : .pectra ≤ fork) (index : ValidatorIndex) where
+  /-- The record of the validator before the switch. -/
+  validator : Validator
+  /-- The record is read. -/
+  validatorOk : getValidator state index = .ok validator
+  /-- The state with the new credentials, from which the excess balance is queued. -/
+  switched : BeaconState preset fork
+  /-- Byte 0 of the credentials becomes the compounding prefix `0x02`, and the rest stays. -/
+  switchedOk : state.setValidator index
+    { validator with
+      withdrawalCredentials :=
+        validator.withdrawalCredentials.set 0 COMPOUNDING_WITHDRAWAL_PREFIX[0] } = .ok switched
+  /-- The state after the excess balance is queued, which is the result. -/
+  queued : BeaconState preset fork
+  /-- The balance above `MIN_ACTIVATION_BALANCE` waits as a pending deposit. -/
+  queuedOk : queueExcessActiveBalance switched electra index = .ok queued
+
+/-- From Electra: the state after a successful switch to compounding credentials. -/
+abbrev SwitchToCompoundingValidatorRun.result {state : BeaconState preset fork}
+    {electra : .pectra ≤ fork} {index : ValidatorIndex}
+    (run : SwitchToCompoundingValidatorRun state electra index) : BeaconState preset fork :=
+  run.queued
+
+/-- From Electra: a successful switch to compounding credentials has a run.
+
+It reads the record, writes the new credentials and queues the excess balance. -/
+theorem switchToCompoundingValidator_steps {state after : BeaconState preset fork}
+    {electra : .pectra ≤ fork} {index : ValidatorIndex}
+    (computed : switchToCompoundingValidator state electra index = .ok after) :
+    ∃ run : SwitchToCompoundingValidatorRun state electra index, after = run.result := by
+  simp only [switchToCompoundingValidator, bind_ok_iff] at computed
+  obtain ⟨validator, validatorOk, switched, switchedOk, queuedOk⟩ := computed
+  exact ⟨⟨validator, validatorOk, switched, switchedOk, after, queuedOk⟩, rfl⟩
+
+/-- From Electra: given a run, a switch to compounding credentials succeeds with its result. -/
+theorem switchToCompoundingValidator_eq_result {state : BeaconState preset fork}
+    {electra : .pectra ≤ fork} {index : ValidatorIndex}
+    (run : SwitchToCompoundingValidatorRun state electra index) :
+    switchToCompoundingValidator state electra index = .ok run.result := by
+  simp only [switchToCompoundingValidator, run.validatorOk, run.switchedOk, run.queuedOk, bind,
+    Except.bind]
 
 /-- A validator that switches to compounding credentials has compounding credentials.
 
@@ -949,13 +1172,13 @@ theorem switchToCompoundingValidator_compounding {state after : BeaconState pres
     (computed : switchToCompoundingValidator state electra index = .ok after) :
     SameSizes state after ∧ ∃ validator, getValidator after index = .ok validator ∧
       hasCompoundingWithdrawalCredential validator = true := by
-  simp only [switchToCompoundingValidator, bind_ok_iff] at computed
-  obtain ⟨validator, found, switched, set, queued⟩ := computed
-  refine ⟨(sameSizes_setValidator set).trans (sameSizes_queueExcessActiveBalance queued),
-    { validator with withdrawalCredentials :=
-      validator.withdrawalCredentials.set 0 COMPOUNDING_WITHDRAWAL_PREFIX[0] }, ?_, ?_⟩
-  · rw [getValidator_of_validators_eq (queueExcessActiveBalance_validators queued)]
-    exact getValidator_setValidator_self set
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps computed
+  refine ⟨(sameSizes_setValidator run.switchedOk).trans
+    (sameSizes_queueExcessActiveBalance run.queuedOk),
+    { run.validator with withdrawalCredentials :=
+      run.validator.withdrawalCredentials.set 0 COMPOUNDING_WITHDRAWAL_PREFIX[0] }, ?_, ?_⟩
+  · rw [getValidator_of_validators_eq (queueExcessActiveBalance_validators run.queuedOk)]
+    exact getValidator_setValidator_self run.switchedOk
   · simp [hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential]
 
 /-! ## The balances of a slashing -/
