@@ -729,21 +729,17 @@ private theorem blockKeeps_processOperations {body : BeaconBlockBody preset fork
     BlockKeeps state after := by
   unfold processOperations at computed
   split at computed
-  · unfold processOperationsGloas at computed
-    simp only [bind_ok_iff, ← Array.foldlM_toList] at computed
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, proposersOk, _, attestersOk, _,
-      attestedOk, _, exitsOk, _, changesOk, paid⟩ := computed
+  · obtain ⟨run, rfl⟩ := processOperationsGloas_steps computed
+    rw [run.result_eq_changed]
     exact (BlockKeeps.foldlM (fun _ _ _ ok => blockKeeps_processProposerSlashing ok)
-      proposersOk).trans <|
+      run.proposerSlashedOk).trans <|
       (BlockKeeps.foldlM (fun _ _ _ ok => blockKeeps_processAttesterSlashing ok)
-        attestersOk).trans <|
-      (BlockKeeps.foldlM (fun _ _ _ ok => blockKeeps_processAttestation ok) attestedOk).trans <|
-      (BlockKeeps.foldlM (fun _ _ _ ok => blockKeeps_processVoluntaryExit ok) exitsOk).trans <|
-      (BlockKeeps.foldlM (fun _ _ _ ok => blockKeeps_processBlsToExecutionChange ok)
-        changesOk).trans <|
-      BlockKeeps.foldlM (fun _ _ _ ok => by
-        rw [processPayloadAttestation_eq ok]
-        exact BlockKeeps.refl _) paid
+        run.attesterSlashedOk).trans <|
+      (BlockKeeps.foldlM (fun _ _ _ ok => blockKeeps_processAttestation ok)
+        run.attestedOk).trans <|
+      (BlockKeeps.foldlM (fun _ _ _ ok => blockKeeps_processVoluntaryExit ok)
+        run.exitedOk).trans <|
+      BlockKeeps.foldlM (fun _ _ _ ok => blockKeeps_processBlsToExecutionChange ok) run.changedOk
   simp only [bind_ok_iff, ensure_ok_iff, ← Array.foldlM_toList] at computed
   obtain ⟨_, _, _, _, _, proposersOk, _, attestersOk, _, attestedOk, _, depositedOk, exited,
     exitsOk, changed, changesOk, requestsOk⟩ := computed

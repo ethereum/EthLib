@@ -997,15 +997,11 @@ private theorem moves_operations (rates : Rates preset config)
   split at ok
   · rename_i gloas
     simp only [gloas, ↓reduceIte]
-    unfold processOperationsGloas at ok
-    simp only [bind_ok_iff, ← Array.foldlM_toList] at ok
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, proposersOk, _, attestersOk, _,
-      attestedOk, _, exitsOk, _, changesOk, paid⟩ := ok
-    exact (moves_slashings rates proposersOk attestersOk).trans₀ <|
-      (attestations attestedOk).trans₀ <| (exits exitsOk).trans₀ <|
-      (Moves.foldlM (fun _ _ _ ok => change ok) changesOk).trans₀
-      (Moves.foldlM (fun _ _ _ ok => by rw [processPayloadAttestation_eq ok]; exact Moves.refl _)
-        paid)
+    obtain ⟨run, rfl⟩ := processOperationsGloas_steps ok
+    rw [run.result_eq_changed]
+    exact (moves_slashings rates run.proposerSlashedOk run.attesterSlashedOk).trans₀ <|
+      (attestations run.attestedOk).trans₀ <| (exits run.exitedOk).trans₀ <|
+      Moves.foldlM (fun _ _ _ ok => change ok) run.changedOk
   · rename_i gloas
     simp only [gloas, ↓reduceIte]
     simp only [bind_ok_iff, ensure_ok_iff, ← Array.foldlM_toList] at ok

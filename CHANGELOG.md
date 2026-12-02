@@ -1610,7 +1610,29 @@ Not yet released.
   Now only the proofs of the two theorems unfold the result.
   No existing statement changes.
 
+- In Lean, `processOperationsGloas_steps` (`Consensus/Proofs/Transition/Operations.lean`) states the operations of a block from Gloas over a named run, `OperationsGloasRun`.
+  The run holds the state after each list of operations, each with its fold, and the checks of the block.
+  The checks are that the block holds no deposit before Heze, and at most the limit of each list.
+  `OperationsGloasRun.result` is the state after the payload attestations.
+  `OperationsGloasRun.result_eq_changed` says that it is the state after the changes of BLS credentials, since a payload attestation keeps the state.
+  `processOperations_steps_of_gloas` gives the same run from a successful `processOperations` at a fork from Gloas.
+  The 13 proofs outside that file that read the body of the operations from Gloas now cite these theorems ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  `checkBlockBodyLimits_of_onBlock` (`Consensus/Proofs/Gossip/BlockHandler.lean`) reads the limits and the absence of deposits from the run by name.
+  `processOperations_no_deposit` keeps its statement, and only its Gloas branch is proved from the run.
+  The hypothesis of `processOperations_folds_of` for a payload attestation is now named `_payload`, since the proof no longer uses it, and its type is unchanged.
+  In an experiment, a fork adds a fold at the end of the operations from Gloas, as its own function.
+  The fold checks each payload attestation and writes nothing.
+  It then breaks no proof outside that file, against 13 before.
+  A step that returns the state, or a check that always passes, breaks none, against 13 before.
+  A check whose fact the run states breaks none either.
+  A step that writes a field still breaks each of the 13, since each of them must cover the new step.
+
 ### Changes that break callers
+
+- In Lean, `processOperationsGloas_counts` (`Consensus/Proofs/Transition/Operations.lean`) is removed, since the run of the operations from Gloas states each of its bounds.
+  Migration: obtain the run with `obtain ⟨run, -⟩ := processOperationsGloas_steps computed`, or with `processOperations_steps_of_gloas gloas computed` from `processOperations`.
+  Then read the six bounds by name, in the order of the old conjuncts: `run.proposerSlashingsBounded`, `run.attesterSlashingsBounded`, `run.attestationsBounded`, `run.voluntaryExitsBounded`, `run.blsToExecutionChangesBounded` and `run.payloadAttestationsBounded`.
+  A caller that passes the payload attestation hypothesis of `processOperations_folds_of` by name now names it `_payload`.
 
 - In Lean, `processBlsToExecutionChange_ok` (`Consensus/Proofs/Transition/Withdrawals.lean`) now states the result of a change of BLS credentials as `run.result`, for some `run : BlsToExecutionChangeRun config checks state signed`.
   `BlsToExecutionChangeRun` holds four values, each with the fact that gives it, and the three checks of the change.

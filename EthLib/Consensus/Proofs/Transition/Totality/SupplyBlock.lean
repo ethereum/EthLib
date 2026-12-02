@@ -5,7 +5,6 @@ public import EthLib.Consensus.Proofs.Transition.Totality.Bound
 public import EthLib.Consensus.Transition.StateTransition
 import EthLib.Consensus.Proofs.Accessors
 import EthLib.Consensus.Proofs.Mutators
-import EthLib.Consensus.Proofs.PayloadTimeliness
 import EthLib.Consensus.Proofs.Transition.ActiveKept
 import EthLib.Consensus.Proofs.Transition.Block
 import EthLib.Consensus.Proofs.Transition.BlockRewards
@@ -340,12 +339,6 @@ private theorem fixed_eth1 {s t : BeaconState preset fork} {before : fork < .heg
     Fixed s t := by
   obtain ⟨_, _, rest⟩ := processEth1Data_eq ok
   exact ⟨by rw [← rest], by rw [← rest], by rw [← rest], by rw [← rest], by rw [← rest]⟩
-
-private theorem fixed_payloadAttestation {s t : BeaconState preset fork}
-    {gloas : .glamsterdam ≤ fork} {attestation : PayloadAttestation preset}
-    (ok : processPayloadAttestation config checks s gloas attestation = .ok t) : Fixed s t := by
-  rw [processPayloadAttestation_eq ok]
-  exact Fixed.refl _
 
 end Fixed
 
@@ -1487,21 +1480,16 @@ private theorem rise_operations {input last : BeaconState preset fork}
   unfold processOperations at computed
   split at computed
   · rename_i gloas
-    unfold processOperationsGloas at computed
-    simp only [bind_ok_iff, ← Array.foldlM_toList] at computed
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, proposersOk, _, attestersOk, _,
-      attestedOk, _, exitsOk, _, changesOk, paid⟩ := computed
-    refine ⟨_, _, _, proposersOk, attestersOk, attestedOk,
-      rise_slashings proposersOk attestersOk, ?_⟩
+    obtain ⟨run, rfl⟩ := processOperationsGloas_steps computed
+    rw [run.result_eq_changed]
+    refine ⟨_, _, _, run.proposerSlashedOk, run.attesterSlashedOk, run.attestedOk,
+      rise_slashings run.proposerSlashedOk run.attesterSlashedOk, ?_⟩
     have whole :=
-      (Rise.foldlM_zero (fun _ _ _ ok => (fixed_voluntaryExit ok).rise) exitsOk).trans <|
-      (Rise.foldlM_zero (fun _ _ _ ok => (fixed_blsChange ok).rise) changesOk).trans
-        (Rise.foldlM_zero (fun _ _ _ ok => (fixed_payloadAttestation ok).rise) paid)
+      (Rise.foldlM_zero (fun _ _ _ ok => (fixed_voluntaryExit ok).rise) run.exitedOk).trans
+        (Rise.foldlM_zero (fun _ _ _ ok => (fixed_blsChange ok).rise) run.changedOk)
     refine ⟨whole.mono (Nat.zero_le _), ?_⟩
-    exact (Tail.foldlM (fun _ _ _ ok => exitTail ok) exitsOk).trans <|
-      (Tail.foldlM (fun _ _ _ ok => changeTail ok) changesOk).trans
-        (Tail.foldlM (fun _ _ _ ok => by rw [processPayloadAttestation_eq ok]; exact Tail.refl _)
-          paid)
+    exact (Tail.foldlM (fun _ _ _ ok => exitTail ok) run.exitedOk).trans
+      (Tail.foldlM (fun _ _ _ ok => changeTail ok) run.changedOk)
   rename_i gloas
   simp only [bind_ok_iff, ensure_ok_iff, ← Array.foldlM_toList] at computed
   obtain ⟨_, _, _, _, _, proposersOk, _, attestersOk, _, attestedOk, _, depositedOk, exited,
@@ -2105,24 +2093,22 @@ private theorem slashed_requestsStart {input last changed : BeaconState preset f
   by_cases gloas : .glamsterdam ≤ fork
   · obtain ⟨_, _, _, _, _, proposersOk, attestersOk, attestedOk, depositedOk, exitsOk,
       changesOk⟩ := reached
-    unfold processOperations processOperationsGloas at computed
-    simp only [gloas, before, ↓reduceDIte, bind_ok_iff, ensure_ok_iff, ← Array.foldlM_toList]
-      at computed
-    obtain ⟨_, empty, _, _, _, _, _, _, _, _, _, _, _, _, _, proposers, _, attesters, _, attested,
-      _, exits, _, changes, paid⟩ := computed
+    obtain ⟨run, rfl⟩ := processOperations_steps_of_gloas gloas computed
     -- From Gloas the block holds no deposit, so the requests start after the changes.
-    rw [Array.toList_eq_nil_iff.mpr (Array.size_eq_zero_iff.mp empty)] at depositedOk
+    rw [Array.toList_eq_nil_iff.mpr (Array.size_eq_zero_iff.mp (run.noDeposit before))]
+      at depositedOk
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at depositedOk
     subst depositedOk
     unfold processBlsToExecutionChanges at changesOk
     have capella : .shapella ≤ fork := Nat.le_trans (by decide) gloas
     simp only [capella, ↓reduceDIte, ← Array.foldlM_toList] at changesOk
-    cases proposers.symm.trans proposersOk
-    cases attesters.symm.trans attestersOk
-    cases attested.symm.trans attestedOk
-    cases exits.symm.trans exitsOk
-    cases changes.symm.trans changesOk
-    exact (Rise.foldlM_zero (fun _ _ _ ok => (fixed_payloadAttestation ok).rise) paid).1
+    cases run.proposerSlashedOk.symm.trans proposersOk
+    cases run.attesterSlashedOk.symm.trans attestersOk
+    cases run.attestedOk.symm.trans attestedOk
+    cases run.exitedOk.symm.trans exitsOk
+    cases run.changedOk.symm.trans changesOk
+    -- The operations end in the state after the changes, where the requests start.
+    exact (congrArg slashedBalanceSum run.result_eq_changed).ge
   by_cases electra : .pectra ≤ fork
   · obtain ⟨_, reached', requested⟩ := processOperations_requestsStart electra gloas computed
     cases requestsStart_unique reached' reached

@@ -1536,7 +1536,9 @@ theorem processOperations_folds_of
     --
     -- The requests run from Electra.
     --
-    -- From Gloas they are the exits, the changes of credentials and the payload attestations.
+    -- From Gloas they are the exits and the changes of credentials.
+    --
+    -- The hypothesis for a payload attestation stays only so that callers keep their text.
     (deposit : ∀ {state after} {before : fork < .hegota} {deposit : Deposit},
       processDeposit config checks before state deposit = .ok after → step state after)
     (exit : ∀ {state after} {signed : SignedVoluntaryExit},
@@ -1546,7 +1548,8 @@ theorem processOperations_folds_of
     (requests : ∀ {state after} {body : BeaconBlockBody preset fork}
       {electra : .pectra ≤ fork ∧ fork < .glamsterdam},
       processExecutionRequests config state body electra = .ok after → step state after)
-    (payload : ∀ {state after} {gloas : .glamsterdam ≤ fork}
+    -- A payload attestation keeps the state, so the proof needs no step for it.
+    (_payload : ∀ {state after} {gloas : .glamsterdam ≤ fork}
       {attestation : PayloadAttestation preset},
       processPayloadAttestation config checks state gloas attestation = .ok after →
         step state after)
@@ -1568,15 +1571,11 @@ theorem processOperations_folds_of
     foldlM_ok_rel step refl trans each ok
   unfold processOperations at computed
   split at computed
-  · rename_i gloas
-    unfold processOperationsGloas at computed
-    simp only [bind_ok_iff, ← Array.foldlM_toList] at computed
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, proposersOk, _, attestersOk, _,
-      attestedOk, _, exitsOk, _, changesOk, paid⟩ := computed
-    refine ⟨_, _, _, proposersOk, attestersOk, attestedOk, ?_⟩
-    exact trans (folds (fun _ _ _ ok => exit ok) exitsOk) <|
-      trans (folds (fun _ _ _ ok => change ok) changesOk)
-        (folds (fun _ _ _ ok => payload ok) paid)
+  · obtain ⟨run, rfl⟩ := processOperationsGloas_steps computed
+    rw [run.result_eq_changed]
+    refine ⟨_, _, _, run.proposerSlashedOk, run.attesterSlashedOk, run.attestedOk, ?_⟩
+    exact trans (folds (fun _ _ _ ok => exit ok) run.exitedOk)
+      (folds (fun _ _ _ ok => change ok) run.changedOk)
   simp only [bind_ok_iff, ensure_ok_iff, ← Array.foldlM_toList] at computed
   obtain ⟨_, _, _, _, _, proposersOk, _, attestersOk, _, attestedOk, _, depositedOk, exited,
     exitsOk, changed, changesOk, requestsOk⟩ := computed

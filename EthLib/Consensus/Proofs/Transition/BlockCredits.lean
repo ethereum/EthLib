@@ -827,33 +827,28 @@ private theorem credited_processOperations {body : BeaconBlockBody preset fork} 
   unfold processOperations at computed
   split at computed
   · rename_i gloas
-    unfold processOperationsGloas at computed
-    simp only [bind_ok_iff, ← Array.foldlM_toList] at computed
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, proposersOk, _, attestersOk, _,
-      attestationsOk, exited, exitsOk, changed, changesOk, paidOk⟩ := computed
+    obtain ⟨run, rfl⟩ := processOperationsGloas_steps computed
+    rw [run.result_eq_changed]
     obtain ⟨_, _, _, _, _, one⟩ := Credited.foldlM
-      (fun _ _ _ _ ok => credited_processProposerSlashing ok) matched proposersOk
+      (fun _ _ _ _ ok => credited_processProposerSlashing ok) matched run.proposerSlashedOk
     obtain ⟨_, _, _, _, _, two⟩ := Credited.foldlM
-      (fun _ _ _ _ ok => credited_processAttesterSlashing ok) (matchedAt one) attestersOk
+      (fun _ _ _ _ ok => credited_processAttesterSlashing ok) (matchedAt one)
+      run.attesterSlashedOk
     obtain ⟨_, _, _, _, _, upTwo⟩ := credited_join one two
     obtain ⟨_, _, _, _, _, three⟩ := Credited.foldlM
-      (fun _ _ _ _ ok => credited_processAttestation altair ok) (matchedAt upTwo) attestationsOk
+      (fun _ _ _ _ ok => credited_processAttestation altair ok) (matchedAt upTwo) run.attestedOk
     obtain ⟨_, _, _, _, _, upThree⟩ := credited_join upTwo three
     obtain ⟨_, _, _, _, _, four⟩ := Credited.foldlM
-      (fun _ _ _ _ ok => credited_processVoluntaryExit ok) (matchedAt upThree) exitsOk
+      (fun _ _ _ _ ok => credited_processVoluntaryExit ok) (matchedAt upThree) run.exitedOk
     obtain ⟨_, _, _, _, _, upFour⟩ := credited_join upThree four
     -- The changes of credentials run as in a block before Gloas.
-    have changes : processBlsToExecutionChanges config checks exited body = .ok changed := by
+    have changes :
+        processBlsToExecutionChanges config checks run.exited body = .ok run.changed := by
       unfold processBlsToExecutionChanges
       simp only [capella, ↓reduceDIte, ← Array.foldlM_toList]
-      exact changesOk
+      exact run.changedOk
     obtain ⟨_, _, _, _, _, five⟩ := credited_processBlsToExecutionChanges changes
     obtain ⟨_, _, _, _, _, upFive⟩ := credited_join upFour five
-    -- The payload attestations keep the state.
-    have same := foldlM_ok_rel (fun a b : BeaconState preset fork => b = a)
-      (fun _ => rfl) (fun one two => two.trans one)
-      (fun _ _ _ ok => processPayloadAttestation_eq ok) paidOk
-    subst same
     exact ⟨_, _, _, _, _, _, upFive, by simp [gloas]⟩
   rename_i notGloas
   simp only [bind_ok_iff, ensure_ok_iff, ← Array.foldlM_toList] at computed

@@ -968,16 +968,10 @@ private theorem kept_processOperations {body : BeaconBlockBody preset fork} {par
     held.trans (kept_foldlM (fun _ _ _ ok => kept_processBlsToExecutionChange ok) ok)
   unfold processOperations at computed
   split at computed
-  · rename_i gloas
-    unfold processOperationsGloas at computed
-    simp only [bind_ok_iff, ← Array.foldlM_toList] at computed
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, proposersOk, _, attestersOk, _,
-      attestedOk, _, exitsOk, _, changesOk, paid⟩ := computed
-    refine (changes (exits (attestations (attesters (proposers (Kept.refl index state)
-      proposersOk) attestersOk) attestedOk) exitsOk) changesOk).trans ?_
-    refine kept_foldlM (fun _ _ _ ok => ?_) paid
-    rw [processPayloadAttestation_eq ok]
-    exact Kept.refl _ _
+  · obtain ⟨run, rfl⟩ := processOperationsGloas_steps computed
+    rw [run.result_eq_changed]
+    exact changes (exits (attestations (attesters (proposers (Kept.refl index state)
+      run.proposerSlashedOk) run.attesterSlashedOk) run.attestedOk) run.exitedOk) run.changedOk
   simp only [bind_ok_iff, ensure_ok_iff, ← Array.foldlM_toList] at computed
   obtain ⟨_, _, _, _, _, proposersOk, _, attestersOk, _, attestedOk, _, depositedOk, exited,
     exitsOk, changed, changesOk, requestsOk⟩ := computed
