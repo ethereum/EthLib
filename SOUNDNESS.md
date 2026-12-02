@@ -4456,7 +4456,8 @@ The slot floor persists at later events.
 The receiver must be up to date at the next slot and at least a delay after the deadline.
 They give a floor on the slot of the latest vote, not that the latest vote is the duty vote.
 They hold before and from Gloas, including votes for a full payload from Gloas.
-`Execution.latest_signed_of_duty` starts from an up-to-date receiver at the next slot boundary, not from its first up-to-date event later in the window.
+`VoteAt.latest_signed_at_slot` and `Execution.latest_signed_in_window` take the receiver up to date at any event in the two epochs of the duty and the one after it, not only at the next slot boundary.
+The current slot there must be past the duty slot, and its epoch the duty's epoch or the one after it, so the attestation handler still accepts the vote.
 `BlocksAdmitted` assumes that the block handler succeeds, so they do not derive the provenance of the voted block.
 
 `Execution.isAncestor_getHead_of_historical_anchor` in `Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalAnchor.lean` derives later head ancestry from a guarded historical margin.
