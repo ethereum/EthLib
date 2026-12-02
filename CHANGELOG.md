@@ -1731,6 +1731,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `accountCode_error` (`Execution/Proofs/Evm/OpTables/FailsState.lean`) is removed.
+  It stated that a failed read of the code of an account aborts the run, as `aborts_of_accountCode` did in `Execution/Proofs/Evm/Call/Reads.lean`.
+  `aborts_of_accountCode` keeps its statement and now sits in `Execution/Proofs/Evm/Instructions/AccountData.lean`, which `FailsState.lean` now imports.
+  Migration: cite `aborts_of_accountCode` in place of `accountCode_error`.
+
 - In Lean, two theorems that no proof calls are removed ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
   `frame_processExecutionPayload` (`Consensus/Proofs/Transition/Invariants.lean`) and `randaoMixes_processExecutionPayload` (`Transition/PayloadInputs.lean`) each stated a fact of the payload step before Gloas.
   `processExecutionPayload_ok` (`Consensus/Proofs/Transition/Execution.lean`) states the state after that step as the state before with a new latest payload header.

@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Execution.Proofs.Evm.Instructions.AccountData
 public import EthLib.Execution.Proofs.Evm.OpTables.FailsStack
 public import EthLib.Execution.Proofs.Evm.OpTables.FailsMemory
 
@@ -19,20 +20,6 @@ open EthLib.Base (Address Fork U256)
 open GasCosts
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
-
-omit [GasMeter Meter] in
-/-- A read of the code of an account fails only with an error that aborts the run. -/
-theorem accountCode_error {evm : Evm fork Meter} {address : Address} {e : EvmError}
-    (h : accountCode evm address = .error e) : e.aborts = true := by
-  unfold accountCode at h
-  cases hc : evm.state.getCode (evm.state.getAccount address).codeHash with
-  | error e' =>
-    rw [hc] at h
-    cases h
-    rfl
-  | ok code =>
-    rw [hc] at h
-    cases h
 
 variable [LawfulGasMeter Meter]
 
@@ -63,7 +50,7 @@ theorem extcodesizeStep_fails {evm : Evm fork Meter} {e : EvmError}
     (chargeGas_moves h2)).trans (recordAccountRead_moves _ (Base.toAddressMasked word))
   dsimp only at h
   rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-  · exact .of_aborts m (by omega) (accountCode_error h)
+  · exact .of_aborts m (by omega) (aborts_of_accountCode h)
   rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
   · exact .push m h
   · cases h
@@ -90,7 +77,7 @@ theorem extcodecopyStep_fails {evm : Evm fork Meter} {e : EvmError}
     (recordAccountRead_moves _ (Base.toAddressMasked word))
   dsimp only at h
   rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-  · exact .of_aborts m (by omega) (accountCode_error h)
+  · exact .of_aborts m (by omega) (aborts_of_accountCode h)
   · cases h
 
 /-- EXTCODEHASH fails by its tables. -/
