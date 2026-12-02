@@ -124,9 +124,6 @@ theorem logs_sloadStep {evm after : Evm fork Meter} (h : sloadStep evm = .ok aft
   obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
   have ha := logs_accessStorageKey e1 e1.message.currentTarget (U256.toBeBytes w)
-  rcases hacc : accessStorageKey e1 e1.message.currentTarget (U256.toBeBytes w) with ⟨cold, e2⟩
-  rw [hacc] at ha
-  simp only [hacc] at h
   obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
   cases h
@@ -146,10 +143,6 @@ theorem logs_sstoreStep {evm after : Evm fork Meter} (h : sstoreStep evm = .ok a
   split at h
   · simp [throw, throwThe, MonadExceptOf.throw] at h
   · have ha := logs_accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes k)
-    rcases hpair : accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes k) with
-      ⟨cold, e3⟩
-    rw [hpair] at ha
-    simp only [hpair] at h
     rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
     · obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h

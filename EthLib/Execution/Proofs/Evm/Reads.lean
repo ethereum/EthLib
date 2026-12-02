@@ -201,16 +201,13 @@ theorem reads_sstoreStep {evm after : Evm fork Meter} {key new : U256} {rest : L
   dsimp only at h
   split at h
   · cases h
-  rcases hacc : accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes key) with ⟨cold, e3⟩
+  let e3 := (accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes key)).2
   have s3 : e3.state = evm.state ∧ e3.error = evm.error := by
-    have s := state_accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes key)
-    have herr : (accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes key)).2.error =
-        e2.error := by
-      unfold accessStorageKey
-      split <;> rfl
-    rw [hacc] at s herr
-    exact ⟨s.trans c2.state, herr.trans (err2.trans err1)⟩
-  simp only [hacc] at h
+    have herr : e3.error = e2.error := by
+      obtain ⟨_, hk⟩ := accessStorageKey_snd e2 e2.message.currentTarget (U256.toBeBytes key)
+      show (accessStorageKey e2 _ _).2.error = _
+      rw [hk]
+    exact ⟨(state_accessStorageKey e2 _ _).trans c2.state, herr.trans (err2.trans err1)⟩
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
   · obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
