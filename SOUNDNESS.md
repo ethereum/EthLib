@@ -8741,10 +8741,13 @@ The change is an input: computing it runs the payload on a state that the source
 `SubmitBlockRequest.servable` (`Consensus/RelayApi.lean`) says whether the block scoring rule lets a relay serve a submission: from Deneb, only when its bid value passes the check, and before Deneb the rule sets no condition.
 The other conditions on serving stay open, as listed below.
 A submission holds two addresses: the proposer's fee recipient in its bid trace and the fee recipient of its payload.
-The source reads the fee recipient of the proposer's registration, not that of the payload, which may be the builder's own address ([ethereum/builder-specs#197](https://github.com/ethereum/builder-specs/pull/197)).
-EthLib reads the proposer's fee recipient of the bid trace, which the builder writes, and does not check it against the registration.
-So `servable` reads the address of the source only when the bid trace names the registered address; that check is an open gap in EthLib.
+The builder writes both, and the block scoring rule reads neither.
+It reads the fee recipient of the proposer's registration, since that of the payload may be the builder's own address ([ethereum/builder-specs#197](https://github.com/ethereum/builder-specs/pull/197)).
+So `servable` takes a registration as an input, which the relay picks as that of the proposer of the slot, and checks the payment to its fee recipient.
+EthLib does not check that the key of the registration is the proposer key of the trace, since the source sets no such rule here.
 `SubmitBlockRequest.servable_iff` (`Consensus/Proofs/RelayApi.lean`) shows that from Deneb a submission is servable exactly when the change of that recipient's balance is the value of its bid trace plus the withdrawals to it.
+`SubmitBlockRequest.servable_proposerFeeRecipient` and `servable_payloadFeeRecipient` show that neither address of the submission changes the answer.
+A balance that falls fails the check, as the source's `uint256` subtraction raises, so the caller passes no wrapped difference.
 `SubmitBlockRequest.servable_of_lt_deneb` shows that before Deneb the rule sets no condition.
 
 The source leaves three more points about a submission open, and EthLib specifies none of them:

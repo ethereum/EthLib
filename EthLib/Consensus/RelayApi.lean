@@ -451,16 +451,20 @@ def SubmitBlockRequest.bid (request : SubmitBlockRequest preset fork)
 
 /-- Whether the block scoring rule lets a relay serve a submission to proposers.
 
-The balance difference is the change of the proposer's fee recipient over the payload.
-
 The relay rules run from Bellatrix to Fulu, and other rules on serving are not checked here. -/
 def SubmitBlockRequest.servable (request : SubmitBlockRequest preset fork)
-    (balanceDifference : U256) : Bool :=
+    (registration : ValidatorRegistrationV1) (balanceDifference : U256) : Bool :=
+  -- The caller passes the registration of the proposer of the slot, which is not checked here.
+  --
+  -- The balance difference is the change of its fee recipient over the payload.
+  --
   -- From Deneb: a submission whose bid value fails the check must not be served.
   --
-  -- The fee recipient is that of the proposer, in the bid trace.
+  -- The fee recipient is that of the registration, not the one that the builder writes.
+  --
+  -- That of the payload may be the builder's own address, when it pays with a transaction.
   if deneb : .dencun ≤ fork then
-    RelayApi.verifyBidValue request.executionPayload deneb request.message.proposerFeeRecipient
+    RelayApi.verifyBidValue request.executionPayload deneb registration.feeRecipient
       request.message.value balanceDifference
   -- Before Deneb, the source sets no rule on the value.
   else true
