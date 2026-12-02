@@ -455,8 +455,8 @@ private theorem queueConsolidation {electra : .pectra ≤ fork}
   have churn := run.churned
   exact (of_data (config := config) (state := state)
     (t := { state with
-      consolidationBalanceToConsume := fun _ => run.rest
-      earliestConsolidationEpoch := fun _ => run.epoch }) rfl).trans <|
+      consolidationBalanceToConsume := fun _ => run.churn.left
+      earliestConsolidationEpoch := fun _ => run.churn.epoch }) rfl).trans <|
     (setValidator (config := config) (old := source)
       (getValidator_eq_ok_iff.mpr (by simpa using found)) run.writtenOk (fun _ => by
       have early := (computeConsolidationEpochAndUpdateChurn_first churn).1

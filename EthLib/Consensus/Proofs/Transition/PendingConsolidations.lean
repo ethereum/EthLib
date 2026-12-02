@@ -949,11 +949,11 @@ theorem queueConsolidation_queued {electra : .pectra ≤ fork}
   change run.written.pendingConsolidations = state.pendingConsolidations at queueEq
   have sum := (Uint64.addChecked_ok_iff.mp run.withdrawalOk).2
   -- The churn places the exit no earlier than the first epoch an exit may take.
-  have later : getCurrentEpoch state < run.epoch := by
+  have later : getCurrentEpoch state < run.churn.epoch := by
     apply UInt64.lt_iff_toNat_lt.mpr
     have early := (computeConsolidationEpochAndUpdateChurn_first churnOk).1
     omega
-  refine ⟨_, run.written, run.epoch, run.withdrawal, churnOk, fun eq => ?_, later, sum,
+  refine ⟨_, run.written, run.churn.epoch, run.withdrawal, churnOk, fun eq => ?_, later, sum,
     run.writtenOk, rfl, ?_⟩
   · have bound := run.withdrawal.toNat_lt
     rw [eq] at sum
@@ -1354,7 +1354,7 @@ private theorem queue {electra : .pectra ≤ fork} {sourceIndex targetIndex : Va
   have queueEq := writtenKept.queue
   change run.written.pendingConsolidations = state.pendingConsolidations at queueEq
   have sum := (Uint64.addChecked_ok_iff.mp run.withdrawalOk).2
-  have assigned : run.epoch ≠ FAR_FUTURE_EPOCH := by
+  have assigned : run.churn.epoch ≠ FAR_FUTURE_EPOCH := by
     intro eq
     have bound := run.withdrawal.toNat_lt
     rw [eq] at sum
@@ -1362,7 +1362,7 @@ private theorem queue {electra : .pectra ≤ fork} {sourceIndex targetIndex : Va
     rw [farNat] at sum
     omega
   have newRead : run.written.validators.data[sourceIndex.toNat]? =
-      some { source with exitEpoch := run.epoch, withdrawableEpoch := run.withdrawal } :=
+      some { source with exitEpoch := run.churn.epoch, withdrawableEpoch := run.withdrawal } :=
     getValidator_eq_ok_iff.mp (getValidator_setValidator_self run.writtenOk)
   -- Each queued source has an exit, so it is not the new source and keeps its validator.
   have unchanged : ∀ witness : .pectra ≤ fork,
@@ -1407,7 +1407,7 @@ private theorem queue {electra : .pectra ≤ fork} {sourceIndex targetIndex : Va
         rw [show getCurrentEpoch run.written = getCurrentEpoch state from sameEpoch]
         exact active
   · obtain ⟨sorted, sources⟩ := holds.2 witness
-    have newEarliest : run.written.earliestConsolidationEpoch witness = run.epoch :=
+    have newEarliest : run.written.earliestConsolidationEpoch witness = run.churn.epoch :=
       (congrFun writtenKept.earliest witness).trans churnEarliest
     rw [sameEpoch]
     change (run.pending.data.toList.Pairwise fun a b => ∀ v w,

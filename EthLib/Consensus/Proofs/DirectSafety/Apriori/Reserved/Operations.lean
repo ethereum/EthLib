@@ -4334,7 +4334,7 @@ private theorem endpointCover_queueConsolidation {x : ForkedBeaconState preset} 
     cases foundV
     -- Before the step the source had not started to exit, so it was covered.
     have lt := UInt64.lt_iff_toNat_lt.mp notExited
-    have bound := run.epoch.toNat_lt
+    have bound := run.churn.epoch.toNat_lt
     refine ⟨source, found, clean, ?_, ?_, rfl, ?_⟩
     · rw [far]
       exact UInt64.lt_iff_toNat_lt.mpr (by simp only at lt; omega)

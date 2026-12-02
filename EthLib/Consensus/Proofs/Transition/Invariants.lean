@@ -1243,7 +1243,7 @@ theorem queueConsolidation {electra : .pectra ≤ fork} {sourceIndex : Validator
   obtain ⟨run, rfl⟩ := queueConsolidation_steps computed
   have sum := (addChecked_ok_iff.mp run.withdrawalOk).2
   obtain ⟨inside, rfl⟩ := Array.getElem?_eq_some_iff.mp found
-  have le : run.epoch ≤ run.withdrawal :=
+  have le : run.churn.epoch ≤ run.withdrawal :=
     UInt64.le_iff_toNat_le.mpr (by omega)
   have validators := (computeConsolidationEpochAndUpdateChurn_earliest run.churned).2.1
   refine laws.trans (keep (frame_computeConsolidationEpochAndUpdateChurn run.churned) validators) <|
