@@ -868,8 +868,7 @@ private theorem moves_slash (rates : Rates preset config) {a b : BeaconState pre
       Plain run.marked { run.marked with slashings := run.slashings }).trans
       (Plain.decrease run.loweredOk)).trans
       ((Plain.increase run.raisedOk).trans (Plain.increase run.lastOk))
-    have written := run.result_writes
-    rw [done, written]
+    rw [done, run.result_writes]
     exact chain.trans Plain.of_validators
   exact (moves_exit rates run.exitedOk).trans₀
     ((Plain.of_setValidator run.validatorOk run.markedOk rfl rfl).trans tail).moves

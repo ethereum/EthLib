@@ -1678,12 +1678,14 @@ Not yet released.
   It reads the execution part of the block from the run that `processBlockExecution_ok` (`Transition/StateTransition.lean`) gives.
   The withdrawals and the bid step that it names are the fields `withdrawnOk` and `bidOk` of that run.
   It reads the steps before the operations, the operations and the sync aggregate from `processBlock_operationsInput` (`Transition/Invariants.lean`).
+  No existing statement changes.
 
 - In Lean, three named runs gain the converse of the theorem that gives them ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
   Each converse takes a given run and states that the step succeeds and returns `run.result`.
   `applySyncReward_eq_result_of_signed` (`Consensus/Proofs/Transition/SyncAggregate.lean`) does this for the sync reward step of a member that signed and `SignedSyncRewardRun`.
   `processBlsToExecutionChange_eq_result` (`Consensus/Proofs/Transition/Withdrawals.lean`) does this for a change of BLS credentials and `BlsToExecutionChangeRun`.
   `computeConsolidationEpochAndUpdateChurn_eq_result` (`Consensus/Proofs/Churn.lean`) does this for a consolidation and `ConsolidationChurnRun`.
+  No existing statement changes.
 
 - In Lean, two named runs of a block gain the converse of the theorem that gives them ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
   Each converse takes a given run and states that the step succeeds and returns `run.result`.
@@ -1698,21 +1700,33 @@ Not yet released.
   Two are in `Consensus/Proofs/DirectSafety/DepartureQueue.lean`.
   Six are in `ActiveKept.lean`, `BalanceDrift.lean`, `BalanceNotRaisedBlock.lean`, `BuilderDebtOperations.lean`, `EffectiveFall.lean` and `ValidatorStep.lean` of `Consensus/Proofs/Transition`.
   Six are in `ExitsBlock.lean`, `RegistryLoadBlock.lean`, `ShapeBlock.lean`, `SlashedBlock.lean` and `SupplyBlock.lean` (two) of `Consensus/Proofs/Transition/Totality`.
+  No existing statement changes.
 
 - In Lean, `increaseBalance_frame` (`Consensus/Proofs/Mutators.lean`) states that a successful raise of a balance changes only the balances.
   `processSyncAggregate_kept` (`Consensus/Proofs/Transition/BlockLedger.lean`) and `processSyncAggregate_eq` (`Consensus/Proofs/Transition/RegistryLifecycle.lean`) cite it for the two raises of a member that signed, in place of a local lemma each ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
   `frame_increaseBalance` (`Consensus/Proofs/Transition/Invariants.lean`) is now proved from it.
   The private `syncLimits_result` in `Consensus/Proofs/DirectSafety/IntervalFunding.lean` is removed, and its one caller reads the two rewards from the run of the sync aggregate step.
+  No existing statement changes.
 
 - In Lean, `processBlsToExecutionChange_frame` (`Consensus/Proofs/Transition/Withdrawals.lean`) states that a successful change of BLS credentials changes only the registry.
   Four proofs cite it in place of one repeated block ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
   That block took the run of the change apart to read the write of the validator.
   They are `coverage_bls` in `Consensus/Proofs/DirectSafety/IntervalFunding.lean`, `credentials_departureQueues` in `Consensus/Proofs/Transition/PartialWithdrawalQueue.lean`, and one private proof each in `Consensus/Proofs/Transition/BalanceDrift.lean` and `Consensus/Proofs/Transition/ProposerBalance.lean`.
   Three of them read the balances, and `credentials_departureQueues` reads the departure queues, so the theorem states every field that the change keeps.
+  No existing statement changes.
 
 - In Lean, `Account.debit_frame` and `Account.credit_frame` (`Execution/Proofs/State/Tracker.lean`) state that a successful debit or credit of an account changes only its balance.
   21 proofs about the transaction state, calls and transactions cite them, in place of a walk through the definition or a private lemma.
   The private lemmas that only took the nonce or the code hash out of a debit or a credit are removed from `CodeAvailability.lean`, `CodeOrigin.lean`, `NoncesFit.lean`, `NonceOrCodeFreshSlots.lean` and `Settled.lean`.
+  No existing statement changes.
+
+- In Lean, `SlashValidatorRun.validators_result` and `SlashValidatorRun.balances_result` (`Consensus/Proofs/Mutators.lean`) read the result of a successful slashing.
+  It has the registry and the balances of the last state of its run.
+  `SlashValidatorRun.writes_of_gloas` states the value of the write-set `SlashValidatorRun.writes` from Gloas.
+  It holds the payments of that last state, with each payment for a block of the slashed validator cancelled.
+  12 proofs read the registry or the balances of the result through `SlashValidatorRun.result_writes`, and now cite the first two theorems ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  `slashValidator_payments` cites the third.
+  21 other proofs named `SlashValidatorRun.result_writes` in a `have` before a rewrite, and now rewrite with it directly.
   No existing statement changes.
 
 ### Changes that break callers

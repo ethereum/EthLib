@@ -534,8 +534,7 @@ private theorem rise_slashValidator {a b : BeaconState preset fork} {i : Validat
   have second := increase_facts run.lastOk
   -- Cancelling the payments of builders keeps the supply and the slashed balances.
   have cancelled : b.slashings = run.last.slashings ∧ supply b = supply run.last := by
-    have written := run.result_writes
-    rw [done, written]
+    rw [done, run.result_writes]
     exact ⟨rfl, rfl⟩
   have share := proposerShare_le run.rewardOk
   -- The slashed balances rise by the effective balance of the validator.
@@ -817,8 +816,7 @@ private theorem flags_slashValidator {a b : BeaconState preset fork} {i : Valida
   have earlier := (fixed_exit run.exitedOk).trans (fixed_setValidator run.markedOk)
   refine earlier.flags.trans <| (flags_decrease run.loweredOk).trans <|
     (flags_increase run.raisedOk).trans <| (flags_increase run.lastOk).trans ?_
-  have written := run.result_writes
-  rw [done, written]
+  rw [done, run.result_writes]
   exact ⟨rfl, rfl⟩
 
 /-- A proposer slashing keeps both lists of flags. -/

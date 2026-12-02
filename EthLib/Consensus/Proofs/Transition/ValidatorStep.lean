@@ -1955,8 +1955,7 @@ private theorem CapStep.slash {f : Fork} {s t : BeaconState preset f}
       (ScheduledFree s → ScheduledFree t) := by
   obtain ⟨run, rfl⟩ := slashValidator_ok ok
   -- The writes after the whistleblower is paid keep every field that these facts read.
-  have applied := run.result_writes
-  rw [applied]
+  rw [run.result_writes]
   obtain ⟨exitedState, v, withdrawal, marked, _, _, slashings, _, _, _, _, last,
     exited, found, summed, set,
     _, _, _, lowered, _, _, raised, paid⟩ := run

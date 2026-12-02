@@ -400,8 +400,7 @@ private theorem fixed_slashValidator {slashedIndex : ValidatorIndex}
     FixedZ state after := by
   obtain ⟨run, done⟩ := slashValidator_ok computed
   have cancelled : FixedZ run.last after := by
-    have written := run.result_writes
-    rw [done, written]
+    rw [done, run.result_writes]
     exact FixedZ.of_eq
   refine (fixed_initiateValidatorExit run.exitedOk).trans <|
     ((fixed_setValidator run.markedOk).trans ?_).trans <|
@@ -683,10 +682,9 @@ private theorem down_slashValidator {slashedIndex proposer : ValidatorIndex}
     (read : getBeaconProposerIndex after = .ok proposer) {index : Nat}
     (other : proposer.toNat ≠ index) : BalanceDown index state after := by
   obtain ⟨run, done⟩ := slashValidator_ok computed
-  have written := run.result_writes
   -- The proposer read in the slashing is the one after it, since the rest keeps it.
   have cancelled : Steady run.last after := by
-    rw [done, written]
+    rw [done, run.result_writes]
     exact Steady.of_validators BlockFixed.of_eq rfl
   have same : run.proposer = proposer := by
     rw [Steady.proposer apart cancelled, getBeaconProposerIndex_increaseBalance run.lastOk,
@@ -699,7 +697,7 @@ private theorem down_slashValidator {slashedIndex proposer : ValidatorIndex}
     ((down_setValidator run.markedOk index).trans (BalanceDown.of_balances rfl)).trans <|
     (down_decreaseBalance run.loweredOk index).trans <|
     (down_increaseBalance run.raisedOk other).trans <| (down_increaseBalance lastOk other).trans ?_
-  rw [done, written]
+  rw [done, run.result_writes]
   exact BalanceDown.of_balances rfl
 
 /-- A slashing with no whistleblower keeps a balance other than the proposer's from rising. -/

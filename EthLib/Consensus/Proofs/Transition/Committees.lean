@@ -618,8 +618,7 @@ private theorem keeps_slashValidator {slashedIndex : ValidatorIndex}
       Keeps run.marked { run.marked with slashings := run.slashings }).trans <|
     (keeps_decreaseBalance run.loweredOk).trans <| (keeps_increaseBalance run.raisedOk).trans <|
     (keeps_increaseBalance run.lastOk).trans ?_
-  have written := run.result_writes
-  rw [done, written]
+  rw [done, run.result_writes]
   exact Keeps.refl _
 
 /-! ## Blocks and epochs before Altair -/

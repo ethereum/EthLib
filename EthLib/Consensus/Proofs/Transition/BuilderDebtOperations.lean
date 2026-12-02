@@ -205,8 +205,7 @@ theorem slashValidator_eq_cancelProposerPayments {gloas : .glamsterdam ≤ fork}
   refine ⟨{ after with builderPendingPayments := state.builderPendingPayments }, slashedIndex,
     ?_, ?_⟩
   · -- The writes after the whistleblower is paid keep the builder fields other than the payments.
-    have written := run.result_writes
-    rw [done, written]
+    rw [done, run.result_writes]
     exact ⟨frame.slot, frame.headerSlot, frame.builders, rfl, frame.withdrawals, frame.bid⟩
   -- The result cancels the payments of the state for the blocks of the slashed validator.
   · have cancelled : after.builderPendingPayments = fun _ => .ofVector
