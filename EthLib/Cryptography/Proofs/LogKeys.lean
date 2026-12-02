@@ -30,8 +30,8 @@ variable {ι ι' : Type} {spec : OracleSpec ι} {spec' : OracleSpec ι'} {K : Ty
 
 /-- Answer each query with a handler, and record the key of each query that has one. -/
 def logKeys (impl : QueryImpl spec (OracleComp spec')) (key : spec.Domain → Option K) :
-    QueryImpl spec (StateT (Finset K) (OracleComp spec')) := fun t =>
-  StateT.mk fun S => (fun u => (u, S ∪ (key t).toFinset)) <$> impl t
+    QueryImpl spec (StateT (Finset K) (OracleComp spec')) where
+  toFun t := StateT.mk fun S => (fun u => (u, S ∪ (key t).toFinset)) <$> impl t
 
 /-- **Identical until a key is recorded.**
 
@@ -52,10 +52,11 @@ theorem prEvent_logKeys_le {τ : Type} (ro : QueryImpl spec' (StateT τ ProbComp
   have hflat : ∀ impl : QueryImpl spec (OracleComp spec'),
       (ro.mapStateTBase (logKeys impl key)).flattenStateT = (ro ∘ₛ impl).extendStateLeft aux := by
     intro impl
-    funext t
+    apply QueryImpl.ext
+    intro t
     refine StateT.ext fun st => ?_
     simp [QueryImpl.flattenStateT, QueryImpl.mapStateTBase, logKeys, aux,
-      QueryImpl.apply_compose, map_eq_bind_pure_comp]
+      map_eq_bind_pure_comp]
   let bad : Finset K × τ → Prop := fun st => k ∈ st.1
   have hsupp : ∀ (impl : QueryImpl spec (OracleComp spec')) t st z,
       z ∈ support (((ro ∘ₛ impl).extendStateLeft aux t).run st) →
@@ -91,6 +92,7 @@ theorem fst_map_run_simulateQ_logKeys
   induction oa using OracleComp.inductionOn generalizing s with
   | pure a => simp
   | query_bind t k ih =>
+    simp only [logKeys] at ih
     simp [simulateQ_bind, StateT.run_bind, logKeys, map_bind, ih]
 
 /-- A run of at most `q` keyed queries records at most `q` new keys. -/
@@ -120,8 +122,8 @@ theorem card_le_of_mem_support_run_logKeys
     · rwa [ite_eq_right ht, hkey t ht, Option.toFinset_none, Finset.union_empty] at h
 
 /-- The handler that passes each sampling query on, with no state. -/
-def liftUnif : QueryImpl unifSpec (StateT Unit ProbComp) :=
-  fun n => StateT.lift (unifSpec.query n)
+def liftUnif : QueryImpl unifSpec (StateT Unit ProbComp) where
+  toFun n := StateT.lift (unifSpec.query n)
 
 /-- Passing each sampling query on, with no state, leaves a program unchanged. -/
 theorem run'_simulateQ_liftUnif {α : Type} (x : ProbComp α) (u : Unit) :

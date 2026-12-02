@@ -35,7 +35,7 @@ require "leanprover-community" / "mathlib" @ git "v4.36.0"
 --
 -- A commit of VCVio's main branch, built against the same Mathlib.
 require VCVio from git "https://github.com/Verified-zkEVM/VCVio.git" @
-  "de1c84d6a948a3f7f6b379d94dd4358904188b34"
+  "e67ca152d12e319fbb1d733c5b4d5431f06ea2e8"
 
 @[default_target]
 lean_lib «EthLib» where

@@ -34,15 +34,15 @@ variable {ι ι' : Type} {spec : OracleSpec ι} {spec' : OracleSpec ι'} {W : Ty
 def logReply (impl : QueryImpl spec (OracleComp spec'))
     (entry : (t : spec.Domain) → spec.Range t → List W)
     (reply : (t : spec.Domain) → spec.Range t → spec.Range t) :
-    QueryImpl spec (WriterT (List W) (OracleComp spec')) := fun t =>
-  WriterT.mk ((fun u => (reply t u, entry t u)) <$> impl t)
+    QueryImpl spec (WriterT (List W) (OracleComp spec')) where
+  toFun t := WriterT.mk ((fun u => (reply t u, entry t u)) <$> impl t)
 
 /-- The same handler, with the log kept as a state. -/
 def logReplyState (impl : QueryImpl spec (OracleComp spec'))
     (entry : (t : spec.Domain) → spec.Range t → List W)
     (reply : (t : spec.Domain) → spec.Range t → spec.Range t) :
-    QueryImpl spec (StateT (List W) (OracleComp spec')) := fun t =>
-  StateT.mk fun log => (fun u => (reply t u, log ++ entry t u)) <$> impl t
+    QueryImpl spec (StateT (List W) (OracleComp spec')) where
+  toFun t := StateT.mk fun log => (fun u => (reply t u, log ++ entry t u)) <$> impl t
 
 /-- From a log `log`, the state handler ends with `log` followed by the writer's log. -/
 theorem run_simulateQ_logReplyState (impl : QueryImpl spec (OracleComp spec'))
@@ -54,7 +54,9 @@ theorem run_simulateQ_logReplyState (impl : QueryImpl spec (OracleComp spec'))
   induction oa using OracleComp.inductionOn generalizing log with
   | pure x => simp
   | query_bind t k ih =>
-    simp [logReplyState, logReply, ih, List.append_assoc]
+    simp [logReplyState, logReply]
+    simp [logReplyState, logReply] at ih
+    simp [ih, List.append_assoc]
 
 variable {τ : Type} (ro : QueryImpl spec' (StateT τ ProbComp))
   (impl : QueryImpl spec (OracleComp spec'))
@@ -89,17 +91,18 @@ theorem prEvent_logReply_and_not_bad_le
   have hflat : ∀ r : (t : spec.Domain) → spec.Range t → spec.Range t,
       (∀ t u, entry t (r t u) = entry t u) →
       (ro.mapStateTBase (logReplyState impl entry r)).flattenStateT
-        = (ro ∘ₛ fun t => r t <$> impl t).extendStateLeft aux := by
+        = (ro ∘ₛ ⟨fun t => r t <$> impl t⟩).extendStateLeft aux := by
     intro r hr
-    funext t
+    apply QueryImpl.ext
+    intro t
     refine StateT.ext fun st => ?_
     simp [QueryImpl.flattenStateT, QueryImpl.mapStateTBase, logReplyState, aux,
-      QueryImpl.apply_compose, map_eq_bind_pure_comp, hr]
+      map_eq_bind_pure_comp, hr]
   let badSt : List W × τ → Prop := fun st => ∃ w ∈ st.1, bad w
   -- With the log in the state, the two handlers agree until a bad entry is logged.
   have hagree : QueryImpl.AgreeUntilBad
-      ((ro ∘ₛ fun t => (fun u => u) <$> impl t).extendStateLeft aux)
-      ((ro ∘ₛ fun t => reply t <$> impl t).extendStateLeft aux) badSt := by
+      ((ro ∘ₛ ⟨fun t => (fun u => u) <$> impl t⟩).extendStateLeft aux)
+      ((ro ∘ₛ ⟨fun t => reply t <$> impl t⟩).extendStateLeft aux) badSt := by
     intro t st _ Q
     simp only [QueryImpl.extendStateLeft_apply, QueryImpl.apply_compose, simulateQ_map,
       StateT.run_map, id_map', bind_map_left]
@@ -115,7 +118,7 @@ theorem prEvent_logReply_and_not_bad_le
       exact ⟨hQ, hgood⟩
   -- A bad entry, once logged, stays in the log.
   have hpres : QueryImpl.PreservesInv
-      ((ro ∘ₛ fun t => (fun u => u) <$> impl t).extendStateLeft aux) badSt := by
+      ((ro ∘ₛ ⟨fun t => (fun u => u) <$> impl t⟩).extendStateLeft aux) badSt := by
     intro t st hst z hz
     simp only [QueryImpl.extendStateLeft_apply, mem_support_bind_iff, support_pure,
       Set.mem_singleton_iff] at hz
