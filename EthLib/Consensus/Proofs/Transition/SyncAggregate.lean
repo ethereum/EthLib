@@ -56,7 +56,7 @@ structure SyncAggregateRun (config : Config) (checks : SignatureChecks)
   root : Root
   /-- The signing root of that block root in that domain. -/
   signingRoot : Root
-  /-- The reward of a member that signs. -/
+  /-- The reward of a member that signs, which is also what a member that did not sign pays. -/
   reward : Gwei
   /-- The share of the proposer for each member that signs. -/
   proposerReward : Gwei
@@ -74,7 +74,7 @@ structure SyncAggregateRun (config : Config) (checks : SignatureChecks)
   rootOk : getBlockRootAtSlot state (saturatingSub state.slot 1) = .ok root
   /-- The signing root is computed. -/
   signingRootOk : computeSigningRoot root domain = .ok signingRoot
-  /-- The wrapper of the configured check accepts the keys, the root and the signature. -/
+  /-- The wrapper of the configured check accepts the keys, the signing root and the signature. -/
   verified : syncAggregateVerify checks pubkeys (packBytes signingRoot)
     aggregate.syncCommitteeSignature = true
   /-- The reward is computed. -/
@@ -184,9 +184,9 @@ theorem applySyncReward_ok_of_signed {reward proposerReward : Gwei}
   obtain ⟨raised, raisedOk, proposerIndex, proposerIndexOk, paidOk⟩ := computed
   exact ⟨⟨raised, proposerIndex, after, raisedOk, proposerIndexOk, paidOk⟩, rfl⟩
 
-/-- The sync reward step of a member that did not sign lowers its balance by the reward.
+/-- The sync reward step of a member that did not sign lowers its balance by the reward, down to 0.
 
-It succeeds exactly when lowering its balance by the reward does, with the same state. -/
+It succeeds exactly when that lowering does, with the same state. -/
 theorem applySyncReward_ok_iff_of_unsigned {reward proposerReward : Gwei}
     {proposer : Except AccessorError ValidatorIndex} {member : ValidatorIndex × Bool}
     (unsigned : member.2 = false) :
