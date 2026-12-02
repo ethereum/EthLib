@@ -857,8 +857,11 @@ def test_pinned_transaction_reads_beacon_root(
     counts = gas_coverage.replay_blockchain(archive, case, observer)["dencun"]
     assert counts.blocks == 1
     # The transaction reads the timestamp and root that the implicit call stored.
-    assert counts.gas_rules["opcode.sload.cold"] == 2
-    assert counts.gas_rules["opcode.sstore.sentry-passed"] == 0
+    assert {
+        rule: n
+        for rule, n in counts.gas_rules.items()
+        if rule.startswith(("opcode.sload.", "opcode.sstore."))
+    } == {"opcode.sload.cold": 2}
 
 
 @pytest.mark.archive(catalogue.EXECUTION, IMPLICIT_REQUESTS, REQUEST_SUBMISSIONS)
