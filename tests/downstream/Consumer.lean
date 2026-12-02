@@ -490,7 +490,7 @@ example (f : ByteArray → Vector UInt8 32) (pk : Cryptography.Sphincs.PublicKey
           (Cryptography.Sphincs.digestIndex d) middleRoot sig.top).run = some pk.root :=
   Cryptography.Sphincs.verify_iff_layerRoot hd
 
--- A random-oracle game proof drops a run whose output it never reads, keeping the cache it leaves.
+-- A random-oracle game proof drops an earlier run whose output it never reads.
 example {ι : Type} [DecidableEq ι] {spec : OracleSpec ι}
     [∀ t : spec.Domain, SampleableType (spec.Range t)] {α β γ : Type} [MeasurableSpace γ]
     (oa : OracleComp spec α) (ob : OracleComp spec β) (cache : spec.QueryCache)
