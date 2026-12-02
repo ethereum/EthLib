@@ -611,19 +611,21 @@ theorem SubmitBlockRequest.bid_unblind {request : SubmitBlockRequest preset fork
   simp only [BlindedBeaconBlockBody.unblind, computed, carries, ↓reduceIte]
   exact ⟨_, rfl, rfl⟩
 
-/-- Before Deneb, the block scoring rule sets no condition on a submission. -/
+/-- From Bellatrix to Capella, the block scoring rule sets no condition on a submission. -/
 theorem SubmitBlockRequest.servable_of_lt_deneb (request : SubmitBlockRequest preset fork)
-    (registration : ValidatorRegistrationV1) (balanceDifference : U256)
-    (before : fork < .dencun) : request.servable registration balanceDifference = true := by
+    (range : HasBuilderApi fork) (registration : ValidatorRegistrationV1)
+    (balanceDifference : U256) (before : fork < .dencun) :
+    request.servable range registration balanceDifference = true := by
   have notDeneb : ¬.dencun ≤ fork := Nat.not_le_of_lt before
   simp [SubmitBlockRequest.servable, notDeneb]
 
-/-- From Deneb, the block scoring rule lets a submission be served exactly when its value passes.
+/-- From Deneb to Fulu, a submission is servable exactly when its bid value passes the check.
 
 The change of the registered fee recipient is then the value plus the withdrawals to it, in Wei. -/
 theorem SubmitBlockRequest.servable_iff {request : SubmitBlockRequest preset fork}
-    {registration : ValidatorRegistrationV1} {balanceDifference : U256} (deneb : .dencun ≤ fork) :
-    request.servable registration balanceDifference = true ↔
+    {range : HasBuilderApi fork} {registration : ValidatorRegistrationV1}
+    {balanceDifference : U256} (deneb : .dencun ≤ fork) :
+    request.servable range registration balanceDifference = true ↔
       balanceDifference.toNat = request.message.value.toNat +
         RelayApi.excludedWithdrawals request.executionPayload deneb registration.feeRecipient := by
   simp only [SubmitBlockRequest.servable, deneb, ↓reduceDIte, RelayApi.verifyBidValue_iff]
@@ -632,22 +634,22 @@ theorem SubmitBlockRequest.servable_iff {request : SubmitBlockRequest preset for
 
 A submission whose trace names another address is servable exactly when the submission is. -/
 theorem SubmitBlockRequest.servable_proposerFeeRecipient (request : SubmitBlockRequest preset fork)
-    (registration : ValidatorRegistrationV1) (balanceDifference : U256)
-    (address : ExecutionAddress) :
-    { request with message.proposerFeeRecipient := address }.servable registration
-        balanceDifference =
-      request.servable registration balanceDifference := by
+    (range : HasBuilderApi fork) (registration : ValidatorRegistrationV1)
+    (balanceDifference : U256) (address : ExecutionAddress) :
+    { request with message.proposerFeeRecipient := address }.servable range
+        registration balanceDifference =
+      request.servable range registration balanceDifference := by
   rfl
 
 /-- The block scoring rule does not read the fee recipient of the payload either.
 
 That address may be the builder's own, when it pays the proposer with a transaction. -/
 theorem SubmitBlockRequest.servable_payloadFeeRecipient (request : SubmitBlockRequest preset fork)
-    (registration : ValidatorRegistrationV1) (balanceDifference : U256)
-    (address : ExecutionAddress) :
-    { request with executionPayload.feeRecipient := address }.servable registration
-        balanceDifference =
-      request.servable registration balanceDifference := by
+    (range : HasBuilderApi fork) (registration : ValidatorRegistrationV1)
+    (balanceDifference : U256) (address : ExecutionAddress) :
+    { request with executionPayload.feeRecipient := address }.servable range
+        registration balanceDifference =
+      request.servable range registration balanceDifference := by
   rfl
 
 end EthLib.Consensus

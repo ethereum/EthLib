@@ -449,11 +449,18 @@ def SubmitBlockRequest.bid (request : SubmitBlockRequest preset fork)
     -- From Electra: the requests of the submission.
     (fun electra => request.executionRequests ⟨electra, range.2⟩)
 
-/-- Whether the block scoring rule lets a relay serve a submission to proposers.
+/-- From Bellatrix to Fulu: whether the block scoring rule lets a relay serve a submission.
 
-The relay rules run from Bellatrix to Fulu, and other rules on serving are not checked here. -/
+The relay rules hold only in that range, so other forks get no answer.
+
+Other rules on serving are not checked here. -/
 def SubmitBlockRequest.servable (request : SubmitBlockRequest preset fork)
-    (registration : ValidatorRegistrationV1) (balanceDifference : U256) : Bool :=
+    (_range : HasBuilderApi fork) (registration : ValidatorRegistrationV1)
+    (balanceDifference : U256) : Bool :=
+  -- The range is a hypothesis, since the relay rules name no other fork.
+  --
+  -- Before Bellatrix there is no payload, and from Gloas the Builder API deprecates registrations.
+  --
   -- The caller passes the registration of the proposer of the slot, which is not checked here.
   --
   -- The balance difference is the change of its fee recipient over the payload.
