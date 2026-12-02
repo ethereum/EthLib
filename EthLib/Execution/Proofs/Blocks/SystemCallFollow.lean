@@ -47,27 +47,25 @@ private theorem prepareFirstFrame_systemMessage {fork : Fork} {Meter : Type} [Ga
     RebuildState block first.state ∧
       first.message.shouldTransferValue = false ∧
       (first.message.code.size ≠ 0 → HasNonceOrCode first.state first.message.currentTarget) := by
-  unfold prepareFirstFrame at h
-  simp only [systemMessage, applyAuthorizations, List.foldlM_nil] at h
-  dsimp only [bind, Except.bind, pure, Except.pure] at h
-  have hval : ¬((0 : U256) ≠ 0) := fun h0 => h0 rfl
-  simp only [hval, false_and, and_false, ↓reduceIte] at h
+  obtain ⟨done, hdone, s0, _, code, hread, -, hcode, hframe⟩ :=
+    prepareFirstFrame_call_eq_ok (target := target) rfl h
+  -- A system call applies no authorization and moves no ether, so it starts from the block.
+  have hs0 : s0 = .ofBlock block := by
+    simp only [systemMessage, applyAuthorizations, List.foldlM_nil] at hdone
+    cases hdone
+    simpa [systemMessage] using hread
+  subst hs0
   let s1 := (TransactionState.ofBlock block).recordAccountRead target
   have hs1_sw : SameWrites s1 (.ofBlock block) := SameWrites.recordAccountRead _ _
   have hs1_p : s1.parent = (TransactionState.ofBlock block).parent := rfl
   have vs1 : RebuildState block s1 := valid.of_sameWrites hs1_sw hs1_p rfl
-  obtain ⟨code, hcode_map, h⟩ := bind_ok_iff.mp h
-  have hcode : s1.getCode (s1.getAccount target).codeHash = .ok code :=
-    mapError_ok_iff.mp hcode_map
   have hhash_of_nonempty : code ≠ .empty → (s1.getAccount target).codeHash ≠ EMPTY_CODE_HASH := by
     intro hne hh
     rw [hh] at hcode
     simp only [TransactionState.getCode, ↓reduceIte, Except.ok.injEq] at hcode
     exact hne hcode.symm
-  generalize hdel : (if fork ≥ .pectra then delegatedAddress code else none) = delegate at h
-  rcases delegate with _ | delegate
-  · cases h
-    -- With no delegation, the target has code whenever the frame runs nonempty bytecode.
+  rcases hframe with ⟨-, rfl⟩ | ⟨delegate, _, _, hdel, -, -, rfl⟩
+  · -- With no delegation, the target has code whenever the frame runs nonempty bytecode.
     refine ⟨vs1, rfl, fun hsize => .inr (hhash_of_nonempty ?_)⟩
     intro hempty
     rw [hempty] at hsize
@@ -84,18 +82,7 @@ private theorem prepareFirstFrame_systemMessage {fork : Fork} {Meter : Type} [Ga
     have vs2 : RebuildState block s2 := vs1.of_sameWrites hs2_sw hs2_p rfl
     have hs2_nc : HasNonceOrCode s2 target :=
       (SameWrites.keepsNonceOrCode hs2_sw hs2_p).2 target hs1_nc
-    dsimp only at h
-    split at h
-    · split at h
-      · cases h
-      · split at h
-        · cases h
-        · cases h
-          exact ⟨vs2, rfl, fun _ => hs2_nc⟩
-    · split at h
-      · cases h
-      · cases h
-        exact ⟨vs2, rfl, fun _ => hs2_nc⟩
+    exact ⟨vs2, rfl, fun _ => hs2_nc⟩
 
 /-- From Spurious Dragon, running a system message keeps the rebuild property. -/
 private theorem processMessageCall_systemMessage {fork : Fork} {Meter : Type} [GasMeter Meter]

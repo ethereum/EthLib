@@ -109,80 +109,48 @@ theorem prepareFirstFrame_keepsAt (hyp : CodeHyp code) {chainId : Nat} {message 
       (HoldsCode address code state → RunsCode address code first.message) ∧
       (message.target = none → first.message.codeAddress = message.codeAddress) := by
   have hcur := (substate_prepareFirstFrame h).2.2.2
-  have htgt := (substate_prepareFirstFrame h).2.2.1
-  unfold prepareFirstFrame at h
-  split at h
-  · -- A creation runs at its new address, which holds no code.
-    rename_i hnone
-    dsimp only at h
-    split at h
-    · refine ⟨fun hold => ?_, fun hold hat => ?_, fun _ => ?_⟩
-      · split at h <;>
-        · obtain ⟨m, -, h⟩ := bind_ok_iff.mp h
-          cases h
-          exact keepsAt_recordAccountRead _ _ hold
-      rotate_left
-      · split at h <;>
-        · obtain ⟨m, -, h⟩ := bind_ok_iff.mp h
-          cases h
-          rfl
-      · rename_i hdep
-        rw [hcur] at hat
-        subst hat
-        rw [show (state.recordAccountRead message.currentTarget).accountDeployable
-          message.currentTarget = state.accountDeployable message.currentTarget from rfl,
-          hold.not_deployable hyp] at hdep
-        cases hdep
-    · obtain ⟨m, h, -⟩ := bind_ok_iff.mp h
-      cases h
-  · rename_i target htarget
-    dsimp only at h
-    obtain ⟨done, hdone, h⟩ := bind_ok_iff.mp h
+  cases htarget : message.target with
+  | none =>
+    -- A creation runs at its new address, which holds no code.
+    obtain ⟨hdep, _, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    refine ⟨keepsAt_recordAccountRead _ _, fun hold hat => ?_, fun _ => rfl⟩
+    rw [hcur] at hat
+    subst hat
+    rw [show (state.recordAccountRead message.currentTarget).accountDeployable
+      message.currentTarget = state.accountDeployable message.currentTarget from rfl,
+      hold.not_deployable hyp] at hdep
+    cases hdep
+  | some target =>
+    obtain ⟨done, hdone, read0, _, c, hread, -, hc, hframe⟩ :=
+      prepareFirstFrame_call_eq_ok htarget h
     have hauth : KeepsAt address code state done.state :=
       keepsAt_foldlM_applyAuthorization hyp delegations hdone
-    -- A call has a target.
-    have hcall : message.target = none → first.message.codeAddress = message.codeAddress :=
-      fun hnone => by rw [htarget] at hnone; cases hnone
     -- After the authorizations, the first frame only records reads.
-    generalize hread : (if message.value ≠ 0 then done.state.recordAccountRead target
-      else done.state) = read0 at h
     have base : KeepsAt address code state read0 := by
-      subst hread
+      rw [hread]
       split
       · exact hauth.trans (keepsAt_recordAccountRead _ _)
       · exact hauth
     have base' : KeepsAt address code state (read0.recordAccountRead target) :=
       base.trans (keepsAt_recordAccountRead _ _)
-    split at h <;>
-    · obtain ⟨m, -, h⟩ := bind_ok_iff.mp h
-      obtain ⟨c, hc, h⟩ := bind_ok_iff.mp h
-      generalize hdel : (if fork ≥ .pectra then delegatedAddress c else none) = delegate at h
-      rcases delegate with _ | delegate
-      · cases h
-        refine ⟨base', fun hold hat => ?_, hcall⟩
-        -- A call to `address` runs the code that the account holds.
-        have hat' : target = address := (recipient target htarget).trans (hcur.symm.trans hat)
-        subst hat'
-        have hold' := (base' hold).1
-        rw [hold'.1, hold'.2] at hc
-        cases Base.mapError_ok_iff.mp hc
-        exact ⟨rfl, by simp [FirstFrame.ofMeter, htarget]⟩
-      · dsimp only at h
-        refine ⟨fun hold => ?_, fun hold hat => ?_, hcall⟩
-        · split at h <;>
-          · obtain ⟨m', -, h⟩ := bind_ok_iff.mp h
-            obtain ⟨code', -, h⟩ := bind_ok_iff.mp h
-            cases h
-            exact (base'.trans (keepsAt_recordAccountRead _ _)) hold
-        · -- A call to `address` finds no delegate, since its code names none.
-          exfalso
-          have hat' : target = address := (recipient target htarget).trans (hcur.symm.trans hat)
-          subst hat'
-          have hold' := (base' hold).1
-          rw [hold'.1, hold'.2] at hc
-          cases Base.mapError_ok_iff.mp hc
-          rw [hyp.noDelegateAt] at hdel
-          cases hdel
+    -- A call to `address` reads the code that the account holds.
+    have hcode : first.message.currentTarget = address → HoldsCode address code state →
+        target = address ∧ c = code := by
+      intro hat hold
+      obtain rfl : target = address := (recipient target htarget).trans (hcur.symm.trans hat)
+      have hold' := (base' hold).1
+      rw [hold'.1, hold'.2] at hc
+      cases hc
+      exact ⟨rfl, rfl⟩
+    rcases hframe with ⟨-, rfl⟩ | ⟨delegate, _, _, hdel, -, -, rfl⟩
+    · refine ⟨base', fun hold hat => ?_, nofun⟩
+      obtain ⟨rfl, rfl⟩ := hcode hat hold
+      exact ⟨rfl, by simp [FirstFrame.ofMeter, htarget]⟩
+    · refine ⟨base'.trans (keepsAt_recordAccountRead _ _), fun hold hat => ?_, nofun⟩
+      -- A call to `address` finds no delegate, since its code names none.
+      obtain ⟨rfl, rfl⟩ := hcode hat hold
+      rw [hyp.noDelegateAt] at hdel
+      cases hdel
 
 /-- The purchase of gas keeps the account that holds `code`. -/
 theorem keepsAt_buyGas (hyp : CodeHyp code) {env : BlockEnvironment fork}

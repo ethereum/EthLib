@@ -118,85 +118,60 @@ private theorem prepareFirstFrame_slots {Meter : Type} [GasMeter Meter] {chainId
       (message.target = none → ¬HasNonceOrCode first.state message.currentTarget) ∧
       ∀ target, message.target = some target → first.message.code.size ≠ 0 →
         HasNonceOrCode first.state target := by
-  unfold prepareFirstFrame at h
-  split at h
-  · rename_i htgt
-    dsimp only at h
-    split at h
-    · rename_i hdep
-      -- A creation reads its address, which has no nonce and no code.
-      obtain ⟨hn, hc⟩ := TransactionState.accountDeployable_eq_true_iff.mp hdep
-      split at h <;>
-      · obtain ⟨m, -, h⟩ := bind_ok_iff.mp h
-        cases h
-        refine ⟨subset_of_eq (freshSlots_recordAccountRead _ _), rfl, fun _ hnc => ?_,
-          fun _ ht => by simp [htgt] at ht⟩
-        rcases hnc with hnc | hnc
-        · simp only [FirstFrame.ofMeter, TransactionState.getAccount_recordAccountRead] at hn hnc
-          omega
-        · exact hnc (by simpa [FirstFrame.ofMeter] using hc)
-    · obtain ⟨m, h, -⟩ := bind_ok_iff.mp h
-      cases h
-  · rename_i target htgt
-    obtain ⟨done, hdone, h⟩ := bind_ok_iff.mp h
+  cases htgt : message.target with
+  | none =>
+    obtain ⟨hdep, _, -, rfl⟩ := prepareFirstFrame_create_eq_ok htgt h
+    -- A creation reads its address, which has no nonce and no code.
+    obtain ⟨hn, hc⟩ := TransactionState.accountDeployable_eq_true_iff.mp hdep
+    refine ⟨subset_of_eq (freshSlots_recordAccountRead _ _), rfl, fun _ hnc => ?_, fun _ => nofun⟩
+    rcases hnc with hnc | hnc
+    · simp only [FirstFrame.ofMeter, TransactionState.getAccount_recordAccountRead] at hn hnc
+      omega
+    · exact hnc (by simpa [FirstFrame.ofMeter] using hc)
+  | some target =>
+    obtain ⟨done, hdone, s1, _, code, hs1, -, hcode, hframe⟩ := prepareFirstFrame_call_eq_ok htgt h
     have vdone : done.state.freshSlots ⊆ state.freshSlots :=
       freshSlots_foldlM_applyAuthorization (start := ⟨state, _, 0, _, paid, ∅⟩) hdone
-    dsimp only at h
-    generalize hs1 : (if message.value ≠ 0 then done.state.recordAccountRead target
-      else done.state) = s1 at h
     have v1 : s1.freshSlots ⊆ state.freshSlots := by
-      rw [← hs1]
+      rw [hs1]
       split
       · rw [freshSlots_recordAccountRead]
         exact vdone
       · exact vdone
-    split at h
-    all_goals
-      obtain ⟨m, -, h⟩ := bind_ok_iff.mp h
-      obtain ⟨code, hcode, h⟩ := bind_ok_iff.mp h
-      -- The empty code hash gives the empty code, so a recipient with code has a code hash.
-      have hheld : code.size ≠ 0 → HasNonceOrCode s1 target := by
-        intro hsz
-        refine .inr fun hempty => hsz ?_
-        have hget := mapError_ok_iff.mp hcode
-        rw [TransactionState.getAccount_recordAccountRead, hempty,
-          TransactionState.getCode_recordAccountRead] at hget
-        simp only [TransactionState.getCode, ↓reduceIte, Except.ok.injEq] at hget
-        rw [← hget]
-        rfl
-      split at h
-      · -- A delegate comes from a delegation indicator, which is not empty.
-        rename_i delegate hd
-        have hsz : code.size ≠ 0 := by
+    -- The empty code hash gives the empty code, so a recipient with code has a code hash.
+    have hheld : code.size ≠ 0 → HasNonceOrCode s1 target := by
+      intro hsz
+      refine .inr fun hempty => hsz ?_
+      rw [TransactionState.getAccount_recordAccountRead, hempty,
+        TransactionState.getCode_recordAccountRead] at hcode
+      simp only [TransactionState.getCode, ↓reduceIte, Except.ok.injEq] at hcode
+      rw [← hcode]
+      rfl
+    rcases hframe with ⟨-, rfl⟩ | ⟨delegate, _, _, hd, -, -, rfl⟩
+    · -- With no delegate, the frame runs the code of its recipient.
+      refine ⟨?_, rfl, nofun, fun t ht hsz => ?_⟩
+      · show (s1.recordAccountRead target).freshSlots ⊆ _
+        rw [freshSlots_recordAccountRead]
+        exact v1
+      · obtain rfl : target = t := Option.some.inj ht
+        exact hheld hsz
+    · -- A delegate comes from a delegation indicator, which is not empty.
+      have hsz : code.size ≠ 0 := by
+        split at hd
+        · unfold delegatedAddress at hd
           split at hd
-          · unfold delegatedAddress at hd
-            split at hd
-            · rename_i hv
-              simp only [isValidDelegation, Bool.and_eq_true, decide_eq_true_eq] at hv
-              rw [hv.1, DELEGATION_SIZE]
-              omega
-            · cases hd
+          · rename_i hv
+            simp only [isValidDelegation, Bool.and_eq_true, decide_eq_true_eq] at hv
+            rw [hv.1, DELEGATION_SIZE]
+            omega
           · cases hd
-        have hcur := hheld hsz
-        split at h
-        all_goals
-          obtain ⟨m', -, h⟩ := bind_ok_iff.mp h
-          obtain ⟨code', -, h⟩ := bind_ok_iff.mp h
-          cases h
-          refine ⟨?_, rfl, fun hn => by simp [htgt] at hn, fun t ht _ => ?_⟩
-          · show ((s1.recordAccountRead target).recordAccountRead delegate).freshSlots ⊆ _
-            rw [freshSlots_recordAccountRead, freshSlots_recordAccountRead]
-            exact v1
-          · obtain rfl : target = t := Option.some.inj (htgt.symm.trans ht)
-            exact hcur
-      · -- With no delegate, the frame runs the code of its recipient.
-        cases h
-        refine ⟨?_, rfl, fun hn => by simp [htgt] at hn, fun t ht hsz => ?_⟩
-        · show (s1.recordAccountRead target).freshSlots ⊆ _
-          rw [freshSlots_recordAccountRead]
-          exact v1
-        · obtain rfl : target = t := Option.some.inj (htgt.symm.trans ht)
-          exact hheld hsz
+        · cases hd
+      refine ⟨?_, rfl, nofun, fun t ht _ => ?_⟩
+      · show ((s1.recordAccountRead target).recordAccountRead delegate).freshSlots ⊆ _
+        rw [freshSlots_recordAccountRead, freshSlots_recordAccountRead]
+        exact v1
+      · obtain rfl : target = t := Option.some.inj ht
+        exact hheld hsz
 
 /-! ## The net state gas of the message -/
 
