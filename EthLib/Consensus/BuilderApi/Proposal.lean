@@ -17,7 +17,7 @@ The source does not say when the one second starts, so the arrival of the bid is
 
 It counts from the request for the bid, in milliseconds.
 
-[validator]: https://github.com/ethereum/builder-specs/blob/fce64468a81a87892d7cb9b4858272bb3d010e50/specs/bellatrix/validator.md#relation-to-local-block-building
+[validator]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/bellatrix/validator.md#relation-to-local-block-building
 -/
 
 @[expose] public section
@@ -28,7 +28,7 @@ namespace EthLib.Consensus.BuilderApi
 
 The [builder specification][constants] sets it to one second.
 
-[constants]: https://github.com/ethereum/builder-specs/blob/fce64468a81a87892d7cb9b4858272bb3d010e50/specs/bellatrix/validator.md#constants
+[constants]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/bellatrix/validator.md#constants
 -/
 def BUILDER_PROPOSAL_DELAY_TOLERANCE : Nat := 1
 

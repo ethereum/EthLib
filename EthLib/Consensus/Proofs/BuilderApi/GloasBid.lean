@@ -7,7 +7,11 @@ public import EthLib.Consensus.BuilderApi.GloasBid
 
 A Gloas builder serves a request exactly when its six rules hold.
 
-A proposer accepts a fetched bid exactly when its nine rules hold and the signature verifies.
+A proposer accepts a fetched bid exactly when its eleven rules hold and the signature verifies.
+
+A bid from an active builder of another version is refused.
+
+So is a bid from an active payload builder with more commitments than a block holds.
 -/
 
 @[expose] public section
@@ -74,7 +78,7 @@ theorem isEligibleForBidGloas_proposer {state : BeaconState preset fork}
     isEligibleForBidGloas_ok_true_iff.1 served
   exact ⟨index, proposer, found, read, key, active⟩
 
-/-- A proposer accepts a fetched bid exactly when the nine rules hold and the signature verifies.
+/-- A proposer accepts a fetched bid exactly when the eleven rules hold and the signature verifies.
 
 The builder's funds count only for a bid of positive value. -/
 theorem validateBid_ok_true_iff {config : Config} {checks : SignatureChecks}
@@ -84,6 +88,10 @@ theorem validateBid_ok_true_iff {config : Config} {checks : SignatureChecks}
     validateBid config checks state gloas preferences parentGasLimit signed feeRecipient =
         .ok true ↔
       isActiveBuilder state gloas signed.message.builderIndex = .ok true ∧
+      (∃ builder, getBuilder state gloas signed.message.builderIndex = .ok builder ∧
+        builder.version = PAYLOAD_BUILDER_VERSION) ∧
+      signed.message.blobKzgCommitments.data.size ≤
+        (config.getBlobParameters (getCurrentEpoch state)).maxBlobsPerBlock.toNat ∧
       signed.message.slot = state.slot ∧
       signed.message.feeRecipient = feeRecipient ∧
       isParentBlockHash state gloas signed.message.parentBlockHash = true ∧
@@ -100,6 +108,7 @@ theorem validateBid_ok_true_iff {config : Config} {checks : SignatureChecks}
   simp only [liftAccessor, liftSsz, liftArith, Except.mapError, bind, Except.bind, throw,
     throwThe, MonadExceptOf.throw]
   generalize isActiveBuilder state gloas signed.message.builderIndex = active
+  generalize getBuilder state gloas signed.message.builderIndex = got
   generalize SszType.hashTreeRoot state.latestBlockHeader = root
   generalize getRandaoMix state (getCurrentEpoch state) = randao
   generalize isGasLimitTargetCompatible parentGasLimit signed.message.gasLimit
@@ -107,11 +116,17 @@ theorem validateBid_ok_true_iff {config : Config} {checks : SignatureChecks}
   generalize canBuilderCoverBid state gloas signed.message.builderIndex signed.message.value =
     cover
   generalize verifyExecutionPayloadBidSignature config checks state gloas signed = sig
+  rcases active with _ | (_ | _) <;> (try simp) <;>
+  rcases got with _ | builder <;> (try simp) <;>
+  by_cases hver : builder.version = PAYLOAD_BUILDER_VERSION <;> (try simp [hver]) <;>
+  by_cases hblob : signed.message.blobKzgCommitments.data.size ≤
+    (config.getBlobParameters (getCurrentEpoch state)).maxBlobsPerBlock.toNat <;>
+  (try simp [hblob]) <;>
   by_cases h2 : signed.message.slot = state.slot <;>
   by_cases h3 : signed.message.feeRecipient = feeRecipient <;>
   by_cases h4 : isParentBlockHash state gloas signed.message.parentBlockHash = true <;>
   by_cases hb : signed.message.blockHash = signed.message.parentBlockHash <;>
-  rcases active with _ | (_ | _) <;> (try simp [*]) <;>
+  (try simp [*]) <;>
   rcases root with _ | root <;> (try simp [*]) <;>
   by_cases h5 : root = signed.message.parentBlockRoot <;> (try have h5' := Ne.symm h5) <;>
   (try simp [*]) <;>
@@ -121,6 +136,41 @@ theorem validateBid_ok_true_iff {config : Config} {checks : SignatureChecks}
   rcases gas with _ | (_ | _) <;> (try simp [*]) <;>
   rcases cover with _ | (_ | _) <;> rcases sig with _ | (_ | _) <;>
   by_cases hv : 0 < signed.message.value <;> simp [*]
+
+/-- A bid from an active builder that is not a payload builder is refused with its version. -/
+theorem validateBid_notPayloadBuilder {config : Config} {checks : SignatureChecks}
+    {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
+    {preferences : ProposerPreferences} {parentGasLimit : UInt64}
+    {signed : SignedExecutionPayloadBid preset fork} {feeRecipient : ExecutionAddress}
+    {builder : Builder}
+    (active : isActiveBuilder state gloas signed.message.builderIndex = .ok true)
+    (found : getBuilder state gloas signed.message.builderIndex = .ok builder)
+    (other : builder.version ≠ PAYLOAD_BUILDER_VERSION) :
+    validateBid config checks state gloas preferences parentGasLimit signed feeRecipient =
+      .error (.notPayloadBuilder signed.message.builderIndex builder.version) := by
+  unfold validateBid
+  simp [liftAccessor, Except.mapError, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
+    active, found, other]
+
+/-- A bid from an active payload builder with more commitments than a block holds is refused.
+
+The limit is that of the blob schedule at the current epoch, and the error gives the count. -/
+theorem validateBid_tooManyBlobCommitments {config : Config} {checks : SignatureChecks}
+    {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
+    {preferences : ProposerPreferences} {parentGasLimit : UInt64}
+    {signed : SignedExecutionPayloadBid preset fork} {feeRecipient : ExecutionAddress}
+    {builder : Builder}
+    (active : isActiveBuilder state gloas signed.message.builderIndex = .ok true)
+    (found : getBuilder state gloas signed.message.builderIndex = .ok builder)
+    (payload : builder.version = PAYLOAD_BUILDER_VERSION)
+    (many : (config.getBlobParameters (getCurrentEpoch state)).maxBlobsPerBlock.toNat <
+      signed.message.blobKzgCommitments.data.size) :
+    validateBid config checks state gloas preferences parentGasLimit signed feeRecipient =
+      .error (.tooManyBlobCommitments signed.message.blobKzgCommitments.data.size
+        (config.getBlobParameters (getCurrentEpoch state)).maxBlobsPerBlock.toNat) := by
+  unfold validateBid
+  simp [liftAccessor, Except.mapError, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
+    active, found, payload, Nat.not_le.mpr many]
 
 /-- A bid of value zero is never refused for the funds of its builder, whatever the fields. -/
 theorem validateBid_zero_value {config : Config} {checks : SignatureChecks}
@@ -135,12 +185,18 @@ theorem validateBid_zero_value {config : Config} {checks : SignatureChecks}
   simp only [liftAccessor, liftSsz, liftArith, Except.mapError, bind, Except.bind, throw,
     throwThe, MonadExceptOf.throw, hv, ite_false]
   generalize isActiveBuilder state gloas signed.message.builderIndex = active
+  generalize getBuilder state gloas signed.message.builderIndex = got
   generalize SszType.hashTreeRoot state.latestBlockHeader = root
   generalize getRandaoMix state (getCurrentEpoch state) = randao
   generalize isGasLimitTargetCompatible parentGasLimit signed.message.gasLimit
     preferences.targetGasLimit = gas
   generalize verifyExecutionPayloadBidSignature config checks state gloas signed = sig
   rcases active with _ | (_ | _) <;> (try simp) <;>
+  rcases got with _ | builder <;> (try simp) <;>
+  by_cases hver : builder.version = PAYLOAD_BUILDER_VERSION <;> (try simp [hver]) <;>
+  by_cases hblob : signed.message.blobKzgCommitments.data.size ≤
+    (config.getBlobParameters (getCurrentEpoch state)).maxBlobsPerBlock.toNat <;>
+  (try simp [hblob]) <;>
   by_cases h2 : signed.message.slot = state.slot <;> (try simp [h2]) <;>
   by_cases h3 : signed.message.feeRecipient = feeRecipient <;> (try simp [h3]) <;>
   by_cases h4 : isParentBlockHash state gloas signed.message.parentBlockHash = true <;>

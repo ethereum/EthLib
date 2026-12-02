@@ -42,7 +42,7 @@ theorem pendingPayment_of_validateBid
   -- The proposer's check gives only that the bid names the expected fee recipient.
   --
   -- The fee recipient comes from the bid, which both steps read.
-  have recipient := (validateBid_ok_true_iff.mp valid).2.2.1
+  have recipient := (validateBid_ok_true_iff.mp valid).2.2.2.2.1
   unfold recordBidPayment at record
   simp only [positive, ↓reduceIte] at record
   -- The payment names the proposer of the slot of the block.

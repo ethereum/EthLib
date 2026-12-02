@@ -44,7 +44,9 @@ SLOTS_PER_EPOCH, MIXES = 8, 64
 # Where a minimal Gloas state stores its latest block hash, after the two sync committees.
 LATEST_BLOCK_HASH_AT = 10_229
 DOMAIN_BEACON_BUILDER = bytes([0x0B, 0, 0, 0])
-# The withdrawable epoch of a builder follows its key, version, address, balance and deposit epoch.
+# The version of a builder follows its key.
+VERSION_AFTER_KEY = 48
+# Its withdrawable epoch follows its key, version, address, balance and deposit epoch.
 WITHDRAWABLE_AFTER_KEY = 48 + 1 + 20 + 8 + 8
 # The exit epoch of a validator follows its key, credentials, balance, slashed flag and two epochs.
 EXIT_AFTER_KEY = 48 + 32 + 8 + 1 + 8 + 8
@@ -53,6 +55,10 @@ FULL_PARENT_HASH = b"\xbb" * 32
 # The block hash of a bid, which differs from both parent hashes.
 BLOCK_HASH = b"\xdd" * 32
 CURRENT_MIX = b"\x11" * 32
+# A configuration whose blob limit at every epoch is one blob per block.
+ONE_BLOB = {"BLOB_SCHEDULE": [], "MAX_BLOBS_PER_BLOCK_ELECTRA": 1}
+# A commitment: the compressed point at infinity.
+COMMITMENT = b"\xc0" + bytes(47)
 
 
 def _sha(data: bytes) -> bytes:
@@ -121,6 +127,7 @@ def _signed_bid(
     gas_limit: int = GAS_LIMIT,
     builder_index: int = BUILDER_INDEX,
     value: int = 0,
+    commitments: int = 0,
     key: int = SECRET_KEY,
 ) -> bytes:
     """A bid on the state, right unless a field is given, signed under the builder domain."""
@@ -131,9 +138,10 @@ def _signed_bid(
         + prev_randao
         + fee_recipient
         + struct.pack("<QQQQQ", gas_limit, builder_index, _slot(state) + later_slots, value, 0)
-        # The offset of the empty list of commitments, then the root of the requests.
+        # The offset of the list of commitments, the root of the requests, then the commitments.
         + struct.pack("<I", 4 * 32 + 20 + 5 * 8 + 4 + 32)
         + bytes(32)
+        + COMMITMENT * commitments
     )
     root, again = consensus.ssz_static("minimal", FORK, "ExecutionPayloadBid", message)
     assert again == message
@@ -144,10 +152,10 @@ def _signed_bid(
     return struct.pack("<I", 4 + 96) + signature + message
 
 
-def _validate(state: bytes, signed: bytes) -> str | None:
+def _validate(state: bytes, signed: bytes, config: dict[str, Any] | None = None) -> str | None:
     """The rule that refuses a bid on the state, or None when the proposer accepts it."""
     return consensus.validate_bid(
-        "minimal", FORK, state, _preferences(), PARENT_GAS_LIMIT, signed, FEE_RECIPIENT
+        "minimal", FORK, state, _preferences(), PARENT_GAS_LIMIT, signed, FEE_RECIPIENT, config
     )
 
 
@@ -224,10 +232,48 @@ def test_validate_bid_of_an_inactive_builder():
     assert _validate(state, _signed_bid(state)) == "inactive_builder"
 
 
+def _other_version(state: bytes) -> bytes:
+    """The state whose builder has version 1, so is not a payload builder."""
+    at = state.index(PUBKEY) + VERSION_AFTER_KEY
+    assert state[at] == 0
+    return state[:at] + b"\x01" + state[at + 1 :]
+
+
+def test_validate_bid_of_a_builder_that_is_not_a_payload_builder():
+    state = _other_version(_state())
+    assert _validate(state, _signed_bid(state)) == "not_payload_builder"
+
+
+def test_validate_bid_blob_limit():
+    # The limit is that of the blob schedule at the current epoch of the state.
+    state = _state()
+    assert _validate(state, _signed_bid(state, commitments=1), ONE_BLOB) is None
+    signed = _signed_bid(state, commitments=2)
+    assert _validate(state, signed, ONE_BLOB) == "too_many_blob_commitments"
+    # The same bid fits the limit of the minimal configuration.
+    assert _validate(state, signed) is None
+
+
+def test_validate_bid_blob_limit_of_the_current_epoch():
+    # Only a schedule entry that starts at or before the current epoch sets the limit.
+    state = _state()
+    epoch = _slot(state) // SLOTS_PER_EPOCH
+    signed = _signed_bid(state, commitments=2)
+    started = {"EPOCH": epoch, "MAX_BLOBS_PER_BLOCK": 1}
+    later = {"EPOCH": epoch + 1, "MAX_BLOBS_PER_BLOCK": 1}
+    # A schedule entry starts at Fulu or later, so Fulu starts at genesis.
+    fulu = {"FULU_FORK_EPOCH": 0}
+    refused = _validate(state, signed, fulu | {"BLOB_SCHEDULE": [started]})
+    assert refused == "too_many_blob_commitments"
+    assert _validate(state, signed, fulu | {"BLOB_SCHEDULE": [later]}) is None
+
+
 @pytest.mark.parametrize(
     ("first", "second", "expected"),
     [
-        ("inactive", {"later_slots": 1}, "inactive_builder"),
+        ("inactive", "other_version", "inactive_builder"),
+        ("other_version", {"commitments": 2}, "not_payload_builder"),
+        ({"commitments": 2}, {"later_slots": 1}, "too_many_blob_commitments"),
         ({"later_slots": 1}, {"fee_recipient": bytes(20)}, "wrong_slot"),
         ({"fee_recipient": bytes(20)}, {"parent_hash": b"\xcc" * 32}, "wrong_fee_recipient"),
         ({"parent_hash": b"\xcc" * 32}, {"block_hash": b"\xcc" * 32}, "wrong_parent_hash"),
@@ -243,12 +289,18 @@ def test_validate_bid_of_an_inactive_builder():
     ],
     ids=lambda value: value if isinstance(value, str) else repr(value),
 )
-def test_validate_bid_rules_in_order(first: Any, second: dict[str, Any], expected: str):
+def test_validate_bid_rules_in_order(first: Any, second: Any, expected: str):
     # When two neighbouring rules fail, the earlier one names the refusal.
     state = _state()
     if first == "inactive":
         state, first = _exiting_builder(state), {}
-    assert _validate(state, _signed_bid(state, **first, **second)) == expected
+    if "other_version" in (first, second):
+        state = _other_version(state)
+        first, second = (
+            {} if first == "other_version" else first,
+            {} if second == "other_version" else second,
+        )
+    assert _validate(state, _signed_bid(state, **first, **second), ONE_BLOB) == expected
 
 
 def test_validate_bid_of_a_self_built_payload():

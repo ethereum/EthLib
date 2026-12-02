@@ -16,7 +16,7 @@ The rule is in the [validator document], and the compressed form in [RFC 5952] s
 
 The URL is read by a part of the grammar of [RFC 3986] section 3, which SOUNDNESS.md lists.
 
-[validator document]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/specs/gloas/validator.md#default-auth-data
+[validator document]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/gloas/validator.md#default-auth-data
 [RFC 5952]: https://www.rfc-editor.org/rfc/rfc5952#section-4
 [RFC 3986]: https://www.rfc-editor.org/rfc/rfc3986#section-3
 -/

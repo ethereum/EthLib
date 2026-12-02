@@ -13,7 +13,7 @@ From Gloas, a proposer asks a builder for a bid with a request that names the pa
 
 The builder serves the request only when six rules hold.
 
-The proposer checks a bid it fetched with nine rules, then with the signature of the builder.
+The proposer checks a bid it fetched with eleven rules, then with the signature of the builder.
 
 These are not the rules of gossip: the proposer reads its own state and its own fee recipient.
 
@@ -23,8 +23,8 @@ It is not a rule of validity.
 
 The [builder specification] gives the builder's rules, and its [validator document] the proposer's.
 
-[builder specification]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/specs/gloas/builder.md#bidding
-[validator document]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/specs/gloas/validator.md#validating-a-signedexecutionpayloadbid
+[builder specification]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/gloas/builder.md#bidding
+[validator document]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/gloas/validator.md#validating-a-signedexecutionpayloadbid
 -/
 
 @[expose] public section
@@ -78,6 +78,14 @@ def isEligibleForBidGloas (state : BeaconState preset fork) (gloas : .glamsterda
 inductive ValidateBidError where
   /-- The builder of the bid, whose index the error gives, is not active. -/
   | inactiveBuilder (builderIndex : BuilderIndex)
+  /-- The builder of the bid is not a payload builder.
+
+  The error gives the index of the builder, then its version. -/
+  | notPayloadBuilder (builderIndex : BuilderIndex) (version : UInt8)
+  /-- The bid commits to more blobs than a block holds at the current epoch.
+
+  The error gives the number of commitments, then the most blobs per block. -/
+  | tooManyBlobCommitments (count limit : Nat)
   /-- The slot of the bid is not that of the state.
 
   The error gives the slot of the state, then the slot of the bid. -/
@@ -131,6 +139,14 @@ def validateBid (config : Config) (checks : SignatureChecks) (state : BeaconStat
   -- The builder of the bid is active.
   unless ← lift (liftAccessor (isActiveBuilder state gloas bid.builderIndex)) do
     throw (.inactiveBuilder bid.builderIndex)
+  -- The builder is a payload builder, of version `PAYLOAD_BUILDER_VERSION`.
+  let builder ← lift (liftAccessor (getBuilder state gloas bid.builderIndex))
+  unless builder.version = PAYLOAD_BUILDER_VERSION do
+    throw (.notPayloadBuilder bid.builderIndex builder.version)
+  -- The bid commits to at most the blobs of a block, by the blob schedule at the current epoch.
+  let limit := (config.getBlobParameters (getCurrentEpoch state)).maxBlobsPerBlock.toNat
+  unless bid.blobKzgCommitments.data.size ≤ limit do
+    throw (.tooManyBlobCommitments bid.blobKzgCommitments.data.size limit)
   -- The slot of the bid is the slot of the state.
   unless bid.slot = state.slot do throw (.wrongSlot state.slot bid.slot)
   -- The fee recipient of the bid is the proposer's, even when the builder pays on execution.

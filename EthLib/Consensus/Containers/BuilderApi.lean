@@ -32,13 +32,13 @@ The [Gloas validator] document gives their containers.
 
 The [Gloas builder] document gives the authentication data limit and the execution payment cap.
 
-[builder specification]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/specs/bellatrix/builder.md#containers
-[Capella]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/specs/capella/builder.md#containers
-[Deneb]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/specs/deneb/builder.md#containers
-[Electra]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/specs/electra/builder.md#containers
-[Fulu]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/specs/fulu/builder.md#containers
-[Gloas validator]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/specs/gloas/validator.md#containers
-[Gloas builder]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/specs/gloas/builder.md#constants
+[builder specification]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/bellatrix/builder.md#containers
+[Capella]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/capella/builder.md#containers
+[Deneb]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/deneb/builder.md#containers
+[Electra]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/electra/builder.md#containers
+[Fulu]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/fulu/builder.md#containers
+[Gloas validator]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/gloas/validator.md#containers
+[Gloas builder]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/gloas/builder.md#constants
 -/
 
 @[expose] public section
@@ -178,17 +178,15 @@ instance : SszType (SignedBuilderBid preset fork) :=
 
 Before Fusaka the bound is that of the blobs: one proof per blob.
 
-From Fusaka the [Fulu] document bounds them by the field elements of all extended blobs.
-
-That is more than the cell proofs that a bundle can need, so it admits bundles that no block uses.
+From Fusaka the [Fulu] document bounds them by the cells of all extended blobs: one proof per cell.
 
 The bound also sets the depth of the Merkle tree of the proofs.
 
-[Fulu]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/specs/fulu/builder.md#blobsbundle
+[Fulu]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/fulu/builder.md#blobsbundle
 -/
 def builderBlobProofsLimit (preset : Preset) (fork : Fork) : Nat :=
   if .fusaka ≤ fork then
-    preset.FIELD_ELEMENTS_PER_EXT_BLOB.toNat * preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat
+    preset.CELLS_PER_EXT_BLOB.toNat * preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat
   else preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat
 
 /-- From Deneb to Fulu: the blobs of a payload, with their commitments and their proofs.
@@ -197,8 +195,8 @@ The source calls it a blobs bundle; this name keeps it apart from that of the En
 
 The [Deneb] document defines it, and the [Fulu] document changes the bound on its proofs.
 
-[Deneb]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/specs/deneb/builder.md#blobsbundle
-[Fulu]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/specs/fulu/builder.md#blobsbundle
+[Deneb]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/deneb/builder.md#blobsbundle
+[Fulu]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/fulu/builder.md#blobsbundle
 -/
 structure BuilderBlobsBundle (preset : Preset) (fork : Fork) where
   /-- The commitments to the blobs. -/
@@ -225,9 +223,9 @@ Before Deneb a builder reveals the payload alone, and Electra keeps the containe
 
 The [Deneb] and [Fulu] documents define it, and [`blinded_blocks.yaml`] gives it as the response.
 
-[Deneb]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/specs/deneb/builder.md#executionpayloadandblobsbundle
-[Fulu]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/specs/fulu/builder.md#executionpayloadandblobsbundle
-[`blinded_blocks.yaml`]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/apis/builder/blinded_blocks.yaml
+[Deneb]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/deneb/builder.md#executionpayloadandblobsbundle
+[Fulu]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/fulu/builder.md#executionpayloadandblobsbundle
+[`blinded_blocks.yaml`]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/apis/builder/blinded_blocks.yaml
 -/
 structure ExecutionPayloadAndBlobsBundle (preset : Preset) (fork : Fork) where
   /-- The payload. -/
@@ -256,7 +254,7 @@ Its response schema names no Electra form, and its Electra example has the field
 
 Outside Bellatrix to Fulu the type still has a form, which no rule reads.
 
-[`blinded_blocks.yaml`]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/apis/builder/blinded_blocks.yaml
+[`blinded_blocks.yaml`]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/apis/builder/blinded_blocks.yaml
 -/
 def RevealedPayload (preset : Preset) (fork : Fork) : Type :=
   if .dencun ≤ fork then ExecutionPayloadAndBlobsBundle preset fork

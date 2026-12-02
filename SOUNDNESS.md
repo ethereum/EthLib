@@ -8491,9 +8491,9 @@ Points that remain open:
 ### Builder API
 
 The Builder API connects a proposer to the builders that bid for its payload, as `ethereum/builder-specs` defines it.
-EthLib cites commit `bbd815e` of that repository.
-For Bellatrix to Fulu, its specification text matches release `v0.6.1`, except for formatting, `deprecated` flags, notes that point to the Gloas replacements and links pinned to consensus-specs releases.
-Its pseudocode also corrects that of the release, so that it states the rules that EthLib follows.
+EthLib cites commit `92855c7` of that repository.
+For Bellatrix to Fulu, its specification text matches release `v0.6.1`, except for formatting, `deprecated` flags, notes that point to the Gloas replacements, a note on the fee recipient that a relay checks, and links pinned to consensus-specs releases.
+Its pseudocode also corrects that of the release, so that it states the rules that EthLib follows; one correction bounds the proofs of a Fulu blobs bundle by cells.
 EthLib specifies the messages, their signatures, their SSZ encodings and the version names of their JSON bodies; it leaves out the transport.
 
 A JSON response names the fork of its data by the consensus version of the Beacon API, from Bellatrix on.
@@ -8518,7 +8518,7 @@ That payload then names the fee recipient that the proposer checked, which the c
 The theorem shows that the payload names the fee recipient, not that the fee recipient receives the value of the bid, which is a fact of the execution layer.
 
 A builder answers a signed blinded block with a success, 200 at the first endpoint and 202 at the second, exactly when the block is valid for it, and with 400 otherwise (`submitBlindedBlockStatus_eq_success_iff`, `submitBlindedBlockStatus_eq_400_iff`, `Consensus/Proofs/BuilderApi/Submit.lean`).
-A block is valid when it unblinds with the builder's payload and the full block passes the state transition from the builder's state, under signature checks that the export sets to BLS, as the [Bellatrix builder document](https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/specs/bellatrix/builder.md#blinded-block-processing) asks.
+A block is valid when it unblinds with the builder's payload and the full block passes the state transition from the builder's state, under signature checks that the export sets to BLS, as the [Bellatrix builder document](https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/bellatrix/builder.md#blinded-block-processing) asks.
 A block that names the proposer of its slot, and whose signature fails on the state of that slot, gets 400 (`submitBlindedBlockStatus_of_signature`), so the separate signature check of the source adds nothing to the transition.
 That theorem assumes a logs bloom of positive size, as every preset of the source has.
 The source does not say what a builder answers for a block whose header is not that of its payload; EthLib reads it as invalid, with 400.
@@ -8542,7 +8542,7 @@ The rule against a local fallback is a slashing-safety property, and the slashin
 With `BeaconBlock.computeSigningRoot_blind`, which gives a block the signing root of its blinded form, a signer never signs a local block whose root differs from that of its signed blinded block.
 `checkBlock_recordBlock_self` shows the liveness side: right after the signed blinded block is recorded, the unblinded block passes the check as a repeat.
 An import between the two signatures can remove the signing root from the record, and the unblinded block is then refused.
-The source also says that a proposer "MUST accept at most one bid" for a slot ([`builder.md`](https://github.com/ethereum/builder-specs/blob/fce64468a81a87892d7cb9b4858272bb3d010e50/specs/bellatrix/builder.md#blinded-block-processing)), and it selects a bid by signing a blinded block, so the signing-root theorem covers that rule.
+The source also says that a proposer "MUST accept at most one bid" for a slot ([`builder.md`](https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/bellatrix/builder.md#blinded-block-processing)), and it selects a bid by signing a blinded block, so the signing-root theorem covers that rule.
 
 From Bellatrix to Fulu, a builder keeps a registration only when five rules hold, in the order of the source.
 `processRegistration_ok_iff` (`Consensus/Proofs/BuilderApi/Registration.lean`) states them on the inputs.
@@ -8569,7 +8569,7 @@ EthLib answers 500, the internal error of the source, when the proposer of the s
 The source gives the bid of a builder for Bellatrix only.
 From Deneb the commitments to the blobs, and from Electra the requests, are inputs, since the source gives no function that fills them.
 
-From Gloas, a builder checks a request for a bid with six rules, and a proposer checks a bid it fetched with nine rules and the signature.
+From Gloas, a builder checks a request for a bid with six rules, and a proposer checks a bid it fetched with eleven rules and the signature.
 `isEligibleForBidGloas_ok_true_iff` (`Consensus/Proofs/BuilderApi/GloasBid.lean`) states the builder's rules.
 The slot is that of the state, and the key is that of the proposer of the slot, which is active.
 That proposer sent preferences on gossip, the parent hash is that of the parent with or without its payload, and the parent root is the root of the latest header.
@@ -8577,10 +8577,15 @@ That proposer sent preferences on gossip, the parent hash is that of the parent 
 The source asserts each rule, and EthLib answers false where an assertion fails.
 
 `validateBid_ok_true_iff` states the proposer's rules, in the order of the source.
-The builder is active, and the slot, the fee recipient and the parent hash match.
+The builder is active and is a payload builder, of version `PAYLOAD_BUILDER_VERSION`.
+The bid commits to at most the most blobs per block of the blob schedule at the current epoch of the state.
+The slot, the fee recipient and the parent hash match.
 The block hash differs from the parent hash, and the parent root and the RANDAO mix match.
 The gas limit moves toward the proposer's target, the builder can pay a bid of positive value, and the signature verifies.
-The source asserts the nine rules and returns the signature check, so EthLib names the first failed rule as an error and returns the signature check as the result.
+The source asserts the eleven rules and returns the signature check, so EthLib names the first failed rule as an error and returns the signature check as the result.
+`validateBid_notPayloadBuilder` shows that a bid from an active builder of another version is refused with that version.
+`validateBid_tooManyBlobCommitments` shows that a bid from an active payload builder with more commitments than that limit is refused with the count and the limit.
+The processing of a bid in a block makes the same two checks.
 `validateBid_zero_value` shows that a bid of value zero is never refused for the funds of its builder.
 `validateBid_not_selfBuild` shows that a bid naming the index of a self-built payload is never accepted, while the registry of builders is shorter than that index.
 The cap that a proposer sets on the execution payment limits how much of it counts when a bid is valued; it is not a rule of validity.
@@ -8655,7 +8660,7 @@ The signature covers the data and the slot, not the preferences of the request; 
 The store keeps the first preferences for a key and slot, so such a copy, replayed after the original, cannot replace them.
 A copy with another cap that reaches the builder first is kept, and the original is then ignored.
 A maintainer of the source keeps the preferences out of the signature ([ethereum/builder-specs#183](https://github.com/ethereum/builder-specs/issues/183), closed as not planned on 2026-11-25).
-One signed authentication serves both the bid request and the preferences of a slot, since its data is not tied to an endpoint ([Gloas `validator.md`](https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/specs/gloas/validator.md#constructing-the-builderrequestauth)).
+One signed authentication serves both the bid request and the preferences of a slot, since its data is not tied to an endpoint ([Gloas `validator.md`](https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/gloas/validator.md#constructing-the-builderrequestauth)).
 A proposer and a builder who want signed preferences can put them in the agreed data.
 EthLib follows the source, so a copy that arrives first still wins.
 
@@ -8664,10 +8669,9 @@ From Deneb to Fulu, a builder reveals the payload with a blobs bundle: the blobs
 The response is the payload alone before Deneb and the payload with its bundle from Deneb, one type that the fork chooses.
 `RevealedPayload.deserialize_of_deneb` and `RevealedPayload.deserialize_of_not_deneb` (`Consensus/Proofs/Containers/BuilderApi.lean`) show that its bytes decode as the form of the fork.
 `RevealedPayload.executionPayload_ofBundle` and `RevealedPayload.executionPayload_ofPayload` show that the payload taken from a decoded form is the payload of that form.
-From Fulu the Fulu builder document bounds the proofs by `FIELD_ELEMENTS_PER_EXT_BLOB * MAX_BLOB_COMMITMENTS_PER_BLOCK`, 2^25 in the mainnet preset.
-A bundle holds at most `MAX_BLOB_COMMITMENTS_PER_BLOCK` blobs, so it needs at most `CELLS_PER_EXT_BLOB * MAX_BLOB_COMMITMENTS_PER_BLOCK` cell proofs, 2^19, and the bound is 64 times larger.
-EthLib keeps the bound as written: it admits bundles with more proofs than any blob needs, and it sets the depth of the Merkle tree of the proofs.
-Whether the builder specification intends this bound is an open point.
+From Fulu the Fulu builder document bounds the proofs by `CELLS_PER_EXT_BLOB * MAX_BLOB_COMMITMENTS_PER_BLOCK`, 2^19 in the mainnet preset: one proof per cell of each blob that the bundle can hold.
+The bound sets the depth of the Merkle tree of the proofs, so it fixes the root of a bundle.
+Release `v0.6.1` bounded them by `FIELD_ELEMENTS_PER_EXT_BLOB * MAX_BLOB_COMMITMENTS_PER_BLOCK`, 64 times larger, and [ethereum/builder-specs#195](https://github.com/ethereum/builder-specs/pull/195) set the bound by cells; EthLib follows the pinned commit.
 
 ### Relay API
 
@@ -8679,12 +8683,15 @@ The source restates the payload, the withdrawals, the requests, the blobs bundle
 `SubmitBlockRequest.names_nodup` (`Consensus/Proofs/Containers/RelayApi.lean`) gives a submission distinct field names at every fork, so it decodes back from its bytes when the logs bloom has a byte.
 `BidTrace.serialize_size` (same file) shows that every bid trace serializes to 236 bytes.
 The Python suite computes the roots of the restated containers from the documents of the source, and compares them with EthLib's.
-They agree, except for the requests, where the source has a defect:
+They agree, except for the requests, where the source has a defect, and for the Fulu blobs bundle:
 
 - The Electra document of the source bounds the consolidation requests of a payload by 1, where the mainnet preset of the consensus layer bounds them by 2.
   The bound sets the depth of the tree of the list, so a relay that follows the document gives the requests, and the submission, another root than EthLib.
   Such a relay also refuses a payload with two consolidation requests, which the consensus layer accepts.
   EthLib keeps the bound of the preset, so the requests of a submission are those of the payload.
+- The Fulu document of the source bounds the proofs of a blobs bundle by `FIELD_ELEMENTS_PER_EXT_BLOB * MAX_BLOB_COMMITMENTS_PER_BLOCK`.
+  The Builder API now bounds them by `CELLS_PER_EXT_BLOB * MAX_BLOB_COMMITMENTS_PER_BLOCK` ([ethereum/builder-specs#195](https://github.com/ethereum/builder-specs/pull/195)), and EthLib uses that bundle.
+  The bound sets the depth of the tree of the proofs, so a relay that follows the document gives the bundle, and the submission, another root than EthLib.
 
 The source leaves two points about the containers open:
 
@@ -8711,11 +8718,11 @@ As for every Builder API signature, the signed message is the signing root of th
 From Bellatrix to Fulu, a relay serves a submission to proposers as a bid of the Builder API.
 `SubmitBlockRequest.bid_total` shows that the bid always computes, and `SubmitBlockRequest.bid_header` that it holds the header of the payload.
 `SubmitBlockRequest.bid_value_pubkey` shows that it holds the value of the bid trace and the key it is served under.
-`SubmitBlockRequest.bid_commitments` shows that from Deneb it holds the commitments of the blobs bundle, as the [Deneb bidding rules](https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/specs/deneb/builder.md#bidding) require.
+`SubmitBlockRequest.bid_commitments` shows that from Deneb it holds the commitments of the blobs bundle, as the [Deneb bidding rules](https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/deneb/builder.md#bidding) require.
 `SubmitBlockRequest.bid_requests` shows that from Electra it holds the requests of the submission.
 `SubmitBlockRequest.bid_unblind` shows that a blinded body that carries the header of the bid unblinds to a body that holds the payload of the submission.
 The source does not fix the key that signs the served bid, so it is an input.
-From Deneb, the [block scoring rules](https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/specs/deneb/builder.md#block-scoring-1) forbid a relay to serve a submission whose value fails the check of the bid value.
+From Deneb, the [block scoring rules](https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/deneb/builder.md#block-scoring-1) forbid a relay to serve a submission whose value fails the check of the bid value.
 That check needs the balance change of the fee recipient from a simulation of the payload.
 It subtracts the amounts of the withdrawals to the fee recipient, each converted from Gwei to Wei, from that change in Wei.
 `verifyBidValue` (`Consensus/RelayApi.lean`) states the check, and a subtraction below zero fails it, as the source's `uint256` subtraction raises.
@@ -8724,9 +8731,10 @@ It subtracts the amounts of the withdrawals to the fee recipient, each converted
 The change is an input: computing it runs the payload on a state that the source does not fix.
 `SubmitBlockRequest.servable` (`Consensus/RelayApi.lean`) says whether the block scoring rule lets a relay serve a submission: from Deneb, only when its bid value passes the check, and before Deneb the rule sets no condition.
 The other conditions on serving stay open, as listed below.
-The source says that the fee recipient is "provided by the builder in their payload submission".
-A submission holds two such addresses: the proposer's fee recipient in its bid trace and the fee recipient of its payload.
-The check is of "the payment delivered by the builder to the proposer", so EthLib reads the proposer's fee recipient of the bid trace ([ethereum/builder-specs#191](https://github.com/ethereum/builder-specs/issues/191)).
+A submission holds two addresses: the proposer's fee recipient in its bid trace and the fee recipient of its payload.
+The source reads the fee recipient of the proposer's registration, not that of the payload, which may be the builder's own address ([ethereum/builder-specs#197](https://github.com/ethereum/builder-specs/pull/197)).
+EthLib reads the proposer's fee recipient of the bid trace, which the builder writes, and does not check it against the registration.
+So `servable` reads the address of the source only when the bid trace names the registered address; that check is an open gap in EthLib.
 `SubmitBlockRequest.servable_iff` (`Consensus/Proofs/RelayApi.lean`) shows that from Deneb a submission is servable exactly when the change of that recipient's balance is the value of its bid trace plus the withdrawals to it.
 `SubmitBlockRequest.servable_of_lt_deneb` shows that before Deneb the rule sets no condition.
 

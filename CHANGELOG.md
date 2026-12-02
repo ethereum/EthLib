@@ -1749,6 +1749,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- From Gloas, a proposer refuses a fetched bid whose builder is not a payload builder, as the Builder API now requires ([ethereum/builder-specs#196](https://github.com/ethereum/builder-specs/pull/196)).
+  It also refuses a bid with more commitments than the blob limit of the blob schedule at the current epoch.
+  `BuilderApi.ValidateBidError` gains `notPayloadBuilder`, which gives the builder index and its version, and `tooManyBlobCommitments`, which gives the count and the limit.
+  `BuilderApi.validateBid` checks both right after the builder is active.
+  `BuilderApi.validateBid_ok_true_iff` (`Consensus/Proofs/BuilderApi/GloasBid.lean`) gains the two conjuncts, and `validateBid_notPayloadBuilder` and `validateBid_tooManyBlobCommitments` state each refusal.
+  The Python binding `consensus.validate_bid` names the new refusals `not_payload_builder` and `too_many_blob_commitments`.
+  From Fulu, the proofs of a Builder API blobs bundle are bounded by `CELLS_PER_EXT_BLOB * MAX_BLOB_COMMITMENTS_PER_BLOCK`, as [ethereum/builder-specs#195](https://github.com/ethereum/builder-specs/pull/195) sets.
+  The bound was `FIELD_ELEMENTS_PER_EXT_BLOB * MAX_BLOB_COMMITMENTS_PER_BLOCK`, so the root of every such bundle changes, and a bundle with more proofs is rejected.
+  The pinned Builder API source moves from `bbd815e` to `92855c7`.
+
 - The message expansion of RFC 9380 §5.3.1 rejects an empty domain separation tag, since [RFC 9380 §3.1](https://www.rfc-editor.org/rfc/rfc9380#section-3.1) requires a tag of nonzero length.
   `bls.expand_message_xmd` and `bls.hash_to_g2` raise `BlsError` with the message `expand_message_xmd empty DST` and the new code 17.
   In Lean, `HashToCurve.expandMessageXmd` returns the new error `BlsError.expandMessageEmptyDst`, and `expandMessageXmd_of_size_eq_zero` and `hashToG2_of_size_eq_zero` (`Cryptography/Proofs/Bls/HashToCurveValidity.lean`) state the rejection.

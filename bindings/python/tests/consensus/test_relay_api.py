@@ -267,6 +267,11 @@ CONSOLIDATIONS = "MAX_CONSOLIDATION_REQUESTS_PER_PAYLOAD"
 RELAY_CONSOLIDATIONS = 1
 # The bound of the mainnet preset, written out so that the recorded defect stays visible.
 PRESET_CONSOLIDATIONS = 2
+# The Fulu relay document bounds the proofs of a bundle by field elements.
+# The Builder API bounds them by cells, of 128 per extended blob.
+RELAY_PROOFS = "List[KZGProof, FIELD_ELEMENTS_PER_EXT_BLOB * MAX_BLOB_COMMITMENTS_PER_BLOCK]"
+BUILDER_PROOFS = "List[KZGProof, CELLS_PER_EXT_BLOB * MAX_BLOB_COMMITMENTS_PER_BLOCK]"
+CELLS_PER_EXT_BLOB = 128
 
 
 def _parts(version: str) -> list[tuple[str, str]]:
@@ -279,8 +284,17 @@ def _parts(version: str) -> list[tuple[str, str]]:
 
 
 def _with_preset_bound(relay: Relay) -> Relay:
-    """The relay documents with the consolidation bound of the mainnet preset."""
-    return relay._replace(constants={**relay.constants, CONSOLIDATIONS: PRESET_CONSOLIDATIONS})
+    """The relay documents with the bounds of the mainnet preset and of the Builder API."""
+    constants = {
+        **relay.constants,
+        CONSOLIDATIONS: PRESET_CONSOLIDATIONS,
+        "CELLS_PER_EXT_BLOB": CELLS_PER_EXT_BLOB,
+    }
+    containers = {
+        name: [(field, BUILDER_PROOFS if kind == RELAY_PROOFS else kind) for field, kind in fields]
+        for name, fields in relay.containers.items()
+    }
+    return relay._replace(constants=constants, containers=containers)
 
 
 @pytest.mark.parametrize("version", VERSIONS)
@@ -452,6 +466,17 @@ def test_restated_requests_differ(version: str):
     assert relay_root != lean_root
     # With the bound of the preset in place of that of the documents, the roots agree.
     assert _root(_with_preset_bound(relay), "ExecutionRequests", requests) == lean_root
+
+
+def test_restated_blobs_bundle_differs():
+    relay = _relay("fulu")
+    assert dict(relay.containers["BlobsBundle"])["proofs"] == RELAY_PROOFS
+    bundle = _completed("fulu")["blobs_bundle"]
+    relay_root, lean_root = _restated(relay, "fulu", "BlobsBundle", bundle)
+    # The bound sets the depth of the tree of the proofs, so the two roots differ.
+    assert relay_root != lean_root
+    # With the bound of the Builder API in place of that of the document, the roots agree.
+    assert _root(_with_preset_bound(relay), "BlobsBundle", bundle) == lean_root
 
 
 @pytest.mark.parametrize("version", ["electra", "fulu"])
