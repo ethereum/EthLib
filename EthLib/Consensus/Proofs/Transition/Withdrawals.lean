@@ -471,17 +471,112 @@ theorem getExpectedWithdrawals_index {state : BeaconState preset fork}
 
 /-! ## Processing the withdrawals -/
 
+/-- The values of one withdrawal, which lowers the balance of a builder or of a validator. -/
+structure ApplyWithdrawalRun (state : BeaconState preset fork) (withdrawal : Withdrawal) where
+  /-- The record of the builder that the withdrawal names, whose balance the result lowers.
+
+  Nothing constrains it when the withdrawal names no builder. -/
+  builder : Builder
+  /-- From Gloas, for an index with the builder flag, the lookup of its builder succeeds.
+
+  The lookup reads the state, and gives this record. -/
+  builderOk : ∀ named : .glamsterdam ≤ fork ∧ isBuilderIndex withdrawal.validatorIndex = true,
+    getBuilder state named.1 (convertValidatorIndexToBuilderIndex withdrawal.validatorIndex) =
+      .ok builder
+  /-- The state after the balance of the validator that the withdrawal names is lowered.
+
+  Nothing constrains it when the withdrawal names a builder. -/
+  next : BeaconState preset fork
+  /-- For any other index, the lowering of the balance of its validator succeeds.
+
+  The lowering starts from the state, and gives this next state. -/
+  nextOk : ¬(.glamsterdam ≤ fork ∧ isBuilderIndex withdrawal.validatorIndex = true) →
+    decreaseBalance state withdrawal.validatorIndex withdrawal.amount = .ok next
+
+/-- The state after one withdrawal, from its values.
+
+From Gloas, an index with the builder flag lowers the balance of its builder, but not below 0.
+
+Any other index gives the state after the lowering of the balance of its validator. -/
+abbrev ApplyWithdrawalRun.result {state : BeaconState preset fork} {withdrawal : Withdrawal}
+    (run : ApplyWithdrawalRun state withdrawal) : BeaconState preset fork :=
+  if named : .glamsterdam ≤ fork ∧ isBuilderIndex withdrawal.validatorIndex = true then
+    state.putBuilder named.1 (convertValidatorIndexToBuilderIndex withdrawal.validatorIndex).toNat
+      (Array.getElem?_eq_some_iff.mp (getBuilder_eq_ok_iff.mp (run.builderOk named))).1
+      { run.builder with balance := saturatingSub run.builder.balance withdrawal.amount }
+  else run.next
+
+/-- A successful withdrawal returns the result of its values.
+
+From Gloas, an index with the builder flag lowers the balance of its builder, but not below 0.
+
+Any other index lowers the balance of its validator, also not below 0. -/
+theorem applyWithdrawal_steps {state after : BeaconState preset fork} {withdrawal : Withdrawal}
+    (computed : applyWithdrawal state withdrawal = .ok after) :
+    ∃ run : ApplyWithdrawalRun state withdrawal, after = run.result := by
+  unfold applyWithdrawal at computed
+  split at computed
+  · rename_i named
+    simp only [bind_ok_iff] at computed
+    obtain ⟨builder, found, set⟩ := computed
+    obtain ⟨_, rfl⟩ := setBuilder_ok set
+    -- The values constrain the state after a lowering only for an index without the flag.
+    --
+    -- So the state itself stands there.
+    exact ⟨⟨builder, fun _ => found, state, fun other => absurd named other⟩,
+      by rw [ApplyWithdrawalRun.result, dite_eq_left named]⟩
+  · rename_i other
+    -- The values constrain the record of a builder only for an index with the flag.
+    --
+    -- So a record of default values stands there.
+    exact ⟨⟨⟨default, default, default, default, default, default⟩,
+      fun named => absurd named other, after, fun _ => computed⟩,
+      by rw [ApplyWithdrawalRun.result, dite_eq_right other]⟩
+
+/-- Given its values, a withdrawal succeeds and returns their result. -/
+theorem applyWithdrawal_eq_result {state : BeaconState preset fork} {withdrawal : Withdrawal}
+    (run : ApplyWithdrawalRun state withdrawal) :
+    applyWithdrawal state withdrawal = .ok run.result := by
+  by_cases named : .glamsterdam ≤ fork ∧ isBuilderIndex withdrawal.validatorIndex = true
+  · have inside :=
+      (Array.getElem?_eq_some_iff.mp (getBuilder_eq_ok_iff.mp (run.builderOk named))).1
+    rw [ApplyWithdrawalRun.result, dite_eq_left named, applyWithdrawal, dite_eq_left named]
+    simp only [run.builderOk named, bind, Except.bind, BeaconState.setBuilder, inside,
+      ↓reduceDIte]
+  · rw [ApplyWithdrawalRun.result, dite_eq_right named, applyWithdrawal, dite_eq_right named]
+    exact run.nextOk named
+
+/-- A successful withdrawal has values, and one of its two cases holds.
+
+From Gloas, an index with the builder flag lowers the balance of its builder, but not below 0.
+
+Any other index lowers the balance of its validator, also not below 0. -/
+theorem applyWithdrawal_cases {state after : BeaconState preset fork} {withdrawal : Withdrawal}
+    (computed : applyWithdrawal state withdrawal = .ok after) :
+    ∃ run : ApplyWithdrawalRun state withdrawal,
+      (∃ (named : .glamsterdam ≤ fork ∧ isBuilderIndex withdrawal.validatorIndex = true) (inside :
+          (convertValidatorIndexToBuilderIndex withdrawal.validatorIndex).toNat <
+            (state.builders named.1).data.size),
+        after = state.putBuilder named.1
+          (convertValidatorIndexToBuilderIndex withdrawal.validatorIndex).toNat inside
+          { run.builder with balance := saturatingSub run.builder.balance withdrawal.amount }) ∨
+      (¬(.glamsterdam ≤ fork ∧ isBuilderIndex withdrawal.validatorIndex = true) ∧
+        decreaseBalance state withdrawal.validatorIndex withdrawal.amount = .ok after) := by
+  obtain ⟨run, rfl⟩ := applyWithdrawal_steps computed
+  refine ⟨run, ?_⟩
+  by_cases named : .glamsterdam ≤ fork ∧ isBuilderIndex withdrawal.validatorIndex = true
+  · exact .inl ⟨named, _, by rw [ApplyWithdrawalRun.result, dite_eq_left named]⟩
+  · refine .inr ⟨named, ?_⟩
+    rw [ApplyWithdrawalRun.result, dite_eq_right named]
+    exact run.nextOk named
+
 /-- Applying one withdrawal keeps the sizes. -/
 theorem sameSizes_applyWithdrawal {state after : BeaconState preset fork}
     {withdrawal : Withdrawal} (computed : applyWithdrawal state withdrawal = .ok after) :
     SameSizes state after := by
-  unfold applyWithdrawal at computed
-  split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨_, _, set⟩ := computed
-    obtain ⟨_, rfl⟩ := setBuilder_ok set
-    exact ⟨rfl, rfl⟩
-  · exact sameSizes_decreaseBalance computed
+  obtain ⟨_, ⟨_, _, rfl⟩ | ⟨-, lowered⟩⟩ := applyWithdrawal_cases computed
+  · exact ⟨rfl, rfl⟩
+  · exact sameSizes_decreaseBalance lowered
 
 /-- Applying withdrawals keeps the sizes. -/
 theorem sameSizes_applyWithdrawals {state after : BeaconState preset fork}
@@ -863,24 +958,19 @@ theorem applyWithdrawals_balance {index : ValidatorIndex}
     simp [found, withdrawnFrom]
   | withdrawal :: rest, state, after, balance, computed, found, bounded => by
     rw [List.foldlM_cons, bind_ok_iff] at computed
-    obtain ⟨middle, step, computed⟩ := computed
+    obtain ⟨middle, step, restOk⟩ := computed
     rw [withdrawnFrom_cons] at bounded ⊢
-    unfold applyWithdrawal at step
-    split at step
+    obtain ⟨_, ⟨builder, _, rfl⟩ | ⟨-, lowered⟩⟩ := applyWithdrawal_cases step
     · -- A withdrawal of a builder changes only the registry of builders.
-      rename_i builder
       have other : withdrawal.validatorIndex ≠ index := fun same => by
         rcases named with before | notBuilder
         · exact Nat.not_le_of_lt before builder.1
         · rw [same, notBuilder] at builder
           exact Bool.false_ne_true builder.2
-      simp only [bind_ok_iff] at step
-      obtain ⟨_, _, set⟩ := step
-      obtain ⟨_, rfl⟩ := setBuilder_ok set
       simp only [other, ↓reduceIte, Nat.zero_add] at bounded ⊢
-      exact applyWithdrawals_balance named rest _ after balance computed found bounded
-    · simp only [decreaseBalance, bind_ok_iff] at step
-      obtain ⟨old, oldOk, set⟩ := step
+      exact applyWithdrawals_balance named rest _ after balance restOk found bounded
+    · simp only [decreaseBalance, bind_ok_iff] at lowered
+      obtain ⟨old, oldOk, set⟩ := lowered
       obtain ⟨inside, rfl⟩ := setBalance_ok set
       by_cases same : withdrawal.validatorIndex = index
       · simp only [same, ↓reduceIte] at bounded ⊢
@@ -889,7 +979,7 @@ theorem applyWithdrawals_balance {index : ValidatorIndex}
         subst oldOk
         have inRange := (Array.getElem?_eq_some_iff.mp found).1
         rw [applyWithdrawals_balance named rest _ after
-          (saturatingSub balance withdrawal.amount) computed
+          (saturatingSub balance withdrawal.amount) restOk
           (by simp [BeaconState.putBalance, inRange]) (by rw [toNat_saturatingSub]; omega),
           toNat_saturatingSub]
         congr 1
@@ -897,7 +987,7 @@ theorem applyWithdrawals_balance {index : ValidatorIndex}
       · simp only [same, ↓reduceIte, Nat.zero_add] at bounded ⊢
         have apart : withdrawal.validatorIndex.toNat ≠ index.toNat :=
           fun h => same (UInt64.toNat_inj.mp h)
-        exact applyWithdrawals_balance named rest _ after balance computed
+        exact applyWithdrawals_balance named rest _ after balance restOk
           (by simp [BeaconState.putBalance, apart, found]) bounded
 
 /-- Moving the start of the next sweep of builders keeps the balances and the builders. -/
@@ -918,15 +1008,9 @@ theorem updateNextWithdrawalBuilderIndex_balances {state after : BeaconState pre
 theorem applyWithdrawal_eq {state after : BeaconState preset fork} {withdrawal : Withdrawal}
     (computed : applyWithdrawal state withdrawal = .ok after) :
     after = { state with balances := after.balances, builders := after.builders } := by
-  unfold applyWithdrawal at computed
-  split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨_, _, set⟩ := computed
-    obtain ⟨_, rfl⟩ := setBuilder_ok set
-    rfl
-  · simp only [decreaseBalance, bind_ok_iff] at computed
-    obtain ⟨_, _, set⟩ := computed
-    obtain ⟨_, rfl⟩ := setBalance_ok set
+  obtain ⟨_, ⟨_, _, rfl⟩ | ⟨-, lowered⟩⟩ := applyWithdrawal_cases computed
+  · rfl
+  · obtain ⟨_, rfl⟩ := decreaseBalance_eq_ok_iff.mp lowered
     rfl
 
 /-- After the withdrawals themselves, the steps that apply them keep three fields.
