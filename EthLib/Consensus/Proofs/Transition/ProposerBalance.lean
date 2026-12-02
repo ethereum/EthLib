@@ -233,11 +233,7 @@ theorem processOperations_balance {body : BeaconBlockBody preset fork} {parentSl
       Stay index start v := by
     refine Stay.foldlM (fun _ _ _ _ _ ok =>
       ⟨?_, (frame_processBlsToExecutionChange ok).pubkeysPrefix⟩) held ok
-    obtain ⟨run, written⟩ := processBlsToExecutionChange_ok ok
-    -- The result of the run is the state with the new record of the validator.
-    obtain ⟨_, set⟩ := setValidator_ok run.nextOk
-    obtain rfl := written.trans set
-    exact BalanceStays.of_balances rfl
+    exact BalanceStays.of_balances (by rw [processBlsToExecutionChange_frame ok])
   -- The three folds come first, and keep the keys.
   have folds {slashed caught attested : BeaconState preset fork}
       (proposersOk : body.proposerSlashings.data.toList.foldlM

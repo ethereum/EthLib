@@ -1703,6 +1703,12 @@ Not yet released.
   `processSyncAggregate_kept` (`Consensus/Proofs/Transition/BlockLedger.lean`) and `processSyncAggregate_eq` (`Consensus/Proofs/Transition/RegistryLifecycle.lean`) cite it for the two raises of a member that signed, in place of a local lemma each ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
   `frame_increaseBalance` (`Consensus/Proofs/Transition/Invariants.lean`) is now proved from it.
   The private `syncLimits_result` in `Consensus/Proofs/DirectSafety/IntervalFunding.lean` is removed, and its one caller reads the two rewards from the run of the sync aggregate step.
+
+- In Lean, `processBlsToExecutionChange_frame` (`Consensus/Proofs/Transition/Withdrawals.lean`) states that a successful change of BLS credentials changes only the registry.
+  Four proofs cite it in place of one repeated block ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  That block took the run of the change apart to read the write of the validator.
+  They are `coverage_bls` in `Consensus/Proofs/DirectSafety/IntervalFunding.lean`, `credentials_departureQueues` in `Consensus/Proofs/Transition/PartialWithdrawalQueue.lean`, and one private proof each in `Consensus/Proofs/Transition/BalanceDrift.lean` and `Consensus/Proofs/Transition/ProposerBalance.lean`.
+  Three of them read the balances, and `credentials_departureQueues` reads the departure queues, so the theorem states every field that the change keeps.
   No existing statement changes.
 
 ### Changes that break callers
