@@ -12,7 +12,9 @@ The caching of a slot keeps the slot.
 
 Each slot step moves it on by exactly one.
 
-The execution part of a block runs its withdrawals, then writes the fields of a payload or bid.
+From Capella the execution part of a block runs its withdrawals.
+
+Then the payload, or from Gloas the bid, writes its fields.
 
 A valid block ran on the state at its slot.
 -/
@@ -208,7 +210,7 @@ structure BlockExecutionWrites (preset : Preset) (fork : Base.Fork) where
   /-- From Bellatrix to Fulu, the header of the latest execution payload. -/
   latestExecutionPayloadHeader :
     During .bellatrix .glamsterdam fork (ExecutionPayloadHeader preset fork)
-  /-- From Gloas, the pending payments to builders. -/
+  /-- From Gloas, the pending payments of the bids, from builders to proposers. -/
   builderPendingPayments : Since .glamsterdam fork (BuilderPendingPayments preset)
   /-- From Gloas, the latest bid for a payload. -/
   latestExecutionPayloadBid : Since .glamsterdam fork (ExecutionPayloadBid preset fork)
@@ -229,7 +231,7 @@ structure BlockExecutionRun (config : Config) (checks : SignatureChecks)
     (body : BeaconBlockBody preset fork) (bellatrix : .bellatrix ≤ fork) where
   /-- The state after the withdrawals. -/
   withdrawn : BeaconState preset fork
-  /-- From Capella, the withdrawals of the state give it. -/
+  /-- From Capella, the withdrawals give it, with the payload of the body as their argument. -/
   withdrawnOk : ∀ capella : .shapella ≤ fork,
     processWithdrawals state capella (fun before => body.executionPayload ⟨bellatrix, before⟩) =
       .ok withdrawn
@@ -264,10 +266,10 @@ theorem processBlockExecution_ok {body : BeaconBlockBody preset fork}
     ∃ run : BlockExecutionRun config checks engine state body bellatrix, after = run.result := by
   unfold processBlockExecution at computed
   split at computed
-  · -- From Gloas the withdrawals run, then the bid writes the payments and itself.
+  · -- From Gloas the withdrawals run, then the bid step writes the payments and the latest bid.
     rename_i gloas
     obtain ⟨withdrawn, withdrawnOk, bid⟩ := bind_ok_iff.mp computed
-    -- No payload exists from Gloas, so the payload of the body is the one that the step reads.
+    -- No payload exists from Gloas, so the function given to the withdrawals is the body's.
     have noPayload : (fun before => body.executionPayload ⟨bellatrix, before⟩) =
         fun before => absurd gloas (Nat.not_le_of_lt before) :=
       funext fun before => absurd gloas (Nat.not_le_of_lt before)

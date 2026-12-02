@@ -1564,13 +1564,12 @@ Not yet released.
   No existing statement changes.
 
 - In Lean, `processBlockExecution_ok` (`Consensus/Proofs/Transition/StateTransition.lean`) gives a named run of the execution part of a block, `BlockExecutionRun`, whose `BlockExecutionRun.result` is the state after it.
-  The run holds the state after the withdrawals, with the withdrawals that give it from Capella, and the state itself before Capella.
+  The run holds the state after the withdrawals: from Capella the withdrawals give it, and before Capella it is the state itself.
   It also holds a `BlockExecutionWrites`, the fields that the payload, or from Gloas the bid, writes after the withdrawals, and `BlockExecutionWrites.apply` writes them.
   From Gloas, the bid step returns the state after the withdrawals with those writes.
   From Bellatrix to Fulu, the payload step does, whenever it runs.
   `processBlockExecution_of_writes` says that a relation holds across the execution part when it holds across the withdrawals and across any such write.
-  On master, 20 proofs outside that file unfold the body of `processBlockExecution`, and 7 use `processBlockExecution_of`.
-  17 of the 20, and all 7, now cite these theorems ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  17 of the 20 proofs outside that file that unfolded the body of `processBlockExecution`, and all 7 that used `processBlockExecution_of`, now cite these theorems ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
   Of the other 3, `processBlockExecution_of` is removed.
   `processBlock_gloas_ok` names each step, and `processBlockExecution_eq_error_of_prepareExecutionPayload` reads the failure of the payload step, so they still unfold it.
   In an experiment, a fork adds a step at the end of the execution part from Gloas, as its own function.
@@ -1643,7 +1642,8 @@ Not yet released.
 - In Lean, `processBlockExecution_of` (`Consensus/Proofs/Transition/Invariants.lean`) is removed, since `processBlockExecution_ok` and `processBlockExecution_of_writes` (`Consensus/Proofs/Transition/StateTransition.lean`) supersede it ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
   It took one hypothesis for each step of the execution part, so a step that a fork adds changed its statement.
   Migration: carry a relation across the execution part with `processBlockExecution_of_writes`, from the withdrawals and from any write of a `BlockExecutionWrites`.
-  A relation that holds only across the payload step or the bid step itself reads them from the run of `processBlockExecution_ok`, as `run.payloadOk` and `run.bidOk`.
+  For a relation that holds only across the payload step or the bid step, take those steps from the run that `processBlockExecution_ok` gives, as `run.payloadOk` and `run.bidOk`.
+  Such a proof splits on the fork and on `isExecutionEnabled`, and before Capella uses `run.withdrawnBefore` and `run.payloadSkipped`.
 
 - In Lean, `frame_slashValidatorLast` (`Consensus/Proofs/Transition/Invariants.lean`) is removed, since it had no caller left.
   A proof of the frame of the last step of a slashing cites `SlashValidatorRun.result_writes` instead.

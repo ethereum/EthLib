@@ -201,7 +201,7 @@ private theorem processBlockExecution_consolidations {fork : Fork}
   have trans : ∀ {a b c}, R a b → R b c → R a c := fun one two =>
     ⟨two.1.trans one.1, two.2.1.trans one.2.1, two.2.2.1.trans one.2.2.1,
       two.2.2.2.trans one.2.2.2⟩
-  -- The fields written after the withdrawals are none of these.
+  -- The fields written after the withdrawals are none of the four fields of the relation.
   refine processBlockExecution_of_writes R (refl _) trans ?_ (fun _ _ => refl _) ok
   intro b capella payload withdrawnOk
   obtain ⟨expected, _, _, applied⟩ := processWithdrawals_expected early withdrawnOk

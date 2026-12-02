@@ -127,7 +127,7 @@ private theorem keptOf_processBlockExecution {checks : SignatureChecks}
     {body : BeaconBlockBody preset fork} {bellatrix : .bellatrix ≤ fork}
     (computed : processBlockExecution config checks engine state body bellatrix = .ok after) :
     keptOf after = keptOf state := by
-  -- The fields written after the withdrawals are none of those fields.
+  -- The fields written after the withdrawals are none of the kept fields.
   refine processBlockExecution_of_writes (fun s t => keptOf t = keptOf s) rfl
     (fun one two => two.trans one) (fun ok => ?_) (fun _ _ => rfl) computed
   -- The withdrawals write only balances, builders and the bookkeeping of withdrawals.
