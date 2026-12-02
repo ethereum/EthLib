@@ -2,7 +2,6 @@ module
 
 public import EthLib.Consensus.Proofs.Transition.BalanceNotRaisedBlock
 public import EthLib.Consensus.Proofs.Transition.InactivityLeakBetween
-import EthLib.Consensus.Proofs.PayloadTimeliness
 import EthLib.Consensus.Proofs.Transition.BalanceCappedWithdrawals
 import EthLib.Consensus.Proofs.Transition.BalanceDrift
 import EthLib.Consensus.Proofs.Transition.BuilderRequests

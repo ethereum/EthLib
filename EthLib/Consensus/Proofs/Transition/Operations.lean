@@ -1808,9 +1808,9 @@ theorem OperationsGloasRun.result_eq_changed {body : BeaconBlockBody preset fork
     (fun one two => two.trans one) (fun _ _ _ ok => processPayloadAttestation_eq ok)
     run.payloadAttestedOk
 
-/-- From Gloas, a successful run of the operations passes each check and runs each list in order.
+/-- From Gloas, a successful computation of the operations passes each check and runs each list.
 
-It ends in the state after. -/
+Its result is the state that the operations return. -/
 theorem processOperationsGloas_steps {body : BeaconBlockBody preset fork}
     {gloas : .glamsterdam ≤ fork}
     (computed : processOperationsGloas config checks state body gloas parentSlot = .ok after) :
@@ -1827,9 +1827,9 @@ theorem processOperationsGloas_steps {body : BeaconBlockBody preset fork}
   simp only [before, ↓reduceDIte, ensure_ok_iff] at deposits
   exact deposits
 
-/-- From Gloas, a successful step of the operations of a block runs as the operations from Gloas.
+/-- From Gloas, a successful step of the operations of a block is a run of the operations of Gloas.
 
-It passes each check, runs each list in order, and ends in the state after. -/
+It passes each check, runs each list in order, and returns the result of the run. -/
 theorem processOperations_steps_of_gloas (gloas : .glamsterdam ≤ fork)
     {body : BeaconBlockBody preset fork}
     (computed : processOperations config checks state body parentSlot = .ok after) :

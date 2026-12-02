@@ -1536,7 +1536,9 @@ theorem processOperations_folds_of
     --
     -- The requests run from Electra.
     --
-    -- From Gloas they are the exits, the changes of credentials and the payload attestations.
+    -- From Gloas they are the exits and the changes of credentials.
+    --
+    -- The hypothesis for a payload attestation stays only so that callers keep their text.
     (deposit : ∀ {state after} {before : fork < .hegota} {deposit : Deposit},
       processDeposit config checks before state deposit = .ok after → step state after)
     (exit : ∀ {state after} {signed : SignedVoluntaryExit},
