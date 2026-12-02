@@ -19,7 +19,9 @@ Not yet released.
   `Invariant` holds it as the field `partialWithdrawalsInside`, at every fork.
   So each slot, each valid block and each upgrade keep it, and each state of a run from genesis has it.
   `reachable_partialWithdrawal_lt` (`Consensus/Proofs/Transition/ChainRoots.lean`) states the bound for a state of a run from genesis.
+  `PartialWithdrawalsInside.of_kept` carries it through a step that keeps the queue and does not shrink the registry, and `processEpoch_partialWithdrawalsInside` through an epoch transition.
   `frame_setPendingPartialWithdrawals` and `frame_updatePendingPartialWithdrawals` give the block frames of the writes of the queue that keep it.
+  `WithdrawalAccepted.lt_size` (`Consensus/Proofs/Transition/Requests.lean`) states that an accepted withdrawal request names a validator of the registry.
   `Frame.of_validators`, `EpochFrame.of_validators` and `BlockFrame.of_validators` take a last argument, that the step keeps `pendingPartialWithdrawals`, with `rfl` as its default.
 
 - In Lean, `DirectSafety.twoRunsAggregateForgeAdvantage_le_coCdhAdvantage` (`Consensus/Proofs/DirectSafety/SignedAggregateForgery.lean`) bounds aggregate forgeries on two runs from a Phase 0 deposit genesis (closes [#3433](https://github.com/ethereum/EthLib/issues/3433)).
@@ -1773,9 +1775,9 @@ Not yet released.
   A write of an arbitrary queue of partial withdrawals no longer forms a frame.
   `Frame.of_registry` takes the fact that the step keeps `PartialWithdrawalsInside` after the two facts on the sweeps.
   `UpgradeFrame.of_carried` takes a last argument for the queue from Electra.
-  The upgrade carries the entries of the queue, and the queue is empty when the fork before is earlier.
-  `EpochFrameLaws.requestPartialWithdrawal` and `frame_requestPartialWithdrawal` take a first argument, that the index of the request is below the size of the registry.
-  Migration: a caller that holds the `WithdrawalAccepted` of the request passes `(Array.getElem?_eq_some_iff.mp accepted.found).1`.
+  That argument says the upgrade carries the entries of the queue, or leaves it empty when the fork before is earlier.
+  `EpochFrameLaws.requestPartialWithdrawal` and `frame_requestPartialWithdrawal` take the fact that the index of the request is below the size of the registry, just before the computation.
+  Migration: a caller that holds the `WithdrawalAccepted` of the request passes `accepted.lt_size`.
 
 - `SubmitBlockRequest.servable` (`Consensus/RelayApi.lean`) now takes a proof that the fork is in Bellatrix to Fulu, as `SubmitBlockRequest.bid` does.
   So it no longer answers at forks where the relay rules do not apply.

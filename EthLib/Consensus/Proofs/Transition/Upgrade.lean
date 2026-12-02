@@ -91,7 +91,8 @@ structure UpgradeFrame (config : Config) {fork post : Fork} (pre : BeaconState p
 
 It also keeps the number of balances.
 
-Each index into a registry that the state holds must stay inside that registry. -/
+The starts of both sweeps and the queue of partial withdrawals must stay inside their registries.
+-/
 theorem UpgradeFrame.of_carried {fork post : Fork} {pre : BeaconState preset fork}
     {after : BeaconState preset post} (forward : fork ≤ post) (slot : after.slot = pre.slot)
     (finalized : after.finalizedCheckpoint = pre.finalizedCheckpoint)

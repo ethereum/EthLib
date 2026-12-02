@@ -441,7 +441,7 @@ private theorem processWithdrawalRequest {electra : .pectra ≤ fork} {request :
   · exact refl _
   · exact initiateValidatorExit (config := config) (getValidator_eq_ok_iff.mpr accepted.found)
       (activationLe_of_active (isActiveValidator_of_canRequest accepted.allowed)) exited
-  · have inside := (Array.getElem?_eq_some_iff.mp requested.found).1
+  · have inside := requested.lt_size
     exact of_data (congrArg (·.data) (requestPartialWithdrawal_kept withdrawn).1)
       (frame_requestPartialWithdrawal inside withdrawn).finalized
       (frame_requestPartialWithdrawal inside withdrawn).slot

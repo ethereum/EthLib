@@ -1202,7 +1202,7 @@ theorem frame_putBuilder (state : BeaconState preset fork) (gloas : .glamsterdam
 
 /-- A write of a queue of partial withdrawals whose entries name validators forms a block frame.
 
-The entries need name validators only when those of the queue before do. -/
+The new entries must name validators only when those of the old queue do. -/
 theorem frame_setPendingPartialWithdrawals (state : BeaconState preset fork)
     (queue : Since .pectra fork (PendingPartialWithdrawals preset fork))
     (inside : PartialWithdrawalsInside state →
@@ -1279,8 +1279,7 @@ theorem processWithdrawalRequest {electra : .pectra ≤ fork} {request : Withdra
     rfl | ⟨_, _, _, exited⟩ | ⟨_, _, _, accepted, withdrawn⟩
   · exact laws.refl _
   · exact laws.initiateValidatorExit exited
-  · exact laws.requestPartialWithdrawal keep (Array.getElem?_eq_some_iff.mp accepted.found).1
-      withdrawn
+  · exact laws.requestPartialWithdrawal keep accepted.lt_size withdrawn
 
 theorem queueExcessActiveBalance {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (computed : Consensus.queueExcessActiveBalance state electra index = .ok after) :
@@ -2999,7 +2998,7 @@ theorem processEpoch_builderSweepStartInside (holds : BuilderSweepStartInside st
   rw [processJustificationAndFinalization_eq justifiedOk]
   exact holds
 
-/-- An epoch transition keeps each queued partial withdrawal at a validator of the registry. -/
+/-- An epoch transition keeps each queued partial withdrawal naming a validator. -/
 theorem processEpoch_partialWithdrawalsInside (holds : PartialWithdrawalsInside state)
     (computed : processEpoch config checks state = .ok after) :
     PartialWithdrawalsInside after := by

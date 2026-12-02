@@ -532,8 +532,7 @@ theorem reachable_builderSweepStart_lt {g x : ForkedBeaconState preset}
     (x.state.nextWithdrawalBuilderIndex gloas).toNat < (x.state.builders gloas).data.size :=
   (run.invariant genesis.invariant).builderSweepStartInside.lt gloas nonempty
 
-/-- From Electra, each queued partial withdrawal of a state reached from genesis names a validator.
--/
+/-- From Electra, each queued partial withdrawal of a reachable state names a validator. -/
 theorem reachable_partialWithdrawal_lt {g x : ForkedBeaconState preset}
     (run : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     (electra : .pectra ≤ x.fork) :
