@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `EthLib.Consensus.BuilderSweepStartInside` (`Consensus/Proofs/Transition/Invariants.lean`) says that from Gloas the next sweep of builders starts at a builder of the registry, or at index zero.
+  `Invariant` holds it as the field `builderSweepStartInside`.
+  So each slot, each valid block and each upgrade keep it, and each state of a run from genesis has it.
+  `BuilderSweepStartInside.lt` gives the bound when the registry holds a builder.
+  `reachable_builderSweepStart_lt` (`Consensus/Proofs/Transition/ChainRoots.lean`) states that bound for a state of a run from genesis.
+  `frame_setBuilderSweepStart`, `frame_setBuilders` and `frame_putBuilder` give the block frames of the writes that keep it.
+  `processBuilderDepositRequest_buildersGrow` and `processBuilderExitRequest_buildersGrow` (`Consensus/Proofs/Transition/BuilderRequests.lean`) show that a request of a builder never shrinks the registry of builders.
+  `Frame.of_validators`, `EpochFrame.of_validators` and `BlockFrame.of_validators` take two last arguments, that the step keeps `builders` and `nextWithdrawalBuilderIndex`, with `rfl` as their default.
+
 - In Lean, `EthLib.Consensus.SweepStartInside` (`Consensus/Proofs/Transition/Invariants.lean`) says that from Capella the next sweep of withdrawals starts at a validator of the registry, or at index zero.
   `Invariant` holds it as the field `sweepStartInside`.
   So each slot, each valid block and each upgrade keep it, and each state of a run from genesis has it.
@@ -1639,6 +1648,18 @@ Not yet released.
   A step that writes a field still breaks each of the 13, since each of them must cover the new step.
 
 ### Changes that break callers
+
+- In Lean, `Frame`, `Invariant` (`Consensus/Proofs/Transition/Invariants.lean`) and `UpgradeFrame` (`Consensus/Proofs/Transition/Upgrade.lean`) gain the field `builderSweepStartInside`.
+  A caller that builds one with the anonymous constructor adds it as the last field.
+  A write of an arbitrary `nextWithdrawalBuilderIndex`, or of a shorter registry of builders, no longer forms a frame.
+  A step that writes the builders cites `frame_setBuilders` or `frame_putBuilder`.
+  `Frame.of_registry` takes the fact that the step keeps `BuilderSweepStartInside` after the one for `SweepStartInside`.
+  `UpgradeFrame.of_carried` takes a last argument for the sweep of builders from Gloas.
+  That sweep starts at zero, or where it did before, and the registry of builders does not shrink.
+  `applyExpectedWithdrawals_of_updates` needs the write of the start of the sweep of builders only for a start inside their registry.
+  Its argument `setBuilderIndex` now takes the proof of Gloas and the new start as a `BuilderIndex`.
+  It then takes the proof that the start is below the number of builders.
+  Migration: a caller whose relation holds for every start writes `fun s _ _ _ => ...` where it wrote `fun s _ => ...`.
 
 - In Lean, `Frame`, `Invariant` (`Consensus/Proofs/Transition/Invariants.lean`) and `UpgradeFrame` (`Consensus/Proofs/Transition/Upgrade.lean`) gain the field `sweepStartInside`.
   A caller that builds one with the anonymous constructor adds it as the last field.

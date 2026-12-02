@@ -523,6 +523,15 @@ theorem reachable_sweepStart_lt {g x : ForkedBeaconState preset}
     (x.state.nextWithdrawalValidatorIndex capella).toNat < x.state.validators.data.size :=
   (run.invariant genesis.invariant).sweepStartInside.lt capella nonempty
 
+/-- From Gloas, a state reached from genesis starts its next sweep of builders at a builder.
+
+The registry of builders of the state must hold a builder. -/
+theorem reachable_builderSweepStart_lt {g x : ForkedBeaconState preset}
+    (run : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    (gloas : .glamsterdam ≤ x.fork) (nonempty : 0 < (x.state.builders gloas).data.size) :
+    (x.state.nextWithdrawalBuilderIndex gloas).toNat < (x.state.builders gloas).data.size :=
+  (run.invariant genesis.invariant).builderSweepStartInside.lt gloas nonempty
+
 /-- The last state of a run agrees with the roots that the run records, above its first slot.
 
 The first state needs the invariant of valid blocks, and the buffer must cover two epochs. -/

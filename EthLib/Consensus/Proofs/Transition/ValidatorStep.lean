@@ -3273,7 +3273,8 @@ private theorem CapStep.withdrawals {f : Fork} {s t : BeaconState preset f}
         exact ⟨CapStepR.data rfl, fun _ => id, rfl, fun candidate i => by
           simpa only [preKeyCharge, decreaseBalance_validators lowered] using
             preKeyCharge_decrease candidate lowered i⟩) _
-      (fun _ _ _ => ⟨CapStepR.data rfl, fun _ => id, rfl, fun _ _ => Nat.le_refl _⟩) _ _ _
+      (fun _ _ _ => ⟨CapStepR.data rfl, fun _ => id, rfl, fun _ _ => Nat.le_refl _⟩)
+      (fun _ _ _ _ => ⟨CapStepR.data rfl, fun _ => id, rfl, fun _ _ => Nat.le_refl _⟩) _ _
       (fun _ electra count => ⟨CapStepR.data rfl, fun _ held => held.drop electra count, rfl,
         fun _ _ => Nat.le_refl _⟩)
       applied
