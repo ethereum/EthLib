@@ -24,8 +24,6 @@ _INVALID = "engine error: EthLib.Engine.EngineError.invalidParams "
 
 # The examples that the decoder rejects, by name, with the message of the rejection.
 REJECTED = {
-    # The block access list of this example has 1091 hex digits, which no byte string has.
-    "engine_newPayloadV5 example": _INVALID + '"blockAccessList: odd number of hex digits"',
     # EthLib does not specify these two methods.
     "engine_exchangeCapabilities example": "no method engine_exchangeCapabilities",
     "engine_exchangeTransitionConfigurationV1 example": (
@@ -98,9 +96,9 @@ def test_openrpc_example(case: Example) -> None:
 
 
 def test_openrpc_rejections_exist() -> None:
-    """The 25 examples have distinct names, and every rejection above names one of them."""
+    """The 28 examples have distinct names, and every rejection above names one of them."""
     names = [c.example for c in EXAMPLES]
-    assert len(set(names)) == len(names) == 25
+    assert len(set(names)) == len(names) == 28
     assert set(REJECTED) <= set(names)
 
 

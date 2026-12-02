@@ -1,7 +1,7 @@
 """The decoder of engine_getPayload results, against the OpenRPC examples of `tests/engine`."""
 
 # Rules: ethereum/execution-apis, src/engine/{paris,shanghai,cancun,prague,osaka,amsterdam}.md.
-# Commit: 166e334c73d96ffce916ea84e97addbcd8b3727a.
+# Commit: 32fae20be73cdecc8881559682f533ec371e17d3.
 
 import copy
 from typing import Any
@@ -19,13 +19,14 @@ EXAMPLES = {case.method: as_object(case.result) for case in CASES}
 
 _INVALID = "engine error: EthLib.Engine.EngineError.invalidParams "
 
-# A fork that each of versions 1 to 5 serves, chosen to match the fields of its example.
+# A fork that each of versions 1 to 6 serves, chosen to match the fields of its example.
 FORKS = {
     "engine_getPayloadV1": "paris",
     "engine_getPayloadV2": "shapella",
     "engine_getPayloadV3": "dencun",
     "engine_getPayloadV4": "pectra",
     "engine_getPayloadV5": "fusaka",
+    "engine_getPayloadV6": "glamsterdam",
 }
 
 
@@ -40,18 +41,9 @@ def test_example_count() -> None:
 
 @pytest.mark.parametrize(("method", "fork"), FORKS.items())
 def test_example(method: str, fork: str) -> None:
-    """Each result example of versions 1 to 5 decodes at its fork and is written back unchanged."""
+    """Each result example decodes at its fork and is written back unchanged."""
     result = EXAMPLES[method]
     assert engine.read_get_payload_result(method, fork, result) == result
-
-
-def test_example_v6_rejected() -> None:
-    """The blob of the example of version 6 at the pin has 2914 bytes, not the 131072 of a blob."""
-    with raises(engine.EngineError, _INVALID + '"blob: 2914 bytes, not 131072"') as error:
-        engine.read_get_payload_result(
-            "engine_getPayloadV6", "glamsterdam", EXAMPLES["engine_getPayloadV6"]
-        )
-    assert error.value.code == 32602
 
 
 def _result_v6() -> dict[str, Any]:

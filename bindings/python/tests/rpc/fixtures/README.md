@@ -5,7 +5,7 @@ These directories keep the layout of the source, one directory for each method.
 
 The directory `error-groups` holds the groups of error codes of the API, from `src/error-groups/` of the source.
 
-- Source: [`ethereum/execution-apis`](https://github.com/ethereum/execution-apis) at commit `166e334c73d96ffce916ea84e97addbcd8b3727a`.
+- Source: [`ethereum/execution-apis`](https://github.com/ethereum/execution-apis) at commit `32fae20be73cdecc8881559682f533ec371e17d3`.
 - Authors: the contributors of `ethereum/execution-apis`.
 - Licence: CC0 1.0 Universal.
 
@@ -33,7 +33,9 @@ Its test still checks every value: those of the header of block 27, the next bas
 The result of `eth_createAccessList` is an object, which the tests check against its schema in `src/eth/execute.yaml`.
 
 The view serves `eth_blockNumber`, `eth_chainId`, `eth_config`, `net_version`, `eth_getTransactionByHash`, `eth_getTransactionByBlockHashAndIndex`, `eth_getTransactionByBlockNumberAndIndex`, `eth_getHeaderByHash`, `eth_getHeaderByNumber`, `eth_getBlockByHash`, `eth_getBlockByNumber`, `eth_getBlockTransactionCountByHash`, `eth_getBlockTransactionCountByNumber`, `eth_getTransactionReceipt`, `eth_getBlockReceipts`, `eth_getLogs`, the account queries `eth_getBalance`, `eth_getTransactionCount`, `eth_getCode`, `eth_getStorageAt` and `eth_getStorageValues`, the proof `eth_getProof`, the calls `eth_call`, `eth_estimateGas` and `eth_createAccessList`, the fee methods `eth_feeHistory` and `eth_baseFee`, and the four raw getters `debug_getRawHeader`, `debug_getRawBlock`, `debug_getRawTransaction` and `debug_getRawReceipts`.
-The view also serves the submission `eth_sendRawTransaction`.
+The view also serves the submission `eth_sendRawTransaction`, and the opcode traces `debug_traceTransaction`, `debug_traceBlockByNumber` and `debug_traceBlockByHash`.
+The tests compare each trace value for value, even in a file marked `speconly`.
+The files whose names start with `calltracer-` ask for the call tracer, which EthLib does not specify yet, so they are not vendored.
 The two block access-list methods run against the same chain and the `bal` files, since the pin has no `.io` fixture for them.
 The files of the other methods run through the readers of the parameters, without a chain.
 
@@ -50,11 +52,10 @@ The tests compare only the code of that error, since the source fixes the code o
 Some files name a block by an object of EIP-1898, or by a hash written as a string.
 The tests also check how the reader reads that block parameter.
 For a method that the view does not serve, they do not check the result of the request.
-The view does not serve the trace methods yet, so the tests do not run their other files.
 
 ## Methods that are not vendored
 
-The source has twelve method directories under `tests/` that EthLib does not vendor.
+The source has thirteen method directories under `tests/` that EthLib does not vendor.
 Nine of them answer from state of the node that the test chain alone does not fix:
 
 - `eth_gasPrice` and `eth_maxPriorityFeePerGas` read the gas price oracle of the node;
@@ -66,7 +67,9 @@ Nine of them answer from state of the node that the test chain alone does not fi
 `testing_buildBlockV1` and `testing_commitBlockV1` build a new block, and the second one also makes it the head.
 The chain view only reads the chain, so it serves neither.
 
-The twelfth, `eth_blobBaseFee`, waits for [ethereum/execution-apis#1004](https://github.com/ethereum/execution-apis/pull/1004), which proposes that it return the blob base fee of the next block.
+`debug_traceCall` traces a call on the state of a block, which EthLib does not specify yet.
+
+The thirteenth, `eth_blobBaseFee`, waits for [ethereum/execution-apis#1004](https://github.com/ethereum/execution-apis/pull/1004), which proposes that it return the blob base fee of the next block.
 
 ## Error groups
 

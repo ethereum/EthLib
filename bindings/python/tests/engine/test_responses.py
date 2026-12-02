@@ -13,8 +13,12 @@ from .cases import Case, Example, config, new_payload_cases, openrpc_examples
 PAYLOADS = new_payload_cases()
 EXAMPLES = openrpc_examples()
 
-STATUS_EXAMPLES = [c for c in EXAMPLES if c.method.startswith("engine_newPayload")]
-RESPONSE_EXAMPLES = [c for c in EXAMPLES if c.method.startswith("engine_forkchoiceUpdated")]
+# The methods whose result holds a payload status of version 1, before Bogota.
+# The bindings read no status of version 2, the one of engine_newPayloadV6 and of V5 of the update.
+STATUS_METHODS = {f"engine_newPayloadV{v}" for v in range(1, 6)}
+RESPONSE_METHODS = {f"engine_forkchoiceUpdatedV{v}" for v in range(1, 5)}
+STATUS_EXAMPLES = [c for c in EXAMPLES if c.method in STATUS_METHODS]
+RESPONSE_EXAMPLES = [c for c in EXAMPLES if c.method in RESPONSE_METHODS]
 
 _INVALID = "engine error: EthLib.Engine.EngineError.invalidParams "
 _HASH = "0x" + "ab" * 32
@@ -35,8 +39,8 @@ def _fields(status: dict[str, JsonValue]) -> tuple[str, bytes | None, str | None
 
 
 def test_example_counts() -> None:
-    """The OpenRPC file has 6 status examples of engine_newPayload and 3 forkchoice responses."""
-    assert (len(STATUS_EXAMPLES), len(RESPONSE_EXAMPLES)) == (6, 3)
+    """The OpenRPC file has 6 status examples of version 1 and 4 forkchoice responses."""
+    assert (len(STATUS_EXAMPLES), len(RESPONSE_EXAMPLES)) == (6, 4)
 
 
 @pytest.mark.parametrize("case", STATUS_EXAMPLES, ids=[case.label for case in STATUS_EXAMPLES])
@@ -143,7 +147,7 @@ def test_status_names_are_those_of_the_engine_api() -> None:
     # The enums of PayloadStatusV1 and RestrictedPayloadStatusV1 of the Engine API.
     #
     # Repository: ethereum/execution-apis
-    # Commit: 166e334c73d96ffce916ea84e97addbcd8b3727a
+    # Commit: 32fae20be73cdecc8881559682f533ec371e17d3
     # File: src/engine/openrpc/schemas/payload.yaml
     payload = {"VALID", "INVALID", "SYNCING", "ACCEPTED", "INVALID_BLOCK_HASH"}
     forkchoice = {"VALID", "INVALID", "SYNCING"}

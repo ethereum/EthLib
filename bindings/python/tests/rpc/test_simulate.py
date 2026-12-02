@@ -69,7 +69,7 @@ def _request(payload: Mapping[str, Any], *block: str) -> str:
 
 def test_every_fixture_is_vendored() -> None:
     """The suite holds every fixture of the method at the pinned commit."""
-    assert len(SIMULATE) == 103
+    assert len(SIMULATE) == 105
 
 
 @pytest.mark.parametrize("path", SIMULATE, ids=lambda path: path.stem)

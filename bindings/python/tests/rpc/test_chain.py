@@ -173,6 +173,15 @@ TRACE_METHODS: Final = frozenset(
 )
 
 
+def _without_error_text(result: Any) -> Any:
+    """A trace result with the text of each step error replaced, as the source leaves it free."""
+    if isinstance(result, list):
+        return [{**item, "result": _without_error_text(item["result"])} for item in result]
+    # The schema check has already required each error to be a non-empty string.
+    steps = [{**step, "error": ""} if "error" in step else step for step in result["structLogs"]]
+    return {**result, "structLogs": steps}
+
+
 # Every fixture of a method that the view serves.
 SERVED: Final = sorted(
     path for method in RESULT_SCHEMAS for path in (FIXTURES / method).glob("*.io")
@@ -228,7 +237,9 @@ def test_fixture(path: Path, answers: dict[str, dict[str, Any]]) -> None:
             assert got["result"] == expected["result"]
         elif fixture.method in TRACE_METHODS:
             # The trace leaves out a refund counter of zero, as the source requires.
-            assert got["result"] == expected["result"]
+            #
+            # The source fixes every value but the text of an error, which each client chooses.
+            assert _without_error_text(got["result"]) == _without_error_text(expected["result"])
 
 
 def test_chain_links() -> None:

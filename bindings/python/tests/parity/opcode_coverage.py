@@ -57,7 +57,9 @@ def opcode_inventory(fork: str) -> dict[int, str]:
             raise ValueError(f"{fork} opcode probe {byte:#04x} has an unexpected first step")
         mnemonic = step.get("opName")
         undefined = step.get("error") == "invalid opcode"
-        if not isinstance(mnemonic, str) or not mnemonic or undefined != (mnemonic == "INVALID"):
+        # A byte that is no opcode is named INVALID at 0xfe, and by its hex value elsewhere.
+        name = "INVALID" if byte == 0xFE else f"opcode {byte:#x} not defined"
+        if not isinstance(mnemonic, str) or not mnemonic or undefined != (mnemonic == name):
             raise ValueError(f"{fork} opcode probe {byte:#04x} has an inconsistent mnemonic")
         # A defined byte can fault when the probe supplies no stack operands.
         if not undefined:
@@ -130,7 +132,7 @@ def record_trace(stats: defaultdict[int, OpcodeStats], trace: Sequence[str]) -> 
         opcode = stats[step["op"]]
         opcode.steps += 1
         error = step.get("error")
-        # A faulting step reports the gas its frame had left, not a price.
+        # A faulting step reports a cost of 0, not a price.
         if error is None:
             opcode.gas_costs.add(int(step["gasCost"], 16))
         elif error == "out of gas":
