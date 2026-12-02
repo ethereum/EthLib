@@ -22,8 +22,8 @@ The signature checks are an argument, and the source asks for BLS checks, which 
 
 The transition checks the signature of the proposer, which the [builder specification] asks for.
 
-[builder specification]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/specs/bellatrix/builder.md#blinded-block-processing
-[full block endpoint]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/apis/builder/beacon_blocks.yaml
+[builder specification]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/bellatrix/builder.md#blinded-block-processing
+[full block endpoint]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/apis/builder/beacon_blocks.yaml
 -/
 
 @[expose] public section
@@ -40,8 +40,8 @@ variable {preset : Preset} {fork : Fork}
 
 [`blinded_blocks_v2.yaml`][v2] answers 202, and the builder publishes the block itself.
 
-[v1]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/apis/builder/blinded_blocks.yaml
-[v2]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/apis/builder/blinded_blocks_v2.yaml
+[v1]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/apis/builder/blinded_blocks.yaml
+[v2]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/apis/builder/blinded_blocks_v2.yaml
 -/
 inductive SubmitVersion where
   /-- The first endpoint, which answers with the payload. -/

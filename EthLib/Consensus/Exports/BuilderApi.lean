@@ -308,6 +308,8 @@ def isEligibleForBidGloasExport (args : PyValue) : Result PyValue :=
 /-- The name of the rule that refuses a fetched bid. -/
 def ValidateBidError.reason : BuilderApi.ValidateBidError → String
   | .inactiveBuilder _ => "inactive_builder"
+  | .notPayloadBuilder .. => "not_payload_builder"
+  | .tooManyBlobCommitments .. => "too_many_blob_commitments"
   | .wrongSlot .. => "wrong_slot"
   | .wrongFeeRecipient .. => "wrong_fee_recipient"
   | .wrongParentHash .. => "wrong_parent_hash"
@@ -460,9 +462,9 @@ From Deneb to Fulu, it carries the payload with its blobs bundle.
 
 At Gloas, the response to a request for a [bid] carries a signed bid of the execution payload.
 
-[header]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/apis/builder/header.yaml
-[blinded block]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/apis/builder/blinded_blocks.yaml
-[bid]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/apis/builder/execution_payload_bid.yaml
+[header]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/apis/builder/header.yaml
+[blinded block]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/apis/builder/blinded_blocks.yaml
+[bid]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/apis/builder/execution_payload_bid.yaml
 -/
 def isVersionedBody (fork : Fork) : String → Bool
   | "SignedBuilderBid" => .bellatrix ≤ fork && fork < .glamsterdam

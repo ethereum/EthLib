@@ -47,7 +47,7 @@ commit = "cd011c6125a6c06573a49da95e0737e54b96d0e1"
 directories = ["tests/consensus/beacon_api"]
 
 [repositories."ethereum/builder-specs"]
-commit = "bbd815eb08587ad382c0effb87705030b87854da"
+commit = "92855c7d8254a3ab60085a06dbd3e0366a25752a"
 directories = ["tests/consensus/builder_api"]
 
 [repositories."flashbots/relay-specs"]
