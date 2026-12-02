@@ -35,7 +35,7 @@ The fifth one needs the largest effective balances of the preset to be whole num
 
 Most steps form a frame.
 
-A frame keeps the slot and the checkpoints, and it never shrinks the registry.
+A frame keeps the slot and the checkpoints, and it never shrinks the registry of validators.
 -/
 
 @[expose] public section
@@ -206,7 +206,7 @@ theorem Frame.of_registry (sizes : SameSizes state after)
 
 /-- A step that keeps the slot, the checkpoints, the justification bits and the registry.
 
-It also keeps the number of balances, the genesis time and the start of the sweep.
+It also keeps the number of balances, the genesis time and the start of the sweep of withdrawals.
 
 It keeps the fork versions and the genesis validators root.
 

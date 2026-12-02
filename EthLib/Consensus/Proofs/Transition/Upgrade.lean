@@ -89,7 +89,7 @@ structure UpgradeFrame (config : Config) {fork post : Fork} (pre : BeaconState p
 
 It also keeps the number of balances.
 
-From Capella it carries the start of the sweep, or sets zero when the fork before is earlier.
+From Capella it carries the start of the sweep of withdrawals, or sets zero after an earlier fork.
 
 From Gloas the sweep of builders starts at zero, or it keeps its start in a registry no shorter. -/
 theorem UpgradeFrame.of_carried {fork post : Fork} {pre : BeaconState preset fork}
