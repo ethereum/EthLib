@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.BuilderApi.AuthData
 public import EthLib.Base.Proofs.Bytes
 public import EthLib.Base.Proofs.Digits
+import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: the default data of a builder from its URL
@@ -10,6 +11,8 @@ public import EthLib.Base.Proofs.Digits
 Two URLs whose hosts are IPv6 literals give the same data exactly when they name the same address.
 
 More generally, two URLs that give the same data have the same host.
+
+A URL reads past its scheme exactly when it starts with an RFC 3986 §3.1 scheme and `://`.
 -/
 
 @[expose] public section
@@ -346,6 +349,52 @@ theorem compressIpv6_injective : Function.Injective compressIpv6 := by
   have hb := parseIpv6_compressIpv6 b
   rw [← h, parseIpv6_compressIpv6] at hb
   injection hb
+
+/-! ## The scheme of a URL -/
+
+/-- A scheme character is never a colon. -/
+private theorem ne_colon_of_scheme {x : Char}
+    (hx : x.isAlphanum = true ∨ x = '+' ∨ x = '-' ∨ x = '.') : x ≠ ':' := by
+  rintro rfl
+  revert hx
+  decide
+
+/-- A URL reads past its scheme exactly when it starts with an RFC 3986 §3.1 scheme and `://`. -/
+theorem afterScheme_eq_some_iff (cs rest : List Char) :
+    afterScheme cs = some rest ↔ ∃ c scheme, c.isAlpha = true ∧
+      (∀ x ∈ scheme, x.isAlphanum = true ∨ x = '+' ∨ x = '-' ∨ x = '.') ∧
+      cs = c :: scheme ++ ':' :: '/' :: '/' :: rest := by
+  constructor
+  · intro h
+    unfold afterScheme at h
+    split at h
+    · rename_i c scheme rest' hspan
+      have hcs := List.span_fst_append_snd (fun x => decide (x ≠ ':')) cs
+      rw [hspan] at hcs
+      split at h
+      · rename_i hok
+        cases h
+        simp only [Bool.and_eq_true, List.all_eq_true, isSchemeChar, Bool.or_eq_true,
+          decide_eq_true_eq] at hok
+        refine ⟨c, scheme, hok.1, fun x hx => ?_, hcs.symm⟩
+        rcases hok.2 x hx with ((h | h) | h) | h <;> simp [h]
+      · cases h
+    · cases h
+  · rintro ⟨c, scheme, hc, hs, rfl⟩
+    have hne : ∀ x ∈ c :: scheme, x ≠ ':' := by
+      intro x hx
+      rcases List.mem_cons.1 hx with rfl | hx
+      · rintro rfl; revert hc; decide
+      · exact ne_colon_of_scheme (hs x hx)
+    unfold afterScheme
+    rw [show c :: scheme ++ ':' :: '/' :: '/' :: rest =
+      (c :: scheme) ++ ':' :: ('/' :: '/' :: rest) from rfl,
+      List.span_append_cons (by simpa using hne) (by decide)]
+    have hall : scheme.all isSchemeChar = true := by
+      simp only [List.all_eq_true, isSchemeChar, Bool.or_eq_true, decide_eq_true_eq]
+      intro x hx
+      rcases hs x hx with h | h | h | h <;> simp [h]
+    simp [hc, hall]
 
 /-! ## The bytes of the default data -/
 
