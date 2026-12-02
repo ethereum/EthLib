@@ -302,7 +302,9 @@ def callMessage (kind : CallKind) (call : CallOperands) (callee : Callee) (subCa
     -- The message is static for STATICCALL, and otherwise when the frame is.
     isStatic := kind == .staticcall || evm.message.isStatic
     -- The message runs no precompile when its code is that of a delegate.
-    disablePrecompiles := callee.delegated }
+    disablePrecompiles := callee.delegated
+    -- CALLCODE moves the value from the current account to itself.
+    isCallCode := kind == .callcode }
 
 /-- Finish a call that has paid and pass the reservoir and outcome to `result`. -/
 @[inline] def finishCallUsing {α : Type}

@@ -683,6 +683,65 @@ def test_transfer_log_of_selfdestruct() -> None:
     assert _logs(call) == [(TRACE_ADDRESS, *TRANSFER, "0x0"), (TRACE_ADDRESS, *sent, "0x1")]
 
 
+def _self_transfer_block(base: str) -> dict[str, Any]:
+    """The simulated block of a traced transfer of 0x3e8 wei from the sender to itself."""
+    call = {"from": SENDER, "to": SENDER, "value": "0x3e8"}
+    payload = {
+        "blockStateCalls": [
+            {"stateOverrides": {SENDER: {"balance": hex(10**18)}}, "calls": [call]},
+        ],
+        "traceTransfers": True,
+    }
+    (text,) = replay_chain().serve([_request(payload, base)])
+    assert text is not None
+    (block,) = json.loads(text)["result"]
+    return block
+
+
+def test_transfer_log_to_itself_before_amsterdam() -> None:
+    """Before Amsterdam, a traced transfer from an account to itself is logged too."""
+    (call,) = _self_transfer_block(BEFORE_AMSTERDAM)["calls"]
+    assert call["status"] == "0x1"
+    to_itself = ([TRANSFER_TOPIC, SENDER_TOPIC, SENDER_TOPIC], TRANSFER[1])
+    assert _logs(call) == [(TRACE_ADDRESS, *to_itself, "0x0")]
+
+
+def test_no_transfer_log_to_itself_from_amsterdam() -> None:
+    """From Amsterdam, EIP-7708 logs no transfer from an account to itself."""
+    (call,) = _self_transfer_block(hex(HEAD_NUMBER))["calls"]
+    assert call["status"] == "0x1"
+    assert _logs(call) == []
+
+
+def test_transfer_log_of_inner_call_to_itself() -> None:
+    """A CALL with value from the code to its own account logs that transfer."""
+    # CALLVALUE, PUSH2 0x3e8, EQ, PUSH1 9, JUMPI, STOP, JUMPDEST: only the first frame goes on.
+    # Then PUSH1 0 four times, PUSH2 0x1f4, PUSH20 the recipient, GAS, CALL, STOP.
+    code = "0x346103e814600957005b60006000600060006101f473" + RECIPIENT[2:] + "5af100"
+    (call,) = _transfer_block(True, BEFORE_AMSTERDAM, code)["calls"]
+    assert call["status"] == "0x1"
+    to_itself = ([TRANSFER_TOPIC, RECIPIENT_TOPIC, RECIPIENT_TOPIC], FORWARDED[1])
+    assert _logs(call) == [(TRACE_ADDRESS, *TRANSFER, "0x0"), (TRACE_ADDRESS, *to_itself, "0x1")]
+
+
+def test_no_transfer_log_of_callcode() -> None:
+    """A CALLCODE with value keeps the value at the current account, and logs no transfer."""
+    # PUSH1 0 four times, PUSH2 0x1f4, PUSH20 the third account, GAS, CALLCODE, STOP.
+    code = "0x60006000600060006101f473" + THIRD[2:] + "5af200"
+    (call,) = _transfer_block(True, BEFORE_AMSTERDAM, code)["calls"]
+    assert call["status"] == "0x1"
+    assert _logs(call) == [(TRACE_ADDRESS, *TRANSFER, "0x0")]
+
+
+def test_transfer_log_of_selfdestruct_to_itself() -> None:
+    """A SELFDESTRUCT whose beneficiary is its own account logs that transfer."""
+    # PUSH20 the recipient, SELFDESTRUCT: the recipient names itself for the 0x3e8 wei it holds.
+    (call,) = _transfer_block(True, BEFORE_AMSTERDAM, "0x73" + RECIPIENT[2:] + "ff")["calls"]
+    assert call["status"] == "0x1"
+    to_itself = ([TRANSFER_TOPIC, RECIPIENT_TOPIC, RECIPIENT_TOPIC], TRANSFER[1])
+    assert _logs(call) == [(TRACE_ADDRESS, *TRANSFER, "0x0"), (TRACE_ADDRESS, *to_itself, "0x1")]
+
+
 def test_transfer_log_index_continues_across_calls() -> None:
     """The second call of a block numbers its transfer log after the log of the first call."""
     first, second = _transfer_block(True, BEFORE_AMSTERDAM, calls=2)["calls"]

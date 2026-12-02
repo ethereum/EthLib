@@ -45,7 +45,7 @@ theorem finishSelfdestruct_eq_ok {beneficiary : Address} {refund : Nat}
             (evm.state.getAccount evm.message.currentTarget).balance
           simulatedLogs := pushSimulatedTransferLog fork evm.substate.simulatedLogs
             evm.message.currentTarget beneficiary
-            (evm.state.getAccount evm.message.currentTarget).balance
+            (evm.state.getAccount evm.message.currentTarget).balance false
           refundCounter := evm.substate.refundCounter + refund
           touchedAccounts :=
             if fork ≥ .spuriousDragon ∧ fork < .paris ∧

@@ -86,15 +86,22 @@ def pushTransferLog (fork : Fork) (logs : Array Log) (sender recipient : Address
 
 From Glamsterdam, the move adds the log of EIP-7708, as the receipts have it.
 
-Before Glamsterdam, the move adds the same log from `0xee…ee`.
+Before Glamsterdam, a move of a positive amount adds a log of that form from `0xee…ee`.
 
 Those logs stay out of the receipts. -/
 def pushSimulatedTransferLog (fork : Fork) (logs : Array Log) (sender recipient : Address)
-    (amount : U256) : Array Log :=
+    (amount : U256) (callCode : Bool) : Array Log :=
   -- From Glamsterdam, the log of EIP-7708.
-  --
-  -- Before, the same log from `0xee…ee`, from Frontier on.
   if fork ≥ .glamsterdam then pushTransferLog fork logs sender recipient amount
-  else pushTransferLog fork logs sender recipient amount SIMULATED_TRANSFER_ADDRESS .frontier
+  -- Before, the notes log the moves from an account, through a contract and by SELFDESTRUCT.
+  --
+  -- They make no exception for a move to the same account, which only EIP-7708 skips.
+  --
+  -- So such a move adds the log too, unless CALLCODE makes it, as `callCode` says.
+  --
+  -- EthLib's choice, as the notes are silent: CALLCODE, whose value stays put, logs none.
+  else if amount ≠ 0 ∧ !callCode then
+    logs.push (transferLog sender recipient amount SIMULATED_TRANSFER_ADDRESS)
+  else logs
 
 end EthLib.Execution.Evm

@@ -283,6 +283,8 @@ structure Message (fork : Fork) where
   isStatic : Bool
   /-- Whether a call to a precompile address runs its code instead, by EIP-7702. -/
   disablePrecompiles : Bool
+  /-- Whether CALLCODE sends the message, so that its value stays with the current account. -/
+  isCallCode : Bool := false
 
 /-- What a transaction accrues as its code runs, and acts on once the code ends. -/
 structure Substate where
