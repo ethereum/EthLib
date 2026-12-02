@@ -678,15 +678,10 @@ private theorem blockKeeps_processAttesterSlashing {slashing : AttesterSlashing 
     (computed : processAttesterSlashing config checks state slashing = .ok after) :
     BlockKeeps state after := by
   have folded := foldlM_slashIfSlashable_of_processAttesterSlashing computed
-  refine foldlM_ok_invariant (fun step => BlockKeeps state step.1)
-    (fun step _ next before ok => before.trans ?_)
-    (show BlockKeeps state (state, false).1 from BlockKeeps.refl state) folded
-  obtain ⟨middle, slashedAny⟩ := step
-  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-  exact run.result_of slashedAny (BlockKeeps.refl _) fun _ slashable slashed =>
-    blockKeeps_slashValidator (fun _ read _ => by
-      obtain rfl := Except.ok.inj (run.validatorOk.symm.trans read)
-      exact activationLe_of_slashable slashable) slashed
+  exact foldlM_slashIfSlashable_rel BlockKeeps BlockKeeps.refl .trans
+    (fun found slashable slashed => blockKeeps_slashValidator (fun _ read _ => by
+      obtain rfl := Except.ok.inj (found.symm.trans read)
+      exact activationLe_of_slashable slashable) slashed) folded
 
 theorem stepKeeps_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks state slashing = .ok after) :

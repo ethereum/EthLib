@@ -479,12 +479,8 @@ private theorem Lowers.attesterSlashing {count : Nat} {a b : BeaconState preset 
     {slashing : AttesterSlashing preset fork}
     (ok : processAttesterSlashing config checks a slashing = .ok b) : Lowers count a b := by
   have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
-  refine foldlM_ok_invariant (fun step : BeaconState preset fork × Bool => Lowers count a step.1)
-    (fun step _ _ before ok => ?_) (Lowers.refl count a) folded
-  obtain ⟨middle, slashedAny⟩ := step
-  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-  exact run.result_of slashedAny before fun _ slashable slashed =>
-    before.trans (Lowers.slash run.validatorOk slashable slashed)
+  exact foldlM_slashIfSlashable_rel (Lowers count) (Lowers.refl count) .trans
+    (fun found slashable slashed => Lowers.slash found slashable slashed) folded
 
 /-- The proposer slashings of a body, then attester slashings, keep the size of the registry.
 

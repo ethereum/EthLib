@@ -2632,13 +2632,10 @@ private theorem attesterSlashing_consolidationFrame {fork : Fork}
     (ok : processAttesterSlashing config checks s slashing = .ok t) :
     (departureQueues electra t).2.2 = (departureQueues electra s).2.2 := by
   have foldedOk := foldlM_slashIfSlashable_of_processAttesterSlashing ok
-  refine foldlM_ok_invariant
-    (fun pair => (departureQueues electra pair.1).2.2 = (departureQueues electra s).2.2)
-    ?_ rfl foldedOk
-  intro ⟨a, firstFlag⟩ index next kept stepped
-  obtain ⟨run, rfl⟩ := slashIfSlashable_steps stepped
-  exact run.result_of firstFlag kept fun _ _ slashed =>
-    (slashing_consolidationFrame electra slashed).trans kept
+  exact foldlM_slashIfSlashable_rel
+    (fun a b => (departureQueues electra b).2.2 = (departureQueues electra a).2.2)
+    (fun _ => rfl) (fun one two => two.trans one)
+    (fun _ _ slashed => slashing_consolidationFrame electra slashed) foldedOk
 
 /-- A withdrawal request keeps the consolidation queue, and may add a partial withdrawal. -/
 private theorem withdrawalRequest_consolidationFrame {fork : Fork}
@@ -3920,13 +3917,9 @@ private theorem CountCohortStep.attesterSlashing {f : Fork} {s t : BeaconState p
     (ok : processAttesterSlashing config checks s slashing = .ok t)
     (counted : activeCount s ≤ bound) : CountCohortStep config bound s t := by
   have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
-  refine (foldlM_ok_invariant (fun step => CountedStep config bound s step.1)
-    ?_ (.refl _ bound) folded).2 counted
-  intro step i next previous computed
-  obtain ⟨middle, slashedAny⟩ := step
-  obtain ⟨run, rfl⟩ := slashIfSlashable_steps computed
-  exact run.result_of slashedAny previous fun _ _ slashed =>
-    previous.trans ⟨activeStep_slashValidator slashed, .slash early bound slashed⟩
+  refine (foldlM_slashIfSlashable_rel (CountedStep config bound) (.refl · bound) .trans
+    (fun _ _ slashed => ⟨activeStep_slashValidator slashed, .slash early bound slashed⟩)
+    folded).2 counted
 
 private theorem CountCohortStep.blsChange {f : Fork} {s t : BeaconState preset f}
     (bound : Nat) {signed : SignedBLSToExecutionChange}

@@ -886,13 +886,8 @@ private theorem moves_attesterSlashing (rates : Rates preset config)
     (ok : processAttesterSlashing config checks a slashing = .ok b) :
     Moves config start ceiling 0 a b := by
   have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
-  refine foldlM_ok_invariant
-    (fun step : BeaconState preset fork × Bool => Moves config start ceiling 0 a step.1)
-    (fun step _ _ before ok => ?_) (Moves.refl a) folded
-  obtain ⟨middle, slashedAny⟩ := step
-  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-  exact run.result_of slashedAny before fun _ _ slashed =>
-    before.trans₀ (moves_slash rates slashed)
+  exact foldlM_slashIfSlashable_rel (Moves config start ceiling 0) Moves.refl .trans₀
+    (fun _ _ slashed => moves_slash rates slashed) folded
 
 /-- The requests of a block before Gloas spend the cost of its withdrawal requests.
 

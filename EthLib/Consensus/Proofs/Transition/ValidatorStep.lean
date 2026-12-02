@@ -3138,25 +3138,21 @@ private theorem CapStep.attesterSlashing_of {f : Fork} {s t : BeaconState preset
     CapStepR config s t ∧ (UnassignedEligibleBalance s → UnassignedEligibleBalance t) ∧
       (∀ c, PartialsAt c s → PartialsAt c t) ∧ R s t := by
   have folded := foldlM_slashIfSlashable_of_processAttesterSlashing ok
-  refine foldlM_ok_invariant (fun (step : BeaconState preset f × Bool) =>
-    CapStepR config s step.1 ∧
-    (UnassignedEligibleBalance s → UnassignedEligibleBalance step.1) ∧
-    (∀ c, PartialsAt c s → PartialsAt c step.1) ∧ R s step.1) ?_
-    ⟨CapStepR.refl s, id, fun _ => id, refl s⟩ folded
-  intro step i next previous ok
-  obtain ⟨middle, slashedAny⟩ := step
-  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-  have found := run.validatorOk
-  refine run.result_of slashedAny previous fun _ slashable slashed => ?_
+  refine foldlM_slashIfSlashable_rel (fun a b => CapStepR config a b ∧
+    (UnassignedEligibleBalance a → UnassignedEligibleBalance b) ∧
+    (∀ c, PartialsAt c a → PartialsAt c b) ∧ R a b)
+    (fun a => ⟨CapStepR.refl a, id, fun _ => id, refl a⟩)
+    (fun one two => ⟨one.1.trans two.1, two.2.1 ∘ one.2.1, fun c => two.2.2.1 c ∘ one.2.2.1 c,
+      trans one.2.2.2 two.2.2.2⟩) (fun {middle _ i _} found slashable slashed => ?_) folded
   have readSlashable : ∀ w, getValidator middle i = .ok w →
       isSlashableValidator w (getCurrentEpoch middle) = true := by
     intro w read
     obtain rfl := Except.ok.inj (found.symm.trans read)
     exact slashable
   obtain ⟨step, retained, partials, _⟩ := CapStep.slash readSlashable slashed
-  exact ⟨previous.1.trans step, (fun held => retained (previous.2.1 held)
+  exact ⟨step, (fun held => retained held
     ⟨_, getValidator_eq_ok_iff.mp found, assigned_of_slashable slashable⟩),
-    fun c => partials c ∘ previous.2.2.1 c, trans previous.2.2.2 (each readSlashable slashed)⟩
+    partials, each readSlashable slashed⟩
 
 private theorem CapStepR.attesterSlashing {f : Fork} {s t : BeaconState preset f}
     {slashing : AttesterSlashing preset f}

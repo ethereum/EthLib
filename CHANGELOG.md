@@ -1685,6 +1685,14 @@ Not yet released.
   `processBlsToExecutionChange_eq_result` (`Consensus/Proofs/Transition/Withdrawals.lean`) does this for a change of BLS credentials and `BlsToExecutionChangeRun`.
   `computeConsolidationEpochAndUpdateChurn_eq_result` (`Consensus/Proofs/Churn.lean`) does this for a consolidation and `ConsolidationChurnRun`.
   With the forward theorems, the results of these runs are exactly the results of the successful steps.
+
+- In Lean, `foldlM_slashIfSlashable_rel` (`Consensus/Proofs/Transition/Block.lean`) carries a relation across the steps of an attester slashing.
+  The relation must be reflexive and transitive.
+  Each slashing of a validator slashable in the current epoch must keep it, given the record of that validator.
+  14 proofs that folded the steps and split each step with `SlashIfSlashableRun.result_of` now cite it ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  Two are in `Consensus/Proofs/DirectSafety/DepartureQueue.lean`.
+  Six are in `ActiveKept.lean`, `BalanceDrift.lean`, `BalanceNotRaisedBlock.lean`, `BuilderDebtOperations.lean`, `EffectiveFall.lean` and `ValidatorStep.lean` of `Consensus/Proofs/Transition`.
+  Six are in `ExitsBlock.lean`, `RegistryLoadBlock.lean`, `ShapeBlock.lean`, `SlashedBlock.lean` and `SupplyBlock.lean` (two) of `Consensus/Proofs/Transition/Totality`.
   No existing statement changes.
 
 ### Changes that break callers
