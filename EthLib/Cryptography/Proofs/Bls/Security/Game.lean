@@ -49,7 +49,7 @@ structure State (F M : Type) where
   table : List (M × F)
   /-- The inputs of the signing requests, in order; empty for an oracle without signing. -/
   signed : List M
-  /-- The number of hash calls so far, repeated messages included. -/
+  /-- The number of hash calls so far, repeated inputs included. -/
   calls : ℕ
 
 /-- The empty state, at the start of the game. -/

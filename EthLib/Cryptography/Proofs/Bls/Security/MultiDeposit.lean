@@ -41,7 +41,7 @@ structure MultiState (n : ℕ) (F G₁ D M : Type) where
   msg : Security.MultiState n F M
   /-- The state of the deposit hash oracle, whose signing log stays empty.
 
-  Its count includes deposit signing calls and verification calls. -/
+  It counts every deposit hash call: the adversary's, deposit signing, and verification. -/
   dep : Security.State F (G₁ × D)
 
 /-- The empty state, at the start of the game. -/

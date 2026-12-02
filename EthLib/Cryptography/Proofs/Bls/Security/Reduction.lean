@@ -15,7 +15,7 @@ So a forger that wins with probability `ε` gives a solver that wins with at lea
 
 The source's theorem has the factor `e * (qS + 1)` instead, for `qS` signing requests.
 
-It also describes one hash call, or a list of them, on any part of a larger state.
+The module also describes one hash call, or a list of them, on any part of a larger state.
 -/
 
 @[expose] public section

@@ -57,7 +57,7 @@ structure State (F G₁ M : Type) where
   msg : Security.State F M
   /-- The state of the key hash oracle, whose signing log stays empty.
 
-  Its count includes the honest proof's hash and each key's hash at verification. -/
+  It counts every key hash call: the adversary's, the honest proof's, and one per verified key. -/
   key : Security.State F G₁
 
 /-- The empty state, at the start of the game. -/
