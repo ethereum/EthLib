@@ -3482,6 +3482,8 @@ touched pectra EthLib.Consensus.ExecutionRequests.empty
 touched fusaka EthLib.Consensus.ExecutionRequests.empty
 touched glamsterdam EthLib.Consensus.ExecutionRequests.empty
 touched hegota EthLib.Consensus.ExecutionRequests.empty
+touched glamsterdam EthLib.Consensus.ExecutionRequests.exitsBuilder
+touched hegota EthLib.Consensus.ExecutionRequests.exitsBuilder
 touched glamsterdam EthLib.Consensus.ExecutionRequests.isEmpty
 touched hegota EthLib.Consensus.ExecutionRequests.isEmpty
 touched phase0 EthLib.Consensus.ExecutionRequests.names

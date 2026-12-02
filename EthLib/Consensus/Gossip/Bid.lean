@@ -116,6 +116,13 @@ def getBuilderBidLimit (state : BeaconState preset fork) (gloas : .glamsterdam �
 def Seen.executionPayloadGasLimitFor (seen : Seen) (blockHash : Hash32) : Option UInt64 :=
   seen.executionPayloadGasLimits.lookup blockHash
 
+/-- From Gloas: whether execution requests ask a builder to exit, from its own address. -/
+def ExecutionRequests.exitsBuilder (requests : ExecutionRequests preset fork)
+    (gloas : .glamsterdam ≤ fork) (builder : Builder) : Bool :=
+  -- An exit request names the key of the builder and comes from its address.
+  (requests.builderExits gloas).data.toList.any fun request =>
+    request.pubkey == builder.pubkey && request.sourceAddress == builder.executionAddress
+
 /-- Whether the payload of the parent of a bid asks to exit its builder.
 
 A missing envelope is an error. -/
@@ -127,9 +134,8 @@ def builderMayExit (store : Store preset fork) (gloas : .glamsterdam ≤ fork)
   -- The payload is the envelope that the store keeps for the parent block.
   let some envelope := (store.payloads gloas)[bid.parentBlockRoot]?
     | throw (.payloadNotVerified bid.parentBlockRoot)
-  -- An exit request of that envelope names the key of the builder and comes from its address.
-  return (envelope.executionRequests.builderExits gloas).data.toList.any fun request =>
-    request.pubkey == builder.pubkey && request.sourceAddress == builder.executionAddress
+  -- The requests of that envelope ask the builder to exit.
+  return envelope.executionRequests.exitsBuilder gloas builder
 
 /-- From Heze: whether the bits of a bid cover the timely inclusion lists that the node holds.
 

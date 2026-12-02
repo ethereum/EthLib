@@ -2,6 +2,7 @@
 
 import hashlib
 import struct
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -9,7 +10,7 @@ import pytest
 from py_ecc.bls import G2ProofOfPossession
 
 from ethlib import consensus
-from ethlib.errors import TransitionError
+from ethlib.errors import ForkChoiceError
 from ethlib.networking import snappy
 from raising import raises
 
@@ -20,6 +21,11 @@ STATE = (
     Path(__file__).resolve().parents[4]
     / "tests/consensus/operations/minimal/gloas/operations/builder_exit_request/pyspec_tests"
     / "process_builder_exit_request__success"
+)
+# The anchor block of a fork choice case, whose body the anchor of the store takes.
+ANCHOR_CASE = (
+    Path(__file__).resolve().parents[4]
+    / "tests/consensus/fork_choice/minimal/gloas/fork_choice/ex_ante/pyspec_tests/ex_ante_vanilla"
 )
 FORK = "glamsterdam"
 # A key that no validator of the consensus tests has: their secret keys are their index plus one.
@@ -36,6 +42,8 @@ FEE_RECIPIENT = bytes(19) + b"\x01"
 ROOT_AT, SLOT_AT, VERSION_AT, HEADER_AT = 8, 40, 52, 64
 # The latest block header: slot, proposer, parent root, state root and body root.
 HEADER_SIZE = 112
+# A block holds its slot, proposer, parent root and state root, then the offset of its body.
+BODY_AT = 84
 # The RANDAO mixes follow the block and state roots and the Eth1 data.
 # The deposit index and four offsets also come before them.
 RANDAO_AT = 4368
@@ -59,6 +67,8 @@ CURRENT_MIX = b"\x11" * 32
 ONE_BLOB = {"BLOB_SCHEDULE": [], "MAX_BLOBS_PER_BLOCK_ELECTRA": 1}
 # A commitment: the compressed point at infinity.
 COMMITMENT = b"\xc0" + bytes(47)
+# Execution requests with no request: the offsets of their five lists, each past the offsets.
+NO_REQUESTS = struct.pack("<5I", *[20] * 5)
 
 
 def _sha(data: bytes) -> bytes:
@@ -104,15 +114,59 @@ def _parent_root(state: bytes) -> bytes:
     return root
 
 
+@cache
+def _case() -> tuple[bytes, bytes, bytes]:
+    """The anchor state and block of the proposer's store, then the state of the proposal."""
+    state = _state()
+    block = snappy.decompress((ANCHOR_CASE / "anchor_block.ssz_snappy").read_bytes())
+    body = block[BODY_AT:]
+    body_root, _ = consensus.ssz_static("minimal", FORK, "BeaconBlockBody", body)
+    # The anchor block sits at slot 0, at or before the dependent slot of every epoch.
+    # It keeps the proposer and parent root of the latest header of the state.
+    keys = state[HEADER_AT + 8 : HEADER_AT + 48]
+    header = bytes(8) + keys + bytes(32) + body_root
+    anchor_state = state[:HEADER_AT] + header + state[HEADER_AT + HEADER_SIZE :]
+    state_root, _ = consensus.ssz_static("minimal", FORK, "BeaconState", anchor_state)
+    anchor_block = bytes(8) + keys + state_root + struct.pack("<I", BODY_AT) + body
+    # The state of the proposal has the anchor block as its latest header, with its state root.
+    at = HEADER_AT + 48
+    proposal = anchor_state[:at] + state_root + anchor_state[at + 32 :]
+    root, again = consensus.ssz_static("minimal", FORK, "BeaconBlock", anchor_block)
+    assert again == anchor_block
+    assert root == _parent_root(proposal)
+    return anchor_state, anchor_block, proposal
+
+
+def _anchor_root() -> bytes:
+    """The root of the anchor block, the dependent root of the slot of every proposal state."""
+    return _parent_root(_case()[2])
+
+
 def _empty_parent_hash(state: bytes) -> bytes:
     """The latest block hash of a state: the parent without its payload."""
     return state[LATEST_BLOCK_HASH_AT : LATEST_BLOCK_HASH_AT + 32]
 
 
-def _preferences(validator_index: int = 0) -> bytes:
+def _preferences(slot: int, validator_index: int = 0, dependent_root: bytes | None = None) -> bytes:
     """Proposer preferences: dependent root, slot, validator, fee recipient and gas target."""
-    fields = struct.pack("<QQ", 0, validator_index)
-    return bytes(32) + fields + FEE_RECIPIENT + struct.pack("<Q", TARGET_GAS_LIMIT)
+    root = _anchor_root() if dependent_root is None else dependent_root
+    fields = struct.pack("<QQ", slot, validator_index)
+    return root + fields + FEE_RECIPIENT + struct.pack("<Q", TARGET_GAS_LIMIT)
+
+
+def _requests(*exits: bytes) -> bytes:
+    """Execution requests with only the given exits of builders."""
+    requests = NO_REQUESTS + b"".join(exits)
+    _, again = consensus.ssz_static("minimal", FORK, "ExecutionRequests", requests)
+    assert again == requests
+    return requests
+
+
+def _builder_exit(source_address: bytes | None = None) -> bytes:
+    """The exit of the builder of the test key, from its own address unless one is given."""
+    request = snappy.decompress((STATE / "builder_exit_request.ssz_snappy").read_bytes())
+    address = request[:20] if source_address is None else source_address
+    return address + PUBKEY
 
 
 def _signed_bid(
@@ -152,10 +206,31 @@ def _signed_bid(
     return struct.pack("<I", 4 + 96) + signature + message
 
 
-def _validate(state: bytes, signed: bytes, config: dict[str, Any] | None = None) -> str | None:
+def _validate(
+    state: bytes,
+    signed: bytes,
+    config: dict[str, Any] | None = None,
+    *,
+    parent_hash: bytes | None = None,
+    preferences: list[bytes] | None = None,
+    requests: bytes = NO_REQUESTS,
+) -> str | None:
     """The rule that refuses a bid on the state, or None when the proposer accepts it."""
+    # The proposer requested the parent without its payload, unless a parent hash is given.
+    anchor_state, anchor_block, _ = _case()
     return consensus.validate_bid(
-        "minimal", FORK, state, _preferences(), PARENT_GAS_LIMIT, signed, FEE_RECIPIENT, config
+        "minimal",
+        FORK,
+        anchor_state,
+        anchor_block,
+        [],
+        state,
+        _empty_parent_hash(state) if parent_hash is None else parent_hash,
+        [_preferences(_slot(state))] if preferences is None else preferences,
+        PARENT_GAS_LIMIT,
+        requests,
+        signed,
+        config,
     )
 
 
@@ -167,11 +242,17 @@ def _proposer(state: bytes) -> int:
     return index
 
 
+def _proposal() -> bytes:
+    """The state of a proposal, on the anchor of the proposer's store."""
+    return _case()[2]
+
+
 @pytest.mark.parametrize("parent_hash", [None, FULL_PARENT_HASH], ids=["empty", "full"])
 def test_validate_bid(parent_hash: bytes | None):
-    # A bid may build on the parent without its payload, or with it.
-    state = _state()
-    assert _validate(state, _signed_bid(state, parent_hash=parent_hash)) is None
+    # The proposer may request the parent without its payload, or with it.
+    state = _proposal()
+    signed = _signed_bid(state, parent_hash=parent_hash)
+    assert _validate(state, signed, parent_hash=parent_hash) is None
 
 
 def _previous_mix(state: bytes) -> bytes:
@@ -185,9 +266,8 @@ def _previous_mix(state: bytes) -> bytes:
     [
         ({"later_slots": 1}, "wrong_slot"),
         ({"fee_recipient": bytes(20)}, "wrong_fee_recipient"),
+        ({"parent_hash": FULL_PARENT_HASH}, "wrong_parent_hash"),
         ({"parent_hash": b"\xcc" * 32}, "wrong_parent_hash"),
-        ({"parent_hash": FULL_PARENT_HASH, "block_hash": FULL_PARENT_HASH}, "repeats_parent_hash"),
-        ({"parent_root": b"\xcc" * 32}, "wrong_parent_root"),
         ({"prev_randao": b"\xcc" * 32}, "wrong_prev_randao"),
         ({"gas_limit": PARENT_GAS_LIMIT}, "incompatible_gas_limit"),
         ({"gas_limit": TARGET_GAS_LIMIT}, "incompatible_gas_limit"),
@@ -197,28 +277,100 @@ def _previous_mix(state: bytes) -> bytes:
     ids=lambda value: value if isinstance(value, str) else repr(value),
 )
 def test_validate_bid_refused(change: dict[str, Any], expected: str):
-    state = _state()
+    state = _proposal()
     assert _validate(state, _signed_bid(state, **change)) == expected
 
 
-def test_validate_bid_repeating_the_empty_parent_hash():
-    # The rule holds for the parent without its payload too.
-    state = _state()
-    parent_hash = _empty_parent_hash(state)
-    signed = _signed_bid(state, block_hash=parent_hash)
-    assert _validate(state, signed) == "repeats_parent_hash"
+@pytest.mark.parametrize("parent_hash", [None, FULL_PARENT_HASH], ids=["empty", "full"])
+def test_validate_bid_repeating_the_parent_hash(parent_hash: bytes | None):
+    # The rule holds for the parent with or without its payload.
+    state = _proposal()
+    requested = _empty_parent_hash(state) if parent_hash is None else parent_hash
+    signed = _signed_bid(state, parent_hash=requested, block_hash=requested)
+    assert _validate(state, signed, parent_hash=requested) == "repeats_parent_hash"
 
 
 def test_validate_bid_mix_of_the_previous_epoch():
-    state = _state()
+    state = _proposal()
     signed = _signed_bid(state, prev_randao=_previous_mix(state))
     assert _validate(state, signed) == "wrong_prev_randao"
 
 
 def test_validate_bid_of_positive_value():
     # The builder of the pinned state holds more than the minimum deposit and one Gwei.
-    state = _state()
+    state = _proposal()
     assert _validate(state, _signed_bid(state, value=1)) is None
+
+
+def _unknown_preferences() -> list[tuple[str, list[bytes]]]:
+    """Preferences that miss the slot of the proposal or the dependent root of the anchor."""
+    slot = _slot(_proposal())
+    return [
+        ("none", []),
+        ("other_slot", [_preferences(slot + 1)]),
+        ("other_root", [_preferences(slot, dependent_root=b"\xcc" * 32)]),
+    ]
+
+
+@pytest.mark.parametrize("which", ["none", "other_slot", "other_root"])
+def test_validate_bid_without_preferences(which: str):
+    # The proposer reads its preferences by the slot of the bid and the dependent root.
+    state = _proposal()
+    preferences = dict(_unknown_preferences())[which]
+    signed = _signed_bid(state)
+    assert _validate(state, signed, preferences=preferences) == "unknown_preferences"
+
+
+def test_validate_bid_finds_preferences_among_others():
+    state = _proposal()
+    slot = _slot(state)
+    known = [_preferences(slot + 1), _preferences(slot, dependent_root=b"\xcc" * 32)]
+    signed = _signed_bid(state)
+    assert _validate(state, signed, preferences=[*known, _preferences(slot)]) is None
+
+
+def test_validate_bid_on_an_unknown_parent_block():
+    # The dependent root needs the parent block of the bid in the store.
+    state = _proposal()
+    signed = _signed_bid(state, parent_root=b"\xcc" * 32)
+    message = "no known block has root 0x" + "cc" * 32
+    with raises(ForkChoiceError, message) as info:
+        _validate(state, signed)
+    assert info.value.code == 2
+
+
+def test_validate_bid_on_a_known_block_that_is_not_the_parent():
+    # The store knows the anchor, but the latest header of the state is another block.
+    state = _proposal()
+    other = state[:HEADER_AT] + struct.pack("<Q", 1) + state[HEADER_AT + 8 :]
+    signed = _signed_bid(other, parent_root=_anchor_root())
+    assert _validate(other, signed) == "wrong_parent_root"
+
+
+@pytest.mark.parametrize(
+    ("requests", "parent_hash", "expected"),
+    [
+        (lambda: _requests(_builder_exit()), FULL_PARENT_HASH, "parent_exits_builder"),
+        # The requests of the parent count only when the bid builds on its payload.
+        (lambda: _requests(_builder_exit()), None, None),
+        # An exit from another address does not exit the builder.
+        (lambda: _requests(_builder_exit(bytes(20))), FULL_PARENT_HASH, None),
+        (
+            lambda: _requests(_builder_exit(bytes(20)), _builder_exit()),
+            FULL_PARENT_HASH,
+            "parent_exits_builder",
+        ),
+        (lambda: NO_REQUESTS, FULL_PARENT_HASH, None),
+    ],
+    ids=["exit", "empty_parent", "other_address", "second_exit", "no_exit"],
+)
+def test_validate_bid_parent_exits_builder(
+    requests: Any, parent_hash: bytes | None, expected: str | None
+):
+    state = _proposal()
+    signed = _signed_bid(state, parent_hash=parent_hash)
+    found = _validate(state, signed, parent_hash=parent_hash, requests=requests())
+    assert found == expected
 
 
 def _exiting_builder(state: bytes) -> bytes:
@@ -228,7 +380,7 @@ def _exiting_builder(state: bytes) -> bytes:
 
 
 def test_validate_bid_of_an_inactive_builder():
-    state = _exiting_builder(_state())
+    state = _exiting_builder(_proposal())
     assert _validate(state, _signed_bid(state)) == "inactive_builder"
 
 
@@ -240,13 +392,13 @@ def _other_version(state: bytes) -> bytes:
 
 
 def test_validate_bid_of_a_builder_that_is_not_a_payload_builder():
-    state = _other_version(_state())
+    state = _other_version(_proposal())
     assert _validate(state, _signed_bid(state)) == "not_payload_builder"
 
 
 def test_validate_bid_blob_limit():
     # The limit is that of the blob schedule at the current epoch of the state.
-    state = _state()
+    state = _proposal()
     assert _validate(state, _signed_bid(state, commitments=1), ONE_BLOB) is None
     signed = _signed_bid(state, commitments=2)
     assert _validate(state, signed, ONE_BLOB) == "too_many_blob_commitments"
@@ -256,7 +408,7 @@ def test_validate_bid_blob_limit():
 
 def test_validate_bid_blob_limit_of_the_current_epoch():
     # Only a schedule entry that starts at or before the current epoch sets the limit.
-    state = _state()
+    state = _proposal()
     epoch = _slot(state) // SLOTS_PER_EPOCH
     signed = _signed_bid(state, commitments=2)
     started = {"EPOCH": epoch, "MAX_BLOBS_PER_BLOCK": 1}
@@ -274,15 +426,13 @@ def test_validate_bid_blob_limit_of_the_current_epoch():
         ("inactive", "other_version", "inactive_builder"),
         ("other_version", {"commitments": 2}, "not_payload_builder"),
         ({"commitments": 2}, {"later_slots": 1}, "too_many_blob_commitments"),
-        ({"later_slots": 1}, {"fee_recipient": bytes(20)}, "wrong_slot"),
+        ({"later_slots": 1}, "unknown_preferences", "wrong_slot"),
+        ("unknown_preferences", {"fee_recipient": bytes(20)}, "unknown_preferences"),
         ({"fee_recipient": bytes(20)}, {"parent_hash": b"\xcc" * 32}, "wrong_fee_recipient"),
         ({"parent_hash": b"\xcc" * 32}, {"block_hash": b"\xcc" * 32}, "wrong_parent_hash"),
-        (
-            {"parent_hash": FULL_PARENT_HASH, "block_hash": FULL_PARENT_HASH},
-            {"parent_root": b"\xcc" * 32},
-            "repeats_parent_hash",
-        ),
-        ({"parent_root": b"\xcc" * 32}, {"prev_randao": b"\xcc" * 32}, "wrong_parent_root"),
+        ("repeats_parent_hash", "wrong_parent_root", "repeats_parent_hash"),
+        ("wrong_parent_root", "parent_exits_builder", "wrong_parent_root"),
+        ("parent_exits_builder", {"prev_randao": b"\xcc" * 32}, "parent_exits_builder"),
         ({"prev_randao": b"\xcc" * 32}, {"gas_limit": PARENT_GAS_LIMIT}, "wrong_prev_randao"),
         ({"gas_limit": PARENT_GAS_LIMIT}, {"value": 2**63}, "incompatible_gas_limit"),
         ({"value": 2**63}, {"key": SECRET_KEY + 1}, "cannot_cover_bid"),
@@ -291,106 +441,147 @@ def test_validate_bid_blob_limit_of_the_current_epoch():
 )
 def test_validate_bid_rules_in_order(first: Any, second: Any, expected: str):
     # When two neighbouring rules fail, the earlier one names the refusal.
-    state = _state()
-    if first == "inactive":
-        state, first = _exiting_builder(state), {}
-    if "other_version" in (first, second):
-        state = _other_version(state)
-        first, second = (
-            {} if first == "other_version" else first,
-            {} if second == "other_version" else second,
-        )
-    assert _validate(state, _signed_bid(state, **first, **second), ONE_BLOB) == expected
+    state = _proposal()
+    change: dict[str, Any] = {}
+    options: dict[str, Any] = {}
+    for rule in (first, second):
+        if isinstance(rule, dict):
+            change |= rule
+        elif rule == "inactive":
+            state = _exiting_builder(state)
+        elif rule == "other_version":
+            state = _other_version(state)
+        elif rule == "unknown_preferences":
+            options["preferences"] = []
+        elif rule == "repeats_parent_hash":
+            change["block_hash"] = _empty_parent_hash(state)
+        elif rule == "wrong_parent_root":
+            # The header of the state is another block, so the anchor is not its parent.
+            state = state[:HEADER_AT] + struct.pack("<Q", 1) + state[HEADER_AT + 8 :]
+            change["parent_root"] = _anchor_root()
+        elif rule == "parent_exits_builder":
+            change["parent_hash"] = FULL_PARENT_HASH
+            options |= {"parent_hash": FULL_PARENT_HASH, "requests": _requests(_builder_exit())}
+    assert _validate(state, _signed_bid(state, **change), ONE_BLOB, **options) == expected
 
 
 def test_validate_bid_of_a_self_built_payload():
     # No builder sits at the index of a self-built payload, so the bid cannot be read.
-    state = _state()
+    state = _proposal()
     signed = _signed_bid(state, builder_index=SELF_BUILD)
     message = (
-        "EthLib.Consensus.TransitionError.accessor "
-        f"(EthLib.Consensus.AccessorError.builderIndexOutOfRange {SELF_BUILD})"
+        "a state accessor fails: "
+        f"EthLib.Consensus.AccessorError.builderIndexOutOfRange {SELF_BUILD}"
     )
-    with raises(TransitionError, message) as info:
+    with raises(ForkChoiceError, message) as info:
         _validate(state, signed)
-    assert info.value.code == 1
+    assert info.value.code == 9
 
 
 @pytest.mark.parametrize(
-    ("preferences", "signed", "message"),
+    ("preferences", "requests", "signed", "message"),
     [
-        (b"", None, "preferences rejected: EthLib.Serialization.Ssz.Err.scope 76 0"),
-        (None, b"", "bid rejected: EthLib.Serialization.Ssz.Err.scopeTooSmall 100 0"),
+        (b"", None, None, "preferences rejected: EthLib.Serialization.Ssz.Err.scope 76 0"),
+        (None, b"", None, "requests rejected: EthLib.Serialization.Ssz.Err.scopeTooSmall 20 0"),
+        (None, None, b"", "bid rejected: EthLib.Serialization.Ssz.Err.scopeTooSmall 100 0"),
     ],
-    ids=["preferences", "bid"],
+    ids=["preferences", "requests", "bid"],
 )
 def test_validate_bid_input_that_does_not_decode(
-    preferences: bytes | None, signed: bytes | None, message: str
+    preferences: bytes | None, requests: bytes | None, signed: bytes | None, message: str
 ):
-    state = _state()
-    preferences = _preferences() if preferences is None else preferences
-    signed = _signed_bid(state) if signed is None else signed
-    with raises(TransitionError, message) as info:
-        consensus.validate_bid(
-            "minimal", FORK, state, preferences, PARENT_GAS_LIMIT, signed, FEE_RECIPIENT
+    state = _proposal()
+    with raises(ForkChoiceError, message) as info:
+        _validate(
+            state,
+            _signed_bid(state) if signed is None else signed,
+            preferences=None if preferences is None else [preferences],
+            requests=NO_REQUESTS if requests is None else requests,
         )
     assert info.value.code == 0
 
 
+def _eligible(state: bytes, preferences: list[bytes], **request: Any) -> bool:
+    """Whether a builder with the proposer's store serves a request on the state."""
+    anchor_state, anchor_block, _ = _case()
+    return consensus.is_eligible_for_bid_gloas(
+        "minimal", FORK, anchor_state, anchor_block, [], state, preferences, **request
+    )
+
+
 def test_is_eligible_for_bid_gloas():
-    state = _state()
+    state = _proposal()
     proposer = _proposer(state)
     # The secret key of a validator of the consensus tests is its index plus one.
     pubkey = G2ProofOfPossession.SkToPk(proposer + 1)
     slot, parent_root = _slot(state), _parent_root(state)
-    received = [_preferences(proposer)]
 
-    def eligible(on: bytes = state, **change: Any) -> bool:
-        args: dict[str, Any] = {
-            "preferences": received,
+    def eligible(on: bytes = state, preferences: list[bytes] | None = None, **change: Any) -> bool:
+        request: dict[str, Any] = {
             "slot": slot,
             "parent_hash": _empty_parent_hash(state),
             "parent_root": parent_root,
             "pubkey": pubkey,
         }
-        return consensus.is_eligible_for_bid_gloas("minimal", FORK, on, **(args | change))
+        known = [_preferences(slot, proposer)] if preferences is None else preferences
+        return _eligible(on, known, **(request | change))
 
     assert eligible()
     assert eligible(parent_hash=FULL_PARENT_HASH)
     assert not eligible(slot=slot + 1)
     assert not eligible(pubkey=G2ProofOfPossession.SkToPk(proposer + 2))
-    assert not eligible(preferences=[_preferences(proposer + 1)])
+    for _, preferences in _unknown_preferences():
+        assert not eligible(preferences=preferences)
     assert not eligible(parent_hash=b"\xcc" * 32)
-    assert not eligible(parent_root=b"\xcc" * 32)
+    # The anchor is known to the store, but it is not the latest header of the state.
+    other = state[:HEADER_AT] + struct.pack("<Q", 1) + state[HEADER_AT + 8 :]
+    assert not eligible(other)
     # The proposer exits at the current epoch, so it is no longer active.
     at = state.rindex(pubkey) + EXIT_AFTER_KEY
     epoch = struct.pack("<Q", slot // SLOTS_PER_EPOCH)
     assert not eligible(state[:at] + epoch + state[at + 8 :])
 
 
+def test_is_eligible_for_bid_gloas_on_an_unknown_parent_block():
+    state = _proposal()
+    proposer = _proposer(state)
+    request = {
+        "slot": _slot(state),
+        "parent_hash": _empty_parent_hash(state),
+        "parent_root": b"\xcc" * 32,
+        "pubkey": G2ProofOfPossession.SkToPk(proposer + 1),
+    }
+    message = "no known block has root 0x" + "cc" * 32
+    with raises(ForkChoiceError, message) as info:
+        _eligible(state, [_preferences(_slot(state), proposer)], **request)
+    assert info.value.code == 2
+
+
 def test_is_eligible_for_bid_gloas_with_a_proposer_past_the_registry():
     # The lookahead names a proposer past the last validator, so its key cannot be read.
-    document = consensus.api_json("minimal", FORK, "BeaconState", _state())
+    document = consensus.api_json("minimal", FORK, "BeaconState", _proposal())
     document["proposer_lookahead"] = ["1000000"] * len(document["proposer_lookahead"])
     state = consensus.api_ssz("minimal", FORK, "BeaconState", document)
-    message = (
-        "EthLib.Consensus.TransitionError.accessor "
-        "(EthLib.Consensus.AccessorError.indexOutOfRange 1000000)"
-    )
-    with raises(TransitionError, message) as info:
-        consensus.is_eligible_for_bid_gloas(
-            "minimal", FORK, state, [], _slot(state), bytes(32), bytes(32), PUBKEY
+    message = "a state accessor fails: EthLib.Consensus.AccessorError.indexOutOfRange 1000000"
+    with raises(ForkChoiceError, message) as info:
+        _eligible(
+            state,
+            [],
+            slot=_slot(state),
+            parent_hash=bytes(32),
+            parent_root=bytes(32),
+            pubkey=PUBKEY,
         )
-    assert info.value.code == 1
+    assert info.value.code == 9
 
 
 @pytest.mark.parametrize("fork", ["fusaka", "bellatrix"])
 def test_no_gloas_bids_before_gloas(fork: str):
-    with raises(TransitionError, f"no Gloas bids at {fork}") as info:
-        consensus.validate_bid("minimal", fork, b"", b"", 0, b"", bytes(20))
+    with raises(ForkChoiceError, f"no Gloas bids at {fork}") as info:
+        consensus.validate_bid("minimal", fork, b"", b"", [], b"", bytes(32), [], 0, b"", b"")
     assert info.value.code == 0
-    with raises(TransitionError, f"no Gloas bids at {fork}") as info:
+    with raises(ForkChoiceError, f"no Gloas bids at {fork}") as info:
         consensus.is_eligible_for_bid_gloas(
-            "minimal", fork, b"", [], 0, bytes(32), bytes(32), bytes(48)
+            "minimal", fork, b"", b"", [], b"", [], 0, bytes(32), bytes(32), bytes(48)
         )
     assert info.value.code == 0

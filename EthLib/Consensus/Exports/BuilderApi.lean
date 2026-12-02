@@ -8,6 +8,7 @@ public import EthLib.Consensus.BuilderApi.GloasBid
 public import EthLib.Consensus.BuilderApi.Registration
 public import EthLib.Consensus.BuilderApi.RequestAuth
 public import EthLib.Consensus.BuilderApi.Submit
+public import EthLib.Consensus.Exports.BeaconApiIdentifiers
 public import EthLib.Consensus.Exports.Parameters
 public import EthLib.Consensus.Exports.Ssz
 public import EthLib.Consensus.Exports.Transition
@@ -277,28 +278,36 @@ Then come the state of the proposal, the signed bid and the fee recipient that w
 def processBidExport (args : PyValue) : Result PyValue :=
   pyExport processBidOf args
 
-/-- From Gloas: whether a builder serves a request for a bid, on its state at the slot.
+/-- The proposer preferences that a node knows, by proposal slot and dependent root.
 
-The preferences are those received on gossip, found by the index of their validator. -/
+The first of the given preferences with that slot and root is the one found. -/
+def preferencesByKey (known : List ProposerPreferences) (key : Slot × Root) :
+    Option ProposerPreferences :=
+  known.find? fun preferences => (preferences.proposalSlot, preferences.dependentRoot) == key
+
+/-- From Gloas: whether a builder serves a request for a bid, on its store and on its state. -/
 def isEligibleForBidGloasOf
-    (args : String × String × ByteArray × List ByteArray × UInt64 × Hash32 × Root ×
-      Cryptography.Bls.BLSPubkey) : Result Bool := do
-  let (name, fork, state, received, slot, parentHash, parentRoot, pubkey) := args
-  let preset ← presetOf name
-  let fork ← forkOf fork.toUTF8
+    (args : StoreCaseArgs (ByteArray × List ByteArray × UInt64 × Hash32 × Root ×
+      Cryptography.Bls.BLSPubkey)) : Result Bool := do
+  let (name, fork, anchorState, anchorBlock, steps, verify, state, received, slot, parentHash,
+    parentRoot, pubkey) := args
+  let fork' ← forkOf fork.toUTF8
+  unless .glamsterdam ≤ fork' do rejectArgument none s!"no Gloas bids at {fork'.name}"
+  let ⟨preset, fork, _, store⟩ ← storeOfCase (name, fork, anchorState, anchorBlock, steps, verify)
   if gloas : .glamsterdam ≤ fork then
     let state ← decodeRejected (BeaconState preset fork) "state" state
     let received ← received.mapM (decodeRejected ProposerPreferences "preferences")
-    let preferences (index : ValidatorIndex) := received.find? (·.validatorIndex = index)
-    toResult none (BuilderApi.isEligibleForBidGloas state gloas preferences slot parentHash
-      parentRoot pubkey)
+    toResult none (BuilderApi.isEligibleForBidGloas store state gloas (preferencesByKey received)
+      slot parentHash parentRoot pubkey)
   else rejectArgument none s!"no Gloas bids at {fork.name}"
 
 /-- From Gloas: whether a builder serves a request for a bid.
 
-The arguments are the name of the preset, the fork, the state and the preferences received.
+The arguments start with a fork choice case, whose steps build the builder's store.
 
-Then come the slot, the parent hash, the parent root and the key of the request.
+Then come the state, the preferences that the builder knows, and the slot of the request.
+
+Then come the parent hash, the parent root and the key of the request.
 
 Bytes that do not decode have code 0, and a value that cannot be read keeps its own code. -/
 @[export eth_consensus_is_eligible_for_bid_gloas]
@@ -311,46 +320,51 @@ def ValidateBidError.reason : BuilderApi.ValidateBidError → String
   | .notPayloadBuilder .. => "not_payload_builder"
   | .tooManyBlobCommitments .. => "too_many_blob_commitments"
   | .wrongSlot .. => "wrong_slot"
+  | .unknownPreferences .. => "unknown_preferences"
   | .wrongFeeRecipient .. => "wrong_fee_recipient"
   | .wrongParentHash .. => "wrong_parent_hash"
   | .repeatsParentHash _ => "repeats_parent_hash"
   | .wrongParentRoot .. => "wrong_parent_root"
+  | .parentExitsBuilder _ => "parent_exits_builder"
   | .wrongPrevRandao .. => "wrong_prev_randao"
   | .incompatibleGasLimit .. => "incompatible_gas_limit"
   | .cannotCoverBid .. => "cannot_cover_bid"
+  | .badSignature _ => "bad_signature"
   | .fault _ => "fault"
 
 /-- From Gloas: None when a proposer accepts a fetched bid, or the rule that refuses it. -/
 def validateBidOf
-    (args : String × String × Option PyValue × ByteArray × ByteArray × UInt64 × ByteArray ×
-      ExecutionAddress) : Result (Option String) := do
-  let (name, fork, replacements, state, preferences, parentGasLimit, data, feeRecipient) := args
-  let preset ← presetOf name
-  let fork ← forkOf fork.toUTF8
+    (args : StoreCaseArgs (Option PyValue × ByteArray × Hash32 × List ByteArray × UInt64 ×
+      ByteArray × ByteArray)) : Result (Option String) := do
+  let (name, fork, anchorState, anchorBlock, steps, verify, replacements, state, parentHash,
+    received, parentGasLimit, parentRequests, data) := args
+  let fork' ← forkOf fork.toUTF8
+  unless .glamsterdam ≤ fork' do rejectArgument none s!"no Gloas bids at {fork'.name}"
+  let ⟨preset, fork, config, store⟩ ←
+    storeOfCaseWith (name, fork, anchorState, anchorBlock, steps, verify) replacements
   if gloas : .glamsterdam ≤ fork then
-    let config ← configWithValue name replacements
     let state ← decodeRejected (BeaconState preset fork) "state" state
-    let preferences ← decodeRejected ProposerPreferences "preferences" preferences
+    let received ← received.mapM (decodeRejected ProposerPreferences "preferences")
+    let parentRequests ← decodeRejected (ExecutionRequests preset fork) "requests" parentRequests
     let signed ← decodeRejected (SignedExecutionPayloadBid preset fork) "bid" data
-    match BuilderApi.validateBid config .bls state gloas preferences parentGasLimit signed
-        feeRecipient with
-    | .ok true => return none
-    | .ok false => return some "bad_signature"
+    match BuilderApi.validateBid config .bls store state gloas parentHash
+        (preferencesByKey received) parentGasLimit parentRequests signed with
+    | .ok () => return none
     | .error (.fault e) => toResult none (.error e)
     | .error e => return some (ValidateBidError.reason e)
   else rejectArgument none s!"no Gloas bids at {fork.name}"
 
 /-- From Gloas: None when a proposer accepts a fetched bid, or the name of the rule that refuses it.
 
-The arguments are the name of the preset and of the configuration, the fork and replacements.
+The arguments start with a fork choice case, whose steps build the proposer's store.
 
-Then come the state, the proposer's preferences and the gas limit of the parent payload.
+Then come replacements of the configuration of the preset, the state and the requested parent hash.
 
-Then come the signed bid and the proposer's fee recipient.
+Then come the preferences that the proposer knows, and the gas limit and requests of the parent.
 
-A signature that does not verify is named, bytes that do not decode have code 0.
+The signed bid comes last.
 
-A value that cannot be read keeps its own code. -/
+Bytes that do not decode have code 0, and a value that cannot be read keeps its own code. -/
 @[export eth_consensus_validate_bid]
 def validateBidExport (args : PyValue) : Result PyValue :=
   pyExport validateBidOf args
@@ -462,9 +476,9 @@ From Deneb to Fulu, it carries the payload with its blobs bundle.
 
 At Gloas, the response to a request for a [bid] carries a signed bid of the execution payload.
 
-[header]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/apis/builder/header.yaml
-[blinded block]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/apis/builder/blinded_blocks.yaml
-[bid]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/apis/builder/execution_payload_bid.yaml
+[header]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/apis/builder/header.yaml
+[blinded block]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/apis/builder/blinded_blocks.yaml
+[bid]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/apis/builder/execution_payload_bid.yaml
 -/
 def isVersionedBody (fork : Fork) : String → Bool
   | "SignedBuilderBid" => .bellatrix ≤ fork && fork < .glamsterdam

@@ -1265,7 +1265,7 @@ py_consensus_is_eligible_for_bid_gloas(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_is_eligible_for_bid_gloas, args, 8, TRANSITION_ERROR);
+  return call_pyvalue_export(eth_consensus_is_eligible_for_bid_gloas, args, 12, FORK_CHOICE_ERROR);
 }
 
 PyObject*
@@ -1273,7 +1273,7 @@ py_consensus_validate_bid(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_validate_bid, args, 8, TRANSITION_ERROR);
+  return call_pyvalue_export(eth_consensus_validate_bid, args, 13, FORK_CHOICE_ERROR);
 }
 
 PyObject*

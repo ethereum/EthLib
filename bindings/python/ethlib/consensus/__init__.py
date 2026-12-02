@@ -168,33 +168,69 @@ def process_bid(
 def is_eligible_for_bid_gloas(
     name: str,
     fork: str,
+    anchor_state: bytes,
+    anchor_block: bytes,
+    steps: Sequence[ForkChoiceStep],
     state: bytes,
     preferences: Sequence[bytes],
     slot: int,
     parent_hash: bytes,
     parent_root: bytes,
     pubkey: bytes,
+    *,
+    verify: bool = True,
 ) -> bool:
-    """From Gloas: whether a builder serves a request for a bid, or TransitionError."""
+    """From Gloas: whether a builder serves a request for a bid, or ForkChoiceError."""
+    # The steps of the fork choice case build the builder's store.
     return _native.consensus_is_eligible_for_bid_gloas(
-        name, fork, state, list(preferences), slot, parent_hash, parent_root, pubkey
+        name,
+        fork,
+        anchor_state,
+        anchor_block,
+        list(steps),
+        verify,
+        state,
+        list(preferences),
+        slot,
+        parent_hash,
+        parent_root,
+        pubkey,
     )
 
 
 def validate_bid(
     name: str,
     fork: str,
+    anchor_state: bytes,
+    anchor_block: bytes,
+    steps: Sequence[ForkChoiceStep],
     state: bytes,
-    preferences: bytes,
+    parent_hash: bytes,
+    preferences: Sequence[bytes],
     parent_gas_limit: int,
+    parent_requests: bytes,
     signed: bytes,
-    fee_recipient: bytes,
     # `Any`, because `dict` is invariant in its values.
     config: dict[str, Any] | None = None,
+    *,
+    verify: bool = True,
 ) -> str | None:
-    """From Gloas: None when a proposer accepts a bid, the rule refusing it, or TransitionError."""
+    """From Gloas: None when a proposer accepts a bid, the rule refusing it, or ForkChoiceError."""
+    # The steps of the fork choice case build the proposer's store.
     return _native.consensus_validate_bid(
-        name, fork, config, state, preferences, parent_gas_limit, signed, fee_recipient
+        name,
+        fork,
+        anchor_state,
+        anchor_block,
+        list(steps),
+        verify,
+        config,
+        state,
+        parent_hash,
+        list(preferences),
+        parent_gas_limit,
+        parent_requests,
+        signed,
     )
 
 

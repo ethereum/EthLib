@@ -289,7 +289,7 @@ theorem builderMayExit_eq_ok_iff {state : BeaconState preset fork}
             ∃ request ∈ (envelope.executionRequests.builderExits gloas).data,
               request.pubkey = builder.pubkey ∧ request.sourceAddress = builder.executionAddress)
       else exiting = false := by
-  unfold builderMayExit
+  unfold builderMayExit ExecutionRequests.exitsBuilder
   by_cases latest : bid.parentBlockHash = (state.latestExecutionPayloadBid gloas).blockHash
   · cases stored : (store.payloads gloas)[bid.parentBlockRoot]? with
     | none => simp [latest, throw, throwThe, MonadExceptOf.throw]

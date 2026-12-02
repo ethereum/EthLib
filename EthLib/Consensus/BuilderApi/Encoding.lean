@@ -16,8 +16,8 @@ The [API description] fixes the version names and the bodies.
 
 The [Gloas builder] document requires the header on every request with a body.
 
-[API description]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/builder-oapi.yaml
-[Gloas builder]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/specs/gloas/builder.md#per-request-validator-inputs
+[API description]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/builder-oapi.yaml
+[Gloas builder]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/gloas/builder.md#per-request-validator-inputs
 -/
 
 @[expose] public section
@@ -39,7 +39,7 @@ def builderVersion? (fork : Fork) : Option ConsensusVersion :=
 
 The [schema] of the API restricts the consensus versions to these.
 
-[schema]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/builder-oapi.yaml#L79-L82
+[schema]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/builder-oapi.yaml#L79-L82
 -/
 def builderVersions : List ConsensusVersion :=
   [.bellatrix, .capella, .deneb, .electra, .fulu, .gloas]
@@ -65,7 +65,7 @@ Its JSON form is a plain array of registrations, with no version.
 
 [`validators.yaml`] fixes its bound as the bound of the registry of validators.
 
-[`validators.yaml`]: https://github.com/ethereum/builder-specs/blob/92855c7d8254a3ab60085a06dbd3e0366a25752a/apis/builder/validators.yaml
+[`validators.yaml`]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/apis/builder/validators.yaml
 -/
 abbrev RegistrationsBody (preset : Preset) : Type :=
   SszList SignedValidatorRegistrationV1 preset.VALIDATOR_REGISTRY_LIMIT.toNat
