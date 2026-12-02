@@ -1744,6 +1744,16 @@ Not yet released.
   For the whole execution part of a block, cite `frame_processBlockExecution` (`Invariants.lean`) or `randaoMixes_processBlockExecution` (`PayloadInputs.lean`).
   `Invariants.lean` no longer imports `Consensus/Proofs/Transition/Execution.lean`, so a caller that used the lemmas of `Execution.lean` through it imports that file directly.
 
+- In Lean, `computeExitEpochAndUpdateChurn_first` and `computeConsolidationEpochAndUpdateChurn_first` (`Consensus/Proofs/Churn.lean`) no longer take the first epoch of the exit and its fact as arguments.
+  Each one reads the bound from the successful step alone.
+  Its first conjunct now states that bound on natural numbers.
+  The bound is that the current epoch plus one plus the seed lookahead is at most the epoch that the step returns.
+  Its second conjunct is unchanged.
+  8 proofs obtained a run of the churn only to pass its first epoch to these theorems.
+  They now cite them on the step alone ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  Migration: drop the first argument.
+  A caller that needs `firstEpoch ≤ epoch` gets it from the new first conjunct, the value that `computeActivationExitEpoch_ok_iff` (`Consensus/Proofs/Time.lean`) gives to `firstEpoch`, and `omega`.
+
 - In Lean, `applyPendingDeposit_cases` (`Consensus/Proofs/Transition/Operations.lean`) also gives, when the deposit adds a validator, that the deposit check accepts it.
   That case is now `(fresh ∧ accepted) ∧ added`, so a caller that names the fresh key matches `⟨⟨fresh, -⟩, added⟩`.
   `applyDeposit_cases` gives, from Electra, the proof of Electra as a witness, the accepted check when the deposit adds a validator, and the queue with the deposit at its end.

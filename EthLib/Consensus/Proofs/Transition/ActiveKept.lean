@@ -464,10 +464,7 @@ private theorem consolidationEpoch_lt {electra : .pectra ≤ fork} {balance : Gw
   -- The consolidation queue of [EIP-7251] gives no epoch before the first one of an activation.
   --
   -- [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#specification
-  obtain ⟨run, -⟩ := computeConsolidationEpochAndUpdateChurn_steps computed
-  have early := UInt64.le_iff_toNat_le.mp
-    (computeConsolidationEpochAndUpdateChurn_first run.firstEpochOk computed).1
-  have firstEq := (computeActivationExitEpoch_ok_iff.mp run.firstEpochOk).2
+  have early := (computeConsolidationEpochAndUpdateChurn_first computed).1
   omega
 
 /-- The source of a consolidation had not started to exit, and exits after the fixed epoch.
