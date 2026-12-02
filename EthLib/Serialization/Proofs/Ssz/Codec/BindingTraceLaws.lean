@@ -3,6 +3,7 @@ module
 public import EthLib.Serialization.Proofs.Ssz.Codec.BindingTrace
 public import EthLib.Serialization.Proofs.Ssz.Codec.NodeWidths
 public import EthLib.Serialization.Proofs.Ssz.Codec.RootDomain
+import EthLib.Base.Proofs.MapM
 
 /-! Expanded commitment computations preserve the executable root and complete node widths. -/
 
@@ -254,30 +255,6 @@ theorem valueTree_of_hashTreeRootM (hash : ByteArray → ByteArray) (shape : Des
   -- The root and its expansion use the same budget derived from the type depth.
   valueTreeAt_of_hashTreeRootAtM hash shape.nesting shape value root success
 
-private theorem mapM_success_relation {α β ε : Type} (f : α → Except ε β)
-    {xs : List α} {ys : List β} (success : xs.mapM f = .ok ys) :
-    ys.length = xs.length ∧ ∀ i (hi : i < xs.length) (hj : i < ys.length),
-      f xs[i] = .ok ys[i] := by
-  -- An error-free list traversal produces one result for each input, in the same order.
-  induction xs generalizing ys with
-  | nil =>
-    simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at success
-    subst ys
-    exact ⟨rfl, by simp⟩
-  | cons x xs ih =>
-    -- Overall success excludes failure in either the head operation or the remaining traversal.
-    cases head : f x <;> cases tail : xs.mapM f <;>
-      simp only [List.mapM_cons, head, tail, Bind.bind, Except.bind, pure, Except.pure,
-        Except.ok.injEq, reduceCtorEq] at success
-    subst ys
-    -- The tail already preserves its count and the result associated with each input position.
-    obtain ⟨lengths, each⟩ := ih tail
-    refine ⟨by simp [lengths], fun i hi hj => ?_⟩
-    -- The first position uses the head result, while each later position refers to the tail traversal.
-    cases i with
-    | zero => exact head
-    | succ i => exact each i (by simpa using hi) (by simpa using hj)
-
 /-- Nested materialization records one successful child computation at every supplied slot. -/
 theorem layoutTreesAt_nested_relation (budget : Nat) (layout : MerkleLayout)
     (slots : List (Option (Desc × Value))) (nested : layout.leaves = .nested slots)
@@ -298,9 +275,8 @@ theorem layoutTreesAt_nested_relation (budget : Nat) (layout : MerkleLayout)
   cases wrote : slots.mapM f <;> simp only [wrote, Except.bind, Except.ok.injEq, reduceCtorEq] at normalized
   subst trees
   -- Successful traversal gives both the preserved position count and each slot's exact result.
-  obtain ⟨lengths, each⟩ := mapM_success_relation f wrote
-  refine ⟨by simpa using lengths, fun i hi hj => ?_⟩
-  have rooted := each i hi (by simpa using hj)
+  refine ⟨by simpa using Base.mapM_ok_length wrote, fun i hi hj => ?_⟩
+  have rooted := Base.mapM_ok_getElem wrote i hi
   -- At an inactive position the result is a zero leaf.
   -- An occupied position retains its own value expansion.
   cases selected : slots[i] with
