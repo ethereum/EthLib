@@ -75,6 +75,13 @@ REQUEST_FIXTURES = (
 )
 IMPLICIT_REQUESTS = f"{REQUEST_FIXTURES}/modified_builder_contract/partial_request_records.json"
 REQUEST_SUBMISSIONS = f"{REQUEST_FIXTURES}/request_predeploys/request_overpayment.json"
+REQUEST_TESTS = "tests/amsterdam/eip8282_builder_execution_requests"
+REQUEST_KINDS = (
+    "WithdrawalRequest",
+    "ConsolidationRequest",
+    "BuilderDepositRequest",
+    "BuilderExitRequest",
+)
 BERLIN_CALL = (
     "fixtures/state_tests/for_berlin/berlin/eip2929_gas_cost_increases/call/"
     "call_insufficient_balance.json"
@@ -864,40 +871,42 @@ def test_pinned_transaction_reads_beacon_root(
     } == {"opcode.sload.cold": 2}
 
 
-@pytest.mark.archive(catalogue.EXECUTION, IMPLICIT_REQUESTS, REQUEST_SUBMISSIONS)
-@pytest.mark.parametrize(
-    "kind",
-    ["WithdrawalRequest", "ConsolidationRequest", "BuilderDepositRequest", "BuilderExitRequest"],
-)
-def test_pinned_request_contract_calls(
+@pytest.mark.archive(catalogue.EXECUTION, IMPLICIT_REQUESTS)
+@pytest.mark.parametrize("kind", REQUEST_KINDS)
+def test_pinned_implicit_request_contract_calls(
     archive: Path, observer: gas_coverage.Request, kind: str
 ) -> None:
-    prefix = "tests/amsterdam/eip8282_builder_execution_requests"
-    implicit = Case(
+    case = Case(
         "execution-spec-tests",
         "",
         "Amsterdam",
         "blockchain_test",
-        f"{prefix}/test_modified_builder_contract.py::test_partial_request_records"
+        f"{REQUEST_TESTS}/test_modified_builder_contract.py::test_partial_request_records"
         f"[fork_Amsterdam-request_class_{kind}-blockchain_test-one_byte]",
         IMPLICIT_REQUESTS,
     )
-    submission = Case(
+    # The block has no transactions, so its requests come from a system call.
+    counts = gas_coverage.replay_blockchain(archive, case, observer)["glamsterdam"]
+    assert counts.blocks == 1
+    assert not counts.gas_rules
+
+
+@pytest.mark.archive(catalogue.EXECUTION, REQUEST_SUBMISSIONS)
+@pytest.mark.parametrize("kind", REQUEST_KINDS)
+def test_pinned_request_contract_submissions(
+    archive: Path, observer: gas_coverage.Request, kind: str
+) -> None:
+    case = Case(
         "execution-spec-tests",
         "",
         "Amsterdam",
         "blockchain_test",
-        f"{prefix}/test_request_predeploys.py::test_request_overpayment"
+        f"{REQUEST_TESTS}/test_request_predeploys.py::test_request_overpayment"
         f"[fork_Amsterdam-request_class_{kind}-blockchain_test]",
         REQUEST_SUBMISSIONS,
     )
-    # The block of the first fixture has no transaction, so its requests come from a system call.
-    counts = gas_coverage.replay_blockchain(archive, implicit, observer)["glamsterdam"]
-    assert counts.blocks == 1
-    assert not counts.gas_rules
-
-    # In the second fixture, the transaction calls the request contract, which runs one LOG.
-    counts = gas_coverage.replay_blockchain(archive, submission, observer)["glamsterdam"]
+    # The transaction calls the request contract, which runs one LOG.
+    counts = gas_coverage.replay_blockchain(archive, case, observer)["glamsterdam"]
     assert counts.blocks == 1
     assert counts.gas_rules["opcode.log.per-data-byte"] == 1
     assert counts.gas_rules["opcode.log.zero-data"] == 0
