@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Wots.AcceptedScan
-public import EthLib.Cryptography.Proofs.Xmss.Unforgeability.IdealSearch
+public import EthLib.Cryptography.Proofs.Xmss.CodewordSearch
 
 /-!
 # Proofs: the codeword search from any hash cache, in the random-oracle model
@@ -15,16 +15,16 @@ So the chance that the search selects a randomizer, or a codeword, is a fold ove
 
 @[expose] public section
 
-namespace EthLib.Cryptography.Xmss.Unforgeability
+namespace EthLib.Cryptography.Xmss
 
 open OracleComp OracleSpec ENNReal AcceptedScan
-open EthLib.Cryptography.Xmss
 open EthLib.Cryptography.Xmss.Constants
+open EthLib.Cryptography.Xmss.Unforgeability
 open XmssSecurity (OracleWorld HashSpec HashOutput HashInput)
 
 /-! ## The answers that stop the search -/
 
-/-- The answers of `H` whose first 16 bytes are the digest of a codeword. -/
+/-- The answers of `H` whose first 16 bytes decode to a codeword. -/
 def codewordAnswers : Finset HashOutput :=
   Finset.univ.filter fun u => (codeword? (halfOf 0 (ofOutput u))).isSome
 
@@ -70,16 +70,14 @@ theorem trialInput_inj (publicParam : PublicParam) (layer : Layer) (e : UInt32)
     (msg : Array UInt64) (base : Randomizer) {j j' : ℕ} (hj : j < 2 ^ 32) (hj' : j' < 2 ^ 32)
     (h : trialInput publicParam layer e msg base j = trialInput publicParam layer e msg base j') :
     j = j' := by
-  have hin := (thInput_inj (Hash.Keccak.lanesBytes_injective h)).2.2
-  have hr := (Array.append_inj hin rfl).2
-  simp only [Hash.Keccak.Lanes2.toArray, List.toArray, Array.mk.injEq, List.cons.injEq,
-    and_true] at hr
-  exact trialRandomizer_inj base hj hj' (Hash.Keccak.Lanes2.ext hr.1 hr.2)
+  exact trialRandomizer_inj base hj hj' (trialRandomizer_eq_of_trialInput_eq h)
 
 /-- The trials of a window that ends by `2^32` hash distinct inputs. -/
 theorem nodup_trialInput (publicParam : PublicParam) (layer : Layer) (e : UInt32)
-    (msg : Array UInt64) (base : Randomizer) {c fuel : ℕ} (hwindow : c + fuel ≤ 2 ^ 32) :
+    (msg : Array UInt64) (base : Randomizer) {c fuel : ℕ}
+    (hwindow : c + fuel ≤ MAX_RANDOMIZER_TRIALS) :
     ((List.range' c fuel).map (trialInput publicParam layer e msg base)).Nodup := by
+  simp only [MAX_RANDOMIZER_TRIALS] at hwindow
   refine (List.nodup_range' (step := 1) (by decide)).map_on fun j hj j' hj' h => ?_
   obtain ⟨i, hi, rfl⟩ := List.mem_range'.mp hj
   obtain ⟨i', hi', rfl⟩ := List.mem_range'.mp hj'
@@ -123,7 +121,8 @@ A fresh trial draws a uniform answer.
 
 The hypothesis `c + fuel <= 2^32` on the window `[c, c + fuel)` keeps its trial inputs distinct. -/
 theorem prEvent_findCodeword (publicParam : PublicParam) (layer : Layer) (e : UInt32)
-    (msg : Array UInt64) (base : Randomizer) {c fuel : ℕ} (hwindow : c + fuel ≤ 2 ^ 32)
+    (msg : Array UInt64) (base : Randomizer) {c fuel : ℕ}
+    (hwindow : c + fuel ≤ MAX_RANDOMIZER_TRIALS)
     (cache : HashSpec.QueryCache)
     (event : Option (Randomizer × Vector (Fin CHAIN_LENGTH) V) → Prop) :
     Pr{let z ← (simulateQ HashSpec.romImpl
@@ -144,7 +143,8 @@ A cached codeword answer at trial `j` selects `rho_j`, and a cached other answer
 
 A fresh trial selects `rho_j` with probability `|C| / 2^128`, and passes on otherwise. -/
 theorem prEvent_findCodeword_randomizer (publicParam : PublicParam) (layer : Layer) (e : UInt32)
-    (msg : Array UInt64) (base target : Randomizer) {c fuel : ℕ} (hwindow : c + fuel ≤ 2 ^ 32)
+    (msg : Array UInt64) (base target : Randomizer) {c fuel : ℕ}
+    (hwindow : c + fuel ≤ MAX_RANDOMIZER_TRIALS)
     (cache : HashSpec.QueryCache) :
     Pr{let z ← (simulateQ HashSpec.romImpl
         (Internal.findCodeword queryH publicParam layer e msg base c fuel)).run cache}[
@@ -194,11 +194,14 @@ theorem prEvent_findCodeword_randomizer (publicParam : PublicParam) (layer : Lay
 
 It assumes the window bound `c + fuel <= 2^32` and `codeword? d = some x` for a digest `d`.
 
-A cached codeword answer at trial `j` decides: it counts when its codeword is `x`; others pass on.
+A cached codeword answer at trial `j` stops the search: it gives 1 if its codeword is `x`, else 0.
+
+A cached answer that is not a codeword answer passes on.
 
 A fresh trial gives `x` with probability `1 / 2^128`, and passes on with `1 - |C| / 2^128`. -/
 theorem prEvent_findCodeword_codeword (publicParam : PublicParam) (layer : Layer) (e : UInt32)
-    (msg : Array UInt64) (base : Randomizer) {c fuel : ℕ} (hwindow : c + fuel ≤ 2 ^ 32)
+    (msg : Array UInt64) (base : Randomizer) {c fuel : ℕ}
+    (hwindow : c + fuel ≤ MAX_RANDOMIZER_TRIALS)
     (cache : HashSpec.QueryCache) {d : Digest} {x : Vector (Fin CHAIN_LENGTH) V}
     (hd : codeword? d = some x) :
     Pr{let z ← (simulateQ HashSpec.romImpl
@@ -237,4 +240,4 @@ theorem prEvent_findCodeword_codeword (publicParam : PublicParam) (layer : Layer
   | none => rfl
   | some u => simp only [hrep]
 
-end EthLib.Cryptography.Xmss.Unforgeability
+end EthLib.Cryptography.Xmss

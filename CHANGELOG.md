@@ -1629,6 +1629,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `Xmss.Unforgeability.trialInput` and `Xmss.Unforgeability.codeword_messageDigest_queryH` move to `Cryptography/Proofs/Xmss/CodewordSearch.lean` and become `Xmss.trialInput` and `Xmss.codeword_messageDigest_queryH`.
+  Code outside the `Xmss` namespace names them in full, or opens `Xmss`.
+
 - In Lean, `processOperationsGloas_counts` (`Consensus/Proofs/Transition/Operations.lean`) is removed, since the run of the operations from Gloas states each of its bounds.
   Migration: obtain the run with `obtain ⟨run, -⟩ := processOperationsGloas_steps computed`, or with `processOperations_steps_of_gloas gloas computed` from `processOperations`.
   Then read the six bounds by name, in the order of the old conjuncts: `run.proposerSlashingsBounded`, `run.attesterSlashingsBounded`, `run.attestationsBounded`, `run.voluntaryExitsBounded`, `run.blsToExecutionChangesBounded` and `run.payloadAttestationsBounded`.

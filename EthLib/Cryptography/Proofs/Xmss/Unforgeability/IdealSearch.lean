@@ -42,12 +42,6 @@ abbrev hashD : Array UInt64 → OracleComp PrfSpec Lanes4 :=
 def KeptOk (sk : SecretKey) : Prop :=
   ∀ t ∈ sk.cache, t.top.isOk = true
 
-/-- The hash input of trial `j` of a search of key `e` on `layer`, from the base `base`. -/
-def trialInput (publicParam : PublicParam) (layer : Layer) (e : UInt32) (msg : Array UInt64)
-    (base : Randomizer) (j : ℕ) : HashInput :=
-  Hash.Keccak.lanesBytes
-    (thInput publicParam (Address.msg layer e) (msg ++ (trialRandomizer base j).toArray))
-
 /-- Every search with a base in the table found a codeword.
 
 Some trial in its window is cached, and its digest is a codeword. -/
@@ -206,18 +200,6 @@ theorem run_findCodeword_idealImpl (publicParam : PublicParam) (layer : Layer) (
         (Internal.findCodeword queryH publicParam layer e msg base c fuel)).run C := by
   rw [← simulateQ_findCodeword, run_simulateQ_idealImpl_withDerivationsLift]
 
-/-- A trial of the search over `H` is one query, whose answer's digest is tested. -/
-theorem codeword_messageDigest_queryH (publicParam : PublicParam) (layer : Layer) (e : UInt32)
-    (msg : Array UInt64) (rho : Randomizer) :
-    (codeword? <$> messageDigest queryH publicParam layer e msg rho : OracleComp OracleWorld _) =
-      (fun u => codeword? (halfOf 0 (ofOutput u))) <$>
-        liftM (HashSpec.query
-          (Hash.Keccak.lanesBytes (thInput publicParam (Address.msg layer e)
-            (msg ++ rho.toArray)))) := by
-  simp only [messageDigest, th, queryH, HashSig.queryLanes,
-    map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_apply]
-  rfl
-
 /-- A search whose window holds a cached trial with a codeword digest finds a trial. -/
 theorem isSome_of_mem_support_findCodeword (publicParam : PublicParam) (layer : Layer) (e : UInt32)
     (msg : Array UInt64) (base : Randomizer) (C : HashSpec.QueryCache)
@@ -271,11 +253,7 @@ theorem trialInput_injective_base (publicParam : PublicParam) (layer : Layer) (e
     (msg : Array UInt64)
     (j : ℕ) : Function.Injective fun base => trialInput publicParam layer e msg base j := by
   intro base base' h
-  have hin := (thInput_inj (Hash.Keccak.lanesBytes_injective h)).2.2
-  have hr := (Array.append_inj hin rfl).2
-  simp only [Hash.Keccak.Lanes2.toArray, List.toArray, Array.mk.injEq, List.cons.injEq,
-    and_true] at hr
-  exact trialRandomizer_inj_base (Hash.Keccak.Lanes2.ext hr.1 hr.2)
+  exact trialRandomizer_inj_base (trialRandomizer_eq_of_trialInput_eq h)
 
 /-- The digests whose image under an injective map is cached are at most the cache's size. -/
 theorem natCard_isSome_le_enncard (C : HashSpec.QueryCache) {g : Digest → HashInput}

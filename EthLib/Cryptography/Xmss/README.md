@@ -152,7 +152,7 @@ Exactly that many 16-byte digests are codewords (`card_codeword`, `CodewordSearc
 In the random oracle model, all `2^32` trials of one search miss the code with probability exactly `(1 - |C| / 2^128)^(2^32)`, which is below `exp(-4000)` (`prEvent_findCodeword_none`, `prEvent_findCodeword_none_le`).
 The theorem assumes that the oracle's cache holds none of the trial inputs when the search starts, as an empty cache does.
 
-From any cache, the chance that a search selects a given randomizer, or a given codeword, is a fold over its trials (`prEvent_findCodeword_randomizer`, `prEvent_findCodeword_codeword`, `Unforgeability/CachedSearch.lean`).
+From any cache, the chance of any event on a search's result, such as selecting a given randomizer or codeword, is a fold over its trials (`prEvent_findCodeword`, `prEvent_findCodeword_randomizer`, `prEvent_findCodeword_codeword`, `CachedSearch.lean`).
 Each law is exact for one search, from whatever cache the oracle holds when that search starts.
 The theorems take the window of trials `[c, c + fuel)` with `c + fuel <= 2^32`, which keeps its trial inputs distinct (`nodup_trialInput`).
 A cached answer whose digest is a codeword stops the search, and any other cached answer passes to the next trial.
