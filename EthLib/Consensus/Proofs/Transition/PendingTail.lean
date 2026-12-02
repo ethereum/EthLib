@@ -484,8 +484,7 @@ private theorem pendingTail_processOperations {config : Config} {checks : Signat
       (fun ok tail => pendingTail_processDeposit ok finite tail)
       (fun ok tail => pendingTail_processVoluntaryExit ok tail)
       (fun ok tail => pendingTail_processBlsToExecutionChange ok tail)
-      (fun ok tail => pendingTail_processExecutionRequests ok tail)
-      (fun ok tail => by rw [processPayloadAttestation_eq ok]; exact tail) run
+      (fun ok tail => pendingTail_processExecutionRequests ok tail) run
   have proposerTail := foldlM_ok_invariant (PendingTail count boundary)
     (fun _ _ _ held ok => pendingTail_processProposerSlashing ok held) tail proposersOk
   have slashingTail := foldlM_ok_invariant (PendingTail count boundary)

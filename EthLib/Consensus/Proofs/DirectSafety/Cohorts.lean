@@ -258,7 +258,6 @@ private theorem cohorts_block (early : fork < .pectra) {engine : ExecutionEngine
     CohortsKept state after := by
   have noElectra : ¬ Fork.pectra ≤ fork := Nat.not_le_of_lt early
   have before : fork < .glamsterdam := Nat.lt_trans early (by decide)
-  have noGloas : ¬ Fork.glamsterdam ≤ fork := Nat.not_le_of_lt before
   let Kept (a b : BeaconState preset fork) : Prop := CohortsKept a b
   have trans {a b c : BeaconState preset fork} (one : CohortsKept a b)
       (two : CohortsKept b c) : CohortsKept a c :=
@@ -270,8 +269,7 @@ private theorem cohorts_block (early : fork < .pectra) {engine : ExecutionEngine
     processOperations_folds_of Kept .refl trans (cohorts_deposit early)
       (fun exited => cohorts_exit (processVoluntaryExit_initiates exited))
       cohorts_credentials
-      (fun {_ _ _ electra} _ => absurd electra.1 noElectra)
-      (fun {_ _ gloas} _ => absurd gloas noGloas) operated
+      (fun {_ _ _ electra} _ => absurd electra.1 noElectra) operated
   have tail : CohortsKept last after := by
     split at synced
     · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced

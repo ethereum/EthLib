@@ -1760,6 +1760,11 @@ Not yet released.
   Migration: drop the first argument.
   A caller that needs `firstEpoch ≤ epoch` gets it from `UInt64.le_iff_toNat_le`, the new first conjunct, the value that `computeActivationExitEpoch_ok_iff` (`Consensus/Proofs/Time.lean`) gives to `firstEpoch`, and `omega`.
 
+- In Lean, `processOperations_folds_of` (`Consensus/Proofs/Transition/Invariants.lean`) no longer takes the hypothesis `_payload` for a payload attestation ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  A payload attestation keeps the state, so the proof does not use that hypothesis.
+  Migration: delete the argument for a payload attestation, the last one before the hypothesis that the operations succeed.
+  A caller that passes it by name as `_payload` deletes that named argument.
+
 - In Lean, `applyPendingDeposit_cases` (`Consensus/Proofs/Transition/Operations.lean`) also gives, when the deposit adds a validator, that the deposit check accepts it.
   That case is now `(fresh ∧ accepted) ∧ added`, so a caller that names the fresh key matches `⟨⟨fresh, -⟩, added⟩`.
   `applyDeposit_cases` gives, from Electra, the proof of Electra as a witness, the accepted check when the deposit adds a validator, and the queue with the deposit at its end.

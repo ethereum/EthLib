@@ -1619,8 +1619,7 @@ private theorem block
         (registryLifecycle_processBlsToExecutionChange changed) (WithdrawalKept.bls changed)
         (frame_processBlsToExecutionChange changed).slot,
         h.2.kept (QueueKept.bls changed) (registryLifecycle_processBlsToExecutionChange changed)⟩)
-      (fun requested h => executionRequests h delay requested)
-      (fun paid => by rw [processPayloadAttestation_eq paid]; exact id) operated
+      (fun requested h => executionRequests h delay requested) operated
   have tail : Kept last after := by
     split at synced
     · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
@@ -2112,8 +2111,7 @@ private theorem appendStep_processOperations {body : BeaconBlockBody preset f} {
     processOperations_folds_of AppendStep AppendStep.refl (fun one two => one.trans two)
       (fun ok => appendStep_processDeposit ok) (fun ok => appendStep_processVoluntaryExit ok)
       (fun ok => appendStep_processBlsToExecutionChange ok)
-      (fun ok => appendStep_processExecutionRequests delay ok)
-      (fun ok => by rw [processPayloadAttestation_eq ok]; exact AppendStep.refl _) ok
+      (fun ok => appendStep_processExecutionRequests delay ok) ok
   exact (AppendStep.fold (fun _ _ _ ok => appendStep_processProposerSlashing ok) proposers).trans <|
     (AppendStep.fold (fun _ _ _ ok => appendStep_processAttesterSlashing ok) attesters).trans <|
     (AppendStep.fold (fun _ _ _ ok => appendStep_processAttestation ok) attested).trans rest

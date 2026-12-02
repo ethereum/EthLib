@@ -6,7 +6,6 @@ public import EthLib.Consensus.Proofs.Transition.Totality.Rewards
 public import EthLib.Consensus.Transition.StateTransition
 import EthLib.Consensus.Proofs.Accessors
 import EthLib.Consensus.Proofs.Mutators
-import EthLib.Consensus.Proofs.PayloadTimeliness
 import EthLib.Consensus.Proofs.Transition.Block
 import EthLib.Consensus.Proofs.Transition.BuilderRequests
 import EthLib.Consensus.Proofs.Transition.Committees
@@ -526,8 +525,7 @@ private theorem processBlock_slashings {engine : ExecutionEngine preset fork}
         have set := run.nextOk
         exact ⟨same_setValidator set, effectiveKept_blsChange changed,
           (frame_processBlsToExecutionChange changed).toFrame⟩)
-      (fun requested => Kept.executionRequests requested)
-      (fun attested => by rw [processPayloadAttestation_eq attested]; exact Kept.refl _) operated
+      (fun requested => Kept.executionRequests requested) operated
   have tail : Kept last after := by
     split at synced
     · have frame := (frame_processSyncAggregate synced).toFrame

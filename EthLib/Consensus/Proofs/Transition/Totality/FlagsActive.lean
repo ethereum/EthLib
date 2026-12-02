@@ -433,10 +433,7 @@ theorem FlagsActive.of_processBlock {engine : ExecutionEngine preset fork}
     processOperations_folds_of FlagsFrame FlagsFrame.refl FlagsFrame.trans
       (flagsFrameLaws.processDeposit FlagsFrame.keep) flagsFrameLaws.processVoluntaryExit
       flagsFrameLaws.processBlsToExecutionChange
-      (flagsFrameLaws.processExecutionRequests FlagsFrame.keep)
-      (fun ok => by
-        rw [processPayloadAttestation_eq ok]
-        exact FlagsFrame.refl _) operated
+      (flagsFrameLaws.processExecutionRequests FlagsFrame.keep) operated
   -- Before the attestations: a frame of the flags that keeps activity.
   have headFrame : FlagsFrame state slashingsDone :=
     (flagsFrame_operationsInput started).trans <|

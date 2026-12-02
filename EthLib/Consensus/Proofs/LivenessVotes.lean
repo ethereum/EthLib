@@ -657,8 +657,7 @@ private theorem of_processBlock {fork : Fork} {state after : BeaconState preset 
   obtain ⟨proposed, slashed, attested, proposersOk, attestersOk, attestations, tail⟩ :=
     processOperations_folds_of (fun s t => FlagsBack s t) refl (fun one two => one.trans two)
       (laws.processDeposit keep) laws.processVoluntaryExit laws.processBlsToExecutionChange
-      (laws.processExecutionRequests keep)
-      (fun ok => by rw [processPayloadAttestation_eq ok]; exact of_validators) operated
+      (laws.processExecutionRequests keep) operated
   rw [noProposer] at proposersOk
   rw [noAttester] at attestersOk
   cases proposersOk

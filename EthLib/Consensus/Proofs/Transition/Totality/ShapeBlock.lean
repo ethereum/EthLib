@@ -2,7 +2,6 @@ module
 
 public import EthLib.Consensus.Proofs.Transition.Totality.Shape
 import EthLib.Consensus.Proofs.Mutators
-import EthLib.Consensus.Proofs.PayloadTimeliness
 import EthLib.Consensus.Proofs.Transition.Block
 import EthLib.Consensus.Proofs.Transition.BuilderRequests
 import EthLib.Consensus.Proofs.Transition.EpochPending
@@ -399,8 +398,7 @@ private theorem processBlock_listed {block : BeaconBlock preset fork}
         obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok changed
         have set := run.nextOk
         exact (Kept.setValidator set).listed)
-      (fun requested => listed_executionRequests requested)
-      (fun attested => by rw [processPayloadAttestation_eq attested]; exact id) operated
+      (fun requested => listed_executionRequests requested) operated
   have operatedListed := rest <|
     listed_foldlM (fun _ _ _ ok => listed_attestation ok) attestedOk <|
     (Kept.foldlM (fun _ _ _ => Kept.attesterSlashing) slashingsOk).listed <|
@@ -576,10 +574,7 @@ theorem processBlock_blockKept {block : BeaconBlock preset fork}
         obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok changed
         have set := run.nextOk
         exact (Kept.setValidator set).kept)
-      (fun requested => kept_executionRequests requested)
-      (fun attested => by
-        rw [processPayloadAttestation_eq attested]
-        exact BlockKept.refl _) operated
+      (fun requested => kept_executionRequests requested) operated
   have operatedKept := (head.trans
     ((BlockKept.foldlM (fun _ _ _ ok => (Kept.proposerSlashing ok).kept) proposersOk).trans
       ((BlockKept.foldlM (fun _ _ _ ok => (Kept.attesterSlashing ok).kept) slashingsOk).trans

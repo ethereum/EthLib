@@ -1737,8 +1737,6 @@ theorem processOperations_folds_of
     -- The requests run from Electra.
     --
     -- From Gloas they are the exits and the changes of credentials.
-    --
-    -- The hypothesis for a payload attestation stays only so that callers keep their text.
     (deposit : ∀ {state after} {before : fork < .hegota} {deposit : Deposit},
       processDeposit config checks before state deposit = .ok after → step state after)
     (exit : ∀ {state after} {signed : SignedVoluntaryExit},
@@ -1748,11 +1746,6 @@ theorem processOperations_folds_of
     (requests : ∀ {state after} {body : BeaconBlockBody preset fork}
       {electra : .pectra ≤ fork ∧ fork < .glamsterdam},
       processExecutionRequests config state body electra = .ok after → step state after)
-    -- A payload attestation keeps the state, so the proof needs no step for it.
-    (_payload : ∀ {state after} {gloas : .glamsterdam ≤ fork}
-      {attestation : PayloadAttestation preset},
-      processPayloadAttestation config checks state gloas attestation = .ok after →
-        step state after)
     {body : BeaconBlockBody preset fork} {parentSlot : Slot}
     (computed : processOperations config checks state body parentSlot = .ok after) :
     -- The folds name the states that the computation passes through.
@@ -1815,9 +1808,7 @@ theorem processOperations_folds {body : BeaconBlockBody preset fork} {parentSlot
       BlockFrame attested after :=
   processOperations_folds_of BlockFrame BlockFrame.refl BlockFrame.trans
     frame_processDeposit frame_processVoluntaryExit frame_processBlsToExecutionChange
-    frame_processExecutionRequests (fun ok => by
-      rw [processPayloadAttestation_eq ok]
-      exact BlockFrame.refl _) computed
+    frame_processExecutionRequests computed
 
 /-- The operations relate their states under a relation, apart from the deposits and requests.
 

@@ -893,8 +893,7 @@ private theorem processBlock {block : BeaconBlock preset fork}
       randao (fun _ voted => eth1Data voted) started
   obtain ⟨_, _, _, proposersOk, slashingsOk, attestedOk, rest⟩ :=
     processOperations_folds_of (Kept config) refl (fun one two => one.trans two) processDeposit
-      processVoluntaryExit processBlsToExecutionChange processExecutionRequests
-      (fun paid => by rw [processPayloadAttestation_eq paid]; exact refl _) operated
+      processVoluntaryExit processBlsToExecutionChange processExecutionRequests operated
   have tail : Kept config last after := by
     split at synced
     · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
