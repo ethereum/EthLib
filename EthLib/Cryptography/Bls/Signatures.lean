@@ -87,7 +87,7 @@ def signatureSubgroupCheck (sig : G2) : Bool := G2.inSubgroup sig
 
 The key is secret, and this function does not run in constant time.
 
-The error comes from the hash to curve, which never fails. -/
+The error comes from the hash to curve, which fails only on an empty tag. -/
 def coreSign (sk : SecretKey) (msg dst : ByteArray) : Except BlsError BLSSignature := do
   -- Step 1: `Q` is the hash of the message to `G2`.
   let q ← HashToCurve.hashToG2 msg dst

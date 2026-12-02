@@ -126,10 +126,10 @@ theorem coreVerify_of_represents {P : G1} {S Q : G2} {a b : Fr}
   exact hcheck
 
 /-- An honest core signature passes the core verification under the same tag. -/
-theorem coreVerify_coreSign (sk : SecretKey) (msg dst : ByteArray) :
+theorem coreVerify_coreSign (sk : SecretKey) (msg dst : ByteArray) (hdst : dst.size ≠ 0) :
     ∃ sig, coreSign sk msg dst = .ok sig ∧
       coreVerify ⟨(skToPk sk).bytes.toArray⟩ msg ⟨sig.toArray⟩ dst = true := by
-  obtain ⟨Q, hQ, hv, hs⟩ := HashToCurve.hashToG2_total_inSubgroup msg dst
+  obtain ⟨Q, hQ, hv, hs⟩ := HashToCurve.hashToG2_total_inSubgroup msg dst hdst
   obtain ⟨b, hb⟩ := (G2.inSubgroup_iff_exists_represents hv).mp hs
   refine ⟨pointToSignature (G2.mul Q sk.val), ?_, ?_⟩
   · exact coreSign_eq hQ sk
@@ -141,13 +141,13 @@ theorem coreVerify_coreSign (sk : SecretKey) (msg dst : ByteArray) :
 /-- An honest signature verifies. -/
 theorem verify_sign (sk : SecretKey) (msg : ByteArray) :
     ∃ sig, sign sk msg = .ok sig ∧ verify (skToPk sk) msg sig = true :=
-  coreVerify_coreSign sk msg DST
+  coreVerify_coreSign sk msg DST DST_size_ne_zero
 
 /-- An honest proof of possession verifies. -/
 theorem popVerify_popProve (sk : SecretKey) :
     ∃ proof, popProve sk = .ok proof ∧
       popVerify (skToPk sk) proof = true :=
-  coreVerify_coreSign sk _ POP_DST
+  coreVerify_coreSign sk _ POP_DST POP_DST_size_ne_zero
 
 /-! ## Aggregation on one message -/
 
@@ -309,7 +309,7 @@ theorem fastAggregateVerify_aggregate (sks : List SecretKey) (hne : sks ≠ [])
     ∃ sigs, sks.mapM (fun sk => sign sk msg) = .ok sigs ∧
       ∃ sig, aggregate sigs.toArray = .ok sig ∧
         fastAggregateVerify (sks.map skToPk).toArray msg sig = true := by
-  obtain ⟨Q, hQ, hv, hs⟩ := HashToCurve.hashToG2_total_inSubgroup msg DST
+  obtain ⟨Q, hQ, hv, hs⟩ := HashToCurve.hashToG2_total_inSubgroup msg DST DST_size_ne_zero
   obtain ⟨b, hb⟩ := (G2.inSubgroup_iff_exists_represents hv).mp hs
   obtain ⟨S, hS, hSrep⟩ := aggregate_map_mul hb sks hne
   -- The sum of the signatures is the sum of the keys times the discrete logarithm of the hash.
@@ -390,7 +390,7 @@ theorem aggregate_sign_exists_ok {keys : List SecretKey} {signatures : List BLSS
     {message : ByteArray}
     (signed : List.Forall₂ (fun key sig => sign key message = .ok sig) keys signatures)
     (nonempty : keys ≠ []) : ∃ signature, aggregate signatures.toArray = .ok signature := by
-  obtain ⟨Q, hQ, hv, hs⟩ := HashToCurve.hashToG2_total_inSubgroup message DST
+  obtain ⟨Q, hQ, hv, hs⟩ := HashToCurve.hashToG2_total_inSubgroup message DST DST_size_ne_zero
   obtain ⟨b, hb⟩ := (G2.inSubgroup_iff_exists_represents hv).mp hs
   -- Rewrite the signatures as multiples of the hash, so the kernel never evaluates a point.
   have signs := (List.mapM_eq_ok_iff_forall₂.mpr signed).symm.trans (mapM_sign hQ keys)
@@ -431,7 +431,7 @@ theorem aggregate_of_groups_exists_ok {groups : List (List SecretKey)}
         aggregate signatures.toArray = .ok joint) groups aggregates)
     (nonempty : groups ≠ []) :
     ∃ signature, aggregate aggregates.toArray = .ok signature := by
-  obtain ⟨Q, hQ, hv, hs⟩ := HashToCurve.hashToG2_total_inSubgroup message DST
+  obtain ⟨Q, hQ, hv, hs⟩ := HashToCurve.hashToG2_total_inSubgroup message DST DST_size_ne_zero
   obtain ⟨b, hb⟩ := (G2.inSubgroup_iff_exists_represents hv).mp hs
   obtain ⟨R, hR, -⟩ := aggregate_groups hQ hb joined nonempty
   exact ⟨_, hR⟩
@@ -449,7 +449,7 @@ theorem fastAggregateVerify_aggregate_of_groups {groups : List (List SecretKey)}
     (nonempty : groups.flatten ≠ []) (sum : (groups.flatten.map (·.val)).sum ≠ 0)
     (aggregated : aggregate aggregates.toArray = .ok signature) :
     fastAggregateVerify (groups.flatten.map skToPk).toArray message signature = true := by
-  obtain ⟨Q, hQ, hv, hs⟩ := HashToCurve.hashToG2_total_inSubgroup message DST
+  obtain ⟨Q, hQ, hv, hs⟩ := HashToCurve.hashToG2_total_inSubgroup message DST DST_size_ne_zero
   obtain ⟨b, hb⟩ := (G2.inSubgroup_iff_exists_represents hv).mp hs
   -- With no group, there is no key.
   have someGroup : groups ≠ [] := by
@@ -464,7 +464,7 @@ theorem fastAggregateVerify_aggregate_of_groups {groups : List (List SecretKey)}
 theorem fastAggregateVerify_sign (sk : SecretKey) (msg : ByteArray)
     {sig : BLSSignature} (signed : sign sk msg = .ok sig) :
     fastAggregateVerify #[skToPk sk] msg sig = true := by
-  obtain ⟨Q, hQ, hv, hs⟩ := HashToCurve.hashToG2_total_inSubgroup msg DST
+  obtain ⟨Q, hQ, hv, hs⟩ := HashToCurve.hashToG2_total_inSubgroup msg DST DST_size_ne_zero
   obtain ⟨b, hb⟩ := (G2.inSubgroup_iff_exists_represents hv).mp hs
   unfold sign at signed
   rw [coreSign_eq hQ sk, Except.ok.injEq] at signed
@@ -477,12 +477,12 @@ theorem fastAggregateVerify_sign (sk : SecretKey) (msg : ByteArray)
 
 /-- The hash of a message under the message tag. -/
 private noncomputable def hashPoint (msg : ByteArray) : G2 :=
-  Classical.choose (HashToCurve.hashToG2_total_inSubgroup msg DST)
+  Classical.choose (HashToCurve.hashToG2_total_inSubgroup msg DST DST_size_ne_zero)
 
 private theorem hashPoint_spec (msg : ByteArray) :
     HashToCurve.hashToG2 msg DST = .ok (hashPoint msg) ∧ G2.Valid (hashPoint msg) ∧
       G2.inSubgroup (hashPoint msg) = true :=
-  Classical.choose_spec (HashToCurve.hashToG2_total_inSubgroup msg DST)
+  Classical.choose_spec (HashToCurve.hashToG2_total_inSubgroup msg DST DST_size_ne_zero)
 
 /-- The discrete logarithm of the hash of a message, which exists but is never computed. -/
 private noncomputable def hashScalar (msg : ByteArray) : Fr :=

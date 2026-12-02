@@ -24,9 +24,11 @@ open EthLib.Base EthLib.Cryptography.Bls EthLib.Cryptography.Bls.Signatures
 
 /-- With the hash of the key under the key tag, the check is EthLib's proof verification, §3.3.3. -/
 theorem byteVerify_eq_popVerify (pk : BLSPubkey) (proof : BLSSignature) :
-    byteVerify (packBytes pk.bytes) (packBytes proof) (hashPointWith POP_DST (packBytes pk.bytes)) =
+    byteVerify (packBytes pk.bytes) (packBytes proof)
+        (hashPointWith POP_DST POP_DST_size_ne_zero (packBytes pk.bytes)) =
       popVerify pk proof :=
-  byteVerify_hashPointWith POP_DST (packBytes pk.bytes) (packBytes pk.bytes) (packBytes proof)
+  byteVerify_hashPointWith POP_DST POP_DST_size_ne_zero (packBytes pk.bytes) (packBytes pk.bytes)
+    (packBytes proof)
 
 /-- EthLib's proof of possession compresses a point of `sk • H'(pk)`.
 
@@ -34,10 +36,12 @@ Here `pk` is the public key of `sk`, and `H'` the hash under the key tag. -/
 theorem popProve_eq (sk : SecretKey) :
     ∃ proof, popProve sk = .ok proof ∧
       (⟨proof.toArray⟩ : ByteArray) =
-        G2Sub.encode (Scalar.ofFr sk.val • hashPointWith POP_DST (pkBytes sk)) := by
-  obtain ⟨hQ, hv, -⟩ := hashRepWith_spec POP_DST (pkBytes sk)
+        G2Sub.encode
+          (Scalar.ofFr sk.val • hashPointWith POP_DST POP_DST_size_ne_zero (pkBytes sk)) := by
+  obtain ⟨hQ, hv, -⟩ := hashRepWith_spec POP_DST POP_DST_size_ne_zero (pkBytes sk)
   have hs : popProve sk =
-      .ok (pointToSignature (G2.mul (hashRepWith POP_DST (pkBytes sk)) sk.val)) :=
+      .ok (pointToSignature
+        (G2.mul (hashRepWith POP_DST POP_DST_size_ne_zero (pkBytes sk)) sk.val)) :=
     coreSign_eq hQ sk
   refine ⟨_, hs, ?_⟩
   rw [pointToSignature_bytes]

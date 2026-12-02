@@ -47,11 +47,13 @@ def hashToG2 {F : Type} [BaseField F] (msg dst : ByteArray) : Except BlsError (G
 
 end Affine
 
-/-- The hash to G2 gives the point of the hash with the maps of RFC 9380 as written. -/
-theorem hashToG2_eq_affine (msg dst : ByteArray) :
+/-- The hash to G2 gives the point of the hash with the maps of RFC 9380 as written.
+
+It holds for every nonempty tag. -/
+theorem hashToG2_eq_affine (msg dst : ByteArray) (hdst : dst.size ≠ 0) :
     ∃ P Q, hashToG2 msg dst = .ok P ∧ Affine.hashToG2 msg dst = .ok Q ∧
       G2.Valid P ∧ G2.Valid Q ∧ G2.toPoint P = G2.toPoint Q := by
-  obtain ⟨us, hus⟩ := hashToFieldFp2_two_ok msg dst
+  obtain ⟨us, hus⟩ := hashToFieldFp2_two_ok msg dst hdst
   obtain ⟨⟨x0, y0⟩, h0, e0⟩ := toPoint_isoMapG2_simpleSwu us[0]
   obtain ⟨⟨x1, y1⟩, h1, e1⟩ := toPoint_isoMapG2_simpleSwu us[1]
   have v0 := simpleSwu_isoMapG2_valid us[0]
@@ -69,11 +71,11 @@ theorem hashToG2_eq_affine (msg dst : ByteArray) :
 
 /-- The hash to G2 gives the affine coordinates of the hash with the maps as written.
 
-So the bytes of the two encodings agree. -/
-theorem hashToG2_toAffine_eq_affine (msg dst : ByteArray) :
+So the bytes of the two encodings agree, for every nonempty tag. -/
+theorem hashToG2_toAffine_eq_affine (msg dst : ByteArray) (hdst : dst.size ≠ 0) :
     ∃ P Q : G2, hashToG2 msg dst = .ok P ∧ Affine.hashToG2 msg dst = .ok Q ∧
       P.isInfinity = Q.isInfinity ∧ P.toAffine = Q.toAffine := by
-  obtain ⟨P, Q, hP, hQ, vP, vQ, e⟩ := hashToG2_eq_affine msg dst
+  obtain ⟨P, Q, hP, hQ, vP, vQ, e⟩ := hashToG2_eq_affine msg dst hdst
   exact ⟨P, Q, hP, hQ, G2.toAffine_congr vP vQ e⟩
 
 end EthLib.Cryptography.Bls.HashToCurve

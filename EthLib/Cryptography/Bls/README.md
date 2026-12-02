@@ -174,7 +174,8 @@ For a point on the twist, decompressing its 96-byte form gives back the same pro
 (`uncompress_compress`, `G2Compress.lean`).
 
 **Hash to curve.**
-Hashing to G2 succeeds on every message and tag.
+Hashing to G2 succeeds on every message and every nonempty tag.
+It rejects an empty tag, as RFC 9380 §3.1 requires (`hashToG2_of_size_eq_zero`, `HashToCurveValidity.lean`).
 It returns a valid point that passes the subgroup check
 (`hashToG2_total_inSubgroup`, `CofactorSubgroupLanding.lean`).
 Every output of the map to G2 is valid and passes the subgroup check too

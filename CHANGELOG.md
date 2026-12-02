@@ -1740,6 +1740,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- The message expansion of RFC 9380 §5.3.1 rejects an empty domain separation tag, since [RFC 9380 §3.1](https://www.rfc-editor.org/rfc/rfc9380#section-3.1) requires a tag of nonzero length.
+  `bls.expand_message_xmd` and `bls.hash_to_g2` raise `BlsError` with the message `expand_message_xmd empty DST` and the new code 17.
+  In Lean, `HashToCurve.expandMessageXmd` returns the new error `BlsError.expandMessageEmptyDst`, and `expandMessageXmd_of_size_eq_zero` and `hashToG2_of_size_eq_zero` (`Cryptography/Proofs/Bls/HashToCurveValidity.lean`) state the rejection.
+  The model `Spec.expandMessageXmd` (`Cryptography/Proofs/Bls/ExpandMessage.lean`) rejects the empty tag too.
+  With an empty tag, `Signatures.coreSign` fails, and `coreVerify` and `coreAggregateVerify` return `false`.
+  The theorems that the hash to `G2` succeeds take the hypothesis `dst.size ≠ 0`: `hashToFieldFp2_two_ok`, `hashToG2_total`, `hashToG2_total_inSubgroup`, `hashToG2_eq_affine`, `hashToG2_toAffine_eq_affine`, `coreSign_ok` and `coreVerify_coreSign`.
+  `hashRepWith`, `hashRepWith_spec`, `hashPointWith` and `byteVerify_hashPointWith` (`Cryptography/Proofs/Bls/Security/Refinement.lean`) take it after the tag.
+  `Signatures.DST_size_ne_zero` and `Signatures.POP_DST_size_ne_zero` (`Cryptography/Proofs/Bls/Signatures.lean`) discharge it for the two tags of the ciphersuite.
+  Migration: pass `DST_size_ne_zero` or `POP_DST_size_ne_zero` after the tag, or a proof that your tag is not empty.
+
 - An error of the execution JSON-RPC API carries `data` only where execution-apis declares it, as its error groups require at `32fae20` ([execution-apis#967](https://github.com/ethereum/execution-apis/pull/967)).
   Only the revert, code 3, keeps its data, the output of the revert.
   Every other error puts its detail in its message, after the message of its code, such as `Invalid params: missing parameter`.

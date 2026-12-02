@@ -642,7 +642,8 @@
       {"constructor": "invalidSecretKey", "code": 13},
       {"constructor": "keyGenIkmTooShort", "code": 14},
       {"constructor": "keyGenNoKey", "code": 15},
-      {"constructor": "keyGenHkdf", "code": 16}]}],
+      {"constructor": "keyGenHkdf", "code": 16},
+      {"constructor": "expandMessageEmptyDst", "code": 17}]}],
    "error_class": "BlsError",
    "docstring":
    "The aggregation of Ethereum public keys: the sum of the validated keys.\n\nIt fails on an empty list and on any invalid key."},
@@ -670,7 +671,8 @@
       {"constructor": "invalidSecretKey", "code": 13},
       {"constructor": "keyGenIkmTooShort", "code": 14},
       {"constructor": "keyGenNoKey", "code": 15},
-      {"constructor": "keyGenHkdf", "code": 16}]}],
+      {"constructor": "keyGenHkdf", "code": 16},
+      {"constructor": "expandMessageEmptyDst", "code": 17}]}],
    "error_class": "BlsError",
    "docstring":
    "The fast aggregate verification of Ethereum.\n\nIt is the fast aggregate verification of the draft, except on an empty key list.\n\nAn empty key list passes exactly with the signature of the point at infinity."},
@@ -698,7 +700,8 @@
       {"constructor": "invalidSecretKey", "code": 13},
       {"constructor": "keyGenIkmTooShort", "code": 14},
       {"constructor": "keyGenNoKey", "code": 15},
-      {"constructor": "keyGenHkdf", "code": 16}]}],
+      {"constructor": "keyGenHkdf", "code": 16},
+      {"constructor": "expandMessageEmptyDst", "code": 17}]}],
    "error_class": "BlsError",
    "docstring":
    "Key generation (§2.3): a secret key from at least 32 bytes of input keying material.\n\nIt fails on a shorter input, and when every attempt gives a multiple of `r`.\n\nThe key material is secret, and this function does not run in constant time."},
@@ -725,7 +728,8 @@
       {"constructor": "invalidSecretKey", "code": 13},
       {"constructor": "keyGenIkmTooShort", "code": 14},
       {"constructor": "keyGenNoKey", "code": 15},
-      {"constructor": "keyGenHkdf", "code": 16}]}],
+      {"constructor": "keyGenHkdf", "code": 16},
+      {"constructor": "expandMessageEmptyDst", "code": 17}]}],
    "error_class": "BlsError",
    "docstring": "The ERC-2333 master secret key, as 32 big-endian bytes."},
   {"summary":
@@ -752,7 +756,8 @@
       {"constructor": "invalidSecretKey", "code": 13},
       {"constructor": "keyGenIkmTooShort", "code": 14},
       {"constructor": "keyGenNoKey", "code": 15},
-      {"constructor": "keyGenHkdf", "code": 16}]}],
+      {"constructor": "keyGenHkdf", "code": 16},
+      {"constructor": "expandMessageEmptyDst", "code": 17}]}],
    "error_class": "BlsError",
    "docstring":
    "The ERC-2333 child of a secret key at an index, as 32 big-endian bytes."},
@@ -784,7 +789,8 @@
       {"constructor": "invalidSecretKey", "code": 13},
       {"constructor": "keyGenIkmTooShort", "code": 14},
       {"constructor": "keyGenNoKey", "code": 15},
-      {"constructor": "keyGenHkdf", "code": 16}]},
+      {"constructor": "keyGenHkdf", "code": 16},
+      {"constructor": "expandMessageEmptyDst", "code": 17}]},
     {"type": "EthLib.Cryptography.Bls.KeyPath.KeyPathError",
      "codes":
      [{"constructor": "invalidRoot", "code": 101},
@@ -834,7 +840,8 @@
       {"constructor": "invalidSecretKey", "code": 13},
       {"constructor": "keyGenIkmTooShort", "code": 14},
       {"constructor": "keyGenNoKey", "code": 15},
-      {"constructor": "keyGenHkdf", "code": 16}]}],
+      {"constructor": "keyGenHkdf", "code": 16},
+      {"constructor": "expandMessageEmptyDst", "code": 17}]}],
    "error_class": "BlsError",
    "docstring":
    "Sign a message under the message tag.\n\nThe key is secret, and this function does not run in constant time."},
@@ -861,7 +868,8 @@
       {"constructor": "invalidSecretKey", "code": 13},
       {"constructor": "keyGenIkmTooShort", "code": 14},
       {"constructor": "keyGenNoKey", "code": 15},
-      {"constructor": "keyGenHkdf", "code": 16}]}],
+      {"constructor": "keyGenHkdf", "code": 16},
+      {"constructor": "expandMessageEmptyDst", "code": 17}]}],
    "error_class": "BlsError",
    "docstring": "Verify a signature under the message tag."},
   {"summary": "The compressed sum of the signatures (§2.8).",
@@ -887,7 +895,8 @@
       {"constructor": "invalidSecretKey", "code": 13},
       {"constructor": "keyGenIkmTooShort", "code": 14},
       {"constructor": "keyGenNoKey", "code": 15},
-      {"constructor": "keyGenHkdf", "code": 16}]}],
+      {"constructor": "keyGenHkdf", "code": 16},
+      {"constructor": "expandMessageEmptyDst", "code": 17}]}],
    "error_class": "BlsError",
    "docstring":
    "The compressed sum of the signatures (§2.8).\n\nIt fails on an empty list and on a signature that does not decode.\n\nAs in the draft, it does not check that a signature lies in the subgroup."},
@@ -916,7 +925,8 @@
       {"constructor": "invalidSecretKey", "code": 13},
       {"constructor": "keyGenIkmTooShort", "code": 14},
       {"constructor": "keyGenNoKey", "code": 15},
-      {"constructor": "keyGenHkdf", "code": 16}]}],
+      {"constructor": "keyGenHkdf", "code": 16},
+      {"constructor": "expandMessageEmptyDst", "code": 17}]}],
    "error_class": "BlsError",
    "docstring":
    "Verify an aggregate signature on several messages under the message tag.\n\nThe scheme does not require the messages to differ."},
@@ -945,7 +955,8 @@
       {"constructor": "invalidSecretKey", "code": 13},
       {"constructor": "keyGenIkmTooShort", "code": 14},
       {"constructor": "keyGenNoKey", "code": 15},
-      {"constructor": "keyGenHkdf", "code": 16}]}],
+      {"constructor": "keyGenHkdf", "code": 16},
+      {"constructor": "expandMessageEmptyDst", "code": 17}]}],
    "error_class": "BlsError",
    "docstring":
    "Sum the public keys, then verify the signature under the sum (§3.3.4).\n\nIt returns `false` on an empty list and on a key that fails key validation."},
@@ -973,7 +984,8 @@
       {"constructor": "invalidSecretKey", "code": 13},
       {"constructor": "keyGenIkmTooShort", "code": 14},
       {"constructor": "keyGenNoKey", "code": 15},
-      {"constructor": "keyGenHkdf", "code": 16}]}],
+      {"constructor": "keyGenHkdf", "code": 16},
+      {"constructor": "expandMessageEmptyDst", "code": 17}]}],
    "error_class": "BlsError",
    "docstring":
    "The proof of possession `SK * H'(PK)`, with `H'` the hash under the public key tag (§3.3.2).\n\nIt is the core signature of the public key under that tag.\n\nThe key is secret, and this function does not run in constant time."},
@@ -1000,7 +1012,8 @@
       {"constructor": "invalidSecretKey", "code": 13},
       {"constructor": "keyGenIkmTooShort", "code": 14},
       {"constructor": "keyGenNoKey", "code": 15},
-      {"constructor": "keyGenHkdf", "code": 16}]}],
+      {"constructor": "keyGenHkdf", "code": 16},
+      {"constructor": "expandMessageEmptyDst", "code": 17}]}],
    "error_class": "BlsError",
    "docstring":
    "Verify a proof of possession (§3.3.3).\n\nIt is the core verification of the public key as message, under the public key tag."},
@@ -1028,7 +1041,8 @@
       {"constructor": "invalidSecretKey", "code": 13},
       {"constructor": "keyGenIkmTooShort", "code": 14},
       {"constructor": "keyGenNoKey", "code": 15},
-      {"constructor": "keyGenHkdf", "code": 16}]}],
+      {"constructor": "keyGenHkdf", "code": 16},
+      {"constructor": "expandMessageEmptyDst", "code": 17}]}],
    "error_class": "BlsError",
    "docstring":
    "A compressed `G1` point, decoded, checked in the subgroup, and compressed again."},
@@ -1056,7 +1070,8 @@
       {"constructor": "invalidSecretKey", "code": 13},
       {"constructor": "keyGenIkmTooShort", "code": 14},
       {"constructor": "keyGenNoKey", "code": 15},
-      {"constructor": "keyGenHkdf", "code": 16}]}],
+      {"constructor": "keyGenHkdf", "code": 16},
+      {"constructor": "expandMessageEmptyDst", "code": 17}]}],
    "error_class": "BlsError",
    "docstring":
    "A compressed `G2` point, decoded, checked in the subgroup, and compressed again."},
@@ -1084,7 +1099,8 @@
       {"constructor": "invalidSecretKey", "code": 13},
       {"constructor": "keyGenIkmTooShort", "code": 14},
       {"constructor": "keyGenNoKey", "code": 15},
-      {"constructor": "keyGenHkdf", "code": 16}]}],
+      {"constructor": "keyGenHkdf", "code": 16},
+      {"constructor": "expandMessageEmptyDst", "code": 17}]}],
    "error_class": "BlsError",
    "docstring":
    "Whether 48 bytes are a valid public key, by key validation of the BLS draft, §2.5.\n\nThe point at infinity, a point off the curve and a point outside the subgroup are not valid.\n\nAn input of another length is not a public key, so it is not valid either."},
@@ -1112,7 +1128,8 @@
       {"constructor": "invalidSecretKey", "code": 13},
       {"constructor": "keyGenIkmTooShort", "code": 14},
       {"constructor": "keyGenNoKey", "code": 15},
-      {"constructor": "keyGenHkdf", "code": 16}]}],
+      {"constructor": "keyGenHkdf", "code": 16},
+      {"constructor": "expandMessageEmptyDst", "code": 17}]}],
    "error_class": "BlsError",
    "docstring":
    "The public key of a secret key of 32 big-endian bytes, by `SkToPk` of the BLS draft, §2.4.\n\nThe key must lie in `[1, r - 1]`.\n\nThe key is secret, and this function does not run in constant time."},
@@ -1140,7 +1157,8 @@
       {"constructor": "invalidSecretKey", "code": 13},
       {"constructor": "keyGenIkmTooShort", "code": 14},
       {"constructor": "keyGenNoKey", "code": 15},
-      {"constructor": "keyGenHkdf", "code": 16}]}],
+      {"constructor": "keyGenHkdf", "code": 16},
+      {"constructor": "expandMessageEmptyDst", "code": 17}]}],
    "error_class": "BlsError",
    "docstring":
    "A compressed `G1` point, decoded without the subgroup check, and compressed again.\n\nAn input that is not the 48-byte compressed encoding of a point of the curve is invalid.\n\nThe point at infinity is accepted only in its canonical encoding."},
@@ -1168,7 +1186,8 @@
       {"constructor": "invalidSecretKey", "code": 13},
       {"constructor": "keyGenIkmTooShort", "code": 14},
       {"constructor": "keyGenNoKey", "code": 15},
-      {"constructor": "keyGenHkdf", "code": 16}]}],
+      {"constructor": "keyGenHkdf", "code": 16},
+      {"constructor": "expandMessageEmptyDst", "code": 17}]}],
    "error_class": "BlsError",
    "docstring":
    "The sum of two compressed `G1` points of the curve, compressed, with no subgroup check.\n\nAn input that is not the 48-byte compressed encoding of a point of the curve is invalid."},
@@ -1196,7 +1215,8 @@
       {"constructor": "invalidSecretKey", "code": 13},
       {"constructor": "keyGenIkmTooShort", "code": 14},
       {"constructor": "keyGenNoKey", "code": 15},
-      {"constructor": "keyGenHkdf", "code": 16}]}],
+      {"constructor": "keyGenHkdf", "code": 16},
+      {"constructor": "expandMessageEmptyDst", "code": 17}]}],
    "error_class": "BlsError",
    "docstring":
    "The negation of a compressed `G1` point of the curve, compressed, with no subgroup check.\n\nAn input that is not the 48-byte compressed encoding of a point of the curve is invalid."},
@@ -1224,10 +1244,11 @@
       {"constructor": "invalidSecretKey", "code": 13},
       {"constructor": "keyGenIkmTooShort", "code": 14},
       {"constructor": "keyGenNoKey", "code": 15},
-      {"constructor": "keyGenHkdf", "code": 16}]}],
+      {"constructor": "keyGenHkdf", "code": 16},
+      {"constructor": "expandMessageEmptyDst", "code": 17}]}],
    "error_class": "BlsError",
    "docstring":
-   "The message expansion of [RFC 9380 §5.3.1][xmd], with SHA-256 as `H`.\n\nIt returns `len_in_bytes` uniform bytes, derived from the message under the tag.\n\nEach step of the RFC is marked in the body by its number.\n\nThe RFC aborts on a tag longer than 255 bytes.\n\nThis function instead replaces such a tag by its hash, as [§5.3.3][long] specifies.\n\nIt rejects the two other cases of step 2 with a typed error.\n\n[xmd]: https://www.rfc-editor.org/rfc/rfc9380#section-5.3.1\n[long]: https://www.rfc-editor.org/rfc/rfc9380#section-5.3.3"},
+   "The message expansion of [RFC 9380 §5.3.1][xmd], with SHA-256 as `H`.\n\nIt returns `len_in_bytes` uniform bytes, derived from the message under the tag.\n\nEach step of the RFC is marked in the body by its number.\n\nThe RFC aborts on a tag longer than 255 bytes.\n\nThis function instead replaces such a tag by its hash, as [§5.3.3][long] specifies.\n\nIt rejects the two other cases of step 2 with a typed error.\n\nIt also rejects an empty tag, since [§3.1][tags] requires a tag of nonzero length.\n\n[xmd]: https://www.rfc-editor.org/rfc/rfc9380#section-5.3.1\n[long]: https://www.rfc-editor.org/rfc/rfc9380#section-5.3.3\n[tags]: https://www.rfc-editor.org/rfc/rfc9380#section-3.1"},
   {"summary":
    "The hash to curve of [RFC 9380 §3][h2c], for the suite `BLS12381G2_XMD:SHA-256_SSWU_RO_`.",
    "signature": "(message: bytes, dst: bytes) -> bytes",
@@ -1252,10 +1273,11 @@
       {"constructor": "invalidSecretKey", "code": 13},
       {"constructor": "keyGenIkmTooShort", "code": 14},
       {"constructor": "keyGenNoKey", "code": 15},
-      {"constructor": "keyGenHkdf", "code": 16}]}],
+      {"constructor": "keyGenHkdf", "code": 16},
+      {"constructor": "expandMessageEmptyDst", "code": 17}]}],
    "error_class": "BlsError",
    "docstring":
-   "The hash to curve of [RFC 9380 §3][h2c], for the suite `BLS12381G2_XMD:SHA-256_SSWU_RO_`.\n\nThe result is a point of the subgroup `G2`, derived from the message under the tag.\n\nThe map to the curve is the simplified SWU map to `E'`, then the 3-isogeny to `E`, by [§6.6.3][ab0].\n\nEach step of the RFC is marked in the body by its number.\n\n[h2c]: https://www.rfc-editor.org/rfc/rfc9380#section-3\n[ab0]: https://www.rfc-editor.org/rfc/rfc9380#section-6.6.3"},
+   "The hash to curve of [RFC 9380 §3][h2c], for the suite `BLS12381G2_XMD:SHA-256_SSWU_RO_`.\n\nThe result is a point of the subgroup `G2`, derived from the message under the tag.\n\nThe map to the curve is the simplified SWU map to `E'`, then the 3-isogeny to `E`, by [§6.6.3][ab0].\n\nEach step of the RFC is marked in the body by its number.\n\nIt fails on an empty tag, which [§3.1][tags] forbids.\n\n[h2c]: https://www.rfc-editor.org/rfc/rfc9380#section-3\n[ab0]: https://www.rfc-editor.org/rfc/rfc9380#section-6.6.3\n[tags]: https://www.rfc-editor.org/rfc/rfc9380#section-3.1"},
   {"summary":
    "The pairing `e(P, Q)` of a compressed `G1` point and a compressed `G2` point.",
    "signature": "(g1_point: bytes, g2_point: bytes) -> bytes",
@@ -1280,7 +1302,8 @@
       {"constructor": "invalidSecretKey", "code": 13},
       {"constructor": "keyGenIkmTooShort", "code": 14},
       {"constructor": "keyGenNoKey", "code": 15},
-      {"constructor": "keyGenHkdf", "code": 16}]}],
+      {"constructor": "keyGenHkdf", "code": 16},
+      {"constructor": "expandMessageEmptyDst", "code": 17}]}],
    "error_class": "BlsError",
    "docstring":
    "The pairing `e(P, Q)` of a compressed `G1` point and a compressed `G2` point.\n\nBoth points must lie in their subgroups of order `r`.\n\nA point at infinity gives the identity, as in the pairing check."},
