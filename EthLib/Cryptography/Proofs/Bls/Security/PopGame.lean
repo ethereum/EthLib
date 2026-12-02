@@ -55,18 +55,14 @@ structure Adversary (G₁ G₂ M : Type) where
 structure State (F G₁ M : Type) where
   /-- The state of the message hash and of signing, as in the game for one key. -/
   msg : Security.State F M
-  /-- Each hashed key once, in the order of its first hash call, with the scalar of its hash. -/
-  keyTable : List (G₁ × F)
-  /-- The number of key hash calls so far, repeated keys included.
-
-  It also counts the hash of the honest proof and the hash of each key at verification. -/
-  keyCalls : ℕ
+  /-- The state of the key hash oracle. -/
+  key : Security.State F G₁
 
 /-- The empty state, at the start of the game. -/
-def State.init : State F G₁ M := ⟨Security.State.init, [], 0⟩
+def State.init : State F G₁ M := ⟨Security.State.init, Security.State.init⟩
 
 /-- The state after the hash of the honest key `pk` with scalar `s`, the first key hash call. -/
-def State.withKey (pk : G₁) (s : F) : State F G₁ M := ⟨Security.State.init, [(pk, s)], 1⟩
+def State.withKey (pk : G₁) (s : F) : State F G₁ M := ⟨Security.State.init, ⟨[(pk, s)], [], 1⟩⟩
 
 variable [DecidableEq M] [DecidableEq G₁] [CommRing F] [SampleableType F]
   [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
@@ -77,30 +73,7 @@ The draft requires `H'` to be domain separated from the message hash `H`, §3.3.
 
 A new key gets `t • g2` for a fresh uniform scalar `t`, and a repeated one its first answer. -/
 def keyHash (g₂ : G₂) (x : G₁) : StateT (State F G₁ M) ProbComp G₂ := fun st =>
-  match lookup x st.keyTable with
-  | some (_, t) => pure (t • g₂, { st with keyCalls := st.keyCalls + 1 })
-  | none =>
-    (fun t => (t • g₂,
-      { st with keyTable := st.keyTable ++ [(x, t)], keyCalls := st.keyCalls + 1 })) <$>
-      ($ᵗ F)
-
-omit [DecidableEq M] [AddCommGroup G₁] [Module F G₁] in
-/-- A key already in the table hashes to its scalar times `g2`, and only counts the call. -/
-theorem keyHash_of_lookup_some {g₂ : G₂} {x : G₁} {st : State F G₁ M} {k : ℕ} {t : F}
-    (h : lookup x st.keyTable = some (k, t)) :
-    keyHash g₂ x st = pure (t • g₂, { st with keyCalls := st.keyCalls + 1 }) := by
-  unfold keyHash
-  rw [h]
-
-omit [DecidableEq M] [AddCommGroup G₁] [Module F G₁] in
-/-- A new key draws a fresh scalar, which the key table keeps with the key. -/
-theorem keyHash_of_lookup_none {g₂ : G₂} {x : G₁} {st : State F G₁ M}
-    (h : lookup x st.keyTable = none) :
-    keyHash g₂ x st = (fun t => (t • g₂,
-      { st with keyTable := st.keyTable ++ [(x, t)], keyCalls := st.keyCalls + 1 })) <$>
-      ($ᵗ F) := by
-  unfold keyHash
-  rw [h]
+  (fun z => (z.1, { st with key := z.2 })) <$> hash g₂ x st.key
 
 /-- Run one oracle of the game for one key on the message part of the state. -/
 def onMsg {α : Type} (step : StateT (Security.State F M) ProbComp α) :
@@ -170,7 +143,7 @@ noncomputable def forgeAdvantage (scheme : Scheme G₁ G₂) (adversary : Advers
 
 The counts include the calls of signing, of the honest proof, and of verification. -/
 def HashCallBound (scheme : Scheme G₁ G₂) (adversary : Adversary G₁ G₂ M) (q qK : ℕ) : Prop :=
-  ∀ z ∈ support (experiment (F := F) scheme adversary), z.2.msg.calls ≤ q ∧ z.2.keyCalls ≤ qK
+  ∀ z ∈ support (experiment (F := F) scheme adversary), z.2.msg.calls ≤ q ∧ z.2.key.calls ≤ qK
 
 variable {F}
 

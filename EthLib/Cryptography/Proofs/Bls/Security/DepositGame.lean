@@ -43,15 +43,11 @@ structure Adversary (G₁ G₂ M D : Type) where
 structure State (F G₁ D M : Type) where
   /-- The state of non-deposit message hashes and non-deposit signing requests. -/
   msg : Security.State F M
-  /-- Each hashed deposit pair once, in order of its first hash call, with its scalar. -/
-  depTable : List ((G₁ × D) × F)
-  /-- The number of deposit hash calls so far, repeated pairs included.
-
-  It counts the adversary's calls, deposit signing calls, and verification calls. -/
-  depCalls : ℕ
+  /-- The state of the deposit hash oracle. -/
+  dep : Security.State F (G₁ × D)
 
 /-- The empty state, at the start of the game. -/
-def State.init : State F G₁ D M := ⟨Security.State.init, [], 0⟩
+def State.init : State F G₁ D M := ⟨Security.State.init, Security.State.init⟩
 
 variable [DecidableEq M] [DecidableEq G₁] [DecidableEq D] [CommRing F] [SampleableType F]
   [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
@@ -60,31 +56,7 @@ variable [DecidableEq M] [DecidableEq G₁] [DecidableEq D] [CommRing F] [Sample
 
 A new pair gets `r • g2` for a fresh uniform scalar `r`, and a repeated pair its first answer. -/
 def depHash (g₂ : G₂) (p : G₁ × D) : StateT (State F G₁ D M) ProbComp G₂ := fun st =>
-  match lookup p st.depTable with
-  | some (_, r) => pure (r • g₂, { st with depCalls := st.depCalls + 1 })
-  | none =>
-    (fun r => (r • g₂,
-      { st with depTable := st.depTable ++ [(p, r)], depCalls := st.depCalls + 1 })) <$>
-      ($ᵗ F)
-
-omit [DecidableEq M] [AddCommGroup G₁] [Module F G₁] in
-/-- A deposit pair already in the table hashes to its scalar times `g2`, and only counts the call.
--/
-theorem depHash_of_lookup_some {g₂ : G₂} {p : G₁ × D} {st : State F G₁ D M} {k : ℕ} {r : F}
-    (h : lookup p st.depTable = some (k, r)) :
-    depHash g₂ p st = pure (r • g₂, { st with depCalls := st.depCalls + 1 }) := by
-  unfold depHash
-  rw [h]
-
-omit [DecidableEq M] [AddCommGroup G₁] [Module F G₁] in
-/-- A new deposit pair draws a fresh scalar, which the deposit table keeps with the pair. -/
-theorem depHash_of_lookup_none {g₂ : G₂} {p : G₁ × D} {st : State F G₁ D M}
-    (h : lookup p st.depTable = none) :
-    depHash g₂ p st = (fun r => (r • g₂,
-      { st with depTable := st.depTable ++ [(p, r)], depCalls := st.depCalls + 1 })) <$>
-      ($ᵗ F) := by
-  unfold depHash
-  rw [h]
+  (fun z => (z.1, { st with dep := z.2 })) <$> hash g₂ p st.dep
 
 /-- Run one oracle of the one-key game on the non-deposit message part of the state. -/
 def onMsg {α : Type} (step : StateT (Security.State F M) ProbComp α) :
@@ -153,7 +125,7 @@ noncomputable def forgeAdvantage (scheme : Scheme G₁ G₂) (adversary : Advers
 
 The counts include signing calls and verification calls. -/
 def HashCallBound (scheme : Scheme G₁ G₂) (adversary : Adversary G₁ G₂ M D) (q qD : ℕ) : Prop :=
-  ∀ z ∈ support (experiment (F := F) scheme adversary), z.2.msg.calls ≤ q ∧ z.2.depCalls ≤ qD
+  ∀ z ∈ support (experiment (F := F) scheme adversary), z.2.msg.calls ≤ q ∧ z.2.dep.calls ≤ qD
 
 /-! ## The winning condition has content -/
 

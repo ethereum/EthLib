@@ -220,14 +220,9 @@ theorem eagerAt_implAt (g₂ : G₂) (a : F) (j : ℕ) :
       obtain ⟨_, ⟨w, hw, rfl⟩, rfl⟩ := hx
       exact lt_of_lt_of_le hst (length_le_of_mem_support_hash hw)
     · change x ∈ support (keyHash g₂ y st) at hx
-      unfold keyHash at hx
-      split at hx
-      · simp only [support_pure, Set.mem_singleton_iff] at hx
-        subst hx
-        exact hst
-      · simp only [support_map, Set.mem_image] at hx
-        obtain ⟨_, -, rfl⟩ := hx
-        exact hst
+      rw [(mem_support_hash_on State.key (fun s k => { s with key := k }) State.msg
+        (fun _ _ => rfl) (fun _ _ => rfl) hx).2.2.1]
+      exact hst
   -- Before the message at position `j`, a step either ignores `z` or uses it as its fresh sample.
   · intro t st hst
     rcases t with n | (m | m) | y

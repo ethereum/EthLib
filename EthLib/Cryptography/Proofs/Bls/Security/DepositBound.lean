@@ -35,12 +35,6 @@ private structure DummyState (F G₁ D M : Type) where
 private def DummyState.withKey (pk : G₁) (t : F) : DummyState F G₁ D M :=
   ⟨State.init, [(pk, t)], 1⟩
 
-/-- The scalar of a key in a key table, or 0 when absent. -/
-private def dummyKeyScalar (x : G₁) (kt : List (G₁ × F)) : F :=
-  match lookup x kt with
-  | some (_, s) => s
-  | none => 0
-
 /-- One dummy key-table step: keep the table if `x` is present, else draw a uniform scalar. -/
 private def dummyKeyStep (x : G₁) (kt : List (G₁ × F)) (kc : ℕ) :
     ProbComp (List (G₁ × F) × ℕ) :=
@@ -51,14 +45,17 @@ private def dummyKeyStep (x : G₁) (kt : List (G₁ × F)) (kc : ℕ) :
 /-- Deposit hash with a side key-table update on every new deposit pair. -/
 private def dummyDepHash (g₂ : G₂) (p : G₁ × D) :
     StateT (DummyState F G₁ D M) ProbComp G₂ := fun st =>
-  match lookup p st.dep.depTable with
+  match lookup p st.dep.dep.table with
   | some (_, r) =>
-    pure (r • g₂, { st with dep := { st.dep with depCalls := st.dep.depCalls + 1 } })
+    pure (r • g₂,
+      { st with dep := { st.dep with dep :=
+          ⟨st.dep.dep.table, st.dep.dep.signed, st.dep.dep.calls + 1⟩ } })
   | none => do
     let kt' ← dummyKeyStep p.1 st.keyTable st.keyCalls
     let r ← $ᵗ F
     return (r • g₂,
-      ⟨{ st.dep with depTable := st.dep.depTable ++ [(p, r)], depCalls := st.dep.depCalls + 1 },
+      ⟨{ st.dep with dep :=
+          ⟨st.dep.dep.table ++ [(p, r)], st.dep.dep.signed, st.dep.dep.calls + 1⟩ },
         kt'.1, kt'.2⟩)
 
 /-- Deposit-game oracles carrying the dummy key table. -/
@@ -85,8 +82,8 @@ private theorem evalDistEq_dummyImpl_dep {α : Type} (g₂ : G₂) (a : F) (pk :
   have hdep : ∀ p : G₁ × D,
       (Prod.map id DummyState.dep <$> dummyDepHash g₂ p s) =ᵈ depHash g₂ p s.dep := by
     intro p
-    unfold dummyDepHash depHash
-    cases lookup p s.dep.depTable with
+    unfold dummyDepHash depHash hash
+    cases lookup p s.dep.dep.table with
     | some _ => exact EvalDistEq.refl _
     | none =>
       let : MeasurableSpace (G₂ × State F G₁ D M) := ⊤
@@ -139,8 +136,8 @@ private theorem mem_support_impl_of_dummyImpl {α : Type} {g₂ : G₂} {a : F} 
         z ∈ support (dummyDepHash g₂ p st) → (z.1, z.2.dep) ∈ support (depHash g₂ p st.dep) := by
       intro p z hz
       unfold dummyDepHash at hz
-      unfold depHash
-      cases hl : lookup p st.dep.depTable with
+      unfold depHash hash
+      cases hl : lookup p st.dep.dep.table with
       | some qr =>
         rw [hl] at hz
         simp only [support_pure, Set.mem_singleton_iff] at hz
@@ -150,7 +147,7 @@ private theorem mem_support_impl_of_dummyImpl {α : Type} {g₂ : G₂} {a : F} 
         rw [hl] at hz
         simp only [support_bind, Set.mem_iUnion, support_pure, Set.mem_singleton_iff] at hz
         obtain ⟨_, -, r, hr, rfl⟩ := hz
-        simp
+        simp [Functor.map_map]
     rcases q with n | (m | p) | (m | d)
     · change u ∈ support ((·, st) <$> _) at hu
       simp only [support_map, Set.mem_image] at hu
@@ -178,7 +175,7 @@ private theorem mem_support_impl_of_dummyImpl {α : Type} {g₂ : G₂} {a : F} 
       exact ⟨(z.1, z.2.dep), hdep (pk, d) z hz, rfl⟩
 
 /-- Some deposit pair has the scalar 0. -/
-private def ZeroDep (st : DummyState F G₁ D M) : Prop := ∃ e ∈ st.dep.depTable, e.2 = 0
+private def ZeroDep (st : DummyState F G₁ D M) : Prop := ∃ e ∈ st.dep.dep.table, e.2 = 0
 
 /-- Some key in the dummy key table has the scalar 0. -/
 private def ZeroKeyAll (st : DummyState F G₁ D M) : Prop := ∃ e ∈ st.keyTable, e.2 = 0
@@ -186,18 +183,18 @@ private def ZeroKeyAll (st : DummyState F G₁ D M) : Prop := ∃ e ∈ st.keyTa
 /-- The honest key sits at index 0 with scalar `t`, and every deposit key is in the key table. -/
 private def DummyInv (pk : G₁) (t : F) (st : DummyState F G₁ D M) : Prop :=
   lookup pk st.keyTable = some (0, t) ∧
-  (∀ e ∈ st.dep.depTable, ∃ i s, lookup e.1.1 st.keyTable = some (i, s)) ∧
-  st.dep.depTable.length ≤ st.dep.depCalls ∧
-  st.keyTable.length ≤ st.dep.depTable.length + 1
+  (∀ e ∈ st.dep.dep.table, ∃ i s, lookup e.1.1 st.keyTable = some (i, s)) ∧
+  st.dep.dep.table.length ≤ st.dep.dep.calls ∧
+  st.keyTable.length ≤ st.dep.dep.table.length + 1
 
 omit [DecidableEq M] [AddCommGroup G₁] [Module F G₁] in
 /-- One deposit hash keeps the invariant and grows each table by at most one entry. -/
 private theorem mem_support_dummyDepHash {g₂ : G₂} {p : G₁ × D} {st : DummyState F G₁ D M}
     {w : G₂ × DummyState F G₁ D M} (hw : w ∈ support (dummyDepHash g₂ p st)) :
-    (w.2.dep.depTable = st.dep.depTable ∧ w.2.keyTable = st.keyTable ∧
-      w.2.dep.depCalls = st.dep.depCalls + 1) ∨
-    (∃ r, w.2.dep.depTable = st.dep.depTable ++ [(p, r)] ∧
-      w.2.dep.depCalls = st.dep.depCalls + 1 ∧
+    (w.2.dep.dep.table = st.dep.dep.table ∧ w.2.keyTable = st.keyTable ∧
+      w.2.dep.dep.calls = st.dep.dep.calls + 1) ∨
+    (∃ r, w.2.dep.dep.table = st.dep.dep.table ++ [(p, r)] ∧
+      w.2.dep.dep.calls = st.dep.dep.calls + 1 ∧
       ((w.2.keyTable = st.keyTable ∧ ∃ i s, lookup p.1 st.keyTable = some (i, s)) ∨
         (∃ s, w.2.keyTable = st.keyTable ++ [(p.1, s)] ∧ lookup p.1 st.keyTable = none))) := by
   unfold dummyDepHash at hw
@@ -310,16 +307,16 @@ private theorem dummyImpl_preservesInv_zeroKeyAll (g₂ : G₂) (a : F) (pk : G�
 omit [AddCommGroup G₁] [Module F G₁] in
 /-- Only a new deposit entry can give a zero deposit scalar, with probability `1 / |F|`. -/
 private theorem badOnGrowth_zeroDep (g₂ : G₂) (a : F) (pk : G₁) :
-    BadOnGrowth (dummyImpl (M := M) (D := D) g₂ a pk) (fun st => st.dep.depTable.length)
+    BadOnGrowth (dummyImpl (M := M) (D := D) g₂ a pk) (fun st => st.dep.dep.table.length)
       ZeroDep (Nat.card F : ℝ≥0∞)⁻¹ := by
   have hdep_step : ∀ (p : G₁ × D) (s : DummyState F G₁ D M), ¬ZeroDep s →
       (∀ z ∈ support (dummyDepHash g₂ p s),
-        z.2.dep.depTable.length = s.dep.depTable.length ∧ ¬ZeroDep z.2) ∨
+        z.2.dep.dep.table.length = s.dep.dep.table.length ∧ ¬ZeroDep z.2) ∨
       ((∀ z ∈ support (dummyDepHash g₂ p s),
-        z.2.dep.depTable.length = s.dep.depTable.length + 1) ∧
+        z.2.dep.dep.table.length = s.dep.dep.table.length + 1) ∧
         Pr{let z ← dummyDepHash g₂ p s}[ZeroDep z.2] ≤ (Nat.card F : ℝ≥0∞)⁻¹) := by
     intro p s hs
-    cases hlk : lookup p s.dep.depTable with
+    cases hlk : lookup p s.dep.dep.table with
     | some v =>
       left
       intro z hz
@@ -343,7 +340,7 @@ private theorem badOnGrowth_zeroDep (g₂ : G₂) (a : F) (pk : G₁) :
         simp only [bind_pure_comp]
         refine prEvent_bind_le_of_forall_le_of_support _ _ _ fun kt' _ => ?_
         exact prEvent_map_append_uniform_zero_le hs (fun _ h => h) _
-          (fun z : G₂ × DummyState F G₁ D M => z.2.dep.depTable) fun _ => rfl
+          (fun z : G₂ × DummyState F G₁ D M => z.2.dep.dep.table) fun _ => rfl
   refine ⟨fun q s z hz => ?_, fun q s hs => ?_⟩
   · rcases q with n | (m | p) | (m | d)
     · change z ∈ support ((·, s) <$> _) at hz
@@ -417,7 +414,7 @@ private theorem badOnGrowth_zeroKeyAll (g₂ : G₂) (a : F) (pk : G₁) :
         z.2.keyTable.length = s.keyTable.length + 1) ∧
         Pr{let z ← dummyDepHash g₂ p s}[ZeroKeyAll z.2] ≤ (Nat.card F : ℝ≥0∞)⁻¹) := by
     intro p s hs
-    cases hlk : lookup p s.dep.depTable with
+    cases hlk : lookup p s.dep.dep.table with
     | some v =>
       left
       intro z hz
@@ -525,10 +522,10 @@ private theorem badOnGrowth_zeroKeyAll (g₂ : G₂) (a : F) (pk : G₁) :
 
 /-- Divide each deposit scalar by its key's scalar to project to the combined state. -/
 private def projectDummy (g₂ : G₂) (st : DummyState F G₁ D M) : SimState F G₁ G₂ D M :=
-  (st.dep.depTable.map fun e =>
-      let s := dummyKeyScalar e.1.1 st.keyTable
+  (st.dep.dep.table.map fun e =>
+      let s := scalarLookup e.1.1 st.keyTable
       (e.1, (e.2 * s⁻¹, s • g₂)),
-    ⟨st.dep.msg, st.keyTable, st.keyCalls⟩)
+    ⟨st.dep.msg, ⟨st.keyTable, [], st.keyCalls⟩⟩)
 
 omit [AddCommGroup G₁] [Module F G₁] in
 /-- Before a zero key scalar, one deposit hash step projects to one of the combined oracles. -/
@@ -539,25 +536,25 @@ private theorem dominated_dummyDepHash (g₂ : G₂) (a : F) (pk : G₁) (t : F)
       Pr{let w ← ((popSimImpl g₂ a pk (a • (t • g₂)) (.inr (.inl (.inr p)))).run
         (projectDummy g₂ st))}[Q w] := by
   have hlk_proj : lookup p (projectDummy g₂ st).1 =
-      (lookup p st.dep.depTable).map fun q =>
-        let s := dummyKeyScalar p.1 st.keyTable
+      (lookup p st.dep.dep.table).map fun q =>
+        let s := scalarLookup p.1 st.keyTable
         (q.1, (q.2 * s⁻¹, s • g₂)) := by
     simpa [projectDummy] using lookup_map_snd
       (fun e : (G₁ × D) × F =>
-        let s := dummyKeyScalar e.1.1 st.keyTable
-        (e.2 * s⁻¹, s • g₂)) p st.dep.depTable
+        let s := scalarLookup e.1.1 st.keyTable
+        (e.2 * s⁻¹, s • g₂)) p st.dep.dep.table
   rw [popSimImpl_depHash]
   unfold dummyDepHash simDepHash
-  cases hdp : lookup p st.dep.depTable with
+  cases hdp : lookup p st.dep.dep.table with
   | some qr =>
     obtain ⟨k, r⟩ := qr
     rw [hdp, Option.map_some] at hlk_proj
     rw [hlk_proj]
-    have hmem : (p, r) ∈ st.dep.depTable := List.mem_of_getElem? (getElem?_of_lookup hdp)
+    have hmem : (p, r) ∈ st.dep.dep.table := List.mem_of_getElem? (getElem?_of_lookup hdp)
     obtain ⟨i, s, hlk_x⟩ := hinv.2.1 _ hmem
     have hs0 : s ≠ 0 := fun h0 =>
       hgood ⟨(p.1, s), List.mem_of_getElem? (getElem?_of_lookup hlk_x), h0⟩
-    have hsc : dummyKeyScalar p.1 st.keyTable = s := by simp [dummyKeyScalar, hlk_x]
+    have hsc : scalarLookup p.1 st.keyTable = s := by simp [scalarLookup, hlk_x]
     have hval : (r * s⁻¹) • (s • g₂) = r • g₂ := by
       rw [smul_smul, mul_assoc, inv_mul_cancel₀ hs0, mul_one]
     simp only [simulateQ_pure, StateT.run_pure, map_pure]
@@ -580,10 +577,13 @@ private theorem dominated_dummyDepHash (g₂ : G₂) (a : F) (pk : G₁) (t : F)
       obtain ⟨i, s⟩ := is
       have hs0 : s ≠ 0 := fun h0 =>
         hgood ⟨(p.1, s), List.mem_of_getElem? (getElem?_of_lookup hkx), h0⟩
-      have hsc : dummyKeyScalar p.1 st.keyTable = s := by simp [dummyKeyScalar, hkx]
+      have hsc : scalarLookup p.1 st.keyTable = s := by simp [scalarLookup, hkx]
       have hkey : (Pop.impl g₂ a (.inr (.inr p.1))).run (projectDummy g₂ st).2 =
-          pure (s • g₂, ⟨st.dep.msg, st.keyTable, st.keyCalls + 1⟩) :=
-        Pop.keyHash_of_lookup_some hkx
+          pure (s • g₂, ⟨st.dep.msg, ⟨st.keyTable, [], st.keyCalls + 1⟩⟩) := by
+        change Pop.keyHash g₂ p.1 (projectDummy g₂ st).2 = _
+        unfold Pop.keyHash
+        rw [hash_of_lookup_some (st := (projectDummy g₂ st).2.key) hkx, map_pure]
+        rfl
       rw [hkey]
       simp only [pure_bind, pop_simulateQ_liftM, simulateQ_pure, StateT.run_pure,
         map_pure, bind_pure_comp, prEvent_map]
@@ -596,9 +596,12 @@ private theorem dominated_dummyDepHash (g₂ : G₂) (a : F) (pk : G₁) (t : F)
       simpa [Equiv.mulRight₀, projectDummy, List.map_append, hsc, hval] using hr.1
     | none =>
       have hkey : (Pop.impl g₂ a (.inr (.inr p.1))).run (projectDummy g₂ st).2 =
-          (fun s => (s • g₂, ⟨st.dep.msg, st.keyTable ++ [(p.1, s)], st.keyCalls + 1⟩)) <$>
-            ($ᵗ F) :=
-        Pop.keyHash_of_lookup_none hkx
+          (fun s => (s • g₂,
+            ⟨st.dep.msg, ⟨st.keyTable ++ [(p.1, s)], [], st.keyCalls + 1⟩⟩)) <$> ($ᵗ F) := by
+        change Pop.keyHash g₂ p.1 (projectDummy g₂ st).2 = _
+        unfold Pop.keyHash
+        rw [hash_of_lookup_none (st := (projectDummy g₂ st).2.key) hkx, Functor.map_map]
+        rfl
       rw [hkey]
       simp only [bind_map_left, pop_simulateQ_liftM, simulateQ_pure, StateT.run_pure, map_pure]
       let : MeasurableSpace F := ⊤
@@ -608,7 +611,7 @@ private theorem dominated_dummyDepHash (g₂ : G₂) (a : F) (pk : G₁) (t : F)
       by_cases hs0 : s = 0
       · subst hs0
         have hbad : ∀ r : F, ZeroKeyAll (DummyState.mk
-            ⟨st.dep.msg, st.dep.depTable ++ [(p, r)], st.dep.depCalls + 1⟩
+            ⟨st.dep.msg, ⟨st.dep.dep.table ++ [(p, r)], st.dep.dep.signed, st.dep.dep.calls + 1⟩⟩
             (st.keyTable ++ [(p.1, 0)]) (st.keyCalls + 1)) := fun _ =>
           ⟨(p.1, 0), by simp, rfl⟩
         simp [hbad]
@@ -618,18 +621,18 @@ private theorem dominated_dummyDepHash (g₂ : G₂) (a : F) (pk : G₁) (t : F)
         refine prEvent_mono _ _ _ fun r hr => ?_
         have hval : (r * s⁻¹) • (s • g₂) = r • g₂ := by
           rw [smul_smul, mul_assoc, inv_mul_cancel₀ hs0, mul_one]
-        have hsc : dummyKeyScalar p.1 (st.keyTable ++ [(p.1, s)]) = s := by
-          simp [dummyKeyScalar, lookup_append_of_none hkx s]
-        have hmap_eq : st.dep.depTable.map (fun e =>
-              let s' := dummyKeyScalar e.1.1 (st.keyTable ++ [(p.1, s)])
+        have hsc : scalarLookup p.1 (st.keyTable ++ [(p.1, s)]) = s := by
+          simp [scalarLookup, lookup_append_of_none hkx s]
+        have hmap_eq : st.dep.dep.table.map (fun e =>
+              let s' := scalarLookup e.1.1 (st.keyTable ++ [(p.1, s)])
               (e.1, (e.2 * s'⁻¹, s' • g₂))) =
-            st.dep.depTable.map (fun e =>
-              let s' := dummyKeyScalar e.1.1 st.keyTable
+            st.dep.dep.table.map (fun e =>
+              let s' := scalarLookup e.1.1 st.keyTable
               (e.1, (e.2 * s'⁻¹, s' • g₂))) := by
           refine List.map_congr_left fun e he => ?_
           obtain ⟨i', s', hlk'⟩ := hinv.2.1 e he
           have hlk'' := lookup_append_of_some [(p.1, s)] hlk'
-          simp [dummyKeyScalar, hlk', hlk'']
+          simp [scalarLookup, hlk', hlk'']
         simpa [Equiv.mulRight₀, projectDummy, List.map_append, hmap_eq, hsc, hval] using hr.1
 
 omit [AddCommGroup G₁] [Module F G₁] in
@@ -655,18 +658,18 @@ private theorem dominatedUntilBad_dummy (g₂ : G₂) (a : F) (pk : G₁) (t : F
     exact prEvent_mono _ _ _ fun _ h => h.1
   · have ht0 : t ≠ 0 := fun h0 =>
       hgood ⟨(pk, t), List.mem_of_getElem? (getElem?_of_lookup hinv.1), h0⟩
-    have hsc : dummyKeyScalar pk st.keyTable = t := by simp [dummyKeyScalar, hinv.1]
+    have hsc : scalarLookup pk st.keyTable = t := by simp [scalarLookup, hinv.1]
     have hlk_proj : lookup (pk, d) (projectDummy g₂ st).1 =
-        (lookup (pk, d) st.dep.depTable).map fun q => (q.1, (q.2 * t⁻¹, t • g₂)) := by
+        (lookup (pk, d) st.dep.dep.table).map fun q => (q.1, (q.2 * t⁻¹, t • g₂)) := by
       simpa [projectDummy, hsc] using lookup_map_snd
         (fun e : (G₁ × D) × F =>
-          let s := dummyKeyScalar e.1.1 st.keyTable
-          (e.2 * s⁻¹, s • g₂)) (pk, d) st.dep.depTable
+          let s := scalarLookup e.1.1 st.keyTable
+          (e.2 * s⁻¹, s • g₂)) (pk, d) st.dep.dep.table
     rw [popSimImpl_depSign]
     change Pr{let w ← (fun z => (a • z.1, z.2)) <$> dummyDepHash g₂ (pk, d) st}[_] ≤ _
     rw [prEvent_map]
     unfold dummyDepHash simDepHash
-    cases hdp : lookup (pk, d) st.dep.depTable with
+    cases hdp : lookup (pk, d) st.dep.dep.table with
     | some qr =>
       obtain ⟨k, r⟩ := qr
       rw [hdp, Option.map_some] at hlk_proj
@@ -689,8 +692,11 @@ private theorem dominatedUntilBad_dummy (g₂ : G₂) (a : F) (pk : G₁) (t : F
       rw [hlk_proj]
       simp only [simulateQ_bind, simulateQ_HasQuery_query, StateT.run_bind, map_bind]
       have hkey : (Pop.impl g₂ a (.inr (.inr pk))).run (projectDummy g₂ st).2 =
-          pure (t • g₂, ⟨st.dep.msg, st.keyTable, st.keyCalls + 1⟩) :=
-        Pop.keyHash_of_lookup_some hinv.1
+          pure (t • g₂, ⟨st.dep.msg, ⟨st.keyTable, [], st.keyCalls + 1⟩⟩) := by
+        change Pop.keyHash g₂ pk (projectDummy g₂ st).2 = _
+        unfold Pop.keyHash
+        rw [hash_of_lookup_some (st := (projectDummy g₂ st).2.key) hinv.1, map_pure]
+        rfl
       unfold dummyKeyStep
       rw [hinv.1, hkey]
       simp only [pure_bind, pop_simulateQ_liftM, simulateQ_pure, StateT.run_pure,
@@ -731,8 +737,10 @@ private theorem wins_toPop_of_wins {scheme : Scheme G₁ G₂} (hsound : scheme.
     Pop.wins scheme (a • scheme.g₁) out.2.msg.signed out.1 = true := by
   have hinv : DummyInv (M := M) (D := D) (a • scheme.g₁) t w.2 :=
     simulateQ_run_preservesInv _ _ (dummyImpl_preservesInv scheme.g₂ a (a • scheme.g₁) t) _ _
-      ⟨by simp [DummyState.withKey, lookup], by simp [DummyState.withKey, State.init],
-        by simp [DummyState.withKey, State.init], by simp [DummyState.withKey, State.init]⟩ w hw
+      ⟨by simp [DummyState.withKey, lookup],
+        by simp [DummyState.withKey, State.init, Security.State.init],
+        by simp [DummyState.withKey, State.init, Security.State.init],
+        by simp [DummyState.withKey, State.init, Security.State.init]⟩ w hw
   have hdep := mem_support_impl_of_dummyImpl hw
   obtain ⟨hhs, hlk_dep, -⟩ := mem_support_run_impl hdep
   rcases w with ⟨⟨⟨keys, m, σ⟩, h, hs⟩, st⟩
@@ -751,28 +759,29 @@ private theorem wins_toPop_of_wins {scheme : Scheme G₁ G₂} (hsound : scheme.
   · simp [scaleProofs]
   · refine all_zip_map keys _ _ _ fun k₁ hk_mem => ?_
     obtain ⟨j, r, hdp⟩ := hlk_dep k₁ hk_mem
-    have hmem_dp : ((k₁.1, k₁.2.1), r) ∈ st.dep.depTable :=
+    have hmem_dp : ((k₁.1, k₁.2.1), r) ∈ st.dep.dep.table :=
       List.mem_of_getElem? (getElem?_of_lookup hdp)
     obtain ⟨i, s, hkx⟩ := hinv.2.1 _ hmem_dp
     have hs0 : s ≠ 0 := fun h0 =>
       hzk ⟨(k₁.1, s), List.mem_of_getElem? (getElem?_of_lookup hkx), h0⟩
     have hr0 : r ≠ 0 := fun h0 => hzd ⟨((k₁.1, k₁.2.1), r), hmem_dp, h0⟩
-    have hsc_dummy : dummyKeyScalar k₁.1 st.keyTable = s := by simp [dummyKeyScalar, hkx]
-    have hsc_pop : Pop.keyScalar k₁.1 (projectDummy scheme.g₂ st).2 = s := by
-      simp [Pop.keyScalar, projectDummy, hkx]
+    have hsc_dummy : scalarLookup k₁.1 st.keyTable = s := by simp [scalarLookup, hkx]
+    have hsc_pop : scalarLookup k₁.1 (projectDummy scheme.g₂ st).2.key.table = s := by
+      simp [scalarLookup, projectDummy, hkx]
     have hlk_cache : lookup (k₁.1, k₁.2.1) (projectDummy scheme.g₂ st).1 =
         some (j, (r * s⁻¹, s • scheme.g₂)) := by
       have := lookup_map_snd
         (fun e : (G₁ × D) × F =>
-          let s' := dummyKeyScalar e.1.1 st.keyTable
-          (e.2 * s'⁻¹, s' • scheme.g₂)) (k₁.1, k₁.2.1) st.dep.depTable
+          let s' := scalarLookup e.1.1 st.keyTable
+          (e.2 * s'⁻¹, s' • scheme.g₂)) (k₁.1, k₁.2.1) st.dep.dep.table
       simpa [projectDummy, hdp, hsc_dummy] using this
     have hisDh : scheme.isDh k₁.1 (r • scheme.g₂) k₁.2.2 = true := by
-      have hmem_zip : (k₁, depScalar (k₁.1, k₁.2.1) st.dep • scheme.g₂) ∈ keys.zip hs := by
+      have hmem_zip : (k₁, scalarLookup (k₁.1, k₁.2.1) st.dep.dep.table • scheme.g₂) ∈
+          keys.zip hs := by
         rw [hhs, ← List.map_prod_left_eq_zip]
         exact List.mem_map_of_mem hk_mem
       have hd := hdeps _ hmem_zip
-      simpa [depScalar, hdp] using hd
+      simpa [scalarLookup, hdp] using hd
     -- The deposit signature is `sk • r • g2` for the key's secret `sk`.
     obtain ⟨sk, hsk⟩ := hgen k₁.1
     have hpi : k₁.2.2 = sk • (r • scheme.g₂) := (hsound sk (r • scheme.g₂) k₁.2.2).mp (hsk ▸ hisDh)
@@ -852,7 +861,7 @@ theorem forgeAdvantage_le_pop (scheme : Scheme G₁ G₂) (hsound : scheme.Sound
       rw [prEvent_pure]
       simp only [↓reduceIte, add_assoc]
       exact (prEvent_le_one _).trans (by simp)
-    · have hcalls : ∀ w ∈ support (dummyRun a t), w.2.dep.depCalls ≤ qD := by
+    · have hcalls : ∀ w ∈ support (dummyRun a t), w.2.dep.dep.calls ≤ qD := by
         intro w hw
         have hdep := mem_support_impl_of_dummyImpl hw
         refine (hq (wins scheme (a • scheme.g₁) w.2.dep.msg.signed w.1, w.2.dep) ?_).2
@@ -863,8 +872,10 @@ theorem forgeAdvantage_le_pop (scheme : Scheme G₁ G₂) (hsound : scheme.Sound
         exact ⟨(w.1, w.2.dep), hdep, by simp⟩
       have hinv0 : DummyInv (M := M) (D := D) (a • scheme.g₁) t
           (DummyState.withKey (M := M) (D := D) (a • scheme.g₁) t) :=
-        ⟨by simp [DummyState.withKey, lookup], by simp [DummyState.withKey, State.init],
-          by simp [DummyState.withKey, State.init], by simp [DummyState.withKey, State.init]⟩
+        ⟨by simp [DummyState.withKey, lookup],
+          by simp [DummyState.withKey, State.init, Security.State.init],
+          by simp [DummyState.withKey, State.init, Security.State.init],
+          by simp [DummyState.withKey, State.init, Security.State.init]⟩
       have hinv_all : ∀ w ∈ support (dummyRun a t), DummyInv (a • scheme.g₁) t w.2 :=
         simulateQ_run_preservesInv _ _ (dummyImpl_preservesInv scheme.g₂ a (a • scheme.g₁) t) _ _
           hinv0
@@ -874,7 +885,7 @@ theorem forgeAdvantage_le_pop (scheme : Scheme G₁ G₂) (hsound : scheme.Sound
           (run adversary (a • scheme.g₁)) (DummyState.withKey (a • scheme.g₁) t)
           (fun ⟨_, h, _⟩ => List.not_mem_nil h)
           (n := qD) (fun w hw => (hinv_all w hw).2.2.1.trans (hcalls w hw))
-        simpa [dummyRun, DummyState.withKey, State.init] using h
+        simpa [dummyRun, DummyState.withKey, State.init, Security.State.init] using h
       have hzk : Pr{let w ← dummyRun a t}[ZeroKeyAll w.2] ≤
           (qD : ℝ≥0∞) * (Nat.card F : ℝ≥0∞)⁻¹ := by
         have h := (badOnGrowth_zeroKeyAll (M := M) (D := D) scheme.g₂ a

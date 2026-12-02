@@ -154,7 +154,7 @@ The counts are those of the byte game of aggregates.
 
 The key count includes one hash per signer at verification. -/
 def HashCallBound (adversary : Adversary preset fork) (q qK : ℕ) : Prop :=
-  ∀ z ∈ support (experiment adversary), z.2.msg.calls ≤ q ∧ z.2.keyCalls ≤ qK
+  ∀ z ∈ support (experiment adversary), z.2.msg.calls ≤ q ∧ z.2.key.calls ≤ qK
 
 /-- The forger read as a forger of aggregates. -/
 def Adversary.toAggregate (adversary : Adversary preset fork) : Pop.ByteAdversary where
@@ -197,7 +197,7 @@ theorem snd_map_experiment (adversary : Adversary preset fork) :
 theorem hashCallBound_iff (adversary : Adversary preset fork) (q qK : ℕ) :
     HashCallBound adversary q qK ↔ Pop.ByteHashCallBound adversary.toAggregate q qK :=
   forall_mem_support_snd_iff (snd_map_experiment adversary)
-    fun s => s.msg.calls ≤ q ∧ s.keyCalls ≤ qK
+    fun s => s.msg.calls ≤ q ∧ s.key.calls ≤ qK
 
 /-- **A light client rarely accepts a forged signature, when every signer proves possession.**
 

@@ -39,34 +39,16 @@ theorem mem_support_mapM_keyHash {g₂ : G₂} {a : F} {j : ℕ} {z : F} :
     ∀ (l : List (G₁ × G₂)) (st : State F G₁ M) (p : List G₂ × State F G₁ M),
       p ∈ support ((simulateQ (implAt g₂ a j z)
         (l.mapM fun k => query (spec := Spec M G₁ G₂) (.inr (.inr k.1)))).run st) →
-      p.1 = l.map (fun k => keyScalar k.1 p.2 • g₂) ∧
-        (∀ k ∈ l, ∃ i s, lookup k.1 p.2.keyTable = some (i, s)) ∧
-        (∃ r, p.2.keyTable = st.keyTable ++ r) ∧ p.2.msg = st.msg ∧
-        p.2.keyCalls = st.keyCalls + l.length
-  | [], st, p, hp => by
-    simp at hp
-    subst hp
-    simp
-  | k :: rest, st, p, hp => by
-    rw [List.mapM_cons] at hp
-    simp only [simulateQ_bind, StateT.run_bind, support_bind, Set.mem_iUnion] at hp
-    obtain ⟨w, hw, v, hv, hp⟩ := hp
-    simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hp
-    subst hp
-    rw [simulateQ_HasQuery_query] at hw
-    change w ∈ support (keyHash g₂ k.1 st) at hw
-    obtain ⟨hw1, ⟨i, s, hl⟩, ⟨r, hr⟩, hmsg, hcalls⟩ := mem_support_keyHash hw
-    obtain ⟨hv1, hvl, ⟨r', hr'⟩, hvmsg, hvcalls⟩ := mem_support_mapM_keyHash rest w.2 v hv
-    have hl' : lookup k.1 v.2.keyTable = some (i, s) := by
-      rw [hr']
-      exact lookup_append_of_some r' hl
-    refine ⟨?_, fun k' hk' => ?_, ⟨r ++ r', by rw [hr', hr, List.append_assoc]⟩,
-      hvmsg.trans hmsg, by rw [hvcalls, hcalls, List.length_cons]; omega⟩
-    · rw [List.map_cons, ← hv1, hw1]
-      simp [keyScalar, hl, hl']
-    · rcases List.mem_cons.1 hk' with rfl | hk'
-      · exact ⟨i, s, hl'⟩
-      · exact hvl k' hk'
+      p.1 = l.map (fun k => scalarLookup k.1 p.2.key.table • g₂) ∧
+        (∀ k ∈ l, ∃ i s, lookup k.1 p.2.key.table = some (i, s)) ∧
+        (∃ r, p.2.key.table = st.key.table ++ r) ∧ p.2.msg = st.msg ∧
+        p.2.key.calls = st.key.calls + l.length :=
+  mem_support_mapM_hash (implAt g₂ a j z)
+    (fun k => query (spec := Spec M G₁ G₂) (.inr (.inr k.1))) Prod.fst g₂
+    State.key State.msg fun k st w hw => by
+      rw [simulateQ_HasQuery_query] at hw
+      exact mem_support_hash_on State.key (fun s h => { s with key := h }) State.msg
+        (fun _ _ => rfl) (fun _ _ => rfl) hw
 
 omit [AddCommGroup G₁] [Module F G₁] in
 /-- A reachable output comes from the adversary's run, the message hash, then one key hash per key.
@@ -76,7 +58,7 @@ theorem mem_support_run_implAt {g₂ : G₂} {a : F} {j : ℕ} {z : F}
     {adversary : Adversary G₁ G₂ M} {pk : G₁} {proof : G₂} {st₀ : State F G₁ M}
     {p : Output G₁ G₂ M × State F G₁ M}
     (hp : p ∈ support ((simulateQ (implAt g₂ a j z) (run adversary pk proof)).run st₀)) :
-    ∃ st₁ : State F G₁ M, st₀.keyCalls ≤ st₁.keyCalls ∧
+    ∃ st₁ : State F G₁ M, st₀.key.calls ≤ st₁.key.calls ∧
       ∃ w ∈ support (hashAt g₂ j z p.1.1.2.1 st₁.msg), p.1.2.1 = w.1 ∧
         (p.1.2.2, p.2) ∈ support ((simulateQ (implAt g₂ a j z)
           (p.1.1.1.mapM fun k => query (spec := Spec M G₁ G₂) (.inr (.inr k.1)))).run
@@ -90,7 +72,7 @@ theorem mem_support_run_implAt {g₂ : G₂} {a : F} {j : ℕ} {z : F}
     hashAt g₂ j z o.1.2.1 o.2.msg) at hw
   simp only [support_map, Set.mem_image] at hw
   obtain ⟨w', hw', rfl⟩ := hw
-  exact ⟨o.2, simulateQ_run_preservesInv _ _ (implAt_preservesInv_keyCalls g₂ a j z st₀.keyCalls)
+  exact ⟨o.2, simulateQ_run_preservesInv _ _ (implAt_preservesInv_keyCalls g₂ a j z st₀.key.calls)
     _ _ le_rfl o ho, w', hw', rfl, hv⟩
 
 omit [AddCommGroup G₁] [Module F G₁] in
@@ -112,8 +94,8 @@ theorem keyHashes_of_mem_support {g₂ : G₂} {a : F} {j : ℕ} {z : F}
     {adversary : Adversary G₁ G₂ M} {pk : G₁} {proof : G₂} {st₀ : State F G₁ M}
     {p : Output G₁ G₂ M × State F G₁ M}
     (hp : p ∈ support ((simulateQ (implAt g₂ a j z) (run adversary pk proof)).run st₀)) :
-    p.1.2.2 = p.1.1.1.map (fun k => keyScalar k.1 p.2 • g₂) ∧
-      ∀ k ∈ p.1.1.1, ∃ i s, lookup k.1 p.2.keyTable = some (i, s) := by
+    p.1.2.2 = p.1.1.1.map (fun k => scalarLookup k.1 p.2.key.table • g₂) ∧
+      ∀ k ∈ p.1.1.1, ∃ i s, lookup k.1 p.2.key.table = some (i, s) := by
   obtain ⟨st₁, -, w, -, -, hv⟩ := mem_support_run_implAt hp
   obtain ⟨h₁, h₂, -⟩ := mem_support_mapM_keyHash _ _ _ hv
   exact ⟨h₁, h₂⟩
@@ -124,10 +106,10 @@ theorem keyCalls_of_mem_support {g₂ : G₂} {a : F} {j : ℕ} {z : F}
     {adversary : Adversary G₁ G₂ M} {pk : G₁} {proof : G₂} {st₀ : State F G₁ M}
     {p : Output G₁ G₂ M × State F G₁ M}
     (hp : p ∈ support ((simulateQ (implAt g₂ a j z) (run adversary pk proof)).run st₀)) :
-    st₀.keyCalls + p.1.1.1.length ≤ p.2.keyCalls := by
+    st₀.key.calls + p.1.1.1.length ≤ p.2.key.calls := by
   obtain ⟨st₁, h₁, w, -, -, hv⟩ := mem_support_run_implAt hp
   obtain ⟨-, -, -, -, h₂⟩ := mem_support_mapM_keyHash _ _ _ hv
-  have h₃ : p.2.keyCalls = st₁.keyCalls + p.1.1.1.length := h₂
+  have h₃ : p.2.key.calls = st₁.key.calls + p.1.1.1.length := h₂
   omega
 
 /-- A winning run whose forged message sits at position `j` gives the reduction `(a * z) • g2`.
@@ -171,24 +153,26 @@ theorem extract_of_wins {scheme : Scheme G₁ G₂} (hsound : scheme.Sound F)
   refine ⟨?_, fun ⟨e, he, hs⟩ => hm ?_⟩
   · have hext : extract (a • scheme.g₁) k p.1 (projectState (a • scheme.g₁) k s p.2) =
         extractAggregate (a • scheme.g₁)
-          (fun x => keyScalar x (projectState (a • scheme.g₁) k s p.2)) p.1.1.1 p.1.1.2.2 := by
+          (fun x => scalarLookup x (projectState (a • scheme.g₁) k s p.2).key.table)
+          p.1.1.1 p.1.1.2.2 := by
       simp [extract, projectState, shiftState, lookup_shift, hk]
     -- So the reduction's answer is `(a * z) • g2`, under the assumptions of the theorem.
     rw [hext, extractAggregate_eq hsound (Z := s • scheme.g₂) (fun x _ => hgen x.1) ?_ hcount
       (hh ▸ hagg), smul_smul]
     intro x hx hne
     obtain ⟨i, u, hu⟩ := hlk x hx
-    have hu0 : keyScalar x.1 p.2 ≠ 0 := by
-      rw [keyScalar, hu]
+    have hu0 : scalarLookup x.1 p.2.key.table ≠ 0 := by
+      rw [scalarLookup, hu]
       rintro rfl
       exact hzero ⟨(x.1, 0), List.mem_of_getElem? (getElem?_of_lookup hu), hne, rfl⟩
     -- Through the projection, a key other than the honest one with table scalar `s` gets `s * z⁻¹`.
     --
     -- Its hash `s • g2` is then that scalar times `z • g2`, as the extraction step needs.
-    rw [keyScalar_projectState]
+    rw [scalarLookup_projectState]
     simp only [hne, ↓reduceIte]
     rw [smul_smul, mul_assoc, inv_mul_cancel₀ hz, mul_one]
-    refine ⟨mul_ne_zero hu0 (inv_ne_zero hz), hproofs (x, keyScalar x.1 p.2 • scheme.g₂) ?_⟩
+    refine ⟨mul_ne_zero hu0 (inv_ne_zero hz),
+      hproofs (x, scalarLookup x.1 p.2.key.table • scheme.g₂) ?_⟩
     rw [hhs, ← List.map_prod_left_eq_zip]
     exact List.mem_map_of_mem hx
   -- A winning run never signed its message, so it is before the bad event of the coupling.

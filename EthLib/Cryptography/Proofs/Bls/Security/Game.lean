@@ -63,6 +63,12 @@ def lookup (m : M) : List (M × F) → Option (ℕ × F)
   | (m', t) :: rest =>
     if m' = m then some (0, t) else (lookup m rest).map fun (k, t) => (k + 1, t)
 
+/-- The scalar of `m` in the table, or 0 when `m` is absent. -/
+def scalarLookup [Zero F] (m : M) (l : List (M × F)) : F :=
+  match lookup m l with
+  | some (_, t) => t
+  | none => 0
+
 variable [CommRing F] [SampleableType F] [AddCommGroup G₁] [Module F G₁]
   [AddCommGroup G₂] [Module F G₂]
 

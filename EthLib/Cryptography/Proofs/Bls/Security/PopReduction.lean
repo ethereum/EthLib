@@ -55,11 +55,13 @@ def keyAnswer (g₂ Y : G₂) (pk x : G₁) (s : F) : G₂ := if x = pk then s �
 /-- The reduction's key hash: a new key gets a fresh scalar `s`, kept in the key table. -/
 def embedKeyHash (g₂ Y : G₂) (pk x : G₁) : StateT (State F G₁ M) ProbComp G₂ := fun st =>
   -- A key other than the honest one hashes to `s • Y`, with `s` fresh and kept in the key table.
-  match lookup x st.keyTable with
-  | some (_, s) => pure (keyAnswer g₂ Y pk x s, { st with keyCalls := st.keyCalls + 1 })
+  match lookup x st.key.table with
+  | some (_, s) =>
+    pure (keyAnswer g₂ Y pk x s,
+      { st with key := ⟨st.key.table, st.key.signed, st.key.calls + 1⟩ })
   | none =>
     (fun s => (keyAnswer g₂ Y pk x s,
-      { st with keyTable := st.keyTable ++ [(x, s)], keyCalls := st.keyCalls + 1 })) <$>
+      { st with key := ⟨st.key.table ++ [(x, s)], st.key.signed, st.key.calls + 1⟩ })) <$>
       ($ᵗ F)
 
 /-- The oracles of the reduction, for the honest key `pk` and the guess `j`. -/
@@ -71,12 +73,6 @@ def embedImpl (g₂ X₂ Y : G₂) (pk : G₁) (j : ℕ) :
     (onMsg (embedSignAt g₂ X₂ Y j m) : StateT (State F G₁ M) ProbComp G₂)
   | .inr (.inr x) => (embedKeyHash g₂ Y pk x : StateT (State F G₁ M) ProbComp G₂)
 
-/-- The scalar of the key hash of `x` in the key table, or 0 when `x` was never hashed. -/
-def keyScalar (x : G₁) (st : State F G₁ M) : F :=
-  match lookup x st.keyTable with
-  | some (_, s) => s
-  | none => 0
-
 /-- The reduction's answer: the extraction step, when the forged message is at position `j`.
 
 It reads the scalar of each key hash from the final key table.
@@ -85,7 +81,8 @@ Otherwise it is 0. -/
 def extract (pk : G₁) (j : ℕ) (w : (List (G₁ × G₂) × M × G₂) × G₂ × List G₂)
     (st : State F G₁ M) : G₂ :=
   match lookup w.1.2.1 st.msg.table with
-  | some (k, _) => if k = j then extractAggregate pk (keyScalar · st) w.1.1 w.1.2.2 else 0
+  | some (k, _) =>
+    if k = j then extractAggregate pk (scalarLookup · st.key.table) w.1.1 w.1.2.2 else 0
   | none => 0
 
 /-- The co-CDH solver built from an aggregate forger, for a budget of `q` message hash calls.
@@ -117,7 +114,7 @@ The scalar of every key other than `pk` is divided by `z`.
 
 This is meant for `z ≠ 0`; at `z = 0` those scalars become 0. -/
 def projectState (pk : G₁) (j : ℕ) (z : F) (st : State F G₁ M) : State F G₁ M :=
-  ⟨shiftState z j st.msg, scaleKeys pk z⁻¹ st.keyTable, st.keyCalls⟩
+  ⟨shiftState z j st.msg, ⟨scaleKeys pk z⁻¹ st.key.table, st.key.signed, st.key.calls⟩⟩
 
 omit [SampleableType F] in
 /-- The scaling keeps every position, and scales the scalar of a key other than `pk`. -/
@@ -205,14 +202,9 @@ theorem implAt_preservesInv_bad (g₂ : G₂) (a : F) (j : ℕ) (z : F) :
       obtain ⟨-, ⟨r, hr⟩, hsigned⟩ := mem_support_hashAt hw
       exact ⟨r, hr, fun _ h => by simp [hsigned, h]⟩
     · change x ∈ support (keyHash g₂ y st) at hx
-      unfold keyHash at hx
-      split at hx
-      · simp only [support_pure, Set.mem_singleton_iff] at hx
-        subst hx
-        exact ⟨[], by simp, fun _ h => h⟩
-      · simp only [support_map, Set.mem_image] at hx
-        obtain ⟨_, -, rfl⟩ := hx
-        exact ⟨[], by simp, fun _ h => h⟩
+      have hmsg := (mem_support_hash_on State.key (fun s k => { s with key := k }) State.msg
+        (fun _ _ => rfl) (fun _ _ => rfl) hx).2.2.1
+      exact ⟨[], by simp [hmsg], fun _ h => hmsg ▸ h⟩
   exact hbad.mono hr hsub
 
 omit [DecidableEq M] in
@@ -223,11 +215,11 @@ theorem prEvent_keyHash_projectState (g₂ : G₂) (pk : G₁) (j : ℕ) {z : F}
     (st : State F G₁ M) (Φ : G₂ × State F G₁ M → Prop) :
     Pr{let w ← keyHash g₂ x st}[Φ (w.1, projectState pk j z w.2)] =
       Pr{let w ← embedKeyHash g₂ (z • g₂) pk x (projectState pk j z st)}[Φ w] := by
-  have hl : lookup x (projectState pk j z st).keyTable =
-      (lookup x st.keyTable).map fun p => (p.1, if x = pk then p.2 else p.2 * z⁻¹) :=
-    lookup_scaleKeys pk x z⁻¹ st.keyTable
-  unfold keyHash embedKeyHash
-  cases h : lookup x st.keyTable with
+  have hl : lookup x (projectState pk j z st).key.table =
+      (lookup x st.key.table).map fun p => (p.1, if x = pk then p.2 else p.2 * z⁻¹) :=
+    lookup_scaleKeys pk x z⁻¹ st.key.table
+  unfold keyHash hash embedKeyHash
+  cases h : lookup x st.key.table with
   | some p =>
     rw [h, Option.map_some] at hl
     rw [hl]
@@ -240,7 +232,7 @@ theorem prEvent_keyHash_projectState (g₂ : G₂) (pk : G₁) (j : ℕ) {z : F}
     rw [h, Option.map_none] at hl
     rw [hl]
     dsimp only
-    rw [prEvent_map, prEvent_map]
+    rw [prEvent_map, prEvent_map, prEvent_map]
     by_cases hx : x = pk
     · refine prEvent_congr _ _ _ fun t => ?_
       simp [projectState, scaleKeys, keyAnswer, hx]
@@ -311,34 +303,13 @@ theorem prEvent_run_projectState_le (g₂ : G₂) (adversary : Adversary G₁ G�
 
 omit [DecidableEq M] [SampleableType F] in
 /-- The projection divides the scalar of every key other than `pk` by `z`. -/
-theorem keyScalar_projectState (pk x : G₁) (j : ℕ) (z : F) (st : State F G₁ M) :
-    keyScalar x (projectState pk j z st) =
-      if x = pk then keyScalar x st else keyScalar x st * z⁻¹ := by
-  simp only [keyScalar, projectState, lookup_scaleKeys]
-  cases lookup x st.keyTable with
+theorem scalarLookup_projectState (pk x : G₁) (j : ℕ) (z : F) (st : State F G₁ M) :
+    scalarLookup x (projectState pk j z st).key.table =
+      if x = pk then scalarLookup x st.key.table else scalarLookup x st.key.table * z⁻¹ := by
+  simp only [scalarLookup, projectState, lookup_scaleKeys]
+  cases lookup x st.key.table with
   | none => simp
   | some p => by_cases hx : x = pk <;> simp [hx]
-
-omit [DecidableEq M] in
-/-- One key hash call answers the scalar of its key times `g2`, and only appends to the key table.
-
-It keeps the message part of the state, and adds one key hash call. -/
-theorem mem_support_keyHash {g₂ : G₂} {x : G₁} {st : State F G₁ M} {w : G₂ × State F G₁ M}
-    (hw : w ∈ support (keyHash g₂ x st)) :
-    w.1 = keyScalar x w.2 • g₂ ∧ (∃ i s, lookup x w.2.keyTable = some (i, s)) ∧
-      (∃ r, w.2.keyTable = st.keyTable ++ r) ∧ w.2.msg = st.msg ∧
-        w.2.keyCalls = st.keyCalls + 1 := by
-  unfold keyHash at hw
-  split at hw
-  · next i s h =>
-    simp only [support_pure, Set.mem_singleton_iff] at hw
-    subst hw
-    exact ⟨by simp [keyScalar, h], ⟨i, s, h⟩, ⟨[], by simp⟩, rfl, rfl⟩
-  · next h =>
-    simp only [support_map, Set.mem_image] at hw
-    obtain ⟨s, -, rfl⟩ := hw
-    have hl := lookup_append_of_none h s
-    exact ⟨by simp [keyScalar, hl], ⟨_, s, hl⟩, ⟨_, rfl⟩, rfl, rfl⟩
 
 /-- With the message scalar at `j` fixed to `z`, the message table entry at `j` has scalar `z`. -/
 theorem implAt_preservesInv_scalarAt (g₂ : G₂) (a : F) (j : ℕ) (z : F) :
@@ -359,12 +330,13 @@ theorem implAt_preservesInv_scalarAt (g₂ : G₂) (a : F) (j : ℕ) (z : F) :
     obtain ⟨_, ⟨w, hw, rfl⟩, rfl⟩ := hx
     exact scalarAt_of_mem_support_hashAt hw hst
   · change x ∈ support (keyHash g₂ y st) at hx
-    rw [(mem_support_keyHash hx).2.2.2.1]
+    rw [(mem_support_hash_on State.key (fun s k => { s with key := k }) State.msg
+      (fun _ _ => rfl) (fun _ _ => rfl) hx).2.2.1]
     exact hst
 
 /-- A step of the oracles never lowers the number of key hash calls. -/
 theorem implAt_preservesInv_keyCalls (g₂ : G₂) (a : F) (j : ℕ) (z : F) (c : ℕ) :
-    QueryImpl.PreservesInv (implAt (M := M) (G₁ := G₁) g₂ a j z) fun st => c ≤ st.keyCalls := by
+    QueryImpl.PreservesInv (implAt (M := M) (G₁ := G₁) g₂ a j z) fun st => c ≤ st.key.calls := by
   intro t st hst x hx
   rcases t with n | (m | m) | y
   · change x ∈ support ((·, st) <$> _) at hx
@@ -380,7 +352,8 @@ theorem implAt_preservesInv_keyCalls (g₂ : G₂) (a : F) (j : ℕ) (z : F) (c 
     obtain ⟨_, ⟨w, -, rfl⟩, rfl⟩ := hx
     exact hst
   · change x ∈ support (keyHash g₂ y st) at hx
-    rw [(mem_support_keyHash hx).2.2.2.2]
+    rw [(mem_support_hash_on State.key (fun s k => { s with key := k }) State.msg
+      (fun _ _ => rfl) (fun _ _ => rfl) hx).2.2.2]
     omega
 
 end EthLib.Cryptography.Bls.Security.Pop

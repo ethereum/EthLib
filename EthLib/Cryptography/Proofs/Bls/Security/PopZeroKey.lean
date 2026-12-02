@@ -80,21 +80,22 @@ variable {F G₁ G₂ M : Type} [DecidableEq M] [DecidableEq G₁] [CommRing F] 
   [AddCommGroup G₂] [Module F G₂]
 
 /-- Some key other than `pk` hashes with the scalar 0. -/
-def ZeroKey (pk : G₁) (st : State F G₁ M) : Prop := ∃ e ∈ st.keyTable, e.1 ≠ pk ∧ e.2 = 0
+def ZeroKey (pk : G₁) (st : State F G₁ M) : Prop := ∃ e ∈ st.key.table, e.1 ≠ pk ∧ e.2 = 0
 
 omit [DecidableEq M] in
 /-- The hash of the honest key, from the empty state, draws its scalar `t` into the key table. -/
 theorem keyHash_run_init (g₂ : G₂) (pk : G₁) :
     (keyHash (M := M) g₂ pk).run State.init =
       (fun t : F => (t • g₂, State.withKey pk t)) <$> ($ᵗ F) := by
-  rfl
+  simp [StateT.run, keyHash, hash, State.init, State.withKey, Security.State.init, lookup,
+    Functor.map_map]
 
 /-- A query other than the hash of a new key keeps the key table, and does not lower the calls. -/
 theorem keyTable_eq_of_mem_support_impl {g₂ : G₂} {a : F} {t : (Spec M G₁ G₂).Domain}
     {st : State F G₁ M} {z : (Spec M G₁ G₂).Range t × State F G₁ M}
     (hz : z ∈ support ((impl g₂ a t).run st))
-    (ht : ∀ x, t = .inr (.inr x) → lookup x st.keyTable ≠ none) :
-    z.2.keyTable = st.keyTable ∧ st.keyCalls ≤ z.2.keyCalls := by
+    (ht : ∀ x, t = .inr (.inr x) → lookup x st.key.table ≠ none) :
+    z.2.key.table = st.key.table ∧ st.key.calls ≤ z.2.key.calls := by
   rcases t with n | (m | m) | x
   · change z ∈ support ((·, st) <$> _) at hz
     simp only [support_map, Set.mem_image] at hz
@@ -110,8 +111,9 @@ theorem keyTable_eq_of_mem_support_impl {g₂ : G₂} {a : F} {t : (Spec M G₁ 
     exact ⟨rfl, le_rfl⟩
   · obtain ⟨⟨k, s⟩, hl⟩ := Option.ne_none_iff_exists'.mp (ht x rfl)
     change z ∈ support (keyHash g₂ x st) at hz
-    rw [keyHash_of_lookup_some hl] at hz
-    simp only [support_pure, Set.mem_singleton_iff] at hz
+    unfold keyHash at hz
+    rw [hash_of_lookup_some hl] at hz
+    simp only [map_pure, support_pure, Set.mem_singleton_iff] at hz
     subst hz
     exact ⟨rfl, Nat.le_succ _⟩
 
@@ -119,12 +121,13 @@ theorem keyTable_eq_of_mem_support_impl {g₂ : G₂} {a : F} {t : (Spec M G₁ 
 theorem keyTable_grows_of_mem_support_impl {g₂ : G₂} {a : F} {t : (Spec M G₁ G₂).Domain}
     {st : State F G₁ M} {z : (Spec M G₁ G₂).Range t × State F G₁ M}
     (hz : z ∈ support ((impl g₂ a t).run st)) :
-    (z.2.keyTable = st.keyTable ∧ st.keyCalls ≤ z.2.keyCalls) ∨
-      (∃ e, z.2.keyTable = st.keyTable ++ [e] ∧ z.2.keyCalls = st.keyCalls + 1) := by
-  by_cases hnew : ∃ x, t = .inr (.inr x) ∧ lookup x st.keyTable = none
+    (z.2.key.table = st.key.table ∧ st.key.calls ≤ z.2.key.calls) ∨
+      (∃ e, z.2.key.table = st.key.table ++ [e] ∧ z.2.key.calls = st.key.calls + 1) := by
+  by_cases hnew : ∃ x, t = .inr (.inr x) ∧ lookup x st.key.table = none
   · obtain ⟨x, rfl, hl⟩ := hnew
     change z ∈ support (keyHash g₂ x st) at hz
-    rw [keyHash_of_lookup_none hl] at hz
+    unfold keyHash at hz
+    rw [hash_of_lookup_none hl, Functor.map_map] at hz
     simp only [support_map, Set.mem_image] at hz
     obtain ⟨u, -, rfl⟩ := hz
     exact Or.inr ⟨(x, u), rfl, rfl⟩
@@ -133,7 +136,7 @@ theorem keyTable_grows_of_mem_support_impl {g₂ : G₂} {a : F} {t : (Spec M G�
 /-- The key table never has more entries than there were key hash calls. -/
 theorem impl_preservesInv_keyLength (g₂ : G₂) (a : F) :
     QueryImpl.PreservesInv (impl (M := M) (G₁ := G₁) g₂ a)
-      fun st => st.keyTable.length ≤ st.keyCalls := by
+      fun st => st.key.table.length ≤ st.key.calls := by
   intro t st hst z hz
   rcases keyTable_grows_of_mem_support_impl hz with ⟨h₁, h₂⟩ | ⟨e, h₁, h₂⟩
   · rw [h₁]
@@ -143,18 +146,21 @@ theorem impl_preservesInv_keyLength (g₂ : G₂) (a : F) :
 
 /-- Only a new key changes the key table, and its scalar is 0 with probability `1 / |F|`. -/
 theorem badOnGrowth_impl (g₂ : G₂) (a : F) (pk : G₁) :
-    BadOnGrowth (impl (M := M) g₂ a) (fun st => st.keyTable.length) (ZeroKey pk)
+    BadOnGrowth (impl (M := M) g₂ a) (fun st => st.key.table.length) (ZeroKey pk)
       (Nat.card F : ℝ≥0∞)⁻¹ := by
   refine ⟨fun t s z hz => ?_, fun t s hs => ?_⟩
   · rcases keyTable_grows_of_mem_support_impl hz with ⟨h₁, -⟩ | ⟨e, h₁, -⟩
     · rw [h₁]
     · simp [h₁]
-  · by_cases hnew : ∃ x, t = .inr (.inr x) ∧ lookup x s.keyTable = none
+  · by_cases hnew : ∃ x, t = .inr (.inr x) ∧ lookup x s.key.table = none
     · obtain ⟨x, rfl, hl⟩ := hnew
       right
       have he : (impl (M := M) g₂ a (.inr (.inr x))).run s = (fun u : F => (u • g₂,
-          { s with keyTable := s.keyTable ++ [(x, u)], keyCalls := s.keyCalls + 1 })) <$>
-            ($ᵗ F) := keyHash_of_lookup_none hl
+          { s with key := ⟨s.key.table ++ [(x, u)], s.key.signed, s.key.calls + 1⟩ })) <$>
+            ($ᵗ F) := by
+        change keyHash g₂ x s = _
+        unfold keyHash
+        rw [hash_of_lookup_none hl, Functor.map_map]
       rw [he]
       refine ⟨fun z hz => ?_, ?_⟩
       · simp only [support_map, Set.mem_image] at hz
@@ -162,7 +168,7 @@ theorem badOnGrowth_impl (g₂ : G₂) (a : F) (pk : G₁) :
         simp
       -- Each new key gets a fresh uniform scalar, which is 0 with probability `1 / |F|`.
       · exact prEvent_map_append_uniform_zero_le hs (fun _ h => h.2) _
-          (fun z : G₂ × State F G₁ M => z.2.keyTable) fun _ => rfl
+          (fun z : G₂ × State F G₁ M => z.2.key.table) fun _ => rfl
     · left
       intro z hz
       have h := (keyTable_eq_of_mem_support_impl hz fun x hx hl => hnew ⟨x, hx, hl⟩).1
@@ -195,7 +201,8 @@ theorem impl_preservesInv_msgLength (g₂ : G₂) (a : F) :
     obtain ⟨_, ⟨w, hw, rfl⟩, rfl⟩ := hx
     exact Security.impl_preservesInv_length g₂ a (.inr (.inl m)) st.msg hst w hw
   · change x ∈ support (keyHash g₂ y st) at hx
-    rw [(mem_support_keyHash hx).2.2.2.1]
+    rw [(mem_support_hash_on State.key (fun s k => { s with key := k }) State.msg
+      (fun _ _ => rfl) (fun _ _ => rfl) hx).2.2.1]
     exact hst
 
 /-- A run after the honest key hash stays within the bounds on hash calls.
@@ -208,7 +215,7 @@ theorem HashCallBound.calls_le_of_mem_support {scheme : Scheme G₁ G₂}
     (hp : p ∈ support ((simulateQ (impl scheme.g₂ a)
       (run adversary (a • scheme.g₁) (a • (t • scheme.g₂)))).run
         (State.withKey (a • scheme.g₁) t))) :
-    p.2.msg.calls ≤ q ∧ p.2.keyCalls ≤ qK := by
+    p.2.msg.calls ≤ q ∧ p.2.key.calls ≤ qK := by
   refine hq (wins scheme (a • scheme.g₁) p.2.msg.signed p.1, p.2) ?_
   unfold experiment
   rw [mem_support_bind_iff]
@@ -232,7 +239,7 @@ theorem prEvent_zeroKey_le (scheme : Scheme G₁ G₂) (adversary : Adversary G�
   -- In a game within `qK` key hash calls, the key table has at most `qK` entries.
   have hsz : ∀ z ∈ support ((simulateQ (impl scheme.g₂ a)
       (run adversary (a • scheme.g₁) (a • (t • scheme.g₂)))).run
-        (State.withKey (a • scheme.g₁) t)), z.2.keyTable.length ≤ qK := by
+        (State.withKey (a • scheme.g₁) t)), z.2.key.table.length ≤ qK := by
     intro z hz
     exact (simulateQ_run_preservesInv _ _ (impl_preservesInv_keyLength scheme.g₂ a) _ _
       (by simp [State.withKey]) z hz).trans (hq.calls_le_of_mem_support hz).2
