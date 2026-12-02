@@ -85,45 +85,23 @@ theorem rel_prepareFirstFrame (refl : ∀ s, R s s) (trans : ∀ {a b c}, R a b 
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
     R state first.state := by
-  unfold prepareFirstFrame at h
-  split at h
-  · dsimp only at h
-    split at h
-    · split at h
-      · obtain ⟨m, -, h⟩ := bind_ok_iff.mp h
-        cases h
-        exact read _ _
-      · obtain ⟨m, -, h⟩ := bind_ok_iff.mp h
-        cases h
-        exact read _ _
-    · obtain ⟨m, h, -⟩ := bind_ok_iff.mp h
-      cases h
-  · rename_i target _
-    dsimp only at h
-    obtain ⟨done, hdone, h⟩ := bind_ok_iff.mp h
+  cases htarget : message.target with
+  | none =>
+    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    exact read _ _
+  | some target =>
+    obtain ⟨done, hdone, read0, _, _, hread, -, -, hframe⟩ := prepareFirstFrame_call_eq_ok htarget h
     have hauth : R state done.state :=
       rel_foldlM_applyAuthorization refl trans read modify code hdone
     -- After the authorizations, the first frame only records reads.
-    generalize hread : (if message.value ≠ 0 then done.state.recordAccountRead target
-      else done.state) = read0 at h
     have base : R state read0 := by
-      subst hread
+      rw [hread]
       split
       · exact trans hauth (read _ _)
       · exact hauth
-    split at h <;>
-    · obtain ⟨m, -, h⟩ := bind_ok_iff.mp h
-      obtain ⟨code, -, h⟩ := bind_ok_iff.mp h
-      generalize (if fork ≥ .pectra then delegatedAddress code else none) = delegate at h
-      rcases delegate with _ | delegate
-      · cases h
-        exact trans base (read _ _)
-      · dsimp only at h
-        split at h <;>
-        · obtain ⟨m', -, h⟩ := bind_ok_iff.mp h
-          obtain ⟨code', -, h⟩ := bind_ok_iff.mp h
-          cases h
-          exact trans (trans base (read _ _)) (read _ _)
+    rcases hframe with ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩
+    · exact trans base (read _ _)
+    · exact trans (trans base (read _ _)) (read _ _)
 
 end Rel
 
@@ -459,36 +437,14 @@ theorem transfer_prepareFirstFrame {chainId : Nat} {message : Message fork}
     first.message.caller = message.caller ∧ first.message.value = message.value ∧
       first.message.shouldTransferValue = message.shouldTransferValue ∧
       (message.target = none → first.message.codeAddress = message.codeAddress) := by
-  unfold prepareFirstFrame at h
-  split at h
-  · dsimp only at h
-    split at h
-    · split at h
-      · obtain ⟨m, -, h⟩ := bind_ok_iff.mp h
-        cases h
-        exact ⟨rfl, rfl, rfl, fun _ => rfl⟩
-      · obtain ⟨m, -, h⟩ := bind_ok_iff.mp h
-        cases h
-        exact ⟨rfl, rfl, rfl, fun _ => rfl⟩
-    · obtain ⟨m, h, -⟩ := bind_ok_iff.mp h
-      cases h
-  · rename_i target htarget
-    dsimp only at h
-    obtain ⟨done, -, h⟩ := bind_ok_iff.mp h
-    generalize (if message.value ≠ 0 then _ else done.state) = read0 at h
-    split at h <;>
-    · obtain ⟨m, -, h⟩ := bind_ok_iff.mp h
-      obtain ⟨code, -, h⟩ := bind_ok_iff.mp h
-      generalize (if fork ≥ .pectra then delegatedAddress code else none) = delegate at h
-      rcases delegate with _ | delegate
-      · cases h
-        exact ⟨rfl, rfl, rfl, fun hn => by simp [hn] at htarget⟩
-      · dsimp only at h
-        split at h <;>
-        · obtain ⟨m', -, h⟩ := bind_ok_iff.mp h
-          obtain ⟨code', -, h⟩ := bind_ok_iff.mp h
-          cases h
-          exact ⟨rfl, rfl, rfl, fun hn => by simp [hn] at htarget⟩
+  cases htarget : message.target with
+  | none =>
+    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    exact ⟨rfl, rfl, rfl, fun _ => rfl⟩
+  | some _ =>
+    obtain ⟨_, -, _, _, _, -, -, -, ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ :=
+      prepareFirstFrame_call_eq_ok htarget h <;>
+    exact ⟨rfl, rfl, rfl, nofun⟩
 
 /-! ## The message and the transaction -/
 

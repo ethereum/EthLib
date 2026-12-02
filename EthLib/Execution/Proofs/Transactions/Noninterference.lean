@@ -651,16 +651,14 @@ private theorem currentTarget_prepareFirstFrame {chainId : Nat} {message : Messa
     {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
     (h : prepareFirstFrame chainId message state substate auths paid = .ok first) :
     first.message.currentTarget = message.currentTarget := by
-  unfold prepareFirstFrame at h
-  dsimp only [bind, Except.bind, pure, Except.pure] at h
-  split at h
-  all_goals
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    all_goals
-      simp only [Except.ok.injEq] at h
-      subst h
-      rfl
+  cases htarget : message.target with
+  | none =>
+    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    rfl
+  | some _ =>
+    obtain ⟨_, -, _, _, _, -, -, -, ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ :=
+      prepareFirstFrame_call_eq_ok htarget h <;>
+    rfl
 
 /-- The output of a frame with another state is the output with that state. -/
 private theorem ofFrame_withState (evm : Evm fork Meter) (state : TransactionState)

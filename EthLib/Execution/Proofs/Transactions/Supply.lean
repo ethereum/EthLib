@@ -84,44 +84,22 @@ theorem supply_prepareFirstFrame {chainId : Nat} {message : Message fork}
   have read : ∀ (s : State.TransactionState) (address : Address),
       (s.recordAccountRead address).supply = s.supply :=
     State.TransactionState.supply_recordAccountRead
-  unfold prepareFirstFrame at h
-  split at h
-  · dsimp only at h
-    split at h
-    · split at h
-      · obtain ⟨m, -, h⟩ := bind_ok_iff.mp h
-        cases h
-        exact read _ _
-      · obtain ⟨m, -, h⟩ := bind_ok_iff.mp h
-        cases h
-        exact read _ _
-    · obtain ⟨m, h, -⟩ := bind_ok_iff.mp h
-      cases h
-  · rename_i target _
-    dsimp only at h
-    obtain ⟨done, hdone, h⟩ := bind_ok_iff.mp h
+  cases htarget : message.target with
+  | none =>
+    obtain ⟨-, -, -, rfl⟩ := prepareFirstFrame_create_eq_ok htarget h
+    exact read _ _
+  | some target =>
+    obtain ⟨done, hdone, read0, _, _, hread, -, -, hframe⟩ := prepareFirstFrame_call_eq_ok htarget h
     have hauth : done.state.supply = state.supply := supply_foldlM_applyAuthorization hdone
     -- After the authorizations, the first frame only records reads.
-    generalize hread : (if message.value ≠ 0 then done.state.recordAccountRead target
-      else done.state) = read0 at h
     have base : read0.supply = state.supply := by
-      subst hread
+      rw [hread]
       split
       · exact (read _ _).trans hauth
       · exact hauth
-    split at h <;>
-    · obtain ⟨m, -, h⟩ := bind_ok_iff.mp h
-      obtain ⟨code, -, h⟩ := bind_ok_iff.mp h
-      generalize (if fork ≥ .pectra then delegatedAddress code else none) = delegate at h
-      rcases delegate with _ | delegate
-      · cases h
-        exact (read _ _).trans base
-      · dsimp only at h
-        split at h <;>
-        · obtain ⟨m', -, h⟩ := bind_ok_iff.mp h
-          obtain ⟨code', -, h⟩ := bind_ok_iff.mp h
-          cases h
-          exact (read _ _).trans ((read _ _).trans base)
+    rcases hframe with ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩
+    · exact (read _ _).trans base
+    · exact (read _ _).trans ((read _ _).trans base)
 
 /-- The message of a transaction keeps or lowers the supply, at every fork.
 
