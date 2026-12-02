@@ -800,7 +800,7 @@ private theorem queueConsolidation_facts {fork : Fork} {s t : BeaconState preset
   have withdrawableNat := (Uint64.addChecked_ok_iff.mp run.withdrawalOk).2
   obtain ⟨_, validators, _⟩ := computeConsolidationEpochAndUpdateChurn_earliest called
   obtain ⟨inside, written⟩ := setValidator_ok run.writtenOk
-  refine ⟨balances, slot, run.epoch, run.withdrawal, ?_, withdrawableNat, ?_, ?_⟩
+  refine ⟨balances, slot, run.churn.epoch, run.withdrawal, ?_, withdrawableNat, ?_, ?_⟩
   · exact UInt64.lt_iff_toNat_lt.mpr (by omega)
   · simp [written, BeaconState.putValidator]
   · intro k different

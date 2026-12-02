@@ -452,14 +452,11 @@ private theorem queueConsolidation {electra : .pectra ≤ fork}
     (ok : Consensus.queueConsolidation config state electra sourceIndex source targetIndex =
       .ok after) : Kept config state after := by
   obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
-  have churn := run.churned
-  exact (of_data (config := config) (state := state)
-    (t := { state with
-      consolidationBalanceToConsume := fun _ => run.rest
-      earliestConsolidationEpoch := fun _ => run.epoch }) rfl).trans <|
+  have churnOk := run.churned
+  exact (of_data (config := config) (state := state) (t := run.churn.result.1) rfl).trans <|
     (setValidator (config := config) (old := source)
       (getValidator_eq_ok_iff.mpr (by simpa using found)) run.writtenOk (fun _ => by
-      have early := (computeConsolidationEpochAndUpdateChurn_first churn).1
+      have early := (computeConsolidationEpochAndUpdateChurn_first churnOk).1
       have bound := UInt64.le_iff_toNat_le.mp assigned
       change source.activationEpoch.toNat ≤ UInt64.toNat _
       dsimp only at *
@@ -471,7 +468,7 @@ private theorem queueConsolidation {electra : .pectra ≤ fork}
         omega)
       -- The source's new exit is beyond the seed lookahead of the current epoch.
       (fun _ _ => by
-        have early := (computeConsolidationEpochAndUpdateChurn_first churn).1
+        have early := (computeConsolidationEpochAndUpdateChurn_first churnOk).1
         have bound := UInt64.le_iff_toNat_le.mp assigned
         change source.activationEpoch.toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤
           UInt64.toNat _

@@ -742,7 +742,7 @@ private theorem moves_queueConsolidation (rates : Rates preset config)
   unfold ConsolidationRun.result
   rw [written]
   -- The withdrawal delay keeps the exit below the far future.
-  have started : run.epoch ≠ FAR_FUTURE_EPOCH := by
+  have started : run.churn.epoch ≠ FAR_FUTURE_EPOCH := by
     intro equal
     have farValue : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
     have := rates.delay

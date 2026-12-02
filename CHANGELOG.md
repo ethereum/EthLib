@@ -1759,6 +1759,17 @@ Not yet released.
   The bound was `FIELD_ELEMENTS_PER_EXT_BLOB * MAX_BLOB_COMMITMENTS_PER_BLOCK`, so the root of every such bundle changes, and a bundle with more proofs is rejected.
   The pinned Builder API source moves from `bbd815e` to `92855c7`.
 
+- In Lean, `ConsolidationRun` (`Consensus/Proofs/Transition/Requests.lean`) replaces its fields `epoch`, `rest` and `churned` by one field `churn : ConsolidationChurnRun config state electra source.effectiveBalance`.
+  `withdrawalOk` reads the exit epoch as `churn.epoch`.
+  `writtenOk` writes the source into `churn.result.1`, the state that the consolidation churn returns.
+  So a fork that adds a write to the consolidation churn changes `ConsolidationChurnRun.result` (`Consensus/Proofs/Churn.lean`), and `ConsolidationRun` follows it with no edit to its fields ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  `ConsolidationRun.churned` is now a theorem: the consolidation churn of the run returns `run.churn.result`.
+  Migration: read `run.churn.epoch` where a caller read `run.epoch`, and `run.churn.left` where it read `run.rest`.
+  A caller that reads `run.churned` keeps working, since the theorem has the name and the meaning of the old field.
+  Its type is stated through `run.churn.result`, which unfolds to the old pair.
+  A caller that builds a `ConsolidationRun` with the anonymous constructor passes the churn run first.
+  The withdrawable epoch, the written state, the queue and the three facts follow.
+
 - The message expansion of RFC 9380 §5.3.1 rejects an empty domain separation tag, since [RFC 9380 §3.1](https://www.rfc-editor.org/rfc/rfc9380#section-3.1) requires a tag of nonzero length.
   `bls.expand_message_xmd` and `bls.hash_to_g2` raise `BlsError` with the message `expand_message_xmd empty DST` and the new code 17.
   In Lean, `HashToCurve.expandMessageXmd` returns the new error `BlsError.expandMessageEmptyDst`, and `expandMessageXmd_of_size_eq_zero` and `hashToG2_of_size_eq_zero` (`Cryptography/Proofs/Bls/HashToCurveValidity.lean`) state the rejection.
