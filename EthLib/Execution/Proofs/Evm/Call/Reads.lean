@@ -56,21 +56,6 @@ theorem state_accessDelegation {evm after : Evm fork Meter} {address : Address} 
     change (accessAddress evm delegate).2.state.recordAccountRead delegate = _
     rw [state_accessAddress]
 
-omit [GasMeter Meter] in
-/-- A failed read of an account's code aborts the whole execution. -/
-theorem aborts_of_accountCode {evm : Evm fork Meter} {address : Address} {e : EvmError}
-    (h : accountCode evm address = .error e) : e.aborts = true := by
-  unfold accountCode at h
-  revert h
-  cases evm.state.getCode (evm.state.getAccount address).codeHash with
-  | error x =>
-    intro h
-    cases h
-    rfl
-  | ok code =>
-    intro h
-    cases h
-
 /-- Resolving a delegation halts its frame only from Glamsterdam, when the frame lacks the gas.
 
 That gas is the price known before and the price of the access to the delegate.

@@ -124,6 +124,19 @@ theorem extcodehashStep_cons [GasMeter Meter] {evm : Evm fork Meter} {word : U25
   simp only [bind, Except.bind, pure, Except.pure, hacc]
   rcases hc : GasMeter.charge _ _ with _ | _ <;> simp [Except.map, Stack.push, room] <;> rfl
 
+/-- A failed read of an account's code aborts the whole execution. -/
+theorem aborts_of_accountCode {evm : Evm fork Meter} {address : Address} {e : EvmError}
+    (h : accountCode evm address = .error e) : e.aborts = true := by
+  unfold accountCode at h
+  cases hc : evm.state.getCode (evm.state.getAccount address).codeHash with
+  | error e' =>
+    rw [hc] at h
+    cases h
+    rfl
+  | ok code =>
+    rw [hc] at h
+    cases h
+
 /-- EXTCODESIZE on an address word whose code is found: access, pay, push the size of the code.
 
 The lookup of the code can fail with a state error, which this theorem excludes. -/
