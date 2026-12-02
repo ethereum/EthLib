@@ -261,6 +261,56 @@ def test_call_gas_above_budget_left_with_validation() -> None:
     }
 
 
+# A block from Fusaka to BPO5 after the base block 50, with a gas limit above 2^24.
+FUSAKA_BASE: Final = hex(50)
+FUSAKA_GAS_LIMIT: Final = 30_000_000
+
+# The cap of EIP-7825 on the gas limit of a transaction, from Fusaka to BPO5.
+TX_GAS_CAP: Final = 2**24
+
+
+def _fusaka_gas_call(gas: int | None, *, validation: bool) -> dict[str, Any]:
+    """The response to one call of a BPO1 block that returns the gas left, with `gas` if any."""
+    call: dict[str, Any] = {"from": CALLER, "to": MOVED}
+    if gas is not None:
+        call["gas"] = hex(gas)
+    block = {
+        "blockOverrides": {"gasLimit": hex(FUSAKA_GAS_LIMIT), "baseFeePerGas": "0x0"},
+        "stateOverrides": {MOVED: {"code": RETURN_GAS}},
+        "calls": [call],
+    }
+    payload = {"blockStateCalls": [block], "validation": validation}
+    (text,) = replay_chain().serve([_request(payload, FUSAKA_BASE)])
+    assert text is not None
+    return json.loads(text)
+
+
+def test_fusaka_block_without_validation_lifts_the_gas_cap() -> None:
+    """Before Amsterdam and without validation, a call may name more gas than 2^24."""
+    response = _fusaka_gas_call(TX_GAS_CAP + 1, validation=False)
+    (block,) = response["result"]
+    assert int(block["timestamp"], 16) < AMSTERDAM_TIME
+    (call,) = block["calls"]
+    # GAS reads the gas limit minus 21000 for the call and 2 for itself.
+    assert int(call["returnData"], 16) == TX_GAS_CAP + 1 - 21_000 - 2
+
+
+def test_fusaka_default_call_gas_without_validation() -> None:
+    """Without validation, a call without gas gets the gas that its block has left."""
+    (block,) = _fusaka_gas_call(None, validation=False)["result"]
+    (call,) = block["calls"]
+    # The notes give the gas limit of the block minus the gas used, here the whole gas limit.
+    assert int(call["returnData"], 16) == FUSAKA_GAS_LIMIT - 21_000 - 2
+
+
+def test_fusaka_block_with_validation_keeps_the_gas_cap() -> None:
+    """With validation, a BPO1 call keeps the cap of EIP-7825, and its default fits under it."""
+    assert "error" in _fusaka_gas_call(TX_GAS_CAP + 1, validation=True)
+    (block,) = _fusaka_gas_call(None, validation=True)["result"]
+    (call,) = block["calls"]
+    assert int(call["returnData"], 16) == TX_GAS_CAP - 21_000 - 2
+
+
 def test_fee_recipient_defaults() -> None:
     """A block takes the fee recipient of the block before it, the base block for the first one."""
     # The base block is the genesis block alone, with a fee recipient that is not zero.

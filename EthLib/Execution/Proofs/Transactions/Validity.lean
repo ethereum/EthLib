@@ -277,7 +277,7 @@ theorem validateTransaction_eq_ok_iff {fork : Fork} {sender : Address} {tx : Tra
       exact ⟨hType, hNonce, hInit, hTotal, hFees, hContents, hMin, hBound, rfl⟩
   · have hlt : fork < .glamsterdam := Nat.lt_of_not_le hg
     simp only [hg, ↓reduceIte, bind_unit_ok_iff, ensure_ok_iff, pure, Except.pure,
-      Except.ok.injEq, hlt, false_implies, forall_const, true_and]
+      Except.ok.injEq, hlt, false_implies, forall_const, true_and, Bool.false_eq_true]
     constructor
     · rintro ⟨hType, hMin, hInit, hCap, hNonce, hFees, rfl⟩
       exact ⟨rfl, hMin, hNonce, hInit, hCap, hFees, hType⟩

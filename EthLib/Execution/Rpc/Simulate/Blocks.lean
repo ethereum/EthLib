@@ -16,7 +16,7 @@ A simulated block runs through the body of a real block, with the changes of the
 - without validation, its base fee and its base fee per blob gas are 0;
 - each call runs as a transaction from its given sender, with no signature;
 - the cap at `2^32 - 1` on the gas limit never applies;
-- without validation, a call skips the nonce check and the caps at `2^24` of EIP-8037;
+- without validation, a call skips the nonce check and the caps at `2^24` of EIP-7825 and EIP-8037;
 - without validation, a call with a fee cap of 0 pays nothing for its gas, as a fixture shows;
 - without validation, the block access list need not fit the gas limit, as a fixture shows;
 - code that the overrides set at a precompile address replaces it, by the [schema][schema].
@@ -219,7 +219,7 @@ def simulatedPrecompiles (overrides : List (Address × AccountOverride)) (a : Ad
 
 The cap at `2^32 - 1` on the gas limit never applies.
 
-Without validation, the nonce check and the caps at `2^24` of EIP-8037 do not apply either.
+Without validation, the nonce check and the caps at `2^24` of EIP-7825 and EIP-8037 do not apply.
 
 Without validation, a call with a fee cap of 0 also pays nothing for its gas at any base fee. -/
 def simulateLifted (validation : Bool) : LiftedRules :=
@@ -242,11 +242,14 @@ def defaultCallGas (fork : Fork) (validation : Bool) (gasLimit : Nat) (used : Bl
       -- - the state gas left, when the execution gas left is at least `2^24`;
       -- - else the smaller of the two.
       if TX_MAX_GAS_LIMIT ≤ execution then state else min execution state
-    -- From Fusaka to BPO5, EthLib's choice: at most `2^24`, the cap of EIP-7825, in both modes.
+    -- From Fusaka to BPO5 with validation: at most `2^24`, the cap of EIP-7825.
     --
-    -- The notes are silent on it.
-    else if fork ≥ .fusaka ∧ fork < .glamsterdam then min TX_MAX_GAS_LIMIT (gasLimit - used.gasUsed)
-    -- Else the gas limit of the block minus the gas that the block has used.
+    -- That is the largest gas limit that the block can still include.
+    else if fork ≥ .fusaka ∧ fork < .glamsterdam ∧ validation then
+      min TX_MAX_GAS_LIMIT (gasLimit - used.gasUsed)
+    -- Else the gas limit of the block minus the gas that the block has used, as the notes say.
+    --
+    -- Without validation, the cap of EIP-7825 is lifted, so this holds from Fusaka to BPO5 too.
     else gasLimit - used.gasUsed
   -- Never above the budget that the simulation has left.
   min left budget
