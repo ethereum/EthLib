@@ -88,21 +88,6 @@ def Uint64Pattern (text : String) : Prop :=
     ∃ first rest, text.toList = first :: rest ∧ first.isDigit = true ∧ first ≠ '0' ∧
       (∀ c ∈ rest, c.isDigit = true) ∧ rest.length ≤ 19
 
-/-- A decimal string reads as a number exactly when it is the number written in decimal. -/
-private theorem readNat_str_eq_ok_iff {text : String} {n : Nat} :
-    readNat (.str text) = .ok n ↔ text = toString n := by
-  constructor
-  · intro read
-    simp only [readNat] at read
-    split at read
-    · rename_i same
-      cases read
-      exact (beq_iff_eq.mp same).symm
-    · cases read
-  · rintro rfl
-    simp only [readNat, Nat.toString_eq_repr, Nat.toList_repr, Nat.ofDigitChars_ten_toDigits,
-      beq_self_eq_true, ↓reduceIte]
-
 /-- A string is the decimal form of a number below 2^64 exactly when it matches the pattern.
 
 The number is then the one that its digits write. -/

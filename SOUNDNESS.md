@@ -7200,6 +7200,13 @@ The patterns of the source allow either case.
 `ofApiJson_uppercase` lifts it to the reader of the API, and `fieldSpelling_hasText` shows that every container spelled from its field marks, with no text mark among them, meets its hypothesis.
 The error bodies read back as written (`ErrorMessage.ofJson_toJson`, `IndexedErrorMessage.ofJson_toJson`).
 
+`readNat_eq_ok_iff` (`Serialization/Proofs/Ssz/Codec/JsonLaws.lean`) shows which documents read as a natural number.
+One is its decimal digits in a string, with no sign, separator or leading zero.
+The other is a bare JSON number that is not negative and that Lean parses with exponent zero.
+That second form is a leniency of EthLib beyond the JSON mapping of SSZ.
+The exponent follows the spelling, not the value.
+So `1e2` reads as 100 and `-0` as 0, while `1.0`, `10e-1` and `1.50e1` are refused.
+
 Each container declares its spelling in `Consensus/BeaconApi/Spelling.lean`, and none falls back to a default.
 Before Gloas, participation flags have the SSZ type of a byte list, and their spelling writes them as a list of decimal strings, as the API does.
 From Gloas, transactions and the block access list are progressive lists of one-byte integers, and their spelling writes them as hex, as the API does.

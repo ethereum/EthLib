@@ -28,10 +28,47 @@ theorem objectNames_mkObj {pairs : List (String × Json)} {name : String}
   rw [Std.TreeMap.Raw.map_fst_toList_eq_keys] at member
   simpa using Std.TreeMap.Raw.mem_ofList.mp ((Std.TreeMap.Raw.mem_keys wf).mp member)
 
+/-- A document reads as a number exactly when it is its decimal string or its bare JSON number.
+
+That bare number has exponent zero in its Lean form. -/
+theorem readNat_eq_ok_iff {document : Json} {n : Nat} :
+    readNat document = .ok n ↔ document = .str (toString n) ∨ document = .num ⟨n, 0⟩ := by
+  cases document with
+  | str text =>
+    simp only [readNat, Json.str.injEq, reduceCtorEq, or_false]
+    constructor
+    · intro read
+      split at read
+      · rename_i same
+        cases read
+        exact (beq_iff_eq.mp same).symm
+      · cases read
+    · rintro rfl
+      -- The decimal digits that a number writes read back as that number.
+      simp [Nat.toString_eq_repr, Nat.toList_repr, Nat.ofDigitChars_ten_toDigits]
+  | num value =>
+    obtain ⟨mantissa, exponent⟩ := value
+    simp only [readNat, reduceCtorEq, false_or, Json.num.injEq, JsonNumber.mk.injEq]
+    constructor
+    · intro read
+      split at read
+      · rename_i bare
+        cases read
+        simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at bare
+        exact ⟨by omega, bare.1⟩
+      · cases read
+    · rintro ⟨rfl, rfl⟩
+      simp
+  | null | bool | arr | obj => simp [readNat]
+
+/-- A string reads as a number exactly when it is the decimal digits of that number. -/
+theorem readNat_str_eq_ok_iff {text : String} {n : Nat} :
+    readNat (.str text) = .ok n ↔ text = toString n := by
+  simp [readNat_eq_ok_iff]
+
 /-- The digits of a number read back as that number, however the string was reached. -/
-@[simp] theorem readNat_str (n : Nat) : readNat (.str (toString n)) = .ok n := by
-  -- The digits `toString` writes are the ones `Nat.ofDigitChars` reads.
-  simp [readNat, Nat.toString_eq_repr, Nat.toList_repr, Nat.ofDigitChars_ten_toDigits]
+@[simp] theorem readNat_str (n : Nat) : readNat (.str (toString n)) = .ok n :=
+  readNat_str_eq_ok_iff.mpr rfl
 
 @[simp, inherit_doc readNat_str] theorem readNat_decimal (n : Nat) :
     readNat (decimal n) = .ok n := readNat_str n
