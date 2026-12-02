@@ -629,6 +629,14 @@ theorem initiateValidatorExit_withdrawableEpoch {config : Config}
     rw [← getValidator_of_validators_eq (exitQueue_validators queue).1] at found
     exact getValidator_setValidator_self set
 
+/-- Raising a balance changes only the balances. -/
+theorem increaseBalance_frame {state after : BeaconState preset fork}
+    {index : ValidatorIndex} {delta : Gwei}
+    (computed : increaseBalance state index delta = .ok after) :
+    after = { state with balances := after.balances } := by
+  obtain ⟨_, _, rfl⟩ := increaseBalance_eq_ok_iff.mp computed
+  rfl
+
 /-- Raising a balance leaves the registry. -/
 theorem increaseBalance_validators {state after : BeaconState preset fork}
     {index : ValidatorIndex} {delta : Gwei}

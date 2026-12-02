@@ -666,18 +666,6 @@ private theorem attestationCredit_result {fork : Fork} {s t : BeaconState preset
   · simp only [attestationCredit, altair, ↓reduceDIte]
     exact ⟨0, rfl⟩
 
-private theorem syncLimits_result {fork : Fork} {s t : BeaconState preset fork}
-    {altair : .altair ≤ fork} {aggregate : SyncAggregate preset}
-    (ok : processSyncAggregate config checks s altair aggregate = .ok t) :
-    ∃ reward proposer,
-      syncParticipantReward s = .ok reward ∧
-      liftAccessor (liftArith (do
-        Uint64.divChecked (← Uint64.mulChecked reward PROPOSER_WEIGHT)
-          (WEIGHT_DENOMINATOR - PROPOSER_WEIGHT))) =
-        (Except.ok proposer : Except TransitionError Gwei) := by
-  obtain ⟨run, -⟩ := processSyncAggregate_ok ok
-  exact ⟨run.reward, run.proposerReward, run.rewardOk, run.proposerRewardOk⟩
-
 private theorem execution_bounds {fork : Fork} {s t : BeaconState preset fork}
     (early : fork < .glamsterdam) (engine : ExecutionEngine preset fork)
     (body : BeaconBlockBody preset fork) (bellatrix : .bellatrix ≤ fork)
@@ -823,9 +811,10 @@ theorem blockBalanceReplay_result {fork : Fork} (s t : BeaconState preset fork)
     split at syncOk <;> rename_i h
     · simp only [h, ↓reduceDIte]
       apply recordBalance_result syncOk
-      obtain ⟨reward, proposer, rewardOk, proposerOk⟩ := syncLimits_result syncOk
-      simp only [bind, Except.bind] at proposerOk
-      simp only [rewardOk, proposerOk, bind, Except.bind, pure, Except.pure]
+      obtain ⟨run, -⟩ := processSyncAggregate_ok syncOk
+      have proposerOk := run.proposerRewardOk
+      simp only [syncProposerReward, bind, Except.bind] at proposerOk
+      simp only [run.rewardOk, proposerOk, bind, Except.bind, pure, Except.pure]
       exact ⟨_, rfl⟩
     · simp only [pure, Except.pure, Except.ok.injEq] at syncOk
       exact ⟨requestEvents, by simp only [h, ↓reduceDIte, syncOk]; rfl⟩

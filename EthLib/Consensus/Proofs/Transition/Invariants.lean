@@ -534,9 +534,8 @@ theorem frame_setValidator {index : ValidatorIndex} {validator old : Validator}
 
 theorem frame_increaseBalance {index : ValidatorIndex} {delta : Gwei}
     (computed : increaseBalance state index delta = .ok after) : MutatorFrame state after := by
-  obtain ⟨_, set⟩ := increaseBalance_ok computed
-  have sizes := sameSizes_setBalance set
-  obtain ⟨_, rfl⟩ := setBalance_ok set
+  have sizes := sameSizes_increaseBalance computed
+  rw [increaseBalance_frame computed] at sizes ⊢
   exact ⟨EpochFrame.of_validators sizes, .of_eq rfl rfl⟩
 
 theorem frame_decreaseBalance {index : ValidatorIndex} {delta : Gwei}

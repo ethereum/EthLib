@@ -726,15 +726,9 @@ theorem processSyncAggregate_eq {altair : .altair ≤ fork}
     exact ⟨_, rfl⟩
   · obtain ⟨step, rfl⟩ := applySyncReward_ok_of_signed signed stepped
     -- Each of the two raises writes only the balances.
-    have balancesOnly {a b : BeaconState preset fork} {index : ValidatorIndex} {delta : Gwei}
-        (ok : increaseBalance a index delta = .ok b) : ∃ balances, b = { a with balances } := by
-      obtain ⟨_, _, rfl⟩ := increaseBalance_eq_ok_iff.mp ok
-      exact ⟨_, rfl⟩
-    obtain ⟨_, raised⟩ := balancesOnly step.raisedOk
-    obtain ⟨balances, paid⟩ := balancesOnly step.paidOk
-    -- The second raise replaces the balances that the first raise wrote.
-    exact ⟨balances, paid.trans
-      (congrArg (fun middle : BeaconState preset fork => { middle with balances }) raised)⟩
+    rw [SignedSyncRewardRun.result, increaseBalance_frame step.paidOk,
+      increaseBalance_frame step.raisedOk]
+    exact ⟨_, rfl⟩
 
 /-- Before Gloas, the steps of a block before its operations keep the validators.
 
