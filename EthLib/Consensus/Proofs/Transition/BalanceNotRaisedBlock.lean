@@ -3,7 +3,6 @@ module
 public import EthLib.Consensus.Proofs.Transition.BalanceNotRaised
 public import EthLib.Consensus.Proofs.Transition.ActiveKept
 public import EthLib.Consensus.Proofs.Transition.BlockRewards
-import EthLib.Consensus.Proofs.PayloadTimeliness
 import EthLib.Consensus.Proofs.Transition.BalanceDrift
 import EthLib.Consensus.Proofs.Transition.BuilderRequests
 import EthLib.Consensus.Proofs.Transition.ValidatorKeys
@@ -1442,9 +1441,7 @@ private theorem fixedZ_processOperations {body : BeaconBlockBody preset fork}
   obtain ⟨_, _, _, proposersOk, attestersOk, attestedOk, rest⟩ :=
     processOperations_folds_of FixedZ FixedZ.refl FixedZ.trans fixed_processDeposit
       fixed_processVoluntaryExit fixed_processBlsToExecutionChange
-      fixed_processExecutionRequests (fun ok => by
-        rw [processPayloadAttestation_eq ok]
-        exact FixedZ.refl _) computed
+      fixed_processExecutionRequests computed
   exact (FixedZ.foldlM (fun _ _ _ ok => fixed_processProposerSlashing ok) proposersOk).trans <|
     (FixedZ.foldlM (fun _ _ _ ok => fixed_processAttesterSlashing ok) attestersOk).trans <|
     (FixedZ.foldlM (fun _ _ _ ok => fixed_processAttestation ok) attestedOk).trans rest
@@ -1563,10 +1560,7 @@ theorem processOperations_proposer
     processOperations_folds_of Steady Steady.refl Steady.trans steady_processDeposit
       (fun ok => (kept_processVoluntaryExit (index := 0) ok).2.1)
       (fun ok => (kept_processBlsToExecutionChange (index := 0) ok).2.1)
-      (fun ok => (kept_processExecutionRequests (index := 0) ok).2.1)
-      (fun ok => by
-        rw [processPayloadAttestation_eq ok]
-        exact Steady.refl _) computed
+      (fun ok => (kept_processExecutionRequests (index := 0) ok).2.1) computed
   have steady : Steady state after :=
     (foldlM_ok_rel Steady Steady.refl Steady.trans
       (fun _ _ _ ok => steady_processProposerSlashing ok) proposersOk).trans <|

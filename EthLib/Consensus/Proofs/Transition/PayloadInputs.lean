@@ -505,10 +505,7 @@ theorem payloadInputs_processOperations {body : BeaconBlockBody preset fork} {pa
       (fun ok => payloadInputs_processDeposit ok)
       (fun ok => payloadInputsLaws.processVoluntaryExit ok)
       (fun ok => payloadInputsLaws.processBlsToExecutionChange ok)
-      (fun ok => payloadInputs_processExecutionRequests ok)
-      (fun ok => by
-        rw [processPayloadAttestation_eq ok]
-        exact PayloadInputs.refl _) computed
+      (fun ok => payloadInputs_processExecutionRequests ok) computed
   exact (PayloadInputs.foldlM (fun _ _ _ ok => payloadInputs_processProposerSlashing ok)
       proposersOk).trans <|
     (PayloadInputs.foldlM (fun _ _ _ ok => payloadInputs_processAttesterSlashing ok)

@@ -668,8 +668,7 @@ theorem effectiveKept_processBlock {f : Fork} {s t : BeaconState preset f}
       (fun changed => ⟨effectiveKept_blsChange changed,
         (frame_processBlsToExecutionChange changed).registryGrows⟩)
       (fun requested => ⟨effectiveKept_requests requested,
-        (registryLifecycle_processExecutionRequests requested).size_le⟩)
-      (fun attested => same (by rw [processPayloadAttestation_eq attested])) operated
+        (registryLifecycle_processExecutionRequests requested).size_le⟩) operated
   have tail : Kept last t := by
     split at synced
     · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
@@ -1799,7 +1798,7 @@ After them each step funds new entries if the entries of its end state are still
 
 The end state of the operations has all new entries unassigned. -/
 private theorem admissionFunded_operations {f : Fork} {s t : BeaconState preset f}
-    (early : f < .glamsterdam) {body : BeaconBlockBody preset f} {parentSlot : Slot}
+    {body : BeaconBlockBody preset f} {parentSlot : Slot}
     (matched : BalancesMatch s)
     (ok : processOperations config checks s body parentSlot = .ok t) :
     AdmissionFunded s.validators.data.size t := by
@@ -1827,8 +1826,7 @@ private theorem admissionFunded_operations {f : Fork} {s t : BeaconState preset 
       (fun requested => ⟨registryLifecycle_processExecutionRequests requested,
         fun pending funded m => ⟨admissionFunded_requests funded (balanceDrift_unassigned_before
           (registryLifecycle_processExecutionRequests requested) pending) requested,
-          (frame_processExecutionRequests requested).toFrame.balancesMatch m⟩⟩)
-      (fun {_ _ gloas} _ => absurd gloas (Nat.not_le_of_lt early)) ok
+          (frame_processExecutionRequests requested).toFrame.balancesMatch m⟩⟩) ok
   have sizes {α : Type} {step : BeaconState preset f → α → Except TransitionError _}
       (keeps : ∀ a b c, step a b = .ok c → SameSizes a c) {xs : List α}
       {a b : BeaconState preset f} (ok : xs.foldlM step a = .ok b) : SameSizes a b :=
@@ -1871,7 +1869,7 @@ private theorem admissionFunded_block {f : Fork} {s t : BeaconState preset f}
       (fun _ voted => by obtain ⟨_, _, rest⟩ := processEth1Data_eq voted; rw [← rest])
       started
   have frame := frame_operationsInput started
-  have funded := admissionFunded_operations early (frame.balancesMatch matched) operated
+  have funded := admissionFunded_operations (frame.balancesMatch matched) operated
   rw [OperationsInput.validators_eq early started] at funded
   split at synced
   · rename_i altair

@@ -773,8 +773,7 @@ theorem registryLifecycle_processOperations {body : BeaconBlockBody preset fork}
       (fun ok => registryLifecycle_processDeposit ok)
       (fun ok => registryLifecycle_processVoluntaryExit ok)
       (fun ok => registryLifecycle_processBlsToExecutionChange ok)
-      (fun ok => registryLifecycle_processExecutionRequests ok)
-      (fun ok => by rw [processPayloadAttestation_eq ok]; exact .refl _) computed
+      (fun ok => registryLifecycle_processExecutionRequests ok) computed
   exact (RegistryLifecycle.foldlM (fun _ _ _ ok => registryLifecycle_processProposerSlashing ok)
       proposersOk).trans <|
     (RegistryLifecycle.foldlM (fun _ _ _ ok => registryLifecycle_processAttesterSlashing ok)
@@ -1435,8 +1434,7 @@ private theorem newUnassigned_processOperations {body : BeaconBlockBody preset f
   obtain ⟨_, _, attested, proposersOk, slashingsOk, attestedOk, rest⟩ :=
     processOperations_folds_of UnassignedKept UnassignedKept.refl (fun one two => one.trans two)
       UnassignedKept.processDeposit UnassignedKept.processVoluntaryExit
-      UnassignedKept.processBlsToExecutionChange UnassignedKept.processExecutionRequests
-      (fun paid => by rw [processPayloadAttestation_eq paid]; exact UnassignedKept.refl _) ok
+      UnassignedKept.processBlsToExecutionChange UnassignedKept.processExecutionRequests ok
   have sizes {α : Type} {step : BeaconState preset fork → α → Except TransitionError _}
       (keeps : ∀ a b c, step a b = .ok c → SameSizes a c) {xs : List α}
       {a b : BeaconState preset fork} (ok : xs.foldlM step a = .ok b) : SameSizes a b :=

@@ -386,8 +386,7 @@ private theorem processOperations {body : BeaconBlockBody preset fork} {parentSl
       (fun exited => ⟨initiateValidatorExit (processVoluntaryExit_initiates exited),
         registryLifecycle_processVoluntaryExit exited⟩)
       (fun ok => ⟨processBlsToExecutionChange ok, registryLifecycle_processBlsToExecutionChange ok⟩)
-      (fun ok => ⟨processExecutionRequests ok, registryLifecycle_processExecutionRequests ok⟩)
-      (fun paid => by rw [processPayloadAttestation_eq paid]; exact refl _) ok
+      (fun ok => ⟨processExecutionRequests ok, registryLifecycle_processExecutionRequests ok⟩) ok
   exact trans (fold (fun _ _ _ ok =>
     ⟨processProposerSlashing ok, registryLifecycle_processProposerSlashing ok⟩) proposersOk) <|
     trans (fold (fun _ _ _ ok =>

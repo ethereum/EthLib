@@ -1338,10 +1338,7 @@ private theorem operations_queueAppend {fork : Fork} {s t : BeaconState preset f
       (fun called => same (.of_frame fun e => credentials_departureQueues e called)
         (frame_processBlsToExecutionChange called).slot)
       (fun called => ⟨executionRequests_queueAppend called,
-        (frame_processExecutionRequests called).slot⟩)
-      (fun called => by
-        rw [processPayloadAttestation_eq called]
-        exact same (.refl _) rfl) ok
+        (frame_processExecutionRequests called).slot⟩) ok
   have first := PartialsSame.foldlM
     (fun _ _ _ called => proposerSlashing_partialsSame called) proposers
   have second := PartialsSame.foldlM

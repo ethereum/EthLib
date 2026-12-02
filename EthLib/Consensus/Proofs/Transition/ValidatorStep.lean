@@ -3554,10 +3554,7 @@ private theorem CapStepR.block {f : Fork} {s t : BeaconState preset f}
         fun _ => (CapStep.requests (config := config) order ok).2.1,
         (fun _ _ _ _ => (CapStep.requests (config := config) order ok).2.2.2.1),
         (fun _ => (CapStep.requests (config := config) order ok).2.2.2.2),
-        registryLifecycle_processExecutionRequests ok⟩)
-      (fun attested => by
-        rw [processPayloadAttestation_eq attested]
-        exact reflP _) operated
+        registryLifecycle_processExecutionRequests ok⟩) operated
   have tail : CapStepR config last t ∧
       (f < .glamsterdam → ∀ c, PartialsAt c last → PartialsAt c t) := by
     split at synced

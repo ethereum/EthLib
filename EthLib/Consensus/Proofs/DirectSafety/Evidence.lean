@@ -313,8 +313,7 @@ private theorem block_backed {fork : Fork} {state after : BeaconState preset for
       (fun one two => one.trans two) (SlashedKept.slashedKeptLaws.processDeposit SlashedKept.keep)
       SlashedKept.slashedKeptLaws.processVoluntaryExit
       SlashedKept.slashedKeptLaws.processBlsToExecutionChange
-      (SlashedKept.slashedKeptLaws.processExecutionRequests SlashedKept.keep)
-      (fun ok => by rw [processPayloadAttestation_eq ok]; exact SlashedKept.of_validators) operated
+      (SlashedKept.slashedKeptLaws.processExecutionRequests SlashedKept.keep) operated
   -- The slashings of the block change flags only at the positions that they name.
   let Named (position : Nat) : Prop :=
     (∃ sl ∈ block.body.proposerSlashings.data.toList,

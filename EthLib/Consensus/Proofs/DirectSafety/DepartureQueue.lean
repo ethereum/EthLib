@@ -3965,7 +3965,6 @@ private theorem CountedStep.block {f : Fork} {s t : BeaconState preset f}
     {block : BeaconBlock preset f} (ok : processBlock config checks engine s block = .ok t) :
     CountedStep config bound s t := by
   have notElectra : ¬ .pectra ≤ f := Nat.not_le_of_lt early
-  have notGloas : ¬ .glamsterdam ≤ f := Nat.not_le_of_lt (early.trans (by decide))
   obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput ok
   have head : CountedStep config bound s input :=
     .of_validators bound (started.validators_eq (Nat.lt_trans early (by decide)))
@@ -3979,8 +3978,7 @@ private theorem CountedStep.block {f : Fork} {s t : BeaconState preset f}
         .exit early bound (processVoluntaryExit_initiates exited)⟩)
       (fun changed => ⟨activeStep_processBlsToExecutionChange changed,
         fun _ => CountCohortStep.blsChange bound changed⟩)
-      (fun {_ _ _ electra} _ => absurd electra.1 notElectra)
-      (fun {_ _ gloas _} _ => absurd gloas notGloas) operated
+      (fun {_ _ _ electra} _ => absurd electra.1 notElectra) operated
   have tail : CountedStep config bound last t := by
     split at synced
     · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
