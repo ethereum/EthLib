@@ -11,7 +11,7 @@ The handshake of the eth capability, Status (0x00), and the notice BlockRangeUpd
 
 The sources are the sections Status (0x00) and BlockRangeUpdate (0x11) of [`caps/eth.md`][eth].
 
-The Status of eth/68 comes from [EIP-7642][eip-7642].
+The Status of eth/69 comes from [EIP-7642][eip-7642].
 
 [eth]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#status-0x00
 
