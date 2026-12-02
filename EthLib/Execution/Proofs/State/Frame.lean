@@ -277,10 +277,8 @@ theorem sameOutside_moveEther_self {fork : Fork}
     have debit : ∀ account, Account.debit address amount (tx.getAccount address) = .ok account →
         account.codeHash ≠ EMPTY_CODE_HASH := by
       intro account hf
-      simp only [Account.debit] at hf
-      split at hf
-      · cases hf
-      · cases hf; exact hcode
+      rw [Account.debit_frame hf]
+      exact hcode
     obtain ⟨acc1, hf1, rfl⟩ := modifyState_eq_of_code h1 debit
     simp only [Account.debit] at hf1
     split at hf1
@@ -298,10 +296,8 @@ theorem sameOutside_moveEther_self {fork : Fork}
             .ok account → account.codeHash ≠ EMPTY_CODE_HASH := by
         intro account hf
         rw [hget] at hf
-        simp only [Account.credit] at hf
-        split at hf
-        · cases hf; exact hcode
-        · cases hf
+        rw [Account.credit_frame hf]
+        exact hcode
       obtain ⟨acc2, hf2, rfl⟩ := modifyState_eq_of_code h credit
       rw [hget] at hf2
       simp only [Account.credit] at hf2

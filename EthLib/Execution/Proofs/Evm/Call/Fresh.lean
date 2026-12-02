@@ -77,14 +77,8 @@ private theorem noNewCode_moveEther {tx tx' : TransactionState} {sender recipien
     NoNewCode tx tx' := by
   unfold TransactionState.moveEther at h
   obtain ⟨mid, h1, h2⟩ := Base.bind_ok_iff.mp h
-  refine (noNewCode_modifyState (fun _ _ hf => ?_) h1).trans
-    (noNewCode_modifyState (fun _ _ hf => ?_) h2)
-  · unfold State.Account.debit at hf
-    split at hf <;> cases hf
-    rfl
-  · unfold State.Account.credit at hf
-    split at hf <;> cases hf
-    rfl
+  exact (noNewCode_modifyState (fun _ _ hf => by rw [State.Account.debit_frame hf]) h1).trans
+    (noNewCode_modifyState (fun _ _ hf => by rw [State.Account.credit_frame hf]) h2)
 
 /-- A successful move of the balance of a destroyed account keeps which accounts have code. -/
 private theorem noNewCode_selfdestructTransfer {tx tx' : TransactionState}
@@ -101,10 +95,8 @@ private theorem noNewCode_selfdestructTransfer {tx tx' : TransactionState}
     · cases h
       exact noNewCode_moveEther h1
   · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
-    refine (noNewCode_modifyState (fun _ _ hf => ?_) h1).trans (hset h)
-    unfold State.Account.credit at hf
-    split at hf <;> cases hf
-    rfl
+    exact (noNewCode_modifyState (fun _ _ hf => by rw [State.Account.credit_frame hf]) h1).trans
+      (hset h)
 
 omit [GasMeter Meter] in
 /-- The end of a successful SELFDESTRUCT keeps which accounts have code. -/

@@ -163,8 +163,7 @@ theorem keepsNonceOrCode_moveEther {tx tx' : TransactionState} {sender recipient
   -- The credit of the recipient is a credit of ether.
   refine (keepsNonceOrCode_modifyState h1 fun account hf => ?_).trans
     (keepsNonceOrCode_createEther h2)
-  unfold Account.debit at hf
-  split at hf <;> cases hf
+  rw [Account.debit_frame hf]
   exact ⟨rfl, rfl⟩
 
 /-- The move of the balance of an account by SELFDESTRUCT keeps each nonce or code. -/

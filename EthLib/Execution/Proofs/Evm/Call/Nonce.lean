@@ -78,16 +78,14 @@ theorem nonceLe_modifyState {tx tx' : TransactionState} {address : Address}
 theorem nonce_le_debit {address : Address} {amount : U256} {account account' : Account}
     (h : Account.debit address amount account = .ok account') :
     account.nonce ≤ account'.nonce := by
-  unfold Account.debit at h
-  split at h <;> cases h
+  rw [Account.debit_frame h]
   exact Nat.le_refl _
 
 /-- A credit keeps the nonce. -/
 theorem nonce_le_credit {address : Address} {amount : U256} {account account' : Account}
     (h : Account.credit address amount account = .ok account') :
     account.nonce ≤ account'.nonce := by
-  unfold Account.credit at h
-  split at h <;> cases h
+  rw [Account.credit_frame h]
   exact Nat.le_refl _
 
 /-- A move of ether lowers no nonce. -/

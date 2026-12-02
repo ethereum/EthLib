@@ -148,28 +148,13 @@ theorem keepsAt_moveEther (hyp : CodeHyp code) {sender recipient : Address} {amo
     (h : tx.moveEther fork sender recipient amount = .ok tx') : KeepsAt address code tx tx' := by
   unfold moveEther at h
   obtain ⟨mid, h1, h2⟩ := Base.bind_ok_iff.mp h
-  refine (keepsAt_modifyState hyp (fun _ _ hd => ?_) h1).trans
-    (keepsAt_modifyState hyp (fun _ _ hc => ?_) h2)
-  · unfold Account.debit at hd
-    split at hd
-    · cases hd
-    · cases hd
-      rfl
-  · unfold Account.credit at hc
-    split at hc
-    · cases hc
-      rfl
-    · cases hc
+  exact (keepsAt_modifyState hyp (fun _ _ hd => by rw [Account.debit_frame hd]) h1).trans
+    (keepsAt_modifyState hyp (fun _ _ hc => by rw [Account.credit_frame hc]) h2)
 
 /-- New ether keeps the account that holds `code`. -/
 theorem keepsAt_createEther (hyp : CodeHyp code) {other : Address} {amount : U256}
-    (h : tx.createEther fork other amount = .ok tx') : KeepsAt address code tx tx' := by
-  refine keepsAt_modifyState hyp (fun _ _ hc => ?_) h
-  unfold Account.credit at hc
-  split at hc
-  · cases hc
-    rfl
-  · cases hc
+    (h : tx.createEther fork other amount = .ok tx') : KeepsAt address code tx tx' :=
+  keepsAt_modifyState hyp (fun _ _ hc => by rw [Account.credit_frame hc]) h
 
 /-- A new balance keeps the account that holds `code`. -/
 theorem keepsAt_setAccountBalance (hyp : CodeHyp code) {other : Address} {amount : U256}

@@ -64,30 +64,16 @@ private theorem nonceLe_modifyState_rev {tx tx' : TransactionState} {address : A
   · rw [hother other hne]
     exact Nat.le_refl _
 
-/-- A debit keeps the nonce. -/
-private theorem nonce_debit_le {address : Address} {amount : U256} {account account' : Account}
-    (h : Account.debit address amount account = .ok account') :
-    account'.nonce ≤ account.nonce := by
-  unfold Account.debit at h
-  split at h <;> cases h
-  exact Nat.le_refl _
-
-/-- A credit keeps the nonce. -/
-private theorem nonce_credit_le {address : Address} {amount : U256} {account account' : Account}
-    (h : Account.credit address amount account = .ok account') :
-    account'.nonce ≤ account.nonce := by
-  unfold Account.credit at h
-  split at h <;> cases h
-  exact Nat.le_refl _
-
 /-- A move of ether raises no nonce. -/
 private theorem nonceLe_moveEther_rev {tx tx' : TransactionState} {sender recipient : Address}
     {amount : U256} (h : tx.moveEther fork sender recipient amount = .ok tx') :
     NonceLe tx' tx := by
   unfold TransactionState.moveEther at h
   obtain ⟨mid, h1, h2⟩ := Base.bind_ok_iff.mp h
-  exact (nonceLe_modifyState_rev (fun _ _ => nonce_credit_le) h2).trans
-    (nonceLe_modifyState_rev (fun _ _ => nonce_debit_le) h1)
+  exact (nonceLe_modifyState_rev
+    (fun _ _ hf => by rw [Account.credit_frame hf]; exact Nat.le_refl _) h2).trans
+    (nonceLe_modifyState_rev
+      (fun _ _ hf => by rw [Account.debit_frame hf]; exact Nat.le_refl _) h1)
 
 /-- A new balance raises no nonce. -/
 private theorem nonceLe_setAccountBalance_rev {tx tx' : TransactionState} {address : Address}
@@ -107,7 +93,8 @@ private theorem nonceLe_selfdestructTransfer_rev {tx tx' : TransactionState}
       exact nonceLe_moveEther_rev h1
   · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
     exact (nonceLe_setAccountBalance_rev h).trans
-      (nonceLe_modifyState_rev (fun _ _ => nonce_credit_le) h1)
+      (nonceLe_modifyState_rev
+        (fun _ _ hf => by rw [Account.credit_frame hf]; exact Nat.le_refl _) h1)
 
 omit [GasMeter Meter] in
 /-- The end of a successful SELFDESTRUCT raises no nonce. -/

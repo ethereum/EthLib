@@ -205,10 +205,7 @@ private theorem allCodes_creditEther {tx tx' : TransactionState} {address : Addr
     AllCodes tx' := by
   unfold creditEther at h
   split at h
-  · refine available.modifyState (fun updated hupd => ?_) h
-    unfold Account.credit at hupd
-    split at hupd <;> cases hupd
-    rfl
+  · exact available.modifyState (fun updated hupd => by rw [Account.credit_frame hupd]) h
   · cases h
 
 /-- Settling gas keeps every code.

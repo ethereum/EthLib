@@ -1709,6 +1709,10 @@ Not yet released.
   That block took the run of the change apart to read the write of the validator.
   They are `coverage_bls` in `Consensus/Proofs/DirectSafety/IntervalFunding.lean`, `credentials_departureQueues` in `Consensus/Proofs/Transition/PartialWithdrawalQueue.lean`, and one private proof each in `Consensus/Proofs/Transition/BalanceDrift.lean` and `Consensus/Proofs/Transition/ProposerBalance.lean`.
   Three of them read the balances, and `credentials_departureQueues` reads the departure queues, so the theorem states every field that the change keeps.
+
+- In Lean, `Account.debit_frame` and `Account.credit_frame` (`Execution/Proofs/State/Tracker.lean`) state that a successful debit or credit of an account changes only its balance.
+  21 proofs about the transaction state, calls and transactions cite them, in place of a walk through the definition or a private lemma.
+  The private lemmas that only took the nonce or the code hash out of a debit or a credit are removed from `CodeAvailability.lean`, `CodeOrigin.lean`, `NoncesFit.lean`, `NonceOrCodeFreshSlots.lean` and `Settled.lean`.
   No existing statement changes.
 
 ### Changes that break callers

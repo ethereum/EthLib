@@ -587,6 +587,22 @@ theorem getStorage_clearAccountPreservingBalance {fork : Fork} {tx tx' : Transac
 
 /-! ## Moving ether -/
 
+/-- A debit changes only the balance of the account. -/
+theorem _root_.EthLib.Execution.State.Account.debit_frame {address : Address} {amount : U256}
+    {account after : Account} (h : account.debit address amount = .ok after) :
+    after = { account with balance := after.balance } := by
+  unfold Account.debit at h
+  split at h <;> cases h
+  rfl
+
+/-- A credit changes only the balance of the account. -/
+theorem _root_.EthLib.Execution.State.Account.credit_frame {address : Address} {amount : U256}
+    {account after : Account} (h : account.credit address amount = .ok after) :
+    after = { account with balance := after.balance } := by
+  unfold Account.credit at h
+  split at h <;> cases h
+  rfl
+
 /-- Moving ether fails when the sender holds less than the amount. -/
 theorem moveEther_insufficient (fork : Fork) (tx : TransactionState) (sender recipient : Address)
     (amount : U256) (h : (tx.getAccount sender).balance < amount) :
