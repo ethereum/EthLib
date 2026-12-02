@@ -1052,7 +1052,7 @@ private theorem ledger_foldSlashIfSlashable {r : BeaconState preset fork}
       (fun _ => Nat.zero_le _)
   | index :: rest, u, w, flag, flag', keeps, inputs, effective, size, ok => by
     obtain ⟨⟨middle, nextFlag⟩, first, tail⟩ := bind_ok_iff.mp ok
-    obtain ⟨run, ⟨slashable, slashed⟩ | ⟨-, rfl, -⟩⟩ := slashIfSlashable_cases first
+    obtain ⟨run, ⟨slashable, slashed, -⟩ | ⟨-, rfl, -⟩⟩ := slashIfSlashable_cases first
     · have found := run.validatorOk
       generalize run.validator = validator at found slashable
       have read := getValidator_eq_ok_iff.mp found

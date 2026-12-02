@@ -1357,7 +1357,7 @@ theorem attester_slashing_bounds {fork : Fork} {s t : BeaconState preset fork}
           getCurrentEpoch u = getCurrentEpoch s ∧
           (isSlashableValidator run.validator (getCurrentEpoch s) = true →
             slashedFlag u i = .ok true) := by
-        rcases cases with ⟨slashable, slashed⟩ | ⟨unslashable, rfl, -⟩
+        rcases cases with ⟨slashable, slashed, -⟩ | ⟨unslashable, rfl, -⟩
         · have bounds := initial_slashing_bounds s _ i none _ read slashed
           simp only [slashable, ↓reduceIte]
           refine ⟨bounds.2, bounds.1, (sameSizes_slashValidator slashed).2,

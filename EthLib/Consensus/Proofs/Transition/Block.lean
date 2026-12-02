@@ -469,7 +469,7 @@ theorem slashIfSlashable_steps {config : Config} {state : BeaconState preset for
     exact ⟨⟨validator, state, found, fun slashable => absurd slashable unslashable⟩,
       by simp [SlashIfSlashableRun.result, unslashable, computed]⟩
 
-/-- A successful step of an attester slashing slashes a slashable validator.
+/-- A successful step of an attester slashing slashes a slashable validator and sets the flag.
 
 Slashable means slashable in the current epoch.
 
@@ -477,13 +477,14 @@ Otherwise it keeps the state and the flag. -/
 theorem SlashIfSlashableRun.result_cases {config : Config} {state : BeaconState preset fork}
     {index : ValidatorIndex} (run : SlashIfSlashableRun config state index) (slashedAny : Bool) :
     (isSlashableValidator run.validator (getCurrentEpoch state) = true ∧
-        slashValidator config state index = .ok (run.result slashedAny).1) ∨
+        slashValidator config state index = .ok (run.result slashedAny).1 ∧
+        (run.result slashedAny).2 = true) ∨
       (isSlashableValidator run.validator (getCurrentEpoch state) = false ∧
         run.result slashedAny = (state, slashedAny)) := by
   unfold SlashIfSlashableRun.result
   split
   · rename_i slashable
-    exact .inl ⟨slashable, run.nextOk slashable⟩
+    exact .inl ⟨slashable, run.nextOk slashable, rfl⟩
   · rename_i unslashable
     exact .inr ⟨Bool.eq_false_iff.mpr unslashable, rfl⟩
 
@@ -507,7 +508,7 @@ theorem SlashIfSlashableRun.result_of {config : Config} {state : BeaconState pre
 
 /-- A successful step of an attester slashing has a run, and one of its two cases holds.
 
-If the validator of the step is slashable in the current epoch, the step slashes it.
+A validator slashable in the current epoch is slashed and sets the flag.
 
 Otherwise the step keeps the state and the flag. -/
 theorem slashIfSlashable_cases {config : Config} {state next : BeaconState preset fork}
@@ -515,15 +516,15 @@ theorem slashIfSlashable_cases {config : Config} {state next : BeaconState prese
     (computed : slashIfSlashable config (state, slashedAny) index = .ok (next, flag)) :
     ∃ run : SlashIfSlashableRun config state index,
       (isSlashableValidator run.validator (getCurrentEpoch state) = true ∧
-          slashValidator config state index = .ok next) ∨
+          slashValidator config state index = .ok next ∧ flag = true) ∨
         (isSlashableValidator run.validator (getCurrentEpoch state) = false ∧
           next = state ∧ flag = slashedAny) := by
   obtain ⟨run, done⟩ := slashIfSlashable_steps computed
   refine ⟨run, ?_⟩
-  rcases run.result_cases slashedAny with ⟨slashable, slashed⟩ | ⟨unslashable, kept⟩
-  -- The state after the step is the first component of the result.
-  · rw [← show next = (run.result slashedAny).1 from congrArg Prod.fst done] at slashed
-    exact .inl ⟨slashable, slashed⟩
+  rcases run.result_cases slashedAny with ⟨slashable, slashed, set⟩ | ⟨unslashable, kept⟩
+  -- The state and the flag after the step are the two components of the result.
+  · simp only [← done] at slashed set
+    exact .inl ⟨slashable, slashed, set⟩
   · rw [kept, Prod.mk.injEq] at done
     exact .inr ⟨unslashable, done⟩
 
@@ -541,7 +542,7 @@ theorem slashIfSlashable_ok {config : Config} {step after : BeaconState preset f
         slashedFlagAt after.1 position = slashedFlagAt step.1 position) := by
   obtain ⟨state, slashedAny⟩ := step
   obtain ⟨run, rfl⟩ := slashIfSlashable_steps computed
-  rcases run.result_cases slashedAny with ⟨-, slashed⟩ | ⟨-, kept⟩
+  rcases run.result_cases slashedAny with ⟨-, slashed, -⟩ | ⟨-, kept⟩
   · obtain ⟨flag, others⟩ := slashValidator_slashedFlag slashed
     refine ⟨sameSizes_slashValidator slashed, fun other set => ?_, fun _ => .inr flag, others⟩
     by_cases same : other = index

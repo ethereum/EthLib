@@ -1569,7 +1569,7 @@ private theorem slashable_fold_exit_sites {fork : Fork}
       exact foldlM_ok_invariant (fun pair => RegistryLifecycle middle pair.1)
         (fun _ _ _ before step => before.trans (registryLifecycle_slashIfSlashable step))
         (.refl middle) remaining
-    obtain ⟨run, ⟨-, slashed⟩ | ⟨-, rfl, -⟩⟩ := slashIfSlashable_cases stepped
+    obtain ⟨run, ⟨-, slashed, -⟩ | ⟨-, rfl, -⟩⟩ := slashIfSlashable_cases stepped
     · obtain ⟨first, head, firstCoverage, firstAppended, firstSites⟩ :=
         slashing_exit_site electra early slashed
       have framed := frame_slashValidator slashed

@@ -2398,7 +2398,7 @@ private theorem slashIfSlashable_balance_le {fork : Fork} {s t : BeaconState pre
     obtain ⟨⟨middle, nextFlag⟩, first, tail⟩ := bind_ok_iff.mp ok
     have later := ih nextFlag tail
     have persists := (foldlM_slashIfSlashable rest tail).2.1 i
-    obtain ⟨run, ⟨slashable, slashed⟩ | ⟨-, rfl, -⟩⟩ := slashIfSlashable_cases first
+    obtain ⟨run, ⟨slashable, slashed, -⟩ | ⟨-, rfl, -⟩⟩ := slashIfSlashable_cases first
     · have found := run.validatorOk
       have step := slashValidator_balance_le early slashed i.toNat
       by_cases same : index = i

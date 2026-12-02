@@ -1638,7 +1638,7 @@ Not yet released.
   The property must hold of the state before the step.
   It must also hold of the state that slashing the validator of the step gives, when that validator is slashable in the current epoch.
   `SlashIfSlashableRun.result_cases` states the two cases of the step.
-  If the validator is slashable, the step slashes it.
+  If the validator is slashable, the step slashes it and sets the flag.
   Otherwise the step keeps the state and the flag.
   The 35 proofs outside that file that split on the `if` of `SlashIfSlashableRun.result` now cite one of these theorems instead ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
   31 of them cite `SlashIfSlashableRun.result_of`.
@@ -1668,7 +1668,7 @@ Not yet released.
 
 - In Lean, `slashIfSlashable_cases` (`Consensus/Proofs/Transition/Block.lean`) states the two cases of a successful step of an attester slashing, read from the step itself.
   It gives a run `SlashIfSlashableRun` of the step.
-  If the validator of the run is slashable in the current epoch, slashing it gives the state after the step.
+  If the validator of the run is slashable in the current epoch, slashing it gives the state after the step, and the step sets the flag.
   Otherwise the step returns the state and the flag that it was given.
   The 4 inductions over the indices of the steps that took `SlashIfSlashableRun.result_cases` apart now cite it ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
   They are in `Consensus/Proofs/Transition/BlockLedger.lean` and in `IntervalBounds.lean`, `IntervalFunding.lean` and `DepartureQueue.lean` of `Consensus/Proofs/DirectSafety`.
@@ -1683,12 +1683,6 @@ Not yet released.
   Then cite `BlockFrame.of_validators ⟨rfl, rfl⟩` (`Invariants.lean`) for the frame, or `rfl` for the RANDAO mixes.
   For the whole execution part of a block, cite `frame_processBlockExecution` (`Invariants.lean`) or `randaoMixes_processBlockExecution` (`PayloadInputs.lean`).
   `Invariants.lean` no longer imports `Consensus/Proofs/Transition/Execution.lean`, so a caller that used the lemmas of `Execution.lean` through it imports that file directly.
-
-- In Lean, `SlashIfSlashableRun.result_cases` (`Consensus/Proofs/Transition/Block.lean`, added earlier in 0.4.0) no longer states that the step sets the flag when it slashes the validator, since no caller read it.
-  Its first case now has two conjuncts: the validator is slashable in the current epoch, and slashing it gives the state after the step.
-  Its second case is unchanged.
-  Migration: a caller that takes the first case apart drops its third component, writing `⟨slashable, slashed⟩` where it wrote `⟨slashable, slashed, flag⟩`.
-  A caller that needs the flag proves `(run.result slashedAny).2 = true` with `simp [SlashIfSlashableRun.result, slashable]`.
 
 - In Lean, `applyPendingDeposit_cases` (`Consensus/Proofs/Transition/Operations.lean`) also gives, when the deposit adds a validator, that the deposit check accepts it.
   That case is now `(fresh ∧ accepted) ∧ added`, so a caller that names the fresh key matches `⟨⟨fresh, -⟩, added⟩`.
