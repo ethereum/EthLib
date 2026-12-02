@@ -9,6 +9,7 @@ public import EthLib.Consensus.Exports.BeaconApiChainEvents
 public import EthLib.Consensus.Exports.BeaconApiDebug
 public import EthLib.Consensus.Exports.BeaconApiIdentifiers
 public import EthLib.Consensus.Exports.BeaconApiLightClient
+public import EthLib.Consensus.Exports.BeaconApiLiveness
 public import EthLib.Consensus.Exports.BeaconApiPost
 public import EthLib.Consensus.Exports.BeaconApiRegistries
 public import EthLib.Consensus.Exports.BeaconApiProduce

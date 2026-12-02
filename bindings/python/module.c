@@ -842,6 +842,8 @@ static PyMethodDef methods[] = {
    DOC_consensus_api_aggregate_attestation},
   {"consensus_api_sync_committee_contribution", py_consensus_api_sync_committee_contribution, METH_VARARGS,
    DOC_consensus_api_sync_committee_contribution},
+  {"consensus_api_liveness", py_consensus_api_liveness, METH_VARARGS,
+   DOC_consensus_api_liveness},
   {"consensus_api_attestation_rewards", py_consensus_api_attestation_rewards, METH_VARARGS,
    DOC_consensus_api_attestation_rewards},
   {"consensus_api_sync_committee_rewards", py_consensus_api_sync_committee_rewards, METH_VARARGS,
