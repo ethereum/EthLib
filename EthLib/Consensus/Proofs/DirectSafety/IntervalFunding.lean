@@ -1257,8 +1257,7 @@ private theorem getValidator_slashValidator_of_ne {fork : Fork} {s t : BeaconSta
   obtain ⟨run, done⟩ := slashValidator_ok ok
   -- The balance steps and the last step keep the registry in which the validator is marked.
   have same : t.validators = run.marked.validators := by
-    have written := run.result_writes
-    rw [done, written, increaseBalance_validators run.lastOk,
+    rw [done, run.validators_result, increaseBalance_validators run.lastOk,
       increaseBalance_validators run.raisedOk, decreaseBalance_validators run.loweredOk]
   rw [getValidator_of_validators_eq same, getValidator_setValidator_of_ne run.markedOk distinct]
   obtain ⟨_, _, ⟨_, exited⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok run.exitedOk

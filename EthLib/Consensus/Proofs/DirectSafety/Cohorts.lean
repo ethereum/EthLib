@@ -148,7 +148,7 @@ private theorem cohorts_slash {i : ValidatorIndex}
   obtain ⟨run, done⟩ := slashValidator_ok ok
   -- The writes after the whistleblower is paid keep the registry.
   have cancelled : after.validators = run.last.validators := by
-    rw [done, run.result_writes]
+    rw [done, run.validators_result]
   have tail := (CohortsKept.decreaseBalance run.loweredOk).trans <|
     (CohortsKept.increaseBalance run.raisedOk).trans <|
     (CohortsKept.increaseBalance run.lastOk).trans

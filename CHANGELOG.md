@@ -1713,6 +1713,14 @@ Not yet released.
 - In Lean, `Account.debit_frame` and `Account.credit_frame` (`Execution/Proofs/State/Tracker.lean`) state that a successful debit or credit of an account changes only its balance.
   21 proofs about the transaction state, calls and transactions cite them, in place of a walk through the definition or a private lemma.
   The private lemmas that only took the nonce or the code hash out of a debit or a credit are removed from `CodeAvailability.lean`, `CodeOrigin.lean`, `NoncesFit.lean`, `NonceOrCodeFreshSlots.lean` and `Settled.lean`.
+
+- In Lean, `SlashValidatorRun.validators_result` and `SlashValidatorRun.balances_result` (`Consensus/Proofs/Mutators.lean`) read the result of a successful slashing.
+  It has the registry and the balances of the last state of its run.
+  `SlashValidatorRun.writes_of_gloas` states the value of the write-set `SlashValidatorRun.writes` from Gloas.
+  It holds the payments of that last state, with each payment for a block of the slashed validator cancelled.
+  12 proofs read the registry or the balances of the result through `SlashValidatorRun.result_writes`, and now cite the first two theorems ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  `slashValidator_payments` cites the third.
+  The 28 proofs that named `SlashValidatorRun.result_writes` in a `have` before a rewrite now rewrite with it directly.
   No existing statement changes.
 
 ### Changes that break callers

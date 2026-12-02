@@ -97,8 +97,7 @@ private theorem loadKept_slashValidator {slashedIndex : ValidatorIndex}
     (loadKeptLaws.decreaseBalance run.loweredOk).trans <|
     (loadKeptLaws.increaseBalance run.raisedOk).trans <|
     (loadKeptLaws.increaseBalance run.lastOk).trans ?_
-  have written := run.result_writes
-  rw [written]
+  rw [run.result_writes]
   exact LoadKept.of_validators
 
 /-- A proposer slashing keeps the count. -/

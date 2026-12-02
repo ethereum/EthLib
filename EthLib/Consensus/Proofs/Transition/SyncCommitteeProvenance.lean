@@ -184,8 +184,7 @@ private theorem slashValidator {index : ValidatorIndex} {whistleblower : Option 
       (increaseBalance run.lastOk))
     exact kept
   have kept := first.trans second
-  have written := run.result_writes
-  rw [written]
+  rw [run.result_writes]
   exact kept
 
 private theorem processDepositRequest {electra : .pectra ≤ fork} {request : DepositRequest}

@@ -439,6 +439,31 @@ theorem SlashValidatorRun.result_eq_last_of_lt_gloas {config : Config}
   unfold SlashValidatorRun.result
   exact dite_eq_right (Nat.not_le_of_lt early)
 
+/-- From Gloas, the write-set of a successful slashing holds the payments of its last state.
+
+Each payment for a block of the slashed validator is cancelled. -/
+theorem SlashValidatorRun.writes_of_gloas {config : Config} {state : BeaconState preset fork}
+    {slashedIndex : ValidatorIndex} {whistleblowerIndex : Option ValidatorIndex}
+    (run : SlashValidatorRun config state slashedIndex whistleblowerIndex)
+    (gloas : .glamsterdam ≤ fork) :
+    run.writes = ⟨(cancelProposerPayments run.last gloas slashedIndex).builderPendingPayments⟩ := by
+  unfold SlashValidatorRun.writes SlashValidatorRun.result
+  simp only [gloas, ↓reduceDIte]
+
+/-- The result of a successful slashing has the registry of the last state of its run. -/
+theorem SlashValidatorRun.validators_result {config : Config} {state : BeaconState preset fork}
+    {slashedIndex : ValidatorIndex} {whistleblowerIndex : Option ValidatorIndex}
+    (run : SlashValidatorRun config state slashedIndex whistleblowerIndex) :
+    run.result.validators = run.last.validators := by
+  rw [run.result_writes]
+
+/-- The result of a successful slashing has the balances of the last state of its run. -/
+theorem SlashValidatorRun.balances_result {config : Config} {state : BeaconState preset fork}
+    {slashedIndex : ValidatorIndex} {whistleblowerIndex : Option ValidatorIndex}
+    (run : SlashValidatorRun config state slashedIndex whistleblowerIndex) :
+    run.result.balances = run.last.balances := by
+  rw [run.result_writes]
+
 /-- Slashing a validator keeps the sizes. -/
 theorem sameSizes_slashValidator {config : Config} {state after : BeaconState preset fork}
     {slashedIndex : ValidatorIndex} {whistleblowerIndex : Option ValidatorIndex}
@@ -447,8 +472,8 @@ theorem sameSizes_slashValidator {config : Config} {state after : BeaconState pr
   obtain ⟨run, done⟩ := slashValidator_ok computed
   -- The writes after the whistleblower is paid keep the registry and the balances.
   have cancelled : after.validators = run.last.validators ∧ after.balances = run.last.balances := by
-    rw [done, run.result_writes]
-    exact ⟨rfl, rfl⟩
+    rw [done]
+    exact ⟨run.validators_result, run.balances_result⟩
   refine (sameSizes_initiateValidatorExit run.exitedOk).trans (SameSizes.trans ?_
     ((sameSizes_decreaseBalance run.loweredOk).trans ((sameSizes_increaseBalance run.raisedOk).trans
       ((sameSizes_increaseBalance run.lastOk).trans ⟨by rw [cancelled.1], by rw [cancelled.2]⟩))))
@@ -738,7 +763,7 @@ theorem slashValidator_slashedFlag {config : Config} {state after : BeaconState 
   obtain ⟨run, done⟩ := slashValidator_ok computed
   -- The writes after the whistleblower is paid keep the registry.
   have cancelled : after.validators = run.last.validators := by
-    rw [done, run.result_writes]
+    rw [done, run.validators_result]
   -- The balance steps keep the registry in which the validator is marked slashed.
   have same := cancelled.trans ((increaseBalance_validators run.lastOk).trans
     ((increaseBalance_validators run.raisedOk).trans (decreaseBalance_validators run.loweredOk)))
@@ -807,8 +832,7 @@ theorem slashValidator_payments {config : Config} {state after : BeaconState pre
       .ofVector ((state.builderPendingPayments gloas).elements.map fun payment =>
         if payment.proposerIndex = slashedIndex then .empty else payment) := by
   obtain ⟨run, done⟩ := slashValidator_ok computed
-  simp only [SlashValidatorRun.result, gloas, ↓reduceDIte] at done
-  subst done
+  rw [done, run.result_writes, run.writes_of_gloas gloas]
   simp only [cancelProposerPayments]
   rw [increaseBalance_payments run.lastOk, increaseBalance_payments run.raisedOk,
     decreaseBalance_payments run.loweredOk]
@@ -1066,7 +1090,7 @@ theorem balance_slashValidator {config : Config} {state after : BeaconState pres
   have bound := UInt64.le_iff_toNat_le.mpr (proposerShare_le shareOk)
   -- The writes after the whistleblower is paid keep the balances.
   have kept : after.balances = run.last.balances := by
-    rw [done, run.result_writes]
+    rw [done, run.balances_result]
   obtain ⟨_, markedEq⟩ := setValidator_ok run.markedOk
   refine ⟨run.proposer, run.reward, fun fulu => ?_, shareOk, fun j balance held => ?_⟩
   · obtain ⟨_, set⟩ := decreaseBalance_ok loweredOk
