@@ -145,6 +145,32 @@ Then come the signed blinded block, the payload of the bid and the version, `v1`
 def submitBlindedBlockStatusExport (args : PyValue) : Result PyValue :=
   pyExport submitBlindedBlockStatusOf args
 
+/-- The status of a request that submits a full signed beacon block to the Gloas endpoint.
+
+The builder holds the state of the proposal.
+
+The signatures are checked with BLS, as the source asks.
+
+The execution layer accepts every payload. -/
+def submitSignedBlockStatusOf (args : String × String × ByteArray × ByteArray) : Result Nat := do
+  let (name, fork, pre, signed) := args
+  let preset ← presetOf name
+  let fork ← forkOf fork.toUTF8
+  let config ← configWithValue name none
+  if .glamsterdam ≤ fork then
+    let state ← toResult "state rejected" (SszType.deserialize (BeaconState preset fork) pre)
+    let signed ← toResult "input rejected"
+      (SszType.deserialize (SignedBeaconBlock preset fork) signed)
+    return BuilderApi.submitSignedBlockStatus config .bls (.constant true) state signed
+  else rejectArgument none s!"no full block submission before Gloas, at {fork.name}"
+
+/-- The status of a request that submits a full signed beacon block: 202 when valid, else 400.
+
+The arguments are the name of the preset, the fork, the state and the signed block. -/
+@[export eth_consensus_submit_signed_block_status]
+def submitSignedBlockStatusExport (args : PyValue) : Result PyValue :=
+  pyExport submitSignedBlockStatusOf args
+
 /-- The name of the rule that refuses a registration. -/
 def RegistrationError.reason : BuilderApi.RegistrationError → String
   | .unknownValidator _ => "unknown_validator"

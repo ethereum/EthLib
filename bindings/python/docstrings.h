@@ -653,6 +653,9 @@
 #define DOC_consensus_submit_blinded_block_status \
   "The status of a request that submits a signed blinded block: 200 or 202 when valid, else 400."
 
+#define DOC_consensus_submit_signed_block_status \
+  "The status of a request that submits a full signed beacon block: 202 when valid, else 400."
+
 #define DOC_consensus_verify_builder_request_auth_signature \
   "Whether a proposer key signed a Gloas request authentication given in SSZ."
 

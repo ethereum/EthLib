@@ -214,6 +214,13 @@ def submit_blinded_block_status(
     )
 
 
+def submit_signed_block_status(name: str, fork: str, state: bytes, signed: bytes) -> int:
+    """The status of a Gloas Builder API request that submits a full signed block: 202 or 400."""
+    # The block is valid when it passes the state transition from the builder's state.
+    # A fork before Gloas raises SszError with code 0.
+    return _native.consensus_submit_signed_block_status(name, fork, state, signed)
+
+
 def verify_builder_request_auth_signature(
     name: str,
     fork: str,
@@ -2498,6 +2505,7 @@ __all__ = [
     "validate_bid",
     "unblind_signed_blinded_block",
     "submit_blinded_block_status",
+    "submit_signed_block_status",
     "verify_builder_request_auth_signature",
     "builder_request_auth_failures",
     "builder_preferences_failures",
