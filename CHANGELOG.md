@@ -1668,6 +1668,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, two theorems that no proof calls are removed ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  `frame_processExecutionPayload` (`Consensus/Proofs/Transition/Invariants.lean`) and `randaoMixes_processExecutionPayload` (`Transition/PayloadInputs.lean`) each stated a fact of the payload step before Gloas.
+  `processExecutionPayload_ok` (`Consensus/Proofs/Transition/Execution.lean`) states the state after that step as the state before with a new latest payload header.
+  Migration: for the payload step, substitute the state after it with `obtain ⟨_, _, _, rfl⟩ := processExecutionPayload_ok computed`.
+  Then cite `BlockFrame.of_validators ⟨rfl, rfl⟩` (`Invariants.lean`) for the frame, or `rfl` for the RANDAO mixes.
+  For the whole execution part of a block, cite `frame_processBlockExecution` (`Invariants.lean`) or `randaoMixes_processBlockExecution` (`PayloadInputs.lean`).
+  `Invariants.lean` no longer imports `Consensus/Proofs/Transition/Execution.lean`, so a caller that used the lemmas of `Execution.lean` through it imports that file directly.
+
 - In Lean, `applyPendingDeposit_cases` (`Consensus/Proofs/Transition/Operations.lean`) also gives, when the deposit adds a validator, that the deposit check accepts it.
   That case is now `(fresh ∧ accepted) ∧ added`, so a caller that names the fresh key matches `⟨⟨fresh, -⟩, added⟩`.
   `applyDeposit_cases` gives, from Electra, the proof of Electra as a witness, the accepted check when the deposit adds a validator, and the queue with the deposit at its end.

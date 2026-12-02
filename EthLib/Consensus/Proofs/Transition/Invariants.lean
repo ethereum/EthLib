@@ -6,7 +6,6 @@ public import EthLib.Consensus.Proofs.Transition.EpochJustification
 public import EthLib.Consensus.Proofs.Transition.EpochPending
 public import EthLib.Consensus.Proofs.Transition.EpochRewards
 public import EthLib.Consensus.Proofs.Transition.EpochUpdates
-public import EthLib.Consensus.Proofs.Transition.Execution
 public import EthLib.Consensus.Proofs.Transition.Operations
 public import EthLib.Consensus.Proofs.Transition.ParentPayload
 public import EthLib.Consensus.Proofs.Transition.Payload
@@ -1605,13 +1604,6 @@ theorem frame_processBlsToExecutionChange {signed : SignedBLSToExecutionChange}
   blockEpochFrameLaws.processBlsToExecutionChange computed
 
 /-! ## The parent payload and the execution part of a block -/
-
-theorem frame_processExecutionPayload {body : BeaconBlockBody preset fork}
-    {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam}
-    (computed : processExecutionPayload config engine state body bellatrix = .ok after) :
-    BlockFrame state after := by
-  obtain ⟨_, _, _, rfl⟩ := processExecutionPayload_ok computed
-  exact BlockFrame.of_validators ⟨rfl, rfl⟩
 
 theorem frame_processBuilderDepositRequest {gloas : .glamsterdam ≤ fork}
     {request : BuilderDepositRequest}
