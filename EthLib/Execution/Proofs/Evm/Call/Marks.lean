@@ -42,16 +42,12 @@ theorem stepRules_toDeleteLe : StepRules fork (ToDeleteLe (fork := fork) (Meter 
   tstore _ _ _ _ _ hx := hx
   log _ _ hsub _ _ x hx := by rw [hsub]; exact hx
   selfdestruct _ _ h := by
-    unfold finishSelfdestruct at h
-    split at h
-    · cases h
-    · obtain ⟨st, -, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      intro x hx
-      dsimp only
-      split
-      · exact Std.ExtTreeSet.mem_insert.mpr (.inr hx)
-      · exact hx
+    obtain ⟨-, st, -, rfl⟩ := finishSelfdestruct_eq_ok h
+    intro x hx
+    dsimp only
+    split
+    · exact Std.ExtTreeSet.mem_insert.mpr (.inr hx)
+    · exact hx
   incrementNonce _ _ _ _ _ hx := hx
   incorporate _ _ hx := mem_accountsToDelete_incorporateChild.mpr (.inl hx)
 

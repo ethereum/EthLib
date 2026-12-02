@@ -948,16 +948,12 @@ private theorem rebuildStep_selfdestructStep {block : BlockState} {evm after : E
     RebuildStep.of_sameWrites sw hp hpaid_static.message hpaid_static.code
       (by rw [hpaid_state]; rfl)
   rcases hend with ⟨refund, finished⟩ | ⟨error, rfl⟩
-  · unfold finishSelfdestruct at finished
-    split at finished
-    · cases finished
-    · obtain ⟨state, hst, finished⟩ := Base.bind_ok_iff.mp finished
-      cases finished
-      refine ⟨fun vevm => ?_, hpaid.2.1, hpaid.2.2⟩
-      -- So it keeps each nonce or code, and the originator still has one.
-      have hcur : HasNonceOrCode paid.state paid.message.currentTarget :=
-        (sw.keepsNonceOrCode hp).2 _ (hpaid.2.1.symm ▸ hnc vevm)
-      exact ((hpaid.1 vevm).selfdestructTransfer hcur (Base.mapError_ok_iff.mp hst)).1
+  · obtain ⟨-, state, hst, rfl⟩ := finishSelfdestruct_eq_ok finished
+    refine ⟨fun vevm => ?_, hpaid.2.1, hpaid.2.2⟩
+    -- So it keeps each nonce or code, and the originator still has one.
+    have hcur : HasNonceOrCode paid.state paid.message.currentTarget :=
+      (sw.keepsNonceOrCode hp).2 _ (hpaid.2.1.symm ▸ hnc vevm)
+    exact ((hpaid.1 vevm).selfdestructTransfer hcur hst).1
   · exact hpaid.trans (rebuildStep_exceptionalHalt paid error)
 
 private theorem rebuildStep_instruction {block : BlockState} {op : Op}

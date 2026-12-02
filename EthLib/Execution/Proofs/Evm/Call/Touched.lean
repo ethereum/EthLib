@@ -33,16 +33,12 @@ theorem touchedAccounts_finishSelfdestruct (hfork : .paris ≤ fork) {beneficiar
     {refund : Nat} {evm after : Evm fork Meter}
     (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     after.substate.touchedAccounts = evm.substate.touchedAccounts := by
-  unfold finishSelfdestruct at h
-  split at h
-  · cases h
-  · obtain ⟨st, -, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    dsimp only
-    split
-    · rename_i hc
-      exact absurd hc.2.1 (Nat.not_lt.mpr hfork)
-    · rfl
+  obtain ⟨-, st, -, rfl⟩ := finishSelfdestruct_eq_ok h
+  dsimp only
+  split
+  · rename_i hc
+    exact absurd hc.2.1 (Nat.not_lt.mpr hfork)
+  · rfl
 
 /-- From Paris, a caller that takes in its child keeps its own touched accounts. -/
 theorem touchedAccounts_incorporateChild (hfork : .paris ≤ fork) (caller child : Evm fork Meter) :

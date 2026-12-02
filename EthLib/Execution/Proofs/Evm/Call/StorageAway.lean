@@ -82,12 +82,8 @@ theorem keptOrWipedEmpty_finishSelfdestruct {beneficiary : Address} {refund : Na
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after)
     (hne : evm.message.currentTarget ≠ address) :
     KeptOrWipedEmpty address evm.state after.state := by
-  unfold finishSelfdestruct at h
-  split at h
-  · cases h
-  · obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact keptOrWipedEmpty_selfdestructTransfer (Base.mapError_ok_iff.mp hst) hne
+  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
+  exact keptOrWipedEmpty_selfdestructTransfer hst hne
 
 /-- The preparation of a creation touches only its target. -/
 theorem sameOutside_prepareCreation {target : Address} {tx tx' : TransactionState}

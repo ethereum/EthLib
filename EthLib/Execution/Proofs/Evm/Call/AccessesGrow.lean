@@ -37,12 +37,8 @@ theorem stepRules_accessesLe :
     exact ⟨fun _ h => h, fun _ _ h => h⟩
   -- SELFDESTRUCT changes the accounts to delete, the logs, the refund and the touched accounts.
   selfdestruct _ _ h := by
-    unfold finishSelfdestruct at h
-    split at h
-    · cases h
-    · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact ⟨fun _ h => h, fun _ _ h => h⟩
+    obtain ⟨-, _, -, rfl⟩ := finishSelfdestruct_eq_ok h
+    exact ⟨fun _ h => h, fun _ _ h => h⟩
   incrementNonce _ _ _ _ := .refl _
   -- A child that succeeds passes on its accesses, and one that fails passes on none.
   incorporate h := by

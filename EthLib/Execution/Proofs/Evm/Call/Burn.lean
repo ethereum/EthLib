@@ -119,25 +119,20 @@ theorem supply_selfdestructStep {evm after : Evm fork Meter}
     after.state.supply + (selfdestructStepLog evm after).total = evm.state.supply := by
   obtain ⟨word, rest, paid, stack, hpaid, -, -, ⟨refund, finished⟩ | halted⟩ :=
     selfdestructStep_eq_ok h
-  · unfold finishSelfdestruct at finished
-    split at finished
-    · cases finished
-    · obtain ⟨state, ht, finished⟩ := Base.bind_ok_iff.mp finished
-      cases finished
-      have transfer := Base.mapError_ok_iff.mp ht
-      have hsum := supply_selfdestructTransfer transfer
-      rw [selfdestructBurn_of_staticStep hpaid] at hsum
-      have prior := TransactionState.supply_eq_of_sameOutside hpaid.state
-      simp only [selfdestructStepLog, stack]
-      by_cases zero : selfdestructBurn fork evm.state evm.message.currentTarget
-          (toAddressMasked word) = 0
-      · simp only [selfdestructLog, zero, ↓reduceIte]
-        split <;> simp only [BurnLog.total] <;> omega
-      · have cleared := balanceOf_selfdestructTransfer_eq_zero transfer
-            (fun hzero => zero ((selfdestructBurn_of_staticStep hpaid _).symm.trans hzero))
-        rw [hpaid.message] at cleared
-        simp only [cleared, ↓reduceIte, total_selfdestructLog]
-        omega
+  · obtain ⟨-, state, transfer, rfl⟩ := finishSelfdestruct_eq_ok finished
+    have hsum := supply_selfdestructTransfer transfer
+    rw [selfdestructBurn_of_staticStep hpaid] at hsum
+    have prior := TransactionState.supply_eq_of_sameOutside hpaid.state
+    simp only [selfdestructStepLog, stack]
+    by_cases zero : selfdestructBurn fork evm.state evm.message.currentTarget
+        (toAddressMasked word) = 0
+    · simp only [selfdestructLog, zero, ↓reduceIte]
+      split <;> simp only [BurnLog.total] <;> omega
+    · have cleared := balanceOf_selfdestructTransfer_eq_zero transfer
+          (fun hzero => zero ((selfdestructBurn_of_staticStep hpaid _).symm.trans hzero))
+      rw [hpaid.message] at cleared
+      simp only [cleared, ↓reduceIte, total_selfdestructLog]
+      omega
   · obtain ⟨error, rfl⟩ := halted
     have halted := hpaid.trans (staticStep_exceptionalHalt paid error)
     have unchanged := TransactionState.supply_eq_of_sameOutside halted.state

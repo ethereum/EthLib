@@ -238,12 +238,8 @@ omit [GasMeter Meter] in
 private theorem keepsCodeOrigin_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     KeepsCodeOrigin evm.state after.state := by
-  unfold finishSelfdestruct at h
-  split at h
-  · cases h
-  · obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact .selfdestructTransfer (Base.mapError_ok_iff.mp hst)
+  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
+  exact .selfdestructTransfer hst
 
 /-! ## Steps of a frame -/
 

@@ -90,12 +90,8 @@ omit [GasMeter Meter] in
 theorem createdAccounts_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     after.state.createdAccounts = evm.state.createdAccounts := by
-  unfold finishSelfdestruct at h
-  split at h
-  · cases h
-  · obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact createdAccounts_selfdestructTransfer (Base.mapError_ok_iff.mp hst)
+  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
+  exact createdAccounts_selfdestructTransfer hst
 
 /-! ## The frames that keep the relation -/
 
@@ -120,21 +116,17 @@ theorem deletesCreated_finishSelfdestruct (hfork : .dencun ≤ fork) {beneficiar
     {refund : Nat} {evm after : Evm fork Meter}
     (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     DeletesCreated evm after := by
-  unfold finishSelfdestruct at h
-  split at h
-  · cases h
-  · obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    have hc := createdAccounts_selfdestructTransfer (Base.mapError_ok_iff.mp hst)
-    refine ⟨fun x hx => hc ▸ hx, fun x hx => ?_⟩
-    dsimp only at hx ⊢
-    split at hx
-    · rename_i hd
-      rcases Std.ExtTreeSet.mem_insert.mp hx with heq | hx
-      · cases Std.LawfulEqCmp.eq_of_compare heq
-        exact .inr (hd.resolve_left (Nat.not_lt.mpr hfork))
-      · exact .inl hx
+  obtain ⟨-, st, hst, rfl⟩ := finishSelfdestruct_eq_ok h
+  have hc := createdAccounts_selfdestructTransfer hst
+  refine ⟨fun x hx => hc ▸ hx, fun x hx => ?_⟩
+  dsimp only at hx ⊢
+  split at hx
+  · rename_i hd
+    rcases Std.ExtTreeSet.mem_insert.mp hx with heq | hx
+    · cases Std.LawfulEqCmp.eq_of_compare heq
+      exact .inr (hd.resolve_left (Nat.not_lt.mpr hfork))
     · exact .inl hx
+  · exact .inl hx
 
 /-! ## A step -/
 
