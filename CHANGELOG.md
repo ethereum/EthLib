@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `DirectSafety.run_partial_paid_card_le` (`Consensus/Proofs/DirectSafety/DepartureQueue.lean`) bounds the number of validators that pending partial withdrawals can pay over a pre-Gloas run from Electra on.
+  Entries already queued at the start count if due by the end of the window and before new requests can mature.
+  From that cutoff on, each slot of the window pays at most `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` validators.
+  `DirectSafety.Apriori.Internal.carrier_sweep_count_le` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/Ledger.lean`) bounds a rounding carrier by splitting validators with no partial withdrawal debit from those covered by that paid set.
+  `getPendingPartialWithdrawals_size_le` (`Consensus/Proofs/Transition/Withdrawals.lean`) bounds one read of the queue by one sweep, and replaces a private copy of the same proof in `Consensus/Proofs/Transition/EffectiveFall.lean`.
+
 - In Lean, `EthLib.Consensus.epochIfLast_of_boundary` and `EthLib.Consensus.epochIfLast_of_inside` (`Consensus/Proofs/Transition/StateTransition.lean`) rewrite the two known branches of `epochIfLast`.
   `epochIfLast` is `processEpoch` when the next slot is a multiple of `SLOTS_PER_EPOCH`, and returns the state unchanged otherwise.
   Public readers, which rewrite with them instead of unfolding `epochIfLast` or splitting on `epochIfLast_cases`:
@@ -1544,6 +1550,28 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, `DirectSafety.Apriori.roundingBudget` (`Consensus/Proofs/DirectSafety/Apriori/Bound.lean`) adds a fourth bound in its minimum, using the new `DirectSafety.Apriori.partialSweepBudget` (part of [#2707](https://github.com/ethereum/EthLib/issues/2707)).
+  That bound divides the slack and penalties by `downwardBand` and adds the validators that pending partial withdrawals can pay.
+  From Electra, that count adds the entries already queued at `x` that are due by `horizonEnd x high` and before new requests can mature.
+  It also adds at most `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` validators per slot from that cutoff through `horizonEnd x high`.
+  Before Electra, that count is zero.
+  `roundingBudget`, `gainBudget` and `drift` are each at most their former value, so `accountable_safety_apriori` keeps its statement and implies the former one.
+  `DirectSafety.Apriori.AccountableDriftBound` and `DirectSafety.Apriori.AccountableWindowBound` conclude with the smaller `drift`, so a proof of either by another route must show the stronger bound.
+  `stakeMargin` (`Consensus/Proofs/StakeMovement.lean`) is twice that `drift` plus a term that does not change, so it is at most its former value.
+  The theorems that take a premise on `stakeMargin` take a weaker one, but a proof that unfolds `stakeMargin` may need the new `roundingBudget`.
+  Nine declarations of `DirectSafety.Apriori.Internal` bound a quantity by `roundingBudget`, `gainBudget` or `drift` in a premise or a field.
+  A caller outside this repository that builds or proves one must show the stronger bound; the builders in this repository needed no change.
+  The theorems that take these as premises also conclude the stronger bound, so a caller that only reads one gains.
+  Migration: show the bound at the new budget, using `DirectSafety.run_partial_paid_card_le` (`Consensus/Proofs/DirectSafety/DepartureQueue.lean`) and `DirectSafety.Apriori.Internal.carrier_sweep_count_le` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/Ledger.lean`) as `LedgerCuts.roundLedger_regime` does.
+  The nine declarations:
+  - The structure `RoundLedger` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/Ledger.lean`), by `roundingBudget` in its rounding fields.
+  - The structure `NewCohortAllocation` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/Cohorts.lean`), by `roundingBudget` in its field `debitBudget`.
+  - `StateProducer`, `DerivedProducer` and `CommonLedger` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/Producers.lean`), by `drift`.
+  - `SelectedReleaseProducer` (`Consensus/Proofs/DirectSafety/Apriori/Contracts/Producers.lean`), by `gainBudget` and `roundingBudget`.
+  - `CumulativeFunding` (`Consensus/Proofs/DirectSafety/Apriori/Ownership.lean`), by `roundingBudget`.
+  - `nonreference_boundary_le` (`Consensus/Proofs/DirectSafety/Apriori/Common.lean`), by `gainBudget` in its premise `funded`.
+  - `composition_conditional_of_call_ledger` (`Consensus/Proofs/DirectSafety/Apriori/Common.lean`), by `drift` in its premise `callLedger`.
 
 - In Lean, `Networking.Discv5.portItem` and `Networking.Discv5.portOfItem` (`Networking/Discv5/Message.lean`) are removed: they repeated the RLP codec of `UInt16`.
   The PONG encoder and the message decoder call `Codec.toItem` and `Codec.ofItem` at `UInt16` instead, with the same bytes and the same accepted and refused ports.

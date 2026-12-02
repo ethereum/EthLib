@@ -964,6 +964,42 @@ theorem carrier_resource_count_le (carrier : Finset Nat) (a p : Nat → Nat)
       Finset.sum_le_sum fun i member => Nat.le_of_lt (gap i member)
     _ = (∑ i ∈ carrier, a i) + ∑ i ∈ carrier, p i := Finset.sum_add_distrib
     _ ≤ budgetA + budgetP := Nat.add_le_add aBound pBound
+/-- Carrier keys number at most the losses over the band plus the validators paid. -/
+theorem carrier_sweep_count_le (carrier : Finset Nat) (a p : Nat → Nat)
+    (band budgetA : Nat) (paid : Finset ValidatorIndex) (positive : 0 < band)
+    (numeric : ∀ i ∈ carrier, (UInt64.ofNat i).toNat = i)
+    (gap : ∀ i ∈ carrier, band < a i + p i)
+    (aBound : (∑ i ∈ carrier, a i) ≤ budgetA)
+    (covered : ∀ i ∈ carrier, 0 < p i → UInt64.ofNat i ∈ paid) :
+    carrier.card ≤ budgetA / band + paid.card := by
+  let quiet := carrier.filter (fun i => p i = 0)
+  let hit := carrier.filter (fun i => p i ≠ 0)
+  have split : carrier.card ≤ quiet.card + hit.card :=
+    (Finset.card_le_card fun i member => by
+      by_cases zero : p i = 0
+      · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨member, zero⟩)
+      · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨member, zero⟩)).trans
+      (Finset.card_union_le _ _)
+  have quietCard : quiet.card ≤ budgetA / band := by
+    apply (Nat.le_div_iff_mul_le positive).mpr
+    calc
+      quiet.card * band = ∑ _i ∈ quiet, band := by simp
+      _ ≤ ∑ i ∈ quiet, a i := Finset.sum_le_sum fun i member => by
+        obtain ⟨inCarrier, zero⟩ := Finset.mem_filter.mp member
+        have := gap i inCarrier
+        omega
+      _ ≤ ∑ i ∈ carrier, a i := Finset.sum_le_sum_of_subset (Finset.filter_subset _ _)
+      _ ≤ budgetA := aBound
+  have hitCard : hit.card ≤ paid.card := by
+    apply Finset.card_le_card_of_injOn UInt64.ofNat
+    · intro i member
+      obtain ⟨inCarrier, nonzero⟩ := Finset.mem_filter.mp member
+      exact covered i inCarrier (Nat.pos_of_ne_zero nonzero)
+    · intro i hi j hj same
+      have eqNat := congrArg UInt64.toNat same
+      simpa only [numeric i (Finset.mem_filter.mp hi).1,
+        numeric j (Finset.mem_filter.mp hj).1] using eqNat
+  omega
 private theorem ReservedReplay.selected_source_round_bound
     {tagged : List (TaggedEntry × Payment preset)}
     {tail : Run config checks x y}

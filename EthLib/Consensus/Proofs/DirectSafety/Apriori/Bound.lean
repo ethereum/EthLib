@@ -707,11 +707,33 @@ def withdrawalBudget (x : ForkedBeaconState preset) (high : Nat) :=
           exitFlowAt (config := config) x high (n - (getCurrentEpoch x.state).toNat)
     else 0
 
+/-- The validators that pending partial withdrawals can pay in the window, and zero before Electra.
+
+Entries already queued at `x` count if due by the window's end and before new requests can mature.
+
+From that cutoff on, each slot of the window pays at most one sweep.
+
+A run that the bound covers and that starts before Electra also ends before it. -/
+def partialSweepBudget (x : ForkedBeaconState preset) (high : Nat) : Nat :=
+  if electra : .pectra ≤ x.fork then
+    let cutoff :=
+      max ((getCurrentEpoch x.state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat)
+        (x.state.earliestExitEpoch electra).toNat +
+      config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat
+    (x.state.pendingPartialWithdrawals electra).data.toList.countP (fun w =>
+      decide (w.withdrawableEpoch.toNat ≤ horizonEnd x high) &&
+        decide (w.withdrawableEpoch.toNat < cutoff)) +
+      if cutoff ≤ horizonEnd x high then
+        (horizonEnd x high + 1 - cutoff) * preset.SLOTS_PER_EPOCH.toNat *
+          preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat
+      else 0
+  else 0
+
 /-- The effective-balance rounding of downward hysteresis over the window, in Gwei.
 
 It is a number of rounding steps times `EFFECTIVE_BALANCE_INCREMENT`.
 
-That number is the least of three bounds: the final key count and two counts of losses. -/
+That number is the least of four bounds: the final key count and three counts of losses. -/
 def roundingBudget (x : ForkedBeaconState preset) (high : Nat) :=
   let a := startSlack x + windowPenalties (config := config) x high (driftHorizon x high + 1)
   preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
@@ -719,10 +741,10 @@ def roundingBudget (x : ForkedBeaconState preset) (high : Nat) :=
           (stakeCeilingAt config x high (driftHorizon x high + 1)))
       -- The first count divides the losses and the withdrawal budget by the downward band.
       (min ((a + withdrawalBudget (config := config) x high) / preset.downwardBand)
-        -- The second divides the losses by the downward band.
-        --
-        -- It adds the number of active keys at `x`.
-        (a / preset.downwardBand + referenceCount x))
+        -- The second divides the losses by the downward band and adds active keys at `x`.
+        (min (a / preset.downwardBand + referenceCount x)
+          -- The third divides the losses by the band and adds the validators that sweeps can pay.
+          (a / preset.downwardBand + partialSweepBudget (config := config) x high)))
 
 /-- The total gain budget of a branch: activations, credits and pending source excess.
 

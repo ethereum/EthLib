@@ -956,7 +956,9 @@ private theorem source_resource_budgets
     exact partials.trans partialBound
 private theorem source_rounding_of_resources
     {tail : Run config checks x y} (shared : Run config checks g x)
-    (supported : Supported shared tail high) (replayed : tail.balanceEvents high = .ok events)
+    (supported : Supported shared tail high)
+    (regime : .pectra ≤ x.fork ∨ y.fork < .pectra) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (replayed : tail.balanceEvents high = .ok events)
     (carrier : Finset Nat) (parts : Nat → List (BalanceEvent preset)) (a p : Nat → Nat)
     (indices : ∀ i ∈ carrier, i < x.state.validators.data.size)
     (active : ∀ i ∈ carrier, ∃ v, x.state.validators.data[i]? = some v ∧
@@ -993,9 +995,55 @@ private theorem source_rounding_of_resources
       finalKeyCount preset (referenceStake x) (referenceCount x)
           (stakeCeilingAt config x high (driftHorizon x high + 1)) :=
     count.trans (by unfold finalKeyCount; exact Nat.le_add_right _ _)
+  have numeric : ∀ i ∈ carrier, (UInt64.ofNat i).toNat = i := fun i member =>
+    toNat_toUInt64_of_lt
+      (x.state.validators.bound (Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps)
+        supported.2.2.2.2.1))
+      (indices i member)
+  have sweepBound : carrier.card ≤
+      (startSlack x + windowPenalties (config := config) x high (driftHorizon x high + 1)) /
+        preset.downwardBand +
+      partialSweepBudget (config := config) x high := by
+    have positiveEvent : ∀ i ∈ carrier, 0 < p i →
+        ∃ e ∈ events, 0 < floorPartialDebit (UInt64.ofNat i) e := by
+      intro i member pos
+      rw [exactP i member] at pos
+      by_contra nonePos
+      have zero : ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum = 0 := by
+        apply List.sum_eq_zero
+        intro n nMem
+        obtain ⟨e, eMem, rfl⟩ := List.mem_map.mp nMem
+        have notPos : ¬ 0 < floorPartialDebit (UInt64.ofNat i) e :=
+          fun h => nonePos ⟨e, (included i member).subset eMem, h⟩
+        omega
+      omega
+    rcases regime with electra | pre
+    · have endpoint : (getCurrentEpoch y.state).toNat ≤ horizonEnd x high :=
+        supported.2.2.2.2.2.1.trans (by unfold horizonEnd driftHorizon; omega)
+      obtain ⟨paid, paidCover, paidCard⟩ := run_partial_paid_card_le
+        (partialDebit := floorPartialDebit) (partialDebit_eq := rfl)
+        slot_events_no_withdrawals high (horizonEnd x high) electra tail
+        supported.2.2.2.2.1 replayed endpoint (by omega)
+      have countSweep := carrier_sweep_count_le carrier a p preset.downwardBand _ paid
+        positive numeric gap aBound fun i member pos => by
+          obtain ⟨e, eMem, ePos⟩ := positiveEvent i member pos
+          exact paidCover e eMem (UInt64.ofNat i) ePos
+      unfold partialSweepBudget
+      simp only [electra, ↓reduceDIte]
+      exact countSweep.trans (Nat.add_le_add_left paidCard _)
+    · have countSweep := carrier_sweep_count_le carrier a p preset.downwardBand _ ∅
+        positive numeric gap aBound fun i member pos => by
+          obtain ⟨e, eMem, ePos⟩ := positiveEvent i member pos
+          have order := replay_event_fork_le shared tail supported.1 supported.2.2.2.2.1 high
+            supported.2.2.2.2.2.1 events replayed e eMem
+          have before : ¬ .pectra ≤ e.before.fork :=
+            Nat.not_le_of_lt (Nat.lt_of_le_of_lt order pre)
+          simp [floorPartialDebit, before] at ePos
+      simpa using countSweep.trans (Nat.le_add_right _ _)
   refine ⟨aBound, pBound, finalCountBound, ?_⟩
   apply Nat.mul_le_mul_left
-  exact le_min finalCountBound (le_min resource (count.trans (Nat.le_add_left _ _)))
+  exact le_min finalCountBound
+    (le_min resource (le_min (count.trans (Nat.le_add_left _ _)) sweepBound))
 private theorem source_numeric_ledger_regime
     {tail : Run config checks x y} (stops : (i : Nat) → Stop tail i)
     (shared : Run config checks g x) (supported : Supported shared tail high)
@@ -1037,7 +1085,8 @@ private theorem source_numeric_ledger_regime
     source_falling_resources_regime stops shared supported regime twoSlots replayed
   let parts := fun i => if member : i ∈ falling then
     (first i member).prefixEvents ++ (first i member).events else []
-  have bounds := source_rounding_of_resources shared supported replayed falling parts a p
+  have bounds := source_rounding_of_resources shared supported regime twoSlots replayed
+    falling parts a p
     (fun i member => Finset.mem_range.mp (Finset.mem_filter.mp member).1)
     (fun i member => by
       have selected := (Finset.mem_filter.mp member).2.1
@@ -1216,7 +1265,8 @@ theorem LedgerCuts.roundLedger_regime
     ledger.falling_resources_regime shared supported regime twoSlots replayed
   let parts := fun i => if member : i ∈ falling then
     (first i member).prefixEvents ++ (first i member).events else []
-  have bounds := source_rounding_of_resources shared supported replayed falling parts a p
+  have bounds := source_rounding_of_resources shared supported regime twoSlots replayed
+    falling parts a p
     (fun i member => Finset.mem_range.mp (Finset.mem_filter.mp member).1)
     (fun i member => by
       have selected := (Finset.mem_filter.mp member).2.1

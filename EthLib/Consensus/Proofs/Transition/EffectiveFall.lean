@@ -1756,21 +1756,6 @@ private theorem runQueuePaid_le {x y : ForkedBeaconState preset}
         (by intro j member; exact Finset.mem_range.mpr (Finset.mem_filter.mp member).2)
         (by intros; exact Nat.zero_le _)
 
-/-- From Electra, one block pays at most the partial withdrawals that one sweep may process. -/
-private theorem partials_size_le {f : Fork} {s : BeaconState preset f} {electra : .pectra ≤ f}
-    {start : WithdrawalIndex} {prior partials : Array Withdrawal} {next : WithdrawalIndex}
-    {count : ℕ}
-    (computed : getPendingPartialWithdrawals s electra start prior = .ok (partials, next, count)) :
-    partials.size ≤ preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat := by
-  unfold getPendingPartialWithdrawals at computed
-  simp only [bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨room, roomOk, _, fits, loopOk⟩ := computed
-  have run := (getPendingPartialWithdrawals_loop_run _ _ _ _ (loopRun_start fits) loopOk).1
-  have := Nat.min_le_left (prior.size + preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat)
-    room.toNat
-  dsimp only at run
-  omega
-
 /-- From Electra, the read of the queue pays at most the partial withdrawals of one sweep. -/
 private theorem queueRead_size {f : Fork} {s : BeaconState preset f} {electra : .pectra ≤ f}
     {partials : Array Withdrawal} {count : ℕ}
@@ -1783,7 +1768,7 @@ private theorem queueRead_size {f : Fork} {s : BeaconState preset f} {electra : 
       obtain ⟨⟨builders, index, _⟩, -, ⟨partials', next, count'⟩, read, same⟩ := computed
       simp only [Prod.mk.injEq] at same
       obtain ⟨rfl, rfl⟩ := same
-      exact partials_size_le read
+      exact getPendingPartialWithdrawals_size_le read
     · simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at computed
       obtain ⟨rfl, rfl⟩ := computed
       exact Nat.zero_le _
@@ -1791,7 +1776,7 @@ private theorem queueRead_size {f : Fork} {s : BeaconState preset f} {electra : 
     obtain ⟨⟨partials', next, count'⟩, read, same⟩ := computed
     simp only [Prod.mk.injEq] at same
     obtain ⟨rfl, rfl⟩ := same
-    exact partials_size_le read
+    exact getPendingPartialWithdrawals_size_le read
 
 /-- The queued partial withdrawals of one block pay at most the validators that one sweep may pay.
 -/
