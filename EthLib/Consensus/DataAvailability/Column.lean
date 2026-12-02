@@ -465,6 +465,30 @@ def headers {preset : Preset} {fork : Fork} (sidecar : PartialDataColumnSidecar 
 
 end PartialDataColumnSidecar
 
+/-- From Gloas: the largest size of a serialized partial data column sidecar.
+
+It is the size of a sidecar whose bitmap, cells and proofs cover the largest blob limit.
+
+Later forks keep the partial sidecar of Gloas, so the size reads the layout of Gloas.
+
+It is the largest 64-bit integer when the size does not fit. -/
+def computeMaxPartialDataColumnSidecarSize (preset : Preset) (config : Config) : UInt64 :=
+  -- Let `m` be the largest blob limit, among that of Electra and those of the schedule.
+  --
+  -- The size is that of a sidecar with a bitmap of length `m`, `m` cells and `m` proofs.
+  --
+  -- The bitmap, the cells and the proofs vary in size, so no sidecar is serialized.
+  --
+  -- The cells and the proofs add their bytes to the fewest bytes of a sidecar.
+  --
+  -- The bitmap of length `m` adds `m / 8` bytes beyond the empty one in that minimum.
+  --
+  -- A size of `2^64` or more becomes `2^64 - 1`.
+  UInt64.ofNat (min ((SszType.desc (PartialDataColumnSidecar preset .glamsterdam)).minSize +
+    config.largestBlobLimit.toNat / 8 +
+    config.largestBlobLimit.toNat * (Constants.BYTES_PER_CELL + Constants.BYTES_PER_PROOF))
+    UINT64_MAX.toNat)
+
 /-- From Fulu: the cells that a peer has, and those that it asks for.
 
 A peer that has a cell has its proof too. -/

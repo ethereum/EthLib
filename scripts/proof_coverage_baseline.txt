@@ -8516,6 +8516,7 @@ touched glamsterdam EthLib.Consensus.computeMatrix
 touched hegota EthLib.Consensus.computeMatrix
 touched glamsterdam EthLib.Consensus.computeMaxDataColumnSidecarSize
 touched hegota EthLib.Consensus.computeMaxDataColumnSidecarSize
+touched glamsterdam EthLib.Consensus.computeMaxPartialDataColumnSidecarSize
 touched phase0 EthLib.Consensus.computeMaxRequestBlobSidecars
 touched altair EthLib.Consensus.computeMaxRequestBlobSidecars
 touched bellatrix EthLib.Consensus.computeMaxRequestBlobSidecars

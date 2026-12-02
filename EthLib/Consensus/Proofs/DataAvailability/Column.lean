@@ -320,6 +320,42 @@ theorem size_le_computeMaxDataColumnSidecarSize {preset : Preset} {config : Conf
   rw [toNat_computeMaxDataColumnSidecarSize]
   exact Nat.le_min.mpr ⟨Nat.add_le_add_left more _, fits⟩
 
+open Cryptography.Kzg.Constants in
+/-- The largest size of a partial sidecar, as a natural number, held to the largest 64-bit integer.
+
+It adds the bitmap, cell and proof bytes of the largest blob limit to the fewest bytes. -/
+theorem toNat_computeMaxPartialDataColumnSidecarSize {preset : Preset} {config : Config} :
+    (computeMaxPartialDataColumnSidecarSize preset config).toNat =
+      min ((SszType.desc (PartialDataColumnSidecar preset .glamsterdam)).minSize +
+        config.largestBlobLimit.toNat / 8 +
+        config.largestBlobLimit.toNat * (BYTES_PER_CELL + BYTES_PER_PROOF)) UINT64_MAX.toNat := by
+  have max : UINT64_MAX.toNat < 2 ^ 64 := by decide
+  unfold computeMaxPartialDataColumnSidecarSize
+  -- The size is at most the largest 64-bit integer, so it converts back without loss.
+  exact UInt64.toNat_ofNat_of_lt' (Nat.lt_of_le_of_lt (Nat.min_le_right _ _) max)
+
+open Cryptography.Kzg.Constants in
+/-- The largest size of a partial sidecar covers the blob limit at every epoch.
+
+The fewest bytes, with the bitmap, cells and proofs of a count up to that limit, are within it.
+
+This holds when that sum fits in 64 bits. -/
+theorem size_le_computeMaxPartialDataColumnSidecarSize {preset : Preset} {config : Config}
+    (epoch : Epoch) {blobs : Nat}
+    (within : blobs ≤ (config.getBlobParameters epoch).maxBlobsPerBlock.toNat)
+    (fits : (SszType.desc (PartialDataColumnSidecar preset .glamsterdam)).minSize +
+      blobs / 8 + blobs * (BYTES_PER_CELL + BYTES_PER_PROOF) ≤ UINT64_MAX.toNat) :
+    (SszType.desc (PartialDataColumnSidecar preset .glamsterdam)).minSize +
+        blobs / 8 + blobs * (BYTES_PER_CELL + BYTES_PER_PROOF) ≤
+      (computeMaxPartialDataColumnSidecarSize preset config).toNat := by
+  have largest := UInt64.le_iff_toNat_le.mp
+    (Config.getBlobParameters_le_largestBlobLimit (config := config) epoch)
+  have bound := within.trans largest
+  have more := Nat.mul_le_mul_right (BYTES_PER_CELL + BYTES_PER_PROOF) bound
+  have moreBits := Nat.div_le_div_right (c := 8) bound
+  rw [toNat_computeMaxPartialDataColumnSidecarSize]
+  exact Nat.le_min.mpr ⟨Nat.add_le_add (Nat.add_le_add_left moreBits _) more, fits⟩
+
 open Cryptography.Kzg in
 /-- A build of the sidecars that succeeds has as many rows as commitments.
 
