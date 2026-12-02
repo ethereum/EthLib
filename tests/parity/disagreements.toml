@@ -339,6 +339,16 @@ upstream = "As of 2026-11-28, ethereum/legacytests#18, which restores the expect
 
 [[disagreement]]
 suite = "legacytests"
+case = "Constantinople/BlockchainTests/GeneralStateTests/stExtCodeHash/dynamicAccountOverwriteEmpty_d0g0v0.json::dynamicAccountOverwriteEmpty_d0g0v0_ConstantinopleFix"
+group = "legacy_blockchain"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Constantinople/BlockchainTests/GeneralStateTests/stExtCodeHash/dynamicAccountOverwriteEmpty_d0g0v0.json::dynamicAccountOverwriteEmpty_d0g0v0_ConstantinopleFix]"'
+upstream = "As of 2026-11-28, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
 case = "Constantinople/BlockchainTests/GeneralStateTests/stRevertTest/RevertInCreateInInit_d0g0v0.json::RevertInCreateInInit_d0g0v0_Byzantium"
 group = "legacy_blockchain"
 reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
@@ -635,6 +645,66 @@ reason = "The fixture applies EIP-7610 and refuses a creation at an address with
 source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
 class = "sources-disagree"
 reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stCreate2/create2collisionStorageParis.json::create2collisionStorageParis_d2g0v0_London]"'
+upstream = "As of 2026-11-28, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stExtCodeHash/dynamicAccountOverwriteEmpty.json::dynamicAccountOverwriteEmpty_d0g0v0_Berlin"
+group = "legacy_blockchain"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stExtCodeHash/dynamicAccountOverwriteEmpty.json::dynamicAccountOverwriteEmpty_d0g0v0_Berlin]"'
+upstream = "As of 2026-11-28, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stExtCodeHash/dynamicAccountOverwriteEmpty.json::dynamicAccountOverwriteEmpty_d0g0v0_Istanbul"
+group = "legacy_blockchain"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stExtCodeHash/dynamicAccountOverwriteEmpty.json::dynamicAccountOverwriteEmpty_d0g0v0_Istanbul]"'
+upstream = "As of 2026-11-28, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stExtCodeHash/dynamicAccountOverwriteEmpty.json::dynamicAccountOverwriteEmpty_d0g0v0_London"
+group = "legacy_blockchain"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stExtCodeHash/dynamicAccountOverwriteEmpty.json::dynamicAccountOverwriteEmpty_d0g0v0_London]"'
+upstream = "As of 2026-11-28, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stExtCodeHash/dynamicAccountOverwriteEmpty_Paris.json::dynamicAccountOverwriteEmpty_Paris_d0g0v0_Berlin"
+group = "legacy_blockchain"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stExtCodeHash/dynamicAccountOverwriteEmpty_Paris.json::dynamicAccountOverwriteEmpty_Paris_d0g0v0_Berlin]"'
+upstream = "As of 2026-11-28, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stExtCodeHash/dynamicAccountOverwriteEmpty_Paris.json::dynamicAccountOverwriteEmpty_Paris_d0g0v0_Istanbul"
+group = "legacy_blockchain"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stExtCodeHash/dynamicAccountOverwriteEmpty_Paris.json::dynamicAccountOverwriteEmpty_Paris_d0g0v0_Istanbul]"'
+upstream = "As of 2026-11-28, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
+
+[[disagreement]]
+suite = "legacytests"
+case = "Cancun/BlockchainTests/GeneralStateTests/stExtCodeHash/dynamicAccountOverwriteEmpty_Paris.json::dynamicAccountOverwriteEmpty_Paris_d0g0v0_London"
+group = "legacy_blockchain"
+reason = "The fixture applies EIP-7610 and refuses a creation at an address with storage only; no fork activates EIP-7610, so EthLib creates the contract and wipes that storage"
+source = "EIP-684: a creation collides on a nonce or code only. Yellow Paper, Shanghai version, section 7: a new account has the empty trie as its storage. EIP-7610 is in Last Call, and EIP-7773 at f9976e68 lists it as Declined for Inclusion in Glamsterdam. execution-specs #3417 and #3508 removed the check at every fork and wipe the storage"
+class = "sources-disagree"
+reproduce = 'pytest -m archive "bindings/python/tests/parity/test_legacy.py::test_case[legacy_blockchain:Cancun/BlockchainTests/GeneralStateTests/stExtCodeHash/dynamicAccountOverwriteEmpty_Paris.json::dynamicAccountOverwriteEmpty_Paris_d0g0v0_London]"'
 upstream = "As of 2026-11-28, ethereum/legacytests#18, which restores the expectations from before EIP-7610, is open"
 
 [[disagreement]]
