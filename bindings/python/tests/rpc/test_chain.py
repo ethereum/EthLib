@@ -324,15 +324,16 @@ def test_trace_flags() -> None:
 @pytest.mark.parametrize(
     ("config", "data"),
     [
-        ({"tracer": "callTracer"}, "tracer: named tracers are not supported"),
+        ({"tracer": "callTracer"}, "tracer: the call tracer is not supported"),
+        ({"tracer": "prestateTracer"}, "tracer: named tracers are not supported"),
         ({"limit": -1}, "limit: negative"),
         ({"limit": 1.5}, "limit: not an integer"),
         ({"disableStack": 1}, "disableStack: not a boolean"),
     ],
-    ids=["named-tracer", "negative-limit", "fractional-limit", "flag-not-boolean"],
+    ids=["call-tracer", "named-tracer", "negative-limit", "fractional-limit", "flag-not-boolean"],
 )
 def test_trace_bad_config(config: dict[str, object], data: str) -> None:
-    """A named tracer and a malformed configuration are invalid parameters."""
+    """A named tracer, the call tracer included, and a malformed configuration are invalid."""
     request = {"jsonrpc": "2.0", "id": 1, "method": "debug_traceTransaction"}
     answer = _error(json.dumps({**request, "params": [_TRACED, config]}))
     assert answer["error"] == {"code": -32602, "message": f"Invalid params: {data}"}

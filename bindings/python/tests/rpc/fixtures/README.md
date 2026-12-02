@@ -35,7 +35,7 @@ The result of `eth_createAccessList` is an object, which the tests check against
 The view serves `eth_blockNumber`, `eth_chainId`, `eth_config`, `net_version`, `eth_getTransactionByHash`, `eth_getTransactionByBlockHashAndIndex`, `eth_getTransactionByBlockNumberAndIndex`, `eth_getHeaderByHash`, `eth_getHeaderByNumber`, `eth_getBlockByHash`, `eth_getBlockByNumber`, `eth_getBlockTransactionCountByHash`, `eth_getBlockTransactionCountByNumber`, `eth_getTransactionReceipt`, `eth_getBlockReceipts`, `eth_getLogs`, the account queries `eth_getBalance`, `eth_getTransactionCount`, `eth_getCode`, `eth_getStorageAt` and `eth_getStorageValues`, the proof `eth_getProof`, the calls `eth_call`, `eth_estimateGas` and `eth_createAccessList`, the fee methods `eth_feeHistory` and `eth_baseFee`, and the four raw getters `debug_getRawHeader`, `debug_getRawBlock`, `debug_getRawTransaction` and `debug_getRawReceipts`.
 The view also serves the submission `eth_sendRawTransaction`, and the opcode traces `debug_traceTransaction`, `debug_traceBlockByNumber` and `debug_traceBlockByHash`.
 The tests compare each trace value for value, even in a file marked `speconly`.
-The files whose names start with `calltracer-` ask for the call tracer, which EthLib does not specify yet, so they are not vendored.
+The files whose names start with `calltracer-` ask for the call tracer, which EthLib does not specify yet ([#5347](https://github.com/ethereum/EthLib/issues/5347)), so they are not vendored.
 The two block access-list methods run against the same chain and the `bal` files, since the pin has no `.io` fixture for them.
 The files of the other methods run through the readers of the parameters, without a chain.
 
@@ -67,7 +67,7 @@ Nine of them answer from state of the node that the test chain alone does not fi
 `testing_buildBlockV1` and `testing_commitBlockV1` build a new block, and the second one also makes it the head.
 The chain view only reads the chain, so it serves neither.
 
-`debug_traceCall` traces a call on the state of a block, which EthLib does not specify yet.
+`debug_traceCall` traces a call on the state of a block, which EthLib does not specify yet ([#5347](https://github.com/ethereum/EthLib/issues/5347)).
 
 The thirteenth, `eth_blobBaseFee`, waits for [ethereum/execution-apis#1004](https://github.com/ethereum/execution-apis/pull/1004), which proposes that it return the blob base fee of the next block.
 
