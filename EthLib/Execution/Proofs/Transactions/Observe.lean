@@ -43,48 +43,61 @@ private theorem fst_bind_of {α β : Type} {m : StateT σ (Except EvmError) α}
   | error e => rfl
   | ok p => exact hf p.1 p.2
 
+omit [GasMeter Meter] in
+/-- Dropping the state after a change of the state drops that change. -/
+private theorem fst_modify_bind {β : Type} (f : σ → σ) (k : Unit → StateT σ (Except EvmError) β)
+    (s : σ) : Prod.fst <$> (modify f >>= k) s = Prod.fst <$> k () (f s) := rfl
+
 /-- An observed message of a transaction, with its state dropped, is the run with no observer.
 
-The observer only changes a state at each step. -/
+The observer only changes a state at each step.
+
+It also changes it when it learns the refund of the authorizations. -/
 theorem processMessageCallWith_modify [LawfulGasMeter Meter] {fork : Fork}
-    (record : Evm fork Meter → Except EvmError (StepResult fork Meter) → σ → σ) (chainId : Nat)
+    (record : Evm fork Meter → Except EvmError (StepResult fork Meter) → σ → σ)
+    (authorize : Nat → σ → σ) (chainId : Nat)
     (message : Message fork) (state : TransactionState) (substate : Substate)
     (auths : List Authorization) (paidWrites : Std.ExtTreeSet Address) (s : σ) :
     Prod.fst <$> processMessageCallWith (Meter := Meter) (M := StateT σ (Except EvmError))
         (fun evm result => modify (record evm result)) chainId message state substate auths
-        paidWrites s =
+        paidWrites (fun refund => modify (authorize refund)) s =
       processMessageCall (Meter := Meter) chainId message state substate auths paidWrites := by
   rw [processMessageCallWith, processMessageCall_unfold]
   rcases prepareFirstFrame (Meter := Meter) chainId message state substate auths paidWrites
     with ⟨e, read⟩ | first
   · by_cases aborts : e.aborts <;> simp [aborts] <;> rfl
-  · cases message.target with
+  · dsimp only
+    rw [fst_modify_bind]
+    cases message.target with
     | none =>
-      refine fst_bind_of (fun s => processCreateMessageWith_modify record _ _ _ _ _ s) ?_ s
+      refine fst_bind_of (fun s => processCreateMessageWith_modify record _ _ _ _ _ s) ?_ _
       rintro ⟨evm, used⟩ s
       rfl
     | some target =>
-      refine fst_bind_of (fun s => processMessageWith_modify record _ _ _ _ _ s) ?_ s
+      refine fst_bind_of (fun s => processMessageWith_modify record _ _ _ _ _ s) ?_ _
       rintro ⟨evm, used⟩ s
       rfl
 
 /-- An observed run of a transaction, with its state dropped, is the run with no observer.
 
-The observer only changes a state at each step. -/
+The observer only changes a state at each step.
+
+It also changes it when it learns the refund of the authorizations. -/
 theorem runTransactionWith_modify [LawfulGasMeter Meter] {fork : Fork}
     (record : Evm fork Meter → Except EvmError (StepResult fork Meter) → σ → σ)
+    (authorize : Nat → σ → σ)
     (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
     (precompiles : Address → Option Address) (lifted : LiftedRules) (s : σ) :
     Prod.fst <$> runTransactionWith Meter (M := StateT σ (Except EvmError))
         (fun evm result => modify (record evm result)) env block included tx precompiles
-        lifted s =
+        lifted (fun refund => modify (authorize refund)) s =
       runTransaction Meter env block included tx precompiles lifted := by
   rw [runTransactionWith, runTransaction_unfold]
   simp only [fst_liftExcept_bind]
   refine congrArg _ (funext fun target => ?_)
   refine congrArg _ (funext fun state => ?_)
   refine congrArg _ (funext fun message => ?_)
-  refine fst_bind_of (fun s => processMessageCallWith_modify record _ _ _ _ _ _ s) ?_ s
+  refine fst_bind_of (fun s => processMessageCallWith_modify record authorize _ _ _ _ _ _ s) ?_ s
   intro output s
   simp only [fst_liftExcept_bind]
   refine congrArg _ (funext fun ⟨state, gasUsed⟩ => ?_)
@@ -92,22 +105,25 @@ theorem runTransactionWith_modify [LawfulGasMeter Meter] {fork : Fork}
 
 /-- An observed run at the fork of a transaction, state dropped, is the run with no observer.
 
-The observer only changes a state at each step, for each gas meter. -/
+The observer only changes a state at each step, for each gas meter.
+
+It also changes it when it learns the refund of the authorizations. -/
 theorem processTransactionWith_modify {fork : Fork}
     (record : {Meter : Type} → [GasMeter Meter] → Evm fork Meter →
       Except EvmError (StepResult fork Meter) → σ → σ)
+    (authorize : Nat → σ → σ)
     (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
     (precompiles : Address → Option Address) (lifted : LiftedRules) (s : σ) :
     Prod.fst <$> processTransactionWith (M := StateT σ (Except EvmError))
         (fun evm result => modify (record evm result)) env block included tx precompiles
-        lifted s =
+        lifted (fun refund => modify (authorize refund)) s =
       processTransaction env block included tx precompiles lifted := by
   rw [processTransactionWith, processTransaction_unfold]
   split
   · rfl
   split
-  · exact runTransactionWith_modify record env block included tx precompiles lifted s
-  · exact runTransactionWith_modify record env block included tx precompiles lifted s
+  · exact runTransactionWith_modify record authorize env block included tx precompiles lifted s
+  · exact runTransactionWith_modify record authorize env block included tx precompiles lifted s
 
 omit [GasMeter Meter] in
 /-- Mapping the state of a bind, when both parts map to the second runs, gives the second bind. -/
@@ -129,26 +145,39 @@ private theorem map_liftExcept {τ α : Type} (h : σ → τ) (x : Except EvmErr
       (liftExcept x : StateT τ (Except EvmError) α) (h s) := by
   cases x <;> rfl
 
+omit [GasMeter Meter] in
+/-- Mapping the state of a change of the state gives the change that the map sends it to. -/
+private theorem map_modify {τ : Type} (h : σ → τ) {f : σ → σ} {g : τ → τ}
+    (hfg : ∀ s, h (f s) = g (h s)) (s : σ) :
+    Prod.map id h <$> (modify f : StateT σ (Except EvmError) Unit) s =
+      (modify g : StateT τ (Except EvmError) Unit) (h s) := by
+  show Except.ok ((), h (f s)) = Except.ok ((), g (h s))
+  rw [hfg]
+
 /-- An observed message of a transaction, with its state mapped, is the mapped run.
 
-The map must send each record of the first observer to the record of the second. -/
+The map must send each record of the first observer to the record of the second.
+
+It must do so for the records of the refund of the authorizations too. -/
 theorem processMessageCallWith_map [LawfulGasMeter Meter] {fork : Fork} {τ : Type} (h : σ → τ)
     (f : Evm fork Meter → Except EvmError (StepResult fork Meter) → σ → σ)
     (g : Evm fork Meter → Except EvmError (StepResult fork Meter) → τ → τ)
-    (hfg : ∀ evm result s, h (f evm result s) = g evm result (h s)) (chainId : Nat)
-    (message : Message fork) (state : TransactionState) (substate : Substate)
+    (hfg : ∀ evm result s, h (f evm result s) = g evm result (h s))
+    (fa : Nat → σ → σ) (ga : Nat → τ → τ) (hag : ∀ refund s, h (fa refund s) = ga refund (h s))
+    (chainId : Nat) (message : Message fork) (state : TransactionState) (substate : Substate)
     (auths : List Authorization) (paidWrites : Std.ExtTreeSet Address) (s : σ) :
     Prod.map id h <$> processMessageCallWith (Meter := Meter) (M := StateT σ (Except EvmError))
         (fun evm result => modify (f evm result)) chainId message state substate auths
-        paidWrites s =
+        paidWrites (fun refund => modify (fa refund)) s =
       processMessageCallWith (Meter := Meter) (M := StateT τ (Except EvmError))
         (fun evm result => modify (g evm result)) chainId message state substate auths
-        paidWrites (h s) := by
+        paidWrites (fun refund => modify (ga refund)) (h s) := by
   rw [processMessageCallWith, processMessageCallWith]
   rcases prepareFirstFrame (Meter := Meter) chainId message state substate auths paidWrites
     with ⟨e, read⟩ | first
   · by_cases aborts : e.aborts <;> simp [aborts] <;> rfl
-  · cases message.target with
+  · refine map_bind_of h (map_modify h (hag first.refund)) (fun _ s => ?_) s
+    cases message.target with
     | none =>
       refine map_bind_of h (fun s => processCreateMessageWith_map h f g hfg _ _ _ _ _ s) ?_ s
       rintro ⟨evm, used⟩ s
@@ -160,23 +189,27 @@ theorem processMessageCallWith_map [LawfulGasMeter Meter] {fork : Fork} {τ : Ty
 
 /-- An observed run of a transaction, with its state mapped, is the mapped run.
 
-The map must send each record of the first observer to the record of the second. -/
+The map must send each record of the first observer to the record of the second.
+
+It must do so for the records of the refund of the authorizations too. -/
 theorem runTransactionWith_map [LawfulGasMeter Meter] {fork : Fork} {τ : Type} (h : σ → τ)
     (f : Evm fork Meter → Except EvmError (StepResult fork Meter) → σ → σ)
     (g : Evm fork Meter → Except EvmError (StepResult fork Meter) → τ → τ)
     (hfg : ∀ evm result s, h (f evm result s) = g evm result (h s))
+    (fa : Nat → σ → σ) (ga : Nat → τ → τ) (hag : ∀ refund s, h (fa refund s) = ga refund (h s))
     (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
     (precompiles : Address → Option Address) (lifted : LiftedRules) (s : σ) :
     Prod.map id h <$> runTransactionWith Meter (M := StateT σ (Except EvmError))
-        (fun evm result => modify (f evm result)) env block included tx precompiles lifted s =
+        (fun evm result => modify (f evm result)) env block included tx precompiles lifted
+        (fun refund => modify (fa refund)) s =
       runTransactionWith Meter (M := StateT τ (Except EvmError))
         (fun evm result => modify (g evm result)) env block included tx precompiles lifted
-        (h s) := by
+        (fun refund => modify (ga refund)) (h s) := by
   rw [runTransactionWith, runTransactionWith]
   refine map_bind_of h (map_liftExcept h _) (fun target s => ?_) s
   refine map_bind_of h (map_liftExcept h _) (fun state s => ?_) s
   refine map_bind_of h (map_liftExcept h _) (fun message s => ?_) s
-  refine map_bind_of h (fun s => processMessageCallWith_map h f g hfg _ _ _ _ _ _ s)
+  refine map_bind_of h (fun s => processMessageCallWith_map h f g hfg fa ga hag _ _ _ _ _ _ s)
     (fun output s => ?_) s
   refine map_bind_of h (map_liftExcept h _) (fun ⟨state, gasUsed⟩ s => ?_) s
   refine map_bind_of h (map_liftExcept h _) (fun state s => ?_) s
@@ -184,7 +217,9 @@ theorem runTransactionWith_map [LawfulGasMeter Meter] {fork : Fork} {τ : Type} 
 
 /-- An observed run at the fork of a transaction, with its state mapped, is the mapped run.
 
-The map must send each record of the first observer to the record of the second, at each meter. -/
+The map must send each record of the first observer to the record of the second, at each meter.
+
+It must do so for the records of the refund of the authorizations too. -/
 theorem processTransactionWith_map {fork : Fork} {τ : Type} (h : σ → τ)
     (f : {Meter : Type} → [GasMeter Meter] → Evm fork Meter →
       Except EvmError (StepResult fork Meter) → σ → σ)
@@ -192,18 +227,20 @@ theorem processTransactionWith_map {fork : Fork} {τ : Type} (h : σ → τ)
       Except EvmError (StepResult fork Meter) → τ → τ)
     (hfg : ∀ {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) result s,
       h (f evm result s) = g evm result (h s))
+    (fa : Nat → σ → σ) (ga : Nat → τ → τ) (hag : ∀ refund s, h (fa refund s) = ga refund (h s))
     (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
     (precompiles : Address → Option Address) (lifted : LiftedRules) (s : σ) :
     Prod.map id h <$> processTransactionWith (M := StateT σ (Except EvmError))
-        (fun evm result => modify (f evm result)) env block included tx precompiles lifted s =
+        (fun evm result => modify (f evm result)) env block included tx precompiles lifted
+        (fun refund => modify (fa refund)) s =
       processTransactionWith (M := StateT τ (Except EvmError))
         (fun evm result => modify (g evm result)) env block included tx precompiles lifted
-        (h s) := by
+        (fun refund => modify (ga refund)) (h s) := by
   rw [processTransactionWith, processTransactionWith]
   split
   · rfl
   split
-  · exact runTransactionWith_map h f g hfg env block included tx precompiles lifted s
-  · exact runTransactionWith_map h f g hfg env block included tx precompiles lifted s
+  · exact runTransactionWith_map h f g hfg fa ga hag env block included tx precompiles lifted s
+  · exact runTransactionWith_map h f g hfg fa ga hag env block included tx precompiles lifted s
 
 end EthLib.Execution.Transactions

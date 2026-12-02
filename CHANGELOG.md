@@ -1770,6 +1770,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- The `refund` of each entry of an opcode trace holds the refund of the EIP-7702 authorizations, as the counter of the transaction does in `opcode-tracer.yaml` of execution-apis at `32fae20` (closes [#5341](https://github.com/ethereum/EthLib/issues/5341)).
+  In Lean, `Rpc.Tracer` (`Execution/Rpc/Trace.lean`) gains the field `authorized`, which `Tracer.authorize` sets and `Tracer.record` keeps (`record_authorized`, `Execution/Proofs/Rpc/Trace.lean`).
+  `processMessageCallWith`, `runTransactionWith` and `processTransactionWith` (`Execution/Transactions/Process.lean`) take a last argument `authorized`, which sees that refund before the first frame runs; by default it does nothing.
+  `processMessageCallWith_modify`, `runTransactionWith_modify`, `processTransactionWith_modify` and the three `_map` theorems (`Execution/Proofs/Transactions/Observe.lean`) take the record of that refund, and the `_map` theorems a map fact for it.
+  `processTransactionWith_inv_of_depth_le`, `processTransactionWith_inv_of_gasAtDepth` and `processTransactionWith_inv_of_fusaka` (`Execution/Proofs/Transactions/Depth.lean`) take that record and the fact that it keeps the invariant.
+  Migration: a caller with no record of the refund passes `fun _ s => s`, with `fun _ _ => rfl` for the map fact or `fun _ _ h => h` for the invariant fact; the run then unfolds to the run with the default argument.
+  The lines of EIP-3155 come from the same trace, so their `refund` holds that refund too.
+
 - In Lean, `Frame`, `Invariant` (`Consensus/Proofs/Transition/Invariants.lean`) and `UpgradeFrame` (`Consensus/Proofs/Transition/Upgrade.lean`) gain the field `partialWithdrawalsInside`.
   A caller that builds one with the anonymous constructor adds it as the last field.
   A write of an arbitrary queue of partial withdrawals no longer forms a frame.
