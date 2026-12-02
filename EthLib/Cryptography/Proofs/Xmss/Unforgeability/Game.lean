@@ -118,7 +118,7 @@ It can make more than `2^33` when it also builds a bottom tree.
 
 A budget that charges `2^32` requests their calls on every path exceeds `2^64`.
 
-With it, the bound is above `2^-63`, though a single run need not make all those calls. -/
+With it, the bound is above `2^-63`, and a run of positive probability makes calls of that order. -/
 theorem unforgeable :
     SufCma.StronglyUnforgeableAllCalls scheme (SufCma.randomOracleModel HashSpec) 127 :=
   fun q hq adversary hbound => by

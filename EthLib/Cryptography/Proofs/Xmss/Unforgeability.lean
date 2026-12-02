@@ -34,13 +34,17 @@ It can make more than `2^33` when it builds a bottom tree, which runs a second s
 
 So the bound is never below about `2^-103.3`.
 
-A budget that charges each request its calls on every path adds more than `2^-95` per request.
+A budget charging each request its calls on every path adds over `2^-95` to the bound per request.
 
 At all `2^32` leaf indices that budget exceeds `2^64`, and the bound it gives exceeds `2^-63`.
 
-That budget bounds every run, but no theorem shows that a single run makes all those calls.
+A run of positive probability makes every search try all its trials.
+
+So the least budget is of that order.
 
 A second form counts only the adversary's own calls: `qH` calls of `H` and `r` requests.
+
+Both caps hold on every path of the adversary's program, at every public key.
 
 Its bound is `Q / 2^127`, with `Q = 205 * 2^16 + 1 + qH + r (2^33 + 205 * 2^16 + 407) + 172`.
 
@@ -79,7 +83,7 @@ Take an adversary that makes at most `qH` hash queries and `r` signing requests.
 
 Both caps hold on every path of its program, at every public key.
 
-The hops cost at most `2 Q / 2^256`, where `Q` bounds the hash calls of the game on every run.
+The hops cost at most `2 Q / 2^256`, where `Q` bounds the hash calls of the game on every path.
 
 Here `Q = 205 * 2^16 + 1 + qH + r (2^33 + 205 * 2^16 + 407) + 172`.
 

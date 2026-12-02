@@ -200,12 +200,13 @@ The game is the note's section "Security", run on `keyGenWith`, `signWith` and `
 So it is never below about `2^23.7`, the calls of key generation.
 A budget that charges each signing request its calls on every path adds more than `2^32` for each request.
 At all `2^32` leaf indices that budget exceeds `2^64`, so the bound it gives over the key's lifetime is above `2^-63`.
-It is sufficient, not shown to be the least, as the [comparison in `SOUNDNESS.md`](../../../SOUNDNESS.md#budgets-of-the-hash-based-signature-theorems) explains.
+A run of positive probability makes every search try all its trials, so no budget of a smaller order applies, as the [comparison in `SOUNDNESS.md`](../../../SOUNDNESS.md#budgets-of-the-hash-based-signature-theorems) explains.
 Against the game whose signer replies with its error, an adversary forges with probability at most `q / 2^127 + Q exp(-2000)` (`reasonForgeAdvantage_le_exp`, `Unforgeability/SearchFailure.lean`).
 The proof, adapted from leanerVM's, reasons over these same definitions (`Proofs/Xmss/Security/`).
 
 Other theorems count only the adversary's own calls in their budget.
-In the random oracle model, an adversary with at most `qH` calls of `H` and at most `2^32` requests forges with probability at most `(qH + 318) / 2^127` (`stronglyUnforgeable`, `Unforgeability/AdversaryBudget.lean`).
+In the random oracle model, take an adversary with at most `qH` calls of `H` and at most `2^32` requests, on every path of its program at every public key.
+It forges with probability at most `(qH + 318) / 2^127` (`stronglyUnforgeable`, `Unforgeability/AdversaryBudget.lean`).
 In the random-permutation model, `H` is Keccak-256 over a uniform permutation.
 The adversary calls the permutation in both directions, `qH` counts those calls, and the bound is `(qH + 319) / 2^127` (`stronglyUnforgeable_randomPermutationModel`, `Unforgeability/Permutation.lean`).
 `multiAdvantage_le` (`Unforgeability/MultiKey.lean`) bounds a forgery under one of `N` keys.

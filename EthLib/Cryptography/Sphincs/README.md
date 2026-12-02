@@ -185,10 +185,10 @@ Definitions that derive a secret take the derivation function as an argument too
   A run with more than `2^30` signing requests loses.
   On some path, each of the three counter searches of a request finds its codeword only at its last counter.
   So a budget that charges each request its calls on every path exceeds `2^30 * 3 * 2^32` at `2^30` requests, and gives a bound of about `2^-63.4`.
-  That budget is sufficient, not shown to be the least: no theorem shows that one run reaches the last counter of every search at once.
+  A search with fresh counters reaches its last counter with positive probability, so an adversary that makes all its requests needs a budget of that order.
   The game is stated in `Unforgeability/Bridge/Statement.lean`.
   Two of the theorems whose budget counts only the adversary's own calls add an upper estimate of the scheme's calls for each request (`unforgeable_adversary`, `unforgeable_capped`).
-  The next item gives the two with a constant slack.
+  The next item gives the two theorems whose slack is a constant.
   The [comparison in `SOUNDNESS.md`](../../../SOUNDNESS.md#budgets-of-the-hash-based-signature-theorems) lists what each theorem charges.
 - Strong unforgeability for the adversary's own calls (`Unforgeability.lean`, `Unforgeability/Permutation.lean`).
   Take an adversary that makes at most `q` hash calls of its own and at most `2^30` signing requests.

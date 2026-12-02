@@ -16,7 +16,7 @@ Here `q` counts every hash call of the game in the worst run, the signer's inclu
 
 A budget that charges all `2^32` requests their calls on every path exceeds `2^64`.
 
-With it, the bound exceeds `2^-63`, though a single run need not make all those calls.
+With it, the bound exceeds `2^-63`, and a run of positive probability makes calls of that order.
 
 The real game runs EthLib's own algorithms.
 

@@ -105,9 +105,10 @@ The eleven theorems in the table below bound the probability of a strong forgery
 They differ in which calls their budget `q` counts, and in what the bound adds for the rest.
 Two of them count every hash call of the game in `q`: key generation, each signing request, the adversary's queries and the final verification.
 The other nine count in `q` only the adversary's own calls.
-The table gives both for each theorem, and the sections [XMSS](#xmss) and [leanSPHINCS](#leansphincs) give the proofs.
+For each theorem, the table gives what `q` counts and how the bound pays for the other calls.
+The sections [XMSS](#xmss) and [leanSPHINCS](#leansphincs) give the proofs.
 It leaves out the corollaries `advantage_le_lifetime` and `stronglyUnforgeable_randomPermutationModel_two_pow_ten` of leanXMSS, and `stronglyUnforgeable_randomPermutationModel_two_pow_nineteen` of leanSPHINCS.
-It also leaves out `advantage_le_capped`, the general form for every cap `T`.
+It also leaves out `advantage_le_capped`, the general form for every cap `T` with `1 <= T <= 2^32`.
 `unforgeable_capped` is its case `T = 2^22`, and the paragraph on `unforgeable_capped` below says when its final `1` pays for the searches longer than `2^22`.
 It also leaves out `reasonForgeAdvantage_le_exp`, the bound for the leanXMSS game whose signer replies with its error.
 
@@ -170,9 +171,7 @@ The slack `318` comes from the verification's `172` calls, the `290` probes of t
 The slack `319` adds one unit `2^-127` for the step from the random oracle to Keccak-256 over a uniform permutation (`keccakOutput_indifferentiable`).
 That permutation stands for Keccak-f[1600], and the adversary evaluates it in both directions.
 Keccak-256 of an input of `b` blocks makes at most `b` calls of the permutation (`HashSig.isChargeBound_keccak256LanesWith_forward`), so an adversary that hashes pays for each block.
-The two leanXMSS theorems over the permutation differ in the signer.
-One signer keeps its trees across requests, and the other signs every request with the key of key generation.
-An adversary forges against both signers with the same probability (`advantage_schemeRpmStateless`).
+The two leanXMSS theorems over the permutation differ only in the signer, as [XMSS](#xmss) explains.
 
 The slack `264684` of leanSPHINCS is key generation's `264193` calls and verification's `491`, and `264685` adds the same unit for the permutation.
 
@@ -180,7 +179,7 @@ At the full lifetime of a key, for an adversary that makes no hash call of its o
 
 | Theorem | Requests | Bound | Kind of value |
 |----|----|----|----|
-| `Xmss.Unforgeability.unforgeable` | `2^32` | Above `2^-63`, at a budget `q > 2^64` | Sufficient budget |
+| `Xmss.Unforgeability.unforgeable` | `2^32` | About `2^-62.0`, at a budget of about `2^65` | Sufficient budget |
 | `Xmss.Unforgeability.advantage_le_adversaryBudget` | `2^32` | Just above `2^-62`, by `advantage_le_lifetime` | Floor |
 | `Xmss.Unforgeability.stronglyUnforgeable` | At most `2^32` | About `2^-118.7` | Floor |
 | `Xmss.Unforgeability.stronglyUnforgeable_randomPermutationModel` | At most `2^32` | About `2^-118.7` | Floor |
@@ -195,15 +194,17 @@ At the full lifetime of a key, for an adversary that makes no hash call of its o
 A floor is a value below which the theorem's bound does not go.
 Its charges for key generation, requests and verification do not depend on the run, and its `r` covers every request that the adversary makes.
 
-A sufficient budget is one value of `q` with which an all-calls theorem applies, not the least one.
+A sufficient budget is one value of `q` with which an all-calls theorem applies.
 It charges each request its calls on every path, as `isGameQueryBound_of_budget` and `isGameQueryBound_of_adversary` do.
 On some path, every codeword search of a request tries all its `2^32` trials.
-So that budget exceeds `2^64` for `2^32` leanXMSS requests, and `2^30 * 3 * 2^32` for `2^30` leanSPHINCS requests.
+So that budget is about `2^65` for `2^32` leanXMSS requests, and it exceeds `2^30 * 3 * 2^32` for `2^30` leanSPHINCS requests.
 It bounds every run, so the theorem holds with it.
-No theorem shows that one run of the game reaches the longest path of every request at once, against one cache and an adaptive adversary.
-If none does, a smaller `q` also bounds every run, and the theorem gives a smaller bound.
-Key generation still gives these two theorems a floor.
-It makes `13,434,881` calls in leanXMSS and `264193` in leanSPHINCS on every run, so their bounds are never below about `2^-103.3` and `2^-109.0`.
+A search whose trial inputs are fresh tries all its trials with positive probability.
+Take an adversary that makes all its requests.
+Some run of its game then makes calls of the order of that budget, so no budget of a smaller order applies.
+Only an adversary that may stop early, as the wrapper of `unforgeable_capped` does, has a smaller worst run.
+Key generation alone gives these two theorems a floor.
+It makes `13434881` calls in leanXMSS and `264193` in leanSPHINCS on every run, so their bounds are never below about `2^-103.3` and `2^-109.0`.
 
 The per-request charges are upper estimates of the signer's calls, not costs of an attack.
 A search stops at its first codeword, after about `2^20` trials on average for leanXMSS and `2^13.84` counters for leanSPHINCS.
@@ -214,14 +215,11 @@ No theorem bounds the probability of a forgery from below.
 
 `unforgeable_capped` charges each request its searches up to `2^22` counters, and one request all `2^32`.
 So its floor, about `2^-73.4`, is lower than that of `unforgeable_adversary`.
+Let `p` be the chance that one counter gives a codeword, and `schemeCalls r` the `K + r S + V` of `unforgeable_adversary`.
 With `T = 2^22`, the second term of `advantage_le_capped` is `(q + schemeCalls r) * (1 - p)^(2^22)`, for the searches that run past `2^22` counters.
 `wp_failedSearch_game_le` bounds the probability that some search runs past `2^22` counters by that term.
-There `p` is the chance that one counter gives a codeword, and `schemeCalls r` is the `K + r S + V` of `unforgeable_adversary`.
 If `q + schemeCalls r <= 2^200`, that term is at most `2^-127` (`longSearches_le`), and the final `1` of `unforgeable_capped` pays for it.
 If `q + schemeCalls r > 2^200`, the bound of `unforgeable_capped` is at least 1, so it holds without that estimate.
-
-The slack theorems of both schemes add no term for each request.
-So their floors, about `2^-118.7` for leanXMSS and `2^-109.0` for leanSPHINCS, do not grow with the number of requests.
 
 ### XMSS
 
@@ -302,7 +300,7 @@ With one unit for each seed guess, the sum is `2 qH + 636` over `2^128`, that is
 `Unforgeability.stronglyUnforgeable_randomPermutationModel` (`Proofs/Xmss/Unforgeability/Permutation.lean`) states a bound of the same form with `H` computed as Keccak-256 over a uniform permutation of the Keccak state.
 The adversary calls the permutation and its inverse, and the budget `qH` counts both kinds of call.
 EthLib proves that Keccak-256 over a uniform permutation is indifferentiable from a random oracle (`keccak256_indifferentiable`, `Proofs/Hash/Keccak/Sponge.lean`).
-Its bound is weaker than Theorem 2 of Bertoni, Daemen, Peeters and Van Assche, as [Keccak](#keccak) explains.
+Its bound is weaker than Theorem 2 of [Bertoni, Daemen, Peeters and Van Assche](https://keccak.team/files/SpongeIndifferentiability.pdf), §4.3, as [Keccak](#keccak) explains.
 Up to `2^129` permutation calls, it is at most `2^-128` (`spongeIndiffBound_le`, `Proofs/Hash/Keccak/Sponge.lean`).
 `HashSig.stronglyUnforgeable_randomPermutationModel_of_randomOracleModel` (`Proofs/HashSig/Permutation.lean`) uses it to carry a random-oracle bound over to the permutation, with one more unit of slack, so the bound is `(qH + 319) / 2^127`.
 The step needs the scheme's own calls of the permutation to be at most `2^128`.
@@ -336,8 +334,8 @@ It bounds every run, including the unlucky ones, so the bound is weaker than `2^
   It adds more than `2^32` for each request, and more than `2^33` for one that builds a bottom tree.
   With such a budget, `n >= 1` requests give a bound above `n * 2^-95`.
 - With such a budget, signatures at all `2^32` leaf indices give `q > 2^64`, so over the key's lifetime the bound is above `2^-63`, about 63 bits, not 127.
-- Such a budget bounds every run, so the theorem holds with it, but it is not shown to be the least one.
-  No theorem shows that one run reaches the longest path of every request at once, as [Budgets](#budgets-of-the-hash-based-signature-theorems) explains.
+- Such a budget bounds every run, so the theorem holds with it.
+  A run of positive probability makes every search try all its trials, so an adversary that makes all its requests needs a budget of that order, as [Budgets](#budgets-of-the-hash-based-signature-theorems) explains.
 
 The bound is classical: the adversary queries the oracle as a classical algorithm.
 The statement is written with VCVio's oracle computations and probabilities, so their definitions are part of what it says.
@@ -811,7 +809,7 @@ The budget `q` bounds every run, so key generation alone, with its `264193` call
 On some path, each of the three counter searches of a request finds its codeword only at its last counter.
 Take a budget that charges each request its calls on every path.
 At `2^30` requests it exceeds `2^30 * 3 * 2^32`, and the bound is about `2^-63.4`, as for the second theorem below.
-That budget bounds every run, so the theorem holds with it, but no theorem shows that one run reaches the last counter of every search at once.
+That budget bounds every run, so the theorem holds with it, and a run of positive probability makes calls of its order.
 An adversary can instead stop requesting after an answer with a search past `2^22` counters.
 With at most `2^30` requests and no hash call of its own, its worst run then makes at most about `2^53.6` calls.
 The third theorem below wraps every adversary that way (`capSearches`), which gives its bound of about `2^-73.4`.

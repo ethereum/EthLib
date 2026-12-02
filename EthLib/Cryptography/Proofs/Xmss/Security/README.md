@@ -16,7 +16,7 @@ A request that builds a bottom tree searches twice, so it can make more than `2^
 So the bound is never below about `2^-103.3`.
 A budget that charges each signing request its calls on every path adds more than `2^-95` to the bound for each request.
 For all `2^32` signatures of the key that budget exceeds `2^64`, so the bound it gives over the key's lifetime is above `2^-63`.
-That budget is sufficient, not shown to be the least: no theorem shows that one run reaches the longest path of every request at once.
+A run of positive probability makes every search try all its trials, so no budget of a smaller order applies to an adversary that makes all its requests.
 The [comparison in `SOUNDNESS.md`](../../../../../SOUNDNESS.md#budgets-of-the-hash-based-signature-theorems) lists the bounds whose budget counts only the adversary's own calls.
 
 The real game runs EthLib's own algorithms, with the hash a query to the random oracle, and its signer keeps its key across requests.
