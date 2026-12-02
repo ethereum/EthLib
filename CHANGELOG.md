@@ -1749,10 +1749,10 @@ Not yet released.
   Its first conjunct now states that bound on natural numbers.
   The bound is that the current epoch plus one plus the seed lookahead is at most the epoch that the step returns.
   Its second conjunct is unchanged.
-  8 proofs obtained a run of the churn only to pass its first epoch to these theorems.
+  7 proofs, at 8 call sites, obtained a run of the churn only to pass its first epoch to these theorems.
   They now cite them on the step alone ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
   Migration: drop the first argument.
-  A caller that needs `firstEpoch ≤ epoch` gets it from the new first conjunct, the value that `computeActivationExitEpoch_ok_iff` (`Consensus/Proofs/Time.lean`) gives to `firstEpoch`, and `omega`.
+  A caller that needs `firstEpoch ≤ epoch` gets it from `UInt64.le_iff_toNat_le`, the new first conjunct, the value that `computeActivationExitEpoch_ok_iff` (`Consensus/Proofs/Time.lean`) gives to `firstEpoch`, and `omega`.
 
 - In Lean, `applyPendingDeposit_cases` (`Consensus/Proofs/Transition/Operations.lean`) also gives, when the deposit adds a validator, that the deposit check accepts it.
   That case is now `(fresh ∧ accepted) ∧ added`, so a caller that names the fresh key matches `⟨⟨fresh, -⟩, added⟩`.
