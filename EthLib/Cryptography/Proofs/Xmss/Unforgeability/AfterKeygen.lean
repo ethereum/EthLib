@@ -51,7 +51,7 @@ private theorem keyGenQueries_eq_keygenQueries : keyGenQueries = keygenQueries :
   rw [XmssSecurity.Bridge.keygenQueries_eq]
   rfl
 
-/-- The forgery bound keeps the two seed-guess terms beside the model's term. -/
+/-- The forgery bound is `(2b + 290) / 2^128 + b / 2^256 + (q - 1) / 2^256`, for `b` calls left. -/
 theorem advantage_le_afterKeygen_terms (q : Nat) (a : Adversary)
     (budget : SufCma.IsGameQueryBound scheme (SufCma.randomOracleModel HashSpec) a q) :
     SufCma.advantage scheme (SufCma.randomOracleModel HashSpec) a ≤

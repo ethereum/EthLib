@@ -207,7 +207,7 @@ Some run of its game then makes calls of the order of that budget, so no budget 
 Only an adversary that may stop early, as the wrapper of `unforgeable_capped` does, has a smaller worst run.
 Key generation sets a floor for the bound `q / 2^127` of `Xmss.Unforgeability.unforgeable` and `Sphincs.Unforgeability.Bridge.unforgeable`.
 It makes `13434881` calls in leanXMSS and `264193` in leanSPHINCS on every run, so their bounds are never below about `2^-103.3` and `2^-109.0`.
-`Xmss.Unforgeability.advantage_le_afterKeygen` deducts those calls and removes that floor, but at a budget of about `2^65` it still gives about `2^-62.0`.
+`Xmss.Unforgeability.advantage_le_afterKeygen` deducts those calls, which lowers that floor to about `2^-119.8`, but at a budget of about `2^65` it still gives about `2^-62.0`.
 
 The per-request charges are upper estimates of the signer's calls, not costs of an attack.
 A search stops at its first codeword, after about `2^20` trials on average for leanXMSS and `2^13.84` counters for leanSPHINCS.
