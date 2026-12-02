@@ -1770,6 +1770,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- `eth_simulateV1` rejects a block whose number or time is at or above `2^64`, the bound of a 64-bit override.
+  The code is `-38020` for a number and `-38021` for a time.
+  A time override of `2^64 - 1` followed by a block without a time was accepted, with a time past `2^64 - 1`.
+  A request reaches such a number only through a gap of about `2^64` blocks, which the limit of blocks rejects first with `-38026`.
+  In Lean, `checkOrder` (`Execution/Rpc/Simulate.lean`) checks both bounds.
+  `checkOrder_planBlocks_of_none` (`Execution/Proofs/Rpc/Simulate.lean`) takes the facts that the last number and the last time stay below `2^64`, and `checkOrder_planBlocks_iff` adds the bound to its right side.
+  `lt_two_pow_of_checkOrder`, `checkOrder_error_code` and `checkOrder_error_of_two_pow_le` state the bound and the codes, and `planSimulate_lt_two_pow` (`Execution/Proofs/Rpc/SimulateBlocks.lean`) the bound of each block of the request in a plan.
+
 - The `refund` of each entry of an opcode trace holds the refund of the EIP-7702 authorizations, as the counter of the transaction does in `opcode-tracer.yaml` of execution-apis at `32fae20` (closes [#5341](https://github.com/ethereum/EthLib/issues/5341)).
   In Lean, `Rpc.Tracer` (`Execution/Rpc/Trace.lean`) gains the field `authorized`, which `Tracer.authorize` sets and `Tracer.record` keeps (`record_authorized`, `Execution/Proofs/Rpc/Trace.lean`).
   `processMessageCallWith`, `runTransactionWith` and `processTransactionWith` (`Execution/Transactions/Process.lean`) take a last argument `authorized`, which sees that refund before the first frame runs; by default it does nothing.

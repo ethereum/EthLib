@@ -191,12 +191,13 @@ theorem GenericTransaction.withDefaults_rest (tx : GenericTransaction) (nonce ga
 private theorem checkOrder_cons_iff {blockTime number time : Nat} {b : PlannedBlock}
     {bs : List PlannedBlock} :
     checkOrder blockTime number time (b :: bs) = .ok () ↔
-      number < b.number ∧ time + blockTime * b.gap < b.time ∧
-        checkOrder blockTime b.number b.time bs = .ok () := by
+      number < b.number ∧ b.number < 2 ^ 64 ∧ time + blockTime * b.gap < b.time ∧
+        b.time < 2 ^ 64 ∧ checkOrder blockTime b.number b.time bs = .ok () := by
   rw [checkOrder]
   by_cases h1 : number < b.number <;> by_cases h2 : time + blockTime * b.gap < b.time <;>
-    simp only [ensure, h1, h2, ite_true, ite_false, bind, Except.bind, true_and, false_and,
-      reduceCtorEq] <;> simp
+    by_cases h3 : b.number < 2 ^ 64 <;> by_cases h4 : b.time < 2 ^ 64 <;>
+    simp only [ensure, h1, h2, h3, h4, ite_true, ite_false, bind, Except.bind, true_and,
+      false_and, and_false, reduceCtorEq] <;> simp
 
 private theorem pairwise_step {bt : Nat} (hbt : 0 < bt) {a τ gap n t : Nat}
     {rest : List (Nat × Nat)} (hgap : 0 < gap → n = a + 1 + gap) :
@@ -287,39 +288,59 @@ theorem planBlocks_time {blockTime number time : Nat} {cs : List BlockStateCall}
     · simp_all
     · exact ih hb
 
-/-- With a positive block time and no number or time override, the blocks pass the order check. -/
+/-- With a positive block time and no number or time override, the blocks pass the order check.
+
+The number and the time of the base and of the last block must stay below `2^64`. -/
 theorem checkOrder_planBlocks_of_none {blockTime : Nat} (hbt : 0 < blockTime)
     (number time : Nat) {cs : List BlockStateCall}
-    (hcs : ∀ c ∈ cs, c.blockOverrides.number = none ∧ c.blockOverrides.time = none) :
+    (hcs : ∀ c ∈ cs, c.blockOverrides.number = none ∧ c.blockOverrides.time = none)
+    (hnumber : number + cs.length < 2 ^ 64) (htime : time + blockTime * cs.length < 2 ^ 64) :
     checkOrder blockTime number time (planBlocks blockTime number time cs) = .ok () := by
   induction cs generalizing number time with
   | nil => simp [planBlocks, checkOrder]
   | cons c cs ih =>
     obtain ⟨h1, h2⟩ := hcs c (by simp)
-    have hlt : time + blockTime * (0 + 1) > time + blockTime * 0 := by
-      have := Nat.mul_pos hbt (Nat.succ_pos 0)
-      omega
+    simp only [List.length_cons] at hnumber htime
+    rw [Nat.mul_succ] at htime
     simp only [planBlocks, h1, h2, Option.getD_none,
       Nat.sub_self, Nat.zero_add] at ih ⊢
     rw [checkOrder_cons_iff]
-    refine ⟨Nat.lt_succ_self _, by simpa using hbt, ?_⟩
-    exact ih _ _ (fun c hc => hcs c (List.mem_cons_of_mem _ hc))
+    refine ⟨Nat.lt_succ_self _, show number + 1 < 2 ^ 64 by omega, by simpa using hbt,
+      show time + blockTime * 1 < 2 ^ 64 by omega, ?_⟩
+    exact ih _ _ (fun c hc => hcs c (List.mem_cons_of_mem _ hc)) (by dsimp only; omega)
+      (by dsimp only; omega)
 
 /-- The order check passes exactly when the numbers and the times strictly increase.
 
-The sequence starts at the base block and holds every block, gap blocks included. -/
+The sequence starts at the base block and holds every block, gap blocks included.
+
+Each number and each time must also be below `2^64`. -/
 theorem checkOrder_planBlocks_iff {blockTime : Nat} (hbt : 0 < blockTime)
     (number time : Nat) (cs : List BlockStateCall) :
     checkOrder blockTime number time (planBlocks blockTime number time cs) = .ok () ↔
       List.Pairwise (fun x y => x.1 < y.1 ∧ x.2 < y.2)
         ((number, time) :: expandBlocks blockTime number time
-          (planBlocks blockTime number time cs)) := by
+          (planBlocks blockTime number time cs)) ∧
+      ∀ x ∈ expandBlocks blockTime number time (planBlocks blockTime number time cs),
+        x.1 < 2 ^ 64 ∧ x.2 < 2 ^ 64 := by
   induction cs generalizing number time with
   | nil => simp [planBlocks, checkOrder, expandBlocks]
   | cons c cs ih =>
     simp only [planBlocks, expandBlocks]
     rw [checkOrder_cons_iff, ih, pairwise_step hbt]
-    · simp only [and_assoc]
+    · simp only [List.mem_append, List.mem_map, List.mem_range, List.mem_cons]
+      constructor
+      · rintro ⟨h1, h2, h3, h4, ⟨h5, h6⟩⟩
+        refine ⟨⟨⟨h1, h3⟩, h5⟩, ?_⟩
+        rintro x ((⟨i, hi, rfl⟩) | rfl | hx)
+        · -- A gap block comes before the block after it, so it is below `2^64` too.
+          have := Nat.mul_le_mul_left blockTime (show i + 1 ≤ _ from hi)
+          omega
+        · exact ⟨h2, h4⟩
+        · exact h6 x hx
+      · rintro ⟨⟨⟨h1, h3⟩, h5⟩, h6⟩
+        obtain ⟨h2, h4⟩ := h6 _ (Or.inr (Or.inl rfl))
+        exact ⟨h1, h2, h3, h4, h5, fun x hx => h6 x (Or.inr (Or.inr hx))⟩
     · intro h
       omega
 
@@ -332,12 +353,54 @@ theorem lt_of_checkOrder {blockTime number time : Nat} {bs : List PlannedBlock}
   induction bs generalizing number time with
   | nil => simp
   | cons b bs ih =>
-    obtain ⟨hNumber, hTime, hRest⟩ := checkOrder_cons_iff.mp h
+    obtain ⟨hNumber, -, hTime, -, hRest⟩ := checkOrder_cons_iff.mp h
     intro x hx
     rcases List.mem_cons.mp hx with rfl | hx
     · exact ⟨hNumber, by omega⟩
     · obtain ⟨hNumber', hTime'⟩ := ih hRest x hx
       exact ⟨by omega, by omega⟩
+
+/-- When the blocks pass the order check, each has a number and a time below `2^64`. -/
+theorem lt_two_pow_of_checkOrder {blockTime number time : Nat} {bs : List PlannedBlock}
+    (h : checkOrder blockTime number time bs = .ok ()) :
+    ∀ b ∈ bs, b.number < 2 ^ 64 ∧ b.time < 2 ^ 64 := by
+  induction bs generalizing number time with
+  | nil => simp
+  | cons b bs ih =>
+    obtain ⟨-, hNumber, -, hTime, hRest⟩ := checkOrder_cons_iff.mp h
+    intro x hx
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact ⟨hNumber, hTime⟩
+    · exact ih hRest x hx
+
+/-- The order check fails only with code -38020, for a number, or -38021, for a time. -/
+theorem checkOrder_error_code {blockTime number time : Nat} {bs : List PlannedBlock}
+    {e : RpcError} (h : checkOrder blockTime number time bs = .error e) :
+    e.code = blockNumberOrder.code ∨ e.code = blockTimeOrder.code := by
+  induction bs generalizing number time with
+  | nil => simp [checkOrder] at h
+  | cons b bs ih =>
+    rw [checkOrder] at h
+    by_cases h1 : number < b.number <;> by_cases h2 : time + blockTime * b.gap < b.time <;>
+      by_cases h3 : b.number < 2 ^ 64 <;> by_cases h4 : b.time < 2 ^ 64 <;>
+      simp only [ensure, h1, h2, h3, h4, ite_true, ite_false, bind, Except.bind,
+        Except.error.injEq] at h <;>
+      first
+        | exact ih h
+        | (subst h; simp [ErrorCode.toRpcError])
+
+/-- A number or a time of `2^64` or more fails the order check with code -38020 or -38021.
+
+A time override of `2^64 - 1` followed by a block without a time is such a case. -/
+theorem checkOrder_error_of_two_pow_le {blockTime number time : Nat} {bs : List PlannedBlock}
+    {b : PlannedBlock} (hb : b ∈ bs) (big : 2 ^ 64 ≤ b.number ∨ 2 ^ 64 ≤ b.time) :
+    ∃ e, checkOrder blockTime number time bs = .error e ∧
+      (e.code = blockNumberOrder.code ∨ e.code = blockTimeOrder.code) := by
+  cases h : checkOrder blockTime number time bs with
+  | error e => exact ⟨e, rfl, checkOrder_error_code h⟩
+  | ok u =>
+    obtain ⟨hn, ht⟩ := lt_two_pow_of_checkOrder h b hb
+    omega
 
 /-! ## The overrides of the state -/
 
