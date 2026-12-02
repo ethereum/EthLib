@@ -6,21 +6,24 @@ public import EthLib.Consensus.Transition.StateTransition
 /-!
 # `Consensus.BuilderApi.Submit`
 
-From Bellatrix to Fulu, the answer of a builder to a signed blinded block.
+The answer of a builder to the block that a proposer submits once its bid has won.
 
-The proposer sends the blinded block that it signed to the builder whose bid it chose.
+From Bellatrix to Fulu the proposer submits the blinded block that it signed.
 
-The builder answers with a success when the block is valid, and with 400 otherwise.
+The builder answers a success when the block is valid, and 400 otherwise.
 
-The first endpoint answers 200 with the payload.
+One endpoint answers 200 with the payload, and a second answers 202 and publishes the block.
 
-The second answers 202, and the builder publishes the block.
+From Gloas the proposer submits its full signed block, since its payload is no longer in the block.
+
+That [endpoint][full block endpoint] answers 202 when the block is valid, and 400 otherwise.
 
 The signature checks are an argument, and the source asks for BLS checks, which the export uses.
 
 The transition checks the signature of the proposer, which the [builder specification] asks for.
 
 [builder specification]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/specs/bellatrix/builder.md#blinded-block-processing
+[full block endpoint]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/apis/builder/beacon_blocks.yaml
 -/
 
 @[expose] public section
@@ -109,5 +112,24 @@ def submitBlindedBlockStatus (config : Config) (checks : SignatureChecks)
       -- The API: 400 for an invalid block.
       | .error _ => 400
     else 400
+
+/-- The status of a request that submits a full signed beacon block to a builder.
+
+It is 202 when the block passes the state transition from the builder's state, and 400 otherwise. -/
+def submitSignedBlockStatus (config : Config) (checks : SignatureChecks)
+    (engine : ExecutionEngine preset fork) (state : BeaconState preset fork)
+    (signed : SignedBeaconBlock preset fork) : Nat :=
+  -- From Gloas a proposer submits its full block, since its payload is no longer in the block.
+  --
+  -- The transition checks the signature of the proposer on the state at the slot of the block.
+  --
+  -- The blinded path bounds the slots to the bid, but the full block carries no payload timestamp.
+  --
+  -- So the transition runs every slot from the builder's state up to the slot of the block.
+  match stateTransition config checks engine state signed with
+  -- The API: 202 for a block valid by the rules of consensus and signed by its proposer.
+  | .ok _ => 202
+  -- The API: 400 for an invalid block.
+  | .error _ => 400
 
 end EthLib.Consensus.BuilderApi
