@@ -156,6 +156,23 @@ CHECKS = [
         -38021,
         id="time-of-base",
     ),
+    # A block without a time comes 12 seconds later, which must stay below 2^64.
+    pytest.param(
+        {"blockStateCalls": [{"blockOverrides": {"time": hex(2**64 - 13)}}, {}]},
+        RESULT,
+        id="default-time-at-uint64-max",
+    ),
+    pytest.param(
+        {"blockStateCalls": [{"blockOverrides": {"time": hex(2**64 - 1)}}, {}]},
+        -38021,
+        id="default-time-above-uint64",
+    ),
+    # A block without a number after the number 2^64 - 1 leaves a gap past the limit first.
+    pytest.param(
+        {"blockStateCalls": [{"blockOverrides": {"number": hex(2**64 - 1)}}, {}]},
+        -38026,
+        id="default-number-above-uint64",
+    ),
     pytest.param(
         {"blockStateCalls": [{"blockOverrides": {"Number": "0x3d"}}]}, -32602, id="key-in-case"
     ),
@@ -280,6 +297,17 @@ def test_equal_times_message() -> None:
     assert json.loads(text)["error"] == {
         "code": -38021,
         "message": "Block timestamp in sequence did not increase: 612 <= 612",
+    }
+
+
+def test_default_time_above_uint64_message() -> None:
+    """A default time of 2^64 or more gets -38021, with the time and the bound in the message."""
+    blocks = [{"blockOverrides": {"time": hex(2**64 - 1)}}, {}]
+    (text,) = replay_chain().serve([_request({"blockStateCalls": blocks})])
+    assert text is not None
+    assert json.loads(text)["error"] == {
+        "code": -38021,
+        "message": f"Block timestamp in sequence did not increase: {2**64 + 11} >= {2**64}",
     }
 
 

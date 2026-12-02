@@ -225,6 +225,19 @@ theorem planSimulate_fork_le {v : ChainView} {payload : SimulatePayload} {p : Bl
   subst hLater
   exact hle
 
+/-- Each block of the request in a plan has a number and a time below `2^64`, as an override.
+
+So a default time past `2^64 - 1` makes no plan. -/
+theorem planSimulate_lt_two_pow {v : ChainView} {payload : SimulatePayload} {p : BlockParam}
+    {choices : SimulateChoices} {plan : SimulatePlan}
+    (h : v.planSimulate payload p choices = .ok plan) :
+    ∀ x ∈ plan.blocks, x.1.number < 2 ^ 64 ∧ x.1.time < 2 ^ 64 := by
+  intro x hx
+  obtain ⟨hMap, hOrder, -⟩ := planSimulate_spec h
+  refine lt_two_pow_of_checkOrder hOrder x.1 ?_
+  rw [← hMap]
+  exact List.mem_map_of_mem hx
+
 /-- A property that each gap block keeps holds after the gap blocks.
 
 The number grows by the gap. -/
@@ -457,6 +470,8 @@ theorem simulateBlocks_links {v : ChainView}
         obtain ⟨hx, hMap⟩ := hMap
         rw [checkOrder] at hOrder
         obtain ⟨h1, hOrder⟩ := bind_unit_ok_iff.mp hOrder
+        obtain ⟨-, hOrder⟩ := bind_unit_ok_iff.mp hOrder
+        obtain ⟨-, hOrder⟩ := bind_unit_ok_iff.mp hOrder
         obtain ⟨-, hOrder⟩ := bind_unit_ok_iff.mp hOrder
         rw [ensure_ok_iff] at h1
         rw [List.foldlM_cons] at hL

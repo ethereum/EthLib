@@ -7106,8 +7106,10 @@ The reader rejects a key outside the schema of block or account overrides (`bloc
 It rejects an account override with both `state` and `stateDiff`, even when one is `null` (`accountOverride_state_and_stateDiff`).
 A rejected override rejects the whole request (`simulatePayload_rejects` and the lemmas before it), with code `-32602` (`call_simulate_rejected`).
 Each block keeps the number and the time that the request gives it (`planBlocks_number`, `planBlocks_time`).
-Without these overrides, the order check passes (`checkOrder_planBlocks_of_none`).
-It passes exactly when the numbers and the times strictly increase from the base block, gap blocks included (`checkOrder_planBlocks_iff`).
+Without these overrides, the order check passes while the last number and the last time stay below `2^64` (`checkOrder_planBlocks_of_none`).
+It passes exactly when the numbers and the times strictly increase from the base block, gap blocks included, and each stays below `2^64` (`checkOrder_planBlocks_iff`).
+A number or a time at or above `2^64` fails it with code `-38020` or `-38021` (`checkOrder_error_of_two_pow_le`).
+So each block of the request in a plan has a number and a time below `2^64` (`planSimulate_lt_two_pow`, `Proofs/Rpc/SimulateBlocks.lean`).
 An account override sets each field that it gives, and keeps the others (`applyAccountOverride_nonce` and the lemmas after it).
 `stateDiff` keeps the slots that it does not name, and `state` clears them (`applyAccountOverride_stateDiff`, `applyAccountOverride_state`).
 The overrides of a block keep every account that they do not name (`applyOverrides_not_mem`), and act on each account they name as its override alone (`applyOverrides_mem`).
@@ -7136,6 +7138,9 @@ The block time is 12 seconds by default, that of Mainnet.
 
 Where the source is silent or conflicts with itself, EthLib follows the fixtures, else decides:
 
+- the [schema of the overrides](https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/schemas/execute.yaml#L103-L120) types a number and a time as 64-bit quantities, but is silent on a default above `2^64 - 1`, such as the time after a time override of `2^64 - 1`.
+  The [notes](https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/docs-api/docs/ethsimulatev1-notes.mdx#L101) check the numbers and times once the defaults are computed.
+  So EthLib rejects a block number at or above `2^64` with `-38020`, and such a time with `-38021`, since no 64-bit value follows `2^64 - 1`;
 - a call without a type is type 2, and type 3 with blob hashes, as the fixtures show; a blob fee cap alone keeps type 2;
 - the source is silent on a call without a type that type 2 cannot carry, so EthLib makes authorizations type 4, and a gas price type 0, or type 1 with an access list;
 - a call without `from` comes from the zero address and one without `to` creates, as the notes say, though the schema gives the reverse;
