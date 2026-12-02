@@ -1,7 +1,6 @@
 module
 
-public import EthLib.Cryptography.Proofs.Bls.Security.PopGame
-public import EthLib.Cryptography.Proofs.Bls.Security.PopBound
+public import EthLib.Cryptography.Proofs.Bls.Security.Game
 
 /-!
 # Proofs: the unforgeability game of BLS aggregates registered by deposits
@@ -155,66 +154,6 @@ noncomputable def forgeAdvantage (scheme : Scheme G₁ G₂) (adversary : Advers
 The counts include signing calls and verification calls. -/
 def HashCallBound (scheme : Scheme G₁ G₂) (adversary : Adversary G₁ G₂ M D) (q qD : ℕ) : Prop :=
   ∀ z ∈ support (experiment (F := F) scheme adversary), z.2.msg.calls ≤ q ∧ z.2.depCalls ≤ qD
-
-/-! ## Self-randomization reduction to proofs of possession -/
-
-section ToPop
-
-variable {F}
-
-/-- Simulate one deposit hash `(x, d)` by scaling the key hash of `x` with a fresh scalar `u`.
-
-Each pair is cached with its scalar and the key hash of its key. -/
-def simDepHash (p : G₁ × D) :
-    StateT (List ((G₁ × D) × F × G₂)) (OracleComp (Pop.Spec M G₁ G₂)) (F × G₂) := fun cache =>
-  match lookup p cache with
-  | some (_, u, hx) => pure ((u, hx), cache)
-  | none => do
-    let hx : G₂ ← (query (spec := Pop.Spec M G₁ G₂) (.inr (.inr p.1)) :
-      OracleComp (Pop.Spec M G₁ G₂) G₂)
-    let u : F ← (liftM ($ᵗ F : ProbComp F) : OracleComp (Pop.Spec M G₁ G₂) F)
-    return ((u, hx), cache ++ [(p, (u, hx))])
-
-/-- Answer deposit-game oracles using proof-of-possession oracles and the honest proof.
-
-A deposit hash `(x, d)` returns `u • H'(x)`, and a deposit signature on `d` returns `u • proof`. -/
-def simImpl (pk : G₁) (proof : G₂) :
-    QueryImpl (Spec M G₁ D G₂)
-      (StateT (List ((G₁ × D) × F × G₂)) (OracleComp (Pop.Spec M G₁ G₂)))
-  | .inl n => liftM (query (spec := Pop.Spec M G₁ G₂) (.inl n) :
-      OracleComp (Pop.Spec M G₁ G₂) (Fin (n + 1)))
-  | .inr (.inl (.inl m)) => liftM (query (spec := Pop.Spec M G₁ G₂) (.inr (.inl (.inl m))) :
-      OracleComp (Pop.Spec M G₁ G₂) G₂)
-  | .inr (.inl (.inr p)) => fun cache =>
-      (fun (z : (F × G₂) × List ((G₁ × D) × F × G₂)) => (z.1.1 • z.1.2, z.2)) <$>
-        simDepHash p cache
-  | .inr (.inr (.inl m)) => liftM (query (spec := Pop.Spec M G₁ G₂) (.inr (.inl (.inr m))) :
-      OracleComp (Pop.Spec M G₁ G₂) G₂)
-  | .inr (.inr (.inr d)) => fun cache =>
-      (fun (z : (F × G₂) × List ((G₁ × D) × F × G₂)) => (z.1.1 • proof, z.2)) <$>
-        simDepHash (pk, d) cache
-
-/-- Scale each deposit signature `π` by `u⁻¹` to obtain a proof of possession under `H'(x)`. -/
-def scaleProofs {F : Type} [Field F] [Module F G₂] (cache : List ((G₁ × D) × F × G₂))
-    (keys : List (G₁ × D × G₂)) : List (G₁ × G₂) :=
-  keys.map fun k =>
-    match lookup (k.1, k.2.1) cache with
-    | some (_, u, _) => (k.1, u⁻¹ • k.2.2)
-    | none => (k.1, 0)
-
-/-- View a deposit-signature forger as a proof-of-possession forger.
-
-It scales each key hash by a fresh scalar per deposit pair and signs honest deposits by the proof.
-
-It then divides each output deposit signature by its pair's scalar. -/
-def Adversary.toPop (F : Type) [Field F] [SampleableType F] [Module F G₂]
-    (adversary : Adversary G₁ G₂ M D) : Pop.Adversary G₁ G₂ M where
-  main pk proof := do
-    let (out, cache) ← (simulateQ (simImpl (F := F) pk proof) (adversary.main pk)).run []
-    let (_, cache') ← (out.1.mapM fun k => simDepHash (F := F) (k.1, k.2.1)).run cache
-    return (scaleProofs cache' out.1, out.2.1, out.2.2)
-
-end ToPop
 
 /-! ## The winning condition has content -/
 

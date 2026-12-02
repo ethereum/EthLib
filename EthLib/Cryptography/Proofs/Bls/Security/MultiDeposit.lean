@@ -332,73 +332,6 @@ private theorem run_impl_guess (g₁ : G₁) (g₂ : G₂) (adversary : MultiAdv
   rw [hpk, show (State.init : State F G₁ D M) = MultiState.toState i MultiState.init from rfl,
     ← map_toState_run]
 
-omit [NeZero n] in
-/-- Winning against `n` keys is at most the sum, over each key `i`, of winning with `i`. -/
-private theorem multiForgeAdvantage_le_sum (scheme : Scheme G₁ G₂)
-    (adversary : MultiAdversary n G₁ G₂ M D) :
-    multiForgeAdvantage F scheme adversary ≤ ∑ i : Fin n, prEvent ($ᵗ (Fin n → F) >>= fun k =>
-      (fun y => wins scheme (k i • scheme.g₁) (y.2.toState i).msg.signed y.1 = true) <$>
-        (simulateQ (multiImpl scheme.g₂ k (fun j => k j • scheme.g₁))
-          (multiRun adversary fun j => k j • scheme.g₁)).run MultiState.init) := by
-  let : MeasurableSpace (Fin n → F) := ⊤
-  unfold multiForgeAdvantage multiExperiment
-  rw [prEvent_bind_eq_lintegral_of_discrete]
-  simp only [prEvent_bind_of_discrete]
-  rw [← MeasureTheory.lintegral_finsetSum _ fun _ _ => Measurable.of_discrete]
-  refine MeasureTheory.lintegral_mono fun k => ?_
-  rw [bind_pure_comp, prEvent_map]
-  have h := prEvent_exists_finset_le (Finset.univ : Finset (Fin n))
-    ((simulateQ (multiImpl scheme.g₂ k (fun j => k j • scheme.g₁))
-      (multiRun adversary fun j => k j • scheme.g₁)).run MultiState.init)
-    fun i y => wins scheme (k i • scheme.g₁) (y.2.toState i).msg.signed y.1 = true
-  refine le_trans (prEvent_mono _ _ _ fun y hy => ?_) h
-  rcases y with ⟨⟨⟨keys, m, σ⟩, h', hs⟩, st⟩
-  simp only [multiWins, Bool.and_eq_true, List.any_eq_true, List.mem_finRange, true_and,
-    decide_eq_true_eq] at hy
-  obtain ⟨⟨⟨⟨i, hmem, hfresh⟩, hlen⟩, hdeps⟩, hagg⟩ := hy
-  refine ⟨i, Finset.mem_univ _, ?_⟩
-  simp only [wins, Bool.and_eq_true, decide_eq_true_eq]
-  refine ⟨⟨⟨⟨hmem, fun hm => hfresh ?_⟩, hlen⟩, hdeps⟩, hagg⟩
-  simp only [MultiState.toState, Security.MultiState.toState, List.mem_map, List.mem_filter,
-    decide_eq_true_eq] at hm
-  obtain ⟨⟨j, m'⟩, ⟨hm', rfl⟩, rfl⟩ := hm
-  exact hm'
-
-/-- Summed over the keys, the wins against each key are at most `n` times the guess's advantage. -/
-private theorem sum_le_forgeAdvantage_guess (scheme : Scheme G₁ G₂)
-    (adversary : MultiAdversary n G₁ G₂ M D) :
-    ∑ i : Fin n, prEvent ($ᵗ (Fin n → F) >>= fun k =>
-      (fun y => wins scheme (k i • scheme.g₁) (y.2.toState i).msg.signed y.1 = true) <$>
-        (simulateQ (multiImpl scheme.g₂ k (fun j => k j • scheme.g₁))
-          (multiRun adversary fun j => k j • scheme.g₁)).run MultiState.init) ≤
-      n * forgeAdvantage F scheme (adversary.guess F scheme.g₁) := by
-  let : MeasurableSpace F := ⊤
-  let : MeasurableSpace (Fin n) := ⊤
-  let : MeasurableSpace (Fin n → F) := ⊤
-  have hforge : forgeAdvantage F scheme (adversary.guess F scheme.g₁) =
-      prEvent ($ᵗ F >>= fun a =>
-        (fun y => wins scheme (a • scheme.g₁) y.2.msg.signed y.1 = true) <$>
-          (simulateQ (impl scheme.g₂ a (a • scheme.g₁))
-            (run (adversary.guess F scheme.g₁) (a • scheme.g₁))).run State.init) := by
-    unfold forgeAdvantage experiment
-    rw [prEvent_bind_eq_lintegral_of_discrete, prEvent_bind_of_discrete]
-    refine MeasureTheory.lintegral_congr fun a => ?_
-    change Pr{let z ← (((simulateQ (impl scheme.g₂ a (a • scheme.g₁))
-        (run (adversary.guess F scheme.g₁) (a • scheme.g₁))).run State.init) >>=
-        fun x => pure (wins scheme (a • scheme.g₁) x.2.msg.signed x.1, x.2))}[z.1 = true] = _
-    rw [bind_pure_comp, prEvent_map]
-  rw [hforge]
-  simp only [run_impl_guess, map_bind, Functor.map_map]
-  rw [prEvent_bind_bind_swap_of_uniform, prEvent_bind_of_discrete, MeasureTheory.lintegral_fintype,
-    Finset.mul_sum]
-  refine Finset.sum_le_sum fun i _ => ?_
-  rw [SampleableType.evalDist_uniformSample_singleton, Fintype.card_fin, mul_comm, mul_assoc,
-    ENNReal.inv_mul_cancel (NeZero.ne _) (by simp), mul_one, ← Security.prEvent_update_uniform i]
-  simp only [prEvent_bind_of_discrete]
-  refine MeasureTheory.lintegral_mono fun a => MeasureTheory.lintegral_mono fun b =>
-    prEvent_mono _ _ _ fun y hy => ?_
-  simpa only [Function.update_self, Prod.map, id] using hy
-
 variable (F)
 
 /-- The one-key guess makes the same hash calls as the `n`-key game. -/
@@ -411,24 +344,68 @@ theorem hashCallBound_guess (scheme : Scheme G₁ G₂) (adversary : MultiAdvers
   obtain ⟨a, -, hz⟩ := hz
   rw [mem_support_bind_iff] at hz
   obtain ⟨w, hw, hz⟩ := hz
-  rw [run_impl_guess] at hw
-  simp only [mem_support_bind_iff, support_map, Set.mem_image] at hw
-  obtain ⟨i, -, b, -, y, hy, rfl⟩ := hw
   simp only [support_pure, Set.mem_singleton_iff] at hz
   subst hz
-  refine hq (multiWins scheme (fun j => Function.update b i a j • scheme.g₁) y.2.msg.signed y.1,
-    y.2) ?_
-  unfold multiExperiment
-  rw [mem_support_bind_iff]
-  refine ⟨Function.update b i a, by simp, ?_⟩
-  rw [mem_support_bind_iff]
-  exact ⟨y, hy, by simp⟩
+  exact Security.forall_mem_support_of_guess
+    (fun k => (simulateQ (multiImpl scheme.g₂ k (fun j => k j • scheme.g₁))
+      (multiRun adversary fun j => k j • scheme.g₁)).run MultiState.init)
+    (fun a => (simulateQ (impl scheme.g₂ a (a • scheme.g₁))
+      (run (adversary.guess F scheme.g₁) (a • scheme.g₁))).run State.init)
+    (fun i => Prod.map id (MultiState.toState i))
+    (run_impl_guess scheme.g₁ scheme.g₂ adversary)
+    (P := fun w => w.2.msg.calls ≤ q ∧ w.2.depCalls ≤ qD)
+    (fun k y hy _ => hq (multiWins scheme (fun j => k j • scheme.g₁) y.2.msg.signed y.1, y.2) (by
+      unfold multiExperiment
+      rw [mem_support_bind_iff]
+      refine ⟨k, by simp, ?_⟩
+      rw [mem_support_bind_iff]
+      exact ⟨y, hy, by simp⟩))
+    a w hw
 
 /-- A forger against `n` keys wins at most `n` times as often as its guess against one key. -/
 theorem multiForgeAdvantage_le (scheme : Scheme G₁ G₂) (adversary : MultiAdversary n G₁ G₂ M D) :
     multiForgeAdvantage F scheme adversary ≤
-      n * forgeAdvantage F scheme (adversary.guess F scheme.g₁) :=
-  (multiForgeAdvantage_le_sum scheme adversary).trans (sum_le_forgeAdvantage_guess scheme adversary)
+      n * forgeAdvantage F scheme (adversary.guess F scheme.g₁) := by
+  have hmulti : multiForgeAdvantage F scheme adversary =
+      prEvent ($ᵗ (Fin n → F) >>= fun k =>
+        (fun y => multiWins scheme (fun j => k j • scheme.g₁) y.2.msg.signed y.1 = true) <$>
+          (simulateQ (multiImpl scheme.g₂ k (fun j => k j • scheme.g₁))
+            (multiRun adversary fun j => k j • scheme.g₁)).run MultiState.init) := by
+    let : MeasurableSpace (Fin n → F) := ⊤
+    unfold multiForgeAdvantage multiExperiment
+    rw [prEvent_bind_eq_lintegral_of_discrete, prEvent_bind_of_discrete]
+    refine MeasureTheory.lintegral_congr fun k => ?_
+    rw [bind_pure_comp, prEvent_map]
+  have hforge : forgeAdvantage F scheme (adversary.guess F scheme.g₁) =
+      prEvent ($ᵗ F >>= fun a =>
+        (fun y => wins scheme (a • scheme.g₁) y.2.msg.signed y.1 = true) <$>
+          (simulateQ (impl scheme.g₂ a (a • scheme.g₁))
+            (run (adversary.guess F scheme.g₁) (a • scheme.g₁))).run State.init) := by
+    let : MeasurableSpace F := ⊤
+    unfold forgeAdvantage experiment
+    rw [prEvent_bind_eq_lintegral_of_discrete, prEvent_bind_of_discrete]
+    refine MeasureTheory.lintegral_congr fun a => ?_
+    rw [bind_pure_comp, prEvent_map]
+  rw [hmulti, hforge]
+  exact Security.prEvent_multi_le_mul_guess
+    (fun k => (simulateQ (multiImpl scheme.g₂ k (fun j => k j • scheme.g₁))
+      (multiRun adversary fun j => k j • scheme.g₁)).run MultiState.init)
+    (fun a => (simulateQ (impl scheme.g₂ a (a • scheme.g₁))
+      (run (adversary.guess F scheme.g₁) (a • scheme.g₁))).run State.init)
+    (fun i => Prod.map id (MultiState.toState i))
+    (run_impl_guess scheme.g₁ scheme.g₂ adversary)
+    _ _ fun k y hy => by
+      rcases y with ⟨⟨⟨keys, m, σ⟩, h', hs⟩, st⟩
+      simp only [multiWins, Bool.and_eq_true, List.any_eq_true, List.mem_finRange, true_and,
+        decide_eq_true_eq] at hy
+      obtain ⟨⟨⟨⟨i, hmem, hfresh⟩, hlen⟩, hdeps⟩, hagg⟩ := hy
+      refine ⟨i, ?_⟩
+      simp only [wins, Prod.map, id, Bool.and_eq_true, decide_eq_true_eq]
+      refine ⟨⟨⟨⟨hmem, fun hm => hfresh ?_⟩, hlen⟩, hdeps⟩, hagg⟩
+      simp only [MultiState.toState, Security.MultiState.toState, List.mem_map, List.mem_filter,
+        decide_eq_true_eq] at hm
+      obtain ⟨⟨j, m'⟩, ⟨hm', rfl⟩, rfl⟩ := hm
+      exact hm'
 
 /-- **Unforgeability of BLS aggregates registered by deposits against `n` honest keys.**
 

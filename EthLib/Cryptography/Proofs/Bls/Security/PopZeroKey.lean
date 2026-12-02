@@ -16,6 +16,58 @@ The module also bounds the message table, and the hash calls of a run after the 
 
 @[expose] public section
 
+namespace EthLib.Cryptography.Bls.Security
+
+open OracleComp OracleSpec ENNReal
+
+/-- Appending a uniform scalar hits a zero-only predicate with probability at most `1 / |F|`. -/
+theorem prEvent_bind_append_uniform_zero_le {α F β : Type} [Zero F] [SampleableType F]
+    {table : List (α × F)} {P : α × F → Prop}
+    (hno : ¬∃ e ∈ table, P e) {x : α} (hP : ∀ u, P (x, u) → u = 0)
+    (k : F → ProbComp β) (getTable : β → List (α × F))
+    (hk : ∀ u, ∀ z ∈ support (k u), getTable z = table ++ [(x, u)]) :
+    Pr{let z ← ($ᵗ F : ProbComp F) >>= k}[∃ e ∈ getTable z, P e] ≤
+      (Nat.card F : ℝ≥0∞)⁻¹ := by
+  let : MeasurableSpace F := ⊤
+  have hsub : Pr{let z ← ($ᵗ F : ProbComp F) >>= k}[∃ e ∈ getTable z, P e] ≤
+      Pr{let u ← ($ᵗ F : ProbComp F)}[u = 0] := by
+    rw [prEvent_bind_eq_lintegral_of_discrete]
+    conv_rhs => rw [← bind_pure ($ᵗ F : ProbComp F), prEvent_bind_eq_lintegral_of_discrete]
+    refine MeasureTheory.lintegral_mono fun u => ?_
+    by_cases hu : u = 0
+    · subst hu
+      classical
+      rw [prEvent_pure]
+      simp [prEvent_le_one]
+    · have hfalse : ∀ z ∈ support (k u), ¬∃ e ∈ getTable z, P e := by
+        intro z hz ⟨e, he, hpe⟩
+        rw [hk u z hz] at he
+        rcases List.mem_append.1 he with he | he
+        · exact hno ⟨e, he, hpe⟩
+        · rw [List.mem_singleton.1 he] at hpe
+          exact hu (hP u hpe)
+      have hzero : Pr{let z ← k u}[∃ e ∈ getTable z, P e] ≤ Pr{let z ← k u}[False] :=
+        prEvent_mono_of_support _ _ _ fun z hz he => hfalse z hz he
+      exact hzero.trans (by simp)
+  exact hsub.trans (SampleableType.prEvent_uniformSample_eq_singleton_natCard 0).le
+
+/-- Mapping a uniform scalar to append an entry hits a zero-only predicate at most `1 / |F|`. -/
+theorem prEvent_map_append_uniform_zero_le {α F β : Type} [Zero F] [SampleableType F]
+    {table : List (α × F)} {P : α × F → Prop}
+    (hno : ¬∃ e ∈ table, P e) {x : α} (hP : ∀ u, P (x, u) → u = 0)
+    (f : F → β) (getTable : β → List (α × F))
+    (hf : ∀ u, getTable (f u) = table ++ [(x, u)]) :
+    Pr{let z ← f <$> ($ᵗ F : ProbComp F)}[∃ e ∈ getTable z, P e] ≤
+      (Nat.card F : ℝ≥0∞)⁻¹ := by
+  have heq : f <$> ($ᵗ F : ProbComp F) = ($ᵗ F : ProbComp F) >>= fun u => pure (f u) :=
+    (bind_pure_comp f ($ᵗ F : ProbComp F)).symm
+  rw [heq]
+  exact prEvent_bind_append_uniform_zero_le hno hP (fun u => pure (f u)) getTable fun u z hz => by
+    simp only [support_pure, Set.mem_singleton_iff] at hz
+    rw [hz, hf u]
+
+end EthLib.Cryptography.Bls.Security
+
 namespace EthLib.Cryptography.Bls.Security.Pop
 
 open OracleComp OracleSpec ENNReal
@@ -107,14 +159,8 @@ theorem badOnGrowth_impl (g₂ : G₂) (a : F) (pk : G₁) :
         obtain ⟨_, -, rfl⟩ := hz
         simp
       -- Each new key gets a fresh uniform scalar, which is 0 with probability `1 / |F|`.
-      · rw [prEvent_map]
-        refine (prEvent_mono _ _ (· = 0) fun u hu => ?_).trans
-          (SampleableType.prEvent_uniformSample_eq_singleton_natCard 0).le
-        obtain ⟨e, he, hne, he0⟩ := hu
-        rcases List.mem_append.1 he with he | he
-        · exact (hs ⟨e, he, hne, he0⟩).elim
-        · rw [List.mem_singleton.1 he] at he0
-          exact he0
+      · exact prEvent_map_append_uniform_zero_le hs (fun _ h => h.2) _
+          (fun z : G₂ × State F G₁ M => z.2.keyTable) fun _ => rfl
     · left
       intro z hz
       have h := (keyTable_eq_of_mem_support_impl hz fun x hx hl => hnew ⟨x, hx, hl⟩).1
