@@ -8,7 +8,9 @@ public import EthLib.Cryptography.Proofs.Bls.Security.PopBound
 
 Each key in a forged aggregate carries extra data and a deposit signature on the pair.
 
-One shared random oracle hashes both regular messages and deposit pairs `(key, extra)`.
+One random oracle hashes regular messages and deposit pairs `(key, extra)` as tagged inputs.
+
+The tag stands for the deposit domain, and lets the reduction read the key, an idealisation.
 
 The honest key signs regular messages and deposit pairs for its own key only.
 
@@ -23,7 +25,7 @@ open OracleComp OracleSpec ENNReal
 
 variable {F G₁ G₂ M D : Type}
 
-/-- The oracles: uniform coins, one shared random oracle on messages and deposits, and signing.
+/-- The oracles: uniform coins, one random oracle on tagged messages and deposits, and signing.
 
 The honest key signs any message, and any deposit for its own key. -/
 abbrev Spec (M G₁ D G₂ : Type) :=
@@ -55,7 +57,7 @@ def State.init : State F G₁ D M := ⟨Security.State.init, [], 0⟩
 variable [DecidableEq M] [DecidableEq G₁] [DecidableEq D] [CommRing F] [SampleableType F]
   [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
 
-/-- The deposit half of the shared random oracle, on `(key, extra)` pairs.
+/-- The deposit half of the random oracle, on `(key, extra)` pairs.
 
 A new pair gets `r • g2` for a fresh uniform scalar `r`, and a repeated pair its first answer. -/
 def depHash (g₂ : G₂) (p : G₁ × D) : StateT (State F G₁ D M) ProbComp G₂ := fun st =>
@@ -118,6 +120,8 @@ def run (adversary : Adversary G₁ G₂ M D) (pk : G₁) :
 /-- Whether the output wins against key `pk`, given the verification hashes.
 
 The honest key appears among the keys, and the message was never signed.
+
+There is one verification hash per deposit.
 
 Every deposit signature verifies on the hash of its `(key, extra)` pair.
 
@@ -200,7 +204,7 @@ def scaleProofs {F : Type} [Field F] [Module F G₂] (cache : List ((G₁ × D) 
 
 /-- View a deposit-signature forger as a proof-of-possession forger.
 
-It scales each key hash by a fresh scalar per deposit pair and signs honest deposits via `proof`.
+It scales each key hash by a fresh scalar per deposit pair and signs honest deposits by the proof.
 
 It then divides each output deposit signature by its pair's scalar. -/
 def Adversary.toPop (F : Type) [Field F] [SampleableType F] [Module F G₂]

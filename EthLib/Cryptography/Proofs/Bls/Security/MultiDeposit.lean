@@ -2,6 +2,7 @@ module
 
 public import EthLib.Cryptography.Proofs.Bls.Security.DepositBound
 public import EthLib.Cryptography.Proofs.Bls.Security.MultiKey
+import VCVio.OracleComp.SimSemantics.StateT.StateSeparating
 
 /-!
 # Proofs: BLS aggregates registered by deposits against several honest keys
@@ -21,7 +22,7 @@ open OracleComp OracleSpec ENNReal
 
 variable {F G₁ G₂ M D : Type} {n : ℕ}
 
-/-- The oracles against `n` keys: coins, one shared hash on messages and deposits, and signing.
+/-- The oracles against `n` keys: coins, one hash on tagged messages and deposits, and signing.
 
 Key `j` signs any message, and any deposit for its own key. -/
 abbrev MultiSpec (n : ℕ) (M G₁ D G₂ : Type) :=
@@ -58,7 +59,7 @@ def multiOnMsg {α : Type} (step : StateT (Security.MultiState n F M) ProbComp �
     StateT (MultiState n F G₁ D M) ProbComp α := fun st =>
   (fun z => (z.1, { st with msg := z.2 })) <$> step st.msg
 
-/-- The deposit half of the shared random oracle on the multi-key state. -/
+/-- The deposit half of the random oracle on the multi-key state. -/
 def multiDepHash (g₂ : G₂) (p : G₁ × D) : StateT (MultiState n F G₁ D M) ProbComp G₂ := fun st =>
   (fun z => (z.1, { st with depTable := z.2.depTable, depCalls := z.2.depCalls })) <$>
     depHash (M := M) g₂ p ⟨Security.State.init, st.depTable, st.depCalls⟩
@@ -278,18 +279,14 @@ private theorem run_simulateQ_impl_liftM (g₂ : G₂) (a : F) (pk : G₁) {α :
     (simulateQ (impl g₂ a pk) (liftM p : OracleComp (Spec M G₁ D G₂) α)).run st =
       (·, st) <$> p := by
   rw [← OracleComp.liftComp_eq_liftM]
-  induction p using OracleComp.inductionOn generalizing st with
-  | pure x => simp
-  | query_bind t k ih =>
-    rw [liftComp_bind, liftComp_query, simulateQ_bind, StateT.run_bind]
-    change (simulateQ (impl g₂ a pk) (liftM ((Spec M G₁ D G₂).query (.inl t)))).run st >>= _ = _
-    rw [simulateQ_spec_query]
-    change ((·, st) <$> (query (spec := unifSpec) t : ProbComp _)) >>= _ = _
-    rw [bind_map_left, map_bind]
-    exact bind_congr fun u => ih u st
+  refine QueryImpl.Stateful.simulateQ_liftComp_run_of_query _ (fun t s => ?_) p st
+  rw [liftComp_query]
+  change (simulateQ (impl g₂ a pk) (liftM ((Spec M G₁ D G₂).query (.inl t)))).run s = _
+  rw [simulateQ_spec_query]
+  rfl
 
 omit [DecidableEq M] [DecidableEq G₁] [DecidableEq D] [SampleableType F] [NeZero n] in
-/-- Pushing `guessImpl` through the verification deposit hashes keeps the same queries. -/
+/-- Pushing the guess oracles through the verification deposit hashes keeps the same queries. -/
 private theorem simulateQ_guessImpl_mapM_dep (g₁ : G₁) (i : Fin n) (b : Fin n → F)
     (l : List (G₁ × D × G₂)) :
     simulateQ (guessImpl (M := M) (D := D) (G₂ := G₂) g₁ i b)
@@ -302,7 +299,8 @@ private theorem simulateQ_guessImpl_mapM_dep (g₁ : G₁) (i : Fin n) (b : Fin 
     simp [List.mapM_cons, simulateQ_bind, guessImpl]
 
 omit [DecidableEq M] [DecidableEq G₁] [DecidableEq D] in
-/-- The run of the guess draws `i` and `b`, then runs `multiRun` under `guessImpl`. -/
+/-- The run of the guess draws `i` and `b`, then the run against `n` keys under the guess oracles.
+-/
 private theorem run_guess (g₁ : G₁) (adversary : MultiAdversary n G₁ G₂ M D) (pk : G₁) :
     run (adversary.guess F g₁) pk =
       (liftM ($ᵗ (Fin n)) : OracleComp (Spec M G₁ D G₂) (Fin n)) >>= fun i =>
@@ -434,7 +432,9 @@ theorem multiForgeAdvantage_le (scheme : Scheme G₁ G₂) (adversary : MultiAdv
 
 /-- **Unforgeability of BLS aggregates registered by deposits against `n` honest keys.**
 
-Assume `q >= 1` non-deposit hashes, `qD` deposit hashes, and `2 * qD + 1 <= ringChar F`.
+Assume at most `q >= 1` message and `qD` deposit hash calls, and `2 * qD + 1 <= ringChar F`.
+
+Assume the scheme is sound and every element of `G1` is a multiple of `g1`.
 
 The advantage is at most `n` times the one-key co-CDH bound. -/
 theorem multiForgeAdvantage_le_coCdhAdvantage {F : Type} [Field F] [SampleableType F]

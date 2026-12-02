@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Bls.Security.DepositGame
+import VCVio.OracleComp.SimSemantics.StateT.StateSeparating
 
 /-!
 # Proofs: BLS aggregates registered by deposits are unforgeable, from co-CDH
@@ -172,15 +173,11 @@ private theorem pop_simulateQ_liftM (g₂ : G₂) (a : F) {α : Type} (p : ProbC
     (simulateQ (Pop.impl g₂ a) (liftM p : OracleComp (Pop.Spec M G₁ G₂) α)).run ps =
       (·, ps) <$> p := by
   rw [← OracleComp.liftComp_eq_liftM]
-  induction p using OracleComp.inductionOn generalizing ps with
-  | pure x => simp
-  | query_bind t k ih =>
-    rw [liftComp_bind, liftComp_query, simulateQ_bind, StateT.run_bind]
-    change (simulateQ (Pop.impl g₂ a) (liftM ((Pop.Spec M G₁ G₂).query (.inl t)))).run ps >>= _ = _
-    rw [simulateQ_spec_query]
-    change ((·, ps) <$> (query (spec := unifSpec) t : ProbComp _)) >>= _ = _
-    rw [bind_map_left, map_bind]
-    exact bind_congr fun u => ih u ps
+  refine QueryImpl.Stateful.simulateQ_liftComp_run_of_query _ (fun t s => ?_) p ps
+  rw [liftComp_query]
+  change (simulateQ (Pop.impl g₂ a) (liftM ((Pop.Spec M G₁ G₂).query (.inl t)))).run s = _
+  rw [simulateQ_spec_query]
+  rfl
 
 omit [AddCommGroup G₁] [Module F G₁] in
 private theorem popSimImpl_unif (g₂ : G₂) (a : F) (pk : G₁) (proof : G₂) (n : ℕ)
@@ -250,7 +247,7 @@ private theorem popSimImpl_depSign (g₂ : G₂) (a : F) (pk : G₁) (proof : G�
   rw [simulateQ_map, StateT.run_map, Functor.map_map]
 
 omit [AddCommGroup G₁] [Module F G₁] in
-/-- Running the deposit simulator inside the proof-of-possession oracles equals `popSimImpl`. -/
+/-- The deposit simulator inside the proof-of-possession oracles is the combined oracles. -/
 theorem simulateQ_pop_simImpl {α : Type} (g₂ : G₂) (a : F) (pk : G₁) (proof : G₂)
     (oa : OracleComp (Spec M G₁ D G₂) α) (cache : List ((G₁ × D) × F × G₂))
     (ps : Pop.State F G₁ M) :
@@ -276,7 +273,8 @@ theorem simulateQ_pop_simImpl {α : Type} (g₂ : G₂) (a : F) (pk : G₁) (pro
     exact ih z.1.1 z.1.2 z.2
 
 omit [AddCommGroup G₁] [Module F G₁] in
-/-- Hashing a list of deposit pairs through `simDepHash` yields the same state as `popSimImpl`. -/
+/-- Hashing a list of deposit pairs through the simulator gives the state of the combined oracles.
+-/
 private theorem mapM_simDepHash_run_pop_eq (g₂ : G₂) (a : F) (pk : G₁) (proof : G₂) :
     ∀ (l : List (G₁ × D × G₂)) (cache : List ((G₁ × D) × F × G₂)) (ps : Pop.State F G₁ M),
       (fun z => (z.1.2, z.2)) <$>
@@ -314,7 +312,8 @@ private theorem mapM_simDepHash_run_pop_eq (g₂ : G₂) (a : F) (pk : G₁) (pr
     exact h2
 
 omit [AddCommGroup G₁] [Module F G₁] in
-/-- When every key in `l` is already in `keyTable`, verification key hashes are deterministic. -/
+/-- When every key of the list is in the key table, the verification key hashes are deterministic.
+-/
 private theorem simulateQ_mapM_keyHash_of_cached {g₂ : G₂} {a : F} :
     ∀ (l : List (G₁ × G₂)) (ps : Pop.State F G₁ M),
       (∀ k ∈ l, ∃ i s, lookup k.1 ps.keyTable = some (i, s)) →
@@ -377,7 +376,8 @@ private theorem simDepHash_preserves_cached {g₂ : G₂} {a : F} {p : G₁ × D
       exact ⟨i, s, hlk⟩
 
 omit [AddCommGroup G₁] [Module F G₁] in
-/-- After `popSimImpl` finishes, every cached deposit pair has its key in the key table. -/
+/-- After a run of the combined oracles, every cached deposit pair has its key in the key table.
+-/
 private theorem popSimImpl_preservesInv_cached (g₂ : G₂) (a : F) (pk : G₁) (proof : G₂) :
     QueryImpl.PreservesInv (popSimImpl (F := F) (M := M) (D := D) g₂ a pk proof)
       fun st => ∀ e ∈ st.1, ∃ i s, lookup e.1.1 st.2.keyTable = some (i, s) := by
@@ -400,7 +400,7 @@ private theorem popSimImpl_preservesInv_cached (g₂ : G₂) (a : F) (pk : G₁)
     exact (simDepHash_preserves_cached hinv hu).2.1
 
 omit [AddCommGroup G₁] [Module F G₁] in
-/-- Mapping `simDepHash` over `l` puts every key of `l` into the proof-of-possession key table. -/
+/-- Hashing each pair of the list puts its key into the proof-of-possession key table. -/
 private theorem mapM_simDepHash_keys_cached {g₂ : G₂} {a : F} :
     ∀ (l : List (G₁ × D × G₂)) (cache : List ((G₁ × D) × F × G₂)) (ps : Pop.State F G₁ M)
       (z : (List (F × G₂) × List ((G₁ × D) × F × G₂)) × Pop.State F G₁ M),
@@ -427,7 +427,7 @@ private theorem mapM_simDepHash_keys_cached {g₂ : G₂} {a : F} :
     · exact ⟨i, s, by rw [htail']; exact lookup_append_of_some tail' hk⟩
     · exact hrest k' hk'
 
-/-- The proof-of-possession output and state deterministically induced by a `popSimImpl` run. -/
+/-- The proof-of-possession output and state that a run of the combined oracles determines. -/
 def toPopOutcome (g₂ : G₂)
     (w : ((List (G₁ × D × G₂) × M × G₂) × G₂ × List G₂) × SimState F G₁ G₂ D M) :
     Pop.Output G₁ G₂ M × Pop.State F G₁ M :=
@@ -437,7 +437,7 @@ def toPopOutcome (g₂ : G₂)
     { ps with keyCalls := ps.keyCalls + keys.length })
 
 omit [AddCommGroup G₁] [Module F G₁] in
-/-- Running `adversary.toPop` equals mapping `toPopOutcome` over a `popSimImpl` run. -/
+/-- The transformed forger's run is that output, mapped over a run of the combined oracles. -/
 theorem pop_run_toPop_eq (g₂ : G₂) (a : F) (pk : G₁) (proof : G₂)
     (adversary : Adversary G₁ G₂ M D) (st₀ : Pop.State F G₁ M) :
     (simulateQ (Pop.impl g₂ a) (Pop.run (adversary.toPop F) pk proof)).run st₀ =
@@ -548,7 +548,7 @@ theorem pop_run_toPop_eq (g₂ : G₂) (a : F) (pk : G₁) (proof : G₂)
 
 /-! ## Hash call bound for the transformed adversary -/
 
-/-- Support relation between a `popSimImpl` state and `Deposit.State`, even on zero scalars. -/
+/-- The support relation of a combined state and a deposit-game state, zero scalars included. -/
 private def SimRel (g₂ : G₂) (pk : G₁) (t : F)
     (sim : SimState F G₁ G₂ D M) (dep : State F G₁ D M) : Prop :=
   sim.2.msg = dep.msg ∧
@@ -559,7 +559,7 @@ private def SimRel (g₂ : G₂) (pk : G₁) (t : F)
   sim.1.length ≤ dep.depCalls
 
 omit [AddCommGroup G₁] [Module F G₁] in
-/-- One `simDepHash` step under `Pop.impl` has a matching `depHash` step preserving `SimRel`. -/
+/-- One simulated deposit hash has a matching deposit-game hash step that keeps the relation. -/
 private theorem simDepHash_step_simRel {g₂ : G₂} {a : F} {pk : G₁} {t : F} {p : G₁ × D}
     {sim : SimState F G₁ G₂ D M} {dep : State F G₁ D M}
     (hrel : SimRel g₂ pk t sim dep)
@@ -627,7 +627,7 @@ private theorem simDepHash_step_simRel {g₂ : G₂} {a : F} {pk : G₁} {t : F}
         omega
 
 omit [AddCommGroup G₁] [Module F G₁] in
-/-- Every support path of `popSimImpl` corresponds to a valid support path of `Deposit.impl`. -/
+/-- Every support path of the combined oracles matches one of the deposit-game oracles. -/
 private theorem mem_support_impl_of_popSimImpl {α : Type} {g₂ : G₂} {a : F} {pk : G₁} {t : F}
     (oa : OracleComp (Spec M G₁ D G₂) α) :
     ∀ {sim : SimState F G₁ G₂ D M} {dep : State F G₁ D M} {w : α × SimState F G₁ G₂ D M},
@@ -692,7 +692,7 @@ private theorem mem_support_impl_of_popSimImpl {α : Type} {g₂ : G₂} {a : F}
     simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, support_bind, Set.mem_iUnion]
     exact ⟨(u.1, dep₁), hdep₁, hdep'⟩
 
-/-- Every run of `adversary.toPop` makes at most `q` message hashes and `2 * qD + 1` key hashes. -/
+/-- Every run of the transformed forger makes at most `q` message and `2 * qD + 1` key hashes. -/
 theorem hashCallBound_toPop {scheme : Scheme G₁ G₂} {adversary : Adversary G₁ G₂ M D}
     {q qD : ℕ} (hq : HashCallBound F scheme adversary q qD) :
     Pop.HashCallBound F scheme (adversary.toPop F) q (2 * qD + 1) := by
@@ -731,7 +731,7 @@ theorem hashCallBound_toPop {scheme : Scheme G₁ G₂} {adversary : Adversary G
 
 /-! ## Dummy key-table coupling and bad-event bounds -/
 
-/-- The deposit-game state augmented with an unused key table matching `Pop`'s key oracle. -/
+/-- The deposit-game state with an unused key table like the proof-of-possession key oracle. -/
 private structure DummyState (F G₁ D M : Type) where
   dep : State F G₁ D M
   keyTable : List (G₁ × F)
@@ -781,7 +781,7 @@ private def dummyImpl (g₂ : G₂) (a : F) (pk : G₁) :
       StateT (DummyState F G₁ D M) ProbComp G₂)
 
 omit [AddCommGroup G₁] [Module F G₁] in
-/-- Erasing the dummy key table preserves the exact distribution of `Deposit.impl`. -/
+/-- Erasing the extra key table keeps the distribution of the deposit-game oracles. -/
 private theorem evalDistEq_dummyImpl_dep {α : Type} (g₂ : G₂) (a : F) (pk : G₁)
     (oa : OracleComp (Spec M G₁ D G₂) α) (st : DummyState F G₁ D M) :
     (Prod.map id DummyState.dep <$> (simulateQ (dummyImpl g₂ a pk) oa).run st) =ᵈ
@@ -823,7 +823,7 @@ private theorem evalDistEq_dummyImpl_dep {α : Type} (g₂ : G₂) (a : F) (pk :
     exact (hdep (pk, d)).map _
 
 omit [AddCommGroup G₁] [Module F G₁] in
-/-- Every support output of `dummyImpl` projects to a support output of `Deposit.impl`. -/
+/-- Every support output with the extra key table projects to one of the deposit-game oracles. -/
 private theorem mem_support_impl_of_dummyImpl {α : Type} {g₂ : G₂} {a : F} {pk : G₁}
     {oa : OracleComp (Spec M G₁ D G₂) α} :
     ∀ {st : DummyState F G₁ D M} {w : α × DummyState F G₁ D M},
@@ -889,8 +889,7 @@ private def ZeroDep (st : DummyState F G₁ D M) : Prop := ∃ e ∈ st.dep.depT
 /-- Some key in the dummy key table has the scalar 0. -/
 private def ZeroKeyAll (st : DummyState F G₁ D M) : Prop := ∃ e ∈ st.keyTable, e.2 = 0
 
-/-- Dummy invariant: `pk` sits at index 0 with scalar `t`, and every deposit key is in `keyTable`.
--/
+/-- The honest key sits at index 0 with scalar `t`, and every deposit key is in the key table. -/
 private def DummyInv (pk : G₁) (t : F) (st : DummyState F G₁ D M) : Prop :=
   lookup pk st.keyTable = some (0, t) ∧
   (∀ e ∈ st.dep.depTable, ∃ i s, lookup e.1.1 st.keyTable = some (i, s)) ∧
@@ -898,7 +897,7 @@ private def DummyInv (pk : G₁) (t : F) (st : DummyState F G₁ D M) : Prop :=
   st.keyTable.length ≤ st.dep.depTable.length + 1
 
 omit [DecidableEq M] [AddCommGroup G₁] [Module F G₁] in
-/-- One `dummyDepHash` step preserves `DummyInv` and grows each table by at most one entry. -/
+/-- One deposit hash keeps the invariant and grows each table by at most one entry. -/
 private theorem mem_support_dummyDepHash {g₂ : G₂} {p : G₁ × D} {st : DummyState F G₁ D M}
     {w : G₂ × DummyState F G₁ D M} (hw : w ∈ support (dummyDepHash g₂ p st)) :
     (w.2.dep.depTable = st.dep.depTable ∧ w.2.keyTable = st.keyTable ∧
@@ -932,7 +931,7 @@ private theorem mem_support_dummyDepHash {g₂ : G₂} {p : G₁ × D} {st : Dum
       exact Or.inr ⟨s, rfl, rfl⟩
 
 omit [AddCommGroup G₁] [Module F G₁] in
-/-- `dummyImpl` preserves `DummyInv`. -/
+/-- The oracles with the extra key table keep the invariant. -/
 private theorem dummyImpl_preservesInv (g₂ : G₂) (a : F) (pk : G₁) (t : F) :
     QueryImpl.PreservesInv (dummyImpl (M := M) (D := D) g₂ a pk) (DummyInv pk t) := by
   intro q st ⟨hpk, hcached, hlen, hklen⟩ z hz
@@ -983,7 +982,7 @@ private theorem dummyImpl_preservesInv (g₂ : G₂) (a : F) (pk : G₁) (t : F)
     exact hstep (pk, d) w hw
 
 omit [AddCommGroup G₁] [Module F G₁] in
-/-- `dummyImpl` preserves `ZeroKeyAll`. -/
+/-- The oracles with the extra key table keep a zero key scalar once there is one. -/
 private theorem dummyImpl_preservesInv_zeroKeyAll (g₂ : G₂) (a : F) (pk : G₁) :
     QueryImpl.PreservesInv (dummyImpl (M := M) (D := D) g₂ a pk) ZeroKeyAll := by
   intro q st ⟨e, he, he0⟩ z hz
@@ -1015,7 +1014,7 @@ private theorem dummyImpl_preservesInv_zeroKeyAll (g₂ : G₂) (a : F) (pk : G�
     exact hstep (pk, d) w hw
 
 omit [AddCommGroup G₁] [Module F G₁] in
-/-- Only a new deposit entry can make `ZeroDep` true, with probability `1 / |F|`. -/
+/-- Only a new deposit entry can give a zero deposit scalar, with probability `1 / |F|`. -/
 private theorem badOnGrowth_zeroDep (g₂ : G₂) (a : F) (pk : G₁) :
     BadOnGrowth (dummyImpl (M := M) (D := D) g₂ a pk) (fun st => st.dep.depTable.length)
       ZeroDep (Nat.card F : ℝ≥0∞)⁻¹ := by
@@ -1119,7 +1118,7 @@ private theorem badOnGrowth_zeroDep (g₂ : G₂) (a : F) (pk : G₁) :
           exact hε
 
 omit [AddCommGroup G₁] [Module F G₁] in
-/-- Only a new key entry can make `ZeroKeyAll` true, with probability `1 / |F|`. -/
+/-- Only a new key entry can give a zero key scalar, with probability `1 / |F|`. -/
 private theorem badOnGrowth_zeroKeyAll (g₂ : G₂) (a : F) (pk : G₁) :
     BadOnGrowth (dummyImpl (M := M) (D := D) g₂ a pk) (fun st => st.keyTable.length)
       ZeroKeyAll (Nat.card F : ℝ≥0∞)⁻¹ := by
@@ -1260,7 +1259,7 @@ private theorem badOnGrowth_zeroKeyAll (g₂ : G₂) (a : F) (pk : G₁) :
 
 /-! ## Projection from `DummyState` to `SimState` and coupling to `popSimImpl` -/
 
-/-- Project a dummy state to a `SimState` by dividing each deposit scalar by its key scalar. -/
+/-- Divide each deposit scalar by its key's scalar to project to the combined state. -/
 private def projectDummy (g₂ : G₂) (st : DummyState F G₁ D M) : SimState F G₁ G₂ D M :=
   (st.dep.depTable.map fun e =>
       let s := dummyKeyScalar e.1.1 st.keyTable
@@ -1268,7 +1267,7 @@ private def projectDummy (g₂ : G₂) (st : DummyState F G₁ D M) : SimState F
     ⟨st.dep.msg, st.keyTable, st.keyCalls⟩)
 
 omit [AddCommGroup G₁] [Module F G₁] in
-/-- Before `ZeroKeyAll`, one `dummyDepHash` step projects to one `popSimImpl` deposit hash step. -/
+/-- Before a zero key scalar, one deposit hash step projects to one of the combined oracles. -/
 private theorem dominated_dummyDepHash (g₂ : G₂) (a : F) (pk : G₁) (t : F) (p : G₁ × D)
     (st : DummyState F G₁ D M) (hinv : DummyInv pk t st) (hgood : ¬ZeroKeyAll st)
     (Q : G₂ × SimState F G₁ G₂ D M → Prop) :
@@ -1370,7 +1369,8 @@ private theorem dominated_dummyDepHash (g₂ : G₂) (a : F) (pk : G₁) (t : F)
         simpa [Equiv.mulRight₀, projectDummy, List.map_append, hmap_eq, hsc, hval] using hr.1
 
 omit [AddCommGroup G₁] [Module F G₁] in
-/-- Before `ZeroKeyAll`, every `dummyImpl` step is dominated by `popSimImpl` via `projectDummy`. -/
+/-- Before a zero key scalar, every step is dominated by the combined oracles under the projection.
+-/
 private theorem dominatedUntilBad_dummy (g₂ : G₂) (a : F) (pk : G₁) (t : F) :
     QueryImpl.DominatedUntilBad (dummyImpl (M := M) (D := D) g₂ a pk)
       (popSimImpl g₂ a pk (a • (t • g₂))) (projectDummy g₂) (DummyInv pk t) ZeroKeyAll := by
@@ -1509,6 +1509,7 @@ private theorem wins_toPop_of_wins {scheme : Scheme G₁ G₂} (hsound : scheme.
         exact List.mem_map_of_mem hk_mem
       have hd := hdeps _ hmem_zip
       simpa [depScalar, hdp] using hd
+    -- The deposit signature is `sk • r • g2` for the key's secret `sk`.
     obtain ⟨sk, hsk⟩ := hgen k₁.1
     have hpi : k₁.2.2 = sk • (r • scheme.g₂) := (hsound sk (r • scheme.g₂) k₁.2.2).mp (hsk ▸ hisDh)
     dsimp only
@@ -1516,10 +1517,11 @@ private theorem wins_toPop_of_wins {scheme : Scheme G₁ G₂} (hsound : scheme.
     dsimp only
     rw [hsk]
     apply (hsound sk (s • scheme.g₂) _).mpr
+    -- Rescaled by `s / r`, it is `sk • s • g2`, a proof under the key hash `s • g2`.
     rw [hpi, smul_comm (r * s⁻¹)⁻¹ sk, smul_smul, mul_inv, inv_inv, smul_smul, mul_assoc,
       mul_comm r⁻¹ s, mul_assoc, inv_mul_cancel₀ hr0, mul_one, ← smul_smul]
 
-/-- The deposit-signature advantage is at most the `toPop` advantage plus `(2 * qD + 1) / |F|`. -/
+/-- The deposit advantage is at most the transformed forger's plus `(2 * qD + 1) / |F|`. -/
 theorem forgeAdvantage_le_pop (scheme : Scheme G₁ G₂) (hsound : scheme.Sound F)
     (hgen : ∀ x : G₁, ∃ sk : F, x = sk • scheme.g₁) (adversary : Adversary G₁ G₂ M D)
     {q qD : ℕ} (hq : HashCallBound F scheme adversary q qD) :
@@ -1527,11 +1529,15 @@ theorem forgeAdvantage_le_pop (scheme : Scheme G₁ G₂) (hsound : scheme.Sound
       Pop.forgeAdvantage F scheme (adversary.toPop F) +
         ((2 * qD + 1 : ℕ) : ℝ≥0∞) * (Nat.card F : ℝ≥0∞)⁻¹ := by
   let : MeasurableSpace F := ⊤
+  -- Both games run with honest secret `a` and the scalar `t` of the honest key hash.
+  --
+  -- The deposit game carries an extra, unused key table; the other game is the simulation.
   let dummyRun (a t : F) := (simulateQ (dummyImpl scheme.g₂ a (a • scheme.g₁))
     (run adversary (a • scheme.g₁))).run (DummyState.withKey (a • scheme.g₁) t)
   let popRun (a t : F) := (simulateQ (popSimImpl scheme.g₂ a (a • scheme.g₁)
     (a • (t • scheme.g₂))) (run adversary (a • scheme.g₁))).run
       ([], Pop.State.withKey (a • scheme.g₁) t)
+  -- The deposit advantage is the average over `a` and `t` of the run with the extra key table.
   have hdep_eq : forgeAdvantage F scheme adversary = ∫⁻ a, ∫⁻ t,
       Pr{let w ← dummyRun a t}[
         wins scheme (a • scheme.g₁) w.2.dep.msg.signed w.1 = true] ∂𝒟[$ᵗ F] ∂𝒟[$ᵗ F] := by
@@ -1556,6 +1562,7 @@ theorem forgeAdvantage_le_pop (scheme : Scheme G₁ G₂) (hsound : scheme.Sound
       (fun x => wins scheme (a • scheme.g₁) x.2.msg.signed x.1 = true)
     rw [prEvent_map] at heq
     exact heq.symm
+  -- The proof-of-possession advantage is the same average of the simulated run.
   have hpop_eq : Pop.forgeAdvantage F scheme (adversary.toPop F) = ∫⁻ a, ∫⁻ t,
       Pr{let w ← popRun a t}[
         let out := toPopOutcome scheme.g₂ w
@@ -1563,6 +1570,9 @@ theorem forgeAdvantage_le_pop (scheme : Scheme G₁ G₂) (hsound : scheme.Sound
     rw [Pop.forgeAdvantage_eq_lintegral]
     refine lintegral_congr fun a => lintegral_congr fun t => ?_
     rw [pop_run_toPop_eq, prEvent_map]
+  -- For fixed `a` and `t`, a win either wins the simulation or meets a zero scalar.
+  --
+  -- A zero deposit or key scalar has probability at most `2 * qD / |F|`, and `t = 0` adds one.
   have hstep : ∀ a t : F,
       Pr{let w ← dummyRun a t}[
         wins scheme (a • scheme.g₁) w.2.dep.msg.signed w.1 = true] ≤
@@ -1667,6 +1677,7 @@ theorem forgeAdvantage_le_pop (scheme : Scheme G₁ G₂) (hsound : scheme.Sound
         _ ≤ _ := by
             rw [add_assoc]
             exact le_add_self
+  -- Average the pointwise bound; the term `t = 0` integrates to `1 / |F|`.
   rw [hdep_eq, hpop_eq]
   calc _ ≤ ∫⁻ a, ∫⁻ t, (Pr{let y ← (pure t : ProbComp F)}[y = 0] +
           ((2 * qD : ℕ) : ℝ≥0∞) * (Nat.card F : ℝ≥0∞)⁻¹ +
@@ -1697,7 +1708,7 @@ theorem forgeAdvantage_le_pop (scheme : Scheme G₁ G₂) (hsound : scheme.Sound
 
 /-- **Unforgeability of BLS aggregates registered by deposits, from co-CDH.**
 
-Assume `q >= 1` non-deposit hashes, `qD` deposit hashes, and `2 * qD + 1 <= ringChar F`.
+Assume at most `q >= 1` message and `qD` deposit hash calls, and `2 * qD + 1 <= ringChar F`.
 
 Assume the scheme is sound and every element of `G1` is a multiple of `g1`.
 

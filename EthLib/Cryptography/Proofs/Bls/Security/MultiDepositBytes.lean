@@ -12,6 +12,8 @@ This carries the multi-key deposit-signature aggregate bound to the bytes that E
 The forger wins when an honest key appears unsigned in an accepted fast aggregate.
 
 Every key in the aggregate must also carry an accepted deposit signature on its `(key, extra)` hash.
+
+That hash is the tagged deposit oracle of the group game, not the hash of a deposit signing root.
 -/
 
 @[expose] public section
@@ -55,9 +57,13 @@ noncomputable def multiEncodingImpl (n : ℕ) (D : Type) [DecidableEq D] :
         OracleComp (MultiGroupSpec n D) G2Sub))
   | .inr (.inl (.inr p)) => fun cache =>
     match decodeKey p.1 with
+    -- Key bytes that decode to a multiple of `g1` get the game's deposit hash of that element.
+    --
+    -- Distinct such bytes decode to distinct elements, so this is a random oracle on them.
     | some P => (fun σ => (G2Sub.encode σ, cache)) <$>
         (query (spec := MultiGroupSpec n D) (.inr (.inl (.inr (P, p.2)))) :
           OracleComp (MultiGroupSpec n D) G2Sub)
+    -- Other pairs get their own lazily drawn uniform answers, from the coins of the game.
     | none =>
       match cache.lookup p with
       | some t => pure (G2Sub.encode (t • g2), cache)
@@ -152,42 +158,6 @@ def MultiByteHashCallBound (adversary : MultiByteAdversary n D) (q qD : ℕ) : P
 /-! ## From bytes to the group game -/
 
 omit [DecidableEq D] in
-/-- If every key decodes, the deposit triples decode with the same decoded keys first. -/
-private theorem exists_mapM_decodeDeposit :
-    ∀ (keys : List (ByteArray × D × ByteArray)) (xs : List G1Sub),
-      (keys.map (·.1)).mapM decodeKey = some xs →
-      ∃ ys, (keys.mapM fun k => (decodeKey k.1).map fun x =>
-          (x, k.2.1, (decodeSignature k.2.2).getD 0)) = some ys ∧ ys.map (·.1) = xs
-  | [], xs, h => by
-    simp only [List.map_nil, List.mapM_nil, pure, Option.some.injEq] at h
-    exact ⟨[], rfl, h⟩
-  | k :: keys, xs, h => by
-    simp only [List.map_cons, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, pure,
-      Option.some.injEq] at h ⊢
-    obtain ⟨x, hx, xs', hxs', rfl⟩ := h
-    obtain ⟨ys, hys, rfl⟩ := exists_mapM_decodeDeposit keys xs' hxs'
-    exact ⟨_, ⟨_, by rw [hx]; rfl, ys, hys, rfl⟩, rfl⟩
-
-omit [DecidableEq D] in
-/-- Deposit signatures that pass the byte check pass the group test once decoded. -/
-private theorem all_isDh_deposit_of_forall₂ {keys : List (ByteArray × D × ByteArray)}
-    {ys : List (G1Sub × D × G2Sub)}
-    (h : List.Forall₂ (fun k y =>
-      ((decodeKey k.1).map fun x => (x, k.2.1, (decodeSignature k.2.2).getD 0)) = some y) keys ys) :
-    ∀ hs : List G2Sub, (keys.zip hs).all (fun (k, h') => byteVerify k.1 k.2.2 h') = true →
-      (ys.zip hs).all (fun (k, h') => blsScheme.isDh k.1 h' k.2.2) = true := by
-  induction h with
-  | nil => intro hs _; rfl
-  | @cons k y keys ys hk _ ih =>
-    rintro (_ | ⟨h', hs⟩) hv
-    · rfl
-    simp only [List.zip_cons_cons, List.all_cons, Bool.and_eq_true] at hv ⊢
-    obtain ⟨x, hx, hd⟩ := exists_decodeKey_isDh_of_byteVerify hv.1
-    rw [hx, Option.map_some, Option.some.injEq] at hk
-    subst hk
-    exact ⟨hd, ih hs hv.2⟩
-
-omit [DecidableEq D] in
 /-- A winning byte forgery decodes to a winning group forgery on the same hashes. -/
 theorem multiWins_of_multiByteWins {pks : Fin n → G1Sub} {signed : List (Fin n × ByteArray)}
     {out : List (ByteArray × D × ByteArray) × ByteArray × ByteArray}
@@ -200,12 +170,19 @@ theorem multiWins_of_multiByteWins {pks : Fin n → G1Sub} {signed : List (Fin n
   obtain ⟨⟨⟨⟨j, hpk, hm⟩, hlen⟩, hv⟩, hfa⟩ := hw
   obtain ⟨xs, hxs, hagg⟩ := isDh_of_byteFastAggregateVerify hfa
   rw [List.toList_toArray] at hxs
-  obtain ⟨ys, hys, rfl⟩ := exists_mapM_decodeDeposit keys xs hxs
+  obtain ⟨ys, hys, rfl⟩ := exists_mapM_decodeKey_map
+    (fun k : ByteArray × D × ByteArray => k.1)
+    (fun x k => (x, k.2.1, (decodeSignature k.2.2).getD 0))
+    (fun y : G1Sub × D × G2Sub => y.1) (fun _ _ => rfl) keys xs hxs
   have hrel := List.mapM_eq_some_iff_forall₂.mp hys
   have hdec : decodeDepositKeys keys = ys := by rw [decodeDepositKeys, hys, Option.getD_some]
   simp only [multiWins, hdec, Bool.and_eq_true, List.any_eq_true, List.mem_finRange, true_and,
     decide_eq_true_eq]
-  refine ⟨⟨⟨⟨j, ?_, hm⟩, hlen.trans hrel.length_eq⟩, all_isDh_deposit_of_forall₂ hrel hs hv⟩, hagg⟩
+  refine ⟨⟨⟨⟨j, ?_, hm⟩, hlen.trans hrel.length_eq⟩, 
+    all_isDh_of_forall₂_decodeKey (fun k : ByteArray × D × ByteArray => k.1)
+      (fun k => k.2.2) (fun x k => (x, k.2.1, (decodeSignature k.2.2).getD 0))
+      (fun y : G1Sub × D × G2Sub => y.1) (fun y => y.2.2) (fun _ _ => rfl) (fun _ _ => rfl)
+      hrel hs hv⟩, hagg⟩
   obtain ⟨x, hx, hdx⟩ := Base.exists_mem_of_forall₂ (List.mapM_eq_some_iff_forall₂.mp hxs) hpk
   rw [decodeKey_encode, Option.some.injEq] at hdx
   exact hdx ▸ hx
@@ -312,13 +289,15 @@ theorem snd_map_multiRunAt
 
 end Read
 
-/-- **EthLib's BLS aggregates registered by deposits are unforgeable on bytes against `n` keys.**
+/-- **BLS aggregates registered by deposits are unforgeable on bytes, in the deposit-pair model.**
 
-Each run makes at most `q >= 1` non-deposit hashes and `qD` deposit hashes, with `2 * qD + 1 <= r`.
+Each run makes at most `q >= 1` non-deposit and `qD` deposit hash calls, with `2 * qD + 1 <= r`.
+
+Here `r` is the group order, and the advantage is at most `n * (q * coCdh + (q + 4 * qD + 1) / r)`.
 
 Honest scalars are uniform including 0, and each honest key signs deposits only for itself.
 
-One shared random oracle hashes both regular messages and deposit pairs `(key, extra)`. -/
+One random oracle hashes tagged regular messages and deposit pairs `(key bytes, extra)`. -/
 theorem multiByteForgeAdvantage_le_coCdhAdvantage [NeZero n]
     (adversary : MultiByteAdversary n D) {q qD : ℕ} (hq0 : 0 < q)
     (hchar : 2 * qD + 1 ≤ Fr.modulus) (hq : MultiByteHashCallBound adversary q qD) :

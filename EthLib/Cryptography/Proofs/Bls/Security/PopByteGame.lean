@@ -169,39 +169,6 @@ def ByteHashCallBound (adversary : ByteAdversary) (q qK : ℕ) : Prop :=
 
 /-! ## From bytes to the group game -/
 
-/-- If every key decodes, the keys and proofs decode, with the decoded keys first. -/
-private theorem exists_mapM_decode : ∀ (keys : List (ByteArray × ByteArray)) (xs : List G1Sub),
-    (keys.map Prod.fst).mapM decodeKey = some xs →
-    ∃ ys, (keys.mapM fun k => (decodeKey k.1).map fun x => (x, (decodeSignature k.2).getD 0)) =
-      some ys ∧ ys.map Prod.fst = xs
-  | [], xs, h => by
-    simp only [List.map_nil, List.mapM_nil, pure, Option.some.injEq] at h
-    exact ⟨[], rfl, h⟩
-  | k :: keys, xs, h => by
-    simp only [List.map_cons, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, pure,
-      Option.some.injEq] at h ⊢
-    obtain ⟨x, hx, xs', hxs', rfl⟩ := h
-    obtain ⟨ys, hys, rfl⟩ := exists_mapM_decode keys xs' hxs'
-    exact ⟨_, ⟨_, by rw [hx]; rfl, ys, hys, rfl⟩, rfl⟩
-
-/-- Proofs that pass the byte check pass the group test once decoded. -/
-private theorem all_isDh_of_forall₂ {keys : List (ByteArray × ByteArray)}
-    {ys : List (G1Sub × G2Sub)}
-    (h : List.Forall₂ (fun k y =>
-      ((decodeKey k.1).map fun x => (x, (decodeSignature k.2).getD 0)) = some y) keys ys) :
-    ∀ hs : List G2Sub, (keys.zip hs).all (fun (k, h') => byteVerify k.1 k.2 h') = true →
-      (ys.zip hs).all (fun (k, h') => blsScheme.isDh k.1 h' k.2) = true := by
-  induction h with
-  | nil => intro hs _; rfl
-  | @cons k y keys ys hk _ ih =>
-    rintro (_ | ⟨h', hs⟩) hv
-    · rfl
-    simp only [List.zip_cons_cons, List.all_cons, Bool.and_eq_true] at hv ⊢
-    obtain ⟨x, hx, hd⟩ := exists_decodeKey_isDh_of_byteVerify hv.1
-    rw [hx, Option.map_some, Option.some.injEq] at hk
-    subst hk
-    exact ⟨hd, ih hs hv.2⟩
-
 /-- A winning byte forgery decodes to a winning group forgery, on the same hashes. -/
 theorem wins_of_byteWins {pk : G1Sub} {signed : List ByteArray}
     {out : List (ByteArray × ByteArray) × ByteArray × ByteArray} {h : G2Sub} {hs : List G2Sub}
@@ -213,11 +180,14 @@ theorem wins_of_byteWins {pk : G1Sub} {signed : List ByteArray}
   obtain ⟨⟨⟨⟨hpk, hm⟩, hlen⟩, hv⟩, hfa⟩ := hw
   obtain ⟨xs, hxs, hagg⟩ := isDh_of_byteFastAggregateVerify hfa
   rw [List.toList_toArray] at hxs
-  obtain ⟨ys, hys, rfl⟩ := exists_mapM_decode keys xs hxs
+  obtain ⟨ys, hys, rfl⟩ := exists_mapM_decodeKey_map Prod.fst
+    (fun x k => (x, (decodeSignature k.2).getD 0)) Prod.fst (fun _ _ => rfl) keys xs hxs
   have hrel := List.mapM_eq_some_iff_forall₂.mp hys
   have hdec : decodeKeys keys = ys := by rw [decodeKeys, hys, Option.getD_some]
   simp only [wins, hdec, Bool.and_eq_true, decide_eq_true_eq]
-  refine ⟨⟨⟨⟨?_, hm⟩, hlen.trans hrel.length_eq⟩, all_isDh_of_forall₂ hrel hs hv⟩, hagg⟩
+  refine ⟨⟨⟨⟨?_, hm⟩, hlen.trans hrel.length_eq⟩, 
+    all_isDh_of_forall₂_decodeKey Prod.fst Prod.snd _ Prod.fst Prod.snd (fun _ _ => rfl)
+      (fun _ _ => rfl) hrel hs hv⟩, hagg⟩
   obtain ⟨x, hx, hdx⟩ := Base.exists_mem_of_forall₂ (List.mapM_eq_some_iff_forall₂.mp hxs) hpk
   rw [decodeKey_encode, Option.some.injEq] at hdx
   exact hdx ▸ hx
