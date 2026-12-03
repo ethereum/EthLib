@@ -462,4 +462,92 @@ def trieNodesAnswer (groups : List PathGroup) (nodes : List ByteArray) : Bool :=
   -- At most one node per path asked for; an empty answer passes.
   nodes.length ≤ nodeCount groups
 
+/-! ## The storage ranges that a node sends -/
+
+/-- Whether ranges follow wanted ranges: whole ones in order, then a prefix of the next one. -/
+def rangesPrefix {α : Type} [DecidableEq α] : List (List α) → List (List α) → Bool
+  -- An answer may stop before the last wanted range.
+  | _, [] => true
+  -- The last range sent may stop before the end of its wanted range.
+  | wanted :: _, [range] => range.isPrefixOf wanted
+  -- Every range before the last is whole.
+  | wanted :: rest, range :: ranges => decide (range = wanted) && rangesPrefix rest ranges
+  -- No more ranges than wanted ones.
+  | [], _ :: _ => false
+
+/--
+The slots that a GetStorageRanges request asks for, one range for each requested account.
+
+`storage` gives, under a state root, the slots of each account by increasing hash.
+-/
+def storageRangesWanted
+    (storage : Hash32 → Option (Hash32 → Option (List (RangeEntry ByteArray))))
+    (root : Hash32) (accounts : List Hash32) (start : Hash32) :
+    Option (List (List (RangeEntry ByteArray))) := do
+  -- None when the node does not have the state of the root.
+  let slotsOf ← storage root
+  -- The slots of each requested account, in the order of the request.
+  --
+  -- None when the node does not have one of the accounts.
+  --
+  -- An account that does not exist counts as missing; the caller is expected to ask for none.
+  let stored ← accounts.mapM slotsOf
+  -- A single account is served from the starting hash on, the starting hash included.
+  --
+  -- The comparison of the bytes, from the first, is the order of the keys in the trie.
+  if accounts.length = 1 then
+    return stored.map (·.filter fun entry => !decide (entry.hash.toList < start.toList))
+  -- Several accounts are served as whole ranges.
+  --
+  -- EthLib's reading, as in the range check: the starting hash serves one account only.
+  else return stored
+
+/--
+Whether a StorageRanges answer follows the section GetStorageRanges (0x02) for its request.
+
+`storage` gives, under a state root, the slots of each account by increasing hash.
+
+The caller passes the starting hash on 32 bytes, and an empty one as the zero hash.
+
+The sources are the sections [GetStorageRanges (0x02)][get] and [StorageRanges (0x03)][ranges].
+
+[get]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/snap.md#getstorageranges-0x02
+[ranges]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/snap.md#storageranges-0x03
+-/
+def servesStorageRanges
+    (storage : Hash32 → Option (Hash32 → Option (List (RangeEntry ByteArray))))
+    (root : Hash32) (accounts : List Hash32) (start : Hash32)
+    (slots : List (List (RangeEntry ByteArray))) (proof : List ByteArray) : Bool :=
+  -- The rule judges one answer, so it cannot ask that the node always answers.
+  --
+  -- The proof must cover the starting hash and the last slot sent.
+  --
+  -- The range check of the requester decides that, so the rule leaves the proof out.
+  --
+  -- The byte limit is soft, and the node may send less data, so any shorter answer passes.
+  --
+  -- EthLib's reading: the limit hash binds no answer, and a slot past it counts as existing.
+  match storageRangesWanted storage root accounts start with
+  -- Without the state of the root or of a requested account, the node must send the empty reply.
+  --
+  -- That reply holds no range and no proof.
+  | none => slots.isEmpty && proof.isEmpty
+  | some wanted =>
+    -- At most one list of slots for each account, in the order of the request.
+    --
+    -- Several accounts: whole ranges, up to the first one that does not fit, which may stop early.
+    --
+    -- One account: the slots from the starting hash, up to the last one or a full packet.
+    --
+    -- The section says should for both, and EthLib takes them as the rule.
+    rangesPrefix wanted slots &&
+      -- The node must send at least one slot, unless none exists.
+      (wanted.flatten.isEmpty || !slots.flatten.isEmpty) &&
+      -- StorageRanges holds one list per account, so an account with no slot gets an empty list.
+      --
+      -- EthLib's reading: with the state, the answer holds the list of the first account.
+      --
+      -- So it is never the empty reply of a node without the state.
+      (accounts.isEmpty || !slots.isEmpty)
+
 end EthLib.Execution.Network

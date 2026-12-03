@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `servesStorageRanges` (`Execution/Network/Snap.lean`) states the rule that a node follows when it answers GetStorageRanges, from the slots that it holds under each state root.
+  Without the state of the root or of a requested account, it must send the empty reply, as [GetStorageRanges (0x02)](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/snap.md#getstorageranges-0x02) asks.
+  Otherwise it sends at most one range for each account, for the first accounts in the order of the request.
+  The ranges are whole, but the last one may stop early, and the answer holds at least one slot unless none exists.
+  A single account is served from the starting hash; several accounts are served whole.
+  `servesStorageRanges_of_none` and `servesStorageRanges_of_some` (`Execution/Proofs/Network/Snap.lean`) characterize both cases.
+  `servesStorageRanges_nil_of_some` shows that a node with the state never sends the empty reply, and `le_of_servesStorageRanges_single` that a single account is never served below the start.
+
 - In Lean, `servesReceipts` (`Execution/Network/Receipts.lean`) states the rule that a node follows when it answers GetReceipts, from the receipt lists that it holds.
   Before eth/70 each list is the complete list of some requested block, and EthLib reads them in the order of the request.
   From eth/70 the answer goes no further than the first block that the node does not have, as [Receipts (0x10)](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#receipts-0x10) recommends; EthLib takes that recommendation as the rule.

@@ -3330,6 +3330,25 @@ Building a proof hashes the subtrees on its path, so `Q` grows with the size of 
 The adversary chooses the 32-byte keys freely, so the bound covers the hashed keys of a secured trie too.
 Two keys with one hash stay outside it, since the completeness theorems assume increasing hashed keys.
 
+`servesStorageRanges` (`Execution/Network/Snap.lean`) states the other side: the rule that a node follows when it answers GetStorageRanges.
+It reads the slots that the node holds for each account under each state root, and assumes them listed by increasing hash.
+[GetStorageRanges (0x02)](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/snap.md#getstorageranges-0x02) says that a node without the state for the requested root, or for any requested account, must return an empty reply.
+`servesStorageRanges_of_none` (`Execution/Proofs/Network/Snap.lean`) states that the empty reply, no range and no proof, is then the only answer that follows the rule, and `storageRangesWanted_eq_none_iff` names that case.
+`servesStorageRanges_missing` gives an example: with two accounts and the second missing, a range for the first one does not follow the rule.
+With the state, `servesStorageRanges_of_some` states that the answer holds at most one range for each account, for the first accounts in the order of the request.
+Its ranges are whole, but the last one may stop early.
+It must hold a slot unless none is wanted, as the section asks.
+[StorageRanges (0x03)](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/snap.md#storageranges-0x03) has one list per account, so EthLib asks for the list of the first account, even an empty one.
+`servesStorageRanges_nil_of_some` states that a node with the state therefore never sends the empty reply, which the range check above reads as `noState`.
+`length_le_of_servesStorageRanges` states that no answer holds more ranges than requested accounts, and `servesStorageRanges_wanted` that the wanted ranges themselves pass.
+`le_of_servesStorageRanges_single` states that a single account is never served below the starting hash.
+The prefix form above keeps the answer from skipping a slot after it.
+The section says should for whole ranges and for the starting hash of a single account, and the rule takes both as requirements.
+It serves several accounts as whole ranges, the same reading as the range check above.
+The rule leaves out the proof, which the range check judges, and the byte limit, which is soft.
+It reads the limit hash as binding no answer, so a slot past it counts as one that exists.
+It judges one answer, so it cannot express that a node must always respond.
+
 An answer of `eth_getProof` (EIP-1186) is checked against a state root by `AccountProof.verify` (`Execution/State/AccountProof.lean`).
 It checks the account proof, then each slot proof against the storage root of the answer.
 `verifyAccount_sound` and `verifySlot_sound` (`Execution/Proofs/State/AccountProof.lean`) carry `verifyProof_sound` over to the fields of the answer.
