@@ -1789,6 +1789,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- From Deneb, a remote signer signs a voluntary exit at the Capella fork version (EIP-7044), whatever versions its fork info carries.
+  A fork info is from Deneb on when its fork epoch is at least `DENEB_FORK_EPOCH`; before that, an exit keeps the version that its fork info gives at the epoch of the exit.
+  Before, a request with the fork of a chain from Deneb on got a root that the chain rejects.
+  Now it gets the root that the chain checks, and a request that also sends a root computed at the version of its fork info gets 400.
+  In Lean, `exitForkVersion` (`Consensus/RemoteSigningApi/SigningRoot.lean`) gives that version, and `requestDomain` signs an exit at it.
+  `voluntaryExitDomain_of_requestSigningRoot` (`Consensus/Proofs/RemoteSigningApi/SigningRoot.lean`) takes its version hypothesis on `exitForkVersion`, in place of the version that the fork info gives at the epoch of the exit.
+  `exitForkVersion_ofState` meets that hypothesis for the fork info of the state, and `exitForkVersion_of_capella` gives the Capella version for a fork info whose version at the epoch of the exit is that of Capella.
+
 - `eth_simulateV1` rejects a block whose number or time is at or above `2^64`, the bound of a 64-bit override.
   The code is `-38020` for a number and `-38021` for a time.
   A time override of `2^64 - 1` followed by a block without a time was accepted, with a time past `2^64 - 1`.
