@@ -291,23 +291,16 @@ def EffectiveKept {f h : Fork} (s : BeaconState preset f)
     (t : BeaconState preset h) : Prop :=
   ∀ i, i < s.validators.data.size → effectiveAt ⟨h, t⟩ i = effectiveAt ⟨f, s⟩ i
 
+/-- Each state keeps its own effective balances. -/
 theorem EffectiveKept.refl {f : Fork} (s : BeaconState preset f) : EffectiveKept s s :=
   fun _ _ => rfl
 
+/-- Kept balances compose when the registry does not shrink in the middle. -/
 theorem EffectiveKept.trans {f h k : Fork} {s : BeaconState preset f}
     {t : BeaconState preset h} {u : BeaconState preset k}
     (one : EffectiveKept s t) (two : EffectiveKept t u)
     (grows : s.validators.data.size ≤ t.validators.data.size) : EffectiveKept s u :=
   fun i inside => (two i (Nat.lt_of_lt_of_le inside grows)).trans (one i inside)
-
-theorem effectiveKept_refl {f : Fork} (s : BeaconState preset f) : EffectiveKept s s :=
-  EffectiveKept.refl s
-
-theorem effectiveKept_trans {f h k : Fork} {s : BeaconState preset f}
-    {t : BeaconState preset h} {u : BeaconState preset k}
-    (one : EffectiveKept s t) (two : EffectiveKept t u)
-    (grows : s.validators.data.size ≤ t.validators.data.size) : EffectiveKept s u :=
-  one.trans two grows
 
 namespace DirectSafety
 
@@ -360,6 +353,7 @@ theorem total_active_congr {f h : Fork} {s : BeaconState preset f}
 
 end DirectSafety
 
+/-- A state with the same registry keeps the effective balances. -/
 theorem effectiveKept_data {f h : Fork} {s : BeaconState preset f}
     {t : BeaconState preset h} (same : t.validators.data = s.validators.data := by rfl) :
     EffectiveKept s t := by

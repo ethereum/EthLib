@@ -11,7 +11,7 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 /-!
 # Departure cohorts before Electra
 
-Before Electra, exits are limited by the number of validators in their exit epoch.
+Before Electra, each exit epoch holds at most the churn limit of exits, counted in validators.
 
 The bound also covers the last step before the fork.
 -/

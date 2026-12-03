@@ -5,7 +5,7 @@ public import EthLib.Consensus.Proofs.Transition.Invariants
 /-!
 # Relations through a block
 
-Preservation laws for the operations and the stages before and after them.
+A relation preserved by each stage of a block holds across the block.
 -/
 
 @[expose] public section
@@ -64,7 +64,7 @@ structure BlockPreRequestLaws (config : Config) (checks : SignatureChecks)
     old.withdrawalCredentials[0] = BLS_WITHDRAWAL_PREFIX[0] →
     new = { old with withdrawalCredentials := executionCredentials address } → R s t
 
-/-- Relations for all block operations, including the execution requests before Gloas. -/
+/-- Relations for all block operations, with the execution requests from Electra to Fulu. -/
 structure BlockOperationLaws (config : Config) (checks : SignatureChecks)
     (R : BeaconState preset fork → BeaconState preset fork → Prop) : Prop
     extends BlockPreRequestLaws config checks R where
@@ -96,7 +96,7 @@ private theorem operations_first_folds_of
   have voted := foldlM_ok_rel R refl trans (fun _ _ _ ok => attestation ok) attestedOk
   exact trans proposed (trans slashed voted)
 
-/-- The operations can carry one relation through attestations and another through the suffix. -/
+/-- The slashings and attestations keep one relation, and the operations after them another. -/
 theorem processOperations_parts_of
     (Prefix Suffix : BeaconState preset fork → BeaconState preset fork → Prop)
     (prefixRefl : ∀ s, Prefix s s)
@@ -133,7 +133,7 @@ variable {R : BeaconState preset fork → BeaconState preset fork → Prop}
 
 include laws
 
-/-- The BLS-to-execution change follows the validator-write law. -/
+/-- A BLS-to-execution change keeps a relation that its credential write keeps. -/
 theorem blsChange {signed : SignedBLSToExecutionChange}
     (computed : processBlsToExecutionChange config checks state signed = .ok after) :
     R state after := by

@@ -1462,12 +1462,11 @@ theorem updateNextWithdrawalBuilderIndex {gloas : .glamsterdam ≤ fork} {count 
 
 end EpochFrameLaws
 
-/-- Carry the processed partial-withdrawal count through the expected-withdrawal step.
-
-The relation `R` holds across the steps before and after the partial-queue update.
-
-The relation `S` records that update, or the absence of the update before Electra. -/
+/-- A relation that records the partial-queue update holds across the expected withdrawals. -/
 theorem applyExpectedWithdrawals_of_partialUpdate
+    -- `R` holds across each step except the partial-queue update.
+    --
+    -- `S` records that update, or that no update happens before Electra.
     (R S : BeaconState preset fork → BeaconState preset fork → Prop)
     (refl : ∀ s, R s s) (trans : ∀ {s m t}, R s m → R m t → R s t)
     (beforePartials : ∀ {s m t}, R s m → S m t → S s t)
@@ -1537,9 +1536,12 @@ theorem applyExpectedWithdrawals_of_partialUpdate
 
 /-- A reflexive, transitive relation holds across the expected withdrawals.
 
-It must hold across each single withdrawal, index write and queue update.
+It must hold across each of these steps.
 
-It must also hold across the write of the expected withdrawals of the payload. -/
+- Each single withdrawal.
+- Each write of a withdrawal index, and each write of a start of a sweep inside its registry.
+- Each write of a builder withdrawal queue.
+- Each write of the expected withdrawals of the payload. -/
 theorem applyExpectedWithdrawals_of_updates
     (R : BeaconState preset fork → BeaconState preset fork → Prop)
     (refl : ∀ s, R s s)
@@ -1849,7 +1851,7 @@ theorem frame_processSyncAggregate {altair : .altair ≤ fork} {aggregate : Sync
 
 /-! ## Blocks -/
 
-/-- A relation preserved by credential changes holds across their fold from Capella. -/
+/-- A relation preserved by each credential change holds across those of a block. -/
 theorem processBlsToExecutionChanges_step_of
     (R : BeaconState preset fork → BeaconState preset fork → Prop)
     (refl : ∀ s, R s s) (trans : ∀ {s t u}, R s t → R t u → R s u)

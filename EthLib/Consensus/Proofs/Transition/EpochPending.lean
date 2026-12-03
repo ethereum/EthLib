@@ -244,15 +244,24 @@ private theorem processPendingDeposits_pass_writes {electra : .pectra ≤ fork}
 theorem processPendingDeposits_pass {electra : .pectra ≤ fork}
     (computed : processPendingDeposits config checks state electra = .ok after) :
     ∃ nextEpoch churn available finalizedSlot pass,
+      -- The pass reads the next epoch and the churn available.
       liftArith (addChecked (getCurrentEpoch state) 1) = .ok nextEpoch ∧
+      -- From Gloas, the churn of deposits is the churn of activations alone.
       depositChurnLimit config state = .ok churn ∧
+      -- The churn available is the churn left from the last epoch and the churn of deposits.
       liftArith (addChecked (state.depositBalanceToConsume electra) churn) = .ok available ∧
+      -- The pass stops at a deposit that waits for the first slot of the finalized epoch.
       liftArith (computeStartSlotAtEpoch preset state.finalizedCheckpoint.epoch) =
         .ok finalizedSlot ∧
       passPendingDeposits config checks (depositWaits state finalizedSlot) nextEpoch available
           state 0 0 #[] (state.pendingDeposits electra).data.toList = .ok pass ∧
+        -- The registry and the balances are those of the pass.
         after.validators = pass.1.state.validators ∧ after.balances = pass.1.state.balances ∧
+        -- The queue holds the deposits that the pass did not reach, then those it postponed.
         (after.pendingDeposits electra).data = pass.1.rest.toArray ++ pass.1.postponed ∧
+        -- If the pass records that it reached the churn, the churn it did not use carries over.
+        --
+        -- Otherwise none carries over to the next epoch.
         (after.depositBalanceToConsume electra).toNat =
           if pass.1.churnReached then available.toNat - pass.1.processed.toNat else 0 := by
   obtain ⟨nextEpoch, churn, available, finalizedSlot, pass, _, _, next, rate, budget, finalized,
@@ -578,7 +587,7 @@ theorem passPendingDeposits_of
   exact foldlM_ok_invariant (R state) (fun _ _ _ prior ok => trans prior (admit ok)) (refl _)
     facts.applies
 
-/-- The pending-deposit step preserves a relation through the pass and its final two writes. -/
+/-- The pending-deposit step preserves a relation through the pass and its final write. -/
 theorem processPendingDeposits_of
     (R : BeaconState preset fork → BeaconState preset fork → Prop)
     (refl : ∀ s, R s s)

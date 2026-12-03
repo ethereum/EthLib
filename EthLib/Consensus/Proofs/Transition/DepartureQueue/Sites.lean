@@ -1612,9 +1612,7 @@ theorem advanceSlotAcross_consolidationQueue {u v : ForkedBeaconState preset}
     (slot_consolidationFrame electra sourceEarly advancedOk)
   exact ⟨congrArg Prod.fst both, congrArg (fun q => q.2.1) both⟩
 
-/-- A request that grows the pending consolidations runs at a site of its block.
-
-The block's consolidation requests succeed, and the premises locate this request within them. -/
+/-- A request that grows the pending consolidations runs at a site of its block. -/
 theorem Step.consolidationSites_of_request {fork : Fork} (electra : .pectra ≤ fork)
     (early : fork < .glamsterdam) {s t : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
@@ -1644,6 +1642,7 @@ theorem Step.consolidationSites_of_request {fork : Fork} (electra : .pectra ≤ 
     (withdrawnOk :
       (signed.message.body.executionRequests ⟨electra, early⟩).withdrawals.data.foldlM
         (processWithdrawalRequest config · electra ·) requested = .ok withdrawn)
+    -- The consolidation requests of the block succeed, and the next premises locate this one.
     (consolidatedOk :
       (signed.message.body.executionRequests ⟨electra, early⟩).consolidations.data.toList.foldlM
         (processConsolidationRequest config · electra ·) withdrawn = .ok consolidated)
