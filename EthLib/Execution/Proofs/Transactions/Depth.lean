@@ -415,7 +415,7 @@ So the depth check of a call or a creation, at 1024, never fires.
 
 The transaction must give its message at most `2^24` execution gas, as each valid one does.
 
-A simulation that lifts the cap from Glamsterdam can give it more.
+A simulation that lifts the caps can give it more.
 
 A run that succeeds then keeps an invariant that needs to hold only at such frames.
 

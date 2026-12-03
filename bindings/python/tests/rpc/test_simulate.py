@@ -261,6 +261,70 @@ def test_call_gas_above_budget_left_with_validation() -> None:
     }
 
 
+# A Prague block and a BPO1 block, after the base blocks 45 and 50, with a gas limit above 2^24.
+PRAGUE_BASE: Final = hex(45)
+FUSAKA_BASE: Final = hex(50)
+BLOCK_GAS_LIMIT: Final = 30_000_000
+
+# The time at which the test chain activates Osaka, the execution side of Fusaka.
+OSAKA_TIME: Final = json.loads((FIXTURES / "genesis.json").read_text())["config"]["osakaTime"]
+
+# The cap of EIP-7825 on the gas limit of a transaction, from Fusaka to BPO5.
+TX_GAS_CAP: Final = 2**24
+
+
+def _gas_call(base: str, gas: int | None, *, validation: bool) -> dict[str, Any]:
+    """The response to one call after `base` that returns the gas left, with `gas` if any."""
+    call: dict[str, Any] = {"from": CALLER, "to": MOVED}
+    if gas is not None:
+        call["gas"] = hex(gas)
+    block = {
+        "blockOverrides": {"gasLimit": hex(BLOCK_GAS_LIMIT), "baseFeePerGas": "0x0"},
+        "stateOverrides": {MOVED: {"code": RETURN_GAS}},
+        "calls": [call],
+    }
+    payload = {"blockStateCalls": [block], "validation": validation}
+    (text,) = replay_chain().serve([_request(payload, base)])
+    assert text is not None
+    return json.loads(text)
+
+
+# The gas that a call runs with: the gas it names, else its default, around the cap of EIP-7825.
+CALL_GAS = [
+    # Before Fusaka no cap exists, even with validation.
+    pytest.param(PRAGUE_BASE, TX_GAS_CAP + 1, True, TX_GAS_CAP + 1, id="prague-above-cap"),
+    pytest.param(PRAGUE_BASE, None, True, BLOCK_GAS_LIMIT, id="prague-default"),
+    # From Fusaka to BPO5 with validation: the cap itself fits, and the default stays under it.
+    pytest.param(FUSAKA_BASE, TX_GAS_CAP, True, TX_GAS_CAP, id="fusaka-validation-at-cap"),
+    pytest.param(FUSAKA_BASE, None, True, TX_GAS_CAP, id="fusaka-validation-default"),
+    # Without validation the cap is lifted, and the default is the gas that the block has left.
+    pytest.param(FUSAKA_BASE, TX_GAS_CAP + 1, False, TX_GAS_CAP + 1, id="fusaka-above-cap"),
+    pytest.param(FUSAKA_BASE, None, False, BLOCK_GAS_LIMIT, id="fusaka-default"),
+]
+
+
+@pytest.mark.parametrize(("base", "gas", "validation", "limit"), CALL_GAS)
+def test_call_gas_around_the_cap(base: str, gas: int | None, validation: bool, limit: int) -> None:
+    """A call runs with the gas that it names, else its default, before Amsterdam."""
+    (block,) = _gas_call(base, gas, validation=validation)["result"]
+    time = int(block["timestamp"], 16)
+    assert (time < OSAKA_TIME) if base == PRAGUE_BASE else (OSAKA_TIME <= time < AMSTERDAM_TIME)
+    (call,) = block["calls"]
+    # GAS reads the gas limit of the call minus 21000 for the call and 2 for itself.
+    assert int(call["returnData"], 16) == limit - 21_000 - 2
+
+
+def test_fusaka_gas_above_cap_with_validation() -> None:
+    """With validation, a BPO1 call that names more gas than 2^24 gets code -32602."""
+    # The source gives this rule no code, so EthLib reads it as invalid parameters.
+    assert _gas_call(FUSAKA_BASE, TX_GAS_CAP + 1, validation=True)["error"] == {
+        "code": -32602,
+        "message": (
+            f"Invalid params: gas limit {TX_GAS_CAP + 1} is above the limit of a transaction"
+        ),
+    }
+
+
 def test_fee_recipient_defaults() -> None:
     """A block takes the fee recipient of the block before it, the base block for the first one."""
     # The base block is the genesis block alone, with a fee recipient that is not zero.

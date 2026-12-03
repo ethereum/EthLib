@@ -277,7 +277,7 @@ theorem validateTransaction_eq_ok_iff {fork : Fork} {sender : Address} {tx : Tra
       exact ⟨hType, hNonce, hInit, hTotal, hFees, hContents, hMin, hBound, rfl⟩
   · have hlt : fork < .glamsterdam := Nat.lt_of_not_le hg
     simp only [hg, ↓reduceIte, bind_unit_ok_iff, ensure_ok_iff, pure, Except.pure,
-      Except.ok.injEq, hlt, false_implies, forall_const, true_and]
+      Except.ok.injEq, hlt, false_implies, forall_const, true_and, Bool.false_eq_true]
     constructor
     · rintro ⟨hType, hMin, hInit, hCap, hNonce, hFees, rfl⟩
       exact ⟨rfl, hMin, hNonce, hInit, hCap, hFees, hType⟩
@@ -318,6 +318,22 @@ theorem validateTransaction_fork_le {fork : Fork} {sender : Address} {tx : Trans
     {gas : Nat} (h : validateTransaction fork sender tx = .ok gas) : tx.fork ≤ fork := by
   obtain ⟨-, -, -, -, -, -, -, hType⟩ := validateTransaction_eq_ok_iff.mp h
   exact hType
+
+/-- Before Glamsterdam, rules that keep the caps at `2^24` give the check of a real block. -/
+theorem validateTransaction_of_gasCap {fork : Fork} (hg : fork < .glamsterdam) {sender : Address}
+    {tx : Transaction} {lifted : LiftedRules} (h : lifted.gasCap = false) :
+    validateTransaction fork sender tx lifted = validateTransaction fork sender tx := by
+  have hng : ¬ fork ≥ .glamsterdam := Nat.not_le.mpr hg
+  simp [validateTransaction, hng, h]
+
+/-- From Fusaka to BPO5, unless the cap is lifted, a valid transaction has at most `2^24` gas. -/
+theorem validateTransaction_gas_le_of_gasCap {fork : Fork} (hf : fork ≥ .fusaka)
+    (hg : fork < .glamsterdam) {sender : Address} {tx : Transaction} {lifted : LiftedRules}
+    (h : lifted.gasCap = false) {gas : Nat}
+    (valid : validateTransaction fork sender tx lifted = .ok gas) :
+    tx.gas.toNat ≤ TX_MAX_GAS_LIMIT := by
+  rw [validateTransaction_of_gasCap hg h] at valid
+  exact (validateTransaction_ok valid).2.2.2.2.1 hf hg
 
 /-- A valid transaction has a gas limit of at least 12000, the price of its sender. -/
 theorem validateTransaction_gas_ge {fork : Fork} {sender : Address} {tx : Transaction} {gas : Nat}
