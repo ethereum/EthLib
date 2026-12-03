@@ -2094,7 +2094,7 @@ Not yet released.
 - The opcode trace of the debug methods and the lines of EIP-3155 follow `opcode-tracer.yaml` of execution-apis at `32fae20` ([execution-apis#986](https://github.com/ethereum/execution-apis/pull/986)).
   A step that halts its frame exceptionally has a `gasCost` of 0, where it had all the gas left.
   A CREATE or CREATE2 leaves out of its `gasCost` the gas that it passes on to its initcode.
-  On an address collision, it also leaves out the init code gas that the collision burns.
+  On an address collision, it also leaves out the initcode gas that the collision burns.
   A call that starts no message, for its value or its depth, counts in its `gasCost` the gas that it would pass on, without the stipend.
   A byte that is no opcode at the fork is named `opcode 0x<byte> not defined`, and only `0xfe` is `INVALID`.
   In Lean, `mnemonicOf` (`Execution/Rpc/Trace.lean`) takes the byte of the opcode after the fork.

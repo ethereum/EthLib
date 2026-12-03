@@ -273,7 +273,9 @@ def collisionGas {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork M
   | some (.collision burned) => burned
   | _ => 0
 
-/-- The gas cost that the logger reports for the step `result` of `evm`, or 0 when it halts. -/
+/-- The gas cost that the logger reports for the step `result` of `evm`.
+
+It is 0 when the step halts the frame exceptionally. -/
 def stepCost {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter)
     (result : Except EvmError (StepResult fork Meter)) : Nat :=
   -- A step that halts its frame exceptionally counts 0, as the source asks.
