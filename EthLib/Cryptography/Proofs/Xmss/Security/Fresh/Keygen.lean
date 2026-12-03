@@ -770,30 +770,6 @@ theorem freshKeyQueries_simulateQ_relabel (κ : Coins) {α : Type} :
     rw [simulateQ_query_bind]
     exact FreshKeyQueries.key_bind rfl hc fun u => ih u (hn u)
 
-/-- L3 (a): the honest input of a position lies in its slot. -/
-theorem parse_honestInput (g : Table) (pos : Pos) :
-    (parse (readParameter (M := Id) g) (honestInput (M := Id) g pos)).map Prod.fst =
-      some pos.slot := by
-  obtain ⟨p, hp⟩ := honestInput_slot g pos
-  have : (honestInput (M := Id) g pos) = Id.run (honestInput (M := Id) g pos) := rfl
-  rw [this, hp]
-  show (parse (g (.inr .parameter)) _).map Prod.fst = _
-  rw [parse_tweakable]
-  rfl
-
-/-- L3 (a): the trial inputs of one top search are distinct. -/
-theorem trialInput_injective (g : Table) (b : TopIndex) :
-    Function.Injective fun c : Fin signingAttemptLimit =>
-      honestInput (M := Id) g (.off (.trial b c)) := by
-  intro i j h
-  change tweakableHashInput _ _ (Concrete.topEncodingPayload _
-      (g (.inr (.topBase b)) + BitVec.ofNat randomnessBits i.val)) =
-    tweakableHashInput _ _ (Concrete.topEncodingPayload _
-      (g (.inr (.topBase b)) + BitVec.ofNat randomnessBits j.val)) at h
-  have hρ := (topEncodingPayload_inj (tweakableHashInput_inj h).2).2
-  exact Fin.ext (by rw [← trial_toNat (g (.inr (.topBase b))) i.val i.isLt,
-    ← trial_toNat (g (.inr (.topBase b))) j.val j.isLt, hρ])
-
 /-- L3 (b): logged keygen queries each byte input at most once. -/
 theorem keygen_freshKeyQueries (κ : Coins) :
     FreshKeyQueries some Set.univ (keygenProgram κ).withQueryLog :=
@@ -1349,18 +1325,19 @@ theorem samples_tableOf :
       pure (P, x)) =ᵈ ($ᵗ (PublicParameter × ((LeafIndex → ChainIndex → Digest) ×
         ((TopIndex → ChainIndex → Digest) × ((TopIndex → Randomness) × (Pos → HashOutput)))))) :=
     pair_evalDistEq (pair_evalDistEq (pair_evalDistEq (pair_evalDistEq EvalDistEq.rfl)))
-  have hbij : Function.Bijective fun q : PublicParameter × ((LeafIndex → ChainIndex → Digest) ×
+  -- The four draws, nested, are the coins.
+  have hcoins : Function.Bijective fun q : PublicParameter × ((LeafIndex → ChainIndex → Digest) ×
       ((TopIndex → ChainIndex → Digest) × ((TopIndex → Randomness) × (Pos → HashOutput)))) =>
-        tableOf (⟨q.1, q.2.1, q.2.2.1, q.2.2.2.1⟩, q.2.2.2.2) := by
-    refine Function.bijective_iff_has_inverse.2
-      ⟨fun g => (g.coins.parameter, g.coins.secret, g.coins.topSecret, g.coins.topBase, g.answers),
-        fun q => ?_, fun g => ?_⟩
-    · obtain ⟨P, s, ts, tb, T⟩ := q
-      have hc := tableOf_coins (⟨P, s, ts, tb⟩, T)
-      have ha := tableOf_answers (⟨P, s, ts, tb⟩, T)
-      simp only at hc ha ⊢
-      rw [hc, ha]
-    · exact tableOf_coins_answers g
+        ((⟨q.1, q.2.1, q.2.2.1, q.2.2.2.1⟩ : Coins), q.2.2.2.2) :=
+    Function.bijective_iff_has_inverse.2
+      ⟨fun x => (x.1.parameter, x.1.secret, x.1.topSecret, x.1.topBase, x.2), fun _ => rfl,
+        fun _ => rfl⟩
+  -- A table is its coins and its answers, and `tableOf` inverts that bijection.
+  have htab : Function.Bijective tableOf := by
+    have hl : Function.LeftInverse tableOf fun g : Table => (g.coins, g.answers) :=
+      tableOf_coins_answers
+    exact ⟨(hl.rightInverse_of_surjective coins_answers_bijective.2).injective, hl.surjective⟩
+  have hbij := htab.comp hcoins
   refine ((h1.bind fun _ => h2.bind fun _ => h3.bind fun _ => h4.bind fun _ =>
     EvalDistEq.rfl).trans ?_).trans
       ((hQ.map _).trans (SampleableType.map_uniformSample_evalDistEq_of_bijective hbij))
