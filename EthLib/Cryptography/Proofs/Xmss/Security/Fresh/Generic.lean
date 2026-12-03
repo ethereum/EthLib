@@ -70,15 +70,17 @@ abbrev AnnSpec : OracleSpec ((d : D) × Finset (R d)) :=
   OracleSpec.ofFn fun y => R y.1
 
 /-- Forget the annotation: a query `(d, Y)` is the plain query `d`. -/
-def forget : QueryImpl (AnnSpec R) (OracleComp (ofFn R)) :=
-  fun y => liftM ((ofFn R).query y.1)
+def forget : QueryImpl (AnnSpec R) (OracleComp (ofFn R)) where
+  toFun y := liftM ((ofFn R).query y.1)
 
 variable [∀ d, SampleableType (R d)] [∀ d, Fintype (R d)] [∀ d, DecidableEq (R d)]
 
 /-- The lazy oracle on `ofFn R`, reached through annotated queries: its cache is keyed by `d`. -/
 noncomputable def annotatedBase :
     QueryImpl (unifSpec + AnnSpec R) (StateT (ofFn R).QueryCache ProbComp) :=
-  unifFwdImpl (ofFn R) + fun (y : (d : D) × Finset (R d)) => (ofFn R).randomOracle y.1
+  unifFwdImpl (ofFn R) +
+    (⟨fun y => (ofFn R).randomOracle y.1⟩ :
+      QueryImpl (AnnSpec R) (StateT (ofFn R).QueryCache ProbComp))
 
 /-- The flag and the charge of an annotated query.
 

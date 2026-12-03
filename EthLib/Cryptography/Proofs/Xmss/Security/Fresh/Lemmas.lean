@@ -128,7 +128,8 @@ theorem simulateQ_impl0_liftComp_liftComp (sk : SecretKey) (rc : Bool) {α : Typ
       change simulateQ _ (liftM ((OracleWorld + SigningSpec).query (.inl (.inr x)))) = _
       exact simulateQ_spec_query _ _
     rw [StateT.run_bind, hq, simulateQ_spec_query, StateT.run_bind, map_bind]
-    simp only [impl0, StateT.run_mk, bind_assoc, pure_bind, ih]
+    simp only [ih]
+    simp only [impl0, QueryImpl.mk_apply, StateT.run_mk, bind_assoc, pure_bind]
     rfl
 
 /-- `simulateQ_impl0_liftComp_liftComp` for the lift that `advPrime` uses. -/
@@ -315,12 +316,13 @@ theorem G0_false_eq_G0_true :
 /-! ## L3: keygen is the eager honest table -/
 
 /-- The relabelling of keygen's byte inputs to positions. -/
-noncomputable def relabel (κ : Coins) : QueryImpl HashSpec (OracleComp (Pos →ₒ HashOutput)) :=
-  fun x => liftM ((Pos →ₒ HashOutput).query (posOf κ x))
+noncomputable def relabel (κ : Coins) :
+    QueryImpl HashSpec (OracleComp (Pos →ₒ HashOutput)) where
+  toFun x := liftM ((Pos →ₒ HashOutput).query (posOf κ x))
 
 /-- The answers of keygen under a table of answers, through the relabelling. -/
-noncomputable def eagerAnswer (κ : Coins) (T : Pos → HashOutput) : QueryImpl HashSpec Id :=
-  fun x => T (posOf κ x)
+noncomputable def eagerAnswer (κ : Coins) (T : Pos → HashOutput) : QueryImpl HashSpec Id where
+  toFun x := T (posOf κ x)
 
 /-- L3 (a): the honest input of a position lies in its slot. -/
 theorem parse_honestInput (g : Table) (pos : Pos) :

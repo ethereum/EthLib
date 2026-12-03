@@ -62,7 +62,8 @@ structure G0State where
 
 With the repeat check, a second request at a leaf is logged with `none` and not signed. -/
 noncomputable def impl0 (sk : SecretKey) (repeatCheck : Bool) :
-    QueryImpl (OracleWorld + SigningSpec) (StateT G0State ProbComp)
+    QueryImpl (OracleWorld + SigningSpec) (StateT G0State ProbComp) where
+  toFun
   | .inl t => StateT.mk fun s => do
       let (u, c) ← (XmssSecurity.romImpl t).run s.cache
       pure (u, { s with cache := c })
@@ -153,7 +154,8 @@ abbrev QSpec := unifSpec + (HidSpec + RestSpec)
 def tabQuery (d : TabDom) : OracleComp TabSpec (TabRange d) := liftM (TabSpec.query d)
 
 /-- The cell reader at a state: a hidden read carries the payloads `Y_h` recorded so far. -/
-def qread (s : RunState) : (d : TabDom) → OracleComp QSpec (TabRange d)
+def qread (s : RunState) : QueryImpl TabSpec (OracleComp QSpec) where
+  toFun
   | .inl h => liftM (QSpec.query (.inr (.inl ⟨h, s.recorded h⟩)))
   | .inr r => liftM (QSpec.query (.inr (.inr r)))
 
@@ -262,7 +264,8 @@ noncomputable def signStep (req : SignRequest) :
 
 /-- The oracle-form handler of `G1o`, `G2` and `G3`. -/
 noncomputable def implO (test mask : Bool) :
-    QueryImpl (OracleWorld + SigningSpec) (StateT RunState (OracleComp QSpec))
+    QueryImpl (OracleWorld + SigningSpec) (StateT RunState (OracleComp QSpec)) where
+  toFun
   | .inl (.inl n) => liftM (liftM (QSpec.query (.inl n)) : OracleComp QSpec _)
   | .inl (.inr x) => hashStep test mask x
   | .inr req => signStep req
@@ -272,8 +275,8 @@ noncomputable def implO (test mask : Bool) :
 /-- The answers of a full table to the oracle-form queries; annotations are ignored. -/
 noncomputable def tableAnswer (g : Table) : QueryImpl QSpec ProbComp :=
   unifSpec.passthrough +
-    ((fun y => pure (g (.inl y.1)) : QueryImpl HidSpec ProbComp) +
-      (fun r => pure (g (.inr r)) : QueryImpl RestSpec ProbComp))
+    ((⟨fun y => pure (g (.inl y.1))⟩ : QueryImpl HidSpec ProbComp) +
+      (⟨fun r => pure (g (.inr r))⟩ : QueryImpl RestSpec ProbComp))
 
 /-- `impl_g`: the handler of `G1o` (`mask = false`) or `G2` (`mask = true`) at the table `g`. -/
 noncomputable def implAt (mask : Bool) (g : Table) :
@@ -391,7 +394,9 @@ noncomputable def visibleCache (g : Table) (s : RunState) : QueryCache HashSpec 
 /-! ## `G3`: the hidden values as a lazy annotated oracle -/
 
 /-- Fix the remaining cells at `gR`; hidden reads stay annotated queries. -/
-noncomputable def restFix (gR : RestTable) : QueryImpl QSpec (OracleComp (unifSpec + HidSpec))
+noncomputable def restFix (gR : RestTable) :
+    QueryImpl QSpec (OracleComp (unifSpec + HidSpec)) where
+  toFun
   | .inl n => liftM ((unifSpec + HidSpec).query (.inl n))
   | .inr (.inl y) => liftM ((unifSpec + HidSpec).query (.inr y))
   | .inr (.inr r) => pure (gR r)

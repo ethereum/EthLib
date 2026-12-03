@@ -20,13 +20,16 @@ namespace XmssSecurity.Fresh
 
 /-- Fix the remaining cells at `gR` and drop the annotations of hidden reads. -/
 noncomputable def restFixPlain (gR : RestTable) :
-    QueryImpl QSpec (OracleComp (unifSpec + PlainHid))
+    QueryImpl QSpec (OracleComp (unifSpec + PlainHid)) where
+  toFun
   | .inl n => liftM ((unifSpec + PlainHid).query (.inl n))
   | .inr (.inl y) => liftM ((unifSpec + PlainHid).query (.inr y.1))
   | .inr (.inr r) => pure (gR r)
 
 /-- Drop the annotations of hidden reads. -/
-noncomputable def forgetHid : QueryImpl (unifSpec + HidSpec) (OracleComp (unifSpec + PlainHid))
+noncomputable def forgetHid :
+    QueryImpl (unifSpec + HidSpec) (OracleComp (unifSpec + PlainHid)) where
+  toFun
   | .inl n => liftM ((unifSpec + PlainHid).query (.inl n))
   | .inr y => liftM ((unifSpec + PlainHid).query (.inr y.1))
 
@@ -82,7 +85,8 @@ noncomputable def recProj (g : Table) (s : RunState) : RunState :=
 /-! ### Steps at a fixed table -/
 
 /-- The table's answers to the free table queries. -/
-noncomputable def tabAnswer (g : Table) : QueryImpl TabSpec ProbComp := fun d => pure (g d)
+noncomputable def tabAnswer (g : Table) : QueryImpl TabSpec ProbComp where
+  toFun d := pure (g d)
 
 /-- At a fixed table a read is the table's cell, whatever its annotation. -/
 theorem simulateQ_tableAnswer_qread (g : Table) (s : RunState) (d : TabDom) :
@@ -541,8 +545,8 @@ theorem AllQueriesSatisfy.restFix {α : Type} (gR : RestTable) {Y : HidDom → F
 
 /-- Hidden reads annotated by the records `Y`. -/
 noncomputable def annotY (Y : HidDom → Finset Digest) :
-    QueryImpl (PlainHid) (OracleComp (unifSpec + HidSpec)) :=
-  fun h => liftM ((unifSpec + HidSpec).query (.inr ⟨h, Y h⟩))
+    QueryImpl (PlainHid) (OracleComp (unifSpec + HidSpec)) where
+  toFun h := liftM ((unifSpec + HidSpec).query (.inr ⟨h, Y h⟩))
 
 /-- Fixing the remaining cells of a program on table reads is reading them from `gR`, then
 annotating the hidden reads. -/
@@ -551,10 +555,10 @@ theorem restFix_qread {α : Type} (gR : RestTable) (s : RunState) (K : OracleCom
       simulateQ (annotY s.recorded) (simulateQ (restRead gR) K) := by
   rw [← QueryImpl.simulateQ_compose, ← QueryImpl.simulateQ_compose]
   congr 1
-  funext d
+  ext1 d
   rcases d with h | r
-  · simp [QueryImpl.apply_compose, qread, restRead, restFix, annotY]
-  · simp [QueryImpl.apply_compose, qread, restRead, restFix]
+  · simp [qread, restRead, restFix, annotY]
+  · simp [qread, restRead, restFix]
 
 theorem AllQueriesSatisfy.annotY {α : Type} (Y : HidDom → Finset Digest) {E : HidDom → Prop}
     {V : OracleComp (PlainHid) α} (hV : AllQueriesSatisfy V E) :

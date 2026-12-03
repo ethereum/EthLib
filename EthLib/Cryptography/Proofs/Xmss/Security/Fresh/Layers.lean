@@ -95,7 +95,7 @@ def Covered {α : Type} (cache : QueryCache HashSpec) (oa : OracleComp HashSpec 
 /-- A program of hash queries answered from a cache, failing off it. -/
 noncomputable def oRun {α : Type} (cache : QueryCache HashSpec) (oa : OracleComp HashSpec α) :
     Option α :=
-  simulateQ (fun x => cache x : QueryImpl HashSpec Option) oa
+  simulateQ (⟨fun x => cache x⟩ : QueryImpl HashSpec Option) oa
 
 theorem runLog_pure {α : Type} (ans : QueryImpl HashSpec Id) (a : α) :
     runLog ans (pure a : OracleComp HashSpec α) = [] := rfl
@@ -927,8 +927,8 @@ theorem VisMono.trans {g : Table} {s t r : RunState} (h : VisMono g s t) (h' : V
     VisMono g s r := fun x u hx => h' x u (h x u hx)
 
 /-- The hash handler of `G2` at a table, as a handler of the hash oracle alone. -/
-noncomputable def hashAt (g : Table) : QueryImpl HashSpec (StateT RunState ProbComp) :=
-  fun x => implAt true g (.inl (.inr x))
+noncomputable def hashAt (g : Table) : QueryImpl HashSpec (StateT RunState ProbComp) where
+  toFun x := implAt true g (.inl (.inr x))
 
 /-- A hash-only program lifted into `A'` runs through the hash handler alone. -/
 theorem simulateQ_implAt_liftComp {α : Type} (g : Table) (oa : OracleComp HashSpec α) :

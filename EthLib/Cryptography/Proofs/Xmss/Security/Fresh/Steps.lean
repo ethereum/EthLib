@@ -358,7 +358,8 @@ theorem signStep_support {ι' : Type} {spec' : OracleSpec.{0, 0} ι'} (g : Table
 abbrev PlainHid : OracleSpec HidDom := OracleSpec.ofFn fun _ : HidDom => Digest
 
 /-- Remaining cells answered from `gR`; hidden cells stay plain queries. -/
-noncomputable def restRead (gR : RestTable) : QueryImpl TabSpec (OracleComp PlainHid)
+noncomputable def restRead (gR : RestTable) : QueryImpl TabSpec (OracleComp PlainHid) where
+  toFun
   | .inl h => liftM (PlainHid.query h)
   | .inr r => pure (gR r)
 
