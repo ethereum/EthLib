@@ -28,7 +28,7 @@ theorem cappedUnloggedMappedAdversaryImpl_eq_source_compose
     cappedUnloggedMappedAdversaryImpl publicKey secretKey =
       romImpl ∘ₛ
         cappedSourceUnloggedMappedAdversaryImpl publicKey secretKey := by
-  funext input
+  ext1 input
   cases input with
   | inl worldInput =>
       simp [cappedUnloggedMappedAdversaryImpl,

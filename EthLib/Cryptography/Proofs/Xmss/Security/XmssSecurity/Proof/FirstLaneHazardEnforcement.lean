@@ -63,8 +63,8 @@ namespace XmssSecurity.FirstLaneOracleSimulation
 variable {Index : Type} [Fintype Index] [DecidableEq Index]
 
 noncomputable def hazardEnforcementImpl :
-    QueryImpl (World Index) (StateT Nat (OracleComp (World Index))) :=
-  fun input fuel =>
+    QueryImpl (World Index) (StateT Nat (OracleComp (World Index))) where
+  toFun input fuel :=
     match input with
     | .uniform n => do
         let output ← uniformQuery n

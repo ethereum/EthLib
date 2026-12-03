@@ -14,6 +14,7 @@ noncomputable def unloggedMappedAdversaryImpl
     QueryImpl (OracleWorld + SigningSpec)
       (StateT (QueryCache HashSpec) ProbComp) := by
   classical
+  refine ⟨?_⟩
   intro input
   cases input with
   | inl worldInput =>
@@ -41,6 +42,7 @@ theorem unloggedMappedAdversaryImpl_apply_inr
 noncomputable def sourceUnloggedMappedAdversaryImpl
     (_publicKey : PublicKey) (secretKey : SecretKey) :
     QueryImpl (OracleWorld + SigningSpec) (OracleComp OracleWorld) := by
+  refine ⟨?_⟩
   intro input
   cases input with
   | inl worldInput => exact liftM (OracleWorld.query worldInput)
@@ -52,7 +54,7 @@ theorem sourceUnloggedMappedAdversaryImpl_withTraceAppend_eq
     (sourceUnloggedMappedAdversaryImpl publicKey secretKey).withTraceAppend
         signingLogFragment =
       (forwardOracles + signingOracle Concrete.scheme secretKey) := by
-  funext input
+  ext1 input
   cases input with
   | inl worldInput =>
       apply WriterT.ext

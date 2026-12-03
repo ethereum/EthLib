@@ -179,11 +179,12 @@ Hash queries and coins pass through.
 Each request is translated, and so is each signature it returns. -/
 def adversaryImpl :
     QueryImpl (XmssSecurity.OracleWorld + SigningSpec)
-      (OracleComp (XmssSecurity.OracleWorld + XmssSecurity.SigningSpec))
-  | .inl input => liftM ((XmssSecurity.OracleWorld + XmssSecurity.SigningSpec).query (.inl input))
-  | .inr request => Option.map (ofSignature (toLeafIndex request.leafIndex)) <$>
-      liftM ((XmssSecurity.OracleWorld + XmssSecurity.SigningSpec).query
-        (.inr (toModelRequest request)))
+      (OracleComp (XmssSecurity.OracleWorld + XmssSecurity.SigningSpec)) where
+  toFun
+    | .inl input => liftM ((XmssSecurity.OracleWorld + XmssSecurity.SigningSpec).query (.inl input))
+    | .inr request => Option.map (ofSignature (toLeafIndex request.leafIndex)) <$>
+        liftM ((XmssSecurity.OracleWorld + XmssSecurity.SigningSpec).query
+          (.inr (toModelRequest request)))
 
 /-- EthLib's adversary as one of the model's games. -/
 noncomputable def toModelAdversary (adversary : Adversary) : XmssSecurity.Adversary where

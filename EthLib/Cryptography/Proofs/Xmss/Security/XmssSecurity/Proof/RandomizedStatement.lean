@@ -62,14 +62,14 @@ structure Adversary where
 It records every request and response while forwarding the request to the scheme's signer. -/
 def signingOracle {Key : Type} (scheme : Scheme Key) (sk : Key) :
     QueryImpl SigningSpec (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) :=
-  QueryImpl.withLogging fun request => scheme.sign sk request.leafIndex request.message
+  QueryImpl.withLogging ⟨fun request => scheme.sign sk request.leafIndex request.message⟩
 
 /-- Forward the shared random oracle and uniform sampling to the adversary unchanged.
 
 The logged signing oracle runs alongside them. -/
 def forwardOracles :
-    QueryImpl OracleWorld (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) :=
-  fun input => liftM (OracleWorld.query input)
+    QueryImpl OracleWorld (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) where
+  toFun input := liftM (OracleWorld.query input)
 
 noncomputable def Seeded.gameRest {Key : Type} (randomizedScheme : Scheme Key) (adversary : Adversary)
     (pk : PublicKey) (sk : Key) : OracleComp OracleWorld Bool := do

@@ -72,8 +72,8 @@ def revealQuery (index : Index) : OracleComp (World Index) Digest :=
 def uniformQuery (n : Nat) : OracleComp (World Index) (Fin (n + 1)) :=
   liftM ((World Index).query (.uniform n))
 
-def uniformForwardImpl : QueryImpl unifSpec (OracleComp (World Index)) :=
-  fun n => uniformQuery n
+def uniformForwardImpl : QueryImpl unifSpec (OracleComp (World Index)) where
+  toFun n := uniformQuery n
 
 def liftProbComp (computation : ProbComp α) :
     OracleComp (World Index) α :=
@@ -139,7 +139,8 @@ deriving DecidableEq
 abbrev ActionTrace (Index : Type) := List (ObservedAction Index)
 
 noncomputable def eagerImpl (table : Index → Digest) :
-    QueryImpl (World Index) ProbComp := fun input =>
+    QueryImpl (World Index) ProbComp where
+  toFun input :=
   match input with
   | .uniform n => liftM (unifSpec.query n)
   | .probe _ _ => pure ()
@@ -465,7 +466,7 @@ theorem simulate_eagerTrace_liftProbComp
   -- A forwarded uniform query is answered uniformly and leaves no trace.
   have forward : (eagerTraceImpl table ∘ₛ uniformForwardImpl : QueryImpl unifSpec _) =
       (QueryImpl.id' unifSpec).withTraceAppend (fun _ _ => ([] : ActionTrace Index)) := by
-    funext n
+    ext1 n
     simp [eagerTraceImpl, uniformForwardImpl, uniformQuery, eagerImpl, traceFragment]
   rw [forward]
   simpa using QueryImpl.run_simulateQ_withTraceAppend_const_empty

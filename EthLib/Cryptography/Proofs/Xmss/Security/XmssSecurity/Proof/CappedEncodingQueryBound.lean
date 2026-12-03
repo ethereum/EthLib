@@ -11,6 +11,7 @@ namespace XmssSecurity
 noncomputable def cappedSourceUnloggedMappedAdversaryImpl
     (_publicKey : PublicKey) (secretKey : SecretKey) :
     QueryImpl (OracleWorld + SigningSpec) (OracleComp OracleWorld) := by
+  refine ⟨?_⟩
   intro input
   cases input with
   | inl worldInput => exact liftM (OracleWorld.query worldInput)
@@ -22,7 +23,7 @@ theorem cappedSourceUnloggedMappedAdversaryImpl_withTraceAppend_eq
     (cappedSourceUnloggedMappedAdversaryImpl publicKey secretKey).withTraceAppend
         signingLogFragment =
       (forwardOracles + signingOracle Concrete.scheme secretKey) := by
-  funext input
+  ext1 input
   cases input with
   | inl worldInput =>
       apply WriterT.ext

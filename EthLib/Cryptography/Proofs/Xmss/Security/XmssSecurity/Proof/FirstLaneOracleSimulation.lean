@@ -45,8 +45,8 @@ def probeQuery (index : Index) (target : Digest) :
 def revealQuery (index : Index) : OracleComp (World Index) Digest :=
   liftM ((World Index).query (.reveal index))
 
-def uniformForwardImpl : QueryImpl unifSpec (OracleComp (World Index)) :=
-  fun n => uniformQuery n
+def uniformForwardImpl : QueryImpl unifSpec (OracleComp (World Index)) where
+  toFun n := uniformQuery n
 
 def liftProbComp (computation : ProbComp α) : OracleComp (World Index) α :=
   simulateQ uniformForwardImpl computation

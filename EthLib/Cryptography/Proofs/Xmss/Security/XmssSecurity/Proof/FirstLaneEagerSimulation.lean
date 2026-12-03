@@ -73,7 +73,8 @@ theorem hazardCount_append (left right : ActionTrace Index) :
               Nat.add_left_comm]
 
 noncomputable def eagerImpl (table : Index → Digest) :
-    QueryImpl (World Index) ProbComp := fun input =>
+    QueryImpl (World Index) ProbComp where
+  toFun input :=
   match input with
   | .uniform n => liftM (unifSpec.query n)
   | .encodingQuery _ => uniformHashOutput
@@ -106,7 +107,7 @@ theorem simulate_eagerTrace_liftProbComp
   -- A forwarded uniform query is answered uniformly and leaves no trace.
   have forward : (eagerTraceImpl table ∘ₛ uniformForwardImpl : QueryImpl unifSpec _) =
       (QueryImpl.id' unifSpec).withTraceAppend (fun _ _ => ([] : ActionTrace Index)) := by
-    funext n
+    ext1 n
     simp [eagerTraceImpl, uniformForwardImpl, uniformQuery, eagerImpl, traceFragment]
   rw [forward]
   simpa using QueryImpl.run_simulateQ_withTraceAppend_const_empty

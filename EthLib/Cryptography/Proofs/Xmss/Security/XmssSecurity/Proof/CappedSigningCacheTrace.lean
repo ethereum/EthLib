@@ -35,6 +35,7 @@ noncomputable def cappedUnloggedMappedAdversaryImpl
     (_publicKey : PublicKey) (secretKey : SecretKey) :
     QueryImpl (OracleWorld + SigningSpec)
       (StateT (QueryCache HashSpec) ProbComp) := by
+  refine ⟨?_⟩
   intro input
   cases input with
   | inl worldInput => exact romImpl worldInput
@@ -308,9 +309,9 @@ theorem cappedSelectivelyLoggedMappedAdversaryImpl_apply_inr
     (publicKey : PublicKey) (secretKey : SecretKey) (request : SignRequest) :
     cappedSelectivelyLoggedMappedAdversaryImpl publicKey secretKey (.inr request) =
       QueryImpl.withLogging
-        (fun request => simulateQ romImpl
+        ⟨fun request => simulateQ romImpl
           (Concrete.scheme.sign secretKey
-            request.leafIndex request.message)) request := by
+            request.leafIndex request.message)⟩ request := by
   simp [cappedSelectivelyLoggedMappedAdversaryImpl, cappedUnloggedMappedAdversaryImpl,
     signingLogFragment]
 
@@ -318,13 +319,13 @@ theorem cappedMappedAdversaryImpl_apply_inr
     (publicKey : PublicKey) (secretKey : SecretKey) (request : SignRequest) :
     cappedMappedAdversaryImpl publicKey secretKey (.inr request) =
       QueryImpl.withLogging
-        (fun request => simulateQ romImpl
+        ⟨fun request => simulateQ romImpl
           (Concrete.scheme.sign secretKey
-            request.leafIndex request.message)) request := by
+            request.leafIndex request.message)⟩ request := by
   change WriterT.mk (simulateQ romImpl
       ((QueryImpl.withLogging (spec := SigningSpec)
-        (fun request => Concrete.scheme.sign secretKey
-          request.leafIndex request.message) request).run)) = _
+        ⟨fun request => Concrete.scheme.sign secretKey
+          request.leafIndex request.message⟩ request).run)) = _
   apply WriterT.ext
   rw [WriterT.run_mk, QueryImpl.run_withLogging_apply,
     QueryImpl.run_withLogging_apply, simulateQ_bind]
@@ -334,7 +335,7 @@ theorem cappedSelectivelyLoggedMappedAdversaryImpl_eq_mapped
     (publicKey : PublicKey) (secretKey : SecretKey) :
     cappedSelectivelyLoggedMappedAdversaryImpl publicKey secretKey =
       cappedMappedAdversaryImpl publicKey secretKey := by
-  funext input
+  ext1 input
   cases input with
   | inl worldInput =>
       -- A random-oracle query is forwarded unchanged and logs no signing request.

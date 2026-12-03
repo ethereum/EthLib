@@ -55,8 +55,8 @@ theorem FreshRequests.bind {α β : Type} {used : Set Request}
 
 def baseLift {α : Type} (computation : OracleComp base α) :
     OracleComp (base + (Request →ₒ Answer)) α :=
-  simulateQ (fun input => (liftM ((base + (Request →ₒ Answer)).query (.inl input)) :
-    OracleComp (base + (Request →ₒ Answer)) (base.Range input))) computation
+  simulateQ ⟨fun input => (liftM ((base + (Request →ₒ Answer)).query (.inl input)) :
+    OracleComp (base + (Request →ₒ Answer)) (base.Range input))⟩ computation
 
 theorem baseLift_eq_liftM {α : Type} (computation : OracleComp base α) :
     baseLift (Request := Request) (Answer := Answer) computation =
@@ -92,7 +92,8 @@ noncomputable def tableRun {α : Type}
     (handler : QueryImpl base (StateT State ProbComp))
     (sign : Request → Tape → StateT State ProbComp Answer) (table : Request → Tape)
     (computation : OracleComp (base + (Request →ₒ Answer)) α) : StateT State ProbComp α :=
-  simulateQ (handler + fun request => sign request (table request)) computation
+  simulateQ (handler + QueryImpl.mk (spec := Request →ₒ Answer) (m := StateT State ProbComp)
+      (fun request => sign request (table request))) computation
 
 theorem FreshRequests.tableRun_update {α : Type} {used : Set Request}
     {computation : OracleComp (base + (Request →ₒ Answer)) α}
@@ -125,9 +126,10 @@ noncomputable def freshRun {α : Type}
     (handler : QueryImpl base (StateT State ProbComp))
     (sign : Request → Tape → StateT State ProbComp Answer)
     (computation : OracleComp (base + (Request →ₒ Answer)) α) : StateT State ProbComp α :=
-  simulateQ (handler + fun request => do
-    let tape ← liftM ($ᵗ Tape : ProbComp Tape)
-    sign request tape) computation
+  simulateQ (handler + QueryImpl.mk (spec := Request →ₒ Answer) (m := StateT State ProbComp)
+    (fun request => do
+      let tape ← liftM ($ᵗ Tape : ProbComp Tape)
+      sign request tape)) computation
 
 theorem evalDist_table_refresh {α : Type} (request : Request)
     (next : (Request → Tape) → ProbComp α) :

@@ -18,7 +18,10 @@ variable {Request Answer : Type} [DecidableEq Request]
 def loggedRun {α : Type} (sign : Request → OracleComp OracleWorld Answer)
     (computation : OracleComp (OracleWorld + (Request →ₒ Answer)) α) :
     OracleComp OracleWorld (α × QueryLog (Request →ₒ Answer)) :=
-  (simulateQ ((fun input => liftM (liftM (OracleWorld.query input) : OracleComp OracleWorld _)) + QueryImpl.withLogging sign) computation).run
+  (simulateQ (QueryImpl.mk (spec := OracleWorld)
+    (m := WriterT (QueryLog (Request →ₒ Answer)) (OracleComp OracleWorld))
+    (fun input => liftM (liftM (OracleWorld.query input) : OracleComp OracleWorld _)) +
+    QueryImpl.withLogging ⟨sign⟩) computation).run
 
 omit [DecidableEq Request] in
 theorem runSigning_withRequestLog {α : Type} (sign : Request → OracleComp HashSpec Answer)

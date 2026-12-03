@@ -20,8 +20,8 @@ namespace XmssSecurity.Concrete.CacheReplay
 def answer (cache : QueryCache HashSpec) (input : HashInput) : HashOutput :=
   (cache input).getD 0
 
-def answerFn (cache : QueryCache HashSpec) : QueryImpl HashSpec Id :=
-  fun input => answer cache input
+def answerFn (cache : QueryCache HashSpec) : QueryImpl HashSpec Id where
+  toFun input := answer cache input
 
 @[simp]
 theorem truncateHash_answer (cache : QueryCache HashSpec) (input : HashInput) :

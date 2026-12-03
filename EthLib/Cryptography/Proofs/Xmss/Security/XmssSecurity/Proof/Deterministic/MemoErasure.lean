@@ -39,8 +39,9 @@ theorem keeps_bind_of_resolves {α β : Type} {known : QueryCache HashSpec}
 
 def runSigning {α : Type} (sign : Request → OracleComp HashSpec Answer)
     (computation : OracleComp (OracleWorld + (Request →ₒ Answer)) α) : OracleComp OracleWorld α :=
-  simulateQ ((QueryImpl.ofLift OracleWorld (OracleComp OracleWorld)) +
-    (fun request => (liftM (sign request) : OracleComp OracleWorld Answer))) computation
+  simulateQ (QueryImpl.id' OracleWorld +
+    QueryImpl.mk (spec := Request →ₒ Answer) (m := OracleComp OracleWorld)
+      (fun request => liftM (sign request))) computation
 
 theorem erases_memoize {α : Type} (known : QueryCache HashSpec)
     (sign : Request → OracleComp HashSpec Answer) (replies : Request → Answer)
