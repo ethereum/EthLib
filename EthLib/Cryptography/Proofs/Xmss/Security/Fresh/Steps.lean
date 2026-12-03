@@ -5,7 +5,8 @@ public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Games
 /-!
 # Fresh leanXMSS proof, slice 1: what one handler step changes
 
-The fields each step of the oracle-form handler can change, for every answer to its table reads.
+The fields each step of the oracle-form handler can change, for every answer to its hidden reads
+and coins (the remaining cells are answered from a table).
 
 The reveal monotonicity shared by L5, L8 and L16 is preserved from every state.
 -/
@@ -50,7 +51,6 @@ theorem hidden_of_hidden {s s' : RunState}
   · by_cases same : s'.topRevealed b = s.topRevealed b
     · simpa [RunState.reveal, same] using hid
     · simp [RunState.reveal, htop b same]
-
 
 /-- A hash step changes only `c_A`, the flag, the probe count and the records. -/
 theorem hashStep_fields (test mask : Bool) (x : HashInput) (s : RunState) :
@@ -226,30 +226,20 @@ theorem signStep_support {ι' : Type} {spec' : OracleSpec.{0, 0} ι'} (g : Table
         · subst hea; exact ⟨hnone, by simp⟩
         · exact (he (by simp [Function.update_of_ne hea])).elim
 
-/-- The cell reader that refuses the hidden cells of a state and answers the others from `g`. -/
-def exposedAnswer (g : Table) (s : RunState) : QueryImpl TabSpec Option
-  | .inl h => if s.hidden h then none else some (g (.inl h))
-  | .inr r => some (g (.inr r))
-
-/-- m3: deciding `KI` at an input that is not a probe reads only exposed hidden cells.
-
-With the hidden cells of `s` refused, the decision still succeeds, with the table's answer. -/
-theorem keygenAnswer_reads_exposed (g : Table) (s : RunState) (x : HashInput)
-    (notProbe : (chainSlot (readParameter (M := Id) g) x).filter (fun hv => s.hidden hv.1) = none) :
-    simulateQ (exposedAnswer g s) (keygenAnswer tabQuery x) =
-      some (Id.run (keygenAnswer (M := Id) g x)) := by
-  sorry
+/-- The plain oracle of hidden cells. -/
+abbrev PlainHid : OracleSpec HidDom := OracleSpec.ofFn fun _ : HidDom => Digest
 
 /-- Remaining cells answered from `gR`; hidden cells stay plain queries. -/
-noncomputable def restRead (gR : RestTable) : QueryImpl TabSpec (OracleComp (HidDom →ₒ Digest))
-  | .inl h => liftM ((HidDom →ₒ Digest).query h)
+noncomputable def restRead (gR : RestTable) : QueryImpl TabSpec (OracleComp PlainHid)
+  | .inl h => liftM (PlainHid.query h)
   | .inr r => pure (gR r)
 
-/-- m3 in the form `G3` consumes: with the remaining cells fixed, deciding `KI` at an input that
-is not a probe queries only exposed hidden cells, whatever the hidden values.
+/-- With the remaining cells fixed, deciding `KI` at an input that is not a probe queries only
+exposed hidden cells, on every path, whatever the hidden values.
 
-`G3` answers hidden reads lazily, so this all-paths form replaces a bridge from the table form
-above. -/
+A chain candidate is a well-formed input at an exposed slot `(c, μ)`: `honestInput` reads
+`(c, μ)` and `readCell` reads `(c, μ + 1)`. Every other candidate, and `isKeygen`, reads only
+remaining cells. `G3_flag_eq` uses this form, because `G3` answers hidden reads lazily. -/
 theorem keygenAnswer_hidReads_exposed (gR : RestTable) (s : RunState) (x : HashInput)
     (notProbe : (chainSlot (gR .parameter) x).filter (fun hv => s.hidden hv.1) = none) :
     AllQueriesSatisfy (simulateQ (restRead gR) (keygenAnswer tabQuery x))

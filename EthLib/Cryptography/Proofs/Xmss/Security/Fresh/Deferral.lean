@@ -18,9 +18,6 @@ namespace XmssSecurity.Fresh
 
 /-! ## Reinterpreting the oracle-form queries -/
 
-/-- The plain oracle of hidden cells. -/
-abbrev PlainHid : OracleSpec HidDom := OracleSpec.ofFn fun _ : HidDom => Digest
-
 /-- Fix the remaining cells at `gR` and drop the annotations of hidden reads. -/
 noncomputable def restFixPlain (gR : RestTable) :
     QueryImpl QSpec (OracleComp (unifSpec + PlainHid))
@@ -537,7 +534,7 @@ theorem AllQueriesSatisfy.restFix {α : Type} (gR : RestTable) {Y : HidDom → F
 
 /-- Hidden reads annotated by the records `Y`. -/
 noncomputable def annotY (Y : HidDom → Finset Digest) :
-    QueryImpl (HidDom →ₒ Digest) (OracleComp (unifSpec + HidSpec)) :=
+    QueryImpl (PlainHid) (OracleComp (unifSpec + HidSpec)) :=
   fun h => liftM ((unifSpec + HidSpec).query (.inr ⟨h, Y h⟩))
 
 /-- Fixing the remaining cells of a program on table reads is reading them from `gR`, then
@@ -553,7 +550,7 @@ theorem restFix_qread {α : Type} (gR : RestTable) (s : RunState) (K : OracleCom
   · simp [QueryImpl.apply_compose, qread, restRead, restFix]
 
 theorem AllQueriesSatisfy.annotY {α : Type} (Y : HidDom → Finset Digest) {E : HidDom → Prop}
-    {V : OracleComp (HidDom →ₒ Digest) α} (hV : AllQueriesSatisfy V E) :
+    {V : OracleComp (PlainHid) α} (hV : AllQueriesSatisfy V E) :
     AllQueriesSatisfy (simulateQ (annotY Y) V) (Allowed Y E) :=
   hV.simulateQ fun h hh =>
     (allQueriesSatisfy_query_iff (spec := unifSpec + HidSpec) (.inr ⟨h, Y h⟩) _).2 ⟨rfl, hh⟩
