@@ -214,7 +214,9 @@ def slotPos (g : Table) : HashDomain → Option Pos
 
 An entry of `c_A` that matches its target sets `Hit`, unless it is in `bd(a)`.
 
-There it is in `a`'s snapshot (written before `sigma_a^-`), or it is `u*_a`. -/
+There it is in `a`'s snapshot (written before `sigma_a^-`), or it is `u*_a`.
+
+Its proof will use the revised V6 of the VCVio worktree `xmss-fresh-vlemmas`. -/
 theorem cache_provenance (g : Table) :
     ∀ z ∈ support (run2 A g), ¬Run.bad z → ∀ x u, z.2.1.cache x = some u →
       keygenCache g x = none ∧

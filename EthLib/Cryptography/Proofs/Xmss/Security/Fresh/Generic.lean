@@ -7,7 +7,6 @@ public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 public import VCVio.OracleComp.QueryTracking.QueryBound.Simulation
 public import VCVio.EvalDist.ProbabilityBounds
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
-public import VCVio.OracleComp.QueryTracking.CachingOracle
 
 /-!
 # Fresh leanXMSS proof, slice 0: the generic statements
@@ -269,78 +268,14 @@ theorem agreeUntilBad_add_iff {σ ιA ιB : Type} {specA : OracleSpec ιA} {spec
       QueryImpl.AgreeUntilBad implA₁ implA₂ bad ∧ QueryImpl.AgreeUntilBad implB₁ implB₂ bad := by
   sorry
 
-/-! ## V6: cache provenance under a stateful handler
+/-! ## V6: cache provenance
 
-Copies the statements of `QueryTracking/CacheProvenance.lean` in the VCVio worktree
-`xmss-fresh-vlemmas` (commit `2509bb3a2`), not at the pin.
+No placeholder: V6 is being revised in the VCVio worktree `xmss-fresh-vlemmas`.
 
-Targets are read from the state, so a signing step may set them during the run. -/
+A signing step writes several cache entries, and targets that exist from the start must force the
+flag; the current upstream statement covers neither.
 
-namespace CacheProvenance
-
-variable {ι κ σ : Type} {spec : OracleSpec ι} {C : OracleSpec κ}
-
-/-- A log entry: the key, the value written, and whether the key had a target when written. -/
-abbrev Entry (C : OracleSpec κ) := (k : κ) × (C.Range k × Bool)
-
-/-- Whether the target `P`, if there is one, holds of `v`. -/
-def hit {k : κ} : Option (C.Range k → Bool) → C.Range k → Bool
-  | some P, v => P v
-  | none, _ => false
-
-/-- Placeholder for `OracleComp.CacheProvenance.WritesOnce`: every step writes at most the one
-fresh entry `written` names, and keeps every target that is set. -/
-structure WritesOnce [DecidableEq κ] (so : QueryImpl spec (StateT σ ProbComp))
-    (cache : σ → C.QueryCache)
-    (tgt : σ → (k : κ) → Option (C.Range k → Bool))
-    (written : (t : ι) → σ → spec.Range t → σ → Option ((k : κ) × C.Range k)) : Prop where
-  cache_eq_of_none : ∀ t s z, z ∈ support ((so t).run s) → written t s z.1 z.2 = none →
-    cache z.2 = cache s
-  cache_eq_of_some : ∀ t s z, z ∈ support ((so t).run s) → ∀ k v,
-    written t s z.1 z.2 = some ⟨k, v⟩ → cache s k = none ∧ cache z.2 = (cache s).cacheQuery k v
-  frozen : ∀ t s z, z ∈ support ((so t).run s) → ∀ k P, tgt s k = some P → tgt z.2 k = some P
-
-/-- Placeholder for `OracleComp.CacheProvenance.update`: log each write with its pre-step tag. -/
-def update (tgt : σ → (k : κ) → Option (C.Range k → Bool))
-    (written : (t : ι) → σ → spec.Range t → σ → Option ((k : κ) × C.Range k))
-    (t : ι) (s : σ) (u : spec.Range t) (s' : σ) (q : List (Entry C) × Bool) :
-    List (Entry C) × Bool :=
-  match written t s u s' with
-  | none => q
-  | some ⟨k, v⟩ => (q.1 ++ [⟨k, (v, (tgt s k).isSome)⟩], q.2 || hit (tgt s k) v)
-
-/-- Placeholder for `OracleComp.CacheProvenance.Provenance`. -/
-structure Provenance [DecidableEq κ] (cache : σ → C.QueryCache)
-    (tgt : σ → (k : κ) → Option (C.Range k → Bool)) (c₀ : C.QueryCache)
-    (st : σ × List (Entry C) × Bool) : Prop where
-  cache_eq_some_iff : ∀ k v, cache st.1 k = some v ↔
-    c₀ k = some v ∨ ∃ b, (⟨k, (v, b)⟩ : Entry C) ∈ st.2.1
-  nodup : (st.2.1.map Sigma.fst).Nodup
-  fresh : ∀ e ∈ st.2.1, c₀ e.1 = none
-  tagged : ∀ e ∈ st.2.1, e.2.2 = true → (tgt st.1 e.1).isSome
-  flagged : ∀ e ∈ st.2.1, e.2.2 = true → ∀ P, tgt st.1 e.1 = some P → P e.2.1 = true →
-    st.2.2 = true
-
-variable [DecidableEq κ] {so : QueryImpl spec (StateT σ ProbComp)} {cache : σ → C.QueryCache}
-  {tgt : σ → (k : κ) → Option (C.Range k → Bool)}
-  {written : (t : ι) → σ → spec.Range t → σ → Option ((k : κ) × C.Range k)}
-
-/-- V6, placeholder for `OracleComp.CacheProvenance.provenance_of_mem_support`. -/
-theorem provenance_of_mem_support {α : Type} (law : WritesOnce so cache tgt written)
-    (oa : OracleComp spec α) (s₀ : σ) :
-    ∀ z ∈ support ((simulateQ (so.extendState (update tgt written)) oa).run (s₀, [], false)),
-      Provenance cache tgt (cache s₀) z.2 := by
-  sorry
-
-/-- Placeholder for `OracleComp.CacheProvenance.writesOnce_withCaching`. -/
-theorem writesOnce_withCaching [DecidableEq ι] (so : QueryImpl spec ProbComp)
-    (tgt : spec.QueryCache → (t : ι) → Option (spec.Range t → Bool))
-    (frozen : ∀ c t u k P, c t = none → tgt c k = some P → tgt (c.cacheQuery t u) k = some P) :
-    WritesOnce so.withCaching id tgt
-      (fun t c u _ => if (c t).isNone then some ⟨t, u⟩ else none) := by
-  sorry
-
-end CacheProvenance
+L6a (`cache_provenance`) is stated directly and will consume the revised V6. -/
 
 /-! ## A cost that grows by a fixed weight per counted query
 
