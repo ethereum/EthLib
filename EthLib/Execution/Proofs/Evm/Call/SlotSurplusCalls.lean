@@ -292,7 +292,7 @@ private theorem launchCreate_paysSlots {start evm : Evm fork StateGasMeter} {val
     (hcode : HasNonceOrCode evm.state evm.message.currentTarget)
     (h : launchCreate evm value initCode salt = .ok result) :
     StepResult.Keeps PaysSlots (ChildRel MessagePays) start result := by
-  unfold launchCreate at h
+  unfold launchCreate launchCreateUsing at h
   dsimp only at h
   -- The read of the sender keeps the surplus.
   have s1 := kept.trans (surplusKept_recordAccountRead
@@ -370,7 +370,7 @@ private theorem createStep_paysSlots {create2 : Bool} {evm : Evm fork StateGasMe
     (hcode : HasNonceOrCode evm.state evm.message.currentTarget)
     (h : createStep create2 evm = .ok result) :
     StepResult.Keeps PaysSlots (ChildRel MessagePays) evm result := by
-  unfold createStep at h
+  unfold createStep createStepUsing at h
   by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
   · simp only [hs, and_self, ↓reduceIte] at h
     cases h
@@ -397,7 +397,7 @@ private theorem createStep_paysSlots {create2 : Bool} {evm : Evm fork StateGasMe
   have hcode5 : HasNonceOrCode e5.state e5.message.currentTarget := by
     rw [c5.state, c5.message]
     exact hcode
-  unfold genericCreate at h
+  unfold genericCreateUsing at h
   split at h
   · cases h
   split at h

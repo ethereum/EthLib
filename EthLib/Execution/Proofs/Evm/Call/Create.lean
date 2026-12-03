@@ -68,7 +68,7 @@ theorem launchCreate_of_preflight {evm : Evm fork Meter} {value : U256} {initCod
     ∃ after, result = .next after ∧
       after.state = evm.state.recordAccountRead evm.message.currentTarget ∧
       after.substate = evm.substate ∧ after.gas = GasMeter.credit evm.gas 0 0 := by
-  unfold launchCreate at h
+  unfold launchCreate launchCreateUsing at h
   dsimp only at h
   rw [ite_eq_left_of_eq_true _ _ (eq_true (by exact fails))] at h
   cases hs : skipCall (recordAccountRead { evm with returnData := .empty }
@@ -112,7 +112,7 @@ theorem genericCreate_eq_ok {evm : Evm fork Meter} {value : U256} {initCode : By
     (fork ≥ .shapella → initCode.size ≤ maxInitCodeSize fork) ∧
       evm.message.isStatic = false ∧
       launchCreate evm value initCode salt = .ok result := by
-  unfold genericCreate at h
+  unfold genericCreate genericCreateUsing at h
   split at h
   · cases h
   split at h
@@ -139,7 +139,7 @@ theorem createStep_eq_ok {create2 : Bool} {evm : Evm fork Meter} {result : StepR
         (memoryReadBytes paid.memory start.toNat size.toNat).size ≤ maxInitCodeSize fork) ∧
       launchCreate paid value (memoryReadBytes paid.memory start.toNat size.toNat)
         (if create2 then some salt else none) = .ok result := by
-  unfold createStep at h
+  unfold createStep createStepUsing at h
   by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
   · simp [hs, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
   rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at h
@@ -274,7 +274,7 @@ So does the creator once the creation ends. -/
 theorem memoryAligned_launchCreate {evm : Evm fork Meter} {value : U256} {initCode : ByteArray}
     {salt : Option U256} {result : StepResult fork Meter} (hmod : evm.memory.size % 32 = 0)
     (h : launchCreate evm value initCode salt = .ok result) : result.MemoryAligned := by
-  unfold launchCreate at h
+  unfold launchCreate launchCreateUsing at h
   dsimp only at h
   split at h
   · obtain ⟨after, hs, rfl⟩ := Base.map_ok_iff.mp h

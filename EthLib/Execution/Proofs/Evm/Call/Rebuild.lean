@@ -1110,7 +1110,7 @@ private theorem rebuildStep_launchCreate {block : BlockState} {evm : Evm fork Me
     {initCode : ByteArray} {salt : Option U256} {result : StepResult fork Meter}
     (h : launchCreate evm value initCode salt = .ok result) :
     result.Keeps (RebuildStep block) (RebuildChild block) evm := by
-  unfold Evm.launchCreate at h
+  unfold Evm.launchCreate launchCreateUsing at h
   dsimp only at h
   have pre : RebuildStep block evm
       (recordAccountRead { evm with returnData := .empty } evm.message.currentTarget) :=
@@ -1275,7 +1275,7 @@ theorem accountDeployable_of_create_step {evm caller : Evm fork Meter}
                    · cases hm)
             obtain ⟨b, rfl⟩ := hcreate
             obtain ⟨_, _, _, _, _, paid, -, sc, -, -, -, launched⟩ := createStep_eq_ok h
-            unfold Evm.launchCreate at launched
+            unfold Evm.launchCreate launchCreateUsing at launched
             dsimp only at launched
             split at launched
             · obtain ⟨_, _, hc'⟩ := Base.map_ok_iff.mp launched

@@ -335,7 +335,7 @@ theorem launchCreate (rules : FrameStepRules fork R)
     {initCode : ByteArray} {salt : Option U256} {result : StepResult fork Meter}
     (h : launchCreate evm value initCode salt = .ok result) :
     result.Keeps R C evm := by
-  unfold Evm.launchCreate at h
+  unfold Evm.launchCreate launchCreateUsing at h
   dsimp only at h
   have pre : StaticStep evm
       (recordAccountRead { evm with returnData := .empty } evm.message.currentTarget) :=
@@ -794,7 +794,7 @@ private theorem sends_callStep {kind : CallKind} {evm : Evm fork Meter}
 private theorem sends_launchCreate {evm : Evm fork Meter} {value : U256}
     {initCode : ByteArray} {salt : Option U256} {result : StepResult fork Meter}
     (h : launchCreate evm value initCode salt = .ok result) : Sends evm result := by
-  unfold Evm.launchCreate at h
+  unfold Evm.launchCreate launchCreateUsing at h
   dsimp only at h
   split at h
   · obtain ⟨after, -, rfl⟩ := Base.map_ok_iff.mp h

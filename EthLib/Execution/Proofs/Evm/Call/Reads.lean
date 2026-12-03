@@ -288,7 +288,7 @@ theorem state_launchCreate {evm : Evm fork Meter} {value : U256} {initCode : Byt
       fun hn => fails (.inr (.inl hn))
     have hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT :=
       Nat.not_lt.mp fun hd => fails (.inr (.inr hd))
-    unfold launchCreate at h
+    unfold launchCreate launchCreateUsing at h
     dsimp only at h
     rw [ite_eq_right_of_eq_false _ _ (eq_false (by exact fails))] at h
     obtain ⟨address, haddr, h⟩ := Base.bind_ok_iff.mp h

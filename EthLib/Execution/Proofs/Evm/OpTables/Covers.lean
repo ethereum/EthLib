@@ -499,7 +499,7 @@ theorem callStep_covers {kind : CallKind} {evm : Evm fork StateGasMeter}
 theorem createStep_covers {create2 : Bool} {evm : Evm fork StateGasMeter}
     {result : StepResult fork StateGasMeter} (h : createStep create2 evm = .ok result) :
     createBaseCost fork ≤ GasMeter.gasLeft evm.gas := by
-  unfold createStep at h
+  unfold createStep createStepUsing at h
   by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
   · simp [hs, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
   rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at h

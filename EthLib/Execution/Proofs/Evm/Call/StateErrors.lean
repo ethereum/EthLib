@@ -457,7 +457,8 @@ private theorem cls_callStep [LawfulGasMeter Meter] {kind : CallKind} (evm : Evm
 /-- A step of CREATE or CREATE2 is allowed. -/
 private theorem cls_createStep [LawfulGasMeter Meter] {create2 : Bool} (evm : Evm fork Meter) :
     Cls t o v (createStep create2 evm) := by
-  simp only [createStep, popSalt, genericCreate, launchCreate, creationAddress, skipCall]
+  simp only [createStep, createStepUsing, popSalt, genericCreateUsing, launchCreateUsing,
+    creationAddress, skipCall]
   cls
 
 /-- An instruction that may send a message is allowed. -/

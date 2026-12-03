@@ -282,7 +282,7 @@ theorem launchCreate_follows {before evm : Evm fork Meter} {value : U256} {initC
     (paid : Moves takes 0 price before evm) (pos : 1 ≤ takes)
     (h : launchCreate evm value initCode salt = .ok result) :
     result.FollowsTables takes 1 price before := by
-  unfold launchCreate at h
+  unfold launchCreate launchCreateUsing at h
   dsimp only at h
   have pre : Moves takes 0 price before
       (recordAccountRead { evm with returnData := .empty } evm.message.currentTarget) :=
@@ -314,7 +314,7 @@ theorem launchCreate_follows {before evm : Evm fork Meter} {value : U256} {initC
 theorem createStep_follows {create2 : Bool} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : createStep create2 evm = .ok result) :
     result.FollowsTables (if create2 then 4 else 3) 1 (createBaseCost fork) evm := by
-  unfold createStep at h
+  unfold createStep createStepUsing at h
   by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
   · simp [hs, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
   rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at h
@@ -327,7 +327,7 @@ theorem createStep_follows {create2 : Bool} {evm : Evm fork Meter}
     (popSalt_moves h4)).trans (chargeGasAndMemory_moves h5)).weaken
     (t' := if create2 then 4 else 3) (l' := 0) (p' := createBaseCost fork)
     (ht := by split <;> simp_all) (hl := by split <;> simp_all)
-  unfold genericCreate at h
+  unfold genericCreateUsing at h
   split at h
   · cases h
   split at h

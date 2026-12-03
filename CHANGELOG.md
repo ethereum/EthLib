@@ -2094,9 +2094,11 @@ Not yet released.
 - The opcode trace of the debug methods and the lines of EIP-3155 follow `opcode-tracer.yaml` of execution-apis at `32fae20` ([execution-apis#986](https://github.com/ethereum/execution-apis/pull/986)).
   A step that halts its frame exceptionally has a `gasCost` of 0, where it had all the gas left.
   A CREATE or CREATE2 leaves out of its `gasCost` the gas that it passes on to its initcode.
+  This also excludes the initcode gas that an address collision burns.
   A call that starts no message, for its value or its depth, counts in its `gasCost` the gas that it would pass on, without the stipend.
   A byte that is no opcode at the fork is named `opcode 0x<byte> not defined`, and only `0xfe` is `INVALID`.
   In Lean, `mnemonicOf` (`Execution/Rpc/Trace.lean`) takes the byte of the opcode after the fork.
+  Proofs that unfold `launchCreate`, `genericCreate` or `createStep` can also unfold the corresponding `...Using` definition to reach the creation steps.
 
 - In Lean, `accountCode_error` (`Execution/Proofs/Evm/OpTables/FailsState.lean`) is removed.
   It stated that a failed read of the code of an account aborts the run, as `aborts_of_accountCode` did in `Execution/Proofs/Evm/Call/Reads.lean`.

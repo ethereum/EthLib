@@ -412,7 +412,8 @@ private theorem noMiss_callStep [LawfulGasMeter Meter] {kind : CallKind} {evm : 
 /-- A step of CREATE or CREATE2 has no missing code. -/
 private theorem noMiss_createStep [LawfulGasMeter Meter] {create2 : Bool} (evm : Evm fork Meter) :
     NoMiss (createStep create2 evm) := by
-  simp only [createStep, popSalt, genericCreate, launchCreate, creationAddress, skipCall]
+  simp only [createStep, createStepUsing, popSalt, genericCreateUsing, launchCreateUsing,
+    creationAddress, skipCall]
   no_miss
 
 /-- An instruction that may send a message, from a state with every code, has none missing. -/

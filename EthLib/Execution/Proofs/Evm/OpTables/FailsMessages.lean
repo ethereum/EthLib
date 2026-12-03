@@ -114,7 +114,7 @@ theorem launchCreate_fails {before evm : Evm fork Meter} {value : U256} {initCod
     {salt : Option U256} {takes price : Nat} {e : EvmError}
     (paid : Moves takes 0 price before evm)
     (h : launchCreate evm value initCode salt = .error e) : FailsByTables takes 1 before e := by
-  unfold launchCreate at h
+  unfold launchCreate launchCreateUsing at h
   dsimp only at h
   have pre : Moves takes 0 price before
       (recordAccountRead { evm with returnData := .empty } evm.message.currentTarget) :=
@@ -135,7 +135,7 @@ variable [LawfulGasMeter Meter]
 theorem createStep_fails {create2 : Bool} {evm : Evm fork Meter} {e : EvmError}
     (h : createStep create2 evm = .error e) :
     FailsByTables (if create2 then 4 else 3) 1 evm e := by
-  unfold createStep at h
+  unfold createStep createStepUsing at h
   dsimp only at h
   split at h
   · rcases Base.bind_eq_error h with h | ⟨_, h, -⟩
@@ -168,7 +168,7 @@ theorem createStep_fails {create2 : Bool} {evm : Evm fork Meter} {e : EvmError}
     exact .outOfGas
   have m := (m4.trans (chargeGasAndMemory_moves h5)).weaken
     (t' := 3 + if create2 then 1 else 0) (l' := 0) (p' := 0) (ht := by split <;> omega)
-  unfold genericCreate at h
+  unfold genericCreateUsing at h
   split at h
   · cases h
     exact .outOfGas

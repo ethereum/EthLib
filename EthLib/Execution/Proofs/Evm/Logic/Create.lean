@@ -129,9 +129,10 @@ theorem createStep_child (hfork : .berlin ≤ fork) (hglam : fork < .glamsterdam
   cases create2 <;>
   simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero, ge_iff_le,
     List.nil_append, List.cons_append] at haddr hgas ⊢ <;>
-  simp [createStep, hng, popWord, Stack.pop, popSalt, bind, Except.bind, pure, Except.pure,
-    chargeGasAndMemory, chargeGas, GasMeter.charge, Nat.not_lt.mpr hgas, genericCreate, hlim,
-    hstatic, launchCreate, recordAccountRead, hgd, BitVec.not_lt.mpr hbal, hnonce,
+  simp [createStep, createStepUsing, hng, popWord, Stack.pop, popSalt, bind, Except.bind, pure,
+    Except.pure, chargeGasAndMemory, chargeGas, GasMeter.charge, Nat.not_lt.mpr hgas,
+    genericCreateUsing, hlim, hstatic, launchCreateUsing, recordAccountRead, hgd,
+    BitVec.not_lt.mpr hbal, hnonce,
     Nat.not_lt.mpr hdepth, haddr, accessAddress, hfork, keepReads, createNewAccountStateGas,
     chargeStateGas, GasMeter.chargeState, hmg, hdeploy, hinc, Except.mapError, GasMeter.gasLeft,
     GasMeter.drain, GasMeter.reservoir] <;>

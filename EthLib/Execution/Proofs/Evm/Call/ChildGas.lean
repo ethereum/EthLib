@@ -61,7 +61,7 @@ theorem createStep_child_depth {create2 : Bool} {evm caller : Evm fork Meter}
     (h : createStep create2 evm = .ok (.child caller message resume)) :
     message.depth = caller.message.depth + 1 := by
   obtain ⟨_, _, _, _, _, _, -, -, -, -, -, h⟩ := createStep_eq_ok h
-  unfold Evm.launchCreate at h
+  unfold Evm.launchCreate launchCreateUsing at h
   dsimp only at h
   split at h
   · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h; cases hc
@@ -267,7 +267,7 @@ private theorem createStep_child_gas (hfork : .berlin ≤ fork) {create2 : Bool}
     (h : createStep create2 evm = .ok (.child caller message resume)) :
     100 ≤ GasMeter.gasHeld evm.gas ∧
       message.gas ≤ maxMessageCallGas (GasMeter.gasHeld evm.gas - 100) := by
-  unfold createStep at h
+  unfold createStep createStepUsing at h
   by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
   · simp only [hs, and_self, ↓reduceIte] at h
     cases h
@@ -285,12 +285,12 @@ private theorem createStep_child_gas (hfork : .berlin ≤ fork) {create2 : Bool}
     dsimp only [gasSchedule]
     repeat' split
     all_goals decide
-  unfold genericCreate at h
+  unfold genericCreateUsing at h
   split at h
   · cases h
   split at h
   · cases h
-  unfold launchCreate at h
+  unfold launchCreateUsing at h
   dsimp only at h
   have start : Pays (createBaseCost fork) evm
       (recordAccountRead { e5 with returnData := .empty } e5.message.currentTarget) :=

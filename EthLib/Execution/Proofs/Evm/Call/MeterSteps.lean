@@ -920,7 +920,7 @@ theorem launchCreate_keeps (rules : MeterRules Q)
     {value : U256} {initCode : ByteArray} {salt : Option U256} {result : StepResult fork Meter}
     (h : launchCreate evm value initCode salt = .ok result) :
     result.Keeps (fun a b => Q a.gas b.gas) C evm := by
-  unfold launchCreate at h
+  unfold launchCreate launchCreateUsing at h
   dsimp only at h
   split at h
   · obtain ⟨after, hs, rfl⟩ := Base.map_ok_iff.mp h
@@ -950,7 +950,7 @@ theorem createStep_keeps (rules : MeterRules Q)
     {evm : Evm fork Meter} {result : StepResult fork Meter}
     (h : createStep create2 evm = .ok result) :
     result.Keeps (fun a b => Q a.gas b.gas) C evm := by
-  unfold createStep at h
+  unfold createStep createStepUsing at h
   by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
   · simp only [hs, and_self, ↓reduceIte] at h
     cases h
@@ -971,7 +971,7 @@ theorem createStep_keeps (rules : MeterRules Q)
   have m5 : Q evm.gas e5.gas := rules.trans (rules.popWord_keeps h1)
     (rules.trans (rules.popWord_keeps h2) (rules.trans (rules.popWord_keeps h3)
       (rules.trans m4 (rules.chargeGasAndMemory_keeps h5))))
-  unfold genericCreate at h
+  unfold genericCreateUsing at h
   split at h
   · cases h
   split at h

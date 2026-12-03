@@ -2,10 +2,12 @@
 
 import json
 
+import pytest
+
 from ethlib import JsonValue
 from ethlib.cryptography.keccak import keccak256
 from ethlib.cryptography.secp256k1 import address, sign
-from ethlib.execution import transactions
+from ethlib.execution import evm, transactions
 from ethlib.serialization import rlp
 from json_values import as_object, as_str, parse
 from raising import raises
@@ -121,6 +123,68 @@ def test_create_leaves_out_its_gas() -> None:
     assert (create["opName"], create["gasCost"]) == ("CREATE", hex(32_000))
     # The empty initcode returns all the gas it got, so the frame lost only the price.
     assert _gas(stop) == _gas(create) - 32_000
+
+
+@pytest.mark.parametrize(
+    ("op", "code", "gas_limit", "price", "destination"),
+    [
+        # London example from https://github.com/ethereum/EthLib/issues/5340.
+        # Three PUSH1s leave 100,000 gas for CREATE with empty initcode.
+        pytest.param(
+            "CREATE",
+            "600060006000f000",
+            121_009,
+            32_000,
+            (evm.create_address(OTHER, 0), 1, b""),
+            id="create",
+        ),
+        # Four PUSH1s leave 100,000 gas for CREATE2 with one byte of zero-filled memory.
+        # One memory word costs 3 gas to allocate and, by EIP-1014, 6 gas to hash.
+        pytest.param(
+            "CREATE2",
+            "6000600160006000f500",
+            121_012,
+            32_000 + 3 + 6,
+            (evm.create2_address(OTHER, bytes(32), b"\x00"), 0, b"\x00"),
+            id="create2",
+        ),
+    ],
+)
+def test_create_collision_leaves_out_its_gas(
+    op: str, code: str, gas_limit: int, price: int, destination: tuple[bytes, int, bytes]
+) -> None:
+    """A collision reports the creation price and burns the gas forwarded to initcode."""
+    target, nonce, target_code = destination
+    creator_code = bytes.fromhex(code)
+    state = rlp.encode(
+        [
+            [address(KEY), b"", _int(10**18), b"", []],
+            [OTHER, b"", b"", creator_code, []],
+            [target, _int(nonce), b"", target_code, []],
+        ]
+    )
+    tx = _fee_market(1, gas_limit)
+    lines = transactions.trace_eip3155("london", 1, tx, state, ENV)
+    *pushes, create, stop, summary = [as_object(parse(line)) for line in lines]
+    assert (_gas(create), create["opName"], create["gasCost"]) == (100_000, op, hex(price))
+    assert "error" not in create
+    assert all(step["depth"] == 1 for step in [*pushes, create, stop])
+    # EIP-150 leaves one 64th of the gas after the opcode price in the caller.
+    gas_left = (100_000 - price) // 64
+    assert (_gas(stop), stop["opName"], stop["stack"], stop["returnData"]) == (
+        gas_left,
+        "STOP",
+        ["0x0"],
+        "0x",
+    )
+    assert summary["pass"] is True
+    assert summary["gasUsed"] == hex(gas_limit - gas_left)
+    run = transactions.run("london", 1, tx, state, ENV)
+    assert (run.gas_used, run.succeeded) == (gas_limit - gas_left, True)
+    accounts = {account[0]: account for account in run.accounts}
+    assert accounts[OTHER] == (OTHER, 1, 1, creator_code, [])
+    assert accounts[target] == (target, nonce, 0, target_code, [])
+    assert summary["stateRoot"] == "0x" + run.state_root.hex()
 
 
 # A second key, whose account the set-code transaction below authorizes.

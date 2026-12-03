@@ -327,7 +327,7 @@ private theorem resultKept_callStep {kind : CallKind} {evm : Evm fork Meter}
 private theorem resultKept_launchCreate {evm : Evm fork Meter} {value : Base.U256}
     {initCode : ByteArray} {salt : Option Base.U256} {result : StepResult fork Meter}
     (h : launchCreate evm value initCode salt = .ok result) : ResultKept evm result := by
-  simp only [launchCreate] at h
+  simp only [launchCreate, launchCreateUsing] at h
   errkept_msg_tac
 
 omit [GasMeter Meter] in
@@ -356,7 +356,7 @@ private theorem error_chargeGasAndMemory {evm after : Evm fork Meter} {cost : Na
 private theorem resultKept_createStep {create2 : Bool} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : createStep create2 evm = .ok result) :
     ResultKept evm result := by
-  unfold createStep at h
+  unfold createStep createStepUsing at h
   dsimp only at h
   split at h
   · obtain ⟨_, h, -⟩ := Base.bind_ok_iff.mp h
@@ -368,7 +368,7 @@ private theorem resultKept_createStep {create2 : Bool} {evm : Evm fork Meter}
   obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
   have err := (error_chargeGasAndMemory h5).trans ((error_popSalt h4).trans
     ((error_popWord h3).trans ((error_popWord h2).trans (error_popWord h1))))
-  unfold genericCreate at h
+  unfold genericCreateUsing at h
   split at h
   · cases h
   split at h

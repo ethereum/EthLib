@@ -77,7 +77,7 @@ private theorem funded_launchCreate {evm caller : Evm fork Meter} {value : Base.
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : launchCreate evm value initCode salt = .ok (.child caller message resume)) :
     Funded message caller.state := by
-  unfold Evm.launchCreate at h
+  unfold Evm.launchCreate launchCreateUsing at h
   dsimp only at h
   split at h
   · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h
