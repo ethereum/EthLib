@@ -1789,6 +1789,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- From Fusaka to BPO5, `eth_simulateV1` without validation lifts the cap at `2^24` of EIP-7825 on the gas limit of a call.
+  A call that named more gas got `-32602`, and a call without gas got at most `2^24`.
+  A call that names more gas now runs with it, and a call without gas gets the gas that its block has left; this is EthLib's reading, since the notes lift a cap at `2^24` only from Amsterdam.
+  With validation, the cap and the default of at most `2^24` stay, as in a real block.
+  In Lean, `validateTransaction` (`Execution/Transactions/Validity.lean`) skips that cap when `lifted.gasCap` holds, and `defaultCallGas` (`Execution/Rpc/Simulate/Blocks.lean`) caps the default at `2^24` only with validation.
+  `validateTransaction_of_gasCap` (`Execution/Proofs/Transactions/Validity.lean`) shows that before Glamsterdam rules that keep the caps give the check of a real block, and `validateTransaction_gas_le_of_gasCap` that they keep the cap of EIP-7825.
+
 - From Deneb, a remote signer signs a voluntary exit at the Capella fork version (EIP-7044), whatever versions its fork info carries.
   A fork info is from Deneb on when its fork epoch is at least `DENEB_FORK_EPOCH`; before that, an exit keeps the version that its fork info gives at the epoch of the exit.
   Before, a request with the fork of a chain from Deneb on got a root that the chain rejects.

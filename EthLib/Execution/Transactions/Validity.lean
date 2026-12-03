@@ -395,8 +395,9 @@ def checkContents (fork : Fork) : Transaction → Except TransactionError Unit
 
 By default every rule holds, as in a real block.
 
-[EIP-8037][eip-8037] adds the two caps on the gas.
+[EIP-7825][eip-7825] caps the gas limit, and [EIP-8037][eip-8037] adds the two caps on the gas.
 
+[eip-7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
 [eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#transaction-validation -/
 structure LiftedRules where
   /-- Skip the check that the nonce of the transaction is the nonce of its sender. -/
