@@ -184,7 +184,7 @@ private theorem electraStep_queueCompoundingExcess {fork : Fork}
   split at computed
   · split at computed
     · obtain ⟨run, rfl⟩ := queueExcessActiveBalance_steps (liftAccessor_ok.mp computed)
-      -- The balance that leaves the balances waits as a pending deposit.
+      -- The excess that leaves the balance at the index waits as a pending deposit.
       have supply : balanceSum run.result + pendingDepositSum run.result ≤
           balanceSum state + pendingDepositSum state := by
         rw [pendingDepositSum_of_electra electra, pendingDepositSum_of_electra electra,

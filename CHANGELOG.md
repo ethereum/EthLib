@@ -1775,9 +1775,10 @@ Not yet released.
   Otherwise the result is the state before, as `QueueExcessActiveBalanceRun.result_of_not_lt` states.
   `QueueExcessActiveBalanceRun.balances_result`, `QueueExcessActiveBalanceRun.pendingDeposits_result` and `QueueExcessActiveBalanceRun.getElem?_balances_result` read the result.
   `QueueExcessActiveBalanceRun.result_writes` and `queueExcessActiveBalance_writes` state that the queueing changes only the balances and the pending deposits.
-  These are the fields of the write-set `QueueExcessActiveBalanceWrites`, with `QueueExcessActiveBalanceWrites.apply` and the values `QueueExcessActiveBalanceRun.writes`.
+  These fields form the write-set `QueueExcessActiveBalanceWrites`.
+  `QueueExcessActiveBalanceWrites.apply` writes them into a state, and `QueueExcessActiveBalanceRun.writes` gives their values in the result.
   `SwitchToCompoundingValidatorRun` names the record, the state with the new credentials and the state after the queueing of a successful switch to compounding credentials.
-  `switchToCompoundingValidator_steps` gives a run, and `switchToCompoundingValidator_eq_result` takes a given run.
+  `switchToCompoundingValidator_steps` gives a run, and `switchToCompoundingValidator_eq_result` takes a given run and states that the switch succeeds and returns `run.result`.
   70 proofs outside `Consensus/Proofs/Mutators.lean` read the body of one of the two functions, at 84 places, and now cite these theorems.
   The private `queueExcess_registry` in `Consensus/Proofs/DirectSafety/DepartureQueue.lean` is removed, since it restated `queueExcessActiveBalance_validators`.
   No existing statement changes.

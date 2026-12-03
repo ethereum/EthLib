@@ -1136,7 +1136,7 @@ structure SwitchToCompoundingValidatorRun (state : BeaconState preset fork)
         validator.withdrawalCredentials.set 0 COMPOUNDING_WITHDRAWAL_PREFIX[0] } = .ok switched
   /-- The state after the excess balance is queued, which is the result. -/
   queued : BeaconState preset fork
-  /-- The balance above `MIN_ACTIVATION_BALANCE` waits as a pending deposit. -/
+  /-- The queueing of the excess balance, from the state with the new credentials, succeeds. -/
   queuedOk : queueExcessActiveBalance switched electra index = .ok queued
 
 /-- From Electra: the state after a successful switch to compounding credentials. -/

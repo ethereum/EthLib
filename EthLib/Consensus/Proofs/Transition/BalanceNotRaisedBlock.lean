@@ -186,7 +186,7 @@ private theorem down_switchToCompoundingValidator {electra : .pectra ≤ fork}
   refine (down_setValidator run.switchedOk index).trans ?_
   obtain ⟨queue, queued⟩ := queueExcessActiveBalance_steps run.queuedOk
   rw [SwitchToCompoundingValidatorRun.result, queued]
-  -- The queueing lowers the balance at its index to at most that balance, and keeps the others.
+  -- The queueing never raises the balance at its index, and keeps the others.
   intro earlier found
   rw [queue.getElem?_balances_result]
   split
