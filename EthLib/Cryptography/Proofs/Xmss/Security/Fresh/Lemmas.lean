@@ -14,10 +14,11 @@ those proved in their own modules: L5 (`G2_eq_G3`) in `Fresh/Deferral.lean`, rev
 L6a and L6 in `Fresh/Classify.lean`, and L7, L8 and its link lemma `verifierReplays_of_verified`
 in `Fresh/Layers.lean`.
 
-Proved here: L1 (`G0_false_eq_G0_true`); L3 (a)'s `parse_honestInput`; L4 (`implAt_agreeUntilBad`,
-`implAt_preservesInv_bad`, `G1o_le_G2`); the codeword count `codeword_card`, the rate facts
-`codewordRate_ne_zero` and `codewordRate_lt_one`, and `Slice.card_S_le_V`. The other lemmas stated
-here are open.
+Proved here: L0 (`forgeAdvantage_eq_G0`, and `advPrime_isQueryBoundP` from the reused
+`verify_isQueryBoundP`); L1 (`G0_false_eq_G0_true`); L3 (a)'s `parse_honestInput`; L4
+(`implAt_agreeUntilBad`, `implAt_preservesInv_bad`, `G1o_le_G2`); the codeword count
+`codeword_card`, the rate facts `codewordRate_ne_zero` and `codewordRate_lt_one`, and
+`Slice.card_S_le_V`. The other lemmas stated here are open.
 -/
 
 @[expose] public section
@@ -47,16 +48,161 @@ variable (A : Adversary)
 
 /-! ## L0: one handler, verification folded into the adversary -/
 
+/-- The logged signer's run: the signature, and its log entry. -/
+theorem signingOracle_run (sk : SecretKey) (req : SignRequest) :
+    (signingOracle Concrete.scheme sk req).run =
+          (fun σ => (σ, [⟨req, σ⟩])) <$>
+            Concrete.precomputedCappedSign sk req.leafIndex req.message := by
+  rw [signingOracle, QueryImpl.withLogging_apply, WriterT.run_bind', WriterT.liftM_def',
+    WriterT.run_mk, bind_map_left, map_eq_bind_pure_comp]
+  refine bind_congr fun σ => ?_
+  dsimp only
+  simp [WriterT.run_tell]
+
+
+/-- `G0`'s signing step without the repeat check: snapshot, sign under the random oracle, log. -/
+theorem impl0_false_sign_run (sk : SecretKey) (req : SignRequest) (s : G0State) :
+    (impl0 sk false (.inr req)).run s =
+      (simulateQ XmssSecurity.romImpl
+        (Concrete.precomputedCappedSign sk req.leafIndex req.message)).run s.cache >>= fun p =>
+        pure (p.1, ⟨p.2, s.log ++ [⟨req, p.1⟩],
+          if (s.snap req.leafIndex).isSome then s.snap
+          else Function.update s.snap req.leafIndex
+            (some (sliceOf sk.parameter req.leafIndex s.cache))⟩) := by
+  unfold impl0
+  dsimp only
+  rw [StateT.run_mk]
+  simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+
+/-- The existing game's logged run of the adversary, then any continuation on its output, log and
+cache, is `G0`'s single-handler run without the repeat check, then the same continuation. -/
+theorem gameRun_eq (sk : SecretKey) {α β : Type} (oa : OracleComp (OracleWorld + SigningSpec) α) :
+    ∀ (c : QueryCache HashSpec) (l : QueryLog SigningSpec) (sn : LeafIndex → Option Slice)
+      (K : α → QueryLog SigningSpec → QueryCache HashSpec → ProbComp β),
+    ((simulateQ XmssSecurity.romImpl ((simulateQ (forwardOracles +
+        signingOracle Concrete.scheme sk) oa).run)).run c >>= fun z => K z.1.1 (l ++ z.1.2) z.2) =
+      ((simulateQ (impl0 sk false) oa).run ⟨c, l, sn⟩ >>= fun z => K z.1 z.2.log z.2.cache) := by
+  induction oa using OracleComp.inductionOn with
+  | pure a =>
+    intro c l sn K
+    simp only [simulateQ_pure, WriterT.run_pure', StateT.run_pure, pure_bind, List.empty_eq,
+      List.append_nil]
+  | query_bind t k ih =>
+    intro c l sn K
+    rw [simulateQ_bind, simulateQ_spec_query, WriterT.run_bind', simulateQ_bind, StateT.run_bind,
+      bind_assoc, simulateQ_bind, simulateQ_spec_query, StateT.run_bind, bind_assoc]
+    rcases t with t | req
+    · rw [QueryImpl.add_apply_inl]
+      have hl : (forwardOracles t).run = (·, ∅) <$> (liftM (OracleWorld.query t) :
+          OracleComp OracleWorld _) := rfl
+      rw [hl, simulateQ_map, simulateQ_spec_query, StateT.run_map, bind_map_left]
+      simp only [impl0, StateT.run_mk, bind_assoc, pure_bind, simulateQ_map, StateT.run_map,
+        bind_map_left, Prod.map_fst, Prod.map_snd, id_eq, List.empty_eq, List.nil_append]
+      refine bind_congr fun p => ?_
+      exact ih p.1 p.2 l sn K
+    · rw [QueryImpl.add_apply_inr, signingOracle_run, simulateQ_map, StateT.run_map,
+        bind_map_left]
+      rw [impl0_false_sign_run, bind_assoc]
+      refine bind_congr fun p => ?_
+      rw [pure_bind, simulateQ_map, StateT.run_map, bind_map_left]
+      dsimp only
+      refine Eq.trans ?_ (ih p.1 p.2 (l ++ [⟨req, p.1⟩]) _ K)
+      simp only [Prod.map_fst, Prod.map_snd, id_eq, List.append_assoc]
+
+/-- A hash program lifted twice into `A'`'s oracle runs under `G0`'s handler as the random oracle
+runs it on the state's cache. -/
+theorem simulateQ_impl0_liftComp' (sk : SecretKey) (rc : Bool) {α : Type}
+    (oa : OracleComp HashSpec α) (s : G0State) :
+    (simulateQ (impl0 sk rc)
+        (liftComp (liftComp oa OracleWorld) (OracleWorld + SigningSpec))).run s =
+      (fun z => (z.1, { s with cache := z.2 })) <$> (simulateQ randomOracle oa).run s.cache := by
+  induction oa using OracleComp.inductionOn generalizing s with
+  | pure a => simp
+  | query_bind x k ih =>
+    rw [liftComp_bind, liftComp_bind, simulateQ_bind, simulateQ_bind]
+    have hq : simulateQ (impl0 sk rc)
+        ((liftComp (liftM (HashSpec.query x) : OracleComp HashSpec _) OracleWorld).liftComp
+        (OracleWorld + SigningSpec)) = impl0 sk rc (.inl (.inr x)) := by
+      change simulateQ _ (liftM ((OracleWorld + SigningSpec).query (.inl (.inr x)))) = _
+      exact simulateQ_spec_query _ _
+    rw [StateT.run_bind, hq, simulateQ_spec_query, StateT.run_bind, map_bind]
+    simp only [impl0, StateT.run_mk, bind_assoc, pure_bind, ih]
+    rfl
+
+/-- `simulateQ_impl0_liftComp'` for the lift that `advPrime` uses. -/
+theorem simulateQ_impl0_liftM (sk : SecretKey) (rc : Bool) {α : Type}
+    (oa : OracleComp HashSpec α) (s : G0State) :
+    (simulateQ (impl0 sk rc)
+        (liftComp (liftM oa : OracleComp OracleWorld α) (OracleWorld + SigningSpec))).run s =
+      (fun z => (z.1, { s with cache := z.2 })) <$> (simulateQ randomOracle oa).run s.cache := by
+  rw [← liftComp_eq_liftM]
+  exact simulateQ_impl0_liftComp' sk rc oa s
+
+/-- The existing game's run from the empty cache is `G0` without the repeat check. -/
+theorem gameCore_run'_eq_G0 :
+    (simulateQ XmssSecurity.romImpl (gameCore Concrete.scheme A)).run' ∅ = G0 false A := by
+  unfold gameCore G0 Seeded.gameRest
+  rw [simulateQ_bind, StateT.run'_eq, StateT.run_bind, map_bind]
+  refine bind_congr fun x => ?_
+  obtain ⟨⟨pk, sk⟩, c⟩ := x
+  dsimp only
+  rw [simulateQ_bind, StateT.run_bind, map_bind]
+  have hW := gameRun_eq sk (A.main pk) c [] (fun _ => none) fun f w c' =>
+    (fun x => x.1) <$> (simulateQ XmssSecurity.romImpl (do
+      let verified ← Concrete.scheme.verify pk f.leafIndex f.message f.signature
+      pure (decide (SigningTranscript.Valid w ∧ ¬SigningTranscript.Contains w f) &&
+        verified))).run c'
+  simp only [List.nil_append] at hW
+  refine hW.trans ?_
+  unfold advPrime
+  rw [simulateQ_bind, StateT.run_bind, bind_assoc]
+  refine bind_congr fun z => ?_
+  have hv : Concrete.scheme.verify pk z.1.leafIndex z.1.message z.1.signature =
+      (liftM (Concrete.verify (m := OracleComp HashSpec) pk z.1.leafIndex z.1.message
+        z.1.signature) : OracleComp OracleWorld Bool) := rfl
+  rw [hv, simulateQ_bind, StateT.run_bind, lift_hash_romImpl, map_bind]
+  conv_rhs => rw [simulateQ_bind, StateT.run_bind, bind_assoc, simulateQ_impl0_liftM, bind_map_left]
+  refine bind_congr fun y => ?_
+  simp [winOf]
+
+/-- A bound on the hash queries of a world program bounds the adversary-hash queries of its lift
+into `A'`'s oracle. -/
+theorem isQueryBoundP_liftComp_world {α : Type} (oa : OracleComp OracleWorld α) {n : Nat}
+    (h : IsQueryBoundP oa (fun t => IsAdvHash (.inl t)) n) :
+    IsQueryBoundP (liftComp oa (OracleWorld + SigningSpec)) IsAdvHash n := by
+  induction oa using OracleComp.inductionOn generalizing n with
+  | pure a => simp
+  | query_bind t k ih =>
+    rw [isQueryBoundP_query_bind_iff] at h
+    rw [liftComp_bind]
+    rcases t with i | x
+    · change IsQueryBoundP (liftM ((OracleWorld + SigningSpec).query (.inl (.inl i))) >>= fun u =>
+        liftComp (k u) (OracleWorld + SigningSpec)) IsAdvHash n
+      rw [isQueryBoundP_query_bind_iff]
+      exact ⟨h.1, fun u => ih u (h.2 u)⟩
+    · change IsQueryBoundP (liftM ((OracleWorld + SigningSpec).query (.inl (.inr x))) >>= fun u =>
+        liftComp (k u) (OracleWorld + SigningSpec)) IsAdvHash n
+      rw [isQueryBoundP_query_bind_iff]
+      exact ⟨h.1, fun u => ih u (h.2 u)⟩
+
+
 /-- L0: the forgery advantage is the win of `G0` without the repeat check. -/
 theorem forgeAdvantage_eq_G0 :
     forgeAdvantage Concrete.scheme A = Pr{let b ← G0 false A}[b = true] := by
-  sorry
+  rw [forgeAdvantage, gameCore_run'_eq_G0]
 
 /-- L0: `A'` makes at most `q + 172` hash queries. -/
 theorem advPrime_isQueryBoundP (q : Nat)
     (hadv : ∀ pk, IsQueryBoundP (A.main pk) IsAdvHash q) (pk : PublicKey) :
     IsQueryBoundP (advPrime A pk) IsAdvHash (q + 172) := by
-  sorry
+  unfold advPrime
+  refine isQueryBoundP_bind (hadv pk) fun f _ => ?_
+  have hl := isQueryBoundP_liftComp_world _
+    (verify_isQueryBoundP (fun t => IsAdvHash (.inl t)) pk f.leafIndex f.message f.signature)
+  have := isQueryBoundP_bind (m := 0) hl fun v _ =>
+    (by simp : IsQueryBoundP (pure (f, v) : OracleComp (OracleWorld + SigningSpec) _) IsAdvHash 0)
+  rw [Nat.add_zero] at this
+  exact this
 
 /-! ## L1: repeated leaves -/
 
