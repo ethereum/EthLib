@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `EthLib.Consensus.Checkpoint.toNat_epoch_ite` (`Consensus/Proofs/ForkChoice/Handlers.lean`) states that a checkpoint update keeps the larger of the two epochs, as a natural number.
+  The update takes the new checkpoint only at a greater epoch.
+
 - In Lean, `ScoreState` (`Networking/Gossip/Scoring.lean`) keeps the counters of the gossipsub v1.1 score of each peer, and `ScoreState.apply` turns each event that the router names into the counter that the source names.
   `ScoredRouter` runs the router with the standing and order of each peer from its score, and applies the events of each step.
   It tracks the IWANT promises and breaks those past their deadline at a heartbeat.

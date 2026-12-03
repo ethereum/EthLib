@@ -150,38 +150,23 @@ theorem finalized_le_currentJustified {state : BeaconState preset fork}
 theorem updateCheckpoints_ordered {justified finalized : Checkpoint}
     (ordered : store.EpochsOrdered) (le : finalized.epoch ≤ justified.epoch) :
     (store.updateCheckpoints justified finalized).EpochsOrdered := by
-  unfold updateCheckpoints EpochsOrdered
-  obtain ⟨o1, o2⟩ := ordered
-  by_cases j : store.justifiedCheckpoint.epoch < justified.epoch <;>
-    by_cases f : store.finalizedCheckpoint.epoch < finalized.epoch <;>
-    simp only [j, f, ↓reduceIte] <;> refine ⟨?_, o2⟩
-  · exact le
-  · exact UInt64.le_trans o1 (UInt64.le_of_lt j)
-  · exact UInt64.le_trans le (UInt64.not_lt.mp j)
-  · exact o1
+  simp only [updateCheckpoints_eq, EpochsOrdered, UInt64.le_iff_toNat_le,
+    Checkpoint.toNat_epoch_ite] at ordered le ⊢
+  omega
 
 /-- Replacing the unrealized checkpoints by an ordered pair keeps them ordered. -/
 theorem updateUnrealizedCheckpoints_ordered {justified finalized : Checkpoint}
     (ordered : store.EpochsOrdered) (le : finalized.epoch ≤ justified.epoch) :
     (store.updateUnrealizedCheckpoints justified finalized).EpochsOrdered := by
-  unfold updateUnrealizedCheckpoints EpochsOrdered
-  obtain ⟨o1, o2⟩ := ordered
-  by_cases j : store.unrealizedJustifiedCheckpoint.epoch < justified.epoch <;>
-    by_cases f : store.unrealizedFinalizedCheckpoint.epoch < finalized.epoch <;>
-    simp only [j, f, ↓reduceIte] <;> refine ⟨o1, ?_⟩
-  · exact le
-  · exact UInt64.le_trans o2 (UInt64.le_of_lt j)
-  · exact UInt64.le_trans le (UInt64.not_lt.mp j)
-  · exact o2
+  simp only [updateUnrealizedCheckpoints_eq, EpochsOrdered, UInt64.le_iff_toNat_le,
+    Checkpoint.toNat_epoch_ite] at ordered le ⊢
+  omega
 
 /-- Replacing the checkpoints leaves a justified epoch at least that of the given one. -/
 private theorem justified_le_updateCheckpoints (justified finalized : Checkpoint) :
     justified.epoch ≤ (store.updateCheckpoints justified finalized).justifiedCheckpoint.epoch := by
-  rw [updateCheckpoints_eq]
-  dsimp only
-  split
-  · exact UInt64.le_refl _
-  · exact UInt64.not_lt.mp ‹_›
+  simp only [updateCheckpoints_eq, UInt64.le_iff_toNat_le, Checkpoint.toNat_epoch_ite]
+  omega
 
 /-- A store with the checkpoints of an ordered store is ordered. -/
 private theorem EpochsOrdered.of_checkpoints (ordered : store.EpochsOrdered)
@@ -356,11 +341,8 @@ theorem onBlock_ordered_finalized {checks : SignatureChecks}
       apply UInt64.le_trans (b :=
         (boosted.updateCheckpoints state.currentJustifiedCheckpoint
           state.finalizedCheckpoint).finalizedCheckpoint.epoch) ?_ later.2.epoch_le
-      rw [updateCheckpoints_eq]
-      dsimp only
-      split
-      · exact UInt64.le_refl _
-      · exact UInt64.not_lt.mp ‹_›
+      simp only [updateCheckpoints_eq, UInt64.le_iff_toNat_le, Checkpoint.toNat_epoch_ite]
+      omega
     · exact UInt64.le_trans (bounded keptFound) forward.epoch_le
 
 /-- A block keeps the checkpoints ordered, when each state of the store keeps the invariant. -/
@@ -835,11 +817,9 @@ private theorem unrealized_bounds (s : Store preset fork) (j f : Checkpoint) :
     s.unrealizedJustifiedCheckpoint.epoch ≤
         (s.updateUnrealizedCheckpoints j f).unrealizedJustifiedCheckpoint.epoch ∧
       j.epoch ≤ (s.updateUnrealizedCheckpoints j f).unrealizedJustifiedCheckpoint.epoch := by
-  rw [Store.updateUnrealizedCheckpoints_eq]
-  dsimp only
-  split
-  · exact ⟨UInt64.le_of_lt ‹_›, UInt64.le_refl _⟩
-  · exact ⟨UInt64.le_refl _, UInt64.not_lt.mp ‹_›⟩
+  simp only [Store.updateUnrealizedCheckpoints_eq, UInt64.le_iff_toNat_le,
+    Checkpoint.toNat_epoch_ite]
+  omega
 
 /-- A block that the store adds runs the pull-up of its state, on a store with its checkpoints.
 
