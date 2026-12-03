@@ -1,0 +1,839 @@
+module
+
+public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Lemmas
+import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.StatementLemmas
+import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Translate
+import VCVio.OracleComp.QueryTracking.RandomOracle.EagerTable
+import VCVio.OracleComp.Constructions.SampleableType.Measure
+
+/-!
+# Fresh leanXMSS proof: key generation is the eager honest table (L3)
+
+Key generation, run under the lazy random oracle from the empty cache, has the law of one uniform
+table of the honest graph: its output, its log and its cache are the table's root and top
+searches, the honest inputs keygen queries, and `keygenCache`. So `G0'` is `G1`
+(`G0_true_eq_G1`).
+-/
+
+@[expose] public section
+
+open OracleComp OracleSpec ENNReal
+
+namespace XmssSecurity.Fresh
+
+-- The top tree is concrete at the tree height; keep elaboration from unfolding it.
+attribute [local irreducible] Concrete.topTreeNode
+
+/-! ## L3: keygen is the eager honest table -/
+
+/-- The relabelling of keygen's byte inputs to positions. -/
+noncomputable def relabel (κ : Coins) :
+    QueryImpl HashSpec (OracleComp (Pos →ₒ HashOutput)) where
+  toFun x := liftM ((Pos →ₒ HashOutput).query (posOf κ x))
+
+/-- The answers of keygen under a table of answers, through the relabelling. -/
+noncomputable def eagerAnswer (κ : Coins) (T : Pos → HashOutput) : QueryImpl HashSpec Id where
+  toFun x := T (posOf κ x)
+
+/-! ## Fresh keys and visited keys -/
+
+section KeyFacts
+
+variable {ι κ' : Type} {spec : OracleSpec ι} {key : ι → Option κ'}
+
+theorem freshKeyQueries_query_bind_iff {α : Type} {A : Set κ'} {q : ι}
+    {next : spec q → OracleComp spec α} :
+    FreshKeyQueries key A (liftM (spec.query q) >>= next) ↔
+      (∀ c ∈ key q, c ∈ A) ∧ ∀ x, FreshKeyQueries key
+        (match key q with | some c => A \ {c} | none => A) (next x) := Iff.rfl
+
+theorem FreshKeyQueries.of_query_bind_none {α : Type} {A : Set κ'} {q : ι}
+    {next : spec q → OracleComp spec α} (hq : key q = none)
+    (h : FreshKeyQueries key A (liftM (spec.query q) >>= next)) (x : spec q) :
+    FreshKeyQueries key A (next x) := by
+  have h' := (freshKeyQueries_query_bind_iff.1 h).2 x
+  simp only [hq] at h'
+  exact h'
+
+theorem FreshKeyQueries.of_query_bind_some {α : Type} {A : Set κ'} {q : ι} {c : κ'}
+    {next : spec q → OracleComp spec α} (hq : key q = some c)
+    (h : FreshKeyQueries key A (liftM (spec.query q) >>= next)) :
+    c ∈ A ∧ ∀ x, FreshKeyQueries key (A \ {c}) (next x) := by
+  have h' := freshKeyQueries_query_bind_iff.1 h
+  simp only [hq] at h'
+  exact ⟨h'.1 c rfl, h'.2⟩
+
+/-- More available keys keep a program fresh. -/
+theorem FreshKeyQueries.mono_set {α : Type} {A B : Set κ'} {oa : OracleComp spec α}
+    (h : FreshKeyQueries key A oa) (hAB : A ⊆ B) : FreshKeyQueries key B oa := by
+  induction oa using OracleComp.inductionOn generalizing A B with
+  | pure x => exact FreshKeyQueries.pure _ _ x
+  | query_bind t k ih =>
+    rcases hk : key t with _ | c
+    · exact FreshKeyQueries.query_bind hk fun u =>
+        ih u (FreshKeyQueries.of_query_bind_none hk h u) hAB
+    · obtain ⟨hc, hn⟩ := FreshKeyQueries.of_query_bind_some hk h
+      exact FreshKeyQueries.key_bind hk (hAB hc) fun u => ih u (hn u)
+        (Set.sdiff_subset_sdiff_left hAB)
+
+/-- Two programs fresh on disjoint key sets, in sequence, are fresh on the union. -/
+theorem FreshKeyQueries.bind_union {α β : Type} {A₁ A₂ : Set κ'} {oa : OracleComp spec α}
+    {f : α → OracleComp spec β} (h : FreshKeyQueries key A₁ oa)
+    (hf : ∀ x, FreshKeyQueries key A₂ (f x)) (hd : Disjoint A₁ A₂) :
+    FreshKeyQueries key (A₁ ∪ A₂) (oa >>= f) := by
+  induction oa using OracleComp.inductionOn generalizing A₁ with
+  | pure x => simpa using FreshKeyQueries.mono_set (hf x) Set.subset_union_right
+  | query_bind t k ih =>
+    rw [bind_assoc]
+    rcases hk : key t with _ | c
+    · exact FreshKeyQueries.query_bind hk fun u =>
+        ih u (FreshKeyQueries.of_query_bind_none hk h u) hd
+    · obtain ⟨hc, hn⟩ := FreshKeyQueries.of_query_bind_some hk h
+      refine FreshKeyQueries.key_bind hk (Or.inl hc) fun u => ?_
+      have hc₂ : c ∉ A₂ := Set.disjoint_left.1 hd hc
+      rw [Set.union_sdiff_distrib, Set.sdiff_singleton_eq_self hc₂]
+      exact ih u (hn u) (hd.mono_left Set.sdiff_subset)
+
+/-- The program visits every key of `S` when its queries are answered by `ans`. -/
+def Visits {α : Type} (ans : QueryImpl spec Id) (k : ι → κ') (S : Set κ')
+    (oa : OracleComp spec α) : Prop :=
+  ∀ p ∈ S, ∃ e ∈ runLog ans oa, k e.1 = p
+
+namespace Visits
+
+variable {ans : QueryImpl spec Id} {k : ι → κ'}
+
+theorem bind_left {α β : Type} {S : Set κ'} {oa : OracleComp spec α}
+    {f : α → OracleComp spec β} (h : Visits ans k S oa) : Visits ans k S (oa >>= f) := by
+  intro p hp
+  obtain ⟨e, he, rfl⟩ := h p hp
+  exact ⟨e, by rw [runLog_bind]; exact List.mem_append_left _ he, rfl⟩
+
+theorem bind_right {α β : Type} {S : Set κ'} {oa : OracleComp spec α}
+    {f : α → OracleComp spec β} (h : Visits ans k S (f (evalWithAnswerFn ans oa))) :
+    Visits ans k S (oa >>= f) := by
+  intro p hp
+  obtain ⟨e, he, rfl⟩ := h p hp
+  exact ⟨e, by rw [runLog_bind]; exact List.mem_append_right _ he, rfl⟩
+
+theorem union {α : Type} {S T : Set κ'} {oa : OracleComp spec α} (hS : Visits ans k S oa)
+    (hT : Visits ans k T oa) : Visits ans k (S ∪ T) oa := by
+  rintro p (hp | hp)
+  exacts [hS p hp, hT p hp]
+
+theorem empty {α : Type} (oa : OracleComp spec α) : Visits ans k ∅ oa := fun _ hp => hp.elim
+
+end Visits
+
+end KeyFacts
+
+/-! ## The position of a keygen input -/
+
+/-- The position key of an input under coins: the relabelling's selector. -/
+noncomputable abbrev posKey (κ : Coins) (x : HashInput) : Option Pos := some (posOf κ x)
+
+theorem posOf_tweakable_chain (κ : Coins) (c : ChainId) (μ : ChainStep) (p : HashInput) :
+    posOf κ (tweakableHashInput κ.parameter (c.domain μ) p) = .chain c μ := by
+  unfold posOf
+  rw [parse_tweakable]
+  rcases c with ⟨e, i⟩ | ⟨b, i⟩ <;> rfl
+
+theorem posOf_tweakable_off (κ : Coins) (q : OffPos) (hq : ∀ b c, q ≠ .trial b c)
+    (p : HashInput) :
+    posOf κ (tweakableHashInput κ.parameter (Pos.off q).slot p) = .off q := by
+  unfold posOf
+  rw [parse_tweakable]
+  rcases q with e | ⟨level, j⟩ | b | ⟨level, j⟩ | ⟨b, c⟩
+  · rfl
+  · rfl
+  · rfl
+  · rfl
+  · exact (hq b c rfl).elim
+
+/-- A trial counter below the cap survives the randomizer arithmetic. -/
+theorem trial_toNat (base : Randomness) (c : Nat) (hc : c < signingAttemptLimit) :
+    ((base + BitVec.ofNat randomnessBits c) - base).toNat = c := by
+  have hlim : signingAttemptLimit ≤ 2 ^ randomnessBits := by
+    unfold signingAttemptLimit randomnessBits
+    exact Nat.pow_le_pow_right (by norm_num) (by norm_num)
+  rw [BitVec.add_comm, BitVec.add_sub_cancel, BitVec.toNat_ofNat,
+    Nat.mod_eq_of_lt (hc.trans_le hlim)]
+
+theorem posOf_tweakable_trial (κ : Coins) (b : TopIndex) (r : Digest) (c : Nat)
+    (hc : c < signingAttemptLimit) :
+    posOf κ (tweakableHashInput κ.parameter (.topEncoding b)
+      (Concrete.topEncodingPayload r (κ.topBase b + BitVec.ofNat randomnessBits c))) =
+        .off (.trial b ⟨c, hc⟩) := by
+  unfold posOf
+  rw [parse_tweakable]
+  dsimp only
+  split
+  · rename_i h
+    have hρ : h.choose_spec.choose = κ.topBase b + BitVec.ofNat randomnessBits c :=
+      (topEncodingPayload_inj h.choose_spec.choose_spec).2.symm
+    simp only [hρ, trial_toNat _ _ hc, hc, dite_true]
+  · rename_i h
+    exact (h ⟨r, _, rfl⟩).elim
+
+/-! ## Families and single hashes -/
+
+section Sequence
+
+variable {ι κ' : Type} {spec : OracleSpec ι} {key : ι → Option κ'}
+
+theorem iUnion_fin_succ {n : Nat} (S : Fin (n + 1) → Set κ') :
+    (⋃ i, S i) = S 0 ∪ ⋃ i : Fin n, S i.succ := by
+  ext p
+  simp only [Set.mem_iUnion, Set.mem_union, Fin.exists_fin_succ]
+
+/-- A family run in order is fresh on the union of disjoint key sets of its members. -/
+theorem freshKeyQueries_sequenceFin {α : Type} :
+    ∀ {n : Nat} (f : Fin n → OracleComp spec α) (S : Fin n → Set κ'),
+      (∀ i, FreshKeyQueries key (S i) (f i)) → Pairwise (Function.onFun Disjoint S) →
+        FreshKeyQueries key (⋃ i, S i) (EthLib.Cryptography.HashSig.sequenceFin f)
+  | 0, _, _, _, _ => FreshKeyQueries.pure _ _ _
+  | n + 1, f, S, hf, hd => by
+    unfold EthLib.Cryptography.HashSig.sequenceFin
+    rw [iUnion_fin_succ]
+    refine FreshKeyQueries.bind_union (hf 0) (fun _ => FreshKeyQueries.bind_right
+      (freshKeyQueries_sequenceFin (fun i => f i.succ) (fun i => S i.succ) (fun i => hf i.succ)
+        fun i j hij => hd (fun h => hij (Fin.succ_injective _ h)))
+      fun _ => allQueriesSatisfy_pure _ _) ?_
+    exact Set.disjoint_iUnion_right.2 fun i => hd (Fin.succ_ne_zero i).symm
+
+/-- A family run in order visits what its members visit. -/
+theorem visits_sequenceFin {α : Type} (ans : QueryImpl spec Id) (k : ι → κ') :
+    ∀ {n : Nat} (f : Fin n → OracleComp spec α) (S : Fin n → Set κ'),
+      (∀ i, Visits ans k (S i) (f i)) →
+        Visits ans k (⋃ i, S i) (EthLib.Cryptography.HashSig.sequenceFin f)
+  | 0, _, _, _ => fun _ hp => by simp at hp
+  | n + 1, f, S, hf => by
+    unfold EthLib.Cryptography.HashSig.sequenceFin
+    rw [iUnion_fin_succ]
+    exact (hf 0).bind_left.union (Visits.bind_right (Visits.bind_left
+      (visits_sequenceFin ans k (fun i => f i.succ) (fun i => S i.succ) fun i => hf i.succ)))
+
+end Sequence
+
+theorem tweakableHash_query (P : PublicParameter) (d : HashDomain) (p : HashInput) :
+    (Concrete.tweakableHash P d p : OracleComp HashSpec Digest) =
+      liftM (HashSpec.query (tweakableHashInput P d p)) >>= fun u => pure (truncateHash u) := rfl
+
+/-- One hash is fresh on its position. -/
+theorem freshKeyQueries_tweakableHash (κ : Coins) (d : HashDomain) (p : HashInput) {pos : Pos}
+    (h : posOf κ (tweakableHashInput κ.parameter d p) = pos) :
+    FreshKeyQueries (posKey κ) {pos}
+      (Concrete.tweakableHash κ.parameter d p : OracleComp HashSpec Digest) := by
+  rw [tweakableHash_query]
+  exact FreshKeyQueries.key_bind (congrArg some h) rfl fun _ => FreshKeyQueries.pure _ _ _
+
+/-- One hash visits its position. -/
+theorem visits_tweakableHash (κ : Coins) (ans : QueryImpl HashSpec Id) (d : HashDomain)
+    (p : HashInput) {pos : Pos} (h : posOf κ (tweakableHashInput κ.parameter d p) = pos) :
+    Visits ans (posOf κ) {pos}
+      (Concrete.tweakableHash κ.parameter d p : OracleComp HashSpec Digest) := by
+  rintro _ rfl
+  rw [tweakableHash_query, runLog_query_bind]
+  exact ⟨_, List.mem_cons_self, h⟩
+
+/-! ## Chain walks -/
+
+/-- A chain walk unfolds into hashes at its chain's slots, as both layers' walks do. -/
+def WalkEq (P : PublicParameter) (c : ChainId)
+    (W : Nat → Nat → Digest → OracleComp HashSpec Digest) : Prop :=
+  (∀ pos v, W pos 0 v = pure v) ∧ ∀ pos k v, W pos (k + 1) v = W pos k v >>= fun prev =>
+    if h : pos + k < chainLength - 1 then
+      Concrete.tweakableHash P (c.domain ⟨pos + k, h⟩) (Concrete.digestBytes prev)
+    else pure 0
+
+theorem walkEq_bottom (P : PublicParameter) (e : LeafIndex) (i : ChainIndex) :
+    WalkEq P (.inl (e, i)) (Concrete.chainWalk (m := OracleComp HashSpec) P e i) := by
+  refine ⟨fun _ _ => rfl, fun pos k v => ?_⟩
+  rw [Concrete.chainWalk]
+  congr 1
+  funext prev
+  split
+  · rw [Concrete.chainHash_eq]
+    rfl
+  · rfl
+
+theorem walkEq_top (P : PublicParameter) (b : TopIndex) (i : ChainIndex) :
+    WalkEq P (.inr (b, i)) (Concrete.topChainWalk (m := OracleComp HashSpec) P b i) := by
+  refine ⟨fun _ _ => rfl, fun pos k v => ?_⟩
+  rw [Concrete.topChainWalk]
+  congr 1
+  funext prev
+  split
+  · rw [Concrete.topChainHash_eq]
+    rfl
+  · rfl
+
+/-- The first `k` steps of chain `c`. -/
+def chainSet (c : ChainId) (k : Nat) : Set Pos := {p | ∃ μ : ChainStep, μ.val < k ∧ p = .chain c μ}
+
+theorem chainSet_succ (c : ChainId) (k : Nat) (hk : 0 + k < chainLength - 1) :
+    chainSet c (k + 1) = chainSet c k ∪ {.chain c ⟨0 + k, hk⟩} := by
+  ext p
+  simp only [chainSet, Set.mem_union, Set.mem_ofPred_eq, Set.mem_singleton_iff]
+  constructor
+  · rintro ⟨μ, hμ, rfl⟩
+    by_cases h : μ.val < k
+    · exact Or.inl ⟨μ, h, rfl⟩
+    · exact Or.inr (congrArg _ (Fin.ext (by simp only; omega)))
+  · rintro (⟨μ, hμ, rfl⟩ | rfl)
+    · exact ⟨μ, by omega, rfl⟩
+    · exact ⟨_, by simp, rfl⟩
+
+theorem chain_not_mem_chainSet (c : ChainId) (k : Nat) (hk : 0 + k < chainLength - 1) :
+    Disjoint (chainSet c k) {.chain c ⟨0 + k, hk⟩} := by
+  refine Set.disjoint_singleton_right.2 ?_
+  rintro ⟨μ, hμ, h⟩
+  have := congrArg Fin.val (Pos.chain.inj h).2
+  simp only at this
+  omega
+
+theorem freshKeyQueries_walk (κ : Coins) {c : ChainId}
+    {W : Nat → Nat → Digest → OracleComp HashSpec Digest} (hW : WalkEq κ.parameter c W) :
+    ∀ k, k ≤ chainLength - 1 → ∀ v, FreshKeyQueries (posKey κ) (chainSet c k) (W 0 k v)
+  | 0, _, v => by
+    rw [hW.1]
+    exact FreshKeyQueries.pure _ _ _
+  | k + 1, hk, v => by
+    have hlt : 0 + k < chainLength - 1 := by omega
+    rw [hW.2, chainSet_succ c k hlt]
+    refine FreshKeyQueries.bind_union (freshKeyQueries_walk κ hW k (by omega) v) (fun prev => ?_)
+      (chain_not_mem_chainSet c k hlt)
+    rw [dite_eq_left_of_eq_true (eq_true hlt)]
+    exact freshKeyQueries_tweakableHash κ _ _ (posOf_tweakable_chain κ c _ _)
+
+theorem visits_walk (κ : Coins) (ans : QueryImpl HashSpec Id) {c : ChainId}
+    {W : Nat → Nat → Digest → OracleComp HashSpec Digest} (hW : WalkEq κ.parameter c W) :
+    ∀ k, k ≤ chainLength - 1 → ∀ v, Visits ans (posOf κ) (chainSet c k) (W 0 k v)
+  | 0, _, v => fun _ ⟨μ, hμ, _⟩ => (Nat.not_lt_zero _ hμ).elim
+  | k + 1, hk, v => by
+    have hlt : 0 + k < chainLength - 1 := by omega
+    rw [hW.2, chainSet_succ c k hlt]
+    refine (visits_walk κ ans hW k (by omega) v).bind_left.union (Visits.bind_right ?_)
+    rw [dite_eq_left_of_eq_true (eq_true hlt)]
+    exact visits_tweakableHash κ ans _ _ (posOf_tweakable_chain κ c _ _)
+
+/-! ## Merkle trees
+
+Both layers' trees, as one shape: a tree of height `h` at node `j` hashes its two subtrees, and
+the positions below it are the leaf positions of its leaves and the nodes of its subtrees. -/
+
+/-- A Merkle tree of keygen, read through the positions of its inputs. -/
+structure TreeShape (κ : Coins) where
+  N : Nat
+  T : Nat → Fin N → OracleComp HashSpec Digest
+  child : Fin N → Bool → Fin N
+  leafSet : Fin N → Set Pos
+  nodePos : MerkleLevel → Fin N → Pos
+  dom : MerkleLevel → Fin N → HashDomain
+  child_val : ∀ j b, (child j b).val = (2 * j.val + if b then 1 else 0) % N
+  T_succ : ∀ h (hh : h < treeHeight) j, T (h + 1) j = T h (child j false) >>= fun l =>
+    T h (child j true) >>= fun r =>
+      Concrete.tweakableHash κ.parameter (dom ⟨h, hh⟩ j) (Concrete.nodePayload l r)
+  posOf_dom : ∀ l j p, posOf κ (tweakableHashInput κ.parameter (dom l j) p) = nodePos l j
+  leaf_disjoint : Pairwise (Function.onFun Disjoint leafSet)
+  node_not_leaf : ∀ l j e, nodePos l j ∉ leafSet e
+  nodePos_inj : ∀ l j l' j', nodePos l j = nodePos l' j' → l = l' ∧ j = j'
+
+namespace TreeShape
+
+variable {κ : Coins} (t : TreeShape κ)
+
+/-- The positions below node `j` at height `h`. -/
+def Under (h : Nat) (j : Fin t.N) : Set Pos :=
+  {p | (∃ e : Fin t.N, e.val / 2 ^ h = j.val ∧ p ∈ t.leafSet e) ∨
+    ∃ (l : MerkleLevel) (j' : Fin t.N), l.val < h ∧ j'.val / 2 ^ (h - (l.val + 1)) = j.val ∧
+      p = t.nodePos l j'}
+
+theorem div_pow_succ (x a : Nat) : x / 2 ^ (a + 1) = x / 2 ^ a / 2 := by
+  rw [pow_succ, Nat.div_div_eq_div_mul]
+
+theorem child_val_lt {h : Nat} {j : Fin t.N} (hj : 2 ^ (h + 1) * (j.val + 1) ≤ t.N) (b : Bool) :
+    (t.child j b).val = 2 * j.val + (if b then 1 else 0) ∧
+      2 ^ h * ((t.child j b).val + 1) ≤ t.N := by
+  have h2 : 2 ^ (h + 1) * (j.val + 1) = 2 ^ h * (2 * j.val + 2) := by rw [pow_succ]; ring
+  have hpos : 1 ≤ 2 ^ h := Nat.one_le_two_pow
+  have hb : (if b then 1 else 0) ≤ 1 := by split <;> omega
+  have hlt : 2 * j.val + (if b then 1 else 0) < t.N := by nlinarith
+  have hv : (t.child j b).val = 2 * j.val + (if b then 1 else 0) := by
+    rw [t.child_val, Nat.mod_eq_of_lt hlt]
+  refine ⟨hv, ?_⟩
+  rw [hv]
+  calc 2 ^ h * (2 * j.val + (if b then 1 else 0) + 1) ≤ 2 ^ h * (2 * j.val + 2) :=
+        Nat.mul_le_mul_left _ (by omega)
+    _ ≤ t.N := h2 ▸ hj
+
+theorem under_succ {h : Nat} (hh : h < treeHeight) {j : Fin t.N}
+    (hj : 2 ^ (h + 1) * (j.val + 1) ≤ t.N) :
+    t.Under (h + 1) j = t.Under h (t.child j false) ∪
+      (t.Under h (t.child j true) ∪ {t.nodePos ⟨h, hh⟩ j}) := by
+  have h0 := (t.child_val_lt hj false).1
+  have h1 := (t.child_val_lt hj true).1
+  simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at h0 h1
+  ext p
+  simp only [Under, Set.mem_union, Set.mem_ofPred_eq, Set.mem_singleton_iff, h0, h1]
+  constructor
+  · rintro (⟨e, he, hp⟩ | ⟨l, j', hl, hj', rfl⟩)
+    · rw [div_pow_succ] at he
+      have : e.val / 2 ^ h = 2 * j.val ∨ e.val / 2 ^ h = 2 * j.val + 1 := by omega
+      rcases this with h' | h'
+      · exact Or.inl (Or.inl ⟨e, h', hp⟩)
+      · exact Or.inr (Or.inl (Or.inl ⟨e, h', hp⟩))
+    · by_cases hlh : l.val < h
+      · rw [show h + 1 - (l.val + 1) = h - (l.val + 1) + 1 by omega, div_pow_succ] at hj'
+        have : j'.val / 2 ^ (h - (l.val + 1)) = 2 * j.val ∨
+            j'.val / 2 ^ (h - (l.val + 1)) = 2 * j.val + 1 := by omega
+        rcases this with h' | h'
+        · exact Or.inl (Or.inr ⟨l, j', hlh, h', rfl⟩)
+        · exact Or.inr (Or.inl (Or.inr ⟨l, j', hlh, h', rfl⟩))
+      · have hl' : l = ⟨h, hh⟩ := Fin.ext (by simp only; omega)
+        rw [show h + 1 - (l.val + 1) = 0 by omega, pow_zero, Nat.div_one] at hj'
+        subst hl'
+        exact Or.inr (Or.inr (by rw [Fin.ext hj']))
+  · rintro ((⟨e, he, hp⟩ | ⟨l, j', hl, hj', rfl⟩) | ((⟨e, he, hp⟩ | ⟨l, j', hl, hj', rfl⟩) | rfl))
+    · exact Or.inl ⟨e, by rw [div_pow_succ, he]; omega, hp⟩
+    · refine Or.inr ⟨l, j', by omega, ?_, rfl⟩
+      rw [show h + 1 - (l.val + 1) = h - (l.val + 1) + 1 by omega, div_pow_succ, hj']
+      omega
+    · exact Or.inl ⟨e, by rw [div_pow_succ, he]; omega, hp⟩
+    · refine Or.inr ⟨l, j', by omega, ?_, rfl⟩
+      rw [show h + 1 - (l.val + 1) = h - (l.val + 1) + 1 by omega, div_pow_succ, hj']
+      omega
+    · exact Or.inr ⟨⟨h, hh⟩, j, by simp, by simp, rfl⟩
+
+theorem disjoint_under {h : Nat} {j j' : Fin t.N} (hne : j ≠ j') :
+    Disjoint (t.Under h j) (t.Under h j') := by
+  rw [Set.disjoint_left]
+  rintro p (⟨e, he, hp⟩ | ⟨l, i, hl, hi, rfl⟩) (⟨e', he', hp'⟩ | ⟨l', i', hl', hi', hq⟩)
+  · have hee : e ≠ e' := fun h' => hne (Fin.ext (by rw [← he, ← he', h']))
+    exact Set.disjoint_left.1 (t.leaf_disjoint hee) hp hp'
+  · exact t.node_not_leaf _ _ _ (hq ▸ hp)
+  · exact t.node_not_leaf _ _ _ hp'
+  · obtain ⟨rfl, rfl⟩ := t.nodePos_inj _ _ _ _ hq
+    exact hne (Fin.ext (by rw [← hi, ← hi']))
+
+theorem node_not_mem_under {h : Nat} (hh : h < treeHeight) (j : Fin t.N) (j' : Fin t.N) :
+    t.nodePos ⟨h, hh⟩ j ∉ t.Under h j' := by
+  rintro (⟨e, -, hp⟩ | ⟨l, i, hl, -, hq⟩)
+  · exact t.node_not_leaf _ _ _ hp
+  · have := congrArg Fin.val (t.nodePos_inj _ _ _ _ hq).1
+    simp only at this
+    omega
+
+theorem freshKeyQueries_T (hleaf : ∀ j, FreshKeyQueries (posKey κ) (t.leafSet j) (t.T 0 j)) :
+    ∀ h, h ≤ treeHeight → ∀ j : Fin t.N, 2 ^ h * (j.val + 1) ≤ t.N →
+      FreshKeyQueries (posKey κ) (t.Under h j) (t.T h j)
+  | 0, _, j, _ => by
+    refine FreshKeyQueries.mono_set (hleaf j) ?_
+    intro p hp
+    exact Or.inl ⟨j, by simp, hp⟩
+  | h + 1, hh, j, hj => by
+    have hlt : h < treeHeight := by omega
+    rw [t.T_succ h hlt, t.under_succ hlt hj]
+    refine FreshKeyQueries.bind_union (freshKeyQueries_T hleaf h (by omega) _
+      (t.child_val_lt hj false).2) (fun _ => FreshKeyQueries.bind_union
+        (freshKeyQueries_T hleaf h (by omega) _ (t.child_val_lt hj true).2)
+        (fun _ => freshKeyQueries_tweakableHash κ _ _ (t.posOf_dom _ _ _)) ?_) ?_
+    · exact Set.disjoint_singleton_right.2 (t.node_not_mem_under hlt _ _)
+    · refine Set.disjoint_union_right.2 ⟨t.disjoint_under fun he => ?_,
+        Set.disjoint_singleton_right.2 (t.node_not_mem_under hlt _ _)⟩
+      have := congrArg Fin.val he
+      rw [(t.child_val_lt hj false).1, (t.child_val_lt hj true).1] at this
+      simp at this
+
+theorem visits_T (ans : QueryImpl HashSpec Id)
+    (hleaf : ∀ j, Visits ans (posOf κ) (t.leafSet j) (t.T 0 j)) :
+    ∀ h, h ≤ treeHeight → ∀ j : Fin t.N, 2 ^ h * (j.val + 1) ≤ t.N →
+      Visits ans (posOf κ) (t.Under h j) (t.T h j)
+  | 0, _, j, _ => by
+    rintro p (⟨e, he, hp⟩ | ⟨l, i, hl, -, -⟩)
+    · rw [pow_zero, Nat.div_one] at he
+      exact hleaf j p (Fin.ext he ▸ hp)
+    · exact (Nat.not_lt_zero _ hl).elim
+  | h + 1, hh, j, hj => by
+    have hlt : h < treeHeight := by omega
+    rw [t.T_succ h hlt, t.under_succ hlt hj]
+    exact (visits_T ans hleaf h (by omega) _ (t.child_val_lt hj false).2).bind_left.union
+      (Visits.bind_right ((visits_T ans hleaf h (by omega) _
+        (t.child_val_lt hj true).2).bind_left.union
+        (Visits.bind_right (visits_tweakableHash κ ans _ _ (t.posOf_dom _ _ _)))))
+
+end TreeShape
+
+/-! ## The two layers' trees -/
+
+/-- The layer of a position: `0` for the bottom trees, `1` for the top tree, `2` for a trial. -/
+def Pos.layer : Pos → Nat
+  | .chain (.inl _) _ => 0
+  | .chain (.inr _) _ => 1
+  | .off (.leaf _) => 0
+  | .off (.node _ _) => 0
+  | .off (.topLeaf _) => 1
+  | .off (.topNode _ _) => 1
+  | .off (.trial _ _) => 2
+
+/-- The one-time key that owns a position of a leaf: its chain steps and its leaf. -/
+def Pos.owner : Pos → Option (LeafIndex ⊕ TopIndex)
+  | .chain (.inl (e, _)) _ => some (.inl e)
+  | .chain (.inr (b, _)) _ => some (.inr b)
+  | .off (.leaf e) => some (.inl e)
+  | .off (.topLeaf b) => some (.inr b)
+  | _ => none
+
+/-- The positions of one-time key `o`: its chain steps and its leaf. -/
+def leafSetOf (o : LeafIndex ⊕ TopIndex) : Set Pos :=
+  (⋃ i, chainSet (Sum.elim (fun e => .inl (e, i)) (fun b => .inr (b, i)) o) (chainLength - 1)) ∪
+    {Sum.elim (fun e => .off (.leaf e)) (fun b => .off (.topLeaf b)) o}
+
+theorem owner_of_mem_leafSetOf {o : LeafIndex ⊕ TopIndex} {p : Pos} (hp : p ∈ leafSetOf o) :
+    p.owner = some o := by
+  rcases hp with hp | rfl
+  · obtain ⟨i, μ, -, rfl⟩ := Set.mem_iUnion.1 hp
+    rcases o with e | b <;> rfl
+  · rcases o with e | b <;> rfl
+
+theorem leafSetOf_disjoint : Pairwise (Function.onFun Disjoint leafSetOf) := fun _ _ hne =>
+  Set.disjoint_left.2 fun _ hp hp' =>
+    hne (Option.some.inj ((owner_of_mem_leafSetOf hp).symm.trans (owner_of_mem_leafSetOf hp')))
+
+theorem layer_of_mem_leafSetOf {o : LeafIndex ⊕ TopIndex} {p : Pos} (hp : p ∈ leafSetOf o) :
+    p.layer = Sum.elim (fun _ => 0) (fun _ => 1) o := by
+  rcases hp with hp | rfl
+  · obtain ⟨i, μ, -, rfl⟩ := Set.mem_iUnion.1 hp
+    rcases o with e | b <;> rfl
+  · rcases o with e | b <;> rfl
+
+/-- A one-time key's leaf is fresh on its chain steps and its leaf. -/
+theorem freshKeyQueries_leaf (κ : Coins) (o : LeafIndex ⊕ TopIndex)
+    (W : ChainIndex → Nat → Nat → Digest → OracleComp HashSpec Digest)
+    (hW : ∀ i, WalkEq κ.parameter (Sum.elim (fun e => .inl (e, i)) (fun b => .inr (b, i)) o)
+      (W i))
+    (start : ChainIndex → Digest) (d : HashDomain)
+    (hd : ∀ p, posOf κ (tweakableHashInput κ.parameter d p) =
+      Sum.elim (fun e => .off (.leaf e)) (fun b => .off (.topLeaf b)) o) :
+    FreshKeyQueries (posKey κ) (leafSetOf o)
+      (EthLib.Cryptography.HashSig.sequenceFin (fun i => W i 0 (chainLength - 1) (start i)) >>=
+        fun ends => Concrete.tweakableHash κ.parameter d (Concrete.leafPayload ends)) := by
+  refine FreshKeyQueries.bind_union (freshKeyQueries_sequenceFin _ _
+    (fun i => freshKeyQueries_walk κ (hW i) _ le_rfl _) ?_)
+    (fun _ => freshKeyQueries_tweakableHash κ _ _ (hd _)) ?_
+  · intro i i' hne
+    refine Set.disjoint_left.2 ?_
+    rintro _ ⟨μ, -, rfl⟩ ⟨μ', -, h⟩
+    rcases o with e | b <;>
+    · have := (Pos.chain.inj h).1
+      simp only [Sum.elim_inl, Sum.elim_inr, Sum.inl.injEq, Sum.inr.injEq, Prod.mk.injEq] at this
+      exact hne this.2
+  · refine Set.disjoint_singleton_right.2 fun hp => ?_
+    obtain ⟨i, μ, -, h⟩ := Set.mem_iUnion.1 hp
+    rcases o with e | b <;> cases h
+
+/-- A one-time key's leaf visits its chain steps and its leaf. -/
+theorem visits_leaf (κ : Coins) (ans : QueryImpl HashSpec Id) (o : LeafIndex ⊕ TopIndex)
+    (W : ChainIndex → Nat → Nat → Digest → OracleComp HashSpec Digest)
+    (hW : ∀ i, WalkEq κ.parameter (Sum.elim (fun e => .inl (e, i)) (fun b => .inr (b, i)) o)
+      (W i))
+    (start : ChainIndex → Digest) (d : HashDomain)
+    (hd : ∀ p, posOf κ (tweakableHashInput κ.parameter d p) =
+      Sum.elim (fun e => .off (.leaf e)) (fun b => .off (.topLeaf b)) o) :
+    Visits ans (posOf κ) (leafSetOf o)
+      (EthLib.Cryptography.HashSig.sequenceFin (fun i => W i 0 (chainLength - 1) (start i)) >>=
+        fun ends => Concrete.tweakableHash κ.parameter d (Concrete.leafPayload ends)) :=
+  (visits_sequenceFin ans _ _ _ fun i => visits_walk κ ans (hW i) _ le_rfl _).bind_left.union
+    (Visits.bind_right (visits_tweakableHash κ ans _ _ (hd _)))
+
+/-- The bottom trees of keygen. -/
+noncomputable def bottomShape (κ : Coins) : TreeShape κ where
+  N := lifetime
+  T h j := Concrete.treeNode κ.parameter κ.secret h j
+  child := Concrete.childNode
+  leafSet e := leafSetOf (.inl e)
+  nodePos l j := .off (.node l j)
+  dom l j := .merkle l j
+  child_val _ _ := rfl
+  T_succ h hh j := by
+    rw [Concrete.treeNode_succ_eq]
+    simp only [hh, ↓reduceDIte, Concrete.nodeHash_eq]
+  posOf_dom l j p := posOf_tweakable_off κ (.node l j) (by simp) p
+  leaf_disjoint _ _ hne := leafSetOf_disjoint fun h => hne (Sum.inl.inj h)
+  node_not_leaf l j e h := by cases owner_of_mem_leafSetOf h
+  nodePos_inj l j l' j' h := by simpa using h
+
+/-- The top tree of keygen. -/
+noncomputable def topShape (κ : Coins) : TreeShape κ where
+  N := topLifetime
+  T h j := Concrete.topTreeNode κ.parameter κ.topSecret h j
+  child := Concrete.topChildNode
+  leafSet b := leafSetOf (.inr b)
+  nodePos l j := .off (.topNode l j)
+  dom l j := .topMerkle l j
+  child_val _ _ := rfl
+  T_succ h hh j := by
+    rw [Concrete.topTreeNode_succ_eq]
+    simp only [hh, ↓reduceDIte, Concrete.topNodeHash_eq]
+  posOf_dom l j p := posOf_tweakable_off κ (.topNode l j) (by simp) p
+  leaf_disjoint _ _ hne := leafSetOf_disjoint fun h => hne (Sum.inr.inj h)
+  node_not_leaf l j e h := by cases owner_of_mem_leafSetOf h
+  nodePos_inj l j l' j' h := by simpa using h
+
+theorem freshKeyQueries_bottomLeaf (κ : Coins) (e : LeafIndex) :
+    FreshKeyQueries (posKey κ) ((bottomShape κ).leafSet e) ((bottomShape κ).T 0 e) := by
+  change FreshKeyQueries _ _ (Concrete.treeNode κ.parameter κ.secret 0 e)
+  rw [Concrete.treeNode_zero_eq, Concrete.leafAt, Concrete.oneTimePublicKey]
+  simp only [Concrete.leafHash_eq]
+  exact freshKeyQueries_leaf κ (.inl e) _ (fun i => walkEq_bottom _ e i) _ _
+    (fun p => posOf_tweakable_off κ (.leaf e) (by simp) p)
+
+theorem freshKeyQueries_topLeaf (κ : Coins) (b : TopIndex) :
+    FreshKeyQueries (posKey κ) ((topShape κ).leafSet b) ((topShape κ).T 0 b) := by
+  change FreshKeyQueries _ _ (Concrete.topTreeNode κ.parameter κ.topSecret 0 b)
+  rw [Concrete.topTreeNode_zero_eq, Concrete.topLeafAt, Concrete.topOneTimePublicKey]
+  simp only [Concrete.topLeafHash_eq]
+  exact freshKeyQueries_leaf κ (.inr b) _ (fun i => walkEq_top _ b i) _ _
+    (fun p => posOf_tweakable_off κ (.topLeaf b) (by simp) p)
+
+theorem layer_of_mem_under {κ : Coins} (t : TreeShape κ) (n : Nat)
+    (hleaf : ∀ e, ∀ p ∈ t.leafSet e, p.layer = n) (hnode : ∀ l j, (t.nodePos l j).layer = n)
+    {h : Nat} {j : Fin t.N} {p : Pos} (hp : p ∈ t.Under h j) : p.layer = n := by
+  rcases hp with ⟨e, -, hp⟩ | ⟨l, j', -, -, rfl⟩
+  exacts [hleaf e p hp, hnode l j']
+
+theorem bottom_layer {κ : Coins} {h : Nat} {j : Fin (bottomShape κ).N} {p : Pos}
+    (hp : p ∈ (bottomShape κ).Under h j) : p.layer = 0 :=
+  layer_of_mem_under _ 0 (fun _ _ hq => layer_of_mem_leafSetOf hq) (fun _ _ => rfl) hp
+
+theorem top_layer {κ : Coins} {h : Nat} {j : Fin (topShape κ).N} {p : Pos}
+    (hp : p ∈ (topShape κ).Under h j) : p.layer = 1 :=
+  layer_of_mem_under _ 1 (fun _ _ hq => layer_of_mem_leafSetOf hq) (fun _ _ => rfl) hp
+
+/-! ## Top searches -/
+
+/-- The trials of top search `b` from trial `t` on. -/
+def trialSet (b : TopIndex) (t : Nat) : Set Pos :=
+  {p | ∃ c : Fin signingAttemptLimit, t ≤ c.val ∧ p = .off (.trial b c)}
+
+theorem trialSet_succ (b : TopIndex) (t : Nat) (ht : t < signingAttemptLimit) :
+    trialSet b t = {.off (.trial b ⟨t, ht⟩)} ∪ trialSet b (t + 1) := by
+  ext p
+  simp only [trialSet, Set.mem_union, Set.mem_ofPred_eq, Set.mem_singleton_iff]
+  constructor
+  · rintro ⟨c, hc, rfl⟩
+    by_cases h : c.val = t
+    · obtain rfl : c = ⟨t, ht⟩ := Fin.ext h
+      exact Or.inl rfl
+    · exact Or.inr ⟨c, by omega, rfl⟩
+  · rintro (rfl | ⟨c, hc, rfl⟩)
+    · exact ⟨_, le_rfl, rfl⟩
+    · exact ⟨c, by omega, rfl⟩
+
+theorem topSignFrom_succ_eq (P : PublicParameter) (b : TopIndex) (root : Digest)
+    (base : Randomness) (fuel t : Nat) :
+    (Concrete.topSignFrom P b root base (fuel + 1) t : OracleComp HashSpec _) =
+      Concrete.tweakableHash P (.topEncoding b)
+          (Concrete.topEncodingPayload root (base + BitVec.ofNat randomnessBits t)) >>=
+        fun digest => match TargetSum.decodeDigest digest with
+          | some encoding => pure (some (base + BitVec.ofNat randomnessBits t, encoding))
+          | none => Concrete.topSignFrom P b root base fuel (t + 1) := by
+  rw [Concrete.topSignFrom, Concrete.topEncodingHash_eq]
+  rfl
+
+/-- A top search from trial `t` is fresh on the trials from `t` on. -/
+theorem freshKeyQueries_topSignFrom (κ : Coins) (b : TopIndex) (root : Digest) :
+    ∀ fuel t, t + fuel ≤ signingAttemptLimit →
+      FreshKeyQueries (posKey κ) (trialSet b t)
+        (Concrete.topSignFrom κ.parameter b root (κ.topBase b) fuel t :
+          OracleComp HashSpec (Option (Randomness × Encoding)))
+  | 0, t, _ => FreshKeyQueries.pure _ _ _
+  | fuel + 1, t, ht => by
+    have htl : t < signingAttemptLimit := by omega
+    rw [topSignFrom_succ_eq, trialSet_succ b t htl]
+    refine FreshKeyQueries.bind_union
+      (freshKeyQueries_tweakableHash κ _ _ (posOf_tweakable_trial κ b root t htl))
+      (fun digest => ?_) ?_
+    · split
+      · exact FreshKeyQueries.pure _ _ _
+      · exact freshKeyQueries_topSignFrom κ b root fuel (t + 1) (by omega)
+    · refine Set.disjoint_singleton_left.2 ?_
+      rintro ⟨c, hc, h⟩
+      have := congrArg Fin.val (OffPos.trial.inj (Pos.off.inj h)).2
+      simp only at this
+      omega
+
+/-! ## Keygen is fresh on positions -/
+
+theorem keygenProgram_eq (κ : Coins) :
+    keygenProgram κ = (EthLib.Cryptography.HashSig.sequenceFin (fun b : TopIndex =>
+        (bottomShape κ).T treeHeight (Concrete.bottomRootNode b) >>= fun root =>
+          Concrete.topSignFrom κ.parameter b root (κ.topBase b) signingAttemptLimit 0) >>=
+      fun ts => (topShape κ).T treeHeight Concrete.rootNode >>= fun root => pure (root, ts)) := by
+  simp only [keygenProgram, Concrete.honestKeygen, pure_bind]
+  rfl
+
+theorem bottomRoot_bound (b : TopIndex) :
+    2 ^ treeHeight * ((Concrete.bottomRootNode b).val + 1) ≤ lifetime := by
+  have hb := b.isLt
+  change 2 ^ treeHeight * (b.val + 1) ≤ 2 ^ (2 * treeHeight)
+  rw [show 2 * treeHeight = treeHeight + treeHeight by omega, pow_add]
+  exact Nat.mul_le_mul_left _ hb
+
+/-- Keygen queries each position at most once. -/
+theorem keygen_fresh (κ : Coins) : FreshKeyQueries (posKey κ) Set.univ (keygenProgram κ) := by
+  rw [keygenProgram_eq]
+  have hroot : 2 ^ treeHeight * ((Concrete.rootNode : Fin (topShape κ).N).val + 1) ≤
+      (topShape κ).N := le_of_eq (by simp [topShape, Concrete.rootNode, topLifetime])
+  have htop := (topShape κ).freshKeyQueries_T (freshKeyQueries_topLeaf κ) _ le_rfl _ hroot
+  have hkey (b : TopIndex) := FreshKeyQueries.bind_union ((bottomShape κ).freshKeyQueries_T
+    (freshKeyQueries_bottomLeaf κ) _ le_rfl _ (bottomRoot_bound b))
+    (fun root => freshKeyQueries_topSignFrom κ b root signingAttemptLimit 0 (by omega))
+  refine FreshKeyQueries.mono_set (FreshKeyQueries.bind_union
+    (freshKeyQueries_sequenceFin _ _ (fun b => hkey b ?_) ?_)
+    (fun _ => FreshKeyQueries.bind_right htop fun _ => allQueriesSatisfy_pure _ _) ?_)
+    (Set.subset_univ _)
+  · refine Set.disjoint_left.2 fun p hp hq => ?_
+    obtain ⟨c, -, hc⟩ := hq
+    have := bottom_layer hp
+    rw [hc] at this
+    cases this
+  · intro b b' hne
+    refine Set.disjoint_union_left.2 ⟨Set.disjoint_union_right.2 ⟨(bottomShape κ).disjoint_under
+        fun h => hne (Fin.ext (by have := congrArg Fin.val h; exact this)),
+        Set.disjoint_left.2 fun p hp hq => ?_⟩,
+      Set.disjoint_union_right.2 ⟨Set.disjoint_left.2 fun p hq hp => ?_,
+        Set.disjoint_left.2 fun p hq hq' => ?_⟩⟩
+    · obtain ⟨c, -, hc⟩ := hq
+      have := bottom_layer hp
+      rw [hc] at this
+      cases this
+    · obtain ⟨c, -, hc⟩ := hq
+      have := bottom_layer hp
+      rw [hc] at this
+      cases this
+    · obtain ⟨c, -, hc⟩ := hq
+      obtain ⟨c', -, hc'⟩ := hq'
+      rw [hc] at hc'
+      exact hne (OffPos.trial.inj (Pos.off.inj hc')).1
+  · refine Set.disjoint_left.2 fun p hp hq => ?_
+    have h1 := top_layer hq
+    obtain ⟨b, hb⟩ := Set.mem_iUnion.1 hp
+    rcases hb with hb | ⟨c, -, rfl⟩
+    · rw [bottom_layer hb] at h1
+      cases h1
+    · cases h1
+
+/-- Logging keeps a program fresh. -/
+theorem freshKeyQueries_withQueryLog {κ' : Type} [DecidableEq κ'] {key : HashInput → Option κ'}
+    {A : Set κ'} {α : Type} {oa : OracleComp HashSpec α} (h : FreshKeyQueries key A oa) :
+    FreshKeyQueries key A oa.withQueryLog := by
+  rw [freshKeyQueries_iff_isQueryBoundP] at h ⊢
+  exact ⟨fun c hc => (isQueryBoundP_withQueryLog_iff _ _ _).2 (h.1 c hc),
+    (allQueriesSatisfy_withQueryLog_iff _ _).2 h.2⟩
+
+/-- Fresh positions make fresh inputs. -/
+theorem freshKeyQueries_some_of_posKey (κ : Coins) {α : Type} :
+    ∀ {A : Set Pos} {oa : OracleComp HashSpec α}, FreshKeyQueries (posKey κ) A oa →
+      FreshKeyQueries some (posOf κ ⁻¹' A) oa := by
+  intro A oa h
+  induction oa using OracleComp.inductionOn generalizing A with
+  | pure x => exact FreshKeyQueries.pure _ _ x
+  | query_bind x k ih =>
+    obtain ⟨hc, hn⟩ := FreshKeyQueries.of_query_bind_some (key := posKey κ) rfl h
+    refine FreshKeyQueries.key_bind rfl hc fun u => FreshKeyQueries.mono_set (ih u (hn u)) ?_
+    rintro y ⟨hy, hne⟩
+    exact ⟨hy, fun h' => hne (by rw [Set.mem_singleton_iff.1 h']; rfl)⟩
+
+/-- The relabelling turns fresh positions into fresh position queries. -/
+theorem freshKeyQueries_simulateQ_relabel (κ : Coins) {α : Type} :
+    ∀ {A : Set Pos} {oa : OracleComp HashSpec α}, FreshKeyQueries (posKey κ) A oa →
+      FreshKeyQueries some A (simulateQ (relabel κ) oa) := by
+  intro A oa h
+  induction oa using OracleComp.inductionOn generalizing A with
+  | pure x => simpa using FreshKeyQueries.pure some A x
+  | query_bind x k ih =>
+    obtain ⟨hc, hn⟩ := FreshKeyQueries.of_query_bind_some (key := posKey κ) rfl h
+    rw [simulateQ_query_bind]
+    exact FreshKeyQueries.key_bind rfl hc fun u => ih u (hn u)
+
+/-- L3 (a): the honest input of a position lies in its slot. -/
+theorem parse_honestInput (g : Table) (pos : Pos) :
+    (parse (readParameter (M := Id) g) (honestInput (M := Id) g pos)).map Prod.fst =
+      some pos.slot := by
+  obtain ⟨p, hp⟩ := honestInput_slot g pos
+  have : (honestInput (M := Id) g pos) = Id.run (honestInput (M := Id) g pos) := rfl
+  rw [this, hp]
+  show (parse (g (.inr .parameter)) _).map Prod.fst = _
+  rw [parse_tweakable]
+  rfl
+
+/-- L3 (a): the trial inputs of one top search are distinct. -/
+theorem trialInput_injective (g : Table) (b : TopIndex) :
+    Function.Injective fun c : Fin signingAttemptLimit =>
+      honestInput (M := Id) g (.off (.trial b c)) := by
+  intro i j h
+  change tweakableHashInput _ _ (Concrete.topEncodingPayload _
+      (g (.inr (.topBase b)) + BitVec.ofNat randomnessBits i.val)) =
+    tweakableHashInput _ _ (Concrete.topEncodingPayload _
+      (g (.inr (.topBase b)) + BitVec.ofNat randomnessBits j.val)) at h
+  have hρ := (topEncodingPayload_inj (tweakableHashInput_inj h).2).2
+  exact Fin.ext (by rw [← trial_toNat (g (.inr (.topBase b))) i.val i.isLt,
+    ← trial_toNat (g (.inr (.topBase b))) j.val j.isLt, hρ])
+
+/-- L3 (b): logged keygen queries each byte input at most once. -/
+theorem keygen_freshKeyQueries (κ : Coins) :
+    FreshKeyQueries some Set.univ (keygenProgram κ).withQueryLog :=
+  freshKeyQueries_withQueryLog (freshKeyQueries_some_of_posKey κ (keygen_fresh κ))
+
+/-- L3 (c): the relabelled keygen queries each position at most once. -/
+theorem relabel_freshKeyQueries (κ : Coins) :
+    FreshKeyQueries some Set.univ (simulateQ (relabel κ) (keygenProgram κ).withQueryLog) :=
+  freshKeyQueries_simulateQ_relabel κ (freshKeyQueries_withQueryLog (keygen_fresh κ))
+
+/-- L3 (c): on fresh keys the relabelling keeps the law of keygen's output and log. -/
+theorem keygen_run_eq_relabel (κ : Coins) :
+    ∀ y, Pr{let u ← (simulateQ randomOracle (keygenProgram κ).withQueryLog).run' ∅}[u = y] =
+      Pr{let u ← (simulateQ randomOracle
+        (simulateQ (relabel κ) (keygenProgram κ).withQueryLog)).run' ∅}[u = y] := by
+  sorry
+
+/-- L3 (d): the relabelled run from the empty cache reads one eager table of answers. -/
+theorem relabel_run_eq_eager (κ : Coins) :
+    ∀ y, Pr{let u ← (simulateQ randomOracle
+        (simulateQ (relabel κ) (keygenProgram κ).withQueryLog)).run' ∅}[u = y] =
+      Pr{let u ← $ᵗ (Pos → HashOutput) >>= fun T =>
+        pure (evalWithAnswerFn (eagerAnswer κ T) (keygenProgram κ).withQueryLog)}[u = y] := by
+  sorry
+
+/-- L3 (e): the replayed keygen log of a table is its keygen cache. -/
+theorem hashCacheOfLog_eq_keygenCache (g : Table) :
+    hashCacheOfLog (runLog (eagerAnswer g.coins g.answers) (keygenProgram g.coins)) =
+      keygenCache g := by
+  sorry
+
+/-- L3 (e): keygen's output under a table is the table's root and top searches. -/
+theorem keygen_output_eq (g : Table) :
+    evalWithAnswerFn (eagerAnswer g.coins g.answers) (keygenProgram g.coins) =
+      ((publicKeyOfRest g.rest).root, fun b => Id.run (topSigned (M := Id) g b)) := by
+  sorry
+
+/-- L3 (f): a table is its coins and its answers. -/
+theorem coins_answers_bijective : Function.Bijective fun g : Table => (g.coins, g.answers) := by
+  sorry
+
+/-- L3: the logged keygen run from the empty cache is the eager honest table. -/
+theorem keygen_eq_eager (κ : Coins) :
+    ∀ y, Pr{let u ← (simulateQ randomOracle (keygenProgram κ).withQueryLog).run ∅}[u = y] =
+      Pr{let u ← $ᵗ (Pos → HashOutput) >>= fun T =>
+        pure ((evalWithAnswerFn (eagerAnswer κ T) (keygenProgram κ),
+            runLog (eagerAnswer κ T) (keygenProgram κ)),
+          hashCacheOfLog (runLog (eagerAnswer κ T) (keygenProgram κ)))}[u = y] := by
+  sorry
+
+variable (A : Adversary) in
+/-- L3, game form: `G0'` is `G1`. -/
+theorem G0_true_eq_G1 : Pr{let b ← G0 true A}[b = true] = Pr{let b ← G1 A}[b = true] := by
+  sorry
+
+end XmssSecurity.Fresh

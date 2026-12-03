@@ -16,11 +16,12 @@ import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Translate
 The lemmas of the blueprint's main line, stated against the games of this directory, other than
 those proved in their own modules: L5 (`G2_eq_G3`) in `Fresh/Deferral.lean`, reveal consistency,
 L6a and L6 in `Fresh/Classify.lean`, L7, L8 and its link lemma `verifierReplays_of_verified` in
-`Fresh/Layers.lean`, and L10 (`prEvent_bad_le`, with L5's table split `evalDist_table_eq_join`)
-and L11 (`prEvent_hit_le`) in `Fresh/Pricing.lean`.
+`Fresh/Layers.lean`, L10 (`prEvent_bad_le`, with L5's table split `evalDist_table_eq_join`)
+and L11 (`prEvent_hit_le`) in `Fresh/Pricing.lean`, and L3 (`G0_true_eq_G1`) in
+`Fresh/Keygen.lean`.
 
 Proved here: L0 (`forgeAdvantage_eq_G0`, and `advPrime_isQueryBoundP` from the verifier's bound
-`verify_isQueryBoundP`); L1 (`G0_false_eq_G0_true`); L3 (a)'s `parse_honestInput`; L4a
+`verify_isQueryBoundP`); L1 (`G0_false_eq_G0_true`); L4a
 (`G1_eq_G1o`); L4 (`implAt_agreeUntilBad`, `implAt_preservesInv_bad`, `G1o_le_G2`); the codeword
 count `codeword_card`, the rate facts `codewordRate_ne_zero` and `codewordRate_lt_one`, and
 `Slice.card_S_le_V`. The other lemmas stated here are open.
@@ -328,88 +329,6 @@ theorem G0_false_eq_G0_true :
   obtain ⟨⟨pk, sk⟩, c⟩ := x
   simp only [prEvent_norm]
   exact le_antisymm (G0_win_le A sk pk c false true) (G0_win_le A sk pk c true false)
-
-/-! ## L3: keygen is the eager honest table -/
-
-/-- The relabelling of keygen's byte inputs to positions. -/
-noncomputable def relabel (κ : Coins) :
-    QueryImpl HashSpec (OracleComp (Pos →ₒ HashOutput)) where
-  toFun x := liftM ((Pos →ₒ HashOutput).query (posOf κ x))
-
-/-- The answers of keygen under a table of answers, through the relabelling. -/
-noncomputable def eagerAnswer (κ : Coins) (T : Pos → HashOutput) : QueryImpl HashSpec Id where
-  toFun x := T (posOf κ x)
-
-/-- L3 (a): the honest input of a position lies in its slot. -/
-theorem parse_honestInput (g : Table) (pos : Pos) :
-    (parse (readParameter (M := Id) g) (honestInput (M := Id) g pos)).map Prod.fst =
-      some pos.slot := by
-  obtain ⟨p, hp⟩ := honestInput_slot g pos
-  have : (honestInput (M := Id) g pos) = Id.run (honestInput (M := Id) g pos) := rfl
-  rw [this, hp]
-  show (parse (g (.inr .parameter)) _).map Prod.fst = _
-  rw [parse_tweakable]
-  rfl
-
-/-- L3 (a): the trial inputs of one top search are distinct. -/
-theorem trialInput_injective (g : Table) (b : TopIndex) :
-    Function.Injective fun c : Fin signingAttemptLimit =>
-      honestInput (M := Id) g (.off (.trial b c)) := by
-  sorry
-
-/-- L3 (b): logged keygen queries each byte input at most once. -/
-theorem keygen_freshKeyQueries (κ : Coins) :
-    FreshKeyQueries some Set.univ (keygenProgram κ).withQueryLog := by
-  sorry
-
-/-- L3 (c): the relabelled keygen queries each position at most once. -/
-theorem relabel_freshKeyQueries (κ : Coins) :
-    FreshKeyQueries some Set.univ (simulateQ (relabel κ) (keygenProgram κ).withQueryLog) := by
-  sorry
-
-/-- L3 (c): on fresh keys the relabelling keeps the law of keygen's output and log. -/
-theorem keygen_run_eq_relabel (κ : Coins) :
-    ∀ y, Pr{let u ← (simulateQ randomOracle (keygenProgram κ).withQueryLog).run' ∅}[u = y] =
-      Pr{let u ← (simulateQ randomOracle
-        (simulateQ (relabel κ) (keygenProgram κ).withQueryLog)).run' ∅}[u = y] := by
-  sorry
-
-/-- L3 (d): the relabelled run from the empty cache reads one eager table of answers. -/
-theorem relabel_run_eq_eager (κ : Coins) :
-    ∀ y, Pr{let u ← (simulateQ randomOracle
-        (simulateQ (relabel κ) (keygenProgram κ).withQueryLog)).run' ∅}[u = y] =
-      Pr{let u ← $ᵗ (Pos → HashOutput) >>= fun T =>
-        pure (evalWithAnswerFn (eagerAnswer κ T) (keygenProgram κ).withQueryLog)}[u = y] := by
-  sorry
-
-/-- L3 (e): the replayed keygen log of a table is its keygen cache. -/
-theorem hashCacheOfLog_eq_keygenCache (g : Table) :
-    hashCacheOfLog (runLog (eagerAnswer g.coins g.answers) (keygenProgram g.coins)) =
-      keygenCache g := by
-  sorry
-
-/-- L3 (e): keygen's output under a table is the table's root and top searches. -/
-theorem keygen_output_eq (g : Table) :
-    evalWithAnswerFn (eagerAnswer g.coins g.answers) (keygenProgram g.coins) =
-      ((publicKeyOfRest g.rest).root, fun b => Id.run (topSigned (M := Id) g b)) := by
-  sorry
-
-/-- L3 (f): a table is its coins and its answers. -/
-theorem coins_answers_bijective : Function.Bijective fun g : Table => (g.coins, g.answers) := by
-  sorry
-
-/-- L3: the logged keygen run from the empty cache is the eager honest table. -/
-theorem keygen_eq_eager (κ : Coins) :
-    ∀ y, Pr{let u ← (simulateQ randomOracle (keygenProgram κ).withQueryLog).run ∅}[u = y] =
-      Pr{let u ← $ᵗ (Pos → HashOutput) >>= fun T =>
-        pure ((evalWithAnswerFn (eagerAnswer κ T) (keygenProgram κ),
-            runLog (eagerAnswer κ T) (keygenProgram κ)),
-          hashCacheOfLog (runLog (eagerAnswer κ T) (keygenProgram κ)))}[u = y] := by
-  sorry
-
-/-- L3, game form: `G0'` is `G1`. -/
-theorem G0_true_eq_G1 : Pr{let b ← G0 true A}[b = true] = Pr{let b ← G1 A}[b = true] := by
-  sorry
 
 /-! ## L4a, L4: the oracle form and the mask -/
 
