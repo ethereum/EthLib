@@ -79,15 +79,13 @@ section Cost
 
 variable {fork : Fork}
 
-/-- A step that is no call and does not halt costs the gas that it removes from the frame. -/
+/-- A completed step outside the call and creation families costs the gas it removes. -/
 private theorem stepCost_plain {evm after : Evm fork Nat} {byte : UInt8}
     (op : mnemonicOf fork byte (stepOp evm) ∉ messageOps)
     (err : stepError (.ok (.next after) : Except EvmError (StepResult fork Nat)) = none) :
     stepCost evm (.ok (.next after)) = evm.gas - after.gas := by
-  have returned : returnedGas evm = 0 := by
-    unfold returnedGas
-    split <;> simp_all [mnemonicOf, opMnemonic]
-  simp [stepCost, err, returned, GasMeter.gasLeft]
+  simp only [stepCost, err, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+  split <;> simp_all [mnemonicOf, opMnemonic, GasMeter.gasLeft]
 
 end Cost
 

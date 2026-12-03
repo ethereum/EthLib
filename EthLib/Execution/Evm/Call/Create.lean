@@ -113,11 +113,10 @@ def resumeCreate (fork : Fork) (caller : Evm fork Meter) (newAccount : Nat) (add
   let evm ← pushWord { evm with returnData } word
   return advance evm
 
-/-- The step of a creation that has paid its price.
-
-It sends a message that runs the init code at the new address, or pushes 0 when it cannot. -/
-def launchCreate (evm : Evm fork Meter) (value : U256) (initCode : ByteArray)
-    (salt : Option U256) : Except EvmError (StepResult fork Meter) :=
+/-- A paid creation, whose step and the gas that a collision burns go to `finish`. -/
+@[inline] def launchCreateUsing {α : Type} (finish : StepResult fork Meter → Option Nat → α)
+    (evm : Evm fork Meter) (value : U256) (initCode : ByteArray)
+    (salt : Option U256) : Except EvmError α :=
   -- The return data becomes empty.
   let evm := { evm with returnData := .empty }
   -- The account of the sender, the current target, is read first, by EIP-7928.
@@ -133,7 +132,7 @@ def launchCreate (evm : Evm fork Meter) (value : U256) (initCode : ByteArray)
   -- The depth of the message would exceed 1024.
   if sender.balance < value ∨ sender.nonce = MAX_NONCE ∨
       evm.message.depth + 1 > STACK_DEPTH_LIMIT then
-    .next <$> skipCall evm 0 0
+    (fun after => finish (.next after) none) <$> skipCall evm 0 0
   else do
     -- The new address, by the Yellow Paper for CREATE and by EIP-1014 for CREATE2.
     let address ← creationAddress current sender.nonce salt initCode
@@ -143,7 +142,7 @@ def launchCreate (evm : Evm fork Meter) (value : U256) (initCode : ByteArray)
     --
     -- That read stays even when the creation then lacks gas.
     let evm := recordAccountRead (accessAddress evm address).2 address
-    keepReads evm .next do
+    keepReads evm (fun after => finish (.next after) none) do
       -- From Glamsterdam, a new address that is not alive pays the state gas of a new account.
       let newAccount := createNewAccountStateGas fork evm.state address
       -- EIP-8037 charges that state gas here.
@@ -183,13 +182,33 @@ def launchCreate (evm : Evm fork Meter) (value : U256) (initCode : ByteArray)
             shouldTransferValue := true
             isStatic := false
             disablePrecompiles := false }
-        .ok (.child evm message (resumeCreate fork evm newAccount address))
+        .ok (finish (.child evm message (resumeCreate fork evm newAccount address)) none)
       else do
         -- A collision keeps the grant used and pushes 0.
         --
         -- EIP-8037: on an address collision, the state gas of the new account is refilled.
         let evm ← pushWord (refillStateGas evm newAccount) 0
-        return .next (advance evm)
+        -- The gas of the message is burned, as by an init code that halts at once.
+        return finish (.next (advance evm)) (some gas)
+
+/-- The step of a creation that has paid its price.
+
+It sends a message that runs the init code at the new address, or pushes 0 when it cannot. -/
+def launchCreate (evm : Evm fork Meter) (value : U256) (initCode : ByteArray)
+    (salt : Option U256) : Except EvmError (StepResult fork Meter) :=
+  launchCreateUsing (fun result _ => result) evm value initCode salt
+
+/-- A paid creation after the checks of init code size and static frame, with its handler. -/
+@[inline] def genericCreateUsing {α : Type} (finish : StepResult fork Meter → Option Nat → α)
+    (evm : Evm fork Meter) (value : U256) (initCode : ByteArray)
+    (salt : Option U256) : Except EvmError α :=
+  -- EIP-3860 rule 3, from Shanghai: init code over `MAX_INITCODE_SIZE` aborts the instruction.
+  --
+  -- It aborts as if it runs out of gas.
+  if fork ≥ .shapella ∧ maxInitCodeSize fork < initCode.size then .error .outOfGas
+  -- Before Glamsterdam, the static check of EIP-214 comes here.
+  else if evm.message.isStatic then .error .writeInStaticContext
+  else launchCreateUsing finish evm value initCode salt
 
 /-- The step of a creation once it has paid its price and grown memory.
 
@@ -198,21 +217,11 @@ From Shanghai, init code longer than the limit fails.
 It fails in a static frame. -/
 def genericCreate (evm : Evm fork Meter) (value : U256) (initCode : ByteArray)
     (salt : Option U256) : Except EvmError (StepResult fork Meter) :=
-  -- EIP-3860 rule 3, from Shanghai: init code over `MAX_INITCODE_SIZE` aborts the instruction.
-  --
-  -- It aborts as if it runs out of gas.
-  if fork ≥ .shapella ∧ maxInitCodeSize fork < initCode.size then .error .outOfGas
-  -- Before Glamsterdam, the static check of EIP-214 comes here.
-  else if evm.message.isStatic then .error .writeInStaticContext
-  else launchCreate evm value initCode salt
+  genericCreateUsing (fun result _ => result) evm value initCode salt
 
-/-- The step of CREATE, or of CREATE2 when `create2` holds.
-
-It pays its price and the growth of memory, then reads the init code from memory.
-
-From Glamsterdam, it fails in a static frame before it pops its operands. -/
-def createStep (create2 : Bool) (evm : Evm fork Meter) :
-    Except EvmError (StepResult fork Meter) := do
+/-- CREATE or CREATE2, whose step and the gas that a collision burns go to `finish`. -/
+@[inline] def createStepUsing {α : Type} (finish : StepResult fork Meter → Option Nat → α)
+    (create2 : Bool) (evm : Evm fork Meter) : Except EvmError α := do
   -- From Glamsterdam, a creation in a static frame fails, before the pops.
   if fork ≥ .glamsterdam ∧ evm.message.isStatic then throw .writeInStaticContext
   -- The stack gives the value, the start and the size of the init code, and the salt of CREATE2.
@@ -231,7 +240,21 @@ def createStep (create2 : Bool) (evm : Evm fork Meter) :
   -- Memory grows before the check of the init code limit; an abort there ends the frame either way.
   let evm ← chargeGasAndMemory evm (createBaseCost fork + hashCost + initCost) [(start, size)]
   -- The init code is the bytes of memory at that start and size.
-  genericCreate evm value (memoryReadBytes evm.memory start.toNat size.toNat) salt
+  genericCreateUsing finish evm value (memoryReadBytes evm.memory start.toNat size.toNat) salt
+
+/-- The step of CREATE, or of CREATE2 when `create2` holds.
+
+It pays its price and the growth of memory, then reads the init code from memory.
+
+From Glamsterdam, it fails in a static frame before it pops its operands. -/
+def createStep (create2 : Bool) (evm : Evm fork Meter) :
+    Except EvmError (StepResult fork Meter) :=
+  createStepUsing (fun result _ => result) create2 evm
+
+/-- The step of CREATE or CREATE2, with the gas that it burns when its address collides. -/
+def createStepWithCharges (create2 : Bool) (evm : Evm fork Meter) :
+    Except EvmError (StepResult fork Meter × Option Nat) :=
+  createStepUsing Prod.mk create2 evm
 
 /-- The instruction of a creation opcode at fork `fork`.
 
@@ -241,6 +264,13 @@ def createInstruction (fork : Fork) :
   -- `0xf0` CREATE, and `0xf5` CREATE2 from Constantinople by EIP-1014.
   | .create => some (createStep false)
   | .create2 => if .constantinople ≤ fork then some (createStep true) else none
+  | _ => none
+
+/-- The instruction of a creation opcode, with the gas that a collision burns. -/
+def createInstructionWithCharges (fork : Fork) :
+    Op → Option (Evm fork Meter → Except EvmError (StepResult fork Meter × Option Nat))
+  | .create => some (createStepWithCharges false)
+  | .create2 => if .constantinople ≤ fork then some (createStepWithCharges true) else none
   | _ => none
 
 /-- The instruction of an opcode at fork `fork` that may send a message: a call or a creation. -/
@@ -291,7 +321,7 @@ theorem launchCreate_decreases [LawfulGasMeter Meter] {before evm : Evm fork Met
     {result : StepResult fork Meter} (paid : Pays cost before evm) (pos : 0 < cost)
     (running : before.running = true)
     (h : launchCreate evm value initCode salt = .ok result) : result.Decreases before := by
-  unfold launchCreate at h
+  unfold launchCreate launchCreateUsing at h
   dsimp only at h
   have start : Pays cost before
       (recordAccountRead { evm with returnData := .empty } evm.message.currentTarget) :=
@@ -335,7 +365,7 @@ theorem genericCreate_decreases [LawfulGasMeter Meter] {before evm : Evm fork Me
     {result : StepResult fork Meter} (paid : Pays cost before evm) (pos : 0 < cost)
     (running : before.running = true)
     (h : genericCreate evm value initCode salt = .ok result) : result.Decreases before := by
-  unfold genericCreate at h
+  unfold genericCreate genericCreateUsing at h
   split at h
   · cases h
   · split at h
@@ -357,7 +387,7 @@ theorem popSalt_pays {create2 : Bool} {evm after : Evm fork Meter} {salt : Optio
 theorem createStep_decreases [LawfulGasMeter Meter] {create2 : Bool} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (running : evm.running = true)
     (h : createStep create2 evm = .ok result) : result.Decreases evm := by
-  unfold createStep at h
+  unfold createStep createStepUsing at h
   by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
   · simp only [hs, and_self, ↓reduceIte] at h
     cases h

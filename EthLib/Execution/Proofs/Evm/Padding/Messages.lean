@@ -99,7 +99,8 @@ private theorem callStep_swapsCode (kind : CallKind) :
 private theorem createStep_swapsCode (create2 : Bool) :
     SwapsCodeChild (createStep (fork := fork) (Meter := Meter) create2) := by
   intro evm code jumps _ _
-  simp only [createStep, popSalt, genericCreate, launchCreate, skipCall]
+  simp only [createStep, createStepUsing, popSalt, genericCreateUsing, launchCreateUsing,
+    skipCall]
   swap_code
 
 /-- Each call and each creation runs the same on code with the same bytes. -/

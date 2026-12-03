@@ -7751,7 +7751,8 @@ An observer that only records in a state leaves the run unchanged once the state
 Two recording observers related by a map of their states give related runs (`runFrameWith_map`, `processTransactionWith_map`).
 With no bound, the trace has one entry for each step of a frame with code, as a counter of those steps sees the same run (`traceRun_count`).
 That count includes the STOP past the end of the code, which the official fixtures record; a frame with no code has no step, so a plain transfer gives no entry.
-Before Glamsterdam, between two consecutive entries at one depth, where the first starts no message and did not fail, the gas falls by exactly the cost of the first (`traceRun_gas`, `Proofs/Rpc/TraceGas.lean`).
+Before Glamsterdam, take two consecutive entries at one depth whose first opcode completes and is neither a call nor a creation.
+Between them the gas falls by exactly the cost of the first (`traceRun_gas`, `Proofs/Rpc/TraceGas.lean`).
 A transaction that the body of a block runs has a trace (`traceTransaction_ok`), and from Byzantium its receipt says it succeeded exactly when the trace says it did not fail (`traceTransaction_failed`).
 The trace of a block has one entry per transaction, and each entry is the trace of that transaction alone, after those before it (`traceBlock_eq_ok`).
 A block whose transactions run after the start of its body has a trace (`traceBlock_ok`).
@@ -7768,6 +7769,7 @@ The Python suite checks that refund on a set-code transaction, through the lines
 The schema fixes `gasCost` as the execution gas that the step charges.
 A call counts the gas that it passes on, without the stipend, also when it starts no message.
 A creation leaves out the gas that it passes on to its initcode, and a step that halts its frame exceptionally counts 0.
+The trace also excludes the initcode gas burned on a CREATE or CREATE2 collision, which EIP-684 treats as an exceptional halt of the initcode.
 A byte that is no opcode at the fork is named `opcode 0x<byte> not defined`, in lowercase hex without leading zeros, and `0xfe` is `INVALID`, as EIP-141 names it.
 `0x44` is `DIFFICULTY` before Paris and `PREVRANDAO` from it, by EIP-4399.
 
@@ -7775,8 +7777,6 @@ The source leaves these points open, and EthLib picks:
 - `failed` counts every exceptional halt, while the schema names a revert and a lack of gas.
 - From Glamsterdam, `gas` and `gasCost` count execution gas only, without the reservoir of EIP-8037.
   State gas that spills into the gas left counts in `gasCost` when the step keeps it, and not when the step refills it, as a call that starts no message does.
-- A CREATE or CREATE2 whose address collides burns the gas that it took for the message, and its `gasCost` counts that gas.
-  The source leaves it out, since EIP-684 treats a collision as an initcode that fails at once; the step does not expose that gas yet ([#5340](https://github.com/ethereum/EthLib/issues/5340)).
 - A `refund` whose total is below zero counts as 0.
 - `stack`, `memory` and `returnData` are those before the step; empty memory and empty return data are left out, as the fixtures do.
 - `storage` holds every slot of the current account that the trace has seen, with its value after the last step that read or wrote it.

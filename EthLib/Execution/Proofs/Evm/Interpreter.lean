@@ -94,9 +94,9 @@ theorem step_of_ofByte_eq_some {evm : Evm fork Meter} {op : Op} (h : evm.pc < ev
       obtain ⟨run, hrun⟩ := Option.isSome_iff_exists.mp hm
       exact .inr ⟨run, rfl, hrun, step_of_messageInstruction h decoded hi hrun⟩
 
-/-- A step that gives charges ran a CALL-family opcode, and its call step gave them. -/
+/-- A step that gives call charges ran a CALL-family opcode, and its call step gave them. -/
 theorem stepWithCharges_charge {evm : Evm fork Meter} {charge : CallCharge}
-    (h : (stepWithCharges fork evm).2 = some charge) :
+    (h : (stepWithCharges fork evm).2 = some (.call charge)) :
     ∃ (inCode : evm.pc < evm.code.size) (op : Op) (kind : CallKind)
       (result : StepResult fork Meter),
       Op.ofByte fork evm.code[evm.pc] = some op ∧
@@ -117,9 +117,18 @@ theorem stepWithCharges_charge {evm : Evm fork Meter} {charge : CallCharge}
         unfold stepWithCharges.message at h ⊢
         cases hc : callInstructionWithCharges (Meter := Meter) fork op with
         | none =>
-          cases hcr : createInstruction (Meter := Meter) fork op <;>
+          cases hcr : createInstructionWithCharges (Meter := Meter) fork op with
+          | none =>
             simp [hc, hcr, throw, throwThe, MonadExceptOf.throw, HOrElse.hOrElse, OrElse.orElse,
               Option.orElse] at h
+          | some run =>
+            simp only [hc, hcr, Option.map_none, Option.map_some, HOrElse.hOrElse,
+              OrElse.orElse, Option.orElse] at h
+            cases hr : run evm with
+            | error e => simp [hr] at h
+            | ok p =>
+              obtain ⟨result, burned⟩ := p
+              cases burned <;> simp [hr] at h
         | some run =>
           obtain ⟨kind, rfl⟩ : ∃ kind, run = callStepWithCharges kind := by
             cases op <;> simp [callInstructionWithCharges, callInstructionFor] at hc <;>
@@ -130,7 +139,8 @@ theorem stepWithCharges_charge {evm : Evm fork Meter} {charge : CallCharge}
           | error e => simp [hr] at h
           | ok p =>
             obtain ⟨result, c⟩ := p
-            simp only [hr] at h
+            simp only [hr, Option.map_eq_some_iff, StepCharge.call.injEq,
+              exists_eq_right] at h
             subst h
             exact ⟨result, trivial, trivial, rfl, by simp⟩
   · simp [inCode] at h

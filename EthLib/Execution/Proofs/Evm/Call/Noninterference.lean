@@ -867,7 +867,7 @@ private theorem genericCreate_sim {g1 g2 : Evm fork Meter}
     Sim account slot code (genericCreate g1 value initCode salt)
       (genericCreate g2 value initCode salt) := by
   have hm : g2.message = g1.message := by rw [hrel.rest]
-  unfold genericCreate
+  unfold genericCreate genericCreateUsing
   rw [hm]
   split
   · exact ⟨fun _ h _ => h, fun _ h => by cases h⟩
@@ -894,11 +894,11 @@ private def createPay (create2 : Bool) (evm : Evm fork Meter) :
 private theorem createStep_eq (create2 : Bool) (evm : Evm fork Meter) :
     createStep create2 evm =
       createPay create2 evm >>= fun x => genericCreate x.2 x.1.1 x.1.2.1 x.1.2.2 := by
-  unfold createStep createPay
+  unfold createStep createStepUsing createPay
   by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
   · simp only [ite_eq_left_of_eq_true _ _ (eq_true hs)]
     rfl
-  · simp only [ite_eq_right_of_eq_false _ _ (eq_false hs), bind_assoc, pure_bind]
+  · simp only [ite_eq_right_of_eq_false _ _ (eq_false hs), bind_assoc, pure_bind, genericCreate]
 
 omit [GasMeter Meter] in
 /-- The pop of a salt moves a replaced state through unchanged. -/

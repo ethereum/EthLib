@@ -162,7 +162,7 @@ private theorem launchCreate_child_nonce_le {evm caller : Evm fork Meter} {value
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : launchCreate evm value initCode salt = .ok (.child caller message resume)) :
     (caller.state.getAccount message.currentTarget).nonce ≤ 1 := by
-  unfold Evm.launchCreate at h
+  unfold Evm.launchCreate launchCreateUsing at h
   dsimp only at h
   split at h
   · obtain ⟨_, _, hc⟩ := Base.map_ok_iff.mp h

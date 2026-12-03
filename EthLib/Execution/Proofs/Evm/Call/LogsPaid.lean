@@ -176,7 +176,7 @@ private theorem keeps_launchCreate [LawfulGasMeter Meter] {evm e : Evm fork Mete
     (gas : GasMeter.gasHeld e.gas + createBaseCost fork ≤ GasMeter.gasHeld evm.gas)
     (h : launchCreate e value initCode salt = .ok result) :
     StepResult.Keeps LogsRel ChildPaid evm result := by
-  unfold launchCreate at h
+  unfold launchCreate launchCreateUsing at h
   dsimp only at h
   split at h
   · obtain ⟨after, hs, rfl⟩ := Base.map_ok_iff.mp h
@@ -222,7 +222,7 @@ That holds when its child has at most its gas, plus its allowance. -/
 private theorem keeps_createStep [LawfulGasMeter Meter] {create2 : Bool} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : createStep create2 evm = .ok result) :
     StepResult.Keeps LogsRel ChildPaid evm result := by
-  unfold createStep at h
+  unfold createStep createStepUsing at h
   by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
   · simp only [hs, and_self, ↓reduceIte] at h
     cases h
@@ -238,7 +238,7 @@ private theorem keeps_createStep [LawfulGasMeter Meter] {create2 : Bool} {evm : 
     ((((popWord_sameContext h1).trans (popWord_sameContext h2)).trans
       (popWord_sameContext h3)).trans ((popSalt_eq_ok h4).2.1.trans
         (chargeGasAndMemory_sameContext h5))).logs
-  unfold genericCreate at h
+  unfold genericCreateUsing at h
   split at h
   · cases h
   split at h

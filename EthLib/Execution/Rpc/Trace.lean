@@ -151,9 +151,7 @@ structure StructLog where
 
   A call counts the gas that it passes on, without the stipend, even when it starts no message.
 
-  A creation that starts a message leaves out the gas that it passes on.
-
-  A creation whose address collides sends no message, and counts that gas, which it burns.
+  CREATE and CREATE2 exclude their initcode gas, including when a collision burns it.
 
   A step that halts its frame exceptionally counts 0, though it burns all the execution gas left.
 
@@ -257,33 +255,44 @@ def stepOp {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) 
 def stepByte {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) : UInt8 :=
   if h : evm.pc < evm.code.size then evm.code[evm.pc] else 0
 
-/-- The gas that a call of the frame `evm` gets back in its own step, as it starts no message.
+/-- The grant and stipend that a call of the frame `evm` gets back, as it starts no message.
 
-It is the gas that the message would have had, its stipend included, and 0 for any other step. -/
-def returnedGas {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) : Nat :=
-  match stepOp evm with
-  | some .call | some .callcode | some .delegatecall | some .staticcall =>
-    -- A call that starts no message, for its value or its depth, returns its grant and stipend.
-    match (stepWithCharges fork evm).2 with
-    | some charge =>
-      if charge.returnedReservoir.isSome then charge.grantedGas + charge.stipend else 0
-    | none => 0
+It is 0 for any other step. -/
+def returnedCallGas {fork : Fork} {Meter : Type} [GasMeter Meter]
+    (evm : Evm fork Meter) : Nat :=
+  match (stepWithCharges fork evm).2 with
+  | some (.call charge) =>
+    if charge.returnedReservoir.isSome then charge.grantedGas + charge.stipend else 0
   | _ => 0
 
-/-- The execution gas that the step `result` of the frame `evm` charges, or 0 when it halts. -/
+/-- The gas of the message that a creation of the frame `evm` burns, as its address collides.
+
+It is 0 for any other step. -/
+def collisionGas {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) : Nat :=
+  match (stepWithCharges fork evm).2 with
+  | some (.collision burned) => burned
+  | _ => 0
+
+/-- The gas cost that the logger reports for the step `result` of `evm`.
+
+It is 0 when the step halts the frame exceptionally. -/
 def stepCost {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter)
     (result : Except EvmError (StepResult fork Meter)) : Nat :=
   -- A step that halts its frame exceptionally counts 0, as the source asks.
   if (stepError result).isSome then 0 else
   match result with
-  -- The gas that the step charges, memory growth and cold access included.
-  --
-  -- A call that starts no message counts the gas it passes on, which comes back in the step.
-  --
-  -- The stipend that comes back with it is not counted.
-  --
-  -- A creation whose address collides counts the gas it took for the message, which it burns.
-  | .ok (.next after) => GasMeter.gasLeft evm.gas + returnedGas evm - GasMeter.gasLeft after.gas
+  | .ok (.next after) =>
+    let beforeGas := GasMeter.gasLeft evm.gas
+    let afterGas := GasMeter.gasLeft after.gas
+    match stepOp evm with
+    -- A call that starts no message counts its grant, which comes back with the stipend.
+    --
+    -- Adding back the grant and the stipend cancels their credit, which leaves the charge.
+    | some .call | some .callcode | some .delegatecall | some .staticcall =>
+      beforeGas + returnedCallGas evm - afterGas
+    -- EIP-684 treats a collision as an init code that fails, whose gas the schema leaves out.
+    | some .create | some .create2 => beforeGas - afterGas - collisionGas evm
+    | _ => beforeGas - afterGas
   -- A call counts the gas it passes on, without the stipend that the callee gets on top.
   --
   -- A creation leaves out the gas that it passes on to its initcode.
@@ -327,7 +336,7 @@ def Tracer.record (config : TraceConfig) {fork : Fork} {Meter : Type} [GasMeter 
         op := mnemonicOf fork (stepByte evm) op
         opcode := if h : evm.pc < evm.code.size then evm.code[evm.pc].toNat else 0
         memSize := evm.memory.size
-        -- The gas remaining before the opcode, and the gas that the step removes.
+        -- The gas remaining before the opcode, and its cost under the trace schema.
         gas := GasMeter.gasLeft evm.gas
         gasCost := stepCost evm result
         -- The depth, 1 for the outermost call.

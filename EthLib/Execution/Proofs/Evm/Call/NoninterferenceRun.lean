@@ -192,7 +192,7 @@ private theorem shortCaller_launchCreate {evm before : Evm fork Meter} {value : 
     {initCode : ByteArray} {salt : Option U256} {result : StepResult fork Meter}
     (hlt : evm.stack.val.length < before.stack.val.length)
     (h : launchCreate evm value initCode salt = .ok result) : ShortCaller before result := by
-  unfold Evm.launchCreate at h
+  unfold Evm.launchCreate launchCreateUsing at h
   dsimp only at h
   split at h
   · obtain ⟨after, -, rfl⟩ := Base.map_ok_iff.mp h
@@ -218,7 +218,7 @@ private theorem shortCaller_launchCreate {evm before : Evm fork Meter} {value : 
 private theorem shortCaller_createStep {create2 : Bool} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : createStep create2 evm = .ok result) :
     ShortCaller evm result := by
-  unfold createStep at h
+  unfold createStep createStepUsing at h
   by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
   · simp [hs, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
   rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at h

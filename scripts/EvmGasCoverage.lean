@@ -294,7 +294,9 @@ public def stepGasRules (evm : Evm fork Meter) (step : StepResult fork Meter) :
   --
   -- Its result is that of the step, so a call that halts gives no charges and no rules.
   let dynamic := if (callInstructionWithCharges (Meter := Meter) fork op).isSome then
-      ((stepWithCharges fork evm).2.map (callRules fork)).getD #[]
+      match (stepWithCharges fork evm).2 with
+      | some (.call charge) => callRules fork charge
+      | _ => #[]
     else variableRules op evm after child
   let rules := memory ++ dynamic
   let rules : Array GasRule := match fixedCharge fork op with

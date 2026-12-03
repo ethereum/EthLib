@@ -767,7 +767,7 @@ private theorem launchCreate_prepend (logs : Array Blocks.Log) (evm : Evm fork M
     (value : U256) (initCode : ByteArray) (salt : Option U256) :
     launchCreate (evm.prependSimulatedLogs logs) value initCode salt =
       StepResult.prependSimulatedLogs logs <$> launchCreate evm value initCode salt := by
-  simp only [launchCreate]
+  simp only [launchCreate, launchCreateUsing]
   prepend_free [skipCall_prepend, resumeCreate_prepend', Base.map_ok,
     StepResult.prependSimulatedLogs]
 
@@ -775,8 +775,10 @@ private theorem launchCreate_prepend (logs : Array Blocks.Log) (evm : Evm fork M
 private theorem createStep_keeps (create2 : Bool) :
     StepKeeps (createStep (fork := fork) (Meter := Meter) create2) := by
   intro logs evm
-  simp only [createStep, genericCreate]
-  prepend_free [popSalt_prepend, launchCreate_prepend]
+  have launchPrepend := launchCreate_prepend (fork := fork) (Meter := Meter) logs
+  simp only [launchCreate] at launchPrepend
+  simp only [createStep, createStepUsing, genericCreateUsing]
+  prepend_free [popSalt_prepend, launchPrepend]
 
 /-- Each instruction that may send a message keeps the logs in front. -/
 private theorem messageInstruction_keeps {op : Op}

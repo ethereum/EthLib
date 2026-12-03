@@ -302,7 +302,7 @@ private theorem fine_launchCreate [LawfulGasMeter Meter] {evm : Evm fork Meter}
     (hfit : evm.state.NoncesFit) : Fine (launchCreate evm value initCode salt) := by
   have read := stepRules_noncesFit.static
     (staticStep_recordAccountRead { evm with returnData := .empty } evm.message.currentTarget) hfit
-  unfold launchCreate
+  unfold launchCreate launchCreateUsing
   dsimp only
   split
   · fine
@@ -321,7 +321,7 @@ private theorem fine_launchCreate [LawfulGasMeter Meter] {evm : Evm fork Meter}
 /-- A step of CREATE or CREATE2 from a frame whose nonces fit is fine. -/
 private theorem fine_createStep [LawfulGasMeter Meter] {create2 : Bool} {evm : Evm fork Meter}
     (hfit : evm.state.NoncesFit) : Fine (createStep create2 evm) := by
-  unfold createStep
+  unfold createStep createStepUsing
   dsimp only
   split
   · exact ErrorsMeet.bind (ErrorsMeet.throw trivial) fun _ h => by cases h
@@ -344,7 +344,7 @@ private theorem fine_createStep [LawfulGasMeter Meter] {create2 : Bool} {evm : E
       (salted.state.trans ((popWord_sameContext h3).state.trans
         ((popWord_sameContext h2).state.trans (popWord_sameContext h1).state)))
     exact same ▸ hfit
-  unfold genericCreate
+  unfold genericCreateUsing
   split
   · exact ErrorsMeet.error trivial
   split

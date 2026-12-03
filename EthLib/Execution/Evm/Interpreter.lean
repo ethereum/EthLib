@@ -70,22 +70,34 @@ The frame must run. -/
 def step (fork : Fork) (evm : Evm fork Meter) : Except EvmError (StepResult fork Meter) :=
   stepWith fork id (messageInstruction fork) evm
 
-/-- The result of an opcode step and any charge evidence from a CALL-family instruction. -/
+/-- The charge evidence that a step of a call or a creation gives beside its result. -/
+inductive StepCharge where
+  /-- The charges of a CALL-family instruction. -/
+  | call (charge : CallCharge)
+  /-- The gas of the message that a creation burns when its address collides. -/
+  | collision (burned : Nat)
+
+/-- The result of an opcode step and any charge evidence from a call or a creation. -/
 abbrev StepOutcome (fork : Fork) (Meter : Type) : Type :=
-  Except EvmError (StepResult fork Meter) × Option CallCharge
+  Except EvmError (StepResult fork Meter) × Option StepCharge
 
-/-- The step of a frame, with the charges of a call that starts a child or returns the grant.
+/-- The step of a frame, with the charges of a call or of a creation that collides.
 
-Every other step, and a call that halts, gives no charges. -/
+A call gives its charges when it starts a child or returns the grant.
+
+Every other step, and a step that halts, gives no charges. -/
 def stepWithCharges (fork : Fork) (evm : Evm fork Meter) : StepOutcome fork Meter :=
   stepWith fork (fun result => (result, none)) message evm
 where
   message (op : Op) : Option (Evm fork Meter → StepOutcome fork Meter) :=
     (callInstructionWithCharges fork op).map (fun run frame =>
       match run frame with
-      | .ok (result, charge) => (.ok result, charge)
+      | .ok (result, charge) => (.ok result, charge.map .call)
       | .error e => (.error e, none))
-    <|> (createInstruction fork op).map (fun run frame => (run frame, none))
+    <|> (createInstructionWithCharges fork op).map (fun run frame =>
+      match run frame with
+      | .ok (result, burned) => (.ok result, burned.map .collision)
+      | .error e => (.error e, none))
 
 /-- A choice among two instructions gives one of them. -/
 theorem orElse_eq_some {α : Type} {a b : Option α} {x : α}
