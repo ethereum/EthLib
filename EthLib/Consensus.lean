@@ -124,6 +124,7 @@ public import EthLib.Consensus.ReqResp.Bounds
 public import EthLib.Consensus.ReqResp.Chunk
 public import EthLib.Consensus.ReqResp.Messages
 public import EthLib.Consensus.ReqResp.ResponseBounds
+public import EthLib.Consensus.ReqResp.Serving
 public import EthLib.Consensus.ReqResp.Validity
 public import EthLib.Consensus.Shuffle
 public import EthLib.Consensus.SlashingProtection
