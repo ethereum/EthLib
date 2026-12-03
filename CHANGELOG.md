@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `EthLib.Consensus.Checkpoint.toNat_epoch_ite` (`Consensus/Proofs/ForkChoice/Handlers.lean`) states that a checkpoint update keeps the larger of the two epochs, as a natural number.
+  The update takes the new checkpoint only at a greater epoch.
+
 - In Lean, `ScoreState` (`Networking/Gossip/Scoring.lean`) keeps the counters of the gossipsub v1.1 score of each peer, and `ScoreState.apply` turns each event that the router names into the counter that the source names.
   `ScoredRouter` runs the router with the standing and order of each peer from its score, and applies the events of each step.
   It tracks the IWANT promises and breaks those past their deadline at a heartbeat.
@@ -154,9 +157,6 @@ Not yet released.
   `Deposit.multiForgeAdvantage_le_coCdhAdvantage` (`Cryptography/Proofs/Bls/Security/MultiDeposit.lean`) extends the bound to `n` honest keys with a factor `n`, reusing `Security.hash_mk` and `Security.prEvent_update_uniform` (now public in `Cryptography/Proofs/Bls/Security/MultiKey.lean`).
   `Deposit.multiByteForgeAdvantage_le_coCdhAdvantage` (`Cryptography/Proofs/Bls/Security/MultiDepositBytes.lean`) carries the multi-key bound to EthLib's byte checks of keys, deposit signatures and fast aggregates, with the deposit oracle still on the pair of key bytes and extra data.
   `Deposit.prEvent_multiRunAt_le` extends it to forgers with any output.
-
-- In Lean, `EthLib.Consensus.Checkpoint.toNat_epoch_ite` (`Consensus/Proofs/ForkChoice/Handlers.lean`) states that the checkpoint kept by a checkpoint update has the larger of the two epochs.
-  `Store.updateCheckpoints_ordered` and `Store.updateUnrealizedCheckpoints_ordered` (`Consensus/Proofs/ForkChoice/Checkpoints.lean`) read it with `updateCheckpoints_eq` and `updateUnrealizedCheckpoints_eq`, instead of splitting on both comparisons.
 
 - In Lean, `verifyCellKzgProofBatch_empty` (`Cryptography/Proofs/Kzg/CellVerifier.lean`) states that the batch check of cells returns true on the empty batch, for every setup.
   It is the analogue of `verifyBlobKzgProofBatch_empty` for blobs.

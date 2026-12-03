@@ -165,11 +165,8 @@ theorem updateUnrealizedCheckpoints_ordered {justified finalized : Checkpoint}
 /-- Replacing the checkpoints leaves a justified epoch at least that of the given one. -/
 private theorem justified_le_updateCheckpoints (justified finalized : Checkpoint) :
     justified.epoch ≤ (store.updateCheckpoints justified finalized).justifiedCheckpoint.epoch := by
-  rw [updateCheckpoints_eq]
-  dsimp only
-  split
-  · exact UInt64.le_refl _
-  · exact UInt64.not_lt.mp ‹_›
+  simp only [updateCheckpoints_eq, UInt64.le_iff_toNat_le, Checkpoint.toNat_epoch_ite]
+  omega
 
 /-- A store with the checkpoints of an ordered store is ordered. -/
 private theorem EpochsOrdered.of_checkpoints (ordered : store.EpochsOrdered)
@@ -344,11 +341,8 @@ theorem onBlock_ordered_finalized {checks : SignatureChecks}
       apply UInt64.le_trans (b :=
         (boosted.updateCheckpoints state.currentJustifiedCheckpoint
           state.finalizedCheckpoint).finalizedCheckpoint.epoch) ?_ later.2.epoch_le
-      rw [updateCheckpoints_eq]
-      dsimp only
-      split
-      · exact UInt64.le_refl _
-      · exact UInt64.not_lt.mp ‹_›
+      simp only [updateCheckpoints_eq, UInt64.le_iff_toNat_le, Checkpoint.toNat_epoch_ite]
+      omega
     · exact UInt64.le_trans (bounded keptFound) forward.epoch_le
 
 /-- A block keeps the checkpoints ordered, when each state of the store keeps the invariant. -/
@@ -823,11 +817,9 @@ private theorem unrealized_bounds (s : Store preset fork) (j f : Checkpoint) :
     s.unrealizedJustifiedCheckpoint.epoch ≤
         (s.updateUnrealizedCheckpoints j f).unrealizedJustifiedCheckpoint.epoch ∧
       j.epoch ≤ (s.updateUnrealizedCheckpoints j f).unrealizedJustifiedCheckpoint.epoch := by
-  rw [Store.updateUnrealizedCheckpoints_eq]
-  dsimp only
-  split
-  · exact ⟨UInt64.le_of_lt ‹_›, UInt64.le_refl _⟩
-  · exact ⟨UInt64.le_refl _, UInt64.not_lt.mp ‹_›⟩
+  simp only [Store.updateUnrealizedCheckpoints_eq, UInt64.le_iff_toNat_le,
+    Checkpoint.toNat_epoch_ite]
+  omega
 
 /-- A block that the store adds runs the pull-up of its state, on a store with its checkpoints.
 

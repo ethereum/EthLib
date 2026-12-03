@@ -120,7 +120,9 @@ theorem CheckpointAdvances.epoch_lt {before after : Checkpoint}
     before.epoch < after.epoch :=
   advances.resolve_left (Ne.symm changed)
 
-/-- The checkpoint taken when the epoch of `new` is greater has the larger of the two epochs. -/
+/-- Taking `new` only when its epoch exceeds that of `old` keeps the larger epoch.
+
+On equal epochs, `old` is kept. -/
 theorem Checkpoint.toNat_epoch_ite (old new : Checkpoint) :
     (if old.epoch < new.epoch then new else old).epoch.toNat =
       max old.epoch.toNat new.epoch.toNat := by
