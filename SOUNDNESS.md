@@ -88,15 +88,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1342 | 11 |
-| altair | 1359 | 11 |
-| bellatrix | 1360 | 11 |
-| shapella | 1371 | 11 |
-| dencun | 1380 | 11 |
-| pectra | 1402 | 11 |
-| fusaka | 1408 | 11 |
-| glamsterdam | 1534 | 13 |
-| hegota | 1522 | 13 |
+| phase0 | 1347 | 11 |
+| altair | 1364 | 11 |
+| bellatrix | 1365 | 11 |
+| shapella | 1376 | 11 |
+| dencun | 1385 | 11 |
+| pectra | 1407 | 11 |
+| fusaka | 1413 | 11 |
+| glamsterdam | 1539 | 13 |
+| hegota | 1527 | 13 |
 <!-- end generated -->
 
 ### Budgets of the hash-based signature theorems
@@ -2295,6 +2295,27 @@ SHA-256 is public, so an adversary that knows a node ID can compute the groups o
 It can then serve exactly their columns, and the bound says nothing about such an adversary.
 Nodes with overlapping ranges of IDs share oracle answers, so no theorem says that their acceptances are independent.
 The bound says nothing about SHA-256 itself (A4), nor about the KZG proofs of the columns, which other theorems cover.
+
+`getSamplingColumns` (`Consensus/DataAvailability/Sampling.lean`) gives the columns that a node samples at least, at each slot.
+They are the columns of `max(SAMPLES_PER_SLOT, custody_group_count)` custody groups, from the same search from the node ID as its custody groups.
+`getCustodyColumns` gives the columns of the custody groups, and the custody column bits of Gloas read that list.
+`custodyColumns_subset_samplingColumns` (`Consensus/Proofs/DataAvailability/Sampling.lean`) shows that every custody column of a node is among the columns that it samples.
+`getCustodyGroups_mono` (`Consensus/Proofs/DataAvailability/Custody.lean`) lets the two searches run with different fuel, since a search that succeeds returns the same groups whatever its fuel (`collectGroups_fuel`).
+`getSamplingColumns_length` and `getSamplingColumns_nodup` show that a node samples that many groups' worth of columns, all distinct.
+On mainnet a node with the minimum custody of 4 groups samples 8 groups, so 8 columns (`getSamplingColumns_mainnet_length`).
+These theorems assume that the search for groups succeeds within its fuel, which hashes the node ID.
+`getSamplingColumns_mainnet_all` shows that it does, for any ID and fuel, for a node that custodies all 128 groups; no theorem shows it for fewer groups.
+The source states the sampling size and the success of sampling without a requirement keyword, and EthLib reads both as rules.
+
+The data check of the fork choice reads the columns of a block from a source that stands for the network.
+It takes on trust that the source returns every column that the node samples, as the source leaves that retrieval to the implementation.
+`sampledColumnsAvailable` (`Consensus/ForkChoice/Handlers.lean`) also takes the list of the sampled columns and the commitments of the blobs of the block.
+For a block with blobs it fails when a sampled column is missing; a block without blobs has no column to sample, but the source must still answer for it.
+`isSampledDataAvailable` passes it the commitments of the body of a block at Fulu, and `isSampledPayloadDataAvailable` those of the bid of a block from Gloas.
+The fork choice itself still runs the check without the list, so the handlers of blocks and payloads keep their behaviour.
+`sampledColumnsAvailable_ok_iff` (`Consensus/Proofs/ForkChoice/Handlers.lean`) characterizes a pass, and `sampledColumnsAvailable_of_missing` shows the failure on a missing sampled column.
+`sampledColumnsAvailable_of_no_blobs` shows that, for a block without blobs, it is the check without the list.
+`custodyColumns_available_of_sampled` shows that a node whose sampling of a block with blobs passes gets every column that it custodies, each valid.
 
 `getDataColumnSidecars_spec` (`Consensus/Proofs/DataAvailability/Column.lean`) shows that a build of the sidecars of a block that succeeds gives one sidecar per column, or none when there is no row.
 EthLib builds none for a block with no blob, as consensus-specs does from its release `v1.7.0-beta.5`.

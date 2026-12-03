@@ -11,9 +11,11 @@ A successful selection returns `count` distinct groups, sorted, each below the n
 
 A request for every group returns all of them, and a request for more fails.
 
-A node that asks for more groups, with the same fuel, keeps every group it had.
+A node that asks for more groups keeps every group it had, whatever the fuel of each search.
 
 The groups split the columns: a column belongs to the group of its residue.
+
+The custody columns of a node are those of its groups: `count` groups' worth, all distinct.
 
 A custody column bit is set exactly when its column belongs to one of the groups of the node.
 -/
@@ -148,6 +150,57 @@ theorem collectGroups_mono {count count' fuel : Nat} {id : NodeID}
       rw [collectGroups, ite_eq_right (by omega)] at h'
       exact ih h h'
 
+/-- A search that already holds `count` groups returns them, whatever its fuel. -/
+private theorem collectGroups_of_enough {count fuel : Nat} {id : NodeID}
+    {groups : List CustodyIndex} (enough : count ≤ groups.length) :
+    collectGroups config count fuel id groups = .ok groups := by
+  cases fuel <;> rw [collectGroups, ite_eq_left enough]
+
+/-- The search returns the same groups whatever fuel it has, as long as it succeeds. -/
+theorem collectGroups_fuel {count fuel fuel' : Nat} {id : NodeID}
+    {groups out out' : List CustodyIndex}
+    (h : collectGroups config count fuel id groups = .ok out)
+    (h' : collectGroups config count fuel' id groups = .ok out') : out = out' := by
+  induction fuel generalizing fuel' id groups with
+  | zero =>
+    rw [collectGroups] at h
+    split at h
+    · rename_i enough
+      rw [collectGroups_of_enough enough] at h'
+      exact (Except.ok.inj h).symm.trans (Except.ok.inj h')
+    · cases h
+  | succ fuel ih =>
+    rw [collectGroups] at h
+    split at h
+    · rename_i enough
+      rw [collectGroups_of_enough enough] at h'
+      exact (Except.ok.inj h).symm.trans (Except.ok.inj h')
+    · rename_i short
+      cases fuel' with
+      | zero => rw [collectGroups, ite_eq_right short] at h'; cases h'
+      | succ fuel' =>
+        rw [collectGroups, ite_eq_right short] at h'
+        exact ih h h'
+
+/-- A search that finds `count'` groups also finds fewer, with the same fuel. -/
+theorem collectGroups_ok_of_le {count count' fuel : Nat} {id : NodeID}
+    {groups out' : List CustodyIndex} (hc : count ≤ count')
+    (h' : collectGroups config count' fuel id groups = .ok out') :
+    ∃ out, collectGroups config count fuel id groups = .ok out := by
+  by_cases enough : count ≤ groups.length
+  · exact ⟨groups, collectGroups_of_enough enough⟩
+  induction fuel generalizing id groups with
+  | zero =>
+    rw [collectGroups, ite_eq_right (by omega)] at h'
+    cases h'
+  | succ fuel ih =>
+    rw [collectGroups, ite_eq_right (by omega)] at h'
+    rw [collectGroups, ite_eq_right enough]
+    by_cases next : count ≤ (if groupOfId config id ∈ groups then groups
+        else groups ++ [groupOfId config id]).length
+    · exact ⟨_, collectGroups_of_enough next⟩
+    · exact ih h' next
+
 private theorem pairwise_lt_of_sort {l : List CustodyIndex} (hnd : l.Nodup) :
     (l.mergeSort).Pairwise (· < ·) := by
   have hs := List.pairwise_mergeSort (le := fun a b : UInt64 => decide (a ≤ b))
@@ -200,11 +253,11 @@ theorem getCustodyGroups_ok {id : NodeID} {count : UInt64} {fuel : Nat} {gs : Li
       exact ⟨hp.length_eq.trans hlen, pairwise_lt_of_sort hnd,
         fun g hg => hrange g (hp.mem_iff.mp hg)⟩
 
-/-- A node that asks for more groups keeps every group it had, with the same fuel. -/
-theorem getCustodyGroups_mono {id : NodeID} {count count' : UInt64} {fuel : Nat}
+/-- A node that asks for more groups keeps every group it had, whatever the fuel of each search. -/
+theorem getCustodyGroups_mono {id : NodeID} {count count' : UInt64} {fuel fuel' : Nat}
     {gs gs' : List CustodyIndex} (hc : count ≤ count')
     (h : getCustodyGroups config id count fuel = .ok gs)
-    (h' : getCustodyGroups config id count' fuel = .ok gs') : ∀ g ∈ gs, g ∈ gs' := by
+    (h' : getCustodyGroups config id count' fuel' = .ok gs') : ∀ g ∈ gs, g ∈ gs' := by
   intro g hg
   have hrange := (getCustodyGroups_ok h).2.2 g hg
   rw [getCustodyGroups] at h'
@@ -225,14 +278,17 @@ theorem getCustodyGroups_mono {id : NodeID} {count count' : UInt64} {fuel : Nat}
     cases hc0 : collectGroups config count.toNat fuel id [] with
     | error e => rw [hc0] at h; cases h
     | ok out =>
-      cases hc1 : collectGroups config count'.toNat fuel id [] with
+      cases hc1 : collectGroups config count'.toNat fuel' id [] with
       | error e => rw [hc1] at h'; cases h'
       | ok out' =>
         rw [hc0] at h
         rw [hc1] at h'
         cases h
         cases h'
-        have hpre := collectGroups_mono (UInt64.le_iff_toNat_le.mp hc) hc0 hc1
+        -- With the fuel of the larger search, the smaller search finds the same groups.
+        obtain ⟨other, hc2⟩ := collectGroups_ok_of_le (UInt64.le_iff_toNat_le.mp hc) hc1
+        obtain rfl := collectGroups_fuel hc0 hc2
+        have hpre := collectGroups_mono (UInt64.le_iff_toNat_le.mp hc) hc2 hc1
         exact (List.mergeSort_perm _ _).mem_iff.mpr
           (hpre.subset ((List.mergeSort_perm _ _).mem_iff.mp hg))
 
@@ -305,6 +361,156 @@ theorem mem_computeColumnsForCustodyGroup {preset : Preset} {group : CustodyInde
       rw [(hval _ hi).1, ← hmod, Nat.div_add_mod]
   · cases h
 
+/-! ## The custody columns -/
+
+/-- Custody columns come from a choice of groups that succeeds. -/
+theorem getCustodyColumns_groups {preset : Preset} {nodeId : NodeID} {count : UInt64}
+    {fuel : Nat} {columns : List ColumnIndex}
+    (computed : getCustodyColumns config preset nodeId count fuel = .ok columns) :
+    ∃ groups, getCustodyGroups config nodeId count fuel = .ok groups := by
+  simp only [getCustodyColumns, bind, Except.bind] at computed
+  split at computed
+  · cases computed
+  · exact ⟨_, by assumption⟩
+
+/-- The custody columns, written out: the columns of each group of the node, group after group.
+
+Let `N` be the number of groups, and `k = floor(NUMBER_OF_COLUMNS / N)`.
+
+The columns of group `g` are `N * i + g` for `i < k`, in increasing order. -/
+theorem getCustodyColumns_eq {preset : Preset} {nodeId : NodeID} {count : UInt64}
+    {fuel : Nat} {columns : List ColumnIndex} {groups : List CustodyIndex}
+    (computed : getCustodyColumns config preset nodeId count fuel = .ok columns)
+    (chosen : getCustodyGroups config nodeId count fuel = .ok groups) :
+    columns = (groups.map fun group =>
+      (List.range (preset.NUMBER_OF_COLUMNS / config.NUMBER_OF_CUSTODY_GROUPS).toNat).map
+        fun i => config.NUMBER_OF_CUSTODY_GROUPS * UInt64.ofNat i + group).flatten := by
+  have inRange := (getCustodyGroups_ok chosen).2.2
+  have made := Base.mapM_eq_ok_map (f := computeColumnsForCustodyGroup config preset)
+    (g := fun group =>
+      (List.range (preset.NUMBER_OF_COLUMNS / config.NUMBER_OF_CUSTODY_GROUPS).toNat).map
+        fun i => config.NUMBER_OF_CUSTODY_GROUPS * UInt64.ofNat i + group) (xs := groups)
+    fun group mem => by
+      simp only [computeColumnsForCustodyGroup, inRange group mem, ↓reduceIte]
+  simp only [getCustodyColumns, chosen, made, bind, Except.bind, pure, Except.pure] at computed
+  exact (Except.ok.inj computed).symm
+
+/-- Custody columns exist whenever the choice of the groups succeeds. -/
+theorem getCustodyColumns_exists_ok {preset : Preset} {nodeId : NodeID} {count : UInt64}
+    {fuel : Nat} {groups : List CustodyIndex}
+    (chosen : getCustodyGroups config nodeId count fuel = .ok groups) :
+    ∃ columns, getCustodyColumns config preset nodeId count fuel = .ok columns := by
+  have inRange := (getCustodyGroups_ok chosen).2.2
+  obtain ⟨all, made⟩ := Base.mapM_exists_ok (f := computeColumnsForCustodyGroup config preset)
+    (xs := groups) fun group mem => ⟨_, by
+      simp only [computeColumnsForCustodyGroup, inRange group mem, ↓reduceIte]
+      rfl⟩
+  exact ⟨all.flatten, by simp only [getCustodyColumns, chosen, made, bind, Except.bind, pure,
+    Except.pure]⟩
+
+/-- A column is a custody column exactly when a group of the node has that column. -/
+theorem mem_getCustodyColumns {preset : Preset} {nodeId : NodeID} {count : UInt64}
+    {fuel : Nat} {columns : List ColumnIndex} {groups : List CustodyIndex}
+    (computed : getCustodyColumns config preset nodeId count fuel = .ok columns)
+    (chosen : getCustodyGroups config nodeId count fuel = .ok groups) (column : ColumnIndex) :
+    column ∈ columns ↔ ∃ group ∈ groups, ∃ groupColumns,
+      computeColumnsForCustodyGroup config preset group = .ok groupColumns ∧
+        column ∈ groupColumns := by
+  have inRange := (getCustodyGroups_ok chosen).2.2
+  rw [getCustodyColumns_eq computed chosen, List.mem_flatten]
+  constructor
+  · rintro ⟨groupColumns, held, member⟩
+    obtain ⟨group, mem, rfl⟩ := List.mem_map.mp held
+    exact ⟨group, mem, _, by simp only [computeColumnsForCustodyGroup, inRange group mem,
+      ↓reduceIte], member⟩
+  · rintro ⟨group, mem, groupColumns, found, member⟩
+    simp only [computeColumnsForCustodyGroup, inRange group mem, ↓reduceIte,
+      Except.ok.injEq] at found
+    exact ⟨_, List.mem_map.mpr ⟨group, mem, found⟩, member⟩
+
+/-- A node has `count` groups' worth of custody columns, `floor(NUMBER_OF_COLUMNS / N)` each.
+
+Here `N` is the number of custody groups of the configuration. -/
+theorem getCustodyColumns_length {preset : Preset} {nodeId : NodeID} {count : UInt64}
+    {fuel : Nat} {columns : List ColumnIndex}
+    (computed : getCustodyColumns config preset nodeId count fuel = .ok columns) :
+    columns.length =
+      count.toNat * (preset.NUMBER_OF_COLUMNS / config.NUMBER_OF_CUSTODY_GROUPS).toNat := by
+  obtain ⟨groups, chosen⟩ := getCustodyColumns_groups computed
+  rw [getCustodyColumns_eq computed chosen, ← (getCustodyGroups_ok chosen).1]
+  clear computed chosen
+  induction groups with
+  | nil => simp
+  | cons group rest ih =>
+    simp only [List.map_cons, List.flatten_cons, List.length_append, List.length_map,
+      List.length_range, ih, List.length_cons]
+    rw [Nat.add_mul, Nat.one_mul, Nat.add_comm]
+
+/-- Let `N` be the number of groups, and `k = floor(NUMBER_OF_COLUMNS / N)`.
+
+For `i < k`, the column `N * i + g` of a group `g` below `N` does not wrap around `2^64`. -/
+private theorem toNat_groupColumn {preset : Preset} {group : CustodyIndex}
+    (inRange : group < config.NUMBER_OF_CUSTODY_GROUPS) {i : Nat}
+    (below : i < (preset.NUMBER_OF_COLUMNS / config.NUMBER_OF_CUSTODY_GROUPS).toNat) :
+    (config.NUMBER_OF_CUSTODY_GROUPS * UInt64.ofNat i + group).toNat =
+      config.NUMBER_OF_CUSTODY_GROUPS.toNat * i + group.toNat := by
+  have hg' := UInt64.lt_iff_toNat_lt.mp inRange
+  have hC := UInt64.toNat_lt preset.NUMBER_OF_COLUMNS
+  have hM : config.NUMBER_OF_CUSTODY_GROUPS.toNat *
+      (preset.NUMBER_OF_COLUMNS / config.NUMBER_OF_CUSTODY_GROUPS).toNat ≤
+      preset.NUMBER_OF_COLUMNS.toNat := by
+    rw [UInt64.toNat_div]
+    exact Nat.mul_div_le _ _
+  have hlt : config.NUMBER_OF_CUSTODY_GROUPS.toNat * i + group.toNat <
+      config.NUMBER_OF_CUSTODY_GROUPS.toNat *
+        (preset.NUMBER_OF_COLUMNS / config.NUMBER_OF_CUSTODY_GROUPS).toNat :=
+    calc _ < config.NUMBER_OF_CUSTODY_GROUPS.toNat * (i + 1) := by
+          rw [Nat.mul_add, Nat.mul_one]
+          omega
+      _ ≤ _ := Nat.mul_le_mul_left _ below
+  have hi' : config.NUMBER_OF_CUSTODY_GROUPS.toNat * i < 2 ^ 64 := by omega
+  have hi'' : i < 2 ^ 64 := by
+    rcases Nat.eq_zero_or_pos i with h0 | h0
+    · omega
+    · exact Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_left i (by omega)) hi'
+  rw [UInt64.toNat_add, UInt64.toNat_mul, UInt64.toNat_ofNat', Nat.mod_eq_of_lt hi'',
+    Nat.mod_eq_of_lt hi', Nat.mod_eq_of_lt (by omega)]
+
+/-- The custody columns of a node are distinct. -/
+theorem getCustodyColumns_nodup {preset : Preset} {nodeId : NodeID} {count : UInt64}
+    {fuel : Nat} {columns : List ColumnIndex}
+    (computed : getCustodyColumns config preset nodeId count fuel = .ok columns) :
+    columns.Nodup := by
+  obtain ⟨groups, chosen⟩ := getCustodyColumns_groups computed
+  obtain ⟨_, sorted, inRange⟩ := getCustodyGroups_ok chosen
+  have found : ∀ group ∈ groups, computeColumnsForCustodyGroup config preset group =
+      .ok ((List.range (preset.NUMBER_OF_COLUMNS / config.NUMBER_OF_CUSTODY_GROUPS).toNat).map
+        fun i => config.NUMBER_OF_CUSTODY_GROUPS * UInt64.ofNat i + group) := fun group mem => by
+    simp only [computeColumnsForCustodyGroup, inRange group mem, ↓reduceIte]
+  rw [getCustodyColumns_eq computed chosen, List.Nodup, List.pairwise_flatten]
+  refine ⟨?_, ?_⟩
+  · -- The columns of one group are distinct: column `N * i + g` gives back `i`.
+    intro groupColumns held
+    obtain ⟨group, mem, rfl⟩ := List.mem_map.mp held
+    rw [List.pairwise_map]
+    refine List.pairwise_lt_range.imp_of_mem fun {i j} memI memJ lt same => ?_
+    have valI := toNat_groupColumn (inRange group mem) (List.mem_range.mp memI)
+    have valJ := toNat_groupColumn (inRange group mem) (List.mem_range.mp memJ)
+    rw [same, valJ] at valI
+    have pos : 0 < config.NUMBER_OF_CUSTODY_GROUPS.toNat := by
+      have := UInt64.lt_iff_toNat_lt.mp (inRange group mem)
+      omega
+    have := Nat.eq_of_mul_eq_mul_left pos (Nat.add_right_cancel valI)
+    omega
+  · -- Columns of distinct groups differ: each column gives back its group, as its residue.
+    rw [List.pairwise_map]
+    refine sorted.imp_of_mem fun {a b} memA memB lt => ?_
+    intro column inA other inB same
+    subst same
+    have resA := ((mem_computeColumnsForCustodyGroup (found a memA) column).mp inA).2
+    have resB := ((mem_computeColumnsForCustodyGroup (found b memB) column).mp inB).2
+    exact UInt64.ne_of_lt lt (UInt64.toNat_inj.mp (resA.symm.trans resB))
+
 /-! ## The custody column bits -/
 
 /-- Custody column bits come from a choice of groups that succeeds. -/
@@ -315,7 +521,7 @@ theorem getCustodyColumnBits_groups {preset : Preset} {nodeId : NodeID} {count :
   simp only [getCustodyColumnBits, bind, Except.bind] at computed
   split at computed
   · cases computed
-  · exact ⟨_, by assumption⟩
+  · exact getCustodyColumns_groups (by assumption)
 
 /-- A custody column bit is set exactly when a group of the node has that column. -/
 theorem getCustodyColumnBits_getElem_iff {preset : Preset} {nodeId : NodeID} {count : UInt64}
@@ -327,20 +533,13 @@ theorem getCustodyColumnBits_getElem_iff {preset : Preset} {nodeId : NodeID} {co
     bits.bits[column] = true ↔ ∃ group ∈ groups, ∃ columns,
       computeColumnsForCustodyGroup config preset group = .ok columns ∧
         UInt64.ofNat column ∈ columns := by
-  simp only [getCustodyColumnBits, chosen, bind, Except.bind] at computed
+  simp only [getCustodyColumnBits, bind, Except.bind] at computed
   split at computed
   · cases computed
-  · rename_i all made
+  · rename_i columns made
     obtain rfl := (Except.ok.inj computed).symm
-    simp only [Fin.getElem_fin, Vector.getElem_ofFn, List.any_eq_true, List.contains_iff_mem]
-    constructor
-    · rintro ⟨columns, held, member⟩
-      obtain ⟨group, mem, found⟩ := Base.mapM_ok_mem made columns held
-      exact ⟨group, mem, columns, found, member⟩
-    · rintro ⟨group, mem, columns, found, member⟩
-      obtain ⟨other, held, found'⟩ := Base.exists_mem_of_mapM_ok made mem
-      obtain rfl := Except.ok.inj (found.symm.trans found')
-      exact ⟨columns, held, member⟩
+    simp only [Fin.getElem_fin, Vector.getElem_ofFn, List.contains_iff_mem]
+    exact mem_getCustodyColumns made chosen _
 
 /-- Let `N` be the number of custody groups of the configuration.
 
