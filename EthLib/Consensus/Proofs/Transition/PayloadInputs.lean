@@ -461,21 +461,12 @@ theorem processBlock_header_of_lt_gloas (before : fork < .glamsterdam)
     {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after) :
     ∃ headed, processBlockHeader state block = .ok headed := by
-  have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
-  unfold processBlock at computed
-  split at computed
-  · simp only [processBlockAltair, stateBeforeOperations, notGloas, ↓reduceDIte, pure_bind,
-      bind_assoc, bind_ok_iff] at computed
-    obtain ⟨headed, headedOk, -⟩ := computed
-    exact ⟨headed, headedOk⟩
-  · rename_i notAltair
-    have notGloas' : ¬ Fork.glamsterdam ≤ fork := fun h => notAltair (Nat.le_trans (by decide) h)
-    have notBellatrix' : ¬ Fork.bellatrix ≤ fork := fun h => notAltair (Nat.le_trans (by decide) h)
-    have early' : fork < .hegota := Nat.lt_trans (Nat.lt_of_not_le notAltair) (by decide)
-    simp only [stateBeforeOperations, notGloas', notBellatrix', early', ↓reduceDIte, pure_bind,
-      bind_assoc, bind_ok_iff] at computed
-    obtain ⟨headed, headedOk, -⟩ := computed
-    exact ⟨headed, headedOk⟩
+  obtain ⟨_, _, started, -⟩ := processBlock_operationsInput computed
+  obtain ⟨run, -⟩ := started.exists_run
+  -- Before Gloas no parent payload runs, so the header runs on the state before the block.
+  have headedOk := run.headedOk
+  rw [run.parentedBefore before] at headedOk
+  exact ⟨run.headed, headedOk⟩
 
 /-! ## A block from Capella to Fulu -/
 
@@ -497,17 +488,15 @@ theorem processBlock_steps_of_lt_gloas (capella : .shapella ≤ fork) (before : 
       processExecutionPayload config engine withdrawn block.body
         ⟨Nat.le_trans (by decide) capella, before⟩ = .ok paid := by
   have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) capella
-  have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
-  obtain ⟨_, _, ⟨parented, headed, _, _, parentedOk, headedOk, executedOk, -⟩, -⟩ :=
-    processBlock_operationsInput computed
+  obtain ⟨_, _, started, -⟩ := processBlock_operationsInput computed
+  obtain ⟨run, -⟩ := started.exists_run
   -- Before Gloas no parent step comes first.
-  simp only [notGloas, bellatrix, ↓reduceDIte, pure, Except.pure, Except.ok.injEq]
-    at parentedOk executedOk
-  subst parentedOk
+  have headedOk := run.headedOk
+  rw [run.parentedBefore before] at headedOk
   -- From Capella the withdrawals precede the payload.
-  obtain ⟨run, -⟩ := processBlockExecution_ok executedOk
-  exact ⟨headed, run.withdrawn, run.result, headedOk, run.withdrawnOk capella,
-    run.payloadOk _ (.inl capella)⟩
+  obtain ⟨execution, -⟩ := processBlockExecution_ok (run.executedOk bellatrix)
+  exact ⟨run.headed, execution.withdrawn, execution.result, headedOk,
+    execution.withdrawnOk capella, execution.payloadOk _ (.inl capella)⟩
 
 /-! ## A block from Gloas -/
 
@@ -573,19 +562,17 @@ theorem processBlock_gloas_ok (gloas : .glamsterdam ≤ fork) {block : BeaconBlo
         (block.body.syncAggregate (Nat.le_trans (by decide) gloas)) = .ok after := by
   have altair : .altair ≤ fork := Nat.le_trans (by decide) gloas
   have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) gloas
-  obtain ⟨voted, operated, ⟨parented, headed, executed, revealed, parentOk, headedOk, executedOk,
-    revealedOk, votedOk⟩, operatedOk, -, synced⟩ := processBlock_operationsInput computed
-  -- From Gloas the parent payload, the execution part and the sync aggregate run.
-  simp only [gloas, bellatrix, altair, ↓reduceDIte] at parentOk executedOk synced
+  obtain ⟨_, operated, started, operatedOk, -, synced⟩ := processBlock_operationsInput computed
+  obtain ⟨run, rfl⟩ := started.exists_run
+  -- From Gloas the sync aggregate runs.
+  simp only [altair, ↓reduceDIte] at synced
   -- The execution part runs the withdrawals, then the bid step, which gives its result.
-  obtain ⟨run, rfl⟩ := processBlockExecution_ok executedOk
-  refine ⟨parented, headed, run.withdrawn, run.result, revealed, voted, operated, _, parentOk,
-    headedOk, run.withdrawnOk _, run.bidOk gloas, revealedOk, fun before => ?_, fun heze => ?_,
-    operatedOk, synced⟩
-  · simpa only [before, ↓reduceDIte] using votedOk
-  · have dropped : ¬fork < .hegota := Nat.not_lt_of_le heze
-    simp only [dropped, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at votedOk
-    exact votedOk.symm
+  obtain ⟨execution, executed⟩ := processBlockExecution_ok (run.executedOk bellatrix)
+  have revealedOk := run.revealedOk
+  rw [executed] at revealedOk
+  exact ⟨run.parented, run.headed, execution.withdrawn, execution.result, run.revealed, run.voted,
+    operated, _, run.parentedOk gloas, run.headedOk, execution.withdrawnOk _,
+    execution.bidOk gloas, revealedOk, run.votedOk, run.votedSkipped, operatedOk, synced⟩
 
 /-- From Gloas, a block runs its parent, header, withdrawal and bid steps in that order.
 
@@ -679,38 +666,30 @@ private theorem processBlock_header_split {block : BeaconBlock preset fork}
     exact ⟨parented, headed, kept.slot, kept.latestBlockHeader, headedOk,
       header.trans ((payloadInputs_processExecutionPayloadBid bid).latestBlockHeader.trans
         (payloadInputs_processWithdrawals withdrawnOk).latestBlockHeader)⟩
-  · unfold processBlock at computed
-    split at computed
-    · simp only [processBlockAltair, stateBeforeOperations, gloas, ↓reduceDIte, pure_bind,
-        bind_assoc, bind_ok_iff] at computed
-      obtain ⟨headed, headedOk, executed, executedOk, revealed, revealedOk, voted, votedOk,
-        operated, operatedOk, synced⟩ := computed
-      have executedKept : executed.latestBlockHeader = headed.latestBlockHeader := by
-        split at executedOk
-        · exact latestBlockHeader_processBlockExecution executedOk
-        · cases executedOk
-          rfl
-      have votedKept : voted.latestBlockHeader = revealed.latestBlockHeader := by
-        split at votedOk
-        · exact (payloadInputs_processEth1Data votedOk).latestBlockHeader
-        · cases votedOk
-          rfl
-      exact ⟨state, headed, rfl, rfl, headedOk,
-        (payloadInputsLaws.processSyncAggregate synced).latestBlockHeader.trans <|
-          (payloadInputs_processOperations operatedOk).latestBlockHeader.trans <| votedKept.trans <|
-          (payloadInputs_processRandao revealedOk).latestBlockHeader.trans executedKept⟩
-    · rename_i notAltair
-      have notGloas' : ¬ Fork.glamsterdam ≤ fork := fun h => notAltair (Nat.le_trans (by decide) h)
-      have notBellatrix' : ¬ Fork.bellatrix ≤ fork :=
-        fun h => notAltair (Nat.le_trans (by decide) h)
-      have early' : fork < .hegota := Nat.lt_trans (Nat.lt_of_not_le notAltair) (by decide)
-      simp only [stateBeforeOperations, notGloas', notBellatrix', early', ↓reduceDIte, pure_bind,
-        bind_assoc, bind_ok_iff] at computed
-      obtain ⟨headed, headedOk, revealed, revealedOk, voted, votedOk, operatedOk⟩ := computed
-      exact ⟨state, headed, rfl, rfl, headedOk,
-        (payloadInputs_processOperations operatedOk).latestBlockHeader.trans <|
-          (payloadInputs_processEth1Data votedOk).latestBlockHeader.trans
-            (payloadInputs_processRandao revealedOk).latestBlockHeader⟩
+  · obtain ⟨_, last, started, operatedOk, -, synced⟩ := processBlock_operationsInput computed
+    obtain ⟨run, rfl⟩ := started.exists_run
+    -- Before Gloas no parent payload runs, so the header runs on the state before the block.
+    have headedOk := run.headedOk
+    rw [run.parentedBefore (Nat.lt_of_not_le gloas)] at headedOk
+    -- Before Bellatrix no execution part runs.
+    have executedKept : run.executed.latestBlockHeader = run.headed.latestBlockHeader := by
+      by_cases bellatrix : .bellatrix ≤ fork
+      · exact latestBlockHeader_processBlockExecution (run.executedOk bellatrix)
+      · rw [run.executedBefore (Nat.lt_of_not_le bellatrix)]
+    -- From Heze no vote runs.
+    have votedKept : run.voted.latestBlockHeader = run.revealed.latestBlockHeader := by
+      by_cases early : fork < .hegota
+      · exact (payloadInputs_processEth1Data (run.votedOk early)).latestBlockHeader
+      · rw [run.votedSkipped (Nat.le_of_not_lt early)]
+    -- Before Altair no sync aggregate runs.
+    have syncedKept : after.latestBlockHeader = last.latestBlockHeader := by
+      split at synced
+      · exact (payloadInputsLaws.processSyncAggregate synced).latestBlockHeader
+      · cases synced
+        rfl
+    exact ⟨state, run.headed, rfl, rfl, headedOk, syncedKept.trans <|
+      (payloadInputs_processOperations operatedOk).latestBlockHeader.trans <| votedKept.trans <|
+        (payloadInputs_processRandao run.revealedOk).latestBlockHeader.trans executedKept⟩
 
 /-- At every fork, a block leaves its header as the latest block header.
 

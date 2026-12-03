@@ -1214,15 +1214,13 @@ private theorem blockConsolidationSites_ok {fork : Fork}
       (block.body.executionRequests ⟨electra, early⟩).consolidations.data.toList =
         .ok (last, sites)) :
     blockConsolidationSites config checks engine s block = .ok sites := by
-  obtain ⟨_, _, _, _, paidOk, headedOk, executedOk, revealedOk, inputOk⟩ := started
-  have input : stateBeforeOperations config checks engine s block = .ok input := by
-    simp only [stateBeforeOperations, paidOk, headedOk, executedOk, revealedOk, inputOk,
-      bind, Except.bind]
+  obtain ⟨run, rfl⟩ := started.exists_run
+  have startedOk := stateBeforeOperations_eq_result run
   have ensured : ensure ((block.body.deposits before).data.size = expected)
       (TransitionError.wrongDepositCount (block.body.deposits before).data.size expected) =
         .ok () := ensure_ok_iff.mpr count
   rw [blockConsolidationSites, dite_eq_left ⟨electra, early⟩]
-  simp only [input, counted, ensured, ← Array.foldlM_toList, proposedOk, slashedOk, attestedOk,
+  simp only [startedOk, counted, ensured, ← Array.foldlM_toList, proposedOk, slashedOk, attestedOk,
     depositedOk, exitedOk, changedOk, requestedOk, withdrawnOk, replayed, pure, Except.pure,
     bind, Except.bind]
 
@@ -1284,15 +1282,16 @@ private theorem block_departure_sites {fork : Fork} (electra : .pectra ≤ fork)
   have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) electra
   have capella : .shapella ≤ fork := Nat.le_trans (by decide) electra
   have before : fork < .hegota := Nat.lt_trans early (by decide)
-  have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
-  obtain ⟨voted, operated, started, operatedOk, headData, tailData, tailFrame⟩ :=
+  obtain ⟨_, operated, started, operatedOk, headData, tailData, tailFrame⟩ :=
     block_departure_parts electra early ok
   have inputOk := started
-  obtain ⟨parented, headed, executed, revealed, paidOk, headedOk, executedOk, revealedOk,
-    votedOk⟩ := started
-  simp only [notGloas, bellatrix, before, ↓reduceDIte, pure, Except.pure,
-    Except.ok.injEq] at paidOk executedOk votedOk
-  subst paidOk
+  obtain ⟨run, rfl⟩ := started.exists_run
+  -- Before Gloas no parent payload runs, so the header runs on the state before the block.
+  have headedOk := run.headedOk
+  rw [run.parentedBefore early] at headedOk
+  have executedOk := run.executedOk bellatrix
+  have revealedOk := run.revealedOk
+  have votedOk := run.votedOk before
   obtain ⟨expected, proposed, attested, votedAtt, deposited, exited, changed, expectedOk,
     count, proposedOk, attestedOk, votedAttOk, depositedOk, exitedOk, changedOk, requestsOk⟩ :=
     processOperations_preGloas_folds early operatedOk
@@ -1321,10 +1320,10 @@ private theorem block_departure_sites {fork : Fork} (electra : .pectra ≤ fork)
   have taken : blockPartialsTaken s block = planned.processedPartialWithdrawalsCount.toNat := by
     simp [blockPartialsTaken, capella, headedOk, plannedOk, Except.toOption, bind, Except.bind]
   have headQueue :
-      headed.pendingPartialWithdrawals electra = s.pendingPartialWithdrawals electra := by
-    obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headedOk
-    rfl
-  have operatedCoverage : DepartureCoverage voted operated
+      run.headed.pendingPartialWithdrawals electra = s.pendingPartialWithdrawals electra := by
+    obtain ⟨_, _, same⟩ := processBlockHeader_eq headedOk
+    rw [same]
+  have operatedCoverage : DepartureCoverage run.result operated
       ((first ++ exits) ++ consolidations) := by
     simpa only [List.append_assoc] using
       firstCoverage.append_of_effectiveKept covered prefixSites.lifecycle requestsLife
@@ -1347,8 +1346,8 @@ private theorem block_departure_sites {fork : Fork} (electra : .pectra ≤ fork)
     have firstBalance := congrArg (fun q => q.2.1) headFrame
     have lastEpoch := congrArg Prod.fst tailFrame
     have lastBalance := congrArg (fun q => q.2.1) tailFrame
-    change voted.earliestExitEpoch electra = s.earliestExitEpoch electra at firstEpoch
-    change voted.exitBalanceToConsume electra = s.exitBalanceToConsume electra at firstBalance
+    change run.result.earliestExitEpoch electra = s.earliestExitEpoch electra at firstEpoch
+    change run.result.exitBalanceToConsume electra = s.exitBalanceToConsume electra at firstBalance
     change t.earliestExitEpoch electra = operated.earliestExitEpoch electra at lastEpoch
     change t.exitBalanceToConsume electra = operated.exitBalanceToConsume electra at lastBalance
     rw [firstEpoch, firstBalance] at linked
@@ -1379,7 +1378,7 @@ private theorem block_departure_sites {fork : Fork} (electra : .pectra ≤ fork)
     have head := congrArg (fun q => q.2.2.2.2.toList) headFrame
     change (t.pendingPartialWithdrawals electra).data.toList =
       (operated.pendingPartialWithdrawals electra).data.toList at last
-    change (voted.pendingPartialWithdrawals electra).data.toList =
+    change (run.result.pendingPartialWithdrawals electra).data.toList =
       ((s.pendingPartialWithdrawals electra).data.extract
         planned.processedPartialWithdrawalsCount.toNat
         (s.pendingPartialWithdrawals electra).data.size).toList at head
@@ -1563,7 +1562,6 @@ theorem consolidationQueue_dispatch {fork : Fork} (electra : .pectra ≤ fork)
       Kept := ⟨congrArg Prod.fst frame, congrArg (fun q => q.2.1) frame⟩
   have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) electra
   have before : fork < .hegota := Nat.lt_trans early (by decide)
-  have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
   refine ⟨?_, fun ⟨_, ok⟩ => kept (proposerSlashing_consolidationFrame electra ok),
     fun ⟨_, ok⟩ => kept (attesterSlashing_consolidationFrame electra ok),
     fun ⟨_, _, ok⟩ => kept (congrArg (·.2.2) (attestation_departureQueues electra ok)),
@@ -1575,15 +1573,17 @@ theorem consolidationQueue_dispatch {fork : Fork} (electra : .pectra ≤ fork)
     fun ⟨_, ok⟩ => ?_, fun ⟨_, _, ok⟩ => ?_, fun _ ok => ?_,
     fun _ ok => kept (congrArg (·.2.2) (switchToCompounding_departureQueues electra ok)),
     fun _ _ _ ok => queueConsolidation_call electra ok⟩
-  · rintro ⟨engine, block, parented, headed, executed, revealed, paidOk, headedOk, executedOk,
-      revealedOk, votedOk⟩
-    simp only [notGloas, bellatrix, before, ↓reduceDIte, pure, Except.pure,
-      Except.ok.injEq] at paidOk executedOk votedOk
-    subst paidOk
+  · rintro ⟨engine, block, started⟩
+    obtain ⟨run, rfl⟩ := started.exists_run
+    -- Before Gloas no parent payload runs, so the header runs on the state before the block.
+    have headedOk := run.headedOk
+    rw [run.parentedBefore early] at headedOk
+    have executedOk := run.executedOk bellatrix
+    have votedOk := run.votedOk before
     obtain ⟨planned, _, executedFrame⟩ :=
       ((blockExecution_departureQueues electra executedOk).resolve_right
         fun ⟨g, _⟩ => Nat.not_le_of_lt early g).2
-    have frame := blockHead_departureQueues electra headedOk executedFrame revealedOk votedOk
+    have frame := blockHead_departureQueues electra headedOk executedFrame run.revealedOk votedOk
     refine ⟨(congrArg (fun q => q.2.2.1) frame).trans ?_,
       (congrArg (fun q => q.2.2.2.1) frame).trans ?_⟩ <;> rfl
   · have frame := withdrawalRequest_consolidationFrame electra ok
@@ -1935,14 +1935,18 @@ private theorem blockConsolidationSites_prefix {fork : Fork}
   · rename_i electra
     have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) electra.1
     have before : fork < .hegota := Nat.lt_trans electra.2 (by decide)
-    have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt electra.2
     simp only [bind_ok_iff, ensure_ok_iff, pure, Except.pure, Except.ok.injEq,
-      ← Array.foldlM_toList, stateBeforeOperations, notGloas, bellatrix, before, ↓reduceDIte] at ok
-    obtain ⟨voted, ⟨_, rfl, headed, headedOk, executed, executedOk, revealed, revealedOk, votedOk⟩,
+      ← Array.foldlM_toList] at ok
+    obtain ⟨_, startedOk,
       expected, expectedOk, _, count, proposed, proposedOk, attested, attestedOk,
       votedAtt, votedAttOk, deposited, depositedOk, exited, exitedOk, changed, changedOk,
       requested, requestedOk, withdrawn, withdrawnOk, ⟨last, recorded⟩, replayed, rfl⟩ := ok
-    have prior := blockHead_sitePrefix headedOk executedOk revealedOk votedOk
+    obtain ⟨run, rfl⟩ := stateBeforeOperations_ok startedOk
+    -- Before Gloas no parent payload runs, so the header runs on the state before the block.
+    have headedOk := run.headedOk
+    rw [run.parentedBefore electra.2] at headedOk
+    have prior := blockHead_sitePrefix headedOk (run.executedOk bellatrix) run.revealedOk
+      (run.votedOk before)
     have operations := (sitePrefixPreRequestLaws (config := config) (checks := checks)).preRequests
       proposedOk attestedOk votedAttOk depositedOk exitedOk changedOk
     have requests : SitePrefix changed requested := depositRequests_sitePrefix electra.1 requestedOk
