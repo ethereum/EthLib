@@ -747,14 +747,10 @@ private theorem applyWithdrawals_moves : ∀ (withdrawals : List Withdrawal)
         actualBalanceAt ⟨fork, m⟩ v.toNat ≤ actualBalanceAt ⟨fork, a⟩ v.toNat ∧
         (w.validatorIndex ≠ v →
           actualBalanceAt ⟨fork, m⟩ v.toNat = actualBalanceAt ⟨fork, a⟩ v.toNat) := by
-      unfold applyWithdrawal at step
-      split at step
-      · simp only [bind_ok_iff] at step
-        obtain ⟨_, _, set⟩ := step
-        obtain ⟨_, rfl⟩ := setBuilder_ok set
-        exact ⟨rfl, fun _ => ⟨Nat.le_refl _, fun _ => rfl⟩⟩
-      · have lowered := actualBalanceAt_decreaseBalance step
-        obtain ⟨_, rfl⟩ := decreaseBalance_eq_ok_iff.mp step
+      obtain ⟨_, ⟨_, _, rfl⟩ | ⟨-, decreased⟩⟩ := applyWithdrawal_cases step
+      · exact ⟨rfl, fun _ => ⟨Nat.le_refl _, fun _ => rfl⟩⟩
+      · have lowered := actualBalanceAt_decreaseBalance decreased
+        obtain ⟨_, rfl⟩ := decreaseBalance_eq_ok_iff.mp decreased
         refine ⟨rfl, fun v => ⟨?_, fun other => ?_⟩⟩
         · rw [lowered]
           exact Nat.sub_le _ _

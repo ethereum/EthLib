@@ -598,13 +598,9 @@ theorem withdrawal_debit_bound {fork : Fork} (s t : BeaconState preset fork)
   have one {s t : BeaconState preset fork} (w : Withdrawal)
       (ok : applyWithdrawal s w = .ok t) :
       balanceCredits s t = 0 ∧ balanceDebits s t ≤ w.amount.toNat := by
-    unfold applyWithdrawal at ok
-    split at ok
-    · simp only [bind_ok_iff] at ok
-      obtain ⟨builder, _, set⟩ := ok
-      obtain ⟨_, rfl⟩ := setBuilder_ok set
-      simp [balanceCredits, balanceDebits, actualBalanceAt, BeaconState.putBuilder]
-    · exact debits_decrease ok
+    obtain ⟨_, ⟨_, _, rfl⟩ | ⟨-, lowered⟩⟩ := applyWithdrawal_cases ok
+    · simp [balanceCredits, balanceDebits, actualBalanceAt, BeaconState.putBuilder]
+    · exact debits_decrease lowered
   have fold (ws : List Withdrawal) (s t : BeaconState preset fork)
       (ok : ws.foldlM applyWithdrawal s = .ok t) :
       balanceCredits s t = 0 ∧

@@ -446,14 +446,10 @@ private theorem rise_withdrawals {s t : BeaconState preset fork} {capella : .sha
       unfold pendingDepositSum
       rw [shape]
     refine Rise.of_le slashings ?_
-    unfold applyWithdrawal at applied
-    split at applied
-    · simp only [bind_ok_iff] at applied
-      obtain ⟨_, _, set⟩ := applied
-      obtain ⟨_, rfl⟩ := setBuilder_ok set
-      exact Nat.le_refl _
+    obtain ⟨_, ⟨_, _, rfl⟩ | ⟨-, lowered⟩⟩ := applyWithdrawal_cases applied
+    · exact Nat.le_refl _
     · unfold supply
-      have := balanceSum_decreaseBalance_le applied
+      have := balanceSum_decreaseBalance_le lowered
       omega
   have expected {a b : BeaconState preset fork} {expected : ExpectedWithdrawals}
       (applied : applyExpectedWithdrawals a capella expected = .ok b) : Rise 0 a b := by

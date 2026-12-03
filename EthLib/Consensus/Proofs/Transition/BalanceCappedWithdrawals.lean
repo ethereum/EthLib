@@ -359,14 +359,9 @@ theorem applyWithdrawals_unnamed {index : Nat} :
     obtain ⟨middle, step, computed⟩ := computed
     rw [applyWithdrawals_unnamed rest middle after computed
       fun other member => builders other (List.mem_cons_of_mem _ member)]
-    unfold applyWithdrawal at step
-    split at step
-    · simp only [bind_ok_iff] at step
-      obtain ⟨_, _, set⟩ := step
-      obtain ⟨_, rfl⟩ := setBuilder_ok set
-      rfl
-    · rename_i plain
-      obtain ⟨_, rfl⟩ := decreaseBalance_eq_ok_iff.mp step
+    obtain ⟨_, ⟨_, _, rfl⟩ | ⟨plain, lowered⟩⟩ := applyWithdrawal_cases step
+    · rfl
+    · obtain ⟨_, rfl⟩ := decreaseBalance_eq_ok_iff.mp lowered
       have apart : withdrawal.validatorIndex.toNat ≠ index :=
         fun same => plain (builders withdrawal List.mem_cons_self same)
       simp [BeaconState.putBalance, apart]
