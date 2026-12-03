@@ -836,6 +836,42 @@ theorem provInv_run2 (A : Adversary) (g : Table) : ∀ z ∈ support (run2 A g),
   fun z hz => simulateQ_run_preservesInv (impl2 g) (ProvInv g) (provInv_step g) _ _
     (ProvInv.init g) z hz
 
+/-- The top search from trial `t0` returns the first codeword trial at or after `t0`. -/
+theorem searchFrom_spec (g : Table) (b : TopIndex) :
+    ∀ fuel t0 t x, Id.run (searchFrom (M := Id) g b fuel t0) = some (t, x) →
+      ∃ ht : t < signingAttemptLimit,
+        TargetSum.decodeDigest (truncateHash (Id.run (readCell (M := Id) g
+          (.off (.trial b ⟨t, ht⟩))))) = some x ∧
+        ∀ c (hc : c < signingAttemptLimit), t0 ≤ c → c < t →
+          TargetSum.decodeDigest (truncateHash (Id.run (readCell (M := Id) g
+            (.off (.trial b ⟨c, hc⟩))))) = none
+  | 0, t0, t, x, h => by cases h
+  | fuel + 1, t0, t, x, h => by
+    unfold searchFrom at h
+    split at h
+    · rename_i ht0
+      simp only [Id.run_bind] at h
+      split at h
+      · rename_i x' hd
+        simp only [Id.run_pure, Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        exact ⟨ht0, hd, fun c hc h1 h2 => absurd h2 (by omega)⟩
+      · rename_i hd
+        obtain ⟨ht, hx, hlt⟩ := searchFrom_spec g b fuel (t0 + 1) t x h
+        refine ⟨ht, hx, fun c hc h1 h2 => ?_⟩
+        rcases Nat.eq_or_lt_of_le h1 with rfl | h1
+        · exact hd
+        · exact hlt c hc h1 h2
+    · cases h
+
+theorem targetAt_of_parse (g : Table) (s : RunState) {x : HashInput} {d : HashDomain}
+    {p : HashInput} (hp : parse (readParameter (M := Id) g) x = some (d, p))
+    (hd : ∀ a, d ≠ .encoding a) : targetAt g s x = Id.run (slotTarget (M := Id) g d) := by
+  unfold targetAt
+  rw [hp]
+  rcases d with ⟨⟩ | ⟨⟩ | ⟨⟩ | a | ⟨⟩ | ⟨⟩ | ⟨⟩ | ⟨⟩ <;> try rfl
+  exact (hd a rfl).elim
+
 /-! ## Reveal consistency, cache provenance (L6a) and the slot lemma (L6) -/
 
 section Classify
@@ -883,7 +919,43 @@ theorem slot_honest_or_hit (g : Table) :
       parse (readParameter (M := Id) g) x = some (d, payload) → (∀ a, d ≠ .encoding a) →
       fullCache g z.2.1 x = some u → Id.run (slotTarget (M := Id) g d) = some (truncateHash u) →
       Run.hit z ∨ ∃ pos, slotPos g d = some pos ∧ Id.run (honestInput (M := Id) g pos) = x := by
-  sorry
+  intro z hz hbad x u d payload hp hd hfull htgt
+  change (z.2.1.cache x).or (keygenCache g x) = some u at hfull
+  rcases hc : z.2.1.cache x with _ | u'
+  · rw [hc, Option.none_or] at hfull
+    refine Or.inr ?_
+    obtain ⟨pos, hpos, hkg, rfl⟩ := keygenAnswer_spec hfull
+    obtain ⟨p', hp'⟩ := honestInput_slot g pos
+    have hpd := hp
+    rw [← hpos, hp'] at hpd
+    erw [parse_tweakable] at hpd
+    obtain ⟨rfl, -⟩ := Prod.mk.inj (Option.some.inj hpd)
+    refine ⟨pos, ?_, hpos⟩
+    rcases pos with ⟨⟨e, i⟩ | ⟨b, i⟩, μ⟩ | (e | ⟨level, j⟩ | b | ⟨level, j⟩ | ⟨b, c⟩) <;> try rfl
+    -- A trial: only the selected one has the codeword target.
+    simp only [Pos.slot, slotTarget, Id.run_bind] at htgt
+    simp only [isKeygen, Id.run_bind] at hkg
+    show slotPos g (.topEncoding b) = _
+    rcases hts : Id.run (topSearch (M := Id) g b) with _ | ⟨t, xt⟩
+    · rw [hts] at htgt; cases htgt
+    · rw [hts] at htgt hkg
+      obtain ⟨ht, hx, hlt⟩ := searchFrom_spec g b _ 0 t xt hts
+      simp only [ht, dite_true] at htgt
+      simp only [slotPos, hts, ht, dite_true]
+      simp only [Id.run_pure, decide_eq_true_eq] at hkg
+      have htu := Option.some.inj htgt
+      rcases Nat.eq_or_lt_of_le hkg with h | h
+      · rw [show c = ⟨t, ht⟩ from Fin.ext h]
+      · have := hlt c.val c.isLt (Nat.zero_le _) h
+        exact absurd (hx.symm.trans ((congrArg TargetSum.decodeDigest htu).trans this)) (by simp)
+  · rw [hc] at hfull
+    obtain rfl := Option.some.inj hfull
+    obtain ⟨-, h4⟩ := cache_provenance A g z hz hbad x u' hc
+    rcases h4 _ (by rw [targetAt_of_parse g _ hp hd]; exact htgt) rfl with h | ⟨a, cell, hcell, -⟩
+    · exact Or.inl h
+    · rw [encodingCell_spec hcell] at hp
+      erw [parse_tweakable] at hp
+      exact (hd a (Prod.mk.inj (Option.some.inj hp)).1.symm).elim
 
 end Classify
 
