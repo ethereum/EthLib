@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Bip39.seed` (`Cryptography/Bip39.lean`) states the seed of [BIP-39, From mnemonic to seed](https://github.com/bitcoin/bips/blob/0d1b892ddb21c22def4af4541bfed7a2a3480e4a/bip-0039.mediawiki#from-mnemonic-to-seed), which ERC-2333 recommends as the input of its master key derivation.
+  It is PBKDF2-HMAC-SHA512 of the sentence and of `mnemonic` followed by the passphrase, both in UTF-8 NFKD, with 2048 iterations and 64 bytes.
+  `seed_size`, `seed_ok_iff` and `seed_eq_of_nfkd_eq` (`Cryptography/Proofs/Bip39.lean`) give its length, when it exists, and that it reads its inputs only through their NFKD forms.
+  SHA-512 (`Cryptography/Hash/Sha512.lean`, FIPS 180-4 §6.4) is new, with HMAC-SHA-512 and PBKDF2-HMAC-SHA-512.
+  HMAC and PBKDF2 now take the hash as an argument, and the SHA-256 forms are their instances, with the same names and meanings.
+  Merkle-Damgård padding takes the block size and the size of the length field.
+  Python gains `ethlib.cryptography.sha512.sha512`, `ethlib.cryptography.hmac.hmac_sha512`, `ethlib.cryptography.kdf.pbkdf2_sha512` and `ethlib.cryptography.bip39.mnemonic_to_seed`.
+
 - In Lean, `servesStorageRanges` (`Execution/Network/Snap.lean`) states the rule that a node follows when it answers GetStorageRanges, from the slots that it holds under each state root.
   Without the state of the root or of a requested account, it must send the empty reply, as [GetStorageRanges (0x02)](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/snap.md#getstorageranges-0x02) asks.
   Otherwise it sends at most one range for each account, for the first accounts in the order of the request.
@@ -1805,6 +1813,14 @@ Not yet released.
   A step that writes the historical roots and can fail breaks 3, against 46 before, once the run and the write-set describe it.
 
 ### Changes that break callers
+
+- In Lean, HMAC and PBKDF2 take the hash as an argument, a `Hmac.HashFunction` with its block size, output size and input bound.
+  Its fields also state that an output fits in a block, and that the hash admits a block followed by an output.
+  `Hmac.mac` and `Pbkdf2.derive` are the generic forms; `Hmac.hmac`, `Hmac.hmac32` and `Pbkdf2.pbkdf2` keep their names and meanings as the SHA-256 instances.
+  `Hmac.blockKey` and the PBKDF2 steps `prf`, `iterate`, `block` and `blocks` take the hash first, and so do `blockKey_of_le`, `blockKey_of_lt`, `blockKey_append_zeros` and `blocks_size`.
+  `blockKey_size` takes the hash in place of its hypothesis that the output fits in a block.
+  `Padding.pad` and `Padding.paddingZeros` (`Cryptography/Hash/Padding.lean`) take the block size and the size of the length field first, and the padding theorems take both.
+  The round-constant checks of SHA-256 moved to `Cryptography/Proofs/Hash/PrimeRoots.lean`, with the number of fractional bits as an argument.
 
 - Before Amsterdam, the `traceTransfers` logs of `eth_simulateV1` include a move of ether from an account to itself, by a transaction, a call or SELFDESTRUCT, since the notes of `eth_simulateV1` list no such exception; only EIP-7708 skips it, from Amsterdam.
   A CALLCODE with value logs nothing, since its value stays with the current account; the notes are silent on it, so this is EthLib's choice.

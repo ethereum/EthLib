@@ -128,7 +128,7 @@ source = "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7
 
 [generators."Wycheproof"]
 computes = "the generator of Project Wycheproof, which C2SP/wycheproof does not publish, named google-wycheproof in each test group"
-version = "the version in each test group: 0.9 for HMAC and HKDF, 0.9rc5 for AES-GCM and ECDSA"
+version = "the version in each test group: 0.9 for HMAC, HKDF and PBKDF2, 0.9rc5 for AES-GCM and ECDSA"
 source = "the `source` field of each test group, in C2SP/wycheproof at d17cc89f"
 
 [generators."Wycheproof, David Benjamin's scripts"]
@@ -178,8 +178,13 @@ source = "bindings/python/tests/keccak/kat/README.md"
 
 [generators."NIST CAVS"]
 computes = "the Cryptographic Algorithm Validation System of NIST"
-version = "the version in each file header: SHA-256 short and long messages 11.0, SHA-256 Monte Carlo 11.1, AES ECB 11.1, AES-GCM 14.0"
+version = "the version in each file header: SHA-256 and SHA-512 short and long messages 11.0, SHA-256 and SHA-512 Monte Carlo 11.1, AES ECB 11.1, AES-GCM 14.0"
 source = "the header of each .rsp file"
+
+[generators."python-mnemonic"]
+computes = "the BIP-39 reference implementation of Trezor, with PBKDF2-HMAC-SHA512 from Python's hashlib"
+version = "none recorded in the vectors file"
+source = "tests/test_mnemonic.py in trezor/python-mnemonic at b57a5ad7"
 
 [generators."FIPS 180-2 examples"]
 computes = "the examples of FIPS 180-2, Appendix B, whose tool is not stated"
@@ -435,6 +440,14 @@ generator = "Keccak team KAT"
 [[directories."bindings/python/tests/sha256/cavp"]]
 cases = ["**"]
 generator = "NIST CAVS"
+
+[[directories."bindings/python/tests/sha512/cavp"]]
+cases = ["**"]
+generator = "NIST CAVS"
+
+[[directories."bindings/python/tests/bip39/vectors"]]
+cases = ["**"]
+generator = "python-mnemonic"
 
 [[directories."bindings/python/tests/precompile/blake2"]]
 cases = ["**"]

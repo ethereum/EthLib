@@ -1,9 +1,12 @@
-/* Python wrappers of PBKDF2 and the scrypt steps of RFC 7914. */
+/* Python wrappers of PBKDF2, the scrypt steps of RFC 7914 and the BIP-39 seed. */
 #include "wrappers.h"
 
 /* Each export consumes its object arguments. */
 extern lean_object* eth_pbkdf2_sha256(
   lean_object* password, lean_object* salt, uint64_t iterations, uint64_t length);
+extern lean_object* eth_pbkdf2_sha512(
+  lean_object* password, lean_object* salt, uint64_t iterations, uint64_t length);
+extern lean_object* eth_bip39_seed(lean_object* args);
 extern lean_object* eth_salsa208(lean_object* block);
 extern lean_object* eth_scrypt_block_mix(lean_object* block, uint64_t r);
 extern lean_object* eth_scrypt_romix(lean_object* block, uint64_t n, uint64_t r);
@@ -38,6 +41,34 @@ py_pbkdf2_sha256(
   if (parse_bytes(salt_obj, "salt", &salt)) { lean_dec(password); return NULL; }
   return except_into_pybytes(
     eth_pbkdf2_sha256(password, salt, iterations, length), PBKDF2_ERROR);
+}
+
+PyObject*
+py_pbkdf2_sha512(
+  PyObject* self,
+  PyObject* args
+) {
+  PyObject *password_obj, *salt_obj, *iterations_obj, *length_obj;
+  if (!PyArg_ParseTuple(args, "OOOO", &password_obj, &salt_obj, &iterations_obj, &length_obj))
+    return NULL;
+  uint64_t iterations = PyLong_AsUnsignedLongLong(iterations_obj);
+  if (PyErr_Occurred()) return NULL;
+  uint64_t length = PyLong_AsUnsignedLongLong(length_obj);
+  if (PyErr_Occurred()) return NULL;
+  lean_object *password, *salt;
+  if (parse_bytes(password_obj, "password", &password)) return NULL;
+  if (parse_bytes(salt_obj, "salt", &salt)) { lean_dec(password); return NULL; }
+  return except_into_pybytes(
+    eth_pbkdf2_sha512(password, salt, iterations, length), PBKDF2_ERROR);
+}
+
+PyObject*
+py_bip39_seed(
+  PyObject* self,
+  PyObject* args
+) {
+  /* The sentence and the passphrase, two Python strings. */
+  return call_pyvalue_export(eth_bip39_seed, args, 2, PBKDF2_ERROR);
 }
 
 PyObject*

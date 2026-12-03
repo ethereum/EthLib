@@ -1936,6 +1936,23 @@ So the field stays optional when read, and a separate check compares it with the
 `checkPubkey_encrypt` shows that a keystore written with the public key of its secret passes that check, and `checkPubkey_of_pubkey_eq_none` that a keystore without the field fails it.
 The Python suite writes both ERC-2335 vectors from their inputs and compares them field by field.
 
+### BIP-39 seeds
+
+The seed of BIP-39 "From mnemonic to seed" is PBKDF2-HMAC-SHA512, with 2048 iterations and 64 bytes of output (`Cryptography/Bip39.lean`).
+Its password is the sentence, and its salt is the word `mnemonic` followed by the passphrase, both in UTF-8 NFKD.
+ERC-2333 recommends this seed as the input of its master key derivation.
+`seed_size` (`Cryptography/Proofs/Bip39.lean`) proves that every seed has 64 bytes.
+`seed_ok_iff` proves that a seed exists exactly when the sentence and the salt are short enough for SHA-512.
+`seed_eq_of_nfkd_eq` proves that two sentences with one NFKD form and two passphrases with one NFKD form give one seed.
+`salt_eq` proves that normalizing the prefix and the passphrase together gives the prefix followed by the normalized passphrase, through `nfkd_append_of_lt` (`Cryptography/Proofs/Unicode.lean`).
+The seed does not check the checksum or the words of the sentence, since BIP-39 accepts any sentence and asks only for a warning.
+`derive_eq_ok_iff` and `derive_size` (`Cryptography/Proofs/Hash/Pbkdf2.lean`) state PBKDF2 over HMAC for any hash, and the SHA-256 and SHA-512 instances inherit them.
+The SHA-512 proofs (`Cryptography/Proofs/Hash/Sha512.lean`) derive the 80 round constants and the initial hash value from the roots of the first primes.
+They also state the sizes of the padding and of the digest.
+No theorem relates SHA-512 to a bit-level model of FIPS 180-4, as `hash_eq_spec` does for SHA-256.
+The Python suite checks SHA-512 against the short-message, long-message and Monte Carlo files of NIST CAVP.
+It checks HMAC-SHA-512 and PBKDF2-HMAC-SHA-512 against Wycheproof, and the seed against the 288 vectors that BIP-39 links.
+
 ### scrypt
 
 The scrypt proofs state the length each step returns, the inputs each step accepts, and the table of ROMix and the integer that picks its index (`Proofs/Hash/Scrypt.lean`).
@@ -9560,9 +9577,10 @@ The Engine API token takes the JWT secret, and the bindings expose it as `jwt_bu
 ERC-2335 keystores take a password and a secret key, and the bindings expose them as `encrypt`, `decrypt` and `password_bytes`.
 The bindings `derive_master_sk`, `derive_child_sk` and `derive_path` handle secret seeds or keys.
 HMAC-SHA-256, HKDF and the Concatenation KDF take a secret key, input keying material or shared secret.
-The Python bindings expose them as `hmac_sha256`, `hkdf_extract`, `hkdf` and `concat_kdf`.
+The Python bindings expose them as `hmac_sha256`, `hmac_sha512`, `hkdf_extract`, `hkdf` and `concat_kdf`.
 HKDF-Expand-Label and the QUIC packet keys take a secret, and the bindings expose them as `tls13_expand_label` and `packet_keys`.
-PBKDF2 and scrypt take a secret password, and the bindings expose them as `pbkdf2` and `scrypt`.
+PBKDF2 and scrypt take a secret password, and the bindings expose them as `pbkdf2`, `pbkdf2_sha512` and `scrypt`.
+The BIP-39 seed takes a secret sentence and passphrase and returns a secret seed, and the bindings expose it as `mnemonic_to_seed`.
 The steps of scrypt take values derived from the password, and the bindings expose them as `salsa208`, `scrypt_block_mix` and `scrypt_romix`.
 
 ROMix, the memory-hard step of scrypt, reads its table at indices that depend on the password, as AES reads its S-box below.
@@ -9861,12 +9879,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 571 operations and 50 size constants.
-The Python extension calls 571 of the operations and 50 of the constants.
+Lean exports 575 operations and 50 size constants.
+The Python extension calls 575 of the operations and 50 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12776 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2795), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `eth.c` (263), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (122), `keccak.c` (85), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1655), `noise.c` (111), `password_kdf.c` (105), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (38), `snap.c` (159), `snappy.c` (146), `sphincs.c` (85), `ssz.c` (86), `state.c` (108), `transactions.c` (207), `trie.c` (115), `vrf.c` (141), `wrappers.h` (874), `x25519.c` (21), `xmss.c` (344).
+12871 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2795), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `eth.c` (263), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (148), `keccak.c` (85), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1659), `noise.c` (111), `password_kdf.c` (136), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (159), `snappy.c` (146), `sphincs.c` (85), `ssz.c` (86), `state.c` (108), `transactions.c` (207), `trie.c` (115), `vrf.c` (141), `wrappers.h` (878), `x25519.c` (21), `xmss.c` (344).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.
