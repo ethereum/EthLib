@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `importBuiltDataColumnSidecars` (`Consensus/Gossip/CrossSeed.lean`) gives the column sidecars that a node publishes after it builds them itself, by rebuilding the data or from the blobs of its execution layer, and its seen keys after.
+  It skips a sidecar whose key is seen, records the key of each other one, and publishes it exactly when it subscribes to the subnet of its column.
+  `containsDataColumnSidecar_importBuilt`, `mem_importBuilt_published`, `mem_importBuilt_published_of_new`, `importBuilt_published_pairwise`, `importBuilt_exists_ok`, `validateDataColumnSidecar_importBuilt` and `validateGloasDataColumnSidecar_importBuilt` (`Consensus/Proofs/Gossip/CrossSeed.lean`) state these duties; gossip then ignores any sidecar with the key of a built one.
+  `Seen.recordColumnSidecar` (`Consensus/Gossip/Sidecar.lean`) records the key of a column sidecar from Fulu, for gossip and for built sidecars, and `Seen.containsDataColumnSidecar` reads it.
+
 - In Lean, `getSamplingColumns` (`Consensus/DataAvailability/Sampling.lean`) gives the columns that a node samples at least, at each slot from Fulu: those of `max(SAMPLES_PER_SLOT, custody_group_count)` custody groups, from the same search as its custody groups.
   `getCustodyColumns` (`Consensus/DataAvailability/CustodyColumns.lean`) gives the columns of the custody groups of a node, and `getCustodyColumnBits` now reads that list, with the same result.
   `sampledColumnsAvailable` (`Consensus/ForkChoice/Handlers.lean`) checks the columns of a block with blobs against the list of the sampled columns, which the check of the fork choice takes on trust.
