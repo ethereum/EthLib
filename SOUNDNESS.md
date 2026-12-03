@@ -4091,6 +4091,16 @@ A Data or Window Update frame with SYN opens a stream with a new nonzero ID of i
 Data may follow SYN before the ACK, and the ACK must come from the side that did not open the stream.
 The source says that this side "must then reply" with ACK to accept or RST to reject, so its frames on the stream carry one of them until it has sent ACK; any other is `missingAck`.
 FIN closes the direction of its writer, and RST closes the stream at once.
+"Flag Field" gives the flags the values 0x1, 0x2, 0x4 and 0x8, and lets each of them come with a data or window update message.
+So EthLib reads the field as a mask: one frame may carry several flags.
+The source fixes no order among them, and EthLib applies SYN and ACK first, then the data or the delta, then FIN, then RST.
+FIN says that its sender "will send no further data", so EthLib reads the data of its own frame as sent before the half-close.
+The frame is then accepted, and its length spends the window.
+`step_data_fin` (`Networking/Proofs/Libp2p/YamuxSession.lean`) proves this for a Data frame of the peer whose only flag is FIN, within the window, on a stream that the peer opened or that is acknowledged.
+`step_ack_fin` proves that a Data frame of the peer whose flags are exactly ACK and FIN, on a stream that this side opened, is accepted.
+It acknowledges the stream, then takes its data, then closes the peer's direction.
+In both, the stream leaves the table when this side had already closed its direction.
+By the same order, a frame with RST whose data exceeds the window, or that brings data after its writer's FIN, is refused rather than resetting the stream.
 Data spends the window of its direction, which starts at 256 KiB by ["Flow Control"](https://github.com/libp2p/specs/blob/1a084b699d9d424ca7027edf350cf4184cd6f5bd/yamux/README.md#flow-control), and a Window Update adds its length to the window of the other direction.
 A Ping with SYN gets a Ping with ACK and the same value, and a Go Away from the peer marks the session.
 `receive_ping` (`Networking/Proofs/Libp2p/YamuxSession.lean`) proves the reply to a Ping.
