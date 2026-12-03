@@ -1,11 +1,11 @@
 module
 
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Deferral
-public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Translate
-public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.HashInputLemmas
+import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Translate
+import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.HashInputLemmas
 
 /-!
-# Fresh leanXMSS proof, slice 2: the deterministic classification of a `G2` run
+# Fresh leanXMSS proof: the deterministic classification of a `G2` run
 
 Parsing facts for model hash inputs, the steps of `G2` at a fixed table, and the run invariant
 behind reveal consistency, cache provenance (L6a) and the slot lemma (L6).
@@ -325,7 +325,8 @@ theorem scanTrials_new (P : PublicParameter) (a : LeafIndex) (m : Message) (base
     simp only [scanTrials, StateT.run_bind, mem_support_bind_iff] at hy
     obtain ⟨z, hz, hy⟩ := hy
     set x0 := encodingInput P a (m, base + BitVec.ofNat randomnessBits t) with hx0
-    have hz' : z.2 = s ∨ (s.cache x0 = none ∧ z.2 = { s with cache := s.cache.cacheQuery x0 z.1 }) := by
+    have hz' : z.2 = s ∨
+        (s.cache x0 = none ∧ z.2 = { s with cache := s.cache.cacheQuery x0 z.1 }) := by
       change z ∈ support (match s.cache x0 with
         | some u => pure (u, s)
         | none => do
@@ -429,7 +430,8 @@ theorem signStep_table (g : Table) (req : SignRequest) (s : RunState) :
     clear hscan hs2 hscan'
     have hc2 : ∀ x u, c2 x = some u → s.cache x = none →
         TargetSum.decodeDigest (truncateHash u) = none ∨ ∃ ρ,
-          (found.map fun f => ((req.message, f.1), f.2.1)) = some ((req.message, ρ), truncateHash u) ∧
+          (found.map fun f => ((req.message, f.1), f.2.1)) =
+            some ((req.message, ρ), truncateHash u) ∧
           x = encodingInput (g (.inr .parameter)) req.leafIndex (req.message, ρ) := by
       intro x u hx hs
       rcases hnew x u hx hs with h | ⟨ρ, c, h1, h2⟩
@@ -466,7 +468,8 @@ theorem hashStep_table (g : Table) (x : HashInput) (s : RunState) :
       (y.2.cache = s.cache ∨ (s.cache x = none ∧ y.2.cache = s.cache.cacheQuery x y.1 ∧
         (keygenCache g x = none ∨ y.2.bad = true))) := by
   intro y hy
-  have hk' : ∀ s' : RunState, simulateQ (tableAnswer g) (simulateQ (qread s') (keygenAnswer tabQuery x)) =
+  have hk' : ∀ s' : RunState,
+      simulateQ (tableAnswer g) (simulateQ (qread s') (keygenAnswer tabQuery x)) =
       pure (keygenCache g x) := fun s' => by
     rw [simulateQ_tableAnswer_qread_prog]
     exact simulateQ_keygenAnswer_pure g _ (fun _ => rfl) x
@@ -530,7 +533,6 @@ theorem decodeDigest_injective {d d' : Digest} {x : Encoding}
     have hz : k - 116 < digestBits - 2 * 58 := by simp [digestBits]; omega
     simp only [hz, decide_true, Bool.true_and] at h1 h2
     rw [h1, h2]
-
 
 /-- The reveals, the selection, the top reveal and the log agree, as a signing step sets them.
 
@@ -644,7 +646,8 @@ structure ProvInv (g : Table) (q : RunState × Ghost) : Prop where
   snap : SnapInv g q
 
 theorem ProvInv.init (g : Table) : ProvInv g (RunState.init, Ghost.init) := by
-  refine ⟨RevealMono.init g, fun e x h => ?_, fun x u h => ?_, fun x u h => ?_, fun e sl h => ?_⟩ <;>
+  refine ⟨RevealMono.init g, fun e x h => ?_, fun x u h => ?_, fun x u h => ?_,
+    fun e sl h => ?_⟩ <;>
     simp [RunState.init] at h
 
 theorem provInv_hash (g : Table) (x : HashInput) (q : RunState × Ghost) (hq : ProvInv g q)
@@ -710,8 +713,8 @@ theorem provInv_sign (g : Table) (req : SignRequest) (q : RunState × Ghost) (hq
   obtain ⟨hm, hrc, h3, h4, h5⟩ := hq
   obtain ⟨ghit, gfirst, grep⟩ := ghostUpdate_sign g req s y.2 y.1 gh
   dsimp only at *
-  rcases signStep_table g req s y hy with ⟨hsnap, rfl⟩ | ⟨hnone, c2, so, sa, tr, hy2, hch, hnew, hsel,
-    hsig⟩
+  rcases signStep_table g req s y hy with
+      ⟨hsnap, rfl⟩ | ⟨hnone, c2, so, sa, tr, hy2, hch, hnew, hsel, hsig⟩
   · -- A repeated leaf: only the log grows.
     have grep := grep hsnap
     refine ⟨hm', fun e x he => ?_, fun x u hx => h3 x u hx, fun x u hx v hv hu => ?_,
@@ -779,7 +782,8 @@ theorem provInv_sign (g : Table) (req : SignRequest) (q : RunState × Ghost) (hq
           have := hsel sel hsel'
           rw [← hu, hd] at this
           cases this
-        · exact Or.inr ⟨req.leafIndex, (req.message, ρ), encodingCell_encodingInput _ _ _, Or.inr (by simp [hso])⟩
+        · exact Or.inr ⟨req.leafIndex, (req.message, ρ), encodingCell_encodingInput _ _ _,
+            Or.inr (by simp [hso])⟩
       · have hu' : u' = u := by
           have := hmono x u' hs; rw [hx] at this; exact (Option.some.inj this).symm
         subst hu'
@@ -799,8 +803,9 @@ theorem provInv_sign (g : Table) (req : SignRequest) (q : RunState × Ghost) (hq
               · simp [Function.update_of_ne e]
         · obtain rfl := encodingCell_spec hec
           refine Or.inr ⟨req.leafIndex, w, hec, Or.inl ?_⟩
-          show ((Function.update s.snap req.leafIndex (some (sliceOf (g (Sum.inr RestCell.parameter))
-            req.leafIndex s.cache)) req.leafIndex).bind (· w)).isSome
+          show ((Function.update s.snap req.leafIndex
+            (some (sliceOf (g (Sum.inr RestCell.parameter)) req.leafIndex s.cache))
+              req.leafIndex).bind (· w)).isSome
           rw [Function.update_self]
           show (s.cache (encodingInput (g (Sum.inr RestCell.parameter)) req.leafIndex w)).isSome
           erw [hs]

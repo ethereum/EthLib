@@ -3,7 +3,7 @@ module
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.IdealStatement
 
 /-!
-# Fresh leanXMSS proof, slice 0: the signer reordering (L4b)
+# Fresh leanXMSS proof: the signer reordering (L4b)
 
 The capped signer scans first, tests the top key, and only then builds the signature.
 

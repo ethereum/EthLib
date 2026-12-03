@@ -9,7 +9,7 @@ public import VCVio.EvalDist.ProbabilityBounds
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
 
 /-!
-# Fresh leanXMSS proof, slice 0: the generic statements
+# Fresh leanXMSS proof: the generic statements
 
 The generic statements V1 to V5 of the blueprint, run logs, agreement of sums of handlers and a
 weighted query cap, for arbitrary oracle specifications.
@@ -135,7 +135,7 @@ theorem wald_of_steps {ι σ α : Type} {spec : OracleSpec ι}
 
 `scanWithAnswer` and `orbit` copy VCVio's `AcceptedScan` definitions.
 
-The pin has that module, but its build products are stale, so this slice does not import it. -/
+The pin has that module, but its build products are stale, so it is not imported. -/
 
 section V4
 

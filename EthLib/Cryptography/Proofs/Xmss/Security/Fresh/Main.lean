@@ -3,7 +3,7 @@ module
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Lemmas
 
 /-!
-# Fresh leanXMSS proof, slice 0: the assembled bound
+# Fresh leanXMSS proof: the assembled bound
 
 The own-query bound `(2q + 344) / 2^128` from the statements L0 to L16, and the frozen
 `(2q + 634) / 2^128` as a corollary.

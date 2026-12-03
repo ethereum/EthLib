@@ -3,7 +3,7 @@ module
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Games
 
 /-!
-# Fresh leanXMSS proof, slice 1: what one handler step changes
+# Fresh leanXMSS proof: what one handler step changes
 
 The fields each step of the oracle-form handler can change, for every answer to its hidden reads
 and coins (the remaining cells are answered from a table).
@@ -184,13 +184,15 @@ theorem signStep_support {ι' : Type} {spec' : OracleSpec.{0, 0} ι'} (g : Table
     rw [simulateQ_qread_inr, hans, mem_support_pure_iff] at hP
     subst hP
     obtain ⟨base, -, ⟨found, s2⟩, hscan, tops, htops, hy⟩ := hy
-    obtain ⟨hs2, hcache2, -⟩ := scanTrials_fields _ _ _ _ _ _ _ _ (support_simulateQ_subset ans _ hscan)
+    obtain ⟨hs2, hcache2, -⟩ :=
+      scanTrials_fields _ _ _ _ _ _ _ _ (support_simulateQ_subset ans _ hscan)
     obtain ⟨c2, rfl⟩ : ∃ c2, s2 = { s with
         snap := Function.update s.snap req.leafIndex
           (some (sliceOf (g (Sum.inr RestCell.parameter)) req.leafIndex s.cache)),
         cache := c2 } := ⟨_, hs2⟩
     rw [← QueryImpl.simulateQ_compose,
-      simulateQ_topSigned_of_rest g _ (fun r => by rw [QueryImpl.apply_compose, simulateQ_qread_inr, hans]),
+      simulateQ_topSigned_of_rest g _
+        (fun r => by rw [QueryImpl.apply_compose, simulateQ_qread_inr, hans]),
       mem_support_pure_iff] at htops
     subst htops
     clear hscan hs2
@@ -430,7 +432,6 @@ theorem keygenAnswer_hidReads_exposed (gR : RestTable) (s : RunState) (x : HashI
     exact allQueriesSatisfy_bind (allQueriesSatisfy_readCell s _ hpos) fun _ =>
       allQueriesSatisfy_pure _ _
   · exact allQueriesSatisfy_pure _ _
-
 
 /-! ## Reveal monotonicity -/
 

@@ -4,12 +4,10 @@ public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Main
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.HashInputLemmas
 
 /-!
-# Fresh leanXMSS proof, slice 0: regression for the hidden-read leak
+# Fresh leanXMSS proof: regression for the hidden-read leak
 
-A chain-slot input with a one-byte payload is not a probe, and deciding `KI` on it reads no
-hidden value (REVIEW-slice0, B1).
-
-This module imports a proof file, so the assembly does not import it.
+A chain-slot input with a malformed one-byte payload is not a probe, and deciding `KI` on it
+reads no hidden value.
 -/
 
 @[expose] public section

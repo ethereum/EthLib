@@ -3,7 +3,7 @@ module
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Steps
 
 /-!
-# Fresh leanXMSS proof, slice 1: deferring the hidden values (L5)
+# Fresh leanXMSS proof: deferring the hidden values (L5)
 
 At fixed remaining cells, `G2` averaged over the hidden cells has the law of `G3`.
 
@@ -806,7 +806,6 @@ theorem finalize_reads (gR : RestTable) (s : RunState) :
 theorem JInv.init (gR : RestTable) : JInv gR RunState.init (∅, (false, 0)) :=
   ⟨⟨fun h hh => by simp [QueryCache.empty_apply] at hh, by simp [cachedHit, QueryCache.empty_apply]⟩,
     RevealMono.init _⟩
-
 
 /-- L5 step 4b-(b): at the end of `G3`, V2's flag is a recorded payload that hits.
 

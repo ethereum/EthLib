@@ -3,7 +3,7 @@ module
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Graph
 
 /-!
-# Fresh leanXMSS proof, slice 0: the games
+# Fresh leanXMSS proof: the games
 
 The adversary with verification folded in, and the games `G0`, `G1`, `G1o`, `G2` and `G3`.
 

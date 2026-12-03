@@ -5,7 +5,7 @@ public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Generic
 public import Mathlib.Tactic.DeriveFintype
 
 /-!
-# Fresh leanXMSS proof, slice 0: positions, the table and the honest graph
+# Fresh leanXMSS proof: positions, the table and the honest graph
 
 The honest graph of key generation, read from one table of uniform cells (blueprint section 1.3).
 

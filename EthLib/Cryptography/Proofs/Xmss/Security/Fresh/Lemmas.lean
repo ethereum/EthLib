@@ -3,17 +3,20 @@ module
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Potentials
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Layers
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Signer
-public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Code
+import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Code
+import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.EncodingLemmas
 
 /-!
-# Fresh leanXMSS proof, slice 0: the statements L0 to L16
+# Fresh leanXMSS proof: the statements of the main line
 
 The lemmas of the blueprint's main line, stated against the games of this directory, other than
 those proved in their own modules: L5 (`G2_eq_G3`) in `Fresh/Deferral.lean`, reveal consistency,
-L6a and L6 in `Fresh/Classify.lean`, and L7 and L8 in `Fresh/Layers.lean`.
+L6a and L6 in `Fresh/Classify.lean`, and L7 and L8 in `Fresh/Layers.lean` (the link lemma
+`verifierReplays_of_verified` there is open).
 
-Proved here: the codeword count `codeword_card`, the rate facts `codewordRate_ne_zero` and
-`codewordRate_lt_one`, and `Slice.card_S_le_V`. The other lemmas stated here are open.
+Proved here: L3 (a)'s `parse_honestInput`, the codeword count `codeword_card`, the rate facts
+`codewordRate_ne_zero` and `codewordRate_lt_one`, and `Slice.card_S_le_V`. The other lemmas stated
+here are open.
 -/
 
 @[expose] public section
@@ -24,7 +27,7 @@ namespace XmssSecurity.Fresh
 
 /-! ## EthLib facts that the proof reuses
 
-They are proved in modules of the existing proof, which this slice does not import. -/
+They are proved in modules of the existing proof whose builds are stale at the pin. -/
 
 /-- The verifier makes at most 172 queries of any class (`XmssSecurity/CachedSelectionBound.lean`). -/
 theorem verify_isQueryBoundP (p : OracleWorld.Domain → Prop) [DecidablePred p]
@@ -75,7 +78,12 @@ noncomputable def eagerAnswer (κ : Coins) (T : Pos → HashOutput) : QueryImpl 
 theorem parse_honestInput (g : Table) (pos : Pos) :
     (parse (readParameter (M := Id) g) (honestInput (M := Id) g pos)).map Prod.fst =
       some pos.slot := by
-  sorry
+  obtain ⟨p, hp⟩ := honestInput_slot g pos
+  have : (honestInput (M := Id) g pos) = Id.run (honestInput (M := Id) g pos) := rfl
+  rw [this, hp]
+  show (parse (g (.inr .parameter)) _).map Prod.fst = _
+  rw [parse_tweakable]
+  rfl
 
 /-- L3 (a): the trial inputs of one top search are distinct. -/
 theorem trialInput_injective (g : Table) (b : TopIndex) :
@@ -226,21 +234,21 @@ theorem Slice.H_le (sl : Slice) :
   sorry
 
 /-- A digest is its two-bit digits and its top bits. -/
-theorem card_digest_eq_card_encodingView :
+private theorem card_digest_eq_card_encodingView :
     Fintype.card Digest = Fintype.card TargetSum.EncodingView := by
   simp [TargetSum.EncodingView]
   norm_num [TargetSum.zeroBits, digestBits, chainLength, winternitzBits, numChains]
 
-theorem digestView_surjective : Function.Surjective TargetSum.digestView :=
+private theorem digestView_surjective : Function.Surjective TargetSum.digestView :=
   ((Fintype.bijective_iff_injective_and_card _).2
     ⟨TargetSum.digestView_injective, card_digest_eq_card_encodingView⟩).2
 
-theorem isCodewordDigest_iff (d : Digest) : IsCodewordDigest d = true ↔
+private theorem isCodewordDigest_iff (d : Digest) : IsCodewordDigest d = true ↔
     ∃ x, TargetSum.digestView d = (x, 0) ∧ TargetSum.Valid x := by
   simp only [IsCodewordDigest, Option.isSome_iff_exists, TargetSum.decodeDigest_eq_some_iff]
 
 /-- The codeword digests and the words of the code, through the digits. -/
-noncomputable def codewordEquiv :
+private noncomputable def codewordEquiv :
     {d : Digest // IsCodewordDigest d = true} ≃ {x : Encoding // TargetSum.sum x = targetSum} :=
   Equiv.ofBijective
     (fun p => ⟨TargetSum.digestEncoding p.1, by

@@ -3,7 +3,7 @@ module
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Games
 
 /-!
-# Fresh leanXMSS proof, slice 0: the selection potentials
+# Fresh leanXMSS proof: the selection potentials
 
 The quantities `n`, `V`, `S`, `K`, `W`, `H` and `Phi` of a slice of slot `bd(a)` (blueprint L12).
 

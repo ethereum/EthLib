@@ -1,10 +1,12 @@
 module
 
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Classify
-public import Mathlib.Data.Nat.Bitwise
+import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Translate
+import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.HashInputLemmas
+import Mathlib.Data.Nat.Bitwise
 
 /-!
-# Fresh leanXMSS proof, slice 2: one layer of the verifier (L7) and the classification (L8)
+# Fresh leanXMSS proof: one layer of the verifier (L7) and the classification (L8)
 
 The verifier's two layers, replayed on the visible cache of a `G2` run. A covered replay is the
 cache's run; along it the slot lemma (L6) descends from the root to the leaf, and from each chain
@@ -755,7 +757,8 @@ theorem hit_or_sel_of_verifierReplays (g : Table) :
   have hinv := provInv_run2 A g z hz
   -- Top layer: the top part is honest, and its digest input is the selected top trial.
   obtain ⟨htop, htch, htpath⟩ :=
-    (top_layer_hit_or_honest A g z hz hbad b root f.signature.top xt _ hct hrt rfl).resolve_left hhit
+    (top_layer_hit_or_honest A g z hz hbad b root f.signature.top xt _ hct hrt rfl).resolve_left
+      hhit
   obtain ⟨ρt, hρt⟩ := hinv.revealMono.topRevealed_eq b xt htop
   have hto := oRun_of_covered hct
   rw [hrt] at hto
@@ -787,7 +790,8 @@ theorem hit_or_sel_of_verifierReplays (g : Table) :
   obtain ⟨hroot, hρ'⟩ := topEncodingPayload_inj (tweakableHashInput_inj hh).2
   -- Bottom layer: the bottom part is honest and `e` signed the forged codeword.
   obtain ⟨hsig, hbch, hbpath⟩ :=
-    (bottom_layer_hit_or_honest A g z hz hbad e f.message f.signature x root hcb hrb hroot.symm).resolve_left hhit
+    (bottom_layer_hit_or_honest A g z hz hbad e f.message f.signature x root hcb hrb
+      hroot.symm).resolve_left hhit
   obtain ⟨m, ρ, D, ρt', xt'', hsel, hdD, hts', htop', hlog⟩ :=
     reveal_consistent A g z hz e x hsig
   rw [htop] at htop'
