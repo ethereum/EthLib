@@ -607,12 +607,14 @@ def _transfer_block(
     code: str | None = None,
     extra: Mapping[str, dict[str, str]] | None = None,
     calls: int = 1,
+    *,
+    recipient: str = RECIPIENT,
 ) -> dict[str, Any]:
     """The simulated block of transfers of 0x3e8 wei, with the code of the recipient if any."""
     overrides: dict[str, dict[str, str]] = {SENDER: {"balance": hex(10**18)}, **(extra or {})}
     if code is not None:
         overrides[RECIPIENT] = {"code": code}
-    call = {"from": SENDER, "to": RECIPIENT, "value": "0x3e8"}
+    call = {"from": SENDER, "to": recipient, "value": "0x3e8"}
     payload = {
         "blockStateCalls": [{"stateOverrides": overrides, "calls": [call] * calls}],
         "traceTransfers": trace,
@@ -681,6 +683,70 @@ def test_transfer_log_of_selfdestruct() -> None:
     (call,) = _transfer_block(True, BEFORE_AMSTERDAM, "0x73" + THIRD[2:] + "ff")["calls"]
     sent = ([TRANSFER_TOPIC, RECIPIENT_TOPIC, THIRD_TOPIC], TRANSFER[1])
     assert _logs(call) == [(TRACE_ADDRESS, *TRANSFER, "0x0"), (TRACE_ADDRESS, *sent, "0x1")]
+
+
+def test_transfer_log_to_itself_before_amsterdam() -> None:
+    """Before Amsterdam, a traced transfer from an account to itself is logged too."""
+    (call,) = _transfer_block(True, BEFORE_AMSTERDAM, recipient=SENDER)["calls"]
+    assert call["status"] == "0x1"
+    to_itself = ([TRANSFER_TOPIC, SENDER_TOPIC, SENDER_TOPIC], TRANSFER[1])
+    assert _logs(call) == [(TRACE_ADDRESS, *to_itself, "0x0")]
+
+
+def test_no_transfer_log_to_itself_from_amsterdam() -> None:
+    """From Amsterdam, EIP-7708 logs no transfer from an account to itself."""
+    (call,) = _transfer_block(True, hex(HEAD_NUMBER), recipient=SENDER)["calls"]
+    assert call["status"] == "0x1"
+    assert _logs(call) == []
+
+
+def test_transfer_log_of_inner_call_to_itself() -> None:
+    """A CALL with value from the code to its own account logs that transfer."""
+    # CALLVALUE, PUSH2 0x3e8, EQ, PUSH1 9, JUMPI, STOP, JUMPDEST: only the first frame goes on.
+    # Then PUSH1 0 four times, PUSH2 0x1f4, PUSH20 the recipient, GAS, CALL, STOP.
+    code = "0x346103e814600957005b60006000600060006101f473" + RECIPIENT[2:] + "5af100"
+    (call,) = _transfer_block(True, BEFORE_AMSTERDAM, code)["calls"]
+    assert call["status"] == "0x1"
+    to_itself = ([TRANSFER_TOPIC, RECIPIENT_TOPIC, RECIPIENT_TOPIC], FORWARDED[1])
+    assert _logs(call) == [(TRACE_ADDRESS, *TRANSFER, "0x0"), (TRACE_ADDRESS, *to_itself, "0x1")]
+
+
+def test_no_transfer_log_of_callcode() -> None:
+    """A CALLCODE with value keeps the value at the current account, and logs no transfer."""
+    # PUSH1 0 four times, PUSH2 0x1f4, PUSH20 the third account, GAS, CALLCODE, STOP.
+    code = "0x60006000600060006101f473" + THIRD[2:] + "5af200"
+    (call,) = _transfer_block(True, BEFORE_AMSTERDAM, code)["calls"]
+    assert call["status"] == "0x1"
+    assert _logs(call) == [(TRACE_ADDRESS, *TRANSFER, "0x0")]
+
+
+def test_no_transfer_log_of_delegatecall() -> None:
+    """A DELEGATECALL moves no value, so it logs no transfer."""
+    # PUSH1 0 four times, PUSH20 the third account, GAS, DELEGATECALL, STOP.
+    code = "0x6000600060006000" + "73" + THIRD[2:] + "5af400"
+    (call,) = _transfer_block(True, BEFORE_AMSTERDAM, code)["calls"]
+    assert call["status"] == "0x1"
+    assert _logs(call) == [(TRACE_ADDRESS, *TRANSFER, "0x0")]
+
+
+def test_no_transfer_log_of_selfdestruct_without_balance() -> None:
+    """A SELFDESTRUCT of an account that holds no ether logs no transfer."""
+    # PUSH1 0 five times, PUSH20 the third account, GAS, CALL, STOP: a call without value.
+    code = "0x6000600060006000600073" + THIRD[2:] + "5af100"
+    # PUSH20 the third account, SELFDESTRUCT: the third account names itself, with 0 wei.
+    destruct = {THIRD: {"code": "0x73" + THIRD[2:] + "ff"}}
+    (call,) = _transfer_block(True, BEFORE_AMSTERDAM, code, destruct)["calls"]
+    assert call["status"] == "0x1"
+    assert _logs(call) == [(TRACE_ADDRESS, *TRANSFER, "0x0")]
+
+
+def test_transfer_log_of_selfdestruct_to_itself() -> None:
+    """A SELFDESTRUCT whose beneficiary is its own account logs that transfer."""
+    # PUSH20 the recipient, SELFDESTRUCT: the recipient names itself for the 0x3e8 wei it holds.
+    (call,) = _transfer_block(True, BEFORE_AMSTERDAM, "0x73" + RECIPIENT[2:] + "ff")["calls"]
+    assert call["status"] == "0x1"
+    to_itself = ([TRANSFER_TOPIC, RECIPIENT_TOPIC, RECIPIENT_TOPIC], TRANSFER[1])
+    assert _logs(call) == [(TRACE_ADDRESS, *TRANSFER, "0x0"), (TRACE_ADDRESS, *to_itself, "0x1")]
 
 
 def test_transfer_log_index_continues_across_calls() -> None:

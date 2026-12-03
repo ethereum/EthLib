@@ -86,7 +86,7 @@ private theorem logsMatch_processMessage_induction [LawfulGasMeter Meter]
       have h0 : LogsMatch ended := hd (by
         rcases hentry with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩
         · exact start
-        · show pushSimulatedTransferLog fork _ _ _ _ = pushTransferLog fork _ _ _ _
+        · show pushSimulatedTransferLog fork _ _ _ _ _ = pushTransferLog fork _ _ _ _
           rw [pushSimulatedTransferLog_of_glamsterdam hfork, start])
       unfold rollbackOnError
       split

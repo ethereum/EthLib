@@ -69,7 +69,7 @@ theorem processMessage_map_val_value {Meter : Type} [GasMeter Meter] [LawfulGasM
           logs := pushTransferLog fork substate.logs message.caller message.currentTarget
             message.value
           simulatedLogs := pushSimulatedTransferLog fork substate.simulatedLogs message.caller
-            message.currentTarget message.value }
+            message.currentTarget message.value message.isCallCode }
         meter) held = result) :
     (processMessage fork message state substate meter held).map Subtype.val =
       result.map (rollbackOnError state) := by
@@ -159,7 +159,7 @@ theorem processMessage_empty_value {message : Message fork} {state movedState : 
       logs := pushTransferLog fork substate.logs message.caller message.currentTarget
         message.value
       simulatedLogs := pushSimulatedTransferLog fork substate.simulatedLogs message.caller
-        message.currentTarget message.value })
+        message.currentTarget message.value message.isCallCode })
     (runChild := processRunner fork message.gas) (within := Nat.le_refl _) hcode
   have hmap := processMessage_map_val_value transfers moved noPrecompile ran
   rw [h] at hmap

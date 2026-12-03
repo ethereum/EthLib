@@ -466,7 +466,7 @@ def callLogs {fork : Fork} (trace : Bool) (receipt : Receipt fork) (result : Tra
     List Log :=
   -- Before Glamsterdam, traced transfers add a log from `0xee…ee` for each move of ether.
   --
-  -- A move of 0 wei, or from an account to itself, adds none.
+  -- A move of 0 wei or by CALLCODE adds none, and from Glamsterdam neither does a move to itself.
   if trace then result.simulatedLogs else receipt.logs
 
 /-- The number of logs that the calls before `index` report, with transfers traced or not. -/

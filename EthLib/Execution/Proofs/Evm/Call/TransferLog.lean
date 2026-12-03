@@ -56,29 +56,33 @@ theorem pushTransferLog_eq_self (logs : Array Log) {sender recipient : Address} 
 
 /-- From Glamsterdam, a simulation reports the logs of the receipts for a move of ether. -/
 theorem pushSimulatedTransferLog_of_glamsterdam (h : fork ≥ .glamsterdam) (logs : Array Log)
-    (sender recipient : Address) (amount : U256) :
-    pushSimulatedTransferLog fork logs sender recipient amount =
+    (sender recipient : Address) (amount : U256) (callCode : Bool) :
+    pushSimulatedTransferLog fork logs sender recipient amount callCode =
       pushTransferLog fork logs sender recipient amount := by
   simp only [pushSimulatedTransferLog, h, ↓reduceIte]
 
-/-- Before Glamsterdam, a simulation reports a move of a positive amount to another account.
+/-- Before Glamsterdam, a simulation reports a positive move not by CALLCODE, even to itself.
 
 Its log comes from `0xee…ee`. -/
 theorem pushSimulatedTransferLog_of_lt (h : fork < .glamsterdam) (logs : Array Log)
-    {sender recipient : Address} {amount : U256} (pos : amount ≠ 0) (hne : sender ≠ recipient) :
-    pushSimulatedTransferLog fork logs sender recipient amount =
+    (sender recipient : Address) {amount : U256} (pos : amount ≠ 0) :
+    pushSimulatedTransferLog fork logs sender recipient amount false =
       logs.push (transferLog sender recipient amount SIMULATED_TRANSFER_ADDRESS) := by
   have : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt h
-  have hf : fork ≥ .frontier := Nat.zero_le _
-  simp only [pushSimulatedTransferLog, pushTransferLog, this, hf, pos, hne, ne_eq,
-    not_false_eq_true, and_self, ↓reduceIte]
+  simp only [pushSimulatedTransferLog, this, ↓reduceIte, pos, ne_eq, not_false_eq_true,
+    Bool.not_false, and_self]
 
-/-- A simulation reports no log for a move of 0 wei, or from an account to itself. -/
-theorem pushSimulatedTransferLog_eq_self (logs : Array Log) {sender recipient : Address}
-    {amount : U256} (h : amount = 0 ∨ sender = recipient) :
-    pushSimulatedTransferLog fork logs sender recipient amount = logs := by
+/-- A simulation reports no log for CALLCODE, whose value stays with its account. -/
+theorem pushSimulatedTransferLog_of_callCode (logs : Array Log) (account : Address)
+    (amount : U256) : pushSimulatedTransferLog fork logs account account amount true = logs := by
   unfold pushSimulatedTransferLog pushTransferLog
-  rcases h with h | h <;> split <;> simp [h]
+  split <;> simp
+
+/-- A simulation reports no log for a move of 0 wei. -/
+theorem pushSimulatedTransferLog_of_zero (logs : Array Log) (sender recipient : Address)
+    (callCode : Bool) : pushSimulatedTransferLog fork logs sender recipient 0 callCode = logs := by
+  unfold pushSimulatedTransferLog pushTransferLog
+  split <;> simp
 
 /-- A transfer log comes from the system address. -/
 theorem transferLog_address (sender recipient : Address) (amount : U256) :

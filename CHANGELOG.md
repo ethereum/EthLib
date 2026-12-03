@@ -1789,6 +1789,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- Before Amsterdam, the `traceTransfers` logs of `eth_simulateV1` include a move of ether from an account to itself, by a transaction, a call or SELFDESTRUCT, since the notes of `eth_simulateV1` list no such exception; only EIP-7708 skips it, from Amsterdam.
+  A CALLCODE with value logs nothing, since its value stays with the current account; the notes are silent on it, so this is EthLib's choice.
+  In Lean, `Message` (`Execution/Evm/Machine/Frame.lean`) gains the field `isCallCode`, false by default, which `callMessage` sets for CALLCODE.
+  `pushSimulatedTransferLog` (`Execution/Evm/TransferLog.lean`) takes a last argument `callCode`, and so does `pushSimulatedTransferLog_of_glamsterdam` (`Execution/Proofs/Evm/Call/TransferLog.lean`).
+  `pushSimulatedTransferLog_of_lt` drops its hypothesis that the sender is not the recipient, and states the case of a move that is not by CALLCODE.
+  `pushSimulatedTransferLog_eq_self` is removed: `pushSimulatedTransferLog_of_zero` gives a move of 0 wei, and `pushSimulatedTransferLog_of_callCode` a move by CALLCODE.
+
 - From Fusaka to BPO5, `eth_simulateV1` without validation lifts the cap at `2^24` of EIP-7825 on the gas limit of a call.
   A call that named more gas got `-32602`, and a call without gas got at most `2^24`.
   A call that names more gas now runs with it, and a call without gas gets the gas that its block has left; this is EthLib's reading, since the notes lift a cap at `2^24` only from Amsterdam.
