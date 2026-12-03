@@ -537,6 +537,48 @@ theorem topSigned_valid {g : Table} {b : TopIndex} {ρ : Randomness} {xt : Encod
   obtain ⟨_, hd, -⟩ := searchFrom_spec g b _ 0 t x ht
   exact valid_of_decodeDigest hd
 
+/-! ## The forgery against the log -/
+
+/-- The top digest payload determines the bottom root and the randomizer. -/
+theorem topEncodingPayload_inj {r r' : Digest} {ρ ρ' : Randomness}
+    (h : Concrete.topEncodingPayload r ρ = Concrete.topEncodingPayload r' ρ') : r = r' ∧ ρ = ρ' := by
+  obtain ⟨h1, h2⟩ := List.append_inj h ((length_bytesLE 16 r).trans (length_bytesLE 16 r').symm)
+  exact ⟨bytesLE_injective 16 h1, bytesLE_injective 16 h2⟩
+
+/-- The signature a table signs at leaf `e`, field by field. -/
+theorem buildSig_eq (g : Table) (e : LeafIndex) (ρ : Randomness) (x : Encoding) (ρt : Randomness)
+    (xt : Encoding) : Id.run (buildSig (M := Id) g e ρ x ρt xt) =
+      { randomness := ρ
+        chainValue := fun i => Id.run (chainValue (M := Id) g (.inl (e, i)) (x i))
+        authPath := fun level =>
+          Id.run (nodeValue (M := Id) g level.val (Concrete.authenticationPathNode e level))
+        top := ⟨ρt, fun i => Id.run (chainValue (M := Id) g (.inr (topKeyOf e, i)) (xt i)),
+          fun level => Id.run (topNodeValue (M := Id) g level.val
+            (Concrete.topPathNode (topKeyOf e) level))⟩ } := by
+  simp only [buildSig, Id.run_bind, Id.run_pure, idRun_sequenceFin]
+
+/-- The first query of a covered replay: the digest input is cached, with the replayed digest. -/
+theorem replay_digest {α : Type} {V : QueryCache HashSpec} {P : PublicParameter} {d : HashDomain}
+    {p : HashInput} {k : Digest → OracleComp HashSpec (Option α)} {a : α}
+    (h : oRun V (Concrete.tweakableHash (m := OracleComp HashSpec) P d p >>= k) = some (some a)) :
+    ∃ u, V (tweakableHashInput P d p) = some u ∧ oRun V (k (truncateHash u)) = some (some a) := by
+  rw [oRun_bind, Option.bind_eq_some_iff, oRun_tweakableHash] at h
+  obtain ⟨D, hD, h⟩ := h
+  obtain ⟨u, hu, rfl⟩ := Option.map_eq_some_iff.mp hD
+  exact ⟨u, hu, h⟩
+
+/-- A signature is determined by its fields. -/
+theorem signature_eq {σ : Signature} {r : Randomness} {cv : ChainIndex → Digest}
+    {ap : Fin treeHeight → Digest} {tr : Randomness} {tcv : ChainIndex → Digest}
+    {tap : Fin treeHeight → Digest} (h1 : σ.randomness = r) (h2 : ∀ i, σ.chainValue i = cv i)
+    (h3 : ∀ l, σ.authPath l = ap l) (h4 : σ.top.randomness = tr)
+    (h5 : ∀ i, σ.top.chainValue i = tcv i) (h6 : ∀ l, σ.top.authPath l = tap l) :
+    σ = ⟨r, cv, ap, ⟨tr, tcv, tap⟩⟩ := by
+  obtain ⟨r', cv', ap', ⟨tr', tcv', tap'⟩⟩ := σ
+  simp only at h1 h2 h3 h4 h5 h6
+  subst h1 h4
+  rw [funext h2, funext h3, funext h5, funext h6]
+
 /-! ## L7 and L8 -/
 
 section Layers
@@ -701,7 +743,123 @@ theorem verifierReplays_of_verified (g : Table) :
 theorem hit_or_sel_of_verifierReplays (g : Table) :
     ∀ z ∈ support (run2 A g), ¬Run.bad z → Run.win z → VerifierReplays g z →
       Run.hit z ∨ ∃ a, Run.sel z a := by
-  sorry
+  intro z hz hbad hwin hrep
+  obtain ⟨x, root, xt, hcb, hrb, hct, hrt⟩ := hrep
+  by_cases hhit : Run.hit z
+  · exact Or.inl hhit
+  set f := z.1.1
+  set P := readParameter (M := Id) g
+  set V := visibleCache g z.2.1
+  set e := f.leafIndex
+  set b := topKeyOf e
+  obtain ⟨hm, -, -, h4, h5⟩ := provInv_run2 A g z hz
+  -- Top layer: the top part is honest, and its digest input is the selected top trial.
+  obtain ⟨htop, htch, htpath⟩ :=
+    (top_layer_hit_or_honest A g z hz hbad b root f.signature.top xt _ hct hrt rfl).resolve_left hhit
+  obtain ⟨ρt, hρt⟩ := hm.2.2 b xt htop
+  have hto := oRun_of_covered hct
+  rw [hrt] at hto
+  unfold topRecover at hto
+  rw [Concrete.topEncodingHash_eq] at hto
+  obtain ⟨ut, hut, hto⟩ := replay_digest hto
+  have hdect : TargetSum.decodeDigest (truncateHash ut) = some xt := by
+    rcases hd : TargetSum.decodeDigest (truncateHash ut) with _ | x'
+    · rw [hd] at hto; cases hto
+    · rw [hd] at hto
+      simp only [oRun_bind, Option.bind_eq_some_iff, oRun_pure, Option.some.injEq,
+        Prod.mk.injEq] at hto
+      obtain ⟨_, _, _, _, _, _, rfl, -⟩ := hto
+      rfl
+  simp only [topSigned, Id.run_bind, Id.run_pure, Option.map_eq_some_iff] at hρt
+  obtain ⟨⟨t, xt'⟩, hts, hρ⟩ := hρt
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hρ
+  obtain ⟨ht, hdt, -⟩ := searchFrom_spec g b _ 0 t xt' hts
+  have hD := decodeDigest_injective hdect hdt
+  rcases visible_slot A g hz hbad (d := .topEncoding b) (fun a => by simp) hut (by
+      simp only [slotTarget, Id.run_bind]
+      rw [show Id.run (topSearch (M := Id) g b) = some (t, xt') from hts]
+      simp only [ht, dite_true, hD]
+      rfl) with h | ⟨pos, hpos, hh⟩
+  · exact (hhit h).elim
+  simp only [slotPos, show Id.run (topSearch (M := Id) g b) = some (t, xt') from hts, ht,
+    dite_true, Option.some.injEq] at hpos
+  subst hpos
+  obtain ⟨hroot, hρ'⟩ := topEncodingPayload_inj (tweakableHashInput_inj hh).2
+  -- Bottom layer: the bottom part is honest and `e` signed the forged codeword.
+  obtain ⟨hsig, hbch, hbpath⟩ :=
+    (bottom_layer_hit_or_honest A g z hz hbad e f.message f.signature x root hcb hrb hroot.symm).resolve_left hhit
+  obtain ⟨m, ρ, D, ρt', xt'', hsel, hdD, hts', htop', hlog⟩ :=
+    reveal_consistent A g z hz e x hsig
+  rw [htop] at htop'
+  obtain rfl := Option.some.inj htop'
+  have hρt' : ρt' = f.signature.top.randomness := by
+    simp only [topSigned, Id.run_bind, Id.run_pure, Option.map_eq_some_iff] at hts'
+    obtain ⟨⟨t', x''⟩, hts'', he⟩ := hts'
+    rw [show Id.run (topSearch (M := Id) g (topKeyOf e)) = some (t, xt') from hts] at hts''
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hts'')
+    rw [← hρ']
+    exact (Prod.mk.inj he).1.symm
+  -- The bottom digest input is cached in `c_A`, with the selected digest.
+  have hbo := oRun_of_covered hcb
+  rw [hrb] at hbo
+  unfold bottomRecover at hbo
+  rw [Concrete.encodingHash_eq] at hbo
+  obtain ⟨ud, hud, hbo⟩ := replay_digest hbo
+  have hdecb : TargetSum.decodeDigest (truncateHash ud) = some x := by
+    rcases hd : TargetSum.decodeDigest (truncateHash ud) with _ | x'
+    · rw [hd] at hbo; cases hbo
+    · rw [hd] at hbo
+      simp only [oRun_bind, Option.bind_eq_some_iff, oRun_pure, Option.some.injEq,
+        Prod.mk.injEq] at hbo
+      obtain ⟨_, _, _, _, _, _, rfl, -⟩ := hbo
+      rfl
+  have hDu : D = truncateHash ud := decodeDigest_injective hdD hdecb
+  set w : Message × Randomness := (f.message, f.signature.randomness)
+  have hzD : tweakableHashInput P (.encoding e)
+      (Concrete.encodingPayload f.message f.signature.randomness) = encodingInput P e w := rfl
+  rw [hzD] at hud
+  have hcache : z.2.1.cache (encodingInput P e w) = some ud := by
+    change (z.2.1.cache (encodingInput P e w)).or
+      (if ((chainSlot P (encodingInput P e w)).any fun hv => z.2.1.hidden hv.1) then none
+        else keygenCache g (encodingInput P e w)) = some ud at hud
+    have hk : keygenCache g (encodingInput P e w) = none := keygenAnswer_encodingInput g e w
+    rw [hk, ite_self] at hud
+    rcases hc : z.2.1.cache (encodingInput P e w) with _ | u'
+    · rw [hc] at hud; cases hud
+    · rw [hc] at hud; exact hud
+  by_cases hcell : w = (m, ρ)
+  · -- The forgery is the logged signature: `Contains` holds, so it does not win.
+    exfalso
+    obtain ⟨hm', hρ⟩ := Prod.mk.inj hcell
+    have hσ : f.signature = Id.run (buildSig (M := Id) g e ρ x ρt' (t, xt').2) := by
+      rw [buildSig_eq]
+      exact signature_eq hρ hbch hbpath hρt'.symm htch htpath
+    simp only [Run.win, winOf, Bool.and_eq_true, decide_eq_true_eq] at hwin
+    refine hwin.1.2 ⟨_, hlog, ?_, by rw [hσ]⟩
+    change SignRequest.mk e m = SignRequest.mk f.leafIndex f.message
+    rw [← hm']
+  · -- Another cell has the selected digest: it is in `e`'s snapshot, so `Sel_e` holds.
+    have htgt : targetAt g z.2.1 (encodingInput P e w) = (z.2.1.sel e).map Prod.snd :=
+      targetAt_encodingInput g z.2.1 e w
+    rcases h4 (encodingInput P e w) ud hcache (truncateHash ud) (by rw [htgt, hsel, hDu]; rfl) rfl with
+      h | ⟨a, cell, hc, hprov⟩
+    · exact (hhit h).elim
+    have hce := encodingCell_spec hc
+    obtain ⟨hd, hp⟩ := tweakableHashInput_inj hce
+    cases hd
+    obtain rfl : cell = w := Concrete.encodingPayload_injective (a₁ := cell) (a₂ := w) hp.symm
+    rcases hprov with hsnap | hsel'
+    · rcases hs : z.2.1.snap e with _ | sl
+      · rw [hs] at hsnap; cases hsnap
+      rw [hs, Option.bind_some] at hsnap
+      obtain ⟨yv, hyv⟩ := Option.isSome_iff_exists.mp hsnap
+      obtain ⟨hc', hp'⟩ := h5 e sl hs _ yv hyv
+      rw [hcache] at hc'
+      obtain rfl := Option.some.inj hc'
+      refine Or.inr ⟨e, hp' _ hsel hcell ?_⟩
+      rw [hDu]
+    · rw [hsel] at hsel'
+      exact (hcell (Option.some.inj hsel').symm).elim
 
 end Layers
 
