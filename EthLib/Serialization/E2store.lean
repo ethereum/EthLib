@@ -9,7 +9,7 @@ public import EthLib.Serialization.Ssz.Codec.Deserialize
 
 The e2store container: a file of typed records, one after the other.
 
-The history files of Ethereum, era1, ere and era, are e2store files.
+The history files of Ethereum, era1, e2hs, ere and era, are e2store files.
 
 The [format documents][formats] build on it, and name each record type in their [type list][types].
 
@@ -181,6 +181,14 @@ def eraDigits (era : Nat) : String :=
   --
   -- EthLib's choice, where the documents are silent: an era above 99999 keeps all its digits.
   String.ofList ((Nat.toDigits 10 era).leftpad 5 '0')
+
+/-- The records before the last one, and the last one, if there is one.
+
+The records are read from the back, so the work takes no stack. -/
+def splitLast (records : List Record) : Option (List Record × Record) :=
+  match records.reverse with
+  | last :: front => some (front.reverse, last)
+  | [] => none
 
 /-! ### Index records -/
 

@@ -4342,6 +4342,24 @@ A network that starts with proof of stake but gives its genesis block a nonzero 
 The chain checks of the numbers, the parent hashes and the total difficulties are EthLib's, as for era1 files.
 EthLib reads the type of each proof, but not the proof itself, and reads each receipt list only as one RLP item.
 
+### The block index of an e2hs file
+
+An e2hs file holds the execution blocks of one batch of 8192 numbers, each header with the proof of the Portal network, as the [e2hs document](https://github.com/eth-clients/e2store-format-specs/blob/de304de54b132aeee000e101f545f3788ff15ff4/formats/e2hs.md) defines it.
+Its BlockIndex gives the offset of the header record of each block.
+The [BlockIndex text](https://github.com/eth-clients/e2store-format-specs/blob/de304de54b132aeee000e101f545f3788ff15ff4/types/0x6632.md) counts each offset from the start of the index record, and the e2hs document garbles the sentence on it.
+The published mainnet files count each offset from the start of the file instead: in era 0, the offsets are 8, 754 and 1587, the positions of the first header records.
+
+EthLib's choice, until the text settles: an offset counts from the start of the file, as in the published files ([e2store-format-specs#37](https://github.com/eth-clients/e2store-format-specs/pull/37)).
+`decodeE2hs_offset` (`Execution/Proofs/History/E2hs.lean`) states that each offset of an accepted file finds the header record of its block.
+A reader that follows the BlockIndex text looks for each header at the wrong position in every published file.
+
+The document says that every file holds 8192 blocks in a row, and EthLib reads that as exactly 8192 (`decodeE2hs_blocks_length`).
+The chain checks of the numbers and the parent hashes are EthLib's, as for era1 files.
+EthLib reads the header with its proof as the SSZ container of the Portal network, but not the proof itself.
+It reads the body and the receipts only as one RLP item each (`decodeE2hs_parts`).
+It reads the grammar so that no other record takes a type of the document (`decodeE2hs_others`).
+The document does not require the first number to be a multiple of 8192, and EthLib does, as the published files and their names do.
+
 ### Weak subjectivity
 
 A node that starts from a recent checkpoint trusts it only for a limited time, the weak subjectivity period.
@@ -9929,12 +9947,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 577 operations and 50 size constants.
-The Python extension calls 577 of the operations and 50 of the constants.
+Lean exports 579 operations and 50 size constants.
+The Python extension calls 579 of the operations and 50 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12899 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2795), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (263), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (148), `keccak.c` (85), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1663), `noise.c` (111), `password_kdf.c` (136), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (159), `snappy.c` (146), `sphincs.c` (85), `ssz.c` (86), `state.c` (108), `transactions.c` (207), `trie.c` (115), `vrf.c` (141), `wrappers.h` (881), `x25519.c` (21), `xmss.c` (344).
+12927 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2795), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (263), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (148), `keccak.c` (85), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1667), `noise.c` (111), `password_kdf.c` (136), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (159), `snappy.c` (146), `sphincs.c` (85), `ssz.c` (86), `state.c` (108), `transactions.c` (207), `trie.c` (115), `vrf.c` (141), `wrappers.h` (884), `x25519.c` (21), `xmss.c` (344).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.

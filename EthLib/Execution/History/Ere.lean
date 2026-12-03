@@ -298,14 +298,6 @@ def readDynamicIndex (data : ByteArray) : Except EreError DynamicIndex :=
 def takeRun (type : UInt16) (records : List Record) : List Record × List Record :=
   (records.takeWhile (·.type == type), records.dropWhile (·.type == type))
 
-/-- The records before the last one, and the last one, if there is one.
-
-The records are read from the back, so the work takes no stack. -/
-def splitLast (records : List Record) : Option (List Record × Record) :=
-  match records.reverse with
-  | last :: front => some (front.reverse, last)
-  | [] => none
-
 /-- The records of a part of each block, one per block, or none for each block. -/
 def partOf (run : List Record) (count : Nat) : List (Option Record) :=
   if run.isEmpty then List.replicate count none else run.map some
@@ -435,10 +427,10 @@ def decodeEre (bytes : ByteArray) : Except EreError Ere := do
   -- The parts come in the order header, body, receipts, proofs, total difficulties.
   --
   -- The Version record comes first, as decoding the file checks, and the index comes last.
-  let some (front, idx) := splitLast (records.drop 1) | throw .noIndex
+  let some (front, idx) := E2store.splitLast (records.drop 1) | throw .noIndex
   unless idx.type = DYNAMIC_BLOCK_INDEX do throw .noIndex
   -- An Accumulator record may come right before the index.
-  let (front, acc) := match splitLast front with
+  let (front, acc) := match E2store.splitLast front with
     | some (rest, last) => if last.type = ACCUMULATOR then (rest, some last) else (front, none)
     | none => (front, none)
   -- The parts of the blocks, each in a run of its type, in the order of the grammar.

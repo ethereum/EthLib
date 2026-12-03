@@ -86,18 +86,6 @@ theorem readDynamicIndex_size {data : ByteArray} {index : DynamicIndex}
 
 /-! ### The records and the blocks -/
 
-/-- The split gives the records before the last one, then the last one. -/
-private theorem splitLast_eq_some {rs front : List E2store.Record} {last : E2store.Record}
-    (h : splitLast rs = some (front, last)) : rs = front ++ [last] := by
-  unfold splitLast at h
-  split at h
-  · rename_i last' front' hrev
-    simp only [Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    rw [← List.reverse_reverse rs, hrev]
-    simp
-  · cases h
-
 /-- A run and the records after it are the records. -/
 private theorem takeRun_append (type : UInt16) (rs : List E2store.Record) :
     (takeRun type rs).1 ++ (takeRun type rs).2 = rs :=
@@ -583,7 +571,7 @@ private theorem decodeEre_facts {bytes : ByteArray} {ere : Ere} (h : decodeEre b
   rcases hf : E2store.decodeFile bytes with e | records
   · simp [hf, Except.mapError, bind, Except.bind] at h
   simp only [hf, Except.mapError, bind, Except.bind] at h
-  rcases hs : splitLast (records.drop 1) with _ | ⟨front0, idx⟩
+  rcases hs : E2store.splitLast (records.drop 1) with _ | ⟨front0, idx⟩
   · simp only [hs] at h
     simp [throw, throwThe, MonadExceptOf.throw] at h
   simp only [hs] at h
@@ -674,7 +662,7 @@ private theorem decodeEre_facts {bytes : ByteArray} {ere : Ere} (h : decodeEre b
     · rename_i rest last hl
       split
       · rintro rfl rfl
-        exact ⟨splitLast_eq_some hl, by simpa⟩
+        exact ⟨E2store.splitLast_eq_some hl, by simpa⟩
       · rintro rfl rfl
         simp
     · rintro rfl rfl
@@ -746,8 +734,8 @@ private theorem decodeEre_facts {bytes : ByteArray} {ere : Ere} (h : decodeEre b
     -- The records, in the order of the grammar.
     obtain ⟨hfront, -⟩ := hfa
     rcases records with _ | ⟨version, rest⟩
-    · simp [splitLast] at hs
-    have hrest : rest = front0 ++ [idx] := splitLast_eq_some (by simpa using hs)
+    · simp [E2store.splitLast] at hs
+    have hrest : rest = front0 ++ [idx] := E2store.splitLast_eq_some (by simpa using hs)
     have e1 := takeRun_append COMPRESSED_HEADER front
     have e2 := takeRun_append COMPRESSED_BODY f1
     have e3 := takeRun_append COMPRESSED_SLIM_RECEIPTS f2

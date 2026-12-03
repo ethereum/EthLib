@@ -278,6 +278,13 @@ url = "https://era1.ethportal.net/mainnet-00000-5ec1ffb8.era1"
 size = 3891337
 sha256 = "9c3f42e0247d5503533f437ada2d44e7e9661170421c1b7844687c8dcfc0eb9b"
 
+# Era 0 of the mainnet history as an e2hs file, used as it is, without unpacking.
+[archives."e2hs/mainnet-00000-a6860fef"]
+source = "The e2hs files of the Portal network history, at e2hs.ethportal.net"
+url = "https://e2hs.ethportal.net/mainnet-00000-a6860fef.e2hs"
+size = 7356608
+sha256 = "1e3c1487db2ab229968a8de8fee80a010812ab7d1823c9c133aeb687ddb67e6e"
+
 # The genesis state of mainnet, a file used as it is, for the root of its genesis validators.
 [archives."eth-clients/mainnet@8cad4805/genesis.ssz"]
 repository = "eth-clients/mainnet"
