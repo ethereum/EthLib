@@ -393,7 +393,7 @@ theorem keygen_eq_eager (κ : Coins) :
 theorem G0_true_eq_G1 : Pr{let b ← G0 true A}[b = true] = Pr{let b ← G1 A}[b = true] := by
   sorry
 
-/-! ## L4b, L4a, L4: the oracle form and the mask -/
+/-! ## L4a, L4: the oracle form and the mask -/
 
 /-- The answers whose digest is a codeword. -/
 noncomputable def acceptedAnswers : Finset HashOutput :=
@@ -405,15 +405,6 @@ def increment : Equiv.Perm Randomness where
   invFun ρ := ρ - 1
   left_inv ρ := BitVec.add_sub_cancel ρ 1
   right_inv ρ := BitVec.sub_add_cancel ρ 1
-
-/-- L4b with V4 (a): the signer's trial loop is the scan of the orbit `R0, R0 + 1, ...`. -/
-theorem selectTrial_eq_scan (P : PublicParameter) (a : LeafIndex) (m : Message)
-    (base : Randomness) :
-    SignerPilot.selectTrial P a m base signingAttemptLimit 0 =
-      liftM ((fun o => o.bind fun ry => (TargetSum.decodeDigest (truncateHash ry.2)).map (ry.1, ·)) <$>
-        scanWithAnswer acceptedAnswers (fun ρ => encodingInput P a (m, ρ))
-          (orbit increment signingAttemptLimit base)) := by
-  sorry
 
 /-! ### L4a: `G1o` read on the full cache
 
@@ -432,8 +423,8 @@ theorem replay_of_oRun {α : Type} {cache : QueryCache HashSpec} {oa : OracleCom
     simp only [oRun, simulateQ_bind, simulateQ_query, OracleQuery.cont_query,
       OracleQuery.input_query, id_map] at h
     rcases hc : cache t with _ | u
-    · erw [hc] at h; cases h
-    · erw [hc] at h
+    · rw [hc] at h; cases h
+    · rw [hc] at h
       have hans : Concrete.replayHash cache t = u := by simp [Concrete.replayHash, hc]
       unfold replay
       rw [evalWithAnswerFn_bind, evalWithAnswerFn_liftM_query, hans]
@@ -492,7 +483,8 @@ theorem candidate_honest_off (g : Table) (p : OffPos) (hp : ∀ b c, p ≠ .tria
   rw [hq]
   unfold candidate
   simp only [Id.run_bind, readParameter]
-  erw [parse_tweakable]
+  rw [show (Id.run (g (.inr .parameter)) : PublicParameter) = g (.inr .parameter) from rfl,
+    parse_tweakable]
   rcases p with e | ⟨level, j⟩ | b | ⟨level, j⟩ | ⟨b, c⟩
   · rfl
   · rfl
@@ -519,8 +511,7 @@ theorem walk_honest (g : Table) (c : ChainId)
       simp only [chainValue, readHid, Id.run, show k < chainLength - 1 by omega,
         dite_true]
       exact congrArg (fun i => g (.inl (c, i))) (Fin.ext (Nat.zero_add k).symm)
-    rw [hv]
-    erw [hkey]
+    rw [hv, hkey]
     rw [Option.map_some, truncateHash_readCell_chain]
     congr 2
     simp [stepNext]
@@ -683,6 +674,14 @@ theorem fullCache_cacheQuery (g : Table) {s s' : RunState} {x : HashInput} {u : 
     simp only [QueryCache.cacheQuery_self, Option.some_or]
   · rw [QueryCache.cacheQuery_of_ne _ _ h, QueryCache.cacheQuery_of_ne _ _ h, fullCache_apply]
 
+/-- The random oracle at a hash input: the cached answer, or a fresh one written to the cache. -/
+theorem romImpl_inr_run (x : HashInput) (c : QueryCache HashSpec) :
+    (XmssSecurity.romImpl (.inr x)).run c = match c x with
+      | some u => pure (u, c)
+      | none => ($ᵗ HashOutput) >>= fun u => pure (u, c.cacheQuery x u) := by
+  erw [randomOracle.run_eq]
+  rcases c x with _ | u <;> simp
+
 /-- A hash step of `G0`: the cached answer, or a fresh one written to the cache. -/
 theorem impl0_hash_run (sk : SecretKey) (rc : Bool) (x : HashInput) (s : G0State) :
     (impl0 sk rc (.inl (.inr x))).run s = match s.cache x with
@@ -691,8 +690,7 @@ theorem impl0_hash_run (sk : SecretKey) (rc : Bool) (x : HashInput) (s : G0State
           pure (u, { s with cache := s.cache.cacheQuery x u }) := by
   unfold impl0
   dsimp only
-  rw [StateT.run_mk]
-  erw [randomOracle.run_eq]
+  rw [StateT.run_mk, romImpl_inr_run]
   rcases hc : s.cache x with _ | u <;> simp
 
 /-- A hash step of `G1o` at a table, read on the full cache, is a random-oracle step on it.
@@ -762,8 +760,7 @@ theorem scanTrials_proj (g : Table) (a : LeafIndex) (m : Message) (base : Random
     simp only [Concrete.tweakableHash, EthLib.Cryptography.HashSig.oracleHash, simulateQ_bind,
       StateT.run_bind, bind_assoc]
     have hfc := fullCache_encodingInput g s a (m, base + BitVec.ofNat randomnessBits t)
-    rw [simulateQ_HasQuery_query]
-    erw [randomOracle.run_eq]
+    rw [simulateQ_HasQuery_query, randomOracle.run_eq]
     simp only [encodingInput] at hfc ⊢
     generalize tweakableHashInput (g (Sum.inr RestCell.parameter)) (HashDomain.encoding a)
       (Concrete.encodingPayload m (base + BitVec.ofNat randomnessBits t)) = x0 at hfc ⊢
@@ -847,8 +844,8 @@ theorem implAt_sign (g : Table) (req : SignRequest) (s : RunState) :
   · simp only [RunState.toG0, hsnap, ↓reduceIte, simulateQ_pure, map_pure]
     exact EvalDistEq.rfl
   simp only [RunState.toG0, hsnap, Bool.false_eq_true, ↓reduceIte, simulateQ_bind]
-  erw [simulateQ_tableAnswer_qread, pure_bind]
-  rw [simulateQ_tableAnswer_sampleIn, cappedSign_run, map_bind, bind_assoc]
+  rw [simulateQ_tableAnswer_parameter, pure_bind, simulateQ_tableAnswer_sampleIn,
+    cappedSign_run, map_bind, bind_assoc]
   unfold Concrete.signingRandomness
   refine EvalDistEq.bind (uniform_evalDistEq _ _) fun base => ?_
   have hP : g.secretKey.parameter = g (.inr .parameter) := rfl
@@ -914,24 +911,28 @@ theorem toG0_init (g : Table) :
   simp only [RunState.toG0, G0State.init, h]
   rfl
 
-/-- L4a: `G1` and its oracle form `G1o` have the same win. -/
-theorem G1_eq_G1o : Pr{let b ← G1 A}[b = true] = Pr{let b ← G1o A}[b = true] := by
-  have h : G1 A =ᵈ G1o A := by
-    unfold G1 G1o
-    refine EvalDistEq.bind_right _ fun g => ?_
-    have hp := evalDistEq_map_run_simulateQ_eq_of_query_evalDistEq_map_eq (implAt false g)
-      (impl0 g.secretKey true) (RunState.toG0 g) (implAt_proj g)
-      (advPrime A (publicKeyOfRest g.rest)) RunState.init
-    rw [toG0_init] at hp
-    refine (hp.symm.bind_left _).trans ?_
-    rw [bind_map_left]
-    exact EvalDistEq.rfl
-  exact h.prEvent_eq fun b => b = true
+/-- L4a: `G1` and its oracle form `G1o` have the same law. -/
+theorem G1_evalDistEq_G1o : G1 A =ᵈ G1o A := by
+  unfold G1 G1o
+  refine EvalDistEq.bind_right _ fun g => ?_
+  have hp := evalDistEq_map_run_simulateQ_eq_of_query_evalDistEq_map_eq (implAt false g)
+    (impl0 g.secretKey true) (RunState.toG0 g) (implAt_proj g)
+    (advPrime A (publicKeyOfRest g.rest)) RunState.init
+  rw [toG0_init] at hp
+  refine (hp.symm.bind_left _).trans ?_
+  rw [bind_map_left]
+  exact EvalDistEq.rfl
 
-/-- L4: at every table the masked handler agrees with `G1o`'s until `bad`. -/
+/-- L4a: `G1` and its oracle form `G1o` have the same win. -/
+theorem G1_eq_G1o : Pr{let b ← G1 A}[b = true] = Pr{let b ← G1o A}[b = true] :=
+  (G1_evalDistEq_G1o A).prEvent_eq fun b => b = true
+
+/-- L4: at every table the masked handler agrees with `G1o`'s until `bad`.
+
+The step agreement holds from every state, whether or not `bad` is set. -/
 theorem implAt_agreeUntilBad (g : Table) :
     QueryImpl.AgreeUntilBad (implAt false g) (implAt true g) fun s => s.bad = true := by
-  refine QueryImpl.AgreeUntilBad.of_run_eq_or_bad fun t s hs => ?_
+  refine QueryImpl.AgreeUntilBad.of_run_eq_or_bad fun t s _ => ?_
   rcases t with (n | x) | req
   · exact Or.inl rfl
   · change simulateQ (tableAnswer g) ((hashStep true false x).run s) =

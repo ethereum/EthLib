@@ -210,9 +210,7 @@ end V4
 
 /-! ## V5: per-key bounds and fresh key queries
 
-`FreshKeyQueries` copies VCVio `e67ca152d`, `RandomOracle/FreshKeys.lean:47`.
-
-The pin lacks that module. -/
+`FreshKeyQueries` copies VCVio `e67ca152d`, `RandomOracle/FreshKeys.lean:47`. -/
 
 section V5
 
@@ -260,9 +258,8 @@ end RunLog
 
 /-! ## A cost that grows by a fixed weight per counted query
 
-Copies `QueryBound/StepWeight.lean` in the VCVio worktree `xmss-fresh-vlemmas` (commit
-`5c622c348`), not at the pin. L16's pathwise bound uses the invariant-carrying form with weight 2:
-its step bounds hold only from reveal-monotone states. -/
+Copies `QueryBound/StepWeight.lean` of VCVio (commit `5c622c348`). L16's pathwise bound uses the
+invariant-carrying form with weight 2: its step bounds hold only from reveal-monotone states. -/
 
 /-- Placeholder for `OracleComp.IsQueryBoundP.cost_le_mul_of_mem_support_run_simulateQ`. -/
 theorem IsQueryBoundP.cost_le_mul_of_mem_support_run_simulateQ
