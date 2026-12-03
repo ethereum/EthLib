@@ -109,10 +109,10 @@ theorem ascii_utf8Encode (l : List Char) (h : ∀ c ∈ l, c.val ≤ 0x7F) :
 private theorem flatMap_pair_getElem? {α β : Type} (x y : α → β) (l : List α) (i : Nat) :
     (l.flatMap fun a => [x a, y a])[2 * i]? = l[i]?.map x ∧
     (l.flatMap fun a => [x a, y a])[2 * i + 1]? = l[i]?.map y := by
-  have first := EthLib.Base.getElem?_flatMap_mul_add (f := fun a => [x a, y a]) (k := 2) (j := 0)
-    (fun _ => rfl) (by decide) l i
-  have second := EthLib.Base.getElem?_flatMap_mul_add (f := fun a => [x a, y a]) (k := 2) (j := 1)
-    (fun _ => rfl) (by decide) l i
+  have first := getElem?_flatMap_mul_add (f := fun a => [x a, y a]) (k := 2) (j := 0)
+    (by decide) (xs := l) (fun _ _ => rfl) i
+  have second := getElem?_flatMap_mul_add (f := fun a => [x a, y a]) (k := 2) (j := 1)
+    (by decide) (xs := l) (fun _ _ => rfl) i
   rw [Nat.add_zero] at first
   rw [first, second]
   cases l[i]? <;> exact ⟨rfl, rfl⟩

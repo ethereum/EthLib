@@ -133,7 +133,7 @@ private theorem length_encodePairs (pairs : List (G1 × G2)) :
     (pairs.map fun pair => padG1 (g1ToBytes pair.1) ++ padG2 (g2ToBytes pair.2)).flatten.length =
       LENGTH_PER_PAIRING_PAIR * pairs.length := by
   rw [← List.flatMap_def]
-  exact EthLib.Base.length_flatMap_eq_mul length_encodePair pairs
+  exact EthLib.Base.length_flatMap_eq_mul fun pair _ => length_encodePair pair
 
 /-- Cutting blocks of one size, put end to end, gives the blocks back. -/
 private theorem chunks_flatten {size : Nat} :

@@ -38,7 +38,7 @@ theorem byteBits_length (byte : UInt8) : (byteBits byte).length = 8 := by
 /-- A list of bytes gives eight bits for each byte. -/
 theorem byteListBits_length (bs : List UInt8) :
     (bs.flatMap byteBits).length = 8 * bs.length :=
-  EthLib.Base.length_flatMap_eq_mul byteBits_length bs
+  EthLib.Base.length_flatMap_eq_mul fun b _ => byteBits_length b
 
 /-- A byte string gives eight bits for each byte. -/
 theorem messageBits_length (msg : ByteArray) : (messageBits msg).length = 8 * msg.size := by

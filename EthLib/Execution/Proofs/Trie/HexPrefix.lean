@@ -27,7 +27,7 @@ theorem bytesToNibbleList_cons (byte : UInt8) (rest : List UInt8) :
 /-- A byte string has two nibbles per byte. -/
 theorem length_bytesToNibbleList (bytes : ByteArray) : (bytesToNibbleList bytes).length = 2 * bytes.size := by
   exact EthLib.Base.length_flatMap_eq_mul (f := fun byte => [highNibble byte, lowNibble byte])
-    (fun _ => rfl) bytes.data.toList
+    (xs := bytes.data.toList) fun _ _ => rfl
 
 /-- The high nibble of a packed byte is the first nibble packed into it. -/
 theorem highNibble_pack (high low : Nibble) : highNibble (UInt8.ofNat (16 * high.val + low.val)) = high := by

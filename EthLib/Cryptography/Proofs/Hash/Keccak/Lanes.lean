@@ -96,7 +96,7 @@ def lanesBytes (lanes : Array UInt64) : List UInt8 :=
 /-- A list of lanes has 8 bytes a lane. -/
 private theorem length_flatMap_bytesOfLane (l : List UInt64) :
     (l.flatMap bytesOfLane).length = 8 * l.length :=
-  EthLib.Base.length_flatMap_eq_mul length_bytesOfLane l
+  EthLib.Base.length_flatMap_eq_mul fun x _ => length_bytesOfLane x
 
 /-- A string of lanes has 8 bytes a lane. -/
 @[simp] theorem length_lanesBytes (a : Array UInt64) : (lanesBytes a).length = 8 * a.size := by
@@ -111,7 +111,8 @@ private theorem getD_bytesOfLane_zero (k : Nat) : (bytesOfLane 0).getD k 0 = 0 :
 /-- Byte `8 j + k` of a string of lanes is byte `k` of lane `j`, and zero past the end. -/
 theorem getD_flatMap_bytesOfLane (l : List UInt64) (j k : Nat) (hk : k < 8) :
     (l.flatMap bytesOfLane).getD (8 * j + k) 0 = (bytesOfLane (l.getD j 0)).getD k 0 := by
-  rw [List.getD_eq_getElem?_getD, EthLib.Base.getElem?_flatMap_mul_add length_bytesOfLane hk]
+  rw [List.getD_eq_getElem?_getD,
+    EthLib.Base.getElem?_flatMap_mul_add hk fun x _ => length_bytesOfLane x]
   -- Past the end of the lanes, both sides read zero.
   cases lane : l[j]? with
   | none => simpa [List.getD_eq_getElem?_getD, lane] using (getD_bytesOfLane_zero k).symm

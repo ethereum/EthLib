@@ -248,27 +248,28 @@ theorem sum_map_le {α : Type} {f : α → Nat} {high : Nat} :
     omega
 
 /-- Pieces of `k` items each, joined, have `k` items per piece. -/
-theorem length_flatMap_eq_mul {α β : Type} {f : α → List β} {k : Nat}
-    (each : ∀ a, (f a).length = k) : ∀ xs : List α, (xs.flatMap f).length = k * xs.length
-  | [] => rfl
-  | x :: xs => by
-    rw [List.flatMap_cons, List.length_append, each, length_flatMap_eq_mul each xs,
+theorem length_flatMap_eq_mul {α β : Type} {f : α → List β} {k : Nat} :
+    ∀ {xs : List α}, (∀ a ∈ xs, (f a).length = k) → (xs.flatMap f).length = k * xs.length
+  | [], _ => rfl
+  | x :: xs, each => by
+    rw [List.flatMap_cons, List.length_append, each x List.mem_cons_self,
+      length_flatMap_eq_mul fun a member => each a (List.mem_cons_of_mem x member),
       List.length_cons, Nat.mul_succ, Nat.add_comm]
 
-/-- Item `j` of piece `i`, for pieces of `k` items each, is item `k * i + j` of the joined list. -/
-theorem getElem?_flatMap_mul_add {α β : Type} {f : α → List β} {k j : Nat}
-    (each : ∀ a, (f a).length = k) (inside : j < k) :
-    ∀ (xs : List α) (i : Nat), (xs.flatMap f)[k * i + j]? = xs[i]?.bind fun a => (f a)[j]?
-  | [], _ => by simp
-  | x :: xs, 0 => by
+/-- For `j < k`, item `k * i + j` of pieces of `k` items each, joined, is item `j` of piece `i`. -/
+theorem getElem?_flatMap_mul_add {α β : Type} {f : α → List β} {k j : Nat} (inside : j < k) :
+    ∀ {xs : List α}, (∀ a ∈ xs, (f a).length = k) →
+      ∀ i, (xs.flatMap f)[k * i + j]? = xs[i]?.bind fun a => (f a)[j]?
+  | [], _, _ => by simp
+  | x :: xs, each, 0 => by
     rw [List.flatMap_cons, Nat.mul_zero, Nat.zero_add,
-      List.getElem?_append_left (by rw [each]; exact inside)]
+      List.getElem?_append_left (by rw [each x List.mem_cons_self]; exact inside)]
     rfl
-  | x :: xs, i + 1 => by
+  | x :: xs, each, i + 1 => by
     rw [List.flatMap_cons, show k * (i + 1) + j = (f x).length + (k * i + j) by
-        rw [each, Nat.mul_succ]; omega,
+        rw [each x List.mem_cons_self, Nat.mul_succ]; omega,
       List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left,
-      getElem?_flatMap_mul_add each inside xs i]
+      getElem?_flatMap_mul_add inside (fun a member => each a (List.mem_cons_of_mem x member)) i]
     rfl
 
 /-- Bounds on each term of a sum bound it by the sum of those bounds. -/

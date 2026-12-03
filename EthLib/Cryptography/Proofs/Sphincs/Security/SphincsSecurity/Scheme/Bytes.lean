@@ -99,7 +99,7 @@ theorem toList_toBE_injective {n : Nat} {x y : BitVec (8 * n)}
 omit [Params] in
 theorem flatMap_bytesLE_length' (values : List (BitVec (8 * 16))) :
     (values.flatMap (bytesLE 16)).length = 16 * values.length :=
-  length_flatMap_eq_mul (bytesLE_length 16) values
+  length_flatMap_eq_mul fun value _ => bytesLE_length 16 value
 
 omit [Params] in
 theorem flatMap_bytesLE_length (values : List Digest) :

@@ -31,7 +31,7 @@ open EthLib.Cryptography.Models.KeccakBits (ofLanes ofLanes_ofLanes ofString mes
 /-- Joining groups of 8 bytes gives 8 bytes per group. -/
 private theorem length_flatMap_eight {α : Type} (g : α → List UInt8) (hg : ∀ a, (g a).length = 8)
     (l : List α) : (l.flatMap g).length = 8 * l.length :=
-  EthLib.Base.length_flatMap_eq_mul hg l
+  EthLib.Base.length_flatMap_eq_mul fun a _ => hg a
 
 /-- Byte `i` of joined groups of 8 bytes is byte `i % 8` of group `i / 8`. -/
 private theorem getElem_flatMap_eight {α : Type} (g : α → List UInt8) (hg : ∀ a, (g a).length = 8)
@@ -39,7 +39,7 @@ private theorem getElem_flatMap_eight {α : Type} (g : α → List UInt8) (hg : 
     (l.flatMap g)[i]'(by rw [length_flatMap_eight g hg]; exact h) =
       (g (l[i / 8]'(by omega)))[i % 8]'(by rw [hg]; omega) := by
   have byte : i % 8 < 8 := Nat.mod_lt i (by decide)
-  have read := EthLib.Base.getElem?_flatMap_mul_add hg byte l (i / 8)
+  have read := EthLib.Base.getElem?_flatMap_mul_add byte (xs := l) (fun a _ => hg a) (i / 8)
   rw [Nat.div_add_mod, List.getElem?_eq_getElem (by rw [length_flatMap_eight g hg]; exact h),
     List.getElem?_eq_getElem (by omega), Option.bind_some,
     List.getElem?_eq_getElem (by rw [hg]; exact byte), Option.some.injEq] at read

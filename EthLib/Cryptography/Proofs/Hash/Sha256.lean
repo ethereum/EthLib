@@ -546,14 +546,15 @@ theorem messageBits_eq (b : ByteArray) : messageBits b = b.data.toList.flatMap b
 
 /-- Each byte contributes eight bits. -/
 theorem flatMap_byteBits_length (l : List UInt8) : (l.flatMap byteBits).length = 8 * l.length :=
-  EthLib.Base.length_flatMap_eq_mul byteBits_length l
+  EthLib.Base.length_flatMap_eq_mul fun b _ => byteBits_length b
 
 /-- Bit `j` of a list of bytes is a bit of byte `j / 8`. -/
 theorem flatMap_byteBits_getElem (l : List UInt8) (j : Nat) (h : j < (l.flatMap byteBits).length) :
     (l.flatMap byteBits)[j] =
       (l[j / 8]'(by rw [flatMap_byteBits_length] at h; omega)).toNat.testBit (7 - j % 8) := by
   have bit : j % 8 < 8 := Nat.mod_lt j (by decide)
-  have read := EthLib.Base.getElem?_flatMap_mul_add byteBits_length bit l (j / 8)
+  have read := EthLib.Base.getElem?_flatMap_mul_add bit (xs := l) (fun b _ => byteBits_length b)
+    (j / 8)
   rw [Nat.div_add_mod, List.getElem?_eq_getElem h, List.getElem?_eq_getElem
     (by rw [flatMap_byteBits_length] at h; omega), Option.bind_some,
     List.getElem?_eq_getElem (by rw [byteBits_length]; exact bit), Option.some.injEq] at read

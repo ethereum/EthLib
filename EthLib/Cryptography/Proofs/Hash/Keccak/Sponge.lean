@@ -283,7 +283,7 @@ theorem testBit_blockNat (B : BitVec 256 × BitVec 832) (i t : Nat) (ht : t < 8)
 @[simp] theorem size_spongeBlocksBytes (β : List (BitVec 256 × BitVec 832)) :
     (spongeBlocksBytes β).size = RATE_256 * β.length := by
   simp only [spongeBlocksBytes, ByteArray.size, List.size_toArray]
-  exact EthLib.Base.length_flatMap_eq_mul length_blockBytes β
+  exact EthLib.Base.length_flatMap_eq_mul fun b _ => length_blockBytes b
 
 /-- A first block puts its bytes first. -/
 theorem spongeBlocksBytes_cons (b : BitVec 256 × BitVec 832)

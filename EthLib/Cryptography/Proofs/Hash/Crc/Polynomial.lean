@@ -170,7 +170,7 @@ theorem toPoly_remainder (data : ByteArray) :
     toPoly (remainder g data) = (X ^ 32 * message data + X ^ (8 * data.size) * L) %ₘ G g := by
   -- Each byte enters as its eight bits.
   have hbits (l : List UInt8) : (l.flatMap byteBits).length = 8 * l.length :=
-    EthLib.Base.length_flatMap_eq_mul (fun _ => by simp [byteBits]) l
+    EthLib.Base.length_flatMap_eq_mul fun _ _ => by simp [byteBits]
   have hlen : (data.data.toList.flatMap byteBits).length = 8 * data.size := by
     rw [hbits, Array.length_toList, ByteArray.size_data]
   rw [remainder, foldl_shiftByte, toPoly_foldl_shift, hlen, message, L]

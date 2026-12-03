@@ -483,7 +483,7 @@ theorem compare_eq_compare_ofBE {a b : List UInt8} (h : a.length = b.length) :
 /-- Numbers written on `w` bytes each, one after the other, take `w` bytes each. -/
 theorem length_flatMap_toBE (w : Nat) (xs : List Nat) :
     (xs.flatMap fun x => (toBE w x).toList).length = w * xs.length :=
-  length_flatMap_eq_mul (fun x => length_toList_toBE w x) xs
+  length_flatMap_eq_mul fun x _ => length_toList_toBE w x
 
 /-- Numbers below `256 ^ w`, written on `w` bytes each, read back from their blocks of `w` bytes.
 

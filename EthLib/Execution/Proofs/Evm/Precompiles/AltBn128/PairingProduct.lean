@@ -312,7 +312,7 @@ private theorem length_encodePair (pair : Point × Point2) :
 private theorem length_encodePairs (pairs : List (Point × Point2)) :
     (pairs.map encodePair).flatten.length = 192 * pairs.length := by
   rw [← List.flatMap_def]
-  exact EthLib.Base.length_flatMap_eq_mul length_encodePair pairs
+  exact EthLib.Base.length_flatMap_eq_mul fun pair _ => length_encodePair pair
 
 /-- Dropping `size * i` bytes from blocks of `size` bytes leaves the blocks from `i` on. -/
 private theorem drop_flatten_of_length {size : Nat} :

@@ -440,7 +440,7 @@ theorem getCustodyColumns_length {preset : Preset} {nodeId : NodeID} {count : UI
   obtain ⟨groups, chosen⟩ := getCustodyColumns_groups computed
   rw [getCustodyColumns_eq computed chosen, ← (getCustodyGroups_ok chosen).1, ← List.flatMap_def,
     Base.length_flatMap_eq_mul (k := (preset.NUMBER_OF_COLUMNS /
-      config.NUMBER_OF_CUSTODY_GROUPS).toNat) (fun _ => by simp), Nat.mul_comm]
+      config.NUMBER_OF_CUSTODY_GROUPS).toNat) fun _ _ => by simp, Nat.mul_comm]
 
 /-- Let `N` be the number of groups, and `k = floor(NUMBER_OF_COLUMNS / N)`.
 
