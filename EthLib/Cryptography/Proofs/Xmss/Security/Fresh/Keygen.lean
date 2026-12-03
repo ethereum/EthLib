@@ -34,9 +34,6 @@ open OracleComp OracleSpec ENNReal
 
 namespace XmssSecurity.Fresh
 
--- The top tree is concrete at the tree height; keep elaboration from unfolding it.
-attribute [local irreducible] Concrete.topTreeNode
-
 /-! ## L3: keygen is the eager honest table -/
 
 /-- The relabelling of keygen's byte inputs to positions. -/
@@ -719,6 +716,8 @@ theorem bottomRoot_bound (b : TopIndex) :
   rw [show 2 * treeHeight = treeHeight + treeHeight by omega, pow_add]
   exact Nat.mul_le_mul_left _ hb
 
+-- The top tree is concrete at the tree height; keep elaboration from unfolding it.
+attribute [local irreducible] Concrete.topTreeNode in
 /-- Keygen queries each position at most once. -/
 theorem keygen_fresh (κ : Coins) : FreshKeyQueries (posKey κ) Set.univ (keygenProgram κ) := by
   rw [keygenProgram_eq]

@@ -10,8 +10,7 @@ The slice of slot `bd(a)` changes only at a cold query of `A'` at one of its cel
 not requested: the step draws a fresh answer and writes it into the cell. Every other step leaves
 every slice as it is.
 
-Proved here: L14 (`Slice.H_le`), and L16's pathwise count
-(`probes_add_targetQueries_add_cells_le`).
+Proved here: L16's pathwise count (`probes_add_targetQueries_add_cells_le`).
 -/
 
 @[expose] public section
@@ -19,10 +18,6 @@ Proved here: L14 (`Slice.H_le`), and L16's pathwise count
 open OracleComp OracleSpec ENNReal
 
 namespace XmssSecurity.Fresh
-
--- Membership in these sets of cells must not unfold: `Finset.univ` over `Message × Randomness`
--- has `2^384` elements.
-attribute [local irreducible] Slice.cells Slice.codewordCells Slice.K
 
 /-! ## Cells of slot `bd(a)` -/
 
@@ -321,40 +316,6 @@ theorem sum_prEvent_scan_mem (sl : Slice) (m : Message) (F : Finset Randomness)
 theorem Slice.mem_codewordCells (sl : Slice) (u : Message × Randomness) :
     u ∈ sl.codewordCells ↔ ∃ w, sl u = some w ∧ w ∈ acceptedAnswers := by
   simp [Slice.codewordCells, Slice.digest, mem_acceptedAnswers]
-
-/-! ## L14: the selection mass -/
-
-/-- L14: the selection mass of a slice. -/
-theorem Slice.H_le (sl : Slice) :
-    sl.H ≤ sl.n + sl.V * (1 - codewordRate) / codewordRate := by
-  have hp0 := codewordRate_ne_zero
-  have hpT : codewordRate ≠ ⊤ := ne_top_of_lt codewordRate_lt_one
-  have good : ∀ m ∈ (Finset.univ : Finset Message), ∀ ρ ∈ rowsIn sl.codewordCells m,
-      ∃ w, sl.cache (cellAt m ρ) = some w ∧ w ∈ acceptedAnswers := by
-    intro m _ ρ hρ
-    exact (sl.mem_codewordCells (m, ρ)).1 (mem_rowsIn.1 hρ)
-  have mass := AcceptedScan.mul_sum_sum_selectionWeight_le Finset.univ acceptedAnswers cellAt
-    sl.cache (rowsIn sl.codewordCells) good
-    increment signingAttemptLimit (fun m _ r => orbit_nodup m r)
-  simp only [prEvent_accepted, selectionWeight_eq] at mass
-  rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum, ← sum_eq_sum_rowsIn,
-    ← card_eq_sum_rowsIn] at mass
-  have hn : (sl.n : ℝ≥0∞) =
-      ∑ m, ((OracleComp.AcceptedScan.occupied (cellAt m) sl.cache).card : ℝ≥0∞) := by
-    rw [Slice.n, card_eq_sum_rowsIn]
-    refine Finset.sum_congr rfl fun m _ => ?_
-    have hrows : rowsIn sl.cells m = OracleComp.AcceptedScan.occupied (cellAt m) sl.cache := by
-      ext ρ
-      rw [mem_rowsIn, OracleComp.AcceptedScan.occupied, Finset.mem_filter, Slice.cells,
-        Finset.mem_filter]
-      simp only [Finset.mem_univ, true_and]
-      rfl
-    rw [hrows]
-  rw [← hn] at mass
-  rw [← ENNReal.mul_le_mul_iff_right hp0 hpT, mul_add, mul_div_assoc, mul_left_comm,
-    ENNReal.mul_div_cancel hp0 hpT, mul_comm (sl.V : ℝ≥0∞)]
-  exact mass
-
 
 /-- No slice has a cell at the start. -/
 theorem RunState.slice_init (g : Table) (a : LeafIndex) :

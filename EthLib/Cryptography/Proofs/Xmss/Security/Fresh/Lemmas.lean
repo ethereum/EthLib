@@ -18,8 +18,8 @@ those proved in their own modules: L5 (`G2_eq_G3`) in `Fresh/Deferral.lean`, rev
 L6a and L6 in `Fresh/Classify.lean`, L7, L8 and its link lemma `verifierReplays_of_verified` in
 `Fresh/Layers.lean`, L10 (`prEvent_bad_le`, with L5's table split `evalDist_table_eq_join`)
 and L11 (`prEvent_hit_le`) in `Fresh/Pricing.lean`, L3 (`G0_true_eq_G1`) in
-`Fresh/Keygen.lean`, L14 and L16's pathwise count in `Fresh/SliceSteps.lean`, and L12, L13, L15
-and L16 in `Fresh/Partner.lean`.
+`Fresh/Keygen.lean`, L16's pathwise count in `Fresh/SliceSteps.lean`, and L12 to L16 in
+`Fresh/Partner.lean`.
 
 Proved here: L0 (`forgeAdvantage_eq_G0`, and `advPrime_isQueryBoundP` from the verifier's bound
 `verify_isQueryBoundP`); L1 (`G0_false_eq_G0_true`); L4a
