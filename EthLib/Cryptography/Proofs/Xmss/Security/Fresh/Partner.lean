@@ -3,6 +3,7 @@ module
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.SliceSteps
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.Compensation
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.StoppedPartner
+import Mathlib.Data.BitVec
 
 /-!
 # Fresh leanXMSS proof: selection partners and the accounting
@@ -19,6 +20,10 @@ L13 runs at each table too: a slice is a cache of VCVio's lazy random oracle on 
 `Phi` are the summed occupied and partnered masses of the signer's scans over all messages and
 starts (`sum_cachedMass`, `sum_partneredMass`), and VCVio's `compensate_sum` is the step of
 `run_compensated` at a cold cell (`compensate_slice`); every other step leaves the slice.
+
+L12 is VCVio's `expected_credit_of_increments` at each table, with the credit `selCredit` that
+`a`'s first signing step sets to the bound of that step (`signStep_sel_le`), computed by VCVio's
+`stopped_partner_le` on the signer's scan read as a first-accepted scan (`scanTrials_slice`).
 -/
 
 @[expose] public section
@@ -29,7 +34,7 @@ namespace XmssSecurity.Fresh
 
 -- Membership in these sets must not unfold: `Finset.univ` over `Message × Randomness` has
 -- `2^384` elements, over `Randomness` `2^128`, over `HashOutput` `2^256`.
-attribute [local irreducible] Slice.cells Slice.codewordCells Slice.K acceptedAnswers rowsIn
+attribute [local irreducible] Slice.cells Slice.codewordCells Slice.K Slice.S acceptedAnswers rowsIn
   OracleComp.AcceptedScan.occupied randomOracle.Partners.validRows
 
 open randomOracle.Partners OracleComp.AcceptedScan
@@ -408,12 +413,10 @@ theorem sum_cachedMass (sl : Slice) :
   refine Finset.sum_congr rfl fun r _ => ?_
   rw [cachedMass, validRows_eq]
 
-/-- VCVio's partnered mass, summed over messages and starts, is `Phi`. -/
-theorem sum_partneredMass (sl : Slice) :
-    ∑ i ∈ scanFamily, partneredMass keyOf decodeAns acceptedAnswers (cellAt i.1)
-      (orbit increment signingAttemptLimit i.2) sl.cache = sl.Phi := by
-  rw [scanFamily, Fintype.sum_prod_type, Slice.Phi, sum_eq_sum_rowsIn]
-  refine Finset.sum_congr rfl fun m _ => ?_
+/-- The partnered masses of one message's scans, summed over the starts. -/
+theorem sum_partneredMass_msg (sl : Slice) (m : Message) :
+    ∑ r, partneredMass keyOf decodeAns acceptedAnswers (cellAt m)
+      (orbit increment signingAttemptLimit r) sl.cache = ∑ ρ ∈ rowsIn sl.K m, sl.W (m, ρ) := by
   rw [← sum_prEvent_scan_mem sl m (rowsIn sl.K m) fun ρ hρ =>
     (sl.mem_codewordCells _).1 (sl.K_subset (mem_rowsIn.1 hρ))]
   refine Finset.sum_congr rfl fun r _ => ?_
@@ -424,6 +427,19 @@ theorem sum_partneredMass (sl : Slice) :
     exact ⟨ρ, mem_rowsIn.2 ((sl.mem_K _).2 h2), h1⟩
   · rintro ⟨ρ, h1, h2⟩
     exact ⟨ρ, h2, (sl.mem_K _).1 (mem_rowsIn.1 h1)⟩
+
+theorem sum_rowsIn_K_le (sl : Slice) (m : Message) :
+    ∑ ρ ∈ rowsIn sl.K m, sl.W (m, ρ) ≤ sl.Phi := by
+  rw [Slice.Phi, sum_eq_sum_rowsIn]
+  exact Finset.single_le_sum (f := fun m' => ∑ ρ ∈ rowsIn sl.K m', sl.W (m', ρ))
+    (fun _ _ => zero_le) (Finset.mem_univ m)
+
+/-- VCVio's partnered mass, summed over messages and starts, is `Phi`. -/
+theorem sum_partneredMass (sl : Slice) :
+    ∑ i ∈ scanFamily, partneredMass keyOf decodeAns acceptedAnswers (cellAt i.1)
+      (orbit increment signingAttemptLimit i.2) sl.cache = sl.Phi := by
+  rw [scanFamily, Fintype.sum_prod_type, Slice.Phi, sum_eq_sum_rowsIn]
+  exact Finset.sum_congr rfl fun m _ => sum_partneredMass_msg sl m
 
 /-- A cached cell written as a slice entry. -/
 theorem Slice.cache_update (sl : Slice) (u : Message × Randomness) (v : HashOutput) :
@@ -511,15 +527,7 @@ theorem Slice.Phi_empty : Slice.Phi (fun _ => none) = 0 := by
   have := (Slice.mem_codewordCells _ u).1 (Slice.K_subset _ hu)
   simp at this
 
-/-! ## L12 and L13: selection partners -/
-
-/-- L12: `Sel_a` costs the partnered weight and the stopped fresh rate. -/
-theorem prEvent_sel_le (a : LeafIndex) :
-    Pr{let z ← G2 A}[Run.sel z.2 a] ≤
-      expect (G2 A) (fun z => (Outcome.slice z a).Phi) / digestCount +
-        expect (G2 A) (fun z => ((Outcome.slice z a).S.card : ℝ≥0∞)) /
-          (codewordRate * digestCount) := by
-  sorry
+/-! ## L13: the compensated potential -/
 
 /-- L13 at a table: `run_compensated` with value `N Phi` and reserve `V H / p`. -/
 theorem run2_Phi_le (g : Table) (a : LeafIndex) :
@@ -564,6 +572,363 @@ theorem expect_Phi_le (a : LeafIndex) :
   rw [← expect_mul_const]
   exact h
 
+
+/-! ## L12: the signing step
+
+The signer's scan at a table, read on the slice of its leaf, is VCVio's first-accepted scan
+(`scanTrials_slice`). A selection partnered at the end of `a`'s first signing step was either
+partnered at entry, or is a fresh codeword landing on a stored digest (VCVio's
+`stopped_partner_le`); averaged over the start, the first is the partnered weight `Phi / N`. -/
+
+theorem accepted_iff_decode (u : HashOutput) :
+    u ∈ acceptedAnswers ↔ (TargetSum.decodeDigest (truncateHash u)).isSome := by
+  rw [mem_acceptedAnswers]
+  rfl
+
+theorem increment_add (base : Randomness) (t : Nat) :
+    increment (base + BitVec.ofNat randomnessBits t) = base + BitVec.ofNat randomnessBits (t + 1) := by
+  change base + BitVec.ofNat randomnessBits t + 1 = _
+  rw [add_assoc, BitVec.ofNat_add]
+  rfl
+
+/-- The signer's scan at a table, read on the slice of its leaf, is VCVio's first-accepted scan
+of the cells `(m, rho)` on the slice. -/
+theorem scanTrials_slice (g : Table) (a : LeafIndex) (m : Message) (base : Randomness) :
+    ∀ fuel t (s : RunState),
+      (fun y : Option (Randomness × Digest × Encoding) × RunState =>
+          (y.1.map fun f => (f.1, f.2.1), Slice.cache (sliceOf (g (.inr .parameter)) a y.2.cache))) <$>
+        simulateQ (tableAnswer g) ((scanTrials (g (.inr .parameter)) a m base fuel t).run s) =
+      (fun z : Option (Randomness × HashOutput) ×
+          ((Message × Randomness) →ₒ HashOutput).QueryCache =>
+          (z.1.map fun f => (f.1, truncateHash f.2), z.2)) <$>
+        (simulateQ randomOracle (scanWithAnswer acceptedAnswers (cellAt m)
+          (orbit increment fuel (base + BitVec.ofNat randomnessBits t)))).run
+          (Slice.cache (sliceOf (g (.inr .parameter)) a s.cache))
+  | 0, t, s => by simp [scanTrials, orbit, scanWithAnswer]
+  | fuel + 1, t, s => by
+    rw [orbit_succ, increment_add]
+    have ih := scanTrials_slice g a m base fuel (t + 1)
+    simp only [scanTrials, scanWithAnswer, StateT.run_bind, simulateQ_bind, simulateQ_spec_query,
+      map_bind]
+    set ρ := base + BitVec.ofNat randomnessBits t
+    have hx : (Slice.cache (sliceOf (g (.inr .parameter)) a s.cache)) (cellAt m ρ) =
+        s.cache (encodingInput (g (.inr .parameter)) a (m, ρ)) := rfl
+    rcases hc : s.cache (encodingInput (g (.inr .parameter)) a (m, ρ)) with _ | u
+    · rw [QueryImpl.withCaching_run_none _ (hx.trans hc)]
+      simp only [cacheOrFresh, StateT.run_mk, hc, simulateQ_bind, bind_assoc]
+      rw [simulateQ_tableAnswer_sampleIn]
+      simp only [uniformSampleImpl, bind_map_left]
+      refine bind_congr fun u => ?_
+      have hcq : (Slice.cache (sliceOf (g (.inr .parameter)) a s.cache)).cacheQuery (cellAt m ρ) u =
+          Slice.cache (sliceOf (g (.inr .parameter)) a
+            (s.cache.cacheQuery (encodingInput (g (.inr .parameter)) a (m, ρ)) u)) := by
+        rw [sliceOf_cacheQuery_self, Slice.cache_update]
+        rfl
+      simp only [simulateQ_pure, pure_bind]
+      rcases hd : TargetSum.decodeDigest (truncateHash u) with _ | x
+      · have hu : u ∉ acceptedAnswers := by rw [accepted_iff_decode, hd]; simp
+        simp only [hu, ↓reduceIte]
+        rw [hcq]
+        exact ih _
+      · have hu : u ∈ acceptedAnswers := by rw [accepted_iff_decode, hd]; rfl
+        simp only [StateT.run_pure, hu, ↓reduceIte, simulateQ_pure, map_pure,
+          Option.map_some, hcq]
+    · rw [QueryImpl.withCaching_run_some _ (hx.trans hc), pure_bind]
+      simp only [cacheOrFresh, StateT.run_mk, hc, simulateQ_pure, pure_bind]
+      rcases hd : TargetSum.decodeDigest (truncateHash u) with _ | x
+      · have hu : u ∉ acceptedAnswers := by rw [accepted_iff_decode, hd]; simp
+        simp only [hu, ↓reduceIte]
+        exact ih _
+      · have hu : u ∈ acceptedAnswers := by rw [accepted_iff_decode, hd]; rfl
+        simp only [StateT.run_pure, hu, ↓reduceIte, simulateQ_pure, map_pure,
+          Option.map_some]
+
+/-- An event of a bind that, on every path, implies an event of the first stage. -/
+theorem prEvent_bind_le_of_support {α β : Type} (mx : ProbComp α) (f : α → ProbComp β)
+    (E : β → Prop) (E' : α → Prop) (h : ∀ x ∈ support mx, ∀ y ∈ support (f x), E y → E' x) :
+    Pr{let y ← mx >>= f}[E y] ≤ Pr{let x ← mx}[E' x] := by
+  classical
+  rw [prEvent_bind_eq_tsum, prEvent_eq_tsum_ite mx E']
+  refine tsum_le_tsum fun x => ?_
+  by_cases hx : x ∈ support mx
+  · by_cases hE : E' x
+    · simp only [hE, ↓reduceIte]
+      exact mul_le_of_le_one_right' (prEvent_le_one _)
+    · rw [prEvent_eq_zero_of_forall_mem_support _ _ fun y hy hy' => hE (h x hx y hy hy')]
+      simp [hE]
+  · simp [prEvent_eq_zero_of_not_mem_support mx hx]
+
+theorem signStep_sel_le_scan (g : Table) (req : SignRequest) (s : RunState)
+    (hs : s.snap req.leafIndex = none) :
+    Pr{let y ← simulateQ (tableAnswer g) ((signStep req).run s)}[
+        SelPartnered g y.2 req.leafIndex] ≤
+      ∑' base, Pr{let r ← ($ᵗ Randomness : ProbComp Randomness)}[r = base] *
+        Pr{let r ← simulateQ (tableAnswer g) ((scanTrials (g (.inr .parameter)) req.leafIndex
+          req.message base signingAttemptLimit 0).run
+            { s with snap := (Function.update s.snap req.leafIndex
+              (some (sliceOf (g (.inr .parameter)) req.leafIndex s.cache))) })}[
+          ∃ ρ D x, r.1 = some (ρ, D, x) ∧ ∃ u, u ≠ (req.message, ρ) ∧ ∃ y,
+            sliceOf (g (.inr .parameter)) req.leafIndex r.2.cache u = some y ∧
+              truncateHash y = D] := by
+  simp only [signStep, StateT.run, StateT.mk, hs, Option.isSome_none, Bool.false_eq_true,
+    ↓reduceIte, simulateQ_bind]
+  rw [simulateQ_tableAnswer_parameter, pure_bind, simulateQ_tableAnswer_sampleIn,
+    prEvent_bind_eq_tsum]
+  refine tsum_le_tsum fun base => mul_le_mul_right
+    (prEvent_bind_le_of_support _ _ _ _ fun x _ y hy hE => ?_) _
+  have hfields : y.2.cache = x.2.cache ∧
+      y.2.sel req.leafIndex = x.1.map fun f => ((req.message, f.1), f.2.1) := by
+    rw [mem_support_bind_iff] at hy
+    obtain ⟨tops, -, hy⟩ := hy
+    split at hy
+    · simp only [simulateQ_bind, mem_support_bind_iff, simulateQ_pure, mem_support_pure_iff] at hy
+      obtain ⟨σ, -, rfl⟩ := hy
+      simp
+    · simp only [simulateQ_pure, mem_support_pure_iff] at hy
+      subst hy
+      simp
+  obtain ⟨sel, hsel, u, hne, w, hw, ht⟩ := hE
+  rw [hfields.2] at hsel
+  obtain ⟨⟨ρ, D, c⟩, hf, rfl⟩ := Option.map_eq_some_iff.1 hsel
+  refine ⟨ρ, D, c, hf, u, hne, w, ?_, ht⟩
+  rw [← hfields.1]
+  exact hw
+
+/-- A uniform answer lands on a stored codeword digest with probability at most `|S|/N`. -/
+theorem prEvent_storedDigest_le (sl : Slice) :
+    Pr{let w ← ($ᵗ HashOutput : ProbComp HashOutput)}[w ∈ acceptedAnswers ∧
+      StoredDigest keyOf decodeAns sl.cache () w] ≤ (sl.S.card : ℝ≥0∞) * digestCount⁻¹ := by
+  refine (prEvent_mono _ _ (fun w => ∃ d ∈ sl.S, truncateHash w = d) ?_).trans
+    ((prEvent_exists_finset_le _ _ _).trans ?_)
+  · rintro w ⟨-, d, hd, b, -, u, hu, hud⟩
+    obtain ⟨-, rfl⟩ := decodeAns_eq_some.1 hd
+    obtain ⟨hua, hut⟩ := decodeAns_eq_some.1 hud
+    refine ⟨truncateHash w, ?_, rfl⟩
+    rw [Slice.S, Finset.mem_biUnion]
+    refine ⟨b, (sl.mem_codewordCells b).2 ⟨u, hu, hua⟩, ?_⟩
+    have : sl.digest b = some (truncateHash u) := by
+      simp only [Slice.digest, show sl b = some u from hu, Option.map_some]
+    rw [this, Option.mem_toFinset, Option.mem_def, hut]
+  · refine (Finset.sum_le_sum fun d _ => (prEvent_truncateHash_eq d).le).trans ?_
+    rw [Finset.sum_const, nsmul_eq_mul]
+
+/-- L12 for one start: the selection after a scan of message `m` from `base` is partnered with
+the scan's partnered mass, plus the stopped fresh rate. -/
+theorem scan_sel_le (g : Table) (a : LeafIndex) (m : Message) (base : Randomness) (s : RunState) :
+    Pr{let r ← simulateQ (tableAnswer g) ((scanTrials (g (.inr .parameter)) a m base
+        signingAttemptLimit 0).run s)}[
+      ∃ ρ D x, r.1 = some (ρ, D, x) ∧ ∃ u, u ≠ (m, ρ) ∧ ∃ y,
+        sliceOf (g (.inr .parameter)) a r.2.cache u = some y ∧ truncateHash y = D] ≤
+      partneredMass keyOf decodeAns acceptedAnswers (cellAt m)
+          (orbit increment signingAttemptLimit base) (sliceOf (g (.inr .parameter)) a s.cache).cache +
+        ((sliceOf (g (.inr .parameter)) a s.cache).S.card : ℝ≥0∞) * digestCount⁻¹ / codewordRate := by
+  have hp0 := codewordRate_ne_zero
+  have hpT : codewordRate ≠ ⊤ := ne_top_of_lt codewordRate_lt_one
+  set sl := sliceOf (g (.inr .parameter)) a s.cache
+  have hproj := scanTrials_slice g a m base signingAttemptLimit 0 s
+  rw [show base + BitVec.ofNat randomnessBits 0 = base by simp] at hproj
+  let F : Option (Randomness × Digest) × ((Message × Randomness) →ₒ HashOutput).QueryCache → Prop :=
+    fun z => ∃ ρ D, z.1 = some (ρ, D) ∧ ∃ u, u ≠ (m, ρ) ∧ ∃ y, z.2 u = some y ∧ truncateHash y = D
+  have hA : Pr{let r ← simulateQ (tableAnswer g) ((scanTrials (g (.inr .parameter)) a m base
+        signingAttemptLimit 0).run s)}[
+      ∃ ρ D x, r.1 = some (ρ, D, x) ∧ ∃ u, u ≠ (m, ρ) ∧ ∃ y,
+        sliceOf (g (.inr .parameter)) a r.2.cache u = some y ∧ truncateHash y = D] =
+      Pr{let y ← (fun y : Option (Randomness × Digest × Encoding) × RunState =>
+          (y.1.map fun f => (f.1, f.2.1), Slice.cache (sliceOf (g (.inr .parameter)) a y.2.cache))) <$>
+        simulateQ (tableAnswer g) ((scanTrials (g (.inr .parameter)) a m base
+          signingAttemptLimit 0).run s)}[F y] := by
+    rw [prEvent_map]
+    refine prEvent_congr _ _ _ fun r => ?_
+    constructor
+    · rintro ⟨ρ, D, x, hr, u, hne, y, hy, ht⟩
+      exact ⟨ρ, D, by simp [hr], u, hne, y, hy, ht⟩
+    · rintro ⟨ρ, D, hr, u, hne, y, hy, ht⟩
+      obtain ⟨⟨ρ', D', x⟩, hf, he⟩ := Option.map_eq_some_iff.1 hr
+      simp only [Prod.mk.injEq] at he
+      obtain ⟨rfl, rfl⟩ := he
+      exact ⟨ρ', D', x, hf, u, hne, y, hy, ht⟩
+  have h1 := hA.trans (by rw [hproj, prEvent_map])
+  have h2 : Pr{let z ← (simulateQ randomOracle (scanWithAnswer acceptedAnswers (cellAt m)
+        (orbit increment signingAttemptLimit base))).run sl.cache}[
+        F (z.1.map fun f => (f.1, truncateHash f.2), z.2)] ≤
+      Pr{let z ← (simulateQ randomOracle (scanWithAnswer acceptedAnswers (cellAt m)
+        (orbit increment signingAttemptLimit base))).run sl.cache}[
+        ∃ x w, z.1 = some (x, w) ∧ Partner keyOf decodeAns z.2 (cellAt m x)] := by
+    refine prEvent_mono_of_support _ _ _ fun z hz hF => ?_
+    obtain ⟨-, read, -⟩ := stopped_cache acceptedAnswers (cellAt m) _ sl.cache hz
+    obtain ⟨ρ, D, hz1, u, hne, y, hy, ht⟩ := hF
+    obtain ⟨⟨ρ', w⟩, hf, he⟩ := Option.map_eq_some_iff.1 hz1
+    simp only [Prod.mk.injEq] at he
+    obtain ⟨rfl, rfl⟩ := he
+    obtain ⟨hw, hwa⟩ := read ρ' w hf
+    have hya : y ∈ acceptedAnswers := by
+      rw [mem_acceptedAnswers, ht, ← mem_acceptedAnswers]
+      exact hwa
+    exact ⟨ρ', w, hf, w, hw, truncateHash w, decodeAns_eq_some.2 ⟨hwa, rfl⟩, u, hne, rfl, y, hy,
+      decodeAns_eq_some.2 ⟨hya, ht⟩⟩
+  have h3 := stopped_partner_le keyOf decodeAns acceptedAnswers (cellAt m)
+    (orbit increment signingAttemptLimit base) (orbit_nodup m base) sl.cache () (fun _ => rfl)
+    accepted_of_decodeAns
+  dsimp only at h3
+  rw [prEvent_accepted] at h3
+  have h4 := (h3.trans (add_le_add le_rfl (prEvent_storedDigest_le sl)))
+  rw [h1]
+  refine h2.trans ?_
+  rw [← ENNReal.mul_le_mul_iff_right hp0 hpT, mul_add, ENNReal.mul_div_cancel hp0 hpT]
+  exact h4
+
+/-- L12's step: the first request at `a` sets `Sel_a` with probability at most `Phi/N` plus
+`|S|/(pN)`, on the snapshot it takes. -/
+theorem signStep_sel_le (g : Table) (req : SignRequest) (s : RunState)
+    (hs : s.snap req.leafIndex = none) :
+    Pr{let y ← simulateQ (tableAnswer g) ((signStep req).run s)}[
+        SelPartnered g y.2 req.leafIndex] ≤
+      (s.slice g req.leafIndex).Phi / digestCount +
+        ((s.slice g req.leafIndex).S.card : ℝ≥0∞) / (codewordRate * digestCount) := by
+  have hp0 := codewordRate_ne_zero
+  have hpT : codewordRate ≠ ⊤ := ne_top_of_lt codewordRate_lt_one
+  set sl := sliceOf (g (.inr .parameter)) req.leafIndex s.cache with hsl
+  have hslice : s.slice g req.leafIndex = sl := by
+    simp only [RunState.slice, hs, Option.getD_none]
+    rfl
+  have hunif (base : Randomness) :
+      Pr{let r ← ($ᵗ Randomness : ProbComp Randomness)}[r = base] = digestCount⁻¹ := by
+    rw [SampleableType.prEvent_uniformSample_eq_singleton, Fintype.card_bitVec, digestCount]
+    rfl
+  refine (signStep_sel_le_scan g req s hs).trans ?_
+  set K := (sl.S.card : ℝ≥0∞) * digestCount⁻¹ / codewordRate
+  refine (tsum_le_tsum fun base =>
+    mul_le_mul_right (scan_sel_le g req.leafIndex req.message base _) _).trans ?_
+  calc ∑' base, Pr{let r ← ($ᵗ Randomness : ProbComp Randomness)}[r = base] *
+        (partneredMass keyOf decodeAns acceptedAnswers (cellAt req.message)
+          (orbit increment signingAttemptLimit base) sl.cache + K)
+      = digestCount⁻¹ * ∑ base, partneredMass keyOf decodeAns acceptedAnswers (cellAt req.message)
+          (orbit increment signingAttemptLimit base) sl.cache + K := by
+        simp only [mul_add]
+        rw [tsum_add, tsum_prEvent_mul_of_const_on_support _ fun _ _ => rfl, tsum_fintype,
+          Finset.mul_sum]
+        simp only [hunif]
+    _ ≤ digestCount⁻¹ * sl.Phi + K := by
+        rw [sum_partneredMass_msg]
+        gcongr
+        exact sum_rowsIn_K_le sl req.message
+    _ = (s.slice g req.leafIndex).Phi / digestCount +
+        ((s.slice g req.leafIndex).S.card : ℝ≥0∞) / (codewordRate * digestCount) := by
+        rw [hslice, div_eq_mul_inv, mul_comm, ENNReal.div_eq_inv_mul]
+        simp only [K]
+        rw [ENNReal.div_eq_inv_mul, ENNReal.mul_inv (Or.inl hp0) (Or.inl hpT)]
+        ring
+
+/-- The credit of `Sel_a`: the weight of `a`'s first signing step, once that step is taken. -/
+noncomputable def selCredit (g : Table) (a : LeafIndex) (q : RunState × Ghost) : ℝ≥0∞ :=
+  if (q.1.snap a).isSome then (q.1.slice g a).Phi / digestCount +
+    ((q.1.slice g a).S.card : ℝ≥0∞) / (codewordRate * digestCount) else 0
+
+/-- A snapshot, once taken, stays. -/
+theorem snap_isSome_step (g : Table) (a : LeafIndex) (t : (OracleWorld + SigningSpec).Domain)
+    (q : RunState × Ghost) (h : (q.1.snap a).isSome) :
+    ∀ z ∈ support ((impl2 g t).run q), (z.2.1.snap a).isSome := by
+  intro z hz
+  obtain ⟨hz1, -⟩ := (QueryImpl.mem_support_extendState_run_iff _ _ _ _ _).1 hz
+  change (z.1, z.2.1) ∈ support (simulateQ (tableAnswer g) ((implO true true t).run q.1)) at hz1
+  rcases t with (n | x) | req
+  · simp [implO] at hz1
+    rw [← hz1.2]
+    exact h
+  · rw [(hashStep_fields true true x q.1 _ (support_simulateQ_subset _ _ hz1)).1]
+    exact h
+  · rcases signStep_table g req q.1 _ hz1 with ⟨-, h'⟩ | ⟨-, c2, so, sa, tr, h', -⟩
+    · rw [show z.2.1 = _ from congrArg Prod.snd h']
+      exact h
+    · have h'' : z.2.1 = _ := h'
+      rw [h'']
+      by_cases ha : a = req.leafIndex
+      · subst ha
+        simp
+      · simpa [Function.update_of_ne ha] using h
+
+/-- Only `a`'s first signing step moves `Sel_a`. -/
+theorem selPartner_step (g : Table) (a : LeafIndex) (t : (OracleWorld + SigningSpec).Domain)
+    (q : RunState × Ghost) (h : ¬∃ req, t = .inr req ∧ req.leafIndex = a ∧ q.1.snap a = none) :
+    ∀ z ∈ support ((impl2 g t).run q), z.2.2.selPartner a = q.2.selPartner a := by
+  intro z hz
+  obtain ⟨-, hz2⟩ := (QueryImpl.mem_support_extendState_run_iff _ _ _ _ _).1 hz
+  rw [hz2]
+  rcases t with (n | x) | req
+  · rfl
+  · exact congrFun (ghostUpdate_hash g x q.1 z.2.1 z.1 q.2).1 a
+  · obtain ⟨-, gfirst, grep⟩ := ghostUpdate_sign g req q.1 z.2.1 z.1 q.2
+    rcases hl : q.1.snap req.leafIndex with _ | sl
+    · rw [gfirst hl]
+      have hne : a ≠ req.leafIndex := fun he => h ⟨req, rfl, he.symm, he ▸ hl⟩
+      exact Function.update_of_ne hne _ _
+    · rw [grep (by simp [hl])]
+
+/-- L12 at a table: VCVio's `expected_credit_of_increments` with `selCredit`. -/
+theorem run2_sel_le (g : Table) (a : LeafIndex) :
+    Pr{let z ← run2 A g}[z.2.2.selPartner a = true] ≤
+      expect (run2 A g) (fun z => (z.2.1.slice g a).Phi / digestCount +
+        ((z.2.1.slice g a).S.card : ℝ≥0∞) / (codewordRate * digestCount)) := by
+  classical
+  have mono : ∀ t q z, z ∈ support ((impl2 g t).run q) → selCredit g a q ≤ selCredit g a z.2 := by
+    intro t q z hz
+    unfold selCredit
+    by_cases h : (q.1.snap a).isSome
+    · have hslice := impl2_slice g a t q (fun x _ hc => by
+        rw [hc.1] at h
+        exact absurd h (by simp)) z hz
+      simp only [h, snap_isSome_step g a t q h z hz, ↓reduceIte, hslice, le_refl]
+    · simp only [h, Bool.false_eq_true, ↓reduceIte, zero_le]
+  have credit := expected_credit_of_increments (impl2 g) (fun q => q.2.selPartner a = true)
+    (selCredit g a) mono (fun t q hq => ?_) (advPrime A (publicKeyOfRest g.rest))
+    (RunState.init, Ghost.init)
+  · have hP := prEvent_le_expected_of_credit (run2 A g) (fun z => z.2.2.selPartner a = true)
+      (fun z => selCredit g a z.2) (le_trans (by simp [selCredit, RunState.init, Ghost.init]) credit)
+    refine hP.trans (expect_mono_of_support _ fun z _ => ?_)
+    unfold selCredit
+    split
+    · exact le_rfl
+    · exact zero_le
+  · by_cases hfirst : ∃ req, t = .inr req ∧ req.leafIndex = a ∧ q.1.snap a = none
+    · obtain ⟨req, rfl, rfl, hs⟩ := hfirst
+      refine ⟨(q.1.slice g req.leafIndex).Phi / digestCount +
+        ((q.1.slice g req.leafIndex).S.card : ℝ≥0∞) / (codewordRate * digestCount), ?_,
+        fun z hz => ?_⟩
+      · rw [impl2, QueryImpl.extendState_apply, bind_pure_comp, prEvent_map]
+        refine le_of_eq_of_le (prEvent_congr _ _ _ fun p => ?_) (signStep_sel_le g req q.1 hs)
+        simp only [(ghostUpdate_sign g req q.1 p.2 p.1 q.2).2.1 hs,
+          Function.update_self, decide_eq_true_eq]
+      · have hslice := impl2_slice g req.leafIndex (.inr req) q (fun x hx => by cases hx) z hz
+        have hsnap : (z.2.1.snap req.leafIndex).isSome := by
+          obtain ⟨hz1, -⟩ := (QueryImpl.mem_support_extendState_run_iff _ _ _ _ _).1 hz
+          rcases signStep_table g req q.1 _ hz1 with ⟨h1, -⟩ | ⟨-, c2, so, sa, tr, h', -⟩
+          · rw [hs] at h1
+            cases h1
+          · have h'' : z.2.1 = _ := h'
+            rw [h'']
+            simp
+        simp only [selCredit, hs, hsnap, hslice, Option.isSome_none, Bool.false_eq_true,
+          ↓reduceIte, add_zero, le_refl]
+    · refine ⟨0, le_of_eq (prEvent_eq_zero_of_forall_mem_support _ _ fun z hz hz' => hq ?_),
+        fun z hz => by rw [zero_add]; exact mono t q z hz⟩
+      rw [← selPartner_step g a t q hfirst z hz]
+      exact hz'
+
+/-- L12: `Sel_a` costs the partnered weight and the stopped fresh rate. -/
+theorem prEvent_sel_le (a : LeafIndex) :
+    Pr{let z ← G2 A}[Run.sel z.2 a] ≤
+      expect (G2 A) (fun z => (Outcome.slice z a).Phi) / digestCount +
+        expect (G2 A) (fun z => ((Outcome.slice z a).S.card : ℝ≥0∞)) /
+          (codewordRate * digestCount) := by
+  have h : expect (G2 A) (fun z => (Outcome.slice z a).Phi) / digestCount +
+      expect (G2 A) (fun z => ((Outcome.slice z a).S.card : ℝ≥0∞)) /
+        (codewordRate * digestCount) =
+      expect (G2 A) (fun z => (Outcome.slice z a).Phi / digestCount +
+        ((Outcome.slice z a).S.card : ℝ≥0∞) / (codewordRate * digestCount)) := by
+    simp only [div_eq_mul_inv]
+    rw [expect_add, expect_mul_const, expect_mul_const]
+  rw [h, prEvent_G2, expect_G2]
+  exact tsum_le_tsum fun g => mul_le_mul_right (run2_sel_le A g a) _
 
 /-! ## L16: accounting -/
 
