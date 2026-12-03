@@ -54,21 +54,22 @@ The permutation oracle and the signer of new messages are parameters.
 The base monad lifts the coins, so the oracles may themselves ask an outer oracle for `Π`. -/
 def jointImpl {μ : Type → Type} [Monad μ] [MonadLiftT ProbComp μ]
     (perm : QueryImpl (PermSpec A) (StateT σ μ)) (fresh : FreshSigner F M σ μ) :
-    QueryImpl (Spec F A M) (StateT (JointState F M σ) μ)
-  -- Coins leave both states unchanged.
-  | .inl n => fun s =>
-    (·, s) <$> (liftM (query (spec := unifSpec) n : ProbComp (Fin (n + 1))) : μ _)
-  -- `Π` and its inverse go to the permutation oracle on the second state.
-  --
-  -- They leave the signing cache unchanged.
-  | .inr (.inl α) => fun s => (fun z => (z.1, (s.1, z.2))) <$> (perm (.inl α)).run s.2
-  | .inr (.inr (.inl β)) => fun s => (fun z => (z.1, (s.1, z.2))) <$> (perm (.inr β)).run s.2
-  | .inr (.inr (.inr m)) => fun s =>
-    match s.1.lookup m with
-    -- A repeated message gets the answer it got first, from the signing cache.
-    | some a => pure (a, s)
-    -- A new message goes to the signer, and its answer joins the signing cache.
-    | none => (fun z => (z.1, (s.1 ++ [(m, z.1)], z.2))) <$> (fresh m).run s.2
+    QueryImpl (Spec F A M) (StateT (JointState F M σ) μ) where
+  toFun
+    -- Coins leave both states unchanged.
+    | .inl n => fun s =>
+      (·, s) <$> (liftM (query (spec := unifSpec) n : ProbComp (Fin (n + 1))) : μ _)
+    -- `Π` and its inverse go to the permutation oracle on the second state.
+    --
+    -- They leave the signing cache unchanged.
+    | .inr (.inl α) => fun s => (fun z => (z.1, (s.1, z.2))) <$> (perm (.inl α)).run s.2
+    | .inr (.inr (.inl β)) => fun s => (fun z => (z.1, (s.1, z.2))) <$> (perm (.inr β)).run s.2
+    | .inr (.inr (.inr m)) => fun s =>
+      match s.1.lookup m with
+      -- A repeated message gets the answer it got first, from the signing cache.
+      | some a => pure (a, s)
+      -- A new message goes to the signer, and its answer joins the signing cache.
+      | none => (fun z => (z.1, (s.1 ++ [(m, z.1)], z.2))) <$> (fresh m).run s.2
 
 /-- A signer of new messages that asks for `Π`, run against the permutation oracle.
 
@@ -371,7 +372,8 @@ theorem flattenStateT_mapStateTBase_implQ_signQ (perm : QueryImpl (PermSpec A) (
     (scheme : Scheme F G A M) (fuel : ℕ) (x : F) :
     ((unifSpec.passthrough + perm).mapStateTBase (implQ (signQ scheme fuel x))).flattenStateT =
       jointImpl perm (liftFresh perm fun m => signFreshQ scheme x m fuel) := by
-  funext q
+  apply QueryImpl.ext
+  intro q
   refine StateT.ext fun s => ?_
   rcases q with n | α | β | m
   · change (fun y => (y.1.1, (y.1.2, y.2))) <$> (simulateQ (unifSpec.passthrough + perm)

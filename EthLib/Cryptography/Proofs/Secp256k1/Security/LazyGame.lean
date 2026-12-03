@@ -24,10 +24,11 @@ open OracleComp OracleSpec ENNReal LazyPermutation
 variable {F G A M : Type}
 
 /-- A computation that asks only coins and `Π`, as one of the chosen-message game. -/
-def keyOnlyLift : QueryImpl (unifSpec + PermSpec A) (OracleComp (Spec F A M))
-  | .inl n => query (spec := Spec F A M) (.inl n)
-  | .inr (.inl a) => query (spec := Spec F A M) (.inr (.inl a))
-  | .inr (.inr b) => query (spec := Spec F A M) (.inr (.inr (.inl b)))
+def keyOnlyLift : QueryImpl (unifSpec + PermSpec A) (OracleComp (Spec F A M)) where
+  toFun
+    | .inl n => query (spec := Spec F A M) (.inl n)
+    | .inr (.inl a) => query (spec := Spec F A M) (.inr (.inl a))
+    | .inr (.inr b) => query (spec := Spec F A M) (.inr (.inr (.inl b)))
 
 /-- A query of coins asks the same coins. -/
 @[simp] theorem keyOnlyLift_inl (n : ℕ) :
@@ -124,14 +125,15 @@ abbrev SignerQ (F A M : Type) := M → StateT (Cache F M) (PermComp A) (Option (
 /-- The oracles of the game with a signing oracle, as a program of the permutation oracle.
 
 Coins, `Π` and its inverse pass to that oracle. -/
-def implQ (signer : SignerQ F A M) : QueryImpl (Spec F A M) (StateT (Cache F M) (PermComp A))
-  | .inl n => fun cache =>
-    (·, cache) <$> query (spec := unifSpec + PermSpec A) (.inl n)
-  | .inr (.inl α) => fun cache =>
-    (·, cache) <$> query (spec := unifSpec + PermSpec A) (.inr (.inl α))
-  | .inr (.inr (.inl β)) => fun cache =>
-    (·, cache) <$> query (spec := unifSpec + PermSpec A) (.inr (.inr β))
-  | .inr (.inr (.inr m)) => signer m
+def implQ (signer : SignerQ F A M) : QueryImpl (Spec F A M) (StateT (Cache F M) (PermComp A)) where
+  toFun
+    | .inl n => fun cache =>
+      (·, cache) <$> query (spec := unifSpec + PermSpec A) (.inl n)
+    | .inr (.inl α) => fun cache =>
+      (·, cache) <$> query (spec := unifSpec + PermSpec A) (.inr (.inl α))
+    | .inr (.inr (.inl β)) => fun cache =>
+      (·, cache) <$> query (spec := unifSpec + PermSpec A) (.inr (.inr β))
+    | .inr (.inr (.inr m)) => signer m
 
 /-- Run the adversary on the key `X` with a signing oracle, and check its forgery.
 

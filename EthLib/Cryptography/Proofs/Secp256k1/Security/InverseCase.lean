@@ -40,28 +40,29 @@ A query answered before gets its answer again, in either direction.
 
 The flag rises by the same rules as with independent answers. -/
 def dlogOracle (scheme : Scheme F G A M) (inImage : A → Bool) :
-    QueryImpl (PermSpec A) (StateT (DLogState F A) ProbComp)
-  | .inl a => fun s =>
-    match s.1.1.1.lookup a with
-    | some b => pure (b, s)
-    -- A new forward query gets a uniform value of `A`, and joins the cache and the log.
-    --
-    -- This branch is the outside oracle's.
-    --
-    -- It has a uniform draw in place of the outside query, and no coin query.
-    | none =>
-      (fun b : A => (b, ((IndepState.addForward s.1.1 a b, s.1.2 ++ [(a, b)]), s.2))) <$>
-        (uniformOutside [] a : ProbComp A)
-  | .inr b => fun s =>
-    match (s.1.1.1.map Prod.swap).lookup b with
-    | some a => pure (a, s)
-    -- A new inverse query gets a redrawn answer, which joins the cache.
-    --
-    -- Its discrete logarithm, when the redraw gives one, joins the known ones.
-    | none =>
-      (fun r : A × Option F =>
-        (r.1, ((IndepState.addInverse s.1.1 r.1 b, s.1.2), s.2 ++ r.2.toList.map (r.1, ·)))) <$>
-        redrawInverse scheme inImage b
+    QueryImpl (PermSpec A) (StateT (DLogState F A) ProbComp) where
+  toFun
+    | .inl a => fun s =>
+      match s.1.1.1.lookup a with
+      | some b => pure (b, s)
+      -- A new forward query gets a uniform value of `A`, and joins the cache and the log.
+      --
+      -- This branch is the outside oracle's.
+      --
+      -- It has a uniform draw in place of the outside query, and no coin query.
+      | none =>
+        (fun b : A => (b, ((IndepState.addForward s.1.1 a b, s.1.2 ++ [(a, b)]), s.2))) <$>
+          (uniformOutside [] a : ProbComp A)
+    | .inr b => fun s =>
+      match (s.1.1.1.map Prod.swap).lookup b with
+      | some a => pure (a, s)
+      -- A new inverse query gets a redrawn answer, which joins the cache.
+      --
+      -- Its discrete logarithm, when the redraw gives one, joins the known ones.
+      | none =>
+        (fun r : A × Option F =>
+          (r.1, ((IndepState.addInverse s.1.1 r.1 b, s.1.2), s.2 ++ r.2.toList.map (r.1, ·)))) <$>
+          redrawInverse scheme inImage b
 
 /-- The oracles of the run with redrawn inverse answers: coins, passed through, then `Π`. -/
 abbrev dlogImpl (scheme : Scheme F G A M) (inImage : A → Bool) :
