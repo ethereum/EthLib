@@ -11,7 +11,7 @@ The capped signer scans first, tests the top key, and only then builds the signa
 @[expose] public section
 
 open OracleComp OracleSpec
-namespace XmssSecurity.SignerPilot
+namespace XmssSecurity.Fresh.Signer
 open Concrete
 
 /-- Scan the actual sequence of encoding hashes without consulting stored secret chain values. -/
@@ -54,4 +54,4 @@ theorem signer_eq (sk : SecretKey) (i : LeafIndex) (m : Message) :
       return if topSignedAt sk i then sel.map (build sk i) else none) := by
   simp only [precomputedCappedSign, attempts_eq, bind_assoc, pure_bind]
 
-end XmssSecurity.SignerPilot
+end XmssSecurity.Fresh.Signer

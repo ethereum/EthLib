@@ -682,10 +682,10 @@ theorem scanTrials_proj (g : Table) (a : LeafIndex) (m : Message) (base : Random
           (y.1.map fun f => (f.1, f.2.2), fullCache g y.2)) <$>
         simulateQ (tableAnswer g) ((scanTrials (g (.inr .parameter)) a m base fuel t).run s) =
       (simulateQ XmssSecurity.romImpl
-        (SignerPilot.selectTrial (g (.inr .parameter)) a m base fuel t)).run (fullCache g s)
-  | 0, t, s => by simp [scanTrials, SignerPilot.selectTrial]
+        (Signer.selectTrial (g (.inr .parameter)) a m base fuel t)).run (fullCache g s)
+  | 0, t, s => by simp [scanTrials, Signer.selectTrial]
   | fuel + 1, t, s => by
-    simp only [scanTrials, SignerPilot.selectTrial, StateT.run_bind, simulateQ_bind, map_bind]
+    simp only [scanTrials, Signer.selectTrial, StateT.run_bind, simulateQ_bind, map_bind]
     rw [XmssSecurity.lift_hash_romImpl, Concrete.encodingHash_eq]
     simp only [Concrete.tweakableHash, EthLib.Cryptography.HashSig.oracleHash, simulateQ_bind,
       StateT.run_bind, bind_assoc]
@@ -736,10 +736,10 @@ theorem cappedSign_run (sk : SecretKey) (a : LeafIndex) (m : Message)
     (simulateQ XmssSecurity.romImpl (Concrete.precomputedCappedSign sk a m)).run c =
       Concrete.signingRandomness >>= fun base =>
         (simulateQ XmssSecurity.romImpl
-          (SignerPilot.selectTrial sk.parameter a m base signingAttemptLimit 0)).run c >>= fun p =>
-        pure (if Concrete.topSignedAt sk a then p.1.map (SignerPilot.build sk a) else none,
+          (Signer.selectTrial sk.parameter a m base signingAttemptLimit 0)).run c >>= fun p =>
+        pure (if Concrete.topSignedAt sk a then p.1.map (Signer.build sk a) else none,
           p.2) := by
-  rw [SignerPilot.signer_eq, simulateQ_bind, StateT.run_bind, XmssSecurity.lift_sample_romImpl,
+  rw [Signer.signer_eq, simulateQ_bind, StateT.run_bind, XmssSecurity.lift_sample_romImpl,
     bind_map_left]
   refine bind_congr fun base => ?_
   rw [simulateQ_bind, StateT.run_bind]
@@ -785,7 +785,7 @@ theorem implAt_sign (g : Table) (req : SignRequest) (s : RunState) :
         simulateQ (tableAnswer g) ((scanTrials (g (.inr .parameter)) req.leafIndex req.message base
           signingAttemptLimit 0).run { s with snap := (Function.update s.snap req.leafIndex
             (some (sliceOf (g (.inr .parameter)) req.leafIndex s.cache))) }) =
-      (simulateQ XmssSecurity.romImpl (SignerPilot.selectTrial (g (.inr .parameter)) req.leafIndex
+      (simulateQ XmssSecurity.romImpl (Signer.selectTrial (g (.inr .parameter)) req.leafIndex
         req.message base signingAttemptLimit 0)).run (fullCache g s) :=
     scanTrials_proj g _ _ _ _ _ _
   rw [hP, sliceOf_fullCache, ← hscan, bind_assoc, bind_map_left, map_bind]
@@ -809,7 +809,7 @@ theorem implAt_sign (g : Table) (req : SignRequest) (s : RunState) :
   rotate_left 3
   · rw [simulateQ_bind, simulateQ_tableAnswer_qread_prog,
       simulateQ_buildSig_pure g (tabAnswer g) (fun _ => rfl), pure_bind]
-    simp only [simulateQ_pure, map_pure, SignerPilot.build,
+    simp only [simulateQ_pure, map_pure, Signer.build,
       precomputedSignWithEncoding_eq g _ _ _ hts, Prod.map, RunState.toG0, hlog, hsn, id]
     exact EvalDistEq.rfl
   all_goals simp only [Prod.map, RunState.toG0, hlog, hsn, id]
