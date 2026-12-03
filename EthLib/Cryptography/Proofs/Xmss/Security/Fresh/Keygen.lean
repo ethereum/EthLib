@@ -13,6 +13,18 @@ Key generation, run under the lazy random oracle from the empty cache, has the l
 table of the honest graph: its output, its log and its cache are the table's root and top
 searches, the honest inputs keygen queries, and `keygenCache`. So `G0'` is `G1`
 (`G0_true_eq_G1`).
+
+The route:
+
+* keygen queries each position at most once on every path (`keygen_fresh`), since a position is
+  read from an input's slot and a trial's counter, never from the answers;
+* so the lazy oracle answers every query with a fresh draw, on byte inputs and on positions alike
+  (`keygen_run_eq_relabel`), and the position oracle is one eager table (`relabel_run_eq_eager`,
+  VCVio's lazy-eager lemma);
+* at a table, keygen's eager run is the table's graph, and its log records `keygenCache`
+  (`keygen_output_eq`, `hashCacheOfLog_eq_keygenCache`);
+* coins and answers are a table (`coins_answers_bijective`), so keygen's draws are one uniform
+  table (`samples_tableOf`).
 -/
 
 @[expose] public section
@@ -1181,9 +1193,135 @@ theorem keygen_output_eq (g : Table) :
   rw [(oRun_answer (fun _ _ h => eagerAnswer_of_keygenCache g h) (oRun_keygen g)).1]
   rfl
 
+/-! ## A table is its coins and its answers -/
+
+/-- The chain start of chain `c` in the coins. -/
+def Coins.chainStart (κ : Coins) : ChainId → Digest
+  | .inl (e, i) => κ.secret e i
+  | .inr (b, i) => κ.topSecret b i
+
+/-- The table of coins and answers: a hidden value `C(c, mu + 1)` is the truncated answer at step
+`mu`, and a chain step's high half and the chain end are read off its answer. -/
+noncomputable def tableOf (x : Coins × (Pos → HashOutput)) : Table
+  | .inl (c, μ) =>
+      if h : μ.val = 0 then x.1.chainStart c
+      else truncateHash (x.2 (.chain c ⟨μ.val - 1, Nat.lt_of_le_of_lt (Nat.sub_le _ _) μ.isLt⟩))
+  | .inr .parameter => x.1.parameter
+  | .inr (.topBase b) => x.1.topBase b
+  | .inr (.chainHigh c s) => EthLib.Cryptography.HashSig.highDigest (x.2 (.chain c s))
+  | .inr (.chainEndLow c) => truncateHash (x.2 (.chain c ⟨chainLength - 2, by decide⟩))
+  | .inr (.off p) => x.2 (.off p)
+
+theorem highDigest_joinDigest (high low : Digest) :
+    EthLib.Cryptography.HashSig.highDigest (EthLib.Cryptography.HashSig.joinDigest high low) =
+      high :=
+  congrArg Prod.fst (EthLib.Cryptography.HashSig.hashOutputEquivDigestPair.right_inv (high, low))
+
+theorem joinDigest_highDigest (u : HashOutput) :
+    EthLib.Cryptography.HashSig.joinDigest (EthLib.Cryptography.HashSig.highDigest u)
+      (truncateHash u) = u :=
+  EthLib.Cryptography.HashSig.hashOutputEquivDigestPair.left_inv u
+
+theorem readCell_chain (g : Table) (c : ChainId) (μ : ChainStep) :
+    Id.run (readCell (M := Id) g (.chain c μ)) =
+      EthLib.Cryptography.HashSig.joinDigest (g (.inr (.chainHigh c μ)))
+        (Id.run (chainValue (M := Id) g c (stepNext μ))) := by
+  unfold readCell chainValue readHid stepNext
+  by_cases h : μ.val + 1 < chainLength - 1 <;> simp only [h, ↓reduceDIte] <;> rfl
+
+theorem tableOf_coins_answers (g : Table) : tableOf (g.coins, g.answers) = g := by
+  funext d
+  rcases d with ⟨c, ⟨_ | k, hk⟩⟩ | (_ | b | ⟨c, s⟩ | c | p)
+  · rcases c with ⟨e, i⟩ | ⟨b, i⟩ <;> rfl
+  · have hk' : k < chainLength - 1 := by omega
+    change truncateHash (Id.run (readCell (M := Id) g (.chain c ⟨k, hk'⟩))) = _
+    rw [truncateHash_readCell_chain]
+    simp only [chainValue, stepNext, readHid, hk, ↓reduceDIte]
+    rfl
+  · rfl
+  · rfl
+  · change EthLib.Cryptography.HashSig.highDigest (Id.run (readCell (M := Id) g (.chain c s))) = _
+    rw [readCell_chain, highDigest_joinDigest]
+  · change truncateHash (Id.run (readCell (M := Id) g (.chain c ⟨chainLength - 2, by decide⟩))) =
+      _
+    rw [truncateHash_readCell_chain]
+    rfl
+  · rfl
+
+theorem tableOf_coins (x : Coins × (Pos → HashOutput)) : (tableOf x).coins = x.1 := by
+  obtain ⟨⟨P, s, ts, tb⟩, T⟩ := x
+  rfl
+
+theorem tableOf_answers (x : Coins × (Pos → HashOutput)) : (tableOf x).answers = x.2 := by
+  funext pos
+  rcases pos with ⟨c, μ⟩ | p
+  · change Id.run (readCell (M := Id) (tableOf x) (.chain c μ)) = _
+    rw [readCell_chain]
+    have hlow : Id.run (chainValue (M := Id) (tableOf x) c (stepNext μ)) =
+        truncateHash (x.2 (.chain c μ)) := by
+      by_cases h : μ.val + 1 < chainLength - 1
+      · simp only [chainValue, stepNext, readHid, h, ↓reduceDIte]
+        show tableOf x (.inl (c, ⟨μ.val + 1, h⟩)) = _
+        simp only [tableOf, Nat.add_one_ne_zero, ↓reduceDIte, Nat.add_sub_cancel]
+      · simp only [chainValue, stepNext, h, ↓reduceDIte]
+        have hμ : μ = ⟨chainLength - 2, by decide⟩ := Fin.ext (by have := μ.isLt; simp only; omega)
+        subst hμ
+        rfl
+    rw [hlow]
+    exact joinDigest_highDigest _
+  · rfl
+
 /-- L3 (f): a table is its coins and its answers. -/
-theorem coins_answers_bijective : Function.Bijective fun g : Table => (g.coins, g.answers) := by
-  sorry
+theorem coins_answers_bijective : Function.Bijective fun g : Table => (g.coins, g.answers) :=
+  Function.bijective_iff_has_inverse.2 ⟨tableOf, tableOf_coins_answers,
+    fun x => Prod.ext (tableOf_coins x) (tableOf_answers x)⟩
+
+/-! ## The logged run's cache -/
+
+theorem randomOracle_run_cache {x : HashInput} {c c' : QueryCache HashSpec} {u : HashOutput}
+    (h : (u, c') ∈ support ((randomOracle (spec := HashSpec) x).run c)) :
+    c' = c.cacheQuery x u := by
+  cases hc : c x with
+  | none =>
+    rw [QueryImpl.withCaching_run_none _ hc, support_map, Set.mem_image] at h
+    obtain ⟨_, _, he⟩ := h
+    cases he
+    rfl
+  | some v =>
+    rw [QueryImpl.withCaching_run_some _ hc, support_pure, Set.mem_singleton_iff] at h
+    cases h
+    ext1 y
+    by_cases hy : y = x
+    · subst hy
+      rw [QueryCache.cacheQuery_self, hc]
+    · rw [QueryCache.cacheQuery_of_ne _ _ hy]
+
+/-- A logged random-oracle run ends with its log entered into its initial cache. -/
+theorem withQueryLog_run_cache {α : Type} (oa : OracleComp HashSpec α) :
+    ∀ (c : QueryCache HashSpec) (r : (α × QueryLog HashSpec) × QueryCache HashSpec),
+      r ∈ support ((simulateQ randomOracle oa.withQueryLog).run c) →
+        r.2 = extendHashCacheWithLog c r.1.2 := by
+  induction oa using OracleComp.inductionOn with
+  | pure a =>
+    intro c r h
+    simp only [withQueryLog_pure, simulateQ_pure, StateT.run_pure, support_pure,
+      Set.mem_singleton_iff] at h
+    subst h
+    rfl
+  | query_bind x k ih =>
+    intro c r h
+    change r ∈ support ((simulateQ randomOracle
+      ((simulateQ loggingOracle (liftM (OracleSpec.query x) >>= k)).run)).run c) at h
+    rw [OracleComp.run_simulateQ_loggingOracle_query_bind, simulateQ_bind, StateT.run_bind,
+      mem_support_bind_iff] at h
+    obtain ⟨⟨u, c'⟩, hq, hr⟩ := h
+    rw [simulateQ_map, StateT.run_map, support_map] at hr
+    obtain ⟨r', hr', rfl⟩ := hr
+    rw [extendHashCacheWithLog,
+      ← randomOracle_run_cache (by simpa only [simulateQ_spec_query] using hq)]
+    exact ih u c' r' hr'
+
+/-! ## L3 -/
 
 /-- L3: the logged keygen run from the empty cache is the eager honest table. -/
 theorem keygen_eq_eager (κ : Coins) :
@@ -1192,11 +1330,144 @@ theorem keygen_eq_eager (κ : Coins) :
         pure ((evalWithAnswerFn (eagerAnswer κ T) (keygenProgram κ),
             runLog (eagerAnswer κ T) (keygenProgram κ)),
           hashCacheOfLog (runLog (eagerAnswer κ T) (keygenProgram κ)))}[u = y] := by
-  sorry
+  intro y
+  have hE : (simulateQ randomOracle (keygenProgram κ).withQueryLog).run' ∅ =ᵈ
+      ($ᵗ (Pos → HashOutput) >>= fun T =>
+        pure (evalWithAnswerFn (eagerAnswer κ T) (keygenProgram κ).withQueryLog)) :=
+    evalDistEq_of_forall_prEvent_eq_output fun v =>
+      (keygen_run_eq_relabel κ v).trans (relabel_run_eq_eager κ v)
+  have hrun : Pr{let u ← (simulateQ randomOracle (keygenProgram κ).withQueryLog).run ∅}[u = y] =
+      Pr{let u ← (fun v => (v, hashCacheOfLog v.2)) <$>
+        (simulateQ randomOracle (keygenProgram κ).withQueryLog).run' ∅}[u = y] := by
+    rw [StateT.run'_eq, Functor.map_map]
+    refine (prEvent_congr_of_support _ _ _ fun r hr => ?_).trans (prEvent_map _ _ _).symm
+    rw [show r = (r.1, hashCacheOfLog r.1.2) from
+      Prod.ext rfl (withQueryLog_run_cache _ ∅ r hr)]
+  rw [hrun, (hE.map fun v => (v, hashCacheOfLog v.2)).prEvent_eq (· = y)]
+  simp only [map_bind, map_pure, evalWithAnswerFn_withQueryLog]
+
+/-! ## Keygen's coins and answers are one uniform table -/
+
+/-- A uniform draw, then a draw uniform in law, paired, is a uniform pair. -/
+theorem pair_evalDistEq {α β : Type} {iα : SampleableType α} {iβ : SampleableType β}
+    {my : ProbComp β} (hy : my =ᵈ (@uniformSample β iβ)) :
+    (do let a ← @uniformSample α iα; let b ← my; pure (a, b)) =ᵈ
+      (@uniformSample (α × β) (@instSampleableTypeProd α β iα iβ)) :=
+  (EvalDistEq.bind_right _ fun _ => hy.bind fun _ => EvalDistEq.rfl).trans
+    (SampleableType.evalDistEq_uniformSample_pair_of_bijective (f := Prod.mk)
+      ⟨fun _ _ h => h, fun z => ⟨z, rfl⟩⟩)
+
+/-- Keygen's four coin draws and a uniform answer table make a uniform table. -/
+theorem samples_tableOf :
+    (do
+      let P ← Concrete.samplePublicParameter
+      let s ← Concrete.sampleSecret
+      let ts ← Concrete.sampleTopSecret
+      let tb ← Concrete.sampleTopBase
+      let T ← $ᵗ (Pos → HashOutput)
+      pure (tableOf (⟨P, s, ts, tb⟩, T))) =ᵈ ($ᵗ Table) := by
+  have h1 : Concrete.samplePublicParameter =ᵈ ($ᵗ PublicParameter) := by
+    unfold Concrete.samplePublicParameter
+    exact uniform_evalDistEq _ _
+  have h2 : Concrete.sampleSecret =ᵈ ($ᵗ (LeafIndex → ChainIndex → Digest)) := by
+    unfold Concrete.sampleSecret
+    exact uniform_evalDistEq _ _
+  have h3 : Concrete.sampleTopSecret =ᵈ ($ᵗ (TopIndex → ChainIndex → Digest)) := by
+    unfold Concrete.sampleTopSecret
+    exact uniform_evalDistEq _ _
+  have h4 : Concrete.sampleTopBase =ᵈ ($ᵗ (TopIndex → Randomness)) := by
+    unfold Concrete.sampleTopBase
+    exact uniform_evalDistEq _ _
+  have hQ : (do
+      let P ← $ᵗ PublicParameter
+      let x ← (do
+        let s ← $ᵗ (LeafIndex → ChainIndex → Digest)
+        let y ← (do
+          let ts ← $ᵗ (TopIndex → ChainIndex → Digest)
+          let z ← (do
+            let tb ← $ᵗ (TopIndex → Randomness)
+            let T ← $ᵗ (Pos → HashOutput)
+            pure (tb, T))
+          pure (ts, z))
+        pure (s, y))
+      pure (P, x)) =ᵈ ($ᵗ (PublicParameter × ((LeafIndex → ChainIndex → Digest) ×
+        ((TopIndex → ChainIndex → Digest) × ((TopIndex → Randomness) × (Pos → HashOutput)))))) :=
+    pair_evalDistEq (pair_evalDistEq (pair_evalDistEq (pair_evalDistEq EvalDistEq.rfl)))
+  have hbij : Function.Bijective fun q : PublicParameter × ((LeafIndex → ChainIndex → Digest) ×
+      ((TopIndex → ChainIndex → Digest) × ((TopIndex → Randomness) × (Pos → HashOutput)))) =>
+        tableOf (⟨q.1, q.2.1, q.2.2.1, q.2.2.2.1⟩, q.2.2.2.2) := by
+    refine Function.bijective_iff_has_inverse.2
+      ⟨fun g => (g.coins.parameter, g.coins.secret, g.coins.topSecret, g.coins.topBase, g.answers),
+        fun q => ?_, fun g => ?_⟩
+    · obtain ⟨P, s, ts, tb, T⟩ := q
+      have hc := tableOf_coins (⟨P, s, ts, tb⟩, T)
+      have ha := tableOf_answers (⟨P, s, ts, tb⟩, T)
+      simp only at hc ha ⊢
+      rw [hc, ha]
+    · exact tableOf_coins_answers g
+  refine ((h1.bind fun _ => h2.bind fun _ => h3.bind fun _ => h4.bind fun _ =>
+    EvalDistEq.rfl).trans ?_).trans
+      ((hQ.map _).trans (SampleableType.map_uniformSample_evalDistEq_of_bijective hbij))
+  simp only [map_bind, map_pure, bind_assoc, pure_bind]
+  exact EvalDistEq.rfl
+
+/-- Keygen under the random oracle from the empty cache is a uniform table's public key, secret
+key and keygen cache. -/
+theorem keygen_evalDistEq :
+    (simulateQ XmssSecurity.romImpl Concrete.precomputedKeygen).run ∅ =ᵈ
+      (do
+        let g ← $ᵗ Table
+        pure ((publicKeyOfRest g.rest, g.secretKey), keygenCache g)) := by
+  have hrun : (simulateQ XmssSecurity.romImpl Concrete.precomputedKeygen).run ∅ = (do
+      let P ← Concrete.samplePublicParameter
+      let s ← Concrete.sampleSecret
+      let ts ← Concrete.sampleTopSecret
+      let tb ← Concrete.sampleTopBase
+      let r ← (simulateQ randomOracle (keygenProgram ⟨P, s, ts, tb⟩).withQueryLog).run ∅
+      pure ((⟨r.1.1.1, P⟩, Concrete.precomputedSecretKey P s ts r.1.1.2 (hashCacheOfLog r.1.2)),
+        r.2)) := by
+    rw [Concrete.precomputedKeygen.eq_def]
+    simp only [simulateQ_bind, StateT.run_bind, lift_sample_romImpl, lift_hash_romImpl,
+      bind_map_left, simulateQ_pure, StateT.run_pure]
+    rfl
+  have hK (κ : Coins) := evalDistEq_of_forall_prEvent_eq_output (keygen_eq_eager κ)
+  have hF (g : Table) :
+      ((⟨(evalWithAnswerFn (eagerAnswer g.coins g.answers) (keygenProgram g.coins)).1,
+          g.coins.parameter⟩,
+        Concrete.precomputedSecretKey g.coins.parameter g.coins.secret g.coins.topSecret
+          (evalWithAnswerFn (eagerAnswer g.coins g.answers) (keygenProgram g.coins)).2
+          (hashCacheOfLog (runLog (eagerAnswer g.coins g.answers) (keygenProgram g.coins)))),
+        hashCacheOfLog (runLog (eagerAnswer g.coins g.answers) (keygenProgram g.coins))) =
+      ((publicKeyOfRest g.rest, g.secretKey), keygenCache g) := by
+    rw [keygen_output_eq, hashCacheOfLog_eq_keygenCache]
+    rfl
+  rw [hrun]
+  refine (EvalDistEq.bind_right _ fun P => EvalDistEq.bind_right _ fun s =>
+    EvalDistEq.bind_right _ fun ts => EvalDistEq.bind_right _ fun tb =>
+      (hK ⟨P, s, ts, tb⟩).bind fun _ => EvalDistEq.rfl).trans ?_
+  have hR : (do let g ← $ᵗ Table; pure ((publicKeyOfRest g.rest, g.secretKey), keygenCache g)) =
+      (fun g => ((publicKeyOfRest g.rest, g.secretKey), keygenCache g)) <$> ($ᵗ Table) := by
+    rw [map_eq_bind_pure_comp]
+    rfl
+  rw [hR]
+  refine EvalDistEq.trans ?_ (samples_tableOf.map fun g =>
+    ((publicKeyOfRest g.rest, g.secretKey), keygenCache g))
+  simp only [map_bind, map_pure, bind_assoc, pure_bind]
+  refine EvalDistEq.bind_right _ fun P => EvalDistEq.bind_right _ fun s =>
+    EvalDistEq.bind_right _ fun ts => EvalDistEq.bind_right _ fun tb =>
+      EvalDistEq.bind_right _ fun T => ?_
+  have := hF (tableOf (⟨P, s, ts, tb⟩, T))
+  rw [tableOf_coins, tableOf_answers] at this
+  rw [this]
 
 variable (A : Adversary) in
 /-- L3, game form: `G0'` is `G1`. -/
 theorem G0_true_eq_G1 : Pr{let b ← G0 true A}[b = true] = Pr{let b ← G1 A}[b = true] := by
-  sorry
+  have h : G0 true A =ᵈ G1 A := by
+    unfold G0 G1
+    refine (keygen_evalDistEq.bind fun _ => EvalDistEq.rfl).trans ?_
+    simp only [bind_assoc, pure_bind]
+    exact EvalDistEq.rfl
+  exact h.prEvent_eq (· = true)
 
 end XmssSecurity.Fresh
