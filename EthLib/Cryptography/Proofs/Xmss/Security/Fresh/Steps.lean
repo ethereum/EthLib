@@ -234,6 +234,174 @@ noncomputable def restRead (gR : RestTable) : QueryImpl TabSpec (OracleComp Plai
   | .inl h => liftM (PlainHid.query h)
   | .inr r => pure (gR r)
 
+/-! ## Which cells the graph reads -/
+
+theorem allQueriesSatisfy_sequenceFin {ι : Type} {spec : OracleSpec ι} {α : Type} {P : ι → Prop} :
+    ∀ {n : Nat} (f : Fin n → OracleComp spec α), (∀ i, AllQueriesSatisfy (f i) P) →
+      AllQueriesSatisfy (EthLib.Cryptography.HashSig.sequenceFin f) P
+  | 0, f, _ => allQueriesSatisfy_pure _ _
+  | n + 1, f, hf => by
+    unfold EthLib.Cryptography.HashSig.sequenceFin
+    exact allQueriesSatisfy_bind (hf 0) fun _ =>
+      allQueriesSatisfy_bind (allQueriesSatisfy_sequenceFin _ fun i => hf i.succ) fun _ =>
+        allQueriesSatisfy_pure _ _
+
+theorem allQueriesSatisfy_tabQuery (P : TabDom → Prop) (d : TabDom) (hd : P d) :
+    AllQueriesSatisfy (tabQuery d) P :=
+  (allQueriesSatisfy_query_iff (spec := TabSpec) d P).2 hd
+
+theorem allQueriesSatisfy_nodeValue (P : TabDom → Prop) (hP : ∀ r, P (.inr r)) (n : Nat)
+    (j : MerkleNode) : AllQueriesSatisfy (nodeValue tabQuery n j) P := by
+  rcases n with _ | n
+  · simp only [nodeValue, readCell, map_eq_bind_pure_comp]
+    exact allQueriesSatisfy_bind (allQueriesSatisfy_tabQuery P _ (hP _)) fun _ =>
+      allQueriesSatisfy_pure _ _
+  · simp only [nodeValue, readCell, map_eq_bind_pure_comp]
+    split
+    · exact allQueriesSatisfy_bind (allQueriesSatisfy_tabQuery P _ (hP _)) fun _ =>
+        allQueriesSatisfy_pure _ _
+    · exact allQueriesSatisfy_pure _ _
+
+theorem allQueriesSatisfy_topNodeValue (P : TabDom → Prop) (hP : ∀ r, P (.inr r)) (n : Nat)
+    (j : TopNode) : AllQueriesSatisfy (topNodeValue tabQuery n j) P := by
+  rcases n with _ | n
+  · simp only [topNodeValue, readCell, map_eq_bind_pure_comp]
+    exact allQueriesSatisfy_bind (allQueriesSatisfy_tabQuery P _ (hP _)) fun _ =>
+      allQueriesSatisfy_pure _ _
+  · simp only [topNodeValue, readCell, map_eq_bind_pure_comp]
+    split
+    · exact allQueriesSatisfy_bind (allQueriesSatisfy_tabQuery P _ (hP _)) fun _ =>
+        allQueriesSatisfy_pure _ _
+    · exact allQueriesSatisfy_pure _ _
+
+theorem allQueriesSatisfy_chainValue (P : TabDom → Prop) (hP : ∀ r, P (.inr r)) (c : ChainId)
+    (μ : Digit) (hμ : ∀ h : μ.val < chainLength - 1, P (.inl (c, ⟨μ.val, h⟩))) :
+    AllQueriesSatisfy (chainValue tabQuery c μ) P := by
+  unfold chainValue readHid
+  split
+  · exact allQueriesSatisfy_tabQuery P _ (hμ ‹_›)
+  · exact allQueriesSatisfy_tabQuery P _ (hP _)
+
+/-- The top search reads only remaining cells. -/
+theorem allQueriesSatisfy_searchFrom (P : TabDom → Prop) (hP : ∀ r, P (.inr r)) (b : TopIndex) :
+    ∀ fuel t, AllQueriesSatisfy (searchFrom tabQuery b fuel t) P
+  | 0, t => allQueriesSatisfy_pure _ _
+  | fuel + 1, t => by
+    unfold searchFrom
+    split
+    · simp only [readCell]
+      refine allQueriesSatisfy_bind (allQueriesSatisfy_tabQuery P _ (hP _)) fun u => ?_
+      split
+      · exact allQueriesSatisfy_pure _ _
+      · exact allQueriesSatisfy_searchFrom P hP b fuel (t + 1)
+    · exact allQueriesSatisfy_pure _ _
+
+/-- The table reads allowed by a set `E` of hidden cells: the hidden cells in `E` and every
+remaining cell. -/
+def ReadsIn (E : HidDom → Prop) : TabDom → Prop
+  | .inl h => E h
+  | .inr _ => True
+
+/-- Fixing the remaining cells keeps the hidden reads, as plain queries. -/
+theorem AllQueriesSatisfy.restRead {α : Type} (gR : RestTable) {E : HidDom → Prop}
+    {K : OracleComp TabSpec α} (hK : AllQueriesSatisfy K (ReadsIn E)) :
+    AllQueriesSatisfy (simulateQ (restRead gR) K) E :=
+  hK.simulateQ fun d hd => by
+    rcases d with h | r
+    · exact (allQueriesSatisfy_query_iff (spec := PlainHid) h _).2 hd
+    · exact allQueriesSatisfy_pure _ _
+
+/-- A position whose chain cell, if any, is in `E`. -/
+def PosIn (E : HidDom → Prop) : Pos → Prop
+  | .chain c μ => E (c, μ)
+  | .off _ => True
+
+/-- `in(pos)` reads only remaining cells and, at a chain step, that step's own cell. -/
+theorem allQueriesSatisfy_honestInput (E : HidDom → Prop) (pos : Pos) (hpos : PosIn E pos) :
+    AllQueriesSatisfy (honestInput tabQuery pos) (ReadsIn E) := by
+  have hR : ∀ r, ReadsIn E (.inr r) := fun _ => trivial
+  have hparam := allQueriesSatisfy_tabQuery (ReadsIn E) (.inr .parameter) trivial
+  rcases pos with ⟨⟨e, i⟩ | ⟨b, i⟩, μ⟩ | (e | ⟨level, j⟩ | b | ⟨level, j⟩ | ⟨b, c⟩) <;>
+    simp only [honestInput, readParameter, chainEnds, topChainEnds, bottomRoot, readTopBase]
+  all_goals refine allQueriesSatisfy_bind hparam fun _ => ?_
+  · exact allQueriesSatisfy_bind (allQueriesSatisfy_chainValue _ hR _ _ fun _ => hpos) fun _ =>
+      allQueriesSatisfy_pure _ _
+  · exact allQueriesSatisfy_bind (allQueriesSatisfy_chainValue _ hR _ _ fun _ => hpos) fun _ =>
+      allQueriesSatisfy_pure _ _
+  · exact allQueriesSatisfy_bind (allQueriesSatisfy_sequenceFin _ fun _ =>
+      allQueriesSatisfy_chainValue _ hR _ _ fun h => (Nat.lt_irrefl _ h).elim) fun _ =>
+      allQueriesSatisfy_pure _ _
+  · exact allQueriesSatisfy_bind (allQueriesSatisfy_nodeValue _ hR _ _) fun _ =>
+      allQueriesSatisfy_bind (allQueriesSatisfy_nodeValue _ hR _ _) fun _ =>
+      allQueriesSatisfy_pure _ _
+  · exact allQueriesSatisfy_bind (allQueriesSatisfy_sequenceFin _ fun _ =>
+      allQueriesSatisfy_chainValue _ hR _ _ fun h => (Nat.lt_irrefl _ h).elim) fun _ =>
+      allQueriesSatisfy_pure _ _
+  · exact allQueriesSatisfy_bind (allQueriesSatisfy_topNodeValue _ hR _ _) fun _ =>
+      allQueriesSatisfy_bind (allQueriesSatisfy_topNodeValue _ hR _ _) fun _ =>
+      allQueriesSatisfy_pure _ _
+  · exact allQueriesSatisfy_bind (allQueriesSatisfy_nodeValue _ hR _ _) fun _ =>
+      allQueriesSatisfy_bind (allQueriesSatisfy_tabQuery _ _ trivial) fun _ =>
+      allQueriesSatisfy_pure _ _
+
+/-- Whether keygen queries a position depends only on remaining cells. -/
+theorem allQueriesSatisfy_isKeygen (P : TabDom → Prop) (hP : ∀ r, P (.inr r)) (pos : Pos) :
+    AllQueriesSatisfy (isKeygen tabQuery pos) P := by
+  rcases pos with ⟨c, μ⟩ | (e | ⟨level, j⟩ | b | ⟨level, j⟩ | ⟨b, c⟩) <;>
+    simp only [isKeygen, allQueriesSatisfy_pure]
+  exact allQueriesSatisfy_bind (allQueriesSatisfy_searchFrom P hP _ _ _) fun _ =>
+    allQueriesSatisfy_pure _ _
+
+/-- Reading the answer at an exposed chain step reads the next chain value, which is exposed. -/
+theorem allQueriesSatisfy_readCell (s : RunState) (pos : Pos)
+    (hpos : PosIn (fun h => s.hidden h = false) pos) :
+    AllQueriesSatisfy (readCell tabQuery pos) (ReadsIn fun h => s.hidden h = false) := by
+  rcases pos with ⟨c, μ⟩ | p
+  · simp only [readCell]
+    refine allQueriesSatisfy_bind (allQueriesSatisfy_tabQuery _ _ trivial) fun _ => ?_
+    split
+    · refine allQueriesSatisfy_bind (allQueriesSatisfy_tabQuery _ _ ?_) fun _ =>
+        allQueriesSatisfy_pure _ _
+      simp only [PosIn, ReadsIn, RunState.hidden, decide_eq_false_iff_not, not_lt] at hpos ⊢
+      omega
+    · exact allQueriesSatisfy_bind (allQueriesSatisfy_tabQuery _ _ trivial) fun _ =>
+        allQueriesSatisfy_pure _ _
+  · exact allQueriesSatisfy_tabQuery _ _ trivial
+
+/-- With the remaining cells fixed, the candidate position is computed without hidden reads: it
+is off the chains, or a chain step given by `chainSlot`. -/
+theorem simulateQ_restRead_candidate (gR : RestTable) (x : HashInput) :
+    ∃ c, simulateQ (restRead gR) (candidate tabQuery x) = pure c ∧
+      ∀ pos, c = some pos → (∃ p, pos = .off p) ∨
+        ∃ hv, chainSlot (gR .parameter) x = some hv ∧ pos = .chain hv.1.1 hv.1.2 := by
+  unfold candidate readParameter
+  simp only [simulateQ_bind]
+  erw [simulateQ_spec_query]
+  rw [show restRead gR (.inr .parameter) = pure (gR .parameter) from rfl, pure_bind]
+  rcases parse (gR RestCell.parameter) x with _ | ⟨d, payload⟩
+  · exact ⟨none, simulateQ_pure _ _, fun _ h => by cases h⟩
+  rcases d with ⟨e, i, μ⟩ | e | ⟨level, j⟩ | a | ⟨b, i, μ⟩ | b | ⟨level, j⟩ | b
+  rotate_left 7
+  · dsimp only
+    split
+    · simp only [readTopBase, simulateQ_bind]
+      erw [simulateQ_spec_query]
+      rw [show restRead gR (.inr (.topBase b)) = pure (gR (.topBase b)) from rfl, pure_bind,
+        simulateQ_pure]
+      refine ⟨_, rfl, fun pos h => Or.inl ?_⟩
+      split at h
+      · cases h; exact ⟨_, rfl⟩
+      · cases h
+    · exact ⟨none, simulateQ_pure _ _, fun _ h => by cases h⟩
+  all_goals dsimp only
+  all_goals refine ⟨_, simulateQ_pure _ _, fun pos h => ?_⟩
+  all_goals first
+    | exact Or.inl ⟨_, (Option.some.inj h).symm⟩
+    | cases h
+    | (rcases hcs : chainSlot (gR .parameter) x with _ | hv
+       · rw [hcs] at h; cases h
+       · rw [hcs] at h; cases h; exact Or.inr ⟨hv, rfl, rfl⟩)
+
 /-- With the remaining cells fixed, deciding `KI` at an input that is not a probe queries only
 exposed hidden cells, on every path, whatever the hidden values.
 
@@ -244,7 +412,25 @@ theorem keygenAnswer_hidReads_exposed (gR : RestTable) (s : RunState) (x : HashI
     (notProbe : (chainSlot (gR .parameter) x).filter (fun hv => s.hidden hv.1) = none) :
     AllQueriesSatisfy (simulateQ (restRead gR) (keygenAnswer tabQuery x))
       (fun h => s.hidden h = false) := by
-  sorry
+  obtain ⟨c, hc, hpos⟩ := simulateQ_restRead_candidate gR x
+  unfold keygenAnswer
+  rw [simulateQ_bind, hc, pure_bind]
+  rcases c with _ | pos
+  · exact allQueriesSatisfy_pure _ _
+  have hpos : PosIn (fun h => s.hidden h = false) pos := by
+    rcases hpos pos rfl with ⟨p, rfl⟩ | ⟨hv, hcs, rfl⟩
+    · trivial
+    · rw [hcs] at notProbe
+      simpa [PosIn] using notProbe
+  refine AllQueriesSatisfy.restRead gR (allQueriesSatisfy_bind
+    (allQueriesSatisfy_honestInput _ _ hpos) fun _ => allQueriesSatisfy_bind
+    (allQueriesSatisfy_isKeygen _ (fun _ => trivial) _) fun _ => ?_)
+  split
+  · rw [map_eq_bind_pure_comp]
+    exact allQueriesSatisfy_bind (allQueriesSatisfy_readCell s _ hpos) fun _ =>
+      allQueriesSatisfy_pure _ _
+  · exact allQueriesSatisfy_pure _ _
+
 
 /-! ## Reveal monotonicity -/
 

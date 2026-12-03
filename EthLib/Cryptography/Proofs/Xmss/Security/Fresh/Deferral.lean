@@ -555,52 +555,6 @@ theorem AllQueriesSatisfy.annotY {α : Type} (Y : HidDom → Finset Digest) {E :
   hV.simulateQ fun h hh =>
     (allQueriesSatisfy_query_iff (spec := unifSpec + HidSpec) (.inr ⟨h, Y h⟩) _).2 ⟨rfl, hh⟩
 
-theorem allQueriesSatisfy_sequenceFin {ι : Type} {spec : OracleSpec ι} {α : Type} {P : ι → Prop} :
-    ∀ {n : Nat} (f : Fin n → OracleComp spec α), (∀ i, AllQueriesSatisfy (f i) P) →
-      AllQueriesSatisfy (EthLib.Cryptography.HashSig.sequenceFin f) P
-  | 0, f, _ => allQueriesSatisfy_pure _ _
-  | n + 1, f, hf => by
-    unfold EthLib.Cryptography.HashSig.sequenceFin
-    exact allQueriesSatisfy_bind (hf 0) fun _ =>
-      allQueriesSatisfy_bind (allQueriesSatisfy_sequenceFin _ fun i => hf i.succ) fun _ =>
-        allQueriesSatisfy_pure _ _
-
-theorem allQueriesSatisfy_tabQuery (P : TabDom → Prop) (d : TabDom) (hd : P d) :
-    AllQueriesSatisfy (tabQuery d) P :=
-  (allQueriesSatisfy_query_iff (spec := TabSpec) d P).2 hd
-
-theorem allQueriesSatisfy_nodeValue (P : TabDom → Prop) (hP : ∀ r, P (.inr r)) (n : Nat)
-    (j : MerkleNode) : AllQueriesSatisfy (nodeValue tabQuery n j) P := by
-  rcases n with _ | n
-  · simp only [nodeValue, readCell, map_eq_bind_pure_comp]
-    exact allQueriesSatisfy_bind (allQueriesSatisfy_tabQuery P _ (hP _)) fun _ =>
-      allQueriesSatisfy_pure _ _
-  · simp only [nodeValue, readCell, map_eq_bind_pure_comp]
-    split
-    · exact allQueriesSatisfy_bind (allQueriesSatisfy_tabQuery P _ (hP _)) fun _ =>
-        allQueriesSatisfy_pure _ _
-    · exact allQueriesSatisfy_pure _ _
-
-theorem allQueriesSatisfy_topNodeValue (P : TabDom → Prop) (hP : ∀ r, P (.inr r)) (n : Nat)
-    (j : TopNode) : AllQueriesSatisfy (topNodeValue tabQuery n j) P := by
-  rcases n with _ | n
-  · simp only [topNodeValue, readCell, map_eq_bind_pure_comp]
-    exact allQueriesSatisfy_bind (allQueriesSatisfy_tabQuery P _ (hP _)) fun _ =>
-      allQueriesSatisfy_pure _ _
-  · simp only [topNodeValue, readCell, map_eq_bind_pure_comp]
-    split
-    · exact allQueriesSatisfy_bind (allQueriesSatisfy_tabQuery P _ (hP _)) fun _ =>
-        allQueriesSatisfy_pure _ _
-    · exact allQueriesSatisfy_pure _ _
-
-theorem allQueriesSatisfy_chainValue (P : TabDom → Prop) (hP : ∀ r, P (.inr r)) (c : ChainId)
-    (μ : Digit) (hμ : ∀ h : μ.val < chainLength - 1, P (.inl (c, ⟨μ.val, h⟩))) :
-    AllQueriesSatisfy (chainValue tabQuery c μ) P := by
-  unfold chainValue readHid
-  split
-  · exact allQueriesSatisfy_tabQuery P _ (hμ ‹_›)
-  · exact allQueriesSatisfy_tabQuery P _ (hP _)
-
 /-- The hidden cells a signature reads: chain `i` of leaf `a` at step `x i`, and of its top key
 at step `xt i`. -/
 def SigReads (a : LeafIndex) (x xt : Encoding) : TabDom → Prop
