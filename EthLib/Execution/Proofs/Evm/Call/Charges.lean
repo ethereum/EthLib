@@ -4,16 +4,18 @@ public import EthLib.Execution.Evm.Interpreter
 import EthLib.Base.Proofs.Except
 
 /-!
-# Proofs: CALL charge evidence
+# Proofs: charge evidence of calls and creations
 
 The evidence of a paid call describes its operands, charges, and grant.
+
+Dropping the evidence of a call or a creation gives the ordinary step.
 -/
 
 @[expose] public section
 
 namespace EthLib.Execution.Evm
 
-open EthLib.Base (Address Fork)
+open EthLib.Base (Address Fork U256)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
@@ -257,6 +259,73 @@ theorem callInstructionWithCharges_eq (fork : Fork) (op : Op) :
     Option.map_some, equivalent]
   all_goals first | rfl | (split <;> simp only [Option.map_some, Option.map_none, equivalent])
 
+/-- A map after a paid creation goes into its handler. -/
+private theorem map_launchCreateUsing {α β : Type} (f : α → β)
+    (finish : StepResult fork Meter → Option Nat → α) (evm : Evm fork Meter) (value : U256)
+    (initCode : ByteArray) (salt : Option U256) :
+    f <$> launchCreateUsing finish evm value initCode salt =
+      launchCreateUsing (fun result burned => f (finish result burned))
+        evm value initCode salt := by
+  unfold launchCreateUsing
+  dsimp only
+  split
+  · simp only [← comp_map, Function.comp_def]
+  · rw [map_bind]
+    apply bind_congr
+    intro address
+    rw [map_keepReads]
+    congr 1
+    simp only [map_bind, apply_ite]
+    rfl
+
+/-- A map after a paid creation and its checks goes into its handler. -/
+private theorem map_genericCreateUsing {α β : Type} (f : α → β)
+    (finish : StepResult fork Meter → Option Nat → α) (evm : Evm fork Meter) (value : U256)
+    (initCode : ByteArray) (salt : Option U256) :
+    f <$> genericCreateUsing finish evm value initCode salt =
+      genericCreateUsing (fun result burned => f (finish result burned))
+        evm value initCode salt := by
+  unfold genericCreateUsing
+  split
+  · rfl
+  · split
+    · rfl
+    · exact map_launchCreateUsing f finish evm value initCode salt
+
+/-- A map after a creation goes into its handler. -/
+private theorem map_createStepUsing {α β : Type} (f : α → β)
+    (finish : StepResult fork Meter → Option Nat → α) (create2 : Bool) (evm : Evm fork Meter) :
+    f <$> createStepUsing finish create2 evm =
+      createStepUsing (fun result burned => f (finish result burned)) create2 evm := by
+  unfold createStepUsing
+  dsimp only
+  split
+  · rfl
+  rw [map_bind]; apply bind_congr; rintro ⟨value, evm⟩
+  rw [map_bind]; apply bind_congr; rintro ⟨start, evm⟩
+  rw [map_bind]; apply bind_congr; rintro ⟨size, evm⟩
+  rw [map_bind]; apply bind_congr; rintro ⟨salt, evm⟩
+  rw [map_bind]; apply bind_congr; intro evm
+  exact map_genericCreateUsing f finish evm value _ salt
+
+/-- Erasing a creation's evidence gives the creation step. -/
+private theorem createStepWithCharges_fst (create2 : Bool) (evm : Evm fork Meter) :
+    Prod.fst <$> createStepWithCharges create2 evm = createStep create2 evm := by
+  unfold createStepWithCharges createStep
+  rw [map_createStepUsing]
+
+/-- Erasing a creation instruction's evidence gives the same instruction. -/
+theorem createInstructionWithCharges_eq (fork : Fork) (op : Op) :
+    (createInstructionWithCharges (Meter := Meter) fork op).map
+      (fun run evm => (run evm).map Prod.fst) = createInstruction fork op := by
+  have equivalent (create2 : Bool) :
+      (fun evm => (createStepWithCharges create2 evm).map Prod.fst) =
+        createStep (Meter := Meter) (fork := fork) create2 :=
+    funext (createStepWithCharges_fst create2)
+  cases op <;> simp only [createInstructionWithCharges, createInstruction, Option.map_some,
+    Option.map_none, equivalent]
+  split <;> simp only [Option.map_some, Option.map_none, equivalent]
+
 /-- Dropping charge evidence gives the ordinary step result. -/
 theorem stepWithCharges_result (fork : Fork) (evm : Evm fork Meter) :
     (stepWithCharges fork evm).1 = step fork evm := by
@@ -274,12 +343,22 @@ theorem stepWithCharges_result (fork : Fork) (evm : Evm fork Meter) :
         | none =>
           simp only [h, Option.map_none] at hc
           rw [← hc]
-          cases createInstruction (Meter := Meter) fork op <;> rfl
+          have hcr := createInstructionWithCharges_eq (Meter := Meter) fork op
+          cases hr : createInstructionWithCharges (Meter := Meter) fork op with
+          | none => simp only [hr, Option.map_none] at hcr; rw [← hcr]; rfl
+          | some run =>
+            simp only [hr, Option.map_some] at hcr
+            rw [← hcr]
+            show ((match run evm with
+              | .ok (result, burned) => (.ok result, burned.map .collision)
+              | .error e => (.error e, none)) : StepOutcome fork Meter).1 =
+                (run evm).map Prod.fst
+            cases run evm <;> rfl
         | some run =>
           simp only [h, Option.map_some] at hc
           rw [← hc]
           show ((match run evm with
-            | .ok (result, charge) => (.ok result, charge)
+            | .ok (result, charge) => (.ok result, charge.map .call)
             | .error e => (.error e, none)) : StepOutcome fork Meter).1 = (run evm).map Prod.fst
           cases run evm <;> rfl
   · rfl

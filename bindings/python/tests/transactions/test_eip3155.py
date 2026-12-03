@@ -125,33 +125,52 @@ def test_create_leaves_out_its_gas() -> None:
     assert _gas(stop) == _gas(create) - 32_000
 
 
+_CREATE = (evm.create_address(OTHER, 0), 1, b"")
+_CREATE2 = (evm.create2_address(OTHER, bytes(32), b"\x00"), 0, b"\x00")
+
+
 @pytest.mark.parametrize(
-    ("op", "code", "gas_limit", "price", "destination"),
+    ("fork", "op", "code", "gas_limit", "price", "destination"),
     [
         # London example from https://github.com/ethereum/EthLib/issues/5340.
         # Three PUSH1s leave 100,000 gas for CREATE with empty initcode.
         pytest.param(
-            "CREATE",
-            "600060006000f000",
-            121_009,
-            32_000,
-            (evm.create_address(OTHER, 0), 1, b""),
-            id="create",
+            "london", "CREATE", "600060006000f000", 121_009, 32_000, _CREATE, id="london-create"
         ),
         # Four PUSH1s leave 100,000 gas for CREATE2 with one byte of zero-filled memory.
-        # One memory word costs 3 gas to allocate and, by EIP-1014, 6 gas to hash.
+        # One word of memory expansion costs 3 gas and, by EIP-1014, hashing it costs 6.
         pytest.param(
+            "london",
             "CREATE2",
             "6000600160006000f500",
             121_012,
             32_000 + 3 + 6,
-            (evm.create2_address(OTHER, bytes(32), b"\x00"), 0, b"\x00"),
-            id="create2",
+            _CREATE2,
+            id="london-create2",
+        ),
+        # Empty initcode costs nothing under EIP-3860.
+        pytest.param(
+            "pectra", "CREATE", "600060006000f000", 121_009, 32_000, _CREATE, id="pectra-create"
+        ),
+        # EIP-3860 adds 2 gas for the one word of initcode, which stays in the reported cost.
+        pytest.param(
+            "pectra",
+            "CREATE2",
+            "6000600160006000f500",
+            121_012,
+            32_000 + 3 + 6 + 2,
+            _CREATE2,
+            id="pectra-create2",
         ),
     ],
 )
 def test_create_collision_leaves_out_its_gas(
-    op: str, code: str, gas_limit: int, price: int, destination: tuple[bytes, int, bytes]
+    fork: str,
+    op: str,
+    code: str,
+    gas_limit: int,
+    price: int,
+    destination: tuple[bytes, int, bytes],
 ) -> None:
     """A collision reports the creation price and burns the gas forwarded to initcode."""
     target, nonce, target_code = destination
@@ -164,7 +183,7 @@ def test_create_collision_leaves_out_its_gas(
         ]
     )
     tx = _fee_market(1, gas_limit)
-    lines = transactions.trace_eip3155("london", 1, tx, state, ENV)
+    lines = transactions.trace_eip3155(fork, 1, tx, state, ENV)
     *pushes, create, stop, summary = [as_object(parse(line)) for line in lines]
     assert (_gas(create), create["opName"], create["gasCost"]) == (100_000, op, hex(price))
     assert "error" not in create
@@ -179,7 +198,7 @@ def test_create_collision_leaves_out_its_gas(
     )
     assert summary["pass"] is True
     assert summary["gasUsed"] == hex(gas_limit - gas_left)
-    run = transactions.run("london", 1, tx, state, ENV)
+    run = transactions.run(fork, 1, tx, state, ENV)
     assert (run.gas_used, run.succeeded) == (gas_limit - gas_left, True)
     accounts = {account[0]: account for account in run.accounts}
     assert accounts[OTHER] == (OTHER, 1, 1, creator_code, [])

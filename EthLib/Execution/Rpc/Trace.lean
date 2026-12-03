@@ -255,23 +255,25 @@ def stepOp {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) 
 def stepByte {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) : UInt8 :=
   if h : evm.pc < evm.code.size then evm.code[evm.pc] else 0
 
-/-- The grant and stipend returned by a call that starts no message. -/
+/-- The grant and stipend that a call of the frame `evm` gets back, as it starts no message.
+
+It is 0 for any other step. -/
 def returnedCallGas {fork : Fork} {Meter : Type} [GasMeter Meter]
     (evm : Evm fork Meter) : Nat :=
   match (stepWithCharges fork evm).2 with
-  | some charge =>
+  | some (.call charge) =>
     if charge.returnedReservoir.isSome then charge.grantedGas + charge.stipend else 0
-  | none => 0
-
-/-- The gas that a call of the frame `evm` gets back in its own step, as it starts no message.
-
-It is the gas that the message would have had, its stipend included, and 0 for any other step. -/
-def returnedGas {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) : Nat :=
-  match stepOp evm with
-  | some .call | some .callcode | some .delegatecall | some .staticcall => returnedCallGas evm
   | _ => 0
 
-/-- The gas cost the opcode logger reports for the step of `evm`. -/
+/-- The gas of the message that a creation of the frame `evm` burns, as its address collides.
+
+It is 0 for any other step. -/
+def collisionGas {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) : Nat :=
+  match (stepWithCharges fork evm).2 with
+  | some (.collision burned) => burned
+  | _ => 0
+
+/-- The gas cost that the logger reports for the step `result` of `evm`, or 0 when it halts. -/
 def stepCost {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter)
     (result : Except EvmError (StepResult fork Meter)) : Nat :=
   -- A step that halts its frame exceptionally counts 0, as the source asks.
@@ -283,12 +285,11 @@ def stepCost {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter
     match stepOp evm with
     -- A call that starts no message counts its grant, which comes back with the stipend.
     --
-    -- Adding back both amounts cancels the credit and counts the original charge.
+    -- Adding back the grant and the stipend cancels their credit, which leaves the charge.
     | some .call | some .callcode | some .delegatecall | some .staticcall =>
       beforeGas + returnedCallGas evm - afterGas
-    -- EIP-684 treats a collision as failed initcode, whose gas the schema excludes.
-    | some .create => beforeGas - afterGas - collisionGas false
-    | some .create2 => beforeGas - afterGas - collisionGas true
+    -- EIP-684 treats a collision as an init code that fails, whose gas the schema leaves out.
+    | some .create | some .create2 => beforeGas - afterGas - collisionGas evm
     | _ => beforeGas - afterGas
   -- A call counts the gas it passes on, without the stipend that the callee gets on top.
   --
@@ -297,9 +298,6 @@ def stepCost {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter
     let paid := GasMeter.gasLeft evm.gas - GasMeter.gasLeft caller.gas
     if message.target.isNone then paid - message.gas else paid
   | .error _ => 0
-where
-  collisionGas (create2 : Bool) : Nat :=
-    (createStepUsing (fun _ gas => gas) create2 evm).toOption.getD 0
 
 /-- The logger after it sees the step `result` of the frame `evm`, at `fork`.
 
