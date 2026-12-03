@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `servesReceipts` (`Execution/Network/Receipts.lean`) states the rule that a node follows when it answers GetReceipts, from the receipt lists that it holds.
+  Before eth/70 each list is the complete list of some requested block, and EthLib reads them in the order of the request.
+  From eth/70 the answer goes no further than the first block that the node does not have, as [Receipts (0x10)](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#receipts-0x10) recommends; EthLib takes that recommendation as the rule.
+  The rule leaves out the 10 MB size condition of the flag `lastBlockIncomplete`.
+  `serveReceipts` gives the complete answer.
+  `servesReceipts_false_iff` and `servesReceipts_true_iff` (`Execution/Proofs/Network/Receipts.lean`) show that from eth/70 a passing answer is a prefix of the complete answer, its last list cut short when the flag is set.
+  `length_le_of_servesReceipts` shows that it does not go past a block that the node does not have.
+  `servesReceipts_skip` shows that an answer which skips such a block follows the rule on eth/69 but not on eth/70.
+
 - In Lean, `bestUpdatesByPeriod` (`Consensus/LightClient/FullNode.lean`) gives the best light client update of each sync committee period among the updates of a full node.
   It ranks them by `isBetterUpdate`, and counts only those that `LightClientUpdate.isConsidered` accepts; `recordBestUpdate` is its step.
   `bestUpdatesByPeriod_period` (`Consensus/Proofs/LightClient/FullNode.lean`) shows that both slots of the chosen update are in its period.

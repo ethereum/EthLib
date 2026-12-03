@@ -4100,6 +4100,25 @@ From eth/69 on, the reader does not check the type of a receipt against the fork
 
 The caller gives the receipts root, the fork of the block and the eth version, and the check trusts them.
 
+`servesReceipts` (`Execution/Network/Receipts.lean`) states the other side: the rule that a node follows when it answers GetReceipts.
+It reads the receipt lists that the node holds, by block hash, in the form that the version sends.
+Before eth/70, [Receipts (0x10)](https://github.com/ethereum/devp2p/blob/b0c213de97978053a0f62c3ea4d23c0a3d8784bc/caps/eth.md#receipts-0x10) asks that each list correspond to a requested block and hold its complete list of receipts.
+That text sets no order, and EthLib reads it as the order of the request, which eth/70 then states.
+It does not ask for a list for every block, so a node may leave out any block, even one that it has.
+`servesReceipts_of_lt` (`Execution/Proofs/Network/Receipts.lean`) states that such an answer keeps the complete lists of some of the requested blocks that the node has, in order.
+From eth/70, [the same section](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#receipts-0x10) says that a node without the receipts of a block "should end the response at that block".
+It also says that the first list "should start at that index", where [EIP-7975](https://eips.ethereum.org/EIPS/eip-7975#specification) says shall.
+A list cannot name its block, so EthLib takes both recommendations as the rule.
+[Basic Operation](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#basic-operation) asks for soft limits on responses, and EthLib reads such a limit as a cut at the end, so any prefix of the complete answer passes.
+`servesReceipts_false_iff` and `servesReceipts_true_iff` state that a passing answer is a prefix of the complete answer that `serveReceipts` gives.
+When the flag is set, the last list is cut short by a non-empty tail.
+`length_le_of_servesReceipts` states that the answer does not go past a block that the node does not have.
+`servesReceipts_skip` states that an answer which skips that block follows the rule on eth/69 but not on eth/70.
+`servesReceipts_firstIndex` and `servesReceipts_lastIncomplete` show the first index and the flag at work, and `servesReceipts_serveReceipts` that the complete answer passes at every version.
+The rule leaves out the size condition of the flag, a list that "would overflow a message size of 10MB", which depends on the encoding of the whole message.
+So it is a necessary condition on an answer with the flag set, not a sufficient one.
+A cut last list may be empty, and a first index past the end of the first list leaves that list empty; the sources say nothing of either case.
+
 ### The block access lists and the cells of the eth protocol
 
 `accessListsResponse` (`Execution/Network/Message.lean`) checks a BlockAccessLists answer of eth/71 against the access list hashes of the requested blocks.
