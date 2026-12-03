@@ -25,17 +25,16 @@ def oddInput (P : PublicParameter) (e : LeafIndex) (i : ChainIndex) (step : Chai
 
 theorem chainSlot_oddInput (P : PublicParameter) (e : LeafIndex) (i : ChainIndex)
     (step : ChainStep) : chainSlot P (oddInput P e i step) = none := by
-  classical
   unfold chainSlot
-  rw [dite_eq_right_iff.mpr]
-  intro hh
-  exfalso
-  revert hh
-  rintro ⟨c, st, v, h⟩
-  have := congrArg List.length h
-  rcases c with ⟨e', i'⟩ | ⟨b, i'⟩ <;>
-    simp [oddInput, tweakableHashInput, ChainId.domain, tweakBytes, length_fieldBytes,
-      domainSuffix, length_bytesLE, Concrete.digestBytes] at this
+  split
+  · next hh =>
+    exfalso
+    obtain ⟨c, st, v, h⟩ := hh
+    have := congrArg List.length h
+    rcases c with ⟨e', i'⟩ | ⟨b, i'⟩ <;>
+      simp [oddInput, tweakableHashInput, ChainId.domain, tweakBytes, length_fieldBytes,
+        domainSuffix, length_bytesLE, Concrete.digestBytes] at this
+  · rfl
 
 theorem parse_oddInput (P : PublicParameter) (e : LeafIndex) (i : ChainIndex)
     (step : ChainStep) : parse P (oddInput P e i step) = some (.chain e i step, [0]) := by

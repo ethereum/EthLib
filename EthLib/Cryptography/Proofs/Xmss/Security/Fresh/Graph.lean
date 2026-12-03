@@ -56,26 +56,24 @@ def Pos.slot : Pos → HashDomain
   | .off (.trial b _) => .topEncoding b
 
 /-- The slot and the payload bytes of an oracle input, if it is a model hash input. -/
-noncomputable def parse (P : PublicParameter) (x : HashInput) : Option (HashDomain × HashInput) := by
-  classical
-  exact if h : ∃ y : HashDomain × HashInput, tweakableHashInput P y.1 y.2 = x then some h.choose
-    else none
+noncomputable def parse (P : PublicParameter) (x : HashInput) : Option (HashDomain × HashInput) :=
+  @dite _ (∃ y : HashDomain × HashInput, tweakableHashInput P y.1 y.2 = x)
+    (Classical.propDecidable _) (fun h => some h.choose) fun _ => none
 
 /-- The chain step and the value of an input in a chain slot. -/
 noncomputable def chainSlot (P : PublicParameter) (x : HashInput) :
-    Option ((ChainId × ChainStep) × Digest) := by
-  classical
-  exact if h : ∃ c : ChainId, ∃ step : ChainStep, ∃ v : Digest,
-      tweakableHashInput P (c.domain step) (Concrete.digestBytes v) = x
-    then some ((h.choose, h.choose_spec.choose), h.choose_spec.choose_spec.choose) else none
+    Option ((ChainId × ChainStep) × Digest) :=
+  @dite _ (∃ c : ChainId, ∃ step : ChainStep, ∃ v : Digest,
+      tweakableHashInput P (c.domain step) (Concrete.digestBytes v) = x) (Classical.propDecidable _)
+    (fun h => some ((h.choose, h.choose_spec.choose), h.choose_spec.choose_spec.choose))
+    fun _ => none
 
 /-- The bottom-digest cell `(m, rho)` of an input in slot `bd(a)`. -/
 noncomputable def encodingCell (P : PublicParameter) (a : LeafIndex) (x : HashInput) :
-    Option (Message × Randomness) := by
-  classical
-  exact if h : ∃ u : Message × Randomness,
-      tweakableHashInput P (.encoding a) (Concrete.encodingPayload u.1 u.2) = x
-    then some h.choose else none
+    Option (Message × Randomness) :=
+  @dite _ (∃ u : Message × Randomness,
+      tweakableHashInput P (.encoding a) (Concrete.encodingPayload u.1 u.2) = x)
+    (Classical.propDecidable _) (fun h => some h.choose) fun _ => none
 
 /-- The input of cell `(m, rho)` of slot `bd(a)`. -/
 def encodingInput (P : PublicParameter) (a : LeafIndex) (u : Message × Randomness) : HashInput :=
@@ -324,11 +322,12 @@ noncomputable def candidate (x : HashInput) : M (Option Pos) := by
     | some (.topMerkle level j, _) => pure (some (.off (.topNode level j)))
     | some (.encoding _, _) => pure none
     | some (.topEncoding b, payload) =>
-        if h : ∃ r ρ, payload = Concrete.topEncodingPayload r ρ then do
-          let base ← readTopBase read b
-          let c := (h.choose_spec.choose - base).toNat
-          pure (if hc : c < signingAttemptLimit then some (.off (.trial b ⟨c, hc⟩)) else none)
-        else pure none
+        @dite _ (∃ r ρ, payload = Concrete.topEncodingPayload r ρ) (Classical.propDecidable _)
+          (fun h => do
+            let base ← readTopBase read b
+            let c := (h.choose_spec.choose - base).toNat
+            pure (if hc : c < signingAttemptLimit then some (.off (.trial b ⟨c, hc⟩)) else none))
+          fun _ => pure none
 
 /-- Case 3 of the hash handler: the answer `T(pos)` if `x` is keygen's input `in(pos)`.
 
@@ -420,10 +419,12 @@ noncomputable def posOf (κ : Coins) (x : HashInput) : Pos := by
     | some (.topLeaf b, _) => .off (.topLeaf b)
     | some (.topMerkle level j, _) => .off (.topNode level j)
     | some (.topEncoding b, payload) =>
-        if h : ∃ r ρ, payload = Concrete.topEncodingPayload r ρ then
-          let c := (h.choose_spec.choose - κ.topBase b).toNat
-          if hc : c < signingAttemptLimit then .off (.trial b ⟨c, hc⟩) else .off (.leaf ⟨0, by decide⟩)
-        else .off (.leaf ⟨0, by decide⟩)
+        @dite _ (∃ r ρ, payload = Concrete.topEncodingPayload r ρ) (Classical.propDecidable _)
+          (fun h =>
+            let c := (h.choose_spec.choose - κ.topBase b).toNat
+            if hc : c < signingAttemptLimit then .off (.trial b ⟨c, hc⟩)
+            else .off (.leaf ⟨0, by decide⟩))
+          fun _ => .off (.leaf ⟨0, by decide⟩)
     | _ => .off (.leaf ⟨0, by decide⟩)
 
 /-- Key generation from coins, with the oracle as a free query: `Pkg(coins)` without its log. -/

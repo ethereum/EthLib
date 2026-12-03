@@ -337,8 +337,8 @@ noncomputable def ghostUpdate (g : Table) :
   | .inr req, s, _, s', gh => by
       classical
       exact if (s.snap req.leafIndex).isNone then
-        { gh with selPartner :=
-            Function.update gh.selPartner req.leafIndex (decide (SelPartnered g s' req.leafIndex)) }
+        let partnered := @decide (SelPartnered g s' req.leafIndex) (Classical.propDecidable _)
+        { gh with selPartner := Function.update gh.selPartner req.leafIndex partnered }
       else gh
   | .inl (.inl _), _, _, _, gh => gh
 
