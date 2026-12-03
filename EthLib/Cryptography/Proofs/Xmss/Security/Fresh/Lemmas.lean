@@ -14,7 +14,7 @@ those proved in their own modules: L5 (`G2_eq_G3`) in `Fresh/Deferral.lean`, rev
 L6a and L6 in `Fresh/Classify.lean`, and L7, L8 and its link lemma `verifierReplays_of_verified`
 in `Fresh/Layers.lean`.
 
-Proved here: L3 (a)'s `parse_honestInput`; L4 (`implAt_agreeUntilBad`,
+Proved here: L1 (`G0_false_eq_G0_true`); L3 (a)'s `parse_honestInput`; L4 (`implAt_agreeUntilBad`,
 `implAt_preservesInv_bad`, `G1o_le_G2`); the codeword count `codeword_card`, the rate facts
 `codewordRate_ne_zero` and `codewordRate_lt_one`, and `Slice.card_S_le_V`. The other lemmas stated
 here are open.
@@ -60,10 +60,107 @@ theorem advPrime_isQueryBoundP (q : Nat)
 
 /-! ## L1: repeated leaves -/
 
+/-- Every leaf with a snapshot has been requested. -/
+def SnapLogged (s : G0State) : Prop :=
+  ∀ a, (s.snap a).isSome → a ∈ s.log.map fun e => e.1.leafIndex
+
+/-- A step of `G0`'s handler, with or without the repeat check, keeps `SnapLogged` and keeps an
+invalid log invalid: it changes the snapshots only at a request, which it logs. -/
+theorem impl0_step (sk : SecretKey) (rc : Bool) (t : (OracleWorld + SigningSpec).Domain)
+    (s : G0State) :
+    ∀ z ∈ support ((impl0 sk rc t).run s), (SnapLogged s → SnapLogged z.2) ∧
+      (¬SigningTranscript.Valid s.log → ¬SigningTranscript.Valid z.2.log) := by
+  intro z hz
+  rcases t with t | req
+  · simp only [impl0, StateT.run_mk, mem_support_bind_iff, mem_support_pure_iff] at hz
+    obtain ⟨_, _, rfl⟩ := hz
+    exact ⟨id, id⟩
+  · have hinv : ∀ (l : QueryLog SigningSpec) (sn : LeafIndex → Option Slice),
+        (∀ a, (sn a).isSome → (s.snap a).isSome ∨ a = req.leafIndex) →
+        (∃ e, l = s.log ++ [⟨req, e⟩]) →
+        (SnapLogged s → SnapLogged ⟨z.2.cache, l, sn⟩) ∧
+          (¬SigningTranscript.Valid s.log → ¬SigningTranscript.Valid l) := by
+      rintro l sn hsn ⟨e, rfl⟩
+      refine ⟨fun h a ha => ?_, fun h hv => h ?_⟩
+      · simp only [List.map_append, List.mem_append, List.map_cons, List.map_nil,
+          List.mem_singleton]
+        rcases hsn a ha with ha | rfl
+        · exact Or.inl (h a ha)
+        · exact Or.inr rfl
+      · unfold SigningTranscript.Valid at hv ⊢
+        rw [List.map_append] at hv
+        exact hv.sublist (List.sublist_append_left _ _)
+    simp only [impl0, StateT.run_mk] at hz
+    split at hz
+    · simp only [mem_support_pure_iff] at hz
+      subst hz
+      exact hinv _ _ (fun a ha => Or.inl ha) ⟨none, rfl⟩
+    · simp only [mem_support_bind_iff, mem_support_pure_iff] at hz
+      obtain ⟨⟨σ, c⟩, -, rfl⟩ := hz
+      refine hinv _ _ (fun a ha => ?_) ⟨σ, rfl⟩
+      split at ha
+      · exact Or.inl ha
+      · by_cases e : a = req.leafIndex
+        · exact Or.inr e
+        · rw [Function.update_of_ne e] at ha
+          exact Or.inl ha
+
+/-- A signing request of `G0`'s handler appends one entry for it to the log. -/
+theorem impl0_sign_log (sk : SecretKey) (rc : Bool) (req : SignRequest) (s : G0State) :
+    ∀ z ∈ support ((impl0 sk rc (.inr req)).run s), ∃ e, z.2.log = s.log ++ [⟨req, e⟩] := by
+  intro z hz
+  simp only [impl0, StateT.run_mk] at hz
+  split at hz
+  · simp only [mem_support_pure_iff] at hz
+    subst hz
+    exact ⟨none, rfl⟩
+  · simp only [mem_support_bind_iff, mem_support_pure_iff] at hz
+    obtain ⟨⟨σ, c⟩, -, rfl⟩ := hz
+    exact ⟨σ, rfl⟩
+
+theorem impl0_dominated (sk : SecretKey) (rc rc' : Bool) :
+    QueryImpl.DominatedUntilBad (impl0 sk rc) (impl0 sk rc') id SnapLogged
+      fun s => ¬SigningTranscript.Valid s.log := by
+  refine QueryImpl.DominatedUntilBad.of_evalDistEq_or_bad fun t s hs hv => ?_
+  rcases t with t | req
+  · left; simp [impl0]
+  · by_cases hsnap : (s.snap req.leafIndex).isSome
+    · right
+      intro z hz hval
+      obtain ⟨e, he⟩ := impl0_sign_log sk rc req s z hz
+      have hmem := hs _ hsnap
+      unfold SigningTranscript.Valid at hval
+      rw [he, List.map_append, List.nodup_append] at hval
+      exact hval.2.2 _ hmem _ (by simp) rfl
+    · left
+      have hn : (s.snap req.leafIndex).isSome = false := by simpa using hsnap
+      simp [impl0, hn]
+
+/-- With or without the repeat check, a win of one `G0` run bounds the other's: a win has a valid
+log, and until the log turns invalid the two handlers agree. -/
+theorem G0_win_le (sk : SecretKey) (pk : PublicKey) (c : QueryCache HashSpec)
+    (rc rc' : Bool) :
+    Pr{let z ← (simulateQ (impl0 sk rc) (advPrime A pk)).run (G0State.init c)}[
+        winOf z.1 z.2.log = true] ≤
+      Pr{let z ← (simulateQ (impl0 sk rc') (advPrime A pk)).run (G0State.init c)}[
+        winOf z.1 z.2.log = true] := by
+  have h := (impl0_dominated sk rc rc').prEvent_simulateQ_run_map_and_not_bad_le
+    (fun t s hs z hz => (impl0_step sk rc t s z hz).1 hs)
+    (fun t s hs z hz => (impl0_step sk rc t s z hz).2 hs) (advPrime A pk) (G0State.init c)
+    (fun a ha => by simp [G0State.init] at ha) fun z => winOf z.1 z.2.log = true
+  refine le_trans (le_of_eq (prEvent_congr _ _ _ fun z => ⟨fun hw => ⟨hw, ?_⟩, And.left⟩)) h
+  simp only [winOf, Bool.and_eq_true, decide_eq_true_eq] at hw
+  exact not_not.mpr hw.1.1
+
 /-- L1: logging a repeated leaf with `none`, without signing, keeps the win. -/
 theorem G0_false_eq_G0_true :
     Pr{let b ← G0 false A}[b = true] = Pr{let b ← G0 true A}[b = true] := by
-  sorry
+  unfold G0
+  rw [prEvent_bind_eq_tsum, prEvent_bind_eq_tsum]
+  refine tsum_congr fun x => congrArg _ ?_
+  obtain ⟨⟨pk, sk⟩, c⟩ := x
+  simp only [prEvent_norm]
+  exact le_antisymm (G0_win_le A sk pk c false true) (G0_win_le A sk pk c true false)
 
 /-! ## L3: keygen is the eager honest table -/
 
