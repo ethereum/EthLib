@@ -88,15 +88,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1353 | 11 |
-| altair | 1370 | 11 |
-| bellatrix | 1371 | 11 |
-| shapella | 1382 | 11 |
-| dencun | 1391 | 11 |
-| pectra | 1413 | 11 |
-| fusaka | 1420 | 11 |
-| glamsterdam | 1546 | 13 |
-| hegota | 1534 | 13 |
+| phase0 | 1361 | 11 |
+| altair | 1378 | 11 |
+| bellatrix | 1379 | 11 |
+| shapella | 1390 | 11 |
+| dencun | 1399 | 11 |
+| pectra | 1421 | 11 |
+| fusaka | 1428 | 11 |
+| glamsterdam | 1554 | 13 |
+| hegota | 1542 | 13 |
 <!-- end generated -->
 
 ### Budgets of the hash-based signature theorems
@@ -4380,6 +4380,44 @@ When a gossip topic carries the same object, that type is the message type of th
 `responseDesc_eq_messageDesc` states it for blocks, finality and optimistic light client updates, sidecars, payload envelopes and inclusion lists, with the size limit of the topic.
 `responseBounds_snd_eq_topicBound` draws the consequence: at a fork that lists the topic, the largest length of such a chunk is the bound of the topic.
 `responseDesc_eq_messageDesc_phase0` states that version 1 of blocks by range and by root sends a Phase 0 block at every fork, since that version has no context bytes.
+
+### Serving blocks by range, and backfill
+
+`Consensus/ReqResp/Serving.lean` models the obligations of a node that serves blocks by range, from the networking specification of the consensus layer, Phase 0 and Fulu.
+A node holds the blocks of its chain from its earliest available slot, as a `BlockHistory`.
+The model assumes those blocks in increasing order of slot, and the theorems that need the order take it as a hypothesis.
+It also assumes that the node holds every block of its chain from that slot; nothing in the type ties the slot to the blocks.
+`serveBlocksByRange` answers ResourceUnavailable when the range starts below that slot, and otherwise the blocks of the range, up to the count and the request limit.
+The source says that a node unable to serve the window of block requests SHOULD answer ResourceUnavailable, and says nothing of a range below the window.
+EthLib makes that answer a rule, whenever the start of the range is missing, since a partial answer would read as empty slots.
+For a step other than 1 the node still serves consecutive blocks, which the source allows during the deprecation of the step; a single block is the other choice it allows.
+`serveBlocksByRange_eq_resourceUnavailable_iff` (`Consensus/Proofs/ReqResp/Serving.lean`) states the rule.
+`le_slot_of_serveBlocksByRange` shows that a node never serves a block below its earliest available slot, and `containsSlot_of_serveBlocksByRange` none outside the requested slots.
+`serveBlocksByRange_eq_filter` shows that, with its blocks in order, a node serves the blocks it holds in the range, in order, up to both limits.
+`head?_serveBlocksByRange` draws the rule of the source: when both limits are positive, the node serves first the first block of the range that it holds.
+`isValidBlocksByRangeResponse_of_serveBlocksByRange` shows that the answer passes the response check of `Consensus/ReqResp/Validity.lean`, when the blocks of the node also form a chain.
+`requiredEarliestSlot` gives the first slot whose block a node must serve, at the fork of the current epoch: that of epoch `max(0, e - m)` for the current epoch `e` and `m` epochs of block requests, or the first slot of the finalized epoch when lower.
+`requiredEarliestSlot_toNat` gives it in closed form.
+A node meets the obligation when its earliest available slot is at most that slot; by `serveBlocksByRange_eq_resourceUnavailable_iff`, no request from that slot then gets ResourceUnavailable.
+The source says that the blocks after the finalized checkpoint must be kept; EthLib keeps them from the first slot of the finalized epoch, which holds at least those blocks.
+The model reads only the slots, the parent roots and the roots of the blocks, so the rule that the blocks lead to the head of the fork choice stays out.
+
+A node that starts from a checkpoint backfills the blocks below its anchor, and the source says that it MUST check the proposer signatures and that the blocks form a chain up to the anchor.
+`backfillFromAnchor` takes the blocks newest first, below the latest block header of the anchor state; the node holds that anchor block already, so the backfill does not check it.
+Each block must have the root that the block above it names as its parent, a lower slot, and the signature of its proposer, with the key of the anchor state and the fork version of the epoch of the block.
+The genesis block has no proposer, so EthLib does not check its signature; its root still binds it to the chain.
+A chain younger than the window of block requests needs that exception, since its backfill reaches genesis.
+`backfillBlock_ok` states the checks of one block, and `mem_backfillBlocks` that each backfilled block passed them.
+`chain_backfillFromAnchor` shows that the backfilled blocks, followed by the anchor block, form a chain in increasing order of slot.
+So the backfilled part of the blocks of a node meets the hypotheses of `isValidBlocksByRangeResponse_of_serveBlocksByRange`; no theorem composes it with the blocks above the anchor.
+The key comes from the anchor state, which keeps every validator that ever joined, so an earlier proposer has its key there.
+
+From Fulu, the status of a node gives its earliest available slot: the slot of its earliest block.
+The source adds that a node that serves all blocks of the retention period of sidecars, but not all sidecars, gives the earliest slot from which it serves all sidecars.
+`advertisedEarliestSlot` takes that rule, with the start of the retention period as an input that the caller computes: the earlier first slot of the blob and column retention periods.
+For a node that lacks blocks of that period the source sets no rule, and EthLib gives the slot of its earliest block.
+`le_advertisedEarliestSlot` shows that a node never gives a slot below its earliest block, and `serveBlocksByRange_of_advertised` that a request from the slot it gives never gets ResourceUnavailable.
+`advertisedEarliestSlot_of_le` shows that a node that serves all sidecars of the period gives the slot of its earliest block.
 
 ### The consensus entries that a node writes
 

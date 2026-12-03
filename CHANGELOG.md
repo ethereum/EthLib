@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `serveBlocksByRange` (`Consensus/ReqResp/Serving.lean`) gives the answer of a node to a request for blocks by range: ResourceUnavailable when the range starts below its earliest available slot, and otherwise the blocks of the range within the limits.
+  `requiredEarliestSlot` gives the first slot whose block a node must serve, and `advertisedEarliestSlot` the earliest available slot of a Fulu status.
+  `backfillBlocks` and `backfillFromAnchor` check backfilled blocks: each has the root that the block above it names, a lower slot, and the signature of its proposer at the fork version of its epoch, except the genesis block.
+  The theorems in `Consensus/Proofs/ReqResp/Serving.lean` show that a node never serves a block below its earliest available slot, that it serves the first blocks of the range it holds, and that its answer passes the response check.
+  They also show that a backfill forms a chain in increasing order of slot up to the anchor block.
+
 - In Lean, `checkWeakSubjectivitySync` (`Consensus/WeakSubjectivity.lean`) checks a weak subjectivity checkpoint that a client takes at startup against its chain, as the sync procedure of the weak subjectivity document asks.
   Up to the finalized epoch it reads the chain from the finalized block, which every canonical chain holds.
   After it, it reads the path of the sync, which must first reach the first slot of the epoch.
