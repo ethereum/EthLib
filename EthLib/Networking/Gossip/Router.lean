@@ -18,6 +18,7 @@ The sources are these sections of gossipsub v1.0 and v1.1, and of the pubsub int
 - v1.1: [PRUNE Backoff and Peer Exchange][backoff] and [Outbound Mesh Quotas][quota].
 - v1.1: [Spam Protection Measures][spam], [Score Thresholds][thr] and [Flood Publishing][flood].
 - v1.1: [Heartbeat Maintenance][hbm] and [Adaptive Gossip Dissemination][adaptive].
+- v1.2: [Basic scenario][idontwant] of the IDONTWANT message.
 - pubsub: [The RPC][rpc], for the subscriptions of a peer.
 
 The rules of v1.1 apply on top of those of v1.0.
@@ -39,6 +40,7 @@ Where the sources leave a case open, the comment says how EthLib reads it.
 [hbm]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#heartbeat-maintenance
 [adaptive]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#adaptive-gossip-dissemination
 [rpc]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/README.md#the-rpc
+[idontwant]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.2.md#basic-scenario
 -/
 
 @[expose] public section
@@ -92,6 +94,8 @@ structure GossipCounts where
   requested : List (PeerId × Nat) := []
   /-- For each peer and message ID, the times this node sent the message in answer to an IWANT. -/
   answered : List ((PeerId × MessageId) × Nat) := []
+  /-- For each peer, the IDONTWANT messages of it that the router read since the last heartbeat. -/
+  idontwants : List (PeerId × Nat) := []
   deriving DecidableEq
 
 /-- The state of a gossipsub router.
@@ -120,6 +124,8 @@ structure RouterState where
   seen : SeenCache := {}
   /-- The counts of the gossip of each peer. -/
   counts : GossipCounts := {}
+  /-- For each peer, the IDs it does not want, each with the latest time of an IDONTWANT for it. -/
+  dontSend : List (PeerId × SeenCache) := []
   deriving DecidableEq
 
 /-- What the router sends and delivers on one RPC, each list in the order it was produced.
@@ -172,6 +178,17 @@ def applySubscription (src : PeerId) (peerTopics : List (PeerId × List String))
     else old.filter (· != sub.topicId)
   (src, new) :: peerTopics.filter (·.1 != src)
 
+/-- The IDs that a peer does not want, as a seen cache; empty for a peer that sent none. -/
+def dontSendOf (dontSend : List (PeerId × SeenCache)) (peer : PeerId) : SeenCache :=
+  (dontSend.lookup peer).getD {}
+
+/-- Whether the router may relay a message to a peer: the peer did not ask, recently, to skip it.
+
+The IDONTWANT of a peer counts for as long as the seen cache keeps an ID. -/
+def relaysTo (p : GossipsubParameters) (now : Nat) (s : RouterState) (id : MessageId)
+    (peer : PeerId) : Bool :=
+  !(dontSendOf s.dontSend peer).contains now (p.seen_ttl * 1000) id
+
 /-- The router after one published message of an RPC: what it records, delivers and forwards. -/
 def receiveMessage (p : GossipsubParameters) (msgId : Message → MessageId)
     (validate : Message → ValidationResult) (now : Nat) (acc : RouterState × Out)
@@ -194,10 +211,17 @@ def receiveMessage (p : GossipsubParameters) (msgId : Message → MessageId)
     -- It is forwarded to every peer of `mesh[topic]`, as v1.0 says, the peer that sent it included.
     --
     -- Then to every explicit peer, as v1.1 asks; explicit peers are never in a mesh, so none twice.
+    --
+    -- v1.2, Basic scenario: a peer that sent an IDONTWANT for the ID is skipped.
+    --
+    -- v1.2 leaves the sending of IDONTWANT optional, and EthLib sends none.
+    --
+    -- EthLib skips it among the explicit peers too, since it said that it has the message.
     | .accept =>
       ({ s with mcache := s.mcache.put id m },
         { out with
-          forward := out.forward ++ (peersOf s.mesh m.topic ++ s.explicit).map (·, m)
+          forward := out.forward ++
+            ((peersOf s.mesh m.topic ++ s.explicit).filter (relaysTo p now s id)).map (·, m)
           delivered := out.delivered ++ [m] })
     -- Reject or ignore: neither delivered nor forwarded; the penalty of a reject is not modelled.
     | _ => (s, out)
@@ -298,6 +322,8 @@ structure ClientChoices where
   maxIHaveLength : Nat
   /-- The number of times the router sends one message to one peer in answer to an IWANT. -/
   gossipRetransmission : Nat
+  /-- The number of IDONTWANT messages of a peer that the router reads in one heartbeat. -/
+  maxIDontWantMessages : Nat
   deriving DecidableEq, Repr
 
 /-- The bounds of gossipsub v1.1 on the client choices.
@@ -379,6 +405,33 @@ def receiveIWant (c : ClientChoices) (src : PeerId) (s : RouterState) (acc : Gos
   -- EthLib answers in the order asked, each ID once, and never an ID that is not 20 bytes.
   (w.messageIds.filterMap MessageId.ofBytes?).eraseDups.foldl (answerId c src s) acc
 
+/-- The router after the IDONTWANT messages of an RPC, from the peer that sent them.
+
+It records each ID they name for that peer, with the time of the RPC. -/
+def receiveIDontWants (c : ClientChoices) (now : Nat) (src : PeerId) (ds : List IDontWant)
+    (s : RouterState) : RouterState :=
+  let n := countOf s.counts.idontwants src
+  -- v1.2, Basic scenario: the router reads IDONTWANTs of a peer up to a cap per heartbeat.
+  --
+  -- It ignores the others; the client sets the cap, and a cap of zero ignores every IDONTWANT.
+  --
+  -- v1.2 allows a receiver to ignore IDONTWANT.
+  --
+  -- The downscoring of a peer past the cap is not modelled.
+  match ds.take (c.maxIDontWantMessages - n) with
+  | [] => s
+  | read =>
+    -- Each ID joins the set of IDs that the peer does not want.
+    --
+    -- EthLib keeps the latest time of an IDONTWANT for each ID.
+    --
+    -- It never reads an ID that is not 20 bytes, the size of every message ID here.
+    let ids := (read.flatMap (·.messageIds)).filterMap MessageId.ofBytes?
+    { s with
+      counts := { s.counts with idontwants := setCount s.counts.idontwants src (n + read.length) }
+      dontSend := (src, ids.foldl (fun cache id => cache.insert now id)
+        (dontSendOf s.dontSend src)) :: s.dontSend.filter (·.1 != src) }
+
 /-- What the router does with one RPC from a peer, at a time in milliseconds.
 
 The caller passes the client choices, of which the router reads the spam limits.
@@ -413,13 +466,18 @@ def receiveRpc (p : GossipsubParameters) (c : ClientChoices) (backoffMs pruneBac
     -- EthLib counts both IHAVE and IWANT as gossip, and an explicit peer is never ignored.
     let (counts, out) :=
       if (standing src).belowGossip ∧ src ∉ s.explicit then (s.counts, out)
-      -- Last the IHAVEs, then the IWANTs; they update the counts of the gossip of the peer.
-      --
-      -- EthLib ignores IDONTWANT, which v1.2 allows a receiver to do.
+      -- Then the IHAVEs, then the IWANTs; they update the counts of the gossip of the peer.
       else
         rpc.control.iwant.foldl (receiveIWant c src s)
           (rpc.control.ihave.foldl (receiveIHave p c now src s) (s.counts, out))
-    ({ s with counts }, out)
+    -- Message Processing: the control messages come after the message payload.
+    --
+    -- Last the IDONTWANTs, so they skip no message of this RPC.
+    --
+    -- EthLib reads them whatever the gossip threshold.
+    --
+    -- v1.1 counts only IHAVE and IWANT as gossip.
+    (receiveIDontWants c now src rpc.control.idontwant { s with counts }, out)
 
 /-- The choice that a client makes among candidate peers, given how many it wants.
 
@@ -724,12 +782,19 @@ def heartbeat (p : GossipsubParameters) (c : ClientChoices) (sel : Select) (rank
   let mcache := s.mcache.shift p.mcache_len
   -- EthLib also drops the expired entries of the seen cache here, and keeps the ended backoffs.
   --
+  -- v1.2, Basic scenario: old IDs that peers do not want should be pruned here.
+  --
+  -- EthLib drops those whose last IDONTWANT is as old as the lifetime of the seen cache.
+  --
   -- Spam Protection Measures: the counts of IHAVEs and asked IDs start again at each heartbeat.
+  --
+  -- So does the count of IDONTWANTs of v1.2, whose cap is per heartbeat.
   --
   -- EthLib keeps the count of the answers of a message while the message cache holds it.
   ({ s with
       mcache
       seen := s.seen.expire now (p.seen_ttl * 1000)
+      dontSend := s.dontSend.map fun (q, cache) => (q, cache.expire now (p.seen_ttl * 1000))
       counts := { answered := s.counts.answered.filter fun e => (mcache.get e.1.2).isSome } },
     -- EthLib sends the GRAFTs, then the PRUNEs, then the IHAVEs.
     { control := grafts ++ prunes ++ gossip })

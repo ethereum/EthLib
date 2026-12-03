@@ -428,7 +428,8 @@
     {"type": "int", "key": "unsubscribe_backoff_s"},
     {"type": "int", "key": "max_i_have_messages"},
     {"type": "int", "key": "max_i_have_length"},
-    {"type": "int", "key": "gossip_retransmission"}],
+    {"type": "int", "key": "gossip_retransmission"},
+    {"type": "int", "key": "max_i_dont_want_messages"}],
    "doc": "The values that gossipsub v1.1 leaves to the client."},
   {"source": "EthLib.Networking.Gossip.Standing",
    "name": "StandingValue",
@@ -550,9 +551,10 @@
    "fields":
    [{"type": "list[tuple[bytes, int]]", "key": "ihaves"},
     {"type": "list[tuple[bytes, int]]", "key": "requested"},
-    {"type": "list[tuple[tuple[bytes, bytes], int]]", "key": "answered"}],
+    {"type": "list[tuple[tuple[bytes, bytes], int]]", "key": "answered"},
+    {"type": "list[tuple[bytes, int]]", "key": "idontwants"}],
    "doc":
-   "Per peer, the IHAVEs and the IDs asked since the heartbeat, and the answers per ID."},
+   "Per peer, the IHAVEs, asked IDs and IDONTWANTs since the heartbeat, and answers per ID."},
   {"source": "EthLib.Networking.Gossip.RouterState",
    "name": "RouterStateValue",
    "module": "ethlib.networking.gossip._types",
@@ -567,7 +569,8 @@
     {"type": "list[bytes]", "key": "explicit"},
     {"type": "MessageCacheValue", "key": "mcache"},
     {"type": "SeenCacheValue", "key": "seen"},
-    {"type": "GossipCountsValue", "key": "counts"}],
+    {"type": "GossipCountsValue", "key": "counts"},
+    {"type": "list[tuple[bytes, SeenCacheValue]]", "key": "dont_send"}],
    "doc":
    "The state of a router, with message IDs of 20 bytes and times in milliseconds."},
   {"source": "EthLib.Networking.Gossip.Out",

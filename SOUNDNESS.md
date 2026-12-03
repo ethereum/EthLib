@@ -3819,12 +3819,13 @@ The caches take the 20-byte message IDs of the consensus layer, where gossipsub 
 ### The gossipsub router on a received RPC
 
 `receiveRpc` (`Networking/Gossip/Router.lean`) is what a router does with one RPC from a peer, after [gossipsub v1.0, "Message Processing"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.0.md#message-processing) and the rules of [gossipsub v1.1](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md).
+It also reads the IDONTWANT messages of [gossipsub v1.2, "Basic scenario"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.2.md#basic-scenario).
 It is a pure function of the router state, the time in milliseconds and its inputs.
 The standing of each peer is an input: four flags, for the zero, gossip, publish and graylist thresholds of v1.1, that the client computes.
 The consensus layer fixes no score, so a client without scoring passes every flag false.
 The message ID and the validation are inputs too; the consensus layer provides both.
 The caller also passes two durations that v1.1 leaves open: the extension of a backoff after an early GRAFT, and the backoff of a PRUNE that carries none.
-It passes the client choices too, whose three spam limits the router reads.
+It passes the client choices too, whose three spam limits and IDONTWANT cap the router reads.
 So every theorem in `Networking/Proofs/Gossip/Router.lean` holds for every standing, message ID, validation, choice and duration.
 The export `gossip_receive_rpc` fixes the message ID, and the form of the standing and the validation.
 It rejects client choices outside the bounds of v1.1, as the other router exports do.
@@ -3849,8 +3850,9 @@ The theorems state these properties.
   This holds within the lifetime of the seen cache, whatever RPCs come between, with any parameters, standing and validation.
   The first and the last RPC use the same parameters and the same message ID function.
 - An RPC forwards each message it delivers to the mesh of its topic and to the explicit peers, and nothing else (`receiveRpc_forward_delivered`).
+  It skips each of them that does not want the message, by an IDONTWANT read before the RPC.
   The mesh is the one before the RPC.
-  The sender of the RPC is among them when it is a mesh or explicit peer.
+  The sender of the RPC is among them when it is a mesh or explicit peer that wants the message.
 - With a positive lifetime of the seen cache, an RPC delivers at most one message of each ID (`receiveRpc_delivered_nodup`).
   So, by the two theorems, at most one of two messages with the same ID in one RPC is delivered or forwarded.
   The proof reads the check of `receiveMessage` against the seen cache that the fold of the messages updates.
@@ -3873,6 +3875,17 @@ The theorems state these properties.
 - Take an RPC with one IWANT, from a sender that is neither graylisted nor ignored for its gossip.
   It answers each 20-byte ID that the IWANT names, when the cache holds the message and the count of the ID is below the limit (`receiveRpc_answer_mem`).
   So the limits do not stop an answer that they allow.
+- Take an RPC that the graylist does not drop, and one of its IDONTWANTs within the cap.
+  The RPC records each 20-byte ID that it names, for the sender, with the time of the RPC (`receiveRpc_dontSend_record`).
+  The cap counts the IDONTWANTs of the sender since the last heartbeat, and the RPC reads the first ones that it still allows.
+- No RPC removes an ID that a peer does not want, or makes its time earlier (`receiveRpc_dontSend`).
+- An RPC relays no message to a peer that does not want its ID (`receiveRpc_skip_dontSend`).
+  This holds while the latest IDONTWANT of the peer for the ID is younger than the lifetime of the seen cache.
+  So after a peer sends an IDONTWANT within the cap, no later RPC within that lifetime relays a message of the ID to it (`steps_idontwant_skip`, `Networking/Proofs/Gossip/Steps.lean`).
+  This holds whatever RPCs, joins, leaves and publishes come between, and whatever heartbeats within that lifetime.
+  The record theorem shows that the hypothesis of the skip is reached, and `receiveRpc_forward_delivered` shows that the skip removes only those peers.
+- A heartbeat empties the count of IDONTWANTs (`heartbeat_idontwants`).
+  It keeps exactly the IDs that peers do not want whose latest IDONTWANT is younger than the lifetime of the seen cache, with their times, and drops the others (`heartbeat_dontSend`).
 - A heartbeat empties the counts of IHAVEs and asked IDs (`heartbeat_counts`).
   It keeps the count of answers of each message that the cache still holds, and drops the count of the others.
 - Join, leave and publish change no count, since they copy the state with other fields replaced.
@@ -3901,7 +3914,26 @@ The sources leave these points open, and the router takes one reading of each.
 - A received PRUNE never shortens a backoff, and the peers it offers are not recorded: connecting to them is a client choice.
 - The PRUNE that answers an early GRAFT carries the whole seconds that remain of the backoff, rounded up, and the PRUNE to an explicit peer carries none; neither offers peers.
 - v1.1 ignores "gossip" from a peer below the gossip threshold; here that is both IHAVE and IWANT, and never from an explicit peer.
-- IDONTWANT, from gossipsub v1.2, is ignored.
+- v1.2 says that a receiver keeps a set `dont_send_message_ids` per peer.
+  "When later relaying" a message to the mesh, the peers whose set holds its ID MUST be skipped.
+  v1.0 "Message Processing" processes the control messages after the message payload, and the IDONTWANTs come last among them.
+  So an IDONTWANT skips no message of its own RPC: a mesh peer that sends a message and an IDONTWANT for it in one RPC gets the message back, as v1.0 forwards to the sender.
+  v1.2 names only the mesh, and v1.1 "Explicit Peering Agreements" forwards "every new valid incoming message" to the explicit peers.
+  EthLib reads the skip as covering the explicit peers too, since such a peer said that it has the message.
+  Answers to an IWANT and the messages of this node are not relayed, and skip no peer.
+  [v1.2, "Cancelling IWANT"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.2.md#cancelling-iwant) asks to drop a queued IWANT that an IDONTWANT cancels; the router answers each IWANT within its RPC, with no queue, so nothing is cancelled.
+  [v1.2, "Parameters"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.2.md#parameters) leaves the cap `max_idontwant_messages` without a value, and asks clients to agree on it.
+  Here it is the client choice `maxIDontWantMessages`.
+  The router reads the IDONTWANTs of a peer up to the cap per heartbeat, and ignores the others, as v1.2 says a receiver should.
+  A cap of zero ignores every IDONTWANT, which v1.2 allows.
+  The downscoring of a peer past the cap is left out, since peer scoring is not modelled.
+  The cap counts IDONTWANT messages, as v1.2 does, and v1.2 bounds the IDs of one message only by the size of the RPC.
+  v1.2 leaves the pruning of old IDs to the implementation.
+  Here an ID counts while its latest IDONTWANT is younger than the lifetime of the seen cache, and a heartbeat drops the others.
+  The peer sent its IDONTWANT when it first saw the message, so with the same lifetime its own seen cache drops the ID by then too.
+  A peer keeps its entry, possibly empty, since disconnections are not modelled.
+  The router reads IDONTWANTs whatever the gossip threshold, since v1.1 counts only IHAVE and IWANT as gossip.
+  It never sends one, which v1.2 leaves optional.
 - A message goes to the mesh, then to the explicit peers.
   `receiveRpc_explicit` keeps the two lists from overlapping, and `receiveRpc_mesh_nodup` keeps a mesh from repeating a peer.
   The explicit peers come with the state, and `receiveRpc_forward_nodup` asks that they repeat no peer.
@@ -3932,7 +3964,7 @@ The client choices are arguments, so every theorem holds for each choice that me
 - The order of the peers by score, which v1.1 uses to keep the best peers of a pruned mesh.
 - The standing of each peer, as for a received RPC.
 - The values that v1.1 leaves open and the consensus layer does not fix.
-  They are `D_score`, `D_out`, the gossip factor and its rounding, flood publishing, the backoffs of a pruned mesh and of an unsubscribe, and the three spam limits of a received RPC.
+  They are `D_score`, `D_out`, the gossip factor and its rounding, flood publishing, the backoffs of a pruned mesh and of an unsubscribe, and the three spam limits and IDONTWANT cap of a received RPC.
 
 `ClientChoices.Valid` states the bounds of v1.1 on `D_out`: `D_out < D_low` and `2 · D_out ≤ D`.
 It adds a gossip factor in `[0, 1]` and positive backoffs, since a PRUNE with no backoff asks its receiver for the default.

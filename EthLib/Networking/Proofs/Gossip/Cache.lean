@@ -330,6 +330,21 @@ theorem contains_expire (cache : SeenCache) (now ttlMs : Nat) (id : MessageId) :
   | none => rfl
   | some t => by_cases h : now < t + ttlMs <;> simp [h, Option.filter_some]
 
+/-- Expiry keeps the time of an ID exactly while it is younger than the lifetime. -/
+theorem times_expire (cache : SeenCache) (now ttlMs : Nat) (id : MessageId) :
+    (cache.expire now ttlMs).times[id]? = (cache.times[id]?).filter (now < · + ttlMs) := by
+  unfold SeenCache.expire
+  rw [Std.ExtTreeMap.getElem?_filter']
+
+/-- Expiry keeps every ID held at a time younger than the lifetime. -/
+theorem holds_expire (cache : SeenCache) {id : MessageId} {t now ttlMs : Nat}
+    (h : cache.Holds id t) (ht : now < t + ttlMs) : (cache.expire now ttlMs).Holds id t := by
+  obtain ⟨u, hu, hle⟩ := h
+  refine ⟨u, ?_, hle⟩
+  rw [times_expire, hu]
+  simp only [Option.filter_some, decide_eq_true_eq]
+  simp only [show now < u + ttlMs by omega, ↓reduceIte]
+
 /-- Expiry removes an ID once the lifetime of its latest insertion has ended. -/
 theorem expire_times (cache : SeenCache) {t now ttlMs : Nat} (id : MessageId)
     (ht : cache.times[id]? = some t) (h : t + ttlMs ≤ now) :

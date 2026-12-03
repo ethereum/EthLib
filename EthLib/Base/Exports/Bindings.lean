@@ -436,7 +436,7 @@ def gossipChoicesRecord : PythonRecord := ⟨gossipTypesModule, "ClientChoicesVa
   [("d_score", "int"), ("d_out", "int"), ("gossip_factor", "tuple[int, int]"),
     ("gossip_round_up", "bool"), ("flood_publish", "bool"), ("prune_backoff_s", "int"),
     ("unsubscribe_backoff_s", "int"), ("max_i_have_messages", "int"), ("max_i_have_length", "int"),
-    ("gossip_retransmission", "int")],
+    ("gossip_retransmission", "int"), ("max_i_dont_want_messages", "int")],
   some `EthLib.Networking.Gossip.ClientChoices⟩
 
 /-- The Python type of the standing of a peer at the gossip exports. -/
@@ -538,9 +538,10 @@ def gossipSeenCacheRecord : PythonRecord := ⟨gossipTypesModule, "SeenCacheValu
 
 /-- The Python type of the counts of a router since its heartbeat at the gossip exports. -/
 def gossipCountsRecord : PythonRecord := ⟨gossipTypesModule, "GossipCountsValue",
-  "Per peer, the IHAVEs and the IDs asked since the heartbeat, and the answers per ID.",
+  "Per peer, the IHAVEs, asked IDs and IDONTWANTs since the heartbeat, and answers per ID.",
   [("ihaves", "list[tuple[bytes, int]]"), ("requested", "list[tuple[bytes, int]]"),
-    ("answered", "list[tuple[tuple[bytes, bytes], int]]")],
+    ("answered", "list[tuple[tuple[bytes, bytes], int]]"),
+    ("idontwants", "list[tuple[bytes, int]]")],
   some `EthLib.Networking.Gossip.GossipCounts⟩
 
 /-- The Python type of the state of a gossipsub router at the gossip exports. -/
@@ -550,7 +551,8 @@ def gossipRouterStateRecord : PythonRecord := ⟨gossipTypesModule, "RouterState
     ("mesh", "list[tuple[str, list[bytes]]]"), ("fanout", "list[tuple[str, list[bytes]]]"),
     ("last_publish", "list[tuple[str, int]]"), ("backoff", "list[tuple[tuple[str, bytes], int]]"),
     ("outbound", "list[bytes]"), ("explicit", "list[bytes]"), ("mcache", "MessageCacheValue"),
-    ("seen", "SeenCacheValue"), ("counts", "GossipCountsValue")],
+    ("seen", "SeenCacheValue"), ("counts", "GossipCountsValue"),
+    ("dont_send", "list[tuple[bytes, SeenCacheValue]]")],
   some `EthLib.Networking.Gossip.RouterState⟩
 
 /-- The Python type of what a router step sends and delivers at the gossip exports. -/

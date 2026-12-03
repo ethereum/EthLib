@@ -32,6 +32,7 @@ CHOICES = router.ClientChoices(
     max_ihave_messages=10,
     max_ihave_length=5000,
     gossip_retransmission=3,
+    max_idontwant_messages=2,
 )
 MESSAGE = rpc.Message(data=b"block", topic=TOPIC)
 
