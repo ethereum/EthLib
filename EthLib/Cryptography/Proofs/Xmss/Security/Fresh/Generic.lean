@@ -280,7 +280,8 @@ L6a (`cache_provenance`) is stated directly and will consume the revised V6. -/
 /-! ## A cost that grows by a fixed weight per counted query
 
 Copies `QueryBound/StepWeight.lean` in the VCVio worktree `xmss-fresh-vlemmas` (commit
-`e3d37337f`), not at the pin. L16's pathwise bound uses it with weight 2. -/
+`5c622c348`), not at the pin. L16's pathwise bound uses the invariant-carrying form with weight 2:
+its step bounds hold only from reveal-monotone states. -/
 
 /-- Placeholder for `OracleComp.IsQueryBoundP.cost_le_mul_of_mem_support_run_simulateQ`. -/
 theorem IsQueryBoundP.cost_le_mul_of_mem_support_run_simulateQ
@@ -290,6 +291,19 @@ theorem IsQueryBoundP.cost_le_mul_of_mem_support_run_simulateQ
     (hstep_p : ∀ t, p t → ∀ s, ∀ z ∈ support ((impl t).run s), f z.2 ≤ f s + w)
     (hstep_np : ∀ t, ¬ p t → ∀ s, ∀ z ∈ support ((impl t).run s), f z.2 ≤ f s)
     {oa : OracleComp spec α} {n : ℕ} (h : IsQueryBoundP oa p n) (s : σ) :
+    ∀ z ∈ support ((simulateQ impl oa).run s), f z.2 ≤ f s + w * n := by
+  sorry
+
+/-- Placeholder for `OracleComp.IsQueryBoundP.cost_le_mul_of_mem_support_run_simulateQ_of_inv`:
+the step bounds need only hold from states satisfying an invariant that every step keeps. -/
+theorem IsQueryBoundP.cost_le_mul_of_mem_support_run_simulateQ_of_inv
+    {ι ι' : Type} {spec : OracleSpec ι} {spec' : OracleSpec ι'} {σ α : Type}
+    {p : ι → Prop} [DecidablePred p]
+    {impl : QueryImpl spec (StateT σ (OracleComp spec'))} (I : σ → Prop) (f : σ → ℕ) (w : ℕ)
+    (preserves : ∀ t s, I s → ∀ z ∈ support ((impl t).run s), I z.2)
+    (hstep_p : ∀ t, p t → ∀ s, I s → ∀ z ∈ support ((impl t).run s), f z.2 ≤ f s + w)
+    (hstep_np : ∀ t, ¬ p t → ∀ s, I s → ∀ z ∈ support ((impl t).run s), f z.2 ≤ f s)
+    {oa : OracleComp spec α} {n : ℕ} (h : IsQueryBoundP oa p n) (s : σ) (hs : I s) :
     ∀ z ∈ support ((simulateQ impl oa).run s), f z.2 ≤ f s + w * n := by
   sorry
 

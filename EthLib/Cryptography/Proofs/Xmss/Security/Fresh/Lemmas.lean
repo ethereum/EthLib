@@ -194,15 +194,16 @@ theorem decodeDigest_injective {d d' : Digest} {x : Encoding}
     (h : TargetSum.decodeDigest d = some x) (h' : TargetSum.decodeDigest d' = some x) : d = d' := by
   sorry
 
-/-- The reveals, the selection, the top reveal and the log agree, as a signing step sets them. -/
+/-- The reveals, the selection, the top reveal and the log agree, as a signing step sets them.
+
+That a revealed top codeword is the table's own is `RevealMono`'s third clause. -/
 def RevealConsistent (g : Table) (s : RunState) : Prop :=
   (∀ e x, s.signedAt e = some x → ∃ m ρ D ρt xt,
       s.sel e = some ((m, ρ), D) ∧ TargetSum.decodeDigest D = some x ∧
       Id.run (topSigned (M := Id) g (topKeyOf e)) = some (ρt, xt) ∧
       s.topRevealed (topKeyOf e) = some xt ∧
       (⟨⟨e, m⟩, some (Id.run (buildSig (M := Id) g e ρ x ρt xt))⟩ :
-        (t : SigningSpec.Domain) × SigningSpec.Range t) ∈ s.log) ∧
-  ∀ b xt, s.topRevealed b = some xt → ∃ ρt, Id.run (topSigned (M := Id) g b) = some (ρt, xt)
+        (t : SigningSpec.Domain) × SigningSpec.Range t) ∈ s.log)
 
 /-- m1: every reachable `G2` state is reveal-consistent. -/
 theorem reveal_consistent (g : Table) :
@@ -437,9 +438,9 @@ theorem expect_VH_le (q' : Nat) (hcap : ∀ pk, IsQueryBoundP (advPrime A pk) Is
 
 /-- L16, pathwise: each hash query of `A'` pays at most 2 units.
 
-The proof needs an invariant-carrying variant of the weighted cap
-`IsQueryBoundP.cost_le_mul_of_mem_support_run_simulateQ`: from an unreachable state with a
-selection but no snapshot a query can cost 3. The invariant is `RevealMono`. -/
+The proof uses the invariant-carrying weighted cap
+`IsQueryBoundP.cost_le_mul_of_mem_support_run_simulateQ_of_inv` with the invariant `RevealMono`:
+from an unreachable state with a selection but no snapshot a query can cost 3. -/
 theorem probes_add_targetQueries_add_cells_le (q' : Nat)
     (hcap : ∀ pk, IsQueryBoundP (advPrime A pk) IsAdvHash q') :
     ∀ z ∈ support (G2 A),
