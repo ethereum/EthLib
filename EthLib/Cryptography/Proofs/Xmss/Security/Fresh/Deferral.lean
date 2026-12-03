@@ -445,13 +445,496 @@ theorem obsOf_table {α : Type} (gH : HidTable) (z : α × RunState) :
 
 /-! ## The flag of `G3` -/
 
+/-- V2's state in `G3`: the lazy cache of hidden values, the flag and the charge. -/
+abbrev AnnState := PlainHid.QueryCache × (Bool × ℝ≥0∞)
+
+/-- Some cached hidden value lies in its record. -/
+noncomputable def cachedHit (Y : HidDom → Finset Digest) (c : PlainHid.QueryCache) : Bool :=
+  @decide (∃ h v, c h = some v ∧ v ∈ Y h) (Classical.propDecidable _)
+
+/-- V2's state at fixed records `Y`: cached cells satisfy `E`, and the flag is `cachedHit`. -/
+def FlagInv (Y : HidDom → Finset Digest) (E : HidDom → Prop) (q : AnnState) : Prop :=
+  (∀ h, (q.1 h).isSome → E h) ∧ q.2.1 = cachedHit Y q.1
+
+/-- A query that keeps `FlagInv Y E`: a coin, or a hidden read of a cell in `E` annotated by
+its record. -/
+def Allowed (Y : HidDom → Finset Digest) (E : HidDom → Prop) :
+    (unifSpec + HidSpec).Domain → Prop
+  | .inl _ => True
+  | .inr y => y.2 = Y y.1 ∧ E y.1
+
+theorem cachedHit_cacheQuery (Y : HidDom → Finset Digest) (c : PlainHid.QueryCache) (h : HidDom)
+    (u : Digest) (hc : c h = none) :
+    cachedHit Y (c.cacheQuery h u) = (cachedHit Y c || decide (u ∈ Y h)) := by
+  unfold cachedHit
+  rw [Bool.eq_iff_iff]
+  simp only [decide_eq_true_eq, Bool.or_eq_true]
+  constructor
+  · rintro ⟨h', v, hv, hY⟩
+    by_cases e : h' = h
+    · subst e
+      rw [QueryCache.cacheQuery_self] at hv
+      cases hv
+      exact Or.inr hY
+    · rw [QueryCache.cacheQuery_of_ne _ _ e] at hv
+      exact Or.inl ⟨h', v, hv, hY⟩
+  · rintro (⟨h', v, hv, hY⟩ | hY)
+    · have e : h' ≠ h := by rintro rfl; rw [hc] at hv; cases hv
+      exact ⟨h', v, by rw [QueryCache.cacheQuery_of_ne _ _ e]; exact hv, hY⟩
+    · exact ⟨h, u, QueryCache.cacheQuery_self _ _ _, hY⟩
+
+/-- One step of V2's handler keeps `FlagInv` at an allowed query. -/
+theorem flagInv_annotated (Y : HidDom → Finset Digest) (E : HidDom → Prop) :
+    ∀ t, Allowed Y E t → ∀ q, FlagInv Y E q →
+      ∀ z ∈ support (((annotated fun _ : HidDom => Digest) t).run q), FlagInv Y E z.2 := by
+  intro t ht q hq z hz
+  rw [annotated, QueryImpl.mem_support_extendState_run_iff] at hz
+  obtain ⟨hz, hq'⟩ := hz
+  rcases t with n | ⟨h, Y'⟩
+  · change (z.1, z.2.1) ∈ support ((unifFwdImpl PlainHid n).run q.1) at hz
+    simp [unifFwdImpl] at hz
+    obtain ⟨z1, c, f, p⟩ := z
+    simp only at hz hq' ⊢
+    subst hz
+    simp only [annotatedUpdate] at hq'
+    rw [hq']
+    exact hq
+  · change (z.1, z.2.1) ∈ support ((PlainHid.randomOracle h).run q.1) at hz
+    rw [randomOracle.run_eq] at hz
+    obtain ⟨hY, hE⟩ := ht
+    simp only at hY hE
+    subst hY
+    obtain ⟨z1, c, f, p⟩ := z
+    obtain ⟨c0, f0, p0⟩ := q
+    obtain ⟨hq1, hq2⟩ := hq
+    simp only at hz hq' hq1 hq2 ⊢
+    cases hc : c0 h with
+    | some u =>
+      rw [hc] at hz
+      simp at hz
+      obtain ⟨rfl, rfl⟩ := hz
+      simp [annotatedUpdate, hc] at hq'
+      obtain ⟨rfl, -⟩ := hq'
+      exact ⟨hq1, hq2⟩
+    | none =>
+      rw [hc] at hz
+      simp at hz
+      obtain ⟨rfl, rfl⟩ := hz
+      simp [annotatedUpdate, hc] at hq'
+      obtain ⟨rfl, -⟩ := hq'
+      refine ⟨fun h' hh' => ?_, ?_⟩
+      · by_cases e : h' = h
+        · subst e; exact hE
+        · rw [QueryCache.cacheQuery_of_ne _ _ e] at hh'
+          exact hq1 h' hh'
+      · simp only
+        rw [cachedHit_cacheQuery _ _ _ _ hc, hq2]
+
+/-- `FlagInv` over a run whose queries are all allowed. -/
+theorem flagInv_run (Y : HidDom → Finset Digest) (E : HidDom → Prop) {α : Type}
+    {W : OracleComp (unifSpec + HidSpec) α} (hW : AllQueriesSatisfy W (Allowed Y E)) {q : AnnState}
+    (hq : FlagInv Y E q) {z : α × AnnState}
+    (hz : z ∈ support ((simulateQ (annotated fun _ : HidDom => Digest) W).run q)) :
+    FlagInv Y E z.2 :=
+  hW.holds_of_mem_support_run_simulateQ (FlagInv Y E) (flagInv_annotated Y E) hq hz
+
+theorem FlagInv.mono {Y : HidDom → Finset Digest} {E E' : HidDom → Prop} {q : AnnState}
+    (hq : FlagInv Y E q) (hE : ∀ h, E h → E' h) : FlagInv Y E' q :=
+  ⟨fun h hh => hE h (hq.1 h hh), hq.2⟩
+
+/-- Recording at a cell outside `E`, hence uncached, keeps the flag. -/
+theorem FlagInv.record {Y : HidDom → Finset Digest} {E : HidDom → Prop} {q : AnnState}
+    (hq : FlagInv Y E q) (h : HidDom) (v : Digest) (hh : ¬E h) :
+    FlagInv (Function.update Y h (insert v (Y h))) E q := by
+  refine ⟨hq.1, hq.2.trans ?_⟩
+  have hc : q.1 h = none := by
+    cases hc : q.1 h with
+    | none => rfl
+    | some w => exact (hh (hq.1 h (by simp [hc]))).elim
+  unfold cachedHit
+  refine decide_eq_decide.mpr ⟨fun ⟨h', w, hw, hY⟩ => ⟨h', w, hw, ?_⟩, fun ⟨h', w, hw, hY⟩ => ⟨h', w, hw, ?_⟩⟩
+  · by_cases e : h' = h
+    · subst e; simp [hY]
+    · simpa [Function.update_of_ne e] using hY
+  · by_cases e : h' = h
+    · subst e; rw [hc] at hw; cases hw
+    · simpa [Function.update_of_ne e] using hY
+
+/-- Allowed queries of the oracle form, before the remaining cells are fixed. -/
+def AllowedQ (Y : HidDom → Finset Digest) (E : HidDom → Prop) : QSpec.Domain → Prop
+  | .inl _ => True
+  | .inr (.inl y) => y.2 = Y y.1 ∧ E y.1
+  | .inr (.inr _) => True
+
+theorem AllQueriesSatisfy.restFix {α : Type} (gR : RestTable) {Y : HidDom → Finset Digest}
+    {E : HidDom → Prop} {Z : OracleComp QSpec α} (hZ : AllQueriesSatisfy Z (AllowedQ Y E)) :
+    AllQueriesSatisfy (simulateQ (restFix gR) Z) (Allowed Y E) :=
+  hZ.simulateQ fun t ht => by
+    rcases t with n | y | r
+    · exact (allQueriesSatisfy_query_iff (spec := unifSpec + HidSpec) (.inl n) _).2 trivial
+    · exact (allQueriesSatisfy_query_iff (spec := unifSpec + HidSpec) (.inr y) _).2 ht
+    · exact allQueriesSatisfy_pure _ _
+
+/-- Hidden reads annotated by the records `Y`. -/
+noncomputable def annotY (Y : HidDom → Finset Digest) :
+    QueryImpl (HidDom →ₒ Digest) (OracleComp (unifSpec + HidSpec)) :=
+  fun h => liftM ((unifSpec + HidSpec).query (.inr ⟨h, Y h⟩))
+
+/-- Fixing the remaining cells of a program on table reads is reading them from `gR`, then
+annotating the hidden reads. -/
+theorem restFix_qread {α : Type} (gR : RestTable) (s : RunState) (K : OracleComp TabSpec α) :
+    simulateQ (restFix gR) (simulateQ (qread s) K) =
+      simulateQ (annotY s.recorded) (simulateQ (restRead gR) K) := by
+  rw [← QueryImpl.simulateQ_compose, ← QueryImpl.simulateQ_compose]
+  congr 1
+  funext d
+  rcases d with h | r
+  · simp [QueryImpl.apply_compose, qread, restRead, restFix, annotY]
+  · simp [QueryImpl.apply_compose, qread, restRead, restFix]
+
+theorem AllQueriesSatisfy.annotY {α : Type} (Y : HidDom → Finset Digest) {E : HidDom → Prop}
+    {V : OracleComp (HidDom →ₒ Digest) α} (hV : AllQueriesSatisfy V E) :
+    AllQueriesSatisfy (simulateQ (annotY Y) V) (Allowed Y E) :=
+  hV.simulateQ fun h hh =>
+    (allQueriesSatisfy_query_iff (spec := unifSpec + HidSpec) (.inr ⟨h, Y h⟩) _).2 ⟨rfl, hh⟩
+
+theorem allQueriesSatisfy_sequenceFin {ι : Type} {spec : OracleSpec ι} {α : Type} {P : ι → Prop} :
+    ∀ {n : Nat} (f : Fin n → OracleComp spec α), (∀ i, AllQueriesSatisfy (f i) P) →
+      AllQueriesSatisfy (EthLib.Cryptography.HashSig.sequenceFin f) P
+  | 0, f, _ => allQueriesSatisfy_pure _ _
+  | n + 1, f, hf => by
+    unfold EthLib.Cryptography.HashSig.sequenceFin
+    exact allQueriesSatisfy_bind (hf 0) fun _ =>
+      allQueriesSatisfy_bind (allQueriesSatisfy_sequenceFin _ fun i => hf i.succ) fun _ =>
+        allQueriesSatisfy_pure _ _
+
+theorem allQueriesSatisfy_tabQuery (P : TabDom → Prop) (d : TabDom) (hd : P d) :
+    AllQueriesSatisfy (tabQuery d) P :=
+  (allQueriesSatisfy_query_iff (spec := TabSpec) d P).2 hd
+
+theorem allQueriesSatisfy_nodeValue (P : TabDom → Prop) (hP : ∀ r, P (.inr r)) (n : Nat)
+    (j : MerkleNode) : AllQueriesSatisfy (nodeValue tabQuery n j) P := by
+  rcases n with _ | n
+  · simp only [nodeValue, readCell, map_eq_bind_pure_comp]
+    exact allQueriesSatisfy_bind (allQueriesSatisfy_tabQuery P _ (hP _)) fun _ =>
+      allQueriesSatisfy_pure _ _
+  · simp only [nodeValue, readCell, map_eq_bind_pure_comp]
+    split
+    · exact allQueriesSatisfy_bind (allQueriesSatisfy_tabQuery P _ (hP _)) fun _ =>
+        allQueriesSatisfy_pure _ _
+    · exact allQueriesSatisfy_pure _ _
+
+theorem allQueriesSatisfy_topNodeValue (P : TabDom → Prop) (hP : ∀ r, P (.inr r)) (n : Nat)
+    (j : TopNode) : AllQueriesSatisfy (topNodeValue tabQuery n j) P := by
+  rcases n with _ | n
+  · simp only [topNodeValue, readCell, map_eq_bind_pure_comp]
+    exact allQueriesSatisfy_bind (allQueriesSatisfy_tabQuery P _ (hP _)) fun _ =>
+      allQueriesSatisfy_pure _ _
+  · simp only [topNodeValue, readCell, map_eq_bind_pure_comp]
+    split
+    · exact allQueriesSatisfy_bind (allQueriesSatisfy_tabQuery P _ (hP _)) fun _ =>
+        allQueriesSatisfy_pure _ _
+    · exact allQueriesSatisfy_pure _ _
+
+theorem allQueriesSatisfy_chainValue (P : TabDom → Prop) (hP : ∀ r, P (.inr r)) (c : ChainId)
+    (μ : Digit) (hμ : ∀ h : μ.val < chainLength - 1, P (.inl (c, ⟨μ.val, h⟩))) :
+    AllQueriesSatisfy (chainValue tabQuery c μ) P := by
+  unfold chainValue readHid
+  split
+  · exact allQueriesSatisfy_tabQuery P _ (hμ ‹_›)
+  · exact allQueriesSatisfy_tabQuery P _ (hP _)
+
+/-- The hidden cells a signature reads: chain `i` of leaf `a` at step `x i`, and of its top key
+at step `xt i`. -/
+def SigReads (a : LeafIndex) (x xt : Encoding) : TabDom → Prop
+  | .inl h => (∃ i, h.1 = .inl (a, i) ∧ h.2.val = (x i).val) ∨
+      (∃ i, h.1 = .inr (topKeyOf a, i) ∧ h.2.val = (xt i).val)
+  | .inr _ => True
+
+theorem allQueriesSatisfy_buildSig (a : LeafIndex) (ρ : Randomness) (x : Encoding)
+    (ρt : Randomness) (xt : Encoding) :
+    AllQueriesSatisfy (buildSig tabQuery a ρ x ρt xt) (SigReads a x xt) := by
+  have hR : ∀ r, SigReads a x xt (.inr r) := fun _ => trivial
+  unfold buildSig
+  refine allQueriesSatisfy_bind (allQueriesSatisfy_sequenceFin _ fun i =>
+    allQueriesSatisfy_chainValue _ hR _ _ fun _ => Or.inl ⟨i, rfl, rfl⟩) fun _ => ?_
+  refine allQueriesSatisfy_bind (allQueriesSatisfy_sequenceFin _ fun _ =>
+    allQueriesSatisfy_nodeValue _ hR _ _) fun _ => ?_
+  refine allQueriesSatisfy_bind (allQueriesSatisfy_sequenceFin _ fun i =>
+    allQueriesSatisfy_chainValue _ hR _ _ fun _ => Or.inr ⟨i, rfl, rfl⟩) fun _ => ?_
+  refine allQueriesSatisfy_bind (allQueriesSatisfy_sequenceFin _ fun _ =>
+    allQueriesSatisfy_topNodeValue _ hR _ _) fun _ => ?_
+  exact allQueriesSatisfy_pure _ _
+
+/-- Read at a state, a program's table reads are allowed if its hidden reads are in `E`. -/
+theorem AllQueriesSatisfy.qread {α : Type} (s : RunState) {E : HidDom → Prop} {P : TabDom → Prop}
+    (hPE : ∀ h, P (.inl h) → E h) {K : OracleComp TabSpec α} (hK : AllQueriesSatisfy K P) :
+    AllQueriesSatisfy (simulateQ (qread s) K) (AllowedQ s.recorded E) :=
+  hK.simulateQ fun d hd => by
+    rcases d with h | r
+    · exact (allQueriesSatisfy_query_iff (spec := QSpec) (.inr (.inl ⟨h, s.recorded h⟩)) _).2
+        ⟨rfl, hPE h hd⟩
+    · exact (allQueriesSatisfy_query_iff (spec := QSpec) (.inr (.inr r)) _).2 trivial
+
+theorem allQueriesSatisfy_sampleIn (P : QSpec.Domain → Prop) (hP : ∀ n, P (.inl n)) (α : Type)
+    [SampleableType α] : AllQueriesSatisfy (sampleIn α) P := by
+  unfold sampleIn liftComp
+  exact (allQueriesSatisfy_of_forall (fun _ => trivial) _).simulateQ fun n _ =>
+    (allQueriesSatisfy_query_iff (spec := QSpec) (.inl n) P).2 (hP n)
+
+theorem allQueriesSatisfy_scanTrials (P : QSpec.Domain → Prop) (hP : ∀ n, P (.inl n))
+    (Pp : PublicParameter) (a : LeafIndex) (m : Message) (base : Randomness) :
+    ∀ fuel t s, AllQueriesSatisfy ((scanTrials Pp a m base fuel t).run s) P
+  | 0, t, s => by simp [scanTrials]
+  | fuel + 1, t, s => by
+    simp only [scanTrials, StateT.run_bind]
+    refine allQueriesSatisfy_bind ?_ fun z => ?_
+    · unfold cacheOrFresh
+      rw [StateT.run_mk]
+      split
+      · exact allQueriesSatisfy_pure _ _
+      · exact allQueriesSatisfy_bind (allQueriesSatisfy_sampleIn P hP _) fun _ =>
+          allQueriesSatisfy_pure _ _
+    · split
+      · exact allQueriesSatisfy_pure _ _
+      · exact allQueriesSatisfy_scanTrials P hP Pp a m base fuel (t + 1) z.2
+
+theorem restFix_qread_inr (gR : RestTable) (s : RunState) (r : RestCell) :
+    simulateQ (restFix gR) (qread s (.inr r)) = pure (gR r) := by
+  rw [simulateQ_qread_inr]
+  rfl
+
+theorem mem_support_annotated_bind {α β : Type} (W : OracleComp (unifSpec + HidSpec) α)
+    (k : α → OracleComp (unifSpec + HidSpec) β) (q : AnnState) (z : β × AnnState) :
+    z ∈ support ((simulateQ (annotated fun _ : HidDom => Digest) (W >>= k)).run q) ↔
+      ∃ y ∈ support ((simulateQ (annotated fun _ : HidDom => Digest) W).run q),
+        z ∈ support ((simulateQ (annotated fun _ : HidDom => Digest) (k y.1)).run y.2) := by
+  rw [simulateQ_bind, StateT.run_bind, mem_support_bind_iff]
+
+theorem mem_support_annotated_pure {α : Type} (a : α) (q : AnnState) (z : α × AnnState) :
+    z ∈ support ((simulateQ (annotated fun _ : HidDom => Digest) (pure a)).run q) ↔ z = (a, q) := by
+  simp
+
+/-- The joint invariant of `G3`'s two states. -/
+def JInv (gR : RestTable) (s : RunState) (q : AnnState) : Prop :=
+  FlagInv s.recorded (fun h => s.hidden h = false) q ∧ RevealMono (joinTable (fun _ => 0) gR) s
+
+theorem hashStep_jinv (gR : RestTable) (x : HashInput) (s : RunState) (q : AnnState)
+    (hs : JInv gR s q) :
+    ∀ z ∈ support ((simulateQ (annotated fun _ : HidDom => Digest)
+      (simulateQ (restFix gR) ((hashStep false true x).run s))).run q),
+      FlagInv z.1.2.recorded (fun h => z.1.2.hidden h = false) z.2 := by
+  intro z hz
+  have coin : ∀ {Y E}, AllQueriesSatisfy (simulateQ (restFix gR) (sampleIn HashOutput))
+      (Allowed Y E) :=
+    AllQueriesSatisfy.restFix gR (allQueriesSatisfy_sampleIn (AllowedQ _ _) (fun _ => trivial) _)
+  simp only [hashStep, StateT.run_mk, simulateQ_bind] at hz
+  erw [restFix_qread_inr] at hz
+  simp only [simulateQ_pure, pure_bind] at hz
+  rcases hc : (s.cache x : Option HashOutput) with _ | u <;>
+    rcases hp : Option.filter (fun hv => s.hidden hv.1) (chainSlot (gR RestCell.parameter) x)
+      with _ | ⟨h, v⟩
+  all_goals simp only [hc, hp, Option.isSome_none, Option.isSome_some, Bool.and_false, Bool.and_true,
+    Bool.false_eq_true, ite_false, ite_true, Bool.or_false, simulateQ_bind, simulateQ_pure,
+    StateT.run_bind, StateT.run_pure, mem_support_bind_iff, mem_support_pure_iff] at hz
+  · -- Cold and not a probe: keygen's decision reads only exposed cells.
+    obtain ⟨y, hy, hz⟩ := hz
+    rw [restFix_qread] at hy
+    have hy' := flagInv_run s.recorded (fun h => s.hidden h = false)
+      (AllQueriesSatisfy.annotY s.recorded (keygenAnswer_hidReads_exposed gR s x hp)) hs.1 hy
+    rcases y with ⟨_ | u, q'⟩
+    · simp only [simulateQ_bind, simulateQ_pure, StateT.run_bind, StateT.run_pure,
+        mem_support_bind_iff, mem_support_pure_iff] at hz
+      obtain ⟨w, hw, rfl⟩ := hz
+      exact flagInv_run _ _ coin hy' hw
+    · simp only [simulateQ_pure, StateT.run_pure, mem_support_pure_iff] at hz
+      subst hz
+      exact hy'
+  · -- A cold probe: a coin, and the payload is recorded at a hidden, hence uncached, cell.
+    obtain ⟨w, hw, rfl⟩ := hz
+    have hh : s.hidden h = true := (Option.filter_eq_some_iff.mp hp).2
+    exact (flagInv_run _ _ coin hs.1 hw).record h v (by simp [hh])
+  · subst hz
+    exact hs.1
+  · subst hz
+    have hh : s.hidden h = true := (Option.filter_eq_some_iff.mp hp).2
+    exact hs.1.record h v (by simp [hh])
+
+theorem restFix_qread_topSigned (gR : RestTable) (s : RunState) (b : TopIndex) :
+    simulateQ (restFix gR) (simulateQ (qread s) (topSigned tabQuery b)) =
+      pure (Id.run (topSigned (M := Id) (joinTable (fun _ => 0) gR) b)) := by
+  rw [← QueryImpl.simulateQ_compose]
+  exact simulateQ_topSigned_of_rest _ _ (fun r => by
+    rw [QueryImpl.apply_compose]; exact restFix_qread_inr gR s r) b
+
+theorem signStep_flagInv (gR : RestTable) (req : SignRequest) (s : RunState) (q : AnnState)
+    (hs : JInv gR s q) :
+    ∀ z ∈ support ((simulateQ (annotated fun _ : HidDom => Digest)
+      (simulateQ (restFix gR) ((signStep req).run s))).run q),
+      FlagInv z.1.2.recorded (fun h => z.1.2.hidden h = false) z.2 := by
+  intro z hz
+  have coin : ∀ {Y E}, AllQueriesSatisfy (simulateQ (restFix gR) (sampleIn Randomness))
+      (Allowed Y E) :=
+    AllQueriesSatisfy.restFix gR (allQueriesSatisfy_sampleIn (AllowedQ _ _) (fun _ => trivial) _)
+  obtain ⟨-, hrec, -, -, hsig, -, htop, -⟩ := signStep_support (joinTable (fun _ => 0) gR)
+    (restFix gR) (fun _ => rfl) req s z.1 (mem_support_of_mem_support_simulateQ_run _ _ _ hz)
+  have h0 : FlagInv z.1.2.recorded (fun h => z.1.2.hidden h = false) q := by
+    rw [hrec]
+    refine hs.1.mono fun h hh => ?_
+    by_contra hc
+    have := hs.2.hidden_of_step (fun e he => (hsig e he).1) htop h (by simpa using hc)
+    simp [this] at hh
+  clear hrec hsig htop
+  simp only [signStep, StateT.run_mk] at hz
+  split at hz
+  · simp only [simulateQ_pure, StateT.run_pure, mem_support_pure_iff] at hz
+    subst hz
+    exact h0
+  simp only [simulateQ_bind] at hz
+  erw [restFix_qread_inr] at hz
+  simp only [simulateQ_pure, pure_bind, StateT.run_bind, mem_support_bind_iff,
+    restFix_qread_topSigned] at hz
+  obtain ⟨y1, hy1, ⟨⟨found, s2⟩, q2⟩, hy2, hz⟩ := hz
+  have hq1 := flagInv_run _ _ coin h0 hy1
+  have hq2 := flagInv_run _ _ (AllQueriesSatisfy.restFix gR
+    (allQueriesSatisfy_scanTrials (AllowedQ _ _) (fun _ => trivial) _ _ _ _ _ _ _)) hq1 hy2
+  rcases found with _ | ⟨ρ, D, x⟩ <;>
+    rcases hts : Id.run (topSigned (M := Id) (joinTable (fun _ => 0) gR) (topKeyOf req.leafIndex))
+      with _ | ⟨ρt, xt⟩
+  rotate_left 3
+  · simp only [hts, simulateQ_bind, simulateQ_pure, StateT.run_bind, StateT.run_pure,
+      mem_support_bind_iff, mem_support_pure_iff] at hz
+    obtain ⟨w, hw, rfl⟩ := hz
+    refine flagInv_run _ _ (AllQueriesSatisfy.restFix gR (AllQueriesSatisfy.qread _ ?_
+      (allQueriesSatisfy_buildSig req.leafIndex ρ x ρt xt))) hq2 hw
+    rintro ⟨c, μ⟩ (⟨i, hc, hμ⟩ | ⟨i, hc, hμ⟩) <;> simp only at hc hμ <;> subst hc <;>
+      simp [RunState.hidden, RunState.reveal, hμ]
+  all_goals
+    simp only [hts, simulateQ_pure, StateT.run_pure, mem_support_pure_iff] at hz
+    subst hz
+    exact hq2
+
+/-- `G3`'s two answer layers as one handler: fix the remaining cells, then V2. -/
+noncomputable abbrev g3Answer (gR : RestTable) : QueryImpl QSpec (StateT AnnState ProbComp) :=
+  (annotated fun _ : HidDom => Digest) ∘ₛ restFix gR
+
+/-- Every step of `G3`'s run keeps the joint invariant. -/
+theorem g3Step_jinv (gR : RestTable) :
+    ∀ t s q, JInv gR s q → ∀ z ∈ support ((simulateQ (g3Answer gR) ((implO false true t).run s)).run q),
+      JInv gR z.1.2 z.2 := by
+  intro t s q hs z hz
+  rw [QueryImpl.simulateQ_compose] at hz
+  refine ⟨?_, revealMono_step _ (restFix gR) (fun _ => rfl) false true t s hs.2 z.1
+    (mem_support_of_mem_support_simulateQ_run _ _ _ hz)⟩
+  rcases t with (n | x) | req
+  · have hz1 := support_simulateQ_subset _ _ (mem_support_of_mem_support_simulateQ_run _ _ _ hz)
+    simp [implO] at hz1
+    obtain ⟨_, hz1⟩ := hz1
+    have hW : AllQueriesSatisfy (simulateQ (restFix gR) ((implO false true (.inl (.inl n))).run s))
+        (Allowed s.recorded fun h => s.hidden h = false) := by
+      refine AllQueriesSatisfy.restFix gR ?_
+      simp only [implO, StateT.run_monadLift]
+      exact allQueriesSatisfy_bind
+        ((allQueriesSatisfy_query_iff (spec := QSpec) (.inl n) _).2 trivial) fun _ =>
+          allQueriesSatisfy_pure _ _
+    have := flagInv_run _ _ hW hs.1 hz
+    rw [← hz1]
+    exact this
+  · exact hashStep_jinv gR x s q hs z hz
+  · exact signStep_flagInv gR req s q hs z hz
+
+/-- A hidden read of V2: its answer is cached at its cell, and older entries stay. -/
+theorem annotated_read (y : (_ : HidDom) × Finset Digest) (q : AnnState) :
+    ∀ z ∈ support (((annotated fun _ : HidDom => Digest) (.inr y)).run q),
+      z.2.1 y.1 = some z.1 ∧ ∀ h v, q.1 h = some v → z.2.1 h = some v := by
+  intro z hz
+  rw [annotated, QueryImpl.mem_support_extendState_run_iff] at hz
+  obtain ⟨hz, -⟩ := hz
+  change (z.1, z.2.1) ∈ support ((PlainHid.randomOracle y.1).run q.1) at hz
+  rw [randomOracle.run_eq] at hz
+  obtain ⟨z1, c, fp⟩ := z
+  cases hc : q.1 y.1 with
+  | some u =>
+    rw [hc] at hz
+    simp at hz
+    obtain ⟨rfl, rfl⟩ := hz
+    exact ⟨hc, fun _ _ hv => hv⟩
+  | none =>
+    rw [hc] at hz
+    simp at hz
+    obtain ⟨rfl, rfl⟩ := hz
+    refine ⟨QueryCache.cacheQuery_self _ _ _, fun h v hv => ?_⟩
+    by_cases e : h = y.1
+    · subst e; rw [hc] at hv; cases hv
+    · rw [QueryCache.cacheQuery_of_ne _ _ e]; exact hv
+
+theorem g3Answer_read (gR : RestTable) (s : RunState) (h : HidDom) :
+    simulateQ (g3Answer gR) (qread s (.inl h)) =
+      (annotated fun _ : HidDom => Digest) (.inr ⟨h, s.recorded h⟩) := by
+  change simulateQ (g3Answer gR) (liftM (QSpec.query (.inr (.inl ⟨h, s.recorded h⟩)))) = _
+  rw [simulateQ_spec_query]
+  unfold g3Answer
+  rw [QueryImpl.apply_compose]
+  change simulateQ _ (liftM ((unifSpec + HidSpec).query (.inr ⟨h, s.recorded h⟩))) = _
+  rw [simulateQ_spec_query]
+
+/-- `finalize`'s reads: each value is cached at its cell, and the flag stays `cachedHit`. -/
+theorem finalize_reads (gR : RestTable) (s : RunState) :
+    ∀ (l : List HidDom) (q : AnnState), q.2.1 = cachedHit s.recorded q.1 →
+      ∀ w ∈ support ((simulateQ (g3Answer gR) (l.mapM fun h =>
+          (fun v => (h, v)) <$> (qread s (.inl h) : OracleComp QSpec Digest))).run q),
+        w.2.2.1 = cachedHit s.recorded w.2.1 ∧ w.1.map Prod.fst = l ∧
+          (∀ p ∈ w.1, w.2.1 p.1 = some p.2) ∧ ∀ h v, q.1 h = some v → w.2.1 h = some v
+  | [], q, hq, w, hw => by
+    simp only [List.mapM_nil, simulateQ_pure, StateT.run_pure, mem_support_pure_iff] at hw
+    subst hw
+    exact ⟨hq, rfl, by simp, fun _ _ hv => hv⟩
+  | h :: l, q, hq, w, hw => by
+    simp only [List.mapM_cons, simulateQ_bind, simulateQ_map] at hw
+    erw [g3Answer_read] at hw
+    simp only [simulateQ_pure, StateT.run_bind, StateT.run_map, StateT.run_pure, mem_support_bind_iff, support_map,
+      Set.mem_image, mem_support_pure_iff] at hw
+    obtain ⟨y, ⟨y', hy', rfl⟩, w', hw', rfl⟩ := hw
+    obtain ⟨hy1, hy2⟩ := annotated_read _ q y' hy'
+    have hf := flagInv_annotated s.recorded (fun _ => True) (.inr ⟨h, s.recorded h⟩) ⟨rfl, trivial⟩
+      q ⟨fun _ _ => trivial, hq⟩ y' hy'
+    obtain ⟨ih1, ih2, ih3, ih4⟩ := finalize_reads gR s l y'.2 hf.2 w' hw'
+    refine ⟨ih1, by simp [ih2], ?_, fun h' v hv => ih4 h' v (hy2 h' v hv)⟩
+    simp only [List.mem_cons, forall_eq_or_imp]
+    exact ⟨ih4 _ _ hy1, ih3⟩
+
+theorem JInv.init (gR : RestTable) : JInv gR RunState.init (∅, (false, 0)) :=
+  ⟨⟨fun h hh => by simp [QueryCache.empty_apply] at hh, by simp [cachedHit, QueryCache.empty_apply]⟩,
+    RevealMono.init _⟩
+
+
 /-- L5 step 4b-(b): at the end of `G3`, V2's flag is a recorded payload that hits.
 
 This is the frozen-`Y` invariant: a hidden cell is read only once exposed, and `Y_h` grows only
 while `h` is hidden. -/
 theorem G3_flag_eq (A : Adversary) (gR : RestTable) :
     ∀ w ∈ support (G3 A gR), w.2.2.1 = (obsOf w.1).2.1 := by
-  sorry
+  intro w hw
+  rw [G3, ← QueryImpl.simulateQ_compose, simulateQ_bind, StateT.run_bind,
+    mem_support_bind_iff] at hw
+  obtain ⟨y, hy, hw⟩ := hw
+  have hJ := simulateQ_run_simulateQ_run_preservesInv (g3Answer gR) (implO false true) (JInv gR)
+    (g3Step_jinv gR) _ RunState.init (∅, (false, 0)) (JInv.init gR) hy
+  simp only [finalize, simulateQ_bind, simulateQ_pure, StateT.run_bind, StateT.run_pure,
+    mem_support_bind_iff, mem_support_pure_iff] at hw
+  obtain ⟨v, hv, rfl⟩ := hw
+  obtain ⟨h1, h2, h3, -⟩ := finalize_reads gR y.1.2 allHid y.2 hJ.1.2 v hv
+  simp only [obsOf]
+  rw [h1]
+  unfold cachedHit
+  refine decide_eq_decide.mpr ⟨fun ⟨h, u, hc, hY⟩ => ?_, fun ⟨p, hp, hY⟩ => ⟨p.1, p.2, h3 p hp, hY⟩⟩
+  have hh : h ∈ v.1.map Prod.fst := by
+    rw [h2]
+    simp only [allHid, Finset.mem_toList, Finset.mem_univ]
+  obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hh
+  have := (h3 p hp).symm.trans hc
+  cases this
+  exact ⟨p, hp, hY⟩
 
 /-! ## L5 -/
 
