@@ -3,6 +3,7 @@ module
 public import EthLib.Base.Proofs.MapM
 public import EthLib.Consensus.DataAvailability.CustodyColumns
 import EthLib.Base.Proofs.CodeInjective
+import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: custody groups and their columns
@@ -437,14 +438,9 @@ theorem getCustodyColumns_length {preset : Preset} {nodeId : NodeID} {count : UI
     columns.length =
       count.toNat * (preset.NUMBER_OF_COLUMNS / config.NUMBER_OF_CUSTODY_GROUPS).toNat := by
   obtain ⟨groups, chosen⟩ := getCustodyColumns_groups computed
-  rw [getCustodyColumns_eq computed chosen, ← (getCustodyGroups_ok chosen).1]
-  clear computed chosen
-  induction groups with
-  | nil => simp
-  | cons group rest ih =>
-    simp only [List.map_cons, List.flatten_cons, List.length_append, List.length_map,
-      List.length_range, ih, List.length_cons]
-    rw [Nat.add_mul, Nat.one_mul, Nat.add_comm]
+  rw [getCustodyColumns_eq computed chosen, ← (getCustodyGroups_ok chosen).1, ← List.flatMap_def,
+    Base.length_flatMap_eq_mul (k := (preset.NUMBER_OF_COLUMNS /
+      config.NUMBER_OF_CUSTODY_GROUPS).toNat) fun _ _ => by simp, Nat.mul_comm]
 
 /-- Let `N` be the number of groups, and `k = floor(NUMBER_OF_COLUMNS / N)`.
 

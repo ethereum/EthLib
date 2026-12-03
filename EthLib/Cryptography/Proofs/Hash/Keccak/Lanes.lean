@@ -6,6 +6,7 @@ public import EthLib.Base.Proofs.Bytes
 public import EthLib.Base.Proofs.ByteOrder
 public import Mathlib.Data.FinEnum
 import Mathlib.Tactic
+import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: strings of lanes as bytes
@@ -94,10 +95,8 @@ def lanesBytes (lanes : Array UInt64) : List UInt8 :=
 
 /-- A list of lanes has 8 bytes a lane. -/
 private theorem length_flatMap_bytesOfLane (l : List UInt64) :
-    (l.flatMap bytesOfLane).length = 8 * l.length := by
-  induction l with
-  | nil => simp
-  | cons x l ih => simp [ih]; omega
+    (l.flatMap bytesOfLane).length = 8 * l.length :=
+  EthLib.Base.length_flatMap_eq_mul fun x _ => length_bytesOfLane x
 
 /-- A string of lanes has 8 bytes a lane. -/
 @[simp] theorem length_lanesBytes (a : Array UInt64) : (lanesBytes a).length = 8 * a.size := by
@@ -112,20 +111,12 @@ private theorem getD_bytesOfLane_zero (k : Nat) : (bytesOfLane 0).getD k 0 = 0 :
 /-- Byte `8 j + k` of a string of lanes is byte `k` of lane `j`, and zero past the end. -/
 theorem getD_flatMap_bytesOfLane (l : List UInt64) (j k : Nat) (hk : k < 8) :
     (l.flatMap bytesOfLane).getD (8 * j + k) 0 = (bytesOfLane (l.getD j 0)).getD k 0 := by
-  induction l generalizing j with
-  | nil => simpa using (getD_bytesOfLane_zero k).symm
-  | cons x l ih =>
-    cases j with
-    | zero =>
-      simp only [List.flatMap_cons, Nat.mul_zero, Nat.zero_add, List.getD_cons_zero]
-      simp only [List.getD_eq_getElem?_getD]
-      rw [List.getElem?_append_left (by simp [hk])]
-    | succ j =>
-      simp only [List.flatMap_cons, List.getD_cons_succ]
-      rw [show 8 * (j + 1) + k = (bytesOfLane x).length + (8 * j + k) by simp; omega]
-      simp only [List.getD_eq_getElem?_getD] at ih ⊢
-      rw [List.getElem?_append_right (by simp)]
-      simpa using ih j
+  rw [List.getD_eq_getElem?_getD,
+    EthLib.Base.getElem?_flatMap_mul_add hk fun x _ => length_bytesOfLane x]
+  -- Past the end of the lanes, both sides read zero.
+  cases lane : l[j]? with
+  | none => simpa [List.getD_eq_getElem?_getD, lane] using (getD_bytesOfLane_zero k).symm
+  | some x => simp [List.getD_eq_getElem?_getD, lane]
 
 /-- Bit `t` of byte `i` of a string of lanes is bit `8 (i mod 8) + t` of lane `i / 8`. -/
 theorem testBit_getD_flatMap_bytesOfLane (l : List UInt64) (i t : Nat) (ht : t < 8) :

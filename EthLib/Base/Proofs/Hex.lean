@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.Hex
+import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: hex decoding reads back hex encoding
@@ -32,13 +33,8 @@ theorem toList_hexString (bytes : List UInt8) :
 
 /-- The hex digits of a list of bytes number two per byte. -/
 theorem length_flatMap_byteHexDigits (bytes : List UInt8) :
-    (bytes.flatMap byteHexDigits).length = 2 * bytes.length := by
-  induction bytes with
-  | nil => rfl
-  | cons byte rest ih =>
-    simp only [List.flatMap_cons, List.length_append, ih, byteHexDigits, List.length_cons,
-      List.length_nil]
-    omega
+    (bytes.flatMap byteHexDigits).length = 2 * bytes.length :=
+  length_flatMap_eq_mul (f := byteHexDigits) fun _ _ => rfl
 
 /-- Each lowercase digit decodes to its value. -/
 theorem hexValue?_hexDigitChar (n : Fin 16) : hexValue? (hexDigitChar n) = some n.val.toUInt8 := by

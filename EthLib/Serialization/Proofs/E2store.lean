@@ -531,8 +531,8 @@ theorem readIndex_eq_ok_iff {data : ByteArray} {index : Index} :
     have hsize : data.size = 16 + 8 * index.offsets.length := by
       have := congrArg List.length hbytes
       simp only [Array.length_toList, List.length_append, Vector.length_toList,
-        List.length_flatMap] at this
-      simp [List.map_const'] at this
+        Base.length_flatMap_eq_mul fun _ _ => Vector.length_toList] at this
+      change data.data.size = _
       omega
     have hread := toList_of_size hsize
     rw [hbytes] at hread

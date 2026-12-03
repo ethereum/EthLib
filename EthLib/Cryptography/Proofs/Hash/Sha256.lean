@@ -3,6 +3,7 @@ module
 public import EthLib.Base.Bytes
 public import EthLib.Cryptography.Hash.Sha256
 public import EthLib.Cryptography.Proofs.Hash.PrimeRoots
+import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: SHA-256
@@ -544,30 +545,20 @@ theorem messageBits_eq (b : ByteArray) : messageBits b = b.data.toList.flatMap b
   rw [messageBits, toList_eq]
 
 /-- Each byte contributes eight bits. -/
-theorem flatMap_byteBits_length (l : List UInt8) : (l.flatMap byteBits).length = 8 * l.length := by
-  induction l with
-  | nil => simp
-  | cons x l ih => simp [List.flatMap_cons, ih]; omega
+theorem flatMap_byteBits_length (l : List UInt8) : (l.flatMap byteBits).length = 8 * l.length :=
+  EthLib.Base.length_flatMap_eq_mul fun b _ => byteBits_length b
 
 /-- Bit `j` of a list of bytes is a bit of byte `j / 8`. -/
 theorem flatMap_byteBits_getElem (l : List UInt8) (j : Nat) (h : j < (l.flatMap byteBits).length) :
     (l.flatMap byteBits)[j] =
       (l[j / 8]'(by rw [flatMap_byteBits_length] at h; omega)).toNat.testBit (7 - j % 8) := by
-  induction l generalizing j with
-  | nil => simp at h
-  | cons x l ih =>
-    rw [flatMap_byteBits_length] at h
-    simp only [List.flatMap_cons]
-    by_cases small : j < 8
-    · have quotient : j / 8 = 0 := Nat.div_eq_of_lt small
-      have remainder : j % 8 = j := Nat.mod_eq_of_lt small
-      rw [List.getElem_append_left (by simpa using small), byteBits_getElem]
-      simp [quotient, remainder]
-    · rw [List.getElem_append_right (by simpa using small)]
-      rw [ih]
-      have quotient : (j - 8) / 8 + 1 = j / 8 := by omega
-      have remainder : (j - 8) % 8 = j % 8 := by omega
-      simp [remainder, ← quotient]
+  have bit : j % 8 < 8 := Nat.mod_lt j (by decide)
+  have read := EthLib.Base.getElem?_flatMap_mul_add bit (xs := l) (fun b _ => byteBits_length b)
+    (j / 8)
+  rw [Nat.div_add_mod, List.getElem?_eq_getElem h, List.getElem?_eq_getElem
+    (by rw [flatMap_byteBits_length] at h; omega), Option.bind_some,
+    List.getElem?_eq_getElem (by rw [byteBits_length]; exact bit), Option.some.injEq] at read
+  rw [read, byteBits_getElem]
 
 /-- The bits of two byte strings put end to end are their bits put end to end. -/
 theorem messageBits_append (a b : ByteArray) :

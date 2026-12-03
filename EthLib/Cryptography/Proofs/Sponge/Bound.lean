@@ -4,6 +4,7 @@ public import EthLib.Cryptography.Proofs.BadOnBudget
 public import EthLib.Cryptography.Proofs.Sponge.Commute
 public import EthLib.Cryptography.Proofs.Sponge.Fresh
 public import EthLib.Cryptography.Proofs.Sponge.Proj
+import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: a collision in the visible game is unlikely
@@ -370,12 +371,8 @@ end Visible
 /-- The visible capacities: two per pair and that of the initial state. -/
 theorem length_knownC (iv : SpongeState Dg E C) (σ : SimState Dg E C) :
     (knownC iv σ).length = 2 * σ.edges.length + 1 := by
-  simp only [knownC, List.length_cons, List.length_flatMap, List.length_nil]
-  induction σ.edges with
-  | nil => simp
-  | cons e l ih =>
-    simp only [List.map_cons, List.sum_cons, List.length_cons] at ih ⊢
-    omega
+  rw [knownC, List.length_cons]
+  exact congrArg (· + 1) (EthLib.Base.length_flatMap_eq_mul fun _ _ => rfl)
 
 /-! ## The hidden paths -/
 

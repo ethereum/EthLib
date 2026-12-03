@@ -11,6 +11,8 @@ Facts about lists that Lean core does not prove and that several layers use.
 
 They cover duplicates, sums and their bounds, the front of a list, searches in arrays and maxima.
 
+They also read a list joined from pieces of one length.
+
 They also split a list at the first element that fails a test, and join the two parts back.
 
 They also invert the readers of a prefix and of a suffix.
@@ -246,6 +248,33 @@ theorem sum_map_le {α : Type} {f : α → Nat} {high : Nat} :
     have := sum_map_le (xs := xs) fun y hy => h y (List.mem_cons_of_mem x hy)
     simp only [List.length_cons, List.map_cons, List.sum_cons, Nat.succ_mul]
     omega
+
+/-- One piece of `k` items for each item of a list, joined, has `k` times as many items. -/
+theorem length_flatMap_eq_mul {α β : Type} {f : α → List β} {k : Nat} :
+    ∀ {xs : List α}, (∀ a ∈ xs, (f a).length = k) → (xs.flatMap f).length = k * xs.length
+  | [], _ => rfl
+  | x :: xs, each => by
+    rw [List.flatMap_cons, List.length_append, each x List.mem_cons_self,
+      length_flatMap_eq_mul fun a member => each a (List.mem_cons_of_mem x member),
+      List.length_cons, Nat.mul_succ, Nat.add_comm]
+
+/-- For `j < k`, item `k * i + j` of pieces of `k` items each, joined, is item `j` of piece `i`.
+
+Past the last piece, both reads are absent. -/
+theorem getElem?_flatMap_mul_add {α β : Type} {f : α → List β} {k j : Nat} (inside : j < k) :
+    ∀ {xs : List α}, (∀ a ∈ xs, (f a).length = k) →
+      ∀ i, (xs.flatMap f)[k * i + j]? = xs[i]?.bind fun a => (f a)[j]?
+  | [], _, _ => by simp
+  | x :: xs, each, 0 => by
+    rw [List.flatMap_cons, Nat.mul_zero, Nat.zero_add,
+      List.getElem?_append_left (by rw [each x List.mem_cons_self]; exact inside)]
+    rfl
+  | x :: xs, each, i + 1 => by
+    rw [List.flatMap_cons, show k * (i + 1) + j = (f x).length + (k * i + j) by
+        rw [each x List.mem_cons_self, Nat.mul_succ]; omega,
+      List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left,
+      getElem?_flatMap_mul_add inside (fun a member => each a (List.mem_cons_of_mem x member)) i]
+    rfl
 
 /-- Bounds on each term of a sum bound it by the sum of those bounds. -/
 theorem sum_map_le_sum_map {α : Type} {f g : α → Nat} :

@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Base.length_flatMap_eq_mul` and `Base.getElem?_flatMap_mul_add` (`Base/Proofs/List.lean`) read a list joined from one piece of `k` items for each item of a list.
+  The first states that the joined list has `k` times as many items as the list.
+  The second states that item `k * i + j`, for `j < k`, is item `j` of piece `i`.
+  The length lemma replaces the inductions of `ByteOrder.length_flatMap_toBE`, `length_flatMap_byteHexDigits`, `byteListBits_length`, `size_spongeBlocksBytes`, `flatMap_byteBits_length`, `flatMap_bytesLE_length'`, `length_bytesToNibbleList`, `getCustodyColumns_length` and `length_knownC`.
+  It also proves private length lemmas in the Keccak exports, Keccak lanes, two pairing precompile and SSZ multiproof size proofs.
+  It proves local facts in the CRC and SSZ multiproof proofs and in `readIndex_eq_ok_iff` too.
+  The index lemma replaces those of `getD_flatMap_bytesOfLane`, `byteListBits_get` and `flatMap_byteBits_getElem`, and of private index lemmas in the Keccak exports and JSON-RPC proofs.
+  No statement changes.
+
 - In Lean, `EthLib.Consensus.Checkpoint.toNat_epoch_ite` (`Consensus/Proofs/ForkChoice/Handlers.lean`) states that a checkpoint update keeps the larger of the two epochs, as a natural number.
   The update takes the new checkpoint only at a greater epoch.
 

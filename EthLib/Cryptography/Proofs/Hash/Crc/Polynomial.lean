@@ -4,6 +4,7 @@ public import EthLib.Cryptography.Proofs.Hash.Crc.Basic
 public import Mathlib.Algebra.Polynomial.Div
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.Tactic.LinearCombination
+import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: a 32-bit CRC is a remainder in GF(2)[X]
@@ -168,13 +169,8 @@ The term `x^n L(x)` comes from the register's start at `0xffffffff`.
 theorem toPoly_remainder (data : ByteArray) :
     toPoly (remainder g data) = (X ^ 32 * message data + X ^ (8 * data.size) * L) %ₘ G g := by
   -- Each byte enters as its eight bits.
-  have hbits (l : List UInt8) : (l.flatMap byteBits).length = 8 * l.length := by
-    induction l with
-    | nil => rfl
-    | cons b l ih =>
-      rw [List.flatMap_cons, List.length_append, ih, List.length_cons]
-      simp only [byteBits, List.length_map, List.length_range]
-      omega
+  have hbits (l : List UInt8) : (l.flatMap byteBits).length = 8 * l.length :=
+    EthLib.Base.length_flatMap_eq_mul fun _ _ => by simp [byteBits]
   have hlen : (data.data.toList.flatMap byteBits).length = 8 * data.size := by
     rw [hbits, Array.length_toList, ByteArray.size_data]
   rw [remainder, foldl_shiftByte, toPoly_foldl_shift, hlen, message, L]
