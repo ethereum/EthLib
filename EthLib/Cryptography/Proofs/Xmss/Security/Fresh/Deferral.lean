@@ -87,25 +87,22 @@ noncomputable def recProj (g : Table) (s : RunState) : RunState :=
 /-- The table's answers to the free table queries. -/
 noncomputable def tabAnswer (g : Table) : QueryImpl TabSpec ProbComp := fun d => pure (g d)
 
-theorem simulateQ_tableAnswer_qread_inr (g : Table) (s : RunState) (r : RestCell) :
-    simulateQ (tableAnswer g) (qread s (.inr r)) = pure (g (.inr r)) := by
-  change simulateQ (tableAnswer g) (liftM (QSpec.query (.inr (.inr r)))) = _
-  rw [simulateQ_spec_query]
-  rfl
-
-theorem simulateQ_tableAnswer_qread' (g : Table) (s : RunState) (d : TabDom) :
+/-- At a fixed table a read is the table's cell, whatever its annotation. -/
+theorem simulateQ_tableAnswer_qread (g : Table) (s : RunState) (d : TabDom) :
     simulateQ (tableAnswer g) (qread s d) = pure (g d) := by
   rcases d with h | r
   · change simulateQ (tableAnswer g) (liftM (QSpec.query (.inr (.inl ⟨h, s.recorded h⟩)))) = _
     rw [simulateQ_spec_query]
     rfl
-  · exact simulateQ_tableAnswer_qread_inr g s r
+  · change simulateQ (tableAnswer g) (liftM (QSpec.query (.inr (.inr r)))) = _
+    rw [simulateQ_spec_query]
+    rfl
 
 /-- At a fixed table the annotations of a step's reads do not matter. -/
 theorem simulateQ_tableAnswer_qread_prog {α : Type} (g : Table) (s : RunState)
     (X : OracleComp TabSpec α) :
     simulateQ (tableAnswer g) (simulateQ (qread s) X) = simulateQ (tabAnswer g) X :=
-  QueryImpl.simulateQ_simulateQ_eq_of_apply (fun d => simulateQ_tableAnswer_qread' g s d) X
+  QueryImpl.simulateQ_simulateQ_eq_of_apply (fun d => simulateQ_tableAnswer_qread g s d) X
 
 theorem simulateQ_tableAnswer_sampleIn (g : Table) (α : Type) [SampleableType α] :
     simulateQ (tableAnswer g) (sampleIn α) = $ᵗ α := by
@@ -160,7 +157,7 @@ theorem recordStep_inv (g : Table) :
     exact hs
   · -- A hash query.
     simp only [implO, hashStep, StateT.run, StateT.mk, simulateQ_bind] at hy
-    erw [simulateQ_tableAnswer_qread_inr, pure_bind] at hy
+    erw [simulateQ_tableAnswer_qread, pure_bind] at hy
     rcases hc : s.cache x with _ | u <;>
       rcases hp : Option.filter (fun hv => s.hidden hv.1)
         (chainSlot (g (Sum.inr RestCell.parameter)) x) with _ | ⟨h, v⟩
@@ -256,37 +253,6 @@ theorem recordedHit_insert_of_mem (gH : HidTable) (Y : HidDom → Finset Digest)
     recordedHit gH (Function.update Y h (insert v (Y h))) = recordedHit gH Y := by
   rw [Finset.insert_eq_of_mem hv, Function.update_eq_self]
 
-/-- The scan touches only `c_A`, so it commutes with `recProj`. -/
-theorem scanTrials_recProj (g : Table) (P : PublicParameter) (a : LeafIndex) (m : Message)
-    (base : Randomness) : ∀ fuel t s,
-      (scanTrials P a m base fuel t).run (recProj g s) =
-        Prod.map id (recProj g) <$> (scanTrials P a m base fuel t).run s
-  | 0, t, s => by simp [scanTrials]
-  | fuel + 1, t, s => by
-    simp only [scanTrials, StateT.run_bind, map_bind]
-    set x0 := encodingInput P a (m, base + BitVec.ofNat randomnessBits t)
-    have hco : (cacheOrFresh x0).run (recProj g s) = Prod.map id (recProj g) <$> (cacheOrFresh x0).run s := by
-      change (match (recProj g s).cache x0 with
-        | some u => pure (u, recProj g s)
-        | none => do
-          let u ← sampleIn HashOutput
-          pure (u, { recProj g s with cache := (recProj g s).cache.cacheQuery x0 u })) =
-        Prod.map id (recProj g) <$> (match s.cache x0 with
-        | some u => pure (u, s)
-        | none => do
-          let u ← sampleIn HashOutput
-          pure (u, { s with cache := s.cache.cacheQuery x0 u }))
-      cases hc : s.cache x0 with
-      | some u => simp [recProj, hc]
-      | none => simp [recProj, hc]
-    rw [hco, bind_map_left]
-    refine bind_congr fun z => ?_
-    obtain ⟨u, s'⟩ := z
-    simp only [Prod.map, id]
-    cases hd : TargetSum.decodeDigest (truncateHash u) with
-    | some x => simp
-    | none => exact scanTrials_recProj g P a m base fuel (t + 1) s'
-
 /-- The scan reads and writes neither the flag nor the records. -/
 theorem scanTrials_frame (P : PublicParameter) (a : LeafIndex) (m : Message) (base : Randomness) :
     ∀ fuel t c l sn se sa tr bd pr rc bd' rc',
@@ -339,7 +305,7 @@ theorem signStep_recProj (g : Table) (req : SignRequest) (s : RunState) :
   · simp only [h', hsa, ite_true, simulateQ_pure, map_pure]
     rfl
   · simp only [h', hsa, Bool.false_eq_true, ite_false, simulateQ_bind, map_bind]
-    erw [simulateQ_tableAnswer_qread_inr]
+    erw [simulateQ_tableAnswer_qread]
     simp only [pure_bind]
     refine bind_congr fun base => ?_
     simp only [recProj]
@@ -361,7 +327,7 @@ theorem hashStep_recProj (g : Table) (x : HashInput) (s : RunState) (hs : RecInv
   have hh : (recProj g s).hidden = s.hidden := rfl
   have hc' : (recProj g s).cache = s.cache := rfl
   simp only [hashStep, StateT.run, StateT.mk, simulateQ_bind, hh, hc']
-  erw [simulateQ_tableAnswer_qread_inr]
+  erw [simulateQ_tableAnswer_qread]
   simp only [pure_bind]
   rcases hc : s.cache x with _ | u <;>
     rcases hp : Option.filter (fun hv => s.hidden hv.1)
@@ -372,7 +338,7 @@ theorem hashStep_recProj (g : Table) (x : HashInput) (s : RunState) (hs : RecInv
     cases o <;> simp [recProj, simulateQ_tableAnswer_sampleIn]
   · -- A cold probe: recording its payload is testing it against the hidden value.
     simp [hp, simulateQ_tableAnswer_sampleIn]
-    erw [simulateQ_tableAnswer_qread']
+    erw [simulateQ_tableAnswer_qread]
     simp only [pure_bind]
     congr 1
     funext a
@@ -410,12 +376,6 @@ theorem record_lockstep {α : Type} (g : Table) (oa : OracleComp (OracleWorld + 
 
 /-! ## `finalize` at a fixed table -/
 
-theorem simulateQ_tableAnswer_qread (g : Table) (s : RunState) (h : HidDom) :
-    simulateQ (tableAnswer g) (qread s (.inl h)) = pure (g.hid h) := by
-  change simulateQ (tableAnswer g) (liftM (QSpec.query (.inr (.inl ⟨h, s.recorded h⟩)))) = _
-  rw [simulateQ_spec_query]
-  rfl
-
 theorem simulateQ_tableAnswer_mapM (g : Table) (s : RunState) (l : List HidDom) :
     simulateQ (tableAnswer g) (l.mapM fun h =>
         (fun v => (h, v)) <$> (qread s (.inl h) : OracleComp QSpec Digest)) =
@@ -426,7 +386,7 @@ theorem simulateQ_tableAnswer_mapM (g : Table) (s : RunState) (l : List HidDom) 
     simp only [List.mapM_cons, simulateQ_bind, simulateQ_map, ih, List.map_cons, pure_bind,
       simulateQ_pure]
     rw [simulateQ_tableAnswer_qread]
-    simp
+    simp [Table.hid]
 
 theorem simulateQ_tableAnswer_finalize {α : Type} (g : Table) (z : α × RunState) :
     simulateQ (tableAnswer g) (finalize z) = pure (z, allHid.map fun h => (h, g.hid h)) := by
