@@ -7,9 +7,11 @@ public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Signer
 /-!
 # Fresh leanXMSS proof, slice 0: the statements L0 to L16
 
-Every lemma of the blueprint's main line, stated against the games of this directory.
+The lemmas of the blueprint's main line, stated against the games of this directory, other than
+those proved in their own modules: L5 (`G2_eq_G3`) in `Fresh/Deferral.lean`, reveal consistency,
+L6a and L6 in `Fresh/Classify.lean`, and L7 and L8 in `Fresh/Layers.lean`.
 
-The proofs are left open: slice 0 checks that the statements fit together.
+The lemmas stated here are open.
 -/
 
 @[expose] public section
@@ -184,8 +186,6 @@ theorem evalDist_table_eq_join :
       let gR ← $ᵗ RestTable
       pure (joinTable gH gR)}[u = g] := by
   sorry
-
--- L5 itself, `G2_eq_G3`, is in `Fresh/Deferral.lean`.
 
 /-! ## L10, L11: probes and hits -/
 
