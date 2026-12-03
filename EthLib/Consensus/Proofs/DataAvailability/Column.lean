@@ -233,6 +233,12 @@ theorem PartialDataColumnSidecar.blobIndices_of_all {preset : Preset} {fork : Fo
   rw [Array.filter_eq_self.mpr fun x member => all x.1 (Array.fst_mem_of_mem_zipIdx member)]
   exact Array.ext (by simp) fun i _ _ => by simp
 
+/-- A check that returns true reads as true once its errors read as false. -/
+private theorem getD_toOption_of_ok {ε : Type} {result : Except ε Bool}
+    (checked : result = .ok true) : result.toOption.getD false = true := by
+  rw [checked]
+  rfl
+
 /-- With every bit set and one bit per blob, the partial check is the check of a whole column.
 
 So a partial sidecar that carries every cell passes exactly when the full column would. -/
@@ -242,18 +248,14 @@ theorem verifyPartialDataColumnSidecarKzgProofs_of_all {preset : Preset} {fork :
     (all : ∀ bit ∈ sidecar.cellsPresentBitmap.bits, bit = true)
     (oneEach : sidecar.cellsPresentBitmap.bits.size = commitments.data.size) :
     verifyPartialDataColumnSidecarKzgProofs setup sidecar commitments columnIndex =
-      Cryptography.Kzg.verifyCellKzgProofBatch setup (commitments.data.map (·.bytes))
+      (Cryptography.Kzg.verifyCellKzgProofBatch setup (commitments.data.map (·.bytes))
         (Array.replicate commitments.data.size columnIndex.toNat) sidecar.partialColumn.data
-        (sidecar.kzgProofs.data.map (·.bytes)) := by
+        (sidecar.kzgProofs.data.map (·.bytes))).toOption.getD false := by
   unfold verifyPartialDataColumnSidecarKzgProofs
   rw [PartialDataColumnSidecar.blobIndices_of_all all, oneEach]
   -- Every index below the count has its commitment, so the lookup gives the list back.
   have fetched : ∀ indices : List Nat, (∀ i ∈ indices, i < commitments.data.size) →
-      indices.mapM (fun index =>
-        if inside : index < commitments.data.size then
-          (pure commitments.data[index] : Except Cryptography.Kzg.KzgError _)
-        else throw (.commitmentIndexOutOfBounds index commitments.data.size)) =
-        pure (indices.map fun i => commitments.data[i]!) := by
+      indices.mapM (commitments.data[·]?) = some (indices.map fun i => commitments.data[i]!) := by
     intro indices inside
     induction indices with
     | nil => rfl
@@ -269,6 +271,32 @@ theorem verifyPartialDataColumnSidecarKzgProofs_of_all {preset : Preset} {fork :
   simp only [Array.mapM_eq_mapM_toList, Array.toList_range, Array.size_range]
   rw [fetched _ fun i member => List.mem_range.mp member, whole]
   rfl
+
+/-- A partial sidecar with a set bit that has no commitment fails its proof check.
+
+The source catches the failed lookup, so the check gives false. -/
+theorem verifyPartialDataColumnSidecarKzgProofs_of_missing {preset : Preset} {fork : Fork}
+    {setup : Cryptography.Kzg.TrustedSetup} {sidecar : PartialDataColumnSidecar preset fork}
+    {commitments : BlobKZGCommitments preset fork} {columnIndex : DataAvailability.ColumnIndex}
+    {index : Nat} (set : index ∈ sidecar.blobIndices) (missing : commitments.data.size ≤ index) :
+    verifyPartialDataColumnSidecarKzgProofs setup sidecar commitments columnIndex = false := by
+  -- The lookup of that index fails, so the lookup of all of them fails.
+  have none : sidecar.blobIndices.mapM (commitments.data[·]?) = none := by
+    rw [Array.mapM_eq_mapM_toList]
+    suffices listNone : sidecar.blobIndices.toList.mapM (commitments.data[·]?) = none by
+      rw [listNone]
+      rfl
+    have member : index ∈ sidecar.blobIndices.toList := Array.mem_toList_iff.mpr set
+    generalize sidecar.blobIndices.toList = indices at member
+    induction indices with
+    | nil => simp at member
+    | cons i rest ih =>
+      rw [List.mapM_cons]
+      rcases List.mem_cons.mp member with rfl | later
+      · simp [Array.getElem?_eq_none missing]
+      · cases commitments.data[i]? <;> simp [ih later]
+  unfold verifyPartialDataColumnSidecarKzgProofs
+  simp only [none]
 
 /-- At Fulu and the BPO forks, the depth of the inclusion proof is that of the commitment list.
 
@@ -910,8 +938,21 @@ theorem verifyDataColumnSidecarKzgProofs_eq_verify {preset : Preset} {fork : For
     (setup : TrustedSetup) (sidecar : DataColumnSidecar preset fork)
     (bidCommitments : Since .glamsterdam fork (BlobKZGCommitments preset fork)) :
     verifyDataColumnSidecarKzgProofs setup sidecar bidCommitments =
-      ColumnBatch.verify setup ⟨(sidecar.commitments bidCommitments).data.map (·.bytes),
-        sidecar.index.toNat, sidecar.column.data, sidecar.kzgProofs.data.map (·.bytes)⟩ :=
+      (ColumnBatch.verify setup ⟨(sidecar.commitments bidCommitments).data.map (·.bytes),
+        sidecar.index.toNat, sidecar.column.data,
+        sidecar.kzgProofs.data.map (·.bytes)⟩).toOption.getD false :=
+  rfl
+
+/-- A column whose cells do not number its commitments fails its proof check.
+
+The batch check fails on such input, and the source catches that as false. -/
+theorem verifyDataColumnSidecarKzgProofs_of_size_ne {preset : Preset} {fork : Fork}
+    (setup : TrustedSetup) (sidecar : DataColumnSidecar preset fork)
+    (bidCommitments : Since .glamsterdam fork (BlobKZGCommitments preset fork))
+    (unequal : sidecar.column.data.size ≠ (sidecar.commitments bidCommitments).data.size) :
+    verifyDataColumnSidecarKzgProofs setup sidecar bidCommitments = false := by
+  unfold verifyDataColumnSidecarKzgProofs
+  rw [verifyCellKzgProofBatch_cells_mismatch setup (by simpa using unequal)]
   rfl
 
 /-- The column builder succeeds on full rows, with one row per commitment before Gloas. -/
@@ -1035,7 +1076,7 @@ theorem verifyDataColumnSidecarKzgProofs_of_getDataColumnSidecars {preset : Pres
       blobs.mapM (blobToKzgCommitment setup) = .ok (bidCommitments gloas).data.toList)
     (built : getDataColumnSidecars preset header commitments branch root slot rows = .ok sidecars) :
     ∀ sidecar ∈ sidecars,
-      verifyDataColumnSidecarKzgProofs setup sidecar bidCommitments = .ok true := by
+      verifyDataColumnSidecarKzgProofs setup sidecar bidCommitments = true := by
   obtain ⟨-, entries⟩ := getDataColumnSidecars_spec built
   intro sidecar member
   obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem member
@@ -1055,6 +1096,7 @@ theorem verifyDataColumnSidecarKzgProofs_of_getDataColumnSidecars {preset : Pres
   have proofCount := congrArg List.length proofsOf
   simp only [List.length_map, Array.length_toList] at cellCount proofCount commitCount
   unfold verifyDataColumnSidecarKzgProofs
+  refine getD_toOption_of_ok ?_
   refine verifyCellKzgProofBatch_computeCellsAndKzgProofs wellFormed (by simp; omega)
     (by simp; omega) (by simp; omega) fun k hk => ?_
   simp only [Array.size_map] at hk

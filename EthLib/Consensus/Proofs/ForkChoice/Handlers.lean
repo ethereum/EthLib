@@ -1012,7 +1012,7 @@ theorem columnsAvailable_ok_iff {sources : BlockSources preset fork} {root : Roo
       ∃ sidecars, sources.columns root = some sidecars ∧ ∀ sidecar ∈ sidecars,
         isDataColumnSidecarOfBlock preset sidecar root = true ∧
         verifyDataColumnSidecar preset config sidecar bidCommitments = true ∧
-          verifyDataColumnSidecarKzgProofs sources.setup sidecar bidCommitments = .ok true := by
+          verifyDataColumnSidecarKzgProofs sources.setup sidecar bidCommitments = true := by
   unfold columnsAvailable
   cases found : sources.columns root with
   | none => simp [throw, throwThe, MonadExceptOf.throw]
@@ -1022,16 +1022,14 @@ theorem columnsAvailable_ok_iff {sources : BlockSources preset fork} {root : Roo
     have each : ∀ sidecar : DataColumnSidecar preset fork,
         (if isDataColumnSidecarOfBlock preset sidecar root &&
             verifyDataColumnSidecar preset config sidecar bidCommitments then
-          (verifyDataColumnSidecarKzgProofs sources.setup sidecar bidCommitments).mapError
-            ForkChoiceError.kzg
-        else pure false) = .ok true ↔
+          pure (verifyDataColumnSidecarKzgProofs sources.setup sidecar bidCommitments)
+        else pure false) = (.ok true : Except ForkChoiceError Bool) ↔
         isDataColumnSidecarOfBlock preset sidecar root = true ∧
         verifyDataColumnSidecar preset config sidecar bidCommitments = true ∧
-          verifyDataColumnSidecarKzgProofs sources.setup sidecar bidCommitments = .ok true := by
+          verifyDataColumnSidecarKzgProofs sources.setup sidecar bidCommitments = true := by
       intro sidecar
       split
-      · cases verifyDataColumnSidecarKzgProofs sources.setup sidecar bidCommitments <;>
-          simp_all [Except.mapError]
+      · simp_all [pure, Except.pure]
       · simp_all [pure, Except.pure]
     rw [allM_ok_true]
     exact ⟨fun all sidecar mem => (each sidecar).mp (all sidecar (Array.mem_toList_iff.mpr mem)),
@@ -1052,7 +1050,7 @@ theorem sampledColumnsAvailable_ok_iff {sources : BlockSources preset fork} {roo
           isDataColumnSidecarOfBlock preset sidecar root = true ∧
           verifyDataColumnSidecar preset config sidecar (fun _ => commitments) = true ∧
             verifyDataColumnSidecarKzgProofs sources.setup sidecar (fun _ => commitments) =
-              .ok true := by
+              true := by
   unfold sampledColumnsAvailable
   cases found : sources.columns root with
   | none => simp [throw, throwThe, MonadExceptOf.throw]
@@ -1128,8 +1126,7 @@ theorem custodyColumns_available_of_sampled {sources : BlockSources preset fork}
       ∃ sidecar ∈ sidecars, sidecar.index = column ∧
         isDataColumnSidecarOfBlock preset sidecar root = true ∧
         verifyDataColumnSidecar preset config sidecar (fun _ => commitments) = true ∧
-          verifyDataColumnSidecarKzgProofs sources.setup sidecar (fun _ => commitments) =
-            .ok true := by
+          verifyDataColumnSidecarKzgProofs sources.setup sidecar (fun _ => commitments) = true := by
   obtain ⟨sidecars, found, covered, valid⟩ := sampledColumnsAvailable_ok_iff.mp available
   refine ⟨sidecars, found, fun column member => ?_⟩
   obtain ⟨sidecar, mem, same⟩ := (covered.resolve_left blobs) column
@@ -1171,7 +1168,7 @@ theorem validateDataAvailability_ok_of_fulu {sources : BlockSources preset fork}
         verifyDataColumnSidecar preset config sidecar
             (fun gloas => absurd gloas (not_glamsterdam_le before)) = true ∧
           verifyDataColumnSidecarKzgProofs sources.setup sidecar
-            (fun gloas => absurd gloas (not_glamsterdam_le before)) = .ok true := by
+            (fun gloas => absurd gloas (not_glamsterdam_le before)) = true := by
   have deneb : .dencun ≤ fork := Nat.le_trans (by decide) fulu
   have gloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
   unfold validateDataAvailability isDataAvailable
@@ -1194,7 +1191,7 @@ theorem validatePayloadData_ok_iff {sources : BlockSources preset fork} {root : 
         isDataColumnSidecarOfBlock preset sidecar root = true ∧
         verifyDataColumnSidecar preset config sidecar (fun _ => bid.blobKzgCommitments) = true ∧
           verifyDataColumnSidecarKzgProofs sources.setup sidecar
-            (fun _ => bid.blobKzgCommitments) = .ok true := by
+            (fun _ => bid.blobKzgCommitments) = true := by
   unfold validatePayloadData
   rw [unless_ok_iff]
   exact columnsAvailable_ok_iff

@@ -1971,6 +1971,12 @@ Not yet released.
   `constructAggregate_spec`, `computeOnChainAggregate_spec`, `committeeBits_computeOnChainAggregate`, `processSyncCommitteeContributions_spec`, `exists_constructAggregate_eq_error_iff` and `exists_constructAggregateOfSingleAttestations_eq_error_iff` take or give the new forms; `computeOnChainAggregate_eq_ok_none` is new.
   `aggregateAttestation_internal_iff_faults_of_lt_electra`, `aggregateAttestation_internal_iff_faults_of_electra` and `produceSyncCommitteeContribution_internal_iff` gain the fault at infinity.
 
+- A KZG input that the checks of a sidecar cannot read now rejects the sidecar, instead of failing with an error.
+  `verifyDataColumnSidecarKzgProofs` and `verifyPartialDataColumnSidecarKzgProofs` (`Consensus/DataAvailability/Column.lean`) return `Bool`, and give false on such input.
+  The gossip checks of a blob sidecar, of a column sidecar and of a partial column sidecar (`Consensus/Gossip/Sidecar.lean`) reject it with the reason of a failed proof, and the data availability check of the fork choice gives false.
+  In Python, `verify_data_column_sidecar_kzg_proofs` and `verify_partial_data_column_sidecar_kzg_proofs` return `False` on such input; an input that does not decode still raises.
+  The theorems on these checks take their result as a `Bool`; `verifyDataColumnSidecarKzgProofs_of_size_ne`, `verifyPartialDataColumnSidecarKzgProofs_of_missing`, `blobSidecarProofs_of_error` and `blobSidecarProofs_of_invalid_commitment` state the new cases.
+
 - In Lean, `effectiveKept_refl` and `effectiveKept_trans` are renamed `EffectiveKept.refl` and `EffectiveKept.trans` (`Consensus/Proofs/Transition/EffectiveKept.lean`), in the namespace of the relation, so that `one.trans two grows` reads.
   Their statements do not change.
 
