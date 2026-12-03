@@ -143,8 +143,8 @@ theorem seedFree_le_exposePWith
       aboveList (truncateHash parameterOutput)
         (resultsOf (truncateHash parameterOutput)
             (keyMessages (sampleData parameterOutput fixed highs remaining))
-          (outsideFn (splitMaterial parameterOutput highs remaining fixed)
-            (splitAnswers highs remaining fixed) outsideTable)))).trans (le_of_eq ?_)
+          (QueryImpl.ofFn (outsideFn (splitMaterial parameterOutput highs remaining fixed)
+            (splitAnswers highs remaining fixed) outsideTable))))).trans (le_of_eq ?_)
   refine probEvent_bind_congr₂ _ _ _ _ _ fun parameterOutput => ?_
   refine probEvent_bind_congr₂ _ _ _ _ _ fun fixed => ?_
   refine probEvent_bind_congr₂ _ _ _ _ _ fun highs => ?_
