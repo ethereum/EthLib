@@ -165,10 +165,11 @@ abbrev PermCache (A : Type) := List (A × A)
 abbrev PermComp (A : Type) := OracleComp (unifSpec + PermSpec A)
 
 /-- The permutation `π` as an oracle: `π` and its inverse. -/
-def permOracle (π : Equiv.Perm A) : QueryImpl (PermSpec A) ProbComp
-  -- The adversary asks for `π a`, and for the inverse `π⁻¹ b`.
-  | .inl a => (pure (π a) : ProbComp A)
-  | .inr b => (pure (π.symm b) : ProbComp A)
+def permOracle (π : Equiv.Perm A) : QueryImpl (PermSpec A) ProbComp where
+  toFun
+    -- The adversary asks for `π a`, and for the inverse `π⁻¹ b`.
+    | .inl a => (pure (π a) : ProbComp A)
+    | .inr b => (pure (π.symm b) : ProbComp A)
 
 /-- The oracles with the permutation `π`: coins, passed through, then `π` and its inverse. -/
 abbrev permImpl (π : Equiv.Perm A) : QueryImpl (unifSpec + PermSpec A) ProbComp :=
@@ -363,15 +364,16 @@ A query answered before gets its answer again.
 A new forward query gets a uniform value that is no cached image.
 
 A new inverse query gets a uniform value that is no cached preimage. -/
-def lazyPermOracle : QueryImpl (PermSpec A) (StateT (PermCache A) ProbComp)
-  | .inl a => fun c =>
-    match c.lookup a with
-    | some b => pure (b, c)
-    | none => (fun b => (b, (a, b) :: c)) <$> (uniformOutside (c.map Prod.snd) a : ProbComp A)
-  | .inr b => fun c =>
-    match (c.map Prod.swap).lookup b with
-    | some a => pure (a, c)
-    | none => (fun a => (a, (a, b) :: c)) <$> (uniformOutside (c.map Prod.fst) b : ProbComp A)
+def lazyPermOracle : QueryImpl (PermSpec A) (StateT (PermCache A) ProbComp) where
+  toFun
+    | .inl a => fun c =>
+      match c.lookup a with
+      | some b => pure (b, c)
+      | none => (fun b => (b, (a, b) :: c)) <$> (uniformOutside (c.map Prod.snd) a : ProbComp A)
+    | .inr b => fun c =>
+      match (c.map Prod.swap).lookup b with
+      | some a => pure (a, c)
+      | none => (fun a => (a, (a, b) :: c)) <$> (uniformOutside (c.map Prod.fst) b : ProbComp A)
 
 /-- The lazy oracles: coins, passed through, then the permutation sampled one answer at a time. -/
 abbrev lazyPermImpl : QueryImpl (unifSpec + PermSpec A) (StateT (PermCache A) ProbComp) :=
@@ -759,7 +761,7 @@ private theorem uniformExtension_bind_map_evalDistEq {α : Type}
     rcases t with n | a | b
     · simp [permImpl, lazyPermImpl, StateT.run]
       exact (EvalDistEq.bind_bind_swap _ _ _).trans (EvalDistEq.bind_right _ fun u => ih u hc)
-    · simp [permImpl_inr, lazyPermImpl_inr, permOracle, lazyPermOracle, StateT.run]
+    · simp [permOracle, lazyPermOracle, StateT.run]
       cases hl : c.lookup a with
       | some b =>
         dsimp only
@@ -785,7 +787,7 @@ private theorem uniformExtension_bind_map_evalDistEq {α : Type}
             List.mem_cons_self
         rw [this]
         rfl
-    · simp [permImpl_inr, lazyPermImpl_inr, permOracle, lazyPermOracle, StateT.run]
+    · simp [permOracle, lazyPermOracle, StateT.run]
       cases hl : (c.map Prod.swap).lookup b with
       | some a =>
         dsimp only

@@ -322,8 +322,8 @@ def honestKeygen (parameter : PublicParameter) (secret : LeafIndex → ChainInde
   return (root, topSigned)
 
 /-- Answer a hash query from a recorded query cache, and by 0 for an unrecorded input. -/
-def replayHash (cache : QueryCache HashSpec) : QueryImpl HashSpec Id :=
-  fun input => (cache input).getD 0
+def replayHash (cache : QueryCache HashSpec) : QueryImpl HashSpec Id where
+  toFun input := (cache input).getD 0
 
 /-- Compute the stored chain values and nodes of both layers.
 

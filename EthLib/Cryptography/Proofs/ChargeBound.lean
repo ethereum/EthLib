@@ -81,12 +81,6 @@ section NestedSum
 
 variable {κ₁ κ₂ κ₃ : Type} {a : OracleSpec κ₁} {b : OracleSpec κ₂} {c : OracleSpec κ₃}
 
-/-- A computation over `a + b` lifts to `(a + b) + c` the same way by both routes. -/
-theorem liftComp_eq_liftM_add_add {α : Type} (oa : OracleComp (a + b) α) :
-    oa.liftComp ((a + b) + c) = (liftM oa : OracleComp ((a + b) + c) α) := by
-  rw [liftM_eq_liftComp_liftM, ← liftComp_eq_liftM]
-  exact (liftComp_liftComp (fun t => by rcases t with n | i <;> rfl) oa).symm
-
 /-- Queries over `a + b` lifted to `(a + b) + c` are answered by the left handler. -/
 theorem simulateQ_add_liftM_add_add {m : Type → Type} [Monad m] [LawfulMonad m]
     (impl₁ : QueryImpl (a + b) m) (impl₂ : QueryImpl c m) {α : Type} (oa : OracleComp (a + b) α) :
@@ -107,8 +101,8 @@ variable {ι₀ ι₁ : Type} {spec : OracleSpec ι₀} {spec' : OracleSpec ι�
 Let the answer to each query `t`, from every state, cost at most `c t` under `d`.
 
 A computation within `B` under `c` then runs within `B` under `d`, from every state. -/
-theorem isChargeBound_run_run_simulateQ {ω : Type} [AddMonoid ω] [Preorder ω] [AddLeftMono ω]
-    [AddRightMono ω] (impl : QueryImpl spec (StateT σ (WriterT L (OracleComp spec'))))
+theorem isChargeBound_run_run_simulateQ_of_spent {ω : Type} [AddMonoid ω] [Preorder ω]
+    [AddLeftMono ω] [AddRightMono ω] (impl : QueryImpl spec (StateT σ (WriterT L (OracleComp spec'))))
     {c : spec.Domain → ω} {d : spec'.Domain → ω}
     (hstep : ∀ t s, IsChargeBound ((impl t).run s).run d (c t))
     {α : Type} {oa : OracleComp spec α} {B spent : ω} (h : IsChargeBound oa c B spent) (s : σ) :

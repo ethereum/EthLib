@@ -99,9 +99,10 @@ variable {ι : Type} {pub : OracleSpec ι} [DecidableEq ι] [∀ t, SampleableTy
 
 /-- Answer each derivation from a table, and pass every other query on. -/
 def fixDerivations (f : X → R) :
-    QueryImpl (pub.withDerivations X R) (OracleComp (unifSpec + pub))
-  | .inl t => (unifSpec + pub).query t
-  | .inr x => pure (f x)
+    QueryImpl (pub.withDerivations X R) (OracleComp (unifSpec + pub)) where
+  toFun
+    | .inl t => (unifSpec + pub).query t
+    | .inr x => pure (f x)
 
 omit [DecidableEq ι] [∀ t, SampleableType (pub.Range t)] [DecidableEq X] [Finite X]
   [SampleableType R] [SampleableType (X → R)] in

@@ -61,7 +61,7 @@ abbrev StatelessSigningSpec (S : Scheme) :=
 /-- The signing oracle of a stateless key pair. -/
 def statelessOracle (S : Scheme) (pk : S.PublicKey) (sk : S.SecretKey) :
     SigningOracle S (StatelessSigningSpec S) :=
-  fun m => do
+  .mk fun m => do
     -- A stateless key may sign any number of messages, so the oracle never refuses.
     --
     -- It records the claim that the signature covers.
@@ -79,7 +79,7 @@ abbrev StatefulSigningSpec (S : Scheme) :=
 /-- The signing oracle of a stateful key pair. -/
 def statefulOracle (S : Scheme) [DecidableEq S.Context] (pk : S.PublicKey) (sk : S.SecretKey) :
     SigningOracle S (StatefulSigningSpec S) :=
-  fun (ctx, m) => do
+  .mk fun (ctx, m) => do
     let signed ← get
     -- The key signs at most once in each context:
     -- - the oracle refuses a query in a context it already signed in;

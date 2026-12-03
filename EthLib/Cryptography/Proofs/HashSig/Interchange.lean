@@ -440,9 +440,10 @@ variable {ιW : Type} {W : OracleSpec.{0, 0} ιW} {D₁ R₁ D₂ R₂ : Type}
 
 Queries to every other oracle pass through. -/
 def translateImpl (ψ : D₁ → D₂) (φ : R₂ → R₁) :
-    QueryImpl (W + (D₁ →ₒ R₁)) (OracleComp (W + (D₂ →ₒ R₂))) :=
-  (fun t ↦ ((W + (D₂ →ₒ R₂)).query (.inl t) : OracleComp (W + (D₂ →ₒ R₂)) _)) +
-    fun d ↦ φ <$> ((W + (D₂ →ₒ R₂)).query (.inr (ψ d)) : OracleComp (W + (D₂ →ₒ R₂)) R₂)
+    QueryImpl (W + (D₁ →ₒ R₁)) (OracleComp (W + (D₂ →ₒ R₂))) where
+  toFun
+    | .inl t => liftM ((W + (D₂ →ₒ R₂)).query (.inl t))
+    | .inr d => φ <$> (liftM ((W + (D₂ →ₒ R₂)).query (.inr (ψ d))))
 
 omit [DecidableEq ι₀] [∀ t : spec₀.Domain, SampleableType (spec₀.Range t)] in
 theorem translateImpl_inl (ψ : D₁ → D₂) (φ : R₂ → R₁) (t : ιW) :
@@ -467,7 +468,7 @@ theorem map_run_simulateQ_withLogging_translateImpl {α : Type}
         (simulateQ (QueryImpl.ofLift W (WriterT (QueryLog (D₂ →ₒ R₂)) (OracleComp W)) +
           QueryImpl.withLogging s) (simulateQ (translateImpl ψ φ) A)).run =
       (simulateQ (QueryImpl.ofLift W (WriterT (QueryLog (D₁ →ₒ R₁)) (OracleComp W)) +
-          QueryImpl.withLogging (fun d ↦ φ <$> s (ψ d) : QueryImpl (D₁ →ₒ R₁) (OracleComp W)))
+          QueryImpl.withLogging (⟨fun d ↦ φ <$> s (ψ d)⟩ : QueryImpl (D₁ →ₒ R₁) (OracleComp W)))
         A).run := by
   have hl : ∀ {ω : Type} [EmptyCollection ω] [Append ω] (t : ιW),
       (liftM (W.query t) : WriterT ω (OracleComp W) _).run =

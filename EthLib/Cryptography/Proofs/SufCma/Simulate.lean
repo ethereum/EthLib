@@ -45,9 +45,27 @@ def Scheme.mapOracles (φ : QueryImpl (unifSpec + hs) (OracleComp (unifSpec + hs
 def Adversary.routeImpl
     (ψ : QueryImpl (unifSpec + hs') (StateT σ (OracleComp (unifSpec + hs)))) :
     QueryImpl ((unifSpec + hs') + SigningSpec Request Signature)
-      (StateT σ (OracleComp ((unifSpec + hs) + SigningSpec Request Signature)))
-  | .inl t => StateT.mk fun s => ((ψ t).run s).liftComp _
-  | .inr request => liftM (((unifSpec + hs) + SigningSpec Request Signature).query (.inr request))
+      (StateT σ (OracleComp ((unifSpec + hs) + SigningSpec Request Signature))) where
+  toFun
+    | .inl t => StateT.mk fun s => ((ψ t).run s).liftComp _
+    | .inr request => liftM (((unifSpec + hs) + SigningSpec Request Signature).query (.inr request))
+
+private theorem Adversary.routeImpl_left
+    (ψ : QueryImpl (unifSpec + hs') (StateT σ (OracleComp (unifSpec + hs))))
+    (t : (unifSpec + hs').Domain) :
+    (Adversary.routeImpl (Request := Request) (Signature := Signature) ψ) (.inl t) =
+      StateT.mk (fun s => ((ψ t).run s).liftComp _) := rfl
+
+private theorem Adversary.routeImpl_right
+    (ψ : QueryImpl (unifSpec + hs') (StateT σ (OracleComp (unifSpec + hs))))
+    (request : Request) :
+    (Adversary.routeImpl (Signature := Signature) ψ) (.inr request) =
+      liftM (((unifSpec + hs) + SigningSpec Request Signature).query (.inr request)) := rfl
+
+private theorem signingOracle_apply
+    (scheme : Scheme hs Request Message PublicKey SecretKey Signature) (request : Request) :
+    signingOracle scheme request = StateT.mk (fun sk => WriterT.mk
+      ((fun result => (result, [⟨request, result.1⟩])) <$> scheme.sign sk request)) := rfl
 
 /-- The adversary run through `ψ`: each coin or hash query is answered by `ψ`, from the state `s₀`.
 
@@ -112,11 +130,11 @@ theorem run_simulateQ_adversaryPhase
         (simulateQ_query ψ (OracleSpec.query t)).trans (by simp)
       rw [hq]
     · simp only [add_apply_inr, simulateQ_bind, simulateQ_query, OracleQuery.input_query,
-        OracleQuery.cont_query, QueryImpl.add_apply_inr, signingOracle, LawfulFunctor.id_map,
+        OracleQuery.cont_query, QueryImpl.add_apply_inr, signingOracle_apply, LawfulFunctor.id_map,
         StateT.run_bind, StateT.run_mk, WriterT.run_bind, WriterT.run_mk, bind_map_left,
         List.cons_append, List.nil_append, simulateQ_map, hsign, StateT.run_map, ih,
-        Functor.map_map, Adversary.routeImpl, StateT.run_monadLift, LawfulMonad.bind_pure_comp,
-        _root_.map_bind]
+        Functor.map_map, Adversary.routeImpl_right, StateT.run_monadLift,
+        LawfulMonad.bind_pure_comp, _root_.map_bind]
 
 variable [DecidableEq Message] [DecidableEq Signature]
 
@@ -188,16 +206,16 @@ theorem Adversary.route_liftTarget_eq_mapOracles
     | query_bind t k ih =>
       rcases t with t | request
       · simp only [add_apply_inl, simulateQ_bind, simulateQ_query, OracleQuery.input_query,
-          OracleQuery.cont_query, Adversary.routeImpl, PFunctor.Handler.liftTarget_apply,
-          ofPFunctor_toPFunctor, StateT.run_monadLift, monadLift_self, LawfulMonad.bind_pure_comp,
+          OracleQuery.cont_query, Adversary.routeImpl_left, QueryImpl.liftTarget_apply,
+          StateT.run_monadLift, monadLift_self, LawfulMonad.bind_pure_comp,
           liftComp_map, LawfulFunctor.id_map, StateT.run_bind, StateT.run_mk, ih,
           QueryImpl.addLift_def, bind_map_left, QueryImpl.add_apply_inl, _root_.map_bind]
         rw [liftComp_eq_liftM_add_add]
       · simp only [add_apply_inr, simulateQ_bind, simulateQ_query, OracleQuery.input_query,
-          OracleQuery.cont_query, Adversary.routeImpl, LawfulFunctor.id_map, StateT.run_bind,
+          OracleQuery.cont_query, Adversary.routeImpl_right, LawfulFunctor.id_map, StateT.run_bind,
           StateT.run_monadLift, LawfulMonad.bind_pure_comp, ih, QueryImpl.addLift_def,
-          bind_map_left, QueryImpl.add_apply_inr, PFunctor.Handler.liftTarget_apply,
-          ofPFunctor_toPFunctor, QueryImpl.id'_apply, _root_.map_bind]
+          bind_map_left, QueryImpl.add_apply_inr, QueryImpl.liftTarget_apply,
+          QueryImpl.id'_apply, _root_.map_bind]
         rfl
   obtain ⟨main⟩ := adversary
   simp only [Adversary.route, Adversary.mapOracles, StateT.run'_eq, key, Functor.map_map, id_map']
@@ -298,8 +316,7 @@ private theorem isQueryBoundP_liftComp {p : (unifSpec + hs).Domain → Prop} [De
     IsQueryBoundP (oa.liftComp ((unifSpec + hs) + SigningSpec Request Signature)) q n := by
   have := IsQueryBoundP.liftComp_subSpec
     (superSpec := (unifSpec + hs) + SigningSpec Request Signature) (q := q) hpq h
-  convert this using 1
-  exact liftComp_inst_irrel (fun t => by rcases t with i | i <;> rfl) oa
+  exact this
 
 omit [DecidableEq Message] [DecidableEq Signature] in
 /-- **A routed adversary's hash calls.**
@@ -410,12 +427,12 @@ theorem isChargeBound_adversaryPhase (c : (unifSpec + hs).Domain → ℕ) {S q n
         (OracleComp (unifSpec + hs)))) + signingOracle scheme) oa).run sk).run c (q + n * S) := by
   have h := hq.add_mul ((isQueryBoundP_iff_isChargeBound _ _ _).1 hn) S
   rw [zero_mul, add_zero] at h
-  refine isChargeBound_run_run_simulateQ _ (fun t sk => ?_) h sk
+  refine isChargeBound_run_run_simulateQ (fun t sk => ?_) h sk
   rcases t with t | request
   · simp only [QueryImpl.add_apply_inl, QueryImpl.ofLift_apply, StateT.run_monadLift,
       adversaryCharge, SignatureAlg.IsSignQuery, ↓reduceIte, zero_mul, add_zero]
     exact (isChargeBound_lift_iff (P := (unifSpec + hs).toPFunctor) t).2 (by rw [zero_add])
-  · simp only [QueryImpl.add_apply_inr, signingOracle, StateT.run_mk, WriterT.run_mk,
+  · simp only [QueryImpl.add_apply_inr, signingOracle_apply, StateT.run_mk, WriterT.run_mk,
       isChargeBound_map_iff', adversaryCharge, SignatureAlg.IsSignQuery, ↓reduceIte, one_mul,
       zero_add]
     exact hS sk request

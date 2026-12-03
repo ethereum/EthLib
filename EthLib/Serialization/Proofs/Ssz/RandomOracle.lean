@@ -97,8 +97,8 @@ theorem tableHash_size (f : QueryImpl HashOracle Id) (x : ByteArray) : (tableHas
   (f x).size_toArray
 
 /-- The answers of SHA-256, as a full table of the oracle. -/
-def sha256Answers : QueryImpl HashOracle Id :=
-  fun x => ⟨(Cryptography.Hash.Sha256.hash x).data, Cryptography.Hash.Sha256.hash_size x⟩
+def sha256Answers : QueryImpl HashOracle Id where
+  toFun x := ⟨(Cryptography.Hash.Sha256.hash x).data, Cryptography.Hash.Sha256.hash_size x⟩
 
 /-- The node hash of the SHA-256 table is SHA-256. -/
 theorem tableHash_sha256Answers : tableHash sha256Answers = Cryptography.Hash.Sha256.hash :=

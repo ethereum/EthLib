@@ -32,7 +32,7 @@ theorem findFirst_eq_scanWithAnswer {m : Type → Type} [Monad m] [LawfulMonad m
     (haccepted : ∀ y, y ∈ accepted ↔ (decode y).isSome) (c fuel : ℕ) :
     findFirst trial (fun k => decode <$> read (key k)) c fuel =
       (fun z : Option (ℕ × Y) => z.bind fun p => (decode p.2).map fun b => (trial p.1, b)) <$>
-        simulateQ (spec := A →ₒ Y) read
+        simulateQ (spec := A →ₒ Y) ⟨read⟩
           (AcceptedScan.scanWithAnswer accepted (fun j => key (trial j)) (List.range' c fuel)) := by
   induction fuel generalizing c with
   | zero => simp [findFirst, AcceptedScan.scanWithAnswer]

@@ -149,8 +149,8 @@ theorem findHashCollisionWith_of_outputsWin {H : ByteArray → Digest} {claim : 
       IsHashCollisionWith H p := by
   obtain ⟨y, y', hy, hy', hne⟩ := hwins
   simp only [extractOutputs, Id.run_bind, Id.run_pure] at hy hy'
-  obtain ⟨hroot, rfl⟩ := verifyWith_eq_some (f := H) hy
-  obtain ⟨hroot', rfl⟩ := verifyWith_eq_some (f := H) hy'
+  obtain ⟨hroot, rfl⟩ := verifyWith_eq_some (f := QueryImpl.ofFn H) hy
+  obtain ⟨hroot', rfl⟩ := verifyWith_eq_some (f := QueryImpl.ofFn H) hy'
   -- Two different outputs come from two different secrets, so the search finds a collision.
   refine (secret_unique_of_climb_eq (H := H) (i := claim.index) (o := claim.first)
     (o' := claim.second) (hroot.trans hroot'.symm)).resolve_left fun hs => ?_
@@ -184,11 +184,11 @@ theorem collision_of_extractOutputs {cache : HashSpec.QueryCache} {claim : Openi
     next c hc =>
     cases hpair
     obtain ⟨hx, hy⟩ := Merkle.findCollision_mem_climbPairs _ hc
-    exact collision_of_cached hdistinct hequal (hnodes₁ _ hx) (hnodes₂ _ hy)
+    exact collision_of_cached (f := f) hdistinct hequal (hnodes₁ _ hx) (hnodes₂ _ hy)
   · -- The two leaf inputs.
     split at hpair
     · cases hpair
-      exact collision_of_cached hdistinct hequal hleaf₁ hleaf₂
+      exact collision_of_cached (f := f) hdistinct hequal hleaf₁ hleaf₂
     · cases hpair
 
 /-! ## The bound -/

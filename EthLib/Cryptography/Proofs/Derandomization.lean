@@ -41,8 +41,8 @@ theorem exists_isTotalQueryBound_prEvent_le
     (hX : IsQueryBoundP X (·.isRight = true) Q) (s : σ) :
     ∃ A : OracleComp spec α, A.IsTotalQueryBound Q ∧
       Pr{let y ← (simulateQ impl X).run s >>= g}[p y] ≤
-        Pr{let y ← (simulateQ (fun t => impl (.inr t)) A).run s >>= g}[p y] ∧
-      ∀ z ∈ support ((simulateQ (fun t => impl (.inr t)) A).run s),
+        Pr{let y ← (simulateQ ⟨fun t => impl (.inr t)⟩ A).run s >>= g}[p y] ∧
+      ∀ z ∈ support ((simulateQ ⟨fun t => impl (.inr t)⟩ A).run s),
         z ∈ support ((simulateQ impl X).run s) := by
   induction X using OracleComp.inductionOn generalizing Q s with
   | pure a => exact ⟨pure a, trivial, by simp, fun z hz => hz⟩
@@ -56,7 +56,7 @@ theorem exists_isTotalQueryBound_prEvent_le
       choose A hA hle hsupp using fun u => ih u (by simpa using hk u) s
       obtain ⟨u₀, ⟨z₀, hz₀, rfl⟩, hu₀⟩ := Set.exists_max_image
         (Prod.fst '' support ((impl (.inl k')).run s))
-        (fun u => Pr{let y ← (simulateQ (fun t => impl (.inr t)) (A u)).run s >>= g}[p y])
+        (fun u => Pr{let y ← (simulateQ ⟨fun t => impl (.inr t)⟩ (A u)).run s >>= g}[p y])
         ((Set.finite_univ (α := Fin (k' + 1))).subset (Set.subset_univ _))
         ((support_nonempty _).image _)
       refine ⟨A z₀.1, hA z₀.1, prEvent_bind_le_of_forall_le_of_support _ _ _ fun z hz => ?_,

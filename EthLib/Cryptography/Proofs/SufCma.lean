@@ -2,7 +2,7 @@ module
 
 public import VCVio.CryptoFoundations.SignatureAlg.RomQueryCount
 public import VCVio.OracleComp.QueryTracking.WriterCost
-public import VCVio.OracleComp.Runtime
+public import VCVio.OracleComp.StatefulOracle.Basic
 
 /-!
 # Proofs: strong unforgeability of a stateful signature scheme
@@ -118,8 +118,8 @@ instance [DecidableEq Message] [DecidableEq Signature]
 The oracle keeps the new key, and logs the request with its answer. -/
 def signingOracle : QueryImpl (SigningSpec Request Signature)
     (StateT SecretKey (WriterT (QueryLog (SigningSpec Request Signature))
-      (OracleComp (unifSpec + hs)))) :=
-  fun request => StateT.mk fun sk => WriterT.mk
+      (OracleComp (unifSpec + hs)))) where
+  toFun request := StateT.mk fun sk => WriterT.mk
     ((fun result => (result, [⟨request, result.1⟩])) <$> scheme.sign sk request)
 
 variable [DecidableEq Message] [DecidableEq Signature]
@@ -154,20 +154,20 @@ def game (adversary : Adversary hs Request Message PublicKey Signature) :
 
 /-- A model of the oracles: a state, drawn once, and the answers to coins and hash queries.
 
-It is a runtime of the oracle framework; the game reads only its draw and its answers. -/
-abbrev Model (hs : OracleSpec ι) := OracleRuntime unifSpec (unifSpec + hs)
+The game uses the initial state and the answers supplied by the stateful oracle. -/
+abbrev Model (hs : OracleSpec ι) := StatefulOracle unifSpec (unifSpec + hs)
 
 /-- The random oracle model: coins pass through, and the hash is lazy from the empty cache. -/
 noncomputable def randomOracleModel (hs : OracleSpec ι) [DecidableEq ι]
     [∀ t, SampleableType (hs.Range t)] : Model hs where
   State := hs.QueryCache
-  setup := pure ∅
-  handler := hs.romImpl
+  init := pure ∅
+  impl := hs.romImpl
 
 /-- The game against a model: its state is drawn, then the game runs on its answers. -/
 noncomputable def runIn (model : Model hs) {α : Type} (oa : OracleComp (unifSpec + hs) α) :
     ProbComp α :=
-  model.setup >>= fun state => (simulateQ model.handler oa).run' state
+  model.init >>= fun state => (simulateQ model.impl oa).run' state
 
 /-- The probability that the adversary forges against a model. -/
 noncomputable def advantage (model : Model hs)
@@ -250,8 +250,8 @@ theorem isChargeBound_hashCharge_liftM (c : ι → ℕ) {α : Type} (oa : ProbCo
 A repeated input counts again. -/
 noncomputable def countedRunIn (model : Model hs) {α : Type} (oa : OracleComp (unifSpec + hs) α) :
     ProbComp (α × ℕ) :=
-  model.setup >>= fun state =>
-    (simulateQ (model.handler.withAddCost hashCost) oa).run.run' state
+  model.init >>= fun state =>
+    (simulateQ (model.impl.withAddCost hashCost) oa).run.run' state
 
 /-- Every run of the game makes at most `q` hash calls.
 
@@ -298,12 +298,12 @@ theorem countedRunIn_randomOracleModel [DecidableEq ι] [∀ t, SampleableType (
 theorem fst_map_countedRunIn (model : Model hs) {α : Type} (oa : OracleComp (unifSpec + hs) α) :
     Prod.fst <$> countedRunIn model oa = runIn model oa := by
   -- The count is a multiplicative writer of natural numbers.
-  change Prod.fst <$> (model.setup >>= fun state =>
-      ((simulateQ (model.handler.withAddCost hashCost) oa).run.run' state :
+  change Prod.fst <$> (model.init >>= fun state =>
+      ((simulateQ (model.impl.withAddCost hashCost) oa).run.run' state :
         ProbComp (α × Multiplicative ℕ))) = _
   rw [map_bind]
   refine bind_congr fun state => ?_
-  rw [← QueryImpl.fst_map_run_simulateQ_withAddCost model.handler hashCost, StateT.run'_eq,
+  rw [← QueryImpl.fst_map_run_simulateQ_withAddCost model.impl hashCost, StateT.run'_eq,
     StateT.run'_eq, StateT.run_map, Functor.map_map, Functor.map_map]
 
 /-- An event of a computation's result has the same probability with the count as without. -/
@@ -355,7 +355,7 @@ theorem run_simulateQ_signingOracle_of_invariant (P : SecretKey → Prop)
         (OracleComp (unifSpec + hs)))) + signingOracle scheme) oa).run sk).run =
       (fun p => ((p.1, b), p.2)) <$> (simulateQ (QueryImpl.ofLift (unifSpec + hs)
         (WriterT (QueryLog (SigningSpec Request Signature)) (OracleComp (unifSpec + hs))) +
-          QueryImpl.withLogging signer) oa).run := by
+          QueryImpl.withLogging ⟨signer⟩) oa).run := by
   induction oa using OracleComp.inductionOn generalizing sk with
   | pure a => simp [hg sk hsk]
   | query_bind t k ih =>
@@ -369,8 +369,9 @@ theorem run_simulateQ_signingOracle_of_invariant (P : SecretKey → Prop)
       obtain ⟨c, hc, hsigner⟩ := hsign sk hsk request
       simp [signingOracle, hc, hsigner]
       exact bind_congr fun x => by
-        simpa [Functor.map_map] using
-          congrArg (fun z => (fun q => (q.1, ⟨request, x.1⟩ :: q.2)) <$> z) (ih x.1 x.2.1 x.2.2)
+        simpa [Functor.map_map, signingOracle] using
+          congrArg (fun z => (fun q : (α × β) × QueryLog (SigningSpec Request Signature) =>
+            (q.1, ⟨request, x.1⟩ :: q.2)) <$> z) (ih x.1 x.2.1 x.2.2)
 
 /-- After key generation, a signer whose key keeps an invariant logs one signer's answers.
 
@@ -386,7 +387,7 @@ theorem gameAfterKeys_of_invariant
     gameAfterKeys scheme adversary pk sk =
       (simulateQ (QueryImpl.ofLift (unifSpec + hs)
         (WriterT (QueryLog (SigningSpec Request Signature)) (OracleComp (unifSpec + hs))) +
-          QueryImpl.withLogging signer) (adversary.main pk)).run >>= checkForgery scheme pk := by
+          QueryImpl.withLogging ⟨signer⟩) (adversary.main pk)).run >>= checkForgery scheme pk := by
   have h := run_simulateQ_signingOracle_of_invariant scheme P signer hsign (fun _ => ()) ()
     (fun _ _ => rfl) (adversary.main pk) sk hsk
   exact (bind_map_left _ _ fun y => checkForgery scheme pk (y.1.1, y.2)).symm.trans
@@ -407,7 +408,7 @@ theorem run_simulateQ_signingOracle_of_sign_eq (sk : SecretKey)
         (OracleComp (unifSpec + hs)))) + signingOracle scheme) oa).run sk).run =
       (fun p => ((p.1, sk), p.2)) <$> (simulateQ (QueryImpl.ofLift (unifSpec + hs)
         (WriterT (QueryLog (SigningSpec Request Signature)) (OracleComp (unifSpec + hs))) +
-          QueryImpl.withLogging signer) oa).run := by
+          QueryImpl.withLogging ⟨signer⟩) oa).run := by
   -- The key is the invariant, and the signer's step returns it unchanged.
   have h := run_simulateQ_signingOracle_of_invariant scheme (· = sk) signer
     (fun _ h request => ⟨(fun s => (s, ⟨sk, rfl⟩)) <$> signer request,
@@ -423,7 +424,7 @@ theorem gameAfterKeys_of_sign_eq
     gameAfterKeys scheme adversary pk sk =
       (simulateQ (QueryImpl.ofLift (unifSpec + hs)
         (WriterT (QueryLog (SigningSpec Request Signature)) (OracleComp (unifSpec + hs))) +
-          QueryImpl.withLogging signer) (adversary.main pk)).run >>= checkForgery scheme pk :=
+          QueryImpl.withLogging ⟨signer⟩) (adversary.main pk)).run >>= checkForgery scheme pk :=
   gameAfterKeys_of_invariant scheme adversary pk (· = sk) signer
     (fun _ h request => ⟨(fun s => (s, ⟨sk, rfl⟩)) <$> signer request,
       by rw [h, hsign, Functor.map_map], by rw [Functor.map_map, id_map']⟩) sk rfl

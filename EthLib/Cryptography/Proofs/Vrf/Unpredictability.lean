@@ -53,7 +53,7 @@ def queryHash (x : ByteArray) : OracleComp (unifSpec + HashSpec) Digest :=
 
 An opening at index `i` is the honest opening, except at the challenge index `c`. -/
 def openImpl (secrets : UInt32 → Digest) (c : UInt32) :
-    QueryImpl AdversarySpec (OracleComp (unifSpec + HashSpec))
+    QueryImpl AdversarySpec (OracleComp (unifSpec + HashSpec)) := .mk fun
   | .inl t => (unifSpec + HashSpec).query t
   | .inr i => if i = c then pure none else some <$> openingWith queryHash secrets i
 
@@ -95,7 +95,7 @@ def leafD (others : UInt32 → Digest) (c : UInt32) (j : Nat) : OracleComp Deriv
 
 /-- The holder's answers, with the challenge leaf as a derivation. -/
 def openImplD (others : UInt32 → Digest) (c : UInt32) :
-    QueryImpl AdversarySpec (OracleComp DerivedSpec)
+    QueryImpl AdversarySpec (OracleComp DerivedSpec) := .mk fun
   | .inl t => DerivedSpec.query (.inl t)
   | .inr i => if i = c then pure none else some <$> (do
       let path ← Merkle.path (nodeWith hashD) (leafD others c) VRF_TREE_HEIGHT i.toNat
@@ -158,9 +158,10 @@ theorem simulateQ_deriveImpl_gameD (others : UInt32 → Digest) (c : UInt32) (s 
     rfl
   have himpl : (encoding c).deriveImpl s ∘ₛ openImplD others c =
       openImpl (Function.update others c s) c := by
-    funext t
+    apply QueryImpl.ext
+    intro t
     rcases t with t | i
-    · simp [QueryImpl.apply_compose, openImplD, openImpl, SecretEncoding.deriveImpl]
+    · simp [openImplD, openImpl, SecretEncoding.deriveImpl]
     · simp only [QueryImpl.apply_compose, openImplD, openImpl]
       split_ifs with h
       · simp
