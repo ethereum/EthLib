@@ -49,27 +49,13 @@ theorem messageBits_length (msg : ByteArray) : (messageBits msg).length = 8 * ms
 theorem byteListBits_get (bs : List UInt8) (i : Nat) (h : i < 8 * bs.length) :
     (bs.flatMap byteBits)[i]'(by rw [byteListBits_length]; exact h) =
       (bs[i / 8]'(by omega)).toNat.testBit (i % 8) := by
-  induction bs generalizing i with
-  | nil => simp at h
-  | cons b bs ih =>
-    have hlen : (byteBits b).length = 8 := byteBits_length b
-    simp only [List.flatMap_cons]
-    by_cases hi : i < 8
-    -- The first eight bits come from the first byte.
-    · rw [List.getElem_append_left (by simpa [hlen] using hi)]
-      have div : i / 8 = 0 := Nat.div_eq_of_lt hi
-      have rem : i % 8 = i := Nat.mod_eq_of_lt hi
-      simp [byteBits, div, rem]
-    -- The later bits come from the remaining bytes, eight positions earlier.
-    · rw [List.getElem_append_right (by omega : (byteBits b).length ≤ i)]
-      have k : i - 8 < 8 * bs.length := by
-        simp only [List.length_cons] at h
-        omega
-      have j : (i - 8) / 8 + 1 = i / 8 := by omega
-      have r : (i - 8) % 8 = i % 8 := by omega
-      simp only [hlen]
-      rw [ih (i - 8) k]
-      simp only [← j, List.getElem_cons_succ, r]
+  have bit : i % 8 < 8 := Nat.mod_lt i (by decide)
+  have read := EthLib.Base.getElem?_flatMap_mul_add bit (xs := bs)
+    (fun b _ => byteBits_length b) (i / 8)
+  rw [Nat.div_add_mod, List.getElem?_eq_getElem (by rw [byteListBits_length]; exact h),
+    List.getElem?_eq_getElem (by omega), Option.bind_some,
+    List.getElem?_eq_getElem (by rw [byteBits_length]; exact bit), Option.some.injEq] at read
+  simp [read, byteBits]
 
 /-- Bit `i` of a byte string is bit `i % 8` of byte `i / 8`. -/
 theorem messageBits_get (msg : ByteArray) (i : Nat) (h : i < 8 * msg.size) :
