@@ -873,13 +873,6 @@ theorem hashStep_visible (g : Table) (x : HashInput) (s : RunState) :
   have hhid : ∀ h, y.2.hidden h = s.hidden h := fun h => by
     unfold RunState.hidden RunState.reveal
     rw [hsig, htop]
-  have hk' : ∀ s' : RunState,
-      simulateQ (tableAnswer g) (simulateQ (qread s') (keygenAnswer tabQuery x)) =
-      pure (keygenCache g x) := fun s' => by
-    rw [simulateQ_tableAnswer_qread_prog]
-    exact simulateQ_keygenAnswer_pure g _ (fun _ => rfl) x
-  simp only [hashStep, StateT.run, StateT.mk, simulateQ_bind] at hy
-  erw [simulateQ_tableAnswer_qread, pure_bind] at hy
   -- Entries of `c_A` only grow, at `x` and only where it was empty.
   have mono_of : (y.2.cache = s.cache ∨ (s.cache x = none ∧ y.2.cache = s.cache.cacheQuery x y.1 ∧
       (keygenCache g x = none ∨
@@ -898,43 +891,44 @@ theorem hashStep_visible (g : Table) (x : HashInput) (s : RunState) :
         · rw [hk] at hx'; split at hx' <;> cases hx'
         · rw [hk] at hx'; cases hx'
       · rw [QueryCache.cacheQuery_of_ne _ _ e]; exact hx'
-  rcases hc : s.cache x with _ | u <;>
-    rcases hp : Option.filter (fun hv => s.hidden hv.1)
-      (chainSlot (g (Sum.inr RestCell.parameter)) x) with _ | ⟨h, v⟩
-  · -- Cold and not a probe: keygen's answer, or a fresh write at a non-keygen input.
-    simp [hc, hp, hk'] at hy
-    rcases hkx : keygenCache g x with _ | w
-    · simp [hkx, simulateQ_tableAnswer_sampleIn] at hy
-      obtain ⟨u, -, rfl⟩ := hy
-      refine ⟨by simp [visibleCache_apply], mono_of (Or.inr ⟨hc, rfl, Or.inl hkx⟩)⟩
-    · simp [hkx] at hy
-      subst hy
-      refine ⟨?_, mono_of (Or.inl rfl)⟩
-      have hany : ((chainSlot (readParameter (M := Id) g) x).any fun hv => s.hidden hv.1) =
-          false := by
-        change ((chainSlot (g (Sum.inr RestCell.parameter)) x).any fun hv => s.hidden hv.1) = false
-        rcases hcs : chainSlot (g (Sum.inr RestCell.parameter)) x with _ | hv
-        · rfl
-        · rw [hcs] at hp
-          simpa [Option.filter] using hp
-      rw [visibleCache_apply]
-      simp only [hhid, hc, hany, hkx]
-      rfl
-  · -- A cold probe: a fresh write.
-    simp [hc, hp, simulateQ_tableAnswer_sampleIn] at hy
-    obtain ⟨b, hb, u, -, rfl⟩ := hy
-    refine ⟨by simp [visibleCache_apply], mono_of (Or.inr ⟨hc, rfl, Or.inr ?_⟩)⟩
-    obtain ⟨hcs, hh⟩ := Option.filter_eq_some_iff.mp hp
-    change ((chainSlot (g (Sum.inr RestCell.parameter)) x).any fun hv => s.hidden hv.1) = true
-    rw [hcs]
-    exact hh
-  · simp [hc, hp] at hy
+  rcases hc : s.cache x with _ | u
+  · rcases hp : (chainSlot (g (.inr .parameter)) x).filter (fun hv => s.hidden hv.1) with
+      _ | ⟨h, v⟩
+    · -- Cold and not a probe: keygen's answer, or a fresh write at a non-keygen input.
+      rw [hashStep_table_free g true x s hc hp] at hy
+      rcases hkx : keygenCache g x with _ | w <;> simp only [hkx] at hy
+      · simp only [support_map, support_uniformSample, Set.image_univ, Set.mem_range] at hy
+        obtain ⟨u, rfl⟩ := hy
+        exact ⟨by simp [visibleCache_apply], mono_of (Or.inr ⟨hc, rfl, Or.inl hkx⟩)⟩
+      · rw [mem_support_pure_iff] at hy
+        subst hy
+        refine ⟨?_, mono_of (Or.inl rfl)⟩
+        have hany : ((chainSlot (readParameter (M := Id) g) x).any fun hv => s.hidden hv.1) =
+            false := by
+          change ((chainSlot (g (Sum.inr RestCell.parameter)) x).any fun hv => s.hidden hv.1) =
+            false
+          rcases hcs : chainSlot (g (Sum.inr RestCell.parameter)) x with _ | hv
+          · rfl
+          · rw [hcs] at hp
+            simpa [Option.filter] using hp
+        rw [visibleCache_apply]
+        simp only [hc, hany, hkx]
+        rfl
+    · -- A cold probe: a fresh write.
+      rw [hashStep_table_probe g true x s hc hp] at hy
+      simp only [Bool.true_or, ↓reduceIte, support_map, support_uniformSample, Set.image_univ,
+        Set.mem_range] at hy
+      obtain ⟨u, rfl⟩ := hy
+      refine ⟨by simp [visibleCache_apply], mono_of (Or.inr ⟨hc, rfl, Or.inr ?_⟩)⟩
+      obtain ⟨hcs, hh⟩ := Option.filter_eq_some_iff.mp hp
+      change ((chainSlot (g (Sum.inr RestCell.parameter)) x).any fun hv => s.hidden hv.1) = true
+      rw [hcs]
+      exact hh
+  · -- Warm: the cached answer, and `c_A` is unchanged.
+    rw [hashStep_table_warm g true x s hc, mem_support_pure_iff] at hy
     subst hy
-    exact ⟨by simp [visibleCache_apply, hc], mono_of (Or.inl rfl)⟩
-  · simp [hc, hp] at hy
-    subst hy
-    exact ⟨by simp [visibleCache_apply, hc], mono_of (Or.inl rfl)⟩
-
+    refine ⟨?_, mono_of (Or.inl (by split <;> rfl))⟩
+    split <;> simp [visibleCache_apply, hc]
 
 /-- A single query of the cache's run. -/
 theorem oRun_query (cache : QueryCache HashSpec) (x : HashInput) :

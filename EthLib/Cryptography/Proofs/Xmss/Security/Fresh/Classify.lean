@@ -460,6 +460,71 @@ theorem signStep_table (g : Table) (req : SignRequest) (s : RunState) :
       subst hy
       exact ⟨c2, _, _, _, rfl, hcache2, hc2, hsel, Or.inl ⟨rfl, rfl, rfl⟩⟩
 
+/-! ## A hash step at a table
+
+At a fixed table every read is answered, so a tested hash step is one of three programs: a warm
+input, a cold probe, or a cold input off the hidden slots. -/
+
+/-- At a table the parameter read is the table's parameter. -/
+theorem simulateQ_tableAnswer_parameter (g : Table) (s : RunState) :
+    simulateQ (tableAnswer g) (qread s (.inr .parameter) : OracleComp QSpec PublicParameter) =
+      (pure (g (.inr .parameter)) : ProbComp PublicParameter) :=
+  simulateQ_tableAnswer_qread g s (.inr .parameter)
+
+/-- At a table keygen's answer to an input, read through any annotations, is keygen's cache. -/
+theorem simulateQ_tableAnswer_keygenAnswer (g : Table) (s : RunState) (x : HashInput) :
+    simulateQ (tableAnswer g) (simulateQ (qread s) (keygenAnswer tabQuery x)) =
+      pure (keygenCache g x) := by
+  rw [simulateQ_tableAnswer_qread_prog]
+  exact simulateQ_keygenAnswer_pure g _ (fun _ => rfl) x
+
+/-- A tested hash step at a warm input returns the cached answer; a probe is counted. -/
+theorem hashStep_table_warm (g : Table) (mask : Bool) (x : HashInput) (s : RunState)
+    {u : HashOutput} (hc : s.cache x = some u) :
+    simulateQ (tableAnswer g) ((hashStep true mask x).run s) =
+      pure (u, if ((chainSlot (g (.inr .parameter)) x).filter fun hv => s.hidden hv.1).isSome
+        then { s with probes := s.probes + 1 } else s) := by
+  simp only [hashStep, StateT.run, StateT.mk, simulateQ_bind]
+  rw [simulateQ_tableAnswer_parameter, pure_bind]
+  rcases hp : (chainSlot (g (.inr .parameter)) x).filter (fun hv => s.hidden hv.1) with
+    _ | ⟨h, v⟩ <;> simp [hp, hc]
+
+/-- A tested hash step at a cold probe `(h, v)`: it is counted, sets `bad` if `v` is the hidden
+value, and answers fresh when masked or off keygen's inputs, and by keygen's answer otherwise. -/
+theorem hashStep_table_probe (g : Table) (mask : Bool) (x : HashInput) (s : RunState)
+    {h : HidDom} {v : Digest} (hc : s.cache x = none)
+    (hp : (chainSlot (g (.inr .parameter)) x).filter (fun hv => s.hidden hv.1) = some (h, v)) :
+    simulateQ (tableAnswer g) ((hashStep true mask x).run s) =
+      if mask || (keygenCache g x).isNone then
+        (fun u => (u, { s with
+          cache := s.cache.cacheQuery x u
+          probes := s.probes + 1
+          bad := s.bad || decide (g (.inl h) = v) })) <$> ($ᵗ HashOutput)
+      else pure ((keygenCache g x).getD 0, { s with
+          probes := s.probes + 1
+          bad := s.bad || decide (g (.inl h) = v) }) := by
+  have hq : simulateQ (tableAnswer g) (qread s (.inl h)) = (pure (g (.inl h)) : ProbComp Digest) :=
+    simulateQ_tableAnswer_qread g s (.inl h)
+  simp only [hashStep, StateT.run, StateT.mk, simulateQ_bind]
+  rw [simulateQ_tableAnswer_parameter, pure_bind]
+  rcases hk : keygenCache g x with _ | w <;> cases mask <;>
+    simp [hp, hc, hq, hk, simulateQ_tableAnswer_keygenAnswer, simulateQ_tableAnswer_sampleIn]
+
+/-- A tested hash step at a cold input off the hidden slots: keygen's answer, or a fresh one
+written to `c_A`. -/
+theorem hashStep_table_free (g : Table) (mask : Bool) (x : HashInput) (s : RunState)
+    (hc : s.cache x = none)
+    (hp : (chainSlot (g (.inr .parameter)) x).filter (fun hv => s.hidden hv.1) = none) :
+    simulateQ (tableAnswer g) ((hashStep true mask x).run s) =
+      match keygenCache g x with
+      | some w => pure (w, s)
+      | none =>
+        ((fun u => (u, { s with cache := s.cache.cacheQuery x u })) <$> ($ᵗ HashOutput)) := by
+  simp only [hashStep, StateT.run, StateT.mk, simulateQ_bind]
+  rw [simulateQ_tableAnswer_parameter, pure_bind]
+  rcases hk : keygenCache g x with _ | w <;>
+    simp [hp, hc, hk, simulateQ_tableAnswer_keygenAnswer, simulateQ_tableAnswer_sampleIn]
+
 /-- A hash step of `G2` at a table: it keeps `bad` once set, and it writes `c_A` only at a cold
 input, with the step's answer, and never at a keygen input unless it sets `bad`. -/
 theorem hashStep_table (g : Table) (x : HashInput) (s : RunState) :
@@ -468,43 +533,35 @@ theorem hashStep_table (g : Table) (x : HashInput) (s : RunState) :
       (y.2.cache = s.cache ∨ (s.cache x = none ∧ y.2.cache = s.cache.cacheQuery x y.1 ∧
         (keygenCache g x = none ∨ y.2.bad = true))) := by
   intro y hy
-  have hk' : ∀ s' : RunState,
-      simulateQ (tableAnswer g) (simulateQ (qread s') (keygenAnswer tabQuery x)) =
-      pure (keygenCache g x) := fun s' => by
-    rw [simulateQ_tableAnswer_qread_prog]
-    exact simulateQ_keygenAnswer_pure g _ (fun _ => rfl) x
-  simp only [hashStep, StateT.run, StateT.mk, simulateQ_bind] at hy
-  erw [simulateQ_tableAnswer_qread, pure_bind] at hy
-  rcases hc : s.cache x with _ | u <;>
-    rcases hp : Option.filter (fun hv => s.hidden hv.1)
-      (chainSlot (g (Sum.inr RestCell.parameter)) x) with _ | ⟨h, v⟩
-  · -- Cold and not a probe: keygen's answer, or a fresh write at a non-keygen input.
-    simp [hc, hp, hk'] at hy
-    rcases hkx : keygenCache g x with _ | w
-    · simp [hkx, simulateQ_tableAnswer_sampleIn] at hy
-      obtain ⟨u, -, rfl⟩ := hy
-      exact ⟨fun h => by simpa using h, Or.inr ⟨rfl, rfl, Or.inl rfl⟩⟩
-    · simp [hkx] at hy
-      subst hy
-      exact ⟨fun h => by simpa using h, Or.inl rfl⟩
-  · -- A cold probe: a fresh write, and `bad` if the payload is the hidden value.
-    simp [hc, hp, simulateQ_tableAnswer_sampleIn] at hy
-    obtain ⟨b, hb, u, -, rfl⟩ := hy
-    erw [simulateQ_tableAnswer_qread] at hb
-    obtain rfl := LawfulMonadAttach.eq_of_canReturn_pure hb
-    refine ⟨fun hb => by simp [hb], Or.inr ⟨rfl, rfl, ?_⟩⟩
-    rcases hkx : keygenCache g x with _ | w
-    · exact Or.inl rfl
-    · refine Or.inr ?_
-      have hslot := (Option.filter_eq_some_iff.mp hp).1
-      have := keygenAnswer_chainSlot (g := g) (x := x) (u := w) hkx hslot
-      simp [this]
-  · simp [hc, hp] at hy
+  rcases hc : s.cache x with _ | u
+  · rcases hp : (chainSlot (g (.inr .parameter)) x).filter (fun hv => s.hidden hv.1) with
+      _ | ⟨h, v⟩
+    · -- Cold and not a probe: keygen's answer, or a fresh write at a non-keygen input.
+      rw [hashStep_table_free g true x s hc hp] at hy
+      rcases hkx : keygenCache g x with _ | w <;> simp only [hkx] at hy
+      · simp only [support_map, support_uniformSample, Set.image_univ, Set.mem_range] at hy
+        obtain ⟨u, rfl⟩ := hy
+        exact ⟨id, Or.inr ⟨rfl, rfl, Or.inl rfl⟩⟩
+      · rw [mem_support_pure_iff] at hy
+        subst hy
+        exact ⟨id, Or.inl rfl⟩
+    · -- A cold probe: a fresh write, and `bad` if the payload is the hidden value.
+      rw [hashStep_table_probe g true x s hc hp] at hy
+      simp only [Bool.true_or, ↓reduceIte, support_map, support_uniformSample, Set.image_univ,
+        Set.mem_range] at hy
+      obtain ⟨u, rfl⟩ := hy
+      refine ⟨fun hb => by simp [hb], Or.inr ⟨rfl, rfl, ?_⟩⟩
+      rcases hkx : keygenCache g x with _ | w
+      · exact Or.inl rfl
+      · refine Or.inr ?_
+        have hslot := (Option.filter_eq_some_iff.mp hp).1
+        have := keygenAnswer_chainSlot (g := g) (x := x) (u := w) hkx hslot
+        simp [this]
+  · rw [hashStep_table_warm g true x s hc, mem_support_pure_iff] at hy
     subst hy
-    exact ⟨id, Or.inl rfl⟩
-  · simp [hc, hp] at hy
-    subst hy
-    exact ⟨id, Or.inl rfl⟩
+    constructor
+    · intro hb; split <;> exact hb
+    · left; split <;> rfl
 
 /-! ## Codewords and reveal consistency -/
 

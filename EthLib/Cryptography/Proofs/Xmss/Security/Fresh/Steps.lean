@@ -52,25 +52,77 @@ theorem hidden_of_hidden {s s' : RunState}
     · simpa [RunState.reveal, same] using hid
     · simp [RunState.reveal, htop b same]
 
+/-- The tail of a cold hash step: a fresh answer written to `c_A`, or keygen's answer with no
+write. -/
+theorem support_hashTail (x : HashInput) (s : RunState) (cond : Bool)
+    (k : OracleComp QSpec (Option HashOutput)) :
+    ∀ z ∈ support (if cond then (do
+        let u ← sampleIn HashOutput
+        pure (u, { s with cache := s.cache.cacheQuery x u }) : OracleComp QSpec _)
+      else do
+        match ← k with
+        | some u => pure (u, s)
+        | none => do
+          let u ← sampleIn HashOutput
+          pure (u, { s with cache := s.cache.cacheQuery x u })),
+      z.2 = s ∨ z.2 = { s with cache := s.cache.cacheQuery x z.1 } := by
+  intro z hz
+  split at hz
+  · simp only [mem_support_bind_iff, mem_support_pure_iff] at hz
+    obtain ⟨u, -, rfl⟩ := hz
+    exact Or.inr rfl
+  · simp only [mem_support_bind_iff] at hz
+    obtain ⟨o, -, hz⟩ := hz
+    rcases o with _ | u <;> simp only [mem_support_bind_iff, mem_support_pure_iff] at hz
+    · obtain ⟨u, -, rfl⟩ := hz
+      exact Or.inr rfl
+    · subst hz
+      exact Or.inl rfl
+
+/-- A hash step changes only `c_A`, the probe count and the records, and can only raise the
+flag. -/
+theorem hashStep_shape (test mask : Bool) (x : HashInput) (s : RunState) :
+    ∀ z ∈ support ((hashStep test mask x).run s),
+      ∃ c b n r, z.2 = { s with cache := c, bad := s.bad || b, probes := n, recorded := r } := by
+  intro z hz
+  simp only [hashStep, StateT.run, StateT.mk, mem_support_bind_iff] at hz
+  obtain ⟨P, -, hz⟩ := hz
+  rcases hp : (chainSlot P x).filter (fun hv => s.hidden hv.1) with _ | ⟨h, v⟩ <;>
+    rcases hc : s.cache x with _ | u <;>
+    simp only [hp, hc, mem_support_pure_iff, mem_support_bind_iff] at hz
+  · -- Cold, not a probe.
+    obtain ⟨flag, -, hz⟩ := hz
+    rcases support_hashTail x _ _ _ z hz with h | h <;> rw [h]
+    · exact ⟨s.cache, flag, s.probes, s.recorded, rfl⟩
+    · exact ⟨_, flag, s.probes, s.recorded, rfl⟩
+  · -- Warm, not a probe.
+    subst hz
+    exact ⟨_, false, _, _, by rw [Bool.or_false]⟩
+  · -- A cold probe, tested or recorded.
+    split at hz <;> simp only [mem_support_bind_iff] at hz <;> obtain ⟨flag, -, hz⟩ := hz <;>
+      rcases support_hashTail x _ _ _ z hz with h | h <;> rw [h]
+    all_goals exact ⟨_, flag, _, _, rfl⟩
+  · -- A warm probe.
+    subst hz
+    exact ⟨_, false, _, _, by rw [Bool.or_false]⟩
+
 /-- A hash step changes only `c_A`, the flag, the probe count and the records. -/
 theorem hashStep_fields (test mask : Bool) (x : HashInput) (s : RunState) :
     ∀ z ∈ support ((hashStep test mask x).run s),
       z.2.snap = s.snap ∧ z.2.sel = s.sel ∧ z.2.signedAt = s.signedAt ∧
         z.2.topRevealed = s.topRevealed ∧ z.2.log = s.log := by
   intro z hz
-  simp only [hashStep, StateT.run, StateT.mk, mem_support_bind_iff] at hz
-  obtain ⟨P, -, hz⟩ := hz
-  rcases hc : s.cache x with _ | u <;>
-    rcases hp : Option.filter (fun hv => s.hidden hv.1) (chainSlot P x) with _ | ⟨h, v⟩ <;>
-    cases test <;> cases mask <;>
-    simp [hc, hp] at hz <;>
-    first
-    | (obtain ⟨_, _, rfl⟩ := hz; simp)
-    | (obtain ⟨_, _, hz⟩ := hz; split at hz <;> simp at hz <;>
-        first | (subst hz; simp) | (obtain ⟨_, _, rfl⟩ := hz; simp))
-    | (obtain ⟨_, _, _, _, rfl⟩ := hz; simp)
-    | (obtain ⟨_, _, o, _, hz⟩ := hz; cases o <;> simp at hz <;>
-        first | (subst hz; simp) | (obtain ⟨_, _, rfl⟩ := hz; simp))
+  obtain ⟨c, b, n, r, h⟩ := hashStep_shape test mask x s z hz
+  rw [h]
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-- A hash step keeps `bad` once set. -/
+theorem hashStep_bad (test mask : Bool) (x : HashInput) (s : RunState) (hs : s.bad = true) :
+    ∀ z ∈ support ((hashStep test mask x).run s), z.2.bad = true := by
+  intro z hz
+  obtain ⟨c, b, n, r, h⟩ := hashStep_shape test mask x s z hz
+  rw [h]
+  simp [hs]
 
 /-- The signer's scan changes only `c_A`, only at empty cells of slot `bd(a)`, and a selected
 digest decodes to its codeword. Every answer is allowed. -/

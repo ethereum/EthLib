@@ -702,26 +702,36 @@ theorem hashStep_false_table (g : Table) (x : HashInput) (s : RunState) :
       | some u => pure (u, RunState.toG0 g s)
       | none => ($ᵗ HashOutput) >>= fun u =>
           pure (u, { RunState.toG0 g s with cache := (fullCache g s).cacheQuery x u }) := by
-  have hk' : ∀ s' : RunState,
-      simulateQ (tableAnswer g) (simulateQ (qread s') (keygenAnswer tabQuery x)) =
-        pure (keygenCache g x) := fun s' => by
-    rw [simulateQ_tableAnswer_qread_prog]
-    exact simulateQ_keygenAnswer_pure g _ (fun _ => rfl) x
-  have hq : ∀ h, simulateQ (tableAnswer g) (qread s (.inl h)) =
-      (pure (g (.inl h)) : ProbComp Digest) :=
-    fun h => simulateQ_tableAnswer_qread g s (.inl h)
-  simp only [hashStep, StateT.run, StateT.mk, simulateQ_bind]
-  erw [simulateQ_tableAnswer_qread, pure_bind]
+  -- A fresh write to `c_A` is the same write to the full cache.
+  have hfresh :
+      ((fun u => (u, RunState.toG0 g { s with cache := s.cache.cacheQuery x u })) <$>
+          ($ᵗ HashOutput) : ProbComp _) =
+        (fun u => (u, { RunState.toG0 g s with cache := (fullCache g s).cacheQuery x u })) <$>
+          ($ᵗ HashOutput) := by
+    congr 1
+    funext u
+    simp only [RunState.toG0]
+    rw [fullCache_cacheQuery g (s := s) (s' := { s with cache := s.cache.cacheQuery x u }) rfl]
   rw [fullCache_apply]
-  rcases hc : s.cache x with _ | u <;>
-    rcases hp : Option.filter (fun hv => s.hidden hv.1)
-      (chainSlot (g (Sum.inr RestCell.parameter)) x) with _ | ⟨h, v⟩ <;>
-    rcases hkx : keygenCache g x with _ | w
-  all_goals simp [hp, hk', hkx, hq, simulateQ_tableAnswer_sampleIn, RunState.toG0]
-  all_goals first
-    | rfl
-    | (congr 1; funext a; simp only [Prod.mk.injEq, G0State.mk.injEq, true_and, and_true]
-       exact fullCache_cacheQuery g rfl)
+  rcases hc : s.cache x with _ | u
+  · rcases hp : (chainSlot (g (.inr .parameter)) x).filter (fun hv => s.hidden hv.1) with
+      _ | ⟨h, v⟩
+    · rw [hashStep_table_free g false x s hc hp]
+      rcases hkx : keygenCache g x with _ | w
+      · simp only [Option.none_or, Functor.map_map, Prod.map_apply, id_eq]
+        exact hfresh
+      · simp
+    · rw [hashStep_table_probe g false x s hc hp]
+      rcases hkx : keygenCache g x with _ | w
+      · simp only [Option.none_or, Option.isNone_none, Bool.or_true, ↓reduceIte, Functor.map_map,
+          Prod.map_apply, id_eq]
+        exact hfresh
+      · simp only [Option.none_or, Option.isNone_some, Bool.or_false, Bool.false_eq_true,
+          ↓reduceIte, map_pure, Option.getD_some]
+        rfl
+  · rw [hashStep_table_warm g false x s hc, map_pure, Option.some_or]
+    congr 2
+    split <;> rfl
 
 /-- No bottom digest input is a keygen input. -/
 theorem keygenCache_encodingInput (g : Table) (a : LeafIndex) (w : Message × Randomness) :
@@ -916,24 +926,6 @@ theorem G1_eq_G1o : Pr{let b ← G1 A}[b = true] = Pr{let b ← G1o A}[b = true]
     exact EvalDistEq.rfl
   exact h.prEvent_eq fun b => b = true
 
-/-- A hash step keeps `bad` once set. -/
-theorem hashStep_bad (test mask : Bool) (x : HashInput) (s : RunState) (hs : s.bad = true) :
-    ∀ z ∈ support ((hashStep test mask x).run s), z.2.bad = true := by
-  intro z hz
-  simp only [hashStep, StateT.run, StateT.mk, mem_support_bind_iff] at hz
-  obtain ⟨P, -, hz⟩ := hz
-  rcases hc : s.cache x with _ | u <;>
-    rcases hp : Option.filter (fun hv => s.hidden hv.1) (chainSlot P x) with _ | ⟨h, v⟩ <;>
-    cases test <;> cases mask <;>
-    simp [hc, hp] at hz <;>
-    first
-    | (obtain ⟨_, _, rfl⟩ := hz; simp [hs])
-    | (obtain ⟨_, _, hz⟩ := hz; split at hz <;> simp at hz <;>
-        first | (subst hz; simp [hs]) | (obtain ⟨_, _, rfl⟩ := hz; simp [hs]))
-    | (obtain ⟨_, _, _, _, rfl⟩ := hz; simp [hs])
-    | (obtain ⟨_, _, o, _, hz⟩ := hz; cases o <;> simp at hz <;>
-        first | (subst hz; simp [hs]) | (obtain ⟨_, _, rfl⟩ := hz; simp [hs]))
-
 /-- L4: at every table the masked handler agrees with `G1o`'s until `bad`. -/
 theorem implAt_agreeUntilBad (g : Table) :
     QueryImpl.AgreeUntilBad (implAt false g) (implAt true g) fun s => s.bad = true := by
@@ -944,49 +936,38 @@ theorem implAt_agreeUntilBad (g : Table) :
         simulateQ (tableAnswer g) ((hashStep true true x).run s) ∨
       ((∀ z ∈ support (simulateQ (tableAnswer g) ((hashStep true false x).run s)), z.2.bad = true) ∧
         ∀ z ∈ support (simulateQ (tableAnswer g) ((hashStep true true x).run s)), z.2.bad = true)
-    have hk' : ∀ s' : RunState,
-        simulateQ (tableAnswer g) (simulateQ (qread s') (keygenAnswer tabQuery x)) =
-          pure (keygenCache g x) := fun s' => by
-      rw [simulateQ_tableAnswer_qread_prog]
-      exact simulateQ_keygenAnswer_pure g _ (fun _ => rfl) x
-    simp only [hashStep, StateT.run, StateT.mk, simulateQ_bind]
-    erw [simulateQ_tableAnswer_qread, pure_bind, pure_bind]
-    rcases hc : s.cache x with _ | u <;>
-      rcases hp : Option.filter (fun hv => s.hidden hv.1)
-        (chainSlot (g (Sum.inr RestCell.parameter)) x) with _ | ⟨h, v⟩
-    · have hany : ((chainSlot (g (Sum.inr RestCell.parameter)) x).any
-          fun hv => s.hidden hv.1) = false := by
-        rcases hcs : chainSlot (g (Sum.inr RestCell.parameter)) x with _ | hv
-        · rfl
-        · rw [hcs] at hp
-          simpa [Option.filter] using hp
-      left; simp [hp, hany]
-    · have hread : simulateQ (tableAnswer g) (qread s (.inl h)) =
-          (pure (g (.inl h)) : ProbComp Digest) := simulateQ_tableAnswer_qread g s (.inl h)
-      obtain ⟨hcs, hh⟩ := Option.filter_eq_some_iff.mp hp
-      have hany : ((chainSlot (g (Sum.inr RestCell.parameter)) x).any
-          fun hv => s.hidden hv.1) = true := by
-        rw [hcs]; exact hh
-      have hsb : s.bad = false := by simpa using hs
-      by_cases hv : g (.inl h) = v
-      · -- The payload is the hidden value: both steps set `bad`.
-        right
-        constructor <;> intro z hz <;>
-          simp [hp, hany, hread, hv, hk', simulateQ_tableAnswer_sampleIn] at hz
-        · rcases hkx : keygenCache g x with _ | w <;>
-            simp [hkx, simulateQ_tableAnswer_sampleIn] at hz
-          · obtain ⟨y, -, rfl⟩ := hz; rfl
-          · subst hz; rfl
-        · obtain ⟨y, rfl⟩ := hz; rfl
-      · -- Otherwise the input is not keygen's, so both steps draw fresh.
-        have hkx : keygenCache g x = none := by
-          rcases hkx : keygenCache g x with _ | w
-          · rfl
-          · exact (hv (keygenAnswer_chainSlot (g := g) (x := x) (u := w) hkx hcs).symm).elim
-        left
-        simp [hp, hany, hread, hv, hk', hkx, simulateQ_tableAnswer_sampleIn]
-    · left; simp [hp]
-    · left; simp [hp]
+    rcases hc : s.cache x with _ | u
+    · rcases hp : (chainSlot (g (.inr .parameter)) x).filter (fun hv => s.hidden hv.1) with
+        _ | ⟨h, v⟩
+      · left
+        rw [hashStep_table_free g false x s hc hp, hashStep_table_free g true x s hc hp]
+      · rw [hashStep_table_probe g false x s hc hp, hashStep_table_probe g true x s hc hp]
+        by_cases hv : g (.inl h) = v
+        · -- The payload is the hidden value: both steps set `bad`.
+          right
+          refine ⟨fun z hz => ?_, fun z hz => ?_⟩
+          · split at hz
+            · simp only [support_map, support_uniformSample, Set.image_univ,
+                Set.mem_range] at hz
+              obtain ⟨u, rfl⟩ := hz
+              simp [hv]
+            · rw [mem_support_pure_iff] at hz
+              subst hz
+              simp [hv]
+          · simp only [Bool.true_or, ↓reduceIte, support_map, support_uniformSample,
+              Set.image_univ, Set.mem_range] at hz
+            obtain ⟨u, rfl⟩ := hz
+            simp [hv]
+        · -- Otherwise the input is not keygen's, so both steps draw fresh.
+          have hkx : keygenCache g x = none := by
+            rcases hkx : keygenCache g x with _ | w
+            · rfl
+            · exact (hv (keygenAnswer_chainSlot (g := g) (x := x) (u := w) hkx
+                (Option.filter_eq_some_iff.mp hp).1).symm).elim
+          left
+          simp [hkx]
+    · left
+      rw [hashStep_table_warm g false x s hc, hashStep_table_warm g true x s hc]
   · exact Or.inl rfl
 
 /-- L4: both handlers keep `bad` once set. -/
