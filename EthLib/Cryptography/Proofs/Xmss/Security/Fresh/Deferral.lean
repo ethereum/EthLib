@@ -661,17 +661,6 @@ theorem restFix_qread_inr (gR : RestTable) (s : RunState) (r : RestCell) :
   rw [simulateQ_qread_inr]
   rfl
 
-theorem mem_support_annotated_bind {α β : Type} (W : OracleComp (unifSpec + HidSpec) α)
-    (k : α → OracleComp (unifSpec + HidSpec) β) (q : AnnState) (z : β × AnnState) :
-    z ∈ support ((simulateQ (annotated fun _ : HidDom => Digest) (W >>= k)).run q) ↔
-      ∃ y ∈ support ((simulateQ (annotated fun _ : HidDom => Digest) W).run q),
-        z ∈ support ((simulateQ (annotated fun _ : HidDom => Digest) (k y.1)).run y.2) := by
-  rw [simulateQ_bind, StateT.run_bind, mem_support_bind_iff]
-
-theorem mem_support_annotated_pure {α : Type} (a : α) (q : AnnState) (z : α × AnnState) :
-    z ∈ support ((simulateQ (annotated fun _ : HidDom => Digest) (pure a)).run q) ↔ z = (a, q) := by
-  simp
-
 /-- The joint invariant of `G3`'s two states. -/
 def JInv (gR : RestTable) (s : RunState) (q : AnnState) : Prop :=
   FlagInv s.recorded (fun h => s.hidden h = false) q ∧ RevealMono (joinTable (fun _ => 0) gR) s
