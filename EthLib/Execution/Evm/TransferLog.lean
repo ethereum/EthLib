@@ -88,6 +88,8 @@ From Glamsterdam, the move adds the log of EIP-7708, as the receipts have it.
 
 Before Glamsterdam, a move of a positive amount adds a log of that form from `0xee…ee`.
 
+Before Glamsterdam, CALLCODE adds none.
+
 Those logs stay out of the receipts. -/
 def pushSimulatedTransferLog (fork : Fork) (logs : Array Log) (sender recipient : Address)
     (amount : U256) (callCode : Bool) : Array Log :=
@@ -97,9 +99,11 @@ def pushSimulatedTransferLog (fork : Fork) (logs : Array Log) (sender recipient 
   --
   -- They make no exception for a move to the same account, which only EIP-7708 skips.
   --
-  -- So such a move adds the log too, unless CALLCODE makes it, as `callCode` says.
+  -- So such a move adds the log too, as does a SELFDESTRUCT that names its own account.
   --
-  -- EthLib's choice, as the notes are silent: CALLCODE, whose value stays put, logs none.
+  -- EthLib's choice, as the notes are silent: a move of 0 wei logs none.
+  --
+  -- EthLib's choice too: CALLCODE logs none, as its value stays with the current account.
   else if amount ≠ 0 ∧ !callCode then
     logs.push (transferLog sender recipient amount SIMULATED_TRANSFER_ADDRESS)
   else logs
