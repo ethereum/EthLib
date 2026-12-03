@@ -744,7 +744,9 @@ private theorem slot_consolidationFrame {fork : Fork} {s t : BeaconState preset 
   · exact (epoch_consolidationFrame electra early advance).trans cachedFrame
   · exact cachedFrame
 
-/-- Before Gloas, the input step keeps the registry, and the sync aggregate keeps the queues. -/
+/-- Before Gloas, the input step keeps the registry.
+
+The sync aggregate keeps the registry and the queues. -/
 private theorem block_departure_parts {fork : Fork} (electra : .pectra ≤ fork)
     (early : fork < .glamsterdam) {engine : ExecutionEngine preset fork}
     {s t : BeaconState preset fork} {block : BeaconBlock preset fork}

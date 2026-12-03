@@ -244,13 +244,13 @@ private theorem processPendingDeposits_pass_writes {electra : .pectra ≤ fork}
 theorem processPendingDeposits_pass {electra : .pectra ≤ fork}
     (computed : processPendingDeposits config checks state electra = .ok after) :
     ∃ nextEpoch churn available finalizedSlot pass,
-      -- The pass reads the next epoch and the churn available.
+      -- The pass reads the next epoch.
       liftArith (addChecked (getCurrentEpoch state) 1) = .ok nextEpoch ∧
       -- From Gloas, the churn of deposits is the churn of activations alone.
       depositChurnLimit config state = .ok churn ∧
       -- The churn available is the churn left from the last epoch and the churn of deposits.
       liftArith (addChecked (state.depositBalanceToConsume electra) churn) = .ok available ∧
-      -- The pass stops at a deposit that waits for the first slot of the finalized epoch.
+      -- A deposit waits while its slot is after the first slot of the finalized epoch.
       liftArith (computeStartSlotAtEpoch preset state.finalizedCheckpoint.epoch) =
         .ok finalizedSlot ∧
       passPendingDeposits config checks (depositWaits state finalizedSlot) nextEpoch available

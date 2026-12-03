@@ -1541,6 +1541,7 @@ It must hold across each of these steps.
 - Each single withdrawal.
 - Each write of a withdrawal index, and each write of a start of a sweep inside its registry.
 - Each write of a builder withdrawal queue.
+- Each update of the pending partial-withdrawal queue.
 - Each write of the expected withdrawals of the payload. -/
 theorem applyExpectedWithdrawals_of_updates
     (R : BeaconState preset fork → BeaconState preset fork → Prop)

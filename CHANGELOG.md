@@ -11,13 +11,14 @@ Not yet released.
 
 - In Lean, `BlockOperationLaws` (`Consensus/Proofs/Transition/BlockStep.lean`) carries a relation through a block from one law for each stage and operation.
   Its law for a credential change reads the old and the new record at one index.
+  `BlockInputLaws`, `BlockPreRequestLaws` and `processBlock_parts_of` in the same file carry relations through the parts of a block.
   `processPendingDeposits_of` (`Transition/EpochPending.lean`) carries a relation through the pending-deposit pass and its final write.
   `applyExpectedWithdrawals_of_partialUpdate` (`Transition/Invariants.lean`) carries one through the expected withdrawals, with a second relation for the update of the partial-withdrawal queue.
   The proofs of `RegistryLifecycle`, `EffectiveKept`, the balance caps and the departure queues now read these walks.
-  The departure-queue proofs move from `DirectSafety/DepartureQueue.lean` and `DirectSafety/ChurnBounds.lean` to `Transition/DepartureQueue/`, and `Transition/BalanceDrift.lean` becomes `Transition/EffectiveKept.lean`.
+  The departure-queue proofs move from `DirectSafety/DepartureQueue.lean` and `DirectSafety/ChurnBounds.lean` to `Transition/DepartureQueue/` and `DirectSafety/DepartureQueue/PartialFunding.lean`, and `Transition/BalanceDrift.lean` becomes `Transition/EffectiveKept.lean`.
   The old modules re-export the new ones, so their imports still work.
   `processVoluntaryExit_initiates` moves to `Transition/Operations.lean`, and `processSyncAggregate_eq` to `Transition/SyncAggregate.lean`.
-  `Step.consolidationSites` now lists the states before the consolidation requests that grow the pending-consolidation queue.
+  `Step.consolidationSites` and `Run.consolidationSites` now list the states before the consolidation requests that grow the pending-consolidation queue.
   Some earlier private declarations are now public, with unchanged statements: `effectiveKept_setValidatorAt`, `EpochFrameLaws.updateNextWithdrawalIndex_of` and `EpochFrameLaws.updateNextWithdrawalValidatorIndex_of`.
   No other public statement changes.
 
@@ -1948,7 +1949,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, `effectiveKept_refl` and `effectiveKept_trans` are renamed `EffectiveKept.refl` and `EffectiveKept.trans` (`Consensus/Proofs/Transition/EffectiveKept.lean`), so that dot notation reads them.
+- In Lean, `effectiveKept_refl` and `effectiveKept_trans` are renamed `EffectiveKept.refl` and `EffectiveKept.trans` (`Consensus/Proofs/Transition/EffectiveKept.lean`), in the namespace of the relation, so that `one.trans two grows` reads.
   Their statements do not change.
 
 - `AnyLightClientUpdate`, an update with its fork, moves from `EthLib.Consensus.BeaconApi` to `EthLib.Consensus` (`Consensus/LightClient/FullNode.lean`), since the best updates of a full node now use it.
