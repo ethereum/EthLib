@@ -4,6 +4,8 @@ public import EthLib.Base.Except
 public import EthLib.Base.Proofs.MapM
 public import EthLib.Base.Proofs.Uint64
 public import EthLib.Consensus.Proofs.Churn
+public import EthLib.Consensus.Proofs.Containers.Block
+public import EthLib.Consensus.Proofs.Time
 public import EthLib.Consensus.WeakSubjectivity
 import Batteries.Data.UInt
 
@@ -23,7 +25,7 @@ From Gloas, it is at most 1658 epochs.
 
 namespace EthLib.Consensus
 
-open Base Uint64
+open Base Uint64 Serialization.Ssz
 
 variable {preset : Preset} {fork : Base.Fork}
 
@@ -670,9 +672,48 @@ theorem computeWeakSubjectivityPeriodGloas_le_mainnet
 
 /-! ## The staleness check -/
 
+/-- After the first slot of the epoch, the root of the checkpoint block is the one the state holds.
+
+The state reads it from its buffer of block roots. -/
+theorem checkpointBlockRoot_of_lt {state : BeaconState preset fork} {epoch : Epoch}
+    {start : Slot} (started : computeStartSlotAtEpoch preset epoch = .ok start)
+    (later : start < state.slot) :
+    checkpointBlockRoot state epoch = (getBlockRoot state epoch).mapError .accessor := by
+  have ne : state.slot ≠ start := fun eq => absurd later (eq ▸ UInt64.lt_irrefl _)
+  simp [checkpointBlockRoot, started, ne, Except.mapError, bind, Except.bind]
+
+/-- At the first slot of the epoch, a filled header gives the root of the checkpoint block.
+
+For a state that the transition reaches, the block is then before that slot. -/
+theorem checkpointBlockRoot_of_filled {state : BeaconState preset fork} {epoch : Epoch}
+    (started : computeStartSlotAtEpoch preset epoch = .ok state.slot)
+    (filled : state.latestBlockHeader.stateRoot ≠ Vector.replicate 32 0) :
+    checkpointBlockRoot state epoch =
+      (SszType.hashTreeRoot state.latestBlockHeader).mapError .ssz := by
+  simp [checkpointBlockRoot, started, filled, Except.mapError, bind, Except.bind, pure,
+    Except.pure]
+
+/-- At the first slot of the epoch, the post state of a block there gives the root of that block.
+
+The state hashes to the state root of the block.
+
+Its latest block header is the header of the block, with a zero state root. -/
+theorem checkpointBlockRoot_of_block {state : BeaconState preset fork} {epoch : Epoch}
+    {block : BeaconBlock preset fork} {bodyRoot : Root}
+    (started : computeStartSlotAtEpoch preset epoch = .ok state.slot)
+    (posted : SszType.hashTreeRoot state = .ok block.stateRoot)
+    (bodyRooted : SszType.hashTreeRoot block.body = .ok bodyRoot)
+    (header : state.latestBlockHeader =
+      { slot := block.slot, proposerIndex := block.proposerIndex,
+        parentRoot := block.parentRoot, stateRoot := Vector.replicate 32 0, bodyRoot }) :
+    checkpointBlockRoot state epoch = (SszType.hashTreeRoot block).mapError .ssz := by
+  rw [← BeaconBlock.hashTreeRoot_header bodyRooted]
+  simp only [checkpointBlockRoot, started, header, Except.mapError, bind, Except.bind,
+    ↓reduceIte, posted, pure, Except.pure]
+
 /-- A checkpoint is within its period exactly when every step of the check succeeds.
 
-The state holds the checkpoint's root at its epoch, and is at that epoch.
+The state is at the epoch of the checkpoint, and holds the checkpoint's root at that epoch.
 
 The period and the current slot have values, and the end of the period is below `2^64`.
 
@@ -681,6 +722,50 @@ theorem isWithinWeakSubjectivityPeriod_eq_ok_iff {storeFork : Base.Fork} {config
     {store : Store preset storeFork} {wsState : BeaconState preset fork}
     {wsCheckpoint : Checkpoint} {within : Bool} :
     isWithinWeakSubjectivityPeriod config store wsState wsCheckpoint = .ok within ↔
+      computeEpochAtSlot preset wsState.slot = wsCheckpoint.epoch ∧
+        checkpointBlockRoot wsState wsCheckpoint.epoch = .ok wsCheckpoint.root ∧
+        ∃ period slot, computeWeakSubjectivityPeriod config wsState = .ok period ∧
+          store.getCurrentSlot config = .ok slot ∧
+          wsCheckpoint.epoch.toNat + period.toNat < 2 ^ 64 ∧
+          within = decide ((computeEpochAtSlot preset slot).toNat ≤
+            wsCheckpoint.epoch.toNat + period.toNat) := by
+  unfold isWithinWeakSubjectivityPeriod
+  constructor
+  · intro h
+    dsimp only at h
+    -- Each failed check throws, so the epoch and the root match.
+    split at h
+    · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+    rename_i hepoch
+    simp only [ne_eq, Decidable.not_not] at hepoch
+    simp only [bind_ok_iff] at h
+    obtain ⟨root, hroot, h⟩ := h
+    split at h
+    · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+    rename_i hrootEq
+    simp only [ne_eq, Decidable.not_not] at hrootEq
+    subst hrootEq
+    simp only [bind_ok_iff, mapError_ok_iff, addChecked_ok_iff, pure, Except.pure,
+      Except.ok.injEq] at h
+    obtain ⟨period, hperiod, slot, hslot, last, ⟨hlt, hlast⟩, rfl⟩ := h
+    rw [hepoch] at hlt hlast
+    exact ⟨hepoch, hroot, period, slot, hperiod, hslot, hlt, by
+      simp [UInt64.le_iff_toNat_le, hlast]⟩
+  · rintro ⟨hepoch, hroot, period, slot, hperiod, hslot, hlt, rfl⟩
+    simp [hepoch, hroot, hperiod, hslot, addChecked_of_lt hlt, bind, Except.bind, pure,
+      Except.pure, Except.mapError, UInt64.le_iff_toNat_le, toNat_add_of_lt hlt]
+
+/-- After the first slot of the epoch, the check succeeds as the check that reads the buffer does.
+
+The state then reads the root of the checkpoint from its buffer of block roots.
+
+So the conditions and the answer are those of a check that always reads that buffer. -/
+theorem isWithinWeakSubjectivityPeriod_eq_ok_iff_of_lt {storeFork : Base.Fork}
+    {config : Config} {store : Store preset storeFork} {wsState : BeaconState preset fork}
+    {wsCheckpoint : Checkpoint} {within : Bool} {start : Slot}
+    (started : computeStartSlotAtEpoch preset wsCheckpoint.epoch = .ok start)
+    (later : start < wsState.slot) :
+    isWithinWeakSubjectivityPeriod config store wsState wsCheckpoint = .ok within ↔
       getBlockRoot wsState wsCheckpoint.epoch = .ok wsCheckpoint.root ∧
         computeEpochAtSlot preset wsState.slot = wsCheckpoint.epoch ∧
         ∃ period slot, computeWeakSubjectivityPeriod config wsState = .ok period ∧
@@ -688,30 +773,36 @@ theorem isWithinWeakSubjectivityPeriod_eq_ok_iff {storeFork : Base.Fork} {config
           wsCheckpoint.epoch.toNat + period.toNat < 2 ^ 64 ∧
           within = decide ((computeEpochAtSlot preset slot).toNat ≤
             wsCheckpoint.epoch.toNat + period.toNat) := by
-  unfold isWithinWeakSubjectivityPeriod
-  simp only [bind_ok_iff, mapError_ok_iff]
-  constructor
-  · rintro ⟨root, hroot, h⟩
-    -- Each failed check throws, so the root and the epoch match.
-    split at h
-    · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
-    rename_i hrootEq
-    simp only [ne_eq, Decidable.not_not] at hrootEq
-    subst hrootEq
-    split at h
-    · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
-    rename_i hepoch
-    simp only [ne_eq, Decidable.not_not] at hepoch
-    simp only [bind_ok_iff, mapError_ok_iff, addChecked_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at h
-    obtain ⟨period, hperiod, slot, hslot, last, ⟨hlt, hlast⟩, rfl⟩ := h
-    rw [hepoch] at hlt hlast
-    exact ⟨hroot, hepoch, period, slot, hperiod, hslot, hlt, by
-      simp [UInt64.le_iff_toNat_le, hlast]⟩
-  · rintro ⟨hroot, hepoch, period, slot, hperiod, hslot, hlt, rfl⟩
-    refine ⟨wsCheckpoint.root, hroot, ?_⟩
-    simp [hepoch, hperiod, hslot, addChecked_of_lt hlt, bind, Except.bind, pure, Except.pure,
-      Except.mapError, UInt64.le_iff_toNat_le, toNat_add_of_lt hlt]
+  rw [isWithinWeakSubjectivityPeriod_eq_ok_iff, checkpointBlockRoot_of_lt started later,
+    mapError_ok_iff]
+  exact ⟨fun ⟨e, r, rest⟩ => ⟨r, e, rest⟩, fun ⟨r, e, rest⟩ => ⟨e, r, rest⟩⟩
+
+/-- The check accepts the state at the checkpoint when the checkpoint block is at the first slot.
+
+The state is the post state of that block, and the checkpoint names the root of the block.
+
+The answer is then whether the current epoch is at most the end of the period. -/
+theorem isWithinWeakSubjectivityPeriod_of_block {storeFork : Base.Fork} {config : Config}
+    {store : Store preset storeFork} {wsState : BeaconState preset fork} {epoch : Epoch}
+    {block : BeaconBlock preset fork} {bodyRoot root : Root} {period slot : UInt64}
+    (positive : 0 < preset.SLOTS_PER_EPOCH)
+    (started : computeStartSlotAtEpoch preset epoch = .ok wsState.slot)
+    (posted : SszType.hashTreeRoot wsState = .ok block.stateRoot)
+    (bodyRooted : SszType.hashTreeRoot block.body = .ok bodyRoot)
+    (header : wsState.latestBlockHeader =
+      { slot := block.slot, proposerIndex := block.proposerIndex,
+        parentRoot := block.parentRoot, stateRoot := Vector.replicate 32 0, bodyRoot })
+    (rooted : SszType.hashTreeRoot block = .ok root)
+    (hperiod : computeWeakSubjectivityPeriod config wsState = .ok period)
+    (hslot : store.getCurrentSlot config = .ok slot)
+    (hlt : epoch.toNat + period.toNat < 2 ^ 64) :
+    isWithinWeakSubjectivityPeriod config store wsState { epoch, root } =
+      .ok (decide ((computeEpochAtSlot preset slot).toNat ≤ epoch.toNat + period.toNat)) := by
+  refine isWithinWeakSubjectivityPeriod_eq_ok_iff.mpr
+    ⟨?_, ?_, period, slot, hperiod, hslot, hlt, rfl⟩
+  · exact computeEpochAtSlot_computeStartSlotAtEpoch positive started
+  · rw [checkpointBlockRoot_of_block started posted bodyRooted header, rooted]
+    rfl
 
 /-- A checkpoint within its period at the current slot of a store is within it at earlier slots.
 
@@ -723,7 +814,7 @@ theorem isWithinWeakSubjectivityPeriod_of_slot_le {storeFork storeFork' : Base.F
     (hslot : store.getCurrentSlot config = .ok slot)
     (hslot' : store'.getCurrentSlot config = .ok slot') (hle : slot' ≤ slot) :
     isWithinWeakSubjectivityPeriod config store' wsState wsCheckpoint = .ok true := by
-  obtain ⟨hroot, hepoch, period, slot₀, hperiod, hslot₀, hlt, hdecide⟩ :=
+  obtain ⟨hepoch, hroot, period, slot₀, hperiod, hslot₀, hlt, hdecide⟩ :=
     isWithinWeakSubjectivityPeriod_eq_ok_iff.mp hwithin
   rw [hslot] at hslot₀
   cases hslot₀
@@ -733,7 +824,7 @@ theorem isWithinWeakSubjectivityPeriod_of_slot_le {storeFork storeFork' : Base.F
     simp only [computeEpochAtSlot, UInt64.toNat_div]
     exact Nat.div_le_div_right (UInt64.le_iff_toNat_le.mp hle)
   refine isWithinWeakSubjectivityPeriod_eq_ok_iff.mpr
-    ⟨hroot, hepoch, period, slot', hperiod, hslot', hlt, ?_⟩
+    ⟨hepoch, hroot, period, slot', hperiod, hslot', hlt, ?_⟩
   have := of_decide_eq_true hdecide.symm
   exact (decide_eq_true (Nat.le_trans hepochLe this)).symm
 

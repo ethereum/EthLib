@@ -88,15 +88,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1351 | 11 |
-| altair | 1368 | 11 |
-| bellatrix | 1369 | 11 |
-| shapella | 1380 | 11 |
-| dencun | 1389 | 11 |
-| pectra | 1411 | 11 |
-| fusaka | 1418 | 11 |
-| glamsterdam | 1544 | 13 |
-| hegota | 1532 | 13 |
+| phase0 | 1352 | 11 |
+| altair | 1369 | 11 |
+| bellatrix | 1370 | 11 |
+| shapella | 1381 | 11 |
+| dencun | 1390 | 11 |
+| pectra | 1412 | 11 |
+| fusaka | 1419 | 11 |
+| glamsterdam | 1545 | 13 |
+| hegota | 1533 | 13 |
 <!-- end generated -->
 
 ### Budgets of the hash-based signature theorems
@@ -4505,8 +4505,19 @@ It takes `delta` from the churn limit, which succeeds whenever the period does.
 It depends on the state through `N` and `delta`, so it gives no number for the parameters alone.
 
 `isWithinWeakSubjectivityPeriod_eq_ok_iff` states when the check of a checkpoint succeeds and what it answers.
-The state must hold the root of the checkpoint at its epoch and be at that epoch.
+The state must be at the epoch of the checkpoint and hold the root of the checkpoint at that epoch.
 The answer is then whether the current epoch is at most the epoch of the checkpoint plus the period.
+The source reads that root from the buffer of block roots, which holds roots of earlier slots only.
+So the source rejects every state at the first slot of the epoch, the state at the checkpoint included.
+EthLib follows the fix proposed in [consensus-specs#5920](https://github.com/ethereum/consensus-specs/pull/5920), still open: at the first slot, `checkpointBlockRoot` reads the root from the latest block header.
+That header takes the root of the state as its state root when the block is at that slot.
+`isWithinWeakSubjectivityPeriod_eq_ok_iff_of_lt` shows that after the first slot the check succeeds exactly when the check of the source does.
+`isWithinWeakSubjectivityPeriod_of_stateTransition` (`Consensus/Proofs/Transition/WeakSubjectivityCheckpoint.lean`) accepts the post state of a block at the first slot, with the root of that block.
+`isWithinWeakSubjectivityPeriod_of_processSlots` accepts a state at an empty first slot, with the root of the last block before it.
+`checkpointBlockRoot_of_stateTransition` gives the root of a valid block at the first slot from its post state.
+`checkpointBlockRoot_of_processSlots` gives the root of the last block before an empty first slot, from the state after that slot.
+It assumes that the state root of that block is not zero.
+Like the fix, EthLib checks the epoch before the root, so the two checks fail in the other order than in the source.
 By `isWithinWeakSubjectivityPeriod_of_slot_le`, a checkpoint within its period at some slot is within it at every earlier slot.
 
 From Electra, `accountable_safety_of_weakSubjectivityPeriod` (`Consensus/Proofs/Transition/WeakSubjectivitySafety.lean`) relates the period to the safety margin that the rule intends, under an assumption on the change of the validator sets.
