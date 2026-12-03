@@ -336,8 +336,7 @@ theorem preparedCache_randomizer (material : Material) (seed : MasterSeed)
     · exact keySeedInput_ne_randomizerHashInput _ _ _ _ _ h.symm
     · exact randomizerHashInput_ne_keygenHashInput _ _ _ _ _ _ h
   · refine randomizerHashInput_ne_tweakableHashInput _ _ _ _ _ ?_
-    rw [List.length_flatMap]
-    simp only [bytesLE_length, List.map_const', List.sum_replicate, smul_eq_mul]
+    rw [flatMap_bytesLE_length]
     omega
 
 theorem sampleFn_randomizer (material : Material) (seed : MasterSeed)

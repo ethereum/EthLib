@@ -159,9 +159,8 @@ private theorem frontier_nodup {indices helpers : List Nat}
 
 private theorem children_length (parents : List Nat) :
     (parents.flatMap fun parent => [2 * parent, 2 * parent + 1]).length
-      = 2 * parents.length := by
-  simp [List.length_flatMap, sum_map_const]
-  omega
+      = 2 * parents.length :=
+  Base.length_flatMap_eq_mul fun _ _ => rfl
 
 private theorem frontier_subset_children {indices helpers : List Nat} {depth : Nat}
     (built : getHelperIndices indices = .ok helpers)
@@ -235,7 +234,7 @@ theorem sharedPaths_length_le {indices : List Nat} {depth : Nat}
   have flatLength : ((List.range (depth - cut)).flatMap
       fun step => indices.map fun claim => claim >>> step).length
       = (depth - cut) * indices.length := by
-    simp [List.length_flatMap, sum_map_const]
+    rw [Base.length_flatMap_eq_mul fun _ _ => List.length_map _, List.length_range, Nat.mul_comm]
   have covered : sharedPaths indices ⊆
       ((List.range (2 ^ (cut + 1) - 2)).map fun offset => offset + 2) ++
         (List.range (depth - cut)).flatMap fun step => indices.map fun claim => claim >>> step := by
