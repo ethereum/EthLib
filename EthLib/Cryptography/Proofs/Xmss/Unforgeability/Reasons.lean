@@ -64,8 +64,8 @@ structure ReasonAdversary where
 
 The log records whether it succeeded, as the winning rule needs. -/
 def reasonSigningOracle : QueryImpl ReasonSigningSpec
-    (StateT SecretKey (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld))) :=
-  fun request => StateT.mk fun sk => WriterT.mk
+    (StateT SecretKey (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld))) where
+  toFun request := StateT.mk fun sk => WriterT.mk
     ((fun result => ((result.1, result.2), [⟨request, result.1.toOption⟩])) <$>
       liftM (signWith H sk request.leafIndex request.message))
 
@@ -108,15 +108,17 @@ def withHiddenReason (request : SignRequest) : Option Signature → Except XmssE
 
 /-- Hash and coin queries, as the left oracles of a sum. -/
 def toLeft {ι₂ : Type} (spec₂ : OracleSpec ι₂) :
-    QueryImpl OracleWorld (OracleComp (OracleWorld + spec₂)) :=
-  fun t => liftM ((OracleWorld + spec₂).query (.inl t))
+    QueryImpl OracleWorld (OracleComp (OracleWorld + spec₂)) where
+  toFun t := liftM ((OracleWorld + spec₂).query (.inl t))
 
 /-- The reduction's oracles: other queries pass through, and a failure reads as the bottom's. -/
 def hideReasonsImpl :
     QueryImpl (OracleWorld + ReasonSigningSpec) (OracleComp (OracleWorld + SigningSpec)) :=
-  toLeft SigningSpec + fun (request : SignRequest) => withHiddenReason request <$>
+  toLeft SigningSpec + QueryImpl.mk (spec := ReasonSigningSpec)
+    (m := OracleComp (OracleWorld + SigningSpec)) (fun request =>
+      withHiddenReason request <$>
     (liftM ((OracleWorld + SigningSpec).query (.inr request)) :
-      OracleComp (OracleWorld + SigningSpec) (Option Signature))
+      OracleComp (OracleWorld + SigningSpec) (Option Signature)))
 
 /-- The adversary of the theorem's game that runs `adversary`, and hides why signing failed. -/
 def hideReasons (adversary : ReasonAdversary) : Adversary where
@@ -124,9 +126,10 @@ def hideReasons (adversary : ReasonAdversary) : Adversary where
 
 /-- An adversary of the theorem's game, in this game: it reads a reply as a signature or none. -/
 def ignoreReasons (adversary : Adversary) : ReasonAdversary where
-  main pk := simulateQ (toLeft ReasonSigningSpec + fun (request : SignRequest) =>
+  main pk := simulateQ (toLeft ReasonSigningSpec + QueryImpl.mk (spec := SigningSpec)
+    (m := OracleComp (OracleWorld + ReasonSigningSpec)) (fun (request : SignRequest) =>
     Except.toOption <$> (liftM ((OracleWorld + ReasonSigningSpec).query (.inr request)) :
-      OracleComp (OracleWorld + ReasonSigningSpec) (Except XmssError Signature)))
+      OracleComp (OracleWorld + ReasonSigningSpec) (Except XmssError Signature))))
     (adversary.main pk)
 
 /-- Hiding a reason, then reading the reply as a signature or none, gives the reply back. -/
@@ -141,11 +144,13 @@ theorem hideReasons_ignoreReasons (adversary : Adversary) :
   simp only [hideReasons, ignoreReasons, SufCma.Adversary.mk.injEq]
   funext pk
   rw [← QueryImpl.simulateQ_compose]
-  have h : hideReasonsImpl ∘ₛ (toLeft ReasonSigningSpec + fun (request : SignRequest) =>
+  have h : hideReasonsImpl ∘ₛ (toLeft ReasonSigningSpec +
+      QueryImpl.mk (spec := SigningSpec) (m := OracleComp (OracleWorld + ReasonSigningSpec))
+        (fun request =>
       Except.toOption <$> (liftM ((OracleWorld + ReasonSigningSpec).query (.inr request)) :
-        OracleComp (OracleWorld + ReasonSigningSpec) (Except XmssError Signature)))
+        OracleComp (OracleWorld + ReasonSigningSpec) (Except XmssError Signature))))
       = QueryImpl.ofLift (OracleWorld + SigningSpec) (OracleComp (OracleWorld + SigningSpec)) := by
-    funext t
+    ext1 t
     rcases t with t | request
     · change simulateQ hideReasonsImpl
         (liftM ((OracleWorld + ReasonSigningSpec).query (.inl t))) = _
@@ -183,16 +188,17 @@ def hiddenReply : (t : (OracleWorld + ReasonSigningSpec).Domain) →
 
 /-- Each query passes through to the joined oracle. -/
 def passImpl : QueryImpl (OracleWorld + ReasonSigningSpec)
-    (OracleComp (OracleWorld + ReasonSigningSpec)) :=
-  fun t => liftM ((OracleWorld + ReasonSigningSpec).query t)
+    (OracleComp (OracleWorld + ReasonSigningSpec)) where
+  toFun t := liftM ((OracleWorld + ReasonSigningSpec).query t)
 
 /-- The random oracle and the signer as one oracle: its state is the cache and the kept key. -/
 noncomputable def keyedRo : QueryImpl (OracleWorld + ReasonSigningSpec)
-    (StateT (QueryCache HashSpec × SecretKey) ProbComp)
-  | .inl t => StateT.mk fun st => (fun p => (p.1, (p.2, st.2))) <$> (romImpl t).run st.1
-  | .inr request => StateT.mk fun st => (fun p => (p.1.1, (p.2, p.1.2))) <$>
-      (simulateQ romImpl (liftM (signWith H st.2 request.leafIndex request.message) :
-        OracleComp OracleWorld _)).run st.1
+    (StateT (QueryCache HashSpec × SecretKey) ProbComp) where
+  toFun
+    | .inl t => StateT.mk fun st => (fun p => (p.1, (p.2, st.2))) <$> (romImpl t).run st.1
+    | .inr request => StateT.mk fun st => (fun p => (p.1.1, (p.2, p.1.2))) <$>
+        (simulateQ romImpl (liftM (signWith H st.2 request.leafIndex request.message) :
+          OracleComp OracleWorld _)).run st.1
 
 /-- The game's oracles, with a reply that may change the signer's result.
 
@@ -200,20 +206,21 @@ A hash or coin query passes through, and a request signs with the kept key and l
 def keyedImpl (reply : (t : (OracleWorld + ReasonSigningSpec).Domain) →
     (OracleWorld + ReasonSigningSpec).Range t → (OracleWorld + ReasonSigningSpec).Range t) :
     QueryImpl (OracleWorld + ReasonSigningSpec)
-      (StateT SecretKey (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)))
-  | .inl t => StateT.mk fun sk => WriterT.mk ((fun u => ((reply (.inl t) u, sk), [])) <$>
-      (liftM (OracleWorld.query t) : OracleComp OracleWorld _))
-  | .inr request => StateT.mk fun sk => WriterT.mk
-      ((fun result => ((reply (.inr request) result.1, result.2),
-        signerEntry (.inr request) result.1)) <$>
-        liftM (signWith H sk request.leafIndex request.message))
+      (StateT SecretKey (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld))) where
+  toFun
+    | .inl t => StateT.mk fun sk => WriterT.mk ((fun u => ((reply (.inl t) u, sk), [])) <$>
+        (liftM (OracleWorld.query t) : OracleComp OracleWorld _))
+    | .inr request => StateT.mk fun sk => WriterT.mk
+        ((fun result => ((reply (.inr request) result.1, result.2),
+          signerEntry (.inr request) result.1)) <$>
+          liftM (signWith H sk request.leafIndex request.message))
 
 /-- The game's oracles reply with the signer's result as it is. -/
 theorem keyedImpl_id :
     QueryImpl.ofLift OracleWorld
         (StateT SecretKey (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld))) +
       reasonSigningOracle = keyedImpl fun _ answer => answer := by
-  funext t
+  ext1 t
   rcases t with t | request
   · simp only [QueryImpl.add_apply_inl, QueryImpl.ofLift_apply]
     rfl
@@ -224,7 +231,7 @@ theorem keyedImpl_hiddenReply :
     (QueryImpl.ofLift OracleWorld
         (StateT SecretKey (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld))) +
       SufCma.signingOracle scheme) ∘ₛ hideReasonsImpl = keyedImpl hiddenReply := by
-  funext t
+  ext1 t
   rcases t with t | request
   · change simulateQ _ (liftM ((OracleWorld + SigningSpec).query (.inl t))) = _
     rw [simulateQ_spec_query]
@@ -254,6 +261,7 @@ theorem run_keyedImpl_toLeft (reply : (t : (OracleWorld + ReasonSigningSpec).Dom
   | query_bind t k ih =>
     simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, WriterT.run_bind']
     change (((keyedImpl reply (.inl t)).run sk).run >>= _) = _
+    simp only [keyedImpl, hreply] at ih
     simp only [keyedImpl, StateT.run_mk, WriterT.run_mk, hreply]
     erw [bind_map_left, map_bind]
     refine bind_congr fun u => ?_

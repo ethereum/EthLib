@@ -237,7 +237,7 @@ theorem realBottomBuild (h : Prepared seed d result cache) (index : LeafIndex) :
       LAYER_HEIGHT (topKeyOf index).val : OracleComp HashSpec _) t := ht
   refine ⟨t, ht, hroot, ?_⟩
   -- Answer every query from the cache: the build and the path then evaluate to their values.
-  let f : QueryImpl HashSpec Id := fun x => (cache x).getD default
+  let f : QueryImpl HashSpec Id := QueryImpl.ofFn fun x => (cache x).getD default
   have hf : ∀ x a, cache x = some a → f x = a := fun x a hx => by simp [f, hx]
   rw [← ht.eval f hf, ← (h.realBottomPath index).eval f hf]
   have hbuild := Xmss.build_map_monad (m := OracleComp HashSpec) (m' := Id)
@@ -341,7 +341,7 @@ theorem resolves_path_top {cache : QueryCache HashSpec}
     OracleComp HashSpec _) v at hv
   convert hv using 1
   -- Answer every query from the cache: the build and the path then evaluate to their values.
-  let f : QueryImpl HashSpec Id := fun x => (cache x).getD default
+  let f : QueryImpl HashSpec Id := QueryImpl.ofFn fun x => (cache x).getD default
   have hf : ∀ x a, cache x = some a → f x = a := fun x a hx => by simp [f, hx]
   rw [← hT.eval f hf, ← hv.eval f hf]
   have hbuild := Xmss.build_map_monad (m := OracleComp HashSpec) (m' := Id)

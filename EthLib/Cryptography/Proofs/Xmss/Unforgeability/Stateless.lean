@@ -50,9 +50,9 @@ theorem gameAfterKeys_schemeRpmStateless
       (simulateQ (QueryImpl.ofLift (unifSpec + PermSpec State)
         (WriterT (QueryLog (SufCma.SigningSpec SignRequest Signature))
           (OracleComp (unifSpec + PermSpec State))) +
-          QueryImpl.withLogging fun (request : SignRequest) =>
+          QueryImpl.withLogging ⟨fun (request : SignRequest) =>
             (fun (result : Except XmssError Signature × SecretKey) => result.1.toOption) <$>
-              signWith (keccak256LanesWith forward) sk request.leafIndex request.message)
+              signWith (keccak256LanesWith forward) sk request.leafIndex request.message⟩)
         (adversary.main pk)).run >>= SufCma.checkForgery schemeRpmStateless pk :=
   SufCma.gameAfterKeys_of_sign_eq schemeRpmStateless adversary pk sk _ fun _ => by
     simp only [schemeRpmStateless, Functor.map_map]

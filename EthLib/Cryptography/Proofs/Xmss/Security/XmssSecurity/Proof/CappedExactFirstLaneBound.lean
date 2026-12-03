@@ -342,7 +342,8 @@ def sourceExactVerifierResult
   (result.1, ((result.2.1, initialState.1.2), result.2.2))
 
 noncomputable def sourceExactTracedVerifierImpl : QueryImpl OracleWorld
-    (StateT SourceExactTracedState ProbComp) := fun input =>
+    (StateT SourceExactTracedState ProbComp) where
+  toFun input :=
   StateT.mk fun state => sourceExactVerifierResult state <$>
     (sourceSigningTracedVerifierImpl input).run
       (sourceExactSigningProjection state)

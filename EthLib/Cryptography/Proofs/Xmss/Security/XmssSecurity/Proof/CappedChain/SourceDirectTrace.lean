@@ -19,12 +19,12 @@ theorem sourceDirectMappedAdversaryImpl_eq_compose
     (publicKey : PublicKey) (secretKey : SecretKey) :
     sourceDirectMappedAdversaryImpl publicKey secretKey =
       romImpl ∘ₛ sourceUnloggedMappedAdversaryImpl publicKey secretKey := by
-  funext input
+  ext1 input
   rcases input with worldInput | request
   · rcases worldInput with n | hashInput
     · rfl
     · simp [sourceDirectMappedAdversaryImpl, unloggedMappedAdversaryImpl,
-        sourceUnloggedMappedAdversaryImpl, QueryImpl.apply_compose, romImpl]
+        sourceUnloggedMappedAdversaryImpl, romImpl]
   · rfl
 
 abbrev SourceTracedState := QueryCache HashSpec × AttackerActionTrace
@@ -34,8 +34,8 @@ noncomputable def actionTracedStateImpl
     (impl : QueryImpl spec (StateT σ ProbComp))
     (fragment : (input : spec.Domain) → spec.Range input →
       AttackerActionTrace) :
-    QueryImpl spec (StateT (σ × AttackerActionTrace) ProbComp) :=
-  fun input => StateT.mk fun state => do
+    QueryImpl spec (StateT (σ × AttackerActionTrace) ProbComp) where
+  toFun input := StateT.mk fun state => do
     let result ← (impl input).run state.1
     pure (result.1, (result.2, state.2 ++ fragment input result.1))
 
@@ -54,8 +54,8 @@ noncomputable abbrev sourceDirectTracedHashVerifierImpl
       (randomOracle hashInput).run state.1
 
 noncomputable def sourceDirectTracedVerifierImpl :
-    QueryImpl OracleWorld (StateT SourceTracedState ProbComp) :=
-  fun input =>
+    QueryImpl OracleWorld (StateT SourceTracedState ProbComp) where
+  toFun input :=
     match input with
     | .inl n => StateT.mk fun state =>
         (fun result => (result.1, (result.2, state.2))) <$>

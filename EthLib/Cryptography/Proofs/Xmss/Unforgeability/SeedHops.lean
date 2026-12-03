@@ -111,12 +111,13 @@ The signer takes its secrets from the given derivations. -/
 def failSignerOf (pass : QueryImpl OracleWorld (OracleComp spec))
     (prf : SeedPrf (OracleComp spec)) :
     QueryImpl (OracleWorld + ReasonSigningSpec)
-      (StateT SecretKey (WriterT (QueryLog SigningSpec) (OracleComp spec)))
-  | .inl t => StateT.mk fun sk => WriterT.mk ((fun u => ((u, sk), [])) <$> pass t)
-  | .inr request => StateT.mk fun sk => WriterT.mk ((fun result =>
-      ((result.1, result.2), [⟨request, result.1.toOption⟩])) <$>
-        Internal.signWithTrials (hashOf pass) prf sk request.leafIndex request.message
-          (hashTrials (hashOf pass)))
+      (StateT SecretKey (WriterT (QueryLog SigningSpec) (OracleComp spec))) where
+  toFun
+    | .inl t => StateT.mk fun sk => WriterT.mk ((fun u => ((u, sk), [])) <$> pass t)
+    | .inr request => StateT.mk fun sk => WriterT.mk ((fun result =>
+        ((result.1, result.2), [⟨request, result.1.toOption⟩])) <$>
+          Internal.signWithTrials (hashOf pass) prf sk request.leafIndex request.message
+            (hashTrials (hashOf pass)))
 
 /-- The game of a signing failure: keys, the adversary, then the verification.
 
@@ -143,13 +144,15 @@ theorem run_failSignerOf_withSeed (pass : QueryImpl OracleWorld (OracleComp spec
   | query_bind t k ih =>
     simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, WriterT.run_bind', map_bind]
     rcases t with t | request
-    · change ((failSignerOf pass prf (.inl t)).run _).run >>= _ =
+    · simp only [failSignerOf] at ih
+      change ((failSignerOf pass prf (.inl t)).run _).run >>= _ =
         ((failSignerOf pass prf (.inl t)).run sk).run >>= _
       simp only [failSignerOf, StateT.run_mk, WriterT.run_mk, bind_map_left]
       refine bind_congr fun u => ?_
       rw [ih, Functor.map_map, Functor.map_map]
       rfl
-    · change ((failSignerOf pass prf (.inr request)).run _).run >>= _ =
+    · simp only [failSignerOf] at ih
+      change ((failSignerOf pass prf (.inr request)).run _).run >>= _ =
         ((failSignerOf pass prf (.inr request)).run sk).run >>= _
       simp only [failSignerOf, StateT.run_mk, WriterT.run_mk, bind_map_left,
         signWithTrials_withSeed]
@@ -179,7 +182,7 @@ variable {ι' : Type} {spec' : OracleSpec ι'} (so : QueryImpl spec (OracleComp 
 /-- Simulating a hash call gives the hash of the simulated handler. -/
 theorem simulateQ_hashOf (pass : QueryImpl OracleWorld (OracleComp spec)) (x : Array UInt64) :
     simulateQ so (hashOf pass x) = hashOf (so ∘ₛ pass) x := by
-  simp [hashOf, QueryImpl.apply_compose]
+  simp [hashOf]
 
 /-- Simulating a query of the game's oracles gives the query over the simulated sources. -/
 theorem simulateQ_run_failSignerOf_apply (pass : QueryImpl OracleWorld (OracleComp spec))
@@ -190,7 +193,7 @@ theorem simulateQ_run_failSignerOf_apply (pass : QueryImpl OracleWorld (OracleCo
         (prf publicParam a suffix)) t).run
         sk).run := by
   rcases t with t | request
-  · simp [failSignerOf, QueryImpl.apply_compose]
+  · simp [failSignerOf]
   · simp only [failSignerOf, StateT.run_mk, WriterT.run_mk, simulateQ_map]
     rw [signWithTrials_map_monad (simulateQ so) (fun b => simulateQ_pure so b)
       (fun x f => simulateQ_bind so x f)]
@@ -296,6 +299,7 @@ theorem run_reasonOracles_eq (s : Seed) {α : Type}
       rw [hl]
       simp only [failSignerOf, StateT.run_mk, WriterT.run_mk, bind_map_left]
       refine bind_congr fun u => ?_
+      simp only [failSignerOf] at ih
       rw [ih u sk hs]
     · change ((reasonSigningOracle request).run sk).run >>= _ =
         ((failSignerOf (QueryImpl.id' OracleWorld)
@@ -313,7 +317,9 @@ theorem run_reasonOracles_eq (s : Seed) {α : Type}
       simp only [Functor.map_map]
       erw [bind_map_left, bind_map_left]
       refine bind_congr fun r => ?_
-      rw [ih _ _ rfl]
+      have h := ih r.1 { r.2 with schemeSeed := s } rfl
+      simp only [reasonSigningOracle, failSignerOf, liftM_signWith] at h
+      rw [h]
 
 /-- Key generation, lifted, is key generation over the identity handler, from the seed hash. -/
 theorem liftM_keyGenWith (seed : Seed) :
@@ -534,7 +540,7 @@ theorem simulateQ_fixDerivations_seedGame (f : Unit → HashOutput)
         (fun _ => seedPrf (hashOf (QueryImpl.id' OracleWorld)) (ofOutput (f ()))) adversary := by
   have hlift : fixDerivations f ∘ₛ HashSpec.withDerivationsLift Unit HashOutput =
       QueryImpl.id' OracleWorld := by
-    funext t
+    ext1 t
     rcases t with n | t <;> rfl
   have hsrc : simulateQ (fixDerivations (pub := HashSpec) f)
       (ofOutput <$> (SeedSpec.query (.inr ()) : OracleComp SeedSpec HashOutput)) =
@@ -652,7 +658,7 @@ theorem isQueryBoundP_run_keyed {R : Type}
     ((isQueryBoundP_iff_isChargeBound _ _ _).1 hr) requestQueries
   rw [zero_mul, add_zero] at h
   refine (isQueryBoundP_iff_isChargeBound _ _ _).2
-    (OracleComp.isChargeBound_run_run_simulateQ impl (fun t sk => ?_) h sk)
+    (OracleComp.isChargeBound_run_run_simulateQ (impl := impl) (fun t sk => ?_) h sk)
   rcases t with (n | x) | request
   · simpa [SignatureAlg.IsHashQuery, SignatureAlg.IsSignQuery] using
       (isQueryBoundP_iff_isChargeBound _ _ _).1 (hcoin n sk)

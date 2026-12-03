@@ -86,7 +86,8 @@ noncomputable def globalHighMonitoredBaseMappedAdversaryImpl
       (GlobalChainValueIndex → Digest)) ×
       (GlobalChainEdgeIndex → Digest)) :
     QueryImpl (OracleWorld + SigningSpec)
-      (StateT GlobalMonitoredCausalState ProbComp) := fun input =>
+      (StateT GlobalMonitoredCausalState ProbComp) where
+  toFun input :=
   match input with
   | .inl (.inl n) =>
       monitorGlobalCausalTrace fun causalState =>
@@ -225,8 +226,8 @@ noncomputable def globalHighMonitoredVerifierImpl
     (right : (ProgrammedGlobalChainKeygenView ×
       (GlobalChainValueIndex → Digest)) ×
       (GlobalChainEdgeIndex → Digest)) :
-    QueryImpl OracleWorld (StateT GlobalMonitoredTracedState ProbComp) :=
-  fun input => StateT.mk fun state =>
+    QueryImpl OracleWorld (StateT GlobalMonitoredTracedState ProbComp) where
+  toFun input := StateT.mk fun state =>
     (fun result => (result.1, (result.2, state.2))) <$>
       ((globalHighMonitoredBaseMappedAdversaryImpl right (.inl input)).run
         state.1)
@@ -1258,7 +1259,7 @@ theorem globalHighMonitoredBaseMappedAdversaryImpl_support_covered_of_final
       ((globalHighMonitoredBaseMappedAdversaryImpl right input).run state)) :
     GlobalMonitoredCausalStateCovered covered result.2 := by
   rcases input with (n | hashInput) | request
-  · unfold globalHighMonitoredBaseMappedAdversaryImpl at hresult
+  · simp only [globalHighMonitoredBaseMappedAdversaryImpl, QueryImpl.mk_apply] at hresult
     apply monitorGlobalCausalTrace_support_covered _ state covered
       hcovered result hresult
     intro raw hraw
@@ -1268,7 +1269,7 @@ theorem globalHighMonitoredBaseMappedAdversaryImpl_support_covered_of_final
     constructor
     · simpa [hstate.1] using hcovered.1
     · simp [hstate.2, GlobalCausalTraceRevealsCovered]
-  · unfold globalHighMonitoredBaseMappedAdversaryImpl at hresult
+  · simp only [globalHighMonitoredBaseMappedAdversaryImpl, QueryImpl.mk_apply] at hresult
     apply monitorGlobalCausalTrace_support_covered _ state covered
       hcovered result hresult
     intro raw hraw

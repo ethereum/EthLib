@@ -295,7 +295,9 @@ theorem run_prfD_of_some {publicParam : PublicParam} {a : Address}
     (simulateQ (SecretEncoding.idealImpl HashSpec PrfInput HashOutput)
       (prfD publicParam a s)).run st =
       pure (ofOutput u, st) := by
-  simp [prfD, SecretEncoding.idealImpl_run_derive_some h]
+  simp only [prfD, simulateQ_map, simulateQ_spec_query, StateT.run_map,
+    SecretEncoding.idealImpl_run_derive_some h]
+  simp
 
 /-- A derivation not yet in the table is drawn uniformly and stored. -/
 theorem run_prfD_of_none {publicParam : PublicParam} {a : Address}
@@ -305,7 +307,9 @@ theorem run_prfD_of_none {publicParam : PublicParam} {a : Address}
       (prfD publicParam a s)).run st =
       (fun u => (ofOutput u, (st.1, st.2.cacheQuery (publicParam, a, s) u))) <$>
         ($ᵗ HashOutput) := by
-  simp [prfD, SecretEncoding.idealImpl_run_derive_none h]
+  simp only [prfD, simulateQ_map, simulateQ_spec_query, StateT.run_map,
+    SecretEncoding.idealImpl_run_derive_none h]
+  simp
 
 /-- A search draws or reads its base, then runs the codeword search from it. -/
 theorem run_search (publicParam : PublicParam) (layer : Layer) (e : UInt32) (msg : Array UInt64)

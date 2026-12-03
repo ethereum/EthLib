@@ -50,7 +50,9 @@ theorem runSigning_sourceGame (randomizers : RandomizerOutputs) (secretKey : Xms
       gameRest (tableScheme randomizers) adversary publicKey secretKey := by
   simp only [sourceGame, runSigning, simulateQ_bind, simulateQ_baseLift, simulateQ_ofLift_eq_self]
   rw [show simulateQ (QueryImpl.ofLift OracleWorld (OracleComp OracleWorld) +
-      fun (request : SignRequest) => liftM (tableSign randomizers secretKey request.leafIndex request.message : OracleComp HashSpec (Option Signature)))
+      QueryImpl.mk (spec := SigningSpec) (m := OracleComp OracleWorld) (fun request =>
+        liftM (tableSign randomizers secretKey request.leafIndex request.message :
+          OracleComp HashSpec (Option Signature))))
       (withRequestLog (adversary.main publicKey)) =
         loggedRun (fun (request : SignRequest) => liftM (tableSign randomizers secretKey request.leafIndex request.message : OracleComp HashSpec (Option Signature)))
           (adversary.main publicKey) from runSigning_withRequestLog _ _]

@@ -38,10 +38,12 @@ theorem simulateQ_runSigning {α : Type} (handler : QueryImpl OracleWorld (State
     (sign : SignRequest → OracleComp HashSpec (Option Signature))
     (computation : OracleComp (OracleWorld + SigningSpec) α) :
     simulateQ handler (runSigning sign computation) =
-      simulateQ (handler + fun (message : SignRequest) => simulateQ handler (liftM (sign message) : OracleComp OracleWorld _)) computation := by
+      simulateQ (handler + QueryImpl.mk (spec := SigningSpec) (m := StateT State ProbComp)
+        (fun (message : SignRequest) =>
+        simulateQ handler (liftM (sign message) : OracleComp OracleWorld _))) computation := by
   rw [runSigning, ← QueryImpl.simulateQ_compose]
   apply congrArg (fun implementation => simulateQ implementation computation)
-  funext input
+  ext1 input
   cases input with
   | inl input =>
       change simulateQ handler (liftM (OracleWorld.query input) : OracleComp OracleWorld _) = handler input
@@ -61,7 +63,7 @@ theorem tableRun_lift_requests {α Tape : Type}
   rw [simulateQ_runSigning]
   unfold tableRun
   apply congrArg (fun implementation => simulateQ implementation computation)
-  funext input
+  ext1 input
   cases input with
   | inl input => rfl
   | inr message =>
@@ -87,7 +89,9 @@ theorem evalDist_freshRun_of_kernel {α Tape : Type} [SampleableType Tape]
       let tape ← ($ᵗ Tape : ProbComp Tape)
       (kernel message tape).run state) =ᵈ ((sign message).run state))
     (computation : OracleComp (OracleWorld + SigningSpec) α) (state : State) :
-    ((freshRun handler kernel computation).run state) =ᵈ ((simulateQ (handler + sign) computation).run state) := by
+    ((freshRun handler kernel computation).run state) =ᵈ
+      ((simulateQ (handler + QueryImpl.mk (spec := SigningSpec) (m := StateT State ProbComp) sign)
+        computation).run state) := by
   unfold freshRun
   apply evalDistEq_simulateQ_run
   intro input state
@@ -102,8 +106,12 @@ theorem evalDist_freshRun_of_kernel {α Tape : Type} [SampleableType Tape]
 
 theorem evalDist_freshRequests {α : Type} (hash : QueryImpl HashSpec (StateT State ProbComp))
     (secretKey : XmssSecurity.SecretKey) (computation : OracleComp (OracleWorld + SigningSpec) α) (state : State) :
-    ((freshRun (worldHandler hash) (requestKernel hash secretKey) computation).run state) =ᵈ ((simulateQ ((worldHandler hash) + fun (message : SignRequest) => simulateQ (worldHandler hash)
-        (Concrete.precomputedCappedSign secretKey message.leafIndex message.message)) computation).run state) := by
+    ((freshRun (worldHandler hash) (requestKernel hash secretKey) computation).run state) =ᵈ
+      ((simulateQ (worldHandler hash +
+        QueryImpl.mk (spec := SigningSpec) (m := StateT State ProbComp) (fun message =>
+          simulateQ (worldHandler hash)
+            (Concrete.precomputedCappedSign secretKey message.leafIndex message.message)))
+        computation).run state) := by
   exact evalDist_freshRun_of_kernel (worldHandler hash) (requestKernel hash secretKey)
     (fun (message : SignRequest) => simulateQ (worldHandler hash)
       (Concrete.precomputedCappedSign secretKey message.leafIndex message.message))
@@ -116,8 +124,11 @@ theorem evalDist_tableRequests {α : Type} {used : Set SignRequest}
     (do
       let randomizers ← sampleRandomizerOutputs
       (simulateQ (worldHandler hash) (runSigning (fun (message : SignRequest) => tableSign randomizers secretKey message.leafIndex message.message) computation)).run state) =ᵈ
-      ((simulateQ ((worldHandler hash) + fun (message : SignRequest) => simulateQ (worldHandler hash)
-        (Concrete.precomputedCappedSign secretKey message.leafIndex message.message)) computation).run state) := by
+      ((simulateQ (worldHandler hash +
+        QueryImpl.mk (spec := SigningSpec) (m := StateT State ProbComp) (fun message =>
+          simulateQ (worldHandler hash)
+            (Concrete.precomputedCappedSign secretKey message.leafIndex message.message)))
+        computation).run state) := by
   simp_rw [← tableRun_requests]
   exact (hfresh.evalDist_tableRun (worldHandler hash) (requestKernel hash secretKey) state).trans
     (evalDist_freshRequests hash secretKey computation state)

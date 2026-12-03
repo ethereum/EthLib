@@ -39,16 +39,16 @@ noncomputable def globalHighDirectOracleImpl
     QueryImpl OracleWorld
       (StateT GlobalCausalHashState
         (OracleComp
-          (RevealProbeOracleSimulation.World GlobalChainValueIndex))) :=
-  fun input state => globalHighDirectOracleExecution keyView edgeHigh input state
+          (RevealProbeOracleSimulation.World GlobalChainValueIndex))) where
+  toFun input state := globalHighDirectOracleExecution keyView edgeHigh input state
 
 noncomputable def globalHighDirectSigningImpl
     (keyView : ProgrammedGlobalChainKeygenView) :
     QueryImpl SigningSpec
       (StateT GlobalCausalHashState
         (OracleComp
-          (RevealProbeOracleSimulation.World GlobalChainValueIndex))) :=
-  fun request state => globalFilteredCausalSigningQuery keyView request state
+          (RevealProbeOracleSimulation.World GlobalChainValueIndex))) where
+  toFun request state := globalFilteredCausalSigningQuery keyView request state
 
 noncomputable def globalHighDirectBaseMappedAdversaryImpl
     (keyView : ProgrammedGlobalChainKeygenView)
@@ -244,7 +244,7 @@ theorem map_globalHighMonitored_uniform_erased_projection
               ((result.1, result.2.causal), result.2.trace)) <$> candidate)
           herase
     _ = _ := by
-      unfold globalHighMonitoredBaseMappedAdversaryImpl
+      simp only [globalHighMonitoredBaseMappedAdversaryImpl, QueryImpl.mk_apply]
       exact map_monitorGlobalCausalTrace_projection _ state
 
 theorem map_globalHighMonitored_hash_erased_projection
@@ -285,7 +285,7 @@ theorem map_globalHighMonitored_hash_erased_projection
               ((result.1, result.2.causal), result.2.trace)) <$> candidate)
           herase
     _ = _ := by
-      unfold globalHighMonitoredBaseMappedAdversaryImpl
+      simp only [globalHighMonitoredBaseMappedAdversaryImpl, QueryImpl.mk_apply]
       exact map_monitorGlobalCausalTrace_projection _ state
 
 theorem map_globalHighMonitored_sign_erased_projection
@@ -324,7 +324,7 @@ theorem map_globalHighMonitored_sign_erased_projection
               ((result.1, result.2.causal), result.2.trace)) <$> candidate)
           herase
     _ = _ := by
-      unfold globalHighMonitoredBaseMappedAdversaryImpl
+      simp only [globalHighMonitoredBaseMappedAdversaryImpl, QueryImpl.mk_apply]
       exact map_monitorGlobalCausalTrace_projection _ state
 
 theorem map_simulate_globalHighMonitored_verifier_erased_projection
@@ -352,8 +352,10 @@ theorem map_simulate_globalHighMonitored_verifier_erased_projection
   unfold globalHighMonitoredBaseMappedAdversaryImpl
     globalHighDirectOracleImpl globalHighDirectOracleExecution
   rcases input with n | hashInput
-  · exact map_monitorGlobalCausalTrace_projection _ current
-  · exact map_monitorGlobalCausalTrace_projection _ current
+  · dsimp only
+    exact map_monitorGlobalCausalTrace_projection _ current
+  · dsimp only
+    exact map_monitorGlobalCausalTrace_projection _ current
 
 def globalHighMonitoredDirectProjection
     (result : GlobalHighMonitoredProgramResult) :
@@ -491,8 +493,8 @@ noncomputable def globalHighDirectTracedMappedAdversaryImpl
     QueryImpl (OracleWorld + SigningSpec)
       (StateT GlobalHighDirectTracedState
         (OracleComp
-          (RevealProbeOracleSimulation.World GlobalChainValueIndex))) :=
-  fun input => StateT.mk fun state => do
+          (RevealProbeOracleSimulation.World GlobalChainValueIndex))) where
+  toFun input := StateT.mk fun state => do
     let result ←
       (globalHighDirectBaseMappedAdversaryImpl keyView edgeHigh input).run state.1
     pure (result.1,
@@ -504,8 +506,8 @@ noncomputable def globalHighDirectTracedVerifierImpl
     QueryImpl OracleWorld
       (StateT GlobalHighDirectTracedState
         (OracleComp
-          (RevealProbeOracleSimulation.World GlobalChainValueIndex))) :=
-  fun input => StateT.mk fun state =>
+          (RevealProbeOracleSimulation.World GlobalChainValueIndex))) where
+  toFun input := StateT.mk fun state =>
     (fun result => (result.1, (result.2, state.2))) <$>
       (globalHighDirectVerifierImpl keyView edgeHigh input).run state.1
 
@@ -612,8 +614,8 @@ noncomputable def globalHighMonitoredVerifierBaseImpl
     (right : (ProgrammedGlobalChainKeygenView ×
       (GlobalChainValueIndex → Digest)) ×
       (GlobalChainEdgeIndex → Digest)) :
-    QueryImpl OracleWorld (StateT GlobalMonitoredCausalState ProbComp) :=
-  fun input => globalHighMonitoredBaseMappedAdversaryImpl right (.inl input)
+    QueryImpl OracleWorld (StateT GlobalMonitoredCausalState ProbComp) where
+  toFun input := globalHighMonitoredBaseMappedAdversaryImpl right (.inl input)
 
 theorem globalHighMonitoredVerifierImpl_run_eq
     (right : (ProgrammedGlobalChainKeygenView ×

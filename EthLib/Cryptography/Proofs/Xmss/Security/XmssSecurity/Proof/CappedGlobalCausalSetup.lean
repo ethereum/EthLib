@@ -153,8 +153,8 @@ def globalCausalUniformImpl :
     QueryImpl unifSpec
       (StateT GlobalCausalHashState
         (OracleComp
-          (RevealProbeOracleSimulation.World GlobalChainValueIndex))) :=
-  fun n => liftM (RevealProbeOracleSimulation.uniformQuery
+          (RevealProbeOracleSimulation.World GlobalChainValueIndex))) where
+  toFun n := liftM (RevealProbeOracleSimulation.uniformQuery
     (Index := GlobalChainValueIndex) n)
 
 noncomputable def revealGlobalSignatureChains

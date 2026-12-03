@@ -43,8 +43,9 @@ abbrev KeyReq := TopIndex →ₒ Randomness
   ⟨fun x => randomOracle x⟩
 
 /-- A hash computation in a world with requests. -/
-def liftHash {κ : Type} (Req : OracleSpec κ) : QueryImpl HashSpec (OracleComp (OracleWorld + Req)) :=
-  fun x => liftM ((OracleWorld + Req).query (.inl (.inr x)))
+def liftHash {κ : Type} (Req : OracleSpec κ) :
+    QueryImpl HashSpec (OracleComp (OracleWorld + Req)) where
+  toFun x := liftM ((OracleWorld + Req).query (.inl (.inr x)))
 
 /-- Key generation requesting the base of each key at its root. -/
 def keygenTable (parameter : PublicParameter) (secret : LeafIndex → ChainIndex → Digest)
@@ -191,8 +192,9 @@ theorem tableRun_keygenTable (parameter : PublicParameter) (secret : LeafIndex �
       simulateQ randomOracle (Concrete.honestKeygen parameter secret topSecret
         fun key root => (pure (truncateHash (table (key, root))) : OracleComp HashSpec Randomness)) := by
   rw [state_of_hash]
-  refine (state_of_req (Req := TableReq) (fun pos => signTable pos (table pos)) parameter secret topSecret
-    fun key root => liftM ((OracleWorld + TableReq).query (.inr (key, root)))).trans ?_
+  refine (state_of_req (Req := TableReq) ⟨fun pos => signTable pos (table pos)⟩
+    parameter secret topSecret fun key root =>
+      liftM ((OracleWorld + TableReq).query (.inr (key, root)))).trans ?_
   congr 1
 
 theorem tableRun_keygenKey (parameter : PublicParameter) (secret : LeafIndex → ChainIndex → Digest)
@@ -201,18 +203,22 @@ theorem tableRun_keygenKey (parameter : PublicParameter) (secret : LeafIndex →
       simulateQ randomOracle (Concrete.honestKeygen parameter secret topSecret
         fun key _ => (pure (table key) : OracleComp HashSpec Randomness)) := by
   rw [state_of_hash]
-  refine (state_of_req (Req := KeyReq) (fun key => signKey key (table key)) parameter secret topSecret
-    fun key _ => liftM ((OracleWorld + KeyReq).query (.inr key))).trans ?_
+  refine (state_of_req (Req := KeyReq) ⟨fun key => signKey key (table key)⟩
+    parameter secret topSecret fun key _ =>
+      liftM ((OracleWorld + KeyReq).query (.inr key))).trans ?_
   congr 1
 
 theorem keygenState_eq_table (parameter : PublicParameter) (secret : LeafIndex → ChainIndex → Digest)
     (topSecret : TopIndex → ChainIndex → Digest)
     (topBase : TopIndex → Digest → StateT (QueryCache HashSpec) ProbComp Randomness) :
     keygenState parameter secret topSecret topBase =
-      simulateQ (romImpl + fun (pos : TopRndPos) => topBase pos.1 pos.2)
+      simulateQ (romImpl +
+        QueryImpl.mk (spec := TableReq) (m := StateT (QueryCache HashSpec) ProbComp)
+          (fun (pos : TopRndPos) => topBase pos.1 pos.2))
         (keygenTable parameter secret topSecret) := by
-  refine Eq.symm ((state_of_req (Req := TableReq) (fun (pos : TopRndPos) => topBase pos.1 pos.2) parameter
-    secret topSecret fun key root => liftM ((OracleWorld + TableReq).query (.inr (key, root)))).trans ?_)
+  refine Eq.symm ((state_of_req (Req := TableReq) ⟨fun pos => topBase pos.1 pos.2⟩
+    parameter secret topSecret fun key root =>
+      liftM ((OracleWorld + TableReq).query (.inr (key, root)))).trans ?_)
   congr 1
   funext key root
   rw [simulateQ_spec_query]
@@ -224,9 +230,9 @@ theorem freshRun_keygenTable (parameter : PublicParameter) (secret : LeafIndex �
       keygenState parameter secret topSecret fun key root => (do
         let tape ← liftM ($ᵗ HashOutput : ProbComp HashOutput)
         signTable (key, root) tape) := by
-  refine (state_of_req (Req := TableReq) (fun pos => do
+  refine (state_of_req (Req := TableReq) ⟨fun pos => do
     let tape ← liftM ($ᵗ HashOutput : ProbComp HashOutput)
-    signTable pos tape) parameter secret topSecret
+    signTable pos tape⟩ parameter secret topSecret
     fun key root => liftM ((OracleWorld + TableReq).query (.inr (key, root)))).trans ?_
   congr 1
 
@@ -236,9 +242,9 @@ theorem freshRun_keygenKey (parameter : PublicParameter) (secret : LeafIndex →
       keygenState parameter secret topSecret fun key _ => (do
         let tape ← liftM ($ᵗ Randomness : ProbComp Randomness)
         signKey key tape) := by
-  refine (state_of_req (Req := KeyReq) (fun key => do
+  refine (state_of_req (Req := KeyReq) ⟨fun key => do
     let tape ← liftM ($ᵗ Randomness : ProbComp Randomness)
-    signKey key tape) parameter secret topSecret
+    signKey key tape⟩ parameter secret topSecret
     fun key _ => liftM ((OracleWorld + KeyReq).query (.inr key))).trans ?_
   congr 1
 

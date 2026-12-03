@@ -84,16 +84,16 @@ noncomputable def globalExactTracedLift {ι : Type} {world : OracleSpec ι}
 noncomputable def globalFirstLaneExactTracedSigningImpl
     (keyView : ProgrammedGlobalChainKeygenView) : QueryImpl SigningSpec
       (StateT GlobalHighDirectTracedState
-        (OracleComp GlobalFirstLaneWorld)) :=
-  fun request => globalExactTracedLift keyView (.inr request)
+        (OracleComp GlobalFirstLaneWorld)) where
+  toFun request := globalExactTracedLift keyView (.inr request)
     (globalFirstLaneSigningImpl keyView request)
 
 noncomputable def globalFirstLaneExactTracedOracleImpl
     (keyView : ProgrammedGlobalChainKeygenView)
     (edgeHigh : GlobalChainEdgeIndex → Digest) : QueryImpl OracleWorld
       (StateT GlobalHighDirectTracedState
-        (OracleComp GlobalFirstLaneWorld)) :=
-  fun input => globalExactTracedLift keyView (.inl input)
+        (OracleComp GlobalFirstLaneWorld)) where
+  toFun input := globalExactTracedLift keyView (.inl input)
     (StateT.mk fun state =>
       globalFirstLaneOracleExecution keyView edgeHigh input state)
 
@@ -111,8 +111,8 @@ noncomputable def globalFirstLaneExactTracedVerifierImpl
     (edgeHigh : GlobalChainEdgeIndex → Digest) :
     QueryImpl OracleWorld
       (StateT GlobalHighDirectTracedState
-        (OracleComp GlobalFirstLaneWorld)) :=
-  fun input => StateT.mk fun state =>
+        (OracleComp GlobalFirstLaneWorld)) where
+  toFun input := StateT.mk fun state =>
     (fun result => (result.1, state.withCausalState result.2)) <$>
       (globalFirstLaneVerifierImpl keyView edgeHigh input).run
         state.causalState
@@ -1325,11 +1325,11 @@ theorem simulateQ_eagerTrace_state_cache_le
       FirstLaneOracleSimulation.ActionTrace GlobalChainValueIndex)
     (hresult : result ∈ support
       ((simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table)
-        ((simulateQ (fun input => StateT.mk (implRun input)) computation).run
+        ((simulateQ ⟨fun input => StateT.mk (implRun input)⟩ computation).run
           initialState)).run)) :
     stateCache initialState ≤ stateCache result.1.2 := by
   apply simulateQ_eagerTrace_support_invariant table
-    (fun input => StateT.mk (implRun input))
+    ⟨fun input => StateT.mk (implRun input)⟩
     (fun initial _trace final => stateCache initial ≤ stateCache final)
   · intro state
     exact le_rfl
@@ -1348,8 +1348,8 @@ theorem globalFirstLaneVerifierHashExecution_simulateQ_cache_le
       FirstLaneOracleSimulation.ActionTrace GlobalChainValueIndex)
     (hresult : result ∈ support
       ((simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table)
-        ((simulateQ (fun hashInput => StateT.mk
-          (globalFirstLaneVerifierHashExecution keyView edgeHigh hashInput))
+        ((simulateQ ⟨fun hashInput => StateT.mk
+          (globalFirstLaneVerifierHashExecution keyView edgeHigh hashInput)⟩
             computation).run initialState)).run)) :
     initialState.cache ≤ result.1.2.cache := by
   -- Compare the sets: the kernel reduces a membership in `support` by running the computation.
@@ -1393,8 +1393,8 @@ theorem globalFirstLaneVerifier_eq_hashExecution
     simulateQ (globalFirstLaneVerifierImpl keyView edgeHigh)
         (Concrete.scheme.verify keyView.publicKey forgery.leafIndex
           forgery.message forgery.signature) =
-      simulateQ (fun hashInput => StateT.mk
-        (globalFirstLaneVerifierHashExecution keyView edgeHigh hashInput))
+      simulateQ ⟨fun hashInput => StateT.mk
+        (globalFirstLaneVerifierHashExecution keyView edgeHigh hashInput)⟩
         (Concrete.verify keyView.publicKey forgery.leafIndex forgery.message
           forgery.signature : OracleComp HashSpec Bool) := by
   change simulateQ (globalFirstLaneVerifierImpl keyView edgeHigh)
@@ -1408,7 +1408,7 @@ theorem globalFirstLaneVerifier_eq_hashExecution
     intro hashInput
     exact globalFirstLaneVerifierImpl_hash keyView edgeHigh hashInput
   · congr 1
-    funext hashInput
+    ext1 hashInput
     unfold globalFirstLaneVerifierHashExecution
     rfl
 
@@ -1436,7 +1436,7 @@ theorem simulateQ_eagerTrace_query_pure_support_decompose
       FirstLaneOracleSimulation.ActionTrace GlobalChainValueIndex)
     (hresult : result ∈ support
       ((simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table)
-        ((simulateQ (fun queryInput => StateT.mk (implRun queryInput)) (do
+        ((simulateQ ⟨fun queryInput => StateT.mk (implRun queryInput)⟩ (do
           let output ← (OracleSpec.query input :
             OracleComp spec (spec.Range input))
           pure (finish output))).run initialState)).run)) :
@@ -1470,8 +1470,8 @@ theorem globalFirstLaneEncodingHash_support_decompose
       FirstLaneOracleSimulation.ActionTrace GlobalChainValueIndex)
     (hresult : result ∈ support
       ((simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table)
-        ((simulateQ (fun hashInput => StateT.mk
-          (globalFirstLaneVerifierHashExecution keyView edgeHigh hashInput))
+        ((simulateQ ⟨fun hashInput => StateT.mk
+          (globalFirstLaneVerifierHashExecution keyView edgeHigh hashInput)⟩
             (Concrete.encodingHash keyView.publicKey.parameter leafIndex message
               randomness : OracleComp HashSpec Digest)).run initialState)
                 ).run)) :
@@ -1517,8 +1517,8 @@ theorem globalFirstLaneVerifier_support_decompose_raw
                 forgery.signature.randomness)) initialState)).run) ∧
       tail ∈ support
         ((simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table)
-          ((simulateQ (fun hashInput => StateT.mk
-            (globalFirstLaneVerifierHashExecution keyView edgeHigh hashInput))
+          ((simulateQ ⟨fun hashInput => StateT.mk
+            (globalFirstLaneVerifierHashExecution keyView edgeHigh hashInput)⟩
               (concreteVerificationAfterDigest keyView.publicKey forgery.leafIndex
                 forgery.signature (truncateHash queryHead.1.1))).run
                   queryHead.1.2)).run) ∧
@@ -1567,8 +1567,8 @@ theorem globalFirstLaneVerifier_support_decompose
             initialState forgery.leafIndex)).run) ∧
       tail ∈ support
         ((simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table)
-          ((simulateQ (fun hashInput => StateT.mk
-            (globalFirstLaneVerifierHashExecution keyView edgeHigh hashInput))
+          ((simulateQ ⟨fun hashInput => StateT.mk
+            (globalFirstLaneVerifierHashExecution keyView edgeHigh hashInput)⟩
               (concreteVerificationAfterDigest keyView.publicKey forgery.leafIndex
                 forgery.signature (truncateHash queryHead.1.1))).run
                   queryHead.1.2)).run) ∧

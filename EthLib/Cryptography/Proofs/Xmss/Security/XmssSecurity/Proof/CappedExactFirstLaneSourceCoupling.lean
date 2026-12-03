@@ -115,8 +115,8 @@ theorem relTriple_programmed_globalHighMonitored_signingAction
   exact hlifted
 
 noncomputable def sourceSigningTracedVerifierImpl :
-    QueryImpl OracleWorld (StateT SourceSigningTracedState ProbComp) :=
-  fun input => StateT.mk fun state =>
+    QueryImpl OracleWorld (StateT SourceSigningTracedState ProbComp) where
+  toFun input := StateT.mk fun state =>
     (fun result => (result.1, ((result.2.1, state.1.2), result.2.2))) <$>
       (sourceDirectTracedVerifierImpl input).run
         (sourceSigningTracedStateProjection state)

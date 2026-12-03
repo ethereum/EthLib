@@ -15,7 +15,8 @@ set_option backward.isDefEq.respectTransparency false
 
 def runWorldSigning {α : Type} (sign : SignRequest → OracleComp OracleWorld (Option Signature))
     (computation : OracleComp (OracleWorld + SigningSpec) α) : OracleComp OracleWorld α :=
-  simulateQ (QueryImpl.ofLift OracleWorld (OracleComp OracleWorld) + sign) computation
+  simulateQ (QueryImpl.ofLift OracleWorld (OracleComp OracleWorld) +
+    QueryImpl.mk (spec := SigningSpec) (m := OracleComp OracleWorld) sign) computation
 
 theorem runWorldSigning_withRequestLog {α : Type} (sign : SignRequest → OracleComp OracleWorld (Option Signature))
     (computation : OracleComp (OracleWorld + SigningSpec) α) :
@@ -63,10 +64,12 @@ theorem simulateQ_runWorldSigning {α State : Type}
     (sign : SignRequest → OracleComp OracleWorld (Option Signature))
     (computation : OracleComp (OracleWorld + SigningSpec) α) :
     simulateQ handler (runWorldSigning sign computation) =
-      simulateQ (handler + fun message => simulateQ handler (sign message)) computation := by
+      simulateQ (handler + QueryImpl.mk (spec := SigningSpec) (m := StateT State ProbComp)
+        (fun message => simulateQ handler (sign message)))
+        computation := by
   rw [runWorldSigning, ← QueryImpl.simulateQ_compose]
   apply congrArg (fun implementation => simulateQ implementation computation)
-  funext input
+  ext1 input
   cases input with
   | inl input =>
       change simulateQ handler (liftM (OracleWorld.query input) : OracleComp OracleWorld _) = handler input

@@ -19,7 +19,8 @@ abbrev GlobalFirstLaneWorld :=
 
 def globalFirstLaneRevealProbeImpl :
     QueryImpl (RevealProbeOracleSimulation.World GlobalChainValueIndex)
-      (OracleComp GlobalFirstLaneWorld) := fun input =>
+      (OracleComp GlobalFirstLaneWorld) where
+  toFun input :=
   match input with
   | .uniform n => FirstLaneOracleSimulation.uniformQuery n
   | .probe index target => FirstLaneOracleSimulation.probeQuery index target
@@ -168,7 +169,8 @@ noncomputable def globalFirstLaneSigningQuery
 def globalFirstLaneUniformImpl :
     QueryImpl unifSpec
       (StateT GlobalCausalHashState
-        (OracleComp GlobalFirstLaneWorld)) := fun n state => do
+        (OracleComp GlobalFirstLaneWorld)) where
+  toFun n state := do
   let output ← FirstLaneOracleSimulation.uniformQuery n
   pure (output, state)
 
@@ -177,8 +179,8 @@ noncomputable abbrev globalFirstLaneHashFromHighImpl
     (secretKey : SecretKey) :
     QueryImpl HashSpec
       (StateT GlobalCausalHashState
-        (OracleComp GlobalFirstLaneWorld)) :=
-  fun input state =>
+        (OracleComp GlobalFirstLaneWorld)) where
+  toFun input state :=
     globalFirstLaneAttackerHashQueryFromHighRun high secretKey input state
 
 noncomputable abbrev globalFirstLaneHashImpl
@@ -208,15 +210,15 @@ noncomputable def globalFirstLaneOracleImpl
     (edgeHigh : GlobalChainEdgeIndex → Digest) :
     QueryImpl OracleWorld
       (StateT GlobalCausalHashState
-        (OracleComp GlobalFirstLaneWorld)) :=
-  fun input state => globalFirstLaneOracleExecution keyView edgeHigh input state
+        (OracleComp GlobalFirstLaneWorld)) where
+  toFun input state := globalFirstLaneOracleExecution keyView edgeHigh input state
 
 noncomputable def globalFirstLaneSigningImpl
     (keyView : ProgrammedGlobalChainKeygenView) :
     QueryImpl SigningSpec
       (StateT GlobalCausalHashState
         (OracleComp GlobalFirstLaneWorld)) :=
-  globalFirstLaneSigningQuery keyView
+  ⟨globalFirstLaneSigningQuery keyView⟩
 
 noncomputable def globalFirstLaneVerifierImpl
     (keyView : ProgrammedGlobalChainKeygenView)
@@ -487,7 +489,8 @@ theorem globalFirstLaneSigningImpl_hazardBound
 noncomputable def globalFirstLaneEraseImpl :
     QueryImpl GlobalFirstLaneWorld
       (OracleComp
-        (RevealProbeOracleSimulation.World GlobalChainValueIndex)) := fun input =>
+        (RevealProbeOracleSimulation.World GlobalChainValueIndex)) where
+  toFun input :=
   match input with
   | .uniform n => RevealProbeOracleSimulation.uniformQuery n
   | .encodingQuery _ =>
@@ -585,7 +588,7 @@ theorem globalFirstLaneErase_liftRevealProbe
   have himpl : globalFirstLaneEraseImpl ∘ₛ globalFirstLaneRevealProbeImpl =
       QueryImpl.id'
         (RevealProbeOracleSimulation.World GlobalChainValueIndex) := by
-    funext input
+    ext1 input
     cases input <;>
       simp [globalFirstLaneEraseImpl, globalFirstLaneRevealProbeImpl,
         FirstLaneOracleSimulation.uniformQuery,
@@ -1160,7 +1163,7 @@ theorem cappedUnloggedMappedAdversaryImpl_eq_sourceDirectMappedAdversaryImpl
     (publicKey : PublicKey) (secretKey : SecretKey) :
     cappedUnloggedMappedAdversaryImpl publicKey secretKey =
       sourceDirectMappedAdversaryImpl publicKey secretKey := by
-  funext input
+  ext1 input
   cases input with
   | inl worldInput => rfl
   | inr request => rfl
@@ -1196,7 +1199,7 @@ theorem cappedBothTracedMappedAdversaryImpl_eq_actionTracedStateImpl
       actionTracedStateImpl
         (cappedEncodingTracedMappedAdversaryImpl publicKey secretKey)
         attackerActionFragment := by
-  funext input
+  ext1 input
   unfold cappedBothTracedMappedAdversaryImpl appendAttackerActionTrace
     QueryImpl.extendState actionTracedStateImpl
   rfl
