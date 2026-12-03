@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `BuilderConfigSetting.resolve_eq_ok` (`Consensus/Proofs/KeymanagerApi/BuilderConfig.lean`) states each term of a builder configuration that the Keymanager API resolves, as [`builder_entry.yaml`](https://github.com/ethereum/keymanager-APIs/blob/2d8a02843cbf91f7ebc6274bf68a89b908019130/types/builder_entry.yaml) defines it.
+  A floor or a weight is the entry's own, else the default of the key, else that of the client.
+  A cap on the execution payment is the entry's own, else that of the client.
+  `mapM_ok_of_mem_zip` (`Base/Proofs/MapM.lean`) sends each input of a successful map to the output in the same place.
+  No rule changes.
+
 - In Lean, `Totality/Departures.lean` counts the validators that leave the active set, and bounds the weight of the flags by that count (part of [#2601](https://github.com/ethereum/EthLib/issues/2601)).
   - `departingAt state epoch` counts the positions active at the epoch before and not at the epoch, and `departedSince state first` sums it over the epochs from a first one to the one before the current epoch.
   - A position leaves at most once: `sum_departingAt_le_size` and `departedSince_add_departingAt_le_size` bound these counts by the registry size.

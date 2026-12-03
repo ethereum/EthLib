@@ -9398,9 +9398,18 @@ The source leaves six points about the settings open, and EthLib takes these rea
 
 The calls on `/eth/v1/validator/{pubkey}/builder_config` get, set and delete the builder configuration of a key (`Consensus/KeymanagerApi/BuilderConfig.lean`), as [`builder_config.yaml`](https://github.com/ethereum/keymanager-APIs/blob/2d8a02843cbf91f7ebc6274bf68a89b908019130/apis/builder_config.yaml) defines them.
 A stored configuration may leave out any field, and a get answers it resolved against the configuration of the client, which the client fixes at its start.
-An omitted list of builders is that of the client, and an omitted term of an entry is the default of the key and then that of the client.
+An omitted list of builders is that of the client.
+An omitted floor or weight of an entry is the default of the key and then that of the client, and an omitted cap on the execution payment is that of the client.
 Omitted authentication data is the default data of the URL of the entry, and omitted builder keys are the empty list.
 `ResolvedBuilderConfig.resolve_toSetting` (`Consensus/Proofs/KeymanagerApi/BuilderConfig.lean`) shows that a resolved configuration, stored with every value set, resolves to itself.
+`BuilderConfigSetting.resolve_eq_ok` states every term of a resolved configuration, from the configuration set and that of the client, as [`builder_entry.yaml`](https://github.com/ethereum/keymanager-APIs/blob/2d8a02843cbf91f7ebc6274bf68a89b908019130/types/builder_entry.yaml) resolves it.
+
+The floor and the weight of an entry are its own, else the default of the key, else that of the client.
+This holds for the builders of the client too, when the key omits its list.
+The cap of an entry on the execution payment is its own, else that of the client, since a key has no cap of its own.
+An entry whose own cap is 0 keeps 0.
+The resolved entries keep the order of the list, one for each builder.
+
 `readBuilderConfigSetting_resolvedBuilderConfigJson` shows that the reader reads back a resolved configuration within the bounds of the schema.
 `builderConfigCalls_get_of_set` shows that a set that the rules allow answers HTTP 202, and that a get then answers the configuration set, resolved.
 `builderConfigCalls_get_of_set_resolved` shows that a set of a resolved configuration, then a get, answers it again, when it is within the bounds of the schema and its entries differ in URL or data.
@@ -9409,6 +9418,7 @@ No theorem shows that yet, since the configuration of a client in the Lean model
 `builderConfigCalls_get_of_delete` shows that a delete answers HTTP 204 and that a get then answers what a key never set gets, the configuration of the client.
 A set is refused with HTTP 400 when two entries share their URL and their authentication data, omitted data compared as the default data of the URL, as the schema says.
 The Python suite runs the examples of a get and of a set of the source, and the example of issue #3615.
+It also runs a key that sets its defaults over the builders of the client, whose cap is not 0.
 
 The resolved entry carries the terms of a bid of the Beacon API configuration, with the URL and the data that reach the builder.
 The Beacon API entry also carries a signed authentication for one slot, which the validator client makes for each request, so no stored configuration converts to it alone.
