@@ -222,6 +222,7 @@ public import EthLib.Consensus.Proofs.ReqResp.ResponseBounds
 public import EthLib.Consensus.Proofs.ReqResp.Serving
 public import EthLib.Consensus.Proofs.ReqResp.Validity
 public import EthLib.Consensus.Proofs.Shuffle
+public import EthLib.Consensus.Proofs.Slasher
 public import EthLib.Consensus.Proofs.SlashingProtection
 public import EthLib.Consensus.Proofs.SlashingProtectionCollision
 public import EthLib.Consensus.Proofs.ShufflePermutation

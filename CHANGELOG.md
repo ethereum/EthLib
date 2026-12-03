@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Consensus/Slasher.lean` states what a slasher must find among the recorded votes of one validator.
+  `minSpan` and `maxSpan` are the least target of the votes with a later source, and the greatest target of those with an earlier source.
+  `slashableWithRecorded` reports a new vote by these spans and by the root of the data at its target epoch.
+  `exists_isSlashableAttestationData_of_slashableWithRecorded` and `slashableWithRecorded_or_root_eq_of_isSlashableAttestationData` (`Consensus/Proofs/Slasher.lean`) show that it reports a new vote exactly when the vote is slashable with a recorded one, unless that recorded vote is different data with the same root.
+  `surroundsRecorded_recent`, `surroundedByRecorded_recent_iff` and `doubleVoteRecorded_recent_iff` state what a window of recent epochs keeps.
+
 - In Lean, `isSlashableAttestationData_swap_of_surround` (`Consensus/Proofs/Transition/Block.lean`) states that the slashing check rejects a surround vote given with its inner vote first.
   `isSlashableAttestationData_and_swap_iff` states that the check accepts two votes in both orders exactly when they are a double vote.
   `processAttesterSlashing_eq_error_of_surrounded` states that an attester slashing whose second attestation surrounds its first is rejected; the same pair in the other order passes the check.

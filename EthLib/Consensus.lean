@@ -127,6 +127,7 @@ public import EthLib.Consensus.ReqResp.ResponseBounds
 public import EthLib.Consensus.ReqResp.Serving
 public import EthLib.Consensus.ReqResp.Validity
 public import EthLib.Consensus.Shuffle
+public import EthLib.Consensus.Slasher
 public import EthLib.Consensus.SlashingProtection
 public import EthLib.Consensus.Signing
 public import EthLib.Consensus.SyncCommittee
