@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `checkWeakSubjectivitySync` (`Consensus/WeakSubjectivity.lean`) checks a weak subjectivity checkpoint that a client takes at startup against its chain, as the sync procedure of the weak subjectivity document asks.
+  Up to the finalized epoch it reads the chain from the finalized block, which every canonical chain holds.
+  After it, it reads the path of the sync, which must first reach the first slot of the epoch.
+  The block of the chain at the epoch is the last one at or before that first slot, and the verdict `WeakSubjectivitySyncVerdict` is `consistent`, `conflicting` with the root of that block, or `pending`.
+  The theorems in `Consensus/Proofs/WeakSubjectivitySync.lean` give the verdict in each case.
+  `checkWeakSubjectivitySync_parent` accepts the last block before an empty first slot.
+  `checkWeakSubjectivitySync_ne_consistent_of_after` rejects every block after the first slot, and `checkWeakSubjectivitySync_stateRoot` rejects a state root that differs from the block root.
+
 - In Lean, `ScoreParams.score` (`Networking/Gossip/Score.lean`) states the score of a gossipsub peer by [gossipsub v1.1, The Score Function](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#the-score-function), from its counters: `P₁` to `P₇` and the cap of the topics.
   `ScoreParams.decay` decays the counters, and `ScoreThresholds.standing` gives the standing that the router reads.
   `ScoreParams.Valid` and `ScoreThresholds.Valid` take the constraints of the source.

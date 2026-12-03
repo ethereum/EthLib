@@ -8421,6 +8421,15 @@ characterized pectra EthLib.Consensus.checkTargetEpoch
 characterized fusaka EthLib.Consensus.checkTargetEpoch
 characterized glamsterdam EthLib.Consensus.checkTargetEpoch
 characterized hegota EthLib.Consensus.checkTargetEpoch
+touched phase0 EthLib.Consensus.checkWeakSubjectivitySync
+touched altair EthLib.Consensus.checkWeakSubjectivitySync
+touched bellatrix EthLib.Consensus.checkWeakSubjectivitySync
+touched shapella EthLib.Consensus.checkWeakSubjectivitySync
+touched dencun EthLib.Consensus.checkWeakSubjectivitySync
+touched pectra EthLib.Consensus.checkWeakSubjectivitySync
+touched fusaka EthLib.Consensus.checkWeakSubjectivitySync
+touched glamsterdam EthLib.Consensus.checkWeakSubjectivitySync
+touched hegota EthLib.Consensus.checkWeakSubjectivitySync
 touched phase0 EthLib.Consensus.checkpointBlockRoot
 touched altair EthLib.Consensus.checkpointBlockRoot
 touched bellatrix EthLib.Consensus.checkpointBlockRoot

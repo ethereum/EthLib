@@ -88,15 +88,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1352 | 11 |
-| altair | 1369 | 11 |
-| bellatrix | 1370 | 11 |
-| shapella | 1381 | 11 |
-| dencun | 1390 | 11 |
-| pectra | 1412 | 11 |
-| fusaka | 1419 | 11 |
-| glamsterdam | 1545 | 13 |
-| hegota | 1533 | 13 |
+| phase0 | 1353 | 11 |
+| altair | 1370 | 11 |
+| bellatrix | 1371 | 11 |
+| shapella | 1382 | 11 |
+| dencun | 1391 | 11 |
+| pectra | 1413 | 11 |
+| fusaka | 1420 | 11 |
+| glamsterdam | 1546 | 13 |
+| hegota | 1534 | 13 |
 <!-- end generated -->
 
 ### Budgets of the hash-based signature theorems
@@ -4519,6 +4519,21 @@ That header takes the root of the state as its state root when the block is at t
 It assumes that the state root of that block is not zero.
 Like the fix, EthLib checks the epoch before the root, so the two checks fail in the other order than in the source.
 By `isWithinWeakSubjectivityPeriod_of_slot_le`, a checkpoint within its period at some slot is within it at every earlier slot.
+
+`checkWeakSubjectivitySync` models the sync procedure of the weak subjectivity document of the source.
+A client takes a checkpoint at startup and must stop when its chain does not have that block at that epoch.
+Up to the finalized epoch the chain is read from the finalized block, which every canonical chain holds; after it, the path of the sync.
+The block of a chain at an epoch is the last one at or before the first slot of the epoch, as for every checkpoint.
+The source asks for the check on the sync path during the sync, so EthLib answers `pending` while the path is before that first slot.
+The caller decides when a sync that ends while the check is pending is a failure.
+The check needs the store to hold the chain down to the first slot, so a checkpoint below the anchor of the store gives an error of the store, not a `conflicting` verdict.
+`checkWeakSubjectivitySync_of_le_finalized`, `checkWeakSubjectivitySync_of_reached` and `checkWeakSubjectivitySync_of_below` (`Consensus/Proofs/WeakSubjectivitySync.lean`) give the verdict in each case.
+Three readings of the rule go wrong, and a theorem covers each.
+`checkWeakSubjectivitySync_parent` accepts the last block before the first slot when that slot is empty, so the check does not need a block at the first slot.
+`checkWeakSubjectivitySync_ne_consistent_of_after` never accepts a block after the first slot, so the check does not accept any block of the epoch.
+`checkWeakSubjectivitySync_after_first_slot` names the block that the check reads instead, for the first block after the first slot.
+`checkWeakSubjectivitySync_stateRoot` rejects the state root of the checkpoint block when it differs from the root of the block, so a state root does not stand for a block root.
+It is the case of a state root of `checkWeakSubjectivitySync_of_ne`, which rejects every other root.
 
 From Electra, `accountable_safety_of_weakSubjectivityPeriod` (`Consensus/Proofs/Transition/WeakSubjectivitySafety.lean`) relates the period to the safety margin that the rule intends, under an assumption on the change of the validator sets.
 The trusted set is the active validators of the state at the checkpoint, weighed by their effective balances, with at least one increment of stake.
