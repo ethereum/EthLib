@@ -313,9 +313,9 @@ def _keystore(secret: bytes, password: str) -> str:
     )
 
 
-def _interchange(entries: list[dict[str, Any]]) -> str:
-    """The text of EIP-3076 slashing protection data with the genesis root of the source."""
-    metadata = {"interchange_format_version": "5", "genesis_validators_root": GENESIS}
+def _interchange(entries: list[dict[str, Any]], root: str = GENESIS) -> str:
+    """The text of EIP-3076 slashing protection data, with the genesis root of the source."""
+    metadata = {"interchange_format_version": "5", "genesis_validators_root": root}
     return json.dumps({"metadata": metadata, "data": entries})
 
 
@@ -424,6 +424,37 @@ def test_data_of_imported_keys_only():
             consensus.check_block_signing(record, bytes.fromhex(key[2:]), 100, root)
         assert info.value.code == 3
     consensus.check_block_signing(record, bytes.fromhex(c[2:]), 100, root)
+
+
+# A genesis validators root that differs from that of the source in its last bit only.
+OTHER_GENESIS = GENESIS[:-1] + format(int(GENESIS[-1], 16) ^ 1, "x")
+
+
+@pytest.mark.parametrize("named", [True, False])
+def test_data_of_another_chain(named: bool):
+    """Data of another chain imports no key, whether it names the key or not."""
+    a = _pubkeys()[0]
+    protection = _interchange([_entry(a, 100, 9, 10)] if named else [], OTHER_GENESIS)
+    keystore_a, keystore_b = (_keystore(secret, "pass") for secret in SECRETS[:2])
+    responses, state = _calls(
+        _import([keystore_a], ["pass"]),
+        _import([keystore_a, keystore_b, keystore_b], ["pass", "pass", "wrong"], protection),
+    )
+    error = {"status": "error", "message": "the slashing protection data is of another chain"}
+    wrong = {"status": "error", "message": "the keystore did not decrypt, with code 8"}
+    # Step 4 of the flow: a duplicate or a keystore that does not decrypt keeps its status.
+    assert responses[1] == (200, {"data": [{"status": "duplicate"}, error, wrong]})
+    assert state["local_keys"] == [a]
+    assert json.loads(state["slashing_protection"]) == json.loads(_interchange([]))
+
+
+def test_data_of_the_same_chain():
+    """Data whose root is the record's root, in either letter case, imports the key."""
+    a = _pubkeys()[0]
+    protection = _interchange([_entry(a, 100, 9, 10)], GENESIS.upper().replace("0X", "0x"))
+    responses, _, pubkeys = _run([_import([_keystore(SECRETS[0], "pass")], ["pass"], protection)])
+    assert responses == [(200, {"data": [{"status": "imported"}]})]
+    assert ["0x" + key.hex() for key in pubkeys] == [a]
 
 
 def test_failure_does_not_stop_the_others():

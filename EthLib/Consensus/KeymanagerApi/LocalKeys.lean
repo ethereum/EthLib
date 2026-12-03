@@ -17,6 +17,10 @@ Step 3 of the import flow allows either, and its step 4 loads data only for a ma
 
 This module takes the reading of step 4; `SOUNDNESS.md` records the question.
 
+Data of another chain than the record of the client fails to load, so its keys are not imported.
+
+The source does not say so; it is EthLib's reading of EIP-3076, whose root identifies the chain.
+
 [`local_keystores.yaml`]: https://github.com/ethereum/keymanager-APIs/blob/2d8a02843cbf91f7ebc6274bf68a89b908019130/apis/local_keystores.yaml
 [import flow]: https://github.com/ethereum/keymanager-APIs/blob/2d8a02843cbf91f7ebc6274bf68a89b908019130/flows/README.md#import
 [use cases]: https://github.com/ethereum/keymanager-APIs/blob/2d8a02843cbf91f7ebc6274bf68a89b908019130/use-cases/README.md#add-a-key
@@ -114,6 +118,15 @@ def loadProtection (file : Option Interchange) (pubkey : BLSPubkey) (held : Inte
   -- No data sent: the record stays.
   | none => held
 
+/-- Whether slashing protection data, if sent, is of the chain of a record.
+
+The chain of each is its genesis validators root. -/
+def sameChain (file : Option Interchange) (held : Interchange) : Bool :=
+  -- EthLib's reading: the source does not compare the roots.
+  --
+  -- The schema of EIP-3076 says that the root serves to uniquely identify the chain.
+  file.all fun file => file.genesisValidatorsRoot == held.genesisValidatorsRoot
+
 /-- The status of one keystore and the state after it. -/
 def importKeystore (text : JsonText) (limits : Keystore.KdfLimits) (file : Option Interchange)
     (state : KeyState) (keystore password : String) : ImportStatus × KeyState :=
@@ -127,6 +140,11 @@ def importKeystore (text : JsonText) (limits : Keystore.KdfLimits) (file : Optio
     --
     -- The data of a duplicate is not loaded: step 4 loads it only for a key that is not active.
     if state.isActive key.pubkey then (.duplicate, state)
+    -- Flow, step 4: data that fails to load gives status error, and the key is not imported.
+    --
+    -- EthLib's reading: data of another chain fails to load, whether or not it names the key.
+    else if !sameChain file state.protection then
+      (.error "the slashing protection data is of another chain", state)
     else
       -- Flow, step 4: the key enters the active keys, after the data that names it.
       --

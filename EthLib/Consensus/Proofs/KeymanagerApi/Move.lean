@@ -14,7 +14,9 @@ The new client then refuses every block and every vote of the key that the old c
 
 So the move opens no window in which the key can sign a slashable message.
 
-The statement covers one key and one move, and does not compare the genesis validators root.
+The statement covers one key and one move.
+
+The import refuses data of another chain than the new client's, so the move needs one chain.
 
 The data passes from one call to the other as a value, so the step through JSON text is not covered.
 

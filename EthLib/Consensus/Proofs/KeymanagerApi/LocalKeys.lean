@@ -13,6 +13,8 @@ A key with the status imported is held afterwards, and no key held before is rem
 The record refuses afterwards every message that it refused before.
 
 A key imported with slashing protection data refuses every message that its entries refuse.
+
+Data of another chain imports no key and leaves the state as it was.
 -/
 
 @[expose] public section
@@ -42,7 +44,9 @@ theorem localKeys_prefix_importKeystore (state : KeyState) (keystore password : 
   · exact List.prefix_refl _
   · split
     · exact List.prefix_refl _
-    · exact List.prefix_append _ _
+    · split
+      · exact List.prefix_refl _
+      · exact List.prefix_append _ _
 
 /-- The keys held before the keystores are held after them, in the same order, first. -/
 theorem localKeys_prefix_importAll (state : KeyState) (pairs : List (String × String)) :
@@ -65,18 +69,61 @@ theorem remoteKeys_importAll (state : KeyState) (pairs : List (String × String)
     unfold importKeystore
     split
     · rfl
-    · split <;> rfl
+    · split
+      · rfl
+      · split <;> rfl
 
-/-- The status of one keystore is imported exactly when it decrypts to a key not active. -/
+/-- Data, when sent, is of the chain of a record exactly when the two genesis roots are equal. -/
+theorem sameChain_some_iff {data held : Interchange} :
+    sameChain (some data) held = true ↔
+      data.genesisValidatorsRoot = held.genesisValidatorsRoot := by
+  simp [sameChain]
+
+/-- No data is of the chain of every record. -/
+theorem sameChain_none {held : Interchange} : sameChain none held = true := rfl
+
+/-- The status of one keystore is imported exactly when it decrypts to a key not active.
+
+The data, when sent, must also be of the chain of the record. -/
 theorem importKeystore_eq_imported_iff {state : KeyState} {keystore password : String} :
     (importKeystore text limits file state keystore password).1 = .imported ↔
       ∃ key, decodeKeystore text limits keystore password = .ok key ∧
-        state.isActive key.pubkey = false := by
+        state.isActive key.pubkey = false ∧ sameChain file state.protection = true := by
   unfold importKeystore
   split
   · simp_all
   · rename_i key decoded
-    split <;> simp_all
+    split
+    · simp_all
+    · split <;> simp_all
+
+/-- A keystore of a key not active, with data of another chain, has the status error.
+
+The state is left as it was. -/
+theorem importKeystore_of_sameChain_eq_false {state : KeyState} {keystore password : String}
+    {key : LocalKey} (decoded : decodeKeystore text limits keystore password = .ok key)
+    (inactive : state.isActive key.pubkey = false)
+    (other : sameChain file state.protection = false) :
+    importKeystore text limits file state keystore password =
+      (.error "the slashing protection data is of another chain", state) := by
+  simp [importKeystore, decoded, inactive, other]
+
+/-- With data of another chain, the keystores leave the state as it was. -/
+theorem importAll_of_sameChain_eq_false {state : KeyState}
+    (other : sameChain file state.protection = false) (pairs : List (String × String)) :
+    (importAll text limits file state pairs).2 = state := by
+  induction pairs with
+  | nil => rfl
+  | cons head rest ih =>
+    obtain ⟨keystore, password⟩ := head
+    have same : (importKeystore text limits file state keystore password).2 = state := by
+      unfold importKeystore
+      split
+      · rfl
+      · split
+        · rfl
+        · simp_all
+    simp only [importAll, same, ih]
 
 /-- The status of one keystore is a duplicate exactly when it decrypts to a key already active. -/
 theorem importKeystore_eq_duplicate_iff {state : KeyState} {keystore password : String} :
@@ -87,7 +134,9 @@ theorem importKeystore_eq_duplicate_iff {state : KeyState} {keystore password : 
   split
   · simp_all
   · rename_i key decoded
-    split <;> simp_all
+    split
+    · simp_all
+    · split <;> simp_all
 
 /-- A key is active after one keystore exactly when it was before, or that keystore imported it. -/
 theorem isActive_importKeystore {state : KeyState} {keystore password : String}
@@ -102,7 +151,9 @@ theorem isActive_importKeystore {state : KeyState} {keystore password : String}
   · rename_i key decoded
     split
     · simp_all
-    · simp [KeyState.isActive, List.any_append, decoded]
+    · split
+      · simp_all
+      · simp_all [KeyState.isActive, List.any_append]
 
 /-- A key is active after the keystores exactly when it was before, or one of them imported it. -/
 theorem isActive_importAll (state : KeyState) (pairs : List (String × String))
@@ -196,9 +247,9 @@ theorem exists_mem_localKeys_importAll (state : KeyState) (pairs : List (String 
       simp only [List.getElem?_cons_zero, Option.some.injEq] at found
       subst found
       simp only [importAll, List.getElem?_cons_zero, Option.some.injEq] at imported
-      obtain ⟨key, decoded, inactive⟩ := importKeystore_eq_imported_iff.mp imported
+      obtain ⟨key, decoded, inactive, same⟩ := importKeystore_eq_imported_iff.mp imported
       refine ⟨key, decoded, (localKeys_prefix_importAll _ rest).subset ?_⟩
-      simp [decoded, inactive]
+      simp [decoded, inactive, same]
     | succ i =>
       simp only [List.getElem?_cons_succ] at found
       simp only [importAll, List.getElem?_cons_succ] at imported ⊢
@@ -245,7 +296,9 @@ theorem protection_importKeystore (state : KeyState) (keystore password : String
   · rename_i key decoded
     split
     · exact .inl rfl
-    · exact .inr ⟨key, rfl, decoded, rfl⟩
+    · split
+      · exact .inl rfl
+      · exact .inr ⟨key, rfl, decoded, rfl⟩
 
 /-- The record after a keystore with the status imported is the record after its key's import. -/
 theorem protection_importKeystore_of_imported {state : KeyState} {keystore password : String}
@@ -255,7 +308,9 @@ theorem protection_importKeystore_of_imported {state : KeyState} {keystore passw
     (importKeystore text limits file state keystore password).2.protection =
       loadProtection file key.pubkey state.protection := by
   simp only [importKeystore, decoded] at imported ⊢
-  split at imported <;> simp_all
+  split at imported
+  · simp_all
+  · split at imported <;> simp_all
 
 /-- A property of records that each import of a key keeps backwards holds before the keystores.
 
@@ -471,6 +526,24 @@ theorem localKeys_prefix_of_importKeystores
   have := localKeys_prefix_importAll (text := text) (limits := limits) (file := file) state
     (request.keystores.zip request.passwords)
   rwa [← eq] at this
+
+/-- A call with slashing protection data of another chain leaves the state as it was.
+
+So it imports no key, and the record does not change. -/
+theorem eq_of_importKeystores_of_genesisValidatorsRoot_ne {data : Interchange}
+    (call : importKeystores text limits state request = .ok (statuses, new))
+    (sent : request.slashingProtection = some (.ok data))
+    (other : data.genesisValidatorsRoot ≠ state.protection.genesisValidatorsRoot) :
+    new = state := by
+  obtain ⟨-, file, eq, loaded⟩ := importKeystores_eq_ok call
+  have kept : (importAll text limits file state (request.keystores.zip request.passwords)).2 =
+      state := by
+    by_cases empty : request.keystores = []
+    · simp [empty, importAll]
+    · rw [loaded empty data sent]
+      exact importAll_of_sameChain_eq_false (by simpa [sameChain] using other) _
+  rw [← eq] at kept
+  exact kept
 
 /-- A keystore with the status imported holds a key that the client holds afterwards. -/
 theorem mem_localKeys_of_importKeystores {i : Nat} {keystore password : String}
