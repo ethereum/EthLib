@@ -29,20 +29,23 @@ variable {Dg E C Msg : Type}
 /-! ## The honest parts and the adversary -/
 
 /-- The calls of a computation with coins and the hash, as calls of a game. -/
-def romToGame {S : Type} : QueryImpl (RomSpec Msg Dg) (OracleComp (DuplexGameSpec S Msg Dg))
-  | .inl n => liftM ((DuplexGameSpec S Msg Dg).query (.inl (.inl (.inl n))))
-  | .inr m => liftM ((DuplexGameSpec S Msg Dg).query (.inl (.inr m)))
+def romToGame {S : Type} : QueryImpl (RomSpec Msg Dg) (OracleComp (DuplexGameSpec S Msg Dg)) where
+  toFun
+    | .inl n => liftM ((DuplexGameSpec S Msg Dg).query (.inl (.inl (.inl n))))
+    | .inr m => liftM ((DuplexGameSpec S Msg Dg).query (.inl (.inr m)))
 
 /-- The calls of an adversary, as calls of a game. -/
-def advToGame {S : Type} : QueryImpl (GameSpec S Msg Dg) (OracleComp (DuplexGameSpec S Msg Dg))
-  | t => liftM ((DuplexGameSpec S Msg Dg).query (.inl t))
+def advToGame {S : Type} :
+    QueryImpl (GameSpec S Msg Dg) (OracleComp (DuplexGameSpec S Msg Dg)) where
+  toFun t := liftM ((DuplexGameSpec S Msg Dg).query (.inl t))
 
 /-- The calls of an honest part with duplexing calls, as calls of a game. -/
 def duplexRomToGame {S : Type} :
-    QueryImpl (DuplexRomSpec Msg Dg S) (OracleComp (DuplexGameSpec S Msg Dg))
-  | .inl n => liftM ((DuplexGameSpec S Msg Dg).query (.inl (.inl (.inl n))))
-  | .inr (.inl m) => liftM ((DuplexGameSpec S Msg Dg).query (.inl (.inr m)))
-  | .inr (.inr y) => liftM ((DuplexGameSpec S Msg Dg).query (.inr y))
+    QueryImpl (DuplexRomSpec Msg Dg S) (OracleComp (DuplexGameSpec S Msg Dg)) where
+  toFun
+    | .inl n => liftM ((DuplexGameSpec S Msg Dg).query (.inl (.inl (.inl n))))
+    | .inr (.inl m) => liftM ((DuplexGameSpec S Msg Dg).query (.inl (.inr m)))
+    | .inr (.inr y) => liftM ((DuplexGameSpec S Msg Dg).query (.inr y))
 
 /-- A game in three parts, with the oracles each part may ask.
 
@@ -58,9 +61,11 @@ def duplexGame {S β γ δ : Type} (pre : OracleComp (RomSpec Msg Dg) β)
   simulateQ duplexRomToGame (post x a)
 
 /-- The calls of a computation with coins and the hash, among the oracles of the ideal world. -/
-def romToDuplexRom {S : Type} : QueryImpl (RomSpec Msg Dg) (OracleComp (DuplexRomSpec Msg Dg S))
-  | .inl n => liftM ((DuplexRomSpec Msg Dg S).query (.inl n))
-  | .inr m => liftM ((DuplexRomSpec Msg Dg S).query (.inr (.inl m)))
+def romToDuplexRom {S : Type} :
+    QueryImpl (RomSpec Msg Dg) (OracleComp (DuplexRomSpec Msg Dg S)) where
+  toFun
+    | .inl n => liftM ((DuplexRomSpec Msg Dg S).query (.inl n))
+    | .inr m => liftM ((DuplexRomSpec Msg Dg S).query (.inr (.inl m)))
 
 /-- A handler that answers each query by a query with every answer possible keeps the outcomes. -/
 private theorem support_simulateQ_of_support_eq_univ {ι ι' : Type} {spec : OracleSpec ι}
@@ -90,8 +95,8 @@ theorem support_simulateQ_advToGame {A γ : Type} (adv : OracleComp (GameSpec A 
 /-- The oracles of the adversary in the ideal world: the simulator `S` answers the permutation. -/
 def duplexAdvImpl {A σ : Type}
     (S : QueryImpl (PermSpec A) (StateT σ (OracleComp (DuplexRomSpec Msg Dg A)))) :
-    QueryImpl (GameSpec A Msg Dg) (StateT σ (OracleComp (DuplexRomSpec Msg Dg A))) :=
-  fun t => duplexIdealImpl S (.inl t)
+    QueryImpl (GameSpec A Msg Dg) (StateT σ (OracleComp (DuplexRomSpec Msg Dg A))) where
+  toFun t := duplexIdealImpl S (.inl t)
 
 /-- **The adversary in the random-oracle model**, with the simulator `S` from the state `s₀`.
 
@@ -117,7 +122,7 @@ theorem duplexAdversary_eq_run'_duplexIdealImpl {A σ γ : Type}
         (adv.mapLens (PFunctor.Lens.inl (Q := (A →ₒ A).toPFunctor)))).run' s₀ := by
   rw [duplexAdversary, OracleComp.simulateQ_mapLens]
   congr 2
-  funext t
+  refine QueryImpl.ext fun t => ?_
   exact (id_map _).symm
 
 /-- The ideal oracles run a game in three parts as its parts in the random-oracle model.
@@ -141,11 +146,12 @@ theorem run'_simulateQ_duplexIdealImpl_duplexGame {A σ : Type}
     | pure a => simp
     | query_bind t k ih =>
       rcases t with n | m <;>
-        simp [romToGame, romToDuplexRom, duplexIdealImpl, ih, map_eq_bind_pure_comp]
+        simp [romToGame, romToDuplexRom, duplexIdealImpl, map_eq_bind_pure_comp] at ih ⊢ <;>
+        exact bind_congr ih
   -- The adversary asks the simulator.
   have hadv : duplexIdealImpl S ∘ₛ (advToGame (Msg := Msg) (Dg := Dg) (S := A)) =
       duplexAdvImpl S := by
-    funext t
+    refine QueryImpl.ext fun t => ?_
     rcases t with (n | q) | m <;> simp [advToGame, duplexIdealImpl, duplexAdvImpl]
   -- The last part asks the random oracles, whatever the state.
   have hpost : ∀ {δ' : Type} (X : OracleComp (DuplexRomSpec Msg Dg A) δ') (s : σ),
@@ -158,7 +164,8 @@ theorem run'_simulateQ_duplexIdealImpl_duplexGame {A σ : Type}
       have ih' := fun u s => (StateT.run'_eq _ _).symm.trans (ih u s)
       simp only [map_eq_bind_pure_comp] at ih'
       rcases t with n | m | y <;>
-        simp [duplexRomToGame, duplexIdealImpl, StateT.run'_eq, map_eq_bind_pure_comp, ih']
+        simp [duplexRomToGame, duplexIdealImpl, StateT.run'_eq, map_eq_bind_pure_comp] <;>
+        exact bind_congr fun u => ih' u s
   unfold duplexGame duplexAdversary
   simp only [simulateQ_bind, StateT.run'_eq, StateT.run_bind, hpre, bind_map_left, map_bind]
   refine bind_congr fun x => ?_

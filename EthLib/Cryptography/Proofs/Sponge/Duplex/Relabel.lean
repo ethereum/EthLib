@@ -31,22 +31,24 @@ def duplexLens (e : A ≃ A') (g : Dg ≃ Dg') :
 
 /-- The random oracles over `A` and `Dg`, asked through those over `A'` and `Dg'`. -/
 def duplexRomRelabel (e : A ≃ A') (g : Dg ≃ Dg') :
-    QueryImpl (DuplexRomSpec Msg Dg A) (OracleComp (DuplexRomSpec Msg Dg' A'))
-  | .inl n => (liftM ((DuplexRomSpec Msg Dg' A').query (.inl n)) :
-      OracleComp (DuplexRomSpec Msg Dg' A') (Fin (n + 1)))
-  | .inr (.inl m) => g.symm <$> (liftM ((DuplexRomSpec Msg Dg' A').query (.inr (.inl m))) :
-      OracleComp (DuplexRomSpec Msg Dg' A') Dg')
-  | .inr (.inr x) => e.symm <$> (liftM ((DuplexRomSpec Msg Dg' A').query (.inr (.inr (e x)))) :
-      OracleComp (DuplexRomSpec Msg Dg' A') A')
+    QueryImpl (DuplexRomSpec Msg Dg A) (OracleComp (DuplexRomSpec Msg Dg' A')) where
+  toFun
+    | .inl n => (liftM ((DuplexRomSpec Msg Dg' A').query (.inl n)) :
+        OracleComp (DuplexRomSpec Msg Dg' A') (Fin (n + 1)))
+    | .inr (.inl m) => g.symm <$> (liftM ((DuplexRomSpec Msg Dg' A').query (.inr (.inl m))) :
+        OracleComp (DuplexRomSpec Msg Dg' A') Dg')
+    | .inr (.inr x) => e.symm <$> (liftM ((DuplexRomSpec Msg Dg' A').query (.inr (.inr (e x)))) :
+        OracleComp (DuplexRomSpec Msg Dg' A') A')
 
 /-- A simulator over `A` and `Dg`, run over `A'` and `Dg'` through the bijections. -/
 def duplexRelabelSim (e : A ≃ A') (g : Dg ≃ Dg')
     (S : QueryImpl (PermSpec A) (StateT σ (OracleComp (DuplexRomSpec Msg Dg A)))) :
-    QueryImpl (PermSpec A') (StateT σ (OracleComp (DuplexRomSpec Msg Dg' A')))
-  | .inl x => StateT.mk fun s =>
-    (fun z => (e z.1, z.2)) <$> simulateQ (duplexRomRelabel e g) ((S (.inl (e.symm x))).run s)
-  | .inr y => StateT.mk fun s =>
-    (fun z => (e z.1, z.2)) <$> simulateQ (duplexRomRelabel e g) ((S (.inr (e.symm y))).run s)
+    QueryImpl (PermSpec A') (StateT σ (OracleComp (DuplexRomSpec Msg Dg' A'))) where
+  toFun
+    | .inl x => StateT.mk fun s =>
+      (fun z => (e z.1, z.2)) <$> simulateQ (duplexRomRelabel e g) ((S (.inl (e.symm x))).run s)
+    | .inr y => StateT.mk fun s =>
+      (fun z => (e z.1, z.2)) <$> simulateQ (duplexRomRelabel e g) ((S (.inr (e.symm y))).run s)
 
 /-- Relabelling keeps the cost of a game. -/
 theorem withinDuplexCost_mapLens (e : A ≃ A') (g : Dg ≃ Dg') {hashCost : Msg → ℕ} {α : Type}
@@ -100,7 +102,7 @@ theorem duplexRealRun_mapLens_evalDistEq [FinEnum A] [FinEnum A'] (e : A ≃ A')
       simp [Equiv.permCongr_apply]
     rw [OracleComp.simulateQ_mapLens]
     congr 1
-    funext t
+    refine QueryImpl.ext fun t => ?_
     rcases t with (((n | x | y) | m) | x)
     · exact (id_map _).symm
     · change (pure _ : ProbComp A') = e <$> (pure _ : ProbComp A)
@@ -131,7 +133,7 @@ def duplexRomLens (e : A ≃ A') (g : Dg ≃ Dg') :
 /-- The relabelled random oracles are the transport along the lens of random oracles. -/
 private theorem duplexRomRelabel_eq (e : A ≃ A') (g : Dg ≃ Dg') :
     duplexRomRelabel (Msg := Msg) e g = (QueryImpl.id' _).comapLens (duplexRomLens e g) := by
-  funext t
+  refine QueryImpl.ext fun t => ?_
   rcases t with n | m | x <;> rfl
 
 /-- The relabelled simulator on the game is the transported image of the relabelled game. -/
@@ -144,7 +146,7 @@ theorem duplexIdeal_relabelSim (e : A ≃ A') (g : Dg ≃ Dg')
   rw [mapLens_eq_simulateQ, ← duplexRomRelabel_eq, QueryImpl.simulateQ_mapStateTBase_run',
     OracleComp.simulateQ_mapLens]
   congr 2
-  funext t
+  refine QueryImpl.ext fun t => ?_
   rcases t with (((n | x | y) | m) | x) <;> apply StateT.ext <;> intro s <;>
     simp [duplexLens, PFunctor.Lens.sumMap, gameRelabelLens, duplexIdealImpl, duplexRelabelSim,
       duplexRomRelabel,

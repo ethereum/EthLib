@@ -27,11 +27,12 @@ variable {Dg E C Msg : Type} [DecidableEq Msg] [SampleableType Dg] [SampleableTy
 /-- **The shadow world**: a duplexing call asks its oracle, and the simulator records the pair. -/
 noncomputable def shadowImpl :
     QueryImpl (DuplexGameSpec (SpongeState Dg E C) Msg Dg)
-      (StateT (SimState Dg E C) (OracleComp (DuplexRomSpec Msg Dg (SpongeState Dg E C))))
-  | .inl t => duplexIdealImpl (duplexSimulator P) (.inl t)
-  | .inr x => StateT.mk fun σ => do
-    let y ← duplexCallQuery (Msg := Msg) x
-    pure (y, σ.recordFwd x y)
+      (StateT (SimState Dg E C) (OracleComp (DuplexRomSpec Msg Dg (SpongeState Dg E C)))) where
+  toFun
+    | .inl t => duplexIdealImpl (duplexSimulator P) (.inl t)
+    | .inr x => StateT.mk fun σ => do
+      let y ← duplexCallQuery (Msg := Msg) x
+      pure (y, σ.recordFwd x y)
 
 /-- A duplexing call of the shadow world, folded. -/
 theorem foldRom_shadow_call_run (x : SpongeState Dg E C) (s : FState Msg Dg E C) :

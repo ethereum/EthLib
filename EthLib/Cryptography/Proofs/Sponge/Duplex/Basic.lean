@@ -70,24 +70,25 @@ abbrev DuplexRomSpec (Msg Dg A : Type) := unifSpec + DuplexOracleSpec Msg Dg A
 /-- The real world: the hash built on `π`, and the permutation `π` for every other call. -/
 def duplexRealImpl {A : Type} (H : (A → A) → Msg → Dg) (π : Equiv.Perm A) :
     QueryImpl (DuplexGameSpec A Msg Dg) ProbComp :=
-  realImpl H π + fun x => (pure (π x) : ProbComp A)
+  realImpl H π + (⟨fun x => pure (π x)⟩ : QueryImpl (A →ₒ A) ProbComp)
 
 /-- The ideal world: the hash and the duplexing calls go to their random oracles.
 
 The simulator `S` answers the permutation, and it may ask both random oracles. -/
 def duplexIdealImpl {A σ : Type}
     (S : QueryImpl (PermSpec A) (StateT σ (OracleComp (DuplexRomSpec Msg Dg A)))) :
-    QueryImpl (DuplexGameSpec A Msg Dg) (StateT σ (OracleComp (DuplexRomSpec Msg Dg A)))
-  | .inl (.inl (.inl n)) =>
-    (liftM ((DuplexRomSpec Msg Dg A).query (.inl n)) :
-      OracleComp (DuplexRomSpec Msg Dg A) (Fin (n + 1)))
-  | .inl (.inl (.inr q)) => S q
-  | .inl (.inr m) =>
-    (liftM ((DuplexRomSpec Msg Dg A).query (.inr (.inl m))) :
-      OracleComp (DuplexRomSpec Msg Dg A) Dg)
-  | .inr x =>
-    (liftM ((DuplexRomSpec Msg Dg A).query (.inr (.inr x))) :
-      OracleComp (DuplexRomSpec Msg Dg A) A)
+    QueryImpl (DuplexGameSpec A Msg Dg) (StateT σ (OracleComp (DuplexRomSpec Msg Dg A))) where
+  toFun
+    | .inl (.inl (.inl n)) =>
+      (liftM ((DuplexRomSpec Msg Dg A).query (.inl n)) :
+        OracleComp (DuplexRomSpec Msg Dg A) (Fin (n + 1)))
+    | .inl (.inl (.inr q)) => S q
+    | .inl (.inr m) =>
+      (liftM ((DuplexRomSpec Msg Dg A).query (.inr (.inl m))) :
+        OracleComp (DuplexRomSpec Msg Dg A) Dg)
+    | .inr x =>
+      (liftM ((DuplexRomSpec Msg Dg A).query (.inr (.inr x))) :
+        OracleComp (DuplexRomSpec Msg Dg A) A)
 
 /-- The cost of a call: that of a game, and 1 for a duplexing call. -/
 def duplexQueryCost {A : Type} (hashCost : Msg → ℕ) : ((ℕ ⊕ (A ⊕ A)) ⊕ Msg) ⊕ A → ℕ

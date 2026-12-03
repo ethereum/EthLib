@@ -337,8 +337,8 @@ theorem funImpl_flag (iv : SpongeState Dg E C) (t : (GameSpec (SpongeState Dg E 
 /-- The real world over independent answers, with the repeat flag dropped from the state. -/
 def funCacheImpl (iv : SpongeState Dg E C) :
     QueryImpl (GameSpec (SpongeState Dg E C) Msg Dg)
-      (StateT (PermCache (SpongeState Dg E C)) ProbComp) :=
-  fun t => StateT.mk fun A => Prod.map id Prod.fst <$> (funImpl P iv t).run (A, false)
+      (StateT (PermCache (SpongeState Dg E C)) ProbComp) where
+  toFun t := StateT.mk fun A => Prod.map id Prod.fst <$> (funImpl P iv t).run (A, false)
 
 omit [DecidableEq Dg] [DecidableEq E] [DecidableEq Msg]
   [SampleableType Dg] [SampleableType E] [SampleableType C] in

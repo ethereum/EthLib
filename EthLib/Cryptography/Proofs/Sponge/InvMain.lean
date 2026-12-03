@@ -50,7 +50,7 @@ theorem combStep_coin_support (n : ℕ) (cs : CState Dg E C Msg) (c : ACache Msg
   simp only [add_apply_inl, combStep, bind_pure_comp, StateT.run_map, StateT.run_monadLift,
     monadLift_self, Functor.map_map, simulateQ_map, simulateQ_query, OracleQuery.input_query,
     OracleQuery.cont_query, QueryImpl.add_apply_inl, unifFwdImpl, QueryImpl.ofLift_eq_id',
-    PFunctor.Handler.liftTarget_apply, ofPFunctor_toPFunctor, QueryImpl.id'_apply, id_map,
+    QueryImpl.liftTarget_apply, QueryImpl.id'_apply, id_map,
     MonadAttach.support_map, support_liftM, Set.range_id, Set.image_univ, Set.mem_range] at hz
   obtain ⟨a, rfl⟩ := hz
   exact ⟨rfl, rfl⟩
@@ -66,7 +66,7 @@ abbrev Selector (Dg E C Msg : Type) :=
 noncomputable abbrev foldComb (sel : Selector Dg E C Msg) :
     QueryImpl (GameSpec (SpongeState Dg E C) Msg Dg)
       (StateT (CState Dg E C Msg × ACache Msg Dg E C) ProbComp) :=
-  ((ASpec Msg Dg E C).romImpl.mapStateTBase fun t => sel t <$> combStep P iv t).flattenStateT
+  ((ASpec Msg Dg E C).romImpl.mapStateTBase ⟨fun t => sel t <$> combStep P iv t⟩).flattenStateT
 
 /-- The steps of the folded game reach the states of the combined step. -/
 theorem mem_support_foldComb_run (sel : Selector Dg E C Msg)

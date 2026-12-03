@@ -231,18 +231,19 @@ It notes the hash of the label when the label is hashed.
 It answers a recorded state as before, and records a fresh answer at a fresh state. -/
 noncomputable def seedSim :
     QueryImpl (DuplexRomSpec Msg Dg St)
-      (StateT (SeedState Dg St Root n) (OracleComp (ChallengeSpec Msg Dg Root Z n)))
-  | .inl k => liftM (liftM (unifSpec.query k : ProbComp (Fin (k + 1))) :
-      OracleComp (ChallengeSpec Msg Dg Root Z n) (Fin (k + 1)))
-  | .inr (.inl m) => StateT.mk fun s => do
-      let d ← hashQuery m
-      pure (d, if m = D.label then { s with iv := some d } else s)
-  | .inr (.inr x) => StateT.mk fun s =>
-      match s.answer x with
-      | some y => pure (y, s)
-      | none => do
-        let a ← D.freshAnswer s x
-        pure (a.1, s.record D x a.1 a.2)
+      (StateT (SeedState Dg St Root n) (OracleComp (ChallengeSpec Msg Dg Root Z n))) where
+  toFun
+    | .inl k => liftM (liftM (unifSpec.query k : ProbComp (Fin (k + 1))) :
+        OracleComp (ChallengeSpec Msg Dg Root Z n) (Fin (k + 1)))
+    | .inr (.inl m) => StateT.mk fun s => do
+        let d ← hashQuery m
+        pure (d, if m = D.label then { s with iv := some d } else s)
+    | .inr (.inr x) => StateT.mk fun s =>
+        match s.answer x with
+        | some y => pure (y, s)
+        | none => do
+          let a ← D.freshAnswer s x
+          pure (a.1, s.record D x a.1 a.2)
 
 end Seed
 

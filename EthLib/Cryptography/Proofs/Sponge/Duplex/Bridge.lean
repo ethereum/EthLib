@@ -134,9 +134,10 @@ variable [DecidableEq Msg] [SampleableType Dg] [SampleableType E] [SampleableTyp
 /-- The ideal world in which the simulator answers each duplexing call as a forward query. -/
 noncomputable def simImpl :
     QueryImpl (DuplexGameSpec (SpongeState Dg E C) Msg Dg)
-      (StateT (SimState Dg E C) (OracleComp (DuplexRomSpec Msg Dg (SpongeState Dg E C))))
-  | .inl t => duplexIdealImpl (duplexSimulator P) (.inl t)
-  | .inr x => duplexSimulator P (.inl x)
+      (StateT (SimState Dg E C) (OracleComp (DuplexRomSpec Msg Dg (SpongeState Dg E C)))) where
+  toFun
+    | .inl t => duplexIdealImpl (duplexSimulator P) (.inl t)
+    | .inr x => duplexSimulator P (.inl x)
 
 /-- A coin, in a folded ideal world. -/
 theorem foldRom_coin_run (n : ℕ) (s : FState Msg Dg E C) :

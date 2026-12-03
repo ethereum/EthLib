@@ -38,9 +38,11 @@ theorem duplexLoggedAdversary_mapLens (e : A ≃ A') (g : Dg ≃ Dg')
   | pure a => simp
   | query_bind t k ih =>
     intro log
+    simp only [logAdv, logReplyState, QueryImpl.id'_apply] at ih
     rcases t with (n | x | y) | m <;>
-      simp only [logAdv, logReplyState, simulateQ_bind, simulateQ_spec_query, StateT.run_bind,
-        StateT.run_mk, mapLens_bind, mapLens_liftM_query, bind_map_left, map_bind] <;>
+      simp only [logAdv, logReplyState, QueryImpl.id'_apply, simulateQ_bind, simulateQ_spec_query,
+        StateT.run_bind, StateT.run_mk, mapLens_bind, mapLens_liftM_query, bind_map_left,
+        map_bind] <;>
       refine bind_congr fun u => ?_ <;>
       rw [← ih, List.map_append] <;>
       -- The entry of a permutation query over `A` reads through `e` as the entry over `A'`.

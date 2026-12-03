@@ -26,19 +26,18 @@ variable {Dg Msg : Type}
 /-! ## Duplexing calls as forward queries -/
 
 /-- A duplexing call as a forward query of the permutation, and every other call as itself. -/
-def toOne {A : Type} : QueryImpl (DuplexGameSpec A Msg Dg) (OracleComp (GameSpec A Msg Dg))
-  | .inl t => liftM ((GameSpec A Msg Dg).query t)
-  | .inr x => liftM ((GameSpec A Msg Dg).query (.inl (.inr (.inl x))))
+def toOne {A : Type} : QueryImpl (DuplexGameSpec A Msg Dg) (OracleComp (GameSpec A Msg Dg)) where
+  toFun
+    | .inl t => liftM ((GameSpec A Msg Dg).query t)
+    | .inr x => liftM ((GameSpec A Msg Dg).query (.inl (.inr (.inl x))))
 
 /-- The real world answers a duplexing call as the forward query. -/
 theorem realImpl_comp_toOne {A : Type} (H : (A → A) → Msg → Dg) (π : Equiv.Perm A) :
     realImpl H π ∘ₛ (toOne (Msg := Msg) (Dg := Dg)) = duplexRealImpl H π := by
-  funext t
+  refine QueryImpl.ext fun t => ?_
   rcases t with t | x
   · simp [toOne, duplexRealImpl]
-    rfl
-  · simp [toOne, duplexRealImpl, realImpl]
-    rfl
+  · simp [toOne, duplexRealImpl, realImpl, permOracle]
 
 /-- The real world with duplexing calls is the real world of the sponge, on forward queries. -/
 theorem duplexRealRun_eq {A : Type} [FinEnum A] (H : (A → A) → Msg → Dg) {α : Type}

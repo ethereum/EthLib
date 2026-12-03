@@ -83,8 +83,9 @@ def funImpl [XorOp Dg] [XorOp E] [FinEnum (SpongeState Dg E C)] (P : Padding Msg
     QueryImpl (GameSpec (SpongeState Dg E C) Msg Dg)
       (StateT (IndepState (SpongeState Dg E C)) ProbComp) :=
   -- A new answer is uniform over all states, and a repeated answer raises the flag.
-  indepPermImpl (A := SpongeState Dg E C) + fun m =>
-    sponge P iv (fun x => indepPermOracle (A := SpongeState Dg E C) (.inl x)) m
+  indepPermImpl (A := SpongeState Dg E C) +
+    (⟨sponge P iv (fun x => indepPermOracle (A := SpongeState Dg E C) (.inl x))⟩ :
+      QueryImpl (Msg →ₒ Dg) (StateT (IndepState (SpongeState Dg E C)) ProbComp))
 
 /-! ## The simulator over path values -/
 
@@ -117,17 +118,18 @@ def visInv (y u : SpongeState Dg E C) (σ : SimState Dg E C) :
 /-- The simulator with the values of paths at rooted states, and a uniform draw at each call. -/
 noncomputable def idealTImpl (P : Padding Msg (Dg × E)) :
     QueryImpl (GameSpec (SpongeState Dg E C) Msg Dg)
-      (StateT (SimState Dg E C) (OracleComp (unifSpec + ASpec Msg Dg E C)))
-  | .inl (.inl n) => coinQuery n
-  | .inl (.inr (.inl x)) => StateT.mk fun σ => do
-    let u ← drawSt
-    let r ← visFwd P x u σ
-    pure (r.1, r.2.1)
-  | .inl (.inr (.inr y)) => StateT.mk fun σ => do
-    let u ← drawSt
-    pure (visInv y u σ)
-  | .inr m => (liftM (queryRight (hs := ASpec Msg Dg E C) (.inl m)) :
-      OracleComp (unifSpec + ASpec Msg Dg E C) Dg)
+      (StateT (SimState Dg E C) (OracleComp (unifSpec + ASpec Msg Dg E C))) where
+  toFun
+    | .inl (.inl n) => coinQuery n
+    | .inl (.inr (.inl x)) => StateT.mk fun σ => do
+      let u ← drawSt
+      let r ← visFwd P x u σ
+      pure (r.1, r.2.1)
+    | .inl (.inr (.inr y)) => StateT.mk fun σ => do
+      let u ← drawSt
+      pure (visInv y u σ)
+    | .inr m => (liftM (queryRight (hs := ASpec Msg Dg E C) (.inl m)) :
+        OracleComp (unifSpec + ASpec Msg Dg E C) Dg)
 
 /-! ## The combined game -/
 
@@ -267,14 +269,14 @@ noncomputable def combStep (P : Padding Msg (Dg × E)) (iv : SpongeState Dg E C)
 /-- The combined game that answers each query with its real answer. -/
 noncomputable def combReal (P : Padding Msg (Dg × E)) (iv : SpongeState Dg E C) :
     QueryImpl (GameSpec (SpongeState Dg E C) Msg Dg)
-      (StateT (CState Dg E C Msg) (OracleComp (unifSpec + ASpec Msg Dg E C))) :=
-  fun t => Prod.fst <$> combStep P iv t
+      (StateT (CState Dg E C Msg) (OracleComp (unifSpec + ASpec Msg Dg E C))) where
+  toFun t := Prod.fst <$> combStep P iv t
 
 /-- The combined game that answers each query with its ideal answer. -/
 noncomputable def combIdeal (P : Padding Msg (Dg × E)) (iv : SpongeState Dg E C) :
     QueryImpl (GameSpec (SpongeState Dg E C) Msg Dg)
-      (StateT (CState Dg E C Msg) (OracleComp (unifSpec + ASpec Msg Dg E C))) :=
-  fun t => Prod.snd <$> combStep P iv t
+      (StateT (CState Dg E C Msg) (OracleComp (unifSpec + ASpec Msg Dg E C))) where
+  toFun t := Prod.snd <$> combStep P iv t
 
 /-! ## The visible games -/
 
@@ -289,21 +291,22 @@ def CState.vis (cs : CState Dg E C Msg) : VState Dg E C Msg := (cs.sim, cs.hashe
 The flag `pre` says whether the sponge still asks the values of its paths. -/
 noncomputable def visImpl (P : Padding Msg (Dg × E)) (iv : SpongeState Dg E C) (pre : Bool) :
     QueryImpl (GameSpec (SpongeState Dg E C) Msg Dg)
-      (StateT (VState Dg E C Msg) (OracleComp (unifSpec + ASpec Msg Dg E C)))
-  | .inl (.inl n) => coinQuery n
-  | .inl (.inr (.inl x)) => StateT.mk fun vs => do
-    let u ← drawSt
-    let r ← visFwd P x u vs.1
-    pure (r.1, (r.2.1, vs.2.1, vs.2.2 || hitsKnown iv vs.1 (vs.1.edges.lookup x).isNone r.1.2))
-  | .inl (.inr (.inr y)) => StateT.mk fun vs => do
-    let u ← drawSt
-    let r := visInv y u vs.1
-    pure (r.1, (r.2, vs.2.1,
-      vs.2.2 || hitsKnown iv vs.1 ((vs.1.edges.map Prod.swap).lookup y).isNone u.2))
-  | .inr m => StateT.mk fun vs => do
-    if pre then skel P [] (P.pad m) else pure ()
-    let d ← queryRight (hs := ASpec Msg Dg E C) (.inl m)
-    pure (d, (vs.1, m :: vs.2.1, vs.2.2))
+      (StateT (VState Dg E C Msg) (OracleComp (unifSpec + ASpec Msg Dg E C))) where
+  toFun
+    | .inl (.inl n) => coinQuery n
+    | .inl (.inr (.inl x)) => StateT.mk fun vs => do
+      let u ← drawSt
+      let r ← visFwd P x u vs.1
+      pure (r.1, (r.2.1, vs.2.1, vs.2.2 || hitsKnown iv vs.1 (vs.1.edges.lookup x).isNone r.1.2))
+    | .inl (.inr (.inr y)) => StateT.mk fun vs => do
+      let u ← drawSt
+      let r := visInv y u vs.1
+      pure (r.1, (r.2, vs.2.1,
+        vs.2.2 || hitsKnown iv vs.1 ((vs.1.edges.map Prod.swap).lookup y).isNone u.2))
+    | .inr m => StateT.mk fun vs => do
+      if pre then skel P [] (P.pad m) else pure ()
+      let d ← queryRight (hs := ASpec Msg Dg E C) (.inl m)
+      pure (d, (vs.1, m :: vs.2.1, vs.2.2))
 
 /-! ## The walk of the full view as a function -/
 

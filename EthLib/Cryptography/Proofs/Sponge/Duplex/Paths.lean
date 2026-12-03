@@ -33,11 +33,13 @@ variable {A σ : Type}
 
 /-- The simulator `S`, which also appends each query and its answer to a transcript. -/
 def logSim (S : QueryImpl (PermSpec A) (StateT σ (OracleComp (DuplexRomSpec Msg Dg A)))) :
-    QueryImpl (PermSpec A) (StateT (σ × List (PermEntry A)) (OracleComp (DuplexRomSpec Msg Dg A)))
-  | .inl x => StateT.mk fun s =>
-    (fun z => (z.1, (z.2, s.2 ++ [(.inl x, z.1)]))) <$> (S (.inl x)).run s.1
-  | .inr y => StateT.mk fun s =>
-    (fun z => (z.1, (z.2, s.2 ++ [(.inr y, z.1)]))) <$> (S (.inr y)).run s.1
+    QueryImpl (PermSpec A)
+      (StateT (σ × List (PermEntry A)) (OracleComp (DuplexRomSpec Msg Dg A))) where
+  toFun
+    | .inl x => StateT.mk fun s =>
+      (fun z => (z.1, (z.2, s.2 ++ [(.inl x, z.1)]))) <$> (S (.inl x)).run s.1
+    | .inr y => StateT.mk fun s =>
+      (fun z => (z.1, (z.2, s.2 ++ [(.inr y, z.1)]))) <$> (S (.inr y)).run s.1
 
 /-- The oracles of the adversary in the ideal world, which also log its transcript. -/
 def duplexAdvImplLog
@@ -55,10 +57,10 @@ theorem run_duplexAdvImplLog
   induction adv using OracleComp.inductionOn generalizing s log with
   | pure a => simp
   | query_bind t k ih =>
-    have ih' := fun u s log => by
-      simpa only [map_eq_bind_pure_comp, duplexAdvImplLog] using ih u s log
     rcases t with (n | x | y) | m <;>
-      simp [duplexAdvImplLog, logSim, duplexAdvImpl, duplexIdealImpl, map_eq_bind_pure_comp, ih']
+      simp [duplexAdvImplLog, logSim, duplexAdvImpl, duplexIdealImpl,
+        map_eq_bind_pure_comp] at ih ⊢ <;>
+      exact bind_congr fun _ => ih _ _ _
 
 /-- The run of the adversary with the simulator is its logged run, with the transcript dropped. -/
 theorem duplexAdversary_eq_log
@@ -71,12 +73,12 @@ theorem duplexAdversary_eq_log
 /-- The oracles of the adversary, which also log each query of the permutation with its answer. -/
 def logAdv :
     QueryImpl (GameSpec A Msg Dg) (StateT (List (PermEntry A)) (OracleComp (GameSpec A Msg Dg))) :=
-  fun t => logReplyState (fun t => liftM ((GameSpec A Msg Dg).query t))
+  logReplyState (QueryImpl.id' (GameSpec A Msg Dg))
     (fun t a => match t, a with
       | .inl (.inr (.inl x)), a => [(.inl x, a)]
       | .inl (.inr (.inr y)), a => [(.inr y, a)]
       | _, _ => [])
-    (fun _ a => a) t
+    (fun _ a => a)
 
 /-- The adversary that also returns its transcript of the permutation, the oldest entry first. -/
 def duplexLoggedAdversary {γ : Type} (adv : OracleComp (GameSpec A Msg Dg) γ) :
@@ -107,7 +109,8 @@ private theorem run_duplexAdvImpl_logAdv
   | query_bind t k ih =>
     rcases t with (n | x | y) | m <;>
       simp [logAdv, logReplyState, duplexAdvImplLog, logSim, duplexAdvImpl, duplexIdealImpl,
-        map_eq_bind_pure_comp, ih]
+        map_eq_bind_pure_comp] at ih ⊢ <;>
+      exact bind_congr fun _ => ih _ _ _
 
 /-- **The adversary that returns its transcript**, in the random-oracle model.
 

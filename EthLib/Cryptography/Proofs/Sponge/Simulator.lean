@@ -259,24 +259,25 @@ noncomputable def simulatorWith {ι : Type} {hs : OracleSpec ι}
     (rooted : List (Dg × E) → SpongeState Dg E C → OracleComp (unifSpec + hs) (SpongeState Dg E C))
     (fresh : SpongeState Dg E C → OracleComp (unifSpec + hs) (SpongeState Dg E C)) :
     QueryImpl (PermSpec (SpongeState Dg E C))
-      (StateT (SimState Dg E C) (OracleComp (unifSpec + hs)))
-  | .inl x => StateT.mk fun σ =>
-    match σ.edges.lookup x with
-    | some y => pure (y, σ)
-    | none =>
-      match chainOf σ.chains x with
-      | some (s, β) => do
-        let y ← rooted (β ++ [blockTo s x]) x
-        pure (y, σ.recordFwd x y)
+      (StateT (SimState Dg E C) (OracleComp (unifSpec + hs))) where
+  toFun
+    | .inl x => StateT.mk fun σ =>
+      match σ.edges.lookup x with
+      | some y => pure (y, σ)
+      | none =>
+        match chainOf σ.chains x with
+        | some (s, β) => do
+          let y ← rooted (β ++ [blockTo s x]) x
+          pure (y, σ.recordFwd x y)
+        | none => do
+          let y ← fresh x
+          pure (y, σ.recordFwd x y)
+    | .inr y => StateT.mk fun σ =>
+      match (σ.edges.map Prod.swap).lookup y with
+      | some x => pure (x, σ)
       | none => do
-        let y ← fresh x
-        pure (y, σ.recordFwd x y)
-  | .inr y => StateT.mk fun σ =>
-    match (σ.edges.map Prod.swap).lookup y with
-    | some x => pure (x, σ)
-    | none => do
-      let x ← (liftM ($ᵗ (SpongeState Dg E C)) : OracleComp (unifSpec + hs) _)
-      pure (x, σ.recordInv x y)
+        let x ← (liftM ($ᵗ (SpongeState Dg E C)) : OracleComp (unifSpec + hs) _)
+        pure (x, σ.recordInv x y)
 
 /-- **The simulator of the sponge.**
 
