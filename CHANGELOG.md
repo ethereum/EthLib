@@ -1959,6 +1959,18 @@ Not yet released.
 
 ### Changes that break callers
 
+- An aggregate signature at the point at infinity now gives no aggregate to broadcast or include.
+  Valid signatures of one message add up to that point when the keys of their signers do, and fast aggregate verification rejects such keys.
+  `blsAggregateSignatures` (`Consensus/HonestValidator.lean`) is the aggregate of the validator guide, with none at that point.
+  `getAggregateSignature` returns `Option BLSSignature`, and `computeOnChainAggregate` returns `Option (Attestation preset fork)`: none means that nothing is broadcast or included.
+  `constructAggregate`, `constructAggregateOfSingleAttestations` and `constructSyncCommitteeContribution` fail with the new `ValidatorDutyError.aggregateAtInfinity`, code 14.
+  `processSyncCommitteeContributions` gives the sync aggregate with no bit set and the point at infinity as its signature.
+  In Python, `get_aggregate_signature` and `compute_on_chain_aggregate` return `None` at that point.
+  In Lean, `fastAggregateVerify_getAggregateSignature`, `honestAttestation_exists_ok` and `honestSlotAggregate_exists_ok` assume that the honest signatures do not aggregate to that point, with the new `Signatures.Apart` (`Cryptography/Proofs/Bls/SignaturesCorrect.lean`).
+  The fields `committeeKeys` and `slotKeys` of `ProposalConditions` (`Consensus/Proofs/LivenessBlock.lean`) assume the same of the honest signatures of each vote, at every fork for a committee; `sum_ne_zero_of_apart` derives the former sums of keys from them.
+  `constructAggregate_spec`, `computeOnChainAggregate_spec`, `committeeBits_computeOnChainAggregate`, `processSyncCommitteeContributions_spec`, `exists_constructAggregate_eq_error_iff` and `exists_constructAggregateOfSingleAttestations_eq_error_iff` take or give the new forms; `computeOnChainAggregate_eq_ok_none` is new.
+  `aggregateAttestation_internal_iff_faults_of_lt_electra`, `aggregateAttestation_internal_iff_faults_of_electra` and `produceSyncCommitteeContribution_internal_iff` gain the fault at infinity.
+
 - In Lean, `effectiveKept_refl` and `effectiveKept_trans` are renamed `EffectiveKept.refl` and `EffectiveKept.trans` (`Consensus/Proofs/Transition/EffectiveKept.lean`), in the namespace of the relation, so that `one.trans two grows` reads.
   Their statements do not change.
 

@@ -649,6 +649,64 @@ theorem ethFastAggregateVerify_aggregate (sks : List SecretKey)
     | cons _ _ => exact Bool.false_ne_true)]
   exact hv
 
+/-! ## Aggregates at the point at infinity -/
+
+/-- The signatures of a message by some keys do not aggregate to the point at infinity. -/
+def Apart (keys : List SecretKey) (message : ByteArray) : Prop :=
+  ∀ signatures : List BLSSignature,
+    List.Forall₂ (fun key sig => sign key message = .ok sig) keys signatures →
+      aggregate signatures.toArray ≠ .ok G2_POINT_AT_INFINITY
+
+/-- Two representatives of one multiple of the generator have the same signature. -/
+private theorem pointToSignature_congr {R S : G2} {a : Fr} (hR : G2.Represents R a)
+    (hS : G2.Represents S a) : pointToSignature R = pointToSignature S :=
+  G2.compress_congr hR.1 hS.1 (hR.2.trans hS.2.symm)
+
+/-- Keys whose signatures of a message do not aggregate to the point at infinity sum to nonzero.
+
+There must be at least one key. -/
+theorem sum_ne_zero_of_apart {keys : List SecretKey} {message : ByteArray}
+    (nonempty : keys ≠ []) (apart : Apart keys message) : (keys.map (·.val)).sum ≠ 0 := by
+  intro zero
+  obtain ⟨Q, hQ, hv, hs⟩ := HashToCurve.hashToG2_total_inSubgroup message DST DST_size_ne_zero
+  obtain ⟨b, hb⟩ := (G2.inSubgroup_iff_exists_represents hv).mp hs
+  obtain ⟨S, hS, hSrep⟩ := aggregate_map_mul hb keys nonempty
+  rw [zero, zero_mul] at hSrep
+  -- With a zero sum, the aggregate represents zero, so it is the point at infinity.
+  refine apart _ (List.mapM_eq_ok_iff_forall₂.mp (mapM_sign hQ keys)) ?_
+  rw [hS, pointToSignature_congr hSrep G2.represents_zero, pointToSignature_eq, G2.compress_zero]
+  rfl
+
+/-- Aggregates of honest signatures of one message aggregate as all those signatures do.
+
+So their aggregate is not the point at infinity when that of all the signatures is not.
+
+There must be at least one group. -/
+theorem aggregate_of_groups_ne_infinity {groups : List (List SecretKey)}
+    {aggregates : List BLSSignature} {message : ByteArray}
+    (joined : List.Forall₂ (fun keys joint => ∃ signatures,
+      List.Forall₂ (fun key sig => sign key message = .ok sig) keys signatures ∧
+        aggregate signatures.toArray = .ok joint) groups aggregates)
+    (nonempty : groups ≠ []) (apart : Apart groups.flatten message) :
+    aggregate aggregates.toArray ≠ .ok G2_POINT_AT_INFINITY := by
+  obtain ⟨Q, hQ, hv, hs⟩ := HashToCurve.hashToG2_total_inSubgroup message DST DST_size_ne_zero
+  obtain ⟨b, hb⟩ := (G2.inSubgroup_iff_exists_represents hv).mp hs
+  obtain ⟨R, hR, hRrep⟩ := aggregate_groups hQ hb joined nonempty
+  -- The first group has an aggregate, so it holds a key.
+  have flatNonempty : groups.flatten ≠ [] := by
+    cases joined with
+    | nil => exact absurd rfl nonempty
+    | cons head _ =>
+      obtain ⟨signatures, signed, aggregated⟩ := head
+      intro empty
+      obtain ⟨rfl, -⟩ := List.append_eq_nil_iff.mp (List.flatten_cons ▸ empty)
+      obtain rfl := List.forall₂_nil_left_iff.mp signed
+      exact absurd aggregated (by simp [aggregate])
+  -- Both aggregates represent the sum of all the keys times the hash.
+  obtain ⟨S, hS, hSrep⟩ := aggregate_map_mul hb groups.flatten flatNonempty
+  rw [hR, pointToSignature_congr hRrep hSrep, ← hS]
+  exact apart _ (List.mapM_eq_ok_iff_forall₂.mp (mapM_sign hQ _))
+
 end Signatures
 
 end EthLib.Cryptography.Bls

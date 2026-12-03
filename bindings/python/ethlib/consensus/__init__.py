@@ -2060,9 +2060,9 @@ def get_validator_signature(
     )
 
 
-def get_aggregate_signature(name: str, fork: str, attestations: Sequence[bytes]) -> bytes:
-    """The 96-byte aggregate of the signatures of attestations given as SSZ bytes."""
-    return _native.consensus_get_aggregate_signature(name, fork, attestations)
+def get_aggregate_signature(name: str, fork: str, attestations: Sequence[bytes]) -> bytes | None:
+    """The 96-byte aggregate of the signatures of attestations, or None at infinity."""
+    return _native.consensus_get_aggregate_signature(name, fork, list(attestations))
 
 
 def get_attestation_data(
@@ -2362,9 +2362,9 @@ def compute_new_state_root(
     return _native.consensus_compute_new_state_root(name, fork, state, block, config, verify)
 
 
-def compute_on_chain_aggregate(name: str, fork: str, aggregates: Sequence[bytes]) -> bytes:
-    """The attestation on chain from network aggregates of the same data, as SSZ bytes."""
-    return _native.consensus_compute_on_chain_aggregate(name, fork, aggregates)
+def compute_on_chain_aggregate(name: str, fork: str, aggregates: Sequence[bytes]) -> bytes | None:
+    """The attestation on chain from network aggregates, as SSZ bytes, or None at infinity."""
+    return _native.consensus_compute_on_chain_aggregate(name, fork, list(aggregates))
 
 
 def process_sync_committee_contributions(

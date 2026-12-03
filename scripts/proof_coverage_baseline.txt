@@ -8371,6 +8371,15 @@ touched pectra EthLib.Consensus.blockToLightClientHeader
 touched fusaka EthLib.Consensus.blockToLightClientHeader
 touched glamsterdam EthLib.Consensus.blockToLightClientHeader
 touched hegota EthLib.Consensus.blockToLightClientHeader
+touched phase0 EthLib.Consensus.blsAggregateSignatures
+touched altair EthLib.Consensus.blsAggregateSignatures
+touched bellatrix EthLib.Consensus.blsAggregateSignatures
+touched shapella EthLib.Consensus.blsAggregateSignatures
+touched dencun EthLib.Consensus.blsAggregateSignatures
+touched pectra EthLib.Consensus.blsAggregateSignatures
+touched fusaka EthLib.Consensus.blsAggregateSignatures
+touched glamsterdam EthLib.Consensus.blsAggregateSignatures
+touched hegota EthLib.Consensus.blsAggregateSignatures
 touched phase0 EthLib.Consensus.blsCredentialsMatch
 touched altair EthLib.Consensus.blsCredentialsMatch
 touched bellatrix EthLib.Consensus.blsCredentialsMatch

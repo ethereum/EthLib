@@ -174,6 +174,10 @@ theorem isValidContributionSignature_constructSyncCommitteeContribution
     split at built
     · simp [throw, throwThe, MonadExceptOf.throw] at built
     obtain ⟨signature, aggregated, built⟩ := bind_ok_iff.mp built
+    -- At the point at infinity there is no contribution.
+    cases signature with
+    | none => simp [throw, throwThe, MonadExceptOf.throw] at built
+    | some signature =>
     simp only [pure, Except.pure, Except.ok.injEq] at built
     subst built
     let pubkeys := syncSubcommitteePubkeys committee subcommitteeIndex.toNat
@@ -199,9 +203,9 @@ theorem isValidContributionSignature_constructSyncCommitteeContribution
     have aggregated' : Signatures.aggregate
         ((contributionEntries keyed pubkeys).map fun entry => entry.2.signature).toArray =
           .ok signature := by
-      rw [mapError_ok_iff] at aggregated
+      rw [mapError_ok_iff, blsAggregateSignatures_eq_ok_some_iff] at aggregated
       simpa only [contributionEntries, pubkeys, pubkeysEq, List.map_filterMap,
-        List.filterMap_map, Function.comp_def] using aggregated
+        List.filterMap_map, Function.comp_def] using aggregated.1
     have selected :
         (contributionEntries keyed pubkeys).map (fun entry => secret entry.1) =
         (pubkeys.zip (pubkeys.map fun pubkey => keyed.any (·.1 = pubkey))).filterMap

@@ -235,6 +235,45 @@ theorem exists_getAttestationData_eq_ok_iff {state : BeaconState preset fork} {h
 
 /-! ## Signatures -/
 
+/-- The aggregate of signatures is some signature exactly when it is not the point at infinity. -/
+theorem blsAggregateSignatures_eq_ok_some_iff {signatures : Array BLSSignature}
+    {signature : BLSSignature} :
+    blsAggregateSignatures signatures = .ok (some signature) ↔
+      Signatures.aggregate signatures = .ok signature ∧
+        signature ≠ Signatures.G2_POINT_AT_INFINITY := by
+  unfold blsAggregateSignatures
+  cases Signatures.aggregate signatures with
+  | error error => simp [bind, Except.bind]
+  | ok joint =>
+    by_cases infinity : joint = Signatures.G2_POINT_AT_INFINITY
+    · subst infinity
+      simp only [bind, Except.bind, pure, Except.pure, ite_true, Except.ok.injEq,
+        reduceCtorEq, false_iff, not_and, not_not]
+      exact Eq.symm
+    · simp only [bind, Except.bind, pure, Except.pure, infinity, ite_false, Except.ok.injEq,
+        Option.some.injEq]
+      exact ⟨fun same => ⟨same, same ▸ infinity⟩, And.left⟩
+
+/-- The aggregate of signatures is none exactly when it is the point at infinity. -/
+theorem blsAggregateSignatures_eq_ok_none_iff {signatures : Array BLSSignature} :
+    blsAggregateSignatures signatures = .ok none ↔
+      Signatures.aggregate signatures = .ok Signatures.G2_POINT_AT_INFINITY := by
+  unfold blsAggregateSignatures
+  cases Signatures.aggregate signatures with
+  | error error => simp [bind, Except.bind]
+  | ok joint =>
+    by_cases infinity : joint = Signatures.G2_POINT_AT_INFINITY <;>
+      simp [bind, Except.bind, pure, Except.pure, infinity]
+
+/-- The aggregate of signatures fails exactly when the BLS aggregate fails, with its error. -/
+theorem blsAggregateSignatures_eq_error_iff {signatures : Array BLSSignature} {error : BlsError} :
+    blsAggregateSignatures signatures = .error error ↔
+      Signatures.aggregate signatures = .error error := by
+  unfold blsAggregateSignatures
+  cases Signatures.aggregate signatures with
+  | error other => simp [bind, Except.bind]
+  | ok joint => simp [bind, Except.bind, pure, Except.pure]
+
 /-- Keys that signed a message, one for each attestation, give the signatures of those. -/
 theorem mapM_sign_eq_of_forall₂ {attestations : List (Attestation preset fork)}
     {keys : List Signatures.SecretKey} {message : ByteArray}
@@ -248,23 +287,29 @@ theorem mapM_sign_eq_of_forall₂ {attestations : List (Attestation preset fork)
 
 Each attestation carries the signature of the message by its key, in the order of the keys.
 
-The keys must not sum to zero. -/
+The signatures of the keys must not aggregate to the point at infinity. -/
 theorem fastAggregateVerify_getAggregateSignature
     {attestations : List (Attestation preset fork)} {keys : List Signatures.SecretKey}
     {message : ByteArray}
     (signed : List.Forall₂ (fun attestation key =>
       Signatures.sign key message = .ok attestation.signature) attestations keys)
-    (nonempty : keys ≠ []) (sum : (keys.map (·.val)).sum ≠ 0) :
-    ∃ signature, getAggregateSignature attestations = .ok signature ∧
+    (nonempty : keys ≠ []) (apart : Signatures.Apart keys message) :
+    ∃ signature, getAggregateSignature attestations = .ok (some signature) ∧
       Signatures.fastAggregateVerify (keys.map Signatures.skToPk).toArray message
         signature = true := by
+  have keysSigned : List.Forall₂ (fun key signature =>
+      Signatures.sign key message = .ok signature) keys (attestations.map (·.signature)) :=
+    List.forall₂_map_right_iff.mpr signed.flip
+  -- Keys whose signatures are apart do not sum to zero.
   obtain ⟨signatures, signs, signature, aggregated, verifies⟩ :=
-    Signatures.fastAggregateVerify_aggregate keys nonempty sum message
+    Signatures.fastAggregateVerify_aggregate keys nonempty
+      (Signatures.sum_ne_zero_of_apart nonempty apart) message
   -- Signing is a function, so the signatures of the keys are those of the attestations.
   rw [mapM_sign_eq_of_forall₂ signed, Except.ok.injEq] at signs
   subst signs
   refine ⟨signature, ?_, verifies⟩
-  simpa [getAggregateSignature, List.map_map, Function.comp_def] using aggregated
+  rw [getAggregateSignature, blsAggregateSignatures_eq_ok_some_iff]
+  exact ⟨aggregated, fun infinity => apart _ keysSigned (infinity ▸ aggregated)⟩
 
 /-! ## Attesters -/
 
@@ -439,7 +484,8 @@ theorem constructAggregate_spec {state : BeaconState preset fork} {before : fork
       aggregate.aggregationBits.bits = Array.ofFn (fun seat : Fin committee.size =>
         (attestations.filter (·.data = data)).any (·.aggregationBits.bits.getD seat.val false)) ∧
       aggregate.data = data ∧
-      getAggregateSignature (attestations.filter (·.data = data)) = .ok aggregate.signature := by
+      getAggregateSignature (attestations.filter (·.data = data)) =
+        .ok (some aggregate.signature) := by
   unfold constructAggregate at built
   split at built
   · simp [throw, throwThe, MonadExceptOf.throw] at built
@@ -450,6 +496,10 @@ theorem constructAggregate_spec {state : BeaconState preset fork} {before : fork
   · simp [throw, throwThe, MonadExceptOf.throw] at built
   rename_i found
   obtain ⟨signature, signed, built⟩ := bind_ok_iff.mp built
+  -- At the point at infinity there is no aggregate.
+  cases signature with
+  | none => simp [throw, throwThe, MonadExceptOf.throw] at built
+  | some signature =>
   simp only [pure, Except.pure, Except.ok.injEq] at built
   subst built
   rw [mapError_ok_iff] at signed
@@ -506,7 +556,7 @@ The committee of the data has no value.
 
 An attestation with the data has bits of another size than that committee.
 
-Aggregating the signatures of the attestations with the data fails.
+Aggregating the signatures of the attestations with the data fails, or gives the point at infinity.
 
 When no attestation has the data, the third fault occurs, since an empty list has no aggregate. -/
 theorem exists_constructAggregate_eq_error_iff {state : BeaconState preset fork}
@@ -517,8 +567,9 @@ theorem exists_constructAggregate_eq_error_iff {state : BeaconState preset fork}
         ∃ committee, getBeaconCommittee state data.slot data.index = .ok committee ∧
           ((∃ attestation ∈ attestations.filter (·.data = data),
               attestation.aggregationBits.bits.size ≠ committee.size) ∨
-            ∃ error, getAggregateSignature (attestations.filter (·.data = data)) =
-              .error error) := by
+            (∃ error, getAggregateSignature (attestations.filter (·.data = data)) =
+              .error error) ∨
+            getAggregateSignature (attestations.filter (·.data = data)) = .ok none) := by
   unfold constructAggregate
   generalize attestations.filter (·.data = data) = same
   cases committeeOk : getBeaconCommittee state data.slot data.index with
@@ -528,7 +579,7 @@ theorem exists_constructAggregate_eq_error_iff {state : BeaconState preset fork}
   | ok committee =>
     simp only [reduceCtorEq, exists_false, Except.ok.injEq, exists_eq_left', false_or]
     cases same with
-    | nil => exact iff_of_true ⟨_, rfl⟩ (.inr ⟨_, rfl⟩)
+    | nil => exact iff_of_true ⟨_, rfl⟩ (.inr (.inl ⟨_, rfl⟩))
     | cons first rest =>
       dsimp only [Except.mapError, bind, Except.bind]
       split
@@ -541,7 +592,10 @@ theorem exists_constructAggregate_eq_error_iff {state : BeaconState preset fork}
           fun ⟨attestation, member, other⟩ => by
             simpa [other] using List.find?_eq_none.mp found attestation member
         simp only [sized, false_or]
-        cases getAggregateSignature (first :: rest) <;> simp [pure, Except.pure]
+        cases getAggregateSignature (first :: rest) with
+        | error error => simp
+        | ok signature =>
+          cases signature <;> simp [pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
 
 /-! ## The aggregate of single attestations -/
 
@@ -656,11 +710,15 @@ theorem constructAggregateOfSingleAttestations_spec {state : BeaconState preset 
     rename_i found
     split at built
     · obtain ⟨signature, signed, built⟩ := bind_ok_iff.mp built
+      -- At the point at infinity there is no aggregate.
+      cases signature with
+      | none => simp [throw, throwThe, MonadExceptOf.throw] at built
+      | some signature =>
       simp only [pure, Except.pure, Except.ok.injEq] at built
       subst built
-      rw [mapError_ok_iff] at signed
+      rw [mapError_ok_iff, blsAggregateSignatures_eq_ok_some_iff] at signed
       refine ⟨inside, committee, committeeOk, fun single member => ?_, rfl, rfl, fun _ => rfl,
-        signed⟩
+        signed.1⟩
       have seated := List.find?_eq_none.mp found single member
       simpa using seated
     · simp [throw, throwThe, MonadExceptOf.throw] at built
@@ -730,7 +788,7 @@ A single attestation of the committee with the data has an attester outside the 
 
 Before Gloas, the committee has more members than the limit of an attestation.
 
-Aggregating the signatures of those single attestations fails.
+Aggregating the signatures of those single attestations fails, or gives the point at infinity.
 
 When no such single attestation exists, the fifth fault occurs: an empty list has no aggregate. -/
 theorem exists_constructAggregateOfSingleAttestations_eq_error_iff
@@ -745,9 +803,12 @@ theorem exists_constructAggregateOfSingleAttestations_eq_error_iff
               single.data = data ∧ single.committeeIndex = committeeIndex),
               single.attesterIndex ∉ committee) ∨
             (fork < .glamsterdam ∧ maxAttesters preset fork < committee.size) ∨
-            ∃ error, Signatures.aggregate ((singles.filter (fun single =>
+            (∃ error, Signatures.aggregate ((singles.filter (fun single =>
               single.data = data ∧ single.committeeIndex = committeeIndex)).map
-                (·.signature)).toArray = .error error) := by
+                (·.signature)).toArray = .error error) ∨
+            Signatures.aggregate ((singles.filter (fun single =>
+              single.data = data ∧ single.committeeIndex = committeeIndex)).map
+                (·.signature)).toArray = .ok Signatures.G2_POINT_AT_INFINITY) := by
   unfold constructAggregateOfSingleAttestations
   by_cases inside : committeeIndex < preset.MAX_COMMITTEES_PER_SLOT
   swap
@@ -767,7 +828,7 @@ theorem exists_constructAggregateOfSingleAttestations_eq_error_iff
     · rename_i empty
       have nil : same = [] := List.isEmpty_iff.mp empty
       subst nil
-      exact iff_of_true ⟨_, rfl⟩ (.inr (.inr ⟨_, rfl⟩))
+      exact iff_of_true ⟨_, rfl⟩ (.inr (.inr (.inl ⟨_, rfl⟩)))
     · dsimp only [Except.mapError, bind, Except.bind]
       split
       · rename_i other found
@@ -783,7 +844,13 @@ theorem exists_constructAggregateOfSingleAttestations_eq_error_iff
           have fits : ¬ (fork < .glamsterdam ∧ maxAttesters preset fork < committee.size) :=
             fun ⟨earlier, above⟩ => Nat.not_le_of_lt above (by simpa using bound earlier)
           simp only [fits, false_or]
-          cases Signatures.aggregate (same.map (·.signature)).toArray <;> simp [pure, Except.pure]
+          unfold blsAggregateSignatures
+          cases Signatures.aggregate (same.map (·.signature)).toArray with
+          | error error => simp [bind, Except.bind]
+          | ok joint =>
+            by_cases infinity : joint = Signatures.G2_POINT_AT_INFINITY <;>
+              simp [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw,
+                infinity]
         · rename_i unbounded
           have earlier : fork < .glamsterdam := Classical.byContradiction fun later =>
             unbounded fun earlier => absurd earlier later
@@ -823,6 +890,10 @@ theorem constructSyncCommitteeContribution_spec {state : BeaconState preset fork
     split at built
     · simp [throw, throwThe, MonadExceptOf.throw] at built
     obtain ⟨signature, -, built⟩ := bind_ok_iff.mp built
+    -- At the point at infinity there is no contribution.
+    cases signature with
+    | none => simp [throw, throwThe, MonadExceptOf.throw] at built
+    | some signature =>
     simp only [pure, Except.pure, Except.ok.injEq] at built
     subst built
     refine ⟨inRange, rfl, rfl, rfl, fun seat => ?_⟩

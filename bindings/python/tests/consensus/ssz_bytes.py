@@ -5,6 +5,8 @@ from collections.abc import Mapping, Sequence
 
 from eth_typing import BLSSignature
 from py_ecc.bls import G2ProofOfPossession
+from py_ecc.bls.g2_primitives import G2_to_signature, signature_to_G2
+from py_ecc.optimized_bls12_381 import neg
 
 
 def container(fields: Sequence[tuple[str, int | None]], values: Mapping[str, bytes]) -> bytes:
@@ -31,6 +33,11 @@ def bitlist(bits: Sequence[bool]) -> bytes:
 def aggregate_signatures(signatures: Sequence[bytes]) -> bytes:
     """The aggregate of py_ecc, which types its signatures as BLSSignature."""
     return G2ProofOfPossession.Aggregate([BLSSignature(signature) for signature in signatures])
+
+
+def negate_signature(signature: bytes) -> bytes:
+    """The signature of the negated point, which cancels the given one in an aggregate."""
+    return G2_to_signature(neg(signature_to_G2(BLSSignature(signature))))
 
 
 def uint(data: bytes) -> int:

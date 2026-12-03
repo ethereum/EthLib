@@ -13,7 +13,7 @@ from ethlib.networking import snappy
 from raising import raises
 
 from .containers import FORKS
-from .ssz_bytes import aggregate_signatures, bitlist, container
+from .ssz_bytes import aggregate_signatures, bitlist, container, negate_signature
 
 GWEI = 10**9
 FAR_FUTURE_EPOCH = 2**64 - 1
@@ -410,6 +410,15 @@ def test_on_chain_aggregate_reads_the_first_committee():
     assert got == attestation([True, False], joined, [1, 3])
 
 
+def test_on_chain_aggregate_at_infinity():
+    # Signatures of opposite points cancel, so the proposer has no attestation to include.
+    aggregates = [([True], signature(1), [0]), ([True], negate_signature(signature(1)), [1])]
+    got = consensus.compute_on_chain_aggregate(
+        "mainnet", "pectra", [attestation(*aggregate) for aggregate in aggregates]
+    )
+    assert got is None
+
+
 @pytest.mark.parametrize(
     ("aggregates", "message"),
     [
@@ -452,6 +461,15 @@ def test_sync_aggregate():
     bits = sum(1 << (128 * 2 + j) for j in [0, 127]) | (1 << 5)
     joined = aggregate_signatures([signature(1), signature(2)])
     assert got == bits.to_bytes(64, "little") + joined
+
+
+def test_sync_aggregate_at_infinity():
+    # Contributions whose signatures cancel give no bit and the point at infinity.
+    contributions = [(0, [0], signature(1)), (1, [0], negate_signature(signature(1)))]
+    got = consensus.process_sync_committee_contributions(
+        "mainnet", "altair", [contribution(*c) for c in contributions]
+    )
+    assert got == bytes(64) + b"\xc0" + bytes(95)
 
 
 @pytest.mark.parametrize(

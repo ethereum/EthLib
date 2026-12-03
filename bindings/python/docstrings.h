@@ -822,7 +822,7 @@
   "The attestation data of an attester, from the head block and the state at its slot, as SSZ."
 
 #define DOC_consensus_get_aggregate_signature \
-  "The aggregate of the signatures of attestations, as 96 bytes."
+  "The aggregate of the signatures of attestations, as 96 bytes, or none at infinity."
 
 #define DOC_consensus_construct_attestation \
   "Before Electra: the attestation of a validator on attestation data, as SSZ bytes."

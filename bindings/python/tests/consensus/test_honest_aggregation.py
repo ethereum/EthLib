@@ -9,7 +9,7 @@ from py_ecc.bls import G2ProofOfPossession
 from ethlib import consensus
 from raising import raises
 
-from .ssz_bytes import aggregate_signatures, bitlist
+from .ssz_bytes import aggregate_signatures, bitlist, negate_signature
 from .test_honest_validator import (
     DOMAIN_BEACON_ATTESTER,
     PUBKEY,
@@ -70,6 +70,13 @@ def test_aggregate_signature():
     attestations = [phase0_attestation([True, False], DATA, vote(key)) for key in (1, 2, 3)]
     got = consensus.get_aggregate_signature("mainnet", "phase0", attestations)
     assert got == aggregate_signatures([vote(1), vote(2), vote(3)])
+
+
+def test_aggregate_signature_at_infinity():
+    # Two signatures of opposite points aggregate to the point at infinity, so there is none.
+    signatures = [vote(1), negate_signature(vote(1))]
+    attestations = [phase0_attestation([True, False], DATA, sig) for sig in signatures]
+    assert consensus.get_aggregate_signature("mainnet", "phase0", attestations) is None
 
 
 @pytest.mark.parametrize(

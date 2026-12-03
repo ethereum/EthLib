@@ -76,14 +76,19 @@ private theorem exists_ok_of_not_error {ε α : Type} {result : Except ε α}
   | error error => exact absurd ⟨error, rfl⟩ never
   | ok value => exact ⟨value, rfl⟩
 
-/-- The signature of attestation data by any key signs one message, fixed by the data. -/
+/-- The signature of attestation data by any key signs one message, fixed by the data.
+
+It is the signing root of the data under the attester domain at its target epoch. -/
 private theorem getAttestationSignature_eq (config : Config) (state : BeaconState preset fork)
-    (data : AttestationData) : ∃ message, ∀ key, getAttestationSignature config state data key =
-      (Signatures.sign key message).mapError .bls := by
+    (data : AttestationData) : ∃ domain root,
+      getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain ∧
+      computeSigningRoot data domain = .ok root ∧
+      ∀ key, getAttestationSignature config state data key =
+        (Signatures.sign key (packBytes root)).mapError .bls := by
   obtain ⟨domain, domained⟩ :=
     getDomain_total config state DOMAIN_BEACON_ATTESTER (some data.target.epoch)
   obtain ⟨root, rooted⟩ := computeSigningRoot_total data domain
-  refine ⟨packBytes root, fun key => ?_⟩
+  refine ⟨domain, root, domained, rooted, fun key => ?_⟩
   -- The domain and the root have values, so the signature is that of their message.
   --
   -- Each costly step is replaced by its value before any step is unfolded.
@@ -158,7 +163,9 @@ Before Electra the data names the committee.
 
 The committee has a value, and before Gloas it fits the bits of an attestation.
 
-From Electra its index is below the largest number of committees of a slot. -/
+From Electra its index is below the largest number of committees of a slot.
+
+The signatures of the data by the honest members do not aggregate to the point at infinity. -/
 theorem honestAttestation_exists_ok {honest : Finset ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {data : AttestationData}
     {committeeIndex : CommitteeIndex} {committee : Array ValidatorIndex}
@@ -166,10 +173,17 @@ theorem honestAttestation_exists_ok {honest : Finset ValidatorIndex}
     (committeeOk : getBeaconCommittee state data.slot committeeIndex = .ok committee)
     (fits : fork < .glamsterdam → committee.size ≤ maxAttesters preset fork)
     (below : .pectra ≤ fork → committeeIndex < preset.MAX_COMMITTEES_PER_SLOT)
-    (someSigner : honestSigners honest committee ≠ []) :
+    (someSigner : honestSigners honest committee ≠ [])
+    (apart : ∀ domain root,
+      getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain →
+      computeSigningRoot data domain = .ok root →
+        Signatures.Apart ((honestSigners honest committee).map key) (packBytes root)) :
     ∃ attestation,
       honestAttestation config state honest key data committeeIndex = .ok attestation := by
-  obtain ⟨message, signs⟩ := getAttestationSignature_eq config state data
+  obtain ⟨domain, root, domained, rooted, signs⟩ := getAttestationSignature_eq config state data
+  have apart := apart domain root domained rooted
+  -- The message that every key signs.
+  generalize packBytes root = message at signs apart
   have nonempty : (honestSigners honest committee).map key ≠ [] := by
     simpa using someSigner
   -- Each key signs the data, since the message has a signature by any key.
@@ -198,22 +212,26 @@ theorem honestAttestation_exists_ok {honest : Finset ValidatorIndex}
       rw [committeeOk, Except.ok.injEq] at otherOk
       subst otherOk
       rw [kept] at fault
-      rcases fault with ⟨single, member, outside⟩ | ⟨earlier, above⟩ | ⟨error, failedAggregate⟩
+      -- The signatures are those of one message by the keys.
+      have keysSigned : List.Forall₂
+          (fun secret signature => Signatures.sign secret message = .ok signature)
+          ((honestSigners honest committee).map key) (singles.map (·.signature)) := by
+        rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
+        exact made.imp fun index single made => mapError_ok_iff.mp
+          ((signs _).symm.trans (constructSingleAttestation_spec made).2.2.2)
+      rcases fault with ⟨single, member, outside⟩ | ⟨earlier, above⟩ | ⟨error, failedAggregate⟩ |
+        infinity
       · -- The attester of a single attestation is an honest member of the committee.
         obtain ⟨index, signer, made⟩ := exists_mem_of_forall₂ made.flip member
         obtain ⟨attester, -⟩ := constructSingleAttestation_spec made
         exact outside (attester ▸ (mem_honestSigners.mp signer).1)
       · exact Nat.not_le_of_lt above (fits earlier)
-      · -- The signatures are those of one message by the keys, so they aggregate.
-        have keysSigned : List.Forall₂
-            (fun secret signature => Signatures.sign secret message = .ok signature)
-            ((honestSigners honest committee).map key) (singles.map (·.signature)) := by
-          rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
-          exact made.imp fun index single made => mapError_ok_iff.mp
-            ((signs _).symm.trans (constructSingleAttestation_spec made).2.2.2)
+      · -- So they aggregate.
         obtain ⟨signature, aggregated⟩ := Signatures.aggregate_sign_exists_ok keysSigned nonempty
         rw [aggregated] at failedAggregate
         cases failedAggregate
+      · -- And they do not aggregate to the point at infinity.
+        exact apart _ keysSigned infinity
     obtain ⟨aggregate, aggregated⟩ := aggregated
     exact ⟨aggregate, bind_ok_iff.mpr ⟨committee, mapError_ok_iff.mpr committeeOk,
       bind_ok_iff.mpr ⟨singles, List.mapM_eq_ok_iff_forall₂.mpr made, aggregated⟩⟩⟩
@@ -240,23 +258,29 @@ theorem honestAttestation_exists_ok {honest : Finset ValidatorIndex}
       rw [committeeOk', Except.ok.injEq] at otherOk
       subst otherOk
       rw [kept] at fault
-      rcases fault with ⟨attestation, member, sized⟩ | ⟨error, failedAggregate⟩
+      -- The signatures are those of one message by the keys.
+      have keysSigned : List.Forall₂
+          (fun secret signature => Signatures.sign secret message = .ok signature)
+          ((honestSigners honest committee).map key) (attestations.map (·.signature)) := by
+        rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
+        exact made.imp fun index attestation made => mapError_ok_iff.mp
+          ((signs _).symm.trans (constructAttestation_spec made).choose_spec.2.2.2.2)
+      rcases fault with ⟨attestation, member, sized⟩ | ⟨error, failedAggregate⟩ | infinity
       · -- Each attestation has one bit for each member of the committee.
         obtain ⟨index, -, made⟩ := exists_mem_of_forall₂ made.flip member
         obtain ⟨other, otherOk, -, bits, -⟩ := constructAttestation_spec made
         rw [committeeOk', Except.ok.injEq] at otherOk
         subst otherOk
         exact sized (by simp [bits])
-      · -- The signatures are those of one message by the keys, so they aggregate.
-        have keysSigned : List.Forall₂
-            (fun secret signature => Signatures.sign secret message = .ok signature)
-            ((honestSigners honest committee).map key) (attestations.map (·.signature)) := by
-          rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
-          exact made.imp fun index attestation made => mapError_ok_iff.mp
-            ((signs _).symm.trans (constructAttestation_spec made).choose_spec.2.2.2.2)
+      · -- So they aggregate.
         obtain ⟨signature, aggregated⟩ := Signatures.aggregate_sign_exists_ok keysSigned nonempty
-        rw [getAggregateSignature, aggregated] at failedAggregate
+        unfold getAggregateSignature at failedAggregate
+        rw [blsAggregateSignatures_eq_error_iff, aggregated] at failedAggregate
         cases failedAggregate
+      · -- And they do not aggregate to the point at infinity.
+        unfold getAggregateSignature at infinity
+        rw [blsAggregateSignatures_eq_ok_none_iff] at infinity
+        exact apart _ keysSigned infinity
     obtain ⟨aggregate, aggregated⟩ := aggregated
     exact ⟨aggregate, bind_ok_iff.mpr ⟨committee, mapError_ok_iff.mpr committeeOk',
       bind_ok_iff.mpr ⟨attestations, List.mapM_eq_ok_iff_forall₂.mpr made, aggregated⟩⟩⟩

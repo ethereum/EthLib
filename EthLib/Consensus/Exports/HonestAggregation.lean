@@ -17,7 +17,7 @@ Two exports build the vote of a validator.
 
 It is an attestation before Electra, and a single attestation from Electra.
 
-One export aggregates the signatures of attestations.
+One export aggregates the signatures of attestations, with none at the point at infinity.
 
 Two exports build an aggregate, of attestations before Electra and of single attestations from it.
 
@@ -70,16 +70,22 @@ def getAttestationDataExport (name fork state headRoot : ByteArray)
   toResult none ((SszType.serialize data).mapError fun e =>
     UnreadArgument.mk s!"attestation data rejected: {reprStr e}")
 
-/-- The aggregate of the signatures of attestations, as 96 bytes.
+/-- The aggregate of the signatures of attestations, as 96 bytes, or none at infinity. -/
+def getAggregateSignatureOf (args : String × String × List ByteArray) :
+    Result (Option ByteArray) := do
+  let (name, fork, attestations) := args
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
+  let attestations ← attestations.mapM (decodeInput (Attestation preset fork))
+  let signature ←
+    toResult none ((getAggregateSignature attestations).mapError ValidatorDutyError.bls)
+  return signature.map packBytes
 
-The preset and the fork are named in UTF-8, and each attestation comes as SSZ bytes. -/
+/-- The aggregate of the signatures of attestations, as 96 bytes, or none at infinity.
+
+The preset and the fork are named by `str`, and each attestation comes as SSZ bytes. -/
 @[export eth_consensus_get_aggregate_signature]
-def getAggregateSignatureExport (name fork : ByteArray) (attestations : Array ByteArray) :
-    Result ByteArray := do
-  let (preset, fork) ← transitionPresetAndFork name fork
-  let attestations ← attestations.toList.mapM (decodeInput (Attestation preset fork))
-  return packBytes
-    (← toResult none ((getAggregateSignature attestations).mapError ValidatorDutyError.bls))
+def getAggregateSignatureExport (args : PyValue) : Result PyValue :=
+  pyExport getAggregateSignatureOf args
 
 /-- Before Electra: the attestation of a validator on attestation data, as SSZ bytes. -/
 def constructAttestationOf
