@@ -229,11 +229,172 @@ theorem recordStep_inv (g : Table) :
       rw [chainSlot_encodingInput] at hv
       cases hv
 
+theorem recordedHit_insert (gH : HidTable) (Y : HidDom → Finset Digest) (h : HidDom) (v : Digest) :
+    recordedHit gH (Function.update Y h (insert v (Y h))) = (recordedHit gH Y || decide (gH h = v)) := by
+  unfold recordedHit
+  rw [Bool.eq_iff_iff]
+  simp only [decide_eq_true_eq, Bool.or_eq_true]
+  constructor
+  · rintro ⟨h', hh'⟩
+    by_cases e : h' = h
+    · subst e
+      simp only [Function.update_self, Finset.mem_insert] at hh'
+      rcases hh' with hv | hv
+      · exact Or.inr hv
+      · exact Or.inl ⟨h', hv⟩
+    · simp only [Function.update_of_ne e] at hh'
+      exact Or.inl ⟨h', hh'⟩
+  · rintro (⟨h', hh'⟩ | hv)
+    · refine ⟨h', ?_⟩
+      by_cases e : h' = h
+      · subst e; simp [hh']
+      · simpa [Function.update_of_ne e] using hh'
+    · exact ⟨h, by simp [hv]⟩
+
+theorem recordedHit_insert_of_mem (gH : HidTable) (Y : HidDom → Finset Digest) (h : HidDom)
+    (v : Digest) (hv : v ∈ Y h) :
+    recordedHit gH (Function.update Y h (insert v (Y h))) = recordedHit gH Y := by
+  rw [Finset.insert_eq_of_mem hv, Function.update_eq_self]
+
+/-- The scan touches only `c_A`, so it commutes with `recProj`. -/
+theorem scanTrials_recProj (g : Table) (P : PublicParameter) (a : LeafIndex) (m : Message)
+    (base : Randomness) : ∀ fuel t s,
+      (scanTrials P a m base fuel t).run (recProj g s) =
+        Prod.map id (recProj g) <$> (scanTrials P a m base fuel t).run s
+  | 0, t, s => by simp [scanTrials]
+  | fuel + 1, t, s => by
+    simp only [scanTrials, StateT.run_bind, map_bind]
+    set x0 := encodingInput P a (m, base + BitVec.ofNat randomnessBits t)
+    have hco : (cacheOrFresh x0).run (recProj g s) = Prod.map id (recProj g) <$> (cacheOrFresh x0).run s := by
+      change (match (recProj g s).cache x0 with
+        | some u => pure (u, recProj g s)
+        | none => do
+          let u ← sampleIn HashOutput
+          pure (u, { recProj g s with cache := (recProj g s).cache.cacheQuery x0 u })) =
+        Prod.map id (recProj g) <$> (match s.cache x0 with
+        | some u => pure (u, s)
+        | none => do
+          let u ← sampleIn HashOutput
+          pure (u, { s with cache := s.cache.cacheQuery x0 u }))
+      cases hc : s.cache x0 with
+      | some u => simp [recProj, hc]
+      | none => simp [recProj, hc]
+    rw [hco, bind_map_left]
+    refine bind_congr fun z => ?_
+    obtain ⟨u, s'⟩ := z
+    simp only [Prod.map, id]
+    cases hd : TargetSum.decodeDigest (truncateHash u) with
+    | some x => simp
+    | none => exact scanTrials_recProj g P a m base fuel (t + 1) s'
+
+/-- The scan reads and writes neither the flag nor the records. -/
+theorem scanTrials_frame (P : PublicParameter) (a : LeafIndex) (m : Message) (base : Randomness) :
+    ∀ fuel t c l sn se sa tr bd pr rc bd' rc',
+      (scanTrials P a m base fuel t).run (RunState.mk c l sn se sa tr bd' pr rc') =
+        Prod.map id (fun z : RunState => { z with bad := bd', recorded := rc' }) <$>
+          (scanTrials P a m base fuel t).run (RunState.mk c l sn se sa tr bd pr rc)
+  | 0, t, c, l, sn, se, sa, tr, bd, pr, rc, bd', rc' => by simp [scanTrials]
+  | fuel + 1, t, c, l, sn, se, sa, tr, bd, pr, rc, bd', rc' => by
+    simp only [scanTrials, StateT.run_bind, map_bind]
+    set x0 := encodingInput P a (m, base + BitVec.ofNat randomnessBits t)
+    have hco : (cacheOrFresh x0).run (RunState.mk c l sn se sa tr bd' pr rc') =
+        Prod.map id (fun z : RunState => { z with bad := bd', recorded := rc' }) <$>
+          (cacheOrFresh x0).run (RunState.mk c l sn se sa tr bd pr rc) := by
+      change (match c x0 with
+        | some u => pure (u, RunState.mk c l sn se sa tr bd' pr rc')
+        | none => do
+          let u ← sampleIn HashOutput
+          pure (u, RunState.mk (c.cacheQuery x0 u) l sn se sa tr bd' pr rc')) =
+        Prod.map id (fun z : RunState => { z with bad := bd', recorded := rc' }) <$> (match c x0 with
+        | some u => pure (u, RunState.mk c l sn se sa tr bd pr rc)
+        | none => do
+          let u ← sampleIn HashOutput
+          pure (u, RunState.mk (c.cacheQuery x0 u) l sn se sa tr bd pr rc))
+      cases c x0 <;> simp
+    rw [hco, bind_map_left]
+    refine bind_congr fun z => ?_
+    obtain ⟨u, ⟨c', l', sn', se', sa', tr', bd'', pr', rc''⟩⟩ := z
+    simp only [Prod.map, id]
+    cases hd : TargetSum.decodeDigest (truncateHash u) with
+    | some x => simp
+    | none =>
+      have := scanTrials_frame P a m base fuel (t + 1) c' l' sn' se' sa' tr' bd'' pr' rc'' bd' rc'
+      simpa using this
+
+theorem scanTrials_frame' (P : PublicParameter) (a : LeafIndex) (m : Message) (base : Randomness)
+    (fuel t : Nat) (c : QueryCache HashSpec) l sn se sa tr bd pr rc bd' rc' :
+    scanTrials P a m base fuel t (RunState.mk c l sn se sa tr bd' pr rc') =
+      Prod.map id (fun z : RunState => { z with bad := bd', recorded := rc' }) <$>
+        scanTrials P a m base fuel t (RunState.mk c l sn se sa tr bd pr rc) :=
+  scanTrials_frame P a m base fuel t c l sn se sa tr bd pr rc bd' rc'
+
+/-- At a fixed table a signing step neither reads nor writes the flag or the records, so it
+commutes with `recProj`. -/
+theorem signStep_recProj (g : Table) (req : SignRequest) (s : RunState) :
+    simulateQ (tableAnswer g) ((signStep req).run (recProj g s)) =
+      Prod.map id (recProj g) <$> simulateQ (tableAnswer g) ((signStep req).run s) := by
+  simp only [signStep, StateT.run, StateT.mk]
+  have h' : ((recProj g s).snap req.leafIndex).isSome = (s.snap req.leafIndex).isSome := rfl
+  by_cases hsa : (s.snap req.leafIndex).isSome
+  · simp only [h', hsa, ite_true, simulateQ_pure, map_pure]
+    rfl
+  · simp only [h', hsa, Bool.false_eq_true, ite_false, simulateQ_bind, map_bind]
+    erw [simulateQ_tableAnswer_qread_inr]
+    simp only [pure_bind]
+    refine bind_congr fun base => ?_
+    simp only [recProj]
+    rw [scanTrials_frame' _ _ _ _ _ _ _ _ _ _ _ _ s.bad _ s.recorded, simulateQ_map, bind_map_left]
+    refine bind_congr_of_forall_mem_support _ fun z hz => ?_
+    obtain ⟨hz1, -, -⟩ := scanTrials_fields _ _ _ _ _ _ _ _ (support_simulateQ_subset _ _ hz)
+    have hrec : z.2.recorded = s.recorded := by rw [hz1]
+    obtain ⟨found, s2⟩ := z
+    simp only [Prod.map, id] at hrec ⊢
+    rw [simulateQ_tableAnswer_qread_prog, simulateQ_tableAnswer_qread_prog]
+    refine bind_congr fun tops => ?_
+    rcases found with _ | ⟨ρ, D, x⟩ <;> rcases tops with _ | ⟨ρt, xt⟩ <;>
+      simp [recProj, hrec, simulateQ_tableAnswer_qread_prog]
+
+/-- A recording hash step, seen through `recProj`, is a testing hash step. -/
+theorem hashStep_recProj (g : Table) (x : HashInput) (s : RunState) (hs : RecInv g s) :
+    Prod.map id (recProj g) <$> simulateQ (tableAnswer g) ((hashStep false true x).run s) =
+      simulateQ (tableAnswer g) ((hashStep true true x).run (recProj g s)) := by
+  have hh : (recProj g s).hidden = s.hidden := rfl
+  have hc' : (recProj g s).cache = s.cache := rfl
+  simp only [hashStep, StateT.run, StateT.mk, simulateQ_bind, hh, hc']
+  erw [simulateQ_tableAnswer_qread_inr]
+  simp only [pure_bind]
+  rcases hc : s.cache x with _ | u <;>
+    rcases hp : Option.filter (fun hv => s.hidden hv.1)
+      (chainSlot (g (Sum.inr RestCell.parameter)) x) with _ | ⟨h, v⟩
+  · -- Cold and not a probe: both decide `KI` from the table and write the same fresh answer.
+    simp [hp, simulateQ_tableAnswer_qread_prog, map_bind]
+    refine bind_congr fun o => ?_
+    cases o <;> simp [recProj, simulateQ_tableAnswer_sampleIn]
+  · -- A cold probe: recording its payload is testing it against the hidden value.
+    simp [hp, simulateQ_tableAnswer_sampleIn]
+    erw [simulateQ_tableAnswer_qread']
+    simp only [pure_bind]
+    congr 1
+    funext a
+    simp [recProj, recordedHit_insert, Table.hid]
+    exact congrArg _ (decide_eq_decide.mpr Iff.rfl)
+  · simp [hp, recProj]
+  · -- A warm probe: its payload was recorded at its cold write.
+    obtain ⟨hslot, hhid⟩ := Option.filter_eq_some_iff.mp hp
+    have hmem : v ∈ s.recorded h := hs.1 x u hc h v hslot hhid
+    simp [hp, recProj, recordedHit_insert_of_mem _ _ _ _ hmem]
+
 /-- One recording step, seen through `recProj`, is one testing step. -/
 theorem recordStep_proj (g : Table) :
     ∀ t s, RecInv g s →
       Prod.map id (recProj g) <$> ((implRec g) t).run s = ((implAt true g) t).run (recProj g s) := by
-  sorry
+  intro t s hs
+  change Prod.map id (recProj g) <$> simulateQ (tableAnswer g) ((implO false true t).run s) =
+    simulateQ (tableAnswer g) ((implO true true t).run (recProj g s))
+  rcases t with (n | x) | req
+  · simp [implO]
+  · exact hashStep_recProj g x s hs
+  · exact (signStep_recProj g req s).symm
 
 theorem recProj_init (g : Table) : recProj g RunState.init = RunState.init := by
   simp [recProj, recordedHit, RunState.init]
