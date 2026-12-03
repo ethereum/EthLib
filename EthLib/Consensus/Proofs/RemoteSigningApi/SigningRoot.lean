@@ -221,12 +221,16 @@ theorem isValidDepositSignature_of_requestSigningRoot {checks : SignatureChecks}
   simp [isValidDepositSignature, isValidDepositMessageSignature, liftSsz, domained, rooted,
     Except.mapError, bind, Except.bind, pure, Except.pure]
 
-/-- The root of a voluntary exit is the root that the check of an exit verifies in the state.
+/-- The root of a voluntary exit is the root that the check of an exit verifies.
 
-The fork info of the request is that of the state, and from Deneb on exactly when the state is. -/
+The request carries only its fork info, so its exit version must be that of the exit domain.
+
+From Deneb that is the version of Capella, and before Deneb the version of the state. -/
 theorem voluntaryExitDomain_of_requestSigningRoot {body : VoluntaryExit}
-    (forked : signing.forkInfo = .ofState state)
-    (deneb : config.DENEB_FORK_EPOCH ≤ state.forkVersions.epoch ↔ .dencun ≤ fork)
+    (chain : signing.forkInfo.genesisValidatorsRoot = state.genesisValidatorsRoot)
+    (version : exitForkVersion config signing.forkInfo body.epoch =
+      if .dencun ≤ fork then config.CAPELLA_FORK_VERSION
+      else state.forkVersions.versionAt body.epoch)
     (rooted : requestSigningRoot (preset := preset) config (.voluntaryExit signing body) =
       .ok root) :
     ∃ domain, voluntaryExitDomain config state body.epoch = .ok domain ∧
@@ -236,13 +240,35 @@ theorem voluntaryExitDomain_of_requestSigningRoot {body : VoluntaryExit}
   simp only [requestDomain, SigningRequest.type, RequestType.domainType] at domained
   simp only at rooted
   refine ⟨domain, ?_, rooted⟩
-  rw [forked] at domained
+  rw [version, chain] at domained
   by_cases dencun : Fork.dencun ≤ fork
   · rw [voluntaryExitDomain_of_dencun dencun, liftSsz_ok]
-    simpa [ForkInfo.ofState, deneb.mpr dencun] using domained
+    simpa [dencun] using domained
   · rw [voluntaryExitDomain_of_lt (Nat.lt_of_not_le dencun), liftAccessor_ok,
       getDomain_eq_forkInfoDomain, mapError_ok_iff]
-    simpa [ForkInfo.ofState, mt deneb.mp dencun] using domained
+    simpa [dencun, forkInfoDomain, ForkInfo.ofState] using domained
+
+/-- Under the fork info of the state, the exit version is the version of the exit domain.
+
+This needs the fork epoch of the state to reach the Deneb fork epoch exactly from Deneb on. -/
+theorem exitForkVersion_ofState
+    (deneb : config.DENEB_FORK_EPOCH ≤ state.forkVersions.epoch ↔ .dencun ≤ fork)
+    (epoch : Epoch) :
+    exitForkVersion config (.ofState state) epoch =
+      if .dencun ≤ fork then config.CAPELLA_FORK_VERSION
+      else state.forkVersions.versionAt epoch := by
+  by_cases dencun : Fork.dencun ≤ fork
+  · simp [exitForkVersion, ForkInfo.ofState, deneb.mpr dencun, dencun]
+  · simp [exitForkVersion, ForkInfo.ofState, mt deneb.mp dencun, dencun]
+
+/-- A fork info that gives the Capella version at the epoch of an exit signs it at that version.
+
+So its exit domain is the one that the chain checks from Deneb. -/
+theorem exitForkVersion_of_capella {info : ForkInfo} {epoch : Epoch}
+    (capella : info.fork.versionAt epoch = config.CAPELLA_FORK_VERSION) :
+    exitForkVersion config info epoch = config.CAPELLA_FORK_VERSION := by
+  unfold exitForkVersion
+  split <;> simp [capella]
 
 /-! ## The kinds that Gloas adds -/
 
@@ -359,10 +385,7 @@ theorem requestDomain_prefix {request : SigningRequest preset} {domain : Domain}
     domain[i] = request.type.domainType[i] := by
   cases request <;> (try rename_i body; cases body) <;>
     simp only [requestDomain, forkInfoDomain, builderDomain] at computed <;>
-    -- An exit takes one of two versions, and each is a domain of its domain type.
-    first
-    | exact computeDomain_prefix computed i lt
-    | split at computed <;> exact computeDomain_prefix computed i lt
+    exact computeDomain_prefix computed i lt
 
 /-- Two requests whose kinds have different domain types never share a domain.
 

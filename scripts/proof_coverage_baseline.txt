@@ -5741,6 +5741,15 @@ touched pectra EthLib.Consensus.RemoteSigningApi.eip3076Policy
 touched fusaka EthLib.Consensus.RemoteSigningApi.eip3076Policy
 touched glamsterdam EthLib.Consensus.RemoteSigningApi.eip3076Policy
 touched hegota EthLib.Consensus.RemoteSigningApi.eip3076Policy
+touched phase0 EthLib.Consensus.RemoteSigningApi.exitForkVersion
+touched altair EthLib.Consensus.RemoteSigningApi.exitForkVersion
+touched bellatrix EthLib.Consensus.RemoteSigningApi.exitForkVersion
+touched shapella EthLib.Consensus.RemoteSigningApi.exitForkVersion
+touched dencun EthLib.Consensus.RemoteSigningApi.exitForkVersion
+touched pectra EthLib.Consensus.RemoteSigningApi.exitForkVersion
+touched fusaka EthLib.Consensus.RemoteSigningApi.exitForkVersion
+touched glamsterdam EthLib.Consensus.RemoteSigningApi.exitForkVersion
+touched hegota EthLib.Consensus.RemoteSigningApi.exitForkVersion
 touched phase0 EthLib.Consensus.RemoteSigningApi.field
 touched altair EthLib.Consensus.RemoteSigningApi.field
 touched bellatrix EthLib.Consensus.RemoteSigningApi.field

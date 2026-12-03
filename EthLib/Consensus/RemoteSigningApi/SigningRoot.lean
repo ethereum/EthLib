@@ -14,6 +14,8 @@ The root of every other kind comes from the duty that it serves.
 
 Each root is that of the object of the duty, under the domain that the fork info gives.
 
+From Deneb, a voluntary exit is signed at the Capella fork version instead.
+
 The fork info stands for the state: its fork versions and its root of the genesis validators.
 
 A deposit and a registration are signed outside any fork, at the genesis fork version.
@@ -34,6 +36,21 @@ open Base Serialization.Ssz
 def ForkInfo.ofState {preset : Preset} {fork : Fork} (state : BeaconState preset fork) : ForkInfo :=
   -- The schema: the fork, with its two versions and its epoch, and the genesis validators root.
   ⟨state.forkVersions, state.genesisValidatorsRoot⟩
+
+/-- The fork version at which a remote signer signs a voluntary exit at an epoch, under a fork info.
+
+From Deneb, [EIP-7044] signs every exit at the Capella fork version.
+
+[EIP-7044]: https://eips.ethereum.org/EIPS/eip-7044#specification -/
+def exitForkVersion (config : Config) (info : ForkInfo) (epoch : Epoch) : Version :=
+  -- The source does not say whether the client or the signer applies EIP-7044.
+  --
+  -- EthLib's choice: the signer applies it, so the root is the one the chain checks.
+  --
+  -- The fork info is from Deneb on when its fork epoch is at least the Deneb fork epoch.
+  if config.DENEB_FORK_EPOCH ≤ info.fork.epoch then config.CAPELLA_FORK_VERSION
+  -- Before Deneb, the version that the fork info gives at the epoch of the exit.
+  else info.fork.versionAt epoch
 
 /-- The domain of a kind of message at an epoch, under the fork info of a request.
 
@@ -106,18 +123,10 @@ def requestDomain {preset : Preset} (config : Config) (request : SigningRequest 
   | .deposit _ body => computeDomain config domainType body.genesisForkVersion
   -- A RANDAO reveal: its epoch.
   | .randaoReveal signing body => forkInfoDomain config signing.forkInfo domainType body.epoch
-  -- A voluntary exit: from Deneb, EIP-7044 signs it at the Capella fork version.
-  --
-  -- The fork info is from Deneb on when its fork epoch is at least the Deneb fork epoch.
-  --
-  -- The signer applies EIP-7044 itself, as Web3Signer does, so a client may send either version.
-  --
-  -- Before Deneb, its epoch, at the fork version that the fork info gives.
+  -- A voluntary exit: its epoch, at the version that `exitForkVersion` gives.
   | .voluntaryExit signing body =>
-    if config.DENEB_FORK_EPOCH ≤ signing.forkInfo.fork.epoch then
-      computeDomain config domainType config.CAPELLA_FORK_VERSION
-        signing.forkInfo.genesisValidatorsRoot
-    else forkInfoDomain config signing.forkInfo domainType body.epoch
+    computeDomain config domainType (exitForkVersion config signing.forkInfo body.epoch)
+      signing.forkInfo.genesisValidatorsRoot
   -- A sync committee message, a selection proof or a contribution: the epoch of its slot.
   | .syncCommitteeMessage signing body =>
     forkInfoDomain config signing.forkInfo domainType (computeEpochAtSlot preset body.slot)
