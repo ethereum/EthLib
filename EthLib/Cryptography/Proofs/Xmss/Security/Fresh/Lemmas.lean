@@ -14,7 +14,8 @@ those proved in their own modules: L5 (`G2_eq_G3`) in `Fresh/Deferral.lean`, rev
 L6a and L6 in `Fresh/Classify.lean`, and L7, L8 and its link lemma `verifierReplays_of_verified`
 in `Fresh/Layers.lean`.
 
-Proved here: L3 (a)'s `parse_honestInput`, the codeword count `codeword_card`, the rate facts
+Proved here: L3 (a)'s `parse_honestInput`; L4 (`implAt_agreeUntilBad`,
+`implAt_preservesInv_bad`, `G1o_le_G2`); the codeword count `codeword_card`, the rate facts
 `codewordRate_ne_zero` and `codewordRate_lt_one`, and `Slice.card_S_le_V`. The other lemmas stated
 here are open.
 -/
@@ -171,21 +172,131 @@ theorem selectTrial_eq_scan (P : PublicParameter) (a : LeafIndex) (m : Message)
 theorem G1_eq_G1o : Pr{let b ← G1 A}[b = true] = Pr{let b ← G1o A}[b = true] := by
   sorry
 
+/-- A hash step keeps `bad` once set. -/
+theorem hashStep_bad (test mask : Bool) (x : HashInput) (s : RunState) (hs : s.bad = true) :
+    ∀ z ∈ support ((hashStep test mask x).run s), z.2.bad = true := by
+  intro z hz
+  simp only [hashStep, StateT.run, StateT.mk, mem_support_bind_iff] at hz
+  obtain ⟨P, -, hz⟩ := hz
+  rcases hc : s.cache x with _ | u <;>
+    rcases hp : Option.filter (fun hv => s.hidden hv.1) (chainSlot P x) with _ | ⟨h, v⟩ <;>
+    cases test <;> cases mask <;>
+    simp [hc, hp] at hz <;>
+    first
+    | (obtain ⟨_, _, rfl⟩ := hz; simp [hs])
+    | (obtain ⟨_, _, hz⟩ := hz; split at hz <;> simp at hz <;>
+        first | (subst hz; simp [hs]) | (obtain ⟨_, _, rfl⟩ := hz; simp [hs]))
+    | (obtain ⟨_, _, _, _, rfl⟩ := hz; simp [hs])
+    | (obtain ⟨_, _, o, _, hz⟩ := hz; cases o <;> simp at hz <;>
+        first | (subst hz; simp [hs]) | (obtain ⟨_, _, rfl⟩ := hz; simp [hs]))
+
 /-- L4: at every table the masked handler agrees with `G1o`'s until `bad`. -/
 theorem implAt_agreeUntilBad (g : Table) :
     QueryImpl.AgreeUntilBad (implAt false g) (implAt true g) fun s => s.bad = true := by
-  sorry
+  refine QueryImpl.AgreeUntilBad.of_run_eq_or_bad fun t s hs => ?_
+  rcases t with (n | x) | req
+  · exact Or.inl rfl
+  · change simulateQ (tableAnswer g) ((hashStep true false x).run s) =
+        simulateQ (tableAnswer g) ((hashStep true true x).run s) ∨
+      ((∀ z ∈ support (simulateQ (tableAnswer g) ((hashStep true false x).run s)), z.2.bad = true) ∧
+        ∀ z ∈ support (simulateQ (tableAnswer g) ((hashStep true true x).run s)), z.2.bad = true)
+    have hk' : ∀ s' : RunState,
+        simulateQ (tableAnswer g) (simulateQ (qread s') (keygenAnswer tabQuery x)) =
+          pure (keygenCache g x) := fun s' => by
+      rw [simulateQ_tableAnswer_qread_prog]
+      exact simulateQ_keygenAnswer_pure g _ (fun _ => rfl) x
+    simp only [hashStep, StateT.run, StateT.mk, simulateQ_bind]
+    erw [simulateQ_tableAnswer_qread, pure_bind, pure_bind]
+    rcases hc : s.cache x with _ | u <;>
+      rcases hp : Option.filter (fun hv => s.hidden hv.1)
+        (chainSlot (g (Sum.inr RestCell.parameter)) x) with _ | ⟨h, v⟩
+    · have hany : ((chainSlot (g (Sum.inr RestCell.parameter)) x).any
+          fun hv => s.hidden hv.1) = false := by
+        rcases hcs : chainSlot (g (Sum.inr RestCell.parameter)) x with _ | hv
+        · rfl
+        · rw [hcs] at hp
+          simpa [Option.filter] using hp
+      left; simp [hp, hany]
+    · have hread : simulateQ (tableAnswer g) (qread s (.inl h)) =
+          (pure (g (.inl h)) : ProbComp Digest) := simulateQ_tableAnswer_qread g s (.inl h)
+      obtain ⟨hcs, hh⟩ := Option.filter_eq_some_iff.mp hp
+      have hany : ((chainSlot (g (Sum.inr RestCell.parameter)) x).any
+          fun hv => s.hidden hv.1) = true := by
+        rw [hcs]; exact hh
+      have hsb : s.bad = false := by simpa using hs
+      by_cases hv : g (.inl h) = v
+      · -- The payload is the hidden value: both steps set `bad`.
+        right
+        constructor <;> intro z hz <;>
+          simp [hp, hany, hread, hv, hk', simulateQ_tableAnswer_sampleIn] at hz
+        · rcases hkx : keygenCache g x with _ | w <;>
+            simp [hkx, simulateQ_tableAnswer_sampleIn] at hz
+          · obtain ⟨y, -, rfl⟩ := hz; rfl
+          · subst hz; rfl
+        · obtain ⟨y, rfl⟩ := hz; rfl
+      · -- Otherwise the input is not keygen's, so both steps draw fresh.
+        have hkx : keygenCache g x = none := by
+          rcases hkx : keygenCache g x with _ | w
+          · rfl
+          · exact (hv (keygenAnswer_chainSlot (g := g) (x := x) (u := w) hkx hcs).symm).elim
+        left
+        simp [hp, hany, hread, hv, hk', hkx, simulateQ_tableAnswer_sampleIn]
+    · left; simp [hp]
+    · left; simp [hp]
+  · exact Or.inl rfl
 
 /-- L4: both handlers keep `bad` once set. -/
 theorem implAt_preservesInv_bad (mask : Bool) (g : Table) :
     QueryImpl.PreservesInv (implAt mask g) fun s => s.bad = true := by
-  sorry
+  intro t s hs z hz
+  change z ∈ support (simulateQ (tableAnswer g) ((implO true mask t).run s)) at hz
+  rcases t with (n | x) | req
+  · simp [implO] at hz
+    obtain ⟨_, _, rfl⟩ := hz
+    exact hs
+  · exact hashStep_bad true mask x s hs z (support_simulateQ_subset _ _ hz)
+  · obtain ⟨hb, -⟩ := signStep_support g (tableAnswer g) (tableAnswer_rest g) req s z hz
+    exact hb.trans hs
 
 /-- L4: the win of `G1o` is at most a clean win of `G2` plus `bad`. -/
 theorem G1o_le_G2 :
     Pr{let b ← G1o A}[b = true] ≤
       Pr{let z ← G2 A}[Run.win z.2 ∧ ¬Run.bad z.2] + Pr{let z ← G2 A}[Run.bad z.2] := by
-  sorry
+  refine prEvent_bind_le_add_of_forall_le _ _ _ _ _ _ _ fun g => ?_
+  set oa := advPrime A (publicKeyOfRest g.rest)
+  have hag := implAt_agreeUntilBad g
+  have h1 := implAt_preservesInv_bad false g
+  have h2 := implAt_preservesInv_bad true g
+  -- `run2` read on its run state is the run of `implAt true g`.
+  have hproj : ∀ P : (Forgery × Bool) × RunState → Prop,
+      Pr{let z ← run2 A g >>= fun z => pure (g, z)}[P (z.2.1, z.2.2.1)] =
+        Pr{let z ← (simulateQ (implAt true g) oa).run RunState.init}[P z] := by
+    intro P
+    rw [← extendState_run_proj_eq (implAt true g) (ghostUpdate g) oa RunState.init Ghost.init]
+    simp only [run2, impl2, prEvent_norm]
+    rfl
+  have hwin := hproj fun z => winOf z.1 z.2.log = true ∧ ¬z.2.bad = true
+  have hbad := hproj fun z => z.2.bad = true
+  simp only at hwin hbad
+  calc Pr{let b ← (simulateQ (implAt false g) oa).run RunState.init >>= fun z =>
+          pure (winOf z.1 z.2.log)}[b = true]
+      = Pr{let z ← (simulateQ (implAt false g) oa).run RunState.init}[
+          winOf z.1 z.2.log = true] := by
+        simp only [prEvent_norm]
+    _ ≤ Pr{let z ← (simulateQ (implAt false g) oa).run RunState.init}[
+          winOf z.1 z.2.log = true ∧ ¬z.2.bad = true] +
+        Pr{let z ← (simulateQ (implAt false g) oa).run RunState.init}[z.2.bad = true] := by
+        refine (prEvent_mono_of_support _ _ _ fun z _ h => ?_).trans (prEvent_or_le _ _ _)
+        by_cases hb : z.2.bad = true
+        · exact Or.inr hb
+        · exact Or.inl ⟨h, hb⟩
+    _ = Pr{let z ← (simulateQ (implAt true g) oa).run RunState.init}[
+          winOf z.1 z.2.log = true ∧ ¬z.2.bad = true] +
+        Pr{let z ← (simulateQ (implAt true g) oa).run RunState.init}[z.2.bad = true] := by
+        rw [hag.prEvent_simulateQ_run_and_not_bad_eq h1 h2 oa RunState.init
+            fun z => winOf z.1 z.2.log = true,
+          hag.prEvent_simulateQ_run_bad_eq h1 h2 oa RunState.init]
+    _ = _ := by rw [← hwin, ← hbad]; rfl
 
 /-! ## L5: deferring the hidden values -/
 
