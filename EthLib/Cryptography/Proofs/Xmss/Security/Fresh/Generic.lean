@@ -24,9 +24,8 @@ The generic statements V1 to V5 of the blueprint and a weighted query cap, for a
 specifications.
 
 V1 and the local form of V2 are stated against this proof's handlers. The other statements are
-local copies of lemmas on the VCVio branch `prototype/xmss-fresh-vlemmas`, which VCVio's pinned
-commit does not contain yet. Each copy keeps the statement and the proof of its upstream file,
-named in its section, inside `XmssSecurity.Fresh`:
+local copies of VCVio lemmas, inside `XmssSecurity.Fresh`. Each copy keeps the statement and the
+proof of the VCVio file named in its section:
 
 * V2: `RandomOracle/AnnotatedRead.lean`;
 * V3: `CountingOracle/Wald.lean`, with `tsum_prEvent_mul_eq_of_ite` from
@@ -133,8 +132,8 @@ end V2
 
 /-! ## V2: guesses before the first read (copy)
 
-A copy of VCVio's `RandomOracle/AnnotatedRead.lean` (branch `prototype/xmss-fresh-vlemmas`),
-namespace `OracleComp.AnnotatedRead`. -/
+A local copy of VCVio's `RandomOracle/AnnotatedRead.lean`, namespace `OracleComp.AnnotatedRead`.
+-/
 
 namespace AnnotatedRead
 
@@ -301,9 +300,8 @@ end V2
 
 /-! ## V3: Wald identities without a trial cap (copy)
 
-A copy of VCVio's `CountingOracle/Wald.lean` (branch `prototype/xmss-fresh-vlemmas`), namespace
-`OracleComp.BernoulliMoment`, with `tsum_prEvent_mul_eq_of_ite` from
-`CountingOracle/AdaptiveMoment.lean` on that branch. -/
+A local copy of VCVio's `CountingOracle/Wald.lean`, namespace `OracleComp.BernoulliMoment`, with
+`tsum_prEvent_mul_eq_of_ite` from VCVio's `CountingOracle/AdaptiveMoment.lean`. -/
 
 namespace BernoulliMoment
 
@@ -449,8 +447,8 @@ end BernoulliMoment
 
 /-! ## V4: retry loops and orbit scans (copy)
 
-A copy of VCVio's `RandomOracle/AcceptedScan/Orbit.lean` (branch `prototype/xmss-fresh-vlemmas`),
-namespace `OracleComp.AcceptedScan`. -/
+A local copy of VCVio's `RandomOracle/AcceptedScan/Orbit.lean`, namespace
+`OracleComp.AcceptedScan`. -/
 
 namespace AcceptedScan
 
@@ -632,8 +630,7 @@ end AcceptedScan
 
 /-! ## V5: per-key bounds and fresh key queries (copy)
 
-A copy of the two theorems that VCVio's `RandomOracle/FreshKeys.lean` gains on the branch
-`prototype/xmss-fresh-vlemmas`, namespace `OracleComp`. -/
+A local copy of two theorems of VCVio's `RandomOracle/FreshKeys.lean`, namespace `OracleComp`. -/
 
 section V5
 
@@ -697,8 +694,7 @@ end V5
 
 /-! ## A cost that grows by a fixed weight per counted query (copy)
 
-A copy of VCVio's `QueryBound/StepWeight.lean` (branch `prototype/xmss-fresh-vlemmas`), namespace
-`OracleComp`. L16's pathwise bound uses the invariant-carrying form with weight 2: its step bounds
+A local copy of VCVio's `QueryBound/StepWeight.lean`, namespace `OracleComp`. L16's pathwise bound uses the invariant-carrying form with weight 2: its step bounds
 hold only from reveal-monotone states. -/
 
 section StepWeight

@@ -4,8 +4,9 @@ public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Potentials
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Layers
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Pricing
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Signer
-import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.CachedSelectionBound
-import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.Scan.Card
+import EthLib.Cryptography.Proofs.Xmss.QueryBound
+import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Code
+import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.EncodingLemmas
 import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.StatementLemmas
 import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Translate
 
@@ -18,7 +19,7 @@ L6a and L6 in `Fresh/Classify.lean`, L7, L8 and its link lemma `verifierReplays_
 `Fresh/Layers.lean`, and L10 (`prEvent_bad_le`, with L5's table split `evalDist_table_eq_join`)
 and L11 (`prEvent_hit_le`) in `Fresh/Pricing.lean`.
 
-Proved here: L0 (`forgeAdvantage_eq_G0`, and `advPrime_isQueryBoundP` from the reused
+Proved here: L0 (`forgeAdvantage_eq_G0`, and `advPrime_isQueryBoundP` from the verifier's bound
 `verify_isQueryBoundP`); L1 (`G0_false_eq_G0_true`); L3 (a)'s `parse_honestInput`; L4a
 (`G1_eq_G1o`); L4 (`implAt_agreeUntilBad`, `implAt_preservesInv_bad`, `G1o_le_G2`); the codeword
 count `codeword_card`, the rate facts `codewordRate_ne_zero` and `codewordRate_lt_one`, and
@@ -31,17 +32,36 @@ open OracleComp OracleSpec ENNReal
 
 namespace XmssSecurity.Fresh
 
-/-! ## Facts that the proof reuses
+/-! ## The verifier's query bound -/
 
-The verifier's query bound is EthLib's `XmssSecurity.verify_isQueryBoundP`
-(`XmssSecurity/CachedSelectionBound.lean`). -/
+/-- A computation of the hash, lifted to the game, keeps its bound on a class of queries. -/
+theorem isQueryBoundP_liftM_hashSpec {α : Type} {p : OracleWorld.Domain → Prop} [DecidablePred p]
+    {n : ℕ} :
+    ∀ (oa : OracleComp HashSpec α), IsQueryBoundP oa (fun x => p (.inr x)) n →
+      IsQueryBoundP (liftM oa : OracleComp OracleWorld α) p n := by
+  intro oa h
+  induction oa using OracleComp.inductionOn generalizing n with
+  | pure a => exact isQueryBoundP_pure _ _ _
+  | query_bind t k ih =>
+    rw [isQueryBoundP_query_bind_iff] at h
+    simp only [liftM_bind]
+    -- The lifted query costs one exactly in the class, and the rest is bounded by the induction.
+    refine (isQueryBoundP_bind (n := if p (.inr t) then 1 else 0) ?_
+      fun u _ => ih u (h.2 u)).mono ?_
+    · exact (isQueryBoundP_query_iff (spec := OracleWorld) _ (.inr t) _).2 fun hp => by simp [hp]
+    · split_ifs with hp
+      · have := h.1.resolve_left (not_not_intro hp)
+        omega
+      · omega
 
-/-- One top search queries each input at most once (prototype `fresh-coupling/TopTrials.lean`). -/
-theorem topSignFrom_queryBound_one (parameter : PublicParameter) (key : TopIndex)
-    (root : Digest) (base : Randomness) (target : HashInput) :
-    (Concrete.topSignFrom parameter key root base signingAttemptLimit 0 :
-      OracleComp HashSpec (Option (Randomness × Encoding))).IsQueryBoundP (· = target) 1 := by
-  sorry
+/-- The scheme's verifier makes at most 172 queries of the game in any class: EthLib's
+`isQueryBoundP_verifyWith` (`Xmss/QueryBound.lean`), lifted to the game's oracle. -/
+theorem verify_isQueryBoundP (p : OracleWorld.Domain → Prop) [DecidablePred p]
+    (publicKey : PublicKey) (leafIndex : LeafIndex) (message : Message) (signature : Signature) :
+    IsQueryBoundP (Concrete.scheme.verify publicKey leafIndex message signature) p 172 :=
+  isQueryBoundP_liftM_hashSpec _ (EthLib.Cryptography.Xmss.isQueryBoundP_verifyWith
+    (fun _ => (isQueryBoundP_map_iff _ _ _).2
+      ((isQueryBoundP_query_iff (spec := HashSpec) _ _ 1).2 fun _ => Nat.one_pos)) _ _ _)
 
 variable (A : Adversary)
 
@@ -1048,18 +1068,51 @@ theorem Slice.H_le (sl : Slice) :
     sl.H ≤ sl.n + sl.V * (1 - codewordRate) / codewordRate := by
   sorry
 
-/-- The number of codewords: `|C| = 323504418562481994618807509487594`.
+/-- A digest is its two-bit digits and its top bits. -/
+private theorem card_digest_eq_card_encodingView :
+    Fintype.card Digest = Fintype.card TargetSum.EncodingView := by
+  simp [TargetSum.EncodingView]
+  norm_num [TargetSum.zeroBits, digestBits, chainLength, winternitzBits, numChains]
 
-These are EthLib's valid digests (`XmssSecurity/Proof/Scan/Card.lean`). -/
+private theorem digestView_surjective : Function.Surjective TargetSum.digestView :=
+  ((Fintype.bijective_iff_injective_and_card _).2
+    ⟨TargetSum.digestView_injective, card_digest_eq_card_encodingView⟩).2
+
+private theorem isCodewordDigest_iff (d : Digest) : IsCodewordDigest d = true ↔
+    ∃ x, TargetSum.digestView d = (x, 0) ∧ TargetSum.Valid x := by
+  simp only [IsCodewordDigest, Option.isSome_iff_exists, TargetSum.decodeDigest_eq_some_iff]
+
+/-- The codeword digests and the words of the code, through the digits. -/
+private noncomputable def codewordEquiv :
+    {d : Digest // IsCodewordDigest d = true} ≃ {x : Encoding // TargetSum.sum x = targetSum} :=
+  Equiv.ofBijective
+    (fun p => ⟨TargetSum.digestEncoding p.1, by
+      obtain ⟨x, hv, hx⟩ := (isCodewordDigest_iff p.1).1 p.2
+      rw [show TargetSum.digestEncoding p.1 = x from congrArg Prod.fst hv]
+      exact hx⟩)
+    ⟨fun p q he => by
+      obtain ⟨x, hv, -⟩ := (isCodewordDigest_iff p.1).1 p.2
+      obtain ⟨x', hv', -⟩ := (isCodewordDigest_iff q.1).1 q.2
+      have he' : TargetSum.digestEncoding p.1 = TargetSum.digestEncoding q.1 :=
+        congrArg Subtype.val he
+      apply Subtype.ext
+      apply TargetSum.digestView_injective
+      rw [hv, hv']
+      have he1 : TargetSum.digestEncoding p.1 = x := congrArg Prod.fst hv
+      have he2 : TargetSum.digestEncoding q.1 = x' := congrArg Prod.fst hv'
+      rw [← he1, ← he2, he'],
+    fun w => by
+      obtain ⟨d, hd⟩ := digestView_surjective (w.1, 0)
+      exact ⟨⟨d, (isCodewordDigest_iff d).2 ⟨w.1, hd, w.2⟩⟩,
+        Subtype.ext (congrArg Prod.fst hd)⟩⟩
+
+/-- The number of codewords: `|C| = 323504418562481994618807509487594`. -/
 theorem codeword_card :
     (Finset.univ.filter fun d : Digest => IsCodewordDigest d = true).card =
       323504418562481994618807509487594 := by
-  have h : (Finset.univ.filter fun d : Digest => IsCodewordDigest d = true) =
-      TargetSum.validDigests :=
-    Finset.filter_congr fun d _ => by
-      simp only [IsCodewordDigest, TargetSum.ValidDigest, Option.isSome_iff_exists]
-  rw [h]
-  exact TargetSum.validDigests_card
+  rw [← Fintype.card_subtype, ← TargetSum.codeCount_target, TargetSum.codeCount,
+    ← Fintype.card_subtype]
+  exact Fintype.card_congr codewordEquiv
 
 /-- `0 < p`. -/
 theorem codewordRate_ne_zero : codewordRate ≠ 0 := by
