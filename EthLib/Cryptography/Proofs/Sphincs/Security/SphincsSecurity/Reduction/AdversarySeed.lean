@@ -113,7 +113,7 @@ theorem interaction_query (f : QueryImpl HashSpec Id) (parameter : PublicParamet
     have hB' : (fixedCostSource f table).writerTMapBase
           (costInteractionWith (honestSignCostDet parameter data rnd)) (.inr message) =
         ((fixedCostSource f table).writerTMapBase (QueryImpl.withLogging (spec := SigningSpec)
-          (m := OracleComp HonestCostSpec) (honestSignCostDet parameter data rnd))) message := rfl
+          (m := OracleComp HonestCostSpec) ⟨honestSignCostDet parameter data rnd⟩)) message := rfl
     simp only [QueryImpl.withAddCost_apply, hA', hB']
     rw [signingOracle, map_logging_query, map_logging_query]
     simp only [fixed_honestSignCostDet f parameter seed data table hdata htable prf rnd hrnd,
@@ -224,7 +224,7 @@ theorem allQueriesSatisfy_costGameWith {H : Type} (P : (CostSpec H).Domain → P
           · exact (allQueriesSatisfy_map _).2 ((allQueriesSatisfy_query_iff _ _).2
               (hP _ fun _ heq => by cases heq))
           · change (QueryImpl.withLogging (spec := SigningSpec) (m := OracleComp (CostSpec H))
-              sign message).run.AllQueriesSatisfy P
+              ⟨sign⟩ message).run.AllQueriesSatisfy P
             rw [QueryImpl.run_withLogging_apply]
             exact allQueriesSatisfy_bind (hsign message) fun _ => allQueriesSatisfy_pure _ _
         · exact (allQueriesSatisfy_map _).2 (ih result.1)
@@ -267,7 +267,7 @@ theorem allQueriesSatisfy_honestCostGameDet (seed : MasterSeed) (prf : HashOutpu
 /-- The honest lift and the empty charge are deterministic on a fixed answer function. -/
 theorem deterministic_honest (g : HashInput → HashOutput) (c : HiddenGraph.Table) :
     Deterministic g c liftHonest (fun _ => pure ()) :=
-  deterministic_of_costsAtScale g c (costsAtScale_honest g c)
+  deterministic_of_costsAtScale g c (costsAtScale_honest (QueryImpl.ofFn g) c)
 
 open SeedModel Graph Assembly Eager in
 noncomputable local instance seedLabelsSampleable : SampleableType CanonicalGraphLabels :=
@@ -290,7 +290,7 @@ theorem sample_honestCostGameDet (adversary : Adversary) (material : Material) (
           adversary)).run := by
   set table' := plant (prf material) (SeedModel.parameter material) table rnd
   rw [show (extend (preparedCache material seed answers) table') =
-      sampleFn material seed answers table' from rfl,
+      (sampleFn material seed answers table').toFun from rfl,
     evalDist_fixedRom_eq_fixedHashWorld,
     honestCostGameDet_correct (sampleFn material seed answers table') (SeedModel.parameter material)
       seed (GraphView.publicData (labelsOf material answers) (highsOf rnd))
@@ -301,6 +301,7 @@ theorem sample_honestCostGameDet (adversary : Adversary) (material : Material) (
       (sample_parameter material seed answers table') (prf material)
       (eval_prf_prepared _ seed material (sample_agreement material seed answers table')) rnd
       (fun message => sampleFn_randomizer material seed answers table rnd message)]
+  rfl
 
 /-- Seed elimination at the adversary's count: a seed-free honest bound, plus `2 budget / 2^256`.
 

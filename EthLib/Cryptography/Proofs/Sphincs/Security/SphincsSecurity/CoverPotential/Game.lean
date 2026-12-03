@@ -114,7 +114,7 @@ theorem advProgWith_sign (message : Message)
   unfold advProgWith
   rw [simulateQ_bind, WriterT.run_bind, simulateQ_spec_query]
   change ((QueryImpl.withLogging (spec := SigningSpec) (m := OracleComp (CostSpec H))
-      sign message).run >>= _) >>= _ = _
+      ⟨sign⟩ message).run >>= _) >>= _ = _
   rw [QueryImpl.run_withLogging_apply]
   simp only [bind_assoc, pure_bind]
   refine bind_congr fun r => ?_

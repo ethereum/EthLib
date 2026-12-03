@@ -347,6 +347,7 @@ theorem sampleFn_randomizer (material : Material) (seed : MasterSeed)
       (randomizerHashInput (prf material) (SeedModel.parameter material) message) =
         rnd message := by
   unfold sampleFn extend
+  dsimp only
   rw [preparedCache_randomizer, Option.getD_none, dite_eq_left (randomizerHashInput_short _ _ _)]
   exact plant_randIn _ _ table rnd message
 
@@ -703,7 +704,7 @@ theorem sample_costGameDet (adversary : Adversary) (material : Material) (seed :
           adversary)).run := by
   set table' := plant (prf material) (SeedModel.parameter material) table rnd
   rw [show (extend (preparedCache material seed answers) table') =
-      sampleFn material seed answers table' from rfl,
+      (sampleFn material seed answers table').toFun from rfl,
     evalDist_fixedRom_eq_fixedHashWorld, fixedHashWorld_countHashQueries,
     costGameDet_correct (sampleFn material seed answers table') (SeedModel.parameter material) seed
       (GraphView.publicData (labelsOf material answers) (highsOf rnd))
@@ -714,6 +715,7 @@ theorem sample_costGameDet (adversary : Adversary) (material : Material) (seed :
       (sample_parameter material seed answers table') (prf material)
       (eval_prf_prepared _ seed material (sample_agreement material seed answers table')) rnd
       (fun message => sampleFn_randomizer material seed answers table rnd message)]
+  rfl
 
 /-- Seed elimination for the counted game from a uniform `SK.seed`.
 

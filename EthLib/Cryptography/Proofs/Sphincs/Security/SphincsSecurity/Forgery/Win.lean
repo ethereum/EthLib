@@ -810,7 +810,7 @@ theorem revealed_chain_word (f : QueryImpl HashSpec Id) (parameter : PublicParam
           position.val := by
   obtain ⟨entry, -, signature, -, hcoordinate⟩ := hgood.2 _ hmem
   unfold revealsOf at hcoordinate
-  dsimp only at hcoordinate
+  simp only [show (QueryImpl.ofFn f.toFun : QueryImpl HashSpec Id) = f from rfl] at hcoordinate
   generalize digestIndex (evalWithAnswerFn f (messageDigest parameter data.root entry.1
     signature.randomness : OracleComp HashSpec MessageDigest)) = index at hcoordinate
   cases hfound : GraphView.assembledEncodings f parameter data index with
@@ -1132,8 +1132,9 @@ theorem bad_of_accepted (hb : 0 < keptHeight topLayer) (parameterOutput : HashOu
         (graph_targets_subset _ _ _ _ _ hmem) hmsg
 
 /-- Prepared answers take priority over a sample function. -/
-def preferCache (cache : QueryCache HashSpec) (f : QueryImpl HashSpec Id) : QueryImpl HashSpec Id :=
-  fun input => (cache input).getD (f input)
+def preferCache (cache : QueryCache HashSpec) (f : QueryImpl HashSpec Id) :
+    QueryImpl HashSpec Id where
+  toFun input := (cache input).getD (f input)
 
 omit [Params] in
 theorem preferCache_agrees (cache : QueryCache HashSpec) (f : QueryImpl HashSpec Id) :
@@ -1167,6 +1168,7 @@ theorem encoding_preferCache (parameterOutput : HashOutput) (highs : CoordinateH
       preferCache prepCache f (Wots.encodingInput
           (truncateHash parameterOutput) lay tree leaf message counter) := by
   unfold preferCache
+  dsimp only
   cases hp : prepCache (Wots.encodingInput
       (truncateHash parameterOutput) lay tree leaf message counter) with
   | none => exact (Option.getD_none).symm

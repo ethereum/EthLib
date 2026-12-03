@@ -229,7 +229,8 @@ variable (lift : ∀ {α : Type}, OracleComp HashSpec α → OracleComp (CostSpe
 The charge returns at once. -/
 structure Deterministic : Prop where
   lift_eq : ∀ {α : Type} (computation : OracleComp HashSpec α),
-    simulateQ (fixedCostP g c) (lift computation) = pure (evalWithAnswerFn g computation)
+    simulateQ (fixedCostP g c) (lift computation) =
+      pure (evalWithAnswerFn (QueryImpl.ofFn g) computation)
   charge_eq : ∀ amount, simulateQ (fixedCostP g c) (charge amount) = pure ()
 
 attribute [local irreducible] ReferenceChoice.search encodingAttemptLimit
@@ -349,12 +350,14 @@ end Deterministic
 /-- A lift and a charge that cost a scale on a fixed answer function are deterministic on it. -/
 theorem deterministic_of_costsAtScale {lift : ∀ {α : Type}, OracleComp HashSpec α →
       OracleComp (CostSpec H) α} {charge : ℕ → OracleComp (CostSpec H) Unit} {scale : ℕ}
-    (h : CostsAtScale g c lift charge scale) : Deterministic g c lift charge := by
+    (h : CostsAtScale (QueryImpl.ofFn g) c lift charge scale) : Deterministic g c lift charge := by
   have hfst : ∀ {β : Type} (computation : OracleComp (CostSpec H) β),
-      Prod.fst <$> (simulateQ (fixedCostSource g c) computation).run =
+      Prod.fst <$> (simulateQ (fixedCostSource (QueryImpl.ofFn g) c) computation).run =
         simulateQ (fixedCostP g c) computation := fun computation => by
-    rw [show fixedCostSource g c = (fixedCostBase g c).withAddCost sourceCost from rfl,
+    rw [show fixedCostSource (QueryImpl.ofFn g) c =
+        (fixedCostBase (QueryImpl.ofFn g) c).withAddCost sourceCost from rfl,
       QueryImpl.fst_map_run_simulateQ_withAddCost, fixedCostBase_eq]
+    rfl
   refine ⟨fun computation => ?_, fun amount => ?_⟩
   · rw [← hfst, h.lift_eq]
     rfl
@@ -364,7 +367,7 @@ theorem deterministic_of_costsAtScale {lift : ∀ {α : Type}, OracleComp HashSp
 /-- The counted signer's lift and ticks are deterministic on a fixed answer function. -/
 theorem deterministic_counted :
     Deterministic g c (H := Empty) (fun oa => liftM oa) HiddenCost.tick :=
-  deterministic_of_costsAtScale g c (costsAtScale_counted g c)
+  deterministic_of_costsAtScale g c (costsAtScale_counted (QueryImpl.ofFn g) c)
 
 noncomputable instance rtableSampleable : SampleableType Det.RTable :=
     SampleableType.ofFintype Det.RTable
@@ -463,7 +466,7 @@ theorem advWith_sign (message : Message) (next : Option Signature → OracleComp
   unfold advWith
   rw [simulateQ_bind, WriterT.run_bind, simulateQ_spec_query]
   change ((QueryImpl.withLogging (spec := SigningSpec) (m := OracleComp (CostSpec H))
-      sign message).run >>= _) >>= _ = _
+      ⟨sign⟩ message).run >>= _) >>= _ = _
   rw [QueryImpl.run_withLogging_apply]
   simp only [bind_assoc, pure_bind]
   refine bind_congr fun r => ?_
