@@ -1,6 +1,8 @@
 module
 
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.SliceSteps
+public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.Compensation
+public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.StoppedPartner
 
 /-!
 # Fresh leanXMSS proof: selection partners and the accounting
@@ -12,6 +14,11 @@ L15 runs at each table: the cells and codeword cells of a slice are Bernoulli tr
 `p` (`countsTrials`), so the local copy of VCVio's Wald identities applies, and the reserve
 `V H / p` is bounded on each path by L14, the cap and AM-GM (`reserve_le`). The constants are
 compared as real numbers, with the exact codeword count.
+
+L13 runs at each table too: a slice is a cache of VCVio's lazy random oracle on cells, its `H` and
+`Phi` are the summed occupied and partnered masses of the signer's scans over all messages and
+starts (`sum_cachedMass`, `sum_partneredMass`), and VCVio's `compensate_sum` is the step of
+`run_compensated` at a cold cell (`compensate_slice`); every other step leaves the slice.
 -/
 
 @[expose] public section
@@ -21,8 +28,11 @@ open OracleComp OracleSpec ENNReal
 namespace XmssSecurity.Fresh
 
 -- Membership in these sets must not unfold: `Finset.univ` over `Message × Randomness` has
--- `2^384` elements, over `HashOutput` `2^256`.
-attribute [local irreducible] Slice.cells Slice.codewordCells Slice.K acceptedAnswers
+-- `2^384` elements, over `Randomness` `2^128`, over `HashOutput` `2^256`.
+attribute [local irreducible] Slice.cells Slice.codewordCells Slice.K acceptedAnswers rowsIn
+  OracleComp.AcceptedScan.occupied randomOracle.Partners.validRows
+
+open randomOracle.Partners OracleComp.AcceptedScan
 
 /-! ## The constants as real numbers -/
 
@@ -334,6 +344,173 @@ theorem expect_VH_le (q' : Nat) (hcap : ∀ pk, IsQueryBoundP (advPrime A pk) Is
         ring
     _ = theta q' * digestCount * En := by rw [theta_mul_digestCount]
 
+/-! ## Partners of a slice -/
+
+/-- One key for every cell: VCVio's partners are then pairs of cells of the slice. -/
+def keyOf (_ : Message × Randomness) : Unit := ()
+
+/-- An answer decodes to its digest when the digest is a codeword. -/
+noncomputable def decodeAns (y : HashOutput) : Option Digest :=
+  if y ∈ acceptedAnswers then some (truncateHash y) else none
+
+theorem decodeAns_eq_some {y : HashOutput} {d : Digest} :
+    decodeAns y = some d ↔ y ∈ acceptedAnswers ∧ truncateHash y = d := by
+  unfold decodeAns
+  split <;> simp_all
+
+theorem accepted_of_decodeAns (y : HashOutput) (d : Digest) (h : decodeAns y = some d) :
+    y ∈ acceptedAnswers :=
+  (decodeAns_eq_some.1 h).1
+
+/-- A cell of `K` is a partnered cell in VCVio's sense. -/
+theorem Slice.mem_K (sl : Slice) (u : Message × Randomness) :
+    u ∈ sl.K ↔ Partner keyOf decodeAns sl.cache u := by
+  rw [Slice.K, Finset.mem_filter, sl.mem_codewordCells]
+  constructor
+  · rintro ⟨⟨w, hw, hwa⟩, u', hu', hne, hd⟩
+    obtain ⟨w', hw', hwa'⟩ := (sl.mem_codewordCells u').1 hu'
+    refine ⟨w, hw, truncateHash w, decodeAns_eq_some.2 ⟨hwa, rfl⟩, u', hne, rfl, w', hw',
+      decodeAns_eq_some.2 ⟨hwa', ?_⟩⟩
+    have : (sl u').map truncateHash = (sl u).map truncateHash := hd
+    rw [hw, hw'] at this
+    exact Option.some.inj this
+  · rintro ⟨w, hw, d, hd, b, hne, -, v, hv, hvd⟩
+    obtain ⟨hwa, rfl⟩ := decodeAns_eq_some.1 hd
+    obtain ⟨hva, hvt⟩ := decodeAns_eq_some.1 hvd
+    refine ⟨⟨w, hw, hwa⟩, b, (sl.mem_codewordCells b).2 ⟨v, hv, hva⟩, hne, ?_⟩
+    change (sl b).map truncateHash = (sl u).map truncateHash
+    rw [show sl b = some v from hv, show sl u = some w from hw]
+    exact congrArg some hvt
+
+theorem Slice.K_subset (sl : Slice) {u : Message × Randomness} (hu : u ∈ sl.K) :
+    u ∈ sl.codewordCells := by
+  rw [Slice.K, Finset.mem_filter] at hu
+  exact hu.1
+
+/-- The family of scans: one per message and start. -/
+noncomputable abbrev scanFamily : Finset (Message × Randomness) := Finset.univ
+
+theorem validRows_eq (sl : Slice) (m : Message) :
+    validRows acceptedAnswers (cellAt m) sl.cache = rowsIn sl.codewordCells m := by
+  ext ρ
+  rw [mem_rowsIn, sl.mem_codewordCells]
+  simp only [validRows, Finset.mem_filter, Finset.mem_univ, true_and]
+  exact ⟨fun ⟨w, hw, h⟩ => ⟨w, h, hw⟩, fun ⟨w, h, hw⟩ => ⟨w, hw, h⟩⟩
+
+/-- VCVio's occupied mass, summed over messages and starts, is `H`. -/
+theorem sum_cachedMass (sl : Slice) :
+    ∑ i ∈ scanFamily, cachedMass acceptedAnswers (cellAt i.1)
+      (orbit increment signingAttemptLimit i.2) sl.cache = sl.H := by
+  rw [scanFamily, Fintype.sum_prod_type, Slice.H, sum_eq_sum_rowsIn]
+  refine Finset.sum_congr rfl fun m _ => ?_
+  rw [← sum_prEvent_scan_mem sl m (rowsIn sl.codewordCells m) fun ρ hρ =>
+    (sl.mem_codewordCells _).1 (mem_rowsIn.1 hρ)]
+  refine Finset.sum_congr rfl fun r _ => ?_
+  rw [cachedMass, validRows_eq]
+
+/-- VCVio's partnered mass, summed over messages and starts, is `Phi`. -/
+theorem sum_partneredMass (sl : Slice) :
+    ∑ i ∈ scanFamily, partneredMass keyOf decodeAns acceptedAnswers (cellAt i.1)
+      (orbit increment signingAttemptLimit i.2) sl.cache = sl.Phi := by
+  rw [scanFamily, Fintype.sum_prod_type, Slice.Phi, sum_eq_sum_rowsIn]
+  refine Finset.sum_congr rfl fun m _ => ?_
+  rw [← sum_prEvent_scan_mem sl m (rowsIn sl.K m) fun ρ hρ =>
+    (sl.mem_codewordCells _).1 (sl.K_subset (mem_rowsIn.1 hρ))]
+  refine Finset.sum_congr rfl fun r _ => ?_
+  rw [partneredMass]
+  refine prEvent_congr _ _ _ fun z => ?_
+  constructor
+  · rintro ⟨ρ, h1, h2⟩
+    exact ⟨ρ, mem_rowsIn.2 ((sl.mem_K _).2 h2), h1⟩
+  · rintro ⟨ρ, h1, h2⟩
+    exact ⟨ρ, h2, (sl.mem_K _).1 (mem_rowsIn.1 h1)⟩
+
+/-- A cached cell written as a slice entry. -/
+theorem Slice.cache_update (sl : Slice) (u : Message × Randomness) (v : HashOutput) :
+    sl.cache.cacheQuery u v = Slice.cache (Function.update sl u (some v)) := by
+  ext1 w
+  by_cases hw : w = u
+  · subst hw
+    simp [Slice.cache]
+  · rw [QueryCache.cacheQuery_of_ne _ _ hw]
+    simp [Slice.cache, hw]
+
+theorem cellAt_injective (m : Message) : Function.Injective (cellAt m) :=
+  fun _ _ h => congrArg Prod.snd h
+
+theorem exists_accepted : ∃ y, y ∈ acceptedAnswers := by
+  by_contra h
+  push Not at h
+  have h0 := prEvent_eq_zero_of_forall_mem_support ($ᵗ HashOutput) (· ∈ acceptedAnswers)
+    fun y _ => h y
+  rw [prEvent_accepted] at h0
+  exact codewordRate_ne_zero h0
+
+/-- A uniform answer decodes to a given digest with probability at most `1/N`. -/
+theorem prEvent_decodeAns_le (d : Digest) :
+    Pr{let w ← ($ᵗ HashOutput : ProbComp HashOutput)}[decodeAns w = some d] ≤ digestCount⁻¹ :=
+  (prEvent_mono _ _ _ fun _ h => (decodeAns_eq_some.1 h).2).trans (prEvent_truncateHash_eq d).le
+
+/-- A finite reserve: `H` is finite by L14. -/
+theorem reserve_ne_top (sl : Slice) : (sl.V : ℝ≥0∞) * sl.H / codewordRate ≠ ⊤ := by
+  have hp0 := codewordRate_ne_zero
+  have hH : sl.H ≠ ⊤ := ne_top_of_le_ne_top (ENNReal.add_ne_top.2 ⟨ENNReal.natCast_ne_top _,
+    ENNReal.div_ne_top (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
+      (ENNReal.sub_ne_top ENNReal.one_ne_top)) hp0⟩) (Slice.H_le sl)
+  exact ENNReal.div_ne_top (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) hH) hp0
+
+theorem V_update_cast (sl : Slice) {u : Message × Randomness} (hu : sl u = none) (v : HashOutput) :
+    (Slice.V (Function.update sl u (some v)) : ℝ≥0∞) =
+      if v ∈ acceptedAnswers then (sl.V : ℝ≥0∞) + 1 else sl.V := by
+  rw [Slice.V_update sl hu]
+  by_cases h : v ∈ acceptedAnswers
+  · have h' := (mem_acceptedAnswers v).1 h
+    simp only [h, h', ↓reduceIte, Nat.cast_add, Nat.cast_one]
+  · have h' : ¬IsCodewordDigest (truncateHash v) = true := fun hh => h ((mem_acceptedAnswers v).2 hh)
+    simp only [h, h', ↓reduceIte, Bool.false_eq_true, add_zero]
+
+/-- L13's step: a cold query of a cell of the live slice, by VCVio's `compensate_sum` with one key,
+the family of all messages and starts, and `epsilon = 1/N`, scaled by `N/p`. -/
+theorem compensate_slice (sl : Slice) {u : Message × Randomness} (hu : sl u = none) :
+    expect ($ᵗ HashOutput) (fun v => digestCount * Slice.Phi (Function.update sl u (some v))) +
+        (sl.V : ℝ≥0∞) * sl.H / codewordRate ≤
+      digestCount * sl.Phi + expect ($ᵗ HashOutput) (fun v =>
+        (Slice.V (Function.update sl u (some v)) : ℝ≥0∞) * Slice.H (Function.update sl u (some v)) /
+          codewordRate) := by
+  have hp0 := codewordRate_ne_zero
+  have hpT : codewordRate ≠ ⊤ := ne_top_of_lt codewordRate_lt_one
+  have hN : digestCount ≠ 0 := by simp [digestCount]
+  have hNT : digestCount ≠ ⊤ := ENNReal.natCast_ne_top _
+  obtain ⟨ref, hr⟩ := exists_accepted
+  have prior : priorPairRate keyOf decodeAns sl.cache u ≤ digestCount⁻¹ * sl.V :=
+    priorPairRate_le keyOf decodeAns sl.cache u sl.codewordCells digestCount⁻¹
+      (fun b _ w hw d hd => (sl.mem_codewordCells b).2 ⟨w, hw, accepted_of_decodeAns w d hd⟩)
+      prEvent_decodeAns_le
+  have h := compensate_sum scanFamily keyOf decodeAns acceptedAnswers (fun i => cellAt i.1)
+    (fun i _ => cellAt_injective i.1) (fun i => orbit increment signingAttemptLimit i.2)
+    (fun i _ => orbit_nodup i.1 i.2) sl.cache u hu ref hr digestCount⁻¹ sl.V prior
+    accepted_of_decodeAns prEvent_decodeAns_le
+  dsimp only at h
+  simp only [Slice.cache_update, sum_cachedMass, sum_partneredMass, prEvent_accepted,
+    ← V_update_cast sl hu] at h
+  have h2 := mul_le_mul_right h (digestCount * codewordRate⁻¹)
+  have e1 (X : ℝ≥0∞) : digestCount * codewordRate⁻¹ * (codewordRate * X) = digestCount * X := by
+    rw [mul_assoc, ← mul_assoc codewordRate⁻¹, ENNReal.inv_mul_cancel hp0 hpT, one_mul]
+  have e2 (Y : ℝ≥0∞) : digestCount * codewordRate⁻¹ * (digestCount⁻¹ * Y) = Y / codewordRate := by
+    rw [mul_comm digestCount, mul_assoc, ← mul_assoc digestCount, ENNReal.mul_inv_cancel hN hNT,
+      one_mul, mul_comm, div_eq_mul_inv]
+  rw [mul_add, mul_add, e1, e1, e2, e2] at h2
+  rw [expect_const_mul]
+  simp only [div_eq_mul_inv] at h2 ⊢
+  rw [expect_mul_const]
+  exact h2
+
+theorem Slice.Phi_empty : Slice.Phi (fun _ => none) = 0 := by
+  unfold Slice.Phi
+  refine Finset.sum_eq_zero fun u hu => ?_
+  have := (Slice.mem_codewordCells _ u).1 (Slice.K_subset _ hu)
+  simp at this
+
 /-! ## L12 and L13: selection partners -/
 
 /-- L12: `Sel_a` costs the partnered weight and the stopped fresh rate. -/
@@ -344,12 +521,49 @@ theorem prEvent_sel_le (a : LeafIndex) :
           (codewordRate * digestCount) := by
   sorry
 
+/-- L13 at a table: `run_compensated` with value `N Phi` and reserve `V H / p`. -/
+theorem run2_Phi_le (g : Table) (a : LeafIndex) :
+    digestCount * expect (run2 A g) (fun z => (z.2.1.slice g a).Phi) ≤
+      expect (run2 A g) (fun z =>
+        ((z.2.1.slice g a).V : ℝ≥0∞) * (z.2.1.slice g a).H / codewordRate) := by
+  have h := QueryImpl.run_compensated (impl2 g) (fun _ => True) (fun _ _ _ _ _ => trivial)
+    (fun q => digestCount * (q.1.slice g a).Phi)
+    (fun q => ((q.1.slice g a).V : ℝ≥0∞) * (q.1.slice g a).H / codewordRate)
+    (fun q _ => reserve_ne_top _) (fun t q _ => ?_) (advPrime A (publicKeyOfRest g.rest))
+    (RunState.init, Ghost.init) trivial
+  · simp only [RunState.slice_init, Slice.Phi_empty, Slice.V_empty, Nat.cast_zero, zero_mul,
+      mul_zero, ENNReal.zero_div, add_zero, zero_add] at h
+    rw [← expect_const_mul]
+    exact h
+  · by_cases hcold : ∃ x, t = .inl (.inr x) ∧ ColdCell g q.1 a x
+    · obtain ⟨x, rfl, hsnap, hc, u, rfl⟩ := hcold
+      have hu : q.1.slice g a u = none := by
+        simp only [RunState.slice, hsnap, Option.getD_none]
+        exact hc
+      rw [impl2_encoding g a u q hc]
+      change expect _ _ + _ ≤ _ + expect _ _
+      rw [expect_map, expect_map]
+      simp only [Function.comp_def, slice_cacheQuery_self g a u q.1 hsnap]
+      exact compensate_slice _ hu
+    · have idle := impl2_slice g a t q fun x hx hcc => hcold ⟨x, hx, hcc⟩
+      rw [tsum_prEvent_mul_of_const_on_support _ fun z hz => by rw [idle z hz],
+        tsum_prEvent_mul_of_const_on_support _ fun z hz => by rw [idle z hz], add_comm]
+
 /-- L13: the compensated potential bounds the expected partnered weight. -/
 theorem expect_Phi_le (a : LeafIndex) :
     digestCount * expect (G2 A) (fun z => (Outcome.slice z a).Phi) ≤
       expect (G2 A) (fun z => ((Outcome.slice z a).V : ℝ≥0∞) * (Outcome.slice z a).H) /
         codewordRate := by
-  sorry
+  have h := expect_G2_le A (fun z => digestCount * (Outcome.slice z a).Phi)
+    (fun z => ((Outcome.slice z a).V : ℝ≥0∞) * (Outcome.slice z a).H / codewordRate) 1
+    fun g => by
+      rw [one_mul, expect_const_mul]
+      exact run2_Phi_le A g a
+  rw [one_mul, expect_const_mul] at h
+  simp only [div_eq_mul_inv] at h ⊢
+  rw [← expect_mul_const]
+  exact h
+
 
 /-! ## L16: accounting -/
 
