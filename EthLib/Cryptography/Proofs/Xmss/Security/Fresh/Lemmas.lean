@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Potentials
-public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Classify
+public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Layers
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Signer
 
 /-!
@@ -186,120 +186,6 @@ theorem evalDist_table_eq_join :
   sorry
 
 -- L5 itself, `G2_eq_G3`, is in `Fresh/Deferral.lean`.
-
-section Recover
-
-variable {m : Type → Type} [Monad m] [HasQuery HashSpec m]
-
-/-- The climb from a leaf through a path to a root, with key `e` choosing the sides. -/
-def climb (hashNode : MerkleLevel → Nat → Digest → Digest → m Digest) (e : Nat) (leaf : Digest)
-    (path : Fin treeHeight → Digest) : m Digest :=
-  (List.finRange treeHeight).foldlM (fun y level =>
-    let j := e / 2 ^ level.val
-    if j % 2 = 0 then hashNode level (j / 2) y (path level)
-    else hashNode level (j / 2) (path level) y) leaf
-
-/-- The verifier on the bottom layer: the digest's codeword and the root its signature reaches. -/
-def bottomRecover (P : PublicParameter) (e : LeafIndex) (msg : Message) (σ : Signature) :
-    m (Option (Encoding × Digest)) := do
-  let digest ← Concrete.encodingHash P e msg σ.randomness
-  match TargetSum.decodeDigest digest with
-  | none => pure none
-  | some x => do
-    let ends ← Concrete.recoverEndpoints P e x σ
-    let leaf ← Concrete.leafHash P e ends
-    let root ← climb (fun level j l r => Concrete.nodeHash P level (Concrete.merkleNodeOfNat j) l r)
-      e.val leaf σ.authPath
-    pure (some (x, root))
-
-/-- The verifier on the top layer, signing bottom root `root` by key `b`. -/
-def topRecover (P : PublicParameter) (b : TopIndex) (root : Digest) (part : LayerSignature) :
-    m (Option (Encoding × Digest)) := do
-  let digest ← Concrete.topEncodingHash P b root part.randomness
-  match TargetSum.decodeDigest digest with
-  | none => pure none
-  | some x => do
-    let ends ← EthLib.Cryptography.HashSig.sequenceFin fun i =>
-      Concrete.topChainWalk P b i (x i).val (chainLength - 1 - (x i).val) (part.chainValue i)
-    let leaf ← Concrete.topLeafHash P b ends
-    let topRoot ← climb (fun level j l r => Concrete.topNodeHash P level (Concrete.topNodeOfNat j) l r)
-      b.val leaf part.authPath
-    pure (some (x, topRoot))
-
-end Recover
-
-/-- A program of hash queries answered from a cache, and by 0 off it. -/
-noncomputable def replay {α : Type} (cache : QueryCache HashSpec) (oa : OracleComp HashSpec α) : α :=
-  evalWithAnswerFn (Concrete.replayHash cache) oa
-
-/-- Case E on the bottom layer: `e` signed codeword `x`, and the chain values and path are honest. -/
-def HonestBottom (g : Table) (s : RunState) (e : LeafIndex) (x : Encoding) (σ : Signature) : Prop :=
-  s.signedAt e = some x ∧
-  (∀ i, σ.chainValue i = chainValue (M := Id) g (.inl (e, i)) (x i)) ∧
-  ∀ level : MerkleLevel,
-    σ.authPath level = nodeValue (M := Id) g level.val (Concrete.authenticationPathNode e level)
-
-/-- Case E on the top layer: tree `b` revealed codeword `x`, and its values and path are honest. -/
-def HonestTop (g : Table) (s : RunState) (b : TopIndex) (x : Encoding) (part : LayerSignature) :
-    Prop :=
-  s.topRevealed b = some x ∧
-  (∀ i, part.chainValue i = chainValue (M := Id) g (.inr (b, i)) (x i)) ∧
-  ∀ level : MerkleLevel,
-    part.authPath level = topNodeValue (M := Id) g level.val (Concrete.topPathNode b level)
-
-/-- Every query of a replay lies in the cache's domain: no query falls through to the default. -/
-def Covered {α : Type} (cache : QueryCache HashSpec) (oa : OracleComp HashSpec α) : Prop :=
-  ∀ q ∈ runLog (Concrete.replayHash cache) oa, (cache q.1).isSome
-
-/-- L7, bottom layer: a covered replay on the visible cache that reaches bottom tree `b`'s root
-forces `Hit` or case E. -/
-theorem bottom_layer_hit_or_honest (g : Table) :
-    ∀ z ∈ support (run2 A g), ¬Run.bad z → ∀ e msg σ x root,
-      Covered (visibleCache g z.2.1) (bottomRecover (readParameter (M := Id) g) e msg σ) →
-      replay (visibleCache g z.2.1) (bottomRecover (readParameter (M := Id) g) e msg σ) =
-        some (x, root) →
-      root = Id.run (bottomRoot (M := Id) g (topKeyOf e)) →
-      Run.hit z ∨ HonestBottom g z.2.1 e x σ := by
-  sorry
-
-/-- L7, top layer: a covered replay on the visible cache that reaches the public root forces `Hit`
-or case E. -/
-theorem top_layer_hit_or_honest (g : Table) :
-    ∀ z ∈ support (run2 A g), ¬Run.bad z → ∀ b root part x topRoot,
-      Covered (visibleCache g z.2.1) (topRecover (readParameter (M := Id) g) b root part) →
-      replay (visibleCache g z.2.1) (topRecover (readParameter (M := Id) g) b root part) =
-        some (x, topRoot) →
-      topRoot = (publicKeyOfRest g.rest).root →
-      Run.hit z ∨ HonestTop g z.2.1 b x part := by
-  sorry
-
-/-- The verification of the forgery, replayed on the visible cache of a run, accepts.
-
-Both layers are covered, the top layer signs the bottom root, and it reaches the public root. -/
-def VerifierReplays (g : Table) (z : Run) : Prop :=
-  let P := readParameter (M := Id) g
-  let V := visibleCache g z.2.1
-  let f := z.1.1
-  ∃ x root xt,
-    Covered V (bottomRecover P f.leafIndex f.message f.signature) ∧
-    replay V (bottomRecover P f.leafIndex f.message f.signature) = some (x, root) ∧
-    Covered V (topRecover P (topKeyOf f.leafIndex) root f.signature.top) ∧
-    replay V (topRecover P (topKeyOf f.leafIndex) root f.signature.top) =
-      some (xt, (publicKeyOfRest g.rest).root)
-
-/-- L8, link: on a run whose folded verification accepted, the visible cache replays it.
-
-Each verifier query was answered from `c_A`, by a fresh draw written to `c_A`, or from `KI` at a
-slot that is exposed then and stays exposed. -/
-theorem verifierReplays_of_verified (g : Table) :
-    ∀ z ∈ support (run2 A g), z.1.2 = true → VerifierReplays g z := by
-  sorry
-
-/-- L8: a clean win whose verification replays sets `Hit` or some `Sel_a`. -/
-theorem hit_or_sel_of_verifierReplays (g : Table) :
-    ∀ z ∈ support (run2 A g), ¬Run.bad z → Run.win z → VerifierReplays g z →
-      Run.hit z ∨ ∃ a, Run.sel z a := by
-  sorry
 
 /-! ## L10, L11: probes and hits -/
 
