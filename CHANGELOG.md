@@ -1871,6 +1871,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- `isWithinWeakSubjectivityPeriod` (`Consensus/WeakSubjectivity.lean`) now accepts the state at the checkpoint when that state is at the first slot of the epoch.
+  Such a state does not hold the root of its own slot yet, so the check failed for it before.
+  `checkpointBlockRoot` gives the root that the check compares: from the latest block header at the first slot, and from the buffer of block roots after it.
+  The check now compares the epoch first, so a state at another epoch fails with `epochMismatch`, even when its block roots do not match.
+  `WeakSubjectivityError` has the new constructor `ssz`, with code 6, for a root that cannot be computed.
+  `isWithinWeakSubjectivityPeriod_eq_ok_iff` (`Consensus/Proofs/WeakSubjectivity.lean`) now states the root through `checkpointBlockRoot`; `isWithinWeakSubjectivityPeriod_eq_ok_iff_of_lt` keeps the old form after the first slot.
+  `isWithinWeakSubjectivityPeriod_of_stateTransition` and `isWithinWeakSubjectivityPeriod_of_processSlots` (`Consensus/Proofs/Transition/WeakSubjectivityCheckpoint.lean`) accept the post state of a block at the first slot and a state at an empty first slot, each with the root of its checkpoint block.
+
 - The gossipsub router now honours IDONTWANT: when `receiveRpc` (`Networking/Gossip/Router.lean`) relays a message, it skips each peer that sent an IDONTWANT for its ID.
   The IDONTWANT counts when it came in an earlier RPC that the graylist did not drop, within the cap `maxIDontWantMessages` and the lifetime of the seen cache.
   `ClientChoices` has the new field `maxIDontWantMessages`, and `RouterState` and `GossipCounts` the new fields `dontSend` and `idontwants`.

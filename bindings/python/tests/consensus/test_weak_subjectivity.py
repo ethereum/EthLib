@@ -1,5 +1,6 @@
 """Weak subjectivity periods and checkpoint staleness against the consensus-specs tables."""
 
+import hashlib
 import struct
 
 import pytest
@@ -79,10 +80,14 @@ def _registry(count: int, effective_balance: int) -> dict[str, bytes]:
     }
 
 
-def phase0_state(count: int, effective_balance: int, slot: int = 0, roots=None) -> bytes:
+def phase0_state(
+    count: int, effective_balance: int, slot: int = 0, roots=None, header: bytes | None = None
+) -> bytes:
     """The SSZ bytes of a mainnet Phase 0 state with `count` equal validators."""
     # `roots` maps an index of the block roots to the root that it holds.
     values = {**_registry(count, effective_balance), "slot": struct.pack("<Q", slot)}
+    if header is not None:
+        values["latest_block_header"] = header
     if roots:
         block_roots = bytearray(8192 * 32)
         for index, root in roots.items():
@@ -325,6 +330,46 @@ def test_state_at_another_epoch():
     ) as info:
         _is_within(state, _checkpoint(EPOCH - 1, ROOT), EPOCH)
     assert info.value.code == 5
+
+
+# A block header: slot, proposer index, then the parent, state and body roots.
+def _header(slot: int, state_root: bytes) -> bytes:
+    return struct.pack("<QQ", slot, 7) + bytes([2]) * 32 + state_root + bytes([3]) * 32
+
+
+def _header_root(header: bytes) -> bytes:
+    """The hash tree root of a header: its five fields as chunks, padded to eight."""
+
+    def sha(left: bytes, right: bytes) -> bytes:
+        return hashlib.sha256(left + right).digest()
+
+    slot, proposer = header[:8].ljust(32, b"\0"), header[8:16].ljust(32, b"\0")
+    parent, state, body = header[16:48], header[48:80], header[80:112]
+    zero = bytes(32)
+    left = sha(sha(slot, proposer), sha(parent, state))
+    return sha(left, sha(sha(body, zero), sha(zero, zero)))
+
+
+def test_state_at_the_first_slot_after_an_empty_slot():
+    # The state is at the first slot of epoch 10, and the last block is one slot before it.
+    # The state does not hold a root for its own slot, so the root comes from its header.
+    header = _header(32 * EPOCH - 1, bytes([4]) * 32)
+    state = phase0_state(32768, 32 * GWEI, slot=32 * EPOCH, header=header)
+    assert _is_within(state, _checkpoint(EPOCH, _header_root(header)), EPOCH)
+    assert not _is_within(state, _checkpoint(EPOCH, _header_root(header)), EPOCH + 666)
+
+
+def test_state_at_the_first_slot_with_another_root():
+    # The checkpoint names a root that is not the root of the latest block header.
+    header = _header(32 * EPOCH - 1, bytes([4]) * 32)
+    state = phase0_state(32768, 32 * GWEI, slot=32 * EPOCH, header=header)
+    message = (
+        f"expected checkpoint root 0x{ROOT.hex()}, "
+        f"got the block root 0x{_header_root(header).hex()} that the state holds at that epoch"
+    )
+    with raises(consensus.WeakSubjectivityError, message) as info:
+        _is_within(state, _checkpoint(EPOCH, ROOT), EPOCH)
+    assert info.value.code == 4
 
 
 def test_time_out_of_range():
