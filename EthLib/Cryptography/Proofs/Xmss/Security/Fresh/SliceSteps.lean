@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Lemmas
+import Mathlib.Data.BitVec
 
 /-!
 # Fresh leanXMSS proof: how the steps of `G2` move the slices
@@ -18,6 +19,10 @@ Proved here: L14 (`Slice.H_le`), and L16's pathwise count
 open OracleComp OracleSpec ENNReal
 
 namespace XmssSecurity.Fresh
+
+-- Membership in these sets of cells must not unfold: `Finset.univ` over `Message × Randomness`
+-- has `2^384` elements.
+attribute [local irreducible] Slice.cells Slice.codewordCells Slice.K
 
 /-! ## Cells of slot `bd(a)` -/
 
@@ -188,10 +193,168 @@ theorem slice_cacheQuery_self (g : Table) (a : LeafIndex) (u : Message × Random
   simp only [RunState.slice, hs, Option.getD_none]
   exact sliceOf_cacheQuery_self _ _ _ _ _
 
+/-! ## A slice as a cache of the lazy random oracle on cells
+
+The signer's scan of message `m` is VCVio's first-accepted scan of the cells `(m, rho)`, along
+the orbit of `rho -> rho + 1`; its selection weights are the slice's `W`. -/
+
+/-- A slice as a cache of the lazy random oracle on cells. -/
+def Slice.cache (sl : Slice) : QueryCache ((Message × Randomness) →ₒ HashOutput) :=
+  QueryCache.ofFn sl
+
+/-- The cell `(m, rho)` of message `m`. -/
+def cellAt (m : Message) (ρ : Randomness) : Message × Randomness := (m, ρ)
+
+theorem mem_acceptedAnswers (y : HashOutput) :
+    y ∈ acceptedAnswers ↔ IsCodewordDigest (truncateHash y) = true := by
+  simp [acceptedAnswers]
+
+/-- A uniform answer truncates to a codeword with probability `p`. -/
+theorem prEvent_accepted :
+    Pr{let y ← ($ᵗ HashOutput : ProbComp HashOutput)}[y ∈ acceptedAnswers] = codewordRate := by
+  have h : Pr{let y ← ($ᵗ HashOutput : ProbComp HashOutput)}[y ∈ acceptedAnswers] =
+      Pr{let y ← ($ᵗ HashOutput : ProbComp HashOutput)}[IsCodewordDigest (truncateHash y) = true] :=
+    prEvent_congr _ _ _ fun y => mem_acceptedAnswers y
+  rw [h, ← prEvent_map ($ᵗ HashOutput) truncateHash (fun d => IsCodewordDigest d = true),
+    EvalDistEq.prEvent_eq EthLib.Cryptography.HashSig.evalDist_truncate_uniformHashOutput,
+    SampleableType.prEvent_uniformSample, codewordRate, digestCount, Fintype.card_bitVec]
+  rfl
+
+theorem prEvent_not_accepted :
+    Pr{let y ← ($ᵗ HashOutput : ProbComp HashOutput)}[y ∉ acceptedAnswers] = 1 - codewordRate := by
+  rw [prEvent_not_eq_one_sub, prEvent_accepted]
+
+/-- `rho -> rho - 1`, iterated `k` times. -/
+theorem increment_symm_iterate (ρ : Randomness) (k : Nat) :
+    (⇑increment.symm)^[k] ρ = ρ - BitVec.ofNat randomnessBits k := by
+  induction k with
+  | zero => simp
+  | succ k ih =>
+    rw [Function.iterate_succ_apply', ih]
+    change ρ - BitVec.ofNat randomnessBits k - 1 = _
+    rw [sub_sub, BitVec.ofNat_add]
+    rfl
+
+theorem increment_iterate (ρ : Randomness) (k : Nat) :
+    (⇑increment)^[k] ρ = ρ + BitVec.ofNat randomnessBits k := by
+  induction k with
+  | zero => simp
+  | succ k ih =>
+    rw [Function.iterate_succ_apply', ih]
+    change ρ + BitVec.ofNat randomnessBits k + 1 = _
+    rw [add_assoc, BitVec.ofNat_add]
+    rfl
+
+/-- The signer's scan of `2^32` randomizers visits distinct cells. -/
+theorem orbit_nodup (m : Message) (r : Randomness) :
+    ((AcceptedScan.orbit increment signingAttemptLimit r).map (cellAt m)).Nodup := by
+  refine List.Nodup.map (fun ρ ρ' h => congrArg Prod.snd h) ?_
+  refine List.nodup_ofFn.2 fun i j h => Fin.ext ?_
+  rw [increment_iterate, increment_iterate] at h
+  have := congrArg BitVec.toNat (add_left_cancel h)
+  have hi := i.isLt
+  have hj := j.isLt
+  simp only [signingAttemptLimit] at hi hj
+  simp only [BitVec.toNat_ofNat, randomnessBits] at this
+  rwa [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at this
+
+/-- VCVio's pass factor is the slice's. -/
+theorem passFactor_eq (sl : Slice) (m : Message) (ρ : Randomness) :
+    AcceptedScan.passFactor acceptedAnswers (cellAt m) sl.cache ρ = sl.passFactor (m, ρ) := by
+  unfold AcceptedScan.passFactor Slice.passFactor Slice.digest
+  have hc : sl.cache.toFn (cellAt m ρ) = sl (m, ρ) := rfl
+  rw [hc]
+  rcases sl (m, ρ) with _ | w
+  · exact prEvent_not_accepted
+  · simp only [Option.map_some, mem_acceptedAnswers]
+
+/-- VCVio's selection weight is the slice's `W`. -/
+theorem selectionWeight_eq (sl : Slice) (m : Message) (ρ : Randomness) :
+    AcceptedScan.selectionWeight acceptedAnswers (cellAt m) increment signingAttemptLimit
+      sl.cache ρ = sl.W (m, ρ) := by
+  unfold AcceptedScan.selectionWeight Slice.W
+  refine Finset.sum_congr rfl fun d _ => Finset.prod_congr rfl fun k _ => ?_
+  rw [increment_symm_iterate, passFactor_eq]
+
+/-- The randomizers `rho` with `(m, rho)` in a set of cells. -/
+noncomputable def rowsIn (F : Finset (Message × Randomness)) (m : Message) : Finset Randomness :=
+  Finset.univ.filter fun ρ => (m, ρ) ∈ F
+
+theorem mem_rowsIn {F : Finset (Message × Randomness)} {m : Message} {ρ : Randomness} :
+    ρ ∈ rowsIn F m ↔ (m, ρ) ∈ F := by
+  rw [rowsIn, Finset.mem_filter]
+  exact and_iff_right (Finset.mem_univ _)
+
+/-- A sum over a set of cells, line by line. -/
+theorem sum_eq_sum_rowsIn (F : Finset (Message × Randomness)) (f : Message × Randomness → ℝ≥0∞) :
+    ∑ u ∈ F, f u = ∑ m, ∑ ρ ∈ rowsIn F m, f (m, ρ) := by
+  rw [← Finset.filter_univ_mem F, Finset.sum_filter, Fintype.sum_prod_type]
+  refine Finset.sum_congr rfl fun m _ => ?_
+  rw [rowsIn, Finset.sum_filter, Finset.filter_univ_mem]
+
+/-- The size of a set of cells, line by line. -/
+theorem card_eq_sum_rowsIn (F : Finset (Message × Randomness)) :
+    (F.card : ℝ≥0∞) = ∑ m, ((rowsIn F m).card : ℝ≥0∞) := by
+  rw [Finset.cast_card, sum_eq_sum_rowsIn F (fun _ => 1)]
+  exact Finset.sum_congr rfl fun m _ => (Finset.cast_card _).symm
+
+open OracleComp.AcceptedScan in
+/-- Summed over all starts, the scan of message `m` selects a cell of a set of cached codeword
+cells with the summed weights of the set. -/
+theorem sum_prEvent_scan_mem (sl : Slice) (m : Message) (F : Finset Randomness)
+    (good : ∀ ρ ∈ F, ∃ w, sl (m, ρ) = some w ∧ w ∈ acceptedAnswers) :
+    ∑ r, Pr{let z ← (simulateQ randomOracle (scan acceptedAnswers (cellAt m)
+        (orbit increment signingAttemptLimit r))).run sl.cache}[∃ ρ ∈ F, z.1 = some ρ] =
+      ∑ ρ ∈ F, sl.W (m, ρ) := by
+  classical
+  simp_rw [prEvent_exists_finset_eq_sum F _
+    (fun (ρ : Randomness) (z : Option Randomness × ((Message × Randomness) →ₒ HashOutput).QueryCache) =>
+      z.1 = some ρ)
+    (fun z i _ j _ hi hj => Option.some_injective _ (hi.symm.trans hj))]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun ρ hρ => ?_
+  obtain ⟨w, hw, ok⟩ := good ρ hρ
+  rw [AcceptedScan.sum_prEvent_scan_eq_selectionWeight acceptedAnswers (cellAt m) increment
+    signingAttemptLimit (orbit_nodup m) sl.cache (x := ρ) (w := w) hw ok, selectionWeight_eq]
+
+/-- A cell is a codeword cell when its answer truncates to a codeword. -/
+theorem Slice.mem_codewordCells (sl : Slice) (u : Message × Randomness) :
+    u ∈ sl.codewordCells ↔ ∃ w, sl u = some w ∧ w ∈ acceptedAnswers := by
+  simp [Slice.codewordCells, Slice.digest, mem_acceptedAnswers]
+
+/-! ## L14: the selection mass -/
+
 /-- L14: the selection mass of a slice. -/
 theorem Slice.H_le (sl : Slice) :
     sl.H ≤ sl.n + sl.V * (1 - codewordRate) / codewordRate := by
-  sorry
+  have hp0 := codewordRate_ne_zero
+  have hpT : codewordRate ≠ ⊤ := ne_top_of_lt codewordRate_lt_one
+  have good : ∀ m ∈ (Finset.univ : Finset Message), ∀ ρ ∈ rowsIn sl.codewordCells m,
+      ∃ w, sl.cache (cellAt m ρ) = some w ∧ w ∈ acceptedAnswers := by
+    intro m _ ρ hρ
+    exact (sl.mem_codewordCells (m, ρ)).1 (mem_rowsIn.1 hρ)
+  have mass := AcceptedScan.mul_sum_sum_selectionWeight_le Finset.univ acceptedAnswers cellAt
+    sl.cache (rowsIn sl.codewordCells) good
+    increment signingAttemptLimit (fun m _ r => orbit_nodup m r)
+  simp only [prEvent_accepted, selectionWeight_eq] at mass
+  rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum, ← sum_eq_sum_rowsIn,
+    ← card_eq_sum_rowsIn] at mass
+  have hn : (sl.n : ℝ≥0∞) =
+      ∑ m, ((OracleComp.AcceptedScan.occupied (cellAt m) sl.cache).card : ℝ≥0∞) := by
+    rw [Slice.n, card_eq_sum_rowsIn]
+    refine Finset.sum_congr rfl fun m _ => ?_
+    have hrows : rowsIn sl.cells m = OracleComp.AcceptedScan.occupied (cellAt m) sl.cache := by
+      ext ρ
+      rw [mem_rowsIn, OracleComp.AcceptedScan.occupied, Finset.mem_filter, Slice.cells,
+        Finset.mem_filter]
+      simp only [Finset.mem_univ, true_and]
+      rfl
+    rw [hrows]
+  rw [← hn] at mass
+  rw [← ENNReal.mul_le_mul_iff_right hp0 hpT, mul_add, mul_div_assoc, mul_left_comm,
+    ENNReal.mul_div_cancel hp0 hpT, mul_comm (sl.V : ℝ≥0∞)]
+  exact mass
+
 
 /-- No slice has a cell at the start. -/
 theorem RunState.slice_init (g : Table) (a : LeafIndex) :
