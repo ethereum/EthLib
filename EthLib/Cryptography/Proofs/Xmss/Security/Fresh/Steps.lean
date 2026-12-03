@@ -124,6 +124,80 @@ theorem hashStep_bad (test mask : Bool) (x : HashInput) (s : RunState) (hs : s.b
   rw [h]
   simp [hs]
 
+/-! ## A hash step under any answers
+
+Once the parameter read is answered, a hash step is one of three programs: a warm input, a cold
+probe, or a cold input off the hidden slots. These lemmas state them for any answers to the reads,
+so the games at a table (`tableAnswer`) and `G3`'s fixed remaining cells (`restFix`) share them. -/
+
+/-- The bookkeeping of a probe `(h, v)`: it is counted, and an untested step records its payload. -/
+def RunState.noteProbe (test : Bool) (s : RunState) (h : HidDom) (v : Digest) : RunState :=
+  { s with
+    probes := s.probes + 1
+    recorded :=
+      if test then s.recorded else Function.update s.recorded h (insert v (s.recorded h)) }
+
+@[simp] theorem RunState.noteProbe_true (s : RunState) (h : HidDom) (v : Digest) :
+    s.noteProbe true h v = { s with probes := s.probes + 1 } := rfl
+
+section Run
+
+variable {n : Type → Type} [Monad n] [LawfulMonad n] (ans : QueryImpl QSpec n)
+  (test mask : Bool) (x : HashInput) (s : RunState) {P : PublicParameter}
+  (hP : simulateQ ans (qread s (.inr .parameter) : OracleComp QSpec PublicParameter) = pure P)
+include hP
+
+/-- A hash step at a warm input returns the cached answer; a probe is noted. -/
+theorem hashStep_run_warm {u : HashOutput} (hc : s.cache x = some u) :
+    simulateQ ans ((hashStep test mask x).run s) =
+      pure (u, match (chainSlot P x).filter (fun hv => s.hidden hv.1) with
+        | some (h, v) => s.noteProbe test h v
+        | none => s) := by
+  simp only [hashStep, StateT.run_mk, simulateQ_bind, hP, pure_bind]
+  rcases hp : (chainSlot P x).filter (fun hv => s.hidden hv.1) with _ | ⟨h, v⟩ <;>
+    simp [hc, RunState.noteProbe]
+  all_goals rfl
+
+/-- A hash step at a cold input off the hidden slots: keygen's answer, or a fresh answer written
+to `c_A`. -/
+theorem hashStep_run_free (hc : s.cache x = none)
+    (hp : (chainSlot P x).filter (fun hv => s.hidden hv.1) = none) :
+    simulateQ ans ((hashStep test mask x).run s) =
+      simulateQ ans (simulateQ (qread s) (keygenAnswer tabQuery x)) >>= fun o => match o with
+        | some w => pure (w, s)
+        | none => (fun u => (u, { s with cache := s.cache.cacheQuery x u })) <$>
+            simulateQ ans (sampleIn HashOutput) := by
+  simp only [hashStep, StateT.run_mk, simulateQ_bind, hP, pure_bind]
+  simp only [hc, hp, Option.isSome_none, Bool.and_false, Bool.false_eq_true, ite_false,
+    Bool.or_false, simulateQ_bind]
+  refine bind_congr fun o => ?_
+  cases o <;> simp
+
+/-- A hash step at a cold probe `(h, v)`: the probe is noted; a tested step reads the hidden value
+and sets `bad` if it is `v`; the answer is fresh when masked, and keygen's or fresh otherwise. -/
+theorem hashStep_run_probe {h : HidDom} {v : Digest} (hc : s.cache x = none)
+    (hp : (chainSlot P x).filter (fun hv => s.hidden hv.1) = some (h, v)) :
+    simulateQ ans ((hashStep test mask x).run s) =
+      (if test then (fun w => decide (w = v)) <$> simulateQ ans (qread s (.inl h))
+        else pure false) >>= fun flag =>
+      if mask then (fun u => (u, { s.noteProbe test h v with
+          cache := s.cache.cacheQuery x u
+          bad := s.bad || flag })) <$> simulateQ ans (sampleIn HashOutput)
+      else simulateQ ans (simulateQ (qread { s.noteProbe test h v with bad := s.bad || flag })
+          (keygenAnswer tabQuery x)) >>= fun o => match o with
+        | some w => pure (w, { s.noteProbe test h v with bad := s.bad || flag })
+        | none => (fun u => (u, { s.noteProbe test h v with
+            cache := s.cache.cacheQuery x u
+            bad := s.bad || flag })) <$> simulateQ ans (sampleIn HashOutput) := by
+  simp only [hashStep, StateT.run_mk, simulateQ_bind, hP, pure_bind]
+  cases test <;> cases mask <;> simp [hc, hp, RunState.noteProbe]
+  · refine bind_congr fun o => ?_
+    cases o <;> simp
+  · refine bind_congr fun a => bind_congr fun o => ?_
+    cases o <;> simp
+
+end Run
+
 /-- The signer's scan changes only `c_A`, only at empty cells of slot `bd(a)`, and a selected
 digest decodes to its codeword. Every answer is allowed. -/
 theorem scanTrials_fields (P : PublicParameter) (a : LeafIndex) (m : Message)

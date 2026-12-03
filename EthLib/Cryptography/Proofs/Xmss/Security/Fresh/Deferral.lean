@@ -95,6 +95,12 @@ theorem simulateQ_tableAnswer_qread (g : Table) (s : RunState) (d : TabDom) :
     rw [simulateQ_spec_query]
     rfl
 
+/-- At a table the parameter read is the table's parameter. -/
+theorem simulateQ_tableAnswer_parameter (g : Table) (s : RunState) :
+    simulateQ (tableAnswer g) (qread s (.inr .parameter) : OracleComp QSpec PublicParameter) =
+      (pure (g (.inr .parameter)) : ProbComp PublicParameter) :=
+  simulateQ_tableAnswer_qread g s (.inr .parameter)
+
 /-- At a fixed table the annotations of a step's reads do not matter. -/
 theorem simulateQ_tableAnswer_qread_prog {α : Type} (g : Table) (s : RunState)
     (X : OracleComp TabSpec α) :
@@ -153,64 +159,58 @@ theorem recordStep_inv (g : Table) :
     obtain ⟨_, _, rfl⟩ := hy
     exact hs
   · -- A hash query.
-    simp only [implO, hashStep, StateT.run, StateT.mk, simulateQ_bind] at hy
-    erw [simulateQ_tableAnswer_qread, pure_bind] at hy
-    rcases hc : s.cache x with _ | u <;>
-      rcases hp : Option.filter (fun hv => s.hidden hv.1)
-        (chainSlot (g (Sum.inr RestCell.parameter)) x) with _ | ⟨h, v⟩
-    · -- Cold and not a probe: keygen's answer, or a fresh write at an unhidden slot.
-      simp [hc, hp] at hy
-      obtain ⟨o, -, hy⟩ := hy
-      have hs' : RecInv g { s with bad := s.bad } := hs.mono rfl rfl rfl rfl rfl
-        fun _ => subset_rfl
-      cases o with
-      | some u =>
-        simp at hy
-        subst hy
-        exact hs'
-      | none =>
-        simp [simulateQ_tableAnswer_sampleIn] at hy
-        obtain ⟨u, -, rfl⟩ := hy
-        refine hs'.cacheQuery x u fun h v hv hh => ?_
-        have : Option.filter (fun hv => s.hidden hv.1) (chainSlot (g (Sum.inr RestCell.parameter)) x)
-            = some (h, v) := by
-          change chainSlot (readParameter (M := Id) g) x = some (h, v) at hv
-          simp [readParameter] at hv
-          simp [hv, show s.hidden h = true from hh]
-        rw [hp] at this
-        cases this
-    · -- A cold probe: its payload is recorded where its fresh answer is written.
-      simp [hc, hp] at hy
-      obtain ⟨u, -, rfl⟩ := hy
-      have hs' : RecInv g { s with
-          probes := s.probes + 1
-          recorded := Function.update s.recorded h (insert v (s.recorded h))
-          bad := s.bad } :=
-        hs.mono rfl rfl rfl rfl rfl fun h' => by
-          by_cases e : h' = h
-          · subst e
-            simp [Finset.subset_insert]
-          · simp [Function.update_of_ne e]
-      refine hs'.cacheQuery x u fun h' v' hv hh => ?_
-      have hfilt := hp
-      rw [Option.filter_eq_some_iff] at hfilt
-      change chainSlot (readParameter (M := Id) g) x = some (h', v') at hv
-      simp only [readParameter] at hv
-      rw [hv] at hfilt
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hfilt.1)
-      simp
-    · -- A cache hit that is not a probe changes nothing.
-      simp [hc, hp] at hy
-      subst hy
-      exact hs
-    · -- A cache hit that is a probe records its payload again.
-      simp [hc, hp] at hy
-      subst hy
-      exact hs.mono rfl rfl rfl rfl rfl fun h' => by
+    change y ∈ support (simulateQ (tableAnswer g) ((hashStep false true x).run s)) at hy
+    have hP := simulateQ_tableAnswer_parameter g s
+    -- Recording a probe's payload keeps the invariant.
+    have hnote : ∀ h v, RecInv g (s.noteProbe false h v) := fun h v =>
+      hs.mono rfl rfl rfl rfl rfl fun h' => by
         by_cases e : h' = h
         · subst e
-          simp [Finset.subset_insert]
-        · simp [Function.update_of_ne e]
+          simp [RunState.noteProbe, Finset.subset_insert]
+        · simp [RunState.noteProbe, Function.update_of_ne e]
+    rcases hc : s.cache x with _ | u
+    · rcases hp : (chainSlot (g (.inr .parameter)) x).filter (fun hv => s.hidden hv.1) with
+        _ | ⟨h, v⟩
+      · -- Cold and not a probe: keygen's answer, or a fresh write at an unhidden slot.
+        rw [hashStep_run_free _ _ _ x s hP hc hp, mem_support_bind_iff] at hy
+        obtain ⟨o, -, hy⟩ := hy
+        cases o with
+        | some u =>
+          rw [mem_support_pure_iff] at hy
+          subst hy
+          exact hs
+        | none =>
+          simp only [simulateQ_tableAnswer_sampleIn, support_map, support_uniformSample,
+            Set.image_univ, Set.mem_range] at hy
+          obtain ⟨u, rfl⟩ := hy
+          refine hs.cacheQuery x u fun h v hv hh => ?_
+          have : (chainSlot (g (.inr .parameter)) x).filter (fun hv => s.hidden hv.1) =
+              some (h, v) := by
+            change chainSlot (readParameter (M := Id) g) x = some (h, v) at hv
+            simp [readParameter] at hv
+            simp [hv, show s.hidden h = true from hh]
+          rw [hp] at this
+          cases this
+      · -- A cold probe: its payload is recorded where its fresh answer is written.
+        rw [hashStep_run_probe _ _ _ x s hP hc hp] at hy
+        simp only [Bool.false_eq_true, ite_false, ite_true, pure_bind, Bool.or_false,
+          simulateQ_tableAnswer_sampleIn, support_map, support_uniformSample, Set.image_univ,
+          Set.mem_range] at hy
+        obtain ⟨u, rfl⟩ := hy
+        refine (hnote h v).cacheQuery x u fun h' v' hv hh => ?_
+        have hfilt := hp
+        rw [Option.filter_eq_some_iff] at hfilt
+        change chainSlot (readParameter (M := Id) g) x = some (h', v') at hv
+        simp only [readParameter] at hv
+        rw [hv] at hfilt
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hfilt.1)
+        simp [RunState.noteProbe]
+    · -- A warm input changes nothing, but notes a probe.
+      rw [hashStep_run_warm _ _ _ x s hP hc, mem_support_pure_iff] at hy
+      subst hy
+      split
+      · exact hnote _ _
+      · exact hs
   · -- A signing request.
     obtain ⟨-, hrec, -, -, hsig, -, htop, hcache⟩ :=
       signStep_support g (tableAnswer g) (tableAnswer_rest g) req s y hy
@@ -321,31 +321,38 @@ theorem signStep_recProj (g : Table) (req : SignRequest) (s : RunState) :
 theorem hashStep_recProj (g : Table) (x : HashInput) (s : RunState) (hs : RecInv g s) :
     Prod.map id (recProj g) <$> simulateQ (tableAnswer g) ((hashStep false true x).run s) =
       simulateQ (tableAnswer g) ((hashStep true true x).run (recProj g s)) := by
-  have hh : (recProj g s).hidden = s.hidden := rfl
-  have hc' : (recProj g s).cache = s.cache := rfl
-  simp only [hashStep, StateT.run, StateT.mk, simulateQ_bind, hh, hc']
-  erw [simulateQ_tableAnswer_qread]
-  simp only [pure_bind]
-  rcases hc : s.cache x with _ | u <;>
-    rcases hp : Option.filter (fun hv => s.hidden hv.1)
-      (chainSlot (g (Sum.inr RestCell.parameter)) x) with _ | ⟨h, v⟩
-  · -- Cold and not a probe: both decide `KI` from the table and write the same fresh answer.
-    simp [hp, simulateQ_tableAnswer_qread_prog, map_bind]
-    refine bind_congr fun o => ?_
-    cases o <;> simp [recProj, simulateQ_tableAnswer_sampleIn]
-  · -- A cold probe: recording its payload is testing it against the hidden value.
-    simp [hp, simulateQ_tableAnswer_sampleIn]
-    erw [simulateQ_tableAnswer_qread]
-    simp only [pure_bind]
-    congr 1
-    funext a
-    simp [recProj, recordedHit_insert, Table.hid]
-    exact congrArg _ (decide_eq_decide.mpr Iff.rfl)
-  · simp [hp, recProj]
-  · -- A warm probe: its payload was recorded at its cold write.
-    obtain ⟨hslot, hhid⟩ := Option.filter_eq_some_iff.mp hp
-    have hmem : v ∈ s.recorded h := hs.1 x u hc h v hslot hhid
-    simp [hp, recProj, recordedHit_insert_of_mem _ _ _ _ hmem]
+  have hP := simulateQ_tableAnswer_parameter g s
+  have hP' := simulateQ_tableAnswer_parameter g (recProj g s)
+  rcases hc : s.cache x with _ | u
+  · rcases hp : (chainSlot (g (.inr .parameter)) x).filter (fun hv => s.hidden hv.1) with
+      _ | ⟨h, v⟩
+    · -- Cold and not a probe: both decide `KI` from the table and write the same fresh answer.
+      rw [hashStep_run_free _ _ _ x s hP hc hp, hashStep_run_free _ _ _ x _ hP' hc hp, map_bind,
+        simulateQ_tableAnswer_qread_prog, simulateQ_tableAnswer_qread_prog]
+      refine bind_congr fun o => ?_
+      cases o <;> simp [recProj, simulateQ_tableAnswer_sampleIn]
+    · -- A cold probe: recording its payload is testing it against the hidden value.
+      rw [hashStep_run_probe _ _ _ x s hP hc hp, hashStep_run_probe _ _ _ x _ hP' hc hp]
+      simp only [Bool.false_eq_true, ite_false, ite_true, pure_bind, Bool.or_false,
+        simulateQ_tableAnswer_sampleIn, Functor.map_map]
+      congr 1
+      funext a
+      simp [recProj, RunState.noteProbe, recordedHit_insert, Table.hid]
+      exact congrArg _ (decide_eq_decide.mpr Iff.rfl)
+  · rw [hashStep_run_warm _ _ _ x s hP hc, hashStep_run_warm _ _ _ x _ hP' hc, map_pure]
+    rcases hp : (chainSlot (g (.inr .parameter)) x).filter (fun hv => s.hidden hv.1) with
+      _ | ⟨h, v⟩
+    · have hp' : (chainSlot (g (.inr .parameter)) x).filter
+          (fun hv => (recProj g s).hidden hv.1) = none := hp
+      rw [hp, hp']
+      rfl
+    · -- A warm probe: its payload was recorded at its cold write.
+      obtain ⟨hslot, hhid⟩ := Option.filter_eq_some_iff.mp hp
+      have hmem : v ∈ s.recorded h := hs.1 x u hc h v hslot hhid
+      have hp' : (chainSlot (g (.inr .parameter)) x).filter
+          (fun hv => (recProj g s).hidden hv.1) = some (h, v) := hp
+      rw [hp, hp']
+      simp [recProj, RunState.noteProbe, recordedHit_insert_of_mem _ _ _ _ hmem]
 
 /-- One recording step, seen through `recProj`, is one testing step. -/
 theorem recordStep_proj (g : Table) :
@@ -628,37 +635,42 @@ theorem hashStep_jinv (gR : RestTable) (x : HashInput) (s : RunState) (q : AnnSt
   have coin : ∀ {Y E}, AllQueriesSatisfy (simulateQ (restFix gR) (sampleIn HashOutput))
       (Allowed Y E) :=
     AllQueriesSatisfy.restFix gR (allQueriesSatisfy_sampleIn (AllowedQ _ _) (fun _ => trivial) _)
-  simp only [hashStep, StateT.run_mk, simulateQ_bind] at hz
-  erw [restFix_qread_inr] at hz
-  simp only [simulateQ_pure, pure_bind] at hz
-  rcases hc : (s.cache x : Option HashOutput) with _ | u <;>
-    rcases hp : Option.filter (fun hv => s.hidden hv.1) (chainSlot (gR RestCell.parameter) x)
-      with _ | ⟨h, v⟩
-  all_goals simp only [hc, hp, Option.isSome_none, Option.isSome_some, Bool.and_false, Bool.and_true,
-    Bool.false_eq_true, ite_false, ite_true, Bool.or_false, simulateQ_bind, simulateQ_pure,
-    StateT.run_bind, StateT.run_pure, mem_support_bind_iff, mem_support_pure_iff] at hz
-  · -- Cold and not a probe: keygen's decision reads only exposed cells.
-    obtain ⟨y, hy, hz⟩ := hz
-    rw [restFix_qread] at hy
-    have hy' := flagInv_run s.recorded (fun h => s.hidden h = false)
-      (AllQueriesSatisfy.annotY s.recorded (keygenAnswer_hidReads_exposed gR s x hp)) hs.1 hy
-    rcases y with ⟨_ | u, q'⟩
-    · simp only [simulateQ_bind, simulateQ_pure, StateT.run_bind, StateT.run_pure,
-        mem_support_bind_iff, mem_support_pure_iff] at hz
+  have hP : simulateQ (restFix gR) (qread s (.inr .parameter) : OracleComp QSpec PublicParameter) =
+      pure (gR .parameter) := restFix_qread_inr gR s .parameter
+  rcases hc : s.cache x with _ | u
+  · rcases hp : (chainSlot (gR .parameter) x).filter (fun hv => s.hidden hv.1) with _ | ⟨h, v⟩
+    · -- Cold and not a probe: keygen's decision reads only exposed cells.
+      rw [hashStep_run_free _ _ _ x s hP hc hp] at hz
+      simp only [simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hz
+      obtain ⟨y, hy, hz⟩ := hz
+      rw [restFix_qread] at hy
+      have hy' := flagInv_run s.recorded (fun h => s.hidden h = false)
+        (AllQueriesSatisfy.annotY s.recorded (keygenAnswer_hidReads_exposed gR s x hp)) hs.1 hy
+      rcases y with ⟨_ | u, q'⟩
+      · simp only [map_eq_bind_pure_comp, Function.comp_apply, simulateQ_bind, simulateQ_pure,
+          StateT.run_bind, StateT.run_pure, mem_support_bind_iff, mem_support_pure_iff] at hz
+        obtain ⟨w, hw, rfl⟩ := hz
+        exact flagInv_run _ _ coin hy' hw
+      · simp only [simulateQ_pure, StateT.run_pure, mem_support_pure_iff] at hz
+        subst hz
+        exact hy'
+    · -- A cold probe: a coin, and the payload is recorded at a hidden, hence uncached, cell.
+      rw [hashStep_run_probe _ _ _ x s hP hc hp] at hz
+      simp only [Bool.false_eq_true, ite_false, ite_true, pure_bind, Bool.or_false,
+        map_eq_bind_pure_comp, Function.comp_apply, simulateQ_bind, simulateQ_pure,
+        StateT.run_bind, StateT.run_pure, mem_support_bind_iff, mem_support_pure_iff] at hz
       obtain ⟨w, hw, rfl⟩ := hz
-      exact flagInv_run _ _ coin hy' hw
-    · simp only [simulateQ_pure, StateT.run_pure, mem_support_pure_iff] at hz
-      subst hz
-      exact hy'
-  · -- A cold probe: a coin, and the payload is recorded at a hidden, hence uncached, cell.
-    obtain ⟨w, hw, rfl⟩ := hz
-    have hh : s.hidden h = true := (Option.filter_eq_some_iff.mp hp).2
-    exact (flagInv_run _ _ coin hs.1 hw).record h v (by simp [hh])
-  · subst hz
-    exact hs.1
-  · subst hz
-    have hh : s.hidden h = true := (Option.filter_eq_some_iff.mp hp).2
-    exact hs.1.record h v (by simp [hh])
+      have hh : s.hidden h = true := (Option.filter_eq_some_iff.mp hp).2
+      exact (flagInv_run _ _ coin hs.1 hw).record h v (by simp [hh])
+  · -- A warm input: no read, and a probe's payload is recorded at a hidden cell.
+    rw [hashStep_run_warm _ _ _ x s hP hc] at hz
+    simp only [simulateQ_pure, StateT.run_pure, mem_support_pure_iff] at hz
+    subst hz
+    rcases hp : (chainSlot (gR .parameter) x).filter (fun hv => s.hidden hv.1) with
+      _ | ⟨h, v⟩ <;> simp only [hp]
+    · exact hs.1
+    · have hh : s.hidden h = true := (Option.filter_eq_some_iff.mp hp).2
+      exact hs.1.record h v (by simp [hh])
 
 theorem restFix_qread_topSigned (gR : RestTable) (s : RunState) (b : TopIndex) :
     simulateQ (restFix gR) (simulateQ (qread s) (topSigned tabQuery b)) =

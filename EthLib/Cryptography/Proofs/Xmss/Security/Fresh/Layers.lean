@@ -881,7 +881,7 @@ theorem hashStep_visible (g : Table) (x : HashInput) (s : RunState) :
   · rcases hp : (chainSlot (g (.inr .parameter)) x).filter (fun hv => s.hidden hv.1) with
       _ | ⟨h, v⟩
     · -- Cold and not a probe: keygen's answer, or a fresh write at a non-keygen input.
-      rw [hashStep_table_free g true x s hc hp] at hy
+      rw [hashStep_table_free g true true x s hc hp] at hy
       rcases hkx : keygenCache g x with _ | w <;> simp only [hkx] at hy
       · simp only [support_map, support_uniformSample, Set.image_univ, Set.mem_range] at hy
         obtain ⟨u, rfl⟩ := hy
@@ -901,7 +901,7 @@ theorem hashStep_visible (g : Table) (x : HashInput) (s : RunState) :
         simp only [hc, hany, hkx]
         rfl
     · -- A cold probe: a fresh write.
-      rw [hashStep_table_probe g true x s hc hp] at hy
+      rw [hashStep_table_probe g true true x s hc hp] at hy
       simp only [Bool.true_or, ↓reduceIte, support_map, support_uniformSample, Set.image_univ,
         Set.mem_range] at hy
       obtain ⟨u, rfl⟩ := hy
@@ -911,7 +911,7 @@ theorem hashStep_visible (g : Table) (x : HashInput) (s : RunState) :
       rw [hcs]
       exact hh
   · -- Warm: the cached answer, and `c_A` is unchanged.
-    rw [hashStep_table_warm g true x s hc, mem_support_pure_iff] at hy
+    rw [hashStep_table_warm g true true x s hc, mem_support_pure_iff] at hy
     subst hy
     refine ⟨?_, mono_of (Or.inl (by split <;> rfl))⟩
     split <;> simp [visibleCache_apply, hc]

@@ -718,12 +718,12 @@ theorem hashStep_false_table (g : Table) (x : HashInput) (s : RunState) :
   rcases hc : s.cache x with _ | u
   · rcases hp : (chainSlot (g (.inr .parameter)) x).filter (fun hv => s.hidden hv.1) with
       _ | ⟨h, v⟩
-    · rw [hashStep_table_free g false x s hc hp]
+    · rw [hashStep_table_free g true false x s hc hp]
       rcases hkx : keygenCache g x with _ | w
       · simp only [Option.none_or, Functor.map_map, Prod.map_apply, id_eq]
         exact hfresh
       · simp
-    · rw [hashStep_table_probe g false x s hc hp]
+    · rw [hashStep_table_probe g true false x s hc hp]
       rcases hkx : keygenCache g x with _ | w
       · simp only [Option.none_or, Option.isNone_none, Bool.or_true, ↓reduceIte, Functor.map_map,
           Prod.map_apply, id_eq]
@@ -731,7 +731,7 @@ theorem hashStep_false_table (g : Table) (x : HashInput) (s : RunState) :
       · simp only [Option.none_or, Option.isNone_some, Bool.or_false, Bool.false_eq_true,
           ↓reduceIte, map_pure, Option.getD_some]
         rfl
-  · rw [hashStep_table_warm g false x s hc, map_pure, Option.some_or]
+  · rw [hashStep_table_warm g true false x s hc, map_pure, Option.some_or]
     congr 2
     split <;> rfl
 
@@ -942,8 +942,10 @@ theorem implAt_agreeUntilBad (g : Table) :
     · rcases hp : (chainSlot (g (.inr .parameter)) x).filter (fun hv => s.hidden hv.1) with
         _ | ⟨h, v⟩
       · left
-        rw [hashStep_table_free g false x s hc hp, hashStep_table_free g true x s hc hp]
-      · rw [hashStep_table_probe g false x s hc hp, hashStep_table_probe g true x s hc hp]
+        rw [hashStep_table_free g true false x s hc hp,
+          hashStep_table_free g true true x s hc hp]
+      · rw [hashStep_table_probe g true false x s hc hp,
+          hashStep_table_probe g true true x s hc hp]
         by_cases hv : g (.inl h) = v
         · -- The payload is the hidden value: both steps set `bad`.
           right
@@ -969,7 +971,7 @@ theorem implAt_agreeUntilBad (g : Table) :
           left
           simp [hkx]
     · left
-      rw [hashStep_table_warm g false x s hc, hashStep_table_warm g true x s hc]
+      rw [hashStep_table_warm g true false x s hc, hashStep_table_warm g true true x s hc]
   · exact Or.inl rfl
 
 /-- L4: both handlers keep `bad` once set. -/
