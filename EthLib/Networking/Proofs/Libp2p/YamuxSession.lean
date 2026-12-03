@@ -8,6 +8,7 @@ import EthLib.Base.Proofs.CodeInjective
 # Proofs: the streams of a yamux session
 
 - A Ping with SYN gets exactly one reply, a Ping with ACK and the same value.
+- A Data frame with FIN, or with ACK and FIN, takes its data, then closes the peer's direction.
 - Along accepted frames from an empty session, every stream has a nonzero ID of its opener's parity.
 - The data that a side sends on a stream stays within the first window and the deltas it received.
 - A stream is closed once each side sent FIN on it, or once a frame on it carried RST.
@@ -1130,5 +1131,50 @@ theorem backlog_eq {isClient : Bool} {events : List (Bool × Frame)} {after : Se
 theorem _root_.EthLib.Networking.Libp2p.Yamux.YamuxSessionError.code_injective
     (e₁ e₂ : YamuxSessionError) (h : e₁.code = e₂.code) : e₁.ctorIdx = e₂.ctorIdx := by
   code_injective YamuxSessionError.code
+
+/-- A Data frame of the peer with FIN alone takes its data, then closes the peer's direction.
+
+The stream is one that the peer opened, or that is acknowledged.
+
+The data spends the window of the peer's direction, which it does not exceed.
+
+The stream leaves the table when this side had closed its direction too. -/
+theorem step_data_fin {session : Session} {frame : Frame} {s : Stream}
+    (hk : frame.kind = .data) (hflags : frame.flags = fin) (hz : frame.streamId ≠ 0)
+    (hs : session.find? frame.streamId = some s) (hacked : s.acked = true ∨ s.localOpened = false)
+    (hopen : s.remoteClosed = false) (hlen : frame.length.toNat ≤ s.recvWindow) :
+    step true session frame = .ok (session.put frame.streamId (some s)
+      { s with recvWindow := s.recvWindow - frame.length.toNat, remoteClosed := true }) := by
+  have hsyn : frame.hasFlag syn = false := by simp [Frame.hasFlag, hflags]; decide
+  have hack : frame.hasFlag ack = false := by simp [Frame.hasFlag, hflags]; decide
+  have hfin : frame.hasFlag fin = true := by simp [Frame.hasFlag, hflags]; decide
+  have hrst : frame.hasFlag rst = false := by simp [Frame.hasFlag, hflags]; decide
+  have hw : ¬ s.recvWindow < frame.length.toNat := Nat.not_lt.2 hlen
+  rcases hacked with hacked | hacked <;>
+    simp [step, hk, hz, hs, hsyn, Stream.apply, hack, hfin, hrst, hacked, hopen, hw, bind,
+      Except.bind, pure, Except.pure]
+
+/-- A Data frame of the peer with ACK and FIN alone, on a stream that this side opened, is accepted.
+
+It acknowledges the stream, takes its data within the window, then closes the peer's direction.
+
+The stream leaves the table when this side had closed its direction too. -/
+theorem step_ack_fin {session : Session} {frame : Frame} {s : Stream}
+    (hk : frame.kind = .data) (hflags : frame.flags = ack ||| fin) (hz : frame.streamId ≠ 0)
+    (hs : session.find? frame.streamId = some s) (hlocal : s.localOpened = true)
+    (hacked : s.acked = false) (hopen : s.remoteClosed = false)
+    (hlen : frame.length.toNat ≤ s.recvWindow) :
+    step true session frame = .ok (session.put frame.streamId (some s)
+      { s with
+        acked := true
+        recvWindow := s.recvWindow - frame.length.toNat
+        remoteClosed := true }) := by
+  have hsyn : frame.hasFlag syn = false := by simp [Frame.hasFlag, hflags]; decide
+  have hack : frame.hasFlag ack = true := by simp [Frame.hasFlag, hflags]; decide
+  have hfin : frame.hasFlag fin = true := by simp [Frame.hasFlag, hflags]; decide
+  have hrst : frame.hasFlag rst = false := by simp [Frame.hasFlag, hflags]; decide
+  have hw : ¬ s.recvWindow < frame.length.toNat := Nat.not_lt.2 hlen
+  simp [step, hk, hz, hs, hsyn, Stream.apply, hack, hfin, hrst, hacked, hlocal, hopen, hw, bind,
+    Except.bind, pure, Except.pure]
 
 end EthLib.Networking.Proofs.Libp2p.YamuxSession

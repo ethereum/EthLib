@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Stream.apply` (`Networking/Libp2p/YamuxSession.lean`) now states the order in which the flags of one yamux frame act.
+  SYN and ACK act before the data, and FIN and RST after it; the source fixes no order, so this is a choice of EthLib.
+  `step_data_fin` and `step_ack_fin` (`Networking/Proofs/Libp2p/YamuxSession.lean`) cover a Data frame of the peer with exactly FIN, or exactly ACK and FIN.
+  Each is accepted, takes its data within the window, and then closes the peer's direction.
+  No rule changes.
+
 - In Lean, `receiveRpc` (`Networking/Gossip/Router.lean`) reads the IDONTWANT messages of [gossipsub v1.2, Basic scenario](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.2.md#basic-scenario), which it ignored before.
   It records the IDs that each peer does not want, and a relayed message skips those peers.
   The new client choice `maxIDontWantMessages` caps the IDONTWANTs that it reads per peer and heartbeat.
