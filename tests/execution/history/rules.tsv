@@ -1640,7 +1640,10 @@ Execution.Fees.BlobBaseFee.MIN_BASE_FEE_PER_BLOB_GAS	-	1
 (Execution.Fees.BlobBaseFee.blobSchedule · _).target	hegota	some 14
 Execution.Fees.GasLimit.LIMIT_ADJUSTMENT_FACTOR	-	1024
 Execution.Fees.GasLimit.LIMIT_MINIMUM	-	5000
+Execution.History.E2HS_BLOCKS	-	8192
 Execution.History.MAX_ERA1_BLOCKS	-	8192
+Execution.History.MAX_HEADER_LENGTH	-	2048
+Execution.History.MAX_HEADER_PROOF_LENGTH	-	1024
 Execution.Network.BLOCK_ACCESS_LISTS_ID	-	19
 Execution.Network.BLOCK_BODIES_ID	-	6
 Execution.Network.BLOCK_HEADERS_ID	-	4
