@@ -121,3 +121,37 @@ def test_create_leaves_out_its_gas() -> None:
     assert (create["opName"], create["gasCost"]) == ("CREATE", hex(32_000))
     # The empty initcode returns all the gas it got, so the frame lost only the price.
     assert _gas(stop) == _gas(create) - 32_000
+
+
+# A second key, whose account the set-code transaction below authorizes.
+AUTHORITY_KEY = bytes(31) + b"\x02"
+DELEGATE = b"\x22" * 20
+
+
+def _set_code_to_other() -> bytes:
+    """A set-code call of OTHER from the key, whose one authorization the second key signs."""
+    tuple_fields: list[rlp.Item] = [_int(1), DELEGATE, b""]
+    signature = sign(AUTHORITY_KEY, keccak256(b"\x05" + rlp.encode(tuple_fields)))
+    r, s, v = signature[:32], signature[32:64], signature[64]
+    authorization = [*tuple_fields, _int(v), r.lstrip(b"\0"), s.lstrip(b"\0")]
+    fields = [_int(1), b"", _int(1), _int(10), _int(100_000), OTHER, b"", b"", [], [authorization]]
+    signature = sign(KEY, keccak256(b"\x04" + rlp.encode(fields)))
+    r, s, v = signature[:32], signature[32:64], signature[64]
+    return b"\x04" + rlp.encode(fields + [_int(v), r.lstrip(b"\0"), s.lstrip(b"\0")])
+
+
+def test_refund_holds_the_authorization_refund() -> None:
+    """Each step reports the refund of EIP-7702 for an authority that exists, from the first one."""
+    authority = [address(AUTHORITY_KEY), b"", _int(1), b"", []]
+    state = rlp.encode([*rlp.decode(STATE), authority])
+    lines = transactions.trace_eip3155("pectra", 1, _set_code_to_other(), state, ENV)
+    steps = [as_object(parse(line)) for line in lines[:-1]]
+    # PUSH1 then STOP; the authority exists, so the counter of the transaction holds 12500.
+    assert [step["refund"] for step in steps] == [12_500, 12_500]
+
+
+def test_refund_without_authority_account() -> None:
+    """An authority with no account gives no refund, so each step reports 0."""
+    lines = transactions.trace_eip3155("pectra", 1, _set_code_to_other(), STATE, ENV)
+    steps = [as_object(parse(line)) for line in lines[:-1]]
+    assert [step["refund"] for step in steps] == [0, 0]

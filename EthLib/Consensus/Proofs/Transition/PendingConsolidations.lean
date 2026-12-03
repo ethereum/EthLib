@@ -126,17 +126,11 @@ private theorem QueueKept.slashings {f : Fork} {s t : BeaconState preset f}
 private theorem QueueKept.compounding {f : Fork} {s t : BeaconState preset f}
     {electra : .pectra ≤ f} {index : ValidatorIndex}
     (ok : switchToCompoundingValidator s electra index = .ok t) : QueueKept s t := by
-  simp only [switchToCompoundingValidator, bind_ok_iff] at ok
-  obtain ⟨_, _, middle, set, queued⟩ := ok
-  apply (setValidator set).trans
-  simp only [queueExcessActiveBalance, bind_ok_iff] at queued
-  obtain ⟨_, _, queued⟩ := queued
-  split at queued
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at queued
-    obtain ⟨_, _, _, _, _, set, rfl⟩ := queued
-    obtain ⟨_, rfl⟩ := setBalance_ok set
-    rfl
-  · cases queued; rfl
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps ok
+  apply (setValidator run.switchedOk).trans
+  obtain ⟨_, queued⟩ := queueExcessActiveBalance_writes run.queuedOk
+  rw [SwitchToCompoundingValidatorRun.result, queued]
+  rfl
 
 theorem SamePendingQueue.compounding {f : Fork} {s t : BeaconState preset f}
     {electra : .pectra ≤ f} {index : ValidatorIndex}
@@ -425,14 +419,8 @@ private theorem upgradeNext_pending (P : ∀ {f : Fork}, BeaconState preset f �
       unfold queueCompoundingExcess at ok
       split at ok
       · split at ok
-        · simp only [liftAccessor_ok, queueExcessActiveBalance, bind_ok_iff] at ok
-          obtain ⟨_, _, ok⟩ := ok
-          split at ok
-          · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-            obtain ⟨_, _, _, _, _, set, rfl⟩ := ok
-            obtain ⟨_, rfl⟩ := setBalance_ok set
-            rfl
-          · cases ok; rfl
+        · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes (liftAccessor_ok.mp ok)
+          rfl
         · cases ok; rfl
       · cases ok; rfl) compounded
     have queue := (kept.trans kept').queue
@@ -662,21 +650,10 @@ private theorem effectiveUpdates
 private theorem compounding {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (ok : switchToCompoundingValidator state electra index = .ok after) :
     WithdrawalKept state after := by
-  simp only [switchToCompoundingValidator, bind_ok_iff] at ok
-  obtain ⟨_, found, middle, written, queued⟩ := ok
-  have rest : after.validators = middle.validators := by
-    unfold queueExcessActiveBalance at queued
-    simp only [bind_ok_iff] at queued
-    obtain ⟨_, _, queued⟩ := queued
-    split at queued
-    · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at queued
-      obtain ⟨_, _, _, _, _, set, rfl⟩ := queued
-      obtain ⟨_, rfl⟩ := setBalance_ok set
-      rfl
-    · cases queued; rfl
-  exact (set found written (kept_of_same rfl rfl)).trans
-    (of_data (congrArg (·.data) rest))
-    (.setValidator found written ⟨fun _ => rfl, fun _ => rfl⟩)
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps ok
+  exact (set run.validatorOk run.switchedOk (kept_of_same rfl rfl)).trans
+    (of_data (congrArg (·.data) (queueExcessActiveBalance_validators run.queuedOk)))
+    (.setValidator run.validatorOk run.switchedOk ⟨fun _ => rfl, fun _ => rfl⟩)
 
 /-- A later state with the same validators keeps every unassigned withdrawable epoch. -/
 private theorem unassigned_of_data {f g : Fork} {bound : Nat} {s : BeaconState preset f}

@@ -39,17 +39,17 @@ structure MultiAdversary (n : ℕ) (G₁ G₂ M D : Type) where
 structure MultiState (n : ℕ) (F G₁ D M : Type) where
   /-- The non-deposit message hash table, signing log across all `n` keys, and call count. -/
   msg : Security.MultiState n F M
-  /-- Each hashed deposit pair once, in order of its first hash call, with its scalar. -/
-  depTable : List ((G₁ × D) × F)
-  /-- The number of deposit hash calls so far, repeated pairs included. -/
-  depCalls : ℕ
+  /-- The state of the deposit hash oracle, whose signing log stays empty.
+
+  It counts every deposit hash call: the adversary's, deposit signing, and verification. -/
+  dep : Security.State F (G₁ × D)
 
 /-- The empty state, at the start of the game. -/
-def MultiState.init : MultiState n F G₁ D M := ⟨Security.MultiState.init, [], 0⟩
+def MultiState.init : MultiState n F G₁ D M := ⟨Security.MultiState.init, Security.State.init⟩
 
 /-- The state of the game against key `i` alone: the same hashes, and the requests to `i`. -/
 def MultiState.toState (i : Fin n) (st : MultiState n F G₁ D M) : State F G₁ D M :=
-  ⟨st.msg.toState i, st.depTable, st.depCalls⟩
+  ⟨st.msg.toState i, st.dep⟩
 
 variable [DecidableEq M] [DecidableEq G₁] [DecidableEq D] [CommRing F] [SampleableType F]
   [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
@@ -61,8 +61,7 @@ def multiOnMsg {α : Type} (step : StateT (Security.MultiState n F M) ProbComp �
 
 /-- The deposit half of the random oracle on the multi-key state. -/
 def multiDepHash (g₂ : G₂) (p : G₁ × D) : StateT (MultiState n F G₁ D M) ProbComp G₂ := fun st =>
-  (fun z => (z.1, { st with depTable := z.2.depTable, depCalls := z.2.depCalls })) <$>
-    depHash (M := M) g₂ p ⟨Security.State.init, st.depTable, st.depCalls⟩
+  (fun z => (z.1, { st with dep := z.2 })) <$> hash g₂ p st.dep
 
 /-- The deposit signing oracle for `n` keys: key `j` returns `a j • H(pks j, d)`. -/
 def multiDepSign (g₂ : G₂) (a : Fin n → F) (pks : Fin n → G₁) (j : Fin n) (d : D) :
@@ -124,7 +123,7 @@ noncomputable def multiForgeAdvantage (scheme : Scheme G₁ G₂)
 def MultiHashCallBound (scheme : Scheme G₁ G₂) (adversary : MultiAdversary n G₁ G₂ M D)
     (q qD : ℕ) : Prop :=
   ∀ z ∈ support (multiExperiment (F := F) scheme adversary),
-    z.2.msg.calls ≤ q ∧ z.2.depCalls ≤ qD
+    z.2.msg.calls ≤ q ∧ z.2.dep.calls ≤ qD
 
 /-! ## The guess of the key -/
 
@@ -155,22 +154,6 @@ def MultiAdversary.guess (g₁ : G₁) (adversary : MultiAdversary n G₁ G₂ M
 
 variable {F}
 
-omit [DecidableEq M] [AddCommGroup G₁] [Module F G₁] [NeZero n] in
-/-- A deposit hash reads and writes only the deposit table and count, leaving `msg` alone. -/
-private theorem depHash_mk (g₂ : G₂) (p : G₁ × D) (msg : Security.State F M)
-    (T : List ((G₁ × D) × F)) (c : ℕ) :
-    depHash g₂ p (⟨msg, T, c⟩ : State F G₁ D M) =
-      (fun z => (z.1, { z.2 with msg := msg })) <$>
-        depHash (M := M) g₂ p ⟨Security.State.init, T, c⟩ := by
-  cases h : lookup p T with
-  | some x =>
-    rw [depHash_of_lookup_some (st := ⟨msg, T, c⟩) h,
-      depHash_of_lookup_some (st := ⟨Security.State.init, T, c⟩) h]
-    rfl
-  | none =>
-    rw [depHash_of_lookup_none (st := ⟨msg, T, c⟩) h,
-      depHash_of_lookup_none (st := ⟨Security.State.init, T, c⟩) h, Functor.map_map]
-
 omit [NeZero n] in
 /-- Each `n`-key oracle, projected to key `i`, matches the guess's oracle on key `i`. -/
 private theorem map_toState_multiImpl (g₁ : G₁) (g₂ : G₂) (a : F) (i : Fin n) (b : Fin n → F)
@@ -197,10 +180,8 @@ private theorem map_toState_multiImpl (g₁ : G₁) (g₂ : G₂) (a : F) (i : F
     rfl
   · simp only [guessImpl, simulateQ_HasQuery_query]
     change Prod.map id (MultiState.toState i) <$>
-        ((fun z => (z.1, { st with depTable := z.2.depTable, depCalls := z.2.depCalls })) <$>
-          depHash (M := M) g₂ p ⟨Security.State.init, st.depTable, st.depCalls⟩) =
-      depHash g₂ p ⟨st.msg.toState i, st.depTable, st.depCalls⟩
-    conv_rhs => rw [depHash_mk]
+        ((fun z => (z.1, { st with dep := z.2 })) <$> hash g₂ p st.dep) =
+      (fun z => (z.1, { st.toState i with dep := z.2 })) <$> hash g₂ p st.dep
     rw [Functor.map_map]
     rfl
   · by_cases hj : j = i
@@ -238,26 +219,20 @@ private theorem map_toState_multiImpl (g₁ : G₁) (g₂ : G₂) (a : F) (i : F
       simp only [guessImpl, ↓reduceIte, simulateQ_HasQuery_query]
       change Prod.map id (MultiState.toState j) <$>
           ((fun z => (Function.update b j a j • z.1, z.2)) <$>
-            ((fun z => (z.1, { st with depTable := z.2.depTable, depCalls := z.2.depCalls })) <$>
-              depHash (M := M) g₂ (Function.update b j a j • g₁, d)
-                ⟨Security.State.init, st.depTable, st.depCalls⟩)) =
+            ((fun z => (z.1, { st with dep := z.2 })) <$>
+              hash g₂ (Function.update b j a j • g₁, d) st.dep)) =
         (fun z => (a • z.1, z.2)) <$>
-          depHash g₂ (a • g₁, d) ⟨st.msg.toState j, st.depTable, st.depCalls⟩
-      simp only [Function.update_self]
-      conv_rhs => rw [depHash_mk]
-      simp only [Functor.map_map]
+          ((fun z => (z.1, { st.toState j with dep := z.2 })) <$> hash g₂ (a • g₁, d) st.dep)
+      simp only [Function.update_self, Functor.map_map]
       rfl
     · simp only [guessImpl, hj, ↓reduceIte, simulateQ_map, simulateQ_HasQuery_query, StateT.run_map]
       change Prod.map id (MultiState.toState i) <$>
           ((fun z => (Function.update b i a j • z.1, z.2)) <$>
-            ((fun z => (z.1, { st with depTable := z.2.depTable, depCalls := z.2.depCalls })) <$>
-              depHash (M := M) g₂ (Function.update b i a j • g₁, d)
-                ⟨Security.State.init, st.depTable, st.depCalls⟩)) =
+            ((fun z => (z.1, { st with dep := z.2 })) <$>
+              hash g₂ (Function.update b i a j • g₁, d) st.dep)) =
         (fun z => (b j • z.1, z.2)) <$>
-          depHash g₂ (b j • g₁, d) ⟨st.msg.toState i, st.depTable, st.depCalls⟩
-      simp only [Function.update_of_ne hj]
-      conv_rhs => rw [depHash_mk]
-      simp only [Functor.map_map]
+          ((fun z => (z.1, { st.toState i with dep := z.2 })) <$> hash g₂ (b j • g₁, d) st.dep)
+      simp only [Function.update_of_ne hj, Functor.map_map]
       rfl
 
 omit [NeZero n] in
@@ -321,10 +296,8 @@ private theorem run_impl_guess (g₁ : G₁) (g₂ : G₂) (adversary : MultiAdv
           (simulateQ (multiImpl g₂ (Function.update b i a) (fun j => Function.update b i a j • g₁))
             (multiRun adversary fun j => Function.update b i a j • g₁)).run MultiState.init := by
   have hpk : ∀ i (b : Fin n → F), Function.update (fun j => b j • g₁) i (a • g₁) =
-      fun j => Function.update b i a j • g₁ := by
-    intro i b
-    funext j
-    by_cases h : j = i <;> simp [h]
+      fun j => Function.update b i a j • g₁ := fun i b =>
+    (Function.comp_update (· • g₁) b i a).symm
   rw [run_guess, simulateQ_bind, StateT.run_bind, run_simulateQ_impl_liftM, bind_map_left]
   refine bind_congr fun i => ?_
   rw [simulateQ_bind, StateT.run_bind, run_simulateQ_impl_liftM, bind_map_left]
@@ -353,7 +326,7 @@ theorem hashCallBound_guess (scheme : Scheme G₁ G₂) (adversary : MultiAdvers
       (run (adversary.guess F scheme.g₁) (a • scheme.g₁))).run State.init)
     (fun i => Prod.map id (MultiState.toState i))
     (run_impl_guess scheme.g₁ scheme.g₂ adversary)
-    (P := fun w => w.2.msg.calls ≤ q ∧ w.2.depCalls ≤ qD)
+    (P := fun w => w.2.msg.calls ≤ q ∧ w.2.dep.calls ≤ qD)
     (fun k y hy _ => hq (multiWins scheme (fun j => k j • scheme.g₁) y.2.msg.signed y.1, y.2) (by
       unfold multiExperiment
       rw [mem_support_bind_iff]

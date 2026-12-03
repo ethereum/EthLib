@@ -108,14 +108,8 @@ theorem EpochStage.Edge.depositCarry {stage : EpochStage}
 
 private theorem kept_excess {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (ok : queueExcessActiveBalance s electra index = .ok t) : Kept s t := by
-  simp only [queueExcessActiveBalance, bind_ok_iff] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, _, set, rfl⟩ := ok
-    have same := kept_setBalance set
-    exact same
-  · cases ok; rfl
+  obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes ok
+  rfl
 
 private theorem depositCarry_upgradeToElectra {s : BeaconState preset .dencun}
     {t : BeaconState preset .pectra} (ok : upgradeToElectra config s = .ok t) :

@@ -149,6 +149,7 @@ def finishSelfdestruct (fork : Fork) (beneficiary : Address) (refund : Nat)
         logs := pushTransferLog fork evm.substate.logs originator beneficiary balance
         simulatedLogs :=
           pushSimulatedTransferLog fork evm.substate.simulatedLogs originator beneficiary balance
+            false
         -- `A'_r = A_r + R_selfdestruct` for the first deletion; 0 from London, by EIP-3529.
         refundCounter := evm.substate.refundCounter + refund
         touchedAccounts := if touchesBeneficiary then touched.insert beneficiary else touched } }

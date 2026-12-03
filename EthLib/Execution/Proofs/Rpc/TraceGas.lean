@@ -457,7 +457,8 @@ private theorem processMessageCallWith_chained (chainId : Nat) (message : Messag
     (paid : Std.ExtTreeSet Address) {tracer tracer' : Tracer} {output : CallOutput}
     (h : processMessageCallWith (Meter := Nat) (M := StateT Tracer (Except EvmError))
       (fun evm result => modify (Tracer.record config evm result)) chainId message state
-      substate auths paid tracer = .ok (output, tracer'))
+      substate auths paid (fun refund => modify (Tracer.authorize refund)) tracer =
+        .ok (output, tracer'))
     (fresh : Fresh config tracer) : Chained tracer'.logs := by
   rw [processMessageCallWith] at h
   revert h
@@ -468,7 +469,11 @@ private theorem processMessageCallWith_chained (chainId : Nat) (message : Messag
     · simp only [aborts] at h
       obtain rfl := pure_ok h
       exact fresh.1
-  · revert h
+  · -- The refund of the authorizations leaves the entries as they were.
+    obtain ⟨⟨_, tracer⟩, ha, h⟩ := Base.stateT_bind_eq_ok h
+    cases ha
+    replace fresh : Fresh config (Tracer.authorize first.refund _) := fresh
+    revert h
     cases message.target <;> intro h <;> dsimp only at h
     all_goals
       obtain ⟨⟨⟨evm, used⟩, mid⟩, h1, h2⟩ := Base.stateT_bind_eq_ok h

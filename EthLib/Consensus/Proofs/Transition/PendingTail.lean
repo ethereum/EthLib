@@ -383,13 +383,14 @@ private theorem pendingTail_switchToCompoundingValidator
     {index : ValidatorIndex} {count : Nat} {epoch : Epoch}
     (run : switchToCompoundingValidator state electra index = .ok after)
     (tail : PendingTail count epoch state) : PendingTail count epoch after := by
-  simp only [switchToCompoundingValidator, bind_ok_iff] at run
-  obtain ⟨old, found, switched, set, queued⟩ := run
+  obtain ⟨switch, rfl⟩ := switchToCompoundingValidator_steps run
+  have set := switch.switchedOk
   rw [setValidator_eq_setValidatorAt] at set
-  have read : getValidatorAt state index.toNat = .ok old := by
-    rwa [← getValidator_eq_getValidatorAt]
+  have read : getValidatorAt state index.toNat = .ok switch.validator := by
+    rw [← getValidator_eq_getValidatorAt]
+    exact switch.validatorOk
   exact pendingTail_of_validators
-    (congrArg (·.data) (queueExcessActiveBalance_validators queued))
+    (congrArg (·.data) (queueExcessActiveBalance_validators switch.queuedOk))
     (pendingTail_setValidatorAt read set rfl rfl tail)
 
 /-- Consolidation queueing changes exit fields, not pending activation fields. -/

@@ -15,6 +15,15 @@ Not yet released.
   `bestUpdatesByPeriod_not_better` shows that no counted candidate of the period ranks above it, and `bestUpdatesByPeriod_mem` that it is a candidate.
   `bestUpdatesByPeriod_isSome` shows that each period of a counted candidate has a best update.
 
+- In Lean, `EthLib.Consensus.PartialWithdrawalsInside` (`Consensus/Proofs/Transition/Invariants.lean`) says that from Electra each queued partial withdrawal names a validator of the registry.
+  `Invariant` holds it as the field `partialWithdrawalsInside`, at every fork.
+  So each slot, each valid block and each upgrade keep it, and each state of a run from genesis has it.
+  `reachable_partialWithdrawal_lt` (`Consensus/Proofs/Transition/ChainRoots.lean`) states the bound for a state of a run from genesis.
+  `PartialWithdrawalsInside.of_kept` carries it through a step that keeps the queue and does not shrink the registry, and `processEpoch_partialWithdrawalsInside` through an epoch transition.
+  `frame_setPendingPartialWithdrawals` and `frame_updatePendingPartialWithdrawals` give the block frames of the writes of the queue that keep it.
+  `WithdrawalAccepted.lt_size` (`Consensus/Proofs/Transition/Requests.lean`) states that an accepted withdrawal request names a validator of the registry.
+  `Frame.of_validators`, `EpochFrame.of_validators` and `BlockFrame.of_validators` take a last argument, that the step keeps `pendingPartialWithdrawals`, with `rfl` as its default.
+
 - In Lean, `DirectSafety.twoRunsAggregateForgeAdvantage_le_coCdhAdvantage` (`Consensus/Proofs/DirectSafety/SignedAggregateForgery.lean`) bounds aggregate forgeries on two runs from a Phase 0 deposit genesis (closes [#3433](https://github.com/ethereum/EthLib/issues/3433)).
   It extracts each participating key's accepted deposit from the genesis or blocks via `DirectSafety.aggregateCalls_deposited`.
   Reducing to `Deposit.multiByteForgeAdvantage_le_coCdhAdvantage` gives `n * (q * coCdh + (q + 4 * qD + 1) / r)`, for `q >= 1`, `2 * qD + 1 <= r`, and the tagged deposit-pair oracle.
@@ -1759,7 +1768,73 @@ Not yet released.
   20 of them no longer take the move of the balance out of its error map with `Base.mapError_ok_iff`.
   No existing statement changes.
 
+- In Lean, `QueueExcessActiveBalanceRun` (`Consensus/Proofs/Mutators.lean`) names the values of a successful queueing of the excess balance of a validator, from Electra ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  `queueExcessActiveBalance_steps` gives a run.
+  `queueExcessActiveBalance_eq_result` takes a given run and states that the queueing succeeds and returns `run.result`.
+  With a balance above `MIN_ACTIVATION_BALANCE`, the result is the state with that balance lowered to `MIN_ACTIVATION_BALANCE` and the excess appended to the pending deposits.
+  Otherwise the result is the state before, as `QueueExcessActiveBalanceRun.result_of_not_lt` states.
+  `QueueExcessActiveBalanceRun.balances_result`, `QueueExcessActiveBalanceRun.pendingDeposits_result` and `QueueExcessActiveBalanceRun.getElem?_balances_result` read the result.
+  `QueueExcessActiveBalanceRun.result_writes` and `queueExcessActiveBalance_writes` state that the queueing changes only the balances and the pending deposits.
+  These fields form the write-set `QueueExcessActiveBalanceWrites`.
+  `QueueExcessActiveBalanceWrites.apply` writes them into a state, and `QueueExcessActiveBalanceRun.writes` gives their values in the result.
+  `SwitchToCompoundingValidatorRun` names the record, the state with the new credentials and the state after the queueing of a successful switch to compounding credentials.
+  `switchToCompoundingValidator_steps` gives a run, and `switchToCompoundingValidator_eq_result` takes a given run and states that the switch succeeds and returns `run.result`.
+  70 proofs outside `Consensus/Proofs/Mutators.lean` read the body of one of the two functions, at 84 places, and now cite these theorems.
+  The private `queueExcess_registry` in `Consensus/Proofs/DirectSafety/DepartureQueue.lean` is removed, since it restated `queueExcessActiveBalance_validators`.
+  No existing statement changes.
+  In an experiment, a fork adds at the end of the queueing a Heze step, as its own function, that returns the state.
+  It then breaks no proof outside `Consensus/Proofs/Mutators.lean`, against 43 before.
+  A Heze rule for whether a balance has an excess breaks none, against 46 before.
+  A step that writes the historical roots and can fail breaks 3, against 46 before, once the run and the write-set describe it.
+
 ### Changes that break callers
+
+- Before Amsterdam, the `traceTransfers` logs of `eth_simulateV1` include a move of ether from an account to itself, by a transaction, a call or SELFDESTRUCT, since the notes of `eth_simulateV1` list no such exception; only EIP-7708 skips it, from Amsterdam.
+  A CALLCODE with value logs nothing, since its value stays with the current account; the notes are silent on it, so this is EthLib's choice.
+  In Lean, `Message` (`Execution/Evm/Machine/Frame.lean`) gains the field `isCallCode`, false by default, which `callMessage` sets for CALLCODE.
+  `pushSimulatedTransferLog` (`Execution/Evm/TransferLog.lean`) takes a last argument `callCode`, and so does `pushSimulatedTransferLog_of_glamsterdam` (`Execution/Proofs/Evm/Call/TransferLog.lean`).
+  `pushSimulatedTransferLog_of_lt` drops its hypothesis that the sender is not the recipient, and states the case of a move that is not by CALLCODE.
+  `pushSimulatedTransferLog_eq_self` is removed: `pushSimulatedTransferLog_of_zero` gives a move of 0 wei, and `pushSimulatedTransferLog_of_callCode` a move by CALLCODE.
+
+- From Fusaka to BPO5, `eth_simulateV1` without validation lifts the cap at `2^24` of EIP-7825 on the gas limit of a call.
+  A call that named more gas got `-32602`, and a call without gas got at most `2^24`.
+  A call that names more gas now runs with it, and a call without gas gets the gas that its block has left; this is EthLib's reading, since the notes lift a cap at `2^24` only from Amsterdam.
+  With validation, the cap and the default of at most `2^24` stay, as in a real block.
+  In Lean, `validateTransaction` (`Execution/Transactions/Validity.lean`) skips that cap when `lifted.gasCap` holds, and `defaultCallGas` (`Execution/Rpc/Simulate/Blocks.lean`) caps the default at `2^24` only with validation.
+  `validateTransaction_of_gasCap` (`Execution/Proofs/Transactions/Validity.lean`) shows that before Glamsterdam rules that keep the caps give the check of a real block, and `validateTransaction_gas_le_of_gasCap` that they keep the cap of EIP-7825.
+
+- From Deneb, a remote signer signs a voluntary exit at the Capella fork version (EIP-7044), whatever versions its fork info carries.
+  A fork info is from Deneb on when its fork epoch is at least `DENEB_FORK_EPOCH`; before that, an exit keeps the version that its fork info gives at the epoch of the exit.
+  Before, a request with the fork of a chain from Deneb on got a root that the chain rejects.
+  Now it gets the root that the chain checks, and a request that also sends a root computed at the version of its fork info gets 400.
+  In Lean, `exitForkVersion` (`Consensus/RemoteSigningApi/SigningRoot.lean`) gives that version, and `requestDomain` signs an exit at it.
+  `voluntaryExitDomain_of_requestSigningRoot` (`Consensus/Proofs/RemoteSigningApi/SigningRoot.lean`) takes its version hypothesis on `exitForkVersion`, in place of the version that the fork info gives at the epoch of the exit.
+  `exitForkVersion_ofState` meets that hypothesis for the fork info of the state, and `exitForkVersion_of_capella` gives the Capella version for a fork info whose version at the epoch of the exit is that of Capella.
+
+- `eth_simulateV1` rejects a block whose number or time is at or above `2^64`, the bound of a 64-bit override.
+  The code is `-38020` for a number and `-38021` for a time.
+  A time override of `2^64 - 1` followed by a block without a time was accepted, with a time past `2^64 - 1`.
+  A request reaches such a number only through a gap of about `2^64` blocks, which the limit of blocks rejects first with `-38026`.
+  In Lean, `checkOrder` (`Execution/Rpc/Simulate.lean`) checks both bounds.
+  `checkOrder_planBlocks_of_none` (`Execution/Proofs/Rpc/Simulate.lean`) takes the facts that the last number and the last time stay below `2^64`, and `checkOrder_planBlocks_iff` adds the bound to its right side.
+  `lt_two_pow_of_checkOrder`, `checkOrder_error_code` and `checkOrder_error_of_two_pow_le` state the bound and the codes, and `planSimulate_lt_two_pow` (`Execution/Proofs/Rpc/SimulateBlocks.lean`) the bound of each block of the request in a plan.
+
+- The `refund` of each entry of an opcode trace holds the refund of the EIP-7702 authorizations, as the counter of the transaction does in `opcode-tracer.yaml` of execution-apis at `32fae20` (closes [#5341](https://github.com/ethereum/EthLib/issues/5341)).
+  In Lean, `Rpc.Tracer` (`Execution/Rpc/Trace.lean`) gains the field `authorized`, which `Tracer.authorize` sets and `Tracer.record` keeps (`record_authorized`, `Execution/Proofs/Rpc/Trace.lean`).
+  `processMessageCallWith`, `runTransactionWith` and `processTransactionWith` (`Execution/Transactions/Process.lean`) take a last argument `authorized`, which sees that refund before the first frame runs; by default it does nothing.
+  `processMessageCallWith_modify`, `runTransactionWith_modify`, `processTransactionWith_modify` and the three `_map` theorems (`Execution/Proofs/Transactions/Observe.lean`) take the record of that refund, and the `_map` theorems a map fact for it.
+  `processTransactionWith_inv_of_depth_le`, `processTransactionWith_inv_of_gasAtDepth` and `processTransactionWith_inv_of_fusaka` (`Execution/Proofs/Transactions/Depth.lean`) take that record and the fact that it keeps the invariant.
+  Migration: a caller with no record of the refund passes `fun _ s => s`, with `fun _ _ => rfl` for the map fact or `fun _ _ h => h` for the invariant fact; the run then unfolds to the run with the default argument.
+  The lines of EIP-3155 come from the same trace, so their `refund` holds that refund too.
+
+- In Lean, `Frame`, `Invariant` (`Consensus/Proofs/Transition/Invariants.lean`) and `UpgradeFrame` (`Consensus/Proofs/Transition/Upgrade.lean`) gain the field `partialWithdrawalsInside`.
+  A caller that builds one with the anonymous constructor adds it as the last field.
+  A write of an arbitrary queue of partial withdrawals no longer forms a frame.
+  `Frame.of_registry` takes the fact that the step keeps `PartialWithdrawalsInside` after the two facts on the sweeps.
+  `UpgradeFrame.of_carried` takes a last argument for the queue from Electra.
+  That argument says the upgrade carries the entries of the queue, or leaves it empty when the fork before is earlier.
+  `EpochFrameLaws.requestPartialWithdrawal` and `frame_requestPartialWithdrawal` take the fact that the index of the request is below the size of the registry, just before the computation.
+  Migration: a caller that holds the `WithdrawalAccepted` of the request passes `accepted.lt_size`.
 
 - `SubmitBlockRequest.servable` (`Consensus/RelayApi.lean`) now takes a proof that the fork is in Bellatrix to Fulu, as `SubmitBlockRequest.bid` does.
   So it no longer answers at forks where the relay rules do not apply.

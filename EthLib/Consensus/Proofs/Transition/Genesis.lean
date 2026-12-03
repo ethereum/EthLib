@@ -45,6 +45,8 @@ theorem emptyGenesisState_invariant (before : fork < .altair) (genesisTime : UIn
   sweepStartInside capella := absurd before (Nat.not_lt_of_le (Nat.le_trans (by decide) capella))
   builderSweepStartInside gloas :=
     absurd before (Nat.not_lt_of_le (Nat.le_trans (by decide) gloas))
+  partialWithdrawalsInside electra :=
+    absurd before (Nat.not_lt_of_le (Nat.le_trans (by decide) electra))
 
 theorem EpochFrameLaws.genesisDeposit
     {R : BeaconState preset fork → BeaconState preset fork → Prop} (laws : EpochFrameLaws R)
@@ -91,7 +93,7 @@ The invariant reads no such root. -/
 private theorem Invariant.withGenesisValidatorsRoot {root : Root} (holds : Invariant state) :
     Invariant { state with genesisValidatorsRoot := root } :=
   ⟨holds.balancesMatch, holds.exitsOrdered, holds.ordered, holds.settled, holds.aligned,
-    holds.sweepStartInside, holds.builderSweepStartInside⟩
+    holds.sweepStartInside, holds.builderSweepStartInside, holds.partialWithdrawalsInside⟩
 
 /-- The genesis state built from deposits, one stage at a time.
 

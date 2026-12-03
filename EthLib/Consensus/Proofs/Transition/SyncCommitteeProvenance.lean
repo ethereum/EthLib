@@ -219,21 +219,14 @@ private theorem processWithdrawalRequest {electra : .pectra ≤ fork} {request :
 private theorem queueExcessActiveBalance {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (ok : Consensus.queueExcessActiveBalance state electra index = .ok after) :
     SameSyncCommittees state after := by
-  simp only [Consensus.queueExcessActiveBalance, bind_ok_iff] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, _, set, rfl⟩ := ok
-    have kept := setBalance set
-    exact kept
-  · cases ok; exact .refl _
+  obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes ok
+  exact ⟨rfl, rfl, rfl⟩
 
 private theorem switchToCompoundingValidator {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (ok : Consensus.switchToCompoundingValidator state electra index = .ok after) :
     SameSyncCommittees state after := by
-  simp only [Consensus.switchToCompoundingValidator, bind_ok_iff] at ok
-  obtain ⟨_, _, _, set, queued⟩ := ok
-  exact (setValidator set).trans (queueExcessActiveBalance queued)
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps ok
+  exact (setValidator run.switchedOk).trans (queueExcessActiveBalance run.queuedOk)
 
 private theorem queueConsolidation {electra : .pectra ≤ fork}
     {sourceIndex targetIndex : ValidatorIndex} {source : Validator}

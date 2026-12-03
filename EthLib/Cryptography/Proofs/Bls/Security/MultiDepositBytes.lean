@@ -153,7 +153,7 @@ noncomputable def multiByteForgeAdvantage (adversary : MultiByteAdversary n D) :
 
 The deposit count leaves out pairs whose key bytes do not decode to a multiple of `g1`. -/
 def MultiByteHashCallBound (adversary : MultiByteAdversary n D) (q qD : ℕ) : Prop :=
-  ∀ z ∈ support (multiByteExperiment adversary), z.2.msg.calls ≤ q ∧ z.2.depCalls ≤ qD
+  ∀ z ∈ support (multiByteExperiment adversary), z.2.msg.calls ≤ q ∧ z.2.dep.calls ≤ qD
 
 /-! ## From bytes to the group game -/
 
@@ -237,7 +237,7 @@ theorem multiByteHashCallBound_iff (adversary : MultiByteAdversary n D) (q qD : 
     MultiByteHashCallBound adversary q qD ↔
       MultiHashCallBound Scalar blsScheme adversary.toGroup q qD :=
   Security.forall_mem_support_snd_iff (snd_map_multiByteExperiment adversary)
-    fun s => s.msg.calls ≤ q ∧ s.depCalls ≤ qD
+    fun s => s.msg.calls ≤ q ∧ s.dep.calls ≤ qD
 
 /-! ## Forgers with any output -/
 

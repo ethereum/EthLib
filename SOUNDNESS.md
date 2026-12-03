@@ -88,15 +88,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1342 | 11 |
-| altair | 1359 | 11 |
-| bellatrix | 1360 | 11 |
-| shapella | 1371 | 11 |
-| dencun | 1380 | 11 |
-| pectra | 1401 | 11 |
-| fusaka | 1407 | 11 |
-| glamsterdam | 1533 | 13 |
-| hegota | 1521 | 13 |
+| phase0 | 1343 | 11 |
+| altair | 1360 | 11 |
+| bellatrix | 1361 | 11 |
+| shapella | 1372 | 11 |
+| dencun | 1381 | 11 |
+| pectra | 1403 | 11 |
+| fusaka | 1409 | 11 |
+| glamsterdam | 1535 | 13 |
+| hegota | 1523 | 13 |
 <!-- end generated -->
 
 ### Budgets of the hash-based signature theorems
@@ -6990,7 +6990,8 @@ When the method answers, every such log that matches is returned, and so is ever
 In a valid view, take a canonical block after the lowest.
 The logs of its receipts are its logs (`Valid.logs_receipts`), and the Bloom filter of its header is that of its logs (`Valid.logsBloom_eq`).
 So the block has no log that a filter selects when its Bloom filter has none of the addresses of a nonempty list that the filter takes, or none of the topics of a nonempty list that the filter takes at some position (`Valid.not_selects_of_bloom`).
-The source leaves several cases open: a block hash with a bound, an empty topic list at a position, an empty address list, a log with fewer topics than the filter, an omitted bound, the order of the results, a block below the lowest one (`4444` here) and an unknown block (`-32001` here).
+The source leaves several cases open: a block hash with a bound, an empty topic list at a position, an empty address list, a log with fewer topics than the filter, an omitted bound, the order of the results and a block below the lowest one (`4444` here).
+An unknown block hash gets `-32001`, which [`block.yaml`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/block.yaml#L275) gives to a block hash that names no block; the [test cases of EIP-234](https://eips.ethereum.org/EIPS/eip-234#test-cases) use `-32000`.
 The module header gives the choice for each, and follows the official fixtures where they decide.
 A log with fewer topics than the filter has positions does not match, even when each extra position takes any topic (`Filter.selects_eq_false_of_length_lt`).
 No fixture filter ends with a position that takes any topic, and no text of the source decides the case.
@@ -7105,8 +7106,10 @@ The reader rejects a key outside the schema of block or account overrides (`bloc
 It rejects an account override with both `state` and `stateDiff`, even when one is `null` (`accountOverride_state_and_stateDiff`).
 A rejected override rejects the whole request (`simulatePayload_rejects` and the lemmas before it), with code `-32602` (`call_simulate_rejected`).
 Each block keeps the number and the time that the request gives it (`planBlocks_number`, `planBlocks_time`).
-Without these overrides, the order check passes (`checkOrder_planBlocks_of_none`).
-It passes exactly when the numbers and the times strictly increase from the base block, gap blocks included (`checkOrder_planBlocks_iff`).
+Without these overrides, the order check passes while the last number and the last time stay below `2^64` (`checkOrder_planBlocks_of_none`).
+It passes exactly when the numbers and the times strictly increase from the base block, gap blocks included, and each stays below `2^64` (`checkOrder_planBlocks_iff`).
+A number or a time at or above `2^64` fails it with code `-38020` or `-38021` (`checkOrder_error_of_two_pow_le`).
+So each block of the request in a plan has a number and a time below `2^64` (`planSimulate_lt_two_pow`, `Proofs/Rpc/SimulateBlocks.lean`).
 An account override sets each field that it gives, and keeps the others (`applyAccountOverride_nonce` and the lemmas after it).
 `stateDiff` keeps the slots that it does not name, and `state` clears them (`applyAccountOverride_stateDiff`, `applyAccountOverride_state`).
 The overrides of a block keep every account that they do not name (`applyOverrides_not_mem`), and act on each account they name as its override alone (`applyOverrides_mem`).
@@ -7115,7 +7118,7 @@ Filling them keeps every field that the call gives, and changes no other field (
 The nonce is that of the sender after the earlier calls, and the gas is what the block has left.
 The execution core takes four exceptions of a simulated block as optional overrides, whose defaults leave a real block unchanged.
 They are a sender given in place of the signature, the precompile that a call to each address runs, a base fee per blob gas that the block sets, and rules of a transaction that the simulation lifts.
-The lifted rules are the nonce check, the caps at `2^24` of EIP-8037, its cap at `2^32 - 1` on the gas limit, and the base fee of a transaction whose fee cap is 0.
+The lifted rules are the nonce check, the caps at `2^24` of EIP-7825 and EIP-8037, the cap of EIP-8037 at `2^32 - 1` on the gas limit, and the base fee of a transaction whose fee cap is 0.
 A known sender that the signature names, and that passes the rule on its code, gives the same check of the transaction (`checkInclusion_of_knownSender`, `Proofs/Transactions/Overrides.lean`).
 With the default map, a call runs the precompile at the address of its code (`precompileAddress_of_default`).
 A move leaves the addresses that are warm at the start of a transaction unchanged, as the notes say.
@@ -7135,6 +7138,9 @@ The block time is 12 seconds by default, that of Mainnet.
 
 Where the source is silent or conflicts with itself, EthLib follows the fixtures, else decides:
 
+- the [schema of the overrides](https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/schemas/execute.yaml#L103-L120) types a number and a time as 64-bit quantities, but is silent on a default above `2^64 - 1`, such as the time after a time override of `2^64 - 1`.
+  The [notes](https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/docs-api/docs/ethsimulatev1-notes.mdx#L101) check the numbers and times once the defaults are computed.
+  So EthLib rejects a block number at or above `2^64` with `-38020`, and such a time with `-38021`, since no 64-bit value follows `2^64 - 1`;
 - a call without a type is type 2, and type 3 with blob hashes, as the fixtures show; a blob fee cap alone keeps type 2;
 - the source is silent on a call without a type that type 2 cannot carry, so EthLib makes authorizations type 4, and a gas price type 0, or type 1 with an access list;
 - a call without `from` comes from the zero address and one without `to` creates, as the notes say, though the schema gives the reverse;
@@ -7201,7 +7207,8 @@ Where the source is silent or conflicts with itself for the blocks, EthLib follo
 - the base block must be canonical, so that the hashes before each block are those of its chain;
 - code at the address that a precompile moved to replaces that precompile too, since the schema applies the move before the code;
 - a move of a precompile holds in the block of its overrides only, as the fixture `ethSimulate-move-ecrecover-twice-and-call` shows, and so does code that replaces a precompile, on which the schema is silent; the code itself stays in the state of the later blocks;
-- from Fusaka to BPO5, the default gas of a call is at most `2^24`, the cap of EIP-7825;
+- from Fusaka to BPO5 with validation, the default gas of a call is at most `2^24`, the cap of EIP-7825, so that the call fits a real block;
+- from Fusaka to BPO5 without validation, the cap of EIP-7825 does not apply, and the default gas of a call is the gas that its block has left, as the table of the notes gives; the notes lift a cap at `2^24` only from Amsterdam, but say that a simulation without validation behaves like `eth_call`, which ignores that cap (`validateTransaction_gas_le_of_gasCap` keeps it with validation);
 - before London, a call without a type or a fee cap is legacy, or type 1 with an access list from Berlin;
 - before Paris, the fee recipient gets the block reward, as in a real block;
 - `maxUsedGas` is the gas used with no refund, so from Pectra it is at least the call data floor, as the fixtures show;
@@ -7323,6 +7330,10 @@ When BLOCKHASH there reads a hash of its window that the view lacks, the method 
 The Python suite runs the 15 vendored fixtures under `bindings/python/tests/rpc/fixtures/debug_trace*`, and EthLib matches each success fixture field for field, `speconly` or not, apart from the text of an error.
 The [schema of an entry](https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/schemas/opcode-tracer.yaml#L112-L259) gives `refund` only when it is not zero, and `storage` only at an SLOAD or SSTORE step that does not halt with an error.
 `record_storage` (`Proofs/Rpc/Trace.lean`) shows that an entry holds storage only at a step that read or wrote a slot, and `record_slots_of_stepError` that a step that fails changes the slots of no account.
+The schema fixes `refund` as the refund counter of the transaction before the step.
+The run hands the logger the refund of the EIP-7702 authorizations before the first frame runs (the argument `authorized` of `processTransactionWith`).
+The logger keeps it at each step (`record_authorized`), so each entry adds that refund to the counters of the frame and of its callers.
+The Python suite checks that refund on a set-code transaction, through the lines of EIP-3155 below.
 The schema fixes `gasCost` as the execution gas that the step charges.
 A call counts the gas that it passes on, without the stipend, also when it starts no message.
 A creation leaves out the gas that it passes on to its initcode, and a step that halts its frame exceptionally counts 0.
@@ -7335,8 +7346,7 @@ The source leaves these points open, and EthLib picks:
   State gas that spills into the gas left counts in `gasCost` when the step keeps it, and not when the step refills it, as a call that starts no message does.
 - A CREATE or CREATE2 whose address collides burns the gas that it took for the message, and its `gasCost` counts that gas.
   The source leaves it out, since EIP-684 treats a collision as an initcode that fails at once; the step does not expose that gas yet ([#5340](https://github.com/ethereum/EthLib/issues/5340)).
-- `refund` adds the counters of the frame and of its callers; it leaves out the refund of EIP-7702 authorizations, which no step shows, and a negative total counts as 0.
-  The source now asks for the counter of the transaction, which holds that refund ([#5341](https://github.com/ethereum/EthLib/issues/5341)).
+- A `refund` whose total is below zero counts as 0.
 - `stack`, `memory` and `returnData` are those before the step; empty memory and empty return data are left out, as the fixtures do.
 - `storage` holds every slot of the current account that the trace has seen, with its value after the last step that read or wrote it.
 - The text of `error` is EthLib's own; the source fixes none.
@@ -9122,11 +9132,15 @@ The source leaves fourteen points about the requests open, and EthLib reads each
 - The source does not say whether a signer must refuse a `version` other than the fork that `fork_info` gives at the epoch of the message.
   EthLib reads the body under the version it names, whatever the fork info says.
 - The source does not say at which epoch each kind is signed; EthLib takes the epoch of the duty.
-  The epoch matters only for a message before the fork epoch of the fork info, where the previous version applies.
+  The epoch matters only for a message before the fork epoch of the fork info, where the previous version applies; an exit under a fork info from Deneb on does not depend on it.
 - From Deneb the chain checks a voluntary exit under the fork version of Capella (EIP-7044), but the request carries only its fork info.
-  The source's example signs with the version of its fork info, so EthLib does too.
-  `voluntaryExitDomain_of_requestSigningRoot` gives the root that the check of an exit verifies, under the hypothesis that the fork info gives the version of the exit domain at the epoch of the exit.
-  Gap A lists that hypothesis.
+  The source does not say whether the client sends that version or the signer substitutes it ([remote-signing-api#25](https://github.com/ethereum/remote-signing-api/issues/25)).
+  EthLib's signer substitutes it, so that a client that sends the fork of its chain gets the root that the chain checks.
+  A fork info is from Deneb on when its fork epoch is at least `DENEB_FORK_EPOCH`.
+  A client that sends a fork info whose version at the epoch of the exit is that of Capella is signed at the same version (`exitForkVersion_of_capella`), so it gets the same root.
+  A client that also sends its own signing root, computed at the version of a fork info from Deneb on, gets 400.
+  `voluntaryExitDomain_of_requestSigningRoot` gives the root that the check of an exit verifies, and `exitForkVersion_ofState` meets its hypothesis for the fork info of the state.
+  Gap A lists the hypothesis of `exitForkVersion_ofState` on the fork epoch.
 - The source says only that the signing root of a request is "for optional verification"; it does not say what a signer does when it differs from its own.
   EthLib refuses such a request with 400, since client and signer then disagree on what is signed.
 - The source does not say which kinds slashing protection covers.
@@ -9218,7 +9232,7 @@ On the way the fee passes the supply of ether, so no blob transaction could pay 
 A chain configuration or a test can still start from any excess.
 
 Fast implementations keep gas, memory offsets and the call depth in machine integers, and their shortcuts hold only under bounds on the gas of a frame.
-From Fusaka, a valid transaction gives its message at most `2^24` execution gas, unless a simulation lifts the cap from Glamsterdam (`allocateGas_execution_le_txMax`, `Proofs/Transactions/Depth.lean`).
+From Fusaka, a valid transaction gives its message at most `2^24` execution gas, unless a simulation without validation lifts it (`allocateGas_execution_le_txMax`, `Proofs/Transactions/Depth.lean`).
 From Berlin, a call or a creation pays at least 100 gas and passes on at most all but one 64th of the rest (`gas_le_of_step_eq_child`, `Proofs/Evm/Call/ChildGas.lean`).
 So from Fusaka every frame of a transaction that runs code holds at most `2^24` execution gas and is at depth 501 or less, so the depth check of a call or a creation never fires (`processTransactionWith_inv_of_fusaka`).
 A range of memory that is not empty halts its frame out of gas past 2,941,344 bytes, when the frame holds at most `2^24` gas with the price of its memory (`chargeGasAndMemory_eq_error_of_txMax`, `Proofs/Evm/Gas/MemoryBound.lean`).
@@ -9462,9 +9476,9 @@ The signers then hold at most the active balance at the end of every epoch, not 
 The theorem also assumes a positive inclusion delay, a positive withdrawal delay, and an increment at most the activation balance; mainnet meets all three.
 `processSlotsAcross_exists_ok_of_chain_altairWitnessState` instantiates the mainnet corollary at the Altair witness, so its hypotheses can hold together.
 
-The root of a voluntary exit request (`voluntaryExitDomain_of_requestSigningRoot`) holds under the hypothesis that the fork info of the request gives, at the epoch of the exit, the version of the exit domain.
-From Deneb that is the version of Capella (EIP-7044), and the Remote-signing API does not say whether the client sends it or the signer substitutes it.
-The hypothesis stays until the implementers of remote signers answer it.
+The root of a voluntary exit request (`voluntaryExitDomain_of_requestSigningRoot`) holds for the fork info of the state under one hypothesis (`exitForkVersion_ofState`).
+The fork epoch of the state must be at least `DENEB_FORK_EPOCH` exactly when the state is from Deneb on, since the signer can tell a fork info from Deneb only by that epoch.
+EthLib does not prove that every state that the transition reaches meets it; a Capella state of a schedule that starts Capella and Deneb at the same epoch does not.
 
 Three roots of the kinds that Gloas adds hold under a hypothesis, which the Remote-signing API leaves open.
 The root of an envelope (`getExecutionPayloadEnvelopeSignature_eq_of_requestSigningRoot`) assumes that the epoch of the slot of its payload and the current epoch of the state take the same fork version; the source names the domain type of an envelope, not its epoch.

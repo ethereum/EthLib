@@ -165,7 +165,7 @@ The counts include signing, the honest proof and verification.
 
 The key count leaves out the hashes of bytes that do not decode to a multiple of `g1`. -/
 def ByteHashCallBound (adversary : ByteAdversary) (q qK : ℕ) : Prop :=
-  ∀ z ∈ support (byteExperiment adversary), z.2.msg.calls ≤ q ∧ z.2.keyCalls ≤ qK
+  ∀ z ∈ support (byteExperiment adversary), z.2.msg.calls ≤ q ∧ z.2.key.calls ≤ qK
 
 /-! ## From bytes to the group game -/
 
@@ -240,7 +240,7 @@ theorem snd_map_byteExperiment (adversary : ByteAdversary) :
 theorem byteHashCallBound_iff (adversary : ByteAdversary) (q qK : ℕ) :
     ByteHashCallBound adversary q qK ↔ HashCallBound Scalar blsScheme adversary.toGroup q qK :=
   Security.forall_mem_support_snd_iff (snd_map_byteExperiment adversary)
-    fun s => s.msg.calls ≤ q ∧ s.keyCalls ≤ qK
+    fun s => s.msg.calls ≤ q ∧ s.key.calls ≤ qK
 
 /-! ## Forgers with any output -/
 

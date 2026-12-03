@@ -302,6 +302,8 @@ def clientLimitExceeded : ErrorCode := ⟨-38026, "Client adjustable limit excee
 
 /-- Check that the numbers and the times of a plan strictly increase, gap blocks included.
 
+Each number and each time must also be below `2^64`, the bound of an override.
+
 The plan follows a block of the given number and time. -/
 def checkOrder (blockTime number time : Nat) : List PlannedBlock → Except RpcError Unit
   | [] => .ok ()
@@ -309,9 +311,18 @@ def checkOrder (blockTime number time : Nat) : List PlannedBlock → Except RpcE
     -- The number increases, else code -38020.
     ensure (number < b.number)
       (blockNumberOrder.toRpcError (some s!"{b.number} <= {number}"))
+    -- EthLib's choice: a block number at or above `2^64` fails with code -38020 too.
+    --
+    -- An override holds 64 bits, so no number of an override follows `2^64 - 1`.
+    ensure (b.number < 2 ^ 64)
+      (blockNumberOrder.toRpcError (some s!"{b.number} >= {2 ^ 64}"))
     -- The time is past that of the block before, the last gap block if any, else code -38021.
     let before := time + blockTime * b.gap
     ensure (before < b.time) (blockTimeOrder.toRpcError (some s!"{b.time} <= {before}"))
+    -- EthLib's choice: a time at or above `2^64`, as a default time can be, fails with -38021.
+    --
+    -- An override holds 64 bits, so no time of an override follows `2^64 - 1`.
+    ensure (b.time < 2 ^ 64) (blockTimeOrder.toRpcError (some s!"{b.time} >= {2 ^ 64}"))
     checkOrder blockTime b.number b.time bs
 
 /-! ## The overrides of the state -/
@@ -395,7 +406,7 @@ def ChainView.planSimulate (v : ChainView) (payload : SimulatePayload) (p : Bloc
   -- EthLib's choice: gap blocks count, which the notes leave open.
   ensure (PlannedBlock.count blocks ≤ choices.maxBlocks)
     (clientLimitExceeded.toRpcError (some "too many blocks"))
-  -- Numbers and times that strictly increase, else code -38020 or -38021.
+  -- Numbers and times that strictly increase and stay below `2^64`, else code -38020 or -38021.
   checkOrder choices.blockTime number time blocks
   let blocks ← blocks.mapM fun b => do
     -- The fork of each block, at its number and its time.

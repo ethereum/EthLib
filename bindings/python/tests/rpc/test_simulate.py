@@ -156,6 +156,23 @@ CHECKS = [
         -38021,
         id="time-of-base",
     ),
+    # A block without a time comes 12 seconds later, which must stay below 2^64.
+    pytest.param(
+        {"blockStateCalls": [{"blockOverrides": {"time": hex(2**64 - 13)}}, {}]},
+        RESULT,
+        id="default-time-at-uint64-max",
+    ),
+    pytest.param(
+        {"blockStateCalls": [{"blockOverrides": {"time": hex(2**64 - 1)}}, {}]},
+        -38021,
+        id="default-time-above-uint64",
+    ),
+    # A block without a number after the number 2^64 - 1 leaves a gap past the limit first.
+    pytest.param(
+        {"blockStateCalls": [{"blockOverrides": {"number": hex(2**64 - 1)}}, {}]},
+        -38026,
+        id="default-number-above-uint64",
+    ),
     pytest.param(
         {"blockStateCalls": [{"blockOverrides": {"Number": "0x3d"}}]}, -32602, id="key-in-case"
     ),
@@ -244,6 +261,70 @@ def test_call_gas_above_budget_left_with_validation() -> None:
     }
 
 
+# A Prague block and a BPO1 block, after the base blocks 45 and 50, with a gas limit above 2^24.
+PRAGUE_BASE: Final = hex(45)
+FUSAKA_BASE: Final = hex(50)
+BLOCK_GAS_LIMIT: Final = 30_000_000
+
+# The time at which the test chain activates Osaka, the execution side of Fusaka.
+OSAKA_TIME: Final = json.loads((FIXTURES / "genesis.json").read_text())["config"]["osakaTime"]
+
+# The cap of EIP-7825 on the gas limit of a transaction, from Fusaka to BPO5.
+TX_GAS_CAP: Final = 2**24
+
+
+def _gas_call(base: str, gas: int | None, *, validation: bool) -> dict[str, Any]:
+    """The response to one call after `base` that returns the gas left, with `gas` if any."""
+    call: dict[str, Any] = {"from": CALLER, "to": MOVED}
+    if gas is not None:
+        call["gas"] = hex(gas)
+    block = {
+        "blockOverrides": {"gasLimit": hex(BLOCK_GAS_LIMIT), "baseFeePerGas": "0x0"},
+        "stateOverrides": {MOVED: {"code": RETURN_GAS}},
+        "calls": [call],
+    }
+    payload = {"blockStateCalls": [block], "validation": validation}
+    (text,) = replay_chain().serve([_request(payload, base)])
+    assert text is not None
+    return json.loads(text)
+
+
+# The gas that a call runs with: the gas it names, else its default, around the cap of EIP-7825.
+CALL_GAS = [
+    # Before Fusaka no cap exists, even with validation.
+    pytest.param(PRAGUE_BASE, TX_GAS_CAP + 1, True, TX_GAS_CAP + 1, id="prague-above-cap"),
+    pytest.param(PRAGUE_BASE, None, True, BLOCK_GAS_LIMIT, id="prague-default"),
+    # From Fusaka to BPO5 with validation: the cap itself fits, and the default stays under it.
+    pytest.param(FUSAKA_BASE, TX_GAS_CAP, True, TX_GAS_CAP, id="fusaka-validation-at-cap"),
+    pytest.param(FUSAKA_BASE, None, True, TX_GAS_CAP, id="fusaka-validation-default"),
+    # Without validation the cap is lifted, and the default is the gas that the block has left.
+    pytest.param(FUSAKA_BASE, TX_GAS_CAP + 1, False, TX_GAS_CAP + 1, id="fusaka-above-cap"),
+    pytest.param(FUSAKA_BASE, None, False, BLOCK_GAS_LIMIT, id="fusaka-default"),
+]
+
+
+@pytest.mark.parametrize(("base", "gas", "validation", "limit"), CALL_GAS)
+def test_call_gas_around_the_cap(base: str, gas: int | None, validation: bool, limit: int) -> None:
+    """A call runs with the gas that it names, else its default, before Amsterdam."""
+    (block,) = _gas_call(base, gas, validation=validation)["result"]
+    time = int(block["timestamp"], 16)
+    assert (time < OSAKA_TIME) if base == PRAGUE_BASE else (OSAKA_TIME <= time < AMSTERDAM_TIME)
+    (call,) = block["calls"]
+    # GAS reads the gas limit of the call minus 21000 for the call and 2 for itself.
+    assert int(call["returnData"], 16) == limit - 21_000 - 2
+
+
+def test_fusaka_gas_above_cap_with_validation() -> None:
+    """With validation, a BPO1 call that names more gas than 2^24 gets code -32602."""
+    # The source gives this rule no code, so EthLib reads it as invalid parameters.
+    assert _gas_call(FUSAKA_BASE, TX_GAS_CAP + 1, validation=True)["error"] == {
+        "code": -32602,
+        "message": (
+            f"Invalid params: gas limit {TX_GAS_CAP + 1} is above the limit of a transaction"
+        ),
+    }
+
+
 def test_fee_recipient_defaults() -> None:
     """A block takes the fee recipient of the block before it, the base block for the first one."""
     # The base block is the genesis block alone, with a fee recipient that is not zero.
@@ -280,6 +361,17 @@ def test_equal_times_message() -> None:
     assert json.loads(text)["error"] == {
         "code": -38021,
         "message": "Block timestamp in sequence did not increase: 612 <= 612",
+    }
+
+
+def test_default_time_above_uint64_message() -> None:
+    """A default time of 2^64 or more gets -38021, with the time and the bound in the message."""
+    blocks = [{"blockOverrides": {"time": hex(2**64 - 1)}}, {}]
+    (text,) = replay_chain().serve([_request({"blockStateCalls": blocks})])
+    assert text is not None
+    assert json.loads(text)["error"] == {
+        "code": -38021,
+        "message": f"Block timestamp in sequence did not increase: {2**64 + 11} >= {2**64}",
     }
 
 
@@ -515,12 +607,14 @@ def _transfer_block(
     code: str | None = None,
     extra: Mapping[str, dict[str, str]] | None = None,
     calls: int = 1,
+    *,
+    recipient: str = RECIPIENT,
 ) -> dict[str, Any]:
     """The simulated block of transfers of 0x3e8 wei, with the code of the recipient if any."""
     overrides: dict[str, dict[str, str]] = {SENDER: {"balance": hex(10**18)}, **(extra or {})}
     if code is not None:
         overrides[RECIPIENT] = {"code": code}
-    call = {"from": SENDER, "to": RECIPIENT, "value": "0x3e8"}
+    call = {"from": SENDER, "to": recipient, "value": "0x3e8"}
     payload = {
         "blockStateCalls": [{"stateOverrides": overrides, "calls": [call] * calls}],
         "traceTransfers": trace,
@@ -589,6 +683,70 @@ def test_transfer_log_of_selfdestruct() -> None:
     (call,) = _transfer_block(True, BEFORE_AMSTERDAM, "0x73" + THIRD[2:] + "ff")["calls"]
     sent = ([TRANSFER_TOPIC, RECIPIENT_TOPIC, THIRD_TOPIC], TRANSFER[1])
     assert _logs(call) == [(TRACE_ADDRESS, *TRANSFER, "0x0"), (TRACE_ADDRESS, *sent, "0x1")]
+
+
+def test_transfer_log_to_itself_before_amsterdam() -> None:
+    """Before Amsterdam, a traced transfer from an account to itself is logged too."""
+    (call,) = _transfer_block(True, BEFORE_AMSTERDAM, recipient=SENDER)["calls"]
+    assert call["status"] == "0x1"
+    to_itself = ([TRANSFER_TOPIC, SENDER_TOPIC, SENDER_TOPIC], TRANSFER[1])
+    assert _logs(call) == [(TRACE_ADDRESS, *to_itself, "0x0")]
+
+
+def test_no_transfer_log_to_itself_from_amsterdam() -> None:
+    """From Amsterdam, EIP-7708 logs no transfer from an account to itself."""
+    (call,) = _transfer_block(True, hex(HEAD_NUMBER), recipient=SENDER)["calls"]
+    assert call["status"] == "0x1"
+    assert _logs(call) == []
+
+
+def test_transfer_log_of_inner_call_to_itself() -> None:
+    """A CALL with value from the code to its own account logs that transfer."""
+    # CALLVALUE, PUSH2 0x3e8, EQ, PUSH1 9, JUMPI, STOP, JUMPDEST: only the first frame goes on.
+    # Then PUSH1 0 four times, PUSH2 0x1f4, PUSH20 the recipient, GAS, CALL, STOP.
+    code = "0x346103e814600957005b60006000600060006101f473" + RECIPIENT[2:] + "5af100"
+    (call,) = _transfer_block(True, BEFORE_AMSTERDAM, code)["calls"]
+    assert call["status"] == "0x1"
+    to_itself = ([TRANSFER_TOPIC, RECIPIENT_TOPIC, RECIPIENT_TOPIC], FORWARDED[1])
+    assert _logs(call) == [(TRACE_ADDRESS, *TRANSFER, "0x0"), (TRACE_ADDRESS, *to_itself, "0x1")]
+
+
+def test_no_transfer_log_of_callcode() -> None:
+    """A CALLCODE with value keeps the value at the current account, and logs no transfer."""
+    # PUSH1 0 four times, PUSH2 0x1f4, PUSH20 the third account, GAS, CALLCODE, STOP.
+    code = "0x60006000600060006101f473" + THIRD[2:] + "5af200"
+    (call,) = _transfer_block(True, BEFORE_AMSTERDAM, code)["calls"]
+    assert call["status"] == "0x1"
+    assert _logs(call) == [(TRACE_ADDRESS, *TRANSFER, "0x0")]
+
+
+def test_no_transfer_log_of_delegatecall() -> None:
+    """A DELEGATECALL moves no value, so it logs no transfer."""
+    # PUSH1 0 four times, PUSH20 the third account, GAS, DELEGATECALL, STOP.
+    code = "0x6000600060006000" + "73" + THIRD[2:] + "5af400"
+    (call,) = _transfer_block(True, BEFORE_AMSTERDAM, code)["calls"]
+    assert call["status"] == "0x1"
+    assert _logs(call) == [(TRACE_ADDRESS, *TRANSFER, "0x0")]
+
+
+def test_no_transfer_log_of_selfdestruct_without_balance() -> None:
+    """A SELFDESTRUCT of an account that holds no ether logs no transfer."""
+    # PUSH1 0 five times, PUSH20 the third account, GAS, CALL, STOP: a call without value.
+    code = "0x6000600060006000600073" + THIRD[2:] + "5af100"
+    # PUSH20 the third account, SELFDESTRUCT: the third account names itself, with 0 wei.
+    destruct = {THIRD: {"code": "0x73" + THIRD[2:] + "ff"}}
+    (call,) = _transfer_block(True, BEFORE_AMSTERDAM, code, destruct)["calls"]
+    assert call["status"] == "0x1"
+    assert _logs(call) == [(TRACE_ADDRESS, *TRANSFER, "0x0")]
+
+
+def test_transfer_log_of_selfdestruct_to_itself() -> None:
+    """A SELFDESTRUCT whose beneficiary is its own account logs that transfer."""
+    # PUSH20 the recipient, SELFDESTRUCT: the recipient names itself for the 0x3e8 wei it holds.
+    (call,) = _transfer_block(True, BEFORE_AMSTERDAM, "0x73" + RECIPIENT[2:] + "ff")["calls"]
+    assert call["status"] == "0x1"
+    to_itself = ([TRANSFER_TOPIC, RECIPIENT_TOPIC, RECIPIENT_TOPIC], TRANSFER[1])
+    assert _logs(call) == [(TRACE_ADDRESS, *TRANSFER, "0x0"), (TRACE_ADDRESS, *to_itself, "0x1")]
 
 
 def test_transfer_log_index_continues_across_calls() -> None:

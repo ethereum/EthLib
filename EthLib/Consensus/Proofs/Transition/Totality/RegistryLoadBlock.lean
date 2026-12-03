@@ -333,16 +333,15 @@ private theorem queueExcessActiveBalance_registryLoad_le {electra : .pectra ≤ 
     {index : ValidatorIndex}
     (computed : queueExcessActiveBalance state electra index = .ok after) :
     registryLoad after ≤ registryLoad state + 1 := by
-  simp only [queueExcessActiveBalance, bind_ok_iff] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, _, pending, appended, _, set, rfl⟩ := computed
-    obtain ⟨_, rfl⟩ := setBalance_ok set
-    simp only [registryLoad, electra, ↓reduceDIte, appendWithinLimit_data appended,
-      Array.size_push, BeaconState.putBalance]
+  obtain ⟨run, rfl⟩ := queueExcessActiveBalance_steps computed
+  have validators : run.result.validators = state.validators := by
+    rw [run.result_writes]
+  simp only [registryLoad, electra, ↓reduceDIte, validators, run.pendingDeposits_result]
+  -- With an excess the queue gains one deposit, and without one it stays.
+  by_cases above : preset.MIN_ACTIVATION_BALANCE < run.balance
+  · simp only [above, ↓reduceIte, appendWithinLimit_data (run.pendingOk above), Array.size_push]
     omega
-  · cases computed
+  · simp only [above, ↓reduceIte]
     omega
 
 /-- A switch to compounding credentials raises the count by at most one. -/
@@ -350,10 +349,10 @@ private theorem switchToCompoundingValidator_registryLoad_le {electra : .pectra 
     {index : ValidatorIndex}
     (computed : switchToCompoundingValidator state electra index = .ok after) :
     registryLoad after ≤ registryLoad state + 1 := by
-  simp only [switchToCompoundingValidator, bind_ok_iff] at computed
-  obtain ⟨_, _, _, set, queued⟩ := computed
-  have one := (loadKept_setValidator set).registryLoad_eq
-  have two := queueExcessActiveBalance_registryLoad_le queued
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps computed
+  have one := (loadKept_setValidator run.switchedOk).registryLoad_eq
+  have two : registryLoad run.result ≤ registryLoad run.switched + 1 :=
+    queueExcessActiveBalance_registryLoad_le run.queuedOk
   omega
 
 /-- A consolidation request raises the count by at most one. -/

@@ -23,6 +23,46 @@ open OracleComp OracleSpec ENNReal MeasureTheory
 variable {G₁ G₂ M D : Type} [DecidableEq M] [DecidableEq G₁] [DecidableEq D]
   [AddCommGroup G₁] [AddCommGroup G₂]
 
+/-! ## The deposit hash -/
+
+section DepHash
+
+variable {F : Type} [CommRing F] [SampleableType F] [Module F G₂]
+
+omit [DecidableEq M] [AddCommGroup G₁] in
+/-- A deposit pair already in the table hashes to its scalar times `g2`, and only counts the call.
+-/
+theorem depHash_of_lookup_some {g₂ : G₂} {p : G₁ × D} {st : State F G₁ D M} {k : ℕ} {r : F}
+    (h : lookup p st.dep.table = some (k, r)) :
+    depHash g₂ p st =
+      pure (r • g₂, { st with dep := { st.dep with calls := st.dep.calls + 1 } }) := by
+  unfold depHash
+  rw [hash_of_lookup_some h, map_pure]
+
+omit [DecidableEq M] [AddCommGroup G₁] in
+/-- A new deposit pair draws a fresh scalar, which the deposit table keeps with the pair. -/
+theorem depHash_of_lookup_none {g₂ : G₂} {p : G₁ × D} {st : State F G₁ D M}
+    (h : lookup p st.dep.table = none) :
+    depHash g₂ p st = (fun r => (r • g₂, { st with dep :=
+      { st.dep with table := st.dep.table ++ [(p, r)], calls := st.dep.calls + 1 } })) <$>
+      ($ᵗ F) := by
+  unfold depHash
+  rw [hash_of_lookup_none h, Functor.map_map]
+
+omit [DecidableEq M] [AddCommGroup G₁] in
+/-- One deposit hash call answers the scalar of its pair times `g2`, and only appends to the table.
+
+It keeps the message part of the state, and adds one deposit hash call. -/
+theorem mem_support_depHash {g₂ : G₂} {p : G₁ × D} {st : State F G₁ D M}
+    {w : G₂ × State F G₁ D M} (hw : w ∈ support (depHash g₂ p st)) :
+    (∃ i s, lookup p w.2.dep.table = some (i, s) ∧ w.1 = s • g₂) ∧
+      (∃ r, w.2.dep.table = st.dep.table ++ r) ∧ w.2.msg = st.msg ∧
+        w.2.dep.calls = st.dep.calls + 1 :=
+  mem_support_hash_on State.dep (fun s h => { s with dep := h }) State.msg
+    (fun _ _ => rfl) (fun _ _ => rfl) hw
+
+end DepHash
+
 /-! ## Self-randomization reduction to proofs of possession -/
 
 section ToPop
@@ -89,35 +129,10 @@ variable {F : Type} [Field F] [SampleableType F] [Module F G₁] [Module F G₂]
 
 /-! ## Basic properties of the deposit-signature game -/
 
-/-- The scalar of a deposit pair in the deposit table, or 0 when the pair was never hashed. -/
-def depScalar (p : G₁ × D) (st : State F G₁ D M) : F :=
-  match lookup p st.depTable with
-  | some (_, r) => r
-  | none => 0
-
-omit [DecidableEq M] [AddCommGroup G₁] [Module F G₁] in
-/-- One deposit hash call answers the pair's scalar times `g2`, and appends at most one entry. -/
-theorem mem_support_depHash {g₂ : G₂} {p : G₁ × D} {st : State F G₁ D M}
-    {w : G₂ × State F G₁ D M} (hw : w ∈ support (depHash g₂ p st)) :
-    w.1 = depScalar p w.2 • g₂ ∧ (∃ i r, lookup p w.2.depTable = some (i, r)) ∧
-      (∃ tail, w.2.depTable = st.depTable ++ tail) ∧ w.2.msg = st.msg ∧
-        w.2.depCalls = st.depCalls + 1 := by
-  unfold depHash at hw
-  split at hw
-  · next i r h =>
-    simp only [support_pure, Set.mem_singleton_iff] at hw
-    subst hw
-    exact ⟨by simp [depScalar, h], ⟨i, r, h⟩, ⟨[], by simp⟩, rfl, rfl⟩
-  · next h =>
-    simp only [support_map, Set.mem_image] at hw
-    obtain ⟨r, -, rfl⟩ := hw
-    have hl := lookup_append_of_none h r
-    exact ⟨by simp [depScalar, hl], ⟨_, r, hl⟩, ⟨_, rfl⟩, rfl, rfl⟩
-
 omit [AddCommGroup G₁] [Module F G₁] in
 /-- A step of the deposit oracles never lowers the deposit call count. -/
 theorem impl_preservesInv_depCalls (g₂ : G₂) (a : F) (pk : G₁) (c : ℕ) :
-    QueryImpl.PreservesInv (impl (M := M) (D := D) g₂ a pk) fun st => c ≤ st.depCalls := by
+    QueryImpl.PreservesInv (impl (M := M) (D := D) g₂ a pk) fun st => c ≤ st.dep.calls := by
   intro q st hst x hx
   rcases q with n | (m | p) | (m | d)
   · change x ∈ support ((·, st) <$> _) at hx
@@ -129,7 +144,7 @@ theorem impl_preservesInv_depCalls (g₂ : G₂) (a : F) (pk : G₁) (c : ℕ) :
     obtain ⟨_, -, rfl⟩ := hx
     exact hst
   · change x ∈ support (depHash g₂ p st) at hx
-    rw [(mem_support_depHash hx).2.2.2.2]
+    rw [(mem_support_depHash hx).2.2.2]
     omega
   · change x ∈ support ((fun w => _) <$> sign g₂ a m st.msg) at hx
     simp only [support_map, Set.mem_image] at hx
@@ -138,44 +153,8 @@ theorem impl_preservesInv_depCalls (g₂ : G₂) (a : F) (pk : G₁) (c : ℕ) :
   · change x ∈ support ((fun w => _) <$> depHash g₂ (pk, d) st) at hx
     simp only [support_map, Set.mem_image] at hx
     obtain ⟨w, hw, rfl⟩ := hx
-    rw [(mem_support_depHash hw).2.2.2.2]
+    rw [(mem_support_depHash hw).2.2.2]
     omega
-
-omit [AddCommGroup G₁] [Module F G₁] in
-/-- Verification deposit hashes return each pair's table scalar times `g2`, adding one call each. -/
-theorem mem_support_mapM_depHash {g₂ : G₂} {a : F} {pk : G₁} :
-    ∀ (l : List (G₁ × D × G₂)) (st : State F G₁ D M) (w : List G₂ × State F G₁ D M),
-      w ∈ support ((simulateQ (impl g₂ a pk)
-        (l.mapM fun k =>
-          query (spec := Spec M G₁ D G₂) (.inr (.inl (.inr (k.1, k.2.1)))))).run st) →
-      w.1 = l.map (fun k => depScalar (k.1, k.2.1) w.2 • g₂) ∧
-        (∀ k ∈ l, ∃ i r, lookup (k.1, k.2.1) w.2.depTable = some (i, r)) ∧
-        (∃ tail, w.2.depTable = st.depTable ++ tail) ∧ w.2.msg = st.msg ∧
-        w.2.depCalls = st.depCalls + l.length
-  | [], st, w, hw => by
-    simp at hw
-    subst hw
-    simp
-  | k :: rest, st, w, hw => by
-    rw [List.mapM_cons] at hw
-    simp only [simulateQ_bind, StateT.run_bind, support_bind, Set.mem_iUnion] at hw
-    obtain ⟨u, hu, v, hv, hw⟩ := hw
-    simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hw
-    subst hw
-    rw [simulateQ_HasQuery_query] at hu
-    change u ∈ support (depHash g₂ (k.1, k.2.1) st) at hu
-    obtain ⟨hu1, ⟨i, r, hl⟩, ⟨tail, htail⟩, hmsg, hcalls⟩ := mem_support_depHash hu
-    obtain ⟨hv1, hvl, ⟨tail', htail'⟩, hvmsg, hvcalls⟩ := mem_support_mapM_depHash rest u.2 v hv
-    have hl' : lookup (k.1, k.2.1) v.2.depTable = some (i, r) := by
-      rw [htail']
-      exact lookup_append_of_some tail' hl
-    refine ⟨?_, fun k' hk' => ?_, ⟨tail ++ tail', by rw [htail', htail, List.append_assoc]⟩,
-      hvmsg.trans hmsg, by rw [hvcalls, hcalls, List.length_cons]; omega⟩
-    · rw [List.map_cons, ← hv1, hu1]
-      simp [depScalar, hl, hl']
-    · rcases List.mem_cons.1 hk' with rfl | hk'
-      · exact ⟨i, r, hl'⟩
-      · exact hvl k' hk'
 
 omit [AddCommGroup G₁] [Module F G₁] in
 /-- After a deposit-game run, verification hashes match the deposit table and count calls. -/
@@ -183,9 +162,9 @@ theorem mem_support_run_impl {g₂ : G₂} {a : F} {pk : G₁} {adversary : Adve
     {st₀ : State F G₁ D M}
     {w : ((List (G₁ × D × G₂) × M × G₂) × G₂ × List G₂) × State F G₁ D M}
     (hw : w ∈ support ((simulateQ (impl g₂ a pk) (run adversary pk)).run st₀)) :
-    w.1.2.2 = w.1.1.1.map (fun k => depScalar (k.1, k.2.1) w.2 • g₂) ∧
-      (∀ k ∈ w.1.1.1, ∃ i r, lookup (k.1, k.2.1) w.2.depTable = some (i, r)) ∧
-      st₀.depCalls + w.1.1.1.length ≤ w.2.depCalls := by
+    w.1.2.2 = w.1.1.1.map (fun k => scalarLookup (k.1, k.2.1) w.2.dep.table • g₂) ∧
+      (∀ k ∈ w.1.1.1, ∃ i r, lookup (k.1, k.2.1) w.2.dep.table = some (i, r)) ∧
+      st₀.dep.calls + w.1.1.1.length ≤ w.2.dep.calls := by
   simp only [run, simulateQ_bind, StateT.run_bind, support_bind, Set.mem_iUnion] at hw
   obtain ⟨o, ho, v, hv, u, hu, hw⟩ := hw
   simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hw
@@ -194,9 +173,14 @@ theorem mem_support_run_impl {g₂ : G₂} {a : F} {pk : G₁} {adversary : Adve
   change u ∈ support ((fun x => (x.1, { v.2 with msg := x.2 })) <$> hash g₂ o.1.2.1 v.2.msg) at hu
   simp only [support_map, Set.mem_image] at hu
   obtain ⟨u', -, rfl⟩ := hu
-  have h0 : st₀.depCalls ≤ o.2.depCalls :=
-    simulateQ_run_preservesInv _ _ (impl_preservesInv_depCalls g₂ a pk st₀.depCalls) _ _ le_rfl o ho
-  obtain ⟨hv1, hvl, -, -, hvcalls⟩ := mem_support_mapM_depHash o.1.1 o.2 v hv
+  have h0 : st₀.dep.calls ≤ o.2.dep.calls :=
+    simulateQ_run_preservesInv _ _ (impl_preservesInv_depCalls g₂ a pk st₀.dep.calls)
+      _ _ le_rfl o ho
+  obtain ⟨hv1, hvl, -, -, hvcalls⟩ := mem_support_mapM_hash (impl g₂ a pk)
+    (fun k => query (spec := Spec M G₁ D G₂) (.inr (.inl (.inr (k.1, k.2.1)))))
+    (fun k => (k.1, k.2.1)) g₂ State.dep State.msg (fun k st x hx => by
+      rw [simulateQ_HasQuery_query] at hx
+      exact mem_support_depHash hx) o.1.1 o.2 v hv
   refine ⟨hv1, hvl, ?_⟩
   dsimp only
   omega
@@ -368,11 +352,11 @@ omit [AddCommGroup G₁] [Module F G₁] in
 -/
 private theorem simulateQ_mapM_keyHash_of_cached {g₂ : G₂} {a : F} :
     ∀ (l : List (G₁ × G₂)) (ps : Pop.State F G₁ M),
-      (∀ k ∈ l, ∃ i s, lookup k.1 ps.keyTable = some (i, s)) →
+      (∀ k ∈ l, ∃ i s, lookup k.1 ps.key.table = some (i, s)) →
       (simulateQ (Pop.impl g₂ a)
         (l.mapM fun k => query (spec := Pop.Spec M G₁ G₂) (.inr (.inr k.1)))).run ps =
-        pure (l.map (fun k => Pop.keyScalar k.1 ps • g₂),
-          { ps with keyCalls := ps.keyCalls + l.length })
+        pure (l.map (fun k => scalarLookup k.1 ps.key.table • g₂),
+          { ps with key := ⟨ps.key.table, ps.key.signed, ps.key.calls + l.length⟩ })
   | [], ps, _ => by
     simp [simulateQ_pure, StateT.run_pure]
   | k :: rest, ps, hl => by
@@ -382,12 +366,12 @@ private theorem simulateQ_mapM_keyHash_of_cached {g₂ : G₂} {a : F} :
     change Pop.keyHash g₂ k.1 ps >>= _ = _
     rw [Pop.keyHash_of_lookup_some hk, pure_bind]
     have hrest := simulateQ_mapM_keyHash_of_cached (g₂ := g₂) (a := a) rest
-      { ps with keyCalls := ps.keyCalls + 1 }
+      { ps with key := ⟨ps.key.table, ps.key.signed, ps.key.calls + 1⟩ }
       (fun k' hk' => hl k' (List.mem_cons_of_mem _ hk'))
     simp only [simulateQ_pure, StateT.run_pure, hrest, pure_bind]
-    simp only [Pop.keyScalar, hk, List.map_cons, List.length_cons]
+    simp only [scalarLookup, hk, List.map_cons, List.length_cons]
     refine congrArg pure (Prod.ext rfl ?_)
-    have hkc : ps.keyCalls + 1 + rest.length = ps.keyCalls + (rest.length + 1) := by omega
+    have hkc : ps.key.calls + 1 + rest.length = ps.key.calls + (rest.length + 1) := by omega
     rw [hkc]
 
 omit [AddCommGroup G₁] [Module F G₁] in
@@ -395,11 +379,11 @@ omit [AddCommGroup G₁] [Module F G₁] in
 private theorem simDepHash_preserves_cached {g₂ : G₂} {a : F} {p : G₁ × D}
     {cache : List ((G₁ × D) × F × G₂)} {ps : Pop.State F G₁ M}
     {z : ((F × G₂) × List ((G₁ × D) × F × G₂)) × Pop.State F G₁ M}
-    (hinv : ∀ e ∈ cache, ∃ i s, lookup e.1.1 ps.keyTable = some (i, s))
+    (hinv : ∀ e ∈ cache, ∃ i s, lookup e.1.1 ps.key.table = some (i, s))
     (hz : z ∈ support ((simulateQ (Pop.impl g₂ a) (simDepHash (F := F) p cache)).run ps)) :
-    (∃ i s, lookup p.1 z.2.keyTable = some (i, s)) ∧
-      (∀ e ∈ z.1.2, ∃ i s, lookup e.1.1 z.2.keyTable = some (i, s)) ∧
-      (∃ tail, z.2.keyTable = ps.keyTable ++ tail) := by
+    (∃ i s, lookup p.1 z.2.key.table = some (i, s)) ∧
+      (∀ e ∈ z.1.2, ∃ i s, lookup e.1.1 z.2.key.table = some (i, s)) ∧
+      (∃ tail, z.2.key.table = ps.key.table ++ tail) := by
   unfold simDepHash at hz
   cases hl : lookup p cache with
   | some q =>
@@ -417,7 +401,8 @@ private theorem simDepHash_preserves_cached {g₂ : G₂} {a : F} {p : G₁ × D
     simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
     subst hz
     change w ∈ support (Pop.keyHash g₂ p.1 ps) at hw
-    obtain ⟨-, ⟨i, s, hlk⟩, ⟨tail, htail⟩, -, -⟩ := Pop.mem_support_keyHash hw
+    obtain ⟨⟨i, s, hlk, -⟩, ⟨tail, htail⟩, -, -⟩ :=
+      Pop.mem_support_keyHash hw
     rw [pop_simulateQ_liftM, support_map] at hu
     obtain ⟨_, -, rfl⟩ := hu
     refine ⟨⟨i, s, hlk⟩, fun e he => ?_, ⟨tail, htail⟩⟩
@@ -432,7 +417,7 @@ omit [AddCommGroup G₁] [Module F G₁] in
 -/
 private theorem popSimImpl_preservesInv_cached (g₂ : G₂) (a : F) (pk : G₁) (proof : G₂) :
     QueryImpl.PreservesInv (popSimImpl (F := F) (M := M) (D := D) g₂ a pk proof)
-      fun st => ∀ e ∈ st.1, ∃ i s, lookup e.1.1 st.2.keyTable = some (i, s) := by
+      fun st => ∀ e ∈ st.1, ∃ i s, lookup e.1.1 st.2.key.table = some (i, s) := by
   intro q st hinv z hz
   rcases q with n | (m | p) | (m | d)
   · rw [popSimImpl_unif, support_map] at hz
@@ -456,11 +441,11 @@ omit [AddCommGroup G₁] [Module F G₁] in
 private theorem mapM_simDepHash_keys_cached {g₂ : G₂} {a : F} :
     ∀ (l : List (G₁ × D × G₂)) (cache : List ((G₁ × D) × F × G₂)) (ps : Pop.State F G₁ M)
       (z : (List (F × G₂) × List ((G₁ × D) × F × G₂)) × Pop.State F G₁ M),
-      (∀ e ∈ cache, ∃ i s, lookup e.1.1 ps.keyTable = some (i, s)) →
+      (∀ e ∈ cache, ∃ i s, lookup e.1.1 ps.key.table = some (i, s)) →
       z ∈ support ((simulateQ (Pop.impl g₂ a)
         ((l.mapM fun k => simDepHash (F := F) (k.1, k.2.1)).run cache)).run ps) →
-      (∀ k ∈ l, ∃ i s, lookup k.1 z.2.keyTable = some (i, s)) ∧
-        (∃ tail, z.2.keyTable = ps.keyTable ++ tail)
+      (∀ k ∈ l, ∃ i s, lookup k.1 z.2.key.table = some (i, s)) ∧
+        (∃ tail, z.2.key.table = ps.key.table ++ tail)
   | [], cache, ps, z, _, hz => by
     simp only [List.mapM_nil, StateT.run_pure, simulateQ_pure, support_pure,
       Set.mem_singleton_iff] at hz
@@ -485,8 +470,8 @@ def toPopOutcome (g₂ : G₂)
     Pop.Output G₁ G₂ M × Pop.State F G₁ M :=
   let ((keys, m, σ), h, _) := w.1
   let (cache, ps) := w.2
-  (((scaleProofs cache keys, m, σ), h, keys.map fun k => Pop.keyScalar k.1 ps • g₂),
-    { ps with keyCalls := ps.keyCalls + keys.length })
+  (((scaleProofs cache keys, m, σ), h, keys.map fun k => scalarLookup k.1 ps.key.table • g₂),
+    { ps with key := ⟨ps.key.table, ps.key.signed, ps.key.calls + keys.length⟩ })
 
 omit [AddCommGroup G₁] [Module F G₁] in
 /-- The transformed forger's run is that output, mapped over a run of the combined oracles. -/
@@ -499,7 +484,7 @@ theorem pop_run_toPop_eq (g₂ : G₂) (a : F) (pk : G₁) (proof : G₂)
   rw [simulateQ_pop_simImpl, bind_map_left]
   refine OracleComp.bind_congr_of_forall_mem_support _ fun o ho => ?_
   dsimp only
-  have hinv₁ : ∀ e ∈ o.2.1, ∃ i s, lookup e.1.1 o.2.2.keyTable = some (i, s) :=
+  have hinv₁ : ∀ e ∈ o.2.1, ∃ i s, lookup e.1.1 o.2.2.key.table = some (i, s) :=
     simulateQ_run_preservesInv _ _ (popSimImpl_preservesInv_cached g₂ a pk proof) _ _
       (by simp) o ho
   have hmap := mapM_simDepHash_run_pop_eq g₂ a pk proof o.1.1 o.2.1 o.2.2
@@ -522,27 +507,29 @@ theorem pop_run_toPop_eq (g₂ : G₂) (a : F) (pk : G₁) (proof : G₂)
         (Pop.onMsg (hash g₂ o.1.2.1) cp.2) >>=
         (fun w =>
           pure (((scaleProofs cp.1 o.1.1, o.1.2.1, o.1.2.2), w.1,
-            o.1.1.map fun k => Pop.keyScalar k.1 w.2 • g₂),
-            { w.2 with keyCalls := w.2.keyCalls + o.1.1.length }))) := by
+            o.1.1.map fun k => scalarLookup k.1 w.2.key.table • g₂),
+            { w.2 with key := ⟨w.2.key.table, w.2.key.signed,
+                w.2.key.calls + o.1.1.length⟩ }))) := by
     rw [bind_map_left]
     refine OracleComp.bind_congr_of_forall_mem_support _ fun z hz => ?_
     obtain ⟨hkeys, -⟩ := mapM_simDepHash_keys_cached o.1.1 o.2.1 o.2.2 z hinv₁ hz
     rw [simulateQ_HasQuery_query]
     change (Pop.onMsg (hash g₂ o.1.2.1) z.2) >>= _ = _
     refine OracleComp.bind_congr_of_forall_mem_support _ fun w hw => ?_
-    have hkt : w.2.keyTable = z.2.keyTable := by
+    have hkt : w.2.key.table = z.2.key.table := by
       simp only [Pop.onMsg, support_map, Set.mem_image] at hw
       obtain ⟨_, -, rfl⟩ := hw
       rfl
-    have hcached : ∀ k ∈ scaleProofs z.1.2 o.1.1, ∃ i s, lookup k.1 w.2.keyTable = some (i, s) := by
+    have hcached : ∀ k ∈ scaleProofs z.1.2 o.1.1,
+        ∃ i s, lookup k.1 w.2.key.table = some (i, s) := by
       intro k hk
       simp only [scaleProofs, List.mem_map] at hk
       obtain ⟨k', hk', rfl⟩ := hk
       rw [hkt]
       split <;> exact hkeys k' hk'
     rw [simulateQ_mapM_keyHash_of_cached _ _ hcached, pure_bind]
-    have hmap_k : (scaleProofs z.1.2 o.1.1).map (fun k => Pop.keyScalar k.1 w.2 • g₂) =
-        o.1.1.map (fun k => Pop.keyScalar k.1 w.2 • g₂) := by
+    have hmap_k : (scaleProofs z.1.2 o.1.1).map (fun k => scalarLookup k.1 w.2.key.table • g₂) =
+        o.1.1.map (fun k => scalarLookup k.1 w.2.key.table • g₂) := by
       simp only [scaleProofs, List.map_map]
       refine List.map_congr_left fun k' _ => ?_
       dsimp only [Function.comp_def]
@@ -567,8 +554,9 @@ theorem pop_run_toPop_eq (g₂ : G₂) (a : F) (pk : G₁) (proof : G₂)
         (Pop.onMsg (hash g₂ o.1.2.1) cp.2) >>=
         (fun w =>
           pure (((scaleProofs cp.1 o.1.1, o.1.2.1, o.1.2.2), w.1,
-            o.1.1.map fun k => Pop.keyScalar k.1 w.2 • g₂),
-            { w.2 with keyCalls := w.2.keyCalls + o.1.1.length }))) := by
+            o.1.1.map fun k => scalarLookup k.1 w.2.key.table • g₂),
+            { w.2 with key := ⟨w.2.key.table, w.2.key.signed,
+                w.2.key.calls + o.1.1.length⟩ }))) := by
     rw [bind_map_left]
     refine bind_congr fun v => ?_
     rw [simulateQ_HasQuery_query, popSimImpl_msgHash, Pop.onMsg, bind_map_left, bind_map_left]
@@ -604,11 +592,11 @@ theorem pop_run_toPop_eq (g₂ : G₂) (a : F) (pk : G₁) (proof : G₂)
 private def SimRel (g₂ : G₂) (pk : G₁) (t : F)
     (sim : SimState F G₁ G₂ D M) (dep : State F G₁ D M) : Prop :=
   sim.2.msg = dep.msg ∧
-  lookup pk sim.2.keyTable = some (0, t) ∧
-  (∀ e ∈ sim.1, ∃ i s, lookup e.1.1 sim.2.keyTable = some (i, s) ∧ e.2.2 = s • g₂) ∧
-  dep.depTable = sim.1.map (fun e => (e.1, e.2.1 * Pop.keyScalar e.1.1 sim.2)) ∧
-  sim.2.keyCalls = sim.1.length + 1 ∧
-  sim.1.length ≤ dep.depCalls
+  lookup pk sim.2.key.table = some (0, t) ∧
+  (∀ e ∈ sim.1, ∃ i s, lookup e.1.1 sim.2.key.table = some (i, s) ∧ e.2.2 = s • g₂) ∧
+  dep.dep.table = sim.1.map (fun e => (e.1, e.2.1 * scalarLookup e.1.1 sim.2.key.table)) ∧
+  sim.2.key.calls = sim.1.length + 1 ∧
+  sim.1.length ≤ dep.dep.calls
 
 omit [AddCommGroup G₁] [Module F G₁] in
 /-- One simulated deposit hash has a matching deposit-game hash step that keeps the relation. -/
@@ -620,10 +608,10 @@ private theorem simDepHash_step_simRel {g₂ : G₂} {a : F} {pk : G₁} {t : F}
     ∃ dep' : State F G₁ D M,
       (z.1.1.1 • z.1.1.2, dep') ∈ support (depHash g₂ p dep) ∧
       SimRel g₂ pk t (z.1.2, z.2) dep' ∧
-      z.1.1.2 = Pop.keyScalar p.1 z.2 • g₂ := by
+      z.1.1.2 = scalarLookup p.1 z.2.key.table • g₂ := by
   obtain ⟨hmsg, hpk, hcached, hdt, hkc, hlen⟩ := hrel
-  have hlk_dep : lookup p dep.depTable =
-      (lookup p sim.1).map fun q => (q.1, q.2.1 * Pop.keyScalar p.1 sim.2) := by
+  have hlk_dep : lookup p dep.dep.table =
+      (lookup p sim.1).map fun q => (q.1, q.2.1 * scalarLookup p.1 sim.2.key.table) := by
     rw [hdt, lookup_map_snd]
   unfold simDepHash at hz
   cases hl : lookup p sim.1 with
@@ -635,8 +623,9 @@ private theorem simDepHash_step_simRel {g₂ : G₂} {a : F} {pk : G₁} {t : F}
     rw [hl, Option.map_some] at hlk_dep
     have hmem : (p, (u, hx)) ∈ sim.1 := List.mem_of_getElem? (getElem?_of_lookup hl)
     obtain ⟨i, s, hlk_x, hhx⟩ := hcached _ hmem
-    have hsc : Pop.keyScalar p.1 sim.2 = s := by simp [Pop.keyScalar, hlk_x]
-    refine ⟨{ dep with depCalls := dep.depCalls + 1 }, ?_, ?_, by rw [hhx, hsc]⟩
+    have hsc : scalarLookup p.1 sim.2.key.table = s := by simp [scalarLookup, hlk_x]
+    refine ⟨{ dep with dep := ⟨dep.dep.table, dep.dep.signed, dep.dep.calls + 1⟩ },
+      ?_, ?_, by rw [hhx, hsc]⟩
     · rw [depHash_of_lookup_some hlk_dep, support_pure, Set.mem_singleton_iff]
       rw [hhx, hsc, smul_smul]
     · exact ⟨hmsg, hpk, hcached, hdt, hkc, by dsimp only; omega⟩
@@ -649,31 +638,32 @@ private theorem simDepHash_step_simRel {g₂ : G₂} {a : F} {pk : G₁} {t : F}
     simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
     subst hz
     change w ∈ support (Pop.keyHash g₂ p.1 sim.2) at hw
-    obtain ⟨hw1, ⟨i, s, hlk_x⟩, ⟨tail, htail⟩, hwmsg, hwkc⟩ := Pop.mem_support_keyHash hw
+    obtain ⟨⟨i, s, hlk_x, hw1⟩, ⟨tail, htail⟩, hwmsg, hwkc⟩ :=
+      Pop.mem_support_keyHash hw
     rw [pop_simulateQ_liftM, support_map] at hu
     obtain ⟨r, -, rfl⟩ := hu
-    have hsc : Pop.keyScalar p.1 w.2 = s := by simp [Pop.keyScalar, hlk_x]
+    have hsc : scalarLookup p.1 w.2.key.table = s := by simp [scalarLookup, hlk_x]
     let dep' : State F G₁ D M :=
-      { dep with depTable := dep.depTable ++ [(p, r * s)], depCalls := dep.depCalls + 1 }
-    refine ⟨dep', ?_, ?_, hw1⟩
+      { dep with dep := ⟨dep.dep.table ++ [(p, r * s)], dep.dep.signed, dep.dep.calls + 1⟩ }
+    refine ⟨dep', ?_, ?_, by rw [hw1, hsc]⟩
     · rw [depHash_of_lookup_none hlk_dep, support_map, Set.mem_image]
       refine ⟨r * s, by simp, ?_⟩
-      rw [hw1, hsc, smul_smul]
+      rw [hw1, smul_smul]
     · refine ⟨hwmsg.trans hmsg, by rw [htail]; exact lookup_append_of_some tail hpk, ?_, ?_, ?_, ?_⟩
       · intro e he
         rcases List.mem_append.1 he with he | he
         · obtain ⟨i', s', hlk', hh'⟩ := hcached e he
           exact ⟨i', s', by rw [htail]; exact lookup_append_of_some tail hlk', hh'⟩
         · rw [List.mem_singleton.1 he]
-          exact ⟨i, s, hlk_x, by rw [hw1, hsc]⟩
+          exact ⟨i, s, hlk_x, hw1⟩
       · dsimp only [dep']
         rw [hdt, List.map_append, List.map_singleton, hsc]
         congr 1
         refine List.map_congr_left fun e he => ?_
         obtain ⟨i', s', hlk', -⟩ := hcached e he
-        have hlk'' : lookup e.1.1 w.2.keyTable = some (i', s') := by
+        have hlk'' : lookup e.1.1 w.2.key.table = some (i', s') := by
           rw [htail]; exact lookup_append_of_some tail hlk'
-        simp [Pop.keyScalar, hlk', hlk'']
+        simp [scalarLookup, hlk', hlk'']
       · simp [hwkc, hkc]
       · simp only [dep', List.length_append, List.length_singleton]
         omega
@@ -730,7 +720,7 @@ private theorem mem_support_impl_of_popSimImpl {α : Type} {g₂ : G₂} {a : F}
         obtain ⟨z, hz, rfl⟩ := hu
         obtain ⟨dep₁, hdep₁, hrel₁, hzh⟩ :=
           simDepHash_step_simRel ⟨hmsg, hpk, hcached, hdt, hkc, hlen⟩ hz
-        have hpk' : Pop.keyScalar pk z.2 = t := by simp [Pop.keyScalar, hrel₁.2.1]
+        have hpk' : scalarLookup pk z.2.key.table = t := by simp [scalarLookup, hrel₁.2.1]
         have hval : z.1.1.1 • (a • (t • g₂)) = a • (z.1.1.1 • z.1.1.2) := by
           rw [hzh, hpk', smul_comm z.1.1.1 a]
         refine ⟨dep₁, ?_, hrel₁⟩
@@ -766,7 +756,7 @@ theorem hashCallBound_toPop {scheme : Scheme G₁ G₂} {adversary : Adversary G
     simp [Pop.State.withKey, lookup]
   obtain ⟨dep, hdep, hrel⟩ :=
     mem_support_impl_of_popSimImpl (run adversary (a • scheme.g₁)) hrel0 hu
-  have hbound : dep.msg.calls ≤ q ∧ dep.depCalls ≤ qD := by
+  have hbound : dep.msg.calls ≤ q ∧ dep.dep.calls ≤ qD := by
     refine hq (wins scheme (a • scheme.g₁) dep.msg.signed u.1, dep) ?_
     unfold experiment
     rw [mem_support_bind_iff]

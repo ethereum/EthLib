@@ -471,24 +471,18 @@ theorem queueExcess_departureQueues {fork : Fork} {s t : BeaconState preset fork
     (electra : .pectra ≤ fork) {index : ValidatorIndex}
     (ok : queueExcessActiveBalance s electra index = .ok t) :
     departureQueues electra t = departureQueues electra s := by
-  simp only [queueExcessActiveBalance, bind_ok_iff] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, _, set, rfl⟩ := ok
-    obtain ⟨_, rfl⟩ := setBalance_ok set
-    rfl
-  · cases ok; rfl
+  obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes ok
+  rfl
 
 /-- Switching credentials cannot reset departure capacity. -/
 theorem switchToCompounding_departureQueues {fork : Fork} {s t : BeaconState preset fork}
     (electra : .pectra ≤ fork) {index : ValidatorIndex}
     (ok : switchToCompoundingValidator s electra index = .ok t) :
     departureQueues electra t = departureQueues electra s := by
-  simp only [switchToCompoundingValidator, bind_ok_iff] at ok
-  obtain ⟨_, _, _, set, queued⟩ := ok
-  rw [queueExcess_departureQueues electra queued]
-  obtain ⟨_, rfl⟩ := setValidator_ok set
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps ok
+  rw [SwitchToCompoundingValidatorRun.result, queueExcess_departureQueues electra run.queuedOk]
+  obtain ⟨_, switched⟩ := setValidator_ok run.switchedOk
+  rw [switched]
   rfl
 
 /-- Effective-balance changes happen after scheduling and leave its queue fields unchanged. -/

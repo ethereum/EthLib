@@ -329,7 +329,7 @@ def processMessageWith [LawfulGasMeter Meter] {M : Type → Type} [Monad M]
           logs := pushTransferLog fork substate.logs message.caller message.currentTarget
             message.value
           simulatedLogs := pushSimulatedTransferLog fork substate.simulatedLogs message.caller
-            message.currentTarget message.value }
+            message.currentTarget message.value message.isCallCode }
       else substate
     let evm : Evm fork Meter := startFrame message state substate meter
     -- A code address that is a precompile runs that precompile.

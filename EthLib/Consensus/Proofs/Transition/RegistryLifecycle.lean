@@ -614,25 +614,17 @@ private theorem registryLifecycle_queueExcessActiveBalance {electra : .pectra �
     {index : ValidatorIndex}
     (computed : queueExcessActiveBalance state electra index = .ok after) :
     RegistryLifecycle state after := by
-  simp only [queueExcessActiveBalance, bind_ok_iff] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, _, _, _, _, set, rfl⟩ := computed
-    obtain ⟨_, rfl⟩ := setBalance_ok set
-    exact .of_data rfl
-  · cases computed
-    exact .refl _
+  obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes computed
+  exact .of_data rfl
 
 /-- A switch to compounding changes only the withdrawal credentials of the validator. -/
 theorem registryLifecycle_switchToCompoundingValidator {electra : .pectra ≤ fork}
     {index : ValidatorIndex}
     (computed : switchToCompoundingValidator state electra index = .ok after) :
     RegistryLifecycle state after := by
-  simp only [switchToCompoundingValidator, bind_ok_iff] at computed
-  obtain ⟨validator, found, _, set, queued⟩ := computed
-  exact (RegistryLifecycle.setValidator found set ⟨fun _ => rfl, fun _ => rfl⟩).trans
-    (registryLifecycle_queueExcessActiveBalance queued)
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps computed
+  exact (RegistryLifecycle.setValidator run.validatorOk run.switchedOk
+    ⟨fun _ => rfl, fun _ => rfl⟩).trans (registryLifecycle_queueExcessActiveBalance run.queuedOk)
 
 /-- The source of a consolidation gets an exit epoch, which it did not have. -/
 private theorem registryLifecycle_queueConsolidation {electra : .pectra ≤ fork}
@@ -1312,21 +1304,15 @@ private theorem processBlsToExecutionChange {signed : SignedBLSToExecutionChange
 private theorem queueExcessActiveBalance {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (ok : Consensus.queueExcessActiveBalance state electra index = .ok after) :
     UnassignedKept state after := by
-  simp only [Consensus.queueExcessActiveBalance, bind_ok_iff] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, _, set, rfl⟩ := ok
-    obtain ⟨_, rfl⟩ := setBalance_ok set
-    exact of_data
-  · cases ok; exact refl _
+  obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes ok
+  exact of_data
 
 private theorem switchToCompoundingValidator {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (ok : Consensus.switchToCompoundingValidator state electra index = .ok after) :
     UnassignedKept state after := by
-  simp only [Consensus.switchToCompoundingValidator, bind_ok_iff] at ok
-  obtain ⟨_, found, _, set, queued⟩ := ok
-  refine (setValidator found set (fun h => h)).trans (queueExcessActiveBalance queued)
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps ok
+  exact (setValidator run.validatorOk run.switchedOk (fun h => h)).trans
+    (queueExcessActiveBalance run.queuedOk)
 
 private theorem requestPartialWithdrawal {electra : .pectra ≤ fork}
     {index : ValidatorIndex} {validator : Validator} {amount owed : Gwei}

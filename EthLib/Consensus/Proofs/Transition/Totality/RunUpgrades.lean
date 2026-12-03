@@ -67,16 +67,8 @@ private theorem queueCompoundingExcess_validators {fork : Fork}
   unfold queueCompoundingExcess at computed
   split at computed
   · split at computed
-    · have queued := liftAccessor_ok.mp computed
-      simp only [queueExcessActiveBalance, bind_ok_iff] at queued
-      obtain ⟨_, _, queued⟩ := queued
-      split at queued
-      · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at queued
-        obtain ⟨_, _, _, _, _, set, rfl⟩ := queued
-        obtain ⟨_, rfl⟩ := setBalance_ok set
-        rfl
-      · cases queued
-        rfl
+    · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes (liftAccessor_ok.mp computed)
+      rfl
     · cases computed
       rfl
   · cases computed
@@ -191,33 +183,31 @@ private theorem electraStep_queueCompoundingExcess {fork : Fork}
   unfold queueCompoundingExcess at computed
   split at computed
   · split at computed
-    · have queued := liftAccessor_ok.mp computed
-      simp only [queueExcessActiveBalance, bind_ok_iff] at queued
-      obtain ⟨balance, gotBalance, queued⟩ := queued
-      split at queued
-      · rename_i above
-        simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at queued
-        obtain ⟨_, -, pending, appended, _, set, shape⟩ := queued
-        obtain ⟨inside, rfl⟩ := setBalance_ok set
-        have balances : after.balances =
-            (state.putBalance _ inside preset.MIN_ACTIVATION_BALANCE).balances := by
-          rw [← shape]
-        have queuedDeposits : after.pendingDeposits electra = pending := by
-          rw [← shape]
-        subst shape
-        refine ⟨?_, fun member mem => ⟨member, mem, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-        have moved := balanceSum_putBalance inside preset.MIN_ACTIVATION_BALANCE
-        rw [(Array.getElem?_eq_some_iff.mp (getBalance_eq_ok_iff.mp gotBalance)).2] at moved
-        rw [balanceSum_eq_of_balances balances, pendingDepositSum_of_electra electra,
-          pendingDepositSum_of_electra electra, queuedDeposits]
-        simp only [appendWithinLimit_data appended, Array.toList_push, pendingAmount,
-          List.map_append, List.sum_append, List.map_cons, List.map_nil, List.sum_cons,
-          List.sum_nil]
-        rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_of_lt above)]
-        have := UInt64.lt_iff_toNat_lt.mp above
-        omega
-      · cases queued
-        exact .refl _
+    · obtain ⟨run, rfl⟩ := queueExcessActiveBalance_steps (liftAccessor_ok.mp computed)
+      -- The excess that leaves the balance at the index waits as a pending deposit.
+      have supply : balanceSum run.result + pendingDepositSum run.result ≤
+          balanceSum state + pendingDepositSum state := by
+        rw [pendingDepositSum_of_electra electra, pendingDepositSum_of_electra electra,
+          run.pendingDeposits_result]
+        by_cases above : preset.MIN_ACTIVATION_BALANCE < run.balance
+        · obtain ⟨inside, lowered⟩ := setBalance_ok (run.loweredOk above)
+          have balances : run.result.balances =
+              (state.putBalance _ inside preset.MIN_ACTIVATION_BALANCE).balances := by
+            rw [run.balances_result, ite_eq_left above, lowered]
+          have moved := balanceSum_putBalance inside preset.MIN_ACTIVATION_BALANCE
+          rw [(Array.getElem?_eq_some_iff.mp (getBalance_eq_ok_iff.mp run.balanceOk)).2] at moved
+          rw [balanceSum_eq_of_balances balances, ite_eq_left above]
+          simp only [appendWithinLimit_data (run.pendingOk above), Array.toList_push,
+            pendingAmount, List.map_append, List.sum_append, List.map_cons, List.map_nil,
+            List.sum_cons, List.sum_nil]
+          rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_of_lt above)]
+          have := UInt64.lt_iff_toNat_lt.mp above
+          omega
+        · have balances : run.result.balances = state.balances := by
+            rw [run.balances_result, ite_eq_right above]
+          rw [balanceSum_eq_of_balances balances, ite_eq_right above]
+      rw [run.result_writes] at supply ⊢
+      exact ⟨supply, fun member mem => ⟨member, mem, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · cases computed
       exact .refl _
   · cases computed

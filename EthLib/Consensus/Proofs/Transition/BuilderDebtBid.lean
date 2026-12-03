@@ -209,17 +209,11 @@ private theorem builderFrame_switchToCompoundingValidator {electra : .pectra ≤
     {index : ValidatorIndex}
     (computed : switchToCompoundingValidator state electra index = .ok after) :
     BuilderFrame state after := by
-  simp only [switchToCompoundingValidator, bind_ok_iff] at computed
-  obtain ⟨_, _, _, set, queued⟩ := computed
-  refine (builderFrame_setValidator set).trans ?_
-  simp only [queueExcessActiveBalance, bind_ok_iff] at queued
-  obtain ⟨_, _, queued⟩ := queued
-  split at queued
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at queued
-    obtain ⟨_, _, _, _, _, set, rfl⟩ := queued
-    exact (builderFrame_setBalance set).trans ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · cases queued
-    exact BuilderFrame.refl _
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps computed
+  refine (builderFrame_setValidator run.switchedOk).trans ?_
+  obtain ⟨_, queued⟩ := queueExcessActiveBalance_writes run.queuedOk
+  rw [SwitchToCompoundingValidatorRun.result, queued]
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem builderFrame_queueConsolidation {electra : .pectra ≤ fork}
     {sourceIndex : ValidatorIndex} {source : Validator} {targetIndex : ValidatorIndex}

@@ -2623,22 +2623,27 @@ private theorem CapStep.excess {f : Fork} {s t : BeaconState preset f}
           getCurrentEpoch s < v.activationEpoch → v.activationEpoch ≠ FAR_FUTURE_EPOCH →
           v.effectiveBalance ≤ preset.MIN_ACTIVATION_BALANCE) →
         ScheduledFree t) := by
-  simp only [queueExcessActiveBalance, bind_ok_iff] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, middle, set, rfl⟩ := ok
-    refine ⟨?_, ?_, by obtain ⟨_, rfl⟩ := setBalance_ok set; rfl, ?_⟩
-    · obtain ⟨_, rfl⟩ := setBalance_ok set
-      exact CapStepR.data rfl
+  obtain ⟨run, rfl⟩ := queueExcessActiveBalance_steps ok
+  have frame := run.result_writes
+  by_cases above : preset.MIN_ACTIVATION_BALANCE < run.balance
+  · have set := run.loweredOk above
+    obtain ⟨_, lowered⟩ := setBalance_ok set
+    -- The result keeps the registry of the lowered state and takes its balances.
+    have validators : run.result.validators = run.lowered.validators := by
+      rw [frame, lowered]
+      rfl
+    have balances : run.result.balances = run.lowered.balances := by
+      rw [run.balances_result, ite_eq_left above]
+    refine ⟨by rw [frame]; exact CapStepR.data rfl, ?_, by rw [frame], ?_⟩
     · intro held retained
-      exact (held.setBalance retained set).transfer rfl
-        (fun _ _ b _ _ read low => ⟨b, read, low⟩)
+      exact (held.setBalance retained set).transfer (by rw [validators])
+        (fun _ _ b _ _ read low => ⟨b, by rw [balances]; exact read, low⟩)
     · intro held retained
       exact (held.setBalance (fun v found future assigned => retained v found future assigned)
-        set).transfer (UInt64.le_refl _) rfl
-        (fun _ _ b _ _ _ read low => ⟨b, read, low⟩)
-  · cases ok
+        set).transfer (by rw [frame, lowered]; exact UInt64.le_refl _) (by rw [validators])
+        (fun _ _ b _ _ _ read low => ⟨b, by rw [balances]; exact read, low⟩)
+  -- Without an excess the state stays.
+  · rw [run.result_of_not_lt above]
     exact ⟨CapStepR.refl _, fun held _ => held, rfl, fun held _ => held⟩
 
 private theorem preKeyCharge_excess {f : Fork} {s t : BeaconState preset f}
@@ -2647,24 +2652,22 @@ private theorem preKeyCharge_excess {f : Fork} {s t : BeaconState preset f}
     ∀ i, preKeyCharge candidate t i ≤ preKeyCharge candidate s i := by
   apply preKeyCharge_notRaised candidate
     (congrArg (·.data) (queueExcessActiveBalance_validators ok))
-  simp only [queueExcessActiveBalance, bind_ok_iff] at ok
-  obtain ⟨balance, read, ok⟩ := ok
-  split at ok
-  · rename_i above
-    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, middle, set, rfl⟩ := ok
-    obtain ⟨inside, rfl⟩ := setBalance_ok set
-    intro i amount located
-    by_cases equal : index.toNat = i
-    · subst i
-      simp only [BeaconState.putBalance, Array.getElem?_set_self, Option.some.injEq] at located
-      subst amount
-      exact ⟨balance, getBalance_eq_ok_iff.mp read, UInt64.le_of_lt above⟩
-    · exact ⟨amount, by simpa [BeaconState.putBalance,
-        Serialization.Ssz.RootedForkList.data_set, Array.getElem?_set, equal] using located,
-        UInt64.le_refl _⟩
-  · cases ok
-    exact fun _ amount read => ⟨amount, read, UInt64.le_refl _⟩
+  obtain ⟨run, rfl⟩ := queueExcessActiveBalance_steps ok
+  -- The balance at the index becomes `min b MIN_ACTIVATION_BALANCE`, and every other stays.
+  intro i amount located
+  rw [run.getElem?_balances_result] at located
+  split at located
+  · rename_i equal
+    subst equal
+    rw [Option.some.injEq] at located
+    subst amount
+    rw [UInt64.min_def]
+    split
+    · exact ⟨run.balance, getBalance_eq_ok_iff.mp run.balanceOk, UInt64.le_refl _⟩
+    · rename_i above
+      exact ⟨run.balance, getBalance_eq_ok_iff.mp run.balanceOk,
+        UInt64.le_of_lt (UInt64.not_le.mp above)⟩
+  · exact ⟨amount, located, UInt64.le_refl _⟩
 
 private theorem CapStep.compounding {f : Fork} {s t : BeaconState preset f}
     {electra : .pectra ≤ f} {i : ValidatorIndex}
@@ -2682,8 +2685,15 @@ private theorem CapStep.compounding {f : Fork} {s t : BeaconState preset f}
         preKeyCharge candidate t j ≤ preKeyCharge candidate s j) ∧
       (ScheduledFree s → (∀ v, s.validators.data[i.toNat]? = some v →
         v.activationEpoch ≤ getCurrentEpoch s) → ScheduledFree t) := by
-  simp only [switchToCompoundingValidator, bind_ok_iff] at ok
-  obtain ⟨v, found, middle, set, queued⟩ := ok
+  obtain ⟨run, after⟩ := switchToCompoundingValidator_steps ok
+  have found := run.validatorOk
+  have set := run.switchedOk
+  have queued : queueExcessActiveBalance run.switched electra i = .ok t := by
+    rw [after]
+    exact run.queuedOk
+  -- Name the record that the switch reads and the state with the new credentials.
+  generalize run.validator = v at found set
+  generalize run.switched = middle at set queued
   obtain ⟨cap, funding, partials, scheduled⟩ := CapStep.excess (config := config) queued
   have step : CapStepR config s t := by
     apply CapStepR.trans (CapStep.setValidator found ?_ ?_ set

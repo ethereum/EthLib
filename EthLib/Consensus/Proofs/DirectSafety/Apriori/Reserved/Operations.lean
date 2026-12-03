@@ -2815,18 +2815,12 @@ theorem switchToCompoundingValidator_consolidationQueues {fork : Fork}
     t.pendingConsolidations electra = s.pendingConsolidations electra ∧
       t.earliestConsolidationEpoch electra = s.earliestConsolidationEpoch electra ∧
       t.consolidationBalanceToConsume electra = s.consolidationBalanceToConsume electra := by
-  simp only [switchToCompoundingValidator, queueExcessActiveBalance, bind_ok_iff, pure,
-    Except.pure] at ok
-  obtain ⟨_, _, written, set, _, _, queued⟩ := ok
-  obtain ⟨_, rfl⟩ := setValidator_ok set
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps ok
+  obtain ⟨_, switched⟩ := setValidator_ok run.switchedOk
+  obtain ⟨_, queued⟩ := queueExcessActiveBalance_writes run.queuedOk
   -- The excess balance moves to the pending deposits only.
-  split at queued
-  · simp only [bind_ok_iff, Except.ok.injEq] at queued
-    obtain ⟨_, _, _, _, balanced, setBalance, rfl⟩ := queued
-    obtain ⟨_, rfl⟩ := setBalance_ok setBalance
-    exact ⟨rfl, rfl, rfl⟩
-  · cases queued
-    exact ⟨rfl, rfl, rfl⟩
+  rw [SwitchToCompoundingValidatorRun.result, queued, switched]
+  exact ⟨rfl, rfl, rfl⟩
 
 /-- Let each queued entry be initially queued, or have a source whose exit is unset at `x`.
 
@@ -3483,63 +3477,63 @@ theorem switchToCompoundingValidator_lookup {fork : Fork}
   -- The cap before is at least the activation balance.
   have slot := (frame_switchToCompoundingValidator ok).slot
   have epoch : getCurrentEpoch v = getCurrentEpoch u := by simp only [getCurrentEpoch, slot]
-  simp only [switchToCompoundingValidator, bind_ok_iff] at ok
-  obtain ⟨validator, found, mid, set, queued⟩ := ok
-  obtain ⟨inside, rfl⟩ := setValidator_ok set
-  have foundU := getValidator_eq_ok_iff.mp found
-  have validators := queueExcessActiveBalance_validators queued
-  -- The queued step reads the balance, then keeps it or lowers it to the activation balance.
-  have read := queued
-  simp only [queueExcessActiveBalance, bind_ok_iff] at read
-  obtain ⟨balance, foundBalance, _⟩ := read
-  have balanceU : u.balances.data[index.toNat]? = some balance :=
-    getBalance_eq_ok_iff.mp foundBalance
-  have lowered := getBalance_eq_ok_iff.mp (queueExcessActiveBalance_balance foundBalance queued).1
+  obtain ⟨run, after⟩ := switchToCompoundingValidator_steps ok
+  obtain ⟨queue, queued⟩ := queueExcessActiveBalance_steps run.queuedOk
+  obtain ⟨inside, switched⟩ := setValidator_ok run.switchedOk
+  have foundU := getValidator_eq_ok_iff.mp run.validatorOk
+  -- The state after is the result of the queueing, from the state with the new credentials.
+  have result : v = queue.result := after.trans queued
+  have validators : v.validators = run.switched.validators := by
+    rw [result, queue.result_writes]
+  -- The new credentials keep the balances.
+  have kept : run.switched.balances = u.balances := by
+    rw [switched]
+    rfl
+  -- The queueing reads the balance, then keeps it or lowers it to the activation balance.
+  have balances (i : Nat) : v.balances.data[i]? = if i = index.toNat then
+      some (min queue.balance preset.MIN_ACTIVATION_BALANCE) else u.balances.data[i]? := by
+    rw [result, queue.getElem?_balances_result, kept]
+  have balanceU : u.balances.data[index.toNat]? = some queue.balance := by
+    rw [← kept]
+    exact getBalance_eq_ok_iff.mp queue.balanceOk
+  have lowered : v.balances.data[index.toNat]? =
+      some (min queue.balance preset.MIN_ACTIVATION_BALANCE) := by
+    simp [balances]
   have others : ∀ i, i ≠ index.toNat → v.balances.data[i]? = u.balances.data[i]? := by
     intro i apart
-    have step := queued
-    simp only [queueExcessActiveBalance, bind_ok_iff] at step
-    obtain ⟨_, _, step⟩ := step
-    split at step
-    · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
-      obtain ⟨_, _, _, _, _, setOk, rfl⟩ := step
-      obtain ⟨_, rfl⟩ := setBalance_ok setOk
-      simp [BeaconState.putBalance, BeaconState.putValidator, Ne.symm apart]
-    · simp only [pure, Except.pure, Except.ok.injEq] at step
-      subst step
-      rfl
+    simp [balances, apart]
   -- The cap before is at least the activation balance.
   have floor : preset.MIN_ACTIVATION_BALANCE.toNat ≤
-      (withdrawalMaxEffectiveBalance preset fork validator).toNat := by
+      (withdrawalMaxEffectiveBalance preset fork run.validator).toNat := by
     simp only [withdrawalMaxEffectiveBalance, electra, ↓reduceIte, getMaxEffectiveBalance]
     split
     · exact UInt64.le_iff_toNat_le.mp compounding
     · exact Nat.le_refl _
   refine ⟨epoch, fun i => ?_, fun i w foundV => ?_⟩
-  · simp only [effectiveAt, validators, BeaconState.putValidator,
+  · simp only [effectiveAt, validators, switched, BeaconState.putValidator,
       Serialization.Ssz.RootedForkList.data_set]
     by_cases same : index.toNat = i
     · subst same
       rw [Array.getElem?_set_self, foundU]
       rfl
     · rw [Array.getElem?_set_ne _ same]
-  rw [validators] at foundV
+  rw [validators, switched] at foundV
   simp only [BeaconState.putValidator, Serialization.Ssz.RootedForkList.data_set] at foundV
   by_cases same : index.toNat = i
   · subst same
     rw [Array.getElem?_set_self] at foundV
     cases foundV
     have below : actualBalanceAt (⟨fork, v⟩ : ForkedBeaconState preset) index.toNat =
-        (min balance preset.MIN_ACTIVATION_BALANCE).toNat := by
+        (min queue.balance preset.MIN_ACTIVATION_BALANCE).toNat := by
       simp [actualBalanceAt, lowered]
     have was : actualBalanceAt (⟨fork, u⟩ : ForkedBeaconState preset) index.toNat =
-        balance.toNat := by
+        queue.balance.toNat := by
       simp [actualBalanceAt, balanceU]
-    have minimum := UInt64.toNat_min balance preset.MIN_ACTIVATION_BALANCE
-    refine ⟨validator, _, foundU, rfl, ?_, ?_⟩
+    have minimum := UInt64.toNat_min queue.balance preset.MIN_ACTIVATION_BALANCE
+    refine ⟨run.validator, _, foundU, rfl, ?_, ?_⟩
     · rw [below, was]
       omega
-    · show min _ _ ≤ min _ (withdrawalMaxEffectiveBalance preset fork validator).toNat
+    · show min _ _ ≤ min _ (withdrawalMaxEffectiveBalance preset fork run.validator).toNat
       rw [below, was]
       omega
   · rw [Array.getElem?_set_ne _ same] at foundV

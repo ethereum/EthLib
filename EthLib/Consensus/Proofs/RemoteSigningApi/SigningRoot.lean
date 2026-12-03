@@ -223,12 +223,12 @@ theorem isValidDepositSignature_of_requestSigningRoot {checks : SignatureChecks}
 
 /-- The root of a voluntary exit is the root that the check of an exit verifies.
 
-The request carries only its fork info, so it must give the version of the exit domain.
+The request carries only its fork info, so its exit version must be that of the exit domain.
 
 From Deneb that is the version of Capella, and before Deneb the version of the state. -/
 theorem voluntaryExitDomain_of_requestSigningRoot {body : VoluntaryExit}
     (chain : signing.forkInfo.genesisValidatorsRoot = state.genesisValidatorsRoot)
-    (version : signing.forkInfo.fork.versionAt body.epoch =
+    (version : exitForkVersion config signing.forkInfo body.epoch =
       if .dencun ≤ fork then config.CAPELLA_FORK_VERSION
       else state.forkVersions.versionAt body.epoch)
     (rooted : requestSigningRoot (preset := preset) config (.voluntaryExit signing body) =
@@ -237,7 +237,7 @@ theorem voluntaryExitDomain_of_requestSigningRoot {body : VoluntaryExit}
       computeSigningRoot body domain = .ok root := by
   unfold requestSigningRoot at rooted
   obtain ⟨domain, domained, rooted⟩ := bind_ok_iff.mp rooted
-  simp only [requestDomain, forkInfoDomain, SigningRequest.type, RequestType.domainType] at domained
+  simp only [requestDomain, SigningRequest.type, RequestType.domainType] at domained
   simp only at rooted
   refine ⟨domain, ?_, rooted⟩
   rw [version, chain] at domained
@@ -247,6 +247,28 @@ theorem voluntaryExitDomain_of_requestSigningRoot {body : VoluntaryExit}
   · rw [voluntaryExitDomain_of_lt (Nat.lt_of_not_le dencun), liftAccessor_ok,
       getDomain_eq_forkInfoDomain, mapError_ok_iff]
     simpa [dencun, forkInfoDomain, ForkInfo.ofState] using domained
+
+/-- Under the fork info of the state, the exit version is the version of the exit domain.
+
+This needs the fork epoch of the state to reach the Deneb fork epoch exactly from Deneb on. -/
+theorem exitForkVersion_ofState
+    (deneb : config.DENEB_FORK_EPOCH ≤ state.forkVersions.epoch ↔ .dencun ≤ fork)
+    (epoch : Epoch) :
+    exitForkVersion config (.ofState state) epoch =
+      if .dencun ≤ fork then config.CAPELLA_FORK_VERSION
+      else state.forkVersions.versionAt epoch := by
+  by_cases dencun : Fork.dencun ≤ fork
+  · simp [exitForkVersion, ForkInfo.ofState, deneb.mpr dencun, dencun]
+  · simp [exitForkVersion, ForkInfo.ofState, mt deneb.mp dencun, dencun]
+
+/-- A fork info that gives the Capella version at the epoch of an exit signs it at that version.
+
+So its exit domain is the one that the chain checks from Deneb. -/
+theorem exitForkVersion_of_capella {info : ForkInfo} {epoch : Epoch}
+    (capella : info.fork.versionAt epoch = config.CAPELLA_FORK_VERSION) :
+    exitForkVersion config info epoch = config.CAPELLA_FORK_VERSION := by
+  unfold exitForkVersion
+  split <;> simp [capella]
 
 /-! ## The kinds that Gloas adds -/
 
