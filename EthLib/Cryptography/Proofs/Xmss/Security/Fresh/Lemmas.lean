@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Potentials
+public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Deferral
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Signer
 
 /-!
@@ -184,15 +185,42 @@ theorem evalDist_table_eq_join :
       pure (joinTable gH gR)}[u = g] := by
   sorry
 
-/-- L5: at fixed remaining cells, `G2` averaged over the hidden cells is `G3`.
+-- L5 itself, `G2_eq_G3`, is in `Fresh/Deferral.lean`.
 
-The observations are `A'`'s output, `bad` (`G3`'s flag) and the number of probes. -/
-theorem G2_eq_G3 (gR : RestTable) :
-    ∀ y, Pr{let u ← (fun z : (Forgery × Bool) × RunState => (z.1, z.2.bad, z.2.probes)) <$>
-      ($ᵗ HidTable >>= fun gH =>
-        (simulateQ (implAt true (joinTable gH gR)) (advPrime A (publicKeyOfRest gR))).run
-          RunState.init)}[u = y] =
-    Pr{let u ← (fun z => (z.1.1, z.2.2.1, z.1.2.probes)) <$> G3 A gR}[u = y] := by
+/-! ## Invariants that L5 and L8 consume (REVIEW-slice0-2, m1 to m3) -/
+
+/-- The cell reader that refuses the hidden cells of a state and answers the others from `g`. -/
+def exposedAnswer (g : Table) (s : RunState) : QueryImpl TabSpec Option
+  | .inl h => if s.hidden h then none else some (g (.inl h))
+  | .inr r => some (g (.inr r))
+
+/-- m3: deciding `KI` at an input that is not a probe reads only exposed hidden cells.
+
+With the hidden cells of `s` refused, the decision still succeeds, with the table's answer. -/
+theorem keygenAnswer_reads_exposed (g : Table) (s : RunState) (x : HashInput)
+    (notProbe : (chainSlot (readParameter (M := Id) g) x).filter (fun hv => s.hidden hv.1) = none) :
+    simulateQ (exposedAnswer g s) (keygenAnswer tabQuery x) =
+      some (Id.run (keygenAnswer (M := Id) g x)) := by
+  sorry
+
+/-- m2: a codeword determines its digest. -/
+theorem decodeDigest_injective {d d' : Digest} {x : Encoding}
+    (h : TargetSum.decodeDigest d = some x) (h' : TargetSum.decodeDigest d' = some x) : d = d' := by
+  sorry
+
+/-- The reveals, the selection, the top reveal and the log agree, as a signing step sets them. -/
+def RevealConsistent (g : Table) (s : RunState) : Prop :=
+  (∀ e x, s.signedAt e = some x → ∃ m ρ D ρt xt,
+      s.sel e = some ((m, ρ), D) ∧ TargetSum.decodeDigest D = some x ∧
+      Id.run (topSigned (M := Id) g (topKeyOf e)) = some (ρt, xt) ∧
+      s.topRevealed (topKeyOf e) = some xt ∧
+      (⟨⟨e, m⟩, some (Id.run (buildSig (M := Id) g e ρ x ρt xt))⟩ :
+        (t : SigningSpec.Domain) × SigningSpec.Range t) ∈ s.log) ∧
+  ∀ b xt, s.topRevealed b = some xt → ∃ ρt, Id.run (topSigned (M := Id) g b) = some (ρt, xt)
+
+/-- m1: every reachable `G2` state is reveal-consistent. -/
+theorem reveal_consistent (g : Table) :
+    ∀ z ∈ support (run2 A g), RevealConsistent g z.2.1 := by
   sorry
 
 /-! ## L6a to L8: classification -/
@@ -293,7 +321,7 @@ def HonestTop (g : Table) (s : RunState) (b : TopIndex) (x : Encoding) (part : L
   ∀ level : MerkleLevel,
     part.authPath level = topNodeValue (M := Id) g level.val (Concrete.topPathNode b level)
 
-/-- Every query of a replay lies in the cache's domain, so no answer is the default 0. -/
+/-- Every query of a replay lies in the cache's domain: no query falls through to the default. -/
 def Covered {α : Type} (cache : QueryCache HashSpec) (oa : OracleComp HashSpec α) : Prop :=
   ∀ q ∈ runLog (Concrete.replayHash cache) oa, (cache q.1).isSome
 
@@ -333,11 +361,12 @@ def VerifierReplays (g : Table) (z : Run) : Prop :=
     replay V (topRecover P (topKeyOf f.leafIndex) root f.signature.top) =
       some (xt, (publicKeyOfRest g.rest).root)
 
-/-- L8, link: on a clean run whose folded verification accepted, the visible cache replays it.
+/-- L8, link: on a run whose folded verification accepted, the visible cache replays it.
 
-On `not bad` each verifier query was answered from `c_A`, or from `KI` at an exposed slot. -/
+Each verifier query was answered from `c_A`, by a fresh draw written to `c_A`, or from `KI` at a
+slot that is exposed then and stays exposed. -/
 theorem verifierReplays_of_verified (g : Table) :
-    ∀ z ∈ support (run2 A g), ¬Run.bad z → z.1.2 = true → VerifierReplays g z := by
+    ∀ z ∈ support (run2 A g), z.1.2 = true → VerifierReplays g z := by
   sorry
 
 /-- L8: a clean win whose verification replays sets `Hit` or some `Sel_a`. -/

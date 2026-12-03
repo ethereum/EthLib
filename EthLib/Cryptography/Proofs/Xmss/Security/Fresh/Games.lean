@@ -130,28 +130,36 @@ def RunState.reveal (s : RunState) : ChainId → Nat
 def RunState.hidden (s : RunState) (h : HidDom) : Bool :=
   decide (h.2.val < s.reveal h.1)
 
-/-! ## The oracle-form handler -/
+/-! ## The oracle-form handler
 
-/-- How a game reads table cells, and its two switches.
+Every table read is a query: a hidden cell `h` is read as the annotated query `(h, Y_h)`, and a
+remaining cell as a plain query.
 
-- `test`: case 2 reads the hidden value (`G1o`, `G2`), or records the payload (`G3`).
+The games differ only in how they answer these queries, and in two switches:
+
+- `test`: case 2 reads the hidden value (`G1o`, `G2`), or records the payload (`G3`);
 - `mask`: a hidden-slot query is answered fresh (`G2`, `G3`), or by keygen (`G1o`). -/
-structure Reader {ι : Type} (S : OracleSpec ι) where
-  hid : RunState → HidDom → OracleComp (unifSpec + S) Digest
-  rest : (r : RestCell) → OracleComp (unifSpec + S) (RestRange r)
-  test : Bool
-  mask : Bool
 
-variable {ι : Type} {S : OracleSpec ι}
+/-- Annotated reads of the hidden cells: every hidden value is a digest. -/
+abbrev HidSpec := AnnSpec (fun _ : HidDom => Digest)
 
-/-- The cell reader of a game at a state. -/
-def Reader.read (R : Reader S) (s : RunState) : (d : TabDom) → OracleComp (unifSpec + S) (TabRange d)
-  | .inl h => R.hid s h
-  | .inr r => R.rest r
+/-- Reads of the remaining cells. -/
+abbrev RestSpec : OracleSpec RestCell := OracleSpec.ofFn RestRange
+
+/-- The oracle of the oracle-form handler: coins, hidden reads and remaining reads. -/
+abbrev QSpec := unifSpec + (HidSpec + RestSpec)
+
+/-- A table read as a free query: the graph's computations are written once as programs on it. -/
+def tabQuery (d : TabDom) : OracleComp TabSpec (TabRange d) := liftM (TabSpec.query d)
+
+/-- The cell reader at a state: a hidden read carries the payloads `Y_h` recorded so far. -/
+def qread (s : RunState) : (d : TabDom) → OracleComp QSpec (TabRange d)
+  | .inl h => liftM (QSpec.query (.inr (.inl ⟨h, s.recorded h⟩)))
+  | .inr r => liftM (QSpec.query (.inr (.inr r)))
 
 /-- A uniform sample inside the oracle form. -/
-noncomputable def sampleIn (α : Type) [SampleableType α] : OracleComp (unifSpec + S) α :=
-  liftComp ($ᵗ α) (unifSpec + S)
+noncomputable def sampleIn (α : Type) [SampleableType α] : OracleComp QSpec α :=
+  liftComp ($ᵗ α) QSpec
 
 /-- A hash query of `A'` (blueprint L4).
 
@@ -159,36 +167,36 @@ noncomputable def sampleIn (α : Type) [SampleableType α] : OracleComp (unifSpe
 2. At a hidden chain slot the payload is tested or recorded; with `mask` the answer is fresh.
 3. Otherwise keygen's input `in(pos)` is answered by `T(pos)`.
 4. Otherwise the answer is fresh and written to `c_A`. -/
-noncomputable def hashStep (R : Reader S) (x : HashInput) :
-    StateT RunState (OracleComp (unifSpec + S)) HashOutput := StateT.mk fun s => do
-  let P : PublicParameter ← R.rest .parameter
+noncomputable def hashStep (test mask : Bool) (x : HashInput) :
+    StateT RunState (OracleComp QSpec) HashOutput := StateT.mk fun s => do
+  let P : PublicParameter ← qread s (.inr .parameter)
   let probe := (chainSlot P x).filter fun hv => s.hidden hv.1
   -- Every query at a hidden slot is a probe; `G3` records its payload in `Y_h`.
   let s1 := match probe with
     | some (h, v) => { s with
         probes := s.probes + 1
-        recorded := if R.test then s.recorded
+        recorded := if test then s.recorded
           else Function.update s.recorded h (insert v (s.recorded h)) }
     | none => s
   match s.cache x with
   | some u => pure (u, s1)
   | none => do
     let flag ← match probe with
-      | some (h, v) => if R.test then (fun w => decide (w = v)) <$> R.hid s h else pure false
+      | some (h, v) => if test then (fun w : Digest => decide (w = v)) <$> qread s (.inl h) else pure false
       | none => pure false
     let s2 := { s1 with bad := s1.bad || flag }
-    let fresh : OracleComp (unifSpec + S) (HashOutput × RunState) := do
+    let fresh : OracleComp QSpec (HashOutput × RunState) := do
       let u ← sampleIn HashOutput
       pure (u, { s2 with cache := s2.cache.cacheQuery x u })
-    if R.mask && probe.isSome then fresh
+    if mask && probe.isSome then fresh
     else do
-      match ← keygenAnswer (R.read s2) x with
+      match ← simulateQ (qread s2) (keygenAnswer tabQuery x) with
       | some u => pure (u, s2)
       | none => fresh
 
 /-- A signer trial: the cached answer of `c_A`, or a fresh one written to `c_A`. -/
 noncomputable def cacheOrFresh (x : HashInput) :
-    StateT RunState (OracleComp (unifSpec + S)) HashOutput := StateT.mk fun s =>
+    StateT RunState (OracleComp QSpec) HashOutput := StateT.mk fun s =>
   match s.cache x with
   | some u => pure (u, s)
   | none => do
@@ -198,7 +206,7 @@ noncomputable def cacheOrFresh (x : HashInput) :
 /-- The signer's scan of cells `(m, R0 + t)`: the first codeword, its digest and codeword. -/
 noncomputable def scanTrials (P : PublicParameter) (a : LeafIndex) (m : Message)
     (base : Randomness) :
-    Nat → Nat → StateT RunState (OracleComp (unifSpec + S)) (Option (Randomness × Digest × Encoding))
+    Nat → Nat → StateT RunState (OracleComp QSpec) (Option (Randomness × Digest × Encoding))
   | 0, _ => pure none
   | fuel + 1, t => do
     let ρ := base + BitVec.ofNat randomnessBits t
@@ -232,20 +240,20 @@ end Build
 A repeated leaf is logged with `none`.
 
 Otherwise the step snapshots `bd(a)`, scans, then tests the top key, and only then reads values. -/
-noncomputable def signStep (R : Reader S) (req : SignRequest) :
-    StateT RunState (OracleComp (unifSpec + S)) (Option Signature) := StateT.mk fun s => do
+noncomputable def signStep (req : SignRequest) :
+    StateT RunState (OracleComp QSpec) (Option Signature) := StateT.mk fun s => do
   let a := req.leafIndex
   if (s.snap a).isSome then pure (none, { s with log := s.log ++ [⟨req, none⟩] }) else do
-  let P : PublicParameter ← R.rest .parameter
+  let P : PublicParameter ← qread s (.inr .parameter)
   let s1 := { s with snap := Function.update s.snap a (some (sliceOf P a s.cache)) }
   let base ← sampleIn Randomness
   let (found, s2) ← (scanTrials P a req.message base signingAttemptLimit 0).run s1
   let s3 := { s2 with
     sel := Function.update s2.sel a (found.map fun f => ((req.message, f.1), f.2.1)) }
-  let tops ← topSigned (R.read s3) (topKeyOf a)
+  let tops ← simulateQ (qread s3) (topSigned tabQuery (topKeyOf a))
   match found, tops with
   | some (ρ, _, x), some (ρt, xt) => do
-      let σ ← buildSig (R.read s3) a ρ x ρt xt
+      let σ ← simulateQ (qread s3) (buildSig tabQuery a ρ x ρt xt)
       pure (some σ, { s3 with
         log := s3.log ++ [⟨req, some σ⟩]
         signedAt := Function.update s3.signedAt a (some x)
@@ -253,25 +261,24 @@ noncomputable def signStep (R : Reader S) (req : SignRequest) :
   | _, _ => pure (none, { s3 with log := s3.log ++ [⟨req, none⟩] })
 
 /-- The oracle-form handler of `G1o`, `G2` and `G3`. -/
-noncomputable def implO (R : Reader S) :
-    QueryImpl (OracleWorld + SigningSpec) (StateT RunState (OracleComp (unifSpec + S)))
-  | .inl (.inl n) => liftM (liftM ((unifSpec + S).query (.inl n)) : OracleComp (unifSpec + S) _)
-  | .inl (.inr x) => hashStep R x
-  | .inr req => signStep R req
+noncomputable def implO (test mask : Bool) :
+    QueryImpl (OracleWorld + SigningSpec) (StateT RunState (OracleComp QSpec))
+  | .inl (.inl n) => liftM (liftM (QSpec.query (.inl n)) : OracleComp QSpec _)
+  | .inl (.inr x) => hashStep test mask x
+  | .inr req => signStep req
 
 /-! ## `G1o` and `G2`: the table as an oracle -/
 
-/-- The reader of `G1o` (`mask = false`) and `G2` (`mask = true`): cells are table queries. -/
-noncomputable def tableReader (mask : Bool) : Reader TabSpec where
-  hid _ h := liftM ((unifSpec + TabSpec).query (.inr (.inl h)))
-  rest r := liftM ((unifSpec + TabSpec).query (.inr (.inr r)))
-  test := true
-  mask := mask
+/-- The answers of a full table to the oracle-form queries; annotations are ignored. -/
+noncomputable def tableAnswer (g : Table) : QueryImpl QSpec ProbComp :=
+  unifSpec.passthrough +
+    ((fun y => pure (g (.inl y.1)) : QueryImpl HidSpec ProbComp) +
+      (fun r => pure (g (.inr r)) : QueryImpl RestSpec ProbComp))
 
-/-- `impl_g`: the handler of `G1o` or `G2` with every cell read from the table `g`. -/
+/-- `impl_g`: the handler of `G1o` (`mask = false`) or `G2` (`mask = true`) at the table `g`. -/
 noncomputable def implAt (mask : Bool) (g : Table) :
     QueryImpl (OracleWorld + SigningSpec) (StateT RunState ProbComp) :=
-  atTable (implO (tableReader mask)) g
+  (tableAnswer g).mapStateTBase (implO true mask)
 
 /-- `G1o`: the oracle form of `G1`. -/
 noncomputable def G1o (A : Adversary) : ProbComp Bool := do
@@ -383,32 +390,28 @@ noncomputable def visibleCache (g : Table) (s : RunState) : QueryCache HashSpec 
 
 /-! ## `G3`: the hidden values as a lazy annotated oracle -/
 
-/-- The annotated oracle of hidden cells: every hidden value is a digest. -/
-abbrev HidSpec := AnnSpec (fun _ : HidDom => Digest)
-
-/-- The reader of `G3` at fixed remaining cells: a hidden read carries its `Y_h`. -/
-noncomputable def annReader (gR : RestTable) : Reader HidSpec where
-  hid s h := liftM ((unifSpec + HidSpec).query (.inr ⟨h, s.recorded h⟩))
-  rest r := pure (gR r)
-  test := false
-  mask := true
+/-- Fix the remaining cells at `gR`; hidden reads stay annotated queries. -/
+noncomputable def restFix (gR : RestTable) : QueryImpl QSpec (OracleComp (unifSpec + HidSpec))
+  | .inl n => liftM ((unifSpec + HidSpec).query (.inl n))
+  | .inr (.inl y) => liftM ((unifSpec + HidSpec).query (.inr y))
+  | .inr (.inr r) => pure (gR r)
 
 /-- Every hidden cell, in a fixed order. -/
 noncomputable def allHid : List HidDom := (Finset.univ : Finset HidDom).toList
 
-/-- `finalize`: read every hidden cell with its annotation, after the run. -/
+/-- `finalize`: read every hidden cell with its annotation, after the run, and keep the values. -/
 noncomputable def finalize {α : Type} (z : α × RunState) :
-    OracleComp (unifSpec + HidSpec) (α × RunState) := do
-  let _ ← allHid.mapM fun h => (liftM ((unifSpec + HidSpec).query (.inr ⟨h, z.2.recorded h⟩)) :
-    OracleComp (unifSpec + HidSpec) Digest)
-  pure z
+    OracleComp QSpec ((α × RunState) × List (HidDom × Digest)) := do
+  let values ← allHid.mapM fun h =>
+    (fun v => (h, v)) <$> (qread z.2 (.inl h) : OracleComp QSpec Digest)
+  pure (z, values)
 
 /-- The `G3` run at fixed remaining cells, with V2's flag and charge. -/
 noncomputable def G3 (A : Adversary) (gR : RestTable) :
-    ProbComp (((Forgery × Bool) × RunState) ×
+    ProbComp ((((Forgery × Bool) × RunState) × List (HidDom × Digest)) ×
       ((ofFn fun _ : HidDom => Digest).QueryCache × (Bool × ℝ≥0∞))) :=
-  (simulateQ (annotated fun _ : HidDom => Digest)
-    ((simulateQ (implO (annReader gR)) (advPrime A (publicKeyOfRest gR))).run RunState.init >>=
-      finalize)).run (∅, (false, 0))
+  (simulateQ (annotated fun _ : HidDom => Digest) (simulateQ (restFix gR)
+    ((simulateQ (implO false true) (advPrime A (publicKeyOfRest gR))).run RunState.init >>=
+      finalize))).run (∅, (false, 0))
 
 end XmssSecurity.Fresh

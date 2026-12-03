@@ -100,7 +100,7 @@ inductive RestCell where
   deriving DecidableEq, Fintype
 
 /-- The value type of a remaining cell. -/
-def RestRange : RestCell → Type
+@[reducible] def RestRange : RestCell → Type
   | .parameter => PublicParameter
   | .topBase _ => Randomness
   | .chainHigh .. => Digest
@@ -111,7 +111,7 @@ def RestRange : RestCell → Type
 abbrev TabDom := HidDom ⊕ RestCell
 
 /-- The value type of a cell of the table. -/
-def TabRange : TabDom → Type
+@[reducible] def TabRange : TabDom → Type
   | .inl _ => Digest
   | .inr r => RestRange r
 

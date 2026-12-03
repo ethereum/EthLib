@@ -39,7 +39,7 @@ theorem win_imp_hit_or_sel (A : Adversary) :
     simp only [Run.win, winOf, Bool.and_eq_true] at hwin
     exact hwin.2
   exact hit_or_sel_of_verifierReplays A g r hr hbad hwin
-    (verifierReplays_of_verified A g r hr hbad hv)
+    (verifierReplays_of_verified A g r hr hv)
 
 /-- The corollary of L12 to L15: `Sel_a` costs `(1 + theta')` per cell of `bd(a)`. -/
 theorem prEvent_sel_le_theta (A : Adversary) (q' : Nat)
