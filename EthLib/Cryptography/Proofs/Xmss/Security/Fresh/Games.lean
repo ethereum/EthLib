@@ -7,7 +7,7 @@ public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Graph
 
 The adversary with verification folded in, and the games `G0`, `G1`, `G1o`, `G2` and `G3`.
 
-`G1o`, `G2` and `G3` share one handler, which reads table cells through a reader.
+`G1o`, `G2` and `G3` share one handler; every table read is a query, and the games answer them.
 -/
 
 @[expose] public section
