@@ -209,4 +209,101 @@ def receiptSizes (data : ByteArray) : Except RlpError (List Nat) := do
   | .list _ => return (← listEncodings data).map (·.size)
   | .bytes _ => throw .bytesAsList
 
+/-! ## The answer of a node -/
+
+/--
+The receipts that a node sends for a GetReceipts request, from the receipt lists it holds.
+
+`stored` gives the receipt list of a block by its hash, or none when the node does not have it.
+-/
+def serveReceipts (stored : Hash32 → Option (List Item)) (firstIndex : Nat) :
+    List Hash32 → List (List Item)
+  | [] => []
+  | hash :: hashes =>
+    match stored hash with
+    -- The answer ends at the first block that the node does not have.
+    | none => []
+    -- The list of each block it has, in the order of the request.
+    --
+    -- Only the first list starts at receipt `firstIndex`; the lists after it are whole.
+    | some full => full.drop firstIndex :: serveReceipts stored 0 hashes
+
+/-- Whether the lists of an eth/70 answer follow the requested blocks, from the first one. -/
+def servesReceiptsFrom (stored : Hash32 → Option (List Item)) (lastIncomplete : Bool) :
+    Nat → List Hash32 → List (List Item) → Bool
+  -- An answer may end before the last requested block.
+  --
+  -- A set flag needs a last list, so an empty answer has the flag clear.
+  | _, _, [] => !lastIncomplete
+  | firstIndex, hash :: hashes, list :: lists =>
+    match stored hash with
+    -- The node does not have the receipts of the block, so the answer must have ended before it.
+    | none => false
+    | some full =>
+      -- The first list starts at receipt `firstIndex` and omits the earlier receipts.
+      --
+      -- An index past the end of the list leaves the first list empty.
+      let wanted := full.drop firstIndex
+      -- With the flag set, the last list misses its last receipts, at least one.
+      --
+      -- EIP-7975: the last list then does not hold all the receipts of its block.
+      --
+      -- EthLib accepts an empty last list, as neither source asks for one receipt.
+      if lists.isEmpty && lastIncomplete then
+        list.isPrefixOf wanted && decide (list.length < wanted.length)
+      -- Every other list is complete, and the lists after the first start at receipt 0.
+      else decide (list = wanted) && servesReceiptsFrom stored lastIncomplete 0 hashes lists
+  -- No more lists than requested blocks.
+  | _, [], _ :: _ => false
+
+/--
+Whether a Receipts answer follows the section Receipts (0x10) for a GetReceipts request.
+
+`stored` gives the receipt list of a block by its hash, as the version sends it, or none.
+
+The rule leaves out the size condition of the flag, so it is necessary, not sufficient.
+
+The sources are the sections [GetReceipts (0x0f)][get] and [Receipts (0x10)][receipts].
+
+[EIP-7975][eip-7975] adds the first index and the flag.
+
+Before eth/70, the source is the section Receipts (0x10) at [`b0c213d`][receipts69].
+
+[get]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#getreceipts-0x0f
+[receipts]: https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/eth.md#receipts-0x10
+[eip-7975]: https://eips.ethereum.org/EIPS/eip-7975#specification
+[receipts69]: https://github.com/ethereum/devp2p/blob/b0c213de97978053a0f62c3ea4d23c0a3d8784bc/caps/eth.md#receipts-0x10
+-/
+def servesReceipts (version : EthVersion) (stored : Hash32 → Option (List Item))
+    (firstIndex : Nat) (hashes : List Hash32) (lastIncomplete : Bool) (lists : List (List Item)) :
+    Bool :=
+  -- Before eth/70 the messages have no first index and no flag, and the rule ignores both.
+  --
+  -- Before eth/70, each list answers one requested block with its complete receipt list.
+  --
+  -- The text sets no order, and a list cannot name its block.
+  --
+  -- EthLib's reading: the lists keep the order of the request, as eth/70 then states.
+  --
+  -- The text does not ask for a list for every block, so a node may leave a block out.
+  --
+  -- The rule reads the content of the lists only, as the client cannot match a list to a block.
+  if version < .eth70 then lists.isSublist (hashes.filterMap stored)
+  -- From eth/70, the complete list of each requested block, in the order of the request.
+  --
+  -- A node that does not have the receipts of a block should end the answer at that block.
+  --
+  -- The first list should start at the first index of the request; EIP-7975 says shall.
+  --
+  -- EthLib's reading: these recommendations are the rule, as a list cannot name its block.
+  --
+  -- Basic Operation asks for soft limits on responses, with 2 MiB recommended for Receipts.
+  --
+  -- EthLib's reading: such a limit cuts the answer at the end, so any prefix passes.
+  --
+  -- A set flag cuts the last list short, as the whole list would pass 10 MB in the message.
+  --
+  -- That size depends on the encoding of the whole message, and the rule leaves it out.
+  else servesReceiptsFrom stored lastIncomplete firstIndex hashes lists
+
 end EthLib.Execution.Network
