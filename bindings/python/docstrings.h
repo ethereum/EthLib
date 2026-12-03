@@ -245,6 +245,12 @@
 #define DOC_pbkdf2_sha512 \
   "PBKDF2-HMAC-SHA-512, RFC 8018 §5.2, with the output length in bytes."
 
+#define DOC_bip39_entropy_to_mnemonic \
+  "The sentence of the entropy, BIP-39 \"Generating the mnemonic\"."
+
+#define DOC_bip39_mnemonic_to_entropy \
+  "The entropy of a sentence, after checking its word count, its words and its checksum."
+
 #define DOC_bip39_seed \
   "The seed of a mnemonic sentence and a passphrase, BIP-39 \"From mnemonic to seed\"."
 

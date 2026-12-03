@@ -81,6 +81,13 @@ Not yet released.
   `e2hsFileName` names a file; no theorem covers it.
   In Python, `decode_e2hs` and `e2hs_file_name` (`ethlib.execution.history`) expose them, and raise `E2hsError`.
 
+- In Lean, `entropyToMnemonic` (`Cryptography/Bip39.lean`) writes entropy as an English sentence, by [BIP-39, Generating the mnemonic](https://github.com/bitcoin/bips/blob/0d1b892ddb21c22def4af4541bfed7a2a3480e4a/bip-0039.mediawiki#generating-the-mnemonic).
+  `mnemonicToEntropy` reads it back, and rejects a sentence whose word count, words or checksum BIP-39 does not allow, with `MnemonicError`.
+  The English word list (`Cryptography/Bip39/Wordlist.lean`) is generated from `english.txt` of bitcoin/bips, pinned in `tests/cryptography/bip39`.
+  `mnemonicToEntropy_entropyToMnemonic`, `length_entropyToWords`, `entropyToMnemonic_ok_iff` and `mnemonicToEntropy_flip` (`Cryptography/Proofs/Bip39.lean`) state the round trip, the (ENT + CS) / 11 words, the lengths allowed, and that one flipped checksum bit is rejected.
+  `entropyToMnemonic_of_mnemonicToEntropy` states that every accepted sentence is the sentence of its entropy.
+  Python gains `ethlib.cryptography.bip39.entropy_to_mnemonic` and `mnemonic_to_entropy`, which raise `Bip39Error`.
+
 - In Lean, `Bip39.seed` (`Cryptography/Bip39.lean`) states the seed of [BIP-39, From mnemonic to seed](https://github.com/bitcoin/bips/blob/0d1b892ddb21c22def4af4541bfed7a2a3480e4a/bip-0039.mediawiki#from-mnemonic-to-seed), which ERC-2333 recommends as the input of its master key derivation.
   It is PBKDF2-HMAC-SHA512 of the sentence and of `mnemonic` followed by the passphrase, both in UTF-8 NFKD, with 2048 iterations and 64 bytes.
   `seed_size`, `seed_ok_iff` and `seed_eq_of_nfkd_eq` (`Cryptography/Proofs/Bip39.lean`) give its length, when it exists, and that it reads its inputs only through their NFKD forms.

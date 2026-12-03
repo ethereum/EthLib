@@ -2311,6 +2311,38 @@
    "docstring":
    "PBKDF2-HMAC-SHA-512, RFC 8018 §5.2, with the output length in bytes.\n\nIts time grows with the iteration count times the 64-byte blocks of the output.\n\nThe output can reach 256 GiB, so a caller must bound both first (SOUNDNESS.md D1)."},
   {"summary":
+   "The sentence of the entropy, BIP-39 \"Generating the mnemonic\".",
+   "signature": "(entropy: bytes) -> str",
+   "sequence_reader": null,
+   "operation": "EthLib.Cryptography.Bip39.entropyToMnemonic",
+   "method": "bip39_entropy_to_mnemonic",
+   "errors":
+   [{"type": "EthLib.Cryptography.Bip39.MnemonicError",
+     "codes":
+     [{"constructor": "entropyLength", "code": 1},
+      {"constructor": "wordCount", "code": 2},
+      {"constructor": "unknownWord", "code": 3},
+      {"constructor": "checksum", "code": 4}]}],
+   "error_class": "Bip39Error",
+   "docstring":
+   "The sentence of the entropy, BIP-39 \"Generating the mnemonic\"."},
+  {"summary":
+   "The entropy of a sentence, after checking its word count, its words and its checksum.",
+   "signature": "(mnemonic: str) -> bytes",
+   "sequence_reader": null,
+   "operation": "EthLib.Cryptography.Bip39.mnemonicToEntropy",
+   "method": "bip39_mnemonic_to_entropy",
+   "errors":
+   [{"type": "EthLib.Cryptography.Bip39.MnemonicError",
+     "codes":
+     [{"constructor": "entropyLength", "code": 1},
+      {"constructor": "wordCount", "code": 2},
+      {"constructor": "unknownWord", "code": 3},
+      {"constructor": "checksum", "code": 4}]}],
+   "error_class": "Bip39Error",
+   "docstring":
+   "The entropy of a sentence, after checking its word count, its words and its checksum.\n\nIt reverses BIP-39 \"Generating the mnemonic\".\n\nBIP-39 \"From mnemonic to seed\" requires software to warn of a wrong checksum; this rejects it."},
+  {"summary":
    "The seed of a mnemonic sentence and a passphrase, BIP-39 \"From mnemonic to seed\".",
    "signature": "(mnemonic: str, passphrase: str) -> bytes",
    "sequence_reader": null,

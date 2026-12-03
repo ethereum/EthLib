@@ -182,6 +182,10 @@ class Pbkdf2Error(EthLibError, ValueError):
     """PBKDF2 rejected its input."""
 
 
+class Bip39Error(EthLibError, ValueError):
+    """A BIP-39 entropy or mnemonic sentence was rejected."""
+
+
 class ScryptError(EthLibError, ValueError):
     """scrypt or one of its steps rejected its input."""
 
@@ -433,6 +437,7 @@ __all__ = [
     "TlsHandshakeError",
     "TlsStepError",
     "Pbkdf2Error",
+    "Bip39Error",
     "ScryptError",
     "X25519Error",
     "NoiseError",

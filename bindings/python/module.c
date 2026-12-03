@@ -84,6 +84,7 @@ PyObject* TLS_HANDSHAKE_ERROR;
 PyObject* TLS_STEP_ERROR;
 PyObject* QUIC_PROTECTION_ERROR;
 PyObject* PBKDF2_ERROR;
+PyObject* BIP39_ERROR;
 PyObject* SCRYPT_ERROR;
 PyObject* X25519_ERROR;
 PyObject* CHACHAPOLY_ERROR;
@@ -693,6 +694,10 @@ static PyMethodDef methods[] = {
   {"concat_kdf_sha256", py_concat_kdf_sha256, METH_VARARGS, DOC_concat_kdf_sha256},
   {"pbkdf2_sha256", py_pbkdf2_sha256, METH_VARARGS, DOC_pbkdf2_sha256},
   {"pbkdf2_sha512", py_pbkdf2_sha512, METH_VARARGS, DOC_pbkdf2_sha512},
+  {"bip39_entropy_to_mnemonic", py_bip39_entropy_to_mnemonic, METH_VARARGS,
+    DOC_bip39_entropy_to_mnemonic},
+  {"bip39_mnemonic_to_entropy", py_bip39_mnemonic_to_entropy, METH_VARARGS,
+    DOC_bip39_mnemonic_to_entropy},
   {"bip39_seed", py_bip39_seed, METH_VARARGS, DOC_bip39_seed},
   {"salsa208", py_salsa208, METH_VARARGS, DOC_salsa208},
   {"scrypt_block_mix", py_scrypt_block_mix, METH_VARARGS, DOC_scrypt_block_mix},
@@ -1469,6 +1474,7 @@ PyInit__native(void) {
     TLS_HANDSHAKE_ERROR = PyObject_GetAttrString(errors, "TlsHandshakeError");
     TLS_STEP_ERROR = PyObject_GetAttrString(errors, "TlsStepError");
     PBKDF2_ERROR = PyObject_GetAttrString(errors, "Pbkdf2Error");
+    BIP39_ERROR = PyObject_GetAttrString(errors, "Bip39Error");
     SCRYPT_ERROR = PyObject_GetAttrString(errors, "ScryptError");
     X25519_ERROR = PyObject_GetAttrString(errors, "X25519Error");
     CHACHAPOLY_ERROR = PyObject_GetAttrString(errors, "ChaCha20Poly1305Error");

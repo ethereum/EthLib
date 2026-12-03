@@ -402,6 +402,14 @@ def pbkdf2_sha512(password: bytes, salt: bytes, iterations: int, length: int, /)
     """PBKDF2-HMAC-SHA-512, RFC 8018 §5.2, with the output length in bytes."""
     ...
 
+def bip39_entropy_to_mnemonic(entropy: bytes, /) -> str:
+    """The sentence of the entropy, BIP-39 "Generating the mnemonic"."""
+    ...
+
+def bip39_mnemonic_to_entropy(mnemonic: str, /) -> bytes:
+    """The entropy of a sentence, after checking its word count, its words and its checksum."""
+    ...
+
 def bip39_seed(mnemonic: str, passphrase: str, /) -> bytes:
     """The seed of a mnemonic sentence and a passphrase, BIP-39 "From mnemonic to seed"."""
     ...

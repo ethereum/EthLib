@@ -191,6 +191,11 @@ computes = "the examples of FIPS 180-2, Appendix B, whose tool is not stated"
 version = "FIPS 180-2"
 source = "bindings/python/tests/sha256/fixtures.py"
 
+[generators."BIP-39 word list"]
+computes = "the English word list that the authors of BIP-39 chose, whose tool is not stated"
+version = "none recorded in the word list"
+source = "bip-0039.mediawiki, section Wordlist, in bitcoin/bips at 0d1b892d"
+
 [generators."Unicode Character Database"]
 computes = "the data files of the Unicode Consortium, whose tool is not stated"
 version = "Unicode 16.0.0"
@@ -528,6 +533,10 @@ generator = "NIST CAVS"
 [[directories."tests/cryptography/sha256"]]
 cases = ["hash/hash_case_fips_*/**"]
 generator = "FIPS 180-2 examples"
+
+[[directories."tests/cryptography/bip39"]]
+cases = ["english.txt"]
+generator = "BIP-39 word list"
 
 [[directories."tests/cryptography/keystore"]]
 cases = ["scrypt.json", "pbkdf2.json"]

@@ -1936,7 +1936,35 @@ So the field stays optional when read, and a separate check compares it with the
 `checkPubkey_encrypt` shows that a keystore written with the public key of its secret passes that check, and `checkPubkey_of_pubkey_eq_none` that a keystore without the field fails it.
 The Python suite writes both ERC-2335 vectors from their inputs and compares them field by field.
 
-### BIP-39 seeds
+### BIP-39 mnemonics and seeds
+
+BIP-39 "Generating the mnemonic" writes ENT bits of entropy, a multiple of 32 from 128 to 256, as English words (`Cryptography/Bip39.lean`).
+The checksum is the first CS = ENT / 32 bits of the SHA-256 hash of the entropy, and it goes after the entropy.
+The ENT + CS bits split into groups of 11, and each group is the index of a word in the English list.
+The reverse reads the words back to the entropy, and rejects a sentence whose word count, words or checksum BIP-39 does not allow.
+The English list is generated from the pinned `english.txt` of bitcoin/bips (`Cryptography/Bip39/Wordlist.lean`), and CI checks that it is current.
+`size_english`, `english_isChain` and `space_not_mem_english` (`Cryptography/Proofs/Bip39.lean`) prove, by kernel evaluation, that it has 2048 words in increasing order, none with a space.
+`entropyToWords_ok_iff` and `entropyToMnemonic_ok_iff` prove that a sentence exists exactly for the lengths BIP-39 allows.
+`length_entropyToWords` proves that it has (ENT + CS) / 11 words.
+`mnemonicToEntropy_entropyToMnemonic` proves that reading back the sentence of an entropy gives that entropy.
+`entropyToMnemonic_of_mnemonicToEntropy` proves the converse: every accepted sentence is the sentence of the entropy that it reads back.
+So the reverse accepts exactly the sentences of entropies of the allowed lengths, and rejects every other string.
+`mnemonicToEntropy_of_ne_checksum` proves that the entropy followed by any other CS bits is rejected for its checksum.
+`mnemonicToEntropy_flip` is the case of one flipped checksum bit.
+These theorems cover changes to the checksum bits, with the entropy bits held fixed.
+The checksum is CS bits of a hash, neither a code that corrects errors nor a MAC.
+A wrong word changes entropy bits, and its new checksum can match by chance.
+BIP-39 says so in its section "Shortcomings": "The checksum is short. This means it only gives modest odds of catching random errors (1-in-256 errors will be missed)."
+1-in-256 is 2^-8, the odds for CS = 8, that is 24 words.
+For 12 words CS is 4, and the odds are 1 in 16.
+BIP-39 "From mnemonic to seed" requires software to warn of a wrong checksum, and the reverse rejects such a sentence instead.
+The seed accepts any sentence short enough for SHA-512 (`seed_ok_iff`), as BIP-39 allows.
+A sentence is read as its words separated by single spaces, as the sentence is written.
+So a sentence with two spaces in a row, or a space at either end, has an empty word, which is rejected.
+The words are compared with the English list without normalization, unlike the sentence of the seed.
+A sentence that differs from a valid one only before NFKD, such as one with full-width letters, is rejected.
+It still gives the same seed as the valid one.
+Only the English list is specified, since BIP-39 strongly discourages the others.
 
 The seed of BIP-39 "From mnemonic to seed" is PBKDF2-HMAC-SHA512, with 2048 iterations and 64 bytes of output (`Cryptography/Bip39.lean`).
 Its password is the sentence, and its salt is the word `mnemonic` followed by the passphrase, both in UTF-8 NFKD.
@@ -1952,6 +1980,9 @@ They also state the sizes of the padding and of the digest.
 No theorem relates SHA-512 to a bit-level model of FIPS 180-4, as `hash_eq_spec` does for SHA-256.
 The Python suite checks SHA-512 against the short-message, long-message and Monte Carlo files of NIST CAVP.
 It checks HMAC-SHA-512 and PBKDF2-HMAC-SHA-512 against Wycheproof, and the seed against the 288 vectors that BIP-39 links.
+It checks the sentence of an entropy and its reverse against the 24 English vectors that BIP-39 links.
+It also checks them against an oracle built on `hashlib` and the pinned word list.
+It also flips each checksum bit of each vector and checks that the sentence is rejected.
 
 ### scrypt
 
@@ -9926,6 +9957,7 @@ The Python bindings expose them as `hmac_sha256`, `hmac_sha512`, `hkdf_extract`,
 HKDF-Expand-Label and the QUIC packet keys take a secret, and the bindings expose them as `tls13_expand_label` and `packet_keys`.
 PBKDF2 and scrypt take a secret password, and the bindings expose them as `pbkdf2`, `pbkdf2_sha512` and `scrypt`.
 The BIP-39 seed takes a secret sentence and passphrase and returns a secret seed, and the bindings expose it as `mnemonic_to_seed`.
+The BIP-39 sentence of an entropy and its reverse take and return secrets, and the bindings expose them as `entropy_to_mnemonic` and `mnemonic_to_entropy`.
 The steps of scrypt take values derived from the password, and the bindings expose them as `salsa208`, `scrypt_block_mix` and `scrypt_romix`.
 
 ROMix, the memory-hard step of scrypt, reads its table at indices that depend on the password, as AES reads its S-box below.
@@ -10224,12 +10256,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 579 operations and 50 size constants.
-The Python extension calls 579 of the operations and 50 of the constants.
+Lean exports 581 operations and 50 size constants.
+The Python extension calls 581 of the operations and 50 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12927 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2795), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (263), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (148), `keccak.c` (85), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1667), `noise.c` (111), `password_kdf.c` (136), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (159), `snappy.c` (146), `sphincs.c` (85), `ssz.c` (86), `state.c` (108), `transactions.c` (207), `trie.c` (115), `vrf.c` (141), `wrappers.h` (884), `x25519.c` (21), `xmss.c` (344).
+12956 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2795), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (263), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (148), `keccak.c` (85), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1673), `noise.c` (111), `password_kdf.c` (156), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (159), `snappy.c` (146), `sphincs.c` (85), `ssz.c` (86), `state.c` (108), `transactions.c` (207), `trie.c` (115), `vrf.c` (141), `wrappers.h` (887), `x25519.c` (21), `xmss.c` (344).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.

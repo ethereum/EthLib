@@ -153,6 +153,7 @@ extern PyObject* TLS_HANDSHAKE_ERROR;
 extern PyObject* TLS_STEP_ERROR;
 extern PyObject* QUIC_PROTECTION_ERROR;
 extern PyObject* PBKDF2_ERROR;
+extern PyObject* BIP39_ERROR;
 extern PyObject* SCRYPT_ERROR;
 extern PyObject* X25519_ERROR;
 extern PyObject* CHACHAPOLY_ERROR;
@@ -336,6 +337,8 @@ PyObject* py_tls13_expand_label                          (PyObject* self, PyObje
 PyObject* py_concat_kdf_sha256                           (PyObject* self, PyObject* args);
 PyObject* py_pbkdf2_sha256                               (PyObject* self, PyObject* args);
 PyObject* py_pbkdf2_sha512                               (PyObject* self, PyObject* args);
+PyObject* py_bip39_entropy_to_mnemonic                   (PyObject* self, PyObject* args);
+PyObject* py_bip39_mnemonic_to_entropy                   (PyObject* self, PyObject* args);
 PyObject* py_bip39_seed                                  (PyObject* self, PyObject* args);
 PyObject* py_salsa208                                    (PyObject* self, PyObject* args);
 PyObject* py_scrypt_block_mix                            (PyObject* self, PyObject* args);
