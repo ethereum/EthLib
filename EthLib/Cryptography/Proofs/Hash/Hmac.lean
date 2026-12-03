@@ -1,14 +1,15 @@
 module
 
 public import EthLib.Cryptography.Proofs.Hash.Sha256
+public import EthLib.Cryptography.Proofs.Hash.Sha512
 public import EthLib.Cryptography.Hash.Hmac
 
 /-!
-# Proofs: HMAC-SHA-256
+# Proofs: HMAC
 
-Every HMAC-SHA-256 tag is 32 bytes long.
+Every HMAC-SHA-256 tag is 32 bytes long, and the types fix the sizes of the other tags.
 
-The key block follows step (1) of [RFC 2104 §2][rfc2104].
+The key block follows step (1) of [RFC 2104 §2][rfc2104], for every hash.
 
 The pads act byte by byte, as steps (2) and (5) of the RFC XOR the key block with `ipad` and `opad`.
 
@@ -21,37 +22,50 @@ namespace EthLib.Cryptography.Hash.Hmac
 
 /-- Every tag is 32 bytes long, whatever the key and the message. -/
 @[simp] theorem hmac_size (key message : ByteArray) : (hmac key message).size = 32 :=
-  Sha256.hash_size _
+  (hmac32 key message).size_toArray
+
+/-- The SHA-256 hash of HMAC is SHA-256. -/
+@[simp] theorem SHA256_hash (message : ByteArray) :
+    ⟨(SHA256.hash message).toArray⟩ = Sha256.hash message := rfl
+
+/-- The SHA-512 hash of HMAC is SHA-512. -/
+@[simp] theorem SHA512_hash (message : ByteArray) :
+    ⟨(SHA512.hash message).toArray⟩ = Sha512.hash message := rfl
 
 /-! ## The key block -/
 
 /-- A key of at most `B` bytes is padded with zero bytes to `B` bytes. -/
-theorem blockKey_of_le {key : ByteArray} (h : key.size ≤ Sha256.BLOCK_SIZE_BYTES) :
-    blockKey key = key ++ ⟨Array.replicate (Sha256.BLOCK_SIZE_BYTES - key.size) 0⟩ := by
+theorem blockKey_of_le {H : HashFunction} {key : ByteArray} (h : key.size ≤ H.blockSize) :
+    blockKey H key = key ++ ⟨Array.replicate (H.blockSize - key.size) 0⟩ := by
   rw [blockKey, ite_eq_right (Nat.not_lt.mpr h)]
 
 /-- A key longer than `B` bytes is hashed first.
 
-Its 32-byte hash is padded with zero bytes to `B` bytes. -/
-theorem blockKey_of_lt {key : ByteArray} (h : Sha256.BLOCK_SIZE_BYTES < key.size) :
-    blockKey key = Sha256.hash key ++ ⟨Array.replicate (Sha256.BLOCK_SIZE_BYTES - 32) 0⟩ := by
-  rw [blockKey, ite_eq_left h, Sha256.hash_size]
+Its `L`-byte hash is padded with zero bytes to `B` bytes. -/
+theorem blockKey_of_lt {H : HashFunction} {key : ByteArray} (h : H.blockSize < key.size) :
+    blockKey H key =
+      ⟨(H.hash key).toArray⟩ ++ ⟨Array.replicate (H.blockSize - H.digestSize) 0⟩ := by
+  rw [blockKey, ite_eq_left h]
+  simp only [ByteArray.size, Vector.size_toArray]
 
-/-- The key block has `B = 64` bytes. -/
-theorem blockKey_size (key : ByteArray) : (blockKey key).size = Sha256.BLOCK_SIZE_BYTES := by
-  by_cases h : Sha256.BLOCK_SIZE_BYTES < key.size
-  · rw [blockKey_of_lt h, ByteArray.size_append, Sha256.hash_size]
-    rfl
+/-- The key block has `B` bytes. -/
+theorem blockKey_size (H : HashFunction) (key : ByteArray) :
+    (blockKey H key).size = H.blockSize := by
+  by_cases h : H.blockSize < key.size
+  · rw [blockKey_of_lt h, ByteArray.size_append]
+    simp only [ByteArray.size, Vector.size_toArray, Array.size_replicate]
+    have := H.fits
+    omega
   · have h := Nat.not_lt.mp h
     rw [blockKey_of_le h, ByteArray.size_append]
     simp only [ByteArray.size, Array.size_replicate] at h ⊢
     omega
 
 /-- Zero bytes appended to a key of at most `B` bytes leave the key block unchanged. -/
-theorem blockKey_append_zeros {key : ByteArray} {n : Nat}
-    (h : key.size + n ≤ Sha256.BLOCK_SIZE_BYTES) :
-    blockKey (key ++ ⟨Array.replicate n 0⟩) = blockKey key := by
-  have h' : (key ++ ⟨Array.replicate n 0⟩).size ≤ Sha256.BLOCK_SIZE_BYTES := by
+theorem blockKey_append_zeros {H : HashFunction} {key : ByteArray} {n : Nat}
+    (h : key.size + n ≤ H.blockSize) :
+    blockKey H (key ++ ⟨Array.replicate n 0⟩) = blockKey H key := by
+  have h' : (key ++ ⟨Array.replicate n 0⟩).size ≤ H.blockSize := by
     rw [ByteArray.size_append]
     simp only [ByteArray.size, Array.size_replicate] at h ⊢
     omega
@@ -65,10 +79,17 @@ theorem blockKey_append_zeros {key : ByteArray} {n : Nat}
   omega
 
 /-- Zero bytes appended to a key of at most `B` bytes leave the tag unchanged. -/
+theorem mac_append_zeros {H : HashFunction} {key : ByteArray} {n : Nat}
+    (h : key.size + n ≤ H.blockSize) (message : ByteArray) :
+    mac H (key ++ ⟨Array.replicate n 0⟩) message = mac H key message := by
+  unfold mac
+  rw [blockKey_append_zeros h]
+
+/-- Zero bytes appended to a key of at most `B` bytes leave the HMAC-SHA-256 tag unchanged. -/
 theorem hmac_append_zeros {key : ByteArray} {n : Nat} (h : key.size + n ≤ Sha256.BLOCK_SIZE_BYTES)
     (message : ByteArray) : hmac (key ++ ⟨Array.replicate n 0⟩) message = hmac key message := by
-  unfold hmac
-  rw [blockKey_append_zeros h]
+  unfold hmac hmac32
+  rw [mac_append_zeros (H := SHA256) h]
 
 /-! ## The pads -/
 

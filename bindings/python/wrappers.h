@@ -298,6 +298,7 @@ PyObject* py_sphincs_key_gen                              (PyObject* self, PyObj
 PyObject* py_sphincs_sign                                 (PyObject* self, PyObject* args);
 PyObject* py_sphincs_verify                               (PyObject* self, PyObject* args);
 PyObject* py_sha256                                       (PyObject* self, PyObject* args);
+PyObject* py_sha512                                       (PyObject* self, PyObject* args);
 PyObject* py_keccak256                                    (PyObject* self, PyObject* args);
 PyObject* py_keccak512                                    (PyObject* self, PyObject* args);
 PyObject* py_ethash_cache_size                            (PyObject* self, PyObject* args);
@@ -326,11 +327,14 @@ PyObject* py_aes_ctr                                      (PyObject* self, PyObj
 PyObject* py_aes_gcm_encrypt                              (PyObject* self, PyObject* args);
 PyObject* py_aes_gcm_decrypt                              (PyObject* self, PyObject* args);
 PyObject* py_hmac_sha256                                 (PyObject* self, PyObject* args);
+PyObject* py_hmac_sha512                                 (PyObject* self, PyObject* args);
 PyObject* py_hkdf_sha256                                 (PyObject* self, PyObject* args);
 PyObject* py_tls13_hkdf_label                            (PyObject* self, PyObject* args);
 PyObject* py_tls13_expand_label                          (PyObject* self, PyObject* args);
 PyObject* py_concat_kdf_sha256                           (PyObject* self, PyObject* args);
 PyObject* py_pbkdf2_sha256                               (PyObject* self, PyObject* args);
+PyObject* py_pbkdf2_sha512                               (PyObject* self, PyObject* args);
+PyObject* py_bip39_seed                                  (PyObject* self, PyObject* args);
 PyObject* py_salsa208                                    (PyObject* self, PyObject* args);
 PyObject* py_scrypt_block_mix                            (PyObject* self, PyObject* args);
 PyObject* py_scrypt_romix                                (PyObject* self, PyObject* args);

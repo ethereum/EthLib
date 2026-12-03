@@ -2,6 +2,7 @@ module
 
 public import EthLib.Cryptography.Hash.Padding
 public import EthLib.Cryptography.Hash.Sha256
+public import EthLib.Cryptography.Hash.Sha512
 public import EthLib.Cryptography.Hash.Keccak
 public import EthLib.Cryptography.Hash.Keccak.Lanes
 public import EthLib.Cryptography.Hash.Keccak.Rounds

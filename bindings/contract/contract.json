@@ -1846,6 +1846,15 @@
    "error_class": null,
    "docstring":
    "SHA-256 of a byte string shorter than 2^61 bytes, the bound of FIPS 180-4 §1.\n\nA longer input wraps its bit length modulo 2^64, and the result is not SHA-256."},
+  {"summary": "SHA-512 of a message, FIPS 180-4 §6.4.",
+   "signature": "(data: bytes) -> bytes",
+   "sequence_reader": null,
+   "operation": "EthLib.Cryptography.Hash.Sha512.hash",
+   "method": "sha512",
+   "errors": [],
+   "error_class": null,
+   "docstring":
+   "SHA-512 of a message, FIPS 180-4 §6.4.\n\nFIPS 180-4 §1 defines it below 2^125 bytes, and a longer message wraps its length field."},
   {"summary":
    "Keccak-256 of a byte string, `KECCAK[512](N, 256)` of FIPS 202 §5.2.",
    "signature": "(data: bytes) -> bytes",
@@ -2177,7 +2186,7 @@
    "docstring":
    "GCM-AD of SP 800-38D §7.2: the plaintext, or an error when the tag does not match.\n\nThe tag length belongs to the key, so the caller gives it, and a tag of another length fails."},
   {"summary":
-   "HMAC-SHA-256 of a message under a secret key: `H(K ^ opad, H(K ^ ipad, text))`.",
+   "HMAC-SHA-256 of a message under a secret key: `H(K XOR opad, H(K XOR ipad, text))`.",
    "signature": "(key: bytes, message: bytes) -> bytes",
    "sequence_reader": null,
    "operation": "EthLib.Cryptography.Hash.Hmac.hmac",
@@ -2185,7 +2194,17 @@
    "errors": [],
    "error_class": null,
    "docstring":
-   "HMAC-SHA-256 of a message under a secret key: `H(K ^ opad, H(K ^ ipad, text))`.\n\nThe key is secret, and this function makes no constant-time claim."},
+   "HMAC-SHA-256 of a message under a secret key: `H(K XOR opad, H(K XOR ipad, text))`.\n\nThe key is secret, and this function makes no constant-time claim."},
+  {"summary":
+   "The 64-byte HMAC-SHA-512 tag of a message under a key, RFC 2104 §2.",
+   "signature": "(key: bytes, message: bytes) -> bytes",
+   "sequence_reader": null,
+   "operation": "EthLib.Cryptography.Hash.Exports.hmacSha512",
+   "method": "hmac_sha512",
+   "errors": [],
+   "error_class": null,
+   "docstring":
+   "The 64-byte HMAC-SHA-512 tag of a message under a key, RFC 2104 §2."},
   {"summary": "HKDF, RFC 5869 §2: extract, then expand.",
    "signature": "(salt: bytes, ikm: bytes, info: bytes, length: int) -> bytes",
    "sequence_reader": null,
@@ -2264,6 +2283,39 @@
    "error_class": "Pbkdf2Error",
    "docstring":
    "PBKDF2-HMAC-SHA-256, RFC 8018 §5.2, with the output length in bytes.\n\nIts time grows with the iteration count times the 32-byte blocks of the output.\n\nThe output can reach 128 GiB, so a caller must bound both first (SOUNDNESS.md D1)."},
+  {"summary":
+   "PBKDF2-HMAC-SHA-512, RFC 8018 §5.2, with the output length in bytes.",
+   "signature":
+   "(password: bytes, salt: bytes, iterations: int, length: int) -> bytes",
+   "sequence_reader": null,
+   "operation": "EthLib.Cryptography.Hash.Pbkdf2.pbkdf2Sha512",
+   "method": "pbkdf2_sha512",
+   "errors":
+   [{"type": "EthLib.Cryptography.Hash.Pbkdf2.Pbkdf2Error",
+     "codes":
+     [{"constructor": "zeroIterations", "code": 1},
+      {"constructor": "emptyOutput", "code": 2},
+      {"constructor": "outputTooLong", "code": 3},
+      {"constructor": "inputTooLong", "code": 4}]}],
+   "error_class": "Pbkdf2Error",
+   "docstring":
+   "PBKDF2-HMAC-SHA-512, RFC 8018 §5.2, with the output length in bytes.\n\nIts time grows with the iteration count times the 64-byte blocks of the output.\n\nThe output can reach 256 GiB, so a caller must bound both first (SOUNDNESS.md D1)."},
+  {"summary":
+   "The seed of a mnemonic sentence and a passphrase, BIP-39 \"From mnemonic to seed\".",
+   "signature": "(mnemonic: str, passphrase: str) -> bytes",
+   "sequence_reader": null,
+   "operation": "EthLib.Cryptography.Bip39.seed",
+   "method": "bip39_seed",
+   "errors":
+   [{"type": "EthLib.Cryptography.Hash.Pbkdf2.Pbkdf2Error",
+     "codes":
+     [{"constructor": "zeroIterations", "code": 1},
+      {"constructor": "emptyOutput", "code": 2},
+      {"constructor": "outputTooLong", "code": 3},
+      {"constructor": "inputTooLong", "code": 4}]}],
+   "error_class": "Pbkdf2Error",
+   "docstring":
+   "The seed of a mnemonic sentence and a passphrase, BIP-39 \"From mnemonic to seed\"."},
   {"summary": "Salsa20/8 on exactly 64 bytes, RFC 7914 §3.",
    "signature": "(block: bytes) -> bytes",
    "sequence_reader": null,

@@ -79,6 +79,11 @@ directories = [
   "tests/cryptography/secp256k1", "tests/cryptography/secp256r1",
 ]
 
+# The test vectors that BIP-39 links, for the seed of a mnemonic sentence.
+[repositories."trezor/python-mnemonic"]
+commit = "b57a5ad77a981e743f4167ab2f7927a55c1e82a8"
+directories = ["bindings/python/tests/bip39/vectors"]
+
 [repositories."BLAKE2/BLAKE2"]
 commit = "ed1974ea83433eba7b2d95c5dcd9ac33cb847913"
 directories = ["bindings/python/tests/precompile/blake2"]
@@ -307,4 +312,5 @@ sha256 = "f8e44a31ebf0a6d0734dcb301b0716e2c77f3ae18ed0cab0870fbcc2ca55616f"
 "bindings/python/tests/aes/cavp" = "KAT_AES.zip, aesmct.zip and gcmtestvectors.zip of NIST CAVP"
 "bindings/python/tests/keccak/kat" = "KeccakKAT-3.zip of the Keccak team"
 "bindings/python/tests/sha256/cavp" = "shabytetestvectors.zip of NIST CAVP"
+"bindings/python/tests/sha512/cavp" = "shabytetestvectors.zip of NIST CAVP"
 "tests/serialization/ssz_generic" = "general.tar.gz of the consensus-specs release v1.7.0-alpha.13"

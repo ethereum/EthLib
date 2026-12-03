@@ -15,6 +15,8 @@ public import EthLib.Cryptography.Exports.X25519
 public import EthLib.Cryptography.Exports.ChaCha20Poly1305
 public import EthLib.Cryptography.Exports.Keystore
 public import EthLib.Cryptography.Exports.Sha256
+public import EthLib.Cryptography.Exports.Sha512
+public import EthLib.Cryptography.Exports.Bip39
 public import EthLib.Cryptography.Exports.Xmss
 public import EthLib.Cryptography.Exports.Sphincs
 public import EthLib.Cryptography.Exports.Secp256k1

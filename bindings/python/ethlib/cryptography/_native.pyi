@@ -258,6 +258,10 @@ def sha256(data: bytes, /) -> bytes:
     """SHA-256 of a byte string shorter than 2^61 bytes, the bound of FIPS 180-4 §1."""
     ...
 
+def sha512(data: bytes, /) -> bytes:
+    """SHA-512 of a message, FIPS 180-4 §6.4."""
+    ...
+
 def keccak256(data: bytes, /) -> bytes:
     """Keccak-256 of a byte string, `KECCAK[512](N, 256)` of FIPS 202 §5.2."""
     ...
@@ -367,7 +371,11 @@ def aes_gcm_decrypt(key: bytes, iv: bytes, ciphertext: bytes, aad: bytes, tag: b
     ...
 
 def hmac_sha256(key: bytes, message: bytes, /) -> bytes:
-    """HMAC-SHA-256 of a message under a secret key: `H(K ^ opad, H(K ^ ipad, text))`."""
+    """HMAC-SHA-256 of a message under a secret key: `H(K XOR opad, H(K XOR ipad, text))`."""
+    ...
+
+def hmac_sha512(key: bytes, message: bytes, /) -> bytes:
+    """The 64-byte HMAC-SHA-512 tag of a message under a key, RFC 2104 §2."""
     ...
 
 def hkdf_sha256(salt: bytes, ikm: bytes, info: bytes, length: int, /) -> bytes:
@@ -388,6 +396,14 @@ def concat_kdf_sha256(z: bytes, fixed_info: bytes, length: int, /) -> bytes:
 
 def pbkdf2_sha256(password: bytes, salt: bytes, iterations: int, length: int, /) -> bytes:
     """PBKDF2-HMAC-SHA-256, RFC 8018 §5.2, with the output length in bytes."""
+    ...
+
+def pbkdf2_sha512(password: bytes, salt: bytes, iterations: int, length: int, /) -> bytes:
+    """PBKDF2-HMAC-SHA-512, RFC 8018 §5.2, with the output length in bytes."""
+    ...
+
+def bip39_seed(mnemonic: str, passphrase: str, /) -> bytes:
+    """The seed of a mnemonic sentence and a passphrase, BIP-39 "From mnemonic to seed"."""
     ...
 
 def salsa208(block: bytes, /) -> bytes:

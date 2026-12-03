@@ -1,4 +1,4 @@
-"""Key derivation with SHA-256: HKDF, TLS 1.3 labels, the Concatenation KDF, PBKDF2, scrypt."""
+"""Key derivation: HKDF, TLS 1.3 labels, the Concatenation KDF, PBKDF2 and scrypt."""
 
 from ethlib.cryptography._native import (
     PBKDF2_HASH_LEN,
@@ -8,6 +8,7 @@ from ethlib.cryptography._native import (
     hkdf_sha256 as native_hkdf_sha256,
     hmac_sha256 as native_hmac_sha256,
     pbkdf2_sha256 as native_pbkdf2_sha256,
+    pbkdf2_sha512 as native_pbkdf2_sha512,
     salsa208 as native_salsa208,
     scrypt as native_scrypt,
     scrypt_block_mix as native_scrypt_block_mix,
@@ -57,6 +58,11 @@ def pbkdf2(password: bytes, salt: bytes, iterations: int, length: int) -> bytes:
     return native_pbkdf2_sha256(password, salt, iterations, length)
 
 
+def pbkdf2_sha512(password: bytes, salt: bytes, iterations: int, length: int) -> bytes:
+    """PBKDF2-HMAC-SHA-512 of RFC 8018 §5.2: `length` bytes of key."""
+    return native_pbkdf2_sha512(password, salt, iterations, length)
+
+
 def salsa208(block: bytes) -> bytes:
     """The Salsa20/8 core of RFC 7914 §3 on one 64-byte input."""
     return native_salsa208(block)
@@ -90,6 +96,7 @@ __all__ = [
     "hkdf",
     "hkdf_extract",
     "pbkdf2",
+    "pbkdf2_sha512",
     "salsa208",
     "scrypt",
     "scrypt_block_mix",

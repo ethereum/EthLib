@@ -2,6 +2,7 @@
 
 __all__ = [
     "aes",
+    "bip39",
     "bls",
     "chacha20_poly1305",
     "crc32",
@@ -15,6 +16,7 @@ __all__ = [
     "secp256k1",
     "secp256r1",
     "sha256",
+    "sha512",
     "sphincs",
     "vrf",
     "x25519",

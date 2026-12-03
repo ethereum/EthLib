@@ -137,6 +137,9 @@
 #define DOC_sha256 \
   "SHA-256 of a byte string shorter than 2^61 bytes, the bound of FIPS 180-4 §1."
 
+#define DOC_sha512 \
+  "SHA-512 of a message, FIPS 180-4 §6.4."
+
 #define DOC_keccak256 \
   "Keccak-256 of a byte string, `KECCAK[512](N, 256)` of FIPS 202 §5.2."
 
@@ -219,7 +222,10 @@
   "GCM-AD of SP 800-38D §7.2: the plaintext, or an error when the tag does not match."
 
 #define DOC_hmac_sha256 \
-  "HMAC-SHA-256 of a message under a secret key: `H(K ^ opad, H(K ^ ipad, text))`."
+  "HMAC-SHA-256 of a message under a secret key: `H(K XOR opad, H(K XOR ipad, text))`."
+
+#define DOC_hmac_sha512 \
+  "The 64-byte HMAC-SHA-512 tag of a message under a key, RFC 2104 §2."
 
 #define DOC_hkdf_sha256 \
   "HKDF, RFC 5869 §2: extract, then expand."
@@ -235,6 +241,12 @@
 
 #define DOC_pbkdf2_sha256 \
   "PBKDF2-HMAC-SHA-256, RFC 8018 §5.2, with the output length in bytes."
+
+#define DOC_pbkdf2_sha512 \
+  "PBKDF2-HMAC-SHA-512, RFC 8018 §5.2, with the output length in bytes."
+
+#define DOC_bip39_seed \
+  "The seed of a mnemonic sentence and a passphrase, BIP-39 \"From mnemonic to seed\"."
 
 #define DOC_salsa208 \
   "Salsa20/8 on exactly 64 bytes, RFC 7914 §3."
