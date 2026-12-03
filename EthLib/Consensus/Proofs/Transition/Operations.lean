@@ -1695,6 +1695,15 @@ theorem processVoluntaryExit_checks {signed : SignedVoluntaryExit}
   rw [← summed]
   exact UInt64.le_iff_toNat_le.mp longEnough
 
+/-- A successful voluntary exit is the exit call on the state before it. -/
+theorem processVoluntaryExit_initiates {signed : SignedVoluntaryExit}
+    (computed : processVoluntaryExit config checks state signed = .ok after) :
+    initiateValidatorExit config state signed.message.validatorIndex = .ok after := by
+  unfold processVoluntaryExit at computed
+  simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftSsz_ok] at computed
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, exited⟩ := computed
+  exact exited
+
 /-- After a valid voluntary exit, its validator may withdraw a fixed delay after its exit epoch.
 
 With a nonzero delay, the exit epoch is then not the far future epoch. -/
@@ -1705,11 +1714,9 @@ theorem processVoluntaryExit_exited {signed : SignedVoluntaryExit}
         exited.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ∧
       (config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY ≠ 0 → exited.exitEpoch ≠ FAR_FUTURE_EPOCH) := by
   obtain ⟨validator, found, _, notExiting, _⟩ := processVoluntaryExit_checks computed
-  unfold processVoluntaryExit at computed
-  simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftSsz_ok] at computed
-  obtain ⟨_, found', _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, exited⟩ := computed
   obtain ⟨exitedValidator, read, sum⟩ :=
-    initiateValidatorExit_withdrawableEpoch found notExiting exited
+    initiateValidatorExit_withdrawableEpoch found notExiting
+      (processVoluntaryExit_initiates computed)
   refine ⟨exitedValidator, read, sum, fun nonzero far => ?_⟩
   have bounded := exitedValidator.withdrawableEpoch.toNat_lt
   have positive : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat := by
@@ -1722,11 +1729,8 @@ theorem processVoluntaryExit_exited {signed : SignedVoluntaryExit}
 
 theorem sameSizes_processVoluntaryExit {signed : SignedVoluntaryExit}
     (computed : processVoluntaryExit config checks state signed = .ok after) :
-    SameSizes state after := by
-  unfold processVoluntaryExit at computed
-  simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftSsz_ok] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, exited⟩ := computed
-  exact sameSizes_initiateValidatorExit exited
+    SameSizes state after :=
+  sameSizes_initiateValidatorExit (processVoluntaryExit_initiates computed)
 
 /-! ## All the operations of a block -/
 

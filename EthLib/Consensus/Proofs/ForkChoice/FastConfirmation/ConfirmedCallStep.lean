@@ -8,7 +8,7 @@ import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.ReceiverExits
 import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.RootViability
 import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.TargetCount
 import EthLib.Consensus.Proofs.ForkChoice.JustifiedVotes
-import EthLib.Consensus.Proofs.Transition.BalanceDrift
+import EthLib.Consensus.Proofs.Transition.EffectiveKept
 import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.Committees
 import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.ConfirmedWalk
 import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HistoricalCoverage

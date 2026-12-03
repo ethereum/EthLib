@@ -797,10 +797,8 @@ private theorem pendingFrame_processVoluntaryExit {signed : SignedVoluntaryExit}
     (computed : processVoluntaryExit config checks state signed = .ok after) :
     PendingFrame state after := by
   have frame := frame_processVoluntaryExit computed
-  unfold processVoluntaryExit at computed
-  simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftSsz_ok] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, exited⟩ := computed
-  exact PendingFrame.of_keeps frame (keeps_initiateValidatorExit exited)
+  exact PendingFrame.of_keeps frame
+    (keeps_initiateValidatorExit (processVoluntaryExit_initiates computed))
 
 /-- Before Altair, a block is a pending frame, its attestations in order, then a pending frame.
 

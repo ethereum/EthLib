@@ -3,7 +3,7 @@ module
 public import EthLib.Consensus.Proofs.Transition.BalanceNotRaised
 public import EthLib.Consensus.Proofs.Transition.ActiveKept
 public import EthLib.Consensus.Proofs.Transition.BlockRewards
-import EthLib.Consensus.Proofs.Transition.BalanceDrift
+import EthLib.Consensus.Proofs.Transition.EffectiveKept
 import EthLib.Consensus.Proofs.Transition.BuilderRequests
 import EthLib.Consensus.Proofs.Transition.ValidatorKeys
 import EthLib.Consensus.Proofs.Transition.Withdrawals
@@ -579,7 +579,7 @@ private def Steady (state after : BeaconState preset fork) : Prop :=
 
 /-- A state keeps what its proposer reads. -/
 private theorem Steady.refl (state : BeaconState preset fork) : Steady state state :=
-  ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨ActiveKept.refl _ _, fun _ _ => rfl, effectiveKept_refl _,
+  ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨ActiveKept.refl _ _, fun _ _ => rfl, EffectiveKept.refl _,
     Nat.le_refl _⟩⟩
 
 /-- Two steps that keep what the proposer reads keep it. -/
@@ -593,7 +593,7 @@ private theorem Steady.trans {first second third : BeaconState preset fork}
   obtain ⟨active', mixes', effective', grows'⟩ := two.2 early
   rw [epoch] at active' mixes'
   exact ⟨active.trans active', fun other apart => (mixes' other apart).trans (mixes other apart),
-    effectiveKept_trans effective effective' grows, Nat.le_trans grows grows'⟩
+    EffectiveKept.trans effective effective' grows, Nat.le_trans grows grows'⟩
 
 /-- A step that keeps the fields, activity and effective balances is steady. -/
 private theorem Steady.of_parts (fixed : BlockFixed state after) (active : ActiveStep state after)

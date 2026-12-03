@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.Transition.BalanceNotRaisedBlock
-public import EthLib.Consensus.Proofs.Transition.BalanceDrift
+public import EthLib.Consensus.Proofs.Transition.EffectiveKept
 import EthLib.Consensus.Proofs.Transition.ValidatorKeys
 
 /-!

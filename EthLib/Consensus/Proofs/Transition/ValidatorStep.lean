@@ -1262,16 +1262,16 @@ private theorem PartialsAt.excludes_scheduled {f : Fork} {s : BeaconState preset
   subst w
   exact UInt64.not_le.mpr future (active trivial)
 
-private theorem PartialsAt.setValidator {f : Fork} {s t : BeaconState preset f}
-    {reached : Prop} {i : ValidatorIndex} {v w : Validator} (held : PartialsAt reached s)
-    (found : getValidator s i = .ok v) (set : s.setValidator i w = .ok t)
+private theorem PartialsAt.setValidatorAt {f : Fork} {s t : BeaconState preset f}
+    {reached : Prop} {i : Nat} {v w : Validator} (held : PartialsAt reached s)
+    (found : getValidatorAt s i = .ok v) (set : s.setValidatorAt i w = .ok t)
     (kept : v.activationEpoch ≠ FAR_FUTURE_EPOCH → w.activationEpoch = v.activationEpoch) :
     PartialsAt reached t := by
-  obtain ⟨inside, rfl⟩ := setValidator_ok set
+  obtain ⟨inside, rfl⟩ := setValidatorAt_ok set
   intro electra entry member
   obtain ⟨old, read, assigned, active⟩ := held electra entry member
-  by_cases equal : entry.validatorIndex.toNat = i.toNat
-  · have same := Option.some.inj ((getValidator_eq_ok_iff.mp found).symm.trans (equal ▸ read))
+  by_cases equal : entry.validatorIndex.toNat = i
+  · have same := Option.some.inj ((getValidatorAt_eq_ok_iff.mp found).symm.trans (equal ▸ read))
     subst old
     refine ⟨w, by simp [BeaconState.putValidator,
       Serialization.Ssz.RootedForkList.data_set, equal], ?_, ?_⟩
@@ -1280,6 +1280,14 @@ private theorem PartialsAt.setValidator {f : Fork} {s t : BeaconState preset f}
   · exact ⟨old, by simpa [BeaconState.putValidator,
       Serialization.Ssz.RootedForkList.data_set, Array.getElem?_set, Ne.symm equal] using read,
       assigned, active⟩
+
+private theorem PartialsAt.setValidator {f : Fork} {s t : BeaconState preset f}
+    {reached : Prop} {i : ValidatorIndex} {v w : Validator} (held : PartialsAt reached s)
+    (found : getValidator s i = .ok v) (set : s.setValidator i w = .ok t)
+    (kept : v.activationEpoch ≠ FAR_FUTURE_EPOCH → w.activationEpoch = v.activationEpoch) :
+    PartialsAt reached t :=
+  held.setValidatorAt (by simpa only [getValidator_eq_getValidatorAt] using found)
+    (by simpa only [setValidator_eq_setValidatorAt] using set) kept
 
 private theorem unassigned_withdrawable_far {f : Fork} {s : BeaconState preset f}
     (activation : ActivationExitOrder s) (exits : ExitsOrdered s)
@@ -2751,6 +2759,43 @@ private theorem CapStep.compounding {f : Fork} {s t : BeaconState preset f}
     subst w
     exact (UInt64.not_le.mpr future (active v (getValidator_eq_ok_iff.mp found))).elim
 
+private theorem CapStepR.setExecutionCredentials {f : Fork} {s t : BeaconState preset f}
+    {i : Nat} {v : Validator} {address : ExecutionAddress}
+    (found : getValidatorAt s i = .ok v)
+    (set : s.setValidatorAt i
+      { v with withdrawalCredentials := executionCredentials address } = .ok t)
+    (bls : v.withdrawalCredentials[0] = BLS_WITHDRAWAL_PREFIX[0]) :
+    CapStepR config s t ∧ (UnassignedEligibleBalance s → UnassignedEligibleBalance t) ∧
+      (∀ c, PartialsAt c s → PartialsAt c t) ∧
+      (∀ candidate i, preKeyCharge candidate t i ≤ preKeyCharge candidate s i) ∧
+      (ScheduledFree s → ScheduledFree t) := by
+  have before : hasCompoundingWithdrawalCredential v = false := by
+    simp [hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential, bls,
+      BLS_WITHDRAWAL_PREFIX, COMPOUNDING_WITHDRAWAL_PREFIX]
+  have after : hasCompoundingWithdrawalCredential
+      { v with withdrawalCredentials := executionCredentials address } = false := by
+    simp [hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential,
+      executionCredentials_prefix, ETH1_ADDRESS_WITHDRAWAL_PREFIX, COMPOUNDING_WITHDRAWAL_PREFIX]
+  have cap : withdrawalMaxEffectiveBalance preset f
+      { v with withdrawalCredentials := executionCredentials address } =
+      withdrawalMaxEffectiveBalance preset f v := by
+    simp only [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance, before, after]
+  refine ⟨?_, ?_, (fun _ held => held.setValidatorAt found set (fun _ => rfl)), ?_,
+    fun held => held.setValidatorAt_kept found set rfl rfl rfl⟩
+  rotate_left
+  · intro held
+    apply held.setValidatorAt found set
+    intro pending
+    obtain ⟨_, eligible, unslashed⟩ := held i v (getValidatorAt_eq_ok_iff.mp found) pending
+    exact ⟨pending, UInt64.le_refl _, eligible, unslashed⟩
+  · intro candidate j
+    exact preKeyCharge_setValidatorAt candidate found set rfl cap id
+      (fun far assigned => (assigned far).elim) j
+  · apply CapStep.setValidatorAt found (UInt64.le_of_eq cap.symm) ?_ set
+      (frozen := fun _ => ⟨rfl, fun compound => Bool.noConfusion (after.symm.trans compound)⟩)
+    simpa only [cap] using (id : v.effectiveBalance ≤
+      withdrawalMaxEffectiveBalance preset f v → _)
+
 private theorem CapStepR.blsChange {f : Fork} {s t : BeaconState preset f}
     {signed : SignedBLSToExecutionChange}
     (ok : processBlsToExecutionChange config checks s signed = .ok t) :
@@ -2759,51 +2804,9 @@ private theorem CapStepR.blsChange {f : Fork} {s t : BeaconState preset f}
       (∀ candidate i, preKeyCharge candidate t i ≤ preKeyCharge candidate s i) ∧
       (ScheduledFree s → ScheduledFree t) := by
   obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
-  have found := run.validatorOk
-  have bls := run.blsPrefix
-  have set := run.nextOk
-  have before : hasCompoundingWithdrawalCredential run.validator = false := by
-    simp [hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential, bls,
-      BLS_WITHDRAWAL_PREFIX, COMPOUNDING_WITHDRAWAL_PREFIX]
-  have after : hasCompoundingWithdrawalCredential
-      { run.validator with
-        withdrawalCredentials := executionCredentials signed.message.toExecutionAddress } =
-      false := by
-    simp [hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential,
-      executionCredentials_prefix, ETH1_ADDRESS_WITHDRAWAL_PREFIX, COMPOUNDING_WITHDRAWAL_PREFIX]
-  have cap : withdrawalMaxEffectiveBalance preset f
-      { run.validator with
-        withdrawalCredentials := executionCredentials signed.message.toExecutionAddress } =
-      withdrawalMaxEffectiveBalance preset f run.validator := by
-    simp only [withdrawalMaxEffectiveBalance, getMaxEffectiveBalance, before, after]
-  refine ⟨?_, ?_, (fun _ held => held.setValidator found set (fun _ => rfl)), ?_,
-    fun held => held.setValidatorAt_kept
-      (v := run.validator) (w := { run.validator with
-        withdrawalCredentials := executionCredentials signed.message.toExecutionAddress })
-      (by simpa only [getValidator_eq_getValidatorAt] using found)
-      (by simpa only [setValidator_eq_setValidatorAt] using set) rfl rfl rfl⟩
-  rotate_left
-  · intro held
-    have foundAt := found
-    rw [getValidator_eq_getValidatorAt] at foundAt
-    have setAt := set
-    rw [setValidator_eq_setValidatorAt] at setAt
-    apply held.setValidatorAt foundAt setAt
-    intro pending
-    obtain ⟨_, eligible, unslashed⟩ := held _ run.validator
-      (getValidator_eq_ok_iff.mp found) pending
-    exact ⟨pending, UInt64.le_refl _, eligible, unslashed⟩
-  · intro candidate i
-    exact preKeyCharge_setValidatorAt candidate
-      (v := run.validator) (w := { run.validator with
-        withdrawalCredentials := executionCredentials signed.message.toExecutionAddress })
-      (by simpa only [getValidator_eq_getValidatorAt] using found)
-      (by simpa only [setValidator_eq_setValidatorAt] using set) rfl cap id
-      (fun far assigned => (assigned far).elim) i
-  · apply CapStep.setValidator found (UInt64.le_of_eq cap.symm) ?_ set
-      (frozen := fun _ => ⟨rfl, fun compound => Bool.noConfusion (after.symm.trans compound)⟩)
-    simpa only [cap] using (id : run.validator.effectiveBalance ≤
-      withdrawalMaxEffectiveBalance preset f run.validator → _)
+  exact CapStepR.setExecutionCredentials
+    (by simpa only [getValidator_eq_getValidatorAt] using run.validatorOk)
+    (by simpa only [setValidator_eq_setValidatorAt] using run.nextOk) run.blsPrefix
 
 private theorem CapStep.consolidate {f : Fork} {s t : BeaconState preset f}
     {electra : .pectra ≤ f} {sourceIndex targetIndex : ValidatorIndex} {source : Validator}
@@ -3066,15 +3069,10 @@ private theorem CapStep.requests {f : Fork} {s t : BeaconState preset f}
     ⟨one.1.trans two.1, two.2.1 ∘ one.2.1, fun c => two.2.2.1 c ∘ one.2.2.1 c,
       fun candidate i => (two.2.2.2.1 candidate i).trans (one.2.2.2.1 candidate i),
       two.2.2.2.2 ∘ one.2.2.2.2⟩
-  have fold {α : Type} {step : BeaconState preset f → α → Except TransitionError _}
-      (kept : ∀ a x b, step a x = .ok b → R a b)
-      {a b : BeaconState preset f} {xs : List α} (ok : xs.foldlM step a = .ok b) : R a b :=
-    foldlM_ok_rel R refl trans kept ok
-  simp only [processExecutionRequests, bind_ok_iff, ← Array.foldlM_toList] at ok
-  obtain ⟨deposited, deposits, withdrawn, withdrawals, consolidations⟩ := ok
-  exact trans (fold (fun _ _ _ => CapStep.depositRequest) deposits)
-    (trans (fold (fun _ _ _ => CapStepR.withdrawalRequest) withdrawals)
-      (fold (fun _ _ _ => CapStepR.consolidationRequest order) consolidations))
+  exact processExecutionRequests_step_of R refl trans
+    (fun ok => CapStep.depositRequest ok)
+    (fun ok => CapStepR.withdrawalRequest ok)
+    (fun ok => CapStepR.consolidationRequest order ok) ok
 
 private theorem preKeyCharge_slash {f : Fork} {s t : BeaconState preset f}
     {index : ValidatorIndex} (candidate : Nat → Bool) (proposers : AssignedProposers s)
@@ -3383,7 +3381,6 @@ private theorem CapStepR.block {f : Fork} {s t : BeaconState preset f}
       CapStepR config a b := CapStepR.data (congrArg (·.data) validators) slot cache
         (fun fwd _ held => held.transfer (.of_data (congrArg (·.data) validators)) fwd
           (fun _ _ member => queue ▸ member))
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput ok
   have framed {a b : BeaconState preset f} (frame : BlockFrame a b)
       (validators : b.validators = a.validators)
       (cache : f < .glamsterdam → b.proposerLookahead = a.proposerLookahead)
@@ -3472,38 +3469,39 @@ private theorem CapStepR.block {f : Fork} {s t : BeaconState preset f}
       fun _ _ _ _ held => held.reframe (by simp only [getCurrentEpoch, slot, Nat.le_refl])
         (by simp only [getCurrentEpoch, slot, Nat.le_refl]) registry
         (congrArg (·.data) balances)⟩⟩
-  -- From Gloas, a block first applies the payload of the parent, which runs the validator requests.
-  have head : R s input :=
-    started.step_of R refl (fun one two => trans one two)
-      (fun gloas paid => ⟨processParentExecutionPayload_step_of (CapStepR config) CapStepR.refl
+  have inputLaws : BlockInputLaws config checks R := {
+    refl := refl
+    trans := fun one two => trans one two
+    parentPayload := fun {_ _ gloas _} paid =>
+      ⟨processParentExecutionPayload_step_of (CapStepR config) CapStepR.refl
         (fun one two => one.trans two) (fun frame validators => framed frame validators
           (fun early => (Nat.not_le_of_lt early gloas).elim)
           (fun early => (Nat.not_le_of_lt early gloas).elim))
         (fun ok => (CapStepR.withdrawalRequest ok).1)
         (fun ok => (CapStepR.consolidationRequest order ok).1) paid,
-        fun early => (Nat.not_le_of_lt early gloas).elim⟩)
-      (fun headed => by
-        obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headed
-        exact plain (same rfl rfl rfl rfl) rfl rfl rfl rfl)
-      (fun _ executed => by
-        by_cases early : f < .glamsterdam
-        · obtain ⟨step, partials, funded, registry, slot, charge, scheduled⟩ :=
-            CapStep.execution early executed
-          exact ⟨step, fun _ => ⟨registry, slot, partials,
-            funext fun altair => processBlockExecution_currentSyncCommittee altair executed,
-            funded, charge, scheduled⟩⟩
-        · exact ⟨framed (frame_processBlockExecution executed)
-            (processBlockExecution_validators executed)
-            (fun _ => processBlockExecution_proposerLookahead executed)
-            (fun _ => SamePendingQueue.blockExecution executed),
-            fun before => (early before).elim⟩)
-      (fun revealed => by
-        obtain ⟨_, rfl⟩ := processRandao_eq revealed
-        exact plain (same rfl rfl rfl rfl) rfl rfl rfl rfl)
-      (fun _ voted => by
-        obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
-        rw [← rest]
-        exact plain (same rfl rfl rfl rfl) rfl rfl rfl rfl)
+        fun early => (Nat.not_le_of_lt early gloas).elim⟩
+    header := fun headed => by
+      obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headed
+      exact plain (same rfl rfl rfl rfl) rfl rfl rfl rfl
+    execution := fun executed => by
+      by_cases early : f < .glamsterdam
+      · obtain ⟨step, partials, funded, registry, slot, charge, scheduled⟩ :=
+          CapStep.execution early executed
+        exact ⟨step, fun _ => ⟨registry, slot, partials,
+          funext fun altair => processBlockExecution_currentSyncCommittee altair executed,
+          funded, charge, scheduled⟩⟩
+      · exact ⟨framed (frame_processBlockExecution executed)
+          (processBlockExecution_validators executed)
+          (fun _ => processBlockExecution_proposerLookahead executed)
+          (fun _ => SamePendingQueue.blockExecution executed),
+          fun before => (early before).elim⟩
+    randao := fun revealed => by
+      obtain ⟨_, rfl⟩ := processRandao_eq revealed
+      exact plain (same rfl rfl rfl rfl) rfl rfl rfl rfl
+    eth1 := fun voted => by
+      obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
+      rw [← rest]
+      exact plain (same rfl rfl rfl rfl) rfl rfl rfl rfl }
   let P := fun (a b : BeaconState preset f) => CapStepR config a b ∧
     (f < .glamsterdam → ∀ c, PartialsAt c a → PartialsAt c b) ∧
     (BalancesMatch a → BalancesMatch b) ∧
@@ -3526,69 +3524,20 @@ private theorem CapStepR.block {f : Fork} {s t : BeaconState preset f}
           (one.2.2.2.2.1 electra early proposers matched candidate i)),
       (fun matched => two.2.2.2.2.2.1 (one.2.2.1 matched) ∘ one.2.2.2.2.2.1 matched),
       one.2.2.2.2.2.2.trans two.2.2.2.2.2.2⟩
-  have foldP {α : Type} {step : BeaconState preset f → α → Except TransitionError _}
-      (each : ∀ a x b, step a x = .ok b → P a b)
-      {a b : BeaconState preset f} {items : List α} (ok : items.foldlM step a = .ok b) :
-      P a b := foldlM_ok_rel P reflP (fun one two => transP one two) each ok
-  obtain ⟨_, _, _, proposersOk, slashingsOk, attestedOk, rest⟩ :=
-    processOperations_folds_of P reflP (fun one two => transP one two)
-      (fun ok => ⟨(CapStepR.processDeposit ok).1,
-        fun _ => (CapStepR.processDeposit (config := config) ok).2.2.1,
-        (frame_processDeposit ok).balancesMatch, (CapStepR.processDeposit ok).2.1,
-        (fun electra _ _ matched =>
-          (CapStepR.processDeposit (config := config) ok).2.2.2.1 electra matched),
-        (CapStepR.processDeposit (config := config) ok).2.2.2.2,
-        registryLifecycle_processDeposit ok⟩)
-      (fun exited => ⟨(CapStepR.exit (processVoluntaryExit_initiates exited)).1,
-        fun _ => (CapStepR.exit (config := config)
-          (processVoluntaryExit_initiates exited)).2.2.1,
-        (frame_processVoluntaryExit exited).balancesMatch,
-        fun _ => (CapStepR.exit (config := config)
-          (processVoluntaryExit_initiates exited)).2.1,
-        (fun _ _ _ _ => (CapStepR.exit (config := config)
-          (processVoluntaryExit_initiates exited)).2.2.2.1),
-        (fun _ => (CapStepR.exit (config := config)
-          (processVoluntaryExit_initiates exited)).2.2.2.2),
-        registryLifecycle_processVoluntaryExit exited⟩)
-      (fun ok => ⟨(CapStepR.blsChange ok).1,
-        fun _ => (CapStepR.blsChange (config := config) ok).2.2.1,
-        (frame_processBlsToExecutionChange ok).balancesMatch,
-        fun _ => (CapStepR.blsChange (config := config) ok).2.1,
-        (fun _ _ _ _ => (CapStepR.blsChange (config := config) ok).2.2.2.1),
-        (fun _ => (CapStepR.blsChange (config := config) ok).2.2.2.2),
-        registryLifecycle_processBlsToExecutionChange ok⟩)
-      (fun ok => ⟨(CapStep.requests order ok).1,
-        fun _ => (CapStep.requests (config := config) order ok).2.2.1,
-        (frame_processExecutionRequests ok).balancesMatch,
-        fun _ => (CapStep.requests (config := config) order ok).2.1,
-        (fun _ _ _ _ => (CapStep.requests (config := config) order ok).2.2.2.1),
-        (fun _ => (CapStep.requests (config := config) order ok).2.2.2.2),
-        registryLifecycle_processExecutionRequests ok⟩) operated
-  have tail : CapStepR config last t ∧
-      (f < .glamsterdam → ∀ c, PartialsAt c last → PartialsAt c t) := by
-    split at synced
-    · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
-      exact ⟨same rfl rfl rfl rfl, fun _ _ => id⟩
-    · cases synced
-      exact ⟨CapStepR.refl _, fun _ _ => id⟩
-  have operations : P input last :=
-    transP (foldP (fun _ _ _ ok => ⟨(CapStepR.proposerSlashing ok).1,
-      fun _ => (CapStepR.proposerSlashing (config := config) ok).2.2.1,
-      (frame_processProposerSlashing ok).balancesMatch,
-      fun _ => (CapStepR.proposerSlashing (config := config) ok).2.1,
-      (fun _ early proposers _ =>
-        (CapStepR.proposerSlashing (config := config) ok).2.2.2.1 early proposers),
-      (fun _ => (CapStepR.proposerSlashing (config := config) ok).2.2.2.2),
-      registryLifecycle_processProposerSlashing ok⟩) proposersOk) <|
-    transP (foldP (fun _ _ _ ok => ⟨(CapStepR.attesterSlashing ok).1,
-      fun _ => (CapStepR.attesterSlashing (config := config) ok).2.2.1,
-      (frame_processAttesterSlashing ok).balancesMatch,
-      fun _ => (CapStepR.attesterSlashing (config := config) ok).2.1,
-      (fun _ early proposers _ =>
-        (CapStepR.attesterSlashing (config := config) ok).2.2.2.1 early proposers),
-      (fun _ => (CapStepR.attesterSlashing (config := config) ok).2.2.2.2),
-      registryLifecycle_processAttesterSlashing ok⟩) slashingsOk) <|
-    transP (foldP (fun _ _ _ attested => ⟨same (processAttestation_registry attested).1
+  have operationLaws : BlockOperationLaws config checks P := {
+    refl := reflP
+    trans := fun one two => transP one two
+    proposerSlashing := fun ok => by
+      obtain ⟨step, funded, partials, charge, scheduled⟩ := CapStepR.proposerSlashing ok
+      exact ⟨step, fun _ => partials, (frame_processProposerSlashing ok).balancesMatch,
+        fun _ => funded, fun _ early proposers _ => charge early proposers,
+        fun _ => scheduled, registryLifecycle_processProposerSlashing ok⟩
+    attesterSlashing := fun ok => by
+      obtain ⟨step, funded, partials, charge, scheduled⟩ := CapStepR.attesterSlashing ok
+      exact ⟨step, fun _ => partials, (frame_processAttesterSlashing ok).balancesMatch,
+        fun _ => funded, fun _ early proposers _ => charge early proposers,
+        fun _ => scheduled, registryLifecycle_processAttesterSlashing ok⟩
+    attestation := fun attested => ⟨same (processAttestation_registry attested).1
       (frame_processAttestation attested).slot (processAttestation_proposerLookahead attested)
       (by
         by_cases electra : .pectra ≤ f
@@ -3601,7 +3550,38 @@ private theorem CapStepR.block {f : Fork} {s t : BeaconState preset f}
         (preKeyCharge_attestation (Nat.le_trans (by decide) electra)
           candidate matched proposers attested i)),
       (fun _ held => held.attestation attested),
-      registryLifecycle_processAttestation attested⟩) attestedOk) rest
+      registryLifecycle_processAttestation attested⟩
+    deposit := fun ok => by
+      obtain ⟨step, funded, partials, charge, scheduled⟩ := CapStepR.processDeposit ok
+      exact ⟨step, fun _ => partials, (frame_processDeposit ok).balancesMatch, funded,
+        fun electra _ _ matched => charge electra matched, scheduled,
+        registryLifecycle_processDeposit ok⟩
+    initiateValidatorExit := fun ok => by
+      obtain ⟨step, funded, partials, charge, scheduled⟩ := CapStepR.exit ok
+      exact ⟨step, fun _ => partials, (frame_initiateValidatorExit ok).balancesMatch,
+        fun _ => funded, fun _ _ _ _ => charge, fun _ => scheduled,
+        registryLifecycle_initiateValidatorExit ok⟩
+    setValidatorAt := by
+      intro _ _ _ _ _ _ found set bls written
+      subst written
+      obtain ⟨step, funded, partials, charge, scheduled⟩ :=
+        CapStepR.setExecutionCredentials found set bls
+      exact ⟨step, fun _ => partials, balancesMatch_of_sameSizes (sameSizes_setValidatorAt set),
+        fun _ => funded, fun _ _ _ _ => charge, fun _ => scheduled,
+        .setValidatorAt found set ⟨fun _ => rfl, fun _ => rfl⟩⟩
+    executionRequests := fun ok => by
+      obtain ⟨step, funded, partials, charge, scheduled⟩ := CapStep.requests order ok
+      exact ⟨step, fun _ => partials, (frame_processExecutionRequests ok).balancesMatch,
+        fun _ => funded, fun _ _ _ _ => charge, fun _ => scheduled,
+        registryLifecycle_processExecutionRequests ok⟩ }
+  let S := fun (a b : BeaconState preset f) => CapStepR config a b ∧
+    (f < .glamsterdam → ∀ c, PartialsAt c a → PartialsAt c b)
+  obtain ⟨input, last, started, operated, synced, head, operations, tail⟩ :=
+    processBlock_parts_of R P S (fun step => inputLaws.walk step)
+      (fun ok => operationLaws.processOperations ok) (fun a => ⟨CapStepR.refl a, fun _ _ => id⟩)
+      (fun ok => by
+        obtain ⟨_, rfl⟩ := processSyncAggregate_eq ok
+        exact ⟨same rfl rfl rfl rfl, fun _ _ => id⟩) ok
   refine ⟨head.1.trans (operations.1.trans tail.1), fun early c =>
     tail.2 early c ∘ operations.2.1 early c ∘ (head.2 early).2.2.1 c, ?_, ?_, ?_⟩
   rotate_left
@@ -3707,19 +3687,21 @@ private theorem CapStep.pending {f : Fork} {s t : BeaconState preset f}
     obtain ⟨first, paid⟩ := one.2.2.2.2.1 matched candidate j
     obtain ⟨second, paid'⟩ := two.2.2.2.2.1 (one.2.1 matched) candidate j
     exact ⟨first.trans second, by omega⟩
-  obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
-  -- The relation holds across each deposit applied, from the state before.
-  have passed : R s run.next := foldlM_ok_invariant (R s)
-    (fun _ _ _ prior credited => trans prior ⟨(CapStep.deposit credited).1,
+  have passed : R s t := processPendingDeposits_of R refl (fun one two => trans one two)
+    (fun credited => ⟨(CapStep.deposit credited).1,
       (applyPendingDeposit_kept credited).1, (CapStep.deposit credited).2.1,
       (CapStep.deposit (config := config) credited).2.2.1,
       fun matched candidate => preKeyCharge_deposit_growth candidate matched credited,
-      (CapStep.deposit (config := config) credited).2.2.2⟩) (refl s) run.applies
-  exact ⟨passed.1.trans (CapStepR.data rfl), (fun matched held =>
-    (passed.2.2.1 matched held).transfer rfl (fun _ _ b _ _ read low => ⟨b, read, low⟩)),
+      (CapStep.deposit (config := config) credited).2.2.2⟩) (fun _ _ _ => by
+      refine ⟨CapStepR.data rfl, id, ?_, fun _ => id,
+        fun _ _ _ => ⟨Nat.le_refl _, by simp [preKeyCharge]⟩,
+        ?_⟩
+      · exact fun _ held => held.transfer rfl (fun _ _ b _ _ read low => ⟨b, read, low⟩)
+      · exact fun _ held => held.transfer (UInt64.le_refl _) rfl
+          (fun _ _ b _ _ _ read low => ⟨b, read, low⟩)) ok
+  exact ⟨passed.1, passed.2.2.1,
     passed.2.2.2.1, fun matched candidate j => (passed.2.2.2.2.1 matched candidate j).2,
-    fun matched held => (passed.2.2.2.2.2 matched held).transfer (UInt64.le_refl _) rfl
-      (fun _ _ b _ _ _ read low => ⟨b, read, low⟩)⟩
+    passed.2.2.2.2.2⟩
 
 /-- Rounding an effective balance cannot raise the capped Pre potential. -/
 private theorem pre_effective_le {largest balance effective result : Gwei}

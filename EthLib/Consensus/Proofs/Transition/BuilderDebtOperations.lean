@@ -521,12 +521,9 @@ theorem processOperations_of_steps {gloas : .glamsterdam ≤ fork}
       exact trans kept (trans (frame framed) (weigh recorded))) attesters
     opsRun.attestedOk
   have exited := foldlM_ok_invariant (fun s => keeps state s)
-    (fun _ _ _ kept ok => by
-      unfold processVoluntaryExit at ok
-      simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftSsz_ok] at ok
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, exited⟩ := ok
-      exact trans kept (frame (builderFrame_initiateValidatorExit exited))) attested
-      opsRun.exitedOk
+    (fun _ _ _ kept ok =>
+      trans kept (frame (builderFrame_initiateValidatorExit (processVoluntaryExit_initiates ok))))
+    attested opsRun.exitedOk
   exact foldlM_ok_invariant (fun s => keeps state s)
     (fun _ _ _ kept ok => by
       obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
@@ -583,12 +580,9 @@ theorem BuilderDebtCovered.processOperations (positive : preset.PaymentQuorumPos
     ⟨attesters, slashed⟩ opsRun.attestedOk
   -- The other operations keep the builders, their payments, their withdrawals and the latest bid.
   have exited := foldlM_ok_invariant (fun s => BuilderDebtCovered s gloas)
-    (fun _ _ _ kept ok => by
-      unfold processVoluntaryExit at ok
-      simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftSsz_ok] at ok
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, exited⟩ := ok
-      exact kept.of_frame (builderFrame_initiateValidatorExit exited)) attested.1
-      opsRun.exitedOk
+    (fun _ _ _ kept ok =>
+      kept.of_frame (builderFrame_initiateValidatorExit (processVoluntaryExit_initiates ok)))
+    attested.1 opsRun.exitedOk
   exact foldlM_ok_invariant (fun s => BuilderDebtCovered s gloas)
     (fun _ _ _ kept ok => by
       obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok

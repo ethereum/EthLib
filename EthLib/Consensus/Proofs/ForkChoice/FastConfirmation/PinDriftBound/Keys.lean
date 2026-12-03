@@ -850,7 +850,7 @@ theorem epochRewards_le {m n : ForkedBeaconState preset}
       -- The pass reads the registry and the epoch of the start.
       obtain ⟨-, -, -, validatorsEq, slotEq⟩ :=
         pass_kept_of_effective (config := config) (checks := checks)
-          (inner := (Run.nil : Run config checks m m)) (effectiveKept_refl m.state) rfl
+          (inner := (Run.nil : Run config checks m m)) (EffectiveKept.refl m.state) rfl
           cachedOk justified scored
       -- A key past the registry gets no reward, as the replay keeps the sizes of the balances.
       by_cases inside : v < m.state.validators.data.size

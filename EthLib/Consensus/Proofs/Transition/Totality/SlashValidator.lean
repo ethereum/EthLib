@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.Mutators
-public import EthLib.Consensus.Proofs.Transition.BalanceDrift
+public import EthLib.Consensus.Proofs.Transition.EffectiveKept
 
 /-!
 # Proofs: when slashing one validator succeeds
@@ -102,7 +102,7 @@ theorem slashValidator_total_of_room {config : Config} {state : BeaconState pres
   obtain ⟨proposer, proposerBalance, proposerOk, proposerBalanceOk, proposerRoom⟩ := room.proposer
   have proposerLowered : getBeaconProposerIndex lowered = .ok proposer := by
     rw [getBeaconProposerIndex_slashDebit (StepKeeps.refl state) (PayloadInputs.refl state)
-      (effectiveKept_refl state) exitOk currentOk markedOk loweredOk]
+      (EffectiveKept.refl state) exitOk currentOk markedOk loweredOk]
     exact proposerOk
   -- The proposer's share is at most the reward, which is at most the effective balance.
   let reward := current.effectiveBalance / (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT
@@ -199,10 +199,10 @@ theorem slashingTurn_kept {config : Config} {checks : SignatureChecks}
     Frame a b ∧ PayloadInputs a b ∧ StepKeeps a b ∧ EffectiveKept a b
   have trans {a b c : BeaconState preset fork} (one : Keeps a b) (two : Keeps b c) : Keeps a c :=
     ⟨one.1.trans two.1, one.2.1.trans two.2.1, one.2.2.1.trans two.2.2.1,
-      effectiveKept_trans one.2.2.2 two.2.2.2 one.2.2.1.1⟩
+      EffectiveKept.trans one.2.2.2 two.2.2.2 one.2.2.1.1⟩
   have proposedKeeps : Keeps input proposed :=
     foldlM_ok_rel Keeps
-      (fun s => ⟨Frame.refl s, PayloadInputs.refl s, StepKeeps.refl s, effectiveKept_refl s⟩)
+      (fun s => ⟨Frame.refl s, PayloadInputs.refl s, StepKeeps.refl s, EffectiveKept.refl s⟩)
       trans (fun _ _ _ ok =>
       ⟨(frame_processProposerSlashing ok).toFrame, payloadInputs_processProposerSlashing ok,
         stepKeeps_processProposerSlashing ok, effectiveKept_proposerSlashing ok⟩) proposersOk

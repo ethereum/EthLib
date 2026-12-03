@@ -583,7 +583,7 @@ private theorem keptTrans {f : Fork} {a b c : BeaconState preset f}
     (one : RegistryLifecycle a b ∧ EffectiveKept a b)
     (two : RegistryLifecycle b c ∧ EffectiveKept b c) :
     RegistryLifecycle a c ∧ EffectiveKept a c :=
-  ⟨one.1.trans two.1, effectiveKept_trans one.2 two.2 one.1.size_le⟩
+  ⟨one.1.trans two.1, EffectiveKept.trans one.2 two.2 one.1.size_le⟩
 
 /-- A fold whose steps keep the lifecycle and the effective balances keeps both. -/
 private theorem keptFold {fork : Fork} {α ε : Type}
@@ -592,7 +592,7 @@ private theorem keptFold {fork : Fork} {α ε : Type}
     {items : List α} {a b : BeaconState preset fork} (ok : items.foldlM step a = .ok b) :
     RegistryLifecycle a b ∧ EffectiveKept a b :=
   foldlM_ok_rel (fun a b => RegistryLifecycle a b ∧ EffectiveKept a b)
-    (fun a => ⟨.refl a, effectiveKept_refl a⟩) keptTrans each ok
+    (fun a => ⟨.refl a, EffectiveKept.refl a⟩) keptTrans each ok
 
 private theorem keptSame {f : Fork} {a b : BeaconState preset f}
     (same : b.validators = a.validators) : RegistryLifecycle a b ∧ EffectiveKept a b :=
@@ -862,8 +862,8 @@ private theorem deposit_churn_le_exits {g x a : ForkedBeaconState preset}
       cached.validators.data.size ≤ reset.validators.data.size := by
     refine trace.transport (fun s t => ActiveStep s t ∧ EffectiveKept s t ∧
         s.validators.data.size ≤ t.validators.data.size)
-      (fun s => ⟨.refl s, effectiveKept_refl s, Nat.le_refl _⟩)
-      (fun one two => ⟨one.1.trans two.1, effectiveKept_trans one.2.1 two.2.1 one.2.2,
+      (fun s => ⟨.refl s, EffectiveKept.refl s, Nat.le_refl _⟩)
+      (fun one two => ⟨one.1.trans two.1, EffectiveKept.trans one.2.1 two.2.1 one.2.2,
         one.2.2.trans two.2.2⟩) ?_
     intro k member s t computed
     have edge := EpochStage.action_cases.mp computed

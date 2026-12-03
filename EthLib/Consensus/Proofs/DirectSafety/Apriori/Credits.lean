@@ -378,7 +378,7 @@ theorem SiteKept.step {f : Fork} {b : BeaconState preset f}
     (effective : EffectiveKept pre.1 u) (active : ActiveStep pre.1 u)
     (grows : pre.1.validators.data.size ≤ u.validators.data.size)
     (added : List (BalanceEvent preset)) : SiteKept b (u, added) :=
-  ⟨effectiveKept_trans held.1 effective held.2.2, held.2.1.trans active, held.2.2.trans grows⟩
+  ⟨EffectiveKept.trans held.1 effective held.2.2, held.2.1.trans active, held.2.2.trans grows⟩
 
 private theorem SiteKept.carry {f : Fork} {b : BeaconState preset f}
     {previous current : Finset ValidatorIndex} {base : ValidatorIndex → Nat}
@@ -469,7 +469,7 @@ private theorem block_credits_generic {f : Fork} {b t : BeaconState preset f}
   intro previous current base inside attest
   have start : BlockKept b previous current base (b, []) ∧ SiteKept b (b, []) :=
     ⟨⟨by simp [sourceCredits], rfl, rfl, Nat.le_refl _⟩,
-      effectiveKept_refl _, .refl _,
+      EffectiveKept.refl _, .refl _,
       Nat.le_refl _⟩
   -- The steps before the attestations keep the effective balances and the activity.
   have one := SiteKept.carry inside (fun _ _ ok => ⟨frame_processBlockHeader ok,

@@ -3,7 +3,7 @@ module
 public import EthLib.Consensus.Proofs.Transition.Totality.Rewards
 
 import EthLib.Base.Proofs.Uint64
-import EthLib.Consensus.Proofs.Transition.BalanceDrift
+import EthLib.Consensus.Proofs.Transition.EffectiveKept
 import EthLib.Consensus.Proofs.Transition.Block
 import EthLib.Consensus.Proofs.Transition.Invariants
 import EthLib.Consensus.Proofs.Transition.Operations
@@ -41,11 +41,11 @@ private def Joined (cap : Nat) (s t : BeaconState preset fork) : Prop :=
       effectiveAt ⟨fork, t⟩ j ≤ cap
 
 private theorem Joined.refl (cap : Nat) (s : BeaconState preset fork) : Joined cap s s :=
-  ⟨effectiveKept_refl s, Nat.le_refl _, fun _ low high => absurd high (Nat.not_lt.mpr low)⟩
+  ⟨EffectiveKept.refl s, Nat.le_refl _, fun _ low high => absurd high (Nat.not_lt.mpr low)⟩
 
 private theorem Joined.trans {cap : Nat} {s t u : BeaconState preset fork}
     (one : Joined cap s t) (two : Joined cap t u) : Joined cap s u := by
-  refine ⟨effectiveKept_trans one.1 two.1 one.2.1, Nat.le_trans one.2.1 two.2.1,
+  refine ⟨EffectiveKept.trans one.1 two.1 one.2.1, Nat.le_trans one.2.1 two.2.1,
     fun j low high => ?_⟩
   by_cases inside : j < t.validators.data.size
   · rw [two.1 j inside]

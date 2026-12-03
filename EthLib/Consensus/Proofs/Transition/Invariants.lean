@@ -1029,11 +1029,8 @@ theorem setValidatorAt_of_sameBalance {position : Nat} {validator old : Validato
 
 theorem processVoluntaryExit {signed : SignedVoluntaryExit}
     (computed : Consensus.processVoluntaryExit config checks state signed = .ok after) :
-    R state after := by
-  unfold Consensus.processVoluntaryExit at computed
-  simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftSsz_ok] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, exited⟩ := computed
-  exact laws.initiateValidatorExit exited
+    R state after :=
+  laws.initiateValidatorExit (processVoluntaryExit_initiates computed)
 
 theorem processBlsToExecutionChange {signed : SignedBLSToExecutionChange}
     (computed : Consensus.processBlsToExecutionChange config checks state signed = .ok after) :
@@ -1121,6 +1118,41 @@ theorem applyDeposit {pubkey : BLSPubkey} {withdrawalCredentials : Bytes32}
   · exact laws.applyPendingDeposit computed
 
 end EpochFrameLaws
+
+/-- Execution requests run the deposit, withdrawal and consolidation folds in order. -/
+theorem processExecutionRequests_folds {body : BeaconBlockBody preset fork}
+    {electra : .pectra ≤ fork ∧ fork < .glamsterdam}
+    (computed : processExecutionRequests config state body electra = .ok after) :
+    ∃ deposited withdrawn,
+      (body.executionRequests electra).deposits.data.toList.foldlM
+        (processDepositRequest · electra.1 ·) state = .ok deposited ∧
+      (body.executionRequests electra).withdrawals.data.toList.foldlM
+        (processWithdrawalRequest config · electra.1 ·) deposited = .ok withdrawn ∧
+      (body.executionRequests electra).consolidations.data.toList.foldlM
+        (processConsolidationRequest config · electra.1 ·) withdrawn = .ok after := by
+  simp only [processExecutionRequests, bind_ok_iff, ← Array.foldlM_toList] at computed
+  obtain ⟨deposited, depositsOk, withdrawn, withdrawalsOk, consolidationsOk⟩ := computed
+  exact ⟨deposited, withdrawn, depositsOk, withdrawalsOk, consolidationsOk⟩
+
+/-- A reflexive, transitive relation preserved by each request holds across the request folds. -/
+theorem processExecutionRequests_step_of
+    (R : BeaconState preset fork → BeaconState preset fork → Prop)
+    (refl : ∀ s, R s s)
+    (trans : ∀ {s t u}, R s t → R t u → R s u)
+    (deposit : ∀ {s t} {electra : .pectra ≤ fork} {request : DepositRequest},
+      processDepositRequest s electra request = .ok t → R s t)
+    (withdrawal : ∀ {s t} {electra : .pectra ≤ fork} {request : WithdrawalRequest},
+      processWithdrawalRequest config s electra request = .ok t → R s t)
+    (consolidation : ∀ {s t} {electra : .pectra ≤ fork} {request : ConsolidationRequest},
+      processConsolidationRequest config s electra request = .ok t → R s t)
+    {body : BeaconBlockBody preset fork} {electra : .pectra ≤ fork ∧ fork < .glamsterdam}
+    (computed : processExecutionRequests config state body electra = .ok after) :
+    R state after := by
+  obtain ⟨_, _, depositsOk, withdrawalsOk, consolidationsOk⟩ :=
+    processExecutionRequests_folds computed
+  exact trans (foldlM_ok_rel R refl trans (fun _ _ _ ok => deposit ok) depositsOk) <|
+    trans (foldlM_ok_rel R refl trans (fun _ _ _ ok => withdrawal ok) withdrawalsOk)
+      (foldlM_ok_rel R refl trans (fun _ _ _ ok => consolidation ok) consolidationsOk)
 
 theorem frame_applyDepositElectra {electra : .pectra ≤ fork} {pubkey : BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei} {signature : BLSSignature}
@@ -1333,14 +1365,11 @@ theorem processConsolidationRequest {electra : .pectra ≤ fork} {request : Cons
 theorem processExecutionRequests {body : BeaconBlockBody preset fork}
     {electra : .pectra ≤ fork ∧ fork < .glamsterdam}
     (computed : Consensus.processExecutionRequests config state body electra = .ok after) :
-    R state after := by
-  simp only [Consensus.processExecutionRequests, bind_ok_iff, ← Array.foldlM_toList] at computed
-  obtain ⟨_, depositsOk, _, withdrawalsOk, consolidationsOk⟩ := computed
-  exact laws.trans (laws.foldlM (fun _ _ _ ok => keep (frame_processDepositRequest ok)
-      (processDepositRequest_ok ok).2.1) depositsOk) <|
-    laws.trans (laws.foldlM (fun _ _ _ ok => laws.processWithdrawalRequest keep ok)
-      withdrawalsOk) <|
-    laws.foldlM (fun _ _ _ ok => laws.processConsolidationRequest keep ok) consolidationsOk
+    R state after :=
+  processExecutionRequests_step_of R laws.refl (fun one two => laws.trans one two)
+    (fun ok => keep (frame_processDepositRequest ok) (processDepositRequest_ok ok).2.1)
+    (fun ok => laws.processWithdrawalRequest keep ok)
+    (fun ok => laws.processConsolidationRequest keep ok) computed
 
 theorem applyWithdrawal {withdrawal : Withdrawal}
     (computed : Consensus.applyWithdrawal state withdrawal = .ok after) : R state after := by
@@ -1349,7 +1378,8 @@ theorem applyWithdrawal {withdrawal : Withdrawal}
   · exact laws.decreaseBalance lowered
 
 omit laws keep in
-private theorem updateNextWithdrawalIndex_of (refl : ∀ s, R s s)
+/-- Moving the next withdrawal index preserves a relation kept by its setter. -/
+theorem updateNextWithdrawalIndex_of (refl : ∀ s, R s s)
     (setIndex : ∀ (s : BeaconState preset fork) value,
       R s { s with nextWithdrawalIndex := value }) {withdrawals : Array Withdrawal}
     (computed : Consensus.updateNextWithdrawalIndex state withdrawals = .ok after) :
@@ -1369,7 +1399,8 @@ theorem updateNextWithdrawalIndex {withdrawals : Array Withdrawal}
     (fun _ _ => keep (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl) computed
 
 omit laws keep in
-private theorem updateNextWithdrawalValidatorIndex_of
+/-- Moving the validator sweep preserves a relation kept by a write inside the registry. -/
+theorem updateNextWithdrawalValidatorIndex_of
     -- The write need only relate its states when the new start is inside the registry.
     (setIndex : ∀ (s : BeaconState preset fork) (value : ValidatorIndex),
       value.toNat < s.validators.data.size →
@@ -1431,18 +1462,16 @@ theorem updateNextWithdrawalBuilderIndex {gloas : .glamsterdam ≤ fork} {count 
 
 end EpochFrameLaws
 
-/-- A reflexive, transitive relation holds across the expected withdrawals.
+/-- Carry the processed partial-withdrawal count through the expected-withdrawal step.
 
-It must hold across each of these steps.
+The relation `R` holds across the steps before and after the partial-queue update.
 
-- Each single withdrawal.
-- Each write of a withdrawal index, and each write of a start of a sweep inside its registry.
-- Each write of a builder withdrawal queue.
-- Each write of the expected withdrawals of the payload. -/
-theorem applyExpectedWithdrawals_of_updates
-    (R : BeaconState preset fork → BeaconState preset fork → Prop)
-    (refl : ∀ s, R s s)
-    (trans : ∀ {s m t}, R s m → R m t → R s t)
+The relation `S` records that update, or the absence of the update before Electra. -/
+theorem applyExpectedWithdrawals_of_partialUpdate
+    (R S : BeaconState preset fork → BeaconState preset fork → Prop)
+    (refl : ∀ s, R s s) (trans : ∀ {s m t}, R s m → R m t → R s t)
+    (beforePartials : ∀ {s m t}, R s m → S m t → S s t)
+    (afterPartials : ∀ {s m t}, S s m → R m t → S s t)
     (withdraw : ∀ {s t} {w : Withdrawal}, applyWithdrawal s w = .ok t → R s t)
     (setIndex : ∀ (s : BeaconState preset fork) value,
       R s { s with nextWithdrawalIndex := value })
@@ -1458,13 +1487,13 @@ theorem applyExpectedWithdrawals_of_updates
       R s { s with payloadExpectedWithdrawals := value })
     (setBuilders : ∀ (s : BeaconState preset fork) value,
       R s { s with builderPendingWithdrawals := value })
-    -- For partial withdrawals, it need only hold when the processed prefix leaves the queue.
-    (dropPartials : ∀ (s : BeaconState preset fork) (electra : .pectra ≤ fork) count,
-      R s (updatePendingPartialWithdrawals s electra count))
     {capella : .shapella ≤ fork}
     {expected : ExpectedWithdrawals}
+    (dropPartials : ∀ (s : BeaconState preset fork) (electra : .pectra ≤ fork),
+      S s (updatePendingPartialWithdrawals s electra expected.processedPartialWithdrawalsCount))
+    (beforeElectra : ¬ .pectra ≤ fork → ∀ s, S s s)
     (computed : Consensus.applyExpectedWithdrawals state capella expected = .ok after) :
-    R state after := by
+    S state after := by
   unfold Consensus.applyExpectedWithdrawals at computed
   simp only [bind_ok_iff] at computed
   obtain ⟨applied, appliedOk, indexed, indexedOk, finished, sweptOk, last⟩ := computed
@@ -1484,13 +1513,13 @@ theorem applyExpectedWithdrawals_of_updates
     · exact trans (setPayload _ _) (setBuilders _ _)
     · exact refl _
   have partials : ∀ kept : BeaconState preset fork,
-      R kept (if electra : .pectra ≤ fork then
+      S kept (if electra : .pectra ≤ fork then
         updatePendingPartialWithdrawals kept electra expected.processedPartialWithdrawalsCount
       else kept) := by
     intro kept
     split
-    · exact dropPartials _ _ _
-    · exact refl _
+    · exact dropPartials _ _
+    · exact beforeElectra ‹_› _
   have swept : ∀ kept : BeaconState preset fork,
       (if gloas : .glamsterdam ≤ fork then
         Consensus.updateNextWithdrawalBuilderIndex kept gloas expected.processedBuildersSweepCount
@@ -1500,9 +1529,44 @@ theorem applyExpectedWithdrawals_of_updates
     · exact EpochFrameLaws.updateNextWithdrawalBuilderIndex_of refl setBuilderIndex ok
     · simp only [pure, Except.pure, Except.ok.injEq] at ok
       exact ok ▸ refl _
-  exact trans one <| trans (EpochFrameLaws.updateNextWithdrawalIndex_of refl setIndex indexedOk) <|
-    trans (queued _) <| trans (partials _) <| trans (swept _ sweptOk)
-      (EpochFrameLaws.updateNextWithdrawalValidatorIndex_of setValidatorIndex last)
+  exact beforePartials
+    (trans one (trans (EpochFrameLaws.updateNextWithdrawalIndex_of refl setIndex indexedOk)
+      (queued _)))
+    (afterPartials (partials _) (trans (swept _ sweptOk)
+      (EpochFrameLaws.updateNextWithdrawalValidatorIndex_of setValidatorIndex last)))
+
+/-- A reflexive, transitive relation holds across the expected withdrawals.
+
+It must hold across each single withdrawal, index write and queue update.
+
+It must also hold across the write of the expected withdrawals of the payload. -/
+theorem applyExpectedWithdrawals_of_updates
+    (R : BeaconState preset fork → BeaconState preset fork → Prop)
+    (refl : ∀ s, R s s)
+    (trans : ∀ {s m t}, R s m → R m t → R s t)
+    (withdraw : ∀ {s t} {w : Withdrawal}, applyWithdrawal s w = .ok t → R s t)
+    (setIndex : ∀ (s : BeaconState preset fork) value,
+      R s { s with nextWithdrawalIndex := value })
+    (setValidatorIndex : ∀ (s : BeaconState preset fork) (value : ValidatorIndex),
+      value.toNat < s.validators.data.size →
+      R s { s with nextWithdrawalValidatorIndex := fun _ => value })
+    (setBuilderIndex : ∀ (s : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
+      (value : BuilderIndex), value.toNat < (s.builders gloas).data.size →
+      R s { s with nextWithdrawalBuilderIndex := fun _ => value })
+    (setPayload : ∀ (s : BeaconState preset fork) value,
+      R s { s with payloadExpectedWithdrawals := value })
+    (setBuilders : ∀ (s : BeaconState preset fork) value,
+      R s { s with builderPendingWithdrawals := value })
+    (dropPartials : ∀ (s : BeaconState preset fork) (electra : .pectra ≤ fork) count,
+      R s (updatePendingPartialWithdrawals s electra count))
+    {capella : .shapella ≤ fork}
+    {expected : ExpectedWithdrawals}
+    (computed : Consensus.applyExpectedWithdrawals state capella expected = .ok after) :
+    R state after :=
+  applyExpectedWithdrawals_of_partialUpdate R R refl trans trans trans withdraw setIndex
+    setValidatorIndex setBuilderIndex setPayload setBuilders
+    (fun s electra => dropPartials s electra _)
+    (fun _ => refl) computed
 
 /-- A relation preserved by individual withdrawals and bookkeeping setters holds across the step. -/
 theorem applyExpectedWithdrawals_of_setters
@@ -1785,6 +1849,75 @@ theorem frame_processSyncAggregate {altair : .altair ≤ fork} {aggregate : Sync
 
 /-! ## Blocks -/
 
+/-- A relation preserved by credential changes holds across their fold from Capella. -/
+theorem processBlsToExecutionChanges_step_of
+    (R : BeaconState preset fork → BeaconState preset fork → Prop)
+    (refl : ∀ s, R s s) (trans : ∀ {s t u}, R s t → R t u → R s u)
+    (change : ∀ {s t} {signed : SignedBLSToExecutionChange},
+      processBlsToExecutionChange config checks s signed = .ok t → R s t)
+    {body : BeaconBlockBody preset fork}
+    (computed : processBlsToExecutionChanges config checks state body = .ok after) :
+    R state after := by
+  unfold processBlsToExecutionChanges at computed
+  split at computed
+  · rw [← Array.foldlM_toList] at computed
+    exact foldlM_ok_rel R refl trans (fun _ _ _ ok => change ok) computed
+  · cases computed
+    exact refl _
+
+/-- The deposits, exits and credential changes before execution requests preserve the relation. -/
+theorem processOperations_depositsExitsChanges_of
+    (R : BeaconState preset fork → BeaconState preset fork → Prop)
+    (refl : ∀ s, R s s) (trans : ∀ {s t u}, R s t → R t u → R s u)
+    (deposit : ∀ {s t} {before : fork < .hegota} {deposit : Deposit},
+      processDeposit config checks before s deposit = .ok t → R s t)
+    (exit : ∀ {s t} {signed : SignedVoluntaryExit},
+      processVoluntaryExit config checks s signed = .ok t → R s t)
+    (change : ∀ {s t} {signed : SignedBLSToExecutionChange},
+      processBlsToExecutionChange config checks s signed = .ok t → R s t)
+    {body : BeaconBlockBody preset fork} {before : fork < .hegota}
+    {deposited exited : BeaconState preset fork}
+    (depositedOk : (body.deposits before).data.toList.foldlM
+      (processDeposit config checks before) state = .ok deposited)
+    (exitedOk : body.voluntaryExits.data.toList.foldlM
+      (processVoluntaryExit config checks) deposited = .ok exited)
+    (changedOk : processBlsToExecutionChanges config checks exited body = .ok after) :
+    R state after :=
+  trans (foldlM_ok_rel R refl trans (fun _ _ _ ok => deposit ok) depositedOk)
+    (trans (foldlM_ok_rel R refl trans (fun _ _ _ ok => exit ok) exitedOk)
+      (processBlsToExecutionChanges_step_of R refl trans change changedOk))
+
+/-- Before Gloas, block operations check the deposit count and run the operation folds in order. -/
+theorem processOperations_preGloas_folds (early : fork < .glamsterdam)
+    {body : BeaconBlockBody preset fork} {parentSlot : Slot}
+    (computed : processOperations config checks state body parentSlot = .ok after) :
+    let before : fork < .hegota := Nat.lt_trans early (by decide)
+    ∃ expected proposers slashings attested deposited exited changed,
+      expectedDepositCount state before = .ok expected ∧
+      (body.deposits before).data.size = expected ∧
+      body.proposerSlashings.data.toList.foldlM (processProposerSlashing config checks) state =
+        .ok proposers ∧
+      body.attesterSlashings.data.toList.foldlM (processAttesterSlashing config checks) proposers =
+        .ok slashings ∧
+      body.attestations.data.toList.foldlM (processAttestation config checks · parentSlot ·)
+        slashings = .ok attested ∧
+      (body.deposits before).data.toList.foldlM (processDeposit config checks before) attested =
+        .ok deposited ∧
+      body.voluntaryExits.data.toList.foldlM (processVoluntaryExit config checks) deposited =
+        .ok exited ∧
+      processBlsToExecutionChanges config checks exited body = .ok changed ∧
+      (if electra : .pectra ≤ fork then
+        processExecutionRequests config changed body ⟨electra, early⟩
+      else pure changed) = .ok after := by
+  have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
+  simp only [processOperations, notGloas, ↓reduceDIte, bind_ok_iff, ensure_ok_iff,
+    ← Array.foldlM_toList] at computed
+  obtain ⟨expected, countOk, _, counted, proposers, proposersOk, slashings, slashingsOk,
+    attested, attestedOk, deposited, depositedOk, exited, exitedOk, changed, changedOk,
+    requestsOk⟩ := computed
+  exact ⟨expected, proposers, slashings, attested, deposited, exited, changed, countOk,
+    counted, proposersOk, slashingsOk, attestedOk, depositedOk, exitedOk, changedOk, requestsOk⟩
+
 /-- The operations of a block run three folds in order, then the steps after the attestations.
 
 The folds are its proposer slashings, its attester slashings and its attestations.
@@ -1829,32 +1962,25 @@ theorem processOperations_folds_of
       (each : ∀ s x t, f s x = .ok t → step s t) {items : List α} {s t : BeaconState preset fork}
       (ok : items.foldlM f s = .ok t) : step s t :=
     foldlM_ok_rel step refl trans each ok
-  unfold processOperations at computed
-  split at computed
-  · obtain ⟨run, rfl⟩ := processOperationsGloas_steps computed
+  by_cases gloas : .glamsterdam ≤ fork
+  · rw [processOperations, dite_eq_left gloas] at computed
+    obtain ⟨run, rfl⟩ := processOperationsGloas_steps computed
     rw [run.result_eq_changed]
     refine ⟨_, _, _, run.proposerSlashedOk, run.attesterSlashedOk, run.attestedOk, ?_⟩
     exact trans (folds (fun _ _ _ ok => exit ok) run.exitedOk)
       (folds (fun _ _ _ ok => change ok) run.changedOk)
-  simp only [bind_ok_iff, ensure_ok_iff, ← Array.foldlM_toList] at computed
-  obtain ⟨_, _, _, _, _, proposersOk, _, attestersOk, _, attestedOk, _, depositedOk, exited,
-    exitsOk, changed, changesOk, requestsOk⟩ := computed
-  -- From Capella the changes of credentials run, and from Electra the requests.
-  have changes : step exited changed := by
-    unfold processBlsToExecutionChanges at changesOk
-    split at changesOk
-    · rw [← Array.foldlM_toList] at changesOk
-      exact folds (fun _ _ _ ok => change ok) changesOk
-    · simp only [pure, Except.pure, Except.ok.injEq] at changesOk
-      exact changesOk ▸ refl _
+  obtain ⟨_, _, _, _, _, _, changed, _, _, proposersOk, attestersOk, attestedOk,
+    depositedOk, exitsOk, changesOk, requestsOk⟩ :=
+    processOperations_preGloas_folds (Nat.lt_of_not_le gloas) computed
+  -- The execution requests run from Electra.
   have requested : step changed after := by
     split at requestsOk
     · exact requests requestsOk
     · simp only [pure, Except.pure, Except.ok.injEq] at requestsOk
       exact requestsOk ▸ refl _
   refine ⟨_, _, _, proposersOk, attestersOk, attestedOk, ?_⟩
-  exact trans (folds (fun _ _ _ ok => deposit ok) depositedOk) <|
-    trans (folds (fun _ _ _ ok => exit ok) exitsOk) (trans changes requested)
+  exact trans (processOperations_depositsExitsChanges_of step refl trans deposit exit change
+    depositedOk exitsOk changesOk) requested
 
 /-- The operations of a block run three folds in order, then a block frame.
 
@@ -1917,26 +2043,19 @@ theorem processOperations_cut_of
       (each : ∀ {s t} {x : α}, apply s x = .ok t → step s t) {items : List α}
       {s t : BeaconState preset fork} (ok : items.foldlM apply s = .ok t) : step s t :=
     foldlM_ok_rel step refl trans (fun _ _ _ one => each one) ok
-  unfold processOperations at computed
-  split at computed
-  · rename_i gloas
+  by_cases gloas : .glamsterdam ≤ fork
+  · rw [processOperations, dite_eq_left gloas] at computed
     obtain ⟨run, rfl⟩ := processOperationsGloas_steps computed
     rw [run.result_eq_changed]
     exact .inl ⟨gloas, trans (folded proposer run.proposerSlashedOk) <|
       trans (folded attester run.attesterSlashedOk) <|
       trans (folded attestation run.attestedOk) <|
       trans (folded exit run.exitedOk) (folded change run.changedOk)⟩
-  rename_i gloas
-  simp only [bind_ok_iff, ensure_ok_iff, ← Array.foldlM_toList] at computed
-  obtain ⟨_, _, _, _, _, proposersOk, _, attestersOk, _, attestedOk, _, depositedOk, exited,
-    exitsOk, changed, changesOk, requestsOk⟩ := computed
-  have changes : step exited changed := by
-    unfold processBlsToExecutionChanges at changesOk
-    split at changesOk
-    · rw [← Array.foldlM_toList] at changesOk
-      exact folded change changesOk
-    · simp only [pure, Except.pure, Except.ok.injEq] at changesOk
-      exact changesOk ▸ refl _
+  obtain ⟨_, _, _, _, _, exited, changed, _, _, proposersOk, attestersOk, attestedOk,
+    depositedOk, exitsOk, changesOk, requestsOk⟩ :=
+    processOperations_preGloas_folds (Nat.lt_of_not_le gloas) computed
+  have changes : step exited changed :=
+    processBlsToExecutionChanges_step_of step refl trans change changesOk
   exact .inr ⟨gloas, _, _, _, trans (folded proposer proposersOk) <|
     trans (folded attester attestersOk) (folded attestation attestedOk), depositedOk,
     trans (folded exit exitsOk) changes, requestsOk⟩
@@ -2583,13 +2702,9 @@ theorem passPendingDeposits {stop : PendingDeposit → Bool} {nextEpoch : Epoch}
 
 theorem processPendingDeposits {electra : .pectra ≤ fork}
     (computed : Consensus.processPendingDeposits config checks state electra = .ok after) :
-    R state after := by
-  obtain ⟨run, rfl⟩ := processPendingDeposits_applied computed
-  -- The relation holds across each deposit applied, then across the two writes after them.
-  exact laws.trans (foldlM_ok_invariant (R state)
-      (fun _ _ _ prior ok => laws.trans prior (laws.applyPendingDeposit ok)) (laws.refl _)
-      run.applies)
-    (laws.pendingDeposits _ _ _)
+    R state after :=
+  processPendingDeposits_of R laws.refl laws.trans (fun ok => laws.applyPendingDeposit ok)
+    laws.pendingDeposits computed
 
 end EpochFrameBaseLaws
 

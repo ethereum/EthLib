@@ -279,4 +279,25 @@ theorem sameSizes_processSyncAggregate {altair : .altair ≤ fork}
   exact foldlM_ok_invariant (SameSizes state) (fun _ _ _ hp step =>
     hp.trans (sameSizes_applySyncReward step)) (SameSizes.refl state) folded
 
+/-- The sync aggregate changes only the balances. -/
+theorem processSyncAggregate_eq {altair : .altair ≤ fork}
+    {aggregate : SyncAggregate preset}
+    (computed : processSyncAggregate config checks state altair aggregate = .ok after) :
+    ∃ balances, after = { state with balances } := by
+  obtain ⟨run, rfl⟩ := processSyncAggregate_ok computed
+  have folded := run.nextOk
+  rw [← Array.foldlM_toList] at folded
+  refine foldlM_ok_invariant (fun t => ∃ balances, t = { state with balances }) ?_
+    ⟨_, rfl⟩ folded
+  rintro _ member _ ⟨_, rfl⟩ stepped
+  cases signed : member.2
+  · obtain ⟨_, rfl⟩ :=
+      decreaseBalance_eq_ok_iff.mp ((applySyncReward_ok_iff_of_unsigned signed).mp stepped)
+    exact ⟨_, rfl⟩
+  · obtain ⟨step, rfl⟩ := applySyncReward_ok_of_signed signed stepped
+    -- Each of the two raises writes only the balances.
+    rw [SignedSyncRewardRun.result, increaseBalance_frame step.paidOk,
+      increaseBalance_frame step.raisedOk]
+    exact ⟨_, rfl⟩
+
 end EthLib.Consensus

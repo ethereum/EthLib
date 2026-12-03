@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.Transition.Totality.RegistryLoad
-import EthLib.Consensus.Proofs.Transition.BalanceDrift
+import EthLib.Consensus.Proofs.Transition.EffectiveKept
 
 /-!
 # Proofs: a block raises the validators plus the pending deposits by a bounded amount

@@ -243,12 +243,10 @@ theorem pendingDeposit_departureQueues {fork : Fork} {s t : BeaconState preset f
 theorem pendingDeposits_departureQueues {fork : Fork} {s t : BeaconState preset fork}
     (electra : .pectra ≤ fork)
     (ok : processPendingDeposits config checks s electra = .ok t) :
-    departureQueues electra t = departureQueues electra s := by
-  obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
-  -- Each deposit applied keeps both queues, and the writes after them touch neither.
-  exact (foldlM_ok_invariant (fun t => departureQueues electra t = departureQueues electra s)
-    (fun _ _ _ prior credited => (pendingDeposit_departureQueues electra credited).trans prior)
-    rfl run.applies :)
+    departureQueues electra t = departureQueues electra s :=
+  processPendingDeposits_of (fun a b => departureQueues electra b = departureQueues electra a)
+    (fun _ => rfl) (fun one two => two.trans one)
+    (fun credited => pendingDeposit_departureQueues electra credited) (fun _ _ _ => rfl) ok
 
 /-- Debiting withdrawals keeps both departure queues. -/
 theorem applyWithdrawals_departureQueues {fork : Fork} {s t : BeaconState preset fork}
@@ -267,38 +265,20 @@ theorem applyWithdrawals_departureQueues {fork : Fork} {s t : BeaconState preset
 theorem withdrawalIndex_departureQueues {fork : Fork} {s t : BeaconState preset fork}
     (electra : .pectra ≤ fork) {withdrawals : Array Withdrawal}
     (ok : updateNextWithdrawalIndex s withdrawals = .ok t) :
-    departureQueues electra t = departureQueues electra s := by
-  unfold updateNextWithdrawalIndex at ok
-  split at ok
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, _, rfl⟩ := ok
-    rfl
-  · cases ok; rfl
+    departureQueues electra t = departureQueues electra s :=
+  EpochFrameLaws.updateNextWithdrawalIndex_of
+    (R := fun a b => departureQueues electra b = departureQueues electra a)
+    (fun _ => rfl) (fun _ _ => rfl) ok
 
 /-- Moving the next withdrawal validator keeps both departure queues. -/
 theorem withdrawalValidatorIndex_departureQueues {fork : Fork}
     {s t : BeaconState preset fork} (electra : .pectra ≤ fork)
     {capella : .shapella ≤ fork} {withdrawals : Array Withdrawal}
     (ok : updateNextWithdrawalValidatorIndex s capella withdrawals = .ok t) :
-    departureQueues electra t = departureQueues electra s := by
-  simp only [updateNextWithdrawalValidatorIndex, bind_ok_iff] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · cases ok
-  · cases ok; rfl
-
-/-- Moving the next builder of the sweep keeps both departure queues. -/
-private theorem withdrawalBuilderIndex_departureQueues {fork : Fork}
-    {s t : BeaconState preset fork} (electra : .pectra ≤ fork) {gloas : .glamsterdam ≤ fork}
-    {count : UInt64} (ok : updateNextWithdrawalBuilderIndex s gloas count = .ok t) :
-    departureQueues electra t = departureQueues electra s := by
-  unfold updateNextWithdrawalBuilderIndex at ok
-  dsimp only at ok
-  split at ok
-  · cases ok; rfl
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, _, rfl⟩ := ok
-    rfl
+    departureQueues electra t = departureQueues electra s :=
+  EpochFrameLaws.updateNextWithdrawalValidatorIndex_of
+    (R := fun a b => departureQueues electra b = departureQueues electra a)
+    (fun _ _ _ => rfl) ok
 
 /-- Removing the same number of queued partial withdrawals keeps equal departure queues equal. -/
 private theorem departureQueues_updatePending {fork : Fork} {a b : BeaconState preset fork}
@@ -318,22 +298,18 @@ private theorem applyExpected_departureQueues {fork : Fork} {s t : BeaconState p
     (electra : .pectra ≤ fork) {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals}
     (ok : applyExpectedWithdrawals s capella expected = .ok t) :
     departureQueues electra t = departureQueues electra
-      (updatePendingPartialWithdrawals s electra expected.processedPartialWithdrawalsCount) := by
-  by_cases gloas : .glamsterdam ≤ fork
-  · simp only [applyExpectedWithdrawals, gloas, electra, ↓reduceDIte, bind_ok_iff] at ok
-    obtain ⟨withdrawn, paid, indexed, moved, built, builtOk, swept⟩ := ok
-    rw [withdrawalValidatorIndex_departureQueues electra swept,
-      withdrawalBuilderIndex_departureQueues electra builtOk]
-    exact departureQueues_updatePending electra _
-      ((withdrawalIndex_departureQueues electra moved).trans
-        (applyWithdrawals_departureQueues electra paid))
-  · simp only [applyExpectedWithdrawals, gloas, electra, ↓reduceDIte, bind_ok_iff,
-      pure, Except.pure, Except.ok.injEq, exists_eq_left'] at ok
-    obtain ⟨withdrawn, paid, indexed, moved, swept⟩ := ok
-    rw [withdrawalValidatorIndex_departureQueues electra swept]
-    exact departureQueues_updatePending electra _
-      ((withdrawalIndex_departureQueues electra moved).trans
-        (applyWithdrawals_departureQueues electra paid))
+      (updatePendingPartialWithdrawals s electra expected.processedPartialWithdrawalsCount) :=
+  applyExpectedWithdrawals_of_partialUpdate
+    (fun a b => departureQueues electra b = departureQueues electra a)
+    (fun a b => departureQueues electra b = departureQueues electra
+      (updatePendingPartialWithdrawals a electra expected.processedPartialWithdrawalsCount))
+    (fun _ => rfl) (fun one two => two.trans one)
+    (fun one two => two.trans (departureQueues_updatePending electra _ one))
+    (fun one two => two.trans one)
+    (fun withdrawn => by rw [applyWithdrawal_eq withdrawn]; rfl)
+    (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
+    (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
+    (fun early _ => absurd electra early) ok
 
 /-- From Electra, paying withdrawals removes the queued partial withdrawals that were read.
 
@@ -349,21 +325,16 @@ theorem withdrawals_departureQueues {fork : Fork} {s t : BeaconState preset fork
           departureQueues electra t = departureQueues electra
             (updatePendingPartialWithdrawals s electra expected.processedPartialWithdrawalsCount)) ∨
       ∃ gloas : .glamsterdam ≤ fork, isParentBlockFull s gloas = false ∧ t = s := by
-  unfold processWithdrawals at ok
-  split at ok
-  · rename_i gloas
-    split at ok
-    · rename_i full
-      simp only [bind_ok_iff, liftAccessor_ok] at ok
-      obtain ⟨expected, expectedOk, applied⟩ := ok
+  by_cases gloas : .glamsterdam ≤ fork
+  · cases full : isParentBlockFull s gloas
+    · rw [processWithdrawals_of_parentEmpty payload gloas full, Except.ok.injEq] at ok
+      exact .inr ⟨gloas, full, ok.symm⟩
+    · obtain ⟨expected, expectedOk, applied, -⟩ := processWithdrawals_recorded gloas full ok
       exact .inl ⟨fun _ => full, expected, expectedOk,
         applyExpected_departureQueues electra applied⟩
-    · cases ok
-      exact .inr ⟨gloas, Bool.eq_false_iff.mpr ‹_›, rfl⟩
-  · rename_i notGloas
-    simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨expected, expectedOk, _, _, applied⟩ := ok
-    exact .inl ⟨fun gloas => absurd gloas notGloas, expected, expectedOk,
+  · obtain ⟨expected, expectedOk, _, applied⟩ :=
+      processWithdrawals_expected (Nat.lt_of_not_le gloas) ok
+    exact .inl ⟨fun later => absurd later gloas, expected, expectedOk,
       applyExpected_departureQueues electra applied⟩
 
 /-- From Electra, the execution part of a block keeps both departure queues.
