@@ -125,6 +125,17 @@ theorem expect_const_mul {α : Type} (mx : ProbComp α) (c : ℝ≥0∞) (f : α
     expect mx (fun z => c * f z) = c * expect mx f := by
   simp only [expect, ← ENNReal.tsum_mul_left, mul_left_comm]
 
+/-- Expectation commutes with finite sums. -/
+theorem expect_sum {α ι : Type} (mx : ProbComp α) (s : Finset ι) (f : ι → α → ℝ≥0∞) :
+    expect mx (fun z => ∑ i ∈ s, f i z) = ∑ i ∈ s, expect mx (f i) := by
+  simp only [expect, Finset.mul_sum]
+  exact Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable
+
+/-- A bound on every outcome bounds the expectation. -/
+theorem expect_le_const {α : Type} (mx : ProbComp α) {f : α → ℝ≥0∞} {c : ℝ≥0∞}
+    (h : ∀ z ∈ support mx, f z ≤ c) : expect mx f ≤ c :=
+  (expect_mono_of_support mx h).trans (tsum_prEvent_mul_of_const_on_support mx fun _ _ => rfl).le
+
 variable (A : Adversary)
 
 /-- A bound `E[f] ≤ c E[h]` at every table holds for `G2`. -/
@@ -350,6 +361,19 @@ theorem accounting_le (q' : Nat) (hq : q' < 2 ^ 127)
         ∑ a, (1 + theta q') * expect (G2 A) (fun z => ((Outcome.slice z a).n : ℝ≥0∞)) /
           digestCount ≤
       ((2 * q' : Nat) : ℝ≥0∞) / digestCount := by
-  sorry
+  have h2 : 1 + theta q' ≤ 2 := by
+    have := theta_lt_one q' hq
+    calc 1 + theta q' ≤ 1 + 1 := by gcongr
+      _ = 2 := one_add_one_eq_two
+  have hpath : expect (G2 A) (fun z => (z.2.2.1.probes : ℝ≥0∞) + z.2.2.2.targetQueries +
+      2 * ∑ a, ((Outcome.slice z a).n : ℝ≥0∞)) ≤ ((2 * q' : Nat) : ℝ≥0∞) :=
+    expect_le_const _ fun z hz => by
+      have h := probes_add_targetQueries_add_cells_le A q' hcap z hz
+      exact_mod_cast h
+  simp only [div_eq_mul_inv]
+  rw [← Finset.sum_mul, ← add_mul, ← add_mul]
+  refine mul_le_mul_left (le_trans ?_ hpath) _
+  rw [expect_add, expect_add, expect_const_mul, expect_sum, Finset.mul_sum]
+  gcongr with a
 
 end XmssSecurity.Fresh
