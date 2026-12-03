@@ -283,6 +283,12 @@ def readBlocks (start : Nat) :
     let hash := Cryptography.Hash.Keccak.keccak256 block.header
     return block :: (← readBlocks start (i + 1) (some (hash, td)) rest)
 
+/-- The root of a list of header records, which holds at most 8192 of them. -/
+def headerRecordsRoot (records : Array HeaderRecord) (bound : records.size ≤ MAX_ERA1_BLOCKS) :
+    Except Ssz.Err Bytes32 :=
+  -- The accumulator is the hash tree root of the list of header records, at most 8192 long.
+  Ssz.SszType.hashTreeRoot (⟨records, bound⟩ : Ssz.SszList HeaderRecord MAX_ERA1_BLOCKS)
+
 /-- The root of the list of each block's hash and total difficulty.
 
 The list holds at most 8192 records. -/
@@ -292,8 +298,7 @@ def accumulatorRoot (blocks : List Era1Block) : Except Era1Error Bytes32 := do
     (⟨Cryptography.Hash.Keccak.keccak256 block.header, block.totalDifficulty⟩ : HeaderRecord)
   -- The hash tree root of the list of header records, at most 8192 long.
   if bound : records.size ≤ MAX_ERA1_BLOCKS then
-    let list : Ssz.SszList HeaderRecord MAX_ERA1_BLOCKS := ⟨records, bound⟩
-    (Ssz.SszType.hashTreeRoot list).mapError .ssz
+    (headerRecordsRoot records bound).mapError .ssz
   else
     throw (.tooManyBlocks records.size)
 

@@ -814,17 +814,17 @@ The last digit is the units.
 
 An era of more than five digits keeps all its digits. -/
 theorem eraDigits_toList (era : Nat) :
-    (eraDigits era).toList =
+    (E2store.eraDigits era).toList =
       List.ofFn fun i : Fin (max 5 (Nat.toDigits 10 era).length) =>
         Nat.digitChar (era / 10 ^ (max 5 (Nat.toDigits 10 era).length - 1 - i) % 10) := by
-  rw [eraDigits, String.toList_ofList, ← leftpad_toDigits era _ (Nat.le_max_right _ _)]
+  rw [E2store.eraDigits, String.toList_ofList, ← leftpad_toDigits era _ (Nat.le_max_right _ _)]
   simp only [List.leftpad]
   congr 2
   omega
 
 /-- Below `10 ^ 5`, the digits of an era are its five decimal digits by place. -/
 theorem eraDigits_toList_of_lt {era : Nat} (h : era < 10 ^ 5) :
-    (eraDigits era).toList =
+    (E2store.eraDigits era).toList =
       List.ofFn fun i : Fin 5 => Nat.digitChar (era / 10 ^ (4 - i.val) % 10) := by
   have hlen : max 5 (Nat.toDigits 10 era).length = 5 :=
     Nat.max_eq_left ((Nat.length_toDigits_le_iff (by decide) (by decide)).mpr h)
@@ -891,7 +891,7 @@ theorem eraFileName_eq {preset : Preset} {config : Config} {first : EraGroup pre
     (hle : ∀ g ∈ first :: rest, lowest ≤ g.era) :
     eraFileName config first rest = (eraRoot highest.state highest.era).map fun root =>
       -- Dashes separate the three parts, and `.era` ends the name.
-      config.CONFIG_NAME ++ "-" ++ eraDigits lowest ++ "-" ++
+      config.CONFIG_NAME ++ "-" ++ E2store.eraDigits lowest ++ "-" ++
         -- The short root is the first 4 bytes of the root of the highest era, as lowercase hex.
         String.ofList ((root.toList.take 4).flatMap byteHexDigits) ++ ".era" := by
   have hlow : rest.foldl (fun era group => min era group.era) first.era = lowest := by

@@ -407,13 +407,6 @@ def eraRoot {preset : Preset} {fork : Fork} (state : BeaconState preset fork) (e
   -- The state holds no root for the era.
   throw (.eraRoot era)
 
-/-- The decimal digits of a number, after zeros up to five digits. -/
-def eraDigits (era : Nat) : String :=
-  -- `era-number`: a 5-digit 0-filled decimal integer.
-  --
-  -- EthLib's choice, where the document is silent: an era above 99999 keeps all its digits.
-  String.ofList ((Nat.toDigits 10 era).leftpad 5 '0')
-
 /-- The name of a file of groups: the configuration, the first era, and a short root. -/
 def eraFileName {preset : Preset} (config : Config) (first : EraGroup preset)
     (rest : List (EraGroup preset)) : Except EraError String := do
@@ -425,6 +418,6 @@ def eraFileName {preset : Preset} (config : Config) (first : EraGroup preset)
   -- `short-era-root`: the first 4 bytes of the root, lower-case hex-encoded (8 characters).
   let short := String.ofList ((root.toList.take 4).flatMap byteHexDigits)
   -- `<config-name>-<era-number>-<short-era-root>.era`, with the name of the configuration.
-  return s!"{config.CONFIG_NAME}-{eraDigits lowest}-{short}.era"
+  return s!"{config.CONFIG_NAME}-{E2store.eraDigits lowest}-{short}.era"
 
 end EthLib.Consensus.History

@@ -9,7 +9,7 @@ public import EthLib.Serialization.Ssz.Codec.Deserialize
 
 The e2store container: a file of typed records, one after the other.
 
-The history files of Ethereum, era1 and era, are e2store files.
+The history files of Ethereum, era1, ere and era, are e2store files.
 
 The [format documents][formats] build on it, and name each record type in their [type list][types].
 
@@ -172,6 +172,15 @@ where
     | [], starts => starts.toList
     -- The next record starts after the 8-byte header and the data of this one.
     | record :: rest, starts => go (pos + 8 + record.data.size) rest (starts.push pos)
+
+/-- The decimal digits of a number, after zeros up to five digits.
+
+The era and ere documents write the number of an era so in the name of a file. -/
+def eraDigits (era : Nat) : String :=
+  -- `era-number`: a 5-digit 0-filled decimal integer.
+  --
+  -- EthLib's choice, where the documents are silent: an era above 99999 keeps all its digits.
+  String.ofList ((Nat.toDigits 10 era).leftpad 5 '0')
 
 /-! ### Index records -/
 

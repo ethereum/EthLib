@@ -1,11 +1,11 @@
-"""Era1 files, which hold the execution blocks before the Merge."""
+"""Era1 and ere files, which hold the execution blocks of the chain."""
 
 from dataclasses import dataclass
 
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
-from ethlib.errors import Era1Error
+from ethlib.errors import Era1Error, EreError
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -45,4 +45,78 @@ def decode_era1(data: bytes) -> Era1File:
     )
 
 
-__all__ = ["Era1Block", "Era1Error", "Era1File", "decode_era1"]
+@dataclass(frozen=True, slots=True, kw_only=True)
+class EreProof:
+    """The proof of a block of an ere file: its type, 0 to 4, and the SSZ bytes of its object."""
+
+    # No type for block 0, whose proof a reader ignores: then the proof is its record, unread.
+    proof_type: int | None
+    proof: bytes
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class EreBlock:
+    """One block of an ere file, with the parts that the file holds."""
+
+    header: bytes
+    body: bytes
+    # The receipts without their Bloom filters, if the file holds receipts.
+    receipts: bytes | None
+    total_difficulty: int | None
+    proof: EreProof | None
+    # The difficulty that the header carries: zero after the Merge.
+    difficulty: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class EreFile:
+    """The contents of an ere file."""
+
+    starting_number: int
+    # The record type of each part of a block, in the order of the index.
+    components: tuple[int, ...]
+    blocks: tuple[EreBlock, ...]
+    # The records between the parts of the blocks and the index, each as its type and its data.
+    others: tuple[tuple[int, bytes], ...]
+    accumulator: bytes | None
+
+
+def decode_ere(data: bytes) -> EreFile:
+    """The contents of an ere file; a file that does not verify raises EreError."""
+    starting_number, components, blocks, others, accumulator = _native.ere_decode(data)
+    return EreFile(
+        starting_number=starting_number,
+        components=tuple(components),
+        blocks=tuple(
+            EreBlock(
+                header=header,
+                body=body,
+                receipts=receipts,
+                total_difficulty=total_difficulty,
+                proof=None if proof is None else EreProof(proof_type=proof[0], proof=proof[1]),
+                difficulty=difficulty,
+            )
+            for header, body, receipts, total_difficulty, proof, difficulty in blocks
+        ),
+        others=tuple(others),
+        accumulator=accumulator,
+    )
+
+
+def ere_file_name(network: str, data: bytes) -> str:
+    """The name of an ere file on a network; a file that does not verify raises EreError."""
+    return _native.ere_file_name(network, data)
+
+
+__all__ = [
+    "Era1Block",
+    "Era1Error",
+    "Era1File",
+    "EreBlock",
+    "EreError",
+    "EreFile",
+    "EreProof",
+    "decode_era1",
+    "decode_ere",
+    "ere_file_name",
+]

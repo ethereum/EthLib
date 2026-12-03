@@ -88,15 +88,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1343 | 11 |
-| altair | 1360 | 11 |
-| bellatrix | 1361 | 11 |
-| shapella | 1372 | 11 |
-| dencun | 1381 | 11 |
-| pectra | 1403 | 11 |
-| fusaka | 1409 | 11 |
-| glamsterdam | 1535 | 13 |
-| hegota | 1523 | 13 |
+| phase0 | 1342 | 11 |
+| altair | 1359 | 11 |
+| bellatrix | 1360 | 11 |
+| shapella | 1371 | 11 |
+| dencun | 1380 | 11 |
+| pectra | 1402 | 11 |
+| fusaka | 1408 | 11 |
+| glamsterdam | 1534 | 13 |
+| hegota | 1522 | 13 |
 <!-- end generated -->
 
 ### Budgets of the hash-based signature theorems
@@ -4291,6 +4291,35 @@ So the choice rejects no file that the text accepts, and it reads no block that 
 `decodeEra_versionAt` and `decodeEra_groupRecords` (`Consensus/Proofs/History/Era.lean`) state that the position a group records is that of the Version record right before its indices.
 `decodeEra_entry` states that every entry that marks no empty slot has its block.
 `decodeEra_emptySlot` states that every empty slot but the first slot of the era repeats the block root of the slot before it.
+
+### The parts of an ere file
+
+An ere file holds the execution blocks of one batch of 8192 numbers, before or after the Merge, as the [ere document](https://github.com/eth-clients/e2store-format-specs/blob/de304de54b132aeee000e101f545f3788ff15ff4/formats/ere.md) defines it.
+Its [DynamicBlockIndex](https://github.com/eth-clients/e2store-format-specs/blob/de304de54b132aeee000e101f545f3788ff15ff4/types/0x6732.md) gives, for each block, the offset of each of its parts.
+The header and the body are always there, while the receipts, the total difficulty and the proof are optional.
+So the count of parts alone does not say which parts a file holds.
+With four parts, the fourth is a total difficulty in one file and a proof in another (`componentTypes_four`, `Execution/Proofs/History/Ere.lean`).
+A reader that maps the fourth part to a total difficulty rejects every post-Merge file of the default profile.
+
+EthLib names each part by the type of the record that it points at ([e2store-format-specs#36](https://github.com/eth-clients/e2store-format-specs/pull/36)).
+`decodeEre_offset` states that each offset of an accepted file finds the record of its part of its block, of the type of that part.
+`decodeEre_components` states that those types follow from the parts that every block holds, and `componentTypes_injective` that the types tell those parts apart.
+
+The document leaves the following points open, and EthLib reads them as follows.
+Every block holds the same parts, and the records of each part form one run in the order of the grammar.
+No other record takes a type of the document (`decodeEre_others`).
+The first block number is a multiple of 8192, as the name of the file requires (`decodeEre_blocks_length`).
+The document says that total difficulties should only be written before the Merge, so a file with total difficulties starts with a block before the Merge (`decodeEre_totalDifficulty_preMerge`).
+After the Merge the difficulty is zero, as [EIP-3675](https://eips.ethereum.org/EIPS/eip-3675#block-structure) requires, and each total difficulty adds the difficulty of its block (`decodeEre_totalDifficulty`), so after the Merge it stays the final one.
+No block of nonzero difficulty comes after one of zero difficulty, so the blocks before the Merge come first (`decodeEre_merge`).
+EthLib rejects an accumulator without total difficulties, as it cannot check it.
+An accumulator covers the blocks of nonzero difficulty (`decodeEre_accumulator`).
+The document says that the proof of block 0 must be ignored on a network that starts with proof of stake.
+A file does not name its network, so EthLib ignores the proof of block 0 in every file, and keeps its record unread.
+So EthLib accepts any bytes there, also on a network with a history before the Merge.
+A network that starts with proof of stake but gives its genesis block a nonzero difficulty has a block "before the Merge" in this reading, which the accumulator may cover.
+The chain checks of the numbers, the parent hashes and the total difficulties are EthLib's, as for era1 files.
+EthLib reads the type of each proof, but not the proof itself, and reads each receipt list only as one RLP item.
 
 ### Weak subjectivity
 
@@ -9879,12 +9908,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 575 operations and 50 size constants.
-The Python extension calls 575 of the operations and 50 of the constants.
+Lean exports 577 operations and 50 size constants.
+The Python extension calls 577 of the operations and 50 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12871 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2795), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `eth.c` (263), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (148), `keccak.c` (85), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1659), `noise.c` (111), `password_kdf.c` (136), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (159), `snappy.c` (146), `sphincs.c` (85), `ssz.c` (86), `state.c` (108), `transactions.c` (207), `trie.c` (115), `vrf.c` (141), `wrappers.h` (878), `x25519.c` (21), `xmss.c` (344).
+12899 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2795), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (263), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (148), `keccak.c` (85), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1663), `noise.c` (111), `password_kdf.c` (136), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (159), `snappy.c` (146), `sphincs.c` (85), `ssz.c` (86), `state.c` (108), `transactions.c` (207), `trie.c` (115), `vrf.c` (141), `wrappers.h` (881), `x25519.c` (21), `xmss.c` (344).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.
