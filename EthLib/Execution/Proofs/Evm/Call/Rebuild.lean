@@ -863,16 +863,11 @@ private theorem rebuildStep_sloadStep {block : BlockState} {evm after : Evm fork
     (h : sloadStep evm = .ok after) : RebuildStep block evm after := by
   obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
-  rcases hacc : accessStorageKey e1 e1.message.currentTarget (U256.toBeBytes w) with ⟨cold, e2⟩
-  simp only [hacc] at h
   obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
   cases h
-  have ha : RebuildStep block e1 e2 := by
-    have := rebuildStep_accessStorageKey (block := block) e1 e1.message.currentTarget
-      (U256.toBeBytes w)
-    rwa [hacc] at this
-  exact ((((RebuildStep.of_sameContext (popWord_sameContext h1)).trans ha).trans
+  exact ((((RebuildStep.of_sameContext (popWord_sameContext h1)).trans
+    (rebuildStep_accessStorageKey e1 _ _)).trans
     (.of_sameContext (chargeGas_sameContext h3))).trans
     (rebuildStep_recordStorageRead _ _ _)).trans
     (.of_sameContext (pushWord_sameContext h4)) |>.advance
@@ -894,15 +889,9 @@ private theorem rebuildStep_sstoreStep {block : BlockState} {evm after : Evm for
   dsimp only at h
   split at h
   · simp [throw, throwThe, MonadExceptOf.throw] at h
-  · rcases hpair : accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes k) with
-      ⟨cold, e3⟩
-    have ha : RebuildStep block evm
-        (recordStorageRead e3 e2.message.currentTarget (U256.toBeBytes k)) := by
-      have := rebuildStep_accessStorageKey (block := block) e2 e2.message.currentTarget
-        (U256.toBeBytes k)
-      rw [hpair] at this
-      exact (c2.trans this).trans (rebuildStep_recordStorageRead _ _ _)
-    simp only [hpair] at h
+  · have ha := (c2.trans (rebuildStep_accessStorageKey e2 e2.message.currentTarget
+      (U256.toBeBytes k))).trans
+      (rebuildStep_recordStorageRead _ e2.message.currentTarget (U256.toBeBytes k))
     rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
     · obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h

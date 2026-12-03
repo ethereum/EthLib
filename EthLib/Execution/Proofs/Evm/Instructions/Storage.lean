@@ -356,21 +356,15 @@ theorem sstoreStep_halts {evm after : Evm fork Meter}
   · simp [throw, throwThe, MonadExceptOf.throw] at h
   · rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
     · obtain ⟨keys, hacc⟩ := accessStorageKey_snd e2 e2.message.currentTarget (U256.toBeBytes k)
-      rcases hpair : accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes k) with
-        ⟨cold, e3⟩
-      rw [hpair] at hacc
-      simp only [hpair] at h
       obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
       have c5 := (chargeGas_sameContext h4).trans (chargeStateGas_sameContext h5)
       have m5 : e5.message = evm.message := by
-        rw [c5.message]
-        cases hacc
+        rw [c5.message, hacc]
         exact c2.message
       have s5 : e5.state = evm.state.recordStorageRead evm.message.currentTarget
           (U256.toBeBytes k) := by
-        rw [c5.state]
-        cases hacc
+        rw [c5.state, hacc]
         simp only [refillStateGas, recordStorageRead]
         rw [c2.state, c2.message]
       split at h
@@ -432,13 +426,8 @@ theorem memory_storageStep {op : Op}
     subst hstep
   case sload =>
     obtain ⟨⟨k, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    rcases hpair : accessStorageKey e1 e1.message.currentTarget (U256.toBeBytes k) with
-      ⟨cold, e2⟩
-    have m2 : e2.memory = evm.memory := by
-      have := memory_accessStorageKey e1 e1.message.currentTarget (U256.toBeBytes k)
-      rw [hpair] at this
-      exact this.trans (popWord_eq_ok h1).2.1
-    simp only [hpair] at h
+    have m2 := (memory_accessStorageKey e1 e1.message.currentTarget (U256.toBeBytes k)).trans
+      (popWord_eq_ok h1).2.1
     obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
     cases h
@@ -454,13 +443,7 @@ theorem memory_storageStep {op : Op}
     simp only [] at h
     split at h
     · simp [throw, throwThe, MonadExceptOf.throw] at h
-    · rcases hpair : accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes k) with
-        ⟨cold, e3⟩
-      have m3 : e3.memory = evm.memory := by
-        have := memory_accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes k)
-        rw [hpair] at this
-        exact this.trans m2
-      simp only [hpair] at h
+    · have m3 := (memory_accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes k)).trans m2
       rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
       · obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
         obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h

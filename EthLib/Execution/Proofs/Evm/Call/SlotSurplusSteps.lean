@@ -73,19 +73,14 @@ private theorem paysSlots_sstoreStep (hfork : .glamsterdam ≤ fork)
   dsimp only at h
   split at h
   · cases h
-  rcases hpair : accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes k) with ⟨cold, e3⟩
-  simp only [hpair] at h
-  -- The access to the slot changes only the substate.
-  obtain ⟨keys, hk⟩ := accessStorageKey_snd e2 e2.message.currentTarget (U256.toBeBytes k)
-  rw [hpair] at hk
-  dsimp only at hk
-  subst hk
   -- The pops, the access and the read keep the surplus, the message and every account.
   have c2 := (popWord_sameContext h1).trans (popWord_sameContext h2)
-  have pre := ((surplusKept_popWord h1).trans (surplusKept_popWord h2)).trans
-    (surplusKept_recordStorageRead
-      { e2 with substate := { e2.substate with accessedStorageKeys := keys } }
-      e2.message.currentTarget (U256.toBeBytes k))
+  have pre := (((surplusKept_popWord h1).trans (surplusKept_popWord h2)).trans
+    (surplusKept_accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes k))).trans
+    (surplusKept_recordStorageRead _ e2.message.currentTarget (U256.toBeBytes k))
+  -- The access to the slot changes only the substate.
+  obtain ⟨keys, hk⟩ := accessStorageKey_snd e2 e2.message.currentTarget (U256.toBeBytes k)
+  rw [hk] at h pre
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
   · obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h

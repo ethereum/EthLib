@@ -150,14 +150,8 @@ theorem sstoreStep (rules : FrameStepRules fork R) {evm after : Evm fork Meter}
   dsimp only at h
   split at h
   · simp [throw, throwThe, MonadExceptOf.throw] at h
-  · rcases hpair : accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes k) with
-      ⟨cold, e3⟩
-    have ha :
-        StaticStep e2 (recordStorageRead e3 e2.message.currentTarget (U256.toBeBytes k)) := by
-      have := staticStep_accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes k)
-      rw [hpair] at this
-      exact this.trans (staticStep_recordStorageRead _ _ _)
-    simp only [hpair] at h
+  · have ha := (staticStep_accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes k)).trans
+      (staticStep_recordStorageRead _ e2.message.currentTarget (U256.toBeBytes k))
     rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
     · obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h

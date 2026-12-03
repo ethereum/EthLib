@@ -377,15 +377,11 @@ theorem staticStep_sloadStep {evm after : Evm fork Meter} (h : sloadStep evm = .
     StaticStep evm after := by
   obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
-  rcases hacc : accessStorageKey e1 e1.message.currentTarget (U256.toBeBytes w) with ⟨cold, e2⟩
-  simp only [hacc] at h
   obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
   cases h
-  have ha : StaticStep e1 e2 := by
-    have := staticStep_accessStorageKey e1 e1.message.currentTarget (U256.toBeBytes w)
-    rwa [hacc] at this
-  exact ((((StaticStep.of_sameContext (popWord_sameContext h1)).trans ha).trans
+  exact ((((StaticStep.of_sameContext (popWord_sameContext h1)).trans
+    (staticStep_accessStorageKey e1 _ _)).trans
     (StaticStep.of_sameContext (chargeGas_sameContext h3))).trans
     (staticStep_recordStorageRead _ _ _)).trans
     (StaticStep.of_sameContext (pushWord_sameContext h4)) |>.advance
@@ -412,25 +408,16 @@ theorem staticStep_sstoreStep_of_isStatic {evm after : Evm fork Meter}
   · simp [throw, throwThe, MonadExceptOf.throw] at h
   · rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
     · obtain ⟨keys, hacc⟩ := accessStorageKey_snd e2 e2.message.currentTarget (U256.toBeBytes k)
-      rcases hpair : accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes k) with
-        ⟨cold, e3⟩
-      rw [hpair] at hacc
-      simp only [hpair] at h
       obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
       have m5 : e5.message = evm.message := by
         obtain ⟨_, -, h5⟩ := Base.bind_ok_iff.mp h5
         cases h5
-        rw [(chargeGas_sameContext h4).message]
-        cases hacc
+        rw [(chargeGas_sameContext h4).message, hacc]
         exact m2
       simp [m5, static, throw, throwThe, MonadExceptOf.throw] at h
-    · rcases hpair : accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes k) with
-        ⟨cold, e3⟩
-      have ha : StaticStep e2 e3 := by
-        have := staticStep_accessStorageKey e2 e2.message.currentTarget (U256.toBeBytes k)
-        rwa [hpair] at this
-      exact ((c2.trans ha).trans (staticStep_recordStorageRead _ _ _)).trans
+    · exact ((c2.trans (staticStep_accessStorageKey e2 _ _)).trans
+        (staticStep_recordStorageRead _ _ _)).trans
         (staticStep_exceptionalHalt _ _)
 
 /-- Each instruction that uses storage is a static step in a static frame. -/
