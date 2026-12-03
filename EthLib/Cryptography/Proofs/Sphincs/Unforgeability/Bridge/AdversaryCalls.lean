@@ -194,7 +194,7 @@ theorem calls_game {Seed' SK PK : Type} (seeds : ProbComp Seed')
       let keys ← liftM (keygen seed)
       let run ← (simulateQ (QueryImpl.ofLift OracleWorld
           (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) +
-            QueryImpl.withLogging (fun msg => liftM (signer keys.1 msg) :
+            QueryImpl.withLogging (⟨fun msg => liftM (signer keys.1 msg)⟩ :
               QueryImpl SigningSpec (OracleComp OracleWorld)))
           (HashSig.counted IsAdversaryHashCall (main keys.2))).run
       let verified ← liftM (verify keys.2 run.1.1)
@@ -227,7 +227,7 @@ theorem adversaryGameCore_eq (adversary : Adversary) :
       let run : (SufCma.Forgery Message Signature × Nat) × QueryLog SigningSpec ←
         (simulateQ (QueryImpl.ofLift OracleWorld
           (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) +
-            QueryImpl.withLogging (fun msg => liftM (signerOf keys.1 msg) :
+            QueryImpl.withLogging (⟨fun msg => liftM (signerOf keys.1 msg)⟩ :
               QueryImpl SigningSpec (OracleComp OracleWorld)))
           (HashSig.counted IsAdversaryHashCall (adversary.main keys.2))).run
       let verified ← liftM (verifierOf keys.2 run.1.1)

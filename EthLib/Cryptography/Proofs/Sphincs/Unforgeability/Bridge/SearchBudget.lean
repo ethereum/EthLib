@@ -29,7 +29,7 @@ variable (f : QueryImpl HashSpec Id) (sign : Message → OracleComp HashSpec (Op
 /-- The adversary's run in the game, with its hash calls counted and its requests logged. -/
 local notation "runOf " sign:max A:max => WriterT.run (simulateQ (QueryImpl.ofLift OracleWorld
     (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) +
-      QueryImpl.withLogging (fun msg => liftM (sign msg) :
+      QueryImpl.withLogging (QueryImpl.mk (fun msg => liftM (sign msg)) :
         QueryImpl SigningSpec (OracleComp OracleWorld)))
     (HashSig.counted IsAdversaryHashCall A))
 

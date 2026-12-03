@@ -120,7 +120,7 @@ theorem failedSearch_of_mem_support_run (hT : T ≤ MAX_COUNTER_TRIALS) (sk : Se
     (z : (α × QueryLog SigningSpec) × HashSpec.QueryCache)
     (hz : z ∈ support ((simulateQ HashSpec.romImpl (simulateQ (QueryImpl.ofLift OracleWorld
         (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) +
-          QueryImpl.withLogging (fun msg => liftM (signerOf sk msg) :
+          QueryImpl.withLogging (⟨fun msg => liftM (signerOf sk msg)⟩ :
             QueryImpl SigningSpec (OracleComp OracleWorld))) oa).run).run cache))
     (hbad : ¬∀ e ∈ z.1.2, SearchesBelow T e.2) :
     HashSig.FailedSearch searchPoint SearchMiss T z.2 := by
@@ -154,7 +154,7 @@ theorem game_eq_keys_run (adversary : Adversary) :
       let run : SufCma.Forgery Message Signature × QueryLog SigningSpec ←
         (simulateQ (QueryImpl.ofLift OracleWorld
           (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) +
-            QueryImpl.withLogging (fun msg => liftM (signerOf keys.1 msg) :
+            QueryImpl.withLogging (⟨fun msg => liftM (signerOf keys.1 msg)⟩ :
               QueryImpl SigningSpec (OracleComp OracleWorld))) (adversary.main keys.2)).run
       let verified ← liftM (verifierOf keys.2 run.1)
       pure (verdictOf run.1 run.2 verified)) := by
@@ -170,7 +170,7 @@ theorem wp_run_game (adversary : Adversary) (E : Bool × HashSpec.QueryCache →
         liftM (keyGenWith H seed) : OracleComp OracleWorld (SecretKey × PublicKey))).run ∅)
         fun w => wp ((simulateQ HashSpec.romImpl (simulateQ (QueryImpl.ofLift OracleWorld
           (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) +
-            QueryImpl.withLogging (fun msg => liftM (signerOf w.1.1 msg) :
+            QueryImpl.withLogging (⟨fun msg => liftM (signerOf w.1.1 msg)⟩ :
               QueryImpl SigningSpec (OracleComp OracleWorld))) (adversary.main w.1.2)).run).run
           w.2)
         fun v => wp ((simulateQ HashSpec.romImpl (liftM (verifierOf w.1.2 v.1.1) >>=
@@ -185,37 +185,37 @@ theorem wp_run_le_wp_capSearches (hT : T ≤ MAX_COUNTER_TRIALS) (adversary : Ad
     (P : SufCma.Forgery Message Signature × QueryLog SigningSpec → OracleComp OracleWorld Bool) :
     wp ((simulateQ HashSpec.romImpl (simulateQ (QueryImpl.ofLift OracleWorld
         (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) +
-          QueryImpl.withLogging (fun msg => liftM (signerOf sk msg) :
+          QueryImpl.withLogging (⟨fun msg => liftM (signerOf sk msg)⟩ :
             QueryImpl SigningSpec (OracleComp OracleWorld))) (adversary.main pk)).run).run cache)
       (fun v => wp ((simulateQ HashSpec.romImpl (P v.1)).run v.2)
         fun x => propInd (x.1 = true)) ≤
     wp ((simulateQ HashSpec.romImpl (simulateQ (QueryImpl.ofLift OracleWorld
         (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) +
-          QueryImpl.withLogging (fun msg => liftM (signerOf sk msg) :
+          QueryImpl.withLogging (⟨fun msg => liftM (signerOf sk msg)⟩ :
             QueryImpl SigningSpec (OracleComp OracleWorld)))
           ((capSearches T adversary).main pk)).run).run cache)
       (fun v => wp ((simulateQ HashSpec.romImpl (P v.1)).run v.2)
         fun x => propInd (x.1 = true)) +
     wp ((simulateQ HashSpec.romImpl (simulateQ (QueryImpl.ofLift OracleWorld
         (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) +
-          QueryImpl.withLogging (fun msg => liftM (signerOf sk msg) :
+          QueryImpl.withLogging (⟨fun msg => liftM (signerOf sk msg)⟩ :
             QueryImpl SigningSpec (OracleComp OracleWorld))) (adversary.main pk)).run).run cache)
       (fun v => wp ((simulateQ HashSpec.romImpl (P v.1)).run v.2)
         fun x => propInd (HashSig.FailedSearch searchPoint SearchMiss T x.2)) := by
   -- The wrapped run is the run of the wrapper's handler, its flag forgotten.
-  have hcap := wp_cut_le_wp_capImpl T (fun msg => liftM (signerOf sk msg)) (adversary.main pk)
+  have hcap := wp_cut_le_wp_capImpl T (.mk fun msg => liftM (signerOf sk msg)) (adversary.main pk)
     cache (fun v => wp ((simulateQ HashSpec.romImpl (P v.1)).run v.2)
       fun x => propInd (x.1 = true))
   have heq : ∀ (f : (SufCma.Forgery Message Signature × QueryLog SigningSpec) ×
       HashSpec.QueryCache → ℝ≥0∞),
       wp ((simulateQ HashSpec.romImpl (simulateQ (QueryImpl.ofLift OracleWorld
         (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) +
-          QueryImpl.withLogging (fun msg => liftM (signerOf sk msg) :
+          QueryImpl.withLogging (⟨fun msg => liftM (signerOf sk msg)⟩ :
             QueryImpl SigningSpec (OracleComp OracleWorld)))
           ((capSearches T adversary).main pk)).run).run cache) f =
       wp ((simulateQ HashSpec.romImpl (simulateQ (QueryImpl.ofLift OracleWorld
         (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) +
-          QueryImpl.withLogging (fun msg => liftM (signerOf sk msg) :
+          QueryImpl.withLogging (⟨fun msg => liftM (signerOf sk msg)⟩ :
             QueryImpl SigningSpec (OracleComp OracleWorld)))
           ((simulateQ (capImpl T) (adversary.main pk)).run false)).run).run cache)
         (fun z => f ((z.1.1.1, z.1.2), z.2)) := fun f => by

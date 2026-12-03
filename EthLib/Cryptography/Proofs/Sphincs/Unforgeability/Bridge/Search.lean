@@ -507,16 +507,18 @@ Before the flag, it forwards every query and raises the flag on a long answer.
 
 After the flag, it forwards coins, answers a hash call with 0 and a signing request with nothing. -/
 def capImpl (T : Nat) :
-    QueryImpl (OracleWorld + SigningSpec) (StateT Bool (OracleComp (OracleWorld + SigningSpec)))
-  | .inl (.inl n) => fun stopped =>
-      (fun u => (u, stopped)) <$> liftM ((OracleWorld + SigningSpec).query (.inl (.inl n)))
-  | .inl (.inr x) => fun stopped =>
-      if stopped then pure ((0 : HashSig.HashOutput), true)
-      else (fun u => (u, false)) <$> liftM ((OracleWorld + SigningSpec).query (.inl (.inr x)))
-  | .inr msg => fun stopped =>
-      if stopped then pure (none, true)
-      else (fun a => (a, !decide (SearchesBelow T a))) <$>
-        liftM ((OracleWorld + SigningSpec).query (.inr msg))
+    QueryImpl (OracleWorld + SigningSpec)
+      (StateT Bool (OracleComp (OracleWorld + SigningSpec))) where
+  toFun
+    | .inl (.inl n) => fun stopped =>
+        (fun u => (u, stopped)) <$> liftM ((OracleWorld + SigningSpec).query (.inl (.inl n)))
+    | .inl (.inr x) => fun stopped =>
+        if stopped then pure ((0 : HashSig.HashOutput), true)
+        else (fun u => (u, false)) <$> liftM ((OracleWorld + SigningSpec).query (.inl (.inr x)))
+    | .inr msg => fun stopped =>
+        if stopped then pure (none, true)
+        else (fun a => (a, !decide (SearchesBelow T a))) <$>
+          liftM ((OracleWorld + SigningSpec).query (.inr msg))
 
 /-- The adversary, wrapped to stop querying after an answer with a long search. -/
 def capSearches (T : Nat) (adversary : Adversary) : Adversary where

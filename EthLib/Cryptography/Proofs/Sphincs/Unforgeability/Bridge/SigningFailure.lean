@@ -34,7 +34,7 @@ theorem gameRun_eq_keys_run (adversary : Adversary) :
       let run : SufCma.Forgery Message Signature × QueryLog SigningSpec ←
         (simulateQ (QueryImpl.ofLift OracleWorld
           (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) +
-            QueryImpl.withLogging (fun msg => liftM (signerOf keys.1 msg) :
+            QueryImpl.withLogging (⟨fun msg => liftM (signerOf keys.1 msg)⟩ :
               QueryImpl SigningSpec (OracleComp OracleWorld))) (adversary.main keys.2)).run
       let verified ← liftM (verifierOf keys.2 run.1)
       pure (run.1, run.2, verified)) := by
@@ -61,7 +61,7 @@ theorem failedSearch_of_mem_support_keys_run
       let run : SufCma.Forgery Message Signature × QueryLog SigningSpec ←
         (simulateQ (QueryImpl.ofLift OracleWorld
           (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) +
-            QueryImpl.withLogging (fun msg => liftM (signerOf keyPair.1 msg) :
+            QueryImpl.withLogging (⟨fun msg => liftM (signerOf keyPair.1 msg)⟩ :
               QueryImpl SigningSpec (OracleComp OracleWorld))) (adversary.main keyPair.2)).run
       let verified ← liftM (verifierOf keyPair.2 run.1)
       pure (run.1, run.2, verified) : OracleComp OracleWorld _)).run ∅))
