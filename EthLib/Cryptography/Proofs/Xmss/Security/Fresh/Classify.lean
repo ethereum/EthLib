@@ -822,7 +822,7 @@ theorem provInv_sign (g : Table) (req : SignRequest) (q : RunState × Ghost) (hq
       · rcases hnew x u hx hs with hd | ⟨ρ, hso, rfl⟩
         · exfalso
           obtain ⟨-, w, rfl⟩ := hch _ (by rw [hx, hs]; simp)
-          erw [targetAt_encodingInput] at hv
+          rw [← readParameter_table g, targetAt_encodingInput] at hv
           simp only [Function.update_self] at hv
           obtain ⟨sel, hsel', rfl⟩ := Option.map_eq_some_iff.mp hv
           have := hsel sel hsel'
@@ -853,8 +853,8 @@ theorem provInv_sign (g : Table) (req : SignRequest) (q : RunState × Ghost) (hq
             (some (sliceOf (g (Sum.inr RestCell.parameter)) req.leafIndex s.cache))
               req.leafIndex).bind (· w)).isSome
           rw [Function.update_self]
-          show (s.cache (encodingInput (g (Sum.inr RestCell.parameter)) req.leafIndex w)).isSome
-          erw [hs]
+          show (s.cache (encodingInput (readParameter (M := Id) g) req.leafIndex w)).isSome
+          rw [hs]
           rfl
     · -- Snapshots.
       dsimp only at he ⊢
@@ -982,8 +982,7 @@ theorem slot_honest_or_hit (g : Table) :
     obtain ⟨pos, hpos, hkg, rfl⟩ := keygenAnswer_spec hfull
     obtain ⟨p', hp'⟩ := honestInput_slot g pos
     have hpd := hp
-    rw [← hpos, hp'] at hpd
-    erw [parse_tweakable] at hpd
+    rw [← hpos, hp', ← readParameter_table g, parse_tweakable] at hpd
     obtain ⟨rfl, -⟩ := Prod.mk.inj (Option.some.inj hpd)
     refine ⟨pos, ?_, hpos⟩
     rcases pos with ⟨⟨e, i⟩ | ⟨b, i⟩, μ⟩ | (e | ⟨level, j⟩ | b | ⟨level, j⟩ | ⟨b, c⟩) <;> try rfl
@@ -1008,8 +1007,7 @@ theorem slot_honest_or_hit (g : Table) :
     obtain ⟨-, h4⟩ := cache_provenance A g z hz hbad x u' hc
     rcases h4 _ (by rw [targetAt_of_parse g _ hp hd]; exact htgt) rfl with h | ⟨a, cell, hcell, -⟩
     · exact Or.inl h
-    · rw [encodingCell_spec hcell] at hp
-      erw [parse_tweakable] at hp
+    · rw [encodingCell_spec hcell, encodingInput, parse_tweakable] at hp
       exact (hd a (Prod.mk.inj (Option.some.inj hp)).1.symm).elim
 
 end Classify

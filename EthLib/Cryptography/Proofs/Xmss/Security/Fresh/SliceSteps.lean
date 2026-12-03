@@ -181,7 +181,7 @@ theorem impl2_encoding (g : Table) (a : LeafIndex) (u : Message × Randomness)
           { q.1 with cache := (q.1.cache.cacheQuery
             (encodingInput (g (.inr .parameter)) a u) v) } q.2))) <$> ($ᵗ HashOutput) := by
   simp only [impl2, QueryImpl.extendState_apply]
-  erw [implAt_encoding g a u q.1 hc]
+  rw [implAt_encoding g a u q.1 hc]
   simp [map_eq_bind_pure_comp]
 
 /-- The write of a cold cell, read on the slice of its leaf. -/
@@ -420,7 +420,7 @@ theorem units_hash_le (g : Table) (x : HashInput) (q : RunState × Ghost) (hq : 
         rw [hsnap] at this
         cases this
     have htarget : targetAt g q.1 (encodingInput (g (.inr .parameter)) a u) = none := by
-      erw [targetAt_encodingInput]
+      rw [← readParameter_table g, targetAt_encodingInput]
       rw [hsel]
       rfl
     have hslice (b : LeafIndex) : (RunState.slice g { q.1 with cache :=

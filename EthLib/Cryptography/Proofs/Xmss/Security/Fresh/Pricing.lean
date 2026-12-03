@@ -188,7 +188,7 @@ theorem impl2_hit_step (g : Table) (t : (OracleWorld + SigningSpec).Domain) (s :
             (fun u => (u, F u, ghostUpdate g (.inl (.inr x)) rs u (F u) gh)) <$>
               ($ᵗ HashOutput) := by
           simp only [impl2, QueryImpl.extendState_apply]
-          erw [hrun, hF]
+          rw [hrun, hF]
           simp [map_eq_bind_pure_comp]
         rcases ht : targetAt g rs x with _ | v
         · refine idle fun z hz => ?_
@@ -450,7 +450,7 @@ theorem signStep_chargeInv (gR : RestTable) (req : SignRequest) (s : RunState) (
     subst hz
     exact h0
   simp only [simulateQ_bind] at hz
-  erw [restFix_qread_inr] at hz
+  rw [restFix_qread_inr] at hz
   simp only [simulateQ_pure, pure_bind, StateT.run_bind, mem_support_bind_iff,
     restFix_qread_topSigned] at hz
   obtain ⟨y1, hy1, ⟨⟨found, s2⟩, q2⟩, hy2, hz⟩ := hz

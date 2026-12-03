@@ -593,6 +593,32 @@ noncomputable def topShape (κ : Coins) : TreeShape κ where
   node_not_leaf l j e h := by cases owner_of_mem_leafSetOf h
   nodePos_inj l j l' j' h := by simpa using h
 
+/-- The bottom shape computes the bottom layer's Merkle nodes. -/
+theorem bottomShape_T (κ : Coins) : (bottomShape κ).T = Concrete.treeNode κ.parameter κ.secret :=
+  rfl
+
+/-- The top shape computes the top layer's Merkle nodes. -/
+theorem topShape_T (κ : Coins) : (topShape κ).T = Concrete.topTreeNode κ.parameter κ.topSecret :=
+  rfl
+
+/-- The coins of a table read its public parameter. -/
+theorem Table.coins_parameter (g : Table) : g.coins.parameter = g (.inr .parameter) := rfl
+
+/-- The coins of a table read the bottom chain starts. -/
+theorem Table.coins_secret (g : Table) : g.coins.secret = secretOf g := rfl
+
+/-- The coins of a table read the top chain starts. -/
+theorem Table.coins_topSecret (g : Table) : g.coins.topSecret = topSecretOf g := rfl
+
+/-- The honest input of trial `c` of top key `b`: the encoding of the bottom root at `R0top[b] + c`.
+-/
+theorem honestInput_trial (g : Table) (b : TopIndex) (c : Fin signingAttemptLimit) :
+    Id.run (honestInput (M := Id) g (.off (.trial b c))) =
+      tweakableHashInput (g (.inr .parameter)) (.topEncoding b)
+        (Concrete.topEncodingPayload (Id.run (bottomRoot (M := Id) g b))
+          (g (.inr (.topBase b)) + BitVec.ofNat randomnessBits c.val)) :=
+  rfl
+
 theorem freshKeyQueries_bottomLeaf (κ : Coins) (e : LeafIndex) :
     FreshKeyQueries (posKey κ) ((bottomShape κ).leafSet e) ((bottomShape κ).T 0 e) := by
   change FreshKeyQueries _ _ (Concrete.treeNode κ.parameter κ.secret 0 e)
@@ -957,8 +983,8 @@ theorem oRun_topSignFrom (g : Table) (b : TopIndex) :
       · rfl
       · exact decide_eq_true (searchFrom_ge g b (fuel + 1) t t' x hs)
     have hkey := keygenCache_honest_off g (.trial b ⟨t, ht⟩) (candidate_honest_trial g b _) hk
-    rw [topSignFrom_succ_eq, oRun_bind, oRun_tweakableHash]
-    erw [hkey]
+    rw [honestInput_trial] at hkey
+    rw [topSignFrom_succ_eq, oRun_bind, oRun_tweakableHash, hkey]
     rw [Option.map_some, Option.bind_some, searchFrom_succ g b fuel t ht]
     split
     · rfl
@@ -977,14 +1003,13 @@ theorem oRun_keygen (g : Table) :
       some (Id.run (topSigned (M := Id) g b)) := by
     have htree := tree_honest g treeHeight le_rfl (Concrete.bottomRootNode b)
       (by rw [show 2 * treeHeight - treeHeight = treeHeight by omega]; exact b.isLt)
-    rw [oRun_bind]
-    erw [htree]
+    rw [oRun_bind, bottomShape_T, Table.coins_parameter, Table.coins_secret, htree]
     rw [Option.bind_some]
     exact oRun_topSignFrom g b signingAttemptLimit 0 (by omega) rfl
   have htop := topTree_honest g treeHeight le_rfl Concrete.rootNode
     (by simp [Concrete.rootNode])
-  rw [keygenProgram_eq, oRun_bind, oRun_sequenceFin_of _ _ _ hb, Option.bind_some, oRun_bind]
-  erw [htop]
+  rw [keygenProgram_eq, oRun_bind, oRun_sequenceFin_of _ _ _ hb, Option.bind_some, oRun_bind,
+    topShape_T, Table.coins_parameter, Table.coins_topSecret, htop]
   rfl
 
 /-- The trials a top search visits at a table: from `t` up to the first codeword, if any. -/

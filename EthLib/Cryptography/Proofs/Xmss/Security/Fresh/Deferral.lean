@@ -114,8 +114,7 @@ theorem simulateQ_tableAnswer_qread_prog {α : Type} (g : Table) (s : RunState)
 theorem simulateQ_tableAnswer_sampleIn (g : Table) (α : Type) [SampleableType α] :
     simulateQ (tableAnswer g) (sampleIn α) = $ᵗ α := by
   rw [sampleIn, tableAnswer]
-  erw [QueryImpl.simulateQ_add_liftComp_left]
-  simp
+  exact (QueryImpl.simulateQ_add_liftComp_left _ _ _).trans (by simp)
 
 /-- `RecInv` survives a step that keeps `c_A`, the reveals, the selections and the snapshots, and
 grows the records. -/
@@ -306,7 +305,7 @@ theorem signStep_recProj (g : Table) (req : SignRequest) (s : RunState) :
   · simp only [h', hsa, ite_true, simulateQ_pure, map_pure]
     rfl
   · simp only [h', hsa, Bool.false_eq_true, ite_false, simulateQ_bind, map_bind]
-    erw [simulateQ_tableAnswer_qread]
+    rw [simulateQ_tableAnswer_qread]
     simp only [pure_bind]
     refine bind_congr fun base => ?_
     simp only [recProj]
@@ -707,7 +706,7 @@ theorem signStep_flagInv (gR : RestTable) (req : SignRequest) (s : RunState) (q 
     subst hz
     exact h0
   simp only [simulateQ_bind] at hz
-  erw [restFix_qread_inr] at hz
+  rw [restFix_qread_inr] at hz
   simp only [simulateQ_pure, pure_bind, StateT.run_bind, mem_support_bind_iff,
     restFix_qread_topSigned] at hz
   obtain ⟨y1, hy1, ⟨⟨found, s2⟩, q2⟩, hy2, hz⟩ := hz
@@ -807,7 +806,7 @@ theorem finalize_reads (gR : RestTable) (s : RunState) :
     exact ⟨hq, rfl, by simp, fun _ _ hv => hv⟩
   | h :: l, q, hq, w, hw => by
     simp only [List.mapM_cons, simulateQ_bind, simulateQ_map] at hw
-    erw [g3Answer_read] at hw
+    rw [g3Answer_read] at hw
     simp only [simulateQ_pure, StateT.run_bind, StateT.run_map, StateT.run_pure, mem_support_bind_iff, support_map,
       Set.mem_image, mem_support_pure_iff] at hw
     obtain ⟨y, ⟨y', hy', rfl⟩, w', hw', rfl⟩ := hw

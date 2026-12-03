@@ -17,6 +17,11 @@ open OracleComp OracleSpec
 
 namespace XmssSecurity.Fresh
 
+/-- A handler answers a table query with its own answer at the cell. -/
+theorem simulateQ_tabQuery {n : Type → Type} [Monad n] [LawfulMonad n] (H : QueryImpl TabSpec n)
+    (d : TabDom) : simulateQ H (tabQuery d) = H d :=
+  simulateQ_spec_query H d
+
 /-- A bottom-digest cell is never in a chain slot: its input has 80 bytes, a chain input 64. -/
 theorem chainSlot_encodingInput (P : PublicParameter) (a : LeafIndex) (u : Message × Randomness) :
     chainSlot P (encodingInput P a u) = none := by
@@ -264,7 +269,7 @@ theorem simulateQ_searchFrom_of_rest {n : Type → Type} [Monad n] [LawfulMonad 
     unfold searchFrom
     split
     · simp only [simulateQ_bind, readCell]
-      erw [simulateQ_spec_query, hH, pure_bind]
+      rw [simulateQ_tabQuery, hH, pure_bind]
       simp only [Id.run_bind]
       generalize g (Sum.inr (RestCell.off (OffPos.trial b ⟨t, by assumption⟩))) = u
       have hr : Id.run u = u := rfl
@@ -277,7 +282,7 @@ theorem simulateQ_topSigned_of_rest {n : Type → Type} [Monad n] [LawfulMonad n
     simulateQ H (topSigned tabQuery b) = pure (Id.run (topSigned (M := Id) g b)) := by
   simp only [topSigned, topSearch, readTopBase, simulateQ_bind,
     simulateQ_searchFrom_of_rest g H hH, pure_bind]
-  erw [simulateQ_spec_query, hH]
+  rw [simulateQ_tabQuery, hH]
   simp only [pure_bind, simulateQ_pure]
   rfl
 
@@ -505,7 +510,7 @@ theorem simulateQ_restRead_candidate (gR : RestTable) (x : HashInput) :
         ∃ hv, chainSlot (gR .parameter) x = some hv ∧ pos = .chain hv.1.1 hv.1.2 := by
   unfold candidate readParameter
   simp only [simulateQ_bind]
-  erw [simulateQ_spec_query]
+  rw [simulateQ_tabQuery]
   rw [show restRead gR (.inr .parameter) = pure (gR .parameter) from rfl, pure_bind]
   rcases parse (gR RestCell.parameter) x with _ | ⟨d, payload⟩
   · exact ⟨none, simulateQ_pure _ _, fun _ h => by cases h⟩
@@ -514,7 +519,7 @@ theorem simulateQ_restRead_candidate (gR : RestTable) (x : HashInput) :
   · dsimp only
     split
     · simp only [readTopBase, simulateQ_bind]
-      erw [simulateQ_spec_query]
+      rw [simulateQ_tabQuery]
       rw [show restRead gR (.inr (.topBase b)) = pure (gR (.topBase b)) from rfl, pure_bind,
         simulateQ_pure]
       refine ⟨_, rfl, fun pos h => Or.inl ?_⟩

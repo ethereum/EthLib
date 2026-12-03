@@ -586,7 +586,9 @@ theorem romImpl_inr_run (x : HashInput) (c : QueryCache HashSpec) :
     (XmssSecurity.romImpl (.inr x)).run c = match c x with
       | some u => pure (u, c)
       | none => ($ᵗ HashOutput) >>= fun u => pure (u, c.cacheQuery x u) := by
-  erw [randomOracle.run_eq]
+  -- A hash query of the game is a query of the random oracle on the hash.
+  show (randomOracle (spec := HashSpec) x).run c = _
+  rw [randomOracle.run_eq]
   rcases c x with _ | u <;> simp
 
 /-- A hash step of `G0`: the cached answer, or a fresh one written to the cache. -/

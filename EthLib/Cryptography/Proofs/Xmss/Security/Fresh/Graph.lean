@@ -396,6 +396,9 @@ structure Coins where
   topSecret : TopIndex → ChainIndex → Digest
   topBase : TopIndex → Randomness
 
+/-- Read in a table, the public parameter is the table's parameter cell. -/
+theorem readParameter_table (g : Table) : readParameter (M := Id) g = g (.inr .parameter) := rfl
+
 /-- The coins of a table. -/
 def Table.coins (g : Table) : Coins where
   parameter := readParameter (M := Id) g

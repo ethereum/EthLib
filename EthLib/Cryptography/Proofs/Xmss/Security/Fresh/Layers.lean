@@ -111,7 +111,7 @@ theorem oRun_of_covered {α : Type} {cache : QueryCache HashSpec} {oa : OracleCo
     have := ih u (fun q hq => h q (List.mem_cons_of_mem _ hq))
     simp only [oRun, replay, simulateQ_bind, simulateQ_query] at this ⊢
     simp only [OracleQuery.cont_query, OracleQuery.input_query, id_map]
-    erw [hu]
+    rw [hu]
     rw [evalWithAnswerFn_bind, evalWithAnswerFn_liftM_query, hans]
     exact this
 
@@ -323,11 +323,11 @@ theorem keygenCache_honest_chain (g : Table) (c : ChainId) (μ : ChainStep) :
   rw [honestInput_chain]
   unfold keygenAnswer candidate
   simp only [Id.run_bind, readParameter]
-  erw [parse_tweakable]
+  rw [show Id.run (g (.inr .parameter)) = g (.inr .parameter) from rfl, parse_tweakable]
   have key := chainSlot_tweakable (g (.inr .parameter)) (c, μ) (g (.inl (c, μ)))
   rcases c with ⟨e, i⟩ | ⟨b, i⟩ <;>
   · simp only [ChainId.domain, Id.run_pure] at key ⊢
-    erw [key]
+    rw [key]
     simp only [Option.map_some, Id.run_bind, Id.run_pure, isKeygen]
     simp only [honestInput_chain, ChainId.domain, and_true, ↓reduceIte]
     rfl
@@ -520,7 +520,7 @@ theorem chain_honest (c : ChainId) {W : Nat → Nat → Digest → OracleComp Ha
     have hvv : v = g (.inl (c, ⟨d.val, hd3⟩)) := by
       rw [show v = C d.val from hv]; simp [C, hd, chainValue, readHid, hd3, Id.run]
     rw [hvv] at hsome
-    erw [← honestInput_chain] at hsome
+    rw [readParameter_table, ← honestInput_chain] at hsome
     have := visible_honest_chain A g hz hbad c ⟨d.val, hd3⟩ hsome
     simp only [RunState.hidden, decide_eq_false_iff_not, not_lt] at this
     exact this
