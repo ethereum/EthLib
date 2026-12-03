@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Except
 public import EthLib.Consensus.ForkChoice.Handlers
+public import EthLib.Consensus.Proofs.DataAvailability.Sampling
 public import EthLib.Consensus.Proofs.ForkChoice.Head
 public import EthLib.Consensus.Proofs.Time
 import EthLib.Consensus.Proofs.Transition.StateTransition
@@ -1023,6 +1024,121 @@ theorem columnsAvailable_ok_iff {sources : BlockSources preset fork} {root : Roo
     rw [allM_ok_true]
     exact ⟨fun all sidecar mem => (each sidecar).mp (all sidecar (Array.mem_toList_iff.mpr mem)),
       fun valid sidecar mem => (each sidecar).mpr (valid sidecar (Array.mem_toList_iff.mp mem))⟩
+
+/-- The sampled columns are available exactly when the source returns all of them, each valid.
+
+A block with no blob needs no sampled column.
+
+Each returned column must belong to the block, have a valid shape, and match the commitments. -/
+theorem sampledColumnsAvailable_ok_iff {sources : BlockSources preset fork} {root : Root}
+    {commitments : BlobKZGCommitments preset fork} {sampled : List DataAvailability.ColumnIndex} :
+    sampledColumnsAvailable config sources root commitments sampled = .ok true ↔
+      ∃ sidecars, sources.columns root = some sidecars ∧
+        (commitments.data.size = 0 ∨
+          ∀ column ∈ sampled, ∃ sidecar ∈ sidecars, sidecar.index = column) ∧
+        ∀ sidecar ∈ sidecars,
+          isDataColumnSidecarOfBlock preset sidecar root = true ∧
+          verifyDataColumnSidecar preset config sidecar (fun _ => commitments) = true ∧
+            verifyDataColumnSidecarKzgProofs sources.setup sidecar (fun _ => commitments) =
+              .ok true := by
+  unfold sampledColumnsAvailable
+  cases found : sources.columns root with
+  | none => simp [throw, throwThe, MonadExceptOf.throw]
+  | some sidecars =>
+    simp only [Option.some.injEq, exists_eq_left']
+    have covered : (commitments.data.isEmpty ||
+          sampled.all fun column => sidecars.any (·.index == column)) = true ↔
+        (commitments.data.size = 0 ∨
+          ∀ column ∈ sampled, ∃ sidecar ∈ sidecars, sidecar.index = column) := by
+      simp only [Bool.or_eq_true, Array.isEmpty_iff_size_eq_zero, List.all_eq_true,
+        Array.any_eq_true', beq_iff_eq]
+    split
+    · rename_i all
+      refine columnsAvailable_ok_iff.trans ?_
+      rw [found]
+      simp only [Option.some.injEq, exists_eq_left']
+      exact ⟨fun valid => ⟨covered.mp all, valid⟩, fun ⟨_, valid⟩ => valid⟩
+    · rename_i missing
+      constructor
+      · intro passed
+        cases passed
+      · rintro ⟨all, _⟩
+        exact absurd (covered.mpr all) missing
+
+/-- A block with no blob needs no sampled column: the check is the one without the list. -/
+theorem sampledColumnsAvailable_of_no_blobs {sources : BlockSources preset fork} {root : Root}
+    {commitments : BlobKZGCommitments preset fork} {sampled : List DataAvailability.ColumnIndex}
+    (noBlobs : commitments.data.size = 0) :
+    sampledColumnsAvailable config sources root commitments sampled =
+      columnsAvailable config sources root fun _ => commitments := by
+  have empty : commitments.data.isEmpty = true := Array.isEmpty_iff_size_eq_zero.mpr noBlobs
+  unfold sampledColumnsAvailable columnsAvailable
+  cases sources.columns root <;> simp [empty]
+
+/-- For a block with blobs, a sampled column that the source does not return fails the check. -/
+theorem sampledColumnsAvailable_of_missing {sources : BlockSources preset fork} {root : Root}
+    {commitments : BlobKZGCommitments preset fork} {sampled : List DataAvailability.ColumnIndex}
+    {sidecars : Array (DataColumnSidecar preset fork)} {column : DataAvailability.ColumnIndex}
+    (blobs : commitments.data.size ≠ 0) (found : sources.columns root = some sidecars)
+    (sampledColumn : column ∈ sampled) (missing : ∀ sidecar ∈ sidecars, sidecar.index ≠ column) :
+    sampledColumnsAvailable config sources root commitments sampled =
+      .ok false := by
+  unfold sampledColumnsAvailable
+  rw [found]
+  have notEmpty : commitments.data.isEmpty = false := by
+    rw [Bool.eq_false_iff]
+    exact fun empty => blobs (Array.isEmpty_iff_size_eq_zero.mp empty)
+  have notAll : (sampled.all fun column => sidecars.any (·.index == column)) = false := by
+    rw [Bool.eq_false_iff]
+    intro all
+    rw [List.all_eq_true] at all
+    obtain ⟨sidecar, mem, same⟩ := Array.any_eq_true'.mp (all column sampledColumn)
+    exact missing sidecar mem (beq_iff_eq.mp same)
+  simp [notEmpty, notAll, pure, Except.pure]
+
+/-- A node whose sampling of a block with blobs passes gets every column that it custodies.
+
+Each of those columns is valid.
+
+The searches of the custody groups and of the sampled groups may run with different fuel. -/
+theorem custodyColumns_available_of_sampled {sources : BlockSources preset fork} {root : Root}
+    {commitments : BlobKZGCommitments preset fork}
+    {nodeId : DataAvailability.NodeID} {custodyGroupCount : UInt64} {fuel fuel' : Nat}
+    {custody sampled : List DataAvailability.ColumnIndex}
+    (custodied : DataAvailability.getCustodyColumns config preset nodeId custodyGroupCount fuel =
+      .ok custody)
+    (sampling : DataAvailability.getSamplingColumns config preset nodeId custodyGroupCount fuel' =
+      .ok sampled)
+    (blobs : commitments.data.size ≠ 0)
+    (available :
+      sampledColumnsAvailable config sources root commitments sampled = .ok true) :
+    ∃ sidecars, sources.columns root = some sidecars ∧ ∀ column ∈ custody,
+      ∃ sidecar ∈ sidecars, sidecar.index = column ∧
+        isDataColumnSidecarOfBlock preset sidecar root = true ∧
+        verifyDataColumnSidecar preset config sidecar (fun _ => commitments) = true ∧
+          verifyDataColumnSidecarKzgProofs sources.setup sidecar (fun _ => commitments) =
+            .ok true := by
+  obtain ⟨sidecars, found, covered, valid⟩ := sampledColumnsAvailable_ok_iff.mp available
+  refine ⟨sidecars, found, fun column member => ?_⟩
+  obtain ⟨sidecar, mem, same⟩ := (covered.resolve_left blobs) column
+    (DataAvailability.custodyColumns_subset_samplingColumns custodied sampling column member)
+  exact ⟨sidecar, mem, same, valid sidecar mem⟩
+
+/-- At Fulu, the sampled check of a block reads the commitments of its body. -/
+theorem isSampledDataAvailable_eq {sources : BlockSources preset fork}
+    {block : BeaconBlock preset fork} {root : Root} {sampled : List DataAvailability.ColumnIndex}
+    {range : .fusaka ≤ fork ∧ fork < .glamsterdam} :
+    isSampledDataAvailable config sources block root sampled range =
+      sampledColumnsAvailable config sources root
+        (block.body.blobKzgCommitments ⟨Nat.le_trans (by decide) range.1, range.2⟩) sampled :=
+  rfl
+
+/-- From Gloas, the sampled check of a payload reads the commitments of the bid. -/
+theorem isSampledPayloadDataAvailable_eq {sources : BlockSources preset fork} {root : Root}
+    {bid : ExecutionPayloadBid preset fork} {sampled : List DataAvailability.ColumnIndex} :
+    isSampledPayloadDataAvailable config sources root bid sampled =
+      sampledColumnsAvailable config sources root bid.blobKzgCommitments sampled :=
+  rfl
 
 /-- At Fulu, the check passes exactly when the source returns columns, each of them valid.
 

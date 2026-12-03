@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `getSamplingColumns` (`Consensus/DataAvailability/Sampling.lean`) gives the columns that a node samples at least, at each slot from Fulu: those of `max(SAMPLES_PER_SLOT, custody_group_count)` custody groups, from the same search as its custody groups.
+  `getCustodyColumns` (`Consensus/DataAvailability/CustodyColumns.lean`) gives the columns of the custody groups of a node, and `getCustodyColumnBits` now reads that list, with the same result.
+  `sampledColumnsAvailable` (`Consensus/ForkChoice/Handlers.lean`) checks the columns of a block with blobs against the list of the sampled columns, which the check of the fork choice takes on trust.
+  `isSampledDataAvailable` and `isSampledPayloadDataAvailable` run it with the commitments of the body at Fulu and of the bid from Gloas.
+  `custodyColumns_subset_samplingColumns` (`Consensus/Proofs/DataAvailability/Sampling.lean`) shows that the custody columns are sampled, when the searches for groups succeed.
+  `getSamplingColumns_length` and `getSamplingColumns_nodup` show that a node samples that many groups' worth of distinct columns; on mainnet a node with 4 custody groups then samples 8 columns.
+  `getCustodyGroups_mono` (`Consensus/Proofs/DataAvailability/Custody.lean`) now lets the two searches run with different fuel.
+  `sampledColumnsAvailable_ok_iff`, `sampledColumnsAvailable_of_no_blobs`, `sampledColumnsAvailable_of_missing` and `custodyColumns_available_of_sampled` (`Consensus/Proofs/ForkChoice/Handlers.lean`) characterize the check.
+
 - In Lean, `Bip39.seed` (`Cryptography/Bip39.lean`) states the seed of [BIP-39, From mnemonic to seed](https://github.com/bitcoin/bips/blob/0d1b892ddb21c22def4af4541bfed7a2a3480e4a/bip-0039.mediawiki#from-mnemonic-to-seed), which ERC-2333 recommends as the input of its master key derivation.
   It is PBKDF2-HMAC-SHA512 of the sentence and of `mnemonic` followed by the passphrase, both in UTF-8 NFKD, with 2048 iterations and 64 bytes.
   `seed_size`, `seed_ok_iff` and `seed_eq_of_nfkd_eq` (`Cryptography/Proofs/Bip39.lean`) give its length, when it exists, and that it reads its inputs only through their NFKD forms.

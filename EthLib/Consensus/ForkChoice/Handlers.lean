@@ -113,6 +113,8 @@ The source must return every column that the node samples.
 
 The check takes that on trust: it reads no list of sampled columns, so it cannot find a missing one.
 
+A second check reads that list, and runs this one when no sampled column is missing.
+
 From Gloas the commitments are those of the bid of the block, and before they are in each column.
 -/
 def columnsAvailable (config : Config) (sources : BlockSources preset fork) (root : Root)
@@ -127,6 +129,42 @@ def columnsAvailable (config : Config) (sources : BlockSources preset fork) (roo
       (verifyDataColumnSidecarKzgProofs sources.setup sidecar bidCommitments).mapError .kzg
     else pure false
 
+/-- From Fulu: whether the source returns every column of a block that the node samples.
+
+The node passes the columns that it samples and the commitments of the blobs of the block.
+
+A block with no blob has no column to sample, but the source must still answer for it. -/
+def sampledColumnsAvailable (config : Config) (sources : BlockSources preset fork) (root : Root)
+    (commitments : BlobKZGCommitments preset fork) (sampled : List DataAvailability.ColumnIndex) :
+    Except ForkChoiceError Bool := do
+  -- The source returns columns for the block.
+  let some sidecars := sources.columns root | throw (.columnsUnavailable root)
+  -- Unless the block has no blob, each sampled column is among the columns of the source.
+  if commitments.data.isEmpty || sampled.all fun column => sidecars.any (·.index == column) then
+    -- Each column that the source returns is valid, against the commitments from Gloas.
+    columnsAvailable config sources root fun _ => commitments
+  else pure false
+
+/-- At Fulu: whether a node gets every column of a block that it samples, each valid.
+
+The root is that of the block, whose body gives the commitments. -/
+def isSampledDataAvailable (config : Config) (sources : BlockSources preset fork)
+    (block : BeaconBlock preset fork) (root : Root) (sampled : List DataAvailability.ColumnIndex)
+    (range : .fusaka ≤ fork ∧ fork < .glamsterdam) : Except ForkChoiceError Bool :=
+  -- The commitments of the body, which each column also carries before Gloas.
+  sampledColumnsAvailable config sources root
+    (block.body.blobKzgCommitments ⟨Nat.le_trans (by decide) range.1, range.2⟩) sampled
+
+/-- From Gloas: whether a node gets every column of the payload of a block that it samples.
+
+The root is that of the block, and the bid is the bid of that block, which gives the commitments.
+-/
+def isSampledPayloadDataAvailable (config : Config) (sources : BlockSources preset fork)
+    (root : Root) (bid : ExecutionPayloadBid preset fork)
+    (sampled : List DataAvailability.ColumnIndex) : Except ForkChoiceError Bool :=
+  -- The commitments of the bid, against which each column is checked.
+  sampledColumnsAvailable config sources root bid.blobKzgCommitments sampled
+
 /-- From Deneb: whether the data of a block is available, as the node must check.
 
 At Deneb and Electra the node must hold the blobs of the block and a proof for each.
@@ -134,6 +172,8 @@ At Deneb and Electra the node must hold the blobs of the block and a proof for e
 Each proof must show that its blob matches the commitment at its position, as [EIP-4844] asks.
 
 From Fulu the node must get every column that it samples, as [EIP-7594] asks.
+
+This check takes the sampled columns on trust; the sampled checks read them.
 
 At Fulu a column must carry the header of the block, and a branch from its commitments to the body.
 

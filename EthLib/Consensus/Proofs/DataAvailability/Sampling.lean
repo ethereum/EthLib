@@ -1,0 +1,136 @@
+module
+
+public import EthLib.Consensus.DataAvailability.Sampling
+public import EthLib.Consensus.Proofs.DataAvailability.Custody
+
+/-!
+# Proofs: the columns that a node samples
+
+A node samples at least `SAMPLES_PER_SLOT` groups, and at least as many as it custodies.
+
+Every custody column of a node is among the columns that it samples.
+
+That holds whatever the fuel of each search for groups.
+
+A node samples the sampling size's worth of columns, all distinct.
+
+On mainnet a node with the minimum custody of 4 groups samples 8 groups, so 8 columns.
+
+A node that custodies every group samples every column, whatever its ID and its fuel.
+-/
+
+@[expose] public section
+
+namespace EthLib.Consensus.DataAvailability
+
+variable {config : Config}
+
+/-- A node samples at least `SAMPLES_PER_SLOT` groups. -/
+theorem samplesPerSlot_le_samplingSize (custodyGroupCount : UInt64) :
+    config.SAMPLES_PER_SLOT ≤ samplingSize config custodyGroupCount :=
+  Std.left_le_max
+
+/-- A node samples at least the groups that it custodies. -/
+theorem le_samplingSize (custodyGroupCount : UInt64) :
+    custodyGroupCount ≤ samplingSize config custodyGroupCount :=
+  Std.right_le_max
+
+/-- Every custody column of a node is among the columns that it samples.
+
+The two searches for groups may run with different fuel. -/
+theorem custodyColumns_subset_samplingColumns {preset : Preset} {nodeId : NodeID}
+    {custodyGroupCount : UInt64} {fuel fuel' : Nat} {custody sampled : List ColumnIndex}
+    (custodied : getCustodyColumns config preset nodeId custodyGroupCount fuel = .ok custody)
+    (sampling : getSamplingColumns config preset nodeId custodyGroupCount fuel' = .ok sampled) :
+    ∀ column ∈ custody, column ∈ sampled := by
+  intro column member
+  obtain ⟨groups, chosen⟩ := getCustodyColumns_groups custodied
+  obtain ⟨groups', chosen'⟩ := getCustodyColumns_groups sampling
+  obtain ⟨group, mem, groupColumns, found, inGroup⟩ :=
+    (mem_getCustodyColumns custodied chosen column).mp member
+  -- The search for more groups keeps every group that the search for fewer found.
+  have kept := getCustodyGroups_mono (le_samplingSize custodyGroupCount) chosen chosen' group mem
+  exact (mem_getCustodyColumns sampling chosen' column).mpr
+    ⟨group, kept, groupColumns, found, inGroup⟩
+
+/-- A column is sampled exactly when a sampled group has it. -/
+theorem mem_getSamplingColumns {preset : Preset} {nodeId : NodeID} {custodyGroupCount : UInt64}
+    {fuel : Nat} {sampled : List ColumnIndex} {groups : List CustodyIndex}
+    (sampling : getSamplingColumns config preset nodeId custodyGroupCount fuel = .ok sampled)
+    (chosen : getCustodyGroups config nodeId (samplingSize config custodyGroupCount) fuel =
+      .ok groups) (column : ColumnIndex) :
+    column ∈ sampled ↔ ∃ group ∈ groups, ∃ groupColumns,
+      computeColumnsForCustodyGroup config preset group = .ok groupColumns ∧
+        column ∈ groupColumns :=
+  mem_getCustodyColumns sampling chosen column
+
+/-- A node samples `max(SAMPLES_PER_SLOT, custodyGroupCount)` groups' worth of columns.
+
+Each group has `floor(NUMBER_OF_COLUMNS / N)` columns, where `N` is the number of groups. -/
+theorem getSamplingColumns_length {preset : Preset} {nodeId : NodeID}
+    {custodyGroupCount : UInt64} {fuel : Nat} {sampled : List ColumnIndex}
+    (sampling : getSamplingColumns config preset nodeId custodyGroupCount fuel = .ok sampled) :
+    sampled.length = (max config.SAMPLES_PER_SLOT custodyGroupCount).toNat *
+      (preset.NUMBER_OF_COLUMNS / config.NUMBER_OF_CUSTODY_GROUPS).toNat :=
+  getCustodyColumns_length sampling
+
+/-- The sampled columns of a node are distinct. -/
+theorem getSamplingColumns_nodup {preset : Preset} {nodeId : NodeID}
+    {custodyGroupCount : UInt64} {fuel : Nat} {sampled : List ColumnIndex}
+    (sampling : getSamplingColumns config preset nodeId custodyGroupCount fuel = .ok sampled) :
+    sampled.Nodup :=
+  getCustodyColumns_nodup sampling
+
+/-- On mainnet, a node with the minimum custody of 4 groups samples 8 groups. -/
+theorem samplingSize_mainnet_custodyRequirement :
+    samplingSize Config.mainnet Config.mainnet.CUSTODY_REQUIREMENT = 8 := by
+  decide
+
+/-- On mainnet, a node with the minimum custody of 4 groups samples 8 columns. -/
+theorem getSamplingColumns_mainnet_length {nodeId : NodeID} {fuel : Nat}
+    {sampled : List ColumnIndex}
+    (sampling : getSamplingColumns Config.mainnet Preset.mainnet nodeId
+      Config.mainnet.CUSTODY_REQUIREMENT fuel = .ok sampled) :
+    sampled.length = 8 :=
+  (getSamplingColumns_length sampling).trans (by decide)
+
+/-- On mainnet, a node that custodies all 128 groups samples every column.
+
+It needs no hash for that, so the sampling succeeds whatever its ID and its fuel. -/
+theorem getSamplingColumns_mainnet_all (nodeId : NodeID) (fuel : Nat) :
+    ∃ sampled, getSamplingColumns Config.mainnet Preset.mainnet nodeId 128 fuel = .ok sampled ∧
+      ∀ column : ColumnIndex, column ∈ sampled ↔ column.toNat < 128 := by
+  -- The sampling size is 128, every group, which the search gives with no hash.
+  have every : samplingSize Config.mainnet 128 = Config.mainnet.NUMBER_OF_CUSTODY_GROUPS := by
+    decide
+  have chosen := getCustodyGroups_all (config := Config.mainnet) nodeId fuel
+  rw [← every] at chosen
+  obtain ⟨sampled, sampling⟩ := getCustodyColumns_exists_ok (preset := Preset.mainnet) chosen
+  refine ⟨sampled, sampling, fun column => ?_⟩
+  -- Each of the 128 groups has one column, the column of its own index.
+  have groups : Config.mainnet.NUMBER_OF_CUSTODY_GROUPS.toNat = 128 := by decide
+  have width :
+      (Preset.mainnet.NUMBER_OF_COLUMNS / Config.mainnet.NUMBER_OF_CUSTODY_GROUPS).toNat = 1 := by
+    decide
+  rw [mem_getSamplingColumns sampling chosen column]
+  constructor
+  · rintro ⟨group, _, groupColumns, found, member⟩
+    have := (mem_computeColumnsForCustodyGroup found column).mp member
+    rw [groups, width] at this
+    omega
+  · intro below
+    have inRange : column < Config.mainnet.NUMBER_OF_CUSTODY_GROUPS :=
+      UInt64.lt_iff_toNat_lt.mpr (by rw [groups]; exact below)
+    have found : computeColumnsForCustodyGroup Config.mainnet Preset.mainnet column =
+        .ok ((List.range
+          (Preset.mainnet.NUMBER_OF_COLUMNS / Config.mainnet.NUMBER_OF_CUSTODY_GROUPS).toNat).map
+            fun i => Config.mainnet.NUMBER_OF_CUSTODY_GROUPS * UInt64.ofNat i + column) := by
+      simp only [computeColumnsForCustodyGroup, inRange, ↓reduceIte]
+    refine ⟨column, ?_, _, found, ?_⟩
+    · rw [every]
+      exact List.mem_map.mpr ⟨column.toNat, List.mem_range.mpr (by rw [groups]; exact below),
+        UInt64.ofNat_toNat⟩
+    · rw [mem_computeColumnsForCustodyGroup found column, groups, width]
+      omega
+
+end EthLib.Consensus.DataAvailability
