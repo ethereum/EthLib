@@ -6,6 +6,8 @@ extern lean_object* eth_pbkdf2_sha256(
   lean_object* password, lean_object* salt, uint64_t iterations, uint64_t length);
 extern lean_object* eth_pbkdf2_sha512(
   lean_object* password, lean_object* salt, uint64_t iterations, uint64_t length);
+extern lean_object* eth_bip39_entropy_to_mnemonic(lean_object* args);
+extern lean_object* eth_bip39_mnemonic_to_entropy(lean_object* args);
 extern lean_object* eth_bip39_seed(lean_object* args);
 extern lean_object* eth_salsa208(lean_object* block);
 extern lean_object* eth_scrypt_block_mix(lean_object* block, uint64_t r);
@@ -60,6 +62,24 @@ py_pbkdf2_sha512(
   if (parse_bytes(salt_obj, "salt", &salt)) { lean_dec(password); return NULL; }
   return except_into_pybytes(
     eth_pbkdf2_sha512(password, salt, iterations, length), PBKDF2_ERROR);
+}
+
+PyObject*
+py_bip39_entropy_to_mnemonic(
+  PyObject* self,
+  PyObject* args
+) {
+  /* The entropy, as Python bytes. */
+  return call_pyvalue_export(eth_bip39_entropy_to_mnemonic, args, 1, BIP39_ERROR);
+}
+
+PyObject*
+py_bip39_mnemonic_to_entropy(
+  PyObject* self,
+  PyObject* args
+) {
+  /* The sentence, a Python string. */
+  return call_pyvalue_export(eth_bip39_mnemonic_to_entropy, args, 1, BIP39_ERROR);
 }
 
 PyObject*

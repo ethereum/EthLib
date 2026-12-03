@@ -1,9 +1,42 @@
-"""The BIP-39 seed of a mnemonic sentence and a passphrase."""
+"""BIP-39 mnemonic sentences: from entropy, back to entropy, and to a seed."""
 
-from ethlib.cryptography._native import bip39_seed as native_bip39_seed
+from ethlib.cryptography._native import (
+    bip39_entropy_to_mnemonic as native_entropy_to_mnemonic,
+    bip39_mnemonic_to_entropy as native_mnemonic_to_entropy,
+    bip39_seed as native_bip39_seed,
+)
+from ethlib.errors import Bip39Error
 
-# The sentence, the passphrase and the seed are secret.
+# The entropy, the sentence, the passphrase and the seed are secret.
 # EthLib makes no constant-time claim.
+
+
+def entropy_to_mnemonic(entropy: bytes) -> str:
+    """
+    The English sentence of the entropy, BIP-39 "Generating the mnemonic".
+
+    The entropy has 16, 20, 24, 28 or 32 bytes; any other length raises `Bip39Error`.
+    """
+    # The extension reports a wrong type as a mnemonic error, so the type is checked here.
+    if not isinstance(entropy, bytes):
+        raise TypeError("entropy must be bytes")
+    return native_entropy_to_mnemonic(entropy)
+
+
+def mnemonic_to_entropy(mnemonic: str) -> bytes:
+    """
+    The entropy of an English sentence, after checking its words and its checksum.
+
+    The words are separated by single spaces, and compared with the English list exactly.
+
+    A wrong word count, an unknown word or a wrong checksum raises `Bip39Error`.
+
+    A non-`str` argument raises `TypeError`, and a lone surrogate raises `UnicodeEncodeError`.
+    """
+    # The extension reports a wrong type as a mnemonic error, so the type is checked here.
+    if not isinstance(mnemonic, str):
+        raise TypeError("mnemonic must be str")
+    return native_mnemonic_to_entropy(mnemonic)
 
 
 def mnemonic_to_seed(mnemonic: str, passphrase: str = "") -> bytes:
@@ -25,5 +58,8 @@ def mnemonic_to_seed(mnemonic: str, passphrase: str = "") -> bytes:
 
 
 __all__ = [
+    "Bip39Error",
+    "entropy_to_mnemonic",
+    "mnemonic_to_entropy",
     "mnemonic_to_seed",
 ]

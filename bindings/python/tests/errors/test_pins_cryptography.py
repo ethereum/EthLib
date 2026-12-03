@@ -6,6 +6,7 @@ import pytest
 
 from ethlib.cryptography import (
     aes,
+    bip39,
     bls,
     crc32,
     ethash,
@@ -25,6 +26,7 @@ from ethlib.cryptography.x25519 import x25519
 from ethlib.errors import (
     AesError,
     BindingError,
+    Bip39Error,
     BlsError,
     ChaCha20Poly1305Error,
     ConcatKdfError,
@@ -207,6 +209,14 @@ from raising import raises
             "EthLib.Cryptography.Hash.Pbkdf2.Pbkdf2Error.zeroIterations",
             lambda: kdf.pbkdf2(b"password", b"salt", 0, 32),
             id="pbkdf2",
+        ),
+        # BIP-39 takes 128 to 256 bits of entropy.
+        pytest.param(
+            Bip39Error,
+            1,
+            "EthLib.Cryptography.Bip39.MnemonicError.entropyLength 120",
+            lambda: bip39.entropy_to_mnemonic(bytes(15)),
+            id="bip39",
         ),
         # HKDF-SHA-256 gives at most 255 * 32 = 8160 bytes.
         pytest.param(

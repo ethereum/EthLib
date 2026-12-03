@@ -30,4 +30,9 @@ theorem toList_eq_data_toList (bytes : ByteArray) : bytes.toList = bytes.data.to
   unfold ByteArray.toList
   simpa using loop 0 [] (Nat.zero_le _)
 
+/-- A byte array has as many bytes in its list as in its array. -/
+theorem length_toList_eq_size (bytes : ByteArray) : bytes.toList.length = bytes.size := by
+  rw [toList_eq_data_toList]
+  exact Array.length_toList
+
 end EthLib.Base
