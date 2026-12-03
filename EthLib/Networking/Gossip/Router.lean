@@ -788,6 +788,24 @@ def gossipOf (p : GossipsubParameters) (c : ClientChoices) (sel : Select)
     (sel (gossipCount p c candidates.length) candidates).map fun q =>
       (q, { ihave := [{ topicId := topic, messageIds := ids.map MessageId.toBytes }] })
 
+/-- The router after a peer disconnects, and the events of its departures from the meshes.
+
+It keeps the backoffs of the peer, the counts of its gossip and its explicit peering. -/
+def disconnect (q : PeerId) (s : RouterState) : RouterState × Out :=
+  -- Peering State: the router tracks the known peers, its mesh and its fanout.
+  --
+  -- The source does not say what a disconnection does; EthLib forgets the peer in all three.
+  --
+  -- It also drops its outbound connection and the IDs it does not want.
+  ({ s with
+      mesh := s.mesh.map fun (t, peers) => (t, peers.filter (· != q))
+      fanout := s.fanout.map fun (t, peers) => (t, peers.filter (· != q))
+      peerTopics := s.peerTopics.filter (·.1 != q)
+      outbound := s.outbound.filter (· != q)
+      dontSend := s.dontSend.filter (·.1 != q) },
+    -- The score reads its departure from each mesh that holds it.
+    { events := (s.mesh.filter fun e => q ∈ e.2).map fun e => (q, .prune e.1) })
+
 /-- The router after one heartbeat, and the control messages it sends. -/
 def heartbeat (p : GossipsubParameters) (c : ClientChoices) (sel : Select) (rank : Rank)
     (standing : PeerId → Standing) (now : Nat) (s : RouterState) : RouterState × Out :=

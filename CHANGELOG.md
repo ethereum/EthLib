@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `ScoreState` (`Networking/Gossip/Scoring.lean`) keeps the counters of the gossipsub v1.1 score of each peer, and `ScoreState.apply` turns each event that the router names into the counter that the source names.
+  `ScoredRouter` runs the router with the standing and order of each peer from its score, and applies the events of each step.
+  It tracks the IWANT promises and breaks those past their deadline at a heartbeat.
+  It keeps the counters of a disconnected peer for `RetainScore`, and decays them at each call of `decay`.
+  `disconnect` (`Networking/Gossip/Router.lean`) removes a peer from every mesh and names its departures.
+  The theorems in `Networking/Proofs/Gossip/Scoring.lean` show that each event moves only the counter that the source names, for its peer alone.
+  They show that a GRAFT within the backoff and a broken promise raise the behaviour penalty, and that a peer that reconnects within `RetainScore` gets its counters back.
+  `standing_antitone` (`Networking/Proofs/Gossip/Score.lean`) shows that the standing of a lower score raises every flag of a higher one.
+
 - In Lean, `serveBlocksByRange` (`Consensus/ReqResp/Serving.lean`) gives the answer of a node to a request for blocks by range: ResourceUnavailable when the range starts below its earliest available slot, and otherwise the blocks of the range within the limits.
   `requiredEarliestSlot` gives the first slot whose block a node must serve, and `advertisedEarliestSlot` the earliest available slot of a Fulu status.
   `backfillBlocks` and `backfillFromAnchor` check backfilled blocks: each has the root that the block above it names, a lower slot, and the signature of its proposer at the fork version of its epoch, except the genesis block.
@@ -1884,6 +1893,8 @@ Not yet released.
   A step that writes the historical roots and can fail breaks 3, against 46 before, once the run and the write-set describe it.
 
 ### Changes that break callers
+
+- `TopicScoreParams` (`Networking/Gossip/Score.lean`) has the new field `meshMessageDeliveriesWindow`, the window of near-first deliveries in milliseconds.
 
 - Each step of the gossipsub router (`Networking/Gossip/Router.lean`) now names the events of the peer score that it saw.
   They are in the new field `events` of `Out`, each with its peer, and of the new type `ScoreEvent`.

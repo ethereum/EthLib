@@ -3951,7 +3951,7 @@ The sources leave these points open, and the router takes one reading of each.
   v1.2 leaves the pruning of old IDs to the implementation.
   Here an ID counts while its latest IDONTWANT is younger than the lifetime of the seen cache, and a heartbeat drops the others.
   The peer sent its IDONTWANT when it first saw the message, so with the same lifetime its own seen cache drops the ID by then too.
-  A peer keeps its entry, possibly empty, since disconnections are not modelled.
+  A peer keeps its entry, possibly empty, until it disconnects (`disconnect`).
   The router reads IDONTWANTs whatever the gossip threshold, since v1.1 counts only IHAVE and IWANT as gossip.
   It never sends one, which v1.2 leaves optional.
 - A message goes to the mesh, then to the explicit peers.
@@ -4122,12 +4122,63 @@ The sources leave these points open, and EthLib takes one reading of each.
 - `ScoreThresholds.Valid` takes the constraints of the table: the gossip threshold below zero, the publish threshold at most the gossip one, the graylist threshold below the publish one, and the PX and opportunistic grafting thresholds at least zero.
   The text asks the opportunistic grafting threshold to be positive, a recommendation; the table, at least zero, is the constraint.
 
-This is a first part of peer scoring, and it leaves several rules for later.
+Six open pull requests to the source state these readings: [libp2p/specs#759](https://github.com/libp2p/specs/pull/759) for `AcceptPXThreshold`, [#760](https://github.com/libp2p/specs/pull/760) for `P₃b`, [#761](https://github.com/libp2p/specs/pull/761) for `P₆`, [#762](https://github.com/libp2p/specs/pull/762) for the counter of `P₃`, [#764](https://github.com/libp2p/specs/pull/764) for the decay of `P₇` and [#765](https://github.com/libp2p/specs/pull/765) for the quantum of `P₁`.
+[#766](https://github.com/libp2p/specs/pull/766) names the window of near-first deliveries `MeshMessageDeliveriesWindow`, as the pseudo-code does, and so does `meshMessageDeliveriesWindow`.
+EthLib follows the reading that each of them states.
+[#768](https://github.com/libp2p/specs/pull/768) proposes a threshold for `P₇`; EthLib keeps the current text, which a threshold of zero gives.
 
-- The router takes the standing as an input.
-  It names the events of the counters in `Out.events`, but no rule counts them yet.
-- The near-first delivery window, which the router leaves to the score, the retention of a score after a disconnection (`RetainScore`), the decay interval and opportunistic grafting are not modelled.
-- The function of each counter event is given (`TopicCounters.graft`, `TopicScoreParams.prune`, `TopicScoreParams.firstDelivery`, `TopicScoreParams.meshDelivery`, `TopicCounters.invalidDelivery`, `PeerCounters.penalize`), so a later part can wire them into the router.
+### The score that the gossipsub router keeps
+
+`ScoreState` (`Networking/Gossip/Scoring.lean`) holds the counters of each peer, and `ScoreState.apply` turns each event that the router names into the counter that ["Topic Parameter Calculation and Decay"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#topic-parameter-calculation-and-decay) names.
+`ScoredRouter` pairs the router with this score: each of its steps reads the standing of every peer from the score, runs the router, and applies the events of the step.
+Its heartbeat also orders the peers by score, and breaks the IWANT promises past their deadline.
+`ScoringChoices` holds the values that the application sets: the score parameters, the thresholds, `RetainScore`, and the time that a peer has to keep an IWANT promise.
+The theorems in `Networking/Proofs/Gossip/Scoring.lean` state these properties.
+
+- Each event changes the counters of its own peer only (`apply_entry_ne`), and only the counter that the source names.
+  A GRAFT records its time for `P₁` (`apply_graft`), and a prune adds `P₃` at its time to `P₃b` and leaves the mesh (`apply_prune`).
+  A first delivery of a valid message counts for `P₂`, and for `P₃` from a mesh peer (`apply_first_accept`).
+  A first delivery that fails validation adds one to `P₄` (`apply_first_reject`), and an ignored one counts nothing (`apply_first_ignore`).
+  A near-first delivery of a mesh peer counts for `P₃` (`apply_duplicate_near`), and another repeated delivery counts nothing (`apply_duplicate_other`).
+  A GRAFT within the backoff adds one to `P₇` (`apply_graftInBackoff`).
+- No event lowers a behaviour penalty (`apply_behaviourPenalty_le`), so a GRAFT within the backoff raises the penalty of its sender by at least one.
+  This holds for the events of an RPC (`afterStep_receiveRpc_graft_penalty`), and for the scored router with a sender at or above the graylist threshold (`scored_receiveRpc_graft_penalty`).
+- A step adds a promise for each IWANT that it sends, on an ID that the IWANT asks for, with a lawful choice (`promise_mem`).
+- Breaking the promises adds exactly one to the behaviour penalty of a peer for each of its promises past its deadline (`breakPromises_count`, `breakPromises_penalty`), and a first delivery of the ID fulfils it (`apply_first_promises`).
+  The scored heartbeat breaks them after its events (`scored_heartbeat_eq`).
+- `P₆` counts the connected peers of the table on the IP address of the peer (`counters_ipColocated`).
+- A peer that reconnects within `RetainScore` of its disconnection gets its counters back (`connect_disconnect`, `connect_retained`), and one after it starts from the default counters (`connect_expired`).
+- A decay keeps the counters of each peer still remembered, each decayed (`decay_entry`).
+  It forgets a peer disconnected for `RetainScore` or longer, and its promises (`decay_expired`).
+- The standing of a lower score raises every flag that a higher score raises (`standing_antitone`, `Networking/Proofs/Gossip/Score.lean`).
+- The scored router reads, for each peer, the standing of its score, for an RPC, a join, a publish and a heartbeat (`scored_receiveRpc_eq`, `scored_join_publish_eq`, `scored_heartbeat_eq`).
+  So every theorem on these steps of the router holds for it; the heartbeat also takes the order of the peers by score.
+- A peer that disconnects is in no mesh after (`disconnect_mesh`, `Networking/Proofs/Gossip/Membership.lean`), and the router names its departure from each mesh that held it (`disconnect_prune_event`, `disconnect_events`).
+
+The sources leave these points open, and EthLib takes one reading of each.
+
+- A near-first delivery is a repeated delivery of a valid message on the same topic, from a mesh peer, at most `MeshMessageDeliveriesWindow` after the first delivery.
+  Validation here is part of the delivery, so "while a message has been first received and is being validated" adds nothing.
+  Each peer counts once per message, so a peer cannot repeat a message for credit.
+  A repeated delivery of a message that failed validation counts nothing, since the source counts a failure when a message "fails validation".
+- The first delivery of an ID fulfils its promises, whatever its validation, since the source asks only that the message be "received".
+  A message that the router drops before the seen cache fulfils none: one on a topic that this node left, or one in an RPC of a graylisted peer.
+  Nor does a message whose ID a publish of this node put in the seen cache, since the router reads it as a repeated delivery.
+  The router tracks one ID for each IWANT, chosen by a function that the caller passes, as the source chooses one at random.
+  It chooses among the IDs that the IWANT asks for, which leave out the advertised IDs already seen, since only those can break the promise.
+  A promise is broken once its deadline is past at a heartbeat; the source names no time to check.
+- Every departure from a mesh counts as a prune for `P₃b`: a PRUNE of the peer, a GRAFT within its backoff, a leave, a heartbeat and a disconnection.
+  A peer that disconnects leaves every mesh; the source does not say what a disconnection does to the peering state.
+- PRUNE Backoff says the router "may" penalize a GRAFT within the backoff; the score always does.
+  The score keeps the counters of every disconnected peer for `RetainScore`, whatever its score, as "well behaving peers don't lose their status because of a disconnection".
+  The decay drops the counters of a peer disconnected for `RetainScore` or longer, and connecting then starts from the default counters.
+- The application calls the decay at each `DecayInterval`, as it calls the heartbeat at each heartbeat interval.
+  The decay also applies to the counters of disconnected peers.
+- A peer whose IP address the caller does not give counts for no other peer in `P₆`.
+
+The score layer has no Python export: its parameters are rationals, which the bindings do not carry.
+Opportunistic grafting, peer exchange and the score of an IDONTWANT past its cap are not modelled.
+No step of the scored router sets `P₅`; the application sets it through `ScoreState.modify`.
 
 ### The streams of an mplex connection
 
