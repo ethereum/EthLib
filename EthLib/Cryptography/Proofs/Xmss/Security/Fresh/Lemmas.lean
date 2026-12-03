@@ -11,8 +11,8 @@ import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.EncodingLemma
 
 The lemmas of the blueprint's main line, stated against the games of this directory, other than
 those proved in their own modules: L5 (`G2_eq_G3`) in `Fresh/Deferral.lean`, reveal consistency,
-L6a and L6 in `Fresh/Classify.lean`, and L7 and L8 in `Fresh/Layers.lean` (the link lemma
-`verifierReplays_of_verified` there is open).
+L6a and L6 in `Fresh/Classify.lean`, and L7, L8 and its link lemma `verifierReplays_of_verified`
+in `Fresh/Layers.lean`.
 
 Proved here: L3 (a)'s `parse_honestInput`, the codeword count `codeword_card`, the rate facts
 `codewordRate_ne_zero` and `codewordRate_lt_one`, and `Slice.card_S_le_V`. The other lemmas stated

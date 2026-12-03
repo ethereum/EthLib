@@ -10,7 +10,8 @@ import Mathlib.Data.Nat.Bitwise
 
 The verifier's two layers, replayed on the visible cache of a `G2` run. A covered replay is the
 cache's run; along it the slot lemma (L6) descends from the root to the leaf, and from each chain
-end to the signed digit (the descent lemma V7, inlined).
+end to the signed digit (the descent lemma V7, inlined). The link lemma reads an accepted folded
+verification as two covered replays: every hash answer of a `G2` run stays in the visible cache.
 -/
 
 @[expose] public section
@@ -719,6 +720,292 @@ theorem top_layer_hit_or_honest (g : Table) :
     exact topSigned_valid hρ
   exact ⟨htop, fun i => (hch i).1, fun level => hpath level⟩
 
+/-! ## The link: an accepted verification replays on the visible cache -/
+
+section ClimbEq
+
+variable {m : Type → Type} [Monad m] [HasQuery HashSpec m]
+
+/-- One level of a climb: the node above `y` and its sibling, the side read off the leaf index. -/
+def climbStep (P : PublicParameter) (layer : EthLib.Cryptography.Xmss.Layer) (e : Nat)
+    (path : Fin treeHeight → Digest) (y : Digest) (level : Fin treeHeight) : m Digest :=
+  if e / 2 ^ level.val % 2 = 0 then
+    Concrete.nodeAt P layer ⟨level.val + 1, e / 2 ^ level.val / 2⟩ y (path level)
+  else Concrete.nodeAt P layer ⟨level.val + 1, e / 2 ^ level.val / 2⟩ (path level) y
+
+/-- EthLib's climb from level `k` along consecutive levels is a fold of `climbStep`. -/
+theorem merkle_climb_eq_foldlM (P : PublicParameter) (layer : EthLib.Cryptography.Xmss.Layer)
+    (e : Nat) (path : Fin treeHeight → Digest) :
+    ∀ (ls : List (Fin treeHeight)) (k : Nat) (y : Digest),
+      ls.map Fin.val = List.range' k ls.length →
+      EthLib.Cryptography.Merkle.climb (Concrete.nodeAt (m := m) P layer) ⟨k, e / 2 ^ k⟩ y
+          (ls.map path) =
+        ls.foldlM (climbStep P layer e path) y
+  | [], _, y, _ => rfl
+  | i :: rest, k, y, h => by
+    simp only [List.map_cons, List.length_cons, List.range'_succ, List.cons.injEq] at h
+    obtain ⟨hi, hrest⟩ := h
+    have hdiv : e / 2 ^ k / 2 = e / 2 ^ (k + 1) := by
+      rw [Nat.div_div_eq_div_mul, pow_succ]
+    simp only [List.map_cons, EthLib.Cryptography.Merkle.climb, List.foldlM_cons]
+    have ih := merkle_climb_eq_foldlM P layer e path rest (k + 1)
+    unfold climbStep
+    rw [hi]
+    simp only [EthLib.Cryptography.Merkle.ordered, EthLib.Cryptography.Merkle.Position.isLeft,
+      EthLib.Cryptography.Merkle.Position.parent]
+    by_cases hpar : e / 2 ^ k % 2 = 0
+    · simp only [hpar, decide_true, ↓reduceIte]
+      refine bind_congr fun parent => ?_
+      rw [hdiv]
+      exact ih parent hrest
+    · simp only [hpar, decide_false, ↓reduceIte, Bool.false_eq_true]
+      refine bind_congr fun parent => ?_
+      rw [hdiv]
+      exact ih parent hrest
+
+/-- `nodeAt` reduces the node index modulo the layer's leaves. -/
+theorem nodeAt_mod (P : PublicParameter) (layer : EthLib.Cryptography.Xmss.Layer) (k j : Nat)
+    (l r : Digest) :
+    Concrete.nodeAt (m := m) P layer ⟨k + 1, j % Concrete.layerLeaves layer⟩ l r =
+      Concrete.nodeAt P layer ⟨k + 1, j⟩ l r := by
+  simp only [Concrete.nodeAt, Nat.mod_mod]
+
+/-- The bottom recovery's climb is the bottom layer's climb of `Concrete.verify`. -/
+theorem climb_bottom_eq (P : PublicParameter) (e : Nat) (leaf : Digest)
+    (path : Fin treeHeight → Digest) :
+    climb (m := m) (fun level j l r => Concrete.nodeHash P level (Concrete.merkleNodeOfNat j) l r)
+        e leaf path =
+      EthLib.Cryptography.Merkle.climb (Concrete.nodeAt P .bottom) ⟨0, e⟩ leaf
+        (List.ofFn path) := by
+  have hfun : (fun y level =>
+      let j := e / 2 ^ level.val
+      if j % 2 = 0 then
+        Concrete.nodeHash (m := m) P level (Concrete.merkleNodeOfNat (j / 2)) y (path level)
+      else Concrete.nodeHash P level (Concrete.merkleNodeOfNat (j / 2)) (path level) y) =
+      climbStep P .bottom e path := by
+    funext y level
+    simp only [climbStep, Concrete.nodeHash, Concrete.merkleNodeOfNat]
+    have := nodeAt_mod (m := m) P .bottom level.val (e / 2 ^ level.val / 2)
+    simp only [Concrete.layerLeaves] at this
+    split <;> rw [this]
+  unfold climb
+  rw [hfun, List.ofFn_eq_map, ← merkle_climb_eq_foldlM P .bottom e path _ 0 leaf
+    (by simp [List.range_eq_range'])]
+  simp
+
+/-- The top recovery's climb is the top layer's climb of `Concrete.verify`. -/
+theorem climb_top_eq (P : PublicParameter) (b : Nat) (leaf : Digest)
+    (path : Fin treeHeight → Digest) :
+    climb (m := m) (fun level j l r => Concrete.topNodeHash P level (Concrete.topNodeOfNat j) l r)
+        b leaf path =
+      EthLib.Cryptography.Merkle.climb (Concrete.nodeAt P .top) ⟨0, b⟩ leaf (List.ofFn path) := by
+  have hfun : (fun y level =>
+      let j := b / 2 ^ level.val
+      if j % 2 = 0 then
+        Concrete.topNodeHash (m := m) P level (Concrete.topNodeOfNat (j / 2)) y (path level)
+      else Concrete.topNodeHash P level (Concrete.topNodeOfNat (j / 2)) (path level) y) =
+      climbStep P .top b path := by
+    funext y level
+    simp only [climbStep, Concrete.topNodeHash, Concrete.topNodeOfNat]
+    have := nodeAt_mod (m := m) P .top level.val (b / 2 ^ level.val / 2)
+    simp only [Concrete.layerLeaves] at this
+    split <;> rw [this]
+  unfold climb
+  rw [hfun, List.ofFn_eq_map, ← merkle_climb_eq_foldlM P .top b path _ 0 leaf
+    (by simp [List.range_eq_range'])]
+  simp
+
+
+/-- The verifier is the bottom layer's recovery, then the top layer's, then the root check. -/
+theorem verify_eq_recover [LawfulMonad m] (pk : PublicKey) (e : LeafIndex) (msg : Message)
+    (σ : Signature) :
+    Concrete.verify (m := m) pk e msg σ = (do
+      match ← bottomRecover pk.parameter e msg σ with
+      | none => pure false
+      | some (_, root) =>
+        match ← topRecover pk.parameter (topKeyOf e) root σ.top with
+        | none => pure false
+        | some (_, topRoot) => pure (decide (topRoot = pk.root))) := by
+  rw [Concrete.verify_eq]
+  unfold bottomRecover
+  simp only [bind_assoc]
+  refine bind_congr fun digest => ?_
+  cases TargetSum.decodeDigest digest with
+  | none => simp
+  | some x =>
+    simp only [bind_assoc, pure_bind]
+    refine bind_congr fun ends => ?_
+    refine bind_congr fun leaf => ?_
+    rw [Concrete.verifyAfterLeaf_eq, climb_bottom_eq]
+    refine bind_congr fun root => ?_
+    rw [Concrete.verifyTop_eq]
+    unfold topRecover
+    simp only [bind_assoc]
+    refine bind_congr fun digest' => ?_
+    cases TargetSum.decodeDigest digest' with
+    | none => simp
+    | some xt =>
+      simp only [bind_assoc, pure_bind]
+      refine bind_congr fun ends' => ?_
+      refine bind_congr fun leaf' => ?_
+      rw [climb_top_eq]
+
+end ClimbEq
+/-- From state `s` to `t`, every entry of the visible cache stays. -/
+def VisMono (g : Table) (s t : RunState) : Prop :=
+  ∀ x u, visibleCache g s x = some u → visibleCache g t x = some u
+
+/-- The visible cache at an input: `c_A`, then keygen's answer at a slot that is not hidden. -/
+theorem visibleCache_apply (g : Table) (s : RunState) (x : HashInput) :
+    visibleCache g s x = (s.cache x).or
+      (if ((chainSlot (readParameter (M := Id) g) x).any fun hv => s.hidden hv.1) then none
+        else keygenCache g x) := rfl
+
+/-- A hash step of `G2` at a table leaves its answer in the visible cache and keeps every entry
+there: hiddenness does not change, and `c_A` grows only at a cold input that is a probe or not a
+keygen input. -/
+theorem hashStep_visible (g : Table) (x : HashInput) (s : RunState) :
+    ∀ y ∈ support (simulateQ (tableAnswer g) ((hashStep true true x).run s)),
+      visibleCache g y.2 x = some y.1 ∧ VisMono g s y.2 := by
+  intro y hy
+  obtain ⟨-, -, hsig, htop, -⟩ :=
+    hashStep_fields true true x s y (support_simulateQ_subset _ _ hy)
+  have hhid : ∀ h, y.2.hidden h = s.hidden h := fun h => by
+    unfold RunState.hidden RunState.reveal
+    rw [hsig, htop]
+  have hk' : ∀ s' : RunState,
+      simulateQ (tableAnswer g) (simulateQ (qread s') (keygenAnswer tabQuery x)) =
+      pure (keygenCache g x) := fun s' => by
+    rw [simulateQ_tableAnswer_qread_prog]
+    exact simulateQ_keygenAnswer_pure g _ (fun _ => rfl) x
+  simp only [hashStep, StateT.run, StateT.mk, simulateQ_bind] at hy
+  erw [simulateQ_tableAnswer_qread, pure_bind] at hy
+  -- Entries of `c_A` only grow, at `x` and only where it was empty.
+  have mono_of : (y.2.cache = s.cache ∨ (s.cache x = none ∧ y.2.cache = s.cache.cacheQuery x y.1 ∧
+      (keygenCache g x = none ∨
+        ((chainSlot (readParameter (M := Id) g) x).any fun hv => s.hidden hv.1) = true))) →
+      VisMono g s y.2 := by
+    intro hc x' u' hx'
+    rw [visibleCache_apply] at hx' ⊢
+    simp only [hhid]
+    rcases hc with hc | ⟨hx, hc, hk⟩
+    · rw [hc]; exact hx'
+    · rw [hc]
+      by_cases e : x' = x
+      · subst e
+        rw [hx, Option.none_or] at hx'
+        rcases hk with hk | hk
+        · rw [hk] at hx'; split at hx' <;> cases hx'
+        · rw [hk] at hx'; cases hx'
+      · rw [QueryCache.cacheQuery_of_ne _ _ e]; exact hx'
+  rcases hc : s.cache x with _ | u <;>
+    rcases hp : Option.filter (fun hv => s.hidden hv.1)
+      (chainSlot (g (Sum.inr RestCell.parameter)) x) with _ | ⟨h, v⟩
+  · -- Cold and not a probe: keygen's answer, or a fresh write at a non-keygen input.
+    simp [hc, hp, hk'] at hy
+    rcases hkx : keygenCache g x with _ | w
+    · simp [hkx, simulateQ_tableAnswer_sampleIn] at hy
+      obtain ⟨u, -, rfl⟩ := hy
+      refine ⟨by simp [visibleCache_apply], mono_of (Or.inr ⟨hc, rfl, Or.inl hkx⟩)⟩
+    · simp [hkx] at hy
+      subst hy
+      refine ⟨?_, mono_of (Or.inl rfl)⟩
+      have hany : ((chainSlot (readParameter (M := Id) g) x).any fun hv => s.hidden hv.1) =
+          false := by
+        change ((chainSlot (g (Sum.inr RestCell.parameter)) x).any fun hv => s.hidden hv.1) = false
+        rcases hcs : chainSlot (g (Sum.inr RestCell.parameter)) x with _ | hv
+        · rfl
+        · rw [hcs] at hp
+          simpa [Option.filter] using hp
+      rw [visibleCache_apply]
+      simp only [hhid, hc, hany, hkx]
+      rfl
+  · -- A cold probe: a fresh write.
+    simp [hc, hp, simulateQ_tableAnswer_sampleIn] at hy
+    obtain ⟨b, hb, u, -, rfl⟩ := hy
+    refine ⟨by simp [visibleCache_apply], mono_of (Or.inr ⟨hc, rfl, Or.inr ?_⟩)⟩
+    obtain ⟨hcs, hh⟩ := Option.filter_eq_some_iff.mp hp
+    change ((chainSlot (g (Sum.inr RestCell.parameter)) x).any fun hv => s.hidden hv.1) = true
+    rw [hcs]
+    exact hh
+  · simp [hc, hp] at hy
+    subst hy
+    exact ⟨by simp [visibleCache_apply, hc], mono_of (Or.inl rfl)⟩
+  · simp [hc, hp] at hy
+    subst hy
+    exact ⟨by simp [visibleCache_apply, hc], mono_of (Or.inl rfl)⟩
+
+
+/-- A single query of the cache's run. -/
+theorem oRun_query (cache : QueryCache HashSpec) (x : HashInput) :
+    oRun cache (liftM (HashSpec.query x) : OracleComp HashSpec HashOutput) = cache x := by
+  simp [oRun]
+
+theorem VisMono.refl (g : Table) (s : RunState) : VisMono g s s := fun _ _ h => h
+
+theorem VisMono.trans {g : Table} {s t r : RunState} (h : VisMono g s t) (h' : VisMono g t r) :
+    VisMono g s r := fun x u hx => h' x u (h x u hx)
+
+/-- The hash handler of `G2` at a table, as a handler of the hash oracle alone. -/
+noncomputable def hashAt (g : Table) : QueryImpl HashSpec (StateT RunState ProbComp) :=
+  fun x => implAt true g (.inl (.inr x))
+
+/-- A hash-only program lifted into `A'` runs through the hash handler alone. -/
+theorem simulateQ_implAt_liftComp {α : Type} (g : Table) (oa : OracleComp HashSpec α) :
+    simulateQ (implAt true g)
+        (liftComp (liftM oa : OracleComp OracleWorld α) (OracleWorld + SigningSpec)) =
+      simulateQ (hashAt g) oa := by
+  induction oa using OracleComp.inductionOn with
+  | pure a => rfl
+  | query_bind x k ih =>
+    rw [← liftComp_eq_liftM, liftComp_bind, liftComp_bind, simulateQ_bind, simulateQ_bind]
+    simp only [liftComp_eq_liftM] at ih ⊢
+    simp only [ih]
+    refine congrArg (· >>= _) ?_
+    rfl
+
+/-- A hash-only program run by `G2`'s handler: each answer stays in the visible cache, so the
+visible cache at any later state replays the program to the run's output. -/
+theorem hashAt_run_visible (g : Table) {α : Type} (oa : OracleComp HashSpec α) :
+    ∀ s, ∀ y ∈ support ((simulateQ (hashAt g) oa).run s),
+      VisMono g s y.2 ∧ ∀ t, VisMono g y.2 t → oRun (visibleCache g t) oa = some y.1 := by
+  induction oa using OracleComp.inductionOn with
+  | pure a =>
+    intro s y hy
+    simp only [simulateQ_pure, StateT.run_pure, mem_support_pure_iff] at hy
+    subst hy
+    exact ⟨VisMono.refl g s, fun t _ => oRun_pure _ _⟩
+  | query_bind x k ih =>
+    intro s y hy
+    rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff] at hy
+    obtain ⟨⟨u, s1⟩, h1, hy⟩ := hy
+    obtain ⟨hvis, hm1⟩ := hashStep_visible g x s (u, s1) h1
+    obtain ⟨hm2, hrun⟩ := ih u s1 y hy
+    refine ⟨hm1.trans hm2, fun t ht => ?_⟩
+    rw [oRun_bind, oRun_query, hm2.trans ht x u hvis, Option.bind_some]
+    exact hrun t ht
+
+/-- A replay that the cache's run completes is covered and agrees with it. -/
+theorem covered_of_oRun {α : Type} {cache : QueryCache HashSpec} {oa : OracleComp HashSpec α}
+    {a : α} (h : oRun cache oa = some a) : Covered cache oa ∧ replay cache oa = a := by
+  induction oa using OracleComp.inductionOn with
+  | pure a' =>
+    obtain rfl := Option.some.inj h
+    exact ⟨fun q hq => by simp [runLog_pure] at hq, rfl⟩
+  | query_bind t k ih =>
+    rw [oRun_bind, oRun_query, Option.bind_eq_some_iff] at h
+    obtain ⟨u, hu, hk⟩ := h
+    have hans : Concrete.replayHash cache t = u := by simp [Concrete.replayHash, hu]
+    obtain ⟨hcov, hrep⟩ := ih u hk
+    refine ⟨fun q hq => ?_, ?_⟩
+    · rw [runLog_query_bind, hans] at hq
+      rcases List.mem_cons.mp hq with rfl | hq
+      · simp [hu]
+      · exact hcov q hq
+    · simp only [replay] at hrep ⊢
+      rw [evalWithAnswerFn_bind, evalWithAnswerFn_liftM_query, hans]
+      exact hrep
+
 /-- The verification of the forgery, replayed on the visible cache of a run, accepts.
 
 Both layers are covered, the top layer signs the bottom root, and it reaches the public root. -/
@@ -739,7 +1026,41 @@ Each verifier query was answered from `c_A`, by a fresh draw written to `c_A`, o
 slot that is exposed then and stays exposed. -/
 theorem verifierReplays_of_verified (g : Table) :
     ∀ z ∈ support (run2 A g), z.1.2 = true → VerifierReplays g z := by
-  sorry
+  intro z hz hv
+  have hz' : (z.1, z.2.1) ∈ support
+      ((simulateQ (implAt true g) (advPrime A (publicKeyOfRest g.rest))).run RunState.init) := by
+    rw [← extendState_run_proj_eq (implAt true g) (ghostUpdate g) _ RunState.init Ghost.init]
+    rw [support_map]
+    exact ⟨z, hz, rfl⟩
+  simp only [advPrime, simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hz'
+  obtain ⟨⟨f, s1⟩, -, ⟨v, s2⟩, hver, hfin⟩ := hz'
+  simp only [simulateQ_pure, StateT.run_pure, mem_support_pure_iff, Prod.mk.injEq] at hfin
+  obtain ⟨hz1, hz2⟩ := hfin
+  obtain ⟨z1, z2⟩ := z
+  dsimp only at hz1 hz2 hv ⊢
+  subst hz1 hz2
+  dsimp only at hv
+  subst hv
+  set pk := publicKeyOfRest g.rest
+  have hP : pk.parameter = readParameter (M := Id) g := rfl
+  change (true, z2.1) ∈ support ((simulateQ (implAt true g) (liftComp
+    (liftM (Concrete.verify (m := OracleComp HashSpec) pk f.leafIndex f.message f.signature) :
+      OracleComp OracleWorld Bool) (OracleWorld + SigningSpec))).run s1) at hver
+  rw [simulateQ_implAt_liftComp] at hver
+  have hrun := (hashAt_run_visible g _ s1 _ hver).2 z2.1 (VisMono.refl g z2.1)
+  rw [verify_eq_recover, oRun_bind, Option.bind_eq_some_iff] at hrun
+  obtain ⟨rb, hrb, hrun⟩ := hrun
+  rcases rb with _ | ⟨x, root⟩
+  · simp [oRun_pure] at hrun
+  rw [oRun_bind, Option.bind_eq_some_iff] at hrun
+  obtain ⟨rt, hrt, hrun⟩ := hrun
+  rcases rt with _ | ⟨xt, topRoot⟩
+  · simp [oRun_pure] at hrun
+  simp only [oRun_pure, Option.some.injEq, decide_eq_true_eq] at hrun
+  subst hrun
+  obtain ⟨hcb, hrb'⟩ := covered_of_oRun hrb
+  obtain ⟨hct, hrt'⟩ := covered_of_oRun hrt
+  exact ⟨x, root, xt, hcb, hrb', hct, hrt'⟩
 
 /-- L8: a clean win whose verification replays sets `Hit` or some `Sel_a`. -/
 theorem hit_or_sel_of_verifierReplays (g : Table) :
