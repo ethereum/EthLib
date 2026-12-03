@@ -182,4 +182,39 @@ theorem isDh_of_byteFastAggregateVerify {pubkeys : Array ByteArray} {sig : ByteA
     rw [Option.some.inj h3]
     exact hdh
 
+/-- If every key decodes, entries built from the decoded keys decode with the same keys first. -/
+theorem exists_mapM_decodeKey_map {κ β : Type} (key : κ → ByteArray) (f : G1Sub → κ → β)
+    (fst : β → G1Sub) (hfst : ∀ x k, fst (f x k) = x) :
+    ∀ (keys : List κ) (xs : List G1Sub), (keys.map key).mapM decodeKey = some xs →
+      ∃ ys, (keys.mapM fun k => (decodeKey (key k)).map fun x => f x k) = some ys ∧
+        ys.map fst = xs
+  | [], xs, h => by
+    simp only [List.map_nil, List.mapM_nil, pure, Option.some.injEq] at h
+    exact ⟨[], rfl, h⟩
+  | k :: keys, xs, h => by
+    simp only [List.map_cons, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, pure,
+      Option.some.injEq] at h ⊢
+    obtain ⟨x, hx, xs', hxs', rfl⟩ := h
+    obtain ⟨ys, hys, rfl⟩ := exists_mapM_decodeKey_map key f fst hfst keys xs' hxs'
+    exact ⟨_, ⟨_, by rw [hx]; rfl, ys, hys, rfl⟩, by rw [List.map_cons, hfst]⟩
+
+/-- Entries whose key and signature bytes pass the byte check pass the group test once decoded. -/
+theorem all_isDh_of_forall₂_decodeKey {κ β : Type} (key sig : κ → ByteArray)
+    (f : G1Sub → κ → β) (fst : β → G1Sub) (snd : β → G2Sub) (hfst : ∀ x k, fst (f x k) = x)
+    (hsnd : ∀ x k, snd (f x k) = (decodeSignature (sig k)).getD 0) {keys : List κ} {ys : List β}
+    (h : List.Forall₂ (fun k y => ((decodeKey (key k)).map fun x => f x k) = some y) keys ys) :
+    ∀ hs : List G2Sub, (keys.zip hs).all (fun (k, h') => byteVerify (key k) (sig k) h') = true →
+      (ys.zip hs).all (fun (k, h') => blsScheme.isDh (fst k) h' (snd k)) = true := by
+  induction h with
+  | nil => intro hs _; rfl
+  | @cons k y keys ys hk _ ih =>
+    rintro (_ | ⟨h', hs⟩) hv
+    · rfl
+    simp only [List.zip_cons_cons, List.all_cons, Bool.and_eq_true] at hv ⊢
+    obtain ⟨x, hx, hd⟩ := exists_decodeKey_isDh_of_byteVerify hv.1
+    rw [hx, Option.map_some, Option.some.injEq] at hk
+    subst hk
+    rw [hfst, hsnd]
+    exact ⟨hd, ih hs hv.2⟩
+
 end EthLib.Cryptography.Bls.Security

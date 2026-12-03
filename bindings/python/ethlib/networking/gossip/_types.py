@@ -35,6 +35,7 @@ class ClientChoicesValue(TypedDict):
     max_i_have_messages: int
     max_i_have_length: int
     gossip_retransmission: int
+    max_i_dont_want_messages: int
 
 
 class StandingValue(TypedDict):
@@ -152,11 +153,12 @@ class SeenCacheValue(TypedDict):
 
 
 class GossipCountsValue(TypedDict):
-    """Per peer, the IHAVEs and the IDs asked since the heartbeat, and the answers per ID."""
+    """Per peer, the IHAVEs, asked IDs and IDONTWANTs since the heartbeat, and answers per ID."""
 
     ihaves: list[tuple[bytes, int]]
     requested: list[tuple[bytes, int]]
     answered: list[tuple[tuple[bytes, bytes], int]]
+    idontwants: list[tuple[bytes, int]]
 
 
 class RouterStateValue(TypedDict):
@@ -173,6 +175,15 @@ class RouterStateValue(TypedDict):
     mcache: MessageCacheValue
     seen: SeenCacheValue
     counts: GossipCountsValue
+    dont_send: list[tuple[bytes, SeenCacheValue]]
+
+
+# A score event: a mesh arrival or departure, a first or repeated delivery, or an early GRAFT.
+ScoreEvent: TypeAlias = (
+    tuple[Literal["graft", "prune", "graft_in_backoff"], str]
+    | tuple[Literal["first"], str, bytes, ValidationResult]
+    | tuple[Literal["duplicate"], str, bytes]
+)
 
 
 class OutValue(TypedDict):
@@ -182,6 +193,7 @@ class OutValue(TypedDict):
     answers: list[tuple[bytes, MessageValue]]
     control: list[tuple[bytes, ControlValue]]
     delivered: list[MessageValue]
+    events: list[tuple[bytes, ScoreEvent]]
 
 
 __all__ = [
@@ -202,6 +214,7 @@ __all__ = [
     "PruneValue",
     "RouterStateValue",
     "RpcValue",
+    "ScoreEvent",
     "SeenCacheValue",
     "StandingValue",
     "SubOptsValue",

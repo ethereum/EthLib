@@ -146,7 +146,7 @@ def Entered (fork : Fork) (message : Message fork) (state : TransactionState)
         logs := pushTransferLog fork substate.logs message.caller message.currentTarget
           message.value
         simulatedLogs := pushSimulatedTransferLog fork substate.simulatedLogs message.caller
-          message.currentTarget message.value })
+          message.currentTarget message.value message.isCallCode })
 
 /-- A message that moves no value starts from the start state and the substate of its caller. -/
 theorem Entered.of_not_transfers {message : Message fork} {state entry : TransactionState}

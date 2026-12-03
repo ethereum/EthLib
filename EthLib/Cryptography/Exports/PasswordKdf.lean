@@ -44,6 +44,12 @@ def pbkdf2Sha256 (password salt : ByteArray) (iterations length : UInt64) :
     Result ByteArray :=
   toResult none (Pbkdf2.pbkdf2 password salt iterations.toNat length.toNat)
 
+/-- PBKDF2-HMAC-SHA-512 of RFC 8018 §5.2, with the output length in bytes. -/
+@[export eth_pbkdf2_sha512]
+def pbkdf2Sha512 (password salt : ByteArray) (iterations length : UInt64) :
+    Result ByteArray :=
+  toResult none (Pbkdf2.pbkdf2Sha512 password salt iterations.toNat length.toNat)
+
 /-- The Salsa20/8 core of RFC 7914 §3. -/
 @[export eth_salsa208]
 def salsa208 (input : ByteArray) : Result ByteArray :=

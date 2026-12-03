@@ -47,7 +47,7 @@ commit = "cd011c6125a6c06573a49da95e0737e54b96d0e1"
 directories = ["tests/consensus/beacon_api"]
 
 [repositories."ethereum/builder-specs"]
-commit = "bbd815eb08587ad382c0effb87705030b87854da"
+commit = "4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e"
 directories = ["tests/consensus/builder_api"]
 
 [repositories."flashbots/relay-specs"]
@@ -79,6 +79,16 @@ directories = [
   "tests/cryptography/secp256k1", "tests/cryptography/secp256r1",
 ]
 
+# The test vectors that BIP-39 links, for the seed of a mnemonic sentence.
+[repositories."trezor/python-mnemonic"]
+commit = "b57a5ad77a981e743f4167ab2f7927a55c1e82a8"
+directories = ["bindings/python/tests/bip39/vectors"]
+
+# The English word list of BIP-39, from which the Lean word list is generated.
+[repositories."bitcoin/bips"]
+commit = "0d1b892ddb21c22def4af4541bfed7a2a3480e4a"
+directories = ["tests/cryptography/bip39"]
+
 [repositories."BLAKE2/BLAKE2"]
 commit = "ed1974ea83433eba7b2d95c5dcd9ac33cb847913"
 directories = ["bindings/python/tests/precompile/blake2"]
@@ -87,9 +97,9 @@ directories = ["bindings/python/tests/precompile/blake2"]
 [repositories."google/snappy"]
 commit = "7406111ac4ae539ea0db8b7ea2dc76730cd957f4"
 
-# The e2store, era1 and era formats, which the history file tests follow.
+# The e2store, era1, era and ere formats, which the history file tests follow.
 [repositories."eth-clients/e2store-format-specs"]
-commit = "923b1522f8970e9ebe939057d2a573aaf71b7f22"
+commit = "de304de54b132aeee000e101f545f3788ff15ff4"
 
 [repositories."ethereum/devp2p"]
 commit = "277ceb399c15df86efb17d51eb58200c26879784"
@@ -273,6 +283,13 @@ url = "https://era1.ethportal.net/mainnet-00000-5ec1ffb8.era1"
 size = 3891337
 sha256 = "9c3f42e0247d5503533f437ada2d44e7e9661170421c1b7844687c8dcfc0eb9b"
 
+# Era 0 of the mainnet history as an e2hs file, used as it is, without unpacking.
+[archives."e2hs/mainnet-00000-a6860fef"]
+source = "The e2hs files of the Portal network history, at e2hs.ethportal.net"
+url = "https://e2hs.ethportal.net/mainnet-00000-a6860fef.e2hs"
+size = 7356608
+sha256 = "1e3c1487db2ab229968a8de8fee80a010812ab7d1823c9c133aeb687ddb67e6e"
+
 # The genesis state of mainnet, a file used as it is, for the root of its genesis validators.
 [archives."eth-clients/mainnet@8cad4805/genesis.ssz"]
 repository = "eth-clients/mainnet"
@@ -307,4 +324,5 @@ sha256 = "f8e44a31ebf0a6d0734dcb301b0716e2c77f3ae18ed0cab0870fbcc2ca55616f"
 "bindings/python/tests/aes/cavp" = "KAT_AES.zip, aesmct.zip and gcmtestvectors.zip of NIST CAVP"
 "bindings/python/tests/keccak/kat" = "KeccakKAT-3.zip of the Keccak team"
 "bindings/python/tests/sha256/cavp" = "shabytetestvectors.zip of NIST CAVP"
+"bindings/python/tests/sha512/cavp" = "shabytetestvectors.zip of NIST CAVP"
 "tests/serialization/ssz_generic" = "general.tar.gz of the consensus-specs release v1.7.0-alpha.13"

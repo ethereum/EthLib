@@ -1,4 +1,4 @@
-/* Python wrappers of the HMAC-SHA-256, HKDF, TLS 1.3 label and Concatenation KDF exports. */
+/* Python wrappers of the HMAC, HKDF, TLS 1.3 label and Concatenation KDF exports. */
 #include "wrappers.h"
 
 /* ---- Lean externs ----------------------------------------------------- */
@@ -7,6 +7,12 @@
 
 extern lean_object*
 eth_hmac_sha256(
+  lean_object* key,
+  lean_object* message
+);
+
+extern lean_object*
+eth_hmac_sha512(
   lean_object* key,
   lean_object* message
 );
@@ -62,6 +68,26 @@ py_hmac_sha256(
   if (parse_bytes(msg_obj, "message", &msg)) { lean_dec(key); return NULL; }
   /* The export is total, so its result is the tag itself, not an `IO` result. */
   lean_object* res = eth_hmac_sha256(key, msg);
+  PyObject* out = PyBytes_FromStringAndSize(
+    (const char*) lean_sarray_cptr(res),
+    (Py_ssize_t) lean_sarray_size(res));
+  /* The wrapper owns the tag, so it frees it after the copy. */
+  lean_dec(res);
+  return out;
+}
+
+PyObject*
+py_hmac_sha512(
+  PyObject* self,
+  PyObject* args
+) {
+  PyObject *key_obj, *msg_obj;
+  if (!PyArg_ParseTuple(args, "OO", &key_obj, &msg_obj)) return NULL;
+  lean_object *key, *msg;
+  if (parse_bytes(key_obj, "key", &key)) return NULL;
+  if (parse_bytes(msg_obj, "message", &msg)) { lean_dec(key); return NULL; }
+  /* The export is total, so its result is the tag itself, not an `IO` result. */
+  lean_object* res = eth_hmac_sha512(key, msg);
   PyObject* out = PyBytes_FromStringAndSize(
     (const char*) lean_sarray_cptr(res),
     (Py_ssize_t) lean_sarray_size(res));

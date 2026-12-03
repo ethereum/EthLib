@@ -503,7 +503,7 @@ theorem lengthBytes_digit (size : Nat) (i : Fin 8) :
 
 /-- The padding is the one of RFC 1320 §3.1 and §3.2, for every message. -/
 theorem pad_eq_spec (message : ByteArray) : pad message = Spec.padded message := by
-  have zeros : Padding.paddingZeros message.size = Spec.zeroCount message.size := by
+  have zeros : Padding.paddingZeros 64 8 message.size = Spec.zeroCount message.size := by
     unfold Padding.paddingZeros Spec.zeroCount
     omega
   have length : (lengthBytes message.size).data =

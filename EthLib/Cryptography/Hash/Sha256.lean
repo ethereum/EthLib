@@ -106,7 +106,7 @@ It has four parts, in order:
 - The 64-bit block that holds `l`, big-endian, which completes the last 512-bit block.
 -/
 def pad (message : ByteArray) : ByteArray :=
-  Padding.pad lengthBytes message
+  Padding.pad BLOCK_SIZE_BYTES 8 lengthBytes message
 
 /-! ## Words of four bytes -/
 

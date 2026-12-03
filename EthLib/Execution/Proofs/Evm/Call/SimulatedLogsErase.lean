@@ -176,9 +176,9 @@ private theorem checkGas_prepend (evm : Evm fork Meter) (amount : Nat) :
 
 /-- A transfer log that a simulation reports goes after the logs in front. -/
 private theorem pushSimulatedTransferLog_append (fork : Fork) (rest : Array Blocks.Log)
-    (sender recipient : Address) (amount : U256) :
-    pushSimulatedTransferLog fork (logs ++ rest) sender recipient amount =
-      logs ++ pushSimulatedTransferLog fork rest sender recipient amount := by
+    (sender recipient : Address) (amount : U256) (callCode : Bool) :
+    pushSimulatedTransferLog fork (logs ++ rest) sender recipient amount callCode =
+      logs ++ pushSimulatedTransferLog fork rest sender recipient amount callCode := by
   unfold pushSimulatedTransferLog pushTransferLog
   split <;> (split <;> simp only [Array.append_push])
 

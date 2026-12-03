@@ -189,6 +189,20 @@ The frame was written by the other side when the first argument is true, else by
 ACK comes first, then the data or the window delta, then FIN, then RST. -/
 def Stream.apply (remote : Bool) (id : UInt32) (s : Stream) (frame : Frame) :
     Except YamuxSessionError Stream := do
+  -- Flag Field: the flags are 0x1, 0x2, 0x4 and 0x8.
+  --
+  -- Each of them may be sent with a data or window update message.
+  --
+  -- So EthLib reads the field as a mask: one frame may carry several flags.
+  --
+  -- The source fixes no order among them, and EthLib chooses one.
+  --
+  -- SYN, in `step`, opens the stream first; then ACK, then the data, then FIN, then RST.
+  --
+  -- So a frame with data and FIN is accepted with its data.
+  --
+  -- The data spends the window before FIN closes the direction.
+  --
   -- Opening a stream: the receiver must reply with ACK to accept the stream or RST to reject it.
   --
   -- So until it has sent ACK, each frame of the side that did not open the stream carries one.

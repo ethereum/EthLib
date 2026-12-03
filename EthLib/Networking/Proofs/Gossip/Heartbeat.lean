@@ -525,6 +525,42 @@ theorem heartbeat_counts :
     exact Router.countOf_filter s.counts.answered
       (fun k => ((s.mcache.shift p.mcache_len).get k.2).isSome) e⟩
 
+/-- A heartbeat starts the count of IDONTWANTs again. -/
+theorem heartbeat_idontwants : (heartbeat p c sel rank standing now s).1.counts.idontwants = [] :=
+  rfl
+
+/-- Looking a peer up in a map whose values all go through one function. -/
+private theorem lookup_map_snd (l : List (PeerId × SeenCache)) (f : SeenCache → SeenCache)
+    (q : PeerId) : (l.map fun e => (e.1, f e.2)).lookup q = (l.lookup q).map f := by
+  induction l with
+  | nil => rfl
+  | cons e l ih =>
+    obtain ⟨a, v⟩ := e
+    simp only [List.map_cons, List.lookup_cons]
+    split <;> simp_all
+
+/-- A heartbeat keeps each ID that a peer does not want while it counts, and drops the others.
+
+An ID counts while the latest IDONTWANT for it is younger than the lifetime of the seen cache. -/
+theorem heartbeat_dontSend (q : PeerId) (id : MessageId) :
+    (dontSendOf (heartbeat p c sel rank standing now s).1.dontSend q).times[id]? =
+      ((dontSendOf s.dontSend q).times[id]?).filter (now < · + p.seen_ttl * 1000) := by
+  simp only [heartbeat, dontSendOf]
+  rw [lookup_map_snd s.dontSend (fun x => x.expire now (p.seen_ttl * 1000)) q]
+  cases s.dontSend.lookup q with
+  | none => rfl
+  | some x => exact Cache.times_expire x now _ id
+
+/-- A heartbeat keeps each ID that a peer does not want since a time younger than the lifetime. -/
+theorem heartbeat_dontSend_holds {q : PeerId} {id : MessageId} {t : Nat}
+    (h : (dontSendOf s.dontSend q).Holds id t) (ht : now < t + p.seen_ttl * 1000) :
+    (dontSendOf (heartbeat p c sel rank standing now s).1.dontSend q).Holds id t := by
+  simp only [heartbeat, dontSendOf] at h ⊢
+  rw [lookup_map_snd s.dontSend (fun x => x.expire now (p.seen_ttl * 1000)) q]
+  cases e : s.dontSend.lookup q with
+  | none => simp only [e, Option.getD_none] at h; exact h
+  | some x => simp only [e, Option.getD_some] at h; exact Cache.holds_expire x h ht
+
 /-- If no explicit peer is in a mesh before a heartbeat, none is after it.
 
 It needs a lawful choice. -/
@@ -643,6 +679,31 @@ theorem heartbeat_prune {t : String} (ht : t ∈ s.topics) {q : PeerId}
     List.mem_filter.2 ⟨hold, by simpa using hnew⟩
   simp only [heartbeat, List.mem_append, List.mem_flatMap, List.mem_map]
   exact Or.inl (Or.inr ⟨_, ⟨_, ⟨t, ht, rfl⟩, rfl⟩, q, hrem, rfl⟩)
+
+/-- Every peer that a heartbeat adds to a mesh is named as arriving there, for the score. -/
+theorem heartbeat_graft_event {t : String} {q : PeerId}
+    (hnew : q ∈ peersOf (heartbeat p c sel rank standing now s).1.mesh t)
+    (hold : q ∉ peersOf s.mesh t) :
+    (q, .graft t) ∈ (heartbeat p c sel rank standing now s).2.events := by
+  rw [mesh_eq] at hnew
+  split at hnew
+  · rename_i ht
+    simp only [heartbeat, List.mem_append, List.mem_flatMap, List.mem_map]
+    refine Or.inl ⟨_, ⟨_, ⟨t, ht, rfl⟩, rfl⟩, q, ?_, rfl⟩
+    exact List.mem_filter.2 ⟨hnew, by simpa using hold⟩
+  · simp at hnew
+
+/-- Every peer that a heartbeat removes from the mesh of a joined topic is named as leaving it. -/
+theorem heartbeat_prune_event {t : String} (ht : t ∈ s.topics) {q : PeerId}
+    (hold : q ∈ peersOf s.mesh t)
+    (hnew : q ∉ peersOf (heartbeat p c sel rank standing now s).1.mesh t) :
+    (q, .prune t) ∈ (heartbeat p c sel rank standing now s).2.events := by
+  rw [mesh_eq] at hnew
+  simp only [ht, ↓reduceIte] at hnew
+  have hrem : q ∈ (peersOf s.mesh t).filter (· ∉ meshAfter p c sel rank standing now s t) :=
+    List.mem_filter.2 ⟨hold, by simpa using hnew⟩
+  simp only [heartbeat, List.mem_append, List.mem_flatMap, List.mem_map]
+  exact Or.inr ⟨_, ⟨_, ⟨t, ht, rfl⟩, rfl⟩, q, hrem, rfl⟩
 
 /-- After a heartbeat removes a peer from the mesh of a joined topic, this node waits the backoff.
 

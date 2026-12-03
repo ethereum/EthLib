@@ -125,9 +125,6 @@ theorem GossipMessage.record_of_accept
         · exact inCommittee _ checked
         · cases checked
       · exact inCommittee _ validated
-  | dataColumnSidecar fulu sidecar subnetId =>
-    simp only [GossipMessage.record]
-    split <;> exact ⟨_, rfl⟩
   | _ => exact ⟨_, rfl⟩
 
 /-- The dispatch fails only when the validator of the topic fails, with the same error. -/

@@ -1,4 +1,4 @@
-"""The gossipsub router on one RPC, against the rules of gossipsub v1.0 and v1.1."""
+"""The gossipsub router on one RPC, against the rules of gossipsub v1.0, v1.1 and v1.2."""
 
 from dataclasses import replace
 
@@ -35,7 +35,8 @@ from raising import raises
 # The first two are "Extended Validators" and "PRUNE Backoff and Peer Exchange".
 # The next two are "Explicit Peering Agreements" and "Outbound Mesh Quotas".
 # The last two are "Spam Protection Measures" and "Score Thresholds".
-# Neither document publishes vectors, so each case below is built by hand.
+# IDONTWANT is "Basic scenario" of pubsub/gossipsub/gossipsub-v1.2.md.
+# None of these documents publishes vectors, so each case below is built by hand.
 
 FORK = "fusaka"
 # The payload cap of the consensus layer, MAX_PAYLOAD_SIZE: 10 MiB.
@@ -49,6 +50,7 @@ PARAMS = parameters(12000, 32)
 EXTEND_MS = 30_000
 PRUNE_MS = 60_000
 # Per peer: 10 IHAVEs and 5000 asked IDs per heartbeat, and 3 answers of each message.
+# Also 2 IDONTWANTs per heartbeat, a cap that gossipsub v1.2 leaves to the client.
 CHOICES = ClientChoices(
     d_score=4,
     d_out=2,
@@ -60,6 +62,7 @@ CHOICES = ClientChoices(
     max_ihave_messages=10,
     max_ihave_length=5000,
     gossip_retransmission=3,
+    max_idontwant_messages=2,
 )
 
 M = Message(data=b"block", topic=TOPIC)
@@ -144,6 +147,11 @@ FULL = RouterState(
     explicit=(X, b"peer-y"),
     mcache=(((M_ID, M),), ((OLD_ID, OLD), (UNSEEN, M))),
     seen=((M_ID, 900), (OLD_ID, 100)),
+    ihaves=((A, 1), (B, 2)),
+    requested=((A, 3), (B, 4)),
+    answered=(((A, M_ID), 1), ((B, OLD_ID), 2)),
+    idontwants=((A, 1), (B, 2)),
+    dont_send=((B, tuple(sorted(((UNSEEN, 5), (OLD_ID, 7))))), (A, ((OLD_ID, 9),))),
 )
 
 
@@ -167,9 +175,96 @@ def test_iwant_is_answered_from_an_older_window() -> None:
     assert _receive(E, iwant, FULL)[1] == Out(answers=((E, OLD),))
 
 
-def test_idontwant_is_ignored() -> None:
-    rpc = Rpc(control=Control(idontwant=(IDontWant(message_ids=(M_ID,)),)))
-    assert _receive(A, rpc, FULL) == (FULL, Out())
+def _idontwant(*ids: bytes) -> Rpc:
+    return Rpc(control=Control(idontwant=tuple(IDontWant(message_ids=(i,)) for i in ids)))
+
+
+def test_idontwant_skips_the_peer_when_relaying() -> None:
+    # v1.2, "Basic scenario": peers that sent IDONTWANT for the ID MUST be skipped.
+    state, out = _receive(A, _idontwant(M_ID), JOINED)
+    assert out == Out()
+    assert state == replace(JOINED, idontwants=((A, 1),), dont_send=((A, ((M_ID, 1_000),)),))
+    _, out = _receive(C, Rpc(publish=(M,)), state, now=2_000)
+    assert out == Out(
+        forward=((B, M),), delivered=(M,), events=((C, ("first", TOPIC, M_ID, "accept")),)
+    )
+
+
+def test_idontwant_lasts_the_seen_lifetime() -> None:
+    # The seen lifetime is 768 s, so the IDONTWANT at 1 s counts up to 768.999 s after it.
+    state, _ = _receive(A, _idontwant(M_ID), JOINED)
+    assert _receive(C, Rpc(publish=(M,)), state, now=768_999)[1].forward == ((B, M),)
+    assert _receive(C, Rpc(publish=(M,)), state, now=769_000)[1].forward == ((A, M), (B, M))
+
+
+def test_idontwant_past_the_cap_is_ignored() -> None:
+    # The cap is 2 IDONTWANTs per peer per heartbeat; the third is not read.
+    other = bytes(range(1, 21))
+    state, _ = _receive(A, _idontwant(UNSEEN, other, M_ID), JOINED)
+    assert state.idontwants == ((A, 2),)
+    assert state.dont_send == ((A, ((UNSEEN, 1_000), (other, 1_000))),)
+    assert _receive(C, Rpc(publish=(M,)), state)[1].forward == ((A, M), (B, M))
+    # A cap of zero ignores every IDONTWANT, which v1.2 allows a receiver to do.
+    none = replace(CHOICES, max_idontwant_messages=0)
+    assert _receive(A, _idontwant(M_ID), JOINED, choices=none) == (JOINED, Out())
+
+
+def test_idontwant_cap_counts_earlier_rpcs() -> None:
+    # One IDONTWANT of A was read since the heartbeat, so one more is read, and the next ignored.
+    state, _ = _receive(A, _idontwant(UNSEEN, M_ID), replace(JOINED, idontwants=((A, 1),)))
+    assert state == replace(JOINED, idontwants=((A, 2),), dont_send=((A, ((UNSEEN, 1_000),)),))
+
+
+def test_idontwant_cap_counts_messages_not_ids() -> None:
+    other = bytes(range(1, 21))
+    rpc = Rpc(control=Control(idontwant=(IDontWant(message_ids=(UNSEEN, other, M_ID)),)))
+    state, _ = _receive(A, rpc, JOINED)
+    assert state.idontwants == ((A, 1),)
+    assert state.dont_send == (
+        (A, tuple(sorted(((UNSEEN, 1_000), (other, 1_000), (M_ID, 1_000))))),
+    )
+
+
+def test_idontwant_again_restarts_the_lifetime() -> None:
+    state, _ = _receive(A, _idontwant(M_ID), JOINED)
+    state, _ = _receive(A, _idontwant(M_ID), state, now=500_000)
+    assert state.dont_send == ((A, ((M_ID, 500_000),)),)
+    assert _receive(C, Rpc(publish=(M,)), state, now=769_000)[1].forward == ((B, M),)
+
+
+def test_dont_send_keeps_the_latest_time_of_an_id_and_merges_a_peer() -> None:
+    entries = ((A, ((M_ID, 1_000), (M_ID, 500_000))), (A, ((M_ID, 2_000),)))
+    state, _ = _receive(A, Rpc(), replace(JOINED, dont_send=entries))
+    assert state.dont_send == ((A, ((M_ID, 500_000),)),)
+
+
+def test_idontwant_keeps_the_ids_of_other_peers() -> None:
+    state, _ = _receive(A, _idontwant(M_ID), replace(JOINED, dont_send=((B, ((OLD_ID, 500),)),)))
+    assert sorted(state.dont_send) == sorted(((A, ((M_ID, 1_000),)), (B, ((OLD_ID, 500),))))
+
+
+def test_idontwant_is_read_below_the_gossip_threshold_but_not_when_graylisted() -> None:
+    below = _receive(A, _idontwant(M_ID), JOINED, standing={A: Standing(below_gossip=True)})[0]
+    assert below.dont_send == ((A, ((M_ID, 1_000),)),)
+    gray = _receive(A, _idontwant(M_ID), JOINED, standing={A: Standing(below_graylist=True)})[0]
+    assert gray == JOINED
+
+
+def test_idontwant_counts_an_id_of_another_size_but_records_nothing() -> None:
+    # Every message ID here has 20 bytes, so a 19-byte ID names no message.
+    state, _ = _receive(A, _idontwant(M_ID[:19]), JOINED)
+    assert (state.idontwants, state.dont_send) == (((A, 1),), ((A, ()),))
+
+
+def test_idontwant_skips_an_explicit_peer_too() -> None:
+    state, _ = _receive(E, _idontwant(M_ID), replace(JOINED, explicit=(E,)))
+    assert _receive(C, Rpc(publish=(M,)), state)[1].forward == ((A, M), (B, M))
+
+
+def test_idontwant_skips_no_message_of_its_own_rpc() -> None:
+    # The router reads the messages of an RPC before its IDONTWANTs.
+    rpc = Rpc(publish=(M,), control=Control(idontwant=(IDontWant(message_ids=(M_ID,)),)))
+    assert _receive(A, rpc, JOINED)[1].forward == ((A, M), (B, M))
 
 
 def test_phase0_ids_follow_the_phase0_rule() -> None:
@@ -186,7 +281,9 @@ def test_phase0_ids_follow_the_phase0_rule() -> None:
 
 def test_accepted_message_is_delivered_cached_and_forwarded_to_the_mesh() -> None:
     state, out = _receive(A, Rpc(publish=(M,)), JOINED)
-    assert out == Out(forward=((A, M), (B, M)), delivered=(M,))
+    assert out == Out(
+        forward=((A, M), (B, M)), delivered=(M,), events=((A, ("first", TOPIC, M_ID, "accept")),)
+    )
     assert state.seen == ((M_ID, 1_000),)
     assert state.mcache == (((M_ID, M),),)
 
@@ -195,7 +292,8 @@ def test_seen_message_is_neither_validated_nor_forwarded() -> None:
     state, _ = _receive(A, Rpc(publish=(M,)), JOINED)
     # B's copy would be rejected, but the seen cache stops it before validation.
     again, out = _receive(B, Rpc(publish=(M,)), state, validation={M_ID: ("reject", "bad")})
-    assert out == Out()
+    # The score reads the repeated delivery, which the router names.
+    assert out == Out(events=((B, ("duplicate", TOPIC, M_ID)),))
     assert again == state
 
 
@@ -204,7 +302,7 @@ def test_seen_entry_expires_after_its_lifetime() -> None:
     lifetime = PARAMS.seen_ttl * 1000
     _, inside = _receive(B, Rpc(publish=(M,)), state, now=1_000 + lifetime - 1)
     _, after = _receive(B, Rpc(publish=(M,)), state, now=1_000 + lifetime)
-    assert inside == Out()
+    assert inside == Out(events=((B, ("duplicate", TOPIC, M_ID)),))
     assert after.delivered == (M,)
 
 
@@ -213,7 +311,8 @@ def test_message_not_accepted_is_neither_delivered_nor_forwarded(
     result: ValidationResult,
 ) -> None:
     state, out = _receive(A, Rpc(publish=(M,)), JOINED, validation={M_ID: result})
-    assert out == Out()
+    # The router names the first delivery with its validation, for the score.
+    assert out == Out(events=((A, ("first", TOPIC, M_ID, result)),))
     # Its ID stays in the seen cache, and the message cache stays empty.
     assert state.seen == ((M_ID, 1_000),)
     assert state.mcache == ((),)
@@ -221,7 +320,7 @@ def test_message_not_accepted_is_neither_delivered_nor_forwarded(
 
 def test_message_without_validation_result_is_ignored() -> None:
     state, out = _receive(A, Rpc(publish=(M,)), JOINED, validation={})
-    assert out == Out()
+    assert out == Out(events=((A, ("first", TOPIC, M_ID, ("ignore", "no validation result"))),))
     assert state.seen == ((M_ID, 1_000),)
 
 
@@ -236,6 +335,16 @@ def test_message_on_unjoined_topic_is_dropped_before_the_seen_cache() -> None:
 def test_graft_below_high_bound_joins_the_mesh() -> None:
     state, out = _receive(C, Rpc(control=Control(graft=(Graft(topic_id=TOPIC),))), JOINED)
     assert _mesh(state) == (A, B, C)
+    assert out == Out(events=((C, ("graft", TOPIC)),))
+
+
+def test_prune_names_the_departure_of_a_mesh_peer_only() -> None:
+    prune = Rpc(control=Control(prune=(Prune(topic_id=TOPIC, backoff=60),)))
+    state, out = _receive(A, prune, JOINED)
+    assert _mesh(state) == (B,)
+    assert out == Out(events=((A, ("prune", TOPIC)),))
+    # A peer outside the mesh leaves nothing, so the score reads no departure.
+    _, out = _receive(D, prune, JOINED)
     assert out == Out()
 
 
@@ -249,7 +358,11 @@ def test_graft_within_backoff_gets_prune_and_extends_backoff() -> None:
     assert _mesh(state) == (A, B)
     assert state.backoff == (((TOPIC, D), 60_000 + EXTEND_MS),)
     # What remains: 60 s + 30 s - 10 s, in whole seconds.
-    assert out == Out(control=((D, Control(prune=(Prune(topic_id=TOPIC, backoff=80),))),))
+    # PRUNE Backoff lets the router penalize the early GRAFT, so the router names it.
+    assert out == Out(
+        control=((D, Control(prune=(Prune(topic_id=TOPIC, backoff=80),))),),
+        events=((D, ("graft_in_backoff", TOPIC)),),
+    )
 
 
 def test_remaining_backoff_rounds_up() -> None:

@@ -11,7 +11,7 @@ from ethlib.execution.rpc._types import BlockParam, BlockTag, SignedCode
 from ethlib.serialization.rlp._types import Item
 from ethlib._types import JsonValue
 from ethlib.engine._types import ForkchoiceStatusName, PayloadStatusName
-from ethlib.networking.gossip._types import ClientChoicesValue, ControlExtensionsValue, ControlValue, GossipCountsValue, GossipsubParametersValue, GraftValue, IDontWantValue, IHaveValue, IWantValue, MessageCacheValue, MessageValue, OutValue, PartialMessagesExtensionValue, PeerInfoValue, PruneValue, RouterStateValue, RpcValue, SeenCacheValue, StandingValue, SubOptsValue, ValidationResult
+from ethlib.networking.gossip._types import ClientChoicesValue, ControlExtensionsValue, ControlValue, GossipCountsValue, GossipsubParametersValue, GraftValue, IDontWantValue, IHaveValue, IWantValue, MessageCacheValue, MessageValue, OutValue, PartialMessagesExtensionValue, PeerInfoValue, PruneValue, RouterStateValue, RpcValue, ScoreEvent, SeenCacheValue, StandingValue, SubOptsValue, ValidationResult
 from ethlib.networking.quic._codec_types import Header as QuicHeader
 from ethlib.networking.quic._codec_types import Frame as QuicFrame
 from ethlib.networking.quic._codec_types import PacketType as QuicPacketType
@@ -258,6 +258,10 @@ def sha256(data: bytes, /) -> bytes:
     """SHA-256 of a byte string shorter than 2^61 bytes, the bound of FIPS 180-4 §1."""
     ...
 
+def sha512(data: bytes, /) -> bytes:
+    """SHA-512 of a message, FIPS 180-4 §6.4."""
+    ...
+
 def keccak256(data: bytes, /) -> bytes:
     """Keccak-256 of a byte string, `KECCAK[512](N, 256)` of FIPS 202 §5.2."""
     ...
@@ -367,7 +371,11 @@ def aes_gcm_decrypt(key: bytes, iv: bytes, ciphertext: bytes, aad: bytes, tag: b
     ...
 
 def hmac_sha256(key: bytes, message: bytes, /) -> bytes:
-    """HMAC-SHA-256 of a message under a secret key: `H(K ^ opad, H(K ^ ipad, text))`."""
+    """HMAC-SHA-256 of a message under a secret key: `H(K XOR opad, H(K XOR ipad, text))`."""
+    ...
+
+def hmac_sha512(key: bytes, message: bytes, /) -> bytes:
+    """The 64-byte HMAC-SHA-512 tag of a message under a key, RFC 2104 §2."""
     ...
 
 def hkdf_sha256(salt: bytes, ikm: bytes, info: bytes, length: int, /) -> bytes:
@@ -388,6 +396,22 @@ def concat_kdf_sha256(z: bytes, fixed_info: bytes, length: int, /) -> bytes:
 
 def pbkdf2_sha256(password: bytes, salt: bytes, iterations: int, length: int, /) -> bytes:
     """PBKDF2-HMAC-SHA-256, RFC 8018 §5.2, with the output length in bytes."""
+    ...
+
+def pbkdf2_sha512(password: bytes, salt: bytes, iterations: int, length: int, /) -> bytes:
+    """PBKDF2-HMAC-SHA-512, RFC 8018 §5.2, with the output length in bytes."""
+    ...
+
+def bip39_entropy_to_mnemonic(entropy: bytes, /) -> str:
+    """The sentence of the entropy, BIP-39 "Generating the mnemonic"."""
+    ...
+
+def bip39_mnemonic_to_entropy(mnemonic: str, /) -> bytes:
+    """The entropy of a sentence, after checking its word count, its words and its checksum."""
+    ...
+
+def bip39_seed(mnemonic: str, passphrase: str, /) -> bytes:
+    """The seed of a mnemonic sentence and a passphrase, BIP-39 "From mnemonic to seed"."""
     ...
 
 def salsa208(block: bytes, /) -> bytes:
@@ -930,11 +954,11 @@ def consensus_process_bid(name: str, fork: str, config: dict[str, Any] | None, s
     """None when a proposer accepts a signed bid, or the name of the rule that refuses it."""
     ...
 
-def consensus_is_eligible_for_bid_gloas(name: str, fork: str, state: bytes, preferences: list[bytes] | tuple[bytes, ...], slot: int, parent_hash: bytes, parent_root: bytes, pubkey: bytes, /) -> bool:
+def consensus_is_eligible_for_bid_gloas(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, state: bytes, preferences: list[bytes] | tuple[bytes, ...], slot: int, parent_hash: bytes, parent_root: bytes, pubkey: bytes, /) -> bool:
     """From Gloas: whether a builder serves a request for a bid."""
     ...
 
-def consensus_validate_bid(name: str, fork: str, config: dict[str, Any] | None, state: bytes, preferences: bytes, parent_gas_limit: int, signed: bytes, fee_recipient: bytes, /) -> str | None:
+def consensus_validate_bid(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, config: dict[str, Any] | None, state: bytes, parent_hash: bytes, preferences: list[bytes] | tuple[bytes, ...], parent_gas_limit: int, parent_requests: bytes, signed: bytes, /) -> str | None:
     """From Gloas: None when a proposer accepts a fetched bid, or the name of the rule that refuses it."""
     ...
 
@@ -1800,6 +1824,22 @@ def snap_verify_storage_ranges(roots: list[bytes] | tuple[bytes, ...], start: by
 
 def era1_decode(data: bytes, /) -> tuple[int, list[tuple[bytes, bytes, bytes, int]], list[tuple[int, bytes]], bytes]:
     """The contents of an era1 file, as plain values."""
+    ...
+
+def e2hs_decode(data: bytes, /) -> tuple[int, list[tuple[bytes, bytes, bytes, bytes]], list[tuple[int, bytes]]]:
+    """The contents of an e2hs file, as plain values."""
+    ...
+
+def e2hs_file_name(network: str, data: bytes, /) -> str:
+    """The name of an e2hs file on a network, or the fault of the file."""
+    ...
+
+def ere_decode(data: bytes, /) -> tuple[int, list[int], list[tuple[bytes, bytes, bytes | None, int | None, tuple[int | None, bytes] | None, int]], list[tuple[int, bytes]], bytes | None]:
+    """The contents of an ere file, as plain values."""
+    ...
+
+def ere_file_name(network: str, data: bytes, /) -> str:
+    """The name of an ere file on the network `network`, or the fault of the file."""
     ...
 
 def era_decode(name: str, config: dict[str, Any] | None, data: bytes, /) -> tuple[str | None, list[tuple[int, list[tuple[int, str, bytes, bytes]], str, bytes, list[tuple[int, bytes]]]]]:

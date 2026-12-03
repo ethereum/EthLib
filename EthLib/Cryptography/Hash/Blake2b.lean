@@ -1,5 +1,7 @@
 module
 
+public import EthLib.Cryptography.Hash.Sha512
+
 /-!
 # The BLAKE2b compression function
 
@@ -36,12 +38,10 @@ The RFC's `^` is exclusive-or (§2.3), which Lean writes `^^^`. -/
 
 Word `i` is `floor(2^64 * frac(sqrt(p)))`, where `p` is the `(i + 1)`-th prime.
 
-These are also the initial hash values of SHA-512.
+RFC 7693 §2.6 notes that they are the initial hash value of SHA-512.
 
 The kernel checks every word against its square root in the proofs. -/
-def IV : Vector UInt64 8 := #v[
-  0x6A09E667F3BCC908, 0xBB67AE8584CAA73B, 0x3C6EF372FE94F82B, 0xA54FF53A5F1D36F1,
-  0x510E527FADE682D1, 0x9B05688C2B3E6C1F, 0x1F83D9ABFB41BD6B, 0x5BE0CD19137E2179]
+def IV : Vector UInt64 8 := Sha512.IV
 
 /-- The message schedule, RFC 7693 §2.7.
 

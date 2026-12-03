@@ -61,11 +61,13 @@ variable (p : GossipsubParameters) (c : ClientChoices) (sel : Select)
 
 /-- Joining a new topic sends one GRAFT per peer of its new mesh, in the mesh order.
 
-It sends nothing else. -/
+It names the arrival of each of them in the mesh for the score, and does nothing else. -/
 theorem join_out (h : topic ∉ s.topics) :
     (join p sel standing now topic s).2 =
       { control := (peersOf (join p sel standing now topic s).1.mesh topic).map
-          (·, graftOf topic) } := by
+          (·, graftOf topic)
+        events := (peersOf (join p sel standing now topic s).1.mesh topic).map
+          (·, .graft topic) } := by
   simp only [join, h, ↓reduceIte, Router.peersOf_setPeers]
 
 /-- The mesh of a newly joined topic has at most the target number of peers.
@@ -163,10 +165,11 @@ theorem join_explicit (hsel : sel.Lawful) (h : ∀ t, ∀ q ∈ peersOf s.mesh t
 
 /-- Leaving a joined topic sends a PRUNE with the unsubscribe backoff to each of its mesh peers.
 
-It sends nothing else. -/
+It names the departure of each of them from the mesh for the score, and does nothing else. -/
 theorem leave_out (h : topic ∈ s.topics) :
     (leave c now topic s).2 =
-      { control := (peersOf s.mesh topic).map (·, pruneOf topic c.unsubscribeBackoffS) } := by
+      { control := (peersOf s.mesh topic).map (·, pruneOf topic c.unsubscribeBackoffS)
+        events := (peersOf s.mesh topic).map (·, .prune topic) } := by
   simp only [leave, h, not_true_eq_false, ↓reduceIte]
 
 /-- After leaving a topic, the topic is not joined. -/
@@ -390,6 +393,47 @@ theorem publish_receiveRpc {m : Message}
         exact Router.receiveRpc_seen p' c'' b' pb' st' mi' v' n' sr' r' r hr) he
   exact Router.receiveRpc_seen_skip p c' backoffMs pruneBackoffMs standing' msgId validate now' src
     rpc _ he' ht hid
+
+/-- The peers of a topic after the peers of every topic are filtered. -/
+private theorem peersOf_map_filter (m : List (String × List PeerId)) (f : PeerId → Bool)
+    (t : String) :
+    peersOf (m.map fun e => (e.1, e.2.filter f)) t = (peersOf m t).filter f := by
+  unfold peersOf
+  induction m with
+  | nil => rfl
+  | cons x m ih =>
+    obtain ⟨a, b⟩ := x
+    by_cases h : t = a
+    · subst h; simp [List.lookup]
+    · have : (t == a) = false := by simpa using h
+      simp [List.lookup, this, ih]
+
+/-- A peer that disconnects is in no mesh after. -/
+theorem disconnect_mesh (q : PeerId) (s : RouterState) (t : String) :
+    q ∉ peersOf (disconnect q s).1.mesh t := by
+  simp [disconnect, peersOf_map_filter]
+
+/-- A peer that disconnects is named as leaving each mesh that held it, for the score. -/
+theorem disconnect_prune_event {q : PeerId} {s : RouterState} {t : String}
+    (h : q ∈ peersOf s.mesh t) : (q, .prune t) ∈ (disconnect q s).2.events := by
+  unfold peersOf at h
+  cases hl : s.mesh.lookup t with
+  | none => simp [hl] at h
+  | some ps =>
+    simp only [hl, Option.getD_some] at h
+    have hm : (t, ps) ∈ s.mesh := by
+      obtain ⟨l1, l2, e, -⟩ := List.lookup_eq_some_iff.1 hl
+      rw [e]; simp
+    simp only [disconnect, List.mem_map, List.mem_filter]
+    exact ⟨(t, ps), ⟨hm, by simpa using h⟩, rfl⟩
+
+/-- A disconnection names only departures of its peer, from mesh entries that hold it. -/
+theorem disconnect_events {q : PeerId} {s : RouterState} {e : PeerId × ScoreEvent}
+    (h : e ∈ (disconnect q s).2.events) :
+    ∃ t ps, (t, ps) ∈ s.mesh ∧ q ∈ ps ∧ e = (q, .prune t) := by
+  simp only [disconnect, List.mem_map, List.mem_filter, decide_eq_true_eq] at h
+  obtain ⟨⟨t, ps⟩, ⟨hm, hq⟩, rfl⟩ := h
+  exact ⟨t, ps, hm, hq, rfl⟩
 
 /-- The choice of the first candidates is lawful, so every result holds for it. -/
 theorem Select.first_lawful : Select.first.Lawful := fun n l =>

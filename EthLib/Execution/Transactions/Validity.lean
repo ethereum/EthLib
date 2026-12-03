@@ -395,15 +395,18 @@ def checkContents (fork : Fork) : Transaction → Except TransactionError Unit
 
 By default every rule holds, as in a real block.
 
-[EIP-8037][eip-8037] adds the two caps on the gas.
+[EIP-7825][eip-7825] caps the gas limit, and [EIP-8037][eip-8037] adds the two caps on the gas.
 
+[eip-7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
 [eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#transaction-validation -/
 structure LiftedRules where
   /-- Skip the check that the nonce of the transaction is the nonce of its sender. -/
   nonce : Bool := false
-  /-- Lift the caps at `2^24` on the intrinsic gas, the floor and the execution gas.
+  /-- Lift the caps at `2^24` on the gas.
 
-  They exist from Glamsterdam; the cap of Fusaka to BPO5 stays. -/
+  From Fusaka to BPO5, that is the cap on the gas limit.
+
+  From Glamsterdam, it is the caps on the intrinsic gas, the floor and the execution gas. -/
   gasCap : Bool := false
   /-- Lift the cap at `2^32 - 1` on the gas limit, which a simulation does in both modes. -/
   totalGasCap : Bool := false
@@ -429,7 +432,7 @@ It returns the intrinsic gas.
 
 The first rule that fails gives the error, and the body marks the order of each fork.
 
-A simulation can lift the caps of Glamsterdam on the gas.
+A simulation can lift the caps on the gas.
 
 A typed transaction exists from the fork of the EIP that adds its type to [EIP-2718][eip-2718]:
 
@@ -493,7 +496,9 @@ def validateTransaction (fork : Fork) (sender : Address) (tx : Transaction)
     -- Before Glamsterdam: the gas, the init code, then from Fusaka the gas limit is at most `2^24`.
     coversMinimum
     initCodeFits
-    ensure (fork ≥ .fusaka → tx.gas.toNat ≤ TX_MAX_GAS_LIMIT) (.gasLimitExceeded tx.gas.toNat)
+    -- A simulation may lift this cap.
+    unless lifted.gasCap do
+      ensure (fork ≥ .fusaka → tx.gas.toNat ≤ TX_MAX_GAS_LIMIT) (.gasLimitExceeded tx.gas.toNat)
     -- Then the nonce and the fees.
     nonceFits
     feesOrdered

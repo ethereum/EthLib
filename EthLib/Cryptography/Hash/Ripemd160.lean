@@ -130,7 +130,7 @@ The message is whole bytes, so the set bit and the seven zero bits after it are 
 -/
 def pad (message : ByteArray) : ByteArray :=
   -- RFC 1320 §3.1: a single 1 bit, then 0 bits; §3.2: then the 64-bit length.
-  Padding.pad lengthBytes message
+  Padding.pad 64 8 lengthBytes message
 
 /-! ## One block
 

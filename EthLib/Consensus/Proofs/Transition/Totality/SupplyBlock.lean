@@ -392,29 +392,33 @@ private theorem rise_depositRequest {s t : BeaconState preset fork} {electra : .
 private theorem rise_queueExcess {s t : BeaconState preset fork} {electra : .pectra ≤ fork}
     {index : ValidatorIndex} (ok : queueExcessActiveBalance s electra index = .ok t) :
     Rise 0 s t := by
-  simp only [queueExcessActiveBalance, bind_ok_iff] at ok
-  obtain ⟨balance, found, ok⟩ := ok
-  split at ok
-  · rename_i above
-    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨validator, _, pending, appended, mid, setOk, rfl⟩ := ok
-    obtain ⟨inside, rfl⟩ := setBalance_ok setOk
-    have old : s.balances.data[index.toNat] = balance := by
+  obtain ⟨run, rfl⟩ := queueExcessActiveBalance_steps ok
+  by_cases above : preset.MIN_ACTIVATION_BALANCE < run.balance
+  -- With an excess the balance falls by the amount of the new deposit.
+  · obtain ⟨inside, lowered⟩ := setBalance_ok (run.loweredOk above)
+    have old : s.balances.data[index.toNat] = run.balance := by
+      have found := run.balanceOk
       unfold getBalance at found
       simpa [Array.getElem?_eq_getElem inside] using found
     have sum := balanceSum_putBalance s inside preset.MIN_ACTIVATION_BALANCE
-    have pend := pendingDepositSum_of_push (s := s)
-      (t := { s.putBalance index.toNat inside preset.MIN_ACTIVATION_BALANCE with
-        pendingDeposits := fun _ => pending }) electra (appendWithinLimit_data appended)
-    refine Rise.of_le rfl (Nat.le_of_eq ?_)
+    have balances : run.result.balances =
+        (s.putBalance index.toNat inside preset.MIN_ACTIVATION_BALANCE).balances := by
+      rw [run.balances_result, ite_eq_left above, lowered]
+    have pend := pendingDepositSum_of_push (s := s) (t := run.result) electra (by
+      rw [run.pendingDeposits_result, ite_eq_left above,
+        appendWithinLimit_data (run.pendingOk above)])
+    refine Rise.of_le (by rw [run.result_writes]) (Nat.le_of_eq ?_)
     have low := UInt64.lt_iff_toNat_lt.mp above
     rw [old] at sum
     unfold supply
     rw [pend, UInt64.toNat_sub_of_le _ _ (UInt64.le_of_lt above)]
-    change balanceSum (s.putBalance index.toNat inside preset.MIN_ACTIVATION_BALANCE) + _ = _
+    have same : balanceSum run.result =
+        balanceSum (s.putBalance index.toNat inside preset.MIN_ACTIVATION_BALANCE) := by
+      unfold balanceSum
+      rw [balances]
     omega
-  · simp only [pure, Except.pure, Except.ok.injEq] at ok
-    subst ok
+  -- Without an excess the state stays.
+  · rw [run.result_of_not_lt above]
     exact Rise.refl _
 
 /-- A consolidation request moves at most an excess balance to the pending deposits. -/
@@ -423,9 +427,8 @@ private theorem rise_consolidationRequest {s t : BeaconState preset fork}
     (ok : processConsolidationRequest config s electra request = .ok t) : Rise 0 s t := by
   have compounding {a b : BeaconState preset fork} {index : ValidatorIndex}
       (switched : switchToCompoundingValidator a electra index = .ok b) : Rise 0 a b := by
-    simp only [switchToCompoundingValidator, bind_ok_iff] at switched
-    obtain ⟨_, _, _, set, queued⟩ := switched
-    exact (fixed_setValidator set).rise.trans (rise_queueExcess queued)
+    obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps switched
+    exact (fixed_setValidator run.switchedOk).rise.trans (rise_queueExcess run.queuedOk)
   rcases consolidationRequest_cases ok with rfl | ⟨_, _, _, switched⟩ | ⟨_, _, _, _, _, queued⟩
   · exact Rise.refl _
   · exact compounding switched
@@ -726,16 +729,8 @@ private theorem flags_depositRequest {s t : BeaconState preset fork} {electra : 
 private theorem flags_queueExcess {s t : BeaconState preset fork} {electra : .pectra ≤ fork}
     {index : ValidatorIndex} (ok : queueExcessActiveBalance s electra index = .ok t) :
     ParticipationKept s t := by
-  simp only [queueExcessActiveBalance, bind_ok_iff] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, _, setOk, rfl⟩ := ok
-    have set := flags_setBalance setOk
-    exact set.trans ⟨rfl, rfl⟩
-  · simp only [pure, Except.pure, Except.ok.injEq] at ok
-    subst ok
-    exact ParticipationKept.refl _
+  obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes ok
+  exact ⟨rfl, rfl⟩
 
 private theorem flags_consolidationRequest {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} {request : ConsolidationRequest}
@@ -744,9 +739,8 @@ private theorem flags_consolidationRequest {s t : BeaconState preset fork}
   have compounding {a b : BeaconState preset fork} {index : ValidatorIndex}
       (switched : switchToCompoundingValidator a electra index = .ok b) :
       ParticipationKept a b := by
-    simp only [switchToCompoundingValidator, bind_ok_iff] at switched
-    obtain ⟨_, _, _, set, queued⟩ := switched
-    exact (fixed_setValidator set).flags.trans (flags_queueExcess queued)
+    obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps switched
+    exact (fixed_setValidator run.switchedOk).flags.trans (flags_queueExcess run.queuedOk)
   rcases consolidationRequest_cases ok with rfl | ⟨_, _, _, switched⟩ | ⟨_, _, _, _, _, queued⟩
   · exact ParticipationKept.refl _
   · exact compounding switched

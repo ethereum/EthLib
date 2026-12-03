@@ -175,25 +175,62 @@ theorem canonicalOrder_of_starters {chars : List Char}
   rw [foldl_starters _ (fun out c h => by simp [h]) chars #[] starters]
   simp
 
+/-- A fold whose steps only append to the output runs alike from any output. -/
+private theorem foldl_from_output (f : Array Char × List (Char × Nat) → Char →
+      Array Char × List (Char × Nat))
+    (step : ∀ out marks c,
+      f (out, marks) c = (out ++ (f (#[], marks) c).1, (f (#[], marks) c).2)) :
+    ∀ (chars : List Char) (out : Array Char) (marks : List (Char × Nat)),
+      chars.foldl f (out, marks) =
+        (out ++ (chars.foldl f (#[], marks)).1, (chars.foldl f (#[], marks)).2)
+  | [], out, marks => by simp
+  | c :: chars, out, marks => by
+    simp only [List.foldl_cons]
+    rw [step out marks c, foldl_from_output f step chars (out ++ _) _,
+      foldl_from_output f step chars (f (#[], marks) c).1 _]
+    simp [Array.append_assoc]
+
+/-- Canonical ordering leaves a prefix of starters in place, and orders the rest alone. -/
+theorem canonicalOrder_append_of_starters {pre : List Char}
+    (starters : ∀ c ∈ pre, combiningClass c = 0) (rest : List Char) :
+    canonicalOrder (pre ++ rest) = pre ++ canonicalOrder rest := by
+  unfold canonicalOrder
+  rw [List.foldl_append, foldl_starters _ (fun out c h => by simp [h]) pre #[] starters,
+    foldl_from_output _ (fun out marks c => by
+      dsimp only
+      split <;> simp [← Array.toList_inj]) rest]
+  simp
+
 /-! ## NFKD -/
+
+/-- Characters below U+00A0 decompose to themselves. -/
+private theorem flatMap_decompose_of_lt {chars : List Char} (low : ∀ c ∈ chars, c.toNat < 0xA0) :
+    chars.flatMap decompose = chars := by
+  induction chars with
+  | nil => rfl
+  | cons c rest ih =>
+    rw [List.flatMap_cons, decompose_of_lt (low c (by simp)),
+      ih fun d hd => low d (by simp [hd])]
+    rfl
 
 /-- Text below U+00A0, which holds all of ASCII, is its own NFKD form. -/
 theorem nfkd_of_lt {text : String} (below : ∀ c ∈ text.toList, c.toNat < 0xA0) :
     nfkd text = text := by
   unfold nfkd
-  -- Each character decomposes to itself.
-  have same : ∀ chars : List Char, (∀ c ∈ chars, c.toNat < 0xA0) →
-      chars.flatMap decompose = chars := by
-    intro chars low
-    induction chars with
-    | nil => rfl
-    | cons c rest ih =>
-      rw [List.flatMap_cons, decompose_of_lt (low c (by simp)),
-        ih fun d hd => low d (by simp [hd])]
-      rfl
-  -- Each character is a starter, so ordering changes nothing.
-  rw [same _ below]
+  -- Each character decomposes to itself, and is a starter, so ordering changes nothing.
+  rw [flatMap_decompose_of_lt below]
   rw [canonicalOrder_of_starters fun c hc => combiningClass_of_lt (by have := below c hc; omega)]
   exact String.ofList_toList
+
+/-- A prefix below U+00A0 stays as it is, and the rest is normalized alone. -/
+theorem nfkd_append_of_lt {pre : String} (below : ∀ c ∈ pre.toList, c.toNat < 0xA0)
+    (rest : String) : nfkd (pre ++ rest) = pre ++ nfkd rest := by
+  unfold nfkd
+  -- Each character of the prefix decomposes to itself, and is a starter.
+  rw [String.toList_append, List.flatMap_append, flatMap_decompose_of_lt below,
+    canonicalOrder_append_of_starters fun c hc => combiningClass_of_lt
+      (by have := below c hc; omega)]
+  apply String.ext
+  simp [String.toList_ofList]
 
 end EthLib.Cryptography.Unicode

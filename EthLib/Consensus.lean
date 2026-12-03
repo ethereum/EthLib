@@ -62,6 +62,7 @@ public import EthLib.Consensus.DataAvailability.Blob
 public import EthLib.Consensus.DataAvailability.Column
 public import EthLib.Consensus.DataAvailability.Custody
 public import EthLib.Consensus.DataAvailability.CustodyColumns
+public import EthLib.Consensus.DataAvailability.Sampling
 public import EthLib.Consensus.DepositTree
 public import EthLib.Consensus.ForkChoice.FastConfirmation
 public import EthLib.Consensus.ForkChoice.Handlers
@@ -82,6 +83,7 @@ public import EthLib.Consensus.Gossip.LightClient
 public import EthLib.Consensus.Gossip.Message
 public import EthLib.Consensus.Gossip.Bounds
 public import EthLib.Consensus.Gossip.Clock
+public import EthLib.Consensus.Gossip.CrossSeed
 public import EthLib.Consensus.Gossip.Decode
 public import EthLib.Consensus.Gossip.Operations
 public import EthLib.Consensus.Gossip.Payload
@@ -122,6 +124,7 @@ public import EthLib.Consensus.ReqResp.Bounds
 public import EthLib.Consensus.ReqResp.Chunk
 public import EthLib.Consensus.ReqResp.Messages
 public import EthLib.Consensus.ReqResp.ResponseBounds
+public import EthLib.Consensus.ReqResp.Serving
 public import EthLib.Consensus.ReqResp.Validity
 public import EthLib.Consensus.Shuffle
 public import EthLib.Consensus.SlashingProtection

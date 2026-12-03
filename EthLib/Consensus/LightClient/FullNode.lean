@@ -25,6 +25,10 @@ The state of the attested block proves the next sync committee and the finalized
 
 The finality update and the optimistic update keep parts of an update.
 
+Of the updates that it derives, a full node serves the best one of each sync committee period.
+
+Two updates of different forks are ranked with the older one upgraded, and each is kept as it is.
+
 These rules hold from Altair, as the sync protocol does.
 -/
 
@@ -204,6 +208,61 @@ def createLightClientUpdate (config : Config) {signatureFork finalizedFork : For
     finalityBranch
     syncAggregate := aggregate
     signatureSlot := block.message.slot }
+
+/-- Whether a full node considers an update: its attested and signature slots share a period. -/
+def LightClientUpdate.isConsidered (update : LightClientUpdate preset fork) : Bool :=
+  computeSyncCommitteePeriodAtSlot preset update.attestedHeader.beacon.slot ==
+    computeSyncCommitteePeriodAtSlot preset update.signatureSlot
+
+/-- An update of a light client, with its fork. -/
+abbrev AnyLightClientUpdate (preset : Preset) : Type :=
+  (fork : Fork) × LightClientUpdate preset fork
+
+/-- Whether a new update ranks above an old one, each of its own fork.
+
+The update of the earlier fork is upgraded to the later fork, for the comparison only. -/
+def isBetterAnyUpdate (config : Config) (newUpdate oldUpdate : AnyLightClientUpdate preset) :
+    Except LightClientError Bool :=
+  -- A store of a later fork reads data of an earlier fork once upgraded.
+  --
+  -- The network keeps each update in its own form, so the upgrade serves the comparison only.
+  if later : newUpdate.1 ≤ oldUpdate.1 then do
+    return isBetterUpdate (← newUpdate.2.upgrade config oldUpdate.1 later) oldUpdate.2
+  else do
+    return isBetterUpdate newUpdate.2
+      (← oldUpdate.2.upgrade config newUpdate.1 (Nat.le_of_lt (Nat.lt_of_not_le later)))
+
+/-- The best updates of each sync committee period, after a full node reads one more update. -/
+def recordBestUpdate (config : Config) (best : Std.TreeMap UInt64 (AnyLightClientUpdate preset))
+    (update : AnyLightClientUpdate preset) :
+    Except LightClientError (Std.TreeMap UInt64 (AnyLightClientUpdate preset)) := do
+  -- An update counts only when its attested and signature slots share a period.
+  if update.2.isConsidered then
+    -- It belongs to the period of the slot of its attested header.
+    let period := computeSyncCommitteePeriodAtSlot preset update.2.attestedHeader.beacon.slot
+    -- It becomes the best of that period when the period has none, or when it ranks above it.
+    --
+    -- Of two updates that rank alike, the one read first stays.
+    --
+    -- The update kept is the one read, in its own fork, not its upgrade.
+    match best[period]? with
+    | none => return best.insert period update
+    | some old =>
+      if ← isBetterAnyUpdate config update old then return best.insert period update
+      else return best
+  else return best
+
+/-- The best update of each sync committee period, among the updates that a full node derives. -/
+def bestUpdatesByPeriod (config : Config) (candidates : List (AnyLightClientUpdate preset)) :
+    Except LightClientError (Std.TreeMap UInt64 (AnyLightClientUpdate preset)) :=
+  -- The caller gives only updates that a full node derives, with the minimum of signers.
+  --
+  -- The caller gives only the updates whose aggregate is from a block of the canonical chain.
+  --
+  -- The candidates may be of different forks, as in a period that spans a fork.
+  --
+  -- The candidates are read in order, from no update for any period.
+  candidates.foldlM (recordBestUpdate config) ∅
 
 /-- The finality update that an update gives: its headers, its finality branch and signature. -/
 def createLightClientFinalityUpdate (update : LightClientUpdate preset fork) :

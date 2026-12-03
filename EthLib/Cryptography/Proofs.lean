@@ -128,6 +128,7 @@ public import EthLib.Cryptography.Proofs.X25519.Ladder
 public import EthLib.Cryptography.Proofs.X25519.Agreement
 public import EthLib.Cryptography.Proofs.ChaCha20Poly1305
 public import EthLib.Cryptography.Proofs.Keystore
+public import EthLib.Cryptography.Proofs.Bip39
 public import EthLib.Cryptography.Proofs.MillerFunction
 public import EthLib.Cryptography.Proofs.MillerDivisor
 public import EthLib.Cryptography.Proofs.MillerLines

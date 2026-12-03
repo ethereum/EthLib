@@ -416,34 +416,28 @@ private theorem processBlsToExecutionChange {signed : SignedBLSToExecutionChange
 private theorem queueExcessActiveBalance {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (ok : Consensus.queueExcessActiveBalance state electra index = .ok after) :
     Kept config state after := by
-  simp only [Consensus.queueExcessActiveBalance, bind_ok_iff] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, _, set, rfl⟩ := ok
-    obtain ⟨_, rfl⟩ := setBalance_ok set
-    exact of_data
-  · cases ok; exact refl _
+  obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes ok
+  exact of_data
 
 private theorem switchToCompoundingValidator {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (ok : Consensus.switchToCompoundingValidator state electra index = .ok after) :
     Kept config state after := by
-  simp only [Consensus.switchToCompoundingValidator, bind_ok_iff] at ok
-  obtain ⟨_, found, _, set, queued⟩ := ok
-  exact (setValidator (config := config) found set id id id (fun held => held)).trans
-    (queueExcessActiveBalance queued)
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps ok
+  exact (setValidator (config := config) run.validatorOk run.switchedOk id id id
+    (fun held => held)).trans (queueExcessActiveBalance run.queuedOk)
 
 private theorem processWithdrawalRequest {electra : .pectra ≤ fork} {request : WithdrawalRequest}
     (ok : Consensus.processWithdrawalRequest config state electra request = .ok after) :
     Kept config state after := by
   rcases withdrawalRequest_cases ok with rfl | ⟨_, _, accepted, exited⟩ |
-    ⟨_, _, _, _, withdrawn⟩
+    ⟨_, _, _, requested, withdrawn⟩
   · exact refl _
   · exact initiateValidatorExit (config := config) (getValidator_eq_ok_iff.mpr accepted.found)
       (activationLe_of_active (isActiveValidator_of_canRequest accepted.allowed)) exited
-  · exact of_data (congrArg (·.data) (requestPartialWithdrawal_kept withdrawn).1)
-      (frame_requestPartialWithdrawal withdrawn).finalized
-      (frame_requestPartialWithdrawal withdrawn).slot
+  · have inside := requested.lt_size
+    exact of_data (congrArg (·.data) (requestPartialWithdrawal_kept withdrawn).1)
+      (frame_requestPartialWithdrawal inside withdrawn).finalized
+      (frame_requestPartialWithdrawal inside withdrawn).slot
 
 private theorem queueConsolidation {electra : .pectra ≤ fork}
     {sourceIndex targetIndex : ValidatorIndex} {source : Validator}
@@ -452,14 +446,11 @@ private theorem queueConsolidation {electra : .pectra ≤ fork}
     (ok : Consensus.queueConsolidation config state electra sourceIndex source targetIndex =
       .ok after) : Kept config state after := by
   obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
-  have churn := run.churned
-  exact (of_data (config := config) (state := state)
-    (t := { state with
-      consolidationBalanceToConsume := fun _ => run.rest
-      earliestConsolidationEpoch := fun _ => run.epoch }) rfl).trans <|
+  have churnOk := run.churned
+  exact (of_data (config := config) (state := state) (t := run.churn.result.1) rfl).trans <|
     (setValidator (config := config) (old := source)
       (getValidator_eq_ok_iff.mpr (by simpa using found)) run.writtenOk (fun _ => by
-      have early := (computeConsolidationEpochAndUpdateChurn_first churn).1
+      have early := (computeConsolidationEpochAndUpdateChurn_first churnOk).1
       have bound := UInt64.le_iff_toNat_le.mp assigned
       change source.activationEpoch.toNat ≤ UInt64.toNat _
       dsimp only at *
@@ -471,7 +462,7 @@ private theorem queueConsolidation {electra : .pectra ≤ fork}
         omega)
       -- The source's new exit is beyond the seed lookahead of the current epoch.
       (fun _ _ => by
-        have early := (computeConsolidationEpochAndUpdateChurn_first churn).1
+        have early := (computeConsolidationEpochAndUpdateChurn_first churnOk).1
         have bound := UInt64.le_iff_toNat_le.mp assigned
         change source.activationEpoch.toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤
           UInt64.toNat _

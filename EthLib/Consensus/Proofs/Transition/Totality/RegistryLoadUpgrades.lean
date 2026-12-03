@@ -155,20 +155,18 @@ private theorem queueCompoundingExcess_load {fork : Fork} {state after : BeaconS
   unfold queueCompoundingExcess at computed
   split at computed
   · split at computed
-    · have queued := liftAccessor_ok.mp computed
-      simp only [queueExcessActiveBalance, bind_ok_iff] at queued
-      obtain ⟨balance, found, queued⟩ := queued
-      split at queued
-      · rename_i above
-        simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at queued
-        obtain ⟨_, validatorFound, _, appended, _, set, rfl⟩ := queued
-        obtain ⟨inside, rfl⟩ := setBalance_ok set
-        have within := lt_of_getValidator validatorFound
-        have read := getElem?_of_getBalance found
+    · obtain ⟨run, rfl⟩ := queueExcessActiveBalance_steps (liftAccessor_ok.mp computed)
+      rw [run.balances_result, run.pendingDeposits_result]
+      by_cases above : preset.MIN_ACTIVATION_BALANCE < run.balance
+      -- With an excess one more deposit waits, and one fewer balance has an excess.
+      · obtain ⟨inside, lowered⟩ := setBalance_ok (run.loweredOk above)
+        have within := lt_of_getValidator (run.validatorOk above)
+        have read := getElem?_of_getBalance run.balanceOk
         have fewer := excessCount_set (preset := preset) inside (sized ▸ within) read above
-        simp only [BeaconState.putBalance, appendWithinLimit_data appended, Array.size_push]
+        simp only [above, ↓reduceIte, lowered, BeaconState.putBalance,
+          appendWithinLimit_data (run.pendingOk above), Array.size_push]
         omega
-      · cases queued
+      · simp only [above, ↓reduceIte]
         exact Nat.le_refl _
     · cases computed
       exact Nat.le_refl _

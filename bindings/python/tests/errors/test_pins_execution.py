@@ -9,8 +9,10 @@ from ethlib.errors import (
     BlockError,
     ChainError,
     Devp2pError,
+    E2hsError,
     EngineError,
     Era1Error,
+    EreError,
     EthLibError,
     EthWireError,
     EvmError,
@@ -291,6 +293,28 @@ ACCOUNT_ANSWER = {
             ),
             lambda: history.decode_era1(b""),
             id="era1",
+        ),
+        # An e2hs file starts with a version entry.
+        pytest.param(
+            E2hsError,
+            1,
+            (
+                "e2hs file rejected: EthLib.Execution.History.E2hsError.e2store "
+                "(EthLib.Serialization.E2store.E2storeError.noVersion none)"
+            ),
+            lambda: history.decode_e2hs(b""),
+            id="e2hs",
+        ),
+        # An ere file starts with a version entry.
+        pytest.param(
+            EreError,
+            1,
+            (
+                "ere file rejected: EthLib.Execution.History.EreError.e2store "
+                "(EthLib.Serialization.E2store.E2storeError.noVersion none)"
+            ),
+            lambda: history.decode_ere(b""),
+            id="ere",
         ),
         # 0x80 is the type of no transaction.
         pytest.param(

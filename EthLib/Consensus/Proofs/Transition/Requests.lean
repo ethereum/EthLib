@@ -432,28 +432,23 @@ theorem getElem?_toNat_of_ofNatChecked {position : Fin state.validators.data.siz
 structure ConsolidationRun (config : Config) (state : BeaconState preset fork)
     (electra : .pectra ≤ fork) (sourceIndex : ValidatorIndex) (source : Validator)
     (targetIndex : ValidatorIndex) where
-  /-- The exit epoch of the source. -/
-  epoch : Epoch
+  /-- The consolidation churn of the effective balance of the source. -/
+  churn : ConsolidationChurnRun config state electra source.effectiveBalance
   /-- The withdrawable epoch of the source. -/
   withdrawal : Epoch
-  /-- The consolidation churn left over. -/
-  rest : Gwei
   /-- The state with the churn updated and the source exiting. -/
   written : BeaconState preset fork
   /-- The queue of pending consolidations with the new one appended. -/
   pending : PendingConsolidations preset fork
-  /-- The consolidation churn writes only the churn left and the earliest consolidation epoch. -/
-  churned : computeConsolidationEpochAndUpdateChurn config state electra source.effectiveBalance =
-    .ok ({ state with
-      consolidationBalanceToConsume := fun _ => rest
-      earliestConsolidationEpoch := fun _ => epoch }, epoch)
-  /-- The withdrawable epoch is a fixed delay after the exit epoch. -/
-  withdrawalOk : addChecked epoch config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY = .ok withdrawal
-  /-- The source gets both epochs. -/
-  writtenOk : ({ state with
-      consolidationBalanceToConsume := fun _ => rest
-      earliestConsolidationEpoch := fun _ => epoch } : BeaconState preset fork).setValidator
-    sourceIndex { source with exitEpoch := epoch, withdrawableEpoch := withdrawal } = .ok written
+  /-- A checked addition gives the withdrawable epoch.
+
+  It adds the withdrawability delay to the exit epoch. -/
+  withdrawalOk : addChecked churn.epoch config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY = .ok withdrawal
+  /-- Setting the validator of the source in the state after the churn gives the written state.
+
+  The source gets both epochs. -/
+  writtenOk : churn.result.1.setValidator sourceIndex
+    { source with exitEpoch := churn.epoch, withdrawableEpoch := withdrawal } = .ok written
   /-- The consolidation is appended to the queue. -/
   pendingOk : appendWithinLimit (written.pendingConsolidations electra) ⟨sourceIndex, targetIndex⟩ =
     .ok pending
@@ -482,10 +477,17 @@ theorem queueConsolidation_steps {electra : .pectra ≤ fork} {sourceIndex : Val
     pure, Except.pure, Except.ok.injEq] at computed
   obtain ⟨⟨_, epoch⟩, churned, withdrawal, added, written, set, pending, appended, rfl⟩ :=
     computed
-  have call := churned
   -- The result is a pair, so the equation is taken apart by its components.
   obtain ⟨churnRun, ⟨⟩⟩ := computeConsolidationEpochAndUpdateChurn_steps churned
-  exact ⟨⟨_, withdrawal, churnRun.left, written, pending, call, added, set, appended⟩, rfl⟩
+  exact ⟨⟨churnRun, withdrawal, written, pending, added, set, appended⟩, rfl⟩
+
+/-- From Electra: the consolidation churn of a queueing returns the result of the churn run. -/
+theorem ConsolidationRun.churned {electra : .pectra ≤ fork} {sourceIndex : ValidatorIndex}
+    {source : Validator} {targetIndex : ValidatorIndex}
+    (run : ConsolidationRun config state electra sourceIndex source targetIndex) :
+    computeConsolidationEpochAndUpdateChurn config state electra source.effectiveBalance =
+      .ok run.churn.result :=
+  computeConsolidationEpochAndUpdateChurn_eq_result run.churn
 
 /-- Queueing a consolidation keeps the size of the registry and every balance. -/
 private theorem queueConsolidation_kept {electra : .pectra ≤ fork} {sourceIndex : ValidatorIndex}
@@ -789,6 +791,12 @@ structure WithdrawalAccepted (config : Config) (state : BeaconState preset fork)
   execution : hasExecutionWithdrawalCredential validator = true
   address : credentialAddress validator.withdrawalCredentials = request.sourceAddress
   allowed : canRequest config state validator = .ok true
+
+/-- An accepted request names a validator of the registry. -/
+theorem WithdrawalAccepted.lt_size {request : WithdrawalRequest} {index : ValidatorIndex}
+    {validator : Validator} (accepted : WithdrawalAccepted config state request index validator) :
+    index.toNat < state.validators.data.size :=
+  (Array.getElem?_eq_some_iff.mp accepted.found).1
 
 /-- A validator that may make a request is active. -/
 theorem isActiveValidator_of_canRequest {validator : Validator}

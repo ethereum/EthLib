@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Bytes
 public import EthLib.Cryptography.Hash.Sha256
+public import EthLib.Cryptography.Proofs.Hash.PrimeRoots
 import EthLib.Base.Proofs.List
 
 /-!
@@ -138,44 +139,6 @@ end Spec
 /-! ## The constants -/
 
 /--
-Whether a number below 324 is prime.
-
-Trial division stops at 17, since every composite below 18^2 has a divisor that small.
--/
-def smallPrime (candidate : Nat) : Bool :=
-  2 ≤ candidate && (List.range 18).all fun divisor =>
-    divisor < 2 || divisor * divisor > candidate || candidate % divisor != 0
-
-/-- The primes below a bound, in order, for bounds up to 324. -/
-def smallPrimes (bound : Nat) : List Nat := (List.range bound).filter smallPrime
-
-/-- The largest number below 18 whose square is at most the given one. -/
-def wholeSquareRoot (value : Nat) : Nat :=
-  (List.range 18).foldl (fun best candidate => if candidate * candidate ≤ value then candidate else best) 0
-
-/-- The largest number below 8 whose cube is at most the given one. -/
-def wholeCubeRoot (value : Nat) : Nat :=
-  (List.range 8).foldl (fun best candidate => if candidate ^ 3 ≤ value then candidate else best) 0
-
-/--
-Whether a word is the first 32 fractional bits of the square root of a prime.
-
-With `root = ⌊√prime⌋ · 2^32 + word`, it is exactly when `root^2 ≤ prime · 2^64 < (root + 1)^2`.
--/
-def squareRootFraction (prime word : Nat) : Bool :=
-  let root := wholeSquareRoot prime * 2 ^ 32 + word
-  root ^ 2 ≤ prime * 2 ^ 64 && prime * 2 ^ 64 < (root + 1) ^ 2
-
-/--
-Whether a word is the first 32 fractional bits of the cube root of a prime.
-
-With `root = ⌊∛prime⌋ · 2^32 + word`, it is exactly when `root^3 ≤ prime · 2^96 < (root + 1)^3`.
--/
-def cubeRootFraction (prime word : Nat) : Bool :=
-  let root := wholeCubeRoot prime * 2 ^ 32 + word
-  root ^ 3 ≤ prime * 2 ^ 96 && prime * 2 ^ 96 < (root + 1) ^ 3
-
-/--
 The initial hash value is the one that FIPS 180-4 §5.3.3 derives.
 
 It comes from the square roots of the first 8 primes.
@@ -183,9 +146,9 @@ It comes from the square roots of the first 8 primes.
 So no initial word is taken on trust.
 -/
 theorem IV_from_primes :
-    (smallPrimes 20).length = 8 ∧ IV.toList.length = 8 ∧
-      ((smallPrimes 20).zip (IV.toList.map UInt32.toNat)).all
-        (fun pair => squareRootFraction pair.1 pair.2) = true := by
+    (PrimeRoots.smallPrimes 20).length = 8 ∧ IV.toList.length = 8 ∧
+      ((PrimeRoots.smallPrimes 20).zip (IV.toList.map UInt32.toNat)).all
+        (fun pair => PrimeRoots.squareRootFraction 32 pair.1 pair.2) = true := by
   decide +kernel
 
 /--
@@ -196,9 +159,9 @@ They come from the cube roots of the first 64 primes.
 So no round constant is taken on trust.
 -/
 theorem K_from_primes :
-    (smallPrimes 312).length = 64 ∧ K.toList.length = 64 ∧
-      ((smallPrimes 312).zip (K.toList.map UInt32.toNat)).all
-        (fun pair => cubeRootFraction pair.1 pair.2) = true := by
+    (PrimeRoots.smallPrimes 312).length = 64 ∧ K.toList.length = 64 ∧
+      ((PrimeRoots.smallPrimes 312).zip (K.toList.map UInt32.toNat)).all
+        (fun pair => PrimeRoots.cubeRootFraction 32 pair.1 pair.2) = true := by
   decide +kernel
 
 /-! ## The functions on words -/
@@ -408,8 +371,9 @@ theorem lengthBytes_digit (size : Nat) (admitted : size < 2 ^ 61) (i : Fin 8) :
 /-- The padding is the one of FIPS 180-4 §5.1.1, below 2^61 bytes. -/
 theorem pad_eq_spec (message : ByteArray) (admitted : message.size < 2 ^ 61) :
     pad message = Spec.padded message := by
-  have zeros : Padding.paddingZeros message.size = Spec.zeroCount message.size := by
-    unfold Padding.paddingZeros Spec.zeroCount
+  have zeros :
+      Padding.paddingZeros BLOCK_SIZE_BYTES 8 message.size = Spec.zeroCount message.size := by
+    unfold Padding.paddingZeros Spec.zeroCount BLOCK_SIZE_BYTES
     omega
   have length : (lengthBytes message.size).data =
       Array.ofFn fun i : Fin 8 =>
@@ -659,20 +623,20 @@ namespace Spec
 /-- The padding congruence of FIPS 180-4 §5.1.1 first holds at `7` plus eight bits per zero byte. -/
 theorem find_padding_bits (size : Nat) :
     ((List.range 512).find? fun k => (8 * size + 1 + k) % 512 = 448).getD 0 =
-      7 + 8 * Padding.paddingZeros size := by
-  have below : Padding.paddingZeros size < 64 := by
-    unfold Padding.paddingZeros
+      7 + 8 * Padding.paddingZeros BLOCK_SIZE_BYTES 8 size := by
+  have below : Padding.paddingZeros BLOCK_SIZE_BYTES 8 size < 64 := by
+    unfold Padding.paddingZeros BLOCK_SIZE_BYTES
     omega
   have found : (List.range 512).find? (fun k => decide ((8 * size + 1 + k) % 512 = 448)) =
-      some (7 + 8 * Padding.paddingZeros size) := by
+      some (7 + 8 * Padding.paddingZeros BLOCK_SIZE_BYTES 8 size) := by
     rw [List.find?_eq_some_iff_getElem]
-    refine ⟨?_, 7 + 8 * Padding.paddingZeros size, by simp; omega, by simp, ?_⟩
+    refine ⟨?_, 7 + 8 * Padding.paddingZeros BLOCK_SIZE_BYTES 8 size, by simp; omega, by simp, ?_⟩
     · simp only [decide_eq_true_eq]
-      unfold Padding.paddingZeros
+      unfold Padding.paddingZeros BLOCK_SIZE_BYTES
       omega
     · intro j smaller
       simp only [List.getElem_range, Bool.not_eq_true', decide_eq_false_iff_not]
-      unfold Padding.paddingZeros at smaller
+      unfold Padding.paddingZeros BLOCK_SIZE_BYTES at smaller
       omega
   rw [found]
   rfl

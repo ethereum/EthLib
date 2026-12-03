@@ -45,8 +45,8 @@ This library writes each timestamp in decimal, as the example of [`misc.yaml`] d
 Delivered payloads may also be sorted by value, lowest or highest first, as [`misc.yaml`] says.
 
 [submission endpoint]: https://github.com/flashbots/relay-specs/blob/a4e0a50d9d46bfe881fd74cc7e0db366371f4eed/apis/relay/builder/blocks.yaml
-[Deneb relaying rules]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/specs/deneb/builder.md#bidding
-[Electra bid]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/specs/electra/builder.md#builderbid
+[Deneb relaying rules]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/deneb/builder.md#bidding
+[Electra bid]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/electra/builder.md#builderbid
 [`validators.yaml`]: https://github.com/flashbots/relay-specs/blob/a4e0a50d9d46bfe881fd74cc7e0db366371f4eed/apis/relay/builder/validators.yaml
 [`responses.yaml`]: https://github.com/flashbots/relay-specs/blob/a4e0a50d9d46bfe881fd74cc7e0db366371f4eed/types/responses.yaml
 [EIP-7917]: https://eips.ethereum.org/EIPS/eip-7917#specification
@@ -418,7 +418,7 @@ def excludedWithdrawals (payload : ExecutionPayload preset fork) (deneb : .dencu
 
 The [block scoring] rules define it, with the change of the recipient's balance over the payload.
 
-[block scoring]: https://github.com/ethereum/builder-specs/blob/bbd815eb08587ad382c0effb87705030b87854da/specs/deneb/builder.md#block-scoring-1
+[block scoring]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/deneb/builder.md#block-scoring-1
 -/
 def verifyBidValue (payload : ExecutionPayload preset fork) (deneb : .dencun ≤ fork)
     (feeRecipient : ExecutionAddress) (bidValue balanceDifference : U256) : Bool :=
@@ -449,18 +449,29 @@ def SubmitBlockRequest.bid (request : SubmitBlockRequest preset fork)
     -- From Electra: the requests of the submission.
     (fun electra => request.executionRequests ⟨electra, range.2⟩)
 
-/-- Whether the block scoring rule lets a relay serve a submission to proposers.
+/-- From Bellatrix to Fulu: whether the block scoring rule lets a relay serve a submission.
 
-The balance difference is the change of the proposer's fee recipient over the payload.
+The relay rules hold only in that range, so other forks get no answer.
 
-The relay rules run from Bellatrix to Fulu, and other rules on serving are not checked here. -/
+Other rules on serving are not checked here. -/
 def SubmitBlockRequest.servable (request : SubmitBlockRequest preset fork)
+    (_range : HasBuilderApi fork) (registration : ValidatorRegistrationV1)
     (balanceDifference : U256) : Bool :=
+  -- The range is a hypothesis, since the relay rules name no other fork.
+  --
+  -- Before Bellatrix there is no payload, and from Gloas the Builder API deprecates registrations.
+  --
+  -- The caller passes the registration of the proposer of the slot, which is not checked here.
+  --
+  -- The balance difference is the change of its fee recipient over the payload.
+  --
   -- From Deneb: a submission whose bid value fails the check must not be served.
   --
-  -- The fee recipient is that of the proposer, in the bid trace.
+  -- The fee recipient is that of the registration, not the one that the builder writes.
+  --
+  -- That of the payload may be the builder's own address, when it pays with a transaction.
   if deneb : .dencun ≤ fork then
-    RelayApi.verifyBidValue request.executionPayload deneb request.message.proposerFeeRecipient
+    RelayApi.verifyBidValue request.executionPayload deneb registration.feeRecipient
       request.message.value balanceDifference
   -- Before Deneb, the source sets no rule on the value.
   else true

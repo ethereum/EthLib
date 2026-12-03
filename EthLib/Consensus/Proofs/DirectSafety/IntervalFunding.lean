@@ -1482,23 +1482,24 @@ private theorem consolidation_request_bounds {fork : Fork} {s t : BeaconState pr
     ⟨_, _, _, _, _, queued⟩
   · exact unchanged rfl
   · obtain ⟨i, found, value⟩ := Option.map_eq_some_iff.mp switch.first
-    simp only [switchToCompoundingValidator, bind_ok_iff] at ok
-    obtain ⟨v, _, u, set, queued⟩ := ok
-    have queuedCopy := queued
-    simp only [queueExcessActiveBalance, bind_ok_iff] at queuedCopy
-    obtain ⟨balance, read, _⟩ := queuedCopy
-    have bounds := excess_queue_debit u t electra index balance read queued
-    obtain ⟨_, rfl⟩ := setValidator_ok set
-    have actual : actualBalanceAt ⟨fork, s⟩ i.val = balance.toNat := by
-      have read := getBalance_eq_ok_iff.mp read
-      simp only [BeaconState.putValidator] at read
-      rw [← value] at read
+    obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps ok
+    obtain ⟨queue, _⟩ := queueExcessActiveBalance_steps run.queuedOk
+    have bounds := excess_queue_debit run.switched run.result electra index queue.balance
+      queue.balanceOk run.queuedOk
+    obtain ⟨_, switched⟩ := setValidator_ok run.switchedOk
+    -- The new credentials keep the balances.
+    have kept : run.switched.balances = s.balances := by
+      rw [switched]
+      rfl
+    have actual : actualBalanceAt ⟨fork, s⟩ i.val = queue.balance.toNat := by
+      have read := getBalance_eq_ok_iff.mp queue.balanceOk
+      rw [kept, ← value] at read
       simp [actualBalanceAt, read]
     rw [found]
     dsimp only
     rw [actual]
-    simpa only [balanceCredits, balanceDebits, actualBalanceAt,
-      BeaconState.putValidator] using And.intro bounds.1.le bounds.2
+    simpa only [balanceCredits, balanceDebits, actualBalanceAt, kept] using
+      And.intro bounds.1.le bounds.2
   · exact unchanged (queueConsolidation_balances queued)
 
 private def ReplayBounded {fork : Fork} (pre : BalanceReplay preset fork) : Prop :=

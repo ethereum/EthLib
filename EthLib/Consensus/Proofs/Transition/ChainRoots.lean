@@ -532,6 +532,14 @@ theorem reachable_builderSweepStart_lt {g x : ForkedBeaconState preset}
     (x.state.nextWithdrawalBuilderIndex gloas).toNat < (x.state.builders gloas).data.size :=
   (run.invariant genesis.invariant).builderSweepStartInside.lt gloas nonempty
 
+/-- From Electra, each queued partial withdrawal of a reachable state names a validator. -/
+theorem reachable_partialWithdrawal_lt {g x : ForkedBeaconState preset}
+    (run : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    (electra : .pectra ≤ x.fork) :
+    ∀ entry ∈ (x.state.pendingPartialWithdrawals electra).data,
+      entry.validatorIndex.toNat < x.state.validators.data.size :=
+  (run.invariant genesis.invariant).partialWithdrawalsInside electra
+
 /-- The last state of a run agrees with the roots that the run records, above its first slot.
 
 The first state needs the invariant of valid blocks, and the buffer must cover two epochs. -/

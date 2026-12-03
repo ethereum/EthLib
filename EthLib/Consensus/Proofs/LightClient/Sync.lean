@@ -329,12 +329,12 @@ section Order
 variable {preset : Preset} {fork : Fork}
 
 /-- One boolean step of the ranking, as a number: `1` for `true`, `0` for `false`. -/
-private def boolKey (b : Bool) : Nat := if b then 1 else 0
+def boolKey (b : Bool) : Nat := if b then 1 else 0
 
 /-- The ranking key of an update, in the order of the comparison.
 
 A higher key ranks first, so the numeric form reverses the two slots. -/
-private def updateRank (update : LightClientUpdate preset fork) : List Nat :=
+def updateRank (update : LightClientUpdate preset fork) : List Nat :=
   let period := computeSyncCommitteePeriodAtSlot preset
   let active := update.syncAggregate.participants
   let supermajority := active * 3 ≥ preset.SYNC_COMMITTEE_SIZE.toNat * 2
@@ -453,7 +453,7 @@ private theorem betterFields_eq_lt (maxActive na no : Nat) (rn ro fn fo cfn cfo 
   · simpa [hsn, hso, boolKey, List.cons_lt_cons_iff] using step_nat na no _ hrel
 
 /-- A new update ranks above an old one exactly when its ranking key is greater. -/
-private theorem isBetterUpdate_eq_rank_lt (newUpdate oldUpdate : LightClientUpdate preset fork) :
+theorem isBetterUpdate_eq_rank_lt (newUpdate oldUpdate : LightClientUpdate preset fork) :
     isBetterUpdate newUpdate oldUpdate = true ↔
       updateRank oldUpdate < updateRank newUpdate := by
   simpa only [isBetterUpdate, Id.run, Bind.bind, Pure.pure, updateRank, betterFields,

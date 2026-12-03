@@ -13,6 +13,7 @@ from ethlib.networking.gossip._types import (
     MessageCacheValue,
     OutValue,
     RouterStateValue,
+    ScoreEvent,
     SeenCacheValue,
     StandingValue,
     ValidationResult,
@@ -47,7 +48,7 @@ class GossipsubParameters:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ClientChoices:
-    """The values that gossipsub v1.1 leaves to the client, which the exports check."""
+    """The values that gossipsub v1.1 and v1.2 leave to the client, which the exports check."""
 
     # The exports reject d_out of D_low or more, or above half of D.
     # The gossip factor is a numerator and a nonzero denominator, at most 1.
@@ -65,6 +66,8 @@ class ClientChoices:
     max_ihave_messages: int
     max_ihave_length: int
     gossip_retransmission: int
+    # The cap of gossipsub v1.2 on the IDONTWANTs read from a peer per heartbeat; zero ignores them.
+    max_idontwant_messages: int
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -98,6 +101,11 @@ class RouterState:
     requested: tuple[tuple[bytes, int], ...] = ()
     # Per peer and message ID: the answers to its IWANTs.
     answered: tuple[tuple[tuple[bytes, bytes], int], ...] = ()
+    # Per peer: the IDONTWANTs read since the heartbeat.
+    idontwants: tuple[tuple[bytes, int], ...] = ()
+    # Per peer: the IDs it does not want, each with the time of its last IDONTWANT for it.
+    # The router returns one entry per peer, and its IDs in order, one entry per ID.
+    dont_send: tuple[tuple[bytes, tuple[tuple[bytes, int], ...]], ...] = ()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -108,11 +116,15 @@ class Out:
     answers: tuple[tuple[bytes, Message], ...] = ()
     control: tuple[tuple[bytes, Control], ...] = ()
     delivered: tuple[Message, ...] = ()
+    # The events of the peer score, each with the peer it concerns.
+    # An event is a mesh arrival or departure, a first or repeated delivery, or an early GRAFT.
+    events: tuple[tuple[bytes, ScoreEvent], ...] = ()
 
 
 # The native values are dicts whose keys are the Lean field names in snake case.
 # The mesh degrees D to D_lazy are `_d` to `_d_lazy` there.
 # The IHAVE limits are `max_i_have_messages` and `max_i_have_length` there.
+# The IDONTWANT cap is `max_i_dont_want_messages` there.
 
 
 def parameters(slot_duration_ms: int, slots_per_epoch: int) -> GossipsubParameters:
@@ -157,6 +169,7 @@ def _choices_value(choices: ClientChoices) -> ClientChoicesValue:
         "max_i_have_messages": choices.max_ihave_messages,
         "max_i_have_length": choices.max_ihave_length,
         "gossip_retransmission": choices.gossip_retransmission,
+        "max_i_dont_want_messages": choices.max_idontwant_messages,
     }
 
 
@@ -186,6 +199,16 @@ def _seen_value(seen: tuple[tuple[bytes, int], ...]) -> SeenCacheValue:
     return {"times": list(times.items())}
 
 
+def _dont_send_value(
+    dont_send: tuple[tuple[bytes, tuple[tuple[bytes, int], ...]], ...],
+) -> list[tuple[bytes, SeenCacheValue]]:
+    # The native router reads the first entry of a peer, so the entries of one peer merge here.
+    ids: dict[bytes, list[tuple[bytes, int]]] = {}
+    for peer, entries in dont_send:
+        ids.setdefault(peer, []).extend(entries)
+    return [(peer, _seen_value(tuple(entries))) for peer, entries in ids.items()]
+
+
 def _state_value(state: RouterState) -> RouterStateValue:
     # The two caches are structures there, keyed by message ID.
     return {
@@ -199,12 +222,14 @@ def _state_value(state: RouterState) -> RouterStateValue:
         "explicit": list(state.explicit),
         "mcache": _mcache_value(state.mcache),
         "seen": _seen_value(state.seen),
-        # The three counts are fields of one structure there.
+        # The four counts are fields of one structure there.
         "counts": {
             "ihaves": list(state.ihaves),
             "requested": list(state.requested),
             "answered": list(state.answered),
+            "idontwants": list(state.idontwants),
         },
+        "dont_send": _dont_send_value(state.dont_send),
     }
 
 
@@ -233,6 +258,8 @@ def _state(value: RouterStateValue) -> RouterState:
         ihaves=tuple(counts["ihaves"]),
         requested=tuple(counts["requested"]),
         answered=tuple(counts["answered"]),
+        idontwants=tuple(counts["idontwants"]),
+        dont_send=tuple((peer, tuple(ids["times"])) for peer, ids in value["dont_send"]),
     )
 
 
@@ -257,6 +284,7 @@ def _out(value: OutValue) -> Out:
         answers=tuple((peer, _message(m)) for peer, m in value["answers"]),
         control=tuple((peer, _control(c)) for peer, c in value["control"]),
         delivered=tuple(_message(m) for m in value["delivered"]),
+        events=tuple((peer, event) for peer, event in value["events"]),
     )
 
 
@@ -385,6 +413,7 @@ __all__ = [
     "GossipsubParameters",
     "Out",
     "RouterState",
+    "ScoreEvent",
     "Standing",
     "ValidationResult",
     "heartbeat",

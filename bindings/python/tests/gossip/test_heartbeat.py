@@ -1,4 +1,4 @@
-"""The gossipsub heartbeat, topic membership and publishing, against gossipsub v1.0 and v1.1."""
+"""The gossipsub heartbeat, topic membership and publishing, against gossipsub v1.0 to v1.2."""
 
 from dataclasses import replace
 
@@ -51,6 +51,7 @@ CHOICES = ClientChoices(
     max_ihave_messages=10,
     max_ihave_length=5000,
     gossip_retransmission=3,
+    max_idontwant_messages=2,
 )
 FLOOD = replace(CHOICES, flood_publish=True)
 PEERS = tuple(f"peer-{i:02}".encode() for i in range(40))
@@ -142,6 +143,8 @@ def test_example_grafts_then_gossips_outside_the_new_mesh() -> None:
     assert out.control == tuple((peer, _graft(TOPIC)) for peer in PEERS[5:8]) + tuple(
         (peer, _ihave(TOPIC, (M_ID,))) for peer in PEERS[8:14]
     )
+    # The score reads the arrival of each grafted peer in the mesh.
+    assert out.events == tuple((peer, ("graft", TOPIC)) for peer in PEERS[5:8])
     assert new.mcache == ((), ((M_ID, M),))
 
 
@@ -168,6 +171,7 @@ def test_negative_peer_is_pruned_with_the_backoff() -> None:
     new, out = _beat(state, standing={PEERS[0]: Standing(negative=True)})
     assert dict(new.mesh)[OTHER] == PEERS[1:13]
     assert out.control == ((PEERS[0], _prune(OTHER, 60)),)
+    assert out.events == ((PEERS[0], ("prune", OTHER)),)
     assert new.backoff == (((OTHER, PEERS[0]), NOW + 60_000),)
 
 
@@ -354,6 +358,17 @@ def test_heartbeat_restarts_the_ihave_counts_and_keeps_answers_of_cached_message
     assert after.answered == ()
 
 
+def test_heartbeat_restarts_the_idontwant_counts_and_drops_old_unwanted_ids() -> None:
+    # An ID that a peer does not want stays for the seen lifetime of 768 s from its IDONTWANT.
+    state = RouterState(
+        idontwants=((PEERS[0], 2),),
+        dont_send=((PEERS[0], ((M_ID, 0), (bytes(20), 1))),),
+    )
+    after, _ = _beat(state, now=768_000)
+    assert after.idontwants == ()
+    assert after.dont_send == ((PEERS[0], ((bytes(20), 1),)),)
+
+
 # Topic membership.
 
 
@@ -367,7 +382,10 @@ def test_join_takes_the_fanout_first() -> None:
     mesh = PEERS[10:12] + PEERS[:6]
     expected = replace(state, topics=(TOPIC,), mesh=((TOPIC, mesh),), fanout=(), last_publish=())
     assert new == expected
-    assert out == Out(control=tuple((peer, _graft(TOPIC)) for peer in mesh))
+    assert out == Out(
+        control=tuple((peer, _graft(TOPIC)) for peer in mesh),
+        events=tuple((peer, ("graft", TOPIC)) for peer in mesh),
+    )
 
 
 def test_join_does_not_graft_a_fanout_peer_twice() -> None:
@@ -404,7 +422,10 @@ def test_leave_prunes_the_mesh_with_the_unsubscribe_backoff() -> None:
     assert new.topics == (OTHER,)
     assert new.mesh == ((OTHER, PEERS[2:4]),)
     assert set(new.backoff) == {((TOPIC, peer), NOW + 10_000) for peer in PEERS[:2]}
-    assert out == Out(control=tuple((peer, _prune(TOPIC, 10)) for peer in PEERS[:2]))
+    assert out == Out(
+        control=tuple((peer, _prune(TOPIC, 10)) for peer in PEERS[:2]),
+        events=tuple((peer, ("prune", TOPIC)) for peer in PEERS[:2]),
+    )
 
 
 def test_leave_of_a_topic_not_joined_changes_nothing() -> None:
@@ -494,7 +515,8 @@ def test_own_message_received_back_is_not_forwarded() -> None:
         rpc=Rpc(publish=(M,)),
         state=published,
     )
-    assert out == Out()
+    # The router names the repeated delivery for the score, and sends nothing.
+    assert out == Out(events=((PEERS[0], ("duplicate", TOPIC, M_ID)),))
 
 
 # Client choices outside the bounds of gossipsub v1.1.

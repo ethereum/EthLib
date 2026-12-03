@@ -182,6 +182,10 @@ class Pbkdf2Error(EthLibError, ValueError):
     """PBKDF2 rejected its input."""
 
 
+class Bip39Error(EthLibError, ValueError):
+    """A BIP-39 entropy or mnemonic sentence was rejected."""
+
+
 class ScryptError(EthLibError, ValueError):
     """scrypt or one of its steps rejected its input."""
 
@@ -328,6 +332,14 @@ class Era1Error(EthLibError, ValueError):
     """An era1 file was rejected, with the code of its fault, or 0 for a bad argument."""
 
 
+class E2hsError(EthLibError, ValueError):
+    """An e2hs file was rejected, with the code of its fault, or 0 for a bad argument."""
+
+
+class EreError(EthLibError, ValueError):
+    """An ere file was rejected, with the code of its fault, or 0 for a bad argument."""
+
+
 class EraError(EthLibError, ValueError):
     """An era file was rejected, with the code of its fault, or 0 for a bad argument."""
 
@@ -425,6 +437,7 @@ __all__ = [
     "TlsHandshakeError",
     "TlsStepError",
     "Pbkdf2Error",
+    "Bip39Error",
     "ScryptError",
     "X25519Error",
     "NoiseError",
@@ -456,6 +469,8 @@ __all__ = [
     "EthWireError",
     "SnapError",
     "Era1Error",
+    "E2hsError",
+    "EreError",
     "EraError",
     "TransactionError",
     "VrfError",

@@ -36,8 +36,8 @@ theorem traceRun_output {fork : Fork} (config : TraceConfig) (env : BlockEnviron
     (precompiles : Address → Option Address) (lifted : LiftedRules) :
     Prod.fst <$> traceRun config env block included tx precompiles lifted =
       processTransaction env block included tx precompiles lifted :=
-  processTransactionWith_modify (fun evm result => Tracer.record config evm result) env block
-    included tx precompiles lifted {}
+  processTransactionWith_modify (fun evm result => Tracer.record config evm result)
+    Tracer.authorize env block included tx precompiles lifted {}
 
 /-- A transaction that the body of a block runs has a trace, and its receipt comes last.
 
@@ -289,7 +289,8 @@ theorem traceRun_count {fork : Fork} (config : TraceConfig) (unbounded : config.
         lifted).run 0 := by
   refine processTransactionWith_map (fun tracer : Tracer => tracer.logs.size)
     (fun evm result => Tracer.record config evm result) (fun evm result => countSteps evm result)
-    (fun evm result tracer => ?_) env block included tx precompiles lifted {}
+    (fun evm result tracer => ?_) Tracer.authorize (fun _ n => n) (fun _ _ => rfl) env block
+    included tx precompiles lifted {}
   by_cases empty : evm.code.size = 0 <;> simp [Tracer.record, countSteps, unbounded, empty]
 
 
@@ -391,6 +392,13 @@ theorem record_logs_of_disableStorage {fork : Fork} {Meter : Type} [GasMeter Met
   · simp only [c, ite_true]; constructor <;> first | trivial | rfl
   · simp only [c, ite_false]; constructor <;> first | trivial | rfl
 
+/-- A step keeps the refund of the authorizations that the logger holds. -/
+theorem record_authorized {fork : Fork} {Meter : Type} [GasMeter Meter] (config : TraceConfig)
+    (evm : Evm fork Meter) (result : Except EvmError (StepResult fork Meter)) (tracer : Tracer) :
+    (Tracer.record config evm result tracer).authorized = tracer.authorized := by
+  unfold Tracer.record
+  split <;> rfl
+
 /-- A step of a frame within the depth limit adds only an entry of depth from 1 to 1025. -/
 private theorem depth_mem_record {fork : Fork} {Meter : Type} [GasMeter Meter]
     (config : TraceConfig) (evm : Evm fork Meter) (result : Except EvmError (StepResult fork Meter))
@@ -419,6 +427,7 @@ theorem depth_mem_traceRun {fork : Fork} {config : TraceConfig} {env : BlockEnvi
     (fun tracer : Tracer => ∀ log ∈ tracer.logs, 1 ≤ log.depth ∧ log.depth ≤ STACK_DEPTH_LIMIT + 1)
     (fun evm result tracer => Tracer.record config evm result tracer)
     (fun evm result tracer within kept => depth_mem_record config evm result tracer within kept)
-    env block included tx precompiles lifted (fun _ mem => by simp at mem) run
+    env block included tx precompiles lifted Tracer.authorize (fun _ _ kept => kept)
+    (fun _ mem => by simp at mem) run
 
 end EthLib.Execution.Rpc

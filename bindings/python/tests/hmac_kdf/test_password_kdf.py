@@ -5,7 +5,14 @@ import os
 
 import pytest
 
-from ethlib.cryptography.kdf import pbkdf2, salsa208, scrypt, scrypt_block_mix, scrypt_romix
+from ethlib.cryptography.kdf import (
+    pbkdf2,
+    pbkdf2_sha512,
+    salsa208,
+    scrypt,
+    scrypt_block_mix,
+    scrypt_romix,
+)
 from ethlib.errors import Pbkdf2Error, ScryptError
 from raising import raises
 
@@ -283,3 +290,25 @@ def test_rejects_integer_overflow(value: int, message: str) -> None:
         scrypt_romix(BLOCK_INPUT, value, 1)
     with raises(OverflowError, message):
         scrypt_romix(BLOCK_INPUT, 16, value)
+
+
+@pytest.mark.parametrize("length", [1, 63, 64, 65, 129])
+def test_pbkdf2_sha512_binary_input_and_partial_blocks(length: int) -> None:
+    # The password exceeds HMAC-SHA-512's block of 128 bytes, and both inputs contain zero bytes.
+    password, salt = bytes(range(200)), b"\x00salt\xff"
+    assert pbkdf2_sha512(password, salt, 3, length) == hashlib.pbkdf2_hmac(
+        "sha512", password, salt, 3, length
+    )
+
+
+@pytest.mark.parametrize(
+    "iterations, length, error",
+    [
+        (0, 64, "zeroIterations"),
+        (1, 0, "emptyOutput"),
+        (1, (2**32 - 1) * 64 + 1, "outputTooLong 274877906881"),
+    ],
+)
+def test_pbkdf2_sha512_rejects_parameters(iterations: int, length: int, error: str) -> None:
+    with raises(Pbkdf2Error, f"EthLib.Cryptography.Hash.Pbkdf2.Pbkdf2Error.{error}"):
+        pbkdf2_sha512(b"password", b"salt", iterations, length)

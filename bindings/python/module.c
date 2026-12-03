@@ -84,6 +84,7 @@ PyObject* TLS_HANDSHAKE_ERROR;
 PyObject* TLS_STEP_ERROR;
 PyObject* QUIC_PROTECTION_ERROR;
 PyObject* PBKDF2_ERROR;
+PyObject* BIP39_ERROR;
 PyObject* SCRYPT_ERROR;
 PyObject* X25519_ERROR;
 PyObject* CHACHAPOLY_ERROR;
@@ -116,6 +117,8 @@ PyObject* FORK_ID_ERROR;
 PyObject* ETH_WIRE_ERROR;
 PyObject* SNAP_ERROR;
 PyObject* ERA1_ERROR;
+PyObject* ERE_ERROR;
+PyObject* E2HS_ERROR;
 PyObject* ERA_ERROR;
 PyObject* TRANSACTION_ERROR;
 PyObject* VRF_ERROR;
@@ -655,6 +658,7 @@ static PyMethodDef methods[] = {
   {"sphincs_sign", py_sphincs_sign, METH_VARARGS, DOC_sphincs_sign},
   {"sphincs_verify", py_sphincs_verify, METH_VARARGS, DOC_sphincs_verify},
   {"sha256", py_sha256, METH_VARARGS, DOC_sha256},
+  {"sha512", py_sha512, METH_VARARGS, DOC_sha512},
   {"keccak256", py_keccak256, METH_VARARGS, DOC_keccak256},
   {"keccak512", py_keccak512, METH_VARARGS, DOC_keccak512},
   {"ethash_cache_size", py_ethash_cache_size, METH_VARARGS, DOC_ethash_cache_size},
@@ -683,11 +687,18 @@ static PyMethodDef methods[] = {
   {"aes_gcm_encrypt", py_aes_gcm_encrypt, METH_VARARGS, DOC_aes_gcm_encrypt},
   {"aes_gcm_decrypt", py_aes_gcm_decrypt, METH_VARARGS, DOC_aes_gcm_decrypt},
   {"hmac_sha256", py_hmac_sha256, METH_VARARGS, DOC_hmac_sha256},
+  {"hmac_sha512", py_hmac_sha512, METH_VARARGS, DOC_hmac_sha512},
   {"hkdf_sha256", py_hkdf_sha256, METH_VARARGS, DOC_hkdf_sha256},
   {"tls13_hkdf_label", py_tls13_hkdf_label, METH_VARARGS, DOC_tls13_hkdf_label},
   {"tls13_expand_label", py_tls13_expand_label, METH_VARARGS, DOC_tls13_expand_label},
   {"concat_kdf_sha256", py_concat_kdf_sha256, METH_VARARGS, DOC_concat_kdf_sha256},
   {"pbkdf2_sha256", py_pbkdf2_sha256, METH_VARARGS, DOC_pbkdf2_sha256},
+  {"pbkdf2_sha512", py_pbkdf2_sha512, METH_VARARGS, DOC_pbkdf2_sha512},
+  {"bip39_entropy_to_mnemonic", py_bip39_entropy_to_mnemonic, METH_VARARGS,
+    DOC_bip39_entropy_to_mnemonic},
+  {"bip39_mnemonic_to_entropy", py_bip39_mnemonic_to_entropy, METH_VARARGS,
+    DOC_bip39_mnemonic_to_entropy},
+  {"bip39_seed", py_bip39_seed, METH_VARARGS, DOC_bip39_seed},
   {"salsa208", py_salsa208, METH_VARARGS, DOC_salsa208},
   {"scrypt_block_mix", py_scrypt_block_mix, METH_VARARGS, DOC_scrypt_block_mix},
   {"scrypt_romix", py_scrypt_romix, METH_VARARGS, DOC_scrypt_romix},
@@ -1252,6 +1263,10 @@ static PyMethodDef methods[] = {
   {"snap_verify_account_range", py_snap_verify_account_range, METH_VARARGS, DOC_snap_verify_account_range},
   {"snap_verify_storage_ranges", py_snap_verify_storage_ranges, METH_VARARGS, DOC_snap_verify_storage_ranges},
   {"era1_decode", py_era1_decode, METH_VARARGS, DOC_era1_decode},
+  {"e2hs_decode", py_e2hs_decode, METH_VARARGS, DOC_e2hs_decode},
+  {"e2hs_file_name", py_e2hs_file_name, METH_VARARGS, DOC_e2hs_file_name},
+  {"ere_decode", py_ere_decode, METH_VARARGS, DOC_ere_decode},
+  {"ere_file_name", py_ere_file_name, METH_VARARGS, DOC_ere_file_name},
   {"era_decode", py_era_decode, METH_VARARGS, DOC_era_decode},
   {"snappy_decompress", py_snappy_decompress, METH_VARARGS, DOC_snappy_decompress},
   {"snappy_compress", py_snappy_compress, METH_VARARGS, DOC_snappy_compress},
@@ -1459,6 +1474,7 @@ PyInit__native(void) {
     TLS_HANDSHAKE_ERROR = PyObject_GetAttrString(errors, "TlsHandshakeError");
     TLS_STEP_ERROR = PyObject_GetAttrString(errors, "TlsStepError");
     PBKDF2_ERROR = PyObject_GetAttrString(errors, "Pbkdf2Error");
+    BIP39_ERROR = PyObject_GetAttrString(errors, "Bip39Error");
     SCRYPT_ERROR = PyObject_GetAttrString(errors, "ScryptError");
     X25519_ERROR = PyObject_GetAttrString(errors, "X25519Error");
     CHACHAPOLY_ERROR = PyObject_GetAttrString(errors, "ChaCha20Poly1305Error");
@@ -1488,6 +1504,8 @@ PyInit__native(void) {
     ETH_WIRE_ERROR = PyObject_GetAttrString(errors, "EthWireError");
     SNAP_ERROR = PyObject_GetAttrString(errors, "SnapError");
     ERA1_ERROR = PyObject_GetAttrString(errors, "Era1Error");
+    ERE_ERROR = PyObject_GetAttrString(errors, "EreError");
+    E2HS_ERROR = PyObject_GetAttrString(errors, "E2hsError");
     ERA_ERROR = PyObject_GetAttrString(errors, "EraError");
     TRANSACTION_ERROR = PyObject_GetAttrString(errors, "TransactionError");
     VRF_ERROR = PyObject_GetAttrString(errors, "VrfError");

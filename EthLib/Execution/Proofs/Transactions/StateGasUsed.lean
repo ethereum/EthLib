@@ -158,13 +158,7 @@ private theorem prepareFirstFrame_slots {Meter : Type} [GasMeter Meter] {chainId
     · -- A delegate comes from a delegation indicator, which is not empty.
       have hsz : code.size ≠ 0 := by
         split at hd
-        · unfold delegatedAddress at hd
-          split at hd
-          · rename_i hv
-            simp only [isValidDelegation, Bool.and_eq_true, decide_eq_true_eq] at hv
-            rw [hv.1, DELEGATION_SIZE]
-            omega
-          · cases hd
+        · exact size_ne_zero_of_delegatedAddress hd
         · cases hd
       refine ⟨?_, rfl, nofun, fun t ht _ => ?_⟩
       · show ((s1.recordAccountRead target).recordAccountRead delegate).freshSlots ⊆ _

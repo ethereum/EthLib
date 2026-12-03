@@ -320,6 +320,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: uv run --no-project --python 3.12 python scripts/generate_unicode_nfkd.py --check
 
+      # The BIP-39 word list in Lean must match the pinned english.txt.
+      - name: BIP-39 word list
+        if: ${{ !cancelled() }}
+        run: uv run --no-project --python 3.12 python scripts/generate_bip39_wordlist.py --check
+
       # The build pipeline regressions below run in this Python environment.
       # The exports were built in `spec-exports` and verified above, so skip invoking Lake again.
       - name: bindings

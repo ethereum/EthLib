@@ -26,10 +26,11 @@ VERSIONS = ["bellatrix", "capella", "deneb", "electra", "fulu"]
 # The offset of the value in a bid: 4 bytes per variable-size field before it.
 VALUE_AT = {"bellatrix": 4, "capella": 4, "deneb": 8, "electra": 12, "fulu": 12}
 ZERO = bytes(32)
-# The bytes of a blob, its field elements, and the bound on the blobs of a bundle, in mainnet.
+# The bytes of a blob, and the bound on the blobs of a bundle, in mainnet.
 BLOB_SIZE = 131_072
-FIELD_ELEMENTS_PER_BLOB = 4096
 MAX_BLOBS = 4096
+# From Fulu a bundle holds one proof per cell of each extended blob, of 128 cells.
+FULU_PROOFS = 128 * MAX_BLOBS
 SECRET_KEY = 42
 PUBKEY = G2ProofOfPossession.SkToPk(SECRET_KEY)
 
@@ -327,8 +328,8 @@ def test_execution_payload_example(source: str):
     [
         ("deneb", MAX_BLOBS, 131_919),
         ("electra", MAX_BLOBS, 131_919),
-        # From Fulu the bound is the field elements of every extended blob.
-        ("fulu", 2 * FIELD_ELEMENTS_PER_BLOB * MAX_BLOBS, 138_015),
+        # From Fulu the bound is the cells of every extended blob.
+        ("fulu", FULU_PROOFS, 138_015),
     ],
 )
 def test_revealed_payload_and_blobs_bundle(source: str, proofs_limit: int, size: int):
@@ -371,7 +372,16 @@ def test_blobs_bundle_proofs_under_fulu_bound():
     bundle = _bundle_of_proofs(MAX_BLOBS + 1)
     root, again = consensus.ssz_static("mainnet", "fusaka", "BlobsBundle", bundle)
     assert again == bundle
-    assert root == _bundle_root(bundle, 2 * FIELD_ELEMENTS_PER_BLOB * MAX_BLOBS)
+    assert root == _bundle_root(bundle, FULU_PROOFS)
+
+
+def test_blobs_bundle_proofs_over_fulu_bound():
+    # From Fulu a bundle holds at most one proof per cell of each possible blob.
+    message = (
+        f"input rejected: EthLib.Serialization.Ssz.Err.overLimit {FULU_PROOFS} {FULU_PROOFS + 1}"
+    )
+    with raises(ERROR, message):
+        consensus.ssz_static("mainnet", "fusaka", "BlobsBundle", _bundle_of_proofs(FULU_PROOFS + 1))
 
 
 @pytest.mark.parametrize("fork", ["bellatrix", "shapella", "glamsterdam"])

@@ -2611,32 +2611,25 @@ private theorem intervalLoss_consolidationRequest_balance {fork : Fork}
     have eth1 : hasEth1WithdrawalCredential v = true := by
       simp only [isValidSwitchToCompoundingRequest, Bool.and_eq_true] at valid
       exact valid.1.1.2
-    simp only [switchToCompoundingValidator, bind_ok_iff] at switched
-    obtain ⟨_, _, _, set, queued⟩ := switched
-    obtain ⟨_, rfl⟩ := setValidator_ok set
+    obtain ⟨run, after⟩ := switchToCompoundingValidator_steps switched
+    obtain ⟨queue, queued⟩ := queueExcessActiveBalance_steps run.queuedOk
+    obtain ⟨_, setOk⟩ := setValidator_ok run.switchedOk
+    -- The new credentials keep the balances.
+    have kept : run.switched.balances = s.balances := by
+      rw [setOk]
+      rfl
+    -- The queueing lowers the balance at the index to at most the activation balance.
+    have balances (j : Nat) : t.balances.data[j]? = if j = index.toNat then
+        some (min queue.balance preset.MIN_ACTIVATION_BALANCE) else s.balances.data[j]? := by
+      rw [after.trans queued, queue.getElem?_balances_result, kept]
     by_cases same : index.toNat = i
     · subst same
-      cases read : s.balances.data[index.toNat]? with
-      | none =>
-        simp only [queueExcessActiveBalance, bind_ok_iff] at queued
-        obtain ⟨_, got, _⟩ := queued
-        have := getBalance_eq_ok_iff.mp got
-        simp [BeaconState.putValidator, read] at this
-      | some balance =>
-        have capped := getBalance_eq_ok_iff.mp (queueExcessActiveBalance_balance
-          (getBalance_eq_ok_iff.mpr (by simpa [BeaconState.putValidator] using read)) queued).1
-        refine .inr ⟨?_, v, found, eth1⟩
-        simp [actualBalanceAt, read, capped, UInt64.toNat_min]
+      have read := getBalance_eq_ok_iff.mp queue.balanceOk
+      rw [kept] at read
+      refine .inr ⟨?_, v, found, eth1⟩
+      simp [actualBalanceAt, read, balances, UInt64.toNat_min]
     · left
-      simp only [queueExcessActiveBalance, bind_ok_iff] at queued
-      obtain ⟨_, _, queued⟩ := queued
-      split at queued
-      · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at queued
-        obtain ⟨_, _, _, _, _, lowered, rfl⟩ := queued
-        obtain ⟨_, rfl⟩ := setBalance_ok lowered
-        simp [actualBalanceAt, BeaconState.putBalance, BeaconState.putValidator, same]
-      · cases queued
-        simp [actualBalanceAt, BeaconState.putValidator]
+      simp [actualBalanceAt, balances, Ne.symm same]
   rcases consolidationRequest_cases ok with rfl | ⟨_, _, accepted, switched⟩ |
     ⟨_, _, _, _, _, queued⟩
   · exact .inl rfl

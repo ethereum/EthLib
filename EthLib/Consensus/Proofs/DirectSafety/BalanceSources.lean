@@ -633,28 +633,28 @@ theorem excess_queue_debit {fork : Fork} (s t : BeaconState preset fork)
     (ok : queueExcessActiveBalance s electra i = .ok t) :
     balanceCredits s t = 0 ∧ balanceDebits s t ≤
       (balance.toNat - preset.MIN_ACTIVATION_BALANCE.toNat) := by
-  simp only [queueExcessActiveBalance, read, bind_ok_iff, Except.ok.injEq,
-    exists_eq_left'] at ok
-  split at ok
-  · rename_i above
-    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨validator, _, pending, _, u, set, rfl⟩ := ok
-    have decreased : decreaseBalance s i
-        (balance - preset.MIN_ACTIVATION_BALANCE) = .ok u := by
+  obtain ⟨run, rfl⟩ := queueExcessActiveBalance_steps ok
+  -- The balance that the run reads is the balance given.
+  obtain rfl : run.balance = balance := Except.ok.inj (run.balanceOk.symm.trans read)
+  by_cases above : preset.MIN_ACTIVATION_BALANCE < run.balance
+  · have decreased : decreaseBalance s i
+        (run.balance - preset.MIN_ACTIVATION_BALANCE) = .ok run.lowered := by
       simp only [decreaseBalance, read, bind, Except.bind]
-      have eq : saturatingSub balance (balance - preset.MIN_ACTIVATION_BALANCE) =
+      have eq : saturatingSub run.balance (run.balance - preset.MIN_ACTIVATION_BALANCE) =
           preset.MIN_ACTIVATION_BALANCE := by
         apply UInt64.toNat_inj.mp
         rw [toNat_saturatingSub, UInt64.toNat_sub_of_le _ _ (UInt64.le_of_lt above)]
         have := UInt64.lt_iff_toNat_lt.mp above
         omega
-      simpa [eq] using set
+      simpa [eq] using run.loweredOk above
     have bounds := debits_decrease decreased
-    simpa [balanceCredits, balanceDebits, actualBalanceAt,
+    have balances : run.result.balances = run.lowered.balances := by
+      rw [run.balances_result, ite_eq_left above]
+    simpa [balanceCredits, balanceDebits, actualBalanceAt, balances,
       UInt64.toNat_sub_of_le _ _ (UInt64.le_of_lt above)] using bounds
-  · simp only [pure, Except.pure, Except.ok.injEq] at ok
-    subst t
-    simp [balanceCredits, balanceDebits]
+  · have balances : run.result.balances = s.balances := by
+      rw [run.balances_result, ite_eq_right above]
+    simp [balanceCredits, balanceDebits, actualBalanceAt, balances]
 
 /-- The crossing queues balance instead of losing it; the debit is counted before later credits. -/
 theorem electra_upgrade_debit (s : BeaconState preset .dencun) (t : BeaconState preset .pectra)
@@ -672,17 +672,12 @@ theorem electra_upgrade_debit (s : BeaconState preset .dencun) (t : BeaconState 
   -- Each upgrade pass pays for its debit by appending the same amount to the queue.
   have excess (s t : BeaconState preset .pectra) (i : ValidatorIndex)
       (ok : queueExcessActiveBalance s (by decide) i = .ok t) : bound s t := by
-    have read : ∃ b, getBalance s i = .ok b := by
-      have steps := ok
-      simp only [queueExcessActiveBalance, bind_ok_iff] at steps
-      obtain ⟨b, read, _⟩ := steps
-      exact ⟨b, read⟩
-    obtain ⟨b, read⟩ := read
-    have bounds := excess_queue_debit s t (by decide) i b read ok
-    obtain ⟨_, added, queue, amount⟩ := queueExcessActiveBalance_balance read ok
+    obtain ⟨run, _⟩ := queueExcessActiveBalance_steps ok
+    have bounds := excess_queue_debit s t (by decide) i run.balance run.balanceOk ok
+    obtain ⟨_, added, queue, amount⟩ := queueExcessActiveBalance_balance run.balanceOk ok
     have sum : queued t = queued s + (added.map fun d => d.amount.toNat).sum := by
       simp only [queued, queue, List.map_append, List.sum_append]
-    have minimum : (min b preset.MIN_ACTIVATION_BALANCE).toNat ≤
+    have minimum : (min run.balance preset.MIN_ACTIVATION_BALANCE).toNat ≤
         preset.MIN_ACTIVATION_BALANCE.toNat := by
       rw [UInt64.toNat_min]
       exact Nat.min_le_right _ _

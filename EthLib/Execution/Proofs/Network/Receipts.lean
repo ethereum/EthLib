@@ -15,6 +15,8 @@ The receipts of a block match a root exactly when their consensus forms, in orde
 From eth/70, a partial list of receipts passes the EIP-7975 checks exactly when three bounds hold.
 
 The size of each receipt is that of its encoding, read from its slice of the list.
+
+From eth/70, the answer of a node is a prefix of its complete answer, but for a cut last list.
 -/
 
 @[expose] public section
@@ -282,5 +284,201 @@ theorem receiptSizes_eq_ok_iff {data : ByteArray} {sizes : List Nat} :
 theorem PartialReceiptsError.code_injective (e₁ e₂ : PartialReceiptsError)
     (h : e₁.code = e₂.code) : e₁.ctorIdx = e₂.ctorIdx := by
   code_injective PartialReceiptsError.code
+
+/-! ## The answer of a node -/
+
+/-- The complete answer holds no list from the first block that the node does not have. -/
+theorem length_serveReceipts_le {stored : Hash32 → Option (List Item)} {firstIndex : Nat}
+    {hashes : List Hash32} {i : Nat} (hi : i < hashes.length) (hnone : stored hashes[i] = none) :
+    (serveReceipts stored firstIndex hashes).length ≤ i := by
+  induction hashes generalizing firstIndex i with
+  | nil => simp at hi
+  | cons hash hashes ih =>
+    cases i with
+    | zero => simp_all [serveReceipts]
+    | succ i =>
+      simp only [serveReceipts]
+      cases stored hash with
+      | none => simp
+      | some full =>
+        simp only [List.length_cons, Nat.add_le_add_iff_right]
+        exact ih (by simpa using hi) (by simpa using hnone)
+
+/-- With the flag clear, a passing eth/70 answer is exactly a prefix of the complete answer. -/
+theorem servesReceiptsFrom_false_iff {stored : Hash32 → Option (List Item)} {firstIndex : Nat}
+    {hashes : List Hash32} {lists : List (List Item)} :
+    servesReceiptsFrom stored false firstIndex hashes lists = true ↔
+      lists <+: serveReceipts stored firstIndex hashes := by
+  induction lists generalizing firstIndex hashes with
+  | nil => simp [servesReceiptsFrom]
+  | cons list lists ih =>
+    cases hashes with
+    | nil => simp [servesReceiptsFrom, serveReceipts]
+    | cons hash hashes =>
+      simp only [servesReceiptsFrom, serveReceipts]
+      cases stored hash with
+      | none => simp
+      | some full => simp [ih, List.cons_prefix_cons]
+
+/-- With the flag set, a passing eth/70 answer is exactly a prefix of the complete answer.
+
+Its last list is the exception: it misses a non-empty tail of the list at its place. -/
+theorem servesReceiptsFrom_true_iff {stored : Hash32 → Option (List Item)} {firstIndex : Nat}
+    {hashes : List Hash32} {lists : List (List Item)} :
+    servesReceiptsFrom stored true firstIndex hashes lists = true ↔
+      ∃ (before : List (List Item)) (last missing : List Item),
+        lists = before ++ [last] ∧ missing ≠ [] ∧
+          before ++ [last ++ missing] <+: serveReceipts stored firstIndex hashes := by
+  induction lists generalizing firstIndex hashes with
+  | nil => simp [servesReceiptsFrom]
+  | cons list lists ih =>
+    cases hashes with
+    | nil => simp [servesReceiptsFrom, serveReceipts]
+    | cons hash hashes =>
+      simp only [servesReceiptsFrom, serveReceipts]
+      cases stored hash with
+      | none => simp
+      | some full =>
+        cases lists with
+        | nil =>
+          simp only [List.isEmpty_nil, Bool.and_self, ↓reduceIte, Bool.and_eq_true,
+            List.isPrefixOf_iff_prefix, decide_eq_true_eq]
+          constructor
+          · rintro ⟨⟨missing, hm⟩, hlt⟩
+            refine ⟨[], list, missing, rfl, ?_, ?_⟩
+            · rintro rfl
+              simp_all
+            · simp [hm]
+          · rintro ⟨before, last, missing, hl, hne, hp⟩
+            obtain ⟨rfl, rfl⟩ : before = [] ∧ list = last := by
+              cases before with
+              | nil => simpa using hl
+              | cons b bs => simp at hl
+            have hd : list ++ missing = List.drop firstIndex full := by
+              simpa [List.cons_prefix_cons] using hp
+            refine ⟨⟨missing, hd⟩, ?_⟩
+            rw [← hd, List.length_append]
+            have := List.length_pos_iff.mpr hne
+            omega
+        | cons next lists =>
+          simp only [List.isEmpty_cons, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+            Bool.and_eq_true, decide_eq_true_eq, ih]
+          constructor
+          · rintro ⟨rfl, before, last, missing, hl, hne, hp⟩
+            refine ⟨List.drop firstIndex full :: before, last, missing, by simp [hl], hne, ?_⟩
+            simpa [List.cons_prefix_cons] using hp
+          · rintro ⟨before, last, missing, hl, hne, hp⟩
+            cases before with
+            | nil => simp at hl
+            | cons b before =>
+              simp only [List.cons_append, List.cons.injEq] at hl
+              obtain ⟨rfl, hl⟩ := hl
+              simp only [List.cons_append, List.cons_prefix_cons] at hp
+              exact ⟨hp.1, before, last, missing, hl, hne, hp.2⟩
+
+/-- A version from eth/70 on is not before eth/70. -/
+private theorem not_lt_eth70 {version : EthVersion} (hv : .eth70 ≤ version) :
+    ¬version < .eth70 := by
+  cases version <;> revert hv <;> decide
+
+/-- Before eth/70, an answer passes exactly when it keeps some lists of the blocks the node has.
+
+Each list is complete, and in EthLib's reading the lists keep the order of the request.
+
+The first index and the flag have no effect. -/
+theorem servesReceipts_of_lt {version : EthVersion} (hv : version < .eth70)
+    {stored : Hash32 → Option (List Item)} {firstIndex : Nat} {hashes : List Hash32}
+    {lastIncomplete : Bool} {lists : List (List Item)} :
+    servesReceipts version stored firstIndex hashes lastIncomplete lists = true ↔
+      lists.Sublist (hashes.filterMap stored) := by
+  simp [servesReceipts, hv]
+
+/-- From eth/70 with the flag clear, a passing answer is exactly a prefix of the complete answer. -/
+theorem servesReceipts_false_iff {version : EthVersion} (hv : .eth70 ≤ version)
+    {stored : Hash32 → Option (List Item)} {firstIndex : Nat} {hashes : List Hash32}
+    {lists : List (List Item)} :
+    servesReceipts version stored firstIndex hashes false lists = true ↔
+      lists <+: serveReceipts stored firstIndex hashes := by
+  simp only [servesReceipts, not_lt_eth70 hv, ↓reduceIte]
+  exact servesReceiptsFrom_false_iff
+
+/-- From eth/70 with the flag set, a passing answer is exactly a prefix of the complete answer.
+
+Its last list is the exception: it misses a non-empty tail of the list at its place. -/
+theorem servesReceipts_true_iff {version : EthVersion} (hv : .eth70 ≤ version)
+    {stored : Hash32 → Option (List Item)} {firstIndex : Nat} {hashes : List Hash32}
+    {lists : List (List Item)} :
+    servesReceipts version stored firstIndex hashes true lists = true ↔
+      ∃ (before : List (List Item)) (last missing : List Item),
+        lists = before ++ [last] ∧ missing ≠ [] ∧
+          before ++ [last ++ missing] <+: serveReceipts stored firstIndex hashes := by
+  simp only [servesReceipts, not_lt_eth70 hv, ↓reduceIte]
+  exact servesReceiptsFrom_true_iff
+
+/-- From eth/70, an answer does not go past a requested block that the node does not have. -/
+theorem length_le_of_servesReceipts {version : EthVersion} (hv : .eth70 ≤ version)
+    {stored : Hash32 → Option (List Item)} {firstIndex : Nat} {hashes : List Hash32}
+    {lastIncomplete : Bool} {lists : List (List Item)}
+    (h : servesReceipts version stored firstIndex hashes lastIncomplete lists = true)
+    {i : Nat} (hi : i < hashes.length) (hnone : stored hashes[i] = none) : lists.length ≤ i := by
+  have hle := length_serveReceipts_le (firstIndex := firstIndex) hi hnone
+  simp only [servesReceipts, not_lt_eth70 hv, ↓reduceIte] at h
+  cases lastIncomplete with
+  | false => exact Nat.le_trans (servesReceiptsFrom_false_iff.mp h).length_le hle
+  | true =>
+    obtain ⟨before, last, missing, rfl, -, hp⟩ := servesReceiptsFrom_true_iff.mp h
+    have := hp.length_le
+    simp only [List.length_append, List.length_singleton] at this ⊢
+    omega
+
+/-- The complete answer passes at every version, with no first receipt to skip before eth/70. -/
+theorem servesReceipts_serveReceipts (version : EthVersion)
+    (stored : Hash32 → Option (List Item)) (firstIndex : Nat) (hashes : List Hash32) :
+    servesReceipts version stored firstIndex hashes false
+      (serveReceipts stored (if version < .eth70 then 0 else firstIndex) hashes) = true := by
+  by_cases hv : version < .eth70
+  · simp only [servesReceipts, hv, ↓reduceIte, List.isSublist_iff_sublist]
+    exact sublist_filterMap
+  · simp only [servesReceipts, hv, ↓reduceIte]
+    exact servesReceiptsFrom_false_iff.mpr (List.prefix_refl _)
+where
+  /-- The complete answer from receipt 0 keeps the lists of some requested blocks, in order. -/
+  sublist_filterMap {hashes : List Hash32} :
+      (serveReceipts stored 0 hashes).Sublist (hashes.filterMap stored) := by
+    induction hashes with
+    | nil => simp [serveReceipts]
+    | cons hash hashes ih =>
+      simp only [serveReceipts, List.filterMap_cons]
+      cases stored hash with
+      | none => simp
+      | some full => simpa using ih
+
+/-- A block that the node does not have, then one that it has.
+
+On eth/69 the answer may skip the first block; on eth/70 it does not follow the rule. -/
+theorem servesReceipts_skip {stored : Hash32 → Option (List Item)} {missing present : Hash32}
+    {receipts : List Item} (hmissing : stored missing = none)
+    (hpresent : stored present = some receipts) :
+    servesReceipts .eth69 stored 0 [missing, present] false [receipts] = true ∧
+      servesReceipts .eth70 stored 0 [missing, present] false [receipts] = false := by
+  simp [servesReceipts, servesReceiptsFrom, List.filterMap, hmissing, hpresent,
+    show EthVersion.eth69 < .eth70 by decide, show ¬EthVersion.eth70 < .eth70 by decide]
+
+/-- From eth/70, the first list starts at the first index of the request.
+
+A block holds two receipts, and the request starts at the second one. -/
+theorem servesReceipts_firstIndex {stored : Hash32 → Option (List Item)} {hash : Hash32}
+    {first second : Item} (h : stored hash = some [first, second]) :
+    servesReceipts .eth70 stored 1 [hash] false [[second]] = true ∧
+      servesReceipts .eth70 stored 1 [hash] false [[first, second]] = false := by
+  simp [servesReceipts, servesReceiptsFrom, h, show ¬EthVersion.eth70 < .eth70 by decide]
+
+/-- From eth/70, with the flag set, the last list is cut short, and a whole list fails. -/
+theorem servesReceipts_lastIncomplete {stored : Hash32 → Option (List Item)} {hash : Hash32}
+    {first second : Item} (h : stored hash = some [first, second]) :
+    servesReceipts .eth70 stored 0 [hash] true [[first]] = true ∧
+      servesReceipts .eth70 stored 0 [hash] true [[first, second]] = false := by
+  simp [servesReceipts, servesReceiptsFrom, h, List.isPrefixOf,
+    show ¬EthVersion.eth70 < .eth70 by decide]
 
 end EthLib.Execution.Network

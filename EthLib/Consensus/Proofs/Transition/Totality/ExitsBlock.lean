@@ -533,21 +533,15 @@ private theorem Plain.decrease {a b : BeaconState preset fork} {i : ValidatorInd
 private theorem Plain.excess {a b : BeaconState preset fork} {electra : .pectra ≤ fork}
     {index : ValidatorIndex} (ok : queueExcessActiveBalance a electra index = .ok b) :
     Plain a b := by
-  simp only [queueExcessActiveBalance, bind_ok_iff] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, _, set, rfl⟩ := ok
-    exact (Plain.setBalance set).trans Plain.of_validators
-  · cases ok
-    exact Plain.refl _
+  obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes ok
+  exact Plain.of_validators
 
 private theorem Plain.compounding {a b : BeaconState preset fork} {electra : .pectra ≤ fork}
     {index : ValidatorIndex} (ok : switchToCompoundingValidator a electra index = .ok b) :
     Plain a b := by
-  simp only [switchToCompoundingValidator, bind_ok_iff] at ok
-  obtain ⟨_, found, _, set, queued⟩ := ok
-  exact (Plain.of_setValidator found set rfl rfl).trans (Plain.excess queued)
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps ok
+  exact (Plain.of_setValidator run.validatorOk run.switchedOk rfl rfl).trans
+    (Plain.excess run.queuedOk)
 
 end Plain
 
@@ -742,7 +736,7 @@ private theorem moves_queueConsolidation (rates : Rates preset config)
   unfold ConsolidationRun.result
   rw [written]
   -- The withdrawal delay keeps the exit below the far future.
-  have started : run.epoch ≠ FAR_FUTURE_EPOCH := by
+  have started : run.churn.epoch ≠ FAR_FUTURE_EPOCH := by
     intro equal
     have farValue : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
     have := rates.delay

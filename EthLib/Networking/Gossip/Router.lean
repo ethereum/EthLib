@@ -11,6 +11,8 @@ What a gossipsub router does with one RPC that it receives from a peer.
 
 It also joins and leaves topics, publishes the messages of this node, and runs the heartbeat.
 
+Each step names the events of the peer score that it saw, for the score to count.
+
 The sources are these sections of gossipsub v1.0 and v1.1, and of the pubsub interface.
 
 - v1.0: [Message Processing][proc], [Topic Membership][member] and [Heartbeat][heartbeat].
@@ -18,6 +20,7 @@ The sources are these sections of gossipsub v1.0 and v1.1, and of the pubsub int
 - v1.1: [PRUNE Backoff and Peer Exchange][backoff] and [Outbound Mesh Quotas][quota].
 - v1.1: [Spam Protection Measures][spam], [Score Thresholds][thr] and [Flood Publishing][flood].
 - v1.1: [Heartbeat Maintenance][hbm] and [Adaptive Gossip Dissemination][adaptive].
+- v1.2: [Basic scenario][idontwant] of the IDONTWANT message.
 - pubsub: [The RPC][rpc], for the subscriptions of a peer.
 
 The rules of v1.1 apply on top of those of v1.0.
@@ -39,6 +42,7 @@ Where the sources leave a case open, the comment says how EthLib reads it.
 [hbm]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#heartbeat-maintenance
 [adaptive]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#adaptive-gossip-dissemination
 [rpc]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/README.md#the-rpc
+[idontwant]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.2.md#basic-scenario
 -/
 
 @[expose] public section
@@ -92,6 +96,8 @@ structure GossipCounts where
   requested : List (PeerId × Nat) := []
   /-- For each peer and message ID, the times this node sent the message in answer to an IWANT. -/
   answered : List ((PeerId × MessageId) × Nat) := []
+  /-- For each peer, the IDONTWANT messages of it that the router read since the last heartbeat. -/
+  idontwants : List (PeerId × Nat) := []
   deriving DecidableEq
 
 /-- The state of a gossipsub router.
@@ -120,9 +126,27 @@ structure RouterState where
   seen : SeenCache := {}
   /-- The counts of the gossip of each peer. -/
   counts : GossipCounts := {}
+  /-- For each peer, the IDs it does not want, each with the latest time of an IDONTWANT for it. -/
+  dontSend : List (PeerId × SeenCache) := []
   deriving DecidableEq
 
-/-- What the router sends and delivers on one RPC, each list in the order it was produced.
+/-- What the router saw a peer do that the score of gossipsub v1.1 counts.
+
+The router names each event, and the counters of the score follow from them. -/
+inductive ScoreEvent where
+  /-- The peer joined the mesh of the topic. -/
+  | graft (topic : String)
+  /-- The peer left the mesh of the topic. -/
+  | prune (topic : String)
+  /-- The peer delivered the first message of an ID on a joined topic, with its validation. -/
+  | first (topic : String) (id : MessageId) (result : ValidationResult)
+  /-- The peer delivered a message on a joined topic whose ID the seen cache holds. -/
+  | duplicate (topic : String) (id : MessageId)
+  /-- The peer sent a GRAFT for a joined topic within its backoff. -/
+  | graftInBackoff (topic : String)
+  deriving DecidableEq, Repr
+
+/-- What the router sends, delivers and names for the score on one step, each list in order.
 
 Floodsub peers are not modelled, so the router never sends to them. -/
 structure Out where
@@ -134,6 +158,8 @@ structure Out where
   control : List (PeerId × Control) := []
   /-- The messages delivered to the application. -/
   delivered : List Message := []
+  /-- The events of the score, each with the peer it concerns. -/
+  events : List (PeerId × ScoreEvent) := []
   deriving DecidableEq
 
 /-- The RPCs to send, one per message and one per control message, in the order of the fields. -/
@@ -172,9 +198,20 @@ def applySubscription (src : PeerId) (peerTopics : List (PeerId × List String))
     else old.filter (· != sub.topicId)
   (src, new) :: peerTopics.filter (·.1 != src)
 
+/-- The IDs that a peer does not want, as a seen cache; empty for a peer that sent none. -/
+def dontSendOf (dontSend : List (PeerId × SeenCache)) (peer : PeerId) : SeenCache :=
+  (dontSend.lookup peer).getD {}
+
+/-- Whether the router may relay a message to a peer: the peer did not ask, recently, to skip it.
+
+The IDONTWANT of a peer counts for as long as the seen cache keeps an ID. -/
+def relaysTo (p : GossipsubParameters) (now : Nat) (s : RouterState) (id : MessageId)
+    (peer : PeerId) : Bool :=
+  !(dontSendOf s.dontSend peer).contains now (p.seen_ttl * 1000) id
+
 /-- The router after one published message of an RPC: what it records, delivers and forwards. -/
 def receiveMessage (p : GossipsubParameters) (msgId : Message → MessageId)
-    (validate : Message → ValidationResult) (now : Nat) (acc : RouterState × Out)
+    (validate : Message → ValidationResult) (now : Nat) (src : PeerId) (acc : RouterState × Out)
     (m : Message) : RouterState × Out :=
   let (s, out) := acc
   let id := msgId m
@@ -183,10 +220,15 @@ def receiveMessage (p : GossipsubParameters) (msgId : Message → MessageId)
   -- So is a message of this node, which EthLib knows only by the seen cache that publishing fills.
   --
   -- EthLib drops a message on a topic that this node has not joined, before the seen cache.
-  if m.topic ∉ s.topics ∨ s.seen.contains now (p.seen_ttl * 1000) id then (s, out)
+  if m.topic ∉ s.topics ∨ s.seen.contains now (p.seen_ttl * 1000) id then
+    -- P₃: the score reads a delivery on a joined topic, which may be near-first.
+    (s, { out with
+      events := out.events ++ if m.topic ∈ s.topics then [(src, .duplicate m.topic id)] else [] })
   else
     -- EthLib inserts the ID before validation, so the ID of an invalid message stays there.
     let s := { s with seen := s.seen.insert now id }
+    -- P₂ and P₄: the score reads the first delivery and its validation.
+    let out := { out with events := out.events ++ [(src, .first m.topic id (validate m))] }
     -- Extended Validators: the application accepts, rejects or ignores the message.
     match validate m with
     -- Accept: the message goes into the current window of the message cache, and is delivered.
@@ -194,12 +236,19 @@ def receiveMessage (p : GossipsubParameters) (msgId : Message → MessageId)
     -- It is forwarded to every peer of `mesh[topic]`, as v1.0 says, the peer that sent it included.
     --
     -- Then to every explicit peer, as v1.1 asks; explicit peers are never in a mesh, so none twice.
+    --
+    -- v1.2, Basic scenario: a peer that sent an IDONTWANT for the ID is skipped.
+    --
+    -- v1.2 leaves the sending of IDONTWANT optional, and EthLib sends none.
+    --
+    -- EthLib skips it among the explicit peers too, since it said that it has the message.
     | .accept =>
       ({ s with mcache := s.mcache.put id m },
         { out with
-          forward := out.forward ++ (peersOf s.mesh m.topic ++ s.explicit).map (·, m)
+          forward := out.forward ++
+            ((peersOf s.mesh m.topic ++ s.explicit).filter (relaysTo p now s id)).map (·, m)
           delivered := out.delivered ++ [m] })
-    -- Reject or ignore: neither delivered nor forwarded; the penalty of a reject is not modelled.
+    -- Reject or ignore: neither delivered nor forwarded; the score reads the penalty of a reject.
     | _ => (s, out)
 
 /-- The PRUNE of a topic with a backoff in seconds, and no peers. -/
@@ -236,12 +285,16 @@ def receiveGraft (p : GossipsubParameters) (backoffMs now : Nat) (src : PeerId)
   -- EthLib extends it by the duration that the caller passes, and takes the peer out of the mesh.
   --
   -- The PRUNE carries what remains of the backoff, in seconds, and offers no peers.
+  --
+  -- PRUNE Backoff: the router may penalize the peer through `P₇`, so it names the event.
   else if now < ends then
     ({ s with
         mesh := setPeers s.mesh t (mesh.filter (· != src))
         backoff := setBackoff s.backoff t src (ends + backoffMs) },
       { out with
-        control := out.control ++ [(src, pruneOf t (remainingSeconds now (ends + backoffMs)))] })
+        control := out.control ++ [(src, pruneOf t (remainingSeconds now (ends + backoffMs)))]
+        events := out.events ++ (src, .graftInBackoff t) ::
+          if src ∈ mesh then [(src, .prune t)] else [] })
   -- A peer already in `mesh[topic]` stays there.
   else if src ∈ mesh then (s, out)
   -- Outbound Mesh Quotas: with a mesh degree at `D_hi` or higher, only an outbound peer joins.
@@ -249,28 +302,34 @@ def receiveGraft (p : GossipsubParameters) (backoffMs now : Nat) (src : PeerId)
   -- EthLib sends no answer to a GRAFT that the quota declines.
   else if p.D_high ≤ mesh.length ∧ src ∉ s.outbound then (s, out)
   -- Message Processing: the router adds the sender to `mesh[topic]`, here at its end.
-  else ({ s with mesh := setPeers s.mesh t (mesh ++ [src]) }, out)
+  else
+    ({ s with mesh := setPeers s.mesh t (mesh ++ [src]) },
+      { out with events := out.events ++ [(src, .graft t)] })
 
-/-- The router after one PRUNE of an RPC, from the peer that sent it.
+/-- The router after one PRUNE of an RPC, from the peer that sent it, and the events so far.
 
 The caller passes the default backoff, in milliseconds. -/
-def receivePrune (pruneBackoffMs now : Nat) (src : PeerId) (s : RouterState) (q : Prune) :
-    RouterState :=
+def receivePrune (pruneBackoffMs now : Nat) (src : PeerId)
+    (acc : RouterState × List (PeerId × ScoreEvent)) (q : Prune) :
+    RouterState × List (PeerId × ScoreEvent) :=
+  let (s, events) := acc
   let t := q.topicId
   -- PRUNE Backoff: the backoff that the PRUNE carries, in seconds.
   --
   -- EthLib reads a backoff of zero, written or absent, as none, and takes the caller's default.
   let duration := if q.backoff = 0 then pruneBackoffMs else q.backoff.toNat * 1000
   -- EthLib ignores a PRUNE for a topic that this node has not joined.
-  if t ∉ s.topics then s else
+  if t ∉ s.topics then (s, events) else
   -- Message Processing: the router removes the sender from `mesh[topic]`.
   --
   -- PRUNE Backoff: the pruned peer adds a backoff, which ends at now plus the duration.
   --
   -- EthLib never shortens a backoff, and does not record the peers that the PRUNE offers.
-  { s with
-    mesh := setPeers s.mesh t ((peersOf s.mesh t).filter (· != src))
-    backoff := setBackoff s.backoff t src (max (backoffEnd s.backoff t src) (now + duration)) }
+  ({ s with
+      mesh := setPeers s.mesh t ((peersOf s.mesh t).filter (· != src))
+      backoff := setBackoff s.backoff t src (max (backoffEnd s.backoff t src) (now + duration)) },
+    -- The score reads the departure of a mesh peer.
+    events ++ if src ∈ peersOf s.mesh t then [(src, .prune t)] else [])
 
 /-- The values that gossipsub v1.1 leaves to the client, and the consensus layer does not fix.
 
@@ -298,6 +357,8 @@ structure ClientChoices where
   maxIHaveLength : Nat
   /-- The number of times the router sends one message to one peer in answer to an IWANT. -/
   gossipRetransmission : Nat
+  /-- The number of IDONTWANT messages of a peer that the router reads in one heartbeat. -/
+  maxIDontWantMessages : Nat
   deriving DecidableEq, Repr
 
 /-- The bounds of gossipsub v1.1 on the client choices.
@@ -379,6 +440,33 @@ def receiveIWant (c : ClientChoices) (src : PeerId) (s : RouterState) (acc : Gos
   -- EthLib answers in the order asked, each ID once, and never an ID that is not 20 bytes.
   (w.messageIds.filterMap MessageId.ofBytes?).eraseDups.foldl (answerId c src s) acc
 
+/-- The router after the IDONTWANT messages of an RPC, from the peer that sent them.
+
+It records each ID they name for that peer, with the time of the RPC. -/
+def receiveIDontWants (c : ClientChoices) (now : Nat) (src : PeerId) (ds : List IDontWant)
+    (s : RouterState) : RouterState :=
+  let n := countOf s.counts.idontwants src
+  -- v1.2, Basic scenario: the router reads IDONTWANTs of a peer up to a cap per heartbeat.
+  --
+  -- It ignores the others; the client sets the cap, and a cap of zero ignores every IDONTWANT.
+  --
+  -- v1.2 allows a receiver to ignore IDONTWANT.
+  --
+  -- The downscoring of a peer past the cap is not modelled.
+  match ds.take (c.maxIDontWantMessages - n) with
+  | [] => s
+  | read =>
+    -- Each ID joins the set of IDs that the peer does not want.
+    --
+    -- EthLib keeps the latest time of an IDONTWANT for each ID.
+    --
+    -- It never reads an ID that is not 20 bytes, the size of every message ID here.
+    let ids := (read.flatMap (·.messageIds)).filterMap MessageId.ofBytes?
+    { s with
+      counts := { s.counts with idontwants := setCount s.counts.idontwants src (n + read.length) }
+      dontSend := (src, ids.foldl (fun cache id => cache.insert now id)
+        (dontSendOf s.dontSend src)) :: s.dontSend.filter (·.1 != src) }
+
 /-- What the router does with one RPC from a peer, at a time in milliseconds.
 
 The caller passes the client choices, of which the router reads the spam limits.
@@ -402,24 +490,32 @@ def receiveRpc (p : GossipsubParameters) (c : ClientChoices) (backoffMs pruneBac
     -- The RPC of pubsub: each subscription change updates the topics of the peer, in order.
     let s := { s with peerTopics := rpc.subscriptions.foldl (applySubscription src) s.peerTopics }
     -- Message Processing: first the message payloads, in order.
-    let acc := rpc.publish.foldl (receiveMessage p msgId validate now) (s, {})
+    let acc := rpc.publish.foldl (receiveMessage p msgId validate now src) (s, {})
     -- Then the control messages; EthLib takes them in the order of the source's list.
     --
     -- First the GRAFTs, then the PRUNEs.
     let (s, out) := rpc.control.graft.foldl (receiveGraft p backoffMs now src) acc
-    let s := rpc.control.prune.foldl (receivePrune pruneBackoffMs now src) s
+    let (s, pruned) := rpc.control.prune.foldl (receivePrune pruneBackoffMs now src) (s, [])
     -- Score Thresholds: the gossip of a peer below the gossip threshold is ignored.
     --
     -- EthLib counts both IHAVE and IWANT as gossip, and an explicit peer is never ignored.
     let (counts, out) :=
       if (standing src).belowGossip ∧ src ∉ s.explicit then (s.counts, out)
-      -- Last the IHAVEs, then the IWANTs; they update the counts of the gossip of the peer.
-      --
-      -- EthLib ignores IDONTWANT, which v1.2 allows a receiver to do.
+      -- Then the IHAVEs, then the IWANTs; they update the counts of the gossip of the peer.
       else
         rpc.control.iwant.foldl (receiveIWant c src s)
           (rpc.control.ihave.foldl (receiveIHave p c now src s) (s.counts, out))
-    ({ s with counts }, out)
+    -- Message Processing: the control messages come after the message payload.
+    --
+    -- Last the IDONTWANTs, so they skip no message of this RPC.
+    --
+    -- EthLib reads them whatever the gossip threshold.
+    --
+    -- v1.1 counts only IHAVE and IWANT as gossip.
+    --
+    -- The events of the PRUNEs follow those of the messages and GRAFTs.
+    (receiveIDontWants c now src rpc.control.idontwant { s with counts },
+      { out with events := out.events ++ pruned })
 
 /-- The choice that a client makes among candidate peers, given how many it wants.
 
@@ -476,13 +572,13 @@ def join (p : GossipsubParameters) (sel : Select) (standing : PeerId → Standin
   let mesh := fromFanout ++ fromTopic
   -- The peers move from `fanout[topic]` to `mesh[topic]`, and the topic leaves the fanout.
   --
-  -- Each new member of `mesh[topic]` gets a GRAFT.
+  -- Each new member of `mesh[topic]` gets a GRAFT, and the score reads its arrival.
   ({ s with
       topics := s.topics ++ [topic]
       mesh := setPeers s.mesh topic mesh
       fanout := s.fanout.filter (·.1 != topic)
       lastPublish := s.lastPublish.filter (·.1 != topic) },
-    { control := mesh.map (·, graftOf topic) })
+    { control := mesh.map (·, graftOf topic), events := mesh.map (·, .graft topic) })
 
 /-- The router after this node leaves a topic, and the PRUNEs it sends. -/
 def leave (c : ClientChoices) (now : Nat) (topic : String) (s : RouterState) : RouterState × Out :=
@@ -495,12 +591,13 @@ def leave (c : ClientChoices) (now : Nat) (topic : String) (s : RouterState) : R
   let ends := now + c.unsubscribeBackoffS.toNat * 1000
   -- Topic Membership, LEAVE(topic): a PRUNE to each peer of `mesh[topic]`, with that backoff.
   --
-  -- Then the router forgets `mesh[topic]`.
+  -- Then the router forgets `mesh[topic]`, and the score reads the departure of each peer.
   ({ s with
       topics := s.topics.filter (· != topic)
       mesh := s.mesh.filter (·.1 != topic)
       backoff := mesh.foldl (fun b q => extendBackoff b topic q ends) s.backoff },
-    { control := mesh.map (·, pruneOf topic c.unsubscribeBackoffS) })
+    { control := mesh.map (·, pruneOf topic c.unsubscribeBackoffS)
+      events := mesh.map (·, .prune topic) })
 
 /-- The peers that a message this node publishes goes to, before the explicit peers.
 
@@ -691,12 +788,30 @@ def gossipOf (p : GossipsubParameters) (c : ClientChoices) (sel : Select)
     (sel (gossipCount p c candidates.length) candidates).map fun q =>
       (q, { ihave := [{ topicId := topic, messageIds := ids.map MessageId.toBytes }] })
 
+/-- The router after a peer disconnects, and the events of its departures from the meshes.
+
+It keeps the backoffs of the peer, the counts of its gossip and its explicit peering. -/
+def disconnect (q : PeerId) (s : RouterState) : RouterState × Out :=
+  -- Peering State: the router tracks the known peers, its mesh and its fanout.
+  --
+  -- The source does not say what a disconnection does; EthLib forgets the peer in all three.
+  --
+  -- It also drops its outbound connection and the IDs it does not want.
+  ({ s with
+      mesh := s.mesh.map fun (t, peers) => (t, peers.filter (· != q))
+      fanout := s.fanout.map fun (t, peers) => (t, peers.filter (· != q))
+      peerTopics := s.peerTopics.filter (·.1 != q)
+      outbound := s.outbound.filter (· != q)
+      dontSend := s.dontSend.filter (·.1 != q) },
+    -- The score reads its departure from each mesh that holds it.
+    { events := (s.mesh.filter fun e => q ∈ e.2).map fun e => (q, .prune e.1) })
+
 /-- The router after one heartbeat, and the control messages it sends. -/
 def heartbeat (p : GossipsubParameters) (c : ClientChoices) (sel : Select) (rank : Rank)
     (standing : PeerId → Standing) (now : Nat) (s : RouterState) : RouterState × Out :=
   -- Mesh Maintenance, for each topic that this node joined.
   --
-  -- EthLib drops the meshes of topics not joined, with no PRUNE.
+  -- EthLib drops the meshes of topics not joined, with no PRUNE and no event of the score.
   --
   -- Opportunistic Grafting, which v1.1 allows with a count that the application sets, is left out.
   let mesh := s.topics.map fun t => (t, meshAfter p c sel rank standing now s t)
@@ -724,14 +839,25 @@ def heartbeat (p : GossipsubParameters) (c : ClientChoices) (sel : Select) (rank
   let mcache := s.mcache.shift p.mcache_len
   -- EthLib also drops the expired entries of the seen cache here, and keeps the ended backoffs.
   --
+  -- v1.2, Basic scenario: old IDs that peers do not want should be pruned here.
+  --
+  -- EthLib drops those whose last IDONTWANT is as old as the lifetime of the seen cache.
+  --
   -- Spam Protection Measures: the counts of IHAVEs and asked IDs start again at each heartbeat.
+  --
+  -- So does the count of IDONTWANTs of v1.2, whose cap is per heartbeat.
   --
   -- EthLib keeps the count of the answers of a message while the message cache holds it.
   ({ s with
       mcache
       seen := s.seen.expire now (p.seen_ttl * 1000)
+      dontSend := s.dontSend.map fun (q, cache) => (q, cache.expire now (p.seen_ttl * 1000))
       counts := { answered := s.counts.answered.filter fun e => (mcache.get e.1.2).isSome } },
     -- EthLib sends the GRAFTs, then the PRUNEs, then the IHAVEs.
-    { control := grafts ++ prunes ++ gossip })
+    --
+    -- The score reads each arrival in a mesh, then each departure.
+    { control := grafts ++ prunes ++ gossip
+      events := changes.flatMap (fun (t, added, _) => added.map (·, .graft t)) ++
+        changes.flatMap fun (t, _, removed) => removed.map (·, .prune t) })
 
 end EthLib.Networking.Gossip

@@ -128,7 +128,7 @@ source = "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7
 
 [generators."Wycheproof"]
 computes = "the generator of Project Wycheproof, which C2SP/wycheproof does not publish, named google-wycheproof in each test group"
-version = "the version in each test group: 0.9 for HMAC and HKDF, 0.9rc5 for AES-GCM and ECDSA"
+version = "the version in each test group: 0.9 for HMAC, HKDF and PBKDF2, 0.9rc5 for AES-GCM and ECDSA"
 source = "the `source` field of each test group, in C2SP/wycheproof at d17cc89f"
 
 [generators."Wycheproof, David Benjamin's scripts"]
@@ -178,13 +178,23 @@ source = "bindings/python/tests/keccak/kat/README.md"
 
 [generators."NIST CAVS"]
 computes = "the Cryptographic Algorithm Validation System of NIST"
-version = "the version in each file header: SHA-256 short and long messages 11.0, SHA-256 Monte Carlo 11.1, AES ECB 11.1, AES-GCM 14.0"
+version = "the version in each file header: SHA-256 and SHA-512 short and long messages 11.0, SHA-256 and SHA-512 Monte Carlo 11.1, AES ECB 11.1, AES-GCM 14.0"
 source = "the header of each .rsp file"
+
+[generators."python-mnemonic"]
+computes = "the BIP-39 reference implementation of Trezor, with PBKDF2-HMAC-SHA512 from Python's hashlib"
+version = "none recorded in the vectors file"
+source = "tests/test_mnemonic.py in trezor/python-mnemonic at b57a5ad7"
 
 [generators."FIPS 180-2 examples"]
 computes = "the examples of FIPS 180-2, Appendix B, whose tool is not stated"
 version = "FIPS 180-2"
 source = "bindings/python/tests/sha256/fixtures.py"
+
+[generators."BIP-39 word list"]
+computes = "the English word list that the authors of BIP-39 chose, whose tool is not stated"
+version = "none recorded in the word list"
+source = "bip-0039.mediawiki, section Wordlist, in bitcoin/bips at 0d1b892d"
 
 [generators."Unicode Character Database"]
 computes = "the data files of the Unicode Consortium, whose tool is not stated"
@@ -352,7 +362,7 @@ generator = "pyspec v1.7.0-beta.5"
 [[directories."tests/consensus/builder_api"]]
 cases = ["**"]
 generator = "not established"
-checked = "builder-specs at bbd815e holds no generator code, and the commits that added the examples (#128, #138, #165) name no tool"
+checked = "builder-specs at 4dc458e holds no generator code, and the commits that added the examples (#128, #138, #165) name no tool"
 
 [[directories."tests/consensus/relay_api"]]
 cases = ["**"]
@@ -436,6 +446,14 @@ generator = "Keccak team KAT"
 cases = ["**"]
 generator = "NIST CAVS"
 
+[[directories."bindings/python/tests/sha512/cavp"]]
+cases = ["**"]
+generator = "NIST CAVS"
+
+[[directories."bindings/python/tests/bip39/vectors"]]
+cases = ["**"]
+generator = "python-mnemonic"
+
 [[directories."bindings/python/tests/precompile/blake2"]]
 cases = ["**"]
 generator = "BLAKE2 genkat-json"
@@ -515,6 +533,10 @@ generator = "NIST CAVS"
 [[directories."tests/cryptography/sha256"]]
 cases = ["hash/hash_case_fips_*/**"]
 generator = "FIPS 180-2 examples"
+
+[[directories."tests/cryptography/bip39"]]
+cases = ["english.txt"]
+generator = "BIP-39 word list"
 
 [[directories."tests/cryptography/keystore"]]
 cases = ["scrypt.json", "pbkdf2.json"]
@@ -811,6 +833,11 @@ generator = "Lighthouse test generator, earlier"
 cases = ["**"]
 generator = "not established"
 checked = "the file holds mainnet blocks 0 to 8191 with receipts and total difficulty, and records no exporting tool"
+
+[[archives."e2hs/mainnet-00000-a6860fef"]]
+cases = ["**"]
+generator = "not established"
+checked = "the file holds mainnet blocks 0 to 8191, each header with its proof, and records no exporting tool"
 
 [[archives."eth-clients/mainnet@8cad4805/genesis.ssz"]]
 cases = ["**"]

@@ -58,7 +58,7 @@ theorem processMessage_unfold [LawfulGasMeter Meter] (fork : Fork) (message : Me
               logs := pushTransferLog fork substate.logs message.caller message.currentTarget
                 message.value
               simulatedLogs := pushSimulatedTransferLog fork substate.simulatedLogs
-                message.caller message.currentTarget message.value }
+                message.caller message.currentTarget message.value message.isCallCode }
           else substate
         let evm : Evm fork Meter := startFrame message state substate meter
         match precompileAddress fork message with

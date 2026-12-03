@@ -6,7 +6,7 @@ public import EthLib.Consensus.Proofs.Transition.Payload
 /-!
 # Proofs: an accepted Gloas bid records its payment to the expected fee recipient
 
-From Gloas a proposer validates a builder's bid against the fee recipient that it expects.
+From Gloas a proposer validates a builder's bid against the fee recipient of its preferences.
 
 When a block carries that bid, the bid records a pending payment of its value to that fee recipient.
 
@@ -20,29 +20,43 @@ namespace EthLib.Consensus.BuilderApi
 open Base
 
 variable {preset : Preset} {fork : Base.Fork} {config config' : Config}
-  {checks checks' : SignatureChecks} {state state' post : BeaconState preset fork}
-  {gloas : .glamsterdam ≤ fork} {preferences : ProposerPreferences} {parentGasLimit : UInt64}
-  {signed : SignedExecutionPayloadBid preset fork} {feeRecipient : ExecutionAddress}
+  {checks checks' : SignatureChecks} {store : Store preset fork}
+  {state state' post : BeaconState preset fork} {gloas : .glamsterdam ≤ fork} {parentHash : Hash32}
+  {preferences : Slot × Root → Option ProposerPreferences} {parentGasLimit : UInt64}
+  {parentRequests : ExecutionRequests preset fork} {signed : SignedExecutionPayloadBid preset fork}
+  {dependentRoot : Root} {known : ProposerPreferences}
 
 /-- A validated bid of positive value, once processed in a block, records its pending payment.
 
-It pays the bid's value from the bid's builder to the fee recipient that the proposer expected.
+It pays the bid's value from the bid's builder to the fee recipient of the proposer's preferences.
+
+Those are the preferences for the slot of the bid and the dependent root of its epoch.
 
 No hypothesis relates the state of the validation to the state of the block. -/
 theorem pendingPayment_of_validateBid
-    (valid : validateBid config checks state gloas preferences parentGasLimit signed feeRecipient =
-      .ok true)
+    (valid : validateBid config checks store state gloas parentHash preferences parentGasLimit
+      parentRequests signed = .ok ())
+    (dependent : store.getShufflingDependentRoot signed.message.parentBlockRoot
+      (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot)
+    (stored : preferences (signed.message.slot, dependentRoot) = some known)
     (processed : processExecutionPayloadBid config' checks' state' gloas signed = .ok post)
     (positive : 0 < signed.message.value) :
     ∃ position proposer, bidPaymentPosition preset signed.message.slot = .ok position ∧
       getBeaconProposerIndex state' = .ok proposer ∧
       (post.builderPendingPayments gloas)[position] =
-        ⟨0, ⟨feeRecipient, signed.message.value, signed.message.builderIndex⟩, proposer⟩ := by
+        ⟨0, ⟨known.feeRecipient, signed.message.value, signed.message.builderIndex⟩, proposer⟩ := by
   obtain ⟨-, recorded, record, rfl⟩ := processExecutionPayloadBid_ok processed
-  -- The proposer's check gives only that the bid names the expected fee recipient.
+  -- The proposer's check gives only that the bid names the fee recipient of the preferences.
   --
   -- The fee recipient comes from the bid, which both steps read.
-  have recipient := (validateBid_ok_true_iff.mp valid).2.2.1
+  have recipient : signed.message.feeRecipient = known.feeRecipient := by
+    obtain ⟨-, -, -, -, -, -, root, known', found, read, recipient, -⟩ :=
+      validateBid_ok_iff.mp valid
+    rw [dependent] at found
+    cases found
+    rw [stored] at read
+    cases read
+    exact recipient
   unfold recordBidPayment at record
   simp only [positive, ↓reduceIte] at record
   -- The payment names the proposer of the slot of the block.
