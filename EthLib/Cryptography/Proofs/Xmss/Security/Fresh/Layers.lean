@@ -97,15 +97,6 @@ noncomputable def oRun {α : Type} (cache : QueryCache HashSpec) (oa : OracleCom
     Option α :=
   simulateQ (⟨fun x => cache x⟩ : QueryImpl HashSpec Option) oa
 
-theorem runLog_pure {α : Type} (ans : QueryImpl HashSpec Id) (a : α) :
-    runLog ans (pure a : OracleComp HashSpec α) = [] := rfl
-
-theorem runLog_query_bind {α : Type} (ans : QueryImpl HashSpec Id) (t : HashInput)
-    (k : HashOutput → OracleComp HashSpec α) :
-    runLog ans (liftM (HashSpec.query t) >>= k) = ⟨t, ans t⟩ :: runLog ans (k (ans t)) := by
-  simp [runLog, QueryImpl.withLogging_apply]
-  rfl
-
 /-- A covered replay is the cache's run. -/
 theorem oRun_of_covered {α : Type} {cache : QueryCache HashSpec} {oa : OracleComp HashSpec α}
     (h : Covered cache oa) : oRun cache oa = some (replay cache oa) := by

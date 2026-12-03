@@ -3,8 +3,8 @@ module
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Potentials
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Layers
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Signer
-import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Code
-import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.EncodingLemmas
+import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.CachedSelectionBound
+import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.Scan.Card
 import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.StatementLemmas
 import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Translate
 
@@ -29,16 +29,10 @@ open OracleComp OracleSpec ENNReal
 
 namespace XmssSecurity.Fresh
 
-/-! ## EthLib facts that the proof reuses
+/-! ## Facts that the proof reuses
 
-They are proved in the modules of the existing proof that each docstring names. -/
-
-/-- The verifier makes at most 172 queries of any class
+The verifier's query bound is EthLib's `XmssSecurity.verify_isQueryBoundP`
 (`XmssSecurity/CachedSelectionBound.lean`). -/
-theorem verify_isQueryBoundP (p : OracleWorld.Domain → Prop) [DecidablePred p]
-    (publicKey : PublicKey) (leafIndex : LeafIndex) (message : Message) (signature : Signature) :
-    IsQueryBoundP (Concrete.scheme.verify publicKey leafIndex message signature) p 172 := by
-  sorry
 
 /-- One top search queries each input at most once (prototype `fresh-coupling/TopTrials.lean`). -/
 theorem topSignFrom_queryBound_one (parameter : PublicParameter) (key : TopIndex)
@@ -1076,51 +1070,18 @@ theorem Slice.H_le (sl : Slice) :
     sl.H ≤ sl.n + sl.V * (1 - codewordRate) / codewordRate := by
   sorry
 
-/-- A digest is its two-bit digits and its top bits. -/
-private theorem card_digest_eq_card_encodingView :
-    Fintype.card Digest = Fintype.card TargetSum.EncodingView := by
-  simp [TargetSum.EncodingView]
-  norm_num [TargetSum.zeroBits, digestBits, chainLength, winternitzBits, numChains]
+/-- The number of codewords: `|C| = 323504418562481994618807509487594`.
 
-private theorem digestView_surjective : Function.Surjective TargetSum.digestView :=
-  ((Fintype.bijective_iff_injective_and_card _).2
-    ⟨TargetSum.digestView_injective, card_digest_eq_card_encodingView⟩).2
-
-private theorem isCodewordDigest_iff (d : Digest) : IsCodewordDigest d = true ↔
-    ∃ x, TargetSum.digestView d = (x, 0) ∧ TargetSum.Valid x := by
-  simp only [IsCodewordDigest, Option.isSome_iff_exists, TargetSum.decodeDigest_eq_some_iff]
-
-/-- The codeword digests and the words of the code, through the digits. -/
-private noncomputable def codewordEquiv :
-    {d : Digest // IsCodewordDigest d = true} ≃ {x : Encoding // TargetSum.sum x = targetSum} :=
-  Equiv.ofBijective
-    (fun p => ⟨TargetSum.digestEncoding p.1, by
-      obtain ⟨x, hv, hx⟩ := (isCodewordDigest_iff p.1).1 p.2
-      rw [show TargetSum.digestEncoding p.1 = x from congrArg Prod.fst hv]
-      exact hx⟩)
-    ⟨fun p q he => by
-      obtain ⟨x, hv, -⟩ := (isCodewordDigest_iff p.1).1 p.2
-      obtain ⟨x', hv', -⟩ := (isCodewordDigest_iff q.1).1 q.2
-      have he' : TargetSum.digestEncoding p.1 = TargetSum.digestEncoding q.1 :=
-        congrArg Subtype.val he
-      apply Subtype.ext
-      apply TargetSum.digestView_injective
-      rw [hv, hv']
-      have he1 : TargetSum.digestEncoding p.1 = x := congrArg Prod.fst hv
-      have he2 : TargetSum.digestEncoding q.1 = x' := congrArg Prod.fst hv'
-      rw [← he1, ← he2, he'],
-    fun w => by
-      obtain ⟨d, hd⟩ := digestView_surjective (w.1, 0)
-      exact ⟨⟨d, (isCodewordDigest_iff d).2 ⟨w.1, hd, w.2⟩⟩,
-        Subtype.ext (congrArg Prod.fst hd)⟩⟩
-
-/-- The number of codewords: `|C| = 323504418562481994618807509487594`. -/
+These are EthLib's valid digests (`XmssSecurity/Proof/Scan/Card.lean`). -/
 theorem codeword_card :
     (Finset.univ.filter fun d : Digest => IsCodewordDigest d = true).card =
       323504418562481994618807509487594 := by
-  rw [← Fintype.card_subtype, ← TargetSum.codeCount_target, TargetSum.codeCount,
-    ← Fintype.card_subtype]
-  exact Fintype.card_congr codewordEquiv
+  have h : (Finset.univ.filter fun d : Digest => IsCodewordDigest d = true) =
+      TargetSum.validDigests :=
+    Finset.filter_congr fun d _ => by
+      simp only [IsCodewordDigest, TargetSum.ValidDigest, Option.isSome_iff_exists]
+  rw [h]
+  exact TargetSum.validDigests_card
 
 /-- `0 < p`. -/
 theorem codewordRate_ne_zero : codewordRate ≠ 0 := by
