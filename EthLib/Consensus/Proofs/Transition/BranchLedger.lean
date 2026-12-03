@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.Transition.BlockCredits
-public import EthLib.Consensus.Proofs.Transition.BalanceDrift
+public import EthLib.Consensus.Proofs.Transition.EffectiveKept
 public import EthLib.Consensus.Proofs.Transition.Trace
 public import EthLib.Consensus.Proofs.Transition.FfgStake
 public import EthLib.Consensus.Proofs.Transition.Invariants
@@ -67,7 +67,7 @@ private structure Within (a s : BeaconState preset fork) : Prop where
 
 /-- Every state is within its own epoch. -/
 private theorem Within.refl (a : BeaconState preset fork) : Within a a :=
-  ⟨Nat.le_refl _, rfl, ActiveKept.refl _ _, effectiveKept_refl _⟩
+  ⟨Nat.le_refl _, rfl, ActiveKept.refl _ _, EffectiveKept.refl _⟩
 
 /-- A steady step stays within the epoch. -/
 private theorem Within.steady {a s t : BeaconState preset fork} (w : Within a s)
@@ -80,7 +80,7 @@ private theorem Within.steady {a s t : BeaconState preset fork} (w : Within a s)
     have step := kept.keeps.2.2
     rw [fixed] at step
     exact w.active.trans step
-  effective := effectiveKept_trans w.effective kept.effective w.size
+  effective := EffectiveKept.trans w.effective kept.effective w.size
 
 /-- The effective balances below the registry size of the start, read as options. -/
 private theorem Within.effective_map {a s : BeaconState preset fork} (w : Within a s) (j : ℕ)

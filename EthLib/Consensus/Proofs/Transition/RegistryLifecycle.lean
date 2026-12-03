@@ -1,7 +1,7 @@
 module
 
+public import EthLib.Consensus.Proofs.Transition.BlockStep
 public import EthLib.Consensus.Proofs.Transition.EpochParticipation
-public import EthLib.Consensus.Proofs.Transition.Invariants
 public import EthLib.Consensus.Proofs.Transition.Trace
 import EthLib.Consensus.Proofs.Transition.ActiveKept
 import EthLib.Consensus.Proofs.Transition.Withdrawals
@@ -361,22 +361,22 @@ theorem EpochStage.Edge.exitQueue {stage : EpochStage} {s t : BeaconState preset
       exact ⟨congrArg (·.earliestExitEpoch) restored, congrArg (·.exitBalanceToConsume) restored⟩
   case pendingDeposits =>
     split at edge
-    · obtain ⟨run, rfl⟩ := processPendingDeposits_applied edge
-      refine foldlM_ok_invariant (fun b => b.earliestExitEpoch = s.earliestExitEpoch ∧
-        b.exitBalanceToConsume = s.exitBalanceToConsume) (fun _ _ _ prior step => ?_)
-        ⟨rfl, rfl⟩ run.applies
+    · refine processPendingDeposits_of (fun a b => b.earliestExitEpoch = a.earliestExitEpoch ∧
+        b.exitBalanceToConsume = a.exitBalanceToConsume) (fun _ => ⟨rfl, rfl⟩)
+        (fun one two => ⟨two.1.trans one.1, two.2.trans one.2⟩)
+        (fun step => ?_) (fun _ _ _ => ⟨rfl, rfl⟩) edge
       rcases applyPendingDeposit_cases step with rfl | ⟨_, raised⟩ | ⟨_, added⟩
-      · exact prior
+      · exact ⟨rfl, rfl⟩
       · obtain ⟨_, _, rfl⟩ := increaseBalance_eq_ok_iff.mp raised
-        exact prior
+        exact ⟨rfl, rfl⟩
       · unfold addValidatorToRegistry at added
         split at added
         · simp only [addValidatorToRegistryAltair, bind_ok_iff, liftAccessor_ok,
             pure, Except.pure, Except.ok.injEq] at added
           obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := added
-          exact prior
+          exact ⟨rfl, rfl⟩
         · split at added <;> cases added
-          exact prior
+          exact ⟨rfl, rfl⟩
     · subst edge
       exact ⟨rfl, rfl⟩
   case pendingConsolidations =>
@@ -484,11 +484,10 @@ theorem registryLifecycle_slashIfSlashable {step next : BeaconState preset fork 
 
 theorem registryLifecycle_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (computed : processAttesterSlashing config checks state slashing = .ok after) :
-    RegistryLifecycle state after := by
-  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing computed
-  exact foldlM_ok_invariant (fun step => RegistryLifecycle state step.1)
-    (fun _ _ _ before ok => before.trans (registryLifecycle_slashIfSlashable ok))
-    (show RegistryLifecycle state (state, false).1 from .refl state) folded
+    RegistryLifecycle state after :=
+  foldlM_slashIfSlashable_rel RegistryLifecycle .refl (fun one two => one.trans two)
+    (fun _ _ ok => registryLifecycle_slashValidator ok)
+    (foldlM_slashIfSlashable_of_processAttesterSlashing computed)
 
 theorem registryLifecycle_processAttestation {attestation : Attestation preset fork}
     {parentSlot : Slot}
@@ -546,15 +545,6 @@ theorem registryLifecycle_processDeposit {before : fork < .hegota} {deposit : De
   exact (RegistryLifecycle.of_data (state := state)
     (after := { state with eth1DepositIndex := fun _ => next }) rfl).trans
     (registryLifecycle_applyDeposit applied)
-
-/-- A successful voluntary exit is the exit call on the state before it. -/
-theorem processVoluntaryExit_initiates {signed : SignedVoluntaryExit}
-    (computed : processVoluntaryExit config checks state signed = .ok after) :
-    initiateValidatorExit config state signed.message.validatorIndex = .ok after := by
-  unfold processVoluntaryExit at computed
-  simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftSsz_ok] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, exited⟩ := computed
-  exact exited
 
 theorem registryLifecycle_processVoluntaryExit {signed : SignedVoluntaryExit}
     (computed : processVoluntaryExit config checks state signed = .ok after) :
@@ -667,15 +657,11 @@ theorem registryLifecycle_processParentExecutionPayload {gloas : .glamsterdam �
 theorem registryLifecycle_processExecutionRequests {body : BeaconBlockBody preset fork}
     {electra : .pectra ≤ fork ∧ fork < .glamsterdam}
     (computed : processExecutionRequests config state body electra = .ok after) :
-    RegistryLifecycle state after := by
-  simp only [processExecutionRequests, bind_ok_iff, ← Array.foldlM_toList] at computed
-  obtain ⟨_, depositsOk, _, withdrawalsOk, consolidationsOk⟩ := computed
-  exact (RegistryLifecycle.foldlM (fun _ _ _ ok => registryLifecycle_processDepositRequest ok)
-      depositsOk).trans <|
-    (RegistryLifecycle.foldlM (fun _ _ _ ok => registryLifecycle_processWithdrawalRequest ok)
-      withdrawalsOk).trans <|
-    RegistryLifecycle.foldlM (fun _ _ _ ok => registryLifecycle_processConsolidationRequest ok)
-      consolidationsOk
+    RegistryLifecycle state after :=
+  processExecutionRequests_step_of RegistryLifecycle .refl (fun one two => one.trans two)
+    (fun ok => registryLifecycle_processDepositRequest ok)
+    (fun ok => registryLifecycle_processWithdrawalRequest ok)
+    (fun ok => registryLifecycle_processConsolidationRequest ok) computed
 
 /-! ## Withdrawals -/
 
@@ -701,27 +687,6 @@ theorem processBlockExecution_validators {body : BeaconBlockBody preset fork}
   processBlockExecution_step_of (fun a b => b.validators = a.validators) (fun _ => rfl)
     (fun one two => two.trans one) (fun _ same => same) processWithdrawals_validators computed
 
-/-- The sync aggregate changes only the balances. -/
-theorem processSyncAggregate_eq {altair : .altair ≤ fork}
-    {aggregate : SyncAggregate preset}
-    (computed : processSyncAggregate config checks state altair aggregate = .ok after) :
-    ∃ balances, after = { state with balances } := by
-  obtain ⟨run, rfl⟩ := processSyncAggregate_ok computed
-  have folded := run.nextOk
-  rw [← Array.foldlM_toList] at folded
-  refine foldlM_ok_invariant (fun t => ∃ balances, t = { state with balances }) ?_
-    ⟨_, rfl⟩ folded
-  rintro _ member _ ⟨_, rfl⟩ stepped
-  cases signed : member.2
-  · obtain ⟨_, rfl⟩ :=
-      decreaseBalance_eq_ok_iff.mp ((applySyncReward_ok_iff_of_unsigned signed).mp stepped)
-    exact ⟨_, rfl⟩
-  · obtain ⟨step, rfl⟩ := applySyncReward_ok_of_signed signed stepped
-    -- Each of the two raises writes only the balances.
-    rw [SignedSyncRewardRun.result, increaseBalance_frame step.paidOk,
-      increaseBalance_frame step.raisedOk]
-    exact ⟨_, rfl⟩
-
 /-- Before Gloas, the steps of a block before its operations keep the validators.
 
 From Gloas the payload of the parent runs first, and its requests can start exits. -/
@@ -742,16 +707,29 @@ theorem OperationsInput.validators_eq {block : BeaconBlock preset fork}
       obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
       rw [← rest])
 
+/-! ## Blocks -/
+
+/-- Every block operation preserves the lifecycle of the registry. -/
+theorem registryLifecycleBlockLaws :
+    BlockOperationLaws config checks (@RegistryLifecycle preset fork fork) where
+  refl := .refl
+  trans := fun one two => one.trans two
+  proposerSlashing := registryLifecycle_processProposerSlashing
+  attesterSlashing := registryLifecycle_processAttesterSlashing
+  attestation := registryLifecycle_processAttestation
+  deposit := registryLifecycle_processDeposit
+  initiateValidatorExit := registryLifecycle_initiateValidatorExit
+  setValidatorAt := by
+    intro _ _ _ _ _ _ found set _ written
+    subst written
+    exact .setValidatorAt found set ⟨fun _ => rfl, fun _ => rfl⟩
+  executionRequests := registryLifecycle_processExecutionRequests
+
 /-- A change to an execution address changes only the withdrawal credentials of the validator. -/
 theorem registryLifecycle_processBlsToExecutionChange {signed : SignedBLSToExecutionChange}
     (computed : processBlsToExecutionChange config checks state signed = .ok after) :
-    RegistryLifecycle state after := by
-  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok computed
-  have found := run.validatorOk
-  have set := run.nextOk
-  exact .setValidator found set ⟨fun _ => rfl, fun _ => rfl⟩
-
-/-! ## Blocks -/
+    RegistryLifecycle state after :=
+  registryLifecycleBlockLaws.toBlockPreRequestLaws.blsChange computed
 
 /-- The operations of a block keep the lifecycle of the registry.
 
@@ -759,38 +737,24 @@ They are its slashings, attestations, deposits, exits, credential changes and re
 theorem registryLifecycle_processOperations {body : BeaconBlockBody preset fork}
     {parentSlot : Slot}
     (computed : processOperations config checks state body parentSlot = .ok after) :
-    RegistryLifecycle state after := by
-  obtain ⟨_, _, _, proposersOk, slashingsOk, attestedOk, rest⟩ :=
-    processOperations_folds_of RegistryLifecycle .refl (fun one two => one.trans two)
-      (fun ok => registryLifecycle_processDeposit ok)
-      (fun ok => registryLifecycle_processVoluntaryExit ok)
-      (fun ok => registryLifecycle_processBlsToExecutionChange ok)
-      (fun ok => registryLifecycle_processExecutionRequests ok) computed
-  exact (RegistryLifecycle.foldlM (fun _ _ _ ok => registryLifecycle_processProposerSlashing ok)
-      proposersOk).trans <|
-    (RegistryLifecycle.foldlM (fun _ _ _ ok => registryLifecycle_processAttesterSlashing ok)
-      slashingsOk).trans <|
-    (RegistryLifecycle.foldlM (fun _ _ _ ok => registryLifecycle_processAttestation ok)
-      attestedOk).trans rest
+    RegistryLifecycle state after :=
+  registryLifecycleBlockLaws.processOperations computed
 
 theorem registryLifecycle_processBlock {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after) :
-    RegistryLifecycle state after := by
-  obtain ⟨input, last, started, operated, -, synced⟩ := processBlock_operationsInput computed
-  -- From Gloas the payload of the parent runs before the header and applies its requests.
-  have head : RegistryLifecycle state input :=
-    OperationsInput.step_of RegistryLifecycle .refl (fun one two => one.trans two)
-      (fun _ ok => registryLifecycle_processParentExecutionPayload ok)
-      registryLifecycle_processBlockHeader
-      (fun _ ok => .of_data (congrArg (·.data) (processBlockExecution_validators ok)))
-      registryLifecycle_processRandao (fun _ ok => registryLifecycle_processEth1Data ok) started
-  have tail : RegistryLifecycle last after := by
-    split at synced
-    · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
-      exact .of_data rfl
-    · cases synced
-      exact .refl _
-  exact head.trans ((registryLifecycle_processOperations operated).trans tail)
+    RegistryLifecycle state after :=
+  registryLifecycleBlockLaws.processBlock
+    (fun started => BlockInputLaws.walk
+      { refl := .refl
+        trans := fun one two => one.trans two
+        parentPayload := registryLifecycle_processParentExecutionPayload
+        header := registryLifecycle_processBlockHeader
+        execution := fun ok => .of_data (congrArg (·.data) (processBlockExecution_validators ok))
+        randao := registryLifecycle_processRandao
+        eth1 := registryLifecycle_processEth1Data } started)
+    (fun ok => by
+      obtain ⟨_, rfl⟩ := processSyncAggregate_eq ok
+      exact .of_data rfl) computed
 
 /-! ## The steps of an epoch -/
 
@@ -1038,12 +1002,9 @@ theorem registryLifecycle_processEffectiveBalanceUpdates
 
 theorem registryLifecycle_processPendingDeposits {electra : .pectra ≤ fork}
     (computed : processPendingDeposits config checks state electra = .ok after) :
-    RegistryLifecycle state after := by
-  obtain ⟨run, rfl⟩ := processPendingDeposits_applied computed
-  -- Each deposit applied keeps the lifecycle, and the writes after them keep the registry.
-  exact (foldlM_ok_invariant (RegistryLifecycle state)
-    (fun _ _ _ prior ok => prior.trans (registryLifecycle_applyPendingDeposit ok)) (.refl _)
-    run.applies).trans (.of_data rfl)
+    RegistryLifecycle state after :=
+  processPendingDeposits_of RegistryLifecycle .refl (fun one two => one.trans two)
+    (fun ok => registryLifecycle_applyPendingDeposit ok) (fun _ _ _ => .of_data rfl) computed
 
 /-- Every epoch stage preserves assigned activation and exit epochs. -/
 theorem EpochStage.Edge.registryLifecycle {k : EpochStage}
@@ -1194,12 +1155,6 @@ private theorem of_data {g : Fork} {t : BeaconState preset g}
   intro n h i v hi found
   exact h i v hi (same ▸ found)
 
-private theorem foldlM {α ε : Type} {step : BeaconState preset fork → α → Except ε _}
-    (keeps : ∀ s a t, step s a = .ok t → UnassignedKept s t) {xs : List α}
-    (ok : xs.foldlM step state = .ok after) : UnassignedKept state after :=
-  foldlM_ok_invariant (UnassignedKept state)
-    (fun _ _ _ h ok => h.trans (keeps _ _ _ ok)) (refl state) ok
-
 private theorem setValidatorAt {i : Nat} {old v : Validator}
     (found : getValidatorAt state i = .ok old)
     (set : state.setValidatorAt i v = .ok after)
@@ -1286,10 +1241,10 @@ private theorem initiateValidatorExit {i : ValidatorIndex} {v : Validator}
 private theorem processVoluntaryExit {signed : SignedVoluntaryExit}
     (ok : Consensus.processVoluntaryExit config checks state signed = .ok after) :
     UnassignedKept state after := by
-  unfold Consensus.processVoluntaryExit at ok
-  simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftSsz_ok] at ok
-  obtain ⟨v, found, _, active, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, exited⟩ := ok
-  exact initiateValidatorExit found (fun h => by rw [inactive h] at active; cases active) exited
+  obtain ⟨_, found, active, _⟩ := processVoluntaryExit_checks ok
+  exact initiateValidatorExit found
+    (fun pending => Bool.false_ne_true ((inactive pending _).symm.trans active))
+    (processVoluntaryExit_initiates ok)
 
 private theorem processBlsToExecutionChange {signed : SignedBLSToExecutionChange}
     (ok : Consensus.processBlsToExecutionChange config checks state signed = .ok after) :
@@ -1369,21 +1324,16 @@ private theorem processDepositRequest {electra : .pectra ≤ fork} {request : De
 private theorem processExecutionRequests {body : BeaconBlockBody preset fork}
     {electra : .pectra ≤ fork ∧ fork < .glamsterdam}
     (ok : Consensus.processExecutionRequests config state body electra = .ok after) :
-    UnassignedKept state after := by
-  simp only [Consensus.processExecutionRequests, bind_ok_iff, ← Array.foldlM_toList] at ok
-  obtain ⟨_, deposits, _, withdrawals, consolidations⟩ := ok
-  exact (foldlM (fun _ _ _ ok => processDepositRequest ok) deposits).trans <|
-    (foldlM (fun _ _ _ ok => processWithdrawalRequest ok) withdrawals).trans
-      (foldlM (fun _ _ _ ok => processConsolidationRequest ok) consolidations)
+    UnassignedKept state after :=
+  processExecutionRequests_step_of UnassignedKept refl (fun one two => one.trans two)
+    (fun ok => processDepositRequest ok) (fun ok => processWithdrawalRequest ok)
+    (fun ok => processConsolidationRequest ok) ok
 
 private theorem processPendingDeposits {electra : .pectra ≤ fork}
     (computed : Consensus.processPendingDeposits config checks state electra = .ok after) :
-    UnassignedKept state after := by
-  obtain ⟨run, rfl⟩ := processPendingDeposits_applied computed
-  -- Each deposit applied keeps the unassigned positions, and the writes after them do too.
-  exact (foldlM_ok_invariant (UnassignedKept state)
-    (fun _ _ _ prior ok => prior.trans (applyPendingDeposit ok)) (refl state) run.applies).trans
-    of_data
+    UnassignedKept state after :=
+  processPendingDeposits_of UnassignedKept refl (fun one two => one.trans two)
+    (fun ok => applyPendingDeposit ok) (fun _ _ _ => of_data) computed
 
 private theorem processEffectiveBalanceUpdates
     (computed : Consensus.processEffectiveBalanceUpdates state = .ok after) :
@@ -1417,18 +1367,14 @@ The remaining operations keep that suffix unassigned, one fold at a time. -/
 private theorem newUnassigned_processOperations {body : BeaconBlockBody preset fork}
     {parentSlot : Slot} (ok : processOperations config checks state body parentSlot = .ok after) :
     UnassignedFrom state.validators.data.size after := by
-  obtain ⟨_, _, attested, proposersOk, slashingsOk, attestedOk, rest⟩ :=
-    processOperations_folds_of UnassignedKept UnassignedKept.refl (fun one two => one.trans two)
+  obtain ⟨attested, before, rest⟩ :=
+    processOperations_parts_of SameSizes UnassignedKept
+      SameSizes.refl (fun one two => one.trans two)
+      (fun ok => sameSizes_processProposerSlashing ok)
+      (fun ok => sameSizes_processAttesterSlashing ok) (fun ok => sameSizes_processAttestation ok)
+      UnassignedKept.refl (fun one two => one.trans two)
       UnassignedKept.processDeposit UnassignedKept.processVoluntaryExit
       UnassignedKept.processBlsToExecutionChange UnassignedKept.processExecutionRequests ok
-  have sizes {α : Type} {step : BeaconState preset fork → α → Except TransitionError _}
-      (keeps : ∀ a b c, step a b = .ok c → SameSizes a c) {xs : List α}
-      {a b : BeaconState preset fork} (ok : xs.foldlM step a = .ok b) : SameSizes a b :=
-    foldlM_ok_invariant (SameSizes a)
-      (fun _ _ _ prior ok => prior.trans (keeps _ _ _ ok)) (SameSizes.refl _) ok
-  have before := (sizes (fun _ _ _ => sameSizes_processProposerSlashing) proposersOk).trans
-    ((sizes (fun _ _ _ => sameSizes_processAttesterSlashing) slashingsOk).trans
-      (sizes (fun _ _ _ => sameSizes_processAttestation) attestedOk))
   apply rest
   rw [← before.1]
   exact unassignedFrom_size attested

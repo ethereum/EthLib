@@ -770,7 +770,7 @@ private theorem intervalLoss_KeepStep.of_data {fork : Fork} {a b : BeaconState p
 private theorem intervalLoss_KeepStep.trans {fork : Fork} {a b c : BeaconState preset fork}
     (one : intervalLoss_KeepStep a b) (two : intervalLoss_KeepStep b c)
     (grows : a.validators.data.size ≤ b.validators.data.size) : intervalLoss_KeepStep a c := by
-  refine ⟨effectiveKept_trans one.1 two.1 grows, fun compounding i v found => ?_⟩
+  refine ⟨EffectiveKept.trans one.1 two.1 grows, fun compounding i v found => ?_⟩
   obtain ⟨w, read, first⟩ := one.2 compounding i v found
   obtain ⟨z, read', second⟩ := two.2 compounding i w read
   exact ⟨z, read', UInt64.le_trans first second⟩

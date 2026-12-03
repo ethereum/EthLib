@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Consensus.Proofs.Transition.BalanceDrift
+public import EthLib.Consensus.Proofs.Transition.EffectiveKept
 public import EthLib.Consensus.Proofs.Transition.Trace
 public import EthLib.Consensus.Proofs.Transition.FfgStake
 public import EthLib.Consensus.Proofs.Transition.Invariants
@@ -487,11 +487,8 @@ theorem lives_processDeposit {before : fork < .hegota} {deposit : Deposit}
   · exact absurd electra (Nat.not_le_of_lt early)
 
 theorem lives_processVoluntaryExit {signed : SignedVoluntaryExit}
-    (computed : processVoluntaryExit config checks s signed = .ok t) : Lives s t := by
-  unfold processVoluntaryExit at computed
-  simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftSsz_ok] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, exited⟩ := computed
-  exact lives_initiateValidatorExit exited
+    (computed : processVoluntaryExit config checks s signed = .ok t) : Lives s t :=
+  lives_initiateValidatorExit (processVoluntaryExit_initiates computed)
 
 private theorem lives_processWithdrawalRequest {electra : .pectra ≤ fork}
     {request : WithdrawalRequest}
@@ -1000,7 +997,7 @@ theorem ledger_processProposerSlashing {slashing : ProposerSlashing}
   have read := getValidator_eq_ok_iff.mp run.proposerOk
   have slashable := run.slashable
   obtain ⟨proposer, proposerRead, ledger⟩ := ledger_slashValidator (StepKeeps.refl s)
-    (PayloadInputs.refl s) (effectiveKept_refl s) read slashed
+    (PayloadInputs.refl s) (EffectiveKept.refl s) read slashed
   refine ⟨proposer, _, run.proposer, proposerRead, read, ?_, ?_, ledger,
     eligible_of_slashable slashable⟩
   · simp only [isSlashableValidator, Bool.and_eq_true, Bool.not_eq_true'] at slashable
@@ -1055,7 +1052,7 @@ private theorem ledger_foldSlashIfSlashable {r : BeaconState preset fork}
       obtain ⟨set, _, marks, eligibles, two⟩ := ledger_foldSlashIfSlashable chosen choice rest
         (keeps.trans (stepKeeps_slashValidator slashed))
         (inputs.trans (payloadInputs_slashValidator slashed))
-        (effectiveKept_trans effective (effectiveKept_slash slashed) keeps.1)
+        (EffectiveKept.trans effective (effectiveKept_slash slashed) keeps.1)
         ((sameSizes_slashValidator slashed).1.trans size) tail
       have flagNext := slashValidator_slashedFlag slashed
       -- Each later member is unslashed when its fold starts, while this index is slashed by now.
@@ -1136,7 +1133,7 @@ theorem ledger_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     | error _ => exact ⟨0, fun q found => by cases found⟩
   obtain ⟨slashed, nonempty, marks, eligibles, ledger⟩ :=
     ledger_foldSlashIfSlashable chosen choice _
-      (StepKeeps.refl s) (PayloadInputs.refl s) (effectiveKept_refl s) rfl folded
+      (StepKeeps.refl s) (PayloadInputs.refl s) (EffectiveKept.refl s) rfl folded
   exact ⟨chosen, slashed, nonempty, marks, eligibles, ledger⟩
 
 /-- A step that keeps every validator, lowers no balance and raises each by at most its credit. -/
@@ -1246,11 +1243,8 @@ private theorem Ledger.exit {i : ValidatorIndex}
     simpa only [Finset.empty_union, add_zero] using one.trans two
 
 theorem ledger_processVoluntaryExit {signed : SignedVoluntaryExit}
-    (computed : processVoluntaryExit config checks s signed = .ok t) : Ledger s t ∅ ∅ 0 0 0 := by
-  unfold processVoluntaryExit at computed
-  simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftSsz_ok] at computed
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, exited⟩ := computed
-  exact Ledger.exit exited
+    (computed : processVoluntaryExit config checks s signed = .ok t) : Ledger s t ∅ ∅ 0 0 0 :=
+  Ledger.exit (processVoluntaryExit_initiates computed)
 
 /-- A fold whose every step moves no balance and keeps the credentials does the same. -/
 private theorem Ledger.foldlM {α ε : Type}

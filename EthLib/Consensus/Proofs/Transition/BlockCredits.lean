@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.Transition.BlockLedger
-public import EthLib.Consensus.Proofs.Transition.BalanceDrift
+public import EthLib.Consensus.Proofs.Transition.EffectiveKept
 public import EthLib.Consensus.Proofs.Transition.Trace
 public import EthLib.Consensus.Proofs.Transition.FfgStake
 public import EthLib.Consensus.Proofs.Transition.Invariants
@@ -278,12 +278,12 @@ structure Kept (s t : BeaconState preset fork) : Prop where
   lives : Lives s t
 
 private theorem Kept.refl (s : BeaconState preset fork) : Kept s s :=
-  ⟨Frame.refl s, PayloadInputs.refl s, StepKeeps.refl s, effectiveKept_refl s, .refl s,
+  ⟨Frame.refl s, PayloadInputs.refl s, StepKeeps.refl s, EffectiveKept.refl s, .refl s,
     Lives.refl s⟩
 
 private theorem Kept.trans (one : Kept s u) (two : Kept u t) : Kept s t :=
   ⟨one.frame.trans two.frame, one.inputs.trans two.inputs, one.keeps.trans two.keeps,
-    effectiveKept_trans one.effective two.effective one.keeps.1,
+    EffectiveKept.trans one.effective two.effective one.keeps.1,
     one.lifecycle.trans two.lifecycle,
     one.lives.trans two.lives one.lifecycle (.of_frame two.frame)⟩
 
@@ -293,7 +293,7 @@ structure Steady (s t : BeaconState preset fork) : Prop where
   effective : EffectiveKept s t
 
 private theorem Steady.trans (one : Steady s u) (two : Steady u t) : Steady s t :=
-  ⟨one.keeps.trans two.keeps, effectiveKept_trans one.effective two.effective one.keeps.1⟩
+  ⟨one.keeps.trans two.keeps, EffectiveKept.trans one.effective two.effective one.keeps.1⟩
 
 private theorem Kept.steady (kept : Kept s t) : Steady s t := ⟨kept.keeps, kept.effective⟩
 

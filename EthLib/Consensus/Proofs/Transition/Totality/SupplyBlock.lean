@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Consensus.Proofs.Transition.BalanceDrift
+public import EthLib.Consensus.Proofs.Transition.EffectiveKept
 public import EthLib.Consensus.Proofs.Transition.Totality.Bound
 public import EthLib.Consensus.Transition.StateTransition
 import EthLib.Consensus.Proofs.Accessors
@@ -839,11 +839,11 @@ private def Tail (a b : BeaconState preset fork) : Prop :=
   a.validators.data.size ≤ b.validators.data.size ∧ EffectiveKept a b ∧ ParticipationKeptBelow a b
 
 private theorem Tail.refl (a : BeaconState preset fork) : Tail a a :=
-  ⟨Nat.le_refl _, effectiveKept_refl a, fun _ _ _ => ⟨rfl, rfl⟩⟩
+  ⟨Nat.le_refl _, EffectiveKept.refl a, fun _ _ _ => ⟨rfl, rfl⟩⟩
 
 private theorem Tail.trans {a b c : BeaconState preset fork} (one : Tail a b) (two : Tail b c) :
     Tail a c :=
-  ⟨Nat.le_trans one.1 two.1, effectiveKept_trans one.2.1 two.2.1 one.1,
+  ⟨Nat.le_trans one.1 two.1, EffectiveKept.trans one.2.1 two.2.1 one.1,
     one.2.2.trans two.2.2 one.1⟩
 
 private theorem Tail.foldlM {α ε : Type} {step : BeaconState preset fork → α → Except ε _}
@@ -922,11 +922,11 @@ private def Steady (a b : BeaconState preset fork) : Prop :=
   ActiveStep a b ∧ EffectiveKept a b ∧ b.validators.data.size = a.validators.data.size
 
 private theorem Steady.refl (a : BeaconState preset fork) : Steady a a :=
-  ⟨ActiveStep.refl a, effectiveKept_refl a, rfl⟩
+  ⟨ActiveStep.refl a, EffectiveKept.refl a, rfl⟩
 
 private theorem Steady.trans {a b c : BeaconState preset fork} (one : Steady a b)
     (two : Steady b c) : Steady a c :=
-  ⟨one.1.trans two.1, effectiveKept_trans one.2.1 two.2.1 (Nat.le_of_eq one.2.2.symm),
+  ⟨one.1.trans two.1, EffectiveKept.trans one.2.1 two.2.1 (Nat.le_of_eq one.2.2.symm),
     two.2.2.trans one.2.2⟩
 
 private theorem Steady.of_validators {a b : BeaconState preset fork}
@@ -963,8 +963,8 @@ theorem foldlM_processDeposit_getTotalActiveBalance {before : fork < .hegota}
     getTotalActiveBalance b = getTotalActiveBalance a := by
   obtain ⟨step, kept, grows⟩ := foldlM_ok_rel (fun a b : BeaconState preset fork =>
       ActiveStep a b ∧ EffectiveKept a b ∧ a.validators.data.size ≤ b.validators.data.size)
-    (fun a => ⟨ActiveStep.refl a, effectiveKept_refl a, Nat.le_refl _⟩)
-    (fun one two => ⟨one.1.trans two.1, effectiveKept_trans one.2.1 two.2.1 one.2.2,
+    (fun a => ⟨ActiveStep.refl a, EffectiveKept.refl a, Nat.le_refl _⟩)
+    (fun one two => ⟨one.1.trans two.1, EffectiveKept.trans one.2.1 two.2.1 one.2.2,
       Nat.le_trans one.2.2 two.2.2⟩)
     (fun _ _ _ ok => ⟨activeStep_processDeposit ok, effectiveKept_processDeposit ok,
       (stepKeeps_processDeposit ok).1⟩) computed

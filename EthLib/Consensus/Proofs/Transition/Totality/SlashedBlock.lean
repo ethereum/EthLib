@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Consensus.Proofs.Transition.BalanceDrift
+public import EthLib.Consensus.Proofs.Transition.EffectiveKept
 public import EthLib.Consensus.Proofs.Transition.Totality.Bound
 public import EthLib.Consensus.Proofs.Transition.Totality.Rewards
 public import EthLib.Consensus.Transition.StateTransition
@@ -264,11 +264,11 @@ private def Kept (a b : BeaconState preset fork) : Prop :=
   b.slashings = a.slashings ∧ EffectiveKept a b ∧ Frame a b
 
 private theorem Kept.refl (a : BeaconState preset fork) : Kept a a :=
-  ⟨rfl, effectiveKept_refl a, Frame.refl a⟩
+  ⟨rfl, EffectiveKept.refl a, Frame.refl a⟩
 
 private theorem Kept.trans {a b c : BeaconState preset fork} (one : Kept a b) (two : Kept b c) :
     Kept a c :=
-  ⟨two.1.trans one.1, effectiveKept_trans one.2.1 two.2.1 one.2.2.registryGrows,
+  ⟨two.1.trans one.1, EffectiveKept.trans one.2.1 two.2.1 one.2.2.registryGrows,
     one.2.2.trans two.2.2⟩
 
 /-- A position of the earlier registry holds no more unslashed balance after a kept step. -/
@@ -743,9 +743,9 @@ theorem slashingTurn_slashed_le {engine : ExecutionEngine preset fork}
   -- The slashings keep each earlier effective balance and grow the registry.
   let Grows (a b : BeaconState preset fork) : Prop :=
     EffectiveKept a b ∧ a.validators.data.size ≤ b.validators.data.size
-  have refl (a : BeaconState preset fork) : Grows a a := ⟨effectiveKept_refl a, Nat.le_refl _⟩
+  have refl (a : BeaconState preset fork) : Grows a a := ⟨EffectiveKept.refl a, Nat.le_refl _⟩
   have trans {a b c : BeaconState preset fork} (one : Grows a b) (two : Grows b c) : Grows a c :=
-    ⟨effectiveKept_trans one.1 two.1 one.2, one.2.trans two.2⟩
+    ⟨EffectiveKept.trans one.1 two.1 one.2, one.2.trans two.2⟩
   have proposedGrows := foldlM_ok_rel Grows refl trans (fun _ _ _ ok =>
     ⟨effectiveKept_proposerSlashing ok, (frame_processProposerSlashing ok).registryGrows⟩)
     proposersOk
@@ -759,7 +759,7 @@ theorem slashingTurn_slashed_le {engine : ExecutionEngine preset fork}
   have counted := (counted_slashings proposersOk attestersOk bounded).2
   have started : slashedBalanceSum input = slashedBalanceSum state := congrArg
     (fun slashings => (slashings.elements.toList.map (·.toNat)).sum) head.1
-  refine ⟨turnSize.trans sized, effectiveKept_trans head.2.1
+  refine ⟨turnSize.trans sized, EffectiveKept.trans head.2.1
     (trans proposedGrows turnGrows).1 head.2.2.registryGrows, by omega⟩
 
 end EthLib.Consensus

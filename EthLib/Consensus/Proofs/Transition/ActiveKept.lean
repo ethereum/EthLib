@@ -605,14 +605,8 @@ private theorem blockKeeps_processSyncAggregate {altair : .altair ≤ fork}
     {aggregate : SyncAggregate preset}
     (computed : processSyncAggregate config checks state altair aggregate = .ok after) :
     BlockKeeps state after := by
-  obtain ⟨run, rfl⟩ := processSyncAggregate_ok computed
-  have folded := run.nextOk
-  rw [← Array.foldlM_toList] at folded
-  refine BlockKeeps.foldlM (fun _ member _ ok => ?_) folded
-  cases signed : member.2
-  · exact blockKeeps_decreaseBalance ((applySyncReward_ok_iff_of_unsigned signed).mp ok)
-  · obtain ⟨step, rfl⟩ := applySyncReward_ok_of_signed signed ok
-    exact (blockKeeps_increaseBalance step.raisedOk).trans (blockKeeps_increaseBalance step.paidOk)
+  obtain ⟨_, rfl⟩ := processSyncAggregate_eq computed
+  exact BlockKeeps.of_validators
 
 theorem stepKeeps_processSyncAggregate {altair : .altair ≤ fork}
     {aggregate : SyncAggregate preset}
@@ -688,12 +682,10 @@ theorem stepKeeps_processAttestation {attestation : Attestation preset fork}
 private theorem blockKeeps_processVoluntaryExit {signed : SignedVoluntaryExit}
     (computed : processVoluntaryExit config checks state signed = .ok after) :
     BlockKeeps state after := by
-  unfold processVoluntaryExit at computed
-  simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftSsz_ok] at computed
-  obtain ⟨v, found, _, active, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, exited⟩ := computed
+  obtain ⟨v, found, active, _⟩ := processVoluntaryExit_checks computed
   exact blockKeeps_initiateValidatorExit (fun _ read _ => by
     obtain rfl := Except.ok.inj (found.symm.trans read)
-    exact activationLe_of_active active) exited
+    exact activationLe_of_active active) (processVoluntaryExit_initiates computed)
 
 theorem stepKeeps_processVoluntaryExit {signed : SignedVoluntaryExit}
     (computed : processVoluntaryExit config checks state signed = .ok after) :
@@ -944,11 +936,9 @@ private theorem blockKeeps_processEpochAltair {altair : .altair ≤ fork}
         (congrArg (·.validators.data) (processEth1DataReset_frame edge))
     · exact edge ▸ BlockKeeps.refl _
   · split at edge
-    · obtain ⟨run, rfl⟩ := processPendingDeposits_applied edge
-      -- Each deposit applied keeps the slot and the activity, and so do the writes after them.
-      exact (foldlM_ok_invariant (BlockKeeps a)
-        (fun _ _ _ prior applied => prior.trans (blockKeeps_applyPendingDeposit applied))
-        (BlockKeeps.refl _) run.applies).trans BlockKeeps.of_validators
+    · exact processPendingDeposits_of BlockKeeps BlockKeeps.refl (fun one two => one.trans two)
+        (fun applied => blockKeeps_applyPendingDeposit applied)
+        (fun _ _ _ => BlockKeeps.of_validators) edge
     · exact edge ▸ BlockKeeps.refl _
   · split at edge
     · exact BlockKeeps.of_validators

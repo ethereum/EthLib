@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Consensus.Proofs.Transition.BalanceDrift
+public import EthLib.Consensus.Proofs.Transition.EffectiveKept
 public import EthLib.Consensus.Proofs.Transition.EpochUpdates
 public import EthLib.Consensus.Proofs.Transition.Trace
 public import EthLib.Consensus.Proofs.Transition.Invariants
@@ -616,8 +616,8 @@ private theorem rise_epoch {f : Fork} {c t : BeaconState preset f} (altair : .al
   have growsReset : c.validators.data.size ≤ reset.validators.data.size := by
     rw [← sizeR, ← rewardedV]; exact growsG
   have keptReset : EffectiveKept c reset :=
-    effectiveKept_trans (effectiveKept_data (by rw [rewardedV]))
-      (effectiveKept_trans (effectiveKept_registry gOk)
+    EffectiveKept.trans (effectiveKept_data (by rw [rewardedV]))
+      (EffectiveKept.trans (effectiveKept_registry gOk)
         (effectiveKept_data (by rw [eRec.1, lSame])) growsG) (by rw [rewardedV])
   have lifeReset : RegistryLifecycle c reset :=
     (RegistryLifecycle.of_data (by rw [rewardedV])).trans

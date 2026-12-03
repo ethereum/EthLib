@@ -322,7 +322,7 @@ private theorem funding_block_replay {fork : Fork} {s : BeaconState preset fork}
     apply carry (fun _ _ ok => (frame_processBlockHeader ok).toFrame)
       (fun _ _ ok => registryLifecycle_processBlockHeader ok)
       (fun _ _ ok => (sameSizes_processBlockHeader ok).1)
-      (fun _ _ ok => by obtain ⟨_, _, rfl⟩ := processBlockHeader_eq ok; exact effectiveKept_refl _)
+      (fun _ _ ok => by obtain ⟨_, _, rfl⟩ := processBlockHeader_eq ok; exact EffectiveKept.refl _)
       (fun _ _ ok _ => by obtain ⟨_, _, rfl⟩ := processBlockHeader_eq ok; rfl)
       (fun _ _ ok => by obtain ⟨_, _, rfl⟩ := processBlockHeader_eq ok; rfl)
       ⟨matched, by simp⟩ headerOk
@@ -344,7 +344,7 @@ private theorem funding_block_replay {fork : Fork} {s : BeaconState preset fork}
       (fun _ _ ok => by obtain ⟨_, rfl⟩ :=
         processRandao_eq ok; rfl)
       (fun _ _ ok => by obtain ⟨_, rfl⟩ :=
-        processRandao_eq ok; exact effectiveKept_refl _)
+        processRandao_eq ok; exact EffectiveKept.refl _)
       (fun _ _ ok _ => by
         obtain ⟨_, rfl⟩ := processRandao_eq ok
         rfl)
@@ -356,7 +356,7 @@ private theorem funding_block_replay {fork : Fork} {s : BeaconState preset fork}
       (fun _ _ ok => by obtain ⟨_, _, eq⟩ := processEth1Data_eq ok; rw [← eq])
       (fun _ _ ok => by
         obtain ⟨_, _, eq⟩ := processEth1Data_eq ok
-        rw [← eq]; exact effectiveKept_refl _)
+        rw [← eq]; exact EffectiveKept.refl _)
       (fun _ _ ok _ => by obtain ⟨_, _, eq⟩ := processEth1Data_eq ok; rw [← eq]; rfl)
       (fun _ _ ok => by obtain ⟨_, _, eq⟩ := processEth1Data_eq ok; rw [← eq])
       randaoBound votedOk
