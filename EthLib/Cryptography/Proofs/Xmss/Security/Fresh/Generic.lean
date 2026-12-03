@@ -11,7 +11,8 @@ public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
 /-!
 # Fresh leanXMSS proof, slice 0: the generic statements
 
-The statements V1 to V7 of the blueprint, for arbitrary oracle specifications.
+The generic statements V1 to V5 of the blueprint, run logs, agreement of sums of handlers and a
+weighted query cap, for arbitrary oracle specifications.
 
 Placeholders stand in for VCVio declarations that the pin `de1c84d6a` lacks or has not built.
 -/
@@ -268,14 +269,11 @@ theorem agreeUntilBad_add_iff {σ ιA ιB : Type} {specA : OracleSpec ιA} {spec
       QueryImpl.AgreeUntilBad implA₁ implA₂ bad ∧ QueryImpl.AgreeUntilBad implB₁ implB₂ bad := by
   sorry
 
-/-! ## V6: cache provenance
+/-! ## Cache provenance and descent
 
-No placeholder: V6 is being revised in the VCVio worktree `xmss-fresh-vlemmas`.
-
-A signing step writes several cache entries, and targets that exist from the start must force the
-flag; the current upstream statement covers neither.
-
-L6a (`cache_provenance`) is stated directly and will consume the revised V6. -/
+No generic statement: L6a is the run invariant `ProvInv` (`Fresh/Classify.lean`), and L7 proves its
+own descents along a chain walk and a Merkle climb (`walk_descent`, `climb_descent` in
+`Fresh/Layers.lean`). -/
 
 /-! ## A cost that grows by a fixed weight per counted query
 
@@ -305,22 +303,6 @@ theorem IsQueryBoundP.cost_le_mul_of_mem_support_run_simulateQ_of_inv
     (hstep_np : ∀ t, ¬ p t → ∀ s, I s → ∀ z ∈ support ((impl t).run s), f z.2 ≤ f s)
     {oa : OracleComp spec α} {n : ℕ} (h : IsQueryBoundP oa p n) (s : σ) (hs : I s) :
     ∀ z ∈ support ((simulateQ impl oa).run s), f z.2 ≤ f s + w * n := by
-  sorry
-
-/-! ## V7: descent along a path of slots -/
-
-/-- V7: on a path whose every honest parent pins its child, a final match forces honesty or `Flag`.
-
-`Prov` says that a cached input in a slot that matches the slot's target is honest, or `Flag`. -/
-theorem descent {I K Y V : Type} (c : (I →ₒ Y).QueryCache) (slot : I → Option K)
-    (honest : K → I) (target : K → V) (out : Y → V) (Flag : Prop)
-    (prov : ∀ x k u, c x = some u → slot x = some k → out u = target k → x = honest k ∨ Flag)
-    (path : List (I × K))
-    (inDom : ∀ p ∈ path, (c p.1).isSome ∧ slot p.1 = some p.2)
-    (edge : ∀ j (hj : j + 1 < path.length), path[j + 1].1 = honest path[j + 1].2 →
-      ∀ u, c path[j].1 = some u → out u = target path[j].2)
-    (last : ∀ p ∈ path.getLast?, ∀ u, c p.1 = some u → out u = target p.2) :
-    Flag ∨ ∀ p ∈ path, p.1 = honest p.2 := by
   sorry
 
 end XmssSecurity.Fresh
