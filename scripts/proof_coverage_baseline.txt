@@ -3725,15 +3725,6 @@ touched pectra EthLib.Consensus.History.decodeEra
 touched fusaka EthLib.Consensus.History.decodeEra
 touched glamsterdam EthLib.Consensus.History.decodeEra
 touched hegota EthLib.Consensus.History.decodeEra
-touched phase0 EthLib.Consensus.History.eraDigits
-touched altair EthLib.Consensus.History.eraDigits
-touched bellatrix EthLib.Consensus.History.eraDigits
-touched shapella EthLib.Consensus.History.eraDigits
-touched dencun EthLib.Consensus.History.eraDigits
-touched pectra EthLib.Consensus.History.eraDigits
-touched fusaka EthLib.Consensus.History.eraDigits
-touched glamsterdam EthLib.Consensus.History.eraDigits
-touched hegota EthLib.Consensus.History.eraDigits
 touched phase0 EthLib.Consensus.History.eraFileName
 touched altair EthLib.Consensus.History.eraFileName
 touched bellatrix EthLib.Consensus.History.eraFileName

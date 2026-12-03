@@ -328,6 +328,10 @@ class Era1Error(EthLibError, ValueError):
     """An era1 file was rejected, with the code of its fault, or 0 for a bad argument."""
 
 
+class EreError(EthLibError, ValueError):
+    """An ere file was rejected, with the code of its fault, or 0 for a bad argument."""
+
+
 class EraError(EthLibError, ValueError):
     """An era file was rejected, with the code of its fault, or 0 for a bad argument."""
 
@@ -456,6 +460,7 @@ __all__ = [
     "EthWireError",
     "SnapError",
     "Era1Error",
+    "EreError",
     "EraError",
     "TransactionError",
     "VrfError",

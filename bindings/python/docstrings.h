@@ -1307,6 +1307,12 @@
 #define DOC_era1_decode \
   "The contents of an era1 file, as plain values."
 
+#define DOC_ere_decode \
+  "The contents of an ere file, as plain values."
+
+#define DOC_ere_file_name \
+  "The name of an ere file on the network `network`, or the fault of the file."
+
 #define DOC_era_decode \
   "The name of the file and its groups, as plain values."
 

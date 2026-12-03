@@ -17,6 +17,14 @@ Not yet released.
   Merkle-Damgård padding takes the block size and the size of the length field.
   Python gains `ethlib.cryptography.sha512.sha512`, `ethlib.cryptography.hmac.hmac_sha512`, `ethlib.cryptography.kdf.pbkdf2_sha512` and `ethlib.cryptography.bip39.mnemonic_to_seed`.
 
+- In Lean, `decodeEre` (`Execution/History/Ere.lean`) reads an ere file of the [ere document](https://github.com/eth-clients/e2store-format-specs/blob/de304de54b132aeee000e101f545f3788ff15ff4/formats/ere.md), with its DynamicBlockIndex.
+  `ereFileName` names a file with its profile; no theorem covers it.
+  It identifies the optional parts of each block by the types of their records, not by their count.
+  `decodeEre_offset` and `decodeEre_components` (`Execution/Proofs/History/Ere.lean`) state that each offset finds a record of the type of its part, and that the types follow from the parts that every block holds.
+  `decodeEre_totalDifficulty` states that each total difficulty adds the difficulty of its block, and `decodeEre_merge` that the blocks of zero difficulty, after the Merge, come last.
+  `decodeEre_accumulator` states that the accumulator covers only the blocks of nonzero difficulty.
+  In Python, `decode_ere` and `ere_file_name` (`ethlib.execution.history`) expose them, and raise `EreError`.
+
 - In Lean, `servesStorageRanges` (`Execution/Network/Snap.lean`) states the rule that a node follows when it answers GetStorageRanges, from the slots that it holds under each state root.
   Without the state of the root or of a requested account, it must send the empty reply, as [GetStorageRanges (0x02)](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/snap.md#getstorageranges-0x02) asks.
   Otherwise it sends at most one range for each account, for the first accounts in the order of the request.
@@ -1821,6 +1829,8 @@ Not yet released.
   `blockKey_size` takes the hash in place of its hypothesis that the output fits in a block.
   `Padding.pad` and `Padding.paddingZeros` (`Cryptography/Hash/Padding.lean`) take the block size and the size of the length field first, and the padding theorems take both.
   The round-constant checks of SHA-256 moved to `Cryptography/Proofs/Hash/PrimeRoots.lean`, with the number of fractional bits as an argument.
+
+- In Lean, the five digits of an era in the name of a file moved from `EthLib.Consensus.History.eraDigits` to `EthLib.Serialization.E2store.eraDigits`, which era and ere files share.
 
 - Before Amsterdam, the `traceTransfers` logs of `eth_simulateV1` include a move of ether from an account to itself, by a transaction, a call or SELFDESTRUCT, since the notes of `eth_simulateV1` list no such exception; only EIP-7708 skips it, from Amsterdam.
   A CALLCODE with value logs nothing, since its value stays with the current account; the notes are silent on it, so this is EthLib's choice.

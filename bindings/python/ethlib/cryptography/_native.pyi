@@ -1818,6 +1818,14 @@ def era1_decode(data: bytes, /) -> tuple[int, list[tuple[bytes, bytes, bytes, in
     """The contents of an era1 file, as plain values."""
     ...
 
+def ere_decode(data: bytes, /) -> tuple[int, list[int], list[tuple[bytes, bytes, bytes | None, int | None, tuple[int | None, bytes] | None, int]], list[tuple[int, bytes]], bytes | None]:
+    """The contents of an ere file, as plain values."""
+    ...
+
+def ere_file_name(network: str, data: bytes, /) -> str:
+    """The name of an ere file on the network `network`, or the fault of the file."""
+    ...
+
 def era_decode(name: str, config: dict[str, Any] | None, data: bytes, /) -> tuple[str | None, list[tuple[int, list[tuple[int, str, bytes, bytes]], str, bytes, list[tuple[int, bytes]]]]]:
     """The name of the file and its groups, as plain values."""
     ...
