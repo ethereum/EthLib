@@ -835,7 +835,7 @@ theorem relabel_run_eq_eager (κ : Coins) :
       (simulateQ (relabel κ) (keygenProgram κ).withQueryLog)).run' ∅ =ᵈ
       ($ᵗ (Pos → HashOutput) >>= fun T =>
         pure (evalWithAnswerFn (eagerAnswer κ T) (keygenProgram κ).withQueryLog)) := by
-    letI : MeasurableSpace
+    let : MeasurableSpace
         ((Digest × (TopIndex → Option (Randomness × Encoding))) × QueryLog HashSpec) := ⊤
     refine evalDistEq_iff_evalDist_eq.2 ?_
     refine (evalDist_simulateQ_randomOracle_run'_empty_eq_uniformTable _).trans ?_
@@ -843,17 +843,343 @@ theorem relabel_run_eq_eager (κ : Coins) :
     rfl
   exact h.prEvent_eq (· = y)
 
+/-! ## Keygen at a table
+
+At a table `g`, keygen's queries are answered by `eagerAnswer g.coins g.answers`. Each honest
+input `in(pos)` lies at position `pos`, so these answers agree with `keygenCache g`; keygen's run
+on that cache is the honest graph (L4a's `tree_honest`, `topTree_honest`, and `oRun_topSignFrom`
+below), and it visits every keygen position. -/
+
+theorem candidate_honest_trial (g : Table) (b : TopIndex) (c : Fin signingAttemptLimit) :
+    Id.run (candidate (M := Id) g (Id.run (honestInput (M := Id) g (.off (.trial b c))))) =
+      some (.off (.trial b c)) := by
+  have hx : Id.run (honestInput (M := Id) g (.off (.trial b c))) =
+      tweakableHashInput (g (.inr .parameter)) (.topEncoding b)
+        (Concrete.topEncodingPayload (Id.run (bottomRoot (M := Id) g b))
+          (g (.inr (.topBase b)) + BitVec.ofNat randomnessBits c.val)) := rfl
+  rw [hx]
+  unfold candidate
+  simp only [Id.run_bind, readParameter]
+  rw [show (Id.run (g (.inr .parameter)) : PublicParameter) = g (.inr .parameter) from rfl,
+    parse_tweakable]
+  dsimp only
+  split
+  · rename_i h
+    have hρ : h.choose_spec.choose = g (.inr (.topBase b)) + BitVec.ofNat randomnessBits c.val :=
+      (topEncodingPayload_inj h.choose_spec.choose_spec).2.symm
+    have hc' : (h.choose_spec.choose - g (.inr (.topBase b))).toNat = c.val := by
+      rw [hρ, trial_toNat _ _ c.isLt]
+    change (if hc : (h.choose_spec.choose - g (.inr (.topBase b))).toNat < signingAttemptLimit then
+      some (Pos.off (OffPos.trial b ⟨_, hc⟩)) else none) = _
+    simp only [hc', c.isLt, ↓reduceDIte]
+  · rename_i h
+    exact (h ⟨_, _, rfl⟩).elim
+
+/-- The honest input of a position lies at that position. -/
+theorem posOf_honestInput (g : Table) (pos : Pos) :
+    posOf g.coins (Id.run (honestInput (M := Id) g pos)) = pos := by
+  rcases pos with ⟨c, μ⟩ | q
+  · rw [honestInput_chain]
+    exact posOf_tweakable_chain g.coins c μ _
+  · by_cases hq : ∃ b c, q = .trial b c
+    · obtain ⟨b, c, rfl⟩ := hq
+      exact posOf_tweakable_trial g.coins b _ c.val c.isLt
+    · obtain ⟨p, hp⟩ := honestInput_slot g (.off q)
+      rw [hp]
+      exact posOf_tweakable_off g.coins q (fun b c h => hq ⟨b, c, h⟩) p
+
+/-- The eager answers of a table agree with its keygen cache. -/
+theorem eagerAnswer_of_keygenCache (g : Table) {x : HashInput} {u : HashOutput}
+    (h : keygenCache g x = some u) : eagerAnswer g.coins g.answers x = u := by
+  obtain ⟨pos, rfl, -, rfl⟩ := keygenAnswer_spec h
+  change g.answers (posOf g.coins (Id.run (honestInput (M := Id) g pos))) = _
+  rw [posOf_honestInput]
+  rfl
+
+/-- A run on a cache that answers covers the run with any answers that agree with the cache: the
+same value, and every logged query is cached with its logged answer. -/
+theorem oRun_answer {α : Type} {C : QueryCache HashSpec} {ans : QueryImpl HashSpec Id}
+    (hans : ∀ x u, C x = some u → ans x = u) {oa : OracleComp HashSpec α} {v : α}
+    (h : oRun C oa = some v) :
+    evalWithAnswerFn ans oa = v ∧ ∀ e ∈ runLog ans oa, C e.1 = some e.2 := by
+  induction oa using OracleComp.inductionOn with
+  | pure a => exact ⟨Option.some.inj h, by simp⟩
+  | query_bind t k ih =>
+    simp only [oRun, simulateQ_bind, simulateQ_query, OracleQuery.cont_query,
+      OracleQuery.input_query, id_map] at h
+    rcases hc : C t with _ | u
+    · rw [hc] at h
+      cases h
+    · rw [hc] at h
+      have hu : ans t = u := hans t u hc
+      obtain ⟨h1, h2⟩ := ih u h
+      refine ⟨?_, ?_⟩
+      · rw [evalWithAnswerFn_bind, evalWithAnswerFn_liftM_query, hu]
+        exact h1
+      · rw [runLog_query_bind]
+        rintro e (_ | ⟨_, he⟩)
+        · rw [hu]
+          exact hc
+        · rw [hu] at he
+          exact h2 e he
+
+theorem searchFrom_succ (g : Table) (b : TopIndex) (fuel t : Nat)
+    (ht : t < signingAttemptLimit) :
+    Id.run (searchFrom (M := Id) g b (fuel + 1) t) =
+      match TargetSum.decodeDigest
+          (truncateHash (Id.run (readCell (M := Id) g (.off (.trial b ⟨t, ht⟩))))) with
+      | some x => some (t, x)
+      | none => Id.run (searchFrom (M := Id) g b fuel (t + 1)) := by
+  rw [searchFrom]
+  simp only [ht, ↓reduceDIte]
+  rfl
+
+theorem searchFrom_ge (g : Table) (b : TopIndex) :
+    ∀ fuel t t' x, Id.run (searchFrom (M := Id) g b fuel t) = some (t', x) → t ≤ t'
+  | 0, _, _, _, h => by cases h
+  | fuel + 1, t, t', x, h => by
+    by_cases ht : t < signingAttemptLimit
+    · rw [searchFrom_succ g b fuel t ht] at h
+      split at h
+      · cases h
+        exact le_rfl
+      · exact (Nat.le_succ t).trans (searchFrom_ge g b fuel (t + 1) t' x h)
+    · rw [searchFrom] at h
+      simp only [ht, ↓reduceDIte] at h
+      cases h
+
+/-- A top search replayed on keygen's cache is the table's search. -/
+theorem oRun_topSignFrom (g : Table) (b : TopIndex) :
+    ∀ fuel t, t + fuel = signingAttemptLimit →
+      Id.run (topSearch (M := Id) g b) = Id.run (searchFrom (M := Id) g b fuel t) →
+      oRun (keygenCache g) (Concrete.topSignFrom (g (.inr .parameter)) b
+          (Id.run (bottomRoot (M := Id) g b)) (g (.inr (.topBase b))) fuel t) =
+        some ((Id.run (searchFrom (M := Id) g b fuel t)).map fun tx =>
+          (g (.inr (.topBase b)) + BitVec.ofNat randomnessBits tx.1, tx.2))
+  | 0, _, _, _ => rfl
+  | fuel + 1, t, hft, hS => by
+    have ht : t < signingAttemptLimit := by omega
+    have hk : Id.run (isKeygen (M := Id) g (.off (.trial b ⟨t, ht⟩))) = true := by
+      change (match Id.run (topSearch (M := Id) g b) with
+        | some (t', _) => decide (t ≤ t')
+        | none => true) = true
+      rw [hS]
+      rcases hs : Id.run (searchFrom (M := Id) g b (fuel + 1) t) with _ | ⟨t', x⟩
+      · rfl
+      · exact decide_eq_true (searchFrom_ge g b (fuel + 1) t t' x hs)
+    have hkey := keygenCache_honest_off g (.trial b ⟨t, ht⟩) (candidate_honest_trial g b _) hk
+    rw [topSignFrom_succ_eq, oRun_bind, oRun_tweakableHash]
+    erw [hkey]
+    rw [Option.map_some, Option.bind_some, searchFrom_succ g b fuel t ht]
+    split
+    · rfl
+    · rename_i hd
+      refine oRun_topSignFrom g b fuel (t + 1) (by omega) ?_
+      rw [hS, searchFrom_succ g b fuel t ht, hd]
+
+/-- Keygen replayed on the keygen cache of a table is the table's root and top searches. -/
+theorem oRun_keygen (g : Table) :
+    oRun (keygenCache g) (keygenProgram g.coins) =
+      some (Id.run (topNodeValue (M := Id) g treeHeight Concrete.rootNode),
+        fun b => Id.run (topSigned (M := Id) g b)) := by
+  have hb (b : TopIndex) : oRun (keygenCache g)
+      ((bottomShape g.coins).T treeHeight (Concrete.bottomRootNode b) >>= fun root =>
+        Concrete.topSignFrom g.coins.parameter b root (g.coins.topBase b) signingAttemptLimit 0) =
+      some (Id.run (topSigned (M := Id) g b)) := by
+    have htree := tree_honest g treeHeight le_rfl (Concrete.bottomRootNode b)
+      (by rw [show 2 * treeHeight - treeHeight = treeHeight by omega]; exact b.isLt)
+    rw [oRun_bind]
+    erw [htree]
+    rw [Option.bind_some]
+    exact oRun_topSignFrom g b signingAttemptLimit 0 (by omega) rfl
+  have htop := topTree_honest g treeHeight le_rfl Concrete.rootNode
+    (by simp [Concrete.rootNode])
+  rw [keygenProgram_eq, oRun_bind, oRun_sequenceFin_of _ _ _ hb, Option.bind_some, oRun_bind]
+  erw [htop]
+  rfl
+
+/-- The trials a top search visits at a table: from `t` up to the first codeword, if any. -/
+def trialVisit (g : Table) (b : TopIndex) (fuel t : Nat) : Set Pos :=
+  {p | ∃ c : Fin signingAttemptLimit, t ≤ c.val ∧
+    (match Id.run (searchFrom (M := Id) g b fuel t) with
+      | some (t', _) => c.val ≤ t'
+      | none => True) ∧ p = .off (.trial b c)}
+
+theorem visits_topSignFrom (g : Table) (b : TopIndex) (root : Digest) :
+    ∀ fuel t, t + fuel = signingAttemptLimit →
+      Visits (eagerAnswer g.coins g.answers) (posOf g.coins) (trialVisit g b fuel t)
+        (Concrete.topSignFrom g.coins.parameter b root (g.coins.topBase b) fuel t :
+          OracleComp HashSpec (Option (Randomness × Encoding)))
+  | 0, t, h, _, ⟨c, hc, _, _⟩ => by
+    have := c.isLt
+    omega
+  | fuel + 1, t, hft, p, ⟨c, hc, hm, hp⟩ => by
+    have ht : t < signingAttemptLimit := by omega
+    have hpos := posOf_tweakable_trial g.coins b root t ht
+    rw [topSignFrom_succ_eq]
+    by_cases hct : c.val = t
+    · obtain rfl : c = ⟨t, ht⟩ := Fin.ext hct
+      exact (visits_tweakableHash g.coins _ _ _ hpos).bind_left p hp
+    · have hev : evalWithAnswerFn (eagerAnswer g.coins g.answers)
+          (Concrete.tweakableHash g.coins.parameter (.topEncoding b)
+            (Concrete.topEncodingPayload root (g.coins.topBase b +
+              BitVec.ofNat randomnessBits t)) : OracleComp HashSpec Digest) =
+          truncateHash (Id.run (readCell (M := Id) g (.off (.trial b ⟨t, ht⟩)))) := by
+        rw [tweakableHash_query, evalWithAnswerFn_bind, evalWithAnswerFn_liftM_query]
+        change truncateHash (g.answers (posOf g.coins _)) = _
+        rw [hpos]
+        rfl
+      refine (Visits.bind_right (S := {p}) ?_) p rfl
+      rw [hev]
+      rw [searchFrom_succ g b fuel t ht] at hm
+      rcases hd : TargetSum.decodeDigest
+          (truncateHash (Id.run (readCell (M := Id) g (.off (.trial b ⟨t, ht⟩))))) with _ | x
+      · simp only [hd] at hm ⊢
+        intro q hq
+        exact visits_topSignFrom g b root fuel (t + 1) (by omega) q
+          ⟨c, by omega, hm, (Set.mem_singleton_iff.1 hq).trans hp⟩
+      · simp only [hd] at hm
+        omega
+
+theorem visits_bottomLeaf (κ : Coins) (ans : QueryImpl HashSpec Id) (e : LeafIndex) :
+    Visits ans (posOf κ) ((bottomShape κ).leafSet e) ((bottomShape κ).T 0 e) := by
+  change Visits _ _ _ (Concrete.treeNode κ.parameter κ.secret 0 e)
+  rw [Concrete.treeNode_zero_eq, Concrete.leafAt, Concrete.oneTimePublicKey]
+  simp only [Concrete.leafHash_eq]
+  exact visits_leaf κ ans (.inl e) _ (fun i => walkEq_bottom _ e i) _ _
+    (fun p => posOf_tweakable_off κ (.leaf e) (by simp) p)
+
+theorem visits_topLeaf (κ : Coins) (ans : QueryImpl HashSpec Id) (b : TopIndex) :
+    Visits ans (posOf κ) ((topShape κ).leafSet b) ((topShape κ).T 0 b) := by
+  change Visits _ _ _ (Concrete.topTreeNode κ.parameter κ.topSecret 0 b)
+  rw [Concrete.topTreeNode_zero_eq, Concrete.topLeafAt, Concrete.topOneTimePublicKey]
+  simp only [Concrete.topLeafHash_eq]
+  exact visits_leaf κ ans (.inr b) _ (fun i => walkEq_top _ b i) _ _
+    (fun p => posOf_tweakable_off κ (.topLeaf b) (by simp) p)
+
+/-- Keygen at a table visits every keygen position. -/
+theorem visits_keygen (g : Table) (pos : Pos)
+    (hpos : Id.run (isKeygen (M := Id) g pos) = true) :
+    ∃ e ∈ runLog (eagerAnswer g.coins g.answers) (keygenProgram g.coins),
+      posOf g.coins e.1 = pos := by
+  set ans := eagerAnswer g.coins g.answers
+  have hroot : 2 ^ treeHeight * ((Concrete.rootNode : Fin (topShape g.coins).N).val + 1) ≤
+      (topShape g.coins).N := le_of_eq (by simp [topShape, Concrete.rootNode, topLifetime])
+  have hV : Visits ans (posOf g.coins)
+      ((⋃ b : TopIndex, (bottomShape g.coins).Under treeHeight (Concrete.bottomRootNode b) ∪
+          trialVisit g b signingAttemptLimit 0) ∪
+        (topShape g.coins).Under treeHeight Concrete.rootNode) (keygenProgram g.coins) := by
+    rw [keygenProgram_eq]
+    exact (visits_sequenceFin ans _ _ _ fun b =>
+      ((bottomShape g.coins).visits_T ans (visits_bottomLeaf _ ans) _ le_rfl _
+        (bottomRoot_bound b)).bind_left.union
+        (Visits.bind_right (visits_topSignFrom g b _ _ 0 (by omega)))).bind_left.union
+      (Visits.bind_right ((topShape g.coins).visits_T ans (visits_topLeaf _ ans) _ le_rfl _
+        hroot).bind_left)
+  refine hV pos ?_
+  have hlife : lifetime = 2 ^ treeHeight * 2 ^ treeHeight := by
+    rw [lifetime, two_mul, pow_add]
+  have hbot (p : Pos) (b : TopIndex)
+      (h : p ∈ (bottomShape g.coins).Under treeHeight (Concrete.bottomRootNode b)) :
+      p ∈ (⋃ b : TopIndex, (bottomShape g.coins).Under treeHeight (Concrete.bottomRootNode b) ∪
+          trialVisit g b signingAttemptLimit 0) ∪
+        (topShape g.coins).Under treeHeight Concrete.rootNode :=
+    Or.inl (Set.mem_iUnion.2 ⟨b, Or.inl h⟩)
+  have hkey (e : LeafIndex) : e.val / 2 ^ treeHeight < topLifetime :=
+    Nat.div_lt_of_lt_mul (by rw [topLifetime, ← hlife]; exact e.isLt)
+  rcases pos with ⟨⟨e, i⟩ | ⟨b, i⟩, μ⟩ | (e | ⟨l, j⟩ | b | ⟨l, j⟩ | ⟨b, c⟩)
+  · exact hbot _ ⟨_, hkey e⟩ (Or.inl ⟨e, rfl, Or.inl (Set.mem_iUnion.2 ⟨i, μ, μ.isLt, rfl⟩)⟩)
+  · exact Or.inr (Or.inl ⟨b, Nat.div_eq_of_lt b.isLt,
+      Or.inl (Set.mem_iUnion.2 ⟨i, μ, μ.isLt, rfl⟩)⟩)
+  · exact hbot _ ⟨_, hkey e⟩ (Or.inl ⟨e, rfl, Or.inr rfl⟩)
+  · have hj : j.val < 2 ^ (2 * treeHeight - (l.val + 1)) := of_decide_eq_true hpos
+    have hl := l.isLt
+    have hb : j.val / 2 ^ (treeHeight - (l.val + 1)) < topLifetime := by
+      refine Nat.div_lt_of_lt_mul ?_
+      rw [topLifetime, ← pow_add, show treeHeight - (l.val + 1) + treeHeight =
+        2 * treeHeight - (l.val + 1) by omega]
+      exact hj
+    exact hbot _ ⟨_, hb⟩ (Or.inr ⟨l, j, hl, rfl, rfl⟩)
+  · exact Or.inr (Or.inl ⟨b, Nat.div_eq_of_lt b.isLt, Or.inr rfl⟩)
+  · have hj : j.val < 2 ^ (treeHeight - (l.val + 1)) := of_decide_eq_true hpos
+    exact Or.inr (Or.inr ⟨l, j, l.isLt, Nat.div_eq_of_lt hj, rfl⟩)
+  · refine Or.inl (Set.mem_iUnion.2 ⟨b, Or.inr ⟨c, Nat.zero_le _, ?_, rfl⟩⟩)
+    have hk : (match Id.run (searchFrom (M := Id) g b signingAttemptLimit 0) with
+        | some (t, _) => decide (c.val ≤ t)
+        | none => true) = true := hpos
+    revert hk
+    rcases Id.run (searchFrom (M := Id) g b signingAttemptLimit 0) with _ | ⟨t, x⟩
+    · exact fun _ => trivial
+    · exact fun hk => of_decide_eq_true hk
+
+/-- A logged query carries the answer of the run. -/
+theorem runLog_snd {α : Type} (ans : QueryImpl HashSpec Id) (oa : OracleComp HashSpec α) :
+    ∀ e ∈ runLog ans oa, e.2 = ans e.1 := by
+  induction oa using OracleComp.inductionOn with
+  | pure a => simp
+  | query_bind t k ih =>
+    rw [runLog_query_bind]
+    rintro e (_ | ⟨_, he⟩)
+    · rfl
+    · exact ih _ e he
+
+/-- A log whose answers are those of `ans` records `ans` at its inputs. -/
+theorem extendHashCacheWithLog_apply (ans : QueryImpl HashSpec Id) :
+    ∀ (log : QueryLog HashSpec) (c : QueryCache HashSpec) (x : HashInput),
+      (∀ e ∈ log, e.2 = ans e.1) →
+        extendHashCacheWithLog c log x = if ∃ e ∈ log, e.1 = x then some (ans x) else c x
+  | [], c, x, _ => by simp [extendHashCacheWithLog]
+  | ⟨i, o⟩ :: tail, c, x, h => by
+    rw [extendHashCacheWithLog, extendHashCacheWithLog_apply ans tail _ x
+      fun e he => h e (List.mem_cons_of_mem _ he)]
+    have ho : o = ans i := h ⟨i, o⟩ List.mem_cons_self
+    subst ho
+    by_cases hx : ∃ e ∈ tail, e.1 = x
+    · have hx' : ∃ e ∈ (⟨i, ans i⟩ :: tail : QueryLog HashSpec), e.1 = x := by
+        obtain ⟨e, he, rfl⟩ := hx
+        exact ⟨e, List.mem_cons_of_mem _ he, rfl⟩
+      simp only [hx, hx', ↓reduceIte]
+    · simp only [hx, ↓reduceIte]
+      by_cases hix : i = x
+      · subst hix
+        have hx' : ∃ e ∈ (⟨i, ans i⟩ :: tail : QueryLog HashSpec), e.1 = i :=
+          ⟨⟨i, ans i⟩, List.mem_cons_self, rfl⟩
+        simp only [QueryCache.cacheQuery_self, hx', ↓reduceIte]
+      · have hx' : ¬ ∃ e ∈ (⟨i, ans i⟩ :: tail : QueryLog HashSpec), e.1 = x := by
+          rintro ⟨e, he, rfl⟩
+          rcases List.mem_cons.1 he with rfl | he
+          · exact hix rfl
+          · exact hx ⟨e, he, rfl⟩
+        rw [QueryCache.cacheQuery_of_ne _ _ (Ne.symm hix)]
+        simp only [hx', ↓reduceIte]
+
 /-- L3 (e): the replayed keygen log of a table is its keygen cache. -/
 theorem hashCacheOfLog_eq_keygenCache (g : Table) :
     hashCacheOfLog (runLog (eagerAnswer g.coins g.answers) (keygenProgram g.coins)) =
       keygenCache g := by
-  sorry
+  set ans := eagerAnswer g.coins g.answers
+  have hlog := (oRun_answer (ans := ans) (fun _ _ h => eagerAnswer_of_keygenCache g h)
+    (oRun_keygen g)).2
+  ext1 x
+  rw [hashCacheOfLog, extendHashCacheWithLog_apply ans _ ∅ x (runLog_snd ans _)]
+  split_ifs with hx
+  · obtain ⟨e, he, rfl⟩ := hx
+    rw [hlog e he, runLog_snd ans _ e he]
+  · rcases hk : keygenCache g x with _ | u
+    · rfl
+    · exfalso
+      obtain ⟨pos, hpos, hkg, -⟩ := keygenAnswer_spec hk
+      obtain ⟨e, he, hep⟩ := visits_keygen g pos hkg
+      obtain ⟨pos', hpos', -, -⟩ := keygenAnswer_spec (hlog e he)
+      have hpp : pos' = pos := by rw [← hep, ← hpos', posOf_honestInput]
+      exact hx ⟨e, he, by rw [← hpos', hpp, hpos]⟩
 
 /-- L3 (e): keygen's output under a table is the table's root and top searches. -/
 theorem keygen_output_eq (g : Table) :
     evalWithAnswerFn (eagerAnswer g.coins g.answers) (keygenProgram g.coins) =
       ((publicKeyOfRest g.rest).root, fun b => Id.run (topSigned (M := Id) g b)) := by
-  sorry
+  rw [(oRun_answer (fun _ _ h => eagerAnswer_of_keygenCache g h) (oRun_keygen g)).1]
+  rfl
 
 /-- L3 (f): a table is its coins and its answers. -/
 theorem coins_answers_bijective : Function.Bijective fun g : Table => (g.coins, g.answers) := by
