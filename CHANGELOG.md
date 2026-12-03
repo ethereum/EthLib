@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `advertiseCustody` (`Consensus/HonestProposer.lean`) gives the metadata and the status of a node after it computes its custody requirement from Fulu.
+  A higher requirement is advertised at once, with the next sequence number, and the slot of the change becomes the earliest available slot; a lower one changes nothing.
+  `advertiseCustody_of_lt`, `advertiseCustody_of_le`, `advertiseCustody_custodyGroupCount`, `advertiseCustody_earliestAvailableSlot`, `advertiseCustody_increase_then_decrease`, `advertiseCustody_eq_error_iff` and `advertiseCustody_custodyGroupCount_le` (`Consensus/Proofs/HonestProposer.lean`) state these rules, and `lookup_cgc_of_advertiseCustody` that a node record written with the new count holds the higher count.
+
 - In Lean, `importBuiltDataColumnSidecars` (`Consensus/Gossip/CrossSeed.lean`) gives the column sidecars that a node publishes after it builds them itself, by rebuilding the data or from the blobs of its execution layer, and its seen keys after.
   It skips a sidecar whose key is seen, records the key of each other one, and publishes it exactly when it subscribes to the subnet of its column.
   `containsDataColumnSidecar_importBuilt`, `mem_importBuilt_published`, `mem_importBuilt_published_of_new`, `importBuilt_published_pairwise`, `importBuilt_exists_ok`, `validateDataColumnSidecar_importBuilt` and `validateGloasDataColumnSidecar_importBuilt` (`Consensus/Proofs/Gossip/CrossSeed.lean`) state these duties; gossip then ignores any sidecar with the key of a built one.

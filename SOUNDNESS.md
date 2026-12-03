@@ -94,9 +94,9 @@ The report itself also prints the number of rules at each fork.
 | shapella | 1380 | 11 |
 | dencun | 1389 | 11 |
 | pectra | 1411 | 11 |
-| fusaka | 1417 | 11 |
-| glamsterdam | 1543 | 13 |
-| hegota | 1531 | 13 |
+| fusaka | 1418 | 11 |
+| glamsterdam | 1544 | 13 |
+| hegota | 1532 | 13 |
 <!-- end generated -->
 
 ### Budgets of the hash-based signature theorems
@@ -5379,6 +5379,25 @@ It rests on the canonical SSZ decoder and on the empty bytes being the only enco
 `signedHeader_eq_ok_iff` (`Consensus/Proofs/DataAvailability/Blob.lean`) shows that the signed header of a block carries the root of its body.
 `getValidatorsCustodyRequirement_bounds` shows that the custody requirement stays between its two bounds.
 `totalEffectiveBalance_eq_ok_iff` shows that the balance behind that requirement is the sum of the effective balances of the validators, with a repeated index counted again.
+`advertiseCustody` gives the metadata and the status of a node after it computes its custody requirement at a slot.
+A requirement above the advertised count is advertised at once: the metadata takes it with the next sequence number, and the status gives the slot as its earliest available slot (`advertiseCustody_of_lt`).
+A requirement at most the advertised count changes nothing (`advertiseCustody_of_le`), so the advertised count is the larger of the two (`advertiseCustody_custodyGroupCount`).
+`advertiseCustody_increase_then_decrease` shows that an increase followed by a decrease keeps the higher count and the slot of the increase.
+The source makes each of these rules a SHOULD: advertise an increase at once, keep the highest count after a decrease, and give the slot of the update as the earliest available slot.
+EthLib reads them as the rule; the increase of the sequence number on a change is a MUST of the metadata.
+`advertiseCustody_eq_error_iff` shows that the update fails only when the count grows and the sequence number is already `2^64 - 1`.
+A count already advertised above the requirement stays, so a node may advertise more than its requirement, as the source allows.
+These rules are not modelled:
+
+- when the node writes a new node record, and its new sequence number: `lookup_cgc_of_advertiseCustody` shows only that a record written with the count of the new metadata holds the higher count;
+- the MUST to backfill columns when syncing, and the MAY to backfill after an increase;
+- the SHOULD to keep custodying and serving the columns of the highest count, and to keep that count across restarts;
+- the SHOULD to adjust the custody without input from the user, from the latest finalized state and the attached validators;
+- the MAY to lower the earliest available slot as a backfill advances.
+
+The requirement and the slot are inputs.
+The slot is the current one; a smaller slot would move the earliest available slot back.
+`advertiseCustody_custodyGroupCount_le` shows that a node that advertises the requirement of its validators never advertises more groups than exist.
 From Altair, `processSyncCommitteeContributions_spec` states the bits of the sync aggregate of a block.
 They are exactly the bits that its contributions set, each at the seat of its subcommittee.
 It also shows that the contributions name distinct subcommittees below the number of subnets.

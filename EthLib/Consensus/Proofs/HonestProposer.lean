@@ -6,6 +6,7 @@ public import EthLib.Base.Proofs.Forall2
 public import EthLib.Base.Proofs.Uint64
 public import EthLib.Consensus.DataAvailability.Blob
 public import EthLib.Consensus.HonestProposer
+public import EthLib.Consensus.Proofs.Enr
 public import EthLib.Consensus.Proofs.Containers.Requests
 
 /-!
@@ -1083,5 +1084,148 @@ theorem getValidatorsCustodyRequirement_bounds {config : Config}
   obtain ⟨total, -, -, rfl⟩ := getValidatorsCustodyRequirement_eq_ok_iff.mp made
   refine ⟨Std.min_le_right, fun within => ?_⟩
   exact Std.le_min_iff.mpr ⟨Std.right_le_max, within⟩
+
+section Advertise
+
+/-- The larger of two 64-bit integers is the second, when the first is at most the second. -/
+private theorem max_eq_right_of_le {a b : UInt64} (h : a ≤ b) : max a b = b := by
+  rw [UInt64.max_def, ite_eq_left h]
+
+variable {config : Config} {metadata : MetaData config fork} {status : Status fork}
+  {fulu : .fusaka ≤ fork} {requirement : UInt64} {slot : Slot}
+
+/-- A requirement at most the advertised count leaves the metadata and the status as they are. -/
+theorem advertiseCustody_of_le (within : requirement ≤ metadata.custodyGroupCount fulu) :
+    advertiseCustody metadata status fulu requirement slot = .ok (metadata, status) := by
+  simp [advertiseCustody, within, pure, Except.pure]
+
+/-- A requirement above the advertised count is advertised at once, from the slot of the change.
+
+The metadata takes the new count and the next sequence number, when that number has room. -/
+theorem advertiseCustody_of_lt (above : metadata.custodyGroupCount fulu < requirement)
+    (room : metadata.seqNumber.toNat + 1 < 2 ^ 64) :
+    advertiseCustody metadata status fulu requirement slot =
+      .ok ({ metadata with
+          seqNumber := metadata.seqNumber + 1, custodyGroupCount := fun _ => requirement },
+        { status with earliestAvailableSlot := fun _ => slot }) := by
+  have notWithin : ¬ requirement ≤ metadata.custodyGroupCount fulu := UInt64.not_le.mpr above
+  have added : addChecked metadata.seqNumber 1 = .ok (metadata.seqNumber + 1) := by
+    simp only [addChecked, UInt64.toNat_one, room, ↓reduceIte]
+  simp [advertiseCustody, notWithin, added, bind, Except.bind, pure, Except.pure, Except.mapError]
+
+/-- After the update, the advertised count is the larger of the old count and the requirement. -/
+theorem advertiseCustody_custodyGroupCount {metadata' : MetaData config fork}
+    {status' : Status fork}
+    (advertised :
+      advertiseCustody metadata status fulu requirement slot = .ok (metadata', status')) :
+    metadata'.custodyGroupCount fulu = max (metadata.custodyGroupCount fulu) requirement := by
+  by_cases within : requirement ≤ metadata.custodyGroupCount fulu
+  · rw [advertiseCustody_of_le within, Except.ok.injEq, Prod.mk.injEq] at advertised
+    obtain ⟨rfl, -⟩ := advertised
+    exact (Std.LawfulOrderLeftLeaningMax.max_eq_left _ _ within).symm
+  · simp only [advertiseCustody, within, ↓reduceIte, bind, Except.bind,
+      Except.mapError] at advertised
+    split at advertised
+    · cases advertised
+    · simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at advertised
+      obtain ⟨rfl, -⟩ := advertised
+      exact (max_eq_right_of_le (UInt64.le_of_lt (UInt64.not_le.mp within))).symm
+
+/-- After the update, the earliest available slot is the slot of the change, if the count grew. -/
+theorem advertiseCustody_earliestAvailableSlot {metadata' : MetaData config fork}
+    {status' : Status fork}
+    (advertised :
+      advertiseCustody metadata status fulu requirement slot = .ok (metadata', status')) :
+    status'.earliestAvailableSlot fulu = if metadata.custodyGroupCount fulu < requirement then slot
+      else status.earliestAvailableSlot fulu := by
+  by_cases within : requirement ≤ metadata.custodyGroupCount fulu
+  · rw [advertiseCustody_of_le within, Except.ok.injEq, Prod.mk.injEq] at advertised
+    obtain ⟨-, rfl⟩ := advertised
+    rw [ite_eq_right (UInt64.not_lt.mpr within)]
+  · simp only [advertiseCustody, within, ↓reduceIte, bind, Except.bind,
+      Except.mapError] at advertised
+    split at advertised
+    · cases advertised
+    · simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at advertised
+      obtain ⟨-, rfl⟩ := advertised
+      rw [ite_eq_left (UInt64.not_le.mp within)]
+
+/-- An increase followed by a requirement at most the first keeps the higher count.
+
+It also keeps the slot of the increase. -/
+theorem advertiseCustody_increase_then_decrease {requirement' : UInt64} {slot' : Slot}
+    {metadata₁ metadata₂ : MetaData config fork} {status₁ status₂ : Status fork}
+    (first : advertiseCustody metadata status fulu requirement slot = .ok (metadata₁, status₁))
+    (second :
+      advertiseCustody metadata₁ status₁ fulu requirement' slot' = .ok (metadata₂, status₂))
+    (increase : metadata.custodyGroupCount fulu < requirement)
+    (atMost : requirement' ≤ requirement) :
+    metadata₂.custodyGroupCount fulu = requirement ∧ status₂.earliestAvailableSlot fulu = slot := by
+  have count₁ := advertiseCustody_custodyGroupCount first
+  rw [max_eq_right_of_le (UInt64.le_of_lt increase)] at count₁
+  have within : requirement' ≤ metadata₁.custodyGroupCount fulu := count₁ ▸ atMost
+  rw [advertiseCustody_of_le within, Except.ok.injEq, Prod.mk.injEq] at second
+  obtain ⟨rfl, rfl⟩ := second
+  refine ⟨count₁, ?_⟩
+  rw [advertiseCustody_earliestAvailableSlot first, ite_eq_left increase]
+
+/-- The update fails exactly when the count grows and the sequence number is `2^64 - 1`. -/
+theorem advertiseCustody_eq_error_iff {e : ProposerError} :
+    advertiseCustody metadata status fulu requirement slot = .error e ↔
+      metadata.custodyGroupCount fulu < requirement ∧ metadata.seqNumber.toNat + 1 = 2 ^ 64 ∧
+        e = .arith .overflow := by
+  by_cases within : requirement ≤ metadata.custodyGroupCount fulu
+  · rw [advertiseCustody_of_le within]
+    simp only [reduceCtorEq, false_iff, not_and]
+    exact fun above => absurd within (UInt64.not_le.mpr above)
+  · have above := UInt64.not_le.mp within
+    by_cases room : metadata.seqNumber.toNat + 1 < 2 ^ 64
+    · rw [advertiseCustody_of_lt above room]
+      simp only [reduceCtorEq, false_iff, not_and]
+      exact fun _ full => absurd full (Nat.ne_of_lt room)
+    · have full : metadata.seqNumber.toNat + 1 = 2 ^ 64 := by
+        have := UInt64.toNat_lt metadata.seqNumber
+        omega
+      simp [advertiseCustody, within, addChecked, bind, Except.bind, Except.mapError, above, full,
+        eq_comm]
+
+/-- Once Fulu has an epoch, a node record written with the advertised count holds the higher count.
+
+The record is built from the consensus entries of the node, with the count of the new metadata. -/
+theorem lookup_cgc_of_advertiseCustody {metadata' : MetaData config fork}
+    {status' : Status fork}
+    (advertised :
+      advertiseCustody metadata status fulu requirement slot = .ok (metadata', status'))
+    {genesisValidatorsRoot : Root} {epoch : Epoch} {count : UInt64}
+    {attnets : Networking.Enr.Attnets count} {syncnets : Networking.Enr.Syncnets}
+    {pairs : List (ByteArray × Serialization.Rlp.Item)} {nfd : ForkDigest}
+    {sk : Cryptography.Secp256k1.Fn} {seq : UInt64} {record : Networking.Enr.Enr}
+    (written : consensusPairs config genesisValidatorsRoot epoch attnets syncnets
+      (metadata'.custodyGroupCount fulu) = .ok pairs)
+    (next : nextForkDigest config genesisValidatorsRoot epoch = .ok nfd)
+    (signed : Networking.Enr.makeRecordV4 sk seq pairs = .ok record)
+    (scheduled : config.FULU_FORK_EPOCH ≠ FAR_FUTURE_EPOCH) :
+    Networking.Enr.lookup record .cgc =
+      some (.scalar (max (metadata.custodyGroupCount fulu) requirement).toNat) := by
+  rw [lookup_cgc_of_consensusPairs written next signed scheduled,
+    advertiseCustody_custodyGroupCount advertised]
+
+/-- A node that advertises the requirement of its validators advertises at most every group.
+
+That needs an advertised count within the number of groups before the update. -/
+theorem advertiseCustody_custodyGroupCount_le {metadata' : MetaData config fork}
+    {status' : Status fork} {state : BeaconState preset fork}
+    {validatorIndices : List ValidatorIndex}
+    (computed : getValidatorsCustodyRequirement config state validatorIndices = .ok requirement)
+    (within : metadata.custodyGroupCount fulu ≤ config.NUMBER_OF_CUSTODY_GROUPS)
+    (advertised :
+      advertiseCustody metadata status fulu requirement slot = .ok (metadata', status')) :
+    metadata'.custodyGroupCount fulu ≤ config.NUMBER_OF_CUSTODY_GROUPS := by
+  rw [advertiseCustody_custodyGroupCount advertised, UInt64.max_def]
+  split
+  · exact (getValidatorsCustodyRequirement_bounds computed).1
+  · exact within
+
+end Advertise
 
 end EthLib.Consensus
