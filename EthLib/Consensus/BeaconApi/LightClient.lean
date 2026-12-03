@@ -129,10 +129,6 @@ def updatesInRange {α : Type} (known : Std.TreeMap UInt64 α) (startPeriod coun
     updatesFrom known startPeriod count first.toNat (lightClientUpdatesLimit count)
   | none => []
 
-/-- An update of a light client, with its fork. -/
-abbrev AnyLightClientUpdate (preset : Preset) : Type :=
-  (fork : Fork) × LightClientUpdate preset fork
-
 /-- The JSON form of the updates answer: one object per update, with its version and its data. -/
 def updatesJson (updates : List (AnyLightClientUpdate preset)) : Except ErrorMessage Json := do
   let items ← updates.mapM fun ⟨fork, update⟩ => do

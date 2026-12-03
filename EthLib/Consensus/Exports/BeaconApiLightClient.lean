@@ -79,7 +79,7 @@ def apiLightClientBootstrapSszExport (args : PyValue) : Result PyValue :=
 
 /-- The updates that a node knows, by period, each decoded with the fork that it names. -/
 def knownUpdates (preset : Preset) (known : List (UInt64 × String × ByteArray)) :
-    Result (Std.TreeMap UInt64 (BeaconApi.AnyLightClientUpdate preset)) :=
+    Result (Std.TreeMap UInt64 (AnyLightClientUpdate preset)) :=
   known.foldlM (init := ∅) fun map (period, fork, data) => do
     let fork ← forkOf fork.toUTF8
     return map.insert period ⟨fork, ← decodeInput (LightClientUpdate preset fork) data⟩

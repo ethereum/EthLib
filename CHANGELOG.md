@@ -122,10 +122,14 @@ Not yet released.
   `servesReceipts_skip` shows that an answer which skips such a block follows the rule on eth/69 but not on eth/70.
 
 - In Lean, `bestUpdatesByPeriod` (`Consensus/LightClient/FullNode.lean`) gives the best light client update of each sync committee period among the updates of a full node.
-  It ranks them by `isBetterUpdate`, and counts only those that `LightClientUpdate.isConsidered` accepts; `recordBestUpdate` is its step.
-  `bestUpdatesByPeriod_period` (`Consensus/Proofs/LightClient/FullNode.lean`) shows that both slots of the chosen update are in its period.
+  The candidates are `AnyLightClientUpdate`s, each with its fork, so a period may span a fork.
+  It ranks them by `isBetterAnyUpdate`, which upgrades the update of the earlier fork for the comparison only, and keeps each update in its own fork.
+  It counts only the updates that `LightClientUpdate.isConsidered` accepts; `recordBestUpdate` is its step.
+  `bestUpdatesByPeriod_period` (`Consensus/Proofs/LightClient/BestUpdates.lean`) shows that both slots of the chosen update are in its period.
   `bestUpdatesByPeriod_not_better` shows that no counted candidate of the period ranks above it, and `bestUpdatesByPeriod_mem` that it is a candidate.
   `bestUpdatesByPeriod_isSome` shows that each period of a counted candidate has a best update.
+  `bestUpdatesByPeriod_checkUpdateFork` shows that the chosen update passes `checkUpdateFork` when every candidate does.
+  `LightClientUpdate.updateRank_upgrade` shows that an upgrade keeps the rank of an update, and `bestUpdatesByPeriod_ok_of_side` that the best updates exist when no two candidates lie on the two sides of Gloas.
 
 - In Lean, `EthLib.Consensus.PartialWithdrawalsInside` (`Consensus/Proofs/Transition/Invariants.lean`) says that from Electra each queued partial withdrawal names a validator of the registry.
   `Invariant` holds it as the field `partialWithdrawalsInside`, at every fork.
@@ -1900,6 +1904,12 @@ Not yet released.
   A step that writes the historical roots and can fail breaks 3, against 46 before, once the run and the write-set describe it.
 
 ### Changes that break callers
+
+- `AnyLightClientUpdate`, an update with its fork, moves from `EthLib.Consensus.BeaconApi` to `EthLib.Consensus` (`Consensus/LightClient/FullNode.lean`), since the best updates of a full node now use it.
+
+- `bestUpdatesByPeriod` and `recordBestUpdate` take a `Config` and `AnyLightClientUpdate`s, and return `Except LightClientError`, since an upgrade for a comparison can fail.
+  Their theorems move from `Consensus/Proofs/LightClient/FullNode.lean` to `Consensus/Proofs/LightClient/BestUpdates.lean`, and take the success of `bestUpdatesByPeriod` as a hypothesis.
+  `bestUpdatesByPeriod_not_better` now states that no counted candidate has a higher `updateRank`; `bestUpdatesByPeriod_not_isBetterUpdate` gives the former form for a candidate of the same fork.
 
 - `TopicScoreParams` (`Networking/Gossip/Score.lean`) has the new field `meshMessageDeliveriesWindow`, the window of near-first deliveries in milliseconds.
 
