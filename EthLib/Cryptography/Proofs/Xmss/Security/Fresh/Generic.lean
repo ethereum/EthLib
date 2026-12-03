@@ -11,10 +11,13 @@ public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
 /-!
 # Fresh leanXMSS proof: the generic statements
 
-The generic statements V1 to V5 of the blueprint, run logs, agreement of sums of handlers and a
-weighted query cap, for arbitrary oracle specifications.
+The generic statements V1 to V5 of the blueprint, run logs and a weighted query cap, for
+arbitrary oracle specifications. Placeholders stand in for VCVio declarations that this proof does
+not import.
 
-Placeholders stand in for VCVio declarations that the pin `de1c84d6a` lacks or has not built.
+L6a and L7 need no generic statement: L6a is the run invariant `ProvInv` (`Fresh/Classify.lean`),
+and L7 proves its own descents along a chain walk and a Merkle climb (`walk_descent`,
+`climb_descent` in `Fresh/Layers.lean`).
 -/
 
 @[expose] public section
@@ -133,9 +136,7 @@ theorem wald_of_steps {ι σ α : Type} {spec : OracleSpec ι}
 
 /-! ## V4: retry loops and orbit scans
 
-`scanWithAnswer` and `orbit` copy VCVio's `AcceptedScan` definitions.
-
-The pin has that module, but its build products are stale, so it is not imported. -/
+`scanWithAnswer` and `orbit` copy VCVio's `AcceptedScan` definitions. -/
 
 section V4
 
@@ -256,24 +257,6 @@ theorem evalWithAnswerFn_eq_of_forall_mem_runLog {ans ans' : QueryImpl spec Id}
   sorry
 
 end RunLog
-
-/-! ## Agreement of sums of handlers
-
-Copies VCVio `e67ca152d`, `StateT/UntilBad.lean:414`. -/
-
-/-- Placeholder for `QueryImpl.agreeUntilBad_add_iff`. -/
-theorem agreeUntilBad_add_iff {σ ιA ιB : Type} {specA : OracleSpec ιA} {specB : OracleSpec ιB}
-    (implA₁ implA₂ : QueryImpl specA (StateT σ ProbComp))
-    (implB₁ implB₂ : QueryImpl specB (StateT σ ProbComp)) (bad : σ → Prop) :
-    QueryImpl.AgreeUntilBad (implA₁ + implB₁) (implA₂ + implB₂) bad ↔
-      QueryImpl.AgreeUntilBad implA₁ implA₂ bad ∧ QueryImpl.AgreeUntilBad implB₁ implB₂ bad := by
-  sorry
-
-/-! ## Cache provenance and descent
-
-No generic statement: L6a is the run invariant `ProvInv` (`Fresh/Classify.lean`), and L7 proves its
-own descents along a chain walk and a Merkle climb (`walk_descent`, `climb_descent` in
-`Fresh/Layers.lean`). -/
 
 /-! ## A cost that grows by a fixed weight per counted query
 

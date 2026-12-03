@@ -10,8 +10,9 @@ import Mathlib.Data.Nat.Bitwise
 
 The verifier's two layers, replayed on the visible cache of a `G2` run. A covered replay is the
 cache's run; along it the slot lemma (L6) descends from the root to the leaf, and from each chain
-end to the signed digit (the descent lemma V7, inlined). The link lemma reads an accepted folded
-verification as two covered replays: every hash answer of a `G2` run stays in the visible cache.
+end to the signed digit, by descents along a chain walk and a Merkle climb. The link lemma reads an
+accepted folded verification as two covered replays: every hash answer of a `G2` run stays in the
+visible cache.
 -/
 
 @[expose] public section
@@ -57,17 +58,20 @@ def topRecover (P : PublicParameter) (b : TopIndex) (root : Digest) (part : Laye
     let ends ← EthLib.Cryptography.HashSig.sequenceFin fun i =>
       Concrete.topChainWalk P b i (x i).val (chainLength - 1 - (x i).val) (part.chainValue i)
     let leaf ← Concrete.topLeafHash P b ends
-    let topRoot ← climb (fun level j l r => Concrete.topNodeHash P level (Concrete.topNodeOfNat j) l r)
+    let topRoot ← climb
+      (fun level j l r => Concrete.topNodeHash P level (Concrete.topNodeOfNat j) l r)
       b.val leaf part.authPath
     pure (some (x, topRoot))
 
 end Recover
 
 /-- A program of hash queries answered from a cache, and by 0 off it. -/
-noncomputable def replay {α : Type} (cache : QueryCache HashSpec) (oa : OracleComp HashSpec α) : α :=
+noncomputable def replay {α : Type} (cache : QueryCache HashSpec) (oa : OracleComp HashSpec α) :
+    α :=
   evalWithAnswerFn (Concrete.replayHash cache) oa
 
-/-- Case E on the bottom layer: `e` signed codeword `x`, and the chain values and path are honest. -/
+/-- Case E on the bottom layer: `e` signed codeword `x`, and its chain values and path are honest.
+-/
 def HonestBottom (g : Table) (s : RunState) (e : LeafIndex) (x : Encoding) (σ : Signature) : Prop :=
   s.signedAt e = some x ∧
   (∀ i, σ.chainValue i = chainValue (M := Id) g (.inl (e, i)) (x i)) ∧
@@ -236,7 +240,8 @@ theorem climb_descent {cache : QueryCache HashSpec} {P : PublicParameter}
       oRun cache (((List.finRange treeHeight).drop n).foldlM f y) = some yN →
       yN = Hv treeHeight (e / 2 ^ treeHeight) →
       Hit ∨ (y = Hv n (e / 2 ^ n) ∧
-        ∀ level : MerkleLevel, n ≤ level.val → path level = Hv level.val (e / 2 ^ level.val ^^^ 1)) := by
+        ∀ level : MerkleLevel, n ≤ level.val →
+          path level = Hv level.val (e / 2 ^ level.val ^^^ 1)) := by
     intro m
     induction m with
     | zero =>
@@ -412,7 +417,8 @@ theorem chain_prov (c : ChainId) (μ : Nat) (hμ : μ < chainLength - 1) (v : Di
 theorem node_prov (level : MerkleLevel) (j : Nat) (l r : Digest) (u : HashOutput)
     (hu : visibleCache g z.2.1 (tweakableHashInput (readParameter (M := Id) g)
       (.merkle level (Concrete.merkleNodeOfNat j)) (Concrete.nodePayload l r)) = some u)
-    (ht : truncateHash u = Id.run (nodeValue (M := Id) g (level.val + 1) (Concrete.merkleNodeOfNat j))) :
+    (ht : truncateHash u =
+      Id.run (nodeValue (M := Id) g (level.val + 1) (Concrete.merkleNodeOfNat j))) :
     Run.hit z ∨ (l = Id.run (nodeValue (M := Id) g level.val (Concrete.merkleNodeOfNat (2 * j))) ∧
       r = Id.run (nodeValue (M := Id) g level.val (Concrete.merkleNodeOfNat (2 * j + 1)))) := by
   rcases visible_slot A g hz hbad (fun a => by simp) hu (by rw [ht]; rfl) with h | ⟨pos, hpos, hh⟩
@@ -544,7 +550,8 @@ theorem topSigned_valid {g : Table} {b : TopIndex} {ρ : Randomness} {xt : Encod
 
 /-- The top digest payload determines the bottom root and the randomizer. -/
 theorem topEncodingPayload_inj {r r' : Digest} {ρ ρ' : Randomness}
-    (h : Concrete.topEncodingPayload r ρ = Concrete.topEncodingPayload r' ρ') : r = r' ∧ ρ = ρ' := by
+    (h : Concrete.topEncodingPayload r ρ = Concrete.topEncodingPayload r' ρ') :
+    r = r' ∧ ρ = ρ' := by
   obtain ⟨h1, h2⟩ := List.append_inj h ((length_bytesLE 16 r).trans (length_bytesLE 16 r').symm)
   exact ⟨bytesLE_injective 16 h1, bytesLE_injective 16 h2⟩
 
@@ -770,51 +777,25 @@ theorem nodeAt_mod (P : PublicParameter) (layer : EthLib.Cryptography.Xmss.Layer
       Concrete.nodeAt P layer ⟨k + 1, j⟩ l r := by
   simp only [Concrete.nodeAt, Nat.mod_mod]
 
-/-- The bottom recovery's climb is the bottom layer's climb of `Concrete.verify`. -/
-theorem climb_bottom_eq (P : PublicParameter) (e : Nat) (leaf : Digest)
-    (path : Fin treeHeight → Digest) :
-    climb (m := m) (fun level j l r => Concrete.nodeHash P level (Concrete.merkleNodeOfNat j) l r)
-        e leaf path =
-      EthLib.Cryptography.Merkle.climb (Concrete.nodeAt P .bottom) ⟨0, e⟩ leaf
+/-- A recovery's climb is its layer's climb of `Concrete.verify`, for a node hash that is the
+layer's node at every level. -/
+theorem climb_eq (P : PublicParameter) (layer : EthLib.Cryptography.Xmss.Layer)
+    (hash : MerkleLevel → Nat → Digest → Digest → m Digest)
+    (hh : ∀ level j l r, hash level j l r = Concrete.nodeAt P layer ⟨level.val + 1, j⟩ l r)
+    (e : Nat) (leaf : Digest) (path : Fin treeHeight → Digest) :
+    climb hash e leaf path =
+      EthLib.Cryptography.Merkle.climb (Concrete.nodeAt P layer) ⟨0, e⟩ leaf
         (List.ofFn path) := by
   have hfun : (fun y level =>
       let j := e / 2 ^ level.val
-      if j % 2 = 0 then
-        Concrete.nodeHash (m := m) P level (Concrete.merkleNodeOfNat (j / 2)) y (path level)
-      else Concrete.nodeHash P level (Concrete.merkleNodeOfNat (j / 2)) (path level) y) =
-      climbStep P .bottom e path := by
+      if j % 2 = 0 then hash level (j / 2) y (path level)
+      else hash level (j / 2) (path level) y) = climbStep P layer e path := by
     funext y level
-    simp only [climbStep, Concrete.nodeHash, Concrete.merkleNodeOfNat]
-    have := nodeAt_mod (m := m) P .bottom level.val (e / 2 ^ level.val / 2)
-    simp only [Concrete.layerLeaves] at this
-    split <;> rw [this]
+    simp only [climbStep, hh]
   unfold climb
-  rw [hfun, List.ofFn_eq_map, ← merkle_climb_eq_foldlM P .bottom e path _ 0 leaf
+  rw [hfun, List.ofFn_eq_map, ← merkle_climb_eq_foldlM P layer e path _ 0 leaf
     (by simp [List.range_eq_range'])]
   simp
-
-/-- The top recovery's climb is the top layer's climb of `Concrete.verify`. -/
-theorem climb_top_eq (P : PublicParameter) (b : Nat) (leaf : Digest)
-    (path : Fin treeHeight → Digest) :
-    climb (m := m) (fun level j l r => Concrete.topNodeHash P level (Concrete.topNodeOfNat j) l r)
-        b leaf path =
-      EthLib.Cryptography.Merkle.climb (Concrete.nodeAt P .top) ⟨0, b⟩ leaf (List.ofFn path) := by
-  have hfun : (fun y level =>
-      let j := b / 2 ^ level.val
-      if j % 2 = 0 then
-        Concrete.topNodeHash (m := m) P level (Concrete.topNodeOfNat (j / 2)) y (path level)
-      else Concrete.topNodeHash P level (Concrete.topNodeOfNat (j / 2)) (path level) y) =
-      climbStep P .top b path := by
-    funext y level
-    simp only [climbStep, Concrete.topNodeHash, Concrete.topNodeOfNat]
-    have := nodeAt_mod (m := m) P .top level.val (b / 2 ^ level.val / 2)
-    simp only [Concrete.layerLeaves] at this
-    split <;> rw [this]
-  unfold climb
-  rw [hfun, List.ofFn_eq_map, ← merkle_climb_eq_foldlM P .top b path _ 0 leaf
-    (by simp [List.range_eq_range'])]
-  simp
-
 
 /-- The verifier is the bottom layer's recovery, then the top layer's, then the root check. -/
 theorem verify_eq_recover [LawfulMonad m] (pk : PublicKey) (e : LeafIndex) (msg : Message)
@@ -836,7 +817,9 @@ theorem verify_eq_recover [LawfulMonad m] (pk : PublicKey) (e : LeafIndex) (msg 
     simp only [bind_assoc, pure_bind]
     refine bind_congr fun ends => ?_
     refine bind_congr fun leaf => ?_
-    rw [Concrete.verifyAfterLeaf_eq, climb_bottom_eq]
+    rw [Concrete.verifyAfterLeaf_eq, climb_eq pk.parameter .bottom
+      (fun level j l r => Concrete.nodeHash pk.parameter level (Concrete.merkleNodeOfNat j) l r)
+      (fun level j l r => nodeAt_mod pk.parameter .bottom level.val j l r)]
     refine bind_congr fun root => ?_
     rw [Concrete.verifyTop_eq]
     unfold topRecover
@@ -848,9 +831,12 @@ theorem verify_eq_recover [LawfulMonad m] (pk : PublicKey) (e : LeafIndex) (msg 
       simp only [bind_assoc, pure_bind]
       refine bind_congr fun ends' => ?_
       refine bind_congr fun leaf' => ?_
-      rw [climb_top_eq]
+      rw [climb_eq pk.parameter .top
+        (fun level j l r => Concrete.topNodeHash pk.parameter level (Concrete.topNodeOfNat j) l r)
+        (fun level j l r => nodeAt_mod pk.parameter .top level.val j l r)]
 
 end ClimbEq
+
 /-- From state `s` to `t`, every entry of the visible cache stays. -/
 def VisMono (g : Table) (s t : RunState) : Prop :=
   ∀ x u, visibleCache g s x = some u → visibleCache g t x = some u

@@ -593,7 +593,7 @@ theorem decodeDigest_injective {d d' : Digest} {x : Encoding}
 
 /-- The reveals, the selection, the top reveal and the log agree, as a signing step sets them.
 
-That a revealed top codeword is the table's own is `RevealMono`'s third clause. -/
+That a revealed top codeword is the table's own is `RevealMono.topRevealed_eq`. -/
 def RevealConsistent (g : Table) (s : RunState) : Prop :=
   (∀ e x, s.signedAt e = some x → ∃ m ρ D ρt xt,
       s.sel e = some ((m, ρ), D) ∧ TargetSum.decodeDigest D = some x ∧
@@ -712,7 +712,7 @@ theorem provInv_hash (g : Table) (x : HashInput) (q : RunState × Ghost) (hq : P
     (hy : y ∈ support (simulateQ (tableAnswer g) ((hashStep true true x).run q.1))) :
     ProvInv g (y.2, ghostUpdate g (.inl (.inr x)) q.1 y.1 y.2 q.2) := by
   obtain ⟨s, gh⟩ := q
-  obtain ⟨hm, hrc, h3, h4, h5⟩ := hq
+  obtain ⟨hm, hrc, hnoKeygen, hprov, hsnapInv⟩ := hq
   obtain ⟨hsnap, hsel, hsig, htop, hlog⟩ :=
     hashStep_fields true true x s y (support_simulateQ_subset _ _ hy)
   obtain ⟨hbad, hcache⟩ := hashStep_table g x s y hy
@@ -746,18 +746,18 @@ theorem provInv_hash (g : Table) (x : HashInput) (q : RunState × Ghost) (hq : P
     obtain ⟨m, ρ, D, ρt, xt, h1, h2, h3, h4, h5⟩ := hrc e xv (hsig ▸ he)
     exact ⟨m, ρ, D, ρt, xt, hsel ▸ h1, h2, h3, htop ▸ h4, hlog ▸ h5⟩
   · rcases hold x' u' hx' with h | ⟨hxx, -, -, hk⟩
-    · rcases h3 x' u' h with h | h
+    · rcases hnoKeygen x' u' h with h | h
       · exact Or.inl h
       · exact Or.inr (hbad h)
     · rw [hxx]; exact hk
   · rw [targetAt_congr g (s := s) (s' := y.2) x' (fun a _ => by rw [hsel])] at hv
     rcases hold x' u' hx' with h | ⟨rfl, hx, rfl, -⟩
-    · rcases h4 x' u' h v hv hu with h | h
+    · rcases hprov x' u' h v hv hu with h | h
       · exact Or.inl (ghit h)
       · exact Or.inr (h.mono (fun a _ => by rw [hsnap]) (fun a _ => by rw [hsel]))
     · exact Or.inl (gnew hx hx' v hv hu)
   · rw [hsnap] at he
-    obtain ⟨hc, hp⟩ := h5 e sl he w yv hw
+    obtain ⟨hc, hp⟩ := hsnapInv e sl he w yv hw
     exact ⟨hmono _ _ hc, fun sel hs hne ht => gsel ▸ hp sel (hsel ▸ hs) hne ht⟩
 
 theorem provInv_sign (g : Table) (req : SignRequest) (q : RunState × Ghost) (hq : ProvInv g q)
@@ -767,19 +767,19 @@ theorem provInv_sign (g : Table) (req : SignRequest) (q : RunState × Ghost) (hq
   obtain ⟨s, gh⟩ := q
   have hm' := revealMono_step g (tableAnswer g) (tableAnswer_rest g) true true (.inr req) s
     hq.revealMono y hy
-  obtain ⟨hm, hrc, h3, h4, h5⟩ := hq
+  obtain ⟨hm, hrc, hnoKeygen, hprov, hsnapInv⟩ := hq
   obtain ⟨ghit, gfirst, grep⟩ := ghostUpdate_sign g req s y.2 y.1 gh
   dsimp only at *
   rcases signStep_table g req s y hy with
       ⟨hsnap, rfl⟩ | ⟨hnone, c2, so, sa, tr, hy2, hch, hnew, hsel, hsig⟩
   · -- A repeated leaf: only the log grows.
     have grep := grep hsnap
-    refine ⟨hm', fun e x he => ?_, fun x u hx => h3 x u hx, fun x u hx v hv hu => ?_,
+    refine ⟨hm', fun e x he => ?_, fun x u hx => hnoKeygen x u hx, fun x u hx v hv hu => ?_,
       fun e sl he w yv hw => ?_⟩
     · obtain ⟨m, ρ, D, ρt, xt, h1, h2, h3, h4, h5⟩ := hrc e x he
       exact ⟨m, ρ, D, ρt, xt, h1, h2, h3, h4, List.mem_append_left _ h5⟩
-    · rw [ghit]; exact h4 x u hx v hv hu
-    · rw [grep]; exact h5 e sl he w yv hw
+    · rw [ghit]; exact hprov x u hx v hv hu
+    · rw [grep]; exact hsnapInv e sl he w yv hw
   · obtain ⟨σ, s'⟩ := y
     dsimp only at hy2 hsig gfirst ghit ⊢
     subst hy2
@@ -825,7 +825,7 @@ theorem provInv_sign (g : Table) (req : SignRequest) (q : RunState × Ghost) (hq
           · rw [Function.update_of_ne hb]; exact h4
     · -- Keygen inputs are never in `c_A`.
       by_cases same : c2 x = s.cache x
-      · rw [same] at hx; exact h3 x u hx
+      · rw [same] at hx; exact hnoKeygen x u hx
       · obtain ⟨-, w, rfl⟩ := hch x same
         exact Or.inl (keygenAnswer_encodingInput g req.leafIndex w)
     · -- Provenance.
@@ -849,7 +849,7 @@ theorem provInv_sign (g : Table) (req : SignRequest) (q : RunState × Ghost) (hq
             by_cases e : a' = req.leafIndex
             · subst e; rw [hec] at ha'; cases ha'
             · simp [Function.update_of_ne e])] at hv
-          rcases h4 x u' hs v hv hu with h | h
+          rcases hprov x u' hs v hv hu with h | h
           · exact Or.inl (ghit ▸ h)
           · refine Or.inr (h.mono (fun a' ha' => ?_) (fun a' ha' => ?_))
             · by_cases e : a' = req.leafIndex
@@ -878,7 +878,7 @@ theorem provInv_sign (g : Table) (req : SignRequest) (q : RunState × Ghost) (hq
         rw [gfirst, Function.update_self]
         refine @decide_eq_true _ (Classical.propDecidable _) ⟨sel, hs, w, hne, yv, hmono _ _ hc, ht⟩
       · rw [Function.update_of_ne hea] at he
-        obtain ⟨hc, hp⟩ := h5 e sl he w yv hw
+        obtain ⟨hc, hp⟩ := hsnapInv e sl he w yv hw
         refine ⟨hmono _ _ hc, fun sel hs hne ht => ?_⟩
         rw [gfirst, Function.update_of_ne hea]
         exact hp sel (by simpa [Function.update_of_ne hea] using hs) hne ht

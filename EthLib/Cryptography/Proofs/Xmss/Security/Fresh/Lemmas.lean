@@ -31,9 +31,10 @@ namespace XmssSecurity.Fresh
 
 /-! ## EthLib facts that the proof reuses
 
-They are proved in modules of the existing proof whose builds are stale at the pin. -/
+They are proved in the modules of the existing proof that each docstring names. -/
 
-/-- The verifier makes at most 172 queries of any class (`XmssSecurity/CachedSelectionBound.lean`). -/
+/-- The verifier makes at most 172 queries of any class
+(`XmssSecurity/CachedSelectionBound.lean`). -/
 theorem verify_isQueryBoundP (p : OracleWorld.Domain → Prop) [DecidablePred p]
     (publicKey : PublicKey) (leafIndex : LeafIndex) (message : Message) (signature : Signature) :
     IsQueryBoundP (Concrete.scheme.verify publicKey leafIndex message signature) p 172 := by
@@ -60,7 +61,6 @@ theorem signingOracle_run (sk : SecretKey) (req : SignRequest) :
   refine bind_congr fun σ => ?_
   dsimp only
   simp [WriterT.run_tell]
-
 
 /-- `G0`'s signing step without the repeat check: snapshot, sign under the random oracle, log. -/
 theorem impl0_false_sign_run (sk : SecretKey) (req : SignRequest) (s : G0State) :
@@ -113,7 +113,7 @@ theorem gameRun_eq (sk : SecretKey) {α β : Type} (oa : OracleComp (OracleWorld
 
 /-- A hash program lifted twice into `A'`'s oracle runs under `G0`'s handler as the random oracle
 runs it on the state's cache. -/
-theorem simulateQ_impl0_liftComp' (sk : SecretKey) (rc : Bool) {α : Type}
+theorem simulateQ_impl0_liftComp_liftComp (sk : SecretKey) (rc : Bool) {α : Type}
     (oa : OracleComp HashSpec α) (s : G0State) :
     (simulateQ (impl0 sk rc)
         (liftComp (liftComp oa OracleWorld) (OracleWorld + SigningSpec))).run s =
@@ -131,14 +131,14 @@ theorem simulateQ_impl0_liftComp' (sk : SecretKey) (rc : Bool) {α : Type}
     simp only [impl0, StateT.run_mk, bind_assoc, pure_bind, ih]
     rfl
 
-/-- `simulateQ_impl0_liftComp'` for the lift that `advPrime` uses. -/
+/-- `simulateQ_impl0_liftComp_liftComp` for the lift that `advPrime` uses. -/
 theorem simulateQ_impl0_liftM (sk : SecretKey) (rc : Bool) {α : Type}
     (oa : OracleComp HashSpec α) (s : G0State) :
     (simulateQ (impl0 sk rc)
         (liftComp (liftM oa : OracleComp OracleWorld α) (OracleWorld + SigningSpec))).run s =
       (fun z => (z.1, { s with cache := z.2 })) <$> (simulateQ randomOracle oa).run s.cache := by
   rw [← liftComp_eq_liftM]
-  exact simulateQ_impl0_liftComp' sk rc oa s
+  exact simulateQ_impl0_liftComp_liftComp sk rc oa s
 
 /-- The existing game's run from the empty cache is `G0` without the repeat check. -/
 theorem gameCore_run'_eq_G0 :
@@ -186,7 +186,6 @@ theorem isQueryBoundP_liftComp_world {α : Type} (oa : OracleComp OracleWorld α
         liftComp (k u) (OracleWorld + SigningSpec)) IsAdvHash n
       rw [isQueryBoundP_query_bind_iff]
       exact ⟨h.1, fun u => ih u (h.2 u)⟩
-
 
 /-- L0: the forgery advantage is the win of `G0` without the repeat check. -/
 theorem forgeAdvantage_eq_G0 :
@@ -266,6 +265,9 @@ theorem impl0_sign_log (sk : SecretKey) (rc : Bool) (req : SignRequest) (s : G0S
     obtain ⟨⟨σ, c⟩, -, rfl⟩ := hz
     exact ⟨σ, rfl⟩
 
+/-- L1, one step: from a state with `SnapLogged` and a valid log, the two handlers take a step
+with the same law, or both make the log invalid. So each dominates the other until the log is
+invalid. -/
 theorem impl0_dominated (sk : SecretKey) (rc rc' : Bool) :
     QueryImpl.DominatedUntilBad (impl0 sk rc) (impl0 sk rc') id SnapLogged
       fun s => ¬SigningTranscript.Valid s.log := by
