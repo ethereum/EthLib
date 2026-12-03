@@ -93,10 +93,11 @@ private def gameLens (A Msg Dg : Type) :
 /-- The hybrid oracles answered over the permutation: the hash by `impl`, the rest as asked. -/
 private def hybridImpl
     (impl : QueryImpl (unifSpec + (Msg →ₒ Dg)) (OracleComp (unifSpec + PermSpec A))) :
-    QueryImpl (HybridSpec A Msg Dg) (OracleComp (unifSpec + PermSpec A))
-  | .inl n => impl (.inl n)
-  | .inr (.inl m) => impl (.inr m)
-  | .inr (.inr t) => liftM ((unifSpec + PermSpec A).query (.inr t))
+    QueryImpl (HybridSpec A Msg Dg) (OracleComp (unifSpec + PermSpec A)) where
+  toFun
+    | .inl n => impl (.inl n)
+    | .inr (.inl m) => impl (.inr m)
+    | .inr (.inr t) => liftM ((unifSpec + PermSpec A).query (.inr t))
 
 /-- **A random-oracle bound holds in the random-permutation model, up to indifferentiability.**
 
@@ -140,7 +141,7 @@ theorem advantage_randomPermutationModel_le {H : (A → A) → Msg → Dg} {hash
     simp only [adversaryH, Adversary.mapOracles]
     rw [mapLens_eq_simulateQ]
     congr 1
-    funext t
+    ext1 t
     rcases t with ((n | t) | request) <;>
       simp [QueryImpl.addLift, adversaryLens, permLens, QueryImpl.comapLens] <;> rfl
   -- The adversary among the hybrid oracles makes the requests of the adversary.
@@ -161,11 +162,11 @@ theorem advantage_randomPermutationModel_le {H : (A → A) → Msg → Dg} {hash
     have hgame : game (scheme.mapOracles impl) adversary = simulateQ (hybridImpl impl) gameH := by
       have hH : hybridImpl impl ∘ₛ QueryImpl.comapLens (QueryImpl.id' _) (schemeLens A Msg Dg) =
           impl := by
-        funext t
+        ext1 t
         rcases t with n | m <;> simp [hybridImpl, schemeLens, QueryImpl.comapLens]
       have hP : hybridImpl impl ∘ₛ QueryImpl.comapLens (QueryImpl.id' _) (permLens A Msg Dg) =
           QueryImpl.id' _ := by
-        funext t
+        ext1 t
         rcases t with n | t <;> simp [hybridImpl, permLens, QueryImpl.comapLens, hcoin]
       simp only [gameH, schemeH, adversaryH]
       rw [simulateQ_game, Scheme.mapOracles_mapOracles, Adversary.mapOracles_mapOracles, hH, hP,
@@ -174,16 +175,13 @@ theorem advantage_randomPermutationModel_le {H : (A → A) → Msg → Dg} {hash
     have himpl : ∀ π : Equiv.Perm A, permImpl π ∘ₛ hybridImpl impl =
         QueryImpl.comapLens (realImpl H π) (gameLens A Msg Dg) := by
       intro π
-      funext t
+      ext1 t
       rcases t with n | m | t
       · simp [hybridImpl, gameLens, QueryImpl.comapLens, hcoin, realImpl]
-        rfl
       · simp only [QueryImpl.apply_compose, hybridImpl]
         rw [hhash]
         simp [gameLens, QueryImpl.comapLens, realImpl]
-        rfl
       · simp [hybridImpl, gameLens, QueryImpl.comapLens, realImpl]
-        rfl
     rw [advantage, prEvent_runIn_randomPermutationModel, hgame]
     unfold realProb
     simp only [OracleComp.simulateQ_mapLens, ← himpl, QueryImpl.simulateQ_compose]

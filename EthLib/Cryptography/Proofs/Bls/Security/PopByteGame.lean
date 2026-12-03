@@ -48,7 +48,7 @@ A key that decodes is hashed as its group element.
 Other key bytes get a uniform multiple of `g2`, drawn on the first call and kept in a cache. -/
 noncomputable def encodingImpl :
     QueryImpl (Spec ByteArray ByteArray ByteArray)
-      (StateT (List (ByteArray × Scalar)) (OracleComp GroupSpec))
+      (StateT (List (ByteArray × Scalar)) (OracleComp GroupSpec)) := .mk fun
   | .inl n => liftM (query (spec := GroupSpec) (.inl n) : OracleComp GroupSpec (Fin (n + 1)))
   | .inr (.inl (.inl m)) => liftM (G2Sub.encode <$>
       (query (spec := GroupSpec) (.inr (.inl (.inl m))) : OracleComp GroupSpec G2Sub))

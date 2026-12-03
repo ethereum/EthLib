@@ -64,7 +64,7 @@ def embedKeyHash (g₂ Y : G₂) (pk x : G₁) : StateT (State F G₁ M) ProbCom
 
 /-- The oracles of the reduction, for the honest key `pk` and the guess `j`. -/
 def embedImpl (g₂ X₂ Y : G₂) (pk : G₁) (j : ℕ) :
-    QueryImpl (Spec M G₁ G₂) (StateT (State F G₁ M) ProbComp)
+    QueryImpl (Spec M G₁ G₂) (StateT (State F G₁ M) ProbComp) := .mk fun
   | .inl n => fun st => (·, st) <$> (query (spec := unifSpec) n : ProbComp (Fin (n + 1)))
   | .inr (.inl (.inl m)) => (onMsg (embedHashAt g₂ Y j m) : StateT (State F G₁ M) ProbComp G₂)
   | .inr (.inl (.inr m)) =>

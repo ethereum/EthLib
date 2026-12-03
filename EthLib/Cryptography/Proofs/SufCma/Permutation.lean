@@ -28,8 +28,8 @@ open OracleComp OracleSpec ENNReal LazyPermutation
 Coins pass through, and `π` and `π⁻¹` are sampled one answer at a time from the empty cache. -/
 noncomputable def randomPermutationModel (A : Type) [FinEnum A] : Model (PermSpec A) where
   State := PermCache A
-  setup := pure []
-  handler := lazyPermImpl
+  init := pure []
+  impl := lazyPermImpl
 
 variable {A : Type} [FinEnum A]
 
@@ -59,6 +59,6 @@ theorem prEvent_runIn_randomPermutationModel {α : Type}
     Pr{let x ← runIn (randomPermutationModel A) oa}[P x] =
       Pr{let π ← $ᵗ (Equiv.Perm A); let x ← simulateQ (permImpl π) oa}[P x] :=
   ((runIn_randomPermutationModel_evalDistEq oa).prEvent_eq P).trans (by
-    simp only [QueryImpl.passthrough_add, PFunctor.Handler.liftTarget_self, map_bind])
+    simp only [QueryImpl.passthrough_add, QueryImpl.liftTarget_self, map_bind])
 
 end EthLib.Cryptography.SufCma

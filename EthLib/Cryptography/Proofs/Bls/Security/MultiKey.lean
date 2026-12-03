@@ -64,7 +64,7 @@ def multiSign (g₂ : G₂) (a : Fin n → F) (request : Fin n × M) :
 
 /-- The oracles of the game under the secret keys `a`. -/
 def multiImpl (g₂ : G₂) (a : Fin n → F) :
-    QueryImpl (MultiSpec n M G₂) (StateT (MultiState n F M) ProbComp)
+    QueryImpl (MultiSpec n M G₂) (StateT (MultiState n F M) ProbComp) := .mk fun
   -- Coins pass through, and the state is unchanged by them.
   | .inl k => fun st => (·, st) <$> (query (spec := unifSpec) k : ProbComp (Fin (k + 1)))
   | .inr (.inl m) => (multiHash g₂ m : StateT (MultiState n F M) ProbComp G₂)
@@ -110,7 +110,7 @@ variable {F}
 
 /-- Answer the oracles of the game against `n` keys with those of key `i` alone. -/
 def guessImpl (i : Fin n) (b : Fin n → F) :
-    QueryImpl (MultiSpec n M G₂) (OracleComp (Spec M G₂))
+    QueryImpl (MultiSpec n M G₂) (OracleComp (Spec M G₂)) := .mk fun
   | .inl k => query (spec := Spec M G₂) (.inl k)
   | .inr (.inl m) => query (spec := Spec M G₂) (.inr (.inl m))
   | .inr (.inr (j, m)) =>

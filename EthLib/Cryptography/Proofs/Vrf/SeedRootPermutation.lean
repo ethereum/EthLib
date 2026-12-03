@@ -96,11 +96,11 @@ theorem prEvent_rootOf_seedOutputs_keccak256With_le_add (seed : Seed) (indices :
           isQueryBound_seedOutputs seed indices
   -- With each hash answered by `H`, a node of the tree is the node over `H`.
   have hnodeH : ∀ (H : ByteArray → Id Digest) q,
-      simulateQ (fun m => pure (H m).run : QueryImpl HashSpec ProbComp) (Merkle.node
+      simulateQ (⟨fun m => pure (H m).run⟩ : QueryImpl HashSpec ProbComp) (Merkle.node
         (nodeWith oracleHash) (leafOf oracleHash fun i => oracleHash (secretInput seed i)) q) =
       pure (Merkle.node (nodeWith H) (leafOf H fun i => H (secretInput seed i)) q).run :=
     fun H q => by
-      rw [Merkle.simulateQ_node_of_pure (fun m => pure (H m).run : QueryImpl HashSpec ProbComp)
+      rw [Merkle.simulateQ_node_of_pure (⟨fun m => pure (H m).run⟩ : QueryImpl HashSpec ProbComp)
         (nodeWith oracleHash) (leafOf oracleHash fun i => oracleHash (secretInput seed i))
         (fun _ left right => (H (nodeInput left right)).run)
         (fun j => (H (leafInput (H (secretInput seed (UInt32.ofNat j))).run)).run)
@@ -109,13 +109,13 @@ theorem prEvent_rootOf_seedOutputs_keccak256With_le_add (seed : Seed) (indices :
       rfl
   -- So the root is the root over `H`, and the outputs after it are the outputs over `H`.
   have hRH : ∀ H : ByteArray → Id Digest,
-      simulateQ (fun m => pure (H m).run : QueryImpl HashSpec ProbComp)
+      simulateQ (⟨fun m => pure (H m).run⟩ : QueryImpl HashSpec ProbComp)
         (rootOf oracleHash fun i => oracleHash (secretInput seed i)) =
       pure (rootOf (m := Id) H fun i => H (secretInput seed i)).run := fun H => by
     rw [rootOf, rootOf, Merkle.root, Merkle.root]
     exact hnodeH H ⟨VRF_TREE_HEIGHT, 0⟩
   have hRYH : ∀ H : ByteArray → Id Digest,
-      simulateQ (fun m => pure (H m).run : QueryImpl HashSpec ProbComp) (do
+      simulateQ (⟨fun m => pure (H m).run⟩ : QueryImpl HashSpec ProbComp) (do
         let r ← rootOf oracleHash fun i => oracleHash (secretInput seed i)
         let ys ← indices.mapM fun i => do
           let s ← oracleHash (secretInput seed i)

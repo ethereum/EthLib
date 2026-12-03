@@ -51,8 +51,8 @@ variable (scheme : Scheme hs Request Message PublicKey SecretKey Signature)
 That key alone moves on, and the request is logged with its answer. -/
 def multiSigningOracle : QueryImpl (SigningSpec (Fin N × Request) Signature)
     (StateT (Fin N → SecretKey) (WriterT (QueryLog (SigningSpec (Fin N × Request) Signature))
-      (OracleComp (unifSpec + hs)))) :=
-  fun request => StateT.mk fun sks => WriterT.mk
+      (OracleComp (unifSpec + hs)))) where
+  toFun request := StateT.mk fun sks => WriterT.mk
     ((fun result => ((result.1, Function.update sks request.1 result.2), [⟨request, result.1⟩])) <$>
       scheme.sign (sks request.1) request.2)
 
@@ -103,17 +103,18 @@ def otherKeys (j : Fin N) : OracleComp (unifSpec + hs) (Fin N → Option (Public
 Its state holds the secret keys it made, and nothing for the key of the single-key game. -/
 def reductionImpl : QueryImpl ((unifSpec + hs) + SigningSpec (Fin N × Request) Signature)
     (StateT (Fin N → Option SecretKey)
-      (OracleComp ((unifSpec + hs) + SigningSpec Request Signature)))
-  -- A coin or a hash query passes through.
-  | .inl t => liftM (((unifSpec + hs) + SigningSpec Request Signature).query (.inl t))
-  | .inr request => StateT.mk fun sks =>
-    match sks request.1 with
-    -- A request to the empty slot goes to the single-key signer.
-    | none => (·, sks) <$>
-        liftM (((unifSpec + hs) + SigningSpec Request Signature).query (.inr request.2))
-    -- A request to another key is signed by the reduction, which keeps the new key.
-    | some sk => (fun result => (result.1, Function.update sks request.1 (some result.2))) <$>
-        (scheme.sign sk request.2).liftComp ((unifSpec + hs) + SigningSpec Request Signature)
+      (OracleComp ((unifSpec + hs) + SigningSpec Request Signature))) where
+  toFun
+    -- A coin or a hash query passes through.
+    | .inl t => liftM (((unifSpec + hs) + SigningSpec Request Signature).query (.inl t))
+    | .inr request => StateT.mk fun sks =>
+      match sks request.1 with
+      -- A request to the empty slot goes to the single-key signer.
+      | none => (·, sks) <$>
+          liftM (((unifSpec + hs) + SigningSpec Request Signature).query (.inr request.2))
+      -- A request to another key is signed by the reduction, which keeps the new key.
+      | some sk => (fun result => (result.1, Function.update sks request.1 (some result.2))) <$>
+          (scheme.sign sk request.2).liftComp ((unifSpec + hs) + SigningSpec Request Signature)
 
 /-- The single-key adversary that plays the adversary of `N` keys with its key at index `j`.
 
@@ -260,16 +261,20 @@ theorem run_simulateQ_reductionImpl (j : Fin N) {α : Type} :
         rw [show blankSlot i m i = none by simp [blankSlot]]
         simp [signingOracle, multiSigningOracle, Functor.map_map]
         refine bind_congr fun r => ?_
-        have h := congrArg (fun z => (fun p => (p.1, ⟨request, r.1⟩ :: p.2)) <$> z)
+        have h := congrArg (fun z => (fun p : α × QueryLog (SigningSpec Request Signature) =>
+          (p.1, ⟨request, r.1⟩ :: p.2)) <$> z)
           (ih r.1 (Function.update m i r.2))
-        simpa [blankSlot_update_self, Functor.map_map] using h
+        simpa [blankSlot_update_self, Functor.map_map, reductionImpl, signingOracle,
+          multiSigningOracle] using h
       · -- A request to another key is signed by the reduction with that key.
         rw [show blankSlot j m i = some (m i) by simp [blankSlot, hij]]
-        simp [multiSigningOracle, run_simulateQ_adversaryOracles_liftM, Functor.map_map]
+        simp [multiSigningOracle]
+        erw [run_simulateQ_adversaryOracles_liftM scheme (scheme.sign (m i) request) (m j)]
+        simp
         refine bind_congr fun r => ?_
         have h := ih r.1 (Function.update m i r.2)
         simpa [blankSlot_update_of_ne hij, Function.update_of_ne (Ne.symm hij), hij,
-          Functor.map_map] using h
+          Functor.map_map, reductionImpl, multiSigningOracle] using h
 
 /-! ## The game of the reduction -/
 
@@ -474,7 +479,7 @@ theorem isChargeBound_multiPhase (c : (unifSpec + hs).Domain → ℕ) {S q n : �
       (q + n * S) := by
   have h := hq.add_mul ((isQueryBoundP_iff_isChargeBound _ _ _).1 hn) S
   rw [zero_mul, add_zero] at h
-  refine isChargeBound_run_run_simulateQ _ (fun t sks => ?_) h sks
+  refine isChargeBound_run_run_simulateQ (fun t sks => ?_) h sks
   rcases t with t | request
   · simp only [QueryImpl.add_apply_inl, QueryImpl.ofLift_apply, StateT.run_monadLift,
       adversaryCharge, SignatureAlg.IsSignQuery, ↓reduceIte, zero_mul, add_zero]

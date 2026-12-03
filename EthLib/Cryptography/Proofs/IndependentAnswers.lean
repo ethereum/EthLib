@@ -135,24 +135,25 @@ abbrev IndepState.addInverse (s : IndepState A) (a b : A) : IndepState A :=
 A new answer that is already cached raises the flag.
 
 Once raised, the flag stays. -/
-def indepPermOracle : QueryImpl (PermSpec A) (StateT (IndepState A) ProbComp)
-  | .inl a => fun s =>
-    match s.1.lookup a with
-    -- A query answered before gets its answer again, in either direction.
-    | some b => pure (b, s)
-    -- A new query gets a uniform value of `A`, and the pair joins the cache.
-    --
-    -- The flag rises when a new forward answer is a cached image.
-    --
-    -- The lazy permutation would draw a value that is no cached image instead.
-    | none => (fun b => (b, IndepState.addForward s a b)) <$> (uniformOutside [] a : ProbComp A)
-  | .inr b => fun s =>
-    match (s.1.map Prod.swap).lookup b with
-    | some a => pure (a, s)
-    -- The flag rises when a new inverse answer is a cached preimage.
-    --
-    -- The lazy permutation would draw a value that is no cached preimage instead.
-    | none => (fun a => (a, IndepState.addInverse s a b)) <$> (uniformOutside [] b : ProbComp A)
+def indepPermOracle : QueryImpl (PermSpec A) (StateT (IndepState A) ProbComp) where
+  toFun
+    | .inl a => fun s =>
+      match s.1.lookup a with
+      -- A query answered before gets its answer again, in either direction.
+      | some b => pure (b, s)
+      -- A new query gets a uniform value of `A`, and the pair joins the cache.
+      --
+      -- The flag rises when a new forward answer is a cached image.
+      --
+      -- The lazy permutation would draw a value that is no cached image instead.
+      | none => (fun b => (b, IndepState.addForward s a b)) <$> (uniformOutside [] a : ProbComp A)
+    | .inr b => fun s =>
+      match (s.1.map Prod.swap).lookup b with
+      | some a => pure (a, s)
+      -- The flag rises when a new inverse answer is a cached preimage.
+      --
+      -- The lazy permutation would draw a value that is no cached preimage instead.
+      | none => (fun a => (a, IndepState.addInverse s a b)) <$> (uniformOutside [] b : ProbComp A)
 
 /-- The oracles with independent answers: coins, passed through, then the oracle above. -/
 abbrev indepPermImpl : QueryImpl (unifSpec + PermSpec A) (StateT (IndepState A) ProbComp) :=

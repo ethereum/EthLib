@@ -45,7 +45,7 @@ def mixTable (randomness output : Digest) : Digest :=
 /-- Answer the mix from a table, read at the randomness, then at the output.
 
 Sampling passes through. -/
-def tableImpl (table : Digest → Digest → Digest) : QueryImpl HolderSpec ProbComp
+def tableImpl (table : Digest → Digest → Digest) : QueryImpl HolderSpec ProbComp := .mk fun
   | .inl n => unifSpec.query n
   | .inr x => pure (table x.2 x.1)
 

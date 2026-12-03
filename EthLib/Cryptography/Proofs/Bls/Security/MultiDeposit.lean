@@ -71,7 +71,7 @@ def multiDepSign (g₂ : G₂) (a : Fin n → F) (pks : Fin n → G₁) (j : Fin
 
 /-- The oracles of the deposit-signature game under secret keys `a` and public keys `pks`. -/
 def multiImpl (g₂ : G₂) (a : Fin n → F) (pks : Fin n → G₁) :
-    QueryImpl (MultiSpec n M G₁ D G₂) (StateT (MultiState n F G₁ D M) ProbComp)
+    QueryImpl (MultiSpec n M G₁ D G₂) (StateT (MultiState n F G₁ D M) ProbComp) := .mk fun
   | .inl k => fun st => (·, st) <$> (query (spec := unifSpec) k : ProbComp (Fin (k + 1)))
   | .inr (.inl (.inl m)) =>
       (multiOnMsg (multiHash g₂ m) : StateT (MultiState n F G₁ D M) ProbComp G₂)
@@ -132,7 +132,7 @@ variable {F}
 
 /-- Answer the `n`-key deposit oracles using the one-key oracles for key `i` and known keys `b`. -/
 def guessImpl (g₁ : G₁) (i : Fin n) (b : Fin n → F) :
-    QueryImpl (MultiSpec n M G₁ D G₂) (OracleComp (Spec M G₁ D G₂))
+    QueryImpl (MultiSpec n M G₁ D G₂) (OracleComp (Spec M G₁ D G₂)) := .mk fun
   | .inl k => query (spec := Spec M G₁ D G₂) (.inl k)
   | .inr (.inl p) => query (spec := Spec M G₁ D G₂) (.inr (.inl p))
   | .inr (.inr (j, .inl m)) =>

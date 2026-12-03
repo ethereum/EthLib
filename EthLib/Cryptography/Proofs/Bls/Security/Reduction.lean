@@ -158,7 +158,8 @@ def embedSign (g₂ X₂ Y : G₂) (j : ℕ) (m : M) : StateT (State F M) ProbCo
     embedHash g₂ Y j m st
 
 /-- The oracles of the reduction. -/
-def embedImpl (g₂ X₂ Y : G₂) (j : ℕ) : QueryImpl (Spec M G₂) (StateT (State F M) ProbComp)
+def embedImpl (g₂ X₂ Y : G₂) (j : ℕ) :
+    QueryImpl (Spec M G₂) (StateT (State F M) ProbComp) := .mk fun
   | .inl n => fun st => (·, st) <$> (query (spec := unifSpec) n : ProbComp (Fin (n + 1)))
   | .inr (.inl m) => (embedHash g₂ Y j m : StateT (State F M) ProbComp G₂)
   | .inr (.inr m) => (embedSign g₂ X₂ Y j m : StateT (State F M) ProbComp G₂)

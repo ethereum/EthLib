@@ -504,7 +504,7 @@ abbrev ByteAdversary := Adversary ByteArray ByteArray ByteArray
 
 /-- Encode the answers of the group oracles without changing their queries or state. -/
 noncomputable def encodingImpl :
-    QueryImpl (Spec ByteArray ByteArray) (OracleComp (Spec ByteArray G2Sub))
+    QueryImpl (Spec ByteArray ByteArray) (OracleComp (Spec ByteArray G2Sub)) := .mk fun
   | .inl n => query (spec := Spec ByteArray G2Sub) (.inl n)
   | .inr (.inl m) => G2Sub.encode <$> query (spec := Spec ByteArray G2Sub) (.inr (.inl m))
   | .inr (.inr m) => G2Sub.encode <$> query (spec := Spec ByteArray G2Sub) (.inr (.inr m))

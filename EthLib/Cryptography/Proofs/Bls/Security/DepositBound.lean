@@ -63,7 +63,7 @@ private def dummyDepHash (g₂ : G₂) (p : G₁ × D) :
 
 /-- Deposit-game oracles carrying the dummy key table. -/
 private def dummyImpl (g₂ : G₂) (a : F) (pk : G₁) :
-    QueryImpl (Spec M G₁ D G₂) (StateT (DummyState F G₁ D M) ProbComp)
+    QueryImpl (Spec M G₁ D G₂) (StateT (DummyState F G₁ D M) ProbComp) := .mk fun
   | .inl n => fun st => (·, st) <$> (query (spec := unifSpec) n : ProbComp (Fin (n + 1)))
   | .inr (.inl (.inl m)) => fun st =>
       (fun z => (z.1, { st with dep := { st.dep with msg := z.2 } })) <$> hash g₂ m st.dep.msg

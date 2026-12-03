@@ -40,7 +40,7 @@ def openedIndex : AdversarySpec.Domain → Option UInt32
 
 /-- The honest holder: sampling and hash queries pass through, and every opening is answered. -/
 def honestImpl (secrets : UInt32 → Digest) :
-    QueryImpl AdversarySpec (OracleComp (unifSpec + HashSpec))
+    QueryImpl AdversarySpec (OracleComp (unifSpec + HashSpec)) := .mk fun
   | .inl t => (unifSpec + HashSpec).query t
   | .inr i => some <$> openingWith queryHash secrets i
 

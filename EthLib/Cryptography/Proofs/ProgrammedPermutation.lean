@@ -148,41 +148,43 @@ A query in its cache gets the cached answer, in either direction.
 A new query goes to the oracle of `Π`, and the overlay records the relayed pair with the flag clear.
 
 So the lazy permutation sees only the relayed pairs. -/
-def overlayPermOracle : QueryImpl (PermSpec A) (StateT (ProgrammedCache A) (PermComp A))
-  | .inl a => fun c =>
-    match (TaggedCache.untag c).lookup a with
-    | some b => pure (b, c)
-    | none => (fun b => (b, ((a, b), false) :: c)) <$>
-      query (spec := unifSpec + PermSpec A) (.inr (.inl a))
-  | .inr b => fun c =>
-    match ((TaggedCache.untag c).map Prod.swap).lookup b with
-    | some a => pure (a, c)
-    | none => (fun a => (a, ((a, b), false) :: c)) <$>
-      query (spec := unifSpec + PermSpec A) (.inr (.inr b))
+def overlayPermOracle : QueryImpl (PermSpec A) (StateT (ProgrammedCache A) (PermComp A)) where
+  toFun
+    | .inl a => fun c =>
+      match (TaggedCache.untag c).lookup a with
+      | some b => pure (b, c)
+      | none => (fun b => (b, ((a, b), false) :: c)) <$>
+        query (spec := unifSpec + PermSpec A) (.inr (.inl a))
+    | .inr b => fun c =>
+      match ((TaggedCache.untag c).map Prod.swap).lookup b with
+      | some a => pure (a, c)
+      | none => (fun a => (a, ((a, b), false) :: c)) <$>
+        query (spec := unifSpec + PermSpec A) (.inr (.inr b))
 
 /-- The overlay of `Π` run against the lazy permutation.
 
 The state is the overlay's cache and the cache of the lazy permutation. -/
 def overlayLazyOracle :
-    QueryImpl (PermSpec A) (StateT (ProgrammedCache A × PermCache A) ProbComp) :=
-  fun q s => (fun z => (z.1.1, (z.1.2, z.2))) <$>
+    QueryImpl (PermSpec A) (StateT (ProgrammedCache A × PermCache A) ProbComp) where
+  toFun q s := (fun z => (z.1.1, (z.1.2, z.2))) <$>
     (simulateQ lazyPermImpl ((overlayPermOracle q).run s.1)).run s.2
 
 /-- The oracle of `Π` that programs each query with a uniform answer.
 
 It leaves the cache of the lazy permutation unchanged. -/
 def programPermOracle :
-    QueryImpl (PermSpec A) (StateT (ProgrammedCache A × PermCache A) ProbComp)
-  -- A forward query gets a uniform value of `A`.
-  --
-  -- It records the pair as programmed, even when the query or the answer is cached.
-  | .inl a => fun s => (fun b => (b, (((a, b), true) :: s.1, s.2))) <$>
-    (uniformOutside [] a : ProbComp A)
-  -- An inverse query is programmed the same way, so that the oracle is total.
-  --
-  -- The signing program never asks one, so a bound on conflicts need not count it.
-  | .inr b => fun s => (fun a => (a, (((a, b), true) :: s.1, s.2))) <$>
-    (uniformOutside [] b : ProbComp A)
+    QueryImpl (PermSpec A) (StateT (ProgrammedCache A × PermCache A) ProbComp) where
+  toFun
+    -- A forward query gets a uniform value of `A`.
+    --
+    -- It records the pair as programmed, even when the query or the answer is cached.
+    | .inl a => fun s => (fun b => (b, (((a, b), true) :: s.1, s.2))) <$>
+      (uniformOutside [] a : ProbComp A)
+    -- An inverse query is programmed the same way, so that the oracle is total.
+    --
+    -- The signing program never asks one, so a bound on conflicts need not count it.
+    | .inr b => fun s => (fun a => (a, (((a, b), true) :: s.1, s.2))) <$>
+      (uniformOutside [] b : ProbComp A)
 
 /-- The oracles of the caller that programs `Π`: coins, passed through, then the oracle above. -/
 abbrev programPermImpl :

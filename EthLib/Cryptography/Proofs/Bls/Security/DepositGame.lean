@@ -99,7 +99,7 @@ def depSign (g₂ : G₂) (a : F) (pk : G₁) (d : D) : StateT (State F G₁ D M
 
 /-- The oracles of the deposit-signature game under secret key `a` and public key `pk`. -/
 def impl (g₂ : G₂) (a : F) (pk : G₁) :
-    QueryImpl (Spec M G₁ D G₂) (StateT (State F G₁ D M) ProbComp)
+    QueryImpl (Spec M G₁ D G₂) (StateT (State F G₁ D M) ProbComp) := .mk fun
   | .inl n => fun st => (·, st) <$> (query (spec := unifSpec) n : ProbComp (Fin (n + 1)))
   | .inr (.inl (.inl m)) => (onMsg (hash g₂ m) : StateT (State F G₁ D M) ProbComp G₂)
   | .inr (.inl (.inr p)) => (depHash g₂ p : StateT (State F G₁ D M) ProbComp G₂)

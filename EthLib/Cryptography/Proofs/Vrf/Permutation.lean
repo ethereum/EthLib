@@ -32,7 +32,7 @@ theorem prEvent_keccak256With_le_add {α : Type} {oa : OracleComp HashSpec α} {
     (hN : IsQueryBound oa N (fun m n => keccak256Cost m ≤ n) fun m n => n - keccak256Cost m)
     (f : (ByteArray → Id Digest) → α)
     (hf : ∀ H : ByteArray → Id Digest,
-      simulateQ (fun m => pure (H m).run : QueryImpl HashSpec ProbComp) oa = pure (f H))
+      simulateQ (⟨fun m => pure (H m).run⟩ : QueryImpl HashSpec ProbComp) oa = pure (f H))
     (p : α → Prop) :
     Pr{let π ← $ᵗ (Equiv.Perm State)}[p (f (keccak256With fun S => pure (π S)))] ≤
         Pr{let a ← (simulateQ HashSpec.randomOracle oa).run' ∅}[p a] +
@@ -48,7 +48,7 @@ theorem prEvent_keccak256With_le_add {α : Type} {oa : OracleComp HashSpec α} {
   obtain ⟨hle, hge⟩ := hind.prEvent_le_add hN p
   -- Over a fixed permutation, the computation returns its value under Keccak-256 with it.
   have hπ : ∀ π : Equiv.Perm State,
-      simulateQ (fun m => pure (Id.run (keccak256With (fun S => pure (π S)) m)) :
+      simulateQ (⟨fun m => pure (Id.run (keccak256With (fun S => pure (π S)) m))⟩ :
         QueryImpl HashSpec ProbComp) oa = pure (f (keccak256With fun S => pure (π S))) :=
     fun π => hf (keccak256With fun S => pure (π S))
   simp only [hπ, map_pure, bind_pure_comp] at hle hge

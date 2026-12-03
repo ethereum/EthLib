@@ -26,7 +26,8 @@ abbrev MultiByteAdversary (n : ℕ) := MultiAdversary n ByteArray ByteArray Byte
 
 /-- Encode the answers of the group oracles without changing their queries or state. -/
 noncomputable def multiEncodingImpl (n : ℕ) :
-    QueryImpl (MultiSpec n ByteArray ByteArray) (OracleComp (MultiSpec n ByteArray G2Sub))
+    QueryImpl (MultiSpec n ByteArray ByteArray) (OracleComp (MultiSpec n ByteArray G2Sub)) where
+  toFun
   | .inl k => query (spec := MultiSpec n ByteArray G2Sub) (.inl k)
   | .inr (.inl m) => G2Sub.encode <$> query (spec := MultiSpec n ByteArray G2Sub) (.inr (.inl m))
   | .inr (.inr r) => G2Sub.encode <$> query (spec := MultiSpec n ByteArray G2Sub) (.inr (.inr r))

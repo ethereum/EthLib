@@ -47,7 +47,7 @@ def simDepHash (p : G₁ × D) :
 A deposit hash `(x, d)` returns `u • H'(x)`, and a deposit signature on `d` returns `u • proof`. -/
 def simImpl (pk : G₁) (proof : G₂) :
     QueryImpl (Spec M G₁ D G₂)
-      (StateT (List ((G₁ × D) × F × G₂)) (OracleComp (Pop.Spec M G₁ G₂)))
+      (StateT (List ((G₁ × D) × F × G₂)) (OracleComp (Pop.Spec M G₁ G₂))) := .mk fun
   | .inl n => liftM (query (spec := Pop.Spec M G₁ G₂) (.inl n) :
       OracleComp (Pop.Spec M G₁ G₂) (Fin (n + 1)))
   | .inr (.inl (.inl m)) => liftM (query (spec := Pop.Spec M G₁ G₂) (.inr (.inl (.inl m))) :
@@ -209,7 +209,7 @@ abbrev SimState (F G₁ G₂ D M : Type) := List ((G₁ × D) × F × G₂) × P
 /-- Simulate one deposit oracle query directly in the proof-of-possession state. -/
 def popSimImpl (g₂ : G₂) (a : F) (pk : G₁) (proof : G₂) :
     QueryImpl (Spec M G₁ D G₂) (StateT (SimState F G₁ G₂ D M) ProbComp) :=
-  fun q st =>
+  .mk fun q st =>
     (fun z => (z.1.1, (z.1.2, z.2))) <$>
       (simulateQ (Pop.impl g₂ a) ((simImpl (F := F) pk proof q).run st.1)).run st.2
 

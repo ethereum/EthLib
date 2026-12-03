@@ -181,7 +181,7 @@ variable [DecidableEq G₁] [AddCommGroup G₁] [Module F G₁]
 
 /-- The oracles of the aggregate game, with the message hash scalar at `j` fixed to `z`. -/
 def implAt (g₂ : G₂) (a : F) (j : ℕ) (z : F) :
-    QueryImpl (Spec M G₁ G₂) (StateT (State F G₁ M) ProbComp)
+    QueryImpl (Spec M G₁ G₂) (StateT (State F G₁ M) ProbComp) := .mk fun
   | .inl n => fun st => (·, st) <$> (query (spec := unifSpec) n : ProbComp (Fin (n + 1)))
   | .inr (.inl (.inl m)) => (onMsg (hashAt g₂ j z m) : StateT (State F G₁ M) ProbComp G₂)
   | .inr (.inl (.inr m)) => (onMsg (signAt g₂ a j z m) : StateT (State F G₁ M) ProbComp G₂)

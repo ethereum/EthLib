@@ -49,7 +49,7 @@ A decodable deposit key uses the group oracle, and other pairs get fresh cached 
 -/
 noncomputable def multiEncodingImpl (n : ℕ) (D : Type) [DecidableEq D] :
     QueryImpl (MultiByteSpec n D)
-      (StateT (List ((ByteArray × D) × Scalar)) (OracleComp (MultiGroupSpec n D)))
+      (StateT (List ((ByteArray × D) × Scalar)) (OracleComp (MultiGroupSpec n D))) := .mk fun
   | .inl k => liftM (query (spec := MultiGroupSpec n D) (.inl k) :
       OracleComp (MultiGroupSpec n D) (Fin (k + 1)))
   | .inr (.inl (.inl m)) => liftM (G2Sub.encode <$>

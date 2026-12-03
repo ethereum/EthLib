@@ -34,7 +34,10 @@ theorem simulateQ_run_logKeys {ι ι' ι'' : Type} {spec : OracleSpec ι} {spec'
   induction oa using OracleComp.inductionOn generalizing S with
   | pure x => simp
   | query_bind t k ih =>
-    simp [logKeys, QueryImpl.apply_compose, ih]
+    simp [logKeys]
+    congr 1
+    funext u
+    exact ih u _
 
 end EthLib.Cryptography
 
@@ -83,7 +86,7 @@ variable {ι : Type} {spec : OracleSpec ι}
 
 /-- The holder over a source of secrets: it passes other queries on and answers every opening. -/
 def holderOf (pass : QueryImpl (unifSpec + HashSpec) (OracleComp spec))
-    (sec : UInt32 → OracleComp spec Digest) : QueryImpl AdversarySpec (OracleComp spec)
+    (sec : UInt32 → OracleComp spec Digest) : QueryImpl AdversarySpec (OracleComp spec) := .mk fun
   | .inl t => pass t
   | .inr i => some <$> openingOf (fun x => pass (.inr x)) sec i
 
@@ -109,11 +112,11 @@ theorem simulateQ_gameOf {ι' : Type} {spec' : OracleSpec ι'}
     fun x f => simulateQ_bind _ _ _
   have hleaf : ∀ j, simulateQ so (leafOf (fun x => pass (.inr x)) sec j) =
       leafOf (fun x => (so ∘ₛ pass) (.inr x)) (fun i => simulateQ so (sec i)) j := fun j => by
-    simp [leafOf, QueryImpl.apply_compose]
+    simp [leafOf]
   have hnode : ∀ (q : Merkle.Position) (a b : Digest),
       simulateQ so (nodeWith (fun x => pass (.inr x)) q a b) =
         nodeWith (fun x => (so ∘ₛ pass) (.inr x)) q a b :=
-    fun _ _ _ => by simp [nodeWith, QueryImpl.apply_compose]
+    fun _ _ _ => by simp [nodeWith]
   have hroot : simulateQ so (rootOf (fun x => pass (.inr x)) sec) =
       rootOf (fun x => (so ∘ₛ pass) (.inr x)) (fun i => simulateQ so (sec i)) := by
     rw [rootOf, Merkle.root, Merkle.node_map _ _ hbind]
@@ -126,7 +129,8 @@ theorem simulateQ_gameOf {ι' : Type} {spec' : OracleSpec ι'}
     simp only [hnode, hleaf]
   have hholder : so ∘ₛ holderOf pass sec =
       holderOf (so ∘ₛ pass) (fun i => simulateQ so (sec i)) := by
-    funext t
+    apply QueryImpl.ext
+    intro t
     rcases t with t | i
     · rfl
     · simp only [QueryImpl.apply_compose, holderOf, simulateQ_map, hopen]
@@ -151,7 +155,8 @@ theorem gameOf_pure (secrets : UInt32 → Digest) (adversary : AdaptiveAdversary
     funext j
     simp [leafOf, leafWith]
   have hholder : holderOf (QueryImpl.id' _) (fun i => pure (secrets i)) = honestImpl secrets := by
-    funext t
+    apply QueryImpl.ext
+    intro t
     rcases t with t | i
     · rfl
     · simp only [holderOf, hH, openingOf, hleaf, honestImpl, openingWith, pure_bind]
@@ -208,12 +213,12 @@ abbrev secretS (i : UInt32) : OracleComp SeedSpec Digest :=
 /-- A leaf is one derivation and one hash query. -/
 theorem isQueryBoundP_leafOf (j : Nat) : IsQueryBoundP (leafOf hashS secretS j) IsHashS 1 :=
   (isQueryBoundP_bind (n := 0) (m := 1) (by simp [IsHashS]) fun _ _ => by
-    simp [IsHashS, OracleSpec.withDerivationsLift]).mono (by omega)
+    simp [IsHashS]).mono (by omega)
 
 /-- A node hash is one hash query. -/
 theorem isQueryBoundP_nodeWith (q : Merkle.Position) (a b : Digest) :
     IsQueryBoundP (nodeWith hashS q a b) IsHashS 1 := by
-  simp [nodeWith, IsHashS, OracleSpec.withDerivationsLift]
+  simp [nodeWith, IsHashS]
 
 /-- Answering an adversary of `qh` hash queries and `qo` requests costs `qh + qo 2^33` queries. -/
 theorem isQueryBoundP_run_logKeys_holderOf {α : Type} (oa : OracleComp AdversarySpec α)
@@ -264,7 +269,7 @@ theorem isQueryBoundP_seedGameD (adversary : AdaptiveAdversary) {qh qo : ℕ}
     isQueryBoundP_bind (isQueryBoundP_run_logKeys_holderOf (adversary r) ∅ (hh r) (ho r))
       fun z _ => isQueryBoundP_bind (n := 0) (by simp [IsHashS])
         fun s _ => isQueryBoundP_bind (n := 1)
-          (by simp [IsHashS, OracleSpec.withDerivationsLift])
+          (by simp [IsHashS])
           fun _ _ => isQueryBoundP_pure _ _ 0).mono ?_
   simp only [VRF_TREE_HEIGHT]
   omega

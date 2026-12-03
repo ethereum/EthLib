@@ -102,7 +102,8 @@ Let the answer to each query `t`, from every state, cost at most `c t` under `d`
 
 A computation within `B` under `c` then runs within `B` under `d`, from every state. -/
 theorem isChargeBound_run_run_simulateQ_of_spent {ω : Type} [AddMonoid ω] [Preorder ω]
-    [AddLeftMono ω] [AddRightMono ω] (impl : QueryImpl spec (StateT σ (WriterT L (OracleComp spec'))))
+    [AddLeftMono ω] [AddRightMono ω]
+    (impl : QueryImpl spec (StateT σ (WriterT L (OracleComp spec'))))
     {c : spec.Domain → ω} {d : spec'.Domain → ω}
     (hstep : ∀ t s, IsChargeBound ((impl t).run s).run d (c t))
     {α : Type} {oa : OracleComp spec α} {B spent : ω} (h : IsChargeBound oa c B spent) (s : σ) :
