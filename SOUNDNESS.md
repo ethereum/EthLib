@@ -4702,7 +4702,7 @@ The bounds also hold for an idle queue, whose earliest open epoch is before the 
 The exact equalities require the first permitted epoch to be no later than the earliest open epoch at the start.
 In a block, other writes to the registry and to the pending queues come between these updates, and these theorems do not cover that interleaving.
 
-`departure_charges_le_window` (`Consensus/Proofs/DirectSafety/DepartureQueue/Window.lean`) covers it for the exits of a run, before Gloas.
+`departure_charges_le_window` (`Consensus/Proofs/Transition/DepartureQueue/Window.lean`) covers it for the exits of a run, before Gloas.
 It takes a run from genesis to a state `x`, and a run on from `x` to a state before Gloas.
 The charge of a validator is its effective balance, counted when a step of the second run first assigns its exit epoch.
 The charges whose exit epoch is at most `high + 1` fit the unspent capacity of the exit and consolidation queues at `x`, plus one cap for each epoch from the epoch of `x` to `high + 1`.
