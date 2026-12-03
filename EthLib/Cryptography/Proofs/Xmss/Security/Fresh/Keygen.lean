@@ -791,12 +791,38 @@ theorem relabel_freshKeyQueries (κ : Coins) :
     FreshKeyQueries some Set.univ (simulateQ (relabel κ) (keygenProgram κ).withQueryLog) :=
   freshKeyQueries_simulateQ_relabel κ (freshKeyQueries_withQueryLog (keygen_fresh κ))
 
+/-- **Caching is invisible on fresh keys.** A program that queries each available input at most
+once, run under the lazy random oracle from a cache empty on them, draws a fresh uniform answer per
+query (VCVio's `run'_simulateQ_parallelStateT_withCaching_eq`, without a side oracle). -/
+theorem run'_randomOracle_of_fresh {D R : Type} [DecidableEq D] [SampleableType R] {α : Type}
+    (oa : OracleComp (D →ₒ R) α) {A : Set D} (h : FreshKeyQueries some A oa)
+    (c : (D →ₒ R).QueryCache) (hc : ∀ x ∈ A, c x = none) :
+    (simulateQ randomOracle oa).run' c = simulateQ uniformSampleImpl oa := by
+  induction oa using OracleComp.inductionOn generalizing A c with
+  | pure x => simp
+  | query_bind x k ih =>
+    obtain ⟨hx, hn⟩ := FreshKeyQueries.of_query_bind_some (key := some) rfl h
+    simp only [simulateQ_query_bind, OracleQuery.input_query, OracleQuery.cont_query,
+      monadLift_self, StateT.run'_eq, StateT.run_bind, map_bind]
+    rw [QueryImpl.withCaching_run_none _ (hc x hx), bind_map_left]
+    refine bind_congr fun u => ?_
+    rw [← StateT.run'_eq]
+    refine ih u (hn u) _ fun y hy => ?_
+    rw [QueryCache.cacheQuery_of_ne _ _ fun e => hy.2 (Set.mem_singleton_iff.mpr e)]
+    exact hc y hy.1
+
 /-- L3 (c): on fresh keys the relabelling keeps the law of keygen's output and log. -/
 theorem keygen_run_eq_relabel (κ : Coins) :
     ∀ y, Pr{let u ← (simulateQ randomOracle (keygenProgram κ).withQueryLog).run' ∅}[u = y] =
       Pr{let u ← (simulateQ randomOracle
         (simulateQ (relabel κ) (keygenProgram κ).withQueryLog)).run' ∅}[u = y] := by
-  sorry
+  intro y
+  rw [run'_randomOracle_of_fresh _ (keygen_freshKeyQueries κ) ∅ fun _ _ => rfl,
+    run'_randomOracle_of_fresh _ (relabel_freshKeyQueries κ) ∅ fun _ _ => rfl,
+    QueryImpl.simulateQ_simulateQ_eq_of_apply (impl := uniformSampleImpl) fun x => ?_]
+  change simulateQ uniformSampleImpl (liftM ((Pos →ₒ HashOutput).query (posOf κ x))) = _
+  rw [simulateQ_spec_query]
+  rfl
 
 /-- L3 (d): the relabelled run from the empty cache reads one eager table of answers. -/
 theorem relabel_run_eq_eager (κ : Coins) :
@@ -804,7 +830,18 @@ theorem relabel_run_eq_eager (κ : Coins) :
         (simulateQ (relabel κ) (keygenProgram κ).withQueryLog)).run' ∅}[u = y] =
       Pr{let u ← $ᵗ (Pos → HashOutput) >>= fun T =>
         pure (evalWithAnswerFn (eagerAnswer κ T) (keygenProgram κ).withQueryLog)}[u = y] := by
-  sorry
+  intro y
+  have h : (simulateQ randomOracle
+      (simulateQ (relabel κ) (keygenProgram κ).withQueryLog)).run' ∅ =ᵈ
+      ($ᵗ (Pos → HashOutput) >>= fun T =>
+        pure (evalWithAnswerFn (eagerAnswer κ T) (keygenProgram κ).withQueryLog)) := by
+    letI : MeasurableSpace
+        ((Digest × (TopIndex → Option (Randomness × Encoding))) × QueryLog HashSpec) := ⊤
+    refine evalDistEq_iff_evalDist_eq.2 ?_
+    refine (evalDist_simulateQ_randomOracle_run'_empty_eq_uniformTable _).trans ?_
+    simp only [evalWithAnswerFn_simulateQ]
+    rfl
+  exact h.prEvent_eq (· = y)
 
 /-- L3 (e): the replayed keygen log of a table is its keygen cache. -/
 theorem hashCacheOfLog_eq_keygenCache (g : Table) :
