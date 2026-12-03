@@ -6227,6 +6227,10 @@ Accountable safety is not yet applied to them; plausible liveness is, on the bea
 
 These pieces of that link exist.
 `FfgVotes.lean` relates the slashing conditions of the beacon chain to those of the model.
+The slashing check of the beacon chain takes its two votes in order, while the conditions of Casper FFG take a pair.
+`isSlashableAttestationData_and_swap_iff` (`Consensus/Proofs/Transition/Block.lean`) shows that the check accepts two votes in both orders exactly when they are a double vote.
+It accepts a surround vote only with the outer vote first, by `isSlashableAttestationData_of_surround` and `isSlashableAttestationData_swap_of_surround`; its surround does not ask the paper's `s_2 < t_2`.
+So `processAttesterSlashing_eq_error_of_surrounded` rejects an attester slashing whose second attestation surrounds its first, and the same pair in the other order passes the check.
 `not_slashableIn_union_of_fresh` (`Consensus/Proofs/Transition/FfgFreshVotes.lean`) states the last step of plausible liveness on attestation data.
 Take a validator whose old votes hold no pair that a slashing punishes.
 It casts new votes, at most one for each target epoch, and a later target never has an earlier source.

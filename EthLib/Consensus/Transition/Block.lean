@@ -114,6 +114,8 @@ def isSlashableAttestationData (data1 data2 : AttestationData) : Bool :=
   --
   -- A surround vote: `s_1 < s_2` and `t_2 < t_1`.
   --
+  -- So the first vote surrounds the second, and this clause fails with the two swapped.
+  --
   -- The paper's surround also has `s_2 < t_2`, which this rule does not ask.
   (data1 != data2 && data1.target.epoch == data2.target.epoch) ||
     (data1.source.epoch < data2.source.epoch && data2.target.epoch < data1.target.epoch)
