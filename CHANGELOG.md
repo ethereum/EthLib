@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `isSlashableAttestationData_swap_of_surround` (`Consensus/Proofs/Transition/Block.lean`) states that the slashing check rejects a surround vote given with its inner vote first.
+  `isSlashableAttestationData_and_swap_iff` states that the check accepts two votes in both orders exactly when they are a double vote.
+  `processAttesterSlashing_eq_error_of_surrounded` states that an attester slashing whose second attestation surrounds its first is rejected; the same pair in the other order passes the check.
+
 - In Lean, `BlockOperationLaws` (`Consensus/Proofs/Transition/BlockStep.lean`) carries a relation through a block from one law for each stage and operation.
   Its law for a credential change reads the old and the new record at one index.
   `BlockInputLaws`, `BlockPreRequestLaws` and `processBlock_parts_of` in the same file carry relations through the parts of a block.

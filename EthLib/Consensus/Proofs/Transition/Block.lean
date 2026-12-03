@@ -18,6 +18,8 @@ The module also proves these checks:
 - A valid proposer slashing slashes its proposer.
 - A valid attester slashing slashes a validator that signed both attestations.
 - Casper FFG never forbids a vote together with itself.
+- The slashing check accepts a double vote in both orders, and a surround vote only outer first.
+- So an attester slashing whose second vote surrounds its first is rejected.
 - A valid indexed attestation has strictly increasing indices.
 -/
 
@@ -289,6 +291,38 @@ theorem isSlashableAttestationData_of_surround {data1 data2 : AttestationData}
     (target : data2.target.epoch < data1.target.epoch) :
     isSlashableAttestationData data1 data2 = true := by
   simp [isSlashableAttestationData, source, target]
+
+/-- The slashing check rejects a surround vote given with its inner vote first.
+
+It accepts the pair only with the outer vote first. -/
+theorem isSlashableAttestationData_swap_of_surround {data1 data2 : AttestationData}
+    (source : data1.source.epoch < data2.source.epoch)
+    (target : data2.target.epoch < data1.target.epoch) :
+    isSlashableAttestationData data2 data1 = false := by
+  -- The targets differ, so the pair is no double vote.
+  have targets : data2.target.epoch ≠ data1.target.epoch := UInt64.ne_of_lt target
+  -- The outer source is the earlier one, so the swapped pair is no surround vote.
+  have sources : ¬data2.source.epoch < data1.source.epoch :=
+    UInt64.not_lt.mpr (UInt64.le_of_lt source)
+  simp [isSlashableAttestationData, targets, sources]
+
+/-- The slashing check accepts two votes in both orders exactly when they are a double vote. -/
+theorem isSlashableAttestationData_and_swap_iff {data1 data2 : AttestationData} :
+    (isSlashableAttestationData data1 data2 = true ∧
+        isSlashableAttestationData data2 data1 = true) ↔
+      data1 ≠ data2 ∧ data1.target.epoch = data2.target.epoch := by
+  constructor
+  · rintro ⟨forward, backward⟩
+    -- A surround in the first order makes the second order false.
+    simp only [isSlashableAttestationData, Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne, ne_eq,
+      beq_iff_eq, decide_eq_true_eq] at forward
+    rcases forward with double | ⟨source, target⟩
+    · exact double
+    · rw [isSlashableAttestationData_swap_of_surround source target] at backward
+      cases backward
+  · rintro ⟨distinct, sameTarget⟩
+    exact ⟨isSlashableAttestationData_of_double distinct sameTarget,
+      isSlashableAttestationData_of_double (Ne.symm distinct) sameTarget.symm⟩
 
 /-- A valid indexed attestation has nonempty, strictly increasing indices.
 
@@ -641,6 +675,21 @@ theorem processAttesterSlashing_checks {config : Config} {checks : SignatureChec
   obtain ⟨_, slashable, valid1, first, _, valid1True, valid2, second, _, valid2True, _⟩ := computed
   subst valid1True valid2True
   exact ⟨slashable, first, second⟩
+
+/-- An attester slashing whose second vote surrounds its first is rejected.
+
+The step rejects it before it checks a signature; the pair in the other order passes that check. -/
+theorem processAttesterSlashing_eq_error_of_surrounded {config : Config}
+    {checks : SignatureChecks} {state : BeaconState preset fork}
+    {slashing : AttesterSlashing preset fork}
+    (source : slashing.attestation2.data.source.epoch < slashing.attestation1.data.source.epoch)
+    (target : slashing.attestation1.data.target.epoch < slashing.attestation2.data.target.epoch) :
+    processAttesterSlashing config checks state slashing =
+      .error (.notSlashableData slashing.attestation1.data.source.epoch
+        slashing.attestation1.data.target.epoch slashing.attestation2.data.source.epoch
+        slashing.attestation2.data.target.epoch) := by
+  simp only [processAttesterSlashing, isSlashableAttestationData_swap_of_surround source target]
+  rfl
 
 /-- A valid attester slashing slashes a validator that signed both attestations. -/
 theorem processAttesterSlashing_slashed {config : Config} {checks : SignatureChecks}
