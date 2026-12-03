@@ -3,6 +3,7 @@ module
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Potentials
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Layers
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Signer
+public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Code
 
 /-!
 # Fresh leanXMSS proof, slice 0: the statements L0 to L16
@@ -11,7 +12,8 @@ The lemmas of the blueprint's main line, stated against the games of this direct
 those proved in their own modules: L5 (`G2_eq_G3`) in `Fresh/Deferral.lean`, reveal consistency,
 L6a and L6 in `Fresh/Classify.lean`, and L7 and L8 in `Fresh/Layers.lean`.
 
-The lemmas stated here are open.
+Proved here: the codeword count `codeword_card`, the rate facts `codewordRate_ne_zero` and
+`codewordRate_lt_one`, and `Slice.card_S_le_V`. The other lemmas stated here are open.
 -/
 
 @[expose] public section
@@ -223,23 +225,72 @@ theorem Slice.H_le (sl : Slice) :
     sl.H ≤ sl.n + sl.V * (1 - codewordRate) / codewordRate := by
   sorry
 
+/-- A digest is its two-bit digits and its top bits. -/
+theorem card_digest_eq_card_encodingView :
+    Fintype.card Digest = Fintype.card TargetSum.EncodingView := by
+  simp [TargetSum.EncodingView]
+  norm_num [TargetSum.zeroBits, digestBits, chainLength, winternitzBits, numChains]
+
+theorem digestView_surjective : Function.Surjective TargetSum.digestView :=
+  ((Fintype.bijective_iff_injective_and_card _).2
+    ⟨TargetSum.digestView_injective, card_digest_eq_card_encodingView⟩).2
+
+theorem isCodewordDigest_iff (d : Digest) : IsCodewordDigest d = true ↔
+    ∃ x, TargetSum.digestView d = (x, 0) ∧ TargetSum.Valid x := by
+  simp only [IsCodewordDigest, Option.isSome_iff_exists, TargetSum.decodeDigest_eq_some_iff]
+
+/-- The codeword digests and the words of the code, through the digits. -/
+noncomputable def codewordEquiv :
+    {d : Digest // IsCodewordDigest d = true} ≃ {x : Encoding // TargetSum.sum x = targetSum} :=
+  Equiv.ofBijective
+    (fun p => ⟨TargetSum.digestEncoding p.1, by
+      obtain ⟨x, hv, hx⟩ := (isCodewordDigest_iff p.1).1 p.2
+      rw [show TargetSum.digestEncoding p.1 = x from congrArg Prod.fst hv]
+      exact hx⟩)
+    ⟨fun p q he => by
+      obtain ⟨x, hv, -⟩ := (isCodewordDigest_iff p.1).1 p.2
+      obtain ⟨x', hv', -⟩ := (isCodewordDigest_iff q.1).1 q.2
+      have he' : TargetSum.digestEncoding p.1 = TargetSum.digestEncoding q.1 :=
+        congrArg Subtype.val he
+      apply Subtype.ext
+      apply TargetSum.digestView_injective
+      rw [hv, hv']
+      have he1 : TargetSum.digestEncoding p.1 = x := congrArg Prod.fst hv
+      have he2 : TargetSum.digestEncoding q.1 = x' := congrArg Prod.fst hv'
+      rw [← he1, ← he2, he'],
+    fun w => by
+      obtain ⟨d, hd⟩ := digestView_surjective (w.1, 0)
+      exact ⟨⟨d, (isCodewordDigest_iff d).2 ⟨w.1, hd, w.2⟩⟩,
+        Subtype.ext (congrArg Prod.fst hd)⟩⟩
+
 /-- The number of codewords: `|C| = 323504418562481994618807509487594`. -/
 theorem codeword_card :
     (Finset.univ.filter fun d : Digest => IsCodewordDigest d = true).card =
       323504418562481994618807509487594 := by
-  sorry
+  rw [← Fintype.card_subtype, ← TargetSum.codeCount_target, TargetSum.codeCount,
+    ← Fintype.card_subtype]
+  exact Fintype.card_congr codewordEquiv
 
 /-- `0 < p`. -/
 theorem codewordRate_ne_zero : codewordRate ≠ 0 := by
-  sorry
+  rw [codewordRate, codeword_card, digestCount]
+  exact (ENNReal.div_pos_iff.mpr ⟨by norm_num, ENNReal.natCast_ne_top _⟩).ne'
 
 /-- `p < 1`. -/
 theorem codewordRate_lt_one : codewordRate < 1 := by
-  sorry
+  rw [codewordRate, codeword_card, digestCount]
+  refine ENNReal.div_lt_of_lt_mul ?_
+  rw [one_mul]
+  exact_mod_cast (by norm_num : (323504418562481994618807509487594 : Nat) < 2 ^ 128)
 
 /-- A slice has no more codeword digests than codeword cells. -/
 theorem Slice.card_S_le_V (sl : Slice) : sl.S.card ≤ sl.V := by
-  sorry
+  unfold Slice.S Slice.V
+  refine Finset.card_biUnion_le.trans ?_
+  calc ∑ u ∈ sl.codewordCells, (sl.digest u).toFinset.card
+      ≤ ∑ _u ∈ sl.codewordCells, 1 :=
+        Finset.sum_le_sum fun u _ => by cases sl.digest u <;> simp
+    _ = sl.codewordCells.card := by simp
 
 /-- L15: `theta' < 1` below the trivial range. -/
 theorem theta_lt_one (q' : Nat) (hq : q' < 2 ^ 127) : theta q' < 1 := by
