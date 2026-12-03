@@ -189,20 +189,6 @@ theorem evalDist_table_eq_join :
 
 /-! ## Invariants that L5 and L8 consume (REVIEW-slice0-2, m1 to m3) -/
 
-/-- The cell reader that refuses the hidden cells of a state and answers the others from `g`. -/
-def exposedAnswer (g : Table) (s : RunState) : QueryImpl TabSpec Option
-  | .inl h => if s.hidden h then none else some (g (.inl h))
-  | .inr r => some (g (.inr r))
-
-/-- m3: deciding `KI` at an input that is not a probe reads only exposed hidden cells.
-
-With the hidden cells of `s` refused, the decision still succeeds, with the table's answer. -/
-theorem keygenAnswer_reads_exposed (g : Table) (s : RunState) (x : HashInput)
-    (notProbe : (chainSlot (readParameter (M := Id) g) x).filter (fun hv => s.hidden hv.1) = none) :
-    simulateQ (exposedAnswer g s) (keygenAnswer tabQuery x) =
-      some (Id.run (keygenAnswer (M := Id) g x)) := by
-  sorry
-
 /-- m2: a codeword determines its digest. -/
 theorem decodeDigest_injective {d d' : Digest} {x : Encoding}
     (h : TargetSum.decodeDigest d = some x) (h' : TargetSum.decodeDigest d' = some x) : d = d' := by
@@ -451,7 +437,9 @@ theorem expect_VH_le (q' : Nat) (hcap : ∀ pk, IsQueryBoundP (advPrime A pk) Is
 
 /-- L16, pathwise: each hash query of `A'` pays at most 2 units.
 
-The proof uses the weighted cap `IsQueryBoundP.cost_le_mul_of_mem_support_run_simulateQ`. -/
+The proof needs an invariant-carrying variant of the weighted cap
+`IsQueryBoundP.cost_le_mul_of_mem_support_run_simulateQ`: from an unreachable state with a
+selection but no snapshot a query can cost 3. The invariant is `RevealMono`. -/
 theorem probes_add_targetQueries_add_cells_le (q' : Nat)
     (hcap : ∀ pk, IsQueryBoundP (advPrime A pk) IsAdvHash q') :
     ∀ z ∈ support (G2 A),

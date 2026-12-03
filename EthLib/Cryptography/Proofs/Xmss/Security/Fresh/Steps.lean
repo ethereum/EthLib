@@ -225,6 +225,36 @@ theorem signStep_support (g : Table) (ans : QueryImpl QSpec ProbComp)
         · subst hea; exact ⟨hnone, by simp⟩
         · exact (he (by simp [Function.update_of_ne hea])).elim
 
+/-- The cell reader that refuses the hidden cells of a state and answers the others from `g`. -/
+def exposedAnswer (g : Table) (s : RunState) : QueryImpl TabSpec Option
+  | .inl h => if s.hidden h then none else some (g (.inl h))
+  | .inr r => some (g (.inr r))
+
+/-- m3: deciding `KI` at an input that is not a probe reads only exposed hidden cells.
+
+With the hidden cells of `s` refused, the decision still succeeds, with the table's answer. -/
+theorem keygenAnswer_reads_exposed (g : Table) (s : RunState) (x : HashInput)
+    (notProbe : (chainSlot (readParameter (M := Id) g) x).filter (fun hv => s.hidden hv.1) = none) :
+    simulateQ (exposedAnswer g s) (keygenAnswer tabQuery x) =
+      some (Id.run (keygenAnswer (M := Id) g x)) := by
+  sorry
+
+/-- Remaining cells answered from `gR`; hidden cells stay plain queries. -/
+noncomputable def restRead (gR : RestTable) : QueryImpl TabSpec (OracleComp (HidDom →ₒ Digest))
+  | .inl h => liftM ((HidDom →ₒ Digest).query h)
+  | .inr r => pure (gR r)
+
+/-- m3 in the form `G3` consumes: with the remaining cells fixed, deciding `KI` at an input that
+is not a probe queries only exposed hidden cells, whatever the hidden values.
+
+`G3` answers hidden reads lazily, so this all-paths form replaces a bridge from the table form
+above. -/
+theorem keygenAnswer_hidReads_exposed (gR : RestTable) (s : RunState) (x : HashInput)
+    (notProbe : (chainSlot (gR .parameter) x).filter (fun hv => s.hidden hv.1) = none) :
+    AllQueriesSatisfy (simulateQ (restRead gR) (keygenAnswer tabQuery x))
+      (fun h => s.hidden h = false) := by
+  sorry
+
 /-! ## Reveal monotonicity -/
 
 /-- Reveals only move forward.
