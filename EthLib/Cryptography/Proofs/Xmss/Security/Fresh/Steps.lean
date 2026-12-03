@@ -160,7 +160,8 @@ theorem simulateQ_topSigned_of_rest {n : Type → Type} [Monad n] [LawfulMonad n
 It keeps the flag and the records, only adds snapshots, changes a leaf's reveal or selection only
 at the leaf's first request (L1's repeated-leaf abort), reveals the table's own top codeword (the
 top search is deterministic), and writes `c_A` only at empty cells of slot `bd(a)`. -/
-theorem signStep_support (g : Table) (ans : QueryImpl QSpec ProbComp)
+theorem signStep_support {ι' : Type} {spec' : OracleSpec.{0, 0} ι'} (g : Table)
+    (ans : QueryImpl QSpec (OracleComp spec'))
     (hans : ∀ r, ans (.inr (.inr r)) = pure (g (.inr r))) (req : SignRequest) (s : RunState) :
     ∀ y ∈ support (simulateQ ans ((signStep req).run s)),
       y.2.bad = s.bad ∧ y.2.recorded = s.recorded ∧ y.2.probes = s.probes ∧
@@ -292,7 +293,8 @@ theorem RevealMono.hidden_of_step {g : Table} {s s' : RunState} (hs : RevealMono
 
 /-- Every step, under any answers that agree with `g` on the remaining cells, keeps reveal
 monotonicity. -/
-theorem revealMono_step (g : Table) (ans : QueryImpl QSpec ProbComp)
+theorem revealMono_step {ι' : Type} {spec' : OracleSpec.{0, 0} ι'} (g : Table)
+    (ans : QueryImpl QSpec (OracleComp spec'))
     (hans : ∀ r, ans (.inr (.inr r)) = pure (g (.inr r))) (test mask : Bool) :
     ∀ t s, RevealMono g s → ∀ y ∈ support (simulateQ ans ((implO test mask t).run s)),
       RevealMono g y.2 := by
