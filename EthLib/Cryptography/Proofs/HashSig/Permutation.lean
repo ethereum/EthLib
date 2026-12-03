@@ -58,9 +58,10 @@ theorem keccakOutput_indifferentiable :
 /-- Each hash query as Keccak-256 over the forward query of the permutation.
 
 Coins pass through. -/
-def keccakImpl : QueryImpl (unifSpec + HashSpec) (OracleComp (unifSpec + PermSpec State))
-  | .inl n => liftM ((unifSpec + PermSpec State).query (.inl n))
-  | .inr input => digestEquiv.symm <$> keccak256With forward (listEquivByteArray input)
+def keccakImpl : QueryImpl (unifSpec + HashSpec) (OracleComp (unifSpec + PermSpec State)) where
+  toFun
+    | .inl n => liftM ((unifSpec + PermSpec State).query (.inl n))
+    | .inr input => digestEquiv.symm <$> keccak256With forward (listEquivByteArray input)
 
 /-- Over a fixed permutation, a hash query run as Keccak-256 returns Keccak-256 at once. -/
 theorem simulateQ_permImpl_keccakImpl (π : Equiv.Perm State) (input : HashInput) :
@@ -83,7 +84,8 @@ theorem simulateQ_liftTarget_keccak256LanesWith (π : Equiv.Perm State) (input :
 theorem simulateQ_keccakImpl_liftM_prob {α : Type} (oa : ProbComp α) :
     simulateQ keccakImpl (liftM oa : OracleComp OracleWorld α) =
       (liftM oa : OracleComp (unifSpec + PermSpec State) α) := by
-  rw [QueryImpl.simulateQ_liftM_eq_of_query _ (fun t => liftM (unifSpec.query t)) fun _ => rfl]
+  rw [QueryImpl.simulateQ_liftM_eq_of_query _ (.mk fun t => liftM (unifSpec.query t))
+    fun _ => rfl]
   rfl
 
 /-- `H` with its query run as Keccak-256 is Keccak-256 of the lanes over the permutation. -/

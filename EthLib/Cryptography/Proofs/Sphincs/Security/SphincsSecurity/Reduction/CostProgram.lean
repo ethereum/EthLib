@@ -280,7 +280,7 @@ theorem fixedCostSource_interactionDet (f : QueryImpl HashSpec Id) (parameter : 
         (QueryImpl.ofLift OracleWorld
           (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) +
           signingOracle ⟨seed, prf, parameter, data.root⟩) := by
-  funext request
+  ext1 request
   cases request with
   | inl request =>
       change ((fixedCostSource f table).writerTMapBase
@@ -296,20 +296,15 @@ theorem fixedCostSource_interactionDet (f : QueryImpl HashSpec Id) (parameter : 
   | inr message =>
       change ((fixedCostSource f table).writerTMapBase
         (QueryImpl.withLogging (spec := SigningSpec) (m := OracleComp CostSpec)
-          (fun message => signCostDet parameter data rnd message))) message =
+          ⟨fun message => signCostDet parameter data rnd message⟩)) message =
         ((fixedWorldCost f).writerTMapBase (signingOracle ⟨seed, prf, parameter, data.root⟩))
           message
       rw [signingOracle, map_logging_query, map_logging_query]
-      have hsign : (fun message => simulateQ (fixedCostSource f table)
-          (signCostDet parameter data rnd message)) =
-          (fun message => simulateQ (fixedWorldCost f)
-            (liftM (Seeded.sign ⟨seed, prf, parameter, data.root⟩ message :
-              OracleComp HashSpec (Option Signature)) :
-                OracleComp OracleWorld (Option Signature))) := by
-        funext message
-        exact signCostDet_correct f parameter seed data table hdata htable prf rnd hrnd message
-      exact congrArg (fun impl : QueryImpl SigningSpec (AddWriterT Nat ProbComp) =>
-        impl.withLogging message) hsign
+      apply congrArg (fun impl : QueryImpl SigningSpec (AddWriterT Nat ProbComp) =>
+        impl.withLogging message)
+      apply QueryImpl.ext
+      intro message
+      exact signCostDet_correct f parameter seed data table hdata htable prf rnd hrnd message
 
 theorem fixedCostSource_restDet (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
     (seed : MasterSeed) (data : PublicData) (table : HiddenGraph.Table)

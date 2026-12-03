@@ -65,13 +65,14 @@ end Keeps
 
 Draws and reveals stay, and an honest read becomes an honest read of its input. -/
 def toHonest [HonestReads H D] :
-    QueryImpl (SourceCostSpec D R ι H) (OracleComp (SourceCostSpec D R ι (HonestInput D)))
-  | .inl (.inl draw) => liftM ((SourceCostSpec D R ι (HonestInput D)).query (.inl (.inl draw)))
-  | .inl (.inr (.inl bytes)) => honestRead (D := D) (R := R) (ι := ι) ⟨bytes⟩
-  | .inl (.inr (.inr coordinate)) => reveal (D := D) (R := R) (H := HonestInput D) coordinate
-  | .inr (.inl _) => pure ()
-  | .inr (.inr honest) =>
-      honestRead (D := D) (R := R) (ι := ι) ⟨HonestReads.toInput honest⟩
+    QueryImpl (SourceCostSpec D R ι H) (OracleComp (SourceCostSpec D R ι (HonestInput D))) where
+  toFun
+    | .inl (.inl draw) => liftM ((SourceCostSpec D R ι (HonestInput D)).query (.inl (.inl draw)))
+    | .inl (.inr (.inl bytes)) => honestRead (D := D) (R := R) (ι := ι) ⟨bytes⟩
+    | .inl (.inr (.inr coordinate)) => reveal (D := D) (R := R) (H := HonestInput D) coordinate
+    | .inr (.inl _) => pure ()
+    | .inr (.inr honest) =>
+        honestRead (D := D) (R := R) (ι := ι) ⟨HonestReads.toInput honest⟩
 
 variable [HonestReads H D]
 
@@ -82,7 +83,7 @@ theorem keepsPrivate_toHonest : KeepsPrivate (toHonest (D := D) (R := R) (ι := 
 theorem simulateQ_toHonest_liftM {α : Type} (computation : OracleComp (D →ₒ R) α) :
     simulateQ (toHonest (ι := ι) (H := H))
         (liftM computation : OracleComp (SourceCostSpec D R ι H) α) =
-      simulateQ (fun bytes => honestRead (D := D) (R := R) (ι := ι) ⟨bytes⟩) computation :=
+      simulateQ ⟨fun bytes => honestRead (D := D) (R := R) (ι := ι) ⟨bytes⟩⟩ computation :=
   QueryImpl.simulateQ_liftM_eq_of_query _ _ (fun bytes => by
     change simulateQ toHonest
       (liftM ((SourceCostSpec D R ι H).query (.inl (.inr (.inl bytes))))) = _

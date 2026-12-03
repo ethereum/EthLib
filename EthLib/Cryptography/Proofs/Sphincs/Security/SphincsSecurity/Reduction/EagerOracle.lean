@@ -43,9 +43,10 @@ noncomputable def extend (cache : QueryCache HashSpec) (table : Table) : HashInp
   fun input => (cache input).getD (if h : IsShort input then table ⟨input, h⟩ else 0)
 
 /-- Private draws are forwarded; hash queries read a fixed answer function. -/
-noncomputable def fixedRom (answers : HashInput → HashOutput) : QueryImpl OracleWorld ProbComp
-  | .inl draw => liftM (unifSpec.query draw)
-  | .inr input => pure (answers input)
+noncomputable def fixedRom (answers : HashInput → HashOutput) : QueryImpl OracleWorld ProbComp where
+  toFun
+    | .inl draw => liftM (unifSpec.query draw)
+    | .inr input => pure (answers input)
 
 omit [Params] in
 theorem extend_cacheQuery (cache : QueryCache HashSpec) (table : Table) {input : HashInput}

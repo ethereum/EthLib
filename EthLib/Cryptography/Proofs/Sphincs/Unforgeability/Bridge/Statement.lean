@@ -59,7 +59,7 @@ def signer (sk : SecretKey) (message : Message) : OracleComp OracleWorld (Option
 /-- `Sign(sk, m)` on each request, recorded with its answer. -/
 def signingOracle (sk : SecretKey) :
     QueryImpl SigningSpec (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) :=
-  QueryImpl.withLogging (signer sk)
+  QueryImpl.withLogging ⟨signer sk⟩
 
 /-- A uniform `SK.seed`: the bytes of a uniform 256-bit vector, which are uniform bytes. -/
 noncomputable def sampleSeed : ProbComp Seed :=

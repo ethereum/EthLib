@@ -371,7 +371,7 @@ theorem map_logging_query {I J : Type} {spec : OracleSpec I} {target : OracleSpe
     {m : Type → Type} [Monad m] [LawfulMonad m]
     (outer : QueryImpl target m) (inner : QueryImpl spec (OracleComp target)) (input : I) :
     (outer.writerTMapBase inner.withLogging) input =
-      (QueryImpl.withLogging (spec := spec) (fun t => simulateQ outer (inner t))) input := by
+      (QueryImpl.withLogging (spec := spec) ⟨fun t => simulateQ outer (inner t)⟩) input := by
   apply WriterT.ext
   simp only [QueryImpl.writerTMapBase, QueryImpl.run_withLogging_apply]
   change simulateQ outer (inner input >>= fun output =>

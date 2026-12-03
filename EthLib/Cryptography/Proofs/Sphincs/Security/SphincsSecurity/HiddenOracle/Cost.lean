@@ -100,11 +100,12 @@ def honestRead {D R ι H : Type} (honest : H) : OracleComp (SourceCostSpec D R �
 
 /-- Ticks vanish, and an honest read becomes the raw query that it stands for. -/
 def eraseQuery {D R ι H : Type} [HonestReads H D] :
-    QueryImpl (SourceCostSpec D R ι H) (OracleComp (HiddenRows.SourceSpec D R ι))
-  | .inl input => liftM ((HiddenRows.SourceSpec D R ι).query input)
-  | .inr (.inl _) => pure ()
-  | .inr (.inr honest) =>
-      liftM ((HiddenRows.SourceSpec D R ι).query (.inr (.inl (HonestReads.toInput honest))))
+    QueryImpl (SourceCostSpec D R ι H) (OracleComp (HiddenRows.SourceSpec D R ι)) where
+  toFun
+    | .inl input => liftM ((HiddenRows.SourceSpec D R ι).query input)
+    | .inr (.inl _) => pure ()
+    | .inr (.inr honest) =>
+        liftM ((HiddenRows.SourceSpec D R ι).query (.inr (.inl (HonestReads.toInput honest))))
 
 def erase {D R ι H α : Type} [HonestReads H D]
     (computation : OracleComp (SourceCostSpec D R ι H) α) :

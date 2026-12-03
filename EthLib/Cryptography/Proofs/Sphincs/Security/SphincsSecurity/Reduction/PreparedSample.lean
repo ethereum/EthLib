@@ -52,7 +52,7 @@ omit [Params] in
 /-- The fixed-answer oracle is the fixed-hash source world. -/
 theorem evalDist_fixedRom_eq_fixedHashWorld (f : HashInput → HashOutput) {α : Type}
     (oa : OracleComp OracleWorld α) :
-    simulateQ (fixedRom f) oa = simulateQ (Prefix.fixedHashWorld f) oa := by
+    simulateQ (fixedRom f) oa = simulateQ (Prefix.fixedHashWorld (QueryImpl.ofFn f)) oa := by
   congr 1
 
 /-- Canonical labels completed from independent answers and the boundary surrogates. -/
@@ -114,8 +114,8 @@ theorem preparedCache_label (material : Material) (seed : MasterSeed)
 
 /-- The answer function of one sample. -/
 noncomputable def sampleFn (material : Material) (seed : MasterSeed)
-    (answers : CanonicalGraphLabels) (table : Eager.Table) : QueryImpl HashSpec Id :=
-  fun input => extend (preparedCache material seed answers) table input
+    (answers : CanonicalGraphLabels) (table : Eager.Table) : QueryImpl HashSpec Id where
+  toFun input := extend (preparedCache material seed answers) table input
 
 theorem sample_agreement (material : Material) (seed : MasterSeed)
     (answers : CanonicalGraphLabels) (table : Eager.Table) :

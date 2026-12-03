@@ -82,9 +82,11 @@ namespace SphincsSecurity.Security.Prefix
 variable [Params]
 
 /-- Fresh private uniform sampling together with a supplied fixed hash function. -/
-noncomputable def fixedHashWorld (outside : QueryImpl HashSpec Id) : QueryImpl OracleWorld ProbComp
-  | .inl sample => liftM (unifSpec.query sample)
-  | .inr bytes => pure (outside bytes)
+noncomputable def fixedHashWorld (outside : QueryImpl HashSpec Id) :
+    QueryImpl OracleWorld ProbComp where
+  toFun
+    | .inl sample => liftM (unifSpec.query sample)
+    | .inr bytes => pure (outside bytes)
 
 end SphincsSecurity.Security.Prefix
 
@@ -185,9 +187,9 @@ theorem fixedHashWorld_lift_hash (f : QueryImpl HashSpec Id) {α : Type}
     simulateQ (fixedHashWorld f) (liftM computation : OracleComp OracleWorld α) =
       pure (evalWithAnswerFn f computation) := by
   have hlift : simulateQ (fixedHashWorld f) (liftM computation : OracleComp OracleWorld α) =
-      simulateQ (fun bytes => pure (f bytes) : QueryImpl HashSpec ProbComp) computation :=
+      simulateQ (⟨fun bytes => pure (f bytes)⟩ : QueryImpl HashSpec ProbComp) computation :=
     QueryImpl.simulateQ_liftComp_right_eq_of_apply (fixedHashWorld f)
-      (fun bytes => pure (f bytes)) (fun _ => rfl) computation
+      (.mk fun bytes => pure (f bytes)) (fun _ => rfl) computation
   rw [hlift]
   clear hlift
   induction computation using OracleComp.inductionOn with

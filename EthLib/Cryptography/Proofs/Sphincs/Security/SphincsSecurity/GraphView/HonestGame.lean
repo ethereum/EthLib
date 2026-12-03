@@ -28,7 +28,8 @@ attribute [local irreducible] firstEncoding ReferenceChoice.search encodingAttem
 abbrev HonestCostSpec := CostSpec (HonestInput HashInput)
 
 /-- A hash query as an honest read. -/
-noncomputable def honestHash : QueryImpl HashSpec (OracleComp HonestCostSpec) := fun bytes =>
+noncomputable def honestHash : QueryImpl HashSpec (OracleComp HonestCostSpec) where
+  toFun bytes :=
   HiddenCost.honestRead (D := HashInput) (R := HashOutput) (ι := Coordinate) ⟨bytes⟩
 
 /-- A hash computation whose every query is an honest read. -/

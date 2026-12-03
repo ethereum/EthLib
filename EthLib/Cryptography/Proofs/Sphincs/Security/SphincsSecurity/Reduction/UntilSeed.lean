@@ -35,12 +35,13 @@ Ticks of honest work return at once, and the trace keeps their cost.
 
 An honest read reads the fixed function at its raw input. -/
 noncomputable def fixedCostP (f : HashInput → HashOutput) (table : HiddenGraph.Table) :
-    QueryImpl (CostSpec H) ProbComp
-  | .inl (.inl draw) => liftM (unifSpec.query draw)
-  | .inl (.inr (.inl input)) => pure (f input)
-  | .inl (.inr (.inr coordinate)) => pure (table coordinate)
-  | .inr (.inl _) => pure ()
-  | .inr (.inr honest) => pure (f (HonestReads.toInput honest))
+    QueryImpl (CostSpec H) ProbComp where
+  toFun
+    | .inl (.inl draw) => liftM (unifSpec.query draw)
+    | .inl (.inr (.inl input)) => pure (f input)
+    | .inl (.inr (.inr coordinate)) => pure (table coordinate)
+    | .inr (.inl _) => pure ()
+    | .inr (.inr honest) => pure (f (HonestReads.toInput honest))
 
 noncomputable def costRun {α : Type} (f : HashInput → HashOutput) (table : HiddenGraph.Table)
     (computation : OracleComp (CostSpec H) α) : ProbComp (α × List (Entry HashInput)) :=
@@ -62,10 +63,11 @@ theorem costRun_query_bind {α : Type} (f : HashInput → HashOutput) (table : H
 
 /-- The base handler underneath the cost writer. -/
 noncomputable def fixedCostBase (f : QueryImpl HashSpec Id) (table : HiddenGraph.Table) :
-    QueryImpl (CostSpec H) ProbComp
-  | .inl request => GraphView.fixedSource f table request
-  | .inr (.inl _) => pure ()
-  | .inr (.inr honest) => GraphView.fixedSource f table (.inr (.inl (HonestReads.toInput honest)))
+    QueryImpl (CostSpec H) ProbComp where
+  toFun
+    | .inl request => GraphView.fixedSource f table request
+    | .inr (.inl _) => pure ()
+    | .inr (.inr honest) => GraphView.fixedSource f table (.inr (.inl (HonestReads.toInput honest)))
 
 omit [HonestReads H HashInput] in
 /-- Writer cost is the cost of the recorded trace. -/
@@ -85,7 +87,7 @@ theorem run_withAddCost_trace {m : Type → Type} [Monad m] [LawfulMonad m] {α 
 
 theorem fixedCostBase_eq (f : QueryImpl HashSpec Id) (table : HiddenGraph.Table) :
     fixedCostBase (H := H) f table = fixedCostP f table := by
-  funext input
+  ext1 input
   rcases input with (draw | (bytes | coordinate)) | (amount | honest) <;> rfl
 
 theorem evalDist_fixedCostSource {α : Type} (f : QueryImpl HashSpec Id) (table : HiddenGraph.Table)

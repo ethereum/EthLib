@@ -102,9 +102,11 @@ theorem allPathsSatisfy_search (parameter : PublicParameter) (lay : Layer) (tree
       (ReferenceChoice.search parameter lay tree leaf message attempts start) found) :
     allPathsSatisfy (HonestGood Free initial model) (fun _ => True) (CachedAnswer initial)
       (ReferenceChoice.search parameter lay tree leaf message attempts start) := by
-  refine allPathsSatisfy_mono _ _ (fun input hin => ⟨hin.1, Or.inl hin.2⟩)
-    (hresolves.allPathsSatisfy (ReferenceChoice.allQueriesSatisfy_search parameter lay tree leaf
-      message (fun input => model.parse input = none) hparse attempts start))
+  refine allPathsSatisfy_mono (fun input hin => ⟨hin.1, Or.inl hin.2⟩) (fun _ => id)
+    (fun _ => Set.Subset.rfl)
+    (hresolves.allPathsSatisfy_of_allQueriesSatisfy
+      (ReferenceChoice.allQueriesSatisfy_search parameter lay tree leaf message
+        (fun input => model.parse input = none) hparse attempts start))
 
 /-! ### The honest signer -/
 

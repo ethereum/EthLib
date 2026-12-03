@@ -139,9 +139,9 @@ noncomputable def signedGame (adversary : Adversary) : OracleComp OracleWorld Bo
   let ((forgery, log) : SufCma.Forgery Message Signature × QueryLog SigningSpec) ←
     (simulateQ (QueryImpl.ofLift OracleWorld
       (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) +
-        QueryImpl.withLogging (fun message ↦ Option.map ofSignature <$>
+        QueryImpl.withLogging (⟨fun message ↦ Option.map ofSignature <$>
           liftM (SphincsSecurity.Seeded.sign sk (toMessage message) :
-            OracleComp HashSpec (Option SphincsSecurity.Signature)) :
+            OracleComp HashSpec (Option SphincsSecurity.Signature))⟩ :
               QueryImpl SigningSpec (OracleComp OracleWorld)))
       (adversary.main (ofPublicKey pk))).run
   let verified ← liftM (SphincsSecurity.Concrete.verify pk (toMessage forgery.message)
@@ -155,7 +155,7 @@ theorem signedGame_eq (adversary : Adversary) :
   simp only [map_bind, map_pure]
   refine bind_congr fun seed ↦ bind_congr fun ⟨pk, sk⟩ ↦ ?_
   rw [← HashSig.map_run_simulateQ_withLogging_translateImpl
-    (fun request ↦ liftM (SphincsSecurity.Seeded.sign sk request :
+    (.mk fun request ↦ liftM (SphincsSecurity.Seeded.sign sk request :
       OracleComp HashSpec (Option SphincsSecurity.Signature))) toMessage (Option.map ofSignature)
     ofMessage ofMessage_toMessage]
   simp only [bind_map_left]
@@ -190,6 +190,7 @@ theorem game_romEquiv (adversary : Adversary) :
   apply RomEquivFrom.bind_left
   apply RomEquivFrom.run_simulateQ_withLogging
   intro message
+  dsimp only
   rw [← liftComp_map, ← liftComp_map]
   apply RomEquivFrom.liftComp
   intro f hf

@@ -118,14 +118,15 @@ abbrev Record := Message → Option (Option Signature)
 
 def emptyRecord : Record := fun _ => none
 
-noncomputable def memoImpl : QueryImpl AdvSpec (StateT Record (OracleComp AdvSpec))
-  | .inl t => fun record =>
-      (fun answer => (answer, record)) <$> (liftM (AdvSpec.query (.inl t)) : OracleComp AdvSpec _)
-  | .inr m => fun record =>
-      match record m with
-      | some signature => pure (signature, record)
-      | none => (fun signature => (signature, Function.update record m (some signature))) <$>
-          (liftM (AdvSpec.query (.inr m)) : OracleComp AdvSpec _)
+noncomputable def memoImpl : QueryImpl AdvSpec (StateT Record (OracleComp AdvSpec)) where
+  toFun
+    | .inl t => fun record =>
+        (fun answer => (answer, record)) <$> (liftM (AdvSpec.query (.inl t)) : OracleComp AdvSpec _)
+    | .inr m => fun record =>
+        match record m with
+        | some signature => pure (signature, record)
+        | none => (fun signature => (signature, Function.update record m (some signature))) <$>
+            (liftM (AdvSpec.query (.inr m)) : OracleComp AdvSpec _)
 
 /-- The adversary that answers repeated signing requests from its own record. -/
 noncomputable def memoAdv (adversary : Adversary) : Adversary :=

@@ -279,6 +279,7 @@ theorem countLe_signedGame {a b : Nat} (hab : a ≤ b) (adversary : Adversary)
   refine CountLe.lift_bind _ ?_ hab
   refine CountLe.bind (CountLe.run_simulateQ_withLogging _ _ (fun m ↦ ?_) hab _)
     fun _ ↦ CountLe.refl hab _
+  dsimp only
   rw [← liftComp_eq_liftM, ← liftComp_eq_liftM, ← liftComp_map, ← liftComp_map]
   simp only [liftComp_eq_liftM]
   apply CountLe.lift

@@ -196,7 +196,7 @@ theorem gameImplDet_liftWorld (sk : SphincsSecurity.Seeded.SecretKey) {α : Type
   rw [liftWorld, ← QueryImpl.simulateQ_compose]
   have himpl : (gameImplDet sk ∘ₛ liftWorldImpl) =
       QueryImpl.ofLift OracleWorld (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) := by
-    funext t
+    ext1 t
     change simulateQ (gameImplDet sk) (liftM (AdvSpec.query (Sum.inl t))) = _
     rw [simulateQ_spec_query]
     rfl

@@ -69,8 +69,8 @@ So a repeated request returns the same signature.
 It logs every request and its answer. -/
 noncomputable def signingOracle (sk : Seeded.SecretKey) :
     QueryImpl SigningSpec (WriterT (QueryLog SigningSpec) (OracleComp OracleWorld)) :=
-  QueryImpl.withLogging fun request =>
-    liftM (Seeded.sign sk request : OracleComp HashSpec (Option Signature))
+  QueryImpl.withLogging ⟨fun request =>
+    liftM (Seeded.sign sk request : OracleComp HashSpec (Option Signature))⟩
 
 /-- The game: sample a seed `SK.seed`, generate the key, run the adversary and verify its forgery.
 

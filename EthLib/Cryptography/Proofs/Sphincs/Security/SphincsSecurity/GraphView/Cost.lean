@@ -28,7 +28,7 @@ attribute [local irreducible] finishSource Seeded.finishSign digestAttemptLimit
 
 noncomputable def fixedSource (f : QueryImpl HashSpec Id) (table : HiddenGraph.Table) :
     QueryImpl HiddenGraph.SourceSpec ProbComp :=
-  (fun input => liftM (unifSpec.query input) : QueryImpl unifSpec ProbComp) +
+  (⟨fun input => liftM (unifSpec.query input)⟩ : QueryImpl unifSpec ProbComp) +
     (fixedView f table).liftTarget ProbComp
 
 end SphincsSecurity.Security.GraphView

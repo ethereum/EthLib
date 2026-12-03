@@ -272,7 +272,7 @@ theorem OnlyC.costInteraction (parameter : PublicParameter) (data : PublicData) 
           WriterT (QueryLog SigningSpec) (OracleComp CostSpec) _).run
         exact OnlyC.writerLift (OnlyC.query (fun hlong => hlong hshort))
       · change OnlyC ((QueryImpl.withLogging (spec := SigningSpec) (m := OracleComp CostSpec)
-          (fun message => GraphView.signCostSource parameter data message)) message).run
+          ⟨fun message => GraphView.signCostSource parameter data message⟩) message).run
         rw [QueryImpl.run_withLogging_apply]
         exact OnlyC.bind (OnlyC.signCostSource _ _ _) (fun _ => OnlyC.pure' _)
 

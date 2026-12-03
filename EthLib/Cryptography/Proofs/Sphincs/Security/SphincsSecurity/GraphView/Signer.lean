@@ -158,7 +158,7 @@ def reveal (coordinate : Coordinate) : OracleComp HashViewSpec Digest :=
   liftM ((Coordinate →ₒ Digest).query coordinate)
 
 def fixedView (f : QueryImpl HashSpec Id) (table : HiddenGraph.Table) : QueryImpl HashViewSpec Id :=
-  f + (show QueryImpl (Coordinate →ₒ Digest) Id from table)
+  f + (QueryImpl.ofFn table)
 
 /-- Reveal the secret and the leaf of one opened tree. -/
 def revealTree (index : Index) (κ : FTree) (leaf : FLeaf) :

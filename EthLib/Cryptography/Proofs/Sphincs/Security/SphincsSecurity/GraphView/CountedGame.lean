@@ -37,7 +37,7 @@ noncomputable def fixedCostSource {H : Type} [HonestReads H HashInput]
     (f : QueryImpl HashSpec Id) (table : HiddenGraph.Table) :
     QueryImpl (CostSpec H) (AddWriterT Nat ProbComp) :=
   QueryImpl.withAddCost
-    (fun
+    (.mk fun
       | .inl request => fixedSource f table request
       | .inr (.inl _) => pure ()
       | .inr (.inr honest) =>
@@ -461,9 +461,10 @@ open Concrete Completeness Prefix HiddenGraph SeedCoupling
 attribute [local irreducible] signCostSource Seeded.keygenFromSeed
 
 /-- The adversary's coins pass as free draws, and its hash queries as raw queries. -/
-def ordinaryCostSource {H : Type} : QueryImpl OracleWorld (OracleComp (CostSpec H))
-  | .inl request => liftM ((CostSpec H).query (.inl (.inl request)))
-  | .inr request => liftM ((CostSpec H).query (.inl (.inr (.inl request))))
+def ordinaryCostSource {H : Type} : QueryImpl OracleWorld (OracleComp (CostSpec H)) where
+  toFun
+    | .inl request => liftM ((CostSpec H).query (.inl (.inl request)))
+    | .inr request => liftM ((CostSpec H).query (.inl (.inr (.inl request))))
 
 /-- A lifted hash computation asks only raw queries. -/
 theorem allQueriesSatisfy_liftM_hash {H : Type} (P : (CostSpec H).Domain → Prop)
@@ -512,7 +513,7 @@ noncomputable def costInteractionWith {H : Type}
       (WriterT (QueryLog SigningSpec) (OracleComp (CostSpec H))) :=
   (ordinaryCostSource (H := H)).liftTarget
       (WriterT (QueryLog SigningSpec) (OracleComp (CostSpec H))) +
-    QueryImpl.withLogging (spec := SigningSpec) (m := OracleComp (CostSpec H)) sign
+    QueryImpl.withLogging (spec := SigningSpec) (m := OracleComp (CostSpec H)) ⟨sign⟩
 
 /-- The game after key generation, against a signer.
 

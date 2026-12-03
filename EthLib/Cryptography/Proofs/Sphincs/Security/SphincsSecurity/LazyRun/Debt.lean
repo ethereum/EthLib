@@ -65,21 +65,22 @@ A row query at an unexposed coordinate records its guess, correct or not.
 
 A fresh outside read answers that query. -/
 noncomputable def fixedStep (model : HiddenRows.Model D R A ι) (table : ι → Digest) :
-    QueryImpl (HiddenRows.SourceSpec D R ι) (StateT (DebtState D R ι) ProbComp)
-  | .inl draw => fun state => (fun value => (value, state)) <$>
-                                (liftM (unifSpec.query draw) : ProbComp _)
-  | .inr (.inr coordinate) => fun state =>
-      pure (table coordinate, state.expose coordinate (table coordinate))
-  | .inr (.inl bytes) => fun state =>
-      match model.parse bytes with
-      | none => readOutside bytes state
-      | some query => match state.known (model.incoming query.1) with
-        | none => readOutside bytes (state.record (model.incoming query.1, query.2))
-        | some canonical =>
-            if query.2 = canonical then
-              pure (model.combine query.1 (table (model.outgoing query.1)),
-                state.expose (model.outgoing query.1) (table (model.outgoing query.1)))
-            else readOutside bytes state
+    QueryImpl (HiddenRows.SourceSpec D R ι) (StateT (DebtState D R ι) ProbComp) where
+  toFun
+    | .inl draw => fun state => (fun value => (value, state)) <$>
+                                  (liftM (unifSpec.query draw) : ProbComp _)
+    | .inr (.inr coordinate) => fun state =>
+        pure (table coordinate, state.expose coordinate (table coordinate))
+    | .inr (.inl bytes) => fun state =>
+        match model.parse bytes with
+        | none => readOutside bytes state
+        | some query => match state.known (model.incoming query.1) with
+          | none => readOutside bytes (state.record (model.incoming query.1, query.2))
+          | some canonical =>
+              if query.2 = canonical then
+                pure (model.combine query.1 (table (model.outgoing query.1)),
+                  state.expose (model.outgoing query.1) (table (model.outgoing query.1)))
+              else readOutside bytes state
 
 noncomputable def fixedRun {α : Type} (model : HiddenRows.Model D R A ι) (table : ι → Digest)
     (computation : OracleComp (HiddenRows.SourceSpec D R ι) α) (state : DebtState D R ι) :
@@ -365,20 +366,21 @@ noncomputable def sampleCoordinate (coordinate : ι) (state : DebtState D R ι) 
 
 It records the guesses and never checks them. -/
 noncomputable def lazyStep (model : HiddenRows.Model D R A ι) :
-    QueryImpl (HiddenRows.SourceSpec D R ι) (StateT (DebtState D R ι) ProbComp)
-  | .inl draw => fun state => (fun value => (value, state)) <$>
-                                (liftM (unifSpec.query draw) : ProbComp _)
-  | .inr (.inr coordinate) => fun state => sampleCoordinate coordinate state
-  | .inr (.inl bytes) => fun state =>
-      match model.parse bytes with
-      | none => readOutside bytes state
-      | some query => match state.known (model.incoming query.1) with
-        | none => readOutside bytes (state.record (model.incoming query.1, query.2))
-        | some canonical =>
-            if query.2 = canonical then
-              (fun result => (model.combine query.1 result.1, result.2)) <$>
-                sampleCoordinate (model.outgoing query.1) state
-            else readOutside bytes state
+    QueryImpl (HiddenRows.SourceSpec D R ι) (StateT (DebtState D R ι) ProbComp) where
+  toFun
+    | .inl draw => fun state => (fun value => (value, state)) <$>
+                                  (liftM (unifSpec.query draw) : ProbComp _)
+    | .inr (.inr coordinate) => fun state => sampleCoordinate coordinate state
+    | .inr (.inl bytes) => fun state =>
+        match model.parse bytes with
+        | none => readOutside bytes state
+        | some query => match state.known (model.incoming query.1) with
+          | none => readOutside bytes (state.record (model.incoming query.1, query.2))
+          | some canonical =>
+              if query.2 = canonical then
+                (fun result => (model.combine query.1 result.1, result.2)) <$>
+                  sampleCoordinate (model.outgoing query.1) state
+              else readOutside bytes state
 
 noncomputable def lazyRun {α : Type} (model : HiddenRows.Model D R A ι)
     (computation : OracleComp (HiddenRows.SourceSpec D R ι) α) (state : DebtState D R ι) :
