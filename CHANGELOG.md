@@ -2119,6 +2119,13 @@ Not yet released.
   VCVio now has `randomOracle.evalDist_simulateQ_run_bind_simulateQ_run_swap`, which has the same statement and takes the same arguments in the same order; call that theorem instead.
   `HashSig.evalDist_simulateQ_run_bind_discard` moves to `Cryptography/Proofs/HashSig/Interchange.lean` with the same statement; import that module instead.
 
+- Lean proofs that construct a VCVio query handler from a function `f` pass `⟨f⟩` where a `QueryImpl` is required.
+  For an `EthLib.Cryptography.SufCma.Model`, put the initial-state sampler in `init` and the query handler in `impl`.
+
+- To transfer a bound with an initial charge already spent, use `OracleComp.isChargeBound_run_run_simulateQ_of_spent` with the original arguments.
+  To combine cache resolution with a predicate on every query, use `Resolves.allPathsSatisfy_of_allQueriesSatisfy`.
+  When only the query predicate changes, use VCVio's `allPathsSatisfy_mono` with `(fun _ h => h)` for the output predicate and `(fun _ => le_rfl)` for the possible answers.
+
 - In Lean, `OracleComp.isChargeBound_run_simulateQ` (`Cryptography/Proofs/ChargeBound.lean`) is renamed `OracleComp.isChargeBound_run_run_simulateQ`.
   VCVio now declares `OracleComp.isChargeBound_run_simulateQ` for a handler with a state and no log, so a file that imported both would not build.
   The statement is unchanged.
