@@ -2,6 +2,7 @@ module
 
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Potentials
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Layers
+public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Pricing
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Signer
 import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.CachedSelectionBound
 import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.Scan.Card
@@ -13,8 +14,9 @@ import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Translate
 
 The lemmas of the blueprint's main line, stated against the games of this directory, other than
 those proved in their own modules: L5 (`G2_eq_G3`) in `Fresh/Deferral.lean`, reveal consistency,
-L6a and L6 in `Fresh/Classify.lean`, and L7, L8 and its link lemma `verifierReplays_of_verified`
-in `Fresh/Layers.lean`.
+L6a and L6 in `Fresh/Classify.lean`, L7, L8 and its link lemma `verifierReplays_of_verified` in
+`Fresh/Layers.lean`, and L10 (`prEvent_bad_le`, with L5's table split `evalDist_table_eq_join`)
+and L11 (`prEvent_hit_le`) in `Fresh/Pricing.lean`.
 
 Proved here: L0 (`forgeAdvantage_eq_G0`, and `advPrime_isQueryBoundP` from the reused
 `verify_isQueryBoundP`); L1 (`G0_false_eq_G0_true`); L3 (a)'s `parse_honestInput`; L4a
@@ -1023,30 +1025,6 @@ theorem G1o_le_G2 :
             fun z => winOf z.1 z.2.log = true,
           hag.prEvent_simulateQ_run_bad_eq h1 h2 oa RunState.init]
     _ = _ := by rw [← hwin, ← hbad]; rfl
-
-/-! ## L5: deferring the hidden values -/
-
-/-- L5, first step: a uniform table is a uniform hidden part and a uniform remaining part. -/
-theorem evalDist_table_eq_join :
-    ∀ g, Pr{let u ← $ᵗ Table}[u = g] = Pr{let u ← do
-      let gH ← $ᵗ HidTable
-      let gR ← $ᵗ RestTable
-      pure (joinTable gH gR)}[u = g] := by
-  sorry
-
-/-! ## L10, L11: probes and hits -/
-
-/-- L10: `bad` costs one `1/N` per probe. -/
-theorem prEvent_bad_le :
-    Pr{let z ← G2 A}[Run.bad z.2] ≤
-      expect (G2 A) (fun z => (z.2.2.1.probes : ℝ≥0∞)) / digestCount := by
-  sorry
-
-/-- L11: `Hit` costs one `1/N` per cold target query. -/
-theorem prEvent_hit_le :
-    Pr{let z ← G2 A}[Run.hit z.2] ≤
-      expect (G2 A) (fun z => (z.2.2.2.targetQueries : ℝ≥0∞)) / digestCount := by
-  sorry
 
 /-! ## L12 to L15: selection partners -/
 
