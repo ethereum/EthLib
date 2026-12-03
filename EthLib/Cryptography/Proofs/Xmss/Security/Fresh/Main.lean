@@ -26,8 +26,23 @@ theorem digestCount_ne_zero : digestCount ≠ 0 := by
 theorem digestCount_ne_top : digestCount ≠ ⊤ :=
   ENNReal.natCast_ne_top _
 
+/-- L8: a clean win of `G2` sets `Hit` or some `Sel_a`.
+
+The link lemma turns the accepted verification into a covered replay, which the classification
+reads. -/
+theorem win_imp_hit_or_sel (A : Adversary) :
+    ∀ z ∈ support (G2 A), Run.win z.2 → ¬Run.bad z.2 → Run.hit z.2 ∨ ∃ a, Run.sel z.2 a := by
+  intro z hz hwin hbad
+  simp only [G2, mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hz
+  obtain ⟨g, -, r, hr, rfl⟩ := hz
+  have hv : r.1.2 = true := by
+    simp only [Run.win, winOf, Bool.and_eq_true] at hwin
+    exact hwin.2
+  exact hit_or_sel_of_verifierReplays A g r hr hbad hwin
+    (verifierReplays_of_verified A g r hr hbad hv)
+
 /-- The corollary of L12 to L15: `Sel_a` costs `(1 + theta')` per cell of `bd(a)`. -/
-theorem prEvent_sel_le_theta (A : Adversary) (q' : Nat) (hq : q' < 2 ^ 127)
+theorem prEvent_sel_le_theta (A : Adversary) (q' : Nat)
     (hcap : ∀ pk, IsQueryBoundP (advPrime A pk) IsAdvHash q') (a : LeafIndex) :
     Pr{let z ← G2 A}[Run.sel z.2 a] ≤
       (1 + theta q') * expect (G2 A) (fun z => ((Outcome.slice z a).n : ℝ≥0∞)) / digestCount := by
@@ -36,12 +51,12 @@ theorem prEvent_sel_le_theta (A : Adversary) (q' : Nat) (hq : q' < 2 ^ 127)
   have hpT : codewordRate ≠ ⊤ := ne_top_of_lt codewordRate_lt_one
   -- The partnered weight: `N E[Phi] <= E[V H] / p <= theta' N E[n]`, so `E[Phi] <= theta' E[n]`.
   have hPhi : expect (G2 A) (fun z => (Outcome.slice z a).Phi) ≤ theta q' * En := by
-    have h := (expect_Phi_le A a).trans (expect_VH_le A q' hq hcap a)
+    have h := (expect_Phi_le A a).trans (expect_VH_le A q' hcap a)
     rw [mul_comm (theta q'), mul_assoc] at h
     exact (ENNReal.mul_le_mul_iff_right digestCount_ne_zero digestCount_ne_top).1 h
   -- The fresh rate: `E[|S|] <= E[V] <= p E[n]`.
   have hS : expect (G2 A) (fun z => ((Outcome.slice z a).S.card : ℝ≥0∞)) ≤ codewordRate * En :=
-    (expect_mono _ fun z => by exact_mod_cast Slice.card_S_le_V _).trans (expect_V_le A q' hcap a)
+    (expect_mono _ fun z => by exact_mod_cast Slice.card_S_le_V _).trans (expect_V_le A a)
   calc Pr{let z ← G2 A}[Run.sel z.2 a]
       ≤ expect (G2 A) (fun z => (Outcome.slice z a).Phi) / digestCount +
           expect (G2 A) (fun z => ((Outcome.slice z a).S.card : ℝ≥0∞)) /
@@ -72,7 +87,7 @@ theorem forgeAdvantage_le_of_adversaryBound
         ((prEvent_or_le G _ _).trans (add_le_add le_rfl (prEvent_exists_le G _)))
     have hsel : ∑ a, Pr{let z ← G}[Run.sel z.2 a] ≤
         ∑ a, (1 + θ) * expect G (fun z => ((Outcome.slice z a).n : ℝ≥0∞)) / digestCount :=
-      Finset.sum_le_sum fun a _ => prEvent_sel_le_theta adversary (q + 172) hq hcap a
+      Finset.sum_le_sum fun a _ => prEvent_sel_le_theta adversary (q + 172) hcap a
     calc Pr{let b ← G1o adversary}[b = true]
         ≤ Pr{let z ← G}[Run.win z.2 ∧ ¬Run.bad z.2] + Pr{let z ← G}[Run.bad z.2] :=
           G1o_le_G2 adversary

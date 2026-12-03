@@ -7,6 +7,7 @@ public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 public import VCVio.OracleComp.QueryTracking.QueryBound.Simulation
 public import VCVio.EvalDist.ProbabilityBounds
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
+public import VCVio.OracleComp.QueryTracking.CachingOracle
 
 /-!
 # Fresh leanXMSS proof, slice 0: the generic statements
@@ -268,39 +269,94 @@ theorem agreeUntilBad_add_iff {σ ιA ιB : Type} {specA : OracleSpec ιA} {spec
       QueryImpl.AgreeUntilBad implA₁ implA₂ bad ∧ QueryImpl.AgreeUntilBad implB₁ implB₂ bad := by
   sorry
 
-/-! ## V6: cache provenance
+/-! ## V6: cache provenance under a stateful handler
 
-Targets here are fixed functions of the query.
+Copies the statements of `QueryTracking/CacheProvenance.lean` in the VCVio worktree
+`xmss-fresh-vlemmas` (commit `2509bb3a2`), not at the pin.
 
-`L6a` needs targets that a signing step sets, so it is proved directly on its handler. -/
+Targets are read from the state, so a signing step may set them during the run. -/
 
-section V6
+namespace CacheProvenance
 
-variable {ι : Type} [DecidableEq ι] {spec : OracleSpec ι} [∀ t, SampleableType (spec.Range t)]
+variable {ι κ σ : Type} {spec : OracleSpec ι} {C : OracleSpec κ}
 
-/-- The write log and the hit flag of a cached handler: each miss is logged and tested. -/
-def provenanceUpdate (tgt : (t : ι) → Option (spec.Range t → Prop))
-    [∀ t (u : spec.Range t), Decidable (∀ P ∈ tgt t, P u)] :
-    (t : ι) → spec.QueryCache → spec.Range t → spec.QueryCache →
-      QueryLog spec × Bool → QueryLog spec × Bool
-  | t, c, u, _, (log, flag) =>
-      if (c t).isNone then (log ++ [⟨t, u⟩], flag || ((tgt t).isSome && decide (∀ P ∈ tgt t, P u)))
-      else (log, flag)
+/-- A log entry: the key, the value written, and whether the key had a target when written. -/
+abbrev Entry (C : OracleSpec κ) := (k : κ) × (C.Range k × Bool)
 
-/-- V6: the cache is the initial cache plus the write log, and every satisfied target set the flag. -/
-theorem randomOracle_provenance (tgt : (t : ι) → Option (spec.Range t → Prop))
-    [∀ t (u : spec.Range t), Decidable (∀ P ∈ tgt t, P u)]
-    {α : Type} (oa : OracleComp spec α) (c₀ : spec.QueryCache) :
-    ∀ z ∈ support ((simulateQ (spec.randomOracle.extendState (provenanceUpdate tgt)) oa).run
-        (c₀, ([], false))),
-      (∀ t u, z.2.1 t = some u ↔
-        c₀ t = some u ∨ (⟨t, u⟩ : (t : ι) × spec.Range t) ∈ z.2.2.1) ∧
-      (z.2.2.1.map Sigma.fst).Nodup ∧
-      (∀ e ∈ z.2.2.1, c₀ e.1 = none) ∧
-      (∀ e ∈ z.2.2.1, ∀ P ∈ tgt e.1, P e.2 → z.2.2.2 = true) := by
+/-- Whether the target `P`, if there is one, holds of `v`. -/
+def hit {k : κ} : Option (C.Range k → Bool) → C.Range k → Bool
+  | some P, v => P v
+  | none, _ => false
+
+/-- Placeholder for `OracleComp.CacheProvenance.WritesOnce`: every step writes at most the one
+fresh entry `written` names, and keeps every target that is set. -/
+structure WritesOnce [DecidableEq κ] (so : QueryImpl spec (StateT σ ProbComp))
+    (cache : σ → C.QueryCache)
+    (tgt : σ → (k : κ) → Option (C.Range k → Bool))
+    (written : (t : ι) → σ → spec.Range t → σ → Option ((k : κ) × C.Range k)) : Prop where
+  cache_eq_of_none : ∀ t s z, z ∈ support ((so t).run s) → written t s z.1 z.2 = none →
+    cache z.2 = cache s
+  cache_eq_of_some : ∀ t s z, z ∈ support ((so t).run s) → ∀ k v,
+    written t s z.1 z.2 = some ⟨k, v⟩ → cache s k = none ∧ cache z.2 = (cache s).cacheQuery k v
+  frozen : ∀ t s z, z ∈ support ((so t).run s) → ∀ k P, tgt s k = some P → tgt z.2 k = some P
+
+/-- Placeholder for `OracleComp.CacheProvenance.update`: log each write with its pre-step tag. -/
+def update (tgt : σ → (k : κ) → Option (C.Range k → Bool))
+    (written : (t : ι) → σ → spec.Range t → σ → Option ((k : κ) × C.Range k))
+    (t : ι) (s : σ) (u : spec.Range t) (s' : σ) (q : List (Entry C) × Bool) :
+    List (Entry C) × Bool :=
+  match written t s u s' with
+  | none => q
+  | some ⟨k, v⟩ => (q.1 ++ [⟨k, (v, (tgt s k).isSome)⟩], q.2 || hit (tgt s k) v)
+
+/-- Placeholder for `OracleComp.CacheProvenance.Provenance`. -/
+structure Provenance [DecidableEq κ] (cache : σ → C.QueryCache)
+    (tgt : σ → (k : κ) → Option (C.Range k → Bool)) (c₀ : C.QueryCache)
+    (st : σ × List (Entry C) × Bool) : Prop where
+  cache_eq_some_iff : ∀ k v, cache st.1 k = some v ↔
+    c₀ k = some v ∨ ∃ b, (⟨k, (v, b)⟩ : Entry C) ∈ st.2.1
+  nodup : (st.2.1.map Sigma.fst).Nodup
+  fresh : ∀ e ∈ st.2.1, c₀ e.1 = none
+  tagged : ∀ e ∈ st.2.1, e.2.2 = true → (tgt st.1 e.1).isSome
+  flagged : ∀ e ∈ st.2.1, e.2.2 = true → ∀ P, tgt st.1 e.1 = some P → P e.2.1 = true →
+    st.2.2 = true
+
+variable [DecidableEq κ] {so : QueryImpl spec (StateT σ ProbComp)} {cache : σ → C.QueryCache}
+  {tgt : σ → (k : κ) → Option (C.Range k → Bool)}
+  {written : (t : ι) → σ → spec.Range t → σ → Option ((k : κ) × C.Range k)}
+
+/-- V6, placeholder for `OracleComp.CacheProvenance.provenance_of_mem_support`. -/
+theorem provenance_of_mem_support {α : Type} (law : WritesOnce so cache tgt written)
+    (oa : OracleComp spec α) (s₀ : σ) :
+    ∀ z ∈ support ((simulateQ (so.extendState (update tgt written)) oa).run (s₀, [], false)),
+      Provenance cache tgt (cache s₀) z.2 := by
   sorry
 
-end V6
+/-- Placeholder for `OracleComp.CacheProvenance.writesOnce_withCaching`. -/
+theorem writesOnce_withCaching [DecidableEq ι] (so : QueryImpl spec ProbComp)
+    (tgt : spec.QueryCache → (t : ι) → Option (spec.Range t → Bool))
+    (frozen : ∀ c t u k P, c t = none → tgt c k = some P → tgt (c.cacheQuery t u) k = some P) :
+    WritesOnce so.withCaching id tgt
+      (fun t c u _ => if (c t).isNone then some ⟨t, u⟩ else none) := by
+  sorry
+
+end CacheProvenance
+
+/-! ## A cost that grows by a fixed weight per counted query
+
+Copies `QueryBound/StepWeight.lean` in the VCVio worktree `xmss-fresh-vlemmas` (commit
+`e3d37337f`), not at the pin. L16's pathwise bound uses it with weight 2. -/
+
+/-- Placeholder for `OracleComp.IsQueryBoundP.cost_le_mul_of_mem_support_run_simulateQ`. -/
+theorem IsQueryBoundP.cost_le_mul_of_mem_support_run_simulateQ
+    {ι ι' : Type} {spec : OracleSpec ι} {spec' : OracleSpec ι'} {σ α : Type}
+    {p : ι → Prop} [DecidablePred p]
+    {impl : QueryImpl spec (StateT σ (OracleComp spec'))} (f : σ → ℕ) (w : ℕ)
+    (hstep_p : ∀ t, p t → ∀ s, ∀ z ∈ support ((impl t).run s), f z.2 ≤ f s + w)
+    (hstep_np : ∀ t, ¬ p t → ∀ s, ∀ z ∈ support ((impl t).run s), f z.2 ≤ f s)
+    {oa : OracleComp spec α} {n : ℕ} (h : IsQueryBoundP oa p n) (s : σ) :
+    ∀ z ∈ support ((simulateQ impl oa).run s), f z.2 ≤ f s + w * n := by
+  sorry
 
 /-! ## V7: descent along a path of slots -/
 

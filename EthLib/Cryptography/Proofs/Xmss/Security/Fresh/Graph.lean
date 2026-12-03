@@ -305,15 +305,19 @@ def isKeygen : Pos → M Bool
         | none => true)
   | _ => pure true
 
-/-- The position an input would have, from its slot; a trial needs `R0top[b]`. -/
+/-- The position an input would have, from its slot; a trial needs `R0top[b]`.
+
+A chain-slot input is a candidate only if its payload is one digest, as `chainSlot` requires.
+
+So deciding `KI` never reads a hidden value for a malformed input. -/
 noncomputable def candidate (x : HashInput) : M (Option Pos) := by
   classical
   exact do
     let P ← readParameter read
     match parse P x with
     | none => pure none
-    | some (.chain e i step, _) => pure (some (.chain (.inl (e, i)) step))
-    | some (.topChain b i step, _) => pure (some (.chain (.inr (b, i)) step))
+    | some (.chain _ _ _, _) => pure ((chainSlot P x).map fun hv => .chain hv.1.1 hv.1.2)
+    | some (.topChain _ _ _, _) => pure ((chainSlot P x).map fun hv => .chain hv.1.1 hv.1.2)
     | some (.leaf e, _) => pure (some (.off (.leaf e)))
     | some (.merkle level j, _) => pure (some (.off (.node level j)))
     | some (.topLeaf b, _) => pure (some (.off (.topLeaf b)))

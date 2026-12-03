@@ -295,10 +295,17 @@ structure Ghost where
 /-- The initial ghost record. -/
 def Ghost.init : Ghost := ⟨false, 0, fun _ => false⟩
 
-/-- The target of an input at a state: the slot's, or `D_S(a)` once a cell of `a` is selected. -/
+/-- The target of an input at a state: the slot's, or `D_S(a)` once a cell of `a` is selected.
+
+An input of slot `bd(a)` has a target only if it is a cell `(m, rho)`.
+
+A chain-slot input has its slot's target whatever its payload, so "cold target query" also counts
+malformed chain inputs; each still costs at most one unit. -/
 noncomputable def targetAt (g : Table) (s : RunState) (x : HashInput) : Option Digest :=
   match parse (readParameter (M := Id) g) x with
-  | some (.encoding a, _) => (s.sel a).map Prod.snd
+  | some (.encoding a, _) =>
+      if (encodingCell (readParameter (M := Id) g) a x).isSome then (s.sel a).map Prod.snd
+      else none
   | some (d, _) => Id.run (slotTarget (M := Id) g d)
   | none => none
 
@@ -366,6 +373,13 @@ def Run.sel (z : Run) (a : LeafIndex) : Prop := z.2.2.selPartner a = true
 /-- The keygen inputs and `c_A` together: the cache that `A'` and its verifier see. -/
 noncomputable def fullCache (g : Table) (s : RunState) : QueryCache HashSpec :=
   QueryCache.ofFn fun x => (s.cache x).or (keygenCache g x)
+
+/-- The cache that the verifier's queries can reach on a clean run: `c_A`, and keygen's inputs at
+slots that are not hidden. -/
+noncomputable def visibleCache (g : Table) (s : RunState) : QueryCache HashSpec :=
+  QueryCache.ofFn fun x => (s.cache x).or
+    (if ((chainSlot (readParameter (M := Id) g) x).any fun hv => s.hidden hv.1) then none
+      else keygenCache g x)
 
 /-! ## `G3`: the hidden values as a lazy annotated oracle -/
 

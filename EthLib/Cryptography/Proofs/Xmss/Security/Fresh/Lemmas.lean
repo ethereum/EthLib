@@ -291,27 +291,57 @@ def HonestTop (g : Table) (s : RunState) (b : TopIndex) (x : Encoding) (part : L
   ∀ level : MerkleLevel,
     part.authPath level = topNodeValue (M := Id) g level.val (Concrete.topPathNode b level)
 
-/-- L7, bottom layer: a recovered root that is bottom tree `b`'s root forces `Hit` or case E. -/
+/-- Every query of a replay lies in the cache's domain, so no answer is the default 0. -/
+def Covered {α : Type} (cache : QueryCache HashSpec) (oa : OracleComp HashSpec α) : Prop :=
+  ∀ q ∈ runLog (Concrete.replayHash cache) oa, (cache q.1).isSome
+
+/-- L7, bottom layer: a covered replay on the visible cache that reaches bottom tree `b`'s root
+forces `Hit` or case E. -/
 theorem bottom_layer_hit_or_honest (g : Table) :
     ∀ z ∈ support (run2 A g), ¬Run.bad z → ∀ e msg σ x root,
-      replay (fullCache g z.2.1) (bottomRecover (readParameter (M := Id) g) e msg σ) =
+      Covered (visibleCache g z.2.1) (bottomRecover (readParameter (M := Id) g) e msg σ) →
+      replay (visibleCache g z.2.1) (bottomRecover (readParameter (M := Id) g) e msg σ) =
         some (x, root) →
       root = Id.run (bottomRoot (M := Id) g (topKeyOf e)) →
       Run.hit z ∨ HonestBottom g z.2.1 e x σ := by
   sorry
 
-/-- L7, top layer: a recovered root that is the public root forces `Hit` or case E. -/
+/-- L7, top layer: a covered replay on the visible cache that reaches the public root forces `Hit`
+or case E. -/
 theorem top_layer_hit_or_honest (g : Table) :
     ∀ z ∈ support (run2 A g), ¬Run.bad z → ∀ b root part x topRoot,
-      replay (fullCache g z.2.1) (topRecover (readParameter (M := Id) g) b root part) =
+      Covered (visibleCache g z.2.1) (topRecover (readParameter (M := Id) g) b root part) →
+      replay (visibleCache g z.2.1) (topRecover (readParameter (M := Id) g) b root part) =
         some (x, topRoot) →
       topRoot = (publicKeyOfRest g.rest).root →
       Run.hit z ∨ HonestTop g z.2.1 b x part := by
   sorry
 
-/-- L8: a clean win sets `Hit` or some `Sel_a`. -/
-theorem win_imp_hit_or_sel :
-    ∀ z ∈ support (G2 A), Run.win z.2 → ¬Run.bad z.2 → Run.hit z.2 ∨ ∃ a, Run.sel z.2 a := by
+/-- The verification of the forgery, replayed on the visible cache of a run, accepts.
+
+Both layers are covered, the top layer signs the bottom root, and it reaches the public root. -/
+def VerifierReplays (g : Table) (z : Run) : Prop :=
+  let P := readParameter (M := Id) g
+  let V := visibleCache g z.2.1
+  let f := z.1.1
+  ∃ x root xt,
+    Covered V (bottomRecover P f.leafIndex f.message f.signature) ∧
+    replay V (bottomRecover P f.leafIndex f.message f.signature) = some (x, root) ∧
+    Covered V (topRecover P (topKeyOf f.leafIndex) root f.signature.top) ∧
+    replay V (topRecover P (topKeyOf f.leafIndex) root f.signature.top) =
+      some (xt, (publicKeyOfRest g.rest).root)
+
+/-- L8, link: on a clean run whose folded verification accepted, the visible cache replays it.
+
+On `not bad` each verifier query was answered from `c_A`, or from `KI` at an exposed slot. -/
+theorem verifierReplays_of_verified (g : Table) :
+    ∀ z ∈ support (run2 A g), ¬Run.bad z → z.1.2 = true → VerifierReplays g z := by
+  sorry
+
+/-- L8: a clean win whose verification replays sets `Hit` or some `Sel_a`. -/
+theorem hit_or_sel_of_verifierReplays (g : Table) :
+    ∀ z ∈ support (run2 A g), ¬Run.bad z → Run.win z → VerifierReplays g z →
+      Run.hit z ∨ ∃ a, Run.sel z a := by
   sorry
 
 /-! ## L10, L11: probes and hits -/
@@ -373,15 +403,14 @@ theorem theta_lt_one (q' : Nat) (hq : q' < 2 ^ 127) : theta q' < 1 := by
   sorry
 
 /-- L15: Wald's identity for the codeword cells of a slice. -/
-theorem expect_V_le (q' : Nat) (hcap : ∀ pk, IsQueryBoundP (advPrime A pk) IsAdvHash q')
-    (a : LeafIndex) :
+theorem expect_V_le (a : LeafIndex) :
     expect (G2 A) (fun z => ((Outcome.slice z a).V : ℝ≥0∞)) ≤
       codewordRate * expect (G2 A) (fun z => ((Outcome.slice z a).n : ℝ≥0∞)) := by
   sorry
 
 /-- L15: the second moment bounds the compensated reserve by `theta'` per cell. -/
-theorem expect_VH_le (q' : Nat) (hq : q' < 2 ^ 127)
-    (hcap : ∀ pk, IsQueryBoundP (advPrime A pk) IsAdvHash q') (a : LeafIndex) :
+theorem expect_VH_le (q' : Nat) (hcap : ∀ pk, IsQueryBoundP (advPrime A pk) IsAdvHash q')
+    (a : LeafIndex) :
     expect (G2 A) (fun z => ((Outcome.slice z a).V : ℝ≥0∞) * (Outcome.slice z a).H) /
         codewordRate ≤
       theta q' * digestCount * expect (G2 A) (fun z => ((Outcome.slice z a).n : ℝ≥0∞)) := by
@@ -389,7 +418,9 @@ theorem expect_VH_le (q' : Nat) (hq : q' < 2 ^ 127)
 
 /-! ## L16: accounting -/
 
-/-- L16, pathwise: each hash query of `A'` pays at most 2 units. -/
+/-- L16, pathwise: each hash query of `A'` pays at most 2 units.
+
+The proof uses the weighted cap `IsQueryBoundP.cost_le_mul_of_mem_support_run_simulateQ`. -/
 theorem probes_add_targetQueries_add_cells_le (q' : Nat)
     (hcap : ∀ pk, IsQueryBoundP (advPrime A pk) IsAdvHash q') :
     ∀ z ∈ support (G2 A),
