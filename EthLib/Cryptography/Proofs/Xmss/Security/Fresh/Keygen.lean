@@ -3,6 +3,7 @@ module
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Lemmas
 import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.StatementLemmas
 import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Translate
+import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.HashOracle
 import VCVio.OracleComp.QueryTracking.RandomOracle.EagerTable
 import VCVio.OracleComp.Constructions.SampleableType.Measure
 
@@ -1276,51 +1277,6 @@ theorem coins_answers_bijective : Function.Bijective fun g : Table => (g.coins, 
   Function.bijective_iff_has_inverse.2 ⟨tableOf, tableOf_coins_answers,
     fun x => Prod.ext (tableOf_coins x) (tableOf_answers x)⟩
 
-/-! ## The logged run's cache -/
-
-theorem randomOracle_run_cache {x : HashInput} {c c' : QueryCache HashSpec} {u : HashOutput}
-    (h : (u, c') ∈ support ((randomOracle (spec := HashSpec) x).run c)) :
-    c' = c.cacheQuery x u := by
-  cases hc : c x with
-  | none =>
-    rw [QueryImpl.withCaching_run_none _ hc, support_map, Set.mem_image] at h
-    obtain ⟨_, _, he⟩ := h
-    cases he
-    rfl
-  | some v =>
-    rw [QueryImpl.withCaching_run_some _ hc, support_pure, Set.mem_singleton_iff] at h
-    cases h
-    ext1 y
-    by_cases hy : y = x
-    · subst hy
-      rw [QueryCache.cacheQuery_self, hc]
-    · rw [QueryCache.cacheQuery_of_ne _ _ hy]
-
-/-- A logged random-oracle run ends with its log entered into its initial cache. -/
-theorem withQueryLog_run_cache {α : Type} (oa : OracleComp HashSpec α) :
-    ∀ (c : QueryCache HashSpec) (r : (α × QueryLog HashSpec) × QueryCache HashSpec),
-      r ∈ support ((simulateQ randomOracle oa.withQueryLog).run c) →
-        r.2 = extendHashCacheWithLog c r.1.2 := by
-  induction oa using OracleComp.inductionOn with
-  | pure a =>
-    intro c r h
-    simp only [withQueryLog_pure, simulateQ_pure, StateT.run_pure, support_pure,
-      Set.mem_singleton_iff] at h
-    subst h
-    rfl
-  | query_bind x k ih =>
-    intro c r h
-    change r ∈ support ((simulateQ randomOracle
-      ((simulateQ loggingOracle (liftM (OracleSpec.query x) >>= k)).run)).run c) at h
-    rw [OracleComp.run_simulateQ_loggingOracle_query_bind, simulateQ_bind, StateT.run_bind,
-      mem_support_bind_iff] at h
-    obtain ⟨⟨u, c'⟩, hq, hr⟩ := h
-    rw [simulateQ_map, StateT.run_map, support_map] at hr
-    obtain ⟨r', hr', rfl⟩ := hr
-    rw [extendHashCacheWithLog,
-      ← randomOracle_run_cache (by simpa only [simulateQ_spec_query] using hq)]
-    exact ih u c' r' hr'
-
 /-! ## L3 -/
 
 /-- L3: the logged keygen run from the empty cache is the eager honest table. -/
@@ -1342,7 +1298,7 @@ theorem keygen_eq_eager (κ : Coins) :
     rw [StateT.run'_eq, Functor.map_map]
     refine (prEvent_congr_of_support _ _ _ fun r hr => ?_).trans (prEvent_map _ _ _).symm
     rw [show r = (r.1, hashCacheOfLog r.1.2) from
-      Prod.ext rfl (withQueryLog_run_cache _ ∅ r hr)]
+      Prod.ext rfl (withQueryLog_finalCache_eq_extendHashCacheWithLog _ ∅ r hr)]
   rw [hrun, (hE.map fun v => (v, hashCacheOfLog v.2)).prEvent_eq (· = y)]
   simp only [map_bind, map_pure, evalWithAnswerFn_withQueryLog]
 

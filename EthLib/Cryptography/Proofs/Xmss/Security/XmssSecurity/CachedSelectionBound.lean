@@ -5,6 +5,7 @@ public import
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.LossDecomposition
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.Scan.PerKey
 public import EthLib.Cryptography.Proofs.Xmss.QueryBound
+public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.HashOracle
 
 @[expose] public section
 
@@ -140,33 +141,6 @@ noncomputable def verifyCont (publicKey : PublicKey) (forgery : Forgery) :
   Concrete.scheme.verify publicKey forgery.leafIndex forgery.message forgery.signature >>=
     fun verified =>
       pure (forgery, verified)
-
-/-- A computation of the hash, lifted to the game, keeps its bound on a class of queries. -/
-theorem isQueryBoundP_liftM_hashSpec {p : OracleWorld.Domain → Prop} [DecidablePred p] {n : ℕ} :
-    ∀ (oa : OracleComp HashSpec α), IsQueryBoundP oa (fun x => p (.inr x)) n →
-      IsQueryBoundP (liftM oa : OracleComp OracleWorld α) p n := by
-  intro oa h
-  induction oa using OracleComp.inductionOn generalizing n with
-  | pure a => exact isQueryBoundP_pure _ _ _
-  | query_bind t k ih =>
-    rw [isQueryBoundP_query_bind_iff] at h
-    simp only [liftM_bind]
-    -- The lifted query costs one exactly in the class, and the rest is bounded by the induction.
-    refine (isQueryBoundP_bind (n := if p (.inr t) then 1 else 0) ?_
-      fun u _ => ih u (h.2 u)).mono ?_
-    · exact (isQueryBoundP_query_iff (spec := OracleWorld) _ (.inr t) _).2 fun hp => by simp [hp]
-    · split_ifs with hp
-      · have := h.1.resolve_left (not_not_intro hp)
-        omega
-      · omega
-
-/-- The scheme's verifier makes at most `172` queries of the game in any class. -/
-theorem verify_isQueryBoundP (p : OracleWorld.Domain → Prop) [DecidablePred p]
-    (publicKey : PublicKey) (leafIndex : LeafIndex) (message : Message) (signature : Signature) :
-    IsQueryBoundP (Concrete.scheme.verify publicKey leafIndex message signature) p 172 :=
-  isQueryBoundP_liftM_hashSpec _ (EthLib.Cryptography.Xmss.isQueryBoundP_verifyWith
-    (fun _ => (isQueryBoundP_map_iff _ _ _).2
-      ((isQueryBoundP_query_iff (spec := HashSpec) _ _ 1).2 fun _ => Nat.one_pos)) _ _ _)
 
 /-- The verification makes at most `172` queries of the game in any class. -/
 theorem verifyCont_isQueryBoundP (p : OracleWorld.Domain → Prop) [DecidablePred p]

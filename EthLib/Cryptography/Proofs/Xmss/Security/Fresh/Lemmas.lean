@@ -4,7 +4,7 @@ public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Potentials
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Layers
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Pricing
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Signer
-import EthLib.Cryptography.Proofs.Xmss.QueryBound
+import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.HashOracle
 import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Code
 import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.EncodingLemmas
 import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.StatementLemmas
@@ -33,37 +33,6 @@ count `codeword_card`, the rate facts `codewordRate_ne_zero` and `codewordRate_l
 open OracleComp OracleSpec ENNReal
 
 namespace XmssSecurity.Fresh
-
-/-! ## The verifier's query bound -/
-
-/-- A computation of the hash, lifted to the game, keeps its bound on a class of queries. -/
-theorem isQueryBoundP_liftM_hashSpec {α : Type} {p : OracleWorld.Domain → Prop} [DecidablePred p]
-    {n : ℕ} :
-    ∀ (oa : OracleComp HashSpec α), IsQueryBoundP oa (fun x => p (.inr x)) n →
-      IsQueryBoundP (liftM oa : OracleComp OracleWorld α) p n := by
-  intro oa h
-  induction oa using OracleComp.inductionOn generalizing n with
-  | pure a => exact isQueryBoundP_pure _ _ _
-  | query_bind t k ih =>
-    rw [isQueryBoundP_query_bind_iff] at h
-    simp only [liftM_bind]
-    -- The lifted query costs one exactly in the class, and the rest is bounded by the induction.
-    refine (isQueryBoundP_bind (n := if p (.inr t) then 1 else 0) ?_
-      fun u _ => ih u (h.2 u)).mono ?_
-    · exact (isQueryBoundP_query_iff (spec := OracleWorld) _ (.inr t) _).2 fun hp => by simp [hp]
-    · split_ifs with hp
-      · have := h.1.resolve_left (not_not_intro hp)
-        omega
-      · omega
-
-/-- The scheme's verifier makes at most 172 queries of the game in any class: EthLib's
-`isQueryBoundP_verifyWith` (`Xmss/QueryBound.lean`), lifted to the game's oracle. -/
-theorem verify_isQueryBoundP (p : OracleWorld.Domain → Prop) [DecidablePred p]
-    (publicKey : PublicKey) (leafIndex : LeafIndex) (message : Message) (signature : Signature) :
-    IsQueryBoundP (Concrete.scheme.verify publicKey leafIndex message signature) p 172 :=
-  isQueryBoundP_liftM_hashSpec _ (EthLib.Cryptography.Xmss.isQueryBoundP_verifyWith
-    (fun _ => (isQueryBoundP_map_iff _ _ _).2
-      ((isQueryBoundP_query_iff (spec := HashSpec) _ _ 1).2 fun _ => Nat.one_pos)) _ _ _)
 
 variable (A : Adversary)
 

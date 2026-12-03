@@ -5,64 +5,13 @@ public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.IdealS
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.Execution
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.LazyScheme
 public import EthLib.Cryptography.Proofs.SupportBind
+public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.HashOracle
 
 @[expose] public section
 
 open OracleComp OracleSpec
 
 namespace XmssSecurity
-
-theorem randomOracle_query_result_cache_eq_cacheQuery
-    (input : HashInput) (initialCache middleCache : QueryCache HashSpec)
-    (output : HashOutput)
-    (hmem : (output, middleCache) ∈ support
-      ((randomOracle (spec := HashSpec) input).run initialCache)) :
-    middleCache = initialCache.cacheQuery input output := by
-  cases hcached : initialCache input with
-  | none =>
-      rw [QueryImpl.withCaching_run_none _ hcached, support_map,
-        Set.mem_image] at hmem
-      obtain ⟨sampled, _hsampled, heq⟩ := hmem
-      cases heq
-      rfl
-  | some cached =>
-      rw [QueryImpl.withCaching_run_some _ hcached, support_pure,
-        Set.mem_singleton_iff] at hmem
-      cases hmem
-      apply QueryCache.ext
-      intro candidate
-      by_cases heq : candidate = input
-      · subst candidate
-        rw [QueryCache.cacheQuery_self, hcached]
-      · rw [QueryCache.cacheQuery_of_ne _ _ heq]
-
-theorem withQueryLog_finalCache_eq_extendHashCacheWithLog {alpha : Type}
-    (computation : OracleComp HashSpec alpha)
-    (initialCache : QueryCache HashSpec)
-    (result : (alpha × QueryLog HashSpec) × QueryCache HashSpec)
-    (hmem : result ∈ support
-      ((simulateQ randomOracle computation.withQueryLog).run initialCache)) :
-    result.2 = extendHashCacheWithLog initialCache result.1.2 := by
-  induction computation using OracleComp.inductionOn generalizing
-      initialCache result with
-  | pure value =>
-      simp only [withQueryLog_pure, simulateQ_pure, StateT.run_pure,
-        support_pure, Set.mem_singleton_iff] at hmem
-      subst result
-      rfl
-  | query_bind input next ih =>
-      change result ∈ support ((simulateQ randomOracle
-        ((simulateQ loggingOracle
-          (liftM (OracleSpec.query input) >>= next)).run)).run initialCache) at hmem
-      rw [OracleComp.run_simulateQ_loggingOracle_query_bind,
-        simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hmem
-      obtain ⟨⟨output, middleCache⟩, hquery, hrest⟩ := hmem
-      rw [simulateQ_map, StateT.run_map, support_map] at hrest
-      obtain ⟨continuationResult, hcontinuation, rfl⟩ := hrest
-      rw [extendHashCacheWithLog]
-      rw [← randomOracle_query_result_cache_eq_cacheQuery input initialCache
-        middleCache output (by simpa only [simulateQ_spec_query] using hquery)]
-      exact ih output middleCache continuationResult hcontinuation
 
 theorem hashCacheOfLog_eq_finalCache_of_empty {alpha : Type}
     (computation : OracleComp HashSpec alpha)
