@@ -384,6 +384,18 @@ theorem record_at_mem {bytes : ByteArray} {records : List Record}
   rw [← hr]
   exact this
 
+/-- The split gives the records before the last one, then the last one. -/
+theorem splitLast_eq_some {rs front : List Record} {last : Record}
+    (h : splitLast rs = some (front, last)) : rs = front ++ [last] := by
+  unfold splitLast at h
+  split at h
+  · rename_i last' front' hrev
+    simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    rw [← List.reverse_reverse rs, hrev]
+    simp
+  · cases h
+
 /-! ### Index records -/
 
 /-- The data of an index that reads has 16 bytes plus 8 bytes per offset. -/

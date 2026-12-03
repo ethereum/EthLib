@@ -14701,6 +14701,54 @@
    "error_class": "Era1Error",
    "docstring":
    "The contents of an era1 file, as plain values.\n\nThey are the first block number, the blocks, the other records and the accumulator.\n\nEach block is its header, body and receipts as RLP, and its total difficulty.\n\nEach other record is its type and its data."},
+  {"summary": "The contents of an e2hs file, as plain values.",
+   "signature":
+   "(data: bytes) -> tuple[int, list[tuple[bytes, bytes, bytes, bytes]], list[tuple[int, bytes]]]",
+   "sequence_reader": null,
+   "operation": "EthLib.Execution.History.Exports.decodeE2hsOf",
+   "method": "e2hs_decode",
+   "errors":
+   [{"type": "EthLib.Execution.History.E2hsError",
+     "codes":
+     [{"constructor": "e2store", "code": 1},
+      {"constructor": "noIndex", "code": 2},
+      {"constructor": "misplacedRecord", "code": 3},
+      {"constructor": "blockTotal", "code": 4},
+      {"constructor": "blockCount", "code": 5},
+      {"constructor": "startingNumber", "code": 6},
+      {"constructor": "blockOffset", "code": 7},
+      {"constructor": "frame", "code": 8},
+      {"constructor": "ssz", "code": 9},
+      {"constructor": "rlp", "code": 10},
+      {"constructor": "blockNumber", "code": 11},
+      {"constructor": "parentHash", "code": 12}]}],
+   "error_class": "E2hsError",
+   "docstring":
+   "The contents of an e2hs file, as plain values.\n\nThey are the first block number, the blocks and the other records.\n\nEach block is its header, the SSZ of the proof of its header, its body and its receipts.\n\nEach other record is its type and its data."},
+  {"summary":
+   "The name of an e2hs file on a network, or the fault of the file.",
+   "signature": "(network: str, data: bytes) -> str",
+   "sequence_reader": null,
+   "operation": "EthLib.Execution.History.Exports.e2hsFileNameOf",
+   "method": "e2hs_file_name",
+   "errors":
+   [{"type": "EthLib.Execution.History.E2hsError",
+     "codes":
+     [{"constructor": "e2store", "code": 1},
+      {"constructor": "noIndex", "code": 2},
+      {"constructor": "misplacedRecord", "code": 3},
+      {"constructor": "blockTotal", "code": 4},
+      {"constructor": "blockCount", "code": 5},
+      {"constructor": "startingNumber", "code": 6},
+      {"constructor": "blockOffset", "code": 7},
+      {"constructor": "frame", "code": 8},
+      {"constructor": "ssz", "code": 9},
+      {"constructor": "rlp", "code": 10},
+      {"constructor": "blockNumber", "code": 11},
+      {"constructor": "parentHash", "code": 12}]}],
+   "error_class": "E2hsError",
+   "docstring":
+   "The name of an e2hs file on a network, or the fault of the file."},
   {"summary": "The contents of an ere file, as plain values.",
    "signature":
    "(data: bytes) -> tuple[int, list[int], list[tuple[bytes, bytes, bytes | None, int | None, tuple[int | None, bytes] | None, int]], list[tuple[int, bytes]], bytes | None]",

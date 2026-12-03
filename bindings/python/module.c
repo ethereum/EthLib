@@ -117,6 +117,7 @@ PyObject* ETH_WIRE_ERROR;
 PyObject* SNAP_ERROR;
 PyObject* ERA1_ERROR;
 PyObject* ERE_ERROR;
+PyObject* E2HS_ERROR;
 PyObject* ERA_ERROR;
 PyObject* TRANSACTION_ERROR;
 PyObject* VRF_ERROR;
@@ -1257,6 +1258,8 @@ static PyMethodDef methods[] = {
   {"snap_verify_account_range", py_snap_verify_account_range, METH_VARARGS, DOC_snap_verify_account_range},
   {"snap_verify_storage_ranges", py_snap_verify_storage_ranges, METH_VARARGS, DOC_snap_verify_storage_ranges},
   {"era1_decode", py_era1_decode, METH_VARARGS, DOC_era1_decode},
+  {"e2hs_decode", py_e2hs_decode, METH_VARARGS, DOC_e2hs_decode},
+  {"e2hs_file_name", py_e2hs_file_name, METH_VARARGS, DOC_e2hs_file_name},
   {"ere_decode", py_ere_decode, METH_VARARGS, DOC_ere_decode},
   {"ere_file_name", py_ere_file_name, METH_VARARGS, DOC_ere_file_name},
   {"era_decode", py_era_decode, METH_VARARGS, DOC_era_decode},
@@ -1496,6 +1499,7 @@ PyInit__native(void) {
     SNAP_ERROR = PyObject_GetAttrString(errors, "SnapError");
     ERA1_ERROR = PyObject_GetAttrString(errors, "Era1Error");
     ERE_ERROR = PyObject_GetAttrString(errors, "EreError");
+    E2HS_ERROR = PyObject_GetAttrString(errors, "E2hsError");
     ERA_ERROR = PyObject_GetAttrString(errors, "EraError");
     TRANSACTION_ERROR = PyObject_GetAttrString(errors, "TransactionError");
     VRF_ERROR = PyObject_GetAttrString(errors, "VrfError");

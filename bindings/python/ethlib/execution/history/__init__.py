@@ -1,11 +1,11 @@
-"""Era1 and ere files, which hold the execution blocks of the chain."""
+"""Era1, e2hs and ere files, which hold the execution blocks of the chain."""
 
 from dataclasses import dataclass
 
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
-from ethlib.errors import Era1Error, EreError
+from ethlib.errors import E2hsError, Era1Error, EreError
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -43,6 +43,45 @@ def decode_era1(data: bytes) -> Era1File:
         others=tuple(others),
         accumulator=accumulator,
     )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class E2hsBlock:
+    """One block of an e2hs file: its header, body and receipts as RLP, and its header proof."""
+
+    header: bytes
+    # The SSZ bytes of the proof of the header, which EthLib does not decode.
+    proof: bytes
+    body: bytes
+    receipts: bytes
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class E2hsFile:
+    """The contents of an e2hs file."""
+
+    starting_number: int
+    blocks: tuple[E2hsBlock, ...]
+    # The records between the blocks and the index, each as its type and its data.
+    others: tuple[tuple[int, bytes], ...]
+
+
+def decode_e2hs(data: bytes) -> E2hsFile:
+    """The contents of an e2hs file; a file that does not verify raises E2hsError."""
+    starting_number, blocks, others = _native.e2hs_decode(data)
+    return E2hsFile(
+        starting_number=starting_number,
+        blocks=tuple(
+            E2hsBlock(header=header, proof=proof, body=body, receipts=receipts)
+            for header, proof, body, receipts in blocks
+        ),
+        others=tuple(others),
+    )
+
+
+def e2hs_file_name(network: str, data: bytes) -> str:
+    """The name of an e2hs file on a network; a file that does not verify raises E2hsError."""
+    return _native.e2hs_file_name(network, data)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -109,6 +148,9 @@ def ere_file_name(network: str, data: bytes) -> str:
 
 
 __all__ = [
+    "E2hsBlock",
+    "E2hsError",
+    "E2hsFile",
     "Era1Block",
     "Era1Error",
     "Era1File",
@@ -116,7 +158,9 @@ __all__ = [
     "EreError",
     "EreFile",
     "EreProof",
+    "decode_e2hs",
     "decode_era1",
     "decode_ere",
+    "e2hs_file_name",
     "ere_file_name",
 ]

@@ -258,6 +258,7 @@ def _make_extension() -> Extension:
             "bindings/python/eth.c",
             "bindings/python/snap.c",
             "bindings/python/era1.c",
+            "bindings/python/e2hs.c",
             "bindings/python/ere.c",
             "bindings/python/era.c",
             "bindings/python/snappy.c",

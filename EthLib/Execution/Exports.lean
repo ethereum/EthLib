@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Exports.Blocks
 public import EthLib.Execution.Exports.Era1
+public import EthLib.Execution.Exports.E2hs
 public import EthLib.Execution.Exports.Ere
 public import EthLib.Execution.Exports.Errors
 public import EthLib.Execution.Exports.Evm

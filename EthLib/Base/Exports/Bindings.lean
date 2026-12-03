@@ -2196,6 +2196,13 @@ def bindings : List Binding := [
     "(data: bytes) -> tuple[int, list[tuple[bytes, bytes, bytes, int]], " ++
       "list[tuple[int, bytes]], bytes]",
     [`EthLib.Execution.History.Era1Error], some "Era1Error"⟩,
+  ⟨"e2hs_decode", `EthLib.Execution.History.Exports.decodeE2hsOf,
+    "(data: bytes) -> tuple[int, list[tuple[bytes, bytes, bytes, bytes]], " ++
+      "list[tuple[int, bytes]]]",
+    [`EthLib.Execution.History.E2hsError], some "E2hsError"⟩,
+  ⟨"e2hs_file_name", `EthLib.Execution.History.Exports.e2hsFileNameOf,
+    "(network: str, data: bytes) -> str",
+    [`EthLib.Execution.History.E2hsError], some "E2hsError"⟩,
   ⟨"ere_decode", `EthLib.Execution.History.Exports.decodeEreOf,
     "(data: bytes) -> tuple[int, list[int], list[tuple[bytes, bytes, bytes | None, int | None, " ++
       "tuple[int | None, bytes] | None, int]], list[tuple[int, bytes]], bytes | None]",

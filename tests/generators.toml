@@ -825,6 +825,11 @@ cases = ["**"]
 generator = "not established"
 checked = "the file holds mainnet blocks 0 to 8191 with receipts and total difficulty, and records no exporting tool"
 
+[[archives."e2hs/mainnet-00000-a6860fef"]]
+cases = ["**"]
+generator = "not established"
+checked = "the file holds mainnet blocks 0 to 8191, each header with its proof, and records no exporting tool"
+
 [[archives."eth-clients/mainnet@8cad4805/genesis.ssz"]]
 cases = ["**"]
 generator = "not established"
