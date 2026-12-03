@@ -51,13 +51,16 @@ section KeyFacts
 
 variable {ι κ' : Type} {spec : OracleSpec ι} {key : ι → Option κ'}
 
-theorem freshKeyQueries_query_bind_iff {α : Type} {A : Set κ'} {q : ι}
+/-- A query, then a continuation, is fresh when its key is available and each continuation is fresh
+on the keys left. -/
+theorem _root_.OracleComp.freshKeyQueries_query_bind_iff {α : Type} {A : Set κ'} {q : ι}
     {next : spec q → OracleComp spec α} :
     FreshKeyQueries key A (liftM (spec.query q) >>= next) ↔
       (∀ c ∈ key q, c ∈ A) ∧ ∀ x, FreshKeyQueries key
         (match key q with | some c => A \ {c} | none => A) (next x) := Iff.rfl
 
-theorem FreshKeyQueries.of_query_bind_none {α : Type} {A : Set κ'} {q : ι}
+/-- After a query with no key, each continuation of a fresh program is fresh on the same keys. -/
+theorem _root_.OracleComp.FreshKeyQueries.of_query_bind_none {α : Type} {A : Set κ'} {q : ι}
     {next : spec q → OracleComp spec α} (hq : key q = none)
     (h : FreshKeyQueries key A (liftM (spec.query q) >>= next)) (x : spec q) :
     FreshKeyQueries key A (next x) := by
@@ -65,7 +68,9 @@ theorem FreshKeyQueries.of_query_bind_none {α : Type} {A : Set κ'} {q : ι}
   simp only [hq] at h'
   exact h'
 
-theorem FreshKeyQueries.of_query_bind_some {α : Type} {A : Set κ'} {q : ι} {c : κ'}
+/-- A fresh program's query with key `c` finds `c` available, and each continuation is fresh
+without `c`. -/
+theorem _root_.OracleComp.FreshKeyQueries.of_query_bind_some {α : Type} {A : Set κ'} {q : ι} {c : κ'}
     {next : spec q → OracleComp spec α} (hq : key q = some c)
     (h : FreshKeyQueries key A (liftM (spec.query q) >>= next)) :
     c ∈ A ∧ ∀ x, FreshKeyQueries key (A \ {c}) (next x) := by
@@ -74,7 +79,7 @@ theorem FreshKeyQueries.of_query_bind_some {α : Type} {A : Set κ'} {q : ι} {c
   exact ⟨h'.1 c rfl, h'.2⟩
 
 /-- More available keys keep a program fresh. -/
-theorem FreshKeyQueries.mono_set {α : Type} {A B : Set κ'} {oa : OracleComp spec α}
+theorem _root_.OracleComp.FreshKeyQueries.mono_set {α : Type} {A B : Set κ'} {oa : OracleComp spec α}
     (h : FreshKeyQueries key A oa) (hAB : A ⊆ B) : FreshKeyQueries key B oa := by
   induction oa using OracleComp.inductionOn generalizing A B with
   | pure x => exact FreshKeyQueries.pure _ _ x
@@ -87,7 +92,7 @@ theorem FreshKeyQueries.mono_set {α : Type} {A B : Set κ'} {oa : OracleComp sp
         (Set.sdiff_subset_sdiff_left hAB)
 
 /-- Two programs fresh on disjoint key sets, in sequence, are fresh on the union. -/
-theorem FreshKeyQueries.bind_union {α β : Type} {A₁ A₂ : Set κ'} {oa : OracleComp spec α}
+theorem _root_.OracleComp.FreshKeyQueries.bind_union {α β : Type} {A₁ A₂ : Set κ'} {oa : OracleComp spec α}
     {f : α → OracleComp spec β} (h : FreshKeyQueries key A₁ oa)
     (hf : ∀ x, FreshKeyQueries key A₂ (f x)) (hd : Disjoint A₁ A₂) :
     FreshKeyQueries key (A₁ ∪ A₂) (oa >>= f) := by
