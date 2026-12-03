@@ -185,7 +185,9 @@ def test_idontwant_skips_the_peer_when_relaying() -> None:
     assert out == Out()
     assert state == replace(JOINED, idontwants=((A, 1),), dont_send=((A, ((M_ID, 1_000),)),))
     _, out = _receive(C, Rpc(publish=(M,)), state, now=2_000)
-    assert out == Out(forward=((B, M),), delivered=(M,))
+    assert out == Out(
+        forward=((B, M),), delivered=(M,), events=((C, ("first", TOPIC, M_ID, "accept")),)
+    )
 
 
 def test_idontwant_lasts_the_seen_lifetime() -> None:
@@ -279,7 +281,9 @@ def test_phase0_ids_follow_the_phase0_rule() -> None:
 
 def test_accepted_message_is_delivered_cached_and_forwarded_to_the_mesh() -> None:
     state, out = _receive(A, Rpc(publish=(M,)), JOINED)
-    assert out == Out(forward=((A, M), (B, M)), delivered=(M,))
+    assert out == Out(
+        forward=((A, M), (B, M)), delivered=(M,), events=((A, ("first", TOPIC, M_ID, "accept")),)
+    )
     assert state.seen == ((M_ID, 1_000),)
     assert state.mcache == (((M_ID, M),),)
 
@@ -288,7 +292,8 @@ def test_seen_message_is_neither_validated_nor_forwarded() -> None:
     state, _ = _receive(A, Rpc(publish=(M,)), JOINED)
     # B's copy would be rejected, but the seen cache stops it before validation.
     again, out = _receive(B, Rpc(publish=(M,)), state, validation={M_ID: ("reject", "bad")})
-    assert out == Out()
+    # The score reads the repeated delivery, which the router names.
+    assert out == Out(events=((B, ("duplicate", TOPIC, M_ID)),))
     assert again == state
 
 
@@ -297,7 +302,7 @@ def test_seen_entry_expires_after_its_lifetime() -> None:
     lifetime = PARAMS.seen_ttl * 1000
     _, inside = _receive(B, Rpc(publish=(M,)), state, now=1_000 + lifetime - 1)
     _, after = _receive(B, Rpc(publish=(M,)), state, now=1_000 + lifetime)
-    assert inside == Out()
+    assert inside == Out(events=((B, ("duplicate", TOPIC, M_ID)),))
     assert after.delivered == (M,)
 
 
@@ -306,7 +311,8 @@ def test_message_not_accepted_is_neither_delivered_nor_forwarded(
     result: ValidationResult,
 ) -> None:
     state, out = _receive(A, Rpc(publish=(M,)), JOINED, validation={M_ID: result})
-    assert out == Out()
+    # The router names the first delivery with its validation, for the score.
+    assert out == Out(events=((A, ("first", TOPIC, M_ID, result)),))
     # Its ID stays in the seen cache, and the message cache stays empty.
     assert state.seen == ((M_ID, 1_000),)
     assert state.mcache == ((),)
@@ -314,7 +320,7 @@ def test_message_not_accepted_is_neither_delivered_nor_forwarded(
 
 def test_message_without_validation_result_is_ignored() -> None:
     state, out = _receive(A, Rpc(publish=(M,)), JOINED, validation={})
-    assert out == Out()
+    assert out == Out(events=((A, ("first", TOPIC, M_ID, ("ignore", "no validation result"))),))
     assert state.seen == ((M_ID, 1_000),)
 
 
@@ -329,6 +335,16 @@ def test_message_on_unjoined_topic_is_dropped_before_the_seen_cache() -> None:
 def test_graft_below_high_bound_joins_the_mesh() -> None:
     state, out = _receive(C, Rpc(control=Control(graft=(Graft(topic_id=TOPIC),))), JOINED)
     assert _mesh(state) == (A, B, C)
+    assert out == Out(events=((C, ("graft", TOPIC)),))
+
+
+def test_prune_names_the_departure_of_a_mesh_peer_only() -> None:
+    prune = Rpc(control=Control(prune=(Prune(topic_id=TOPIC, backoff=60),)))
+    state, out = _receive(A, prune, JOINED)
+    assert _mesh(state) == (B,)
+    assert out == Out(events=((A, ("prune", TOPIC)),))
+    # A peer outside the mesh leaves nothing, so the score reads no departure.
+    _, out = _receive(D, prune, JOINED)
     assert out == Out()
 
 
@@ -342,7 +358,11 @@ def test_graft_within_backoff_gets_prune_and_extends_backoff() -> None:
     assert _mesh(state) == (A, B)
     assert state.backoff == (((TOPIC, D), 60_000 + EXTEND_MS),)
     # What remains: 60 s + 30 s - 10 s, in whole seconds.
-    assert out == Out(control=((D, Control(prune=(Prune(topic_id=TOPIC, backoff=80),))),))
+    # PRUNE Backoff lets the router penalize the early GRAFT, so the router names it.
+    assert out == Out(
+        control=((D, Control(prune=(Prune(topic_id=TOPIC, backoff=80),))),),
+        events=((D, ("graft_in_backoff", TOPIC)),),
+    )
 
 
 def test_remaining_backoff_rounds_up() -> None:

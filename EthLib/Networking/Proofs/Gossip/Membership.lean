@@ -61,11 +61,13 @@ variable (p : GossipsubParameters) (c : ClientChoices) (sel : Select)
 
 /-- Joining a new topic sends one GRAFT per peer of its new mesh, in the mesh order.
 
-It sends nothing else. -/
+It names the arrival of each of them in the mesh for the score, and does nothing else. -/
 theorem join_out (h : topic ∉ s.topics) :
     (join p sel standing now topic s).2 =
       { control := (peersOf (join p sel standing now topic s).1.mesh topic).map
-          (·, graftOf topic) } := by
+          (·, graftOf topic)
+        events := (peersOf (join p sel standing now topic s).1.mesh topic).map
+          (·, .graft topic) } := by
   simp only [join, h, ↓reduceIte, Router.peersOf_setPeers]
 
 /-- The mesh of a newly joined topic has at most the target number of peers.
@@ -163,10 +165,11 @@ theorem join_explicit (hsel : sel.Lawful) (h : ∀ t, ∀ q ∈ peersOf s.mesh t
 
 /-- Leaving a joined topic sends a PRUNE with the unsubscribe backoff to each of its mesh peers.
 
-It sends nothing else. -/
+It names the departure of each of them from the mesh for the score, and does nothing else. -/
 theorem leave_out (h : topic ∈ s.topics) :
     (leave c now topic s).2 =
-      { control := (peersOf s.mesh topic).map (·, pruneOf topic c.unsubscribeBackoffS) } := by
+      { control := (peersOf s.mesh topic).map (·, pruneOf topic c.unsubscribeBackoffS)
+        events := (peersOf s.mesh topic).map (·, .prune topic) } := by
   simp only [leave, h, not_true_eq_false, ↓reduceIte]
 
 /-- After leaving a topic, the topic is not joined. -/

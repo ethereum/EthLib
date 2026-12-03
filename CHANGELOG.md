@@ -1885,6 +1885,18 @@ Not yet released.
 
 ### Changes that break callers
 
+- Each step of the gossipsub router (`Networking/Gossip/Router.lean`) now names the events of the peer score that it saw.
+  They are in the new field `events` of `Out`, each with its peer, and of the new type `ScoreEvent`.
+  A peer joins or leaves a mesh, delivers the first or a repeated message of an ID on a joined topic, or sends a GRAFT within its backoff.
+  `receiveMessage` takes the sender, and `receivePrune` folds over the state and the events so far.
+  `join_out` and `leave_out` (`Networking/Proofs/Gossip/Membership.lean`) now state the events of the mesh too.
+  `receiveRpc_events_src` (`Networking/Proofs/Gossip/Router.lean`) shows that an RPC names only events of its sender.
+  `receiveRpc_graft_event` and `receiveRpc_prune_event` show that it names each change of a mesh, and `receiveRpc_first_event` each first delivery of a new ID on a joined topic.
+  `receiveRpc_graft_penalty` shows that it names a GRAFT for a joined topic within the backoff, from a sender neither explicit nor graylisted, for a penalty.
+  `heartbeat_graft_event` and `heartbeat_prune_event` (`Networking/Proofs/Gossip/Heartbeat.lean`) cover the heartbeat.
+  It names every peer that it adds to a mesh or removes from the mesh of a joined topic.
+  In Python, `Out` has the field `events`, and the type `ScoreEvent` (`ethlib.networking.gossip.router`).
+
 - `isWithinWeakSubjectivityPeriod` (`Consensus/WeakSubjectivity.lean`) now accepts the state at the checkpoint when that state is at the first slot of the epoch.
   Such a state does not hold the root of its own slot yet, so the check failed for it before.
   `checkpointBlockRoot` gives the root that the check compares: from the latest block header at the first slot, and from the buffer of block roots after it.

@@ -143,6 +143,8 @@ def test_example_grafts_then_gossips_outside_the_new_mesh() -> None:
     assert out.control == tuple((peer, _graft(TOPIC)) for peer in PEERS[5:8]) + tuple(
         (peer, _ihave(TOPIC, (M_ID,))) for peer in PEERS[8:14]
     )
+    # The score reads the arrival of each grafted peer in the mesh.
+    assert out.events == tuple((peer, ("graft", TOPIC)) for peer in PEERS[5:8])
     assert new.mcache == ((), ((M_ID, M),))
 
 
@@ -169,6 +171,7 @@ def test_negative_peer_is_pruned_with_the_backoff() -> None:
     new, out = _beat(state, standing={PEERS[0]: Standing(negative=True)})
     assert dict(new.mesh)[OTHER] == PEERS[1:13]
     assert out.control == ((PEERS[0], _prune(OTHER, 60)),)
+    assert out.events == ((PEERS[0], ("prune", OTHER)),)
     assert new.backoff == (((OTHER, PEERS[0]), NOW + 60_000),)
 
 
@@ -379,7 +382,10 @@ def test_join_takes_the_fanout_first() -> None:
     mesh = PEERS[10:12] + PEERS[:6]
     expected = replace(state, topics=(TOPIC,), mesh=((TOPIC, mesh),), fanout=(), last_publish=())
     assert new == expected
-    assert out == Out(control=tuple((peer, _graft(TOPIC)) for peer in mesh))
+    assert out == Out(
+        control=tuple((peer, _graft(TOPIC)) for peer in mesh),
+        events=tuple((peer, ("graft", TOPIC)) for peer in mesh),
+    )
 
 
 def test_join_does_not_graft_a_fanout_peer_twice() -> None:
@@ -416,7 +422,10 @@ def test_leave_prunes_the_mesh_with_the_unsubscribe_backoff() -> None:
     assert new.topics == (OTHER,)
     assert new.mesh == ((OTHER, PEERS[2:4]),)
     assert set(new.backoff) == {((TOPIC, peer), NOW + 10_000) for peer in PEERS[:2]}
-    assert out == Out(control=tuple((peer, _prune(TOPIC, 10)) for peer in PEERS[:2]))
+    assert out == Out(
+        control=tuple((peer, _prune(TOPIC, 10)) for peer in PEERS[:2]),
+        events=tuple((peer, ("prune", TOPIC)) for peer in PEERS[:2]),
+    )
 
 
 def test_leave_of_a_topic_not_joined_changes_nothing() -> None:
@@ -506,7 +515,8 @@ def test_own_message_received_back_is_not_forwarded() -> None:
         rpc=Rpc(publish=(M,)),
         state=published,
     )
-    assert out == Out()
+    # The router names the repeated delivery for the score, and sends nothing.
+    assert out == Out(events=((PEERS[0], ("duplicate", TOPIC, M_ID)),))
 
 
 # Client choices outside the bounds of gossipsub v1.1.

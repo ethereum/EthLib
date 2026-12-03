@@ -555,11 +555,19 @@ def gossipRouterStateRecord : PythonRecord := ⟨gossipTypesModule, "RouterState
     ("dont_send", "list[tuple[bytes, SeenCacheValue]]")],
   some `EthLib.Networking.Gossip.RouterState⟩
 
+/-- The Python type of an event of the peer score that a router step names. -/
+def gossipScoreEventAlias : PythonAlias := ⟨gossipTypesModule, "ScoreEvent",
+  "A score event: a mesh arrival or departure, a first or repeated delivery, or an early GRAFT.",
+  "tuple[Literal['graft', 'prune', 'graft_in_backoff'], str] | " ++
+    "tuple[Literal['first'], str, bytes, ValidationResult] | " ++
+    "tuple[Literal['duplicate'], str, bytes]"⟩
+
 /-- The Python type of what a router step sends and delivers at the gossip exports. -/
 def gossipOutRecord : PythonRecord := ⟨gossipTypesModule, "OutValue",
   "What the router sends and delivers on one step, in the order it was produced.",
   [("forward", "list[tuple[bytes, MessageValue]]"), ("answers", "list[tuple[bytes, MessageValue]]"),
-    ("control", "list[tuple[bytes, ControlValue]]"), ("delivered", "list[MessageValue]")],
+    ("control", "list[tuple[bytes, ControlValue]]"), ("delivered", "list[MessageValue]"),
+    ("events", "list[tuple[bytes, ScoreEvent]]")],
   some `EthLib.Networking.Gossip.Out⟩
 
 /-- Every Python type that the generator writes, in the order of definition. -/
@@ -588,7 +596,8 @@ def pythonTypes : List PythonType := [.alias noiseCipherAlias, .alias noiseState
   .record gossipPeerInfoRecord, .record gossipPruneRecord, .record gossipIDontWantRecord,
   .record gossipControlExtensionsRecord, .record gossipControlRecord, .record gossipPartialRecord,
   .record gossipRpcRecord, .record gossipMessageCacheRecord, .record gossipSeenCacheRecord,
-  .record gossipCountsRecord, .record gossipRouterStateRecord, .record gossipOutRecord]
+  .record gossipCountsRecord, .record gossipRouterStateRecord, .alias gossipScoreEventAlias,
+  .record gossipOutRecord]
 
 /-- The types as plain data: module, name, comment, then the alias type or the record. -/
 def pythonTypesData :
