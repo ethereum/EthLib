@@ -88,15 +88,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1361 | 11 |
-| altair | 1378 | 11 |
-| bellatrix | 1379 | 11 |
-| shapella | 1390 | 11 |
-| dencun | 1399 | 11 |
-| pectra | 1421 | 11 |
-| fusaka | 1428 | 11 |
-| glamsterdam | 1554 | 13 |
-| hegota | 1542 | 13 |
+| phase0 | 1364 | 11 |
+| altair | 1381 | 11 |
+| bellatrix | 1382 | 11 |
+| shapella | 1393 | 11 |
+| dencun | 1402 | 11 |
+| pectra | 1424 | 11 |
+| fusaka | 1431 | 11 |
+| glamsterdam | 1557 | 13 |
+| hegota | 1545 | 13 |
 <!-- end generated -->
 
 ### Budgets of the hash-based signature theorems
@@ -8401,21 +8401,34 @@ The empty answer is accepted only when the range has no known update.
 `bestUpdatesByPeriod` (`Consensus/LightClient/FullNode.lean`) gives the best update of each sync committee period, which a full node serves, among the updates it is given.
 It follows the notes on deriving updates in the [Altair full node text](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/altair/light-client/full-node.md#create_light_client_update).
 An update belongs to the period of its attested header, and it counts only when its signature slot is in the same period.
-The ranking is `isBetterUpdate`.
-`bestUpdatesByPeriod_period` (`Consensus/Proofs/LightClient/FullNode.lean`) shows that the best update of a period has its attested and signature slots in that period.
-`bestUpdatesByPeriod_not_better` shows that no counted candidate of that period ranks above it, and `bestUpdatesByPeriod_mem` that it is one of the candidates.
-`bestUpdatesByPeriod_isSome` shows that each period of a counted candidate has a best update, so the statements before it are not vacuous.
+The candidates are updates each paired with its fork, so the type admits the candidates of a period that spans a fork.
+The source ranks updates of one fork, with `isBetterUpdate`, and does not say how a full node ranks updates of two forks.
+EthLib decides it: `isBetterAnyUpdate` ranks them with `isBetterUpdate` after the update of the earlier fork is upgraded to the later fork, for the comparison only.
+That is the local upgrade that the [light client fork documents](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/electra/light-client/fork.md#upgrading-light-client-data) describe for a store of a later fork.
+Each update is kept in its own form, as the [same document](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/electra/light-client/fork.md#introduction) says of the network: "the data being exchanged over the network protocols uses the original format".
+`LightClientUpdate.updateRank_upgrade` (`Consensus/Proofs/LightClient/BestUpdates.lean`) shows that an upgrade keeps the rank of an update, the key that `isBetterUpdate_eq_rank_lt` (`Consensus/Proofs/LightClient/Sync.lean`) orders.
+So `isBetterAnyUpdate_eq` shows that a comparison that succeeds orders the two ranks, whichever update was upgraded.
+`isBetterAnyUpdate_same` shows that two updates of one fork compare as `isBetterUpdate` does.
+An upgrade from a fork before Gloas to Gloas or later computes a Merkle proof, which can fail in the types.
+`bestUpdatesByPeriod` then returns that error for the whole map, rather than skip the candidate; the source does not settle this case.
+`bestUpdatesByPeriod_ok_of_side` shows that it succeeds when the candidates are all of forks before Gloas, or all of Gloas and later.
+No theorem shows that it succeeds for a period that spans the Gloas fork.
+`bestUpdatesByPeriod_period` (`Consensus/Proofs/LightClient/BestUpdates.lean`) shows that the best update of a period has its attested and signature slots in that period.
+`bestUpdatesByPeriod_not_better` shows that no counted candidate of that period has a higher rank, whether or not the two compare.
+`bestUpdatesByPeriod_not_isBetterAnyUpdate` and `bestUpdatesByPeriod_not_isBetterUpdate` restate it with `isBetterAnyUpdate`, and with `isBetterUpdate` for a candidate of the same fork.
+`bestUpdatesByPeriod_mem` shows that the best update is one of the candidates, with its own fork.
+`bestUpdatesByPeriod_isSome` shows that each period of a counted candidate has a best update.
+With `bestUpdatesByPeriod_ok_of_side`, it shows that the statements before it are not vacuous.
+`bestUpdatesByPeriod_checkUpdateFork` shows, as a corollary of membership, that the best update passes `checkUpdateFork` when every candidate does.
 The candidates are updates that `createLightClientUpdate` derives, so each has at least `MIN_SYNC_COMMITTEE_PARTICIPANTS` signers; the definition does not check it.
 The source keeps only updates whose aggregate comes from a block of the canonical chain.
 The caller gives only those, since the fork choice selects that chain.
 Of two updates that rank alike, the source does not say which one to serve.
 The definition keeps the one given first, which no theorem states.
 On one chain, updates that rank alike share their signature slot, so their signature block, and are the same update.
+Across forks this needs every candidate to pass `checkUpdateFork`, so that the attested slot fixes the fork.
 The source asks for the best update at least for the periods of the epochs that a node keeps blocks for; the caller gives candidates that cover them.
-The candidates are of one fork, as `isBetterUpdate` compares two updates of one fork.
-So a period that spans a fork is not covered.
-The source ranks such updates by upgrading the older one only for the comparison, and serves the winner in its own fork.
-An update upgraded to the later fork would fail `checkUpdateFork`, so the caller cannot upgrade the candidates first.
+An update upgraded to the later fork would fail `checkUpdateFork`, so the candidates are not upgraded before they are ranked.
 The map that it returns can be the known updates that `updatesInRange` reads, and each update is paired with its fork for the JSON and SSZ answers.
 `decodeUpdateChunks_encode` shows that the SSZ chunks of updates decode back to the updates, each with its fork, on a chain that passes the check of fork digests.
 It assumes a preset with a nonempty logs bloom and sync committee, as the round trip of SSZ for these containers does.
