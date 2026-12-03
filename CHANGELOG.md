@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean, `Base.length_flatMap_eq_mul` and `Base.getElem?_flatMap_mul_add` (`Base/Proofs/List.lean`) read a list joined from pieces of `k` items each.
   The first states that it has `k` items per piece; the second, that item `k * i + j`, for `j < k`, is item `j` of piece `i`.
-  The length lemma replaces the inductions of `ByteOrder.length_flatMap_toBE`, `length_flatMap_byteHexDigits`, `byteListBits_length`, `size_spongeBlocksBytes`, `flatMap_byteBits_length`, `flatMap_bytesLE_length'` and `length_bytesToNibbleList`.
+  The length lemma replaces the inductions of `ByteOrder.length_flatMap_toBE`, `length_flatMap_byteHexDigits`, `byteListBits_length`, `size_spongeBlocksBytes`, `flatMap_byteBits_length`, `flatMap_bytesLE_length'`, `length_bytesToNibbleList` and `getCustodyColumns_length`.
   It also replaces private length lemmas in the Keccak exports, Keccak lanes, CRC and pairing precompile proofs.
   The index lemma replaces those of `getD_flatMap_bytesOfLane` and `flatMap_byteBits_getElem`, and of private index lemmas in the Keccak exports and JSON-RPC proofs.
   No statement changes.
