@@ -358,20 +358,14 @@ private theorem BuildersKept.of_eq {gloas : .glamsterdam ≤ fork}
 /-- A withdrawal keeps all of each builder but its balance. -/
 private theorem applyWithdrawal_kept (gloas : .glamsterdam ≤ fork) {withdrawal : Withdrawal}
     (computed : applyWithdrawal state withdrawal = .ok after) : BuildersKept gloas state after := by
-  unfold applyWithdrawal at computed
-  split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨builder, builderOk, set⟩ := computed
-    obtain ⟨inside, rfl⟩ := setBuilder_ok set
-    refine ⟨by simp [BeaconState.putBuilder], fun i => ?_⟩
-    have read := getBuilder_eq_ok_iff.mp builderOk
+  obtain ⟨run, ⟨named, _, rfl⟩ | ⟨-, lowered⟩⟩ := applyWithdrawal_cases computed
+  · refine ⟨by simp [BeaconState.putBuilder], fun i => ?_⟩
+    have read := getBuilder_eq_ok_iff.mp (run.builderOk named)
     by_cases same : i = (convertValidatorIndexToBuilderIndex withdrawal.validatorIndex).toNat
     · subst same
       simp [BeaconState.putBuilder, read]
     · simp [BeaconState.putBuilder, Ne.symm same]
-  · simp only [decreaseBalance, bind_ok_iff] at computed
-    obtain ⟨_, _, set⟩ := computed
-    obtain ⟨_, rfl⟩ := setBalance_ok set
+  · obtain ⟨_, rfl⟩ := decreaseBalance_eq_ok_iff.mp lowered
     exact BuildersKept.of_eq rfl
 
 /-- From Gloas, the expected withdrawals keep all of each builder but its balance. -/

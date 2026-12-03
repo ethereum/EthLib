@@ -370,6 +370,17 @@ private theorem Traced.adopt {field : BeaconState preset fork → Checkpoint} {o
   · exact traced'
   · exact .inr ⟨UInt64.lt_of_le_of_lt traced.epoch_le later, source⟩
 
+/-- The checkpoint kept by an update of a traced one is traced.
+
+The new one must be a checkpoint that is traced or comes from a block state. -/
+private theorem Traced.update {field : BeaconState preset fork → Checkpoint} {old new : Checkpoint}
+    (traced : store.Traced anchorState anchorBlock field old)
+    (candidate : store.Traced anchorState anchorBlock field new ∨ store.FromState field new) :
+    store.Traced anchorState anchorBlock field (if old.epoch < new.epoch then new else old) := by
+  split
+  · exact traced.adopt candidate ‹_›
+  · exact traced
+
 /-- A store with the same checkpoints and justifications, and more block states, is tracked. -/
 private theorem Tracked.of_grow (tracked : store.Tracked anchorState anchorBlock)
     (justified : after.justifiedCheckpoint = store.justifiedCheckpoint)
@@ -402,17 +413,9 @@ private theorem Tracked.updateCheckpoints {justified finalized : Checkpoint}
     (finalizedSource : store.Traced anchorState anchorBlock (·.finalizedCheckpoint) finalized ∨
       store.FromState (·.finalizedCheckpoint) finalized) :
     (store.updateCheckpoints justified finalized).Tracked anchorState anchorBlock := by
-  unfold Store.updateCheckpoints
-  by_cases j : store.justifiedCheckpoint.epoch < justified.epoch <;>
-    by_cases f : store.finalizedCheckpoint.epoch < finalized.epoch <;>
-    simp only [j, f, ↓reduceIte]
-  · exact ⟨tracked.justified.adopt justifiedSource j, tracked.finalized.adopt finalizedSource f,
-      tracked.unrealizedJustified, tracked.unrealizedFinalized, tracked.justifications⟩
-  · exact ⟨tracked.justified.adopt justifiedSource j, tracked.finalized,
-      tracked.unrealizedJustified, tracked.unrealizedFinalized, tracked.justifications⟩
-  · exact ⟨tracked.justified, tracked.finalized.adopt finalizedSource f,
-      tracked.unrealizedJustified, tracked.unrealizedFinalized, tracked.justifications⟩
-  · exact tracked
+  rw [Store.updateCheckpoints_eq]
+  exact ⟨tracked.justified.update justifiedSource, tracked.finalized.update finalizedSource,
+    tracked.unrealizedJustified, tracked.unrealizedFinalized, tracked.justifications⟩
 
 /-- Replacing the unrealized checkpoints at later epochs keeps the store tracked.
 
@@ -425,19 +428,9 @@ private theorem Tracked.updateUnrealizedCheckpoints {justified finalized : Check
     (finalizedSource : store.Traced anchorState anchorBlock (·.finalizedCheckpoint) finalized ∨
       store.FromState (·.finalizedCheckpoint) finalized) :
     (store.updateUnrealizedCheckpoints justified finalized).Tracked anchorState anchorBlock := by
-  unfold Store.updateUnrealizedCheckpoints
-  by_cases j : store.unrealizedJustifiedCheckpoint.epoch < justified.epoch <;>
-    by_cases f : store.unrealizedFinalizedCheckpoint.epoch < finalized.epoch <;>
-    simp only [j, f, ↓reduceIte]
-  · exact ⟨tracked.justified, tracked.finalized,
-      tracked.unrealizedJustified.adopt justifiedSource j,
-      tracked.unrealizedFinalized.adopt finalizedSource f, tracked.justifications⟩
-  · exact ⟨tracked.justified, tracked.finalized,
-      tracked.unrealizedJustified.adopt justifiedSource j, tracked.unrealizedFinalized,
-      tracked.justifications⟩
-  · exact ⟨tracked.justified, tracked.finalized, tracked.unrealizedJustified,
-      tracked.unrealizedFinalized.adopt finalizedSource f, tracked.justifications⟩
-  · exact tracked
+  rw [Store.updateUnrealizedCheckpoints_eq]
+  exact ⟨tracked.justified, tracked.finalized, tracked.unrealizedJustified.update justifiedSource,
+    tracked.unrealizedFinalized.update finalizedSource, tracked.justifications⟩
 
 /-- Adopting the unrealized checkpoints keeps the store tracked. -/
 private theorem Tracked.updateCheckpoints_unrealized

@@ -3271,13 +3271,12 @@ private theorem CapStep.withdrawals {f : Fork} {s t : BeaconState preset f}
         two.2.2.1.trans one.2.2.1,
         fun candidate i => (two.2.2.2 candidate i).trans (one.2.2.2 candidate i)⟩)
       (fun withdrawn => by
-        have lowered := withdrawn
-        simp only [applyWithdrawal, show ¬ .glamsterdam ≤ f from Nat.not_le_of_lt early,
-          false_and, ↓reduceDIte] at lowered
-        rw [applyWithdrawal_eq withdrawn]
-        exact ⟨CapStepR.data rfl, fun _ => id, rfl, fun candidate i => by
-          simpa only [preKeyCharge, decreaseBalance_validators lowered] using
-            preKeyCharge_decrease candidate lowered i⟩) _
+        obtain ⟨-, ⟨named, -⟩ | ⟨-, lowered⟩⟩ := applyWithdrawal_cases withdrawn
+        · exact absurd named.1 (Nat.not_le_of_lt early)
+        · rw [applyWithdrawal_eq withdrawn]
+          exact ⟨CapStepR.data rfl, fun _ => id, rfl, fun candidate i => by
+            simpa only [preKeyCharge, decreaseBalance_validators lowered] using
+              preKeyCharge_decrease candidate lowered i⟩) _
       (fun _ _ _ => ⟨CapStepR.data rfl, fun _ => id, rfl, fun _ _ => Nat.le_refl _⟩)
       (fun _ _ _ _ => ⟨CapStepR.data rfl, fun _ => id, rfl, fun _ _ => Nat.le_refl _⟩) _ _
       (fun _ electra count => ⟨CapStepR.data rfl, fun _ held => held.drop electra count, rfl,

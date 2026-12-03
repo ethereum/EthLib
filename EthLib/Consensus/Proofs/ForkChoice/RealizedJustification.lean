@@ -362,38 +362,20 @@ private theorem StoreBelow.same {a : ℕ} {s t : Store preset fork}
 private theorem StoreBelow.update {a : ℕ} {s : Store preset fork} {j f : Checkpoint}
     (h : StoreBelow a s) (pair : PairBelow a j f) : StoreBelow a (s.updateCheckpoints j f) := by
   obtain ⟨realized, unrealized⟩ := h
-  unfold PairBelow at realized pair
-  unfold Store.updateCheckpoints
-  by_cases jl : s.justifiedCheckpoint.epoch < j.epoch <;>
-    by_cases fl : s.finalizedCheckpoint.epoch < f.epoch <;>
-    simp only [jl, fl, ↓reduceIte] <;>
-    refine ⟨?_, unrealized⟩ <;> unfold PairBelow <;> try dsimp only
-  · omega
-  · have := UInt64.lt_iff_toNat_lt.mp jl
-    omega
-  · have := UInt64.not_lt.mp jl
-    have := UInt64.le_iff_toNat_le.mp this
-    omega
-  · omega
+  rw [Store.updateCheckpoints_eq]
+  refine ⟨?_, unrealized⟩
+  simp only [PairBelow, Checkpoint.toNat_epoch_ite] at realized pair ⊢
+  omega
 
 /-- Moving the unrealized pair to an ordered pair keeps the store in order. -/
 private theorem StoreBelow.updateUnrealized {a : ℕ} {s : Store preset fork} {j f : Checkpoint}
     (h : StoreBelow a s) (pair : PairBelow a j f) :
     StoreBelow a (s.updateUnrealizedCheckpoints j f) := by
   obtain ⟨realized, unrealized⟩ := h
-  unfold PairBelow at unrealized pair
-  unfold Store.updateUnrealizedCheckpoints
-  by_cases jl : s.unrealizedJustifiedCheckpoint.epoch < j.epoch <;>
-    by_cases fl : s.unrealizedFinalizedCheckpoint.epoch < f.epoch <;>
-    simp only [jl, fl, ↓reduceIte] <;>
-    refine ⟨realized, ?_⟩ <;> unfold PairBelow <;> try dsimp only
-  · omega
-  · have := UInt64.lt_iff_toNat_lt.mp jl
-    omega
-  · have := UInt64.not_lt.mp jl
-    have := UInt64.le_iff_toNat_le.mp this
-    omega
-  · omega
+  rw [Store.updateUnrealizedCheckpoints_eq]
+  refine ⟨realized, ?_⟩
+  simp only [PairBelow, Checkpoint.toNat_epoch_ite] at unrealized pair ⊢
+  omega
 
 /-- A tick within a slot keeps the store in order. -/
 private theorem StoreBelow.onTickPerSlot {a : ℕ} {s t : Store preset fork} {time : UInt64}

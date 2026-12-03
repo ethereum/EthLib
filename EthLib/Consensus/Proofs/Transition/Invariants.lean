@@ -1344,13 +1344,9 @@ theorem processExecutionRequests {body : BeaconBlockBody preset fork}
 
 theorem applyWithdrawal {withdrawal : Withdrawal}
     (computed : Consensus.applyWithdrawal state withdrawal = .ok after) : R state after := by
-  unfold Consensus.applyWithdrawal at computed
-  split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨_, _, set⟩ := computed
-    obtain ⟨_, rfl⟩ := setBuilder_ok set
-    exact keep (frame_putBuilder _ _ _ _) rfl
-  · exact laws.decreaseBalance computed
+  obtain ⟨_, ⟨_, _, rfl⟩ | ⟨-, lowered⟩⟩ := applyWithdrawal_cases computed
+  · exact keep (frame_putBuilder _ _ _ _) rfl
+  · exact laws.decreaseBalance lowered
 
 omit laws keep in
 private theorem updateNextWithdrawalIndex_of (refl : ∀ s, R s s)

@@ -201,13 +201,9 @@ theorem loadKept_queueConsolidation {electra : .pectra ≤ fork}
 private theorem loadKept_applyWithdrawal {withdrawal : Withdrawal}
     (computed : applyWithdrawal state withdrawal = .ok after) : LoadKept state after := by
   refine ⟨(sameSizes_applyWithdrawal computed).1, ?_⟩
-  unfold applyWithdrawal at computed
-  split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨_, _, set⟩ := computed
-    obtain ⟨_, rfl⟩ := setBuilder_ok set
-    rfl
-  · exact (loadKeptLaws.decreaseBalance computed).2
+  obtain ⟨_, ⟨_, _, rfl⟩ | ⟨-, lowered⟩⟩ := applyWithdrawal_cases computed
+  · rfl
+  · exact (loadKeptLaws.decreaseBalance lowered).2
 
 /-- The expected withdrawals keep the count. -/
 private theorem loadKept_applyExpectedWithdrawals {capella : .shapella ≤ fork}

@@ -511,13 +511,9 @@ theorem stepKeeps_processExecutionRequests {body : BeaconBlockBody preset fork}
 
 private theorem blockKeeps_applyWithdrawal {withdrawal : Withdrawal}
     (computed : applyWithdrawal state withdrawal = .ok after) : BlockKeeps state after := by
-  unfold applyWithdrawal at computed
-  split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨_, _, set⟩ := computed
-    obtain ⟨_, rfl⟩ := setBuilder_ok set
-    exact BlockKeeps.of_validators
-  · exact blockKeeps_decreaseBalance computed
+  obtain ⟨_, ⟨_, _, rfl⟩ | ⟨-, lowered⟩⟩ := applyWithdrawal_cases computed
+  · exact BlockKeeps.of_validators
+  · exact blockKeeps_decreaseBalance lowered
 
 private theorem blockKeeps_applyExpectedWithdrawals {capella : .shapella ≤ fork}
     {expected : ExpectedWithdrawals}

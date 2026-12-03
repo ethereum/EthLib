@@ -116,12 +116,8 @@ theorem foldlM_applyWithdrawal_builder (gloas : .glamsterdam ≤ fork) {index : 
     obtain ⟨middle, step, computed⟩ := computed
     rw [foldlM_applyWithdrawal_builder gloas small rest middle after computed]
     simp only [withdrawnFrom_cons]
-    unfold applyWithdrawal at step
-    split at step
-    · rename_i flagged
-      simp only [bind_ok_iff] at step
-      obtain ⟨builder, builderOk, set⟩ := step
-      obtain ⟨inside, rfl⟩ := setBuilder_ok set
+    obtain ⟨run, ⟨flagged, _, rfl⟩ | ⟨notFlagged, lowered⟩⟩ := applyWithdrawal_cases step
+    · have builderOk := run.builderOk flagged
       -- The withdrawal names this builder exactly when its builder index is this one.
       have named := convertValidatorIndexToBuilderIndex_eq_iff flagged.2 small
       by_cases same : convertValidatorIndexToBuilderIndex withdrawal.validatorIndex = index
@@ -139,12 +135,9 @@ theorem foldlM_applyWithdrawal_builder (gloas : .glamsterdam ≤ fork) {index : 
           fun h => same (named.mpr h)
         simp [BeaconState.putBuilder, apart, other]
     · -- A withdrawal of a validator keeps the builders.
-      rename_i notFlagged
       have other : withdrawal.validatorIndex ≠ convertBuilderIndexToValidatorIndex index :=
         fun h => notFlagged ⟨gloas, h ▸ isBuilderIndex_convertBuilderIndexToValidatorIndex index⟩
-      simp only [decreaseBalance, bind_ok_iff] at step
-      obtain ⟨_, _, set⟩ := step
-      obtain ⟨_, rfl⟩ := setBalance_ok set
+      obtain ⟨_, rfl⟩ := decreaseBalance_eq_ok_iff.mp lowered
       simp [BeaconState.putBalance, other]
 
 /-- From Gloas, after a parent with its payload, the step lowers each builder's balance.

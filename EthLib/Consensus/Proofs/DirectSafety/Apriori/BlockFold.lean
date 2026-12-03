@@ -209,11 +209,9 @@ private theorem processBlockExecution_consolidations {fork : Fork}
     (fun _ _ _ => refl _) (fun _ _ _ _ => refl _) (fun _ _ => refl _) (fun _ _ => refl _)
     (fun _ _ _ => refl _) applied
   intro c d w one
-  unfold applyWithdrawal at one
-  split at one
-  · rename_i gloas
-    exact absurd gloas.1 (Nat.not_le_of_lt early)
-  · obtain ⟨_, rfl⟩ := decreaseBalance_eq_ok_iff.mp one
+  obtain ⟨-, ⟨named, -⟩ | ⟨-, lowered⟩⟩ := applyWithdrawal_cases one
+  · exact absurd named.1 (Nat.not_le_of_lt early)
+  · obtain ⟨_, rfl⟩ := decreaseBalance_eq_ok_iff.mp lowered
     exact refl _
 
 /-- The execution part of a block records one withdrawals event, with no credit. -/

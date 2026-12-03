@@ -17,6 +17,9 @@ Not yet released.
   The index lemma replaces those of `getD_flatMap_bytesOfLane` and `flatMap_byteBits_getElem`, and of private index lemmas in the Keccak exports and JSON-RPC proofs.
   No statement changes.
 
+- In Lean, `EthLib.Consensus.Checkpoint.toNat_epoch_ite` (`Consensus/Proofs/ForkChoice/Handlers.lean`) states that a checkpoint update keeps the larger of the two epochs, as a natural number.
+  The update takes the new checkpoint only at a greater epoch.
+
 - In Lean, `ScoreState` (`Networking/Gossip/Scoring.lean`) keeps the counters of the gossipsub v1.1 score of each peer, and `ScoreState.apply` turns each event that the router names into the counter that the source names.
   `ScoredRouter` runs the router with the standing and order of each peer from its score, and applies the events of each step.
   It tracks the IWANT promises and breaks those past their deadline at a heartbeat.
@@ -1910,6 +1913,25 @@ Not yet released.
   It then breaks no proof outside `Consensus/Proofs/Mutators.lean`, against 43 before.
   A Heze rule for whether a balance has an excess breaks none, against 46 before.
   A step that writes the historical roots and can fail breaks 3, against 46 before, once the run and the write-set describe it.
+
+- In Lean, `applyWithdrawal_cases` (`Consensus/Proofs/Transition/Withdrawals.lean`) states the two cases of one successful withdrawal, over a named run `ApplyWithdrawalRun`.
+  The run holds the record of the builder that the withdrawal names.
+  From Gloas, for an index with the builder flag, the lookup of that builder gives it.
+  It also holds the state after the lowering of the balance of a validator, for any other index.
+  `ApplyWithdrawalRun.result` is the state after the withdrawal.
+  From Gloas, an index with the builder flag lowers the balance of its builder, but not below 0.
+  Any other index lowers the balance of its validator, also not below 0.
+  `applyWithdrawal_steps` gives the run of a successful withdrawal.
+  Its converse `applyWithdrawal_eq_result` takes a given run, and states that the withdrawal succeeds and returns the result of that run.
+  12 proofs outside `Withdrawals.lean`, at 12 call sites, unfolded the withdrawal and read its test of the builder flag.
+  They now cite `applyWithdrawal_cases` ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
+  Three proofs in `Withdrawals.lean` cite it too.
+  In an experiment, a fork adds a step at the end of the case of a builder, as its own function.
+  The step writes the exit churn.
+  That step then breaks 4 proofs outside `Withdrawals.lean`, against 13 before, and a step that can fail breaks the same 4.
+  A check in the case of a builder breaks no proof outside `Withdrawals.lean`, against 10 before.
+  A third case for a new kind of index still breaks 15 proofs outside `Withdrawals.lean`, as before, since each proof must cover it.
+  No existing statement changes.
 
 ### Changes that break callers
 

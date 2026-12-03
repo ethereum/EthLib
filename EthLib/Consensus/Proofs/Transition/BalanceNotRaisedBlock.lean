@@ -239,13 +239,9 @@ private theorem down_processWithdrawals {capella : .shapella ≤ fork}
     unfold applyWithdrawals at midOk
     rw [← Array.foldlM_toList] at midOk
     refine BalanceDown.foldlM (fun u withdrawal v step => ?_) midOk
-    unfold applyWithdrawal at step
-    split at step
-    · simp only [bind_ok_iff] at step
-      obtain ⟨_, _, set⟩ := step
-      obtain ⟨_, rfl⟩ := setBuilder_ok set
-      exact BalanceDown.of_balances rfl
-    · exact down_decreaseBalance step index
+    obtain ⟨_, ⟨_, _, rfl⟩ | ⟨-, lowered⟩⟩ := applyWithdrawal_cases step
+    · exact BalanceDown.of_balances rfl
+    · exact down_decreaseBalance lowered index
   exact processWithdrawals_of (BalanceDown index) (BalanceDown.refl _ _) (fun _ => applied)
     computed
 
