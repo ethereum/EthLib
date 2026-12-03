@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Order.Field.Rat
 - A counter decays to zero in finitely many steps, for a factor below one and a positive threshold.
 - The score moves with each counter by the sign of its weight, for nonnegative topic weights.
 - With valid thresholds, a graylisted peer is below the publish, gossip and zero thresholds.
+- The standing of a lower score raises every flag that a higher score raises.
 -/
 
 @[expose] public section
@@ -355,6 +356,17 @@ theorem standing_chain {t : ScoreThresholds} (hv : t.Valid) (score : Rat) :
   obtain ⟨hg, hp, hgl, -, -⟩ := hv
   simp only [ScoreThresholds.standing, decide_eq_true_eq]
   refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩ <;> linarith
+
+/-- A lower score raises every flag of the standing that a higher score raises.
+
+So the standing is antitone in the score: no flag drops as the score falls. -/
+theorem standing_antitone (t : ScoreThresholds) {a b : Rat} (h : a ≤ b) :
+    ((t.standing b).negative = true → (t.standing a).negative = true) ∧
+      ((t.standing b).belowGossip = true → (t.standing a).belowGossip = true) ∧
+      ((t.standing b).belowPublish = true → (t.standing a).belowPublish = true) ∧
+      ((t.standing b).belowGraylist = true → (t.standing a).belowGraylist = true) := by
+  simp only [ScoreThresholds.standing, decide_eq_true_eq]
+  refine ⟨fun h' => ?_, fun h' => ?_, fun h' => ?_, fun h' => ?_⟩ <;> linarith
 
 /-- A peer is graylisted exactly when its score is below the graylist threshold. -/
 theorem standing_belowGraylist_iff (t : ScoreThresholds) (score : Rat) :

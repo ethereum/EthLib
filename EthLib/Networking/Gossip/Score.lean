@@ -48,6 +48,8 @@ structure TopicScoreParams where
   meshMessageDeliveriesCap : Rat
   /-- The time in milliseconds that a peer is in the mesh before `P₃` applies. -/
   meshMessageDeliveriesActivation : Nat
+  /-- The time in milliseconds after a first delivery within which a delivery is near-first. -/
+  meshMessageDeliveriesWindow : Nat
   /-- The weight of `P₃b`, the mesh delivery failures. -/
   meshFailurePenaltyWeight : Rat
   /-- The decay factor of the counter of `P₃b`. -/
