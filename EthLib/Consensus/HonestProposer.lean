@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.HonestValidator
+public import EthLib.Consensus.ReqResp.Messages
 public import EthLib.Consensus.Transition.StateTransition
 public import EthLib.Cryptography.Bls.Signatures
 
@@ -437,5 +438,27 @@ def getValidatorsCustodyRequirement (config : Config) (state : BeaconState prese
     (divChecked totalNodeBalance config.BALANCE_PER_ADDITIONAL_CUSTODY_GROUP).mapError .arith
   -- The count is `min(max(c, VALIDATOR_CUSTODY_REQUIREMENT), NUMBER_OF_CUSTODY_GROUPS)`.
   return min (max count config.VALIDATOR_CUSTODY_REQUIREMENT) config.NUMBER_OF_CUSTODY_GROUPS
+
+/-- From Fulu: the metadata and the status of a node after it computes its custody requirement.
+
+The slot is the current one, at which the node updates its count.
+
+A higher requirement is advertised at once, and a lower one changes nothing.
+
+It fails when the sequence number of the metadata would overflow. -/
+def advertiseCustody {config : Config} (metadata : MetaData config fork) (status : Status fork)
+    (fulu : .fusaka ≤ fork) (requirement : UInt64) (slot : Slot) :
+    Except ProposerError (MetaData config fork × Status fork) := do
+  -- A requirement at most the advertised count leaves both as they are.
+  --
+  -- The node keeps advertising its highest count.
+  if requirement ≤ metadata.custodyGroupCount fulu then return (metadata, status)
+  -- A change of the metadata increases its sequence number by one.
+  let seqNumber ← (addChecked metadata.seqNumber 1).mapError .arith
+  -- The metadata advertises the new count at once.
+  --
+  -- The status gives the slot of the change as the earliest from which the node serves its data.
+  return ({ metadata with seqNumber, custodyGroupCount := fun _ => requirement },
+    { status with earliestAvailableSlot := fun _ => slot })
 
 end EthLib.Consensus

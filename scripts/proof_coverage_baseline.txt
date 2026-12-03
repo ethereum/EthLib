@@ -7883,6 +7883,9 @@ touched pectra EthLib.Consensus.advanceSlotsAcross
 touched fusaka EthLib.Consensus.advanceSlotsAcross
 touched glamsterdam EthLib.Consensus.advanceSlotsAcross
 touched hegota EthLib.Consensus.advanceSlotsAcross
+touched fusaka EthLib.Consensus.advertiseCustody
+touched glamsterdam EthLib.Consensus.advertiseCustody
+touched hegota EthLib.Consensus.advertiseCustody
 touched phase0 EthLib.Consensus.aggregateKey
 touched altair EthLib.Consensus.aggregateKey
 touched bellatrix EthLib.Consensus.aggregateKey
