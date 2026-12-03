@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Potentials
-public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Deferral
+public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Classify
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Signer
 
 /-!
@@ -186,67 +186,6 @@ theorem evalDist_table_eq_join :
   sorry
 
 -- L5 itself, `G2_eq_G3`, is in `Fresh/Deferral.lean`.
-
-/-! ## Invariants that L5 and L8 consume (REVIEW-slice0-2, m1 to m3) -/
-
-/-- m2: a codeword determines its digest. -/
-theorem decodeDigest_injective {d d' : Digest} {x : Encoding}
-    (h : TargetSum.decodeDigest d = some x) (h' : TargetSum.decodeDigest d' = some x) : d = d' := by
-  sorry
-
-/-- The reveals, the selection, the top reveal and the log agree, as a signing step sets them.
-
-That a revealed top codeword is the table's own is `RevealMono`'s third clause. -/
-def RevealConsistent (g : Table) (s : RunState) : Prop :=
-  (∀ e x, s.signedAt e = some x → ∃ m ρ D ρt xt,
-      s.sel e = some ((m, ρ), D) ∧ TargetSum.decodeDigest D = some x ∧
-      Id.run (topSigned (M := Id) g (topKeyOf e)) = some (ρt, xt) ∧
-      s.topRevealed (topKeyOf e) = some xt ∧
-      (⟨⟨e, m⟩, some (Id.run (buildSig (M := Id) g e ρ x ρt xt))⟩ :
-        (t : SigningSpec.Domain) × SigningSpec.Range t) ∈ s.log)
-
-/-- m1: every reachable `G2` state is reveal-consistent. -/
-theorem reveal_consistent (g : Table) :
-    ∀ z ∈ support (run2 A g), RevealConsistent g z.2.1 := by
-  sorry
-
-/-! ## L6a to L8: classification -/
-
-/-- The honest position of a slot: a chain step, a leaf, a node, or the selected top trial. -/
-def slotPos (g : Table) : HashDomain → Option Pos
-  | .chain e i step => some (.chain (.inl (e, i)) step)
-  | .topChain b i step => some (.chain (.inr (b, i)) step)
-  | .leaf e => some (.off (.leaf e))
-  | .merkle level j => some (.off (.node level j))
-  | .topLeaf b => some (.off (.topLeaf b))
-  | .topMerkle level j => some (.off (.topNode level j))
-  | .encoding _ => none
-  | .topEncoding b => match Id.run (topSearch (M := Id) g b) with
-    | some (t, _) => if ht : t < signingAttemptLimit then some (.off (.trial b ⟨t, ht⟩)) else none
-    | none => none
-
-/-- L6a: on a clean final state, `c_A` avoids keygen's inputs.
-
-An entry of `c_A` that matches its target sets `Hit`, unless it is in `bd(a)`.
-
-There it is in `a`'s snapshot (written before `sigma_a^-`), or it is `u*_a`.
-
-Its proof will use the revised V6 of the VCVio worktree `xmss-fresh-vlemmas`. -/
-theorem cache_provenance (g : Table) :
-    ∀ z ∈ support (run2 A g), ¬Run.bad z → ∀ x u, z.2.1.cache x = some u →
-      keygenCache g x = none ∧
-      ∀ v, targetAt g z.2.1 x = some v → truncateHash u = v →
-        Run.hit z ∨ ∃ a cell, encodingCell (readParameter (M := Id) g) a x = some cell ∧
-          (((z.2.1.snap a).bind (· cell)).isSome ∨ (z.2.1.sel a).map Prod.fst = some cell) := by
-  sorry
-
-/-- L6: in a slot other than `bd(a)`, a cached input that matches the target is honest, or `Hit`. -/
-theorem slot_honest_or_hit (g : Table) :
-    ∀ z ∈ support (run2 A g), ¬Run.bad z → ∀ x u d payload,
-      parse (readParameter (M := Id) g) x = some (d, payload) → (∀ a, d ≠ .encoding a) →
-      fullCache g z.2.1 x = some u → Id.run (slotTarget (M := Id) g d) = some (truncateHash u) →
-      Run.hit z ∨ ∃ pos, slotPos g d = some pos ∧ Id.run (honestInput (M := Id) g pos) = x := by
-  sorry
 
 section Recover
 
