@@ -427,15 +427,22 @@ private theorem queueCompoundingExcess_exists_ok {state : BeaconState preset .pe
       have fits : Fork.pectra < .glamsterdam →
           (state.pendingDeposits (by decide)).data.size + 1 ≤
             preset.PENDING_DEPOSITS_LIMIT.toNat := fun _ => room
-      simp only [queueExcessActiveBalance, getBalance, getValidator,
-        Array.getElem?_eq_getElem balanceInside, Array.getElem?_eq_getElem validatorInside,
-        appendWithinLimit_of_fits fits, BeaconState.setBalance, balanceInside, ↓reduceDIte,
-        liftAccessor, Except.mapError, bind, Except.bind, pure, Except.pure]
-      by_cases above : preset.MIN_ACTIVATION_BALANCE < state.balances.data[index.toUInt64.toNat]
-      · simp only [above, ↓reduceIte]
-        exact ⟨_, rfl, by simp⟩
-      · simp only [above, ↓reduceIte]
-        exact ⟨_, rfl, Nat.le_succ _⟩
+      -- A run reads the balance and the record, appends within the limit and lowers the balance.
+      have read := getBalance_eq_ok_iff.mpr (Array.getElem?_eq_getElem balanceInside)
+      have found := getValidator_eq_ok_iff.mpr (Array.getElem?_eq_getElem validatorInside)
+      have lowered : state.setBalance index.toUInt64 preset.MIN_ACTIVATION_BALANCE =
+          .ok (state.putBalance _ balanceInside preset.MIN_ACTIVATION_BALANCE) := by
+        simp only [BeaconState.setBalance, balanceInside, ↓reduceDIte]
+      have run : QueueExcessActiveBalanceRun state (by decide) index.toUInt64 :=
+        ⟨_, read, _, fun _ => found, _, fun _ => appendWithinLimit_of_fits fits _, _,
+          fun _ => lowered⟩
+      refine ⟨run.result, liftAccessor_ok.mpr (queueExcessActiveBalance_eq_result run), ?_⟩
+      rw [run.pendingDeposits_result]
+      -- With an excess the queue gains one deposit, and without one it stays.
+      by_cases above : preset.MIN_ACTIVATION_BALANCE < run.balance
+      · rw [ite_eq_left above, appendWithinLimit_data (run.pendingOk above), Array.size_push]
+      · rw [ite_eq_right above]
+        exact Nat.le_succ _
     · exact ⟨_, rfl, Nat.le_succ _⟩
   · exact ⟨_, rfl, Nat.le_succ _⟩
 

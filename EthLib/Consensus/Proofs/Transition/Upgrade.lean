@@ -387,15 +387,8 @@ theorem electraKept_queueCompoundingExcess {fork : Fork} {state after : BeaconSt
   · split at computed
     · have queued := liftAccessor_ok.mp computed
       refine ⟨sameSizes_queueExcessActiveBalance queued, ?_⟩
-      simp only [queueExcessActiveBalance, bind_ok_iff] at queued
-      obtain ⟨_, _, queued⟩ := queued
-      split at queued
-      · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at queued
-        obtain ⟨_, _, _, _, _, set, rfl⟩ := queued
-        obtain ⟨_, rfl⟩ := setBalance_ok set
-        exact ⟨rfl, rfl, fun _ => rfl⟩
-      · cases queued
-        exact ⟨rfl, rfl, fun _ => rfl⟩
+      obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes queued
+      exact ⟨rfl, rfl, fun _ => rfl⟩
     · cases computed
       exact ⟨SameSizes.refl _, rfl, rfl, fun _ => rfl⟩
   · cases computed
@@ -1037,32 +1030,29 @@ private theorem queueExcessActiveBalance_balances {state after : BeaconState pre
             state.balances.data[position]? = some old ∧ preset.MIN_ACTIVATION_BALANCE < old)) ∧
       ∀ balance : Gwei, after.balances.data[index.toNat]? = some balance →
         balance ≤ preset.MIN_ACTIVATION_BALANCE := by
-  simp only [queueExcessActiveBalance, bind_ok_iff] at computed
-  obtain ⟨old, read, computed⟩ := computed
-  rw [getBalance_eq_getBalanceAt, getBalanceAt_eq_ok_iff] at read
-  split at computed
-  · rename_i above
-    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, _, _, _, _, set, rfl⟩ := computed
-    obtain ⟨_, rfl⟩ := setBalance_ok set
-    refine ⟨rfl, fun position balance written => ?_, fun balance written => ?_⟩
-    · simp only [BeaconState.putBalance, Array.getElem?_set] at written
-      split at written
-      · rename_i same
-        subst same
-        cases written
-        exact .inr ⟨rfl, old, read, above⟩
-      · exact .inl written
-    · simp only [BeaconState.putBalance, Array.getElem?_set_self, Option.some.injEq] at written
+  obtain ⟨run, rfl⟩ := queueExcessActiveBalance_steps computed
+  have read := getBalance_eq_ok_iff.mp run.balanceOk
+  refine ⟨by rw [run.result_writes], fun position balance written => ?_,
+    fun balance written => ?_⟩
+  -- Only the balance at the index changes, to `min b MIN_ACTIVATION_BALANCE`.
+  · rw [run.getElem?_balances_result] at written
+    split at written
+    · rename_i same
+      subst same
+      rw [Option.some.injEq] at written
       subst written
-      exact UInt64.le_refl _
-  · rename_i notAbove
-    simp only [pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    refine ⟨rfl, fun _ _ written => .inl written, fun balance written => ?_⟩
-    rw [read, Option.some.injEq] at written
+      by_cases above : preset.MIN_ACTIVATION_BALANCE < run.balance
+      · rw [UInt64.min_def, ite_eq_right fun le => absurd above (UInt64.not_lt.mpr le)]
+        exact .inr ⟨rfl, run.balance, read, above⟩
+      · rw [UInt64.min_def, ite_eq_left (UInt64.not_lt.mp above)]
+        exact .inl read
+    · exact .inl written
+  · rw [run.getElem?_balances_result, ite_eq_left rfl, Option.some.injEq] at written
     subst written
-    exact UInt64.not_lt.mp notAbove
+    rw [UInt64.min_def]
+    split
+    · assumption
+    · exact UInt64.le_refl _
 
 /-- Queueing the excess of one validator with compounding credentials keeps the validators.
 

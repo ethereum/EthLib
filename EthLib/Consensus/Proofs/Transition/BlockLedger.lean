@@ -504,10 +504,10 @@ private theorem lives_processWithdrawalRequest {electra : .pectra ≤ fork}
 private theorem lives_switchToCompoundingValidator {electra : .pectra ≤ fork}
     {index : ValidatorIndex}
     (computed : switchToCompoundingValidator s electra index = .ok t) : Lives s t := by
-  simp only [switchToCompoundingValidator, bind_ok_iff] at computed
-  obtain ⟨validator, found, _, set, queued⟩ := computed
-  exact (Lives.setValidator found set ⟨rfl, fun _ => ⟨UInt64.le_refl _, .inr rfl⟩⟩).of_data_right
-    (congrArg (·.data) (queueExcessActiveBalance_validators queued))
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps computed
+  exact (Lives.setValidator run.validatorOk run.switchedOk
+    ⟨rfl, fun _ => ⟨UInt64.le_refl _, .inr rfl⟩⟩).of_data_right
+    (congrArg (·.data) (queueExcessActiveBalance_validators run.queuedOk))
 
 private theorem lives_queueConsolidation {electra : .pectra ≤ fork} {sourceIndex : ValidatorIndex}
     {source : Validator} {targetIndex : ValidatorIndex}
@@ -1289,30 +1289,23 @@ private theorem queueExcessActiveBalance_capped {electra : .pectra ≤ fork} {i 
     t.validators.data = s.validators.data ∧ ∀ j, actualBalanceAt ⟨fork, t⟩ j =
       if j = i.toNat then min (actualBalanceAt ⟨fork, s⟩ j) preset.MIN_ACTIVATION_BALANCE.toNat
       else actualBalanceAt ⟨fork, s⟩ j := by
-  simp only [queueExcessActiveBalance, bind_ok_iff] at computed
-  obtain ⟨balance, read, computed⟩ := computed
-  rw [getBalance_eq_ok_iff] at read
-  split at computed
-  · rename_i above
-    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, _, _, _, _, set, rfl⟩ := computed
-    obtain ⟨inside, rfl⟩ := setBalance_ok set
-    have := UInt64.lt_iff_toNat_lt.mp above
-    refine ⟨rfl, fun j => ?_⟩
-    by_cases eq : j = i.toNat
-    · subst eq
-      simp [actualBalanceAt, BeaconState.putBalance, read]
+  obtain ⟨run, rfl⟩ := queueExcessActiveBalance_steps computed
+  have read := getBalance_eq_ok_iff.mp run.balanceOk
+  refine ⟨by rw [run.result_writes], fun j => ?_⟩
+  -- The balance at the index becomes `min b MIN_ACTIVATION_BALANCE`, and every other stays.
+  by_cases eq : j = i.toNat
+  · subst eq
+    simp only [actualBalanceAt, run.getElem?_balances_result, read, ↓reduceIte, Option.map_some,
+      Option.getD_some, UInt64.min_def]
+    -- Both minimums take the same side, since `toNat` keeps the order.
+    split
+    · rename_i le
+      have := UInt64.le_iff_toNat_le.mp le
       omega
-    · simp [actualBalanceAt, BeaconState.putBalance, eq, Ne.symm eq]
-  · rename_i below
-    cases computed
-    have := UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp below)
-    refine ⟨rfl, fun j => ?_⟩
-    by_cases eq : j = i.toNat
-    · subst eq
-      simp [actualBalanceAt, read]
+    · rename_i notLe
+      have := UInt64.lt_iff_toNat_lt.mp (UInt64.not_le.mp notLe)
       omega
-    · simp [eq]
+  · simp [actualBalanceAt, run.getElem?_balances_result, eq]
 
 /-- A switch to compounding converts one validator that did not compound before. -/
 private theorem Ledger.switch {electra : .pectra ≤ fork} {i : ValidatorIndex}
@@ -1320,11 +1313,14 @@ private theorem Ledger.switch {electra : .pectra ≤ fork} {i : ValidatorIndex}
     (found : s.validators.data[i.toNat]? = some validator)
     (fresh : hasCompoundingWithdrawalCredential validator = false)
     (computed : switchToCompoundingValidator s electra i = .ok t) : Ledger s t ∅ {i} 0 0 0 := by
-  simp only [switchToCompoundingValidator, bind_ok_iff] at computed
-  obtain ⟨old, read, _, set, queued⟩ := computed
+  obtain ⟨run, after⟩ := switchToCompoundingValidator_steps computed
+  have read := run.validatorOk
   rw [getValidator_eq_ok_iff, found, Option.some.injEq] at read
-  subst read
-  obtain ⟨inside, rfl⟩ := setValidator_ok set
+  obtain ⟨inside, switched⟩ := setValidator_ok run.switchedOk
+  rw [← read] at switched
+  -- The queueing starts from the state with the new credentials, and gives the state after.
+  have queued := run.queuedOk
+  rw [switched, show run.queued = t from after.symm] at queued
   obtain ⟨same, capped⟩ := queueExcessActiveBalance_capped queued
   have balances : ∀ j, actualBalanceAt ⟨fork, t⟩ j = if j = i.toNat then
       min (actualBalanceAt ⟨fork, s⟩ j) preset.MIN_ACTIVATION_BALANCE.toNat

@@ -2017,32 +2017,21 @@ private theorem consolidationRequest_exitFrame {fork : Fork} {s t : BeaconState 
     rw [written]
     exact ⟨rfl, rfl, rfl⟩
 
-private theorem queueExcess_registry {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) {index : ValidatorIndex}
-    (ok : queueExcessActiveBalance s electra index = .ok t) : t.validators = s.validators := by
-  simp only [queueExcessActiveBalance, bind_ok_iff] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, _, set, rfl⟩ := ok
-    obtain ⟨_, rfl⟩ := setBalance_ok set
-    rfl
-  · cases ok; rfl
-
 private theorem switchToCompounding_coverage {fork : Fork} {s t : BeaconState preset fork}
     (electra : .pectra ≤ fork) {index : ValidatorIndex}
     (ok : switchToCompoundingValidator s electra index = .ok t) :
     DepartureCoverage (config := config) s t [] := by
-  simp only [switchToCompoundingValidator, bind_ok_iff] at ok
-  obtain ⟨validator, found, changed, set, queued⟩ := ok
-  have setAt := set
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps ok
+  have found := run.validatorOk
+  have setAt := run.switchedOk
   rw [setValidator_eq_setValidatorAt] at setAt
   have covered := DepartureCoverage.setValidatorAt (config := config)
-    (by rwa [← getValidator_eq_getValidatorAt] : getValidatorAt s index.toNat = .ok validator)
+    (by rwa [← getValidator_eq_getValidatorAt] : getValidatorAt s index.toNat = .ok run.validator)
     setAt rfl
-  apply covered.suffix (RegistryLifecycle.setValidator found set ⟨fun _ => rfl, fun _ => rfl⟩)
+  apply covered.suffix
+    (RegistryLifecycle.setValidator found run.switchedOk ⟨fun _ => rfl, fun _ => rfl⟩)
   intro i old next before after
-  rw [queueExcess_registry electra queued] at after
+  rw [queueExcessActiveBalance_validators run.queuedOk] at after
   cases Option.some.inj (before.symm.trans after)
   rfl
 
@@ -2051,17 +2040,11 @@ private theorem switchToCompounding_pendingConsolidations {fork : Fork}
     {s t : BeaconState preset fork} (electra : .pectra ≤ fork) {index : ValidatorIndex}
     (ok : switchToCompoundingValidator s electra index = .ok t) :
     (t.pendingConsolidations electra).data = (s.pendingConsolidations electra).data := by
-  simp only [switchToCompoundingValidator, bind_ok_iff] at ok
-  obtain ⟨_, _, _, set, queued⟩ := ok
-  obtain ⟨_, rfl⟩ := setValidator_ok set
-  simp only [queueExcessActiveBalance, bind_ok_iff] at queued
-  obtain ⟨_, _, queued⟩ := queued
-  split at queued
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at queued
-    obtain ⟨_, _, _, _, _, setBalanceOk, rfl⟩ := queued
-    obtain ⟨_, rfl⟩ := setBalance_ok setBalanceOk
-    rfl
-  · cases queued; rfl
+  obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps ok
+  obtain ⟨_, switched⟩ := setValidator_ok run.switchedOk
+  obtain ⟨_, queued⟩ := queueExcessActiveBalance_writes run.queuedOk
+  rw [SwitchToCompoundingValidatorRun.result, queued, switched]
+  rfl
 
 /-- A request classified as not calling churn preserves both departure queues.
 
@@ -4042,15 +4025,8 @@ private theorem CountCohortStep.excess {f : Fork} {s t : BeaconState preset f}
   unfold queueCompoundingExcess at ok
   split at ok
   · split at ok
-    · have step := liftAccessor_ok.mp ok
-      simp only [queueExcessActiveBalance, bind_ok_iff] at step
-      obtain ⟨_, _, step⟩ := step
-      split at step
-      · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
-        obtain ⟨_, _, _, _, _, set, rfl⟩ := step
-        obtain ⟨_, rfl⟩ := setBalance_ok set
-        exact .data bound rfl
-      · cases step; exact .refl _ bound
+    · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes (liftAccessor_ok.mp ok)
+      exact .data bound rfl
     · cases ok; exact .refl _ bound
   · cases ok; exact .refl _ bound
 

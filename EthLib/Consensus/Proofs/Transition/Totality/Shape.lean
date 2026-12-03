@@ -378,16 +378,8 @@ private theorem QueueKept.queueCompoundingExcess {s t : BeaconState preset fork}
   unfold Consensus.queueCompoundingExcess at computed
   split at computed
   · split at computed
-    · have queued := liftAccessor_ok.mp computed
-      simp only [queueExcessActiveBalance, bind_ok_iff] at queued
-      obtain ⟨_, _, queued⟩ := queued
-      split at queued
-      · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at queued
-        obtain ⟨_, _, _, _, _, set, rfl⟩ := queued
-        obtain ⟨_, rfl⟩ := setBalance_ok set
-        exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-      · cases queued
-        exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    · obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes (liftAccessor_ok.mp computed)
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     · cases computed
       exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   · cases computed
