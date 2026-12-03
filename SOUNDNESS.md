@@ -3827,6 +3827,9 @@ The message ID and the validation are inputs too; the consensus layer provides b
 The caller also passes two durations that v1.1 leaves open: the extension of a backoff after an early GRAFT, and the backoff of a PRUNE that carries none.
 It passes the client choices too, whose three spam limits and IDONTWANT cap the router reads.
 So every theorem in `Networking/Proofs/Gossip/Router.lean` holds for every standing, message ID, validation, choice and duration.
+Each step of the router also names the events of the peer score that it saw, each with its peer, for [gossipsub v1.1, "Topic Parameter Calculation and Decay"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#topic-parameter-calculation-and-decay).
+A peer joins or leaves a mesh, delivers the first or a repeated message of an ID on a joined topic, or sends a GRAFT within its backoff.
+The event of a first delivery carries the validation of the message.
 The export `gossip_receive_rpc` fixes the message ID, and the form of the standing and the validation.
 It rejects client choices outside the bounds of v1.1, as the other router exports do.
 It computes every message ID by the rule of one named fork, so it fits a router whose topics all carry digests of forks with one rule: Phase 0 alone, or forks from Altair on.
@@ -3841,7 +3844,14 @@ The theorems state these properties.
 - A GRAFT from an explicit peer, or within the backoff for a joined topic, gets a PRUNE.
 - No explicit peer enters a mesh.
 - An IWANT is answered only with messages that it named and that the message cache holds after the RPC.
-- A graylisted peer that is not explicit changes nothing.
+- A graylisted peer that is not explicit changes nothing, and names no event of the score.
+- Every event of the score that an RPC names is about its sender (`receiveRpc_events_src`).
+- A peer that an RPC adds to a mesh is named as arriving there, and one that it removes as leaving it (`receiveRpc_graft_event`, `receiveRpc_prune_event`).
+- An RPC that the graylist does not drop names the first delivery of each of its messages on a joined topic whose ID is new (`receiveRpc_first_event`).
+  The name carries the topic and the validation of the first message of the RPC with that ID.
+- A GRAFT for a joined topic within the backoff of its sender names a behaviour penalty (`receiveRpc_graft_penalty`).
+  This holds for a sender that is neither explicit nor graylisted.
+  PRUNE Backoff lets the router penalize such a GRAFT through `P₇`.
 - A GRAFT for a joined topic within the backoff of its sender puts the sender out of the mesh.
   This holds for a sender that is neither explicit nor graylisted.
 - No RPC removes an ID from the seen cache, or makes its time earlier (`receiveRpc_seen`).
@@ -3905,6 +3915,16 @@ The sources leave these points open, and the router takes one reading of each.
 - A GRAFT from an explicit peer gets a PRUNE whatever its topic, since v1.1 rejects it with a PRUNE.
 - A GRAFT within the backoff also removes its sender from the mesh, since v1.1 prunes it at once.
 - A message goes to every peer in the mesh, the sender included, as v1.0 says.
+- The router names an event of the score for each change of a mesh.
+  So the score can follow the time in mesh of `P₁`, the mesh deliveries and activation of `P₃`, and the prune of `P₃b`.
+  A received PRUNE, a leave and a heartbeat each name a departure, and each counts as a prune for `P₃b`.
+  A heartbeat drops the mesh of a topic that is not joined with no event; no step of the router builds such a mesh.
+  A join replaces such a mesh, with no departure for the peers that it drops and a new arrival for those it keeps.
+  A peer listed twice in a mesh leaves it with two departures in a heartbeat; no step of the router lists a peer twice (`receiveRpc_mesh_nodup`, `heartbeat_mesh_nodup`).
+- The router names a repeated delivery only on a joined topic, since a message on another topic is dropped before the seen cache.
+  Whether it is near-first, within the window of the first delivery, is for the score to decide.
+- The router names no penalty for a GRAFT for a topic not joined.
+  Nor does it for a GRAFT of an explicit peer, which gets a PRUNE whatever its backoff.
 - v1.0 does not forward a message that the router published itself.
   Under `StrictNoSign` a message names no sender, so the router knows its own messages only by the seen cache, which a publish must fill.
 - The ID of a message that fails validation stays in the seen cache.
@@ -3926,7 +3946,7 @@ The sources leave these points open, and the router takes one reading of each.
   Here it is the client choice `maxIDontWantMessages`.
   The router reads the IDONTWANTs of a peer up to the cap per heartbeat, and ignores the others, as v1.2 says a receiver should.
   A cap of zero ignores every IDONTWANT, which v1.2 allows.
-  The downscoring of a peer past the cap is left out, since peer scoring is not modelled.
+  The downscoring of a peer past the cap is left out: the router names no event of the score for it.
   The cap counts IDONTWANT messages, as v1.2 does, and v1.2 bounds the IDs of one message only by the size of the RPC.
   v1.2 leaves the pruning of old IDs to the implementation.
   Here an ID counts while its latest IDONTWANT is younger than the lifetime of the seen cache, and a heartbeat drops the others.
@@ -3947,7 +3967,7 @@ The sources leave these points open, and the router takes one reading of each.
   Two IHAVEs of one RPC that name one ID ask for it twice, and spend the cap twice.
   A limit of zero is accepted, and turns that gossip off: the source asks for limits, and gives no lower bound.
   The count of answers of a message to a peer is kept while the message cache holds the message, since no answer is possible after.
-  The tracking of IWANT promises and its `P₇` penalty are left out, since peer scoring is not modelled.
+  The tracking of IWANT promises and its `P₇` penalty are left out: the router names no event of the score for them.
 - The `peers.floodsub` set of v1.0 is left out: the consensus layer fixes `/meshsub/1.1.0` and names no floodsub peer.
 - A message ID that is not 20 bytes is never requested and never answered, since no consensus message has one.
 
@@ -3981,9 +4001,11 @@ The theorems in `Networking/Proofs/Gossip/Heartbeat.lean` state these properties
 - No mesh holds a peer with a negative score.
 - A mesh of a joined topic pruned for oversubscription keeps `D_out` outbound peers, or all the outbound peers it held once its negative peers left.
   This needs `D ≤ D_high` and `D_out ≤ D`.
-- Every peer added to a mesh gets a GRAFT.
+- Every peer added to a mesh gets a GRAFT, and the heartbeat names its arrival for the score (`heartbeat_graft_event`).
 - Every peer removed from the mesh of a joined topic gets a PRUNE with the backoff of a pruned mesh.
   The backoff of this node for that peer then ends no earlier than that backoff from now.
+  The heartbeat names its departure for the score (`heartbeat_prune_event`).
+- Join and leave name the arrival or departure of each peer of the mesh that they form or drop (`join_out`, `leave_out`).
 - No IHAVE goes to a peer below the gossip threshold, or in the mesh or fanout of its topic after the heartbeat.
 - When the gossip windows of a topic hold message IDs, the gossip of any state reaches `max D_lazy (share of the candidates)` of them, or all of them when there are fewer.
   The heartbeat sends that gossip for the state after the mesh and fanout are maintained.
@@ -4102,8 +4124,9 @@ The sources leave these points open, and EthLib takes one reading of each.
 
 This is a first part of peer scoring, and it leaves several rules for later.
 
-- The router takes the standing as an input, and does not yet update the counters on its events: GRAFT, PRUNE, first and near-first deliveries, invalid messages and the behaviour penalties.
-- The near-first delivery window, the retention of a score after a disconnection (`RetainScore`), the decay interval and opportunistic grafting are not modelled.
+- The router takes the standing as an input.
+  It names the events of the counters in `Out.events`, but no rule counts them yet.
+- The near-first delivery window, which the router leaves to the score, the retention of a score after a disconnection (`RetainScore`), the decay interval and opportunistic grafting are not modelled.
 - The function of each counter event is given (`TopicCounters.graft`, `TopicScoreParams.prune`, `TopicScoreParams.firstDelivery`, `TopicScoreParams.meshDelivery`, `TopicCounters.invalidDelivery`, `PeerCounters.penalize`), so a later part can wire them into the router.
 
 ### The streams of an mplex connection

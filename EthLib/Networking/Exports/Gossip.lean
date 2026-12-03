@@ -155,6 +155,8 @@ derive_py GossipCounts
 derive_py_laws GossipCounts
 derive_py RouterState
 derive_py_laws RouterState
+derive_py ScoreEvent
+derive_py_laws ScoreEvent
 derive_py Out
 derive_py_laws Out
 

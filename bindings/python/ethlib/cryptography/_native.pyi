@@ -11,7 +11,7 @@ from ethlib.execution.rpc._types import BlockParam, BlockTag, SignedCode
 from ethlib.serialization.rlp._types import Item
 from ethlib._types import JsonValue
 from ethlib.engine._types import ForkchoiceStatusName, PayloadStatusName
-from ethlib.networking.gossip._types import ClientChoicesValue, ControlExtensionsValue, ControlValue, GossipCountsValue, GossipsubParametersValue, GraftValue, IDontWantValue, IHaveValue, IWantValue, MessageCacheValue, MessageValue, OutValue, PartialMessagesExtensionValue, PeerInfoValue, PruneValue, RouterStateValue, RpcValue, SeenCacheValue, StandingValue, SubOptsValue, ValidationResult
+from ethlib.networking.gossip._types import ClientChoicesValue, ControlExtensionsValue, ControlValue, GossipCountsValue, GossipsubParametersValue, GraftValue, IDontWantValue, IHaveValue, IWantValue, MessageCacheValue, MessageValue, OutValue, PartialMessagesExtensionValue, PeerInfoValue, PruneValue, RouterStateValue, RpcValue, ScoreEvent, SeenCacheValue, StandingValue, SubOptsValue, ValidationResult
 from ethlib.networking.quic._codec_types import Header as QuicHeader
 from ethlib.networking.quic._codec_types import Frame as QuicFrame
 from ethlib.networking.quic._codec_types import PacketType as QuicPacketType

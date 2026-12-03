@@ -680,6 +680,31 @@ theorem heartbeat_prune {t : String} (ht : t ∈ s.topics) {q : PeerId}
   simp only [heartbeat, List.mem_append, List.mem_flatMap, List.mem_map]
   exact Or.inl (Or.inr ⟨_, ⟨_, ⟨t, ht, rfl⟩, rfl⟩, q, hrem, rfl⟩)
 
+/-- Every peer that a heartbeat adds to a mesh is named as arriving there, for the score. -/
+theorem heartbeat_graft_event {t : String} {q : PeerId}
+    (hnew : q ∈ peersOf (heartbeat p c sel rank standing now s).1.mesh t)
+    (hold : q ∉ peersOf s.mesh t) :
+    (q, .graft t) ∈ (heartbeat p c sel rank standing now s).2.events := by
+  rw [mesh_eq] at hnew
+  split at hnew
+  · rename_i ht
+    simp only [heartbeat, List.mem_append, List.mem_flatMap, List.mem_map]
+    refine Or.inl ⟨_, ⟨_, ⟨t, ht, rfl⟩, rfl⟩, q, ?_, rfl⟩
+    exact List.mem_filter.2 ⟨hnew, by simpa using hold⟩
+  · simp at hnew
+
+/-- Every peer that a heartbeat removes from the mesh of a joined topic is named as leaving it. -/
+theorem heartbeat_prune_event {t : String} (ht : t ∈ s.topics) {q : PeerId}
+    (hold : q ∈ peersOf s.mesh t)
+    (hnew : q ∉ peersOf (heartbeat p c sel rank standing now s).1.mesh t) :
+    (q, .prune t) ∈ (heartbeat p c sel rank standing now s).2.events := by
+  rw [mesh_eq] at hnew
+  simp only [ht, ↓reduceIte] at hnew
+  have hrem : q ∈ (peersOf s.mesh t).filter (· ∉ meshAfter p c sel rank standing now s t) :=
+    List.mem_filter.2 ⟨hold, by simpa using hnew⟩
+  simp only [heartbeat, List.mem_append, List.mem_flatMap, List.mem_map]
+  exact Or.inr ⟨_, ⟨_, ⟨t, ht, rfl⟩, rfl⟩, q, hrem, rfl⟩
+
 /-- After a heartbeat removes a peer from the mesh of a joined topic, this node waits the backoff.
 
 The backoff of the peer on that topic ends no earlier than the pruning backoff from now. -/

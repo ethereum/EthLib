@@ -178,6 +178,14 @@ class RouterStateValue(TypedDict):
     dont_send: list[tuple[bytes, SeenCacheValue]]
 
 
+# A score event: a mesh arrival or departure, a first or repeated delivery, or an early GRAFT.
+ScoreEvent: TypeAlias = (
+    tuple[Literal["graft", "prune", "graft_in_backoff"], str]
+    | tuple[Literal["first"], str, bytes, ValidationResult]
+    | tuple[Literal["duplicate"], str, bytes]
+)
+
+
 class OutValue(TypedDict):
     """What the router sends and delivers on one step, in the order it was produced."""
 
@@ -185,6 +193,7 @@ class OutValue(TypedDict):
     answers: list[tuple[bytes, MessageValue]]
     control: list[tuple[bytes, ControlValue]]
     delivered: list[MessageValue]
+    events: list[tuple[bytes, ScoreEvent]]
 
 
 __all__ = [
@@ -205,6 +214,7 @@ __all__ = [
     "PruneValue",
     "RouterStateValue",
     "RpcValue",
+    "ScoreEvent",
     "SeenCacheValue",
     "StandingValue",
     "SubOptsValue",

@@ -573,6 +573,12 @@
     {"type": "list[tuple[bytes, SeenCacheValue]]", "key": "dont_send"}],
    "doc":
    "The state of a router, with message IDs of 20 bytes and times in milliseconds."},
+  {"type":
+   "tuple[Literal['graft', 'prune', 'graft_in_backoff'], str] | tuple[Literal['first'], str, bytes, ValidationResult] | tuple[Literal['duplicate'], str, bytes]",
+   "name": "ScoreEvent",
+   "module": "ethlib.networking.gossip._types",
+   "doc":
+   "A score event: a mesh arrival or departure, a first or repeated delivery, or an early GRAFT."},
   {"source": "EthLib.Networking.Gossip.Out",
    "name": "OutValue",
    "module": "ethlib.networking.gossip._types",
@@ -580,7 +586,8 @@
    [{"type": "list[tuple[bytes, MessageValue]]", "key": "forward"},
     {"type": "list[tuple[bytes, MessageValue]]", "key": "answers"},
     {"type": "list[tuple[bytes, ControlValue]]", "key": "control"},
-    {"type": "list[MessageValue]", "key": "delivered"}],
+    {"type": "list[MessageValue]", "key": "delivered"},
+    {"type": "list[tuple[bytes, ScoreEvent]]", "key": "events"}],
    "doc":
    "What the router sends and delivers on one step, in the order it was produced."}],
  "type_imports":

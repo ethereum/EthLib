@@ -13,6 +13,7 @@ from ethlib.networking.gossip._types import (
     MessageCacheValue,
     OutValue,
     RouterStateValue,
+    ScoreEvent,
     SeenCacheValue,
     StandingValue,
     ValidationResult,
@@ -115,6 +116,9 @@ class Out:
     answers: tuple[tuple[bytes, Message], ...] = ()
     control: tuple[tuple[bytes, Control], ...] = ()
     delivered: tuple[Message, ...] = ()
+    # The events of the peer score, each with the peer it concerns.
+    # An event is a mesh arrival or departure, a first or repeated delivery, or an early GRAFT.
+    events: tuple[tuple[bytes, ScoreEvent], ...] = ()
 
 
 # The native values are dicts whose keys are the Lean field names in snake case.
@@ -280,6 +284,7 @@ def _out(value: OutValue) -> Out:
         answers=tuple((peer, _message(m)) for peer, m in value["answers"]),
         control=tuple((peer, _control(c)) for peer, c in value["control"]),
         delivered=tuple(_message(m) for m in value["delivered"]),
+        events=tuple((peer, event) for peer, event in value["events"]),
     )
 
 
@@ -408,6 +413,7 @@ __all__ = [
     "GossipsubParameters",
     "Out",
     "RouterState",
+    "ScoreEvent",
     "Standing",
     "ValidationResult",
     "heartbeat",
