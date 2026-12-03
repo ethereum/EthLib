@@ -7,14 +7,23 @@ import VCVio.OracleComp.Constructions.SampleableType.Measure
 /-!
 # Fresh leanXMSS proof: pricing probes and hits
 
-L10 (`prEvent_bad_le`): `bad` costs `1/N` per probe. L11 (`prEvent_hit_le`): `Hit` costs `1/N` per
-cold target query.
+L10 (`prEvent_bad_le`): `bad` costs `1/N` per probe.
 
-Both are first-moment bounds. L11 is VCVio's `expected_credit_of_increments` on `G2`'s handler at
-each table: a cold target query draws a fresh answer, which hits its target with probability
-`1/N`. L10 runs through `G3`: L5 (`G2_eq_G3`) turns `bad` into V2's flag, V2
-(`prEvent_annotated_flag_le`) bounds the flag by the expected charge, and the charge is at most
-the probes over `N`, because a hidden cell is charged once, by the payloads recorded at it.
+L11 (`prEvent_hit_le`): `Hit` costs `1/N` per cold target query.
+
+Both are first-moment bounds.
+
+L11 is VCVio's `expected_credit_of_increments` on `G2`'s handler at each table.
+
+There a cold target query draws a fresh answer, which hits its target with probability `1/N`.
+
+L10 runs through `G3`, where L5 (`G2_eq_G3`) turns `bad` into V2's flag.
+
+V2 (`prEvent_annotated_flag_le`) bounds the flag by the expected charge.
+
+The charge is at most the probes over `N`.
+
+A hidden cell is charged once, by the payloads recorded at it.
 -/
 
 @[expose] public section
@@ -78,8 +87,9 @@ theorem prEvent_truncateHash_eq (v : Digest) :
 
 /-! ## L11: hits -/
 
-/-- A step of `G2`'s run state at a cold hash input either keeps the cache or draws a fresh
-answer and writes it at the input. -/
+/-- A hash step of `G2` at a table at a cold input may keep the cache.
+
+Otherwise it draws a fresh answer and writes it at the input. -/
 theorem hashStep_table_cold (g : Table) (x : HashInput) (s : RunState) (hc : s.cache x = none) :
     (∀ z ∈ support (simulateQ (tableAnswer g) ((hashStep true true x).run s)),
         z.2.cache = s.cache) ∨
@@ -148,8 +158,9 @@ theorem ghostUpdate_targetQueries_le (g : Table) (t : (OracleWorld + SigningSpec
 noncomputable def hitCredit (s : RunState × Ghost) : ℝ≥0∞ :=
   (s.2.targetQueries : ℝ≥0∞) * digestCount⁻¹
 
-/-- One step of `G2` at a table, from a state without a hit: the hit flag is set with probability
-at most the step's increase of `hitCredit`. -/
+/-- One step of `G2` at a table, from a state without a hit, may set the hit flag.
+
+The probability is at most the step's increase of `hitCredit`. -/
 theorem impl2_hit_step (g : Table) (t : (OracleWorld + SigningSpec).Domain) (s : RunState × Ghost)
     (hs : ¬s.2.hit = true) :
     ∃ w, Pr{let z ← (impl2 g t).run s}[z.2.2.hit = true] ≤ w ∧
@@ -252,9 +263,13 @@ theorem prEvent_hit_le (A : Adversary) :
 
 /-! ## L10: probes
 
-`G3`'s charge is at most the probes over `N`. A hidden cell is charged once, at its first read, by
-its annotation, which is the payloads recorded at it so far; every step of `G3` reads hidden cells
-only with the records of its pre-state, and a record grows by one payload per probe. -/
+`G3`'s charge is at most the probes over `N`.
+
+A hidden cell is charged once, at its first read, by its annotation: the payloads recorded so far.
+
+Every step of `G3` reads hidden cells only with the records of its pre-state.
+
+A record grows by one payload per probe. -/
 
 /-- The payloads recorded at the hidden cells that V2's cache holds. -/
 noncomputable def cachedRecords (Y : HidDom → Finset Digest) (c : PlainHid.QueryCache) : ℕ :=
@@ -381,8 +396,9 @@ theorem recordCount_noteProbe (s : RunState) (h : HidDom) (v : Digest)
     _ = ∑ k, (s.recorded k).card + 1 := by simp [Finset.sum_add_distrib]
     _ ≤ s.probes + 1 := by omega
 
-/-- A hash step of `G3` keeps `ChargeInv`: it reads hidden cells only with the records of its
-pre-state, and records at most one payload per probe. -/
+/-- A hash step of `G3` keeps `ChargeInv`.
+
+It reads hidden cells with its pre-state's records, and records at most one payload per probe. -/
 theorem hashStep_chargeInv (gR : RestTable) (x : HashInput) (s : RunState) (q : AnnState)
     (hs : ChargeInv s q) :
     ∀ z ∈ support ((simulateQ (annotated fun _ : HidDom => Digest)
@@ -427,8 +443,9 @@ theorem hashStep_chargeInv (gR : RestTable) (x : HashInput) (s : RunState) (q : 
     · exact hs
     · exact ⟨hs.1.mono (recorded_sub_noteProbe s h v), recordCount_noteProbe s h v hs.2⟩
 
-/-- A signing step of `G3` keeps `ChargeInv`: it changes neither the records nor the probes, and
-reads hidden cells only with the records. -/
+/-- A signing step of `G3` keeps `ChargeInv`.
+
+It changes neither the records nor the probes, and reads hidden cells only with the records. -/
 theorem signStep_chargeInv (gR : RestTable) (req : SignRequest) (s : RunState) (q : AnnState)
     (hs : ChargeInv s q) :
     ∀ z ∈ support ((simulateQ (annotated fun _ : HidDom => Digest)
@@ -565,8 +582,7 @@ theorem evalDist_table_eq_join :
   simpa only [prEvent_norm] using
     ((SampleableType.evalDistEq_uniformSample_pair_of_bijective hb).prEvent_eq (· = g)).symm
 
-/-- An average over uniform tables is an average over the remaining part of the average over the
-hidden part. -/
+/-- Averaging over uniform tables averages over the remaining part, then over the hidden part. -/
 theorem tsum_table (F : Table → ℝ≥0∞) :
     ∑' g, Pr{let u ← $ᵗ Table}[u = g] * F g =
       ∑' gR, Pr{let u ← $ᵗ RestTable}[u = gR] *

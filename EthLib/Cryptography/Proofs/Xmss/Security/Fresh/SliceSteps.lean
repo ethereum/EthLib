@@ -6,9 +6,13 @@ import Mathlib.Data.BitVec
 /-!
 # Fresh leanXMSS proof: how the steps of `G2` move the slices
 
-The slice of slot `bd(a)` changes only at a cold query of `A'` at one of its cells while `a` is
-not requested: the step draws a fresh answer and writes it into the cell. Every other step leaves
-every slice as it is.
+Only a cold query of `A'` at one of its cells changes the slice of slot `bd(a)`.
+
+It does so only while `a` is not requested.
+
+That step draws a fresh answer and writes it into the cell.
+
+Every other step leaves every slice as it is.
 
 Proved here: L16's pathwise count (`probes_add_targetQueries_add_cells_le`).
 -/
@@ -33,7 +37,8 @@ theorem encodingInput_inj {P : PublicParameter} {a a' : LeafIndex} {u u' : Messa
 /-- Writing a cell of slot `bd(a)` writes the slice at that cell. -/
 theorem sliceOf_cacheQuery_self (P : PublicParameter) (a : LeafIndex) (c : QueryCache HashSpec)
     (u : Message × Randomness) (v : HashOutput) :
-    sliceOf P a (c.cacheQuery (encodingInput P a u) v) = Function.update (sliceOf P a c) u (some v) := by
+    sliceOf P a (c.cacheQuery (encodingInput P a u) v) =
+      Function.update (sliceOf P a c) u (some v) := by
   funext w
   by_cases hw : w = u
   · subst hw
@@ -50,7 +55,8 @@ theorem sliceOf_cacheQuery_of_ne (P : PublicParameter) (a : LeafIndex) (c : Quer
 
 /-- A cache that changes only off slot `bd(a)` leaves its slice. -/
 theorem sliceOf_congr (P : PublicParameter) (a : LeafIndex) {c c' : QueryCache HashSpec}
-    (h : ∀ w, c' (encodingInput P a w) = c (encodingInput P a w)) : sliceOf P a c' = sliceOf P a c :=
+    (h : ∀ w, c' (encodingInput P a w) = c (encodingInput P a w)) :
+    sliceOf P a c' = sliceOf P a c :=
   funext h
 
 /-! ## Counting the cells of a slice -/
@@ -66,6 +72,7 @@ theorem cells_update (sl : Slice) {u : Message × Randomness} (hu : sl u = none)
     simp [cells]
   · simp [cells, hw]
 
+/-- A new cell adds one to the number of cached cells. -/
 theorem n_update (sl : Slice) {u : Message × Randomness} (hu : sl u = none) (v : HashOutput) :
     Slice.n (Function.update sl u (some v)) = sl.n + 1 := by
   rw [n, cells_update sl hu, Finset.card_insert_of_notMem (by simp [cells, hu])]
@@ -83,6 +90,7 @@ theorem codewordCells_update (sl : Slice) {u : Message × Randomness} (hu : sl u
     split <;> simp_all [codewordCells, digest]
   · split <;> simp [codewordCells, digest, hw]
 
+/-- A new cell adds one to the number of codeword cells exactly when its answer is a codeword. -/
 theorem V_update (sl : Slice) {u : Message × Randomness} (hu : sl u = none) (v : HashOutput) :
     Slice.V (Function.update sl u (some v)) =
       sl.V + if IsCodewordDigest (truncateHash v) = true then 1 else 0 := by
@@ -98,6 +106,7 @@ theorem V_update (sl : Slice) {u : Message × Randomness} (hu : sl u = none) (v 
 theorem n_empty : Slice.n (fun _ => none) = 0 := by
   simp [n, cells]
 
+/-- The empty slice has no codeword cells. -/
 theorem V_empty : Slice.V (fun _ => none) = 0 := by
   simp [V, codewordCells, digest]
 
@@ -105,13 +114,13 @@ end Slice
 
 /-! ## The steps of `G2` on a slice -/
 
-/-- `x` is an empty cell of slot `bd(a)` and `a` is not requested: the only input whose query
-moves the slice of `a`. -/
+/-- `x` is an empty cell of slot `bd(a)`, and `a` is not requested.
+
+These are the only inputs whose query moves the slice of `a`. -/
 def ColdCell (g : Table) (s : RunState) (a : LeafIndex) (x : HashInput) : Prop :=
   s.snap a = none ∧ s.cache x = none ∧ ∃ u, x = encodingInput (g (.inr .parameter)) a u
 
-/-- A step of `G2`'s run state at a table moves the slice of `a` only at a query of a cold cell
-of `a`. -/
+/-- A step of `G2`'s run state at a table moves the slice of `a` only at a cold cell of `a`. -/
 theorem implAt_slice (g : Table) (a : LeafIndex) (t : (OracleWorld + SigningSpec).Domain)
     (s : RunState) (h : ∀ x, t = .inl (.inr x) → ¬ColdCell g s a x) :
     ∀ y ∈ support ((implAt true g t).run s), y.2.slice g a = s.slice g a := by
@@ -190,8 +199,9 @@ theorem slice_cacheQuery_self (g : Table) (a : LeafIndex) (u : Message × Random
 
 /-! ## A slice as a cache of the lazy random oracle on cells
 
-The signer's scan of message `m` is VCVio's first-accepted scan of the cells `(m, rho)`, along
-the orbit of `rho -> rho + 1`; its selection weights are the slice's `W`. -/
+The signer's scan of message `m` is VCVio's first-accepted scan of the cells `(m, rho)`.
+
+It runs along the orbit of `rho -> rho + 1`, and its selection weights are the slice's `W`. -/
 
 /-- A slice as a cache of the lazy random oracle on cells. -/
 def Slice.cache (sl : Slice) : QueryCache ((Message × Randomness) →ₒ HashOutput) :=
@@ -200,6 +210,7 @@ def Slice.cache (sl : Slice) : QueryCache ((Message × Randomness) →ₒ HashOu
 /-- The cell `(m, rho)` of message `m`. -/
 def cellAt (m : Message) (ρ : Randomness) : Message × Randomness := (m, ρ)
 
+/-- An answer is accepted exactly when it truncates to a codeword. -/
 theorem mem_acceptedAnswers (y : HashOutput) :
     y ∈ acceptedAnswers ↔ IsCodewordDigest (truncateHash y) = true := by
   simp [acceptedAnswers]
@@ -215,6 +226,7 @@ theorem prEvent_accepted :
     SampleableType.prEvent_uniformSample, codewordRate, digestCount, Fintype.card_bitVec]
   rfl
 
+/-- A uniform answer fails to truncate to a codeword with probability `1 - p`. -/
 theorem prEvent_not_accepted :
     Pr{let y ← ($ᵗ HashOutput : ProbComp HashOutput)}[y ∉ acceptedAnswers] = 1 - codewordRate := by
   rw [prEvent_not_eq_one_sub, prEvent_accepted]
@@ -230,6 +242,7 @@ theorem increment_symm_iterate (ρ : Randomness) (k : Nat) :
     rw [sub_sub, BitVec.ofNat_add]
     rfl
 
+/-- `rho -> rho + 1`, iterated `k` times. -/
 theorem increment_iterate (ρ : Randomness) (k : Nat) :
     (⇑increment)^[k] ρ = ρ + BitVec.ofNat randomnessBits k := by
   induction k with
@@ -275,6 +288,7 @@ theorem selectionWeight_eq (sl : Slice) (m : Message) (ρ : Randomness) :
 noncomputable def rowsIn (F : Finset (Message × Randomness)) (m : Message) : Finset Randomness :=
   Finset.univ.filter fun ρ => (m, ρ) ∈ F
 
+/-- A randomizer is in the row of `m` exactly when its cell is in the set. -/
 theorem mem_rowsIn {F : Finset (Message × Randomness)} {m : Message} {ρ : Randomness} :
     ρ ∈ rowsIn F m ↔ (m, ρ) ∈ F := by
   rw [rowsIn, Finset.mem_filter]
@@ -294,8 +308,9 @@ theorem card_eq_sum_rowsIn (F : Finset (Message × Randomness)) :
   exact Finset.sum_congr rfl fun m _ => (Finset.cast_card _).symm
 
 open OracleComp.AcceptedScan in
-/-- Summed over all starts, the scan of message `m` selects a cell of a set of cached codeword
-cells with the summed weights of the set. -/
+/-- Summed over all starts, the scan of message `m` selects a row of `F` with the summed weights.
+
+Each row of `F` holds a cached codeword cell. -/
 theorem sum_prEvent_scan_mem (sl : Slice) (m : Message) (F : Finset Randomness)
     (good : ∀ ρ ∈ F, ∃ w, sl (m, ρ) = some w ∧ w ∈ acceptedAnswers) :
     ∑ r, Pr{let z ← (simulateQ randomOracle (scan acceptedAnswers (cellAt m)
@@ -303,8 +318,8 @@ theorem sum_prEvent_scan_mem (sl : Slice) (m : Message) (F : Finset Randomness)
       ∑ ρ ∈ F, sl.W (m, ρ) := by
   classical
   simp_rw [prEvent_exists_finset_eq_sum F _
-    (fun (ρ : Randomness) (z : Option Randomness × ((Message × Randomness) →ₒ HashOutput).QueryCache) =>
-      z.1 = some ρ)
+    (fun (ρ : Randomness)
+      (z : Option Randomness × ((Message × Randomness) →ₒ HashOutput).QueryCache) => z.1 = some ρ)
     (fun z i _ j _ hi hj => Option.some_injective _ (hi.symm.trans hj))]
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun ρ hρ => ?_
@@ -365,8 +380,11 @@ theorem ghostUpdate_targetQueries_le_succ (g : Table) (x : HashInput) (s : RunSt
 noncomputable def units (g : Table) (q : RunState × Ghost) : Nat :=
   q.1.probes + q.2.targetQueries + 2 * ∑ a, (q.1.slice g a).n
 
-/-- A hash query of `A'` from a reachable state costs at most two units. A cold cell of `bd(a)`
-before `a` is requested is no probe and has no target, since `a` has no selection yet. -/
+/-- A hash query of `A'` from a reachable state costs at most two units.
+
+A cold cell of `bd(a)` before `a` is requested is no probe and has no target.
+
+It has no target because `a` has no selection yet. -/
 theorem units_hash_le (g : Table) (x : HashInput) (q : RunState × Ghost) (hq : ProvInv g q) :
     ∀ z ∈ support ((impl2 g (.inl (.inr x))).run q), units g z.2 ≤ units g q + 2 := by
   intro z hz
@@ -445,9 +463,9 @@ variable (A : Adversary)
 
 /-- L16, pathwise: each hash query of `A'` pays at most 2 units.
 
-The proof uses the invariant-carrying weighted cap
-`IsQueryBoundP.cost_le_mul_of_mem_support_run_simulateQ_of_inv` with the invariant `RevealMono`:
-from an unreachable state with a selection but no snapshot a query can cost 3. -/
+The proof uses the weighted cap with an invariant, here `ProvInv`, which every step preserves.
+
+Without it, a query can cost 3 from an unreachable state with a selection but no snapshot. -/
 theorem probes_add_targetQueries_add_cells_le (q' : Nat)
     (hcap : ∀ pk, IsQueryBoundP (advPrime A pk) IsAdvHash q') :
     ∀ z ∈ support (G2 A),

@@ -8,22 +8,41 @@ import Mathlib.Data.BitVec
 /-!
 # Fresh leanXMSS proof: selection partners and the accounting
 
-L12 (`prEvent_sel_le`), L13 (`expect_Phi_le`), L14 (`Slice.H_le`), L15 (`theta_lt_one`,
-`expect_V_le`, `expect_VH_le`) and L16 (`accounting_le`).
+Proved here:
 
-L15 runs at each table: the cells and codeword cells of a slice are Bernoulli trials with rate
-`p` (`countsTrials`), so the local copy of VCVio's Wald identities applies, and the reserve
-`V H / p` is bounded on each path by L14, the cap and AM-GM (`reserve_le`). The constants are
-compared as real numbers, with the exact codeword count.
+- L12: `prEvent_sel_le`.
+- L13: `expect_Phi_le`.
+- L14: `Slice.H_le`.
+- L15: `theta_lt_one`, `expect_V_le` and `expect_VH_le`.
+- L16: `accounting_le`.
 
-L13 runs at each table too: a slice is a cache of VCVio's lazy random oracle on cells, its `H` and
-`Phi` are the summed occupied and partnered masses of the signer's scans over all messages and
-starts (`sum_cachedMass`, `sum_partneredMass`), and VCVio's `compensate_sum` is the step of
-`run_compensated` at a cold cell (`compensate_slice`); every other step leaves the slice.
+L15 runs at each table.
 
-L12 is VCVio's `expected_credit_of_increments` at each table, with the credit `selCredit` that
-`a`'s first signing step sets to the bound of that step (`signStep_sel_le`), computed by VCVio's
-`stopped_partner_le` on the signer's scan read as a first-accepted scan (`scanTrials_slice`).
+The cells and codeword cells of a slice are Bernoulli trials with rate `p` (`countsTrials`).
+
+So the Wald identities of V3 apply.
+
+L14, the cap and AM-GM bound the reserve `V H / p` on each path (`reserve_le`).
+
+The constants are compared as real numbers, with the exact codeword count.
+
+L13 runs at each table too, with a slice read as a cache of VCVio's lazy random oracle on cells.
+
+Its `H` and `Phi` are the occupied and partnered masses of the signer's scans.
+
+The masses are summed over all messages and starts (`sum_cachedMass`, `sum_partneredMass`).
+
+At a cold cell, VCVio's `compensate_sum` is the step of `run_compensated` (`compensate_slice`).
+
+Every other step leaves the slice.
+
+L12 is VCVio's `expected_credit_of_increments` at each table, with the credit `selCredit`.
+
+The first signing step of `a` sets the credit to the bound of that step (`signStep_sel_le`).
+
+VCVio's `stopped_partner_le` computes that bound.
+
+It reads the signer's scan as a first-accepted scan (`scanTrials_slice`).
 -/
 
 @[expose] public section
@@ -42,12 +61,16 @@ open randomOracle.Partners OracleComp.AcceptedScan
 /-- `kappa = 2^-40`, as a real number. -/
 @[irreducible] noncomputable def kappaR : ℝ := (2 : ℝ)⁻¹ ^ 40
 
+/-- `p` is positive. -/
 theorem rateR_pos : 0 < rateR := by unfold rateR; positivity
 
+/-- `p` is below 1. -/
 theorem rateR_lt_one : rateR < 1 := by unfold rateR; norm_num
 
+/-- `kappa` is positive. -/
 theorem kappaR_pos : 0 < kappaR := by unfold kappaR; positivity
 
+/-- The codeword rate is the real `p`, by the exact codeword count. -/
 theorem codewordRate_eq_ofReal : codewordRate = ENNReal.ofReal rateR := by
   have h1 : ENNReal.ofReal rateR =
       ENNReal.ofReal (323504418562481994618807509487594 : ℝ) / ENNReal.ofReal (2 ^ 128) := by
@@ -57,14 +80,17 @@ theorem codewordRate_eq_ofReal : codewordRate = ENNReal.ofReal rateR := by
     ENNReal.ofReal_ofNat, codewordRate, codeword_card, digestCount]
   simp only [Nat.cast_pow, Nat.cast_ofNat]
 
+/-- `1 - p`, as a real number. -/
 theorem one_sub_codewordRate : 1 - codewordRate = ENNReal.ofReal (1 - rateR) := by
   rw [codewordRate_eq_ofReal, ENNReal.ofReal_sub _ rateR_pos.le, ENNReal.ofReal_one]
 
+/-- `kappa` is the real `kappa`. -/
 theorem kappa_eq_ofReal : kappa = ENNReal.ofReal kappaR := by
   unfold kappaR
   rw [kappa, ENNReal.ofReal_pow (by norm_num), ENNReal.ofReal_inv_of_pos (by norm_num),
     ENNReal.ofReal_ofNat]
 
+/-- `N = 2^128`, as a real number. -/
 theorem digestCount_eq_ofReal : digestCount = ENNReal.ofReal (2 ^ 128) := by
   rw [digestCount, ENNReal.ofReal_pow (by norm_num), ENNReal.ofReal_ofNat]
   norm_cast
@@ -73,6 +99,7 @@ theorem digestCount_eq_ofReal : digestCount = ENNReal.ofReal (2 ^ 128) := by
 noncomputable def thetaNum (q : ℝ) : ℝ :=
   (2 - rateR + 3 / 2 * kappaR) * q + (1 + 3 / (2 * kappaR)) * ((1 - rateR) / rateR)
 
+/-- `theta' N` is the real numerator of `theta'`. -/
 theorem theta_mul_digestCount (q' : Nat) :
     theta q' * digestCount = ENNReal.ofReal (thetaNum q') := by
   have hp : 0 < rateR := rateR_pos
@@ -91,7 +118,8 @@ theorem theta_mul_digestCount (q' : Nat) :
     rw [one_sub_codewordRate, codewordRate_eq_ofReal, ENNReal.ofReal_div_of_pos hp]
   have hN : digestCount ≠ 0 := by simp [digestCount]
   have hNT : digestCount ≠ ⊤ := ENNReal.natCast_ne_top _
-  rw [theta, ENNReal.div_mul_cancel hN hNT, mul_div_assoc, hr, hc2, h32, h2, ← ENNReal.ofReal_natCast q',
+  rw [theta, ENNReal.div_mul_cancel hN hNT, mul_div_assoc, hr, hc2, h32, h2,
+    ← ENNReal.ofReal_natCast q',
     ← ENNReal.ofReal_mul (by linarith), ← ENNReal.ofReal_mul (by positivity),
     ← ENNReal.ofReal_mul (by positivity),
     ← ENNReal.ofReal_add (by nlinarith) (by positivity),
@@ -120,6 +148,7 @@ theorem theta_lt_one (q' : Nat) (hq : q' < 2 ^ 127) : theta q' < 1 := by
 
 /-! ## Expectations -/
 
+/-- A bound on every outcome in the support bounds the expectation. -/
 theorem expect_mono_of_support {α : Type} (mx : ProbComp α) {f f' : α → ℝ≥0∞}
     (h : ∀ z ∈ support mx, f z ≤ f' z) : expect mx f ≤ expect mx f' := by
   refine tsum_le_tsum fun z => ?_
@@ -127,10 +156,12 @@ theorem expect_mono_of_support {α : Type} (mx : ProbComp α) {f f' : α → ℝ
   · exact mul_le_mul_right (h z hz) _
   · simp [prEvent_eq_zero_of_not_mem_support mx hz]
 
+/-- Expectation is additive. -/
 theorem expect_add {α : Type} (mx : ProbComp α) (f f' : α → ℝ≥0∞) :
     expect mx (fun z => f z + f' z) = expect mx f + expect mx f' := by
   simp only [expect, mul_add, tsum_add]
 
+/-- A constant factor comes out of the expectation. -/
 theorem expect_const_mul {α : Type} (mx : ProbComp α) (c : ℝ≥0∞) (f : α → ℝ≥0∞) :
     expect mx (fun z => c * f z) = c * expect mx f := by
   simp only [expect, ← ENNReal.tsum_mul_left, mul_left_comm]
@@ -163,6 +194,8 @@ section SliceSets
 -- Membership in these sets must not unfold.
 --
 -- Over `Finset.univ`, cells number `2^384`, randomizers `2^128` and answers `2^256`.
+--
+-- The section holds the lemmas whose elaboration would otherwise unfold them.
 attribute [local irreducible] Slice.cells Slice.codewordCells Slice.K Slice.S acceptedAnswers rowsIn
   OracleComp.AcceptedScan.occupied randomOracle.Partners.validRows
 
@@ -208,11 +241,13 @@ def keyOf (_ : Message × Randomness) : Unit := ()
 noncomputable def decodeAns (y : HashOutput) : Option Digest :=
   if y ∈ acceptedAnswers then some (truncateHash y) else none
 
+/-- An answer decodes to `d` exactly when it is accepted and truncates to `d`. -/
 theorem decodeAns_eq_some {y : HashOutput} {d : Digest} :
     decodeAns y = some d ↔ y ∈ acceptedAnswers ∧ truncateHash y = d := by
   unfold decodeAns
   split <;> simp_all
 
+/-- An answer that decodes is accepted. -/
 theorem accepted_of_decodeAns (y : HashOutput) (d : Digest) (h : decodeAns y = some d) :
     y ∈ acceptedAnswers :=
   (decodeAns_eq_some.1 h).1
@@ -237,6 +272,7 @@ theorem Slice.mem_K (sl : Slice) (u : Message × Randomness) :
     rw [show sl b = some v from hv, show sl u = some w from hw]
     exact congrArg some hvt
 
+/-- A partnered cell is a codeword cell. -/
 theorem Slice.K_subset (sl : Slice) {u : Message × Randomness} (hu : u ∈ sl.K) :
     u ∈ sl.codewordCells := by
   rw [Slice.K, Finset.mem_filter] at hu
@@ -245,6 +281,7 @@ theorem Slice.K_subset (sl : Slice) {u : Message × Randomness} (hu : u ∈ sl.K
 /-- The family of scans: one per message and start. -/
 noncomputable abbrev scanFamily : Finset (Message × Randomness) := Finset.univ
 
+/-- VCVio's valid rows of message `m` are the slice's codeword cells of `m`. -/
 theorem validRows_eq (sl : Slice) (m : Message) :
     validRows acceptedAnswers (cellAt m) sl.cache = rowsIn sl.codewordCells m := by
   ext ρ
@@ -278,6 +315,7 @@ theorem sum_partneredMass_msg (sl : Slice) (m : Message) :
   · rintro ⟨ρ, h1, h2⟩
     exact ⟨ρ, h2, (sl.mem_K _).1 (mem_rowsIn.1 h1)⟩
 
+/-- The weights of the partnered cells of one message are at most `Phi`. -/
 theorem sum_rowsIn_K_le (sl : Slice) (m : Message) :
     ∑ ρ ∈ rowsIn sl.K m, sl.W (m, ρ) ≤ sl.Phi := by
   rw [Slice.Phi, sum_eq_sum_rowsIn]
@@ -301,9 +339,11 @@ theorem Slice.cache_update (sl : Slice) (u : Message × Randomness) (v : HashOut
   · rw [QueryCache.cacheQuery_of_ne _ _ hw]
     simp [Slice.cache, hw]
 
+/-- Distinct randomizers give distinct cells of a message. -/
 theorem cellAt_injective (m : Message) : Function.Injective (cellAt m) :=
   fun _ _ h => congrArg Prod.snd h
 
+/-- Some answer is accepted, since the codeword rate is not zero. -/
 theorem exists_accepted : ∃ y, y ∈ acceptedAnswers := by
   by_contra h
   push Not at h
@@ -325,6 +365,7 @@ theorem reserve_ne_top (sl : Slice) : (sl.V : ℝ≥0∞) * sl.H / codewordRate 
       (ENNReal.sub_ne_top ENNReal.one_ne_top)) hp0⟩) (Slice.H_le sl)
   exact ENNReal.div_ne_top (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) hH) hp0
 
+/-- A new cell adds one to the number of codeword cells exactly when its answer is accepted. -/
 theorem V_update_cast (sl : Slice) {u : Message × Randomness} (hu : sl u = none) (v : HashOutput) :
     (Slice.V (Function.update sl u (some v)) : ℝ≥0∞) =
       if v ∈ acceptedAnswers then (sl.V : ℝ≥0∞) + 1 else sl.V := by
@@ -332,11 +373,15 @@ theorem V_update_cast (sl : Slice) {u : Message × Randomness} (hu : sl u = none
   by_cases h : v ∈ acceptedAnswers
   · have h' := (mem_acceptedAnswers v).1 h
     simp only [h, h', ↓reduceIte, Nat.cast_add, Nat.cast_one]
-  · have h' : ¬IsCodewordDigest (truncateHash v) = true := fun hh => h ((mem_acceptedAnswers v).2 hh)
+  · have h' : ¬IsCodewordDigest (truncateHash v) = true :=
+      fun hh => h ((mem_acceptedAnswers v).2 hh)
     simp only [h, h', ↓reduceIte, Bool.false_eq_true, add_zero]
 
-/-- L13's step: a cold query of a cell of the live slice, by VCVio's `compensate_sum` with one key,
-the family of all messages and starts, and `epsilon = 1/N`, scaled by `N/p`. -/
+/-- L13's step: a cold query of a cell of the live slice.
+
+It is VCVio's `compensate_sum`, scaled by `N/p`.
+
+The instance has one key, the family of all messages and starts, and `epsilon = 1/N`. -/
 theorem compensate_slice (sl : Slice) {u : Message × Randomness} (hu : sl u = none) :
     expect ($ᵗ HashOutput) (fun v => digestCount * Slice.Phi (Function.update sl u (some v))) +
         (sl.V : ℝ≥0∞) * sl.H / codewordRate ≤
@@ -371,6 +416,7 @@ theorem compensate_slice (sl : Slice) {u : Message × Randomness} (hu : sl u = n
   rw [expect_mul_const]
   exact h2
 
+/-- The empty slice has no partnered weight. -/
 theorem Slice.Phi_empty : Slice.Phi (fun _ => none) = 0 := by
   unfold Slice.Phi
   refine Finset.sum_eq_zero fun u hu => ?_
@@ -399,8 +445,11 @@ end SliceSets
 
 /-! ## L15: Wald's identities on a slice -/
 
-/-- The cells and codeword cells of a slice move as Bernoulli trials with rate `p`: a cold cell of
-`a` before `a` is requested is one more cell, and a codeword cell with probability `p`. -/
+/-- The cells and codeword cells of a slice move as Bernoulli trials with rate `p`.
+
+A cold cell of `a`, queried before `a` is requested, is one more cell.
+
+It is a codeword cell with probability `p`. -/
 theorem countsTrials (g : Table) (a : LeafIndex) :
     BernoulliMoment.CountsTrialsUncapped (impl2 g) (fun q => (q.1.slice g a).n)
       (fun q => (q.1.slice g a).V) rateR := by
@@ -458,9 +507,11 @@ theorem run2_sq_le (g : Table) (a : LeafIndex) :
     ENNReal.ofReal_zero, zero_add] at h
   exact h
 
+/-- The algebra of L15, with `delta = V/p - n`.
 
-/-- The algebra of L15: with `delta = V/p - n`, the reserve `V (n + V (1-p)/p) / p` is
-`(2-p) n^2 + (3-2p) n delta + (1-p) delta^2`, and AM-GM splits the cross term with `kappa`. -/
+The reserve `V (n + V (1-p)/p) / p` is `(2-p) n^2 + (3-2p) n delta + (1-p) delta^2`.
+
+AM-GM splits the cross term with `kappa`. -/
 theorem reserve_le_real (p κ n V q : ℝ) (hp : 0 < p) (hp1 : p < 1) (hk : 0 < κ) (hn : 0 ≤ n)
     (hnq : n ≤ q) :
     V * (n + V * (1 - p) / p) / p ≤
@@ -494,8 +545,9 @@ theorem reserve_le_real (p κ n V q : ℝ) (hp : 0 < p) (hp1 : p < 1) (hk : 0 < 
     _ = (2 - p + 3 / 2 * κ) * n ^ 2 + (1 + 3 / (2 * κ)) * δ ^ 2 := by field_simp; ring
     _ ≤ _ := by linarith
 
-/-- L15 on one path: the reserve is at most `(2 - p + 3/2 kappa) q'` per cell plus
-`(1 + 3/(2 kappa))` times the squared centered count. -/
+/-- L15 on one path: the reserve is at most `(2 - p + 3/2 kappa) q` per cell, plus a square term.
+
+The square term is `(1 + 3/(2 kappa))` times the squared centered count. -/
 theorem reserve_le (sl : Slice) (q : ℕ) (hn : sl.n ≤ q) :
     (sl.V : ℝ≥0∞) * sl.H / codewordRate ≤
       ENNReal.ofReal ((2 - rateR + 3 / 2 * kappaR) * q) * sl.n +
@@ -628,31 +680,36 @@ theorem expect_Phi_le (a : LeafIndex) :
   rw [← expect_mul_const]
   exact h
 
-
 /-! ## L12: the signing step
 
-The signer's scan at a table, read on the slice of its leaf, is VCVio's first-accepted scan
-(`scanTrials_slice`). A selection partnered at the end of `a`'s first signing step was either
-partnered at entry, or is a fresh codeword landing on a stored digest (VCVio's
-`stopped_partner_le`); averaged over the start, the first is the partnered weight `Phi / N`. -/
+A selection partnered after `a`'s first signing step was partnered at entry, or is a fresh codeword.
 
+The fresh codeword lands on a stored digest (VCVio's `stopped_partner_le`).
+
+Averaged over the start, the first case is the partnered weight `Phi / N`. -/
+
+/-- An answer is accepted exactly when its digest decodes. -/
 theorem accepted_iff_decode (u : HashOutput) :
     u ∈ acceptedAnswers ↔ (TargetSum.decodeDigest (truncateHash u)).isSome := by
   rw [mem_acceptedAnswers]
   rfl
 
+/-- One increment moves trial `t` of a base to trial `t + 1`. -/
 theorem increment_add (base : Randomness) (t : Nat) :
-    increment (base + BitVec.ofNat randomnessBits t) = base + BitVec.ofNat randomnessBits (t + 1) := by
+    increment (base + BitVec.ofNat randomnessBits t) =
+      base + BitVec.ofNat randomnessBits (t + 1) := by
   change base + BitVec.ofNat randomnessBits t + 1 = _
   rw [add_assoc, BitVec.ofNat_add]
   rfl
 
-/-- The signer's scan at a table, read on the slice of its leaf, is VCVio's first-accepted scan
-of the cells `(m, rho)` on the slice. -/
+/-- The signer's scan at a table, read on the slice of its leaf, is VCVio's first-accepted scan.
+
+The scan runs over the cells `(m, rho)` of the slice. -/
 theorem scanTrials_slice (g : Table) (a : LeafIndex) (m : Message) (base : Randomness) :
     ∀ fuel t (s : RunState),
       (fun y : Option (Randomness × Digest × Encoding) × RunState =>
-          (y.1.map fun f => (f.1, f.2.1), Slice.cache (sliceOf (g (.inr .parameter)) a y.2.cache))) <$>
+          (y.1.map fun f => (f.1, f.2.1),
+            Slice.cache (sliceOf (g (.inr .parameter)) a y.2.cache))) <$>
         simulateQ (tableAnswer g) ((scanTrials (g (.inr .parameter)) a m base fuel t).run s) =
       (fun z : Option (Randomness × HashOutput) ×
           ((Message × Randomness) →ₒ HashOutput).QueryCache =>
@@ -714,6 +771,10 @@ theorem prEvent_bind_le_of_support {α β : Type} (mx : ProbComp α) (f : α →
       simp [hE]
   · simp [prEvent_eq_zero_of_not_mem_support mx hx]
 
+/-- The first request at a leaf sets a partnered selection no more often than its scan does.
+
+The scan's event is a selection whose digest another cell of the slice shares, over a uniform start.
+-/
 theorem signStep_sel_le_scan (g : Table) (req : SignRequest) (s : RunState)
     (hs : s.snap req.leafIndex = none) :
     Pr{let y ← simulateQ (tableAnswer g) ((signStep req).run s)}[
@@ -750,16 +811,19 @@ theorem signStep_sel_le_scan (g : Table) (req : SignRequest) (s : RunState)
   rw [← hfields.1]
   exact hw
 
-/-- L12 for one start: the selection after a scan of message `m` from `base` is partnered with
-the scan's partnered mass, plus the stopped fresh rate. -/
+/-- L12 for one start: a scan of message `m` from `base` ends on a partnered selection.
+
+Its probability is at most the scan's partnered mass plus the stopped fresh rate `|S| / (N p)`. -/
 theorem scan_sel_le (g : Table) (a : LeafIndex) (m : Message) (base : Randomness) (s : RunState) :
     Pr{let r ← simulateQ (tableAnswer g) ((scanTrials (g (.inr .parameter)) a m base
         signingAttemptLimit 0).run s)}[
       ∃ ρ D x, r.1 = some (ρ, D, x) ∧ ∃ u, u ≠ (m, ρ) ∧ ∃ y,
         sliceOf (g (.inr .parameter)) a r.2.cache u = some y ∧ truncateHash y = D] ≤
       partneredMass keyOf decodeAns acceptedAnswers (cellAt m)
-          (orbit increment signingAttemptLimit base) (sliceOf (g (.inr .parameter)) a s.cache).cache +
-        ((sliceOf (g (.inr .parameter)) a s.cache).S.card : ℝ≥0∞) * digestCount⁻¹ / codewordRate := by
+          (orbit increment signingAttemptLimit base)
+          (sliceOf (g (.inr .parameter)) a s.cache).cache +
+        ((sliceOf (g (.inr .parameter)) a s.cache).S.card : ℝ≥0∞) * digestCount⁻¹ /
+          codewordRate := by
   have hp0 := codewordRate_ne_zero
   have hpT : codewordRate ≠ ⊤ := ne_top_of_lt codewordRate_lt_one
   set sl := sliceOf (g (.inr .parameter)) a s.cache
@@ -772,7 +836,8 @@ theorem scan_sel_le (g : Table) (a : LeafIndex) (m : Message) (base : Randomness
       ∃ ρ D x, r.1 = some (ρ, D, x) ∧ ∃ u, u ≠ (m, ρ) ∧ ∃ y,
         sliceOf (g (.inr .parameter)) a r.2.cache u = some y ∧ truncateHash y = D] =
       Pr{let y ← (fun y : Option (Randomness × Digest × Encoding) × RunState =>
-          (y.1.map fun f => (f.1, f.2.1), Slice.cache (sliceOf (g (.inr .parameter)) a y.2.cache))) <$>
+          (y.1.map fun f => (f.1, f.2.1),
+            Slice.cache (sliceOf (g (.inr .parameter)) a y.2.cache))) <$>
         simulateQ (tableAnswer g) ((scanTrials (g (.inr .parameter)) a m base
           signingAttemptLimit 0).run s)}[F y] := by
     rw [prEvent_map]
@@ -815,8 +880,9 @@ theorem scan_sel_le (g : Table) (a : LeafIndex) (m : Message) (base : Randomness
   rw [← ENNReal.mul_le_mul_iff_right hp0 hpT, mul_add, ENNReal.mul_div_cancel hp0 hpT]
   exact h4
 
-/-- L12's step: the first request at `a` sets `Sel_a` with probability at most `Phi/N` plus
-`|S|/(pN)`, on the snapshot it takes. -/
+/-- L12's step: the first request at `a` sets `Sel_a` with probability at most `Phi/N + |S|/(pN)`.
+
+`Phi` and `S` are read on the snapshot the request takes. -/
 theorem signStep_sel_le (g : Table) (req : SignRequest) (s : RunState)
     (hs : s.snap req.leafIndex = none) :
     Pr{let y ← simulateQ (tableAnswer g) ((signStep req).run s)}[
@@ -921,7 +987,8 @@ theorem run2_sel_le (g : Table) (a : LeafIndex) :
     (selCredit g a) mono (fun t q hq => ?_) (advPrime A (publicKeyOfRest g.rest))
     (RunState.init, Ghost.init)
   · have hP := prEvent_le_expected_of_credit (run2 A g) (fun z => z.2.2.selPartner a = true)
-      (fun z => selCredit g a z.2) (le_trans (by simp [selCredit, RunState.init, Ghost.init]) credit)
+      (fun z => selCredit g a z.2)
+      (le_trans (by simp [selCredit, RunState.init, Ghost.init]) credit)
     refine hP.trans (expect_mono_of_support _ fun z _ => ?_)
     unfold selCredit
     split

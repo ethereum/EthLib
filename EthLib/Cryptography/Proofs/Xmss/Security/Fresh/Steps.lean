@@ -5,8 +5,11 @@ public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Games
 /-!
 # Fresh leanXMSS proof: what one handler step changes
 
-The fields each step of the oracle-form handler can change, for every answer to its hidden reads
-and coins (the remaining cells are answered from a table).
+The fields each step of the oracle-form handler can change.
+
+The statements hold for every answer to its hidden reads and coins.
+
+The remaining cells are answered from a table.
 
 The reveal monotonicity shared by L5, L8 and L16 is preserved from every state.
 -/
@@ -57,8 +60,7 @@ theorem hidden_of_hidden {s s' : RunState}
     · simpa [RunState.reveal, same] using hid
     · simp [RunState.reveal, htop b same]
 
-/-- The tail of a cold hash step: a fresh answer written to `c_A`, or keygen's answer with no
-write. -/
+/-- The tail of a cold hash step: a fresh answer written to `c_A`, or keygen's answer unwritten. -/
 theorem support_hashTail (x : HashInput) (s : RunState) (cond : Bool)
     (k : OracleComp QSpec (Option HashOutput)) :
     ∀ z ∈ support (if cond then (do
@@ -84,8 +86,7 @@ theorem support_hashTail (x : HashInput) (s : RunState) (cond : Bool)
     · subst hz
       exact Or.inl rfl
 
-/-- A hash step changes only `c_A`, the probe count and the records, and can only raise the
-flag. -/
+/-- A hash step changes only `c_A`, the probe count and the records, and can only raise the flag. -/
 theorem hashStep_shape (test mask : Bool) (x : HashInput) (s : RunState) :
     ∀ z ∈ support ((hashStep test mask x).run s),
       ∃ c b n r, z.2 = { s with cache := c, bad := s.bad || b, probes := n, recorded := r } := by
@@ -131,9 +132,9 @@ theorem hashStep_bad (test mask : Bool) (x : HashInput) (s : RunState) (hs : s.b
 
 /-! ## A hash step under any answers
 
-Once the parameter read is answered, a hash step is one of three programs: a warm input, a cold
-probe, or a cold input off the hidden slots. These lemmas state them for any answers to the reads,
-so the games at a table (`tableAnswer`) and `G3`'s fixed remaining cells (`restFix`) share them. -/
+Once the parameter read is answered, a hash step is a warm input, a cold probe or a cold input.
+
+The lemmas hold for any answers to the reads, so the games at a table and `G3` share them. -/
 
 /-- The bookkeeping of a probe `(h, v)`: it is counted, and an untested step records its payload. -/
 def RunState.noteProbe (test : Bool) (s : RunState) (h : HidDom) (v : Digest) : RunState :=
@@ -142,6 +143,7 @@ def RunState.noteProbe (test : Bool) (s : RunState) (h : HidDom) (v : Digest) : 
     recorded :=
       if test then s.recorded else Function.update s.recorded h (insert v (s.recorded h)) }
 
+/-- A tested step only counts its probe. -/
 @[simp] theorem RunState.noteProbe_true (s : RunState) (h : HidDom) (v : Digest) :
     s.noteProbe true h v = { s with probes := s.probes + 1 } := rfl
 
@@ -163,8 +165,9 @@ theorem hashStep_run_warm {u : HashOutput} (hc : s.cache x = some u) :
     simp [hc, RunState.noteProbe]
   all_goals rfl
 
-/-- A hash step at a cold input off the hidden slots: keygen's answer, or a fresh answer written
-to `c_A`. -/
+/-- A hash step at a cold input off the hidden slots.
+
+It returns keygen's answer, or a fresh answer written to `c_A`. -/
 theorem hashStep_run_free (hc : s.cache x = none)
     (hp : (chainSlot P x).filter (fun hv => s.hidden hv.1) = none) :
     simulateQ ans ((hashStep test mask x).run s) =
@@ -178,8 +181,13 @@ theorem hashStep_run_free (hc : s.cache x = none)
   refine bind_congr fun o => ?_
   cases o <;> simp
 
-/-- A hash step at a cold probe `(h, v)`: the probe is noted; a tested step reads the hidden value
-and sets `bad` if it is `v`; the answer is fresh when masked, and keygen's or fresh otherwise. -/
+/-- A hash step at a cold probe `(h, v)`.
+
+The probe is noted.
+
+A tested step reads the hidden value and sets `bad` if it is `v`.
+
+The answer is fresh when masked, and keygen's or fresh otherwise. -/
 theorem hashStep_run_probe {h : HidDom} {v : Digest} (hc : s.cache x = none)
     (hp : (chainSlot P x).filter (fun hv => s.hidden hv.1) = some (h, v)) :
     simulateQ ans ((hashStep test mask x).run s) =
@@ -203,8 +211,9 @@ theorem hashStep_run_probe {h : HidDom} {v : Digest} (hc : s.cache x = none)
 
 end Run
 
-/-- The signer's scan changes only `c_A`, only at empty cells of slot `bd(a)`, and a selected
-digest decodes to its codeword. Every answer is allowed. -/
+/-- The signer's scan changes only `c_A`, and only at empty cells of slot `bd(a)`.
+
+A selected digest decodes to its codeword, whatever the answers. -/
 theorem scanTrials_fields (P : PublicParameter) (a : LeafIndex) (m : Message)
     (base : Randomness) : ∀ fuel t s, ∀ y ∈ support ((scanTrials P a m base fuel t).run s),
       y.2 = { s with cache := y.2.cache } ∧
@@ -252,14 +261,16 @@ theorem scanTrials_fields (P : PublicParameter) (a : LeafIndex) (m : Message)
         exact h2 x hx
       · exact first.2 x hzx
 
+/-- A read of a remaining cell is the plain query of that cell. -/
 theorem simulateQ_qread_inr {n : Type → Type} [Monad n] [LawfulMonad n] (ans : QueryImpl QSpec n)
     (s : RunState) (r : RestCell) :
     simulateQ ans (qread s (.inr r)) = ans (.inr (.inr r)) := by
   change simulateQ ans (liftM (QSpec.query (.inr (.inr r)))) = _
   rw [simulateQ_spec_query]
 
-/-- The top search reads only remaining cells, so any handler that answers them from `g` gives
-the table's top search. -/
+/-- A handler that answers the remaining cells from `g` gives the table's top search.
+
+The top search reads only remaining cells. -/
 theorem simulateQ_searchFrom_of_rest {n : Type → Type} [Monad n] [LawfulMonad n] (g : Table)
     (H : QueryImpl TabSpec n) (hH : ∀ r, H (.inr r) = pure (g (.inr r))) (b : TopIndex) :
     ∀ fuel t, simulateQ H (searchFrom tabQuery b fuel t) =
@@ -277,6 +288,7 @@ theorem simulateQ_searchFrom_of_rest {n : Type → Type} [Monad n] [LawfulMonad 
         simp [hd, hr, simulateQ_searchFrom_of_rest g H hH b fuel (t + 1)]
     · simp
 
+/-- A handler that answers the remaining cells from `g` gives the table's top signature. -/
 theorem simulateQ_topSigned_of_rest {n : Type → Type} [Monad n] [LawfulMonad n] (g : Table)
     (H : QueryImpl TabSpec n) (hH : ∀ r, H (.inr r) = pure (g (.inr r))) (b : TopIndex) :
     simulateQ H (topSigned tabQuery b) = pure (Id.run (topSigned (M := Id) g b)) := by
@@ -288,9 +300,13 @@ theorem simulateQ_topSigned_of_rest {n : Type → Type} [Monad n] [LawfulMonad n
 
 /-- A signing step, under any answers that agree with `g` on the remaining cells.
 
-It keeps the flag and the records, only adds snapshots, changes a leaf's reveal or selection only
-at the leaf's first request (L1's repeated-leaf abort), reveals the table's own top codeword (the
-top search is deterministic), and writes `c_A` only at empty cells of slot `bd(a)`. -/
+It keeps the flag and the records, and only adds snapshots.
+
+It changes a leaf's reveal or selection only at the leaf's first request (L1's repeated-leaf abort).
+
+It reveals the table's own top codeword, since the top search is deterministic.
+
+It writes `c_A` only at empty cells of slot `bd(a)`. -/
 theorem signStep_support {ι' : Type} {spec' : OracleSpec.{0, 0} ι'} (g : Table)
     (ans : QueryImpl QSpec (OracleComp spec'))
     (hans : ∀ r, ans (.inr (.inr r)) = pure (g (.inr r))) (req : SignRequest) (s : RunState) :
@@ -370,6 +386,7 @@ noncomputable def restRead (gR : RestTable) : QueryImpl TabSpec (OracleComp Plai
 
 /-! ## Which cells the graph reads -/
 
+/-- A sequence of programs whose queries all satisfy `P` makes only such queries. -/
 theorem allQueriesSatisfy_sequenceFin {ι : Type} {spec : OracleSpec ι} {α : Type} {P : ι → Prop} :
     ∀ {n : Nat} (f : Fin n → OracleComp spec α), (∀ i, AllQueriesSatisfy (f i) P) →
       AllQueriesSatisfy (EthLib.Cryptography.HashSig.sequenceFin f) P
@@ -380,10 +397,12 @@ theorem allQueriesSatisfy_sequenceFin {ι : Type} {spec : OracleSpec ι} {α : T
       allQueriesSatisfy_bind (allQueriesSatisfy_sequenceFin _ fun i => hf i.succ) fun _ =>
         allQueriesSatisfy_pure _ _
 
+/-- A table query of a cell in `P` satisfies `P`. -/
 theorem allQueriesSatisfy_tabQuery (P : TabDom → Prop) (d : TabDom) (hd : P d) :
     AllQueriesSatisfy (tabQuery d) P :=
   (allQueriesSatisfy_query_iff (spec := TabSpec) d P).2 hd
 
+/-- A bottom Merkle node of the table reads only remaining cells. -/
 theorem allQueriesSatisfy_nodeValue (P : TabDom → Prop) (hP : ∀ r, P (.inr r)) (n : Nat)
     (j : MerkleNode) : AllQueriesSatisfy (nodeValue tabQuery n j) P := by
   rcases n with _ | n
@@ -396,6 +415,7 @@ theorem allQueriesSatisfy_nodeValue (P : TabDom → Prop) (hP : ∀ r, P (.inr r
         allQueriesSatisfy_pure _ _
     · exact allQueriesSatisfy_pure _ _
 
+/-- A top Merkle node of the table reads only remaining cells. -/
 theorem allQueriesSatisfy_topNodeValue (P : TabDom → Prop) (hP : ∀ r, P (.inr r)) (n : Nat)
     (j : TopNode) : AllQueriesSatisfy (topNodeValue tabQuery n j) P := by
   rcases n with _ | n
@@ -408,6 +428,7 @@ theorem allQueriesSatisfy_topNodeValue (P : TabDom → Prop) (hP : ∀ r, P (.in
         allQueriesSatisfy_pure _ _
     · exact allQueriesSatisfy_pure _ _
 
+/-- A chain value reads its own hidden cell, if it has one, and otherwise remaining cells. -/
 theorem allQueriesSatisfy_chainValue (P : TabDom → Prop) (hP : ∀ r, P (.inr r)) (c : ChainId)
     (μ : Digit) (hμ : ∀ h : μ.val < chainLength - 1, P (.inl (c, ⟨μ.val, h⟩))) :
     AllQueriesSatisfy (chainValue tabQuery c μ) P := by
@@ -430,8 +451,7 @@ theorem allQueriesSatisfy_searchFrom (P : TabDom → Prop) (hP : ∀ r, P (.inr 
       · exact allQueriesSatisfy_searchFrom P hP b fuel (t + 1)
     · exact allQueriesSatisfy_pure _ _
 
-/-- The table reads allowed by a set `E` of hidden cells: the hidden cells in `E` and every
-remaining cell. -/
+/-- The table reads allowed by a set `E` of hidden cells: those in `E`, and every remaining cell. -/
 def ReadsIn (E : HidDom → Prop) : TabDom → Prop
   | .inl h => E h
   | .inr _ => True
@@ -502,8 +522,9 @@ theorem allQueriesSatisfy_readCell (s : RunState) (pos : Pos)
         allQueriesSatisfy_pure _ _
   · exact allQueriesSatisfy_tabQuery _ _ trivial
 
-/-- With the remaining cells fixed, the candidate position is computed without hidden reads: it
-is off the chains, or a chain step given by `chainSlot`. -/
+/-- With the remaining cells fixed, the candidate position is computed without hidden reads.
+
+It is off the chains, or a chain step given by `chainSlot`. -/
 theorem simulateQ_restRead_candidate (gR : RestTable) (x : HashInput) :
     ∃ c, simulateQ (restRead gR) (candidate tabQuery x) = pure c ∧
       ∀ pos, c = some pos → (∃ p, pos = .off p) ∨
@@ -536,12 +557,17 @@ theorem simulateQ_restRead_candidate (gR : RestTable) (x : HashInput) :
        · rw [hcs] at h; cases h
        · rw [hcs] at h; cases h; exact Or.inr ⟨hv, rfl, rfl⟩)
 
-/-- With the remaining cells fixed, deciding `KI` at an input that is not a probe queries only
-exposed hidden cells, on every path, whatever the hidden values.
+/-- With the remaining cells fixed, deciding `KI` at a non-probe input reads only exposed cells.
 
-A chain candidate is a well-formed input at an exposed slot `(c, μ)`: `honestInput` reads
-`(c, μ)` and `readCell` reads `(c, μ + 1)`. Every other candidate, and `isKeygen`, reads only
-remaining cells. `G3_flag_eq` uses this form, because `G3` answers hidden reads lazily. -/
+This holds on every path, whatever the hidden values.
+
+A chain candidate is a well-formed input at an exposed slot `(c, μ)`.
+
+Its honest input reads `(c, μ)`, and its answer reads `(c, μ + 1)`.
+
+Every other candidate, and the keygen test, reads only remaining cells.
+
+`G3_flag_eq` uses this form, because `G3` answers hidden reads lazily. -/
 theorem keygenAnswer_hidReads_exposed (gR : RestTable) (s : RunState) (x : HashInput)
     (notProbe : (chainSlot (gR .parameter) x).filter (fun hv => s.hidden hv.1) = none) :
     AllQueriesSatisfy (simulateQ (restRead gR) (keygenAnswer tabQuery x))
@@ -569,9 +595,11 @@ theorem keygenAnswer_hidReads_exposed (gR : RestTable) (s : RunState) (x : HashI
 
 /-- Reveals only move forward.
 
-- A leaf with a revealed codeword, or a selected cell, has been requested: L1's repeated-leaf abort
-  runs the signer only at a leaf's first request, which also takes its snapshot.
-- A revealed top codeword is the table's own: the top search is deterministic. -/
+- A leaf with a revealed codeword or a selected cell has been requested, and has its snapshot.
+- A revealed top codeword is the table's own, since the top search is deterministic.
+
+L1's repeated-leaf abort runs the signer only at a leaf's first request, which takes the snapshot.
+-/
 structure RevealMono (g : Table) (s : RunState) : Prop where
   /-- A leaf with a revealed codeword has its snapshot. -/
   signedAt_snap : ∀ e, (s.signedAt e).isSome → (s.snap e).isSome
@@ -581,6 +609,7 @@ structure RevealMono (g : Table) (s : RunState) : Prop where
   topRevealed_eq :
     ∀ b xt, s.topRevealed b = some xt → ∃ ρ, Id.run (topSigned (M := Id) g b) = some (ρ, xt)
 
+/-- The initial state is reveal-monotone. -/
 theorem RevealMono.init (g : Table) : RevealMono g RunState.init :=
   ⟨fun _ h => by simp [RunState.init] at h, fun _ h => by simp [RunState.init] at h,
     fun _ _ h => by simp [RunState.init] at h⟩
@@ -605,8 +634,8 @@ theorem RevealMono.hidden_of_step {g : Table} {s s' : RunState} (hs : RevealMono
       obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj htab')
       exact (hb (hnew.trans hst.symm)).elim
 
-/-- Every step, under any answers that agree with `g` on the remaining cells, keeps reveal
-monotonicity. -/
+/-- Every step keeps reveal monotonicity, under any answers that agree with `g` on remaining cells.
+-/
 theorem revealMono_step {ι' : Type} {spec' : OracleSpec.{0, 0} ι'} (g : Table)
     (ans : QueryImpl QSpec (OracleComp spec'))
     (hans : ∀ r, ans (.inr (.inr r)) = pure (g (.inr r))) (test mask : Bool) :

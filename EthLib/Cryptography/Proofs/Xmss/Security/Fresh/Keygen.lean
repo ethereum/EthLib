@@ -10,22 +10,25 @@ import VCVio.OracleComp.Constructions.SampleableType.Measure
 /-!
 # Fresh leanXMSS proof: key generation is the eager honest table (L3)
 
-Key generation, run under the lazy random oracle from the empty cache, has the law of one uniform
-table of the honest graph: its output, its log and its cache are the table's root and top
-searches, the honest inputs keygen queries, and `keygenCache`. So `G0'` is `G1`
-(`G0_true_eq_G1`).
+Key generation under the lazy random oracle from the empty cache has the law of one uniform table.
+
+Its output is the table's root and top searches.
+
+Its log holds the table's honest inputs, and its cache is `keygenCache`.
+
+So `G0'` is `G1` (`G0_true_eq_G1`).
 
 The route:
 
-* keygen queries each position at most once on every path (`keygen_fresh`), since a position is
-  read from an input's slot and a trial's counter, never from the answers;
-* so the lazy oracle answers every query with a fresh draw, on byte inputs and on positions alike
-  (`keygen_run_eq_relabel`), and the position oracle is one eager table (`relabel_run_eq_eager`,
-  VCVio's lazy-eager lemma);
-* at a table, keygen's eager run is the table's graph, and its log records `keygenCache`
-  (`keygen_output_eq`, `hashCacheOfLog_eq_keygenCache`);
-* coins and answers are a table (`coins_answers_bijective`), so keygen's draws are one uniform
-  table (`samples_tableOf`).
+* keygen queries each position at most once on every path (`keygen_fresh`);
+* so every query gets a fresh draw, on byte inputs and on positions (`keygen_run_eq_relabel`);
+* the position oracle is one eager table, by VCVio's lazy-eager lemma (`relabel_run_eq_eager`);
+* at a table, the eager run is the table's graph (`keygen_output_eq`);
+* its log records `keygenCache` (`hashCacheOfLog_eq_keygenCache`);
+* coins and answers make a table (`coins_answers_bijective`);
+* so keygen's draws are one uniform table (`samples_tableOf`).
+
+A position is read from an input's slot and a trial's counter, never from the answers.
 -/
 
 @[expose] public section
@@ -51,8 +54,9 @@ section KeyFacts
 
 variable {ι κ' : Type} {spec : OracleSpec ι} {key : ι → Option κ'}
 
-/-- A query, then a continuation, is fresh when its key is available and each continuation is fresh
-on the keys left. -/
+/-- A query and its continuation are fresh when the query's key is available.
+
+Each continuation must then be fresh on the keys left. -/
 theorem _root_.OracleComp.freshKeyQueries_query_bind_iff {α : Type} {A : Set κ'} {q : ι}
     {next : spec q → OracleComp spec α} :
     FreshKeyQueries key A (liftM (spec.query q) >>= next) ↔
@@ -68,10 +72,11 @@ theorem _root_.OracleComp.FreshKeyQueries.of_query_bind_none {α : Type} {A : Se
   simp only [hq] at h'
   exact h'
 
-/-- A fresh program's query with key `c` finds `c` available, and each continuation is fresh
-without `c`. -/
-theorem _root_.OracleComp.FreshKeyQueries.of_query_bind_some {α : Type} {A : Set κ'} {q : ι} {c : κ'}
-    {next : spec q → OracleComp spec α} (hq : key q = some c)
+/-- A fresh program's query with key `c` finds `c` available.
+
+Each continuation is then fresh without `c`. -/
+theorem _root_.OracleComp.FreshKeyQueries.of_query_bind_some {α : Type} {A : Set κ'} {q : ι}
+    {c : κ'} {next : spec q → OracleComp spec α} (hq : key q = some c)
     (h : FreshKeyQueries key A (liftM (spec.query q) >>= next)) :
     c ∈ A ∧ ∀ x, FreshKeyQueries key (A \ {c}) (next x) := by
   have h' := freshKeyQueries_query_bind_iff.1 h
@@ -79,8 +84,9 @@ theorem _root_.OracleComp.FreshKeyQueries.of_query_bind_some {α : Type} {A : Se
   exact ⟨h'.1 c rfl, h'.2⟩
 
 /-- More available keys keep a program fresh. -/
-theorem _root_.OracleComp.FreshKeyQueries.mono_set {α : Type} {A B : Set κ'} {oa : OracleComp spec α}
-    (h : FreshKeyQueries key A oa) (hAB : A ⊆ B) : FreshKeyQueries key B oa := by
+theorem _root_.OracleComp.FreshKeyQueries.mono_set {α : Type} {A B : Set κ'}
+    {oa : OracleComp spec α} (h : FreshKeyQueries key A oa) (hAB : A ⊆ B) :
+    FreshKeyQueries key B oa := by
   induction oa using OracleComp.inductionOn generalizing A B with
   | pure x => exact FreshKeyQueries.pure _ _ x
   | query_bind t k ih =>
@@ -92,8 +98,8 @@ theorem _root_.OracleComp.FreshKeyQueries.mono_set {α : Type} {A B : Set κ'} {
         (Set.sdiff_subset_sdiff_left hAB)
 
 /-- Two programs fresh on disjoint key sets, in sequence, are fresh on the union. -/
-theorem _root_.OracleComp.FreshKeyQueries.bind_union {α β : Type} {A₁ A₂ : Set κ'} {oa : OracleComp spec α}
-    {f : α → OracleComp spec β} (h : FreshKeyQueries key A₁ oa)
+theorem _root_.OracleComp.FreshKeyQueries.bind_union {α β : Type} {A₁ A₂ : Set κ'}
+    {oa : OracleComp spec α} {f : α → OracleComp spec β} (h : FreshKeyQueries key A₁ oa)
     (hf : ∀ x, FreshKeyQueries key A₂ (f x)) (hd : Disjoint A₁ A₂) :
     FreshKeyQueries key (A₁ ∪ A₂) (oa >>= f) := by
   induction oa using OracleComp.inductionOn generalizing A₁ with
@@ -118,12 +124,15 @@ namespace Visits
 
 variable {ans : QueryImpl spec Id} {k : ι → κ'}
 
+/-- A program that visits `S` still visits `S` with a continuation after it. -/
 theorem bind_left {α β : Type} {S : Set κ'} {oa : OracleComp spec α}
     {f : α → OracleComp spec β} (h : Visits ans k S oa) : Visits ans k S (oa >>= f) := by
   intro p hp
   obtain ⟨e, he, rfl⟩ := h p hp
   exact ⟨e, by rw [runLog_bind]; exact List.mem_append_left _ he, rfl⟩
 
+/-- A continuation that visits `S` on the program's answered value makes the sequence visit `S`.
+-/
 theorem bind_right {α β : Type} {S : Set κ'} {oa : OracleComp spec α}
     {f : α → OracleComp spec β} (h : Visits ans k S (f (evalWithAnswerFn ans oa))) :
     Visits ans k S (oa >>= f) := by
@@ -131,11 +140,13 @@ theorem bind_right {α β : Type} {S : Set κ'} {oa : OracleComp spec α}
   obtain ⟨e, he, rfl⟩ := h p hp
   exact ⟨e, by rw [runLog_bind]; exact List.mem_append_right _ he, rfl⟩
 
+/-- A program that visits `S` and visits `T` visits their union. -/
 theorem union {α : Type} {S T : Set κ'} {oa : OracleComp spec α} (hS : Visits ans k S oa)
     (hT : Visits ans k T oa) : Visits ans k (S ∪ T) oa := by
   rintro p (hp | hp)
   exacts [hS p hp, hT p hp]
 
+/-- Every program visits the empty set. -/
 theorem empty {α : Type} (oa : OracleComp spec α) : Visits ans k ∅ oa := fun _ hp => hp.elim
 
 end Visits
@@ -147,12 +158,14 @@ end KeyFacts
 /-- The position key of an input under coins: the relabelling's selector. -/
 noncomputable abbrev posKey (κ : Coins) (x : HashInput) : Option Pos := some (posOf κ x)
 
+/-- An input in the slot of chain step `(c, mu)` has that step as its position. -/
 theorem posOf_tweakable_chain (κ : Coins) (c : ChainId) (μ : ChainStep) (p : HashInput) :
     posOf κ (tweakableHashInput κ.parameter (c.domain μ) p) = .chain c μ := by
   unfold posOf
   rw [parse_tweakable]
   rcases c with ⟨e, i⟩ | ⟨b, i⟩ <;> rfl
 
+/-- An input in the slot of an off-chain position other than a trial has that position. -/
 theorem posOf_tweakable_off (κ : Coins) (q : OffPos) (hq : ∀ b c, q ≠ .trial b c)
     (p : HashInput) :
     posOf κ (tweakableHashInput κ.parameter (Pos.off q).slot p) = .off q := by
@@ -174,6 +187,8 @@ theorem trial_toNat (base : Randomness) (c : Nat) (hc : c < signingAttemptLimit)
   rw [BitVec.add_comm, BitVec.add_sub_cancel, BitVec.toNat_ofNat,
     Nat.mod_eq_of_lt (hc.trans_le hlim)]
 
+/-- The encoding input of top key `b` at `R0top[b] + c`, with `c` below the cap, is at trial `c`.
+-/
 theorem posOf_tweakable_trial (κ : Coins) (b : TopIndex) (r : Digest) (c : Nat)
     (hc : c < signingAttemptLimit) :
     posOf κ (tweakableHashInput κ.parameter (.topEncoding b)
@@ -196,6 +211,7 @@ section Sequence
 
 variable {ι κ' : Type} {spec : OracleSpec ι} {key : ι → Option κ'}
 
+/-- A union over `Fin (n + 1)` is the member at `0` and the union of the rest. -/
 theorem iUnion_fin_succ {n : Nat} (S : Fin (n + 1) → Set κ') :
     (⋃ i, S i) = S 0 ∪ ⋃ i : Fin n, S i.succ := by
   ext p
@@ -230,6 +246,7 @@ theorem visits_sequenceFin {α : Type} (ans : QueryImpl spec Id) (k : ι → κ'
 
 end Sequence
 
+/-- A tweakable hash is one hash query, truncated. -/
 theorem tweakableHash_query (P : PublicParameter) (d : HashDomain) (p : HashInput) :
     (Concrete.tweakableHash P d p : OracleComp HashSpec Digest) =
       liftM (HashSpec.query (tweakableHashInput P d p)) >>= fun u => pure (truncateHash u) := rfl
@@ -261,6 +278,7 @@ def WalkEq (P : PublicParameter) (c : ChainId)
       Concrete.tweakableHash P (c.domain ⟨pos + k, h⟩) (Concrete.digestBytes prev)
     else pure 0
 
+/-- A bottom chain walk unfolds into hashes at its chain's slots. -/
 theorem walkEq_bottom (P : PublicParameter) (e : LeafIndex) (i : ChainIndex) :
     WalkEq P (.inl (e, i)) (Concrete.chainWalk (m := OracleComp HashSpec) P e i) := by
   refine ⟨fun _ _ => rfl, fun pos k v => ?_⟩
@@ -272,6 +290,7 @@ theorem walkEq_bottom (P : PublicParameter) (e : LeafIndex) (i : ChainIndex) :
     rfl
   · rfl
 
+/-- A top chain walk unfolds into hashes at its chain's slots. -/
 theorem walkEq_top (P : PublicParameter) (b : TopIndex) (i : ChainIndex) :
     WalkEq P (.inr (b, i)) (Concrete.topChainWalk (m := OracleComp HashSpec) P b i) := by
   refine ⟨fun _ _ => rfl, fun pos k v => ?_⟩
@@ -286,6 +305,7 @@ theorem walkEq_top (P : PublicParameter) (b : TopIndex) (i : ChainIndex) :
 /-- The first `k` steps of chain `c`. -/
 def chainSet (c : ChainId) (k : Nat) : Set Pos := {p | ∃ μ : ChainStep, μ.val < k ∧ p = .chain c μ}
 
+/-- The first `k + 1` steps of a chain are its first `k` steps and step `k`. -/
 theorem chainSet_succ (c : ChainId) (k : Nat) (hk : 0 + k < chainLength - 1) :
     chainSet c (k + 1) = chainSet c k ∪ {.chain c ⟨0 + k, hk⟩} := by
   ext p
@@ -299,6 +319,7 @@ theorem chainSet_succ (c : ChainId) (k : Nat) (hk : 0 + k < chainLength - 1) :
     · exact ⟨μ, by omega, rfl⟩
     · exact ⟨_, by simp, rfl⟩
 
+/-- Step `k` of a chain is not among its first `k` steps. -/
 theorem chain_not_mem_chainSet (c : ChainId) (k : Nat) (hk : 0 + k < chainLength - 1) :
     Disjoint (chainSet c k) {.chain c ⟨0 + k, hk⟩} := by
   refine Set.disjoint_singleton_right.2 ?_
@@ -307,6 +328,7 @@ theorem chain_not_mem_chainSet (c : ChainId) (k : Nat) (hk : 0 + k < chainLength
   simp only at this
   omega
 
+/-- The first `k` steps of a chain walk from its start are fresh on those steps. -/
 theorem freshKeyQueries_walk (κ : Coins) {c : ChainId}
     {W : Nat → Nat → Digest → OracleComp HashSpec Digest} (hW : WalkEq κ.parameter c W) :
     ∀ k, k ≤ chainLength - 1 → ∀ v, FreshKeyQueries (posKey κ) (chainSet c k) (W 0 k v)
@@ -321,6 +343,7 @@ theorem freshKeyQueries_walk (κ : Coins) {c : ChainId}
     rw [dite_eq_left_of_eq_true (eq_true hlt)]
     exact freshKeyQueries_tweakableHash κ _ _ (posOf_tweakable_chain κ c _ _)
 
+/-- The first `k` steps of a chain walk from its start visit those steps. -/
 theorem visits_walk (κ : Coins) (ans : QueryImpl HashSpec Id) {c : ChainId}
     {W : Nat → Nat → Digest → OracleComp HashSpec Digest} (hW : WalkEq κ.parameter c W) :
     ∀ k, k ≤ chainLength - 1 → ∀ v, Visits ans (posOf κ) (chainSet c k) (W 0 k v)
@@ -334,24 +357,35 @@ theorem visits_walk (κ : Coins) (ans : QueryImpl HashSpec Id) {c : ChainId}
 
 /-! ## Merkle trees
 
-Both layers' trees, as one shape: a tree of height `h` at node `j` hashes its two subtrees, and
-the positions below it are the leaf positions of its leaves and the nodes of its subtrees. -/
+Both layers' trees, as one shape: a node of height `h` hashes its two subtrees. -/
 
 /-- A Merkle tree of keygen, read through the positions of its inputs. -/
 structure TreeShape (κ : Coins) where
+  /-- The number of leaves. -/
   N : Nat
+  /-- The node computation at a height and an index. -/
   T : Nat → Fin N → OracleComp HashSpec Digest
+  /-- The left (`false`) or right (`true`) child of a node. -/
   child : Fin N → Bool → Fin N
+  /-- The positions a leaf's computation queries. -/
   leafSet : Fin N → Set Pos
+  /-- The position of an inner node at a level. -/
   nodePos : MerkleLevel → Fin N → Pos
+  /-- The hash domain of an inner node at a level. -/
   dom : MerkleLevel → Fin N → HashDomain
+  /-- The children of node `j` are `2j` and `2j + 1`, modulo `N`. -/
   child_val : ∀ j b, (child j b).val = (2 * j.val + if b then 1 else 0) % N
+  /-- A node one level up hashes its two children. -/
   T_succ : ∀ h (hh : h < treeHeight) j, T (h + 1) j = T h (child j false) >>= fun l =>
     T h (child j true) >>= fun r =>
       Concrete.tweakableHash κ.parameter (dom ⟨h, hh⟩ j) (Concrete.nodePayload l r)
+  /-- An input in a node's domain lies at that node's position. -/
   posOf_dom : ∀ l j p, posOf κ (tweakableHashInput κ.parameter (dom l j) p) = nodePos l j
+  /-- Distinct leaves query disjoint positions. -/
   leaf_disjoint : Pairwise (Function.onFun Disjoint leafSet)
+  /-- No node position is a leaf position. -/
   node_not_leaf : ∀ l j e, nodePos l j ∉ leafSet e
+  /-- Node positions determine their level and index. -/
   nodePos_inj : ∀ l j l' j', nodePos l j = nodePos l' j' → l = l' ∧ j = j'
 
 namespace TreeShape
@@ -364,9 +398,13 @@ def Under (h : Nat) (j : Fin t.N) : Set Pos :=
     ∃ (l : MerkleLevel) (j' : Fin t.N), l.val < h ∧ j'.val / 2 ^ (h - (l.val + 1)) = j.val ∧
       p = t.nodePos l j'}
 
+/-- Dividing by `2^(a + 1)` is dividing by `2^a`, then by `2`. -/
 theorem div_pow_succ (x a : Nat) : x / 2 ^ (a + 1) = x / 2 ^ a / 2 := by
   rw [pow_succ, Nat.div_div_eq_div_mul]
 
+/-- Let the subtree of height `h + 1` at node `j` fit.
+
+Then a child of `j` is `2j` or `2j + 1`, and its subtree of height `h` fits. -/
 theorem child_val_lt {h : Nat} {j : Fin t.N} (hj : 2 ^ (h + 1) * (j.val + 1) ≤ t.N) (b : Bool) :
     (t.child j b).val = 2 * j.val + (if b then 1 else 0) ∧
       2 ^ h * ((t.child j b).val + 1) ≤ t.N := by
@@ -382,6 +420,8 @@ theorem child_val_lt {h : Nat} {j : Fin t.N} (hj : 2 ^ (h + 1) * (j.val + 1) ≤
         Nat.mul_le_mul_left _ (by omega)
     _ ≤ t.N := h2 ▸ hj
 
+/-- The positions below a node one level up: those below its two children, and the node itself.
+-/
 theorem under_succ {h : Nat} (hh : h < treeHeight) {j : Fin t.N}
     (hj : 2 ^ (h + 1) * (j.val + 1) ≤ t.N) :
     t.Under (h + 1) j = t.Under h (t.child j false) ∪
@@ -420,6 +460,7 @@ theorem under_succ {h : Nat} (hh : h < treeHeight) {j : Fin t.N}
       omega
     · exact Or.inr ⟨⟨h, hh⟩, j, by simp, by simp, rfl⟩
 
+/-- Distinct nodes at one height have disjoint positions below them. -/
 theorem disjoint_under {h : Nat} {j j' : Fin t.N} (hne : j ≠ j') :
     Disjoint (t.Under h j) (t.Under h j') := by
   rw [Set.disjoint_left]
@@ -431,6 +472,7 @@ theorem disjoint_under {h : Nat} {j j' : Fin t.N} (hne : j ≠ j') :
   · obtain ⟨rfl, rfl⟩ := t.nodePos_inj _ _ _ _ hq
     exact hne (Fin.ext (by rw [← hi, ← hi']))
 
+/-- A node at level `h` is not below any node at height `h`. -/
 theorem node_not_mem_under {h : Nat} (hh : h < treeHeight) (j : Fin t.N) (j' : Fin t.N) :
     t.nodePos ⟨h, hh⟩ j ∉ t.Under h j' := by
   rintro (⟨e, -, hp⟩ | ⟨l, i, hl, -, hq⟩)
@@ -439,6 +481,9 @@ theorem node_not_mem_under {h : Nat} (hh : h < treeHeight) (j : Fin t.N) (j' : F
     simp only at this
     omega
 
+/-- Let each leaf be fresh on its positions.
+
+Then each node whose subtree fits is fresh on the positions below it. -/
 theorem freshKeyQueries_T (hleaf : ∀ j, FreshKeyQueries (posKey κ) (t.leafSet j) (t.T 0 j)) :
     ∀ h, h ≤ treeHeight → ∀ j : Fin t.N, 2 ^ h * (j.val + 1) ≤ t.N →
       FreshKeyQueries (posKey κ) (t.Under h j) (t.T h j)
@@ -460,6 +505,8 @@ theorem freshKeyQueries_T (hleaf : ∀ j, FreshKeyQueries (posKey κ) (t.leafSet
       rw [(t.child_val_lt hj false).1, (t.child_val_lt hj true).1] at this
       simp at this
 
+/-- When each leaf visits its positions, each node whose subtree fits visits the positions below it.
+-/
 theorem visits_T (ans : QueryImpl HashSpec Id)
     (hleaf : ∀ j, Visits ans (posOf κ) (t.leafSet j) (t.T 0 j)) :
     ∀ h, h ≤ treeHeight → ∀ j : Fin t.N, 2 ^ h * (j.val + 1) ≤ t.N →
@@ -504,6 +551,7 @@ def leafSetOf (o : LeafIndex ⊕ TopIndex) : Set Pos :=
   (⋃ i, chainSet (Sum.elim (fun e => .inl (e, i)) (fun b => .inr (b, i)) o) (chainLength - 1)) ∪
     {Sum.elim (fun e => .off (.leaf e)) (fun b => .off (.topLeaf b)) o}
 
+/-- A position of one-time key `o` is owned by `o`. -/
 theorem owner_of_mem_leafSetOf {o : LeafIndex ⊕ TopIndex} {p : Pos} (hp : p ∈ leafSetOf o) :
     p.owner = some o := by
   rcases hp with hp | rfl
@@ -511,10 +559,12 @@ theorem owner_of_mem_leafSetOf {o : LeafIndex ⊕ TopIndex} {p : Pos} (hp : p �
     rcases o with e | b <;> rfl
   · rcases o with e | b <;> rfl
 
+/-- Distinct one-time keys have disjoint positions. -/
 theorem leafSetOf_disjoint : Pairwise (Function.onFun Disjoint leafSetOf) := fun _ _ hne =>
   Set.disjoint_left.2 fun _ hp hp' =>
     hne (Option.some.inj ((owner_of_mem_leafSetOf hp).symm.trans (owner_of_mem_leafSetOf hp')))
 
+/-- A position of a one-time key is in the key's layer: `0` for the bottom, `1` for the top. -/
 theorem layer_of_mem_leafSetOf {o : LeafIndex ⊕ TopIndex} {p : Pos} (hp : p ∈ leafSetOf o) :
     p.layer = Sum.elim (fun _ => 0) (fun _ => 1) o := by
   rcases hp with hp | rfl
@@ -621,6 +671,7 @@ theorem honestInput_trial (g : Table) (b : TopIndex) (c : Fin signingAttemptLimi
           (g (.inr (.topBase b)) + BitVec.ofNat randomnessBits c.val)) :=
   rfl
 
+/-- A bottom leaf is fresh on its chain steps and its leaf. -/
 theorem freshKeyQueries_bottomLeaf (κ : Coins) (e : LeafIndex) :
     FreshKeyQueries (posKey κ) ((bottomShape κ).leafSet e) ((bottomShape κ).T 0 e) := by
   change FreshKeyQueries _ _ (Concrete.treeNode κ.parameter κ.secret 0 e)
@@ -629,6 +680,7 @@ theorem freshKeyQueries_bottomLeaf (κ : Coins) (e : LeafIndex) :
   exact freshKeyQueries_leaf κ (.inl e) _ (fun i => walkEq_bottom _ e i) _ _
     (fun p => posOf_tweakable_off κ (.leaf e) (by simp) p)
 
+/-- A top leaf is fresh on its chain steps and its leaf. -/
 theorem freshKeyQueries_topLeaf (κ : Coins) (b : TopIndex) :
     FreshKeyQueries (posKey κ) ((topShape κ).leafSet b) ((topShape κ).T 0 b) := by
   change FreshKeyQueries _ _ (Concrete.topTreeNode κ.parameter κ.topSecret 0 b)
@@ -637,16 +689,21 @@ theorem freshKeyQueries_topLeaf (κ : Coins) (b : TopIndex) :
   exact freshKeyQueries_leaf κ (.inr b) _ (fun i => walkEq_top _ b i) _ _
     (fun p => posOf_tweakable_off κ (.topLeaf b) (by simp) p)
 
+/-- Let every leaf and node position of a shape be in layer `n`.
+
+Then every position below a node is in layer `n`. -/
 theorem layer_of_mem_under {κ : Coins} (t : TreeShape κ) (n : Nat)
     (hleaf : ∀ e, ∀ p ∈ t.leafSet e, p.layer = n) (hnode : ∀ l j, (t.nodePos l j).layer = n)
     {h : Nat} {j : Fin t.N} {p : Pos} (hp : p ∈ t.Under h j) : p.layer = n := by
   rcases hp with ⟨e, -, hp⟩ | ⟨l, j', -, -, rfl⟩
   exacts [hleaf e p hp, hnode l j']
 
+/-- A position below a bottom-tree node is in layer `0`. -/
 theorem bottom_layer {κ : Coins} {h : Nat} {j : Fin (bottomShape κ).N} {p : Pos}
     (hp : p ∈ (bottomShape κ).Under h j) : p.layer = 0 :=
   layer_of_mem_under _ 0 (fun _ _ hq => layer_of_mem_leafSetOf hq) (fun _ _ => rfl) hp
 
+/-- A position below a top-tree node is in layer `1`. -/
 theorem top_layer {κ : Coins} {h : Nat} {j : Fin (topShape κ).N} {p : Pos}
     (hp : p ∈ (topShape κ).Under h j) : p.layer = 1 :=
   layer_of_mem_under _ 1 (fun _ _ hq => layer_of_mem_leafSetOf hq) (fun _ _ => rfl) hp
@@ -657,6 +714,7 @@ theorem top_layer {κ : Coins} {h : Nat} {j : Fin (topShape κ).N} {p : Pos}
 def trialSet (b : TopIndex) (t : Nat) : Set Pos :=
   {p | ∃ c : Fin signingAttemptLimit, t ≤ c.val ∧ p = .off (.trial b c)}
 
+/-- The trials from `t` on, with `t` below the cap, are trial `t` and the trials from `t + 1` on. -/
 theorem trialSet_succ (b : TopIndex) (t : Nat) (ht : t < signingAttemptLimit) :
     trialSet b t = {.off (.trial b ⟨t, ht⟩)} ∪ trialSet b (t + 1) := by
   ext p
@@ -671,6 +729,9 @@ theorem trialSet_succ (b : TopIndex) (t : Nat) (ht : t < signingAttemptLimit) :
     · exact ⟨_, le_rfl, rfl⟩
     · exact ⟨c, by omega, rfl⟩
 
+/-- One more trial of a top search hashes trial `t`.
+
+It stops at a codeword and otherwise goes on. -/
 theorem topSignFrom_succ_eq (P : PublicParameter) (b : TopIndex) (root : Digest)
     (base : Randomness) (fuel t : Nat) :
     (Concrete.topSignFrom P b root base (fuel + 1) t : OracleComp HashSpec _) =
@@ -706,6 +767,7 @@ theorem freshKeyQueries_topSignFrom (κ : Coins) (b : TopIndex) (root : Digest) 
 
 /-! ## Keygen is fresh on positions -/
 
+/-- Keygen runs the bottom trees and top searches of each top key, then the top tree. -/
 theorem keygenProgram_eq (κ : Coins) :
     keygenProgram κ = (EthLib.Cryptography.HashSig.sequenceFin (fun b : TopIndex =>
         (bottomShape κ).T treeHeight (Concrete.bottomRootNode b) >>= fun root =>
@@ -714,6 +776,7 @@ theorem keygenProgram_eq (κ : Coins) :
   simp only [keygenProgram, Concrete.honestKeygen, pure_bind]
   rfl
 
+/-- The subtree of each bottom root fits in the bottom layer. -/
 theorem bottomRoot_bound (b : TopIndex) :
     2 ^ treeHeight * ((Concrete.bottomRootNode b).val + 1) ≤ lifetime := by
   have hb := b.isLt
@@ -810,9 +873,13 @@ theorem relabel_freshKeyQueries (κ : Coins) :
     FreshKeyQueries some Set.univ (simulateQ (relabel κ) (keygenProgram κ).withQueryLog) :=
   freshKeyQueries_simulateQ_relabel κ (freshKeyQueries_withQueryLog (keygen_fresh κ))
 
-/-- **Caching is invisible on fresh keys.** A program that queries each available input at most
-once, run under the lazy random oracle from a cache empty on them, draws a fresh uniform answer per
-query (VCVio's `run'_simulateQ_parallelStateT_withCaching_eq`, without a side oracle). -/
+/-- Caching is invisible on fresh keys.
+
+Let a program be fresh on `A`, and let a cache be empty on `A`.
+
+From that cache, the lazy random oracle answers each query of the program with a fresh uniform draw.
+
+This is VCVio's `run'_simulateQ_parallelStateT_withCaching_eq` without a side oracle. -/
 theorem run'_randomOracle_of_fresh {D R : Type} [DecidableEq D] [SampleableType R] {α : Type}
     (oa : OracleComp (D →ₒ R) α) {A : Set D} (h : FreshKeyQueries some A oa)
     (c : (D →ₒ R).QueryCache) (hc : ∀ x ∈ A, c x = none) :
@@ -864,11 +931,11 @@ theorem relabel_run_eq_eager (κ : Coins) :
 
 /-! ## Keygen at a table
 
-At a table `g`, keygen's queries are answered by `eagerAnswer g.coins g.answers`. Each honest
-input `in(pos)` lies at position `pos`, so these answers agree with `keygenCache g`; keygen's run
-on that cache is the honest graph (L4a's `tree_honest`, `topTree_honest`, and `oRun_topSignFrom`
-below), and it visits every keygen position. -/
+At a table, the eager answers agree with `keygenCache`, and keygen's run is the honest graph.
 
+The run visits every keygen position. -/
+
+/-- The candidate position of trial `c`'s honest input is trial `c`. -/
 theorem candidate_honest_trial (g : Table) (b : TopIndex) (c : Fin signingAttemptLimit) :
     Id.run (candidate (M := Id) g (Id.run (honestInput (M := Id) g (.off (.trial b c))))) =
       some (.off (.trial b c)) := by
@@ -915,8 +982,9 @@ theorem eagerAnswer_of_keygenCache (g : Table) {x : HashInput} {u : HashOutput}
   rw [posOf_honestInput]
   rfl
 
-/-- A run on a cache that answers covers the run with any answers that agree with the cache: the
-same value, and every logged query is cached with its logged answer. -/
+/-- A run on a cache that answers it covers the run with any answers that agree with the cache.
+
+Both give the same value, and every logged query is cached with its logged answer. -/
 theorem oRun_answer {α : Type} {C : QueryCache HashSpec} {ans : QueryImpl HashSpec Id}
     (hans : ∀ x u, C x = some u → ans x = u) {oa : OracleComp HashSpec α} {v : α}
     (h : oRun C oa = some v) :
@@ -942,6 +1010,9 @@ theorem oRun_answer {α : Type} {C : QueryCache HashSpec} {ans : QueryImpl HashS
         · rw [hu] at he
           exact h2 e he
 
+/-- One more trial of a table's top search reads trial `t`.
+
+It stops at a codeword and otherwise goes on. -/
 theorem searchFrom_succ (g : Table) (b : TopIndex) (fuel t : Nat)
     (ht : t < signingAttemptLimit) :
     Id.run (searchFrom (M := Id) g b (fuel + 1) t) =
@@ -953,6 +1024,7 @@ theorem searchFrom_succ (g : Table) (b : TopIndex) (fuel t : Nat)
   simp only [ht, ↓reduceDIte]
   rfl
 
+/-- A table's top search from trial `t` finds a trial at least `t`. -/
 theorem searchFrom_ge (g : Table) (b : TopIndex) :
     ∀ fuel t t' x, Id.run (searchFrom (M := Id) g b fuel t) = some (t', x) → t ≤ t'
   | 0, _, _, _, h => by cases h
@@ -1023,6 +1095,7 @@ def trialVisit (g : Table) (b : TopIndex) (fuel t : Nat) : Set Pos :=
       | some (t', _) => c.val ≤ t'
       | none => True) ∧ p = .off (.trial b c)}
 
+/-- A top search at a table visits its trials from `t` up to its first codeword. -/
 theorem visits_topSignFrom (g : Table) (b : TopIndex) (root : Digest) :
     ∀ fuel t, t + fuel = signingAttemptLimit →
       Visits (eagerAnswer g.coins g.answers) (posOf g.coins) (trialVisit g b fuel t)
@@ -1059,6 +1132,7 @@ theorem visits_topSignFrom (g : Table) (b : TopIndex) (root : Digest) :
       · simp only [hd] at hm
         omega
 
+/-- A bottom leaf visits its chain steps and its leaf. -/
 theorem visits_bottomLeaf (κ : Coins) (ans : QueryImpl HashSpec Id) (e : LeafIndex) :
     Visits ans (posOf κ) ((bottomShape κ).leafSet e) ((bottomShape κ).T 0 e) := by
   change Visits _ _ _ (Concrete.treeNode κ.parameter κ.secret 0 e)
@@ -1067,6 +1141,7 @@ theorem visits_bottomLeaf (κ : Coins) (ans : QueryImpl HashSpec Id) (e : LeafIn
   exact visits_leaf κ ans (.inl e) _ (fun i => walkEq_bottom _ e i) _ _
     (fun p => posOf_tweakable_off κ (.leaf e) (by simp) p)
 
+/-- A top leaf visits its chain steps and its leaf. -/
 theorem visits_topLeaf (κ : Coins) (ans : QueryImpl HashSpec Id) (b : TopIndex) :
     Visits ans (posOf κ) ((topShape κ).leafSet b) ((topShape κ).T 0 b) := by
   change Visits _ _ _ (Concrete.topTreeNode κ.parameter κ.topSecret 0 b)
@@ -1206,8 +1281,11 @@ def Coins.chainStart (κ : Coins) : ChainId → Digest
   | .inl (e, i) => κ.secret e i
   | .inr (b, i) => κ.topSecret b i
 
-/-- The table of coins and answers: a hidden value `C(c, mu + 1)` is the truncated answer at step
-`mu`, and a chain step's high half and the chain end are read off its answer. -/
+/-- The table of coins and answers.
+
+A hidden value `C(c, mu + 1)` is the truncated answer at step `mu`.
+
+A chain step's high half and the chain end are read off its answer. -/
 noncomputable def tableOf (x : Coins × (Pos → HashOutput)) : Table
   | .inl (c, μ) =>
       if h : μ.val = 0 then x.1.chainStart c
@@ -1218,16 +1296,19 @@ noncomputable def tableOf (x : Coins × (Pos → HashOutput)) : Table
   | .inr (.chainEndLow c) => truncateHash (x.2 (.chain c ⟨chainLength - 2, by decide⟩))
   | .inr (.off p) => x.2 (.off p)
 
+/-- The high half of two joined digests is the first. -/
 theorem highDigest_joinDigest (high low : Digest) :
     EthLib.Cryptography.HashSig.highDigest (EthLib.Cryptography.HashSig.joinDigest high low) =
       high :=
   congrArg Prod.fst (EthLib.Cryptography.HashSig.hashOutputEquivDigestPair.right_inv (high, low))
 
+/-- An answer is its high half joined with its truncation. -/
 theorem joinDigest_highDigest (u : HashOutput) :
     EthLib.Cryptography.HashSig.joinDigest (EthLib.Cryptography.HashSig.highDigest u)
       (truncateHash u) = u :=
   EthLib.Cryptography.HashSig.hashOutputEquivDigestPair.left_inv u
 
+/-- The answer of a chain step joins its high half and the next chain value. -/
 theorem readCell_chain (g : Table) (c : ChainId) (μ : ChainStep) :
     Id.run (readCell (M := Id) g (.chain c μ)) =
       EthLib.Cryptography.HashSig.joinDigest (g (.inr (.chainHigh c μ)))
@@ -1235,6 +1316,7 @@ theorem readCell_chain (g : Table) (c : ChainId) (μ : ChainStep) :
   unfold readCell chainValue readHid stepNext
   by_cases h : μ.val + 1 < chainLength - 1 <;> simp only [h, ↓reduceDIte] <;> rfl
 
+/-- The table of a table's coins and answers is that table. -/
 theorem tableOf_coins_answers (g : Table) : tableOf (g.coins, g.answers) = g := by
   funext d
   rcases d with ⟨c, ⟨_ | k, hk⟩⟩ | (_ | b | ⟨c, s⟩ | c | p)
@@ -1254,10 +1336,12 @@ theorem tableOf_coins_answers (g : Table) : tableOf (g.coins, g.answers) = g := 
     rfl
   · rfl
 
+/-- The coins of the table of `x` are the coins of `x`. -/
 theorem tableOf_coins (x : Coins × (Pos → HashOutput)) : (tableOf x).coins = x.1 := by
   obtain ⟨⟨P, s, ts, tb⟩, T⟩ := x
   rfl
 
+/-- The answers of the table of `x` are the answers of `x`. -/
 theorem tableOf_answers (x : Coins × (Pos → HashOutput)) : (tableOf x).answers = x.2 := by
   funext pos
   rcases pos with ⟨c, μ⟩ | p
@@ -1373,8 +1457,9 @@ theorem samples_tableOf :
   simp only [map_bind, map_pure, bind_assoc, pure_bind]
   exact EvalDistEq.rfl
 
-/-- Keygen under the random oracle from the empty cache is a uniform table's public key, secret
-key and keygen cache. -/
+/-- Keygen under the random oracle from the empty cache has the law of a uniform table's keys.
+
+The output is the table's public key and secret key, with its keygen cache. -/
 theorem keygen_evalDistEq :
     (simulateQ XmssSecurity.romImpl Concrete.precomputedKeygen).run ∅ =ᵈ
       (do

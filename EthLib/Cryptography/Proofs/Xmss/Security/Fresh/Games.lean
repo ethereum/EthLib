@@ -26,6 +26,7 @@ def IsAdvHash : (OracleWorld + SigningSpec).Domain → Prop
   | .inl (.inr _) => True
   | _ => False
 
+/-- Whether a query is a hash query of the adversary, decided classically. -/
 noncomputable instance : DecidablePred IsAdvHash := Classical.decPred _
 
 /-- `A'`: the adversary, then the verification of its forgery, as one oracle program. -/
@@ -133,8 +134,9 @@ def RunState.hidden (s : RunState) (h : HidDom) : Bool :=
 
 /-! ## The oracle-form handler
 
-Every table read is a query: a hidden cell `h` is read as the annotated query `(h, Y_h)`, and a
-remaining cell as a plain query.
+Every table read is a query.
+
+A hidden cell `h` is read as the annotated query `(h, Y_h)`, and a remaining cell as a plain query.
 
 The games differ only in how they answer these queries, and in two switches:
 
@@ -163,7 +165,7 @@ def qread (s : RunState) : QueryImpl TabSpec (OracleComp QSpec) where
 noncomputable def sampleIn (α : Type) [SampleableType α] : OracleComp QSpec α :=
   liftComp ($ᵗ α) QSpec
 
-/-- A hash query of `A'` (blueprint L4).
+/-- A hash query of `A'` (L4).
 
 1. A cached answer of `c_A` is returned.
 2. At a hidden chain slot the payload is tested or recorded; with `mask` the answer is fresh.
@@ -184,7 +186,8 @@ noncomputable def hashStep (test mask : Bool) (x : HashInput) :
   | some u => pure (u, s1)
   | none => do
     let flag ← match probe with
-      | some (h, v) => if test then (fun w : Digest => decide (w = v)) <$> qread s (.inl h) else pure false
+      | some (h, v) =>
+        if test then (fun w : Digest => decide (w = v)) <$> qread s (.inl h) else pure false
       | none => pure false
     let s2 := { s1 with bad := s1.bad || flag }
     let fresh : OracleComp QSpec (HashOutput × RunState) := do
@@ -237,7 +240,7 @@ def buildSig (a : LeafIndex) (ρ : Randomness) (x : Encoding) (ρt : Randomness)
 
 end Build
 
-/-- A signing request (blueprint section 1.4 and L4b).
+/-- A signing request (L4b).
 
 A repeated leaf is logged with `none`.
 
@@ -309,8 +312,9 @@ def Ghost.init : Ghost := ⟨false, 0, fun _ => false⟩
 
 An input of slot `bd(a)` has a target only if it is a cell `(m, rho)`.
 
-A chain-slot input has its slot's target whatever its payload, so "cold target query" also counts
-malformed chain inputs; each still costs at most one unit. -/
+A chain-slot input has its slot's target whatever its payload.
+
+So "cold target query" also counts malformed chain inputs, and each still costs at most one unit. -/
 noncomputable def targetAt (g : Table) (s : RunState) (x : HashInput) : Option Digest :=
   match parse (readParameter (M := Id) g) x with
   | some (.encoding a, _) =>
@@ -384,8 +388,9 @@ def Run.sel (z : Run) (a : LeafIndex) : Prop := z.2.2.selPartner a = true
 noncomputable def fullCache (g : Table) (s : RunState) : QueryCache HashSpec :=
   QueryCache.ofFn fun x => (s.cache x).or (keygenCache g x)
 
-/-- The cache that the verifier's queries can reach on a clean run: `c_A`, and keygen's inputs at
-slots that are not hidden. -/
+/-- The cache that the verifier's queries can reach on a clean run.
+
+It is `c_A`, and keygen's inputs at slots that are not hidden. -/
 noncomputable def visibleCache (g : Table) (s : RunState) : QueryCache HashSpec :=
   QueryCache.ofFn fun x => (s.cache x).or
     (if ((chainSlot (readParameter (M := Id) g) x).any fun hv => s.hidden hv.1) then none

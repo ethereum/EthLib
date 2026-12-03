@@ -20,26 +20,25 @@ import VCVio.OracleComp.Constructions.SampleableType.Measure
 /-!
 # Fresh leanXMSS proof: the generic statements
 
-The generic statements V1 to V5 of the blueprint and a weighted query cap, for arbitrary oracle
-specifications.
+The generic statements V1 to V5 and a weighted query cap.
 
-V1 and the local form of V2 are stated against this proof's handlers. The other statements are
-local copies of VCVio lemmas, inside `XmssSecurity.Fresh`. Each copy keeps the statement and the
-proof of the VCVio file named in its section:
+V1 and the first form of V2 are stated against this proof's handlers.
 
-* V2: `RandomOracle/AnnotatedRead.lean`;
-* V3: `CountingOracle/Wald.lean`, with `tsum_prEvent_mul_eq_of_ite` from
-  `CountingOracle/AdaptiveMoment.lean`;
-* V4: `RandomOracle/AcceptedScan/Orbit.lean`, over VCVio's `OracleComp.AcceptedScan.scanWithAnswer`
-  and `OracleComp.AcceptedScan.orbit`;
-* V5: `RandomOracle/FreshKeys.lean`, over VCVio's `OracleComp.FreshKeyQueries`;
-* the weighted cap: `QueryBound/StepWeight.lean`.
+The others hold for arbitrary oracle specifications:
+
+* V2: guesses made before the first read of a lazy table cost their share of the range;
+* V3: Wald's identities for Bernoulli trials, without a cap on the trials;
+* V4: retry loops and scans along an orbit, over `OracleComp.AcceptedScan.scanWithAnswer`;
+* V5: per-key query bounds and fresh key queries, over `OracleComp.FreshKeyQueries`;
+* the weighted cap: a cost that grows by a fixed weight per counted query.
 
 Run logs are VCVio's `OracleComp.runLog` and `OracleComp.evalWithAnswerFn_eq_of_forall_mem_runLog`.
 
-L6a and L7 need no generic statement: L6a is the run invariant `ProvInv` (`Fresh/Classify.lean`),
-and L7 proves its own descents along a chain walk and a Merkle climb (`walk_descent`,
-`climb_descent` in `Fresh/Layers.lean`).
+L6a and L7 need no generic statement.
+
+L6a is the run invariant `ProvInv` (`Fresh/Classify.lean`).
+
+L7 proves its own descents along a chain walk and a Merkle climb (`Fresh/Layers.lean`).
 -/
 
 @[expose] public section
@@ -65,9 +64,7 @@ noncomputable def atTable (impl : QueryImpl spec (StateT σ (OracleComp (unifSpe
     (g : (d : D) → R d) : QueryImpl spec (StateT σ ProbComp) :=
   (unifFwdAnswerImpl (QueryImpl.ofFn g)).mapStateTBase impl
 
-/-- V1: the lazy table of a stateful game and its final observation is one uniform table.
-
-The proof is the collaborating session's `statefulTable`. -/
+/-- V1: the lazy table of a stateful game and its final observation is one uniform table. -/
 theorem lazyTable_run_eq_average
     (impl : QueryImpl spec (StateT σ (OracleComp (unifSpec + ofFn R))))
     (post : α × σ → OracleComp (unifSpec + ofFn R) β)
@@ -130,28 +127,31 @@ theorem annotated_run_proj {α : Type} (oa : OracleComp (unifSpec + AnnSpec R) �
 
 end V2
 
-/-! ## V2: guesses before the first read (copy)
+/-! ## V2: guesses before the first read, for any other oracle
 
-A local copy of VCVio's `RandomOracle/AnnotatedRead.lean`, namespace `OracleComp.AnnotatedRead`.
+Annotated reads of a lazy table beside an arbitrary other oracle.
 -/
 
 namespace AnnotatedRead
 
 variable {D τ α : Type} (R : D → Type) (other : OracleSpec τ)
 
-/-- Annotated reads of `ofFn R`: a query `⟨d, Y⟩` reads `d` and carries a finite set `Y` of
-guesses at the answer, which has type `R d`. -/
+/-- Annotated reads of `ofFn R`: a query `⟨d, Y⟩` reads `d`.
+
+It carries a finite set `Y` of guesses at the answer, which has type `R d`. -/
 abbrev annSpec : OracleSpec ((d : D) × Finset (R d)) := fun x => R x.1
 
-/-- Drop the annotations: forward each query to `other` unchanged and answer each annotated read
-`⟨d, Y⟩` with the plain read `d` of `ofFn R`. -/
+/-- Drop the annotations: forward each query to `other` unchanged.
+
+Each annotated read `⟨d, Y⟩` becomes the plain read `d` of `ofFn R`. -/
 def forget : QueryImpl (other + annSpec R) (OracleComp (other + ofFn R)) where
   toFun
     | .inl t => liftM ((other + ofFn R).query (.inl t))
     | .inr x => liftM ((other + ofFn R).query (.inr x.1))
 
-/-- The handler `side` for `other`, which leaves the cache alone, beside the lazy random oracle of
-`ofFn R`. -/
+/-- The handler `side` for `other` beside the lazy random oracle of `ofFn R`.
+
+The handler `side` leaves the cache alone. -/
 noncomputable def lazyImpl [DecidableEq D] [∀ d, SampleableType (R d)]
     (side : QueryImpl other ProbComp) :
     QueryImpl (other + ofFn R) (StateT (ofFn R).QueryCache ProbComp) :=
@@ -162,9 +162,13 @@ theorem lazyImpl_ofLift_unifSpec [DecidableEq D] [∀ d, SampleableType (R d)] :
     lazyImpl R unifSpec (QueryImpl.ofLift unifSpec ProbComp) = (ofFn R).romImpl :=
   rfl
 
-/-- The update of the flag and the payment after one step from the cache `cache`. A cold read
-`⟨d, Y⟩`, one with `cache d = none`, sets the flag if its answer `u` lies in `Y` and pays
-`|Y| / |R d|`. Every other step leaves both unchanged. -/
+/-- The update of the flag and the payment after one step from the cache `cache`.
+
+A cold read `⟨d, Y⟩`, one with `cache d = none`, sets the flag if its answer `u` lies in `Y`.
+
+It also pays `|Y| / |R d|`.
+
+Every other step leaves both unchanged. -/
 noncomputable def charge [∀ d, Fintype (R d)] [∀ d, DecidableEq (R d)] :
     (t : (other + annSpec R).Domain) → (ofFn R).QueryCache → (other + annSpec R).Range t →
       (ofFn R).QueryCache → Bool × ℝ≥0∞ → Bool × ℝ≥0∞
@@ -174,8 +178,9 @@ noncomputable def charge [∀ d, Fintype (R d)] [∀ d, DecidableEq (R d)] :
       (q.1 || decide ((u : R x.1) ∈ x.2), q.2 + (x.2.card : ℝ≥0∞) / Fintype.card (R x.1))
     else q
 
-/-- Run annotated reads against the lazy random oracle of `ofFn R`, keyed by `d` alone, and keep
-the flag and the payment of `charge` beside the cache. -/
+/-- Run annotated reads against the lazy random oracle of `ofFn R`, keyed by `d` alone.
+
+The flag and the payment of `charge` are kept beside the cache. -/
 noncomputable def annImpl [DecidableEq D] [∀ d, SampleableType (R d)]
     [∀ d, Fintype (R d)] [∀ d, DecidableEq (R d)] (side : QueryImpl other ProbComp) :
     QueryImpl (other + annSpec R) (StateT ((ofFn R).QueryCache × Bool × ℝ≥0∞) ProbComp) :=
@@ -196,15 +201,17 @@ theorem le_charge_snd (t : (other + annSpec R).Domain) (cache : (ofFn R).QueryCa
 
 variable [DecidableEq D] [∀ d, SampleableType (R d)]
 
-/-- A query to the other oracles is answered by `side` and changes neither the cache, nor the
-flag, nor the payment. -/
+/-- A query to the other oracles is answered by `side`.
+
+It changes neither the cache, nor the flag, nor the payment. -/
 theorem annImpl_inl_run (side : QueryImpl other ProbComp) (t : τ) (cache : (ofFn R).QueryCache)
     (q : Bool × ℝ≥0∞) :
     (annImpl R other side (.inl t)).run (cache, q) = (fun u => (u, cache, q)) <$> side t := by
   simp [annImpl, lazyImpl, forget, charge]
 
-/-- A cold read `⟨d, Y⟩` samples a fresh answer `u`, caches it at `d`, sets the flag if `u ∈ Y`
-and pays `|Y| / |R d|`. -/
+/-- A cold read `⟨d, Y⟩` samples a fresh answer `u` and caches it at `d`.
+
+It sets the flag if `u ∈ Y` and pays `|Y| / |R d|`. -/
 theorem annImpl_inr_run_of_cold (side : QueryImpl other ProbComp) (x : (d : D) × Finset (R d))
     {cache : (ofFn R).QueryCache} (cold : cache x.1 = none) (q : Bool × ℝ≥0∞) :
     (annImpl R other side (.inr x)).run (cache, q) =
@@ -213,24 +220,30 @@ theorem annImpl_inr_run_of_cold (side : QueryImpl other ProbComp) (x : (d : D) �
         ($ᵗ R x.1) := by
   simp [annImpl, lazyImpl, forget, charge, cold]
 
-/-- A warm read `⟨d, Y⟩` returns the cached answer and changes neither the cache, nor the flag,
-nor the payment. -/
+/-- A warm read `⟨d, Y⟩` returns the cached answer.
+
+It changes neither the cache, nor the flag, nor the payment. -/
 theorem annImpl_inr_run_of_warm (side : QueryImpl other ProbComp) (x : (d : D) × Finset (R d))
     {cache : (ofFn R).QueryCache} {v : R x.1} (warm : cache x.1 = some v) (q : Bool × ℝ≥0∞) :
     (annImpl R other side (.inr x)).run (cache, q) = pure (v, cache, q) := by
   simp [annImpl, lazyImpl, forget, charge, warm]
 
-/-- Discarding the flag and the payment from a run of `annImpl R other side` gives the run of
-`lazyImpl R other side` on the program with its annotations dropped. -/
+/-- A run of `annImpl R other side` without its flag and its payment is a lazy run.
+
+It is the run of `lazyImpl R other side` on the program with its annotations dropped. -/
 theorem map_run_simulateQ_annImpl (side : QueryImpl other ProbComp)
     (oa : OracleComp (other + annSpec R) α) (cache : (ofFn R).QueryCache) (q : Bool × ℝ≥0∞) :
     Prod.map id Prod.fst <$> (simulateQ (annImpl R other side) oa).run (cache, q) =
       (simulateQ (lazyImpl R other side) (simulateQ (forget R other) oa)).run cache := by
   rw [annImpl, extendState_run_proj_eq, QueryImpl.simulateQ_compose]
 
-/-- **Guesses before the first read.** Run `oa` with `annImpl R other side` from any cache, with the
-flag clear and nothing paid. The probability that the flag is set at the end is at most the expected
-final payment: the expected sum of `|Y| / |R d|` over the cold reads `⟨d, Y⟩`. -/
+/-- **Guesses before the first read.**
+
+Run `oa` with `annImpl R other side` from any cache, with the flag clear and nothing paid.
+
+The probability that the flag is set at the end is at most the expected final payment.
+
+That payment is the sum of `|Y| / |R d|` over the cold reads `⟨d, Y⟩`. -/
 theorem prEvent_flag_le_expected_paid (side : QueryImpl other ProbComp)
     (oa : OracleComp (other + annSpec R) α) (cache : (ofFn R).QueryCache) :
     let run := (simulateQ (annImpl R other side) oa).run (cache, false, 0)
@@ -271,8 +284,7 @@ section V2
 variable {D : Type} [DecidableEq D] (R : D → Type)
   [∀ d, SampleableType (R d)] [∀ d, Fintype (R d)] [∀ d, DecidableEq (R d)]
 
-/-- V2's handler is the copied `AnnotatedRead.annImpl`, with uniform sampling as the other
-oracle. -/
+/-- V2's handler is `AnnotatedRead.annImpl`, with uniform sampling as the other oracle. -/
 theorem annotated_eq_annImpl :
     annotated R = AnnotatedRead.annImpl R unifSpec (QueryImpl.ofLift unifSpec ProbComp) := by
   ext1 t
@@ -298,10 +310,9 @@ theorem prEvent_annotated_flag_le {α : Type} (oa : OracleComp (unifSpec + AnnSp
 
 end V2
 
-/-! ## V3: Wald identities without a trial cap (copy)
+/-! ## V3: Wald identities without a trial cap
 
-A local copy of VCVio's `CountingOracle/Wald.lean`, namespace `OracleComp.BernoulliMoment`, with
-`tsum_prEvent_mul_eq_of_ite` from VCVio's `CountingOracle/AdaptiveMoment.lean`. -/
+The moments of a count of Bernoulli trials and of their successes, for any number of trials. -/
 
 namespace BernoulliMoment
 
@@ -309,8 +320,9 @@ open OracleComp.BernoulliMoment
 
 variable {ι σ γ : Type} {spec : OracleSpec ι}
 
-/-- If `f` equals `yes` on the outcomes of `m` that satisfy `hit` and `no` on its other outcomes,
-then its expectation under `m` is `Pr[hit] * yes + Pr[¬ hit] * no`. -/
+/-- Let `f` be `yes` on the outcomes of `m` that satisfy `hit`, and `no` on the others.
+
+Then its expectation under `m` is `Pr[hit] * yes + Pr[¬ hit] * no`. -/
 theorem tsum_prEvent_mul_eq_of_ite {γ : Type} (m : ProbComp γ) (f : γ → ℝ≥0∞) (hit : γ → Prop)
     [DecidablePred hit] (yes no : ℝ≥0∞)
     (two : ∀ z ∈ support m, f z = if hit z then yes else no) :
@@ -325,10 +337,13 @@ theorem tsum_prEvent_mul_eq_of_ite {γ : Type} (m : ProbComp γ) (f : γ → ℝ
   · rw [prEvent_eq_zero_of_not_mem_support m ok]
     simp
 
-/-- `CountsTrialsUncapped so trials successes p` says that each query `t` of `so`, from each state
-`s`, does one of two things. A nontrial leaves both counts unchanged on every supported
-outcome. A trial increments `trials` by one and increments `successes` by either zero or one.
-The probability of an increment in `successes` is `ENNReal.ofReal p`. -/
+/-- Each query of `so`, from each state, is a nontrial or a trial.
+
+A nontrial leaves both counts unchanged on every supported outcome.
+
+A trial adds one to `trials`, and zero or one to `successes`.
+
+The probability that it adds one to `successes` is `ENNReal.ofReal p`. -/
 def CountsTrialsUncapped (so : QueryImpl spec (StateT σ ProbComp))
     (trials successes : σ → ℕ) (p : ℝ) : Prop :=
   ∀ t s,
@@ -337,10 +352,14 @@ def CountsTrialsUncapped (so : QueryImpl spec (StateT σ ProbComp))
       ∀ z ∈ support ((so t).run s), trials z.2 = trials s + 1 ∧
         (successes z.2 = successes s + 1 ∨ successes z.2 = successes s))
 
-/-- **One step.** Let `value` be a function of the success and trial counts. Suppose one trial
-raises its expected value by `cost`, from any counts, whenever `p` is a probability. Then one
-query of `so` from `s` raises the expected `value` exactly as much as it raises the expected
-`cost * trials`. -/
+/-- **One step.**
+
+Let `value` be a function of the success and trial counts.
+
+Suppose one trial raises its expected value by `cost`, from any counts, whenever `p` is at most 1.
+
+Then one query of `so` raises the expected `value` exactly as much as the expected `cost * trials`.
+-/
 theorem CountsTrialsUncapped.mean_step {so : QueryImpl spec (StateT σ ProbComp)}
     {trials successes : σ → ℕ} {p : ℝ} (law : CountsTrialsUncapped so trials successes p)
     (value : ℕ → ℕ → ℝ≥0∞) (cost : ℝ≥0∞)
@@ -368,8 +387,9 @@ theorem CountsTrialsUncapped.mean_step {so : QueryImpl spec (StateT σ ProbComp)
   push_cast
   ring
 
-/-- **One step of the first moment.** One query of `so` from `s` raises the expected success count
-exactly as much as it raises `p` times the expected trial count. -/
+/-- **One step of the first moment.**
+
+One query raises the expected successes exactly as much as `p` times the expected trials. -/
 theorem CountsTrialsUncapped.mean_step_successes {so : QueryImpl spec (StateT σ ProbComp)}
     {trials successes : σ → ℕ} {p : ℝ} (law : CountsTrialsUncapped so trials successes p)
     (t : spec.Domain) (s : σ) :
@@ -382,9 +402,9 @@ theorem CountsTrialsUncapped.mean_step_successes {so : QueryImpl spec (StateT σ
       = (ENNReal.ofReal p + (1 - ENNReal.ofReal p)) * v + ENNReal.ofReal p := by ring
     _ = v + ENNReal.ofReal p := by rw [add_tsub_cancel_of_le le, one_mul]
 
-/-- If one trial raises the expected `value` by `cost`, whatever the counts so far, then a run
-raises the expected `value` by at most `cost` times the expected number of trials the run
-makes. -/
+/-- Suppose each query raises the expected `value` exactly as much as the expected `cost * trials`.
+
+Then a run raises the expected `value` by at most `cost` times its expected number of trials. -/
 private theorem run_value_le {so : QueryImpl spec (StateT σ ProbComp)}
     {trials successes : σ → ℕ} (value : ℕ → ℕ → ℝ≥0∞) {cost : ℝ≥0∞} (finite : cost ≠ ⊤)
     (step : ∀ t s,
@@ -405,10 +425,13 @@ private theorem run_value_le {so : QueryImpl spec (StateT σ ProbComp)}
   rw [← ENNReal.tsum_mul_left]
   exact tsum_congr fun z => mul_left_comm _ _ _
 
-/-- **First Wald identity.** Let `so` count trials with success probability `p`
-(`CountsTrialsUncapped so trials successes p`). For every computation `oa` and initial state `s`,
-the expected final success count of `(simulateQ so oa).run s`, plus `p` times the initial trial
-count, is at most the initial success count plus `p` times the expected final trial count. -/
+/-- **First Wald identity.**
+
+Let `so` count trials with success probability `p`, and run `oa` from any state `s`.
+
+The expected final success count, plus `p` times the initial trial count, is bounded.
+
+The bound is the initial success count plus `p` times the expected final trial count. -/
 theorem CountsTrialsUncapped.run_successes_le {so : QueryImpl spec (StateT σ ProbComp)}
     {trials successes : σ → ℕ} {p : ℝ} (law : CountsTrialsUncapped so trials successes p)
     (oa : OracleComp spec γ) (s : σ) :
@@ -417,11 +440,15 @@ theorem CountsTrialsUncapped.run_successes_le {so : QueryImpl spec (StateT σ Pr
       successes s + ENNReal.ofReal p * ∑' z, Pr{let u ← m}[u = z] * (trials z.2 : ℝ≥0∞) :=
   run_value_le (fun v _ => v) ENNReal.ofReal_ne_top law.mean_step_successes oa s
 
-/-- **Second Wald identity.** Let `so` count trials with success probability `p > 0`
-(`CountsTrialsUncapped so trials successes p`). For every computation `oa` and initial state `s`,
-consider the squared centered count `(v / p - n) ^ 2` of `(simulateQ so oa).run s`. Its expected
-final value, plus `(1 - p) / p` times the initial trial count, is at most its initial value plus
-`(1 - p) / p` times the expected final trial count. -/
+/-- **Second Wald identity.**
+
+Let `so` count trials with success probability `p > 0`, and run `oa` from any state `s`.
+
+Take the squared centered count `(v / p - n) ^ 2` of the run.
+
+Its expected final value, plus `(1 - p) / p` times the initial trial count, is bounded.
+
+The bound is its initial value plus `(1 - p) / p` times the expected final trial count. -/
 theorem CountsTrialsUncapped.run_centered_sq_le {so : QueryImpl spec (StateT σ ProbComp)}
     {trials successes : σ → ℕ} {p : ℝ} (hp : 0 < p)
     (law : CountsTrialsUncapped so trials successes p) (oa : OracleComp spec γ) (s : σ) :
@@ -445,10 +472,9 @@ theorem CountsTrialsUncapped.run_centered_sq_le {so : QueryImpl spec (StateT σ 
 
 end BernoulliMoment
 
-/-! ## V4: retry loops and orbit scans (copy)
+/-! ## V4: retry loops and orbit scans
 
-A local copy of VCVio's `RandomOracle/AcceptedScan/Orbit.lean`, namespace
-`OracleComp.AcceptedScan`. -/
+The selection weights of the first-accepted scans along the orbits of a permutation. -/
 
 namespace AcceptedScan
 
@@ -456,8 +482,9 @@ open OracleComp.AcceptedScan
 
 variable {A X Y : Type} [DecidableEq Y]
 
-/-- Query the encoding of `x`; return `x` and the answer if it is accepted, and otherwise retry at
-`step x`, for at most `n` queries. -/
+/-- Query the encoding of `x`, for at most `n` queries.
+
+Return `x` and the answer if the answer is accepted, and otherwise retry at `step x`. -/
 def retryLoop (accepted : Finset Y) (encode : X → A) (step : Equiv.Perm X) :
     ℕ → X → OracleComp (A →ₒ Y) (Option (X × Y))
   | 0, _ => pure none
@@ -475,9 +502,11 @@ theorem retryLoop_eq_scanWithAnswer (accepted : Finset Y) (encode : X → A) (st
 
 variable [SampleableType Y]
 
-/-- The probability that a scan against the lazy random oracle from `cache` passes the position
-`x`: one if its cached answer is rejected, zero if it is accepted, and the rejection rate if it
-is not cached. -/
+/-- The probability that a scan against the lazy random oracle from `cache` passes the position `x`.
+
+It is one if the cached answer is rejected, and zero if it is accepted.
+
+It is the rejection rate if `x` is not cached. -/
 noncomputable def passFactor (accepted : Finset Y) (encode : X → A)
     (cache : (A →ₒ Y).QueryCache) (x : X) : ℝ≥0∞ :=
   match cache (encode x) with
@@ -485,9 +514,10 @@ noncomputable def passFactor (accepted : Finset Y) (encode : X → A)
   | none => Pr{let y ← $ᵗ Y}[y ∉ accepted]
 
 /-- Sum the products of the pass factors for the `d` positions before `x`, over all `d < n`.
-Suppose `x` has a cached accepted answer and the encoded positions on each scanned orbit are
-distinct. Then this weight equals the sum over all starts of the probability of selecting `x`
-(`OracleComp.AcceptedScan.sum_prEvent_scan_eq_selectionWeight`). -/
+
+Suppose `x` has a cached accepted answer, and each scanned orbit has distinct encodings.
+
+Then this weight is the sum over all starts of the probability of selecting `x`. -/
 noncomputable def selectionWeight (accepted : Finset Y) (encode : X → A)
     (step : Equiv.Perm X) (n : ℕ) (cache : (A →ₒ Y).QueryCache) (x : X) : ℝ≥0∞ :=
   ∑ d ∈ Finset.range n, ∏ k ∈ Finset.Icc 1 d, passFactor accepted encode cache ((⇑step.symm)^[k] x)
@@ -496,8 +526,9 @@ section Weight
 
 variable [DecidableEq A]
 
-/-- One step of the scan: it selects the cached accepted `x` at the first position, or passes the
-first position and selects `x` later. -/
+/-- One step of the scan selects the cached accepted `x` at the first position.
+
+Otherwise it passes the first position and selects `x` later. -/
 private theorem prEvent_scan_succ [DecidableEq X] (accepted : Finset Y) (encode : X → A)
     (step : Equiv.Perm X)
     (n : ℕ) (cache : (A →ₒ Y).QueryCache) {x : X} {w : Y} (cached : cache (encode x) = some w)
@@ -522,8 +553,9 @@ private theorem prEvent_scan_succ [DecidableEq X] (accepted : Finset Y) (encode 
     have : r ≠ x := by rintro rfl; simp [hr] at cached
     simp [this, prEvent_not_eq_one_sub]
 
-/-- For one start `r`, the probability of selecting `x` sums the weights of the steps `d` at which
-the orbit of `r` reaches `x`. -/
+/-- For one start `r`, the probability of selecting `x` is a sum of weights.
+
+It sums the weights of the steps `d` at which the orbit of `r` reaches `x`. -/
 private theorem prEvent_scan_eq_sum [DecidableEq X] (accepted : Finset Y) (encode : X → A)
     (step : Equiv.Perm X)
     (cache : (A →ₒ Y).QueryCache) {x : X} {w : Y} (cached : cache (encode x) = some w)
@@ -548,9 +580,13 @@ private theorem prEvent_scan_eq_sum [DecidableEq X] (accepted : Finset Y) (encod
         exact (step.left_inv.iterate (d + 1) r).symm
       · rw [mul_zero]
 
-/-- **Selection weight.** Let the orbit of every start have distinct encodings. Summed over all
-starts `r`, the probability that the scan of the orbit of `r` against the lazy random oracle from
-`cache` selects a position `x` whose cached answer is accepted is the selection weight of `x`. -/
+/-- **Selection weight.**
+
+Let the orbit of every start have distinct encodings, and let `x` have a cached accepted answer.
+
+Sum over all starts `r` the probability that the scan of the orbit of `r` selects `x`.
+
+The scans run against the lazy random oracle from `cache`, and the sum is the weight of `x`. -/
 theorem sum_prEvent_scan_eq_selectionWeight [Fintype X] (accepted : Finset Y) (encode : X → A)
     (step : Equiv.Perm X) (n : ℕ) (distinct : ∀ r, ((orbit step n r).map encode).Nodup)
     (cache : (A →ₒ Y).QueryCache) {x : X} {w : Y} (cached : cache (encode x) = some w)
@@ -566,9 +602,9 @@ theorem sum_prEvent_scan_eq_selectionWeight [Fintype X] (accepted : Finset Y) (e
     ⟨fun h => h ▸ (step.left_inv.iterate d r).symm, fun h => h ▸ step.right_inv.iterate d x⟩
   simp only [reach, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
 
-/-- `OracleComp.AcceptedScan.sum_prEvent_scan_eq_selectionWeight` for the scan that also returns
-the answer: summed over all starts, the scan selects the cached accepted `x` with its selection
-weight. -/
+/-- The selection weight, for the scan that also returns the answer.
+
+Summed over all starts, the scan selects the cached accepted `x` with its selection weight. -/
 theorem sum_prEvent_scanWithAnswer_eq_selectionWeight [Fintype X] (accepted : Finset Y)
     (encode : X → A) (step : Equiv.Perm X) (n : ℕ)
     (distinct : ∀ r, ((orbit step n r).map encode).Nodup) (cache : (A →ₒ Y).QueryCache) {x : X}
@@ -582,10 +618,15 @@ theorem sum_prEvent_scanWithAnswer_eq_selectionWeight [Fintype X] (accepted : Fi
 
 end Weight
 
-/-- **Weights of one line.** Let `s` be a set of positions whose cached answers are accepted, and
-let the orbit of every start have distinct encodings. Then `p` times the summed selection weights
-of `s` is at most `p` times the number of occupied positions plus `1 - p` times the size of `s`,
-where `p` is the acceptance rate. -/
+/-- **Weights of one line.**
+
+Let `s` be a set of positions whose cached answers are accepted.
+
+Let the orbit of every start have distinct encodings, and let `p` be the acceptance rate.
+
+Then `p` times the summed selection weights of `s` is bounded.
+
+The bound is `p` times the number of occupied positions plus `1 - p` times the size of `s`. -/
 theorem mul_sum_selectionWeight_le [Fintype X] (accepted : Finset Y) (encode : X → A)
     (cache : (A →ₒ Y).QueryCache) (s : Finset X)
     (good : ∀ x ∈ s, ∃ w, cache (encode x) = some w ∧ w ∈ accepted)
@@ -609,9 +650,11 @@ theorem mul_sum_selectionWeight_le [Fintype X] (accepted : Finset Y) (encode : X
   obtain ⟨w, cached, ok⟩ := good x hx
   exact (sum_prEvent_scan_eq_selectionWeight accepted encode step n distinct cache cached ok).symm
 
-/-- **Weights of a family of lines.** The bound of
-`OracleComp.AcceptedScan.mul_sum_selectionWeight_le`, summed over a finite family of lines, each
-with its own encoding and its own set of cached accepted positions. -/
+/-- **Weights of a family of lines.**
+
+The bound for one line, summed over a finite family of lines.
+
+Each line has its own encoding and its own set of cached accepted positions. -/
 theorem mul_sum_sum_selectionWeight_le [Fintype X] {L : Type} (lines : Finset L)
     (accepted : Finset Y) (encode : L → X → A) (cache : (A →ₒ Y).QueryCache) (s : L → Finset X)
     (good : ∀ l ∈ lines, ∀ x ∈ s l, ∃ w, cache (encode l x) = some w ∧ w ∈ accepted)
@@ -628,9 +671,9 @@ theorem mul_sum_sum_selectionWeight_le [Fintype X] {L : Type} (lines : Finset L)
 
 end AcceptedScan
 
-/-! ## V5: per-key bounds and fresh key queries (copy)
+/-! ## V5: per-key bounds and fresh key queries
 
-A local copy of two theorems of VCVio's `RandomOracle/FreshKeys.lean`, namespace `OracleComp`. -/
+Fresh key queries in terms of per-key query bounds. -/
 
 section V5
 
@@ -638,8 +681,9 @@ universe u w
 
 variable {ι : Type u} {κ : Type w} {spec : OracleSpec.{u, u} ι} {α : Type u}
 
-/-- A program makes fresh key queries exactly when, on every path, it queries each available key
-at most once and queries no key outside `available`. -/
+/-- A program makes fresh key queries exactly when two things hold on every path.
+
+It queries each available key at most once, and it queries no key outside `available`. -/
 theorem freshKeyQueries_iff_isQueryBoundP [DecidableEq κ] (key : ι → Option κ) (available : Set κ)
     (program : OracleComp spec α) :
     FreshKeyQueries key available program ↔
@@ -679,8 +723,11 @@ theorem freshKeyQueries_iff_isQueryBoundP [DecidableEq κ] (key : ι → Option 
           exact ((hall x).and h0).mono fun q h c hq =>
             ⟨h.1 c hq, fun e => h.2 (e ▸ hq)⟩
 
-/-- With the query index as its own key, a program makes fresh key queries exactly when it makes
-each available query at most once and makes no query outside `available`. -/
+/-- Let each query be its own key.
+
+A program then makes fresh key queries exactly when it makes each available query at most once.
+
+It must also make no query outside `available`. -/
 theorem freshKeyQueries_some_iff [DecidableEq ι] (available : Set ι)
     (program : OracleComp spec α) :
     FreshKeyQueries some available program ↔
@@ -692,10 +739,11 @@ theorem freshKeyQueries_some_iff [DecidableEq ι] (available : Set ι)
 
 end V5
 
-/-! ## A cost that grows by a fixed weight per counted query (copy)
+/-! ## A cost that grows by a fixed weight per counted query
 
-A local copy of VCVio's `QueryBound/StepWeight.lean`, namespace `OracleComp`. L16's pathwise bound uses the invariant-carrying form with weight 2: its step bounds
-hold only from reveal-monotone states. -/
+L16's pathwise bound uses the form with an invariant and weight 2.
+
+Its step bounds hold only from reveal-monotone states. -/
 
 section StepWeight
 
@@ -703,16 +751,17 @@ universe u
 
 variable {ι : Type u} {spec : OracleSpec.{u, u} ι} {α : Type u}
 
-/-- Let `impl : QueryImpl spec (StateT σ (OracleComp spec'))`, `I : σ → Prop`, `p : ι → Prop`,
-`f : σ → ℕ` and `w : ℕ` satisfy, for every query `t`, every state `s` with `I s` and every
-outcome `(_, s')` of `(impl t).run s`:
+/-- A cost `f` that grows by at most `w` per query satisfying `p`, under an invariant `I`.
+
+Let every outcome `(_, s')` of `(impl t).run s`, for every query `t` and state `s` with `I s`, have:
 
 * `I s'`;
 * `f s' ≤ f s + w` if `p t`;
 * `f s' ≤ f s` if `¬ p t`.
 
-If `oa` makes at most `n` queries satisfying `p` and `I s`, then `f s' ≤ f s + w * n` for every
-outcome `(_, s')` of `(simulateQ impl oa).run s`. -/
+Let `oa` make at most `n` queries satisfying `p`, and let `I s` hold.
+
+Then `f s' ≤ f s + w * n` for every outcome `(_, s')` of `(simulateQ impl oa).run s`. -/
 theorem IsQueryBoundP.cost_le_mul_of_mem_support_run_simulateQ_of_inv
     {ι' : Type u} {spec' : OracleSpec ι'} {σ : Type u}
     {p : ι → Prop} [DecidablePred p]
@@ -744,15 +793,16 @@ theorem IsQueryBoundP.cost_le_mul_of_mem_support_run_simulateQ_of_inv
       simp only [hpt, ↓reduceIte] at tail
       omega
 
-/-- Let `impl : QueryImpl spec (StateT σ (OracleComp spec'))`, `p : ι → Prop`, `f : σ → ℕ` and
-`w : ℕ` satisfy, for every query `t`, every state `s` and every outcome `(_, s')` of
-`(impl t).run s`:
+/-- A cost `f` that grows by at most `w` per query satisfying `p`.
+
+Let every outcome `(_, s')` of `(impl t).run s`, for every query `t` and state `s`, have:
 
 * `f s' ≤ f s + w` if `p t`;
 * `f s' ≤ f s` if `¬ p t`.
 
-If `oa` makes at most `n` queries satisfying `p`, then `f s' ≤ f s + w * n` for every outcome
-`(_, s')` of `(simulateQ impl oa).run s`. -/
+Let `oa` make at most `n` queries satisfying `p`.
+
+Then `f s' ≤ f s + w * n` for every outcome `(_, s')` of `(simulateQ impl oa).run s`. -/
 theorem IsQueryBoundP.cost_le_mul_of_mem_support_run_simulateQ
     {ι' : Type u} {spec' : OracleSpec ι'} {σ : Type u}
     {p : ι → Prop} [DecidablePred p]

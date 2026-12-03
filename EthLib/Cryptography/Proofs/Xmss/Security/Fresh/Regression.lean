@@ -6,8 +6,9 @@ public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.HashIn
 /-!
 # Fresh leanXMSS proof: regression for the hidden-read leak
 
-A chain-slot input with a malformed one-byte payload is not a probe, and deciding `KI` on it
-reads no hidden value.
+A chain-slot input with a malformed one-byte payload is not a probe.
+
+Deciding `KI` on it reads no hidden value.
 -/
 
 @[expose] public section
@@ -21,6 +22,7 @@ def oddInput (P : PublicParameter) (e : LeafIndex) (i : ChainIndex) (step : Chai
     HashInput :=
   tweakableHashInput P (.chain e i step) [0]
 
+/-- The one-byte input lies in no chain slot. -/
 theorem chainSlot_oddInput (P : PublicParameter) (e : LeafIndex) (i : ChainIndex)
     (step : ChainStep) : chainSlot P (oddInput P e i step) = none := by
   unfold chainSlot
@@ -34,6 +36,7 @@ theorem chainSlot_oddInput (P : PublicParameter) (e : LeafIndex) (i : ChainIndex
         domainSuffix, length_bytesLE, Concrete.digestBytes] at this
   · rfl
 
+/-- The one-byte input parses as its chain domain with the payload `[0]`. -/
 theorem parse_oddInput (P : PublicParameter) (e : LeafIndex) (i : ChainIndex)
     (step : ChainStep) : parse P (oddInput P e i step) = some (.chain e i step, [0]) := by
   classical
@@ -54,8 +57,9 @@ def blockReader (g : Table) : (d : TabDom) → Option (TabRange d)
   | .inl _ => none
   | .inr r => some (g (.inr r))
 
-/-- With a reader that fails on hidden cells, `keygenAnswer` on the one-byte input succeeds with
-`none`: it reads no hidden cell. -/
+/-- With a reader that fails on hidden cells, `keygenAnswer` on the one-byte input succeeds.
+
+It returns `none`, so it reads no hidden cell. -/
 theorem keygenAnswer_oddInput_reads_no_hidden (g : Table) (e : LeafIndex) (i : ChainIndex)
     (step : ChainStep) :
     keygenAnswer (blockReader g) (oddInput (readParameter (M := Id) g) e i step) = some none := by

@@ -6,8 +6,6 @@ public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.IdealS
 # Fresh leanXMSS proof: the signer reordering (L4b)
 
 The capped signer scans first, tests the top key, and only then builds the signature.
-
-Copied from the checked prototype `fresh-coupling/Signer.lean`; `build` is public for the module system.
 -/
 
 @[expose] public section
@@ -27,9 +25,11 @@ def selectTrial (p : PublicParameter) (i : LeafIndex) (m : Message) (base : Rand
     | some x => return some (r, x)
     | none => selectTrial p i m base fuel (t+1)
 
+/-- The signature of leaf `i` at a selected randomness and encoding. -/
 def build (sk : SecretKey) (i : LeafIndex) (pair : Randomness × Encoding) :=
   precomputedSignWithEncoding sk i pair.1 pair.2
 
+/-- The bounded retry signer is the trial scan, then the signature at the selected trial. -/
 theorem attempts_eq (sk : SecretKey) (i : LeafIndex) (m : Message) (base : Randomness)
     (fuel t : Nat) :
     precomputedSignBoundedAttempts sk i m base fuel t =
@@ -45,6 +45,8 @@ theorem attempts_eq (sk : SecretKey) (i : LeafIndex) (m : Message) (base : Rando
     | none => simp [ih]
     | some x => simp [build]
 
+/-- The capped signer draws a base, scans for a trial, and signs only if leaf `i`'s top key signed.
+-/
 theorem signer_eq (sk : SecretKey) (i : LeafIndex) (m : Message) :
     precomputedCappedSign sk i m = (do
       let base ← liftM signingRandomness

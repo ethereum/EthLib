@@ -7,8 +7,9 @@ import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.HashInputLemm
 /-!
 # Fresh leanXMSS proof: the deterministic classification of a `G2` run
 
-Parsing facts for model hash inputs, the steps of `G2` at a fixed table, and the run invariant
-behind reveal consistency, cache provenance (L6a) and the slot lemma (L6).
+Parsing facts for model hash inputs, and the steps of `G2` at a fixed table.
+
+The run invariant of `G2` gives reveal consistency, cache provenance (L6a) and the slot lemma (L6).
 
 Payload injectivity is EthLib's (`HashInputLemmas`).
 -/
@@ -21,11 +22,13 @@ namespace XmssSecurity.Fresh
 
 /-! ## Parsing model hash inputs -/
 
+/-- Equal tweakable hash inputs under one parameter have equal domains and payloads. -/
 theorem tweakableHashInput_inj {P : PublicParameter} {d d' : HashDomain} {p p' : HashInput}
     (h : tweakableHashInput P d p = tweakableHashInput P d' p') : d = d' ∧ p = p' := by
   obtain rfl := domain_eq_of_tweakableHashInput_eq P h
   exact ⟨rfl, payload_eq_of_tweakableHashInput_eq P d h⟩
 
+/-- A parsed input is the tweakable hash input of its domain and payload. -/
 theorem parse_spec {P : PublicParameter} {x : HashInput} {d : HashDomain} {p : HashInput}
     (h : parse P x = some (d, p)) : x = tweakableHashInput P d p := by
   unfold parse at h
@@ -36,6 +39,7 @@ theorem parse_spec {P : PublicParameter} {x : HashInput} {d : HashDomain} {p : H
     exact this.symm
   · cases h
 
+/-- Parsing a tweakable hash input returns its domain and payload. -/
 theorem parse_tweakable (P : PublicParameter) (d : HashDomain) (p : HashInput) :
     parse P (tweakableHashInput P d p) = some (d, p) := by
   rcases hp : parse P (tweakableHashInput P d p) with _ | ⟨d', p'⟩
@@ -47,11 +51,13 @@ theorem parse_tweakable (P : PublicParameter) (d : HashDomain) (p : HashInput) :
   · obtain ⟨rfl, rfl⟩ := tweakableHashInput_inj (parse_spec hp).symm
     rfl
 
+/-- The domain of a chain step determines the chain and the step. -/
 theorem ChainId.domain_inj {c c' : ChainId} {μ μ' : ChainStep} (h : c.domain μ = c'.domain μ') :
     c = c' ∧ μ = μ' := by
   rcases c with ⟨e, i⟩ | ⟨b, i⟩ <;> rcases c' with ⟨e', i'⟩ | ⟨b', i'⟩ <;>
     simp_all [ChainId.domain]
 
+/-- An input in a chain slot is the chain input of that slot's step and value. -/
 theorem chainSlot_spec {P : PublicParameter} {x : HashInput} {h : HidDom} {v : Digest}
     (hx : chainSlot P x = some (h, v)) :
     x = tweakableHashInput P (h.1.domain h.2) (Concrete.digestBytes v) := by
@@ -62,6 +68,7 @@ theorem chainSlot_spec {P : PublicParameter} {x : HashInput} {h : HidDom} {v : D
     exact hh.choose_spec.choose_spec.choose_spec.symm
   · cases hx
 
+/-- The chain input of a step and a value lies in that step's slot, with that value. -/
 theorem chainSlot_tweakable (P : PublicParameter) (h : HidDom) (v : Digest) :
     chainSlot P (tweakableHashInput P (h.1.domain h.2) (Concrete.digestBytes v)) = some (h, v) := by
   rcases hcs : chainSlot P (tweakableHashInput P (h.1.domain h.2) (Concrete.digestBytes v)) with
@@ -77,6 +84,7 @@ theorem chainSlot_tweakable (P : PublicParameter) (h : HidDom) (v : Digest) :
     congr 2
     exact Prod.ext h1 h2
 
+/-- An input in the bottom-digest slot of `a` is the encoding input of its cell. -/
 theorem encodingCell_spec {P : PublicParameter} {a : LeafIndex} {x : HashInput}
     {w : Message × Randomness} (h : encodingCell P a x = some w) : x = encodingInput P a w := by
   unfold encodingCell at h
@@ -86,6 +94,7 @@ theorem encodingCell_spec {P : PublicParameter} {a : LeafIndex} {x : HashInput}
     exact hh.choose_spec.symm
   · cases h
 
+/-- The encoding input of a cell lies in the bottom-digest slot of `a`, at that cell. -/
 theorem encodingCell_encodingInput (P : PublicParameter) (a : LeafIndex)
     (w : Message × Randomness) : encodingCell P a (encodingInput P a w) = some w := by
   rcases hc : encodingCell P a (encodingInput P a w) with _ | w'
@@ -97,6 +106,8 @@ theorem encodingCell_encodingInput (P : PublicParameter) (a : LeafIndex)
   · exact congrArg some (Concrete.encodingPayload_injective
       (tweakableHashInput_inj (encodingCell_spec hc)).2).symm
 
+/-- When keygen answers `x` with `u`, `x` is the honest input of a keygen position with cell `u`.
+-/
 theorem keygenAnswer_spec {g : Table} {x : HashInput} {u : HashOutput}
     (h : Id.run (keygenAnswer (M := Id) g x) = some u) :
     ∃ pos, Id.run (honestInput (M := Id) g pos) = x ∧ Id.run (isKeygen (M := Id) g pos) = true ∧
@@ -119,6 +130,7 @@ theorem honestInput_slot (g : Table) (pos : Pos) :
   rcases pos with ⟨⟨e, i⟩ | ⟨b, i⟩, μ⟩ | (e | ⟨level, j⟩ | b | ⟨level, j⟩ | ⟨b, c⟩) <;>
     exact ⟨_, rfl⟩
 
+/-- The honest input of a chain step is the chain input of the step's hidden value. -/
 theorem honestInput_chain (g : Table) (c : ChainId) (μ : ChainStep) :
     Id.run (honestInput (M := Id) g (.chain c μ)) = tweakableHashInput (g (.inr .parameter))
       (c.domain μ) (Concrete.digestBytes (g (.inl (c, μ)))) := by
@@ -126,6 +138,7 @@ theorem honestInput_chain (g : Table) (c : ChainId) (μ : ChainStep) :
     simp [honestInput, chainValue, readHid, readParameter, ChainId.domain, stepDigit, Id.run] <;>
     rfl
 
+/-- Keygen answers no bottom-digest input. -/
 theorem keygenAnswer_encodingInput (g : Table) (a : LeafIndex) (w : Message × Randomness) :
     Id.run (keygenAnswer (M := Id) g (encodingInput (g (.inr .parameter)) a w)) = none := by
   rcases hk : Id.run (keygenAnswer (M := Id) g (encodingInput (g (.inr .parameter)) a w)) with
@@ -154,6 +167,7 @@ theorem keygenAnswer_chainSlot {g : Table} {x : HashInput} {u : HashOutput} {h :
     rcases p with (e | ⟨level, j⟩ | b | ⟨level, j⟩ | ⟨b, c⟩) <;>
       simp [Pos.slot, ChainId.domain] at this
 
+/-- In the identity monad, sequencing a family of values returns that family. -/
 theorem idRun_sequenceFin {α : Type} :
     ∀ {k : Nat} (f : Fin k → Id α),
       Id.run (EthLib.Cryptography.HashSig.sequenceFin f) = fun i => Id.run (f i)
@@ -174,15 +188,18 @@ variable {n : Type → Type} [Monad n] [LawfulMonad n] (g : Table) (H : QueryImp
   (hH : ∀ d, H d = pure (g d))
 include hH
 
+/-- Under answers from `g`, a table query returns its cell. -/
 theorem simulateQ_tabQuery_pure (d : TabDom) : simulateQ H (tabQuery d) = pure (g d) := by
   unfold tabQuery
   rw [simulateQ_spec_query, hH]
 
+/-- Under answers from `g`, a read of a chain value returns the table's chain value. -/
 theorem simulateQ_chainValue_pure (c : ChainId) (μ : Digit) :
     simulateQ H (chainValue tabQuery c μ) = pure (Id.run (chainValue (M := Id) g c μ)) := by
   unfold chainValue readHid
   split <;> exact simulateQ_tabQuery_pure g H hH _
 
+/-- Under answers from `g`, a read of a bottom Merkle node returns the table's node. -/
 theorem simulateQ_nodeValue_pure (k : Nat) (j : MerkleNode) :
     simulateQ H (nodeValue tabQuery k j) = pure (Id.run (nodeValue (M := Id) g k j)) := by
   rcases k with _ | k
@@ -194,6 +211,7 @@ theorem simulateQ_nodeValue_pure (k : Nat) (j : MerkleNode) :
       rfl
     · simp [hk]
 
+/-- Under answers from `g`, a read of a top Merkle node returns the table's node. -/
 theorem simulateQ_topNodeValue_pure (k : Nat) (j : TopNode) :
     simulateQ H (topNodeValue tabQuery k j) = pure (Id.run (topNodeValue (M := Id) g k j)) := by
   rcases k with _ | k
@@ -206,6 +224,7 @@ theorem simulateQ_topNodeValue_pure (k : Nat) (j : TopNode) :
     · simp [hk]
 
 omit hH in
+/-- Sequencing programs that each return a pure value returns the family of those values. -/
 theorem simulateQ_sequenceFin_pure {α : Type} :
     ∀ {k : Nat} (f : Fin k → OracleComp TabSpec α) (v : Fin k → α),
       (∀ i, simulateQ H (f i) = pure (v i)) →
@@ -225,6 +244,7 @@ theorem simulateQ_sequenceFin_pure {α : Type} :
     funext i
     refine Fin.cases rfl (fun _ => rfl) i
 
+/-- Under answers from `g`, building a signature returns the table's signature. -/
 theorem simulateQ_buildSig_pure (a : LeafIndex) (ρ : Randomness) (x : Encoding) (ρt : Randomness)
     (xt : Encoding) :
     simulateQ H (buildSig tabQuery a ρ x ρt xt) =
@@ -237,6 +257,7 @@ theorem simulateQ_buildSig_pure (a : LeafIndex) (ρ : Randomness) (x : Encoding)
   congr 1
   simp only [Id.run_bind, Id.run_pure, idRun_sequenceFin]
 
+/-- Under answers from `g`, a read of a position's cell returns the table's cell. -/
 theorem simulateQ_readCell_pure (pos : Pos) :
     simulateQ H (readCell tabQuery pos) = pure (Id.run (readCell (M := Id) g pos)) := by
   rcases pos with ⟨c, μ⟩ | p
@@ -245,6 +266,7 @@ theorem simulateQ_readCell_pure (pos : Pos) :
       simulateQ_pure] <;> rfl
   · exact simulateQ_tabQuery_pure g H hH _
 
+/-- Under answers from `g`, the honest input of a position is the table's honest input. -/
 theorem simulateQ_honestInput_pure (pos : Pos) :
     simulateQ H (honestInput tabQuery pos) = pure (Id.run (honestInput (M := Id) g pos)) := by
   have hc := simulateQ_chainValue_pure g H hH
@@ -257,6 +279,7 @@ theorem simulateQ_honestInput_pure (pos : Pos) :
       simulateQ_sequenceFin_pure H _ _ (fun i => hc _ _), Id.run_bind, idRun_sequenceFin] <;>
     rfl
 
+/-- Under answers from `g`, whether keygen queries a position is the table's decision. -/
 theorem simulateQ_isKeygen_pure (pos : Pos) :
     simulateQ H (isKeygen tabQuery pos) = pure (Id.run (isKeygen (M := Id) g pos)) := by
   rcases pos with ⟨c, μ⟩ | (e | ⟨level, j⟩ | b | ⟨level, j⟩ | ⟨b, c⟩) <;>
@@ -265,6 +288,7 @@ theorem simulateQ_isKeygen_pure (pos : Pos) :
     simulateQ_searchFrom_of_rest g H (fun r => hH _), pure_bind, simulateQ_pure]
   rfl
 
+/-- Under answers from `g`, the candidate position of an input is the table's candidate. -/
 theorem simulateQ_candidate_pure (x : HashInput) :
     simulateQ H (candidate tabQuery x) = pure (Id.run (candidate (M := Id) g x)) := by
   unfold candidate readParameter
@@ -287,6 +311,7 @@ theorem simulateQ_candidate_pure (x : HashInput) :
       rfl
   all_goals simp only [simulateQ_pure]; rfl
 
+/-- Under answers from `g`, keygen's answer to an input is the table's answer. -/
 theorem simulateQ_keygenAnswer_pure (x : HashInput) :
     simulateQ H (keygenAnswer tabQuery x) = pure (Id.run (keygenAnswer (M := Id) g x)) := by
   unfold keygenAnswer
@@ -376,8 +401,11 @@ theorem scanTrials_new (P : PublicParameter) (a : LeafIndex) (m : Message) (base
           · rw [QueryCache.cacheQuery_of_ne _ _ same, hs] at hzx
             cases hzx
 
-/-- A signing step at a table: a repeated leaf only logs `none`; a first request takes the
-snapshot, scans, selects, and signs exactly when the scan and the top search succeed. -/
+/-- A signing step at a table only logs `none` at a repeated leaf.
+
+At a first request it takes the snapshot, scans and selects.
+
+It signs exactly when the scan and the top search succeed. -/
 theorem signStep_table (g : Table) (req : SignRequest) (s : RunState) :
     ∀ y ∈ support (simulateQ (tableAnswer g) ((signStep req).run s)),
       ((s.snap req.leafIndex).isSome ∧ y = (none, { s with log := s.log ++ [⟨req, none⟩] })) ∨
@@ -462,8 +490,10 @@ theorem signStep_table (g : Table) (req : SignRequest) (s : RunState) :
 
 /-! ## A hash step at a table
 
-At a fixed table every read is answered: the three cases of `hashStep_run_warm`,
-`hashStep_run_probe` and `hashStep_run_free` with keygen's answer and the coins evaluated. -/
+At a fixed table every read is answered.
+
+These are the warm, probe and free cases of a hash step, with keygen's answer and the coins read.
+-/
 
 /-- At a table keygen's answer to an input, read through any annotations, is keygen's cache. -/
 theorem simulateQ_tableAnswer_keygenAnswer (g : Table) (s : RunState) (x : HashInput) :
@@ -481,9 +511,11 @@ theorem hashStep_table_warm (g : Table) (test mask : Bool) (x : HashInput) (s : 
         | none => s) :=
   hashStep_run_warm _ _ _ x s (simulateQ_tableAnswer_parameter g s) hc
 
-/-- A hash step at a table at a cold probe `(h, v)`: the probe is noted, a tested step sets `bad`
-if `v` is the hidden value, and the answer is fresh when masked or off keygen's inputs, and
-keygen's otherwise. -/
+/-- A hash step at a table at a cold probe `(h, v)` notes the probe.
+
+A tested step sets `bad` if `v` is the hidden value.
+
+The answer is fresh when masked or off keygen's inputs, and keygen's otherwise. -/
 theorem hashStep_table_probe (g : Table) (test mask : Bool) (x : HashInput) (s : RunState)
     {h : HidDom} {v : Digest} (hc : s.cache x = none)
     (hp : (chainSlot (g (.inr .parameter)) x).filter (fun hv => s.hidden hv.1) = some (h, v)) :
@@ -500,8 +532,9 @@ theorem hashStep_table_probe (g : Table) (test mask : Bool) (x : HashInput) (s :
   rcases hk : keygenCache g x with _ | w <;> cases test <;> cases mask <;>
     simp [hq, hk, simulateQ_tableAnswer_keygenAnswer, simulateQ_tableAnswer_sampleIn]
 
-/-- A hash step at a table at a cold input off the hidden slots: keygen's answer, or a fresh one
-written to `c_A`. -/
+/-- A hash step at a table at a cold input off the hidden slots returns keygen's answer.
+
+Off keygen's inputs it returns a fresh answer and writes it to `c_A`. -/
 theorem hashStep_table_free (g : Table) (test mask : Bool) (x : HashInput) (s : RunState)
     (hc : s.cache x = none)
     (hp : (chainSlot (g (.inr .parameter)) x).filter (fun hv => s.hidden hv.1) = none) :
@@ -514,8 +547,11 @@ theorem hashStep_table_free (g : Table) (test mask : Bool) (x : HashInput) (s : 
     simulateQ_tableAnswer_keygenAnswer, pure_bind, simulateQ_tableAnswer_sampleIn]
   rcases keygenCache g x with _ | w <;> rfl
 
-/-- A hash step of `G2` at a table: it keeps `bad` once set, and it writes `c_A` only at a cold
-input, with the step's answer, and never at a keygen input unless it sets `bad`. -/
+/-- A hash step of `G2` at a table keeps `bad` once set.
+
+It writes `c_A` only at a cold input, with the step's answer.
+
+It writes no keygen input unless it sets `bad`. -/
 theorem hashStep_table (g : Table) (x : HashInput) (s : RunState) :
     ∀ y ∈ support (simulateQ (tableAnswer g) ((hashStep true true x).run s)),
       (s.bad = true → y.2.bad = true) ∧
@@ -593,6 +629,9 @@ def RevealConsistent (g : Table) (s : RunState) : Prop :=
 
 /-! ## The run invariant of `G2` -/
 
+/-- A hash step's ghost update keeps the partner flags and keeps `Hit`.
+
+It sets `Hit` when the step writes a cold input with an answer that matches its target. -/
 theorem ghostUpdate_hash (g : Table) (x : HashInput) (s s' : RunState) (u : HashOutput)
     (gh : Ghost) :
     (ghostUpdate g (.inl (.inr x)) s u s' gh).selPartner = gh.selPartner ∧
@@ -613,6 +652,11 @@ theorem ghostUpdate_hash (g : Table) (x : HashInput) (s s' : RunState) (u : Hash
   · rename_i h
     exact ⟨rfl, id, fun h1 h2 => (h ⟨h1, h2⟩).elim⟩
 
+/-- A signing step's ghost update keeps `Hit`.
+
+At a first request it sets the leaf's partner flag to whether the new selection is partnered.
+
+At a repeated request it keeps the partner flags. -/
 theorem ghostUpdate_sign (g : Table) (req : SignRequest) (s s' : RunState) (σ : Option Signature)
     (gh : Ghost) :
     (ghostUpdate g (.inr req) s σ s' gh).hit = gh.hit ∧
@@ -628,8 +672,9 @@ theorem ghostUpdate_sign (g : Table) (req : SignRequest) (s s' : RunState) (σ :
   · rename_i h
     exact ⟨rfl, fun h' => by simp_all, fun _ => rfl⟩
 
-/-- A cache entry's target reads the state only through the selections of the leaves whose
-bottom digest slot holds the entry. -/
+/-- A cache entry's target reads the state only through the selections of some leaves.
+
+These are the leaves whose bottom-digest slot holds the entry. -/
 theorem targetAt_congr (g : Table) {s s' : RunState} (x : HashInput)
     (h : ∀ a, (encodingCell (readParameter (M := Id) g) a x).isSome → s'.sel a = s.sel a) :
     targetAt g s' x = targetAt g s x := by
@@ -643,6 +688,7 @@ theorem targetAt_congr (g : Table) {s s' : RunState} (x : HashInput)
   · rfl
   · rfl
 
+/-- The target of a bottom-digest input of `a` is the digest of `a`'s selection, if any. -/
 theorem targetAt_encodingInput (g : Table) (s : RunState) (a : LeafIndex)
     (w : Message × Randomness) :
     targetAt g s (encodingInput (readParameter (M := Id) g) a w) = (s.sel a).map Prod.snd := by
@@ -656,12 +702,14 @@ theorem targetAt_encodingInput (g : Table) (s : RunState) (a : LeafIndex)
     encodingCell_encodingInput]
   rfl
 
-/-- An entry of `c_A` at a bottom-digest cell of `a` that is in `a`'s snapshot or is `a`'s
-selected cell. -/
+/-- Input `x` is a cell of the bottom-digest slot of some leaf `a`.
+
+The cell is in `a`'s snapshot, or it is `a`'s selected cell. -/
 def Provenance (g : Table) (s : RunState) (x : HashInput) : Prop :=
   ∃ a cell, encodingCell (readParameter (M := Id) g) a x = some cell ∧
     (((s.snap a).bind (· cell)).isSome ∨ (s.sel a).map Prod.fst = some cell)
 
+/-- Provenance persists while the snapshots and the selections that are set stay unchanged. -/
 theorem Provenance.mono {g : Table} {s s' : RunState} {x : HashInput} (h : Provenance g s x)
     (hsnap : ∀ a, (s.snap a).isSome → s'.snap a = s.snap a)
     (hsel : ∀ a, (s.sel a).isSome → s'.sel a = s.sel a) : Provenance g s' x := by
@@ -673,8 +721,9 @@ theorem Provenance.mono {g : Table} {s s' : RunState} {x : HashInput} (h : Prove
     rw [hsel a (by cases hs : s.sel a <;> simp_all)]
     exact h
 
-/-- The snapshot of a requested leaf agrees with `c_A`, and a snapshot cell other than the
-selection whose digest is the selected one has set `Sel_a`. -/
+/-- The snapshot of a requested leaf agrees with `c_A`.
+
+A snapshot cell other than the selection, with the selected digest, has set `Sel_a`. -/
 def SnapInv (g : Table) (q : RunState × Ghost) : Prop :=
   ∀ e sl, q.1.snap e = some sl → ∀ w y, sl w = some y →
     q.1.cache (encodingInput (readParameter (M := Id) g) e w) = some y ∧
@@ -682,20 +731,25 @@ def SnapInv (g : Table) (q : RunState × Ghost) : Prop :=
 
 /-- The invariant of a `G2` run at table `g`, on every reachable state. -/
 structure ProvInv (g : Table) (q : RunState × Ghost) : Prop where
+  /-- Revealed codewords and selections belong to requested leaves. -/
   revealMono : RevealMono g q.1
+  /-- The reveals, the selections and the log agree. -/
   revealConsistent : RevealConsistent g q.1
   /-- An entry of `c_A` is not a keygen input, unless `bad`. -/
   noKeygen : ∀ x u, q.1.cache x = some u → keygenCache g x = none ∨ q.1.bad = true
   /-- An entry of `c_A` that matches its target set `Hit`, or has provenance. -/
   provenance : ∀ x u, q.1.cache x = some u → ∀ v, targetAt g q.1 x = some v →
     truncateHash u = v → q.2.hit = true ∨ Provenance g q.1 x
+  /-- The snapshots agree with `c_A`, and their partners of a selection set `Sel_a`. -/
   snap : SnapInv g q
 
+/-- The initial state satisfies the run invariant. -/
 theorem ProvInv.init (g : Table) : ProvInv g (RunState.init, Ghost.init) := by
   refine ⟨RevealMono.init g, fun e x h => ?_, fun x u h => ?_, fun x u h => ?_,
     fun e sl h => ?_⟩ <;>
     simp [RunState.init] at h
 
+/-- A hash step at a table keeps the run invariant. -/
 theorem provInv_hash (g : Table) (x : HashInput) (q : RunState × Ghost) (hq : ProvInv g q)
     (y : HashOutput × RunState)
     (hy : y ∈ support (simulateQ (tableAnswer g) ((hashStep true true x).run q.1))) :
@@ -749,6 +803,7 @@ theorem provInv_hash (g : Table) (x : HashInput) (q : RunState × Ghost) (hq : P
     obtain ⟨hc, hp⟩ := hsnapInv e sl he w yv hw
     exact ⟨hmono _ _ hc, fun sel hs hne ht => gsel ▸ hp sel (hsel ▸ hs) hne ht⟩
 
+/-- A signing step at a table keeps the run invariant. -/
 theorem provInv_sign (g : Table) (req : SignRequest) (q : RunState × Ghost) (hq : ProvInv g q)
     (y : Option Signature × RunState)
     (hy : y ∈ support (simulateQ (tableAnswer g) ((signStep req).run q.1))) :
@@ -872,6 +927,7 @@ theorem provInv_sign (g : Table) (req : SignRequest) (q : RunState × Ghost) (hq
         rw [gfirst, Function.update_of_ne hea]
         exact hp sel (by simpa [Function.update_of_ne hea] using hs) hne ht
 
+/-- Every step of `G2`'s handler at a table keeps the run invariant. -/
 theorem provInv_step (g : Table) : QueryImpl.PreservesInv (impl2 g) (ProvInv g) := by
   intro t q hq z hz
   rw [impl2, QueryImpl.mem_support_extendState_run_iff] at hz
@@ -887,6 +943,7 @@ theorem provInv_step (g : Table) : QueryImpl.PreservesInv (impl2 g) (ProvInv g) 
   · exact provInv_hash g x q hq (u, s') hz
   · exact provInv_sign g req q hq (u, s') hz
 
+/-- Every final state of a `G2` run at a table satisfies the run invariant. -/
 theorem provInv_run2 (A : Adversary) (g : Table) : ∀ z ∈ support (run2 A g), ProvInv g z.2 :=
   fun z hz => simulateQ_run_preservesInv (impl2 g) (ProvInv g) (provInv_step g) _ _
     (ProvInv.init g) z hz
@@ -919,6 +976,7 @@ theorem searchFrom_spec (g : Table) (b : TopIndex) :
         · exact hlt c hc h1 h2
     · cases h
 
+/-- Off the bottom-digest slots, the target of an input is the target of its slot. -/
 theorem targetAt_of_parse (g : Table) (s : RunState) {x : HashInput} {d : HashDomain}
     {p : HashInput} (hp : parse (readParameter (M := Id) g) x = some (d, p))
     (hd : ∀ a, d ≠ .encoding a) : targetAt g s x = Id.run (slotTarget (M := Id) g d) := by

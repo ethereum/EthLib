@@ -6,8 +6,9 @@ public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Partner
 /-!
 # Fresh leanXMSS proof: the assembled bound
 
-The own-query bound `(2q + 344) / 2^128` from the statements L0 to L16, and the frozen
-`(2q + 634) / 2^128` as a corollary.
+The own-query bound `(2q + 344) / 2^128` from the statements L0 to L16.
+
+The capped bound `(2q + 634) / 2^128` follows as a corollary.
 -/
 
 @[expose] public section
@@ -21,16 +22,19 @@ theorem expect_mono {α : Type} (mx : ProbComp α) {f f' : α → ℝ≥0∞} (h
     expect mx f ≤ expect mx f' :=
   tsum_le_tsum fun z => mul_le_mul_right (h z) _
 
+/-- The number of digests is not zero. -/
 theorem digestCount_ne_zero : digestCount ≠ 0 := by
   simp [digestCount]
 
+/-- The number of digests is finite. -/
 theorem digestCount_ne_top : digestCount ≠ ⊤ :=
   ENNReal.natCast_ne_top _
 
 /-- L8: a clean win of `G2` sets `Hit` or some `Sel_a`.
 
-The link lemma turns the accepted verification into a covered replay, which the classification
-reads. -/
+The link lemma turns the accepted verification into a covered replay.
+
+The classification reads that replay. -/
 theorem win_imp_hit_or_sel (A : Adversary) :
     ∀ z ∈ support (G2 A), Run.win z.2 → ¬Run.bad z.2 → Run.hit z.2 ∨ ∃ a, Run.sel z.2 a := by
   intro z hz hwin hbad
@@ -67,8 +71,10 @@ theorem prEvent_sel_le_theta (A : Adversary) (q' : Nat)
     _ = (1 + theta q') * En / digestCount := by
         rw [ENNReal.mul_div_mul_left _ _ hp0 hpT, ← ENNReal.add_div, add_mul, one_mul, add_comm]
 
-/-- The own-query bound: an adversary with at most `q` hash queries forges with probability at
-most `(2q + 344) / 2^128`. -/
+/-- The own-query bound.
+
+An adversary with at most `q` hash queries forges with probability at most `(2q + 344) / 2^128`.
+-/
 theorem forgeAdvantage_le_of_adversaryBound
     (q : Nat) (adversary : Adversary)
     (hadv : ∀ publicKey, IsQueryBoundP (adversary.main publicKey) IsAdvHash q) :
@@ -111,7 +117,7 @@ theorem forgeAdvantage_le_of_adversaryBound
       one_mul]
     exact_mod_cast (show 2 ^ 128 ≤ 2 * q + 344 by omega)
 
-/-- The frozen statement: `(2q + 634) / 2^128`. -/
+/-- The capped bound: `(2q + 634) / 2^128`, a corollary of the own-query bound. -/
 theorem capped_forgeAdvantage_le_of_adversaryBound
     (q : Nat) (adversary : Adversary)
     (hadv : ∀ publicKey, IsQueryBoundP (adversary.main publicKey) IsAdvHash q) :

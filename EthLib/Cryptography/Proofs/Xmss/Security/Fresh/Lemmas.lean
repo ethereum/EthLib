@@ -13,19 +13,27 @@ import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Translate
 /-!
 # Fresh leanXMSS proof: the statements of the main line
 
-The lemmas of the blueprint's main line, stated against the games of this directory, other than
-those proved in their own modules: L5 (`G2_eq_G3`) in `Fresh/Deferral.lean`, reveal consistency,
-L6a and L6 in `Fresh/Classify.lean`, L7, L8 and its link lemma `verifierReplays_of_verified` in
-`Fresh/Layers.lean`, L10 (`prEvent_bad_le`, with L5's table split `evalDist_table_eq_join`)
-and L11 (`prEvent_hit_le`) in `Fresh/Pricing.lean`, L3 (`G0_true_eq_G1`) in
-`Fresh/Keygen.lean`, L16's pathwise count in `Fresh/SliceSteps.lean`, and L12 to L16 in
-`Fresh/Partner.lean`.
+The steps of the main line, stated against the games of this directory.
 
-Proved here: L0 (`forgeAdvantage_eq_G0`, and `advPrime_isQueryBoundP` from the verifier's bound
-`verify_isQueryBoundP`); L1 (`G0_false_eq_G0_true`); L4a
-(`G1_eq_G1o`); L4 (`implAt_agreeUntilBad`, `implAt_preservesInv_bad`, `G1o_le_G2`); the codeword
-count `codeword_card`, the rate facts `codewordRate_ne_zero` and `codewordRate_lt_one`, and
-`Slice.card_S_le_V`.
+Proved here:
+
+* L0: `forgeAdvantage_eq_G0`, and `advPrime_isQueryBoundP` from `verify_isQueryBoundP`;
+* L1: `G0_false_eq_G0_true`;
+* L4a: `G1_eq_G1o`;
+* L4: `implAt_agreeUntilBad`, `implAt_preservesInv_bad` and `G1o_le_G2`;
+* the codeword count `codeword_card`;
+* the rate facts `codewordRate_ne_zero` and `codewordRate_lt_one`, and `Slice.card_S_le_V`.
+
+Proved in their own modules:
+
+* L3 (`G0_true_eq_G1`) in `Fresh/Keygen.lean`;
+* L5 (`G2_eq_G3`) in `Fresh/Deferral.lean`;
+* reveal consistency, L6a and L6 in `Fresh/Classify.lean`;
+* L7, L8 and its link lemma `verifierReplays_of_verified` in `Fresh/Layers.lean`;
+* L10 (`prEvent_bad_le`) and L11 (`prEvent_hit_le`) in `Fresh/Pricing.lean`;
+* L5's table split `evalDist_table_eq_join`, also in `Fresh/Pricing.lean`;
+* L16's pathwise count in `Fresh/SliceSteps.lean`;
+* L12 to L16 in `Fresh/Partner.lean`.
 -/
 
 @[expose] public section
@@ -63,8 +71,11 @@ theorem impl0_false_sign_run (sk : SecretKey) (req : SignRequest) (s : G0State) 
   rw [StateT.run_mk]
   simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
 
-/-- The existing game's logged run of the adversary, then any continuation on its output, log and
-cache, is `G0`'s single-handler run without the repeat check, then the same continuation. -/
+/-- The existing game's logged run of the adversary is `G0`'s single-handler run.
+
+`G0`'s handler runs without the repeat check.
+
+Any continuation on the output, the log and the cache follows both runs. -/
 theorem gameRun_eq (sk : SecretKey) {α β : Type} (oa : OracleComp (OracleWorld + SigningSpec) α) :
     ∀ (c : QueryCache HashSpec) (l : QueryLog SigningSpec) (sn : LeafIndex → Option Slice)
       (K : α → QueryLog SigningSpec → QueryCache HashSpec → ProbComp β),
@@ -98,8 +109,9 @@ theorem gameRun_eq (sk : SecretKey) {α β : Type} (oa : OracleComp (OracleWorld
       refine Eq.trans ?_ (ih p.1 p.2 (l ++ [⟨req, p.1⟩]) _ K)
       simp only [Prod.map_fst, Prod.map_snd, id_eq, List.append_assoc]
 
-/-- A hash program lifted twice into `A'`'s oracle runs under `G0`'s handler as the random oracle
-runs it on the state's cache. -/
+/-- A hash program lifted twice into the oracle of `A'` runs under `G0`'s handler.
+
+It runs as the random oracle runs it on the state's cache. -/
 theorem simulateQ_impl0_liftComp_liftComp (sk : SecretKey) (rc : Bool) {α : Type}
     (oa : OracleComp HashSpec α) (s : G0State) :
     (simulateQ (impl0 sk rc)
@@ -155,8 +167,9 @@ theorem gameCore_run'_eq_G0 :
   refine bind_congr fun y => ?_
   simp [winOf]
 
-/-- A bound on the hash queries of a world program bounds the adversary-hash queries of its lift
-into `A'`'s oracle. -/
+/-- A bound on a world program's hash queries bounds the adversary-hash queries of its lift.
+
+The lift goes into the oracle of `A'`. -/
 theorem isQueryBoundP_liftComp_world {α : Type} (oa : OracleComp OracleWorld α) {n : Nat}
     (h : IsQueryBoundP oa (fun t => IsAdvHash (.inl t)) n) :
     IsQueryBoundP (liftComp oa (OracleWorld + SigningSpec)) IsAdvHash n := by
@@ -199,8 +212,11 @@ theorem advPrime_isQueryBoundP (q : Nat)
 def SnapLogged (s : G0State) : Prop :=
   ∀ a, (s.snap a).isSome → a ∈ s.log.map fun e => e.1.leafIndex
 
-/-- A step of `G0`'s handler, with or without the repeat check, keeps `SnapLogged` and keeps an
-invalid log invalid: it changes the snapshots only at a request, which it logs. -/
+/-- A step of `G0`'s handler, with or without the repeat check, keeps `SnapLogged`.
+
+It also keeps an invalid log invalid.
+
+It changes the snapshots only at a request, which it logs. -/
 theorem impl0_step (sk : SecretKey) (rc : Bool) (t : (OracleWorld + SigningSpec).Domain)
     (s : G0State) :
     ∀ z ∈ support ((impl0 sk rc t).run s), (SnapLogged s → SnapLogged z.2) ∧
@@ -253,9 +269,11 @@ theorem impl0_sign_log (sk : SecretKey) (rc : Bool) (req : SignRequest) (s : G0S
     obtain ⟨⟨σ, c⟩, -, rfl⟩ := hz
     exact ⟨σ, rfl⟩
 
-/-- L1, one step: from a state with `SnapLogged` and a valid log, the two handlers take a step
-with the same law, or both make the log invalid. So each dominates the other until the log is
-invalid. -/
+/-- L1, one step: each handler dominates the other until the log is invalid.
+
+From a state with `SnapLogged` and a valid log, the two handlers take a step with the same law.
+
+Otherwise both make the log invalid. -/
 theorem impl0_dominated (sk : SecretKey) (rc rc' : Bool) :
     QueryImpl.DominatedUntilBad (impl0 sk rc) (impl0 sk rc') id SnapLogged
       fun s => ¬SigningTranscript.Valid s.log := by
@@ -274,8 +292,9 @@ theorem impl0_dominated (sk : SecretKey) (rc rc' : Bool) :
       have hn : (s.snap req.leafIndex).isSome = false := by simpa using hsnap
       simp [impl0, hn]
 
-/-- With or without the repeat check, a win of one `G0` run bounds the other's: a win has a valid
-log, and until the log turns invalid the two handlers agree. -/
+/-- With or without the repeat check, a win of one `G0` run bounds the other's.
+
+A win has a valid log, and until the log turns invalid the two handlers agree. -/
 theorem G0_win_le (sk : SecretKey) (pk : PublicKey) (c : QueryCache HashSpec)
     (rc rc' : Bool) :
     Pr{let z ← (simulateQ (impl0 sk rc) (advPrime A pk)).run (G0State.init c)}[
@@ -315,11 +334,13 @@ def increment : Equiv.Perm Randomness where
 
 /-! ### L4a: `G1o` read on the full cache
 
-A `G1o` state stands for the `G1` state whose cache is `c_A` joined to keygen's inputs
-(`RunState.toG0`). Every step of `G1o` at a table, read this way, has the law of the same step of
-`G1`, from every state: a hash step answers from `c_A`, then from keygen's inputs, then fresh; a
-signing step scans `c_A`, where no keygen input lies, and builds from the table the signature that
-the table's secret key stores. VCVio's state projection then lifts this to the runs. -/
+A `G1o` state stands for the `G1` state whose cache is `c_A` joined to keygen's inputs.
+
+From every state, each step of `G1o` at a table, read this way, has the law of the same `G1` step.
+
+A signing step scans `c_A`, where no keygen input lies.
+
+VCVio's state projection then lifts the steps to the runs. -/
 
 /-- A replay that never leaves the cache is the cache's run. -/
 theorem replay_of_oRun {α : Type} {cache : QueryCache HashSpec} {oa : OracleComp HashSpec α}
@@ -740,8 +761,9 @@ theorem uniform_evalDistEq {β : Type} (h₁ h₂ : SampleableType β) :
 
 /-- A signing step of `G1o` at a table, read on the full cache, has the law of `G1`'s.
 
-The scan is `G1`'s scan (`scanTrials_proj`), and the signature built from the table is the one
-the table's secret key stores (`precomputedSignWithEncoding_eq`). -/
+The scan is `G1`'s scan (`scanTrials_proj`).
+
+The table's signature is the one its secret key stores (`precomputedSignWithEncoding_eq`). -/
 theorem implAt_sign (g : Table) (req : SignRequest) (s : RunState) :
     (Prod.map id (RunState.toG0 g) <$> (implAt false g (.inr req)).run s) =ᵈ
       (impl0 g.secretKey true (.inr req)).run (RunState.toG0 g s) := by
@@ -945,10 +967,12 @@ private theorem card_digest_eq_card_encodingView :
   simp [TargetSum.EncodingView]
   norm_num [TargetSum.zeroBits, digestBits, chainLength, winternitzBits, numChains]
 
+/-- Every encoding view is the view of some digest. -/
 private theorem digestView_surjective : Function.Surjective TargetSum.digestView :=
   ((Fintype.bijective_iff_injective_and_card _).2
     ⟨TargetSum.digestView_injective, card_digest_eq_card_encodingView⟩).2
 
+/-- A digest is a codeword digest when its view is a valid word with zero top bits. -/
 private theorem isCodewordDigest_iff (d : Digest) : IsCodewordDigest d = true ↔
     ∃ x, TargetSum.digestView d = (x, 0) ∧ TargetSum.Valid x := by
   simp only [IsCodewordDigest, Option.isSome_iff_exists, TargetSum.decodeDigest_eq_some_iff]

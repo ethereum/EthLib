@@ -5,7 +5,7 @@ public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Games
 /-!
 # Fresh leanXMSS proof: the selection potentials
 
-The quantities `n`, `V`, `S`, `K`, `W`, `H` and `Phi` of a slice of slot `bd(a)` (blueprint L12).
+The quantities `n`, `V`, `S`, `K`, `W`, `H` and `Phi` of a slice of slot `bd(a)` (L12).
 
 They read the snapshot of `bd(a)` once `a` is requested, and the live slice before.
 -/
@@ -68,7 +68,9 @@ noncomputable def passFactor (u : Message × Randomness) : ℝ≥0∞ :=
   | some d => if IsCodewordDigest d then 0 else 1
   | none => 1 - codewordRate
 
-/-- `W(u) = sum_{d < 2^32} prod_{k = 1..d} f(u - k)`: the chance, summed over starts, of reaching `u`. -/
+/-- `W(u) = sum_{d < 2^32} prod_{k = 1..d} f(u - k)`.
+
+It is the chance, summed over starts, of reaching `u`. -/
 noncomputable def W (u : Message × Randomness) : ℝ≥0∞ :=
   ∑ d ∈ Finset.range signingAttemptLimit, ∏ k ∈ Finset.Icc 1 d,
     sl.passFactor (u.1, u.2 - BitVec.ofNat randomnessBits k)

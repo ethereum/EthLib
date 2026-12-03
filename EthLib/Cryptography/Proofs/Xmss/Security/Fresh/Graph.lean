@@ -7,7 +7,7 @@ public import Mathlib.Tactic.DeriveFintype
 /-!
 # Fresh leanXMSS proof: positions, the table and the honest graph
 
-The honest graph of key generation, read from one table of uniform cells (blueprint section 1.3).
+The honest graph of key generation, read from one table of uniform cells.
 
 Each value of the graph is one cell, so the graph is written for any reader of cells.
 -/
@@ -113,24 +113,31 @@ abbrev TabDom := HidDom ⊕ RestCell
   | .inl _ => Digest
   | .inr r => RestRange r
 
+/-- Each remaining cell has finitely many values. -/
 instance (r : RestCell) : Fintype (RestRange r) := by
   cases r <;> unfold RestRange <;> infer_instance
 
+/-- The values of a remaining cell have decidable equality. -/
 instance (r : RestCell) : DecidableEq (RestRange r) := by
   cases r <;> unfold RestRange <;> infer_instance
 
+/-- Each remaining cell has a value. -/
 instance (r : RestCell) : Nonempty (RestRange r) := by
   cases r <;> unfold RestRange <;> infer_instance
 
+/-- Each cell of the table has finitely many values. -/
 instance (d : TabDom) : Fintype (TabRange d) := by
   cases d <;> unfold TabRange <;> infer_instance
 
+/-- The values of a cell of the table have decidable equality. -/
 instance (d : TabDom) : DecidableEq (TabRange d) := by
   cases d <;> unfold TabRange <;> infer_instance
 
+/-- Each cell of the table has a value. -/
 instance (d : TabDom) : Nonempty (TabRange d) := by
   cases d <;> unfold TabRange <;> infer_instance
 
+/-- A cell of the table is sampled uniformly. -/
 noncomputable instance (d : TabDom) : SampleableType (TabRange d) :=
   SampleableType.ofFintype _
 
@@ -146,10 +153,13 @@ abbrev HidTable := HidDom → Digest
 /-- The remaining part of a table. -/
 abbrev RestTable := (r : RestCell) → RestRange r
 
+/-- A full table is sampled cell by cell, each uniformly. -/
 noncomputable instance : SampleableType Table := SampleableType.piOfFintype _
 
+/-- The hidden part of a table is sampled uniformly. -/
 noncomputable instance : SampleableType HidTable := inferInstance
 
+/-- The remaining part of a table is sampled cell by cell, each uniformly. -/
 noncomputable instance : SampleableType RestTable := SampleableType.piOfFintype _
 
 /-- The table with hidden part `gH` and remaining part `gR`. -/

@@ -7,7 +7,7 @@ public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Steps
 
 At fixed remaining cells, `G2` averaged over the hidden cells has the law of `G3`.
 
-The route is the blueprint's: test to record at a fixed table, V1, then V2's projection.
+The proof turns testing into recording at a fixed table, then applies V1 and V2's projection.
 -/
 
 @[expose] public section
@@ -39,7 +39,8 @@ theorem simulateQ_forgetHid_restFix {α : Type} (gR : RestTable) (X : OracleComp
   refine QueryImpl.simulateQ_simulateQ_eq_of_apply (fun t => ?_) X
   rcases t with n | y | r <;> simp [restFix, restFixPlain, forgetHid]
 
-/-- A hidden table answering the plain reads, after fixing the remaining cells, is the full table. -/
+/-- After the remaining cells are fixed, a hidden table answering the plain reads is the full table.
+-/
 theorem simulateQ_answer_restFixPlain {α : Type} (gH : HidTable) (gR : RestTable)
     (X : OracleComp QSpec α) :
     simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn gH)) (simulateQ (restFixPlain gR) X) =
@@ -67,8 +68,9 @@ noncomputable def implRec (g : Table) :
     QueryImpl (OracleWorld + SigningSpec) (StateT RunState ProbComp) :=
   (tableAnswer g).mapStateTBase (implO false true)
 
-/-- The invariant of a recording run: a cached input at a hidden chain slot has its payload
-recorded, and reveals only move forward (`RevealMono`). -/
+/-- In a recording run, a cached input at a hidden chain slot has its payload recorded.
+
+Reveals only move forward (`RevealMono`). -/
 def RecInv (g : Table) (s : RunState) : Prop :=
   (∀ x u, s.cache x = some u → ∀ h v,
     chainSlot (readParameter (M := Id) g) x = some (h, v) → s.hidden h = true → v ∈ s.recorded h) ∧
@@ -111,13 +113,15 @@ theorem simulateQ_tableAnswer_qread_prog {α : Type} (g : Table) (s : RunState)
     simulateQ (tableAnswer g) (simulateQ (qread s) X) = simulateQ (tabAnswer g) X :=
   QueryImpl.simulateQ_simulateQ_eq_of_apply (fun d => simulateQ_tableAnswer_qread g s d) X
 
+/-- At a table, a coin draw is a uniform draw. -/
 theorem simulateQ_tableAnswer_sampleIn (g : Table) (α : Type) [SampleableType α] :
     simulateQ (tableAnswer g) (sampleIn α) = $ᵗ α := by
   rw [sampleIn, tableAnswer]
   exact (QueryImpl.simulateQ_add_liftComp_left _ _ _).trans (by simp)
 
-/-- `RecInv` survives a step that keeps `c_A`, the reveals, the selections and the snapshots, and
-grows the records. -/
+/-- `RecInv` survives a step that grows the records.
+
+The step keeps `c_A`, the reveals, the selections and the snapshots. -/
 theorem RecInv.mono {g : Table} {s s' : RunState} (h : RecInv g s)
     (hcache : s'.cache = s.cache) (hsig : s'.signedAt = s.signedAt)
     (htop : s'.topRevealed = s.topRevealed) (hsel : s'.sel = s.sel) (hsnap : s'.snap = s.snap)
@@ -144,13 +148,17 @@ theorem RecInv.cacheQuery {g : Table} {s : RunState} (h : RecInv g s) (x : HashI
   · rw [QueryCache.cacheQuery_of_ne _ _ same] at hx'
     exact c x' u' hx' h v hv hh
 
+/-- At a table, a read of a remaining cell returns the table's cell. -/
 theorem tableAnswer_rest (g : Table) (r : RestCell) :
     tableAnswer g (.inr (.inr r)) = pure (g (.inr r)) := rfl
 
 /-- One recording step keeps the invariant.
 
-The reveal part is `revealMono_step`; the hidden set only shrinks by
-`RevealMono.hidden_of_step`, so an entry recorded while hidden stays covered. -/
+The reveal part is `revealMono_step`.
+
+The hidden set only shrinks, by `RevealMono.hidden_of_step`.
+
+So an entry recorded while hidden stays covered. -/
 theorem recordStep_inv (g : Table) :
     ∀ t s, RecInv g s → ∀ y ∈ support (((implRec g) t).run s), RecInv g y.2 := by
   intro t s hs y hy
@@ -226,8 +234,10 @@ theorem recordStep_inv (g : Table) :
       rw [chainSlot_encodingInput] at hv
       cases hv
 
+/-- Recording `v` at `h` hits exactly when the records hit already or `v` is `h`'s value. -/
 theorem recordedHit_insert (gH : HidTable) (Y : HidDom → Finset Digest) (h : HidDom) (v : Digest) :
-    recordedHit gH (Function.update Y h (insert v (Y h))) = (recordedHit gH Y || decide (gH h = v)) := by
+    recordedHit gH (Function.update Y h (insert v (Y h))) =
+      (recordedHit gH Y || decide (gH h = v)) := by
   unfold recordedHit
   rw [Bool.eq_iff_iff]
   simp only [decide_eq_true_eq, Bool.or_eq_true]
@@ -248,6 +258,7 @@ theorem recordedHit_insert (gH : HidTable) (Y : HidDom → Finset Digest) (h : H
       · simpa [Function.update_of_ne e] using hh'
     · exact ⟨h, by simp [hv]⟩
 
+/-- Recording a payload that is already recorded keeps the recorded hit. -/
 theorem recordedHit_insert_of_mem (gH : HidTable) (Y : HidDom → Finset Digest) (h : HidDom)
     (v : Digest) (hv : v ∈ Y h) :
     recordedHit gH (Function.update Y h (insert v (Y h))) = recordedHit gH Y := by
@@ -271,7 +282,8 @@ theorem scanTrials_frame (P : PublicParameter) (a : LeafIndex) (m : Message) (ba
         | none => do
           let u ← sampleIn HashOutput
           pure (u, RunState.mk (c.cacheQuery x0 u) l sn se sa tr bd' pr rc')) =
-        Prod.map id (fun z : RunState => { z with bad := bd', recorded := rc' }) <$> (match c x0 with
+        Prod.map id (fun z : RunState =>
+          { z with bad := bd', recorded := rc' }) <$> (match c x0 with
         | some u => pure (u, RunState.mk c l sn se sa tr bd pr rc)
         | none => do
           let u ← sampleIn HashOutput
@@ -287,6 +299,7 @@ theorem scanTrials_frame (P : PublicParameter) (a : LeafIndex) (m : Message) (ba
       have := scanTrials_frame P a m base fuel (t + 1) c' l' sn' se' sa' tr' bd'' pr' rc'' bd' rc'
       simpa using this
 
+/-- The scan, as a state transformer, neither reads nor writes the flag or the records. -/
 theorem scanTrials_frame' (P : PublicParameter) (a : LeafIndex) (m : Message) (base : Randomness)
     (fuel t : Nat) (c : QueryCache HashSpec) l sn se sa tr bd pr rc bd' rc' :
     scanTrials P a m base fuel t (RunState.mk c l sn se sa tr bd' pr rc') =
@@ -294,8 +307,9 @@ theorem scanTrials_frame' (P : PublicParameter) (a : LeafIndex) (m : Message) (b
         scanTrials P a m base fuel t (RunState.mk c l sn se sa tr bd pr rc) :=
   scanTrials_frame P a m base fuel t c l sn se sa tr bd pr rc bd' rc'
 
-/-- At a fixed table a signing step neither reads nor writes the flag or the records, so it
-commutes with `recProj`. -/
+/-- At a fixed table a signing step neither reads nor writes the flag or the records.
+
+So it commutes with `recProj`. -/
 theorem signStep_recProj (g : Table) (req : SignRequest) (s : RunState) :
     simulateQ (tableAnswer g) ((signStep req).run (recProj g s)) =
       Prod.map id (recProj g) <$> simulateQ (tableAnswer g) ((signStep req).run s) := by
@@ -360,7 +374,8 @@ theorem hashStep_recProj (g : Table) (x : HashInput) (s : RunState) (hs : RecInv
 /-- One recording step, seen through `recProj`, is one testing step. -/
 theorem recordStep_proj (g : Table) :
     ∀ t s, RecInv g s →
-      Prod.map id (recProj g) <$> ((implRec g) t).run s = ((implAt true g) t).run (recProj g s) := by
+      Prod.map id (recProj g) <$> ((implRec g) t).run s =
+        ((implAt true g) t).run (recProj g s) := by
   intro t s hs
   change Prod.map id (recProj g) <$> simulateQ (tableAnswer g) ((implO false true t).run s) =
     simulateQ (tableAnswer g) ((implO true true t).run (recProj g s))
@@ -369,6 +384,7 @@ theorem recordStep_proj (g : Table) :
   · exact hashStep_recProj g x s hs
   · exact (signStep_recProj g req s).symm
 
+/-- The initial state, seen as a testing state, is the initial state. -/
 theorem recProj_init (g : Table) : recProj g RunState.init = RunState.init := by
   simp [recProj, recordedHit, RunState.init]
 
@@ -383,6 +399,7 @@ theorem record_lockstep {α : Type} (g : Table) (oa : OracleComp (OracleWorld + 
 
 /-! ## `finalize` at a fixed table -/
 
+/-- At a table, reading a list of hidden cells returns their values. -/
 theorem simulateQ_tableAnswer_mapM (g : Table) (s : RunState) (l : List HidDom) :
     simulateQ (tableAnswer g) (l.mapM fun h =>
         (fun v => (h, v)) <$> (qread s (.inl h) : OracleComp QSpec Digest)) =
@@ -395,6 +412,7 @@ theorem simulateQ_tableAnswer_mapM (g : Table) (s : RunState) (l : List HidDom) 
     rw [simulateQ_tableAnswer_qread]
     simp [Table.hid]
 
+/-- At a table, `finalize` returns the run's output with every hidden value. -/
 theorem simulateQ_tableAnswer_finalize {α : Type} (g : Table) (z : α × RunState) :
     simulateQ (tableAnswer g) (finalize z) = pure (z, allHid.map fun h => (h, g.hid h)) := by
   simp only [finalize, simulateQ_bind, simulateQ_pure, simulateQ_tableAnswer_mapM, pure_bind]
@@ -404,6 +422,7 @@ noncomputable def obsOf {α : Type} (w : (α × RunState) × List (HidDom × Dig
     α × Bool × Nat :=
   (w.1.1, @decide (∃ p ∈ w.2, p.2 ∈ w.1.2.recorded p.1) (Classical.propDecidable _), w.1.2.probes)
 
+/-- At a hidden table, the hit of the observation is the recorded hit. -/
 theorem obsOf_table {α : Type} (gH : HidTable) (z : α × RunState) :
     obsOf (z, allHid.map fun h => (h, gH h)) =
       (z.1, recordedHit gH z.2.recorded, z.2.probes) := by
@@ -423,13 +442,15 @@ noncomputable def cachedHit (Y : HidDom → Finset Digest) (c : PlainHid.QueryCa
 def FlagInv (Y : HidDom → Finset Digest) (E : HidDom → Prop) (q : AnnState) : Prop :=
   (∀ h, (q.1 h).isSome → E h) ∧ q.2.1 = cachedHit Y q.1
 
-/-- A query that keeps `FlagInv Y E`: a coin, or a hidden read of a cell in `E` annotated by
-its record. -/
+/-- A query that keeps `FlagInv Y E`: a coin, or a hidden read of a cell in `E`.
+
+The hidden read is annotated by its record. -/
 def Allowed (Y : HidDom → Finset Digest) (E : HidDom → Prop) :
     (unifSpec + HidSpec).Domain → Prop
   | .inl _ => True
   | .inr y => y.2 = Y y.1 ∧ E y.1
 
+/-- Caching `u` at an uncached cell `h` hits exactly when the cache hit already or `u ∈ Y h`. -/
 theorem cachedHit_cacheQuery (Y : HidDom → Finset Digest) (c : PlainHid.QueryCache) (h : HidDom)
     (u : Digest) (hc : c h = none) :
     cachedHit Y (c.cacheQuery h u) = (cachedHit Y c || decide (u ∈ Y h)) := by
@@ -505,6 +526,7 @@ theorem flagInv_run (Y : HidDom → Finset Digest) (E : HidDom → Prop) {α : T
     FlagInv Y E z.2 :=
   hW.holds_of_mem_support_run_simulateQ (FlagInv Y E) (flagInv_annotated Y E) hq hz
 
+/-- `FlagInv` holds for every larger set of cells. -/
 theorem FlagInv.mono {Y : HidDom → Finset Digest} {E E' : HidDom → Prop} {q : AnnState}
     (hq : FlagInv Y E q) (hE : ∀ h, E h → E' h) : FlagInv Y E' q :=
   ⟨fun h hh => hE h (hq.1 h hh), hq.2⟩
@@ -519,7 +541,8 @@ theorem FlagInv.record {Y : HidDom → Finset Digest} {E : HidDom → Prop} {q :
     | none => rfl
     | some w => exact (hh (hq.1 h (by simp [hc]))).elim
   unfold cachedHit
-  refine decide_eq_decide.mpr ⟨fun ⟨h', w, hw, hY⟩ => ⟨h', w, hw, ?_⟩, fun ⟨h', w, hw, hY⟩ => ⟨h', w, hw, ?_⟩⟩
+  refine decide_eq_decide.mpr
+    ⟨fun ⟨h', w, hw, hY⟩ => ⟨h', w, hw, ?_⟩, fun ⟨h', w, hw, hY⟩ => ⟨h', w, hw, ?_⟩⟩
   · by_cases e : h' = h
     · subst e; simp [hY]
     · simpa [Function.update_of_ne e] using hY
@@ -533,6 +556,7 @@ def AllowedQ (Y : HidDom → Finset Digest) (E : HidDom → Prop) : QSpec.Domain
   | .inr (.inl y) => y.2 = Y y.1 ∧ E y.1
   | .inr (.inr _) => True
 
+/-- Fixing the remaining cells turns allowed oracle-form queries into allowed queries of V2. -/
 theorem AllQueriesSatisfy.restFix {α : Type} (gR : RestTable) {Y : HidDom → Finset Digest}
     {E : HidDom → Prop} {Z : OracleComp QSpec α} (hZ : AllQueriesSatisfy Z (AllowedQ Y E)) :
     AllQueriesSatisfy (simulateQ (restFix gR) Z) (Allowed Y E) :=
@@ -547,8 +571,9 @@ noncomputable def annotY (Y : HidDom → Finset Digest) :
     QueryImpl (PlainHid) (OracleComp (unifSpec + HidSpec)) where
   toFun h := liftM ((unifSpec + HidSpec).query (.inr ⟨h, Y h⟩))
 
-/-- Fixing the remaining cells of a program on table reads is reading them from `gR`, then
-annotating the hidden reads. -/
+/-- Fixing the remaining cells of a program on table reads reads them from `gR`.
+
+It then annotates the hidden reads with the records. -/
 theorem restFix_qread {α : Type} (gR : RestTable) (s : RunState) (K : OracleComp TabSpec α) :
     simulateQ (restFix gR) (simulateQ (qread s) K) =
       simulateQ (annotY s.recorded) (simulateQ (restRead gR) K) := by
@@ -559,19 +584,22 @@ theorem restFix_qread {α : Type} (gR : RestTable) (s : RunState) (K : OracleCom
   · simp [qread, restRead, restFix, annotY]
   · simp [qread, restRead, restFix]
 
+/-- Hidden reads of cells in `E`, annotated by the records `Y`, are allowed queries. -/
 theorem AllQueriesSatisfy.annotY {α : Type} (Y : HidDom → Finset Digest) {E : HidDom → Prop}
     {V : OracleComp (PlainHid) α} (hV : AllQueriesSatisfy V E) :
     AllQueriesSatisfy (simulateQ (annotY Y) V) (Allowed Y E) :=
   hV.simulateQ fun h hh =>
     (allQueriesSatisfy_query_iff (spec := unifSpec + HidSpec) (.inr ⟨h, Y h⟩) _).2 ⟨rfl, hh⟩
 
-/-- The hidden cells a signature reads: chain `i` of leaf `a` at step `x i`, and of its top key
-at step `xt i`. -/
+/-- The hidden cells a signature reads, and every remaining cell.
+
+The hidden cells are chain `i` of leaf `a` at step `x i`, and of its top key at step `xt i`. -/
 def SigReads (a : LeafIndex) (x xt : Encoding) : TabDom → Prop
   | .inl h => (∃ i, h.1 = .inl (a, i) ∧ h.2.val = (x i).val) ∨
       (∃ i, h.1 = .inr (topKeyOf a, i) ∧ h.2.val = (xt i).val)
   | .inr _ => True
 
+/-- Building a signature reads only its own hidden cells and remaining cells. -/
 theorem allQueriesSatisfy_buildSig (a : LeafIndex) (ρ : Randomness) (x : Encoding)
     (ρt : Randomness) (xt : Encoding) :
     AllQueriesSatisfy (buildSig tabQuery a ρ x ρt xt) (SigReads a x xt) := by
@@ -597,12 +625,14 @@ theorem AllQueriesSatisfy.qread {α : Type} (s : RunState) {E : HidDom → Prop}
         ⟨rfl, hPE h hd⟩
     · exact (allQueriesSatisfy_query_iff (spec := QSpec) (.inr (.inr r)) _).2 trivial
 
+/-- A coin draw makes only coin queries, so it satisfies any predicate that holds on coins. -/
 theorem allQueriesSatisfy_sampleIn (P : QSpec.Domain → Prop) (hP : ∀ n, P (.inl n)) (α : Type)
     [SampleableType α] : AllQueriesSatisfy (sampleIn α) P := by
   unfold sampleIn liftComp
   exact (allQueriesSatisfy_of_forall (fun _ => trivial) _).simulateQ fun n _ =>
     (allQueriesSatisfy_query_iff (spec := QSpec) (.inl n) P).2 (hP n)
 
+/-- The scan makes only coin queries, so it satisfies any predicate that holds on coins. -/
 theorem allQueriesSatisfy_scanTrials (P : QSpec.Domain → Prop) (hP : ∀ n, P (.inl n))
     (Pp : PublicParameter) (a : LeafIndex) (m : Message) (base : Randomness) :
     ∀ fuel t s, AllQueriesSatisfy ((scanTrials Pp a m base fuel t).run s) P
@@ -620,6 +650,7 @@ theorem allQueriesSatisfy_scanTrials (P : QSpec.Domain → Prop) (hP : ∀ n, P 
       · exact allQueriesSatisfy_pure _ _
       · exact allQueriesSatisfy_scanTrials P hP Pp a m base fuel (t + 1) z.2
 
+/-- With the remaining cells fixed at `gR`, a read of remaining cell `r` returns `gR r`. -/
 theorem restFix_qread_inr (gR : RestTable) (s : RunState) (r : RestCell) :
     simulateQ (restFix gR) (qread s (.inr r)) = pure (gR r) := by
   rw [simulateQ_qread_inr]
@@ -629,6 +660,7 @@ theorem restFix_qread_inr (gR : RestTable) (s : RunState) (r : RestCell) :
 def JInv (gR : RestTable) (s : RunState) (q : AnnState) : Prop :=
   FlagInv s.recorded (fun h => s.hidden h = false) q ∧ RevealMono (joinTable (fun _ => 0) gR) s
 
+/-- A hash step of `G3` from a state with the joint invariant keeps the flag invariant. -/
 theorem hashStep_jinv (gR : RestTable) (x : HashInput) (s : RunState) (q : AnnState)
     (hs : JInv gR s q) :
     ∀ z ∈ support ((simulateQ (annotated fun _ : HidDom => Digest)
@@ -675,6 +707,7 @@ theorem hashStep_jinv (gR : RestTable) (x : HashInput) (s : RunState) (q : AnnSt
     · have hh : s.hidden h = true := (Option.filter_eq_some_iff.mp hp).2
       exact hs.1.record h v (by simp [hh])
 
+/-- With the remaining cells fixed, the top search returns the joined table's top search. -/
 theorem restFix_qread_topSigned (gR : RestTable) (s : RunState) (b : TopIndex) :
     simulateQ (restFix gR) (simulateQ (qread s) (topSigned tabQuery b)) =
       pure (Id.run (topSigned (M := Id) (joinTable (fun _ => 0) gR) b)) := by
@@ -682,6 +715,7 @@ theorem restFix_qread_topSigned (gR : RestTable) (s : RunState) (b : TopIndex) :
   exact simulateQ_topSigned_of_rest _ _ (fun r => by
     rw [QueryImpl.apply_compose]; exact restFix_qread_inr gR s r) b
 
+/-- A signing step of `G3` from a state with the joint invariant keeps the flag invariant. -/
 theorem signStep_flagInv (gR : RestTable) (req : SignRequest) (s : RunState) (q : AnnState)
     (hs : JInv gR s q) :
     ∀ z ∈ support ((simulateQ (annotated fun _ : HidDom => Digest)
@@ -735,7 +769,8 @@ noncomputable abbrev g3Answer (gR : RestTable) : QueryImpl QSpec (StateT AnnStat
 
 /-- Every step of `G3`'s run keeps the joint invariant. -/
 theorem g3Step_jinv (gR : RestTable) :
-    ∀ t s q, JInv gR s q → ∀ z ∈ support ((simulateQ (g3Answer gR) ((implO false true t).run s)).run q),
+    ∀ t s q, JInv gR s q →
+      ∀ z ∈ support ((simulateQ (g3Answer gR) ((implO false true t).run s)).run q),
       JInv gR z.1.2 z.2 := by
   intro t s q hs z hz
   rw [QueryImpl.simulateQ_compose] at hz
@@ -783,6 +818,7 @@ theorem annotated_read (y : (_ : HidDom) × Finset Digest) (q : AnnState) :
     · subst e; rw [hc] at hv; cases hv
     · rw [QueryCache.cacheQuery_of_ne _ _ e]; exact hv
 
+/-- `G3`'s answer to a hidden read is V2's read of the cell, annotated by its record. -/
 theorem g3Answer_read (gR : RestTable) (s : RunState) (h : HidDom) :
     simulateQ (g3Answer gR) (qread s (.inl h)) =
       (annotated fun _ : HidDom => Digest) (.inr ⟨h, s.recorded h⟩) := by
@@ -807,8 +843,8 @@ theorem finalize_reads (gR : RestTable) (s : RunState) :
   | h :: l, q, hq, w, hw => by
     simp only [List.mapM_cons, simulateQ_bind, simulateQ_map] at hw
     rw [g3Answer_read] at hw
-    simp only [simulateQ_pure, StateT.run_bind, StateT.run_map, StateT.run_pure, mem_support_bind_iff, support_map,
-      Set.mem_image, mem_support_pure_iff] at hw
+    simp only [simulateQ_pure, StateT.run_bind, StateT.run_map, StateT.run_pure,
+      mem_support_bind_iff, support_map, Set.mem_image, mem_support_pure_iff] at hw
     obtain ⟨y, ⟨y', hy', rfl⟩, w', hw', rfl⟩ := hw
     obtain ⟨hy1, hy2⟩ := annotated_read _ q y' hy'
     have hf := flagInv_annotated s.recorded (fun _ => True) (.inr ⟨h, s.recorded h⟩) ⟨rfl, trivial⟩
@@ -818,14 +854,17 @@ theorem finalize_reads (gR : RestTable) (s : RunState) :
     simp only [List.mem_cons, forall_eq_or_imp]
     exact ⟨ih4 _ _ hy1, ih3⟩
 
+/-- The initial states satisfy the joint invariant. -/
 theorem JInv.init (gR : RestTable) : JInv gR RunState.init (∅, (false, 0)) :=
-  ⟨⟨fun h hh => by simp [QueryCache.empty_apply] at hh, by simp [cachedHit, QueryCache.empty_apply]⟩,
+  ⟨⟨fun h hh => by simp [QueryCache.empty_apply] at hh,
+      by simp [cachedHit, QueryCache.empty_apply]⟩,
     RevealMono.init _⟩
 
-/-- L5 step 4b-(b): at the end of `G3`, V2's flag is a recorded payload that hits.
+/-- At the end of `G3`, V2's flag is a recorded payload that hits.
 
-This is the frozen-`Y` invariant: a hidden cell is read only once exposed, and `Y_h` grows only
-while `h` is hidden. -/
+This is the frozen-`Y` invariant.
+
+A hidden cell is read only once exposed, and `Y_h` grows only while `h` is hidden. -/
 theorem G3_flag_eq (A : Adversary) (gR : RestTable) :
     ∀ w ∈ support (G3 A gR), w.2.2.1 = (obsOf w.1).2.1 := by
   intro w hw

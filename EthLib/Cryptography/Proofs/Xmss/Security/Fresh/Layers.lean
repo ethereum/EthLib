@@ -8,11 +8,19 @@ import Mathlib.Data.Nat.Bitwise
 /-!
 # Fresh leanXMSS proof: one layer of the verifier (L7) and the classification (L8)
 
-The verifier's two layers, replayed on the visible cache of a `G2` run. A covered replay is the
-cache's run; along it the slot lemma (L6) descends from the root to the leaf, and from each chain
-end to the signed digit, by descents along a chain walk and a Merkle climb. The link lemma reads an
-accepted folded verification as two covered replays: every hash answer of a `G2` run stays in the
-visible cache.
+The verifier's two layers, replayed on the visible cache of a `G2` run.
+
+A covered replay is the cache's run.
+
+Along it, the slot lemma (L6) descends from the root to the leaf.
+
+It also descends from each chain end to the signed digit.
+
+The descents run along a chain walk and a Merkle climb.
+
+The link lemma reads an accepted folded verification as two covered replays.
+
+It holds because every hash answer of a `G2` run stays in the visible cache.
 -/
 
 @[expose] public section
@@ -115,18 +123,22 @@ theorem oRun_of_covered {α : Type} {cache : QueryCache HashSpec} {oa : OracleCo
     rw [evalWithAnswerFn_bind, evalWithAnswerFn_liftM_query, hans]
     exact this
 
+/-- A cache run of a bind runs the first program, then the continuation at its result. -/
 theorem oRun_bind {α β : Type} (cache : QueryCache HashSpec) (oa : OracleComp HashSpec α)
     (f : α → OracleComp HashSpec β) :
     oRun cache (oa >>= f) = (oRun cache oa).bind fun a => oRun cache (f a) := by
   simp [oRun, simulateQ_bind]
 
+/-- A cache run of `pure a` returns `a`. -/
 theorem oRun_pure {α : Type} (cache : QueryCache HashSpec) (a : α) :
     oRun cache (pure a : OracleComp HashSpec α) = some a := rfl
 
+/-- A cache run of a mapped program maps the run's result. -/
 theorem oRun_map {α β : Type} (cache : QueryCache HashSpec) (oa : OracleComp HashSpec α)
     (f : α → β) : oRun cache (f <$> oa) = (oRun cache oa).map f := by
   simp [oRun, simulateQ_map]
 
+/-- A cache run of a tweakable hash reads the cache at its input and truncates the answer. -/
 theorem oRun_tweakableHash (cache : QueryCache HashSpec) (P : PublicParameter) (d : HashDomain)
     (p : HashInput) :
     oRun cache (Concrete.tweakableHash (m := OracleComp HashSpec) P d p) =
@@ -145,6 +157,7 @@ def WalkStep (cache : QueryCache HashSpec) (P : PublicParameter) (c : ChainId)
         truncateHash
     else some 0
 
+/-- A bottom chain walk steps as `WalkStep` says. -/
 theorem walkStep_bottom (cache : QueryCache HashSpec) (P : PublicParameter) (e : LeafIndex)
     (i : ChainIndex) :
     WalkStep cache P (.inl (e, i)) (Concrete.chainWalk (m := OracleComp HashSpec) P e i) := by
@@ -157,6 +170,7 @@ theorem walkStep_bottom (cache : QueryCache HashSpec) (P : PublicParameter) (e :
     rfl
   · rfl
 
+/-- A top chain walk steps as `WalkStep` says. -/
 theorem walkStep_top (cache : QueryCache HashSpec) (P : PublicParameter) (b : TopIndex)
     (i : ChainIndex) :
     WalkStep cache P (.inr (b, i)) (Concrete.topChainWalk (m := OracleComp HashSpec) P b i) := by
@@ -169,9 +183,13 @@ theorem walkStep_top (cache : QueryCache HashSpec) (P : PublicParameter) (b : To
     rfl
   · rfl
 
-/-- Descent along a chain: if every cached step whose output is the next honest value has the
-honest input (or `Hit`), a walk that ends at the honest chain end started from the honest value,
-and its first input is cached. -/
+/-- Descent along a chain, unless `Hit` holds.
+
+Suppose every cached step whose output is the next honest value has the honest input.
+
+Then a walk that ends at the honest chain end started from the honest value.
+
+Its first input is also cached. -/
 theorem walk_descent {cache : QueryCache HashSpec} {P : PublicParameter} {c : ChainId}
     {W : Nat → Nat → Digest → OracleComp HashSpec Digest} (hW : WalkStep cache P c W)
     {C : Nat → Digest} {Hit : Prop}
@@ -205,9 +223,13 @@ theorem walk_descent {cache : QueryCache HashSpec} {P : PublicParameter} {c : Ch
 
 /-! ## Descent along a Merkle path -/
 
-/-- Descent along a climb: if every cached node whose output is the next honest value has the
-honest children (or `Hit`), a climb that ends at the honest root started from the honest leaf, and
-its path is the honest siblings. -/
+/-- Descent along a climb, unless `Hit` holds.
+
+Suppose every cached node whose output is the next honest value has the honest children.
+
+Then a climb that ends at the honest root started from the honest leaf.
+
+Its path is also the honest siblings. -/
 theorem climb_descent {cache : QueryCache HashSpec} {P : PublicParameter}
     {dom : MerkleLevel → Nat → HashDomain}
     {hashNode : MerkleLevel → Nat → Digest → Digest → OracleComp HashSpec Digest}
@@ -287,6 +309,7 @@ theorem climb_descent {cache : QueryCache HashSpec} {P : PublicParameter}
 
 /-! ## The slot lemma on the visible cache -/
 
+/-- An entry of the visible cache is an entry of the full cache. -/
 theorem visibleCache_sub (g : Table) (s : RunState) {x : HashInput} {u : HashOutput}
     (h : visibleCache g s x = some u) : fullCache g s x = some u := by
   change (s.cache x).or _ = some u at h
@@ -299,6 +322,7 @@ theorem visibleCache_sub (g : Table) (s : RunState) {x : HashInput} {u : HashOut
     · exact h
   · rw [hc] at h; exact h
 
+/-- A cache run of a sequence that returns `v` runs each program `i` to `v i`. -/
 theorem oRun_sequenceFin {α : Type} (cache : QueryCache HashSpec) :
     ∀ {n : Nat} (f : Fin n → OracleComp HashSpec α) (v : Fin n → α),
       oRun cache (EthLib.Cryptography.HashSig.sequenceFin f) = some v →
@@ -490,8 +514,9 @@ theorem visible_honest_chain (c : ChainId) (μ : ChainStep)
     rw [keygenCache_honest_chain] at this
     cases this
 
-/-- One chain of a layer: a covered walk from digit `d` that reaches the honest chain end
-started from the honest value at `d`, and `d` is at or above the chain's reveal. -/
+/-- One chain of a layer: a covered walk from digit `d` that reaches the honest chain end.
+
+The walk started from the honest value at `d`, and `d` is at or above the chain's reveal. -/
 theorem chain_honest (c : ChainId) {W : Nat → Nat → Digest → OracleComp HashSpec Digest}
     (hW : WalkStep (visibleCache g z.2.1) (readParameter (M := Id) g) c W) (d : Digit)
     (v w : Digest) (h : oRun (visibleCache g z.2.1) (W d.val (chainLength - 1 - d.val) v) = some w)
@@ -586,8 +611,9 @@ section Layers
 
 variable (A : Adversary)
 
-/-- L7, bottom layer: a covered replay on the visible cache that reaches bottom tree `b`'s root
-forces `Hit` or case E. -/
+/-- L7, bottom layer: a covered replay that reaches bottom tree `b`'s root forces `Hit` or case E.
+
+The replay runs on the visible cache. -/
 theorem bottom_layer_hit_or_honest (g : Table) :
     ∀ z ∈ support (run2 A g), ¬Run.bad z → ∀ e msg σ x root,
       Covered (visibleCache g z.2.1) (bottomRecover (readParameter (M := Id) g) e msg σ) →
@@ -655,8 +681,9 @@ theorem bottom_layer_hit_or_honest (g : Table) :
     exact valid_of_decodeDigest hD''
   exact ⟨hsig, fun i => (hch i).1, fun level => hpath level⟩
 
-/-- L7, top layer: a covered replay on the visible cache that reaches the public root forces `Hit`
-or case E. -/
+/-- L7, top layer: a covered replay that reaches the public root forces `Hit` or case E.
+
+The replay runs on the visible cache. -/
 theorem top_layer_hit_or_honest (g : Table) :
     ∀ z ∈ support (run2 A g), ¬Run.bad z → ∀ b root part x topRoot,
       Covered (visibleCache g z.2.1) (topRecover (readParameter (M := Id) g) b root part) →
@@ -768,8 +795,9 @@ theorem nodeAt_mod (P : PublicParameter) (layer : EthLib.Cryptography.Xmss.Layer
       Concrete.nodeAt P layer ⟨k + 1, j⟩ l r := by
   simp only [Concrete.nodeAt, Nat.mod_mod]
 
-/-- A recovery's climb is its layer's climb of `Concrete.verify`, for a node hash that is the
-layer's node at every level. -/
+/-- A recovery's climb is its layer's climb of `Concrete.verify`.
+
+This holds for a node hash that is the layer's node at every level. -/
 theorem climb_eq (P : PublicParameter) (layer : EthLib.Cryptography.Xmss.Layer)
     (hash : MerkleLevel → Nat → Digest → Digest → m Digest)
     (hh : ∀ level j l r, hash level j l r = Concrete.nodeAt P layer ⟨level.val + 1, j⟩ l r)
@@ -838,9 +866,11 @@ theorem visibleCache_apply (g : Table) (s : RunState) (x : HashInput) :
       (if ((chainSlot (readParameter (M := Id) g) x).any fun hv => s.hidden hv.1) then none
         else keygenCache g x) := rfl
 
-/-- A hash step of `G2` at a table leaves its answer in the visible cache and keeps every entry
-there: hiddenness does not change, and `c_A` grows only at a cold input that is a probe or not a
-keygen input. -/
+/-- A hash step of `G2` at a table leaves its answer in the visible cache, and keeps every entry.
+
+Hiddenness does not change.
+
+`c_A` grows only at a cold input that is a probe or not a keygen input. -/
 theorem hashStep_visible (g : Table) (x : HashInput) (s : RunState) :
     ∀ y ∈ support (simulateQ (tableAnswer g) ((hashStep true true x).run s)),
       visibleCache g y.2 x = some y.1 ∧ VisMono g s y.2 := by
@@ -912,8 +942,10 @@ theorem oRun_query (cache : QueryCache HashSpec) (x : HashInput) :
     oRun cache (liftM (HashSpec.query x) : OracleComp HashSpec HashOutput) = cache x := by
   simp [oRun]
 
+/-- Every state's visible cache extends itself. -/
 theorem VisMono.refl (g : Table) (s : RunState) : VisMono g s s := fun _ _ h => h
 
+/-- Extension of the visible cache is transitive. -/
 theorem VisMono.trans {g : Table} {s t r : RunState} (h : VisMono g s t) (h' : VisMono g t r) :
     VisMono g s r := fun x u hx => h' x u (h x u hx)
 
@@ -935,8 +967,9 @@ theorem simulateQ_implAt_liftComp {α : Type} (g : Table) (oa : OracleComp HashS
     refine congrArg (· >>= _) ?_
     rfl
 
-/-- A hash-only program run by `G2`'s handler: each answer stays in the visible cache, so the
-visible cache at any later state replays the program to the run's output. -/
+/-- A hash-only program run by `G2`'s handler: each answer stays in the visible cache.
+
+So the visible cache at any later state replays the program to the run's output. -/
 theorem hashAt_run_visible (g : Table) {α : Type} (oa : OracleComp HashSpec α) :
     ∀ s, ∀ y ∈ support ((simulateQ (hashAt g) oa).run s),
       VisMono g s y.2 ∧ ∀ t, VisMono g y.2 t → oRun (visibleCache g t) oa = some y.1 := by
@@ -993,8 +1026,9 @@ def VerifierReplays (g : Table) (z : Run) : Prop :=
 
 /-- L8, link: on a run whose folded verification accepted, the visible cache replays it.
 
-Each verifier query was answered from `c_A`, by a fresh draw written to `c_A`, or from `KI` at a
-slot that is exposed then and stays exposed. -/
+Each verifier query was answered from `c_A`, or by a fresh draw written to `c_A`.
+
+Otherwise `KI` answered it, at a slot that is exposed then and stays exposed. -/
 theorem verifierReplays_of_verified (g : Table) :
     ∀ z ∈ support (run2 A g), z.1.2 = true → VerifierReplays g z := by
   intro z hz hv
