@@ -8,7 +8,11 @@ public import EthLib.Networking.Proofs.Gossip.Membership
 
 A run is a list of steps, each a received RPC, a join, a leave, a publish or a heartbeat.
 
-Each join, publish and heartbeat of the run uses a lawful choice.
+The steps of `RouterStep` use a lawful choice for each join, publish and heartbeat.
+
+After an IDONTWANT within the cap, the peer gets no relayed message of its ID for the seen lifetime.
+
+This holds along steps whose heartbeats come within that lifetime.
 -/
 
 @[expose] public section
@@ -203,5 +207,98 @@ theorem steps_receiveRpc_forward_nodup (steps : List (RouterState → RouterStat
   obtain ⟨e, hd⟩ := steps_explicit steps hsteps (fun t q hq => by simp [peersOf, hm] at hq) hs
   exact Router.receiveRpc_forward_nodup p c backoffMs pruneBackoffMs standing msgId validate now
     src rpc s hp (steps_nodup_of_empty steps hsteps hm hf hk hs).1 (e ▸ hx) hd
+
+/-- A step that keeps an IDONTWANT recorded at a time: any RPC, join, leave or publish.
+
+Or a heartbeat, less than the lifetime of its seen cache after that time. -/
+inductive StepWithin (t : Nat) : (RouterState → RouterState) → Prop where
+  /-- A received RPC. -/
+  | receive (p : GossipsubParameters) (c : ClientChoices) (backoffMs pruneBackoffMs : Nat)
+      (standing : PeerId → Standing) (msgId : Message → MessageId)
+      (validate : Message → ValidationResult) (now : Nat) (src : PeerId) (rpc : Rpc) :
+      StepWithin t fun r => (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now
+        src rpc r).1
+  /-- A join of a topic. -/
+  | join (p : GossipsubParameters) (sel : Select) (standing : PeerId → Standing) (now : Nat)
+      (topic : String) :
+      StepWithin t fun r => (EthLib.Networking.Gossip.join p sel standing now topic r).1
+  /-- A leave of a topic. -/
+  | leave (c : ClientChoices) (now : Nat) (topic : String) :
+      StepWithin t fun r => (EthLib.Networking.Gossip.leave c now topic r).1
+  /-- A publish of a message. -/
+  | publish (p : GossipsubParameters) (c : ClientChoices) (sel : Select)
+      (standing : PeerId → Standing) (msgId : Message → MessageId) (now : Nat) (m : Message) :
+      StepWithin t fun r => (EthLib.Networking.Gossip.publish p c sel standing msgId now m r).1
+  /-- A heartbeat, less than its seen lifetime after the time. -/
+  | heartbeat (p : GossipsubParameters) (c : ClientChoices) (sel : Select) (rank : Rank)
+      (standing : PeerId → Standing) (now : Nat) (hnow : now < t + p.seen_ttl * 1000) :
+      StepWithin t fun r => (EthLib.Networking.Gossip.heartbeat p c sel rank standing now r).1
+
+/-- Publishing keeps the IDs that peers do not want. -/
+private theorem publish_dontSend (p : GossipsubParameters) (c : ClientChoices) (sel : Select)
+    (standing : PeerId → Standing) (msgId : Message → MessageId) (now : Nat) (m : Message)
+    (r : RouterState) : (publish p c sel standing msgId now m r).1.dontSend = r.dontSend := by
+  unfold publish publishPeers
+  dsimp only
+  split
+  · rfl
+  · split
+    · rfl
+    · split <;> rfl
+
+/-- A step after a time keeps every ID that a peer does not want since that time. -/
+theorem StepWithin.dontSend_holds {t : Nat} {f : RouterState → RouterState} (hf : StepWithin t f)
+    {r : RouterState} {q : PeerId} {id : MessageId} (h : (dontSendOf r.dontSend q).Holds id t) :
+    (dontSendOf (f r).dontSend q).Holds id t := by
+  cases hf with
+  | receive p c b pb st mi v now src rpc =>
+    exact Router.receiveRpc_dontSend p c b pb st mi v now src rpc r h
+  | join p sel st now topic =>
+    have e : (EthLib.Networking.Gossip.join p sel st now topic r).1.dontSend = r.dontSend := by
+      unfold EthLib.Networking.Gossip.join
+      split <;> rfl
+    exact e ▸ h
+  | leave c now topic =>
+    have e : (EthLib.Networking.Gossip.leave c now topic r).1.dontSend = r.dontSend := by
+      unfold EthLib.Networking.Gossip.leave
+      split <;> rfl
+    exact e ▸ h
+  | publish p c sel st mi now m => exact (publish_dontSend p c sel st mi now m r) ▸ h
+  | heartbeat p c sel rank st now hnow =>
+    exact Heartbeat.heartbeat_dontSend_holds p c sel rank st now r h hnow
+
+/-- After a peer sends an IDONTWANT for an ID, no RPC relays a message of that ID to it.
+
+The IDONTWANT is within the cap, in an RPC that the graylist does not drop.
+
+Any steps may come between, with heartbeats less than their seen lifetime after the first RPC.
+
+The last RPC comes before the first plus the seen lifetime of its own parameters. -/
+theorem steps_idontwant_skip (p : GossipsubParameters) (c : ClientChoices)
+    (backoffMs pruneBackoffMs : Nat) (standing : PeerId → Standing) (msgId : Message → MessageId)
+    (validate : Message → ValidationResult) (now : Nat) (src : PeerId) (rpc : Rpc)
+    (s : RouterState) (hn : ¬ ((standing src).belowGraylist = true ∧ src ∉ s.explicit))
+    {d : IDontWant}
+    (hd : d ∈ rpc.control.idontwant.take
+      (c.maxIDontWantMessages - countOf s.counts.idontwants src))
+    {b : ByteArray} (hb : b ∈ d.messageIds) {id : MessageId}
+    (hid : MessageId.ofBytes? b = some id)
+    (steps : List (RouterState → RouterState)) (hsteps : ∀ f ∈ steps, StepWithin now f)
+    {s' : RouterState} (hs' : s' = steps.foldl (fun r f => f r)
+      (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).1)
+    (p' : GossipsubParameters) (c' : ClientChoices) (backoffMs' pruneBackoffMs' : Nat)
+    (standing' : PeerId → Standing) (msgId' : Message → MessageId)
+    (validate' : Message → ValidationResult) (now' : Nat) (src' : PeerId) (rpc' : Rpc)
+    (ht : now' < now + p'.seen_ttl * 1000) {m : Message} (hm : msgId' m = id) :
+    (src, m) ∉ (receiveRpc p' c' backoffMs' pruneBackoffMs' standing' msgId' validate' now' src'
+      rpc' s').2.forward := by
+  have he := Router.receiveRpc_dontSend_record p c backoffMs pruneBackoffMs standing msgId
+    validate now src rpc s hn hd hb hid
+  have he' : (dontSendOf s'.dontSend src).Holds id now := by
+    rw [hs']
+    exact Router.foldl_inv steps (fun r : RouterState => (dontSendOf r.dontSend src).Holds id now)
+      (fun r f => f r) (fun r f hf hr => (hsteps f hf).dontSend_holds hr) he
+  exact Router.receiveRpc_skip_dontSend p' c' backoffMs' pruneBackoffMs' standing' msgId'
+    validate' now' src' rpc' s' he' ht hm
 
 end EthLib.Networking.Proofs.Gossip.Steps

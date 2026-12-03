@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `receiveRpc` (`Networking/Gossip/Router.lean`) reads the IDONTWANT messages of [gossipsub v1.2, Basic scenario](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.2.md#basic-scenario), which it ignored before.
+  It records the IDs that each peer does not want, and a relayed message skips those peers.
+  The new client choice `maxIDontWantMessages` caps the IDONTWANTs that it reads per peer and heartbeat.
+  An ID counts for the lifetime of the seen cache, and the heartbeat drops older ones.
+  `receiveRpc_dontSend_record`, `receiveRpc_dontSend` and `receiveRpc_skip_dontSend` (`Networking/Proofs/Gossip/Router.lean`) state the record and the skip, and `heartbeat_idontwants` and `heartbeat_dontSend` (`Networking/Proofs/Gossip/Heartbeat.lean`) the heartbeat.
+  `heartbeat_dontSend_holds` keeps an IDONTWANT through a heartbeat within the lifetime, with `times_expire` and `holds_expire` (`Networking/Proofs/Gossip/Cache.lean`).
+  `steps_idontwant_skip` (`Networking/Proofs/Gossip/Steps.lean`) states the skip across any steps of `StepWithin` between, heartbeats within the lifetime included.
+  `receiveRpc_forward_delivered` now states the forwards with the skip.
+  In Python, `ClientChoices` takes `max_idontwant_messages`, and `RouterState` has `idontwants` and `dont_send` (`ethlib.networking.gossip.router`).
+
 - In Lean, `advertiseCustody` (`Consensus/HonestProposer.lean`) gives the metadata and the status of a node after it computes its custody requirement from Fulu.
   A higher requirement is advertised at once, with the next sequence number, and the slot of the change becomes the earliest available slot; a lower one changes nothing.
   `advertiseCustody_of_lt`, `advertiseCustody_of_le`, `advertiseCustody_custodyGroupCount`, `advertiseCustody_earliestAvailableSlot`, `advertiseCustody_increase_then_decrease`, `advertiseCustody_eq_error_iff` and `advertiseCustody_custodyGroupCount_le` (`Consensus/Proofs/HonestProposer.lean`) state these rules, and `lookup_cgc_of_advertiseCustody` that a node record written with the new count holds the higher count.
@@ -1846,6 +1856,11 @@ Not yet released.
   A step that writes the historical roots and can fail breaks 3, against 46 before, once the run and the write-set describe it.
 
 ### Changes that break callers
+
+- The gossipsub router now honours IDONTWANT: when `receiveRpc` (`Networking/Gossip/Router.lean`) relays a message, it skips each peer that sent an IDONTWANT for its ID.
+  The IDONTWANT counts when it came in an earlier RPC that the graylist did not drop, within the cap `maxIDontWantMessages` and the lifetime of the seen cache.
+  `ClientChoices` has the new field `maxIDontWantMessages`, and `RouterState` and `GossipCounts` the new fields `dontSend` and `idontwants`.
+  In Python, `ClientChoices` requires `max_idontwant_messages`; zero keeps the earlier behaviour of ignoring every IDONTWANT.
 
 - In Lean, HMAC and PBKDF2 take the hash as an argument, a `Hmac.HashFunction` with its block size, output size and input bound.
   Its fields also state that an output fits in a block, and that the hash admits a block followed by an output.

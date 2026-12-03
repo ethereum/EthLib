@@ -35,6 +35,7 @@ class ClientChoicesValue(TypedDict):
     max_i_have_messages: int
     max_i_have_length: int
     gossip_retransmission: int
+    max_i_dont_want_messages: int
 
 
 class StandingValue(TypedDict):
@@ -152,11 +153,12 @@ class SeenCacheValue(TypedDict):
 
 
 class GossipCountsValue(TypedDict):
-    """Per peer, the IHAVEs and the IDs asked since the heartbeat, and the answers per ID."""
+    """Per peer, the IHAVEs, asked IDs and IDONTWANTs since the heartbeat, and answers per ID."""
 
     ihaves: list[tuple[bytes, int]]
     requested: list[tuple[bytes, int]]
     answered: list[tuple[tuple[bytes, bytes], int]]
+    idontwants: list[tuple[bytes, int]]
 
 
 class RouterStateValue(TypedDict):
@@ -173,6 +175,7 @@ class RouterStateValue(TypedDict):
     mcache: MessageCacheValue
     seen: SeenCacheValue
     counts: GossipCountsValue
+    dont_send: list[tuple[bytes, SeenCacheValue]]
 
 
 class OutValue(TypedDict):

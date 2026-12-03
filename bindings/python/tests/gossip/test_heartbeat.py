@@ -1,4 +1,4 @@
-"""The gossipsub heartbeat, topic membership and publishing, against gossipsub v1.0 and v1.1."""
+"""The gossipsub heartbeat, topic membership and publishing, against gossipsub v1.0 to v1.2."""
 
 from dataclasses import replace
 
@@ -51,6 +51,7 @@ CHOICES = ClientChoices(
     max_ihave_messages=10,
     max_ihave_length=5000,
     gossip_retransmission=3,
+    max_idontwant_messages=2,
 )
 FLOOD = replace(CHOICES, flood_publish=True)
 PEERS = tuple(f"peer-{i:02}".encode() for i in range(40))
@@ -352,6 +353,17 @@ def test_heartbeat_restarts_the_ihave_counts_and_keeps_answers_of_cached_message
     for _ in range(5):
         after, _ = _beat(after)
     assert after.answered == ()
+
+
+def test_heartbeat_restarts_the_idontwant_counts_and_drops_old_unwanted_ids() -> None:
+    # An ID that a peer does not want stays for the seen lifetime of 768 s from its IDONTWANT.
+    state = RouterState(
+        idontwants=((PEERS[0], 2),),
+        dont_send=((PEERS[0], ((M_ID, 0), (bytes(20), 1))),),
+    )
+    after, _ = _beat(state, now=768_000)
+    assert after.idontwants == ()
+    assert after.dont_send == ((PEERS[0], ((bytes(20), 1),)),)
 
 
 # Topic membership.
