@@ -137,9 +137,7 @@ theorem foldlM_applyWithdrawal_builder (gloas : .glamsterdam ≤ fork) {index : 
     · -- A withdrawal of a validator keeps the builders.
       have other : withdrawal.validatorIndex ≠ convertBuilderIndexToValidatorIndex index :=
         fun h => notFlagged ⟨gloas, h ▸ isBuilderIndex_convertBuilderIndexToValidatorIndex index⟩
-      simp only [decreaseBalance, bind_ok_iff] at lowered
-      obtain ⟨_, _, set⟩ := lowered
-      obtain ⟨_, rfl⟩ := setBalance_ok set
+      obtain ⟨_, rfl⟩ := decreaseBalance_eq_ok_iff.mp lowered
       simp [BeaconState.putBalance, other]
 
 /-- From Gloas, after a parent with its payload, the step lowers each builder's balance.

@@ -1910,15 +1910,16 @@ Not yet released.
   `ApplyWithdrawalRun.result` is the state after the withdrawal.
   From Gloas, an index with the builder flag lowers the balance of its builder, but not below 0.
   Any other index lowers the balance of its validator, also not below 0.
-  `applyWithdrawal_steps` gives the run of a successful withdrawal, and its converse `applyWithdrawal_eq_result` states that a given run is the result of a successful withdrawal.
-  12 proofs outside `Withdrawals.lean`, at 12 call sites, unfolded the withdrawal and split on its test of the builder flag.
+  `applyWithdrawal_steps` gives the run of a successful withdrawal.
+  Its converse `applyWithdrawal_eq_result` takes a given run, and states that the withdrawal succeeds and returns the result of that run.
+  12 proofs outside `Withdrawals.lean`, at 12 call sites, unfolded the withdrawal and read its test of the builder flag.
   They now cite `applyWithdrawal_cases` ([#4594](https://github.com/ethereum/EthLib/issues/4594)).
   Three proofs in `Withdrawals.lean` cite it too.
   In an experiment, a fork adds a step at the end of the case of a builder, as its own function.
   The step writes the exit churn.
   That step then breaks 4 proofs outside `Withdrawals.lean`, against 13 before, and a step that can fail breaks the same 4.
-  A check in the case of a builder breaks none, against 10 before.
-  A third case for a new kind of index still breaks 15, as before, since each proof must cover it.
+  A check in the case of a builder breaks no proof outside `Withdrawals.lean`, against 10 before.
+  A third case for a new kind of index still breaks 15 proofs outside `Withdrawals.lean`, as before, since each proof must cover it.
   No existing statement changes.
 
 ### Changes that break callers

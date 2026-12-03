@@ -487,7 +487,7 @@ structure ApplyWithdrawalRun (state : BeaconState preset fork) (withdrawal : Wit
 
   Nothing constrains it when the withdrawal names a builder. -/
   next : BeaconState preset fork
-  /-- For any other index, the lowering of the balance of its validator succeeds.
+  /-- Before Gloas, or for an index without the builder flag, the lowering of a balance succeeds.
 
   The lowering starts from the state, and gives this next state. -/
   nextOk : ¬(.glamsterdam ≤ fork ∧ isBuilderIndex withdrawal.validatorIndex = true) →
@@ -520,15 +520,15 @@ theorem applyWithdrawal_steps {state after : BeaconState preset fork} {withdrawa
     simp only [bind_ok_iff] at computed
     obtain ⟨builder, found, set⟩ := computed
     obtain ⟨_, rfl⟩ := setBuilder_ok set
-    -- The values constrain the state after a lowering only for an index without the flag.
+    -- The values constrain the state after a lowering only when the withdrawal names no builder.
     --
-    -- So the state itself stands there.
+    -- So any state fills that field, and the proof gives the state before.
     exact ⟨⟨builder, fun _ => found, state, fun other => absurd named other⟩,
       by rw [ApplyWithdrawalRun.result, dite_eq_left named]⟩
   · rename_i other
-    -- The values constrain the record of a builder only for an index with the flag.
+    -- The values constrain the record of a builder only from Gloas, for an index with the flag.
     --
-    -- So a record of default values stands there.
+    -- So any record fills that field, and the proof gives one of default values.
     exact ⟨⟨⟨default, default, default, default, default, default⟩,
       fun named => absurd named other, after, fun _ => computed⟩,
       by rw [ApplyWithdrawalRun.result, dite_eq_right other]⟩

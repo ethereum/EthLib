@@ -365,9 +365,7 @@ private theorem applyWithdrawal_kept (gloas : .glamsterdam ≤ fork) {withdrawal
     · subst same
       simp [BeaconState.putBuilder, read]
     · simp [BeaconState.putBuilder, Ne.symm same]
-  · simp only [decreaseBalance, bind_ok_iff] at lowered
-    obtain ⟨_, _, set⟩ := lowered
-    obtain ⟨_, rfl⟩ := setBalance_ok set
+  · obtain ⟨_, rfl⟩ := decreaseBalance_eq_ok_iff.mp lowered
     exact BuildersKept.of_eq rfl
 
 /-- From Gloas, the expected withdrawals keep all of each builder but its balance. -/
