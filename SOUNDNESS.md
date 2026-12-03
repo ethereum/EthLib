@@ -4053,6 +4053,59 @@ The sources leave these points open, and EthLib takes one reading of each.
 - The heartbeat drops the expired entries of the seen cache and keeps ended backoffs, which are read by time.
 - PRUNEs that this node sends offer no peers.
 
+### The score of a gossipsub peer
+
+`ScoreParams.score` (`Networking/Gossip/Score.lean`) is the score of a peer by [gossipsub v1.1, "The Score Function"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#the-score-function), from the counters of the peer and the score parameters.
+The counters and their decay follow ["Topic Parameter Calculation and Decay"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#topic-parameter-calculation-and-decay) and its pseudo-code.
+`ScoreThresholds.standing` turns a score into the four flags that the router reads, by ["Score Thresholds"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#score-thresholds).
+So every theorem on the router, which holds for every standing, holds for the standing of a score.
+The theorems in `Networking/Proofs/Gossip/Score.lean` state these properties.
+
+- `P₆` is zero exactly when the peers on the IP address of the peer are at most the threshold (`p6_eq_zero_iff`), and it does not decrease with more such peers (`p6_mono`).
+- `P₃` is positive exactly for a peer in the mesh past the activation, with fewer deliveries than the threshold (`p3_pos_iff`).
+  A time in mesh equal to the activation does not count, as the pseudo-code compares with `>`.
+- More mesh deliveries never raise `P₃` (`p3_antitone`), and `P₁` does not decrease with time (`p1_mono`).
+- A decay keeps a counter between zero and its value, for a factor between zero and one (`decayCounter_le`).
+- Repeated decays reach zero, for a factor below one and a positive zero threshold (`decayCounter_iterate_eq_zero`).
+- The score moves with each counter in the direction of the sign of its weight, for nonnegative topic weights.
+  More first deliveries or mesh deliveries never lower it (`score_mono_firstMessageDeliveries`, `score_mono_meshMessageDeliveries`).
+  A larger mesh failure penalty, more invalid messages, more peers on the IP address or a larger behaviour penalty never raise it (`score_antitone_meshFailurePenalty`, `score_antitone_invalidMessageDeliveries`, `score_antitone_ipColocated`, `score_antitone_behaviourPenalty`).
+  A larger application-specific score never lowers it (`score_mono_appSpecific`).
+  `score_le_of_topics` and `score_le_update` give the step from the value of one topic to the score.
+- A prune adds `P₃` at its time to the mesh failure penalty (`prune_meshFailurePenalty`), so it never lowers it (`le_prune_meshFailurePenalty`).
+- A delivery keeps each capped counter within its cap (`firstDelivery_le_cap`, `meshDelivery_le_cap`).
+- `ScoreParams.Valid` and `TopicScoreParams.Valid` take the constraints that the tables say "must" hold, and that the decay factors lie strictly between zero and one.
+  They also ask each topic to be configured once, as the source keys topics by their ID, and a positive quantum for `P₁`, which the pseudo-code divides by.
+  With them, a peer alone on its IP address has no `P₆` (`p6_alone`).
+  The weights that the tables say "should" have a sign, and the topic weights, which have no constraint, are hypotheses of the theorems that need them.
+- With valid thresholds, a score below the graylist threshold is below the publish threshold, then the gossip threshold, then zero (`standing_chain`).
+
+The sources leave these points open, and EthLib takes one reading of each.
+
+- The score is a rational number, where the source speaks of floats, so no rounding enters it.
+- `P₁` counts whole quanta of time in the mesh, as the pseudo-code divides two durations, and the router records the time of the GRAFT in place of a lazily updated time in mesh.
+  `P₁` and `P₃` are zero outside the mesh.
+- The prose of `P₃` asks the peer to "have been in the mesh" for the activation, which reads as at least that time, and the pseudo-code compares with `>`; EthLib follows the pseudo-code.
+- `P₂` rewards the first delivery of a valid message, so the caller counts only messages that pass validation.
+- The prose of `P₃b` augments the penalty "by the rate deficit" when a peer "is pruned with a negative score".
+  The pseudo-code adds the square of the deficit at every prune with an active deficit; EthLib follows the pseudo-code.
+- `P₆` reads one IP address per peer, and counts the peers on it, the peer included; "exceeds the threshold" makes the threshold itself free of penalty.
+  The table of parameters describes the threshold as a "Number of IPs a peer may have", while the text of `P₆` counts the peers on one IP address; EthLib follows the text.
+- `P₇` is the square of its counter, as the source says, with no threshold.
+  Its counter decays by its own factor, and EthLib drops it to zero below the same threshold as the topic counters.
+- `TopicCap` is a cap above the sum of the topics, and no cap below it.
+  The source gives the cap no sign, so EthLib takes it as given: a negative cap lowers a peer with no activity in any topic.
+- The counters of a topic that the parameters do not configure are kept, and add nothing to the score.
+- "Score Thresholds" accepts PX when the score "exceeds" `AcceptPXThreshold`, while the table ignores PX of peers "below" it; EthLib accepts PX at a score equal to the threshold (`ScoreThresholds.acceptsPX`).
+- `ScoreThresholds.Valid` takes the constraints of the table: the gossip threshold below zero, the publish threshold at most the gossip one, the graylist threshold below the publish one, and the PX and opportunistic grafting thresholds at least zero.
+  The text asks the opportunistic grafting threshold to be positive, a recommendation; the table, at least zero, is the constraint.
+
+This is a first part of peer scoring, and it leaves several rules for later.
+
+- The router takes the standing as an input, and does not yet update the counters on its events: GRAFT, PRUNE, first and near-first deliveries, invalid messages and the behaviour penalties.
+- The near-first delivery window, the retention of a score after a disconnection (`RetainScore`), the decay interval and opportunistic grafting are not modelled.
+- The function of each counter event is given (`TopicCounters.graft`, `TopicScoreParams.prune`, `TopicScoreParams.firstDelivery`, `TopicScoreParams.meshDelivery`, `TopicCounters.invalidDelivery`, `PeerCounters.penalize`), so a later part can wire them into the router.
+
 ### The streams of an mplex connection
 
 `step`, `receive` and `send` (`Networking/Libp2p/MplexSession.lean`) check each mplex frame against the streams of one side.

@@ -32,6 +32,7 @@ public import EthLib.Networking.Gossip.Parameters
 public import EthLib.Networking.Gossip.Payload
 public import EthLib.Networking.Gossip.Router
 public import EthLib.Networking.Gossip.Rpc
+public import EthLib.Networking.Gossip.Score
 public import EthLib.Networking.Gossip.Subnet
 public import EthLib.Networking.Gossip.Topic
 public import EthLib.Networking.Gossip.Validation

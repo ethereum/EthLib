@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `ScoreParams.score` (`Networking/Gossip/Score.lean`) states the score of a gossipsub peer by [gossipsub v1.1, The Score Function](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#the-score-function), from its counters: `P₁` to `P₇` and the cap of the topics.
+  `ScoreParams.decay` decays the counters, and `ScoreThresholds.standing` gives the standing that the router reads.
+  `ScoreParams.Valid` and `ScoreThresholds.Valid` take the constraints of the source.
+  The theorems in `Networking/Proofs/Gossip/Score.lean` show when `P₃` and `P₆` are zero and that the thresholds nest.
+  They show that decays reach zero, for a factor below one and a positive zero threshold.
+  They show that the score moves with each counter by the sign of its weight, for nonnegative topic weights.
+  The router still takes the standing as an input.
+
 - In Lean, `Stream.apply` (`Networking/Libp2p/YamuxSession.lean`) now states the order in which the flags of one yamux frame act.
   SYN and ACK act before the data, and FIN and RST after it; the source fixes no order, so this is a choice of EthLib.
   `step_data_fin` and `step_ack_fin` (`Networking/Proofs/Libp2p/YamuxSession.lean`) cover a Data frame of the peer with exactly FIN, or exactly ACK and FIN.
