@@ -128,7 +128,7 @@ theorem RecInv.cacheQuery {g : Table} {s : RunState} (h : RecInv g s) (x : HashI
       v ∈ s.recorded h) :
     RecInv g { s with cache := s.cache.cacheQuery x u } := by
   obtain ⟨c, d⟩ := h
-  refine ⟨fun x' u' hx' h v hv hh => ?_, d⟩
+  refine ⟨fun x' u' hx' h v hv hh => ?_, d.signedAt_snap, d.sel_snap, d.topRevealed_eq⟩
   by_cases same : x' = x
   · subst same
     exact hx h v hv hh
@@ -161,7 +161,7 @@ theorem recordStep_inv (g : Table) :
     · -- Cold and not a probe: keygen's answer, or a fresh write at an unhidden slot.
       simp [hc, hp] at hy
       obtain ⟨o, -, hy⟩ := hy
-      have hs' : RecInv g { s with bad := s.bad || false } := hs.mono rfl rfl rfl rfl rfl
+      have hs' : RecInv g { s with bad := s.bad } := hs.mono rfl rfl rfl rfl rfl
         fun _ => subset_rfl
       cases o with
       | some u =>
@@ -185,7 +185,7 @@ theorem recordStep_inv (g : Table) :
       have hs' : RecInv g { s with
           probes := s.probes + 1
           recorded := Function.update s.recorded h (insert v (s.recorded h))
-          bad := s.bad || false } :=
+          bad := s.bad } :=
         hs.mono rfl rfl rfl rfl rfl fun h' => by
           by_cases e : h' = h
           · subst e

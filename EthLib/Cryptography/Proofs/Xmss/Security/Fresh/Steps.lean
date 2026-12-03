@@ -439,13 +439,18 @@ theorem keygenAnswer_hidReads_exposed (gR : RestTable) (s : RunState) (x : HashI
 - A leaf with a revealed codeword, or a selected cell, has been requested: L1's repeated-leaf abort
   runs the signer only at a leaf's first request, which also takes its snapshot.
 - A revealed top codeword is the table's own: the top search is deterministic. -/
-def RevealMono (g : Table) (s : RunState) : Prop :=
-  (∀ e, (s.signedAt e).isSome → (s.snap e).isSome) ∧
-  (∀ e, (s.sel e).isSome → (s.snap e).isSome) ∧
-  ∀ b xt, s.topRevealed b = some xt → ∃ ρ, Id.run (topSigned (M := Id) g b) = some (ρ, xt)
+structure RevealMono (g : Table) (s : RunState) : Prop where
+  /-- A leaf with a revealed codeword has its snapshot. -/
+  signedAt_snap : ∀ e, (s.signedAt e).isSome → (s.snap e).isSome
+  /-- A leaf with a selected cell has its snapshot. -/
+  sel_snap : ∀ e, (s.sel e).isSome → (s.snap e).isSome
+  /-- A revealed top codeword is the one the table's top search signs. -/
+  topRevealed_eq :
+    ∀ b xt, s.topRevealed b = some xt → ∃ ρ, Id.run (topSigned (M := Id) g b) = some (ρ, xt)
 
-theorem RevealMono.init (g : Table) : RevealMono g RunState.init := by
-  simp [RevealMono, RunState.init]
+theorem RevealMono.init (g : Table) : RevealMono g RunState.init :=
+  ⟨fun _ h => by simp [RunState.init] at h, fun _ h => by simp [RunState.init] at h,
+    fun _ _ h => by simp [RunState.init] at h⟩
 
 /-- A step from a reveal-monotone state only shrinks the hidden set. -/
 theorem RevealMono.hidden_of_step {g : Table} {s s' : RunState} (hs : RevealMono g s)
@@ -457,12 +462,12 @@ theorem RevealMono.hidden_of_step {g : Table} {s s' : RunState} (hs : RevealMono
   · have hsnap := hsig e he
     cases hse : s.signedAt e with
     | none => rfl
-    | some x => simpa [hsnap] using hs.1 e (by simp [hse])
+    | some x => simpa [hsnap] using hs.signedAt_snap e (by simp [hse])
   · obtain ⟨ρ, xt, htab, hnew⟩ := htop b hb
     cases hst : s.topRevealed b with
     | none => rfl
     | some xt' =>
-      obtain ⟨ρ', htab'⟩ := hs.2.2 b xt' hst
+      obtain ⟨ρ', htab'⟩ := hs.topRevealed_eq b xt' hst
       rw [htab] at htab'
       obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj htab')
       exact (hb (hnew.trans hst.symm)).elim

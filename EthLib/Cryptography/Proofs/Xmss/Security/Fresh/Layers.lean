@@ -713,7 +713,7 @@ theorem top_layer_hit_or_honest (g : Table) :
       (valid_of_decodeDigest hdec) (fun x'' hx'' => ?_)
       (fun h i => by simp [RunState.reveal, h]) (fun x'' h i => by simp [RunState.reveal, h])
       fun i => (hch i).2
-    obtain ⟨ρ, hρ⟩ := (provInv_run2 A g z hz).1.2.2 b x'' hx''
+    obtain ⟨ρ, hρ⟩ := (provInv_run2 A g z hz).revealMono.topRevealed_eq b x'' hx''
     exact topSigned_valid hρ
   exact ⟨htop, fun i => (hch i).1, fun level => hpath level⟩
 
@@ -752,11 +752,11 @@ theorem hit_or_sel_of_verifierReplays (g : Table) :
   set V := visibleCache g z.2.1
   set e := f.leafIndex
   set b := topKeyOf e
-  obtain ⟨hm, -, -, h4, h5⟩ := provInv_run2 A g z hz
+  have hinv := provInv_run2 A g z hz
   -- Top layer: the top part is honest, and its digest input is the selected top trial.
   obtain ⟨htop, htch, htpath⟩ :=
     (top_layer_hit_or_honest A g z hz hbad b root f.signature.top xt _ hct hrt rfl).resolve_left hhit
-  obtain ⟨ρt, hρt⟩ := hm.2.2 b xt htop
+  obtain ⟨ρt, hρt⟩ := hinv.revealMono.topRevealed_eq b xt htop
   have hto := oRun_of_covered hct
   rw [hrt] at hto
   unfold topRecover at hto
@@ -841,7 +841,8 @@ theorem hit_or_sel_of_verifierReplays (g : Table) :
   · -- Another cell has the selected digest: it is in `e`'s snapshot, so `Sel_e` holds.
     have htgt : targetAt g z.2.1 (encodingInput P e w) = (z.2.1.sel e).map Prod.snd :=
       targetAt_encodingInput g z.2.1 e w
-    rcases h4 (encodingInput P e w) ud hcache (truncateHash ud) (by rw [htgt, hsel, hDu]; rfl) rfl with
+    rcases hinv.provenance (encodingInput P e w) ud hcache (truncateHash ud)
+        (by rw [htgt, hsel, hDu]; rfl) rfl with
       h | ⟨a, cell, hc, hprov⟩
     · exact (hhit h).elim
     have hce := encodingCell_spec hc
@@ -853,7 +854,7 @@ theorem hit_or_sel_of_verifierReplays (g : Table) :
       · rw [hs] at hsnap; cases hsnap
       rw [hs, Option.bind_some] at hsnap
       obtain ⟨yv, hyv⟩ := Option.isSome_iff_exists.mp hsnap
-      obtain ⟨hc', hp'⟩ := h5 e sl hs _ yv hyv
+      obtain ⟨hc', hp'⟩ := hinv.snap e sl hs _ yv hyv
       rw [hcache] at hc'
       obtain rfl := Option.some.inj hc'
       refine Or.inr ⟨e, hp' _ hsel hcell ?_⟩

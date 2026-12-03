@@ -633,12 +633,15 @@ def SnapInv (g : Table) (q : RunState × Ghost) : Prop :=
     ∀ sel ∈ q.1.sel e, w ≠ sel.1 → truncateHash y = sel.2 → q.2.selPartner e = true
 
 /-- The invariant of a `G2` run at table `g`, on every reachable state. -/
-def ProvInv (g : Table) (q : RunState × Ghost) : Prop :=
-  RevealMono g q.1 ∧ RevealConsistent g q.1 ∧
-  (∀ x u, q.1.cache x = some u → keygenCache g x = none ∨ q.1.bad = true) ∧
-  (∀ x u, q.1.cache x = some u → ∀ v, targetAt g q.1 x = some v → truncateHash u = v →
-    q.2.hit = true ∨ Provenance g q.1 x) ∧
-  SnapInv g q
+structure ProvInv (g : Table) (q : RunState × Ghost) : Prop where
+  revealMono : RevealMono g q.1
+  revealConsistent : RevealConsistent g q.1
+  /-- An entry of `c_A` is not a keygen input, unless `bad`. -/
+  noKeygen : ∀ x u, q.1.cache x = some u → keygenCache g x = none ∨ q.1.bad = true
+  /-- An entry of `c_A` that matches its target set `Hit`, or has provenance. -/
+  provenance : ∀ x u, q.1.cache x = some u → ∀ v, targetAt g q.1 x = some v →
+    truncateHash u = v → q.2.hit = true ∨ Provenance g q.1 x
+  snap : SnapInv g q
 
 theorem ProvInv.init (g : Table) : ProvInv g (RunState.init, Ghost.init) := by
   refine ⟨RevealMono.init g, fun e x h => ?_, fun x u h => ?_, fun x u h => ?_, fun e sl h => ?_⟩ <;>
@@ -702,7 +705,8 @@ theorem provInv_sign (g : Table) (req : SignRequest) (q : RunState × Ghost) (hq
     (hy : y ∈ support (simulateQ (tableAnswer g) ((signStep req).run q.1))) :
     ProvInv g (y.2, ghostUpdate g (.inr req) q.1 y.1 y.2 q.2) := by
   obtain ⟨s, gh⟩ := q
-  have hm' := revealMono_step g (tableAnswer g) (tableAnswer_rest g) true true (.inr req) s hq.1 y hy
+  have hm' := revealMono_step g (tableAnswer g) (tableAnswer_rest g) true true (.inr req) s
+    hq.revealMono y hy
   obtain ⟨hm, hrc, h3, h4, h5⟩ := hq
   obtain ⟨ghit, gfirst, grep⟩ := ghostUpdate_sign g req s y.2 y.1 gh
   dsimp only at *
@@ -723,11 +727,11 @@ theorem provInv_sign (g : Table) (req : SignRequest) (q : RunState × Ghost) (hq
     have hsela : s.sel req.leafIndex = none := by
       cases h : s.sel req.leafIndex
       · rfl
-      · have := hm.2.1 req.leafIndex (by simp [h]); rw [hnone] at this; cases this
+      · have := hm.sel_snap req.leafIndex (by simp [h]); rw [hnone] at this; cases this
     have hsiga : s.signedAt req.leafIndex = none := by
       cases h : s.signedAt req.leafIndex
       · rfl
-      · have := hm.1 req.leafIndex (by simp [h]); rw [hnone] at this; cases this
+      · have := hm.signedAt_snap req.leafIndex (by simp [h]); rw [hnone] at this; cases this
     -- `c_A` only grows.
     have hmono : ∀ x u, s.cache x = some u → c2 x = some u := by
       intro x u hx
@@ -881,7 +885,7 @@ variable (A : Adversary)
 /-- Every reachable `G2` state is reveal-consistent. -/
 theorem reveal_consistent (g : Table) :
     ∀ z ∈ support (run2 A g), RevealConsistent g z.2.1 :=
-  fun z hz => (provInv_run2 A g z hz).2.1
+  fun z hz => (provInv_run2 A g z hz).revealConsistent
 
 /-- The honest position of a slot: a chain step, a leaf, a node, or the selected top trial. -/
 def slotPos (g : Table) : HashDomain → Option Pos
@@ -910,8 +914,8 @@ theorem cache_provenance (g : Table) :
         Run.hit z ∨ ∃ a cell, encodingCell (readParameter (M := Id) g) a x = some cell ∧
           (((z.2.1.snap a).bind (· cell)).isSome ∨ (z.2.1.sel a).map Prod.fst = some cell) := by
   intro z hz hbad x u hx
-  obtain ⟨-, -, h3, h4, -⟩ := provInv_run2 A g z hz
-  exact ⟨(h3 x u hx).resolve_right hbad, h4 x u hx⟩
+  have hinv := provInv_run2 A g z hz
+  exact ⟨(hinv.noKeygen x u hx).resolve_right hbad, hinv.provenance x u hx⟩
 
 /-- L6: in a slot other than `bd(a)`, a cached input that matches the target is honest, or `Hit`. -/
 theorem slot_honest_or_hit (g : Table) :
