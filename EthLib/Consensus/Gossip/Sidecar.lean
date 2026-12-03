@@ -261,6 +261,32 @@ def Seen.recordGloasDataColumnSidecar (seen : Seen) (gloas : .glamsterdam ≤ fo
     dataColumnSidecarRoots :=
       (sidecar.beaconBlockRoot gloas, sidecar.index) :: seen.dataColumnSidecarRoots }
 
+/-- From Fulu: the keys after a valid column sidecar, by the key of its fork.
+
+From Gloas the key is the block root and the column; before, the slot, the proposer and the column.
+-/
+def Seen.recordColumnSidecar (seen : Seen) (sidecar : DataColumnSidecar preset fork) : Seen :=
+  if gloas : .glamsterdam ≤ fork then seen.recordGloasDataColumnSidecar gloas sidecar
+  else seen.recordDataColumnSidecar (Nat.lt_of_not_le gloas) sidecar
+
+/-- From Fulu: whether the seen keys hold the key of a column sidecar, as gossip reads them. -/
+def Seen.containsDataColumnSidecar (seen : Seen) (sidecar : DataColumnSidecar preset fork) : Bool :=
+  -- From Gloas, the key is the root of the block of the sidecar and its column.
+  if gloas : .glamsterdam ≤ fork then
+    seen.dataColumnSidecarRoots.contains (sidecar.beaconBlockRoot gloas, sidecar.index)
+  -- Before Gloas, the key is the slot and the proposer of its header, and its column.
+  else seen.dataColumnSidecarTuples.contains (dataColumnSidecarKey (Nat.lt_of_not_le gloas) sidecar)
+
+/-- From Fulu: whether two column sidecars have the same key among the seen keys. -/
+def sameDataColumnSidecarKey (first second : DataColumnSidecar preset fork) : Bool :=
+  -- From Gloas, the same block root and the same column.
+  if gloas : .glamsterdam ≤ fork then
+    (second.beaconBlockRoot gloas, second.index) == (first.beaconBlockRoot gloas, first.index)
+  -- Before Gloas, the same slot, the same proposer and the same column.
+  else
+    dataColumnSidecarKey (Nat.lt_of_not_le gloas) second ==
+      dataColumnSidecarKey (Nat.lt_of_not_le gloas) first
+
 /-- At Fulu: the partial headers that passed their checks, each with the root of its block.
 
 The header type depends on the preset and the fork, so these keys stay apart from the others. -/

@@ -88,15 +88,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1347 | 11 |
-| altair | 1364 | 11 |
-| bellatrix | 1365 | 11 |
-| shapella | 1376 | 11 |
-| dencun | 1385 | 11 |
-| pectra | 1407 | 11 |
-| fusaka | 1413 | 11 |
-| glamsterdam | 1539 | 13 |
-| hegota | 1527 | 13 |
+| phase0 | 1351 | 11 |
+| altair | 1368 | 11 |
+| bellatrix | 1369 | 11 |
+| shapella | 1380 | 11 |
+| dencun | 1389 | 11 |
+| pectra | 1411 | 11 |
+| fusaka | 1417 | 11 |
+| glamsterdam | 1543 | 13 |
+| hegota | 1531 | 13 |
 <!-- end generated -->
 
 ### Budgets of the hash-based signature theorems
@@ -2337,6 +2337,31 @@ Those commitments are the carried ones before Gloas, and those of the bid from G
 No theorem states yet that a built sidecar passes its shape check, which also needs at least one blob.
 Before Gloas that check needs at most the blob limit at the epoch of the header.
 From Gloas it needs as many rows as the commitments of the bid, which the builder does not check.
+
+A node can build column sidecars itself: by rebuilding the data from at least half of the columns, or from the blobs that its execution layer returns for a block.
+It must then treat them as if gossip had sent them.
+`importBuiltDataColumnSidecars` (`Consensus/Gossip/CrossSeed.lean`) gives the sidecars that the node publishes, each with its subnet, and the seen keys after the import.
+It records keys with `Seen.recordColumnSidecar`, the same function that gossip uses for a valid sidecar.
+`containsDataColumnSidecar_importBuilt` (`Consensus/Proofs/Gossip/CrossSeed.lean`) shows that the column keys after it are the earlier ones and the keys of the built sidecars.
+`validateDataColumnSidecar_importBuilt` and `validateGloasDataColumnSidecar_importBuilt` then show that gossip ignores any sidecar with the key of a built one.
+Before Gloas the key is the slot, the proposer and the column, so an equivocating sidecar is ignored too; from Gloas it is the block root and the column.
+`mem_importBuilt_published` shows that each published sidecar is a built one whose key was not seen, on a subnet that the node subscribes to, which is the subnet of its column.
+`mem_importBuilt_published_of_new` shows the converse for a built sidecar whose key was not seen and that no sidecar built before it shares.
+`importBuilt_published_pairwise` shows that the node never publishes two sidecars with one key, and `importBuilt_exists_ok` that the import succeeds when the configuration has column subnets.
+For sidecars built from the blobs of the execution layer, the source makes both duties MUST: publish if and only if subscribed, and update the cache against equivocation.
+For a rebuilt sidecar, the source makes it a MUST to expose it as if the node had received it, and to send it to the mesh of a subscribed subnet.
+EthLib reads "as if received" in three ways.
+It records the key of every built sidecar, published or not.
+It applies the rule that ignores a sidecar whose key is seen, so a built sidecar with a seen key is neither recorded again nor published, even on a subscribed subnet.
+It applies no other check of gossip to a built sidecar.
+These rules are not modelled:
+
+- the SHOULD to announce a rebuilt sidecar on an unsubscribed subnet through the gossip of message IDs, and the MAY to delete it afterwards;
+- when to rebuild: the SHOULD at half of the columns, and the MAY of a random delay;
+- the SHOULD to ask the execution layer for the blobs as soon as a valid block or sidecar arrives, the condition that it returns all of them, and the SHOULD to skip their verification;
+- how the sidecars are built from the blobs or from the rebuilt data, which other definitions cover.
+
+The subnets that the node subscribes to are an input; the source says only that they come from its custody and its sampling.
 
 `findSdh_valid_bytes` (`Proofs/Kzg/Binding.lean`) is the evaluation binding of single proofs.
 Let the check accept one commitment at one point with two different values.

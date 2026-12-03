@@ -157,8 +157,7 @@ def record (config : Config) (checks : SignatureChecks) (store : Store preset fo
     -- From Gloas the key is the block root and the column.
     --
     -- Before Gloas it is the slot, the proposer and the column.
-    if gloas : .glamsterdam ≤ fork then return seen.recordGloasDataColumnSidecar gloas sidecar
-    else return seen.recordDataColumnSidecar (Nat.lt_of_not_le gloas) sidecar
+    return seen.recordColumnSidecar sidecar
   | .proposerPreferences _ signed => return seen.recordProposerPreferences signed
   | .executionPayloadEnvelope _ signed => return seen.recordExecutionPayloadEnvelope signed
   | .payloadAttestationMessage _ message => return seen.recordPayloadAttestationMessage message
