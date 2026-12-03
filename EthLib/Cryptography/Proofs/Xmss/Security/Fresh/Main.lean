@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Keygen
+public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.Partner
 
 /-!
 # Fresh leanXMSS proof: the assembled bound

@@ -17,14 +17,15 @@ The lemmas of the blueprint's main line, stated against the games of this direct
 those proved in their own modules: L5 (`G2_eq_G3`) in `Fresh/Deferral.lean`, reveal consistency,
 L6a and L6 in `Fresh/Classify.lean`, L7, L8 and its link lemma `verifierReplays_of_verified` in
 `Fresh/Layers.lean`, L10 (`prEvent_bad_le`, with L5's table split `evalDist_table_eq_join`)
-and L11 (`prEvent_hit_le`) in `Fresh/Pricing.lean`, and L3 (`G0_true_eq_G1`) in
-`Fresh/Keygen.lean`.
+and L11 (`prEvent_hit_le`) in `Fresh/Pricing.lean`, L3 (`G0_true_eq_G1`) in
+`Fresh/Keygen.lean`, L14 and L16's pathwise count in `Fresh/SliceSteps.lean`, and L12, L13, L15
+and L16 in `Fresh/Partner.lean`.
 
 Proved here: L0 (`forgeAdvantage_eq_G0`, and `advPrime_isQueryBoundP` from the verifier's bound
 `verify_isQueryBoundP`); L1 (`G0_false_eq_G0_true`); L4a
 (`G1_eq_G1o`); L4 (`implAt_agreeUntilBad`, `implAt_preservesInv_bad`, `G1o_le_G2`); the codeword
 count `codeword_card`, the rate facts `codewordRate_ne_zero` and `codewordRate_lt_one`, and
-`Slice.card_S_le_V`. The other lemmas stated here are open.
+`Slice.card_S_le_V`.
 -/
 
 @[expose] public section
@@ -965,27 +966,7 @@ theorem G1o_le_G2 :
           hag.prEvent_simulateQ_run_bad_eq h1 h2 oa RunState.init]
     _ = _ := by rw [← hwin, ← hbad]; rfl
 
-/-! ## L12 to L15: selection partners -/
-
-/-- L12: `Sel_a` costs the partnered weight and the stopped fresh rate. -/
-theorem prEvent_sel_le (a : LeafIndex) :
-    Pr{let z ← G2 A}[Run.sel z.2 a] ≤
-      expect (G2 A) (fun z => (Outcome.slice z a).Phi) / digestCount +
-        expect (G2 A) (fun z => ((Outcome.slice z a).S.card : ℝ≥0∞)) /
-          (codewordRate * digestCount) := by
-  sorry
-
-/-- L13: the compensated potential bounds the expected partnered weight. -/
-theorem expect_Phi_le (a : LeafIndex) :
-    digestCount * expect (G2 A) (fun z => (Outcome.slice z a).Phi) ≤
-      expect (G2 A) (fun z => ((Outcome.slice z a).V : ℝ≥0∞) * (Outcome.slice z a).H) /
-        codewordRate := by
-  sorry
-
-/-- L14: the selection mass of a slice. -/
-theorem Slice.H_le (sl : Slice) :
-    sl.H ≤ sl.n + sl.V * (1 - codewordRate) / codewordRate := by
-  sorry
+/-! ## Codewords -/
 
 /-- A digest is its two-bit digits and its top bits. -/
 private theorem card_digest_eq_card_encodingView :
@@ -1053,46 +1034,5 @@ theorem Slice.card_S_le_V (sl : Slice) : sl.S.card ≤ sl.V := by
       ≤ ∑ _u ∈ sl.codewordCells, 1 :=
         Finset.sum_le_sum fun u _ => by cases sl.digest u <;> simp
     _ = sl.codewordCells.card := by simp
-
-/-- L15: `theta' < 1` below the trivial range. -/
-theorem theta_lt_one (q' : Nat) (hq : q' < 2 ^ 127) : theta q' < 1 := by
-  sorry
-
-/-- L15: Wald's identity for the codeword cells of a slice. -/
-theorem expect_V_le (a : LeafIndex) :
-    expect (G2 A) (fun z => ((Outcome.slice z a).V : ℝ≥0∞)) ≤
-      codewordRate * expect (G2 A) (fun z => ((Outcome.slice z a).n : ℝ≥0∞)) := by
-  sorry
-
-/-- L15: the second moment bounds the compensated reserve by `theta'` per cell. -/
-theorem expect_VH_le (q' : Nat) (hcap : ∀ pk, IsQueryBoundP (advPrime A pk) IsAdvHash q')
-    (a : LeafIndex) :
-    expect (G2 A) (fun z => ((Outcome.slice z a).V : ℝ≥0∞) * (Outcome.slice z a).H) /
-        codewordRate ≤
-      theta q' * digestCount * expect (G2 A) (fun z => ((Outcome.slice z a).n : ℝ≥0∞)) := by
-  sorry
-
-/-! ## L16: accounting -/
-
-/-- L16, pathwise: each hash query of `A'` pays at most 2 units.
-
-The proof uses the invariant-carrying weighted cap
-`IsQueryBoundP.cost_le_mul_of_mem_support_run_simulateQ_of_inv` with the invariant `RevealMono`:
-from an unreachable state with a selection but no snapshot a query can cost 3. -/
-theorem probes_add_targetQueries_add_cells_le (q' : Nat)
-    (hcap : ∀ pk, IsQueryBoundP (advPrime A pk) IsAdvHash q') :
-    ∀ z ∈ support (G2 A),
-      z.2.2.1.probes + z.2.2.2.targetQueries + 2 * ∑ a, (Outcome.slice z a).n ≤ 2 * q' := by
-  sorry
-
-/-- L16, in expectation: probes, cold target queries and `(1 + theta')` per cell cost `2q'/N`. -/
-theorem accounting_le (q' : Nat) (hq : q' < 2 ^ 127)
-    (hcap : ∀ pk, IsQueryBoundP (advPrime A pk) IsAdvHash q') :
-    expect (G2 A) (fun z => (z.2.2.1.probes : ℝ≥0∞)) / digestCount +
-        expect (G2 A) (fun z => (z.2.2.2.targetQueries : ℝ≥0∞)) / digestCount +
-        ∑ a, (1 + theta q') * expect (G2 A) (fun z => ((Outcome.slice z a).n : ℝ≥0∞)) /
-          digestCount ≤
-      ((2 * q' : Nat) : ℝ≥0∞) / digestCount := by
-  sorry
 
 end XmssSecurity.Fresh
