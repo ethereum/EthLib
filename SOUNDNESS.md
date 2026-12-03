@@ -88,15 +88,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1364 | 11 |
-| altair | 1381 | 11 |
-| bellatrix | 1382 | 11 |
-| shapella | 1393 | 11 |
-| dencun | 1402 | 11 |
-| pectra | 1424 | 11 |
-| fusaka | 1431 | 11 |
-| glamsterdam | 1557 | 13 |
-| hegota | 1545 | 13 |
+| phase0 | 1371 | 14 |
+| altair | 1388 | 14 |
+| bellatrix | 1389 | 14 |
+| shapella | 1400 | 14 |
+| dencun | 1409 | 14 |
+| pectra | 1431 | 14 |
+| fusaka | 1438 | 14 |
+| glamsterdam | 1564 | 16 |
+| hegota | 1552 | 16 |
 <!-- end generated -->
 
 ### Budgets of the hash-based signature theorems
@@ -5878,6 +5878,29 @@ No theorem says what `ofJson` does on a document that another client wrote.
 The Python suite checks each condition and each malformed field against cases worked out from the EIP.
 With release archives enabled, it runs the 38 interchange tests of `eth-clients/slashing-protection-interchange-tests` against their flags for the minimal strategy.
 Its signer imports each file through the export, which refuses a file of another chain, and records each message it signs with its signing root.
+
+### Slashers
+
+`Consensus/Slasher.lean` states what a slasher must find among the recorded votes of one validator.
+No source specifies a slasher, so the module states the rule from the slashing check of the beacon chain.
+The theorems are in `Consensus/Proofs/Slasher.lean`.
+
+A slasher keeps two spans at each epoch: the least target of the recorded votes with a later source, and the greatest target of those with an earlier source.
+`surroundsRecorded_iff` shows that the least span at the source of a new vote is below its target exactly when the new vote surrounds a recorded vote.
+`surroundedByRecorded_iff` shows that the greatest span there is above its target exactly when a recorded vote surrounds the new vote.
+`minSpan_cons` and `maxSpan_cons` state how recording a vote changes the spans: it lowers the least span at every epoch before its source, and raises the greatest span at every epoch after it.
+A slasher finds double votes by target epoch and a root of the data, which `doubleVoteRecorded_iff` reads.
+
+`exists_isSlashableAttestationData_of_slashableWithRecorded` shows that a slasher reports a new vote only when `isSlashableAttestationData` accepts it with a recorded vote, in one order.
+`slashableWithRecorded_or_root_eq_of_isSlashableAttestationData` shows the converse, unless the two votes are different data with one root.
+These theorems hold for every function that gives the root of the data, so the root may be the hash tree root, and a miss then needs two different data with one root.
+
+The module models a slasher that records only the votes whose source is in a window of recent epochs, from a first epoch on.
+`surroundsRecorded_recent` shows that the window loses no recorded vote that a new vote in the window surrounds.
+`surroundedByRecorded_recent_iff` and `doubleVoteRecorded_recent_iff` show that it finds only the recorded votes in the window that surround a new vote or are double votes with it.
+So a vote whose source is before the window is missed in both cases.
+No theorem covers the storage of a slasher, or the rule that drops a new vote whose source is before the window.
+Spans kept as unsigned distances from their epoch cannot hold a target before that epoch, which only a vote whose source is after its target has; the rule here still reports such a vote.
 
 ### Optimistic sync
 
