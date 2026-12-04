@@ -223,6 +223,23 @@ def test_empty_or_duplicate_transactions_refused() -> None:
     ) == [("sent", 0), ("accept", 0), ("refused", 0), ("refused", 0)]
 
 
+def test_blob_transactions_refused() -> None:
+    # EIP-4844, Networking: nodes must not automatically broadcast blob transactions.
+    #
+    # So a Transactions message that holds one is refused.
+    # A typed transaction crosses as the bytes of its type and its payload.
+    # The session reads only the type byte.
+    blob = b"\x03\xc0"
+    dynamic_fee = b"\x02\xc0"
+    assert _run(
+        STATUS_OUT,
+        STATUS_IN,
+        (SENT, TRANSACTIONS, rlp.encode([blob])),
+        (SENT, TRANSACTIONS, rlp.encode([list(TX0), blob])),
+        (SENT, TRANSACTIONS, rlp.encode([dynamic_fee])),
+    ) == [("sent", 0), ("accept", 0), ("refused", 0), ("refused", 0), ("sent", 0)]
+
+
 def test_pooled_transactions_never_refused() -> None:
     pooled = rlp.encode([_p(5), [list(TX3)]])
     # Sending the answer to a request never refuses, even for a transaction the peer sent.

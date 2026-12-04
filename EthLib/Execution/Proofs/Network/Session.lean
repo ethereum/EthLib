@@ -186,7 +186,7 @@ private theorem sendEth_transactions (session next : EthSession) (txs : List Enc
   · -- The send goes through only when the hashes are fresh.
     split at h
     · rename_i fresh
-      obtain ⟨hne, hscan, hall⟩ := fresh
+      obtain ⟨hne, hscan, hall, -⟩ := fresh
       refine ⟨hne, ?_, fun x hx => ?_⟩
       · simpa [Message.transactionHashes] using hscan
       -- A hash outside the search tree is in neither list.
@@ -195,6 +195,19 @@ private theorem sendEth_transactions (session next : EthSession) (txs : List Enc
           decide_eq_false_iff_not, List.mem_append, not_or] at hx'
         exact hx'
     · cases h
+
+/-- This node never sends a Transactions message that holds a transaction it may not send whole. -/
+theorem sendEth_blob (session : EthSession) {txs : List Encoded} {tx : Encoded}
+    (hmem : tx ∈ txs) (hblob : mayBroadcastWire tx = false) :
+    sendEth session (.transactions txs) = none := by
+  cases hb : session.statusSent && session.remoteStatus.isSome <;>
+    simp only [sendEth, hb]
+  -- The send needs every transaction to be one that may go whole, and `tx` is not.
+  · split
+    · rename_i fresh
+      obtain ⟨-, -, -, hall⟩ := fresh
+      simpa [hblob] using List.all_eq_true.mp hall tx hmem
+    · rfl
 
 /-- Before the peer's Status, this node may send nothing but Status. -/
 theorem sendEth_beforeStatus (session : EthSession) (m : Message)
@@ -318,6 +331,25 @@ theorem run_no_resend (s : Schedule) (number timestamp : Nat) (session next : Et
   rw [t2] at c2
   simp only [List.mem_append, not_or] at c1 c2
   exact ⟨c1.1, c1.2, c2.1, c2.2⟩
+
+/-- Each transaction of each Transactions message of a run is one that may go whole. -/
+theorem run_no_blob (s : Schedule) (number timestamp : Nat) (session next : EthSession)
+    (events before after : List EthEvent) (txs : List Encoded)
+    (h : session.run s number timestamp events = some next)
+    (hev : events = before ++ .sent (.transactions txs) :: after) :
+    ∀ tx ∈ txs, mayBroadcastWire tx = true := by
+  subst hev
+  rw [run_append] at h
+  obtain ⟨s1, -, h2⟩ := Option.bind_eq_some_iff.mp h
+  rw [run_cons] at h2
+  obtain ⟨s2, h3, -⟩ := Option.bind_eq_some_iff.mp h2
+  have h3 : sendEth s1 (.transactions txs) = some s2 := h3
+  intro tx hmem
+  -- A transaction that may not go whole would make the send fail.
+  cases hw : mayBroadcastWire tx
+  · rw [sendEth_blob s1 hmem hw] at h3
+    cases h3
+  · rfl
 
 /-- The eth requirement of snap holds exactly when some shared capability is named eth. -/
 theorem snapAllowed_iff (offsets : List (Capability × Nat)) :

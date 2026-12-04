@@ -108,6 +108,21 @@ theorem transactions_no_blob (txs : List Transaction) :
     ∀ tx ∈ txs.filter mayBroadcastWhole, ∀ blob, tx ≠ .blob blob := by
   intro tx member blob same
   subst same
-  simp [mayBroadcastWhole, Transaction.type, BLOB_TX_TYPE] at member
+  simp [mayBroadcastWhole, mayBroadcastType, Transaction.type, BLOB_TX_TYPE] at member
+
+/-- The wire form of a transaction may go whole exactly when the transaction may. -/
+theorem mayBroadcastWire_of_encodeTransaction {t : Transaction} {bytes raw : ByteArray}
+    (h : encodeTransaction t = .ok bytes) :
+    mayBroadcastWire ⟨.bytes bytes, raw⟩ = mayBroadcastWhole t := by
+  obtain ⟨h0, -, -⟩ := encodeTransaction_head h
+  have hget : bytes.data[0]? = some bytes[0] := Array.getElem?_eq_getElem (by simpa using h0)
+  have hiff := type_eq_three_iff_of_encodeTransaction h
+  rw [hget, Option.some.injEq] at hiff
+  simp only [mayBroadcastWire, mayBroadcastWhole, mayBroadcastType, hget, Option.map_some,
+    Option.getD_some]
+  -- Both sides compare a type with 3, and the two types are 3 together.
+  rw [Bool.eq_iff_iff]
+  simp only [bne_iff_ne, ne_eq, BLOB_TX_TYPE]
+  exact not_congr hiff.symm
 
 end EthLib.Execution.Network

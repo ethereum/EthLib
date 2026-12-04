@@ -152,6 +152,26 @@ def wireHash (tx : Encoded) : Hash32 :=
       else canonical
     | [] => canonical
 
+/-- Whether a node may send a transaction of this type whole, in a Transactions message.
+
+[EIP-4844][eip-4844] says that nodes must not automatically broadcast a blob transaction.
+
+They only announce it, and a peer requests it with GetPooledTransactions.
+
+[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#networking -/
+def mayBroadcastType (type : UInt8) : Bool :=
+  type != BLOB_TX_TYPE
+
+/-- Whether a node may send a transaction whole in a Transactions message, from its wire form. -/
+def mayBroadcastWire (tx : Encoded) : Bool :=
+  match tx.item with
+  -- EIP-2976: a typed transaction is the byte array `TransactionType || TransactionPayload`.
+  --
+  -- Only the type byte is read, so a malformed payload after the type 3 is also held back.
+  | .bytes b => (b.data[0]?.map mayBroadcastType).getD true
+  -- EIP-2976: a legacy transaction is an RLP list, with no type byte.
+  | .list _ => true
+
 /-- Why the transactions of a PooledTransactions do not answer a GetPooledTransactions. -/
 inductive PoolError where
   /-- The hashes of the transactions are not a sublist of the requested hashes.
