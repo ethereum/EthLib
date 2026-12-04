@@ -2019,6 +2019,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- The signature aggregation interface is removed, with its proofs.
+  The leanVM formalization, which used it, now lives in [leanEthereum/leanVM](https://github.com/leanEthereum/leanVM).
+  In Lean, `EthLib/Cryptography/Aggregation/Interface.lean`, `EthLib/Cryptography/Proofs/Aggregation/Correctness.lean` and `EthLib/Cryptography/Proofs/Aggregation/Unforgeability.lean` are removed, with the roots `Cryptography/Aggregation.lean` and `Proofs/Aggregation.lean` that gathered them.
+  No binding or export used them.
+
 - The VRF tree is removed, with its specification, its proofs and its bindings.
   The post-quantum work now lives in [leanEthereum/leanVM](https://github.com/leanEthereum/leanVM).
   In Lean, `EthLib/Cryptography/Vrf/`, `EthLib/Cryptography/Proofs/Vrf/` and `EthLib/Cryptography/Exports/Vrf.lean` are removed, with their roots.
