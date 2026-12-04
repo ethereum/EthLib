@@ -27,7 +27,7 @@ Gloas adds the topics of builder bids, payloads, payload attestations and propos
 
 Heze adds the topic of inclusion lists of [EIP-7805].
 
-[EIP-7805]: https://eips.ethereum.org/EIPS/eip-7805#p2p-changes
+[EIP-7805]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md#p2p-changes
 -/
 
 @[expose] public section

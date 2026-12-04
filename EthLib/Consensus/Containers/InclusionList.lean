@@ -9,11 +9,11 @@ From Heze: the inclusion lists of [EIP-7805], which force transactions into the 
 
 In each slot a small committee of validators sends lists of transactions from the mempool.
 
-Attesters then vote only for a payload that satisfies these lists.
+Fork choice then extends no payload that fails these lists, so its slot can stay empty.
 
 EIP-7805 is a Draft on 2026-11-03, so these containers can still change.
 
-[EIP-7805]: https://eips.ethereum.org/EIPS/eip-7805
+[EIP-7805]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md
 -/
 
 @[expose] public section
@@ -34,11 +34,11 @@ abbrev InclusionListCommittee (preset : Preset) :=
 
 /-- From Heze: the transactions that one committee member asks the next payload to include.
 
-[EIP-7805](https://eips.ethereum.org/EIPS/eip-7805#new-containers) adds it.
+[EIP-7805][eip7805-new-containers] adds it.
 
-The EIP names its third field `inclusion_list_committee_root`, and bounds its lists.
+Its third field is the dependent root, of the block whose state fixes the committees of the slot.
 
-Heze replaces that field by the root of the block that fixes the committees of the slot. -/
+[eip7805-new-containers]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md#new-containers -/
 structure InclusionList where
   /-- The slot of the committee. -/
   slot : Slot

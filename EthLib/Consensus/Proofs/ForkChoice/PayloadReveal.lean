@@ -11,7 +11,9 @@ A payload that is not extended leaves the next head on the empty node.
 
 The source is [EIP-7732](https://eips.ethereum.org/EIPS/eip-7732), fork choice.
 
-For the inclusion lists, it is [EIP-7805](https://eips.ethereum.org/EIPS/eip-7805), fork choice.
+For the inclusion lists, it is [EIP-7805][eip7805], in its fork choice changes.
+
+[eip7805]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md#fork-choice-changes
 -/
 
 @[expose] public section

@@ -2003,6 +2003,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- `engine.get_inclusion_list` leaves out a candidate of type `0x03`, a blob transaction, or `0x06`, a frame transaction of EIP-8141.
+  EIP-7805 at `edba685` skips both in step 2 of its check, and says the method should omit them; `bogota.md` asks the same for blob transactions.
+  A skipped candidate takes no bytes, so a later one can still join the list.
+  In Lean, `skippedByInclusionList` (`Engine/GetInclusionList.lean`) states the rule, and `not_skipped_of_getInclusionList` (`Engine/Proofs/GetInclusionList.lean`) states that no answer holds such a transaction.
+  `selectInclusionList_of_valid` gains the hypothesis that no candidate is skipped.
+
 - A JSON-RPC object without an identifier whose `params` is neither an array nor an object gets the error `-32600`.
   The response has the identifier `null`, alone or in a batch.
   Section 4.2 of JSON-RPC 2.0 asks for structured parameters, so such an object is no notification.

@@ -165,7 +165,7 @@ A validator may hold several seats, so a seat count bounds the lists, and a list
 [EIP-4844]: https://eips.ethereum.org/EIPS/eip-4844#networking
 [EIP-7594]: https://eips.ethereum.org/EIPS/eip-7594#networking
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#p2p-changes
-[EIP-7805]: https://eips.ethereum.org/EIPS/eip-7805#p2p-changes
+[EIP-7805]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md#p2p-changes
 -/
 
 @[expose] public section

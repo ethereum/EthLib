@@ -133,11 +133,15 @@ structure Config extends Networking.Gossip.SubnetParameters where
   PAYLOAD_DUE_BPS : UInt64
   /-- From Gloas: the part of a slot, in basis points, at which a payload attestation is due. -/
   PAYLOAD_ATTESTATION_DUE_BPS : UInt64
-  /-- From Heze: the part of a slot, in basis points, after which no new inclusion list is stored.
+  /-- From Heze: the part of a slot, in basis points, after which a new inclusion list is untimely.
 
-  [EIP-7805](https://eips.ethereum.org/EIPS/eip-7805#validators) puts this deadline at 9 s.
+  [EIP-7805][eip7805-validators] puts this deadline at 9 s.
 
-  That is 7500 of a 12-second slot, the value of both configurations below. -/
+  A later list is still stored, marked untimely, and the check of fork choice leaves it out.
+
+  That is 7500 of a 12-second slot, the value of both configurations below.
+
+  [eip7805-validators]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md#validators -/
   INCLUSION_LIST_DUE_BPS : UInt64
   /-- From Altair: the inactivity score that a validator gains in each epoch that it misses. -/
   INACTIVITY_SCORE_BIAS : UInt64
@@ -227,7 +231,9 @@ structure Config extends Networking.Gossip.SubnetParameters where
   MIN_SLOTS_FOR_INCLUSION_LISTS_REQUESTS : Slot
   /-- From Heze: the most bytes of the transactions of one inclusion list.
 
-  [EIP-7805](https://eips.ethereum.org/EIPS/eip-7805#configs) defines it. -/
+  [EIP-7805][eip7805-configs] defines it.
+
+  [eip7805-configs]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md#configs -/
   MAX_TRANSACTIONS_BYTES_PER_INCLUSION_LIST : UInt64
   /-- From Fulu: the limits of blobs from given epochs, as EIP-7892 allows. -/
   BLOB_SCHEDULE : List BlobScheduleEntry

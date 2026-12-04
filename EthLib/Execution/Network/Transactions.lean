@@ -89,6 +89,13 @@ end Announcement
 /-- The transaction type of a blob transaction, from EIP-4844. -/
 def BLOB_TX_TYPE : UInt8 := 0x03
 
+/-- The transaction type of a frame transaction.
+
+[EIP-8141][eip8141] names it `FRAME_TX_TYPE`, with the value `0x06`.
+
+[eip8141]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8141.md#constants -/
+def FRAME_TX_TYPE : UInt8 := 0x06
+
 /--
 The hash of a transaction as it crosses the wire, from its item and the bytes it was read from.
 
