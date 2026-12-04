@@ -45,8 +45,8 @@ from ethlib.errors import (
 )
 from raising import raises
 
-# Keccak-f and the VRF have no case.
-# The bindings check the sizes of their inputs before Lean runs.
+# Keccak-f has no case.
+# The bindings check the sizes of its inputs before Lean runs.
 # So a wrong size raises ValueError, without a code, and never reaches Lean.
 
 # An export turns the typed error of an operation into a code and a message.

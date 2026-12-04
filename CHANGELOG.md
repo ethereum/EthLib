@@ -2019,6 +2019,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- The VRF tree is removed, with its specification, its proofs and its bindings.
+  The post-quantum work now lives in [leanEthereum/leanVM](https://github.com/leanEthereum/leanVM).
+  In Lean, `EthLib/Cryptography/Vrf/`, `EthLib/Cryptography/Proofs/Vrf/` and `EthLib/Cryptography/Exports/Vrf.lean` are removed, with their roots.
+  In Python, the module `ethlib.cryptography.vrf`, the error `VrfError` and the native functions `vrf_verify`, `vrf_secret`, `vrf_evaluate` and `vrf_mix` are removed.
+  The vectors under `tests/cryptography/vrf` are removed, with their entries in `tests/sources.toml` and `tests/generators.toml`.
+  `Proofs/LogKeys.lean`, which only the VRF proofs used, is removed too.
+
 - leanSPHINCS is removed, with its specification, its proofs and its bindings.
   The leanVM formalization, which used these modules, now lives in [leanEthereum/leanVM](https://github.com/leanEthereum/leanVM).
   In Lean, `EthLib/Cryptography/Sphincs/`, `EthLib/Cryptography/Proofs/Sphincs/` and `EthLib/Cryptography/Exports/Sphincs.lean` are removed.

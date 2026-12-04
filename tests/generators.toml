@@ -542,15 +542,6 @@ checked = "ERC-2335 gives the vectors without a tool, and EIPs PRs 2335, 2621 an
 cases = ["unicode/**"]
 generator = "Unicode Character Database"
 
-[[directories."tests/cryptography/vrf"]]
-cases = ["verify/verify_valid_*/**", "secret/**", "evaluate/**", "mix/**"]
-generator = "not established"
-checked = "the README and format.md files say only 'an independent implementation', and #1652 recomputed the outputs with an unnamed Keccak-256"
-
-[[directories."tests/cryptography/vrf"]]
-cases = ["verify/verify_wrong_*/**", "verify/verify_other_index_*/**", "verify/verify_index_out_of_range/**", "verify/verify_short_*/**"]
-generator = "ethlib"
-
 # The execution layer.
 
 [[directories."tests/engine"]]

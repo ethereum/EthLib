@@ -24,7 +24,6 @@ public import EthLib.Cryptography.Proofs.LoggedUntilBad
 public import EthLib.Cryptography.Proofs.BadOnBudget
 public import EthLib.Cryptography.Proofs.Derandomization
 public import EthLib.Cryptography.Proofs.BadOnGrowth
-public import EthLib.Cryptography.Proofs.LogKeys
 public import EthLib.Cryptography.Proofs.LazyPermutation
 public import EthLib.Cryptography.Proofs.IndependentAnswers
 public import EthLib.Cryptography.Proofs.IndependentOutside
@@ -79,7 +78,6 @@ public import EthLib.Cryptography.Proofs.Sponge.Duplex.HashCollision
 public import EthLib.Cryptography.Proofs.TaggedLazyPermutation
 public import EthLib.Cryptography.Proofs.ProgrammedPermutation
 public import EthLib.Cryptography.Proofs.DerivationTable
-public import EthLib.Cryptography.Proofs.Vrf
 public import EthLib.Cryptography.Proofs.Secp256k1
 public import EthLib.Cryptography.Proofs.AltBn128
 public import EthLib.Cryptography.Proofs.Secp256r1

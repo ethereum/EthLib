@@ -72,13 +72,6 @@ Each operation's `format.md` says which set its cases come from.
 The `secp256r1/` cases come from the Wycheproof set `ecdsa_secp256r1_sha256_p1363_test.json`, at the same commit.
 Their outputs are Wycheproof's, and they keep its licence in `secp256r1/LICENSE`.
 
-## VRF tree
-
-The `vrf/` cases are pinned too.
-Every pytest run rewrites them, and `SHA256SUMS` pins the tree.
-The two valid openings, the secrets and outputs of one seed, and the mixed value come from an independent implementation of the specification.
-The rejections come from the code under test.
-
 ## SHA-256
 
 The `sha256/` cases are pinned too.
