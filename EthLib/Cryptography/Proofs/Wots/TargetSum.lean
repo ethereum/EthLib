@@ -10,7 +10,7 @@ import Mathlib.Tactic.NormNum
 
 A target-sum code holds the digit vectors whose digits sum to a fixed target.
 
-leanXMSS and leanSPHINCS both encode a digest into such a code, with other lengths and targets.
+A hash-based signature encodes a digest into such a code, with its own length and target.
 
 The facts here hold for every length, digit range and target.
 

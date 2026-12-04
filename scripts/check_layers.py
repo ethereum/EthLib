@@ -32,8 +32,6 @@ TOOLCHAIN = {"Init", "Std", "Lean"}
 TOOLCHAIN_HOME = ("EthLib", "Base", "Proofs", "Toolchain")
 # The first tier of Cryptography: hashes and Merkle trees, which import no other part of it.
 FIRST_TIER = ("Hash", "Merkle")
-# The two hash-based signatures, whose modules never reach each other through their imports.
-SCHEMES = ("Xmss", "Sphincs")
 KIND_NAMES = {"specification": "a specification", "property": "a property", "export": "a C export"}
 # The models and the refinement modules of ARCHITECTURE.md "Three kinds of content".
 KINDS = "coverage/kinds.toml"
@@ -192,35 +190,6 @@ def first_tier(module: str) -> bool:
     """Whether a module sits in the first tier of Cryptography."""
     parts = module_parts(module)
     return parts[:2] == ["EthLib", "Cryptography"] and len(parts) > 2 and parts[2] in FIRST_TIER
-
-
-def scheme(module: str) -> str | None:
-    """The hash-based signature whose tree holds a module, if exactly one does."""
-    found = [name for name in SCHEMES if name in module_parts(module)]
-    return found[0] if len(found) == 1 else None
-
-
-def scheme_problems(graph: dict[str, list[str]]) -> list[tuple[str, str, str]]:
-    """Each module of one scheme that reaches the other: the module, its import, the target."""
-    problems = []
-    for name in sorted(graph):
-        own = scheme(name)
-        if own is None:
-            continue
-        # Search breadth first, and remember the import of `name` that each module comes from.
-        first = {imported: imported for imported in graph[name] if imported in graph}
-        queue = deque(first)
-        while queue:
-            current = queue.popleft()
-            other = scheme(current)
-            if other is not None and other != own:
-                problems.append((name, first[current], current))
-                break
-            for imported in graph[current]:
-                if imported in graph and imported not in first:
-                    first[imported] = first[current]
-                    queue.append(imported)
-    return problems
 
 
 def directory_cycles(
@@ -715,13 +684,6 @@ def check(root: Path) -> list[str]:
         problems.append(
             f"{modules[name].relative_to(root)}:{found.line}: meta-imports {found.module}, "
             f"but {rule}"
-        )
-
-    for name, imported, target in scheme_problems(graph):
-        via = "" if imported == target else f", which reaches {target}"
-        problems.append(
-            f"{modules[name].relative_to(root)}: imports {imported}{via}, "
-            f"but {scheme(name)} and {scheme(target)} never import each other"
         )
 
     for name, imported, target in reach_problems(graph):

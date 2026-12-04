@@ -22,7 +22,7 @@ namespace EthLib.Cryptography.Wots
 
 -- The statements hold for every step function, run in the identity monad.
 --
--- leanXMSS and leanSPHINCS both walk their chains with it.
+-- The hash-based signatures walk their chains with it.
 variable {α : Type} {n : Nat} (step : Fin n → α → Id α)
 
 /-! ## The honest chain -/

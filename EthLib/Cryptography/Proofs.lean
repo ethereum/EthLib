@@ -12,7 +12,6 @@ public import EthLib.Cryptography.Proofs.Ecdsa.Encoding
 public import EthLib.Cryptography.Proofs.Unicode
 public import EthLib.Cryptography.Proofs.Aggregation
 public import EthLib.Cryptography.Proofs.EvalDistEq
-public import EthLib.Cryptography.Proofs.SupportBind
 public import EthLib.Cryptography.Proofs.ChargeBound
 public import EthLib.Cryptography.Proofs.UniformReads
 public import EthLib.Cryptography.Proofs.RandomOracleTable
@@ -37,7 +36,6 @@ public import EthLib.Cryptography.Proofs.HashSig.CachedReads
 public import EthLib.Cryptography.Proofs.AllPathsSatisfy
 public import EthLib.Cryptography.Proofs.SupportSim
 public import EthLib.Cryptography.Proofs.Wots
-public import EthLib.Cryptography.Proofs.Wots.AcceptedScan
 public import EthLib.Cryptography.Proofs.Wots.Binding
 public import EthLib.Cryptography.Proofs.Wots.TargetSum
 public import EthLib.Cryptography.Proofs.QueryAvoidance
@@ -103,10 +101,7 @@ public import EthLib.Cryptography.Proofs.DerivationTable
 public import EthLib.Cryptography.Proofs.SufCma
 public import EthLib.Cryptography.Proofs.SufCma.Permutation
 public import EthLib.Cryptography.Proofs.SufCma.Simulate
-public import EthLib.Cryptography.Proofs.SufCmaMultiKey
 public import EthLib.Cryptography.Proofs.SufCma.Indifferentiability
-public import EthLib.Cryptography.Proofs.Xmss
-public import EthLib.Cryptography.Proofs.Xmss.Unforgeability.MultiKey
 public import EthLib.Cryptography.Proofs.Sphincs
 public import EthLib.Cryptography.Proofs.Vrf
 public import EthLib.Cryptography.Proofs.Secp256k1

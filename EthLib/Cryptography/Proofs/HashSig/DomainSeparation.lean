@@ -6,7 +6,7 @@ public import EthLib.Cryptography.Proofs.HashSig.Oracle
 /-!
 # Proofs: domain separation of Keccak-256 inputs under one random oracle
 
-The oracle takes byte strings and answers 32 bytes, as leanXMSS and leanSPHINCS use Keccak-256.
+The oracle takes byte strings and answers 32 bytes, as the hash-based signatures use Keccak-256.
 
 The random-permutation proofs show Keccak-256 on byte strings indifferentiable from this oracle.
 

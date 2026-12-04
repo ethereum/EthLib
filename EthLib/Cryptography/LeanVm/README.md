@@ -1,6 +1,6 @@
 # leanVM
 
-A post-quantum Ethereum signs with hash-based signatures, and each one is a few kilobytes: a leanXMSS signature is 2404 bytes.
+A post-quantum Ethereum signs with hash-based signatures, and each one is a few kilobytes.
 A block cannot carry one such signature per validator.
 leanVM answers this with a proof: a prover runs a program that verifies the signatures, and publishes a short proof that the run was correct.
 A verifier checks the proof instead of the signatures.
@@ -63,7 +63,7 @@ This permutation `pi` of `{0,1}^1600` is drawn uniformly and sampled lazily, and
 Keccak-256 becomes the sponge over `pi`, and the transcript calls `pi` directly.
 The adversary is classical, and its code is fixed before `pi` is drawn.
 Its query budget bounds the number of queries on every execution path, not on average.
-Probabilities are `OracleComp` computations of VCVio, as in EthLib's leanXMSS security proof.
+Probabilities are `OracleComp` computations of VCVio.
 
 The interactive protocol is proved round-by-round sound, in the sense of [Canetti et al. (STOC 2019)](https://doi.org/10.1145/3313276.3316380).
 Each verifier message has its own error, the probability that a cheating prover gets lucky at that message.

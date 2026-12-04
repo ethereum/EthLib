@@ -36,22 +36,10 @@ FIELD_ELEMENTS_PER_BLOB: Final[int]
 FIELD_ELEMENTS_PER_CELL: Final[int]
 BYTES_PER_CELL: Final[int]
 CELLS_PER_EXT_BLOB: Final[int]
-XMSS_MESSAGE_LEN: Final[int]
-XMSS_SEED_LEN: Final[int]
-XMSS_PUB_KEY_SIZE: Final[int]
-XMSS_SIG_SIZE: Final[int]
 SPHINCS_MESSAGE_LEN: Final[int]
 SPHINCS_SEED_LEN: Final[int]
 SPHINCS_PUB_KEY_SIZE: Final[int]
 SPHINCS_SIG_SIZE: Final[int]
-XMSS_DIGEST_LEN: Final[int]
-XMSS_PUBLIC_PARAM_LEN: Final[int]
-XMSS_RANDOMIZER_LEN: Final[int]
-XMSS_CHAINS: Final[int]
-XMSS_LAYER_HEIGHT: Final[int]
-XMSS_LEAF_INDEX_SIZE: Final[int]
-XMSS_CHAIN_LENGTH: Final[int]
-XMSS_TARGET_SUM: Final[int]
 SPHINCS_N: Final[int]
 SPHINCS_RANDOMIZER_LEN: Final[int]
 SPHINCS_CHAINS: Final[int]
@@ -224,22 +212,6 @@ def verify_cell_kzg_proof_batch(commitments: Sequence[bytes], cell_indices: Sequ
 
 def recover_cells_and_kzg_proofs(cell_indices: Sequence[int], cells: Sequence[bytes], /) -> tuple[list[bytes], list[bytes]]:
     """Recover every cell and every cell proof from at least half of the cells."""
-    ...
-
-def xmss_key_gen(seed: bytes, /) -> bytes:
-    """The public key grown from a seed."""
-    ...
-
-def xmss_sign(seed: bytes, leaf_index: int, message: bytes, /) -> bytes:
-    """`Sig(sk, idx, m)` over a hash `H`: sign a message at a leaf index."""
-    ...
-
-def xmss_verify(public_key: bytes, message: bytes, signature: bytes, /) -> bool:
-    """`Ver(pk, m, sigma)` over a hash `H`: whether a signature signs a message under a public key."""
-    ...
-
-def xmss_signature_index(signature: bytes, /) -> int:
-    """The leaf index that a 2404-byte signature claims, read without verifying the signature."""
     ...
 
 def sphincs_key_gen(seed: bytes, /) -> bytes:

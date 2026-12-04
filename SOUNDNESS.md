@@ -63,8 +63,7 @@ The list covers the main theorems and is not yet complete.
 Most of these theorems are about correctness: an honest run gives the expected answer, or malformed input is rejected.
 
 Some of them state a security property.
-The unforgeability of leanXMSS holds for EthLib's own definitions.
-The unforgeability of leanSPHINCS holds for EthLib's own definitions too.
+The unforgeability of leanSPHINCS holds for EthLib's own definitions.
 The unforgeability of BLS signatures holds for a scheme that EthLib's signing and verification compute.
 The accountable safety and the plausible liveness of Casper FFG hold for an abstract model of votes.
 Plausible liveness also holds on the beacon chain from Altair to Fulu, outside the epochs just before the Electra upgrade, under conditions on the states of the continuation.
@@ -101,16 +100,15 @@ The report itself also prints the number of rules at each fork.
 
 ### Budgets of the hash-based signature theorems
 
-The eleven theorems in the table below bound the probability of a strong forgery against leanXMSS or leanSPHINCS by a number over `2^127`.
+The five theorems in the table below bound the probability of a strong forgery against leanSPHINCS by a number over `2^127`.
 They differ in which calls their budget `q` counts, and in what the bound adds for the rest.
-Two of them count every hash call of the game in `q`: key generation, each signing request, the adversary's queries and the final verification.
-The other nine count in `q` only the adversary's own calls.
+One of them counts every hash call of the game in `q`: key generation, each signing request, the adversary's queries and the final verification.
+The other four count in `q` only the adversary's own calls.
 For each theorem, the table gives what `q` counts and how the bound pays for the other calls.
-The sections [XMSS](#xmss) and [leanSPHINCS](#leansphincs) give the proofs.
-It leaves out the corollaries `advantage_le_lifetime` and `stronglyUnforgeable_randomPermutationModel_two_pow_ten` of leanXMSS, and `stronglyUnforgeable_randomPermutationModel_two_pow_nineteen` of leanSPHINCS.
+The section [leanSPHINCS](#leansphincs) gives the proofs.
+It leaves out the corollary `stronglyUnforgeable_randomPermutationModel_two_pow_nineteen`.
 It also leaves out `advantage_le_capped`, the general form for every cap `T` with `1 <= T <= 2^32`.
 `unforgeable_capped` is its case `T = 2^22`, and the paragraph on `unforgeable_capped` below says when its final `1` pays for the searches longer than `2^22`.
-It also leaves out `reasonForgeAdvantage_le_exp`, the bound for the leanXMSS game whose signer replies with its error.
 
 In each row, `q` is the budget of the theorem and `r` bounds the number of signing requests.
 Each column of calls says how the bound pays for that part of the game:
@@ -118,7 +116,7 @@ Each column of calls says how the bound pays for that part of the game:
 - A number is a charge that the bound adds to `q`: `K` once, `S` for each request and `V` once.
 - "In `q`" means that `q` itself counts those calls.
 - "In the slack" means that the constant of the bound covers them.
-- "In the slack, under the cap" means that the constant covers them because the cap on requests, `2^32` or `2^30`, bounds them.
+- "In the slack, under the cap" means that the constant covers them because the cap of `2^30` requests bounds them.
 - "None" means that the bound charges nothing for them.
 
 Every bound counts classical queries only, and [A4](#a4-idealisations) lists the model of each oracle.
@@ -127,66 +125,42 @@ The theorems also differ in what a caller must prove about the adversary to appl
 
 - Bounds over the runs of the game.
   They hold on every run that the game can produce against the random oracle from its empty cache, so a count may depend on the oracle's answers.
-  `Xmss.Unforgeability.unforgeable` and `Sphincs.Unforgeability.Bridge.unforgeable` take one bound `q` on all the hash calls of each run, the scheme's included (`SufCma.IsGameQueryBound`).
-  `Xmss.Unforgeability.advantage_le_afterKeygen` and `Xmss.Unforgeability.advantage_le_afterKeygen_terms` take the same bound `q` and deduct the calls of key generation from it.
+  `Sphincs.Unforgeability.Bridge.unforgeable` takes one bound `q` on all the hash calls of each run, the scheme's included (`SufCma.IsGameQueryBound`).
   `unforgeable_adversary` and `unforgeable_capped` of leanSPHINCS take, on each run, at most `q` hash calls of the adversary and at most `r` requests (`Bridge.HasAdversaryQueryBound`).
 - Caps on the adversary's program.
-  The other theorems take two separate caps, at every public key, and at every vector of `N` public keys for `multiAdvantage_le`.
+  The other theorems take two separate caps, at every public key.
   On every path of its program, the adversary makes at most `q` of the calls in its column of the table (`IsQueryBoundP`).
   On every path, it also makes at most `r` requests, or the cap of its row.
   A path may follow any answer of the oracle, not only the answers that some run gives.
 
 A cap on every path bounds every run.
-`Xmss.Unforgeability.isGameQueryBound_of_budget` turns the two caps into the all-calls budget `K + q + r S + V` of leanXMSS.
 `Sphincs.Unforgeability.Bridge.isGameQueryBound_of_adversary` turns the bounds of `unforgeable_adversary` into the all-calls budget `q + K + r S + V` of leanSPHINCS.
 
 | Theorem | Scheme and oracle | Keys and requests | Adversary's calls | Key generation `K` | Each request `S` | Verification `V` | Forgery probability at most |
 |----|----|----|----|----|----|----|----|
-| [`Xmss.Unforgeability.unforgeable`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/Game.lean) | leanXMSS, random oracle | One key, any number of requests | In `q` | In `q` | In `q` | In `q` | `q / 2^127`, for `q >= 1` |
-| [`Xmss.Unforgeability.advantage_le_afterKeygen`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/AfterKeygen.lean) | leanXMSS, random oracle | One key, any number of requests | In `q` | `205 * 2^16 + 1`, deducted from `q` | In `q` | In `q` | `(q - K + 146) / 2^127` |
-| [`Xmss.Unforgeability.advantage_le_adversaryBudget`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/AdversaryBudget.lean) | leanXMSS, random oracle | One key, `r` requests | `q` calls of `H` | `205 * 2^16 + 1` | `2^33 + 205 * 2^16 + 407` | `172` | `(q + K + r S + V) / 2^127` |
-| [`Xmss.Unforgeability.stronglyUnforgeable`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/AdversaryBudget.lean) | leanXMSS, random oracle | One key, at most `2^32` requests | `q` calls of `H` | In the slack, under the cap | In the slack, under the cap | In the slack | `(q + 318) / 2^127` |
-| [`Xmss.Unforgeability.stronglyUnforgeable_randomPermutationModel`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/Permutation.lean) | leanXMSS, Keccak-256 over a uniform permutation | One key, at most `2^32` requests | `q` calls of the permutation or its inverse | In the slack, under the cap | In the slack, under the cap | In the slack | `(q + 319) / 2^127` |
-| [`Xmss.Unforgeability.stronglyUnforgeable_randomPermutationModel_stateless`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/Stateless.lean) | leanXMSS with a stateless signer, Keccak-256 over a uniform permutation | One key, at most `2^32` requests | `q` calls of the permutation or its inverse | In the slack, under the cap | In the slack, under the cap | In the slack | `(q + 319) / 2^127` |
-| [`Xmss.Unforgeability.multiAdvantage_le`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/MultiKey.lean) | leanXMSS, random oracle | `N` keys, `r` requests in all | `q` calls of `H` | `N (205 * 2^16 + 1)` | `2^33 + 205 * 2^16 + 407` | `172` | `N (q + K + r S + V) / 2^127` |
 | [`Sphincs.Unforgeability.Bridge.unforgeable`](EthLib/Cryptography/Proofs/Sphincs/Unforgeability.lean) | leanSPHINCS, random oracle | One key, and a run past `2^30` requests loses | In `q` | In `q` | In `q` | In `q` | `q / 2^127`, for `q >= 1` |
 | [`Sphincs.Unforgeability.Bridge.unforgeable_adversary`](EthLib/Cryptography/Proofs/Sphincs/Unforgeability.lean) | leanSPHINCS, random oracle | One key, `r` requests, and a run past `2^30` loses | `q` calls of `H` | `264193` | `470595 + 3 * 2^32` | `491` | `(q + K + r S + V) / 2^127` |
 | [`Sphincs.Unforgeability.Bridge.unforgeable_capped`](EthLib/Cryptography/Proofs/Sphincs/Unforgeability.lean) | leanSPHINCS, random oracle | One key, `r` requests, and a run past `2^30` loses | `q` calls of `H` | `264193` | `470595 + 3 * 2^22`, plus `3 * 2^32` once | `491` | `(q + K + r S + 3 * 2^32 + V + 1) / 2^127` |
 | [`Sphincs.Unforgeability.Bridge.stronglyUnforgeable`](EthLib/Cryptography/Proofs/Sphincs/Unforgeability.lean) | leanSPHINCS, random oracle | One key, at most `2^30` requests | `q` calls of `H` | In the slack | None | In the slack | `(q + 264684) / 2^127` |
 | [`Sphincs.Unforgeability.Bridge.stronglyUnforgeable_randomPermutationModel`](EthLib/Cryptography/Proofs/Sphincs/Unforgeability/Permutation.lean) | leanSPHINCS, Keccak-256 over a uniform permutation | One key, at most `2^30` requests | `q` calls of the permutation or its inverse | In the slack | In the slack, under the cap | In the slack | `(q + 264685) / 2^127` |
 
-The rule of use of leanXMSS forbids a second request at one leaf index of a key.
 The rule of use of leanSPHINCS allows at most `2^30` requests.
 A run that breaks the rule loses, so it adds nothing to the probability of a forgery.
-In the theorem for `N` keys, the rule applies to the requests to the key of the forgery.
 
-In the slack theorems of leanXMSS, the limit of `2^32` requests is instead a hypothesis on the adversary.
+In the slack theorems, the limit of `2^30` requests is instead a hypothesis on the adversary.
 It holds on every path of the adversary's program and at every public key.
-That cap keeps the scheme's calls at most `2^128`.
-The two guesses of the seed need that in the random oracle model, and the indifferentiability term needs it over the permutation.
-
-The slack theorems of leanSPHINCS take a limit of `2^30` requests in the same way.
 The random-oracle theorem does not use it, since its model charges the signer nothing.
 The permutation theorem uses it to keep the scheme's calls of the permutation at most `2^128`.
 
-The slack `318` comes from the verification's `172` calls, the `290` probes of the forgery and the two guesses of the seed, as [XMSS](#xmss) explains.
-The slack `319` adds one unit `2^-127` for the step from the random oracle to Keccak-256 over a uniform permutation (`keccakOutput_indifferentiable`).
+The slack `264684` is key generation's `264193` calls and verification's `491`.
+The slack `264685` adds one unit `2^-127` for the step from the random oracle to Keccak-256 over a uniform permutation (`keccakOutput_indifferentiable`).
 That permutation stands for Keccak-f[1600], and the adversary evaluates it in both directions.
 Keccak-256 of an input of `b` blocks makes at most `b` calls of the permutation (`HashSig.isChargeBound_keccak256LanesWith_forward`), so an adversary that hashes pays for each block.
-The two leanXMSS theorems over the permutation differ only in the signer, as [XMSS](#xmss) explains.
-
-The slack `264684` of leanSPHINCS is key generation's `264193` calls and verification's `491`, and `264685` adds the same unit for the permutation.
 
 At the full lifetime of a key, for an adversary that makes no hash call of its own, the bounds take these values:
 
 | Theorem | Requests | Bound | Kind of value |
 |----|----|----|----|
-| `Xmss.Unforgeability.unforgeable` | `2^32` | About `2^-62.0`, at a budget of about `2^65` | Sufficient budget |
-| `Xmss.Unforgeability.advantage_le_adversaryBudget` | `2^32` | Just above `2^-62`, by `advantage_le_lifetime` | Floor |
-| `Xmss.Unforgeability.stronglyUnforgeable` | At most `2^32` | About `2^-118.7` | Floor |
-| `Xmss.Unforgeability.stronglyUnforgeable_randomPermutationModel` | At most `2^32` | About `2^-118.7` | Floor |
-| `Xmss.Unforgeability.stronglyUnforgeable_randomPermutationModel_stateless` | At most `2^32` | About `2^-118.7` | Floor |
-| `Xmss.Unforgeability.multiAdvantage_le`, `N = 2^20` | No request, `2^32` in all, or `2^32` per key | About `2^-63.3`, `2^-42.0` or `2^-22.0` | Floor |
 | `Sphincs.Unforgeability.Bridge.unforgeable` | `2^30` | About `2^-63.4`, at a budget `q > 2^30 * 3 * 2^32` | Sufficient budget |
 | `Sphincs.Unforgeability.Bridge.unforgeable_adversary` | `2^30` | About `2^-63.4` | Floor |
 | `Sphincs.Unforgeability.Bridge.unforgeable_capped` | `2^30` | About `2^-73.4` | Floor |
@@ -197,23 +171,22 @@ A floor is a value below which the theorem's bound does not go.
 Its charges for key generation, requests and verification do not depend on the run, and its `r` covers every request that the adversary makes.
 
 A sufficient budget is one value of `q` with which an all-calls theorem applies.
-It charges each request its calls on every path, as `isGameQueryBound_of_budget` and `isGameQueryBound_of_adversary` do.
+It charges each request its calls on every path, as `isGameQueryBound_of_adversary` does.
 On some path, every codeword search of a request tries all its `2^32` trials.
-So that budget is about `2^65` for `2^32` leanXMSS requests, and it exceeds `2^30 * 3 * 2^32` for `2^30` leanSPHINCS requests.
+So that budget exceeds `2^30 * 3 * 2^32` for `2^30` requests.
 It bounds every run, so the theorem holds with it.
 A search whose trial inputs are fresh tries all its trials with positive probability.
 Take an adversary that makes all its requests.
 Some run of its game then makes calls of the order of that budget, so no budget of a smaller order applies.
 Only an adversary that may stop early, as the wrapper of `unforgeable_capped` does, has a smaller worst run.
-Key generation sets a floor for the bound `q / 2^127` of `Xmss.Unforgeability.unforgeable` and `Sphincs.Unforgeability.Bridge.unforgeable`.
-It makes `13434881` calls in leanXMSS and `264193` in leanSPHINCS on every run, so their bounds are never below about `2^-103.3` and `2^-109.0`.
-`Xmss.Unforgeability.advantage_le_afterKeygen` deducts those calls, which lowers that floor to about `2^-119.8`, but at a budget of about `2^65` it still gives about `2^-62.0`.
+Key generation sets a floor for the bound `q / 2^127` of `Sphincs.Unforgeability.Bridge.unforgeable`.
+It makes `264193` calls on every run, so the bound is never below about `2^-109.0`.
 
 The per-request charges are upper estimates of the signer's calls, not costs of an attack.
-A search stops at its first codeword, after about `2^20` trials on average for leanXMSS and `2^13.84` counters for leanSPHINCS.
+A search stops at its first codeword, after about `2^13.84` counters on average.
 These averages assume fresh trial inputs, whose answers the oracle draws uniformly.
 If the oracle's cache already holds an answer for the first trial input, and that answer gives a codeword, the search stops after one trial.
-At the full lifetime of a key, the estimate charges about `2^65` calls for leanXMSS and `2^63.6` for leanSPHINCS.
+At the full lifetime of a key, the estimate charges about `2^63.6` calls.
 No theorem bounds the probability of a forgery from below.
 
 `unforgeable_capped` charges each request its searches up to `2^22` counters, and one request all `2^32`.
@@ -224,137 +197,9 @@ With `T = 2^22`, the second term of `advantage_le_capped` is `(q + schemeCalls r
 If `q + schemeCalls r <= 2^200`, that term is at most `2^-127` (`longSearches_le`), and the final `1` of `unforgeable_capped` pays for it.
 If `q + schemeCalls r > 2^200`, the bound of `unforgeable_capped` is at least 1, so it holds without that estimate.
 
-### XMSS
-
-The secret key keeps the top tree and the bottom trees it signed in last, and signing returns the updated key.
-`SecretKey.Reachable.signWith_fst` (`Proofs/Xmss/Sign.lean`) takes any hash `H`.
-It proves that every key reached by `keyGenWith H`, then any sequence of `signWith H` calls, gives the note's signature, byte for byte.
-`sign_eq` makes `sign` the case of Keccak-256.
-Its statement writes that signature out, each part computed from the seed.
-The bottom key signs the message, the top key signs the bottom tree's root, and each comes with its key's path.
-
-The correctness theorem is `verify_keyGen_sign` (`Proofs/Xmss/Correctness.lean`).
-Take a key that `keyGen seed`, then any sequence of `sign` calls, gives.
-If `sign` returns a signature with it for a message at a leaf index, then `verify` accepts that signature under the public key of `keyGen seed`.
-It says nothing about unforgeability.
-
-The hash calls of key generation and signing are bounded in `Proofs/Xmss/Cost.lean`, on every path, when each call of `H` makes at most one query.
-Key generation makes at most `13434881` calls.
-Signing makes at most `8603369879` calls with any key, and at most `4294967500` in a bottom tree the key keeps; it never computes the top tree.
-Verification makes at most `172` calls (`isQueryBoundP_verifyWith`, `Proofs/Xmss/QueryBound.lean`): each of its two layers hashes a digest, `68` chain steps, a leaf and `16` nodes.
-Under a fixed answer function, key generation makes exactly `13434881` calls, when each call of `H` makes exactly one query.
-
-In the random oracle model, signing fails with probability at most `2 exp(-4000)` (`prEvent_signWith_error_le`, `Proofs/Xmss/SignatureFailure.lean`).
-The theorem assumes that the oracle's cache holds no trial input of the two keys that sign when signing starts, as an empty cache does.
-It also assumes that a bottom tree of that index, if the key keeps one, holds a top signature, not an error.
-It proves that the signer's own calls before each search add none.
-The bound covers one signature from such a cache.
-An earlier signature under the same key caches the trial inputs of its keys, and in the unforgeability game the adversary's queries can too.
-So this theorem does not bound the failure of a later signature, or of signing inside the game.
-
-Signing inside the game, later signatures included, has its own bound, `Unforgeability.signingFailure_le_pow` (`Proofs/Xmss/Unforgeability/SearchFailure.lean`).
-`signingFailure` (`Proofs/Xmss/Unforgeability/Reasons.lean`) is the probability that some signing request fails in the game whose signer replies with its error.
-It runs that game against the random oracle from an empty cache, and reads the log of its signing requests.
-Take an adversary that makes at most `qH` calls of `H` and `r` signing requests, on every path of its program at every public key.
-Some request of its game fails with probability at most `Q (1 - p)^(2^31)`.
-Here `Q = 205 * 2^16 + 1 + qH + r (2^33 + 205 * 2^16 + 407) + 172` bounds the game's hash calls (`isQueryBoundP_reasonRun`).
-`p = |C| / 2^128` is the chance that one trial gives a codeword, about `2^-20.0045`.
-
-A search tries the randomizers `R_0 + c` modulo `2^128` for `c < 2^32`.
-Its trials hold an aligned block, the `2^31` randomizers `b 2^31 + j` for `j < 2^31` (`exists_block_of_window`).
-Two blocks are equal or share no trial input (`blockPoint_inj`).
-A failed request leaves in the oracle's cache such a block whose answers all missed the code (`failedSearch_of_mem_support_reasonRun`).
-A request can also fail on a top error that the key kept from an earlier request.
-The key keeps such an error only after that earlier search failed, and the cache still holds its block.
-So by `HashSig.prEvent_failedSearch_le` with `T = 2^31`, the probability is at most `Q (1 - p)^(2^31)` (`prEvent_failedBlock_le`).
-Since `(1 - p)^(2^31)` is at most `exp(-2000)` (`trialMiss_pow_le_exp`), it is at most `Q exp(-2000)` (`signingFailure_le_exp`).
-
-At `r = 2^32` and `qH = 2^128`, that bound is about `2^-2757`.
-The bound covers every request of the game, after earlier signatures under the key and after any queries of the adversary.
-So `Unforgeability.reasonForgeAdvantage_le_exp` bounds a forgery against that game by `q / 2^127 + Q exp(-2000)`, with `q` the budget of the theorem below.
-The game holds one key.
-No theorem bounds the failure of signing when several keys share the oracle, as on a node that holds several keys.
-
-The game is the generic strong-unforgeability game of `Proofs/SufCma.lean`, with leanXMSS as its scheme (`Unforgeability.scheme`).
-Its rule of use is that no leaf index is requested twice.
-The game is the real game of the security proof (`game_eq_realGame`).
-Unforgeability is `Unforgeability.unforgeable` (`Proofs/Xmss/Unforgeability/Game.lean`).
-In the random oracle model, an adversary with a budget of `q >= 1` hash calls forges a signature with probability at most `q / 2^127`.
-Its game runs EthLib's `keyGenWith`, `signWith` and `verifyWith`, with the hash `H` a query to the random oracle, and the signer keeps its key across requests.
-`keyGen`, `sign` and `verify` are the same definitions with Keccak-256 as `H`.
-
-The budget `q` bounds the calls of that game on every run, key generation, signing and the final verification included.
-`Unforgeability.advantage_le_adversaryBudget` (`Proofs/Xmss/Unforgeability/AdversaryBudget.lean`) counts only the adversary's own calls instead.
-Take an adversary that makes at most `qH` calls of `H` and `r` signing requests, on every path of its program at every public key.
-It forges with probability at most `Q / 2^127`, where `Q = 205 * 2^16 + 1 + qH + r (2^33 + 205 * 2^16 + 407) + 172`.
-The constants are proved upper bounds on the calls of key generation, of one signing request, and of the verification.
-With `r <= 2^32`, `Unforgeability.advantage_le_lifetime` gives `(qH + 2^65 + 205 * 2^48 + 407 * 2^32 + 205 * 2^16 + 173) / 2^127`.
-A request's bound includes two searches of `2^32` trials each, so this constant keeps the bound above `2^-62`.
-`Unforgeability.stronglyUnforgeable` (same file) charges the signer's calls nothing.
-It states the generic predicate of strong unforgeability with at most `2^32` requests, a slack of `318` and 127 bits.
-So it bounds a forgery by `(qH + 318) / 2^127`, just above `2^-118.7` for an adversary that makes no call of `H`.
-The model's two lanes charge the signer's calls nothing.
-Only the two seed guesses count the whole game's calls.
-When the bound is below one, the bound on `r` keeps that count at most `2^128`.
-Over `2^128`, lane 1 charges `qH + 462`: the verification's `172` calls and the `290` probes of one forgery.
-Lane 2 charges `qH + 172`, since the verification's encoding queries and structural queries are disjoint and together at most its `172` calls.
-With one unit for each seed guess, the sum is `2 qH + 636` over `2^128`, that is `(qH + 318) / 2^127`.
-
-`Unforgeability.stronglyUnforgeable_randomPermutationModel` (`Proofs/Xmss/Unforgeability/Permutation.lean`) states a bound of the same form with `H` computed as Keccak-256 over a uniform permutation of the Keccak state.
-The adversary calls the permutation and its inverse, and the budget `qH` counts both kinds of call.
-EthLib proves that Keccak-256 over a uniform permutation is indifferentiable from a random oracle (`keccak256_indifferentiable`, `Proofs/Hash/Keccak/Sponge.lean`).
-Its bound is weaker than Theorem 2 of [Bertoni, Daemen, Peeters and Van Assche](https://keccak.team/files/SpongeIndifferentiability.pdf), §4.3, as [Keccak](#keccak) explains.
-Up to `2^129` permutation calls, it is at most `2^-128` (`spongeIndiffBound_le`, `Proofs/Hash/Keccak/Sponge.lean`).
-`HashSig.stronglyUnforgeable_randomPermutationModel_of_randomOracleModel` (`Proofs/HashSig/Permutation.lean`) uses it to carry a random-oracle bound over to the permutation, with one more unit of slack, so the bound is `(qH + 319) / 2^127`.
-The step needs the scheme's own calls of the permutation to be at most `2^128`.
-Key generation makes at most `13893633` of them, a request at most `8603828495` and the verification at most `186`, so `2^32` requests make about `2^65.0`.
-
-`Unforgeability.stronglyUnforgeable_randomPermutationModel_stateless` (`Proofs/Xmss/Unforgeability/Stateless.lean`) states the same bound for a signer that signs every request with the key of key generation.
-An adversary forges against that signer exactly as often as against the signer that keeps its trees (`advantage_schemeRpmStateless`).
-
-`Unforgeability.multiAdvantage_le` (`Proofs/Xmss/Unforgeability/MultiKey.lean`) covers `N` keys, with the game of `Proofs/SufCmaMultiKey.lean`.
-The adversary requests signatures under any key, and forges under one key of its choice.
-The forgery wins when the requests to that key keep the rule of use.
-With at most `qH` calls of `H` and `r` requests in all, it forges with probability at most `N Q_N / 2^127`.
-Here `Q_N = N (205 * 2^16 + 1) + qH + r (2^33 + 205 * 2^16 + 407) + 172` bounds the calls of a one-key game that makes the other `N - 1` keys itself.
-The proof sums that one-key bound over the `N` keys, so the key-generation term grows as `N^2`.
-With `N = 2^20` keys, the bound is about `2^-63.3` with no request, `2^-42.0` with `2^32` requests in all and `2^-22.0` with `2^32` requests for each key.
-
-The proof is adapted from leanerVM's, and `Proofs/Xmss/Security/README.md` lists what changed here.
-It reasons over EthLib's algorithms.
-Its model of the scheme with precomputed keys is a step of the proof, not a second statement.
-
-The game follows the note's section "Security".
-The adversary gets the public key, queries `H` and requests signatures.
-The game counts a run as a loss if two signing requests use the same leaf index, even when the first request failed.
-It wins when its forgery verifies and no request for the forged message returned the forged signature.
-
-The budget `q` counts every hash call of the game, including those of key generation, signing and the final verification.
-It bounds every run, including the unlucky ones, so the bound is weaker than `2^-127` per adversary call:
-
-- Key generation alone makes `K = 13,434,881` calls, about `2^23.7`, so `q / 2^127` is never below about `2^-103.3`.
-- A signing request can try up to `2^32` randomizers on each layer before one gives a codeword.
-  Take a budget that charges each request its calls on every path.
-  It adds more than `2^32` for each request, and more than `2^33` for one that builds a bottom tree.
-  With such a budget, `n >= 1` requests give a bound above `n * 2^-95`.
-- With such a budget, signatures at all `2^32` leaf indices give `q > 2^64`, so over the key's lifetime the bound is above `2^-63`, about 63 bits, not 127.
-- Such a budget bounds every run, so the theorem holds with it.
-  A run of positive probability makes every search try all its trials, so an adversary that makes all its requests needs a budget of that order, as [Budgets](#budgets-of-the-hash-based-signature-theorems) explains.
-
-Two more theorems in [`AfterKeygen.lean`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/AfterKeygen.lean) take the same budget `q` and deduct the fixed cost of key generation.
-Write `b = q - 13,434,881` for the calls left, with natural-number subtraction; every budget that holds has `q >= 13,434,881`.
-`advantage_le_afterKeygen_terms` bounds the probability of a forgery by `(2b + 290) / 2^128 + b / 2^256 + (q - 1) / 2^256`.
-The first term is the model's, with the `290` probes of the forgery.
-The other two pay for replacing the two seeds of the key with uniform values, one guess per call.
-`advantage_le_afterKeygen` bounds each guess term by `2^-128` and gives `(b + 146) / 2^127`.
-The caveats above apply to `b` as they do to `q`, except the floor of key generation.
-
-The bound is classical: the adversary queries the oracle as a classical algorithm.
-The statement is written with VCVio's oracle computations and probabilities, so their definitions are part of what it says.
-
 ### Merkle trees
 
-leanXMSS, leanSPHINCS, the VRF tree and SSZ build their trees on one definition.
+leanSPHINCS, the VRF tree and SSZ build their trees on one definition.
 Two theorems in `Proofs/Merkle/Binding/` describe what a path binds, for every node hash.
 The first is `climb_binding`, about two climbs from one position that reach one node.
 They are equal, or `findCollision` returns a collision of the node hash at an ancestor of that position.
@@ -407,8 +252,7 @@ The honest ancestors depend on oracle answers, so this search uses the birthday 
 The covered-event theorems also allow adaptive surrounding clients, provided their total budget includes the witness queries and honest-tree construction.
 These statements do not bound attacks on a concrete hash or quantum queries.
 
-The VRF's `verify_unique`, SSZ's `verifyMerkleProof_binding` and the leanXMSS unforgeability proof use `climb_binding`.
-leanXMSS also states `fold_binding` with `climb_binding_node`, which its unforgeability proof does not use.
+The VRF's `verify_unique` and SSZ's `verifyMerkleProof_binding` use `climb_binding`.
 
 ### SSZ
 
@@ -878,7 +722,7 @@ That distance is at most `2^-128` up to `2^129` permutation calls (`spongeIndiff
 The transfer needs a bound on the scheme's own permutation calls on every path, from `Proofs/Sphincs/QueryBound.lean`.
 These are 271361 for key generation, `481350 + 3 * 2^32` for a request and 515 for verification.
 Carrying the bound over to Keccak-f[1600] is an idealisation of A4, not a theorem.
-[Budgets of the hash-based signature theorems](#budgets-of-the-hash-based-signature-theorems) compares these bounds with those of leanXMSS.
+[Budgets of the hash-based signature theorems](#budgets-of-the-hash-based-signature-theorems) says what the budget of each of these bounds counts.
 
 ### VRF tree
 
@@ -2070,7 +1914,7 @@ Their Theorem 2 rests on the exact term of their Lemma 5, `spongeExact`.
 Their equation (6) approximates that term by the closed form, for `N` well below `2^512`.
 `spongeExact_le_spongeBound` (`Proofs/Indifferentiability.lean`) proves that the closed form bounds the exact term, at every rate, capacity and cost.
 So `keccak256Indifferentiable_of_spongeExact` derives the hypothesis from the same statement with the exact term.
-EthLib proves the hypothesis in neither form, and no theorem of the XMSS, SPHINCS, VRF or trie proofs uses it yet.
+EthLib proves the hypothesis in neither form, and no theorem of the SPHINCS, VRF or trie proofs uses it yet.
 The source writes its proof for the padding of its §3.3, while Keccak-256 pads with pad10*1.
 Its §3.3 asks only for an injective padding whose last block is not zero, which pad10*1 meets.
 `keccak256_indifferentiable` (`Proofs/Hash/Keccak/Sponge.lean`) proves indifferentiability of the same hash with a weaker bound, with no hypothesis beyond the uniform permutation.
@@ -2080,7 +1924,7 @@ It is the Keccak-256 instance of `indifferentiable_spongeHash` (`Proofs/Sponge/I
 Its proof is for pad10*1 itself.
 The distinguisher here asks only for 256-bit outputs of byte strings.
 The definition bounds no running time, so only random-oracle bounds that count queries alone carry over.
-`keccakOutput_indifferentiable` (`Proofs/HashSig/Permutation.lean`) states the same bound on byte strings, and the leanXMSS and leanSPHINCS theorems over a permutation rest on it.
+`keccakOutput_indifferentiable` (`Proofs/HashSig/Permutation.lean`) states the same bound on byte strings, and the leanSPHINCS theorem over a permutation rests on it.
 
 `prEvent_duplexRealRun_le` and `prEvent_duplexIdealRun_le` (`Proofs/Sponge/Duplex/Indifferentiability.lean`) add direct calls of the permutation, in a duplex.
 In the ideal world, the hash and those calls are two independent random oracles, with the bound `spongeIndiffBound` plus `N^2 / |C|`.
@@ -10156,8 +10000,8 @@ EthLib makes no constant-time claim, for any operation.
 `Hash/Keccak.lean` says it "is not intended to be constant-time", and the field arithmetic uses Lean's `Nat`, which gives no timing guarantee.
 This matters where secret data is handled.
 
-XMSS and leanSPHINCS `keyGen` and `sign` handle secret data.
-The Python bindings expose all four, as `key_gen` and `sign` in each module, which take the secret seed.
+leanSPHINCS `keyGen` and `sign` handle secret data.
+The Python bindings expose both, as `key_gen` and `sign`, which take the secret seed.
 BLS key generation, signing, the proof of possession and the public key of a secret key handle secret data, and the Python bindings expose them as `key_gen`, `sign`, `pop_prove` and `sk_to_pk`.
 The validator duties sign with a BLS secret key, and the bindings expose them as `get_validator_signature`, `construct_attestation` and `construct_single_attestation`.
 The secp256k1 signing, ECDH and address functions take a private key, and the bindings expose them as `sign`, `ecdh` and `address`.
@@ -10193,17 +10037,9 @@ The Python bindings expose the block cipher, CTR and GCM, as `encrypt_block`, `d
 A security theorem rests on a model, such as a random oracle for a hash.
 Each such theorem of EthLib rests on the idealisations listed below, and on any hypothesis that its statement names.
 The two theorems of Casper FFG share one bullet, as do the signature theorems of the light client.
-The codeword searches of each scheme share the bullet of that scheme:
+The codeword searches of leanSPHINCS share its bullets:
 
-- leanXMSS: in the random-oracle theorems, the hash `H`, Keccak-256, is a random oracle on byte strings.
-  These theorems say nothing about an attack that uses the structure of Keccak.
-  The failure bounds of the codeword searches of leanXMSS rest on the same oracle.
-- leanXMSS over a permutation: Keccak-f[1600] is a uniform permutation of the `2^1600` states, drawn once before the run.
-  The adversary evaluates it in both directions.
-  Every Keccak-256 call of key generation, of the signer and of the verification uses that permutation in place of Keccak-f[1600].
-  `stronglyUnforgeable_randomPermutationModel` and `stronglyUnforgeable_randomPermutationModel_stateless` rest on this model.
-  They count classical queries only, and they say nothing about an attack that uses the structure of Keccak-f[1600].
-- leanSPHINCS: the hash `H`, Keccak-256, is a random oracle on byte strings, as for leanXMSS.
+- leanSPHINCS: the hash `H`, Keccak-256, is a random oracle on byte strings.
   The unforgeability theorems in the random oracle model say nothing about an attack that uses the structure of Keccak.
   They count classical queries only, so they say nothing about a quantum adversary.
   The failure bounds of the codeword searches of leanSPHINCS rest on the same oracle.
@@ -10244,7 +10080,7 @@ The codeword searches of each scheme share the bullet of that scheme:
   Each new ID receives 32 independent uniform bytes, and a repeated ID receives the same answer.
   The served columns are fixed before the oracle answers, so the bound says nothing about an adversary that computes the groups of a known node ID.
   The bound says nothing about an attack that uses the structure of SHA-256.
-- VRF unpredictability: Keccak-256 is a random oracle on byte strings, as for leanXMSS.
+- VRF unpredictability: Keccak-256 is a random oracle on byte strings.
   The bound says nothing about an attack that uses the structure of Keccak.
   It counts classical queries only, so it says nothing about a quantum adversary.
 - VRF uniqueness: Keccak-256 is a random oracle on byte strings, shared by the leaves, the nodes and the outputs of the tree.
@@ -10430,10 +10266,10 @@ The check is that the regenerated files are identical to the committed ones, whi
 
 On every change, CI regenerates the vectors through the bindings.
 It fails when a file under `tests/cryptography` then differs from the committed one.
-That run skips the key generation and signing cases of leanXMSS and leanSPHINCS, which take minutes each.
+That run skips the key generation and signing cases of leanSPHINCS, which take minutes each.
 Every Monday, the `vectors-slow` workflow regenerates all cases, these included.
 It fails when a test file then differs from the committed one, or when a pinned digest does not match.
-So between two weekly runs, a change can alter the compiled key generation or signing of those two schemes unnoticed.
+So between two weekly runs, a change can alter the compiled key generation or signing of that scheme unnoticed.
 
 The RLP decoder keeps the lists it has opened on a list of its own, so its compiled code runs in constant native stack at any depth of nesting.
 The conversion of an item to Python keeps its open lists on the heap too, and no rule bounds the depth: no source sets one.
@@ -10477,12 +10313,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 590 operations and 50 size constants.
-The Python extension calls 590 of the operations and 50 of the constants.
+Lean exports 586 operations and 38 size constants.
+The Python extension calls 586 of the operations and 38 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-13078 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2816), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (263), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (148), `keccak.c` (85), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1684), `noise.c` (111), `password_kdf.c` (156), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (159), `snappy.c` (146), `sphincs.c` (85), `ssz.c` (151), `state.c` (108), `transactions.c` (223), `trie.c` (115), `vrf.c` (141), `wrappers.h` (896), `x25519.c` (21), `xmss.c` (344).
+12613 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2816), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (263), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (148), `keccak.c` (85), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1576), `noise.c` (111), `password_kdf.c` (156), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (159), `snappy.c` (146), `sphincs.c` (85), `ssz.c` (151), `state.c` (108), `transactions.c` (223), `trie.c` (115), `vrf.c` (141), `wrappers.h` (883), `x25519.c` (21).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.
@@ -10571,12 +10407,7 @@ So a replay can skip a commit, but the latest commit on `master` is always repla
 
 A client chooses the right operation for its fork, passes inputs of the right form, and handles errors.
 
-XMSS adds one more obligation: never sign two different messages at one leaf index with one secret key.
-Each leaf index names a one-time signing key, and nothing in EthLib records which leaf indices were used, so the caller must prevent reuse.
-The Lean and Python docstrings of `sign` both say so.
-
-leanSPHINCS adds another.
-Never sign more than `2^30` messages with one secret key.
+leanSPHINCS adds one more obligation: never sign more than `2^30` messages with one secret key.
 Nothing in EthLib counts signatures, so the caller must.
 The Lean and Python docstrings of `sign` both say so.
 
@@ -10656,14 +10487,11 @@ The files named `Proofs.lean` are roots that gather the proofs of a domain, so t
 - `EthLib/Cryptography/Proofs/Sphincs/`
 - `EthLib/Cryptography/Proofs/Sponge/`
 - `EthLib/Cryptography/Proofs/SufCma/`
-- `EthLib/Cryptography/Proofs/SufCmaMultiKey.lean`
-- `EthLib/Cryptography/Proofs/SupportBind.lean`
 - `EthLib/Cryptography/Proofs/SupportSim.lean`
 - `EthLib/Cryptography/Proofs/TaggedLazyPermutation.lean`
 - `EthLib/Cryptography/Proofs/UniformReads.lean`
 - `EthLib/Cryptography/Proofs/Vrf/`
 - `EthLib/Cryptography/Proofs/Wots/`
-- `EthLib/Cryptography/Proofs/Xmss/`
 - `EthLib/Execution/Proofs/Blocks/`
 - `EthLib/Execution/Proofs/Network/`
 - `EthLib/Execution/Proofs/State/`

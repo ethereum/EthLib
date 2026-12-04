@@ -36,7 +36,6 @@ OWNERS = (
     ("EthLib.Base.Proofs", "base-ser-net"),
     ("EthLib.Serialization.Proofs", "base-ser-net"),
     ("EthLib.Networking.Proofs", "base-ser-net"),
-    ("EthLib.Cryptography.Proofs.Xmss", "crypto-pq"),
     ("EthLib.Cryptography.Proofs.Sphincs", "crypto-pq"),
     ("EthLib.Cryptography.Proofs", "crypto-core"),
     ("EthLib.Execution.Proofs", "execution"),

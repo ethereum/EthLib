@@ -45,9 +45,6 @@
 - name: "crypto: vrf"
   color: "d1c4e9"
   description: "Verifiable random functions"
-- name: "crypto: xmss"
-  color: "d1c4e9"
-  description: "XMSS hash-based signatures"
 
 # Areas: the consensus layer under EthLib/Consensus.
 - name: "consensus"

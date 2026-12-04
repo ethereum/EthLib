@@ -434,18 +434,18 @@ The rules of form are these:
 - Put formulas that span several lines in a fenced `text` block.
   The layout check reads a line of a comment outside such a block as prose.
 
-The example comes from the XMSS signature layout.
+The example comes from the leanSPHINCS signature layout.
 The doc comment says what the definition returns.
 The comment above each line gives the size and the order of the field that the line writes:
 
 ```lean
-/-- Encode one layer's signature as 1200 bytes. -/
-def encodeLayerSignature (sig : LayerSignature) : ByteArray :=
-  -- The randomizer: 16 bytes.
-  packBytes sig.randomizer.bytes
-    -- The 58 chain values, in chain order: 928 bytes.
+/-- Encode one layer's signature: 1156 bytes on a lower layer, 1188 on the top one. -/
+def encodeLayerSignature {layer : Layer} (sig : LayerSignature layer) : ByteArray :=
+  -- The counter `BE_32(c)`, a big-endian 32-bit word: 4 bytes.
+  packBytes (toByte COUNTER_LEN sig.counter.toNat)
+    -- The 64 chain values, in chain order: 1024 bytes.
     ++ packDigests sig.chainValues
-    -- The 16 siblings, from the leaf up to the root: 256 bytes.
+    -- The `h` siblings, from the leaf up to the root: `16 h` bytes.
     ++ packDigests sig.path
 ```
 
@@ -859,7 +859,7 @@ The type says what kind of change it is:
 Conventional Commits defines only `feat` and `fix`.
 The other types are the common ones, plus `proof`, which this repository needs.
 
-The scope names the domain or module, in lowercase: `xmss`, `kzg`, `bls`, `ssz`, `bindings`.
+The scope names the domain or module, in lowercase: `kzg`, `bls`, `ssz`, `rlp`, `bindings`.
 Leave the scope out when the change spans the repository.
 
 The summary is an imperative phrase, such as "add strict scalar decoding", or a noun phrase for the result, such as "strict scalar decoding for RLP".
@@ -872,9 +872,9 @@ That covers a new wire format, a renamed or removed export, or a new test-vector
 Its commit body then ends with a `BREAKING CHANGE:` footer that says what to change.
 
 ```text
-feat(xmss): add SSZ encoding for the public key and the signature
-fix(xmss)!: put the randomizer first in the signature encoding
-proof(xmss): prove that the tweak encoding is injective
+feat(kzg): add the cell proofs of EIP-7594
+fix(rlp)!: reject a length prefix that is not canonical
+proof(ssz): prove that the encoding of a container is injective
 build: pin ssz-specs to a23a239
 docs: add AGENTS.md
 ```

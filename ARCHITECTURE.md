@@ -33,7 +33,7 @@ Each part names the EIPs that define it where they exist, and a later fork adds 
 - KZG: commitments and proofs to blobs of EIP-4844, and to cells of EIP-7594.
 - Merkle trees: the binary trees of SSZ and of hash-based signatures, with their proofs.
 - Ethash: the proof of work of the execution layer before Paris.
-- Post-quantum signatures: hash-based schemes such as XMSS and SPHINCS, proposed to replace BLS signatures.
+- Post-quantum signatures: the hash-based scheme SPHINCS, proposed to replace BLS signatures.
 - Verifiable random functions: a hash-based VRF built on a Merkle tree.
 
 ### Serialization
@@ -239,8 +239,6 @@ A pull request that breaks one says why in its description.
   A shared module belongs in the parent directory or in a directory that both sides can import without a cycle.
   A shared module in the parent directory imports neither side.
 - Execution and Consensus never import each other; only Engine imports both.
-- No module with an `Xmss` component reaches one with a `Sphincs` component through its imports, nor the reverse.
-  What both hash-based signatures use lives in a neutral module, such as `HashSig` or `Wots`.
 - A specification under `Cryptography/Hash/` or `Cryptography/Merkle/`, or in their roots `Hash.lean` and `Merkle.lean`, imports no other part of Cryptography.
 - A cryptographic module never imports Serialization.
 - A specification never imports a property, a C export or a model.
@@ -427,14 +425,11 @@ Two kinds of change have no stage of their own.
   The beacon API and the era file format are such standards.
   Any other standard enters only as an exception that the maintainers choose, as the next paragraph says.
 
-A few components are the exception, because EthLib means to be their reference by the time they reach mainnet, several upgrades ahead.
+A component can be the exception, because EthLib means to be its reference by the time it reaches mainnet, several upgrades ahead.
 The maintainers choose these components, and record each decision in an issue.
-The two components on the list have no such issue yet, only the issues that started their work:
-
-- the hash-based signature XMSS, in [#29](https://github.com/ethereum/EthLib/issues/29),
-- the hash-based signature SPHINCS, in [#41](https://github.com/ethereum/EthLib/issues/41).
-
-Each is specified on its own, outside `Fork`, so no rule of an upgrade uses it.
+One component is on the list: the hash-based signature SPHINCS.
+Its decision has no issue yet, only the issue that started its work, [#41](https://github.com/ethereum/EthLib/issues/41).
+It is specified on its own, outside `Fork`, so no rule of an upgrade uses it.
 It joins the timeline by the rule above, when an upgrade schedules it.
 
 The stages apply to changes, not to forks.

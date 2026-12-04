@@ -72,25 +72,9 @@ Each operation's `format.md` says which set its cases come from.
 The `secp256r1/` cases come from the Wycheproof set `ecdsa_secp256r1_sha256_p1363_test.json`, at the same commit.
 Their outputs are Wycheproof's, and they keep its licence in `secp256r1/LICENSE`.
 
-## leanXMSS
-
-The `xmss/` cases are pinned too, but two of their operations are slow to regenerate.
-Key generation and signing build `2^16` one-time keys per tree, which takes the compiled specification minutes per case.
-So the generators rewrite the `key_gen` and `sign` cases only on request:
-
-```bash
-ETHLIB_SLOW_VECTORS=1 uv run --no-sync pytest bindings/python/tests/xmss
-```
-
-Every other run writes the `verify` cases and the rejections, and reads the slow cases back.
-
-The cases differ in where their expected values come from.
-`key_gen_known_answer` and `sign_known_answer` hold bytes that an independent implementation computed.
-The other cases come from the code under test.
-
 ## leanSPHINCS
 
-The `sphincs/` cases are pinned too, and their key generation and signing are slow in the same way.
+The `sphincs/` cases are pinned too, but two of their operations are slow to regenerate.
 Key generation builds `2^10` one-time keys, and signing builds the FORS key and three trees, which takes the compiled specification seconds per case.
 So the generators rewrite the `key_gen` and `sign` cases only on request:
 
