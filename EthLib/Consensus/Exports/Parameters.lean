@@ -167,11 +167,14 @@ def configWithValue (name : String) (replacements : Option PyValue) : Result Con
   -- A schedule that breaks the rules of its fork has code 0 as well.
   checkSchedules (← presetOf name) config
 
-/-- The fork of a name, for the forks from Phase 0 to Hegotá, whose beacon chain is Heze. -/
+/-- The consensus fork in force at the fork of a name, for the forks from Phase 0 to Hegotá. -/
 def forkOf (name : ByteArray) : Result Fork := do
   -- A fork is named by its name in Lean, and an unknown name has code 0.
   let fork ← forkUpTo .hegota name
-  if .phase0 ≤ fork then return fork
+  -- A fork of only the execution layer or the blob schedule reads as the consensus fork before it.
+  --
+  -- So every consensus export answers at BPO1 to BPO5 as at Fulu.
+  if .phase0 ≤ fork then return fork.consensus
   else rejectArgument none s!"{fork.name} is not a fork of the beacon chain"
 
 /-- The configuration of a name, as JSON. -/

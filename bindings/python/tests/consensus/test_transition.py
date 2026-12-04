@@ -312,3 +312,46 @@ def test_genesis_hash_length():
     with raises(consensus.TransitionError, "expected 32 bytes, got 31") as info:
         consensus.initialize_genesis("minimal", "phase0", bytes(31), 0, [])
     assert info.value.code == 0
+
+
+BPO_FORKS = ["bpo1", "bpo2", "bpo3", "bpo4", "bpo5"]
+
+
+def _core_case(fork: str, name: str) -> tuple[bytes, list[bytes], int, bytes]:
+    """The pre state, blocks, fork epoch and post state of a vendored transition case."""
+    case = FILES / "minimal" / fork / "transition" / "core" / "pyspec_tests" / name
+    meta = _load(case / "meta.yaml")
+    blocks = [
+        snappy.decompress((case / f"blocks_{index}.ssz_snappy").read_bytes())
+        for index in range(meta["blocks_count"])
+    ]
+    pre = snappy.decompress((case / "pre.ssz_snappy").read_bytes())
+    post = snappy.decompress((case / "post.ssz_snappy").read_bytes())
+    fork_epoch = meta["fork_epoch"]
+    assert isinstance(fork_epoch, int)
+    return pre, blocks, fork_epoch, post
+
+
+@pytest.mark.parametrize("bpo", BPO_FORKS)
+def test_bpo_blocks_run_as_fulu_blocks(bpo: str):
+    # A BPO fork changes only blob parameters, so a block named by one is a block of Fulu.
+    pre, blocks, fork_epoch, post = _core_case("fulu", "transition_only_blocks_post_fork")
+    epochs = replacements(_fork_epochs("fulu", fork_epoch), "minimal")
+    forks = [bpo] * len(blocks)
+    assert (
+        consensus.state_transitions_across("minimal", "pectra", pre, forks, blocks, True, epochs)
+        == post
+    )
+
+
+@pytest.mark.parametrize("bpo", BPO_FORKS)
+def test_bpo_states_upgrade_to_gloas(bpo: str):
+    # A state named by a BPO fork is a state of Fulu, so it upgrades to Gloas at its fork epoch.
+    pre, blocks, fork_epoch, post = _core_case(
+        "gloas", "transition_accepts_gloas_payload_attestations"
+    )
+    epochs = replacements(_fork_epochs("gloas", fork_epoch), "minimal")
+    forks = ["glamsterdam"] * len(blocks)
+    assert (
+        consensus.state_transitions_across("minimal", bpo, pre, forks, blocks, True, epochs) == post
+    )

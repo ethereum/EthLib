@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Fork.le_consensus_iff` (`Consensus/Proofs/ForkSchedule.lean`) states that, from Phase 0, a fork and its consensus fork come at or after the same consensus forks.
+  `Fork.consensus_eq_self_iff`, `Fork.consensus_consensus`, `Fork.consensus_le` and `Fork.consensus_eq_fusaka_iff` state which forks are consensus forks, and where the consensus fork of a fork lies.
+  `Config.forkVersion_consensus` and `Fork.consensusVersion?_consensus` state that the version and the consensus version of a fork are those of its consensus fork.
+  `Config.activationEpoch_isSome_iff` states that a fork has a first epoch exactly when it is a consensus fork, and `Config.consensus_of_nextFork` that only a consensus fork has a next fork.
+  `Config.forkAtEpoch_consensus`, `stateTransitionAcross_consensus` and `BeaconApi.checkUpdateFork_consensus` state that the fork at an epoch, the fork of an accepted block and the fork of an accepted light client update are consensus forks.
+  `forkOf_consensus`, `forkOf_of_forkUpTo` and `forkOf_of_fusaka` (`Consensus/Proofs/Exports/Parameters.lean`) state that the reader of the consensus exports returns the consensus fork of the name, so it reads BPO1 to BPO5 as Fusaka.
+  `computeForkDigest_of_fulu_le` (`Consensus/Proofs/Signing.lean`) states that from Fulu the fork digest masks the root of the fork data with the hash of the blob parameters.
+
 - In Lean and Python, the GET pool endpoints of the Beacon API are new (`Consensus/BeaconApi/Pool.lean`, `consensus.api_pool`): attestations, payload attestations from Gloas, attester and proposer slashings, voluntary exits and credential changes.
   The attestations answer keeps the attestations whose data has the requested slot and that name the requested committee.
   Before Electra the committee is the index of the data; from Electra it is one whose committee bit is set.
@@ -1977,6 +1985,16 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- The consensus layer reads every fork of the timeline from Phase 0 as the consensus fork in force at it, `Fork.consensus` (`Consensus/ForkSchedule.lean`).
+  BPO1 to BPO5 read as Fusaka, and a fork of only the execution layer as the consensus fork before it.
+  `Config.forkVersion` and `Fork.consensusVersion?` read through it, with the same values as before.
+  `forkOf`, the fork reader of most consensus exports, returns that consensus fork, so those exports answer at `bpo1` to `bpo5` as at `fusaka`.
+  So a block or a state named by a BPO fork runs as one of Fusaka, up to and across the fork epoch of Gloas, where it failed with `blockForkMismatch` or never upgraded.
+  `consensus.upgrade_state` still refuses a BPO name, and a name before Phase 0 now fails with "no upgrade to" in place of "is not a fork of the beacon chain", both with code 0.
+  `consensus.initialize_genesis` at `london`, a fork of only the execution layer after Phase 0, now gives the genesis state of Phase 0, where it failed with "no genesis at london".
+  `stateTransitionAcross` (`Consensus/Transition/ForkBoundary.lean`) refuses a block whose fork is not a consensus fork, with `blockForkMismatch`.
+  In Lean, `stateTransitionAcross_of_before` gains the condition that the fork is a consensus fork.
 
 - The debug trace methods serve the call tracer of execution-apis, and `debug_traceCall` is new ([#5347](https://github.com/ethereum/EthLib/issues/5347)).
   A request with `tracer` set to `callTracer` used to fail with -32602, and now returns the call trace; `debug_traceCall` was an unknown method.

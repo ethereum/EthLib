@@ -340,6 +340,24 @@ theorem computeForkDigest_of_lt_fulu {config : Config} {genesisValidatorsRoot ro
       .ok (Vector.ofFn fun i => root[i.val]) := by
   simp [computeForkDigest, rooted, beforeFulu, bind, Except.bind, pure, Except.pure]
 
+/-- From Fulu, the fork digest masks those four bytes with the hash of the blob parameters.
+
+The hash is SHA-256 of the first epoch and the blob limit of the parameters, 8 bytes each.
+
+So the digest reads the blob limit, which a BPO fork changes without a new fork version. -/
+theorem computeForkDigest_of_fulu_le {config : Config} {genesisValidatorsRoot root : Root}
+    {epoch : Epoch} {parameters : BlobParameters} (fulu : config.FULU_FORK_EPOCH ≤ epoch)
+    (rooted : computeForkDataRoot (config.computeForkVersion epoch) genesisValidatorsRoot =
+      .ok root)
+    (scheduled : config.getBlobParameters epoch = parameters) :
+    computeForkDigest config genesisValidatorsRoot epoch =
+      .ok (Vector.ofFn fun i => root[i.val] ^^^ (Cryptography.Hash.Sha256.hash32
+        ⟨(ByteOrder.toLE 8 parameters.epoch.toNat).toArray ++
+          (ByteOrder.toLE 8 parameters.maxBlobsPerBlock.toNat).toArray⟩)[i.val]) := by
+  have notBefore : ¬epoch < config.FULU_FORK_EPOCH := UInt64.not_lt.mpr fulu
+  subst scheduled
+  simp [computeForkDigest, rooted, notBefore, bind, Except.bind, pure, Except.pure]
+
 /-- Every chain has a fork digest at every epoch. -/
 theorem computeForkDigest_total (config : Config) (genesisValidatorsRoot : Root) (epoch : Epoch) :
     ∃ digest, computeForkDigest config genesisValidatorsRoot epoch = .ok digest := by

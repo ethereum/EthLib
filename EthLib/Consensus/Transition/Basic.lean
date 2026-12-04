@@ -237,7 +237,7 @@ inductive TransitionError where
 
   It holds that key. -/
   | unknownSyncCommitteeMember (pubkey : Cryptography.Bls.BLSPubkey)
-  /-- A block is of another fork than the state at its slot. -/
+  /-- A block is of another fork than the state at its slot, or of no consensus fork. -/
   | blockForkMismatch (block state : Fork)
   /-- From Electra: an attestation has a committee index other than zero. -/
   | attestationIndexNotZero (index : CommitteeIndex)

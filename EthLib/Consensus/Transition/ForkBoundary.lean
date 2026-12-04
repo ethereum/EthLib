@@ -36,7 +36,9 @@ structure ForkedBeaconState (preset : Preset) where
 
 The upgrade to Gloas checks the signatures of the pending deposits of builders.
 
-Heze, and a fork with no beacon state of its own, has no next fork, which is an error. -/
+Heze has no next fork, which is an error.
+
+So is a state of a fork that is not a consensus fork, such as BPO1 to BPO5. -/
 def upgradeNext (config : Config) (checks : SignatureChecks) :
     (pre : ForkedBeaconState preset) →
       Except TransitionError {post : ForkedBeaconState preset // pre.fork < post.fork}
@@ -63,7 +65,7 @@ def upgradeNext (config : Config) (checks : SignatureChecks) :
       (by decide : Fork.fusaka < .glamsterdam)⟩
   | ⟨.glamsterdam, pre⟩ => do
     return ⟨⟨.hegota, ← upgradeToHeze config pre⟩, (by decide : Fork.glamsterdam < .hegota)⟩
-  -- Any other fork has no next consensus fork.
+  -- Heze has no next consensus fork, and any other fork has no state of its own to upgrade.
   | ⟨fork, _⟩ => throw (.accessor (.forkNotYetSpecified fork))
 
 /-- Whether the next consensus fork starts at the slot of a state. -/
@@ -124,8 +126,10 @@ def stateTransitionAcross {fork : Fork} (config : Config) (checks : SignatureChe
   -- The state advances to the slot of the block, with the upgrades on the way.
   let advanced ← processSlotsAcross config checks forked signed.message.slot
   -- The block is of the fork that the state then has, and it applies to that state.
-  if same : advanced.fork = fork then
-    applySignedBlock config checks engine (same ▸ advanced.state) signed validateResult
+  --
+  -- That fork is a consensus fork, so never one of BPO1 to BPO5 nor of the execution layer alone.
+  if same : advanced.fork = fork ∧ fork.consensus = fork then
+    applySignedBlock config checks engine (same.1 ▸ advanced.state) signed validateResult
   else throw (.blockForkMismatch fork advanced.fork)
 
 end EthLib.Consensus

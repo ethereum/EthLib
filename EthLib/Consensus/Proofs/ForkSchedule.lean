@@ -7,6 +7,10 @@ public import Mathlib.Data.List.Nodup
 /-!
 # Proofs: the fork at an epoch
 
+From Phase 0, a fork and its consensus fork come at or after the same consensus forks.
+
+So BPO1 to BPO5 have the version of Fulu, and only a consensus fork has a next fork.
+
 The fork at an epoch is the latest consensus fork that has started by then.
 
 So it never moves back as the epoch grows, whatever the order of the configured epochs.
@@ -17,6 +21,39 @@ The checks of the two schedules accept exactly the schedules that meet the rules
 -/
 
 @[expose] public section
+
+/-! ## The consensus fork in force at a fork -/
+
+namespace EthLib.Base.Fork
+
+/-- The consensus forks are those that are their own consensus fork. -/
+theorem consensus_eq_self_iff (f : Fork) :
+    f.consensus = f ↔
+      f ∈ [phase0, altair, bellatrix, shapella, dencun, pectra, fusaka, glamsterdam, hegota] := by
+  cases f <;> decide
+
+/-- The consensus fork in force at a fork is a consensus fork. -/
+theorem consensus_consensus (f : Fork) : f.consensus.consensus = f.consensus := by
+  cases f <;> decide
+
+/-- From Phase 0, the consensus fork in force at a fork comes at or before it. -/
+theorem consensus_le {f : Fork} (started : phase0 ≤ f) : f.consensus ≤ f := by
+  revert started
+  cases f <;> decide
+
+/-- The consensus fork in force is Fusaka exactly from Fusaka to BPO5. -/
+theorem consensus_eq_fusaka_iff (f : Fork) :
+    f.consensus = fusaka ↔ fusaka ≤ f ∧ f < glamsterdam := by
+  cases f <;> decide
+
+/-- From Phase 0, a fork and its consensus fork come at or after the same consensus forks. -/
+theorem le_consensus_iff {f g : Fork} (started : phase0 ≤ f) (consensus : g.consensus = g) :
+    g ≤ f.consensus ↔ g ≤ f := by
+  -- So a rule that branches on consensus forks alone answers at a fork as at its consensus fork.
+  revert started consensus
+  cases f <;> cases g <;> decide
+
+end EthLib.Base.Fork
 
 namespace EthLib.Consensus
 
@@ -330,8 +367,28 @@ theorem forkVersion_hegota : config.forkVersion .hegota = config.HEZE_FORK_VERSI
 /-- A fork before Heze does not read the version of Heze. -/
 theorem forkVersion_of_lt_hegota {fork : Fork} (before : fork < .hegota) (version : Version) :
     config.forkVersion fork = { config with HEZE_FORK_VERSION := version }.forkVersion fork := by
-  have : ¬Fork.hegota ≤ fork := fun le => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le before le)
-  simp only [forkVersion, this, ite_false]
+  cases fork <;> first | rfl | exact absurd before (by decide)
+
+/-- The version of a fork is that of the consensus fork in force at it. -/
+theorem forkVersion_consensus (fork : Fork) :
+    config.forkVersion fork.consensus = config.forkVersion fork := by
+  simp only [forkVersion, Fork.consensus_consensus]
+
+/-- Only a consensus fork has a next fork, so BPO1 to BPO5 are no step of the schedule. -/
+theorem consensus_of_nextFork {fork next : Fork} {first : Epoch}
+    (scheduled : config.nextFork fork = some (next, first)) : fork.consensus = fork := by
+  cases fork <;> first | rfl | simp [nextFork] at scheduled
+
+/-- A fork has a first epoch in a configuration exactly when it is a consensus fork. -/
+theorem activationEpoch_isSome_iff (fork : Fork) :
+    (config.activationEpoch fork).isSome ↔ fork.consensus = fork := by
+  cases fork <;> simp only [activationEpoch, Option.isSome_some, Option.isSome_none] <;> decide
+
+/-- The fork at an epoch is a consensus fork. -/
+theorem forkAtEpoch_consensus (epoch : Epoch) :
+    (config.forkAtEpoch epoch).consensus = config.forkAtEpoch epoch := by
+  obtain ⟨first, scheduled, -⟩ := activationEpoch_forkAtEpoch (config := config) epoch
+  exact (activationEpoch_isSome_iff _).mp (by rw [scheduled]; rfl)
 
 /-- The gas limit that the schedule recommends at an epoch.
 
