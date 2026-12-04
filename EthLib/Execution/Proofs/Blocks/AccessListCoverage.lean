@@ -15,8 +15,8 @@ Source: [EIP-7928, Scope and Inclusion][scope], which asks the list to hold ever
 
 A write that changes nothing counts as a read by [EIP-7928, Storage][storage].
 
-[scope]: https://eips.ethereum.org/EIPS/eip-7928#scope-and-inclusion
-[storage]: https://eips.ethereum.org/EIPS/eip-7928#storage
+[scope]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#scope-and-inclusion
+[storage]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#storage
 -/
 
 @[expose] public section

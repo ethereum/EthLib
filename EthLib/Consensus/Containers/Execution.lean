@@ -76,7 +76,7 @@ Gloas adds the block access list of [EIP-7928] and the slot number of [EIP-7843]
 
 [EIP-4895]: https://eips.ethereum.org/EIPS/eip-4895#new-field-in-the-execution-payload-withdrawals
 [EIP-4844]: https://eips.ethereum.org/EIPS/eip-4844#header-extension
-[EIP-7928]: https://eips.ethereum.org/EIPS/eip-7928#specification
+[EIP-7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#specification
 [EIP-7843]: https://eips.ethereum.org/EIPS/eip-7843#specification
 -/
 structure ExecutionPayload (preset : Preset) (fork : Fork) where

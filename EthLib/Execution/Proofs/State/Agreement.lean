@@ -559,7 +559,7 @@ The sets that matter are those a transaction read and wrote.
 
 [EIP-7928, Scope and Inclusion][eip7928] asks a block access list to name them.
 
-[eip7928]: https://eips.ethereum.org/EIPS/eip-7928#scope-and-inclusion
+[eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#scope-and-inclusion
 -/
 
 /-- The addresses that a transaction state read or wrote. -/

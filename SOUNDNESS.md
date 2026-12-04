@@ -7737,7 +7737,7 @@ Where the source is silent or conflicts with itself for the blocks, EthLib follo
 - a nonce at `2^64 - 1` gets `-32603`, as the fixtures show;
 - a call that does not fit the gas or the blob gas left gets `-38015`, and a rule without a code of its own gets `-32602`;
 - without validation, a fee cap of 0 passes at any base fee, as a fixture shows at a base fee of 10;
-- without validation, the block access list need not fit the gas limit, as a fixture shows at a gas limit of 1004, where the bound of [EIP-7928](https://eips.ethereum.org/EIPS/eip-7928#block-access-list-size-constraint) allows no item, though the notes say that the list otherwise follows EIP-7928 without change; with validation it must, since the simulation then makes the checks of a real block;
+- without validation, the block access list need not fit the gas limit, as a fixture shows at a gas limit of 1004, where the bound of [EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-access-list-size-constraint) allows no item, though the notes say that the list otherwise follows EIP-7928 without change; with validation it must, since the simulation then makes the checks of a real block;
 - a nonzero fee cap below the base fee still gets `-38012`;
 - a blob fee cap below a base fee per blob gas that the request sets still fails, with `-32602`;
 - the base block must be canonical, so that the hashes before each block are those of its chain;

@@ -17,7 +17,7 @@ It also needs that the block wipes no storage of an account that had nonce 0, no
 
 Source: [EIP-7928, Recording Semantics by Change Type][eip7928].
 
-[eip7928]: https://eips.ethereum.org/EIPS/eip-7928#recording-semantics-by-change-type
+[eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#recording-semantics-by-change-type
 -/
 
 @[expose] public section

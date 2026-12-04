@@ -23,7 +23,7 @@ These are local steps toward the coverage of [EIP-7928, Scope and Inclusion][bal
 
 The warm access sets determine the charges in [EIP-2929, Storage read changes][warm].
 
-[bal]: https://eips.ethereum.org/EIPS/eip-7928#scope-and-inclusion
+[bal]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#scope-and-inclusion
 [warm]: https://eips.ethereum.org/EIPS/eip-2929#storage-read-changes
 -/
 

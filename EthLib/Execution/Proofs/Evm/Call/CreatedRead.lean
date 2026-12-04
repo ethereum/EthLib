@@ -19,7 +19,7 @@ So this deletion needs each created account among the recorded reads.
 The end of a transaction is not covered here.
 
 [e6780]: https://eips.ethereum.org/EIPS/eip-6780#specification
-[bal]: https://eips.ethereum.org/EIPS/eip-7928#scope-and-inclusion
+[bal]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#scope-and-inclusion
 -/
 
 @[expose] public section
