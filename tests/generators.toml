@@ -194,7 +194,7 @@ source = "bindings/python/tests/sha256/fixtures.py"
 [generators."BIP-39 word list"]
 computes = "the English word list that the authors of BIP-39 chose, whose tool is not stated"
 version = "none recorded in the word list"
-source = "bip-0039.mediawiki, section Wordlist, in bitcoin/bips at 0d1b892d"
+source = "bip-0039.mediawiki, section Wordlist, in bitcoin/bips at 1c7f8c03"
 
 [generators."Unicode Character Database"]
 computes = "the data files of the Unicode Consortium, whose tool is not stated"

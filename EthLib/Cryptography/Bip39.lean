@@ -18,8 +18,8 @@ The seed checks neither the checksum nor the words of the sentence.
 
 The inputs and the outputs are secret, and EthLib makes no constant-time claim (SOUNDNESS.md A3).
 
-[generate]: https://github.com/bitcoin/bips/blob/0d1b892ddb21c22def4af4541bfed7a2a3480e4a/bip-0039.mediawiki#generating-the-mnemonic
-[seed]: https://github.com/bitcoin/bips/blob/0d1b892ddb21c22def4af4541bfed7a2a3480e4a/bip-0039.mediawiki#from-mnemonic-to-seed
+[generate]: https://github.com/bitcoin/bips/blob/1c7f8c0385d6984efd52e6e05f9cc087f9608b54/bip-0039.mediawiki#generating-the-mnemonic
+[seed]: https://github.com/bitcoin/bips/blob/1c7f8c0385d6984efd52e6e05f9cc087f9608b54/bip-0039.mediawiki#from-mnemonic-to-seed
 -/
 
 @[expose] public section

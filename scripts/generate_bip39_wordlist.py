@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "tests/cryptography/bip39/english.txt"
 TARGET = ROOT / "EthLib/Cryptography/Bip39/Wordlist.lean"
 DIGEST = "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda"
-COMMIT = "0d1b892ddb21c22def4af4541bfed7a2a3480e4a"
+COMMIT = "1c7f8c0385d6984efd52e6e05f9cc087f9608b54"
 # BIP-39 "Generating the mnemonic": each word encodes 11 bits.
 WORDS = 2048
 # The words of one part of the table, and of one line of a part.
