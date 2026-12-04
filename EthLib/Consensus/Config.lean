@@ -133,9 +133,11 @@ structure Config extends Networking.Gossip.SubnetParameters where
   PAYLOAD_DUE_BPS : UInt64
   /-- From Gloas: the part of a slot, in basis points, at which a payload attestation is due. -/
   PAYLOAD_ATTESTATION_DUE_BPS : UInt64
-  /-- From Heze: the part of a slot, in basis points, after which no new inclusion list is stored.
+  /-- From Heze: the part of a slot, in basis points, after which a new inclusion list is untimely.
 
   [EIP-7805](https://eips.ethereum.org/EIPS/eip-7805#validators) puts this deadline at 9 s.
+
+  A later list is still stored, marked untimely, and the check of fork choice leaves it out.
 
   That is 7500 of a 12-second slot, the value of both configurations below. -/
   INCLUSION_LIST_DUE_BPS : UInt64

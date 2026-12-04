@@ -9,7 +9,7 @@ From Heze: the inclusion lists of [EIP-7805], which force transactions into the 
 
 In each slot a small committee of validators sends lists of transactions from the mempool.
 
-Attesters then vote only for a payload that satisfies these lists.
+Fork choice then extends no payload that fails these lists, so its slot can stay empty.
 
 EIP-7805 is a Draft on 2026-11-03, so these containers can still change.
 
