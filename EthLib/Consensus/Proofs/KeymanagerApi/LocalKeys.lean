@@ -134,7 +134,7 @@ theorem genesisValidatorsRoot_importKeystore (state : KeyState) (keystore passwo
 
 /-- The keystores keep the genesis validators root of the record.
 
-So every keystore of a call is checked against the root of the record before the call. -/
+So each keystore of a call is checked against the root that the record had before the call. -/
 theorem genesisValidatorsRoot_importAll (state : KeyState) (pairs : List (String × String)) :
     (importAll text limits file state pairs).2.protection.genesisValidatorsRoot =
       state.protection.genesisValidatorsRoot := by

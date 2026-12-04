@@ -88,15 +88,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1372 | 14 |
-| altair | 1389 | 14 |
-| bellatrix | 1390 | 14 |
-| shapella | 1401 | 14 |
-| dencun | 1410 | 14 |
-| pectra | 1432 | 14 |
-| fusaka | 1439 | 14 |
-| glamsterdam | 1565 | 16 |
-| hegota | 1553 | 16 |
+| phase0 | 1373 | 14 |
+| altair | 1390 | 14 |
+| bellatrix | 1391 | 14 |
+| shapella | 1402 | 14 |
+| dencun | 1411 | 14 |
+| pectra | 1433 | 14 |
+| fusaka | 1440 | 14 |
+| glamsterdam | 1566 | 16 |
+| hegota | 1554 | 16 |
 <!-- end generated -->
 
 ### Budgets of the hash-based signature theorems
@@ -9413,7 +9413,8 @@ The source leaves six points about the import open, and EthLib takes these readi
 - Whether the genesis validators root of the data must match the chain.
   Neither the Keymanager API nor EIP-3076 states a rule on the root; the schema of EIP-3076 says only that the root serves to uniquely identify the chain.
   EthLib reads data of another chain than the record as data that fails to load, so step 4 of the flow gives the status `error`.
-  Step 3 would also allow a client to read the whole file first and answer HTTP 400; the status for each keystore is EthLib's choice.
+  A client that reads the whole file at step 3 could also take another chain as a failure to read, with HTTP 400.
+  The status for each keystore is EthLib's choice.
   The check reads the root of the data against the root of the record, whether or not the data names the key, as the import of a file alone does in § Slashing protection.
   Both use one test, `Interchange.sameChain`.
   For example, data whose root differs from the record's in its last bit imports no key.
@@ -9515,7 +9516,7 @@ The source leaves three points about the exit open, and EthLib takes these readi
 A key moved between two clients keeps its slashing protection, by the use case "Move a key" of the source (`Consensus/Proofs/KeymanagerApi/Move.lean`).
 The old client holds the key, and every key that it holds under that public key can be deleted.
 With a read-only copy, the delete refuses the key and returns no data for it, so the statement needs this.
-A delete of that key alone gives data, and an import of its keystore with that data into the new client imports it.
+A delete of that key alone gives data, and an import of its keystore with that data into a new client whose record has the same genesis validators root imports it.
 Then the new client accepts a block or a vote of the key only if the old client accepted it (`checkBlock_of_move`, `checkAttestation_of_move`), and the old client no longer holds the key as a local key (`isActive_of_move`).
 The scope is one key and one move.
 The data passes from the delete to the import as a value.

@@ -4123,6 +4123,15 @@ touched pectra EthLib.Consensus.Interchange.recordBlock
 touched fusaka EthLib.Consensus.Interchange.recordBlock
 touched glamsterdam EthLib.Consensus.Interchange.recordBlock
 touched hegota EthLib.Consensus.Interchange.recordBlock
+touched phase0 EthLib.Consensus.Interchange.sameChain
+touched altair EthLib.Consensus.Interchange.sameChain
+touched bellatrix EthLib.Consensus.Interchange.sameChain
+touched shapella EthLib.Consensus.Interchange.sameChain
+touched dencun EthLib.Consensus.Interchange.sameChain
+touched pectra EthLib.Consensus.Interchange.sameChain
+touched fusaka EthLib.Consensus.Interchange.sameChain
+touched glamsterdam EthLib.Consensus.Interchange.sameChain
+touched hegota EthLib.Consensus.Interchange.sameChain
 touched phase0 EthLib.Consensus.Interchange.signingRootFields
 touched altair EthLib.Consensus.Interchange.signingRootFields
 touched bellatrix EthLib.Consensus.Interchange.signingRootFields

@@ -1960,7 +1960,7 @@ Not yet released.
 ### Changes that break callers
 
 - `POST /eth/v1/keystores` of the Keymanager API refuses slashing protection data whose genesis validators root is not that of the client's record.
-  Each keystore of a key not active then gets the status `error`, with the message "the slashing protection data is of another chain", and the call imports no key.
+  Each keystore that decrypts to a key not active then gets the status `error`, with the message "the slashing protection data is of another chain", and the call imports no key.
   Neither source states a rule on the root, so this is EthLib's reading of the schema of EIP-3076, which says that the root identifies the chain.
   In Lean, `importKeystore_eq_imported_iff` (`Consensus/Proofs/KeymanagerApi/LocalKeys.lean`) gains the condition `file.all state.protection.sameChain = true`.
   `Interchange.sameChain` (`Consensus/SlashingProtection.lean`) is new, and the import of a file alone, `Interchange.importChecked`, now tests the root through it.

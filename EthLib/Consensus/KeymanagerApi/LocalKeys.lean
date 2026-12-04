@@ -65,7 +65,7 @@ inductive ImportStatus where
   | imported
   /-- The keystore decrypted to a key that was already active. -/
   | duplicate
-  /-- The keystore did not decrypt to a key, for the reason given. -/
+  /-- The keystore was not imported: it did not decrypt, or its data failed to load. -/
   | error (message : String)
   deriving DecidableEq, Repr
 
