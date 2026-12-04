@@ -34,19 +34,21 @@ variable {preset : Preset}
 
 /-- What the adversary outputs: one state root, and two finalized headers with a branch each.
 
-Each header comes with whether its light client header is the empty one. -/
+Each header comes with the flag that the check reads: zero is its leaf when set.
+
+The game does not tie a flag to its header, which only helps the adversary. -/
 structure FinalityClaim where
   /-- The state root that both branches must reach. -/
   root : Root
   /-- The first finalized header. -/
   first : BeaconBlockHeader
-  /-- Whether the light client header of the first header is the empty one. -/
+  /-- The flag of the first header: when set, its leaf is zero. -/
   firstEmpty : Bool
   /-- The nodes of the branch of the first header, from its leaf up. -/
   firstBranch : List Bytes32
   /-- The second finalized header. -/
   second : BeaconBlockHeader
-  /-- Whether the light client header of the second header is the empty one. -/
+  /-- The flag of the second header: when set, its leaf is zero. -/
   secondEmpty : Bool
   /-- The nodes of the branch of the second header, from its leaf up. -/
   secondBranch : List Bytes32

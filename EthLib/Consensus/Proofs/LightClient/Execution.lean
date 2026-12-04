@@ -903,7 +903,7 @@ theorem isValidLightClientHeader_executionBlockHash {config : Config}
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
   [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat] in
-/-- The root that a Gloas header rebuilds for an execution header, for every slot, branch and fork.
+/-- The root that a Gloas header rebuilds for an execution header, for every flag, branch and fork.
 
 A branch shorter than the slice of the climb from the block hash gives an error. -/
 theorem rebuildLcExecutionRoot_eq {empty : Bool} {blockHash : Hash32} {branch : List Bytes32}
@@ -1009,7 +1009,7 @@ theorem validateLightClientUpdate_finalizedHeader_valid {config : Config}
     (accepted : validateLightClientUpdate config checks store update currentSlot
       genesisValidatorsRoot = .ok ())
     (finality : update.isFinalityUpdate = true)
-    (later : sameSszValue update.finalizedHeader (LightClientHeader.empty preset fork) = false) :
+    (notEmpty : sameSszValue update.finalizedHeader (LightClientHeader.empty preset fork) = false) :
     isValidLightClientHeader config update.finalizedHeader = .ok true := by
   have checked := (validateLightClientUpdate_proves accepted).2.1
   unfold validateFinality at checked

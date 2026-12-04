@@ -65,9 +65,9 @@ theorem processLightClientUpdate_finalizedHeader_ne_iff {config : Config}
 
 /-- An update that moves the finalized header proves a finalized root.
 
-The finalized slot is above the slot of the store, so it is not the genesis slot.
+The finalized slot is above the slot of the store, so the header is not the empty one.
 
-An update without a finality branch carries the empty header, whose slot is the genesis slot. -/
+An update without a finality branch carries the empty header, whose slot is zero. -/
 theorem processLightClientUpdate_isFinalityUpdate {config : Config}
     {checks : SignatureChecks} {store after : LightClientStore preset fork}
     {update : LightClientUpdate preset fork} {currentSlot : Slot} {genesisValidatorsRoot : Root}
