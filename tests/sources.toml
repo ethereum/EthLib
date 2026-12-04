@@ -146,7 +146,7 @@ commit = "1f581b8ccdc4c63acf5f2c5c1b155c690c32a8eb"
 directories = ["tests/execution/legacytests"]
 
 [repositories."ethereum/ethereum-org-website"]
-commit = "3979915ac0eaa74eb0ae9c9eb6605868ae603bac"
+commit = "f4c156194260dc4c7cf5545a7bde16e99e9701d4"
 directories = ["bindings/python/tests/ethash/spec"]
 
 [repositories."ethereum/execution-apis"]

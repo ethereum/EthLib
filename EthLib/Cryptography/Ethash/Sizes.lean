@@ -10,7 +10,7 @@ Source: Appendix J.2 of the Yellow Paper, Berlin version: [`Paper.tex`][yp].
 The Ethash specification of the Ethereum Foundation gives the same rule: [Ethash][ethash].
 
 [yp]: https://github.com/ethereum/yellowpaper/blob/beacfbd29ccc04dfd790f2282d4c4b1c0afc9b5a/Paper.tex
-[ethash]: https://github.com/ethereum/ethereum-org-website/blob/3979915ac0eaa74eb0ae9c9eb6605868ae603bac/public/content/developers/docs/consensus-mechanisms/pow/mining/mining-algorithms/ethash/index.md
+[ethash]: https://github.com/ethereum/ethereum-org-website/blob/f4c156194260dc4c7cf5545a7bde16e99e9701d4/public/content/developers/docs/consensus-mechanisms/pow/mining/mining-algorithms/ethash/index.md
 -/
 
 @[expose] public section
@@ -63,8 +63,6 @@ def noDivisorFrom (n : Nat) : Nat → Nat → Bool
 /-- Whether `n` is prime, by trial division up to its square root. -/
 def isPrime (n : Nat) : Bool :=
   -- Trial division tries every divisor from 2 to `floor(sqrt(n))`.
-  --
-  -- The specification skips `floor(sqrt(n))`, but its own tables need it tried.
   2 ≤ n && noDivisorFrom n n 2
 
 /-- The largest `x - 2 · unit · k` whose quotient by `unit` is prime, from `x` down. -/
