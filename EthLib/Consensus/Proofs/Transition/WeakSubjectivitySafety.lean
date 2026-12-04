@@ -23,7 +23,7 @@ The epochs of churn are those of the period, less the delay before a validator c
 
 Then validators with at least `1/3 - SAFETY_DECAY/100` of the stake of `V₀` are slashable.
 
-No theorem yet derives that bound on the change from the state transition, so it is an assumption.
+The state transition does not give that bound as stated, so it is an assumption.
 
 The bound follows Gasper Theorem 8.3, [arXiv 2003.03052v3](https://arxiv.org/abs/2003.03052v3).
 -/
