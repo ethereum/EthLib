@@ -857,45 +857,9 @@ private theorem deposit_churn_le_exits {g x a : ForkedBeaconState preset}
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps pre.chainSteps) aEarly
   have unit := ceiling_unit_of_guard shared genesis aligned xEarly electra guard
   have ceiling := (ceilingFloor_electra shared pre high supported twoSlots electra).1
-  -- The six stages keep activity at the current epoch and the effective balances.
-  have kept : ActiveStep cached reset ∧ EffectiveKept cached reset ∧
-      cached.validators.data.size ≤ reset.validators.data.size := by
-    refine trace.transport (fun s t => ActiveStep s t ∧ EffectiveKept s t ∧
-        s.validators.data.size ≤ t.validators.data.size)
-      (fun s => ⟨.refl s, EffectiveKept.refl s, Nat.le_refl _⟩)
-      (fun one two => ⟨one.1.trans two.1, EffectiveKept.trans one.2.1 two.2.1 one.2.2,
-        one.2.2.trans two.2.2⟩) ?_
-    intro k member s t computed
-    have edge := EpochStage.action_cases.mp computed
-    by_cases registry : k = .registry
-    · subst registry
-      have keeps := stepKeeps_processRegistryUpdates
-        (show processRegistryUpdates config s = .ok t from edge)
-      exact ⟨keeps.2, effectiveKept_registry edge, keeps.1⟩
-    · have same := edge.validators_eq ⟨registry, by rintro rfl; simp at member,
-        by rintro rfl; simp at member⟩
-      exact ⟨ActiveStep.of_validators (congrArg (·.data) same) (edge.slot_eq),
-        effectiveKept_data (congrArg (·.data) same),
-        Nat.le_of_eq (congrArg (·.data.size) same).symm⟩
-  have resetEpoch : getCurrentEpoch reset = getCurrentEpoch cached := by
-    simp only [getCurrentEpoch, kept.1.1]
-  have resetTotal := total_active_congr
-    (kept.1.2.mono (getCurrentEpoch_le_activityFixedEpoch cached)) resetEpoch kept.2.1
-  have cachedEpoch : getCurrentEpoch cached = getCurrentEpoch a.state := by
-    simp only [getCurrentEpoch, slot]
-  have cachedTotal := total_active_congr
-    (ActiveKept.of_validators (congrArg (·.data) validators) _) cachedEpoch
-    (effectiveKept_data (congrArg (·.data) validators))
-  -- Before Gloas the deposit churn is the activation and exit churn.
-  have notGloas : ¬ .glamsterdam ≤ a.fork := Nat.not_le_of_lt aEarly
-  rw [depositChurnLimit_of_lt aEarly] at churnOk
-  have exitOk : exitChurnLimit config reset = .ok churn := by
-    simpa only [exitChurnLimit, notGloas, ↓reduceIte] using churnOk
-  obtain ⟨total, read⟩ := DirectSafety.exitChurnLimit_total aEarly exitOk
-  have rate := exit_rate_le_churn aEarly read exitOk
-  have readA : getTotalActiveBalance a.state = .ok total := by
-    rw [← cachedTotal, ← resetTotal]
-    exact read
+  -- The deposits read the activation and exit churn of the total at `a`.
+  obtain ⟨total, readA, rate⟩ :=
+    depositChurn_le_activationExitChurn aEarly cached reset validators slot trace churnOk
   have bounded := total_le_ceiling_of_read (u := a) readA
     (unit.trans (ceilingAt_mono electra high (Nat.zero_le _))) ceiling
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
