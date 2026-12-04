@@ -45,6 +45,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {genesisTimeMs : UInt64} {J : Set ValidatorIndex}
   {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
     genesisTimeMs) J}
+  {optimistic : ℕ → OptimisticStore preset fork}
 
 /-! ## The calls of one validator and their obligations
 
@@ -52,12 +53,12 @@ Each call assumes inputs that the rule does not check, for the call and for each
 -/
 
 /-- One call of the rule in a run of calls by one validator. -/
-def CallAt (u : ValidatorIndex) (events : List ℕ) (first : FastConfirmationStore)
-    (i n : ℕ) (fcr after : FastConfirmationStore) : Prop :=
+def CallAt (u : ValidatorIndex) (optimistic : ℕ → OptimisticStore preset fork) (events : List ℕ)
+    (first : FastConfirmationStore) (i n : ℕ) (fcr after : FastConfirmationStore) : Prop :=
   events[i]? = some n ∧
-    ((events.take i).map fun k => (e.world k).state u).foldlM
-      (fun fcr store => store.onFastConfirmation config fcr) first = .ok fcr ∧
-    ((e.world n).state u).onFastConfirmation config fcr = .ok after
+    ((events.take i).map fun k => ((e.world k).state u, optimistic k)).foldlM
+      (fun fcr call => call.1.onFastConfirmation config call.2 fcr) first = .ok fcr ∧
+    ((e.world n).state u).onFastConfirmation config (optimistic n) fcr = .ok after
 
 /-- The inputs of the coverage step for one walked member of one call. -/
 def MemberObligations [DecidablePred (· ∈ J)] (u : ValidatorIndex) (n : ℕ) (head : Root)
@@ -123,13 +124,15 @@ The rule checks none of them.
 They buy the call's honest target count and the realized justification of each walked root.
 
 A call that keeps its start walks no roots, so it assumes nothing. -/
-def CallObligations [DecidablePred (· ∈ J)] (margin limit : ℕ) (u : ValidatorIndex) (n : ℕ)
-    (fcr after : FastConfirmationStore) : Prop :=
+def CallObligations [DecidablePred (· ∈ J)] (margin limit : ℕ) (u : ValidatorIndex)
+    (optimistic : ℕ → OptimisticStore preset fork) (n : ℕ) (fcr after : FastConfirmationStore) :
+    Prop :=
   ∀ (head : ForkChoiceNode) (slot : Slot) (start : Root) (source : BeaconState preset fork)
     (chain later : List Root),
     ((e.world n).state u).getHead config = .ok head →
     ((e.world n).state u).getCurrentSlot config = .ok slot →
-    ((e.world n).state u).SelectsStart config after fcr.confirmedRoot head.root slot start →
+    ((e.world n).state u).SelectsStart config (optimistic n) after fcr.confirmedRoot head.root slot
+      start →
     ((e.world n).state u).checkpointState after.currentEpochObservedJustifiedCheckpoint =
       .ok source →
     ((e.world n).state u).getAncestorRoots head.root start =
@@ -186,7 +189,7 @@ theorem Execution.lt_two_mul_honest_supportersOf_of_isOneConfirmed
       lastSlot = .ok adversary)
     (participantsOk : ((e.world n).state u).getCommitteesBetweenSlots head startSlot lastSlot =
       .ok participants)
-    (confirmed : ((e.world n).state u).isOneConfirmed config head balanceSource
+    (confirmed : ((e.world n).state u).isOneConfirmed config (optimistic n) head balanceSource
       (((e.world n).state u).tallyVotes balanceSource) root = .ok true)
     (supportersIn : ∀ v ∈ ((e.world n).state u).supportersOf balanceSource ⟨root, .pending⟩,
       v ∈ participants)
@@ -213,8 +216,10 @@ The balance source of a call is on the chain of the parent of each walked member
 -/
 
 /-- A passed chain-safety test reads the observed checkpoint on the confirmed root. -/
-private theorem chainSafe_read {store : Store preset fork} {fcr : FastConfirmationStore}
-    {head root : Root} (safe : store.isConfirmedChainSafe config fcr head root = .ok true) :
+private theorem chainSafe_read {store : Store preset fork}
+    {optimistic : OptimisticStore preset fork}
+    {fcr : FastConfirmationStore} {head root : Root}
+    (safe : store.isConfirmedChainSafe config optimistic fcr head root = .ok true) :
     store.getCheckpointBlock root fcr.currentEpochObservedJustifiedCheckpoint.epoch =
       .ok fcr.currentEpochObservedJustifiedCheckpoint.root := by
   unfold Store.isConfirmedChainSafe at safe
@@ -250,12 +255,13 @@ private theorem blockEpoch_of_found {store : Store preset fork} {root : Root}
 
 At that slot the root would be a block at the current slot, which is never one-confirmed. -/
 private theorem not_start_of_confirmed {store : Store preset fork}
+    {optimistic : OptimisticStore preset fork}
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     (slots : 0 < config.SLOT_DURATION_MS) (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     {slot : Slot} (slotOk : store.getCurrentSlot config = .ok slot)
     {root head : Root} {source : BeaconState preset fork}
     (rootEpochOk : store.getBlockEpoch root = .ok (computeEpochAtSlot preset slot))
-    (confirmed : store.isOneConfirmed config head source (store.tallyVotes source) root =
+    (confirmed : store.isOneConfirmed config optimistic head source (store.tallyVotes source) root =
       .ok true) :
     isStartSlotAtEpoch preset slot = .ok false := by
   obtain ⟨block, held, epochEq⟩ := found_of_blockEpoch rootEpochOk
@@ -356,6 +362,7 @@ That check reads the root's unrealized justification, which the store's bounds.
 
 An older root reads a voting source two epochs back at most, which the store's also bounds. -/
 private theorem root_recent {store : Store preset fork}
+    {optimistic : OptimisticStore preset fork}
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     (sound : Invariant anchorState) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (slots : 0 < config.SLOT_DURATION_MS) (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
@@ -366,7 +373,7 @@ private theorem root_recent {store : Store preset fork}
     (startRec : Recent store E c start)
     (checked : store.FastConfirmationChecked config fcr head start root)
     (walked : store.getAncestorRoots head start = .ok (chain ++ root :: later))
-    (confirmed : store.isOneConfirmed config head source (store.tallyVotes source) root =
+    (confirmed : store.isOneConfirmed config optimistic head source (store.tallyVotes source) root =
       .ok true) :
     Recent store E c root := by
   obtain ⟨startBlock, startFound, recent, R, T⟩ := checked_start slotOk hE startRec checked
@@ -405,13 +412,14 @@ private theorem root_recent {store : Store preset fork}
 
 /-- A successful call returns a held block. -/
 theorem root_known {store : Store preset fork}
+    {optimistic : OptimisticStore preset fork}
     (reached : Store.Reachable config anchorState anchorBlock store)
     (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (nonzero : hashTreeRoot anchorState ≠ .ok (Vector.replicate 32 0))
     {fcr after : FastConfirmationStore}
-    (called : store.onFastConfirmation config fcr = .ok after) :
+    (called : store.onFastConfirmation config optimistic fcr = .ok after) :
     ∃ epoch, store.getBlockEpoch after.confirmedRoot = .ok epoch := by
   obtain ⟨head, slot, start, -, -, selected, result⟩ := Store.onFastConfirmation_checked called
   rcases result with same | ⟨-, checked, -⟩
@@ -430,8 +438,8 @@ theorem root_known {store : Store preset fork}
 /-- A call after the first one has the call before it, whose result the call reads. -/
 theorem callAt_previous {u : ValidatorIndex} {events : List ℕ}
     {first : FastConfirmationStore} {j n : ℕ} {fcr after : FastConfirmationStore}
-    (calls : CallAt (e := e) u events first (j + 1) n fcr after) :
-    ∃ m fcr', CallAt (e := e) u events first j m fcr' fcr := by
+    (calls : CallAt (e := e) u optimistic events first (j + 1) n fcr after) :
+    ∃ m fcr', CallAt (e := e) u optimistic events first j m fcr' fcr := by
   obtain ⟨found, run, called⟩ := calls
   have lt : j < events.length := by
     obtain ⟨bound, _⟩ := List.getElem?_eq_some_iff.mp found
@@ -447,8 +455,9 @@ theorem callAt_previous {u : ValidatorIndex} {events : List ℕ}
   exact ⟨fcr', List.getElem?_eq_getElem lt, before, lastOk⟩
 
 /-- A successful call has a next slot. -/
-private theorem next_exists {store : Store preset fork} {fcr after : FastConfirmationStore}
-    (called : store.onFastConfirmation config fcr = .ok after) {slot : Slot}
+private theorem next_exists {store : Store preset fork} {optimistic : OptimisticStore preset fork}
+    {fcr after : FastConfirmationStore}
+    (called : store.onFastConfirmation config optimistic fcr = .ok after) {slot : Slot}
     (slotOk : store.getCurrentSlot config = .ok slot) :
     ∃ next, addChecked slot 1 = .ok next := by
   unfold Store.onFastConfirmation at called
@@ -530,7 +539,7 @@ theorem call_order (ctx : CallsCtx (e := e) anchor u events firstSlot limit)
 Its observed checkpoint is the anchor's finalized one. -/
 theorem call_zero (long : 1 < preset.SLOTS_PER_EPOCH) {n : ℕ}
     {fcr after : FastConfirmationStore}
-    (calls : CallAt (e := e) u events (getFastConfirmationStore anchor) 0 n fcr after) :
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) 0 n fcr after) :
     fcr = getFastConfirmationStore anchor ∧
       after.currentEpochObservedJustifiedCheckpoint = anchor.finalizedCheckpoint := by
   obtain ⟨-, run, called⟩ := calls
@@ -560,8 +569,9 @@ At an epoch's first slot, its observed checkpoint is the earlier call's unrealiz
 At any other slot, it keeps the observed checkpoint of the earlier call. -/
 theorem call_succ (ctx : CallsCtx (e := e) anchor u events firstSlot limit) {j n : ℕ}
     {fcr after : FastConfirmationStore}
-    (calls : CallAt (e := e) u events (getFastConfirmationStore anchor) (j + 1) n fcr after) :
-    ∃ m fcr', CallAt (e := e) u events (getFastConfirmationStore anchor) j m fcr' fcr ∧
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) (j + 1) n
+      fcr after) :
+    ∃ m fcr', CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) j m fcr' fcr ∧
       m < n ∧ (e.world m).time < (e.world n).time ∧
       ∃ slot, ((e.world n).state u).getCurrentSlot config = .ok slot ∧
         slot.toNat = firstSlot.toNat + (j + 1) ∧
@@ -603,10 +613,11 @@ theorem call_succ (ctx : CallsCtx (e := e) anchor u events firstSlot limit) {j n
 That earlier call is at an earlier slot, of an earlier epoch. -/
 theorem call_observed_origin (ctx : CallsCtx (e := e) anchor u events firstSlot limit)
     {i n : ℕ} {fcr after : FastConfirmationStore}
-    (calls : CallAt (e := e) u events (getFastConfirmationStore anchor) i n fcr after) :
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after) :
     after.currentEpochObservedJustifiedCheckpoint = anchor.finalizedCheckpoint ∨
       ∃ (j m : ℕ) (fcr' after' : FastConfirmationStore) (earlier current : Slot),
-        CallAt (e := e) u events (getFastConfirmationStore anchor) j m fcr' after' ∧ j < i ∧
+        CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) j m fcr' after' ∧
+          j < i ∧
         ((e.world m).state u).getCurrentSlot config = .ok earlier ∧
         ((e.world n).state u).getCurrentSlot config = .ok current ∧
         earlier < current ∧
@@ -665,7 +676,7 @@ theorem observed_epoch_le_justified
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
     {i n : ℕ} {fcr after : FastConfirmationStore}
-    (calls : CallAt (e := e) u events (getFastConfirmationStore anchor) i n fcr after)
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ}
     (afterCall : (e.world n).time ≤ (e.world k).time) (bounded : (e.world k).time ≤ limit)
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
@@ -737,7 +748,7 @@ The call and the receiver's event are by the limit. -/
 theorem justified_eq_observed (ctx : CallsCtx (e := e) anchor u events firstSlot limit)
     {horizon : Epoch} (selected : SelectedCheckpointsAgree (e := e) horizon limit)
     {i n : ℕ} {fcr after : FastConfirmationStore}
-    (calls : CallAt (e := e) u events (getFastConfirmationStore anchor) i n fcr after)
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     (callBound : (e.world n).time ≤ limit) {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ}
     (bounded : (e.world k).time ≤ limit)
     (sameEpoch : ((e.world k).state w).justifiedCheckpoint.epoch =
@@ -856,10 +867,10 @@ private def Facts (anchor : Store preset fork) (u : ValidatorIndex) (f j m : ℕ
 Every start that the call may select, kept, finalized or observed, has the recency facts. -/
 private theorem start_recent (ctx : CallsCtx (e := e) anchor u events firstSlot limit) {i n : ℕ}
     {fcr after : FastConfirmationStore}
-    (calls : CallAt (e := e) u events (getFastConfirmationStore anchor) i n fcr after)
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     (bound : (e.world n).time ≤ limit)
     (prev : ∀ j, i = j + 1 → ∀ m fcr',
-      CallAt (e := e) u events (getFastConfirmationStore anchor) j m fcr' fcr →
+      CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) j m fcr' fcr →
       (e.world m).time ≤ limit → Facts (e := e) anchor u firstSlot.toNat j m fcr) :
     after.currentEpochObservedJustifiedCheckpoint.epoch.toNat + 1 ≤
         (firstSlot.toNat + i) / preset.SLOTS_PER_EPOCH.toNat ∧
@@ -869,7 +880,8 @@ private theorem start_recent (ctx : CallsCtx (e := e) anchor u events firstSlot 
       ∀ (head : ForkChoiceNode) (slot : Slot) (start : Root),
         ((e.world n).state u).getHead config = .ok head →
         ((e.world n).state u).getCurrentSlot config = .ok slot →
-        ((e.world n).state u).SelectsStart config after fcr.confirmedRoot head.root slot start →
+        ((e.world n).state u).SelectsStart config (optimistic n) after fcr.confirmedRoot head.root
+          slot start →
         Recent ((e.world n).state u) ((firstSlot.toNat + i) / preset.SLOTS_PER_EPOCH.toNat)
           after.currentEpochObservedJustifiedCheckpoint start := by
   have forward := ctx.forward n
@@ -886,7 +898,7 @@ private theorem start_recent (ctx : CallsCtx (e := e) anchor u events firstSlot 
   have rel : (after.currentEpochObservedJustifiedCheckpoint = anchor.finalizedCheckpoint ∧
         fcr.confirmedRoot = anchor.finalizedCheckpoint.root) ∨
       ∃ j m fcr', i = j + 1 ∧
-        CallAt (e := e) u events (getFastConfirmationStore anchor) j m fcr' fcr ∧ m < n ∧
+        CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) j m fcr' fcr ∧ m < n ∧
         (e.world m).time ≤ limit ∧ Facts (e := e) anchor u firstSlot.toNat j m fcr ∧
         ((isStartSlotAtEpoch preset slotN = .ok true ∧
             after.currentEpochObservedJustifiedCheckpoint =
@@ -1012,10 +1024,10 @@ private theorem start_recent (ctx : CallsCtx (e := e) anchor u events firstSlot 
 /-- One call keeps the facts. -/
 private theorem facts_step (ctx : CallsCtx (e := e) anchor u events firstSlot limit) {i n : ℕ}
     {fcr after : FastConfirmationStore}
-    (calls : CallAt (e := e) u events (getFastConfirmationStore anchor) i n fcr after)
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     (bound : (e.world n).time ≤ limit)
     (prev : ∀ j, i = j + 1 → ∀ m fcr',
-      CallAt (e := e) u events (getFastConfirmationStore anchor) j m fcr' fcr →
+      CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) j m fcr' fcr →
       (e.world m).time ≤ limit → Facts (e := e) anchor u firstSlot.toNat j m fcr) :
     Facts (e := e) anchor u firstSlot.toNat i n after := by
   obtain ⟨cb, ca, startRec⟩ := start_recent ctx calls bound prev
@@ -1038,7 +1050,7 @@ private theorem facts_step (ctx : CallsCtx (e := e) anchor u events firstSlot li
 /-- Every call by the limit has the facts, by induction over the calls. -/
 private theorem facts (ctx : CallsCtx (e := e) anchor u events firstSlot limit) :
     ∀ i n fcr after,
-      CallAt (e := e) u events (getFastConfirmationStore anchor) i n fcr after →
+      CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after →
       (e.world n).time ≤ limit → Facts (e := e) anchor u firstSlot.toNat i n after := by
   intro i
   induction i with
@@ -1076,13 +1088,13 @@ theorem sourceOnParentChain_of_walk {anchor : Store preset fork}
       computeTimeAtSlotMs config genesisTimeMs slot = .ok begin ∧
       (e.world n).time = begin.toNat)
     {i n : ℕ} {fcr after : FastConfirmationStore}
-    (calls : CallAt (e := e) u events (getFastConfirmationStore anchor) i n fcr after)
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     (nBound : (e.world n).time ≤ limit)
     {head : ForkChoiceNode} {slot : Slot} {startRoot : Root} {chain later : List Root}
     (headOk : ((e.world n).state u).getHead config = .ok head)
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
-    (selects : ((e.world n).state u).SelectsStart config after fcr.confirmedRoot head.root slot
-      startRoot)
+    (selects : ((e.world n).state u).SelectsStart config (optimistic n) after fcr.confirmedRoot
+      head.root slot startRoot)
     (checked : ((e.world n).state u).FastConfirmationChecked config after head.root startRoot
       after.confirmedRoot)
     (walked : ((e.world n).state u).getAncestorRoots head.root startRoot =
@@ -1269,14 +1281,14 @@ theorem walk_inputs [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset
     {firstSlot : Slot}
     (ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot)
     {i n : ℕ} {fcr after : FastConfirmationStore}
-    (calls : CallAt (e := e) u events (getFastConfirmationStore anchor) i n fcr after)
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     (nBound : (e.world n).time ≤ limit)
     {head : ForkChoiceNode} {slot : Slot} {start : Root} {source : BeaconState preset fork}
     {chain later : List Root}
     (headOk : ((e.world n).state u).getHead config = .ok head)
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
-    (selects : ((e.world n).state u).SelectsStart config after fcr.confirmedRoot head.root slot
-      start)
+    (selects : ((e.world n).state u).SelectsStart config (optimistic n) after fcr.confirmedRoot
+      head.root slot start)
     (checked : ((e.world n).state u).FastConfirmationChecked config after head.root start
       after.confirmedRoot)
     (sourceOk : ((e.world n).state u).checkpointState
@@ -1284,9 +1296,9 @@ theorem walk_inputs [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset
     (walked : ((e.world n).state u).getAncestorRoots head.root start =
       .ok (chain ++ after.confirmedRoot :: later))
     (confirmedAll : ∀ member ∈ chain ++ [after.confirmedRoot],
-      ((e.world n).state u).isOneConfirmed config head.root source
+      ((e.world n).state u).isOneConfirmed config (optimistic n) head.root source
         (((e.world n).state u).tallyVotes source) member = .ok true)
-    (obligations : CallObligations (e := e) 0 limit u n fcr after)
+    (obligations : CallObligations (e := e) 0 limit u optimistic n fcr after)
     (startInv : CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n start) :
     CallCheckpointInputs (e := e) 0 anchor.finalizedCheckpoint.root u n after head start
       after.confirmedRoot := by
@@ -1354,7 +1366,7 @@ theorem walk_invariant [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store pre
     {firstSlot : Slot}
     (ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot)
     {i n : ℕ} {fcr after : FastConfirmationStore}
-    (calls : CallAt (e := e) u events (getFastConfirmationStore anchor) i n fcr after)
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     {head : ForkChoiceNode} {slot : Slot} {start : Root} {source : BeaconState preset fork}
     {chain later : List Root}
     (headOk : ((e.world n).state u).getHead config = .ok head)
@@ -1364,7 +1376,7 @@ theorem walk_invariant [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store pre
     (walked : ((e.world n).state u).getAncestorRoots head.root start =
       .ok (chain ++ after.confirmedRoot :: later))
     (confirmedAll : ∀ member ∈ chain ++ [after.confirmedRoot],
-      ((e.world n).state u).isOneConfirmed config head.root source
+      ((e.world n).state u).isOneConfirmed config (optimistic n) head.root source
         (((e.world n).state u).tallyVotes source) member = .ok true)
     (startInv : CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n start)
     (inputs : CallCheckpointInputs (e := e) 0 anchor.finalizedCheckpoint.root u n after head
@@ -1448,14 +1460,14 @@ theorem walk_holds [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset 
     {firstSlot : Slot}
     (ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot)
     {i n : ℕ} {fcr after : FastConfirmationStore}
-    (calls : CallAt (e := e) u events (getFastConfirmationStore anchor) i n fcr after)
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     (nBound : (e.world n).time ≤ limit)
     {head : ForkChoiceNode} {slot : Slot} {start : Root} {source : BeaconState preset fork}
     {chain later : List Root}
     (headOk : ((e.world n).state u).getHead config = .ok head)
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
-    (selects : ((e.world n).state u).SelectsStart config after fcr.confirmedRoot head.root slot
-      start)
+    (selects : ((e.world n).state u).SelectsStart config (optimistic n) after fcr.confirmedRoot
+      head.root slot start)
     (checked : ((e.world n).state u).FastConfirmationChecked config after head.root start
       after.confirmedRoot)
     (sourceOk : ((e.world n).state u).checkpointState
@@ -1463,9 +1475,9 @@ theorem walk_holds [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset 
     (walked : ((e.world n).state u).getAncestorRoots head.root start =
       .ok (chain ++ after.confirmedRoot :: later))
     (confirmedAll : ∀ member ∈ chain ++ [after.confirmedRoot],
-      ((e.world n).state u).isOneConfirmed config head.root source
+      ((e.world n).state u).isOneConfirmed config (optimistic n) head.root source
         (((e.world n).state u).tallyVotes source) member = .ok true)
-    (obligations : CallObligations (e := e) 0 limit u n fcr after) :
+    (obligations : CallObligations (e := e) 0 limit u optimistic n fcr after) :
     HonestHoldsFrom (e := e) after.confirmedRoot (e.world n).time limit ∨
       Bad (e := e) pre limit := by
   have rootMem : after.confirmedRoot ∈ chain ++ [after.confirmedRoot] := by simp
@@ -1514,7 +1526,7 @@ theorem walk_holds [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset 
   -- The terms of the root's one-confirmation.
   have confirmed := confirmedAll _ rootMem
   obtain ⟨support, threshold, supportOk, thresholdOk, -⟩ :=
-    Store.isOneConfirmed_eq_ok_true_iff.mp confirmed
+    Store.exists_threshold_lt_of_isOneConfirmed confirmed
   obtain ⟨readSlot, readBlock, parent, boost, first, last, maximum, discount, adversary,
     readSlotOk, readBlockOk, parentOk, boostOk, firstOk, lastOk, maximumOk, discountOk,
     adversaryOk⟩ := Store.computeSafetyThreshold_eq_ok thresholdOk
@@ -1685,14 +1697,14 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
     (ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot)
     (good : Good (e := e) horizon limit)
     {i n : ℕ} {fcr after : FastConfirmationStore}
-    (calls : CallAt (e := e) u events (getFastConfirmationStore anchor) i n fcr after)
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     (nBound : (e.world n).time ≤ limit)
     {head : ForkChoiceNode} {slot : Slot} {start : Root} {source : BeaconState preset fork}
     {chain later : List Root}
     (headOk : ((e.world n).state u).getHead config = .ok head)
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
-    (selects : ((e.world n).state u).SelectsStart config after fcr.confirmedRoot head.root slot
-      start)
+    (selects : ((e.world n).state u).SelectsStart config (optimistic n) after fcr.confirmedRoot
+      head.root slot start)
     (checked : ((e.world n).state u).FastConfirmationChecked config after head.root start
       after.confirmedRoot)
     (sourceOk : ((e.world n).state u).checkpointState
@@ -1700,9 +1712,9 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
     (walked : ((e.world n).state u).getAncestorRoots head.root start =
       .ok (chain ++ after.confirmedRoot :: later))
     (confirmedAll : ∀ member ∈ chain ++ [after.confirmedRoot],
-      ((e.world n).state u).isOneConfirmed config head.root source
+      ((e.world n).state u).isOneConfirmed config (optimistic n) head.root source
         (((e.world n).state u).tallyVotes source) member = .ok true)
-    (obligations : CallObligations (e := e) 0 limit u n fcr after)
+    (obligations : CallObligations (e := e) 0 limit u optimistic n fcr after)
     (startInv : CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n start)
     (startCovers : HonestHeadsCover (e := e) start (e.world n).time (limit + 1))
     (inputs : CallCheckpointInputs (e := e) 0 anchor.finalizedCheckpoint.root u n after head
@@ -1771,7 +1783,7 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store 
     · simp [List.mem_singleton.mp h]
   -- The member's reads, from its confirmation.
   obtain ⟨support, threshold, supportOk, thresholdOk, -⟩ :=
-    Store.isOneConfirmed_eq_ok_true_iff.mp (confirmedAll m hm)
+    Store.exists_threshold_lt_of_isOneConfirmed (confirmedAll m hm)
   obtain ⟨s, block, parent, boost, first, last, maximum, discount, adversary, sOk, blockOk,
     parentOk, boostOk, firstOk, lastOk, maximumOk, discountOk, adversaryOk⟩ :=
     Store.computeSafetyThreshold_eq_ok thresholdOk

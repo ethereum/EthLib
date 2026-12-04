@@ -130,7 +130,7 @@ theorem disjoint_supportersOf_equivocatorsOf {state balanceSource : BeaconState 
   rw [honest] at known
   exact absurd known (by simp)
 
-variable {config : Config}
+variable {config : Config} {optimistic : OptimisticStore preset fork}
 
 /-- With aligned effective balances, each stake is a whole number of 100 Gwei.
 
@@ -170,8 +170,8 @@ theorem lt_two_mul_honest_supportersOf_of_weighed {J : Set ValidatorIndex}
     (rangeOk : store.computeAdversarialWeight config head balanceSource startSlot lastSlot =
       .ok adversary)
     -- The votes come from the tally of the source, as the handler of the rule takes them.
-    (confirmed : store.isOneConfirmed config head balanceSource (store.tallyVotes balanceSource)
-      root = .ok true)
+    (confirmed : store.isOneConfirmed config optimistic head balanceSource
+      (store.tallyVotes balanceSource) root = .ok true)
     -- `W` must hold each supporter.
     (supportersIn : store.supportersOf balanceSource ⟨root, .pending⟩ ⊆ W)
     -- `W` must hold each active member of the committees of the range.
@@ -208,7 +208,7 @@ theorem lt_two_mul_honest_supportersOf_of_weighed {J : Set ValidatorIndex}
         {v ∈ store.supportersOf balanceSource ⟨root, .pending⟩ | v ∈ J} := by
   -- The store reads the support, the threshold, the weight and the equivocators.
   obtain ⟨support, threshold, supportOk, thresholdOk, -⟩ :=
-    isOneConfirmed_eq_ok_true_iff.mp confirmed
+    exists_threshold_lt_of_isOneConfirmed confirmed
   obtain ⟨weight, equivocation, weightOk, equivocationOk⟩ := computeAdversarialWeight_eq_ok rangeOk
   obtain ⟨participants, participantsOk, equivocators⟩ :=
     exists_stake_equivocatorsOf_of_getEquivocationScore equivocationOk
@@ -255,8 +255,8 @@ theorem lt_two_mul_honest_supportersOf_of_isOneConfirmed {J : Set ValidatorIndex
     (rangeOk : store.computeAdversarialWeight config head balanceSource startSlot lastSlot =
       .ok adversary)
     (participantsOk : store.getCommitteesBetweenSlots head startSlot lastSlot = .ok participants)
-    (confirmed : store.isOneConfirmed config head balanceSource (store.tallyVotes balanceSource)
-      root = .ok true)
+    (confirmed : store.isOneConfirmed config optimistic head balanceSource
+      (store.tallyVotes balanceSource) root = .ok true)
     -- Each supporter must be a member of the committees of the range.
     --
     -- The store checks a vote against the committees in the state of its target.
@@ -324,8 +324,8 @@ theorem lt_two_mul_honest_supportersOf_of_covered {J : Set ValidatorIndex}
     (rangeOk : store.computeAdversarialWeight config head balanceSource startSlot lastSlot =
       .ok adversary)
     (covered : isFullValidatorSetCovered preset startSlot lastSlot = .ok true)
-    (confirmed : store.isOneConfirmed config head balanceSource (store.tallyVotes balanceSource)
-      root = .ok true)
+    (confirmed : store.isOneConfirmed config optimistic head balanceSource
+      (store.tallyVotes balanceSource) root = .ok true)
     -- Each effective balance of the source must be a whole number of increments.
     (aligned : EffectiveBalancesAligned balanceSource)
     -- An increment must be a whole number of 100 Gwei, as 10^9 Gwei in the presets is.

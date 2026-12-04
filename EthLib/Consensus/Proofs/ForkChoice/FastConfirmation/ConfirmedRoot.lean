@@ -24,7 +24,7 @@ variable {preset : Preset} {fork : Fork}
 
 namespace Store
 
-variable {config : Config} {store : Store preset fork}
+variable {config : Config} {store : Store preset fork} {optimistic : OptimisticStore preset fork}
 
 /-- The checkpoint tests that a block confirmed after the start passes.
 
@@ -74,13 +74,14 @@ The block is at most one epoch behind the current epoch, and the head descends f
 
 At the first slot of an epoch, the chain of that block must also still be safe. -/
 def KeepsConfirmedRoot (store : Store preset fork) (config : Config)
-    (fcr : FastConfirmationStore) (confirmed head : Root) (slot : Slot) : Prop :=
+    (optimistic : OptimisticStore preset fork) (fcr : FastConfirmationStore) (confirmed head : Root)
+    (slot : Slot) : Prop :=
   (∃ epoch blockEpoch, store.getCurrentStoreEpoch config = .ok epoch ∧
       store.getBlockEpoch confirmed = .ok blockEpoch ∧
       epoch.toNat ≤ blockEpoch.toNat + 1) ∧
     store.isAncestor ⟨head, .pending⟩ ⟨confirmed, .pending⟩ = .ok true ∧
     (isStartSlotAtEpoch preset slot = .ok true →
-      store.isConfirmedChainSafe config fcr head confirmed = .ok true)
+      store.isConfirmedChainSafe config optimistic fcr head confirmed = .ok true)
 
 /-- The four checks that replace the base by the observed justified block.
 
@@ -107,11 +108,12 @@ The base is the block stored before when it passes its three checks, else the fi
 
 The start is the observed justified block when the four replacement checks pass, else the base. -/
 def SelectsStart (store : Store preset fork) (config : Config)
-    (fcr : FastConfirmationStore) (confirmed head : Root) (slot : Slot) (start : Root) : Prop :=
+    (optimistic : OptimisticStore preset fork) (fcr : FastConfirmationStore) (confirmed head : Root)
+    (slot : Slot) (start : Root) : Prop :=
   ∃ base,
-    (base = confirmed ∧ store.KeepsConfirmedRoot config fcr confirmed head slot ∨
+    (base = confirmed ∧ store.KeepsConfirmedRoot config optimistic fcr confirmed head slot ∨
       base = store.finalizedCheckpoint.root ∧
-        ¬store.KeepsConfirmedRoot config fcr confirmed head slot) ∧
+        ¬store.KeepsConfirmedRoot config optimistic fcr confirmed head slot) ∧
     (start = base ∧ ¬store.ReplacesBase config fcr head base slot ∨
       start = fcr.currentEpochObservedJustifiedCheckpoint.root ∧
         store.ReplacesBase config fcr head base slot)
@@ -120,11 +122,11 @@ def SelectsStart (store : Store preset fork) (config : Config)
 
 This keeps only some of the checks that decide it. -/
 theorem SelectsStart.eq_or {fcr : FastConfirmationStore} {confirmed head start : Root}
-    {slot : Slot} (selected : store.SelectsStart config fcr confirmed head slot start) :
+    {slot : Slot} (selected : store.SelectsStart config optimistic fcr confirmed head slot start) :
     start = confirmed ∧
         store.isAncestor ⟨head, .pending⟩ ⟨confirmed, .pending⟩ = .ok true ∧
         (isStartSlotAtEpoch preset slot = .ok true →
-          store.isConfirmedChainSafe config fcr head confirmed = .ok true) ∨
+          store.isConfirmedChainSafe config optimistic fcr head confirmed = .ok true) ∨
       start = store.finalizedCheckpoint.root ∨
       start = fcr.currentEpochObservedJustifiedCheckpoint.root ∧
         isStartSlotAtEpoch preset slot = .ok true ∧
@@ -201,12 +203,12 @@ private theorem target_checked_loop {head start init out : Root} {roots : List R
 That root passes the checkpoint tests when the start is at most one epoch behind. -/
 private theorem findLatestConfirmedDescendant_walk {fcr : FastConfirmationStore}
     {head start root : Root}
-    (found : store.findLatestConfirmedDescendant config fcr head start = .ok root) :
+    (found : store.findLatestConfirmedDescendant config optimistic fcr head start = .ok root) :
     root = start ∨
       (∃ balanceSource chain later,
         store.checkpointState fcr.currentEpochObservedJustifiedCheckpoint = .ok balanceSource ∧
         store.getAncestorRoots head start = .ok (chain ++ root :: later) ∧
-        ∀ member ∈ chain ++ [root], store.isOneConfirmed config head balanceSource
+        ∀ member ∈ chain ++ [root], store.isOneConfirmed config optimistic head balanceSource
           (store.tallyVotes balanceSource) member = .ok true) ∧
       ((∀ epoch startEpoch, store.getCurrentStoreEpoch config = .ok epoch →
         store.getBlockEpoch start = .ok startEpoch → epoch.toNat ≤ startEpoch.toNat + 1) →
@@ -220,7 +222,7 @@ private theorem findLatestConfirmedDescendant_walk {fcr : FastConfirmationStore}
   obtain ⟨atStart, atStartOk, found⟩ := found
   extract_lets arith recentCheck source tally confirmedRoot finish current previous at found
   let good (root : Root) : Prop := ∃ state, source = .ok state ∧
-    store.isOneConfirmed config head state (store.tallyVotes state) root = .ok true
+    store.isOneConfirmed config optimistic head state (store.tallyVotes state) root = .ok true
   let chainTo (root : Root) : Prop := root = start ∨ ∃ chain later,
     store.getAncestorRoots head start = .ok (chain ++ root :: later) ∧
     ∀ member ∈ chain ++ [root], good member
@@ -241,7 +243,7 @@ private theorem findLatestConfirmedDescendant_walk {fcr : FastConfirmationStore}
       exact confirmed
   have oneStep {x s : Root} {r : ForInStep Root}
       (stepped : (do
-        if !(← store.isOneConfirmed config head (← source) (← tally) x) then
+        if !(← store.isOneConfirmed config optimistic head (← source) (← tally) x) then
           return ForInStep.done s
         return ForInStep.yield x) = .ok r) :
       r = .done s ∨ r = .yield x ∧ good x := by
@@ -471,7 +473,7 @@ private theorem findLatestConfirmedDescendant_walk {fcr : FastConfirmationStore}
         if (← store.getBlockEpoch x) > (← store.getBlockEpoch s) then
           if !(← store.willCurrentTargetBeJustified config head) then
             return ForInStep.done s
-        if !(← store.isOneConfirmed config head (← source) (← tally) x) then
+        if !(← store.isOneConfirmed config optimistic head (← source) (← tally) x) then
           return ForInStep.done s
         return ForInStep.yield x) = .ok r →
         r = ForInStep.done s ∨ r = .yield x ∧ good x ∧
@@ -550,7 +552,7 @@ theorem findLatestConfirmedDescendant_checked {fcr : FastConfirmationStore}
     {head start root : Root}
     (recent : ∀ epoch startEpoch, store.getCurrentStoreEpoch config = .ok epoch →
       store.getBlockEpoch start = .ok startEpoch → epoch.toNat ≤ startEpoch.toNat + 1)
-    (found : store.findLatestConfirmedDescendant config fcr head start = .ok root) :
+    (found : store.findLatestConfirmedDescendant config optimistic fcr head start = .ok root) :
     root = start ∨ store.FastConfirmationChecked config fcr head start root := by
   exact (findLatestConfirmedDescendant_walk found).imp id (fun h => h.2 recent)
 
@@ -564,7 +566,7 @@ The theorem does not record the other checks of the two walks of the rule:
 - the two checks on the justification of the target of the current epoch. -/
 theorem findLatestConfirmedDescendant_eq_or {fcr : FastConfirmationStore}
     {head start root : Root}
-    (found : store.findLatestConfirmedDescendant config fcr head start = .ok root) :
+    (found : store.findLatestConfirmedDescendant config optimistic fcr head start = .ok root) :
     root = start ∨ ∃ balanceSource chain later,
       -- The votes are those of the state of the observed justified checkpoint.
       store.checkpointState fcr.currentEpochObservedJustifiedCheckpoint = .ok balanceSource ∧
@@ -573,7 +575,7 @@ theorem findLatestConfirmedDescendant_eq_or {fcr : FastConfirmationStore}
       -- Its oldest root comes first.
       store.getAncestorRoots head start = .ok (chain ++ root :: later) ∧
       -- Each root of the walk before it is one-confirmed too.
-      ∀ member ∈ chain ++ [root], store.isOneConfirmed config head balanceSource
+      ∀ member ∈ chain ++ [root], store.isOneConfirmed config optimistic head balanceSource
         (store.tallyVotes balanceSource) member = .ok true := by
   exact (findLatestConfirmedDescendant_walk found).imp id And.left
 
@@ -581,15 +583,15 @@ theorem findLatestConfirmedDescendant_eq_or {fcr : FastConfirmationStore}
 
 It is that start, or a later one-confirmed root of the walk that passes the checkpoint tests. -/
 private theorem getLatestConfirmed_walk {fcr : FastConfirmationStore} {head root : Root}
-    (latest : store.getLatestConfirmed config fcr head = .ok root) :
+    (latest : store.getLatestConfirmed config optimistic fcr head = .ok root) :
     ∃ slot start, store.getCurrentSlot config = .ok slot ∧
-      store.SelectsStart config fcr fcr.confirmedRoot head slot start ∧
+      store.SelectsStart config optimistic fcr fcr.confirmedRoot head slot start ∧
       (root = start ∨ store.FastConfirmationChecked config fcr head start root ∧
-        store.findLatestConfirmedDescendant config fcr head start = .ok root ∧
+        store.findLatestConfirmedDescendant config optimistic fcr head start = .ok root ∧
         ∃ balanceSource chain later,
           store.checkpointState fcr.currentEpochObservedJustifiedCheckpoint = .ok balanceSource ∧
           store.getAncestorRoots head start = .ok (chain ++ root :: later) ∧
-          ∀ member ∈ chain ++ [root], store.isOneConfirmed config head balanceSource
+          ∀ member ∈ chain ++ [root], store.isOneConfirmed config optimistic head balanceSource
             (store.tallyVotes balanceSource) member = .ok true) := by
   unfold getLatestConfirmed at latest
   rw [bind_ok_iff] at latest
@@ -599,7 +601,7 @@ private theorem getLatestConfirmed_walk {fcr : FastConfirmationStore} {head root
   refine ⟨slot, ?_⟩
   extract_lets arith confirmedRoot observed finish observedRoot afterReset finalizedRoot
     resetBody at latest
-  let kept : Prop := store.KeepsConfirmedRoot config fcr fcr.confirmedRoot head slot
+  let kept : Prop := store.KeepsConfirmedRoot config optimistic fcr fcr.confirmedRoot head slot
   -- Keep the reset decision paired with the continuation that consumes it.
   have reset : ∃ reset, (reset = false → kept) ∧ (reset = true → ¬kept) ∧
       resetBody reset = .ok root := by
@@ -719,11 +721,11 @@ private theorem getLatestConfirmed_walk {fcr : FastConfirmationStore} {head root
 
 It is that start, or a block found from it that passes the checkpoint tests. -/
 theorem getLatestConfirmed_checked_start {fcr : FastConfirmationStore} {head root : Root}
-    (latest : store.getLatestConfirmed config fcr head = .ok root) :
+    (latest : store.getLatestConfirmed config optimistic fcr head = .ok root) :
     ∃ slot start, store.getCurrentSlot config = .ok slot ∧
-      store.SelectsStart config fcr fcr.confirmedRoot head slot start ∧
+      store.SelectsStart config optimistic fcr fcr.confirmedRoot head slot start ∧
       (root = start ∨ store.FastConfirmationChecked config fcr head start root ∧
-        store.findLatestConfirmedDescendant config fcr head start = .ok root) := by
+        store.findLatestConfirmedDescendant config optimistic fcr head start = .ok root) := by
   obtain ⟨slot, start, slotOk, startCase, result⟩ := getLatestConfirmed_walk latest
   exact ⟨slot, start, slotOk, startCase,
     result.imp id (fun h => ⟨h.1, h.2.1⟩)⟩
@@ -734,14 +736,14 @@ The rule starts from the stored block, the finalized block or the observed justi
 
 The theorem does not record the other checks on the epochs and the slots of the blocks. -/
 theorem getLatestConfirmed_eq_or {fcr : FastConfirmationStore} {head root : Root}
-    (latest : store.getLatestConfirmed config fcr head = .ok root) :
+    (latest : store.getLatestConfirmed config optimistic fcr head = .ok root) :
     ∃ slot start, store.getCurrentSlot config = .ok slot ∧
       -- The rule keeps the stored block only when that block is in the chain of the head.
       (start = fcr.confirmedRoot ∧
           store.isAncestor ⟨head, .pending⟩ ⟨fcr.confirmedRoot, .pending⟩ = .ok true ∧
           -- At the first slot of an epoch, the chain of the stored block must also still be safe.
           (isStartSlotAtEpoch preset slot = .ok true →
-            store.isConfirmedChainSafe config fcr head fcr.confirmedRoot = .ok true) ∨
+            store.isConfirmedChainSafe config optimistic fcr head fcr.confirmedRoot = .ok true) ∨
         start = store.finalizedCheckpoint.root ∨
         -- The rule takes the observed justified block only at the first slot of an epoch.
         start = fcr.currentEpochObservedJustifiedCheckpoint.root ∧
@@ -754,7 +756,8 @@ theorem getLatestConfirmed_eq_or {fcr : FastConfirmationStore} {head root : Root
           -- Its checkpoint is then the unrealized justification of the head.
           store.unrealizedJustification head =
             .ok fcr.currentEpochObservedJustifiedCheckpoint) ∧
-      (root = start ∨ store.findLatestConfirmedDescendant config fcr head start = .ok root) := by
+      (root = start ∨
+        store.findLatestConfirmedDescendant config optimistic fcr head start = .ok root) := by
   obtain ⟨slot, start, slotOk, startCase, result⟩ := getLatestConfirmed_walk latest
   exact ⟨slot, start, slotOk, startCase.eq_or, result.imp id (fun h => h.2.1)⟩
 
@@ -766,10 +769,10 @@ It also passes the checkpoint tests of its walk, read in the fast confirmation s
 
 The theorem assumes only that the call succeeds, and it says nothing about safety. -/
 theorem onFastConfirmation_checked {fcr after : FastConfirmationStore}
-    (confirmed : store.onFastConfirmation config fcr = .ok after) :
+    (confirmed : store.onFastConfirmation config optimistic fcr = .ok after) :
     ∃ head slot start, store.getHead config = .ok head ∧
       store.getCurrentSlot config = .ok slot ∧
-      store.SelectsStart config after fcr.confirmedRoot head.root slot start ∧
+      store.SelectsStart config optimistic after fcr.confirmedRoot head.root slot start ∧
       (after.confirmedRoot = start ∨
         after.confirmedRoot ≠ start ∧
         store.FastConfirmationChecked config after head.root start after.confirmedRoot ∧
@@ -777,8 +780,8 @@ theorem onFastConfirmation_checked {fcr after : FastConfirmationStore}
           store.checkpointState after.currentEpochObservedJustifiedCheckpoint =
             .ok balanceSource ∧
           store.getAncestorRoots head.root start = .ok (chain ++ after.confirmedRoot :: later) ∧
-          ∀ member ∈ chain ++ [after.confirmedRoot], store.isOneConfirmed config head.root
-            balanceSource (store.tallyVotes balanceSource) member = .ok true) := by
+          ∀ member ∈ chain ++ [after.confirmedRoot], store.isOneConfirmed config optimistic
+            head.root balanceSource (store.tallyVotes balanceSource) member = .ok true) := by
   unfold onFastConfirmation at confirmed
   simp only [bind_ok_iff] at confirmed
   obtain ⟨head, headOk, updated, updateOk, root, latest, confirmed⟩ := confirmed
@@ -805,7 +808,7 @@ The rule starts from the block stored before, the finalized block or the observe
 
 The theorem does not record the other checks of the rule. -/
 theorem onFastConfirmation_confirmedRoot {fcr after : FastConfirmationStore}
-    (confirmed : store.onFastConfirmation config fcr = .ok after) :
+    (confirmed : store.onFastConfirmation config optimistic fcr = .ok after) :
     ∃ head slot start, store.getHead config = .ok head ∧
       store.getCurrentSlot config = .ok slot ∧
       -- The rule keeps the block stored before only when it is in the chain of the store's head.
@@ -813,7 +816,8 @@ theorem onFastConfirmation_confirmedRoot {fcr after : FastConfirmationStore}
           store.isAncestor ⟨head.root, .pending⟩ ⟨fcr.confirmedRoot, .pending⟩ = .ok true ∧
           -- At the first slot of an epoch, the chain of that block must also still be safe.
           (isStartSlotAtEpoch preset slot = .ok true →
-            store.isConfirmedChainSafe config after head.root fcr.confirmedRoot = .ok true) ∨
+            store.isConfirmedChainSafe config optimistic after head.root fcr.confirmedRoot =
+              .ok true) ∨
         start = store.finalizedCheckpoint.root ∨
         -- The rule takes the observed justified block only at the first slot of an epoch.
         start = after.currentEpochObservedJustifiedCheckpoint.root ∧
@@ -834,7 +838,7 @@ theorem onFastConfirmation_confirmedRoot {fcr after : FastConfirmationStore}
         -- A later block is a root of the walk from the start to the head.
         store.getAncestorRoots head.root start = .ok (chain ++ after.confirmedRoot :: later) ∧
         -- That block and each root before it in the walk are one-confirmed.
-        ∀ member ∈ chain ++ [after.confirmedRoot], store.isOneConfirmed config head.root
+        ∀ member ∈ chain ++ [after.confirmedRoot], store.isOneConfirmed config optimistic head.root
           balanceSource (store.tallyVotes balanceSource) member = .ok true) := by
   obtain ⟨head, slot, start, headOk, slotOk, startCase, result⟩ :=
     onFastConfirmation_checked confirmed

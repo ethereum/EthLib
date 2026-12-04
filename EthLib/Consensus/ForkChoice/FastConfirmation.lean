@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.ForkChoice.OptimisticSync
 public import EthLib.Consensus.ForkChoice.ProposerHead
 public import Std.Data.TreeSet
 
@@ -19,6 +20,8 @@ In every range of consecutive committees, at most a share of the stake is Byzant
 That share is a value of the configuration, a quarter by default.
 
 A block is safe for LMD-GHOST when its votes exceed a threshold.
+
+A block counts only when its pending node is not optimistic, under optimistic sync.
 
 The threshold counts the largest weight that could still vote, the boost, and the adversary.
 
@@ -362,17 +365,24 @@ def computeSafetyThreshold (head : Root) (root : Root) (balanceSource : BeaconSt
 
 The votes come from the given tally, which must be the one of the balance source.
 
-Every known block counts as valid here, since the store drops the blocks found invalid. -/
-def isOneConfirmed (head : Root) (balanceSource : BeaconState preset fork) (tally : VoteTally)
-    (root : Root) : Except ForkChoiceError Bool := do
+The block must also be valid under optimistic sync, so its pending node must not be optimistic.
+
+The store of the fork choice drops the blocks whose pending node reads an invalid payload. -/
+def isOneConfirmed (optimistic : OptimisticStore preset fork) (head : Root)
+    (balanceSource : BeaconState preset fork) (tally : VoteTally) (root : Root) :
+    Except ForkChoiceError Bool := do
   -- The votes for the pending node of the block exceed its safety threshold.
   let support ← store.scoreFromTally tally ⟨root, .pending⟩
-  return support > (← store.computeSafetyThreshold config head root balanceSource)
+  let threshold ← store.computeSafetyThreshold config head root balanceSource
+  -- The pending node of the block is not optimistic.
+  let block ← store.block root
+  return support > threshold && !optimistic.isPendingOptimistic root block
 
 /-- Whether every block of the confirmed chain is still safe, from the observed justified block.
 
 The votes of the balance source are tallied once, for the whole chain. -/
-def isConfirmedChainSafe (fcr : FastConfirmationStore) (head confirmedRoot : Root) :
+def isConfirmedChainSafe (optimistic : OptimisticStore preset fork) (fcr : FastConfirmationStore)
+    (head confirmedRoot : Root) :
     Except ForkChoiceError Bool := do
   -- The observed justified checkpoint of the current epoch is in the chain of the confirmed block.
   let observed := fcr.currentEpochObservedJustifiedCheckpoint
@@ -400,7 +410,7 @@ def isConfirmedChainSafe (fcr : FastConfirmationStore) (head confirmedRoot : Roo
   let tally := source.map store.tallyVotes
   -- Each block of the chain is safe for LMD-GHOST.
   chainRoots.allM fun root => do
-    store.isOneConfirmed config head (← source) (← tally) root
+    store.isOneConfirmed config optimistic head (← source) (← tally) root
 
 /-- An estimate of the votes for the target of the current epoch, from the latest messages. -/
 def getCurrentTargetScore (head : Root) : Except ForkChoiceError Gwei := do
@@ -499,7 +509,8 @@ def updateFastConfirmationVariables (fcr : FastConfirmationStore) (head : Root) 
 /-- The latest confirmed block on the chain of the head, from a confirmed block onwards.
 
 The votes of the observed justified state are tallied once, for both walks. -/
-def findLatestConfirmedDescendant (fcr : FastConfirmationStore) (head latestConfirmedRoot : Root) :
+def findLatestConfirmedDescendant (optimistic : OptimisticStore preset fork)
+    (fcr : FastConfirmationStore) (head latestConfirmedRoot : Root) :
     Except ForkChoiceError Root := do
   -- Let `e` be the current epoch.
   let currentEpoch ← store.getCurrentStoreEpoch config
@@ -540,7 +551,7 @@ def findLatestConfirmedDescendant (fcr : FastConfirmationStore) (head latestConf
       -- It stops at a block that the head of the previous slot does not descend from.
       if !(← store.isAncestor ⟨fcr.previousSlotHead, .pending⟩ ⟨root, .pending⟩) then break
       -- It stops at a block that is not safe for LMD-GHOST.
-      if !(← store.isOneConfirmed config head (← source) (← tally) root) then break
+      if !(← store.isOneConfirmed config optimistic head (← source) (← tally) root) then break
       -- Else the block is confirmed.
       confirmedRoot := root
   -- The blocks of the current epoch.
@@ -558,7 +569,7 @@ def findLatestConfirmedDescendant (fcr : FastConfirmationStore) (head latestConf
       if (← store.getBlockEpoch root) > (← store.getBlockEpoch tentativeRoot) then
         if !(← store.willCurrentTargetBeJustified config head) then break
       -- It stops at a block that is not safe for LMD-GHOST.
-      if !(← store.isOneConfirmed config head (← source) (← tally) root) then break
+      if !(← store.isOneConfirmed config optimistic head (← source) (← tally) root) then break
       -- Else the block becomes the tentative block.
       tentativeRoot := root
     -- The tentative block is confirmed when it is of epoch `e`.
@@ -575,8 +586,8 @@ def findLatestConfirmedDescendant (fcr : FastConfirmationStore) (head latestConf
 /-- The latest confirmed block.
 
 When the assumptions of the rule seem broken, it falls back to the finalized block. -/
-def getLatestConfirmed (fcr : FastConfirmationStore) (head : Root) :
-    Except ForkChoiceError Root := do
+def getLatestConfirmed (optimistic : OptimisticStore preset fork) (fcr : FastConfirmationStore)
+    (head : Root) : Except ForkChoiceError Root := do
   -- Let `e` be the current epoch.
   let currentEpoch ← store.getCurrentStoreEpoch config
   let currentSlot ← store.getCurrentSlot config
@@ -591,7 +602,7 @@ def getLatestConfirmed (fcr : FastConfirmationStore) (head : Root) :
     else if !(← store.isAncestor ⟨head, .pending⟩ ⟨confirmedRoot, .pending⟩) then pure true
     -- At the start of an epoch, its chain is not safe.
     else if ← isStartSlotAtEpoch preset currentSlot then
-      pure !(← store.isConfirmedChainSafe config fcr head confirmedRoot)
+      pure !(← store.isConfirmedChainSafe config optimistic fcr head confirmedRoot)
     else pure false
   if reset then confirmedRoot := store.finalizedCheckpoint.root
   -- The block of the observed justified checkpoint replaces it when four conditions hold.
@@ -616,7 +627,7 @@ def getLatestConfirmed (fcr : FastConfirmationStore) (head : Root) :
   --
   -- Else it stays.
   if currentEpoch ≤ (← arith (addChecked (← store.getBlockEpoch confirmedRoot) 1)) then
-    store.findLatestConfirmedDescendant config fcr head confirmedRoot
+    store.findLatestConfirmedDescendant config optimistic fcr head confirmedRoot
   else return confirmedRoot
 
 /-- Whether a block is old enough that the checkpoint after it should be finalized by now. -/
@@ -667,15 +678,17 @@ variable (config : Config) (store : Store preset fork)
 
 /-- The fast confirmation of a slot: record the head, then move the confirmed block.
 
+The optimistic store gives the blocks whose payload the execution layer has not yet judged.
+
 The store of the fork choice does not change meanwhile, so its head is computed once. -/
-def onFastConfirmation (fcr : FastConfirmationStore) :
+def onFastConfirmation (optimistic : OptimisticStore preset fork) (fcr : FastConfirmationStore) :
     Except ForkChoiceError FastConfirmationStore := do
   -- The head, computed once for the whole slot.
   let head := (← store.getHead config).root
   -- The tracked heads and checkpoints move first.
   let fcr ← store.updateFastConfirmationVariables config fcr head
   -- Then the confirmed block becomes the latest confirmed block.
-  return { fcr with confirmedRoot := ← store.getLatestConfirmed config fcr head }
+  return { fcr with confirmedRoot := ← store.getLatestConfirmed config optimistic fcr head }
 
 /-- From Bellatrix: the hash of the execution block that a block of the store stands for.
 

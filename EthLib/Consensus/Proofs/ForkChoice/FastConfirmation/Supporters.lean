@@ -31,7 +31,7 @@ variable {preset : Preset} {fork : Fork}
 
 namespace Store
 
-variable {config : Config} {store : Store preset fork}
+variable {config : Config} {store : Store preset fork} {optimistic : OptimisticStore preset fork}
 
 /-- Each supporter of a known node votes by an attestation from the slot of that node or later.
 
@@ -314,10 +314,11 @@ theorem not_isOneConfirmed_of_slot_eq_current
     {source : BeaconState preset fork}
     (slotOk : store.getCurrentSlot config = .ok current)
     (found : store.blocks[root]? = some block) (atCurrent : block.slot = current) :
-    store.isOneConfirmed config head source (store.tallyVotes source) root ≠ .ok true := by
+    store.isOneConfirmed config optimistic head source (store.tallyVotes source) root ≠
+      .ok true := by
   intro confirmed
   obtain ⟨support, threshold, supportOk, thresholdOk, -⟩ :=
-    isOneConfirmed_eq_ok_true_iff.mp confirmed
+    exists_threshold_lt_of_isOneConfirmed confirmed
   have above := threshold_lt_of_isOneConfirmed supportOk thresholdOk confirmed
   -- No vote counts for a block at the current slot, as each vote is from an earlier slot.
   --

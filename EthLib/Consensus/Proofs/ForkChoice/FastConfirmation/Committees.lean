@@ -24,7 +24,7 @@ open Base Uint64 Models Models.ForkChoice
 
 variable {preset : Preset} {fork : Fork} {config : Config}
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-  {store : Store preset fork}
+  {store : Store preset fork} {optimistic : OptimisticStore preset fork}
 
 /-- In a range of slots without a whole epoch, each slot is at most one epoch after the start.
 
@@ -205,8 +205,8 @@ theorem Store.ForwardReachableWith.lt_two_mul_honest_supportersOf_of_partialRang
     (participantsOk : store.getCommitteesBetweenSlots head startSlot lastSlot = .ok participants)
     -- The head descends from the block.
     (descends : store.isAncestor ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
-    (confirmed : store.isOneConfirmed config head balanceSource (store.tallyVotes balanceSource)
-      root = .ok true)
+    (confirmed : store.isOneConfirmed config optimistic head balanceSource
+      (store.tallyVotes balanceSource) root = .ok true)
     -- Assume that each effective balance of the source is a whole number of increments.
     (aligned : EffectiveBalancesAligned balanceSource)
     -- An increment must be a whole number of 100 Gwei, as 10^9 Gwei in the presets is.
