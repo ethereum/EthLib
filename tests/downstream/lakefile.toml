@@ -2,7 +2,7 @@
 name = "EthLibDownstream"
 # EthLib's dependencies are those of the repository root, already built there.
 packagesDir = "../../.lake/packages"
-defaultTargets = ["Consumer"]
+defaultTargets = ["Consumer", "Contracts"]
 
 [[require]]
 name = "EthLib"
@@ -11,4 +11,10 @@ path = "../.."
 [[lean_lib]]
 name = "Consumer"
 # A name that does not resolve is an error, not a new variable.
+leanOptions = { autoImplicit = false }
+
+# The statements of the leanXMSS security theorems, each checked against its exact type.
+[[lean_lib]]
+name = "Contracts"
+roots = ["EthLibContracts", "SigningErrorContracts", "RetirementContracts"]
 leanOptions = { autoImplicit = false }
