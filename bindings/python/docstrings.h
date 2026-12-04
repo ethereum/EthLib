@@ -533,6 +533,9 @@
 #define DOC_consensus_api_headers \
   "The JSON response of the headers endpoint, as a `dict`."
 
+#define DOC_consensus_api_pool \
+  "The JSON response of a GET pool endpoint, as a `dict`."
+
 #define DOC_consensus_api_columns \
   "The JSON response of the columns endpoint, as a `dict`."
 

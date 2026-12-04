@@ -209,6 +209,17 @@ extern lean_object*
 eth_consensus_api_headers(lean_object* args);
 
 extern lean_object*
+eth_consensus_api_pool(lean_object* args);
+
+PyObject*
+py_consensus_api_pool(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_consensus_api_pool, args, 6, CONSENSUS_ERROR);
+}
+
+extern lean_object*
 eth_consensus_api_columns(lean_object* args);
 
 extern lean_object*

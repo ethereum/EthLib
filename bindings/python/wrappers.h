@@ -441,6 +441,7 @@ PyObject* py_consensus_api_blobs_ssz               (PyObject* self, PyObject* ar
 PyObject* py_consensus_api_block_query_ssz       (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_header                (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_headers               (PyObject* self, PyObject* args);
+PyObject* py_consensus_api_pool                  (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_columns               (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_columns_ssz           (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_payload_envelope      (PyObject* self, PyObject* args);

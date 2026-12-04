@@ -813,6 +813,7 @@ static PyMethodDef methods[] = {
    DOC_consensus_api_header},
   {"consensus_api_headers", py_consensus_api_headers, METH_VARARGS,
    DOC_consensus_api_headers},
+  {"consensus_api_pool", py_consensus_api_pool, METH_VARARGS, DOC_consensus_api_pool},
   {"consensus_api_columns", py_consensus_api_columns, METH_VARARGS,
    DOC_consensus_api_columns},
   {"consensus_api_columns_ssz", py_consensus_api_columns_ssz, METH_VARARGS,
