@@ -1,0 +1,27 @@
+{
+    "typeName": "VarElemVector3",
+    "serialized": "0x0c0000000d00000011000000aabbccddee1122",
+    "value": [
+        "0xaa",
+        "0xbbccddee",
+        "0x1122"
+    ],
+    "root": "0x89800f7f539a9cb4d47dda9a3d1fddef364a094b36d12a617baca3762a742fb7",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 3,
+        "elementType": {
+            "kind": "ByteList",
+            "limit": 8
+        }
+    },
+    "_info": {
+        "hash": "0x3f0060edc83248dd2af2793674b23b27425fcb1501116093e24743da7ced8ab0",
+        "comment": "`ssz-specs` generated test",
+        "testId": "variable_elements/bytelist8_vector3/declared_count",
+        "generatedBy": "tests/fillers/ssz/test_variable_size_elements.py::test_vector_declared_count",
+        "description": "A vector of variable-size elements takes its count from the declaration, not the table.\n\nGiven\n-----\n- a vector of exactly three byte lists, holding the same elements as the three-element list.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is byte-identical to that list's: the same table, the same bodies.\n- the count is fixed at three by the type, so the first offset confirms it rather than sets it.\n- the roots differ: three leaves padded to four, and no count mixed in.",
+        "fixtureFormat": "ssz_test"
+    }
+}

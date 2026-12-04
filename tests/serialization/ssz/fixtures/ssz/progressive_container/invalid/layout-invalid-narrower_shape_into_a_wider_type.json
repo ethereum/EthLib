@@ -1,0 +1,44 @@
+{
+    "rejectionReason": "SCOPE",
+    "typeName": "LayoutShapeV2",
+    "serialized": "0x010000000000000001",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            1,
+            1
+        ],
+        "fields": [
+            {
+                "name": "slot",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "slashed",
+                "type": {
+                    "kind": "Boolean"
+                }
+            },
+            {
+                "name": "index",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x5cd441fad10a53f964dafd0222b31c6d40bc8d717d06a4e267c430154e3a3882",
+        "comment": "`ssz-specs` generated test",
+        "testId": "layout/invalid/narrower_shape_into_a_wider_type",
+        "generatedBy": "tests/fillers/ssz/test_layout_confusion.py::test_narrower_shape_into_a_wider_type",
+        "description": "Decoding the shape with an appended field from the older payload is rejected.\n\nGiven\n-----\n- the next fork's shape, spanning seventeen bytes.\n- the payload of the shape it grew from, nine bytes.\n\nWhen\n----\n- the input is decoded into the newer shape.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the shape spans seventeen bytes and the older payload carries nine.",
+        "fixtureFormat": "ssz_test"
+    }
+}

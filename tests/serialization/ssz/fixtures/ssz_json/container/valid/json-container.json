@@ -1,0 +1,36 @@
+{
+    "typeName": "JsonPoint",
+    "document": {
+        "x": "1",
+        "y": "2"
+    },
+    "serialized": "0x01000200",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "x",
+                "type": {
+                    "kind": "Uint16",
+                    "bits": 16
+                }
+            },
+            {
+                "name": "y",
+                "type": {
+                    "kind": "Uint16",
+                    "bits": 16
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x41063a80a3ab8d9e9418dbd5580c103f44ea3a40184bb5fa0469408276946bed",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json/container",
+        "generatedBy": "tests/fillers/ssz/test_json_mapping.py::test_container",
+        "description": "A container is written as an object keyed by its declared field names.\n\nGiven\n-----\n- a two-field struct holding 1 and 2.\n\nWhen\n----\n- the value is written through the JSON mapping.\n\nThen\n----\n- the document is {\"x\": \"1\", \"y\": \"2\"}, each field written as its own type is.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

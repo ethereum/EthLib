@@ -1,0 +1,32 @@
+{
+    "typeName": "ByteArrayBlob",
+    "value": "0x01080f161d242b323940474e555c636a71787f868d949ba2a9b0b7bec5ccd3dae1e8eff6fd040b121920272e353c434a51585f666d747b828990979ea5acb3bac1c8cfd6dde4ebf2f900070e151c232a31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e656c737a",
+    "serialized": "0x01080f161d242b323940474e555c636a71787f868d949ba2a9b0b7bec5ccd3dae1e8eff6fd040b121920272e353c434a51585f666d747b828990979ea5acb3bac1c8cfd6dde4ebf2f900070e151c232a31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e656c737a",
+    "root": "0x64fbc635c266b19f78d60340fdac97c6707d7c016e1f20b376f4e4bb0ebac5f0",
+    "path": [
+        {
+            "mixin": "__len__"
+        }
+    ],
+    "index": "3",
+    "leaf": "0x8000000000000000000000000000000000000000000000000000000000000000",
+    "branch": [
+        "0x3c5a2ff317caff47e807042a2a6a38fd99afd35db31a28cf28b7af8087e6a063"
+    ],
+    "branchIndices": [
+        "2"
+    ],
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteList",
+        "limit": 131072
+    },
+    "_info": {
+        "hash": "0x6ea1363746c380520930067c5877a3166b0180313a02f300a00eb90c57d6fbe8",
+        "comment": "`ssz-specs` generated test",
+        "testId": "byte_array_index/proof/byte_count_of_a_byte_list",
+        "generatedBy": "tests/fillers/ssz/test_byte_array_indices.py::test_a_proof_of_the_byte_count_of_a_byte_list",
+        "description": "The byte count of a byte list is a leaf of its own, one node from the root.\n\nGiven\n-----\n- the same byte list, holding 128 bytes.\n- the reserved step naming the mixed-in byte count.\n\nWhen\n----\n- the path is resolved, the leaf read off the tree, and the branch built.\n\nThen\n----\n- the path resolves to generalized index 3.\n- the leaf is 128 as a little-endian 32-byte word, counting bytes and not chunks.\n- the branch rebuilds the value's root.",
+        "fixtureFormat": "proof_test"
+    }
+}

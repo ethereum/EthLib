@@ -1,0 +1,32 @@
+{
+    "typeName": "ShapeUint64List8",
+    "serialized": "0x11111111111111112222222222222222333333333333333344444444444444445555555555555555666666666666666677777777777777778888888888888888",
+    "value": [
+        "1229782938247303441",
+        "2459565876494606882",
+        "3689348814741910323",
+        "4919131752989213764",
+        "6148914691236517205",
+        "7378697629483820646",
+        "8608480567731124087",
+        "9838263505978427528"
+    ],
+    "root": "0x83bacacbd481632fc2c69aff66ce17b78ee3aa15045f2f09efc4096e2b768d53",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 8,
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0x16be77e269742a64377b516a5c13af0706f8cdfcd976fde62861ffd992009041",
+        "comment": "`ssz-specs` generated test",
+        "testId": "collection_shape/uint64_list8/at_limit",
+        "generatedBy": "tests/fillers/ssz/test_collection_shapes.py::test_uint64_list_filled_to_its_limit",
+        "description": "A uint64 list filled to its eight-element limit merkleizes to a stable root.\n\nGiven\n-----\n- a uint64 list capped at eight elements, holding eight distinct ones.\n- 64 bytes of packing, two leaves under a tree of exactly two.\n\nWhen\n----\n- the value is encoded, merkleized and then decoded.\n\nThen\n----\n- the encoding is the 64 packed bytes.\n- the root mixes the element count eight into the two-leaf tree.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

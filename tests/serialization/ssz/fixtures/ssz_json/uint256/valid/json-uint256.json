@@ -1,0 +1,18 @@
+{
+    "typeName": "Uint256",
+    "document": "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+    "serialized": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Uint256",
+        "bits": 256
+    },
+    "_info": {
+        "hash": "0x047c7a0609d60a5a66cfe782ed0805e3b8cdc901661cc1780c7c08b8942517ba",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json/uint256",
+        "generatedBy": "tests/fillers/ssz/test_json_mapping.py::test_uint256",
+        "description": "A two-hundred-and-fifty-six-bit unsigned integer at its maximum is written as decimal digits.\n\nGiven\n-----\n- the value 2**256 - 1.\n\nWhen\n----\n- the value is written through the JSON mapping.\n\nThen\n----\n- the document is that number's decimal digits in a string, 78 of them.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

@@ -1,0 +1,62 @@
+{
+    "typeName": "TreeShapeExpansion",
+    "serialized": "0x40000000000000000900000000000000abababababababababababababababababababababababababababababababab01",
+    "value": {
+        "slot": "64",
+        "body": {
+            "epoch": "9",
+            "root": "0xabababababababababababababababababababababababababababababababab"
+        },
+        "flag": true
+    },
+    "root": "0xc6c4ff28c523c9e60361df9980447721d69211af96a1ca4c420984cf1b66e74d",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "slot",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "body",
+                "type": {
+                    "kind": "Container",
+                    "fields": [
+                        {
+                            "name": "epoch",
+                            "type": {
+                                "kind": "Uint64",
+                                "bits": 64
+                            }
+                        },
+                        {
+                            "name": "root",
+                            "type": {
+                                "kind": "ByteVector",
+                                "length": 32
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "flag",
+                "type": {
+                    "kind": "Boolean"
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x810d162486edb8869b0af0bb8e2466ceb60f1e9509ea2ad59fb84b634a5f99bd",
+        "comment": "`ssz-specs` generated test",
+        "testId": "tree_shape/expansion/nested_container_held_whole",
+        "generatedBy": "tests/fillers/ssz/test_tree_shapes.py::test_expansion_holding_the_nested_container_whole",
+        "description": "A container holding a nested container merkleizes to a stable root.\n\nGiven\n-----\n- a three-field container whose middle field is a two-field container.\n- a field count of three, padded out to a four-leaf tree.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches the expected layout.\n- the middle leaf is the nested container's own root.\n- the root equals the root of the summary that holds that root in the field's place.",
+        "fixtureFormat": "ssz_test"
+    }
+}

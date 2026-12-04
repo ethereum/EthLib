@@ -1,0 +1,44 @@
+{
+    "typeName": "TreeShapeSummary",
+    "serialized": "0x40000000000000004898f4834bdf295ce97529c460e72ccc63cdfaa0a1d5e3e737462b8ef61a63df01",
+    "value": {
+        "slot": "64",
+        "body": "0x4898f4834bdf295ce97529c460e72ccc63cdfaa0a1d5e3e737462b8ef61a63df",
+        "flag": true
+    },
+    "root": "0xc6c4ff28c523c9e60361df9980447721d69211af96a1ca4c420984cf1b66e74d",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "slot",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "body",
+                "type": {
+                    "kind": "ByteVector",
+                    "length": 32
+                }
+            },
+            {
+                "name": "flag",
+                "type": {
+                    "kind": "Boolean"
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x12a36abfac9bb63903738fe300e1cf8cfa62ef281de9df8c32fc5f158d87cfb7",
+        "comment": "`ssz-specs` generated test",
+        "testId": "tree_shape/summary/nested_root_in_place",
+        "generatedBy": "tests/fillers/ssz/test_tree_shapes.py::test_summary_holding_the_nested_root_in_its_place",
+        "description": "A container holding a nested container's root merkleizes to a stable root.\n\nGiven\n-----\n- a three-field container whose middle field is a 32-byte vector.\n- that field holding the hash_tree_root of the container the expansion holds whole.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches the expected layout.\n- the root equals the expansion's root, the summary property the specification states.",
+        "fixtureFormat": "ssz_test"
+    }
+}

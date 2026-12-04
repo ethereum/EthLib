@@ -1,0 +1,100 @@
+{
+    "rejectionReason": "NO_SELECTOR",
+    "typeName": "SampleShape",
+    "serialized": "0x",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "side",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "radius",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 127,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "side",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x5ba5f902fec1c4a3911c995c9f27e38a92e6922c00172eae9d30a41961b4e8b5",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatible_union/invalid/empty_input",
+        "generatedBy": "tests/fillers/ssz/test_compatible_unions.py::test_compatible_union_decode_failure_empty_input",
+        "description": "Decoding a union from an empty input is rejected.\n\nGiven\n-----\n- a union whose every encoding opens with a selector byte.\n- an input of zero bytes.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the budget holds no selector at all.",
+        "fixtureFormat": "ssz_test"
+    }
+}

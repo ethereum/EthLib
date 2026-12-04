@@ -1,0 +1,51 @@
+{
+    "typeName": "SampleSquareProgressiveList",
+    "serialized": "0x010002030004",
+    "value": [
+        {
+            "side": "1",
+            "color": "2"
+        },
+        {
+            "side": "3",
+            "color": "4"
+        }
+    ],
+    "root": "0xa892d5d4f0ef9b1f4e0c3f9fd9617f06d405561d56f676dcd9de228b2fbcbe59",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "ProgressiveContainer",
+            "activeFields": [
+                1,
+                0,
+                1
+            ],
+            "fields": [
+                {
+                    "name": "side",
+                    "type": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                },
+                {
+                    "name": "color",
+                    "type": {
+                        "kind": "Uint8",
+                        "bits": 8
+                    }
+                }
+            ]
+        }
+    },
+    "_info": {
+        "hash": "0x5a4f31ff09b79af0ae78c9a11b9444cfd57a74b0da0de5a583bf495d7231597b",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_container/in_progressive_list",
+        "generatedBy": "tests/fillers/ssz/test_progressive_containers.py::test_progressive_list_of_progressive_containers",
+        "description": "A progressive list of progressive containers round-trips unchanged.\n\nGiven\n-----\n- a progressive list whose elements are three-byte progressive containers.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the fixed-size element bodies sit back to back with no offset table.\n- each element root is one leaf of the list's spine.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

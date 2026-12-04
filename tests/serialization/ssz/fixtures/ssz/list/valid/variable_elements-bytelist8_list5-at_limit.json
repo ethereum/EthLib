@@ -1,0 +1,29 @@
+{
+    "typeName": "VarElemList5",
+    "serialized": "0x1400000015000000170000001a0000001e0000000102030405060708090a0b0b0b0b0b0b0b0b",
+    "value": [
+        "0x01",
+        "0x0203",
+        "0x040506",
+        "0x0708090a",
+        "0x0b0b0b0b0b0b0b0b"
+    ],
+    "root": "0xc19e3b83a0bbacb45dfef6c8dcab523b220766075c4e74edd710dfe6b111c116",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 5,
+        "elementType": {
+            "kind": "ByteList",
+            "limit": 8
+        }
+    },
+    "_info": {
+        "hash": "0x36bc7390e764ba39a576015c31a26a16c49dce625005d6f953da5524b912af8b",
+        "comment": "`ssz-specs` generated test",
+        "testId": "variable_elements/bytelist8_list5/at_limit",
+        "generatedBy": "tests/fillers/ssz/test_variable_size_elements.py::test_list_at_limit",
+        "description": "A list filled to its declared capacity round-trips, and still pads its tree.\n\nGiven\n-----\n- a list of up to five byte lists, holding five elements of one to eight bytes.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the first offset is twenty, five offsets of four, which is the largest count accepted.\n- the last element runs to eight bytes, the element type's own capacity.\n- the tree still pads: five leaves under a capacity of five widen to eight, not to five.",
+        "fixtureFormat": "ssz_test"
+    }
+}

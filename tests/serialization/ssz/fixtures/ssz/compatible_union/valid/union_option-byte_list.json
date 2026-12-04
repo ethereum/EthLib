@@ -1,0 +1,37 @@
+{
+    "typeName": "OptionByteList8Union",
+    "serialized": "0x02010203",
+    "value": {
+        "selector": "2",
+        "data": "0x010203"
+    },
+    "root": "0x06fd3661bee370d555ca53eb23524659ec051f8f6252f3bfbb316635862c8a5c",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ByteList",
+                    "limit": 8
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ByteList",
+                    "limit": 8
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x52053d33750346cfa3d7b7a4df673898457c01f90a4b552d002000e4ce160802",
+        "comment": "`ssz-specs` generated test",
+        "testId": "union_option/byte_list",
+        "generatedBy": "tests/fillers/ssz/test_union_option_kinds.py::test_union_over_a_byte_list",
+        "description": "A union holding a bounded byte string round-trips unchanged.\n\nGiven\n-----\n- a union over a byte string capped at eight bytes.\n- a value holding three of them.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the bytes follow the selector directly, their count carried by the scope alone.\n- the payload mixes its length in above one packed chunk, and the selector above that.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

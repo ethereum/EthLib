@@ -1,0 +1,51 @@
+{
+    "typeName": "ConversionBodyProgressive",
+    "serialized": "0x341200000000000010000000280000000100000000000000020000000000000003000000000000002d03",
+    "value": {
+        "slot": "4660",
+        "attesting_indices": [
+            "1",
+            "2",
+            "3"
+        ],
+        "aggregation_bits": "0x2d03"
+    },
+    "root": "0x42073831a2fbde48a19c8123ccc0a71852e5f9dc989b5ba0273a36ef5609ee81",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "slot",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "attesting_indices",
+                "type": {
+                    "kind": "ProgressiveList",
+                    "elementType": {
+                        "kind": "Uint64",
+                        "bits": 64
+                    }
+                }
+            },
+            {
+                "name": "aggregation_bits",
+                "type": {
+                    "kind": "ProgressiveBitList"
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x3f4e908b73e87c4d23e35b4ca236b5156a608454447198f3029bc16875e77090",
+        "comment": "`ssz-specs` generated test",
+        "testId": "conversion/container/progressive",
+        "generatedBy": "tests/fillers/ssz/test_progressive_conversion.py::test_container_after_the_conversion",
+        "description": "The converted container, over those same three field values.\n\nGiven\n-----\n- a container holding a slot, a progressive list of indices and a progressive bitlist.\n- the pre-conversion container beside it, holding the same three field values.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is the same 42 bytes the pre-conversion container writes.\n- the root differs, both fields having moved to a progressive tree.\n- so the conversion costs nothing on the wire and everything downstream of a root.",
+        "fixtureFormat": "ssz_test"
+    }
+}

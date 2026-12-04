@@ -1,0 +1,19 @@
+{
+    "typeName": "ChunkEdgeBytes96",
+    "serialized": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+    "value": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+    "root": "0x1543d35f366e1a89206f7f62f489656c6dba59d8dd442951ab9cee0e999cebe4",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteVector",
+        "length": 96
+    },
+    "_info": {
+        "hash": "0xc006c22105ea164de1445035a2fd526d93b2daf1197747fc2a6da10d1fde4578",
+        "comment": "`ssz-specs` generated test",
+        "testId": "chunk_edge/bytes96/counting",
+        "generatedBy": "tests/fillers/ssz/test_chunk_edges.py::test_byte_vector_of_three_whole_chunks",
+        "description": "A 96-byte vector merkleizes to a stable root.\n\nGiven\n-----\n- a byte vector of exactly three chunks, none of them padded.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches a four-leaf tree, the fourth leaf zero and no count mixed in.",
+        "fixtureFormat": "ssz_test"
+    }
+}

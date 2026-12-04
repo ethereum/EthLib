@@ -1,0 +1,109 @@
+{
+    "rejectionReason": "PATH_INTO_GAP",
+    "typeName": "AbsenceOutline",
+    "value": {
+        "selector": "2",
+        "data": {
+            "radius": "4660",
+            "color": "66"
+        }
+    },
+    "serialized": "0x02341242",
+    "root": "0x083aefd3204f6d1f088b3c0eaa0dc967b414ab177ed0dd5a7eaa06c6729d1ad8",
+    "path": [
+        {
+            "position": 1
+        },
+        {
+            "field": "detail"
+        },
+        {
+            "field": "lo"
+        }
+    ],
+    "index": "16",
+    "branchIndices": [],
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "detail",
+                            "type": {
+                                "kind": "Container",
+                                "fields": [
+                                    {
+                                        "name": "lo",
+                                        "type": {
+                                            "kind": "Uint16",
+                                            "bits": 16
+                                        }
+                                    },
+                                    {
+                                        "name": "hi",
+                                        "type": {
+                                            "kind": "Uint16",
+                                            "bits": 16
+                                        }
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "radius",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x72a4f64a976f0129ba347be73f81e736f8601f297638cef2a45dfccdce3c0ebf",
+        "comment": "`ssz-specs` generated test",
+        "testId": "absence/compatible_union/invalid/vacant_position_has_no_interior",
+        "generatedBy": "tests/fillers/ssz/test_absence.py::test_a_vacant_position_has_no_interior",
+        "description": "A vacant position is a zero leaf and not a zero subtree, so nothing below it is provable.\n\nGiven\n-----\n- the same union, holding the second option, whose layout leaves position 0 vacant.\n- the same path one level below that position.\n\nWhen\n----\n- the path is resolved and the node at that index looked for.\n\nThen\n----\n- the path resolves to generalized index 16 again, path resolution reading the type alone.\n- index 8 is still a node, and still reads as 32 zero bytes.\n- index 16 is refused for PATH_INTO_GAP, the vacancy merkleizing to a leaf.\n- a zero subtree would have let one prove a field of a struct that is not there.",
+        "fixtureFormat": "proof_test"
+    }
+}

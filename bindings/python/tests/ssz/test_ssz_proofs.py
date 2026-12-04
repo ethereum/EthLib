@@ -171,7 +171,7 @@ def test_generalized_index_stops_at_the_first_step_out_of_the_tree() -> None:
 
 
 def test_generalized_index_refuses_an_unknown_field() -> None:
-    with raises(SszError, "path: no field c"):
+    with raises(SszError, "path rejected: EthLib.Serialization.Ssz.Err.noSuchField 0"):
         ssz.get_generalized_index(MIXED_PAIR, "c")
 
 
@@ -182,7 +182,7 @@ def test_generalized_index_refuses_an_unknown_field() -> None:
 def test_generalized_index_refuses_a_field_position(
     ssz_type: dict[str, object], path: list[str | int]
 ) -> None:
-    with raises(SszError, f"path: no field {path[-1]}"):
+    with raises(SszError, f"path rejected: EthLib.Serialization.Ssz.Err.noSuchField {path[-1]}"):
         ssz.get_generalized_index(ssz_type, *path)
 
 

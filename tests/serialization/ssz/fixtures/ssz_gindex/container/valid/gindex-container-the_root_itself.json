@@ -1,0 +1,36 @@
+{
+    "typeName": "GindexPair",
+    "path": [],
+    "gindex": "1",
+    "depth": 0,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "a",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "b",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            }
+        ]
+    },
+    "chunkCount": 2,
+    "treeWidth": 2,
+    "_info": {
+        "hash": "0x70044a7bb586143de918eaac5b7662f228bc797798344e89f08d1dc8c35407fa",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/container/the_root_itself",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_the_root_itself",
+        "description": "A path selecting nothing names the type's own root.\n\nGiven\n-----\n- a two-field struct.\n- a path of no steps.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the index is 1, the root, and it sits no levels below itself.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

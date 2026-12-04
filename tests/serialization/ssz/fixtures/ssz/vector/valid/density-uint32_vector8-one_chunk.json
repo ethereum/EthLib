@@ -1,0 +1,32 @@
+{
+    "typeName": "DensityUint32Vector8",
+    "serialized": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+    "value": [
+        "67305985",
+        "134678021",
+        "202050057",
+        "269422093",
+        "336794129",
+        "404166165",
+        "471538201",
+        "538910237"
+    ],
+    "root": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 8,
+        "elementType": {
+            "kind": "Uint32",
+            "bits": 32
+        }
+    },
+    "_info": {
+        "hash": "0xe3deabf3176b2e3aa8ea35863087df0bd5ef186e5ac50a1cb8adbcf593f89e09",
+        "comment": "`ssz-specs` generated test",
+        "testId": "density/uint32_vector8/one_chunk",
+        "generatedBy": "tests/fillers/ssz/test_packing_densities.py::test_uint32_vector_filling_one_chunk",
+        "description": "An 8-element uint32 vector merkleizes to a stable root.\n\nGiven\n-----\n- a uint32 vector of 8 distinct elements, eight to a chunk at four bytes each.\n- elements chosen so the packed chunk is the ascending bytes 1 through 32.\n\nWhen\n----\n- the value is encoded, merkleized and then decoded.\n\nThen\n----\n- the encoding fills exactly one chunk, with no padding byte.\n- the root is that chunk unhashed, and equals the 16-element uint16 vector's above.\n- a packer writing the elements big-endian roots to something else.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

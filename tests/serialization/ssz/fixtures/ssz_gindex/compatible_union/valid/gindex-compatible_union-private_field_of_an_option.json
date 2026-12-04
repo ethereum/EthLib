@@ -1,0 +1,79 @@
+{
+    "typeName": "GindexShape",
+    "path": [
+        1,
+        "side"
+    ],
+    "gindex": "8",
+    "depth": 3,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "side",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "radius",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "chunkCount": 1,
+    "treeWidth": 1,
+    "_info": {
+        "hash": "0xa7442faa94aee90ade898ac6fc202f970ea76ae1039914229fe86b48e74e7a4f",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/compatible_union/private_field_of_an_option",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_private_field_of_a_union_option",
+        "description": "A field only one option declares still has an index, which reads zero under the other.\n\nGiven\n-----\n- a union whose first option declares a field at layout position 0 the second leaves vacant.\n- a path naming that option and then that field.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the index is 8, and under the other option that node is the zero leaf of a gap.\n- the selector at index 3, or the layout beside it, is what tells the two apart.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

@@ -1,0 +1,36 @@
+{
+    "typeName": "ShapeUint64List12",
+    "serialized": "0x111111111111111122222222222222223333333333333333444444444444444455555555555555556666666666666666777777777777777788888888888888889999999999999999aaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbcccccccccccccccc",
+    "value": [
+        "1229782938247303441",
+        "2459565876494606882",
+        "3689348814741910323",
+        "4919131752989213764",
+        "6148914691236517205",
+        "7378697629483820646",
+        "8608480567731124087",
+        "9838263505978427528",
+        "11068046444225730969",
+        "12297829382473034410",
+        "13527612320720337851",
+        "14757395258967641292"
+    ],
+    "root": "0x69211564323726154ae7c7117d81ac979e10f99003c5f841d3c8c8a34590cccf",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 12,
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0xa7d974e14e7ff73560cb9f16c204ee032ac37b4c075f470b7515c530cf3cbff7",
+        "comment": "`ssz-specs` generated test",
+        "testId": "collection_shape/uint64_list12/at_limit",
+        "generatedBy": "tests/fillers/ssz/test_collection_shapes.py::test_uint64_list_whose_limit_pads_the_tree",
+        "description": "A uint64 list whose limit is three chunks merkleizes to a stable root.\n\nGiven\n-----\n- a uint64 list capped at twelve elements, filled to that limit.\n- 96 bytes of packing, three leaves under a tree padded to four.\n\nWhen\n----\n- the value is encoded, merkleized and then decoded.\n\nThen\n----\n- the encoding is the 96 packed bytes, the same as the uint64 vector of that length.\n- the root differs from that vector's, the list mixing its element count in.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

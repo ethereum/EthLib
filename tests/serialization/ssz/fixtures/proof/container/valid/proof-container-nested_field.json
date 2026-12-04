@@ -1,0 +1,91 @@
+{
+    "typeName": "SampleBranchState",
+    "value": {
+        "slot": "8675309",
+        "parent": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "checkpoint": {
+            "epoch": "4294967297",
+            "root": "0xc0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+        },
+        "extra": "255"
+    },
+    "serialized": "0xed5f840000000000a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10100000001000000c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0ff00000000000000",
+    "root": "0x03b24509be203e26e6746b434fca8fcd3f61629ba2668e97e38120f775d8d544",
+    "path": [
+        {
+            "field": "checkpoint"
+        },
+        {
+            "field": "root"
+        }
+    ],
+    "index": "13",
+    "leaf": "0xc0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+    "branch": [
+        "0x0100000001000000000000000000000000000000000000000000000000000000",
+        "0xff00000000000000000000000000000000000000000000000000000000000000",
+        "0xf0aee734b6657e099af0735ad5dd6fbd36bcbca54baf01af83c0ec5bae81663b"
+    ],
+    "branchIndices": [
+        "12",
+        "7",
+        "2"
+    ],
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "slot",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "parent",
+                "type": {
+                    "kind": "ByteVector",
+                    "length": 32
+                }
+            },
+            {
+                "name": "checkpoint",
+                "type": {
+                    "kind": "Container",
+                    "fields": [
+                        {
+                            "name": "epoch",
+                            "type": {
+                                "kind": "Uint64",
+                                "bits": 64
+                            }
+                        },
+                        {
+                            "name": "root",
+                            "type": {
+                                "kind": "ByteVector",
+                                "length": 32
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "extra",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xba24fc102b88d26f67d910d2626cf1126793b4e3d095157830837bfbaf11da5f",
+        "comment": "`ssz-specs` generated test",
+        "testId": "proof/container/nested_field",
+        "generatedBy": "tests/fillers/ssz/test_proof_branches.py::test_a_field_of_a_nested_container",
+        "description": "A field of a nested struct is proved by a branch spanning both trees.\n\nGiven\n-----\n- a four-field struct whose third field is a two-field struct.\n- the second field of that inner struct.\n\nWhen\n----\n- the two-step path is resolved, the leaf read off the tree, and the branch built.\n\nThen\n----\n- the path resolves to generalized index 13, the inner index spliced onto the outer one.\n- the branch holds three nodes: one from the inner tree, two from the outer one.\n- the branch rebuilds the value's root.",
+        "fixtureFormat": "proof_test"
+    }
+}

@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Python, `serialization.ssz` gains `verify_merkle_proof`, `compute_merkle_multiproof`, `verify_merkle_multiproof`, `value_of_json` and `json_of_value`, over the definitions of `Serialization/Ssz/Merkle/Verify.lean`, `Serialization/Ssz/Codec/Proof.lean` and `Serialization/Ssz/Codec/Json.lean`.
+  The tagged form of a type spells the byte alias as `{"byte": None}`, which the JSON mapping writes as hex.
+  The suite runs the 575 vectors of the ssz-specs release v0.2.0, in all six of its formats.
+
 - In Lean, `p7_mono` and `p7_of_le_threshold` (`Networking/Proofs/Gossip/Score.lean`) state that `P₇` grows with its counter and is zero up to `BehaviourPenaltyThreshold`.
   `receiveRpc_forward_ne_src` (`Networking/Proofs/Gossip/Router.lean`) states that the router never forwards a message back to the peer that sent it.
 
@@ -1995,6 +1999,10 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- `serialization.ssz.get_generalized_index` names the SSZ fault of a path that it cannot read, with the code of `Err`, where it raised code 0 with "path: no field".
+  A field name that a container does not declare, or a position given for a field, is `noSuchField`, code 45; a name on a basic value is `noParts`, code 40; a name on another shape is `notAPosition`, code 22.
+  These are the names that the ssz-specs release v0.2.0 gives these paths.
 
 - The gossipsub router follows libp2p/specs at `dbb98ec`, where the gossipsub v1.1 fixes are merged.
   A received message is no longer forwarded back to the peer that sent it, as gossipsub v1.0 now says, so `networking.gossip.router.receive_rpc` leaves the sender out of `forward`.

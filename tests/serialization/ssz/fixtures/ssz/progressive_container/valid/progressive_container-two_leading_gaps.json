@@ -1,0 +1,34 @@
+{
+    "typeName": "SampleLeadingGaps",
+    "serialized": "0x44332211",
+    "value": {
+        "c": "287454020"
+    },
+    "root": "0xee417c8b5e7a3051945e454ee09fc3e3b32a26352332a2d669a8912bcf4383d2",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            0,
+            0,
+            1
+        ],
+        "fields": [
+            {
+                "name": "c",
+                "type": {
+                    "kind": "Uint32",
+                    "bits": 32
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x19db80c8fb632ad4a78c1372ac0d155864ba9639ae35cf8f9be9c354edf7867c",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_container/two_leading_gaps",
+        "generatedBy": "tests/fillers/ssz/test_progressive_containers.py::test_progressive_container_leading_gaps",
+        "description": "A progressive container behind two leading gaps round-trips unchanged.\n\nGiven\n-----\n- a layout whose first two positions are cleared.\n- a four-byte field at position 2.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is the field alone, since gaps take no bytes.\n- the first two leaves of the tree are zero chunks.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

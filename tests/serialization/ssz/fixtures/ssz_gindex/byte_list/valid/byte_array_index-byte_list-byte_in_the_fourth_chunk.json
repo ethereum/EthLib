@@ -1,0 +1,23 @@
+{
+    "typeName": "ByteArrayBlob",
+    "path": [
+        100
+    ],
+    "gindex": "8195",
+    "depth": 13,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteList",
+        "limit": 131072
+    },
+    "chunkCount": 4096,
+    "treeWidth": 4096,
+    "_info": {
+        "hash": "0xa6f978e6da0741ebf131e9bb559b165b2f5e47d2c5817d039253e5ce58877517",
+        "comment": "`ssz-specs` generated test",
+        "testId": "byte_array_index/byte_list/byte_in_the_fourth_chunk",
+        "generatedBy": "tests/fillers/ssz/test_byte_array_indices.py::test_a_byte_of_a_byte_list",
+        "description": "A byte list resolves against its declared capacity, not against the bytes it holds.\n\nGiven\n-----\n- a byte list of at most 131072 bytes, 4096 chunks of capacity.\n- a path naming byte 100.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the element count takes the right child, so the data starts at index 2.\n- byte 100 lands in chunk 3, which is index 8195.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

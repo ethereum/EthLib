@@ -1,0 +1,19 @@
+{
+    "typeName": "ShapeBitVector40",
+    "serialized": "0x4992244992",
+    "value": "0x4992244992",
+    "root": "0x4992244992000000000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 40
+    },
+    "_info": {
+        "hash": "0x36d8ab1261fc47d5d693dfb305cb62fbb4c434c7b47df932175e0960ea02ca6a",
+        "comment": "`ssz-specs` generated test",
+        "testId": "collection_shape/bitvector40/every_third",
+        "generatedBy": "tests/fillers/ssz/test_collection_shapes.py::test_bitvector_beside_the_boolean_vector",
+        "description": "A 40-bit bitvector merkleizes to a stable root.\n\nGiven\n-----\n- a bitvector of 40 bits, every third one set.\n- the same bits the boolean vector of that length holds.\n\nWhen\n----\n- the value is encoded, merkleized and then decoded.\n\nThen\n----\n- the encoding is 5 packed bytes in a single leaf.\n- the root differs from the boolean vector of the same length and the same bits.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

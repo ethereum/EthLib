@@ -1,0 +1,100 @@
+{
+    "rejectionReason": "SCOPE",
+    "typeName": "SampleShape",
+    "serialized": "0x0134124200",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "side",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "radius",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 127,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "side",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xdb01420232573ee2a1f0d3723c70f09ea5ee7bee3931b4baf82f6f0c6bb22d97",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatible_union/invalid/trailing_byte",
+        "generatedBy": "tests/fillers/ssz/test_compatible_unions.py::test_compatible_union_decode_failure_trailing_byte",
+        "description": "Decoding a union with a spare byte after the payload is rejected.\n\nGiven\n-----\n- a union whose selected option is three bytes wide.\n- the input bytes 0x0134124200, one byte longer than the canonical encoding.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that a canonical encoding maps to exactly one value.\n- the rest of the budget belongs to the option, so the option reports the surplus.",
+        "fixtureFormat": "ssz_test"
+    }
+}

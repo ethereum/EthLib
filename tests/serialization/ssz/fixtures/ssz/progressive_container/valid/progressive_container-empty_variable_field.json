@@ -1,0 +1,46 @@
+{
+    "typeName": "SampleBoundedListField",
+    "serialized": "0x07000000000000000c000000",
+    "value": {
+        "head": "7",
+        "body": []
+    },
+    "root": "0xa1e6b73e491b250c41328bbff3f8bc31d3b44f3dd06cbed35ac370a2e386f69d",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            0,
+            1
+        ],
+        "fields": [
+            {
+                "name": "head",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "body",
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xe3888321009f820aff001469b04caf953b7e9dbef40e7968dba49248254c7bd5",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_container/empty_variable_field",
+        "generatedBy": "tests/fillers/ssz/test_progressive_containers.py::test_progressive_container_with_empty_variable_field",
+        "description": "A progressive container whose list field is empty round-trips unchanged.\n\nGiven\n-----\n- the same shape as above with no list elements at all.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the offset points past the end of the fixed part, with no body following it.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

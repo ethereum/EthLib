@@ -1,0 +1,77 @@
+{
+    "rejectionReason": "NOT_A_POSITION",
+    "typeName": "ByteArrayShape",
+    "path": [
+        "1"
+    ],
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "side",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "radius",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "chunkCount": 1,
+    "treeWidth": 1,
+    "_info": {
+        "hash": "0xb25495f560c60e94224a28e3a96d9956c0326536ddbf62f941cc4563f3a3b051",
+        "comment": "`ssz-specs` generated test",
+        "testId": "byte_array_index/refused/string_selector_in_a_union",
+        "generatedBy": "tests/fillers/ssz/test_byte_array_indices.py::test_a_string_selector_in_a_union_is_refused",
+        "description": "A union selector is a position too, and a string spelling one is refused alike.\n\nGiven\n-----\n- a union declaring selectors 1 and 2.\n- a path naming the first option as the string \"1\".\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the type refuses with NOT_A_POSITION, rather than reading the string as a selector.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

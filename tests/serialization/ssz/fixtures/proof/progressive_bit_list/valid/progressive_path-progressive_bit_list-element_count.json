@@ -1,0 +1,31 @@
+{
+    "typeName": "DeepPathBits",
+    "value": "0x1111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "serialized": "0x1111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "root": "0x19fc5fcf5f2e1ecc8e6b0560adb19c2c46e78d7b41686e8fcbd5f3bde6ee17b7",
+    "path": [
+        {
+            "mixin": "__len__"
+        }
+    ],
+    "index": "3",
+    "leaf": "0x2c01000000000000000000000000000000000000000000000000000000000000",
+    "branch": [
+        "0x0981b978095aaf191af9c5f9e50d0b44fd344f96e6425a1f6224593eb7a19cad"
+    ],
+    "branchIndices": [
+        "2"
+    ],
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveBitList"
+    },
+    "_info": {
+        "hash": "0x8fd41f0c4d1ef3f181327ce6b46834a4af643d435442335210d37b881035c1e8",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_path/progressive_bit_list/element_count",
+        "generatedBy": "tests/fillers/ssz/test_progressive_paths.py::test_the_bit_count_of_a_progressive_bitlist",
+        "description": "The bit count mixed into a progressive bitlist's root is a provable leaf.\n\nGiven\n-----\n- the same bitlist of 300 bits.\n- the reserved step naming the mixed-in element count.\n\nWhen\n----\n- the path is resolved, the leaf read off the tree, and the branch built.\n\nThen\n----\n- the path resolves to generalized index 3, the right child of the root.\n- the leaf is 300 as a little-endian 32-byte word, the bit count and not the chunk count.\n- the one-node branch is the root of the spine, and rebuilds the value's root.",
+        "fixtureFormat": "proof_test"
+    }
+}

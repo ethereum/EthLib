@@ -1,0 +1,18 @@
+{
+    "typeName": "ProgressiveBitList",
+    "serialized": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff03",
+    "value": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff03",
+    "root": "0xbe707c375a49431fdb06c00f7a4dcc9200d5613ea02999dc5e081913171bb8d0",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveBitList"
+    },
+    "_info": {
+        "hash": "0xa5e20d53169a46e3032ee47312c4990d040904b610c367075a4205a985bd8c25",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_bitlist/opens_second_level",
+        "generatedBy": "tests/fillers/ssz/test_progressive_types.py::test_progressive_bitlist_opens_second_level",
+        "description": "A progressive bitlist one bit past a chunk round-trips unchanged.\n\nGiven\n-----\n- a progressive bitlist of 257 data bits, all set.\n- one bit spilling into a second chunk of packed data.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the second level opens and pads its lone chunk out to width four.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

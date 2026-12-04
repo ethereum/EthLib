@@ -1,0 +1,94 @@
+{
+    "typeName": "DeepPathEntryList",
+    "value": [
+        {
+            "epoch": "0",
+            "root": "0x0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        {
+            "epoch": "1",
+            "root": "0x0101010101010101010101010101010101010101010101010101010101010101"
+        },
+        {
+            "epoch": "2",
+            "root": "0x0202020202020202020202020202020202020202020202020202020202020202"
+        },
+        {
+            "epoch": "3",
+            "root": "0x0303030303030303030303030303030303030303030303030303030303030303"
+        },
+        {
+            "epoch": "4",
+            "root": "0x0404040404040404040404040404040404040404040404040404040404040404"
+        },
+        {
+            "epoch": "5",
+            "root": "0x0505050505050505050505050505050505050505050505050505050505050505"
+        }
+    ],
+    "serialized": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000010101010101010101010101010101010101010101010101010101010101010102000000000000000202020202020202020202020202020202020202020202020202020202020202030000000000000003030303030303030303030303030303030303030303030303030303030303030400000000000000040404040404040404040404040404040404040404040404040404040404040405000000000000000505050505050505050505050505050505050505050505050505050505050505",
+    "root": "0x78162ade2b2a2f8633f592b8a92095f220efe2050d35af3f77ae8544e16ab446",
+    "path": [
+        {
+            "position": 5
+        },
+        {
+            "field": "root"
+        }
+    ],
+    "index": "705",
+    "leaf": "0x0505050505050505050505050505050505050505050505050505050505050505",
+    "branch": [
+        "0x0500000000000000000000000000000000000000000000000000000000000000",
+        "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "0xf5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+        "0xdb56114e00fdd4c1f85c892bf35ac9a89289aaecb1ebd0a96cde606a748b5d71",
+        "0xc78009fdf07fc56a11f122370658a353aaa542ed63e44c4bc15ff4cd105ab33c",
+        "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "0x90e06eea71d4fa61604c0b7e793e4f981dba3f0013845be28811251c9de1fe81",
+        "0xf5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+        "0x0600000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "branchIndices": [
+        "704",
+        "353",
+        "177",
+        "89",
+        "45",
+        "23",
+        "10",
+        "4",
+        "3"
+    ],
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "Container",
+            "fields": [
+                {
+                    "name": "epoch",
+                    "type": {
+                        "kind": "Uint64",
+                        "bits": 64
+                    }
+                },
+                {
+                    "name": "root",
+                    "type": {
+                        "kind": "ByteVector",
+                        "length": 32
+                    }
+                }
+            ]
+        }
+    },
+    "_info": {
+        "hash": "0xedb546c6237fa7cc0c35155a0f7d948822b952d2b77643d27f1f78b4cfbcc0c0",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_path/progressive_list/element_field_on_the_third_level",
+        "generatedBy": "tests/fillers/ssz/test_progressive_paths.py::test_a_field_of_an_element_on_the_third_spine_level",
+        "description": "Descending below a leaf of a deeper spine level splices onto a longer index.\n\nGiven\n-----\n- the same list of six elements.\n- element 5, which is chunk 5, the first of the sixteen-wide third spine level.\n- the second field of that element.\n\nWhen\n----\n- the two-step path is resolved, the leaf read off the tree, and the branch built.\n\nThen\n----\n- the path resolves to generalized index 705, the element's own index 3 spliced onto 352.\n- the element's own level hangs below the four of the level's subtree, not beside them.\n- the branch holds nine nodes, one of them inside the element and eight above it.\n- the branch rebuilds the value's root.",
+        "fixtureFormat": "proof_test"
+    }
+}

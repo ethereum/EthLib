@@ -1,0 +1,27 @@
+{
+    "typeName": "GindexUint64Vector8",
+    "path": [
+        7
+    ],
+    "gindex": "3",
+    "depth": 1,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 8,
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "chunkCount": 2,
+    "treeWidth": 2,
+    "_info": {
+        "hash": "0xbf6428a4b7a5255f0b8b5b5c9b8a8e2a1ac111f616d1ec0295b28607dacdc6b1",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/vector/element",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_element_of_a_vector",
+        "description": "A fixed sequence mixes in nothing, so its data sits at the root rather than below it.\n\nGiven\n-----\n- a vector of exactly eight eight-byte elements, two chunks wide.\n- a path naming the last element.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- element 7 lands in chunk 1, which is index 3, one level above the list's answer.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

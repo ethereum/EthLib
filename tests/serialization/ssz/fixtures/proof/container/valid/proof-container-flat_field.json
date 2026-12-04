@@ -1,0 +1,67 @@
+{
+    "typeName": "SampleBranchBlock",
+    "value": {
+        "slot": "3141592",
+        "proposer": "65537",
+        "graffiti": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "accepted": true
+    },
+    "serialized": "0xd8ef2f00000000000100010000000000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f01",
+    "root": "0x6982e7227133dd74ae7491fb2dd829267ed3f2091769eb37492cb3525ff87156",
+    "path": [
+        {
+            "field": "graffiti"
+        }
+    ],
+    "index": "6",
+    "leaf": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "branch": [
+        "0x0100000000000000000000000000000000000000000000000000000000000000",
+        "0x4128508f011a3a5c0587c1264a67b67f0a9ff7cf1cf2f4075e2bcfb596b837bf"
+    ],
+    "branchIndices": [
+        "7",
+        "2"
+    ],
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "slot",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "proposer",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "graffiti",
+                "type": {
+                    "kind": "ByteVector",
+                    "length": 32
+                }
+            },
+            {
+                "name": "accepted",
+                "type": {
+                    "kind": "Boolean"
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xc5365899f38ce4780ddc99b9c15f30b2d38349758eb41fd80f70c15d826491c8",
+        "comment": "`ssz-specs` generated test",
+        "testId": "proof/container/flat_field",
+        "generatedBy": "tests/fillers/ssz/test_proof_branches.py::test_a_field_of_a_flat_container",
+        "description": "A field of a flat struct is proved by the two siblings above it.\n\nGiven\n-----\n- a four-field struct, whose fields are the four leaves of the tree.\n- the third field, which is one composite leaf of its own.\n\nWhen\n----\n- the path is resolved, the leaf read off the tree, and the branch built.\n\nThen\n----\n- the path resolves to generalized index 6.\n- the branch holds the fourth field and the pair of the first two, in that order.\n- the branch rebuilds the value's root.",
+        "fixtureFormat": "proof_test"
+    }
+}

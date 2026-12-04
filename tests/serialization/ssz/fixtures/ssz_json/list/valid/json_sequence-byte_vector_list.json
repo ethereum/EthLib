@@ -1,0 +1,25 @@
+{
+    "typeName": "JsonSequenceBytes4List4",
+    "document": [
+        "0xdeadbeef",
+        "0x00112233"
+    ],
+    "serialized": "0xdeadbeef00112233",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 4,
+        "elementType": {
+            "kind": "ByteVector",
+            "length": 4
+        }
+    },
+    "_info": {
+        "hash": "0xf865aa950fcae843bc5349371519d443d84845a713130b18b2cef1ebb69fc403",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json_sequence/byte_vector_list",
+        "generatedBy": "tests/fillers/ssz/test_json_sequences.py::test_a_list_of_byte_vectors",
+        "description": "Each fixed byte array element keeps its own hex string, the array joining none of them.\n\nGiven\n-----\n- two four-byte arrays in a list admitting up to four.\n\nWhen\n----\n- the value is written through the JSON mapping, and the document read back.\n\nThen\n----\n- the document is [\"0xdeadbeef\", \"0x00112233\"], against the one hex string a byte list writes.\n- the document reads back as the value it was written from.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

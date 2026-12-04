@@ -1,0 +1,56 @@
+{
+    "typeName": "SampleTwoOffsets",
+    "serialized": "0x2a0900000009000000efbefeca",
+    "value": {
+        "head": "42",
+        "first": [],
+        "second": [
+            "48879",
+            "51966"
+        ]
+    },
+    "root": "0x20441050697d6afdfc1bc55649377d828addcae83db47897e92a8afbd65f6740",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "head",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "name": "first",
+                "type": {
+                    "kind": "List",
+                    "limit": 6,
+                    "elementType": {
+                        "kind": "Uint64",
+                        "bits": 64
+                    }
+                }
+            },
+            {
+                "name": "second",
+                "type": {
+                    "kind": "List",
+                    "limit": 5,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x2af2c14dc36c82ff7f7011edad46b78e469877ce0632c479f3254b322b2bbf3c",
+        "comment": "`ssz-specs` generated test",
+        "testId": "container_layout/two_offsets/first_empty",
+        "generatedBy": "tests/fillers/ssz/test_container_layouts.py::test_two_offsets_first_empty",
+        "description": "A container whose first variable field is empty round-trips unchanged.\n\nGiven\n-----\n- a container of a one-byte field and two variable fields, its fixed part nine bytes.\n- an empty first field, and a second field of two two-byte elements.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.\n- both offsets are nine, and the second field begins where the first would have.\n- two equal offsets are the only way to say the field between them is empty.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,0 +1,37 @@
+{
+    "rejectionReason": "PADDING_BITS",
+    "typeName": "PaddingTaggedBits",
+    "serialized": "0xaa05000000ff80ff0f",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "tag",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "name": "bits",
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "BitVector",
+                        "length": 12
+                    }
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x9817619f1468d82bccd70d63c36316181ea8b8dfc73280351ba63d9f0ff0fa41",
+        "comment": "`ssz-specs` generated test",
+        "testId": "padding/tagged_bits/invalid/element_highest_padding_bit",
+        "generatedBy": "tests/fillers/ssz/test_bitfield_padding.py::test_container_element_highest_padding_bit",
+        "description": "Decoding a container whose first listed bit vector sets the highest bit of its byte is rejected.\n\nGiven\n-----\n- a container holding a one-byte tag and a list of twelve-bit vectors behind an offset.\n- the input bytes 0xaa05000000ff80ff0f, whose list opens at offset five and holds two.\n- the first element sets padding bit seven of its second byte.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is the bit vector's padding rule, reported at the element that broke it.\n- the offending byte is the seventh of nine, not the last of the input.\n- a decoder reading the rule as being about the last input byte accepts this.",
+        "fixtureFormat": "ssz_test"
+    }
+}

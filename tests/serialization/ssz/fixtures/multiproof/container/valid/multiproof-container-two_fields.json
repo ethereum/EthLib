@@ -1,0 +1,81 @@
+{
+    "typeName": "SampleMultiproofRecord",
+    "value": {
+        "alpha": "1",
+        "beta": "2",
+        "gamma": "3",
+        "delta": "4"
+    },
+    "serialized": "0x0100000000000000020000000000000003000000000000000400000000000000",
+    "root": "0xbfe3c665d2e561f13b30606c580cb703b2041287e212ade110f0bfd8563e21bb",
+    "paths": [
+        [
+            {
+                "field": "alpha"
+            }
+        ],
+        [
+            {
+                "field": "gamma"
+            }
+        ]
+    ],
+    "indices": [
+        "4",
+        "6"
+    ],
+    "leaves": [
+        "0x0100000000000000000000000000000000000000000000000000000000000000",
+        "0x0300000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "helperIndices": [
+        "7",
+        "5"
+    ],
+    "proof": [
+        "0x0400000000000000000000000000000000000000000000000000000000000000",
+        "0x0200000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "alpha",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "beta",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "gamma",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "delta",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xc056259b7c79d1cbd140f0259522b8870030bcdfb769797f04298b35dbebc9a5",
+        "comment": "`ssz-specs` generated test",
+        "testId": "multiproof/container/two_fields",
+        "generatedBy": "tests/fillers/ssz/test_proof_multiproofs.py::test_two_claims_over_one_container",
+        "description": "Two fields of a four-leaf struct are proved by the two leaves they do not hold.\n\nGiven\n-----\n- a four-field struct, one field per leaf.\n- the first and third fields, which are generalized indices 4 and 6.\n\nWhen\n----\n- the shared nodes the request needs are worked out and read off the tree.\n\nThen\n----\n- the request needs nodes 7 and 5, in that descending order.\n- nodes 2 and 3 are not asked for, the verifier rebuilding both on the way up.\n- the two leaves and those two nodes rebuild the value's root.",
+        "fixtureFormat": "multiproof_test"
+    }
+}

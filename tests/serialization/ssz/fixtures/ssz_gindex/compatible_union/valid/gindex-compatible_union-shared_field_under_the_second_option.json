@@ -1,0 +1,79 @@
+{
+    "typeName": "GindexShape",
+    "path": [
+        2,
+        "color"
+    ],
+    "gindex": "73",
+    "depth": 6,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "side",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "radius",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "chunkCount": 1,
+    "treeWidth": 1,
+    "_info": {
+        "hash": "0x025a0fc9b9a51c187de656784c2edbf92aab9a3fe5330438371f1f475f7f05e9",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/compatible_union/shared_field_under_the_second_option",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_shared_field_under_the_second_option",
+        "description": "The same field under the other option resolves to the same node.\n\nGiven\n-----\n- the same union.\n- a path naming the second option and then the shared field.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the index is 73 again, so a verifier needs no per-option table of field positions.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

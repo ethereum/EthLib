@@ -1,0 +1,19 @@
+{
+    "typeName": "BoundedProgressiveBitList",
+    "serialized": "0x1f",
+    "value": "0x1f",
+    "root": "0xc0257dfcaae97d91a93ff541b158be0d5532b41f9ae406f94fcf51b6a8361a54",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveBitList",
+        "limit": 4
+    },
+    "_info": {
+        "hash": "0xbc67e5b109986fc7f42f07731fed2dbb301deb861efc1d35ded8c3222a8362d9",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_limit/bitlist4/at_the_bound",
+        "generatedBy": "tests/fillers/ssz/test_progressive_limits.py::test_a_progressive_bitlist_counts_data_bits_against_its_bound",
+        "description": "A progressive bitlist bounded at four bits holds four, the delimiter counting as none.\n\nGiven\n-----\n- a progressive bitlist bounded at four bits.\n- the byte 0x1f, four set bits with the delimiter at position four.\n\nWhen\n----\n- the input is decoded, then re-encoded and merkleized.\n\nThen\n----\n- the four data bits are accepted, so the bound admits the count it names.\n- the delimiter shares the byte with them and is counted as none of them.",
+        "fixtureFormat": "ssz_test"
+    }
+}

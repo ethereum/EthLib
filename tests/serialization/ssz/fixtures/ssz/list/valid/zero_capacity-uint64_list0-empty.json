@@ -1,0 +1,23 @@
+{
+    "typeName": "ZeroCapacityUint64List",
+    "serialized": "0x",
+    "value": [],
+    "root": "0xf5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 0,
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0x9f34ea2cf0633ed02cddd963193f5580191b5f45da29bb0f8a56daf2a121c8d8",
+        "comment": "`ssz-specs` generated test",
+        "testId": "zero_capacity/uint64_list0/empty",
+        "generatedBy": "tests/fillers/ssz/test_zero_capacity.py::test_list_bounded_at_zero_elements",
+        "description": "A list bounded at zero elements holds the empty value.\n\nGiven\n-----\n- a list of eight-byte integers bounded at zero elements.\n- the empty value, the only one that bound admits.\n\nWhen\n----\n- the value is encoded and merkleized.\n\nThen\n----\n- the declaration stands, the illegal-types list naming only the vector.\n- it encodes to no bytes.\n- the bound gives it no data chunk, and the capacity rounds up to one leaf.\n- the root is that leaf under a mixed-in count of zero.",
+        "fixtureFormat": "ssz_test"
+    }
+}

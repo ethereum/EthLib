@@ -1,0 +1,33 @@
+{
+    "rejectionReason": "FIRST_OFFSET",
+    "typeName": "WideOffsetPair",
+    "serialized": "0x0800010008000000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "head",
+                "type": {
+                    "kind": "ByteList",
+                    "limit": 512
+                }
+            },
+            {
+                "name": "tail",
+                "type": {
+                    "kind": "ByteList",
+                    "limit": 512
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xe1eba8bc90be624014828c084b40465b567f4aca11094fb3bc587c4a6b59d0db",
+        "comment": "`ssz-specs` generated test",
+        "testId": "wide_offset/pair/invalid/first_offset_high_bytes_ignored",
+        "generatedBy": "tests/fillers/ssz/test_wide_offsets.py::test_struct_first_offset_high_bytes_read",
+        "description": "Decoding a struct whose first offset is legal only in its low two bytes is rejected.\n\nGiven\n-----\n- a struct of two byte lists, whose fixed part of two offsets ends at eight.\n- a first offset of 0x00010008, which is 65544 and reads 08 00 01 00 on the wire.\n- a second offset of eight, and a budget of eight, which is the whole fixed part.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the first offset must end the fixed part exactly.\n- the refusal names 65544, so all four bytes of the offset were read.\n- a decoder reading one or two bytes sees a first offset of eight and two empty bodies.\n- it accepts these bytes as a well-formed value, which is the failure this case catches.",
+        "fixtureFormat": "ssz_test"
+    }
+}

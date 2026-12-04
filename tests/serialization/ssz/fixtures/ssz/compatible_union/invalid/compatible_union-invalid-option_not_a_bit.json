@@ -1,0 +1,31 @@
+{
+    "rejectionReason": "NOT_A_BIT",
+    "typeName": "BooleanChoice",
+    "serialized": "0x0102",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "Boolean"
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "Boolean"
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x387863925d2ccfab7b7600e8d3e418e2d8b373c64260be6765d2ef2f78d6146f",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatible_union/invalid/option_not_a_bit",
+        "generatedBy": "tests/fillers/ssz/test_union_rejections.py::test_union_decode_failure_boolean_option_not_a_bit",
+        "description": "Decoding a union whose boolean option holds a byte that is not a bit is rejected.\n\nGiven\n-----\n- a union over a boolean.\n- the input bytes 0x0102, whose selector is declared and whose payload byte is 2.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is the boolean's own, since the payload is read as the named option.\n- the message opens with the selector as a path step, showing the option refused it.",
+        "fixtureFormat": "ssz_test"
+    }
+}

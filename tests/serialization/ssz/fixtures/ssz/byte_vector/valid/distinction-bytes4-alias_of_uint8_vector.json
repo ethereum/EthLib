@@ -1,0 +1,19 @@
+{
+    "typeName": "Bytes4",
+    "serialized": "0x007f80ff",
+    "value": "0x007f80ff",
+    "root": "0x007f80ff00000000000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteVector",
+        "length": 4
+    },
+    "_info": {
+        "hash": "0xebc31854c09855a68008ec95a03828041dcb7480b7644ebfcc67beb3afbf1be0",
+        "comment": "`ssz-specs` generated test",
+        "testId": "distinction/bytes4/alias_of_uint8_vector",
+        "generatedBy": "tests/fillers/ssz/test_type_distinctions.py::test_byte_vector_alias_of_uint8_vector",
+        "description": "A byte vector is the shorthand for a vector of one-byte uints, and shares its representation.\n\nGiven\n-----\n- the bytes 0x00, 0x7f, 0x80, 0xff held in a ByteVector[4].\n- the same four the uint8 vector beside it holds, and no other case in the suite.\n\nWhen\n----\n- the value is encoded, decoded, and rooted.\n\nThen\n----\n- the encoding is the four bytes themselves, in the order they were given.\n- the four bytes fill one chunk, so the root is that chunk unhashed.\n- both encoding and root equal those of the uint8 vector beside it.",
+        "fixtureFormat": "ssz_test"
+    }
+}

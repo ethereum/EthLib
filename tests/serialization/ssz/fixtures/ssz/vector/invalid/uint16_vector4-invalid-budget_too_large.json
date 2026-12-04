@@ -1,0 +1,22 @@
+{
+    "rejectionReason": "SCOPE",
+    "typeName": "BudgetUint16Vector4",
+    "serialized": "0x01000200030004000500",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 4,
+        "elementType": {
+            "kind": "Uint16",
+            "bits": 16
+        }
+    },
+    "_info": {
+        "hash": "0x07a2fd0ff1423ed670893b33678eac73ebe3569a9c436087d568bb8f77d8e1f9",
+        "comment": "`ssz-specs` generated test",
+        "testId": "uint16_vector4/invalid/budget_too_large",
+        "generatedBy": "tests/fillers/ssz/test_sequence_budget_rejections.py::test_vector_given_more_bytes_than_its_length",
+        "description": "Decoding a fixed-size vector from more bytes than its length requires is rejected.\n\nGiven\n-----\n- a vector type holding exactly four two-byte elements, spanning eight bytes.\n- ten input bytes, one whole element too many.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the budget is not the width the vector spans.",
+        "fixtureFormat": "ssz_test"
+    }
+}

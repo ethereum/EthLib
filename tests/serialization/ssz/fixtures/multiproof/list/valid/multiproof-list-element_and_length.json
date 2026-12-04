@@ -1,0 +1,55 @@
+{
+    "typeName": "SampleMultiproofUint64List8",
+    "value": [
+        "11",
+        "22",
+        "33",
+        "44",
+        "55"
+    ],
+    "serialized": "0x0b00000000000000160000000000000021000000000000002c000000000000003700000000000000",
+    "root": "0x374cfd95b3f1a659829e01eabed4ef00f517bf2d24e16645f3259e575012768a",
+    "paths": [
+        [
+            {
+                "position": 0
+            }
+        ],
+        [
+            {
+                "mixin": "__len__"
+            }
+        ]
+    ],
+    "indices": [
+        "4",
+        "3"
+    ],
+    "leaves": [
+        "0x0b00000000000000160000000000000021000000000000002c00000000000000",
+        "0x0500000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "helperIndices": [
+        "5"
+    ],
+    "proof": [
+        "0x3700000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 8,
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0x0264afaeca549e9c4b3fc2865599a78fc503c7c00f1dcec837af471832772bf9",
+        "comment": "`ssz-specs` generated test",
+        "testId": "multiproof/list/element_and_length",
+        "generatedBy": "tests/fillers/ssz/test_proof_multiproofs.py::test_an_element_beside_the_element_count",
+        "description": "A packed element and the count mixed in beside it are proved by one shared node.\n\nGiven\n-----\n- a list of at most eight eight-byte elements, five of them filled.\n- the first element, and the reserved step naming the mixed-in element count.\n\nWhen\n----\n- the shared nodes the request needs are worked out and read off the tree.\n\nThen\n----\n- the two claims are generalized indices 4 and 3, one on each side of the root.\n- the request needs one node, 5, the second leaf of the contents.\n- claiming the count leaves nothing to carry for the right half of the tree.",
+        "fixtureFormat": "multiproof_test"
+    }
+}

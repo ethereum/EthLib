@@ -1,0 +1,23 @@
+{
+    "typeName": "GindexBitList512",
+    "path": [
+        256
+    ],
+    "gindex": "5",
+    "depth": 2,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 512
+    },
+    "chunkCount": 2,
+    "treeWidth": 2,
+    "_info": {
+        "hash": "0xfedea55e8c4e263e5c2e3a7351002eea04e2234dbbc6498bc2553a17cc75add1",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/bit_list/first_bit_of_the_second_chunk",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_first_bit_of_the_second_chunk",
+        "description": "Bit 256 is the first of the second chunk, where dividing by 32 would place bit 32.\n\nGiven\n-----\n- the same bitlist of at most 512 bits.\n- a path naming bit 256.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the index is 5, the second and last chunk of the capacity.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

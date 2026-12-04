@@ -1,0 +1,56 @@
+{
+    "typeName": "StabilityRootProgressiveList",
+    "value": [
+        "0x0101010101010101010101010101010101010101010101010101010101010101",
+        "0x0808080808080808080808080808080808080808080808080808080808080808",
+        "0x0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+        "0x1616161616161616161616161616161616161616161616161616161616161616",
+        "0x1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d",
+        "0x2424242424242424242424242424242424242424242424242424242424242424"
+    ],
+    "serialized": "0x010101010101010101010101010101010101010101010101010101010101010108080808080808080808080808080808080808080808080808080808080808080f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f16161616161616161616161616161616161616161616161616161616161616161d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d2424242424242424242424242424242424242424242424242424242424242424",
+    "root": "0x5b7c409765d2ac59ac88c60a6ff803f75fc812f003750c3ce20b61b25aa1839d",
+    "path": [
+        {
+            "position": 5
+        }
+    ],
+    "index": "352",
+    "leaf": "0x2424242424242424242424242424242424242424242424242424242424242424",
+    "branch": [
+        "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "0xf5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+        "0xdb56114e00fdd4c1f85c892bf35ac9a89289aaecb1ebd0a96cde606a748b5d71",
+        "0xc78009fdf07fc56a11f122370658a353aaa542ed63e44c4bc15ff4cd105ab33c",
+        "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "0xfb52bc0a7e077b188d635bf29281924307a7a7c092c3cf084940e20c9fecd937",
+        "0x0101010101010101010101010101010101010101010101010101010101010101",
+        "0x0600000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "branchIndices": [
+        "353",
+        "177",
+        "89",
+        "45",
+        "23",
+        "10",
+        "4",
+        "3"
+    ],
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "ByteVector",
+            "length": 32
+        }
+    },
+    "_info": {
+        "hash": "0xe20689411f228735cc6a1b4b214ce035e9dc570d9c787b7c4aa47e6ceacee1d9",
+        "comment": "`ssz-specs` generated test",
+        "testId": "stability/progressive_list/element_five_of_six",
+        "generatedBy": "tests/fillers/ssz/test_index_stability.py::test_an_element_of_a_short_progressive_list",
+        "description": "An element of a progressive list is proved at the index its position gives it.\n\nGiven\n-----\n- a progressive list of six 32-byte elements, whose chunks reach the third spine level.\n- the element at position 5, the first chunk of that level.\n\nWhen\n----\n- the path is resolved, the leaf read off the tree, and the branch built.\n\nThen\n----\n- the path resolves to generalized index 352.\n- the branch rebuilds the value's root.\n- the two longer lists beside this one carry the same index against a different root.",
+        "fixtureFormat": "proof_test"
+    }
+}

@@ -1,0 +1,30 @@
+{
+    "typeName": "OptionByteAlone",
+    "serialized": "0x2aab",
+    "value": {
+        "selector": "42",
+        "data": "171"
+    },
+    "root": "0x4ed036a977020b762bb85bac5a9360467af245237bd5203797933674fae86965",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 42,
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xb68dde78a72452415c694983cf63dcd4fb3ac57ac1c046fae157505059595d0b",
+        "comment": "`ssz-specs` generated test",
+        "testId": "union_option/single_option",
+        "generatedBy": "tests/fillers/ssz/test_union_option_kinds.py::test_single_option_union_rooted_on_its_own",
+        "description": "A union declaring one option round-trips unchanged as a top-level value.\n\nGiven\n-----\n- a union declaring one byte under selector 42, and nothing else.\n- a value holding that byte, rooted on its own rather than nested in another type.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is two bytes, the selector and the payload.\n- the root still mixes the selector in, a lone option earning no exemption.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

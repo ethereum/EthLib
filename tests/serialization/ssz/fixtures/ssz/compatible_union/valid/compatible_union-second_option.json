@@ -1,0 +1,107 @@
+{
+    "typeName": "SampleShape",
+    "serialized": "0x02341242",
+    "value": {
+        "selector": "2",
+        "data": {
+            "radius": "4660",
+            "color": "66"
+        }
+    },
+    "root": "0x083aefd3204f6d1f088b3c0eaa0dc967b414ab177ed0dd5a7eaa06c6729d1ad8",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "side",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "radius",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 127,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "side",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x987f0517b56ab680dbe93e5c27470aa87b07c1048002e9ed7a7ae3154c79fbfd",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatible_union/second_option",
+        "generatedBy": "tests/fillers/ssz/test_compatible_unions.py::test_compatible_union_second_option",
+        "description": "A union holding its second option round-trips unchanged.\n\nGiven\n-----\n- the same union, and a value holding the option under selector 2.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the payload bytes match the first option's exactly.\n- the root differs, because the option's layout and the selector both differ.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

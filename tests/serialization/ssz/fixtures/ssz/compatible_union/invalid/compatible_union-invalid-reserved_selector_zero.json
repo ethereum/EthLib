@@ -1,0 +1,100 @@
+{
+    "rejectionReason": "UNKNOWN_SELECTOR",
+    "typeName": "SampleShape",
+    "serialized": "0x00341242",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "side",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "radius",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 127,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "side",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xd3f9cb26c721cb88c2ebed7fec9b6f0ea0e531cb8447f1b672c05f4b4b1013b1",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatible_union/invalid/reserved_selector_zero",
+        "generatedBy": "tests/fillers/ssz/test_compatible_unions.py::test_compatible_union_decode_failure_reserved_zero_selector",
+        "description": "Decoding a union whose selector is the reserved zero is rejected.\n\nGiven\n-----\n- the input bytes 0x00341242, whose leading byte is the reserved selector.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that zero can never name an option.",
+        "fixtureFormat": "ssz_test"
+    }
+}

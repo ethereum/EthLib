@@ -1,0 +1,30 @@
+{
+    "typeName": "TreeShapeVector6",
+    "serialized": "0x111111111111111111111111111111111111111111111111111111111111111122222222222222222222222222222222222222222222222222222222222222223333333333333333333333333333333333333333333333333333333333333333444444444444444444444444444444444444444444444444444444444444444455555555555555555555555555555555555555555555555555555555555555556666666666666666666666666666666666666666666666666666666666666666",
+    "value": [
+        "0x1111111111111111111111111111111111111111111111111111111111111111",
+        "0x2222222222222222222222222222222222222222222222222222222222222222",
+        "0x3333333333333333333333333333333333333333333333333333333333333333",
+        "0x4444444444444444444444444444444444444444444444444444444444444444",
+        "0x5555555555555555555555555555555555555555555555555555555555555555",
+        "0x6666666666666666666666666666666666666666666666666666666666666666"
+    ],
+    "root": "0x4993f2b965373c0b34cfe13a7bda7d4bf82b5f2a00f5f18e3d512e239215cfba",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 6,
+        "elementType": {
+            "kind": "ByteVector",
+            "length": 32
+        }
+    },
+    "_info": {
+        "hash": "0x1d84a0c4eccff64e5dc2cb5d11d9536a31c6f8023cae150286bf955a0b1189bf",
+        "comment": "`ssz-specs` generated test",
+        "testId": "tree_shape/vector6/odd_level_above_leaves",
+        "generatedBy": "tests/fillers/ssz/test_tree_shapes.py::test_vector_of_six_chunks_folds_an_odd_level_above_the_leaves",
+        "description": "A six-leaf vector merkleizes to a stable root.\n\nGiven\n-----\n- a vector of six chunk-wide elements, each holding a distinct byte.\n- a chunk count of six, padded out to an eight-leaf tree.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches the expected layout.\n- the leaf level folds whole.\n- the three-node level above it is closed by a zero subtree spanning two leaves.",
+        "fixtureFormat": "ssz_test"
+    }
+}

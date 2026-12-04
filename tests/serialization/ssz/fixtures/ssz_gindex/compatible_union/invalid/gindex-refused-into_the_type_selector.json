@@ -1,0 +1,80 @@
+{
+    "rejectionReason": "NO_PARTS_MIXIN",
+    "typeName": "GindexShape",
+    "path": [
+        {
+            "mixin": "typeSelector"
+        },
+        "color"
+    ],
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "side",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "radius",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "chunkCount": 1,
+    "treeWidth": 1,
+    "_info": {
+        "hash": "0x125aba27f02bfaea81951f5c86192762232d180ab91c5da1d648e04ab5024fa9",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/refused/into_the_type_selector",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_a_path_into_the_type_selector_is_refused",
+        "description": "The selector word of a compatible union is one leaf too.\n\nGiven\n-----\n- a union of two compatible options.\n- a path naming the type selector and then a field of an option.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the type refuses with NO_PARTS_MIXIN.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

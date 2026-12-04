@@ -1,0 +1,17 @@
+{
+    "rejectionReason": "CONTAINER_EMPTY",
+    "typeName": "IllegalFieldlessContainer",
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": []
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0x08f214f8d515fa3786dc86637bbe4bafe1dc8adf511b9c06b9e90cbd78f47822",
+        "comment": "`ssz-specs` generated test",
+        "testId": "illegal/container/no_fields",
+        "generatedBy": "tests/fillers/ssz/test_illegal_types.py::test_a_container_naming_no_field_is_refused",
+        "description": "Declaring a container that names no field is refused.\n\nGiven\n-----\n- a container whose field list is empty.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, a struct of no fields spanning no bytes.\n- a list of such values has no count to recover from the bytes it was given.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

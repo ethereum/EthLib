@@ -1,0 +1,38 @@
+{
+    "rejectionReason": "NO_PARTS",
+    "typeName": "GindexPair",
+    "path": [
+        "a",
+        0
+    ],
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "a",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "b",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            }
+        ]
+    },
+    "chunkCount": 2,
+    "treeWidth": 2,
+    "_info": {
+        "hash": "0xa00d669a07180c6ac74b8b62c1945e4fc58fe904ac3d073f2c580eba4c28cdcd",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/refused/into_packed_data",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_a_path_into_packed_data_is_refused",
+        "description": "A basic value is a run of bytes inside a chunk, and no node of its own.\n\nGiven\n-----\n- a struct whose first field is an eight-byte integer.\n- a path naming that field and then a position inside it.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the type refuses with NO_PARTS.\n- the finest a generalized index addresses is a chunk, never a byte or a bit within one.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

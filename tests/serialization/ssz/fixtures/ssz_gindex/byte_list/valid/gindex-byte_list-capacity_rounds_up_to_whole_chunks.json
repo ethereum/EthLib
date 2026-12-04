@@ -1,0 +1,23 @@
+{
+    "typeName": "GindexByteList40",
+    "path": [
+        0
+    ],
+    "gindex": "4",
+    "depth": 2,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteList",
+        "limit": 40
+    },
+    "chunkCount": 2,
+    "treeWidth": 2,
+    "_info": {
+        "hash": "0x07887ac335742ab4ed71c58a420ca433afda3d99179cd4a3fb56030db05899cf",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/byte_list/capacity_rounds_up_to_whole_chunks",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_byte_list_capacity_rounds_up_to_whole_chunks",
+        "description": "A byte sequence that mixes in its element count rounds its declared limit up too.\n\nGiven\n-----\n- a byte list of at most 40 bytes, one 32-byte chunk and 8 bytes over.\n- a path naming byte 0.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the capacity is two leaves, so the data subtree at index 2 is one level deep.\n- the first chunk is index 4, where dropping the remainder would say 2.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

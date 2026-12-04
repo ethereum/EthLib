@@ -1,0 +1,19 @@
+{
+    "typeName": "ChunkEdgeBytes1",
+    "serialized": "0xa0",
+    "value": "0xa0",
+    "root": "0xa000000000000000000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteVector",
+        "length": 1
+    },
+    "_info": {
+        "hash": "0x12524c35532568be560ce75f26a45e1b56b215fc6e6aa3a8630ead45d573daf2",
+        "comment": "`ssz-specs` generated test",
+        "testId": "chunk_edge/bytes1/counting",
+        "generatedBy": "tests/fillers/ssz/test_chunk_edges.py::test_byte_vector_of_a_single_byte",
+        "description": "A one-byte vector merkleizes to a stable root.\n\nGiven\n-----\n- a byte vector holding one non-zero byte.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root is that byte followed by a chunk's worth of zero padding.",
+        "fixtureFormat": "ssz_test"
+    }
+}

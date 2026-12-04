@@ -1,0 +1,19 @@
+{
+    "typeName": "SampleBitVector8",
+    "serialized": "0x55",
+    "value": "0x55",
+    "root": "0x5500000000000000000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 8
+    },
+    "_info": {
+        "hash": "0xfa0e700e1dd6fda23d9b7febe11420275c3cec62ff05ba363ab344b39668717e",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bitvector8/alternating",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_bitvector8_mixed",
+        "description": "An eight-bit vector with alternating bits round-trips unchanged.\n\nGiven\n-----\n- an eight-bit vector with alternating set and clear bits.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.\n- the encoding is the byte 0x55.",
+        "fixtureFormat": "ssz_test"
+    }
+}

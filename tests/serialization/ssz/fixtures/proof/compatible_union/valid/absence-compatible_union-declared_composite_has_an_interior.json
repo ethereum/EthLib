@@ -1,0 +1,123 @@
+{
+    "typeName": "AbsenceOutline",
+    "value": {
+        "selector": "1",
+        "data": {
+            "detail": {
+                "lo": "4660",
+                "hi": "22136"
+            },
+            "color": "66"
+        }
+    },
+    "serialized": "0x013412785642",
+    "root": "0x24d3953b03e1e4d878ac028cd0bc35e28370922edb52a0a0509f27c425f21cdb",
+    "path": [
+        {
+            "position": 1
+        },
+        {
+            "field": "detail"
+        },
+        {
+            "field": "lo"
+        }
+    ],
+    "index": "16",
+    "leaf": "0x3412000000000000000000000000000000000000000000000000000000000000",
+    "branch": [
+        "0x7856000000000000000000000000000000000000000000000000000000000000",
+        "0xd5cdf744c65d8a3cdbc81a14fa43f608c3b7849b18fb7ec06fd04dc519e57892",
+        "0x0500000000000000000000000000000000000000000000000000000000000000",
+        "0x0100000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "branchIndices": [
+        "17",
+        "9",
+        "5",
+        "3"
+    ],
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "detail",
+                            "type": {
+                                "kind": "Container",
+                                "fields": [
+                                    {
+                                        "name": "lo",
+                                        "type": {
+                                            "kind": "Uint16",
+                                            "bits": 16
+                                        }
+                                    },
+                                    {
+                                        "name": "hi",
+                                        "type": {
+                                            "kind": "Uint16",
+                                            "bits": 16
+                                        }
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "radius",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xce21eb35dd21240b23c9b23f1d0143d7bdb725e4dd6564b36b61853582a714f5",
+        "comment": "`ssz-specs` generated test",
+        "testId": "absence/compatible_union/declared_composite_has_an_interior",
+        "generatedBy": "tests/fillers/ssz/test_absence.py::test_a_composite_the_option_declares_can_be_descended_into",
+        "description": "A field of a struct held at a union position is proved one level below that position.\n\nGiven\n-----\n- a union of two compatible layouts, holding the first.\n- that option's own field at layout position 0, which is a two-field struct.\n- the first field of that struct.\n\nWhen\n----\n- the path is resolved, the leaf read off the tree, and the branch built.\n\nThen\n----\n- the path resolves to generalized index 16, the left child of the position's own index 8.\n- the leaf carries 0x1234 little-endian, which is what the struct holds there.\n- the branch rebuilds the value's root.\n- index 16 is a node only because the position holds a value.",
+        "fixtureFormat": "proof_test"
+    }
+}

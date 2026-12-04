@@ -1,0 +1,19 @@
+{
+    "typeName": "ConversionBitList2048",
+    "serialized": "0x01",
+    "value": "0x01",
+    "root": "0xe8e527e84f666163a90ef900e013f56b0a4d020148b2224057b719f351b003a6",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 2048
+    },
+    "_info": {
+        "hash": "0x4c6d6f9505a1a4e6c1ac8ea5eb5927255bba2daa3709d7fd3465ffa3167aa30d",
+        "comment": "`ssz-specs` generated test",
+        "testId": "conversion/bitlist/empty/bounded",
+        "generatedBy": "tests/fillers/ssz/test_progressive_conversion.py::test_empty_bounded_bitlist",
+        "description": "An empty bounded bitlist, against the empty progressive bitlist beside it.\n\nGiven\n-----\n- a bitlist of capacity 2048 holding no data bits.\n- a progressive bitlist holding none either.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is the single delimiter byte 0x01.\n- the progressive bitlist beside this one writes that same byte.\n- the two roots still differ, both mixing in a count of zero over trees of different shapes.",
+        "fixtureFormat": "ssz_test"
+    }
+}

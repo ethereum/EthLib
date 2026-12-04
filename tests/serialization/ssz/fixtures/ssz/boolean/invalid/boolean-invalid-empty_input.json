@@ -1,0 +1,17 @@
+{
+    "rejectionReason": "SCOPE",
+    "typeName": "Boolean",
+    "serialized": "0x",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Boolean"
+    },
+    "_info": {
+        "hash": "0x84b694e7e3e578444eb3a46834524d0ba290e027196bbe5d32d01a7ba9a23e3a",
+        "comment": "`ssz-specs` generated test",
+        "testId": "boolean/invalid/empty_input",
+        "generatedBy": "tests/fillers/ssz/test_basic_type_rejections.py::test_boolean_empty_input",
+        "description": "A boolean given no bytes at all is rejected.\n\nGiven\n-----\n- the type Boolean, which spans one byte.\n- an empty input.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the type's width and the budget disagree.\n- the absent byte is not read as false.",
+        "fixtureFormat": "ssz_test"
+    }
+}

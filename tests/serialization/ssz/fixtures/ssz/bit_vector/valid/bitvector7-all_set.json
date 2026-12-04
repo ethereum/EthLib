@@ -1,0 +1,19 @@
+{
+    "typeName": "BoundaryBitVector7",
+    "serialized": "0x7f",
+    "value": "0x7f",
+    "root": "0x7f00000000000000000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 7
+    },
+    "_info": {
+        "hash": "0x2c3d0f4437b609d26b6766f6e3d68e52a73c79e837e67699b992523c44c92454",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bitvector7/all_set",
+        "generatedBy": "tests/fillers/ssz/test_merkleization_boundaries.py::test_bitvector_length_seven_all_set",
+        "description": "A seven-bit vector merkleizes to a stable root.\n\nGiven\n-----\n- a seven-bit vector with all bits set.\n- one pad bit before the byte boundary.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches the expected single-chunk layout.",
+        "fixtureFormat": "ssz_test"
+    }
+}

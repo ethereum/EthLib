@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "PADDING_BITS",
+    "typeName": "SampleBitVector12",
+    "serialized": "0xff10",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 12
+    },
+    "_info": {
+        "hash": "0x0e09e056e6c54c176cdaf055324c8a711683a9a1f68471387093d1a234c01e34",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bitvector12/invalid/padding_bit_set",
+        "generatedBy": "tests/fillers/ssz/test_bitfield_rejections.py::test_bitvector12_padding_bit_set",
+        "description": "Decoding a two-byte bit vector whose second byte pads above the declared length is rejected.\n\nGiven\n-----\n- a bitvector of twelve bits, packed into two bytes.\n- the input bytes 0xff10, whose final byte sets bit twelve, four bits into the padding.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the final byte sets a padding bit.\n- the padding rule applies to the final byte alone, whatever the bytes before it hold.",
+        "fixtureFormat": "ssz_test"
+    }
+}

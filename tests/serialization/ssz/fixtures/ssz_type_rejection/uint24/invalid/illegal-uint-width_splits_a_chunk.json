@@ -1,0 +1,17 @@
+{
+    "rejectionReason": "UINT_WIDTH",
+    "typeName": "IllegalChunkSplittingUint",
+    "typeDescriptor": {
+        "kind": "Uint24",
+        "bits": 24
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0x96ba8b4a1224d078d2bae50a02d0a5930de96c2a91fb2e4a14cf39ef04249f89",
+        "comment": "`ssz-specs` generated test",
+        "testId": "illegal/uint/width_splits_a_chunk",
+        "generatedBy": "tests/fillers/ssz/test_illegal_types.py::test_a_uint_of_a_width_that_splits_a_chunk_is_refused",
+        "description": "Declaring an unsigned integer twenty-four bits wide is refused.\n\nGiven\n-----\n- an unsigned integer declaring a width of 24 bits.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, three bytes being a whole byte count the specification still omits.\n- a chunk holds ten such values and two thirds of an eleventh, splitting one over two.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

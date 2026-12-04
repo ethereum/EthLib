@@ -1,0 +1,37 @@
+{
+    "typeName": "OptionBitList16Union",
+    "serialized": "0x0233",
+    "value": {
+        "selector": "2",
+        "data": "0x33"
+    },
+    "root": "0x8be120979c74dbc1a30c8f88f1c848a79c158bd8a7a2ddd3f093746813a28d94",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "BitList",
+                    "limit": 16
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "BitList",
+                    "limit": 16
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xa235a532bcb6f81aad7894df7b4580af428e13bc4bba40664715a92d2b763146",
+        "comment": "`ssz-specs` generated test",
+        "testId": "union_option/bitlist",
+        "generatedBy": "tests/fillers/ssz/test_union_option_kinds.py::test_union_over_a_bitlist",
+        "description": "A union holding a bounded bitlist round-trips unchanged.\n\nGiven\n-----\n- a union over a bitlist capped at sixteen bits.\n- a value holding five bits.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the payload byte carries the five bits and the delimiter bit above them.\n- the bit count is mixed in below the selector, the delimiter never reaching the tree.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

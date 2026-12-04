@@ -1,0 +1,53 @@
+{
+    "typeName": "SampleTwoOffsets",
+    "serialized": "0x2a0900000009000000",
+    "value": {
+        "head": "42",
+        "first": [],
+        "second": []
+    },
+    "root": "0x22b9efcba29e39a7f6b0efc0e7783f80e5cfa0d52d1cbc28093cff1fa7457b93",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "head",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "name": "first",
+                "type": {
+                    "kind": "List",
+                    "limit": 6,
+                    "elementType": {
+                        "kind": "Uint64",
+                        "bits": 64
+                    }
+                }
+            },
+            {
+                "name": "second",
+                "type": {
+                    "kind": "List",
+                    "limit": 5,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x80a4e82ffb855993631998724c6b7a1b532334d0ae24969d3e95acfb13e42920",
+        "comment": "`ssz-specs` generated test",
+        "testId": "container_layout/two_offsets/both_empty",
+        "generatedBy": "tests/fillers/ssz/test_container_layouts.py::test_two_offsets_both_empty",
+        "description": "A container whose two variable fields are both empty round-trips unchanged.\n\nGiven\n-----\n- a container of a one-byte field and two variable fields, its fixed part nine bytes.\n- both variable fields empty, so neither contributes a byte to the payload.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.\n- both offsets are nine, since an empty field advances the running sum by nothing.\n- the encoding is the fixed part alone.",
+        "fixtureFormat": "ssz_test"
+    }
+}

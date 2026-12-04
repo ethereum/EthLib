@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "SCOPE",
+    "typeName": "Bytes4",
+    "serialized": "0xdeadbe",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ByteVector",
+        "length": 4
+    },
+    "_info": {
+        "hash": "0xeb09c67df24435ddab9f9823b8d126facc84d1a9d5aa0c3dd8babfa4a2f0bdd6",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bytes4/invalid/one_byte_short",
+        "generatedBy": "tests/fillers/ssz/test_basic_type_rejections.py::test_byte_vector_one_byte_short",
+        "description": "A four-byte byte vector given three bytes is rejected.\n\nGiven\n-----\n- a byte vector of length four.\n- the input bytes 0xdeadbe, one byte short of that.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the type's width and the budget disagree.\n- the input is not padded out to the declared length.",
+        "fixtureFormat": "ssz_test"
+    }
+}

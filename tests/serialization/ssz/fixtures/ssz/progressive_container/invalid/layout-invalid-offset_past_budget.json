@@ -1,0 +1,54 @@
+{
+    "rejectionReason": "OFFSET_PAST_SCOPE",
+    "typeName": "LayoutTwoTails",
+    "serialized": "0x070000000000000010000000140000000100",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            0,
+            1,
+            1
+        ],
+        "fields": [
+            {
+                "name": "head",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "first",
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            },
+            {
+                "name": "second",
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x8516933fde77a109a3cb85bfdb251f93cbf4cbc801b37f3be5f873390920c0ec",
+        "comment": "`ssz-specs` generated test",
+        "testId": "layout/invalid/offset_past_budget",
+        "generatedBy": "tests/fillers/ssz/test_layout_confusion.py::test_progressive_container_offset_past_budget",
+        "description": "Decoding a progressive container whose last offset overruns the input is rejected.\n\nGiven\n-----\n- the same sixteen-byte fixed part of an eight-byte field and two offsets.\n- a second offset of twenty, in an input of eighteen bytes.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected before any body is read.\n- the reason is that an offset runs past the budget, at the second list.",
+        "fixtureFormat": "ssz_test"
+    }
+}

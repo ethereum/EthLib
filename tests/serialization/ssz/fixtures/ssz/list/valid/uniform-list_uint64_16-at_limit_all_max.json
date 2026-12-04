@@ -1,0 +1,40 @@
+{
+    "typeName": "UniformUint64List16",
+    "serialized": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "value": [
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615",
+        "18446744073709551615"
+    ],
+    "root": "0x6ba737db8a58f331db600d5b4707dc397602d67d7ef23ab31778e05334292d66",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 16,
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0xf93792477ea3495a85dd3fb7836c3db22bb6e1053d17b58b8bf1e4cf2d0da078",
+        "comment": "`ssz-specs` generated test",
+        "testId": "uniform/list_uint64_16/at_limit_all_max",
+        "generatedBy": "tests/fillers/ssz/test_uniform_chunks.py::test_list_filled_to_capacity_folds_below_its_length_mixin",
+        "description": "A list filled to a capacity its data spans exactly merkleizes to a stable root.\n\nGiven\n-----\n- a list of eight-byte elements capped at sixteen, holding sixteen maximum values.\n- four identical chunks under a capacity of exactly four chunks.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches the expected layout.\n- the leaf level folds twice with no padding above it.\n- the element count is mixed in over the folded root.",
+        "fixtureFormat": "ssz_test"
+    }
+}

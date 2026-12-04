@@ -1,0 +1,37 @@
+{
+    "typeName": "OptionUint64Union",
+    "serialized": "0x40efcdab9078563412",
+    "value": {
+        "selector": "64",
+        "data": "1311768467294899695"
+    },
+    "root": "0xc7af1b0be2d1d14b1d2d68d427f661362ed3779a259bf84ebca99e34aee053ff",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "selector": 64,
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xecab5bbb7df7fb49e3ff9686084e747cc4f349240580d92374132452ac9b2a3e",
+        "comment": "`ssz-specs` generated test",
+        "testId": "union_option/uint64/selector_64",
+        "generatedBy": "tests/fillers/ssz/test_union_option_kinds.py::test_union_over_a_uint_at_a_mid_range_selector",
+        "description": "The same uint payload under selector 64 round-trips unchanged and roots differently.\n\nGiven\n-----\n- the same union, and the same uint value, under selector 64.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the payload bytes match the selector-1 case exactly, only the leading byte differing.\n- the root differs, because the selector is mixed in above an identical subtree.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,0 +1,63 @@
+{
+    "typeName": "ShapeBooleanVector40",
+    "serialized": "0x01000001000001000001000001000001000001000001000001000001000001000001000001000001",
+    "value": [
+        true,
+        false,
+        false,
+        true,
+        false,
+        false,
+        true,
+        false,
+        false,
+        true,
+        false,
+        false,
+        true,
+        false,
+        false,
+        true,
+        false,
+        false,
+        true,
+        false,
+        false,
+        true,
+        false,
+        false,
+        true,
+        false,
+        false,
+        true,
+        false,
+        false,
+        true,
+        false,
+        false,
+        true,
+        false,
+        false,
+        true,
+        false,
+        false,
+        true
+    ],
+    "root": "0x0e0b668739780b1ff24556d9313f43fba41a0a8dd1f7a7865691f6c4a3177e0d",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 40,
+        "elementType": {
+            "kind": "Boolean"
+        }
+    },
+    "_info": {
+        "hash": "0xf1fbce279934de99b9d64e21104702134d6dd5d710fe8725d87591ebb25140b6",
+        "comment": "`ssz-specs` generated test",
+        "testId": "collection_shape/boolean_vector40/every_third",
+        "generatedBy": "tests/fillers/ssz/test_collection_shapes.py::test_boolean_vector_is_a_byte_per_element",
+        "description": "A 40-element boolean vector merkleizes to a stable root.\n\nGiven\n-----\n- a boolean vector of 40 elements, every third one set.\n- one byte per element, so 40 bytes across two leaves.\n\nWhen\n----\n- the value is encoded, merkleized and then decoded.\n\nThen\n----\n- the encoding is 40 bytes of 0x00 and 0x01, not the 5 bytes a bitvector packs them into.\n- the root differs from the bitvector of the same length and the same bits.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

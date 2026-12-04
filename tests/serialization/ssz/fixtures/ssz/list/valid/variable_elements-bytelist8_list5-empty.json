@@ -1,0 +1,23 @@
+{
+    "typeName": "VarElemList5",
+    "serialized": "0x",
+    "value": [],
+    "root": "0xe8e527e84f666163a90ef900e013f56b0a4d020148b2224057b719f351b003a6",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 5,
+        "elementType": {
+            "kind": "ByteList",
+            "limit": 8
+        }
+    },
+    "_info": {
+        "hash": "0x38c74134149a70261c66fbdf92253e8e8c111c1a5eb3a087cd272f9abb802a20",
+        "comment": "`ssz-specs` generated test",
+        "testId": "variable_elements/bytelist8_list5/empty",
+        "generatedBy": "tests/fillers/ssz/test_variable_size_elements.py::test_list_empty",
+        "description": "An empty list of variable-size elements encodes to no bytes at all.\n\nGiven\n-----\n- a list of up to five byte lists, holding nothing.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is empty: a count of zero leaves no offset to write, so there is no table.\n- the empty input is not malformed, and decodes back to the empty list.\n- the tree is no leaf under a capacity of five, padded to eight, with a count of zero mixed in.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,357 +1,419 @@
-"""SSZ against the test vectors of the ssz-specs release v0.1.0."""
+"""SSZ against the six vector formats of the ssz-specs release v0.2.0."""
 
 import hashlib
 import re
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable
 from pathlib import Path
-from typing import NamedTuple, TypeAlias
+from typing import Any, NamedTuple, TypeAlias
 
 import pytest
 
 from ethlib import JsonValue
 from ethlib.errors import SszError
 from ethlib.serialization import ssz
-from json_values import as_int, as_list, as_object, as_str, parse
+from json_values import as_int, as_list, as_object, as_str, load
 from raising import raises
 
-FILES = Path(__file__).resolve().parents[4] / "tests" / "serialization" / "ssz"
+ROOT = Path(__file__).resolve().parents[4] / "tests" / "serialization" / "ssz"
+FILES = ROOT / "fixtures"
 
-# The cases of each fixture directory, as the release counts them.
-COUNTS = {
-    "test_basic_types": 59,
-    "test_compatible_unions": 16,
-    "test_decode_failure_smoke": 1,
-    "test_merkleization_boundaries": 8,
-    "test_progressive_containers": 15,
-    "test_progressive_types": 18,
+# Each rejection reason of the release, and the constructor of the Lean error that carries it.
+# The release README lists the reasons; `Err.reason` in EthLib gives the same names.
+CONSTRUCTOR = {
+    "BITFIELD_DELIMITER": "bitfieldDelimiter",
+    "BITFIELD_PADDING": "bitfieldPadding",
+    "BITFIELD_TRAILING_ZEROS": "bitfieldTrailingZeros",
+    "BRANCH_LENGTH": "branchLength",
+    "CONTAINER_EMPTY": "containerEmpty",
+    "COUNT": "count",
+    "ELEMENT_KIND": "elementKind",
+    "EMPTY_ENCODING": "emptyEncoding",
+    "EMPTY_REQUEST": "emptyRequest",
+    "FIRST_OFFSET": "firstOffset",
+    "HEX_DIGITS": "hexDigits",
+    "HEX_LENGTH": "hexLength",
+    "HEX_PREFIX": "hexPrefix",
+    "LAYOUT_FIELD_COUNT": "layoutFieldCount",
+    "LAYOUT_TOO_WIDE": "layoutTooWide",
+    "LAYOUT_TRAILING_GAP": "layoutTrailingGap",
+    "LAYOUT_WIDTH": "layoutWidth",
+    "LEAF_COUNT": "leafCount",
+    "LIMIT": "overLimit",
+    "MISSING_FIELD": "missingField",
+    "NESTED_INDEX": "nestedIndex",
+    "NO_DEFAULT": "noDefault",
+    "NO_DELIMITER": "noDelimiter",
+    "NO_MIXIN": "noMixin",
+    "NO_PARTS": "noParts",
+    "NO_PARTS_MIXIN": "noPartsMixin",
+    "NO_SELECTOR": "noSelector",
+    "NO_SUCH_FIELD": "noSuchField",
+    "NO_SUCH_OPTION": "noSuchOption",
+    "NO_SUCH_POSITION": "noSuchPosition",
+    "NOT_A_BIT": "notABit",
+    "NOT_A_POSITION": "notAPosition",
+    "OFFSET_BELOW_TABLE": "offsetBelowTable",
+    "OFFSET_PAST_SCOPE": "offsetPastScope",
+    "OFFSET_UNALIGNED": "offsetUnaligned",
+    "OFFSET_UNORDERED": "offsetUnordered",
+    "OVER_LIMIT": "documentOverLimit",
+    "PADDING_BITS": "paddingBits",
+    "PATH_INTO_GAP": "pathIntoGap",
+    "PATH_PAST_SPINE": "pathPastSpine",
+    "PROOF_LENGTH": "proofLength",
+    "REPEATED_INDEX": "repeatedIndex",
+    "ROOT_HAS_NO_BRANCH": "rootHasNoBranch",
+    "SCOPE": "scope",
+    "SCOPE_TOO_SMALL": "scopeTooSmall",
+    "SCOPE_UNDIVIDED": "scopeUndivided",
+    "STRUCT_NOT_AN_OBJECT": "structNotAnObject",
+    "TRAILING_ZEROS": "trailingZeros",
+    "UINT_RANGE": "uintRange",
+    "UINT_WIDTH": "uintWidth",
+    "UNDECLARED_FIELD": "undeclaredField",
+    "UNDECLARED_SELECTOR": "undeclaredSelector",
+    "UNION_EMPTY": "unionEmpty",
+    "UNION_INCOMPATIBLE": "unionIncompatible",
+    "UNION_SELECTOR_RANGE": "unionSelectorRange",
+    "UNKNOWN_SELECTOR": "unknownSelector",
+    "VECTOR_EMPTY": "vectorEmpty",
 }
 
-BOOL = "bool"
-UINT8, UINT16, UINT32, UINT64 = ({"uint": n} for n in (1, 2, 4, 8))
-BYTES32 = {"byte_vector": 32}
+# The words of a path that name a mixed-in node, in the two spellings of the release.
+WORDS = {
+    "elementCount": "__len__",
+    "fieldLayout": "__active_fields__",
+    "typeSelector": "__selector__",
+    "__len__": "__len__",
+    "__active_fields__": "__active_fields__",
+    "__selector__": "__selector__",
+}
 
 
 # A type in the tagged form of the bindings: a name such as `bool`, or one kind and its parameters.
-SszType: TypeAlias = str | Mapping[str, object]
+SszType: TypeAlias = str | dict[str, object]
 
 
-def _progressive_container(
-    active: Iterable[int], fields: Iterable[Sequence[object]]
-) -> dict[str, object]:
-    """A progressive container: its layout bits, then its fields in order."""
-    layout = [bool(bit) for bit in active]
-    return {"progressive_container": [layout, [list(field) for field in fields]]}
+class DescriptorError(Exception):
+    """A type descriptor that breaks a rule of the descriptor format, with the reason it names."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
 
 
-def _progressive_list(element: SszType) -> dict[str, object]:
-    """A progressive list, with no limit."""
-    return {"progressive_list": [element, None]}
-
-
-# The types of the release, written out from the filler classes of its source tree.
-# A name can mean another type in another directory, so each directory has its own table.
-BASIC = {
-    "Boolean": BOOL,
-    "Uint8": UINT8,
-    "Uint16": UINT16,
-    "Uint32": UINT32,
-    "Uint64": UINT64,
-    "Uint128": {"uint": 16},
-    "Uint256": {"uint": 32},
-    "Bytes4": {"byte_vector": 4},
-    "Bytes32": BYTES32,
-    "Bytes52": {"byte_vector": 52},
-    "Bytes64": {"byte_vector": 64},
-    "ByteList512KiB": {"byte_list": 512 * 1024},
-    "SampleBitVector8": {"bitvector": 8},
-    "SampleBitVector64": {"bitvector": 64},
-    "SampleBitList16": {"bitlist": 16},
-    "SampleUint16Vector3": {"vector": [UINT16, 3]},
-    "SampleUint64Vector4": {"vector": [UINT64, 4]},
-    "SampleUint32List16": {"list": [UINT32, 16]},
-    "SampleBytes32List8": {"list": [BYTES32, 8]},
-}
-
-UNION_SQUARE = _progressive_container([1, 0, 1], [("side", UINT16), ("color", UINT8)])
-UNION_CIRCLE = _progressive_container([0, 1, 1], [("radius", UINT16), ("color", UINT8)])
-UNION_LIST4 = {"list": [UINT16, 4]}
-UNION_SHAPE = {"compatible_union": [[1, UNION_SQUARE], [2, UNION_CIRCLE], [127, UNION_SQUARE]]}
-UNIONS = {
-    "SampleShape": UNION_SHAPE,
-    "SampleNumbers": {"compatible_union": [[1, UNION_LIST4], [2, UNION_LIST4]]},
-    "SampleEmptyProne": {
-        "compatible_union": [
-            [1, _progressive_list(UNION_SQUARE)],
-            [2, _progressive_list(UNION_CIRCLE)],
-        ]
-    },
-    "SampleNestedShape": {
-        "compatible_union": [
-            [1, UNION_SHAPE],
-            [2, {"compatible_union": [[5, UNION_SQUARE]]}],
-        ]
-    },
-    "SampleShapeContainer": {"container": [["tag", UINT64], ["body", UNION_SHAPE]]},
-    "SampleShapeProgressiveContainer": _progressive_container(
-        [1, 0, 1], [("tag", UINT64), ("body", UNION_SHAPE)]
-    ),
-    "SampleShapeProgressiveList": _progressive_list(UNION_SHAPE),
-}
-
-SMOKE = {"SmokeBitList8": {"bitlist": 8}}
-
-BOUNDARIES = {
-    **{f"BoundaryBitVector{n}": {"bitvector": n} for n in (1, 7, 9, 255, 256, 257)},
-    "BoundaryBitList256": {"bitlist": 256},
-    "BoundaryUint64List32": {"list": [UINT64, 32]},
-}
-
-SQUARE = _progressive_container([1, 0, 1], [("side", UINT16), ("color", UINT8)])
-CONTAINERS = {
-    "SampleSquare": SQUARE,
-    "SampleCircle": _progressive_container([0, 1, 1], [("radius", UINT16), ("color", UINT8)]),
-    "SampleOneField": _progressive_container([1], [("a", UINT16)]),
-    "SampleLeadingGaps": _progressive_container([0, 0, 1], [("c", UINT32)]),
-    "SampleMultipleGaps": _progressive_container(
-        [1, 0, 0, 1, 0, 1], [("a", UINT8), ("b", UINT16), ("c", UINT32)]
-    ),
-    "SampleWidestLayout": _progressive_container([0] * 255 + [1], [("tail", UINT8)]),
-    "SampleLevelBoundary": _progressive_container(
-        [1] + [0] * 20 + [1], [("first", UINT16), ("last", UINT8)]
-    ),
-    "SampleBoundedListField": _progressive_container(
-        [1, 0, 1], [("head", UINT64), ("body", {"list": [UINT16, 4]})]
-    ),
-    "SampleProgressiveFields": _progressive_container(
-        [1, 1, 1],
-        [
-            ("head", UINT64),
-            ("numbers", _progressive_list(UINT64)),
-            ("flags", {"progressive_bitlist": None}),
-        ],
-    ),
-    "SampleOuterShape": _progressive_container(
-        [1, 0, 1],
-        [
-            ("head", UINT8),
-            ("inner", _progressive_container([1, 0, 1], [("x", UINT16), ("y", UINT8)])),
-        ],
-    ),
-    "SampleSquareProgressiveList": _progressive_list(SQUARE),
-    "SampleShapeContainer": {"container": [["tag", UINT8], ["shape", SQUARE]]},
-}
-
-PROGRESSIVE = {
-    "ProgressiveBitList": {"progressive_bitlist": None},
-    "SampleUint64ProgressiveList": _progressive_list(UINT64),
-    "SampleBytes32ProgressiveList": _progressive_list(BYTES32),
-    "SampleNestedProgressiveList": _progressive_list(_progressive_list(UINT16)),
-    "SampleContainerWithProgressiveList": {
-        "container": [
-            ["a", UINT16],
-            ["b", _progressive_list(UINT64)],
-            ["c", UINT8],
-        ]
-    },
-}
-
-TYPES = {
-    "test_basic_types": BASIC,
-    "test_compatible_unions": UNIONS,
-    "test_decode_failure_smoke": SMOKE,
-    "test_merkleization_boundaries": BOUNDARIES,
-    "test_progressive_containers": CONTAINERS,
-    "test_progressive_types": PROGRESSIVE,
+# The keys that each kind of descriptor carries beside its kind, and those it may leave out.
+KEYS = {
+    "Boolean": ((), ()),
+    "Byte": (("bits",), ()),
+    "BitVector": (("length",), ()),
+    "BitList": (("limit",), ()),
+    "ProgressiveBitList": (("limit",), ("limit",)),
+    "ByteVector": (("length",), ()),
+    "ByteList": (("limit",), ()),
+    "Vector": (("length", "elementType"), ()),
+    "List": (("limit", "elementType"), ()),
+    "ProgressiveList": (("limit", "elementType"), ("limit",)),
+    "Container": (("fields",), ()),
+    "ProgressiveContainer": (("activeFields", "fields"), ()),
+    "CompatibleUnion": (("options",), ()),
 }
 
 
-def _scope(compare: Callable[[int, int], bool]) -> Callable[[str], bool]:
-    """Whether a Lean error is a byte budget, other than the width, that passes `compare`."""
-
-    def check(fault: str) -> bool:
-        match = re.fullmatch(r"scope (\d+) (\d+)", fault)
-        return match is not None and compare(int(match.group(2)), int(match.group(1)))
-
-    return check
-
-
-_short = _scope(lambda budget, width: budget < width)
-
-# Whether a Lean error names each rejection reason of the release.
-# The release says SCOPE for bytes past a fixed width, and TRUNCATED for bytes short of it.
-# EthLib names both a budget that is not the width, with the width and the budget.
-REJECTION = {
-    "FIRST_OFFSET": lambda fault: re.fullmatch(r"firstOffset \d+ \d+", fault) is not None,
-    "LIMIT": lambda fault: re.fullmatch(r"overLimit \d+ \d+", fault) is not None,
-    "NO_SELECTOR": lambda fault: fault == "noSelector",
-    "SCOPE": _scope(lambda budget, width: budget > width),
-    "TRUNCATED": lambda fault: (
-        re.fullmatch(r"truncated \d+ \d+", fault) is not None or _short(fault)
-    ),
-    "UNKNOWN_SELECTOR": lambda fault: re.fullmatch(r"unknownSelector \d+", fault) is not None,
-}
+def _count(value: JsonValue) -> int:
+    """A count that a descriptor states: a whole number, refused when negative."""
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise DescriptorError("BAD_DECLARATION")
+    if value < 0:
+        raise DescriptorError("CAPACITY_NEGATIVE")
+    return value
 
 
-def _ssz_type(value: object) -> SszType:
-    """A type of the tables above; any other value raises TypeError."""
-    if isinstance(value, str):
+def _layout_bit(value: JsonValue) -> bool:
+    """One position of the layout of a progressive container: a gap or a field."""
+    if value in (0, 1) and not isinstance(value, bool):
+        return value == 1
+    if isinstance(value, bool):
         return value
-    if not isinstance(value, dict):
-        raise TypeError(f"expected a type, got {value!r}")
-    members: dict[str, object] = {}
-    for kind, body in value.items():
-        if not isinstance(kind, str):
-            raise TypeError(f"expected the name of a kind of type, got {kind!r}")
-        members[kind] = body
-    return members
+    raise DescriptorError("LAYOUT_NOT_BITS")
 
 
-def _part(body: object, index: int) -> object:
-    """A parameter of a type, which the tables write as a list; any other body raises TypeError."""
-    if not isinstance(body, list):
-        raise TypeError(f"expected the parameters of a type, got {body!r}")
-    return body[index]
+def _parts(
+    descriptor: dict[str, JsonValue], key: str, label: str
+) -> list[tuple[JsonValue, SszType]]:
+    """The labelled parts of a struct or a union, each with the tagged type of its declaration."""
+    parts = descriptor[key]
+    if not isinstance(parts, list):
+        raise DescriptorError("BAD_DECLARATION")
+    out: list[tuple[JsonValue, SszType]] = []
+    for part in parts:
+        part = as_object(part)
+        if label not in part or "type" not in part:
+            raise DescriptorError("UNDECLARED")
+        out.append((part[label], tagged_type(part["type"])))
+    return out
 
 
-def _fields(body: object) -> list[tuple[str, SszType]]:
-    """The fields of a container, each a name and a type; any other body raises TypeError."""
-    if not isinstance(body, list):
-        raise TypeError(f"expected the fields of a container, got {body!r}")
-    fields: list[tuple[str, SszType]] = []
-    for name, field in body:
-        if not isinstance(name, str):
-            raise TypeError(f"expected the name of a field, got {name!r}")
-        fields.append((name, _ssz_type(field)))
-    return fields
+def tagged_type(value: JsonValue) -> SszType:
+    """The type in the tagged form of the bindings that a descriptor of the release declares."""
+    descriptor = as_object(value)
+    kind = descriptor.get("kind")
+    if kind is None:
+        raise DescriptorError("UNDECLARED")
+    if not isinstance(kind, str):
+        raise DescriptorError("BAD_DECLARATION")
+    uint = re.fullmatch(r"Uint([0-9]+)", kind)
+    keys, optional = (("bits",), ()) if uint else KEYS.get(kind, ((), ()))
+    if not uint and kind not in KEYS:
+        raise DescriptorError("BAD_DECLARATION")
+    for key in descriptor:
+        if key != "kind" and key not in keys:
+            raise DescriptorError("NOT_ENTITLED")
+    for key in keys:
+        if key not in descriptor and key not in optional:
+            raise DescriptorError("UNDECLARED")
+
+    def bound() -> int | None:
+        return _count(descriptor["limit"]) if "limit" in descriptor else None
+
+    if uint:
+        bits = _count(descriptor["bits"])
+        # The bindings count a width in bytes, so a width of no whole number of bytes stops here.
+        if bits % 8 != 0:
+            raise DescriptorError("UINT_WIDTH")
+        return {"uint": bits // 8}
+    match kind:
+        case "Boolean":
+            return "bool"
+        case "Byte":
+            return {"byte": None}
+        case "BitVector":
+            return {"bitvector": _count(descriptor["length"])}
+        case "BitList":
+            return {"bitlist": _count(descriptor["limit"])}
+        case "ProgressiveBitList":
+            return {"progressive_bitlist": bound()}
+        case "ByteVector":
+            return {"byte_vector": _count(descriptor["length"])}
+        case "ByteList":
+            return {"byte_list": _count(descriptor["limit"])}
+        case "Vector":
+            element = tagged_type(descriptor["elementType"])
+            return {"vector": [element, _count(descriptor["length"])]}
+        case "List":
+            element = tagged_type(descriptor["elementType"])
+            return {"list": [element, _count(descriptor["limit"])]}
+        case "ProgressiveList":
+            return {"progressive_list": [tagged_type(descriptor["elementType"]), bound()]}
+        case "Container":
+            fields = [[as_str(name), t] for name, t in _parts(descriptor, "fields", "name")]
+            return {"container": fields}
+        case "ProgressiveContainer":
+            layout = descriptor["activeFields"]
+            if not isinstance(layout, list):
+                raise DescriptorError("LAYOUT_NOT_BITS")
+            active = [_layout_bit(bit) for bit in layout]
+            fields = [[as_str(name), t] for name, t in _parts(descriptor, "fields", "name")]
+            return {"progressive_container": [active, fields]}
+        case _:
+            options = [[_count(sel), t] for sel, t in _parts(descriptor, "options", "selector")]
+            return {"compatible_union": options}
 
 
-def _options(body: object) -> dict[int, SszType]:
-    """The options of a union, each a type by its selector; any other body raises TypeError."""
-    if not isinstance(body, list):
-        raise TypeError(f"expected the options of a union, got {body!r}")
-    options: dict[int, SszType] = {}
-    for selector, option in body:
-        if not isinstance(selector, int):
-            raise TypeError(f"expected a selector, got {selector!r}")
-        options[selector] = _ssz_type(option)
-    return options
+def _valid(fixture: dict[str, JsonValue]) -> bool:
+    """The verdict of a vector, always present."""
+    valid = fixture["valid"]
+    assert isinstance(valid, bool), valid
+    return valid
 
 
-def _uint(value: JsonValue) -> int:
-    """An unsigned integer that a fixture writes as a number or a decimal string."""
-    if isinstance(value, (int, str)):
-        return int(value)
-    raise TypeError(f"expected an integer, got {value!r}")
+def _hex(value: JsonValue) -> bytes:
+    return bytes.fromhex(as_str(value).removeprefix("0x"))
 
 
-def _tagged(ssz_type: SszType, value: JsonValue) -> dict[str, object]:
-    """The tagged form that the binding takes of a value that a fixture writes."""
-    if ssz_type == BOOL:
-        return {"bool": value}
-    if isinstance(ssz_type, str):
-        raise AssertionError(f"no reader for the type {ssz_type}")
-    ((kind, body),) = ssz_type.items()
-    if kind == "uint":
-        return {"uint": _uint(value)}
-    if kind == "byte_vector":
-        return {"bytes": value}
-    if kind == "byte_list":
-        return {"bytes": as_object(value)["data"]}
-    if kind in ("bitvector", "bitlist", "progressive_bitlist"):
-        return {"bits": as_object(value)["data"]}
-    if kind in ("vector", "list", "progressive_list"):
-        element = _ssz_type(_part(body, 0))
-        return {"seq": [_tagged(element, item) for item in as_list(value, "data")]}
-    if kind == "container":
-        return {"seq": [_tagged(field, as_object(value)[name]) for name, field in _fields(body)]}
-    if kind == "progressive_container":
-        fields = _fields(_part(body, 1))
-        return {"seq": [_tagged(field, as_object(value)[name]) for name, field in fields]}
-    if kind == "compatible_union":
-        selector = as_int(value, "selector")
-        option = _options(body)[selector]
-        return {"union": [selector, _tagged(option, as_object(value)["data"])]}
-    raise AssertionError(f"no reader for the type {kind}")
+def _refused(call: Callable[[], object], context: str, reason: str) -> None:
+    """Expect an SSZ error with the context and the constructor of the reason, and any arguments."""
+    with pytest.raises(SszError) as error:
+        call()
+    pattern = rf"{re.escape(context)}: EthLib\.Serialization\.Ssz\.Err\.{CONSTRUCTOR[reason]}( .+)?"
+    assert re.fullmatch(pattern, str(error.value)), str(error.value)
 
 
-class SpecCase(NamedTuple):
-    """A case of the release: its directory, its file name and its fixture."""
+def _index_step(step: JsonValue) -> int | str:
+    """A step of a generalized-index path: a field name, a position, or a word as an object."""
+    if isinstance(step, dict):
+        return WORDS[as_str(step, "mixin")]
+    if isinstance(step, (int, str)) and not isinstance(step, bool):
+        return step
+    raise TypeError(f"expected a path step, got {step!r}")
 
-    directory: str
+
+def _proof_step(step: JsonValue) -> int | str:
+    """A step of a proof path: an object with a field, a position, or a word."""
+    (kind, value), *rest = as_object(step).items()
+    assert not rest, step
+    if kind == "mixin":
+        return WORDS[as_str(value)]
+    if kind == "field":
+        return as_str(value)
+    return as_int(step, "position")
+
+
+class Case(NamedTuple):
+    """A vector of the release: its format, its path under the fixtures, and its fields."""
+
+    format: str
     name: str
     fixture: dict[str, JsonValue]
 
 
-def _cases() -> list[SpecCase]:
-    """Each case of the release, in the order of its files."""
-    cases: list[SpecCase] = []
-    for path in sorted(FILES.glob("*/*.json")):
-        (fixture,) = as_object(parse(path.read_text(encoding="utf-8"))).values()
-        cases.append(SpecCase(path.parent.name, path.stem, as_object(fixture)))
+def _cases() -> list[Case]:
+    cases: list[Case] = []
+    for path in sorted(FILES.glob("*/*/*/*.json")):
+        name = str(path.relative_to(FILES))
+        cases.append(Case(path.relative_to(FILES).parts[0], name, as_object(load(path))))
     return cases
 
 
 CASES = _cases()
 
 
-def _accepted() -> list[pytest.ParameterSet]:
-    return [
-        pytest.param(case.directory, case.fixture, id=case.name)
-        for case in CASES
-        if "rejectionReason" not in case.fixture
-    ]
+def _of(fmt: str) -> list[pytest.ParameterSet]:
+    return [pytest.param(c.fixture, id=c.name) for c in CASES if c.format == fmt]
 
 
-# The Lean error that each rejected case of the release meets, by its file name.
-FAULTS = {
-    "test_compatible_union_decode_failure_empty_input": "noSelector",
-    "test_compatible_union_decode_failure_reserved_zero_selector": "unknownSelector 0",
-    "test_compatible_union_decode_failure_trailing_byte": "scope 3 4",
-    "test_compatible_union_decode_failure_truncated_payload": "scope 3 1",
-    "test_compatible_union_decode_failure_undeclared_selector": "unknownSelector 3",
-    "test_progressive_container_decode_failure_first_offset": "firstOffset 12 13",
-    "test_progressive_container_decode_failure_trailing_byte": "scope 3 4",
-    "test_ssz_decode_failure_bitlist_exceeds_limit": "overLimit 8 12",
-}
+def _value(t: SszType, fixture: dict[str, JsonValue]) -> dict[str, Any]:
+    """The value of a vector, which the release writes under the JSON mapping."""
+    return ssz.value_of_json(t, fixture["value"])
 
 
-def _rejected() -> list[pytest.ParameterSet]:
-    return [
-        pytest.param(case.directory, case.fixture, FAULTS[case.name], id=case.name)
-        for case in CASES
-        if "rejectionReason" in case.fixture
-    ]
-
-
-def test_digests():
-    lines = (FILES / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
+def test_digests() -> None:
+    lines = (ROOT / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
     entries = [line.split() for line in lines if not line.startswith("#")]
-    assert len(entries) == sum(1 for _ in FILES.rglob("*.json"))
+    assert len(entries) == sum(1 for p in FILES.rglob("*") if p.is_file())
     for digest, name in entries:
-        assert hashlib.sha256((FILES / name).read_bytes()).hexdigest() == digest, name
+        assert hashlib.sha256((ROOT / name).read_bytes()).hexdigest() == digest, name
 
 
-def test_counts() -> None:
-    found: dict[str, int] = {}
-    for case in CASES:
-        found[case.directory] = found.get(case.directory, 0) + 1
-    assert found == COUNTS
+def test_index_and_count() -> None:
+    """Each case of the index is a file with its digest, and the manifest counts them."""
+    index = as_list(load(FILES / "index.json"), "cases")
+    assert len(index) == as_int(load(FILES / "manifest.json"), "caseCount") == len(CASES)
+    for entry in index:
+        path = FILES / as_str(entry, "path").removeprefix("fixtures/")
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == as_str(entry, "sha256"), path
 
 
-@pytest.mark.parametrize(("directory", "fixture"), _accepted())
-def test_accepted(directory: str, fixture: dict[str, JsonValue]) -> None:
-    ssz_type = TYPES[directory][as_str(fixture, "typeName")]
-    value = _tagged(ssz_type, fixture["value"])
-    encoded = bytes.fromhex(as_str(fixture, "serialized").removeprefix("0x"))
-    assert ssz.serialize(ssz_type, value) == encoded
-    assert ssz.deserialize(ssz_type, encoded) == value
-    assert ssz.hash_tree_root(ssz_type, value).hex() == as_str(fixture, "root").removeprefix("0x")
+@pytest.mark.parametrize("fixture", _of("ssz"))
+def test_ssz(fixture: dict[str, JsonValue]) -> None:
+    t = tagged_type(fixture["typeDescriptor"])
+    data = _hex(fixture["serialized"])
+    if not _valid(fixture):
+        _refused(
+            lambda: ssz.deserialize(t, data), "input rejected", as_str(fixture, "rejectionReason")
+        )
+        return
+    value = _value(t, fixture)
+    assert ssz.serialize(t, value) == data
+    assert ssz.deserialize(t, data) == value
+    assert ssz.hash_tree_root(t, value) == _hex(fixture["root"])
 
 
-@pytest.mark.parametrize(("directory", "fixture", "fault"), _rejected())
-def test_rejected(directory: str, fixture: dict[str, JsonValue], fault: str) -> None:
-    ssz_type = TYPES[directory][as_str(fixture, "typeName")]
-    data = bytes.fromhex(as_str(fixture, "rawBytes").removeprefix("0x"))
-    with raises(SszError, "input rejected: EthLib.Serialization.Ssz.Err." + fault):
-        ssz.deserialize(ssz_type, data)
-    assert REJECTION[as_str(fixture, "rejectionReason")](fault), fault
+@pytest.mark.parametrize("fixture", _of("ssz_type_rejection"))
+def test_type_rejection(fixture: dict[str, JsonValue]) -> None:
+    reason = as_str(fixture, "rejectionReason")
+    try:
+        t = tagged_type(fixture["typeDescriptor"])
+    except DescriptorError as fault:
+        # A rule of the descriptor format: the tagged form of the bindings cannot spell such a type.
+        assert fault.reason == reason
+        return
+    _refused(lambda: ssz.deserialize(t, b""), "type rejected", reason)
+
+
+@pytest.mark.parametrize("fixture", _of("ssz_gindex"))
+def test_gindex(fixture: dict[str, JsonValue]) -> None:
+    t = tagged_type(fixture["typeDescriptor"])
+    steps = [_index_step(step) for step in as_list(fixture, "path")]
+    if not _valid(fixture):
+        if any(isinstance(step, int) and step < 0 for step in steps):
+            # The bindings refuse a negative int before Lean reads it, so no reason names it.
+            with raises(ValueError, "cannot pass a negative int to Lean"):
+                ssz.get_generalized_index(t, *steps)
+            return
+        reason = as_str(fixture, "rejectionReason")
+        _refused(lambda: ssz.get_generalized_index(t, *steps), "path rejected", reason)
+        return
+    # No binding gives the leaf count of a type, so `chunkCount` and `treeWidth` are not checked.
+    index = ssz.get_generalized_index(t, *steps)
+    assert index == int(as_str(fixture, "gindex"))
+    assert index.bit_length() - 1 == as_int(fixture, "depth")
+
+
+@pytest.mark.parametrize("fixture", _of("proof"))
+def test_proof(fixture: dict[str, JsonValue]) -> None:
+    t = tagged_type(fixture["typeDescriptor"])
+    value = _value(t, fixture)
+    root = _hex(fixture["root"])
+    assert ssz.serialize(t, value) == _hex(fixture["serialized"])
+    assert ssz.hash_tree_root(t, value) == root
+    index = int(as_str(fixture, "index"))
+    steps = [_proof_step(step) for step in as_list(fixture, "path")]
+    assert ssz.get_generalized_index(t, *steps) == index
+    reason = fixture.get("rejectionReason")
+    if "leaf" not in fixture:
+        # The tree of the value holds no node at the index, so no branch exists.
+        _refused(lambda: ssz.compute_merkle_proof(t, value, index), "proof rejected", str(reason))
+        return
+    leaf = _hex(fixture["leaf"])
+    branch = [_hex(node) for node in as_list(fixture, "branch")]
+    if reason is not None:
+        call = lambda: ssz.verify_merkle_proof(leaf, branch, index, root)  # noqa: E731
+        _refused(call, "proof rejected", str(reason))
+        return
+    # The branch fixes its indices, so `branchIndices` is not checked apart.
+    if _valid(fixture):
+        assert ssz.compute_merkle_proof(t, value, index) == branch
+    assert ssz.verify_merkle_proof(leaf, branch, index, root) is _valid(fixture)
+
+
+@pytest.mark.parametrize("fixture", _of("multiproof"))
+def test_multiproof(fixture: dict[str, JsonValue]) -> None:
+    t = tagged_type(fixture["typeDescriptor"])
+    value = _value(t, fixture)
+    root = _hex(fixture["root"])
+    assert ssz.serialize(t, value) == _hex(fixture["serialized"])
+    assert ssz.hash_tree_root(t, value) == root
+    indices = [int(as_str(i)) for i in as_list(fixture, "indices")]
+    paths = [[_proof_step(step) for step in as_list(path)] for path in as_list(fixture, "paths")]
+    assert [ssz.get_generalized_index(t, *path) for path in paths] == indices
+    leaves = [_hex(node) for node in as_list(fixture, "leaves")]
+    proof = [_hex(node) for node in as_list(fixture, "proof")]
+    reason = fixture.get("rejectionReason")
+    if reason is not None:
+        call = lambda: ssz.verify_merkle_multiproof(leaves, proof, indices, root)  # noqa: E731
+        _refused(call, "proof rejected", str(reason))
+        return
+    # No binding gives the helper indices; the nodes come in their order, so the proof pins it.
+    if _valid(fixture):
+        assert ssz.compute_merkle_multiproof(t, value, indices) == proof
+    assert ssz.verify_merkle_multiproof(leaves, proof, indices, root) is _valid(fixture)
+
+
+@pytest.mark.parametrize("fixture", _of("ssz_json"))
+def test_json(fixture: dict[str, JsonValue]) -> None:
+    t = tagged_type(fixture["typeDescriptor"])
+    document = fixture["document"]
+    if not _valid(fixture):
+        reason = as_str(fixture, "rejectionReason")
+        _refused(lambda: ssz.value_of_json(t, document), "document rejected", reason)
+        return
+    value = ssz.value_of_json(t, document)
+    assert ssz.json_of_value(t, value) == document
+    assert ssz.serialize(t, value) == _hex(fixture["serialized"])
+
+
+def test_every_format_runs() -> None:
+    """The six formats of the release each hold cases, so no format is skipped by its name."""
+    formats = {case.format for case in CASES}
+    assert formats == {"ssz", "ssz_type_rejection", "ssz_gindex", "proof", "multiproof", "ssz_json"}

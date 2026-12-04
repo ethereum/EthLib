@@ -1,0 +1,22 @@
+{
+    "rejectionReason": "OFFSET_PAST_SCOPE",
+    "typeName": "OffsetTableList4",
+    "serialized": "0x080000000c000000aabb",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 4,
+        "elementType": {
+            "kind": "ByteList",
+            "limit": 8
+        }
+    },
+    "_info": {
+        "hash": "0xf87776b78dad14f352bda4693e5da7b7153d4a2a603be99f3d7e4f24d14884b7",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bytelist8_list4/invalid/last_offset_past_budget",
+        "generatedBy": "tests/fillers/ssz/test_list_offset_rejections.py::test_list_last_offset_past_budget",
+        "description": "Decoding a list whose last offset runs past the budget is rejected.\n\nGiven\n-----\n- a list whose elements are variable-size.\n- a table of 8 and 12 within a budget of ten, the last body opening past the end.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the last offset runs past the budget, which closes the last pair.\n- the whole table is settled first, so the earlier body's impossible span is never read.\n- the refusal names the element whose offset ran past.",
+        "fixtureFormat": "ssz_test"
+    }
+}

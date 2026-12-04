@@ -1,0 +1,70 @@
+{
+    "typeName": "OptionPointUnion",
+    "serialized": "0x020d0c0b0a04030201",
+    "value": {
+        "selector": "2",
+        "data": {
+            "x": "168496141",
+            "y": "16909060"
+        }
+    },
+    "root": "0x194d6f8ff39aa778e9981c06f7d0c016ebee7384393546379cfd81f90a6dd5e2",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "Container",
+                    "fields": [
+                        {
+                            "name": "x",
+                            "type": {
+                                "kind": "Uint32",
+                                "bits": 32
+                            }
+                        },
+                        {
+                            "name": "y",
+                            "type": {
+                                "kind": "Uint32",
+                                "bits": 32
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "Container",
+                    "fields": [
+                        {
+                            "name": "x",
+                            "type": {
+                                "kind": "Uint32",
+                                "bits": 32
+                            }
+                        },
+                        {
+                            "name": "y",
+                            "type": {
+                                "kind": "Uint32",
+                                "bits": 32
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x1c126eb209926ae195034bd97cd302f19e3f78b1782032a5fd75d0d6430a4b4d",
+        "comment": "`ssz-specs` generated test",
+        "testId": "union_option/container",
+        "generatedBy": "tests/fillers/ssz/test_union_option_kinds.py::test_union_over_a_plain_container",
+        "description": "A union holding a plain container round-trips unchanged.\n\nGiven\n-----\n- a union over a container of two four-byte fields, with no progressive layout.\n- a value holding both fields.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the eight fixed bytes follow the selector, the container being fixed-size.\n- the payload roots to one field chunk per field, with no layout word mixed in.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

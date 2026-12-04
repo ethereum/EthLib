@@ -1,0 +1,19 @@
+{
+    "rejectionReason": "LIMIT",
+    "stricterThanSpec": "EIP-7916 gives the progressive shapes no capacity: an implementation that ignores the limit key builds the unbounded type the rest of the declaration spells, and accepts this input",
+    "typeName": "BoundedProgressiveBitList",
+    "serialized": "0x2f",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ProgressiveBitList",
+        "limit": 4
+    },
+    "_info": {
+        "hash": "0xfc5e994b49e4da6b39b987d747ebca0b0fabbdf7abcdc0c49974649775e47233",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_limit/bitlist4/invalid/past_the_bound",
+        "generatedBy": "tests/fillers/ssz/test_progressive_limits.py::test_a_progressive_bitlist_refuses_a_bit_past_its_bound",
+        "description": "Decoding a progressive bitlist from one bit past its bound is rejected.\n\nGiven\n-----\n- a progressive bitlist bounded at four bits.\n- the byte 0x2f, the same byte with the delimiter moved out to position five.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- it spans the same one byte the accepted encoding does, so a width check admits it.\n- the delimiter is what gives the count, and the count is judged before any bit is built.\n- the specification bounds this shape nowhere, and the vector says so.",
+        "fixtureFormat": "ssz_test"
+    }
+}

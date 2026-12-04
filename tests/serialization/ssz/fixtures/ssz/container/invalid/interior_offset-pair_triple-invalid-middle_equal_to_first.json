@@ -1,0 +1,85 @@
+{
+    "rejectionReason": "SCOPE_TOO_SMALL",
+    "typeName": "InteriorTriple",
+    "serialized": "0x0c0000000c0000001c000000080000000800000008000000080000000800000008000000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "first",
+                "type": {
+                    "kind": "Container",
+                    "fields": [
+                        {
+                            "name": "head",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 8
+                            }
+                        },
+                        {
+                            "name": "tail",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "middle",
+                "type": {
+                    "kind": "Container",
+                    "fields": [
+                        {
+                            "name": "head",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 8
+                            }
+                        },
+                        {
+                            "name": "tail",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "last",
+                "type": {
+                    "kind": "Container",
+                    "fields": [
+                        {
+                            "name": "head",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 8
+                            }
+                        },
+                        {
+                            "name": "tail",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xe05e1a4c10da15c5b304c737da81412dec6443b4ef9c5fe4d5ebad6eedc2d0ca",
+        "comment": "`ssz-specs` generated test",
+        "testId": "interior_offset/pair_triple/invalid/middle_equal_to_first",
+        "generatedBy": "tests/fillers/ssz/test_interior_offsets.py::test_middle_offset_equal_to_the_first",
+        "description": "Decoding a struct whose middle offset repeats the one before it is rejected by the element.\n\nGiven\n-----\n- a struct of three variable-size fields, each of them at least eight bytes wide.\n- a table of 12, 12 and 28 within a budget of 36, the first two entries equal.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- two equal offsets are an empty span, which the rule on the table admits.\n- so the table is settled, and the refusal comes from the field that span was handed to.\n- the reason is that the element needs more bytes than the span gives it.\n- a decoder that read equal offsets as descending would refuse this by the other name.",
+        "fixtureFormat": "ssz_test"
+    }
+}

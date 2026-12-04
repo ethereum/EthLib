@@ -1,0 +1,100 @@
+{
+    "typeName": "AbsenceShape",
+    "value": {
+        "selector": "2",
+        "data": {
+            "radius": "4660",
+            "color": "66"
+        }
+    },
+    "serialized": "0x02341242",
+    "root": "0x083aefd3204f6d1f088b3c0eaa0dc967b414ab177ed0dd5a7eaa06c6729d1ad8",
+    "path": [
+        {
+            "position": 1
+        },
+        {
+            "field": "side"
+        }
+    ],
+    "index": "8",
+    "leaf": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "branch": [
+        "0x025a750b6f08969f5c4f648e3d7bd4e82d1be2fdb1146f4c2cb7afff2ab34ddb",
+        "0x0600000000000000000000000000000000000000000000000000000000000000",
+        "0x0200000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "branchIndices": [
+        "9",
+        "5",
+        "3"
+    ],
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "side",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "radius",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "color",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x7525fef356d05ea1377c723d39a3699d9de5704bbe80d2e69c40f89a1ed20e51",
+        "comment": "`ssz-specs` generated test",
+        "testId": "absence/compatible_union/vacant_position_reads_zero",
+        "generatedBy": "tests/fillers/ssz/test_absence.py::test_a_field_of_another_option_reads_as_zero",
+        "description": "A field the option held declares nowhere is proved to be zero, and the branch verifies.\n\nGiven\n-----\n- a union of two compatible layouts, holding the second.\n- the first option's own field, which that option stands at layout position 0.\n- the second option leaves position 0 vacant, so no value of it ever writes there.\n\nWhen\n----\n- the path is resolved, the leaf read off the tree, and the branch built.\n\nThen\n----\n- the path resolves to generalized index 8, under the left child every option shares.\n- the leaf is 32 zero bytes, that position holding nothing under this option.\n- the branch rebuilds the value's root, so a verifier accepts the proof.\n- the zero is the absence of a field, not a field whose value is zero.\n- EIP-8016 fixes one index per field, putting a vacancy and a zero at the same place.\n- the selector tells the two apart, as absence/compatible_union/selector_mixin proves.",
+        "fixtureFormat": "proof_test"
+    }
+}

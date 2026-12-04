@@ -1,0 +1,19 @@
+{
+    "typeName": "Uint64",
+    "serialized": "0x0100000000000000",
+    "value": "1",
+    "root": "0x0100000000000000000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Uint64",
+        "bits": 64
+    },
+    "_info": {
+        "hash": "0x686db743e2851a0e63a5b5b00da04ae3c157bf062b184c02e5a6405f07d3ddfc",
+        "comment": "`ssz-specs` generated test",
+        "testId": "uint64/one",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_uint64_one",
+        "description": "The smallest non-zero eight-byte uint round-trips unchanged.\n\nGiven\n-----\n- the value 1 as an eight-byte uint.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,0 +1,36 @@
+{
+    "rejectionReason": "SCOPE",
+    "typeName": "LayoutShapeV1",
+    "serialized": "0x0100000000000000010200000000000000",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            1
+        ],
+        "fields": [
+            {
+                "name": "slot",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "slashed",
+                "type": {
+                    "kind": "Boolean"
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x93cae5069fcd2680fcb395562f0b06b761a1f552664c0aa0d3f680b7c33b10a4",
+        "comment": "`ssz-specs` generated test",
+        "testId": "layout/invalid/wider_shape_into_a_narrower_type",
+        "generatedBy": "tests/fillers/ssz/test_layout_confusion.py::test_wider_shape_into_a_narrower_type",
+        "description": "Decoding the older shape from a payload written after a field was appended is rejected.\n\nGiven\n-----\n- the shape one fork ships, spanning nine bytes.\n- the payload of the next fork's shape, which appended an eight-byte field.\n\nWhen\n----\n- the input is decoded into the older shape.\n\nThen\n----\n- decoding is rejected.\n- the reason is that eight bytes belong to no field the older shape declares.",
+        "fixtureFormat": "ssz_test"
+    }
+}

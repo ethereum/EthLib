@@ -1,0 +1,36 @@
+{
+    "rejectionReason": "PATH_PAST_SPINE",
+    "typeName": "AbsenceUint64ProgressiveList",
+    "value": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+    ],
+    "serialized": "0x00000000000000000100000000000000020000000000000003000000000000000400000000000000",
+    "root": "0xb52da986d8c44ac58d43d54d5a6f27363363ad09e1249d211c38c21c5221e5f4",
+    "path": [
+        {
+            "position": 20
+        }
+    ],
+    "index": "352",
+    "branchIndices": [],
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0x19bdbee85653c7a330767402a2b1ac3471abbd8cd8b9c065ede335027ddea513",
+        "comment": "`ssz-specs` generated test",
+        "testId": "absence/progressive_list/invalid/past_a_five_chunk_spine",
+        "generatedBy": "tests/fillers/ssz/test_absence.py::test_a_position_past_a_five_chunk_spine_has_no_node",
+        "description": "Growing the list onto the second spine level moves the boundary and no further.\n\nGiven\n-----\n- a progressive list of five eight-byte elements, opening the four-chunk second level.\n- the two levels together hold positions 0 to 19.\n- position 20, the first of the sixteen-chunk third level that this value never reaches.\n\nWhen\n----\n- the path is resolved and the node at that index looked for.\n\nThen\n----\n- the path resolves to generalized index 352.\n- position 19 is a node at index 43, the second level padding out to its four chunks.\n- position 20 is refused for PATH_PAST_SPINE.\n- a level the value opens is padded to its full width.\n- a level it never opens is not there at all.",
+        "fixtureFormat": "proof_test"
+    }
+}

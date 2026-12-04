@@ -1,0 +1,62 @@
+{
+    "rejectionReason": "UNION_INCOMPATIBLE",
+    "typeName": "ClashingReorderedFieldsUnion",
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "Container",
+                    "fields": [
+                        {
+                            "name": "amount",
+                            "type": {
+                                "kind": "Uint64",
+                                "bits": 64
+                            }
+                        },
+                        {
+                            "name": "tag",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "Container",
+                    "fields": [
+                        {
+                            "name": "tag",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        },
+                        {
+                            "name": "amount",
+                            "type": {
+                                "kind": "Uint64",
+                                "bits": 64
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0x8480f96b742a993618f88e6b47da6e0973f96ade09ec001bbe2e2df6f5d53ee6",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatibility/incompatible/container_fields_reordered",
+        "generatedBy": "tests/fillers/ssz/test_union_compatibility_rules.py::test_containers_with_the_fields_reordered_are_refused",
+        "description": "Declaring a union over two structs naming the same fields in two orders is refused.\n\nGiven\n-----\n- a union offering an amount-then-tag struct and the same two fields the other way round.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, a struct answering for its field names in the order it declares them.\n- both options hold one field of each name and root over two chunks.\n- only the order separates them, and it decides which name each proof reaches.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

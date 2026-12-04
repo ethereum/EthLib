@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "SCOPE",
+    "typeName": "Uint256",
+    "serialized": "0x",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Uint256",
+        "bits": 256
+    },
+    "_info": {
+        "hash": "0x375906035ac7fce0ecfb83d16f5a3c533387fdf0df46417a4537fc56224ed318",
+        "comment": "`ssz-specs` generated test",
+        "testId": "empty_input/invalid/uint256",
+        "generatedBy": "tests/fillers/ssz/test_empty_and_bitlist_fields.py::test_empty_input_uint256",
+        "description": "A thirty-two-byte unsigned integer given no bytes at all is rejected.\n\nGiven\n-----\n- the type Uint256, the widest integer, which spans thirty-two bytes.\n- an empty input.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the type's width and the budget disagree.\n- the count of missing bytes does not soften the refusal.",
+        "fixtureFormat": "ssz_test"
+    }
+}

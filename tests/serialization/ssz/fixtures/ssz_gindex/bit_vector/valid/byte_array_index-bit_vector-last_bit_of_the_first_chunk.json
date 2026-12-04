@@ -1,0 +1,23 @@
+{
+    "typeName": "ByteArrayBitVector512",
+    "path": [
+        255
+    ],
+    "gindex": "2",
+    "depth": 1,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 512
+    },
+    "chunkCount": 2,
+    "treeWidth": 2,
+    "_info": {
+        "hash": "0x0023f489a442a0625f1d3483bc20f182f3f4f0ffd478f88338cd4a67756b9c81",
+        "comment": "`ssz-specs` generated test",
+        "testId": "byte_array_index/bit_vector/last_bit_of_the_first_chunk",
+        "generatedBy": "tests/fillers/ssz/test_byte_array_indices.py::test_the_last_bit_of_the_first_chunk_of_a_bit_vector",
+        "description": "A bit array packs 256 positions per chunk, not 32.\n\nGiven\n-----\n- the same fixed array of 512 bits.\n- a path naming bit 255.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the index is 2, the first chunk, which holds bits 0 through 255.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

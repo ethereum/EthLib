@@ -1,0 +1,31 @@
+{
+    "typeName": "SampleBooleanVector8",
+    "serialized": "0x0100010100000001",
+    "value": [
+        true,
+        false,
+        true,
+        true,
+        false,
+        false,
+        false,
+        true
+    ],
+    "root": "0x0100010100000001000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 8,
+        "elementType": {
+            "kind": "Boolean"
+        }
+    },
+    "_info": {
+        "hash": "0x53742c5c940572662f854e4791482d6c0371bdd55c2c35df65cca5eab92f4406",
+        "comment": "`ssz-specs` generated test",
+        "testId": "distinction/boolean_vector8/one_byte_per_element",
+        "generatedBy": "tests/fillers/ssz/test_type_distinctions.py::test_boolean_vector_against_bitvector",
+        "description": "A vector of booleans spends a byte on every element, unlike the bitvector beside it.\n\nGiven\n-----\n- eight booleans, the bits 1, 0, 1, 1, 0, 0, 0, 1, held in a Vector[Boolean, 8].\n\nWhen\n----\n- the value is encoded, decoded, and rooted.\n\nThen\n----\n- the encoding is eight bytes, one per element, rather than the bitvector's single byte.\n- the eight packed bytes fill one chunk, so the root is that chunk unhashed.\n- the root differs from the bitvector root over the same bits.",
+        "fixtureFormat": "ssz_test"
+    }
+}

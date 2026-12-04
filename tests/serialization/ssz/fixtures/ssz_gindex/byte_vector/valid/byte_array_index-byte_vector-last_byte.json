@@ -1,0 +1,23 @@
+{
+    "typeName": "ByteArraySignature",
+    "path": [
+        95
+    ],
+    "gindex": "6",
+    "depth": 2,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteVector",
+        "length": 96
+    },
+    "chunkCount": 3,
+    "treeWidth": 4,
+    "_info": {
+        "hash": "0x15e1a9e13e597a3464fee8e7e32c22b32527d34b8d4923138858f3ff48b73893",
+        "comment": "`ssz-specs` generated test",
+        "testId": "byte_array_index/byte_vector/last_byte",
+        "generatedBy": "tests/fillers/ssz/test_byte_array_indices.py::test_the_last_byte_of_a_byte_vector",
+        "description": "The last byte of a three-chunk array sits in the last chunk holding data.\n\nGiven\n-----\n- the same fixed array of 96 bytes, whose fourth leaf is the zero padding.\n- a path naming byte 95.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- byte 95 lands in chunk 2, which is index 6.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

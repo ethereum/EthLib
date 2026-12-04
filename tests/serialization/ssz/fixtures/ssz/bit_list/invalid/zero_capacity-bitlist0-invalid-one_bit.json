@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "LIMIT",
+    "typeName": "ZeroCapacityBitList",
+    "serialized": "0x02",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 0
+    },
+    "_info": {
+        "hash": "0xe22a2e6b83b7f0cca8e4759d7371ec0491c445937554050925b7a4135f2890f1",
+        "comment": "`ssz-specs` generated test",
+        "testId": "zero_capacity/bitlist0/invalid/one_bit",
+        "generatedBy": "tests/fillers/ssz/test_zero_capacity.py::test_bitlist_bounded_at_zero_given_one_bit",
+        "description": "Decoding a bitlist bounded at zero bits from an input carrying one bit is rejected.\n\nGiven\n-----\n- a bitlist bounded at zero bits.\n- the input byte 0x02, its delimiter at position one, leaving one bit.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the recovered bit count exceeds the limit, so a bound of zero bounds.\n- it spans the same byte the accepted encoding does, so a width check admits it.\n- the bit it leaves is clear, so a bit-set check admits it too.",
+        "fixtureFormat": "ssz_test"
+    }
+}

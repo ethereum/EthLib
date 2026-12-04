@@ -1,0 +1,18 @@
+{
+    "typeName": "Uint8",
+    "document": "255",
+    "serialized": "0xff",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Uint8",
+        "bits": 8
+    },
+    "_info": {
+        "hash": "0x979456682c4e26bc7d28963350f7a46626f933143b3a33274ce234951afdb9d7",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json/uint8",
+        "generatedBy": "tests/fillers/ssz/test_json_mapping.py::test_uint8",
+        "description": "An eight-bit unsigned integer is written as its decimal digits in a string.\n\nGiven\n-----\n- the value 255 as a one-byte uint.\n\nWhen\n----\n- the value is written through the JSON mapping.\n\nThen\n----\n- the document is the string \"255\", the same number the byte case writes as hex.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

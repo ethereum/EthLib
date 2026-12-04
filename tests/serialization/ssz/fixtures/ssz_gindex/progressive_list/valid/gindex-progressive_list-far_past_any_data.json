@@ -1,0 +1,24 @@
+{
+    "typeName": "GindexUint64ProgressiveList",
+    "path": [
+        10000
+    ],
+    "gindex": "1565807",
+    "depth": 20,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0xbb6de9c941578d01250ef148889ba20326bb5075a8914893d02167b5e0b44950",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/progressive_list/far_past_any_data",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_progressive_list_past_any_data_it_holds",
+        "description": "A progressive shape declares no capacity, so no position is past its end.\n\nGiven\n-----\n- the same progressive list.\n- a path naming element 10000, which no value in this suite holds.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the index is 1565807, on the seventh spine level.\n- a path resolves against the declaration alone, and this declaration bounds nothing.\n- whether a value reaches that far only a value can answer.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

@@ -1,0 +1,81 @@
+{
+    "typeName": "StabilityRequest",
+    "path": [
+        2,
+        "tag"
+    ],
+    "gindex": "74",
+    "depth": 6,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "amount",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "tag",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "validator_index",
+                            "type": {
+                                "kind": "Uint16",
+                                "bits": 16
+                            }
+                        },
+                        {
+                            "name": "tag",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "chunkCount": 1,
+    "treeWidth": 1,
+    "_info": {
+        "hash": "0xb8d03cce282a3a3ee72314905f5b7a79606f9aaaf3ddd25a09c2614d504b0760",
+        "comment": "`ssz-specs` generated test",
+        "testId": "stability/compatible_union/tag_under_the_second_option",
+        "generatedBy": "tests/fillers/ssz/test_index_stability.py::test_a_shared_field_under_the_second_option",
+        "description": "The same field under the other option resolves to the same node.\n\nGiven\n-----\n- the same union, whose options differ in the field each declares alone.\n- a path naming the second option and then the shared field.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the index is 74 again, so one proof serves whichever option a value turns out to hold.\n- the two options root differently, the layout word and the selector both telling them apart.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

@@ -1,0 +1,17 @@
+{
+    "typeName": "Boolean",
+    "document": true,
+    "serialized": "0x01",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Boolean"
+    },
+    "_info": {
+        "hash": "0x60620e6679e1c0e8b378c81abbb3e233c7a70661cabcc12e0069987a0a07c282",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json/boolean",
+        "generatedBy": "tests/fillers/ssz/test_json_mapping.py::test_boolean",
+        "description": "A boolean is written as a JSON bool, the one kind the mapping does not put in a string.\n\nGiven\n-----\n- the value true.\n\nWhen\n----\n- the value is written through the JSON mapping.\n\nThen\n----\n- the document is the bare literal true.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

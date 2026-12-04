@@ -1,0 +1,19 @@
+{
+    "typeName": "ByteList512KiB",
+    "serialized": "0x01020304",
+    "value": "0x01020304",
+    "root": "0x7cb0faeb0401dcff1dba8a3d2e8836af0e41ac22213c9902a52f07b48833c792",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteList",
+        "limit": 524288
+    },
+    "_info": {
+        "hash": "0xf1d65a948022564bcbb8da459350afdb3b8529668f9ab0e710fc9f7d79d34e53",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bytelist512kib/four_bytes",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_bytelist_small",
+        "description": "A small byte list round-trips unchanged.\n\nGiven\n-----\n- a byte list holding four bytes.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

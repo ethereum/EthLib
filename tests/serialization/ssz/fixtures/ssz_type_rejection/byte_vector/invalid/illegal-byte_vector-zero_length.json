@@ -1,0 +1,17 @@
+{
+    "rejectionReason": "VECTOR_EMPTY",
+    "typeName": "IllegalZeroLengthByteVector",
+    "typeDescriptor": {
+        "kind": "ByteVector",
+        "length": 0
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0x293e83c4a57228c9a0163097b78b9654aca6815416e1cea7d2618a00014e045a",
+        "comment": "`ssz-specs` generated test",
+        "testId": "illegal/byte_vector/zero_length",
+        "generatedBy": "tests/fillers/ssz/test_illegal_types.py::test_a_byte_vector_of_zero_bytes_is_refused",
+        "description": "Declaring a byte vector whose length is zero is refused.\n\nGiven\n-----\n- a byte vector declaring a length of zero.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, the third fixed-count shape reading like the other two.\n- a check keyed on the kind rather than the count would let this one through.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

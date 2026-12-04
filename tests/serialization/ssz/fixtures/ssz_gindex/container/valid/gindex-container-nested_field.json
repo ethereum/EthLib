@@ -1,0 +1,68 @@
+{
+    "typeName": "GindexQuad",
+    "path": [
+        "z",
+        "b"
+    ],
+    "gindex": "15",
+    "depth": 3,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "p",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "q",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "r",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "z",
+                "type": {
+                    "kind": "Container",
+                    "fields": [
+                        {
+                            "name": "a",
+                            "type": {
+                                "kind": "Uint64",
+                                "bits": 64
+                            }
+                        },
+                        {
+                            "name": "b",
+                            "type": {
+                                "kind": "Uint64",
+                                "bits": 64
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "chunkCount": 4,
+    "treeWidth": 4,
+    "_info": {
+        "hash": "0xa0f4893c234327b10f8b4d19430ab9d00686e1b6002527d00a0c02dc4f9ca940",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/container/nested_field",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_field_of_a_nested_container",
+        "description": "A path steps into a struct held as a field and carries on from its root.\n\nGiven\n-----\n- a four-field struct whose last field is a two-field struct.\n- a path naming that field and then the second field inside it.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- four leaves put the nested struct at index 7, and its second field at 15.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

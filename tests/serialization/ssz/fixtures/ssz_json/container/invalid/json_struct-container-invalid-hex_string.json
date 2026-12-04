@@ -1,0 +1,33 @@
+{
+    "rejectionReason": "STRUCT_NOT_AN_OBJECT",
+    "typeName": "StructShapePoint",
+    "document": "0x0100deadbeef",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "a",
+                "type": {
+                    "kind": "Uint16",
+                    "bits": 16
+                }
+            },
+            {
+                "name": "b",
+                "type": {
+                    "kind": "ByteVector",
+                    "length": 4
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x81f6fdaced606cf09d272a68e87f05b0fa8f2c5e76daad436999d093f09b08c9",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json_struct/container/invalid/hex_string",
+        "generatedBy": "tests/fillers/ssz/test_json_struct_shape.py::test_a_container_written_as_its_own_encoding",
+        "description": "A struct's SSZ encoding as a hex string is no rendering of that struct.\n\nGiven\n-----\n- the document \"0x0100deadbeef\", which is what the two fields 1 and 0xdeadbeef encode to.\n\nWhen\n----\n- a parser reads it through the JSON mapping.\n\nThen\n----\n- the document is refused, the mapping writing a struct as an object.\n- a hex string is a byte array's rendering, not a struct's.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

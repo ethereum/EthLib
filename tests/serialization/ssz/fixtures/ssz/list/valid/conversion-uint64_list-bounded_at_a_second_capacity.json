@@ -1,0 +1,27 @@
+{
+    "typeName": "ConversionUint64List8",
+    "serialized": "0x010000000000000002000000000000000300000000000000",
+    "value": [
+        "1",
+        "2",
+        "3"
+    ],
+    "root": "0x7e0adeccea8b17f07c3d1531a414d0b1f25543d5ddd519604ce30d5af83b1859",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 8,
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0x8f847e94a89c9bbc1d63629323df1fdc50eb7cde07b4415c9f9e6297f992ee88",
+        "comment": "`ssz-specs` generated test",
+        "testId": "conversion/uint64_list/bounded_at_a_second_capacity",
+        "generatedBy": "tests/fillers/ssz/test_progressive_conversion.py::test_bounded_list_at_a_second_capacity",
+        "description": "That same value under a second capacity, which the encoding is blind to.\n\nGiven\n-----\n- a list of capacity eight holding the same three elements 1, 2 and 3.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is the same 24 bytes both other shapes write, a capacity costing no byte.\n- the root here equals the progressive list's, two padded chunks matching spine and end.\n- a conversion is therefore not always visible in the root.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,0 +1,19 @@
+{
+    "typeName": "ChunkEdgeBitList640",
+    "serialized": "0x499224499224499224499224499224499224499224499224499224499224499202",
+    "value": "0x499224499224499224499224499224499224499224499224499224499224499202",
+    "root": "0x0292c5942510adbeb6bacfe08704080cd3756592b75d05faad62603ef99df94b",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 640
+    },
+    "_info": {
+        "hash": "0x48aa813e41e096951da6860663be17a6bcac6ec03e7aa321969463091e50878a",
+        "comment": "`ssz-specs` generated test",
+        "testId": "chunk_edge/bitlist640/spills_one_bit",
+        "generatedBy": "tests/fillers/ssz/test_chunk_edges.py::test_bitlist_holding_one_bit_past_the_first_chunk",
+        "description": "A bitlist holding one bit past its first chunk merkleizes to a stable root.\n\nGiven\n-----\n- the same bitlist holding one bit more than a single chunk of bits.\n- two data leaves under a capacity of three.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches a four-leaf tree, the last two leaves zero.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,0 +1,25 @@
+{
+    "rejectionReason": "UNION_SELECTOR_RANGE",
+    "typeName": "IllegalZeroSelectorUnion",
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 0,
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            }
+        ]
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0x265a66600e42289f2e6f6f25918096a4833a9631b6a62779e6622c157c2b3f0c",
+        "comment": "`ssz-specs` generated test",
+        "testId": "illegal/compatible_union/selector_below_range",
+        "generatedBy": "tests/fillers/ssz/test_illegal_types.py::test_a_union_selector_below_the_range_is_refused",
+        "description": "Declaring a union option under selector zero is refused.\n\nGiven\n-----\n- a union declaring one option under selector 0.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, EIP-8016 opening the selector range at 1.\n- the older union, whose selectors start at 0, would accept this declaration.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

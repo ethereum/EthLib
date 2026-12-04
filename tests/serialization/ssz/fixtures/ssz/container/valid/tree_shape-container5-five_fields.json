@@ -1,0 +1,60 @@
+{
+    "typeName": "TreeShapeFiveFields",
+    "serialized": "0x11222233333333444444444444444401",
+    "value": {
+        "a": "17",
+        "b": "8738",
+        "c": "858993459",
+        "d": "4919131752989213764",
+        "e": true
+    },
+    "root": "0x338fa2194fbecb1bfbb1fd5dc1b2de33ba74ba622e14470e4e7af459bd989fed",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "a",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "name": "b",
+                "type": {
+                    "kind": "Uint16",
+                    "bits": 16
+                }
+            },
+            {
+                "name": "c",
+                "type": {
+                    "kind": "Uint32",
+                    "bits": 32
+                }
+            },
+            {
+                "name": "d",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "e",
+                "type": {
+                    "kind": "Boolean"
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x01b5f900b6387f86832d30e7e9f55322f5be6c976687be3a382a5d5d750fcbb5",
+        "comment": "`ssz-specs` generated test",
+        "testId": "tree_shape/container5/five_fields",
+        "generatedBy": "tests/fillers/ssz/test_tree_shapes.py::test_container_with_five_fields",
+        "description": "A five-field container merkleizes to a stable root.\n\nGiven\n-----\n- a container of five fixed-size fields, each holding a distinct value.\n- a field count of five, padded out to an eight-leaf tree.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches the expected layout.\n- a zero subtree closes the odd level at two successive heights.",
+        "fixtureFormat": "ssz_test"
+    }
+}

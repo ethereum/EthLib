@@ -1,0 +1,31 @@
+{
+    "rejectionReason": "UNKNOWN_SELECTOR",
+    "typeName": "BooleanChoice",
+    "serialized": "0x8001",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "Boolean"
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "Boolean"
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x0f5116d2e3274c2d6811ce93263662eb0e6b50f096d054bb71de580de95b2e5e",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatible_union/invalid/reserved_selector_128",
+        "generatedBy": "tests/fillers/ssz/test_union_rejections.py::test_union_decode_failure_first_reserved_selector",
+        "description": "Decoding a union whose selector is the first reserved value is rejected.\n\nGiven\n-----\n- a union declaring selectors 1 and 2, the legal range ending at 127.\n- the input bytes 0x8001, whose selector 128 is the first value with the high bit set.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected before the payload byte is read.\n- the reason is that the selector names no option, as an undeclared in-range one does.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "NOT_ENTITLED",
+    "stricterThanSpec": "simple-serialize.md names no such illegal type: the surplus key makes a malformed descriptor rather than an illegal SSZ type, and an implementation that ignores it builds the type the rest of the declaration spells",
+    "typeName": "IllegalLengthBearingProgressiveBitList",
+    "typeDescriptor": {
+        "kind": "ProgressiveBitList",
+        "length": 2
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0xfb39d93bf6a6ef50272dcb3198a06ffc8076d27a2b922d2bc3893c169a3f2733",
+        "comment": "`ssz-specs` generated test",
+        "testId": "illegal/progressive_bit_list/declares_a_length",
+        "generatedBy": "tests/fillers/ssz/test_illegal_types.py::test_a_progressive_bitlist_declaring_a_length_is_refused",
+        "description": "Declaring a progressive bitlist that pins an exact count is refused.\n\nGiven\n-----\n- a progressive bitlist declaring a length of two.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, for the reason a progressive list declaring one is.\n- a delimiter is what recovers the count, so a shape declaring one is a bitvector.\n- this suite is stricter than the specification here, and the vector says so.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

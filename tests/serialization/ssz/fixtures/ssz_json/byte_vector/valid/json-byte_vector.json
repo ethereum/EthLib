@@ -1,0 +1,18 @@
+{
+    "typeName": "JsonByteVector4",
+    "document": "0x11223344",
+    "serialized": "0x11223344",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteVector",
+        "length": 4
+    },
+    "_info": {
+        "hash": "0x06cb4fb2eb78614321b8b888d94af372f11d7c247ded06937d536f337e40db81",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json/byte_vector",
+        "generatedBy": "tests/fillers/ssz/test_json_mapping.py::test_byte_vector",
+        "description": "A fixed byte array is written as one hex byte string, not as an array of its bytes.\n\nGiven\n-----\n- four bytes of opaque data.\n\nWhen\n----\n- the value is written through the JSON mapping.\n\nThen\n----\n- the document is \"0x11223344\", carrying no wrapping object.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

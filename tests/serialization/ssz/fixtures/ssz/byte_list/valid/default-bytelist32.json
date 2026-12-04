@@ -1,0 +1,19 @@
+{
+    "typeName": "SampleByteList32",
+    "serialized": "0x",
+    "value": "0x",
+    "root": "0xf5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ByteList",
+        "limit": 32
+    },
+    "_info": {
+        "hash": "0xf61d68b8f0859985a8c5ac17f0b73033d7e777bea65a74f451d21b5e99c65314",
+        "comment": "`ssz-specs` generated test",
+        "testId": "default/bytelist32",
+        "generatedBy": "tests/fillers/ssz/test_type_distinctions.py::test_default_byte_list",
+        "description": "The default of a byte list is empty, holding no byte at all.\n\nGiven\n-----\n- the default value a byte list of up to thirty-two bytes hands out.\n\nWhen\n----\n- the value is encoded, decoded, and rooted.\n\nThen\n----\n- the encoding is empty.\n- no leaf holds a byte, and the limit of one chunk gives the zero chunk.\n- the length 0 is mixed into that chunk.",
+        "fixtureFormat": "ssz_test"
+    }
+}

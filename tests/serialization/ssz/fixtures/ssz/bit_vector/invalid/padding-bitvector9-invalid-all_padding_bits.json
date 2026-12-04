@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "PADDING_BITS",
+    "typeName": "PaddingBitVector9",
+    "serialized": "0x00fe",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 9
+    },
+    "_info": {
+        "hash": "0xdb2761d6e4517bdab4c42d9899f9a5dfe717801d81b9832801df59eae238d17b",
+        "comment": "`ssz-specs` generated test",
+        "testId": "padding/bitvector9/invalid/all_padding_bits",
+        "generatedBy": "tests/fillers/ssz/test_bitfield_padding.py::test_bitvector9_all_padding_bits",
+        "description": "Decoding a nine-bit vector whose whole padding is set is rejected.\n\nGiven\n-----\n- a bitvector of nine bits, whose second byte holds one data bit and seven padding bits.\n- the input bytes 0x00fe, which set all seven padding bits and no data bit.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the final byte sets a padding bit.\n- the nine bits this would decode to are the all-clear vector, which encodes as 0x0000.",
+        "fixtureFormat": "ssz_test"
+    }
+}

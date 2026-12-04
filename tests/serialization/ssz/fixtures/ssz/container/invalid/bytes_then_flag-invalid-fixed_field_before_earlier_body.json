@@ -1,0 +1,32 @@
+{
+    "rejectionReason": "NOT_A_BIT",
+    "typeName": "SampleBytesThenFlag",
+    "serialized": "0x05000000020909",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "data",
+                "type": {
+                    "kind": "ByteList",
+                    "limit": 1
+                }
+            },
+            {
+                "name": "flag",
+                "type": {
+                    "kind": "Boolean"
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xce0398bf71a30b844c4e0d571cc19f97b9f3c5c1a1f719e10ba2382bf805184e",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bytes_then_flag/invalid/fixed_field_before_earlier_body",
+        "generatedBy": "tests/fillers/ssz/test_fault_precedence.py::test_fixed_field_before_earlier_body",
+        "description": "A broken fixed field is refused ahead of a broken body declared before it.\n\nGiven\n-----\n- a container of an offset and then a boolean, so its fixed part is five bytes.\n- the input bytes 0x05000000020909.\n- the offset is five, which ends the fixed part.\n- the boolean byte is 0x02, which is no bit.\n- the body is two bytes, past the one-byte limit of its list.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is the boolean, since every fixed field is read before any body.",
+        "fixtureFormat": "ssz_test"
+    }
+}

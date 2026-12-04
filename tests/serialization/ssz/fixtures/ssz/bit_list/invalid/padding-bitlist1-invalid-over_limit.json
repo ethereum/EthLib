@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "LIMIT",
+    "typeName": "PaddingBitList1",
+    "serialized": "0x07",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 1
+    },
+    "_info": {
+        "hash": "0x31f1a9f6d362d97e98d760e1e76e610ec9360de0a11858f8e820a8accf60ef1b",
+        "comment": "`ssz-specs` generated test",
+        "testId": "padding/bitlist1/invalid/over_limit",
+        "generatedBy": "tests/fillers/ssz/test_bitfield_padding.py::test_bitlist1_over_limit",
+        "description": "Decoding a bitlist capped at one bit from a byte delimiting two is rejected.\n\nGiven\n-----\n- a bitlist capped at one bit.\n- the input byte 0x07, whose delimiter sits at bit two and so implies two data bits.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the implied bit-length exceeds the limit.\n- one bit fewer, 0x03, is the one-bit encoding the type does admit.\n- the whole boundary of this type lives in adjacent bits of a single byte.",
+        "fixtureFormat": "ssz_test"
+    }
+}

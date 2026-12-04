@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "OVER_LIMIT",
+    "typeName": "RefusalProgressiveBitList4",
+    "document": "0x3f",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ProgressiveBitList",
+        "limit": 4
+    },
+    "_info": {
+        "hash": "0xa9b71ee1a14c25c30289680073675f5d6b75a546aa6134fa83540b490b9ad895",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json_refusal/progressive_bit_list/invalid/past_the_bound",
+        "generatedBy": "tests/fillers/ssz/test_json_refusals.py::test_a_progressive_bitfield_past_its_bound",
+        "description": "A progressive bitfield document past the bound its type declares renders no value of it.\n\nGiven\n-----\n- the document \"0x3f\", read against a progressive bitfield bounded at four bits.\n\nWhen\n----\n- a parser reads it through the JSON mapping.\n\nThen\n----\n- the document is refused, the bound ruling on the five data bits the delimiter leaves.\n- a progressive shape holds its bound the same way a bounded one does.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

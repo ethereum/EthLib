@@ -1,0 +1,72 @@
+{
+    "rejectionReason": "UNION_INCOMPATIBLE",
+    "typeName": "ClashingLayoutPositionUnion",
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "amount",
+                            "type": {
+                                "kind": "Uint64",
+                                "bits": 64
+                            }
+                        },
+                        {
+                            "name": "tag",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "amount",
+                            "type": {
+                                "kind": "Uint64",
+                                "bits": 64
+                            }
+                        },
+                        {
+                            "name": "tag",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0x29f6ed1331e8fb70d8cb1a2e0e97821f8934d83df974d1aa54cfbe76e853a4ff",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatibility/incompatible/layout_name_two_positions",
+        "generatedBy": "tests/fillers/ssz/test_union_compatibility_rules.py::test_layouts_holding_one_name_at_two_positions_are_refused",
+        "description": "Declaring a union over two layouts that place one field name at two positions is refused.\n\nGiven\n-----\n- a union offering a progressive container with an amount at 0 and a tag at 2.\n- the other option puts the amount at position 1 and the tag at position 2.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, a name set in both types having to sit at one position.\n- position 2 is the only one set in both layouts.\n- it holds the same tag in each, so shared positions alone would accept this pair.\n- a proof for the amount would reach position 0 under one option and 1 under the other.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

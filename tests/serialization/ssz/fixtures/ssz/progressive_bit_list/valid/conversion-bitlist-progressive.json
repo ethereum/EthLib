@@ -1,0 +1,18 @@
+{
+    "typeName": "ProgressiveBitList",
+    "serialized": "0x2d03",
+    "value": "0x2d03",
+    "root": "0x51efd1ea949ac906bed4b4316689f9524e5dd44e886b8bf09207ea2c03ebaf49",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveBitList"
+    },
+    "_info": {
+        "hash": "0xe003f62cbea3908e3a91da083dd37761d58688bad1a738b11b1f240587a2449e",
+        "comment": "`ssz-specs` generated test",
+        "testId": "conversion/bitlist/progressive",
+        "generatedBy": "tests/fillers/ssz/test_progressive_conversion.py::test_progressive_bitlist",
+        "description": "The progressive twin of that bounded bitlist, over the same nine bits.\n\nGiven\n-----\n- a progressive bitlist holding the nine bits 1, 0, 1, 1, 0, 1, 0, 0, 1.\n- the bitlist of capacity 2048 beside it, holding those same nine.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is the same two bytes 0x2d03 the bounded bitlist writes.\n- the root differs, eight chunks of padded capacity there against one spine level here.",
+        "fixtureFormat": "ssz_test"
+    }
+}

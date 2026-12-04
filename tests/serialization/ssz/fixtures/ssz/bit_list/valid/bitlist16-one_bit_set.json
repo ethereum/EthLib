@@ -1,0 +1,19 @@
+{
+    "typeName": "SampleBitList16",
+    "serialized": "0x03",
+    "value": "0x03",
+    "root": "0x56d8a66fbae0300efba7ec2c531973aaae22e7a2ed6ded081b5b32d07a32780a",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 16
+    },
+    "_info": {
+        "hash": "0xb65e600bd88bbc12d64470efa51e7d9471753d4c6afde4e47bd167026dcab633",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bitlist16/one_bit_set",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_bitlist_single_true",
+        "description": "A bitlist with one set bit round-trips unchanged.\n\nGiven\n-----\n- a bitlist holding a single set bit.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.\n- the sentinel immediately follows the data bit.",
+        "fixtureFormat": "ssz_test"
+    }
+}

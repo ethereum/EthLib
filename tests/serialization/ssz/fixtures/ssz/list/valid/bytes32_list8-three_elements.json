@@ -1,0 +1,27 @@
+{
+    "typeName": "SampleBytes32List8",
+    "serialized": "0x010101010101010101010101010101010101010101010101010101010101010102020202020202020202020202020202020202020202020202020202020202020000000000000000000000000000000000000000000000000000000000000000",
+    "value": [
+        "0x0101010101010101010101010101010101010101010101010101010101010101",
+        "0x0202020202020202020202020202020202020202020202020202020202020202",
+        "0x0000000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "root": "0x7248549abd0a6b2898dc656f323165dd1fd973bb3234727d384b0575fbeaa517",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 8,
+        "elementType": {
+            "kind": "ByteVector",
+            "length": 32
+        }
+    },
+    "_info": {
+        "hash": "0xe3fffa8df905093e8c61664b75a513efe013328badcde046d14622a5a9d5b570",
+        "comment": "`ssz-specs` generated test",
+        "testId": "bytes32_list8/three_elements",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_bytes32_list_multiple",
+        "description": "A 32-byte-element list with three entries round-trips unchanged.\n\nGiven\n-----\n- a list holding three distinct 32-byte elements.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

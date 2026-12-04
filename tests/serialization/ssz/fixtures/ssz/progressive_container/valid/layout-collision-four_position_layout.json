@@ -1,0 +1,50 @@
+{
+    "typeName": "LayoutWideCollision",
+    "serialized": "0x070500000001000200",
+    "value": {
+        "tag": "7",
+        "values": [
+            "1",
+            "2"
+        ]
+    },
+    "root": "0x635558d78532380a99da0ee572a93b3537d8597ae6d55dc9a0959b8544fe9693",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            0,
+            1,
+            0,
+            1
+        ],
+        "fields": [
+            {
+                "name": "tag",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            },
+            {
+                "name": "values",
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint16",
+                        "bits": 16
+                    }
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x59bf74969b5c152f6e6ba2385dc37b88e6e4abec9f22ab8ff7fd256e8a7977a0",
+        "comment": "`ssz-specs` generated test",
+        "testId": "layout/collision/four_position_layout",
+        "generatedBy": "tests/fillers/ssz/test_layout_confusion.py::test_collision_four_position_layout",
+        "description": "Four positions over those same two field types, against the three-position shape.\n\nGiven\n-----\n- a layout of four positions whose first and third are vacant.\n- the same one-byte field of 7 and the same list of 1 and 2.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the encoding is the same nine bytes 0x070500000001000200 the narrower shape writes.\n- the root differs from the narrower shape's.\n- nothing but the mixed-in layout tells a verifier the two apart.",
+        "fixtureFormat": "ssz_test"
+    }
+}

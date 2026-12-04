@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "HEX_PREFIX",
+    "typeName": "RefusalBitList20",
+    "document": "0d",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 20
+    },
+    "_info": {
+        "hash": "0x780dfe454b4aeeb43fc99776eb82049c2ffb967ec2f5fe94d5a5d547c6ef0815",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json_refusal/bit_list/invalid/no_hex_prefix",
+        "generatedBy": "tests/fillers/ssz/test_json_refusals.py::test_a_bitfield_hex_string_without_its_prefix",
+        "description": "A bitfield hex byte string written without its 0x is no rendering of a value.\n\nGiven\n-----\n- the document \"0d\", the hex of the three bits 1, 0, 1 with the prefix left off.\n\nWhen\n----\n- a parser reads it through the JSON mapping.\n\nThen\n----\n- the document is refused, the prefix being part of the spelling and not decoration.\n- a parser stripping an optional prefix would read these digits as those three bits.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

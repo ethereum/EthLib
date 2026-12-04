@@ -1,0 +1,18 @@
+{
+    "typeName": "JsonBitList20",
+    "document": "0x0d",
+    "serialized": "0x0d",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitList",
+        "limit": 20
+    },
+    "_info": {
+        "hash": "0x5b865dacbfcbf6e01504f65d49e7e31f9156a371d771b784379b960fe492766f",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json/bit_list",
+        "generatedBy": "tests/fillers/ssz/test_json_mapping.py::test_bit_list",
+        "description": "A bit list is written as the hex of its encoding, delimiter bit included.\n\nGiven\n-----\n- the three bits 1, 0, 1, closed by a delimiter bit at position 3.\n\nWhen\n----\n- the value is written through the JSON mapping.\n\nThen\n----\n- the document is \"0x0d\", which is 0b1101: the three bits under their delimiter.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

@@ -1,0 +1,22 @@
+{
+    "typeName": "JsonByteList4Elementwise",
+    "document": "0x1122",
+    "serialized": "0x1122",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 4,
+        "elementType": {
+            "kind": "Byte",
+            "bits": 8
+        }
+    },
+    "_info": {
+        "hash": "0xadc0b919a1723f84284c3f31c415caff7f9c222498a0b1917e6a2548c1d63bff",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json/list_of_bytes",
+        "generatedBy": "tests/fillers/ssz/test_json_mapping.py::test_list_of_bytes",
+        "description": "A bounded list whose element type is the byte is written as a hex string.\n\nGiven\n-----\n- two bytes spelled as a list of a byte element type.\n\nWhen\n----\n- the value is written through the JSON mapping.\n\nThen\n----\n- the document is \"0x1122\", the same as the bounded byte array spelling.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

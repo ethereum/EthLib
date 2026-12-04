@@ -1,0 +1,52 @@
+{
+    "rejectionReason": "PATH_PAST_SPINE",
+    "typeName": "AbsenceUint64ProgressiveList",
+    "value": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16",
+        "17",
+        "18",
+        "19",
+        "20"
+    ],
+    "serialized": "0x00000000000000000100000000000000020000000000000003000000000000000400000000000000050000000000000006000000000000000700000000000000080000000000000009000000000000000a000000000000000b000000000000000c000000000000000d000000000000000e000000000000000f0000000000000010000000000000001100000000000000120000000000000013000000000000001400000000000000",
+    "root": "0x86a8ce9749021379ba7af31ac5d6f3b33e0e0791a5c9bb2e00580fe8d6aeb117",
+    "path": [
+        {
+            "position": 84
+        }
+    ],
+    "index": "2944",
+    "branchIndices": [],
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0x3a2209fec3d7becfdd428f9b8075ccef5b22ff8bfa98dc8f4368f73ee60ea747",
+        "comment": "`ssz-specs` generated test",
+        "testId": "absence/progressive_list/invalid/past_a_twenty_one_chunk_spine",
+        "generatedBy": "tests/fillers/ssz/test_absence.py::test_a_position_past_a_twenty_one_chunk_spine_has_no_node",
+        "description": "One more level of growth moves the boundary again, by the factor of four the spine scales by.\n\nGiven\n-----\n- a progressive list of twenty-one eight-byte elements, opening the third level.\n- the three levels together hold positions 0 to 83.\n- position 84, the first of the sixty-four-chunk fourth level.\n\nWhen\n----\n- the path is resolved and the node at that index looked for.\n\nThen\n----\n- the path resolves to generalized index 2944.\n- position 83 is a node at index 367, the third level padding out to its sixteen chunks.\n- position 84 is refused for PATH_PAST_SPINE.\n- the boundaries 4, 20 and 84 are 1, 1 + 4 and 1 + 4 + 16 chunks of four elements each.\n- how far the spine runs fixes what is provable, the type leaving positions unbounded.",
+        "fixtureFormat": "proof_test"
+    }
+}

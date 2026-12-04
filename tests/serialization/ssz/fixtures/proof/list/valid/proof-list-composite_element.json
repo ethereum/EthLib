@@ -1,0 +1,68 @@
+{
+    "typeName": "SampleBranchCheckpointList4",
+    "value": [
+        {
+            "epoch": "1",
+            "root": "0x0101010101010101010101010101010101010101010101010101010101010101"
+        },
+        {
+            "epoch": "2",
+            "root": "0x0202020202020202020202020202020202020202020202020202020202020202"
+        },
+        {
+            "epoch": "3",
+            "root": "0x0303030303030303030303030303030303030303030303030303030303030303"
+        }
+    ],
+    "serialized": "0x010000000000000001010101010101010101010101010101010101010101010101010101010101010200000000000000020202020202020202020202020202020202020202020202020202020202020203000000000000000303030303030303030303030303030303030303030303030303030303030303",
+    "root": "0xf2f6922fe35bc722b0dd6d105b1720ae3c739c528f73cc04d0108f328a51fc2e",
+    "path": [
+        {
+            "position": 2
+        }
+    ],
+    "index": "10",
+    "leaf": "0xb16fc872bff58daed6efaeedb213aac1196c6c6deba49a75b99b26e5a6606ebe",
+    "branch": [
+        "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "0xee70ea24d5464da3b44cd53f6fcfeeb8b796f0451d3f536b7aac7db1892b27d7",
+        "0x0300000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "branchIndices": [
+        "11",
+        "4",
+        "3"
+    ],
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 4,
+        "elementType": {
+            "kind": "Container",
+            "fields": [
+                {
+                    "name": "epoch",
+                    "type": {
+                        "kind": "Uint64",
+                        "bits": 64
+                    }
+                },
+                {
+                    "name": "root",
+                    "type": {
+                        "kind": "ByteVector",
+                        "length": 32
+                    }
+                }
+            ]
+        }
+    },
+    "_info": {
+        "hash": "0x1729c8529bcda877bdce0cf999e44e6338d3989773313509adaa042f41cc7609",
+        "comment": "`ssz-specs` generated test",
+        "testId": "proof/list/composite_element",
+        "generatedBy": "tests/fillers/ssz/test_proof_branches.py::test_a_composite_element_of_a_list",
+        "description": "An element of a list of structs is proved against the root the length is mixed into.\n\nGiven\n-----\n- a list of at most four composite elements, three of them filled.\n- the third element, which takes a leaf of its own.\n\nWhen\n----\n- the path is resolved, the leaf read off the tree, and the branch built.\n\nThen\n----\n- the path resolves to generalized index 10, the contents sitting under the left child.\n- the branch ends on the mixed-in element count at index 3.\n- the branch rebuilds the value's root.",
+        "fixtureFormat": "proof_test"
+    }
+}

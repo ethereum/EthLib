@@ -1,0 +1,31 @@
+{
+    "rejectionReason": "UNKNOWN_SELECTOR",
+    "typeName": "BooleanChoice",
+    "serialized": "0xff01",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "Boolean"
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "Boolean"
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xc0441d865010f353b454720cac1d00f5ad82c0fd9ab90a0cb726af7df99239bb",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatible_union/invalid/reserved_selector_255",
+        "generatedBy": "tests/fillers/ssz/test_union_rejections.py::test_union_decode_failure_top_of_byte_selector",
+        "description": "Decoding a union whose selector is the top of a byte is rejected.\n\nGiven\n-----\n- the same union, and the input bytes 0xff01.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the selector names no option.\n- reading the selector as a signed byte, or as its low seven bits, gives selector 1.",
+        "fixtureFormat": "ssz_test"
+    }
+}

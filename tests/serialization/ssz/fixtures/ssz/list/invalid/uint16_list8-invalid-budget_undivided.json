@@ -1,0 +1,22 @@
+{
+    "rejectionReason": "SCOPE_UNDIVIDED",
+    "typeName": "BudgetUint16List8",
+    "serialized": "0x0100020003",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 8,
+        "elementType": {
+            "kind": "Uint16",
+            "bits": 16
+        }
+    },
+    "_info": {
+        "hash": "0xd39fe84bbfcb1ac90bbd037ff6ca4a6ecb51db0794e75d406a19e9dd8de4941d",
+        "comment": "`ssz-specs` generated test",
+        "testId": "uint16_list8/invalid/budget_undivided",
+        "generatedBy": "tests/fillers/ssz/test_sequence_budget_rejections.py::test_list_of_two_byte_elements_odd_budget",
+        "description": "Decoding a list of two-byte elements from an odd number of bytes is rejected.\n\nGiven\n-----\n- a list type holding up to eight two-byte elements.\n- the input bytes 0x0100020003, five bytes, which hold two elements and half of a third.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the budget does not divide by the element width.",
+        "fixtureFormat": "ssz_test"
+    }
+}

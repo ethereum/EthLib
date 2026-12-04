@@ -1,0 +1,61 @@
+{
+    "typeName": "SampleLevelBoundary",
+    "serialized": "0x341256",
+    "value": {
+        "first": "4660",
+        "last": "86"
+    },
+    "root": "0x4ced50eb70f7547000227b026e875c87dfe4d4daa3be3f308f570268c5a55dc7",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1
+        ],
+        "fields": [
+            {
+                "name": "first",
+                "type": {
+                    "kind": "Uint16",
+                    "bits": 16
+                }
+            },
+            {
+                "name": "last",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xc8406c799527ccbd77d025386f69aa3b00a69d63ffed5e40815367d0c05c8162",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_container/crosses_spine_level",
+        "generatedBy": "tests/fillers/ssz/test_progressive_containers.py::test_progressive_container_opens_the_fourth_level",
+        "description": "A progressive container whose leaves cross a spine level round-trips unchanged.\n\nGiven\n-----\n- a layout of twenty-two positions, two of them occupied.\n- twenty-two leaves, one past the cumulative capacity of the first three levels.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the width-64 level opens with a single occupant.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

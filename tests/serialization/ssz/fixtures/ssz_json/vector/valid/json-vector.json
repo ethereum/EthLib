@@ -1,0 +1,26 @@
+{
+    "typeName": "JsonUint16Vector3",
+    "document": [
+        "1",
+        "2",
+        "3"
+    ],
+    "serialized": "0x010002000300",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 3,
+        "elementType": {
+            "kind": "Uint16",
+            "bits": 16
+        }
+    },
+    "_info": {
+        "hash": "0x5e644f93176d816fec9644b5927410d548ca8d1c4158a6827fd78b1ed4403cbf",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json/vector",
+        "generatedBy": "tests/fillers/ssz/test_json_mapping.py::test_vector",
+        "description": "A vector of a non-byte element type is written as a bare array of its elements.\n\nGiven\n-----\n- three two-byte numbers.\n\nWhen\n----\n- the value is written through the JSON mapping.\n\nThen\n----\n- the document is the array [\"1\", \"2\", \"3\"], each element written as its own type is.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

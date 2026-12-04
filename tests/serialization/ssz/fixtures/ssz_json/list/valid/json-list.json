@@ -1,0 +1,25 @@
+{
+    "typeName": "JsonUint16List4",
+    "document": [
+        "1",
+        "2"
+    ],
+    "serialized": "0x01000200",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 4,
+        "elementType": {
+            "kind": "Uint16",
+            "bits": 16
+        }
+    },
+    "_info": {
+        "hash": "0x3590e5c0b0edb40a9434d5cff8b1867414ef3c9a51911baa3edd1b4bd71c7390",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json/list",
+        "generatedBy": "tests/fillers/ssz/test_json_mapping.py::test_list",
+        "description": "A bounded list of a non-byte element type is written as a bare array.\n\nGiven\n-----\n- two numbers in a list admitting up to four.\n\nWhen\n----\n- the value is written through the JSON mapping.\n\nThen\n----\n- the document is the array [\"1\", \"2\"], with nothing recording the limit.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

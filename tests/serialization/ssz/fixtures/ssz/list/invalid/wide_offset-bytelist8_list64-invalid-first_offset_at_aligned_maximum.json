@@ -1,0 +1,22 @@
+{
+    "rejectionReason": "OFFSET_PAST_SCOPE",
+    "typeName": "WideTableList64",
+    "serialized": "0xf0ffffffdeadbeef",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 64,
+        "elementType": {
+            "kind": "ByteList",
+            "limit": 8
+        }
+    },
+    "_info": {
+        "hash": "0x975528234143b2e8ddb02b9a90c90f2bc9b8346da5da2dd9f6993e8e69061b88",
+        "comment": "`ssz-specs` generated test",
+        "testId": "wide_offset/bytelist8_list64/invalid/first_offset_at_aligned_maximum",
+        "generatedBy": "tests/fillers/ssz/test_wide_offsets.py::test_list_first_offset_at_the_aligned_maximum",
+        "description": "Decoding a list whose first offset is the largest aligned four-byte word is rejected.\n\nGiven\n-----\n- a list of byte lists, in a budget of eight bytes.\n- a first offset of 0xFFFFFFF0, the highest multiple of four a four-byte offset can carry.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the first offset runs past the budget, before any count is derived.\n- the budget is settled against the offset, so no allocation follows from the value 4294967280.\n- the refusal names that value, so all four bytes were read.\n- the twin ending 0xFF is refused for being unaligned instead, one rule earlier.",
+        "fixtureFormat": "ssz_test"
+    }
+}

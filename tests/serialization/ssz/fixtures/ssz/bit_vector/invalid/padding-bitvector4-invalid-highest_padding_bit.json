@@ -1,0 +1,18 @@
+{
+    "rejectionReason": "PADDING_BITS",
+    "typeName": "PaddingBitVector4",
+    "serialized": "0x80",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 4
+    },
+    "_info": {
+        "hash": "0x76514d7f5427148f02c13822ec2c25cbb47e4e9ff113ca9e6eefdd4b49b3e1a9",
+        "comment": "`ssz-specs` generated test",
+        "testId": "padding/bitvector4/invalid/highest_padding_bit",
+        "generatedBy": "tests/fillers/ssz/test_bitfield_padding.py::test_bitvector4_highest_padding_bit",
+        "description": "Decoding a four-bit vector that sets the highest bit of its byte is rejected.\n\nGiven\n-----\n- a bitvector of four bits, whose byte holds four data bits and four padding bits.\n- the input byte 0x80, which sets padding bit seven and leaves the three below it clear.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the final byte sets a padding bit.\n- bit seven is where a mask built to the wrong width stops covering the padding.\n- it is also where a byte read as a signed value changes sign.",
+        "fixtureFormat": "ssz_test"
+    }
+}

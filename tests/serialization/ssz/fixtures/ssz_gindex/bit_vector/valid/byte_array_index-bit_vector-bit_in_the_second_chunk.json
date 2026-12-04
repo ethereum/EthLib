@@ -1,0 +1,23 @@
+{
+    "typeName": "ByteArrayBitVector512",
+    "path": [
+        300
+    ],
+    "gindex": "3",
+    "depth": 1,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 512
+    },
+    "chunkCount": 2,
+    "treeWidth": 2,
+    "_info": {
+        "hash": "0x1bace1cd5166248431eb710665b5cc4f3e3bb5b157b810faf7c61446175c76d8",
+        "comment": "`ssz-specs` generated test",
+        "testId": "byte_array_index/bit_vector/bit_in_the_second_chunk",
+        "generatedBy": "tests/fillers/ssz/test_byte_array_indices.py::test_a_bit_of_a_bit_vector",
+        "description": "A fixed bit array mixes in nothing, so its chunks sit directly under the root.\n\nGiven\n-----\n- a fixed array of 512 bits, two chunks of 256 bits each.\n- a path naming bit 300.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- bit 300 lands in chunk 1, which is index 3.\n- the matching bitlist answers 5, the element count having pushed the data one level down.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

@@ -1,0 +1,27 @@
+{
+    "typeName": "GindexUint64List5",
+    "path": [
+        0
+    ],
+    "gindex": "4",
+    "depth": 2,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 5,
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "chunkCount": 2,
+    "treeWidth": 2,
+    "_info": {
+        "hash": "0xbe898b294358ac2f13a91004058d4eea1694d0aaae645b33d91caa2461b70eed",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/list/capacity_rounds_up_to_whole_chunks",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_list_capacity_rounds_up_to_whole_chunks",
+        "description": "The declared limit rounds up whether or not the collection ever holds that many.\n\nGiven\n-----\n- a list of at most five eight-byte elements, 40 bytes of capacity, four to a chunk.\n- a path naming element 0.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the capacity is two leaves, so the data subtree at index 2 is one level deep.\n- the first chunk is index 4, where dropping the remainder would say 2.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

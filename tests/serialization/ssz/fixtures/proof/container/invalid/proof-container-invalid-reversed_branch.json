@@ -1,0 +1,67 @@
+{
+    "typeName": "SampleBranchBlock",
+    "value": {
+        "slot": "3141592",
+        "proposer": "65537",
+        "graffiti": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "accepted": true
+    },
+    "serialized": "0xd8ef2f00000000000100010000000000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f01",
+    "root": "0x6982e7227133dd74ae7491fb2dd829267ed3f2091769eb37492cb3525ff87156",
+    "path": [
+        {
+            "field": "graffiti"
+        }
+    ],
+    "index": "6",
+    "leaf": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "branch": [
+        "0x4128508f011a3a5c0587c1264a67b67f0a9ff7cf1cf2f4075e2bcfb596b837bf",
+        "0x0100000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "branchIndices": [
+        "7",
+        "2"
+    ],
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "slot",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "proposer",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "graffiti",
+                "type": {
+                    "kind": "ByteVector",
+                    "length": 32
+                }
+            },
+            {
+                "name": "accepted",
+                "type": {
+                    "kind": "Boolean"
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xc3656f18e615f9de6d571305ad13116fd20e653eb26758fce0b102701c55a459",
+        "comment": "`ssz-specs` generated test",
+        "testId": "proof/container/invalid/reversed_branch",
+        "generatedBy": "tests/fillers/ssz/test_proof_branches.py::test_a_reversed_branch_does_not_rebuild_the_root",
+        "description": "A branch given top-down no longer rebuilds the root.\n\nGiven\n-----\n- the branch for the third field of the flat struct, which holds two nodes.\n- the same two nodes in the other order.\n\nWhen\n----\n- the leaf and the branch are hashed up to a root.\n\nThen\n----\n- the rebuilt root differs from the one the vector states.\n- a verifier reading the branch top-down passes this case and must not.",
+        "fixtureFormat": "proof_test"
+    }
+}

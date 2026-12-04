@@ -1,0 +1,123 @@
+{
+    "rejectionReason": "FIRST_OFFSET",
+    "typeName": "CrossRecordChoice",
+    "serialized": "0x090000000900000007aa",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        1,
+                        0,
+                        0,
+                        0,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "note",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 4
+                            }
+                        },
+                        {
+                            "name": "tag",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        1,
+                        1,
+                        0,
+                        0,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "mark",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 4
+                            }
+                        },
+                        {
+                            "name": "stamp",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        },
+                        {
+                            "name": "tag",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "selector": 9,
+                "type": {
+                    "kind": "ProgressiveContainer",
+                    "activeFields": [
+                        0,
+                        0,
+                        0,
+                        1,
+                        1,
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "left",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 4
+                            }
+                        },
+                        {
+                            "name": "right",
+                            "type": {
+                                "kind": "ByteList",
+                                "limit": 4
+                            }
+                        },
+                        {
+                            "name": "tag",
+                            "type": {
+                                "kind": "Uint8",
+                                "bits": 8
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x36acfd12f23f5b54f9957c0281b979e46d4679028da5cf5bb87ee4cfc364e1b4",
+        "comment": "`ssz-specs` generated test",
+        "testId": "confusion/invalid/payload_without_its_selector",
+        "generatedBy": "tests/fillers/ssz/test_union_confusion.py::test_union_confusion_payload_without_its_selector",
+        "description": "Decoding a payload whose selector byte was dropped is rejected.\n\nGiven\n-----\n- the union of three, whose third option has selector 9 and a nine-byte fixed part.\n- the input bytes 0x090000000900000007aa, that option's payload with no selector.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- the low byte of the first offset is read as the selector.\n- it names the very option the payload belongs to, so the selector table lets it pass.\n- decoding is rejected one step later, on an offset of 150994944 past a nine-byte part.\n- a selector a first offset can spell is what lets a dropped one survive this far.",
+        "fixtureFormat": "ssz_test"
+    }
+}

@@ -1,0 +1,18 @@
+{
+    "typeName": "ProgressiveBitList",
+    "serialized": "0xdbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddb01",
+    "value": "0xdbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddb01",
+    "root": "0xd46068cde7f22d3fb7522508908bd9b0ad516df9d418ef40462952489f020977",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveBitList"
+    },
+    "_info": {
+        "hash": "0x10d678f8311f415f1654571c1d6d5a927fb05625ee3a637878961d4c56a4eec3",
+        "comment": "`ssz-specs` generated test",
+        "testId": "spine/progressive_bitlist/fills_second_level",
+        "generatedBy": "tests/fillers/ssz/test_progressive_levels.py::test_progressive_bitlist_fills_second_level",
+        "description": "A progressive bitlist filling the second spine level exactly round-trips unchanged.\n\nGiven\n-----\n- a progressive bitlist of 1280 data bits.\n- five packed chunks, the cumulative capacity of levels one and two.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the root needs no padding in either occupied level.\n- every level past them is the terminator.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

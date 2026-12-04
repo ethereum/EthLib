@@ -1,0 +1,17 @@
+{
+    "rejectionReason": "NO_DELIMITER",
+    "typeName": "ProgressiveBitList",
+    "serialized": "0x00",
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "ProgressiveBitList"
+    },
+    "_info": {
+        "hash": "0xb925eb13d0ba79cf6609eabf23dd94b9586acbfc72abff3701d2b23f3f6a4bab",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_bitlist/invalid/no_delimiter",
+        "generatedBy": "tests/fillers/ssz/test_bitfield_rejections.py::test_progressive_bitlist_no_delimiter",
+        "description": "Decoding a progressive bitlist whose byte sets no bit is rejected.\n\nGiven\n-----\n- a progressive bitlist, which caps its bit count at nothing.\n- the single input byte 0x00, which sets no bit and so carries no delimiter.\n\nWhen\n----\n- the input is decoded into that type.\n\nThen\n----\n- decoding is rejected.\n- the reason is that the encoding sets no delimiter bit.\n- a bound is what a progressive bitlist drops, not the delimiter rule.",
+        "fixtureFormat": "ssz_test"
+    }
+}

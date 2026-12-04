@@ -1,0 +1,27 @@
+{
+    "typeName": "BoundaryUint64List32",
+    "serialized": "0x010000000000000002000000000000000300000000000000",
+    "value": [
+        "1",
+        "2",
+        "3"
+    ],
+    "root": "0xeac541ed75add596f34e7d491f512397ad78e73126db30505ac611ea7eeca09c",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "List",
+        "limit": 32,
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0x5483e8ad30fda8db8c22c10536afca36e39dc52250e4cf5dfcb332c54d08ee04",
+        "comment": "`ssz-specs` generated test",
+        "testId": "uint64_list32/three_elements",
+        "generatedBy": "tests/fillers/ssz/test_merkleization_boundaries.py::test_uint64_list_with_misaligned_chunk_count",
+        "description": "A uint64 list whose bytes span a partial chunk merkleizes to a stable root.\n\nGiven\n-----\n- a uint64 list with three entries occupying 24 bytes.\n- a length one byte shy of a full 32-byte chunk.\n\nWhen\n----\n- the value is merkleized.\n\nThen\n----\n- the root matches the expected zero-pad and length-mixin layout.",
+        "fixtureFormat": "ssz_test"
+    }
+}

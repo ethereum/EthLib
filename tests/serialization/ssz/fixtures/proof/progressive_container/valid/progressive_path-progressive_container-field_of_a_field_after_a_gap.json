@@ -1,0 +1,86 @@
+{
+    "typeName": "DeepPathGapped",
+    "value": {
+        "tag": "65261",
+        "entry": {
+            "epoch": "4294967297",
+            "root": "0xb7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7"
+        }
+    },
+    "serialized": "0xedfe0000000000000100000001000000b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7",
+    "root": "0x5b8772e796575fe6b531ac974300b18a9b27725b2c71141b5f3fdbf81b268934",
+    "path": [
+        {
+            "field": "entry"
+        },
+        {
+            "field": "root"
+        }
+    ],
+    "index": "83",
+    "leaf": "0xb7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7",
+    "branch": [
+        "0x0100000001000000000000000000000000000000000000000000000000000000",
+        "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "0xf5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+        "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "0xedfe000000000000000000000000000000000000000000000000000000000000",
+        "0x0500000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "branchIndices": [
+        "82",
+        "40",
+        "21",
+        "11",
+        "4",
+        "3"
+    ],
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            0,
+            1
+        ],
+        "fields": [
+            {
+                "name": "tag",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "entry",
+                "type": {
+                    "kind": "Container",
+                    "fields": [
+                        {
+                            "name": "epoch",
+                            "type": {
+                                "kind": "Uint64",
+                                "bits": 64
+                            }
+                        },
+                        {
+                            "name": "root",
+                            "type": {
+                                "kind": "ByteVector",
+                                "length": 32
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x0c667d2bfcc08800b382b33f6b6a580387878c4c365e360ca67b7fe52f3ba1da",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_path/progressive_container/field_of_a_field_after_a_gap",
+        "generatedBy": "tests/fillers/ssz/test_progressive_paths.py::test_a_field_of_a_field_standing_after_a_layout_gap",
+        "description": "A path reaches below a progressive container field that a vacancy moved.\n\nGiven\n-----\n- a progressive container of two fields on a layout of (1, 0, 1).\n- the second field, a struct standing at layout position 2 rather than at position 1.\n- the second field of that struct.\n\nWhen\n----\n- the two-step path is resolved, the leaf read off the tree, and the branch built.\n\nThen\n----\n- the path resolves to generalized index 83, index 3 spliced onto the position's 41.\n- reading the field at its ordinal would answer 81, the vacancy at position 1.\n- the branch ends on the mixed-in field layout, which is what tells absent from zero.\n- the branch rebuilds the value's root.",
+        "fixtureFormat": "proof_test"
+    }
+}

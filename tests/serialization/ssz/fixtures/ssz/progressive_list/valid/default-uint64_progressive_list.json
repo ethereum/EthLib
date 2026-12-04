@@ -1,0 +1,22 @@
+{
+    "typeName": "SampleUint64ProgressiveList",
+    "serialized": "0x",
+    "value": [],
+    "root": "0xf5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0xb74f51e659066feaf684a0aa3b4562143f18e2d0af6f9020dac5fb1de995febf",
+        "comment": "`ssz-specs` generated test",
+        "testId": "default/uint64_progressive_list",
+        "generatedBy": "tests/fillers/ssz/test_type_distinctions.py::test_default_progressive_list",
+        "description": "The default of a progressive list is empty, the same as every other unbounded shape.\n\nGiven\n-----\n- the default value a progressive list of eight-byte elements hands out.\n\nWhen\n----\n- the value is encoded, decoded, and rooted.\n\nThen\n----\n- the encoding is empty.\n- the spine holds no level, so the root is the zero terminator with the length 0 mixed in.",
+        "fixtureFormat": "ssz_test"
+    }
+}

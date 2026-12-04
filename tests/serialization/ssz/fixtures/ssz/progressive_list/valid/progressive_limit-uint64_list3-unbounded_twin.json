@@ -1,0 +1,26 @@
+{
+    "typeName": "FreeUint64ProgressiveList",
+    "serialized": "0x010000000000000002000000000000000300000000000000",
+    "value": [
+        "1",
+        "2",
+        "3"
+    ],
+    "root": "0x7e0adeccea8b17f07c3d1531a414d0b1f25543d5ddd519604ce30d5af83b1859",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveList",
+        "elementType": {
+            "kind": "Uint64",
+            "bits": 64
+        }
+    },
+    "_info": {
+        "hash": "0x6757089d24795e594195180e7783010c300d98de7ef721c5429265c731831835",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_limit/uint64_list3/unbounded_twin",
+        "generatedBy": "tests/fillers/ssz/test_progressive_limits.py::test_a_bound_moves_neither_the_encoding_nor_the_root",
+        "description": "The same three elements under no bound encode and merkleize identically.\n\nGiven\n-----\n- a progressive list of eight-byte integers declaring no bound.\n- the three elements the bounded shape beside it holds.\n\nWhen\n----\n- the value is encoded and merkleized.\n\nThen\n----\n- the bytes are the bytes of the bounded vector, to the byte.\n- the root is the root of the bounded vector, since the spine is laid out from the data.\n- so an implementation that ignores the limit key still passes both vectors.",
+        "fixtureFormat": "ssz_test"
+    }
+}

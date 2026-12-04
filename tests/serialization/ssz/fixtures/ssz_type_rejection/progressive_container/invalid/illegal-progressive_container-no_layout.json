@@ -1,0 +1,25 @@
+{
+    "rejectionReason": "UNDECLARED",
+    "typeName": "IllegalLayoutlessContainer",
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "fields": [
+            {
+                "name": "amount",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            }
+        ]
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0xc5183037b75d15cd155f7bef302bb7900001b69dc00ef80ea69daf7422966b59",
+        "comment": "`ssz-specs` generated test",
+        "testId": "illegal/progressive_container/no_layout",
+        "generatedBy": "tests/fillers/ssz/test_aliases_and_defaults.py::test_a_progressive_container_without_a_layout_is_refused",
+        "description": "Declaring a progressive container that names fields but no layout is refused.\n\nGiven\n-----\n- a progressive container declaring one field and no active fields at all.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, EIP-7495 placing a field only where the layout says it sits.\n- defaulting the layout to one set bit per field would merkleize this as a plain struct.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

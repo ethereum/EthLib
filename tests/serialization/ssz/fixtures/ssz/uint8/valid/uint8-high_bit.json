@@ -1,0 +1,19 @@
+{
+    "typeName": "Uint8",
+    "serialized": "0x80",
+    "value": "128",
+    "root": "0x8000000000000000000000000000000000000000000000000000000000000000",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Uint8",
+        "bits": 8
+    },
+    "_info": {
+        "hash": "0x13932c8a98bcb9febe7e7d4bf4336ee0038ad4240aa251b97c0fff563d5ff306",
+        "comment": "`ssz-specs` generated test",
+        "testId": "uint8/high_bit",
+        "generatedBy": "tests/fillers/ssz/test_basic_types.py::test_uint8_mid",
+        "description": "A one-byte uint with its high bit set round-trips unchanged.\n\nGiven\n-----\n- the value 128 as a one-byte uint.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

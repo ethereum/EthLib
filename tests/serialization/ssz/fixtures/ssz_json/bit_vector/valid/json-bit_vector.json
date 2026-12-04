@@ -1,0 +1,18 @@
+{
+    "typeName": "JsonBitVector5",
+    "document": "0x15",
+    "serialized": "0x15",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "BitVector",
+        "length": 5
+    },
+    "_info": {
+        "hash": "0xaaaff63d70375974644e0ad669fae5ee962f7c1f705d7b3eb530c0fb9cda2265",
+        "comment": "`ssz-specs` generated test",
+        "testId": "json/bit_vector",
+        "generatedBy": "tests/fillers/ssz/test_json_mapping.py::test_bit_vector",
+        "description": "A bit vector is written as the hex of the bytes it serializes to.\n\nGiven\n-----\n- the five bits 1, 0, 1, 0, 1, which pack into the single byte 0x15.\n\nWhen\n----\n- the value is written through the JSON mapping.\n\nThen\n----\n- the document is \"0x15\", the three padding bits left at zero.",
+        "fixtureFormat": "ssz_json_test"
+    }
+}

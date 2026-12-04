@@ -1,0 +1,52 @@
+{
+    "typeName": "SampleContainerWithProgressiveList",
+    "serialized": "0xcdab07000000ff010000000000000002000000000000000300000000000000",
+    "value": {
+        "a": "43981",
+        "b": [
+            "1",
+            "2",
+            "3"
+        ],
+        "c": "255"
+    },
+    "root": "0x74672f25a9fafa50effa21ab09753b79597c3c84c1d4604aee9d31b3452f7343",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "a",
+                "type": {
+                    "kind": "Uint16",
+                    "bits": 16
+                }
+            },
+            {
+                "name": "b",
+                "type": {
+                    "kind": "ProgressiveList",
+                    "elementType": {
+                        "kind": "Uint64",
+                        "bits": 64
+                    }
+                }
+            },
+            {
+                "name": "c",
+                "type": {
+                    "kind": "Uint8",
+                    "bits": 8
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x65983f2881c3029da2396200b8e506c7e898c302ce66d153c012e4bbd9cefc86",
+        "comment": "`ssz-specs` generated test",
+        "testId": "progressive_list/in_container/populated",
+        "generatedBy": "tests/fillers/ssz/test_progressive_types.py::test_container_with_progressive_list_field",
+        "description": "A container embedding a progressive list round-trips unchanged.\n\nGiven\n-----\n- a container with a fixed-size field, a progressive list, and another fixed field.\n- a populated progressive list in the middle position.\n\nWhen\n----\n- the value is encoded and then decoded.\n\nThen\n----\n- the container writes one offset for the variable-size field.\n- the decoded value equals the original.",
+        "fixtureFormat": "ssz_test"
+    }
+}

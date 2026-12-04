@@ -1,0 +1,40 @@
+{
+    "rejectionReason": "UNION_INCOMPATIBLE",
+    "typeName": "ClashingListCapacityUnion",
+    "typeDescriptor": {
+        "kind": "CompatibleUnion",
+        "options": [
+            {
+                "selector": 1,
+                "type": {
+                    "kind": "List",
+                    "limit": 4,
+                    "elementType": {
+                        "kind": "Uint64",
+                        "bits": 64
+                    }
+                }
+            },
+            {
+                "selector": 2,
+                "type": {
+                    "kind": "List",
+                    "limit": 8,
+                    "elementType": {
+                        "kind": "Uint64",
+                        "bits": 64
+                    }
+                }
+            }
+        ]
+    },
+    "valid": false,
+    "_info": {
+        "hash": "0x7b35fed26e32c17b9e03e0424b6c4d74964484d170028a3b6465fe86a3af8ddc",
+        "comment": "`ssz-specs` generated test",
+        "testId": "compatibility/incompatible/list_capacities",
+        "generatedBy": "tests/fillers/ssz/test_union_compatibility_rules.py::test_lists_of_two_capacities_are_refused",
+        "description": "Declaring a union over lists of one element type at two capacities is refused.\n\nGiven\n-----\n- a union offering an eight-byte-integer list capped at four elements and one at eight.\n\nWhen\n----\n- the declaration is built.\n\nThen\n----\n- it is refused, a list answering for its capacity as well as its element type.\n- the capacity fixes the padding depth, so one element sits at two generalized indices.",
+        "fixtureFormat": "ssz_type_rejection"
+    }
+}

@@ -1,0 +1,41 @@
+{
+    "typeName": "GindexGappedSpine",
+    "path": [
+        "third"
+    ],
+    "gindex": "41",
+    "depth": 5,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            0,
+            1
+        ],
+        "fields": [
+            {
+                "name": "first",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "third",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x8a2a32fe6220f3120750082cf737bed8ae74f87f63105caa2f9d7bd00bb955dc",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/progressive_container/field_after_a_gap",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_field_after_a_layout_gap",
+        "description": "A field of a progressive container sits where the layout puts it, not at its ordinal.\n\nGiven\n-----\n- a layout of (1, 0, 1), whose second field therefore occupies position 2.\n- a path naming that second field.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the index is 41, position 2 on the second spine level.\n- the ordinal would have answered 40, the vacancy at position 1.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

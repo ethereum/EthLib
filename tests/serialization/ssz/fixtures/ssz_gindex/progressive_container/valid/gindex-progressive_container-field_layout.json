@@ -1,0 +1,50 @@
+{
+    "typeName": "GindexSpine",
+    "path": [
+        {
+            "mixin": "fieldLayout"
+        }
+    ],
+    "gindex": "3",
+    "depth": 1,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            1,
+            1
+        ],
+        "fields": [
+            {
+                "name": "f0",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f1",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "f2",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xbdc4a5b690a87ef7b2d0b65a33cafd03180849355c6aacfd25348318457e423a",
+        "comment": "`ssz-specs` generated test",
+        "testId": "gindex/progressive_container/field_layout",
+        "generatedBy": "tests/fillers/ssz/test_generalized_indices.py::test_field_layout_of_a_progressive_container",
+        "description": "A progressive container hashes its spine against the layout word on the right.\n\nGiven\n-----\n- a progressive container of three fields on a gapless layout.\n- a path of the one reserved step naming the field layout.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the index is 3, the leaf that tells an absent field from a zero one.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}

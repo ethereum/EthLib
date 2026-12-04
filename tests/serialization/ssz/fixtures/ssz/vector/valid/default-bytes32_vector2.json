@@ -1,0 +1,26 @@
+{
+    "typeName": "SampleBytes32Vector2",
+    "serialized": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "value": [
+        "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "0x0000000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "root": "0xf5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Vector",
+        "length": 2,
+        "elementType": {
+            "kind": "ByteVector",
+            "length": 32
+        }
+    },
+    "_info": {
+        "hash": "0x92f63446de73cf588005afba7d8ab7698df3d09c933555fdb3eda3609be19e0c",
+        "comment": "`ssz-specs` generated test",
+        "testId": "default/bytes32_vector2",
+        "generatedBy": "tests/fillers/ssz/test_type_distinctions.py::test_default_fixed_size_vector",
+        "description": "The default of a vector is the element default, once per position.\n\nGiven\n-----\n- the default value a vector of two thirty-two-byte elements hands out.\n\nWhen\n----\n- the value is encoded, decoded, and rooted.\n\nThen\n----\n- the encoding is sixty-four zero bytes, each element defaulted in place.\n- the two composite elements are two leaves, so the root hashes two zero chunks together.",
+        "fixtureFormat": "ssz_test"
+    }
+}

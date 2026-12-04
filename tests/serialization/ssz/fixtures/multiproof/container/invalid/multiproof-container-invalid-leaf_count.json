@@ -1,0 +1,81 @@
+{
+    "rejectionReason": "LEAF_COUNT",
+    "typeName": "SampleMultiproofRecord",
+    "value": {
+        "alpha": "1",
+        "beta": "2",
+        "gamma": "3",
+        "delta": "4"
+    },
+    "serialized": "0x0100000000000000020000000000000003000000000000000400000000000000",
+    "root": "0xbfe3c665d2e561f13b30606c580cb703b2041287e212ade110f0bfd8563e21bb",
+    "paths": [
+        [
+            {
+                "field": "alpha"
+            }
+        ],
+        [
+            {
+                "field": "gamma"
+            }
+        ]
+    ],
+    "indices": [
+        "4",
+        "6"
+    ],
+    "leaves": [
+        "0x0100000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "helperIndices": [
+        "7",
+        "5"
+    ],
+    "proof": [
+        "0x0400000000000000000000000000000000000000000000000000000000000000",
+        "0x0200000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "valid": false,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "alpha",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "beta",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "gamma",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "delta",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x0f2f27cdebe839602ca3a45c4213bb7961095eb7572c1712f46bd68d7e505a07",
+        "comment": "`ssz-specs` generated test",
+        "testId": "multiproof/container/invalid/leaf_count",
+        "generatedBy": "tests/fillers/ssz/test_proof_multiproofs.py::test_a_leaf_per_index_is_required",
+        "description": "Two indices with one leaf between them are refused before anything is hashed.\n\nGiven\n-----\n- the two-claim request over the four-field struct.\n- the same request with its second leaf dropped.\n\nWhen\n----\n- the leaves and the shared nodes are handed to the verifier.\n\nThen\n----\n- the request is refused for LEAF_COUNT.\n- the leaves are matched to the indices by position, so a short list mismatches them all.",
+        "fixtureFormat": "multiproof_test"
+    }
+}

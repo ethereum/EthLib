@@ -1,0 +1,85 @@
+{
+    "typeName": "WideSpacedOffsets",
+    "serialized": "0x920100004992244992244992244992244992244992244992244992244992244992244992960100004992244992244992244992244992244992244992244992244992244992244992009e01000049922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449aa0100004992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244900101112132021222324252627303132333435363738393a3b404142434445464748494a4b4c4d4e4f",
+    "value": {
+        "first": "0x10111213",
+        "flags_256": "0x4992244992244992244992244992244992244992244992244992244992244992",
+        "second": "0x2021222324252627",
+        "flags_257": "0x499224499224499224499224499224499224499224499224499224499224499200",
+        "third": "0x303132333435363738393a3b",
+        "flags_1280": "0x49922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449922449",
+        "fourth": "0x404142434445464748494a4b4c4d4e4f",
+        "flags_1281": "0x4992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244900"
+    },
+    "root": "0xeda5971a89368b676a90a74f255c88aa37b190171ee03631ce77ed06edb2a71a",
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "Container",
+        "fields": [
+            {
+                "name": "first",
+                "type": {
+                    "kind": "ByteList",
+                    "limit": 512
+                }
+            },
+            {
+                "name": "flags_256",
+                "type": {
+                    "kind": "BitVector",
+                    "length": 256
+                }
+            },
+            {
+                "name": "second",
+                "type": {
+                    "kind": "ByteList",
+                    "limit": 512
+                }
+            },
+            {
+                "name": "flags_257",
+                "type": {
+                    "kind": "BitVector",
+                    "length": 257
+                }
+            },
+            {
+                "name": "third",
+                "type": {
+                    "kind": "ByteList",
+                    "limit": 512
+                }
+            },
+            {
+                "name": "flags_1280",
+                "type": {
+                    "kind": "BitVector",
+                    "length": 1280
+                }
+            },
+            {
+                "name": "fourth",
+                "type": {
+                    "kind": "ByteList",
+                    "limit": 512
+                }
+            },
+            {
+                "name": "flags_1281",
+                "type": {
+                    "kind": "BitVector",
+                    "length": 1281
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0x44855b07e8699e5b03545d09856e092240e676ac5e4e55be179fc3cf3f65ff19",
+        "comment": "`ssz-specs` generated test",
+        "testId": "wide_offset/spaced_struct/offsets_across_a_wide_fixed_part",
+        "generatedBy": "tests/fillers/ssz/test_wide_offsets.py::test_struct_offsets_spaced_by_wide_fixed_fields",
+        "description": "A struct whose offset slots are separated by bitfields wider than a chunk round-trips.\n\nGiven\n-----\n- a struct alternating four byte lists with bit vectors of 256, 257, 1280 and 1281 bits.\n- a fixed part of 402 bytes, of which the four offsets occupy sixteen.\n- offset slots at byte 0, 36, 73 and 237, so no two are within one chunk of each other.\n- a slot at byte 73, which no multiple of four lands on either.\n- offsets of 402, 406, 414 and 426, every one of them past what a single byte holds.\n\nWhen\n----\n- the value is encoded and decoded again.\n\nThen\n----\n- the value survives the round trip, and the root is the one pinned here.\n- a decoder that strides the fixed part by chunks, or by fours, reads the wrong slots.",
+        "fixtureFormat": "ssz_test"
+    }
+}

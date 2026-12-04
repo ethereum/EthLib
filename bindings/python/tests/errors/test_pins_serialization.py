@@ -116,8 +116,8 @@ from raising import raises
         # The container has a field a, but none named b.
         pytest.param(
             SszError,
-            0,
-            "path: no field b",
+            45,
+            "path rejected: EthLib.Serialization.Ssz.Err.noSuchField 0",
             lambda: ssz.get_generalized_index({"container": [["a", "bool"]]}, "b"),
             id="ssz-path-field",
         ),

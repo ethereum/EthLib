@@ -1,0 +1,57 @@
+{
+    "typeName": "StabilityReceiptV2",
+    "path": [
+        "receipt_root"
+    ],
+    "gindex": "42",
+    "depth": 5,
+    "valid": true,
+    "typeDescriptor": {
+        "kind": "ProgressiveContainer",
+        "activeFields": [
+            1,
+            0,
+            1,
+            1,
+            1
+        ],
+        "fields": [
+            {
+                "name": "amount",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "tag",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            },
+            {
+                "name": "receipt_root",
+                "type": {
+                    "kind": "ByteVector",
+                    "length": 32
+                }
+            },
+            {
+                "name": "gas_used",
+                "type": {
+                    "kind": "Uint64",
+                    "bits": 64
+                }
+            }
+        ]
+    },
+    "_info": {
+        "hash": "0xa8585d9122c36a3bcd6e88629ba8022d55fe7bfda1b9b032261a3ec51ba9cdeb",
+        "comment": "`ssz-specs` generated test",
+        "testId": "stability/progressive_container/receipt_root_after_a_gap_and_an_append",
+        "generatedBy": "tests/fillers/ssz/test_index_stability.py::test_a_field_after_a_gap_when_a_later_field_is_appended",
+        "description": "A gap and an append together leave a field at one index.\n\nGiven\n-----\n- the one-gap receipt with a fifth position appended past its last set one.\n- a path naming the receipt root at position 3.\n\nWhen\n----\n- the path is resolved.\n\nThen\n----\n- the index is 42, the answer both other receipt layouts give.",
+        "fixtureFormat": "ssz_gindex_test"
+    }
+}
