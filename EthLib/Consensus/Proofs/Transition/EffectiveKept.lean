@@ -1412,6 +1412,100 @@ theorem effective_loss_from_floor {g x y : ForkedBeaconState preset}
     omega
   · omega
 
+private theorem balanceDrift_band_update {f : Fork} {s t : BeaconState preset f}
+    (ok : processEffectiveBalanceUpdates s = .ok t) (i : Nat)
+    (below : effectiveAt ⟨f, s⟩ i ≤ actualBalanceAt ⟨f, s⟩ i + preset.downwardBand)
+    (above : actualBalanceAt ⟨f, s⟩ i ≤ effectiveAt ⟨f, s⟩ i + preset.upwardBand) :
+    effectiveAt ⟨f, t⟩ i = effectiveAt ⟨f, s⟩ i := by
+  rcases found : s.validators.data[i]? with _ | v
+  -- Past the registry, both effective balances read as zero.
+  · have size := (sameSizes_processEffectiveBalanceUpdates ok).1
+    have outside : t.validators.data[i]? = none := by
+      rw [Array.getElem?_eq_none_iff] at found ⊢
+      omega
+    simp [effectiveAt, found, outside]
+  · obtain ⟨balance, owned⟩ := processEffectiveBalanceUpdates_owned ok found
+    obtain ⟨next, read, changed⟩ :=
+      processEffectiveBalanceUpdates_effectiveBalance_eq ok found owned
+    simp only [actualBalanceAt, owned, effectiveAt, found, Option.map_some, Option.getD_some]
+      at below above
+    simp only [effectiveAt, read, found, Option.map_some, Option.getD_some]
+    -- Inside both bands the update keeps the old value; leaving a band contradicts them.
+    rcases updatedEffectiveBalance_split changed with ⟨kept, -, -⟩ | ⟨-, outside⟩
+    · rw [kept]
+    · omega
+
+private theorem balanceDrift_band_epoch {f : Fork} {s t : BeaconState preset f}
+    (ok : processEpoch config checks s = .ok t)
+    (i : Nat) (present : i < s.validators.data.size)
+    (below : effectiveAt ⟨f, s⟩ i ≤ actualBalanceAt ⟨f, t⟩ i + preset.downwardBand)
+    (above : actualBalanceAt ⟨f, t⟩ i ≤ effectiveAt ⟨f, s⟩ i + preset.upwardBand) :
+    effectiveAt ⟨f, t⟩ i = effectiveAt ⟨f, s⟩ i := by
+  obtain ⟨before, after, kept, updated, validators, balances⟩ := balanceDrift_epoch ok
+  have same := kept i present
+  have funded : actualBalanceAt ⟨f, t⟩ i = actualBalanceAt ⟨f, before⟩ i := by
+    simp only [actualBalanceAt, balances]
+  rw [← same, funded] at below above
+  have bound := balanceDrift_band_update updated i below above
+  rw [← same, ← bound]
+  simp only [effectiveAt, validators]
+
+private theorem balanceDrift_band_slot {f : Fork} {s t : BeaconState preset f}
+    (ok : advanceSlot config checks s = .ok t)
+    (i : Nat) (v : Validator) (found : s.validators.data[i]? = some v)
+    (below : effectiveAt ⟨f, s⟩ i ≤ actualBalanceAt ⟨f, t⟩ i + preset.downwardBand)
+    (above : actualBalanceAt ⟨f, t⟩ i ≤ effectiveAt ⟨f, s⟩ i + preset.upwardBand) :
+    effectiveAt ⟨f, t⟩ i = effectiveAt ⟨f, s⟩ i := by
+  simp only [advanceSlot, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
+  obtain ⟨next, _, cached, cache, advanced, advance, rfl⟩ := ok
+  obtain ⟨_, rfl⟩ := processSlot_ok cache
+  obtain ⟨_, advance⟩ | ⟨_, rfl⟩ := epochIfLast_cases advance
+  · exact balanceDrift_band_epoch advance i (Array.getElem?_eq_some_iff.mp found).1 below above
+  · rfl
+
+/-- An effective balance stays at its value at `x` while the balance stays in its bands.
+
+The bands reach the downward threshold below that value and the upward threshold above it.
+
+The balance path holds every state where an update of the effective balances reads the balance. -/
+theorem _root_.EthLib.Consensus.Run.effectiveAt_eq_of_balanceBand
+    {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
+    -- The validator at `x` has an activation epoch.
+    (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- At every state of the balance path, the balance lies within the bands around `x`'s value.
+    (band : ∀ p ∈ tail.balancePath,
+      effectiveAt x i ≤ actualBalanceAt p i + preset.downwardBand ∧
+        actualBalanceAt p i ≤ effectiveAt x i + preset.upwardBand) :
+    effectiveAt y i = effectiveAt x i := by
+  induction tail with
+  | nil => rfl
+  | @snoc middle last pre step ih =>
+    have middleEarly := Nat.lt_of_le_of_lt step.chainStep.fork_le early
+    obtain ⟨w, located, lifecycle⟩ := pre.registryLifecycle.validators i v found
+    have assigned : w.activationEpoch ≠ FAR_FUTURE_EPOCH := by
+      rwa [lifecycle.activationEpoch activated]
+    have prior := ih middleEarly fun p member => band p (List.mem_append_left _ member)
+    have later (p : ForkedBeaconState preset) (member : p ∈ step.balancePath) :=
+      band p (List.mem_append_right _ member)
+    cases step with
+    | @block fork before after engine signed due ok =>
+      rw [effectiveKept_processBlock (applySignedBlock_ok ok).2.1 i
+        (Array.getElem?_eq_some_iff.mp located).1]
+      exact prior
+    | slot ok =>
+      obtain ⟨next, advanced, upgraded⟩ := bind_ok_iff.mp ok
+      have inBand := later ⟨middle.fork, next⟩
+        (by simp [Step.balancePath, advanced, Except.toOption])
+      rw [← prior] at inBand
+      have updated := balanceDrift_band_slot advanced i w located inBand.1 inBand.2
+      obtain ⟨a, read, life⟩ := (registryLifecycle_advanceSlot advanced).validators i w located
+      have kept := balanceDrift_upgrades_active upgraded i a read
+        (by rwa [life.activationEpoch assigned])
+      rw [kept]
+      exact updated.trans prior
+
 /-- An effective-balance gain is at most the initial excess balance and the credits. -/
 theorem effective_gain_from_balance {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (early : y.fork < .glamsterdam)
