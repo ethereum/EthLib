@@ -5,7 +5,7 @@ The HMAC-SHA-256, HKDF-SHA-256, HMAC-SHA-512 and PBKDF2-HMAC-SHA-512 vectors of 
 - Files: `testvectors_v1/hmac_sha256_test.json`, `testvectors_v1/hkdf_sha256_test.json`,
   `testvectors_v1/hmac_sha512_test.json`, `testvectors_v1/pbkdf2_hmacsha512_test.json`
 - Repository: [`C2SP/wycheproof`](https://github.com/C2SP/wycheproof)
-- Commit: `d17cc89fa5c8f4f4d378b5385ebf75da5d0926c9`
+- Commit: `c0cfeee0654850a5f407628a00381e6e685227cd`
 - Licence: Apache 2.0 (`LICENSE`)
 
 `SHA256SUMS` pins the five files.

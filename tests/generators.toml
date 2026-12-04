@@ -129,7 +129,7 @@ source = "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7
 [generators."Wycheproof"]
 computes = "the generator of Project Wycheproof, which C2SP/wycheproof does not publish, named google-wycheproof in each test group"
 version = "the version in each test group: 0.9 for HMAC, HKDF and PBKDF2, 0.9rc5 for AES-GCM and ECDSA"
-source = "the `source` field of each test group, in C2SP/wycheproof at d17cc89f"
+source = "the `source` field of each test group, in C2SP/wycheproof at c0cfeee0"
 
 [generators."Wycheproof, David Benjamin's scripts"]
 computes = "David Benjamin's Python scripts for ECDSA edge cases, with their own modular arithmetic, added to Wycheproof"

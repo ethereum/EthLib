@@ -72,7 +72,7 @@ release = "v0.1.2"
 directories = ["tests/cryptography/bls"]
 
 [repositories."C2SP/wycheproof"]
-commit = "d17cc89fa5c8f4f4d378b5385ebf75da5d0926c9"
+commit = "c0cfeee0654850a5f407628a00381e6e685227cd"
 directories = [
   "bindings/python/tests/aes/wycheproof", "bindings/python/tests/bls/wycheproof",
   "bindings/python/tests/hmac_kdf/wycheproof",
