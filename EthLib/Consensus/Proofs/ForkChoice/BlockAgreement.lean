@@ -259,7 +259,7 @@ theorem Execution.blockStates_eq (e : Execution (forkChoice config checks source
 The envelope was in the holder's view, and the handler accepted it at an earlier event.
 
 The payload was not yet verified then. -/
-private theorem Execution.exists_envelope_of_verified
+theorem Execution.exists_envelope_of_verified
     (e : Execution (forkChoice config checks sources signed sends) J)
     (gloas : .glamsterdam ≤ fork) {v : ν} {n : ℕ} {root : Root}
     (verified : ((e.world n).state v).isPayloadVerified gloas root = true) :
