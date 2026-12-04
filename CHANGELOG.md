@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `decodeEre_totalDifficulty_iff` (`Execution/Proofs/History/Ere.lean`) states that, where `preMergeHistory` tells, a block of an accepted ere file holds a total difficulty exactly when the file holds history before the Merge.
+
 - In Lean, `compressChecked_eq` and `decompress_of_compressChecked` (`Networking/Proofs/Snappy/Compress.lean`) state that the checked Snappy compressor refuses an input of more than 2^32 - 1 bytes, and that a block it writes decompresses back to its input.
 
 - In Lean, `Fork.le_consensus_iff` (`Consensus/Proofs/ForkSchedule.lean`) states that, from Phase 0, a fork and its consensus fork come at or after the same consensus forks.
@@ -1987,6 +1989,13 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- `history.decode_ere` refuses an ere file that holds history before the Merge but no total difficulties, with `EreError` code 25, `totalDifficultyMissing`.
+  The ere document of eth-clients/e2store-format-specs at `09453d5` requires them in every block of such a file, and forbids them in a file without such history.
+  A file holds such history when its first block other than block 0 has a nonzero difficulty, since the genesis block of a network that starts as proof of stake may carry one.
+  An era-0 file of block 0 alone, of nonzero difficulty, is accepted with or without total difficulties.
+  So an era-0 file of such a network with total difficulties now fails with `totalDifficultyAfterMerge`, code 20, where it was accepted.
+  In Lean, `preMergeHistory` and `checkTotalDifficulties` (`Execution/History/Ere.lean`) state the rule, and `EreError` gains `totalDifficultyMissing`.
 
 - Hoodi activates Glamsterdam at time 1797361944, the `amsterdamTime` of its genesis file at eth-clients/hoodi `615af5e` (`ChainConfig.hoodi`, `Base/ChainConfig.lean`).
   `chain.hoodi_active_fork` answers `glamsterdam` from that time, where it answered `bpo2`.

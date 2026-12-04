@@ -13,8 +13,8 @@ The history files of Ethereum, era1, e2hs, ere and era, are e2store files.
 
 The [format documents][formats] build on it, and name each record type in their [type list][types].
 
-[formats]: https://github.com/eth-clients/e2store-format-specs/tree/923b1522f8970e9ebe939057d2a573aaf71b7f22
-[types]: https://github.com/eth-clients/e2store-format-specs/blob/923b1522f8970e9ebe939057d2a573aaf71b7f22/types/README.md
+[formats]: https://github.com/eth-clients/e2store-format-specs/tree/09453d5c20b769042492a7a19bca9d73ada3d5ad
+[types]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/types/README.md
 -/
 
 @[expose] public section
@@ -146,7 +146,7 @@ def decode (bytes : ByteArray) : Except E2storeError (List Record) :=
 
 Every Version record must have no data.
 
-[version]: https://github.com/eth-clients/e2store-format-specs/blob/923b1522f8970e9ebe939057d2a573aaf71b7f22/types/0x6532.md
+[version]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/types/0x6532.md
 -/
 def decodeFile (bytes : ByteArray) : Except E2storeError (List Record) := do
   let records ← decode bytes
@@ -213,7 +213,7 @@ def readInt64 (data : ByteArray) (pos : Nat) : Int :=
 
 The [SlotIndex][slotindex] document gives its layout.
 
-[slotindex]: https://github.com/eth-clients/e2store-format-specs/blob/923b1522f8970e9ebe939057d2a573aaf71b7f22/types/0x6932.md
+[slotindex]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/types/0x6932.md
 -/
 def readIndex (data : ByteArray) : Except E2storeError Index :=
   -- SlotIndex: `data: starting-slot | index | index | index ... | count`, 8 bytes each.

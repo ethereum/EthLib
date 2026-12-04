@@ -4592,13 +4592,13 @@ It also gives back the same snapshot, so nothing of the snapshot is lost or chan
 ### Empty slots of an era file
 
 An era file holds the beacon blocks of each era, and an index that gives each slot the offset of its block.
-The [SlotIndex text](https://github.com/eth-clients/e2store-format-specs/blob/923b1522f8970e9ebe939057d2a573aaf71b7f22/types/0x6932.md) says that an offset of 0 marks a slot without a block.
+The [SlotIndex text](https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/types/0x6932.md) says that an offset of 0 marks a slot without a block.
 The published mainnet era files mark such a slot with minus the position of the index instead.
 That offset points at the Version record of the group, which is the first byte of a file of one era ([e2store-format-specs#30](https://github.com/eth-clients/e2store-format-specs/issues/30)).
 A reader that follows the text alone rejects each such file that has an empty slot, as era 15 with its 98 empty slots shows.
 
 EthLib's choice, until the text settles: an offset marks an empty slot when it is 0 or when it points at the Version record of its group (`IsEmptyOffset`, `Consensus/History/Era.lean`).
-The [era document](https://github.com/eth-clients/e2store-format-specs/blob/923b1522f8970e9ebe939057d2a573aaf71b7f22/formats/era.md) lets groups be split and combined.
+The [era document](https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era.md) lets groups be split and combined.
 Measured from the group, the reading still holds when published files are joined into one.
 Neither form can point at a block.
 An offset of 0 points at the index itself, and the other form at a Version record.
@@ -4609,8 +4609,8 @@ So the choice rejects no file that the text accepts, and it reads no block that 
 
 ### The parts of an ere file
 
-An ere file holds the execution blocks of one batch of 8192 numbers, before or after the Merge, as the [ere document](https://github.com/eth-clients/e2store-format-specs/blob/de304de54b132aeee000e101f545f3788ff15ff4/formats/ere.md) defines it.
-Its [DynamicBlockIndex](https://github.com/eth-clients/e2store-format-specs/blob/de304de54b132aeee000e101f545f3788ff15ff4/types/0x6732.md) gives, for each block, the offset of each of its parts.
+An ere file holds the execution blocks of one batch of 8192 numbers, before or after the Merge, as the [ere document](https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/ere.md) defines it.
+Its [DynamicBlockIndex](https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/types/0x6732.md) gives, for each block, the offset of each of its parts.
 The header and the body are always there, while the receipts, the total difficulty and the proof are optional.
 So the count of parts alone does not say which parts a file holds.
 With four parts, the fourth is a total difficulty in one file and a proof in another (`componentTypes_four`, `Execution/Proofs/History/Ere.lean`).
@@ -4620,27 +4620,36 @@ EthLib names each part by the type of the record that it points at ([e2store-for
 `decodeEre_offset` states that each offset of an accepted file finds the record of its part of its block, of the type of that part.
 `decodeEre_components` states that those types follow from the parts that every block holds, and `componentTypes_injective` that the types tell those parts apart.
 
+The document requires every block to hold the same parts, and the parts follow from the name of the file and its era.
+A decoder of bytes has no file name, so EthLib checks the parts through the blocks themselves, and `ereFileName` writes the profile that the parts imply.
+The document requires a total difficulty in every block of a file that holds blocks before the Merge, and none in a file of blocks after the Merge only.
+It says that a network that starts as proof of stake has no history before the Merge.
+A file does not name its network, so EthLib reads its history from the difficulties of the blocks (`preMergeHistory`, `Execution/History/Ere.lean`).
+After the Merge the difficulty is zero, as [EIP-3675](https://eips.ethereum.org/EIPS/eip-3675#block-structure) requires.
+The genesis block of a network that starts as proof of stake may still carry a nonzero difficulty: that of the [Hoodi genesis file](https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/metadata/genesis.json) is 1.
+So EthLib's reading is that a file holds history before the Merge when its first block other than block 0 has a nonzero difficulty.
+An era-0 file of block 0 alone does not tell: of zero difficulty it holds no such history, and otherwise EthLib accepts it with or without total difficulties.
+Where the blocks tell, a block of an accepted file holds a total difficulty exactly when the file holds such history (`decodeEre_totalDifficulty_iff`).
+A file with total difficulties starts with a block of nonzero difficulty (`decodeEre_totalDifficulty_preMerge`).
 The document leaves the following points open, and EthLib reads them as follows.
-Every block holds the same parts, and the records of each part form one run in the order of the grammar.
+The records of each part form one run in the order of the grammar.
 No other record takes a type of the document (`decodeEre_others`).
 The first block number is a multiple of 8192, as the name of the file requires (`decodeEre_blocks_length`).
-The document says that total difficulties should only be written before the Merge, so a file with total difficulties starts with a block before the Merge (`decodeEre_totalDifficulty_preMerge`).
-After the Merge the difficulty is zero, as [EIP-3675](https://eips.ethereum.org/EIPS/eip-3675#block-structure) requires, and each total difficulty adds the difficulty of its block (`decodeEre_totalDifficulty`), so after the Merge it stays the final one.
+Each total difficulty adds the difficulty of its block (`decodeEre_totalDifficulty`), so after the Merge it stays the final one.
 No block of nonzero difficulty comes after one of zero difficulty, so the blocks before the Merge come first (`decodeEre_merge`).
-EthLib rejects an accumulator without total difficulties, as it cannot check it.
+The document defines the accumulator only for files with history before the Merge, so EthLib rejects one without total difficulties.
 An accumulator covers the blocks of nonzero difficulty (`decodeEre_accumulator`).
 The document says that the proof of block 0 must be ignored on a network that starts with proof of stake.
 A file does not name its network, so EthLib ignores the proof of block 0 in every file, and keeps its record unread.
 So EthLib accepts any bytes there, also on a network with a history before the Merge.
-A network that starts with proof of stake but gives its genesis block a nonzero difficulty has a block "before the Merge" in this reading, which the accumulator may cover.
 The chain checks of the numbers, the parent hashes and the total difficulties are EthLib's, as for era1 files.
 EthLib reads the type of each proof, but not the proof itself, and reads each receipt list only as one RLP item.
 
 ### The block index of an e2hs file
 
-An e2hs file holds the execution blocks of one batch of 8192 numbers, each header with the proof of the Portal network, as the [e2hs document](https://github.com/eth-clients/e2store-format-specs/blob/de304de54b132aeee000e101f545f3788ff15ff4/formats/e2hs.md) defines it.
+An e2hs file holds the execution blocks of one batch of 8192 numbers, each header with the proof of the Portal network, as the [e2hs document](https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/e2hs.md) defines it.
 Its BlockIndex gives the offset of the header record of each block.
-The [BlockIndex text](https://github.com/eth-clients/e2store-format-specs/blob/de304de54b132aeee000e101f545f3788ff15ff4/types/0x6632.md) counts each offset from the start of the index record, and the e2hs document garbles the sentence on it.
+The [BlockIndex text](https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/types/0x6632.md) counts each offset from the start of the index record, and the e2hs document garbles the sentence on it.
 The published mainnet files count each offset from the start of the file instead: in era 0, the offsets are 8, 754 and 1587, the positions of the first header records.
 
 EthLib's choice, until the text settles: an offset counts from the start of the file, as in the published files ([e2store-format-specs#37](https://github.com/eth-clients/e2store-format-specs/pull/37)).

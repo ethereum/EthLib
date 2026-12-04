@@ -12,8 +12,8 @@ The [ere document][ere] defines them on top of e2store records.
 
 Its [DynamicBlockIndex][index] finds each part of each block, and a reader names a part by its type.
 
-[ere]: https://github.com/eth-clients/e2store-format-specs/blob/de304de54b132aeee000e101f545f3788ff15ff4/formats/ere.md
-[index]: https://github.com/eth-clients/e2store-format-specs/blob/de304de54b132aeee000e101f545f3788ff15ff4/types/0x6732.md
+[ere]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/ere.md
+[index]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/types/0x6732.md
 -/
 
 @[expose] public section
@@ -151,7 +151,7 @@ inductive EreError where
   | startingNumber (number : Nat)
   /-- The index points the part `k` of the block `i` elsewhere than at the record of that part. -/
   | componentOffset (i k : Nat)
-  /-- A TotalDifficulty or Accumulator record does not hold 32 bytes. -/
+  /-- A TotalDifficulty or AccumulatorRoot record does not hold 32 bytes. -/
   | wrongSize (type : UInt16) (size : Nat)
   /-- A compressed record of the block `i` is not a valid Snappy framed stream. -/
   | frame (i : Nat) (e : Networking.Snappy.FrameError)
@@ -168,7 +168,7 @@ inductive EreError where
   It is the one before plus the difficulty of the block, or for the genesis block its difficulty.
   -/
   | totalDifficulty (i expected actual : Nat)
-  /-- The file holds total difficulties, but its first block comes after the Merge. -/
+  /-- The file holds total difficulties, but no history before the Merge. -/
   | totalDifficultyAfterMerge
   /-- The file holds an accumulator, but no total difficulties. -/
   | accumulatorWithoutTotalDifficulty
@@ -178,6 +178,8 @@ inductive EreError where
   | accumulator (expected actual : Bytes32)
   /-- The block `i` has a nonzero difficulty, after a block of zero difficulty. -/
   | difficultyAfterMerge (i : Nat)
+  /-- The file holds history before the Merge, but no total difficulty. -/
+  | totalDifficultyMissing
 
 /-- A constructor of the error, named in full, applied to its arguments. -/
 def ereErrorFormat (name : String) (args : List Std.Format) (prec : Nat) : Std.Format :=
@@ -223,6 +225,7 @@ def EreError.reprPrec : EreError → Nat → Std.Format
   | .accumulator expected actual, p =>
     ereErrorFormat "accumulator" [namedArg "expected" expected, namedArg "actual" actual] p
   | .difficultyAfterMerge i, p => ereErrorFormat "difficultyAfterMerge" [namedArg "i" i] p
+  | .totalDifficultyMissing, p => ereErrorFormat "totalDifficultyMissing" [] p
 
 instance : Repr EreError := ⟨EreError.reprPrec⟩
 
@@ -254,6 +257,7 @@ def EreError.code : EreError → UInt32
   | .ssz _ => 22
   | .accumulator .. => 23
   | .difficultyAfterMerge _ => 24
+  | .totalDifficultyMissing => 25
 
 /-! ### The index -/
 
@@ -313,7 +317,7 @@ def decompressPart (i : Nat) (record : Record) : Except EreError ByteArray :=
 def ereRlpItem (i : Nat) (bytes : ByteArray) : Except EreError Rlp.Item :=
   (Rlp.decode bytes).mapError (.rlp i)
 
-/-- The 32 bytes of a TotalDifficulty or Accumulator record. -/
+/-- The 32 bytes of a TotalDifficulty or AccumulatorRoot record. -/
 def ereBytes32Of (record : Record) : Except EreError Bytes32 :=
   exactBytes 32 record.data (.wrongSize record.type)
 
@@ -411,6 +415,33 @@ def checkMerge : Nat → Bool → List EreBlock → Except EreError Unit
     if merged ∧ block.difficulty ≠ 0 then .error (.difficultyAfterMerge i)
     else checkMerge (i + 1) (merged || block.difficulty == 0) rest
 
+/-- Whether blocks from the number `start` hold history before the Merge, where the bytes tell.
+
+The blocks have passed the check of the Merge.
+
+A network that starts as proof of stake has no history before the Merge, as the document says.
+
+EthLib's reading: its genesis block may carry a nonzero difficulty, so block 0 does not count. -/
+def preMergeHistory (start : Nat) (blocks : List EreBlock) : Option Bool :=
+  match (blocks.drop (if start = 0 then 1 else 0)).head?, blocks.head? with
+  -- The blocks before the Merge come first, so the first block after block 0 decides.
+  | some block, _ => some (block.difficulty != 0)
+  -- Block 0 alone: of zero difficulty it starts as proof of stake, and otherwise nothing tells.
+  | none, some first => if first.difficulty = 0 then some false else none
+  | none, none => some false
+
+/-- That a file holds total difficulties, `held`, exactly when it holds history before the Merge.
+
+Where the blocks do not tell, either is accepted. -/
+def checkTotalDifficulties (held : Bool) : Option Bool → Except EreError Unit
+  | none => .ok ()
+  | some preMerge =>
+    -- `TotalDifficulty` MUST NOT be encoded for files that contain only post-merge blocks.
+    if held ∧ !preMerge then .error .totalDifficultyAfterMerge
+    -- `TotalDifficulty` MUST be encoded for every block of files that contain pre-merge blocks.
+    else if !held ∧ preMerge then .error .totalDifficultyMissing
+    else .ok ()
+
 /-- That a part of each block has a record per block, or none. -/
 def checkPart (type : UInt16) (run : List Record) (count : Nat) : Except EreError Unit :=
   unless run.length = 0 ∨ run.length = count do throw (.partCount type run.length count)
@@ -429,7 +460,7 @@ def decodeEre (bytes : ByteArray) : Except EreError Ere := do
   -- The Version record comes first, as decoding the file checks, and the index comes last.
   let some (front, idx) := E2store.splitLast (records.drop 1) | throw .noIndex
   unless idx.type = DYNAMIC_BLOCK_INDEX do throw .noIndex
-  -- An Accumulator record may come right before the index.
+  -- An AccumulatorRoot record may come right before the index.
   let (front, acc) := match E2store.splitLast front with
     | some (rest, last) => if last.type = ACCUMULATOR then (rest, some last) else (front, none)
     | none => (front, none)
@@ -490,16 +521,13 @@ def decodeEre (bytes : ByteArray) : Except EreError Ere := do
   --
   -- So once a block has zero difficulty, every later block has zero difficulty too.
   checkMerge 0 false blocks
-  -- `TotalDifficulty` should only be encoded for files before the Merge.
-  --
-  -- EthLib's reading: a file with total difficulties starts with a block before the Merge.
-  if let some first := blocks.head? then
-    if !tds.isEmpty ∧ first.difficulty = 0 then throw .totalDifficultyAfterMerge
+  -- Total difficulties in every block exactly when the file holds a block before the Merge.
+  checkTotalDifficulties (!tds.isEmpty) (preMergeHistory index.start blocks)
   -- `AccumulatorRoot` is optional and only defined for epochs with pre-merge data.
   --
-  -- EthLib's restriction: it rejects a root that it cannot check.
+  -- A file holds total difficulties exactly when it holds pre-merge data, so the root needs them.
   --
-  -- The header records need the total difficulties, so the file must hold them.
+  -- The header records need the total difficulties too.
   --
   -- The root covers only the blocks before the Merge, those of nonzero difficulty.
   let accumulator ← acc.mapM fun acc => do

@@ -17,7 +17,7 @@ Era1 files: the execution blocks of up to 8192 numbers in a row, before the Merg
 
 The [era1 document][era1] defines them on top of e2store records.
 
-[era1]: https://github.com/eth-clients/e2store-format-specs/blob/923b1522f8970e9ebe939057d2a573aaf71b7f22/formats/era1.md
+[era1]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era1.md
 -/
 
 @[expose] public section
@@ -246,9 +246,9 @@ def readBlock (start i : Nat) (records : Record × Record × Record × Record) :
   -- The difficulty and the parent hash of the header, for the chain checks.
   let difficulty ← (Execution.Network.headerDifficulty item).mapError (.rlp i)
   let parent ← (Execution.Network.headerParent item).mapError (.rlp i)
-  -- The document gives the total difficulty as an unsigned 256-bit integer, with no byte order.
+  -- TotalDifficulty holds the total difficulty of the chain up to and including the block.
   --
-  -- EthLib reads it little-endian, as SSZ and the accumulator do.
+  -- It is 32 bytes little-endian.
   let td := BitVec.ofNat 256 (Base.ByteOrder.ofLE (← bytes32Of t))
   return (⟨header, body, receipts, td⟩, difficulty, parent)
 
@@ -334,9 +334,7 @@ def decodeEra1 (bytes : ByteArray) : Except Era1Error Era1 := do
   -- The count is the number of blocks.
   unless index.offsets.length = tuples.length do
     throw (.blockCount index.offsets.length tuples.length)
-  -- The era1 document gives where the offsets count from only loosely.
-  --
-  -- EthLib's reading: each index counts from the start of the BlockIndex record, the last record.
+  -- Every index is the offset of a block's entry, counted from the start of the BlockIndex entry.
   --
   -- Index `i` must point at the CompressedHeader record of block `i`, the record `1 + 4 i`.
   let indexStart := bytes.size - 8 - idx.data.size

@@ -369,6 +369,36 @@ private theorem readEreBlocks_chain {start i : Nat} {before : Option (Base.Hash3
         exact ((h0 (by omega)).1 _ _ rfl).2 tb.toNat v htb' hv
       | succ j => exact hj j (by omega)
 
+/-- A file that passes the check of its total difficulties holds them exactly with history. -/
+private theorem checkTotalDifficulties_spec {held : Bool} {preMerge : Option Bool}
+    (h : checkTotalDifficulties held preMerge = .ok ()) (p : Bool) (hp : preMerge = some p) :
+    held = p := by
+  subst hp
+  cases held <;> cases p <;> simp_all [checkTotalDifficulties]
+
+/-- Blocks that pass the check of the Merge and may hold history before it start before it. -/
+private theorem difficulty_ne_zero_of_preMergeHistory {start : Nat} {blocks : List EreBlock}
+    {first : EreBlock} (hcm : checkMerge 0 false blocks = .ok ())
+    (hp : preMergeHistory start blocks ≠ some false) (hf : blocks.head? = some first) :
+    first.difficulty ≠ 0 := by
+  intro h0
+  obtain ⟨-, hmono⟩ := checkMerge_spec hcm
+  cases blocks with
+  | nil => simp at hf
+  | cons b rest =>
+    simp only [List.head?_cons, Option.some.injEq] at hf
+    subst hf
+    apply hp
+    unfold preMergeHistory
+    by_cases hs : start = 0
+    · cases rest with
+      | nil => simp [hs, h0]
+      | cons c rest' =>
+        have hc := hmono 0 1 (by omega) (by simp) (by simpa using h0)
+        simp only [List.getElem_cons_succ, List.getElem_cons_zero] at hc
+        simp [hs, hc]
+    · simp [hs, h0]
+
 /-- A part that passes its check has a record per block, or none. -/
 private theorem checkPart_ok {type : UInt16} {run : List E2store.Record} {count : Nat} {u : Unit}
     (h : checkPart type run count = .ok u) : run = [] ∨ run.length = count := by
@@ -563,7 +593,8 @@ private theorem decodeEre_facts {bytes : ByteArray} {ere : Ere} (h : decodeEre b
       readEreBlocks index.start 0 none (headers.zip (bodies.zip
         ((partOf receipts headers.length).zip ((partOf tds headers.length).zip
           (partOf proofs headers.length))))) = .ok ere.blocks ∧
-      (tds ≠ [] → ∀ first, ere.blocks.head? = some first → first.difficulty ≠ 0) ∧
+      checkTotalDifficulties (!tds.isEmpty) (preMergeHistory ere.startingNumber ere.blocks) =
+        .ok () ∧
       (∀ root, ere.accumulator = some root → tds ≠ [] ∧ preMergeRoot ere.blocks = .ok root) ∧
       checkMerge 0 false ere.blocks = .ok () ∧
       ere.others = others ∧ (∀ r ∈ others, r.type ∉ ERE_TYPES) := by
@@ -697,18 +728,13 @@ private theorem decodeEre_facts {bytes : ByteArray} {ere : Ere} (h : decodeEre b
       simp [Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD]
     rw [e1, e2, e3] at hk'
     exact hk'
-  -- A file with total difficulties starts before the Merge.
-  have htd : tds ≠ [] → ∀ first, blocks.head? = some first → first.difficulty ≠ 0 := by
-    intro hne first hfirst hd
-    rw [hfirst] at h
-    dsimp only at h
-    rw [ite_eq_left ⟨by simpa using hne, hd⟩] at h
-    cases h
-  rcases hhd : blocks.head? with _ | first <;> rw [hhd] at h <;> dsimp only at h
-  rotate_left
-  rw [ite_eq_right fun hc => htd (by simpa using hc.1) first hhd hc.2] at h
+  -- A file holds total difficulties exactly when its first block comes before the Merge.
+  rcases hctd : checkTotalDifficulties (!tds.isEmpty) (preMergeHistory index.start blocks) with
+    e | ⟨⟩
+  · rw [hctd] at h; cases h
+  rw [hctd] at h
+  dsimp only at h
   all_goals
-    clear hhd
     generalize hma : Option.mapM (m := Except EreError) _ acc = macc at h
     rcases macc with e | accumulator
     · cases h
@@ -754,7 +780,7 @@ private theorem decodeEre_facts {bytes : ByteArray} {ere : Ere} (h : decodeEre b
       fun r hr => takeRun_type (by rw [hP]; exact hr),
       fun r hr => takeRun_type (by rw [hT]; exact hr), hpos, hmax, hbod,
       checkPart_ok hcr, checkPart_ok hcp, checkPart_ok hct, rfl, hri, hcc, hol, hsn, rfl, rfl,
-      hoff, hrb, htd, hacc, hcm, rfl, fun r hr hm => ?_⟩
+      hoff, hrb, hctd, hacc, hcm, rfl, fun r hr hm => ?_⟩
     · rw [hrest, hfront, ← e1, ← e2, ← e3, ← e4, ← e5]
       simp
     · -- No other record has a type of the document, as the search for one found none.
@@ -944,17 +970,25 @@ theorem decodeEre_totalDifficulty_zero {bytes : ByteArray} {ere : Ere}
 
 /-- The total difficulties of an accepted file: in every block or none, and needed by the root.
 
-A file that holds them starts with a block before the Merge. -/
+A file holds them exactly when it holds history before the Merge, and then starts before it. -/
 private theorem decodeEre_tds {bytes : ByteArray} {ere : Ere} (h : decodeEre bytes = .ok ere) :
     ∃ tds : List E2store.Record,
       (∀ block ∈ ere.blocks, block.totalDifficulty.isSome = !tds.isEmpty) ∧
       (tds ≠ [] → ∀ first, ere.blocks.head? = some first → first.difficulty ≠ 0) ∧
-      (∀ root, ere.accumulator = some root → tds ≠ [] ∧ preMergeRoot ere.blocks = .ok root) := by
+      (∀ root, ere.accumulator = some root → tds ≠ [] ∧ preMergeRoot ere.blocks = .ok root) ∧
+      (∀ p, preMergeHistory ere.startingNumber ere.blocks = some p → (!tds.isEmpty) = p) := by
   obtain ⟨_, _, _, _, _, _, _, _, tds, _, _, -, -, -, -, -, -, -, -, -, hbod, hcr, hcp, hct, -,
-    -, -, -, -, -, -, -, hrb, htd, hacc, -, -⟩ := decodeEre_facts h
+    -, -, -, -, -, -, -, hrb, hctd, hacc, hcm, -, -⟩ := decodeEre_facts h
+  have hpre := checkTotalDifficulties_spec hctd
+  have htd : tds ≠ [] → ∀ first, ere.blocks.head? = some first → first.difficulty ≠ 0 :=
+    fun hne first hfirst => by
+      refine difficulty_ne_zero_of_preMergeHistory (start := ere.startingNumber) hcm
+        (fun hf => ?_) hfirst
+      have := hpre false hf
+      cases tds <;> simp_all
   obtain ⟨hbl, hblk⟩ := readEreBlocks_spec hrb
   obtain ⟨-, hpk⟩ := parts_spec rfl hbod hcr hct hcp
-  refine ⟨tds, fun block hm => ?_, htd, hacc⟩
+  refine ⟨tds, fun block hm => ?_, htd, hacc, hpre⟩
   obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hm
   exact (hblk k hk (hbl ▸ hk)).2.2.1.trans (hpk k (hbl ▸ hk)).2.2.2.1
 
@@ -968,6 +1002,16 @@ theorem decodeEre_totalDifficulty_preMerge {bytes : ByteArray} {ere : Ere}
     have := (hsome block hb).symm.trans ht
     simpa using this
   exact htd hne first hf
+
+/-- A block of an accepted file holds a total difficulty exactly with pre-Merge history, if told.
+
+EthLib does not count the genesis block, since a proof of stake chain may give it a difficulty. -/
+theorem decodeEre_totalDifficulty_iff {bytes : ByteArray} {ere : Ere}
+    (h : decodeEre bytes = .ok ere) {p : Bool}
+    (hp : preMergeHistory ere.startingNumber ere.blocks = some p) {block : EreBlock}
+    (hb : block ∈ ere.blocks) : block.totalDifficulty.isSome = p := by
+  obtain ⟨tds, hsome, -, -, hpre⟩ := decodeEre_tds h
+  rw [hsome block hb, hpre p hp]
 
 /-- In an accepted file, every block after a block of zero difficulty has zero difficulty.
 
@@ -996,7 +1040,7 @@ The entry of a block is the Keccak-256 hash of its header and its total difficul
 theorem decodeEre_accumulator {bytes : ByteArray} {ere : Ere} (h : decodeEre bytes = .ok ere)
     {root : Base.Bytes32} (ha : ere.accumulator = some root) :
     (∀ block ∈ ere.blocks, block.totalDifficulty.isSome) ∧ preMergeRoot ere.blocks = .ok root := by
-  obtain ⟨tds, hsome, -, hacc⟩ := decodeEre_tds h
+  obtain ⟨tds, hsome, -, hacc, -⟩ := decodeEre_tds h
   obtain ⟨hne, hroot⟩ := hacc root ha
   refine ⟨fun block hb => ?_, hroot⟩
   rw [hsome block hb]

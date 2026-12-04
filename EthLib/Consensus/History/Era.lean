@@ -15,9 +15,9 @@ The [era document][era] defines them on top of e2store records.
 
 The documents of the [block][block] and [state][state] types give the format of their records.
 
-[era]: https://github.com/eth-clients/e2store-format-specs/blob/923b1522f8970e9ebe939057d2a573aaf71b7f22/formats/era.md
-[block]: https://github.com/eth-clients/e2store-format-specs/blob/923b1522f8970e9ebe939057d2a573aaf71b7f22/types/0x0100.md
-[state]: https://github.com/eth-clients/e2store-format-specs/blob/923b1522f8970e9ebe939057d2a573aaf71b7f22/types/0x0200.md
+[era]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era.md
+[block]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/types/0x0100.md
+[state]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/types/0x0200.md
 -/
 
 @[expose] public section
@@ -383,16 +383,12 @@ def eraRoot {preset : Preset} {fork : Fork} (state : BeaconState preset fork) (e
     Except EraError Root := do
   -- For the genesis era, the genesis validators root of the genesis state.
   if era = 0 then return state.genesisValidatorsRoot
-  -- The document, before Capella: the last historical root of the state, at index `era - 1`.
+  -- For eras that the historical roots cover, every era before Capella among them:
   --
-  -- The document picks by the fork of the state; EthLib picks by the number of historical roots.
-  --
-  -- The two agree wherever the index of the document exists.
-  --
-  -- So a state of Capella whose historical roots run up to the era is named by the last of them.
+  -- the last historical root of the state, at index `era - 1`.
   let roots := state.historicalRoots.data
   if h : era - 1 < roots.size then return roots[era - 1]
-  -- The document, from Capella: the hash tree root of the last historical summary.
+  -- For later eras: the hash tree root of the last historical summary.
   --
   -- That summary is at `era - 1` minus the root count.
   --
