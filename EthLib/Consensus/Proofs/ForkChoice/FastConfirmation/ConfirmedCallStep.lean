@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.ConfirmedCalls
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HonestHeads
 public import EthLib.Consensus.Proofs.ForkChoice.HeadTotality
+public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.PinJustified
 import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HistoricalReads
 import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.ReceiverExits
 import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.RootViability
@@ -1228,8 +1229,17 @@ theorem Execution.callInvariant_of_run [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     (enough : HeldRunStakeFloor (e := e) pre horizon limit)
     (terminal : HeldTerminalStakeFloor (e := e) horizon limit)
     (absent : AnchorParentAbsent (e := e) limit)
-    -- An assumption on the run: the justification of each call's epoch is pinned.
-    (pinned : JustifiedPinned (e := e) anchorEpoch 0 0 limit)
+    -- An assumption on the run outside Electra up to Gloas: each call's justification is pinned.
+    (pinned : ¬ (.pectra ≤ fork ∧ fork < .glamsterdam) →
+      JustifiedPinned (e := e) anchorEpoch 0 0 limit)
+    -- An assumption on the run from Electra up to Gloas: the pin, or the guard and preset facts.
+    --
+    -- With the guard, the preset facts and the other premises, the pin follows without evidence.
+    --
+    -- The preset facts hold on mainnet and minimal.
+    (pinOrGuard : .pectra ≤ fork → fork < .glamsterdam →
+      JustifiedPinned (e := e) anchorEpoch 0 0 limit ∨
+        (PinGuarded (e := e) limit ∧ PinPresetFacts preset))
     -- An assumption on the run: the anchor's latest header is the anchor block's.
     --
     -- Its state root is zero.
@@ -1299,6 +1309,19 @@ theorem Execution.callInvariant_of_run [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     afterAnchor byzantine
   by_cases bad : Bad (e := e) pre limit
   · exact .inr bad
+  -- From Electra up to Gloas, the voters of each call pin its justification.
+  have pinnedRun : JustifiedPinned (e := e) anchorEpoch 0 0 limit := by
+    by_cases window : .pectra ≤ fork ∧ fork < .glamsterdam
+    · rcases pinOrGuard window.1 window.2 with held | ⟨guarded, facts⟩
+      · exact held
+      -- Without evidence, each honest finalized checkpoint is on each honest justified chain.
+      have finality := (e.crossStoreFinality_or_evidence anchored start anchorSlot anchorBoundary
+        slots bounded roots absent parameters genesis pre heldEarly enough terminal).resolve_right
+        fun evidence => bad (.inr (.inr (.inl evidence)))
+      exact justifiedPinned_of_setting bls anchored start anchorSlot anchorEpochOk anchorHeader
+        anchorZero parameters delay genesis pre roots absent bounded enough terminal unslashed
+        finality guarded window.2 window.1 forkWindow band caps exitWindow maxAligned long facts
+    · exact pinned window
   -- Two epochs of slots fit in the ring of historical roots.
   have window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
     have := parameters.roots
@@ -1314,8 +1337,8 @@ theorem Execution.callInvariant_of_run [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     rcases e.callInvariant_step pre bls anchorGenesis sync slots minLookahead exitWindow ring
       room weights supply admitted half long maxAligned votes fits prompt windows fit anchored
       anchorSlot anchorBoundary start anchorEpochOk increment bounded roots unslashed ceiling
-      scoreFits parameters genesis heldEarly enough terminal absent pinned signedAll beforeElectra
-      band withdrawDelay caps activation forkWindow included stale reference caller
+      scoreFits parameters genesis heldEarly enough terminal absent pinnedRun signedAll
+      beforeElectra band withdrawDelay caps activation forkWindow included stale reference caller
       confirmationEpoch anchorEpochBefore upToDate atSlots calls bound
       (obligations i n fcr after calls)
       -- The run's calls are ordered in time, so an earlier call is also by the limit.
@@ -1377,8 +1400,17 @@ theorem Execution.confirmedRoot_covers [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     (enough : HeldRunStakeFloor (e := e) pre horizon limit)
     (terminal : HeldTerminalStakeFloor (e := e) horizon limit)
     (absent : AnchorParentAbsent (e := e) limit)
-    -- An assumption on the run: the justification of each call's epoch is pinned.
-    (pinned : JustifiedPinned (e := e) anchorEpoch 0 0 limit)
+    -- An assumption on the run outside Electra up to Gloas: each call's justification is pinned.
+    (pinned : ¬ (.pectra ≤ fork ∧ fork < .glamsterdam) →
+      JustifiedPinned (e := e) anchorEpoch 0 0 limit)
+    -- An assumption on the run from Electra up to Gloas: the pin, or the guard and preset facts.
+    --
+    -- With the guard, the preset facts and the other premises, the pin follows without evidence.
+    --
+    -- The preset facts hold on mainnet and minimal.
+    (pinOrGuard : .pectra ≤ fork → fork < .glamsterdam →
+      JustifiedPinned (e := e) anchorEpoch 0 0 limit ∨
+        (PinGuarded (e := e) limit ∧ PinPresetFacts preset))
     -- An assumption on the run: the anchor's latest header is the anchor block's.
     --
     -- Its state root is zero.
@@ -1464,10 +1496,10 @@ theorem Execution.confirmedRoot_covers [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     rcases e.callInvariant_of_run pre bls anchorGenesis sync slots minLookahead exitWindow ring
       room weights supply admitted half long maxAligned votes fits prompt windows fit anchored
       anchorSlot anchorBoundary start anchorEpochOk increment bounded roots unslashed ceiling
-      scoreFits parameters genesis enough terminal absent pinned anchorHeader anchorZero delay
-      byzantine beforeElectra band withdrawDelay caps activation forkWindow included stale
-      reference caller confirmationEpoch anchorEpochBefore upToDate atSlots obligations calls
-      (timeLe _ _ calls.1) with
+      scoreFits parameters genesis enough terminal absent pinned pinOrGuard anchorHeader
+      anchorZero delay byzantine beforeElectra band withdrawDelay caps activation forkWindow
+      included stale reference caller confirmationEpoch anchorEpochBefore upToDate atSlots
+      obligations calls (timeLe _ _ calls.1) with
       holds | bad
     · exact .inl (holds.1 slot next following slotOk nextOk followingOk)
     · exact .inr bad

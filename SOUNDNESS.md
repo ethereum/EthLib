@@ -4846,7 +4846,9 @@ Each evidence alternative is relative to the anchor, so with enough churn since 
 The theorem covers executions whose honest stores verify signatures with BLS (`checks = .bls`).
 The specification's pulled-up head state processes slots with BLS checks, and a run under other checks can differ from it.
 From Electra it derives `QuorumDriftWithin`; before Electra it takes it as an assumption that no theorem discharges.
-`JustifiedPinned` stays a premise: `justifiedPinned_of_setting` proves it from Electra up to Gloas under the setting's hypotheses.
+It assumes `JustifiedPinned` only outside Electra up to Gloas.
+From Electra up to Gloas it assumes the pin, or `PinGuarded` and `PinPresetFacts`.
+From the guard and the preset facts, `justifiedPinned_of_setting` derives the pin with the endpoint's other premises, once the evidence alternatives are excluded.
 From Gloas it takes three premises, each saying nothing before Gloas.
 `room` says that the anchor's registry leaves room up to the horizon.
 `weights` says that the head reads of the configuration fit 64 bits for an active stake up to 2·10^17 Gwei.
@@ -4884,7 +4886,8 @@ For a receiver far after the source, deposits activated after the source raise i
 With a positive excess, the member's margin asks more than the rule's one-confirmation test.
 `MemberObligations` also includes `LateDutyMajority` and `NewlyActiveVotersInHeadWindow` for the member's parent; they are assumptions on the run.
 A call that keeps its start walks no roots, and assumes nothing.
-The run also assumes `JustifiedPinned` at margin 0, `ByzantineCountedStake anchorEpoch 0 limit`, `TargetIncluded` and `StaleHeadVotersInWindow`, which are described above.
+The run also assumes `ByzantineCountedStake anchorEpoch 0 limit`, `TargetIncluded` and `StaleHeadVotersInWindow`, which are described above.
+Outside Electra up to Gloas it assumes `JustifiedPinned` at margin 0 as well.
 The endpoint derives the signed justification inside, as the historical-anchor headlines do.
 It derives it from the Byzantine bound, a positive inclusion delay and the two conditions on the anchor.
 The Byzantine bound and the two conditions on the anchor are assumptions on the run; the anchor store checks neither condition.
@@ -4902,8 +4905,16 @@ Every honest store and state of the execution has that one fork, so the theorem 
 At Electra on the mainnet configuration, the horizon is therefore before Fulu's epoch 411392.
 It derives the agreement of honest blocks, the held states before the next fork and the justified chain of each store itself.
 `setting_runs_of_call` constructs the runs without a fork floor; only the setting's drift bound needs Electra.
-The endpoint above still assumes `JustifiedPinned`.
-Only the two preset theorems `justifiedPinned_of_setting.mainnet` and `.minimal` and `Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setting` call `justifiedPinned_of_setting`, and no endpoint calls any of them.
+The endpoints call it from Electra up to Gloas, in `Execution.callInvariant_of_run`.
+In that fork range they assume `JustifiedPinned`, or `PinGuarded` within the limit and the preset facts `PinPresetFacts`.
+The preset facts hold on mainnet and minimal.
+They derive the cross-store `finality` premise with `Execution.crossStoreFinality_or_evidence`, once the evidence alternatives are excluded.
+The other hypotheses of the setting are premises that the endpoints already take.
+Outside that fork range the endpoints still assume `JustifiedPinned`.
+The guard can fail where the pin holds, so the endpoints keep the pin as the other alternative.
+On minimal, half the slashings vector is 32 epochs.
+So `PinGuarded` fails at a head whose pulled-up epoch is more than 27 epochs past its target's finalized state, within the withdrawal delay.
+There only the alternative with `JustifiedPinned` remains.
 
 `Execution.confirmedWalk_end_on_honest_heads` in `Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean` gives a bounded form of the confirming walk of [#2056](https://github.com/ethereum/EthLib/issues/2056) at every fork before Gloas, Phase 0 included.
 It is conditional on the premises below, and #2056 stays open.
@@ -4936,9 +4947,11 @@ It writes the BLS checks and the anchor epoch `anchor.justifiedCheckpoint.epoch`
 The invariant at earlier calls and the start facts of each call are derived, not assumed.
 The obligations of later calls are not read, so a caller may end the run at the call.
 
-Three premises of this endpoint lack a proof on some fork it covers.
+Four premises of this endpoint lack a proof on some fork it covers.
 No theorem derives `CallObligations`.
-The walk assumes `JustifiedPinned`; `justifiedPinned_of_setting` proves it from Electra up to Gloas under the setting's hypotheses.
+Before Electra the walk assumes `JustifiedPinned`.
+From Electra it assumes the pin, or `PinGuarded` and `PinPresetFacts`, and derives the pin from the second alternative.
+No theorem derives `PinGuarded`; it is an assumption on the run.
 No theorem derives `QuorumDriftWithin` before Electra.
 
 `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedRoot.lean` states where the confirmed block of a slot comes from.
