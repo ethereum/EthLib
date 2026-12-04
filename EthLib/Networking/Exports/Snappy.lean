@@ -36,10 +36,10 @@ instance : ExportError FrameError where
 def decompressExport (block : ByteArray) : Result ByteArray :=
   toResult "block rejected" (decompress block)
 
-/-- The block that the compressor writes for the data, of at most 2^32 - 1 bytes. -/
+/-- The block that the compressor writes for the data, or a refusal of more than 2^32 - 1 bytes. -/
 @[export eth_snappy_compress]
 def compressExport (data : ByteArray) : Result ByteArray :=
-  pure (compress data)
+  toResult "input rejected" (compressChecked data)
 
 /-- The data of a framed stream. -/
 @[export eth_snappy_decode_frames]

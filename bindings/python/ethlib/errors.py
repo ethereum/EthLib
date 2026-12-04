@@ -228,7 +228,7 @@ class SszError(EthLibError, ValueError):
 
 class SnappyError(EthLibError, ValueError):
     """
-    A Snappy block or framed stream was rejected.
+    A Snappy block or framed stream was rejected, or an input was too long to compress.
 
     Block errors have codes from 1, and frame errors codes from 101.
     """

@@ -11,7 +11,7 @@ import EthLib.Base.Proofs.CodeInjective
 # `Networking.Proofs.Snappy.Block`
 
 Properties of Snappy block decompression, against `format_description.txt` of `google/snappy`:
-<https://github.com/google/snappy/blob/7406111ac4ae539ea0db8b7ea2dc76730cd957f4/format_description.txt>.
+<https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/format_description.txt>.
 -/
 
 @[expose] public section

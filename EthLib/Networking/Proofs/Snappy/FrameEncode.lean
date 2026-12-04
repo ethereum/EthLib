@@ -8,7 +8,7 @@ public import EthLib.Networking.Snappy.FrameEncode
 
 The stream that compresses decodes back to its data, against `framing_format.txt`:
 
-<https://github.com/google/snappy/blob/7406111ac4ae539ea0db8b7ea2dc76730cd957f4/framing_format.txt>
+<https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/framing_format.txt>
 -/
 
 @[expose] public section

@@ -8,7 +8,7 @@ public import EthLib.Cryptography.Hash.Crc.Basic
 CRC-32C, the Castagnoli CRC of [RFC 3720 §12.1][rfc3720-12.1].
 
 The Snappy framing format §3 checks each data chunk with it:
-<https://github.com/google/snappy/blob/f82bff66afe0de4c9ae22f8c4ef84e3c2233e799/framing_format.txt>
+<https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/framing_format.txt>
 
 It is the 32-bit CRC with the generator of the RFC.
 

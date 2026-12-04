@@ -12,7 +12,7 @@ def decompress(block: bytes) -> bytes:
 
 
 def compress(data: bytes) -> bytes:
-    """The Snappy block of the data, which has at most 2^32 - 1 bytes."""
+    """The Snappy block of the data; more than 2^32 - 1 bytes raises SnappyError, a ValueError."""
     return _native.snappy_compress(data)
 
 

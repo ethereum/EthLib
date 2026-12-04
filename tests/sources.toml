@@ -95,7 +95,7 @@ directories = ["bindings/python/tests/precompile/blake2"]
 
 # The Snappy block and frame formats, which the independent decoders of the tests follow.
 [repositories."google/snappy"]
-commit = "7406111ac4ae539ea0db8b7ea2dc76730cd957f4"
+commit = "946606459314e55d029c85f9a8c46f8809467f0f"
 
 # The e2store, era1, era and ere formats, which the history file tests follow.
 [repositories."eth-clients/e2store-format-specs"]

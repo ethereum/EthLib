@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `compressChecked_eq` and `decompress_of_compressChecked` (`Networking/Proofs/Snappy/Compress.lean`) state that the checked Snappy compressor refuses an input of more than 2^32 - 1 bytes, and that a block it writes decompresses back to its input.
+
 - In Lean, `Fork.le_consensus_iff` (`Consensus/Proofs/ForkSchedule.lean`) states that, from Phase 0, a fork and its consensus fork come at or after the same consensus forks.
   `Fork.consensus_eq_self_iff`, `Fork.consensus_consensus`, `Fork.consensus_le` and `Fork.consensus_eq_fusaka_iff` state which forks are consensus forks, and where the consensus fork of a fork lies.
   `Config.forkVersion_consensus` and `Fork.consensusVersion?_consensus` state that the version and the consensus version of a fork are those of its consensus fork.
@@ -1985,6 +1987,10 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- `networking.snappy.compress` refuses an input of more than 2^32 - 1 bytes with `SnappyError` code 9, `inputTooLarge`, as the reference compressor of google/snappy does at the pinned commit.
+  It used to write a block that decompression rejects.
+  In Lean, `compressChecked` (`Networking/Snappy/Compress.lean`) is the checked compressor, and `SnappyError` gains `inputTooLarge`.
 
 - The consensus layer reads every fork of the timeline from Phase 0 as the consensus fork in force at it, `Fork.consensus` (`Consensus/ForkSchedule.lean`).
   BPO1 to BPO5 read as Fusaka, and a fork of only the execution layer as the consensus fork before it.

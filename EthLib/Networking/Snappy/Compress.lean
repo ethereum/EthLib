@@ -14,7 +14,7 @@ Its opening text describes the format, and not how the compressor works.
 
 So one input has many valid blocks.
 
-[format]: https://github.com/google/snappy/blob/7406111ac4ae539ea0db8b7ea2dc76730cd957f4/format_description.txt
+[format]: https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/format_description.txt
 -/
 
 @[expose] public section
@@ -41,7 +41,7 @@ The reference compressor also hashes with this multiplier and the upper bits of 
 
 See `TableEntry` of [`snappy.cc`][snappy.cc].
 
-[snappy.cc]: https://github.com/google/snappy/blob/7406111ac4ae539ea0db8b7ea2dc76730cd957f4/snappy.cc
+[snappy.cc]: https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/snappy.cc
 -/
 def hashSlot (src : ByteArray) (i : Nat) (h : i + 4 ≤ src.size) : Nat :=
   -- The four bytes from `i`, read little-endian.
@@ -110,7 +110,7 @@ decreasing_by all_goals (have : minCopyLength = 4 := rfl; (try simp only [s, c, 
 
 The input must have at most 2^32 - 1 bytes, the largest length that a preamble can declare (§1).
 
-A longer input gives a preamble out of range, so decompression rejects the block.
+A longer input gives a block that decompression rejects.
 
 The scan writes its elements straight after the preamble, so the body is not copied a second time.
 -/
@@ -122,5 +122,16 @@ def compress (src : ByteArray) : ByteArray :=
   -- A table proposes earlier positions, and every slot of it starts at position 0.
   compressLoop src (Array.replicate (2 ^ tableBits) 0) 0 0
     ⟨(EthLib.Networking.Encoding.Varint.encodeAux src.size preambleMaxLength).toArray⟩
+
+/-- The Snappy block of the input, or a refusal of an input longer than a preamble can declare.
+
+The reference compressor refuses it too, in `InternalCompress` of [`snappy.cc`][snappy.cc].
+
+[snappy.cc]: https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/snappy.cc
+-/
+def compressChecked (src : ByteArray) : Except SnappyError ByteArray :=
+  -- §1: a preamble declares at most 2^32 - 1 bytes.
+  if src.size ≤ maxUncompressedLength then .ok (compress src)
+  else .error (.inputTooLarge src.size)
 
 end EthLib.Networking.Snappy

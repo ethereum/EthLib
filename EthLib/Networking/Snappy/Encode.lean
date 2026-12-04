@@ -6,7 +6,7 @@ public import EthLib.Networking.Snappy.Block
 # `Networking.Snappy.Encode`
 
 The elements that a Snappy compressor writes, from `format_description.txt` of `google/snappy`:
-<https://github.com/google/snappy/blob/7406111ac4ae539ea0db8b7ea2dc76730cd957f4/format_description.txt>.
+<https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/format_description.txt>.
 
 - A copy with a one-byte offset holds a length of 4 to 11 and an offset of 1 to 2047 (§2.2.1).
 - A copy with a two-byte offset holds a length of 1 to 64 and an offset of 1 to 65535 (§2.2.2).
@@ -78,7 +78,7 @@ The last element copies the rest, so 4 to 64 bytes when `len` is at least 4.
 
 The reference compressor splits a copy the same way, in `EmitCopy` of [`snappy.cc`][snappy.cc].
 
-[snappy.cc]: https://github.com/google/snappy/blob/7406111ac4ae539ea0db8b7ea2dc76730cd957f4/snappy.cc
+[snappy.cc]: https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/snappy.cc
 -/
 def emitCopies (offset : Nat) (out : ByteArray) (len : Nat) : ByteArray :=
   if len = 0 then out

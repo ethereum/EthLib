@@ -10,7 +10,7 @@ Decompression of the Snappy block format, with which consensus gossip compresses
 
 Source: [`format_description.txt`][format] of `google/snappy`, §1 and §2.
 
-[format]: https://github.com/google/snappy/blob/7406111ac4ae539ea0db8b7ea2dc76730cd957f4/format_description.txt
+[format]: https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/format_description.txt
 -/
 
 @[expose] public section
@@ -28,7 +28,7 @@ def preambleMaxLength : Nat := 5
 /-- The largest uncompressed length a block may declare (§1). -/
 def maxUncompressedLength : Nat := 2 ^ 32 - 1
 
-/-- Every way decompression can reject its input.
+/-- Every way decompression can reject its input, and the one input compression refuses.
 
 A peer controls every byte, so decompression is total and names each way a block can be malformed.
 -/
@@ -57,6 +57,8 @@ inductive SnappyError where
   | copyOffsetTooLarge (offset written : Nat)
   /-- The output stops short of the declared length, or an element would take it past. -/
   | lengthMismatch (declared actual : Nat)
+  /-- An input of `size` bytes to compress, more than a preamble can declare (§1). -/
+  | inputTooLarge (size : Nat)
   deriving Repr, DecidableEq
 
 /-- The stable code of an error, one per constructor, for the C exports.
@@ -73,6 +75,7 @@ def SnappyError.code : SnappyError → UInt32
   | .copyOffsetZero _ => 6
   | .copyOffsetTooLarge .. => 7
   | .lengthMismatch .. => 8
+  | .inputTooLarge _ => 9
 
 /-- The uncompressed length a block declares, and the bytes after the preamble (§1). -/
 def readPreamble (bs : List UInt8) : Except SnappyError (Nat × List UInt8) :=

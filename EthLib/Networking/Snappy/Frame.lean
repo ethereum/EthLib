@@ -8,7 +8,7 @@ public import EthLib.Networking.Snappy.Block
 
 The Snappy framing format, from `framing_format.txt` of `google/snappy`:
 
-<https://github.com/google/snappy/blob/7406111ac4ae539ea0db8b7ea2dc76730cd957f4/framing_format.txt>
+<https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/framing_format.txt>
 
 Consensus-layer peers compress request and response messages with it.
 -/
