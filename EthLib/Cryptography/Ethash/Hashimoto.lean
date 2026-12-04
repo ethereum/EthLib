@@ -16,7 +16,7 @@ There the definition follows the Ethash specification of the Ethereum Foundation
 The definition says so.
 
 [yp]: https://github.com/ethereum/yellowpaper/blob/beacfbd29ccc04dfd790f2282d4c4b1c0afc9b5a/Paper.tex
-[ethash]: https://github.com/ethereum/ethereum-org-website/blob/3979915ac0eaa74eb0ae9c9eb6605868ae603bac/public/content/developers/docs/consensus-mechanisms/pow/mining/mining-algorithms/ethash/index.md
+[ethash]: https://github.com/ethereum/ethereum-org-website/blob/f4c156194260dc4c7cf5545a7bde16e99e9701d4/public/content/developers/docs/consensus-mechanisms/pow/mining/mining-algorithms/ethash/index.md
 -/
 
 @[expose] public section
