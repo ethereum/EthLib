@@ -4524,13 +4524,18 @@ Each such occurrence leaves out at most that voter's balance.
 Let the maximum seed lookahead be at least two epochs, as on mainnet.
 Then the parent's state already sets that activation epoch, so the head's branch activates the voter too.
 
-`SourceWindowReads` assumes that each later window weight a receiver computes with its own balances also computes with the caller's source balances.
-The source state's proposer score is not assumed: the confirming call computes its safety threshold, and that computation reads it on the same source state.
+`SourceWindowReadsAbove` states that each later window weight a receiver computes with its own balances also computes with the caller's source balances.
+It asks this only of a receiver whose head descends from the parent.
+The window runs from the slot after the parent to the slot before the receiver's current slot.
+The source state's proposer score is not part of it: the confirming call computes its safety threshold, and that computation reads it on the same source state.
+A window that holds a whole epoch weighs the source's total active balance, which `CheckpointStakeCeiling` keeps within 64 bits.
 A window that holds no whole epoch reads the validator record of each member in the source state.
-It sums the balances of the members active there.
-One way the premise fails is such a member that the source state does not hold, such as a validator deposited after it.
-The weight read also fails on Gwei overflow in the window's total.
-With positive `SLOTS_PER_EPOCH`, it holds, barring overflow, when every member of each such window is in the source state.
+Such a window ends by the epoch after the parent's.
+When the source is on the parent's chain (`SourceOnParentChain`), that epoch is at most three epochs after the source.
+Each member is active in the receiver's head state at the epoch of one of the window's slots, which is at most that epoch.
+Under `Preset.SeedLookaheadAtLeastThree`, the head state keeps the source's activity at that epoch, so the source holds the member.
+`Execution.sourceWindowReadsAbove_of_sourceOnParentChain` in `FastConfirmation/ReceiverExits.lean` proves the premise this way, or names a block collision between honest stores.
+It also needs the source registry within the limit and, from Gloas, honest registries within the limit.
 
 `ReceiverWindowExitsNear` asks the exit bound only of receivers within two epochs of the parent, where every step reads it.
 The former premise asked the same bound of every receiver up to the horizon.
@@ -4856,10 +4861,10 @@ The endpoint derives `HeldStatesBeforeUpgrade` itself, with `Execution.heldState
 
 The endpoint assumes `CallObligations` of each call.
 They apply when a call walks from its head to the start it selected.
-Then they assume the source reads of the later windows (`SourceWindowReads`).
-They also assume `TargetCountBounds` with the call's pin reserve, and the realized guards `AcceptedRealizedRecent` and `AcceptedRealizedHead`.
+Then they assume `TargetCountBounds` with the call's pin reserve, and the realized guards `AcceptedRealizedRecent` and `AcceptedRealizedHead`.
 The rule checks neither the count bounds nor the realized guards; they are assumptions on the run.
-No theorem derives the source reads yet.
+They do not include the source reads of the later windows (`SourceWindowReadsAbove`).
+The step derives them through `Execution.sourceWindowReadsAbove_of_sourceOnParentChain`, up to a collision of two honest stores.
 They do not include the head read at each rollover (`CallRolloverRead`).
 The step derives it through `Execution.callRolloverRead_or_evidence`, up to a collision of two honest stores or `HistoricalDirectSafetyEvidence`.
 For each walked member they assume `MemberObligations`.
@@ -4909,7 +4914,8 @@ They also include the anchored BLS run from genesis, synchrony, block admission,
 They include a reference honest store up to date at or after the limit, whose slot has a checked predecessor.
 The first slot's epoch is at least two, and strictly after the epoch of the anchor state.
 All three assume `CallObligations` of each call of the run.
-They are the source reads of later windows, the target count bounds with the pin reserve and the realized guards.
+They are the target count bounds with the pin reserve and the realized guards.
+The step derives the source reads of later windows (`Execution.sourceWindowReadsAbove_of_sourceOnParentChain`), up to a collision of two honest stores.
 For each walked member they include the margin drift bound, the near exit reserve and the late and newly active voters.
 All three assume the quorum drift bound only before Electra and derive it from Electra.
 That premise is itself a disjunction: the bound, or a collision of two honest stores.

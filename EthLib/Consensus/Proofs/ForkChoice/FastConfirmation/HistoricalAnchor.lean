@@ -77,7 +77,8 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
       .ok adversary)
     (margin : maximum.toNat + boost.toNat + 2 * adversary.toNat + shift <
       discount.toNat + 2 * support.toNat)
-    (callerTime : (e.world n).time ≤ time) (sourceReads : SourceWindowReads (e := e) n time source)
+    (callerTime : (e.world n).time ≤ time)
+    (sourceReads : SourceWindowReadsAbove (e := e) block.parentRoot parent n time source)
     (drift : WindowMarginDrift (e := e) n time source shift)
     {receiverLast : Slot} {exitAllowance : ℕ}
     (reserve : SourceWindowReserveWith (J := J) (config := config) ((e.world n).state u) head
@@ -211,7 +212,8 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor [DecidablePred 
       .ok adversary)
     (margin : maximum.toNat + boost.toNat + 2 * adversary.toNat + shift <
       discount.toNat + 2 * support.toNat)
-    (callerTime : (e.world n).time ≤ time) (sourceReads : SourceWindowReads (e := e) n time source)
+    (callerTime : (e.world n).time ≤ time)
+    (sourceReads : SourceWindowReadsAbove (e := e) block.parentRoot parent n time source)
     (drift : WindowMarginDrift (e := e) n time source shift)
     {receiverLast : Slot}
     (reserve : SourceWindowReserve (J := J) (config := config) ((e.world n).state u) head source

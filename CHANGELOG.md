@@ -2026,6 +2026,14 @@ Not yet released.
   So are `Proofs/Hash/Keccak/Duplex.lean`, `Extract.lean`, `Transcript.lean`, `Unfold.lean` and `Verifier.lean`.
   Three modules that only these proofs used are removed too: `Proofs/Derandomization.lean`, `Proofs/DerivationTable.lean` and `Proofs/LoggedUntilBad.lean`.
   The functional correctness of Keccak against FIPS 202 stays, and so does the indifferentiability of the sponge and of Keccak-256 from a random oracle.
+- In Lean, `CallObligations` (`Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean`) no longer assumes the source reads of the later windows.
+  `Execution.sourceWindowReadsAbove_of_sourceOnParentChain` (`FastConfirmation/ReceiverExits.lean`) derives them, or names a block collision between honest stores.
+  It reads the call's source on the parent's chain, `CheckpointStakeCeiling` and `Preset.SeedLookaheadAtLeastThree`, which the endpoints already take.
+  `SourceWindowReadsAbove` (`FastConfirmation/HistoricalStatements.lean`) replaces `SourceWindowReads`.
+  It asks the reads only of receivers whose head descends from the parent, for the window that starts at the slot after the parent.
+  The old premise could fail for a validator deposited after the source state and active in a far later window.
+  Migration: drop the first conjunct of a proof of `CallObligations`.
+  Pass `SourceWindowReadsAbove` with the tested block's parent root and parent where `SourceWindowReads` was passed.
 
 - The signature aggregation interface is removed, with its proofs.
   The leanVM formalization, which used it, now lives in [leanEthereum/leanVM](https://github.com/leanEthereum/leanVM).

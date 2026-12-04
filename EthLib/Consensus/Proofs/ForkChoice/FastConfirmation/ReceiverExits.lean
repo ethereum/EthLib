@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HistoricalStatements
 public import EthLib.Consensus.Proofs.Transition.Committees
 import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.SourceWindowMargin
+import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HistoricalTransport
 
 /-!
 # The exits that a near receiver's window can see
@@ -12,6 +13,8 @@ A fast confirmation reads its stake from a checkpoint state, the source.
 A receiver near the call reads the committees of an epoch at most three epochs after the source.
 
 The stake that leaves the active set by then must fit the near exit reserve of the source.
+
+Each member of a shorter window of a receiver above the parent is held by the source.
 -/
 
 @[expose] public section
@@ -139,63 +142,40 @@ variable {config : Config} {checks : SignatureChecks} {sources : BlockSources pr
   {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
     genesisTimeMs) J}
 
-/-- The near exit bound of a call, from the call's source on the parent's chain.
+/-- A receiver's head above the parent has a state that the call's source runs on to.
 
-Each full epoch of a near receiver's window omits some active source stake.
+The source is at the checkpoint's epoch.
 
-That omitted stake is at most the near exit reserve.
-
-The alternative is a block collision between two honest stores by the horizon. -/
-theorem Execution.receiverWindowExitsNear_of_sourceOnParentChain
-    {anchor : Store preset fork}
+The caller's and the receiver's stores must agree on their blocks. -/
+private theorem Execution.headRun_of_sourceOnParentChain {anchor : Store preset fork}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    -- The bound needs a seed lookahead of at least three.
-    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) (fixedWindow : preset.SeedLookaheadAtLeastThree)
-    {time : ℕ} {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
-    (callerTime : (e.world n).time ≤ time) {checkpoint : Checkpoint}
-    {source : BeaconState preset fork} {block parent : BeaconBlock preset fork} {first : Slot}
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    {u w : ValidatorIndex} (caller : u ∈ J) (receiver : w ∈ J) {n k : ℕ}
+    (same : ∀ (r : Root) left right, ((e.world n).state u).blocks[r]? = some left →
+      ((e.world k).state w).blocks[r]? = some right → left = right)
+    {checkpoint : Checkpoint} {source : BeaconState preset fork} {parentRoot : Root}
+    {parent : BeaconBlock preset fork}
     (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
-    -- The source state's registry is within the limit.
-    --
-    -- From Gloas the type of the registry does not give it.
-    (within : source.RegistryWithinLimit)
-    (parentOk : ((e.world n).state u).block block.parentRoot = .ok parent)
-    (firstOk : addChecked parent.slot 1 = .ok first)
-    -- The bound needs a checkpoint at most two epochs before the parent.
-    (onChain : SourceOnParentChain ((e.world n).state u) checkpoint block.parentRoot parent)
-    (parentCovers : HonestHeadsCover (e := e) block.parentRoot (e.world n).time (time + 1)) :
-    ReceiverWindowExitsNearWith (e := e) (computeEpochAtSlot preset parent.slot) source first
-        (e.world n).time time (exitReserveNear source) ∨
-      HonestCollision (e := e) time := by
-  -- The honest stores by the horizon agree on their blocks, or two of them collide.
-  rcases e.blocksAgree_or_collision time with agree | collision
-  swap
-  · exact .inr collision
-  left
-  intro w receiver k head current finish receiverEpoch lowK highK upToDate headOk currentOk
-    finishOk epochOk nearParent
+    (parentOk : ((e.world n).state u).block parentRoot = .ok parent)
+    (onChain : SourceOnParentChain ((e.world n).state u) checkpoint parentRoot parent)
+    {head : ForkChoiceNode}
+    (descends : ((e.world k).state w).isAncestor head ⟨parentRoot, .pending⟩ = .ok true) :
+    ∃ headState, ((e.world k).state w).blockStates[head.root]? = some headState ∧
+      RunKept source headState ∧ getCurrentEpoch source = checkpoint.epoch := by
   have reached (a : ValidatorIndex) (honest : a ∈ J) (i : ℕ) :=
     e.reachable (fun a ha => (start a ha) ▸ Store.Reachable.anchor anchored) i a honest
   have forward := e.forwardReachableWith
     (fun a ha => (start a ha) ▸ Store.ForwardReachableWith.anchor anchored) k w receiver
-  have same : ∀ (r : Root) left right, ((e.world n).state u).blocks[r]? = some left →
-      ((e.world k).state w).blocks[r]? = some right → left = right :=
-    agree u caller w receiver n k callerTime highK
-  obtain ⟨parentLow, parentHigh, callerRead⟩ := onChain
+  obtain ⟨parentLow, -, callerRead⟩ := onChain
   have callerParent := Store.block_ok_iff.mp parentOk
   -- The caller's checkpoint block, at or before the first slot of the checkpoint's epoch.
   obtain ⟨boundary, checkpointBlock, boundaryOk, checkpointFound, checkpointLe, -⟩ :=
     Store.isAncestor_of_getCheckpointBlock callerRead
-  have parentEpochNat : (computeEpochAtSlot preset parent.slot).toNat =
-      parent.slot.toNat / preset.SLOTS_PER_EPOCH.toNat := by
-    simp only [computeEpochAtSlot, UInt64.toNat_div]
   have boundaryLe : boundary ≤ parent.slot :=
     computeStartSlotAtEpoch_le_of_epoch_le boundaryOk parentLow
-  -- The receiver's head descends from the parent, which the receiver holds as the caller does.
-  have descends : ((e.world k).state w).isAncestor head ⟨block.parentRoot, .pending⟩ = .ok true :=
-    parentCovers _ lowK (by omega) w receiver k head rfl upToDate headOk
-  have receiverParent : ((e.world k).state w).blocks[block.parentRoot]? = some parent := by
+  -- The receiver holds the parent as the caller does.
+  have receiverParent : ((e.world k).state w).blocks[parentRoot]? = some parent := by
     have read := descends
     simp only [Store.isAncestor, bind_ok_iff] at read
     obtain ⟨held, heldOk, -⟩ := read
@@ -240,11 +220,62 @@ theorem Execution.receiverWindowExitsNear_of_sourceOnParentChain
   have baseSlot := (reached u caller n).blockState_slot_eq anchorSlot checkpointFound
     callerBaseFound
   have sourceSlot := lookaheadState_slot (baseSlot ▸ checkpointLe) sourceComputed
-  have sourceEpoch : getCurrentEpoch boundaryState = checkpoint.epoch := by
-    rw [getCurrentEpoch, sourceSlot]
-    exact computeEpochAtSlot_computeStartSlotAtEpoch (UInt64.lt_iff_toNat_lt.mpr positive)
-      boundaryOk
-  refine windowExitBoundWith_of_activeKept _ boundaryState head.root first finish within
+  refine ⟨headState, headStateFound, run, ?_⟩
+  rw [getCurrentEpoch, sourceSlot]
+  exact computeEpochAtSlot_computeStartSlotAtEpoch (UInt64.lt_iff_toNat_lt.mpr positive)
+    boundaryOk
+
+/-- The near exit bound of a call, from the call's source on the parent's chain.
+
+Each full epoch of a near receiver's window omits some active source stake.
+
+That omitted stake is at most the near exit reserve.
+
+The alternative is a block collision between two honest stores by the horizon. -/
+theorem Execution.receiverWindowExitsNear_of_sourceOnParentChain
+    {anchor : Store preset fork}
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The bound needs a seed lookahead of at least three.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) (fixedWindow : preset.SeedLookaheadAtLeastThree)
+    {time : ℕ} {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
+    (callerTime : (e.world n).time ≤ time) {checkpoint : Checkpoint}
+    {source : BeaconState preset fork} {block parent : BeaconBlock preset fork} {first : Slot}
+    (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
+    -- The source state's registry is within the limit.
+    --
+    -- From Gloas the type of the registry does not give it.
+    (within : source.RegistryWithinLimit)
+    (parentOk : ((e.world n).state u).block block.parentRoot = .ok parent)
+    (firstOk : addChecked parent.slot 1 = .ok first)
+    -- The bound needs a checkpoint at most two epochs before the parent.
+    (onChain : SourceOnParentChain ((e.world n).state u) checkpoint block.parentRoot parent)
+    (parentCovers : HonestHeadsCover (e := e) block.parentRoot (e.world n).time (time + 1)) :
+    ReceiverWindowExitsNearWith (e := e) (computeEpochAtSlot preset parent.slot) source first
+        (e.world n).time time (exitReserveNear source) ∨
+      HonestCollision (e := e) time := by
+  -- The honest stores by the horizon agree on their blocks, or two of them collide.
+  rcases e.blocksAgree_or_collision time with agree | collision
+  swap
+  · exact .inr collision
+  left
+  intro w receiver k head current finish receiverEpoch lowK highK upToDate headOk currentOk
+    finishOk epochOk nearParent
+  have same : ∀ (r : Root) left right, ((e.world n).state u).blocks[r]? = some left →
+      ((e.world k).state w).blocks[r]? = some right → left = right :=
+    agree u caller w receiver n k callerTime highK
+  have parentLow := onChain.1
+  have parentHigh := onChain.2.1
+  have parentEpochNat : (computeEpochAtSlot preset parent.slot).toNat =
+      parent.slot.toNat / preset.SLOTS_PER_EPOCH.toNat := by
+    simp only [computeEpochAtSlot, UInt64.toNat_div]
+  -- The receiver's head descends from the parent.
+  have descends : ((e.world k).state w).isAncestor head ⟨block.parentRoot, .pending⟩ = .ok true :=
+    parentCovers _ lowK (by omega) w receiver k head rfl upToDate headOk
+  obtain ⟨headState, headStateFound, run, sourceEpoch⟩ :=
+    e.headRun_of_sourceOnParentChain anchored start anchorSlot positive caller receiver same
+      sourceOk parentOk onChain descends
+  refine windowExitBoundWith_of_activeKept _ source head.root first finish within
     positive fixedWindow (Store.blockState_ok_iff.mpr headStateFound) run.active ?_
   -- A full epoch of the window is after the parent's epoch and before the receiver's.
   intro epoch epochStart next epochEnd startOk nextOk endOk firstLe lastLe
@@ -272,5 +303,86 @@ theorem Execution.receiverWindowExitsNear_of_sourceOnParentChain
     omega
   rw [sourceEpoch, UInt64.le_iff_toNat_le]
   omega
+
+/-- The source reads of a call's later windows, from the call's source on the parent's chain.
+
+The alternative is a block collision between two honest stores by the horizon. -/
+theorem Execution.sourceWindowReadsAbove_of_sourceOnParentChain
+    {anchor : Store preset fork}
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The members' activity needs a seed lookahead of at least three.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) (fixedWindow : preset.SeedLookaheadAtLeastThree)
+    {time : ℕ} {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
+    (callerTime : (e.world n).time ≤ time) {checkpoint : Checkpoint}
+    {source : BeaconState preset fork} {parentRoot : Root} {parent : BeaconBlock preset fork}
+    (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
+    -- The source state's registry is within the limit.
+    (within : source.RegistryWithinLimit)
+    (parentOk : ((e.world n).state u).block parentRoot = .ok parent)
+    (onChain : SourceOnParentChain ((e.world n).state u) checkpoint parentRoot parent)
+    (ceiling : CheckpointStakeCeiling (e := e) (2 * 10 ^ 17) time)
+    -- From Gloas, honest registries must stay within the limit through `time`.
+    (registries : .glamsterdam ≤ fork → HonestRegistriesWithinLimit (e := e) time) :
+    SourceWindowReadsAbove (e := e) parentRoot parent n time source ∨
+      HonestCollision (e := e) time := by
+  -- The honest stores by the horizon agree on their blocks, or two of them collide.
+  rcases e.blocksAgree_or_collision time with agree | collision
+  swap
+  · exact .inr collision
+  left
+  intro w receiver k head state current first finish maximum lowK highK headOk descends currentOk
+    firstOk finishOk stateOk read
+  obtain ⟨headState, headStateFound, run, sourceEpoch⟩ :=
+    e.headRun_of_sourceOnParentChain anchored start anchorSlot positive caller receiver
+      (agree u caller w receiver n k callerTime highK) sourceOk parentOk onChain descends
+  -- A window that covers a whole epoch weighs the source's total active stake.
+  --
+  -- The stake ceiling keeps that total within 64 bits.
+  have stakeBound := ceiling u caller n checkpoint source callerTime sourceOk
+  obtain ⟨total, totalOk⟩ := getTotalActiveBalance_exists within
+    (by change _ ≤ _ at stakeBound; omega)
+  refine Store.computeCommitteeWeightBetweenSlots_exists_of_read read totalOk ?_
+  -- A shorter window reads each member in the source.
+  --
+  -- Each member is active in the head state at the epoch of one of the window's slots.
+  intro uncovered participants windowOk v member
+  obtain ⟨heldWithin, -⟩ := honestRegistries_of_gated registries w receiver k highK
+  obtain ⟨slot, -, slotLe, active⟩ := active_at_slot_of_committeeWindow
+    (heldWithin _ _ headStateFound) (Store.blockState_ok_iff.mpr headStateFound) windowOk v
+    member
+  -- That epoch is at most the epoch after the parent's, at most three epochs after the source.
+  --
+  -- The head state keeps the source's activity there, so the source holds the member.
+  have fixed : computeEpochAtSlot preset slot ≤ activityFixedEpoch source := by
+    simp only [isFullValidatorSetCovered, bind_ok_iff, mapError_ok_iff] at uncovered
+    obtain ⟨afterFirst, afterFirstOk, lastOfFirst, lastOfFirstOk, afterEnd, afterEndOk, later⟩ :=
+      uncovered
+    -- The window ends no later than the epoch of the slot before the epoch after its start.
+    have notLater : (afterEnd / preset.SLOTS_PER_EPOCH).toNat ≤
+        (lastOfFirst / preset.SLOTS_PER_EPOCH).toNat := by
+      simpa [pure, Except.pure, computeEpochAtSlot, UInt64.lt_iff_toNat_lt] using later
+    rw [UInt64.toNat_div, UInt64.toNat_div] at notLater
+    have afterFirstNat := (addChecked_ok_iff.mp afterFirstOk).2
+    have lastOfFirstNat := (subChecked_ok_iff.mp lastOfFirstOk).2
+    have afterEndNat := (addChecked_ok_iff.mp afterEndOk).2
+    have firstNat := (addChecked_ok_iff.mp firstOk).2
+    simp only [UInt64.toNat_one] at lastOfFirstNat afterEndNat firstNat
+    -- That epoch is the one after the parent's.
+    have lastOfFirstEq : lastOfFirst.toNat = parent.slot.toNat + preset.SLOTS_PER_EPOCH.toNat := by
+      omega
+    rw [lastOfFirstEq, Nat.add_div_right _ positive] at notLater
+    have slotEpoch : slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤
+        afterEnd.toNat / preset.SLOTS_PER_EPOCH.toNat :=
+      Nat.div_le_div_right (by have := UInt64.le_iff_toNat_le.mp slotLe; omega)
+    have parentHigh := onChain.2.1
+    have epochBound := (computeEpochAtSlot preset slot).toNat_lt
+    rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat, sourceEpoch]
+    simp only [computeEpochAtSlot, UInt64.toNat_div] at parentHigh epochBound ⊢
+    have : 3 ≤ preset.MAX_SEED_LOOKAHEAD.toNat := fixedWindow
+    omega
+  rw [run.active _ fixed] at active
+  obtain ⟨validator, held, -⟩ := isActiveAt_eq_true_iff.mp active
+  exact ⟨validator, validatorAt_ok_iff.mpr held⟩
 
 end EthLib.Consensus.Models.Network

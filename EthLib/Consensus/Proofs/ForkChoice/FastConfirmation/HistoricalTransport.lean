@@ -262,6 +262,33 @@ private theorem coverage_exists_of_maximum {store : Store preset fork} {head : R
   simp only [isFullValidatorSetCovered, firstOk, lastFirstOk, afterOk, Except.mapError,
     bind, Except.bind, pure, Except.pure]
 
+/-- A window weight read with one balance source also succeeds with another.
+
+The other source's total active balance must succeed.
+
+When the window covers no whole epoch, each member must have a record in the other source. -/
+public theorem Store.computeCommitteeWeightBetweenSlots_exists_of_read
+    {store : Store preset fork} {head : Root} {state other : BeaconState preset fork}
+    {first last : Slot} {maximum total : Gwei}
+    (read : store.computeCommitteeWeightBetweenSlots head state first last = .ok maximum)
+    (totalOk : getTotalActiveBalance other = .ok total)
+    (inside : isFullValidatorSetCovered preset first last = .ok false →
+      ∀ participants, store.getCommitteesBetweenSlots head first last = .ok participants →
+      ∀ v ∈ participants, ∃ validator, validatorAt other v = .ok validator) :
+    ∃ result, store.computeCommitteeWeightBetweenSlots head other first last = .ok result := by
+  by_cases empty : last < first
+  · exact ⟨0, Store.computeCommitteeWeightBetweenSlots_of_gt empty⟩
+  simp only [Store.computeCommitteeWeightBetweenSlots, bind_ok_iff] at read
+  obtain ⟨result, read, -⟩ := read
+  simp only [Store.computeCommitteeWeightAndMembers, empty, ↓reduceIte, bind_ok_iff] at read
+  obtain ⟨covered, coverage, rest⟩ := read
+  cases covered
+  · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok_iff] at rest
+    obtain ⟨participants, windowOk, -⟩ := rest
+    exact maximum_exists_of_total coverage windowOk totalOk (inside coverage participants windowOk)
+  · exact ⟨total, by
+      rw [Store.computeCommitteeWeightBetweenSlots_of_covered coverage, totalOk]; rfl⟩
+
 /-- Every member of a successful slot committee is active at that slot in the head state. -/
 private theorem active_of_slotCommittee {store : Store preset fork} {head : Root} {slot : Slot}
     {state : BeaconState preset fork} {members : Std.TreeSet ValidatorIndex}
@@ -282,18 +309,31 @@ private theorem active_of_slotCommittee {store : Store preset fork} {head : Root
       ((mem_getActiveValidatorIndices within).mp
         (mem_getActiveValidatorIndices_of_getBeaconCommittee (mapError_ok_iff.mp computed) seated))
 
+/-- A window member is active in the held head state at the epoch of one of the window's slots. -/
+public theorem active_at_slot_of_committeeWindow {store : Store preset fork} {head : Root}
+    {first last : Slot} {state : BeaconState preset fork} {members : Std.TreeSet ValidatorIndex}
+    (within : state.RegistryWithinLimit) (held : store.blockState head = .ok state)
+    (read : store.getCommitteesBetweenSlots head first last = .ok members) :
+    ∀ v ∈ members, ∃ slot, first ≤ slot ∧ slot ≤ last ∧
+      isActiveAt state (computeEpochAtSlot preset slot) v.toNat = true := by
+  simp only [Store.getCommitteesBetweenSlots, bind_ok_iff, mapError_ok_iff] at read
+  obtain ⟨after, afterOk, folded⟩ := read
+  intro v member
+  rcases (mem_foldlM_committees_iff folded).mp member with
+    empty | ⟨offset, range, set, read, inside⟩
+  · simp at empty
+  · obtain ⟨low, high⟩ := (exists_offset_eq_iff afterOk).mp ⟨offset, range, rfl⟩
+    exact ⟨_, low, high, active_of_slotCommittee within held read v inside⟩
+
 /-- A window member is active at a queried epoch of the held head state. -/
 private theorem active_of_committeeWindow {store : Store preset fork} {head : Root}
     {first last : Slot} {state : BeaconState preset fork} {members : Std.TreeSet ValidatorIndex}
     (within : state.RegistryWithinLimit) (held : store.blockState head = .ok state)
     (read : store.getCommitteesBetweenSlots head first last = .ok members) :
     ∀ v ∈ members, ∃ epoch, isActiveAt state epoch v.toNat = true := by
-  simp only [Store.getCommitteesBetweenSlots, bind_ok_iff, mapError_ok_iff] at read
-  obtain ⟨_, _, folded⟩ := read
   intro v member
-  rcases (mem_foldlM_committees_iff folded).mp member with empty | ⟨offset, _, set, read, inside⟩
-  · simp at empty
-  · exact ⟨_, active_of_slotCommittee within held read v inside⟩
+  obtain ⟨_, -, -, active⟩ := active_at_slot_of_committeeWindow within held read v member
+  exact ⟨_, active⟩
 
 /-- Lookahead preserves unslashedness without a committee, chain or honest-set premise. -/
 private theorem notSlashed_lookahead {config : Config} {checks : SignatureChecks}
