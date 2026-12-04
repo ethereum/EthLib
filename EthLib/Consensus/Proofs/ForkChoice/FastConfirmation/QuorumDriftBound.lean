@@ -187,10 +187,10 @@ theorem quorumDrift_le_quorumReserve
   --
   -- The branch corrections from the boundary state, and from the middle state.
   obtain ⟨debitedKeys, -, -, -, debitedCard, -, gainSide, -, -, -, -, -, -, -, capsKept, -, -⟩ :=
-    (edge.append tailP).balanceCorrections_of_same_epoch electra callEpoch invR.balancesMatch
+    (edge.append tailP).balanceCorrections_of_same_epoch callEpoch invR.balancesMatch
       invR.exitsOrdered
   obtain ⟨-, creditedKeys, pc, deposit, -, creditedCard, -, lossSide, zeroOff, electraZero, budget,
-    -, -, -, -, -, -⟩ := tailP.balanceCorrections_of_same_epoch electra
+    -, -, -, -, -, -⟩ := tailP.balanceCorrections_of_same_epoch
       (callEpoch.trans middleEpoch.symm) invM.balancesMatch invM.exitsOrdered
   have blocksLe : (edge.append tailP).blockCount ≤
       pulled.slot.toNat - currentEpochStart pulled + 1 := by

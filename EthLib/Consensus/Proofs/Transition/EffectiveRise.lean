@@ -1085,8 +1085,8 @@ theorem effectiveRise_le
       (history.append pre).pendingConsolidation_invariant genesis electra withdrawDelay
   have queueP := run_queueFrom tailP altair callEpoch withdrawDelay reachable
   have queueZ := run_queueFrom toZ altair zEpoch withdrawDelay reachable
-  have wdP := Run.withdrawableKept_of_same_epoch tailP electra callEpoch invR.balancesMatch
-  have wdZ := Run.withdrawableKept_of_same_epoch toZ electra zEpoch invR.balancesMatch
+  have wdP := Run.withdrawableKept_of_same_epoch tailP callEpoch invR.balancesMatch
+  have wdZ := Run.withdrawableKept_of_same_epoch toZ zEpoch invR.balancesMatch
   -- The slot that ends the epoch.
   have nextZ : (getCurrentEpoch z'.state).toNat = (getCurrentEpoch zs).toNat + 1 := by
     rw [z'Epoch, epochZ]; exact nextR
@@ -1456,7 +1456,7 @@ theorem effectiveRise_le
       refine (swap _).trans (gainSum.trans (le_of_eq ?_))
       rfl
   -- The corrections of the branch of `y` inside the epoch.
-  have bc := Run.balanceCorrections_of_same_epoch toZ electra zEpoch invR.balancesMatch
+  have bc := Run.balanceCorrections_of_same_epoch toZ zEpoch invR.balancesMatch
     invR.exitsOrdered
   extract_lets stateZ pZ positionsZ validatorZ effectiveZ currentZ beforeZ recentZ
     slashedZ totalZ baseZ seatRewardZ seatsZ syncZ syncProposerZ

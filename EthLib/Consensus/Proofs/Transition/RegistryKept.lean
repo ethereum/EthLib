@@ -153,20 +153,20 @@ private theorem kept_slot {u w : ForkedBeaconState preset} (electra : .pectra �
 
 The withdrawable epoch of a key with an assigned exit can only rise, and only for a slashed key.
 
-The block is a checked signed block that succeeds from Electra, with no upgrade due.
+The block is a checked signed block that succeeds, with no upgrade due.
 
 Its input has matching validator and balance arrays. -/
 private theorem kept_block {fork : Fork} {a t : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
     {due : upgradeDue config ⟨fork, a⟩ = false}
     {ok : applySignedBlock config checks engine a signed true = .ok t}
-    (electra : .pectra ≤ fork) (matched : BalancesMatch a) :
+    (matched : BalancesMatch a) :
     RegistryKept a t := by
   have processed := (applySignedBlock_ok ok).2.1
   have frame := frame_processBlock processed
   refine ⟨registryLifecycle_processBlock processed, .of_frame frame, ?_⟩
   exact Run.withdrawableKept_of_same_epoch (Run.nil.snoc (Step.block engine signed due ok))
-    electra (by simp only [getCurrentEpoch, frame.slot]) matched
+    (by simp only [getCurrentEpoch, frame.slot]) matched
 
 /-- A run keeps an assigned exit at its epoch and keeps a slashed key slashed.
 
@@ -187,6 +187,6 @@ theorem Run.registryKept {x y : ForkedBeaconState preset}
     | block engine signed due ok =>
       -- The invariant at the block's input gives matching validator and balance arrays.
       exact kept_block (engine := engine) (signed := signed) (due := due) (ok := ok)
-        electraMiddle (pre.invariant holds).balancesMatch
+        (pre.invariant holds).balancesMatch
 
 end EthLib.Consensus

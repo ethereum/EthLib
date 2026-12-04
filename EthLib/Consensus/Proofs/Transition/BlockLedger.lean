@@ -466,11 +466,10 @@ theorem lives_processAttesterSlashing {slashing : AttesterSlashing preset fork}
     (show Lives s (s, false).1 ∧ RegistryLifecycle s (s, false).1 from
       ⟨Lives.refl s, .refl s⟩) folded).1
 
-/-- From Electra a deposit keeps every old validator.
+/-- A deposit keeps every old validator.
 
 The new one keeps both of its epochs unassigned. -/
 theorem lives_processDeposit {before : fork < .hegota} {deposit : Deposit}
-    (electra : .pectra ≤ fork)
     (computed : processDeposit config checks before s deposit = .ok t) : Lives s t := by
   refine Lives.of_prefix ?_ fun index w none read =>
     (UnassignedKept.processDeposit computed s.validators.data.size (unassignedFrom_size s) index w
@@ -478,13 +477,20 @@ theorem lives_processDeposit {before : fork < .hegota} {deposit : Deposit}
         rw [Array.getElem?_eq_getElem inside] at none; cases none) read).1
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok computed
   intro index old found
-  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨early, _⟩
+  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨-, pending⟩
   · exact found
   · exact found
   · have inside := (Array.getElem?_eq_some_iff.mp found).1
     simpa [addValidatorToRegistry_validators_eq_push added, Array.getElem?_push,
       Nat.ne_of_lt inside] using found
-  · exact absurd electra (Nat.not_le_of_lt early)
+  · -- Before Electra the deposit raises a balance or adds a validator at the end.
+    rcases applyPendingDeposit_cases pending with rfl | ⟨_, raised⟩ | ⟨-, added⟩
+    · exact found
+    · rw [increaseBalance_validators raised]
+      exact found
+    · have inside := (Array.getElem?_eq_some_iff.mp found).1
+      simpa [addValidatorToRegistry_validators_eq_push added, Array.getElem?_push,
+        Nat.ne_of_lt inside] using found
 
 theorem lives_processVoluntaryExit {signed : SignedVoluntaryExit}
     (computed : processVoluntaryExit config checks s signed = .ok t) : Lives s t :=
@@ -1176,15 +1182,23 @@ private theorem Ledger.of_append {credit : ValidatorIndex → ℕ}
   fresh v member := absurd member (Finset.notMem_empty v)
   switched v member := absurd member (Finset.notMem_empty v)
 
-/-- From Electra a deposit moves no balance, since it only queues the amount.
+/-- A deposit credits at most one validator by an amount, and lowers no balance.
 
-A new validator gets a zero balance, which reads like no balance.
+From Electra it only queues the amount, so it credits nothing.
+
+A new validator then gets a zero balance, which reads like no balance.
+
+Before Electra a known key has its balance raised by the amount.
+
+A new key gets a new validator, with the amount as its balance.
 
 The balances must match the validators, so that a new validator gets a new balance. -/
 theorem ledger_processDeposit {before : fork < .hegota} {deposit : Deposit}
-    (electra : .pectra ≤ fork) (matched : BalancesMatch s)
+    (matched : BalancesMatch s)
     (computed : processDeposit config checks before s deposit = .ok t) :
-    Ledger s t ∅ ∅ 0 0 0 := by
+    ∃ (key : ValidatorIndex) (amount : ℕ),
+      Ledger s t ∅ ∅ 0 (fun v => if v = key then amount else 0) 0 ∧
+      amount ≤ deposit.data.amount.toNat ∧ (.pectra ≤ fork → amount = 0) := by
   obtain ⟨-, -, next, -, applied⟩ := processDeposit_ok computed
   generalize hs' : { s with eth1DepositIndex := fun _ => next } = s' at applied
   have balances' : s'.balances = s.balances := by rw [← hs']
@@ -1193,19 +1207,30 @@ theorem ledger_processDeposit {before : fork < .hegota} {deposit : Deposit}
     unfold BalancesMatch at matched ⊢; rw [balances', validators']; exact matched
   have actual' (i : ℕ) : actualBalanceAt ⟨fork, s'⟩ i = actualBalanceAt ⟨fork, s⟩ i := by
     simp only [actualBalanceAt, balances']
-  rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, queuedEq⟩ | ⟨early, _⟩
-  · exact Ledger.of_append (.inl (by rw [validators'])) fun v => by
-      have := actual' v.toNat; exact ⟨by simp; omega, by omega⟩
-  · subst queuedEq
+  -- A step that credits nothing credits nothing to one key.
+  have nothing (ledger : Ledger s t ∅ ∅ 0 0 0) : ∃ (key : ValidatorIndex) (amount : ℕ),
+      Ledger s t ∅ ∅ 0 (fun v => if v = key then amount else 0) 0 ∧
+      amount ≤ deposit.data.amount.toNat ∧ (.pectra ≤ fork → amount = 0) :=
+    ⟨0, 0, by convert ledger using 1; funext v; simp, Nat.zero_le _, fun _ => rfl⟩
+  -- A step that keeps the registry and the balances credits nothing.
+  have unchanged (same : t = s') : Ledger s t ∅ ∅ 0 0 0 := by
+    subst same
     exact Ledger.of_append (.inl (by rw [validators'])) fun v => by
+      have := actual' v.toNat; exact ⟨by simp; omega, by omega⟩
+  rcases applyDeposit_cases applied with same | ⟨_, _, _, rfl | ⟨-, added⟩, -, queuedEq⟩ |
+    ⟨early, pending⟩
+  · exact nothing (unchanged same)
+  · subst queuedEq
+    exact nothing <| Ledger.of_append (.inl (by rw [validators'])) fun v => by
       have := actual' v.toNat
       simp only [actualBalanceAt] at this ⊢
       exact ⟨by simp; omega, by omega⟩
   · obtain ⟨validatorsPushed, balancesPushed⟩ := addValidatorToRegistry_push added matched'
     have finalBalances : t.balances.data = s'.balances.data.push 0 := by
       rw [queuedEq]; exact balancesPushed
-    refine Ledger.of_append (.inr ⟨_, by rw [queuedEq, ← validators']; exact validatorsPushed⟩)
-      fun v => ?_
+    refine nothing <|
+      Ledger.of_append (.inr ⟨_, by rw [queuedEq, ← validators']; exact validatorsPushed⟩)
+        fun v => ?_
     -- An appended zero balance reads like no balance.
     have zero : actualBalanceAt ⟨fork, t⟩ v.toNat = actualBalanceAt ⟨fork, s⟩ v.toNat := by
       rw [actualBalanceAt_push finalBalances, ← actual' v.toNat]
@@ -1214,7 +1239,41 @@ theorem ledger_processDeposit {before : fork < .hegota} {deposit : Deposit}
         simp [actualBalanceAt, at_end]
       · rfl
     exact ⟨by simp [zero], by omega⟩
-  · exact absurd electra (Nat.not_le_of_lt early)
+  · -- Before Electra the deposit applies at once.
+    have notElectra : ¬.pectra ≤ fork := Nat.not_le_of_lt early
+    rcases applyPendingDeposit_cases pending with same | ⟨index, raised⟩ | ⟨-, added⟩
+    · exact nothing (unchanged same)
+    · -- A known key: its balance rises by the amount.
+      refine ⟨index, deposit.data.amount.toNat, Ledger.of_append
+        (.inl (by rw [increaseBalance_validators raised, validators'])) fun v => ?_,
+        le_rfl, fun electra => absurd electra notElectra⟩
+      have raise := actualBalanceAt_increaseBalance raised v.toNat
+      have := actual' v.toNat
+      have iff : index.toNat = v.toNat ↔ v = index :=
+        ⟨fun h => (UInt64.toNat_inj.mp h).symm, fun h => h ▸ rfl⟩
+      by_cases equal : v = index
+      · simp only [equal, ↓reduceIte, iff.mpr equal] at raise ⊢
+        constructor <;> omega
+      · simp only [equal, ↓reduceIte, mt iff.mp equal] at raise ⊢
+        constructor <;> omega
+    · -- A new key: the amount is the balance of a new validator at the end.
+      obtain ⟨validatorsPushed, balancesPushed⟩ := addValidatorToRegistry_push added matched'
+      refine ⟨UInt64.ofNat s.balances.data.size, deposit.data.amount.toNat, Ledger.of_append
+        (.inr ⟨_, by rw [← validators']; exact validatorsPushed⟩) fun v => ?_,
+        le_rfl, fun electra => absurd electra notElectra⟩
+      have pushed := actualBalanceAt_push balancesPushed v.toNat
+      rw [actual', balances'] at pushed
+      rw [pushed]
+      split
+      · rename_i atEnd
+        have key : v = UInt64.ofNat s.balances.data.size := by
+          rw [← atEnd]; simp
+        have empty : actualBalanceAt ⟨fork, s⟩ v.toNat = 0 := by
+          simp [actualBalanceAt, atEnd]
+        rw [ite_eq_left key]
+        dsimp only
+        omega
+      · exact ⟨by split <;> omega, le_rfl⟩
 
 /-- Writing a validator that compounds exactly when the old one did moves no balance. -/
 private theorem Ledger.setValidator {i : ValidatorIndex} {old new : Validator}
@@ -1673,6 +1732,187 @@ theorem ledger_processSyncAggregate {altair : .altair ≤ fork}
       switched := fun v member => absurd member (Finset.notMem_empty v) }
 
 end Steps
+
+/-! ## The index of the next deposit -/
+
+section Index
+
+variable {fork : Fork} {s t : BeaconState preset fork}
+
+/-- The index of the next deposit of the deposit contract.
+
+It is meaningful only before Heze: from Heze the state holds no such index, and it reads as zero.
+-/
+def depositIndexAt (s : BeaconState preset fork) : ℕ :=
+  if before : fork < .hegota then (s.eth1DepositIndex before).toNat else 0
+
+/-- A step that keeps the index of the next deposit. -/
+def IndexKept (s t : BeaconState preset fork) : Prop :=
+  t.eth1DepositIndex = s.eth1DepositIndex
+
+theorem IndexKept.refl (s : BeaconState preset fork) : IndexKept s s := rfl
+
+theorem IndexKept.trans {u : BeaconState preset fork} (one : IndexKept s u)
+    (two : IndexKept u t) : IndexKept s t :=
+  Eq.trans two one
+
+/-- A step that keeps the index reads the same index of the next deposit. -/
+theorem IndexKept.depositIndexAt (kept : IndexKept s t) :
+    BlockLedger.depositIndexAt t = BlockLedger.depositIndexAt s := by
+  unfold BlockLedger.depositIndexAt IndexKept at *
+  rw [kept]
+
+private theorem indexKept_setBalance {index : ValidatorIndex} {balance : Gwei}
+    (set : s.setBalance index balance = .ok t) : IndexKept s t := by
+  obtain ⟨_, rfl⟩ := setBalance_ok set
+  rfl
+
+private theorem indexKept_increaseBalance {index : ValidatorIndex} {delta : Gwei}
+    (computed : increaseBalance s index delta = .ok t) : IndexKept s t := by
+  obtain ⟨_, set⟩ := increaseBalance_ok computed
+  exact indexKept_setBalance set
+
+private theorem indexKept_decreaseBalance {index : ValidatorIndex} {delta : Gwei}
+    (computed : decreaseBalance s index delta = .ok t) : IndexKept s t := by
+  obtain ⟨_, set⟩ := decreaseBalance_ok computed
+  exact indexKept_setBalance set
+
+private theorem indexKept_setValidatorAt {position : Nat} {validator : Validator}
+    (set : s.setValidatorAt position validator = .ok t) : IndexKept s t := by
+  obtain ⟨_, rfl⟩ := setValidatorAt_ok set
+  rfl
+
+private theorem indexKept_setValidator {index : ValidatorIndex} {validator : Validator}
+    (set : s.setValidator index validator = .ok t) : IndexKept s t :=
+  indexKept_setValidatorAt (by rwa [← setValidator_eq_setValidatorAt])
+
+private theorem indexKept_initiateValidatorExit {index : ValidatorIndex}
+    (computed : initiateValidatorExit config s index = .ok t) : IndexKept s t := by
+  obtain ⟨_, _, ⟨_, rfl⟩ | ⟨_, _, _, _, queue, _, set⟩⟩ := initiateValidatorExit_ok computed
+  · exact IndexKept.refl _
+  refine IndexKept.trans ?_ (indexKept_setValidator set)
+  unfold exitQueue at queue
+  split at queue
+  · obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps queue
+    rfl
+  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at queue
+    obtain ⟨_, _, rfl, _⟩ := queue
+    rfl
+
+private theorem indexKept_addValidatorToRegistry {pubkey : Cryptography.Bls.BLSPubkey}
+    {withdrawalCredentials : Bytes32} {amount : Gwei}
+    (computed : addValidatorToRegistry s pubkey withdrawalCredentials amount = .ok t) :
+    IndexKept s t :=
+  (addValidatorToRegistry_eth1 computed).1
+
+/-- Every step of an epoch that the frame laws name keeps the index of the next deposit. -/
+theorem indexKeptLaws : EpochFrameLaws (@IndexKept preset fork) where
+  refl := IndexKept.refl
+  trans one two := one.trans two
+  setValidatorAt set _ _ _ _ _ := indexKept_setValidatorAt set
+  increaseBalance := indexKept_increaseBalance
+  decreaseBalance := indexKept_decreaseBalance
+  initiateValidatorExit := indexKept_initiateValidatorExit
+  addValidatorToRegistry added _ := indexKept_addValidatorToRegistry added
+  eth1DataVotes _ _ := rfl
+  inactivityScores _ _ := rfl
+  slashings _ _ := rfl
+  randaoMixes _ _ := rfl
+  historicalRoots _ _ := rfl
+  historicalSummaries _ _ := rfl
+  participationRecords _ := rfl
+  pendingDeposits _ _ _ := rfl
+  pendingConsolidations _ _ := rfl
+  syncCommittees _ _ _ := rfl
+  proposerLookahead _ _ := rfl
+  ptcWindow _ _ := rfl
+
+private theorem indexKept_slashValidator {slashedIndex : ValidatorIndex}
+    {whistleblowerIndex : Option ValidatorIndex}
+    (computed : slashValidator config s slashedIndex whistleblowerIndex = .ok t) :
+    IndexKept s t := by
+  obtain ⟨run, done⟩ := slashValidator_ok computed
+  have cancelled : IndexKept run.last t := by
+    rw [done, run.result_writes]
+    rfl
+  refine (indexKept_initiateValidatorExit run.exitedOk).trans <|
+    ((indexKept_setValidator run.markedOk).trans ?_).trans <|
+    (indexKept_decreaseBalance run.loweredOk).trans <|
+    (indexKept_increaseBalance run.raisedOk).trans <|
+    (indexKept_increaseBalance run.lastOk).trans cancelled
+  rfl
+
+theorem indexKept_processProposerSlashing {slashing : ProposerSlashing}
+    (computed : processProposerSlashing config checks s slashing = .ok t) : IndexKept s t :=
+  indexKept_slashValidator (slashValidator_of_processProposerSlashing computed)
+
+theorem indexKept_processAttesterSlashing {slashing : AttesterSlashing preset fork}
+    (computed : processAttesterSlashing config checks s slashing = .ok t) : IndexKept s t := by
+  have folded := foldlM_slashIfSlashable_of_processAttesterSlashing computed
+  refine foldlM_ok_invariant (fun step => IndexKept s step.1)
+    (fun step _ next before ok => ?_) (show IndexKept s (s, false).1 from IndexKept.refl s) folded
+  obtain ⟨state, slashedAny⟩ := step
+  obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
+  exact before.trans (run.result_of slashedAny (IndexKept.refl _) fun _ _ slashed =>
+    indexKept_slashValidator slashed)
+
+theorem indexKept_processAttestation {attestation : Attestation preset fork}
+    {parentSlot : Slot}
+    (computed : processAttestation config checks s parentSlot attestation = .ok t) :
+    IndexKept s t := by
+  by_cases altair : Fork.altair ≤ fork
+  · rw [processAttestation_of_altair altair] at computed
+    obtain ⟨_, _, _, raised, raisedOk, written⟩ := processAttestationAltair_writes computed
+    have last : IndexKept raised t := by
+      rw [written]
+      rfl
+    have flags : ∀ (current : Bool) (participation : EpochParticipation preset fork),
+        IndexKept s (setEpochParticipation s current participation) := by
+      intro current participation
+      unfold setEpochParticipation
+      split <;> rfl
+    exact (flags _ _).trans ((indexKept_increaseBalance raisedOk).trans last)
+  obtain ⟨_, _, _, _, _, recorded, _⟩ :=
+    processAttestation_records (Nat.lt_of_not_le altair) computed
+  have kept := recordPendingAttestation_ok recorded
+  split at kept <;>
+  · obtain ⟨_, rest⟩ := kept
+    rw [← rest]
+    rfl
+
+theorem indexKept_processBlockHeader {block : BeaconBlock preset fork}
+    (computed : processBlockHeader s block = .ok t) : IndexKept s t := by
+  obtain ⟨_, _, rfl⟩ := processBlockHeader_eq computed
+  rfl
+
+theorem indexKept_processRandao {body : BeaconBlockBody preset fork}
+    (computed : processRandao config checks s body = .ok t) : IndexKept s t := by
+  obtain ⟨_, rfl⟩ := processRandao_eq computed
+  rfl
+
+theorem indexKept_processEth1Data {before : fork < .hegota} {body : BeaconBlockBody preset fork}
+    (computed : processEth1Data before s body = .ok t) : IndexKept s t := by
+  obtain ⟨_, _, rest⟩ := processEth1Data_eq computed
+  rw [← rest]
+  rfl
+
+theorem indexKept_processBlockExecution {engine : ExecutionEngine preset fork}
+    {body : BeaconBlockBody preset fork} {bellatrix : .bellatrix ≤ fork}
+    (computed : processBlockExecution config checks engine s body bellatrix = .ok t) :
+    IndexKept s t := by
+  refine processBlockExecution_of_writes IndexKept (IndexKept.refl _)
+    (fun one two => one.trans two) (fun withdrawn => ?_) (fun _ _ => rfl) computed
+  refine processWithdrawals_of IndexKept (IndexKept.refl _) (fun _ applied => ?_) withdrawn
+  apply applyExpectedWithdrawals_of_setters IndexKept IndexKept.refl
+    (fun one two => one.trans two) ?_ (computed := applied)
+  all_goals first
+    | exact fun _ _ => rfl
+    | intro _ _ _ ok
+      obtain ⟨_, ⟨_, _, rfl⟩ | ⟨-, lowered⟩⟩ := applyWithdrawal_cases ok
+      · rfl
+      · exact indexKept_decreaseBalance lowered
+
+end Index
 
 end BlockLedger
 
