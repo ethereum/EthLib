@@ -27,7 +27,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
     genesisTimeMs) J}
 
-/-- Honest justified epochs stay within the horizon that bounds the honest store epochs. -/
+/-- Honest justified epochs, realized and unrealized, stay within the horizon of store epochs. -/
 private theorem Execution.justified_epoch_le_horizon {anchor : Store preset fork}
     (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (anchored : ∀ w ∈ J, e.start w = anchor)
@@ -35,7 +35,8 @@ private theorem Execution.justified_epoch_le_horizon {anchor : Store preset fork
     (slots : 0 < config.SLOT_DURATION_MS) {horizon : Epoch} {last : Nat}
     (bounded : HonestStoreEpochsBounded (e := e) horizon last) :
     ∀ w ∈ J, ∀ k, (e.world k).time ≤ last →
-      ((e.world k).state w).justifiedCheckpoint.epoch ≤ horizon := by
+      ((e.world k).state w).justifiedCheckpoint.epoch ≤ horizon ∧
+        ((e.world k).state w).unrealizedJustifiedCheckpoint.epoch ≤ horizon := by
   intro w member k time
   have forward := e.forwardReachableWith
     (fun a ha => (anchored a ha) ▸ Store.ForwardReachableWith.anchor anchorStore) k w member
@@ -44,10 +45,10 @@ private theorem Execution.justified_epoch_le_horizon {anchor : Store preset fork
   have epochOk : ((e.world k).state w).getCurrentStoreEpoch config =
       .ok (computeEpochAtSlot preset current) := by
     simp [Store.getCurrentStoreEpoch, currentOk, bind, Except.bind, pure, Except.pure]
-  exact UInt64.le_trans
-    (forward.forwardReachable.justified_epoch_le_current sound slots
-      (UInt64.le_of_eq anchorSlot) epochOk).1
-    (bounded w member k _ time epochOk)
+  have current := forward.forwardReachable.justified_epoch_le_current sound slots
+    (UInt64.le_of_eq anchorSlot) epochOk
+  exact ⟨UInt64.le_trans current.1 (bounded w member k _ time epochOk),
+    UInt64.le_trans current.2 (bounded w member k _ time epochOk)⟩
 
 /-- Each honest store's justified checkpoint reads back its earlier finalized checkpoints.
 
@@ -79,8 +80,9 @@ public theorem Execution.finalizedFamily_or_historical_evidence {anchor : Store 
     HistoricalDirectSafetyEvidence (e := e) pre last := by
   exact e.finalized_prefix_or_accountable anchorStore anchored parameters genesis pre
     anchorSlot boundary (e.anchor_stateRoot_nonzero anchorStore anchored roots honest inTime) absent
-    (e.justified_epoch_le_horizon anchorStore anchored sound anchorSlot slots bounded) early enough
-    terminal
+    (fun w member k time =>
+      (e.justified_epoch_le_horizon anchorStore anchored sound anchorSlot slots bounded w member k
+        time).1) early enough terminal
 
 /-- Honest justified checkpoints agree at each epoch up to the horizon, or evidence holds. -/
 public theorem Execution.selectedCheckpointsAgree_or_evidence {anchor : Store preset fork}
@@ -188,7 +190,9 @@ public theorem Execution.heldFinality_or_evidence {anchor : Store preset fork}
     absent early enough terminal honestA honestB timeA timeB held after ordered inHorizon
   exact .inr ⟨a, honestA, b, honestB, i, j, timeA, timeB, result.resolve_left failed⟩
 
-/-- Each honest finalized checkpoint is on every honest justified chain at its epoch or later. -/
+/-- Each honest finalized checkpoint is on every honest justified chain at its epoch or later.
+
+That chain is of the realized or the unrealized justified checkpoint. -/
 public theorem Execution.crossStoreFinality_or_evidence {anchor : Store preset fork}
     (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (anchored : ∀ w ∈ J, e.start w = anchor)
@@ -206,9 +210,10 @@ public theorem Execution.crossStoreFinality_or_evidence {anchor : Store preset f
     (terminal : HeldTerminalStakeFloor (e := e) horizon last) :
     -- The two stores may be the same or different, at any events by the time.
     (∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ last → (e.world j).time ≤ last →
-      ((e.world i).state a).finalizedCheckpoint.epoch ≤
-        ((e.world j).state b).justifiedCheckpoint.epoch →
-      ((e.world j).state b).getCheckpointBlock ((e.world j).state b).justifiedCheckpoint.root
+      ∀ second : Checkpoint, (second = ((e.world j).state b).justifiedCheckpoint ∨
+        second = ((e.world j).state b).unrealizedJustifiedCheckpoint) →
+      ((e.world i).state a).finalizedCheckpoint.epoch ≤ second.epoch →
+      ((e.world j).state b).getCheckpointBlock second.root
         ((e.world i).state a).finalizedCheckpoint.epoch =
           .ok ((e.world i).state a).finalizedCheckpoint.root) ∨
     -- Otherwise two runs from the anchor give direct-safety evidence.
@@ -222,20 +227,28 @@ public theorem Execution.crossStoreFinality_or_evidence {anchor : Store preset f
   classical
   by_cases family : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ last →
       (e.world j).time ≤ last →
-      ((e.world i).state a).finalizedCheckpoint.epoch ≤
-        ((e.world j).state b).justifiedCheckpoint.epoch →
-      ((e.world j).state b).getCheckpointBlock ((e.world j).state b).justifiedCheckpoint.root
+      ∀ second : Checkpoint, (second = ((e.world j).state b).justifiedCheckpoint ∨
+        second = ((e.world j).state b).unrealizedJustifiedCheckpoint) →
+      ((e.world i).state a).finalizedCheckpoint.epoch ≤ second.epoch →
+      ((e.world j).state b).getCheckpointBlock second.root
         ((e.world i).state a).finalizedCheckpoint.epoch =
           .ok ((e.world i).state a).finalizedCheckpoint.root
   · exact .inl family
   push Not at family
-  obtain ⟨a, honestA, b, honestB, i, j, timeA, timeB, ordered, failed⟩ := family
+  obtain ⟨a, honestA, b, honestB, i, j, timeA, timeB, second, selected, ordered, failed⟩ := family
   have sound : Invariant anchorState := (DirectSafety.run_justified_separated pre genesis).1
+  -- Both justified epochs of the second store are within the horizon.
+  have inHorizon : second.epoch ≤ horizon := by
+    have within := e.justified_epoch_le_horizon anchorStore anchored sound anchorSlot slots
+      bounded b honestB j timeB
+    rcases selected with rfl | rfl
+    · exact within.1
+    · exact within.2
   have result := e.finalized_read_or_accountable anchorStore anchored parameters genesis pre
     anchorSlot boundary (e.anchor_stateRoot_nonzero anchorStore anchored roots honestA timeA)
-    absent (e.justified_epoch_le_horizon anchorStore anchored sound anchorSlot slots bounded)
-    early enough terminal honestA honestB timeA timeB ordered
-  exact .inr ⟨a, honestA, b, honestB, i, j, timeA, timeB, result.resolve_left failed⟩
+    absent early enough terminal honestA honestB timeA timeB selected inHorizon ordered
+  exact .inr ⟨a, honestA, b, honestB, i, j, timeA, timeB, second, selected,
+    result.resolve_left failed⟩
 
 /-- A block and state an honest sender holds reach each up-to-date honest receiver a delay later.
 
@@ -576,7 +589,9 @@ public theorem Execution.finalized_ancestor_of_heads_or_evidence
   swap
   · exact .inr (.inr direct)
   exact .inl (e.finalized_ancestor_of_heads sync slots positive window admitted fits anchored sound
-    anchorSlot start roots agree crossFinal caller receiver beginOk atStart nextOk followingOk
+    anchorSlot start roots agree
+    (fun a ha b hb i j ti tj => crossFinal a ha b hb i j ti tj _ (.inl rfl)) caller receiver
+    beginOk atStart nextOk followingOk
     afterNext byLast ready headOk)
 
 end EthLib.Consensus.Models.Network

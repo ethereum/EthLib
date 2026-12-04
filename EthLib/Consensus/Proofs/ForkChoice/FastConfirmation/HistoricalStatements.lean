@@ -744,18 +744,24 @@ def HeldStateFinalityEvidence {g : ForkedBeaconState preset}
 
 /-- Two honest stores have two runs from the anchor to held states that give direct-safety evidence.
 
+The second store's checkpoint is its justified or its unrealized justified checkpoint.
+
+The drift then counts up to one epoch past that checkpoint's epoch.
+
 With enough churn since the anchor, the stake inequality holds with no accountable key. -/
 def CrossStoreDirectSafetyEvidence {g : ForkedBeaconState preset}
     (pre : Run config checks g ⟨fork, anchorState⟩) (time : Nat) : Prop :=
   -- The two stores may be the same or different, at any events by the time.
   ∃ a ∈ J, ∃ b ∈ J, ∃ i j, (e.world i).time ≤ time ∧ (e.world j).time ≤ time ∧
-    -- The first store's finalized epoch is at most the second store's justified epoch.
-    ((e.world i).state a).finalizedCheckpoint.epoch ≤
-      ((e.world j).state b).justifiedCheckpoint.epoch ∧
-    -- The second store's justified root does not read the first store's finalized root.
+    -- The second checkpoint is the second store's justified or unrealized justified checkpoint.
+    ∃ second : Checkpoint, (second = ((e.world j).state b).justifiedCheckpoint ∨
+      second = ((e.world j).state b).unrealizedJustifiedCheckpoint) ∧
+    -- The first store's finalized epoch is at most the second checkpoint's epoch.
+    ((e.world i).state a).finalizedCheckpoint.epoch ≤ second.epoch ∧
+    -- The second root does not read the first store's finalized root.
     --
     -- The read is at the first store's finalized epoch.
-    ((e.world j).state b).getCheckpointBlock ((e.world j).state b).justifiedCheckpoint.root
+    ((e.world j).state b).getCheckpointBlock second.root
       ((e.world i).state a).finalizedCheckpoint.epoch ≠
         .ok ((e.world i).state a).finalizedCheckpoint.root ∧
     ∃ (stateA stateB : BeaconState preset fork)
@@ -767,12 +773,11 @@ def CrossStoreDirectSafetyEvidence {g : ForkedBeaconState preset}
       (∃ r : Root, ((e.world j).state b).blockStates[r]? = some stateB) ∧
       -- A terminal view of the first state has the first store's finalized checkpoint.
       va.state.finalizedCheckpoint = ((e.world i).state a).finalizedCheckpoint ∧
-      -- A terminal view of the second state has the second store's justified checkpoint.
-      vb.state.currentJustifiedCheckpoint = ((e.world j).state b).justifiedCheckpoint ∧
+      -- A terminal view of the second state has the second checkpoint.
+      vb.state.currentJustifiedCheckpoint = second ∧
       -- The evidence is the direct-safety stake inequality, or hash evidence on the two runs.
       --
       -- It is relative to the anchor, and its drift counts from the anchor.
-      DirectSafety.AccountableOrHashEvidence pre left right
-        ((e.world j).state b).justifiedCheckpoint.epoch.toNat
+      DirectSafety.AccountableOrHashEvidence pre left right second.epoch.toNat
 
 end EthLib.Consensus.Models.Network

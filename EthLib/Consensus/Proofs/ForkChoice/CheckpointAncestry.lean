@@ -694,6 +694,8 @@ private theorem Store.Reachable.finalized_ancestor_or_accountable_of_view {confi
 
 /-- One store's finalized checkpoint is early, or on the justified chain of another store.
 
+The justified checkpoint is the realized or the unrealized one.
+
 Otherwise runs to held states of the two stores bound accountable stake, or show hash evidence.
 
 The bound's drift counts from the anchor, up to one epoch past the justified epoch. -/
@@ -701,6 +703,7 @@ private theorem Store.Reachable.finalized_ancestor_or_accountable_between {confi
     {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {store earlier : Store preset fork} {g : ForkedBeaconState preset}
+    {j : Checkpoint}
     (reachable : Store.Reachable config anchorState anchorBlock store)
     (reachableEarlier : Store.Reachable config anchorState anchorBlock earlier)
     (parameters : DirectSafety.Parameters preset)
@@ -718,21 +721,22 @@ private theorem Store.Reachable.finalized_ancestor_or_accountable_between {confi
       ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
       earlier.blockStates[root]? = some state →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
-    (ordered : earlier.finalizedCheckpoint.epoch ≤ store.justifiedCheckpoint.epoch)
+    (selected : j = store.justifiedCheckpoint ∨ j = store.unrealizedJustifiedCheckpoint)
+    (ordered : earlier.finalizedCheckpoint.epoch ≤ j.epoch)
     (enough : ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
       (earlier.blockStates[root]? = some state ∨ store.blockStates[root]? = some state) →
       ∀ tail : Run config checks ⟨fork, anchorState⟩ ⟨fork, state⟩,
-        DirectSafety.EnoughStake (pre.append tail) store.justifiedCheckpoint.epoch.toNat)
+        DirectSafety.EnoughStake (pre.append tail) j.epoch.toNat)
     (heldEnough : ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
       (earlier.blockStates[root]? = some state ∨ store.blockStates[root]? = some state) →
-      (getCurrentEpoch state).toNat ≤ store.justifiedCheckpoint.epoch.toNat + 1 →
+      (getCurrentEpoch state).toNat ≤ j.epoch.toNat + 1 →
       GENESIS_EPOCH + 1 < getCurrentEpoch state →
       3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
         2 * Models.stake (DirectSafety.effectiveWeight state) (DirectSafety.activeKeys state)) :
     earlier.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState ∨
-    (store.isAncestor ⟨store.justifiedCheckpoint.root, .pending⟩
+    (store.isAncestor ⟨j.root, .pending⟩
         ⟨earlier.finalizedCheckpoint.root, .pending⟩ = .ok true ∧
-      store.getCheckpointBlock store.justifiedCheckpoint.root
+      store.getCheckpointBlock j.root
         earlier.finalizedCheckpoint.epoch = .ok earlier.finalizedCheckpoint.root) ∨
     ∃ (stateA stateB : BeaconState preset fork)
       (left : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateA⟩)
@@ -742,21 +746,21 @@ private theorem Store.Reachable.finalized_ancestor_or_accountable_between {confi
       (∃ rootA : Root, earlier.blockStates[rootA]? = some stateA) ∧
       (∃ rootB : Root, store.blockStates[rootB]? = some stateB) ∧
       va.state.finalizedCheckpoint = earlier.finalizedCheckpoint ∧
-      vb.state.currentJustifiedCheckpoint = store.justifiedCheckpoint ∧
+      vb.state.currentJustifiedCheckpoint = j ∧
       DirectSafety.AccountableOrHashEvidence pre left right
-        store.justifiedCheckpoint.epoch.toNat := by
+        j.epoch.toNat := by
   by_cases atAnchor : earlier.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState
   · exact .inl atAnchor
   have afterF : getCurrentEpoch anchorState < earlier.finalizedCheckpoint.epoch :=
     UInt64.not_le.mp atAnchor
-  have afterJ : getCurrentEpoch anchorState < store.justifiedCheckpoint.epoch :=
+  have afterJ : getCurrentEpoch anchorState < j.epoch :=
     UInt64.lt_iff_toNat_lt.mpr (Nat.lt_of_lt_of_le (UInt64.lt_iff_toNat_lt.mp afterF)
       (UInt64.le_iff_toNat_le.mp ordered))
   -- The justified checkpoint is the field of a view of a held state of the store.
   obtain ⟨rootB, stateB, right, vb, heldB, fieldB, selectedB, terminalB, pathB⟩ :=
     reachable.terminalView_of_after anchorSlot unknownParent imported early pre
       (fun _ _ held => heldEnough (.inr held)) (·.currentJustifiedCheckpoint) _ afterJ
-      (.inl ⟨rfl, .inl rfl⟩)
+      (.inl ⟨rfl, selected⟩)
   rcases reachable.finalized_ancestor_or_accountable_of_view reachableEarlier parameters genesis
       pre anchorSlot unknownEarlier importedEarlier earlyEarlier afterF ordered
       heldB fieldB selectedB terminalB pathB enough (fun _ _ held => heldEnough (.inl held)) with
@@ -840,7 +844,7 @@ theorem Store.Reachable.finalized_ancestor_or_accountable {config : Config}
       DirectSafety.AccountableOrHashEvidence pre left right
         store.justifiedCheckpoint.epoch.toNat := by
   exact reachable.finalized_ancestor_or_accountable_between reachable parameters genesis pre
-    anchorSlot unknownParent unknownParent imported imported early early
+    anchorSlot unknownParent unknownParent imported imported early early (.inl rfl)
     (Store.Reachable.ordered (DirectSafety.run_justified_separated pre genesis).1 reachable).1.1
     (fun _ _ held => enough (held.elim id id))
     (fun _ _ held => heldEnough (held.elim id id))
@@ -1001,6 +1005,8 @@ private theorem Store.Reachable.held_finalized_read_or_accountable {config : Con
 
 /-- An ordered earlier finality is on the justified chain, or the two stores give safety evidence.
 
+The justified checkpoint is the realized or the unrealized one.
+
 Both stores start at the same epoch-boundary anchor with a nonzero state root.
 
 The evidence is accountable stake relative to the anchor, or hash evidence of the two runs. -/
@@ -1008,6 +1014,7 @@ theorem Store.Reachable.finalized_prefix_or_accountable {config : Config}
     {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {store earlier : Store preset fork} {g : ForkedBeaconState preset}
+    {j : Checkpoint}
     (reachable : Store.Reachable config anchorState anchorBlock store)
     (reachableEarlier : Store.Reachable config anchorState anchorBlock earlier)
     (parameters : DirectSafety.Parameters preset)
@@ -1027,18 +1034,19 @@ theorem Store.Reachable.finalized_prefix_or_accountable {config : Config}
       ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
       earlier.blockStates[root]? = some state →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
-    (ordered : earlier.finalizedCheckpoint.epoch ≤ store.justifiedCheckpoint.epoch)
+    (selected : j = store.justifiedCheckpoint ∨ j = store.unrealizedJustifiedCheckpoint)
+    (ordered : earlier.finalizedCheckpoint.epoch ≤ j.epoch)
     (enough : ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
       (earlier.blockStates[root]? = some state ∨ store.blockStates[root]? = some state) →
       ∀ tail : Run config checks ⟨fork, anchorState⟩ ⟨fork, state⟩,
-        DirectSafety.EnoughStake (pre.append tail) store.justifiedCheckpoint.epoch.toNat)
+        DirectSafety.EnoughStake (pre.append tail) j.epoch.toNat)
     (heldEnough : ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
       (earlier.blockStates[root]? = some state ∨ store.blockStates[root]? = some state) →
-      (getCurrentEpoch state).toNat ≤ store.justifiedCheckpoint.epoch.toNat + 1 →
+      (getCurrentEpoch state).toNat ≤ j.epoch.toNat + 1 →
       GENESIS_EPOCH + 1 < getCurrentEpoch state →
       3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
         2 * Models.stake (DirectSafety.effectiveWeight state) (DirectSafety.activeKeys state)) :
-    store.getCheckpointBlock store.justifiedCheckpoint.root
+    store.getCheckpointBlock j.root
       earlier.finalizedCheckpoint.epoch = .ok earlier.finalizedCheckpoint.root ∨
     ∃ (stateA stateB : BeaconState preset fork)
       (left : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateA⟩)
@@ -1048,12 +1056,12 @@ theorem Store.Reachable.finalized_prefix_or_accountable {config : Config}
       (∃ rootA : Root, earlier.blockStates[rootA]? = some stateA) ∧
       (∃ rootB : Root, store.blockStates[rootB]? = some stateB) ∧
       va.state.finalizedCheckpoint = earlier.finalizedCheckpoint ∧
-      vb.state.currentJustifiedCheckpoint = store.justifiedCheckpoint ∧
+      vb.state.currentJustifiedCheckpoint = j ∧
       DirectSafety.AccountableOrHashEvidence pre left right
-        store.justifiedCheckpoint.epoch.toNat := by
+        j.epoch.toNat := by
   rcases reachable.finalized_ancestor_or_accountable_between reachableEarlier parameters genesis
       pre (UInt64.le_of_eq anchorSlot) unknownParent unknownEarlier imported importedEarlier
-      early earlyEarlier ordered enough heldEnough with atAnchor | ⟨-, read⟩ | evidence
+      early earlyEarlier selected ordered enough heldEnough with atAnchor | ⟨-, read⟩ | evidence
   · have sound : Invariant anchorState := (DirectSafety.run_justified_separated pre genesis).1
     have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by have := parameters.slots; omega
     have window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
@@ -1063,9 +1071,9 @@ theorem Store.Reachable.finalized_prefix_or_accountable {config : Config}
       rw [reachable.anchorState_root]
       exact fun eq => nonzero (Except.ok.inj eq)
     obtain ⟨epoch, hashed⟩ := reachableEarlier.finalized_eq_anchor_of_epoch_le atAnchor
-    have known : store.blocks.contains store.justifiedCheckpoint.root := by
+    have known : store.blocks.contains j.root := by
       rcases reachable.checkpoints_known sound (UInt64.le_of_eq anchorSlot) positive window
-          (checkpoint := store.justifiedCheckpoint) (by simp) with ⟨-, -, held⟩ |
+          (checkpoint := j) (by rcases selected with rfl | rfl <;> simp) with ⟨-, -, held⟩ |
         ⟨-, held⟩ | zero
       · exact held
       · exact held
@@ -1279,7 +1287,9 @@ private theorem Execution.held_floors {ν κ : Type*} [DecidableEq ν]
     · exact heldEnough a honestA i timeA root state held upper after
     · exact heldEnough b honestB j timeB root state held upper after
 
-/-- One honest node's finalized checkpoint is on another's justified chain, or there is evidence. -/
+/-- One honest node's finalized checkpoint is on another's justified chain, or there is evidence.
+
+That chain is of the realized or the unrealized justified checkpoint. -/
 theorem Execution.finalized_read_or_accountable {ν κ : Type*} [DecidableEq ν]
     {config : Config} {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : Message preset fork → Set (ν × κ)}
@@ -1296,9 +1306,6 @@ theorem Execution.finalized_read_or_accountable {ν κ : Type*} [DecidableEq ν]
     (nonzero : anchorBlock.stateRoot ≠ Vector.replicate 32 0)
     (unknown : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
       ((e.world k).state w).blocks[anchorBlock.parentRoot]? = none)
-    -- Every honest justified epoch is at most the horizon.
-    (bounded : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
-      ((e.world k).state w).justifiedCheckpoint.epoch ≤ horizon)
     (early : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
       ∀ next ∈ config.nextFork fork, ∀ (root : Root) (state : BeaconState preset fork),
       ((e.world k).state w).blockStates[root]? = some state →
@@ -1318,16 +1325,20 @@ theorem Execution.finalized_read_or_accountable {ν κ : Type*} [DecidableEq ν]
     {a b : ν} (honestA : a ∈ J) (honestB : b ∈ J) {i j : ℕ}
     -- Both nodes are at events by the time.
     (timeA : (e.world i).time ≤ time) (timeB : (e.world j).time ≤ time)
-    -- The second node's justified epoch is at or after the first node's finalized epoch.
-    (ordered : ((e.world i).state a).finalizedCheckpoint.epoch ≤
-      ((e.world j).state b).justifiedCheckpoint.epoch) :
-    ((e.world j).state b).getCheckpointBlock ((e.world j).state b).justifiedCheckpoint.root
+    -- The second checkpoint is the justified or unrealized justified one of the second node.
+    {second : Checkpoint}
+    (selected : second = ((e.world j).state b).justifiedCheckpoint ∨
+      second = ((e.world j).state b).unrealizedJustifiedCheckpoint)
+    -- Its epoch is at most the horizon.
+    (inHorizon : second.epoch ≤ horizon)
+    -- Its epoch is at or after the first node's finalized epoch.
+    (ordered : ((e.world i).state a).finalizedCheckpoint.epoch ≤ second.epoch) :
+    ((e.world j).state b).getCheckpointBlock second.root
         ((e.world i).state a).finalizedCheckpoint.epoch =
       .ok ((e.world i).state a).finalizedCheckpoint.root ∨
-    ((e.world i).state a).finalizedCheckpoint.epoch ≤
-        ((e.world j).state b).justifiedCheckpoint.epoch ∧
-      -- Otherwise the second justified root does not read the first finalized root at that epoch.
-      ((e.world j).state b).getCheckpointBlock ((e.world j).state b).justifiedCheckpoint.root
+    ((e.world i).state a).finalizedCheckpoint.epoch ≤ second.epoch ∧
+      -- Otherwise the second root does not read the first finalized root at that epoch.
+      ((e.world j).state b).getCheckpointBlock second.root
         ((e.world i).state a).finalizedCheckpoint.epoch ≠
           .ok ((e.world i).state a).finalizedCheckpoint.root ∧
       -- The evidence gives runs from the anchor to held states of the two stores.
@@ -1342,27 +1353,25 @@ theorem Execution.finalized_read_or_accountable {ν κ : Type*} [DecidableEq ν]
         (∃ rootB : Root, ((e.world j).state b).blockStates[rootB]? = some stateB) ∧
         -- A view of the first store holds the finalized checkpoint.
         va.state.finalizedCheckpoint = ((e.world i).state a).finalizedCheckpoint ∧
-        -- A view of the second store holds the justified checkpoint.
-        vb.state.currentJustifiedCheckpoint = ((e.world j).state b).justifiedCheckpoint ∧
+        -- A view of the second store holds the second checkpoint.
+        vb.state.currentJustifiedCheckpoint = second ∧
         -- The evidence is the direct-safety evidence on those runs.
         --
         -- Its drift counts from the anchor.
-        DirectSafety.AccountableOrHashEvidence pre left right
-          ((e.world j).state b).justifiedCheckpoint.epoch.toNat := by
-  by_cases readOk : ((e.world j).state b).getCheckpointBlock
-      ((e.world j).state b).justifiedCheckpoint.root
+        DirectSafety.AccountableOrHashEvidence pre left right second.epoch.toNat := by
+  by_cases readOk : ((e.world j).state b).getCheckpointBlock second.root
       ((e.world i).state a).finalizedCheckpoint.epoch =
         .ok ((e.world i).state a).finalizedCheckpoint.root
   · exact .inl readOk
   have forward (n : ℕ) (w : ν) (honest : w ∈ J) := e.forwardReachableWith
     (fun u hu => (start u hu) ▸ Store.ForwardReachableWith.anchor anchored) n w honest
   obtain ⟨calls, terminal⟩ := e.held_floors enough heldEnough honestA honestB timeA timeB
-    (bounded b honestB j timeB)
+    inHorizon
   rcases (forward j b honestB).reachable.finalized_prefix_or_accountable
       (forward i a honestA).reachable parameters genesis pre anchorSlot boundary nonzero
       (unknown b honestB j timeB) (unknown a honestA i timeA)
       (forward j b honestB).blockStatesFromParents (forward i a honestA).blockStatesFromParents
-      (early b honestB j timeB) (early a honestA i timeA) ordered calls terminal with
+      (early b honestB j timeB) (early a honestA i timeA) selected ordered calls terminal with
     read | ⟨stateA, stateB, left, right, va, vb, heldA, heldB, fieldA, fieldB, evidence⟩
   · exact absurd read readOk
   · exact .inr ⟨ordered, readOk, stateA, stateB, left, right, va, vb, heldA, heldB, fieldA, fieldB,
@@ -1451,7 +1460,8 @@ theorem Execution.finalized_prefix_or_accountable {ν κ : Type*} [DecidableEq �
   have ordered := UInt64.le_trans (e.checkpointsAdvance_of_le w later).2.epoch_le
     (forward.reachable.finalized_le_justified sound)
   rcases e.finalized_read_or_accountable anchored start parameters genesis pre anchorSlot boundary
-      nonzero unknown bounded early enough heldEnough honest honest earlyTime inTime ordered with
+      nonzero unknown early enough heldEnough honest honest earlyTime inTime (.inl rfl)
+      (bounded w honest k inTime) ordered with
     read | ⟨-, -, evidence⟩
   · exact absurd read failed
   · exact .inr ⟨w, honest, i, k, later, inTime, ordered, failed, evidence⟩

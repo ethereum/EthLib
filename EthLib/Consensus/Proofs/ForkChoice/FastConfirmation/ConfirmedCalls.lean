@@ -740,6 +740,70 @@ theorem observed_epoch_le_justified
     (fun r left right one two => agree u ctx.caller u ctx.caller n m nBound mBound r left right
       one two) boundaryOk aboveAnchor known read
 
+/-- An up-to-date honest receiver's justified epoch is at least a call's observed epoch.
+
+It assumes that honest justified and unrealized justified roots read honest finality.
+
+That finality is of their epoch or an earlier one. -/
+theorem observed_epoch_le_justified_of_finality
+    (ctx : CallsCtx (e := e) anchor u events firstSlot limit) {Δ : ℕ} (sync : e.Synchronous Δ)
+    (admitted : BlocksAdmitted e 0 Δ limit) (fits : DelayFits fork config genesisTimeMs Δ)
+    (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ limit → (e.world j).time ≤ limit →
+      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ((e.world i).state a).blocks[r]? = some left →
+      ((e.world j).state b).blocks[r]? = some right → left = right)
+    (finality : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ limit → (e.world j).time ≤ limit →
+      ∀ second : Checkpoint, (second = ((e.world j).state b).justifiedCheckpoint ∨
+        second = ((e.world j).state b).unrealizedJustifiedCheckpoint) →
+      ((e.world i).state a).finalizedCheckpoint.epoch ≤ second.epoch →
+      ((e.world j).state b).getCheckpointBlock second.root
+        ((e.world i).state a).finalizedCheckpoint.epoch =
+          .ok ((e.world i).state a).finalizedCheckpoint.root)
+    {i n : ℕ} {fcr after : FastConfirmationStore}
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
+    {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ}
+    (afterCall : (e.world n).time ≤ (e.world k).time) (bounded : (e.world k).time ≤ limit)
+    (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
+      ((e.world k).state w)) :
+    after.currentEpochObservedJustifiedCheckpoint.epoch ≤
+      ((e.world k).state w).justifiedCheckpoint.epoch := by
+  refine observed_epoch_le_justified ctx sync admitted fits agree calls receiver afterCall bounded
+    upToDate fun older => ?_
+  have reachedW := (e.forwardReachable
+    (fun x hx => (ctx.start x hx).symm ▸ Store.ForwardReachable.anchor ctx.anchored) k w
+    receiver).reachable
+  rcases call_observed_origin ctx calls with anchorCase | ⟨j, m, fcr', after', -, -, call', lt,
+      -, -, -, -, same⟩
+  · -- The anchor's finalized epoch is at most every honest finalized epoch.
+    obtain ⟨anchorRoot, -, -, -, -, finalizedEq, -, -⟩ := getForkchoiceStore_anchor ctx.anchored
+    rw [anchorCase, finalizedEq] at older
+    exact absurd reachedW.anchor_le_finalized (UInt64.not_le.mpr older)
+  -- Otherwise the earlier call's unrealized justified root reads the finalized checkpoint.
+  have nBound : (e.world n).time ≤ limit := afterCall.trans bounded
+  obtain ⟨before, timeLt⟩ := call_order ctx call'.1 calls.1 lt
+  have mBound : (e.world m).time ≤ limit := Nat.le_of_lt (timeLt.trans_le nBound)
+  rw [same] at older ⊢
+  have read := finality w receiver u ctx.caller k m bounded mBound _ (.inr rfl)
+    (UInt64.le_of_lt older)
+  -- The call's store holds the earlier store's blocks, so it reads the same.
+  have notZero := anchorState_hash_nonzero ctx.anchored ctx.start ctx.roots ctx.caller mBound
+  obtain ⟨boundary, finalBlock, boundaryOk, finalFound, finalLe, -⟩ :=
+    Store.isAncestor_of_getCheckpointBlock read
+  have aboveAnchor : anchorBlock.slot ≤ boundary :=
+    UInt64.le_trans ((ctx.forward m).reachable.anchorSlot_le (UInt64.le_of_eq ctx.anchorSlot)
+      finalFound) finalLe
+  obtain ⟨block, held⟩ : ∃ block, ((e.world m).state u).blocks[
+      ((e.world m).state u).unrealizedJustifiedCheckpoint.root]? = some block := by
+    rcases (ctx.forward m).reachable.checkpoints_known ctx.sound (UInt64.le_of_eq ctx.anchorSlot)
+        ctx.positive ctx.window (checkpoint := ((e.world m).state u).unrealizedJustifiedCheckpoint)
+        (by simp) with ⟨-, -, held⟩ | ⟨-, held⟩ | zero
+    · exact Option.isSome_iff_exists.mp (by rwa [← Std.TreeMap.contains_eq_isSome_getElem?])
+    · exact Option.isSome_iff_exists.mp (by rwa [← Std.TreeMap.contains_eq_isSome_getElem?])
+    · exact absurd zero notZero
+  exact Store.getCheckpointBlock_of_same_blocks (ctx.forward n).reachable
+    (fun r left right one two => agree u ctx.caller u ctx.caller m n mBound nBound r left right
+      one two) boundaryOk aboveAnchor ⟨block, e.blocks_of_le before.le held⟩ read
+
 /-- An honest receiver justified at a call's observed epoch holds the observed checkpoint.
 
 It assumes that honest stores agree on their selected checkpoints of one epoch up to the horizon.
@@ -1241,9 +1305,10 @@ The quorum drift follows from the parameters. -/
 structure Good (horizon : Epoch) (limit : ℕ) : Prop where
   agree : SelectedCheckpointsAgree (e := e) horizon limit
   finality : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ limit → (e.world j).time ≤ limit →
-    ((e.world i).state a).finalizedCheckpoint.epoch ≤
-      ((e.world j).state b).justifiedCheckpoint.epoch →
-    ((e.world j).state b).getCheckpointBlock ((e.world j).state b).justifiedCheckpoint.root
+    ∀ second : Checkpoint, (second = ((e.world j).state b).justifiedCheckpoint ∨
+      second = ((e.world j).state b).unrealizedJustifiedCheckpoint) →
+    ((e.world i).state a).finalizedCheckpoint.epoch ≤ second.epoch →
+    ((e.world j).state b).getCheckpointBlock second.root
       ((e.world i).state a).finalizedCheckpoint.epoch =
         .ok ((e.world i).state a).finalizedCheckpoint.root
   blocks : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ limit → (e.world j).time ≤ limit →
