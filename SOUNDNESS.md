@@ -4935,14 +4935,16 @@ The theorem assumes block agreement among honest stores, block admission, and a 
 It also assumes that, in the caller's store, the source's root reads the receiver's finalized checkpoint when that checkpoint is older.
 So such a receiver's justified epoch is never before the source's epoch.
 `Execution.justifiedRun_of_sourceOnParentChain` in `Consensus/Proofs/ForkChoice/FastConfirmation/QuorumDrift.lean` joins the two states by a run.
-Take a near receiver whose head descends from the parent, with a justified epoch at least the source's.
+Take a near receiver with a justified epoch at least the source's.
 The source and the receiver's justified state are then at the starts of their epochs, at most four epochs apart, and a run leads from the first to the second.
 The alternative is a collision of two honest stores.
-It assumes that the receiver's head chain reads its justified checkpoint: the justified block is that chain's last block at or before the start of the justified epoch.
+It assumes that the justified block's chain reads the source's block as the checkpoint block of the source's epoch.
 Without it the run can fail to exist.
 A justified block before the source's epoch can head a branch with no block up to the justified epoch, while the parent's chain has a block in between.
 The justified state then holds empty slots where the source holds that block, and the two states lie on different branches.
-No theorem derives this premise yet.
+The theorem proves the other fact the run needs: the justified block is at or before the start of the justified epoch.
+For that fact it assumes `HeldBlockStateRootsNonzero`, described above.
+No theorem derives the read of the source's block yet.
 `MemberObligations` also includes `LateDutyMajority` and `NewlyActiveVotersInHeadWindow` for the member's parent; they are assumptions on the run.
 A call that keeps its start walks no roots, and assumes nothing.
 The run also assumes `ByzantineCountedStake anchorEpoch 0 limit`, `TargetIncluded` and `StaleHeadVotersInWindow`, which are described above.

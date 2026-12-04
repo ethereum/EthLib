@@ -847,61 +847,33 @@ theorem Execution.quorumDriftWithin
 
 /-! ## The run from a call's source to a near receiver's justified state -/
 
-/-- The checkpoint block at a later epoch has the same checkpoint block at an earlier epoch. -/
-private theorem getCheckpointBlock_of_later {top root checkpoint : Root} {early late : Epoch}
-    (lateRead : store.getCheckpointBlock top late = .ok root)
-    (earlyRead : store.getCheckpointBlock top early = .ok checkpoint) (le : early ≤ late) :
-    store.getCheckpointBlock root early = .ok checkpoint := by
-  simp only [Store.getCheckpointBlock, bind_ok_iff, mapError_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at lateRead earlyRead
-  obtain ⟨lateStart, lateStartOk, lateNode, lateWalk, rfl⟩ := lateRead
-  obtain ⟨earlyStart, earlyStartOk, earlyNode, earlyWalk, rfl⟩ := earlyRead
-  have startsLe : earlyStart ≤ lateStart := by
-    have lateNat := (computeStartSlotAtEpoch_ok_iff.mp lateStartOk).2
-    have earlyNat := (computeStartSlotAtEpoch_ok_iff.mp earlyStartOk).2
-    rw [UInt64.le_iff_toNat_le, lateNat, earlyNat]
-    exact Nat.mul_le_mul_right _ (UInt64.le_iff_toNat_le.mp le)
-  -- The walk to the earlier start passes the node that the walk to the later start reaches.
-  have through := Store.getAncestor_trans startsLe lateWalk
-  rw [earlyWalk] at through
-  have rooted := Store.getAncestor_root (store := store) lateNode .pending earlyStart
-  rw [← through] at rooted
-  simp only [Store.getCheckpointBlock, earlyStartOk, Except.mapError, bind, Except.bind]
-  cases walk : store.getAncestor ⟨lateNode.root, .pending⟩ earlyStart with
-  | error error => simp [walk, Functor.map, Except.map] at rooted
-  | ok reached =>
-    simp only [walk, Functor.map, Except.map, Except.ok.injEq] at rooted
-    simp [rooted, pure, Except.pure]
-
 /-- A near receiver's justified state follows a call's source, or two honest stores collide.
 
-The receiver's head descends from the parent, and its chain reads the justified checkpoint. -/
+It assumes that the receiver's justified block reads the source's block on its chain. -/
 theorem Execution.justifiedRun_of_sourceOnParentChain {anchor : Store preset fork}
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
     (sound : Invariant anchorState) (slots : 0 < config.SLOT_DURATION_MS)
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    {last : ℕ} {u w : ValidatorIndex} (caller : u ∈ J) (receiver : w ∈ J) {n k : ℕ}
+    (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    {last : ℕ} (nonzero : HeldBlockStateRootsNonzero (e := e) last)
+    {u w : ValidatorIndex} (caller : u ∈ J) (receiver : w ∈ J) {n k : ℕ}
     (callTime : (e.world n).time ≤ last) (receiveTime : (e.world k).time ≤ last)
     -- The call's source is a checkpoint on the parent's chain, recent for the parent.
     {checkpoint : Checkpoint} {source : BeaconState preset fork} {parentRoot : Root}
     {parent : BeaconBlock preset fork}
     (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
-    (parentOk : ((e.world n).state u).block parentRoot = .ok parent)
     (onChain : SourceOnParentChain ((e.world n).state u) checkpoint parentRoot parent)
-    -- The receiver's head descends from the parent.
-    {head : ForkChoiceNode} {state : BeaconState preset fork} {epoch : Epoch}
-    (descends : ((e.world k).state w).isAncestor head ⟨parentRoot, .pending⟩ = .ok true)
+    {state : BeaconState preset fork} {epoch : Epoch}
     (stateOk : ((e.world k).state w).checkpointState
       ((e.world k).state w).justifiedCheckpoint = .ok state)
-    -- An assumption on the receiver's store: its head's chain reads its justified checkpoint.
+    -- An assumption on the receiver's store: its justified block's chain reads the source's block.
     --
     -- Without it, the justified block can be an earlier ancestor of the source's block.
     --
     -- Justified on another branch, its state then follows no run from the source.
-    (consistent : ((e.world k).state w).getCheckpointBlock head.root
-      ((e.world k).state w).justifiedCheckpoint.epoch =
-        .ok ((e.world k).state w).justifiedCheckpoint.root)
+    (justifiedRead : ((e.world k).state w).getCheckpointBlock
+      ((e.world k).state w).justifiedCheckpoint.root checkpoint.epoch = .ok checkpoint.root)
     (ordered : checkpoint.epoch ≤ ((e.world k).state w).justifiedCheckpoint.epoch)
     -- The receiver's epoch is at most two epochs after the parent's.
     (epochOk : ((e.world k).state w).getCurrentStoreEpoch config = .ok epoch)
@@ -924,50 +896,62 @@ theorem Execution.justifiedRun_of_sourceOnParentChain {anchor : Store preset for
     e.reachable (fun a ha => (start a ha) ▸ Store.Reachable.anchor anchored) i a honest
   have forward := e.forwardReachableWith
     (fun a ha => (start a ha) ▸ Store.ForwardReachableWith.anchor anchored) k w receiver
-  obtain ⟨parentLow, parentHigh, callerRead⟩ := onChain
-  have callerParent := Store.block_ok_iff.mp parentOk
+  obtain ⟨-, parentHigh, callerRead⟩ := onChain
   -- The caller's checkpoint block, at or before the first slot of the source's epoch.
   obtain ⟨boundary, checkpointBlock, boundaryOk, checkpointFound, checkpointLe, -⟩ :=
     Store.isAncestor_of_getCheckpointBlock callerRead
-  have boundaryLe : boundary ≤ parent.slot :=
-    computeStartSlotAtEpoch_le_of_epoch_le boundaryOk parentLow
-  -- The receiver holds the parent as the caller does.
-  have receiverParent : ((e.world k).state w).blocks[parentRoot]? = some parent := by
-    have read := descends
-    simp only [Store.isAncestor, bind_ok_iff] at read
-    obtain ⟨held, heldOk, -⟩ := read
-    have heldFound := Store.block_ok_iff.mp heldOk
-    rw [same _ parent held callerParent heldFound]
-    exact heldFound
-  -- The receiver's head reads the source's checkpoint block, and so does its justified block.
   have aboveAnchor : anchorBlock.slot ≤ boundary :=
     UInt64.le_trans ((reached u caller n).anchorSlot_le (UInt64.le_of_eq anchorSlot)
       checkpointFound) checkpointLe
-  have receiverRead := Store.getCheckpointBlock_of_same_blocks (reached w receiver k) same
-    boundaryOk aboveAnchor ⟨parent, receiverParent⟩ callerRead
-  have headRead := Store.getCheckpointBlock_of_isAncestor receiverParent descends
-    boundaryOk boundaryLe receiverRead
-  have justifiedRead := getCheckpointBlock_of_later consistent headRead ordered
   -- The receiver's states of the source's checkpoint block and of its justified block.
   obtain ⟨-, receiverCheckpoint, -, receiverCheckpointFound, -, -⟩ :=
-    Store.isAncestor_of_getCheckpointBlock headRead
+    Store.isAncestor_of_getCheckpointBlock justifiedRead
   obtain ⟨base, baseFound, -, -⟩ :=
     (reached w receiver k).blockStatesFromParents receiverCheckpointFound
-  obtain ⟨late, justifiedBlock, lateOk, justifiedFound, justifiedLe, -⟩ :=
-    Store.isAncestor_of_getCheckpointBlock consistent
-  obtain ⟨justifiedBase, slot, justifiedBaseFound, slotOk, stateComputed⟩ :=
+  obtain ⟨justifiedBase, late, justifiedBaseFound, lateOk, stateComputed⟩ :=
     e.checkpointStates_fixedChecks anchored start receiver (Store.checkpointState_ok_iff.mp stateOk)
-  rw [lateOk, Except.ok.injEq] at slotOk
-  subst slot
-  have justifiedBaseSlot := (reached w receiver k).blockState_slot_eq anchorSlot justifiedFound
-    justifiedBaseFound
-  have stateSlot := lookaheadState_slot (justifiedBaseSlot ▸ justifiedLe) stateComputed
   have boundaryNat := (computeStartSlotAtEpoch_ok_iff.mp boundaryOk).2
   have lateNat := (computeStartSlotAtEpoch_ok_iff.mp lateOk).2
   have orderedNat := UInt64.le_iff_toNat_le.mp ordered
-  have boundaryLate : boundary ≤ state.slot := by
-    rw [stateSlot, UInt64.le_iff_toNat_le, boundaryNat, lateNat]
+  have boundaryLeLate : boundary ≤ late := by
+    rw [UInt64.le_iff_toNat_le, boundaryNat, lateNat]
     exact Nat.mul_le_mul_right _ orderedNat
+  -- The justified block is at or before the first slot of the justified epoch.
+  obtain ⟨justifiedBlock, justifiedFound, justifiedLe⟩ :
+      ∃ block, ((e.world k).state w).blocks[((e.world k).state w).justifiedCheckpoint.root]? =
+        some block ∧ block.slot ≤ late := by
+    have notZero := anchorState_hash_nonzero anchored start nonzero receiver receiveTime
+    have fromRead {root : Root}
+        (read : ((e.world k).state w).getCheckpointBlock root
+          ((e.world k).state w).justifiedCheckpoint.epoch =
+            .ok ((e.world k).state w).justifiedCheckpoint.root) :
+        ∃ block, ((e.world k).state w).blocks[((e.world k).state w).justifiedCheckpoint.root]? =
+          some block ∧ block.slot ≤ late := by
+      obtain ⟨late', block, lateOk', found, le, -⟩ := Store.isAncestor_of_getCheckpointBlock read
+      rw [lateOk, Except.ok.injEq] at lateOk'
+      exact ⟨block, found, lateOk' ▸ le⟩
+    rcases (reached w receiver k).checkpoints_known sound (UInt64.le_of_eq anchorSlot) positive
+        window (checkpoint := ((e.world k).state w).justifiedCheckpoint) (by simp) with
+      ⟨-, hashed, -⟩ | ⟨later, -⟩ | zero
+    · -- The anchor block is at or before the source's boundary, so before the justified one.
+      obtain ⟨anchorRoot, anchorHashed, held⟩ := (reached w receiver k).anchor_known
+      rw [Except.ok.inj (hashed.symm.trans anchorHashed)]
+      exact ⟨anchorBlock, held, UInt64.le_trans aboveAnchor boundaryLeLate⟩
+    · rcases (reached w receiver k).justified_origins _ (.inl rfl) with
+        ⟨_, _, same⟩ | ⟨root, held, stored, same⟩ | ⟨root, held, pulled, stored, run, same⟩
+      · rw [same] at later
+        exact (UInt64.lt_irrefl _ later).elim
+      · exact fromRead (((reached w receiver k).getCheckpointBlock_of_blockState sound
+          (UInt64.le_of_eq anchorSlot) positive window stored (.inl (by simp [same]))
+          later).resolve_right notZero).1
+      · exact fromRead (((reached w receiver k).getCheckpointBlock_of_blockState sound
+          (UInt64.le_of_eq anchorSlot) positive window stored
+          (.inr ⟨pulled, run, by simp [same]⟩) later).resolve_right notZero).1
+    · exact (notZero zero).elim
+  have justifiedBaseSlot := (reached w receiver k).blockState_slot_eq anchorSlot justifiedFound
+    justifiedBaseFound
+  have stateSlot := lookaheadState_slot (justifiedBaseSlot ▸ justifiedLe) stateComputed
+  have boundaryLate : boundary ≤ state.slot := stateSlot ▸ boundaryLeLate
   -- The lookahead of the source's block runs on to the justified state.
   obtain ⟨middle, middleOk, runs⟩ := lookahead_runsTo anchorSlot forward boundaryOk baseFound
     justifiedBaseFound justifiedRead (reach_of_lookahead stateComputed) boundaryLate
