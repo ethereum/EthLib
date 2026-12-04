@@ -143,12 +143,16 @@ def recordAccountWrite (b : AccessListBuilder) (tx : TransactionState) (address 
   -- A balance equal to the balance before the transaction is not recorded as a change.
   let b := b.setField address (before.balance ≠ after.balance) after.balance
     (·.balanceChanges) fun r m => { r with balanceChanges := m }
-  -- Record the nonce after the transaction, when the nonce changed.
+  -- Record the post-transaction nonce, and no nonce equal to the pre-transaction nonce.
+  --
+  -- A creation that fails on an address collision, or in its init code, still raises that nonce.
   let b := b.setField address (before.nonce ≠ after.nonce) after.nonce
     (·.nonceChanges) fun r m => { r with nonceChanges := m }
-  -- Record the runtime code after the transaction, for each deployed or modified contract.
+  -- Record the post-transaction code of an account, when it differs from its code before.
   --
-  -- The same rule records the delegation indicator of each successful delegation.
+  -- That covers deployed runtime code, and a delegation indicator set, updated or cleared.
+  --
+  -- A cleared delegation is recorded as empty code.
   let codeChanged := before.codeHash ≠ after.codeHash
   let code ← if codeChanged then tx.getCode after.codeHash else pure .empty
   return b.setField address codeChanged code (·.codeChanges) fun r m => { r with codeChanges := m }
