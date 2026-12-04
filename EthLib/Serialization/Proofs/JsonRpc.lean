@@ -1194,6 +1194,35 @@ theorem fields_mkObj (what : String) {pairs : List (String × Lean.Json)}
       fun l h => h.imp_of_mem (fun {a b} _ _ hne heq => hne (by rw [heq]))
     exact (List.perm_ext_iff_of_nodup (nodup _ hd) (nodup _ distinct)).mpr hmem
 
+/-- An object with a key outside the given keys is rejected. -/
+theorem onlyKeys_rejects {kvs : Std.TreeMap.Raw String Lean.Json compare} {name : String}
+    {value : Lean.Json} {keys : List String} (what : String) (hmem : (name, value) ∈ kvs.toList)
+    (hk : name ∉ keys) : ∃ e, onlyKeys what keys (.obj kvs) = .error e := by
+  unfold onlyKeys
+  cases h : outsideField kvs.toList keys with
+  | none =>
+    have := List.find?_eq_none.1 h _ hmem
+    simp_all
+  | some p =>
+    obtain ⟨n, v⟩ := p
+    exact ⟨_, by simp only [h]; rfl⟩
+
+/-- An object of pairs with distinct names, each among the given keys, holds only those keys. -/
+theorem onlyKeys_mkObj (what : String) {keys : List String} {pairs : List (String × Lean.Json)}
+    (distinct : pairs.Pairwise fun a b => a.1 ≠ b.1) (named : ∀ p ∈ pairs, p.1 ∈ keys) :
+    onlyKeys what keys (Lean.Json.mkObj pairs) = .ok () := by
+  obtain ⟨kvs, hobj, -, hmem, -⟩ := toList_mkObj distinct
+  rw [hobj]
+  unfold onlyKeys
+  dsimp only
+  split
+  -- A pair that the search finds is a pair of the list, so its name is among the keys.
+  · rename_i name value hfind
+    have hkey := List.find?_some hfind
+    have hin := named _ ((hmem _).mp (List.mem_of_find?_eq_some hfind))
+    simp_all
+  · rfl
+
 /-- An object built from pairs with distinct names has the pairs that are not `null` as fields.
 
 They may come in another order. -/
@@ -1332,7 +1361,7 @@ theorem nullable_optionJson {α : Type} {f : Lean.Json → Read α} {g : α → 
 /-- Fields that are some pairs in another order hold only the names of those pairs. -/
 theorem hasOnly_of_perm {fs pairs : List (String × Lean.Json)} {names : List String}
     (h : fs.Perm pairs) (hn : ∀ p ∈ pairs, p.1 ∈ names) : hasOnly fs names = true := by
-  simp only [hasOnly, List.all_eq_true]
+  simp only [hasOnly, outsideField, Option.isNone_iff_eq_none, List.find?_eq_none]
   intro p hp
   simpa using hn p (h.mem_iff.mp hp)
 

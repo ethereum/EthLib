@@ -100,13 +100,6 @@ def blockOverrideKeys : List String :=
 def accountOverrideKeys : List String :=
   ["nonce", "balance", "code", "movePrecompileToAddress", "state", "stateDiff"]
 
-/-- An object of the request that holds only the given keys, or why it does not. -/
-def onlyKeys (what : String) (keys : List String) (j : Json) : Read Unit := do
-  let .obj kvs := j | reject s!"{what}: not an object"
-  match kvs.toList.find? fun (name, _) => !keys.contains name with
-  | some (name, _) => reject s!"{what}: unknown key {name}"
-  | none => pure ()
-
 /-- Block overrides, with only the keys of their schema. -/
 def blockOverrides (j : Json) : Read BlockOverrides := do
   onlyKeys "blockOverrides" blockOverrideKeys j

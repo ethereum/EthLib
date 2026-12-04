@@ -326,10 +326,14 @@ _SLOT = {"key": "0x0", "value": "0x0", "proof": []}
         ({"storageProof": [dict(_SLOT, key="0x" + "1" * 65)]}, "key: more than 64 hex digits"),
         ({"storageProof": [dict(_SLOT, key="0xA")]}, "key: not a hex digit"),
         ({"storageProof": [dict(_SLOT, key="00")]}, "key: no 0x marker"),
+        # The AccountProof and StorageProof schemas allow no other property, even of value null.
+        ({"extra": "0x0"}, "answer: unknown key extra"),
+        ({"extra": None}, "answer: unknown key extra"),
+        ({"storageProof": [dict(_SLOT, extra="0x0")]}, "slot: unknown key extra"),
     ],
 )
 def test_field_out_of_its_pattern(change: dict[str, Any], message: str) -> None:
-    """Lean reads each field of the answer in the pattern of its base type, before any check."""
+    """Lean reads each field in the pattern of its base type, and no other key, before any check."""
     with raises(TrieError, message) as error:
         trie.verify_account_proof(STATE_ROOT, {**_WITH_STORAGE, **change})
     assert error.value.code == 0
