@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `sendEth_blob` (`Execution/Proofs/Network/Session.lean`) states that an eth session never sends a Transactions message that holds a blob transaction.
+
 - In Lean, `answerJson_of_unstructured_params` (`Execution/Proofs/Rpc/Methods.lean`) states that a JSON-RPC object whose parameters are neither an array nor an object gets the error `-32600`.
   The response carries the identifier of the object if it can be read, else `null`.
 
@@ -2005,6 +2007,11 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- An eth session refuses to send a Transactions message that holds a blob transaction.
+  The Networking section of EIP-4844 says that nodes must not broadcast one.
+  `execution.network.session` reports such a send as `refused`, where it reported `sent`.
+  In Lean, `sendEth` (`Execution/Network/Session.lean`) reads the type of each transaction with `isBlobWire` (`Execution/Network/Transactions.lean`).
 
 - `engine.get_inclusion_list` leaves out a candidate of type `0x03`, a blob transaction, or `0x06`, a frame transaction of EIP-8141.
   EIP-7805 at `edba685` skips both in step 2 of its check, and says the method should omit them; `bogota.md` asks the same for blob transactions.

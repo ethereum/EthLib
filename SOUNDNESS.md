@@ -3535,11 +3535,12 @@ Before the peer's Status, only a Status that passes `checkStatus` is accepted, a
 The session keeps the requests that this node sent and that no response has answered yet, and a response must answer one of them.
 It keeps the hashes of the transactions sent, in Transactions or PooledTransactions, and received, and refuses a Transactions message that would send a transaction twice, or back to the peer that sent it.
 It also refuses an empty Transactions message, which "Transactions (0x02)" forbids.
+It refuses a Transactions message that holds a blob transaction, since the [Networking section of EIP-4844](https://eips.ethereum.org/EIPS/eip-4844#networking) says that nodes must not broadcast one.
 On the proof-of-stake networks that the session assumes, NewBlockHashes and NewBlock are discarded.
 `snapAllowed` says whether the shared capabilities meet the requirement of snap, since [Relation to eth](https://github.com/ethereum/devp2p/blob/277ceb399c15df86efb17d51eb58200c26879784/caps/snap.md#relation-to-eth) makes snap "a dependent satellite of eth".
 
 `receiveEth_beforeStatus`, `receiveEth_status_iff`, `receiveEth_response`, `receiveEth_unsolicited`, `receiveEth_discard`, `receiveEth_secondStatus`, `receiveEth_sentTxs` and `receiveEth_receivedTxs` (`Execution/Proofs/Network/Session.lean`) state the receiving steps.
-`sendEth_beforeStatus`, `sendEth_beforeOwnStatus` and `sendEth_pending` state the sending steps.
+`sendEth_beforeStatus`, `sendEth_beforeOwnStatus`, `sendEth_pending` and `sendEth_blob` state the sending steps.
 `run_sentTxs` and `run_no_resend` state that along any run of a session, a Transactions message sends no transaction that went out before, and none that the peer sent before it.
 `snapAllowed_iff` states that the requirement holds exactly when a capability named eth is shared.
 The session pairs a response with its request; the content of the response is judged apart, by `checkHeaders`, `receiptsMatch` and the other checks.

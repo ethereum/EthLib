@@ -152,6 +152,16 @@ def wireHash (tx : Encoded) : Hash32 :=
       else canonical
     | [] => canonical
 
+/-- Whether a transaction, as it crosses the wire, is a blob transaction: a typed one of type 3. -/
+def isBlobWire (tx : Encoded) : Bool :=
+  match tx.item with
+  -- EIP-2976: a typed transaction crosses as the byte string `tx-type || tx-data`.
+  --
+  -- EIP-4844: its type byte is `0x03`.
+  | .bytes b => b.data[0]? == some BLOB_TX_TYPE
+  -- EIP-2976: a legacy transaction crosses as an RLP list, with no type byte.
+  | .list _ => false
+
 /-- Why the transactions of a PooledTransactions do not answer a GetPooledTransactions. -/
 inductive PoolError where
   /-- The hashes of the transactions are not a sublist of the requested hashes.
