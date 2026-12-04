@@ -8,6 +8,7 @@ public import EthLib.Consensus.DataAvailability.Blob
 public import EthLib.Consensus.HonestProposer
 public import EthLib.Consensus.Proofs.Enr
 public import EthLib.Consensus.Proofs.Containers.Requests
+import EthLib.Consensus.Proofs.HonestAggregation
 
 /-!
 # Proofs: what an honest proposer computes
@@ -358,10 +359,12 @@ There is an order of the aggregates, each with its first committee, sorted by th
 The aggregation bits are those of each aggregate in that order.
 
 The signature is the aggregate of their signatures in that order, and the data is the first one's.
+
+That signature is not the point at infinity.
 -/
 theorem computeOnChainAggregate_spec {electra : .pectra ≤ fork}
     {networkAggregates : List (Attestation preset fork)} {attestation : Attestation preset fork}
-    (joined : computeOnChainAggregate electra networkAggregates = .ok attestation) :
+    (joined : computeOnChainAggregate electra networkAggregates = .ok (some attestation)) :
     ∃ ordered : List (CommitteeIndex × Attestation preset fork),
       (ordered.map (·.2)).Perm networkAggregates ∧
       ordered.Pairwise (fun a b => a.1 ≤ b.1) ∧
@@ -371,6 +374,7 @@ theorem computeOnChainAggregate_spec {electra : .pectra ≤ fork}
         (ordered.map (·.2.aggregationBits.bits)).foldl (· ++ ·) #[] ∧
       Signatures.aggregate (ordered.map fun entry => entry.2.signature).toArray =
         .ok attestation.signature ∧
+      attestation.signature ≠ Signatures.G2_POINT_AT_INFINITY ∧
       ∃ first, ordered.head? = some first ∧ attestation.data = first.2.data := by
   unfold computeOnChainAggregate at joined
   obtain ⟨keyed, keyedOk, joined⟩ := bind_ok_iff.mp joined
@@ -394,9 +398,50 @@ theorem computeOnChainAggregate_spec {electra : .pectra ≤ fork}
     · rename_i first headed
       split at joined
       · obtain ⟨signature, signed, joined⟩ := bind_ok_iff.mp joined
-        simp only [pure, Except.pure, Except.ok.injEq] at joined
+        -- At the point at infinity there is no attestation.
+        cases signature with
+        | none => simp [pure, Except.pure] at joined
+        | some signature =>
+        simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at joined
         subst joined
-        exact ⟨rfl, mapError_ok_iff.mp signed, first, headed, rfl⟩
+        obtain ⟨aggregated, apart⟩ :=
+          blsAggregateSignatures_eq_ok_some_iff.mp (mapError_ok_iff.mp signed)
+        exact ⟨rfl, aggregated, apart, first, headed, rfl⟩
+      · simp [throw, throwThe, MonadExceptOf.throw] at joined
+    · simp [throw, throwThe, MonadExceptOf.throw] at joined
+
+/-- From Electra, the on-chain aggregate is none only at the point at infinity.
+
+There is then an order of the aggregates, sorted by their first committee.
+
+Their signatures in that order aggregate to the point at infinity. -/
+theorem computeOnChainAggregate_eq_ok_none {electra : .pectra ≤ fork}
+    {networkAggregates : List (Attestation preset fork)}
+    (joined : computeOnChainAggregate electra networkAggregates = .ok none) :
+    ∃ ordered : List (CommitteeIndex × Attestation preset fork),
+      (ordered.map (·.2)).Perm networkAggregates ∧
+      ordered.Pairwise (fun a b => a.1 ≤ b.1) ∧
+      Signatures.aggregate (ordered.map fun entry => entry.2.signature).toArray =
+        .ok Signatures.G2_POINT_AT_INFINITY := by
+  unfold computeOnChainAggregate at joined
+  obtain ⟨keyed, keyedOk, joined⟩ := bind_ok_iff.mp joined
+  have seconds : keyed.map (·.2) = networkAggregates := by
+    have := map_of_mapM_ok (p := (·.2)) (q := id)
+      (fun x y step => (committeeOfAggregate_eq_ok_iff.mp step).2) keyedOk
+    simpa using this
+  have perm := List.mergeSort_perm keyed fun a b => decide (a.1 ≤ b.1)
+  refine ⟨keyed.mergeSort fun a b => decide (a.1 ≤ b.1), ?_, ?_, ?_⟩
+  · rw [← seconds]
+    exact perm.map _
+  · exact (List.pairwise_mergeSort committee_le_trans committee_le_total keyed).imp
+      of_decide_eq_true
+  · dsimp only at joined
+    split at joined
+    · split at joined
+      · obtain ⟨signature, signed, joined⟩ := bind_ok_iff.mp joined
+        cases signature with
+        | none => exact blsAggregateSignatures_eq_ok_none_iff.mp (mapError_ok_iff.mp signed)
+        | some signature => simp [pure, Except.pure] at joined
       · simp [throw, throwThe, MonadExceptOf.throw] at joined
     · simp [throw, throwThe, MonadExceptOf.throw] at joined
 
@@ -405,7 +450,7 @@ theorem computeOnChainAggregate_spec {electra : .pectra ≤ fork}
 A bit is set exactly when it is the first committee bit set by some network aggregate. -/
 theorem committeeBits_computeOnChainAggregate {electra : .pectra ≤ fork}
     {networkAggregates : List (Attestation preset fork)} {attestation : Attestation preset fork}
-    (joined : computeOnChainAggregate electra networkAggregates = .ok attestation)
+    (joined : computeOnChainAggregate electra networkAggregates = .ok (some attestation))
     (index : Fin preset.MAX_COMMITTEES_PER_SLOT.toNat) :
     (attestation.committeeBits electra).bits[index] = true ↔
       ∃ aggregate ∈ networkAggregates,
@@ -418,7 +463,10 @@ theorem committeeBits_computeOnChainAggregate {electra : .pectra ≤ fork}
   split at joined
   · split at joined
     · obtain ⟨signature, -, joined⟩ := bind_ok_iff.mp joined
-      simp only [pure, Except.pure, Except.ok.injEq] at joined
+      cases signature with
+      | none => simp [pure, Except.pure] at joined
+      | some signature =>
+      simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at joined
       subst joined
       simp only [Fin.getElem_fin, Vector.getElem_ofFn, List.contains_iff_mem, List.mem_map]
       constructor
@@ -439,23 +487,31 @@ theorem committeeBits_computeOnChainAggregate {electra : .pectra ≤ fork}
 
 Each contribution names a subcommittee below the number of subnets, and no two name the same one.
 
-A bit is set exactly when the contribution of its subcommittee sets the bit of its seat there.
+The signatures of the contributions, in their order, aggregate.
 
-The signature is the aggregate of the signatures of the contributions, in their order. -/
+When that aggregate is not the point at infinity, it is the signature of the sync aggregate.
+
+A bit is then set exactly when the contribution of its subcommittee sets the bit of its seat there.
+
+At the point at infinity, the sync aggregate sets no bit and has that point as its signature. -/
 theorem processSyncCommitteeContributions_spec
     {contributions : List (SyncCommitteeContribution preset)} {aggregate : SyncAggregate preset}
     (built : processSyncCommitteeContributions contributions = .ok aggregate) :
     (∀ contribution ∈ contributions,
       contribution.subcommitteeIndex.toNat < Networking.Enr.SYNC_COMMITTEE_SUBNET_COUNT) ∧
     (contributions.map (·.subcommitteeIndex)).Nodup ∧
-    (∀ participant : Fin preset.SYNC_COMMITTEE_SIZE.toNat,
-      aggregate.syncCommitteeBits.bits[participant.val] = true ↔
-        ∃ contribution ∈ contributions, ∃ seat : Fin (syncSubcommitteeSize preset),
-          participant.val =
-            contribution.subcommitteeIndex.toNat * syncSubcommitteeSize preset + seat.val ∧
-          contribution.aggregationBits.bits[seat.val] = true) ∧
+    ((∀ participant : Fin preset.SYNC_COMMITTEE_SIZE.toNat,
+        aggregate.syncCommitteeBits.bits[participant.val] = true ↔
+          ∃ contribution ∈ contributions, ∃ seat : Fin (syncSubcommitteeSize preset),
+            participant.val =
+              contribution.subcommitteeIndex.toNat * syncSubcommitteeSize preset + seat.val ∧
+            contribution.aggregationBits.bits[seat.val] = true) ∧
+      Signatures.aggregate (contributions.map (·.signature)).toArray =
+        .ok aggregate.syncCommitteeSignature ∧
+      aggregate.syncCommitteeSignature ≠ Signatures.G2_POINT_AT_INFINITY ∨
     Signatures.aggregate (contributions.map (·.signature)).toArray =
-      .ok aggregate.syncCommitteeSignature := by
+        .ok Signatures.G2_POINT_AT_INFINITY ∧
+      aggregate = ⟨⟨Vector.replicate _ false⟩, Signatures.G2_POINT_AT_INFINITY⟩) := by
   unfold processSyncCommitteeContributions at built
   split at built
   · simp [throw, throwThe, MonadExceptOf.throw] at built
@@ -465,9 +521,8 @@ theorem processSyncCommitteeContributions_spec
   · simp [throw, throwThe, MonadExceptOf.throw] at built
   rename_i once
   obtain ⟨signature, signed, built⟩ := bind_ok_iff.mp built
-  simp only [pure, Except.pure, Except.ok.injEq] at built
-  subst built
-  refine ⟨fun contribution member => ?_, ?_, fun participant => ?_, mapError_ok_iff.mp signed⟩
+  rw [mapError_ok_iff] at signed
+  refine ⟨fun contribution member => ?_, ?_, ?_⟩
   · have below := List.find?_eq_none.mp inRange contribution member
     simpa using below
   · refine List.nodup_iff_count.mpr fun index => ?_
@@ -476,6 +531,16 @@ theorem processSyncCommitteeContributions_spec
       simpa using once
     · rw [List.count_eq_zero_of_not_mem member]
       exact Nat.zero_le _
+  cases signature with
+  | none =>
+    -- At the point at infinity, the aggregate sets no bit.
+    simp only [pure, Except.pure, Except.ok.injEq] at built
+    exact .inr ⟨blsAggregateSignatures_eq_ok_none_iff.mp signed, built.symm⟩
+  | some signature =>
+  simp only [pure, Except.pure, Except.ok.injEq] at built
+  subst built
+  obtain ⟨aggregated, apart⟩ := blsAggregateSignatures_eq_ok_some_iff.mp signed
+  refine .inl ⟨fun participant => ?_, aggregated, apart⟩
   · simp only [Vector.getElem_ofFn, List.any_eq_true, Bool.and_eq_true, decide_eq_true_eq]
     constructor
     · rintro ⟨contribution, member, quotient, set⟩

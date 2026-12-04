@@ -705,8 +705,7 @@ eth_consensus_compute_new_state_root(
 );
 
 extern lean_object*
-eth_consensus_compute_on_chain_aggregate(
-  lean_object* name, lean_object* fork, lean_object* aggregates);
+eth_consensus_compute_on_chain_aggregate(lean_object* args);
 
 extern lean_object*
 eth_consensus_get_attestation_data(
@@ -714,8 +713,7 @@ eth_consensus_get_attestation_data(
   uint64_t head_slot, uint64_t committee_index, uint64_t payload_status);
 
 extern lean_object*
-eth_consensus_get_aggregate_signature(
-  lean_object* name, lean_object* fork, lean_object* attestations);
+eth_consensus_get_aggregate_signature(lean_object* args);
 
 extern lean_object*
 eth_consensus_construct_attestation(
@@ -2175,12 +2173,7 @@ py_consensus_compute_on_chain_aggregate(
   PyObject* self,
   PyObject* args
 ) {
-  PyObject *name_obj, *fork_obj, *list_obj;
-  if (!PyArg_ParseTuple(args, "OOO", &name_obj, &fork_obj, &list_obj)) return NULL;
-  lean_object* a[3];
-  if (named_list_args(name_obj, fork_obj, list_obj, "aggregates", a) < 0) return NULL;
-  return except_into_pybytes(eth_consensus_compute_on_chain_aggregate(a[0], a[1], a[2]),
-    PROPOSER_ERROR);
+  return call_pyvalue_export(eth_consensus_compute_on_chain_aggregate, args, 3, PROPOSER_ERROR);
 }
 
 PyObject*
@@ -2233,12 +2226,7 @@ py_consensus_get_aggregate_signature(
   PyObject* self,
   PyObject* args
 ) {
-  PyObject *name_obj, *fork_obj, *list_obj;
-  if (!PyArg_ParseTuple(args, "OOO", &name_obj, &fork_obj, &list_obj)) return NULL;
-  lean_object* a[3];
-  if (named_list_args(name_obj, fork_obj, list_obj, "attestations", a) < 0) return NULL;
-  return except_into_pybytes(eth_consensus_get_aggregate_signature(a[0], a[1], a[2]),
-    VALIDATOR_DUTY_ERROR);
+  return call_pyvalue_export(eth_consensus_get_aggregate_signature, args, 3, VALIDATOR_DUTY_ERROR);
 }
 
 PyObject*

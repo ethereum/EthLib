@@ -592,7 +592,8 @@ private theorem constructAggregate_ne_indexOutOfRange {state : BeaconState prese
   rcases bind_eq_error failed with failed | ⟨_, -, failed⟩
   · obtain ⟨_, -, mapped⟩ := mapError_eq_error_iff.mp failed
     cases mapped
-  · simp [pure, Except.pure] at failed
+  · rename_i signature
+    cases signature <;> simp [pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at failed
 
 /-- An aggregate of single attestations fails for an index out of range in one case only.
 
@@ -622,7 +623,8 @@ private theorem constructAggregateOfSingleAttestations_indexOutOfRange_iff
   · rcases bind_eq_error failed with failed | ⟨_, -, failed⟩
     · obtain ⟨_, -, mapped⟩ := mapError_eq_error_iff.mp failed
       cases mapped
-    · simp [pure, Except.pure] at failed
+    · rename_i signature
+      cases signature <;> simp [pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at failed
   · simp [throw, throwThe, MonadExceptOf.throw] at failed
 
 /-- Before Electra, the aggregate answer refuses with a code other than 500 in two cases only.
@@ -785,13 +787,15 @@ theorem mem_filter_data_committee_of_find?_singleMatchesRequest {singles : List 
   simp only [singleMatchesRequest, Bool.and_eq_true, beq_iff_eq] at matched
   exact List.mem_filter.mpr ⟨List.mem_of_find?_eq_some found, by simp [matched.2]⟩
 
-/-- Before Electra, code 500 of the aggregate answer comes exactly when one of three faults occurs.
+/-- Before Electra, code 500 of the aggregate answer comes exactly when one of four faults occurs.
 
 That refusal also needs a first match whose block is verified.
 
 The committee has no value, or an attestation with the data of that match has bits of another size.
 
-The third is that the signature of such an attestation does not decode. -/
+The third is that the signature of such an attestation does not decode.
+
+The fourth is that their signatures aggregate to the point at infinity. -/
 theorem aggregateAttestation_internal_iff_faults_of_lt_electra {state : BeaconState preset fork}
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
@@ -807,24 +811,31 @@ theorem aggregateAttestation_internal_iff_faults_of_lt_electra {state : BeaconSt
             ((∃ attestation ∈ attestations.filter (·.data = first.data),
                 attestation.aggregationBits.bits.size ≠ committee.size) ∨
               -- The signature of such an attestation does not decode.
-              ∃ attestation ∈ attestations.filter (·.data = first.data),
-                ∃ error, G2.uncompress attestation.signature = .error error)) := by
+              (∃ attestation ∈ attestations.filter (·.data = first.data),
+                ∃ error, G2.uncompress attestation.signature = .error error) ∨
+              -- Their signatures aggregate to the point at infinity.
+              Signatures.aggregate ((attestations.filter (·.data = first.data)).map
+                (·.signature)).toArray = .ok Signatures.G2_POINT_AT_INFINITY)) := by
   rw [aggregateAttestation_internal_iff_of_lt_electra before]
   refine exists_congr fun first => and_congr_right fun found => and_congr_right fun _ => ?_
   -- The first match has the requested slot and index.
   have matched := List.find?_some found
   simp only [matchesRequest, Bool.and_eq_true, beq_iff_eq] at matched
-  rw [exists_constructAggregate_eq_error_iff, matched.1.2, matched.2, getAggregateSignature,
-    Signatures.exists_aggregate_map_eq_error_iff
+  simp only [exists_constructAggregate_eq_error_iff, matched.1.2, matched.2,
+    getAggregateSignature, blsAggregateSignatures_eq_error_iff,
+    blsAggregateSignatures_eq_ok_none_iff]
+  rw [Signatures.exists_aggregate_map_eq_error_iff
       (mem_filter_data_of_find?_matchesRequest found)]
 
-/-- From Electra, code 500 of the aggregate answer comes exactly when one of four faults occurs.
+/-- From Electra, code 500 of the aggregate answer comes exactly when one of five faults occurs.
 
 That refusal also needs a verified first match, and an index below the most committees of a slot.
 
 The committee has no value, an attester is outside it, or before Gloas it is too large.
 
-The fourth is that the signature of a joined single attestation does not decode. -/
+The fourth is that the signature of a joined single attestation does not decode.
+
+The fifth is that their signatures aggregate to the point at infinity. -/
 theorem aggregateAttestation_internal_iff_faults_of_electra {state : BeaconState preset fork}
     {optimistic : OptimisticStore preset fork} {attestations : List (Attestation preset fork)}
     {singles : List SingleAttestation} {dataRoot : Root} {slot : Slot}
@@ -845,9 +856,13 @@ theorem aggregateAttestation_internal_iff_faults_of_electra {state : BeaconState
               -- Before Gloas, the committee has more members than the limit of an attestation.
               (fork < .glamsterdam ∧ maxAttesters preset fork < committee.size) ∨
               -- The signature of such a single attestation does not decode.
-              ∃ single ∈ singles.filter (fun single =>
+              (∃ single ∈ singles.filter (fun single =>
                 single.data = first.data ∧ single.committeeIndex = committeeIndex),
-                ∃ error, G2.uncompress single.signature = .error error)) := by
+                ∃ error, G2.uncompress single.signature = .error error) ∨
+              -- Their signatures aggregate to the point at infinity.
+              Signatures.aggregate ((singles.filter (fun single =>
+                single.data = first.data ∧ single.committeeIndex = committeeIndex)).map
+                  (·.signature)).toArray = .ok Signatures.G2_POINT_AT_INFINITY)) := by
   rw [aggregateAttestation_internal_iff_of_electra electra]
   refine exists_congr fun first => and_congr_right fun found => and_congr_right fun _ =>
     and_congr_right fun inside => ?_
@@ -965,7 +980,12 @@ private theorem constructSyncCommitteeContribution_noMessages_iff
     rcases bind_eq_error failed with failed | ⟨_, -, failed⟩
     · obtain ⟨_, -, rfl⟩ := mapError_eq_error_iff.mp failed
       simp
-    · simp [pure, Except.pure] at failed
+    · rename_i signature
+      cases signature
+      · simp only [throw, throwThe, MonadExceptOf.throw, Except.error.injEq] at failed
+        subst failed
+        simp
+      · simp [pure, Except.pure] at failed
   have present : ¬∀ message ∈ messages, message.slot = state.slot →
       message.beaconBlockRoot ≠ blockRoot := by
     simpa [List.filter_eq_nil_iff] using empty
@@ -973,7 +993,7 @@ private theorem constructSyncCommitteeContribution_noMessages_iff
     fun slot root failed => absurd rfl ((never _ failed).1 slot root),
     fun index limit failed => (never _ failed).2 index limit rfl⟩
 
-/-- A contribution of members fails only for want of messages, or on a signature.
+/-- A contribution of members fails only for want of messages, on a signature, or at infinity.
 
 A member is a known validator with a key of the subcommittee.
 
@@ -985,7 +1005,8 @@ private theorem constructSyncCommitteeContribution_members_error
     (failed : constructSyncCommitteeContribution state committee blockRoot subcommitteeIndex
       (messages.filter (inSubcommittee state
         (syncSubcommitteePubkeys committee subcommitteeIndex.toNat))) = .error fault) :
-    fault = .noMessages state.slot blockRoot ∨ ∃ error, fault = .bls error := by
+    fault = .noMessages state.slot blockRoot ∨ (∃ error, fault = .bls error) ∨
+      fault = .aggregateAtInfinity := by
   -- Each message that passes the filter comes from a known validator whose key holds a seat.
   have seated : ∀ message ∈ messages.filter (inSubcommittee state
       (syncSubcommitteePubkeys committee subcommitteeIndex.toNat)), ∃ validator,
@@ -1026,8 +1047,12 @@ private theorem constructSyncCommitteeContribution_members_error
     exact absurd keyAt (unseated seat)
   rcases bind_eq_error failed with failed | ⟨_, -, failed⟩
   · obtain ⟨error, -, rfl⟩ := mapError_eq_error_iff.mp failed
-    exact .inr ⟨error, rfl⟩
-  · simp [pure, Except.pure] at failed
+    exact .inr (.inl ⟨error, rfl⟩)
+  · rename_i signature
+    cases signature
+    · simp only [throw, throwThe, MonadExceptOf.throw, Except.error.injEq] at failed
+      exact .inr (.inr failed.symm)
+    · simp [pure, Except.pure] at failed
 
 /-- From Altair, the contribution answer refuses with a code other than 500 in three cases only.
 
@@ -1132,11 +1157,17 @@ theorem produceSyncCommitteeContribution_internal_iff {state : BeaconState prese
         -- That happens only at the largest 64-bit slot, whose next slot overflows.
         (syncCommitteeAtSlot state altair slot = none ∨
           -- Else code 500 when the construction of the contribution fails on a signature.
-          ∃ committee, syncCommitteeAtSlot state altair slot = some committee ∧ ∃ fault,
+          --
+          -- It fails too when the aggregate signature is the point at infinity.
+          ∃ committee, syncCommitteeAtSlot state altair slot = some committee ∧
+            ((∃ fault, constructSyncCommitteeContribution state committee root subcommitteeIndex
+              (messages.filter (inSubcommittee state
+                (syncSubcommitteePubkeys committee subcommitteeIndex.toNat))) =
+              .error (.bls fault)) ∨
             constructSyncCommitteeContribution state committee root subcommitteeIndex
               (messages.filter (inSubcommittee state
                 (syncSubcommitteePubkeys committee subcommitteeIndex.toNat))) =
-              .error (.bls fault)) := by
+              .error .aggregateAtInfinity)) := by
   unfold produceSyncCommitteeContribution
   by_cases same : slot = state.slot
   swap
@@ -1161,8 +1192,9 @@ theorem produceSyncCommitteeContribution_internal_iff {state : BeaconState prese
     | ok contribution => simp [pure, Except.pure]
     | error fault =>
       rcases constructSyncCommitteeContribution_members_error inRange built with
-        rfl | ⟨error, rfl⟩
+        rfl | ⟨error, rfl⟩ | rfl
       · simp [throw, throwThe, MonadExceptOf.throw, noMatch]
+      · simp [throw, throwThe, MonadExceptOf.throw, constructionError, internalError]
       · simp [throw, throwThe, MonadExceptOf.throw, constructionError, internalError]
 
 /-! ## Responses -/

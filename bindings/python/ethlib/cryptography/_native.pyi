@@ -1170,8 +1170,8 @@ def consensus_get_attestation_data(name: str, fork: str, state: bytes, head_root
     """The attestation data of an attester, from the head block and the state at its slot, as SSZ."""
     ...
 
-def consensus_get_aggregate_signature(name: str, fork: str, attestations: Sequence[bytes], /) -> bytes:
-    """The aggregate of the signatures of attestations, as 96 bytes."""
+def consensus_get_aggregate_signature(name: str, fork: str, attestations: list[bytes] | tuple[bytes, ...], /) -> bytes | None:
+    """The aggregate of the signatures of attestations, as 96 bytes, or none at infinity."""
     ...
 
 def consensus_construct_attestation(name: str, fork: str, state: bytes, config: dict[str, Any] | None, data: bytes, validator_index: int, secret_key: bytes, /) -> bytes:
@@ -1286,8 +1286,8 @@ def consensus_compute_new_state_root(name: str, fork: str, state: bytes, block: 
     """The root of the state after a block, to set as its state root, as 32 bytes."""
     ...
 
-def consensus_compute_on_chain_aggregate(name: str, fork: str, aggregates: Sequence[bytes], /) -> bytes:
-    """From Electra: the attestation on chain from network aggregates, as SSZ bytes."""
+def consensus_compute_on_chain_aggregate(name: str, fork: str, aggregates: list[bytes] | tuple[bytes, ...], /) -> bytes | None:
+    """From Electra: the attestation on chain from network aggregates, as SSZ bytes, or none."""
     ...
 
 def consensus_process_sync_committee_contributions(name: str, fork: str, contributions: Sequence[bytes], /) -> bytes:

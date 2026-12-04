@@ -123,13 +123,15 @@ def getAttestationData (state : BeaconState preset fork) (headRoot : Root) (head
 
 /-! ## Attestations -/
 
-/-- The aggregate of the signatures of some attestations, in order.
+/-- The aggregate of the signatures of some attestations, in order, or none at infinity.
+
+A validator does not broadcast an aggregate without a signature.
 
 It fails on an empty list, and on a signature that does not decode. -/
 def getAggregateSignature (attestations : List (Attestation preset fork)) :
-    Except BlsError BLSSignature :=
-  -- The BLS aggregate of their signatures, in order.
-  Signatures.aggregate (attestations.map (·.signature)).toArray
+    Except BlsError (Option BLSSignature) :=
+  -- The aggregate of their signatures, in order, or none at the point at infinity.
+  blsAggregateSignatures (attestations.map (·.signature)).toArray
 
 /-- Before Electra: the attestation of a validator, with the one bit of its seat in its committee.
 
@@ -175,7 +177,9 @@ The aggregate signature verifies only if no two attestations share a bit.
 
 It also fails when the committee of the data has no value, and when a signature does not decode.
 
-It fails when an attestation does not have one bit for each member of that committee. -/
+It fails when an attestation does not have one bit for each member of that committee.
+
+It fails when the aggregate signature is the point at infinity. -/
 def constructAggregate (state : BeaconState preset fork) (before : fork < .pectra)
     (data : AttestationData) (attestations : List (Attestation preset fork)) :
     Except ValidatorDutyError (Attestation preset fork) := do
@@ -200,7 +204,10 @@ def constructAggregate (state : BeaconState preset fork) (before : fork < .pectr
         simpa [bits, ← sized] using
           first.aggregationBits.bound (Nat.lt_of_lt_of_le before (by decide))
       -- The signature is the aggregate of the signatures of `A`, in order.
-      let signature ← (getAggregateSignature (first :: rest)).mapError .bls
+      --
+      -- At the point at infinity there is no aggregate.
+      let some signature ← (getAggregateSignature (first :: rest)).mapError .bls
+        | throw .aggregateAtInfinity
       return {
         aggregationBits := ⟨bits, fun _ => bound⟩, data, signature
         committeeBits := fun electra => absurd electra (Nat.not_le_of_lt before) }
@@ -217,7 +224,9 @@ It also fails when the committee has no value, and when a signature does not dec
 
 It fails when an attester holds no seat in the committee.
 
-Before Gloas it fails when the committee exceeds the limit of an attestation. -/
+Before Gloas it fails when the committee exceeds the limit of an attestation.
+
+It fails when the aggregate signature is the point at infinity. -/
 def constructAggregateOfSingleAttestations (state : BeaconState preset fork)
     (data : AttestationData) (committeeIndex : CommitteeIndex)
     (singles : List SingleAttestation) : Except ValidatorDutyError (Attestation preset fork) := do
@@ -241,8 +250,10 @@ def constructAggregateOfSingleAttestations (state : BeaconState preset fork)
         -- Before Gloas, the bits fit the limit of an attestation.
         if bound : fork < .glamsterdam → bits.size ≤ maxAttesters preset fork then
           -- The signature is the aggregate of the signatures of `S`, in order.
-          let signature ← (Signatures.aggregate
-            (same.map (·.signature)).toArray).mapError .bls
+          --
+          -- At the point at infinity there is no aggregate.
+          let some signature ← (blsAggregateSignatures
+            (same.map (·.signature)).toArray).mapError .bls | throw .aggregateAtInfinity
           -- The committee bits set only bit `i`.
           return {
             aggregationBits := ⟨bits, bound⟩, data, signature
@@ -295,7 +306,9 @@ It fails when the index is not below the number of subnets, and when a validator
 
 It also fails when a signature does not decode.
 
-It fails when the key of a signer holds no seat of the subcommittee. -/
+It fails when the key of a signer holds no seat of the subcommittee.
+
+It fails when the aggregate signature is the point at infinity. -/
 def constructSyncCommitteeContribution (state : BeaconState preset fork)
     (committee : SyncCommittee preset) (blockRoot : Root) (subcommitteeIndex : UInt64)
     (messages : List SyncCommitteeMessage) :
@@ -323,8 +336,9 @@ def constructSyncCommitteeContribution (state : BeaconState preset fork)
         -- The seats come in order.
         let signatures := (List.finRange _).filterMap fun seat =>
           (keyed.find? (·.1 = seatKey seat)).map fun (_, message) => message.signature
-        -- The aggregate of those signatures.
-        let signature ← (Signatures.aggregate signatures.toArray).mapError .bls
+        -- The aggregate of those signatures; at the point at infinity there is no contribution.
+        let some signature ← (blsAggregateSignatures signatures.toArray).mapError .bls
+          | throw .aggregateAtInfinity
         -- The contribution is at the slot of the state, on the root, for the subcommittee `k`.
         --
         -- Bit `j` is set when the key at seat `j` signed.

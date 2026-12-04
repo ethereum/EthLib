@@ -19,6 +19,23 @@ open Base Cryptography.Bls Serialization.Ssz Serialization.Ssz.SszType
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config}
 
+/-- The signing root of the honest vote at a slot, targeting the current epoch, for a committee. -/
+def IsVoteRoot (config : Config) (state : BeaconState preset fork) (slot : Slot)
+    (index : CommitteeIndex) (root : Root) : Prop :=
+  -- The vote is at the slot; its index is the committee before Electra, and zero from Electra.
+  ∃ (data : AttestationData) (domain : Domain), data.slot = slot ∧
+    data.index = (if .pectra ≤ fork then 0 else index) ∧
+    -- It heads the latest block at its slot or before.
+    getBlockRootAtSlot state slot = .ok data.beaconBlockRoot ∧
+    -- Its source is the current justified checkpoint.
+    data.source = state.currentJustifiedCheckpoint ∧
+    -- It targets the latest block at the first slot of the current epoch or before.
+    data.target.epoch = getCurrentEpoch state ∧
+    getBlockRoot state (getCurrentEpoch state) = .ok data.target.root ∧
+    -- The root is under the attester domain at that epoch.
+    getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain ∧
+    computeSigningRoot data domain = .ok root
+
 /-- The conditions on a state for its honest proposer to carry the votes of the gap before it. -/
 structure ProposalConditions (config : Config) (honest : Finset ValidatorIndex)
     (key : ValidatorIndex → Signatures.SecretKey) (budget scoreBound gap : Nat)
@@ -64,16 +81,19 @@ structure ProposalConditions (config : Config) (honest : Finset ValidatorIndex)
   capacity : gap * (if .pectra ≤ fork then 1
       else (getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat) ≤
     (parameters preset fork).MAX_ATTESTATIONS.toNat
-  /-- Before Electra, the honest keys of a committee of the gap do not sum to zero.
+  /-- The signatures of the vote of a committee of the gap by its honest members do not cancel.
+
+  They do not aggregate to the point at infinity, so their keys do not sum to zero either.
 
   This is an assumption. -/
-  committeeKeys : ¬.pectra ≤ fork → ∀ (slot : Slot) (index : CommitteeIndex) committee,
+  committeeKeys : ∀ (slot : Slot) (index : CommitteeIndex) committee,
     computeEpochAtSlot preset slot = getCurrentEpoch state → slot < state.slot →
     state.slot.toNat ≤ slot.toNat + gap →
     index < getCommitteeCountPerSlot state (getCurrentEpoch state) →
     getBeaconCommittee state slot index = .ok committee → honestSigners honest committee ≠ [] →
-      (((honestSigners honest committee).map key).map (·.val)).sum ≠ 0
-  /-- From Electra, the keys of the honest members of a slot of the gap do not sum to zero.
+    ∀ root, IsVoteRoot config state slot index root →
+      Signatures.Apart ((honestSigners honest committee).map key) (packBytes root)
+  /-- From Electra, the honest signatures of the vote of a slot of the gap do not cancel.
 
   This is an assumption. -/
   slotKeys : .pectra ≤ fork → ∀ (slot : Slot) committees,
@@ -82,7 +102,8 @@ structure ProposalConditions (config : Config) (honest : Finset ValidatorIndex)
     (List.range (getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat).mapM
       (fun position => getBeaconCommittee state slot position.toUInt64) = .ok committees →
     committees.flatMap (honestSigners honest) ≠ [] →
-      (((committees.flatMap (honestSigners honest)).map key).map (·.val)).sum ≠ 0
+    ∀ root, IsVoteRoot config state slot 0 root →
+      Signatures.Apart ((committees.flatMap (honestSigners honest)).map key) (packBytes root)
   /-- Any list of attestations that fits in a block completes to an honest block of the proposer.
 
   That is an assumption, on the execution layer and on the deposit data.
@@ -328,6 +349,33 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
           target :=
             ⟨getCurrentEpoch state, rootOf (getBlockRoot state (getCurrentEpoch state))⟩ } :=
     ⟨_, fun _ _ => rfl⟩
+  -- The signing root of the vote of a slot of the gap is that of an honest vote.
+  --
+  -- From Electra the index of a vote is zero, so any committee index names it.
+  have voteRoot : ∀ slot ∈ window, ∀ (committeeIndex index : CommitteeIndex) domain root,
+      (¬.pectra ≤ fork → committeeIndex = index) →
+      getDomain config state DOMAIN_BEACON_ATTESTER
+        (some (voteData slot committeeIndex).target.epoch) = .ok domain →
+      computeSigningRoot (voteData slot committeeIndex) domain = .ok root →
+      IsVoteRoot config state slot index root := by
+    intro slot member committeeIndex index domain root named domained rooted
+    refine ⟨voteData slot committeeIndex, domain, ?_, ?_, ?_, ?_, ?_, ?_, domained, rooted⟩
+    all_goals rw [voteDataEq]
+    · by_cases electra : .pectra ≤ fork
+      · simp only [electra, ↓reduceIte]
+      · simp only [electra, ↓reduceIte, named electra]
+    · exact headOk slot member
+    · exact targetOk slot member
+  -- The vote of a slot has a signing root.
+  have rootOfVote : ∀ (slot : Slot) (committeeIndex : CommitteeIndex), ∃ domain root,
+      getDomain config state DOMAIN_BEACON_ATTESTER
+        (some (voteData slot committeeIndex).target.epoch) = .ok domain ∧
+      computeSigningRoot (voteData slot committeeIndex) domain = .ok root := by
+    intro slot committeeIndex
+    obtain ⟨domain, domained⟩ := getDomain_total config state DOMAIN_BEACON_ATTESTER
+      (some (voteData slot committeeIndex).target.epoch)
+    obtain ⟨root, rooted⟩ := computeSigningRoot_total (voteData slot committeeIndex) domain
+    exact ⟨domain, root, domained, rooted⟩
   -- An honest member of a committee of a slot of the gap casts an honest vote with that data.
   have honestVote : ∀ slot ∈ window, ∀ (committeeIndex : CommitteeIndex) members index,
       committeeIndex < getCommitteeCountPerSlot state (getCurrentEpoch state) →
@@ -406,10 +454,26 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       have sameEpoch := ((windowMem slot).mp member).1
       obtain ⟨committees, listedOk⟩ :=
         committeesOk slot member committeeIndex members index committeeOk seated
+      obtain ⟨-, before, within⟩ := (windowMem slot).mp member
+      have someSigner : committees.flatMap (honestSigners honest) ≠ [] :=
+        List.ne_nil_of_mem (List.mem_flatMap.mpr ⟨members,
+          mem_of_mapM_getBeaconCommittee listedOk (UInt64.lt_iff_toNat_lt.mp below)
+            committeeOk, mem_honestSigners.mpr ⟨seated, honestIndex⟩⟩)
       refine honestSlotAggregate_exists_ok electra committeesPositive (committees := committees)
         (by rw [voteDataEq]; dsimp only; rw [sameEpoch]; exact listedOk) (fun _ => ?_)
         ⟨members, mem_of_mapM_getBeaconCommittee listedOk (UInt64.lt_iff_toNat_lt.mp below)
           committeeOk, List.ne_nil_of_mem (mem_honestSigners.mpr ⟨seated, honestIndex⟩)⟩
+        (fun committee committeeListed signer domain root domained rooted => ?_)
+        (fun domain root domained rooted =>
+          conditions.slotKeys electra slot committees sameEpoch before within listedOk
+            someSigner root (voteRoot slot member 0 0 domain root (fun _ => rfl) domained rooted))
+      swap
+      · -- Each committee of the slot is read at a position below the count.
+        obtain ⟨position, positionListed, read⟩ := mapM_ok_mem listedOk committee committeeListed
+        exact conditions.committeeKeys slot position.toUInt64 committee sameEpoch before within
+          (Uint64.toUInt64_lt_of_lt (List.mem_range.mp positionListed)) read signer root
+          (voteRoot slot member 0 _ domain root (fun later => absurd electra later) domained
+            rooted)
       -- Each committee of the slot has at most the largest size, and there are few enough.
       have total := Base.sum_map_le (xs := committees) (f := Array.size)
           (high := preset.MAX_VALIDATORS_PER_COMMITTEE.toNat) fun committee committeeListed => by
@@ -476,10 +540,15 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
           honestIndex⟩, rfl⟩ := (datasMem data).mp listed
         rw [voteDataEq] at listedOk
         obtain ⟨sameEpoch, before, within⟩ := (windowMem slot).mp member
-        refine conditions.slotKeys electra slot committees sameEpoch before within listedOk ?_
-        exact List.ne_nil_of_mem (List.mem_flatMap.mpr ⟨members,
-          mem_of_mapM_getBeaconCommittee listedOk (UInt64.lt_iff_toNat_lt.mp below) committeeOk,
-          mem_honestSigners.mpr ⟨seated, honestIndex⟩⟩))
+        have someSigner : committees.flatMap (honestSigners honest) ≠ [] :=
+          List.ne_nil_of_mem (List.mem_flatMap.mpr ⟨members,
+            mem_of_mapM_getBeaconCommittee listedOk (UInt64.lt_iff_toNat_lt.mp below)
+              committeeOk, mem_honestSigners.mpr ⟨seated, honestIndex⟩⟩)
+        -- Signatures that do not cancel come from keys that do not sum to zero.
+        obtain ⟨domain, root, domained, rooted⟩ := rootOfVote slot 0
+        exact Signatures.sum_ne_zero_of_apart (by simpa using someSigner)
+          (conditions.slotKeys electra slot committees sameEpoch before within listedOk
+            someSigner root (voteRoot slot member 0 0 domain root (fun _ => rfl) domained rooted)))
       (by rw [carried]; exact made)
     refine exists_signed_of_processBlock (by rw [proposerIs]; exact honestProposer) honestBlock'
       (registered _ (by rw [proposerIs]; exact Finset.mem_insert_self _ _)) notDue processed ?_ ?_
@@ -554,10 +623,15 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
         fun vote listed => by
       obtain ⟨slot, member, committeeIndex, members, below, committeeOk, someSigner, rfl⟩ :=
         (votesMem vote).mp listed
-      obtain ⟨sameEpoch, -, -⟩ := (windowMem slot).mp member
+      obtain ⟨sameEpoch, before, within⟩ := (windowMem slot).mp member
       refine honestAttestation_exists_ok (committee := members)
         (fun _ => by rw [voteDataEq]; simp [electra]) (by rw [voteDataEq]; exact committeeOk)
         (fun _ => ?_) (fun electra' => absurd electra' electra) someSigner
+        (fun domain root domained rooted =>
+          conditions.committeeKeys slot committeeIndex members sameEpoch before within below
+            committeeOk someSigner root
+            (voteRoot slot member committeeIndex committeeIndex domain root (fun _ => rfl)
+              domained rooted))
       simp only [maxAttesters, electra, ↓reduceIte]
       exact conditions.committeeSizes slot committeeIndex members sameEpoch below committeeOk
     have made := List.mapM_eq_ok_iff_forall₂.mp attestationsOk
@@ -621,8 +695,13 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
         rw [membersOk, Except.ok.injEq] at committeeOk
         subst committeeOk
         obtain ⟨sameEpoch, before, within⟩ := (windowMem slot).mp member
-        exact conditions.committeeKeys electra slot committeeIndex _ sameEpoch before within
-          below membersOk someSigner)
+        -- Signatures that do not cancel come from keys that do not sum to zero.
+        obtain ⟨domain, root, domained, rooted⟩ := rootOfVote slot committeeIndex
+        exact Signatures.sum_ne_zero_of_apart (by simpa using someSigner)
+          (conditions.committeeKeys slot committeeIndex _ sameEpoch before within below membersOk
+            someSigner root
+            (voteRoot slot member committeeIndex committeeIndex domain root (fun _ => rfl)
+              domained rooted)))
       (by rw [carried]; exact made)
     refine exists_signed_of_processBlock (by rw [proposerIs]; exact honestProposer) honestBlock'
       (registered _ (by rw [proposerIs]; exact Finset.mem_insert_self _ _)) notDue processed ?_ ?_

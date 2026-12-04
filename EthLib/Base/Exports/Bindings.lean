@@ -1606,7 +1606,7 @@ def bindings : List Binding := [
     [`EthLib.Consensus.ValidatorDutyError], some "ValidatorDutyError"⟩,
   ⟨"consensus_get_aggregate_signature",
     `EthLib.Consensus.Exports.getAggregateSignatureExport,
-    "(name: str, fork: str, attestations: Sequence[bytes]) -> bytes",
+    "(name: str, fork: str, attestations: list[bytes]) -> bytes | None",
     [`EthLib.Consensus.ValidatorDutyError], some "ValidatorDutyError"⟩,
   ⟨"consensus_construct_attestation", `EthLib.Consensus.Exports.constructAttestationExport,
     "(name: str, fork: str, state: bytes, config: dict[str, Any] | None, data: bytes, " ++
@@ -1724,7 +1724,7 @@ def bindings : List Binding := [
     [`EthLib.Consensus.ProposerError], some "ProposerError"⟩,
   ⟨"consensus_compute_on_chain_aggregate",
     `EthLib.Consensus.Exports.computeOnChainAggregateExport,
-    "(name: str, fork: str, aggregates: Sequence[bytes]) -> bytes",
+    "(name: str, fork: str, aggregates: list[bytes]) -> bytes | None",
     [`EthLib.Consensus.ProposerError], some "ProposerError"⟩,
   ⟨"consensus_process_sync_committee_contributions",
     `EthLib.Consensus.Exports.processSyncCommitteeContributionsExport,

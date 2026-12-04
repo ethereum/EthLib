@@ -218,7 +218,8 @@ theorem isValidIndexedAttestation_constructAggregate {config : Config}
     exact False.elim (Nat.not_le_of_lt before (le_trans (by decide) gloas))
   apply indexed_attestation_of_aggregate computed sameData permuted nonempty bounded registered
     domained rooted signed sum
-  simpa only [getAggregateSignature, List.map_map, Function.comp_def] using aggregateSignature
+  rw [getAggregateSignature, blsAggregateSignatures_eq_ok_some_iff] at aggregateSignature
+  simpa only [List.map_map, Function.comp_def] using aggregateSignature.1
 
 /-- A single attestation holds its signer's index, committee, data and signature. -/
 theorem constructSingleAttestation_spec {config : Config} {state : BeaconState preset fork}

@@ -95,16 +95,24 @@ The execution layer accepts every payload, as in the vectors. -/
 def computeNewStateRootExport (args : PyValue) : Result PyValue :=
   pyExport computeNewStateRootOf args
 
-/-- From Electra: the attestation on chain from network aggregates, as SSZ bytes. -/
-@[export eth_consensus_compute_on_chain_aggregate]
-def computeOnChainAggregateExport (name fork : ByteArray) (aggregates : Array ByteArray) :
-    Result ByteArray := do
-  let (preset, fork) ← transitionPresetAndFork name fork
+/-- From Electra: the attestation on chain from network aggregates, as SSZ bytes, or none. -/
+def computeOnChainAggregateOf (args : String × String × List ByteArray) :
+    Result (Option ByteArray) := do
+  let (name, fork, aggregates) := args
+  let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
   let ⟨electra⟩ ← holds (.pectra ≤ fork) s!"no on-chain aggregate at {fork.name}"
-  let aggregates ← aggregates.toList.mapM (decodeInput (Attestation preset fork))
-  let attestation ← toResult none (computeOnChainAggregate electra aggregates)
-  toResult none ((SszType.serialize attestation).mapError fun e =>
+  let aggregates ← aggregates.mapM (decodeInput (Attestation preset fork))
+  let some attestation ← toResult none (computeOnChainAggregate electra aggregates)
+    | return none
+  some <$> toResult none ((SszType.serialize attestation).mapError fun e =>
     UnreadArgument.mk s!"attestation rejected: {reprStr e}")
+
+/-- From Electra: the attestation on chain from network aggregates, as SSZ bytes, or none.
+
+It is none when the aggregate signature is the point at infinity. -/
+@[export eth_consensus_compute_on_chain_aggregate]
+def computeOnChainAggregateExport (args : PyValue) : Result PyValue :=
+  pyExport computeOnChainAggregateOf args
 
 /-- From Altair: the sync aggregate of a block from the contributions of subcommittees.
 

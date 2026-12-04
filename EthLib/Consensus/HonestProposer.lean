@@ -278,7 +278,11 @@ def committeeOfAggregate (electra : .pectra ≤ fork) (aggregate : Attestation p
   | some index => .ok (index, aggregate)
   | none => .error (.noCommittee aggregate.data)
 
-/-- From Electra: one attestation on chain from network aggregates of the same data.
+/-- From Electra: one attestation on chain from network aggregates of the same data, or none.
+
+It is none when the aggregate signature is the point at infinity.
+
+A proposer does not include an attestation then.
 
 It fails on an aggregate without a committee bit, and on an empty list.
 
@@ -287,7 +291,7 @@ Before Gloas it fails when the aggregation bits exceed the limit of an attestati
 It also fails when a signature does not decode. -/
 def computeOnChainAggregate (electra : .pectra ≤ fork)
     (networkAggregates : List (Attestation preset fork)) :
-    Except ProposerError (Attestation preset fork) := do
+    Except ProposerError (Option (Attestation preset fork)) := do
   -- Each network aggregate covers one committee, the first one whose bit it sets.
   let keyed ← networkAggregates.mapM (committeeOfAggregate electra)
   -- The aggregates sorted by that committee, in their order on a tie.
@@ -299,11 +303,13 @@ def computeOnChainAggregate (electra : .pectra ≤ fork)
   -- Before Gloas they fit in the limit of an attestation.
   if bound : fork < .glamsterdam → bits.size ≤ maxAttesters preset fork then
     -- The signature is the aggregate of their signatures.
-    let signature ← (Signatures.aggregate
-      (aggregates.map (·.2.signature)).toArray).mapError .bls
+    --
+    -- At the point at infinity there is no attestation.
+    let some signature ← (blsAggregateSignatures
+      (aggregates.map (·.2.signature)).toArray).mapError .bls | return none
     -- The committees of the aggregates, in order.
     let committees := aggregates.map (·.1)
-    return {
+    return some {
       aggregationBits := ⟨bits, bound⟩
       data := first.2.data
       signature
@@ -316,6 +322,8 @@ def computeOnChainAggregate (electra : .pectra ≤ fork)
 /-! ## The sync aggregate -/
 
 /-- From Altair: the sync aggregate of a block, from the contributions of some subcommittees.
+
+When their aggregate signature is the point at infinity, it has no bit set and that signature.
 
 It fails on a subcommittee that is not below the number of subnets, and on one named twice.
 
@@ -345,8 +353,13 @@ def processSyncCommitteeContributions (contributions : List (SyncCommitteeContri
         contribution.aggregationBits.bits.toArray.getD (participant.val % size) false
   -- The signature is the aggregate of the signatures of the contributions.
   let signatures := contributions.map (·.signature)
-  let signature ← (Signatures.aggregate signatures.toArray).mapError .bls
-  return { syncCommitteeBits := ⟨bits⟩, syncCommitteeSignature := signature }
+  match ← (blsAggregateSignatures signatures.toArray).mapError .bls with
+  | some signature => return { syncCommitteeBits := ⟨bits⟩, syncCommitteeSignature := signature }
+  -- At the point at infinity, the aggregate sets no bit and keeps that point as its signature.
+  | none =>
+    return {
+      syncCommitteeBits := ⟨Vector.replicate _ false⟩
+      syncCommitteeSignature := Signatures.G2_POINT_AT_INFINITY }
 
 /-! ## Execution requests -/
 

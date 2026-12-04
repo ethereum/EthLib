@@ -95,6 +95,8 @@ inductive ValidatorDutyError where
 
   The error gives the slot of the vote, then the slot of the head block. -/
   | pendingPayloadStatus (slot headSlot : Slot)
+  /-- The aggregate signature is the point at infinity, so the aggregate is not broadcast. -/
+  | aggregateAtInfinity
 
 /-- The code of an error at the C boundary, one for each constructor. -/
 def ValidatorDutyError.code : ValidatorDutyError → UInt32
@@ -111,6 +113,7 @@ def ValidatorDutyError.code : ValidatorDutyError → UInt32
   | .bitsLength .. => 11
   | .indexOutOfRange .. => 12
   | .pendingPayloadStatus .. => 13
+  | .aggregateAtInfinity => 14
 
 /-- The message of an error, with the values that its check compared. -/
 instance : ToString ValidatorDutyError where
@@ -136,6 +139,7 @@ instance : ToString ValidatorDutyError where
     | .pendingPayloadStatus slot headSlot =>
       s!"the head block at slot {headSlot}, not the slot {slot} of the vote, " ++
         "has a pending payload status"
+    | .aggregateAtInfinity => "the aggregate signature is the point at infinity"
 
 /-! ## Assignments -/
 
@@ -314,6 +318,20 @@ def computeSubnetsForSyncCommittee (state : BeaconState preset fork) (altair : .
   return (syncSubnetsOfPubkey syncCommittee targetPubkey).mergeSort (· ≤ ·)
 
 /-! ## Signatures -/
+
+/-- The aggregate of some signatures, or none when it is the point at infinity.
+
+Valid signatures of one message add up to it when the keys of their signers do.
+
+Fast aggregate verification rejects keys that add up to the point at infinity.
+
+It fails on an empty list, and on a signature that does not decode. -/
+def blsAggregateSignatures (signatures : Array BLSSignature) :
+    Except BlsError (Option BLSSignature) := do
+  -- The BLS aggregate of the signatures.
+  let signature ← Signatures.aggregate signatures
+  -- The encoding of the point at infinity gives none.
+  return if signature = Signatures.G2_POINT_AT_INFINITY then none else some signature
 
 /-- The signature of an object by a secret key, under a domain type at an epoch. -/
 def signAtEpoch {α : Type} [SszType α] (config : Config) (state : BeaconState preset fork)

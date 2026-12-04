@@ -88,15 +88,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1371 | 14 |
-| altair | 1388 | 14 |
-| bellatrix | 1389 | 14 |
-| shapella | 1400 | 14 |
-| dencun | 1409 | 14 |
-| pectra | 1431 | 14 |
-| fusaka | 1438 | 14 |
-| glamsterdam | 1564 | 16 |
-| hegota | 1552 | 16 |
+| phase0 | 1372 | 14 |
+| altair | 1389 | 14 |
+| bellatrix | 1390 | 14 |
+| shapella | 1401 | 14 |
+| dencun | 1410 | 14 |
+| pectra | 1432 | 14 |
+| fusaka | 1439 | 14 |
+| glamsterdam | 1565 | 16 |
+| hegota | 1553 | 16 |
 <!-- end generated -->
 
 ### Budgets of the hash-based signature theorems
@@ -5596,7 +5596,10 @@ The state of a duty is at most one epoch before the target, and block processing
 `constructSyncCommitteeContribution_spec` states the bits of a contribution.
 The bit of a seat is set when its key is the key of the validator of a message on the slot and the root.
 `fastAggregateVerify_getAggregateSignature` shows that honest signatures of attestations on one message aggregate to a signature that the fast aggregate verification accepts.
-That theorem assumes that the secret keys do not sum to zero.
+That theorem assumes that those signatures do not aggregate to the point at infinity, the condition `Apart` of `Cryptography/Proofs/Bls/SignaturesCorrect.lean`.
+The aggregate of the validator guide is none at that point, and a validator does not broadcast such an aggregate.
+`sum_ne_zero_of_apart` shows that the secret keys then do not sum to zero.
+The converse needs the hash of the message to differ from the point at infinity, which no theorem shows.
 It verifies under the keys in the order of the attestations.
 
 `isValidIndexedAttestation_constructAggregate` and `isValidIndexedAttestation_constructAggregateOfSingleAttestations` (`Consensus/Proofs/HonestAggregateSignatures.lean`) prove that successfully constructed honest aggregates have indexed forms that pass the signature check of an indexed attestation.
@@ -5638,6 +5641,8 @@ From Fulu that count is zero, as `expectedDepositCount_of_fusaka` shows, so the 
 So `stateTransition_of_computeNewStateRoot` shows that a block that carries the new state root passes the full transition, checks included, and that the state after it has that root.
 It assumes a signature that passes the block signature check.
 `computeOnChainAggregate_spec` shows that the on-chain aggregate joins the network aggregates sorted by their first committee, and `committeeBits_computeOnChainAggregate` that its committee bits mark exactly those committees.
+Its signature is never the point at infinity: at that point there is no aggregate, and the proposer includes none.
+`computeOnChainAggregate_eq_ok_none` shows that there is no aggregate only when the signatures, in that order, aggregate to that point.
 `getExecutionRequests_eq_ok_iff` shows that the requests read from a list are exactly the requests that give that list.
 It rests on the canonical SSZ decoder and on the empty bytes being the only encoding of an empty list.
 `signedHeader_eq_ok_iff` (`Consensus/Proofs/DataAvailability/Blob.lean`) shows that the signed header of a block carries the root of its body.
@@ -5664,6 +5669,7 @@ The slot is the current one; a smaller slot would move the earliest available sl
 `advertiseCustody_custodyGroupCount_le` shows that a node that advertises the requirement of its validators never advertises more groups than exist.
 From Altair, `processSyncCommitteeContributions_spec` states the bits of the sync aggregate of a block.
 They are exactly the bits that its contributions set, each at the seat of its subcommittee.
+When the signatures of the contributions aggregate to the point at infinity, the sync aggregate sets no bit instead, with that point as its signature.
 It also shows that the contributions name distinct subcommittees below the number of subnets.
 
 No theorem says that the on-chain aggregate of any network aggregates verifies, which rests on BLS and on the disjoint committees of the network aggregates.
@@ -6365,6 +6371,7 @@ That attestation is built by the functions of the honest validator: each honest 
 From Electra the aggregate names its one committee in its committee bits.
 The aggregate assumes that the votes of the honest members reach the aggregator in time.
 `honestAttestation_exists_ok` shows that it is built when the committee has an honest member and fits the bits of an attestation.
+It also assumes that the signatures of the honest members on the data do not aggregate to the point at infinity, where the aggregator broadcasts nothing.
 With the BLS checks, the signature verifies when the secret keys of the honest members do not sum to zero, and the block accepts the attestation from Altair until Gloas.
 Each honest member of the committee then holds the timely target flag, under the same condition on the target root.
 If the secret keys summed to zero, the aggregate key would be the point at infinity, which key validation rejects.
@@ -6373,6 +6380,8 @@ If the secret keys summed to zero, the aggregate key would be the point at infin
 From Electra a block holds at most 8 attestations on mainnet, so it carries one attestation over several committees, as EIP-7549 allows.
 The honest aggregate of a slot joins the honest attestation of each committee of the slot that has an honest member, as an honest proposer joins network aggregates.
 `honestSlotAggregate_exists_ok` shows that it is built when the committees of the slot have values and one of them has an honest member.
+It assumes that the signatures of the honest members of each committee, and those of all the honest members of the slot, do not aggregate to the point at infinity.
+`aggregate_of_groups_ne_infinity` shows that the joined signature is then not that point either, since it is the aggregate of all those signatures.
 The preset must allow a committee in a slot, and before Gloas the committees of the slot must fit the bits of an attestation together.
 The committees of one slot do not overlap when the active validators of the epoch times its committees fit in 64 bits, so each honest member signs once.
 With the BLS checks, the joined signature verifies when the secret keys of all honest members of the slot do not sum to zero, and the block accepts the aggregate.
@@ -6497,7 +6506,9 @@ Its hypotheses are these.
 - No honest validator is slashable among the old votes, and each old vote of an honest validator has a source at most the current justified epoch of `x` and a target at most `e`.
 - Every slot of `e + 1` and `e + 2` but the last of its epoch has a slot of a proposal after it in its epoch, within a gap.
 - Every honest run from `x` that applies blocks only at the slots of proposals meets the conditions of the continuation on its states up to `e + 2`: the state is before Gloas, its slot step succeeds, the active validators times the committees fit in 64 bits, the committees of each slot of its epoch have values, and at a slot of a proposal after its latest block header the proposer is honest and the state meets the conditions of its proposal.
-Those proposal conditions hold three assumptions: the execution layer accepts the honest payload, the deposits due have Merkle proofs to the deposit root, and the secret keys of the honest members of each committee (from Electra, of each slot) do not sum to zero.
+Those proposal conditions hold three assumptions: the execution layer accepts the honest payload, the deposits due have Merkle proofs to the deposit root, and the signatures of the vote of each committee by its honest members (from Electra, also of each slot) do not aggregate to the point at infinity.
+The last one implies that the secret keys of those members do not sum to zero.
+It also needs the hash of the signing root of each vote to differ from the point at infinity, a fact about one hash for each vote.
 The stake hypothesis is on `x` alone, as the decision on #3571 asks; the margin pays for the movement of the stake in the window and for the committees of the last slot of each tested epoch.
 The conditions on the continuation quantify over the runs that it may take, since it is not known at `x`; before Fulu the proposers of `e + 2` depend on effective balances that the run moves, so the slots of proposals must suit every such run.
 They are not derived from bounds at `x`: no theorem yet gives the slot steps from the totality lemmas of `Transition/Totality/` along an honest run, and the proposal conditions are expected to hold on bounded states.
@@ -8287,7 +8298,7 @@ It checks the codes of the aggregate before Electra only, so only the theorems s
 It refuses so exactly when the block of the first match is verified and the construction of the aggregate fails.
 From Electra that refusal also needs a committee index below `MAX_COMMITTEES_PER_SLOT`, since an index not below it gets code 400 by `aggregateAttestation_error_iff_of_electra`.
 `exists_constructAggregate_eq_error_iff` (`Consensus/Proofs/HonestAggregation.lean`) states when the construction fails before Electra.
-The construction fails exactly when the committee has no value, an attestation with the data has bits of another size, or their aggregate signature fails.
+The construction fails exactly when the committee has no value, an attestation with the data has bits of another size, or their aggregate signature fails or is the point at infinity.
 `exists_constructAggregateOfSingleAttestations_eq_error_iff` states it for single attestations, with the faults of the committee and the signatures.
 The other faults are an index not below `MAX_COMMITTEES_PER_SLOT`, an attester outside the committee, and a committee above the limit of an attestation before Gloas.
 `mem_filter_data_of_find?_matchesRequest` and `mem_filter_data_committee_of_find?_singleMatchesRequest` state that the first match is in the list that the construction joins, so that list is never empty.
@@ -8301,18 +8312,20 @@ Its aggregate then meets the bound in the state of the assignment, as [Honest ag
 `exists_aggregate_map_eq_error_iff` states that aggregating the signatures of a nonempty list fails exactly when one of them does not decode.
 `aggregateAttestation_internal_iff_faults_of_lt_electra` combines that lemma with `aggregateAttestation_internal_iff_of_lt_electra` and `exists_constructAggregate_eq_error_iff`.
 That lemma applies because the first match is in the list that the construction joins (`mem_filter_data_of_find?_matchesRequest`).
-The theorem gives code 500 exactly when the block of the first match is verified and one of three faults occurs.
+The theorem gives code 500 exactly when the block of the first match is verified and one of four faults occurs.
 The committee has no value, or an attestation with the data of that match has bits of another size.
 The third is that the signature of such an attestation does not decode.
-`aggregateAttestation_internal_iff_faults_of_electra` gives the same from Electra with four faults, for an index below `MAX_COMMITTEES_PER_SLOT`.
+The fourth is that their signatures aggregate to the point at infinity, so that there is no aggregate to serve.
+`aggregateAttestation_internal_iff_faults_of_electra` gives the same from Electra with five faults, for an index below `MAX_COMMITTEES_PER_SLOT`.
 It combines the same lemma with `aggregateAttestation_internal_iff_of_electra`, `exists_constructAggregateOfSingleAttestations_eq_error_iff` and `mem_filter_data_committee_of_find?_singleMatchesRequest`.
 The committee has no value, an attester is outside it, or before Gloas it is above the limit of an attestation.
 The fourth is that a single attestation of the committee with the data of the first match has a signature that does not decode.
+The fifth is that the signatures of those single attestations aggregate to the point at infinity.
 `produceSyncCommitteeContribution_internal_iff` states when the contribution answer refuses with code 500, once the slot, the subcommittee index and the root pass their checks.
-It then refuses so exactly when the state holds no sync committee that signs in the slot, or the construction fails on a signature.
+It then refuses so exactly when the state holds no sync committee that signs in the slot, or the construction fails on a signature or at the point at infinity.
 At the slot of the state, that committee is missing only at the largest 64-bit slot, whose next slot overflows (`syncCommitteeAtSlot_of_period`).
 The answer hands the construction only the messages of members.
-A private lemma of the same file shows that the construction then fails only for want of messages, or on a signature.
+A private lemma of the same file shows that the construction then fails only for want of messages, on a signature, or at the point at infinity.
 `produceAttestationData_internal_iff` states when the attestation data answer refuses with code 500.
 It refuses so exactly when the store has no head, or lacks the block or the state of the head.
 Else, for a verified head block, it refuses so exactly when the store has no current slot.
@@ -10301,7 +10314,7 @@ The Python extension calls 581 of the operations and 50 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12956 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2795), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (263), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (148), `keccak.c` (85), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1673), `noise.c` (111), `password_kdf.c` (156), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (159), `snappy.c` (146), `sphincs.c` (85), `ssz.c` (86), `state.c` (108), `transactions.c` (207), `trie.c` (115), `vrf.c` (141), `wrappers.h` (887), `x25519.c` (21), `xmss.c` (344).
+12944 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2783), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (263), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (148), `keccak.c` (85), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1673), `noise.c` (111), `password_kdf.c` (156), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (159), `snappy.c` (146), `sphincs.c` (85), `ssz.c` (86), `state.c` (108), `transactions.c` (207), `trie.c` (115), `vrf.c` (141), `wrappers.h` (887), `x25519.c` (21), `xmss.c` (344).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.

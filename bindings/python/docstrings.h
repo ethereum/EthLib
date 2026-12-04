@@ -822,7 +822,7 @@
   "The attestation data of an attester, from the head block and the state at its slot, as SSZ."
 
 #define DOC_consensus_get_aggregate_signature \
-  "The aggregate of the signatures of attestations, as 96 bytes."
+  "The aggregate of the signatures of attestations, as 96 bytes, or none at infinity."
 
 #define DOC_consensus_construct_attestation \
   "Before Electra: the attestation of a validator on attestation data, as SSZ bytes."
@@ -909,7 +909,7 @@
   "The root of the state after a block, to set as its state root, as 32 bytes."
 
 #define DOC_consensus_compute_on_chain_aggregate \
-  "From Electra: the attestation on chain from network aggregates, as SSZ bytes."
+  "From Electra: the attestation on chain from network aggregates, as SSZ bytes, or none."
 
 #define DOC_consensus_process_sync_committee_contributions \
   "From Altair: the sync aggregate of a block from the contributions of subcommittees."
