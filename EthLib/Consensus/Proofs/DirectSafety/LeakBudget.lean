@@ -162,11 +162,20 @@ private theorem keyLoss_le_budget {g x y : ForkedBeaconState preset}
     (preset.EFFECTIVE_BALANCE_INCREMENT.toNat / preset.downwardBand + 2) deficit
   omega
 
-/-- On a supported branch, the losses charged to the unslashed keys active at `x` fit budgets.
+/-- The leak budget of a window from `x` through `high + 1`.
 
 A factor, 6 on mainnet, multiplies the slack, penalties, withdrawal budget and slashing limits.
 
 The excess at `x` and the credits of the keys are added once. -/
+def leakBudget (x : ForkedBeaconState preset) (high : Nat)
+    (events : List (BalanceEvent preset)) : Nat :=
+  (preset.EFFECTIVE_BALANCE_INCREMENT.toNat / preset.downwardBand + 2) *
+      (Apriori.startSlack x +
+        Apriori.windowPenalties (config := config) x high (driftHorizon x high + 1) +
+        Apriori.withdrawalBudget (config := config) x high + slashingCredits events) +
+    initialExcess x + referenceCredits x events
+
+/-- On a supported branch, the losses charged to the unslashed keys active at `x` fit the budget. -/
 theorem lossCorrection_le_leakBudget {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
     (supported : Apriori.Internal.Supported shared tail high)
@@ -175,12 +184,7 @@ theorem lossCorrection_le_leakBudget {g x y : ForkedBeaconState preset}
     -- The preset keeps one increment within the upward band of hysteresis.
     (bands : preset.IncrementWithinUpwardBand)
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
-    lossCorrection x events ≤
-      (preset.EFFECTIVE_BALANCE_INCREMENT.toNat / preset.downwardBand + 2) *
-          (Apriori.startSlack x +
-            Apriori.windowPenalties (config := config) x high (driftHorizon x high + 1) +
-            Apriori.withdrawalBudget (config := config) x high + slashingCredits events) +
-        initialExcess x + referenceCredits x events := by
+    lossCorrection x events ≤ leakBudget (config := config) x high events := by
   obtain ⟨genesis, -, -, -, early, endEpoch, -⟩ := id supported
   have xEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
   -- The per-key budgets, in the form of the producers.
@@ -266,8 +270,51 @@ theorem lossCorrection_le_leakBudget {g x y : ForkedBeaconState preset}
   unfold lossCorrection
   refine (List.sum_le_sum each).trans ?_
   simp only [List.sum_map_add, List.sum_map_mul_left]
-  unfold Apriori.startSlack initialExcess referenceCredits
+  unfold leakBudget Apriori.startSlack initialExcess referenceCredits
   gcongr
+
+/-- A run from `x` has a prefix, no later in fork, that ends by epoch `high + 2`.
+
+The events of the run up to `high` are those of the prefix up to `high + 1`. -/
+theorem _root_.EthLib.Consensus.Run.exists_cut_balanceEvents {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y) (high : Nat)
+    (start : (getCurrentEpoch x.state).toNat ≤ high + 1) :
+    ∃ (m : ForkedBeaconState preset) (pre : Run config checks x m),
+      m.fork ≤ y.fork ∧ (getCurrentEpoch m.state).toNat ≤ high + 2 ∧
+        pre.balanceEvents (high + 1) = tail.balanceEvents high := by
+  induction tail with
+  | nil => exact ⟨x, .nil, Nat.le_refl _, by omega, rfl⟩
+  | @snoc m n pre step ih =>
+    by_cases inside : (getCurrentEpoch m.state).toNat ≤ high + 1
+    · -- The step starts by epoch `high + 1`, so both horizons read it.
+      refine ⟨n, pre.snoc step, Nat.le_refl _,
+        step.chainStep.epoch_le_succ.trans (by omega), ?_⟩
+      have later : (getCurrentEpoch m.state).toNat ≤ high + 1 + 1 := by omega
+      have same := Apriori.Internal.balanceEvents_eq_of_endpoint_le pre inside later
+      simp only [Run.balanceEvents, ← same, inside, later, ↓reduceIte]
+    · -- The step starts after epoch `high + 1`, so the horizon `high` drops it.
+      obtain ⟨k, cut, forkLe, endEpoch, same⟩ := ih
+      refine ⟨k, cut, Nat.le_trans forkLe step.chainStep.fork_le, endEpoch, ?_⟩
+      simp only [same, Run.balanceEvents, inside, ↓reduceIte, bind_pure]
+
+/-- Under the guard through `high + 2`, the losses read up to `high` fit the budget there. -/
+theorem lossCorrection_le_leakBudget_of_guard {g x y : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
+    (genesis : Genesis (config := config) (checks := checks) g) (parameters : Parameters preset)
+    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    -- The run ends before Gloas and starts by epoch `high + 1`.
+    (early : y.fork < .glamsterdam)
+    (startEpoch : (getCurrentEpoch x.state).toNat ≤ high + 1)
+    -- The guard of the window, one epoch longer than the events read.
+    (guard : Apriori.aprioriGuardAt config x (high + 1))
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (bands : preset.IncrementWithinUpwardBand)
+    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    lossCorrection x events ≤ leakBudget (config := config) x (high + 1) events := by
+  -- Cut the run after its last step that starts by epoch `high + 1`.
+  obtain ⟨m, pre, forkLe, endEpoch, same⟩ := tail.exists_cut_balanceEvents high startEpoch
+  exact lossCorrection_le_leakBudget shared pre
+    ⟨genesis, parameters, caps, aligned, Nat.lt_of_le_of_lt forkLe early, endEpoch, guard⟩
+    twoSlots bands (same.trans replayed)
 
 end
 
