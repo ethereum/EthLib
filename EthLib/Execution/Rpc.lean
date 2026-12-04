@@ -24,8 +24,10 @@ public import EthLib.Execution.Rpc.Call
 public import EthLib.Execution.Rpc.Estimate
 public import EthLib.Execution.Rpc.Simulate
 public import EthLib.Execution.Rpc.Simulate.Blocks
+public import EthLib.Execution.Rpc.CallTracer
 public import EthLib.Execution.Rpc.Methods
 public import EthLib.Execution.Rpc.Trace
+public import EthLib.Execution.Rpc.TraceCall
 public import EthLib.Execution.Rpc.TraceView
 public import EthLib.Execution.Rpc.Eip3155
 

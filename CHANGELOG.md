@@ -1978,6 +1978,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- The debug trace methods serve the call tracer of execution-apis, and `debug_traceCall` is new ([#5347](https://github.com/ethereum/EthLib/issues/5347)).
+  A request with `tracer` set to `callTracer` used to fail with -32602, and now returns the call trace; `debug_traceCall` was an unknown method.
+  In Lean, `traceConfig` (`Execution/Rpc/TraceView.lean`) reads a `TracerChoice`, and `ChainView.traceTransactionByHash` and `ChainView.traceBlockByParam` take one and return JSON.
+  `traceBlock` and `traceTransactionAt` are now instances of `traceBlockWith` and `traceTransactionAtWith`, and `ChainView.prepareCall` of `prepareCallIn`.
+
 - An observer of the interpreter, `RunObserver` (`Execution/Evm/Interpreter.lean`), was `StepObserver`, a function of a step.
   It is now a function of a `RunEvent`: a step as before, or the frame that ends a message that a step ran.
   An observer that ignores the new event, such as `fun _ => pure ()`, runs as before, and the opcode logger ignores it.

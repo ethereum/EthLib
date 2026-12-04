@@ -450,8 +450,8 @@ private theorem transactionMessage_ok {fork : Fork} {env : BlockEnvironment fork
 It carries the value of the transaction, and the data of a call to a recipient. -/
 private theorem transactionStart_ok {fork : Fork} {env : BlockEnvironment fork}
     {sender target : Address} {price intrinsic : Nat} {t : Transaction}
-    {ms : Message fork × Substate}
-    (h : transactionStart env sender target price intrinsic t = .ok ms) :
+    {precompiles : Address → Option Address} {ms : Message fork × Substate}
+    (h : transactionStart env sender target price intrinsic t precompiles = .ok ms) :
     ms.1.caller = sender ∧ ms.1.target = t.to ∧ ms.1.depth = 0 ∧ ms.1.value = t.value ∧
       (t.to.isSome → ms.1.data = t.data) := by
   unfold transactionStart at h
@@ -510,7 +510,7 @@ With no fee, it fails for the balance only when the sender holds less than the v
 private theorem prepareCall_error {v : ChainView} {tx : GenericTransaction} {p : BlockParam}
     {c : CallChoices} {e : RpcError} (h : v.prepareCall tx p c = .error e) :
     SetupError v tx p c e := by
-  unfold prepareCall ofBlock at h
+  unfold prepareCall ofBlock prepareCallIn at h
   simp only [bind, Except.bind] at h
   repeat' (split at h)
   all_goals simp only [pure, Except.pure, throw, throwThe, MonadExceptOf.throw, reduceCtorEq,
@@ -558,6 +558,7 @@ private theorem prepareCall_ok {v : ChainView} {tx : GenericTransaction} {p : Bl
       tx.value.getD 0 ≤ (r.account (tx.sender.getD c.sender)).balance.toNat := by
   obtain ⟨r, hr, h⟩ := ofBlock_eq_ok.mp h
   refine ⟨r, hr, ?_⟩
+  unfold prepareCallIn at h
   simp only [bind, Except.bind] at h
   repeat' (split at h)
   all_goals simp only [pure, Except.pure, reduceCtorEq, Except.ok.injEq] at h
@@ -594,7 +595,7 @@ theorem prepareCall_emptyBlobHashes {v : ChainView} {tx : GenericTransaction} {p
     {c : CallChoices} {r : BlockRecord} (hr : v.resolve p = .ok (some r))
     (hfork : (c.environment v r).fork < .hegota) (h : tx.blobVersionedHashes = some []) :
     v.prepareCall tx p c = .error (callRuleError "blobVersionedHashes: empty") := by
-  simp [prepareCall, ofBlock, hr, hfork, h, ensure, bind, Except.bind]
+  simp [prepareCall, prepareCallIn, ofBlock, hr, hfork, h, ensure, bind, Except.bind]
 
 /-- A request with a blob fee cap and no blob hashes is rejected with code -32000.
 
@@ -604,7 +605,7 @@ theorem prepareCall_blobFeeWithoutHashes {v : ChainView} {tx : GenericTransactio
     (hfork : (c.environment v r).fork < .hegota) (hfee : tx.maxFeePerBlobGas.isSome)
     (h : tx.blobVersionedHashes = none) :
     v.prepareCall tx p c = .error (callRuleError "maxFeePerBlobGas: no blobVersionedHashes") := by
-  simp [prepareCall, ofBlock, hr, hfork, hfee, h, ensure, bind, Except.bind]
+  simp [prepareCall, prepareCallIn, ofBlock, hr, hfork, hfee, h, ensure, bind, Except.bind]
 
 /-- The request with the gas limit of its prepared call prepares the same call. -/
 theorem prepareCall_gas_self {v : ChainView} {tx : GenericTransaction} {p : BlockParam}
@@ -615,6 +616,7 @@ theorem prepareCall_gas_self {v : ChainView} {tx : GenericTransaction} {p : Bloc
   have hg : s.transaction.gas.toNat = tx.gas.getD (c.gasLimit.getD
       (if tx.namesFee then (c.environment v r).env
         else { (c.environment v r).env with baseFeePerGas := fun _ => 0 }).gasLimit) := by
+    unfold prepareCallIn at hb
     simp only [bind, Except.bind] at hb
     repeat' (split at hb)
     all_goals simp only [pure, Except.pure, reduceCtorEq, Except.ok.injEq] at hb
@@ -719,6 +721,7 @@ theorem prepareCall_balance_of_namesFee_false {v : ChainView} {tx : GenericTrans
     (s.state.getAccount s.sender).balance = (r.account s.sender).balance := by
   obtain ⟨r', hr', h⟩ := ofBlock_eq_ok.mp h
   obtain rfl : r' = r := Option.some.inj (Except.ok.inj (hr'.symm.trans hr))
+  unfold prepareCallIn at h
   simp only [bind, Except.bind] at h
   repeat' (split at h)
   all_goals simp only [pure, Except.pure, reduceCtorEq, Except.ok.injEq] at h

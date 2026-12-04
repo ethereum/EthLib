@@ -2,21 +2,26 @@ module
 
 public import EthLib.Execution.Rpc.Account
 public import EthLib.Execution.Rpc.Block
+public import EthLib.Execution.Rpc.CallTracer
 public import EthLib.Execution.Rpc.Trace
 public import EthLib.Execution.Rpc.TransactionInfo
 
 /-!
 # `Execution.Rpc.TraceView`
 
-The debug methods that trace transactions with the opcode logger, and the JSON of their answers.
+The debug methods that trace transactions, and the JSON of their answers.
+
+They trace with the opcode logger, or with the call tracer when the request names it.
 
 Sources, at commit `32fae20` of execution-apis:
 
 - [`trace.yaml`][methods]: the methods, and the error for block 0
-- [`opcode-tracer.yaml`][schema]: the answers
+- [`opcode-tracer.yaml`][schema]: the answers of the opcode logger
+- [`call-tracer.yaml`][calls]: the answers of the call tracer
 
 [methods]: https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/debug/trace.yaml
 [schema]: https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/schemas/opcode-tracer.yaml
+[calls]: https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/schemas/call-tracer.yaml
 -/
 
 @[expose] public section
@@ -31,27 +36,45 @@ open EthLib.Serialization.JsonRpc
 
 /-! ## The configuration -/
 
-/-- The configuration of the opcode logger in a request.
+/-- The tracer of a request: the opcode logger, or the call tracer. -/
+inductive TracerChoice where
+  /-- The opcode logger, with its configuration. -/
+  | opcode (config : TraceConfig)
+  /-- The call tracer, with its configuration. -/
+  | call (config : CallTracerConfig)
 
-A request for a named tracer fails, the call tracer included, which this library lacks. -/
-def traceConfig (j : Json) : Read TraceConfig := do
+/-- The configuration of the call tracer, from the field `tracerConfig` of a request.
+
+Each option is false when absent; other keys are read and left aside, as the source allows. -/
+def callTracerConfig (j : Json) : Read CallTracerConfig := do
+  let fs ← fields "tracerConfig" j
+  let flag (name : String) : Read Bool := ((fs.lookup name).mapM (bool name)).map (·.getD false)
+  return { onlyTopCall := ← flag "onlyTopCall", withLog := ← flag "withLog" }
+
+/-- The tracer of a request, with its configuration.
+
+An absent or empty tracer name runs the opcode logger, and `callTracer` the call tracer.
+
+The call tracer ignores the options of the opcode logger, as the source says.
+
+A request for any other named tracer fails, since the source leaves their output out of scope. -/
+def traceConfig (j : Json) : Read TracerChoice := do
   let fs ← fields "trace config" j
   let flag (name : String) : Read Bool :=
     match fs.lookup name with
     | some v => bool name v
     | none => pure false
-  -- An absent or empty tracer name runs the opcode logger.
-  --
-  -- The source specifies the output of the call tracer only, which this library lacks.
-  --
-  -- So every named tracer fails.
-  if let some t := fs.lookup "tracer" then
-    let name ← string "tracer" t
-    if name = "callTracer" then reject "tracer: the call tracer is not supported"
-    unless name.isEmpty do reject "tracer: named tracers are not supported"
-  -- The timeout, the debug flag and the configuration of a named tracer are read and left aside.
+  let tracer ← (fs.lookup "tracer").mapM (string "tracer")
+  -- Any named tracer but the call tracer fails.
+  if let some name := tracer then
+    unless name.isEmpty || name = "callTracer" do reject "tracer: named tracers are not supported"
+  -- The timeout and the debug flag are read and left aside.
   if let some t := fs.lookup "timeout" then discard <| string "timeout" t
   if let some d := fs.lookup "debug" then discard <| bool "debug" d
+  -- The call tracer reads its configuration, and the options of the opcode logger do not apply.
+  if tracer = some "callTracer" then
+    return .call (← ((fs.lookup "tracerConfig").mapM callTracerConfig).map (·.getD {}))
+  -- The configuration of a named tracer is read and left aside.
   if let some c := fs.lookup "tracerConfig" then discard <| fields "tracerConfig" c
   -- The step limit: an integer of at least 0, and 0, the default, means no limit.
   let limit ← match fs.lookup "limit" with
@@ -60,9 +83,9 @@ def traceConfig (j : Json) : Read TraceConfig := do
       if n < 0 then reject "limit: negative" else pure n.toNat
     | none => pure 0
   -- Each flag is false by default.
-  return { disableStack := ← flag "disableStack", enableMemory := ← flag "enableMemory"
-           enableReturnData := ← flag "enableReturnData", disableStorage := ← flag "disableStorage"
-           limit }
+  return .opcode { disableStack := ← flag "disableStack", enableMemory := ← flag "enableMemory"
+                   enableReturnData := ← flag "enableReturnData"
+                   disableStorage := ← flag "disableStorage", limit }
 
 /-! ## The JSON of the answers -/
 
@@ -132,9 +155,118 @@ def transactionTraceJson (t : TransactionTrace) : Json :=
       ("structLogs", Json.arr (t.structLogs.map structLogJson))]
 
 /-- The JSON of the traces of a block, each with the hash of its transaction. -/
-def blockTraceJson (traces : List (Hash32 × TransactionTrace)) : Json :=
-  listJson (fun (h, t) => Json.mkObj [("txHash", hash32Json h), ("result", transactionTraceJson t)])
-    traces
+def blockTraceJson (traces : List (Hash32 × Json)) : Json :=
+  listJson (fun (h, t) => Json.mkObj [("txHash", hash32Json h), ("result", t)]) traces
+
+/-! ## The JSON of the call tracer -/
+
+/-- The name of the type of a frame: the mnemonic of its opcode. -/
+def frameKindName : FrameKind → String
+  | .call => "CALL"
+  | .callcode => "CALLCODE"
+  | .delegatecall => "DELEGATECALL"
+  | .staticcall => "STATICCALL"
+  | .create => "CREATE"
+  | .create2 => "CREATE2"
+  | .selfdestruct => "SELFDESTRUCT"
+
+/-- The text of the error of a frame.
+
+A revert is `execution reverted`, as the source requires; every other text is EthLib's own. -/
+def frameErrorText : FrameError → String
+  | .halt e => stepErrorText e
+  | .insufficientBalance => "insufficient balance for transfer"
+  | .depth => "max call depth exceeded"
+  | .nonceOverflow => "nonce overflow"
+
+/-- The string of an `Error(string)` revert, from the ABI encoding of its argument.
+
+The argument is a head of 32 bytes, the offset of the tail, then at that offset the tail.
+
+The tail is the length in 32 bytes, then the bytes of the string.
+
+It is none when the data is too short for that, or when the bytes are not UTF-8. -/
+def abiString (payload : List UInt8) : Option String := do
+  -- The offset of the tail, then its length, each a word of 32 bytes.
+  let offset := ByteOrder.ofBE (payload.take 32)
+  guard (32 ≤ payload.length ∧ offset + 32 ≤ payload.length)
+  let tail := payload.drop offset
+  let length := ByteOrder.ofBE (tail.take 32)
+  guard (32 + length ≤ tail.length)
+  String.fromUTF8? ⟨(tail.drop 32 |>.take length).toArray⟩
+
+/-- The reason of a revert with the data `output`, or none when the data decodes as neither form.
+
+`Error(string)` gives its string, when it is not empty.
+
+`Panic(uint256)` gives its code, in a text of EthLib's choice, since the source leaves it free.
+
+The selectors are the first four bytes of the Keccak-256 hash of each signature. -/
+def revertReason (output : ByteArray) : Option String :=
+  match output.toList with
+  -- `0x08c379a0`, the selector of `Error(string)`.
+  | 0x08 :: 0xc3 :: 0x79 :: 0xa0 :: payload => (abiString payload).filter (!·.isEmpty)
+  -- `0x4e487b71`, the selector of `Panic(uint256)`, then the code as a word of 32 bytes.
+  | 0x4e :: 0x48 :: 0x7b :: 0x71 :: payload =>
+    if 32 ≤ payload.length then
+      some s!"panic code 0x{String.ofList (Nat.toDigits 16 (ByteOrder.ofBE (payload.take 32)))}"
+    else none
+  | _ => none
+
+/-- The JSON of a log of a frame. -/
+def callLogJson (l : CallLog) : Json :=
+  Json.mkObj
+    [("address", dataJson l.address.toList), ("topics", listJson hash32Json l.topics),
+      ("data", dataJson l.data.toList), ("position", quantityJson l.position),
+      ("index", quantityJson l.index)]
+
+/-- The JSON of a frame of the call trace, with its frames.
+
+A field that the source omits when empty or absent is left out, never written as null. -/
+def callFrameJson (frame : CallFrame) : Json :=
+  Json.mkObj <|
+    -- The required fields: the type, the sender, the gas, the gas used and the input.
+    [("type", .str (frameKindName frame.kind)), ("from", dataJson frame.sender.toList),
+      ("gas", quantityJson frame.gas), ("gasUsed", quantityJson frame.gasUsed),
+      ("input", dataJson frame.input.toList)] ++
+    -- The recipient, absent for a creation that failed.
+    (frame.to.map fun a => [("to", dataJson a.toList)]).getD [] ++
+    -- The value, absent for STATICCALL.
+    (frame.value.map fun v => [("value", quantityJson v.toNat)]).getD [] ++
+    -- The output only when it is not empty.
+    (if frame.output.size = 0 then [] else [("output", dataJson frame.output.toList)]) ++
+    -- The error, and for a revert the reason that its data decodes to, if any.
+    (frame.error.map fun e => [("error", .str (frameErrorText e))]).getD [] ++
+    (match frame.error with
+      | some (.halt .revert) =>
+        ((revertReason frame.output).map fun r => [("revertReason", .str r)]).getD []
+      | _ => []) ++
+    -- The frames and the logs only when there are some.
+    (if frame.calls.isEmpty then []
+      else [("calls", .arr (frame.calls.attach.map fun ⟨c, _⟩ => callFrameJson c).toArray)]) ++
+    (if frame.logs.isEmpty then [] else [("logs", listJson callLogJson frame.logs)])
+termination_by sizeOf frame
+decreasing_by
+  have := List.sizeOf_lt_of_mem ‹c ∈ frame.calls›
+  cases frame
+  simp_all only [CallFrame.mk.sizeOf_spec]
+  omega
+
+/-- The JSON traces of the transactions of `block` on `chain`, with the tracer of a request. -/
+def TracerChoice.traceBlock (choice : TracerChoice) (chain : BlockChain) {fork : Fork}
+    (block : Block fork Transactions.Transaction) : Except BlockError (List Json) :=
+  match choice with
+  | .opcode config => (Rpc.traceBlock config chain block).map (·.map transactionTraceJson)
+  | .call config => (callTraceBlock config chain block).map (·.map callFrameJson)
+
+/-- The JSON trace of the transaction at `index` of `block`, with the tracer of a request. -/
+def TracerChoice.traceTransactionAt (choice : TracerChoice) (chain : BlockChain) {fork : Fork}
+    (block : Block fork Transactions.Transaction) (index : Nat) :
+    Except BlockError (Option Json) :=
+  match choice with
+  | .opcode config =>
+    (Rpc.traceTransactionAt config chain block index).map (·.map transactionTraceJson)
+  | .call config => (callTraceTransactionAt config chain block index).map (·.map callFrameJson)
 
 /-! ## The methods -/
 
@@ -192,11 +324,11 @@ def checkHashes (chain : BlockChain) {fork : Fork} (block : Block fork Transacti
   | _ => .ok ()
 
 /-- The traces of the transactions of a block, each with its hash. -/
-def traceBlockRecord (v : ChainView) (config : TraceConfig) (r : BlockRecord) :
-    Except RpcError (List (Hash32 × TransactionTrace)) := do
+def traceBlockRecord (v : ChainView) (choice : TracerChoice) (r : BlockRecord) :
+    Except RpcError (List (Hash32 × Json)) := do
   let chain ← v.traceChain r
   checkHashes chain r.block r.block.transactions.length
-  let traces ← (traceBlock config chain r.block).mapError fun _ => runFailed
+  let traces ← (choice.traceBlock chain r.block).mapError fun _ => runFailed
   return (← r.transactionHashes).zip traces
 
 /-- The error for a block that the node does not hold. -/
@@ -206,10 +338,10 @@ def blockNotFound : RpcError :=
 /-- The traces of the block that a parameter names.
 
 A number below the lowest block of the node names pruned history. -/
-def traceBlockByParam (v : ChainView) (config : TraceConfig) (p : BlockParam) :
-    Except RpcError (List (Hash32 × TransactionTrace)) := do
+def traceBlockByParam (v : ChainView) (choice : TracerChoice) (p : BlockParam) :
+    Except RpcError (List (Hash32 × Json)) := do
   match ← v.resolve p with
-  | some r => v.traceBlockRecord config r
+  | some r => v.traceBlockRecord choice r
   -- A block that the node does not hold: block 0, a number below its lowest block, or not found.
   | none =>
     match p with
@@ -220,14 +352,14 @@ def traceBlockByParam (v : ChainView) (config : TraceConfig) (p : BlockParam) :
     | _ => .error blockNotFound
 
 /-- The trace of the transaction with a hash, in the first canonical block that holds it. -/
-def traceTransactionByHash (v : ChainView) (config : TraceConfig) (hash : Hash32) :
-    Except RpcError TransactionTrace := do
+def traceTransactionByHash (v : ChainView) (choice : TracerChoice) (hash : Hash32) :
+    Except RpcError Json := do
   match v.findTransaction hash with
   | none => .error (invalidInput.toRpcError (some "transaction not found"))
   | some (r, _, index) =>
     let chain ← v.traceChain r
     checkHashes chain r.block (index + 1)
-    match ← (traceTransactionAt config chain r.block index).mapError fun _ => runFailed with
+    match ← (choice.traceTransactionAt chain r.block index).mapError fun _ => runFailed with
     | some trace => return trace
     | none => .error runFailed
 

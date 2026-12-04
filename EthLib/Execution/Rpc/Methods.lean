@@ -11,7 +11,7 @@ public import EthLib.Execution.Rpc.Filter
 public import EthLib.Execution.Rpc.Proof
 public import EthLib.Execution.Rpc.Request
 public import EthLib.Execution.Rpc.Simulate.Blocks
-public import EthLib.Execution.Rpc.TraceView
+public import EthLib.Execution.Rpc.TraceCall
 public import EthLib.Execution.Rpc.TransactionInfo
 
 /-!
@@ -250,17 +250,15 @@ def call (v : ChainView) (method : String) (params : List Json) : Except RpcErro
     listJson (dataJson ·.toList) <$> v.rawReceipts block
   | "debug_traceTransaction" => match params with
     | [h] | [h, .null] => do
-      transactionTraceJson <$> v.traceTransactionByHash {}
-        (← readParam (hash32 "transaction hash") h)
+      v.traceTransactionByHash (.opcode {}) (← readParam (hash32 "transaction hash") h)
     | [h, c] => do
       let config ← readParam traceConfig c
-      transactionTraceJson <$> v.traceTransactionByHash config
-        (← readParam (hash32 "transaction hash") h)
+      v.traceTransactionByHash config (← readParam (hash32 "transaction hash") h)
     | [] => .error (RpcError.invalidParams "missing parameter")
     | _ => .error (RpcError.invalidParams "the method takes two parameters")
   | "debug_traceBlockByNumber" => match params with
     | [b] | [b, .null] => do
-      blockTraceJson <$> v.traceBlockByParam {} (← readParam (blockNumberOrTag "block") b)
+      blockTraceJson <$> v.traceBlockByParam (.opcode {}) (← readParam (blockNumberOrTag "block") b)
     | [b, c] => do
       let config ← readParam traceConfig c
       blockTraceJson <$> v.traceBlockByParam config (← readParam (blockNumberOrTag "block") b)
@@ -269,13 +267,24 @@ def call (v : ChainView) (method : String) (params : List Json) : Except RpcErro
   | "debug_traceBlockByHash" => match params with
     | [h] | [h, .null] => do
       let block := BlockParam.hash (← readParam (hash32 "block hash") h) false
-      blockTraceJson <$> v.traceBlockByParam {} block
+      blockTraceJson <$> v.traceBlockByParam (.opcode {}) block
     | [h, c] => do
       let config ← readParam traceConfig c
       let block := BlockParam.hash (← readParam (hash32 "block hash") h) false
       blockTraceJson <$> v.traceBlockByParam config block
     | [] => .error (RpcError.invalidParams "missing parameter")
     | _ => .error (RpcError.invalidParams "the method takes two parameters")
+  | "debug_traceCall" => match params with
+    | t :: rest => do
+      let tx ← readParam genericTransaction t
+      -- The block is optional, `latest` by default, and so is the configuration.
+      match rest with
+      | [] | [.null] => v.traceCall tx (.tag .latest) {} {}
+      | [b] | [b, .null] => v.traceCall tx (← optionalBlock [b]) {} {}
+      | [.null, c] => v.traceCall tx (.tag .latest) (← readParam traceCallConfig c) {}
+      | [b, c] => v.traceCall tx (← optionalBlock [b]) (← readParam traceCallConfig c) {}
+      | _ => .error (RpcError.invalidParams "the method takes three parameters")
+    | [] => .error (RpcError.invalidParams "missing parameter")
   -- A method that the node does not serve has the error `-32601` of JSON-RPC 2.0.
   | _ => .error (methodNotFound.toRpcError (some method))
 

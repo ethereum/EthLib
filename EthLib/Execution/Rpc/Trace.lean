@@ -440,31 +440,49 @@ def bodyStart (chain : BlockChain) {fork : Fork} (block : Block fork Transaction
   let body ← (startSystemCalls env block.header.parentHash (.init state)).mapError .aborted
   return (env, body)
 
-/-- The traces of the transactions of `block` on `chain`, in order.
+/-- The traces of the transactions of `block` on `chain`, in order, with a tracer of a transaction.
+
+`trace env index before tx` traces `tx`, the `index`-th transaction, after the body so far.
 
 Each transaction runs after those before it, as the body of the block runs them. -/
-def traceBlock (config : TraceConfig) (chain : BlockChain) {fork : Fork}
-    (block : Block fork Transaction) : Except BlockError (List TransactionTrace) := do
+def traceBlockWith {α : Type} (chain : BlockChain) {fork : Fork} (block : Block fork Transaction)
+    (trace : BlockEnvironment fork → Nat → BodyOutput fork → Transaction → Except BlockError α) :
+    Except BlockError (List α) := do
   let (env, body) ← bodyStart chain block
   let (_, traces) ← block.transactions.zipIdx.foldlM
-    (init := ((⟨body, .zero, 0, [], [], []⟩ : BodyOutput fork), ([] : List TransactionTrace)))
+    (init := ((⟨body, .zero, 0, [], [], []⟩ : BodyOutput fork), ([] : List α)))
     fun (before, traces) (tx, index) => do
       -- Each transaction is traced, then applied to the body, so the next one runs on its writes.
-      let trace ← traceTransaction config env index before tx
+      let t ← trace env index before tx
       let after ← applyTransaction env index before tx
-      return (after, traces ++ [trace])
+      return (after, traces ++ [t])
   return traces
 
-/-- The trace of the transaction at `index` of `block` on `chain`, or none past the last one. -/
-def traceTransactionAt (config : TraceConfig) (chain : BlockChain) {fork : Fork}
-    (block : Block fork Transaction) (index : Nat) :
-    Except BlockError (Option TransactionTrace) := do
+/-- The trace of the transaction at `index` of `block` on `chain`, or none past the last one.
+
+`trace` traces a transaction after the body so far, as for the block. -/
+def traceTransactionAtWith {α : Type} (chain : BlockChain) {fork : Fork}
+    (block : Block fork Transaction) (index : Nat)
+    (trace : BlockEnvironment fork → Nat → BodyOutput fork → Transaction → Except BlockError α) :
+    Except BlockError (Option α) := do
   match block.transactions[index]? with
   | none => return none
   | some tx =>
     let (env, body) ← bodyStart chain block
     -- The transactions before it run first.
     let before ← applyTransactions env body (block.transactions.take index)
-    some <$> traceTransaction config env index before tx
+    some <$> trace env index before tx
+
+/-- The opcode traces of the transactions of `block` on `chain`, in order. -/
+def traceBlock (config : TraceConfig) (chain : BlockChain) {fork : Fork}
+    (block : Block fork Transaction) : Except BlockError (List TransactionTrace) :=
+  traceBlockWith chain block (traceTransaction config)
+
+/-- The opcode trace of the transaction at `index` of `block` on `chain`, or none past the last one.
+-/
+def traceTransactionAt (config : TraceConfig) (chain : BlockChain) {fork : Fork}
+    (block : Block fork Transaction) (index : Nat) :
+    Except BlockError (Option TransactionTrace) :=
+  traceTransactionAtWith chain block index (traceTransaction config)
 
 end EthLib.Execution.Rpc

@@ -41,7 +41,8 @@ theorem call_unknown (v : ChainView) {method : String} (params : List Json)
       "eth_feeHistory", "eth_baseFee", "eth_sendRawTransaction", "debug_getRawHeader",
       "debug_getRawBlock", "debug_getRawTransaction", "debug_getRawReceipts",
       "eth_getBlockAccessList", "debug_getRawBlockAccessList", "eth_simulateV1",
-      "debug_traceTransaction", "debug_traceBlockByNumber", "debug_traceBlockByHash"]) :
+      "debug_traceTransaction", "debug_traceBlockByNumber", "debug_traceBlockByHash",
+      "debug_traceCall"]) :
     v.call method params = .error (methodNotFound.toRpcError (some method)) := by
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at h
   unfold call
