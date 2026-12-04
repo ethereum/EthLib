@@ -133,7 +133,27 @@ theorem followsIn_eq_ok_iff {r : HeaderRequest} {a b : Encoded} :
                 simp_all [Except.mapError, bind, Except.bind, throw, throwThe,
                   MonadExceptOf.throw]
         · simp [Except.mapError, bind, Except.bind, hne, hs, pure, Except.pure]
-      · simp [Except.mapError, bind, Except.bind, hne, throw, throwThe, MonadExceptOf.throw]
+      · -- No next number gives `pastGenesis`, and another next number gives `wrongNumber`.
+        cases hn : r.next na with
+        | none =>
+          simp [Except.mapError, bind, Except.bind, hn, throw, throwThe, MonadExceptOf.throw]
+        | some expected =>
+          have hen : expected ≠ nb := fun h => hne (by rw [hn, h])
+          simp [Except.mapError, bind, Except.bind, hn, hen, throw, throwThe, MonadExceptOf.throw]
+
+/-- A number has no next number exactly when the answer falls and the number is below the step. -/
+theorem HeaderRequest.next_eq_none_iff {r : HeaderRequest} {n : Nat} :
+    r.next n = none ↔ r.reverse = true ∧ n < r.skip + 1 := by
+  unfold HeaderRequest.next
+  cases r.reverse <;> simp
+
+/-- A header after one with no next number fails past block 0. -/
+theorem followsIn_eq_error_pastGenesis {r : HeaderRequest} {a b : Encoded} {na nb : Nat}
+    (ha : headerNumber a.item = .ok na) (hb : headerNumber b.item = .ok nb)
+    (hn : r.next na = none) :
+    followsIn r a b = .error (.pastGenesis na nb) := by
+  simp [followsIn, ha, hb, hn, Except.mapError, bind, Except.bind, throw, throwThe,
+    MonadExceptOf.throw]
 
 /-- A header that follows another has the next number of the request. -/
 theorem numbers_of_followsIn {r : HeaderRequest} {a b : Encoded} (h : followsIn r a b = .ok ()) :

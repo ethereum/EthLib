@@ -15007,7 +15007,8 @@
       {"constructor": "wrongStart", "code": 203},
       {"constructor": "wrongNumber", "code": 204},
       {"constructor": "notChained", "code": 205},
-      {"constructor": "notAnswer", "code": 206}]}],
+      {"constructor": "notAnswer", "code": 206},
+      {"constructor": "pastGenesis", "code": 207}]}],
    "error_class": "EthWireError",
    "docstring":
    "Whether `response` is BlockHeaders that answers the GetBlockHeaders `request`.\n\nIt must repeat the request ID, and its headers must pass the check of the request."},

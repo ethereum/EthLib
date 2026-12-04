@@ -188,6 +188,8 @@ inductive HeadersError where
   | notChained (number : Nat)
   /-- The response is not BlockHeaders with the request ID of the GetBlockHeaders. -/
   | notAnswer
+  /-- A header follows one below `skip + 1` in a falling answer, which must end at that one. -/
+  | pastGenesis (number got : Nat)
   deriving DecidableEq, Repr
 
 /-- The stable code of an error, one per constructor, for the C exports.
@@ -202,6 +204,7 @@ def HeadersError.code : HeadersError → UInt32
   | .wrongNumber .. => 204
   | .notChained _ => 205
   | .notAnswer => 206
+  | .pastGenesis .. => 207
 
 /-- The number that follows `n` in an answer: `skip + 1` blocks later, or earlier if reversed.
 
@@ -221,7 +224,10 @@ def followsIn (r : HeaderRequest) (a b : Encoded) : Except HeadersError Unit := 
   let na ← (headerNumber a.item).mapError .rlp
   let nb ← (headerNumber b.item).mapError .rlp
   -- GetBlockHeaders: the next number is the one `skip + 1` blocks on, in the order of `reverse`.
-  if r.next na ≠ some nb then throw (.wrongNumber ((r.next na).getD 0) nb)
+  match r.next na with
+  -- Block numbers start at 0, so a falling answer ends at a header numbered below `skip + 1`.
+  | none => throw (.pastGenesis na nb)
+  | some expected => if expected ≠ nb then throw (.wrongNumber expected nb)
   -- Block Encoding and Validity: consecutive headers chain by their parent hash.
   if r.skip = 0 then
     -- In a falling answer the earlier header is the child, in a rising one the later.

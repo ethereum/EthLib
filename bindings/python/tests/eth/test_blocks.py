@@ -121,6 +121,8 @@ def test_malformed(message_id: int, data: bytes) -> None:
         (_get_headers(_hash(CHAIN[5]), 3, 0, 1), _headers([CHAIN[5], CHAIN[4], CHAIN[3]])),
         # Every third block: skip 2.
         (_get_headers(100, 4, 2, 0), _headers([CHAIN[0], CHAIN[3], CHAIN[6], CHAIN[9]])),
+        # Every second block, falling from block 2 onto block 0.
+        (_get_headers(2, 3, 1, 1), _headers([_header(bytes(32), 2), _header(bytes(32), 0)])),
         # No header at all.
         (_get_headers(100, 3, 0, 0), _headers([])),
     ],
@@ -165,6 +167,20 @@ def test_headers_answer(request_: bytes, response: bytes) -> None:
             _headers(CHAIN[:2]),
             204,
             "header has number 101, not 99",
+        ),
+        # A falling answer from block 1 that goes on past block 0, where it ends.
+        (
+            _get_headers(1, 3, 0, 1),
+            _headers([*reversed(_chain(0, 2)), _header(bytes(32), 0)]),
+            207,
+            "header 0 follows header 0, where a falling answer ends",
+        ),
+        # Every second block, falling from block 3: block 1 is the last, as nothing lies 2 below it.
+        (
+            _get_headers(3, 3, 1, 1),
+            _headers([_header(bytes(32), 3), _header(bytes(32), 1), _header(bytes(32), 0)]),
+            207,
+            "header 0 follows header 1, where a falling answer ends",
         ),
         # The right numbers, but block 101 does not have block 100 as its parent.
         (
