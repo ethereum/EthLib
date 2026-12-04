@@ -1,7 +1,7 @@
 """Ere files, built in the test, and built again from the pinned public pre-Merge history."""
 
 # The layout follows formats/ere.md and types/0x6732.md of eth-clients/e2store-format-specs:
-# https://github.com/eth-clients/e2store-format-specs/blob/de304de54b132aeee000e101f545f3788ff15ff4/formats/ere.md
+# https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/ere.md
 # Where that document leaves the layout open, the built files take EthLib's reading.
 # The test writes the records, the index and the accumulator without EthLib.
 # It takes only Keccak-256 and the Snappy framing from EthLib, which have suites of their own.
@@ -158,9 +158,12 @@ def _error(fault: str) -> str:
 @pytest.mark.parametrize("tds", [True, False])
 @pytest.mark.parametrize("proofs", [True, False])
 def test_every_profile_decodes_to_its_blocks(receipts: bool, tds: bool, proofs: bool) -> None:
-    blocks = _chain(0, 5, receipts=receipts, tds=tds, proofs=proofs)
-    ere = decode_ere(_file(0, blocks))
-    assert ere.starting_number == 0
+    # A file holds total difficulties exactly when it holds a block before the Merge.
+    start = 0 if tds else 8192
+    merge = None if tds else 0
+    blocks = _chain(start, 5, merge=merge, receipts=receipts, tds=tds, proofs=proofs)
+    ere = decode_ere(_file(start, blocks))
+    assert ere.starting_number == start
     assert ere.blocks == tuple(blocks)
     assert ere.others == ()
     # The index names each part by its type, so the count alone does not tell them apart.
@@ -263,9 +266,52 @@ def test_post_merge_file_with_total_difficulty_is_rejected() -> None:
 
 
 def test_accumulator_without_total_difficulty_is_rejected() -> None:
-    blocks = _chain(0, 3, tds=False)
+    blocks = _chain(8192, 3, merge=0, tds=False)
     with raises(EreError, _error("accumulatorWithoutTotalDifficulty")):
-        decode_ere(_file(0, blocks, _Layout(accumulator=bytes(32))))
+        decode_ere(_file(8192, blocks, _Layout(accumulator=bytes(32))))
+
+
+def test_pre_merge_file_without_total_difficulty_is_rejected() -> None:
+    """The ere document: TotalDifficulty MUST be encoded for files that contain pre-merge blocks."""
+    blocks = _chain(0, 3, tds=False)
+    with raises(EreError, _error("totalDifficultyMissing")):
+        decode_ere(_file(0, blocks))
+
+
+def test_proof_of_stake_genesis_is_no_history_before_the_merge() -> None:
+    """A genesis block of difficulty 1 and later blocks of none hold no history before the Merge."""
+    blocks = _chain(0, 3, merge=1, tds=False)
+    blocks[0] = dataclasses.replace(blocks[0], header=header_rlp(bytes(32), 1, 0), difficulty=1)
+    parent = keccak.keccak256(blocks[0].header)
+    blocks[1] = dataclasses.replace(blocks[1], header=header_rlp(parent, 0, 1))
+    blocks[2] = dataclasses.replace(
+        blocks[2], header=header_rlp(keccak.keccak256(blocks[1].header), 0, 2)
+    )
+    ere = decode_ere(_file(0, blocks))
+    assert ere.blocks == tuple(blocks)
+    with_tds = [dataclasses.replace(b, total_difficulty=1) for b in blocks]
+    with raises(EreError, _error("totalDifficultyAfterMerge")):
+        decode_ere(_file(0, with_tds, _Layout(no_accumulator=True)))
+
+
+@pytest.mark.parametrize("tds", [True, False])
+def test_genesis_alone_takes_either_form(tds: bool) -> None:
+    """Block 0 of nonzero difficulty alone does not tell whether the network had proof of work."""
+    blocks = _chain(0, 1, tds=tds)
+    assert decode_ere(_file(0, blocks, _Layout(no_accumulator=True))).blocks == tuple(blocks)
+
+
+def test_later_merge_file_without_total_difficulty_is_rejected() -> None:
+    blocks = _chain(8192, 4, merge=8194, tds=False)
+    with raises(EreError, _error("totalDifficultyMissing")):
+        decode_ere(_file(8192, blocks))
+
+
+def test_merge_file_without_total_difficulty_is_rejected() -> None:
+    """A file across the Merge holds a block before it, so it needs the total difficulties."""
+    blocks = _chain(0, 4, merge=2, tds=False)
+    with raises(EreError, _error("totalDifficultyMissing")):
+        decode_ere(_file(0, blocks))
 
 
 def test_pre_merge_file_without_accumulator_decodes() -> None:

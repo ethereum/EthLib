@@ -8,11 +8,11 @@ public import EthLib.Execution.History.Era1
 
 E2HS files: the execution blocks of one batch of 8192 numbers, each header with its proof.
 
-The [e2hs document][e2hs] defines them on top of e2store records.
+The [e2hs document][e2hs] defines them on top of e2store records, and deprecates them for ere.
 
 Each header comes with the proof of the Portal network, as its [block header type][portal] says.
 
-[e2hs]: https://github.com/eth-clients/e2store-format-specs/blob/de304de54b132aeee000e101f545f3788ff15ff4/formats/e2hs.md
+[e2hs]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/e2hs.md
 [portal]: https://github.com/ethereum/portal-network-specs/blob/650b65f5893930bbf4b0f08edd53fae19f0938ba/history/history-network.md#block-header
 -/
 

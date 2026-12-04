@@ -1,7 +1,7 @@
 """Era1 files, built in the test and pinned from the public pre-Merge history."""
 
-# The layout follows formats/era1.md of eth-clients/e2store-format-specs at commit de304de5:
-# https://github.com/eth-clients/e2store-format-specs/blob/de304de54b132aeee000e101f545f3788ff15ff4/formats/era1.md
+# The layout follows formats/era1.md of eth-clients/e2store-format-specs at commit 09453d5c:
+# https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era1.md
 # Where that document leaves the layout open, the built files take EthLib's reading.
 # The pinned public file checks that reading.
 # The test writes the records, the block index and the accumulator without EthLib.

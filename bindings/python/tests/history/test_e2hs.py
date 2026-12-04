@@ -1,7 +1,7 @@
 """E2HS files, built in the test and pinned from the public history of the Portal network."""
 
 # The layout follows formats/e2hs.md of eth-clients/e2store-format-specs:
-# https://github.com/eth-clients/e2store-format-specs/blob/de304de54b132aeee000e101f545f3788ff15ff4/formats/e2hs.md
+# https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/e2hs.md
 # The pinned public file fixes what the document leaves open: each index counts from the file start.
 # The test writes the records, the headers with proofs and the block index without EthLib.
 # It takes only Keccak-256 and the Snappy framing from EthLib, which have suites of their own.

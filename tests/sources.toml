@@ -99,7 +99,7 @@ commit = "946606459314e55d029c85f9a8c46f8809467f0f"
 
 # The e2store, era1, era and ere formats, which the history file tests follow.
 [repositories."eth-clients/e2store-format-specs"]
-commit = "de304de54b132aeee000e101f545f3788ff15ff4"
+commit = "09453d5c20b769042492a7a19bca9d73ada3d5ad"
 
 [repositories."ethereum/devp2p"]
 commit = "277ceb399c15df86efb17d51eb58200c26879784"
