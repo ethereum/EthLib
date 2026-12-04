@@ -40,13 +40,25 @@ def consolidationCredit (high : Nat) (event : BalanceEvent preset) : Nat :=
 def otherCredit (high : Nat) (event : BalanceEvent preset) : Nat :=
   if event.source = .consolidations then 0 else residualCredit (config := config) high event
 
+/-- The exits scheduled at `x` and the queue balances left there, from Electra.
+
+It is net of the exit cap and the consolidation rate of each epoch before each queue opens. -/
+def exitCarryExcess (x : ForkedBeaconState preset) (high : Nat)
+    (events : List (BalanceEvent preset)) : Nat :=
+  scheduledExitCarry x high + queueCarry x high -
+    ((driftHorizon x high - exitHorizon (config := config) x high) *
+        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
+      (driftHorizon x high - consolidationHorizon (config := config) x high) *
+        consolidationRate (preset := preset) (config := config)
+          (activeStakeWindow (config := config) x high events))
+
 /-- The terms of the source envelope beyond `churn` three times per epoch, from Electra. -/
 def envelopeExcess (x : ForkedBeaconState preset) (high boundary : Nat)
     (events : List (BalanceEvent preset)) (churn : Nat) : Nat :=
   -- The exits already scheduled at `x` and the queue balances left there, charged twice.
   --
-  -- They can overlap the churn of the window, which this sum charges again.
-  2 * (scheduledExitCarry x high + queueCarry x high) +
+  -- The epochs before each queue opens are not charged churn, so this excess is net of them.
+  2 * exitCarryExcess (config := config) x high events +
     -- The non-slashing losses of the reference keys beyond their headroom, charged twice.
     2 * lossCorrection x events +
     -- The validators that wait for activation at `x`, and the deposit balance left there.
@@ -100,10 +112,30 @@ theorem sourceDrift_le_envelope {x : ForkedBeaconState preset} (electra : .pectr
         driftHorizon x high * (envelopeRate (config := config) x high events - churn) := by
     rw [← Nat.mul_add]
     exact Nat.mul_le_mul_left _ (by omega)
+  -- Each queue is open on at most the epochs of the window.
+  have exitOpen : exitHorizon (config := config) x high ≤ driftHorizon x high := by
+    unfold exitHorizon driftHorizon
+    omega
+  have consolidationOpen :
+      consolidationHorizon (config := config) x high ≤ driftHorizon x high := by
+    unfold consolidationHorizon driftHorizon
+    omega
+  -- The window splits into the epochs before each queue opens and those after.
+  have exitSplit := Nat.sub_mul (driftHorizon x high) (exitHorizon (config := config) x high)
+    config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat
+  have consolidationSplit := Nat.sub_mul (driftHorizon x high)
+    (consolidationHorizon (config := config) x high)
+    (consolidationRate (preset := preset) (config := config)
+      (activeStakeWindow (config := config) x high events))
+  have exitLe :=
+    Nat.mul_le_mul_right config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat exitOpen
+  have consolidationLe := Nat.mul_le_mul_right (consolidationRate (preset := preset)
+    (config := config) (activeStakeWindow (config := config) x high events)) consolidationOpen
   unfold envelopeRate at rate split
   unfold sourceDrift exitWindow activationWindow depositWindow envelopeExcess envelopeRate
-  simp only [notBefore, ↓reduceIte, Nat.zero_add, Nat.add_zero]
-  split <;> split <;> omega
+    exitCarryExcess
+  simp only [notBefore, ↓reduceIte, Nat.add_zero, Nat.mul_zero]
+  split_ifs <;> omega
 
 open Classical in
 /-- From Electra, two conflicting finalized checkpoints keep the margin of the period at `x`.

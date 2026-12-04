@@ -70,7 +70,7 @@ def activeCount {fork : Fork} (s : BeaconState preset fork) : Nat :=
   (getActiveValidatorIndices s (getCurrentEpoch s)).length
 
 /-- At most every validator of the registry is active. -/
-private theorem activeCount_le_size {fork : Fork} (s : BeaconState preset fork) :
+theorem activeCount_le_size {fork : Fork} (s : BeaconState preset fork) :
     activeCount s ≤ s.validators.data.size :=
   (List.length_filterMap_le _ _).trans (by simp)
 

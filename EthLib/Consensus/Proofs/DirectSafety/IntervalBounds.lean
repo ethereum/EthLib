@@ -408,6 +408,20 @@ private theorem active_stake_le_window_of_prefix {g x a y : ForkedBeaconState pr
       simpa only [activeStakeWindow, funded, ↓reduceIte] using
         Nat.mul_le_mul_right preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat size)
 
+/-- The number of epochs to `high + 1`, both included, where the Electra exit churn is open at `x`.
+
+They start at the latest of the epoch of `x`, the earliest exit epoch and the Electra fork epoch. -/
+def exitHorizon (x : ForkedBeaconState preset) (high : Nat) : Nat :=
+  high + 2 - max (getCurrentEpoch x.state).toNat
+    (max (exitQueueStart x) config.ELECTRA_FORK_EPOCH.toNat)
+
+/-- The number of epochs to `high + 1`, both included, where the consolidation churn is open at `x`.
+
+They start at the latest of the epoch of `x`, the earliest consolidation epoch and the fork. -/
+def consolidationHorizon (x : ForkedBeaconState preset) (high : Nat) : Nat :=
+  high + 2 - max (getCurrentEpoch x.state).toNat
+    (max (consolidationQueueStart x) config.ELECTRA_FORK_EPOCH.toNat)
+
 /-- The departure window of a run, for a preset with a positive number of slots per epoch. -/
 private theorem departure_charges_le_funded_window_of_slots {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
@@ -418,12 +432,13 @@ private theorem departure_charges_le_funded_window_of_slots {g x y : ForkedBeaco
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events) :
     ((tail.departureCharges.filter fun c => c.epoch ≤ high + 1).map (·.amount)).sum ≤
       queueCarry x high + driftHorizon x high *
-        ((if x.fork < .pectra then max 1 (cohortCap config (registryWindow x high)) *
+        (if x.fork < .pectra then max 1 (cohortCap config (registryWindow x high)) *
           preset.MAX_EFFECTIVE_BALANCE.toNat else 0) +
-        (if config.ELECTRA_FORK_EPOCH.toNat ≤ high + 1 then
-          config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
-          consolidationRate (preset := preset) (config := config)
-            (activeStakeWindow (config := config) x high events) else 0)) := by
+      exitHorizon (config := config) x high *
+        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
+      consolidationHorizon (config := config) x high *
+        consolidationRate (preset := preset) (config := config)
+          (activeStakeWindow (config := config) x high events) := by
   have ⟨_, _, _, _, initialized⟩ := genesis
   have registry := registry_le_window tail early high endEpoch slots
   by_cases preFork : high + 1 < config.ELECTRA_FORK_EPOCH.toNat
@@ -436,10 +451,14 @@ private theorem departure_charges_le_funded_window_of_slots {g x y : ForkedBeaco
       omega
     have charges := departure_charges_le_window_before_fork shared tail genesis caps early high
       (registryWindow x high) registry before preFork
-    have notAfter : ¬ config.ELECTRA_FORK_EPOCH.toNat ≤ high + 1 := Nat.not_le_of_lt preFork
     have notElectra : ¬ .pectra ≤ x.fork := Nat.not_le_of_lt before
-    simp only [queueCarry, notElectra, ↓reduceDIte, notAfter, before, ↓reduceIte, Nat.add_zero,
-      Nat.zero_add]
+    -- No epoch of the window opens an Electra queue.
+    have closed : exitHorizon (config := config) x high = 0 ∧
+        consolidationHorizon (config := config) x high = 0 := by
+      unfold exitHorizon consolidationHorizon
+      omega
+    simp only [queueCarry, notElectra, ↓reduceDIte, before, ↓reduceIte, closed.1, closed.2,
+      Nat.zero_mul, Nat.add_zero, Nat.zero_add] at charges ⊢
     exact charges
   -- Each step starts at a state of the run, whose active stake the funded window bounds.
   have rates {u w : ForkedBeaconState preset} (step : Step config checks u w)
@@ -473,15 +492,26 @@ private theorem departure_charges_le_funded_window_of_slots {g x y : ForkedBeaco
       unfold activeKeys at bounded
       rw [active] at bounded
       simpa only [Models.stake, balanceAt] using bounded
-  have charges := departure_charges_le_window shared tail genesis caps early high
+  -- The registry only grows, so each step starts with at most the registry window of validators.
+  have counted : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
+      tail.Contains step → u.fork < .pectra → activeCount u.state ≤ registryWindow x high := by
+    intro u w step member _
+    obtain ⟨_, post, _⟩ := tail.contains_split step member
+    exact (activeCount_le_size u.state).trans
+      ((registryGrows_of_chainSteps ((Run.nil.snoc step).append post).chainSteps).trans
+        registry)
+  -- Each queue charges its churn from where it opens at `x`, not from the epoch of `x`.
+  have charges := departure_charges_le_window_from shared tail genesis caps early high
     (registryWindow x high)
     (consolidationRate (preset := preset) (config := config)
-      (activeStakeWindow (config := config) x high events)) registry
+      (activeStakeWindow (config := config) x high events)) counted
     (fun step contained electra rate computed => rates step contained electra rate computed)
-  have after : config.ELECTRA_FORK_EPOCH.toNat ≤ high + 1 := Nat.le_of_not_lt preFork
-  simp only [after, ↓reduceIte,
-    ← Nat.add_assoc (_ : Nat) config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat]
-  exact charges
+  have count := Nat.mul_le_mul_right (if x.fork < .pectra then
+    max 1 (cohortCap config (registryWindow x high)) * preset.MAX_EFFECTIVE_BALANCE.toNat else 0)
+      (Nat.sub_le_sub_left (Nat.le_max_left (getCurrentEpoch x.state).toNat (exitQueueStart x))
+        (high + 2))
+  unfold queueCarry exitHorizon consolidationHorizon driftHorizon
+  omega
 
 /-- Before Gloas, the departure charges of a run fit a window of funded queue capacity.
 
@@ -502,41 +532,33 @@ theorem departure_charges_le_funded_window {g x y : ForkedBeaconState preset}
     -- That replay succeeds for every run that ends before Gloas.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events) :
     ((tail.departureCharges.filter fun c => c.epoch ≤ high + 1).map (·.amount)).sum ≤
-      -- The bound is the queue carry at `x` plus `H` times the per-epoch caps.
+      -- The bound is the queue carry at `x` plus the churn of each epoch where its queue is open.
       --
-      -- Here `H = high + 2 - e`.
+      -- Before Electra at `x`, each epoch from `x` adds the count churn of the registry window.
       --
-      -- Here `e` is the current epoch of `x`.
+      -- That churn is taken at the largest balance.
       queueCarry x high + driftHorizon x high *
-        -- Before Electra at `x`, the caps add the count churn of the registry window.
-        --
-        -- That churn is taken at the largest balance.
-        ((if x.fork < .pectra then max 1 (cohortCap config (registryWindow x high)) *
+        (if x.fork < .pectra then max 1 (cohortCap config (registryWindow x high)) *
           preset.MAX_EFFECTIVE_BALANCE.toNat else 0) +
-        -- The caps add `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT` and the consolidation rate.
-        --
-        -- That rate is the consolidation rate of the window.
-        --
-        -- The caps add these Electra caps only if the window reaches the Electra fork epoch.
-        (if config.ELECTRA_FORK_EPOCH.toNat ≤ high + 1 then
-          config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
-          -- The churn of a step is at most a rate of the active stake where the step starts.
-          --
-          -- That rate is computed from the active stake that the funded window allows.
-          --
-          -- The active stake of every state of the run is at most the funded stake of the window.
-          --
-          -- The funded stake counts the stake at the first state and the funding the run replays.
-          --
-          -- A prefix of the run replays a prefix of its events.
-          --
-          -- So the window of the whole run bounds every state inside it.
-          --
-          -- With a withdrawal delay below two epochs, that stake is instead a registry bound.
-          --
-          -- It is the registry window times `MAX_EFFECTIVE_BALANCE_ELECTRA`.
-          consolidationRate (preset := preset) (config := config)
-            (activeStakeWindow (config := config) x high events) else 0)) :=
+      -- Each epoch where the exit queue is open adds `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
+      --
+      -- No exit of the run lands before the earliest exit epoch at `x`, whose epochs are full.
+      exitHorizon (config := config) x high *
+        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
+      -- Each epoch where the consolidation queue is open adds the consolidation rate.
+      --
+      -- The churn of a step is at most a rate of the active stake where the step starts.
+      --
+      -- That rate is computed from the active stake that the funded window allows.
+      --
+      -- The funded stake counts the stake at the first state and the funding the run replays.
+      --
+      -- With a withdrawal delay below two epochs, that stake is instead a registry bound.
+      --
+      -- It is the registry window times `MAX_EFFECTIVE_BALANCE_ELECTRA`.
+      consolidationHorizon (config := config) x high *
+        consolidationRate (preset := preset) (config := config)
+          (activeStakeWindow (config := config) x high events) :=
   departure_charges_le_funded_window_of_slots shared tail genesis caps
     (Nat.pos_of_ne_zero fun zero => divisors.slotsPerEpoch (UInt64.toNat_inj.mp zero)) early high
     endEpoch events replayed
@@ -568,17 +590,20 @@ noncomputable def boundaryWindow {x : ForkedBeaconState preset} (high : Nat) :
 
 It carries the exit and consolidation balance that the queues hold for the window.
 
-The Electra churn is charged only when the window reaches the Electra fork epoch. -/
+The Electra churn is charged only from where its queue opens at `x`.
+
+The epochs before are full of the exits that this window already carries. -/
 def exitWindow (x : ForkedBeaconState preset) (high : Nat)
     (events : List (BalanceEvent preset)) : Nat :=
   scheduledExitCarry x high + queueCarry x high +
     driftHorizon x high *
-      ((if x.fork < .pectra then max 1 (cohortCap config (registryWindow x high)) *
+      (if x.fork < .pectra then max 1 (cohortCap config (registryWindow x high)) *
         preset.MAX_EFFECTIVE_BALANCE.toNat else 0) +
-        (if config.ELECTRA_FORK_EPOCH.toNat ≤ high + 1 then
-          config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
-          consolidationRate (preset := preset) (config := config)
-            (activeStakeWindow (config := config) x high events) else 0))
+    exitHorizon (config := config) x high *
+      config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
+    consolidationHorizon (config := config) x high *
+      consolidationRate (preset := preset) (config := config)
+        (activeStakeWindow (config := config) x high events)
 
 /-- Before Electra activations spend count churn; afterwards funding spends deposit churn.
 
@@ -4315,18 +4340,11 @@ private theorem sourceDrift_le_of_prefix (x : ForkedBeaconState preset) (high : 
         (activeStakeWindow (config := config) x high after) :=
     Nat.sub_le_sub_right (max_le_max_left _
       (Nat.div_le_div_right (max_le_max_left _ active))) _
-  have gated : (if config.ELECTRA_FORK_EPOCH.toNat ≤ high + 1 then
-      config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
-        consolidationRate (preset := preset) (config := config)
-          (activeStakeWindow (config := config) x high before) else 0) ≤
-      (if config.ELECTRA_FORK_EPOCH.toNat ≤ high + 1 then
-        config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
-          consolidationRate (preset := preset) (config := config)
-            (activeStakeWindow (config := config) x high after) else 0) := by
-    split <;> omega
   have exits : exitWindow (config := config) x high before ≤
-      exitWindow (config := config) x high after :=
-    Nat.add_le_add_left (Nat.mul_le_mul_left _ (Nat.add_le_add_left gated _)) _
+      exitWindow (config := config) x high after := by
+    have scaled := Nat.mul_le_mul_left (consolidationHorizon (config := config) x high) rates
+    unfold exitWindow
+    omega
   have credits := sums (residualCredit (config := config) high)
   have headroom : depositHeadroom (config := config) x high before ≤
       depositHeadroom (config := config) x high after := by

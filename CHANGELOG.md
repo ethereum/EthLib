@@ -2042,6 +2042,10 @@ Not yet released.
   The old premise could fail for a validator deposited after the source state and active in a far later window.
   Migration: drop the first conjunct of a proof of `CallObligations`.
   Pass `SourceWindowReadsAbove` with the tested block's parent root and parent where `SourceWindowReads` was passed.
+- In Lean, `exitWindow` and `departure_charges_le_funded_window` (`Consensus/Proofs/DirectSafety/IntervalBounds.lean`) charge the Electra exit and consolidation churn only from where each queue opens at the reference state.
+  `exitHorizon` and `consolidationHorizon` count those epochs; the old forms charged every epoch of the window, and the new bounds are smaller.
+  `envelopeExcess` (`DirectSafety/WeakSubjectivity.lean`) reads `exitCarryExcess` in place of the scheduled exits and queue balances.
+  Migration: a proof that unfolds `exitWindow` now meets `exitHorizon x high * MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT` and `consolidationHorizon x high * consolidationRate _` in place of the gated `driftHorizon` product.
 
 - The signature aggregation interface is removed, with its proofs.
   The leanVM formalization, which used it, now lives in [leanEthereum/leanVM](https://github.com/leanEthereum/leanVM).
