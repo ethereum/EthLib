@@ -7731,7 +7731,7 @@ From Gloas, the builders answer follows the same rule, with the status that the 
 `buildersResponse_before_gloas` shows that a state before Gloas gets code 400, and `BuilderStatus.parse_name` that the reader takes the name of each builder status.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_registries.py`) checks each answer against a hand-made registry of the minimal preset.
 Its registry holds one validator of each of the nine statuses, and one builder of each of the three.
-It covers a filter on each status and each group, the errors with codes 400, 404 and 414, and the SSZ body of the balances.
+It covers a filter on each status and each group, the errors with codes 400, 404 and 414, and the SSZ bodies of the balances and the identities.
 
 The answers that list the committees of a state are in `Consensus/BeaconApi/Committees.lean`: the beacon committees of an epoch, the sync committee and, from Gloas, the payload timeliness committee (PTC) of a slot.
 `epochCommittees_mem` (`Consensus/Proofs/BeaconApi/Committees.lean`) says which committees the committees answer lists.
