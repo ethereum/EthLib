@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.Bridge.Security
+public import EthLib.Cryptography.Proofs.Xmss.Security.Fresh.RealGame
 
 /-!
 # Proofs: the theorem's game is the real game of the security proof

@@ -2,7 +2,6 @@ module
 
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.Bridge.Model
 public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.Proof.Bridge.SchemeSeed
-public import EthLib.Cryptography.Proofs.Xmss.Security.XmssSecurity.VerifierReserve.Model
 
 /-!
 # The bound `q / 2^127` on the real game of leanXMSS
@@ -15,9 +14,7 @@ The real experiment is at most the sum of three terms:
 * one guess of the key's seed `S_0` per hash call after the seed hash;
 * one guess of the scheme's seed `S` per hash call after key generation.
 
-The model's term is `VerifierReserve.afterKeygenSecurity`.
-
-An accepting verification makes `172` calls, and the own-query bound covers the calls left.
+`realGame_le_q_of_afterKeygenSecurity` bounds the real game by `q / 2^127` from the model's bound.
 -/
 
 @[expose] public section
@@ -96,9 +93,11 @@ theorem realGame_le_model (q : Nat) (hq : q < 2 ^ 256)
       add_le_add (add_le_add (cleanGame_le_ref adversary) le_rfl) le_rfl
     _ = _ := by rw [refGame_eq]
 
-/-- The real game wins with probability at most `q / 2^127`, for a budget of `q >= 1` calls. -/
-theorem realGame_security (q : Nat) (hq : 1 ≤ q)
-    (adversary : EthAdversary)
+/-- The real game wins with probability at most `q / 2^127`, for a budget of `q >= 1` calls.
+
+It holds when the model meets `HasAfterKeygenSecurity`. -/
+theorem realGame_le_q_of_afterKeygenSecurity (model : HasAfterKeygenSecurity Concrete.scheme)
+    (q : Nat) (hq : 1 ≤ q) (adversary : EthAdversary)
     (hbound : HashQueryBound (realGame adversary) ∅ q) :
     Pr{let x ← (simulateQ romImpl (realGame adversary)).run' ∅}[x = true] ≤
       q / ((2 ^ 127 : Nat) : ℝ≥0∞) := by
@@ -108,7 +107,7 @@ theorem realGame_security (q : Nat) (hq : 1 ≤ q)
     -- The model's budget after key generation is the real budget less `K`.
     --
     -- `K` is the number of calls of real key generation.
-    have hlanes := VerifierReserve.afterKeygenSecurity (q - keygenQueries) (by omega)
+    have hlanes := model (q - keygenQueries) (by omega)
       (modelAdversary adversary) (afterKeygenBudget adversary q (by omega) hseeded)
     calc Pr{let x ← (simulateQ romImpl (realGame adversary)).run' ∅}[x = true]
         ≤ forgeAdvantage Concrete.scheme (modelAdversary adversary) +
