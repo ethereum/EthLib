@@ -236,6 +236,3 @@
 - name: "github_actions"
   color: "000000"
   description: "Pull requests that update GitHub Actions code"
-- name: "leanVM"
-  color: "5319e7"
-  description: "leanVM specification work: human review only, automated reviewers skip it"

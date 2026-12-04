@@ -20,8 +20,7 @@
 # The title comes from the author, so the script reads it from the event payload as data.
 # No `${{ }}` expression reaches the script.
 #
-# A manual run on master labels every open pull request and issue once, except those labelled
-# leanVM.
+# A manual run on master labels every open pull request and issue once.
 
 name: labeler
 
@@ -77,9 +76,7 @@ jobs:
               state: 'open',
               per_page: 100,
             });
-            const numbers = pulls
-              .filter((pull) => !pull.labels.some((label) => label.name === 'leanVM'))
-              .map((pull) => pull.number);
+            const numbers = pulls.map((pull) => pull.number);
             core.info(`Labelling ${numbers.length} of ${pulls.length} open pull requests.`);
             core.setOutput('numbers', numbers.join('\n'));
 
@@ -237,14 +234,9 @@ jobs:
                 per_page: 100,
               });
               let changed = 0;
-              let skipped = 0;
               const failed = [];
               for (const item of items) {
                 const have = item.labels.map((l) => l.name);
-                if (have.includes('leanVM')) {
-                  skipped += 1;
-                  continue;
-                }
                 // One failure, such as a rate limit, stops neither the other items nor the report.
                 try {
                   if (await label(item.number, item.title, have, !item.pull_request)) changed += 1;
@@ -253,7 +245,7 @@ jobs:
                   failed.push(item.number);
                 }
               }
-              core.info(`${items.length} open, ${skipped} skipped as leanVM, ${changed} changed.`);
+              core.info(`${items.length} open, ${changed} changed.`);
               if (failed.length) core.setFailed(`${failed.length} items failed; run the backfill again.`);
             } else {
               const isIssue = context.eventName === 'issues';

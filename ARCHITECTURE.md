@@ -76,7 +76,7 @@ Each part names the EIPs that define it where they exist, and a later fork adds 
 - Data availability: the sidecars that carry blobs, and the custody and sampling of data columns of EIP-7594.
 - Proposer-builder separation of EIP-7732, and fork-choice enforced inclusion lists of EIP-7805.
 - History files: the era files of the beacon blocks and states, one group per era, with their slot indices.
-- The protocols proposed to replace the current ones: faster finality, available chains with a finality gadget, and a consensus layer built on post-quantum signatures.
+- The protocols proposed to replace the current ones: faster finality, and available chains with a finality gadget.
 
 ### Interfaces
 
