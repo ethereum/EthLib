@@ -125,9 +125,7 @@ inductive LightClientError where
   | stateNotOfBlock (stateBlockRoot blockRoot : Root)
   /-- The finalized block that a full node gives is not the finalized block of the state.
 
-  The error gives the finalized root of the state, then the root of the given block.
-
-  For a block at the genesis slot the second root is zero. -/
+  The error gives the finalized root of the state, then the root of the given block. -/
   | finalizedNotOfState (stateFinalizedRoot blockRoot : Root)
   deriving DecidableEq, Repr
 
@@ -210,7 +208,7 @@ instance : ToString LightClientError where
         s!"differs from the root it must equal {hexString block.toList}"
     | .finalizedNotOfState stateFinalized block =>
       s!"the finalized root of the state {hexString stateFinalized.toList} differs from " ++
-        s!"{hexString block.toList}, the root of the given block, or zero at the genesis slot"
+        s!"{hexString block.toList}, the root of the given block"
 
 end LightClientError
 
@@ -266,11 +264,13 @@ variable {preset : Preset} {fork : Fork}
 
 /-- The root of the execution payload header of a block, from the block hash in a Gloas header.
 
-The header is of a slot from Capella to Fulu, whose header fork is given. -/
-def rebuildLcExecutionRoot (slot : Slot) (blockHash : Hash32) (branch : List Bytes32)
+The header is of a slot from Capella to Fulu, whose header fork is given.
+
+The flag says whether the header is the empty one. -/
+def rebuildLcExecutionRoot (empty : Bool) (blockHash : Hash32) (branch : List Bytes32)
     (payloadFork : Fork) : Except LightClientError Root := do
-  -- At the genesis slot, the root of the empty execution payload header of the header fork.
-  if slot = GENESIS_SLOT then
+  -- For the empty header, the root of the empty execution payload header of the header fork.
+  if empty then
     return ← liftRoot (SszType.hashTreeRoot (ExecutionPayloadHeader.empty preset payloadFork))
   -- Let `g` be the generalized index of the block hash in that execution payload header.
   let gindex := payloadHeaderBlockHashGindex payloadFork
@@ -299,10 +299,12 @@ def getLcExecutionRoot (config : Config) (header : LightClientHeader preset fork
     if config.GLOAS_FORK_EPOCH ≤ epoch then return blockHash
     -- For `DENEB_FORK_EPOCH ≤ e`, the root of the Deneb execution payload header, rebuilt.
     else if config.DENEB_FORK_EPOCH ≤ epoch then
-      rebuildLcExecutionRoot (preset := preset) header.beacon.slot blockHash branch .dencun
+      rebuildLcExecutionRoot (preset := preset)
+        (sameSszValue header (LightClientHeader.empty preset fork)) blockHash branch .dencun
     -- For `CAPELLA_FORK_EPOCH ≤ e`, the root of the Capella execution payload header, rebuilt.
     else if config.CAPELLA_FORK_EPOCH ≤ epoch then
-      rebuildLcExecutionRoot (preset := preset) header.beacon.slot blockHash branch .shapella
+      rebuildLcExecutionRoot (preset := preset)
+        (sameSszValue header (LightClientHeader.empty preset fork)) blockHash branch .shapella
     -- For an earlier slot, the root is zero.
     else return ZERO_HASH
   -- From Capella to Fulu, the header carries an execution payload header.
@@ -507,7 +509,7 @@ def SyncCommittee.participantKeys (committee : SyncCommittee preset)
 
 /-- The finality check of an update, which reads no store.
 
-The finalized root of the genesis slot is zero. -/
+The finalized root of the empty header is zero. -/
 def validateFinality (config : Config) (update : LightClientUpdate preset fork) :
     Except LightClientError Unit := do
   -- An update that proves no finalized header carries the empty header.
@@ -515,12 +517,10 @@ def validateFinality (config : Config) (update : LightClientUpdate preset fork) 
     ensure (sameSszValue update.finalizedHeader (LightClientHeader.empty preset fork))
       (.unexpectedFinalizedHeader update.finalizedHeader.beacon.slot)
   else
-    -- At the genesis slot, the finalized header is the empty one, and its root is zero.
-    let finalizedRoot ← if update.finalizedHeader.beacon.slot = GENESIS_SLOT then do
-        ensure (sameSszValue update.finalizedHeader (LightClientHeader.empty preset fork))
-          (.unexpectedFinalizedHeader update.finalizedHeader.beacon.slot)
-        pure ZERO_HASH
-      -- At another slot, the finalized header is valid for the fork of its slot.
+    -- The empty finalized header stands for the genesis block, and its root is zero.
+    let finalizedRoot ← if sameSszValue update.finalizedHeader (LightClientHeader.empty preset fork)
+      then pure ZERO_HASH
+      -- Another finalized header is valid for the fork of its slot.
       --
       -- Its root is that of its beacon header.
       else do

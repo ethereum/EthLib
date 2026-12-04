@@ -180,10 +180,10 @@ def createLightClientUpdate (config : Config) {signatureFork finalizedFork : For
     | some finalized => do
       -- Let `r` be the root of the finalized checkpoint of the attested state.
       let finalizedRoot := attestedState.finalizedCheckpoint.root
-      -- A finalized block after the genesis slot gives its header.
+      -- For `r` other than 32 zero bytes, the finalized block gives its header.
       --
       -- The beacon header in it has the root `r`.
-      let header ← if finalized.message.slot ≠ GENESIS_SLOT then do
+      let header ← if finalizedRoot ≠ ZERO_HASH then do
           let header ← blockToLightClientHeader config finalized
           let headerRoot ← liftRoot (SszType.hashTreeRoot header.beacon)
           ensure (headerRoot = finalizedRoot) (.finalizedNotOfState finalizedRoot headerRoot)
@@ -192,8 +192,12 @@ def createLightClientUpdate (config : Config) {signatureFork finalizedFork : For
           -- The upgrade keeps the beacon header, so the root checked before it stays the same.
           header.upgrade config fork finalizedEarlier
         else do
-          -- At the genesis slot, `r` must be 32 zero bytes, and the header stays empty.
-          ensure (finalizedRoot = ZERO_HASH) (.finalizedNotOfState finalizedRoot ZERO_HASH)
+          -- A zero `r` names the genesis block, at the genesis slot; the header stays empty.
+          --
+          -- A block at another slot fails, with the root of its message.
+          unless finalized.message.slot = GENESIS_SLOT do
+            throw (.finalizedNotOfState finalizedRoot
+              (← liftRoot (SszType.hashTreeRoot finalized.message)))
           pure empty
       -- The branch proves `r` in the attested state, at the index of the fork of its slot.
       let gindex ← finalizedRootGindexAtSlot (preset := preset) (fork := fork) config

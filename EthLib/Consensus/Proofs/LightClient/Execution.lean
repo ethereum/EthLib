@@ -903,14 +903,14 @@ theorem isValidLightClientHeader_executionBlockHash {config : Config}
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
   [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat] in
-/-- The root that a Gloas header rebuilds for an execution header, for every slot, branch and fork.
+/-- The root that a Gloas header rebuilds for an execution header, for every flag, branch and fork.
 
 A branch shorter than the slice of the climb from the block hash gives an error. -/
-theorem rebuildLcExecutionRoot_eq {slot : Slot} {blockHash : Hash32} {branch : List Bytes32}
+theorem rebuildLcExecutionRoot_eq {empty : Bool} {blockHash : Hash32} {branch : List Bytes32}
     {payloadFork : Fork} :
-    rebuildLcExecutionRoot (preset := preset) slot blockHash branch payloadFork =
-      -- At the genesis slot it is the root of the empty execution header of the given fork.
-      if slot = GENESIS_SLOT then
+    rebuildLcExecutionRoot (preset := preset) empty blockHash branch payloadFork =
+      -- For the empty header it is the root of the empty execution header of the given fork.
+      if empty then
         LightClientError.liftRoot
           (SszType.hashTreeRoot (ExecutionPayloadHeader.empty preset payloadFork))
       else
@@ -928,14 +928,14 @@ theorem rebuildLcExecutionRoot_eq {slot : Slot} {blockHash : Hash32} {branch : L
   have deneb : Nat.log2 44 = 5 := by decide +kernel
   have capella : Nat.log2 28 = 4 := by decide +kernel
   unfold rebuildLcExecutionRoot
-  by_cases genesis : slot = GENESIS_SLOT
-  · simp [genesis]
+  cases empty
   · -- Both indices are 12 at their depth, and the two cuts of the branch make one slice.
     by_cases later : Fork.dencun ≤ payloadFork <;>
-      simp [genesis, later, payload, deneb, capella, payloadHeaderBlockHashGindex,
+      simp [later, payload, deneb, capella, payloadHeaderBlockHashGindex,
         getSubtreeIndex, gindexDepth, gindexBelow, bind, Except.bind, pure, Except.pure,
         LightClientError.liftRoot, Except.mapError, List.drop_take] <;>
       congr 3
+  · simp
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
@@ -951,7 +951,9 @@ theorem getLcExecutionRoot_rebuild {config : Config} (gloas : .glamsterdam ≤ f
     (started : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot ∨
       config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot) :
     getLcExecutionRoot config header =
-      rebuildLcExecutionRoot (preset := preset) header.beacon.slot (header.executionBlockHash gloas)
+      rebuildLcExecutionRoot (preset := preset)
+        (sameSszValue header (LightClientHeader.empty preset fork))
+        (header.executionBlockHash gloas)
         (header.executionBranch (Nat.le_trans (by decide) gloas)).toList
         (if config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot then .dencun
           else .shapella) := by
@@ -1000,20 +1002,20 @@ omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SI
   [NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat] in
 /-- The finalized header of an accepted update that proves finality is valid.
 
-This holds after the genesis slot, where the header is not the zero header. -/
+This holds for a header other than the empty one. -/
 theorem validateLightClientUpdate_finalizedHeader_valid {config : Config}
     {checks : SignatureChecks} {store : LightClientStore preset fork}
     {update : LightClientUpdate preset fork} {currentSlot : Slot} {genesisValidatorsRoot : Root}
     (accepted : validateLightClientUpdate config checks store update currentSlot
       genesisValidatorsRoot = .ok ())
     (finality : update.isFinalityUpdate = true)
-    (later : update.finalizedHeader.beacon.slot ≠ GENESIS_SLOT) :
+    (notEmpty : sameSszValue update.finalizedHeader (LightClientHeader.empty preset fork) = false) :
     isValidLightClientHeader config update.finalizedHeader = .ok true := by
   have checked := (validateLightClientUpdate_proves accepted).2.1
   unfold validateFinality at checked
   simp only [finality, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at checked
   split at checked
-  · contradiction
+  · simp_all
   obtain ⟨verdict, valid, rest⟩ := Base.bind_ok_iff.mp checked
   obtain ⟨_, required, -⟩ := Base.bind_ok_iff.mp rest
   obtain rfl := Base.ensure_ok_iff.mp required

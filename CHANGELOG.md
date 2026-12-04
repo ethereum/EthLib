@@ -1977,6 +1977,14 @@ Not yet released.
   In Python, `verify_data_column_sidecar_kzg_proofs` and `verify_partial_data_column_sidecar_kzg_proofs` return `False` on such input; an input that does not decode still raises.
   The theorems on these checks take their result as a `Bool`; `verifyDataColumnSidecarKzgProofs_of_size_ne`, `verifyPartialDataColumnSidecarKzgProofs_of_missing`, `blobSidecarProofs_of_error` and `blobSidecarProofs_of_invalid_commitment` state the new cases.
 
+- The light client rules read a finalized genesis block by the root zero or by the empty header, not by the genesis slot.
+  `validateFinality` (`Consensus/LightClient/Sync.lean`) reads the root zero for the empty finalized header, and checks any other header as valid for its fork.
+  `createLightClientUpdate` (`Consensus/LightClient/FullNode.lean`) gives the header of the finalized block unless the finalized root is zero, and then needs that block at the genesis slot.
+  From Gloas, `rebuildLcExecutionRoot` takes whether the header is the empty one, in place of its slot.
+  `validateFinality_proves` and the theorems built on it state the leaf by the empty header; `validateFinality_beacon_of_genesis` is removed: a finalized header at the genesis slot can now differ from the empty header.
+  For two empty headers, `LightClientHeader.beacon_eq_of_sameSszValue` gives one beacon header.
+  `FinalityClaim` (`Consensus/Proofs/LightClient/FinalityRandomOracle.lean`) carries whether each header is the empty one, and the leaf of the experiment reads that flag.
+
 - In Lean, `effectiveKept_refl` and `effectiveKept_trans` are renamed `EffectiveKept.refl` and `EffectiveKept.trans` (`Consensus/Proofs/Transition/EffectiveKept.lean`), in the namespace of the relation, so that `one.trans two grows` reads.
   Their statements do not change.
 

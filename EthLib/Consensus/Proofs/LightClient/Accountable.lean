@@ -65,9 +65,9 @@ theorem processLightClientUpdate_finalizedHeader_ne_iff {config : Config}
 
 /-- An update that moves the finalized header proves a finalized root.
 
-The finalized slot is above the slot of the store, so it is not the genesis slot.
+The finalized slot is above the slot of the store, so the header is not the empty one.
 
-An update without a finality branch carries the empty header, whose slot is the genesis slot. -/
+An update without a finality branch carries the empty header, whose slot is zero. -/
 theorem processLightClientUpdate_isFinalityUpdate {config : Config}
     {checks : SignatureChecks} {store after : LightClientStore preset fork}
     {update : LightClientUpdate preset fork} {currentSlot : Slot} {genesisValidatorsRoot : Root}
@@ -229,9 +229,9 @@ theorem processLightClientUpdate_finalized_agree {config : Config} {checks : Sig
     obtain ⟨gindex, root, indexed, named, valid⟩ := validateFinality_proves
       (validateLightClientUpdate_proves (processLightClientUpdate_eq_ok_iff.mp computed).1).2.1
       (processLightClientUpdate_isFinalityUpdate computed moved)
-    -- The finalized slot is above the slot of the store, so it is not the genesis slot.
-    rcases named with ⟨genesis, -⟩ | ⟨-, rooted⟩
-    · rw [genesis] at newer
+    -- The finalized slot is above the slot of the store, so the header is not the empty one.
+    rcases named with ⟨empty, -⟩ | ⟨-, rooted⟩
+    · rw [LightClientHeader.beacon_eq_of_sameSszValue empty] at newer
       exact (UInt64.not_lt_zero newer).elim
     · exact ⟨gindex, root, indexed, rooted, valid⟩
   obtain ⟨gindex, root₁, indexed₁, rooted₁, valid₁⟩ :=
