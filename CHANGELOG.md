@@ -1973,7 +1973,7 @@ Not yet released.
 
 - A KZG input that the checks of a sidecar cannot read now rejects the sidecar, instead of failing with an error.
   `verifyDataColumnSidecarKzgProofs` and `verifyPartialDataColumnSidecarKzgProofs` (`Consensus/DataAvailability/Column.lean`) return `Bool`, and give false on such input.
-  The gossip checks of a blob sidecar, of a column sidecar and of a partial column sidecar (`Consensus/Gossip/Sidecar.lean`) reject it with the reason of a failed proof, and the data availability check of the fork choice gives false.
+  The gossip checks of a blob sidecar, of a column sidecar and of a partial column sidecar (`Consensus/Gossip/Sidecar.lean`) reject it with the reason of a failed proof, and from Fulu the data availability check of the fork choice gives false.
   In Python, `verify_data_column_sidecar_kzg_proofs` and `verify_partial_data_column_sidecar_kzg_proofs` return `False` on such input; an input that does not decode still raises.
   The theorems on these checks take their result as a `Bool`; `verifyDataColumnSidecarKzgProofs_of_size_ne`, `verifyPartialDataColumnSidecarKzgProofs_of_missing`, `blobSidecarProofs_of_error` and `blobSidecarProofs_of_invalid_commitment` state the new cases.
 
