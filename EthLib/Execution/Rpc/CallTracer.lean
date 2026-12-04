@@ -207,7 +207,7 @@ def skippedCreateFrame {fork : Fork} {Meter : Type} [GasMeter Meter] (frameKind 
   --
   -- That gas can be 0, when the creation leaves no gas to pass on.
   --
-  -- The error names the address that collides, not the creator.
+  -- The error names the address that collides, as the error of a creation transaction does.
   | some (.collision address burned) =>
     return { frame with gas := burned, gasUsed := burned
                         error := some (.halt (.addressCollision address)) }

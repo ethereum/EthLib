@@ -2023,12 +2023,13 @@ Not yet released.
   It named the creator, while a creation transaction names the address that it targets.
   The text of `error` names no address, so the JSON answer does not change.
   `StepCharge.collision` (`Execution/Evm/Interpreter.lean`) takes the address of the creation, then the gas that the collision burns.
-  `launchCreateUsing`, `genericCreateUsing` and `createStepUsing` (`Execution/Evm/Call/Create.lean`) give their handler the address and the gas of a collision, where they gave the gas alone.
+  `launchCreateUsing`, `genericCreateUsing` and `createStepUsing` (`Execution/Evm/Call/Create.lean`) give their handler the address and the gas of a collision.
   `createStepWithCharges` and `createInstructionWithCharges` give that pair too.
   `createStepWithCharges_collision` (`Execution/Proofs/Evm/Call/Create.lean`) states that the address is the one that the creation computes from the current account, its nonce, the salt and the init code.
   It also states that the address has code or a nonce.
   `stepWithCharges_collision` (`Execution/Proofs/Evm/Interpreter.lean`) states that a step that gives a collision ran CREATE or CREATE2.
-  `skippedCreateFrame_of_collision` (`Execution/Proofs/Rpc/CallTracer.lean`) states the whole frame.
+  `skippedCreateFrame_of_collision` (`Execution/Proofs/Rpc/CallTracer.lean`) states the whole frame, with that address.
+  `createStepUsing_eq_ok` and `genericCreateUsing_eq_ok` (`Execution/Proofs/Evm/Call/Create.lean`) state `createStep_eq_ok` and `genericCreate_eq_ok` for any handler.
   Migration: match `.collision address burned` where you matched `.collision burned`, and give a handler of a creation a pair `(address, burned)`.
 
 - In Lean, the balances of a block and of a branch inside one epoch are read at every fork, not only from Electra.
