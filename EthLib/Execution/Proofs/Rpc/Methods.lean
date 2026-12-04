@@ -8,9 +8,7 @@ public import EthLib.Execution.Proofs.Rpc.Request
 
 A notification gets no response, as section 4.1 of JSON-RPC 2.0 requires.
 
-An object whose parameters are neither an array nor an object is no notification, by section 4.2.
-
-It gets the error of an invalid request.
+An object whose parameters are neither an array nor an object gets an invalid request error.
 
 A request of a method that the view does not serve gets the error of a method not found.
 
