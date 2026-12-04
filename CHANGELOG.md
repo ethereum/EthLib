@@ -2019,6 +2019,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, a block passes the one-confirmation check of the fast confirmation rule only when it is valid under optimistic sync.
+  `Store.isOneConfirmed` (`Consensus/ForkChoice/FastConfirmation.lean`) takes an `OptimisticStore` and returns false when the pending node of the block is optimistic.
+  `OptimisticStore.isPendingOptimistic` (`Consensus/ForkChoice/OptimisticSync.lean`) gives that status: from Bellatrix to Fulu the block itself, from Gloas the payload that its bid builds on.
+  The rule can still keep, or start from, the stored, finalized or observed justified block without that check, as the specification does.
+  `isConfirmedChainSafe`, `findLatestConfirmedDescendant`, `getLatestConfirmed` and `onFastConfirmation` take the optimistic store too.
+  `isOneConfirmed_eq_ok_true_iff` (`Consensus/Proofs/ForkChoice/FastConfirmation/Indicators.lean`) states the status in its right side, and `exists_threshold_lt_of_isOneConfirmed` keeps the support and the threshold.
+  A run of calls (`CallAt`, `CallObligations`) and a run of the honest model (`ConfirmingMoves.confirms`) read any optimistic store at each call.
+  The Python binding does not change: the fork choice vectors run the rule with no optimistic block.
+
 - In Lean, the frame of the call tracer for a CREATE or CREATE2 whose address collides names that address in its error, `.halt (.addressCollision address)`.
   It named the creator, while a creation transaction names the address that it targets.
   The text of `error` names no address, so the JSON answer does not change.

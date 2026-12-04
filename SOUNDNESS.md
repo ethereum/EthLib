@@ -4376,6 +4376,13 @@ An earlier form of the rule estimated that weight as an average per slot, which 
 [A counterexample on #1458](https://github.com/ethereum/EthLib/issues/1458#issuecomment-6764027413) shows that the estimate lets the rule confirm a block that an attack then reorgs, under the assumptions of the paper.
 The fast confirmation vectors of consensus-specs `v1.7.0-beta.5` weigh the committees exactly, and EthLib passes every one of them.
 From Gloas the discount for empty slots also counts the votes for the pending node of the parent, as consensus-specs does from that release.
+The one-confirmation check of a block requires that its status is valid under optimistic sync, as the fast confirmation specification of that release requires.
+The pending node of the block must not be optimistic: from Bellatrix to Fulu that is the block itself, and from Gloas the payload that the bid of the block builds on.
+A payload that no known block names, such as the parent payload of the anchor, counts as not optimistic.
+The start of a walk, which is the stored, finalized or observed justified block, does not pass that check, as in the specification.
+The safety proofs read a confirmed block only through its support and its threshold, so they hold for any optimistic store.
+The honest model lets each run of the rule read any optimistic store.
+The fork choice vectors run the rule with no optimistic block, since they give no payload an optimistic status.
 
 `Consensus/Proofs/Models/ForkChoice/HonestSupport.lean` proves Lemmas 1, 3 and 4 of Appendix A.1 of the paper on sets of validators weighed by stake.
 `lt_two_mul_honest_support_later` takes the honest ratio that Lemma 4 gives at one slot, and chains Lemmas 1 and 3 across slots.

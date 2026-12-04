@@ -24,6 +24,7 @@ variable {preset : Preset} {fork : Fork} {config : Config}
   {genesisTimeMs : UInt64} {J : Set ValidatorIndex}
   {e : Execution (honestForkChoice config .bls sources anchorState anchorBlock assignment
     genesisTimeMs) J}
+  {optimistic : ℕ → OptimisticStore preset fork}
 
 section
 set_option hygiene false
@@ -113,13 +114,13 @@ theorem Execution.confirmedWalk_end_on_honest_heads [DecidablePred (· ∈ J)]
       (S n u).getCurrentSlot config = .ok slot ∧ slot.toNat = firstSlot.toNat + i ∧
       computeTimeAtSlotMs config genesisTimeMs slot = .ok begin ∧ T n = begin.toNat)
     {i n : ℕ} {fcr after : FastConfirmationStore}
-    (calls : CallAt (e := e) u events (getFastConfirmationStore anchor) i n fcr after)
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     -- Each call assumes its obligations, which no theorem derives.
     --
     -- Only the calls up to this one are read, so the run may end at this call.
     (obligations : ∀ j m input out,
-      CallAt (e := e) u events (getFastConfirmationStore anchor) j m input out →
-      CallObligations (e := e) 0 limit u m input out)
+      CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) j m input out →
+      CallObligations (e := e) 0 limit u optimistic m input out)
     -- The call's slot has a checked successor, whose start time is representable.
     {slot next : Slot} {following : UInt64}
     (slotOk : (S n u).getCurrentSlot config = .ok slot) (nextOk : addChecked slot 1 = .ok next)

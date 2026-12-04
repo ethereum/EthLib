@@ -226,7 +226,7 @@ theorem Config.committeeWindowsFit_minimal : Config.minimal.CommitteeWindowsFit 
 
 namespace Store
 
-variable {config : Config} {store : Store preset fork}
+variable {config : Config} {store : Store preset fork} {optimistic : OptimisticStore preset fork}
 
 /-- A range that starts after it ends weighs nothing. -/
 theorem computeCommitteeWeightBetweenSlots_of_gt {head : Root}
@@ -902,7 +902,7 @@ The head of the slot before becomes the previous head.
 
 This holds at every fork. -/
 theorem onFastConfirmation_heads {fcr after : FastConfirmationStore}
-    (confirmed : store.onFastConfirmation config fcr = .ok after) :
+    (confirmed : store.onFastConfirmation config optimistic fcr = .ok after) :
     ∃ head, store.getHead config = .ok head ∧
       (after.previousSlotHead, after.currentSlotHead) = (fcr.currentSlotHead, head.root) := by
   unfold onFastConfirmation at confirmed
@@ -916,7 +916,7 @@ theorem onFastConfirmation_heads {fcr after : FastConfirmationStore}
 
 It sets them as the update of the tracked variables does, at the current slot. -/
 theorem onFastConfirmation_checkpoints {fcr after : FastConfirmationStore}
-    (confirmed : store.onFastConfirmation config fcr = .ok after) :
+    (confirmed : store.onFastConfirmation config optimistic fcr = .ok after) :
     ∃ slot, store.getCurrentSlot config = .ok slot ∧
       (∀ next, Uint64.addChecked slot 1 = .ok next →
         isStartSlotAtEpoch preset next = .ok true →

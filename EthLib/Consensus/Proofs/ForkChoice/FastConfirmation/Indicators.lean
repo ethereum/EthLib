@@ -40,7 +40,7 @@ theorem toNat_eq_balanceAt_of_effectiveBalance {state : BeaconState preset fork}
 
 namespace Store
 
-variable {config : Config} {store : Store preset fork}
+variable {config : Config} {store : Store preset fork} {optimistic : OptimisticStore preset fork}
 
 /-- The store's adversary for a range of slots, step by step.
 
@@ -317,21 +317,24 @@ theorem computeAdversarialWeight_eq_ok {head : Root} {balanceSource : BeaconStat
     computeAdversarialWeight_steps result
   exact ⟨weight, equivocation, weightOk, equivocationOk⟩
 
-/-- A block is confirmed when its support and its threshold are computed, the first above. -/
-theorem isOneConfirmed_eq_ok_true_iff {head root : Root}
-    {balanceSource : BeaconState preset fork} {tally : VoteTally} :
-    store.isOneConfirmed config head balanceSource tally root = .ok true ↔
-      ∃ support threshold, store.scoreFromTally tally ⟨root, .pending⟩ = .ok support ∧
-        store.computeSafetyThreshold config head root balanceSource = .ok threshold ∧
-        threshold < support := by
-  simp [isOneConfirmed, bind_ok_iff, pure, Except.pure]
+/-- A confirmed block has its support and its threshold computed, the first above. -/
+theorem exists_threshold_lt_of_isOneConfirmed {head root : Root}
+    {balanceSource : BeaconState preset fork} {tally : VoteTally}
+    (confirmed : store.isOneConfirmed config optimistic head balanceSource tally root = .ok true) :
+    ∃ support threshold, store.scoreFromTally tally ⟨root, .pending⟩ = .ok support ∧
+      store.computeSafetyThreshold config head root balanceSource = .ok threshold ∧
+      threshold < support := by
+  simp only [isOneConfirmed, bind_ok_iff, pure, Except.pure, Except.ok.injEq, Bool.and_eq_true,
+    decide_eq_true_eq] at confirmed
+  obtain ⟨support, supportOk, threshold, thresholdOk, -, -, above, -⟩ := confirmed
+  exact ⟨support, threshold, supportOk, thresholdOk, above⟩
 
 /-- A confirmed block has support above its safety threshold. -/
 theorem threshold_lt_of_isOneConfirmed {head root : Root} {balanceSource : BeaconState preset fork}
     {tally : VoteTally} {support threshold : Gwei}
     (supportOk : store.scoreFromTally tally ⟨root, .pending⟩ = .ok support)
     (thresholdOk : store.computeSafetyThreshold config head root balanceSource = .ok threshold)
-    (confirmed : store.isOneConfirmed config head balanceSource tally root = .ok true) :
+    (confirmed : store.isOneConfirmed config optimistic head balanceSource tally root = .ok true) :
     -- The paper writes this check, in its equation (5), as `S > Φ / 2 + β W - I`.
     --
     -- Here `S` is the support of the block, and `I` the stake of the known equivocators.
@@ -344,9 +347,11 @@ theorem threshold_lt_of_isOneConfirmed {head root : Root} {balanceSource : Beaco
     --
     -- The store computes each term in Gwei, with its own roundings.
     threshold.toNat < support.toNat := by
-  simp only [isOneConfirmed, supportOk, thresholdOk, bind, Except.bind, pure, Except.pure,
-    Except.ok.injEq, decide_eq_true_eq] at confirmed
-  exact UInt64.lt_iff_toNat_lt.mp confirmed
+  obtain ⟨support', threshold', supportOk', thresholdOk', above⟩ :=
+    exists_threshold_lt_of_isOneConfirmed confirmed
+  obtain rfl : support' = support := Except.ok.inj (supportOk'.symm.trans supportOk)
+  obtain rfl : threshold' = threshold := Except.ok.inj (thresholdOk'.symm.trans thresholdOk)
+  exact UInt64.lt_iff_toNat_lt.mp above
 
 /-- A total balance of some indices covers the stake of a set among them. -/
 theorem stake_le_of_getTotalBalance {balanceSource : BeaconState preset fork}
@@ -764,7 +769,7 @@ theorem lt_two_mul_honest_support_of_isOneConfirmed {J : Set ValidatorIndex}
       store.getEquivocationScore head balanceSource startSlot lastSlot = .ok equivocation)
     (thresholdOk : store.computeSafetyThreshold config head root balanceSource = .ok threshold)
     (supportOk : store.scoreFromTally tally ⟨root, .pending⟩ = .ok support)
-    (confirmed : store.isOneConfirmed config head balanceSource tally root = .ok true)
+    (confirmed : store.isOneConfirmed config optimistic head balanceSource tally root = .ok true)
     -- A validator weighs its effective balance in the source of balances.
     --
     -- The supporters are validators whose stake is the support of the block in the store.

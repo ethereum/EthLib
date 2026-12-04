@@ -201,7 +201,12 @@ def replayForkChoiceConfirming {preset : Preset} {fork : Fork} (config : Config)
       continue
     | .fastConfirmation () =>
       match do
-          let next ← store.onFastConfirmation config fcr
+          -- The fast confirmation vectors give no payload an optimistic status.
+          --
+          -- So no block of the store is optimistic.
+          let optimistic : OptimisticStore preset fork :=
+            { optimisticRoots := [], head := default, blocks := store.blocks }
+          let next ← store.onFastConfirmation config optimistic fcr
           return (next, ← fastConfirmationRead store next) with
       | .ok (next, read) =>
         fcr := next

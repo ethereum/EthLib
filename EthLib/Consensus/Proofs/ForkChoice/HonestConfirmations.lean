@@ -60,7 +60,8 @@ inductive ConfirmingMoves (time : ℕ) (view : Set (Message preset fork))
       -- A move of the store of the fork choice keeps the store of the rule.
       ConfirmingMoves time view s ⟨after, s.fcr, s.lastSlot⟩
   /-- A run of the rule at the start of a slot. -/
-  | confirms {slot : Slot} {fcr : FastConfirmationStore} :
+  | confirms {slot : Slot} {fcr : FastConfirmationStore}
+      {optimistic : OptimisticStore preset fork} :
     -- A run happens at the start of a slot later than the slot of the last run.
     --
     -- A later slot than the last run makes the run the only one of its slot.
@@ -71,7 +72,8 @@ inductive ConfirmingMoves (time : ℕ) (view : Set (Message preset fork))
       s.store.genesisTimeMs = genesisTimeMs → UpToDate config checks sources time view s.store →
       -- The clock of that store is then in the slot, so the run records the slot of the store.
       s.store.getCurrentSlot config = .ok slot →
-      s.store.onFastConfirmation config s.fcr = .ok fcr →
+      -- The run reads any optimistic store, so the proofs hold for any status of the payloads.
+      s.store.onFastConfirmation config optimistic s.fcr = .ok fcr →
       -- A run of the rule keeps the store of the fork choice.
       ConfirmingMoves time view s ⟨s.store, fcr, some slot⟩
 
@@ -106,11 +108,12 @@ theorem ConfirmingMoves.fcr_eq_or {time : ℕ} {view : Set (Message preset fork)
       IsSlotStart config genesisTimeMs slot time ∧ (∀ last, s.lastSlot = some last → last < slot) ∧
       s.store.genesisTimeMs = genesisTimeMs ∧ UpToDate config checks sources time view s.store ∧
       s.store.getCurrentSlot config = .ok slot ∧ after.store = s.store ∧
-      s.store.onFastConfirmation config s.fcr = .ok after.fcr ∧ after.lastSlot = some slot := by
+      (∃ optimistic, s.store.onFastConfirmation config optimistic s.fcr = .ok after.fcr) ∧
+      after.lastSlot = some slot := by
   cases moved with
   | handles _ => exact .inl ⟨rfl, rfl⟩
   | confirms start fresh genesis upToDate current confirmed =>
-    exact .inr ⟨_, start, fresh, genesis, upToDate, current, rfl, confirmed, rfl⟩
+    exact .inr ⟨_, start, fresh, genesis, upToDate, current, rfl, ⟨_, confirmed⟩, rfl⟩
 
 /-- A property of the state of each honest validator holds along an execution of the protocol.
 
@@ -124,17 +127,17 @@ theorem Execution.confirmingInduction {J : Set ValidatorIndex}
     (handles : ∀ v ∈ J, ∀ time view s after, I v s →
       Handles config checks sources time view s.store after → I v ⟨after, s.fcr, s.lastSlot⟩)
     -- Every run of the rule keeps it, given the conditions of an honest run.
-    (confirms : ∀ v ∈ J, ∀ time view s slot fcr, I v s →
+    (confirms : ∀ v ∈ J, ∀ time view s slot fcr optimistic, I v s →
       IsSlotStart config genesisTimeMs slot time → (∀ last, s.lastSlot = some last → last < slot) →
       s.store.genesisTimeMs = genesisTimeMs → UpToDate config checks sources time view s.store →
       s.store.getCurrentSlot config = .ok slot →
-      s.store.onFastConfirmation config s.fcr = .ok fcr → I v ⟨s.store, fcr, some slot⟩)
+      s.store.onFastConfirmation config optimistic s.fcr = .ok fcr → I v ⟨s.store, fcr, some slot⟩)
     (n : ℕ) : ∀ v ∈ J, I v ((e.world n).state v) :=
   e.state_induction start (fun v honest time view s _ holds moved => by
     cases moved with
     | handles handled => exact handles v honest time view s _ holds handled
     | confirms slotStart fresh genesis upToDate current confirmed =>
-      exact confirms v honest time view s _ _ holds slotStart fresh genesis upToDate current
+      exact confirms v honest time view s _ _ _ holds slotStart fresh genesis upToDate current
         confirmed) n
 
 /-! ## The execution of the fork choice inside an execution of the rule
@@ -286,9 +289,9 @@ structure ConfirmAt
     ((e.world n).state v).store
   -- The clock of that store is in the slot.
   current : ((e.world n).state v).store.getCurrentSlot config = .ok slot
-  -- The run succeeds from the store of the rule before it.
-  confirmed : ((e.world n).state v).store.onFastConfirmation config ((e.world n).state v).fcr =
-    .ok fcr
+  -- The run succeeds from the store of the rule before it, with some optimistic store.
+  confirmed : ∃ optimistic, ((e.world n).state v).store.onFastConfirmation config optimistic
+    ((e.world n).state v).fcr = .ok fcr
 
 /-- The duty to run the rule, for a set of slots, from a time `stable` on.
 
@@ -327,12 +330,14 @@ private theorem getForkchoiceStore_unrealizedJustification
 
 The store of the rule starts from the finalized checkpoint of the store, the anchor. -/
 theorem onFastConfirmation_anchor {store : Store preset fork}
+    (optimistic : OptimisticStore preset fork)
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok store)
     (stateZero : anchorState.slot = 0) (blockZero : anchorBlock.slot = 0)
     (before : fork < .glamsterdam)
     (parent : ∀ root, SszType.hashTreeRoot anchorBlock = .ok root → anchorBlock.parentRoot ≠ root)
     (slots : 0 < config.SLOT_DURATION_MS) :
-    ∃ fcr, store.onFastConfirmation config (getFastConfirmationStore store) = .ok fcr := by
+    ∃ fcr,
+      store.onFastConfirmation config optimistic (getFastConfirmationStore store) = .ok fcr := by
   obtain ⟨anchorRoot, blockRooted, blocks, states⟩ := getForkchoiceStore_maps anchored
   obtain ⟨anchorRoot', blockRooted', -, -, justified, finalized, unrealized, -⟩ :=
     getForkchoiceStore_anchor anchored
@@ -385,18 +390,19 @@ theorem onFastConfirmation_anchor {store : Store preset fork}
       computeEpochAtSlot, product, bind, Except.bind, pure, Except.pure, Except.mapError]; rfl⟩
   have safe : ∀ fcr : FastConfirmationStore,
       fcr.currentEpochObservedJustifiedCheckpoint = ⟨0, anchorRoot⟩ →
-      store.isConfirmedChainSafe config fcr anchorRoot anchorRoot = .ok true := by
+      store.isConfirmedChainSafe config optimistic fcr anchorRoot anchorRoot = .ok true := by
     intro fcr observed
     simp [Store.isConfirmedChainSafe, observed, checkpoint, epoch, roots, Uint64.addChecked,
       bind, Except.bind, pure, Except.pure, Except.mapError]
   have descendant : ∀ fcr : FastConfirmationStore,
-      store.findLatestConfirmedDescendant config fcr anchorRoot anchorRoot = .ok anchorRoot := by
+      store.findLatestConfirmedDescendant config optimistic fcr anchorRoot anchorRoot = .ok
+        anchorRoot := by
     intro fcr
     simp [Store.findLatestConfirmedDescendant, epoch, current, startZero, blockEpoch, roots,
       Uint64.addChecked, bind, Except.bind, pure, Except.pure, Except.mapError]
   have latest : ∀ fcr : FastConfirmationStore, fcr.confirmedRoot = anchorRoot →
       fcr.currentEpochObservedJustifiedCheckpoint = ⟨0, anchorRoot⟩ →
-      store.getLatestConfirmed config fcr anchorRoot = .ok anchorRoot := by
+      store.getLatestConfirmed config optimistic fcr anchorRoot = .ok anchorRoot := by
     intro fcr confirmed observed
     simp [Store.getLatestConfirmed, epoch, current, confirmed, observed, blockEpoch, isAncestor,
       startZero, safe fcr observed, blockOk, blockZero, justification, descendant,
@@ -521,8 +527,8 @@ theorem exists_votes_and_confirmations_execution {store : Store preset fork}
   obtain ⟨e₀, startTime₀, start₀, -, votes₀, ⟨-, unbounded₀, deliver₀⟩, reachable₀⟩ :=
     exists_votes_execution (sources := sources) anchored stateZero blockZero before parent
       committeeOk first small slots dueOk inSlot fits positive
-  obtain ⟨fcr, confirmed⟩ := onFastConfirmation_anchor anchored stateZero blockZero
-    (Nat.lt_trans before (by decide)) parent slots
+  obtain ⟨fcr, confirmed⟩ := onFastConfirmation_anchor ⟨[], default, store.blocks⟩ anchored
+    stateZero blockZero (Nat.lt_trans before (by decide)) parent slots
   -- The anchor sits at slot zero, so the clock of the store starts at genesis.
   have clock : store.timeMs = store.genesisTimeMs := by
     have timeOk := (getForkchoiceStore_timeMs anchored).2
@@ -593,7 +599,7 @@ theorem exists_votes_and_confirmations_execution {store : Store preset fork}
     rw [Set.mem_singleton_iff] at honest
     subst honest
     exact ⟨0, fcr, rfl, slotStart, (fun _ none => by cases none), rfl, upToDate, startSlot,
-      confirmed⟩
+      ⟨_, confirmed⟩⟩
   · obtain ⟨n, late⟩ := unbounded₀ T
     exact ⟨n + 1, by rw [world]; exact late⟩
   · intro n k le u honest w receiver m member late

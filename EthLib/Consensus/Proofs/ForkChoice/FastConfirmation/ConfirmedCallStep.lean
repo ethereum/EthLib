@@ -42,6 +42,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {genesisTimeMs : UInt64} {J : Set ValidatorIndex}
   {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
     genesisTimeMs) J}
+  {optimistic : ℕ → OptimisticStore preset fork}
 
 /-! ## The observed start of a call -/
 
@@ -63,7 +64,8 @@ private theorem observedStart {Δ : ℕ} {anchor : Store preset fork} {limit : �
           .ok ((e.world i).state a).finalizedCheckpoint.root) ∨
       CrossStoreDirectSafetyEvidence (e := e) pre limit)
     {j n : ℕ} {fcr after : FastConfirmationStore}
-    (calls : CallAt (e := e) u events (getFastConfirmationStore anchor) (j + 1) n fcr after)
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) (j + 1) n
+      fcr after)
     (callBound : (e.world n).time ≤ limit)
     {head base : Root} {slot : Slot}
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
@@ -328,10 +330,10 @@ private theorem carried_facts {Δ : ℕ} {anchor : Store preset fork} {limit : �
     {firstSlot : Slot}
     (ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot)
     {i n : ℕ} {fcr after : FastConfirmationStore}
-    (calls : CallAt (e := e) u events (getFastConfirmationStore anchor) i n fcr after)
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     (nBound : (e.world n).time ≤ limit)
     (earlier : ∀ i' < i, ∀ n' fcr' after',
-      CallAt (e := e) u events (getFastConfirmationStore anchor) i' n' fcr' after' →
+      CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i' n' fcr' after' →
       CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n' after'.confirmedRoot) :
     CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n fcr.confirmedRoot ∧
       HonestHeadsCover (e := e) fcr.confirmedRoot (e.world n).time (limit + 1) := by
@@ -574,7 +576,7 @@ private theorem observedRestart_core {Δ limit : ℕ} {anchor : Store preset for
           .ok ((e.world i).state a).finalizedCheckpoint.root) ∨
       CrossStoreDirectSafetyEvidence (e := e) pre limit)
     {i n : ℕ} {fcr after : FastConfirmationStore}
-    (calls : CallAt (e := e) u events (getFastConfirmationStore anchor) i n fcr after)
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     (nBound : (e.world n).time ≤ limit) {head base : Root} {slot : Slot}
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
     (replaces : ((e.world n).state u).ReplacesBase config after head base slot) :
@@ -721,7 +723,7 @@ theorem Execution.observedRestart_covers_or_evidence
       ((e.world n).state u).getCurrentSlot config = .ok slot ∧ slot.toNat = firstSlot.toNat + i ∧
       computeTimeAtSlotMs config genesisTimeMs slot = .ok begin ∧ (e.world n).time = begin.toNat)
     {i n : ℕ} {fcr after : FastConfirmationStore}
-    (calls : CallAt (e := e) u events (getFastConfirmationStore anchor) i n fcr after)
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     (nBound : (e.world n).time ≤ limit) {head base : Root} {slot : Slot}
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
     (replaces : ((e.world n).state u).ReplacesBase config after head base slot) :
@@ -757,7 +759,7 @@ private theorem observed_facts [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : S
       CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n
         anchor.finalizedCheckpoint.root)
     {i n : ℕ} {fcr after : FastConfirmationStore}
-    (calls : CallAt (e := e) u events (getFastConfirmationStore anchor) i n fcr after)
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     (nBound : (e.world n).time ≤ limit)
     {head base : Root} {slot : Slot}
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
@@ -887,11 +889,11 @@ private theorem Execution.callInvariant_step [DecidablePred (· ∈ J)] {Δ : �
       computeTimeAtSlotMs config genesisTimeMs slot = .ok begin ∧
       (e.world n).time = begin.toNat)
     {i n : ℕ} {fcr after : FastConfirmationStore}
-    (calls : CallAt (e := e) u events (getFastConfirmationStore anchor) i n fcr after)
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     (nBound : (e.world n).time ≤ limit)
-    (obligations : CallObligations (e := e) 0 limit u n fcr after)
+    (obligations : CallObligations (e := e) 0 limit u optimistic n fcr after)
     (earlier : ∀ i' < i, ∀ n' fcr' after',
-      CallAt (e := e) u events (getFastConfirmationStore anchor) i' n' fcr' after' →
+      CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i' n' fcr' after' →
       CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n'
         after'.confirmedRoot) :
     CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n after.confirmedRoot ∨
@@ -1147,10 +1149,10 @@ theorem Execution.callInvariant_of_run [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     --
     -- Only the calls up to this one are read, so the run may end at this call.
     (obligations : ∀ i n fcr after,
-      CallAt (e := e) u events (getFastConfirmationStore anchor) i n fcr after →
-      CallObligations (e := e) 0 limit u n fcr after)
+      CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after →
+      CallObligations (e := e) 0 limit u optimistic n fcr after)
     {i n : ℕ} {fcr after : FastConfirmationStore}
-    (calls : CallAt (e := e) u events (getFastConfirmationStore anchor) i n fcr after)
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     (bound : (e.world n).time ≤ limit) :
     CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n after.confirmedRoot ∨
       Bad (e := e) pre limit := by
@@ -1314,13 +1316,14 @@ theorem Execution.confirmedRoot_covers [DecidablePred (· ∈ J)] {Δ : ℕ} {an
       computeTimeAtSlotMs config genesisTimeMs slot = .ok begin ∧
       (e.world n).time = begin.toNat)
     {last : FastConfirmationStore}
-    (folded : (events.map fun n => (e.world n).state u).foldlM
-      (fun fcr store => store.onFastConfirmation config fcr) (getFastConfirmationStore anchor) =
+    (folded : (events.map fun n => ((e.world n).state u, optimistic n)).foldlM
+      (fun fcr call => call.1.onFastConfirmation config call.2 fcr)
+        (getFastConfirmationStore anchor) =
         .ok last)
     -- Each call assumes its obligations.
     (obligations : ∀ i n fcr after,
-      CallAt (e := e) u events (getFastConfirmationStore anchor) i n fcr after →
-      CallObligations (e := e) 0 limit u n fcr after)
+      CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after →
+      CallObligations (e := e) 0 limit u optimistic n fcr after)
     {n : ℕ} {slot next : Slot} {following : UInt64}
     (lastEvent : events.getLast? = some n)
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
@@ -1338,18 +1341,20 @@ theorem Execution.confirmedRoot_covers [DecidablePred (· ∈ J)] {Δ : ℕ} {an
   -- The last call is the last step of the run of calls.
   obtain ⟨ys, rfl⟩ := List.getLast?_eq_some_iff.mp lastEvent
   rw [List.map_append, List.foldlM_append] at folded
-  cases prefixOk : (ys.map fun n => (e.world n).state u).foldlM
-      (fun fcr store => store.onFastConfirmation config fcr) (getFastConfirmationStore anchor) with
+  cases prefixOk : (ys.map fun n => ((e.world n).state u, optimistic n)).foldlM
+      (fun fcr call => call.1.onFastConfirmation config call.2 fcr)
+        (getFastConfirmationStore anchor) with
   | error fault => simp [prefixOk, bind, Except.bind] at folded
   | ok fcr =>
     simp only [prefixOk, bind, Except.bind, List.map_cons, List.map_nil, List.foldlM_cons,
       List.foldlM_nil] at folded
-    have callOk : ((e.world n).state u).onFastConfirmation config fcr = .ok last := by
-      cases called : ((e.world n).state u).onFastConfirmation config fcr with
+    have callOk :
+        ((e.world n).state u).onFastConfirmation config (optimistic n) fcr = .ok last := by
+      cases called : ((e.world n).state u).onFastConfirmation config (optimistic n) fcr with
       | error fault => simp [called] at folded
       | ok after => simpa [called, pure, Except.pure] using folded
-    have calls : CallAt (e := e) u (ys ++ [n]) (getFastConfirmationStore anchor) ys.length n
-        fcr last := ⟨by simp, by simpa using prefixOk, callOk⟩
+    have calls : CallAt (e := e) u optimistic (ys ++ [n]) (getFastConfirmationStore anchor)
+        ys.length n fcr last := ⟨by simp, by simpa using prefixOk, callOk⟩
     -- The cover of the last root is the first clause of the call invariant at the last call.
     rcases e.callInvariant_of_run pre bls anchorGenesis sync slots minLookahead exitWindow ring
       room weights supply admitted half long maxAligned votes fits prompt windows fit anchored
