@@ -36,10 +36,10 @@ theorem systemCall_unfold {fork : Fork} (env : BlockEnvironment fork) (block : B
       return ⟨out.state, out.output, out.error⟩) :=
   rfl
 
-/-- The observer that observes nothing has the runs of a step observer that does nothing. -/
-theorem BodyObserver.none_eq_ofSteps {fork : Fork} :
+/-- The observer that observes nothing has the runs of an observer that does nothing. -/
+theorem BodyObserver.none_eq_ofRun {fork : Fork} :
     (BodyObserver.none : BodyObserver (Except EvmError) (Except BlockError) fork) =
-      .ofSteps (fun _ _ => pure ()) (fun run => run.mapError .aborted) (fun _ _ _ _ => pure ()) :=
+      .ofRun (fun _ => pure ()) (fun run => run.mapError .aborted) (fun _ _ _ _ => pure ()) :=
   rfl
 
 /-- A checked system call with no observer unfolds to its checks around the system call. -/

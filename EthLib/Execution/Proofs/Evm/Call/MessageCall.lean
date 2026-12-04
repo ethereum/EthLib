@@ -80,7 +80,7 @@ theorem processMessage_unfold [LawfulGasMeter Meter] (fork : Fork) (message : Me
           | .ok after => pure ⟨after, Nat.le_trans (gasHeld_runFrame_le h) held⟩) := by
   have key : ∀ (runChild : MessageRunner fork Meter message.gas) (evm : Evm fork Meter)
       (within : GasMeter.gasHeld evm.gas ≤ message.gas),
-      runFrameWith (fun _ _ => pure ()) (step fork) (step_decreases fork) message.gas runChild
+      runFrameWith (fun _ => pure ()) (step fork) (step_decreases fork) message.gas runChild
         evm within =
       match h : runFrame (step fork) (step_decreases fork) message.gas runChild evm within with
       | .error e => throw e
@@ -88,7 +88,7 @@ theorem processMessage_unfold [LawfulGasMeter Meter] (fork : Fork) (message : Me
     intro runChild evm within
     symm
     split <;> rename_i hr <;> unfold runFrame at hr <;>
-      cases hw : runFrameWith (fun _ _ => pure ()) (step fork) (step_decreases fork) message.gas
+      cases hw : runFrameWith (fun _ => pure ()) (step fork) (step_decreases fork) message.gas
         runChild evm within <;>
       rw [hw] at hr <;>
       simp only [Functor.map, Except.map, pure, Except.pure, throw,

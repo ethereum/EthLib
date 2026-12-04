@@ -272,14 +272,14 @@ private theorem runFrameWith_after
         After config tracer' message.depth)
     (evm : Evm fork Nat) (within : GasMeter.gasHeld evm.gas ≤ bound) (tracer : Tracer)
     {r : { after : Evm fork Nat // GasMeter.gasHeld after.gas ≤ bound }} {tracer' : Tracer}
-    (h : runFrameWith (fun evm result => modify (Tracer.record config evm result)) (step fork)
+    (h : runFrameWith (fun event => modify (Tracer.observe config event)) (step fork)
       decreases bound runChild evm within tracer = .ok (r, tracer'))
     (pre : Before config tracer evm.message.depth evm.gas (evm.code.size ≠ 0)) :
     After config tracer' evm.message.depth := by
   induction hm : measure evm using Nat.strongRecOn generalizing evm tracer with
   | _ n ih =>
   subst hm
-  generalize hrun : runFrameWith (fun evm result => modify (Tracer.record config evm result))
+  generalize hrun : runFrameWith (fun event => modify (Tracer.observe config event))
     (step fork) decreases bound runChild evm within = run at h
   rw [runFrameWith] at hrun
   by_cases running : evm.running
@@ -305,7 +305,7 @@ private theorem runFrameWith_after
       generalize Nat.lt_of_lt_of_le (decreases running hs).1 within = lt at h
       have fresh := fresh_child config hs pre rfl
       cases hr : runChild caller message lt
-          (Tracer.record config evm (.ok (.child caller message resume)) tracer) with
+          (Tracer.observe config (.step evm (.ok (.child caller message resume))) tracer) with
       | error e =>
         rw [hr] at h
         cases h
@@ -313,7 +313,8 @@ private theorem runFrameWith_after
         obtain ⟨⟨child, used⟩, mid⟩ := a
         have post := children _ _ _ _ _ _ hr fresh
         rw [hr] at h
-        dsimp only at h
+        -- The end of the message adds no entry.
+        dsimp only [Tracer.observe, id] at h
         have keep := ((stepRules_messageCode (fork := fork) (Meter := Nat)).step hs).1.1
         rw [(step_child hs).1, keep] at post
         cases hres : resume child with
@@ -395,12 +396,12 @@ private theorem process_after (n : Nat) :
     ∀ message : Message fork, message.gas = n →
       (∀ state substate (meter : Nat) held tracer r tracer',
         processMessageWith (M := StateT Tracer (Except EvmError)) fork
-          (fun evm result => modify (Tracer.record config evm result)) message state substate
+          (fun event => modify (Tracer.observe config event)) message state substate
           meter held tracer = .ok (r, tracer') →
         Fresh config tracer → After config tracer' message.depth) ∧
       (∀ state substate (meter : Nat) held tracer r tracer',
         processCreateMessageWith (M := StateT Tracer (Except EvmError)) fork
-          (fun evm result => modify (Tracer.record config evm result)) message state substate
+          (fun event => modify (Tracer.observe config event)) message state substate
           meter held tracer = .ok (r, tracer') →
         Fresh config tracer → After config tracer' message.depth) := by
   induction n using Nat.strongRecOn with
@@ -408,7 +409,7 @@ private theorem process_after (n : Nat) :
   intro message gas
   have call : ∀ state substate (meter : Nat) held tracer r tracer',
       processMessageWith (M := StateT Tracer (Except EvmError)) fork
-        (fun evm result => modify (Tracer.record config evm result)) message state substate
+        (fun event => modify (Tracer.observe config event)) message state substate
         meter held tracer = .ok (r, tracer') →
       Fresh config tracer → After config tracer' message.depth := by
     intro state substate meter held tracer r tracer' h fresh
@@ -454,7 +455,7 @@ private theorem processMessageCallWith_chained (chainId : Nat) (message : Messag
     (state : State.TransactionState) (substate : Substate) (auths : List Authorization)
     (paid : Std.ExtTreeSet Address) {tracer tracer' : Tracer} {output : CallOutput}
     (h : processMessageCallWith (Meter := Nat) (M := StateT Tracer (Except EvmError))
-      (fun evm result => modify (Tracer.record config evm result)) chainId message state
+      (fun event => modify (Tracer.observe config event)) chainId message state
       substate auths paid (fun refund => modify (Tracer.authorize refund)) tracer =
         .ok (output, tracer'))
     (fresh : Fresh config tracer) : Chained tracer'.logs := by

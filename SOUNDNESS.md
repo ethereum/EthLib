@@ -7544,7 +7544,7 @@ The view holds them on or off the canonical chain, or as headers of its history.
 The view may lack some of the 256 blocks before the block, as a node started from an anchor does.
 A call fails with code `4444`, the code of pruned history, only when BLOCKHASH reads the hash of such a block.
 That code is a choice of EthLib.
-An observer of the steps, `hashGuard` (`Execution/Evm/Interpreter.lean`), stops the run at that read; the run of a block reads 0 there instead.
+An observer of the run, `hashGuard` (`Execution/Evm/Interpreter.lean`), stops the run at that read; the run of a block reads 0 there instead.
 A call that reads no such hash runs, and its answer is that of the run (`hashKnown_eq_false_iff` gives the hashes that the observer counts as missing).
 `eth_estimateGas` answers `4444` when the call reads such a hash at its highest gas limit; a lower limit at which it reads one counts as a limit at which the call does not complete.
 A revert has the message `"execution reverted"`, the only text that the source gives, though the fixtures append the reason.
@@ -7799,9 +7799,10 @@ The codes 805, 807 and 808 name values that the decoder already rejects.
 The code 1000 names a transaction that the node already knows, and the codes `-32000` to `-32006` name no single condition.
 
 `debug_traceTransaction`, `debug_traceBlockByNumber` and `debug_traceBlockByHash` of [`trace.yaml`](https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/debug/trace.yaml) return the trace of the opcode logger, whose shape [`opcode-tracer.yaml`](https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/schemas/opcode-tracer.yaml) fixes (`Execution/Rpc/Trace.lean`, `Execution/Rpc/TraceView.lean`).
-The trace is an observer of the one interpreter: the frame loop, the message runs and the transaction runs take an observer of the steps, and the runs of the rest of EthLib are the instances with no observer (`processMessageCall_unfold`, `runTransaction_unfold`, `processTransaction_unfold`, `Proofs/Transactions/Unfold.lean`).
+The trace is an observer of the one interpreter: the frame loop, the message runs and the transaction runs take an observer of the steps and of the end of each message that a step runs, and the runs of the rest of EthLib are the instances with no observer (`processMessageCall_unfold`, `runTransaction_unfold`, `processTransaction_unfold`, `Proofs/Transactions/Unfold.lean`).
 An observer that only records in a state leaves the run unchanged once the state is dropped (`processTransactionWith_modify`, `Proofs/Transactions/Observe.lean`), so the traced run gives what the run gives, for every configuration and bound (`traceRun_output`, `Proofs/Rpc/Trace.lean`).
 Two recording observers related by a map of their states give related runs (`runFrameWith_map`, `processTransactionWith_map`).
+The opcode logger records nothing at the end of a message (`Tracer.observe_ended`), so its entries come from the steps alone.
 With no bound, the trace has one entry for each step of a frame with code, as a counter of those steps sees the same run (`traceRun_count`).
 That count includes the STOP past the end of the code, which the official fixtures record; a frame with no code has no step, so a plain transfer gives no entry.
 Before Glamsterdam, take two consecutive entries at one depth whose first opcode completes and is neither a call nor a creation.

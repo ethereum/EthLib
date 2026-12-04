@@ -36,8 +36,14 @@ theorem traceRun_output {fork : Fork} (config : TraceConfig) (env : BlockEnviron
     (precompiles : Address → Option Address) (lifted : LiftedRules) :
     Prod.fst <$> traceRun config env block included tx precompiles lifted =
       processTransaction env block included tx precompiles lifted :=
-  processTransactionWith_modify (fun evm result => Tracer.record config evm result)
+  processTransactionWith_modify (fun event => Tracer.observe config event)
     Tracer.authorize env block included tx precompiles lifted {}
+
+/-- The end of a message leaves the opcode logger as it is. -/
+theorem Tracer.observe_ended {fork : Fork} {Meter : Type} [GasMeter Meter] (config : TraceConfig)
+    (child : Evm fork Meter) (tracer : Tracer) :
+    Tracer.observe config (.ended child) tracer = tracer :=
+  rfl
 
 /-- A transaction that the body of a block runs has a trace, and its receipt comes last.
 
@@ -272,10 +278,10 @@ theorem stateTransition_traceBlock (config : TraceConfig) {chain : BlockChain} {
   rw [hrec, ← hrest, List.getElem?_append_left (by rw [hnr]; simp [hbl]), hget]
   simp [hout]
 
-/-- The counter after one step of a frame: one more when the frame has code. -/
-def countSteps {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter)
-    (_ : Except EvmError (StepResult fork Meter)) (n : Nat) : Nat :=
-  if evm.code.size = 0 then n else n + 1
+/-- The counter after an event of a run: one more at a step of a frame with code. -/
+def countSteps {fork : Fork} {Meter : Type} [GasMeter Meter] : RunEvent fork Meter → Nat → Nat
+  | .step evm _, n => if evm.code.size = 0 then n else n + 1
+  | .ended _, n => n
 
 /-- With no bound, the trace has one entry for each step of a frame with code.
 
@@ -285,13 +291,16 @@ theorem traceRun_count {fork : Fork} (config : TraceConfig) (unbounded : config.
     (precompiles : Address → Option Address) (lifted : LiftedRules) :
     (fun p => (p.1, p.2.logs.size)) <$> traceRun config env block included tx precompiles lifted =
       (processTransactionWith (M := StateT Nat (Except EvmError))
-        (fun evm result => modify (countSteps evm result)) env block included tx precompiles
+        (fun event => modify (countSteps event)) env block included tx precompiles
         lifted).run 0 := by
   refine processTransactionWith_map (fun tracer : Tracer => tracer.logs.size)
-    (fun evm result => Tracer.record config evm result) (fun evm result => countSteps evm result)
-    (fun evm result tracer => ?_) Tracer.authorize (fun _ n => n) (fun _ _ => rfl) env block
+    (fun event => Tracer.observe config event) (fun event => countSteps event)
+    (fun event tracer => ?_) Tracer.authorize (fun _ n => n) (fun _ _ => rfl) env block
     included tx precompiles lifted {}
-  by_cases empty : evm.code.size = 0 <;> simp [Tracer.record, countSteps, unbounded, empty]
+  rcases event with ⟨evm, result⟩ | child
+  · by_cases empty : evm.code.size = 0 <;>
+      simp [Tracer.observe, Tracer.record, countSteps, unbounded, empty]
+  · rfl
 
 
 /-- A step that touches a slot is an SLOAD or SSTORE that runs without an error. -/
@@ -425,9 +434,10 @@ theorem depth_mem_traceRun {fork : Fork} {config : TraceConfig} {env : BlockEnvi
     ∀ log ∈ tracer.logs, 1 ≤ log.depth ∧ log.depth ≤ STACK_DEPTH_LIMIT + 1 :=
   processTransactionWith_inv_of_depth_le
     (fun tracer : Tracer => ∀ log ∈ tracer.logs, 1 ≤ log.depth ∧ log.depth ≤ STACK_DEPTH_LIMIT + 1)
-    (fun evm result tracer => Tracer.record config evm result tracer)
+    (fun event tracer => Tracer.observe config event tracer)
     (fun evm result tracer within kept => depth_mem_record config evm result tracer within kept)
-    env block included tx precompiles lifted Tracer.authorize (fun _ _ kept => kept)
+    (fun _ _ kept => kept) env block included tx precompiles lifted Tracer.authorize
+    (fun _ _ kept => kept)
     (fun _ mem => by simp at mem) run
 
 end EthLib.Execution.Rpc

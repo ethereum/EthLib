@@ -339,14 +339,14 @@ def prepareFirstFrame {fork : Fork} (chainId : Nat) (message : Message fork)
 
 /-- The message of a transaction at `fork`, on the chain `chainId`, in the monad `M`.
 
-The observer sees each step of its frames.
+The observer sees each step of its frames, and the end of each message that a step runs.
 
 It first prepares the first frame, which applies the authorizations `auths` of a call.
 
 A failure there halts the message before its frame runs, and undoes the authorizations. -/
 @[specialize]
 def processMessageCallWith {fork : Fork} [LawfulGasMeter Meter] {M : Type → Type} [Monad M]
-    [MonadExceptOf EvmError M] (observe : StepObserver M fork Meter) (chainId : Nat)
+    [MonadExceptOf EvmError M] (observe : RunObserver M fork Meter) (chainId : Nat)
     (message : Message fork) (state : TransactionState) (substate : Substate)
     (auths : List Authorization := []) (paidWrites : Std.ExtTreeSet Address := ∅)
     (authorized : Nat → M Unit := fun _ => pure ()) : M CallOutput :=
@@ -390,7 +390,7 @@ def processMessageCall {fork : Fork} [LawfulGasMeter Meter] (chainId : Nat)
     (message : Message fork) (state : TransactionState) (substate : Substate)
     (auths : List Authorization := []) (paidWrites : Std.ExtTreeSet Address := ∅) :
     Except EvmError CallOutput :=
-  processMessageCallWith (Meter := Meter) (fun _ _ => pure ()) chainId message state substate
+  processMessageCallWith (Meter := Meter) (fun _ => pure ()) chainId message state substate
     auths paidWrites
 
 /-! ## The transaction -/
@@ -480,14 +480,14 @@ def paidWrites (sender target : Address) (tx : Transaction) : Std.ExtTreeSet Add
 
 /-- Run a transaction with a gas meter of type `Meter`, on the block state `block` at `fork`.
 
-It runs in the monad `M`, and the observer sees each step of its frames.
+It runs in the monad `M`, and the observer sees each event of the run of its frames.
 
 The checks of the transaction gave `included`.
 
 A simulation can lift the cap on the execution gas, and charge a fee cap of 0 at a base fee of 0. -/
 @[specialize]
 def runTransactionWith {fork : Fork} (Meter : Type) [GasMeter Meter] [LawfulGasMeter Meter]
-    {M : Type → Type} [Monad M] [MonadExceptOf EvmError M] (observe : StepObserver M fork Meter)
+    {M : Type → Type} [Monad M] [MonadExceptOf EvmError M] (observe : RunObserver M fork Meter)
     (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
     (precompiles : Address → Option Address := some) (lifted : LiftedRules := {})
     (authorized : Nat → M Unit := fun _ => pure ()) : M TransactionOutput := do
@@ -540,15 +540,15 @@ def runTransaction {fork : Fork} (Meter : Type) [GasMeter Meter] [LawfulGasMeter
     (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
     (precompiles : Address → Option Address := some) (lifted : LiftedRules := {}) :
     Except EvmError TransactionOutput :=
-  runTransactionWith Meter (fun _ _ => pure ()) env block included tx precompiles lifted
+  runTransactionWith Meter (fun _ => pure ()) env block included tx precompiles lifted
 
-/-- An observer of the steps in the monad `M`, for any gas meter. -/
+/-- An observer of a run in the monad `M`, for any gas meter. -/
 abbrev TransactionObserver (M : Type → Type) (fork : Fork) : Type 1 :=
-  {Meter : Type} → [GasMeter Meter] → StepObserver M fork Meter
+  {Meter : Type} → [GasMeter Meter] → RunObserver M fork Meter
 
 /-- Run a transaction that may enter its block, on the block state `block` at `fork`.
 
-It runs in the monad `M`, and the observer sees each step of its frames.
+It runs in the monad `M`, and the observer sees each event of the run of its frames.
 
 The checks of the transaction gave `included`.
 
@@ -586,6 +586,6 @@ From Hegotá it fails, since the rules of that fork are not yet specified here. 
 def processTransaction {fork : Fork} (env : BlockEnvironment fork) (block : BlockState)
     (included : Included) (tx : Transaction) (precompiles : Address → Option Address := some)
     (lifted : LiftedRules := {}) : Except EvmError TransactionOutput :=
-  processTransactionWith (fun _ _ => pure ()) env block included tx precompiles lifted
+  processTransactionWith (fun _ => pure ()) env block included tx precompiles lifted
 
 end EthLib.Execution.Transactions

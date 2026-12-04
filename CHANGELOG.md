@@ -1968,6 +1968,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- An observer of the interpreter, `RunObserver` (`Execution/Evm/Interpreter.lean`), was `StepObserver`, a function of a step.
+  It is now a function of a `RunEvent`: a step as before, or the frame that ends a message that a step ran.
+  An observer that ignores the new event, such as `fun _ => pure ()`, runs as before, and the opcode logger ignores it.
+  `BodyObserver.ofSteps` is now `BodyObserver.ofRun`.
+  In Lean, the observed-run theorems, such as `processTransactionWith_modify` and the `_map` theorems, take a record of events.
+  The invariant theorems of the depth, such as `processTransactionWith_inv_of_depth_le`, take a hypothesis `ends` for the new event.
+
 - Every export that reads a fork of the beacon chain by name now accepts `bpo3`, `bpo4` and `bpo5`, as it accepts `bpo2`.
   A BPO fork of EIP-7892 changes only blob parameters, so it holds the rules of the fork before it.
   Before, the consensus exports, such as `consensus.parameters`, and `enr.consensus_entries` failed on these names with code 0, and every other export accepted them.

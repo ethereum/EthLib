@@ -5,7 +5,7 @@ public import EthLib.Execution.Transactions.Process
 /-!
 # Proofs: the runs of a transaction with no observer
 
-The message of a transaction, its run and its run at a fork take an observer of the steps.
+The message of a transaction, its run and its run at a fork take an observer of the run.
 
 With no observer, in the monad of errors, each one unfolds to a body with no lifts.
 
