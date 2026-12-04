@@ -4886,6 +4886,13 @@ The window runs from the slot after the parent to the slot before the receiver's
 A bound for every receiver could not hold for any excess read from the source alone.
 For a receiver far after the source, deposits activated after the source raise its window's weight by up to one activation churn per epoch, at most 256 ETH on mainnet from Deneb on.
 With a positive excess, the member's margin asks more than the rule's one-confirmation test.
+`ConfirmedCalls.observed_epoch_le_justified` in `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean` orders the two states that the drift bound compares.
+An up-to-date honest receiver at or after a call, by the limit, has a justified epoch at least the epoch of the call's observed justified checkpoint, the source's checkpoint.
+That checkpoint is the anchor's finalized one, or the pending justified checkpoint of the caller's store at an earlier call, in an earlier epoch.
+Under synchrony, the block whose state or pull-up justifies it reaches the receiver, which adopts it by the receiver's later epoch.
+The theorem assumes block agreement among honest stores, block admission, and a delay that fits between the attestation deadline and the next slot.
+It also assumes that, in the caller's store, the source's root reads the receiver's finalized checkpoint when that checkpoint is older.
+So such a receiver's justified epoch is never before the source's epoch.
 `MemberObligations` also includes `LateDutyMajority` and `NewlyActiveVotersInHeadWindow` for the member's parent; they are assumptions on the run.
 A call that keeps its start walks no roots, and assumes nothing.
 The run also assumes `ByzantineCountedStake anchorEpoch 0 limit`, `TargetIncluded` and `StaleHeadVotersInWindow`, which are described above.
