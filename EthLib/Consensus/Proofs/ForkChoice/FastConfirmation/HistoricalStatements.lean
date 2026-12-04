@@ -228,6 +228,32 @@ theorem WindowMarginDriftNear.of_le {parentRoot : Root} {parent : BeaconBlock pr
     high => drift w hw k head state score sourceScore current epoch first finish maximum
     sourceMaximum low (high.trans le)
 
+/-- An assumption on the run: a near receiver justified after a call's source reads the source.
+
+The justified epoch is at most the call's target epoch, and the checkpoint is not the target.
+
+It asks it only of the receivers that the drift bound reads.
+
+The read is the source's block at the source's epoch, on the justified block's own chain.
+
+Two honest stores may collide instead. -/
+def EarlyJustifiedReadsSource (parentRoot : Root) (parent : BeaconBlock preset fork)
+    (call last : Nat) (checkpoint target : Checkpoint) : Prop :=
+  ∀ w ∈ J, ∀ k (head : ForkChoiceNode) epoch,
+    (e.world call).time ≤ (e.world k).time → (e.world k).time ≤ last →
+    UpToDate config checks sources (e.world k).time ((e.world k).view w) ((e.world k).state w) →
+    ((e.world k).state w).getHead config = .ok head →
+    ((e.world k).state w).blocks[parentRoot]? = some parent →
+    ((e.world k).state w).isAncestor head ⟨parentRoot, .pending⟩ = .ok true →
+    ((e.world k).state w).getCurrentStoreEpoch config = .ok epoch →
+    epoch.toNat ≤ (computeEpochAtSlot preset parent.slot).toNat + 2 →
+    -- The justified epoch is after the source's and at most the target's.
+    checkpoint.epoch < ((e.world k).state w).justifiedCheckpoint.epoch →
+    ((e.world k).state w).justifiedCheckpoint.epoch ≤ target.epoch →
+    ((e.world k).state w).justifiedCheckpoint ≠ target →
+    ((e.world k).state w).getCheckpointBlock ((e.world k).state w).justifiedCheckpoint.root
+      checkpoint.epoch = .ok checkpoint.root ∨ HonestCollision (e := e) last
+
 /-- The active stake of a balance state is bounded by the supplied cap. -/
 def ActiveStakeAtMost (cap : Nat) (state : BeaconState preset fork) : Prop :=
   stake (fun v => balanceAt state v.toNat)

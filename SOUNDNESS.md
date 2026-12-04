@@ -4957,7 +4957,25 @@ The parent's chain reads the source's block, so a block at or above the parent r
 The first form fits a justified epoch after the call's epoch, when the justified block descends from the parent; no theorem derives that descent here yet.
 `ConfirmedCalls.justified_eq_observed` in `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean` gives the second form for a justified epoch equal to the source's: the receiver's justified checkpoint is then the source checkpoint itself.
 It assumes that honest stores agree on their selected checkpoints of one epoch up to a horizon, the first alternative of `Execution.selectedCheckpointsAgree_or_evidence`.
-No theorem derives the read for a justified epoch after the source's and at most the call's.
+`ConfirmedCalls.justifiedRead_of_call` in the same file gives the read for a justified epoch from the source's to the call's target epoch, up to a collision of two honest stores.
+It assumes `SelectedCheckpointsAgree` and `HonestStoreEpochsBounded` up to the limit.
+At the source's epoch it reads the source checkpoint through `ConfirmedCalls.justified_eq_observed`.
+A receiver justified at the call's current target reads the source through the caller's head chain.
+`Execution.getCheckpointBlock_of_currentTarget` in `Consensus/Proofs/ForkChoice/FastConfirmation/QuorumDrift.lean` proves that read.
+`Execution.justified_eq_currentTarget_of_noConflictingCheckpoint` gives the target as the justified checkpoint of a receiver at the call's epoch.
+It does so when the call passes the no-conflict test, under that theorem's other premises.
+Every other justified checkpoint of those epochs reads the source by an assumption on the run, `EarlyJustifiedReadsSource`.
+That covers a justified epoch strictly between the source's and the call's.
+It also covers a checkpoint of the call's epoch that is not the call's target.
+That includes the calls that skip the no-conflict test: at an epoch's first slot, and when the tested block is of the call's epoch.
+For a call that passes the test, the assumption still covers that case.
+There `Execution.justified_eq_currentTarget_of_noConflictingCheckpoint` would exclude it, but its premises include the coverage of a block of the call's epoch, which the run does not give.
+The assumption can fail without any slashing.
+Take a justified block that is a strict ancestor of the source's block, so earlier than the source's slot.
+Two thirds of the stake can justify it at a later epoch on a branch with no block after it up to that epoch's start, so without the source's block.
+The receiver's head can still descend from the parent, because the source's block descends from the justified block.
+With less than a third of the stake Byzantine, honest validators must then vote for heads off the parent's chain in that later epoch.
+No endpoint reads the theorem yet, so `WindowMarginDriftNear` remains an assumption.
 `MemberObligations` also includes `LateDutyMajority` and `NewlyActiveVotersInHeadWindow` for the member's parent; they are assumptions on the run.
 A call that keeps its start walks no roots, and assumes nothing.
 The run also assumes `ByzantineCountedStake anchorEpoch 0 limit`, `TargetIncluded` and `StaleHeadVotersInWindow`, which are described above.

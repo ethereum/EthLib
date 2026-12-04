@@ -890,6 +890,58 @@ theorem Execution.getCheckpointBlock_of_aboveParent {anchor : Store preset fork}
     obtain ⟨-, -, -, self⟩ := Store.getCheckpointBlock_self positive receiverRead
     exact self
 
+/-- A call's current target reads the call's source block in a receiver, or honest stores collide.
+
+The call's head descends from the parent, whose chain reads the source's block.
+
+The target is the head's block at an epoch not before the source's, so it reads that block too. -/
+theorem Execution.getCheckpointBlock_of_currentTarget {anchor : Store preset fork}
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    {last : ℕ} {u w : ValidatorIndex} (caller : u ∈ J) (receiver : w ∈ J) {n k : ℕ}
+    (callTime : (e.world n).time ≤ last) (receiveTime : (e.world k).time ≤ last)
+    -- The call's source is a checkpoint on the parent's chain, and the caller holds the parent.
+    {checkpoint : Checkpoint} {parentRoot head : Root} {parent : BeaconBlock preset fork}
+    (onChain : SourceOnParentChain ((e.world n).state u) checkpoint parentRoot parent)
+    (callerParent : ((e.world n).state u).blocks[parentRoot]? = some parent)
+    -- The call's head descends from the parent, and its current target is not before the source.
+    (descends : ((e.world n).state u).isAncestor ⟨head, .pending⟩ ⟨parentRoot, .pending⟩ =
+      .ok true)
+    {target : Checkpoint}
+    (targetOk : ((e.world n).state u).getCurrentTarget config head = .ok target)
+    (ordered : checkpoint.epoch ≤ target.epoch)
+    -- The receiver holds the target's block.
+    {block : BeaconBlock preset fork}
+    (held : ((e.world k).state w).blocks[target.root]? = some block) :
+    ((e.world k).state w).getCheckpointBlock target.root checkpoint.epoch = .ok checkpoint.root ∨
+      HonestCollision (e := e) last := by
+  rcases e.blocksAgree_or_collision last with agree | collision
+  swap
+  · exact .inr collision
+  left
+  have same := agree u caller w receiver n k callTime receiveTime
+  have reached (a : ValidatorIndex) (honest : a ∈ J) (i : ℕ) :=
+    e.reachable (fun a ha => (start a ha) ▸ Store.Reachable.anchor anchored) i a honest
+  obtain ⟨parentLow, -, callerRead⟩ := onChain
+  -- The caller's checkpoint block, at or before the first slot of the source's epoch.
+  obtain ⟨boundary, checkpointBlock, boundaryOk, checkpointFound, checkpointLe, -⟩ :=
+    Store.isAncestor_of_getCheckpointBlock callerRead
+  have aboveAnchor : anchorBlock.slot ≤ boundary :=
+    UInt64.le_trans ((reached u caller n).anchorSlot_le (UInt64.le_of_eq anchorSlot)
+      checkpointFound) checkpointLe
+  -- The head walks through the parent's node at the source's boundary.
+  have headRead := Store.getCheckpointBlock_of_isAncestor callerParent descends boundaryOk
+    (computeStartSlotAtEpoch_le_of_epoch_le boundaryOk parentLow) callerRead
+  -- The target is the head's block at its epoch, which is at or after the source's.
+  obtain ⟨epoch, targetRoot, -, targetRead, rfl⟩ := Store.getCurrentTarget_eq_ok_iff.mp targetOk
+  have targetCallerRead :
+      ((e.world n).state u).getCheckpointBlock targetRoot checkpoint.epoch =
+        .ok checkpoint.root := by
+    rw [← Store.getCheckpointBlock_trans targetRead ordered]
+    exact headRead
+  exact Store.getCheckpointBlock_of_same_blocks (reached w receiver k) same boundaryOk aboveAnchor
+    ⟨block, held⟩ targetCallerRead
+
 /-- A near receiver's justified state follows a call's source, or two honest stores collide.
 
 It assumes that the receiver's justified block reads the source's block on its chain. -/
