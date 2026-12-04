@@ -21,7 +21,7 @@ The builder later reveals the payload and its requests in a signed envelope.
 From Heze the bid also says which inclusion lists the builder saw, as [EIP-7805] asks.
 
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#new-containers
-[EIP-7805]: https://eips.ethereum.org/EIPS/eip-7805#consensus-layer
+[EIP-7805]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md#consensus-layer
 -/
 
 @[expose] public section

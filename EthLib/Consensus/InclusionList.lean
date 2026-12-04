@@ -13,7 +13,9 @@ A member that sends a second, different list for the same key is an equivocator.
 
 The lists of equivocators count for nothing.
 
-[EIP-7805](https://eips.ethereum.org/EIPS/eip-7805#il-equivocation) gives these rules.
+[EIP-7805][eip7805-il-equivocation] gives these rules.
+
+[eip7805-il-equivocation]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md#il-equivocation
 -/
 
 @[expose] public section

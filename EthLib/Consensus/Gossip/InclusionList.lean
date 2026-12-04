@@ -24,8 +24,8 @@ Some steps of the rule can fail, such as a root, or an addition out of range.
 
 Such a failure is an error rather than an outcome.
 
-[EIP-7805]: https://eips.ethereum.org/EIPS/eip-7805#p2p-changes
-[IL equivocation]: https://eips.ethereum.org/EIPS/eip-7805#il-equivocation
+[EIP-7805]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md#p2p-changes
+[IL equivocation]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md#il-equivocation
 -/
 
 @[expose] public section

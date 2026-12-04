@@ -254,7 +254,9 @@ def BUILDER_EXIT_REQUEST_TYPE : Vector UInt8 1 := #v[0x04]
 
 /-- From Heze: the domain type of an inclusion list.
 
-[EIP-7805](https://eips.ethereum.org/EIPS/eip-7805#constants) defines it. -/
+[EIP-7805][eip7805-constants] defines it.
+
+[eip7805-constants]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md#constants -/
 def DOMAIN_INCLUSION_LIST_COMMITTEE : DomainType := #v[0x10, 0x00, 0x00, 0x00]
 
 end EthLib.Consensus

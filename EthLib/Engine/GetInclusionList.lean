@@ -17,10 +17,12 @@ Sources, at commit `1ca0818` of execution-apis and `edba685` of EIPs:
 - [`bogota.md`][bogota]: the method and the bound
 - [EIP-7805][il-building], in IL Building: the same bound of 8 KiB, over the EIP-2718 encodings
 - [EIP-7805][engine-api], in Engine API Changes: no transaction that step 2 of its check skips
+- [EIP-7805][el-check], in Execution Layer: step 2, which skips blob and frame transactions
 
 [bogota]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/bogota.md#engine_getinclusionlistv1
 [il-building]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md#il-building
 [engine-api]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md#engine-api-changes
+[el-check]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md#execution-layer
 -/
 
 @[expose] public section
@@ -36,25 +38,24 @@ def MAX_TRANSACTIONS_BYTES_PER_INCLUSION_LIST : Nat :=
   -- The constant of `bogota.md`, `2^13 = 8192`, the bound that EIP-7805 states as 8 KiB.
   2 ^ 13
 
-/-- The type of a frame transaction, from EIP-8141: `0x06`. -/
-def FRAME_TX_TYPE : UInt8 :=
-  -- EIP-8141 names the constant `FRAME_TX_TYPE` and gives it the value `0x06`.
-  0x06
-
 /-- Whether an encoded transaction has a type that step 2 of the check of EIP-7805 skips.
 
-Those are the blob transactions of EIP-4844 and the frame transactions of EIP-8141. -/
+Those are the blob transactions of EIP-4844 and the frame transactions of EIP-8141.
+
+EthLib reads only the type, which is exact while no other type carries blobs. -/
 def skippedByInclusionList (tx : ByteArray) : Bool :=
   -- EIP-2718: a first byte of at most `0x7f` is the type, and a legacy transaction starts higher.
   --
-  -- Step 2: skip `T` if it carries blobs, or if it is a frame transaction.
+  -- EIP-7805, Execution Layer, step 2: skip `T` if it carries blobs or is a frame transaction.
   --
   -- At Hegotá, only the types `0x03` and `0x06` carry versioned hashes of blobs.
   --
   -- A transaction of type `0x03` carries at least one blob.
-  tx[0]? == some Execution.Network.BLOB_TX_TYPE || tx[0]? == some FRAME_TX_TYPE
+  tx[0]? == some Execution.Network.BLOB_TX_TYPE || tx[0]? == some Execution.Network.FRAME_TX_TYPE
 
 /-- The transactions of an inclusion list, from candidates in the order that the node prefers.
+
+A candidate whose type step 2 of the check skips is left out.
 
 The bytes already taken start at `taken`. -/
 def selectInclusionList (taken : Nat) : List ByteArray → List ByteArray

@@ -39,6 +39,12 @@ def test_blob_and_frame_transactions_are_dropped() -> None:
     assert answer == ["0x07f8", "0xf803"]
 
 
+def test_skipped_candidate_takes_no_bytes() -> None:
+    """A skipped blob transaction of 8191 bytes leaves room for a later one of 8192 bytes."""
+    candidates = [b"\x03" * (MAX_BYTES - 1), b"\x02" * MAX_BYTES]
+    assert engine.get_inclusion_list(candidates, METHOD, []) == ["0x" + "02" * MAX_BYTES]
+
+
 @pytest.mark.parametrize(
     ("params", "reason"),
     [

@@ -16,11 +16,13 @@ A member signs its list under the domain of the committee, at the fork version o
 
 A validator finds its seat in an epoch up to the next one, since later committees are not fixed.
 
-[EIP-7805](https://eips.ethereum.org/EIPS/eip-7805#consensus-layer) adds the committee.
+[EIP-7805][eip7805-consensus-layer] adds the committee.
 
 The EIP names its domain `DOMAIN_INCLUSION_LIST_COMMITTEE`, with the value `0x10000000`.
 
 EIP-7805 is a Draft on 2026-11-03, so these rules can still change.
+
+[eip7805-consensus-layer]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7805.md#consensus-layer
 -/
 
 @[expose] public section
