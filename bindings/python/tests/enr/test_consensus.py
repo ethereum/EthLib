@@ -1,5 +1,7 @@
 """The consensus entries of a node record, against hand-built records."""
 
+import pytest
+
 from ethlib.networking import enr
 from raising import raises
 
@@ -65,9 +67,11 @@ def test_altair_reads_syncnets_only():
     assert (entries.cgc, entries.nfd) == (None, None)
 
 
-def test_bpo2_is_after_fulu():
-    entries = enr.consensus_entries("bpo2", _record(FULL))
+@pytest.mark.parametrize("fork", ["bpo2", "bpo3", "bpo4", "bpo5"])
+def test_bpo_forks_read_as_fulu(fork: str):
+    entries = enr.consensus_entries(fork, _record(FULL))
     assert entries.cgc == 128
+    assert entries == enr.consensus_entries("fusaka", _record(FULL))
 
 
 def test_attnets_may_be_absent():

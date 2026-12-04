@@ -1968,6 +1968,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- Every export that reads a fork of the beacon chain by name now accepts `bpo3`, `bpo4` and `bpo5`, as it accepts `bpo2`.
+  A BPO fork of EIP-7892 changes only blob parameters, so it holds the rules of the fork before it.
+  Before, the consensus exports, such as `consensus.parameters`, and `enr.consensus_entries` failed on these names with code 0, and every other export accepted them.
+
 - `POST /eth/v1/keystores` of the Keymanager API refuses slashing protection data whose genesis validators root is not that of the client's record.
   Each keystore that decrypts to a key not active then gets the status `error`, with the message "the slashing protection data is of another chain", and the call imports no key.
   Neither source states a rule on the root, so this is EthLib's reading of the schema of EIP-3076, which says that the root identifies the chain.
