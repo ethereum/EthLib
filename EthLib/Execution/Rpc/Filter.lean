@@ -121,7 +121,9 @@ def filterOfJson (j : Json) : Read Filter := do
   --
   -- The schema allows it.
   --
-  -- That fixture sends both bounds, so refusing one bound alone is EthLib's reading.
+  -- That fixture sends both bounds, and its comment names either one.
+  --
+  -- So refusing one bound alone is EthLib's reading.
   let blocks ← match fs.lookup "blockHash", fromBlock, toBlock with
     | some h, none, none => FilterBlocks.hash <$> hash32 "blockHash" h
     | some _, _, _ => reject "filter: a block hash with a bound"

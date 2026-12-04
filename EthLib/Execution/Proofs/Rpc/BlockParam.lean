@@ -15,6 +15,8 @@ A number reads back when its text is no hash, which holds for every number below
 A number with 64 hex digits reads as a hash, as the official fixtures read it.
 
 A range rejects the tag `pending`.
+
+A number or a tag reads exactly from the text of a number or the name of a tag.
 -/
 
 public section
@@ -124,6 +126,90 @@ theorem blockNumberOrTagForRange_pending (what : String) :
   unfold blockNumberOrTagForRange
   rw [blockNumberOrTag_tag]
   rfl
+
+/-- The reader of tags reads exactly the names of the tags. -/
+private theorem blockTag_eq_ok_iff {what : String} {j : Lean.Json} {t : BlockTag} :
+    blockTag what j = .ok t ↔ j = .str t.name := by
+  constructor
+  · intro h
+    cases j with
+    | str s =>
+      unfold blockTag at h
+      cases ho : BlockTag.ofName? s with
+      | none => simp [ho, reject, throw, throwThe, MonadExceptOf.throw] at h
+      | some t' =>
+        simp only [ho, pure, Except.pure, Except.ok.injEq] at h
+        subst h
+        rw [ofName_eq s _ ho]
+    | _ => simp [blockTag, reject, throw, throwThe, MonadExceptOf.throw] at h
+  · rintro rfl
+    exact blockTag_name what t
+
+/-- A number or a tag reads exactly from the text of a number or from the name of a tag. -/
+theorem blockNumberOrTag_eq_ok_iff {what : String} {j : Lean.Json} {p : BlockParam} :
+    blockNumberOrTag what j = .ok p ↔
+      (∃ n, p = .number n ∧ j = quantityJson n) ∨ ∃ t, p = .tag t ∧ j = .str t.name := by
+  unfold blockNumberOrTag
+  rcases hb : blockTag what j with e | t
+  · have notTag : ∀ t : BlockTag, j ≠ .str t.name := fun t ht => by
+      have := hb.symm.trans (blockTag_eq_ok_iff.mpr ht)
+      cases this
+    simp only [bind, Except.bind, pure, Except.pure]
+    rcases hu : uint what j with e' | n
+    · simp only [reduceCtorEq, false_iff, not_or, not_exists, not_and]
+      refine ⟨fun n _ hj => ?_, fun t _ ht => notTag t ht⟩
+      rw [← uint_eq_ok_iff] at hj
+      rw [hu] at hj
+      cases hj
+    · rw [uint_eq_ok_iff] at hu
+      constructor
+      · intro h
+        cases h
+        exact .inl ⟨n, rfl, hu⟩
+      · rintro (⟨m, rfl, hm⟩ | ⟨t, rfl, ht⟩)
+        · rw [hu] at hm
+          rw [quantityJson_inj.mp hm]
+        · exact absurd ht (notTag t)
+  · rw [blockTag_eq_ok_iff] at hb
+    subst hb
+    simp only [pure, Except.pure, Except.ok.injEq]
+    constructor
+    · rintro rfl
+      exact .inr ⟨t, rfl, rfl⟩
+    · rintro (⟨n, rfl, hn⟩ | ⟨t', rfl, ht⟩)
+      · exact absurd (uint_eq_ok_iff.mpr hn) (uint_name what t n)
+      · cases t <;> cases t' <;> first | rfl | simp [BlockTag.name] at ht
+
+/-- A number or a tag of a range reads exactly from the text of a number or a tag but `pending`. -/
+theorem blockNumberOrTagForRange_eq_ok_iff {what : String} {j : Lean.Json} {p : BlockParam} :
+    blockNumberOrTagForRange what j = .ok p ↔
+      (∃ n, p = .number n ∧ j = quantityJson n) ∨
+        ∃ t, t ≠ .pending ∧ p = .tag t ∧ j = .str t.name := by
+  unfold blockNumberOrTagForRange
+  rcases hb : blockNumberOrTag what j with e | q
+  · simp only [bind, Except.bind, reduceCtorEq, false_iff]
+    intro h
+    have := (blockNumberOrTag_eq_ok_iff (what := what)).mpr
+      (h.imp id fun ⟨t, _, hp, ht⟩ => ⟨t, hp, ht⟩)
+    rw [hb] at this
+    cases this
+  · rw [blockNumberOrTag_eq_ok_iff] at hb
+    rcases hb with ⟨n, rfl, rfl⟩ | ⟨t, rfl, rfl⟩
+    · simp only [bind, Except.bind, pure, Except.pure, Except.ok.injEq]
+      constructor
+      · rintro rfl
+        exact .inl ⟨n, rfl, rfl⟩
+      · rintro (⟨m, rfl, hm⟩ | ⟨t, -, rfl, ht⟩)
+        · rw [quantityJson_inj.mp hm]
+        · exact absurd (uint_eq_ok_iff.mpr ht.symm) (uint_name what t n)
+    · have notNumber : ∀ n, Lean.Json.str t.name ≠ quantityJson n := fun n hn =>
+        uint_name what t n (uint_eq_ok_iff.mpr hn)
+      have nameInj : ∀ t', Lean.Json.str t.name = .str t'.name ↔ t = t' := by
+        intro t'
+        cases t <;> cases t' <;> simp [BlockTag.name]
+      simp only [notNumber, nameInj, and_false, exists_false, false_or]
+      cases t <;> simp [bind, Except.bind, pure, Except.pure, reject, throw, throwThe,
+        MonadExceptOf.throw, eq_comm]
 
 /-- A number, a tag or a hash reads back a tag. -/
 theorem blockNumberOrTagOrHash_tag (what : String) (t : BlockTag) :

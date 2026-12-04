@@ -11,7 +11,7 @@ import EthLib.Serialization.Proofs.JsonRpc
 /-!
 # Proofs: the log filters
 
-The theorems state which JSON objects read as a filter, and what each reads as.
+A JSON object reads as a filter exactly when its members, its topic count and its blocks read.
 
 The logs that a filter returns are exactly the matching logs of the blocks that it reads.
 
@@ -37,7 +37,7 @@ open EthLib.Serialization.JsonRpc
 
 /-! ## Reading a filter -/
 
-/-- A position of the topic list reads from `null`, one topic, or an array of topics. -/
+/-- A position of the topic list reads from `null`, one topic or an array of topics. -/
 theorem filterTopic_eq_ok_iff {j : Lean.Json} {o : Option (List Hash32)} :
     filterTopic j = .ok o ↔
       (j = .null ∧ o = none) ∨
@@ -65,16 +65,38 @@ theorem filterTopic_eq_ok_iff {j : Lean.Json} {o : Option (List Hash32)} :
       · cases h
       · exact ⟨t, h, rfl⟩
 
-/-- The addresses of a filter read from `null`, an array of addresses, or one address. -/
+/-- The addresses of a filter read from `null`, one address or an array of addresses. -/
 theorem filterAddress_eq_ok_iff {j : Lean.Json} {o : Option (List Address)} :
     filterAddress j = .ok o ↔
       (j = .null ∧ o = none) ∨
-      (∃ addresses, array "address" (address "address") j = .ok addresses ∧ o = some addresses) ∨
-      ∃ a, address "address" j = .ok a ∧ o = some [a] := by
-  cases j <;> cases o <;>
-    simp [filterAddress, array, address_eq_ok_iff, bytesOf, hexDigits, map_ok_iff, pure,
-      Except.pure, bind, Except.bind, reject, throw, throwThe, MonadExceptOf.throw]
-  exact exists_congr fun _ => and_congr_right fun _ => eq_comm
+      -- An address is `0x` and two hex digits for each of its 20 bytes, in either case.
+      ∃ addresses, o = some addresses ∧
+        ((∃ items : Array Lean.Json, j = .arr items ∧
+          ∃ h : addresses.length = items.size, ∀ (i : Nat) (hi : i < items.size),
+            ∃ ds : List Char, items[i] = .str ("0x" ++ String.ofList ds) ∧
+              ds.map Char.toLower = addresses[i].toList.flatMap byteHexDigits) ∨
+          ∃ a ds, addresses = [a] ∧ j = .str ("0x" ++ String.ofList ds) ∧
+            ds.map Char.toLower = a.toList.flatMap byteHexDigits) := by
+  cases j with
+  | null => cases o <;> simp [filterAddress, pure, Except.pure]
+  | arr items =>
+    simp only [filterAddress, map_ok_iff, array_eq_ok_iff, address_eq_ok_iff_map_toLower]
+    constructor
+    · rintro ⟨l, ⟨items', h, hl, hi⟩, rfl⟩
+      exact .inr ⟨l, rfl, .inl ⟨items', h, hl, hi⟩⟩
+    · rintro (⟨h, -⟩ | ⟨l, rfl, h | ⟨a, ds, -, h, -⟩⟩)
+      · cases h
+      · exact ⟨l, h, rfl⟩
+      · cases h
+  | _ =>
+    simp only [filterAddress, map_ok_iff, address_eq_ok_iff_map_toLower]
+    constructor
+    · rintro ⟨a, ⟨ds, h, hd⟩, rfl⟩
+      exact .inr ⟨[a], rfl, .inr ⟨a, ds, rfl, h, hd⟩⟩
+    · rintro (⟨h, -⟩ | ⟨l, rfl, ⟨items, h, -⟩ | ⟨a, ds, rfl, h, hd⟩⟩)
+      · cases h
+      · cases h
+      · exact ⟨a, ⟨ds, h, hd⟩, rfl⟩
 
 /-- A JSON value reads as a filter exactly when its members read as below, other members ignored. -/
 theorem filterOfJson_eq_ok_iff {j : Lean.Json} {f : Filter} :
