@@ -6332,7 +6332,23 @@ Withdrawals are debits, so a key that the withdrawal sweep reaches inside the wi
 A payload withdraws from at most 16 keys, so over 225 epochs, about a day, at most about 115,000 keys are withdrawn from.
 Then this rounding alone adds up to about 1.3% of a stake of 36 million ether to the bound, and a tighter deficit is open.
 The premise on the withdrawal delay comes from the proof, which reads the invariant of pending consolidations, not from the bound.
-The envelope is not yet put into the weak subjectivity margin of `accountable_safety_of_weakSubjectivityPeriod`.
+`source_safety_of_weakSubjectivityPeriod` (`DirectSafety/WeakSubjectivity.lean`) puts the envelope into the weak subjectivity margin, from Electra and before Gloas.
+`sourceDrift_le_envelope` splits the envelope into three churns `c` per epoch of its window, with `c` the balance churn at `x`, and an excess, `envelopeExcess`.
+Exits take two envelope rates per epoch, and deposits and consolidation credits share the third.
+The excess holds the exits scheduled at `x` and the queue balances left there.
+It holds the validators waiting for activation, the deposit balance left and the balance above the effective balance at `x`.
+It also holds the non-slashing losses beyond their headroom and the credits of other sources, such as rewards.
+It adds the consolidation credits beyond the consolidation rate of each epoch, and twice the largest exit cohort.
+Last, it adds three times, per epoch, the envelope rate above `c`.
+When the window from `x` to one epoch past the later finalized epoch fits in the period less the withdrawal delay, the theorem gives `100 U <= 300 A + 3 SAFETY_DECAY T + 200 E`.
+Here `U` is the unslashed active stake at `x` and `A` the accountable stake.
+`T` is the total active balance of the period, and `E` the larger excess of the two runs.
+So the margin `1/3 - SAFETY_DECAY/100` holds less two thirds of the excess, and the excess is not bounded by the period.
+Three parts of it can be large.
+The losses include the inactivity leak, which no churn limits.
+The scheduled exits and the queue balances at `x` overlap the exit churn that the window already charges.
+Below `2^24` ether of stake, the envelope rate is `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT` at least, above the balance churn of the specification.
+At 8 million ether, that part alone takes the margin from about 23% to about 13%.
 
 `accountable_safety_apriori` (`DirectSafety/Apriori.lean`) replaces the observed drift by `drift x high`.
 Its definitions are in the namespace `DirectSafety.Apriori`.
