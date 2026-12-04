@@ -308,16 +308,29 @@ theorem score_antitone_ipColocated (params : ScoreParams) (now : Nat) (pc : Peer
   simp only [ScoreParams.score, ScoreParams.topicScore, ScoreParams.p7] at this ⊢
   linarith
 
-/-- A larger behaviour penalty never raises the score, with a nonpositive weight.
+/-- A larger counter of the behaviour penalty never lowers `P₇`. -/
+theorem p7_mono (params : ScoreParams) (pc : PeerCounters) {x : Rat}
+    (h : pc.behaviourPenalty ≤ x) : params.p7 pc ≤ params.p7 { pc with behaviourPenalty := x } := by
+  unfold ScoreParams.p7
+  dsimp only
+  split <;> split
+  · exact pow_le_pow_left₀ (by linarith) (by linarith) 2
+  · linarith
+  · positivity
+  · exact le_refl _
 
-The counter is not negative, as the increments and decays keep it. -/
+/-- A larger behaviour penalty never raises the score, with a nonpositive weight. -/
 theorem score_antitone_behaviourPenalty (params : ScoreParams) (now : Nat) (pc : PeerCounters)
-    {x : Rat} (hx : 0 ≤ pc.behaviourPenalty) (h : pc.behaviourPenalty ≤ x)
-    (hw : params.behaviourPenaltyWeight ≤ 0) :
+    {x : Rat} (h : pc.behaviourPenalty ≤ x) (hw : params.behaviourPenaltyWeight ≤ 0) :
     params.score now { pc with behaviourPenalty := x } ≤ params.score now pc := by
-  have := mul_le_mul_of_nonpos_left (mul_self_le_mul_self hx h) hw
-  simp only [ScoreParams.score, ScoreParams.topicScore, ScoreParams.p6, ScoreParams.p7]
+  have := mul_le_mul_of_nonpos_left (p7_mono params pc h) hw
+  simp only [ScoreParams.score, ScoreParams.topicScore, ScoreParams.p6] at this ⊢
   linarith
+
+/-- `P₇` is zero while the counter of the behaviour penalty is at most the threshold. -/
+theorem p7_of_le_threshold (params : ScoreParams) (pc : PeerCounters)
+    (h : pc.behaviourPenalty ≤ params.behaviourPenaltyThreshold) : params.p7 pc = 0 := by
+  simp [ScoreParams.p7, not_lt.mpr h]
 
 /-- A prune adds `P₃` at the time of the prune to the mesh failure penalty. -/
 theorem prune_meshFailurePenalty (tp : TopicScoreParams) (now : Nat) (tc : TopicCounters) :

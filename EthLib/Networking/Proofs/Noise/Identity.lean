@@ -249,7 +249,7 @@ A value of fields 1, 2 or 4 with another wire type is skipped, like an unknown f
 
 So the reader is not strict: many byte strings decode to one payload.
 
-[payload]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/noise/README.md#the-libp2p-handshake-payload
+[payload]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/noise/README.md#the-libp2p-handshake-payload
 -/
 
 open EthLib.Networking.Encoding.Protobuf (Record Value valuesOf records)

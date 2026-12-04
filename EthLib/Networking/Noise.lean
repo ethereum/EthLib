@@ -23,7 +23,7 @@ Framing follows its section Wire Format.
 Keys are secret, and this specification makes no constant-time claim.
 
 [noise]: https://noiseprotocol.org/noise_rev34.pdf
-[libp2p]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/noise/README.md
+[libp2p]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/noise/README.md
 -/
 
 @[expose] public section

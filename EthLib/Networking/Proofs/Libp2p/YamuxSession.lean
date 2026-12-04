@@ -157,8 +157,8 @@ private theorem apply_spec {remote : Bool} {id : UInt32} {s s' : Stream} {frame 
     (remote = false → frame.hasFlag rst = true → s'.localReset = true) ∧
     (remote = true → frame.hasFlag rst = true → s'.remoteReset = true) ∧
     s'.sendWindow + (if remote = false ∧ frame.kind = .data then frame.length.toNat else 0) ≤
-      s.sendWindow + (if remote = true ∧ frame.kind = .windowUpdate then frame.length.toNat
-        else 0) := by
+      s.sendWindow + (if remote = true ∧ frame.kind = .windowUpdate ∧ frame.hasFlag rst = false
+        then frame.length.toNat else 0) := by
   unfold Stream.apply at h
   cases remote <;> by_cases hk : frame.kind = .data <;> by_cases ha : frame.hasFlag ack = true <;>
     by_cases hf : frame.hasFlag fin = true <;> by_cases hr : frame.hasFlag rst = true <;>
@@ -646,7 +646,7 @@ private theorem sendRoom_le_of_find? {remote : Bool} {session after : Session} {
 
 /-- An accepted frame leaves the room of a stream at most its old value plus a delta.
 
-The delta is that of a Window Update that this side receives on the stream.
+The delta is that of a Window Update without RST that this side receives on the stream.
 
 The bytes of a Data frame that this side sends on the stream count against the room. -/
 theorem step_window {remote : Bool} {session after : Session} {frame : Frame}
@@ -655,8 +655,8 @@ theorem step_window {remote : Bool} {session after : Session} {frame : Frame}
         (if remote = false ∧ frame.kind = .data ∧ frame.streamId = id then frame.length.toNat
           else 0) ≤
       sendRoom session id +
-        (if remote = true ∧ frame.kind = .windowUpdate ∧ frame.streamId = id then
-          frame.length.toNat else 0) := by
+        (if remote = true ∧ frame.kind = .windowUpdate ∧ frame.streamId = id ∧
+            frame.hasFlag rst = false then frame.length.toNat else 0) := by
   by_cases hne : id ≠ frame.streamId
   · have := sendRoom_le_of_find? h (step_find?_of_ne h hne)
     have h1 : ¬ (frame.streamId = id) := fun e => hne e.symm
@@ -679,7 +679,7 @@ theorem step_window {remote : Bool} {session after : Session} {frame : Frame}
       · simp
       · simp [closed_put_of_finished hz (hinv _ s hf).2.2 hfin]
     rw [hb]
-    simp only [and_true] at hw ⊢
+    simp only [and_true, true_and] at hw ⊢
     omega
   · have ha : sendRoom (opened session remote frame.streamId) frame.streamId = 0 := by
       have hc : (opened session remote frame.streamId).closed frame.streamId = true :=
@@ -706,7 +706,7 @@ theorem step_window {remote : Bool} {session after : Session} {frame : Frame}
           rw [mark_opened hpar]; simp
         simp [closed_put_of_finished hz hle hfin]
     rw [hb]
-    simp only [and_true] at hw ⊢
+    simp only [and_true, true_and] at hw ⊢
     simp only [initialWindow] at hw ⊢
     omega
 
@@ -922,9 +922,12 @@ def sentData (id : UInt32) (events : List (Bool × Frame)) : Nat :=
   ((events.filter fun e => !e.1 && e.2.kind = .data && e.2.streamId = id).map
     (·.2.length.toNat)).sum
 
-/-- The deltas of the Window Update frames that this side receives on a stream. -/
+/-- The deltas of the Window Update frames that this side receives on a stream.
+
+A Window Update with RST carries an error code, not a delta, so it is left out. -/
 def receivedDeltas (id : UInt32) (events : List (Bool × Frame)) : Nat :=
-  ((events.filter fun e => e.1 && e.2.kind = .windowUpdate && e.2.streamId = id).map
+  ((events.filter fun e =>
+      e.1 && e.2.kind = .windowUpdate && e.2.streamId = id && !e.2.hasFlag rst).map
     (·.2.length.toNat)).sum
 
 /-- The data sent by a list of events is that of the first event plus that of the rest. -/
@@ -942,12 +945,12 @@ theorem sentData_cons (id : UInt32) (e : Bool × Frame) (t : List (Bool × Frame
 They are those of the first event plus those of the rest. -/
 theorem receivedDeltas_cons (id : UInt32) (e : Bool × Frame) (t : List (Bool × Frame)) :
     receivedDeltas id (e :: t) =
-      (if e.1 = true ∧ e.2.kind = .windowUpdate ∧ e.2.streamId = id then e.2.length.toNat
-        else 0) + receivedDeltas id t := by
+      (if e.1 = true ∧ e.2.kind = .windowUpdate ∧ e.2.streamId = id ∧ e.2.hasFlag rst = false
+        then e.2.length.toNat else 0) + receivedDeltas id t := by
   obtain ⟨r, f⟩ := e
   unfold receivedDeltas
   cases r <;> by_cases hk : f.kind = .windowUpdate <;> by_cases hi : f.streamId = id <;>
-    simp [hk, hi]
+    by_cases hr : f.hasFlag rst = true <;> simp [hk, hi, hr]
 
 /-- Along accepted frames, the data sent plus the room left is bounded.
 
@@ -971,7 +974,7 @@ theorem run_window (events : List (Bool × Frame)) (id : UInt32) :
 
 /-- After accepted frames from an empty session, the data sent on a stream is within its windows.
 
-It is at most the first window plus the deltas of the Window Updates received on the stream. -/
+It is at most the first window plus the deltas of the Window Updates without RST received on it. -/
 theorem send_window {isClient : Bool} {events : List (Bool × Frame)} {after : Session}
     (h : run { isClient } events = .ok after) (id : UInt32) :
     sentData id events ≤ initialWindow + receivedDeltas id events := by

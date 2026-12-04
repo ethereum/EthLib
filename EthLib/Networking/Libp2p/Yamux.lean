@@ -10,7 +10,7 @@ yamux carries many streams over one connection, with flow control for each strea
 
 The source is the section Framing of [yamux][yamux].
 
-[yamux]: https://github.com/libp2p/specs/blob/1a084b699d9d424ca7027edf350cf4184cd6f5bd/yamux/README.md#framing
+[yamux]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/yamux/README.md#framing
 -/
 
 @[expose] public section
@@ -57,7 +57,7 @@ def goAwayInternalError : UInt32 := 2
 inductive Kind where
   /-- Data: the length counts the bytes after the header. -/
   | data
-  /-- A window update: the length is added to the window of the stream. -/
+  /-- A window update: the length is added to the window, or is an error code with RST. -/
   | windowUpdate
   /-- A ping: the length is an opaque value that the reply echoes. -/
   | ping

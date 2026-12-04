@@ -12,10 +12,10 @@ The sources are four sections of gossipsub v1.1.
 - [The Score Function][score] and [Topic Parameter Calculation and Decay][decay].
 - [Score Thresholds][thr] and [Overview of New Parameters][params].
 
-[score]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#the-score-function
-[decay]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#topic-parameter-calculation-and-decay
-[thr]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#score-thresholds
-[params]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#overview-of-new-parameters
+[score]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#the-score-function
+[decay]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#topic-parameter-calculation-and-decay
+[thr]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#score-thresholds
+[params]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#overview-of-new-parameters
 -/
 
 @[expose] public section
@@ -76,6 +76,8 @@ structure ScoreParams where
   behaviourPenaltyWeight : Rat
   /-- The decay factor of the counter of `P₇`. -/
   behaviourPenaltyDecay : Rat
+  /-- The value of the counter of `P₇` up to which `P₇` is zero. -/
+  behaviourPenaltyThreshold : Rat
   /-- The value below which a decayed counter is zero. -/
   decayToZero : Rat
   deriving DecidableEq, Repr
@@ -94,12 +96,15 @@ def TopicScoreParams.Valid (tp : TopicScoreParams) : Prop :=
 
 /-- The constraints of gossipsub v1.1 on the score parameters.
 
-Each topic is configured once, and validly; the weights have the signs that the source requires. -/
+Each topic is configured once, and validly; the weights have the signs that the source requires.
+
+The threshold of `P₇` is not negative. -/
 def ScoreParams.Valid (params : ScoreParams) : Prop :=
   (params.topics.map (·.1)).Nodup ∧ (∀ e ∈ params.topics, e.2.Valid) ∧
     0 < params.appSpecificWeight ∧ params.ipColocationFactorWeight < 0 ∧
     1 ≤ params.ipColocationFactorThreshold ∧ params.behaviourPenaltyWeight < 0 ∧
-    0 < params.behaviourPenaltyDecay ∧ params.behaviourPenaltyDecay < 1
+    0 < params.behaviourPenaltyDecay ∧ params.behaviourPenaltyDecay < 1 ∧
+    0 ≤ params.behaviourPenaltyThreshold
 
 /-- The counters of one peer in one topic. -/
 structure TopicCounters where
@@ -189,9 +194,12 @@ def ScoreParams.p6 (params : ScoreParams) (pc : PeerCounters) : Rat :=
     ((pc.ipColocated - params.ipColocationFactorThreshold : Nat) : Rat) ^ 2
   else 0
 
-/-- `P₇`: the square of the counter of the behaviour penalty. -/
-def ScoreParams.p7 (_params : ScoreParams) (pc : PeerCounters) : Rat :=
-  pc.behaviourPenalty * pc.behaviourPenalty
+/-- `P₇`: the square of the counter of the behaviour penalty past the threshold, else zero. -/
+def ScoreParams.p7 (params : ScoreParams) (pc : PeerCounters) : Rat :=
+  -- The Score Function, P₇: the square of the amount by which the counter exceeds the threshold.
+  if params.behaviourPenaltyThreshold < pc.behaviourPenalty then
+    (pc.behaviourPenalty - params.behaviourPenaltyThreshold) ^ 2
+  else 0
 
 /-- The score of a peer at a time in milliseconds. -/
 def ScoreParams.score (params : ScoreParams) (now : Nat) (pc : PeerCounters) : Rat :=
@@ -304,7 +312,7 @@ def ScoreThresholds.standing (t : ScoreThresholds) (score : Rat) : Standing wher
 
 /-- Whether this node accepts the peers that a PRUNE offers, from the score of its sender. -/
 def ScoreThresholds.acceptsPX (t : ScoreThresholds) (score : Rat) : Bool :=
-  -- Overview of New Parameters: PX of peers below the threshold is ignored.
+  -- Score Thresholds: PX is accepted when the score is at least `AcceptPXThreshold`.
   decide (t.acceptPX ≤ score)
 
 end EthLib.Networking.Gossip

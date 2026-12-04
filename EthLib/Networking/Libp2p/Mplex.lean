@@ -16,7 +16,7 @@ The source marks mplex as deprecated and recommends QUIC or yamux instead.
 
 The source is the sections Message format and Protocol of [mplex][mplex].
 
-[mplex]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/mplex/README.md#message-format
+[mplex]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/mplex/README.md#message-format
 -/
 
 @[expose] public section

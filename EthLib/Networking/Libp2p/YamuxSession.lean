@@ -19,10 +19,10 @@ The bound on the streams that the peer opens follows the section ACK backlog of 
 
 The cases that the source leaves open, and the choices made for them, are listed in SOUNDNESS.md.
 
-[ids]: https://github.com/libp2p/specs/blob/1a084b699d9d424ca7027edf350cf4184cd6f5bd/yamux/README.md#streamid-field
-[flow]: https://github.com/libp2p/specs/blob/1a084b699d9d424ca7027edf350cf4184cd6f5bd/yamux/README.md#message-flow
-[window]: https://github.com/libp2p/specs/blob/1a084b699d9d424ca7027edf350cf4184cd6f5bd/yamux/README.md#flow-control
-[backlog]: https://github.com/libp2p/specs/blob/1a084b699d9d424ca7027edf350cf4184cd6f5bd/yamux/README.md#ack-backlog--backpressure
+[ids]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/yamux/README.md#streamid-field
+[flow]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/yamux/README.md#message-flow
+[window]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/yamux/README.md#flow-control
+[backlog]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/yamux/README.md#ack-backlog--backpressure
 -/
 
 @[expose] public section
@@ -231,6 +231,8 @@ def Stream.apply (remote : Bool) (id : UInt32) (s : Stream) (frame : Frame) :
       if window < length then throw (.windowExceeded id length window)
       pure (if remote then { s with recvWindow := window - length }
         else { s with sendWindow := window - length })
+    -- Window Update with RST: the length contains an error code, and changes no window.
+    else if frame.hasFlag rst then pure s
     -- Window Update: the delta adds to the receive window of the writer of the frame.
     --
     -- It is accepted after FIN, since the other direction may still be open.
@@ -308,7 +310,9 @@ def reply (session : Session) (frame : Frame) : List Frame :=
     [{ kind := .ping, flags := ack, streamId := 0, length := frame.length, data := .empty }]
   -- Opening a stream: the receiver rejects the stream with RST.
   --
-  -- A Window Update with a delta of 0 carries it, since it holds no data.
+  -- A Window Update carries it, since it holds no data; its length is the error code.
+  --
+  -- The source defines no error code of a stream, and EthLib sends 0.
   else if (frame.kind = .data || frame.kind = .windowUpdate) && session.refuses frame then
     [{ kind := .windowUpdate, flags := rst, streamId := frame.streamId, length := 0,
        data := .empty }]

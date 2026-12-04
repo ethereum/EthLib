@@ -18,7 +18,7 @@ The profile cites BIP 62 for its DER and low-s rules.
 
 They are rules 1 and 5 of the section New rules of [BIP 62][bip62].
 
-[peerids]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/peer-ids/peer-ids.md#secp256k1
+[peerids]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/peer-ids/peer-ids.md#secp256k1
 [bip62]: https://github.com/bitcoin/bips/blob/24e96e870fffaa257b465ce1f0370c14aac588e8/bip-0062.mediawiki#new-rules
 -/
 

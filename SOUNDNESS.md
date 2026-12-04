@@ -1538,7 +1538,7 @@ The million-iteration X25519 vector requires `ETHLIB_SLOW_VECTORS=1`.
 
 ### libp2p TLS certificates
 
-`authenticate` (`Networking/Libp2p/Tls.lean`) follows the "Peer Authentication" and "libp2p Public Key Extension" sections of [libp2p TLS](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/tls/tls.md) at commit `4facaf9`.
+`authenticate` (`Networking/Libp2p/Tls.lean`) follows the "Peer Authentication" and "libp2p Public Key Extension" sections of [libp2p TLS](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/tls/tls.md) at commit `dbb98ec`.
 It checks that the chain holds one certificate, its validity interval, its self-signature, the libp2p extension and the host-key signature.
 The caller chooses the accepted host and certificate algorithms, and whether a unique ID is rejected.
 libp2p TLS leaves these choices open, so EthLib defines no default profile.
@@ -1741,7 +1741,7 @@ The caller also chooses the certificate policy described above and whether the s
 Local credentials must omit the deprecated unique-ID fields even when the receive policy tolerates them.
 EthLib does not settle the application profile left open by [RFC 9846 §9.1](https://www.rfc-editor.org/rfc/rfc9846#section-9.1) or the RSA requirements, which [#2163](https://github.com/ethereum/EthLib/issues/2163) left to the maintainers.
 
-The steps require ALPN `libp2p` and mutual certificate authentication, as [libp2p TLS at 4facaf9](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/tls/tls.md) specifies.
+The steps require ALPN `libp2p` and mutual certificate authentication, as [libp2p TLS at dbb98ec](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/tls/tls.md) specifies.
 The client omits SNI, and the server ignores received SNI as its Future Extensibility section requires.
 The client checks the peer ID it dialled.
 A certificate with a noncritical KeyUsage extension must permit digital signatures; certificate authentication still rejects every critical extension other than the libp2p one.
@@ -3738,7 +3738,7 @@ Where a networking source gives a number no width, EthLib picks one, and this se
 ### multistream-select negotiation and the TCP upgrade
 
 `listen` and `dial` (`Networking/Libp2p/Multistream.lean`) are the two peers of a multistream-select negotiation, and `run` lets them read each other's messages until both stop.
-They follow [libp2p connections, "multistream-select"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/connections/README.md#multistream-select) and the [multistream-select README](https://github.com/multiformats/multistream-select/blob/9a1fbe8edadebea223f47102f1913b8026c23a1c/README.md#protocol).
+They follow [libp2p connections, "multistream-select"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/connections/README.md#multistream-select) and the [multistream-select README](https://github.com/multiformats/multistream-select/blob/9a1fbe8edadebea223f47102f1913b8026c23a1c/README.md#protocol).
 Each peer sends its header at the start, and aborts when its first message is not the header of the other.
 A dialer with no proposal sends nothing and fails, a case the sources leave open.
 The dialer sends its first proposal with its header, and its next proposal after each `na`.
@@ -3747,8 +3747,8 @@ The listener echoes a proposal it supports, compared byte for byte, and answers 
 `negotiate_agree`, `run_of_find_some` and `run_of_find_none` prove that the listener then agrees on it too, or still waits when there is none.
 Each of them assumes that no proposal is `na`: a dialer that proposes `na` cannot tell an echo from a refusal.
 
-`upgrade` (`Networking/Libp2p/Upgrade.lean`) negotiates the security protocol, then the multiplexer, of a TCP connection between consensus nodes, as in [Upgrading Connections](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/connections/README.md#upgrading-connections).
-Each node proposes and supports `/noise` alone, the protocol ID of [noise-libp2p](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/noise/README.md#negotiation), and then `/yamux/1.0.0` if it supports yamux, then `/mplex/6.7.0`.
+`upgrade` (`Networking/Libp2p/Upgrade.lean`) negotiates the security protocol, then the multiplexer, of a TCP connection between consensus nodes, as in [Upgrading Connections](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/connections/README.md#upgrading-connections).
+Each node proposes and supports `/noise` alone, the protocol ID of [noise-libp2p](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/noise/README.md#negotiation), and then `/yamux/1.0.0` if it supports yamux, then `/mplex/6.7.0`.
 That follows the phase 0 networking specification of the consensus layer.
 On TCP, it requires Noise and mplex, allows yamux, and puts yamux first when a node supports it.
 `upgrade_eq` (`Networking/Proofs/Libp2p/Upgrade.lean`) proves that any two such nodes agree on Noise, then on yamux exactly when both support it, and on mplex otherwise.
@@ -3792,7 +3792,7 @@ With the cap `MAX_PAYLOAD_SIZE`, the ID differs from the source only for data th
 
 ### The gossip RPC and the partial message extension
 
-The gossip RPC (`Networking/Gossip/Rpc.lean`) carries the fields of the partial message extension, from the [gossipsub v1.3 schema](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.3.md#protobuf) and the [partial messages schema](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/partial-messages.md#protobuf).
+The gossip RPC (`Networking/Gossip/Rpc.lean`) carries the fields of the partial message extension, from the [gossipsub v1.3 schema](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.3.md#protobuf) and the [partial messages schema](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/partial-messages.md#protobuf).
 They are the two partial flags of a subscription change, the extensions of a control message, and the partial message of an RPC.
 The partial columns of the consensus layer travel in these fields.
 `decodeRpc_encode` (`Networking/Proofs/Gossip/Rpc.lean`) covers them, and three theorems prove that a subscription change, a control message or an RPC without these fields decodes them at their defaults.
@@ -3821,7 +3821,7 @@ The sources leave these points open.
 
 ### The gossipsub caches
 
-`MessageCache` and `SeenCache` (`Networking/Gossip/Cache.lean`) are the two caches of [gossipsub v1.0, "Message Cache"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.0.md#message-cache).
+`MessageCache` and `SeenCache` (`Networking/Gossip/Cache.lean`) are the two caches of [gossipsub v1.0, "Message Cache"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.0.md#message-cache).
 The message cache keeps history windows, the newest first, with `put`, `get`, `gossipIds` and `shift`, one per operation of the source.
 Each window lists the IDs put into it with their topics, and a map keyed by ID holds the newest message of each ID with the number of its window.
 So `get` reads the map, in a time logarithmic in the size of the cache, where a scan of the windows would be linear.
@@ -3851,8 +3851,8 @@ The caches take the 20-byte message IDs of the consensus layer, where gossipsub 
 
 ### The gossipsub router on a received RPC
 
-`receiveRpc` (`Networking/Gossip/Router.lean`) is what a router does with one RPC from a peer, after [gossipsub v1.0, "Message Processing"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.0.md#message-processing) and the rules of [gossipsub v1.1](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md).
-It also reads the IDONTWANT messages of [gossipsub v1.2, "Basic scenario"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.2.md#basic-scenario).
+`receiveRpc` (`Networking/Gossip/Router.lean`) is what a router does with one RPC from a peer, after [gossipsub v1.0, "Message Processing"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.0.md#message-processing) and the rules of [gossipsub v1.1](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md).
+It also reads the IDONTWANT messages of [gossipsub v1.2, "Basic scenario"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.2.md#basic-scenario).
 It is a pure function of the router state, the time in milliseconds and its inputs.
 The standing of each peer is an input: four flags, for the zero, gossip, publish and graylist thresholds of v1.1, that the client computes.
 The consensus layer fixes no score, so a client without scoring passes every flag false.
@@ -3860,7 +3860,7 @@ The message ID and the validation are inputs too; the consensus layer provides b
 The caller also passes two durations that v1.1 leaves open: the extension of a backoff after an early GRAFT, and the backoff of a PRUNE that carries none.
 It passes the client choices too, whose three spam limits and IDONTWANT cap the router reads.
 So every theorem in `Networking/Proofs/Gossip/Router.lean` holds for every standing, message ID, validation, choice and duration.
-Each step of the router also names the events of the peer score that it saw, each with its peer, for [gossipsub v1.1, "Topic Parameter Calculation and Decay"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#topic-parameter-calculation-and-decay).
+Each step of the router also names the events of the peer score that it saw, each with its peer, for [gossipsub v1.1, "Topic Parameter Calculation and Decay"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#topic-parameter-calculation-and-decay).
 A peer joins or leaves a mesh, delivers the first or a repeated message of an ID on a joined topic, or sends a GRAFT within its backoff.
 The event of a first delivery carries the validation of the message.
 The export `gossip_receive_rpc` fixes the message ID, and the form of the standing and the validation.
@@ -3947,7 +3947,7 @@ The sources leave these points open, and the router takes one reading of each.
   The cost is that a router that rejoins a topic within such a backoff may GRAFT that peer too early.
 - A GRAFT from an explicit peer gets a PRUNE whatever its topic, since v1.1 rejects it with a PRUNE.
 - A GRAFT within the backoff also removes its sender from the mesh, since v1.1 prunes it at once.
-- A message goes to every peer in the mesh, the sender included, as v1.0 says.
+- v1.0 never forwards a message back to its source or to the peer that forwarded it; under `StrictNoSign` a message names no source, so the router skips the sender only (`receiveRpc_forward_ne_src`).
 - The router names an event of the score for each change of a mesh.
   So the score can follow the time in mesh of `P₁`, the mesh deliveries and activation of `P₃`, and the prune of `P₃b`.
   A received PRUNE, a leave and a heartbeat each name a departure, and each counts as a prune for `P₃b`.
@@ -3974,8 +3974,8 @@ The sources leave these points open, and the router takes one reading of each.
   v1.2 names only the mesh, and v1.1 "Explicit Peering Agreements" forwards "every new valid incoming message" to the explicit peers.
   EthLib reads the skip as covering the explicit peers too, since such a peer said that it has the message.
   Answers to an IWANT and the messages of this node are not relayed, and skip no peer.
-  [v1.2, "Cancelling IWANT"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.2.md#cancelling-iwant) asks to drop a queued IWANT that an IDONTWANT cancels; the router answers each IWANT within its RPC, with no queue, so nothing is cancelled.
-  [v1.2, "Parameters"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.2.md#parameters) leaves the cap `max_idontwant_messages` without a value, and asks clients to agree on it.
+  [v1.2, "Cancelling IWANT"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.2.md#cancelling-iwant) asks to drop a queued IWANT that an IDONTWANT cancels; the router answers each IWANT within its RPC, with no queue, so nothing is cancelled.
+  [v1.2, "Parameters"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.2.md#parameters) leaves the cap `max_idontwant_messages` without a value, and asks clients to agree on it.
   Here it is the client choice `maxIDontWantMessages`.
   The router reads the IDONTWANTs of a peer up to the cap per heartbeat, and ignores the others, as v1.2 says a receiver should.
   A cap of zero ignores every IDONTWANT, which v1.2 allows.
@@ -3990,8 +3990,10 @@ The sources leave these points open, and the router takes one reading of each.
 - A message goes to the mesh, then to the explicit peers.
   `receiveRpc_explicit` keeps the two lists from overlapping, and `receiveRpc_mesh_nodup` keeps a mesh from repeating a peer.
   The explicit peers come with the state, and `receiveRpc_forward_nodup` asks that they repeat no peer.
-- v1.1 limits the IHAVE messages and the advertised message IDs that a router processes from a peer per heartbeat, and the answers to the IWANTs of a peer, and names no count.
+- v1.1 limits the IHAVE messages and the advertised message IDs that a router processes from a peer per heartbeat, and the answers to the IWANTs of a peer.
+  It names the limits `MaxIHaveMessages`, `MaxIHaveLength` and `GossipRetransmission`, with reasonable defaults of 10, 5000 and 3.
   Here the three counts are client choices: `maxIHaveMessages`, `maxIHaveLength` and `gossipRetransmission`.
+  `MaxIHaveLength` counts the message IDs processed; EthLib counts the IDs that it asks for, so an ID already seen costs nothing.
   Every IHAVE of the peer counts against the cap of IHAVEs, whatever its topic, and an IHAVE past it is ignored.
   Each IHAVE entry of a control message counts once, so an RPC with many IHAVEs spends as many of the cap.
   The cap of advertised IDs counts the IDs that the router asks for: an IHAVE asks for at most what remains of it, its first unseen IDs.
@@ -4006,8 +4008,8 @@ The sources leave these points open, and the router takes one reading of each.
 
 ### The gossipsub heartbeat, topic membership and publishing
 
-`join`, `leave`, `publish` and `heartbeat` (`Networking/Gossip/Router.lean`) follow [gossipsub v1.0, "Topic Membership"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.0.md#topic-membership), the list on publishing at the end of ["Message Processing"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.0.md#message-processing), and ["Heartbeat"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.0.md#heartbeat).
-They add these rules of gossipsub v1.1: ["Heartbeat Maintenance"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#heartbeat-maintenance), ["Outbound Mesh Quotas"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#outbound-mesh-quotas), ["Adaptive Gossip Dissemination"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#adaptive-gossip-dissemination) and ["Flood Publishing"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#flood-publishing).
+`join`, `leave`, `publish` and `heartbeat` (`Networking/Gossip/Router.lean`) follow [gossipsub v1.0, "Topic Membership"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.0.md#topic-membership), the list on publishing at the end of ["Message Processing"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.0.md#message-processing), and ["Heartbeat"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.0.md#heartbeat).
+They add these rules of gossipsub v1.1: ["Heartbeat Maintenance"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#heartbeat-maintenance), ["Outbound Mesh Quotas"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#outbound-mesh-quotas), ["Adaptive Gossip Dissemination"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#adaptive-gossip-dissemination) and ["Flood Publishing"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#flood-publishing).
 Each is a pure function of the parameters, the router state, the time, its topic or message, and the choices of the client.
 
 The client choices are arguments, so every theorem holds for each choice that meets its hypotheses.
@@ -4110,9 +4112,9 @@ The sources leave these points open, and EthLib takes one reading of each.
 
 ### The score of a gossipsub peer
 
-`ScoreParams.score` (`Networking/Gossip/Score.lean`) is the score of a peer by [gossipsub v1.1, "The Score Function"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#the-score-function), from the counters of the peer and the score parameters.
-The counters and their decay follow ["Topic Parameter Calculation and Decay"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#topic-parameter-calculation-and-decay) and its pseudo-code.
-`ScoreThresholds.standing` turns a score into the four flags that the router reads, by ["Score Thresholds"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#score-thresholds).
+`ScoreParams.score` (`Networking/Gossip/Score.lean`) is the score of a peer by [gossipsub v1.1, "The Score Function"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#the-score-function), from the counters of the peer and the score parameters.
+The counters and their decay follow ["Topic Parameter Calculation and Decay"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#topic-parameter-calculation-and-decay) and its pseudo-code.
+`ScoreThresholds.standing` turns a score into the four flags that the router reads, by ["Score Thresholds"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#score-thresholds).
 So every theorem on the router, which holds for every standing, holds for the standing of a score.
 The theorems in `Networking/Proofs/Gossip/Score.lean` state these properties.
 
@@ -4142,27 +4144,27 @@ The sources leave these points open, and EthLib takes one reading of each.
   `P₁` and `P₃` are zero outside the mesh.
 - The prose of `P₃` asks the peer to "have been in the mesh" for the activation, which reads as at least that time, and the pseudo-code compares with `>`; EthLib follows the pseudo-code.
 - `P₂` rewards the first delivery of a valid message, so the caller counts only messages that pass validation.
-- The prose of `P₃b` augments the penalty "by the rate deficit" when a peer "is pruned with a negative score".
-  The pseudo-code adds the square of the deficit at every prune with an active deficit; EthLib follows the pseudo-code.
 - `P₆` reads one IP address per peer, and counts the peers on it, the peer included; "exceeds the threshold" makes the threshold itself free of penalty.
-  The table of parameters describes the threshold as a "Number of IPs a peer may have", while the text of `P₆` counts the peers on one IP address; EthLib follows the text.
-- `P₇` is the square of its counter, as the source says, with no threshold.
-  Its counter decays by its own factor, and EthLib drops it to zero below the same threshold as the topic counters.
+- The counter of `P₇` decays by its own factor, and EthLib drops it to zero below the same threshold as the topic counters.
 - `TopicCap` is a cap above the sum of the topics, and no cap below it.
   The source gives the cap no sign, so EthLib takes it as given: a negative cap lowers a peer with no activity in any topic.
 - The counters of a topic that the parameters do not configure are kept, and add nothing to the score.
-- "Score Thresholds" accepts PX when the score "exceeds" `AcceptPXThreshold`, while the table ignores PX of peers "below" it; EthLib accepts PX at a score equal to the threshold (`ScoreThresholds.acceptsPX`).
 - `ScoreThresholds.Valid` takes the constraints of the table: the gossip threshold below zero, the publish threshold at most the gossip one, the graylist threshold below the publish one, and the PX and opportunistic grafting thresholds at least zero.
   The text asks the opportunistic grafting threshold to be positive, a recommendation; the table, at least zero, is the constraint.
 
-Six open pull requests to the source state these readings: [libp2p/specs#759](https://github.com/libp2p/specs/pull/759) for `AcceptPXThreshold`, [#760](https://github.com/libp2p/specs/pull/760) for `P₃b`, [#761](https://github.com/libp2p/specs/pull/761) for `P₆`, [#762](https://github.com/libp2p/specs/pull/762) for the counter of `P₃`, [#764](https://github.com/libp2p/specs/pull/764) for the decay of `P₇` and [#765](https://github.com/libp2p/specs/pull/765) for the quantum of `P₁`.
-[#766](https://github.com/libp2p/specs/pull/766) names the window of near-first deliveries `MeshMessageDeliveriesWindow`, as the pseudo-code does, and so does `meshMessageDeliveriesWindow`.
-EthLib follows the reading that each of them states.
-[#768](https://github.com/libp2p/specs/pull/768) proposes a threshold for `P₇`; EthLib keeps the current text, which a threshold of zero gives.
+Two open pull requests to the source state readings that EthLib follows: [libp2p/specs#764](https://github.com/libp2p/specs/pull/764) for the decay of `P₇` and [#765](https://github.com/libp2p/specs/pull/765) for the quantum of `P₁`.
+
+The text at the pin settles what earlier pull requests to it proposed, and EthLib follows it:
+
+- A prune with an active deficit adds the square of the deficit to `P₃b`, as the pseudo-code does.
+- The threshold of `P₆` counts the peers that share an IP address.
+- PX is accepted from a peer whose score is at least `AcceptPXThreshold` (`ScoreThresholds.acceptsPX`).
+- `P₇` is the square of the amount by which its counter exceeds `BehaviourPenaltyThreshold`, and zero up to it (`p7_of_le_threshold`).
+- The decay, threshold and cap of `P₃` apply to its counter, and the window of near-first deliveries is `MeshMessageDeliveriesWindow`, the name of `meshMessageDeliveriesWindow`.
 
 ### The score that the gossipsub router keeps
 
-`ScoreState` (`Networking/Gossip/Scoring.lean`) holds the counters of each peer, and `ScoreState.apply` turns each event that the router names into the counter that ["Topic Parameter Calculation and Decay"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/pubsub/gossipsub/gossipsub-v1.1.md#topic-parameter-calculation-and-decay) names.
+`ScoreState` (`Networking/Gossip/Scoring.lean`) holds the counters of each peer, and `ScoreState.apply` turns each event that the router names into the counter that ["Topic Parameter Calculation and Decay"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#topic-parameter-calculation-and-decay) names.
 `ScoredRouter` pairs the router with this score: each of its steps reads the standing of every peer from the score, runs the router, and applies the events of the step.
 Its heartbeat also orders the peers by score, and breaks the IWANT promises past their deadline.
 `ScoringChoices` holds the values that the application sets: the score parameters, the thresholds, `RetainScore`, and the time that a peer has to keep an IWANT promise.
@@ -4173,7 +4175,7 @@ The theorems in `Networking/Proofs/Gossip/Scoring.lean` state these properties.
   A first delivery of a valid message counts for `P₂`, and for `P₃` from a mesh peer (`apply_first_accept`).
   A first delivery that fails validation adds one to `P₄` (`apply_first_reject`), and an ignored one counts nothing (`apply_first_ignore`).
   A near-first delivery of a mesh peer counts for `P₃` (`apply_duplicate_near`), and another repeated delivery counts nothing (`apply_duplicate_other`).
-  A GRAFT within the backoff adds one to `P₇` (`apply_graftInBackoff`).
+  A GRAFT within the backoff adds one to the counter of `P₇` (`apply_graftInBackoff`).
 - No event lowers a behaviour penalty (`apply_behaviourPenalty_le`), so a GRAFT within the backoff raises the penalty of its sender by at least one.
   This holds for the events of an RPC (`afterStep_receiveRpc_graft_penalty`), and for the scored router with a sender at or above the graylist threshold (`scored_receiveRpc_graft_penalty`).
 - A step adds a promise for each IWANT that it sends, on an ID that the IWANT asks for, with a lawful choice (`promise_mem`).
@@ -4217,7 +4219,7 @@ No step of the scored router sets `P₅`; the application sets it through `Score
 
 `step`, `receive` and `send` (`Networking/Libp2p/MplexSession.lean`) check each mplex frame against the streams of one side.
 `run` checks a list of frames in turn.
-They follow [mplex, "Protocol"](https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/mplex/README.md#protocol).
+They follow [mplex, "Protocol"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/mplex/README.md#protocol).
 A stream is known by its ID and by whether this side opened it, since "Both parties can open a substream with the same ID".
 The flag of a frame says whether its writer opened the stream, so a received Initiator flag names a stream that the peer opened.
 A close closes the stream for its writer, and a reset closes both directions.
@@ -4246,7 +4248,7 @@ The stream name of a NewStream is not read, since the source says that the proto
 ### The streams of a yamux session
 
 `step`, `receive` and `send` (`Networking/Libp2p/YamuxSession.lean`) check each yamux frame against the streams of one side, and `run` checks a list of frames in turn.
-They follow [yamux, "Message Flow"](https://github.com/libp2p/specs/blob/1a084b699d9d424ca7027edf350cf4184cd6f5bd/yamux/README.md#message-flow), with the flags of ["Flag Field"](https://github.com/libp2p/specs/blob/1a084b699d9d424ca7027edf350cf4184cd6f5bd/yamux/README.md#flag-field) and the IDs of ["StreamID Field"](https://github.com/libp2p/specs/blob/1a084b699d9d424ca7027edf350cf4184cd6f5bd/yamux/README.md#streamid-field).
+They follow [yamux, "Message Flow"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/yamux/README.md#message-flow), with the flags of ["Flag Field"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/yamux/README.md#flag-field) and the IDs of ["StreamID Field"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/yamux/README.md#streamid-field).
 A Data or Window Update frame with SYN opens a stream with a new nonzero ID of its writer's parity: odd for the client, even for the server.
 Data may follow SYN before the ACK, and the ACK must come from the side that did not open the stream.
 The source says that this side "must then reply" with ACK to accept or RST to reject, so its frames on the stream carry one of them until it has sent ACK; any other is `missingAck`.
@@ -4261,11 +4263,11 @@ The frame is then accepted, and its length spends the window.
 It acknowledges the stream, then takes its data, then closes the peer's direction.
 In both, the stream leaves the table when this side had already closed its direction.
 By the same order, a frame with RST whose data exceeds the window, or that brings data after its writer's FIN, is refused rather than resetting the stream.
-Data spends the window of its direction, which starts at 256 KiB by ["Flow Control"](https://github.com/libp2p/specs/blob/1a084b699d9d424ca7027edf350cf4184cd6f5bd/yamux/README.md#flow-control), and a Window Update adds its length to the window of the other direction.
+Data spends the window of its direction, which starts at 256 KiB by ["Flow Control"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/yamux/README.md#flow-control), and a Window Update adds its length to the window of the other direction, unless it carries RST: its length is then an error code.
 A Ping with SYN gets a Ping with ACK and the same value, and a Go Away from the peer marks the session.
 `receive_ping` (`Networking/Proofs/Libp2p/YamuxSession.lean`) proves the reply to a Ping.
 `run_parity` proves that every stream in the table has a nonzero ID of its opener's parity.
-`send_window` proves that the data sent on a stream is at most 256 KiB plus the deltas of the Window Updates received on it.
+`send_window` proves that the data sent on a stream is at most 256 KiB plus the deltas of the Window Updates without RST received on it.
 The table keeps the open streams by ID, and a stream leaves it once both directions are closed: by FIN each way, or by a RST of either side.
 Each side keeps the highest ID that it opened, and a stream whose ID is at or below the mark of its opener and that is not in the table is closed.
 `closed_of_fin` and `closed_of_rst` prove that FIN both ways, or any RST, closes a stream, and `closed_iff` states which IDs are closed: those outside the table that some opening by the same side reached.
@@ -4285,10 +4287,10 @@ The windows are unbounded naturals, since the source fixes no maximum window.
 A Ping with both SYN and ACK is answered like a Ping with SYN.
 The source says only that Ping and Go Away "should" use stream 0, so they are read the same on any stream.
 Neither side is stopped from opening streams after a Go Away, since the source fixes no rule.
-[yamux, "ACK backlog & backpressure"](https://github.com/libp2p/specs/blob/1a084b699d9d424ca7027edf350cf4184cd6f5bd/yamux/README.md#ack-backlog--backpressure) says that an endpoint should at most allow an ACK backlog of 256 streams, the streams that the peer opened and that are not yet acknowledged.
+[yamux, "ACK backlog & backpressure"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/yamux/README.md#ack-backlog--backpressure) says that an endpoint should at most allow an ACK backlog of 256 streams, the streams that the peer opened and that are not yet acknowledged.
 EthLib keeps that bound for the streams that the peer opens, and leaves the streams that this side opens to the caller.
 A stream counts in the backlog until this side sends ACK or RST on it, or the peer resets it.
-A new stream of the peer past the bound is refused: this side answers with a Window Update that carries RST and a delta of 0, the reject of "Opening a stream".
+A new stream of the peer past the bound is refused: this side answers with a Window Update that carries RST, the reject of "Opening a stream", with the error code 0; the source defines no error code of a stream, so 0 is EthLib's choice.
 The opening frame is still read as usual, then the stream is closed at once, so later frames of the peer on it are dropped.
 The source also allows buffering such streams instead, in a bounded buffer; EthLib does not.
 The session counts the backlog as it goes, and `backlog_eq` proves that the count is that of the waiting streams in the table.

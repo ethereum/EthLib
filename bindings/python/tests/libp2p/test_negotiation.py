@@ -54,7 +54,7 @@ def test_traffic_after_agreement_is_left_unread() -> None:
 
 
 # libp2p/specs, connections/README.md, "Upgrading Connections".
-# Commit 1a084b699d9d424ca7027edf350cf4184cd6f5bd.
+# Commit dbb98ec63ed3e371e56151dfea694319ab65ed87.
 # The listener refuses TLS, then accepts Noise.
 def test_connection_upgrade_example() -> None:
     listener = multistream.listen([NOISE], frames(HEADER, TLS, NOISE))

@@ -17,7 +17,7 @@ Each of these cases gets its own error.
 
 A stream leaves the table once both directions are closed, and each side's IDs only grow.
 
-[mplex]: https://github.com/libp2p/specs/blob/4facaf9876da1eb7d6e066982010c81495ebb965/mplex/README.md#protocol
+[mplex]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/mplex/README.md#protocol
 -/
 
 @[expose] public section
