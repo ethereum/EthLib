@@ -1,5 +1,7 @@
 module
 
+public import Std.Data.HashMap
+
 /-!
 # Sites that the accessor check counts, and constructs that it must skip
 
@@ -101,6 +103,19 @@ def headOrOne (xs : List Nat) : Nat := xs.headD 1
 
 /-- A write that changes nothing past the end: `Array.setIfInBounds`, once. -/
 def setFirst (xs : Array Nat) : Array Nat := xs.setIfInBounds 0 1
+
+/-- Another write that changes nothing past the end: `Array.modify`, once. -/
+def bumpFirst (xs : Array Nat) : Array Nat := xs.modify 0 (· + 1)
+
+/-- An index read through `Option.map`, with a default: `Option.getD`, once. -/
+def nextOrZero (xs : Array Nat) : Nat := (xs[0]?.map (· + 1)).getD 0
+
+/-- An index read through `Option.bind`, with a default: `Option.getD`, once. -/
+def keptOrZero (xs : Array Nat) : Nat :=
+  (xs[0]?.bind fun n => if n = 0 then none else some n).getD 0
+
+/-- The default of a key absent from a map reads no index, so this has no entry. -/
+def mapOrZero (m : Std.HashMap Nat Nat) : Nat := m[0]?.getD 0
 
 /-- The default of a key absent from a list of pairs reads no index, so this has no entry. -/
 def lookupOrZero (xs : List (Nat × Nat)) : Nat := (xs.lookup 0).getD 0

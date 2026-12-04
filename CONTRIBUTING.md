@@ -190,12 +190,12 @@ The specification and the exports import nothing beyond the Lean toolchain.
   If any input reached a default where the source gives another outcome, the change is a `fix`.
   It cites the rule of the source that it restores.
   Take its test vectors from the source's own suite when one holds them.
+  Otherwise take the expected value of each one from that rule, never from EthLib.
+  Describe what each vector pins, and record its origin next to it, as [Known answers](#known-answers) asks.
 - Do not add an explicit index default, such as `xs.getD i d`, `xs[i]?.getD d`, `headD` or `setIfInBounds`, for the same reason.
   Past the end it returns the default or changes nothing, as a `!` accessor does, and compiled code prints no message.
   Use one only where a source defines the value past the end, such as a jump past the end of the code, which is never valid.
   `lake exe check-accessors` fails on a new one, unless it joins the list of the sources with that rule.
-  Otherwise take the expected value of each one from that rule, never from EthLib.
-  Describe what each vector pins, and record its origin next to it, as [Known answers](#known-answers) asks.
 - Prefer structural recursion, `map` and folds to `Id.run do` with mutable variables.
   A proof then follows the shape of the definition.
   A theorem about a `do` loop restates its elaborated body, so any edit of the loop breaks the statement.

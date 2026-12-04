@@ -2,8 +2,9 @@
 # The accessor check must report exactly the sites planted in
 # scripts/CheckAccessorsTest, pass once the two lists hold them, and fail on a
 # new site, a stale entry, a wrong count, a site in both lists, an entry of the
-# sources with no rule or with a `!` accessor, a scan that loads no definition
-# and a root with no last part.
+# sources with no rule or with a `!` accessor, a `!` accessor in the baseline
+# outside the fixtures, a scan that loads no definition and a root with no last
+# part.
 # Run from anywhere.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -22,7 +23,7 @@ fi
 : >"$WORK/sources"
 check() {
   lake env .lake/build/bin/check-accessors --root scripts/CheckAccessorsTest \
-    --sources "$WORK/sources" "$@" 2>"$WORK/err"
+    --sources "$WORK/sources" --fixtures "$@" 2>"$WORK/err"
 }
 
 # One line per planted site, in the format of the baseline.
@@ -32,6 +33,7 @@ GetElem?.getElem! CheckAccessorsTest.Hidden.opaqueBody 1
 GetElem?.getElem! CheckAccessorsTest.Spec.at0 1
 ByteArray.get! CheckAccessorsTest.Spec.bump 1
 ByteArray.set! CheckAccessorsTest.Spec.bump 1
+Array.modify CheckAccessorsTest.Spec.bumpFirst 1
 Option.getD CheckAccessorsTest.Spec.byteOrZero 1
 Option.getD CheckAccessorsTest.Spec.cellOrZero 1
 GetElem?.getElem! CheckAccessorsTest.Spec.cond 1
@@ -42,7 +44,9 @@ List.headD CheckAccessorsTest.Spec.headOrOne 1
 Option.getD CheckAccessorsTest.Spec.headOrZero 1
 GetElem?.getElem! CheckAccessorsTest.Spec.hidden 1
 ByteArray.get! CheckAccessorsTest.Spec.isOne 1
+Option.getD CheckAccessorsTest.Spec.keptOrZero 1
 Array.back! CheckAccessorsTest.Spec.last 1
+Option.getD CheckAccessorsTest.Spec.nextOrZero 1
 panicWithPosWithDecl CheckAccessorsTest.Spec.nonzero 1
 Option.getD CheckAccessorsTest.Spec.readOrZero 1
 Array.setIfInBounds CheckAccessorsTest.Spec.setFirst 1
@@ -83,6 +87,12 @@ expect_fail "a site missing from the baseline" "new: Array.back! CheckAccessorsT
 expect_fail "a stale entry" \
   "stale baseline entry, no longer found: GetElem?.getElem! CheckAccessorsTest.Spec.safe 1"
 
+cp "$WORK/expected" "$WORK/case"
+echo "Array.getD CheckAccessorsTest.Spec.safe 1 # a rule of the source" >"$WORK/sources"
+expect_fail "a stale entry of the sources" \
+  "stale sources entry, no longer found: Array.getD CheckAccessorsTest.Spec.safe 1"
+: >"$WORK/sources"
+
 # An index default may move to the list of the sources, with its rule after `#`.
 grep -v ' CheckAccessorsTest.Spec.withDefault ' "$WORK/expected" >"$WORK/case"
 echo "Array.getD CheckAccessorsTest.Spec.withDefault 1 # a rule of the source" >"$WORK/sources"
@@ -106,6 +116,17 @@ echo "Array.back! CheckAccessorsTest.Spec.last 1 # no source defines it" >"$WORK
 expect_fail "a ! accessor in the list of the sources" \
   "not an index default, in the list of the sources: Array.back! CheckAccessorsTest.Spec.last"
 : >"$WORK/sources"
+
+# Without --fixtures, the baseline may hold no `!` accessor.
+lake env .lake/build/bin/check-accessors --root scripts/CheckAccessorsTest --sources "$WORK/sources" \
+  --baseline "$WORK/expected" >"$WORK/out" 2>"$WORK/err"; got=$?
+bang="not an index default, in the baseline: Array.back! CheckAccessorsTest.Spec.last"
+if [ "$got" -eq 1 ] && grep -qxF "$bang" "$WORK/out"; then
+  echo "ok:   a ! accessor in the baseline fails the check"
+else
+  echo "FAIL: a ! accessor in the baseline is not reported with exit 1 (exit $got)"
+  cat "$WORK/out" "$WORK/err"; FAIL=1
+fi
 
 sed 's/ CheckAccessorsTest.Spec.twice 2$/ CheckAccessorsTest.Spec.twice 3/' \
   "$WORK/expected" >"$WORK/case"

@@ -18,7 +18,8 @@ The explicit index defaults return a value of the caller's choice instead.
 
 - `xs.getD i d`, `xs.headD d` and `xs.getLastD d` return `d` past the end.
 - `xs[i]?.getD d`, `xs.head?.getD d`, `xs.getLast?.getD d` and `xs.back?.getD d` do too.
-- `xs.setIfInBounds i v` returns `xs` unchanged past the end.
+- So does `(xs[i]?.map f).getD d`, and the same with `bind`.
+- `xs.setIfInBounds i v`, `xs.set i v`, `xs.modify i f` and `xs.swapIfInBounds i j` change nothing.
 
 The exact list in `scripts/check_accessors_baseline.txt` may only shrink.
 
@@ -33,6 +34,9 @@ Each one is covered elsewhere or outside the scope of this check:
 - The body of a `partial def`, which another check rejects in the specification.
 - The callers of a wrapper whose name has no `!`: the wrapper is counted once, in its own body.
 - An index read bound to a name before its `getD`, such as `let x := xs[i]?` then `x.getD d`.
+- An index read whose `none` a `match` or `Option.elim` turns into a value.
+- A default written by hand, such as `if h : i < xs.size then xs[i] else d`, and its wrappers.
+- An index read of a structure with its own `GetElem?` instance, such as a rooted vector.
 - The defaults of a map, such as `m.getD k d`, and of an optional value that no index reads.
 -/
 
@@ -48,8 +52,9 @@ def panicFamily : NameSet :=
 
 Each one takes a value to return, or returns the collection unchanged, past the end. -/
 def indexDefaults : NameSet :=
-  .ofList [``Array.getD, ``List.getD, ``Vector.getD, ``List.headD, ``List.getLastD,
-    ``Array.setIfInBounds, ``Vector.setIfInBounds]
+  .ofList [``Array.getD, ``List.getD, ``Vector.getD, ``Subarray.getD, ``List.headD,
+    ``List.getLastD, ``Array.setIfInBounds, ``Vector.setIfInBounds, ``List.set, ``Array.modify,
+    ``List.modify, ``Array.swapIfInBounds]
 
 /-- The reads of an index or of an end, other than `xs[i]?`, that return `none` past the end. -/
 def indexReads : NameSet :=
@@ -63,7 +68,8 @@ def sequences : NameSet :=
 def isSequence (env : Environment) : Nat → Expr → Bool
   | 0, _ => false
   | fuel + 1, t =>
-    match t.getAppFn.consumeMData with
+    let t := t.consumeMData
+    match t.getAppFn with
     | .const n us =>
       sequences.contains n ||
         match env.find? n with
@@ -74,13 +80,18 @@ def isSequence (env : Environment) : Nat → Expr → Bool
     | _ => false
 
 /-- Whether `e` reads an index or an end of a sequence, and so gives `none` past the end. -/
-def isIndexRead (env : Environment) (e : Expr) : Bool :=
-  match e.consumeMData.getAppFn with
+partial def isIndexRead (env : Environment) (e : Expr) : Bool :=
+  let e := e.consumeMData
+  match e.getAppFn with
   | .const n _ =>
     indexReads.contains n ||
       -- `xs[i]?` is an index read when its collection, its first argument, is a sequence.
-      (n == ``GetElem?.getElem? &&
-        (e.consumeMData.getAppArgs[0]?.any (isSequence env 8)))
+      (n == ``GetElem?.getElem? && (e.getAppArgs[0]?.any (isSequence env 8))) ||
+      -- `o.map f` and `o.bind f` are `none` when `o` is, so they read what `o` reads.
+      --
+      -- The option of `map` comes after the two types and the function, that of `bind` before it.
+      (n == ``Option.map && (e.getAppArgs[3]?.any (isIndexRead env))) ||
+      (n == ``Option.bind && (e.getAppArgs[2]?.any (isIndexRead env)))
   | _ => false
 
 /-- Whether calling `n` can return a default in place of failing. -/
@@ -323,6 +334,7 @@ def isIndexDefault (a : Name) : Bool :=
 - `--root` reads the modules under `DIR` in place of `EthLib`.
 - `--baseline` reads `FILE` in place of `scripts/check_accessors_baseline.txt`.
 - `--sources` reads `FILE` in place of `scripts/check_accessors_sources.txt`.
+- `--fixtures` lets the baseline hold `!` accessors, which the fixtures plant.
 
 It is `unsafe` because loading the environment extensions runs their initializers. -/
 unsafe def run (args : List String) : IO UInt32 := do
@@ -384,6 +396,12 @@ unsafe def run (args : List String) : IO UInt32 := do
   let baseline ← readList baselinePath
   let sources ← readList sourcesPath
   let mut failed := false
+  -- The specification holds no `!` accessor, so the baseline lists only index defaults.
+  unless args.contains "--fixtures" do
+    for e in baseline do
+      unless isIndexDefault e.accessor do
+        IO.println s!"not an index default, in the baseline: {e.accessor} {e.decl}"
+        failed := true
   -- Each entry of the list of the sources is an index default, with the rule of its source.
   --
   -- A `!` accessor or a panic is never a rule of a source, so it cannot be listed there.
@@ -411,10 +429,11 @@ unsafe def run (args : List String) : IO UInt32 := do
     | _ =>
       IO.println s!"listed more than once: {a} {d}"
       failed := true
-  for e in baseline ++ sources do
-    unless totals.contains (e.accessor, e.decl) do
-      IO.println s!"stale baseline entry, no longer found: {e.accessor} {e.decl} {e.count}"
-      failed := true
+  for (list, entries) in [("baseline", baseline), ("sources", sources)] do
+    for e in entries do
+      unless totals.contains (e.accessor, e.decl) do
+        IO.println s!"stale {list} entry, no longer found: {e.accessor} {e.decl} {e.count}"
+        failed := true
   let total := entries.foldl (fun s (_, k) => s + k) 0
   IO.println (s!"check-accessors: {mods.size} modules, {total} sites in {entries.size} entries, " ++
     s!"baseline {baseline.length} entries, sources {sources.length} entries")
