@@ -12,7 +12,9 @@ A fee history lists the base fees, gas ratios and rewards of its blocks.
 
 In a valid view from London on, the last base fee of a history is the next block's.
 
-From Dencun on, the last blob base fee matches the next block's when its schedule holds.
+That is the base fee in the header of the next canonical block.
+
+The last blob base fee is also the next block's, when the history gives it its fork and schedule.
 -/
 
 public section
@@ -123,18 +125,24 @@ theorem Valid.london_le_next {v : ChainView} {checkSeal : Bool} (hv : v.Valid ch
 
 /-- In a valid view, take a canonical block that is not the head.
 
-Let the next block keep the history fork and its blob schedule, from Dencun on.
+Let the fork that the history gives the next block be the fork of that block.
+
+Let the blob schedule that the chain sets at the next number be the same at both block times.
 
 The last blob base fee of the history is then the blob base fee of that next block. -/
 theorem Valid.nextBlobBaseFee {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal)
     {i : Nat} (hi : i + 1 < v.canonical.length)
     (hFork : v.canonical[i].historyFork v.config = v.canonical[i + 1].fork)
-    (hd : .dencun ≤ v.canonical[i + 1].fork)
     (hSched : v.config.blobScheduleAt v.canonical[i + 1].block.header.number
         v.canonical[i].block.header.timestamp.toNat =
       v.config.blobScheduleAt v.canonical[i + 1].block.header.number
         v.canonical[i + 1].block.header.timestamp.toNat) :
     v.canonical[i].nextBlobBaseFee v.config = v.canonical[i + 1].blobGasPrice v.config := by
+  -- Before Dencun, both fees are 0.
+  by_cases hd : .dencun ≤ v.canonical[i + 1].fork
+  rotate_left
+  · simp [BlockRecord.nextBlobBaseFee, BlockRecord.blobGasPrice, hFork, hd,
+      Transactions.blobGasPriceOf]
   obtain ⟨hst, -⟩ := hv.follows i hi
   obtain ⟨parent, hlast, _hFork, hch⟩ := checkBlock_checkHeader (stateTransition_eq_ok hst).2.2.1
   rw [chainAt_getLast] at hlast
