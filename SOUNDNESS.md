@@ -4574,17 +4574,28 @@ The ancestry needs only the two block reads and that local slot order, not `Reac
 It assumes Assumption 2 on the active members of the empty-slot committees, no honest known equivocator, aligned effective balances, and an increment divisible by 100 Gwei.
 In an execution of the network model, `Execution.equivocatingIndices_honest` gives the assumption on known equivocators for the store of an honest validator.
 These are store-local facts: no theorem here shows that a recorded honest vote is its voter's latest actual vote, or that it remains the recorded vote at a later store.
-`VoteAt.latest_signed_at_next_slot` and `Execution.latest_signed_of_duty` in `Consensus/Proofs/ForkChoice/VoteDelivery.lean` close the later-store side only in part ([#2053](https://github.com/ethereum/EthLib/issues/2053)).
+`VoteAt.latest_signed_at_next_slot` and `Execution.latest_signed_of_duty` in `Consensus/Proofs/ForkChoice/VoteDelivery.lean` close the later-store side under named premises ([#2053](https://github.com/ethereum/EthLib/issues/2053)).
 An up-to-date honest receiver at the next slot holds a signed vote from the duty slot or later, or bounded honest stores exhibit a block collision.
 This assumes delayed block admission, and that no block in the voter's store has a zero state root.
 It also assumes that the voter's store reads the receiver's held finalized checkpoint as the checkpoint of the vote's block root: the root's ancestor at the first slot of that epoch is the finalized root.
+The receiver's store holds the block of its finalized checkpoint by a proof, from the anchor invariant and a history of at least two epochs of block roots.
 The slot floor persists at later events.
 The receiver must be up to date at the next slot and at least a delay after the deadline.
 They give a floor on the slot of the latest vote, not that the latest vote is the duty vote.
 They hold before and from Gloas, including votes for a full payload from Gloas.
 `VoteAt.latest_signed_at_slot` and `Execution.latest_signed_in_window` take the receiver up to date at any event in the two epochs of the duty and the one after it, not only at the next slot boundary.
 The current slot there must be past the duty slot, and its epoch the duty's epoch or the one after it, so the attestation handler still accepts the vote.
-`BlocksAdmitted` assumes that the block handler succeeds, so they do not derive the provenance of the voted block.
+`Execution.latest_signed_of_prompt` takes `Prompt` instead of an up-to-date receiver at the boundary, and holds at every event whose time is past the start of the next slot.
+It assumes the finalized-checkpoint read above at each up-to-date event of the receiver at that start.
+
+An up-to-date store must hold the messages of its view that the proof reads.
+These are the block that the vote names, with its ancestors back to the receiver's finalized block, and the vote itself.
+From Gloas, a vote for a full payload also needs the envelope that verified that payload.
+Each of these reaches the receiver by synchrony, since the voter held it at its deadline.
+`Execution.exists_validated_of_blocks` (`Consensus/Proofs/ForkChoice/Network.lean`) shows that each block of a store is a block of its start store, or passed the store's block validation at an earlier event, as a block of its view.
+`Execution.exists_envelope_of_verified` (`Consensus/Proofs/ForkChoice/BlockAgreement.lean`) shows that, from Gloas, each verified payload was verified at the start or by an envelope of the view.
+The receiver's block handler then validates the delivered block as the voter's did.
+`BlocksAdmitted` assumes the rest: that a block that passes validation also passes the remaining steps of the block handler.
 
 `Execution.isAncestor_getHead_of_historical_anchor` in `Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalAnchor.lean` derives later head ancestry from a guarded historical margin.
 It applies `Execution.source_surplus_or_historical_evidence`, which derives the receiver's source-weight surplus from the caller's checked reads, rather than assuming that surplus.
