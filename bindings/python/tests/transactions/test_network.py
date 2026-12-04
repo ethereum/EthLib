@@ -191,3 +191,77 @@ def test_proof_rejected() -> None:
     _check_raises(
         "fusaka", _fusaka(body, blobs, commitments, swapped), 105, "the proofs do not verify"
     )
+
+
+# EIP-8070: PooledTransactions of eth/72 writes the blobs of the network form as [], 0xc0.
+# The commitments and the cell proofs are sent as before, so they keep the counts of EIP-7594.
+def _elided_check_raises(fork: str, network: bytes, code: int, message: str) -> None:
+    with raises(transactions.TransactionError, message) as info:
+        transactions.elided_check(fork, network)
+    assert info.value.code == code
+
+
+def test_elided() -> None:
+    _, commitments = _blobs()
+    body = _body([_versioned_hash(c) for c in commitments])
+    tx = transactions.elided_check("fusaka", _fusaka(body, [], commitments, _cell_proofs()))
+    assert tx == b"\x03" + rlp.encode(body)
+
+
+def test_elided_blobs_as_a_byte_string() -> None:
+    # EIP-8070: the blobs must not be the empty byte string, 0x80.
+    _, commitments = _blobs()
+    body = _body([_versioned_hash(c) for c in commitments])
+    network = b"\x03" + rlp.encode([body, _int(1), b"", commitments, _cell_proofs()])
+    _elided_check_raises("fusaka", network, 3, "decoding: bytesAsList")
+
+
+def test_elided_with_blobs() -> None:
+    blobs, commitments = _blobs()
+    body = _body([_versioned_hash(c) for c in commitments])
+    _elided_check_raises(
+        "fusaka",
+        _fusaka(body, blobs, commitments, _cell_proofs()),
+        106,
+        "the form of eth/72 holds 2 blobs, where it must elide them",
+    )
+
+
+def test_elided_count_mismatch() -> None:
+    _, commitments = _blobs()
+    body = _body([_versioned_hash(c) for c in commitments])
+    _elided_check_raises(
+        "fusaka",
+        _fusaka(body, [], commitments, _cell_proofs()[:-1]),
+        102,
+        "2 versioned hashes, 0 blobs, 2 commitments and 255 proofs do not match",
+    )
+    _elided_check_raises(
+        "fusaka",
+        _fusaka(body, [], commitments[:1], _cell_proofs()),
+        102,
+        "2 versioned hashes, 0 blobs, 1 commitments and 256 proofs do not match",
+    )
+
+
+def test_elided_versioned_hash_mismatch() -> None:
+    _, commitments = _blobs()
+    body = _body([_versioned_hash(c) for c in reversed(commitments)])
+    _elided_check_raises(
+        "fusaka",
+        _fusaka(body, [], commitments, _cell_proofs()),
+        103,
+        f"commitment 0 hashes to 0x{_versioned_hash(commitments[0]).hex()}, "
+        f"not to 0x{_versioned_hash(commitments[-1]).hex()}",
+    )
+
+
+def test_elided_before_fusaka() -> None:
+    _, commitments = _blobs()
+    body = _body([_versioned_hash(c) for c in commitments])
+    _elided_check_raises(
+        "dencun",
+        _fusaka(body, [], commitments, _cell_proofs()),
+        0,
+        "no elided blob transaction at dencun",
+    )

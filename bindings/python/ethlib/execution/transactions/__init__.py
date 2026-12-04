@@ -33,6 +33,11 @@ def network_check(fork: str, network: bytes) -> bytes:
     return _native.tx_network_check(fork, network)
 
 
+def elided_check(fork: str, network: bytes) -> bytes:
+    """Check the network form of eth/72 with the blobs elided, and return the transaction alone."""
+    return _native.tx_elided_check(fork, network)
+
+
 class Checked(NamedTuple):
     """The sender and the intrinsic gas of a transaction that passes the checks."""
 
@@ -137,6 +142,7 @@ __all__ = [
     "admit_to_pool",
     "check",
     "check_in_block",
+    "elided_check",
     "intrinsic_gas",
     "network_check",
     "recover_sender",

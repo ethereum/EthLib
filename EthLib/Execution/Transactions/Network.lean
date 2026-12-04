@@ -15,9 +15,11 @@ A block holds only the payload body, so the hash of the transaction ignores the 
 
 - [EIP-4844][eip4844] gives the form from Dencun, with one proof per blob.
 - [EIP-7594][eip7594] gives the form from Fusaka, with one proof per cell of each extended blob.
+- [EIP-8070][eip8070] elides the blobs of that form in PooledTransactions of eth/72.
 
 [eip4844]: https://eips.ethereum.org/EIPS/eip-4844#networking
 [eip7594]: https://eips.ethereum.org/EIPS/eip-7594#networking
+[eip8070]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md#specification
 -/
 
 @[expose] public section
@@ -70,6 +72,8 @@ inductive NetworkError where
   | kzg (error : KzgError)
   /-- The proofs do not show that the commitments match the blobs. -/
   | proofRejected
+  /-- The form of eth/72 holds `count` blobs, where it must elide them. -/
+  | blobsNotElided (count : Nat)
 
 /--
 The stable code of an error, for the C exports.
@@ -83,6 +87,7 @@ def NetworkError.code : NetworkError → UInt32
   | .versionedHashMismatch .. => 103
   | .kzg _ => 104
   | .proofRejected => 105
+  | .blobsNotElided _ => 106
 
 namespace NetworkBlobTransaction
 
@@ -239,5 +244,40 @@ The checks of the transaction itself are separate.
 def validateNetwork (setup : TrustedSetup) (fork : Fork) (w : NetworkBlobTransaction) :
     Except NetworkError Unit :=
   validateBlobs setup fork w.tx.blobVersionedHashes w.blobs w.commitments w.proofs
+
+/-- The first commitment that does not hash to the versioned hash at its position, if any.
+
+It gives the index, counted from 0, the hash of the commitment and the versioned hash. -/
+def firstHashMismatch : List VersionedHash → List KZGCommitment →
+    Option (Nat × VersionedHash × VersionedHash)
+  -- EIP-4844: the versioned hash at index `i` is the versioned hash of commitment `i`.
+  | hash :: hashes, commitment :: commitments =>
+    if kzgCommitmentToVersionedHash commitment = hash then
+      (firstHashMismatch hashes commitments).map fun (index, expected, actual) =>
+        (index + 1, expected, actual)
+    else some (0, kzgCommitmentToVersionedHash commitment, hash)
+  -- The pairs stop at the shorter list, and the counts are checked apart.
+  | _, _ => none
+
+/--
+Check the network form of a blob transaction with its blobs elided, as eth/72 sends it.
+
+The blobs are the empty list, the counts match, and each commitment hashes to its versioned hash.
+
+The proofs need the cells, so they are left to the cells, and the transaction is checked apart.
+-/
+def validateElided (w : NetworkBlobTransaction) : Except NetworkError Unit := do
+  let hashes := w.tx.blobVersionedHashes
+  -- EIP-8070: PooledTransactions of eth/72 writes the blobs of a blob transaction as `[]`.
+  unless w.blobs.isEmpty do throw (.blobsNotElided w.blobs.length)
+  -- EIP-8070: the commitments and the cell proofs are sent as before, so they keep their counts.
+  --
+  -- EIP-7594: one commitment per versioned hash, and one proof per cell of each extended blob.
+  unless w.commitments.length == hashes.length &&
+      w.proofs.length == CELLS_PER_EXT_BLOB * hashes.length do
+    throw (.countMismatch hashes.length w.blobs.length w.commitments.length w.proofs.length)
+  -- EIP-7594: commitment `i` hashes to versioned hash `i`.
+  if let some (index, expected, actual) := firstHashMismatch hashes w.commitments then
+    throw (.versionedHashMismatch index expected actual)
 
 end EthLib.Execution.Transactions

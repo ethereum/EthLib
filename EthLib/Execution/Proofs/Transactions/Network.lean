@@ -235,6 +235,47 @@ theorem validateNetwork_eq_ok_iff (setup : TrustedSetup) (fork : Fork)
         proofsVerify setup fork w = .ok true :=
   validateBlobs_eq_ok_iff setup fork _ _ _ _
 
+/-- No commitment fails its versioned hash exactly when the commitments match. -/
+theorem firstHashMismatch_eq_none_iff {hashes : List VersionedHash}
+    {commitments : List KZGCommitment} :
+    firstHashMismatch hashes commitments = none ↔ hashesMatch hashes commitments = true := by
+  induction hashes generalizing commitments with
+  | nil => cases commitments <;> simp [firstHashMismatch, hashesMatch]
+  | cons h hs ih =>
+    cases commitments with
+    | nil => simp [firstHashMismatch, hashesMatch]
+    | cons c cs =>
+      -- The first pair decides, then the rest of both lists.
+      have hrest : hashesMatch hs cs = (hs.zip cs).all fun (h, c) =>
+          decide (kzgCommitmentToVersionedHash c = h) := rfl
+      by_cases hc : kzgCommitmentToVersionedHash c = h
+      · simp only [firstHashMismatch, hc, ite_true, Option.map_eq_none_iff, ih, hrest]
+        simp [hashesMatch, hc]
+      · simp [firstHashMismatch, hashesMatch, hc]
+
+/--
+The check of the elided form succeeds exactly when four conditions hold.
+
+The blobs are empty, and the commitments and the proofs have the counts of the versioned hashes.
+
+Each commitment hashes to its versioned hash.
+-/
+theorem validateElided_eq_ok_iff (w : NetworkBlobTransaction) :
+    validateElided w = .ok () ↔
+      w.blobs = [] ∧ w.commitments.length = w.tx.blobVersionedHashes.length ∧
+        w.proofs.length = Constants.CELLS_PER_EXT_BLOB * w.tx.blobVersionedHashes.length ∧
+        hashesMatch w.tx.blobVersionedHashes w.commitments = true := by
+  rw [← firstHashMismatch_eq_none_iff]
+  unfold validateElided
+  -- Each check passes or fails on its own, in the order of the definition.
+  cases hb : w.blobs.isEmpty <;>
+    cases hc : (w.commitments.length == w.tx.blobVersionedHashes.length &&
+      w.proofs.length == Constants.CELLS_PER_EXT_BLOB * w.tx.blobVersionedHashes.length) <;>
+    cases hm : firstHashMismatch w.tx.blobVersionedHashes w.commitments <;>
+    simp_all [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] <;>
+    -- With a mismatch, both branches of the count check fail.
+    split <;> simp
+
 /-! ## Error codes -/
 
 /-- A transaction error has a code of at most 16. -/

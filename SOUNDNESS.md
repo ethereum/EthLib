@@ -4312,6 +4312,13 @@ A kept transaction whose nonce is ahead of its sender's can enter no block at th
 A node disconnects a peer only for a transaction of a type that no fork defines (`peerAction_eq_disconnect_iff`).
 The transactions that it may send whole hold no blob transaction, as [EIP-4844](https://eips.ethereum.org/EIPS/eip-4844#networking) requires (`transactions_no_blob`).
 
+In PooledTransactions of eth/72, a blob transaction comes in its network form with the blobs elided, as [EIP-8070](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md#specification) asks.
+The blobs are the empty list, and the commitments and the cell proofs are sent as before.
+`validateElided` (`Execution/Transactions/Network.lean`) checks that form.
+It passes exactly when there is no blob, one commitment and `CELLS_PER_EXT_BLOB` cell proofs for each versioned hash, and each commitment hashes to its versioned hash (`validateElided_eq_ok_iff`, `Execution/Proofs/Transactions/Network.lean`).
+EIP-8070 says only that the commitments and the cell proofs are unaffected, so the counts of [EIP-7594](https://eips.ethereum.org/EIPS/eip-7594#networking) per versioned hash are EthLib's reading.
+The cell proofs need the cells, which GetCells fetches, so the check leaves them to the cells, and it checks the transaction itself apart.
+
 EthLib takes three readings:
 
 - The source writes the cost as `gas-limit * gas-price + value`, for a legacy transaction.
@@ -10460,12 +10467,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 589 operations and 50 size constants.
-The Python extension calls 589 of the operations and 50 of the constants.
+Lean exports 590 operations and 50 size constants.
+The Python extension calls 590 of the operations and 50 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-13060 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2816), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (263), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (148), `keccak.c` (85), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1683), `noise.c` (111), `password_kdf.c` (156), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (159), `snappy.c` (146), `sphincs.c` (85), `ssz.c` (151), `state.c` (108), `transactions.c` (207), `trie.c` (115), `vrf.c` (141), `wrappers.h` (895), `x25519.c` (21), `xmss.c` (344).
+13078 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (515), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2816), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (104), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (234), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (263), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (101), `gossip.c` (161), `hmac.c` (148), `keccak.c` (85), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1684), `noise.c` (111), `password_kdf.c` (156), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (430), `quic.c` (271), `reqresp.c` (132), `rlp.c` (209), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (159), `snappy.c` (146), `sphincs.c` (85), `ssz.c` (151), `state.c` (108), `transactions.c` (223), `trie.c` (115), `vrf.c` (141), `wrappers.h` (896), `x25519.c` (21), `xmss.c` (344).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.

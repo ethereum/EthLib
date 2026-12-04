@@ -126,6 +126,8 @@ def networkErrorText : NetworkError → String
   | .versionedHashMismatch index _ _ => s!"commitment {index} does not hash to its versioned hash"
   | .kzg _ => "a blob, a commitment or a proof is not a valid KZG input"
   | .proofRejected => "the proofs do not match the blobs"
+  -- The check of a raw form keeps its blobs, so it never gives this error.
+  | .blobsNotElided _ => "the blobs are not elided"
 
 /-- A state in which the sender has the nonce of a transaction, when that nonce is the higher.
 
