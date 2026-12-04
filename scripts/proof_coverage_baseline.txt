@@ -3466,6 +3466,8 @@ touched altair EthLib.Consensus.ETH_TO_GWEI
 touched bellatrix EthLib.Consensus.ETH_TO_GWEI
 touched shapella EthLib.Consensus.ETH_TO_GWEI
 touched dencun EthLib.Consensus.ETH_TO_GWEI
+touched pectra EthLib.Consensus.ETH_TO_GWEI
+touched glamsterdam EthLib.Consensus.ETH_TO_GWEI
 touched shapella EthLib.Consensus.EXECUTION_BLOCK_HASH_GINDEX
 touched dencun EthLib.Consensus.EXECUTION_BLOCK_HASH_GINDEX
 touched pectra EthLib.Consensus.EXECUTION_BLOCK_HASH_GINDEX
