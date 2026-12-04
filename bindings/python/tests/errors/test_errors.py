@@ -255,7 +255,6 @@ def test_unknown_names_have_code_zero() -> None:
     [
         (errors.KzgError, (RuntimeError,)),
         (errors.BlsError, (ValueError, RuntimeError)),
-        (errors.XmssError, (ValueError, RuntimeError)),
         (errors.SphincsError, (RuntimeError,)),
         (errors.Secp256k1Error, (ValueError,)),
         (errors.Secp256r1Error, (ValueError,)),

@@ -27,11 +27,6 @@ extern size_t FIELD_ELEMENTS_PER_CELL;
 extern size_t BYTES_PER_CELL;
 extern size_t CELLS_PER_EXT_BLOB;
 
-extern size_t XMSS_MESSAGE_LEN;
-extern size_t XMSS_SEED_LEN;
-extern size_t XMSS_PUB_KEY_SIZE;
-extern size_t XMSS_SIG_SIZE;
-
 extern size_t SPHINCS_MESSAGE_LEN;
 extern size_t SPHINCS_SEED_LEN;
 extern size_t SPHINCS_PUB_KEY_SIZE;
@@ -135,7 +130,6 @@ except_into_pybool(
 extern PyObject* KZG_ERROR;
 extern PyObject* BLS_ERROR;
 extern PyObject* KEY_DERIVATION_ERROR;
-extern PyObject* XMSS_ERROR;
 extern PyObject* SPHINCS_ERROR;
 extern PyObject* SECP256K1_ERROR;
 extern PyObject* SECP256R1_ERROR;
@@ -290,13 +284,6 @@ PyObject* py_compute_verify_cell_kzg_proof_batch_challenge(PyObject* self, PyObj
 PyObject* py_verify_cell_kzg_proof_batch                  (PyObject* self, PyObject* args);
 PyObject* py_recover_cells_and_kzg_proofs                 (PyObject* self, PyObject* args);
 
-/* Allocate the lock of the leanXMSS key cache; returns -1 with an exception set on failure. */
-int xmss_key_cache_init(void);
-
-PyObject* py_xmss_key_gen                                 (PyObject* self, PyObject* args);
-PyObject* py_xmss_sign                                    (PyObject* self, PyObject* args);
-PyObject* py_xmss_verify                                  (PyObject* self, PyObject* args);
-PyObject* py_xmss_signature_index                         (PyObject* self, PyObject* args);
 PyObject* py_sphincs_key_gen                              (PyObject* self, PyObject* args);
 PyObject* py_sphincs_sign                                 (PyObject* self, PyObject* args);
 PyObject* py_sphincs_verify                               (PyObject* self, PyObject* args);

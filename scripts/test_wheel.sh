@@ -4,7 +4,7 @@
 #
 # The suites rewrite every vector case, so they run on a copy of the tests.
 # The copy holds no `ethlib` package, so the tests import the installed wheel.
-# The slow cases of leanXMSS and leanSPHINCS stay skipped, as in CI.
+# The slow cases of leanSPHINCS stay skipped, as in CI.
 set -euo pipefail
 
 project="$1"

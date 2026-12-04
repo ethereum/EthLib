@@ -49,7 +49,6 @@ class ProofShardsTests(unittest.TestCase):
             "EthLib.Base.Proofs.HexDigits": "spec-exports",
             "EthLib.Base.Proofs": "base-ser-net",
             "EthLib.Networking.Proofs.Noise": "base-ser-net",
-            "EthLib.Cryptography.Proofs.Xmss": "crypto-pq",
             "EthLib.Cryptography.Proofs.SphincsPlus": "crypto-pq",
             "EthLib.Cryptography.Proofs.Aes": "crypto-core",
             "EthLib.Execution.Proofs": "execution",
@@ -119,7 +118,9 @@ class ProofShardsTests(unittest.TestCase):
             )
             (root / "EthLib/Cryptography").mkdir()
             (root / "EthLib/Cryptography/Proofs.lean").write_text(
-                "".join(f"import EthLib.Cryptography.Proofs.{name}\n" for name in ("Xmss", "Aes")),
+                "".join(
+                    f"import EthLib.Cryptography.Proofs.{name}\n" for name in ("Sphincs", "Aes")
+                ),
                 encoding="utf-8",
             )
             missing = sorted(shard for shard in SHARDS if shard != "crypto-pq")
@@ -175,7 +176,7 @@ class ProofShardsTests(unittest.TestCase):
                 "lib/lean/EthLib/Base/Proofs/Bytes.olean",
                 "ir/EthLib/Base/Proofs/Bytes.setup.json",
                 "ir/EthLib/Base/Proofs/Bytes.irsetup.json",
-                "lib/lean/EthLib/Cryptography/Proofs/Xmss/Encoding.olean",
+                "lib/lean/EthLib/Cryptography/Proofs/Sphincs/Tree.olean",
                 "lib/lean/EthLib/Cryptography/Proofs/Aes/Block.olean",
                 "lib/lean/EthLib/Execution/Proofs/Blocks/DaoFork.olean",
                 "lib/lean/EthLib/Consensus/Proofs/ForkChoice/Ghost.olean",
@@ -208,7 +209,7 @@ class ProofShardsTests(unittest.TestCase):
             )
             self.assertEqual(seen[Path("lib/lean/EthLib/Base/Proofs/Bytes.olean")], "base-ser-net")
             self.assertEqual(
-                seen[Path("lib/lean/EthLib/Cryptography/Proofs/Xmss/Encoding.olean")], "crypto-pq"
+                seen[Path("lib/lean/EthLib/Cryptography/Proofs/Sphincs/Tree.olean")], "crypto-pq"
             )
             self.assertEqual(
                 seen[Path("lib/lean/EthLib/Cryptography/Proofs/Aes/Block.olean")], "crypto-core"

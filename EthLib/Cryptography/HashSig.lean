@@ -5,7 +5,7 @@ public import EthLib.Base.Bytes
 /-!
 # The common frame of the hash-based signatures
 
-leanXMSS and leanSPHINCS share three tools, and neither scheme owns them.
+The hash-based signatures use three tools that no scheme owns.
 
 - A hash function as a computation in the identity monad.
 - A read of a fixed-size object out of a buffer, which fails on a short buffer.
@@ -20,7 +20,7 @@ open EthLib.Base (readBytes)
 
 /-! ## The hash as a computation
 
-Every definition of the two schemes that hashes takes the hash `H` as an argument, in a monad.
+Every hash-based signature definition that hashes takes the hash `H` as an argument, in a monad.
 
 EthLib passes the concrete hash in the identity monad.
 
@@ -29,7 +29,7 @@ A proof in the random oracle model passes a query to the oracle.
 
 /-- A hash function, as a computation in the identity monad.
 
-The input and output types are parameters: leanSPHINCS hashes bytes, leanXMSS lanes. -/
+The input and output types are parameters, so a scheme can hash any type. -/
 def pureHash {α β : Type} (f : α → β) (input : α) : Id β :=
   pure (f input)
 

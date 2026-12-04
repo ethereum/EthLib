@@ -9,7 +9,7 @@ public import EthLib.Cryptography.Proofs.SufCma
 
 A computation, paired with the number of its queries that a predicate selects.
 
-The leanXMSS and leanSPHINCS security proofs count their hash calls with it.
+The security proofs of the hash-based signatures count their hash calls with it.
 
 Over coins and a hash oracle, the count of hash calls answers like the oracle charged one per call.
 -/

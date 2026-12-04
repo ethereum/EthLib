@@ -20,5 +20,4 @@ __all__ = [
     "sphincs",
     "vrf",
     "x25519",
-    "xmss",
 ]

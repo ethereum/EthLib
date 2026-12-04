@@ -20,19 +20,6 @@ size_t FIELD_ELEMENTS_PER_CELL;
 size_t BYTES_PER_CELL;
 size_t CELLS_PER_EXT_BLOB;
 
-size_t XMSS_MESSAGE_LEN;
-size_t XMSS_SEED_LEN;
-size_t XMSS_PUB_KEY_SIZE;
-size_t XMSS_SIG_SIZE;
-size_t XMSS_DIGEST_LEN;
-size_t XMSS_PUBLIC_PARAM_LEN;
-size_t XMSS_RANDOMIZER_LEN;
-size_t XMSS_CHAINS;
-size_t XMSS_LAYER_HEIGHT;
-size_t XMSS_LEAF_INDEX_SIZE;
-size_t XMSS_CHAIN_LENGTH;
-size_t XMSS_TARGET_SUM;
-
 size_t SPHINCS_MESSAGE_LEN;
 size_t SPHINCS_SEED_LEN;
 size_t SPHINCS_PUB_KEY_SIZE;
@@ -66,7 +53,6 @@ size_t SCRYPT_BLOCK_SIZE;
 PyObject* KZG_ERROR;
 PyObject* BLS_ERROR;
 PyObject* KEY_DERIVATION_ERROR;
-PyObject* XMSS_ERROR;
 PyObject* SPHINCS_ERROR;
 PyObject* SECP256K1_ERROR;
 PyObject* SECP256R1_ERROR;
@@ -200,26 +186,6 @@ eth_kzg_const_cells_per_ext_blob(
 );
 
 extern uint64_t
-eth_xmss_const_message_len(
-  lean_object* unit
-);
-
-extern uint64_t
-eth_xmss_const_seed_len(
-  lean_object* unit
-);
-
-extern uint64_t
-eth_xmss_const_pub_key_size(
-  lean_object* unit
-);
-
-extern uint64_t
-eth_xmss_const_sig_size(
-  lean_object* unit
-);
-
-extern uint64_t
 eth_sphincs_const_message_len(
   lean_object* unit
 );
@@ -236,46 +202,6 @@ eth_sphincs_const_pub_key_size(
 
 extern uint64_t
 eth_sphincs_const_sig_size(
-  lean_object* unit
-);
-
-extern uint64_t
-eth_xmss_const_digest_len(
-  lean_object* unit
-);
-
-extern uint64_t
-eth_xmss_const_public_param_len(
-  lean_object* unit
-);
-
-extern uint64_t
-eth_xmss_const_randomizer_len(
-  lean_object* unit
-);
-
-extern uint64_t
-eth_xmss_const_chains(
-  lean_object* unit
-);
-
-extern uint64_t
-eth_xmss_const_layer_height(
-  lean_object* unit
-);
-
-extern uint64_t
-eth_xmss_const_leaf_index_size(
-  lean_object* unit
-);
-
-extern uint64_t
-eth_xmss_const_chain_length(
-  lean_object* unit
-);
-
-extern uint64_t
-eth_xmss_const_target_sum(
   lean_object* unit
 );
 
@@ -650,10 +576,6 @@ static PyMethodDef methods[] = {
   {"compute_verify_cell_kzg_proof_batch_challenge", py_compute_verify_cell_kzg_proof_batch_challenge, METH_VARARGS, DOC_compute_verify_cell_kzg_proof_batch_challenge},
   {"verify_cell_kzg_proof_batch", py_verify_cell_kzg_proof_batch, METH_VARARGS, DOC_verify_cell_kzg_proof_batch},
   {"recover_cells_and_kzg_proofs", py_recover_cells_and_kzg_proofs, METH_VARARGS, DOC_recover_cells_and_kzg_proofs},
-  {"xmss_key_gen", py_xmss_key_gen, METH_VARARGS, DOC_xmss_key_gen},
-  {"xmss_sign", py_xmss_sign, METH_VARARGS, DOC_xmss_sign},
-  {"xmss_verify", py_xmss_verify, METH_VARARGS, DOC_xmss_verify},
-  {"xmss_signature_index", py_xmss_signature_index, METH_VARARGS, DOC_xmss_signature_index},
   {"sphincs_key_gen", py_sphincs_key_gen, METH_VARARGS, DOC_sphincs_key_gen},
   {"sphincs_sign", py_sphincs_sign, METH_VARARGS, DOC_sphincs_sign},
   {"sphincs_verify", py_sphincs_verify, METH_VARARGS, DOC_sphincs_verify},
@@ -1467,7 +1389,6 @@ PyInit__native(void) {
     KZG_ERROR = PyObject_GetAttrString(errors, "KzgError");
     BLS_ERROR = PyObject_GetAttrString(errors, "BlsError");
     KEY_DERIVATION_ERROR = PyObject_GetAttrString(errors, "KeyDerivationError");
-    XMSS_ERROR = PyObject_GetAttrString(errors, "XmssError");
     SPHINCS_ERROR = PyObject_GetAttrString(errors, "SphincsError");
     SECP256K1_ERROR = PyObject_GetAttrString(errors, "Secp256k1Error");
     SECP256R1_ERROR = PyObject_GetAttrString(errors, "Secp256r1Error");
@@ -1569,22 +1490,10 @@ PyInit__native(void) {
     FIELD_ELEMENTS_PER_CELL = (size_t) eth_kzg_const_field_elements_per_cell(lean_box(0));
     BYTES_PER_CELL          = (size_t) eth_kzg_const_bytes_per_cell(lean_box(0));
     CELLS_PER_EXT_BLOB      = (size_t) eth_kzg_const_cells_per_ext_blob(lean_box(0));
-    XMSS_MESSAGE_LEN  = (size_t) eth_xmss_const_message_len(lean_box(0));
-    XMSS_SEED_LEN     = (size_t) eth_xmss_const_seed_len(lean_box(0));
-    XMSS_PUB_KEY_SIZE = (size_t) eth_xmss_const_pub_key_size(lean_box(0));
-    XMSS_SIG_SIZE     = (size_t) eth_xmss_const_sig_size(lean_box(0));
     SPHINCS_MESSAGE_LEN  = (size_t) eth_sphincs_const_message_len(lean_box(0));
     SPHINCS_SEED_LEN     = (size_t) eth_sphincs_const_seed_len(lean_box(0));
     SPHINCS_PUB_KEY_SIZE = (size_t) eth_sphincs_const_pub_key_size(lean_box(0));
     SPHINCS_SIG_SIZE     = (size_t) eth_sphincs_const_sig_size(lean_box(0));
-    XMSS_DIGEST_LEN = (size_t) eth_xmss_const_digest_len(lean_box(0));
-    XMSS_PUBLIC_PARAM_LEN = (size_t) eth_xmss_const_public_param_len(lean_box(0));
-    XMSS_RANDOMIZER_LEN = (size_t) eth_xmss_const_randomizer_len(lean_box(0));
-    XMSS_CHAINS = (size_t) eth_xmss_const_chains(lean_box(0));
-    XMSS_LAYER_HEIGHT = (size_t) eth_xmss_const_layer_height(lean_box(0));
-    XMSS_LEAF_INDEX_SIZE = (size_t) eth_xmss_const_leaf_index_size(lean_box(0));
-    XMSS_CHAIN_LENGTH = (size_t) eth_xmss_const_chain_length(lean_box(0));
-    XMSS_TARGET_SUM = (size_t) eth_xmss_const_target_sum(lean_box(0));
     SPHINCS_N = (size_t) eth_sphincs_const_n(lean_box(0));
     SPHINCS_RANDOMIZER_LEN = (size_t) eth_sphincs_const_randomizer_len(lean_box(0));
     SPHINCS_CHAINS = (size_t) eth_sphincs_const_chains(lean_box(0));
@@ -1606,8 +1515,6 @@ PyInit__native(void) {
     SALSA_BLOCK_SIZE = (size_t) eth_scrypt_const_salsa_block_size(lean_box(0));
     SCRYPT_BLOCK_SIZE = (size_t) eth_scrypt_const_block_size(lean_box(0));
 
-    if (xmss_key_cache_init() < 0) return NULL;
-
     initialized = 1;
   }
 
@@ -1617,9 +1524,6 @@ PyInit__native(void) {
   /* The module runs without the GIL on a free-threaded build.
    *
    * Each call builds its own Lean objects, and no two threads share one.
-   * The one exception is the cache of leanXMSS secret keys, which signing reuses across calls.
-   * Each key is marked multi-threaded before it is stored, so its reference count is atomic.
-   * A lock guards the slots of the cache, and no Lean code runs under it.
    * The objects that the Lean modules build when they load are persistent, so no count of theirs
    * changes after the load.
    * The decoded KZG setup is a closed term evaluated on its first use.
@@ -1640,22 +1544,10 @@ PyInit__native(void) {
   PyModule_AddIntConstant(m, "FIELD_ELEMENTS_PER_CELL", FIELD_ELEMENTS_PER_CELL);
   PyModule_AddIntConstant(m, "BYTES_PER_CELL", BYTES_PER_CELL);
   PyModule_AddIntConstant(m, "CELLS_PER_EXT_BLOB", CELLS_PER_EXT_BLOB);
-  PyModule_AddIntConstant(m, "XMSS_MESSAGE_LEN", XMSS_MESSAGE_LEN);
-  PyModule_AddIntConstant(m, "XMSS_SEED_LEN", XMSS_SEED_LEN);
-  PyModule_AddIntConstant(m, "XMSS_PUB_KEY_SIZE", XMSS_PUB_KEY_SIZE);
-  PyModule_AddIntConstant(m, "XMSS_SIG_SIZE", XMSS_SIG_SIZE);
   PyModule_AddIntConstant(m, "SPHINCS_MESSAGE_LEN", SPHINCS_MESSAGE_LEN);
   PyModule_AddIntConstant(m, "SPHINCS_SEED_LEN", SPHINCS_SEED_LEN);
   PyModule_AddIntConstant(m, "SPHINCS_PUB_KEY_SIZE", SPHINCS_PUB_KEY_SIZE);
   PyModule_AddIntConstant(m, "SPHINCS_SIG_SIZE", SPHINCS_SIG_SIZE);
-  PyModule_AddIntConstant(m, "XMSS_DIGEST_LEN", XMSS_DIGEST_LEN);
-  PyModule_AddIntConstant(m, "XMSS_PUBLIC_PARAM_LEN", XMSS_PUBLIC_PARAM_LEN);
-  PyModule_AddIntConstant(m, "XMSS_RANDOMIZER_LEN", XMSS_RANDOMIZER_LEN);
-  PyModule_AddIntConstant(m, "XMSS_CHAINS", XMSS_CHAINS);
-  PyModule_AddIntConstant(m, "XMSS_LAYER_HEIGHT", XMSS_LAYER_HEIGHT);
-  PyModule_AddIntConstant(m, "XMSS_LEAF_INDEX_SIZE", XMSS_LEAF_INDEX_SIZE);
-  PyModule_AddIntConstant(m, "XMSS_CHAIN_LENGTH", XMSS_CHAIN_LENGTH);
-  PyModule_AddIntConstant(m, "XMSS_TARGET_SUM", XMSS_TARGET_SUM);
   PyModule_AddIntConstant(m, "SPHINCS_N", SPHINCS_N);
   PyModule_AddIntConstant(m, "SPHINCS_RANDOMIZER_LEN", SPHINCS_RANDOMIZER_LEN);
   PyModule_AddIntConstant(m, "SPHINCS_CHAINS", SPHINCS_CHAINS);

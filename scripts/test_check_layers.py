@@ -444,42 +444,6 @@ class Rules(unittest.TestCase):
         tree = with_imports("EthLib", "EthLib.Chain.A") | {"EthLib.Chain.A": []}
         self.assert_fails(tree, "EthLib/Chain/A.lean: not in a layer")
 
-    def test_xmss_imports_sphincs(self):
-        tree = with_modules(
-            {"EthLib.Cryptography.Xmss.A": ["EthLib.Cryptography.Sphincs.A"]},
-            {"EthLib.Cryptography.Sphincs.A": []},
-        )
-        self.assert_fails(
-            tree,
-            "imports EthLib.Cryptography.Sphincs.A, but Xmss and Sphincs never import each other",
-        )
-
-    def test_sphincs_reaches_xmss_through_a_neutral_module(self):
-        tree = with_modules(
-            {"EthLib.Cryptography.Sphincs.A": ["EthLib.Cryptography.HashSig"]},
-            {"EthLib.Cryptography.HashSig": ["EthLib.Cryptography.Xmss.A"]},
-            {"EthLib.Cryptography.Xmss.A": []},
-        )
-        self.assert_fails(
-            tree,
-            "EthLib/Cryptography/Sphincs/A.lean: imports EthLib.Cryptography.HashSig, "
-            "which reaches EthLib.Cryptography.Xmss.A, "
-            "but Sphincs and Xmss never import each other",
-        )
-
-    def test_neutral_module_imports_both(self):
-        tree = with_modules(
-            {
-                "EthLib.Cryptography.HashSig": [
-                    "EthLib.Cryptography.Xmss.A",
-                    "EthLib.Cryptography.Sphincs.A",
-                ]
-            },
-            {"EthLib.Cryptography.Xmss.A": []},
-            {"EthLib.Cryptography.Sphincs.A": []},
-        )
-        self.assertEqual(Tree(tree).problems(), [])
-
     def test_aggregators_import_every_layer(self):
         tree = with_imports("EthLib.Proofs", "EthLib.Consensus.A", "EthLib.Base.A")
         self.assertEqual(Tree(tree).problems(), [])

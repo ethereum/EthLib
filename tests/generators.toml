@@ -555,15 +555,6 @@ generator = "leanVM leanSPHINCS"
 cases = ["key_gen/key_gen_*_seed/**", "sign/sign_*_message/**", "sign/sign_*_seed/**", "verify/**"]
 generator = "ethlib"
 
-[[directories."tests/cryptography/xmss"]]
-cases = ["key_gen/key_gen_known_answer/**", "sign/sign_known_answer/**"]
-generator = "not established"
-checked = "EthLib/Cryptography/Xmss/README.md names no implementation, and neither do #50 and #134. The public key and the Keccak-256 of the signature equal those pinned by lean_xmss of leanVM at 4af2cddd, a match, not a record"
-
-[[directories."tests/cryptography/xmss"]]
-cases = ["key_gen/key_gen_*_seed/**", "sign/sign_*_leaf/**", "sign/sign_second_tree/**", "sign/sign_short_*/**", "verify/**", "signature_index/**"]
-generator = "ethlib"
-
 [[directories."tests/cryptography/vrf"]]
 cases = ["verify/verify_valid_*/**", "secret/**", "evaluate/**", "mix/**"]
 generator = "not established"

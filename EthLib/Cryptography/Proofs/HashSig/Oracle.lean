@@ -10,7 +10,7 @@ public import VCVio.OracleComp.SimSemantics.SimulateQ.FinMOfFn
 /-!
 # Proofs: the random oracle of the hash-based signatures
 
-The security games of leanXMSS and leanSPHINCS share one random oracle.
+The security games of the hash-based signatures query one random oracle.
 
 It takes any byte string and answers 256 uniform bits.
 

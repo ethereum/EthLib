@@ -23,7 +23,6 @@
           - 'bindings/python/tests/secp256r1/**'
           - 'bindings/python/tests/sphincs/**'
           - 'bindings/python/tests/vrf/**'
-          - 'bindings/python/tests/xmss/**'
 
 "crypto: aes":
   - changed-files:
@@ -146,17 +145,6 @@
           - 'EthLib/Cryptography/Exports/Vrf.lean'
           - 'tests/cryptography/vrf/**'
           - 'bindings/python/tests/vrf/**'
-
-"crypto: xmss":
-  - changed-files:
-      - any-glob-to-any-file:
-          - 'EthLib/Cryptography/Xmss.lean'
-          - 'EthLib/Cryptography/Xmss/**'
-          - 'EthLib/Cryptography/Proofs/Xmss.lean'
-          - 'EthLib/Cryptography/Proofs/Xmss/**'
-          - 'EthLib/Cryptography/Exports/Xmss.lean'
-          - 'tests/cryptography/xmss/**'
-          - 'bindings/python/tests/xmss/**'
 
 "consensus":
   - changed-files:

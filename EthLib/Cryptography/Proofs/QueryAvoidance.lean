@@ -9,7 +9,7 @@ public import VCVio.OracleComp.QueryTracking.QueryBound.Simulation
 /-!
 # Proofs: inputs a hash-based algorithm never queries
 
-The loops of leanXMSS and leanSPHINCS are charged at most the sum of the charges of their steps.
+The loops of the hash-based signatures are charged at most the sum of the charges of their steps.
 
 So they query only what their steps query.
 

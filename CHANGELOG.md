@@ -2019,6 +2019,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- leanXMSS is removed, with its specification, its proofs and its bindings.
+  The leanVM formalization, which used these modules, now lives in [leanEthereum/leanVM](https://github.com/leanEthereum/leanVM).
+  In Lean, `EthLib/Cryptography/Xmss/`, `EthLib/Cryptography/Proofs/Xmss/` and `EthLib/Cryptography/Exports/Xmss.lean` are removed.
+  So are four modules that only the XMSS proofs used: `Proofs/SufCmaMultiKey.lean`, `Proofs/SupportBind.lean`, `Proofs/Wots/AcceptedScan.lean` and `Proofs/Hash/Keccak/LastBlock.lean`.
+  In Python, the module `ethlib.cryptography.xmss`, the error `XmssError`, the native functions `xmss_key_gen`, `xmss_sign`, `xmss_verify` and `xmss_signature_index`, and the `XMSS_*` constants are removed.
+  The vectors under `tests/cryptography/xmss` are removed.
+  The import rule that kept the XMSS and SPHINCS modules apart is removed with it, since one scheme is left.
+
 - In Lean, `NetworkError` (`Execution/Transactions/Network.lean`) gains `blobsNotElided`, code 106, for a form of eth/72 that holds blobs.
 
 - An eth session refuses to send a Transactions message that holds a blob transaction.

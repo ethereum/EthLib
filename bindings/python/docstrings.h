@@ -113,18 +113,6 @@
 #define DOC_recover_cells_and_kzg_proofs \
   "Recover every cell and every cell proof from at least half of the cells."
 
-#define DOC_xmss_key_gen \
-  "The public key grown from a seed."
-
-#define DOC_xmss_sign \
-  "`Sig(sk, idx, m)` over a hash `H`: sign a message at a leaf index."
-
-#define DOC_xmss_verify \
-  "`Ver(pk, m, sigma)` over a hash `H`: whether a signature signs a message under a public key."
-
-#define DOC_xmss_signature_index \
-  "The leaf index that a 2404-byte signature claims, read without verifying the signature."
-
 #define DOC_sphincs_key_gen \
   "The public key `PK.seed | PK.root` of `SK.seed`."
 

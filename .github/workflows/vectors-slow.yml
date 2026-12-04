@@ -1,7 +1,7 @@
 # Run the vector suites that are too slow or too large for each change.
 #
 # ci.yml runs the vector suites on each change, but skips two kinds of test.
-# The key generation and signing cases of leanXMSS and leanSPHINCS take minutes each.
+# The key generation and signing cases of leanSPHINCS take minutes each.
 # A test marked `archive` reads a release archive that tests/sources.toml pins, which
 # scripts/fetch_archives.py downloads and checks.
 # The parity jobs run every case of the official suites in scope, and report each case.

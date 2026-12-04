@@ -86,10 +86,6 @@ class KeyDerivationError(BlsError):
     """
 
 
-class XmssError(EthLibError, ValueError, RuntimeError):
-    """A leanXMSS operation rejected its input."""
-
-
 class SphincsError(EthLibError, RuntimeError):
     """A leanSPHINCS operation rejected its input."""
 
@@ -411,7 +407,6 @@ __all__ = [
     "KzgError",
     "BlsError",
     "KeyDerivationError",
-    "XmssError",
     "SphincsError",
     "Secp256k1Error",
     "Secp256r1Error",

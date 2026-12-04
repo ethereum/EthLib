@@ -9,7 +9,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 /-!
 # Proofs: programmed tables of a lazy random oracle
 
-The XMSS and SPHINCS security proofs replace the secret seed by fresh uniform values.
+The security proofs of the hash-based signatures replace the secret seed by fresh uniform values.
 
 For that step they write a table of distinct inputs and their outputs into the oracle's cache.
 

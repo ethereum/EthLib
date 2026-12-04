@@ -3,9 +3,9 @@ module
 /-!
 # Hash chains and the codeword search of WOTS+C
 
-leanXMSS and leanSPHINCS both sign with WOTS+C, and they share its two loops.
+A hash-based signature signs with WOTS+C through these two loops.
 
-Each scheme supplies its own step, trials and test.
+The caller supplies the step, the trials and the test.
 
 Source: [ePrint 2022/778](https://eprint.iacr.org/2022/778) for WOTS+C.
 

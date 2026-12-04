@@ -7,7 +7,7 @@ public import VCVio.OracleComp.Runtime
 /-!
 # Proofs: strong unforgeability of a stateful signature scheme
 
-The game follows the leanXMSS specification draft, section "Security"; leanXMSS is one instance.
+The game follows the leanXMSS specification draft, section "Security".
 
 The game has one key, and the caller chooses each request, such as a message and a leaf index.
 
