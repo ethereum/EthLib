@@ -885,7 +885,7 @@ private theorem depositExits_proved {g x y : ForkedBeaconState preset}
   obtain ⟨genesis, parameters, caps, aligned, early, endEpoch, guard⟩ := id supported
   have bound := funding_deposit_run_rate shared tail genesis early high endEpoch events replayed
     (fun e => exitFlowAt (config := config) x high (e - (getCurrentEpoch x.state).toNat))
-    (fun pre aEarly aEpoch cached reset churn validators slot trace churnOk =>
+    (fun pre _ _ aEarly aEpoch cached reset churn validators slot trace churnOk =>
       deposit_churn_le_exits shared pre high
         ⟨genesis, parameters, caps, aligned, aEarly, aEpoch, guard⟩ twoSlots electra cached reset
         churn validators slot trace churnOk)
