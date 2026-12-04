@@ -205,7 +205,7 @@ def test_next_base_fee_before_london() -> None:
 
 
 def test_next_blob_base_fee_before_cancun() -> None:
-    """The next block is taken one second after the newest, so a later Cancun time is not seen."""
+    """The next block takes the fork at the newest block's time, so a later Cancun is not seen."""
     # Block 41 is the last before Cancun, and block 42 has a blob base fee of 1.
     got = _result("eth_feeHistory", ["0x1", "0x29", []])
     assert got["baseFeePerBlobGas"] == ["0x0", "0x0"]

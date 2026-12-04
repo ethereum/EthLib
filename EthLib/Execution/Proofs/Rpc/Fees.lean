@@ -25,10 +25,10 @@ open EthLib.Execution.Transactions (effectiveGasPrice)
 
 namespace ChainView
 
-/-- The fork of the block after a block is never before the fork of the block. -/
-private theorem nextFork_ge (r : BlockRecord) (config : ChainConfig) :
-    r.fork ≤ r.nextFork config := by
-  unfold BlockRecord.nextFork
+/-- The fork of the block after a block is never before the fork of the block, at any time. -/
+private theorem forkAfter_ge (r : BlockRecord) (config : ChainConfig) (time : Nat) :
+    r.fork ≤ r.forkAfter config time := by
+  unfold BlockRecord.forkAfter
   split
   · split
     · assumption
@@ -68,7 +68,7 @@ theorem feeHistory_baseFeePerGas {v : ChainView} {count : Nat} {newest : BlockPa
     (hok : v.feeHistory count newest ps = .ok h) (hlast : v.resolve newest = .ok (some last)) :
     h.baseFeePerGas = (v.feeHistoryBlocks count last).map
         (fun r => if hl : .london ≤ r.fork then r.block.header.baseFeePerGas hl else 0) ++
-      [if .london ≤ last.nextFork v.config then expectedBaseFeeAcross last.block.header
+      [if .london ≤ last.historyFork v.config then expectedBaseFeeAcross last.block.header
         else 0] := by
   obtain ⟨-, last', hr, rfl⟩ := feeHistory_eq_ok.mp hok
   rw [hlast] at hr
@@ -96,7 +96,7 @@ Let the next block and the fork that the history gives it both be from London on
 
 The header rule gives the next block the base fee in the header of that next block. -/
 theorem Valid.nextBaseFee {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal) {i : Nat}
-    (hi : i + 1 < v.canonical.length) (hNext : .london ≤ v.canonical[i].nextFork v.config)
+    (hi : i + 1 < v.canonical.length) (hNext : .london ≤ v.canonical[i].historyFork v.config)
     (hl1 : .london ≤ v.canonical[i + 1].fork) :
     -- This holds for the first London block too, which takes the initial base fee.
     v.canonical[i].nextBaseFee v.config = v.canonical[i + 1].baseFee := by
@@ -114,12 +114,12 @@ theorem Valid.nextBaseFee {v : ChainView} {checkSeal : Bool} (hv : v.Valid check
 So is the fork that the history gives it. -/
 theorem Valid.london_le_next {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal) {i : Nat}
     (hi : i + 1 < v.canonical.length) (hLondon : .london ≤ v.canonical[i].fork) :
-    .london ≤ v.canonical[i].nextFork v.config ∧ .london ≤ v.canonical[i + 1].fork := by
+    .london ≤ v.canonical[i].historyFork v.config ∧ .london ≤ v.canonical[i + 1].fork := by
   obtain ⟨hst, -⟩ := hv.follows i hi
   obtain ⟨parent, hlast, hFork, -⟩ := checkBlock_checkHeader (stateTransition_eq_ok hst).2.2.1
   rw [chainAt_getLast] at hlast
   cases hlast
-  exact ⟨Nat.le_trans hLondon (nextFork_ge _ _), Nat.le_trans hLondon hFork⟩
+  exact ⟨Nat.le_trans hLondon (forkAfter_ge _ _ _), Nat.le_trans hLondon hFork⟩
 
 end ChainView
 
