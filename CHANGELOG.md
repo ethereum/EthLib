@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `followsIn_eq_pastGenesis` (`Execution/Proofs/Network/Blocks.lean`) states that a header after one with no next number, in a falling answer of headers, fails with `pastGenesis`.
+
 - In Python, `serialization.ssz` gains `verify_merkle_proof`, `compute_merkle_multiproof`, `verify_merkle_multiproof`, `value_of_json` and `json_of_value`, over the definitions of `Serialization/Ssz/Merkle/Verify.lean`, `Serialization/Ssz/Codec/Proof.lean` and `Serialization/Ssz/Codec/Json.lean`.
   The tagged form of a type spells the byte alias as `{"byte": None}`, which the JSON mapping writes as hex.
   The suite runs the 575 vectors of the ssz-specs release v0.2.0, in all six of its formats.
@@ -1999,6 +2001,10 @@ Not yet released.
   No existing statement changes.
 
 ### Changes that break callers
+
+- A falling answer of BlockHeaders that goes on past block 0 fails with `pastGenesis`, code 207, with the numbers of the two headers.
+  It failed with `wrongNumber`, code 204, whose expected number 0 no block had.
+  In Lean, `HeadersError` (`Execution/Network/Blocks.lean`) gains `pastGenesis`.
 
 - `serialization.ssz.get_generalized_index` names the SSZ fault of a path that it cannot read, with the code of `Err`, where it raised code 0 with "path: no field".
   A field name that a container does not declare, or a position given for a field, is `noSuchField`, code 45; a name on a basic value is `noParts`, code 40; a name on another shape is `notAPosition`, code 22.

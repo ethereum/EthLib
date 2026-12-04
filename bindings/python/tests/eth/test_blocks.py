@@ -166,6 +166,13 @@ def test_headers_answer(request_: bytes, response: bytes) -> None:
             204,
             "header has number 101, not 99",
         ),
+        # A falling answer from block 1 that goes on past block 0, where it ends.
+        (
+            _get_headers(1, 3, 0, 1),
+            _headers([*reversed(_chain(0, 2)), _header(bytes(32), 0)]),
+            207,
+            "header 0 follows header 0, where a falling answer ends",
+        ),
         # The right numbers, but block 101 does not have block 100 as its parent.
         (
             _get_headers(100, 2, 0, 0),

@@ -57,6 +57,7 @@ def headersMessage : HeadersError → String
   | .wrongNumber e g => s!"header has number {g}, not {e}"
   | .notChained n => s!"header {n} does not chain to the header before it"
   | .notAnswer => "response is not BlockHeaders with the request ID of the request"
+  | .pastGenesis n g => s!"header {g} follows header {n}, where a falling answer ends"
 
 /-- A refused answer of headers reaches Python with its code, and its message names the fault. -/
 instance : ExportError HeadersError where
