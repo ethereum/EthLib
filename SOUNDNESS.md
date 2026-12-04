@@ -6342,16 +6342,17 @@ It charges once the validators that activate after `x` or were active only at it
 If the window reaches Electra, it adds once the deposit balance left to consume at `x` and one deposit churn per epoch.
 From a state before Electra, it adds once one count churn per epoch.
 It charges twice the deficits of the unslashed keys active at `x`.
-A deficit is the debits other than slashings beyond the balance above the effective balance, plus about one increment of rounding.
+A deficit is the deepest fall of the balance below the effective balance at `x`, plus about one increment of rounding.
+The fall nets each credit other than slashings against the debits after it, so rewards that a withdrawal takes are not a loss.
 It charges once the credits of the replay that no churn limits, and twice the largest exit cohort.
 For a window that reaches Electra, it charges once the balance above the effective balance at `x`.
 For a window that ends before Electra, it charges each key active at `x` its excess and its deposits, at most its room below the cap.
 Each tail must end before Gloas, `x` at most one epoch past the finalized epoch of `b`, and the withdrawal delay positive.
 The preset must meet the parameters of `accountable_safety`, have at least two slots per epoch, order its caps and keep its largest effective balances whole numbers of increments; both presets do.
 The envelope is an upper bound, and nothing says that a run attains it.
-Withdrawals are debits, so a key that the withdrawal sweep reaches inside the window has a deficit of about its rewards since `x`, and is charged its rounding increment.
-A payload withdraws from at most 16 keys, so over 225 epochs, about a day, at most about 115,000 keys are withdrawn from.
-Then this rounding alone adds up to about 1.3% of a stake of 36 million ether to the bound, and a tighter deficit is open.
+The rounding increment remains for every key whose balance dips below its effective balance at `x`, even by one penalty.
+A key whose balance the sweep has just brought down to its effective balance, and which then misses attestations, is charged about one ether.
+The sweep reaches about 115,000 keys a day, so this can still add about 1.3% of a stake of 36 million ether, and a tighter rounding charge is open.
 The premise on the withdrawal delay comes from the proof, which reads the invariant of pending consolidations, not from the bound.
 `source_safety_of_weakSubjectivityPeriod` (`DirectSafety/WeakSubjectivity.lean`) puts the envelope into the weak subjectivity margin, from Electra and before Gloas.
 `sourceDrift_le_envelope` splits the envelope into three churns `c` per epoch of its window, with `c` the balance churn at `x`, and an excess, `envelopeExcess`.

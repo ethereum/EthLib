@@ -2391,6 +2391,121 @@ theorem coverage_run {x y : ForkedBeaconState preset} (run : Run config checks x
     rw [splitPath, List.map_append, List.sum_append]
     exact Nat.add_le_add (priorCover debit i) (addedCover debit i)
 
+/-- The largest fall of a balance below its start, over the prefixes of a list of events.
+
+Each event falls by its debit and rises by its credit; a credit offsets only later debits. -/
+def runningDrop (debit credit : BalanceEvent preset → Nat) : List (BalanceEvent preset) → Nat
+  | [] => 0
+  | event :: rest => runningDrop debit credit rest + debit event - credit event
+
+/-- The running drop grows with the debits and shrinks with the credits. -/
+theorem runningDrop_mono {debit credit debit' credit' : BalanceEvent preset → Nat}
+    {events : List (BalanceEvent preset)}
+    (each : ∀ e ∈ events, debit e ≤ debit' e ∧ credit' e ≤ credit e) :
+    runningDrop debit credit events ≤ runningDrop debit' credit' events := by
+  induction events with
+  | nil => exact Nat.le_refl _
+  | cons event rest ih =>
+    have later := ih fun e member => each e (List.mem_cons_of_mem _ member)
+    have first := each event List.mem_cons_self
+    simp only [runningDrop]
+    omega
+
+/-- The running drop of a prefix is at most that of the whole list. -/
+theorem runningDrop_le_append (debit credit : BalanceEvent preset → Nat)
+    (first second : List (BalanceEvent preset)) :
+    runningDrop debit credit first ≤ runningDrop debit credit (first ++ second) := by
+  induction first with
+  | nil => exact Nat.zero_le _
+  | cons event rest ih =>
+    simp only [List.cons_append, runningDrop]
+    omega
+
+/-- The running drop of validator `i`, from the balance changes that the events record. -/
+abbrev balanceDrop (i : Nat) : List (BalanceEvent preset) → Nat :=
+  runningDrop (fun e => coverageDelta true e.before e.after i)
+    (fun e => coverageDelta false e.before e.after i)
+
+/-- Events in order from `x` to `y`, then any events: the drop from `x` covers the fall to `y`. -/
+private theorem BalanceChain.drop {x y : ForkedBeaconState preset}
+    {first : List (BalanceEvent preset)} (chain : BalanceChain x y first)
+    (second : List (BalanceEvent preset)) (i : Nat) :
+    actualBalanceAt x i + balanceDrop i second ≤
+      actualBalanceAt y i + balanceDrop i (first ++ second) := by
+  induction first generalizing x with
+  | nil =>
+    have same : actualBalanceAt y i = actualBalanceAt x i := chain i
+    simp only [List.nil_append]
+    omega
+  | cons event rest ih =>
+    have start := chain.1 i
+    have later := ih chain.2
+    simp only [List.cons_append, balanceDrop, runningDrop, coverageDelta, ↓reduceIte,
+      Bool.false_eq_true] at later ⊢
+    omega
+
+private theorem run_balanceChain_prefixes {x y : ForkedBeaconState preset}
+    (run : Run config checks x y) (early : y.fork < .glamsterdam) (high : Nat)
+    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    {events : List (BalanceEvent preset)} (replayed : run.balanceEvents high = .ok events) :
+    BalanceChain x y events ∧ ∀ p ∈ run.balancePath, ∃ first second,
+      events = first ++ second ∧ BalanceChain x p first := by
+  induction run generalizing events with
+  | nil =>
+    cases replayed
+    refine ⟨.refl _, fun p member => ⟨[], [], rfl, ?_⟩⟩
+    simp only [Run.balancePath, List.mem_singleton] at member
+    subst p
+    exact .refl _
+  | @snoc middle last pre step ih =>
+    have selected := (UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le).trans endEpoch
+    simp only [Run.balanceEvents, bind_ok_iff] at replayed
+    obtain ⟨prior, priorOk, rest⟩ := replayed
+    simp only [selected, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
+    obtain ⟨added, addedOk, rfl⟩ := rest
+    obtain ⟨whole, prefixes⟩ := ih (Nat.lt_of_le_of_lt step.chainStep.fork_le early) selected
+      priorOk
+    obtain ⟨p, first, second, path, rfl, one, two, _⟩ := step_balanceChain step early addedOk
+    have toMid := balanceChain_append whole one
+    refine ⟨by simpa only [List.append_assoc] using balanceChain_append toMid two, ?_⟩
+    intro q member
+    simp only [Run.balancePath, List.mem_append] at member
+    rcases member with member | member
+    · obtain ⟨a, b, split, chain⟩ := prefixes q member
+      exact ⟨a, b ++ (first ++ second), by rw [split, List.append_assoc], chain⟩
+    · have atMiddle : ∃ a b, prior ++ (first ++ second) = a ++ b ∧ BalanceChain x middle a :=
+        ⟨prior, first ++ second, rfl, whole⟩
+      have atP : ∃ a b, prior ++ (first ++ second) = a ++ b ∧ BalanceChain x p a :=
+        ⟨prior ++ first, second, by rw [List.append_assoc], toMid⟩
+      have atLast : ∃ a b, prior ++ (first ++ second) = a ++ b ∧ BalanceChain x last a :=
+        ⟨prior ++ (first ++ second), [], by rw [List.append_nil],
+          by simpa only [List.append_assoc] using balanceChain_append toMid two⟩
+      rcases path with ⟨path, rfl⟩ | path <;> rw [path] at member <;>
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+      · rcases member with rfl | rfl
+        · exact atMiddle
+        · exact atLast
+      · rcases member with rfl | rfl | rfl
+        · exact atMiddle
+        · exact atP
+        · exact atLast
+
+/-- At each state that an update of the effective balances reads, the balance is within the drop.
+
+That is, it has fallen from its value at `x` by at most the running drop of the events. -/
+theorem balance_le_add_balanceDrop {x y : ForkedBeaconState preset}
+    (run : Run config checks x y) (early : y.fork < .glamsterdam) (high : Nat)
+    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    {events : List (BalanceEvent preset)} (replayed : run.balanceEvents high = .ok events)
+    (i : Nat) :
+    ∀ p ∈ run.balancePath, actualBalanceAt x i ≤ actualBalanceAt p i + balanceDrop i events := by
+  intro p member
+  obtain ⟨first, second, split, chain⟩ :=
+    (run_balanceChain_prefixes run early high endEpoch replayed).2 p member
+  have bound := chain.drop second i
+  rw [← split] at bound
+  omega
+
 /-- The coverage of one event, summed over validators, is at most its credits or debits. -/
 theorem coverage_event_sum (event : BalanceEvent preset) (n : Nat) (debit : Bool) :
     (∑ i ∈ Finset.range n, coverageDelta debit event.before event.after i) ≤

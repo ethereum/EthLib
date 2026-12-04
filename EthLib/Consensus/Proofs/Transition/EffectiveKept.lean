@@ -1314,22 +1314,6 @@ theorem balanceDrift_upgrades_active {s t : ForkedBeaconState preset}
       (balanceDrift_upgrade_active nextOk i v found activated)
   | case2 s notDue => cases ok; rfl
 
-/-- The balance at the start of a path is at most the balance at any of its states plus its debits.
--/
-private theorem balanceDrift_le_add_pathDebits (i : Nat) :
-    ∀ (x : ForkedBeaconState preset) (rest : List (ForkedBeaconState preset))
-      (p : ForkedBeaconState preset), p ∈ x :: rest →
-      actualBalanceAt x i ≤ actualBalanceAt p i + pathDebits i (x :: rest)
-  | x, [], p, member => by
-    obtain rfl := List.mem_singleton.mp member
-    simp [pathDebits]
-  | x, y :: rest, p, member => by
-    simp only [pathDebits]
-    rcases List.mem_cons.mp member with rfl | member
-    · omega
-    · have later := balanceDrift_le_add_pathDebits i y rest p member
-      omega
-
 /-- An effective balance stays at or above a reference while the balance does, before Gloas.
 
 The balance path holds every state where an update of the effective balances reads the balance. -/
@@ -1379,19 +1363,23 @@ theorem _root_.EthLib.Consensus.Run.effectiveAt_ge_of_balanceFloor
         (by rwa [life.activationEpoch assigned])
       rwa [kept]
 
-/-- An effective-balance loss is at most the debits less the initial headroom, and one increment.
+/-- An effective-balance loss is at most a drop less the initial headroom, and one increment.
+
+The drop bounds how far the balance falls below its value at `x`, at every state of the path.
 
 The headroom is the actual balance above the effective balance. -/
-theorem effective_loss_from_balance {g x y : ForkedBeaconState preset}
+theorem effective_loss_from_floor {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat) (early : y.fork < .glamsterdam)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
-    (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH) :
+    (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH) (drop : Nat)
+    -- Where an update of effective balances reads it, the balance is at least `x`'s less the drop.
+    (floor : ∀ p ∈ tail.balancePath, actualBalanceAt x i ≤ actualBalanceAt p i + drop) :
     effectiveAt x i - effectiveAt y i ≤
-      (effectiveAt x i + pathDebits i tail.balancePath - actualBalanceAt x i) +
+      (effectiveAt x i + drop - actualBalanceAt x i) +
         (preset.EFFECTIVE_BALANCE_INCREMENT.toNat - 1) := by
-  let amount := min (effectiveAt x i) (actualBalanceAt x i - pathDebits i tail.balancePath)
+  let amount := min (effectiveAt x i) (actualBalanceAt x i - drop)
   let rounded := amount - amount % preset.EFFECTIVE_BALANCE_INCREMENT.toNat
   have effective : effectiveAt x i = v.effectiveBalance.toNat := by simp [effectiveAt, found]
   have amount_le : amount ≤ v.effectiveBalance.toNat := by dsimp [amount]; omega
@@ -1401,10 +1389,9 @@ theorem effective_loss_from_balance {g x y : ForkedBeaconState preset}
   let reference : Gwei := rounded.toUInt64
   have value : reference.toNat = rounded := by
     dsimp [reference]; rw [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' small]
-  by_cases affordable : pathDebits i tail.balancePath ≤ actualBalanceAt x i
+  by_cases affordable : drop ≤ actualBalanceAt x i
   · have capped := shared.effectiveBalance_capped genesis caps v
       (Array.mem_of_getElem? found)
-    obtain ⟨rest, path⟩ := Run.balancePath_head tail
     have bound := tail.effectiveAt_ge_of_balanceFloor caps early i v found activated reference
       (by rw [value]; dsimp [rounded]
           have division := Nat.mod_add_div amount preset.EFFECTIVE_BALANCE_INCREMENT.toNat
@@ -1413,9 +1400,7 @@ theorem effective_loss_from_balance {g x y : ForkedBeaconState preset}
                 (amount / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) := by omega
           rw [eq, Nat.mul_mod_right])
       (fun p member => by
-        rw [path] at member
-        have below := balanceDrift_le_add_pathDebits i x rest p member
-        rw [← path] at below
+        have below := floor p member
         rw [value]; dsimp [rounded, amount]; omega)
       (by rw [value]; omega)
       (UInt64.le_iff_toNat_le.mpr (by
