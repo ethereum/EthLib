@@ -429,17 +429,20 @@ def HonestHoldsFrom (root : Root) (first last : Nat) : Prop :=
 
 /-- The root is viable at one time in every up-to-date honest store at that time.
 
-It is in the store's filtered tree, or below the store's justified block.
+It is below the store's justified block, or in the store's filtered tree.
+
+In the second case the store's justified epoch is at most the bound.
 
 Only stores whose head read succeeds are covered. -/
-def RootViableAt (root : Root) (T : Nat) : Prop :=
+def RootViableAt (root : Root) (T : Nat) (bound : Epoch) : Prop :=
   ∀ w ∈ J, ∀ k (nodes : List ForkChoiceNode) (hd : ForkChoiceNode), (e.world k).time = T →
     UpToDate config checks sources (e.world k).time ((e.world k).view w) ((e.world k).state w) →
     ((e.world k).state w).getHead config = .ok hd →
     ((e.world k).state w).getFilteredNodeTree config = .ok nodes →
     ((e.world k).state w).isAncestor
         ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
-      (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes
+      ((⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes ∧
+        ((e.world k).state w).justifiedCheckpoint.epoch ≤ bound)
 
 /-- Each up-to-date honest store has the root in its filtered tree or below its justified block.
 
