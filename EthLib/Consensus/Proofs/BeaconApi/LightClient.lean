@@ -13,6 +13,8 @@ import EthLib.Consensus.Proofs.ReqResp.Bounds
 # Proofs: the light client answers of the Beacon API
 
 Which updates a range answer holds, how their SSZ chunks round trip, and when each answer refuses.
+
+An update passes the check of its fork only at a consensus fork, so never at BPO1 to BPO5.
 -/
 
 @[expose] public section
@@ -305,6 +307,18 @@ private theorem encodeUpdateChunk_ok {config : Config} {genesisValidatorsRoot : 
     · simp [encodeUpdateChunk, checkUpdateFork, eq_true altair, eq_false same, bind,
         Except.bind] at encoded
   · simp [encodeUpdateChunk, checkUpdateFork, eq_false altair, bind, Except.bind] at encoded
+
+/-- An update that passes the check of its fork is of a consensus fork, so never of BPO1 to BPO5.
+
+The check compares the fork with the fork at the context epoch, which is a consensus fork. -/
+theorem checkUpdateFork_consensus {config : Config} {fork : Fork}
+    {update : LightClientUpdate preset fork} (checked : checkUpdateFork config update = .ok ()) :
+    fork.consensus = fork := by
+  by_cases same : fork = config.forkAtEpoch (contextEpoch update)
+  · rw [same]
+    exact Config.forkAtEpoch_consensus _
+  · by_cases altair : .altair ≤ fork <;>
+      simp [checkUpdateFork, altair, same, bind, Except.bind] at checked
 
 /-- A byte read inside a piece of bytes gives the byte of that piece. -/
 private theorem getElem_append_vector {n : Nat} (pre tail : ByteArray) (piece : Vector UInt8 n)

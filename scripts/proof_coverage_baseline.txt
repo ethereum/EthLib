@@ -1,5 +1,14 @@
 # Written by `lake exe proof-coverage --update`; CONTRIBUTING.md says when to update it.
 # Each line is a tier, a beacon fork and a consensus rule, for each pair above executable.
+touched phase0 EthLib.Base.Fork.consensus
+touched altair EthLib.Base.Fork.consensus
+touched bellatrix EthLib.Base.Fork.consensus
+touched shapella EthLib.Base.Fork.consensus
+touched dencun EthLib.Base.Fork.consensus
+touched pectra EthLib.Base.Fork.consensus
+touched fusaka EthLib.Base.Fork.consensus
+touched glamsterdam EthLib.Base.Fork.consensus
+touched hegota EthLib.Base.Fork.consensus
 touched phase0 EthLib.Base.Fork.consensusVersion?
 touched altair EthLib.Base.Fork.consensusVersion?
 touched bellatrix EthLib.Base.Fork.consensusVersion?

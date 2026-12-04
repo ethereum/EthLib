@@ -15,7 +15,7 @@ From Fulu on, the blob schedule raises the most blobs in a block at given epochs
 
 Such a change is not a fork of the consensus layer.
 
-So the fork at an epoch is never one of BPO1 to BPO5.
+So the fork at an epoch is never one of BPO1 to BPO5, and the version of each is that of Fulu.
 
 From Gloas, the largest blob limit bounds the size of a data column sidecar.
 
@@ -23,6 +23,32 @@ From Gloas on, a gas limit schedule recommends a gas limit at given epochs, with
 -/
 
 @[expose] public section
+
+namespace EthLib.Base.Fork
+
+/-- From Phase 0, the consensus fork in force at a fork: the latest consensus fork at or before it.
+
+[EIP-7892] keeps the fork version of a BPO fork that of the fork that it applies to.
+
+[EIP-7892]: https://eips.ethereum.org/EIPS/eip-7892#modified-compute_fork_digest -/
+def consensus (fork : Fork) : Fork :=
+  -- From the latest consensus fork down, the first at or before the fork.
+  --
+  -- A fork of only the execution layer keeps the consensus fork before it.
+  --
+  -- So does a fork of only the blob schedule: BPO1 to BPO5 are Fusaka on the consensus layer.
+  if hegota ≤ fork then hegota
+  else if glamsterdam ≤ fork then glamsterdam
+  else if fusaka ≤ fork then fusaka
+  else if pectra ≤ fork then pectra
+  else if dencun ≤ fork then dencun
+  else if shapella ≤ fork then shapella
+  else if bellatrix ≤ fork then bellatrix
+  else if altair ≤ fork then altair
+  -- Before Phase 0 there is no beacon chain, and Phase 0 stands for it.
+  else phase0
+
+end EthLib.Base.Fork
 
 namespace EthLib.Consensus
 
@@ -45,31 +71,29 @@ def forkAtEpoch (config : Config) (epoch : Epoch) : Fork :=
   else if config.ALTAIR_FORK_EPOCH ≤ epoch then .altair
   else .phase0
 
-/-- The version of a fork: that of the latest consensus fork at or before it.
-
-A fork that changes only the execution layer, or only the blob schedule, keeps that version.
-
-The configuration lists the forks up to Heze, the last fork on the timeline. -/
+/-- The version of a fork: that of the consensus fork in force at it. -/
 def forkVersion (config : Config) (fork : Fork) : Version :=
-  -- From the latest consensus fork down, the version of the first at or before the fork.
-  if .hegota ≤ fork then config.HEZE_FORK_VERSION
-  else if .glamsterdam ≤ fork then config.GLOAS_FORK_VERSION
-  else if .fusaka ≤ fork then config.FULU_FORK_VERSION
-  else if .pectra ≤ fork then config.ELECTRA_FORK_VERSION
-  else if .dencun ≤ fork then config.DENEB_FORK_VERSION
-  else if .shapella ≤ fork then config.CAPELLA_FORK_VERSION
-  else if .bellatrix ≤ fork then config.BELLATRIX_FORK_VERSION
-  else if .altair ≤ fork then config.ALTAIR_FORK_VERSION
-  else config.GENESIS_FORK_VERSION
+  -- A fork that changes only the execution layer, or only the blob schedule, keeps that version.
+  --
+  -- The configuration lists the forks up to Heze, the last fork on the timeline.
+  match fork.consensus with
+  | .altair => config.ALTAIR_FORK_VERSION
+  | .bellatrix => config.BELLATRIX_FORK_VERSION
+  | .shapella => config.CAPELLA_FORK_VERSION
+  | .dencun => config.DENEB_FORK_VERSION
+  | .pectra => config.ELECTRA_FORK_VERSION
+  | .fusaka => config.FULU_FORK_VERSION
+  | .glamsterdam => config.GLOAS_FORK_VERSION
+  | .hegota => config.HEZE_FORK_VERSION
+  -- Phase 0 has the genesis version.
+  | _ => config.GENESIS_FORK_VERSION
 
 /-- The version of the fork at an epoch. -/
 def computeForkVersion (config : Config) (epoch : Epoch) : Version :=
   -- The version of the fork at the epoch.
   config.forkVersion (config.forkAtEpoch epoch)
 
-/-- The consensus fork after a consensus fork, with its first epoch.
-
-Heze has no next fork yet, and a fork of the execution layer or of the blob schedule has none. -/
+/-- The consensus fork after a consensus fork, with its first epoch. -/
 def nextFork (config : Config) : Fork → Option (Fork × Epoch)
   -- Each consensus fork to the next, with the fork epoch of the configuration.
   | .phase0 => some (.altair, config.ALTAIR_FORK_EPOCH)
@@ -80,7 +104,13 @@ def nextFork (config : Config) : Fork → Option (Fork × Epoch)
   | .pectra => some (.fusaka, config.FULU_FORK_EPOCH)
   | .fusaka => some (.glamsterdam, config.GLOAS_FORK_EPOCH)
   | .glamsterdam => some (.hegota, config.HEZE_FORK_EPOCH)
-  -- Heze and the other forks have none.
+  -- Heze has none yet.
+  --
+  -- A fork that is not a consensus fork has none: no state is of it, so nothing upgrades from it.
+  --
+  -- So BPO1 to BPO5, which are Fusaka on the consensus layer, start no upgrade of the state.
+  --
+  -- The node record still counts them as next forks, since the fork digest changes at each.
   | _ => none
 
 end Config

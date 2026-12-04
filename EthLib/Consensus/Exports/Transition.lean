@@ -58,7 +58,7 @@ public section
 namespace EthLib.Consensus.Exports
 
 open Base Serialization.Ssz
-open EthLib.Exports (ExportError Result PyValue UnreadArgument pyExport rejectArgument
+open EthLib.Exports (ExportError Result PyValue UnreadArgument forkUpTo pyExport rejectArgument
   toResult)
 
 /-- The value of a type that SSZ bytes encode. -/
@@ -342,7 +342,8 @@ def upgradeStateOf
     Result ByteArray := do
   let (name, fork, pre, replacements, verify) := args
   let preset ← presetOf name
-  let previous ← forkBefore (← forkOf fork.toUTF8)
+  -- The name is read as it is: a fork that is not a consensus fork, such as BPO2, has no upgrade.
+  let previous ← forkBefore (← forkUpTo .hegota fork.toUTF8)
   let config ← configWithValue name replacements
   let checks := if verify then SignatureChecks.bls else SignatureChecks.acceptAll
   let state ← decodeInput (BeaconState preset previous) pre

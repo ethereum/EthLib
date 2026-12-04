@@ -10,6 +10,8 @@ Each version reads back from its name, and a name that reads back is the name of
 
 A fork has a version exactly from Phase 0 up to, but not including, Hegotá.
 
+It is the version of the consensus fork in force at it.
+
 The version that a response names gives the fork version of the fork, under every configuration.
 
 Versions never move back along the timeline.
@@ -48,6 +50,14 @@ open EthLib.Consensus
 /-- A fork has a version exactly from Phase 0 up to, but not including, Hegotá. -/
 theorem consensusVersion?_isSome_iff (fork : Fork) :
     fork.consensusVersion?.isSome ↔ .phase0 ≤ fork ∧ fork < .hegota := by
+  cases fork <;> decide
+
+/-- From Phase 0, a fork has the version of the consensus fork in force at it.
+
+So BPO1 to BPO5 have the version of Fulu. -/
+theorem consensusVersion?_consensus {fork : Fork} (started : .phase0 ≤ fork) :
+    fork.consensus.consensusVersion? = fork.consensusVersion? := by
+  revert started
   cases fork <;> decide
 
 /-- The version of a fork names its fork version, under every configuration. -/

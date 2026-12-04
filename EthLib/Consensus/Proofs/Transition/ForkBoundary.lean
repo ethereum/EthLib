@@ -13,7 +13,7 @@ Before the first slot of the next fork epoch, the slots and blocks run as in one
 
 The fork of the state never moves back.
 
-A valid block ran on the state of its own fork, at its slot.
+A valid block ran on the state of its own fork, at its slot, and that fork is a consensus fork.
 
 Each upgrade keeps the invariant that each valid block keeps, and the finalized checkpoint.
 
@@ -161,16 +161,31 @@ theorem stateTransitionAcross_ok {fork : Fork} {engine : ExecutionEngine preset 
       applySignedBlock config checks engine advanced signed validateResult = .ok after := by
   simp only [stateTransitionAcross, bind_ok_iff] at computed
   obtain ⟨⟨fork', advanced⟩, slotsOk, applied⟩ := computed
-  by_cases same : fork' = fork
-  · subst same
-    simp only [↓reduceDIte] at applied
+  by_cases same : fork' = fork ∧ fork.consensus = fork
+  · obtain ⟨rfl, consensus⟩ := same
+    simp only [consensus, and_self, ↓reduceDIte] at applied
     exact ⟨advanced, slotsOk, applied⟩
   · simp [same, throw, throwThe, MonadExceptOf.throw] at applied
 
-/-- Before the first slot of the next fork epoch, the transition is that of the fork. -/
+/-- A valid block is of a consensus fork, so never of BPO1 to BPO5 nor of the execution layer alone.
+
+The check of its fork rejects every other fork, whatever the state. -/
+theorem stateTransitionAcross_consensus {fork : Fork} {engine : ExecutionEngine preset fork}
+    {forked : ForkedBeaconState preset} {signed : SignedBeaconBlock preset fork}
+    {validateResult : Bool} {after : BeaconState preset fork}
+    (computed :
+      stateTransitionAcross config checks engine forked signed validateResult = .ok after) :
+    fork.consensus = fork := by
+  simp only [stateTransitionAcross, bind_ok_iff] at computed
+  obtain ⟨⟨fork', advanced⟩, -, applied⟩ := computed
+  by_cases same : fork' = fork ∧ fork.consensus = fork
+  · exact same.2
+  · simp [same, throw, throwThe, MonadExceptOf.throw] at applied
+
+/-- Before the first slot of the next fork epoch, the transition is that of a consensus fork. -/
 theorem stateTransitionAcross_of_before {fork : Fork} {engine : ExecutionEngine preset fork}
     {state : BeaconState preset fork} {signed : SignedBeaconBlock preset fork}
-    {validateResult : Bool}
+    {validateResult : Bool} (consensus : fork.consensus = fork)
     (before : ∀ next ∈ config.nextFork fork,
       signed.message.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) :
     stateTransitionAcross config checks engine ⟨fork, state⟩ signed validateResult =
@@ -178,7 +193,7 @@ theorem stateTransitionAcross_of_before {fork : Fork} {engine : ExecutionEngine 
   unfold stateTransitionAcross stateTransition
   rw [processSlotsAcross_of_before before]
   cases processSlots config checks state signed.message.slot <;>
-    simp [bind, Except.bind, Except.map]
+    simp [bind, Except.bind, Except.map, consensus]
 
 /-! ## The invariant across fork boundaries -/
 

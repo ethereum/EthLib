@@ -88,15 +88,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1384 | 14 |
-| altair | 1401 | 14 |
-| bellatrix | 1402 | 14 |
-| shapella | 1413 | 14 |
-| dencun | 1422 | 14 |
-| pectra | 1444 | 14 |
-| fusaka | 1451 | 14 |
-| glamsterdam | 1577 | 16 |
-| hegota | 1565 | 16 |
+| phase0 | 1385 | 14 |
+| altair | 1402 | 14 |
+| bellatrix | 1403 | 14 |
+| shapella | 1414 | 14 |
+| dencun | 1423 | 14 |
+| pectra | 1445 | 14 |
+| fusaka | 1452 | 14 |
+| glamsterdam | 1578 | 16 |
+| hegota | 1566 | 16 |
 <!-- end generated -->
 
 ### Budgets of the hash-based signature theorems
@@ -4461,6 +4461,35 @@ So a block within that limit also fits its list of commitments.
 The configuration readers of the exports refuse a configuration whose schedule breaks a rule.
 The mainnet and minimal configurations pass both checks, by `Config.blobScheduleValid_mainnet` and its three companions.
 `bindings/python/tests/consensus/test_parameters.py` runs the reader of a `dict` on schedules at and past each bound.
+
+### The consensus fork in force
+
+The timeline of `Fork` holds the forks of both layers, and BPO1 to BPO5 sit between Fusaka and Glamsterdam.
+On the consensus layer, a BPO fork of EIP-7892 changes only the blob schedule.
+It keeps the fork version of the fork it applies to, by the [modified `compute_fork_digest`](https://eips.ethereum.org/EIPS/eip-7892#modified-compute_fork_digest), and it has no state and no upgrade of its own.
+`Fork.consensus` (`Consensus/ForkSchedule.lean`) gives, from Phase 0, the consensus fork in force at each fork of the timeline: the latest consensus fork at or before it.
+So BPO1 to BPO5 give Fusaka, and a fork of only the execution layer from Phase 0 on gives the consensus fork before it.
+Before Phase 0 it gives Phase 0.
+The fork version of a fork, and from Phase 0 its consensus version, are those of its consensus fork, by `Config.forkVersion_consensus` (`Consensus/Proofs/ForkSchedule.lean`) and `Fork.consensusVersion?_consensus` (`Consensus/Proofs/ConsensusVersion.lean`).
+`Fork.le_consensus_iff` states that, from Phase 0, a fork and its consensus fork come at or after the same consensus forks.
+So a rule that branches on consensus forks alone answers at both alike.
+`Config.forkAtEpoch_consensus` states that the fork at an epoch is a consensus fork.
+
+The upgrades of the state and the checks of a fork take only consensus forks.
+`Config.consensus_of_nextFork` states that only a consensus fork has a next fork, so no upgrade starts from BPO1 to BPO5.
+The node record still counts each BPO fork as a next fork, through the epochs at which the digest changes.
+`stateTransitionAcross_consensus` (`Consensus/Proofs/Transition/ForkBoundary.lean`) states that a block that the transition accepts is of a consensus fork.
+`BeaconApi.checkUpdateFork_consensus` (`Consensus/Proofs/BeaconApi/LightClient.lean`) states the same for a light client update.
+
+Most consensus exports read a fork name through `forkOf`, which returns the consensus fork in force at the named fork.
+`forkOf_consensus` (`Consensus/Proofs/Exports/Parameters.lean`) states that it returns a consensus fork, and `forkOf_of_fusaka` that it reads the names of Fusaka and BPO1 to BPO5 alike as Fusaka.
+So these exports answer at a BPO name as at `fusaka`, and their checks of a fork accept the name as they accept `fusaka`.
+The upgrade export reads its name as it is, so it refuses a BPO name, which starts no upgrade.
+The gossip and request-response exports read a name before Phase 0 too, and they branch only on consensus forks.
+So by `Fork.le_consensus_iff` they also answer at a BPO name as at `fusaka`, which `bindings/python/tests/consensus/test_gossip.py` and `test_reqresp.py` check.
+
+A BPO fork still changes the fork digest, since from Fulu the digest masks the root of the fork data with a hash of the blob parameters.
+`computeForkDigest_of_fulu_le` (`Consensus/Proofs/Signing.lean`) states that mask.
 
 ### Fork digests
 

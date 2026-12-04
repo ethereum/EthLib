@@ -144,3 +144,11 @@ def test_heze_upgrades_with_an_unset_start_index():
     # Heze drops both indices, so the upgrade succeeds and gives the same state.
     upgraded = consensus.upgrade_state("minimal", "hegota", pre)
     assert consensus.upgrade_state("minimal", "hegota", unset) == upgraded
+
+
+@pytest.mark.parametrize("fork", ["bpo1", "bpo2", "bpo3", "bpo4", "bpo5", "paris"])
+def test_no_upgrade_to_a_fork_of_no_consensus_change(fork: str):
+    # A BPO fork, or a fork of only the execution layer, starts no upgrade of the state.
+    with raises(consensus.TransitionError, f"no upgrade to {fork}") as info:
+        consensus.upgrade_state("minimal", fork, b"")
+    assert info.value.code == 0

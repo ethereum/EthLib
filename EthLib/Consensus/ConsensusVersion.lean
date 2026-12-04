@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Fork
 public import EthLib.Consensus.Config
+public import EthLib.Consensus.ForkSchedule
 
 /-!
 # `Consensus.ConsensusVersion`
@@ -115,23 +116,24 @@ namespace EthLib.Base.Fork
 
 open EthLib.Consensus (ConsensusVersion)
 
-/-- The consensus version of a fork: that of the latest consensus fork at or before it.
-
-A fork of the blob schedule, BPO1 to BPO5, has the version of Fulu.
-
-Before Phase 0 the beacon chain does not exist, so no fork there has a version.
-
-The schema names no version for Heze yet, so Hegotá has none. -/
+/-- From Phase 0, the consensus version of the consensus fork in force at a fork. -/
 def consensusVersion? (fork : Fork) : Option ConsensusVersion :=
-  if .hegota ≤ fork then none
-  else if .glamsterdam ≤ fork then some .gloas
-  else if .fusaka ≤ fork then some .fulu
-  else if .pectra ≤ fork then some .electra
-  else if .dencun ≤ fork then some .deneb
-  else if .shapella ≤ fork then some .capella
-  else if .bellatrix ≤ fork then some .bellatrix
-  else if .altair ≤ fork then some .altair
-  else if .phase0 ≤ fork then some .phase0
-  else none
+  -- Before Phase 0 the beacon chain does not exist, so no fork there has a version.
+  if fork < .phase0 then none
+  else
+    -- A fork of only the execution layer or the blob schedule keeps the version before it.
+    --
+    -- So BPO1 to BPO5 have the version of Fulu.
+    match fork.consensus with
+    | .phase0 => some .phase0
+    | .altair => some .altair
+    | .bellatrix => some .bellatrix
+    | .shapella => some .capella
+    | .dencun => some .deneb
+    | .pectra => some .electra
+    | .fusaka => some .fulu
+    | .glamsterdam => some .gloas
+    -- The schema names no version for Heze yet, so Hegotá has none.
+    | _ => none
 
 end EthLib.Base.Fork
