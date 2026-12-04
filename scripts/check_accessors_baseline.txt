@@ -74,7 +74,6 @@ Option.getD EthLib.Execution.History.ereFileName 1
 Option.getD EthLib.Execution.Rpc.BlockRecord.gasBefore 1
 Option.getD EthLib.Execution.Rpc.ChainView.feeHistory 1
 List.getD EthLib.Execution.Transactions.checkContents 1
-List.getD EthLib.Execution.Transactions.validateBlobs 2
 List.getD EthLib.Networking.Discv4.signatureOf 1
 Array.getD EthLib.Networking.Discv5.sessionKey 1
 List.getLastD EthLib.Networking.Gossip.singular 1

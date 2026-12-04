@@ -16956,7 +16956,7 @@
       {"constructor": "blobsNotElided", "code": 106}]}],
    "error_class": "TransactionError",
    "docstring":
-   "Check the network form of a blob transaction with its blobs elided, as eth/72 sends it.\n\nIt returns the bytes of the transaction alone, as a block holds it.\n\nThe cell proofs are not verified, since they need the cells, and the transaction is not checked."},
+   "Check the network form of a blob transaction with its blobs elided, as eth/72 sends it.\n\nIt returns the bytes of the transaction alone, as a block holds it.\n\nNo commitment or proof is read as a KZG point, since that waits for the cells.\n\nThe transaction itself is not checked."},
   {"summary":
    "The packet `auth` from the initiator to the recipient's public key.",
    "signature":
