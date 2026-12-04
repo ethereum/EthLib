@@ -1859,7 +1859,7 @@ def snappy_decompress(block: bytes, /) -> bytes:
     ...
 
 def snappy_compress(data: bytes, /) -> bytes:
-    """A Snappy block of the input: the length as a varint, then literals and copies."""
+    """The Snappy block of the input, or a refusal of an input longer than a preamble can declare."""
     ...
 
 def snappy_decode_frames(stream: bytes, /) -> bytes:

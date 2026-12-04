@@ -9,7 +9,7 @@ import EthLib.Base.Proofs.CodeInjective
 
 Properties of the Snappy framing format, against `framing_format.txt` of `google/snappy`:
 
-<https://github.com/google/snappy/blob/7406111ac4ae539ea0db8b7ea2dc76730cd957f4/framing_format.txt>
+<https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/framing_format.txt>
 -/
 
 @[expose] public section

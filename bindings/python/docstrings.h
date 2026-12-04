@@ -1338,7 +1338,7 @@
   "The bytes a Snappy block decompresses to, or why it is not a valid block."
 
 #define DOC_snappy_compress \
-  "A Snappy block of the input: the length as a varint, then literals and copies."
+  "The Snappy block of the input, or a refusal of an input longer than a preamble can declare."
 
 #define DOC_snappy_decode_frames \
   "The bytes a framed stream decodes to, or why it is not a valid stream."

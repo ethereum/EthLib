@@ -10,7 +10,7 @@ The block that the compressor writes decompresses to its input.
 
 Source: [`format_description.txt`][format] of `google/snappy`.
 
-[format]: https://github.com/google/snappy/blob/7406111ac4ae539ea0db8b7ea2dc76730cd957f4/format_description.txt
+[format]: https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/format_description.txt
 -/
 
 @[expose] public section
@@ -189,5 +189,23 @@ theorem readPreamble_compress {src : ByteArray} (h : src.size ≤ maxUncompresse
       (compressLoop src (Array.replicate (2 ^ tableBits) 0) 0 0 ByteArray.empty).data.toList) := by
   rw [compress_eq, ByteArray.data_append, Array.toList_append, List.toList_toArray,
     readPreamble_encode _ (by simpa using h)]
+
+/-! ## The checked compressor -/
+
+/-- The checked compressor writes the block of an input that a preamble can declare.
+
+It refuses every longer input, by its size. -/
+theorem compressChecked_eq (src : ByteArray) :
+    compressChecked src = if src.size ≤ maxUncompressedLength then .ok (compress src)
+      else .error (.inputTooLarge src.size) := rfl
+
+/-- A block that the checked compressor writes decompresses back to its input. -/
+theorem decompress_of_compressChecked {src block : ByteArray}
+    (h : compressChecked src = .ok block) : decompress block = .ok src := by
+  rw [compressChecked_eq] at h
+  split at h
+  · cases h
+    exact decompress_compress ‹_›
+  · cases h
 
 end EthLib.Networking.Proofs.Snappy.Compress

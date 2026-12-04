@@ -12845,7 +12845,7 @@
       {"constructor": "trailingBytes", "code": 10}]}],
    "error_class": "ReqRespError",
    "docstring":
-   "The most compressed bytes a reader accepts after a declared length `n`: `32 + n + n / 6`.\n\nIt is the worst-case size of a Snappy block of `n` bytes, from `snappy.cc` of `google/snappy`:\n<https://github.com/google/snappy/blob/32ded457c0b1fe78ceb8397632c416568d6714a0/snappy.cc#L218>\n\nThe sum is a 64-bit integer, so a value of 2^64 or more is an error."},
+   "The most compressed bytes a reader accepts after a declared length `n`: `32 + n + n / 6`.\n\nIt is the worst-case size of a Snappy block of `n` bytes, from `snappy.cc` of `google/snappy`:\n<https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/snappy.cc#L224>\n\nThe sum is a 64-bit integer, so a value of 2^64 or more is an error."},
   {"summary":
    "The SSZ bytes of a payload, given the payload cap and the encoding bounds of its SSZ type.",
    "signature":
@@ -15003,20 +15003,32 @@
       {"constructor": "copyPastEnd", "code": 5},
       {"constructor": "copyOffsetZero", "code": 6},
       {"constructor": "copyOffsetTooLarge", "code": 7},
-      {"constructor": "lengthMismatch", "code": 8}]}],
+      {"constructor": "lengthMismatch", "code": 8},
+      {"constructor": "inputTooLarge", "code": 9}]}],
    "error_class": "SnappyError",
    "docstring":
    "The bytes a Snappy block decompresses to, or why it is not a valid block."},
   {"summary":
-   "A Snappy block of the input: the length as a varint, then literals and copies.",
+   "The Snappy block of the input, or a refusal of an input longer than a preamble can declare.",
    "signature": "(data: bytes) -> bytes",
    "sequence_reader": null,
-   "operation": "EthLib.Networking.Snappy.compress",
+   "operation": "EthLib.Networking.Snappy.compressChecked",
    "method": "snappy_compress",
-   "errors": [],
-   "error_class": null,
+   "errors":
+   [{"type": "EthLib.Networking.Snappy.SnappyError",
+     "codes":
+     [{"constructor": "preambleTruncated", "code": 1},
+      {"constructor": "preambleTooLong", "code": 2},
+      {"constructor": "preambleTooLarge", "code": 3},
+      {"constructor": "literalPastEnd", "code": 4},
+      {"constructor": "copyPastEnd", "code": 5},
+      {"constructor": "copyOffsetZero", "code": 6},
+      {"constructor": "copyOffsetTooLarge", "code": 7},
+      {"constructor": "lengthMismatch", "code": 8},
+      {"constructor": "inputTooLarge", "code": 9}]}],
+   "error_class": "SnappyError",
    "docstring":
-   "A Snappy block of the input: the length as a varint, then literals and copies.\n\nThe input must have at most 2^32 - 1 bytes, the largest length that a preamble can declare (§1).\n\nA longer input gives a preamble out of range, so decompression rejects the block.\n\nThe scan writes its elements straight after the preamble, so the body is not copied a second time."},
+   "The Snappy block of the input, or a refusal of an input longer than a preamble can declare.\n\nThe reference compressor refuses it too, in `InternalCompress` of [`snappy.cc`][snappy.cc].\n\n[snappy.cc]: https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/snappy.cc"},
   {"summary":
    "The bytes a framed stream decodes to, or why it is not a valid stream.",
    "signature": "(stream: bytes) -> bytes",
@@ -15033,7 +15045,8 @@
       {"constructor": "copyPastEnd", "code": 5},
       {"constructor": "copyOffsetZero", "code": 6},
       {"constructor": "copyOffsetTooLarge", "code": 7},
-      {"constructor": "lengthMismatch", "code": 8}]},
+      {"constructor": "lengthMismatch", "code": 8},
+      {"constructor": "inputTooLarge", "code": 9}]},
     {"type": "EthLib.Networking.Snappy.FrameError",
      "codes":
      [{"constructor": "missingStreamIdentifier", "code": 101},

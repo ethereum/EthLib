@@ -13,7 +13,7 @@ The `ssz_snappy` encoding of consensus-layer requests and responses.
 A payload is the SSZ bytes of a message, sent as a varint length, then a Snappy framed stream.
 
 The stream follows the framing format of Snappy:
-<https://github.com/google/snappy/blob/7406111ac4ae539ea0db8b7ea2dc76730cd957f4/framing_format.txt>
+<https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/framing_format.txt>
 
 These definitions take the whole message at once.
 
@@ -38,7 +38,7 @@ def MAX_ERROR_MESSAGE_SIZE : UInt64 := 256
 /-- The most compressed bytes a reader accepts after a declared length `n`: `32 + n + n / 6`.
 
 It is the worst-case size of a Snappy block of `n` bytes, from `snappy.cc` of `google/snappy`:
-<https://github.com/google/snappy/blob/32ded457c0b1fe78ceb8397632c416568d6714a0/snappy.cc#L218>
+<https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/snappy.cc#L224>
 
 The sum is a 64-bit integer, so a value of 2^64 or more is an error. -/
 def maxCompressedLen (n : UInt64) : Except ArithError UInt64 := do

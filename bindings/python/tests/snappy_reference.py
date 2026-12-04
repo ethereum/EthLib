@@ -1,7 +1,7 @@
 """A Snappy block decoder written from the format, and the ssz_snappy files of the tests."""
 
 # The decoder follows format_description.txt and shares no code with EthLib:
-# https://github.com/google/snappy/blob/7406111ac4ae539ea0db8b7ea2dc76730cd957f4/format_description.txt
+# https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/format_description.txt
 #
 # The 50 ssz_snappy files come from consensus-spec-tests.
 # `tests/consensus/snappy/README.md` gives their origin and how they were chosen.

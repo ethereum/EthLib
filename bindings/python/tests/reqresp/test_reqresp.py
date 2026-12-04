@@ -347,7 +347,7 @@ def test_empty_error_message_ignores_type_minimum():
 # It reads only data chunks, the only chunks that the encoders write.
 # A compressor may write other bytes for the same data, so the tests compare the decoded data.
 #
-# Frames: https://github.com/google/snappy/blob/7406111ac4ae539ea0db8b7ea2dc76730cd957f4/framing_format.txt
+# Frames: https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/framing_format.txt
 
 
 def _read_varint(data: bytes, at: int) -> tuple[int, int]:
