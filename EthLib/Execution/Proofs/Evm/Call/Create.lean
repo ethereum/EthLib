@@ -9,7 +9,7 @@ public import EthLib.Execution.Proofs.Evm.Gas.StateGas
 
 The theorems below cover the prices, the first checks and the refill of a creation.
 
-They also cover the code that it deploys and the memory that it leaves.
+They also cover the code that it deploys, the memory that it leaves and the address of a collision.
 
 Every instruction that may send a message keeps the size of memory a multiple of 32.
 -/
@@ -101,6 +101,28 @@ theorem popSalt_eq_ok {create2 : Bool} {evm after : Evm fork Meter} {salt : Opti
     obtain ⟨hst, hmem, -⟩ := popWord_eq_ok hp
     exact ⟨⟨word, rfl, hst⟩, popWord_sameContext hp, hmem⟩
 
+/-- A creation after payment, with any handler, succeeds only in a frame that is not static.
+
+From Shanghai, its init code must also fit the limit.
+
+It then gives the result of the launch that follows those two checks. -/
+theorem genericCreateUsing_eq_ok {α : Type}
+    {finish : StepResult fork Meter → Option (Address × Nat) → α} {evm : Evm fork Meter}
+    {value : U256} {initCode : ByteArray} {salt : Option U256} {r : α}
+    (h : genericCreateUsing finish evm value initCode salt = .ok r) :
+    (fork ≥ .shapella → initCode.size ≤ maxInitCodeSize fork) ∧
+      evm.message.isStatic = false ∧
+      launchCreateUsing finish evm value initCode salt = .ok r := by
+  unfold genericCreateUsing at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  rename_i hlim hstatic
+  refine ⟨fun hs => Nat.not_lt.mp fun hlt => hlim ⟨hs, hlt⟩, ?_, h⟩
+  revert hstatic
+  cases evm.message.isStatic <;> simp
+
 /-- A creation after payment succeeds only in a frame that is not static.
 
 From Shanghai, its init code must also fit the limit.
@@ -111,16 +133,53 @@ theorem genericCreate_eq_ok {evm : Evm fork Meter} {value : U256} {initCode : By
     (h : genericCreate evm value initCode salt = .ok result) :
     (fork ≥ .shapella → initCode.size ≤ maxInitCodeSize fork) ∧
       evm.message.isStatic = false ∧
-      launchCreate evm value initCode salt = .ok result := by
-  unfold genericCreate genericCreateUsing at h
-  split at h
-  · cases h
-  split at h
-  · cases h
-  rename_i hlim hstatic
-  refine ⟨fun hs => Nat.not_lt.mp fun hlt => hlim ⟨hs, hlt⟩, ?_, h⟩
-  revert hstatic
-  cases evm.message.isStatic <;> simp
+      launchCreate evm value initCode salt = .ok result :=
+  genericCreateUsing_eq_ok h
+
+/-- With any handler, a successful step of CREATE or CREATE2 reads its operands and launches.
+
+It grows memory before the launch.
+
+Its frame is not static, and from Shanghai its init code fits the limit.
+
+The salt of CREATE2 is the fourth word of the stack, and the frame keeps its context. -/
+theorem createStepUsing_eq_ok {α : Type}
+    {finish : StepResult fork Meter → Option (Address × Nat) → α} {create2 : Bool}
+    {evm : Evm fork Meter} {r : α} (h : createStepUsing finish create2 evm = .ok r) :
+    ∃ value start size salt rest paid,
+      evm.stack.val = value :: start :: size :: ((if create2 then [salt] else []) ++ rest) ∧
+      SameContext evm paid ∧
+      paid.memory =
+        memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy ∧
+      evm.message.isStatic = false ∧
+      (fork ≥ .shapella →
+        (memoryReadBytes paid.memory start.toNat size.toNat).size ≤ maxInitCodeSize fork) ∧
+      launchCreateUsing finish paid value (memoryReadBytes paid.memory start.toNat size.toNat)
+        (if create2 then some salt else none) = .ok r := by
+  unfold createStepUsing at h
+  by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
+  · simp [hs, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at h
+  obtain ⟨⟨value, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨start, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨size, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨salt, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨paid, h5, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨word, hsalt, s4⟩, sc4, m4⟩ := popSalt_eq_ok h4
+  obtain ⟨hlim, hstatic, hlaunch⟩ := genericCreateUsing_eq_ok h
+  obtain ⟨s1, m1, -⟩ := popWord_eq_ok h1
+  obtain ⟨s2, m2, -⟩ := popWord_eq_ok h2
+  obtain ⟨s3, m3, -⟩ := popWord_eq_ok h3
+  have sc : SameContext evm paid := (((((popWord_sameContext h1).trans
+    (popWord_sameContext h2)).trans (popWord_sameContext h3)).trans sc4).trans
+    (chargeGasAndMemory_sameContext h5))
+  have hm4 : e4.memory = evm.memory := m4.trans (m3.trans (m2.trans m1))
+  have hmem : paid.memory =
+      memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy := by
+    rw [memory_chargeGasAndMemory h5, hm4]
+  refine ⟨value, start, size, word, e4.stack.val, paid, ?_, sc, hmem, sc.message ▸ hstatic,
+    hlim, hsalt ▸ hlaunch⟩
+  rw [s1, s2, s3, s4]
 
 /-- A successful step of CREATE or CREATE2 reads its operands, grows memory and launches.
 
@@ -138,31 +197,8 @@ theorem createStep_eq_ok {create2 : Bool} {evm : Evm fork Meter} {result : StepR
       (fork ≥ .shapella →
         (memoryReadBytes paid.memory start.toNat size.toNat).size ≤ maxInitCodeSize fork) ∧
       launchCreate paid value (memoryReadBytes paid.memory start.toNat size.toNat)
-        (if create2 then some salt else none) = .ok result := by
-  unfold createStep createStepUsing at h
-  by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
-  · simp [hs, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at h
-  obtain ⟨⟨value, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨start, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨size, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨salt, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨paid, h5, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨word, hsalt, s4⟩, sc4, m4⟩ := popSalt_eq_ok h4
-  obtain ⟨hlim, hstatic, hlaunch⟩ := genericCreate_eq_ok h
-  obtain ⟨s1, m1, -⟩ := popWord_eq_ok h1
-  obtain ⟨s2, m2, -⟩ := popWord_eq_ok h2
-  obtain ⟨s3, m3, -⟩ := popWord_eq_ok h3
-  have sc : SameContext evm paid := (((((popWord_sameContext h1).trans
-    (popWord_sameContext h2)).trans (popWord_sameContext h3)).trans sc4).trans
-    (chargeGasAndMemory_sameContext h5))
-  have hm4 : e4.memory = evm.memory := m4.trans (m3.trans (m2.trans m1))
-  have hmem : paid.memory =
-      memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy := by
-    rw [memory_chargeGasAndMemory h5, hm4]
-  refine ⟨value, start, size, word, e4.stack.val, paid, ?_, sc, hmem, sc.message ▸ hstatic,
-    hlim, hsalt ▸ hlaunch⟩
-  rw [s1, s2, s3, s4]
+        (if create2 then some salt else none) = .ok result :=
+  createStepUsing_eq_ok h
 
 /-- A successful step of CREATE or CREATE2 launches from a frame with the same context.
 
@@ -190,6 +226,67 @@ theorem launchCreate_of_createStep {create2 : Bool} {evm : Evm fork Meter}
   rw [hsalt] at hlaunch
   rw [hmem] at hlaunch
   exact ⟨paid, sc, hlaunch⟩
+
+/-! ## A collision -/
+
+/-- A paid creation whose handler gets a collision names the address that it computes.
+
+That address has code or a nonce in the state of the frame. -/
+private theorem launchCreateUsing_collision {evm : Evm fork Meter} {value : U256}
+    {initCode : ByteArray} {salt : Option U256} {result : StepResult fork Meter}
+    {address : Address} {burned : Nat}
+    (h : launchCreateUsing Prod.mk evm value initCode salt = .ok (result, some (address, burned))) :
+    creationAddress evm.message.currentTarget
+        (evm.state.getAccount evm.message.currentTarget).nonce salt initCode = .ok address ∧
+      evm.state.accountDeployable address = false := by
+  unfold launchCreateUsing at h
+  dsimp only at h
+  split at h
+  · cases hs : skipCall (recordAccountRead { evm with returnData := .empty }
+        evm.message.currentTarget) 0 0 <;> simp [hs, Functor.map, Except.map] at h
+  obtain ⟨created, hcreated, h⟩ := Base.bind_ok_iff.mp h
+  rcases keepReads_eq_ok h with h | ⟨e, halted⟩
+  · obtain ⟨charged, hcharged, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨paid, hpaid, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨state, -, h⟩ := Base.bind_ok_iff.mp h
+    split at h
+    · simp at h
+    rename_i collides
+    obtain ⟨pushed, -, h⟩ := Base.bind_ok_iff.mp h
+    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq, Option.some.injEq] at h
+    obtain ⟨-, rfl, -⟩ := h
+    -- A record of a read changes no account, so the sender and the new address read the same.
+    have unread (tx : TransactionState) (read other : Address) :
+        (tx.recordAccountRead read).accountDeployable other = tx.accountDeployable other := rfl
+    refine ⟨hcreated, ?_⟩
+    have same := (chargeStateGas_sameContext hcharged).trans (chargeGas_sameContext hpaid)
+    rw [same.state] at collides
+    simpa only [recordAccountRead, state_accessAddress, unread, Bool.not_eq_true] using collides
+  · simp at halted
+
+/-- A step of CREATE or CREATE2 that collides names the address that it would create.
+
+That address has code or a nonce in the state before the step. -/
+theorem createStepWithCharges_collision {create2 : Bool} {evm : Evm fork Meter}
+    {result : StepResult fork Meter} {address : Address} {burned : Nat}
+    (h : createStepWithCharges create2 evm = .ok (result, some (address, burned))) :
+    ∃ value start size salt rest,
+      evm.stack.val = value :: start :: size :: ((if create2 then [salt] else []) ++ rest) ∧
+      -- The current account, its nonce, the salt of CREATE2 and the init code give the address.
+      creationAddress evm.message.currentTarget
+          (evm.state.getAccount evm.message.currentTarget).nonce
+          (if create2 then some salt else none)
+          -- The init code is read from memory after it grows.
+          (memoryReadBytes
+            (memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy)
+            start.toNat size.toNat) = .ok address ∧
+      evm.state.accountDeployable address = false := by
+  obtain ⟨value, start, size, salt, rest, paid, stack, sc, hmem, -, -, h⟩ :=
+    createStepUsing_eq_ok h
+  obtain ⟨named, deployable⟩ := launchCreateUsing_collision h
+  rw [sc.message, sc.state, hmem] at named
+  rw [sc.state] at deployable
+  exact ⟨value, start, size, salt, rest, stack, named, deployable⟩
 
 /-! ## The refill -/
 

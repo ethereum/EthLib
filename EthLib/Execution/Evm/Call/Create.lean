@@ -113,8 +113,9 @@ def resumeCreate (fork : Fork) (caller : Evm fork Meter) (newAccount : Nat) (add
   let evm ← pushWord { evm with returnData } word
   return advance evm
 
-/-- A paid creation, whose step and the gas that a collision burns go to `finish`. -/
-@[inline] def launchCreateUsing {α : Type} (finish : StepResult fork Meter → Option Nat → α)
+/-- A paid creation, whose step and the address and gas of a collision go to `finish`. -/
+@[inline] def launchCreateUsing {α : Type}
+    (finish : StepResult fork Meter → Option (Address × Nat) → α)
     (evm : Evm fork Meter) (value : U256) (initCode : ByteArray)
     (salt : Option U256) : Except EvmError α :=
   -- The return data becomes empty.
@@ -189,7 +190,9 @@ def resumeCreate (fork : Fork) (caller : Evm fork Meter) (newAccount : Nat) (add
         -- EIP-8037: on an address collision, the state gas of the new account is refilled.
         let evm ← pushWord (refillStateGas evm newAccount) 0
         -- The gas of the message is burned, as by an init code that halts at once.
-        return finish (.next (advance evm)) (some gas)
+        --
+        -- The collision names the new address, which has code or a nonce.
+        return finish (.next (advance evm)) (some (address, gas))
 
 /-- The step of a creation that has paid its price.
 
@@ -199,7 +202,8 @@ def launchCreate (evm : Evm fork Meter) (value : U256) (initCode : ByteArray)
   launchCreateUsing (fun result _ => result) evm value initCode salt
 
 /-- A paid creation after the checks of init code size and static frame, with its handler. -/
-@[inline] def genericCreateUsing {α : Type} (finish : StepResult fork Meter → Option Nat → α)
+@[inline] def genericCreateUsing {α : Type}
+    (finish : StepResult fork Meter → Option (Address × Nat) → α)
     (evm : Evm fork Meter) (value : U256) (initCode : ByteArray)
     (salt : Option U256) : Except EvmError α :=
   -- EIP-3860 rule 3, from Shanghai: init code over `MAX_INITCODE_SIZE` aborts the instruction.
@@ -219,8 +223,9 @@ def genericCreate (evm : Evm fork Meter) (value : U256) (initCode : ByteArray)
     (salt : Option U256) : Except EvmError (StepResult fork Meter) :=
   genericCreateUsing (fun result _ => result) evm value initCode salt
 
-/-- CREATE or CREATE2, whose step and the gas that a collision burns go to `finish`. -/
-@[inline] def createStepUsing {α : Type} (finish : StepResult fork Meter → Option Nat → α)
+/-- CREATE or CREATE2, whose step and the address and gas of a collision go to `finish`. -/
+@[inline] def createStepUsing {α : Type}
+    (finish : StepResult fork Meter → Option (Address × Nat) → α)
     (create2 : Bool) (evm : Evm fork Meter) : Except EvmError α := do
   -- From Glamsterdam, a creation in a static frame fails, before the pops.
   if fork ≥ .glamsterdam ∧ evm.message.isStatic then throw .writeInStaticContext
@@ -251,9 +256,9 @@ def createStep (create2 : Bool) (evm : Evm fork Meter) :
     Except EvmError (StepResult fork Meter) :=
   createStepUsing (fun result _ => result) create2 evm
 
-/-- The step of CREATE or CREATE2, with the gas that it burns when its address collides. -/
+/-- The step of CREATE or CREATE2, with the address and the gas of a collision. -/
 def createStepWithCharges (create2 : Bool) (evm : Evm fork Meter) :
-    Except EvmError (StepResult fork Meter × Option Nat) :=
+    Except EvmError (StepResult fork Meter × Option (Address × Nat)) :=
   createStepUsing Prod.mk create2 evm
 
 /-- The instruction of a creation opcode at fork `fork`.
@@ -266,9 +271,9 @@ def createInstruction (fork : Fork) :
   | .create2 => if .constantinople ≤ fork then some (createStep true) else none
   | _ => none
 
-/-- The instruction of a creation opcode, with the gas that a collision burns. -/
-def createInstructionWithCharges (fork : Fork) :
-    Op → Option (Evm fork Meter → Except EvmError (StepResult fork Meter × Option Nat))
+/-- The instruction of a creation opcode, with the address and the gas of a collision. -/
+def createInstructionWithCharges (fork : Fork) : Op →
+    Option (Evm fork Meter → Except EvmError (StepResult fork Meter × Option (Address × Nat)))
   | .create => some (createStepWithCharges false)
   | .create2 => if .constantinople ≤ fork then some (createStepWithCharges true) else none
   | _ => none

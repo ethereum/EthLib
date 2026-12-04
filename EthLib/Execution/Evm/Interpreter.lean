@@ -74,8 +74,8 @@ def step (fork : Fork) (evm : Evm fork Meter) : Except EvmError (StepResult fork
 inductive StepCharge where
   /-- The charges of a CALL-family instruction. -/
   | call (charge : CallCharge)
-  /-- The gas of the message that a creation burns when its address collides. -/
-  | collision (burned : Nat)
+  /-- The address of a creation that collides, and the gas of the message that it burns. -/
+  | collision (address : Base.Address) (burned : Nat)
 
 /-- The result of an opcode step and any charge evidence from a call or a creation. -/
 abbrev StepOutcome (fork : Fork) (Meter : Type) : Type :=
@@ -96,7 +96,8 @@ where
       | .error e => (.error e, none))
     <|> (createInstructionWithCharges fork op).map (fun run frame =>
       match run frame with
-      | .ok (result, burned) => (.ok result, burned.map .collision)
+      | .ok (result, collided) =>
+        (.ok result, collided.map fun (address, burned) => .collision address burned)
       | .error e => (.error e, none))
 
 /-- A choice among two instructions gives one of them. -/

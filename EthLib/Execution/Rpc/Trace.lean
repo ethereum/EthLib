@@ -270,7 +270,7 @@ def returnedCallGas {fork : Fork} {Meter : Type} [GasMeter Meter]
 It is 0 for any other step. -/
 def collisionGas {fork : Fork} {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) : Nat :=
   match (stepWithCharges fork evm).2 with
-  | some (.collision burned) => burned
+  | some (.collision _ burned) => burned
   | _ => 0
 
 /-- The gas cost that the logger reports for the step `result` of `evm`.

@@ -261,10 +261,10 @@ theorem callInstructionWithCharges_eq (fork : Fork) (op : Op) :
 
 /-- A map after a paid creation goes into its handler. -/
 private theorem map_launchCreateUsing {α β : Type} (f : α → β)
-    (finish : StepResult fork Meter → Option Nat → α) (evm : Evm fork Meter) (value : U256)
-    (initCode : ByteArray) (salt : Option U256) :
+    (finish : StepResult fork Meter → Option (Address × Nat) → α) (evm : Evm fork Meter)
+    (value : U256) (initCode : ByteArray) (salt : Option U256) :
     f <$> launchCreateUsing finish evm value initCode salt =
-      launchCreateUsing (fun result burned => f (finish result burned))
+      launchCreateUsing (fun result collided => f (finish result collided))
         evm value initCode salt := by
   unfold launchCreateUsing
   dsimp only
@@ -280,10 +280,10 @@ private theorem map_launchCreateUsing {α β : Type} (f : α → β)
 
 /-- A map after a paid creation and its checks goes into its handler. -/
 private theorem map_genericCreateUsing {α β : Type} (f : α → β)
-    (finish : StepResult fork Meter → Option Nat → α) (evm : Evm fork Meter) (value : U256)
-    (initCode : ByteArray) (salt : Option U256) :
+    (finish : StepResult fork Meter → Option (Address × Nat) → α) (evm : Evm fork Meter)
+    (value : U256) (initCode : ByteArray) (salt : Option U256) :
     f <$> genericCreateUsing finish evm value initCode salt =
-      genericCreateUsing (fun result burned => f (finish result burned))
+      genericCreateUsing (fun result collided => f (finish result collided))
         evm value initCode salt := by
   unfold genericCreateUsing
   split
@@ -294,9 +294,10 @@ private theorem map_genericCreateUsing {α β : Type} (f : α → β)
 
 /-- A map after a creation goes into its handler. -/
 private theorem map_createStepUsing {α β : Type} (f : α → β)
-    (finish : StepResult fork Meter → Option Nat → α) (create2 : Bool) (evm : Evm fork Meter) :
+    (finish : StepResult fork Meter → Option (Address × Nat) → α) (create2 : Bool)
+    (evm : Evm fork Meter) :
     f <$> createStepUsing finish create2 evm =
-      createStepUsing (fun result burned => f (finish result burned)) create2 evm := by
+      createStepUsing (fun result collided => f (finish result collided)) create2 evm := by
   unfold createStepUsing
   dsimp only
   split
@@ -350,7 +351,8 @@ theorem stepWithCharges_result (fork : Fork) (evm : Evm fork Meter) :
             simp only [hr, Option.map_some] at hcr
             rw [← hcr]
             show ((match run evm with
-              | .ok (result, burned) => (.ok result, burned.map .collision)
+              | .ok (result, collided) =>
+                (.ok result, collided.map fun (address, burned) => .collision address burned)
               | .error e => (.error e, none)) : StepOutcome fork Meter).1 =
                 (run evm).map Prod.fst
             cases run evm <;> rfl

@@ -94,15 +94,13 @@ theorem step_of_ofByte_eq_some {evm : Evm fork Meter} {op : Op} (h : evm.pc < ev
       obtain ⟨run, hrun⟩ := Option.isSome_iff_exists.mp hm
       exact .inr ⟨run, rfl, hrun, step_of_messageInstruction h decoded hi hrun⟩
 
-/-- A step that gives call charges ran a CALL-family opcode, and its call step gave them. -/
-theorem stepWithCharges_charge {evm : Evm fork Meter} {charge : CallCharge}
-    (h : (stepWithCharges fork evm).2 = some (.call charge)) :
-    ∃ (inCode : evm.pc < evm.code.size) (op : Op) (kind : CallKind)
-      (result : StepResult fork Meter),
-      Op.ofByte fork evm.code[evm.pc] = some op ∧
-        callInstructionWithCharges (Meter := Meter) fork op = some (callStepWithCharges kind) ∧
-        callStepWithCharges kind evm = .ok (result, some charge) ∧
-        (stepWithCharges fork evm).1 = .ok result := by
+/-- A step that gives charges ran the message instruction of the opcode at the program counter.
+-/
+private theorem stepWithCharges_of_charge {evm : Evm fork Meter} {c : StepCharge}
+    (h : (stepWithCharges fork evm).2 = some c) :
+    ∃ (inCode : evm.pc < evm.code.size) (op : Op) (run : Evm fork Meter → StepOutcome fork Meter),
+      Op.ofByte fork evm.code[evm.pc] = some op ∧ stepWithCharges.message fork op = some run ∧
+        stepWithCharges fork evm = run evm := by
   unfold stepWithCharges stepWith at h ⊢
   by_cases inCode : evm.pc < evm.code.size
   · refine ⟨inCode, ?_⟩
@@ -113,37 +111,98 @@ theorem stepWithCharges_charge {evm : Evm fork Meter} {charge : CallCharge}
       cases hi : instruction (Meter := Meter) fork op with
       | some run => simp [decoded, hi] at h
       | none =>
-        simp only [decoded, hi] at h ⊢
-        unfold stepWithCharges.message at h ⊢
-        cases hc : callInstructionWithCharges (Meter := Meter) fork op with
-        | none =>
-          cases hcr : createInstructionWithCharges (Meter := Meter) fork op with
-          | none =>
-            simp [hc, hcr, throw, throwThe, MonadExceptOf.throw, HOrElse.hOrElse, OrElse.orElse,
-              Option.orElse] at h
-          | some run =>
-            simp only [hc, hcr, Option.map_none, Option.map_some, HOrElse.hOrElse,
-              OrElse.orElse, Option.orElse] at h
-            cases hr : run evm with
-            | error e => simp [hr] at h
-            | ok p =>
-              obtain ⟨result, burned⟩ := p
-              cases burned <;> simp [hr] at h
-        | some run =>
-          obtain ⟨kind, rfl⟩ : ∃ kind, run = callStepWithCharges kind := by
-            cases op <;> simp [callInstructionWithCharges, callInstructionFor] at hc <;>
-              first | exact ⟨_, hc.symm⟩ | exact ⟨_, hc.2.symm⟩
-          refine ⟨op, kind, ?_⟩
-          simp only [hc, Option.map_some, HOrElse.hOrElse, OrElse.orElse, Option.orElse] at h ⊢
-          cases hr : callStepWithCharges kind evm with
-          | error e => simp [hr] at h
-          | ok p =>
-            obtain ⟨result, c⟩ := p
-            simp only [hr, Option.map_eq_some_iff, StepCharge.call.injEq,
-              exists_eq_right] at h
-            subst h
-            exact ⟨result, trivial, trivial, rfl, by simp⟩
+        cases hm : stepWithCharges.message (Meter := Meter) fork op with
+        | none => simp [decoded, hi, hm, throw, throwThe, MonadExceptOf.throw] at h
+        | some run => exact ⟨op, run, rfl, hm, by simp only [hi, hm]⟩
   · simp [inCode] at h
+
+/-- A step that gives call charges ran a CALL-family opcode, and its call step gave them. -/
+theorem stepWithCharges_charge {evm : Evm fork Meter} {charge : CallCharge}
+    (h : (stepWithCharges fork evm).2 = some (.call charge)) :
+    ∃ (inCode : evm.pc < evm.code.size) (op : Op) (kind : CallKind)
+      (result : StepResult fork Meter),
+      Op.ofByte fork evm.code[evm.pc] = some op ∧
+        callInstructionWithCharges (Meter := Meter) fork op = some (callStepWithCharges kind) ∧
+        callStepWithCharges kind evm = .ok (result, some charge) ∧
+        (stepWithCharges fork evm).1 = .ok result := by
+  obtain ⟨inCode, op, run, decoded, hm, he⟩ := stepWithCharges_of_charge h
+  rw [he] at h ⊢
+  refine ⟨inCode, op, ?_⟩
+  unfold stepWithCharges.message at hm
+  cases hc : callInstructionWithCharges (Meter := Meter) fork op with
+  | none =>
+    cases hcr : createInstructionWithCharges (Meter := Meter) fork op with
+    | none => simp [hc, hcr, HOrElse.hOrElse, OrElse.orElse, Option.orElse] at hm
+    | some crun =>
+      simp only [hc, hcr, Option.map_none, Option.map_some, HOrElse.hOrElse, OrElse.orElse,
+        Option.orElse, Option.some.injEq] at hm
+      subst hm
+      cases hr : crun evm with
+      | error e => simp [hr] at h
+      | ok p =>
+        obtain ⟨result, collided⟩ := p
+        cases collided <;> simp [hr] at h
+  | some crun =>
+    obtain ⟨kind, rfl⟩ : ∃ kind, crun = callStepWithCharges kind := by
+      cases op <;> simp [callInstructionWithCharges, callInstructionFor] at hc <;>
+        first | exact ⟨_, hc.symm⟩ | exact ⟨_, hc.2.symm⟩
+    simp only [hc, Option.map_some, HOrElse.hOrElse, OrElse.orElse, Option.orElse,
+      Option.some.injEq] at hm
+    subst hm
+    cases hr : callStepWithCharges kind evm with
+    | error e => simp [hr] at h
+    | ok p =>
+      obtain ⟨result, c⟩ := p
+      simp only [hr, Option.map_eq_some_iff, StepCharge.call.injEq, exists_eq_right] at h
+      subst h
+      exact ⟨kind, result, decoded, rfl, hr, by simp [hr]⟩
+
+/-- A step that gives a collision ran CREATE or CREATE2, whose creation step gave that collision.
+-/
+theorem stepWithCharges_collision {evm : Evm fork Meter} {address : Base.Address} {burned : Nat}
+    (h : (stepWithCharges fork evm).2 = some (.collision address burned)) :
+    ∃ (inCode : evm.pc < evm.code.size) (op : Op) (create2 : Bool)
+      (result : StepResult fork Meter),
+      Op.ofByte fork evm.code[evm.pc] = some op ∧
+        createInstructionWithCharges (Meter := Meter) fork op =
+          some (createStepWithCharges create2) ∧
+        createStepWithCharges create2 evm = .ok (result, some (address, burned)) ∧
+        (stepWithCharges fork evm).1 = .ok result := by
+  obtain ⟨inCode, op, run, decoded, hm, he⟩ := stepWithCharges_of_charge h
+  rw [he] at h ⊢
+  refine ⟨inCode, op, ?_⟩
+  unfold stepWithCharges.message at hm
+  cases hc : callInstructionWithCharges (Meter := Meter) fork op with
+  | some crun =>
+    simp only [hc, Option.map_some, HOrElse.hOrElse, OrElse.orElse, Option.orElse,
+      Option.some.injEq] at hm
+    subst hm
+    cases hr : crun evm with
+    | error e => simp [hr] at h
+    | ok p =>
+      obtain ⟨result, charge⟩ := p
+      cases charge <;> simp [hr] at h
+  | none =>
+    cases hcr : createInstructionWithCharges (Meter := Meter) fork op with
+    | none => simp [hc, hcr, HOrElse.hOrElse, OrElse.orElse, Option.orElse] at hm
+    | some crun =>
+      obtain ⟨create2, rfl⟩ : ∃ create2, crun = createStepWithCharges create2 := by
+        cases op <;> simp [createInstructionWithCharges] at hcr <;>
+          first | exact ⟨_, hcr.symm⟩ | exact ⟨_, hcr.2.symm⟩
+      simp only [hc, hcr, Option.map_none, Option.map_some, HOrElse.hOrElse, OrElse.orElse,
+        Option.orElse, Option.some.injEq] at hm
+      subst hm
+      cases hr : createStepWithCharges create2 evm with
+      | error e => simp [hr] at h
+      | ok p =>
+        obtain ⟨result, collided⟩ := p
+        cases collided with
+        | none => simp [hr] at h
+        | some collided =>
+          obtain ⟨address', burned'⟩ := collided
+          simp only [hr, Option.map_some, Option.some.injEq, StepCharge.collision.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h
+          exact ⟨create2, result, decoded, rfl, hr, by simp [hr]⟩
 
 section Loop
 

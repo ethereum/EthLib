@@ -7556,6 +7556,7 @@ The source leaves these points open, and EthLib picks:
 With `tracer` set to `callTracer`, the three methods return the call trace of [`call-tracer.yaml`](https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/schemas/call-tracer.yaml) (`Execution/Rpc/CallTracer.lean`).
 The call tracer is a second observer of the one interpreter: it opens a frame at each step that starts a message, and closes it at the end of that message, which the interpreter shows its observers.
 A call or a creation that starts no message, and a SELFDESTRUCT, give their frame from their step, with the charges that the step reports.
+The frame of a creation whose address collides names that address in its error, and that address is the one that the creation computes (`skippedCreateFrame_of_collision`, `Proofs/Rpc/CallTracer.lean`).
 A run with the call tracer gives what the run gives (`callTraceRun_output`, `Proofs/Rpc/CallTracer.lean`), and the call trace of a block is the trace of each transaction after those before it (`callTraceBlock_eq_ok`).
 `debug_traceCall` traces a call on the state after a block, prepared as `eth_call` prepares it, with either tracer (`Execution/Rpc/TraceCall.lean`).
 Its state overrides and its moves of precompiles follow `eth_simulateV1`, and a block override of withdrawals fails with `-32602`, as the method requires.
