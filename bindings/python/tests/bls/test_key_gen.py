@@ -11,7 +11,7 @@ from raising import raises
 #
 # File: ERCS/erc-2333.md, Test Cases
 # Repository: ethereum/ERCs
-# Commit: be307c948f28897adb8f25afcc253c2c909de35d
+# Commit: d2a890e9f118f2faf784d842fb9b8cc0c9645836
 
 ERC_2333 = [
     (
@@ -73,7 +73,7 @@ def test_rejects_short_input() -> None:
 #
 # File: ERCS/erc-2334.md, Path and Beacon Chain Specific Parameters
 # Repository: ethereum/ERCs
-# Commit: be307c948f28897adb8f25afcc253c2c909de35d
+# Commit: d2a890e9f118f2faf784d842fb9b8cc0c9645836
 
 
 @pytest.mark.parametrize(

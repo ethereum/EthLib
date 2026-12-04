@@ -220,8 +220,8 @@ The coin type may be any index, since [ERC-2334, Coin Type][coin] fixes none.
 
 Only [its beacon chain parameters][beacon] choose 3600.
 
-[coin]: https://github.com/ethereum/ERCs/blob/be307c948f28897adb8f25afcc253c2c909de35d/ERCS/erc-2334.md#coin-type
-[beacon]: https://github.com/ethereum/ERCs/blob/be307c948f28897adb8f25afcc253c2c909de35d/ERCS/erc-2334.md#coin-type-1
+[coin]: https://github.com/ethereum/ERCs/blob/d2a890e9f118f2faf784d842fb9b8cc0c9645836/ERCS/erc-2334.md#coin-type
+[beacon]: https://github.com/ethereum/ERCs/blob/d2a890e9f118f2faf784d842fb9b8cc0c9645836/ERCS/erc-2334.md#coin-type-1
 -/
 theorem parsePath_eq_ok_iff {text : String} {path : Path} :
     parsePath text = .ok path ↔

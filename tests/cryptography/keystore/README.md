@@ -1,6 +1,6 @@
 # ERC-2335 keystore and Unicode vectors
 
-`scrypt.json` and `pbkdf2.json` are the two keystores from ERC-2335 at ethereum/ERCs commit `be307c948f28897adb8f25afcc253c2c909de35d`.
+`scrypt.json` and `pbkdf2.json` are the two keystores from ERC-2335 at ethereum/ERCs commit `d2a890e9f118f2faf784d842fb9b8cc0c9645836`.
 Their password is `𝔱𝔢𝔰𝔱𝔭𝔞𝔰𝔰𝔴𝔬𝔯𝔡🔑`, whose prepared bytes are `0x7465737470617373776f7264f09f9491`.
 Both decrypt to `0x000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f`.
 The ERC material is CC0.
