@@ -1287,7 +1287,7 @@ def consensus_compute_new_state_root(name: str, fork: str, state: bytes, block: 
     ...
 
 def consensus_compute_on_chain_aggregate(name: str, fork: str, aggregates: list[bytes] | tuple[bytes, ...], /) -> bytes | None:
-    """From Electra: the attestation on chain from network aggregates, as SSZ bytes."""
+    """From Electra: the attestation on chain from network aggregates, as SSZ bytes, or none."""
     ...
 
 def consensus_process_sync_committee_contributions(name: str, fork: str, contributions: Sequence[bytes], /) -> bytes:

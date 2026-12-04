@@ -107,7 +107,7 @@ def computeOnChainAggregateOf (args : String × String × List ByteArray) :
   some <$> toResult none ((SszType.serialize attestation).mapError fun e =>
     UnreadArgument.mk s!"attestation rejected: {reprStr e}")
 
-/-- From Electra: the attestation on chain from network aggregates, as SSZ bytes.
+/-- From Electra: the attestation on chain from network aggregates, as SSZ bytes, or none.
 
 It is none when the aggregate signature is the point at infinity. -/
 @[export eth_consensus_compute_on_chain_aggregate]

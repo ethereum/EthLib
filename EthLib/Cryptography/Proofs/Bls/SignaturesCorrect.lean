@@ -651,7 +651,9 @@ theorem ethFastAggregateVerify_aggregate (sks : List SecretKey)
 
 /-! ## Aggregates at the point at infinity -/
 
-/-- The signatures of a message by some keys do not aggregate to the point at infinity. -/
+/-- The signatures of a message by some keys do not aggregate to the point at infinity.
+
+It holds for no keys, where the aggregation fails. -/
 def Apart (keys : List SecretKey) (message : ByteArray) : Prop :=
   ∀ signatures : List BLSSignature,
     List.Forall₂ (fun key sig => sign key message = .ok sig) keys signatures →
@@ -677,18 +679,22 @@ theorem sum_ne_zero_of_apart {keys : List SecretKey} {message : ByteArray}
   rw [hS, pointToSignature_congr hSrep G2.represents_zero, pointToSignature_eq, G2.compress_zero]
   rfl
 
-/-- Aggregates of honest signatures of one message aggregate as all those signatures do.
+/-- Aggregates of the signatures of one message by groups of keys aggregate as all those do.
 
-So their aggregate is not the point at infinity when that of all the signatures is not.
-
-There must be at least one group. -/
+So their aggregate is not the point at infinity when that of all the signatures is not. -/
 theorem aggregate_of_groups_ne_infinity {groups : List (List SecretKey)}
     {aggregates : List BLSSignature} {message : ByteArray}
     (joined : List.Forall₂ (fun keys joint => ∃ signatures,
       List.Forall₂ (fun key sig => sign key message = .ok sig) keys signatures ∧
         aggregate signatures.toArray = .ok joint) groups aggregates)
-    (nonempty : groups ≠ []) (apart : Apart groups.flatten message) :
+    (apart : Apart groups.flatten message) :
     aggregate aggregates.toArray ≠ .ok G2_POINT_AT_INFINITY := by
+  -- With no group there is no aggregate, and the aggregation fails.
+  by_cases empty : groups = []
+  · subst empty
+    obtain rfl := List.forall₂_nil_left_iff.mp joined
+    simp [aggregate]
+  have nonempty : groups ≠ [] := empty
   obtain ⟨Q, hQ, hv, hs⟩ := HashToCurve.hashToG2_total_inSubgroup message DST DST_size_ne_zero
   obtain ⟨b, hb⟩ := (G2.inSubgroup_iff_exists_represents hv).mp hs
   obtain ⟨R, hR, hRrep⟩ := aggregate_groups hQ hb joined nonempty

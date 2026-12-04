@@ -909,7 +909,7 @@
   "The root of the state after a block, to set as its state root, as 32 bytes."
 
 #define DOC_consensus_compute_on_chain_aggregate \
-  "From Electra: the attestation on chain from network aggregates, as SSZ bytes."
+  "From Electra: the attestation on chain from network aggregates, as SSZ bytes, or none."
 
 #define DOC_consensus_process_sync_committee_contributions \
   "From Altair: the sync aggregate of a block from the contributions of subcommittees."

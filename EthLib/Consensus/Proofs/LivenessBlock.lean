@@ -19,7 +19,7 @@ open Base Cryptography.Bls Serialization.Ssz Serialization.Ssz.SszType
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config}
 
-/-- The signing root of the honest vote of a slot of the current epoch, for a committee. -/
+/-- The signing root of the honest vote at a slot, targeting the current epoch, for a committee. -/
 def IsVoteRoot (config : Config) (state : BeaconState preset fork) (slot : Slot)
     (index : CommitteeIndex) (root : Root) : Prop :=
   -- The vote is at the slot; its index is the committee before Electra, and zero from Electra.

@@ -10165,7 +10165,7 @@
    "docstring":
    "The root of the state after a block, to set as its state root, as 32 bytes.\n\nThe signature checks of the operations run unless the last argument is false.\n\nThe execution layer accepts every payload, as in the vectors."},
   {"summary":
-   "From Electra: the attestation on chain from network aggregates, as SSZ bytes.",
+   "From Electra: the attestation on chain from network aggregates, as SSZ bytes, or none.",
    "signature":
    "(name: str, fork: str, aggregates: list[bytes] | tuple[bytes, ...]) -> bytes | None",
    "sequence_reader": "list_or_tuple",
@@ -10192,7 +10192,7 @@
       {"constructor": "duty", "code": 16}]}],
    "error_class": "ProposerError",
    "docstring":
-   "From Electra: the attestation on chain from network aggregates, as SSZ bytes.\n\nIt is none when the aggregate signature is the point at infinity."},
+   "From Electra: the attestation on chain from network aggregates, as SSZ bytes, or none.\n\nIt is none when the aggregate signature is the point at infinity."},
   {"summary":
    "From Altair: the sync aggregate of a block from the contributions of subcommittees.",
    "signature":

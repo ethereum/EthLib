@@ -681,7 +681,7 @@ theorem honestSlotAggregate_exists_ok (electra : .pectra ≤ fork)
       (committees.flatMap (honestSigners honest)).map key := by
     rw [← flat]
     simp [List.flatMap, List.map_flatten, List.map_map, Function.comp_def]
-  have apart := Signatures.aggregate_of_groups_ne_infinity joined (by simpa using someSelected)
+  have apart := Signatures.aggregate_of_groups_ne_infinity joined
     (flatKeys ▸ slotApart domain root domained rooted)
   obtain ⟨attestation, joinedOk⟩ := computeOnChainAggregate_exists_ok named ordered nonempty
     bitsFit ⟨signature, aggregated, fun infinity => apart (infinity ▸ aggregated)⟩
