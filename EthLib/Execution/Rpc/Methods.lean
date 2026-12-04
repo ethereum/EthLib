@@ -299,9 +299,7 @@ def idOf : Json → RequestId
     | none => .null
   | _ => .null
 
-/-- Whether a JSON value is a notification: an object of version `2.0` with a method, no id.
-
-Its parameters, when present, are an array or an object. -/
+/-- Whether a JSON value is a notification: an object of version `2.0` with a method, no id. -/
 def isNotification : Json → Bool
   | .obj kvs =>
     let members := kvs.toList

@@ -1213,10 +1213,10 @@ def test_notification_params_by_name() -> None:
 
 
 # JSON-RPC 2.0, section 4.2: parameters, when present, are an array or an object.
-# Section 7 answers an object without an id and with the params "bar" with -32600 and the id null.
+# So an object without an id whose params is another value is no notification, and gets -32600.
 @pytest.mark.parametrize("params", ['"bar"', "1", "true", "null"])
 def test_unstructured_params_not_a_notification(params: str) -> None:
-    """An object without an id whose params is no array or object gets -32600."""
+    """An object without an id whose params is neither an array nor an object gets -32600."""
     answer = _error('{"jsonrpc":"2.0","method":"eth_chainId","params":' + params + "}")
     assert answer["id"] is None
     assert answer["error"] == {

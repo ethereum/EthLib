@@ -1,11 +1,14 @@
 module
 
 public import EthLib.Execution.Rpc.Methods
+public import EthLib.Execution.Proofs.Rpc.Request
 
 /-!
 # Proofs: the methods of the chain view
 
 A notification gets no response, as section 4.1 of JSON-RPC 2.0 requires.
+
+An object whose parameters are neither an array nor an object gets an invalid request error.
 
 A request of a method that the view does not serve gets the error of a method not found.
 
@@ -28,17 +31,24 @@ theorem answerJson_notification (v : ChainView) {j : Json} (h : isNotification j
     v.answerJson j = none := by
   simp [answerJson, h]
 
-/-- An object whose parameters are neither an array nor an object gets a response.
-
-Section 4.2 of JSON-RPC 2.0 asks for structured parameters, so the object is no notification. -/
-theorem answerJson_isSome_of_params (v : ChainView) {kvs : Std.TreeMap.Raw String Json}
+/-- An object whose parameters are neither an array nor an object gets an invalid request error. -/
+theorem answerJson_of_unstructured_params (v : ChainView) {kvs : Std.TreeMap.Raw String Json}
     {params : Json} (hp : kvs.toList.lookup "params" = some params)
     (harr : ∀ items, params ≠ .arr items) (hobj : ∀ fields, params ≠ .obj fields) :
-    (v.answerJson (.obj kvs)).isSome := by
-  -- The match on the parameters fails, so the conjunction of the notification is false.
+    ∃ reason, v.answerJson (.obj kvs) = some (responseJson
+      { id := idOf (.obj kvs), outcome := .error (RpcError.invalidRequest reason) }) := by
+  -- The parameters take the last case of the match, so the object is no notification.
   have hn : isNotification (.obj kvs) = false := by
     cases params <;> simp_all [isNotification]
-  simp [answerJson, hn]
+  -- The reader of requests takes only parameters that are missing or an array.
+  cases hr : request (.obj kvs) with
+  | error reason => exact ⟨reason, by simp [answerJson, hn, hr]⟩
+  | ok r =>
+    obtain ⟨_, he, -, -, -, -, hparams⟩ := request_eq_ok_iff.mp hr
+    cases he
+    rcases hparams with ⟨habsent, -⟩ | hgiven
+    · simp [hp] at habsent
+    · exact absurd (Option.some.inj (hp.symm.trans hgiven)) (harr _)
 
 /-- A request of a method that the view does not serve fails with the code of a method not found. -/
 theorem call_unknown (v : ChainView) {method : String} (params : List Json)
