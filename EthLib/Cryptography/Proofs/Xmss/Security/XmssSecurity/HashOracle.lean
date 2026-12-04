@@ -109,6 +109,7 @@ def IsAdvHash : (OracleWorld + SigningSpec).Domain → Prop
   | .inl (.inr _) => True
   | _ => False
 
+/-- Whether a query is a hash query of the adversary, decided classically. -/
 noncomputable instance : DecidablePred IsAdvHash := Classical.decPred _
 
 end XmssSecurity.Ghost

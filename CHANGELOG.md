@@ -12,9 +12,11 @@ Not yet released.
 - In Lean, the leanXMSS security theorems take their model bound from the own-query proof `XmssSecurity.Fresh.forgeAdvantage_le_of_adversaryBound` (`Cryptography/Proofs/Xmss/Security/Fresh/Main.lean`), which bounds the model by `(2q + 344) / 2^128`.
   Every existing statement is unchanged: `Xmss.Unforgeability.unforgeable`, `stronglyUnforgeable`, the permutation, stateless, multi-key and signing-error bounds, `advantage_le_afterKeygen` and `advantage_le_afterKeygen_terms`.
   `stronglyUnforgeable_173` (`Cryptography/Proofs/Xmss/Unforgeability/AdversaryBudget.lean`) bounds a forgery by `(qH + 173) / 2^127` for the adversary's own calls.
-  `advantage_le_afterKeygen_fresh` (`Cryptography/Proofs/Xmss/Unforgeability/AfterKeygen.lean`) states the all-calls bound with a model term of `0` below `172` calls after key generation and `r / 2^127` from there on, and `advantage_le_afterKeygen_one` gives `(q - K + 1) / 2^127`.
+  `advantage_le_afterKeygen_piecewise` (`Cryptography/Proofs/Xmss/Unforgeability/AfterKeygen.lean`) states the all-calls bound with a model term of `0` below `172` calls after key generation and `r / 2^127` from there on, and `advantage_le_afterKeygen_add_one` gives `(q - K + 1) / 2^127`.
   `Xmss.Cost.length_queriesWith_verifyWith` (`Cryptography/Proofs/Xmss/Cost.lean`) shows that an accepting verification makes exactly `172` calls under fixed answers.
-  `XmssSecurity.VerifierReserve.forgeAdvantage_le_afterKeygen` (`Cryptography/Proofs/Xmss/Security/XmssSecurity/VerifierReserve/Model.lean`) reserves those calls in the model's budget.
+  `XmssSecurity.VerifierReserve.forgeAdvantage_le_afterKeygen` (`Cryptography/Proofs/Xmss/Security/Fresh/VerifierReserve.lean`) reserves those calls in the model's budget.
+  `XmssSecurity.Bridge.realGame_security` moves to `Cryptography/Proofs/Xmss/Security/Fresh/RealGame.lean`, with the same statement; `realGame_le_q_of_afterKeygenSecurity` (`Cryptography/Proofs/Xmss/Security/XmssSecurity/Proof/Bridge/Security.lean`) states it from any `HasAfterKeygenSecurity Concrete.scheme`.
+  `HashSig.evalWithAnswerFn_counted` and `HashSig.countHashQueries_liftM_hash` (`Cryptography/Proofs/HashSig/CountedCalls.lean`) count a computation's queries under fixed answers and lifted to a hash oracle.
   `XmssSecurity.Ghost.IsAdvHash` moves to `Cryptography/Proofs/Xmss/Security/XmssSecurity/HashOracle.lean`, with the same statement.
 
 - In Lean, `bestUpdatesByPeriod` (`Consensus/LightClient/FullNode.lean`) gives the best light client update of each sync committee period among the updates of a full node.
@@ -1801,6 +1803,7 @@ Not yet released.
   Their declarations are gone, among them `XmssSecurity.CappedChain.capped_forgeAdvantage_le_of_adversaryBound` and `XmssSecurity.Proof.concreteScheme_afterKeygenSecurity`.
   `XmssSecurity.Fresh.capped_forgeAdvantage_le_of_adversaryBound` states the same `(2q + 634) / 2^128` bound, and `XmssSecurity.VerifierReserve.afterKeygenSecurity` states `HasAfterKeygenSecurity Concrete.scheme`.
   Every public leanXMSS theorem keeps its statement; the bridge from EthLib's game to the model (`Proof/Bridge/`, `Proof/Deterministic/`, `Proof/Seeded/`) stays.
+  `XmssSecurity.Bridge.realGame_security` keeps its statement but moves to `Cryptography/Proofs/Xmss/Security/Fresh/RealGame.lean`; a caller that imports `Proof/Bridge/Security.lean` alone imports that module, or `Proofs/Xmss/Security.lean`, instead.
 
 - Before Amsterdam, the `traceTransfers` logs of `eth_simulateV1` include a move of ether from an account to itself, by a transaction, a call or SELFDESTRUCT, since the notes of `eth_simulateV1` list no such exception; only EIP-7708 skips it, from Amsterdam.
   A CALLCODE with value logs nothing, since its value stays with the current account; the notes are silent on it, so this is EthLib's choice.

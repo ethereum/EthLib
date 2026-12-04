@@ -20,7 +20,7 @@ A run of positive probability makes every search try all its trials, so no budge
 The [comparison in `SOUNDNESS.md`](../../../../../SOUNDNESS.md#budgets-of-the-hash-based-signature-theorems) lists the bounds whose budget counts only the adversary's own calls.
 
 The real game runs EthLib's own algorithms, with the hash a query to the random oracle, and its signer keeps its key across requests.
-The theorem about it is `XmssSecurity.Bridge.realGame_security` (`XmssSecurity/Proof/Bridge/Security.lean`).
+The theorem about it is `XmssSecurity.Bridge.realGame_security` (`Fresh/RealGame.lean`).
 `Proofs/Xmss/Unforgeability.lean` proves that EthLib's game is that real game, and states the bound as `Unforgeability.unforgeable`.
 The statement uses only EthLib's definitions of the scheme.
 
@@ -34,11 +34,11 @@ The directories follow that route:
 | --- | --- |
 | `XmssSecurity/Proof/Bridge/` | EthLib's real game, step by step, to the model's game |
 | `Fresh/` | the model's game for an adversary with `q` hash queries of its own: `(2q + 344) / 2^128` |
-| `XmssSecurity/VerifierReserve/` | the model's game for a budget of `r` calls after key generation: `0` below `172`, else `r / 2^127` |
+| `XmssSecurity/VerifierReserve/`, `Fresh/VerifierReserve.lean` | the model's game for a budget of `r` calls after key generation: `0` below `172`, else `r / 2^127` |
 | `XmssSecurity/Scheme.lean` | the model: leanXMSS with precomputed keys |
 
 `Fresh/Main.lean` proves the own-query bound, `XmssSecurity.Fresh.forgeAdvantage_le_of_adversaryBound`.
-An accepting verification makes exactly `172` calls, so a budget after key generation leaves the adversary at most `r - 172` of its own (`XmssSecurity/VerifierReserve/`).
+An accepting verification makes exactly `172` calls, so a budget after key generation leaves the adversary at most `r - 172` of its own (`Fresh/VerifierReserve.lean`).
 The rest of `XmssSecurity/Proof/` holds the bridge's steps and the model's random-oracle semantics.
 
 The model is a device of the proof, not a second statement.
@@ -62,13 +62,14 @@ leanerVM's [`lean_xmss/README.md`](https://github.com/Verified-zkEVM/leanerVM/bl
 
 ## Source
 
-The proof is adapted from [Verified-zkEVM/leanerVM](https://github.com/Verified-zkEVM/leanerVM) at commit [`c27abd774a274f745921dc1dd14a6a2c1728c3de`](https://github.com/Verified-zkEVM/leanerVM/tree/c27abd774a274f745921dc1dd14a6a2c1728c3de/lean_xmss), branch `mumbai`, directory `lean_xmss/XmssSecurity/`.
+The bridge and the model, in `XmssSecurity/`, are adapted from [Verified-zkEVM/leanerVM](https://github.com/Verified-zkEVM/leanerVM) at commit [`c27abd774a274f745921dc1dd14a6a2c1728c3de`](https://github.com/Verified-zkEVM/leanerVM/tree/c27abd774a274f745921dc1dd14a6a2c1728c3de/lean_xmss), branch `mumbai`, directory `lean_xmss/XmssSecurity/`.
 The scheme it is about is EthLib's leanXMSS, in `EthLib/Cryptography/Xmss/`.
+`Fresh/` and `XmssSecurity/VerifierReserve/` are written for EthLib and come from no other source.
 
 ## License
 
 These files are under CC0, like the rest of EthLib (`LICENSE` at the root).
-leanerVM ships them under MIT or Apache-2.0, and their copyright holder, leanEthereum, releases them to EthLib under CC0.
+leanerVM ships the files adapted from it under MIT or Apache-2.0, and their copyright holder, leanEthereum, releases them to EthLib under CC0.
 
 ## What changed here
 

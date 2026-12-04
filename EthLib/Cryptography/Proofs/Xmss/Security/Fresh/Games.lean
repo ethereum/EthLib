@@ -20,7 +20,7 @@ namespace XmssSecurity.Fresh
 
 /-! ## The adversary and the win -/
 
--- A hash query of the adversary: the predicate that the public own-query budget counts.
+-- A hash query of the adversary: the predicate of `isQueryBoundP_modelAdversary`.
 export XmssSecurity.Ghost (IsAdvHash)
 
 /-- `A'`: the adversary, then the verification of its forgery, as one oracle program. -/

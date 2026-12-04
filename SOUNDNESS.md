@@ -143,7 +143,7 @@ A cap on every path bounds every run.
 | Theorem | Scheme and oracle | Keys and requests | Adversary's calls | Key generation `K` | Each request `S` | Verification `V` | Forgery probability at most |
 |----|----|----|----|----|----|----|----|
 | [`Xmss.Unforgeability.unforgeable`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/Game.lean) | leanXMSS, random oracle | One key, any number of requests | In `q` | In `q` | In `q` | In `q` | `q / 2^127`, for `q >= 1` |
-| [`Xmss.Unforgeability.advantage_le_afterKeygen`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/AfterKeygen.lean) | leanXMSS, random oracle | One key, any number of requests | In `q` | `205 * 2^16 + 1`, deducted from `q` | In `q` | In `q` | `(q - K + 146) / 2^127`; `(q - K + 1) / 2^127` by `advantage_le_afterKeygen_one` |
+| [`Xmss.Unforgeability.advantage_le_afterKeygen`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/AfterKeygen.lean) | leanXMSS, random oracle | One key, any number of requests | In `q` | `205 * 2^16 + 1`, deducted from `q` | In `q` | In `q` | `(q - K + 146) / 2^127`; `(q - K + 1) / 2^127` by `advantage_le_afterKeygen_add_one` |
 | [`Xmss.Unforgeability.advantage_le_adversaryBudget`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/AdversaryBudget.lean) | leanXMSS, random oracle | One key, `r` requests | `q` calls of `H` | `205 * 2^16 + 1` | `2^33 + 205 * 2^16 + 407` | `172` | `(q + K + r S + V) / 2^127` |
 | [`Xmss.Unforgeability.stronglyUnforgeable`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/AdversaryBudget.lean) | leanXMSS, random oracle | One key, at most `2^32` requests | `q` calls of `H` | In the slack, under the cap | In the slack, under the cap | In the slack | `(q + 318) / 2^127`; `(q + 173) / 2^127` by `stronglyUnforgeable_173` |
 | [`Xmss.Unforgeability.stronglyUnforgeable_randomPermutationModel`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/Permutation.lean) | leanXMSS, Keccak-256 over a uniform permutation | One key, at most `2^32` requests | `q` calls of the permutation or its inverse | In the slack, under the cap | In the slack, under the cap | In the slack | `(q + 319) / 2^127` |
@@ -169,7 +169,8 @@ The slack theorems of leanSPHINCS take a limit of `2^30` requests in the same wa
 The random-oracle theorem does not use it, since its model charges the signer nothing.
 The permutation theorem uses it to keep the scheme's calls of the permutation at most `2^128`.
 
-The slack `318` is at least the slack `173` of `stronglyUnforgeable_173`, which comes from the verification's `172` calls and the two guesses of the seed, as [XMSS](#xmss) explains.
+The slack `318` exceeds the `173` that the proof needs (`stronglyUnforgeable_173`).
+The `173` pays for the verification's `172` calls and the two guesses of the seed, as [XMSS](#xmss) explains.
 The slack `319` adds one unit `2^-127` for the step from the random oracle to Keccak-256 over a uniform permutation (`keccakOutput_indifferentiable`).
 That permutation stands for Keccak-f[1600], and the adversary evaluates it in both directions.
 Keccak-256 of an input of `b` blocks makes at most `b` calls of the permutation (`HashSig.isChargeBound_keccak256LanesWith_forward`), so an adversary that hashes pays for each block.
@@ -345,13 +346,13 @@ It bounds every run, including the unlucky ones, so the bound is weaker than `2^
 Two more theorems in [`AfterKeygen.lean`](EthLib/Cryptography/Proofs/Xmss/Unforgeability/AfterKeygen.lean) take the same budget `q` and deduct the fixed cost of key generation.
 Write `b = q - 13,434,881` for the calls left, with natural-number subtraction; every budget that holds has `q >= 13,434,881`.
 `advantage_le_afterKeygen_terms` bounds the probability of a forgery by `(2b + 290) / 2^128 + b / 2^256 + (q - 1) / 2^256`.
-The first term is the model's.
+The first term bounds the model's term, which is at most `2b / 2^128`; its `290` is slack that the statement keeps.
 The other two pay for replacing the two seeds of the key with uniform values, one guess per call.
 `advantage_le_afterKeygen` bounds each guess term by `2^-128` and gives `(b + 146) / 2^127`.
 Both follow from tighter forms in the same file.
 An accepting verification makes exactly `172` calls (`Xmss.Cost.length_queriesWith_verifyWith`), so a winning run leaves the adversary at most `b - 172` calls of its own.
-So the model's term is `0` for `b < 172` and `b / 2^127` from there on (`advantage_le_afterKeygen_fresh`).
-`advantage_le_afterKeygen_one` gives `(b + 1) / 2^127`.
+So the model's term is `0` for `b < 172` and `b / 2^127` from there on (`advantage_le_afterKeygen_piecewise`).
+`advantage_le_afterKeygen_add_one` gives `(b + 1) / 2^127`.
 The caveats above apply to `b` as they do to `q`, except the floor of key generation.
 
 The bound is classical: the adversary queries the oracle as a classical algorithm.

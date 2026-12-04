@@ -281,6 +281,8 @@ theorem stronglyUnforgeable_173 :
       ((add_le_add (add_le_add hmodel (XmssSecurity.Bridge.guesses_le (by omega)))
         (XmssSecurity.Bridge.guesses_le (by omega))).trans ?_))
   -- The model's bound is `(2 qH + 344) / 2^128`, and the two guesses add `2 / 2^128`.
+  --
+  -- So `173 = 172 + 1`: the verifier's `172` calls, and one unit for the two seed guesses.
   rw [← ENNReal.add_div, ← ENNReal.add_div]
   rw [show ((2 ^ 128 : Nat) : ℝ≥0∞) = 2 * ((2 ^ 127 : Nat) : ℝ≥0∞) by norm_num]
   rw [show ((2 * qH + 344 : Nat) : ℝ≥0∞) + 1 + 1 = 2 * ((qH + 173 : Nat) : ℝ≥0∞) by
