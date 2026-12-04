@@ -134,7 +134,8 @@ theorem nodeRoot_left_contents (shape : Desc) (value : Value) (layout : MerkleLa
   | zero => omega
   | succ budget =>
     simp only [Nat.add_sub_cancel]
-    simp only [nodeRootAt, show ¬index < 1 by omega, ↓reduceIte, beq_iff_eq, show index ≠ 1 by omega, bind,
+    simp only [nodeRootAt, layoutNodeRoot, show ¬index < 1 by omega, ↓reduceIte, beq_iff_eq,
+      show index ≠ 1 by omega, bind,
       Except.bind, laid, gindexLength, gindexDepth, depthPositive, bne_iff_ne, ne_eq, ite_not]
     cases mixed : layout.mixin with
     | none => simp; cases layout.limit <;> rfl

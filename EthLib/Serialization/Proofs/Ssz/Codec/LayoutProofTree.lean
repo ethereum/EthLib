@@ -56,7 +56,8 @@ theorem nodeRoot_bounded_layout {shape : Desc} {value : Value} {layout : MerkleL
     | succ budget =>
       -- The enclosing type consumes one recursion level, matching the budget used for its materialized leaves.
       simp only [nesting, Nat.add_sub_cancel] at materialized
-      simp only [nodeRootAt, Nat.not_lt.mpr named, ↓reduceIte, beq_iff_eq, root, bind, Except.bind, laid,
+      simp only [nodeRootAt, layoutNodeRoot, Nat.not_lt.mpr named, ↓reduceIte, beq_iff_eq, root,
+        bind, Except.bind, laid,
         gindexLength, gindexDepth, deep, unmixed, bounded, Option.isSome_none, Bool.false_eq_true]
       exact boundedNode_window (layoutChunksAt_window budget layout chunks materialized)
         index (Nat.log2 index) 0 capacity inside
@@ -79,7 +80,7 @@ theorem nodeRoot_mixed_layout {shape : Desc} {value : Value} {layout : MerkleLay
     simp [mixedReading]
   · subst index
     have depth : gindexLength 3 = .ok 1 := rfl
-    simp [nodeRoot, nodeRootAt, laid, mixed, depth, gindexBit, mixedReading,
+    simp [nodeRoot, nodeRootAt, layoutNodeRoot, laid, mixed, depth, gindexBit, mixedReading,
       Bind.bind, Except.bind, Pure.pure, Except.pure]
   · have positive := shape.nesting_pos
     have notRoot : index ≠ 1 := by omega
@@ -97,7 +98,8 @@ theorem nodeRoot_mixed_layout {shape : Desc} {value : Value} {layout : MerkleLay
     | succ budget =>
       -- The enclosing type consumes one recursion level, matching the budget used for its materialized leaves.
       simp only [nesting, Nat.add_sub_cancel] at materialized
-      simp only [nodeRootAt, show ¬index < 1 by omega, ↓reduceIte, beq_iff_eq, notRoot, bind, Except.bind,
+      simp only [nodeRootAt, layoutNodeRoot, show ¬index < 1 by omega, ↓reduceIte, beq_iff_eq,
+        notRoot, bind, Except.bind,
         laid, gindexLength, gindexDepth, deep, mixed, Option.isSome_some, leftSide, Bool.false_eq_true,
         bounded, mixedReading, notWord]
       exact boundedNode_window (layoutChunksAt_window budget layout chunks materialized)
@@ -109,7 +111,7 @@ theorem nodeRoot_mixin {shape : Desc} {value : Value} {layout : MerkleLayout} {w
     nodeRoot shape value 3 = .ok word := by
   -- The right child ends after the mixing turn, so its leaves and capacity are irrelevant.
   have depth : gindexLength 3 = .ok 1 := rfl
-  simp [nodeRoot, nodeRootAt, laid, mixed, depth, gindexBit,
+  simp [nodeRoot, nodeRootAt, layoutNodeRoot, laid, mixed, depth, gindexBit,
     Bind.bind, Except.bind, Pure.pure, Except.pure]
 
 end EthLib.Serialization.Ssz

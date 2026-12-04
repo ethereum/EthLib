@@ -25,4 +25,19 @@ theorem nodeRoot_root (shape : Desc) (value : Value) :
   rw [nodeRoot, nodeRootAt]
   cases hashTreeRoot shape value <;> rfl
 
+/-- Reading several nodes against one layout reads each node as the walk alone would. -/
+theorem nodeRoots_eq_mapM (shape : Desc) (value : Value) (indices : List Nat) :
+    nodeRoots shape value indices = indices.mapM (nodeRoot shape value) := by
+  simp only [nodeRoots]
+  congr 1
+  funext index
+  split
+  · rfl
+  · -- A node below the root spends one unit of its budget, then reads the layout.
+    rename_i below
+    have budget : shape.nesting + index = shape.nesting + index - 1 + 1 := by omega
+    rw [nodeRoot, budget, nodeRootAt]
+    simp only [show ¬index < 1 by omega, show (index == 1) = false by simp; omega, ↓reduceIte]
+    rfl
+
 end EthLib.Serialization.Ssz

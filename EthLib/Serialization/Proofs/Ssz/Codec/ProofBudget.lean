@@ -85,7 +85,7 @@ theorem nodeRootAt_budget_eq (shape : Desc) (value : Value) (index left right : 
       -- The same interval and child results cover both bounded trees and progressive spines.
       have bounded := boundedNode_budget_congr layout left right chunks children
       have progressive := progressiveNode_budget_congr layout left right chunks children
-      simp only [nodeRootAt, show ¬index < 1 from invalid, root, ↓reduceIte,
+      simp only [nodeRootAt, layoutNodeRoot, show ¬index < 1 from invalid, root, ↓reduceIte,
         beq_iff_eq, hl, Bind.bind, Except.bind]
       cases hg : gindexLength index with
       | error e => rfl

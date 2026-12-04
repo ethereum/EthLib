@@ -140,7 +140,8 @@ theorem nodeRoot_progressive_leaf {shape : Desc} {value : Value} {layout : Merkl
   | zero => omega
   | succ budget =>
     simp only [depth, Nat.add_sub_cancel] at materialized
-    simp only [nodeRootAt, show ¬progressiveChunkGindex ordinal < 1 by omega, ↓reduceIte, beq_iff_eq,
+    simp only [nodeRootAt, layoutNodeRoot, show ¬progressiveChunkGindex ordinal < 1 by omega,
+      ↓reduceIte, beq_iff_eq,
       show progressiveChunkGindex ordinal ≠ 1 by omega, bind, Except.bind, laid, gindexLength, gindexDepth,
       depthPositive, mixed, Option.isSome_some, turn, Bool.false_eq_true, progressive, progressiveNode,
       walked, left]
