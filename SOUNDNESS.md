@@ -3481,6 +3481,8 @@ An answer at the pending block or at a block off the canonical chain is not cove
 For an account in the state, it proves that the words are those of `eth_getStorageAt`.
 `accountProof_absent` proves that for an address with no account, the answer has zero hashes and each slot the word 0 with an empty proof.
 `accountProofOfJson_accountProofJson` proves that the reader reads back what the writer writes, for a nonce below `2^64` and for keys written as numbers below `16^63`.
+The [`AccountProof` and `StorageProof` schemas](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/state.yaml#L1-L63) allow no other property.
+So the reader rejects an answer or a slot with another key, even of value `null` (`accountProofOfJson_unknown_key`, `storageProofOfJson_unknown_key`).
 
 ### The RLPx session
 
