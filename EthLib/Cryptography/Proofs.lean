@@ -10,7 +10,6 @@ public import EthLib.Cryptography.Proofs.Ecdsa.Curve
 public import EthLib.Cryptography.Proofs.Sec1
 public import EthLib.Cryptography.Proofs.Ecdsa.Encoding
 public import EthLib.Cryptography.Proofs.Unicode
-public import EthLib.Cryptography.Proofs.Aggregation
 public import EthLib.Cryptography.Proofs.EvalDistEq
 public import EthLib.Cryptography.Proofs.ChargeBound
 public import EthLib.Cryptography.Proofs.UniformReads
