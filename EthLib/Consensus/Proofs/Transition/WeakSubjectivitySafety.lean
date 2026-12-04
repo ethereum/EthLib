@@ -310,31 +310,6 @@ theorem accountable_safety_of_weakSubjectivityPeriod_of_lt_electra {config : Con
             (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤
         300 * stake (fun index => balanceAt state index.toNat)
           {v ∈ V l ∩ V r | Slashable votes v} := by
-  -- Before Electra the period is the Phase 0 rule.
-  have notElectra : ¬ Base.Fork.pectra ≤ fork := Nat.not_le_of_lt before
-  have notGloas : ¬ Base.Fork.glamsterdam ≤ fork :=
-    Nat.not_le_of_lt (Nat.lt_trans before (by decide))
-  have within : state.RegistryWithinLimit :=
-    state.validators.bound (Nat.lt_trans before (by decide))
-  simp only [computeWeakSubjectivityPeriod, notGloas, notElectra, ↓reduceIte,
-    computeWeakSubjectivityPeriodPhase0, bind_ok_iff, mapError_ok_iff, deltaOk,
-    Except.ok.injEq, exists_eq_left'] at periodOk
-  obtain ⟨total', totalOk', average, averageOk, _, _, epochs, epochsOk, periodOk⟩ :=
-    periodOk
-  rw [totalOk, Except.ok.injEq] at totalOk'
-  subst totalOk'
-  -- The arguments of the rule, read as natural numbers.
-  have hNat : (getActiveValidatorIndices state (getCurrentEpoch state)).length.toUInt64.toNat = N :=
-    hN ▸ toNat_length_getActiveValidatorIndices within _
-  obtain ⟨-, hAverage⟩ := divChecked_ok_iff.mp averageOk
-  have ht' : (average / ETH_TO_GWEI).toNat = t := by
-    rw [UInt64.toNat_div, hAverage, hNat, ht]
-  have hT' : (preset.MAX_EFFECTIVE_BALANCE / ETH_TO_GWEI).toNat = T := by
-    rw [UInt64.toNat_div, hT]
-  have hEpochs :
-      period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat = epochs.toNat := by
-    rw [(addChecked_ok_iff.mp periodOk).2]
-    omega
   -- With at least one increment of stake, the total active balance is that stake.
   obtain ⟨-, -, totalEq⟩ := getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok totalOk)
   rw [Nat.max_eq_right large] at totalEq
@@ -344,46 +319,27 @@ theorem accountable_safety_of_weakSubjectivityPeriod_of_lt_electra {config : Con
         S.card * preset.MAX_EFFECTIVE_BALANCE.toNat := fun S =>
     Finset.sum_le_card_nsmul S (fun index => balanceAt state index.toNat)
       preset.MAX_EFFECTIVE_BALANCE.toNat fun index _ => capped index.toNat
-  -- The average balance is at most the largest one.
-  have averageLe : t ≤ T := by
-    have activeLe : total.toNat ≤ N * preset.MAX_EFFECTIVE_BALANCE.toNat := by
-      rw [totalEq]
-      refine (perValidator _).trans (Nat.mul_le_mul_right _ ?_)
-      rw [hN]
-      exact List.toFinset_card_le _
-    rw [ht, hT]
-    exact Nat.div_le_div_right (Nat.div_le_of_le_mul activeLe)
-  have fit := churn_le_of_phase0PeriodEpochs_eq_ok epochsOk
-  rw [hNat, ht', hT'] at fit
-  have fit := fit largeBalances averageLe
+  -- The total is at most the largest balance for each active validator.
+  have activeLe : total.toNat ≤ (getActiveValidatorIndices state (getCurrentEpoch state)).length *
+      preset.MAX_EFFECTIVE_BALANCE.toNat := by
+    rw [totalEq]
+    exact (perValidator _).trans (Nat.mul_le_mul_right _ (List.toFinset_card_le _))
+  subst hN ht hT
+  -- With large balances, the epochs of churn move at most a twentieth of the total.
+  have moved := churn_le_of_computeWeakSubjectivityPeriod_lt_electra before periodOk totalOk
+    deltaOk wholeEther activeLe largeBalances
   -- Each justified set changes by at most `3 n δ` largest balances.
   obtain ⟨l, r, lo₁, hi₁, lo₂, hi₂, hl, hr, bound⟩ :=
     accountable_safety_of_change h₁ h₂ hc
       (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset
-      (3 * (epochs.toNat * delta.toNat *
+      (3 * ((period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) * delta.toNat *
         preset.MAX_EFFECTIVE_BALANCE.toNat))
       fun c lo hi hj => by
         obtain ⟨joined, left⟩ := change c lo hi hj
-        rw [hEpochs] at joined left
         have := (perValidator _).trans (Nat.mul_le_mul_right _ joined)
         have := (perValidator _).trans (Nat.mul_le_mul_right _ left)
         omega
   refine ⟨l, r, lo₁, hi₁, lo₂, hi₂, hl, hr, ?_⟩
-  -- The rule's average gives `N t` ether of stake at most.
-  have averageStake : N * t * ETH_TO_GWEI.toNat ≤ total.toNat := by
-    rw [ht, Nat.mul_assoc]
-    exact (Nat.mul_le_mul_left N (Nat.div_mul_le_self _ _)).trans (Nat.mul_div_le _ _)
-  have whole : preset.MAX_EFFECTIVE_BALANCE.toNat = T * ETH_TO_GWEI.toNat := by
-    rw [hT, Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero wholeEther)]
-  have moved : 20 * (epochs.toNat * delta.toNat *
-      preset.MAX_EFFECTIVE_BALANCE.toNat) ≤ total.toNat := by
-    rw [whole]
-    calc 20 * (epochs.toNat * delta.toNat *
-          (T * ETH_TO_GWEI.toNat))
-        = 20 * (epochs.toNat * delta.toNat * T) *
-          ETH_TO_GWEI.toNat := by ac_rfl
-      _ ≤ N * t * ETH_TO_GWEI.toNat := Nat.mul_le_mul_right _ fit
-      _ ≤ total.toNat := averageStake
   have hD : SAFETY_DECAY.toNat = 10 := rfl
   rw [hD, ← totalEq]
   omega

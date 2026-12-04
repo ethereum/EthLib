@@ -7,6 +7,7 @@ public import EthLib.Consensus.Proofs.Churn
 public import EthLib.Consensus.Proofs.Containers.Block
 public import EthLib.Consensus.Proofs.Time
 public import EthLib.Consensus.WeakSubjectivity
+import EthLib.Consensus.Proofs.Accessors
 import Batteries.Data.UInt
 
 /-!
@@ -390,6 +391,79 @@ theorem churn_le_of_phase0PeriodEpochs_eq_ok {N t T delta Delta epochs : UInt64}
   simp only [largeBalances, ↓reduceIte] at closed
   rw [closed]
   exact churnEpochs_le largeBalances averageLe
+
+/-- Before Electra, with large balances, the epochs of churn move at most a twentieth of the total.
+
+Each epoch of churn moves `delta` validators of the largest effective balance.
+
+That balance is a whole number of ether, and no average balance exceeds it. -/
+theorem churn_le_of_computeWeakSubjectivityPeriod_lt_electra {config : Config}
+    {state : BeaconState preset fork} (before : fork < .pectra) {period total delta : UInt64}
+    (periodOk : computeWeakSubjectivityPeriod config state = .ok period)
+    (totalOk : getTotalActiveBalance state = .ok total)
+    (deltaOk : getValidatorChurnLimit config state = .ok delta)
+    (wholeEther : preset.MAX_EFFECTIVE_BALANCE.toNat % ETH_TO_GWEI.toNat = 0)
+    -- The total is at most the largest effective balance for each active validator.
+    (totalLe : total.toNat ≤
+      (getActiveValidatorIndices state (getCurrentEpoch state)).length *
+        preset.MAX_EFFECTIVE_BALANCE.toNat)
+    -- Large balances, where the rule takes its epochs for churn: `230 T < 320 t`, in ether.
+    (largeBalances : 230 * (preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat) <
+      320 * (total.toNat / (getActiveValidatorIndices state (getCurrentEpoch state)).length /
+        ETH_TO_GWEI.toNat)) :
+    20 * ((period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) * delta.toNat *
+      preset.MAX_EFFECTIVE_BALANCE.toNat) ≤ total.toNat := by
+  -- Before Electra the period is the Phase 0 rule.
+  have notElectra : ¬ Base.Fork.pectra ≤ fork := Nat.not_le_of_lt before
+  have notGloas : ¬ Base.Fork.glamsterdam ≤ fork :=
+    Nat.not_le_of_lt (Nat.lt_trans before (by decide))
+  have within : state.RegistryWithinLimit :=
+    state.validators.bound (Nat.lt_trans before (by decide))
+  simp only [computeWeakSubjectivityPeriod, notGloas, notElectra, ↓reduceIte,
+    computeWeakSubjectivityPeriodPhase0, bind_ok_iff, mapError_ok_iff, deltaOk,
+    Except.ok.injEq, exists_eq_left'] at periodOk
+  obtain ⟨total', totalOk', average, averageOk, _, _, epochs, epochsOk, periodOk⟩ :=
+    periodOk
+  rw [totalOk, Except.ok.injEq] at totalOk'
+  subst totalOk'
+  -- The arguments of the rule, read as natural numbers.
+  generalize countEq : (getActiveValidatorIndices state (getCurrentEpoch state)).length = N
+    at totalLe largeBalances
+  have hNat : (getActiveValidatorIndices state (getCurrentEpoch state)).length.toUInt64.toNat =
+      N := countEq ▸ toNat_length_getActiveValidatorIndices within _
+  obtain ⟨-, hAverage⟩ := divChecked_ok_iff.mp averageOk
+  have ht : (average / ETH_TO_GWEI).toNat = total.toNat / N / ETH_TO_GWEI.toNat := by
+    rw [UInt64.toNat_div, hAverage, hNat]
+  have hT : (preset.MAX_EFFECTIVE_BALANCE / ETH_TO_GWEI).toNat =
+      preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat := UInt64.toNat_div _ _
+  have hEpochs :
+      period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat = epochs.toNat := by
+    rw [(addChecked_ok_iff.mp periodOk).2]
+    omega
+  -- The average balance is at most the largest one.
+  have average : total.toNat / N / ETH_TO_GWEI.toNat ≤
+      preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat :=
+    Nat.div_le_div_right (Nat.div_le_of_le_mul totalLe)
+  have fit := churn_le_of_phase0PeriodEpochs_eq_ok epochsOk
+  rw [hNat, ht, hT] at fit
+  have fit := fit largeBalances average
+  -- The rule's average gives `N t` ether of stake at most.
+  have averageStake : N * (total.toNat / N / ETH_TO_GWEI.toNat) * ETH_TO_GWEI.toNat ≤
+      total.toNat := by
+    rw [Nat.mul_assoc]
+    exact Nat.le_trans (Nat.mul_le_mul_left N (Nat.div_mul_le_self _ _)) (Nat.mul_div_le _ _)
+  have whole : preset.MAX_EFFECTIVE_BALANCE.toNat =
+      preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat * ETH_TO_GWEI.toNat :=
+    (Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero wholeEther)).symm
+  rw [hEpochs, whole]
+  calc 20 * (epochs.toNat * delta.toNat *
+        (preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat * ETH_TO_GWEI.toNat))
+      = 20 * (epochs.toNat * delta.toNat *
+          (preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat)) *
+        ETH_TO_GWEI.toNat := by ac_rfl
+    _ ≤ N * (total.toNat / N / ETH_TO_GWEI.toNat) * ETH_TO_GWEI.toNat :=
+      Nat.mul_le_mul_right _ fit
+    _ ≤ total.toNat := averageStake
 
 /-! ## The withdrawal delay is a lower bound -/
 

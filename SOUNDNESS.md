@@ -91,9 +91,9 @@ The report itself also prints the number of rules at each fork.
 | bellatrix | 1403 | 14 |
 | shapella | 1414 | 14 |
 | dencun | 1423 | 14 |
-| pectra | 1445 | 14 |
+| pectra | 1446 | 14 |
 | fusaka | 1452 | 14 |
-| glamsterdam | 1579 | 16 |
+| glamsterdam | 1580 | 16 |
 | hegota | 1567 | 16 |
 <!-- end generated -->
 
@@ -6431,6 +6431,20 @@ At 8 million ether of funded stake at `x`, with no deposit balance left, no pend
 Its churn is then 134 ether against 128 at `x`, and that part takes the margin from about 23.3% to about 22.9%.
 The exit carry `exitCarryExcess` is about one churn per queue when the queues at `x` were filled at churns at most the rates of the envelope, but no theorem bounds it.
 If the stake fell before `x`, as in a leak, the queues were filled at higher churns, and the carry exceeds that by the difference for each queued epoch.
+`source_safety_of_weakSubjectivityPeriod_before_electra` (same file) gives the same bound from a state `x` before Electra, with the Phase 0 period.
+`sourceDrift_le_countEnvelope` splits the envelope into three churns `c` per epoch, with `c` the churn of validators at `x` times `MAX_EFFECTIVE_BALANCE`, and an excess, `countEnvelopeExcess`.
+Exits take two count churns per epoch, and activations the third.
+The excess holds the exits scheduled at `x`, the validators waiting for activation, the losses, the credits and twice the largest exit cohort, as from Electra.
+For a window that ends before the fork, it holds the deposits and the initial excess of each key active at `x`, up to its room below the cap.
+For a window that reaches the Electra fork epoch, it holds the Electra exit and consolidation churn from the fork epoch, and the balance above the effective balance at `x`.
+Such a window also charges the activation and exit churn of the funded window as deposits in every epoch of the window, before the fork too.
+Last, it adds three times, per epoch, the count churn of `countWindow`, weighed at `MAX_EFFECTIVE_BALANCE`, above `c`.
+That term is zero unless the count path crosses a multiple of `CHURN_LIMIT_QUOTIENT` in the window; with 500,000 validators over 3571 epochs it is one validator per epoch, about 2.1% of the stake, which takes the margin from about 23.3% to about 21.9%.
+The theorem assumes large balances, `230 T < 320 t` in ether, with `T` here the largest effective balance and `t` the average active balance.
+There EthLib's Phase 0 period counts the churn of validators alone; with small balances it counts top-ups, which no churn bound covers.
+The source takes the longer of the churn and the top-up epochs (see the Phase 0 period above), so the theorem does not cover the extra epochs of the source's period.
+It also assumes that `MAX_EFFECTIVE_BALANCE` is a whole number of ether, as on both presets.
+`churn_le_of_computeWeakSubjectivityPeriod_lt_electra` (`Proofs/WeakSubjectivity.lean`) gives the arithmetic: the epochs of churn move at most a twentieth of the total.
 
 `accountable_safety_apriori` (`DirectSafety/Apriori.lean`) replaces the observed drift by `drift x high`.
 Its definitions are in the namespace `DirectSafety.Apriori`.
