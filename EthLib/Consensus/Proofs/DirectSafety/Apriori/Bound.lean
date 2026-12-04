@@ -59,28 +59,6 @@ def activeCountPath (config : Config) (start : Nat) : Nat → Nat
   | 0 => start
   | t + 1 => activeCountPath config start t + cohortCap config (activeCountPath config start t)
 
-/-- An upper envelope `delta T` of the Electra balance churn, in Gwei, at an active stake `T`.
-
-It rounds the stake over the churn quotient down to an increment.
-
-It then takes the minimum if that is larger.
-
-The balance churn of EIP-7251 takes the larger value first, and rounds after.
-
-So `delta T` is at least that churn, and equal when the minimum is a multiple of the increment.
-
-The minimum `MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA` is a multiple in the mainnet and minimal configs. -/
-def balanceChurn (preset : Preset) (config : Config) (total : Nat) : Nat :=
-  max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat
-    (total / config.CHURN_LIMIT_QUOTIENT.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
-      preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
-
-/-- The activation and exit part `activationExitChurn T` of the balance churn.
-
-It is the activation and exit churn of EIP-7251, with `delta T` in place of the balance churn. -/
-def activationExitChurn (preset : Preset) (config : Config) (total : Nat) : Nat :=
-  min config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat (balanceChurn preset config total)
-
 /-- The consolidation part `C T` of the balance churn.
 
 It is the consolidation churn of EIP-7251, with `delta T` in place of the balance churn.

@@ -4393,6 +4393,147 @@ theorem funding_deposit_capacity {g x y : ForkedBeaconState preset}
     driftHorizon x high * config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat
   omega
 
+/-! ## The activation and exit churn
+
+An upper envelope of the churn of EIP-7251 bounds the exit churn and the deposit churn.
+
+It holds before Gloas, and it grows with the total active balance.
+-/
+
+/-- Before Gloas, a computed exit churn limit reads a total active balance. -/
+theorem exitChurnLimit_total {fork : Fork} {s : BeaconState preset fork} {rate : Gwei}
+    (early : fork < .glamsterdam) (computed : exitChurnLimit config s = .ok rate) :
+    ∃ total, getTotalActiveBalance s = .ok total := by
+  simp only [exitChurnLimit, show ¬ .glamsterdam ≤ fork from Nat.not_le_of_lt early,
+    ↓reduceIte, getActivationExitChurnLimit, getBalanceChurnLimit, bind_ok_iff,
+    pure, Except.pure, Except.ok.injEq] at computed
+  obtain ⟨_, ⟨total, read, _⟩, _⟩ := computed
+  exact ⟨total, read⟩
+
+namespace Apriori
+
+/-- An upper envelope `delta T` of the Electra balance churn, in Gwei, at an active stake `T`.
+
+It rounds the stake over the churn quotient down to an increment.
+
+It then takes the minimum if that is larger.
+
+The balance churn of EIP-7251 takes the larger value first, and rounds after.
+
+So `delta T` is at least that churn, and equal when the minimum is a multiple of the increment.
+
+The minimum `MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA` is a multiple in the mainnet and minimal configs. -/
+def balanceChurn (preset : Preset) (config : Config) (total : Nat) : Nat :=
+  max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat
+    (total / config.CHURN_LIMIT_QUOTIENT.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
+      preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+
+/-- The activation and exit part `activationExitChurn T` of the balance churn.
+
+It is the activation and exit churn of EIP-7251, with `delta T` in place of the balance churn. -/
+def activationExitChurn (preset : Preset) (config : Config) (total : Nat) : Nat :=
+  min config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat (balanceChurn preset config total)
+
+namespace Internal
+
+open Uint64 in
+/-- Before Gloas, a state's exit churn is at most the activation and exit churn of its total. -/
+theorem exit_rate_le_churn {fork : Fork} {s : BeaconState preset fork}
+    (early : fork < .glamsterdam) {total rate : Gwei}
+    (read : getTotalActiveBalance s = .ok total)
+    (computed : exitChurnLimit config s = .ok rate) :
+    rate.toNat ≤ activationExitChurn preset config total.toNat := by
+  have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
+  have value : rate = min config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT
+      (roundToIncrement preset (max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA
+        (total / config.CHURN_LIMIT_QUOTIENT))) := by
+    simp only [exitChurnLimit, notGloas, ↓reduceIte, getActivationExitChurnLimit, bind_ok_iff,
+      pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, balanceOk, rfl⟩ := computed
+    obtain ⟨_, again, -, rfl⟩ := getBalanceChurnLimit_ok_iff.mp balanceOk
+    cases read.symm.trans again
+    rfl
+  rw [value, UInt64.toNat_min, toNat_roundToIncrement, UInt64.toNat_max, UInt64.toNat_div]
+  have share := Nat.div_add_mod (total.toNat / config.CHURN_LIMIT_QUOTIENT.toNat)
+    preset.EFFECTIVE_BALANCE_INCREMENT.toNat
+  have rounded :
+      max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat
+          (total.toNat / config.CHURN_LIMIT_QUOTIENT.toNat) -
+        max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat
+          (total.toNat / config.CHURN_LIMIT_QUOTIENT.toNat) %
+            preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ balanceChurn preset config total.toNat := by
+    unfold balanceChurn
+    rw [Nat.mul_comm (total.toNat / config.CHURN_LIMIT_QUOTIENT.toNat /
+      preset.EFFECTIVE_BALANCE_INCREMENT.toNat)]
+    rcases Nat.le_total config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat
+      (total.toNat / config.CHURN_LIMIT_QUOTIENT.toNat) with low | high
+    · rw [Nat.max_eq_right low]
+      omega
+    · rw [Nat.max_eq_left high]
+      omega
+  exact min_le_min_left _ rounded
+
+/-- The activation and exit churn grows with the total active balance. -/
+theorem exit_churn_mono {low high : Nat} (less : low ≤ high) :
+    activationExitChurn preset config low ≤ activationExitChurn preset config high := by
+  exact min_le_min_left _
+    (max_le_max_left _ (Nat.mul_le_mul_right _
+      (Nat.div_le_div_right (Nat.div_le_div_right less))))
+
+end Internal
+
+end Apriori
+
+/-- Before Gloas, the deposit churn is at most the activation and exit churn of the total at `a`.
+
+The pending deposits read it after six stages of the epoch, from the validators and slot of `a`. -/
+theorem depositChurn_le_activationExitChurn {a : ForkedBeaconState preset}
+    (aEarly : a.fork < .glamsterdam) (cached reset : BeaconState preset a.fork) {churn : Gwei}
+    -- The stages start from the validators and the slot of `a`.
+    (validators : cached.validators = a.state.validators) (slot : cached.slot = a.state.slot)
+    (trace : EpochTrace (EpochStage.action config checks)
+      [.justification, .inactivity, .rewards, .registry, .slashings, .eth1Reset] cached reset)
+    (churnOk : depositChurnLimit config reset = .ok churn) :
+    ∃ total, getTotalActiveBalance a.state = .ok total ∧
+      churn.toNat ≤ Apriori.activationExitChurn preset config total.toNat := by
+  -- The six stages keep activity at the current epoch and the effective balances.
+  have kept : ActiveStep cached reset ∧ EffectiveKept cached reset ∧
+      cached.validators.data.size ≤ reset.validators.data.size := by
+    refine trace.transport (fun s t => ActiveStep s t ∧ EffectiveKept s t ∧
+        s.validators.data.size ≤ t.validators.data.size)
+      (fun s => ⟨.refl s, EffectiveKept.refl s, Nat.le_refl _⟩)
+      (fun one two => ⟨one.1.trans two.1, EffectiveKept.trans one.2.1 two.2.1 one.2.2,
+        one.2.2.trans two.2.2⟩) ?_
+    intro k member s t computed
+    have edge := EpochStage.action_cases.mp computed
+    by_cases registry : k = .registry
+    · subst registry
+      have keeps := stepKeeps_processRegistryUpdates
+        (show processRegistryUpdates config s = .ok t from edge)
+      exact ⟨keeps.2, effectiveKept_registry edge, keeps.1⟩
+    · have same := edge.validators_eq ⟨registry, by rintro rfl; simp at member,
+        by rintro rfl; simp at member⟩
+      exact ⟨ActiveStep.of_validators (congrArg (·.data) same) (edge.slot_eq),
+        effectiveKept_data (congrArg (·.data) same),
+        Nat.le_of_eq (congrArg (·.data.size) same).symm⟩
+  have resetEpoch : getCurrentEpoch reset = getCurrentEpoch cached := by
+    simp only [getCurrentEpoch, kept.1.1]
+  have resetTotal := total_active_congr
+    (kept.1.2.mono (getCurrentEpoch_le_activityFixedEpoch cached)) resetEpoch kept.2.1
+  have cachedEpoch : getCurrentEpoch cached = getCurrentEpoch a.state := by
+    simp only [getCurrentEpoch, slot]
+  have cachedTotal := total_active_congr
+    (ActiveKept.of_validators (congrArg (·.data) validators) _) cachedEpoch
+    (effectiveKept_data (congrArg (·.data) validators))
+  -- Before Gloas the deposit churn is the activation and exit churn.
+  have notGloas : ¬ .glamsterdam ≤ a.fork := Nat.not_le_of_lt aEarly
+  rw [depositChurnLimit_of_lt aEarly] at churnOk
+  have exitOk : exitChurnLimit config reset = .ok churn := by
+    simpa only [exitChurnLimit, notGloas, ↓reduceIte] using churnOk
+  obtain ⟨total, read⟩ := DirectSafety.exitChurnLimit_total aEarly exitOk
+  refine ⟨total, ?_, Apriori.Internal.exit_rate_le_churn aEarly read exitOk⟩
+  rw [← cachedTotal, ← resetTotal]
+  exact read
 
 end
 

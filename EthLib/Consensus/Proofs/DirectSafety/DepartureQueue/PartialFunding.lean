@@ -661,15 +661,6 @@ variable (consRate : ∀ {fork : Fork} {s : BeaconState preset fork}
     total.toNat ≤ ceilingValue atEpoch → rate.toNat ≤ consEnvelope (ceilingValue atEpoch))
 variable (consMono : Monotone (fun atEpoch => consEnvelope (ceilingValue atEpoch)))
 
-/-- Before Gloas, a computed exit churn limit reads a total active balance. -/
-theorem exitChurnLimit_total {fork : Fork} {s : BeaconState preset fork} {rate : Gwei}
-    (early : fork < .glamsterdam) (computed : exitChurnLimit config s = .ok rate) :
-    ∃ total, getTotalActiveBalance s = .ok total := by
-  simp only [exitChurnLimit, show ¬ .glamsterdam ≤ fork from Nat.not_le_of_lt early,
-    ↓reduceIte, getActivationExitChurnLimit, getBalanceChurnLimit, bind_ok_iff,
-    pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨_, ⟨total, read, _⟩, _⟩ := computed
-  exact ⟨total, read⟩
 include callRate in
 private theorem registry_fold_exit_rates
     {fork : Fork} {s t : BeaconState preset fork}
